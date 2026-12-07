@@ -203,8 +203,10 @@ downhill track: everything clears the line effortlessly until a cold 4-vCPU
 continuous-integration runner hits flat ground and runs into the 360-second
 wall-clock cap. `scripts/profile-proof-cpu.sh` gives contributors an early,
 read-only local health check before opening a pull request—flagging slow
-single-file cold Lean elaboration and stray unused direct imports that
-accidentally chain parallel builds into a serial bottleneck. Catching those
+single-file cold Lean elaboration, stray unused direct imports that
+accidentally chain parallel builds into a serial bottleneck, and branch diffs
+that trigger a cold `DIRTY=ALL` rebuild or push hosted CI past its warm
+single-stage excluded-module threshold. Catching those
 bottlenecks locally keeps formalization fast and predictable as Acorn builds
 continual-learning and planning components toward [MISSION.md](../MISSION.md)
 and Rich Sutton's Alberta Plan and Options and Knowledge (OaK) architecture,
@@ -217,7 +219,7 @@ Run `./scripts/profile-proof-cpu.sh` from the repository root (or pass explicit
 # Profile all added/modified .lean modules relative to origin/main (plus local edits)
 ./scripts/profile-proof-cpu.sh
 
-# Fast cached/static import check (skips cold Lean elaboration)
+# Fast cached/static import check + CI warm-cone preflight (skips cold Lean elaboration)
 ./scripts/profile-proof-cpu.sh --no-cpu
 
 # Profile touched .lean modules against another base ref with custom thresholds
@@ -266,21 +268,43 @@ Run `./scripts/profile-proof-cpu.sh` from the repository root (or pass explicit
   lacks a current `.olean`, `acorn-gates` is not yet built, cached metadata is
   stale relative to an updated dependency, or the pinned Lean toolchain is
   unavailable.
+- **CI Warm-Cone Preflight (single source of truth):** Whenever a Git
+  merge-base resolves, the script runs a read-only `CI Warm-Cone Preflight`
+  section (including under `--no-cpu` and when zero `.lean` files changed) by
+  delegating directly to `./scripts/ci-packages.sh compute-dirty-cone`,
+  `./scripts/ci-packages.sh compute-provenance-exclusions` (sharing
+  `NativeApp.Build`'s provenance exclusion closure with `restore-main-base`),
+  and `./scripts/ci-packages.sh warm-single-stage-max-excluded` (sharing the
+  single `60`-module warm single-stage threshold with
+  `.github/workflows/verify.yml`). It reports whether committed
+  `merge-base..HEAD` triggers `DIRTY=ALL` or `excluded_modules=<N>`, how many
+  pre-existing downstream modules are invalidated, and the aggregate profiled
+  local user CPU (`total_user_s=<S>`), emitting advisory warnings
+  (`[CI-CONE-WARN]`) whenever `DIRTY=ALL` triggers (hosted 900-second cold
+  two-stage compute ceiling) or the excluded-module count exceeds the shared
+  single-stage threshold (hosted 540-second warm two-stage compute ceiling
+  versus the 360-second warm single-stage ceiling, with every 360-second
+  per-stage `scripts/verify.sh` SIGKILL cap unchanged), plus
+  `[CI-CONE-UNCOMMITTED]` when uncommitted or untracked working-tree paths are
+  absent from the committed `merge-base..HEAD` cone so multi-layer edits can be
+  split cleanly before gating.
 - **Advisory thresholds and exit codes:** Per-file local user CPU warnings fire
   at `--threshold-s` (default 10 seconds) and per-file alerts fire at
   `--alert-threshold-s` (default 20 seconds, required to be at least
   `--threshold-s`; use `set_option profiler true` to locate heavy tactics). All
-  CPU and import warnings and alerts remain strictly advisory and exit `0` so
-  variable host load never creates a flaky gate; non-zero exits are reserved
-  for invalid CLI flags, invalid or inverted thresholds, or missing, symlinked,
-  or out-of-scope file/module arguments (`2`) and missing Git/toolchain
-  prerequisites, unresolvable `--base` refs or merge-bases, dependency build
-  failures, Lean elaboration errors, or CPU-mode unused-import inspection
-  failures (`1`). This diagnostic is strictly local and advisory: it does not
-  replace or relax `scripts/verify.sh`'s hard 360-second SIGKILL cap or
-  `acorn-gates` (`lean/AcornTools/Gate.lean`), is not run by
-  `scripts/verify.sh`, and is linted standalone with
-  `./scripts/shellcheck.sh check scripts/profile-proof-cpu.sh`.
+  CPU, import, and CI warm-cone warnings and alerts remain strictly advisory
+  and exit `0` so variable host load never creates a flaky gate; non-zero exits
+  are reserved for invalid CLI flags, invalid or inverted thresholds, or
+  missing, symlinked, or out-of-scope file/module arguments (`2`) and missing
+  Git/toolchain or `scripts/ci-packages.sh` prerequisites, `scripts/ci-packages.sh`
+  dirty-cone or threshold preflight failures, unresolvable
+  `--base` refs or merge-bases, dependency build failures, Lean elaboration
+  errors, or CPU-mode unused-import inspection failures (`1`). This diagnostic
+  is strictly local and advisory: it does not replace or relax
+  `scripts/verify.sh`'s hard 360-second SIGKILL cap or `acorn-gates`
+  (`lean/AcornTools/Gate.lean`); `scripts/verify.sh` does not execute it, while
+  admitting and ShellCheck-linting `scripts/profile-proof-cpu.sh` alongside
+  Acorn's other verified shell scripts.
 
 ## Compiler and execution boundary
 
@@ -753,8 +777,8 @@ admit `scripts/tracked-files.sh` directly against Git before executing it,
 admits its child scripts before launching them. Before any shell or Lake consumer reads them,
 `scripts/tracked-files.sh` admits `lean/lake-manifest.json`, `lean/lean-toolchain`,
 `lean/lakefile.lean`, `lean/Bootstrap.lean`, the verified shell scripts (including
-`scripts/ci-packages.sh`, `scripts/verify-candidate.sh`, and
-`scripts/artifact-cache.sh`), `lean/ci-packages.pin`,
+`scripts/ci-packages.sh`, `scripts/verify-candidate.sh`,
+`scripts/artifact-cache.sh`, and `scripts/profile-proof-cpu.sh`), `lean/ci-packages.pin`,
 `lean/no-comments.pin`, `.no-comments.json`, and `comment-ratchet.json`. On both cache-stamp hits and misses, it validates every tracked source under
 `lean/` (and any present allowlisted local workspace package under `packages/`:
 `acorn-contracts-exec`, `acorn-contracts-verif`, `acorn-worlds`,
@@ -1648,7 +1672,10 @@ the required status check context named gate:
    confirming the SHA-256-verified `no-comments` and ShellCheck `0.11.0`
    binaries in `lean/.lake/packages`).
    On warm builds with at most 60 excluded modules in the restored
-   `acorn-main-base` dirty cone, it runs the complete `./scripts/verify.sh`
+   `acorn-main-base` exclusion set—dirty cone plus `NativeApp.Build` provenance
+   closure (threshold read from the single source of truth
+   `./scripts/ci-packages.sh warm-single-stage-max-excluded`), it runs the
+   complete `./scripts/verify.sh`
    directly within one unloosened 360-second process-group SIGKILL deadline (a
    strict superset of `./scripts/verify.sh build-executing` plus every compiled
    audit); on cold builds, `DIRTY=ALL`, or larger dirty cones it runs both
@@ -1784,12 +1811,14 @@ per-check timeout matches `scripts/gate.sh` (`no-comments` admission 60 seconds,
 Regula shard 600 seconds, lean-intent 180 seconds, frame check 120 seconds,
 owners' log check 60 seconds, `no-comments` shard 300 seconds), and each job
 carries an explicit `timeout-minutes` ceiling (20 minutes for Phase 1, 10
-minutes for each Phase 2 job, and 5 minutes for Phase 3). Phase 1 records its
-UTC start epoch, completion epoch, attempt number, Mathlib-cone restoration
-status, and warm-cache classification (true whenever `acorn-main-base` restores
-with `DIRTY != ALL`, decoupled from whether `acorn-mathlib-cone` hit so stale
-pin drift cannot silently disarm the warm compute ceiling, and false on any
-cold, lockfile, or `DIRTY=ALL` build). Whenever a pull request misses
+minutes for each Phase 2 job, and 5 minutes for Phase 3). Phase 1 records its UTC start epoch, completion epoch, attempt number,
+Mathlib-cone restoration status, warm-cache classification (true whenever
+`acorn-main-base` restores with `DIRTY != ALL`, decoupled from whether
+`acorn-mathlib-cone` hit so stale pin drift cannot silently disarm the warm
+compute ceiling, and false on any cold, lockfile, or `DIRTY=ALL` build), its
+excluded-module count (validated fail-closed on warm builds), and the shared
+single-stage threshold read from
+`./scripts/ci-packages.sh warm-single-stage-max-excluded`. Whenever a pull request misses
 `acorn-mathlib-cone` even though its Mathlib cone key matches the pull request
 base branch, Phase 1 emits an explicit `::warning::` annotation flagging a
 stale `lean/ci-packages.pin`, alongside GitHub Actions `::warning::` budget
@@ -1799,12 +1828,19 @@ run, the Phase 3 gate job prints a consolidated timing line, writes a 3-phase
 compute and provisioning/setup timing table to `$GITHUB_STEP_SUMMARY` when set
 to a non-symlink regular file path (failing a passing gate if writing that
 summary fails), enforces a fail-closed PR-blocking Acorn compute bloat budget
-(`<= 360` seconds / 6 minutes for warm runs and `<= 900` seconds / 15 minutes
-for cold or `DIRTY=ALL` runs, summed over Phase 1 `verify.sh` stages 1+2,
-Phase 2 `max(checks, regula-4/4, no-comments-4/4)` compute, and Phase 3 shard
+(`<= 360` seconds / 6 minutes for warm single-stage runs with at most 60
+excluded modules, `<= 540` seconds / 9 minutes for warm two-stage runs
+exceeding 60 excluded modules—cross-checking the shared threshold from
+`./scripts/ci-packages.sh warm-single-stage-max-excluded` across Phase 1 and
+Phase 3—and `<= 900` seconds / 15 minutes for cold or `DIRTY=ALL` runs, summed
+over Phase 1 `verify.sh` stages 1+2, Phase 2
+`max(checks, regula-4/4, no-comments-4/4)` compute, and Phase 3 shard
 aggregation—excluding pure GitHub runner-setup/unzip provisioning time while
-still failing closed on any breach, missing or inconsistent compute timing,
-invalid warm-cache classification, or invalid attempt metadata), guards partial rerun
+keeping every 360-second per-stage `scripts/verify.sh` SIGKILL cap untouched
+and failing closed on any breach, missing or inconsistent compute timing,
+invalid warm-cache classification, missing or non-numeric warm excluded-module
+count, missing or mismatched single-stage threshold, or invalid attempt
+metadata), guards partial rerun
 attempts (`build.run_attempt < github.run_attempt`, such as GitHub's "Re-run
 failed jobs") so workflow wall time is never computed from an earlier attempt's
 Phase 1 timestamp (while keeping the Acorn compute cap fully enforced), emits
@@ -1812,8 +1848,9 @@ an `::error::` annotation on a bloat-budget ceiling breach (or a budget-check
 failure when all checks passed), emits a `::warning::` budget annotation when a
 within-budget run's Acorn critical-path compute exceeds 3 minutes, and emits a
 non-failing `::warning::` runner-setup annotation when a same-attempt warm run's
-total wall clock exceeds 6 minutes due to provisioning/setup delays while Acorn
-compute stays within budget. Warnings surface creeping duration and runner-setup
+total wall clock exceeds its active warm compute ceiling (6 minutes
+single-stage or 9 minutes two-stage) due to provisioning/setup delays while
+Acorn compute stays within budget. Warnings surface creeping duration and runner-setup
 regressions without loosening any check; breaching the Acorn compute ceiling or
 hitting a per-check, step, or job hard limit fails the check or job. This
 three-phase, read-only GHCR-restored shape with automatic cold fallback

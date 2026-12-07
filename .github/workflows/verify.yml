@@ -14,9 +14,10 @@ name: Verify
 #   back cleanly to a cold build on any miss or DIRTY=ALL), and SHA-256-verified `no-comments`
 #   and ShellCheck provisioning, then runs `./scripts/gate.sh provision`.
 #   On warm builds (`main_base_hit == 1`, decoupled from `mathlib_cone_hit`) with <= 60 excluded
-#   modules it runs complete `./scripts/verify.sh` in a single unloosened 360-second
-#   process-group SIGKILL window (a strict superset of `build-executing`); on cold builds,
-#   `DIRTY=ALL`, or > 60 excluded modules it runs both stages (360 s each). Whenever a PR whose
+#   modules (single source of truth: `WARM_SINGLE_STAGE_MAX_EXCLUDED_MODULES` in
+#   `scripts/ci-packages.sh`) it runs complete `./scripts/verify.sh` in a single unloosened
+#   360-second process-group SIGKILL window (a strict superset of `build-executing`); on cold
+#   builds, `DIRTY=ALL`, or > 60 excluded modules it runs both stages (360 s each). Whenever a PR whose
 #   Mathlib cone matches the base branch hits `mathlib_cone_hit == 0`, Phase 1 emits an explicit
 #   `::warning title=Stale lean/ci-packages.pin::` notice so pin drift surfaces immediately.
 #   It then packs `acorn-phase1-build` (`lean/.lake/build/{lib/lean,ir}`, present local
@@ -63,11 +64,13 @@ name: Verify
 #   inventory; verifies all 4 `no-comments` receipts fail-closed (`sum(shard_checked) ==
 #   total_checked`, zero duplicates, identical `total_checked`/`excluded`/`merge_base`/
 #   `commit_sha`, 0 comments); enforces the fail-closed Acorn compute bloat budget cap (<= 360 s
-#   warm whenever `acorn-main-base` hits with `DIRTY != ALL`, decoupled from `mathlib_cone_hit`,
-#   <= 900 s cold/`DIRTY=ALL`, excluding pure GitHub runner-setup/unzip provisioning time while
-#   keeping `scripts/verify.sh`'s hard 360 s deadline untouched); guards partial rerun attempts so wall
-#   clock is never computed from an earlier attempt's Phase 1 timestamp; and emits a complete
-#   phase compute + provisioning/setup timing table to `$GITHUB_STEP_SUMMARY`.
+#   warm single-stage when `acorn-main-base` hits with `DIRTY != ALL` and `excluded_modules <= 60`,
+#   <= 540 s warm two-stage when `acorn-main-base` hits with `excluded_modules > 60`, decoupled
+#   from `mathlib_cone_hit`, and <= 900 s cold/`DIRTY=ALL`, sharing the 60-module ceiling from
+#   `scripts/ci-packages.sh`, excluding pure GitHub runner-setup/unzip provisioning time while
+#   keeping `scripts/verify.sh`'s hard 360 s per-stage deadline untouched); guards partial rerun
+#   attempts so wall clock is never computed from an earlier attempt's Phase 1 timestamp; and
+#   emits a complete phase compute + provisioning/setup timing table to `$GITHUB_STEP_SUMMARY`.
 #
 # Security invariants:
 #   - `pull_request` trigger only (never `pull_request_target`, never `workflow_dispatch`).
@@ -96,6 +99,8 @@ jobs:
       build_started_at: ${{ steps.commit.outputs.build_started_at }}
       run_attempt: ${{ steps.commit.outputs.run_attempt }}
       warm_build: ${{ steps.provision.outputs.warm_build }}
+      main_base_excluded_modules: ${{ steps.provision.outputs.main_base_excluded_modules }}
+      warm_single_stage_max: ${{ steps.verify.outputs.warm_single_stage_max }}
       mathlib_cone_hit: ${{ steps.provision.outputs.mathlib_cone_hit }}
       build_archive_sha256: ${{ steps.pack_build.outputs.archive_sha256 }}
       tools_archive_sha256: ${{ steps.pack_build.outputs.tools_archive_sha256 }}
@@ -236,6 +241,10 @@ jobs:
               fi
               if [[ "$rc" == 0 && "$warm_build" != 'true' && "$warm_build" != 'false' ]]; then
                 echo "::error::Provision succeeded without recording a valid warm_build classification ('${warm_build}')."
+                prov_report_rc=1
+              fi
+              if [[ "$rc" == 0 && "$warm_build" == 'true' && ! "$mb_excl" =~ ^[0-9]+$ ]]; then
+                echo "::error::Provision recorded warm_build=true without a valid main_base_excluded_modules count ('${mb_excl}')."
                 prov_report_rc=1
               fi
               if [[ "$rc" == 0 && "$mathlib_hit" != 'true' && "$mathlib_hit" != 'false' ]]; then
@@ -533,7 +542,7 @@ jobs:
                   fi
                 done
                 if [[ -n "$matched_base" ]]; then
-                  echo "::warning title=Stale lean/ci-packages.pin::acorn-mathlib-cone missed (mathlib_cone_hit=0) for ${head_cone_tag} (CONE_IMPORTS_SHA256=${head_cone_imp}) even though HEAD matches origin/${ACORN_BASE_BRANCH} base ${matched_base:0:12}; refresh lean/ci-packages.pin from Publish CI Packages (Phase-3 <= 360 s warm compute cap remains enforced whenever main_base_hit=1)."
+                  echo "::warning title=Stale lean/ci-packages.pin::acorn-mathlib-cone missed (mathlib_cone_hit=0) for ${head_cone_tag} (CONE_IMPORTS_SHA256=${head_cone_imp}) even though HEAD matches origin/${ACORN_BASE_BRANCH} base ${matched_base:0:12}; refresh lean/ci-packages.pin from Publish CI Packages (Phase-3 warm compute cap — <= 360 s single-stage or <= 540 s two-stage — remains enforced whenever main_base_hit=1)."
                 fi
               fi
             fi
@@ -557,14 +566,21 @@ jobs:
         run: |
           # Each stage invokes scripts/verify.sh with its exact unloosened 360-second
           # process-group SIGKILL deadline and isolated TMPDIR. On warm builds with a
-          # small dirty cone (<= 60 excluded modules), complete single-stage ./scripts/verify.sh
+          # small dirty cone (<= warm_single_stage_max excluded modules from
+          # scripts/ci-packages.sh), complete single-stage ./scripts/verify.sh
           # is a strict superset of `build-executing` plus every compiled audit.
           tmp_s1=$(mktemp -d "$RUNNER_TEMP/stage1.XXXXXX")
           tmp_s2=$(mktemp -d "$RUNNER_TEMP/stage2.XXXXXX")
           trap 'rm -rf "$tmp_s1" "$tmp_s2"' EXIT
+          warm_single_stage_max=$(./scripts/ci-packages.sh warm-single-stage-max-excluded)
+          if [[ ! "$warm_single_stage_max" =~ ^[1-9][0-9]*$ ]]; then
+            echo "::error::Invalid warm single-stage excluded-module threshold from scripts/ci-packages.sh: ${warm_single_stage_max}"
+            exit 1
+          fi
+          echo "warm_single_stage_max=$warm_single_stage_max" >> "$GITHUB_OUTPUT"
           if [[ "$ACORN_WARM_BUILD" == 'true' && "$ACORN_EXCLUDED_MODULES" =~ ^[0-9]+$ ]] &&
-             (( 10#$ACORN_EXCLUDED_MODULES <= 60 )); then
-            echo "verify: warm build with ${ACORN_EXCLUDED_MODULES} excluded modules (<= 60); running complete single-stage ./scripts/verify.sh (360s hard limit)"
+             (( 10#$ACORN_EXCLUDED_MODULES <= 10#$warm_single_stage_max )); then
+            echo "verify: warm build with ${ACORN_EXCLUDED_MODULES} excluded modules (<= ${warm_single_stage_max}); running complete single-stage ./scripts/verify.sh (360s hard limit)"
             s1_dur=0
             echo "stage1_seconds=$s1_dur" >> "$GITHUB_OUTPUT"
           else
@@ -1723,8 +1739,16 @@ jobs:
             fi
           done
           nc_ver=$(awk -F '=' '$1 == "VERSION" { print $2; exit }' lean/no-comments.pin)
-          echo "merge_base=$merge_base" >> "$GITHUB_OUTPUT"
-          echo "nc_version=$nc_ver" >> "$GITHUB_OUTPUT"
+          warm_single_stage_max=$(./scripts/ci-packages.sh warm-single-stage-max-excluded)
+          if [[ ! "$warm_single_stage_max" =~ ^[1-9][0-9]*$ ]]; then
+            echo "::error::Invalid warm single-stage excluded-module threshold from scripts/ci-packages.sh: ${warm_single_stage_max}"
+            exit 1
+          fi
+          {
+            echo "merge_base=$merge_base"
+            echo "nc_version=$nc_ver"
+            echo "warm_single_stage_max=$warm_single_stage_max"
+          } >> "$GITHUB_OUTPUT"
       - name: Download Regula shard receipts
         if: steps.upstream.outputs.all_ok == 'true'
         timeout-minutes: 2
@@ -1874,6 +1898,9 @@ jobs:
           ACORN_GATE_RUN_ATTEMPT: ${{ github.run_attempt }}
           ACORN_GATE_START_EPOCH: ${{ steps.upstream.outputs.gate_start_epoch }}
           ACORN_WARM_BUILD: ${{ needs.build.outputs.warm_build }}
+          ACORN_EXCLUDED_MODULES: ${{ needs.build.outputs.main_base_excluded_modules }}
+          ACORN_BUILD_WARM_SINGLE_STAGE_MAX: ${{ needs.build.outputs.warm_single_stage_max }}
+          ACORN_GATE_WARM_SINGLE_STAGE_MAX: ${{ steps.env_check.outputs.warm_single_stage_max }}
           ACORN_MATHLIB_CONE_HIT: ${{ needs.build.outputs.mathlib_cone_hit }}
           ACORN_PROV_S: ${{ needs.build.outputs.provision_seconds }}
           ACORN_MAIN_BASE_S: ${{ needs.build.outputs.main_base_seconds }}
@@ -1999,13 +2026,37 @@ jobs:
           fi
           budget_mode='unknown'
           budget_ceiling_s=''
+          budget_mode_error=''
+          warm_max=''
+          if [[ "$ACORN_UPSTREAM_OK" == 'true' ]]; then
+            if [[ "$ACORN_GATE_WARM_SINGLE_STAGE_MAX" =~ ^[1-9][0-9]*$ &&
+                  "$ACORN_BUILD_WARM_SINGLE_STAGE_MAX" =~ ^[1-9][0-9]*$ &&
+                  "$ACORN_GATE_WARM_SINGLE_STAGE_MAX" == "$ACORN_BUILD_WARM_SINGLE_STAGE_MAX" ]]; then
+              warm_max="$ACORN_GATE_WARM_SINGLE_STAGE_MAX"
+            fi
+          elif [[ "$ACORN_BUILD_WARM_SINGLE_STAGE_MAX" =~ ^[1-9][0-9]*$ ]]; then
+            warm_max="$ACORN_BUILD_WARM_SINGLE_STAGE_MAX"
+          fi
           case "$ACORN_WARM_BUILD" in
             true)
-              budget_mode='warm'
-              budget_ceiling_s=360 ;;
+              if [[ ! "$ACORN_EXCLUDED_MODULES" =~ ^[0-9]+$ ]]; then
+                budget_mode='warm/invalid'
+                budget_mode_error="missing or invalid main_base_excluded_modules ('${ACORN_EXCLUDED_MODULES}') for warm_build=true"
+              elif [[ -z "$warm_max" ]]; then
+                budget_mode='warm/invalid'
+                budget_mode_error="missing, invalid, or mismatched warm_single_stage_max (build='${ACORN_BUILD_WARM_SINGLE_STAGE_MAX}', gate='${ACORN_GATE_WARM_SINGLE_STAGE_MAX}')"
+              elif (( 10#$ACORN_EXCLUDED_MODULES <= 10#$warm_max )); then
+                budget_mode='warm'
+                budget_ceiling_s=360
+              else
+                budget_mode='warm/two-stage'
+                budget_ceiling_s=540
+              fi ;;
             false)
               budget_mode='cold/DIRTY=ALL'
               budget_ceiling_s=900 ;;
+            *)
+              budget_mode_error="missing or invalid warm_build ('${ACORN_WARM_BUILD}')" ;;
           esac
           budget_ok=0
           budget_status='FAILED'
@@ -2015,7 +2066,7 @@ jobs:
           elif [[ -n "$wall_clock_error" ]]; then
             budget_error="Fail-closed CI timing check: ${wall_clock_error} [mode=${budget_mode}, compute_s=$(fmt_opt_s "$compute_s")]."
           elif [[ -z "$budget_ceiling_s" ]]; then
-            budget_error="Fail-closed CI compute budget check: missing or invalid warm_build ('${ACORN_WARM_BUILD}') [compute_s=$(fmt_opt_s "$compute_s")]."
+            budget_error="Fail-closed CI compute budget check: ${budget_mode_error:-invalid warm budget mode} [mode=${budget_mode}, compute_s=$(fmt_opt_s "$compute_s")]."
           elif [[ -n "$compute_error" ]]; then
             budget_error="Fail-closed CI compute budget check: ${compute_error} [mode=${budget_mode}]."
           elif (( compute_s > budget_ceiling_s )); then
@@ -2048,8 +2099,8 @@ jobs:
               printf '## Verify / gate 3-phase timings\n\n'
               printf '| Phase / Check | Duration | Details | Status |\n'
               printf '|---|---:|---|---|\n'
-              printf '| Phase 1: provision pinned deps (setup) | %s | GHCR deps + main-base + gate provision (warm_build=%s, mathlib_cone_hit=%s) | %s |\n' \
-                "$(fmt_s "$ACORN_PROV_S")" "${ACORN_WARM_BUILD:-unknown}" "${ACORN_MATHLIB_CONE_HIT:-unknown}" "$ACORN_BUILD_RESULT"
+              printf '| Phase 1: provision pinned deps (setup) | %s | GHCR deps + main-base + gate provision (warm_build=%s, excluded_modules=%s, mathlib_cone_hit=%s) | %s |\n' \
+                "$(fmt_s "$ACORN_PROV_S")" "${ACORN_WARM_BUILD:-unknown}" "${ACORN_EXCLUDED_MODULES:-n/a}" "${ACORN_MATHLIB_CONE_HIT:-unknown}" "$ACORN_BUILD_RESULT"
               printf '| Phase 1: restore main-base (setup) | %s | Sigstore-attested clean cone (overlapped) | %s |\n' "$(fmt_s "$ACORN_MAIN_BASE_S")" "$ACORN_BUILD_RESULT"
               printf '| Phase 1: verify.sh stage 1 (compute) | %s | Hard limit 360 s (0 s on warm single-stage) | %s |\n' "$(fmt_s "$ACORN_S1_S")" "$ACORN_BUILD_RESULT"
               printf '| Phase 1: verify.sh stage 2 (compute) | %s | Hard limit 360 s | %s |\n' "$(fmt_s "$ACORN_S2_S")" "$ACORN_BUILD_RESULT"
@@ -2106,9 +2157,9 @@ jobs:
               printf '::warning title=Verify / gate budget::Acorn 3-phase critical-path compute took %s (mode=%s, hard cap <= %s).\n' \
                 "$(fmt_s "$compute_s")" "$budget_mode" "$(fmt_s "$budget_ceiling_s")"
             fi
-            if [[ "$same_attempt" == 1 && "$ACORN_WARM_BUILD" == 'true' && -n "$workflow_wall_s" ]] && (( workflow_wall_s > 360 )); then
-              printf '::warning title=Verify / gate runner setup::Total workflow wall elapsed %s (> 360 s) due to runner setup/provisioning while Acorn compute stayed within cap at %s <= 360 s (mathlib_cone_hit=%s, p1_prov=%s, checks_prov=%s, regula_prov_max=%s, nc_prov_max=%s).\n' \
-                "$(fmt_s "$workflow_wall_s")" "$(fmt_s "$compute_s")" "${ACORN_MATHLIB_CONE_HIT:-unknown}" \
+            if [[ "$same_attempt" == 1 && "$ACORN_WARM_BUILD" == 'true' && -n "$workflow_wall_s" && -n "$budget_ceiling_s" ]] && (( workflow_wall_s > budget_ceiling_s )); then
+              printf '::warning title=Verify / gate runner setup::Total workflow wall elapsed %s (> %s) due to runner setup/provisioning while Acorn compute stayed within cap at %s <= %s (mode=%s, mathlib_cone_hit=%s, p1_prov=%s, checks_prov=%s, regula_prov_max=%s, nc_prov_max=%s).\n' \
+                "$(fmt_s "$workflow_wall_s")" "$(fmt_s "$budget_ceiling_s")" "$(fmt_s "$compute_s")" "$(fmt_s "$budget_ceiling_s")" "$budget_mode" "${ACORN_MATHLIB_CONE_HIT:-unknown}" \
                 "$(fmt_opt_s "$ACORN_PROV_S")" "$(fmt_opt_s "$ACORN_CHECKS_PROV_S")" \
                 "$(fmt_opt_s "$ACORN_REGULA_MAX_PROV_S")" "$(fmt_opt_s "$ACORN_NC_MAX_PROV_S")"
             fi
@@ -2118,12 +2169,12 @@ jobs:
           if [[ "$partial_rerun" == 1 ]]; then
             wall_log='n/a'
           fi
-          printf 'gate: 3-phase verdict=%s compute=%s mode=%s ceiling=%s budget=%s compute_breakdown=(p1=%s p2_max=%s p3=%s) wall=%s attempt=%s/%s wall_breakdown=(build=%s phase2=%s gate=%s) build=%s (mathlib_cone=%s prov=%s base=%s s1=%s s2=%s pack=%s) checks=%s (prov=%s compute=%s intent=%s frame=%s owners=%s) regula-4/4=%s (prov_max=%s max=%s env=%s) no-comments-4/4=%s (prov_max=%s max=%s files=%s) gate-prov=%s gate-verify=%s\n' \
+          printf 'gate: 3-phase verdict=%s compute=%s mode=%s ceiling=%s budget=%s compute_breakdown=(p1=%s p2_max=%s p3=%s) wall=%s attempt=%s/%s wall_breakdown=(build=%s phase2=%s gate=%s) build=%s (mathlib_cone=%s excluded=%s prov=%s base=%s s1=%s s2=%s pack=%s) checks=%s (prov=%s compute=%s intent=%s frame=%s owners=%s) regula-4/4=%s (prov_max=%s max=%s env=%s) no-comments-4/4=%s (prov_max=%s max=%s files=%s) gate-prov=%s gate-verify=%s\n' \
             "$verdict_label" "$(fmt_opt_s "$compute_s")" "$budget_mode" "$(fmt_opt_s "$budget_ceiling_s")" "$budget_status" \
             "$(fmt_opt_s "$phase1_compute_s")" "$(fmt_opt_s "$phase2_compute_s")" "$(fmt_opt_s "$phase3_compute_s")" \
             "$wall_log" "${ACORN_BUILD_RUN_ATTEMPT:--}" "${ACORN_GATE_RUN_ATTEMPT:--}" \
             "$(fmt_opt_s "$build_s")" "$(fmt_opt_s "$phase2_s")" "$(fmt_opt_s "$gate_s")" \
-            "$ACORN_BUILD_RESULT" "${ACORN_MATHLIB_CONE_HIT:-unknown}" \
+            "$ACORN_BUILD_RESULT" "${ACORN_MATHLIB_CONE_HIT:-unknown}" "${ACORN_EXCLUDED_MODULES:-n/a}" \
             "$(fmt_opt_s "$ACORN_PROV_S")" "$(fmt_opt_s "$ACORN_MAIN_BASE_S")" "$(fmt_opt_s "$ACORN_S1_S")" "$(fmt_opt_s "$ACORN_S2_S")" \
             "$(fmt_opt_s "$ACORN_PACK_S")" "$ACORN_CHECKS_RESULT" \
             "$(fmt_opt_s "$ACORN_CHECKS_PROV_S")" "$(fmt_opt_s "$ACORN_CHECKS_COMPUTE_S")" \
