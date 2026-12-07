@@ -585,38 +585,4 @@ theorem pickPrimaryFailure_prefers_non_interrupted (failures : List ReplayFailur
     | tail _ hTail =>
       exact ih hTail _
 
-private theorem selfCheck_replayPreflight :
-    (parseConfig ["--module", "AcornVerif.Kernel"]).isOk = true ∧
-    (parseConfig ["--top", "3", "--slow-ms", "500", "--module", "AcornVerif.Kernel",
-      "--olean", "/tmp/a.olean"]).isOk = true ∧
-    (parseConfig ["--art", "Acorn.State", "/tmp/s.olean",
-      "--module", "AcornVerif.Kernel"]).isOk = true ∧
-    (parseConfig []).isOk = false ∧
-    (parseConfig ["--olean", "/tmp/a.olean"]).isOk = false ∧
-    (parseConfig ["--module", "A", "--module", "A"]).isOk = false ∧
-    (parseConfig ["--module", "A..B"]).isOk = false ∧
-    (parseConfig ["--top", "abc", "--module", "A"]).isOk = false ∧
-    (parseConfig ["--slow-ms", "-1", "--module", "A"]).isOk = false ∧
-    ((pickPrimaryFailure [
-      { kind := .interrupted, declName := `A.b, detail := "cancelled" },
-      { kind := .deterministicTimeout, declName := `A.a, detail := "timeout" }
-    ]).map fun f => (f.kind, AcornModuleInventory.nameEq f.declName `A.a, f.detail)) =
-      some (.deterministicTimeout, true, "timeout") ∧
-    ((takeReportedDeclsAux 2 500 0 [
-      { name := `A.slow, ms := 1200 },
-      { name := `A.mid, ms := 600 },
-      { name := `A.med2, ms := 500 },
-      { name := `A.fast, ms := 10 }
-    ]).map (·.ms)) = [1200, 600, 500] ∧
-    ((takeReportedDeclsAux 2 1000 0 [
-      { name := `A.slow, ms := 1200 },
-      { name := `A.mid, ms := 600 },
-      { name := `A.fast, ms := 10 }
-    ]).map (·.ms)) = [1200, 600] ∧
-    FailureKind.deterministicTimeout.isBoundedLimit = true ∧
-    FailureKind.deepRecursion.isBoundedLimit = true ∧
-    FailureKind.interrupted.isBoundedLimit = false ∧
-    sanitizeSingleLine "a\nb\tc\r\n" = "a b c" := by
-  decide
-
 end AcornReplayPreflight

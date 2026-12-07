@@ -32,6 +32,10 @@ on:
 
 permissions: {}
 
+defaults:
+  run:
+    shell: bash
+
 concurrency:
   group: cold-verify-${{ github.ref }}
   cancel-in-progress: false
