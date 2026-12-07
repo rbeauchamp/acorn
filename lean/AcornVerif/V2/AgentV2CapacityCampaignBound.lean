@@ -465,8 +465,8 @@ theorem classStreamSum_all_from_cutoff_eq (slots : Nat) (A : Kernel.Agent interf
   intro f _
   exact spec.worldStreamSum_from_cutoff_eq slots f A cutoff hCut
 
-include spec in
-def nextFinN (x : Fin N) : Fin N :=
+def nextFinN {interface : Interface} {length N : Nat}
+    (spec : SlotCodeSpec interface length N) (x : Fin N) : Fin N :=
   ⟨(x.val + 1) % N, Nat.mod_lt _ (Nat.lt_of_lt_of_le Nat.zero_lt_two spec.nGeTwo)⟩
 
 theorem nextFinN_ne (x : Fin N) : spec.nextFinN x ≠ x := by
@@ -872,11 +872,13 @@ theorem memoryWithin_classStreamSum_lt (slots bits : Nat) (hSmall : bits < slots
   · exact hDiffK (hv.trans hw.symm)
 
 
-include spec in
-def code0 : Fin N := ⟨0, Nat.lt_of_lt_of_le Nat.zero_lt_two spec.nGeTwo⟩
+def code0 {interface : Interface} {length N : Nat}
+    (spec : SlotCodeSpec interface length N) : Fin N :=
+  ⟨0, Nat.lt_of_lt_of_le Nat.zero_lt_two spec.nGeTwo⟩
 
-include spec in
-def code1 : Fin N := ⟨1, Nat.lt_of_lt_of_le Nat.one_lt_two spec.nGeTwo⟩
+def code1 {interface : Interface} {length N : Nat}
+    (spec : SlotCodeSpec interface length N) : Fin N :=
+  ⟨1, Nat.lt_of_lt_of_le Nat.one_lt_two spec.nGeTwo⟩
 
 theorem code0_ne_code1 : spec.code0 ≠ spec.code1 := by
   intro h; have hv := congrArg Fin.val h; dsimp only [code0, code1] at hv; omega
