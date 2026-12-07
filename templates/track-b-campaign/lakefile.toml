@@ -20,20 +20,20 @@ weak.linter.style.longFile = 0
 [[require]]
 name = "acorn-contracts-exec"
 git = "https://github.com/rbeauchamp/acorn"
-rev = "6fb63097750152252d1ca0e67d5bdedb8d4d7c0c"
+rev = "a0cfefb822a421f73c56022985bb7e1e3a2235bf"
 subDir = "packages/acorn-contracts-exec"
 
 [[require]]
 name = "acorn-contracts-verif"
 git = "https://github.com/rbeauchamp/acorn"
-rev = "6fb63097750152252d1ca0e67d5bdedb8d4d7c0c"
+rev = "a0cfefb822a421f73c56022985bb7e1e3a2235bf"
 subDir = "packages/acorn-contracts-verif"
 
 # Provides AcornVerif.Intent.MissionTheorem (Contracts 1-4) and pinned targets.
 [[require]]
 name = "acorn"
 git = "https://github.com/rbeauchamp/acorn"
-rev = "6fb63097750152252d1ca0e67d5bdedb8d4d7c0c"
+rev = "a0cfefb822a421f73c56022985bb7e1e3a2235bf"
 subDir = "lean"
 
 # Optional: uncomment to reuse Layer-1 continual-learning building blocks directly
@@ -41,13 +41,13 @@ subDir = "lean"
 # [[require]]
 # name = "acorn-primitives"
 # git = "https://github.com/rbeauchamp/acorn"
-# rev = "6fb63097750152252d1ca0e67d5bdedb8d4d7c0c"
+# rev = "a0cfefb822a421f73c56022985bb7e1e3a2235bf"
 # subDir = "packages/acorn-primitives"
 
 [[require]]
 name = "regula"
 git = "https://github.com/rbeauchamp/regula"
-rev = "v0.17.3"
+rev = "v0.17.4"
 
 [[lean_lib]]
 name = "AcornCandidate"
