@@ -54,7 +54,7 @@ lean-intent checker `lean/AcornTools/Intent.lean` import, the native objects of 
 lean-intent modules that checker links, and the Regula modules the decision
 registries, the theorem inventory `lean/AcornTools/Theorems.lean`, and the
 bounded kernel-replay preflight `lean/AcornTools/ReplayPreflight.lean` import with
-the native objects the theorem inventory links are current.
+the native objects those two tools link are current.
 The first setup may need network access, a package-manager password prompt or
 the macOS command-line tools installation dialog. It never runs Acorn as root
 and does not change the global Xcode selection or Lean default toolchain.
@@ -150,8 +150,9 @@ GHCR build packages are restored only through `scripts/ci-packages.sh` during
 `./scripts/gate.sh provision`), so the same command
 compiles the lean-intent modules
 that the intent bridge and the lean-intent checker import with the native objects
-the checker links, and the Regula modules that the decision registries and the
-theorem inventory import with the native objects the theorem inventory links.
+the checker links, and the Regula modules that the decision registries, the theorem inventory,
+and the bounded kernel-replay preflight import with the native objects those
+two tools link.
 The offline bootstrap asks Lake whether every artifact those imports need is
 current and refuses to run until it is: verification never compiles a dependency
 inside its deadline. Do not use `lake update` to
@@ -312,8 +313,9 @@ Run `./scripts/profile-proof-cpu.sh` from the repository root (or pass explicit
   mutating Lake's cache); under `--no-cpu --replay`, it replays existing
   up-to-date compiled `.olean` outputs directly. It prints each module's replay
   wall time, status, and top `--replay-top` (default 5) slowest declarations,
-  emits advisory `[REPLAY-SLOW]` warnings when a declaration's replay exceeds
-  `--replay-slow-ms` (default 1000 ms), and immediately flags and fails on any
+  emits advisory `[REPLAY-SLOW]` warnings when a declaration's replay reaches
+  or exceeds `--replay-slow-ms` (default 1000 ms; `0` disables slow-declaration
+  warnings), and immediately flags and fails on any
   deterministic timeout, deep recursion, excessive memory, or kernel error.
 - **Advisory thresholds and exit codes:** Per-file local user CPU warnings fire
   at `--threshold-s` (default 10 seconds) and per-file alerts fire at
@@ -874,7 +876,7 @@ trusted checkout, `./scripts/artifact-cache.sh pack`,
 `./scripts/verify-host-apps.sh` — run in CI
 by [the host-apps workflow](../.github/workflows/verify-host-apps.yml) — and the
 compiled audit executables `acorn-gates` outside diagnostics, non-packing
-`artifact-cache` modes, and `unused-imports --inspect`,
+`artifact-cache` modes, `unused-imports --inspect`, and `replay-preflight`,
 `lean-boundary-audit`, `native-audit`, `ownership-audit`, `corpus-audit`,
 `viewer-audit`, `regula-host-apps`, `theorem-count`, `intent-check`, and
 `frame-check` outside `frame-check print`) additionally
@@ -2528,7 +2530,7 @@ executable roots plus `Entry.Forever` among 18 non-deferred executables in hot
 `Entry.AcornViewer` and `Entry.MicroduckHost` plus `Entry.Forever` among 22
 executables in `ownership-audit host-apps`). AcornTools, the reviewed
 tooling trust boundary with the ten tool executables, is also outside the claim
-and holds no theorem. The frozen archive library `AcornRung1Archive`
+and holds no claimed theorem. The frozen archive library `AcornRung1Archive`
 (`lean/AcornRung1Archive/`, non-default in `lean/lakefile.lean`) is likewise
 outside the Regula claim and excluded from hot verification builds; unlike
 Entry and AcornTools, it holds archived Rung-1 theorems
