@@ -2899,9 +2899,12 @@ releases exclusively over Acorn's public binary wire protocol:
   `AcornVerif.Targets.AgentV2Certificates` (`AgentV2Certified`, `agentV2_certified`,
   `agentV2_mission_linked`, discharging `AcornVerif.Intent.Decisions.frame2Deliverable` via
   `AcornVerif.Intent.Implementations.frame2Implementation`), while
-  `AcornVerif.Intent.Implementations.worldInterfaceImplementation` and
-  `AcornVerif.Intent.Implementations.oneStreamImplementation` discharge Contract 1 and
-  Contract 3 directly on `Acorn.V2.Agent.v2WireFactory`, pinned in
+  `AcornVerif.Intent.Implementations.worldInterfaceImplementation`,
+  `AcornVerif.Intent.Implementations.oneStreamImplementation`, and
+  `AcornVerif.Intent.Implementations.streamPostconditionImplementation` discharge Contract 1,
+  Contract 3, and the Mode-B stream-reward postcondition (rbeauchamp/acorn#219; scope boundaries
+  and M2 capacity-rung theorems under [build and source inventory](#build-and-source-inventory))
+  directly on `Acorn.V2.Agent.v2WireFactory`, pinned in
   `lean/AcornTools/AxiomPins/V2Primitives.lean`, `lean/AcornTools/AxiomPins/AcornCore.lean`,
   and `lean/AcornTools/AxiomPins/Host.lean`, anchored in `lean/AcornTools/Ownership/Core.lean`,
   `lean/AcornTools/Ownership/Host.lean`, and `lean/AcornTools/Ownership/Verif.lean`, and
