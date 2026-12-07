@@ -134,6 +134,8 @@ public import AcornVerif.Intent.OneStreamBlindCompare24
 public import AcornVerif.Intent.BigClassBlindCompare
 public import AcornVerif.Intent.StreamPostconditionBlindCompare
 public import AcornVerif.Intent.Frame2Implementation
+public import AcornVerif.Intent.WorldInterfaceImplementation
+public import AcornVerif.Intent.OneStreamImplementation
 public import AcornVerif.V2.AgentV2SensitivityFloat
 public import AcornVerif.V2.AgentV2SensitivityTrunk
 public import AcornVerif.V2.AgentV2Sensitivity

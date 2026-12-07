@@ -2,6 +2,8 @@ module
 
 public import AcornVerif.Intent.Decisions
 public import AcornVerif.Intent.DayCycleWorld
+public import AcornVerif.Intent.WorldInterfaceImplementation
+public import AcornVerif.Intent.OneStreamImplementation
 public import AcornVerif.V2.AgentV2Frame2Bridge
 
 @[expose] public section
@@ -44,14 +46,6 @@ def hashAwaiting : AwaitingImplementation hashDeliverable where
   reason := "rbeauchamp/acorn#184"
   stated := by decide
 
-def worldInterfaceAwaiting : AwaitingImplementation worldInterfaceDeliverable where
-  reason := "rbeauchamp/acorn#213"
-  stated := by decide
-
-def oneStreamAwaiting : AwaitingImplementation oneStreamDeliverable where
-  reason := "rbeauchamp/acorn#215"
-  stated := by decide
-
 def bigClass10Awaiting : AwaitingImplementation bigClass10Deliverable where
   reason := "rbeauchamp/acorn#214"
   stated := by decide
@@ -91,5 +85,73 @@ theorem frame2View_no_const_impl :
 theorem frame2View_nonConstant :
     frame2View constV2WireFactory ≠ frame2View frame2Implementation.subject :=
   frame2Implementation.nonConstant_of_refuted frame2View_refutes_const
+
+def worldInterfaceImplementation :
+    ImplementationVia worldInterfaceDeliverable
+      WorldInterfaceImplementation.worldInterfaceView where
+  subject := Acorn.V2.Agent.v2WireFactory
+  meets := WorldInterfaceImplementation.v2WireFactory_meets_worldInterface
+
+theorem worldInterfaceView_refutes_const :
+    ¬ worldInterfaceDeliverable.record.Meets
+      (WorldInterfaceImplementation.worldInterfaceView
+        WorldInterfaceImplementation.constAction0WireFactory) :=
+  WorldInterfaceImplementation.worldInterfaceView_refutes_const
+
+theorem worldInterfaceView_no_const_impl :
+    ¬ ∃ v : ImplementationVia worldInterfaceDeliverable
+        WorldInterfaceImplementation.worldInterfaceView,
+      @Eq WireFactoryFn v.subject WorldInterfaceImplementation.constAction0WireFactory :=
+  ImplementationVia.refutes worldInterfaceView_refutes_const
+
+theorem worldInterfaceView_nonConstant :
+    WorldInterfaceImplementation.worldInterfaceView
+        WorldInterfaceImplementation.constAction0WireFactory ≠
+      WorldInterfaceImplementation.worldInterfaceView worldInterfaceImplementation.subject :=
+  worldInterfaceImplementation.nonConstant_of_refuted worldInterfaceView_refutes_const
+
+def oneStreamImplementation :
+    ImplementationVia oneStreamDeliverable OneStreamImplementation.oneStreamView where
+  subject := Acorn.V2.Agent.v2WireFactory
+  meets := OneStreamImplementation.v2WireFactory_meets_oneStream
+
+theorem oneStreamView_refutes_bad :
+    ¬ oneStreamDeliverable.record.Meets
+      (OneStreamImplementation.oneStreamView OneStreamImplementation.badV2WireFactory) :=
+  OneStreamImplementation.oneStreamView_refutes_bad
+
+theorem oneStreamView_no_bad_impl :
+    ¬ ∃ v : ImplementationVia oneStreamDeliverable OneStreamImplementation.oneStreamView,
+      @Eq WireFactoryFn v.subject OneStreamImplementation.badV2WireFactory :=
+  ImplementationVia.refutes oneStreamView_refutes_bad
+
+theorem oneStreamView_nonConstant :
+    OneStreamImplementation.oneStreamView OneStreamImplementation.badV2WireFactory ≠
+      OneStreamImplementation.oneStreamView oneStreamImplementation.subject :=
+  oneStreamImplementation.nonConstant_of_refuted oneStreamView_refutes_bad
+
+theorem oneStreamView_refutes_zeroWorkEnvelope :
+    ¬ oneStreamDeliverable.record.Meets
+      (OneStreamImplementation.oneStreamView
+        OneStreamImplementation.zeroWorkEnvelopeV2WireFactory) :=
+  OneStreamImplementation.oneStreamView_refutes_zeroWorkEnvelope
+
+theorem oneStreamView_nonConstant_zeroWorkEnvelope :
+    OneStreamImplementation.oneStreamView
+        OneStreamImplementation.zeroWorkEnvelopeV2WireFactory ≠
+      OneStreamImplementation.oneStreamView oneStreamImplementation.subject :=
+  oneStreamImplementation.nonConstant_of_refuted oneStreamView_refutes_zeroWorkEnvelope
+
+theorem oneStreamView_refutes_fakePlanDecrement :
+    ¬ oneStreamDeliverable.record.Meets
+      (OneStreamImplementation.oneStreamView
+        OneStreamImplementation.fakePlanDecrementV2WireFactory) :=
+  OneStreamImplementation.oneStreamView_refutes_fakePlanDecrement
+
+theorem oneStreamView_nonConstant_fakePlanDecrement :
+    OneStreamImplementation.oneStreamView
+        OneStreamImplementation.fakePlanDecrementV2WireFactory ≠
+      OneStreamImplementation.oneStreamView oneStreamImplementation.subject :=
+  oneStreamImplementation.nonConstant_of_refuted oneStreamView_refutes_fakePlanDecrement
 
 end AcornVerif.Intent.Implementations
