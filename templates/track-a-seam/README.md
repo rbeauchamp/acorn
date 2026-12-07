@@ -17,7 +17,7 @@ This standalone Lake package implements a minimal, zero-`sorry`, zero-custom-axi
   3. **Grade-1 trace bisimulation against the baseline seam** (`candidate_bisimilar_baseline`, `candidate_trace_eq_baseline` via `Grade1Bisimilar.trace_eq`),
   4. **Exact canonical serialization round-trip** (`explorerCodec_roundtrip`, `explorerCodec_canonical`), and
   5. **Grade-2 symmetric-lens state migration & rollback** (`explorerUpgradeLens`, `explorerGrade2Upgrade` satisfying `putrl`).
-- **[`lakefile.toml`](lakefile.toml)** and **[`lean-toolchain`](lean-toolchain)** — pinned to Acorn's canonical `leanprover/lean4:v4.36.0`, `acorn-contracts-exec`, `acorn-contracts-verif`, `acorn-primitives`, `regula` (`v0.17.4`), and strict IEEE-754 native float flags (`-ffp-contract=off`, `-fno-fast-math`).
+- **[`lakefile.toml`](lakefile.toml)** and **[`lean-toolchain`](lean-toolchain)** — pinned to Acorn's canonical `leanprover/lean4:v4.36.0`, `acorn-contracts-exec`, `acorn-contracts-verif`, `acorn-primitives`, `regula` (`v0.17.3`), and strict IEEE-754 native float flags (`-ffp-contract=off`, `-fno-fast-math`).
 
 ## Quickstart
 

@@ -21,7 +21,7 @@ This standalone Lake package implements a minimal, zero-`sorry`, zero-custom-axi
   2. **`PolyAgent` and `Kernel.Agent` loop correspondence & memory bound** (`candidate_kernel_loop_eq`, `candidate_memoryWithin`),
   3. **Layer-0 agent-polymorphic Frame-2 / Track-B contract** (`candidate_meets_trackBRung : TrackBRungStatement starterTrackBSpec starterTrackBCandidate`, proving joint action-permutation and observation-relabeling invariance plus dominance over experience-free, reactive, externally frozen, and public-solver rivals), and
   4. **Contracts 1–4 end-to-end** (`candidate_meets_contracts_1_to_4 : AcornVerif.Intent.MissionTheorem.Mission`, establishing `WorldInterface`, `BigClass`, `OneStream`, and `Postcondition` directly on the executing `candidateStep`).
-- **[`lakefile.toml`](lakefile.toml)** and **[`lean-toolchain`](lean-toolchain)** — pinned to Acorn's canonical `leanprover/lean4:v4.36.0`, `acorn-contracts-exec`, `acorn-contracts-verif`, `acorn` (`lean/`), `regula` (`v0.17.4`), and strict IEEE-754 native float flags (`-ffp-contract=off`, `-fno-fast-math`).
+- **[`lakefile.toml`](lakefile.toml)** and **[`lean-toolchain`](lean-toolchain)** — pinned to Acorn's canonical `leanprover/lean4:v4.36.0`, `acorn-contracts-exec`, `acorn-contracts-verif`, `acorn` (`lean/`), `regula` (`v0.17.3`), and strict IEEE-754 native float flags (`-ffp-contract=off`, `-fno-fast-math`).
 
 ## Quickstart
 
