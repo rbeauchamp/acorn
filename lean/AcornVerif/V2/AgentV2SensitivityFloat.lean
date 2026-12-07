@@ -1793,7 +1793,7 @@ theorem wireStep_control_slot0_trace {w : WireInterface} (seed : UInt64)
   have hDecF : decay.Finite :=
     (mul32_unit_exact _ _ (Acorn.Poly.unitInterval.saturate_contains _)
       (traceCoeff_contains _ _ _ _)).1.1
-  let delta := tdError reward cfg.sarsaCfg.td.gamma.value
+  set delta := tdError reward cfg.sarsaCfg.td.gamma.value
     (sarsaBootstrapCosted cfg.sarsaCfg.traceMode cfg.sarsaCfg.targetEpsilon
       (s0.predictAllCosted phi).val mask a0).val s0.vOld.value
   let credited := (CostedWith.mapVector
@@ -1828,7 +1828,7 @@ theorem wireStep_control_slot0_trace {w : WireInterface} (seed : UInt64)
       exact congrArg (firstLoopSlot defaultControlConfig delta Binary32.zero decay Binary32.one)
         (Vector.getElem_replicate i.isLt)
     dsimp only; rw [hG]; exact wire_firstLoopSlot_initial delta decay hDecF
-  let hCredSlot := hCredSlotAll a0; let ha0 := credited.get a0
+  have hCredSlot := hCredSlotAll a0; set ha0 := credited.get a0
   have hTau : (ha0.rateSumCosted phi).val.Finite ∧
       0 ≤ numerical32 (ha0.rateSumCosted phi).val ∧
       numerical32 (ha0.rateSumCosted phi).val ≤ 1 / 2 := by
@@ -1874,8 +1874,8 @@ theorem wireStep_control_slot0_trace {w : WireInterface} (seed : UInt64)
         (numerical32_order _ _ hTDot.1 defaultControlConfig.valueBound.range.upperFinite).mp
           (by rw [valueBound_upper_num, hTDot.2]; exact q_nn 1024)⟩
     rw [defaultControlConfig.valueBound.range.saturate_identity _ hC]
-    rcases b32_eq_zero_or_negZero _ hTDot.1 hTDot.2 with h0 | h0 <;> rw [h0] <;> rfl
-  let tau := (ha0.rateSumCosted phi).val
+    rcases b32_eq_zero_or_negZero _ hTDot.1 hTDot.2 with h0 | h0 <;> rw [h0] <;> decide
+  set tau := (ha0.rateSumCosted phi).val
   have hTauNotNeg : tau.less Binary32.zero = false := by
     rw [numerical32_less tau .zero hTau.1 binary32_zero_finite, binary32_zero_numerical]
     exact decide_eq_false (not_lt.mpr hTau.2.1)
@@ -1918,9 +1918,13 @@ theorem wireStep_control_slot0_trace {w : WireInterface} (seed : UInt64)
       (Binary32.one.sub (defaultControlConfig.valueBound.range.saturate
         (ha0.traceDotCosted phi).val))
       (ha0.slots.get ⟨0, cfg.controlDimPos⟩) (phi.get ⟨0, cfg.controlDimPos⟩)).z.value = _
-    rw [hOneSubT, decide_eq_true hTau.1, hTauNotNeg]; rfl
+    rw [hOneSubT]
+    simp only [decide_eq_true hTau.1, hTauNotNeg, Bool.not_true, Bool.false_or, Bool.false_eq_true,
+      ↓reduceIte]
   refine ⟨hOtherZero, fun hPhi0 => ?_, fun hPhiGe => ?_⟩
   · rw [hZ0Eq]; unfold secondLoopSlot; rw [hPhi0]
+    have hZ : (b32IsZero Binary32.zero || !decide Binary32.zero.Finite) = true := by decide
+    simp only [hZ, ↓reduceIte]
     exact (hCredSlot ⟨0, cfg.controlDimPos⟩).1
   · rw [hZ0Eq]
     exact secondLoopSlot_pos_z _ _ (ha0.slots.get ⟨0, cfg.controlDimPos⟩)

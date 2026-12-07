@@ -305,15 +305,15 @@ theorem zeroLatent_backup_step
   have hTB := smdpDynaBackupStep_target_bounds state mask hPop DW RIn ROut B RW RB OW OB OTrW OTrB
     0 VB hTrans hOpt hVW0 hVB hSmall hRInLe hRWLe hRBLe hOWNN hOWLe hOBLe zero_le_one hVBLe
   dsimp only at hF hTB
-  let primPred := ((state.transitions.get q.action).predictCosted q.latent).val
-  let vNextPrim := state.stateValue.eval primPred.nextLatent
-  let primTarget := bellmanTarget defaultPlannerGamma primPred.reward vNextPrim
-  let opt : Fin 4 :=
+  set primPred := ((state.transitions.get q.action).predictCosted q.latent).val
+  set vNextPrim := state.stateValue.eval primPred.nextLatent
+  set primTarget := bellmanTarget defaultPlannerGamma primPred.reward vNextPrim
+  set opt : Fin 4 :=
     ⟨state.totalBackups.toNat % 4, Nat.mod_lt _ (Nat.lt_of_succ_le (Nat.le_of_ble_eq_true rfl))⟩
-  let optPred := ((state.smdpOptions.get opt).expectedPredictCosted q.latent
+  set optPred := ((state.smdpOptions.get opt).expectedPredictCosted q.latent
     (v2OptionPolicy probeCfg mask opt q.latent)).val
-  let optTarget := (smdpBellmanTargetCosted state.stateValue optPred).val
-  let jointTarget := maxValueScalar primTarget optTarget
+  set optTarget := (smdpBellmanTargetCosted state.stateValue optPred).val
+  set jointTarget := maxValueScalar primTarget optTarget
   have hRewZ : |numerical32 primPred.reward.value -
       numerical32 (state.transitions.get q.action).rewardBias.value| ≤ 1 / 50000 :=
     q_sub_zero_add hTB.2.1 (list_sum16_zero_right _ q.latent hZQ)
