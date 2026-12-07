@@ -137,6 +137,8 @@ public import AcornVerif.Intent.Frame2Implementation
 public import AcornVerif.Intent.WorldInterfaceImplementation
 public import AcornVerif.Intent.OneStreamImplementation
 public import AcornVerif.Intent.StreamPostconditionImplementation
+public import AcornVerif.Intent.BigClassGridTerrain
+public import AcornVerif.Intent.BigClassImplementation
 public import AcornVerif.V2.AgentV2SensitivityFloat
 public import AcornVerif.V2.AgentV2SensitivityTrunk
 public import AcornVerif.V2.AgentV2Sensitivity

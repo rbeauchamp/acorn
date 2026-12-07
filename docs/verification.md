@@ -1339,22 +1339,20 @@ deliverables. Any other finding, an unreviewed awaiting-implementation declarati
 or altered reason, a listed awaiting name that is no declared deliverable or lacks
 its awaiting declaration, and a listed deliverable that gains an implementation
 each fail it, and the checks refuse a project that declares no
-deliverable. The awaiting list matches the two declared awaiting records in
+deliverable. The awaiting list matches the single remaining declared awaiting record in
 `lean/AcornVerif/Intent/Implementations.lean`:
 `AcornVerif.Intent.Implementations.hashAwaiting` for the hash record's
 deliverable, whose implementation proof for `Rng.hash2` and `Rng.hash3`
-rbeauchamp/acorn#184 tracks (`AcornVerif.Intent.Required.hashRequired` proves O2
+parked rbeauchamp/acorn#184 tracks (`AcornVerif.Intent.Required.hashRequired` proves O2
 before running via the synthetic witness `AcornVerif.Intent.Hash.o2Model` in
 `AcornVerif.Intent.Hash.hashes_o2Run`, which shows only that the record has a
-model and is not `Rng.hash2` or `Rng.hash3`), and
-`AcornVerif.Intent.Implementations.bigClass10Awaiting` for the deliverable of the
-confirmed 10%-small-share intent record of contract 2
-(`AcornVerif.Intent.Decisions.bigClass10Deliverable`), whose proof
-rbeauchamp/acorn#214 tracks; it was decided on the owner's
+model and is not `Rng.hash2` or `Rng.hash3`); it was decided on the owner's
 behalf by the agent supervising Acorn's research on 2026-11-03, since the intent-first method
 confirms a record before its implementation exists, and remains closed and
-reviewed in `lean/AcornTools/Intent.lean` until each proof lands. Five of the seven
-declared deliverables are now implemented directly on executing definitions:
+reviewed in `lean/AcornTools/Intent.lean` until that proof lands. Six of the seven
+declared deliverables—including all four top-level mission contracts (#213, #214,
+#215, and #219, closing umbrella #178)—are now implemented directly on executing
+definitions:
 - `AcornVerif.Intent.Decisions.dayDeliverable`, discharged by
   `AcornVerif.Intent.Implementations.dayImplementation` recording executing
   `Acorn.Host.World.dayPhase` of `AcornWorlds.WorldState` through
@@ -1362,6 +1360,24 @@ declared deliverables are now implemented directly on executing definitions:
   theorems `dayView_refutes_const`, `dayView_no_const_impl`, `dayView_nonConstant`,
   and caller-linking theorems `AcornVerif.Intent.DayCycle.payAndAct_spends` and
   `AcornVerif.Intent.DayCycle.observe_day` checked by `AcornVerif.Intent.Required.dayRequired`).
+- `AcornVerif.Intent.Decisions.bigClass10Deliverable` (Contract 2, rbeauchamp/acorn#214,
+  checked by `AcornVerif.Intent.Required.bigClass10Required`), discharged on executing
+  `Acorn.Host.World.step` of `AcornWorlds.WorldDynamics` by
+  `AcornVerif.Intent.Implementations.bigClass10Implementation` through
+  `AcornVerif.Intent.BigClassImplementation.bigClass10View` (backed by
+  `AcornVerif.Intent.BigClassGridTerrain` and `AcornVerif.Intent.BigClassImplementation`:
+  `bigClassConfig_admissible`, `bigClass_terrain_grass`, `bigClass_find_feasible`,
+  `gridWorldWith_worldStep_eq`, `bigClassCounted_length`, `bigClassCounted_nodup`,
+  `worldStep_meets_bigClass10`, and anti-triviality refutations
+  `bigClass10View_refutes_const`, `bigClass10View_no_const_impl`,
+  `bigClass10View_nonConstant`, `bigClass10View_refutes_wrongDone`,
+  `bigClass10View_no_wrongDone_impl`, and `bigClass10View_nonConstant_wrongDone`; scope
+  boundary: uses Acorn's real concealed-target goal `Goal.find` and unmodified
+  `CurrentGridWorld.percept .complete` over a `WorldConfig.admit`-admitted flat-grass
+  config `bigClassConfig` with `baseScale = 2^90`, `seed = 2`, `side = 1024`,
+  `deerCap = 0`, `foodCap = 0`, and 4,056 duplicate-free annulus targets at
+  `7 <= |dx| + |dy| <= 45` where `10 * 364 = 3,640 <= 4,056`, rather than procedural
+  `WorldConfig.standard` terrain with obstacles, deer, and food).
 - `AcornVerif.Intent.Decisions.frame2Deliverable` (checked by
   `AcornVerif.Intent.Required.frame2Required`), discharged by
   `AcornVerif.Intent.Implementations.frame2Implementation` recording executing
@@ -1440,7 +1456,8 @@ declared deliverables are now implemented directly on executing definitions:
   `tenDoor_stationaryBigCampaign` and uniform 1-bit `parityLearner` on
   `codeDoors_bigScalingFamily`) witness budget-admitted continuing classes rather than
   proving `v2WireFactory` itself solves ~10^6-step cross-slot continual campaigns, so #276
-  stays open and #214 stays awaiting; and fourth, the static-bits budget
+  stays open while standalone Contract 2 `bigClass10Deliverable` (#214) is discharged on
+  executing `Acorn.Host.World.step` above; and fourth, the static-bits budget
   (80) of `v2ResourceBudget` measures prefix-free codeword length inside
   `tenDoorCapacityArch` rather than compiled binary size, and
   `codeDoors_frozen_beats_experienceFree` proves `FreezesOnClass` at `w + 1` without
@@ -1461,7 +1478,9 @@ of executing modules and leaving `lean/AcornVerif/Intent/OwnersLog.lean` untouch
 `AcornVerif.Intent.Executions.wireAgentRunsOneStream`, and
 `AcornVerif.Intent.Executions.wireAgentRunsStreamPostcondition`), so the strict
 execution check verifies compiled-IR reachability of `Acorn.Host.World.dayPhase`
-from `main` in both `acorn-core` and `world-native` and of `Acorn.V2.Agent.v2WireFactory`
+from `main` in both `acorn-core` and `world-native`, of `Acorn.Host.World.step`
+from `main` in `acorn-core` (`AcornVerif.Intent.Executions.acornCoreRunsBigClass10`),
+and of `Acorn.V2.Agent.v2WireFactory`
 from `main` in `wire-agent` across all four V2 deliverables, while the remaining selected
 executables—15 of the 18 non-deferred executables in hot `./scripts/gate.sh` (the
 eight non-deferred gate tools derived via `AcornModuleInventory.isToolingModule`
@@ -1471,13 +1490,14 @@ gate tools plus nine reviewed non-deliverable drivers including `acorn-viewer`
 and `microduck-host`)—are explicitly listed in the closed exemption allowlist of
 `lean/AcornTools/Intent.lean`. That the modules and executables Lake lists are all
 those of the package, and that `AcornVerif.Intent.Implementations.dayView`,
+`AcornVerif.Intent.BigClassImplementation.bigClass10View`,
 `AcornVerif.Intent.Implementations.frame2View`,
 `AcornVerif.Intent.WorldInterfaceImplementation.worldInterfaceView`,
 `AcornVerif.Intent.OneStreamImplementation.oneStreamView`,
 `AcornVerif.Intent.Implementations.streamPostconditionView`, and the
 compiler faithfully reflect executing behaviour, are trusted; implementation
-correspondence and compiled-IR reachability for the two awaiting deliverables
-remain unchecked until their proofs land. Each check runs under a
+correspondence and compiled-IR reachability for the single remaining awaiting deliverable
+(`hashDeliverable`, #184) remain unchecked until its proof lands. Each check runs under a
 `2,000,000` heartbeat budget in Lean's unit
 of a thousand (ten times Lean's `200,000` per-declaration default) because
 confirmation renders each record and every definition its answers' predicates
