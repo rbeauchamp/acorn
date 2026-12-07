@@ -2852,10 +2852,10 @@ releases exclusively over Acorn's public binary wire protocol:
   and bundled in live mission root
   `AcornVerif.Targets.AgentV2Certificates` (`AgentV2Certified`, `agentV2_certified`,
   `agentV2_mission_linked`, discharging `AcornVerif.Intent.Decisions.frame2Deliverable` via
-  `AcornVerif.Intent.Implementations.frame2Implementation`, alongside
+  `AcornVerif.Intent.Implementations.frame2Implementation`), while
   `AcornVerif.Intent.Implementations.worldInterfaceImplementation` and
-  `AcornVerif.Intent.Implementations.oneStreamImplementation` discharging Contract 1 and
-  Contract 3 directly on `Acorn.V2.Agent.v2WireFactory`), pinned in
+  `AcornVerif.Intent.Implementations.oneStreamImplementation` discharge Contract 1 and
+  Contract 3 directly on `Acorn.V2.Agent.v2WireFactory`, pinned in
   `lean/AcornTools/AxiomPins/V2Primitives.lean`, `lean/AcornTools/AxiomPins/AcornCore.lean`,
   and `lean/AcornTools/AxiomPins/Host.lean`, anchored in `lean/AcornTools/Ownership/Core.lean`,
   `lean/AcornTools/Ownership/Host.lean`, and `lean/AcornTools/Ownership/Verif.lean`, and

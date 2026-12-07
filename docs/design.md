@@ -1240,8 +1240,10 @@ the horizon as decided on 2026-11-17, and is not the postcondition as the owner 
 2026-11-20. Five limits qualify `Mission` (`lean/AcornVerif/Intent/MissionTheorem.lean`): (1) it
 speaks of one deterministic agent, leaving fork F4's fraction of failing runs to where `Mission` is
 applied over a family of agents; (2) the agent's reported `updates`, `work`, and `resume` require a
-separate truthfulness proof (step 5 of [#215](https://github.com/rbeauchamp/acorn/issues/215) for
-Acorn's executing agent); (3) a rung's run is contract 1's faithful run by construction, proving
+separate truthfulness proof (discharged for executing `Acorn.V2.Agent.v2WireFactory` by
+`AcornVerif.Intent.Implementations.oneStreamImplementation` under
+[#215](https://github.com/rbeauchamp/acorn/issues/215), with remaining scope boundaries in
+[mission contract](mission-contract.md#the-mission-contract)); (3) a rung's run is contract 1's faithful run by construction, proving
 nothing about a host loop; (4) its contract-2 field (`Mission.big : bigClass.Meets r.toTrial`) checks only the five clauses of `AcornVerif.Intent.BigClass.bigClass` (`goalsReachable`, `goalsConcealed`, `frozenShareSmall` asking only `k < counted.length`, `successShows`, and `attemptsRecur`) with no capacity condition (d) and no small-share threshold beyond fewer than all—so `Mission` does not establish that the class is a big class as contract 2 defines one—and only the legacy `bigClass` and Mode-A `postcondition`/`boundedPostcondition` records lack blind second readings or confirmation files (the confirmed replacements `bigClass10` / `BigClass.md` and `streamPostcondition` / `StreamPostcondition.md` completed same-provider blind readings and `OwnersLog.lean` confirmations on 2026-12-05 under [#286](https://github.com/rbeauchamp/acorn/issues/286), while `#286` criterion 5's cross-provider reading and executing-code implementation proofs remain open under [#214](https://github.com/rbeauchamp/acorn/issues/214) and [#219](https://github.com/rbeauchamp/acorn/issues/219)); and (5) its postcondition clause is the
 2026-11-03 single-attempt comparison (`AcornVerif.Intent.Postcondition.earnsMoreInTime`) with
 2026-11-17 horizon and lapses rather than the 2026-11-20 total-stream three-comparator promise
@@ -1254,8 +1256,9 @@ nothing about a host loop; (4) its contract-2 field (`Mission.big : bigClass.Mee
 [obligation 7](mission-contract.md#open-obligations) and
 [#233](https://github.com/rbeauchamp/acorn/issues/233) (proved for visits rungs in
 `AcornVerif.ExperienceConsumption` and `AcornVerif.CurrentDiscipline`), and `KeepsDiscipline` to
-step 5 of [#215](https://github.com/rbeauchamp/acorn/issues/215) and
-[#271](https://github.com/rbeauchamp/acorn/issues/271) (no separate obligation number;
+closed [#271](https://github.com/rbeauchamp/acorn/issues/271) on frozen v0 and discharged
+[#215](https://github.com/rbeauchamp/acorn/issues/215) on executing
+`Acorn.V2.Agent.v2WireFactory` (no separate obligation number;
 closed [#250](https://github.com/rbeauchamp/acorn/issues/250)): `AcornVerif.CurrentDiscipline`
 closes [#271](https://github.com/rbeauchamp/acorn/issues/271) by proving the executed
 step-discipline, quotient-agent (`kernelQuotientAgent_actsAsExecuted`), and three update-report
@@ -1393,14 +1396,15 @@ What these theorems do not establish:
 - **Anything about saving or resuming the first rung's agent.** Its profile is the primitive
   one, which the host neither saves nor loads (`save_refuses`, `unresumable_unloaded`), so
   exact resumption says nothing of it.
-- **That an agent's reports describe its step,** or that the agent contract 3 is read of
-  takes the executed agent's actions. The owner decided on 2026-11-18 that this agent's memory
-  is what the executed agent's decisions read, the learned state without the evaluator's
-  session ([#249](https://github.com/rbeauchamp/acorn/issues/249),
-  [mission contract](mission-contract.md#contract-3-invariants-of-learning-from-one-stream)).
-  The agent is not constructed, and no theorem says of it that it takes those actions; both
-  are the fifth step of [#215](https://github.com/rbeauchamp/acorn/issues/215).
-  The reports are parameters for the executed agent and a declaration for the retracing agent.
+- **Whole-rung report truthfulness inside `executed_mission`.** The reports are parameters for
+  the executed v0 agent and a declaration for the retracing agent; on frozen v0,
+  `AcornVerif.CurrentDiscipline` (closed [#271](https://github.com/rbeauchamp/acorn/issues/271))
+  subsequently constructed the decision-read quotient agent (`kernelQuotientAgent`,
+  `kernelQuotientAgent_actsAsExecuted`; [#249](https://github.com/rbeauchamp/acorn/issues/249)),
+  and Step 5 of [#215](https://github.com/rbeauchamp/acorn/issues/215) is now discharged on
+  executing `Acorn.V2.Agent.v2WireFactory` by
+  `AcornVerif.Intent.Implementations.oneStreamImplementation`
+  ([mission contract](mission-contract.md#the-mission-contract)).
 - **That a host runs a rung's run.** A rung's run is contract 1's faithful run by how it is
   built. [Runs of visits](#runs-of-visits-in-the-host) relates the host's loop of visits to
   the kernel's world in visits, with the same learners; no theorem ties the native entry
@@ -2398,10 +2402,12 @@ agent (`kernelQuotientAgent` over `KernelQuotientMemory` / `sameAgentLearners`) 
 (`kernelQuotient_visits_memory_bounded`), canonical
 quotient update reports (`hostQuotientUpdates`, `kernelQuotientUpdates`), and quotient-memory
 preservation across `Checkpoint.resume` whenever `Checkpoint.saveBytes` succeeds
-(`checkpoint_resume_preserves_quotient_memory`); executed resumption (`resumesWhereStopped`) for
-profiles the host neither saves nor loads (including the first rung) remains open in
-[#270](https://github.com/rbeauchamp/acorn/issues/270) under step 5 of
-[#215](https://github.com/rbeauchamp/acorn/issues/215).
+(`checkpoint_resume_preserves_quotient_memory`); unresumable v0 profiles ([#270](https://github.com/rbeauchamp/acorn/issues/270)) were retired
+when frozen v0 stopped expanding, while Step 5 of
+[#215](https://github.com/rbeauchamp/acorn/issues/215) is now discharged on executing
+`Acorn.V2.Agent.v2WireFactory` (`AcornVerif.Intent.Implementations.oneStreamImplementation`,
+using exact `encodeState`/`decodeState` resumption; see
+[verification](verification.md#build-and-source-inventory)).
 
 [The memories of a kernel run](../lean/AcornVerif/CurrentKernelMemory.lean) are agents of
 running states. For a construction of the default step order, from the agent of a running
