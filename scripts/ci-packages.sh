@@ -3,6 +3,8 @@
 #
 # Read-only / restore commands (zero network writes, zero write credentials):
 #   compute-dirty-cone <base_sha>
+#   compute-provenance-exclusions
+#   warm-single-stage-max-excluded
 #   mathlib-cone-key [commit_ref]
 #   materialize-deps
 #   restore-mathlib-cone
@@ -35,6 +37,8 @@ usage() {
   cat >&2 <<'EOF'
 usage: ./scripts/ci-packages.sh <command> [args...]
   compute-dirty-cone <base_sha>
+  compute-provenance-exclusions
+  warm-single-stage-max-excluded
   mathlib-cone-key [commit_ref]
   materialize-deps
   restore-mathlib-cone
@@ -91,6 +95,7 @@ LAYER_MEDIA_TYPE='application/vnd.rbeauchamp.acorn.ci-package.layer.v1.tar+zstd'
 MONOLITHIC_MAX_BYTES=2147483648
 CHUNK_BYTES=67108864
 CHUNK_MIB=64
+WARM_SINGLE_STAGE_MAX_EXCLUDED_MODULES=60
 
 MATHLIB_EXTRA_PKGS=(batteries aesop Qq plausible proofwidgets importGraph LeanSearchClient Cli)
 LOCAL_WORKSPACE_PACKAGES=(acorn-contracts-exec acorn-contracts-verif acorn-worlds acorn-primitives acorn-agent-v2)
@@ -1172,6 +1177,46 @@ cmd_compute_dirty_cone() {
     exit 2
   fi
   compute_dirty_cone_internal "$1" || exit 1
+}
+
+# Compute NativeApp.Build's reverse-import closure over tracked workspace Lean
+# modules. Shared between restore-main-base (which always excludes these modules
+# because NativeApp.Build embeds build provenance via include_str) and local
+# CI warm-cone preflight diagnostics.
+compute_provenance_exclusion_closure_internal() {
+  local out_file="$1" out_mod_list="${2:-}"
+  require_tools git awk sort || return 1
+  ensure_scratch
+  local mod_list="${out_mod_list:-$scratch_dir/prov.mods}"
+  local edges_file="$scratch_dir/prov.edges"
+  local prov_seed="$scratch_dir/prov.seed"
+  build_acorn_module_list "$mod_list" || return 1
+  extract_lean_imports "$mod_list" "$edges_file" || return 1
+  printf 'NativeApp.Build\n' > "$prov_seed"
+  bfs_closure "$edges_file" "$prov_seed" reverse "$out_file" || return 1
+}
+
+cmd_compute_provenance_exclusions() {
+  if (( $# != 0 )); then
+    usage
+    exit 2
+  fi
+  ensure_scratch
+  local prov_out="$scratch_dir/prov.closure"
+  compute_provenance_exclusion_closure_internal "$prov_out" || exit 1
+  cat "$prov_out"
+}
+
+cmd_warm_single_stage_max_excluded() {
+  if (( $# != 0 )); then
+    usage
+    exit 2
+  fi
+  if [[ ! "$WARM_SINGLE_STAGE_MAX_EXCLUDED_MODULES" =~ ^[1-9][0-9]*$ ]]; then
+    echo "ci-packages: invalid WARM_SINGLE_STAGE_MAX_EXCLUDED_MODULES: ${WARM_SINGLE_STAGE_MAX_EXCLUDED_MODULES}" >&2
+    exit 1
+  fi
+  printf '%s\n' "$WARM_SINGLE_STAGE_MAX_EXCLUDED_MODULES"
 }
 
 finalize_mathlib_cone_metadata() {
@@ -3491,18 +3536,13 @@ cmd_restore_main_base() {
   # because NativeApp.Build embeds native-provenance.txt / native-build-identity.txt
   # / native-source-inventory.txt at compile time via include_str.
   local mod_list="$scratch_dir/main-base.mods"
-  local edges_file="$scratch_dir/main-base.edges"
-  local prov_seed="$scratch_dir/main-base.prov.seed"
   local prov_closure="$scratch_dir/main-base.prov.closure"
   local exclude_mods="$scratch_dir/main-base.exclude"
 
-  if ! build_acorn_module_list "$mod_list" ||
-      ! extract_lean_imports "$mod_list" "$edges_file"; then
+  if ! compute_provenance_exclusion_closure_internal "$prov_closure" "$mod_list"; then
     echo 'ci-packages: failed to compute provenance exclusion closure; falling back to cold build'
     return 0
   fi
-  printf 'NativeApp.Build\n' > "$prov_seed"
-  bfs_closure "$edges_file" "$prov_seed" reverse "$prov_closure"
   {
     if [[ "$first_line" != 'DIRTY=NONE' ]]; then
       cat "$dirty_file"
@@ -5624,6 +5664,8 @@ shift
 
 case "$cmd" in
   compute-dirty-cone) cmd_compute_dirty_cone "$@" ;;
+  compute-provenance-exclusions) cmd_compute_provenance_exclusions "$@" ;;
+  warm-single-stage-max-excluded) cmd_warm_single_stage_max_excluded "$@" ;;
   mathlib-cone-key) cmd_mathlib_cone_key "$@" ;;
   materialize-deps) cmd_materialize_deps "$@" ;;
   restore-mathlib-cone) cmd_restore_mathlib_cone "$@" ;;

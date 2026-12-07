@@ -1,10 +1,12 @@
 #!/bin/bash
 # Read-only local shift-left diagnostic for touched Acorn Lean modules:
 # measures per-file cold Lean elaboration user/wall CPU time into a
-# disposable temp directory (>= 10s warn / >= 20s alert by default) and
-# flags unused or duplicate direct imports across lean/ and packages/*.
-# Strictly read-only on tracked sources and obeys Acorn's zero-run
-# discipline (never invokes Agent.act or any learner binary).
+# disposable temp directory (>= 10s warn / >= 20s alert by default),
+# flags unused or duplicate direct imports across lean/ and packages/*,
+# and runs a CI Warm-Cone Preflight via scripts/ci-packages.sh to warn
+# locally on DIRTY=ALL or warm excluded_modules exceeding verify.yml's
+# single-stage threshold. Strictly read-only on tracked sources and obeys
+# Acorn's zero-run discipline (never invokes Agent.act or any learner binary).
 set -euo pipefail
 
 LC_ALL=C
@@ -17,7 +19,9 @@ Usage:
 
 Measure per-file cold Lean elaboration user/wall CPU time, line counts, and
 unused or duplicate direct imports for touched .lean modules under lean/ and
-packages/*/.
+packages/*/, and print a CI Warm-Cone Preflight summary via
+scripts/ci-packages.sh (flagging DIRTY=ALL or excluded_modules exceeding the
+shared hosted single-stage threshold).
 
 Options:
   --base <ref>               Base Git ref for diff discovery (default: origin/main)
@@ -231,6 +235,34 @@ path_to_module_name() {
   esac
 }
 
+# Map a tracked/committed workspace Lean path to its module name using the same
+# exclusions as scripts/ci-packages.sh (excluding lakefile.lean and Bootstrap.lean)
+# without requiring the file to exist on disk.
+ci_path_to_module_name() {
+  local rel="$1" rest='' pkg='' sub='' stem=''
+  case "$rel" in
+    lean/lakefile.lean|lean/Bootstrap.lean)
+      return 1 ;;
+    lean/*.lean)
+      sub="${rel#lean/}"
+      has_valid_module_rel "$sub" || return 1
+      stem="${sub%.lean}"
+      printf '%s\n' "${stem//\//.}"
+      return 0 ;;
+    packages/*/*.lean)
+      rest="${rel#packages/}"
+      pkg="${rest%%/*}"
+      sub="${rest#*/}"
+      [[ -n "$pkg" && "$pkg" != .* ]] || return 1
+      has_valid_module_rel "$sub" || return 1
+      stem="${sub%.lean}"
+      printf '%s\n' "${stem//\//.}"
+      return 0 ;;
+    *)
+      return 1 ;;
+  esac
+}
+
 path_to_pkg_root() {
   local rel="$1" rest='' pkg=''
   case "$rel" in
@@ -437,8 +469,277 @@ fi
 printf '  Thresholds: >= %ss warn | >= %ss alert (local user CPU per file)\n' \
   "$threshold_s" "$alert_threshold_s"
 
+warnings_file="$scratch_dir/warnings.txt"
+: > "$warnings_file"
+total_user_s='0'
+total_wall_s='0'
+total_loc=0
+
+run_ci_warm_cone_preflight() {
+  local cpu_summary_str='' tot_u_fmt=''
+  if [[ "$no_cpu" == 1 ]]; then
+    cpu_summary_str="skipped (--no-cpu; ${#targets[@]} module(s) checked)"
+  else
+    tot_u_fmt=$(awk -v u="$total_user_s" 'BEGIN { printf "%.2f", u + 0 }')
+    if (( ${#explicit_args[@]} > 0 )); then
+      cpu_summary_str="${tot_u_fmt}s (${#targets[@]} explicit target(s) profiled)"
+    else
+      cpu_summary_str="${tot_u_fmt}s (${#targets[@]} module(s) profiled)"
+    fi
+  fi
+
+  printf '\nCI Warm-Cone Preflight:\n'
+  if [[ -z "$merge_base" ]]; then
+    printf '  Status: unavailable (merge-base could not be resolved; pass --base <ref>)\n'
+    printf '  Aggregate profiled local user CPU: total_user_s=%s\n' "$cpu_summary_str"
+    return 0
+  fi
+
+  local ci_pkg_script="$repo_root/scripts/ci-packages.sh"
+  if [[ ! -x "$ci_pkg_script" || -L "$ci_pkg_script" ]]; then
+    fail "missing executable scripts/ci-packages.sh"
+  fi
+
+  local warm_single_stage_max=''
+  warm_single_stage_max=$("$ci_pkg_script" warm-single-stage-max-excluded) ||
+    fail "failed to read warm single-stage threshold from scripts/ci-packages.sh"
+  if [[ ! "$warm_single_stage_max" =~ ^[1-9][0-9]*$ ]]; then
+    fail "invalid warm single-stage threshold from scripts/ci-packages.sh: $warm_single_stage_max"
+  fi
+
+  local mb_short='' head_short='' wt_status_file="$scratch_dir/wt_status.nul"
+  local wt_dirty_count=0 wt_entry='' wt_xy='' _wt_orig='' wt_scope_note='clean working tree'
+  mb_short=$(git --no-optional-locks -C "$repo_root" rev-parse --short "$merge_base") ||
+    fail "failed to abbreviate merge-base commit: $merge_base"
+  head_short=$(git --no-optional-locks -C "$repo_root" rev-parse --short HEAD) ||
+    fail "failed to resolve HEAD commit"
+
+  git --no-optional-locks -C "$repo_root" -c core.quotePath=false status --porcelain=v1 --untracked-files=normal -z \
+    > "$wt_status_file" || fail "failed to inspect working-tree status"
+  while IFS= read -r -d '' wt_entry; do
+    [[ -n "$wt_entry" ]] || continue
+    wt_dirty_count=$((wt_dirty_count + 1))
+    wt_xy="${wt_entry:0:2}"
+    case "$wt_xy" in
+      R*|C*)
+        IFS= read -r -d '' _wt_orig || true ;;
+    esac
+  done < "$wt_status_file"
+  if (( wt_dirty_count > 0 )); then
+    wt_scope_note="${wt_dirty_count} uncommitted/untracked working-tree path(s) excluded"
+  fi
+  printf '  Scope: committed %s..%s via ./scripts/ci-packages.sh (%s)\n' \
+    "$mb_short" "$head_short" "$wt_scope_note"
+
+  local dirty_out="$scratch_dir/dirty_cone.out"
+  local dirty_err="$scratch_dir/dirty_cone.err"
+  local dirty_rc=0
+  "$ci_pkg_script" compute-dirty-cone "$merge_base" > "$dirty_out" 2> "$dirty_err" || dirty_rc=$?
+  if [[ "$dirty_rc" != 0 ]]; then
+    [[ -s "$dirty_err" ]] && cat "$dirty_err" >&2
+    fail "scripts/ci-packages.sh compute-dirty-cone failed (exit $dirty_rc)"
+  fi
+  if [[ ! -s "$dirty_out" ]]; then
+    fail "scripts/ci-packages.sh compute-dirty-cone produced empty output"
+  fi
+
+  local dirty_first_line='' trigger_reason=''
+  IFS= read -r dirty_first_line < "$dirty_out" || true
+  if [[ "$dirty_first_line" == 'DIRTY=ALL' ]]; then
+    trigger_reason=$(awk '
+      /DIRTY=ALL/ {
+        sub(/^ci-packages:[[:space:]]*/, "")
+        sub(/^DIRTY=ALL[[:space:]]*/, "")
+        print
+        exit
+      }
+    ' "$dirty_err")
+    if [[ -z "$trigger_reason" && -s "$dirty_err" ]]; then
+      trigger_reason=$(awk 'NR == 1 { sub(/^ci-packages:[[:space:]]*/, ""); print }' "$dirty_err")
+    fi
+    printf '  Status: DIRTY=ALL (cold two-stage build; skips acorn-main-base restore)\n'
+    if [[ -n "$trigger_reason" ]]; then
+      printf '  Reason: %s\n' "$trigger_reason"
+    fi
+    printf '  Invalidated pre-existing downstream modules: ALL (full cold rebuild)\n'
+    printf '  Aggregate profiled local user CPU: total_user_s=%s\n' "$cpu_summary_str"
+    if [[ -n "$trigger_reason" ]]; then
+      printf '  - [CI-CONE-WARN] DIRTY=ALL (%s): hosted CI will skip acorn-main-base restore and run a cold two-stage build (build-executing + full verify.sh; 900s cold compute ceiling). Isolate build/script/manifest edits from large proof additions when possible.\n' \
+        "$trigger_reason" >> "$warnings_file"
+    else
+      printf '  - [CI-CONE-WARN] DIRTY=ALL: hosted CI will skip acorn-main-base restore and run a cold two-stage build (build-executing + full verify.sh; 900s cold compute ceiling). Isolate build/script/manifest edits from large proof additions when possible.\n' \
+        >> "$warnings_file"
+    fi
+  else
+    local dirty_mods="$scratch_dir/dirty_mods.txt"
+    local prov_mods="$scratch_dir/prov_mods.txt"
+    local prov_err="$scratch_dir/prov_mods.err"
+    local prov_rc=0
+    local dirty_is_none=0
+    if [[ "$dirty_first_line" == 'DIRTY=NONE' ]]; then
+      local dirty_lines=0
+      dirty_lines=$(awk 'END { print NR }' "$dirty_out")
+      if (( dirty_lines != 1 )); then
+        fail "unexpected multi-line DIRTY=NONE output from scripts/ci-packages.sh compute-dirty-cone"
+      fi
+      dirty_is_none=1
+      : > "$dirty_mods"
+    else
+      awk '
+        NF > 0 {
+          if ($0 == "DIRTY=ALL" || $0 == "DIRTY=NONE") exit 2
+          print $0
+        }
+      ' "$dirty_out" | LC_ALL=C sort -u > "$dirty_mods" ||
+        fail "unexpected sentinel mixed into dirty-cone module list from scripts/ci-packages.sh"
+      [[ -s "$dirty_mods" ]] ||
+        fail "unexpected empty dirty-cone module list from scripts/ci-packages.sh"
+    fi
+
+    "$ci_pkg_script" compute-provenance-exclusions > "$prov_mods" 2> "$prov_err" || prov_rc=$?
+    if [[ "$prov_rc" != 0 || ! -s "$prov_mods" ]]; then
+      local prov_reason=''
+      if [[ -s "$prov_err" ]]; then
+        prov_reason=$(awk 'NR == 1 { sub(/^ci-packages:[[:space:]]*/, ""); print }' "$prov_err")
+      fi
+      printf '  Status: DIRTY=ALL (cold fallback; provenance exclusion closure failed)\n'
+      if [[ -n "$prov_reason" ]]; then
+        printf '  Reason: %s\n' "$prov_reason"
+      fi
+      printf '  Invalidated pre-existing downstream modules: ALL (full cold rebuild)\n'
+      printf '  Aggregate profiled local user CPU: total_user_s=%s\n' "$cpu_summary_str"
+      printf '  - [CI-CONE-WARN] Provenance exclusion closure failed (%s); hosted CI restore-main-base would fall back to a cold two-stage build.\n' \
+        "${prov_reason:-exit $prov_rc}" >> "$warnings_file"
+    else
+      local exclude_mods="$scratch_dir/exclude_mods.txt"
+      local committed_diff_nul="$scratch_dir/committed_diff.nul"
+      local committed_touched="$scratch_dir/committed_touched.txt"
+      local base_tree_nul="$scratch_dir/base_tree.nul"
+      local base_mods="$scratch_dir/base_mods.txt"
+      local invalidated_mods="$scratch_dir/invalidated_downstream.txt"
+      local diff_p='' diff_m=''
+
+      {
+        cat "$dirty_mods"
+        cat "$prov_mods"
+      } | awk 'NF > 0' | LC_ALL=C sort -u > "$exclude_mods"
+
+      : > "$committed_touched"
+      : > "$base_mods"
+      : > "$invalidated_mods"
+
+      if [[ "$dirty_is_none" == 0 ]]; then
+        git --no-optional-locks -C "$repo_root" -c core.quotePath=false diff --name-only --no-renames -z "${merge_base}..HEAD" \
+          > "$committed_diff_nul" || fail "failed to compute committed diff for ${merge_base}..HEAD"
+        while IFS= read -r -d '' diff_p; do
+          if diff_m=$(ci_path_to_module_name "$diff_p"); then
+            printf '%s\n' "$diff_m" >> "$committed_touched"
+          fi
+        done < "$committed_diff_nul"
+        LC_ALL=C sort -u -o "$committed_touched" "$committed_touched"
+
+        git --no-optional-locks -C "$repo_root" -c core.quotePath=false ls-tree -r --name-only -z "$merge_base" -- lean packages \
+          > "$base_tree_nul" || fail "failed to enumerate base-commit Lean modules at $merge_base"
+        while IFS= read -r -d '' diff_p; do
+          if diff_m=$(ci_path_to_module_name "$diff_p"); then
+            printf '%s\n' "$diff_m" >> "$base_mods"
+          fi
+        done < "$base_tree_nul"
+        LC_ALL=C sort -u -o "$base_mods" "$base_mods"
+
+        awk '
+          FILENAME == ARGV[1] { touched[$0] = 1; next }
+          FILENAME == ARGV[2] { in_base[$0] = 1; next }
+          !($0 in touched) && ($0 in in_base) { print $0 }
+        ' "$committed_touched" "$base_mods" "$dirty_mods" > "$invalidated_mods"
+      fi
+
+      local dirty_count=0 prov_count=0 excluded_count=0 prov_extra_count=0
+      local touched_in_cone=0 invalidated_count=0 staged_in_cone=0
+      dirty_count=$(awk 'END { print NR }' "$dirty_mods")
+      prov_count=$(awk 'END { print NR }' "$prov_mods")
+      excluded_count=$(awk 'END { print NR }' "$exclude_mods")
+      prov_extra_count=$((excluded_count - dirty_count))
+      invalidated_count=$(awk 'END { print NR }' "$invalidated_mods")
+      if [[ "$dirty_is_none" == 0 ]]; then
+        touched_in_cone=$(awk '
+          FILENAME == ARGV[1] { touched[$0] = 1; next }
+          ($0 in touched) { c++ }
+          END { print c + 0 }
+        ' "$committed_touched" "$dirty_mods")
+        staged_in_cone=$((dirty_count - touched_in_cone - invalidated_count))
+      fi
+
+      local globs_notes=''
+      globs_notes=$(awk '
+        /globs-only/ {
+          sub(/^ci-packages:[[:space:]]*/, "")
+          printf "%s%s", (n++ ? "; " : ""), $0
+        }
+      ' "$dirty_err")
+
+      local dirty_none_tag=''
+      if [[ "$dirty_is_none" == 1 ]]; then
+        dirty_none_tag='; DIRTY=NONE'
+      fi
+      if (( excluded_count > warm_single_stage_max )); then
+        printf '  Status: TWO-STAGE CLIFF | excluded_modules=%s (> %s single-stage threshold%s)\n' \
+          "$excluded_count" "$warm_single_stage_max" "$dirty_none_tag"
+      else
+        printf '  Status: warm single-stage | excluded_modules=%s (<= %s single-stage threshold%s)\n' \
+          "$excluded_count" "$warm_single_stage_max" "$dirty_none_tag"
+      fi
+
+      local staged_suffix=''
+      if (( staged_in_cone > 0 )); then
+        staged_suffix=", ${staged_in_cone} uncommitted staged"
+      fi
+      printf '  Breakdown: dirty_cone=%s (%s committed touched, %s invalidated pre-existing downstream%s) | NativeApp.Build provenance=%s (+%s outside dirty cone)\n' \
+        "$dirty_count" "$touched_in_cone" "$invalidated_count" "$staged_suffix" "$prov_count" "$prov_extra_count"
+
+      if [[ -n "$globs_notes" ]]; then
+        printf '  Manifest note: %s\n' "$globs_notes"
+      fi
+
+      if (( invalidated_count > 0 && excluded_count > warm_single_stage_max )); then
+        local inv_sample=''
+        inv_sample=$(awk '
+          NR <= 8 {
+            printf "%s%s", (NR == 1 ? "" : ", "), $0
+            shown++
+          }
+          END {
+            if (NR > shown) printf " (+%d more)", NR - shown
+            printf "\n"
+          }
+        ' "$invalidated_mods")
+        printf '  Invalidated downstream (sample): %s\n' "$inv_sample"
+      fi
+
+      printf '  Aggregate profiled local user CPU: total_user_s=%s\n' "$cpu_summary_str"
+
+      if (( excluded_count > warm_single_stage_max )); then
+        printf '  - [CI-CONE-WARN] excluded_modules=%s exceeds .github/workflows/verify.yml single-stage threshold (<= %s via scripts/ci-packages.sh), flipping hosted CI Phase 1 to two-stage (build-executing + full verify.sh; 540s warm two-stage compute ceiling vs 360s single-stage) and invalidating %s pre-existing downstream module(s). Consider splitting lower-layer packages/ or shared edits from new AcornVerif/ modules into a 2-PR stack before gating.\n' \
+          "$excluded_count" "$warm_single_stage_max" "$invalidated_count" >> "$warnings_file"
+      fi
+    fi
+  fi
+
+  if (( wt_dirty_count > 0 )); then
+    printf '  - [CI-CONE-UNCOMMITTED] Working tree has %s uncommitted/untracked path(s) not reflected in committed %s..%s dirty-cone classification; commit changes and re-run ./scripts/profile-proof-cpu.sh for exact hosted CI parity.\n' \
+      "$wt_dirty_count" "$mb_short" "$head_short" >> "$warnings_file"
+  fi
+}
+
 if (( ${#targets[@]} == 0 )); then
   printf '\nNo added or modified .lean modules found under lean/ or packages/* relative to %s.\n' "$resolved_base_label"
+  run_ci_warm_cone_preflight
+  if [[ -s "$warnings_file" ]]; then
+    printf '\nAdvisory warnings/alerts (exit 0; non-gating):\n'
+    cat "$warnings_file"
+  else
+    printf '\nNo advisory warnings or alerts.\n'
+  fi
   exit 0
 fi
 
@@ -739,13 +1040,8 @@ fi
 
 # Assemble rows, compute warnings/alerts, and sort descending by user CPU (or LOC under --no-cpu).
 rows_file="$scratch_dir/rows.tsv"
-warnings_file="$scratch_dir/warnings.txt"
 : > "$rows_file"
-: > "$warnings_file"
 
-total_user_s='0'
-total_wall_s='0'
-total_loc=0
 max_mod_len=6
 static_only_count=0
 
@@ -857,6 +1153,8 @@ else
     printf '  Note: %s module(s) lacked an up-to-date .olean, compiled acorn-gates binary, or available Lean toolchain (UNUSED=static); omit --no-cpu or build modules for full unused-import inspection.\n' "$static_only_count"
   fi
 fi
+
+run_ci_warm_cone_preflight
 
 if [[ -s "$warnings_file" ]]; then
   printf '\nAdvisory warnings/alerts (exit 0; non-gating):\n'
