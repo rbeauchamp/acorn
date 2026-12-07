@@ -1,0 +1,133 @@
+{
+  "schema_version": 1,
+  "study_id": "v2-baseline-diagnostic",
+  "protocol_revision": 1,
+  "band": "band2_diagnostic",
+  "status": "pre_registered",
+  "agent_package": "acorn-agent-v2",
+  "evaluated_commit": "a0cfefb822a421f73c56022985bb7e1e3a2235bf",
+  "acceptance_standing": "none",
+  "owner_run_authorization": "pending",
+  "protocol_file": "docs/studies/v2-baseline-diagnostic/protocol.md",
+  "seeds_file": "docs/studies/v2-baseline-diagnostic/seeds.txt",
+  "seed_count": 20,
+  "comparators": [
+    {
+      "id": "v2",
+      "role": "primary_subject",
+      "invocation": "wire-agent --agent v2",
+      "factory": "Acorn.V2.Agent.v2WireFactory",
+      "experience_using": true
+    },
+    {
+      "id": "v0",
+      "role": "frozen_reference_comparator",
+      "invocation": "wire-agent",
+      "factory": "Acorn.Host.Wire.Transport.baselineFactory",
+      "experience_using": true
+    },
+    {
+      "id": "uniform-random",
+      "role": "experience_free_random_comparator",
+      "invocation": "off-repo-wire-peer --policy uniform-random",
+      "factory": "external",
+      "experience_using": false
+    },
+    {
+      "id": "constant-action",
+      "role": "experience_free_constant_comparator",
+      "invocation": "off-repo-wire-peer --policy constant-action",
+      "factory": "external",
+      "experience_using": false
+    }
+  ],
+  "suites": [
+    {
+      "id": "A-gridworld-repeated-visits",
+      "group": "Suite A",
+      "world_owner": "in-repo AcornWorlds (driven via off-repo wire-host bridge)",
+      "wire_interface": "Acorn.Host.gridWireInterface",
+      "adapter": "Acorn.Host.gridAdapterWithReward",
+      "max_steps_per_seed": 136000,
+      "probed_targets": [
+        "high-token observation encoding (377 tokens -> 16 buckets)",
+        "repeated-visit reach-goal adaptation"
+      ]
+    },
+    {
+      "id": "B1-drifting-contextual-bandit",
+      "group": "Suite B",
+      "world_owner": "off-repo diagnostic wire-host driver",
+      "wire_interface": {
+        "max_actions": 8,
+        "max_tokens": 8,
+        "max_scalars": 4,
+        "signal_count": 0
+      },
+      "steps_per_seed": 100000,
+      "probed_targets": [
+        "OR-4 (#19): per-weight structural credit assignment and plasticity (RealSwiftTd / CompactTrunk)",
+        "OR-2 (#18): feature utility under drifting context representations"
+      ]
+    },
+    {
+      "id": "B2-delayed-cue-pomdp",
+      "group": "Suite B",
+      "world_owner": "off-repo diagnostic wire-host driver",
+      "wire_interface": {
+        "max_actions": 4,
+        "max_tokens": 6,
+        "max_scalars": 4,
+        "signal_count": 0
+      },
+      "steps_per_seed": 200000,
+      "probed_targets": [
+        "OR-1 (#17): reset-free arbitrary-horizon latching and selective forgetting (DiagonalRtu + CompactTrunk)",
+        "OR-4 (#19): recurrent structural credit assignment"
+      ]
+    },
+    {
+      "id": "B3-nonstationary-corridor-options",
+      "group": "Suite B",
+      "world_owner": "off-repo diagnostic wire-host driver",
+      "wire_interface": {
+        "max_actions": 6,
+        "max_tokens": 12,
+        "max_scalars": 4,
+        "signal_count": 0
+      },
+      "steps_per_seed": 500000,
+      "probed_targets": [
+        "OR-2 (#18): closed-loop utility-driven feature and reward-respecting subtask/option discovery",
+        "OR-3 (#15): drift-resistant planning and search control over a moving nonlinear latent space"
+      ]
+    },
+    {
+      "id": "B4-capacity-revisiting-world",
+      "group": "Suite B",
+      "world_owner": "off-repo diagnostic wire-host driver",
+      "wire_interface": {
+        "max_actions": 8,
+        "max_tokens": 16,
+        "max_scalars": 4,
+        "signal_count": 0
+      },
+      "steps_per_seed": 1000000,
+      "probed_targets": [
+        "OR-5 (#170): continual uncertainty-aware exploration without resets",
+        "#276: capacity-rung beyond-capacity revisiting dynamics",
+        "OR-1 (#17) selective forgetting and OR-4 (#19) long-horizon plasticity"
+      ]
+    }
+  ],
+  "stage2_isolation": {
+    "driver_location": "strictly_outside_acorn_repository",
+    "in_repo_test_harnesses": false,
+    "tests_as_evidence_policy": "forbid",
+    "arc_agi_3_included": false,
+    "microduck_included": false,
+    "blind_stage2_worlds_included": false,
+    "hyperparameter_tuning_allowed": false,
+    "negative_results_published_verbatim": true
+  }
+}
