@@ -354,6 +354,7 @@ theorem candidate_meets_contracts_1_to_4 (total : List Rat → Rat) (pay : Rat)
   refine Mission.of_records (doors_big total pay candidateDoorAgent) ?_ ?_
   · intro _
     exact learner_meets _ _ _ _ _
+      (fun _ _ => Nat.le_refl 1)
       (fun _ _ d hd => by
         cases List.mem_cons.mp hd with
         | inl h1 => exact Update.learn.inj h1
