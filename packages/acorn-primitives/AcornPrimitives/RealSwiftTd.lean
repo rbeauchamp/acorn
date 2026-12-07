@@ -981,10 +981,20 @@ structure RealSarsaStep (maxActions : Word.Count) where
 @[expose] def bounded32Format (range : Interval32) : Checkpoint.Format (Bounded32 range) :=
   Checkpoint.binary32Codec.format.filterMap (Bounded32.admit range) Bounded32.value
 
-@[expose] def bounded32Format_boundedExact (range : Interval32) :
+@[expose] def bounded32Format_boundedExact (range : Interval32)
+    (tag : UInt64 := 0x424e443332504152) :
     (bounded32Format range).BoundedExact :=
   Checkpoint.Format.filterMap_boundedExact
     (Checkpoint.Format.ofCodecBounded Checkpoint.binary32Codec_boundedCanonical)
+    (fun stored => Bounded32.admit_self stored)
+    (fun raw stored admitted => (Bounded32.admit_exact range raw stored admitted).1)
+    tag
+
+@[expose] def bounded32FixedFormat_boundedExact (range : Interval32) :
+    (bounded32Format range).BoundedExact :=
+  Checkpoint.Format.filterMapRange32_boundedExact
+    (Checkpoint.Format.ofCodecBounded Checkpoint.binary32Codec_boundedCanonical)
+    range.lower.bits range.upper.bits
     (fun stored => Bounded32.admit_self stored)
     (fun raw stored admitted => (Bounded32.admit_exact range raw stored admitted).1)
 
@@ -1005,21 +1015,22 @@ structure RealSarsaStep (maxActions : Word.Count) where
       (s.p, (s.h, (s.hOld, (s.hTemp, s.deltaWeight))))))))))
 
 @[expose] def slotFormat_boundedExact (cfg : RealSwiftTdConfig) : (slotFormat cfg).BoundedExact :=
-  let wBe := bounded32Format_boundedExact cfg.weightBound.range
-  let bBe := bounded32Format_boundedExact cfg.betaRange
-  let tBe := bounded32Format_boundedExact cfg.traceBound.range
+  let wBe := bounded32Format_boundedExact cfg.weightBound.range 0x5253544457474854
+  let bBe := bounded32Format_boundedExact cfg.betaRange 0x5253544442455441
+  let tBe := bounded32Format_boundedExact cfg.traceBound.range 0x5253544454524143
   Checkpoint.Format.map_boundedExact
-    (Checkpoint.Format.pair_boundedExact wBe
-      (Checkpoint.Format.pair_boundedExact bBe
-        (Checkpoint.Format.pair_boundedExact tBe
-          (Checkpoint.Format.pair_boundedExact tBe
-            (Checkpoint.Format.pair_boundedExact tBe
-              (Checkpoint.Format.pair_boundedExact tBe
-                (Checkpoint.Format.pair_boundedExact tBe
-                  (Checkpoint.Format.pair_boundedExact tBe
-                    (Checkpoint.Format.pair_boundedExact tBe tBe)))))))))
+    (Checkpoint.Format.pair_boundedExact (wBe.named 1)
+      (Checkpoint.Format.pair_boundedExact (bBe.named 2)
+        (Checkpoint.Format.pair_boundedExact (tBe.named 3)
+          (Checkpoint.Format.pair_boundedExact (tBe.named 4)
+            (Checkpoint.Format.pair_boundedExact (tBe.named 5)
+              (Checkpoint.Format.pair_boundedExact (tBe.named 6)
+                (Checkpoint.Format.pair_boundedExact (tBe.named 7)
+                  (Checkpoint.Format.pair_boundedExact (tBe.named 8)
+                    (Checkpoint.Format.pair_boundedExact (tBe.named 9) (tBe.named 10))))))))))
     (fun _ => Slot.ext rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl)
     (fun raw => by rcases raw with ⟨w, b, z, zd, zb, p, h, ho, ht, dw⟩; rfl)
+    0x52535444534c4f54
 
 theorem slotFormat_maxBytes (cfg : RealSwiftTdConfig) :
     (slotFormat_boundedExact cfg).bounds.maxBytes = 40 :=
@@ -1034,32 +1045,98 @@ theorem slotFormat_maxBytes (cfg : RealSwiftTdConfig) :
 
 @[expose] def realSwiftTdFormat_boundedExact (cfg : RealSwiftTdConfig) (dim : Nat) :
     (realSwiftTdFormat cfg dim).BoundedExact :=
-  let vBe := bounded32Format_boundedExact cfg.valueBound.range
+  let vBe := bounded32Format_boundedExact cfg.valueBound.range 0x5253544456414c55
   Checkpoint.Format.map_boundedExact
     (Checkpoint.Format.pair_boundedExact
-      (Checkpoint.Format.vector_boundedExact (slotFormat_boundedExact cfg) dim)
-      (Checkpoint.Format.pair_boundedExact vBe vBe))
+      ((Checkpoint.Format.vector_boundedExact (slotFormat_boundedExact cfg) dim).named 1)
+      (Checkpoint.Format.pair_boundedExact (vBe.named 2) (vBe.named 3)))
     (fun s => by cases s; rfl)
     (fun r => by rcases r with ⟨slots, vOld, vDelta⟩; rfl)
+    0x5253544453544154
 
 @[expose] def realSwiftTdMaxBytes (dim : Nat) : Nat := dim * 40 + 8
 
 theorem realSwiftTdFormat_maxBytes (cfg : RealSwiftTdConfig) (dim : Nat) :
     (realSwiftTdFormat_boundedExact cfg dim).bounds.maxBytes = realSwiftTdMaxBytes dim := by
   simp only [realSwiftTdFormat_boundedExact, realSwiftTdMaxBytes,
-    Checkpoint.Format.map_boundedExact, Checkpoint.Format.pair_boundedExact,
-    Checkpoint.Format.vector_boundedExact, Checkpoint.CodecResourceBounds.wrap,
-    Checkpoint.CodecResourceBounds.pair, Checkpoint.CodecResourceBounds.repeatCount,
-    slotFormat_maxBytes, bounded32Format_boundedExact, Checkpoint.Format.filterMap_boundedExact,
+    Checkpoint.Format.BoundedExact.named, Checkpoint.Format.map_boundedExact,
+    Checkpoint.Format.pair_boundedExact, Checkpoint.Format.vector_boundedExact,
+    Checkpoint.CodecResourceBounds.wrap, Checkpoint.CodecResourceBounds.pair,
+    Checkpoint.CodecResourceBounds.repeatCount, slotFormat_maxBytes,
+    bounded32Format_boundedExact, Checkpoint.Format.filterMap_boundedExact,
     Checkpoint.Format.ofCodecBounded, Checkpoint.binary32Codec_boundedCanonical,
     Checkpoint.CodecResourceBounds.fixedBytes]
 
-@[expose] def realSwiftTdSchemaTag : UInt64 := 0x5253544456323031
+@[expose] def realSwiftTdFamilyId : UInt64 := 0x5253544456323031
+
+@[expose] def realSwiftTdVersion : UInt32 := 1
+
+@[expose] def slotTailLayout : Checkpoint.WireLayout → Prop :=
+  let t := Checkpoint.WireLayout.refine 0x5253544454524143 .binary32
+  Checkpoint.WireLayout.exact (.pair (.field 6 t) (.pair (.field 7 t) (.pair (.field 8 t) (.pair (.field 9 t) (.field 10 t)))))
+
+@[expose] def slotLayout : Checkpoint.WireLayout → Prop :=
+  let w := Checkpoint.WireLayout.exact (.refine 0x5253544457474854 .binary32)
+  let b := Checkpoint.WireLayout.exact (.refine 0x5253544442455441 .binary32)
+  let t := Checkpoint.WireLayout.exact (.refine 0x5253544454524143 .binary32)
+  Checkpoint.WireLayout.map1 (.iso 0x52535444534c4f54)
+    (Checkpoint.WireLayout.map2 .pair (Checkpoint.WireLayout.map1 (.field 1) w)
+      (Checkpoint.WireLayout.map2 .pair (Checkpoint.WireLayout.map1 (.field 2) b)
+        (Checkpoint.WireLayout.map2 .pair (Checkpoint.WireLayout.map1 (.field 3) t)
+          (Checkpoint.WireLayout.map2 .pair (Checkpoint.WireLayout.map1 (.field 4) t)
+            (Checkpoint.WireLayout.map2 .pair (Checkpoint.WireLayout.map1 (.field 5) t) slotTailLayout)))))
+
+@[expose] def realSwiftTdLayout : Checkpoint.WireLayout → Prop :=
+  let v := Checkpoint.WireLayout.exact (.refine 0x5253544456414c55 .binary32)
+  Checkpoint.WireLayout.map1 (.iso 0x5253544453544154)
+    (Checkpoint.WireLayout.map2 .pair
+      (Checkpoint.WireLayout.map1 (.field 1) (Checkpoint.WireLayout.map1 .vector slotLayout))
+      (Checkpoint.WireLayout.map2 .pair
+        (Checkpoint.WireLayout.map1 (.field 2) v)
+        (Checkpoint.WireLayout.map1 (.field 3) v)))
+
+theorem realSwiftTdFormat_layout_eq (cfg : RealSwiftTdConfig) (dim : Nat) :
+    (realSwiftTdFormat_boundedExact cfg dim).layout = realSwiftTdLayout := by
+  simp only [realSwiftTdLayout, slotLayout, slotTailLayout, realSwiftTdFormat_boundedExact,
+    slotFormat_boundedExact, bounded32Format_boundedExact, Checkpoint.Format.BoundedExact.named,
+    Checkpoint.Format.map_boundedExact, Checkpoint.Format.pair_boundedExact,
+    Checkpoint.Format.vector_boundedExact, Checkpoint.Format.filterMap_boundedExact,
+    Checkpoint.Format.ofCodecBounded, Checkpoint.binary32Codec_boundedCanonical,
+    Checkpoint.WireLayout.map1_exact, Checkpoint.WireLayout.map2_exact]
+
+theorem slotTailLayout_specHash : Checkpoint.WireLayout.SpecHash slotTailLayout 0xce2f9b1e7195674d := by
+  unfold slotTailLayout
+  exact .of_exact (by decide)
+
+theorem slotLayout_specHash : Checkpoint.WireLayout.SpecHash slotLayout 0xc504901fc93bee3f := by
+  have hw := Checkpoint.WireLayout.SpecHash.of_exact (l := .refine 0x5253544457474854 .binary32) rfl
+  have hb := Checkpoint.WireLayout.SpecHash.of_exact (l := .refine 0x5253544442455441 .binary32) rfl
+  have ht := Checkpoint.WireLayout.SpecHash.of_exact (l := .refine 0x5253544454524143 .binary32) rfl
+  unfold slotLayout
+  exact Checkpoint.WireLayout.SpecHash.of_eq
+    (((hw.map1_field 1).map2_pair ((hb.map1_field 2).map2_pair
+      ((ht.map1_field 3).map2_pair ((ht.map1_field 4).map2_pair
+        ((ht.map1_field 5).map2_pair slotTailLayout_specHash))))).map1_iso 0x52535444534c4f54)
+    (by decide)
+
+theorem realSwiftTdLayout_specHash :
+    Checkpoint.WireLayout.SpecHash realSwiftTdLayout 0xe31459628403bb05 := by
+  have hv := Checkpoint.WireLayout.SpecHash.of_exact (l := .refine 0x5253544456414c55 .binary32) rfl
+  unfold realSwiftTdLayout
+  exact Checkpoint.WireLayout.SpecHash.of_eq
+    (((slotLayout_specHash.map1_vector.map1_field 1).map2_pair
+      ((hv.map1_field 2).map2_pair (hv.map1_field 3))).map1_iso 0x5253544453544154)
+    (by decide)
+
+@[expose] def realSwiftTdSchemaTag : UInt64 := 0x50bf7fc37ae3361e
 
 @[expose] def realSwiftTdEnvelopeSpec (dim : Nat) (fits : realSwiftTdMaxBytes dim < 2 ^ 32) :
     Checkpoint.EnvelopeSpec where
-  version := 1
+  familyId := realSwiftTdFamilyId
+  version := realSwiftTdVersion
   schemaTag := realSwiftTdSchemaTag
+  layout := realSwiftTdLayout
+  layoutExact := realSwiftTdLayout_specHash.toLayoutExact _ _ _ (by decide)
   maxPayloadBytes := realSwiftTdMaxBytes dim
   maxPayloadFits := fits
 
@@ -1074,6 +1151,7 @@ theorem realSwiftTdFormat_maxBytes (cfg : RealSwiftTdConfig) (dim : Nat) :
   Checkpoint.taggedFormat_boundedExact (realSwiftTdEnvelopeSpec dim fits)
     (realSwiftTdFormat_boundedExact cfg dim)
     (by rw [realSwiftTdFormat_maxBytes]; exact Nat.le_refl _)
+    (realSwiftTdFormat_layout_eq cfg dim).symm
 
 @[expose] def realSwiftSarsaFormat (cfg : RealSwiftSarsaConfig) (dim : Nat)
     (maxActions : Word.Count) :
@@ -1088,15 +1166,17 @@ theorem realSwiftTdFormat_maxBytes (cfg : RealSwiftTdConfig) (dim : Nat) :
 @[expose] def realSwiftSarsaFormat_boundedExact (cfg : RealSwiftSarsaConfig) (dim : Nat)
     (maxActions : Word.Count) :
     (realSwiftSarsaFormat cfg dim maxActions).BoundedExact :=
-  let vBe := bounded32Format_boundedExact cfg.td.valueBound.range
-  let eBe := bounded32Format_boundedExact Acorn.Poly.unitInterval
+  let vBe := bounded32Format_boundedExact cfg.td.valueBound.range 0x5253534156414c55
+  let eBe := bounded32FixedFormat_boundedExact Acorn.Poly.unitInterval
   Checkpoint.Format.map_boundedExact
     (Checkpoint.Format.pair_boundedExact
-      (Checkpoint.Format.vector_boundedExact (realSwiftTdFormat_boundedExact cfg.td dim)
-        maxActions.word.toNat)
-      (Checkpoint.Format.pair_boundedExact vBe (Checkpoint.Format.pair_boundedExact vBe eBe)))
+      ((Checkpoint.Format.vector_boundedExact (realSwiftTdFormat_boundedExact cfg.td dim)
+        maxActions.word.toNat).named 1)
+      (Checkpoint.Format.pair_boundedExact (vBe.named 2)
+        (Checkpoint.Format.pair_boundedExact (vBe.named 3) (eBe.named 4))))
     (fun s => by cases s; rfl)
     (fun r => by rcases r with ⟨heads, vOld, vDelta, eps⟩; rfl)
+    0x5253534153544154
 
 @[expose] def realSwiftSarsaMaxBytes (dim actions : Nat) : Nat :=
   actions * realSwiftTdMaxBytes dim + 12
@@ -1106,20 +1186,65 @@ theorem realSwiftSarsaFormat_maxBytes (cfg : RealSwiftSarsaConfig) (dim : Nat)
     (realSwiftSarsaFormat_boundedExact cfg dim maxActions).bounds.maxBytes =
       realSwiftSarsaMaxBytes dim maxActions.word.toNat := by
   simp only [realSwiftSarsaFormat_boundedExact, realSwiftSarsaMaxBytes,
-    Checkpoint.Format.map_boundedExact, Checkpoint.Format.pair_boundedExact,
-    Checkpoint.Format.vector_boundedExact, Checkpoint.CodecResourceBounds.wrap,
-    Checkpoint.CodecResourceBounds.pair, Checkpoint.CodecResourceBounds.repeatCount,
-    realSwiftTdFormat_maxBytes, bounded32Format_boundedExact,
-    Checkpoint.Format.filterMap_boundedExact, Checkpoint.Format.ofCodecBounded,
-    Checkpoint.binary32Codec_boundedCanonical, Checkpoint.CodecResourceBounds.fixedBytes]
+    Checkpoint.Format.BoundedExact.named, Checkpoint.Format.map_boundedExact,
+    Checkpoint.Format.pair_boundedExact, Checkpoint.Format.vector_boundedExact,
+    Checkpoint.CodecResourceBounds.wrap, Checkpoint.CodecResourceBounds.pair,
+    Checkpoint.CodecResourceBounds.repeatCount, realSwiftTdFormat_maxBytes,
+    bounded32Format_boundedExact, bounded32FixedFormat_boundedExact,
+    Checkpoint.Format.filterMap_boundedExact, Checkpoint.Format.filterMapRange32_boundedExact,
+    Checkpoint.Format.ofCodecBounded, Checkpoint.binary32Codec_boundedCanonical,
+    Checkpoint.CodecResourceBounds.fixedBytes]
 
-@[expose] def realSwiftSarsaSchemaTag : UInt64 := 0x5253534156323031
+@[expose] def realSwiftSarsaFamilyId : UInt64 := 0x5253534156323031
+
+@[expose] def realSwiftSarsaVersion : UInt32 := 1
+
+@[expose] def realSwiftSarsaLayout : Checkpoint.WireLayout → Prop :=
+  let v := Checkpoint.WireLayout.exact (.refine 0x5253534156414c55 .binary32)
+  let e := Checkpoint.WireLayout.exact (.range32 Acorn.Poly.unitInterval.lower.bits
+    Acorn.Poly.unitInterval.upper.bits .binary32)
+  Checkpoint.WireLayout.map1 (.iso 0x5253534153544154)
+    (Checkpoint.WireLayout.map2 .pair
+      (Checkpoint.WireLayout.map1 (.field 1) (Checkpoint.WireLayout.map1 .vector realSwiftTdLayout))
+      (Checkpoint.WireLayout.map2 .pair
+        (Checkpoint.WireLayout.map1 (.field 2) v)
+        (Checkpoint.WireLayout.map2 .pair
+          (Checkpoint.WireLayout.map1 (.field 3) v)
+          (Checkpoint.WireLayout.map1 (.field 4) e))))
+
+theorem realSwiftSarsaFormat_layout_eq (cfg : RealSwiftSarsaConfig) (dim : Nat)
+    (maxActions : Word.Count) :
+    (realSwiftSarsaFormat_boundedExact cfg dim maxActions).layout = realSwiftSarsaLayout := by
+  simp only [realSwiftSarsaLayout, realSwiftSarsaFormat_boundedExact, realSwiftTdFormat_layout_eq,
+    bounded32Format_boundedExact, bounded32FixedFormat_boundedExact,
+    Checkpoint.Format.BoundedExact.named, Checkpoint.Format.map_boundedExact,
+    Checkpoint.Format.pair_boundedExact, Checkpoint.Format.vector_boundedExact,
+    Checkpoint.Format.filterMap_boundedExact, Checkpoint.Format.filterMapRange32_boundedExact,
+    Checkpoint.Format.ofCodecBounded, Checkpoint.binary32Codec_boundedCanonical,
+    Checkpoint.WireLayout.map1_exact, Checkpoint.WireLayout.map2_exact]
+
+theorem realSwiftSarsaLayout_specHash :
+    Checkpoint.WireLayout.SpecHash realSwiftSarsaLayout 0x09089fefc946e10a := by
+  have hv := Checkpoint.WireLayout.SpecHash.of_exact (l := .refine 0x5253534156414c55 .binary32) rfl
+  have he := Checkpoint.WireLayout.SpecHash.of_exact
+    (l := .range32 Acorn.Poly.unitInterval.lower.bits Acorn.Poly.unitInterval.upper.bits .binary32) rfl
+  unfold realSwiftSarsaLayout
+  exact Checkpoint.WireLayout.SpecHash.of_eq
+    (((realSwiftTdLayout_specHash.map1_vector.map1_field 1).map2_pair
+      ((hv.map1_field 2).map2_pair ((hv.map1_field 3).map2_pair (he.map1_field 4)))).map1_iso
+      0x5253534153544154)
+    (by decide)
+
+@[expose] def realSwiftSarsaSchemaTag : UInt64 := 0xfd583d2f7e91e273
 
 @[expose] def realSwiftSarsaEnvelopeSpec (dim : Nat) (maxActions : Word.Count)
     (fits : realSwiftSarsaMaxBytes dim maxActions.word.toNat < 2 ^ 32) :
     Checkpoint.EnvelopeSpec where
-  version := 1
+  familyId := realSwiftSarsaFamilyId
+  version := realSwiftSarsaVersion
   schemaTag := realSwiftSarsaSchemaTag
+  layout := realSwiftSarsaLayout
+  layoutExact := realSwiftSarsaLayout_specHash.toLayoutExact _ _ _ (by decide)
   maxPayloadBytes := realSwiftSarsaMaxBytes dim maxActions.word.toNat
   maxPayloadFits := fits
 
@@ -1137,6 +1262,7 @@ theorem realSwiftSarsaFormat_maxBytes (cfg : RealSwiftSarsaConfig) (dim : Nat)
   Checkpoint.taggedFormat_boundedExact (realSwiftSarsaEnvelopeSpec dim maxActions fits)
     (realSwiftSarsaFormat_boundedExact cfg dim maxActions)
     (by rw [realSwiftSarsaFormat_maxBytes]; exact Nat.le_refl _)
+    (realSwiftSarsaFormat_layout_eq cfg dim maxActions).symm
 
 @[expose] def dotReduceWork (κ : CostsOf RealTdSite) (dim : Nat) : Nat :=
   Library.finRange.control (κ CostSite.visit) dim +

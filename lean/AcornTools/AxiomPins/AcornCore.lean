@@ -7,6 +7,7 @@ import AcornPrimitives.Average
 import AcornContracts.Conversion
 import AcornContractsVerif.ConversionWiden
 import AcornContracts.Encoding
+import AcornContracts.Format
 import AcornContracts.Envelope
 import AcornPrimitives.FeatureLifecycle
 import AcornPrimitives.FeatureReferences
@@ -466,6 +467,22 @@ private def pins05 : Array (Lean.Name × Array Lean.Name) := #[
   (`Acorn.Checkpoint.decodeEnvelopeExact_rejects_truncatedPayload,
     #[`propext, `Quot.sound]),
   (`Acorn.Checkpoint.decodeEnvelopeExact_rejects_trailingBytes,
+    #[`propext, `Quot.sound]),
+  (`Acorn.Checkpoint.WireLayout.encode_injective,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`Acorn.Checkpoint.WireLayout.Ctx.hash_inj,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`Acorn.Checkpoint.schemaTagPreimage_injective,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`Acorn.Checkpoint.schemaTagOf_inj_familyId,
+    #[`propext, `Quot.sound]),
+  (`Acorn.Checkpoint.schemaTagOf_inj_version,
+    #[`propext, `Quot.sound]),
+  (`Acorn.Checkpoint.schemaTagOf_inj_layoutHash,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`Acorn.Checkpoint.schemaTagOf_ctx_ne,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`Acorn.Checkpoint.decodeEnvelopeExact_rejects_stale_spec,
     #[`propext, `Quot.sound]),
   (`Acorn.PortableTrig.expWide64_in_range,
     #[`propext, `Classical.choice, `Quot.sound]),

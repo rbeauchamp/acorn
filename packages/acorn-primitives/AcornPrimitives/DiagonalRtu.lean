@@ -1037,16 +1037,17 @@ theorem safeSubStep32_finite (current grad stepSize : Binary32) (h : current.Fin
 @[expose] def binary32Format : Checkpoint.Format Binary32 :=
   Checkpoint.binary32Codec.format
 
-def binary32Format_boundedExact : binary32Format.BoundedExact :=
+@[expose] def binary32Format_boundedExact : binary32Format.BoundedExact :=
   Checkpoint.Format.ofCodecBounded Checkpoint.binary32Codec_boundedCanonical
 
 @[expose] def finite32Format : Checkpoint.Format Finite32 :=
   binary32Format.filterMap Finite32.admit Finite32.value
 
-def finite32Format_boundedExact : finite32Format.BoundedExact :=
+@[expose] def finite32Format_boundedExact : finite32Format.BoundedExact :=
   Checkpoint.Format.filterMap_boundedExact binary32Format_boundedExact
     Finite32.admit_self
     (fun raw stored h => (Finite32.admit_exact raw stored h).1)
+    0x46494e4954453332
 
 theorem finite32Format_maxBytes : finite32Format_boundedExact.bounds.maxBytes = 4 := by
   unfold finite32Format_boundedExact binary32Format_boundedExact; rfl
@@ -1054,16 +1055,18 @@ theorem finite32Format_maxBytes : finite32Format_boundedExact.bounds.maxBytes = 
 @[expose] def nuLogParamFormat : Checkpoint.Format NuLogParam :=
   binary32Format.filterMap NuLogParam.admit Bounded32.value
 
-def nuLogParamFormat_boundedExact : nuLogParamFormat.BoundedExact :=
-  Checkpoint.Format.filterMap_boundedExact binary32Format_boundedExact
+@[expose] def nuLogParamFormat_boundedExact : nuLogParamFormat.BoundedExact :=
+  Checkpoint.Format.filterMapRange32_boundedExact binary32Format_boundedExact
+    nuLogRange.lower.bits nuLogRange.upper.bits
     Bounded32.admit_self
     (fun raw stored h => (Bounded32.admit_exact nuLogRange raw stored h).1)
 
 @[expose] def thetaLogParamFormat : Checkpoint.Format ThetaLogParam :=
   binary32Format.filterMap ThetaLogParam.admit Bounded32.value
 
-def thetaLogParamFormat_boundedExact : thetaLogParamFormat.BoundedExact :=
-  Checkpoint.Format.filterMap_boundedExact binary32Format_boundedExact
+@[expose] def thetaLogParamFormat_boundedExact : thetaLogParamFormat.BoundedExact :=
+  Checkpoint.Format.filterMapRange32_boundedExact binary32Format_boundedExact
+    thetaLogRange.lower.bits thetaLogRange.upper.bits
     Bounded32.admit_self
     (fun raw stored h => (Bounded32.admit_exact thetaLogRange raw stored h).1)
 
@@ -1071,7 +1074,7 @@ def thetaLogParamFormat_boundedExact : thetaLogParamFormat.BoundedExact :=
     Checkpoint.Format (Vector (Vector Finite32 inputDim) units) :=
   (finite32Format.vector inputDim).vector units
 
-def finiteMatrixFormat_boundedExact (units inputDim : Nat) :
+@[expose] def finiteMatrixFormat_boundedExact (units inputDim : Nat) :
     (finiteMatrixFormat units inputDim).BoundedExact :=
   Checkpoint.Format.vector_boundedExact
     (Checkpoint.Format.vector_boundedExact finite32Format_boundedExact inputDim) units
@@ -1082,18 +1085,19 @@ def finiteMatrixFormat_boundedExact (units inputDim : Nat) :
     (fun ((nuLog, thetaLog), (wx1, wx2)) => ⟨nuLog, thetaLog, wx1, wx2⟩)
     (fun p => ((p.nuLog, p.thetaLog), (p.wx1, p.wx2)))
 
-def paramsFormat_boundedExact (units inputDim : Nat) :
+@[expose] def paramsFormat_boundedExact (units inputDim : Nat) :
     (paramsFormat units inputDim).BoundedExact :=
   Checkpoint.Format.map_boundedExact
     (Checkpoint.Format.pair_boundedExact
       (Checkpoint.Format.pair_boundedExact
-        (Checkpoint.Format.vector_boundedExact nuLogParamFormat_boundedExact units)
-        (Checkpoint.Format.vector_boundedExact thetaLogParamFormat_boundedExact units))
+        ((Checkpoint.Format.vector_boundedExact nuLogParamFormat_boundedExact units).named 1)
+        ((Checkpoint.Format.vector_boundedExact thetaLogParamFormat_boundedExact units).named 2))
       (Checkpoint.Format.pair_boundedExact
-        (finiteMatrixFormat_boundedExact units inputDim)
-        (finiteMatrixFormat_boundedExact units inputDim)))
+        ((finiteMatrixFormat_boundedExact units inputDim).named 3)
+        ((finiteMatrixFormat_boundedExact units inputDim).named 4)))
     (fun p => by cases p; rfl)
     (fun raw => by rcases raw with ⟨⟨_, _⟩, ⟨_, _⟩⟩; rfl)
+    0x445254555041524d
 
 @[expose] def linearStateFormat (units inputDim : Nat) :
     Checkpoint.Format (LinearState units inputDim) :=
@@ -1105,20 +1109,21 @@ def paramsFormat_boundedExact (units inputDim : Nat) :
       ⟨h1, h2, dNu1, dNu2, dTheta1, dTheta2, dWxDiag, dWxCross⟩)
     (fun s => (((s.h1, s.h2), (s.dNu1, s.dNu2)), ((s.dTheta1, s.dTheta2), (s.dWxDiag, s.dWxCross))))
 
-def linearStateFormat_boundedExact (units inputDim : Nat) :
+@[expose] def linearStateFormat_boundedExact (units inputDim : Nat) :
     (linearStateFormat units inputDim).BoundedExact :=
   let vBe := Checkpoint.Format.vector_boundedExact finite32Format_boundedExact units
   let mBe := finiteMatrixFormat_boundedExact units inputDim
   Checkpoint.Format.map_boundedExact
     (Checkpoint.Format.pair_boundedExact
       (Checkpoint.Format.pair_boundedExact
-        (Checkpoint.Format.pair_boundedExact vBe vBe)
-        (Checkpoint.Format.pair_boundedExact vBe vBe))
+        (Checkpoint.Format.pair_boundedExact (vBe.named 1) (vBe.named 2))
+        (Checkpoint.Format.pair_boundedExact (vBe.named 3) (vBe.named 4)))
       (Checkpoint.Format.pair_boundedExact
-        (Checkpoint.Format.pair_boundedExact vBe vBe)
-        (Checkpoint.Format.pair_boundedExact mBe mBe)))
+        (Checkpoint.Format.pair_boundedExact (vBe.named 5) (vBe.named 6))
+        (Checkpoint.Format.pair_boundedExact (mBe.named 7) (mBe.named 8))))
     (fun s => by cases s; rfl)
     (fun raw => by rcases raw with ⟨⟨⟨_, _⟩, ⟨_, _⟩⟩, ⟨⟨_, _⟩, ⟨_, _⟩⟩⟩; rfl)
+    0x445254554c535431
 
 @[expose] def nonLinearStateFormat (units inputDim : Nat) :
     Checkpoint.Format (NonLinearState units inputDim) :=
@@ -1133,7 +1138,7 @@ def linearStateFormat_boundedExact (units inputDim : Nat) :
       ((((s.h1, s.h2), (s.dNu1, s.dNu2)), (s.dTheta1, s.dTheta2)),
         ((s.dWx11, s.dWx21), (s.dWx12, s.dWx22))))
 
-def nonLinearStateFormat_boundedExact (units inputDim : Nat) :
+@[expose] def nonLinearStateFormat_boundedExact (units inputDim : Nat) :
     (nonLinearStateFormat units inputDim).BoundedExact :=
   let vBe := Checkpoint.Format.vector_boundedExact finite32Format_boundedExact units
   let mBe := finiteMatrixFormat_boundedExact units inputDim
@@ -1141,34 +1146,35 @@ def nonLinearStateFormat_boundedExact (units inputDim : Nat) :
     (Checkpoint.Format.pair_boundedExact
       (Checkpoint.Format.pair_boundedExact
         (Checkpoint.Format.pair_boundedExact
-          (Checkpoint.Format.pair_boundedExact vBe vBe)
-          (Checkpoint.Format.pair_boundedExact vBe vBe))
-        (Checkpoint.Format.pair_boundedExact vBe vBe))
+          (Checkpoint.Format.pair_boundedExact (vBe.named 1) (vBe.named 2))
+          (Checkpoint.Format.pair_boundedExact (vBe.named 3) (vBe.named 4)))
+        (Checkpoint.Format.pair_boundedExact (vBe.named 5) (vBe.named 6)))
       (Checkpoint.Format.pair_boundedExact
-        (Checkpoint.Format.pair_boundedExact mBe mBe)
-        (Checkpoint.Format.pair_boundedExact mBe mBe)))
+        (Checkpoint.Format.pair_boundedExact (mBe.named 7) (mBe.named 8))
+        (Checkpoint.Format.pair_boundedExact (mBe.named 9) (mBe.named 10))))
     (fun s => by cases s; rfl)
     (fun raw => by rcases raw with ⟨⟨⟨⟨_, _⟩, ⟨_, _⟩⟩, ⟨_, _⟩⟩, ⟨⟨_, _⟩, ⟨_, _⟩⟩⟩; rfl)
+    0x445254554e535431
 
 @[expose] def linearCheckpointFormat (units inputDim : Nat) :
     Checkpoint.Format (Params units inputDim × LinearState units inputDim) :=
   (paramsFormat units inputDim).pair (linearStateFormat units inputDim)
 
-def linearCheckpointFormat_boundedExact (units inputDim : Nat) :
+@[expose] def linearCheckpointFormat_boundedExact (units inputDim : Nat) :
     (linearCheckpointFormat units inputDim).BoundedExact :=
   Checkpoint.Format.pair_boundedExact
-    (paramsFormat_boundedExact units inputDim)
-    (linearStateFormat_boundedExact units inputDim)
+    ((paramsFormat_boundedExact units inputDim).named 1)
+    ((linearStateFormat_boundedExact units inputDim).named 2)
 
 @[expose] def nonLinearCheckpointFormat (units inputDim : Nat) :
     Checkpoint.Format (Params units inputDim × NonLinearState units inputDim) :=
   (paramsFormat units inputDim).pair (nonLinearStateFormat units inputDim)
 
-def nonLinearCheckpointFormat_boundedExact (units inputDim : Nat) :
+@[expose] def nonLinearCheckpointFormat_boundedExact (units inputDim : Nat) :
     (nonLinearCheckpointFormat units inputDim).BoundedExact :=
   Checkpoint.Format.pair_boundedExact
-    (paramsFormat_boundedExact units inputDim)
-    (nonLinearStateFormat_boundedExact units inputDim)
+    ((paramsFormat_boundedExact units inputDim).named 1)
+    ((nonLinearStateFormat_boundedExact units inputDim).named 2)
 
 @[expose] def linearCheckpointWords (units inputDim : Nat) : Nat :=
   8 * units + 4 * (units * inputDim)
@@ -1182,9 +1188,10 @@ theorem linearCheckpointFormat_maxBytes (units inputDim : Nat) :
   simp only [linearCheckpointFormat_boundedExact, paramsFormat_boundedExact,
     linearStateFormat_boundedExact, finiteMatrixFormat_boundedExact,
     finite32Format_boundedExact, nuLogParamFormat_boundedExact, thetaLogParamFormat_boundedExact,
-    binary32Format_boundedExact, Checkpoint.Format.map_boundedExact,
-    Checkpoint.Format.pair_boundedExact, Checkpoint.Format.vector_boundedExact,
-    Checkpoint.Format.filterMap_boundedExact, Checkpoint.Format.ofCodecBounded,
+    binary32Format_boundedExact, Checkpoint.Format.BoundedExact.named,
+    Checkpoint.Format.map_boundedExact, Checkpoint.Format.pair_boundedExact,
+    Checkpoint.Format.vector_boundedExact, Checkpoint.Format.filterMap_boundedExact,
+    Checkpoint.Format.filterMapRange32_boundedExact, Checkpoint.Format.ofCodecBounded,
     Checkpoint.binary32Codec_boundedCanonical, Checkpoint.CodecResourceBounds.wrap,
     Checkpoint.CodecResourceBounds.pair, Checkpoint.CodecResourceBounds.repeatCount,
     Checkpoint.CodecResourceBounds.fixedBytes, linearCheckpointMaxBytes, linearCheckpointWords]
@@ -1193,12 +1200,136 @@ theorem linearCheckpointFormat_maxBytes (units inputDim : Nat) :
   rw [h1]
   omega
 
-@[expose] def linearCheckpointSchemaTag : UInt64 := 0x4452544c56323031
+@[expose] def linearCheckpointFamilyId : UInt64 := 0x4452544c56323031
+
+@[expose] def linearCheckpointVersion : UInt32 := 1
+
+@[expose] def finite32Layout : Checkpoint.WireLayout → Prop :=
+  Checkpoint.WireLayout.exact (.refine 0x46494e4954453332 .binary32)
+
+theorem finite32Format_layout_eq : finite32Format_boundedExact.layout = finite32Layout := by
+  simp only [finite32Layout, finite32Format_boundedExact, binary32Format_boundedExact,
+    Checkpoint.Format.filterMap_boundedExact, Checkpoint.Format.ofCodecBounded,
+    Checkpoint.binary32Codec_boundedCanonical, Checkpoint.WireLayout.map1_exact]
+
+@[expose] def paramsLayout : Checkpoint.WireLayout → Prop :=
+  let nu := Checkpoint.WireLayout.exact (.range32 nuLogRange.lower.bits nuLogRange.upper.bits .binary32)
+  let th := Checkpoint.WireLayout.exact (.range32 thetaLogRange.lower.bits thetaLogRange.upper.bits .binary32)
+  let mat := Checkpoint.WireLayout.map1 .vector (Checkpoint.WireLayout.map1 .vector finite32Layout)
+  Checkpoint.WireLayout.map1 (.iso 0x445254555041524d)
+    (Checkpoint.WireLayout.map2 .pair
+      (Checkpoint.WireLayout.map2 .pair
+        (Checkpoint.WireLayout.map1 (.field 1) (Checkpoint.WireLayout.map1 .vector nu))
+        (Checkpoint.WireLayout.map1 (.field 2) (Checkpoint.WireLayout.map1 .vector th)))
+      (Checkpoint.WireLayout.map2 .pair
+        (Checkpoint.WireLayout.map1 (.field 3) mat)
+        (Checkpoint.WireLayout.map1 (.field 4) mat)))
+
+@[expose] def linearStateLayout : Checkpoint.WireLayout → Prop :=
+  let vec := Checkpoint.WireLayout.map1 .vector finite32Layout
+  let mat := Checkpoint.WireLayout.map1 .vector vec
+  Checkpoint.WireLayout.map1 (.iso 0x445254554c535431)
+    (Checkpoint.WireLayout.map2 .pair
+      (Checkpoint.WireLayout.map2 .pair
+        (Checkpoint.WireLayout.map2 .pair
+          (Checkpoint.WireLayout.map1 (.field 1) vec)
+          (Checkpoint.WireLayout.map1 (.field 2) vec))
+        (Checkpoint.WireLayout.map2 .pair
+          (Checkpoint.WireLayout.map1 (.field 3) vec)
+          (Checkpoint.WireLayout.map1 (.field 4) vec)))
+      (Checkpoint.WireLayout.map2 .pair
+        (Checkpoint.WireLayout.map2 .pair
+          (Checkpoint.WireLayout.map1 (.field 5) vec)
+          (Checkpoint.WireLayout.map1 (.field 6) vec))
+        (Checkpoint.WireLayout.map2 .pair
+          (Checkpoint.WireLayout.map1 (.field 7) mat)
+          (Checkpoint.WireLayout.map1 (.field 8) mat))))
+
+@[expose] def linearCheckpointLayout : Checkpoint.WireLayout → Prop :=
+  Checkpoint.WireLayout.map2 .pair
+    (Checkpoint.WireLayout.map1 (.field 1) paramsLayout)
+    (Checkpoint.WireLayout.map1 (.field 2) linearStateLayout)
+
+theorem linearCheckpointFormat_layout_eq (units inputDim : Nat) :
+    (linearCheckpointFormat_boundedExact units inputDim).layout = linearCheckpointLayout := by
+  simp only [linearCheckpointLayout, paramsLayout, linearStateLayout, finite32Layout,
+    linearCheckpointFormat_boundedExact, paramsFormat_boundedExact,
+    linearStateFormat_boundedExact, finiteMatrixFormat_boundedExact, finite32Format_boundedExact,
+    nuLogParamFormat_boundedExact, thetaLogParamFormat_boundedExact, binary32Format_boundedExact,
+    Checkpoint.Format.BoundedExact.named, Checkpoint.Format.map_boundedExact,
+    Checkpoint.Format.pair_boundedExact, Checkpoint.Format.vector_boundedExact,
+    Checkpoint.Format.filterMap_boundedExact, Checkpoint.Format.filterMapRange32_boundedExact,
+    Checkpoint.Format.ofCodecBounded, Checkpoint.binary32Codec_boundedCanonical,
+    Checkpoint.WireLayout.map1_exact, Checkpoint.WireLayout.map2_exact]
+
+theorem finite32Layout_specHash : Checkpoint.WireLayout.SpecHash finite32Layout 0x465f76d1f6cb559a := by
+  unfold finite32Layout
+  exact .of_exact (by decide)
+
+theorem paramsLayout_specHash : Checkpoint.WireLayout.SpecHash paramsLayout 0x9369cdd096e83577 := by
+  have hNu : Checkpoint.WireLayout.SpecHash
+      (Checkpoint.WireLayout.map1 .vector
+        (Checkpoint.WireLayout.exact (.range32 nuLogRange.lower.bits nuLogRange.upper.bits .binary32)))
+      0xa9e721d9969b2fc8 :=
+    Checkpoint.WireLayout.SpecHash.of_eq
+      ((Checkpoint.WireLayout.SpecHash.of_exact
+        (l := .range32 nuLogRange.lower.bits nuLogRange.upper.bits .binary32) rfl).map1_vector)
+      (by decide)
+  have hTh : Checkpoint.WireLayout.SpecHash
+      (Checkpoint.WireLayout.map1 .vector
+        (Checkpoint.WireLayout.exact (.range32 thetaLogRange.lower.bits thetaLogRange.upper.bits .binary32)))
+      0x52049d65afe9164b :=
+    Checkpoint.WireLayout.SpecHash.of_eq
+      ((Checkpoint.WireLayout.SpecHash.of_exact
+        (l := .range32 thetaLogRange.lower.bits thetaLogRange.upper.bits .binary32) rfl).map1_vector)
+      (by decide)
+  have hMat : Checkpoint.WireLayout.SpecHash
+      (Checkpoint.WireLayout.map1 .vector (Checkpoint.WireLayout.map1 .vector finite32Layout))
+      0x81ffc4d8c5353adc :=
+    Checkpoint.WireLayout.SpecHash.of_eq (finite32Layout_specHash.map1_vector.map1_vector) (by decide)
+  unfold paramsLayout
+  exact Checkpoint.WireLayout.SpecHash.of_eq
+    ((((hNu.map1_field 1).map2_pair (hTh.map1_field 2)).map2_pair
+      ((hMat.map1_field 3).map2_pair (hMat.map1_field 4))).map1_iso 0x445254555041524d)
+    (by decide)
+
+theorem linearStateLayout_specHash :
+    Checkpoint.WireLayout.SpecHash linearStateLayout 0x91d66f56c65d0def := by
+  have hVec : Checkpoint.WireLayout.SpecHash
+      (Checkpoint.WireLayout.map1 .vector finite32Layout) 0xb81e442175bf88c0 :=
+    Checkpoint.WireLayout.SpecHash.of_eq finite32Layout_specHash.map1_vector (by decide)
+  have hMat : Checkpoint.WireLayout.SpecHash
+      (Checkpoint.WireLayout.map1 .vector (Checkpoint.WireLayout.map1 .vector finite32Layout))
+      0x81ffc4d8c5353adc :=
+    Checkpoint.WireLayout.SpecHash.of_eq hVec.map1_vector (by decide)
+  have h12 := Checkpoint.WireLayout.SpecHash.of_eq (h₂ := 0x3103f549300708dd)
+    ((hVec.map1_field 1).map2_pair (hVec.map1_field 2)) (by decide)
+  have h34 := Checkpoint.WireLayout.SpecHash.of_eq (h₂ := 0x73248eebb7f61def)
+    ((hVec.map1_field 3).map2_pair (hVec.map1_field 4)) (by decide)
+  have h56 := Checkpoint.WireLayout.SpecHash.of_eq (h₂ := 0x55459913145330db)
+    ((hVec.map1_field 5).map2_pair (hVec.map1_field 6)) (by decide)
+  have h78 := Checkpoint.WireLayout.SpecHash.of_eq (h₂ := 0xd681bd7a8f2535cf)
+    ((hMat.map1_field 7).map2_pair (hMat.map1_field 8)) (by decide)
+  unfold linearStateLayout
+  exact Checkpoint.WireLayout.SpecHash.of_eq
+    (((h12.map2_pair h34).map2_pair (h56.map2_pair h78)).map1_iso 0x445254554c535431) (by decide)
+
+theorem linearCheckpointLayout_specHash :
+    Checkpoint.WireLayout.SpecHash linearCheckpointLayout 0xd13b407f68981828 := by
+  unfold linearCheckpointLayout
+  exact Checkpoint.WireLayout.SpecHash.of_eq
+    ((paramsLayout_specHash.map1_field 1).map2_pair (linearStateLayout_specHash.map1_field 2))
+    (by decide)
+
+@[expose] def linearCheckpointSchemaTag : UInt64 := 0x57730d0b21148a6f
 
 @[expose] def linearEnvelopeSpec (units inputDim : Nat)
     (fits : linearCheckpointMaxBytes units inputDim < 2 ^ 32) : Checkpoint.EnvelopeSpec where
-  version := 1
+  familyId := linearCheckpointFamilyId
+  version := linearCheckpointVersion
   schemaTag := linearCheckpointSchemaTag
+  layout := linearCheckpointLayout
+  layoutExact := linearCheckpointLayout_specHash.toLayoutExact _ _ _ (by decide)
   maxPayloadBytes := linearCheckpointMaxBytes units inputDim
   maxPayloadFits := fits
 
@@ -1214,6 +1345,7 @@ def linearEnvelopeFormat_boundedExact (units inputDim : Nat)
   Checkpoint.taggedFormat_boundedExact (linearEnvelopeSpec units inputDim fits)
     (linearCheckpointFormat_boundedExact units inputDim)
     (Nat.le_of_eq (linearCheckpointFormat_maxBytes units inputDim))
+    (linearCheckpointFormat_layout_eq units inputDim).symm
 
 @[expose] def nonLinearCheckpointWords (units inputDim : Nat) : Nat :=
   8 * units + 6 * (units * inputDim)
@@ -1227,9 +1359,10 @@ theorem nonLinearCheckpointFormat_maxBytes (units inputDim : Nat) :
   simp only [nonLinearCheckpointFormat_boundedExact, paramsFormat_boundedExact,
     nonLinearStateFormat_boundedExact, finiteMatrixFormat_boundedExact,
     finite32Format_boundedExact, nuLogParamFormat_boundedExact, thetaLogParamFormat_boundedExact,
-    binary32Format_boundedExact, Checkpoint.Format.map_boundedExact,
-    Checkpoint.Format.pair_boundedExact, Checkpoint.Format.vector_boundedExact,
-    Checkpoint.Format.filterMap_boundedExact, Checkpoint.Format.ofCodecBounded,
+    binary32Format_boundedExact, Checkpoint.Format.BoundedExact.named,
+    Checkpoint.Format.map_boundedExact, Checkpoint.Format.pair_boundedExact,
+    Checkpoint.Format.vector_boundedExact, Checkpoint.Format.filterMap_boundedExact,
+    Checkpoint.Format.filterMapRange32_boundedExact, Checkpoint.Format.ofCodecBounded,
     Checkpoint.binary32Codec_boundedCanonical, Checkpoint.CodecResourceBounds.wrap,
     Checkpoint.CodecResourceBounds.pair, Checkpoint.CodecResourceBounds.repeatCount,
     Checkpoint.CodecResourceBounds.fixedBytes, nonLinearCheckpointMaxBytes,
@@ -1239,12 +1372,93 @@ theorem nonLinearCheckpointFormat_maxBytes (units inputDim : Nat) :
   rw [h1]
   omega
 
-@[expose] def nonLinearCheckpointSchemaTag : UInt64 := 0x4452544e56323031
+@[expose] def nonLinearCheckpointFamilyId : UInt64 := 0x4452544e56323031
+
+@[expose] def nonLinearCheckpointVersion : UInt32 := 1
+
+@[expose] def nonLinearStateLayout : Checkpoint.WireLayout → Prop :=
+  let vec := Checkpoint.WireLayout.map1 .vector finite32Layout
+  let mat := Checkpoint.WireLayout.map1 .vector vec
+  Checkpoint.WireLayout.map1 (.iso 0x445254554e535431)
+    (Checkpoint.WireLayout.map2 .pair
+      (Checkpoint.WireLayout.map2 .pair
+        (Checkpoint.WireLayout.map2 .pair
+          (Checkpoint.WireLayout.map2 .pair
+            (Checkpoint.WireLayout.map1 (.field 1) vec)
+            (Checkpoint.WireLayout.map1 (.field 2) vec))
+          (Checkpoint.WireLayout.map2 .pair
+            (Checkpoint.WireLayout.map1 (.field 3) vec)
+            (Checkpoint.WireLayout.map1 (.field 4) vec)))
+        (Checkpoint.WireLayout.map2 .pair
+          (Checkpoint.WireLayout.map1 (.field 5) vec)
+          (Checkpoint.WireLayout.map1 (.field 6) vec)))
+      (Checkpoint.WireLayout.map2 .pair
+        (Checkpoint.WireLayout.map2 .pair
+          (Checkpoint.WireLayout.map1 (.field 7) mat)
+          (Checkpoint.WireLayout.map1 (.field 8) mat))
+        (Checkpoint.WireLayout.map2 .pair
+          (Checkpoint.WireLayout.map1 (.field 9) mat)
+          (Checkpoint.WireLayout.map1 (.field 10) mat))))
+
+@[expose] def nonLinearCheckpointLayout : Checkpoint.WireLayout → Prop :=
+  Checkpoint.WireLayout.map2 .pair
+    (Checkpoint.WireLayout.map1 (.field 1) paramsLayout)
+    (Checkpoint.WireLayout.map1 (.field 2) nonLinearStateLayout)
+
+theorem nonLinearCheckpointFormat_layout_eq (units inputDim : Nat) :
+    (nonLinearCheckpointFormat_boundedExact units inputDim).layout =
+      nonLinearCheckpointLayout := by
+  simp only [nonLinearCheckpointLayout, paramsLayout, nonLinearStateLayout, finite32Layout,
+    nonLinearCheckpointFormat_boundedExact, paramsFormat_boundedExact,
+    nonLinearStateFormat_boundedExact, finiteMatrixFormat_boundedExact,
+    finite32Format_boundedExact, nuLogParamFormat_boundedExact, thetaLogParamFormat_boundedExact,
+    binary32Format_boundedExact, Checkpoint.Format.BoundedExact.named,
+    Checkpoint.Format.map_boundedExact, Checkpoint.Format.pair_boundedExact,
+    Checkpoint.Format.vector_boundedExact, Checkpoint.Format.filterMap_boundedExact,
+    Checkpoint.Format.filterMapRange32_boundedExact, Checkpoint.Format.ofCodecBounded,
+    Checkpoint.binary32Codec_boundedCanonical, Checkpoint.WireLayout.map1_exact,
+    Checkpoint.WireLayout.map2_exact]
+
+theorem nonLinearStateLayout_specHash :
+    Checkpoint.WireLayout.SpecHash nonLinearStateLayout 0xf61b7daa03ea2180 := by
+  have hVec : Checkpoint.WireLayout.SpecHash
+      (Checkpoint.WireLayout.map1 .vector finite32Layout) 0xb81e442175bf88c0 :=
+    Checkpoint.WireLayout.SpecHash.of_eq finite32Layout_specHash.map1_vector (by decide)
+  have hMat : Checkpoint.WireLayout.SpecHash
+      (Checkpoint.WireLayout.map1 .vector (Checkpoint.WireLayout.map1 .vector finite32Layout))
+      0x81ffc4d8c5353adc :=
+    Checkpoint.WireLayout.SpecHash.of_eq hVec.map1_vector (by decide)
+  have h12 := Checkpoint.WireLayout.SpecHash.of_eq (h₂ := 0x3103f549300708dd)
+    ((hVec.map1_field 1).map2_pair (hVec.map1_field 2)) (by decide)
+  have h34 := Checkpoint.WireLayout.SpecHash.of_eq (h₂ := 0x73248eebb7f61def)
+    ((hVec.map1_field 3).map2_pair (hVec.map1_field 4)) (by decide)
+  have h56 := Checkpoint.WireLayout.SpecHash.of_eq (h₂ := 0x55459913145330db)
+    ((hVec.map1_field 5).map2_pair (hVec.map1_field 6)) (by decide)
+  have h78 := Checkpoint.WireLayout.SpecHash.of_eq (h₂ := 0xd681bd7a8f2535cf)
+    ((hMat.map1_field 7).map2_pair (hMat.map1_field 8)) (by decide)
+  have h910 := Checkpoint.WireLayout.SpecHash.of_eq (h₂ := 0x6ae3d23ce98f10b6)
+    ((hMat.map1_field 9).map2_pair (hMat.map1_field 10)) (by decide)
+  unfold nonLinearStateLayout
+  exact Checkpoint.WireLayout.SpecHash.of_eq
+    ((((h12.map2_pair h34).map2_pair h56).map2_pair (h78.map2_pair h910)).map1_iso
+      0x445254554e535431) (by decide)
+
+theorem nonLinearCheckpointLayout_specHash :
+    Checkpoint.WireLayout.SpecHash nonLinearCheckpointLayout 0xd5b2708fe216cc6a := by
+  unfold nonLinearCheckpointLayout
+  exact Checkpoint.WireLayout.SpecHash.of_eq
+    ((paramsLayout_specHash.map1_field 1).map2_pair (nonLinearStateLayout_specHash.map1_field 2))
+    (by decide)
+
+@[expose] def nonLinearCheckpointSchemaTag : UInt64 := 0x18a18ab94420fd9b
 
 @[expose] def nonLinearEnvelopeSpec (units inputDim : Nat)
     (fits : nonLinearCheckpointMaxBytes units inputDim < 2 ^ 32) : Checkpoint.EnvelopeSpec where
-  version := 1
+  familyId := nonLinearCheckpointFamilyId
+  version := nonLinearCheckpointVersion
   schemaTag := nonLinearCheckpointSchemaTag
+  layout := nonLinearCheckpointLayout
+  layoutExact := nonLinearCheckpointLayout_specHash.toLayoutExact _ _ _ (by decide)
   maxPayloadBytes := nonLinearCheckpointMaxBytes units inputDim
   maxPayloadFits := fits
 
@@ -1260,5 +1474,6 @@ def nonLinearEnvelopeFormat_boundedExact (units inputDim : Nat)
   Checkpoint.taggedFormat_boundedExact (nonLinearEnvelopeSpec units inputDim fits)
     (nonLinearCheckpointFormat_boundedExact units inputDim)
     (Nat.le_of_eq (nonLinearCheckpointFormat_maxBytes units inputDim))
+    (nonLinearCheckpointFormat_layout_eq units inputDim).symm
 
 end Acorn.DiagonalRtu

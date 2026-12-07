@@ -127,6 +127,123 @@ def decidableResult : Expr → Bool
   | type => #[`Decidable, `DecidableEq, `DecidablePred, `DecidableRel].contains
       type.getAppFn.constName
 
+def returnHeadName : Expr → Option Name
+  | .mdata _ type => returnHeadName type
+  | .forallE _ _ body _ => returnHeadName body
+  | type => type.getAppFn.constName?
+
+def stripBindersAux (stack : List (Option Expr)) : Expr → List (Option Expr) × Expr
+  | .mdata _ body => stripBindersAux stack body
+  | .lam _ _ body _ => stripBindersAux (none :: stack) body
+  | .letE _ _ val body _ => stripBindersAux (some val :: stack) body
+  | e => (stack, e)
+
+def resolveLetHead : Nat → List (Option Expr) → Expr → Option Name
+  | 0, _, _ => none
+  | fuel + 1, stack, e =>
+    match e.consumeMData.getAppFn with
+    | .const n _ => some n
+    | .bvar idx =>
+      match stack[idx]? with
+      | some (some val) => resolveLetHead fuel (stack.drop (idx + 1)) val
+      | _ => none
+    | _ => none
+
+def allowedBoundedCtorModules : Array Name := #[
+  `AcornContracts.Codec,
+  `AcornContracts.Format,
+  `AcornContracts.Envelope,
+  `AcornContracts.Wire.Codec
+]
+
+def isEnvelopeSpecProducer (info : ConstantInfo) : Bool :=
+  match info with
+  | .defnInfo v =>
+    returnHeadName v.type == some `Acorn.Checkpoint.EnvelopeSpec ||
+      v.value.getUsedConstantsAsSet.contains `Acorn.Checkpoint.EnvelopeSpec.mk
+  | .opaqueInfo v =>
+    returnHeadName v.type == some `Acorn.Checkpoint.EnvelopeSpec ||
+      v.value.getUsedConstantsAsSet.contains `Acorn.Checkpoint.EnvelopeSpec.mk
+  | .axiomInfo v =>
+    returnHeadName v.type == some `Acorn.Checkpoint.EnvelopeSpec
+  | _ => false
+
+def forgedBoundedViolation (info : ConstantInfo) : Option Name :=
+  match info with
+  | .defnInfo v =>
+    let used := v.value.getUsedConstantsAsSet
+    if used.contains `Acorn.Checkpoint.Format.BoundedExact.mk then
+      some `Acorn.Checkpoint.Format.BoundedExact.mk
+    else if used.contains `Acorn.Checkpoint.Codec.BoundedCanonical.mk then
+      some `Acorn.Checkpoint.Codec.BoundedCanonical.mk
+    else
+      none
+  | .opaqueInfo v =>
+    let used := v.value.getUsedConstantsAsSet
+    if used.contains `Acorn.Checkpoint.Format.BoundedExact.mk then
+      some `Acorn.Checkpoint.Format.BoundedExact.mk
+    else if used.contains `Acorn.Checkpoint.Codec.BoundedCanonical.mk then
+      some `Acorn.Checkpoint.Codec.BoundedCanonical.mk
+    else
+      none
+  | .axiomInfo v =>
+    match returnHeadName v.type with
+    | some `Acorn.Checkpoint.Format.BoundedExact =>
+      some `Acorn.Checkpoint.Format.BoundedExact
+    | some `Acorn.Checkpoint.Codec.BoundedCanonical =>
+      some `Acorn.Checkpoint.Codec.BoundedCanonical
+    | _ => none
+  | _ => none
+
+def auditEnvelopeSpecs (env : Environment) (maintainedExecuting : Array Name) : IO Nat := do
+  let mut discovered : Array (Name × Name) := #[]
+  for (name, info) in env.constants do
+    let owner ← ownerOf env name
+    unless maintainedExecuting.contains owner do continue
+    if owner != `AcornContracts.Envelope && isEnvelopeSpecProducer info then
+      discovered := discovered.push (owner, name)
+    if !allowedBoundedCtorModules.contains owner then
+      if let some badCtor := forgedBoundedViolation info then
+        throw (IO.userError
+          s!"envelope-spec audit: forbidden direct constructor {badCtor} in {owner}.{name}")
+  require (!discovered.isEmpty) "envelope-spec audit: no EnvelopeSpec declarations discovered"
+  for (owner, name) in discovered do
+    require (AcornOwnership.envelopeSpecs.any fun (o, s, _) => o == owner && s == name)
+      s!"envelope-spec audit: unregistered EnvelopeSpec declaration {name} in {owner}"
+  for (owner, specDecl, boundedDecl) in AcornOwnership.envelopeSpecs do
+    require (discovered.any fun (o, s) => o == owner && s == specDecl)
+      s!"envelope-spec audit: missing or stale EnvelopeSpec registration {specDecl} in {owner}"
+    let some (.defnInfo boundedInfo) := env.find? boundedDecl
+      | throw (IO.userError
+          s!"envelope-spec audit: missing layout-bound witness {boundedDecl} for {specDecl}")
+    require ((← ownerOf env boundedDecl) == owner)
+      s!"envelope-spec audit: {boundedDecl} owner mismatch (expected {owner})"
+    require (boundedInfo.safety == .safe)
+      s!"envelope-spec audit: non-safe witness {boundedDecl} for {specDecl}"
+    require (returnHeadName boundedInfo.type == some `Acorn.Checkpoint.Format.BoundedExact)
+      s!"envelope-spec audit: {boundedDecl} does not return Format.BoundedExact"
+    let (stack, body) := stripBindersAux [] boundedInfo.value
+    let body := body.consumeMData
+    require (body.getAppFn.constName? == some `Acorn.Checkpoint.taggedFormat_boundedExact)
+      s!"envelope-spec audit: {boundedDecl} body does not return taggedFormat_boundedExact"
+    let args := body.getAppArgs
+    require (args.size == 6)
+      s!"envelope-spec audit: {boundedDecl} unexpected taggedFormat_boundedExact arity {args.size}"
+    require (resolveLetHead (stack.length + 1) stack (args[1]!) == some specDecl)
+      s!"envelope-spec audit: {boundedDecl} binds wrong EnvelopeSpec (expected {specDecl})"
+  return AcornOwnership.envelopeSpecs.size
+
+def auditEntryEnvelopeSpecs (env : Environment) (owner : Name) : IO Unit := do
+  for (name, info) in env.constants do
+    if (← ownerOf env name) != owner then continue
+    if isEnvelopeSpecProducer info then
+      throw (IO.userError
+        s!"envelope-spec audit: EnvelopeSpec declaration {name} is forbidden in entry {owner}")
+    if !allowedBoundedCtorModules.contains owner then
+      if let some badCtor := forgedBoundedViolation info then
+        throw (IO.userError
+          s!"envelope-spec audit: forbidden direct constructor {badCtor} in entry {owner}.{name}")
+
 def wholeFunction (env : Environment) (subject : Expr) : Option Name := do
   let subject := subject.consumeMData
   let .const function _ := subject.getAppFn | none
@@ -313,6 +430,8 @@ unsafe def compiled (complete : Bool := false) (hostApps : Bool := false) : IO U
       throw error
     let regTask ← IO.asTask (prio := .dedicated)
       (registrations common maintainedExecuting modules)
+    let envSpecTask ← IO.asTask (prio := .dedicated)
+      (auditEnvelopeSpecs common maintainedExecuting)
     let corpusDocTask? ← match corpusPrepTask? with
       | some prepTask =>
         some <$> IO.asTask (prio := .dedicated) do
@@ -321,6 +440,7 @@ unsafe def compiled (complete : Bool := false) (hostApps : Bool := false) : IO U
       | none => pure none
     let joinBackground : IO Unit := do
       let _ := regTask.get
+      let _ := envSpecTask.get
       if let some t := corpusDocTask? then
         let _ := t.get
     let projects := modules.filter (!AcornModuleInventory.isToolingModule ·)
@@ -341,6 +461,7 @@ unsafe def compiled (complete : Bool := false) (hostApps : Bool := false) : IO U
             let entryMaintained :=
               if AcornModuleInventory.isToolingModule owner then modules else maintainedExecuting
             entryContract env entryMaintained owner (← importClosure env owner)
+            auditEntryEnvelopeSpecs env owner
           for (proofOwner, theoremName, implementation) in activeAnchors do
             if proofOwner == owner then
               anchor env maintainedExecuting proofOwner theoremName implementation
@@ -372,12 +493,19 @@ unsafe def compiled (complete : Bool := false) (hostApps : Bool := false) : IO U
     let registered ← try
       IO.ofExcept regTask.get
     catch error =>
+      let _ := envSpecTask.get
+      if let some t := corpusDocTask? then
+        let _ := t.get
+      throw error
+    let boundEnvelopes ← try
+      IO.ofExcept envSpecTask.get
+    catch error =>
       if let some t := corpusDocTask? then
         let _ := t.get
       throw error
     IO.println (s!"ownership: {modules.size} maintained modules, {entries.size} native entries, " ++
       s!"{activeAnchors.size} required execution/proof links, " ++
-      s!"{registered} registered decisions")
+      s!"{registered} registered decisions, {boundEnvelopes} layout-bound envelope specs")
     if countTheorems then
       try
         require (projects.all counted.contains && counted.size == projects.size)

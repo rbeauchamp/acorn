@@ -215,7 +215,9 @@
       ],
       "zero_run_verified_metrics": {
         "memory_and_codec": {
-          "envelope_schema_tag_hex": "0x4143563253543031",
+          "envelope_version": 2,
+          "envelope_family_id_hex": "0x4143563253543031",
+          "envelope_schema_tag_hex": "0xaef20b90cdbf9221",
           "envelope_header_bytes": 24,
           "default_payload_bytes_formula": "11259 + 3260 * maxActions",
           "default_envelope_bytes_formula": "24 + (11259 + 3260 * maxActions) = 11283 + 3260 * maxActions",
@@ -245,6 +247,9 @@
             "Acorn.V2.Agent.encodeState_length_le_maxEnvelopeBytes",
             "Acorn.V2.Agent.stateMaxBytes_lt_pow32",
             "Acorn.V2.Agent.resumeState_eq",
+            "Acorn.V2.Agent.v2Envelope_rejects_v1",
+            "Acorn.V2.Agent.v2Envelope_rejects_pre528_smdpOptionSlice",
+            "Acorn.V2.Agent.allEnvelopeSchemas_unique_and_pinned",
             "AcornVerif.V2.AgentV2Core.v2Envelope_maxStateBytes_eq",
             "AcornVerif.V2.AgentV2Core.v2WireFactory_envelope_stateBytes_sound"
           ]

@@ -1,6 +1,8 @@
 module
 
 import AcornTools.AxiomPins.Core
+import AcornPrimitives.SmdpOptionPlanner
+import AcornAgentV2.State
 import AcornVerif.V2.RealSwiftTd
 import AcornVerif.V2.CompactTrunk
 import AcornVerif.V2.DiagonalRtu
@@ -413,6 +415,26 @@ private def pins04 : Array (Lean.Name × Array Lean.Name) := #[
   (`AcornVerif.Targets.AgentV2Certificates.regimeShiftFrame2View_refutes_const,
     #[`propext, `Classical.choice, `Quot.sound]),
   (`AcornVerif.Targets.AgentV2Certificates.regimeShiftFrame2View_nonConstant,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`Acorn.V2.SmdpOptionPlanner.smdpOptionModelEnvelope_rejects_v1,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`Acorn.V2.SmdpOptionPlanner.smdpOptionModelEnvelope_rejects_legacySchemaTag,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`Acorn.V2.SmdpOptionPlanner.smdpPlannerEnvelope_rejects_v1,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`Acorn.V2.SmdpOptionPlanner.smdpPlannerEnvelope_rejects_legacySchemaTag,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`Acorn.V2.Agent.v2Envelope_rejects_v1,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`Acorn.V2.Agent.v2Envelope_rejects_legacySchemaTag,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`Acorn.V2.Agent.v2Envelope_binds_smdpOptionSlice_for_any_config,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`Acorn.V2.Agent.v2Envelope_optionCount_zero_rejects_mutated_smdpOptionSlice,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`Acorn.V2.Agent.v2Envelope_rejects_pre528_smdpOptionSlice,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`Acorn.V2.Agent.allEnvelopeSchemas_unique_and_pinned,
     #[`propext, `Classical.choice, `Quot.sound])
 ]
 

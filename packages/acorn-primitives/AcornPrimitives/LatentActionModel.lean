@@ -1317,30 +1317,31 @@ theorem step_option_nontaken_slice_decays_trace {cfg : ModelConfig}
       CostedWith.op_val, Vector.get]
     rfl
 
-def bounded32Format (range : Interval32) : Checkpoint.Format (Bounded32 range) :=
+@[expose] def bounded32Format (range : Interval32) : Checkpoint.Format (Bounded32 range) :=
   Checkpoint.binary32Codec.format.filterMap (Bounded32.admit range) Bounded32.value
 
-def bounded32Format_boundedExact (range : Interval32) : (bounded32Format range).BoundedExact :=
-  Checkpoint.Format.filterMap_boundedExact
+@[expose] def bounded32Format_boundedExact (range : Interval32) : (bounded32Format range).BoundedExact :=
+  Checkpoint.Format.filterMapRange32_boundedExact
     (Checkpoint.Format.ofCodecBounded Checkpoint.binary32Codec_boundedCanonical)
+    range.lower.bits range.upper.bits
     (fun value => Bounded32.admit_self value)
     (fun raw value h => (Bounded32.admit_exact range raw value h).1)
 
-def modelWeightFormat : Checkpoint.Format ModelWeight := bounded32Format weightRange
-def modelWeightFormat_boundedExact : modelWeightFormat.BoundedExact := bounded32Format_boundedExact weightRange
+@[expose] def modelWeightFormat : Checkpoint.Format ModelWeight := bounded32Format weightRange
+@[expose] def modelWeightFormat_boundedExact : modelWeightFormat.BoundedExact := bounded32Format_boundedExact weightRange
 theorem modelWeightFormat_maxBytes : modelWeightFormat_boundedExact.bounds.maxBytes = 4 := by
   unfold modelWeightFormat_boundedExact bounded32Format_boundedExact; rfl
-def modelTraceFormat : Checkpoint.Format ModelTrace := bounded32Format traceRange
-def modelTraceFormat_boundedExact : modelTraceFormat.BoundedExact := bounded32Format_boundedExact traceRange
-def unitProbFormat : Checkpoint.Format UnitProb := bounded32Format Acorn.Poly.unitInterval
-def unitProbFormat_boundedExact : unitProbFormat.BoundedExact := bounded32Format_boundedExact Acorn.Poly.unitInterval
-def strictDiscountFormat : Checkpoint.Format StrictDiscount := bounded32Format strictDiscountRange
-def strictDiscountFormat_boundedExact : strictDiscountFormat.BoundedExact := bounded32Format_boundedExact strictDiscountRange
-def latentScalarFormat : Checkpoint.Format LatentScalar := bounded32Format Acorn.Poly.unitSigned
-def latentScalarFormat_boundedExact : latentScalarFormat.BoundedExact := bounded32Format_boundedExact Acorn.Poly.unitSigned
+@[expose] def modelTraceFormat : Checkpoint.Format ModelTrace := bounded32Format traceRange
+@[expose] def modelTraceFormat_boundedExact : modelTraceFormat.BoundedExact := bounded32Format_boundedExact traceRange
+@[expose] def unitProbFormat : Checkpoint.Format UnitProb := bounded32Format Acorn.Poly.unitInterval
+@[expose] def unitProbFormat_boundedExact : unitProbFormat.BoundedExact := bounded32Format_boundedExact Acorn.Poly.unitInterval
+@[expose] def strictDiscountFormat : Checkpoint.Format StrictDiscount := bounded32Format strictDiscountRange
+@[expose] def strictDiscountFormat_boundedExact : strictDiscountFormat.BoundedExact := bounded32Format_boundedExact strictDiscountRange
+@[expose] def latentScalarFormat : Checkpoint.Format LatentScalar := bounded32Format Acorn.Poly.unitSigned
+@[expose] def latentScalarFormat_boundedExact : latentScalarFormat.BoundedExact := bounded32Format_boundedExact Acorn.Poly.unitSigned
 theorem latentScalarFormat_maxBytes : latentScalarFormat_boundedExact.bounds.maxBytes = 4 := by
   unfold latentScalarFormat_boundedExact bounded32Format_boundedExact; rfl
-def validOptionTrackFormat (optionCount : Nat) :
+@[expose] def validOptionTrackFormat (optionCount : Nat) :
     Checkpoint.Format { t : OptionTrack // t.Valid optionCount } :=
   (Checkpoint.Format.unit.sum
     ((Checkpoint.Format.fin 4 optionCount).sum (Checkpoint.Format.fin 4 optionCount))).map
@@ -1354,22 +1355,23 @@ def validOptionTrackFormat (optionCount : Nat) :
       | ⟨.idle, _⟩ => .inl ()
       | ⟨.executing opt, h⟩ => .inr (.inl ⟨opt, h⟩)
       | ⟨.following opt, h⟩ => .inr (.inr ⟨opt, h⟩))
-def validOptionTrackFormat_boundedExact (optionCount : Nat) (hFits : optionCount ≤ 256 ^ 4) :
+@[expose] def validOptionTrackFormat_boundedExact (optionCount : Nat) (hFits : optionCount ≤ 256 ^ 4) :
     (validOptionTrackFormat optionCount).BoundedExact :=
   Checkpoint.Format.map_boundedExact
-    (Checkpoint.Format.sum_boundedExact Checkpoint.Format.unit_boundedExact
+    (Checkpoint.Format.sum_boundedExact (Checkpoint.Format.unit_boundedExact.named 1)
       (Checkpoint.Format.sum_boundedExact
-        (Checkpoint.Format.fin_boundedExact 4 optionCount hFits)
-        (Checkpoint.Format.fin_boundedExact 4 optionCount hFits)))
+        ((Checkpoint.Format.fin_boundedExact 4 optionCount hFits).named 2)
+        ((Checkpoint.Format.fin_boundedExact 4 optionCount hFits).named 3)))
     (fun stored => by
       rcases stored with ⟨t, ht⟩
       cases t <;> rfl)
     (fun raw => by
       rcases raw with ⟨⟩ | ⟨opt⟩ | ⟨opt⟩ <;> rfl)
+    0x4f5054545241434b
 theorem validOptionTrackFormat_maxBytes (optionCount : Nat) (hFits : optionCount ≤ 256 ^ 4) :
     (validOptionTrackFormat_boundedExact optionCount hFits).bounds.maxBytes = 6 := by
   unfold validOptionTrackFormat_boundedExact; rfl
-def transitionSliceFormat (d : Nat) : Checkpoint.Format (TransitionSlice d) :=
+@[expose] def transitionSliceFormat (d : Nat) : Checkpoint.Format (TransitionSlice d) :=
   ((modelWeightFormat.vector d).pair
     ((modelWeightFormat.vector d).pair
       ((modelWeightFormat.vector d).pair
@@ -1377,29 +1379,27 @@ def transitionSliceFormat (d : Nat) : Checkpoint.Format (TransitionSlice d) :=
           ((modelWeightFormat.vector d).pair modelWeightFormat))))).map
     (fun raw => ⟨raw.1, raw.2.1, raw.2.2.1, raw.2.2.2.1, raw.2.2.2.2.1, raw.2.2.2.2.2⟩)
     (fun s => (s.diagWeights, (s.rankIn, (s.rankOut, (s.bias, (s.rewardWeights, s.rewardBias))))))
-def transitionSliceFormat_boundedExact (d : Nat) : (transitionSliceFormat d).BoundedExact :=
+@[expose] def transitionSliceFormat_boundedExact (d : Nat) : (transitionSliceFormat d).BoundedExact :=
+  let wVec := Checkpoint.Format.vector_boundedExact modelWeightFormat_boundedExact d
   Checkpoint.Format.map_boundedExact
-    (Checkpoint.Format.pair_boundedExact
-      (Checkpoint.Format.vector_boundedExact modelWeightFormat_boundedExact d)
-      (Checkpoint.Format.pair_boundedExact
-        (Checkpoint.Format.vector_boundedExact modelWeightFormat_boundedExact d)
-        (Checkpoint.Format.pair_boundedExact
-          (Checkpoint.Format.vector_boundedExact modelWeightFormat_boundedExact d)
-          (Checkpoint.Format.pair_boundedExact
-            (Checkpoint.Format.vector_boundedExact modelWeightFormat_boundedExact d)
-            (Checkpoint.Format.pair_boundedExact
-              (Checkpoint.Format.vector_boundedExact modelWeightFormat_boundedExact d)
-              modelWeightFormat_boundedExact)))))
+    (Checkpoint.Format.pair_boundedExact (wVec.named 1)
+      (Checkpoint.Format.pair_boundedExact (wVec.named 2)
+        (Checkpoint.Format.pair_boundedExact (wVec.named 3)
+          (Checkpoint.Format.pair_boundedExact (wVec.named 4)
+            (Checkpoint.Format.pair_boundedExact (wVec.named 5)
+              (modelWeightFormat_boundedExact.named 6))))))
     (fun s => by cases s; rfl)
     (fun raw => by rcases raw with ⟨a, b, c, e, f, g⟩; rfl)
+    0x5452414e534c4331
 theorem transitionSliceFormat_maxBytes (d : Nat) :
     (transitionSliceFormat_boundedExact d).bounds.maxBytes = 20 * d + 4 := by
-  simp only [transitionSliceFormat_boundedExact, Checkpoint.Format.map_boundedExact,
-    Checkpoint.Format.pair_boundedExact, Checkpoint.Format.vector_boundedExact,
-    Checkpoint.CodecResourceBounds.wrap, Checkpoint.CodecResourceBounds.pair,
-    Checkpoint.CodecResourceBounds.repeatCount, modelWeightFormat_maxBytes]
+  simp only [transitionSliceFormat_boundedExact, Checkpoint.Format.BoundedExact.named,
+    Checkpoint.Format.map_boundedExact, Checkpoint.Format.pair_boundedExact,
+    Checkpoint.Format.vector_boundedExact, Checkpoint.CodecResourceBounds.wrap,
+    Checkpoint.CodecResourceBounds.pair, Checkpoint.CodecResourceBounds.repeatCount,
+    modelWeightFormat_maxBytes]
   omega
-def optionModelSliceFormat (d : Nat) : Checkpoint.Format (OptionModelSlice d) :=
+@[expose] def optionModelSliceFormat (d : Nat) : Checkpoint.Format (OptionModelSlice d) :=
   ((modelWeightFormat.vector d).pair
     (modelWeightFormat.pair
       ((modelWeightFormat.vector d).pair
@@ -1411,89 +1411,88 @@ def optionModelSliceFormat (d : Nat) : Checkpoint.Format (OptionModelSlice d) :=
     (fun s =>
       (s.rewardWeights, (s.rewardBias, (s.contWeights, (s.contBias,
         (s.outcomeDiag, (s.outcomeBias, s.trace)))))))
-def optionModelSliceFormat_boundedExact (d : Nat) : (optionModelSliceFormat d).BoundedExact :=
+@[expose] def optionModelSliceFormat_boundedExact (d : Nat) : (optionModelSliceFormat d).BoundedExact :=
+  let wVec := Checkpoint.Format.vector_boundedExact modelWeightFormat_boundedExact d
+  let tVec := Checkpoint.Format.vector_boundedExact modelTraceFormat_boundedExact d
   Checkpoint.Format.map_boundedExact
-    (Checkpoint.Format.pair_boundedExact
-      (Checkpoint.Format.vector_boundedExact modelWeightFormat_boundedExact d)
-      (Checkpoint.Format.pair_boundedExact
-        modelWeightFormat_boundedExact
-        (Checkpoint.Format.pair_boundedExact
-          (Checkpoint.Format.vector_boundedExact modelWeightFormat_boundedExact d)
-          (Checkpoint.Format.pair_boundedExact
-            modelWeightFormat_boundedExact
-            (Checkpoint.Format.pair_boundedExact
-              (Checkpoint.Format.vector_boundedExact modelWeightFormat_boundedExact d)
-              (Checkpoint.Format.pair_boundedExact
-                (Checkpoint.Format.vector_boundedExact modelWeightFormat_boundedExact d)
-                (Checkpoint.Format.vector_boundedExact modelTraceFormat_boundedExact d)))))))
+    (Checkpoint.Format.pair_boundedExact (wVec.named 1)
+      (Checkpoint.Format.pair_boundedExact (modelWeightFormat_boundedExact.named 2)
+        (Checkpoint.Format.pair_boundedExact (wVec.named 3)
+          (Checkpoint.Format.pair_boundedExact (modelWeightFormat_boundedExact.named 4)
+            (Checkpoint.Format.pair_boundedExact (wVec.named 5)
+              (Checkpoint.Format.pair_boundedExact (wVec.named 6) (tVec.named 7)))))))
     (fun s => by cases s; rfl)
     (fun raw => by rcases raw with ⟨a, b, c, e, f, g, h⟩; rfl)
-def optionModelFormat (d actionCount : Nat) : Checkpoint.Format (OptionModel d actionCount) :=
+    0x4f5054534c433031
+@[expose] def optionModelFormat (d actionCount : Nat) : Checkpoint.Format (OptionModel d actionCount) :=
   (strictDiscountFormat.pair
     (((optionModelSliceFormat d).vector actionCount).pair unitProbFormat)).map
     (fun raw => ⟨raw.1, raw.2.1, raw.2.2⟩)
     (fun m => (m.gamma, (m.slices, m.lastTraceCoeff)))
-def optionModelFormat_boundedExact (d actionCount : Nat) :
+@[expose] def optionModelFormat_boundedExact (d actionCount : Nat) :
     (optionModelFormat d actionCount).BoundedExact :=
   Checkpoint.Format.map_boundedExact
-    (Checkpoint.Format.pair_boundedExact strictDiscountFormat_boundedExact
+    (Checkpoint.Format.pair_boundedExact (strictDiscountFormat_boundedExact.named 1)
       (Checkpoint.Format.pair_boundedExact
-        (Checkpoint.Format.vector_boundedExact (optionModelSliceFormat_boundedExact d) actionCount)
-        unitProbFormat_boundedExact))
+        ((Checkpoint.Format.vector_boundedExact (optionModelSliceFormat_boundedExact d)
+          actionCount).named 2)
+        (unitProbFormat_boundedExact.named 3)))
     (fun m => by cases m; rfl)
     (fun raw => by rcases raw with ⟨a, b, c⟩; rfl)
-def gvfHeadStateFormat (d : Nat) : Checkpoint.Format (GvfHeadState d) :=
+    0x4f50544d4f443031
+@[expose] def gvfHeadStateFormat (d : Nat) : Checkpoint.Format (GvfHeadState d) :=
   ((modelWeightFormat.vector d).pair
     (modelWeightFormat.pair
       ((modelTraceFormat.vector d).pair latentScalarFormat))).map
     (fun raw => ⟨raw.1, raw.2.1, raw.2.2.1, raw.2.2.2⟩)
     (fun h => (h.weights, (h.bias, (h.trace, h.prediction))))
-def gvfHeadStateFormat_boundedExact (d : Nat) : (gvfHeadStateFormat d).BoundedExact :=
+@[expose] def gvfHeadStateFormat_boundedExact (d : Nat) : (gvfHeadStateFormat d).BoundedExact :=
   Checkpoint.Format.map_boundedExact
     (Checkpoint.Format.pair_boundedExact
-      (Checkpoint.Format.vector_boundedExact modelWeightFormat_boundedExact d)
-      (Checkpoint.Format.pair_boundedExact
-        modelWeightFormat_boundedExact
+      ((Checkpoint.Format.vector_boundedExact modelWeightFormat_boundedExact d).named 1)
+      (Checkpoint.Format.pair_boundedExact (modelWeightFormat_boundedExact.named 2)
         (Checkpoint.Format.pair_boundedExact
-          (Checkpoint.Format.vector_boundedExact modelTraceFormat_boundedExact d)
-          latentScalarFormat_boundedExact)))
+          ((Checkpoint.Format.vector_boundedExact modelTraceFormat_boundedExact d).named 3)
+          (latentScalarFormat_boundedExact.named 4))))
     (fun h => by cases h; rfl)
     (fun raw => by rcases raw with ⟨a, b, c, e⟩; rfl)
+    0x4756464845414431
 theorem gvfHeadStateFormat_maxBytes (d : Nat) :
     (gvfHeadStateFormat_boundedExact d).bounds.maxBytes = 8 * d + 8 := by
   have hTr : modelTraceFormat_boundedExact.bounds.maxBytes = 4 := rfl
-  simp only [gvfHeadStateFormat_boundedExact, Checkpoint.Format.map_boundedExact,
-    Checkpoint.Format.pair_boundedExact, Checkpoint.Format.vector_boundedExact,
-    Checkpoint.CodecResourceBounds.wrap, Checkpoint.CodecResourceBounds.pair,
-    Checkpoint.CodecResourceBounds.repeatCount, modelWeightFormat_maxBytes,
-    latentScalarFormat_maxBytes, hTr]
+  simp only [gvfHeadStateFormat_boundedExact, Checkpoint.Format.BoundedExact.named,
+    Checkpoint.Format.map_boundedExact, Checkpoint.Format.pair_boundedExact,
+    Checkpoint.Format.vector_boundedExact, Checkpoint.CodecResourceBounds.wrap,
+    Checkpoint.CodecResourceBounds.pair, Checkpoint.CodecResourceBounds.repeatCount,
+    modelWeightFormat_maxBytes, latentScalarFormat_maxBytes, hTr]
   omega
-def latentModelStateFormat (cfg : ModelConfig) : Checkpoint.Format (LatentModelState cfg) :=
+@[expose] def latentModelStateFormat (cfg : ModelConfig) : Checkpoint.Format (LatentModelState cfg) :=
   (((transitionSliceFormat cfg.latentDim).vector cfg.actionCount).pair
     (((optionModelFormat cfg.latentDim cfg.actionCount).vector cfg.optionCount).pair
       (((gvfHeadStateFormat cfg.latentDim).vector cfg.gvfCount).pair
         ((validOptionTrackFormat cfg.optionCount).pair Checkpoint.u64Codec.format)))).map
     (fun raw => ⟨raw.1, raw.2.1, raw.2.2.1, raw.2.2.2.1.val, raw.2.2.2.1.property, raw.2.2.2.2⟩)
     (fun s => (s.transitions, (s.options, (s.gvfs, (⟨s.track, s.trackValid⟩, s.stepsApplied)))))
-def latentModelStateFormat_boundedExact (cfg : ModelConfig) :
+@[expose] def latentModelStateFormat_boundedExact (cfg : ModelConfig) :
     (latentModelStateFormat cfg).BoundedExact :=
   have hOptFits : cfg.optionCount ≤ 256 ^ 4 :=
     Nat.le_trans cfg.optionCountBound (by decide)
   Checkpoint.Format.map_boundedExact
     (Checkpoint.Format.pair_boundedExact
-      (Checkpoint.Format.vector_boundedExact
-        (transitionSliceFormat_boundedExact cfg.latentDim) cfg.actionCount)
+      ((Checkpoint.Format.vector_boundedExact
+        (transitionSliceFormat_boundedExact cfg.latentDim) cfg.actionCount).named 1)
       (Checkpoint.Format.pair_boundedExact
-        (Checkpoint.Format.vector_boundedExact
-          (optionModelFormat_boundedExact cfg.latentDim cfg.actionCount) cfg.optionCount)
+        ((Checkpoint.Format.vector_boundedExact
+          (optionModelFormat_boundedExact cfg.latentDim cfg.actionCount) cfg.optionCount).named 2)
         (Checkpoint.Format.pair_boundedExact
-          (Checkpoint.Format.vector_boundedExact
-            (gvfHeadStateFormat_boundedExact cfg.latentDim) cfg.gvfCount)
+          ((Checkpoint.Format.vector_boundedExact
+            (gvfHeadStateFormat_boundedExact cfg.latentDim) cfg.gvfCount).named 3)
           (Checkpoint.Format.pair_boundedExact
-            (validOptionTrackFormat_boundedExact cfg.optionCount hOptFits)
-            (Checkpoint.Format.ofCodecBounded Checkpoint.u64Codec_boundedCanonical)))))
+            ((validOptionTrackFormat_boundedExact cfg.optionCount hOptFits).named 4)
+            ((Checkpoint.Format.ofCodecBounded Checkpoint.u64Codec_boundedCanonical).named 5)))))
     (fun s => by cases s; rfl)
     (fun raw => by
       rcases raw with ⟨tr, opts, gvfs, ⟨trk, htrk⟩, steps⟩
       rfl)
+    0x4c41544d4f445354
 end Acorn.V2.LatentActionModel

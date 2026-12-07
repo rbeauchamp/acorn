@@ -521,9 +521,76 @@ theorem Codec.Canonical.consumed_length {α : Type} {codec : Codec α}
   have hWritten := canonical bytes value rest decoded
   rw [hWritten, List.length_append]
 
+inductive WireLayout where
+  | unit
+  | byte
+  | word (width : Nat)
+  | u16
+  | u32
+  | u64
+  | binary32
+  | binary64
+  | bool
+  | enum (count : Nat)
+  | fin (width : Nat)
+  | option (elem : WireLayout)
+  | sum (left right : WireLayout)
+  | pair (left right : WireLayout)
+  | vector (elem : WireLayout)
+  | boundedList (elem : WireLayout)
+  | naturalBounded (extraDigits : Nat)
+  | boundedBytes (lenWidth : Nat)
+  | tagged3 (a b c : WireLayout)
+  | refine (tag : UInt64) (inner : WireLayout)
+  | iso (tag : UInt64) (inner : WireLayout)
+  | field (tag : UInt64) (inner : WireLayout)
+  | range32 (loBits hiBits : UInt32) (inner : WireLayout)
+  | framed (headerBytes : Nat) (familyId : UInt64) (version : UInt32) (inner : WireLayout)
+  deriving DecidableEq, Repr
+
+def WireLayout.exact (target : WireLayout) : WireLayout → Prop :=
+  fun l => l = target
+
+theorem WireLayout.exact_injective {a b : WireLayout}
+    (h : WireLayout.exact a = WireLayout.exact b) : a = b := by
+  have hb : WireLayout.exact a b := h ▸ rfl
+  exact hb.symm
+
+def WireLayout.map1 (f : WireLayout → WireLayout) (p : WireLayout → Prop) :
+    WireLayout → Prop :=
+  fun l => ∃ inner, p inner ∧ l = f inner
+
+def WireLayout.map2 (f : WireLayout → WireLayout → WireLayout)
+    (p q : WireLayout → Prop) : WireLayout → Prop :=
+  fun l => ∃ a b, p a ∧ q b ∧ l = f a b
+
+def WireLayout.map3 (f : WireLayout → WireLayout → WireLayout → WireLayout)
+    (p q r : WireLayout → Prop) : WireLayout → Prop :=
+  fun l => ∃ a b c, p a ∧ q b ∧ r c ∧ l = f a b c
+
+theorem WireLayout.map1_exact (f : WireLayout → WireLayout) (a : WireLayout) :
+    WireLayout.map1 f (WireLayout.exact a) = WireLayout.exact (f a) := by
+  funext l
+  exact propext ⟨fun ⟨inner, hInner, hEq⟩ => hInner ▸ hEq, fun hEq => ⟨a, rfl, hEq⟩⟩
+
+theorem WireLayout.map2_exact (f : WireLayout → WireLayout → WireLayout) (a b : WireLayout) :
+    WireLayout.map2 f (WireLayout.exact a) (WireLayout.exact b) = WireLayout.exact (f a b) := by
+  funext l
+  exact propext ⟨fun ⟨x, y, hx, hy, hEq⟩ => hx ▸ hy ▸ hEq, fun hEq => ⟨a, b, rfl, rfl, hEq⟩⟩
+
+theorem WireLayout.map3_exact (f : WireLayout → WireLayout → WireLayout → WireLayout)
+    (a b c : WireLayout) :
+    WireLayout.map3 f (WireLayout.exact a) (WireLayout.exact b) (WireLayout.exact c) =
+      WireLayout.exact (f a b c) := by
+  funext l
+  exact propext
+    ⟨fun ⟨x, y, z, hx, hy, hz, hEq⟩ => hx ▸ hy ▸ hz ▸ hEq,
+     fun hEq => ⟨a, b, c, rfl, rfl, rfl, hEq⟩⟩
+
 structure Codec.BoundedCanonical {α : Type} (codec : Codec α) where
   canonical : codec.Canonical
   bounds : CodecResourceBounds
+  layout : WireLayout → Prop
   encodedBounded : ∀ value, (codec.encode value).length ≤ bounds.maxBytes
 
 namespace Codec.BoundedCanonical
@@ -554,41 +621,49 @@ end Codec.BoundedCanonical
 def unitCodec_boundedCanonical : unitCodec.BoundedCanonical where
   canonical := unitCodec_canonical
   bounds := CodecResourceBounds.unit
+  layout := WireLayout.exact .unit
   encodedBounded _ := Nat.le_refl 0
 
 def byteCodec_boundedCanonical : byteCodec.BoundedCanonical where
   canonical := byteCodec_canonical
   bounds := CodecResourceBounds.fixedBytes 1
+  layout := WireLayout.exact .byte
   encodedBounded _ := Nat.le_refl 1
 
 def wordCodec_boundedCanonical (width : Nat) : (wordCodec width).BoundedCanonical where
   canonical := wordCodec_canonical width
   bounds := CodecResourceBounds.fixedBytes width
+  layout := WireLayout.exact (.word width)
   encodedBounded value := Nat.le_of_eq (Codec.wordCodec_length width value)
 
 def u16Codec_boundedCanonical : u16Codec.BoundedCanonical where
   canonical := u16Codec_canonical
   bounds := CodecResourceBounds.fixedBytes 2
+  layout := WireLayout.exact .u16
   encodedBounded value := Nat.le_of_eq (Codec.u16Codec_length value)
 
 def u32Codec_boundedCanonical : u32Codec.BoundedCanonical where
   canonical := u32Codec_canonical
   bounds := CodecResourceBounds.fixedBytes 4
+  layout := WireLayout.exact .u32
   encodedBounded value := Nat.le_of_eq (Codec.u32Codec_length value)
 
 def u64Codec_boundedCanonical : u64Codec.BoundedCanonical where
   canonical := u64Codec_canonical
   bounds := CodecResourceBounds.fixedBytes 8
+  layout := WireLayout.exact .u64
   encodedBounded value := Nat.le_of_eq (Codec.u64Codec_length value)
 
 def binary32Codec_boundedCanonical : binary32Codec.BoundedCanonical where
   canonical := binary32Codec_canonical
   bounds := CodecResourceBounds.fixedBytes 4
+  layout := WireLayout.exact .binary32
   encodedBounded value := Nat.le_of_eq (Codec.binary32Codec_length value)
 
 def binary64Codec_boundedCanonical : binary64Codec.BoundedCanonical where
   canonical := binary64Codec_canonical
   bounds := CodecResourceBounds.fixedBytes 8
+  layout := WireLayout.exact .binary64
   encodedBounded value := Nat.le_of_eq (Codec.binary64Codec_length value)
 
 def Codec.pair_boundedCanonical {α β : Type} {left : Codec α} {right : Codec β}
@@ -596,16 +671,18 @@ def Codec.pair_boundedCanonical {α β : Type} {left : Codec α} {right : Codec 
     (left.pair right).BoundedCanonical where
   canonical := Codec.pair_canonical first.canonical second.canonical
   bounds := CodecResourceBounds.pair first.bounds second.bounds
+  layout := WireLayout.map2 .pair first.layout second.layout
   encodedBounded value := by
     simp only [Codec.pair, List.length_append, CodecResourceBounds.pair]
     exact Nat.add_le_add (first.encodedBounded value.1) (second.encodedBounded value.2)
 
 def Codec.iso_boundedCanonical {α β : Type} {codec : Codec α} {pack : α → β} {unpack : β → α}
     {inverse : ∀ value, pack (unpack value) = value} (bc : codec.BoundedCanonical)
-    (packed : ∀ value, unpack (pack value) = value) :
+    (packed : ∀ value, unpack (pack value) = value) (tag : UInt64 := 0) :
     (codec.iso pack unpack inverse).BoundedCanonical where
   canonical := Codec.iso_canonical bc.canonical packed
   bounds := CodecResourceBounds.wrap bc.bounds 1 1 16
+  layout := WireLayout.map1 (.iso tag) bc.layout
   encodedBounded value := bc.encodedBounded (unpack value)
 
 def vectorCodec_boundedCanonical {α : Type} {codec : Codec α}
@@ -613,6 +690,7 @@ def vectorCodec_boundedCanonical {α : Type} {codec : Codec α}
     (vectorCodec codec count).BoundedCanonical where
   canonical := vectorCodec_canonical bc.canonical count
   bounds := CodecResourceBounds.repeatCount count bc.bounds
+  layout := WireLayout.map1 .vector bc.layout
   encodedBounded values := by
     have h := Codec.list_flatMap_length_le codec.encode bc.bounds.maxBytes bc.encodedBounded
       values.toList

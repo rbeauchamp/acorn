@@ -69,4 +69,6 @@ def anchors : Array (Name × Name × Name) := #[
 
 def entryUses : Array (Name × Array Name) := EntryUses.entryUses
 
+def envelopeSpecs : Array (Name × Name × Name) := Core.envelopeSpecs
+
 end AcornOwnership
