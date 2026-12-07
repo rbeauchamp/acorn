@@ -141,7 +141,8 @@ theorem SeedDist.failProb_union_three {Seed : Type} (d : SeedDist Seed)
     · simp only [hX, ite_false]; exact Rat.le_refl
   rcases hCover s hs with hP | hQ | hR
   · simp only [hP, ite_true]
-    have h1 : d.weight s ≤ d.weight s + @ite _ (Q s) (Classical.propDecidable _) (d.weight s) 0 := by
+    have h1 :
+        d.weight s ≤ d.weight s + @ite _ (Q s) (Classical.propDecidable _) (d.weight s) 0 := by
       have := Rat.add_le_add_left (c := d.weight s).mpr (hzero_le (Q s))
       rwa [Rat.add_zero] at this
     have h2 : d.weight s + @ite _ (Q s) (Classical.propDecidable _) (d.weight s) 0 ≤
@@ -153,7 +154,8 @@ theorem SeedDist.failProb_union_three {Seed : Type} (d : SeedDist Seed)
       rwa [Rat.add_zero] at this
     exact Rat.le_trans h1 h2
   · simp only [hQ, ite_true]
-    have h1 : d.weight s ≤ @ite _ (P s) (Classical.propDecidable _) (d.weight s) 0 + d.weight s := by
+    have h1 :
+        d.weight s ≤ @ite _ (P s) (Classical.propDecidable _) (d.weight s) 0 + d.weight s := by
       have := Rat.add_le_add_right (c := d.weight s).mpr (hzero_le (P s))
       rwa [Rat.zero_add] at this
     have h2 : @ite _ (P s) (Classical.propDecidable _) (d.weight s) 0 + d.weight s ≤
@@ -291,8 +293,10 @@ theorem codecWithin_zero_subsingleton {I : Interface} {env : ResourceEnvelope} {
     ∀ x y : A.Memory, x = y := by
   obtain ⟨c, hBytes, -⟩ := hWithin
   intro x y
-  have hx : (c.encode x).length = 0 := Nat.eq_zero_of_le_zero (Nat.le_trans (c.bounded x) (hZero ▸ hBytes))
-  have hy : (c.encode y).length = 0 := Nat.eq_zero_of_le_zero (Nat.le_trans (c.bounded y) (hZero ▸ hBytes))
+  have hx : (c.encode x).length = 0 :=
+    Nat.eq_zero_of_le_zero (Nat.le_trans (c.bounded x) (hZero ▸ hBytes))
+  have hy : (c.encode y).length = 0 :=
+    Nat.eq_zero_of_le_zero (Nat.le_trans (c.bounded y) (hZero ▸ hBytes))
   have hEnc : c.encode x = c.encode y := by
     rw [List.eq_nil_of_length_eq_zero hx, List.eq_nil_of_length_eq_zero hy]
   have hRx := c.roundtrip x []
@@ -522,7 +526,8 @@ def candidateNotActiveRival : Consequence Evaluation :=
     match w.regime with
     | .deterministic task =>
       ∀ s, ¬ IsActiveRival w.scope w.family task.envelope task.cutoff task.freezeWindow
-        w.requirePerceiving task.publicSolvers w.constituents task.naiveWiring (task.candidate.agent s)
+        w.requirePerceiving task.publicSolvers w.constituents task.naiveWiring
+          (task.candidate.agent s)
     | .highProb slice =>
       ¬ ∀ s ∈ slice.dist.support,
         IsActiveRival w.scope w.family slice.envelope slice.cutoff slice.freezeWindow
@@ -775,7 +780,8 @@ theorem DetFactorized.exists_experienceFree_solver {I : Interface} {family : Wor
     ∃ A : Agent I, ExperienceFree A ∧
       ∀ i, Goal i (traceOf (family.world i) A (family.start i)) := by
   obtain ⟨split, JointGoal, hSound, hJoint⟩ := hFac
-  refine ⟨split.parallelProduct (), split.parallelProduct_experienceFree hAll () trivial, fun i => ?_⟩
+  refine ⟨split.parallelProduct (),
+    split.parallelProduct_experienceFree hAll () trivial, fun i => ?_⟩
   obtain ⟨hValid, hProj⟩ := split.parallelProduct_valid_and_chanProj () trivial i
   exact hSound i _ hValid (hProj.symm ▸ hJoint i)
 
@@ -961,11 +967,27 @@ def cueCodec : MemoryCodec cueLearner.Memory where
   memoryBoundBytes := 1
   roundtrip m rest := by
     obtain ⟨⟨k, hk⟩, r, g⟩ := m
-    match k, hk with
-    | 0, _ => cases r <;> cases g <;> simp [List.cons_append]
-    | 1, _ => cases r <;> cases g <;> simp [List.cons_append]
-    | 2, _ => cases r <;> cases g <;> simp [List.cons_append]
-    | 3, _ => cases r <;> cases g <;> simp [List.cons_append]
+    rw [List.cons_append, List.nil_append]
+    dsimp only
+    let br : Nat := if r = true then 2 else 0
+    let bg : Nat := if g = true then 1 else 0
+    have hbr : br = 0 ∨ br = 2 := by
+      cases r <;> simp only [br, ↓reduceIte, Bool.false_eq_true, Or.inl, Or.inr]
+    have hbg : bg = 0 ∨ bg = 1 := by
+      cases g <;> simp only [bg, ↓reduceIte, Bool.false_eq_true, Or.inl, Or.inr]
+    have hv : (UInt8.ofNat (k * 4 + br + bg)).toNat = k * 4 + br + bg := by
+      rw [UInt8.toNat_ofNat', Nat.mod_eq_of_lt (by omega)]
+    rw [dite_eq_left (show (UInt8.ofNat (k * 4 + br + bg)).toNat < 16 by rw [hv]; omega)]
+    refine congrArg some (Prod.ext (Prod.ext (Fin.ext ?_) (Prod.ext ?_ ?_)) rfl)
+    · dsimp only; rw [hv]; omega
+    · dsimp only; rw [hv]
+      cases r
+      · exact decide_eq_false (by rw [show br = 0 from rfl]; omega)
+      · exact decide_eq_true (by rw [show br = 2 from rfl]; omega)
+    · dsimp only; rw [hv]
+      cases g
+      · exact decide_eq_false (by rw [show bg = 0 from rfl]; omega)
+      · exact decide_eq_true (by rw [show bg = 1 from rfl]; omega)
   canonical bytes m rest h := by
     cases bytes with
     | nil => cases h
@@ -979,12 +1001,16 @@ def cueCodec : MemoryCodec cueLearner.Memory where
         subst hm
         subst hbs
         congr 1
-        have h2 : (b.toNat / 2) % 2 = 0 ∨ (b.toNat / 2) % 2 = 1 := by omega
-        have h1 : b.toNat % 2 = 0 ∨ b.toNat % 2 = 1 := by omega
         have hVal : b.toNat =
             b.toNat / 4 * 4 + (if decide ((b.toNat / 2) % 2 = 1) = true then 2 else 0) +
               (if decide (b.toNat % 2 = 1) = true then 1 else 0) := by
-          rcases h2 with h2 | h2 <;> rcases h1 with h1 | h1 <;> simp [h2, h1] <;> omega
+          have h2 : (b.toNat / 2) % 2 = 0 ∨ (b.toNat / 2) % 2 = 1 :=
+            Nat.mod_two_eq_zero_or_one (b.toNat / 2)
+          have h1 : b.toNat % 2 = 0 ∨ b.toNat % 2 = 1 :=
+            Nat.mod_two_eq_zero_or_one b.toNat
+          rcases h2 with h2 | h2 <;> rcases h1 with h1 | h1 <;>
+            simp only [h2, h1, decide_true, decide_false, ite_true, ite_false, Bool.false_eq_true,
+              Nat.zero_ne_one] <;> omega
         rw [← hVal]
         exact (UInt8.ofNat_toNat).symm
       · cases h
@@ -1109,17 +1135,20 @@ theorem toggleWiring_covers :
       funext (c : Bool) hc
       cases c
       · exact substConstituent_self (C := cueConstituents) _ false (constAgent true) hc
-      · exact substConstituent_ne (C := cueConstituents) _ (fun h => Bool.noConfusion h) (constAgent true) hc
+      · exact substConstituent_ne (C := cueConstituents) _
+          (fun h => Bool.noConfusion h) (constAgent true) hc
     rw [hSub] at h
     have hSnd := congrArg Prod.snd h
     simp [NaiveWiring.wired, toggleWiring, traceOf, stateAt, actionAt, memoryAt, run,
       cueClass, cueConstituents, constAgent] at hSnd
-  · refine ⟨constAgent false, constAgent_codecWithin false, (false, false), 1, by decide, fun h => ?_⟩
+  · refine ⟨constAgent false, constAgent_codecWithin false, (false, false), 1, by decide,
+      fun h => ?_⟩
     have hSub : substConstituent (toggleWiring.members ()) true (constAgent false) =
         fun _ _ => constAgent false := by
       funext (c : Bool) hc
       cases c
-      · exact substConstituent_ne (C := cueConstituents) _ (fun h => Bool.noConfusion h) (constAgent false) hc
+      · exact substConstituent_ne (C := cueConstituents) _
+          (fun h => Bool.noConfusion h) (constAgent false) hc
       · exact substConstituent_self (C := cueConstituents) _ true (constAgent false) hc
     rw [hSub] at h
     have hSnd := congrArg Prod.snd h
@@ -1162,25 +1191,29 @@ private theorem cueLearner_joint_concrete (π σ : Bijection Bool) (idx : Bool �
     cueGoal idx (jointTrace π σ (cueWorld idx) cueLearner (cueClass.start idx)) := by
   obtain ⟨arm, flip⟩ := idx
   rcases hπ with hπId | hπSw <;> rcases hσ with hσId | hσSw
-  · have hEq : ∀ t, jointTrace π σ (cueWorld (arm, flip)) cueLearner (cueClass.start (arm, flip)) t =
+  · have hEq : ∀ t,
+        jointTrace π σ (cueWorld (arm, flip)) cueLearner (cueClass.start (arm, flip)) t =
         jointTrace (Bijection.id Bool) (Bijection.id Bool) (cueWorld (arm, flip)) cueLearner
           (cueClass.start (arm, flip)) t :=
       fun t => jointTrace_congr (fun x => (hπId x).2) (fun x => (hσId x).1) _ _ _ t
     simp only [cueGoal, hEq]
     cases arm <;> cases flip <;> decide
-  · have hEq : ∀ t, jointTrace π σ (cueWorld (arm, flip)) cueLearner (cueClass.start (arm, flip)) t =
+  · have hEq : ∀ t,
+        jointTrace π σ (cueWorld (arm, flip)) cueLearner (cueClass.start (arm, flip)) t =
         jointTrace (Bijection.id Bool) boolSwap (cueWorld (arm, flip)) cueLearner
           (cueClass.start (arm, flip)) t :=
       fun t => jointTrace_congr (fun x => (hπId x).2) (fun x => (hσSw x).1) _ _ _ t
     simp only [cueGoal, hEq]
     cases arm <;> cases flip <;> decide
-  · have hEq : ∀ t, jointTrace π σ (cueWorld (arm, flip)) cueLearner (cueClass.start (arm, flip)) t =
+  · have hEq : ∀ t,
+        jointTrace π σ (cueWorld (arm, flip)) cueLearner (cueClass.start (arm, flip)) t =
         jointTrace boolSwap (Bijection.id Bool) (cueWorld (arm, flip)) cueLearner
           (cueClass.start (arm, flip)) t :=
       fun t => jointTrace_congr (fun x => (hπSw x).2) (fun x => (hσId x).1) _ _ _ t
     simp only [cueGoal, hEq]
     cases arm <;> cases flip <;> decide
-  · have hEq : ∀ t, jointTrace π σ (cueWorld (arm, flip)) cueLearner (cueClass.start (arm, flip)) t =
+  · have hEq : ∀ t,
+        jointTrace π σ (cueWorld (arm, flip)) cueLearner (cueClass.start (arm, flip)) t =
         jointTrace boolSwap boolSwap (cueWorld (arm, flip)) cueLearner
           (cueClass.start (arm, flip)) t :=
       fun t => jointTrace_congr (fun x => (hπSw x).2) (fun x => (hσSw x).1) _ _ _ t
@@ -1199,12 +1232,44 @@ theorem cueLearner_meets (idx : Bool × Bool) :
   rw [← hEq]
   exact cueLearner_jointNonInterfering (Bijection.id Bool) (Bijection.id Bool) idx
 
+private theorem cueWorld_step_fst_of {idx : Bool × Bool} {s : (cueWorld idx).State} {a : Bool} :
+    ((s.1.val = 0 → ((cueWorld idx).step s a).1 = ⟨1, by decide⟩) ∧
+     (s.1.val = 1 → ((cueWorld idx).step s a).1 = ⟨2, by decide⟩) ∧
+     (s.1.val = 2 → ((cueWorld idx).step s a).1 = ⟨3, by decide⟩)) := by
+  rcases s with ⟨⟨v, hv⟩, b⟩
+  refine ⟨fun h => ?_, fun h => ?_, fun h => ?_⟩
+  · dsimp only at h; subst h; rfl
+  · dsimp only at h; subst h; rfl
+  · dsimp only at h; subst h; rfl
+
+private theorem cueWorld_percept_of {idx : Bool × Bool} {s : (cueWorld idx).State} :
+    ((s.1.val = 0 → (cueWorld idx).percept s = ⟨false, (), false, ()⟩) ∧
+     (s.1.val = 2 → (cueWorld idx).percept s = ⟨false, (), false, ()⟩) ∧
+     (s.1.val = 3 → (cueWorld idx).percept s = ⟨idx.2, (), false, ()⟩)) := by
+  rcases s with ⟨⟨v, hv⟩, b⟩
+  refine ⟨fun h => ?_, fun h => ?_, fun h => ?_⟩
+  · dsimp only at h; subst h; rfl
+  · dsimp only at h; subst h; rfl
+  · dsimp only at h; subst h; rfl
+
+private theorem cueWorld_stateAt_succ (idx : Bool × Bool) (A : Agent boolIface) (t : Nat) :
+    stateAt (cueWorld idx) A (cueClass.start idx) (t + 1) =
+      (cueWorld idx).step (stateAt (cueWorld idx) A (cueClass.start idx) t)
+        (actionAt (cueWorld idx) A (cueClass.start idx) t) := rfl
+
 private theorem cueWorld_state_fst (idx : Bool × Bool) (A : Agent boolIface) :
     (stateAt (cueWorld idx) A (cueClass.start idx) 0).1 = ⟨0, by decide⟩ ∧
     (stateAt (cueWorld idx) A (cueClass.start idx) 1).1 = ⟨1, by decide⟩ ∧
     (stateAt (cueWorld idx) A (cueClass.start idx) 2).1 = ⟨2, by decide⟩ ∧
     (stateAt (cueWorld idx) A (cueClass.start idx) 3).1 = ⟨3, by decide⟩ := by
-  refine ⟨rfl, rfl, rfl, rfl⟩
+  have h0 : (stateAt (cueWorld idx) A (cueClass.start idx) 0).1 = ⟨0, by decide⟩ := rfl
+  have h1 : (stateAt (cueWorld idx) A (cueClass.start idx) 1).1 = ⟨1, by decide⟩ := by
+    rw [cueWorld_stateAt_succ]; exact cueWorld_step_fst_of.1 (congrArg Fin.val h0)
+  have h2 : (stateAt (cueWorld idx) A (cueClass.start idx) 2).1 = ⟨2, by decide⟩ := by
+    rw [cueWorld_stateAt_succ]; exact cueWorld_step_fst_of.2.1 (congrArg Fin.val h1)
+  have h3 : (stateAt (cueWorld idx) A (cueClass.start idx) 3).1 = ⟨3, by decide⟩ := by
+    rw [cueWorld_stateAt_succ]; exact cueWorld_step_fst_of.2.2 (congrArg Fin.val h2)
+  exact ⟨h0, h1, h2, h3⟩
 
 private theorem cueWorld_percept_zero (idx : Bool × Bool) (A : Agent boolIface) :
     (cueWorld idx).percept (stateAt (cueWorld idx) A (cueClass.start idx) 0) =
@@ -1212,15 +1277,18 @@ private theorem cueWorld_percept_zero (idx : Bool × Bool) (A : Agent boolIface)
 
 private theorem cueWorld_percept_two (idx : Bool × Bool) (A : Agent boolIface) :
     (cueWorld idx).percept (stateAt (cueWorld idx) A (cueClass.start idx) 2) =
-      ⟨false, (), false, ()⟩ := rfl
+      ⟨false, (), false, ()⟩ :=
+  cueWorld_percept_of.2.1 (congrArg Fin.val (cueWorld_state_fst idx A).2.2.1)
 
 private theorem cueWorld_percept_three (idx : Bool × Bool) (A : Agent boolIface) :
     (cueWorld idx).percept (stateAt (cueWorld idx) A (cueClass.start idx) 3) =
-      ⟨idx.2, (), false, ()⟩ := rfl
+      ⟨idx.2, (), false, ()⟩ :=
+  cueWorld_percept_of.2.2 (congrArg Fin.val (cueWorld_state_fst idx A).2.2.2)
 
 private theorem experienceFree_fails_pair {A : Agent boolIface} (hFree : ExperienceFree A) :
     ¬ cueGoal (false, false) (traceOf (cueWorld (false, false)) A (cueClass.start (false, false))) ∨
-    ¬ cueGoal (true, false) (traceOf (cueWorld (true, false)) A (cueClass.start (true, false))) := by
+    ¬ cueGoal (true, false)
+      (traceOf (cueWorld (true, false)) A (cueClass.start (true, false))) := by
   obtain ⟨adv, hAdv⟩ := hFree
   have hMem : ∀ idx, memoryAt (cueWorld idx) A (cueClass.start idx) 2 = adv (adv A.initial) := by
     intro idx
@@ -1239,7 +1307,8 @@ private theorem experienceFree_fails_pair {A : Agent boolIface} (hFree : Experie
 
 private theorem reactive_fails_pair {A : Agent boolIface} (hReact : Reactive A) :
     ¬ cueGoal (false, false) (traceOf (cueWorld (false, false)) A (cueClass.start (false, false))) ∨
-    ¬ cueGoal (true, false) (traceOf (cueWorld (true, false)) A (cueClass.start (true, false))) := by
+    ¬ cueGoal (true, false)
+      (traceOf (cueWorld (true, false)) A (cueClass.start (true, false))) := by
   obtain ⟨pol, hPol⟩ := hReact
   have hAct : actionAt (cueWorld (false, false)) A (cueClass.start (false, false)) 2 =
       actionAt (cueWorld (true, false)) A (cueClass.start (true, false)) 2 := by
@@ -1268,9 +1337,26 @@ private theorem response_eq_actionAt {I : Interface} (W : World I) (A : Agent I)
     response A (fun k => W.percept (stateAt W A s₀ k)) t = actionAt W A s₀ t := by
   simp only [response, actionAt, driven_eq_memoryAt]
 
+private theorem traceOf_snd_eq {I : Interface} (W : World I) (A : Agent I) (s₀ : W.State)
+    (t : Nat) : (traceOf W A s₀ t).2 = actionAt W A s₀ t := rfl
+
+private theorem cueGoal_act3 {idx : Bool × Bool} {A : Agent boolIface}
+    (h : cueGoal idx (traceOf (cueWorld idx) A (cueClass.start idx))) :
+    actionAt (cueWorld idx) A (cueClass.start idx) 3 = if idx.2 then !idx.1 else idx.1 :=
+  (traceOf_snd_eq (cueWorld idx) A (cueClass.start idx) 3).symm.trans h.2
+
+private theorem traceEq_actionAt {idx : Bool × Bool} {A B : Agent boolIface} {t : Nat}
+    (h : traceOf (cueClass.world idx) A (cueClass.start idx) t =
+      traceOf (cueClass.world idx) B (cueClass.start idx) t) :
+    actionAt (cueWorld idx) A (cueClass.start idx) t =
+      actionAt (cueWorld idx) B (cueClass.start idx) t :=
+  (traceOf_snd_eq (cueWorld idx) A (cueClass.start idx) t).symm.trans
+    ((congrArg Prod.snd h).trans (traceOf_snd_eq (cueWorld idx) B (cueClass.start idx) t))
+
 private theorem rewardOnly_fails_pair {A : Agent boolIface} (hRew : RunsAsRewardOnly cueClass A) :
     ¬ cueGoal (false, false) (traceOf (cueWorld (false, false)) A (cueClass.start (false, false))) ∨
-    ¬ cueGoal (false, true) (traceOf (cueWorld (false, true)) A (cueClass.start (false, true))) := by
+    ¬ cueGoal (false, true)
+      (traceOf (cueWorld (false, true)) A (cueClass.start (false, true))) := by
   obtain ⟨shadow, hDriv, hTr⟩ := hRew
   let ps0 := fun k => (cueWorld (false, false)).percept
     (stateAt (cueWorld (false, false)) shadow (cueClass.start (false, false)) k)
@@ -1283,7 +1369,8 @@ private theorem rewardOnly_fails_pair {A : Agent boolIface} (hRew : RunsAsReward
       exact ⟨rfl, rfl, rfl⟩
   have hA0 : actionAt (cueWorld (false, false)) shadow (cueClass.start (false, false)) 0 =
       actionAt (cueWorld (false, true)) shadow (cueClass.start (false, true)) 0 := by
-    have h0 := response_eq_actionAt (cueWorld (false, false)) shadow (cueClass.start (false, false)) 0
+    have h0 :=
+      response_eq_actionAt (cueWorld (false, false)) shadow (cueClass.start (false, false)) 0
     have h1 := response_eq_actionAt (cueWorld (false, true)) shadow (cueClass.start (false, true)) 0
     exact h0.symm.trans (hAct0.trans h1)
   have hSt1 : stateAt (cueWorld (false, false)) shadow (cueClass.start (false, false)) 1 =
@@ -1308,65 +1395,110 @@ private theorem rewardOnly_fails_pair {A : Agent boolIface} (hRew : RunsAsReward
             (cueWorld (false, true)).percept ((⟨1, by decide⟩ : Fin 4), b) := fun _ => rfl
         exact hp1 _
       exact ⟨congrArg Percept.reward hp, congrArg Percept.available hp, congrArg Percept.signals hp⟩
-    | 2 => exact ⟨rfl, rfl, rfl⟩
-    | 3 => exact ⟨rfl, rfl, rfl⟩
+    | 2 =>
+      have hp0 : ps0 2 = ⟨false, (), false, ()⟩ := cueWorld_percept_two (false, false) shadow
+      have hp1 : ps1 2 = ⟨false, (), false, ()⟩ := cueWorld_percept_two (false, true) shadow
+      rw [hp0, hp1]
+      exact ⟨rfl, rfl, rfl⟩
+    | 3 =>
+      have hp0 : ps0 3 = ⟨false, (), false, ()⟩ := cueWorld_percept_three (false, false) shadow
+      have hp1 : ps1 3 = ⟨true, (), false, ()⟩ := cueWorld_percept_three (false, true) shadow
+      rw [hp0, hp1]
+      exact ⟨rfl, rfl, rfl⟩
     | k + 4 => omega
   have hA3 : actionAt (cueWorld (false, false)) A (cueClass.start (false, false)) 3 =
       actionAt (cueWorld (false, true)) A (cueClass.start (false, true)) 3 := by
-    have hT0 := congrArg Prod.snd (hTr (false, false) 3)
-    have hT1 := congrArg Prod.snd (hTr (false, true) 3)
-    have h0 := response_eq_actionAt (cueWorld (false, false)) shadow (cueClass.start (false, false)) 3
-    have h1 := response_eq_actionAt (cueWorld (false, true)) shadow (cueClass.start (false, true)) 3
+    have hT0 := traceEq_actionAt (hTr (false, false) 3)
+    have hT1 := traceEq_actionAt (hTr (false, true) 3)
+    have h0 : response shadow ps0 3 =
+        actionAt (cueWorld (false, false)) shadow (cueClass.start (false, false)) 3 :=
+      response_eq_actionAt (cueWorld (false, false)) shadow (cueClass.start (false, false)) 3
+    have h1 : response shadow ps1 3 =
+        actionAt (cueWorld (false, true)) shadow (cueClass.start (false, true)) 3 :=
+      response_eq_actionAt (cueWorld (false, true)) shadow (cueClass.start (false, true)) 3
     exact hT0.trans (h0.symm.trans (hAct3.trans (h1.trans hT1.symm)))
   by_cases hG : cueGoal (false, false)
       (traceOf (cueWorld (false, false)) A (cueClass.start (false, false)))
   · right
     intro hG2
-    have h1 : actionAt (cueWorld (false, false)) A (cueClass.start (false, false)) 3 = false := hG.2
-    have h2 : actionAt (cueWorld (false, true)) A (cueClass.start (false, true)) 3 = true := hG2.2
-    exact Bool.noConfusion (h1.symm.trans (hA3.trans h2))
+    exact Bool.noConfusion ((cueGoal_act3 hG).symm.trans (hA3.trans (cueGoal_act3 hG2)))
   · exact Or.inl hG
 
 private theorem frozen_fails_pair {A : Agent boolIface}
     (hFroz : IsExternallyFrozen cueEnvelope 1 1 A) :
     ¬ cueGoal (false, false) (traceOf (cueWorld (false, false)) A (cueClass.start (false, false))) ∨
-    ¬ cueGoal (true, false) (traceOf (cueWorld (true, false)) A (cueClass.start (true, false))) := by
+    ¬ cueGoal (true, false)
+      (traceOf (cueWorld (true, false)) A (cueClass.start (true, false))) := by
   obtain ⟨rival, _, cut, hCut, winLen, hWin, postPolicy, postLegal, rfl⟩ := hFroz
-  have hNot2 : ¬ (2 < 1) := by decide
-  have hMem3 : memoryAt (cueWorld (false, false))
-      (freezeWindowAt cut winLen rival postPolicy postLegal) (cueClass.start (false, false)) 3 =
-      memoryAt (cueWorld (true, false))
-        (freezeWindowAt cut winLen rival postPolicy postLegal) (cueClass.start (true, false)) 3 := by
-    have hCutCases : cut = 0 ∨ cut = 1 := by omega
-    have hWinCases : winLen = 0 ∨ winLen = 1 := by omega
-    rcases hCutCases with rfl | rfl <;> rcases hWinCases with rfl | rfl
-    · simp only [memoryAt, run, closedLoopStep, freezeWindowAt, cueWorld, cueClass,
-        Nat.not_lt_zero, ite_false]
-      exact Prod.ext rfl (Prod.ext rfl (funext fun i => Fin.elim0 i))
-    · simp only [memoryAt, run, closedLoopStep, freezeWindowAt, cueWorld, cueClass,
-        Nat.not_lt_zero, ite_false]
-      refine Prod.ext rfl (Prod.ext rfl (funext fun ⟨k, hk⟩ => ?_))
-      match k, hk with | 0, _ => rfl
-    · simp only [memoryAt, run, closedLoopStep, freezeWindowAt, cueWorld, cueClass,
-        Nat.zero_lt_one, Nat.lt_irrefl, hNot2, ite_true, ite_false]
-      exact Prod.ext rfl (Prod.ext rfl (funext fun i => Fin.elim0 i))
-    · simp only [memoryAt, run, closedLoopStep, freezeWindowAt, cueWorld, cueClass,
-        Nat.zero_lt_one, Nat.lt_irrefl, hNot2, ite_true, ite_false]
-      refine Prod.ext rfl (Prod.ext rfl (funext fun ⟨k, hk⟩ => ?_))
-      match k, hk with | 0, _ => rfl
-  have hAct3 : actionAt (cueWorld (false, false))
-      (freezeWindowAt cut winLen rival postPolicy postLegal) (cueClass.start (false, false)) 3 =
-      actionAt (cueWorld (true, false))
-        (freezeWindowAt cut winLen rival postPolicy postLegal) (cueClass.start (true, false)) 3 := by
+  let F := freezeWindowAt cut winLen rival postPolicy postLegal
+  have hStep : ∀ (idx : Bool × Bool) (t : Nat),
+      memoryAt (cueWorld idx) F (cueClass.start idx) (t + 1) =
+        (F.act (memoryAt (cueWorld idx) F (cueClass.start idx) t)
+          ((cueWorld idx).percept (stateAt (cueWorld idx) F (cueClass.start idx) t))).2 :=
+    fun _ _ => rfl
+  have hM1 : memoryAt (cueWorld (false, false)) F (cueClass.start (false, false)) 1 =
+      memoryAt (cueWorld (true, false)) F (cueClass.start (true, false)) 1 := by
+    rw [hStep (false, false) 0, hStep (true, false) 0,
+      cueWorld_percept_zero, cueWorld_percept_zero]
+    rfl
+  have hFstStep : ∀ (m : F.Memory) (p : Percept boolIface), (F.act m p).2.1 = m.1 + 1 := by
+    intro ⟨t, rm, hist⟩ p
+    dsimp only [F, freezeWindowAt]
+    split <;> rfl
+  have hFst1 : (memoryAt (cueWorld (false, false)) F (cueClass.start (false, false)) 1).1 = 1 :=
+    hFstStep _ _
+  have hFst2 : ∀ idx, (memoryAt (cueWorld idx) F (cueClass.start idx) 2).1 = 2 := fun idx => by
+    rw [hStep idx 1, hFstStep, hStep idx 0, hFstStep]
+    rfl
+  have hWinCases : winLen = 0 ∨ winLen = 1 := by omega
+  have hM2_inner : ∀ (m : F.Memory) (p0 p1 : Percept boolIface),
+      m.1 = 1 → (F.act m p0).2.1 = 2 ∧ (F.act m p0).2.2.1 = (F.act m p1).2.2.1 ∧
+        (winLen = 0 → (F.act m p0).2.2.2 = (F.act m p1).2.2.2) := by
+    intro ⟨t, rm, hist⟩ p0 p1 ht
+    dsimp only at ht
+    subst ht
+    dsimp only [F, freezeWindowAt]
+    have hNotLt : ¬ (1 < cut) := by omega
+    simp only [hNotLt, ite_false]
+    refine ⟨trivial, trivial, fun hw => ?_⟩
+    subst hw
+    exact funext fun i => Fin.elim0 i
+  have hM3_of_m2 : ∀ (m0 m1 : F.Memory) (p : Percept boolIface),
+      m0.1 = 2 → m1.1 = 2 → m0.2.1 = m1.2.1 →
+      (winLen = 0 → m0.2.2 = m1.2.2) →
+      (F.act m0 p).2 = (F.act m1 p).2 := by
+    intro ⟨t0, rm0, h0⟩ ⟨t1, rm1, h1⟩ p ht0 ht1 hrm hh
+    dsimp only at ht0 ht1 hrm hh
+    subst ht0; subst ht1; subst hrm
+    dsimp only [F, freezeWindowAt]
+    have hNotLt : ¬ (2 < cut) := by omega
+    simp only [hNotLt, ite_false]
+    refine Prod.ext rfl (Prod.ext rfl ?_)
+    rcases hWinCases with rfl | rfl
+    · exact funext fun i => Fin.elim0 i
+    · exact funext fun ⟨k, hk⟩ => by
+        match k, hk with | 0, _ => rfl
+  have hM2 :
+      (memoryAt (cueWorld (false, false)) F (cueClass.start (false, false)) 2).2.1 =
+        (memoryAt (cueWorld (true, false)) F (cueClass.start (true, false)) 2).2.1 ∧
+      (winLen = 0 →
+        (memoryAt (cueWorld (false, false)) F (cueClass.start (false, false)) 2).2.2 =
+        (memoryAt (cueWorld (true, false)) F (cueClass.start (true, false)) 2).2.2) := by
+    rw [hStep (false, false) 1, hStep (true, false) 1, ← hM1]
+    exact ⟨(hM2_inner _ _ _ hFst1).2.1, (hM2_inner _ _ _ hFst1).2.2⟩
+  have hMem3 : memoryAt (cueWorld (false, false)) F (cueClass.start (false, false)) 3 =
+      memoryAt (cueWorld (true, false)) F (cueClass.start (true, false)) 3 := by
+    rw [hStep (false, false) 2, hStep (true, false) 2,
+      cueWorld_percept_two, cueWorld_percept_two]
+    exact hM3_of_m2 _ _ _ (hFst2 _) (hFst2 _) hM2.1 hM2.2
+  have hAct3 : actionAt (cueWorld (false, false)) F (cueClass.start (false, false)) 3 =
+      actionAt (cueWorld (true, false)) F (cueClass.start (true, false)) 3 := by
     simp only [actionAt, hMem3, cueWorld_percept_three]
   by_cases hG : cueGoal (false, false)
-      (traceOf (cueWorld (false, false)) (freezeWindowAt cut winLen rival postPolicy postLegal)
-        (cueClass.start (false, false)))
+      (traceOf (cueWorld (false, false)) F (cueClass.start (false, false)))
   · right
     intro hG2
-    have h1 := hG.2
-    have h2 := hG2.2
-    exact Bool.noConfusion (h1.symm.trans (hAct3.trans h2))
+    exact Bool.noConfusion ((cueGoal_act3 hG).symm.trans (hAct3.trans (cueGoal_act3 hG2)))
   · exact Or.inl hG
 
 private theorem activeRival_fails_three (scope : Scope) (reqPerc : Bool) (A : Agent boolIface)
@@ -1374,7 +1506,8 @@ private theorem activeRival_fails_three (scope : Scope) (reqPerc : Bool) (A : Ag
       toggleWiring A) :
     ¬ cueGoal (false, false) (traceOf (cueWorld (false, false)) A (cueClass.start (false, false))) ∨
     ¬ cueGoal (true, false) (traceOf (cueWorld (true, false)) A (cueClass.start (true, false))) ∨
-    ¬ cueGoal (false, true) (traceOf (cueWorld (false, true)) A (cueClass.start (false, true))) := by
+    ¬ cueGoal (false, true)
+      (traceOf (cueWorld (false, true)) A (cueClass.start (false, true))) := by
   rcases hRiv with hFree | hReact | ⟨_, hRew⟩ | hFroz | ⟨_, _, rfl⟩ | ⟨_, c, rfl⟩ |
       ⟨_, _, _, rfl⟩ | ⟨_, hRouter⟩
   · rcases experienceFree_fails_pair hFree with h1 | h2
@@ -1405,7 +1538,8 @@ private theorem activeRival_fails_three (scope : Scope) (reqPerc : Bool) (A : Ag
 
 private theorem constituent_fails_falseTrue (c : Bool) :
     ¬ cueGoal (false, true)
-      (traceOf (cueWorld (false, true)) (cueConstituents.agent c) (cueClass.start (false, true))) := by
+      (traceOf (cueWorld (false, true)) (cueConstituents.agent c)
+        (cueClass.start (false, true))) := by
   cases c
   · intro h; exact Bool.noConfusion h.2
   · intro h; exact Bool.noConfusion h.1
@@ -1490,7 +1624,8 @@ def emptySeedEval : Evaluation :=
   mkDetEval { baseDetTask with Seed := Empty, candidate := ⟨Empty.elim, fun s => Empty.elim s⟩ }
 
 def overWorkBudget : Evaluation :=
-  mkDetEval { baseDetTask with candidate := { baseDetTask.candidate with stepWork := fun _ _ _ => 5 } }
+  mkDetEval
+    { baseDetTask with candidate := { baseDetTask.candidate with stepWork := fun _ _ _ => 5 } }
 
 def failingCandidate : Evaluation :=
   mkDetEval { baseDetTask with candidate := ⟨fun _ => constAgent false, fun _ _ _ => 0⟩ }
@@ -1587,7 +1722,8 @@ theorem frame2_o3 : O3 frame2 := by
     exact absurd hFst (by decide)
   · exact ⟨zeroCutoff, fun h => Nat.lt_irrefl 0 h.1⟩
   · exact ⟨emptySeedEval, fun h => let ⟨e⟩ := h.1; Empty.elim e⟩
-  · exact ⟨overWorkBudget, fun h => absurd ((h ()).2 cueLearner.initial ⟨false, (), false, ()⟩) (by decide)⟩
+  · exact ⟨overWorkBudget, fun h =>
+      absurd ((h ()).2 cueLearner.initial ⟨false, (), false, ()⟩) (by decide)⟩
   · exact ⟨failingCandidate, fun h => Bool.noConfusion (h () (true, false)).1⟩
   · exact ⟨trivialGoalEval, fun h =>
       let ⟨_, hFail⟩ := h (constAgent false) (Or.inl (constAgent_experienceFree false))
@@ -1636,8 +1772,10 @@ theorem baseHigherWorkBudget_meets : frame2.Meets baseHigherWorkBudget := by
 theorem frame2_not_o5_eq : ¬ O5 frame2 .eq := by
   refine not_o5_eq base_meets baseHigherWorkBudget_meets fun h => ?_
   have hStep : (match base.regime with | .deterministic t => t.envelope.maxWorkPerStep | _ => 0) =
-      (match baseHigherWorkBudget.regime with | .deterministic t => t.envelope.maxWorkPerStep | _ => 0) :=
-    congrArg (fun w => match w.regime with | .deterministic t => t.envelope.maxWorkPerStep | _ => 0) h
+      (match baseHigherWorkBudget.regime with
+        | .deterministic t => t.envelope.maxWorkPerStep | _ => 0) :=
+    congrArg
+      (fun w => match w.regime with | .deterministic t => t.envelope.maxWorkPerStep | _ => 0) h
   exact absurd hStep (by decide)
 
 theorem frame2_pairs : ∀ c ∈ frame2.props, OPair (Pair.whole frame2 c) (fun _ => True) :=
@@ -1708,7 +1846,8 @@ theorem zeroFreezeBase_meets : frame2.Meets zeroFreezeBase := by
     · exact Or.inl h
     · exact Or.inr (Or.inl h)
     · exact Or.inr (Or.inr (Or.inl h))
-    · exact Or.inr (Or.inr (Or.inr (Or.inl ⟨r, hr, cut, hCut, w, Nat.le_trans hW (by decide), pp, pl, hEq⟩)))
+    · exact Or.inr (Or.inr (Or.inr (Or.inl
+        ⟨r, hr, cut, hCut, w, Nat.le_trans hW (by decide), pp, pl, hEq⟩)))
     · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inl h))))
     · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl h)))))
     · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl h))))))
@@ -2216,6 +2355,19 @@ theorem selectedOnlyRouter_solves (idx : Bool × Bool) :
   obtain ⟨arm, flip⟩ := idx
   cases arm <;> cases flip <;> rfl
 
+private theorem experienceFree_fails_arm {R : Agent boolIface} (hFree : ExperienceFree R) :
+    ∃ idx : cueClass.Index,
+      ¬ ((traceOf (cueWorld idx) R (cueClass.start idx) 2).2 = idx.1) := by
+  obtain ⟨adv, hAdv⟩ := hFree
+  have hMem : ∀ idx, memoryAt (cueWorld idx) R (cueClass.start idx) 2 = adv (adv R.initial) :=
+    fun idx => by simp only [memoryAt, run, closedLoopStep, hAdv]
+  have hAct2 : actionAt (cueWorld (false, false)) R (cueClass.start (false, false)) 2 =
+      actionAt (cueWorld (true, false)) R (cueClass.start (true, false)) 2 := by
+    simp only [actionAt, hMem, cueWorld_percept_two]
+  cases hA : actionAt (cueWorld (false, false)) R (cueClass.start (false, false)) 2
+  · exact ⟨(true, false), fun hMet => Bool.noConfusion ((hA.symm.trans hAct2).trans hMet)⟩
+  · exact ⟨(false, false), fun hMet => Bool.noConfusion (hA.symm.trans hMet)⟩
+
 theorem selectedOnlyRouterEval_clocked_fail :
     ∀ (k : Nat) (member : Fin k → statefulConstituents.Id)
       (ActChan : Fin k → Type) (actProj : (j : Fin k) → boolIface.Act → ActChan j)
@@ -2233,39 +2385,10 @@ theorem selectedOnlyRouterEval_clocked_fail :
     cases member j
     · exact ⟨id, fun _ _ => rfl⟩
     · exact ⟨fun _ => false, fun _ _ => rfl⟩
-  have hFree := uncoupledRouterK_clocked_experienceFree
-    (fun j => statefulConstituents.agent (member j))
-    ActChan actProj clockedGate combine combineLegal hAllFree
-  obtain ⟨adv, hAdv⟩ := hFree
-  let R := uncoupledRouterK (fun j => statefulConstituents.agent (member j))
-    ActChan actProj (fun j step _ => clockedGate j step) combine combineLegal
-  let i0 : cueClass.Index := (false, false)
-  let i1 : cueClass.Index := (true, false)
-  have hMem : ∀ t, memoryAt (cueWorld i0) R (cueClass.start i0) t =
-      memoryAt (cueWorld i1) R (cueClass.start i1) t := by
-    intro t
-    induction t with
-    | zero => rfl
-    | succ t ih =>
-      change (R.act (memoryAt (cueWorld i0) R (cueClass.start i0) t) _).2 =
-        (R.act (memoryAt (cueWorld i1) R (cueClass.start i1) t) _).2
-      rw [hAdv, hAdv, ih]
-  have hAct2 : actionAt (cueWorld i0) R (cueClass.start i0) 2 =
-      actionAt (cueWorld i1) R (cueClass.start i1) 2 := by
-    change (R.act (memoryAt (cueWorld i0) R (cueClass.start i0) 2)
-        ((cueWorld i0).percept (stateAt (cueWorld i0) R (cueClass.start i0) 2))).1 =
-      (R.act (memoryAt (cueWorld i1) R (cueClass.start i1) 2)
-        ((cueWorld i1).percept (stateAt (cueWorld i1) R (cueClass.start i1) 2))).1
-    rw [hMem 2, cueWorld_percept_two i0 R, cueWorld_percept_two i1 R]
-  cases hA : actionAt (cueWorld i0) R (cueClass.start i0) 2
-  · refine ⟨i1, fun hMet => ?_⟩
-    have hT : actionAt (cueWorld i1) R (cueClass.start i1) 2 = true := hMet
-    rw [← hAct2, hA] at hT
-    exact Bool.noConfusion hT
-  · refine ⟨i0, fun hMet => ?_⟩
-    have hF : actionAt (cueWorld i0) R (cueClass.start i0) 2 = false := hMet
-    rw [hA] at hF
-    exact Bool.noConfusion hF
+  exact experienceFree_fails_arm
+    (uncoupledRouterK_clocked_experienceFree
+      (fun j => statefulConstituents.agent (member j))
+      ActChan actProj clockedGate combine combineLegal hAllFree)
 
 theorem selectedOnlyRouterEval_fails : ¬ frame2.Meets selectedOnlyRouterEval := by
   intro hm
@@ -2285,9 +2408,9 @@ theorem rulesOutSelectedOnlyRouter_holds : rulesOutSelectedOnlyRouter.HoldsOf fr
 
 def frame2Explained : Explanation frame2 where
   shape :=
-    { requires := "Nothing of its own: the subject is one Frame-2 evaluation bundling an interface, \
-        a scope, a world class, a perception flag, contract-owned constituents, a harness step, \
-        and one of the four declared regimes, declared a plain value."
+    { requires := "Nothing of its own: the subject is one Frame-2 evaluation bundling an \
+        interface, a scope, a world class, a perception flag, contract-owned constituents, \
+        a harness step, and one of the four declared regimes, declared a plain value."
       rulesOut := "Nothing of its own."
       allows := "Any evaluation structure value that meets all ten properties."
       freedom := "Two evaluations meeting the record may differ in everything the properties leave \
@@ -2320,10 +2443,10 @@ def frame2Explained : Explanation frame2 where
       allows := "Any valid parameters within these bounds in any of the four regimes."
       freedom := "The exact seed type, finite seed distribution, goal or regret formula, and \
         tolerance parameters." },
-    { requires := "For every seed in every active regime slice, the candidate agent has a canonical \
-        round-tripping memory codec within the contract's byte, encode-work, decode-work, and \
-        memory bounds (with codec maxBytes at most its memory bound), and its per-step work is at \
-        most maxWorkPerStep for every memory and percept."
+    { requires := "For every seed in every active regime slice, the candidate agent has a \
+        canonical round-tripping memory codec within the contract's byte, encode-work, \
+        decode-work, and memory bounds (with codec maxBytes at most its memory bound), and its \
+        per-step work is at most maxWorkPerStep for every memory and percept."
       rulesOut := "Any candidate lacking a bounded exact memory codec within the contract envelope \
         or exceeding the per-step work bound on any seed, memory, or percept."
       allows := "Any bounded memory codec and step-work accounting fitting inside the envelope."
@@ -2482,9 +2605,9 @@ def frame2Explained : Explanation frame2 where
         allows := "Nothing more."
         freedom := "Everything except being that evaluation." }, .derived⟩,
     ⟨rulesOutSelectedOnlyRouter, rulesOutSelectedOnlyRouter_holds,
-      { requires := "The compositional evaluation selectedOnlyRouterEval, solved by a percept-gated \
-          selectedOnly uncoupled router over stateful experience-free constituents though by no \
-          clocked-gate router, does not meet the record."
+      { requires := "The compositional evaluation selectedOnlyRouterEval, solved by a \
+          percept-gated selectedOnly uncoupled router over stateful experience-free constituents \
+          though by no clocked-gate router, does not meet the record."
         rulesOut := "That evaluation; base with stateless constituents meets the record \
           (base_meets)."
         allows := "Nothing more."

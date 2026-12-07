@@ -41,7 +41,7 @@ theorem declared_refusal (origin : Departure) (tag : Fin Acorn.FeatureConstants.
     (features : SwiftTd.ActiveSet dimension) (declared : DeclaredPotentials) (different : origin ≠
       declared.origin) :
     (Interest.declared (config := config) origin tag).potential features declared = none := by
-  simp [Interest.potential_def, different]
+  simp only [Interest.potential_def, different, ↓reduceIte]
 
 theorem option_step_clock (skill : Skill actions config criterion dimension discounts)
     (models : OptionModelOps criterion dimension)
@@ -81,7 +81,8 @@ theorem frozen_terminal (skill : Skill actions config criterion dimension discou
     (reward terminal : Binary32) (gain : RewardRate)
     (frozen : ending.activation.learning = false) :
     skill.endTemporal models value features ending reward terminal gain = skill := by
-  simp [Skill.endTemporal_def, Skill.terminateOption_def, frozen]
+  simp only [Skill.endTemporal_def, Skill.terminateOption_def, frozen, Bool.false_eq_true,
+    ↓reduceIte]
 
 theorem option_step_legal (skill : Skill actions config criterion dimension discounts)
     (models : OptionModelOps criterion dimension)
@@ -131,9 +132,9 @@ theorem finish_gain (state : TemporalControl interface profile config criterion 
       criterion.observe state.average state.runtime.references.pendingAction (profile.mode !=
         .frozen) reward := by
   by_cases frozen : profile.mode = .frozen
-  · simp [TemporalControl.finish_eq, TemporalControl.predictionView,
-      PredictionControl.advanceWith, frozen, PrimitiveControl.finish,
-      TemporalControl.recordEpisodes]
+  · simp only [TemporalControl.finish_eq, TemporalControl.predictionView,
+      PredictionControl.advanceWith, frozen, ↓reduceIte, PrimitiveControl.finish,
+      TemporalControl.recordEpisodes, bne, beq_self_eq_true, Bool.not_true]
   · have clock := (state.recordEpisodes decision).predictionView.control.credit_preserves_clock
       features decision.action decision.own reward
     simp only [TemporalControl.finish_eq, PredictionControl.advanceWith, beq_iff_eq,
@@ -141,7 +142,8 @@ theorem finish_gain (state : TemporalControl interface profile config criterion 
     rw [clock.1, clock.2]
     have hb : (profile.mode == .frozen) = false :=
       Bool.eq_false_iff.mpr (fun h => frozen (beq_iff_eq.mp h))
-    simp [TemporalControl.predictionView, TemporalControl.recordEpisodes, bne, hb]
+    simp only [TemporalControl.predictionView, TemporalControl.recordEpisodes, bne, hb,
+      Bool.not_false]
 
 theorem detached_terminal (state : TemporalControl interface profile config criterion dimension)
     (models : OptionModelOps criterion dimension) (features : SwiftTd.ActiveSet dimension)
@@ -151,7 +153,7 @@ theorem detached_terminal (state : TemporalControl interface profile config crit
     (detached : closing.oldOwner = some owner)
     (reward terminal : Binary32) :
     (state.closeOption models features closing reward terminal).1 = state := by
-  simp [TemporalControl.closeOption_eq, detached]
+  simp only [TemporalControl.closeOption_eq, detached]
 
 theorem step_admitted (state : TemporalControl interface profile config criterion dimension)
     (planning : PlanningSelection)
@@ -190,8 +192,16 @@ theorem prepare_frame (state : TemporalControl interface profile config criterio
         state.runtime.references.phase ∧
       (state.prepareSelection models features reward).runtime.references.rng =
         state.runtime.references.rng := by
-  by_cases hf : profile.mode = .frozen <;> cases hh : profile.usesHierarchy <;>
-    simp [TemporalControl.prepareSelection, TemporalControl.withGap, hh, hf, bne]
+  by_cases hf : profile.mode = .frozen
+  · have hb : (profile.mode == .frozen) = true := beq_iff_eq.mpr hf
+    cases hh : profile.usesHierarchy <;>
+      simp only [TemporalControl.prepareSelection, hh, bne, hb,
+        Bool.not_true, Bool.and_false, Bool.false_eq_true, ↓reduceIte, and_self]
+  · have hb : (profile.mode == .frozen) = false :=
+      Bool.eq_false_iff.mpr (fun h => hf (beq_iff_eq.mp h))
+    cases hh : profile.usesHierarchy <;>
+      simp only [TemporalControl.prepareSelection, TemporalControl.withGap, hh, bne, hb,
+        Bool.not_false, Bool.and_true, Bool.false_eq_true, ↓reduceIte, and_self]
 
 theorem served_preempts (state : TemporalControl interface profile config criterion dimension)
     (models : OptionModelOps criterion dimension)
@@ -210,11 +220,17 @@ theorem served_preempts (state : TemporalControl interface profile config criter
   have prepared := prepare_frame state models features reward
   have served : ∃ output,
       (state.prepareSelection models features reward).serve features = some output := by
-    simp [TemporalControl.serve, prepared.1, phase, ExploratoryRun.serve, remaining]
+    unfold TemporalControl.serve
+    rw [prepared.1, phase]
+    dsimp only
+    unfold ExploratoryRun.serve
+    rw [dite_eq_left remaining]
+    exact ⟨_, rfl⟩
   obtain ⟨output, served⟩ := served
   have selectedOutput : state.selectWithOperations models plan features declared reward goal =
       some output := by
-    simp [TemporalControl.selectWithOperations, served]
+    simp only [TemporalControl.selectWithOperations, served]
+    rfl
   have same := Option.some.inj (selectedOutput.symm.trans selected)
   subst result
   obtain ⟨held, rest, holds, service, source, _, generator⟩ :=
@@ -252,6 +268,67 @@ open Float.Model.UnpackedFloat
 open AcornVerif.CurrentPower AcornVerif.CurrentArithmetic AcornVerif.CurrentOrder
   AcornVerif.CurrentPrediction
 
+private theorem q_zpow_pos (k : Int) : (0 : ℚ) < (2 : ℚ) ^ k := zpow_pos zero_lt_two k
+
+private theorem q_zpow_nonneg (k : Int) : (0 : ℚ) ≤ (2 : ℚ) ^ k := le_of_lt (q_zpow_pos k)
+
+private theorem q_one_le_two : (1 : ℚ) ≤ 2 := one_le_two
+
+private theorem fmt32_exp : 1 < Format.binary32.exponentBits :=
+  Nat.lt_of_succ_le (Nat.le_of_ble_eq_true rfl)
+
+private theorem fits34_bound :
+    ((34 : Int) + Format.binary32.exponentBias +
+      Format.binary32.mantissaBitsWithoutImplicit).toNat + 1 <
+      2 ^ Format.binary32.exponentBits :=
+  Nat.lt_of_succ_le (Nat.le_of_ble_eq_true rfl)
+
+private theorem q_pow2_9 : (2 : ℚ) ^ (9 : Int) = 512 := by
+  change (2 : ℚ) ^ ((9 : Nat) : Int) = ((512 : Nat) : ℚ)
+  rw [zpow_natCast, ← Nat.cast_ofNat, ← Nat.cast_pow]; rfl
+
+private theorem q_pow2_33 : (2 : ℚ) ^ (33 : Int) = 8589934592 := by
+  change (2 : ℚ) ^ ((33 : Nat) : Int) = ((8589934592 : Nat) : ℚ)
+  rw [zpow_natCast, ← Nat.cast_ofNat, ← Nat.cast_pow]; rfl
+
+private theorem q_pow2_34 : (2 : ℚ) ^ (34 : Int) = 17179869184 := by
+  change (2 : ℚ) ^ ((34 : Nat) : Int) = ((17179869184 : Nat) : ℚ)
+  rw [zpow_natCast, ← Nat.cast_ofNat, ← Nat.cast_pow]; rfl
+
+private theorem q_nat_add_le (a b c : Nat) (h : Nat.ble (a + b) c = true) :
+    (a : ℚ) + (b : ℚ) ≤ (c : ℚ) := by
+  rw [← Nat.cast_add]
+  exact Nat.cast_le.mpr (Nat.le_of_ble_eq_true h)
+
+private theorem q_nat_add_lt (a b c : Nat) (h : Nat.ble (a + b + 1) c = true) :
+    (a : ℚ) + (b : ℚ) < (c : ℚ) := by
+  rw [← Nat.cast_add]
+  exact Nat.cast_lt.mpr (Nat.lt_of_succ_le (Nat.le_of_ble_eq_true h))
+
+private theorem b32_zero_fin : Binary32.zero.Finite :=
+  Nat.lt_of_succ_le (Nat.le_of_ble_eq_true rfl)
+
+private theorem b32_zero_num : numerical32 Binary32.zero = 0 := rfl
+
+private theorem b32_zero_key : Binary32.zero.key = 0 := rfl
+
+private theorem b32_101_fin : (⟨0x42ca0000⟩ : Binary32).Finite :=
+  Nat.lt_of_succ_le (Nat.le_of_ble_eq_true rfl)
+
+private theorem b32_101_num : numerical32 (⟨0x42ca0000⟩ : Binary32) = 101 := by
+  change (1 : ℚ) * ((13238272 : Nat) : ℚ) * (2 : ℚ) ^ (-((17 : Nat) : Int)) = ((101 : Nat) : ℚ)
+  rw [one_mul, zpow_neg, zpow_natCast, ← div_eq_mul_inv,
+    div_eq_iff (pow_ne_zero 17 two_ne_zero)]
+  change ((13238272 : Nat) : ℚ) = ((101 : Nat) : ℚ) * ((2 : Nat) : ℚ) ^ 17
+  rw [← Nat.cast_pow, ← Nat.cast_mul]
+  rfl
+
+private theorem g99_le_101_key :
+    Discount.g99.predictionRange.upper.key ≤ (⟨0x42ca0000⟩ : Binary32).key := by decide
+
+private theorem q_div2_lt_self {p : ℚ} (hp : 0 < p) : p / 2 < p :=
+  (div_lt_iff₀ zero_lt_two).mpr (by rw [mul_two]; exact lt_add_of_pos_left p hp)
+
 theorem model_round_grid (spec : Format) (sign : Sign) (mantissa : Nat) (exponent : Int) :
     ∃ rounded : Nat, unpackedValue (round spec sign mantissa exponent) =
       signCoefficient sign * rounded *
@@ -259,10 +336,10 @@ theorem model_round_grid (spec : Format) (sign : Sign) (mantissa : Nat) (exponen
   by_cases hz : mantissa = 0
   · refine ⟨0, ?_⟩
     rw [hz, model_round_zero]
-    simp [unpackedValue]
+    simp only [unpackedValue, Nat.cast_zero, mul_zero, zero_mul]
   · let target := spec.targetExponent (totalExponent mantissa exponent)
     let shift := (exponent-target).toNat
-    have hp : 0 < mantissa := by omega
+    have hp : 0 < mantissa := Nat.pos_of_ne_zero hz
     have htotal : totalExponent (mantissa*2^shift) (exponent-shift) =
         totalExponent mantissa exponent := by
       simp only [totalExponent, model_log2_scaled_positive mantissa shift hp]
@@ -284,8 +361,7 @@ theorem model_sign_error (sign : Sign) (x p y q r : ℚ)
   | negative =>
     have flip : signCoefficient .negative * x * p - signCoefficient .negative * y * q =
         -(x * p - y * q) := by
-      simp only [signCoefficient]
-      ring
+      simp only [signCoefficient, neg_mul, one_mul, sub_neg_eq_add, neg_add_eq_sub, neg_sub]
     rw [flip, abs_neg] at bound
     exact bound
 
@@ -301,23 +377,29 @@ theorem model_round_core_lower (spec : Format) (mantissa k rounded : Nat) (expon
   have window := (model_positive_dyadic_window mantissa exponent positive).1
   have mantissaBits : spec.mantissaBits = 1 + spec.mantissaBitsWithoutImplicit := rfl
   generalize ht : spec.targetExponent (totalExponent mantissa exponent) = t at error ⊢
-  have hp : (0 : ℚ) < (2 : ℚ) ^ t := zpow_pos (by norm_num) _
+  have hp : (0 : ℚ) < (2 : ℚ) ^ t := q_zpow_pos t
   have grid : ∀ j : Nat, (j : ℚ) * (2 : ℚ) ^ t ≤ mantissa * (2 : ℚ) ^ exponent →
       (j : ℚ) * (2 : ℚ) ^ t ≤ rounded * (2 : ℚ) ^ t := by
     intro j hj
     have hle : j ≤ rounded := by
       by_contra h
       have hlt : (rounded : ℚ) + 1 ≤ j := by
-        exact_mod_cast Nat.lt_iff_add_one_le.mp (Nat.lt_of_not_le h)
-      have scaled := mul_le_mul_of_nonneg_right hlt (le_of_lt hp)
-      have lower := (abs_le.mp error).1
-      linarith
-    exact mul_le_mul_of_nonneg_right (by exact_mod_cast hle) (le_of_lt hp)
+        rw [← Nat.cast_one, ← Nat.cast_add]
+        exact Nat.cast_le.mpr (Nat.lt_iff_add_one_le.mp (Nat.lt_of_not_le h))
+      have scaled := mul_le_mul_of_nonneg_right hlt hp.le
+      rw [add_mul, one_mul] at scaled
+      have hsub : (mantissa : ℚ) * (2 : ℚ) ^ exponent ≤
+          (rounded : ℚ) * (2 : ℚ) ^ t + (2 : ℚ) ^ t / 2 :=
+        neg_le_sub_iff_le_add.mp (abs_le.mp error).1
+      have hlt2 := lt_of_le_of_lt (le_trans (le_trans scaled hj) hsub)
+        (add_lt_add_of_le_of_lt (le_refl ((rounded : ℚ) * (2 : ℚ) ^ t)) (q_div2_lt_self hp))
+      exact lt_irrefl _ hlt2
+    exact mul_le_mul_of_nonneg_right (Nat.cast_le.mpr hle) hp.le
   by_cases high : t ≤ y
   · have split : (k : ℚ) * (2 : ℚ) ^ y = ((k * 2 ^ (y - t).toNat : Nat) : ℚ) * (2 : ℚ) ^ t := by
       have hy : y = ((y - t).toNat : Int) + t := by omega
       rw [Nat.cast_mul, Nat.cast_pow, Nat.cast_ofNat, mul_assoc, ← zpow_natCast,
-        ← zpow_add₀ (by norm_num : (2 : ℚ) ≠ 0), ← hy]
+        ← zpow_add₀ two_ne_zero, ← hy]
     rw [split] at below ⊢
     exact grid _ below
   · have normal : t = totalExponent mantissa exponent - spec.mantissaBits := by
@@ -325,20 +407,18 @@ theorem model_round_core_lower (spec : Format) (mantissa k rounded : Nat) (expon
       omega
     have leading : ((2 ^ spec.mantissaBitsWithoutImplicit : Nat) : ℚ) * (2 : ℚ) ^ t =
         (2 : ℚ) ^ (totalExponent mantissa exponent - 1) := by
-      rw [Nat.cast_pow, Nat.cast_ofNat, ← zpow_natCast, ← zpow_add₀ (by norm_num : (2 : ℚ) ≠ 0)]
+      rw [Nat.cast_pow, Nat.cast_ofNat, ← zpow_natCast, ← zpow_add₀ two_ne_zero]
       congr 1
       omega
     have reached := grid (2 ^ spec.mantissaBitsWithoutImplicit) (by rw [leading]; exact window)
     rw [leading] at reached
-    have hk : (k : ℚ) + 1 ≤ ((2 ^ spec.mantissaBits : Nat) : ℚ) := by
-      exact_mod_cast Nat.lt_iff_add_one_le.mp bound
-    have hy : (0 : ℚ) < (2 : ℚ) ^ y := zpow_pos (by norm_num) _
+    have hk : (k : ℚ) ≤ ((2 ^ spec.mantissaBits : Nat) : ℚ) :=
+      Nat.cast_le.mpr (Nat.le_of_lt bound)
     have top : ((2 ^ spec.mantissaBits : Nat) : ℚ) * (2 : ℚ) ^ y ≤
         (2 : ℚ) ^ (totalExponent mantissa exponent - 1) := by
-      rw [Nat.cast_pow, Nat.cast_ofNat, ← zpow_natCast, ← zpow_add₀ (by norm_num : (2 : ℚ) ≠ 0)]
-      exact zpow_le_zpow_right₀ (by norm_num) (by omega)
-    have scaled := mul_le_mul_of_nonneg_right hk (le_of_lt hy)
-    linarith
+      rw [Nat.cast_pow, Nat.cast_ofNat, ← zpow_natCast, ← zpow_add₀ two_ne_zero]
+      exact zpow_le_zpow_right₀ q_one_le_two (by omega)
+    exact le_trans (le_trans (mul_le_mul_of_nonneg_right hk (q_zpow_nonneg y)) top) reached
 
 theorem model_round_core_upper (spec : Format) (mantissa k rounded : Nat) (exponent y : Int)
     (positive : 0 < mantissa) (bound : k < 2 ^ spec.mantissaBits)
@@ -351,34 +431,36 @@ theorem model_round_core_upper (spec : Format) (mantissa k rounded : Nat) (expon
       k * (2 : ℚ) ^ y := by
   have window := (model_positive_dyadic_window mantissa exponent positive).1
   generalize ht : spec.targetExponent (totalExponent mantissa exponent) = t at error ⊢
-  have hp : (0 : ℚ) < (2 : ℚ) ^ t := zpow_pos (by norm_num) _
+  have hp : (0 : ℚ) < (2 : ℚ) ^ t := q_zpow_pos t
   by_cases high : t ≤ y
   · have split : (k : ℚ) * (2 : ℚ) ^ y = ((k * 2 ^ (y - t).toNat : Nat) : ℚ) * (2 : ℚ) ^ t := by
       have hy : y = ((y - t).toNat : Int) + t := by omega
       rw [Nat.cast_mul, Nat.cast_pow, Nat.cast_ofNat, mul_assoc, ← zpow_natCast,
-        ← zpow_add₀ (by norm_num : (2 : ℚ) ≠ 0), ← hy]
+        ← zpow_add₀ two_ne_zero, ← hy]
     rw [split] at above ⊢
     have hle : rounded ≤ k * 2 ^ (y - t).toNat := by
       by_contra h
       have hlt : ((k * 2 ^ (y - t).toNat : Nat) : ℚ) + 1 ≤ rounded := by
-        exact_mod_cast Nat.lt_iff_add_one_le.mp (Nat.lt_of_not_le h)
-      have scaled := mul_le_mul_of_nonneg_right hlt (le_of_lt hp)
-      have upper := (abs_le.mp error).2
-      linarith
-    exact mul_le_mul_of_nonneg_right (by exact_mod_cast hle) (le_of_lt hp)
+        rw [← Nat.cast_one, ← Nat.cast_add]
+        exact Nat.cast_le.mpr (Nat.lt_iff_add_one_le.mp (Nat.lt_of_not_le h))
+      have scaled := mul_le_mul_of_nonneg_right hlt hp.le
+      rw [add_mul, one_mul] at scaled
+      have hup := sub_le_iff_le_add'.mp (abs_le.mp error).2
+      have hlt2 := lt_of_le_of_lt (le_trans scaled hup)
+        (add_lt_add_of_le_of_lt above (q_div2_lt_self hp))
+      exact lt_irrefl _ hlt2
+    exact mul_le_mul_of_nonneg_right (Nat.cast_le.mpr hle) hp.le
   · exfalso
     have normal : t = totalExponent mantissa exponent - spec.mantissaBits := by
       simp only [Format.targetExponent] at ht
       omega
-    have hk : (k : ℚ) + 1 ≤ ((2 ^ spec.mantissaBits : Nat) : ℚ) := by
-      exact_mod_cast Nat.lt_iff_add_one_le.mp bound
-    have hy : (0 : ℚ) < (2 : ℚ) ^ y := zpow_pos (by norm_num) _
+    have hk : (k : ℚ) < ((2 ^ spec.mantissaBits : Nat) : ℚ) := Nat.cast_lt.mpr bound
     have top : ((2 ^ spec.mantissaBits : Nat) : ℚ) * (2 : ℚ) ^ y ≤
         (2 : ℚ) ^ (totalExponent mantissa exponent - 1) := by
-      rw [Nat.cast_pow, Nat.cast_ofNat, ← zpow_natCast, ← zpow_add₀ (by norm_num : (2 : ℚ) ≠ 0)]
-      exact zpow_le_zpow_right₀ (by norm_num) (by omega)
-    have scaled := mul_le_mul_of_nonneg_right hk (le_of_lt hy)
-    linarith
+      rw [Nat.cast_pow, Nat.cast_ofNat, ← zpow_natCast, ← zpow_add₀ two_ne_zero]
+      exact zpow_le_zpow_right₀ q_one_le_two (by omega)
+    have hlt := lt_of_lt_of_le (mul_lt_mul_of_pos_right hk (q_zpow_pos y)) top
+    exact not_lt.mpr (le_trans window above) hlt
 
 theorem model_normalize_lower (spec : Format) (mantissa exponent : Int) (zeroSign sign : Sign)
     (lm : Nat) (le : Int) (lp : 0 < lm) (bound : lm < 2 ^ spec.mantissaBits)
@@ -386,17 +468,16 @@ theorem model_normalize_lower (spec : Format) (mantissa exponent : Int) (zeroSig
     (below : unpackedValue (.finite sign lm le lp) ≤ (mantissa : ℚ) * (2 : ℚ) ^ exponent) :
     unpackedValue (.finite sign lm le lp) ≤
       unpackedValue (normalize spec mantissa exponent zeroSign) := by
-  have hp : (0 : ℚ) < (2 : ℚ) ^ exponent := zpow_pos (by norm_num) _
+  have hp : (0 : ℚ) < (2 : ℚ) ^ exponent := q_zpow_pos exponent
   have hl : (0 : ℚ) ≤ (lm : ℚ) * (2 : ℚ) ^ le :=
-    mul_nonneg (Nat.cast_nonneg _) (le_of_lt (zpow_pos (by norm_num) _))
+    mul_nonneg (Nat.cast_nonneg _) (q_zpow_nonneg le)
   unfold normalize
   split
   · rename_i negative
     have hn : mantissa < 0 := (Int.compare_eq_lt).mp negative
-    have hm : (mantissa : ℚ) < 0 := by exact_mod_cast hn
+    have hm : (mantissa : ℚ) < 0 := Int.cast_lt_zero.mpr hn
     have magnitude : ((-mantissa).toNat : ℚ) = -(mantissa : ℚ) := by
-      have he : ((-mantissa).toNat : Int) = -mantissa := Int.toNat_of_nonneg (by omega)
-      exact_mod_cast he
+      rw [← Int.cast_natCast, Int.toNat_of_nonneg (by omega : 0 ≤ -mantissa), Int.cast_neg]
     obtain ⟨rounded, value⟩ := model_round_grid spec .negative (-mantissa).toNat exponent
     have error := model_round_error spec .negative (-mantissa).toNat exponent
     rw [value] at error
@@ -408,30 +489,27 @@ theorem model_normalize_lower (spec : Format) (mantissa exponent : Int) (zeroSig
       have lval : unpackedValue (.finite .positive lm le lp) = (lm : ℚ) * (2 : ℚ) ^ le := by
         simp only [unpackedValue, signCoefficient, one_mul]
       rw [lval] at below
-      have negativeValue : (mantissa : ℚ) * (2 : ℚ) ^ exponent < 0 :=
-        mul_neg_of_neg_of_pos hm hp
-      linarith
+      exact not_lt.mpr (le_trans hl below) (mul_neg_of_neg_of_pos hm hp)
     | negative =>
       have lval : unpackedValue (.finite .negative lm le lp) = -((lm : ℚ) * (2 : ℚ) ^ le) := by
-        simp only [unpackedValue, signCoefficient]
-        ring
+        simp only [unpackedValue, signCoefficient, neg_mul, one_mul]
       rw [lval] at below ⊢
       have above : ((-mantissa).toNat : ℚ) * (2 : ℚ) ^ exponent ≤ lm * (2 : ℚ) ^ le := by
-        rw [magnitude]
-        linarith
+        rw [magnitude, neg_mul]
+        exact neg_le.mp below
       have core := model_round_core_upper spec (-mantissa).toNat lm rounded exponent le
         (by omega) bound floor rounding above
-      simp only [signCoefficient]
-      linarith
+      simp only [signCoefficient, neg_mul, one_mul]
+      exact neg_le_neg core
   · rename_i zero
     have hn : mantissa = 0 := (Int.compare_eq_eq).mp zero
     subst hn
     change unpackedValue (.finite sign lm le lp) ≤ 0
-    simpa using below
+    simpa only [Int.cast_zero, zero_mul] using below
   · rename_i positive
     have hn : 0 < mantissa := (Int.compare_eq_gt).mp positive
     have magnitude : (mantissa.toNat : ℚ) = (mantissa : ℚ) := by
-      exact_mod_cast Int.toNat_of_nonneg (by omega : 0 ≤ mantissa)
+      rw [← Int.cast_natCast, Int.toNat_of_nonneg (by omega : 0 ≤ mantissa)]
     obtain ⟨rounded, value⟩ := model_round_grid spec .positive mantissa.toNat exponent
     have error := model_round_error spec .positive mantissa.toNat exponent
     rw [value] at error
@@ -440,14 +518,13 @@ theorem model_normalize_lower (spec : Format) (mantissa exponent : Int) (zeroSig
     have roundedNonneg : (0 : ℚ) ≤ signCoefficient .positive * rounded *
         (2 : ℚ) ^ (spec.targetExponent (totalExponent mantissa.toNat exponent)) := by
       simp only [signCoefficient, one_mul]
-      exact mul_nonneg (Nat.cast_nonneg _) (le_of_lt (zpow_pos (by norm_num) _))
+      exact mul_nonneg (Nat.cast_nonneg _) (q_zpow_nonneg _)
     cases sign with
     | negative =>
       have lval : unpackedValue (.finite .negative lm le lp) = -((lm : ℚ) * (2 : ℚ) ^ le) := by
-        simp only [unpackedValue, signCoefficient]
-        ring
+        simp only [unpackedValue, signCoefficient, neg_mul, one_mul]
       rw [lval]
-      linarith
+      exact le_trans (neg_nonpos.mpr hl) roundedNonneg
     | positive =>
       have lval : unpackedValue (.finite .positive lm le lp) = (lm : ℚ) * (2 : ℚ) ^ le := by
         simp only [unpackedValue, signCoefficient, one_mul]
@@ -491,16 +568,16 @@ theorem model_add_lower (spec : Format) (left right : UnpackedFloat)
       simp only [UnpackedFloat.add]
       change _ ≤ unpackedValue (normalize spec sum target .positive)
       exact model_normalize_lower spec sum target .positive leftSign lm le lp bound floor
-        (by rw [heq]; linarith)
+        (by rw [heq]; exact le_add_of_nonneg_right nonnegative)
 
 theorem binary32_add_decoded (left right : Binary32)
     (leftFinite : left.Finite) (rightFinite : right.Finite) (limit : Int) (range : limit ≤ 33)
     (bound : |numerical32 left + numerical32 right| < (2 : ℚ) ^ limit) :
     decoded32 (left.add right) =
       UnpackedFloat.add Format.binary32 (decoded32 left) (decoded32 right) := by
-  have ln := (model_unpack_format Format.binary32 (by decide) left.bits.toBitVec
+  have ln := (model_unpack_format Format.binary32 fmt32_exp left.bits.toBitVec
     ((model_decoded32_finite left).mpr leftFinite)).1
-  have rn := (model_unpack_format Format.binary32 (by decide) right.bits.toBitVec
+  have rn := (model_unpack_format Format.binary32 fmt32_exp right.bits.toBitVec
     ((model_decoded32_finite right).mpr rightFinite)).1
   have operation := model_add_dyadic_local_strict Format.binary32 (decoded32 left)
     (decoded32 right) ln rn limit bound
@@ -508,24 +585,27 @@ theorem binary32_add_decoded (left right : Binary32)
       (decoded32 right))-(numerical32 left+numerical32 right)| ≤
         (2:ℚ)^(max (limit-24) (-149))/2 := operation.2
   have radiusBound : (2:ℚ)^(max (limit-24) (-149))/2 ≤ 256 := by
-    have power := zpow_le_zpow_right₀ (by norm_num : (1:ℚ) ≤ 2)
-      (show max (limit-24) (-149) ≤ 9 by omega)
-    norm_num at power
-    linarith only [power]
+    have power := zpow_le_zpow_right₀ q_one_le_two (show max (limit-24) (-149) ≤ 9 by omega)
+    rw [q_pow2_9] at power
+    exact (div_le_div_of_nonneg_right power zero_le_two).trans_eq
+      ((div_eq_iff two_ne_zero).mpr (by
+        change ((512 : Nat) : ℚ) = ((256 : Nat) : ℚ) * ((2 : Nat) : ℚ)
+        rw [← Nat.cast_mul]))
   have sumBound : |numerical32 left+numerical32 right| ≤ 8589934592 := by
-    have power := zpow_le_zpow_right₀ (by norm_num : (1:ℚ) ≤ 2) range
-    norm_num at power
+    have power := zpow_le_zpow_right₀ q_one_le_two range
+    rw [q_pow2_33] at power
     exact le_trans (le_of_lt bound) power
   have fits : ModelFits Format.binary32 (UnpackedFloat.add Format.binary32
       (decoded32 left) (decoded32 right)) := by
     apply model_fits_of_value_bound Format.binary32 _
-      (model_normalized_finite _ _ operation.1) 34 (by decide)
+      (model_normalized_finite _ _ operation.1) 34 fits34_bound
     have triangle := abs_add_le
       (unpackedValue (UnpackedFloat.add Format.binary32 (decoded32 left) (decoded32 right))-
         (numerical32 left+numerical32 right)) (numerical32 left+numerical32 right)
     rw [sub_add_cancel] at triangle
-    norm_num
-    linarith only [triangle,error,radiusBound,sumBound]
+    rw [q_pow2_34]
+    exact le_trans (le_trans triangle (add_le_add (le_trans error radiusBound) sumBound))
+      (q_nat_add_le 256 8589934592 17179869184 rfl)
   exact model_add32_decoded left right leftFinite rightFinite operation.1 fits
 
 theorem binary32_add_nondecreasing (left right : Binary32) (leftFinite : left.Finite)
@@ -535,9 +615,9 @@ theorem binary32_add_nondecreasing (left right : Binary32) (leftFinite : left.Fi
   have finite := (binary32_add_finite_strict_error left right leftFinite rightFinite 33
     le_rfl bound).1
   have decoded := binary32_add_decoded left right leftFinite rightFinite 33 le_rfl bound
-  have ln := (model_unpack_format Format.binary32 (by decide) left.bits.toBitVec
+  have ln := (model_unpack_format Format.binary32 fmt32_exp left.bits.toBitVec
     ((model_decoded32_finite left).mpr leftFinite)).1
-  have rn := (model_unpack_format Format.binary32 (by decide) right.bits.toBitVec
+  have rn := (model_unpack_format Format.binary32 fmt32_exp right.bits.toBitVec
     ((model_decoded32_finite right).mpr rightFinite)).1
   refine ⟨finite, (numerical32_order left (left.add right) leftFinite finite).mp ?_⟩
   change unpackedValue (decoded32 left) ≤ unpackedValue (decoded32 (left.add right))
@@ -547,31 +627,21 @@ theorem binary32_add_nondecreasing (left right : Binary32) (leftFinite : left.Fi
 theorem assignment_bonus_numerical (assignment : Assignment config) :
     assignment.bonus.Finite ∧ 0 ≤ numerical32 assignment.bonus ∧
       numerical32 assignment.bonus ≤ 101 := by
-  have zeroValue : numerical32 Binary32.zero = 0 := by decide
-  have zeroFinite : Binary32.zero.Finite := by decide
   cases assignment with
   | neutral =>
     change Binary32.zero.Finite ∧ 0 ≤ numerical32 Binary32.zero ∧
       numerical32 Binary32.zero ≤ 101
-    rw [zeroValue]
-    exact ⟨zeroFinite, le_refl 0, by norm_num⟩
+    rw [b32_zero_num]
+    exact ⟨b32_zero_fin, le_refl 0, Nat.cast_nonneg 101⟩
   | selected unit bonus =>
     change bonus.value.Finite ∧ 0 ≤ numerical32 bonus.value ∧ numerical32 bonus.value ≤ 101
     have legal := bonus.weight.legal
-    let upper : Binary32 := ⟨0x42ca0000⟩
-    have upperFinite : upper.Finite := by decide
-    have upperValue : numerical32 upper = 101 := by
-      dsimp only [upper]
-      change (1:ℚ)*13238272*(2:ℚ)^(-17:Int) = _
-      norm_num
-    have zeroKey : Binary32.zero.key = 0 := by decide
-    have hi : Discount.g99.predictionRange.upper.key ≤ upper.key := by decide
-    have lowerProof := (numerical32_order Binary32.zero bonus.value zeroFinite legal.1).mpr
-      (by rw [zeroKey]; exact Int.le_of_lt bonus.positive)
-    have upperProof := (numerical32_order bonus.value upper legal.1 upperFinite).mpr
-      (le_trans legal.2.2 hi)
-    rw [zeroValue] at lowerProof
-    rw [upperValue] at upperProof
+    have lowerProof := (numerical32_order Binary32.zero bonus.value b32_zero_fin legal.1).mpr
+      (by rw [b32_zero_key]; exact Int.le_of_lt bonus.positive)
+    have upperProof := (numerical32_order bonus.value ⟨0x42ca0000⟩ legal.1 b32_101_fin).mpr
+      (le_trans legal.2.2 g99_le_101_key)
+    rw [b32_zero_num] at lowerProof
+    rw [b32_101_num] at upperProof
     exact ⟨legal.1, lowerProof, upperProof⟩
 
 theorem attained_stopping (interest : Interest config) (estimate : Binary32)
@@ -586,10 +656,10 @@ theorem attained_stopping (interest : Interest config) (estimate : Binary32)
       estimate.key ≤ (estimate.add assignment.bonus).key
     apply binary32_add_nondecreasing estimate assignment.bonus finite held.1 held.2.1
     have triangle := abs_add_le (numerical32 estimate) (numerical32 assignment.bonus)
-    have power : (2:ℚ)^(33:Int) = 8589934592 := by norm_num
     rw [abs_of_nonneg held.2.1] at triangle
-    rw [power]
-    linarith only [triangle, bound, held.2.2]
+    rw [q_pow2_33]
+    exact lt_of_le_of_lt (le_trans triangle (add_le_add bound held.2.2))
+      (q_nat_add_lt 4294967296 101 8589934592 rfl)
 
 end AttainedStopping
 
@@ -599,14 +669,15 @@ theorem follow_executing (state : TemporalControl interface profile config crite
     (decision : TemporalDecision interface.actions)
     (slot : Fin Acorn.FeatureConstants.skillCount) (executing : state.activeSlot = some slot) :
     let next := state.followOptions models features declared reward goal decision
-    next.runtime.lifecycle.consumers.skills[slot.val].policy =
-        state.runtime.lifecycle.consumers.skills[slot.val].policy ∧
-      next.runtime.lifecycle.consumers.skills[slot.val].model =
-        state.runtime.lifecycle.consumers.skills[slot.val].model := by
+    (next.runtime.lifecycle.consumers.skills[slot.val]'slot.isLt).policy =
+        (state.runtime.lifecycle.consumers.skills[slot.val]'slot.isLt).policy ∧
+      (next.runtime.lifecycle.consumers.skills[slot.val]'slot.isLt).model =
+        (state.runtime.lifecycle.consumers.skills[slot.val]'slot.isLt).model := by
   dsimp only
   rw [TemporalControl.followOptions_eq]
   split
-  · simp [followSlot_def, executing]
+  · simp only [Vector.getElem_mapFinIdx, executing, followSlot_def, beq_self_eq_true, ↓reduceIte,
+      and_self]
   · exact ⟨rfl, rfl⟩
 
 theorem closeSpan_skills (state : TemporalControl interface profile config criterion dimension)
@@ -628,13 +699,13 @@ theorem step_executing (state : TemporalControl interface profile config criteri
     ∃ selected, state.select planning features obs.declared reward goal =
         some (selected, result.2) ∧
       ∀ slot : Fin Acorn.FeatureConstants.skillCount, selected.activeSlot = some slot →
-        result.1.runtime.lifecycle.consumers.skills[slot.val].policy =
-            selected.runtime.lifecycle.consumers.skills[slot.val].policy ∧
-          result.1.runtime.lifecycle.consumers.skills[slot.val].model =
-            selected.runtime.lifecycle.consumers.skills[slot.val].model := by
+        (result.1.runtime.lifecycle.consumers.skills[slot.val]'slot.isLt).policy =
+            (selected.runtime.lifecycle.consumers.skills[slot.val]'slot.isLt).policy ∧
+          (result.1.runtime.lifecycle.consumers.skills[slot.val]'slot.isLt).model =
+            (selected.runtime.lifecycle.consumers.skills[slot.val]'slot.isLt).model := by
   unfold TemporalControl.step at executed
   cases selection : state.select planning features obs.declared reward goal with
-  | none => simp [selection] at executed
+  | none => simp only [selection, bind, Option.bind, reduceCtorEq] at executed
   | some chosen =>
     simp only [selection, bind, Option.bind, pure, Option.some.injEq] at executed
     cases executed
@@ -687,7 +758,7 @@ theorem follow_legal (state : TemporalControl interface profile config criterion
     (slot : Fin Acorn.FeatureConstants.skillCount) (action : Action interface.actions.word.toNat)
     (index : FeatIdx dimension) :
     let learner := ((state.followOptions models features declared reward goal
-      decision).runtime.lifecycle.consumers.skills[slot.val]).policy.learners.get action
+      decision).runtime.lifecycle.consumers.skills[slot.val]'slot.isLt).policy.learners.get action
     criterion.rule.domain.range.Contains (learner.state.weights.get index).value ∧
     learner.state.rails.range.Contains (learner.state.beta.get index).value ∧
     ScheduleInv learner.state learner.phase ∧
@@ -704,7 +775,7 @@ theorem follow_refused (models : OptionModelOps criterion dimension)
     (refused : skill.interest.potential features declared = none) :
     followSlot models value features declared goal estimate rate action behaviour reward gain
       false skill = { skill with following := none } := by
-  simp [followSlot_def, refused]
+  simp only [followSlot_def, Bool.false_eq_true, ↓reduceIte, refused]
 
 theorem stopping_estimate_frozen
     (state : TemporalControl interface profile config criterion dimension)
@@ -1382,7 +1453,13 @@ theorem interrupt_frozen (state : TemporalControl interface profile config crite
     (state.interrupt (some (slot, activation))).1 = state := by
   unfold TemporalControl.interrupt
   dsimp only
-  rw [ite_eq_right (by simp [frozen])]
+  rw [ite_eq_right (by simp only [frozen, Bool.false_eq_true, not_false_eq_true])]
+
+private theorem skipMeta_lifecycle_active
+    (s : TemporalControl interface profile config criterion dimension) :
+    s.skipMeta.runtime.lifecycle = s.runtime.lifecycle ∧ s.skipMeta.activeSlot = s.activeSlot := by
+  unfold TemporalControl.skipMeta
+  split <;> exact ⟨rfl, rfl⟩
 
 theorem serve_interrupts (state next : TemporalControl interface profile config criterion dimension)
     (features : SwiftTd.ActiveSet dimension) (decision : TemporalDecision interface.actions)
@@ -1395,17 +1472,13 @@ theorem serve_interrupts (state next : TemporalControl interface profile config 
   unfold TemporalControl.serve at served
   simp only [phase] at served
   cases hs : committed.run.serve with
-  | none => simp [hs] at served
+  | none => simp only [hs, bind, Option.bind, reduceCtorEq] at served
   | some pair =>
     simp only [hs, bind, Option.bind, pure, Option.some.injEq] at served
     cases served
     refine ⟨?_, rfl, ?_, fun held => ?_⟩
-    · unfold TemporalControl.skipMeta
-      repeat' split
-      all_goals rfl
-    · unfold TemporalControl.skipMeta
-      repeat' split
-      all_goals rfl
+    · split <;> split <;> first | rfl | exact (skipMeta_lifecycle_active _).1
+    · split <;> split <;> first | rfl | exact (skipMeta_lifecycle_active _).2
     · have span : (state.interrupt committed.origin).1.gap = state.gap :=
         congrArg (fun references => (⟨references.gapSteps, references.gapReward⟩ : CreditGap))
           (state.interrupt_frame committed.origin).2.1
@@ -1434,10 +1507,11 @@ theorem follow_unoccupied (state : TemporalControl interface profile config crit
     (active : (profile.usesHierarchy && profile.mode != .frozen) = true)
     (unoccupied : state.activeSlot = none) (slot : Fin Acorn.FeatureConstants.skillCount) :
     (state.followOptions models features declared reward goal
-        decision).runtime.lifecycle.consumers.skills[slot.val] =
+        decision).runtime.lifecycle.consumers.skills[slot.val]'slot.isLt =
       followSlot models state.valueFunction features declared goal
         (state.stoppingEstimate decision) state.skillRate decision.action decision.probabilities
-        reward state.average.rate false state.runtime.lifecycle.consumers.skills[slot.val] := by
+        reward state.average.rate false
+        (state.runtime.lifecycle.consumers.skills[slot.val]'slot.isLt) := by
   rw [TemporalControl.followOptions_eq, ite_eq_left active]
   simp only [Vector.getElem_mapFinIdx, unoccupied]
   rfl
@@ -1563,17 +1637,24 @@ theorem takeover_value (state : TemporalControl interface profile config criteri
           state.skillRate with
         | .continuing _ => decision.metaValues.get (metaOfSkill event.slot)
         | .ending _ => state.stoppingEstimate decision) := by
-  simp [TemporalControl.takeoverValue, active, served, ended, linked, supplied]
-  split <;> simp [*]
+  unfold TemporalControl.takeoverValue
+  rw [active, served, ended]
+  simp only [Bool.true_and, beq_self_eq_true, ↓reduceIte, Option.map_some, linked, supplied]
+  cases (state.runtime.lifecycle.consumers.skills.get event.slot).decideOption
+      following.activation features potential goal (state.stoppingEstimate decision)
+      state.skillRate <;> rfl
 
 theorem takeover_none (state : TemporalControl interface profile config criterion dimension)
     (features : SwiftTd.ActiveSet dimension) (declared : DeclaredPotentials) (goal : Bool)
     (decision : TemporalDecision interface.actions)
     (other : decision.source ≠ .explorationContinuation ∨ decision.ended = none) :
     state.takeoverValue features declared goal decision = none := by
+  unfold TemporalControl.takeoverValue
   rcases other with source | ended
-  · simp [TemporalControl.takeoverValue, source]
-  · simp [TemporalControl.takeoverValue, ended]
+  · have hne : (decision.source == .explorationContinuation) = false :=
+      Bool.eq_false_iff.mpr (fun h => source (beq_iff_eq.mp h))
+    simp only [hne, Bool.and_false, Bool.false_eq_true, ↓reduceIte]
+  · simp only [ended, Option.map_none, ite_self]
 
 theorem closeSpan_controller (state : TemporalControl interface profile config criterion dimension)
     (value : Binary32) :
