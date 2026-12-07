@@ -19,6 +19,13 @@ import AcornVerif.V2.AgentV2RegimeShiftFrame2
 import AcornVerif.Intent.Frame2Implementation
 import AcornVerif.Intent.WorldInterfaceImplementation
 import AcornVerif.Intent.OneStreamImplementation
+import AcornVerif.Intent.StreamPostconditionImplementation
+import AcornVerif.V2.AgentV2CapacityMemory
+import AcornVerif.V2.AgentV2CapacityCampaign
+import AcornVerif.V2.AgentV2CapacityPerceivingStream
+import AcornVerif.V2.AgentV2CapacityRegimeShiftStream
+import AcornVerif.V2.AgentV2CapacityTenDoorCore
+import AcornVerif.V2.AgentV2CapacityTenDoor
 import AcornVerif.Intent.Implementations
 import AcornVerif.Targets.AgentV2Certificates
 
@@ -525,12 +532,107 @@ private def pins05 : Array (Lean.Name × Array Lean.Name) := #[
     #[`propext, `Classical.choice, `Quot.sound])
 ]
 
+private def pins06 : Array (Lean.Name × Array Lean.Name) := #[
+  (`AcornVerif.V2.AgentV2CapacityMemory.v2State_streamMemoryWithin,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.V2.AgentV2CapacityMemory.v2TenDoorKernelAgent_memoryWithin,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.V2.AgentV2CapacityMemory.v2WireFactory_tenDoor_beyondCapacity_unsolved,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.V2.AgentV2CapacityMemory.v2WireFactory_tenDoor_beyondCapacity_solved_bound,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.V2.AgentV2CapacityMemory.v2TenDoorKernelAgent_withinBudget,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.V2.AgentV2CapacityMemory.tenDoor_frozen_beats_experienceFree,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.V2.AgentV2CapacityMemory.tenDoor_capacityDependent,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.V2.AgentV2CapacityMemory.codeDoors_frozen_beats_experienceFree,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.V2.AgentV2CapacityMemory.v2ResourceBudget_admitted_scaling,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.V2.AgentV2CapacityPerceivingStream.v2WireFactory_perceivingStream_total,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.V2.AgentV2CapacityPerceivingStream.v2WireFactory_meets_streamPostcondition,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.V2.AgentV2CapacityPerceivingStream.perceivingStreamTrial_refutes_const,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.V2.AgentV2CapacityPerceivingStream ++
+      `perceivingStreamTrial_frozen_beats_keepsNothing,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.V2.AgentV2CapacityPerceivingStream ++
+      `v2WireFactory_perceivingStream_nonVacuous_keepsSolving,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.V2.AgentV2CapacityPerceivingStream ++
+      `v2WireFactory_perceivingStream_nonVacuous_learnsAgain,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.V2.AgentV2CapacityRegimeShiftStream.v2WireFactory_regimeShiftStream_total,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.V2.AgentV2CapacityRegimeShiftStream ++
+      `v2WireFactory_regimeShift_meets_streamPostcondition,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.V2.AgentV2CapacityRegimeShiftStream.regimeShiftStreamTrial_refutes_const,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.V2.AgentV2CapacityRegimeShiftStream ++
+      `regimeShiftStreamTrial_frozen_beats_keepsNothing,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.V2.AgentV2CapacityRegimeShiftStream ++
+      `v2WireFactory_regimeShiftStream_nonVacuous_keepsSolving,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.V2.AgentV2CapacityRegimeShiftStream ++
+      `v2WireFactory_regimeShiftStream_nonVacuous_relearns,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.V2.AgentV2CapacityTenDoorCore.v2WireFactory_tenDoor_separated,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.V2.AgentV2CapacityTenDoor.v2WireFactory_tenDoor_meets_bigClass10,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.V2.AgentV2CapacityTenDoor.tenDoorTrial_const_refutes_bigClass10,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.V2.AgentV2CapacityTenDoor.v2WireFactory_tenDoor_solvedCount1,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.V2.AgentV2CapacityTenDoor.v2WireFactory_tenDoor_beats_keepsNothing_at1,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.V2.AgentV2CapacityTenDoor.v2WireFactory_tenDoor_retains_a0,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.V2.AgentV2CapacityTenDoor.v2WireFactory_tenDoor_meets_streamPostcondition,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.V2.AgentV2CapacityTenDoor.tenDoorStreamTrial_refutes_const,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.V2.AgentV2CapacityTenDoor.v2WireFactory_tenDoor_nonVacuous_retains,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.Intent.StreamPostconditionImplementation ++
+      `v2WireFactory_meets_streamPerceivingView,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.Intent.StreamPostconditionImplementation ++
+      `wireFactoryStreamPerceivingView_refutes_const,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.Intent.StreamPostconditionImplementation ++
+      `wireFactoryStreamPerceivingView_no_const_impl,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.Intent.StreamPostconditionImplementation ++
+      `wireFactoryStreamPerceivingView_nonConstant,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.Intent.StreamPostconditionImplementation ++
+      `v2WireFactory_meets_streamRegimeShiftView,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.Intent.StreamPostconditionImplementation ++
+      `v2WireFactory_meets_streamTenDoorView,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.Intent.Implementations.streamPostconditionView_refutes_const,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.Intent.Implementations.streamPostconditionView_no_const_impl,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.Intent.Implementations.streamPostconditionView_nonConstant,
+    #[`propext, `Classical.choice, `Quot.sound])
+]
+
 def pins : Array (Lean.Name × Array Lean.Name) := #[
   pins01,
   pins02,
   pins03,
   pins04,
-  pins05
+  pins05,
+  pins06
 ].flatten
 
 run_cmd AcornTools.AxiomPins.verifyPins pins
