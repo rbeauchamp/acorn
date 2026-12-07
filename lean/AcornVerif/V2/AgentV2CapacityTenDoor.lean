@@ -449,23 +449,34 @@ theorem selectMaskedAction_tenArm_miss_picks
     rng.nextF64.2).1 = _
   rw [hCands, legalActions_all10]
 
-def tenDoorA0 : Fin 10 :=
-  (v2WireFactory.step tenDoorWireInterface
-    (v2WireFactory.init tenDoorWireInterface tenDoorSeed)
+def tenDoorA0Of {AgentState : WireInterface → Type}
+    (factory : PolyWireFactory AgentState) : Fin 10 :=
+  (factory.step tenDoorWireInterface
+    (factory.init tenDoorWireInterface tenDoorSeed)
     (AgentV2CapacityMemory.tenDoorPolyPercept Binary32.zero)).1
 
-def tenDoorA2 : Fin 10 :=
-  (reservoir (tenDoorMissPool tenDoorA0) 0
+def tenDoorA0 : Fin 10 := tenDoorA0Of v2WireFactory
+
+def tenDoorA2Of (a0 : Fin 10) : Fin 10 :=
+  (reservoir (tenDoorMissPool a0) 0
     (firstOfLegal (List.finRange tenDoorPolyInterface.maxActions.word.toNat))
     (Rng.advance 22 (v2SeedToRng10 tenDoorSeed)).nextF64.2).1
 
-theorem tenDoorA2_ne_A0 : tenDoorA2 ≠ tenDoorA0 := by
-  cases hPool : tenDoorMissPool tenDoorA0 with
-  | nil => exact absurd hPool (tenDoorMissPool_ne_nil tenDoorA0)
+def tenDoorA2 : Fin 10 := tenDoorA2Of tenDoorA0
+
+private theorem tenDoorMiss_ne (a0 : Fin 10) : tenDoorA2Of a0 ≠ a0 := by
+  unfold tenDoorA2Of
+  cases hPool : tenDoorMissPool a0 with
+  | nil => exact absurd hPool (tenDoorMissPool_ne_nil a0)
   | cons x rest =>
-    have hMem : tenDoorA2 ∈ x :: rest := by
-      unfold tenDoorA2; rw [hPool]; exact reservoir_zero_mem x rest _ _
-    exact tenDoorMissPool_mem_ne tenDoorA0 tenDoorA2 (hPool.symm ▸ hMem)
+    have hMem : (reservoir (x :: rest) 0
+        (firstOfLegal (List.finRange tenDoorPolyInterface.maxActions.word.toNat))
+        (Rng.advance 22 (v2SeedToRng10 tenDoorSeed)).nextF64.2).1 ∈ x :: rest :=
+      reservoir_zero_mem x rest _ _
+    exact tenDoorMissPool_mem_ne a0 _ (hPool.symm ▸ hMem)
+
+theorem tenDoorA2_ne_A0 : tenDoorA2 ≠ tenDoorA0 :=
+  tenDoorMiss_ne tenDoorA0
 
 inductive TenDoorState where
   | ask
@@ -850,30 +861,89 @@ private theorem v2_tenDoor_act_eq (m : WireState tenDoorWireInterface) (r : Rat)
     then out.1 else (ActionMask.all tenDoorPolyInterface.maxActions).firstLegal, out.2) = out
   rw [hAllowed]; rfl
 
-private theorem v2WireFactory_tenDoor_trace (target : Fin 10) :
-    let A := wireFactoryStreamAgent v2WireFactory tenDoorWireInterface rfl tenDoorSeed
+private theorem tenDoor_select_of
+    (vals2 : Vector Binary32 tenDoorPolyInterface.maxActions.word.toNat) (a0 : Fin 10) (hit : Bool)
+    (hOth : ∀ b : Fin 10, b ≠ a0 → (vals2.get b).Finite ∧ numerical32 (vals2.get b) = 0)
+    (hA0F : (vals2.get a0).Finite)
+    (hA0Abs : |numerical32 (vals2.get a0)| ≤ 16)
+    (hGap : (1 : ℚ) / 200000 ≤ (if hit then (1 : ℚ) else -1) * numerical32 (vals2.get a0)) :
+    (selectMaskedAction vals2 (ActionMask.all tenDoorPolyInterface.maxActions)
+      defaultSarsaConfig.initialEpsilon tenDoorCfg.sarsaCfg.targetEpsilon
+      (Rng.advance 22 (v2SeedToRng10 tenDoorSeed))).1.action =
+      if hit then a0 else tenDoorA2Of a0 := by
+  cases hit
+  · simp only [Bool.false_eq_true, ↓reduceIte, neg_mul, one_mul] at hGap
+    have hNeg : numerical32 (vals2.get a0) ≤ -(1 : ℚ) / 200000 := by
+      have hN := neg_le_neg hGap
+      rw [neg_neg, ← neg_div] at hN
+      exact hN
+    simp only [Bool.false_eq_true, ↓reduceIte]
+    exact selectMaskedAction_tenArm_miss_picks vals2 a0
+      hOth hA0F hNeg defaultSarsaConfig.initialEpsilon tenDoorCfg.sarsaCfg.targetEpsilon
+      (Rng.advance 22 (v2SeedToRng10 tenDoorSeed)) tenDoorSeed_noExplore2
+  · simp only [↓reduceIte, one_mul] at hGap
+    simp only [↓reduceIte]
+    exact selectMaskedAction_tenArm_hit_picks vals2 a0
+      hOth hA0F hA0Abs hGap defaultSarsaConfig.initialEpsilon
+      tenDoorCfg.sarsaCfg.targetEpsilon (Rng.advance 22 (v2SeedToRng10 tenDoorSeed))
+      tenDoorSeed_noExplore2
+
+private theorem v2WireFactory_tenDoor_step2_choice (hit : Bool) :
+    let m0 := v2WireFactory.init tenDoorWireInterface tenDoorSeed
+    let p0 := AgentV2CapacityMemory.tenDoorPolyPercept Binary32.zero
+    let step0 := v2WireFactory.step tenDoorWireInterface m0 p0
+    let p1 := AgentV2CapacityMemory.tenDoorPolyPercept
+      (if hit then Binary32.one else Binary32.one.negate)
+    let step1 := v2WireFactory.step tenDoorWireInterface step0.2 p1
+    (v2WireFactory.step tenDoorWireInterface step1.2 p0).1 =
+      if hit then step0.1 else tenDoorA2Of step0.1 := by
+  have hSep := v2WireFactory_tenDoor_separated tenDoorSeed hit
+  exact hSep.2.2.2.2.2.2.trans
+    (tenDoor_select_of _ _ hit hSep.1 hSep.2.1 hSep.2.2.1 hSep.2.2.2.1)
+
+private theorem tenDoor_trace_of {AgentState : WireInterface → Type}
+    (factory : PolyWireFactory AgentState) (a0 a2 : Fin 10)
+    (hAct : ∀ (m : AgentState tenDoorWireInterface) (r : Rat),
+      (wireFactoryStreamAgent factory tenDoorWireInterface rfl tenDoorSeed).act m
+        (tenDoorAskObs, r) =
+      factory.step tenDoorWireInterface m
+        (AgentV2CapacityMemory.tenDoorPolyPercept (ratToReward32 r)))
+    (hA0Eq : tenDoorA0Of factory = a0)
+    (hA2Eq : tenDoorA2Of a0 = a2)
+    (hStep2 : ∀ hit : Bool,
+      let m0 := factory.init tenDoorWireInterface tenDoorSeed
+      let p0 := AgentV2CapacityMemory.tenDoorPolyPercept Binary32.zero
+      let step0 := factory.step tenDoorWireInterface m0 p0
+      let p1 := AgentV2CapacityMemory.tenDoorPolyPercept
+        (if hit then Binary32.one else Binary32.one.negate)
+      let step1 := factory.step tenDoorWireInterface step0.2 p1
+      (factory.step tenDoorWireInterface step1.2 p0).1 =
+        if hit then step0.1 else tenDoorA2Of step0.1)
+    (target : Fin 10) :
+    let A := wireFactoryStreamAgent factory tenDoorWireInterface rfl tenDoorSeed
     let M := tenDoorMember target
     (M.run A 0).1 = .ask ∧
-      (M.run A 1).1 = (if tenDoorA0 == target then .hit else .miss) ∧
+      (M.run A 1).1 = (if a0 == target then .hit else .miss) ∧
       (M.run A 2).1 = .ask ∧
-      (M.run A 3).1 = (if (tenDoorA0 == target) || (tenDoorA2 == target) then .hit else .miss) := by
+      (M.run A 3).1 = (if (a0 == target) || (a2 == target) then .hit else .miss) := by
   intro A M
-  let m0 := v2WireFactory.init tenDoorWireInterface tenDoorSeed
+  let m0 := factory.init tenDoorWireInterface tenDoorSeed
   let p0 := AgentV2CapacityMemory.tenDoorPolyPercept Binary32.zero
-  let step0 := v2WireFactory.step tenDoorWireInterface m0 p0
-  let hit : Bool := (tenDoorA0 == target)
+  let step0 := factory.step tenDoorWireInterface m0 p0
+  have hStep0Fst : step0.1 = a0 := hA0Eq
+  let hit : Bool := (a0 == target)
   let p1 := AgentV2CapacityMemory.tenDoorPolyPercept
     (if hit then Binary32.one else Binary32.one.negate)
-  let step1 := v2WireFactory.step tenDoorWireInterface step0.2 p1
+  let step1 := factory.step tenDoorWireInterface step0.2 p1
   have hRun0 : M.run A 0 = (.ask, m0) := rfl
   have hAct0 : A.act m0 (tenDoorAskObs, 0) = step0 := by
-    have h := v2_tenDoor_act_eq m0 0
+    have h := hAct m0 0
     rw [ratToReward32_zero] at h; exact h
   have hRun1 : M.run A 1 = (if hit then .hit else .miss, step0.2) := by
     change (M.step (M.run A 0).1 (A.act (M.run A 0).2 (M.observe (M.run A 0).1,
         M.reward (M.run A 0).1)).1,
       (A.act (M.run A 0).2 (M.observe (M.run A 0).1, M.reward (M.run A 0).1)).2) = _
-    rw [hRun0]; dsimp only [M, tenDoorMember]; rw [hAct0]; rfl
+    rw [hRun0]; dsimp only [M, tenDoorMember]; rw [hAct0, hStep0Fst]; rfl
   have hRew1 : M.reward (M.run A 1).1 = if hit then 1 else -1 := by
     rw [hRun1]; cases hit <;> rfl
   have hP1Eq : AgentV2CapacityMemory.tenDoorPolyPercept (ratToReward32 (M.reward (M.run A 1).1)) =
@@ -882,7 +952,7 @@ private theorem v2WireFactory_tenDoor_trace (target : Fin 10) :
     · simp only [Bool.false_eq_true, ↓reduceIte]; rw [ratToReward32_negOne]
     · simp only [↓reduceIte]; rw [ratToReward32_one]
   have hAct1 : A.act step0.2 (tenDoorAskObs, M.reward (M.run A 1).1) = step1 := by
-    have h := v2_tenDoor_act_eq step0.2 (M.reward (M.run A 1).1)
+    have h := hAct step0.2 (M.reward (M.run A 1).1)
     rw [hP1Eq] at h; exact h
   have hRun2 : M.run A 2 = (.ask, step1.2) := by
     change (M.step (M.run A 1).1 (A.act (M.run A 1).2 (M.observe (M.run A 1).1,
@@ -897,127 +967,151 @@ private theorem v2WireFactory_tenDoor_trace (target : Fin 10) :
       rw [hRun1]; cases hit <;> rfl
     exact Prod.ext hS2 rfl
   have hAct2 : A.act step1.2 (tenDoorAskObs, 0) =
-      v2WireFactory.step tenDoorWireInterface step1.2 p0 := by
-    have h := v2_tenDoor_act_eq step1.2 0
+      factory.step tenDoorWireInterface step1.2 p0 := by
+    have h := hAct step1.2 0
     rw [ratToReward32_zero] at h; exact h
-  have hA2Choice : (v2WireFactory.step tenDoorWireInterface step1.2 p0).1 =
-      if hit then tenDoorA0 else tenDoorA2 := by
-    have hSep := v2WireFactory_tenDoor_separated tenDoorSeed hit
-    have hStep2Eq : (v2WireFactory.step tenDoorWireInterface step1.2 p0).1 =
-        (selectMaskedAction (v2ValProj10 step1.2 p0)
-          (ActionMask.all tenDoorPolyInterface.maxActions) defaultSarsaConfig.initialEpsilon
-          tenDoorCfg.sarsaCfg.targetEpsilon
-          (Rng.advance 22 (v2SeedToRng10 tenDoorSeed))).1.action := hSep.2.2.2.2.2.2
-    rw [hStep2Eq]
-    have hOth : ∀ b : Fin 10, b ≠ tenDoorA0 →
-        ((v2ValProj10 step1.2 p0).get b).Finite ∧
-          numerical32 ((v2ValProj10 step1.2 p0).get b) = 0 := hSep.1
-    have hA0F : ((v2ValProj10 step1.2 p0).get tenDoorA0).Finite := hSep.2.1
-    have hA0Abs : |numerical32 ((v2ValProj10 step1.2 p0).get tenDoorA0)| ≤ 16 := hSep.2.2.1
-    have hGap : (1 : ℚ) / 200000 ≤
-        (if hit then (1 : ℚ) else -1) * numerical32 ((v2ValProj10 step1.2 p0).get tenDoorA0) :=
-      hSep.2.2.2.1
-    cases hHit : hit
-    · rw [hHit] at hGap
-      simp only [Bool.false_eq_true, ↓reduceIte, neg_mul, one_mul] at hGap
-      have hNeg : numerical32 ((v2ValProj10 step1.2 p0).get tenDoorA0) ≤ -(1 : ℚ) / 200000 := by
-        have hN := neg_le_neg hGap
-        rw [neg_neg, ← neg_div] at hN
-        exact hN
-      simp only [Bool.false_eq_true, ↓reduceIte]
-      exact selectMaskedAction_tenArm_miss_picks (v2ValProj10 step1.2 p0) tenDoorA0
-        hOth hA0F hNeg defaultSarsaConfig.initialEpsilon tenDoorCfg.sarsaCfg.targetEpsilon
-        (Rng.advance 22 (v2SeedToRng10 tenDoorSeed)) tenDoorSeed_noExplore2
-    · rw [hHit] at hGap
-      simp only [↓reduceIte, one_mul] at hGap
-      simp only [↓reduceIte]
-      exact selectMaskedAction_tenArm_hit_picks (v2ValProj10 step1.2 p0) tenDoorA0
-        hOth hA0F hA0Abs hGap defaultSarsaConfig.initialEpsilon
-        tenDoorCfg.sarsaCfg.targetEpsilon (Rng.advance 22 (v2SeedToRng10 tenDoorSeed))
-        tenDoorSeed_noExplore2
+  have hA2Choice : (factory.step tenDoorWireInterface step1.2 p0).1 =
+      if hit then a0 else a2 := by
+    have h : (factory.step tenDoorWireInterface step1.2 p0).1 =
+        if hit then step0.1 else tenDoorA2Of step0.1 := hStep2 hit
+    rw [hStep0Fst, hA2Eq] at h
+    exact h
   have hRun3Fst : (M.run A 3).1 =
-      if (tenDoorA0 == target) || (tenDoorA2 == target) then .hit else .miss := by
+      if (a0 == target) || (a2 == target) then .hit else .miss := by
     change M.step (M.run A 2).1 (A.act (M.run A 2).2 (M.observe (M.run A 2).1,
       M.reward (M.run A 2).1)).1 = _
     rw [hRun2]; dsimp only [M, tenDoorMember]; rw [hAct2, hA2Choice]
     cases hHit : hit
     · simp only [Bool.false_eq_true, ↓reduceIte]
-      rw [show (tenDoorA0 == target) = false from hHit, Bool.false_or]
+      rw [show (a0 == target) = false from hHit, Bool.false_or]
     · simp only [↓reduceIte]
-      rw [show (tenDoorA0 == target) = true from hHit, Bool.true_or]
+      rw [show (a0 == target) = true from hHit, Bool.true_or]
   refine ⟨rfl, congrArg Prod.fst hRun1, congrArg Prod.fst hRun2, hRun3Fst⟩
 
-theorem v2WireFactory_tenDoor_solves0 (target : Fin 10) :
-    (tenDoorTrial v2WireFactory).solves (tenDoorTrial v2WireFactory).agent target 0 =
-      (tenDoorA0 == target) := by
-  have hTr := v2WireFactory_tenDoor_trace target
+private theorem v2WireFactory_tenDoor_trace (target : Fin 10) :
+    let A := wireFactoryStreamAgent v2WireFactory tenDoorWireInterface rfl tenDoorSeed
+    let M := tenDoorMember target
+    (M.run A 0).1 = .ask ∧
+      (M.run A 1).1 = (if tenDoorA0 == target then .hit else .miss) ∧
+      (M.run A 2).1 = .ask ∧
+      (M.run A 3).1 = (if (tenDoorA0 == target) || (tenDoorA2 == target) then .hit else .miss) :=
+  tenDoor_trace_of v2WireFactory tenDoorA0 tenDoorA2
+    v2_tenDoor_act_eq rfl rfl v2WireFactory_tenDoor_step2_choice target
+
+private theorem tenDoor_solves0_of {AgentState : WireInterface → Type}
+    (factory : PolyWireFactory AgentState) (a0 : Fin 10) (target : Fin 10)
+    (h0 : ((tenDoorMember target).run
+      (wireFactoryStreamAgent factory tenDoorWireInterface rfl tenDoorSeed) 0).1 = .ask)
+    (h1 : ((tenDoorMember target).run
+      (wireFactoryStreamAgent factory tenDoorWireInterface rfl tenDoorSeed) 1).1 =
+      (if a0 == target then .hit else .miss)) :
+    (tenDoorTrial factory).solves (tenDoorTrial factory).agent target 0 =
+      (a0 == target) := by
   have hR2 : List.range 2 = [0, 1] := rfl
-  let A := wireFactoryStreamAgent v2WireFactory tenDoorWireInterface rfl tenDoorSeed
+  let A := wireFactoryStreamAgent factory tenDoorWireInterface rfl tenDoorSeed
   change (((List.range 2).map (2 * 0 + ·)).any fun t =>
     (tenDoorMember target).goal ((tenDoorMember target).run A t).1) = _
   rw [hR2]
   simp only [List.map_cons, List.map_nil, List.any_cons, List.any_nil, Bool.or_false]
   change ((tenDoorMember target).goal ((tenDoorMember target).run A 0).1 ||
     (tenDoorMember target).goal ((tenDoorMember target).run A 1).1) = _
-  rw [hTr.1, hTr.2.1]
-  cases (tenDoorA0 == target) <;> rfl
+  rw [h0, h1]
+  cases (a0 == target) <;> rfl
 
-theorem v2WireFactory_tenDoor_solves1 (target : Fin 10) :
-    (tenDoorTrial v2WireFactory).solves (tenDoorTrial v2WireFactory).agent target 1 =
-      ((tenDoorA0 == target) || (tenDoorA2 == target)) := by
-  have hTr := v2WireFactory_tenDoor_trace target
+theorem v2WireFactory_tenDoor_solves0 (target : Fin 10) :
+    (tenDoorTrial v2WireFactory).solves (tenDoorTrial v2WireFactory).agent target 0 =
+      (tenDoorA0 == target) :=
+  tenDoor_solves0_of v2WireFactory tenDoorA0 target
+    (v2WireFactory_tenDoor_trace target).1 (v2WireFactory_tenDoor_trace target).2.1
+
+private theorem tenDoor_solves1_of {AgentState : WireInterface → Type}
+    (factory : PolyWireFactory AgentState) (a0 a2 : Fin 10) (target : Fin 10)
+    (h2 : ((tenDoorMember target).run
+      (wireFactoryStreamAgent factory tenDoorWireInterface rfl tenDoorSeed) 2).1 = .ask)
+    (h3 : ((tenDoorMember target).run
+      (wireFactoryStreamAgent factory tenDoorWireInterface rfl tenDoorSeed) 3).1 =
+      (if (a0 == target) || (a2 == target) then .hit else .miss)) :
+    (tenDoorTrial factory).solves (tenDoorTrial factory).agent target 1 =
+      ((a0 == target) || (a2 == target)) := by
   have hR2 : List.range 2 = [0, 1] := rfl
-  let A := wireFactoryStreamAgent v2WireFactory tenDoorWireInterface rfl tenDoorSeed
+  let A := wireFactoryStreamAgent factory tenDoorWireInterface rfl tenDoorSeed
   change (((List.range 2).map (2 * 1 + ·)).any fun t =>
     (tenDoorMember target).goal ((tenDoorMember target).run A t).1) = _
   rw [hR2]
   simp only [List.map_cons, List.map_nil, List.any_cons, List.any_nil, Bool.or_false]
   change ((tenDoorMember target).goal ((tenDoorMember target).run A 2).1 ||
     (tenDoorMember target).goal ((tenDoorMember target).run A 3).1) = _
-  rw [hTr.2.2.1, hTr.2.2.2]
-  cases ((tenDoorA0 == target) || (tenDoorA2 == target)) <;> rfl
+  rw [h2, h3]
+  cases ((a0 == target) || (a2 == target)) <;> rfl
 
-theorem v2WireFactory_tenDoor_solvedCount1 :
-    (tenDoorTrial v2WireFactory).solvedCount (tenDoorTrial v2WireFactory).agent 1 = 2 := by
+theorem v2WireFactory_tenDoor_solves1 (target : Fin 10) :
+    (tenDoorTrial v2WireFactory).solves (tenDoorTrial v2WireFactory).agent target 1 =
+      ((tenDoorA0 == target) || (tenDoorA2 == target)) :=
+  tenDoor_solves1_of v2WireFactory tenDoorA0 tenDoorA2 target
+    (v2WireFactory_tenDoor_trace target).2.2.1 (v2WireFactory_tenDoor_trace target).2.2.2
+
+private theorem tenDoor_solvedCount1_of {AgentState : WireInterface → Type}
+    (factory : PolyWireFactory AgentState) (a0 a2 : Fin 10) (hNe : a2 ≠ a0)
+    (hSol1 : ∀ target : Fin 10,
+      (tenDoorTrial factory).solves (tenDoorTrial factory).agent target 1 =
+        ((a0 == target) || (a2 == target))) :
+    (tenDoorTrial factory).solvedCount (tenDoorTrial factory).agent 1 = 2 := by
   unfold Trial.solvedCount
   change ((List.finRange 10).filter fun target : Fin 10 =>
-    (tenDoorTrial v2WireFactory).solves (tenDoorTrial v2WireFactory).agent target 1).length = 2
+    (tenDoorTrial factory).solves (tenDoorTrial factory).agent target 1).length = 2
   have hFilt : ((List.finRange 10).filter fun target : Fin 10 =>
-      (tenDoorTrial v2WireFactory).solves (tenDoorTrial v2WireFactory).agent target 1) =
+      (tenDoorTrial factory).solves (tenDoorTrial factory).agent target 1) =
       ((List.finRange 10).filter fun target : Fin 10 =>
-        (tenDoorA0 == target) || (tenDoorA2 == target)) :=
-    List.filter_congr (fun target _ => v2WireFactory_tenDoor_solves1 target)
+        (a0 == target) || (a2 == target)) :=
+    List.filter_congr (fun target _ => hSol1 target)
   rw [hFilt]
-  exact filter_finRange10_count_two tenDoorA0 tenDoorA2 tenDoorA2_ne_A0
+  exact filter_finRange10_count_two a0 a2 hNe
 
-theorem v2WireFactory_tenDoor_classReward1 :
-    (tenDoorTrial v2WireFactory).classReward (tenDoorTrial v2WireFactory).agent 1 = -6 := by
+theorem v2WireFactory_tenDoor_solvedCount1 :
+    (tenDoorTrial v2WireFactory).solvedCount (tenDoorTrial v2WireFactory).agent 1 = 2 :=
+  tenDoor_solvedCount1_of v2WireFactory tenDoorA0 tenDoorA2 tenDoorA2_ne_A0
+    v2WireFactory_tenDoor_solves1
+
+private theorem tenDoor_classReward1_of {AgentState : WireInterface → Type}
+    (factory : PolyWireFactory AgentState) (a0 a2 : Fin 10) (hNe : a2 ≠ a0)
+    (hTr : ∀ target : Fin 10,
+      let A := wireFactoryStreamAgent factory tenDoorWireInterface rfl tenDoorSeed
+      let M := tenDoorMember target
+      (M.run A 2).1 = .ask ∧
+      (M.run A 3).1 = (if (a0 == target) || (a2 == target) then .hit else .miss)) :
+    (tenDoorTrial factory).classReward (tenDoorTrial factory).agent 1 = -6 := by
   have hEarn : ∀ target : Fin 10,
-      (tenDoorTrial v2WireFactory).earned (tenDoorTrial v2WireFactory).agent target 1 =
-        if (tenDoorA0 == target) || (tenDoorA2 == target) then (1 : Rat) else -1 :=
+      (tenDoorTrial factory).earned (tenDoorTrial factory).agent target 1 =
+        if (a0 == target) || (a2 == target) then (1 : Rat) else -1 :=
     fun target => by
-      have hTr := v2WireFactory_tenDoor_trace target
+      have hT := hTr target
       have hR2 : List.range 2 = [0, 1] := rfl
-      let A := wireFactoryStreamAgent v2WireFactory tenDoorWireInterface rfl tenDoorSeed
+      let A := wireFactoryStreamAgent factory tenDoorWireInterface rfl tenDoorSeed
       change (((List.range 2).map (2 * 1 + ·)).map fun t =>
         (tenDoorMember target).reward ((tenDoorMember target).run A t).1).sum = _
       rw [hR2]
       simp only [List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, add_zero]
       change (tenDoorMember target).reward ((tenDoorMember target).run A 2).1 +
         (tenDoorMember target).reward ((tenDoorMember target).run A 3).1 = _
-      rw [hTr.2.2.1, hTr.2.2.2]
-      cases ((tenDoorA0 == target) || (tenDoorA2 == target)) <;>
+      rw [hT.1, hT.2]
+      cases ((a0 == target) || (a2 == target)) <;>
         (dsimp only [tenDoorMember]; norm_num)
   unfold Trial.classReward
   change ((List.finRange 10).map fun target : Fin 10 =>
-    (tenDoorTrial v2WireFactory).earned (tenDoorTrial v2WireFactory).agent target 1).sum = -6
+    (tenDoorTrial factory).earned (tenDoorTrial factory).agent target 1).sum = -6
   have hMap : ((List.finRange 10).map fun target : Fin 10 =>
-      (tenDoorTrial v2WireFactory).earned (tenDoorTrial v2WireFactory).agent target 1) =
+      (tenDoorTrial factory).earned (tenDoorTrial factory).agent target 1) =
       ((List.finRange 10).map fun target : Fin 10 =>
-        if (tenDoorA0 == target) || (tenDoorA2 == target) then (1 : Rat) else -1) :=
+        if (a0 == target) || (a2 == target) then (1 : Rat) else -1) :=
     list_map_eq_of_forall (fun target _ => hEarn target)
   rw [hMap]
-  exact sum_finRange10_indicator_two tenDoorA0 tenDoorA2 tenDoorA2_ne_A0
+  exact sum_finRange10_indicator_two a0 a2 hNe
+
+theorem v2WireFactory_tenDoor_classReward1 :
+    (tenDoorTrial v2WireFactory).classReward (tenDoorTrial v2WireFactory).agent 1 = -6 :=
+  tenDoor_classReward1_of v2WireFactory tenDoorA0 tenDoorA2 tenDoorA2_ne_A0
+    (fun target => ⟨(v2WireFactory_tenDoor_trace target).2.2.1,
+      (v2WireFactory_tenDoor_trace target).2.2.2⟩)
 
 theorem v2WireFactory_tenDoor_beats_keepsNothing_at1
     (B : Agent (WireStreamObs tenDoorWireInterface) (Fin 10)) (hB : KeepsNothing B) :
@@ -1094,35 +1188,43 @@ theorem tenDoorStreamTrial_freezes1_total {AgentState : WireInterface → Type}
   rw [hSplit, sum_finRange10_indicator_one a0, sum_finRange10_indicator_one a1]
   norm_num
 
-theorem v2WireFactory_tenDoor_streamTotal :
-    (tenDoorStreamTrial v2WireFactory).totalStreamReward
-      (tenDoorStreamTrial v2WireFactory).agent = -14 := by
+private theorem tenDoor_streamTotal_of {AgentState : WireInterface → Type}
+    (factory : PolyWireFactory AgentState) (a0 a2 : Fin 10) (hNe : a2 ≠ a0)
+    (hTr : ∀ target : Fin 10,
+      let A := wireFactoryStreamAgent factory tenDoorWireInterface rfl tenDoorSeed
+      let M := tenDoorMember target
+      (M.run A 0).1 = .ask ∧
+        (M.run A 1).1 = (if a0 == target then .hit else .miss) ∧
+        (M.run A 2).1 = .ask ∧
+        (M.run A 3).1 = (if (a0 == target) || (a2 == target) then .hit else .miss)) :
+    (tenDoorStreamTrial factory).totalStreamReward
+      (tenDoorStreamTrial factory).agent = -14 := by
   have hEarn : ∀ target : Fin 10,
-      (tenDoorStreamTrial v2WireFactory).streamEarned
-        (tenDoorStreamTrial v2WireFactory).agent target =
-        (if tenDoorA0 == target then (1 : Rat) else -1) +
-        (if (tenDoorA0 == target) || (tenDoorA2 == target) then (1 : Rat) else -1) :=
+      (tenDoorStreamTrial factory).streamEarned
+        (tenDoorStreamTrial factory).agent target =
+        (if a0 == target then (1 : Rat) else -1) +
+        (if (a0 == target) || (a2 == target) then (1 : Rat) else -1) :=
     fun target => by
-      have hTr := v2WireFactory_tenDoor_trace target
+      have hT := hTr target
       have hR4 : List.range 4 = [0, 1, 2, 3] := rfl
-      let A := wireFactoryStreamAgent v2WireFactory tenDoorWireInterface rfl tenDoorSeed
+      let A := wireFactoryStreamAgent factory tenDoorWireInterface rfl tenDoorSeed
       change ((List.range 4).map fun t =>
         (tenDoorMember target).reward ((tenDoorMember target).run A t).1).sum = _
       rw [hR4]
       simp only [List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, add_zero]
-      rw [hTr.1, hTr.2.1, hTr.2.2.1, hTr.2.2.2]
-      cases (tenDoorA0 == target) <;> cases (tenDoorA2 == target) <;>
+      rw [hT.1, hT.2.1, hT.2.2.1, hT.2.2.2]
+      cases (a0 == target) <;> cases (a2 == target) <;>
         (dsimp only [tenDoorMember]; norm_num)
   unfold StreamTrial.totalStreamReward
   change ((List.finRange 10).map fun target : Fin 10 =>
-    (tenDoorStreamTrial v2WireFactory).streamEarned
-      (tenDoorStreamTrial v2WireFactory).agent target).sum = -14
+    (tenDoorStreamTrial factory).streamEarned
+      (tenDoorStreamTrial factory).agent target).sum = -14
   have hMap : ((List.finRange 10).map fun target : Fin 10 =>
-      (tenDoorStreamTrial v2WireFactory).streamEarned
-        (tenDoorStreamTrial v2WireFactory).agent target) =
+      (tenDoorStreamTrial factory).streamEarned
+        (tenDoorStreamTrial factory).agent target) =
       ((List.finRange 10).map fun target : Fin 10 =>
-        (if tenDoorA0 == target then (1 : Rat) else -1) +
-        (if (tenDoorA0 == target) || (tenDoorA2 == target) then (1 : Rat) else -1)) :=
+        (if a0 == target then (1 : Rat) else -1) +
+        (if (a0 == target) || (a2 == target) then (1 : Rat) else -1)) :=
     list_map_eq_of_forall (fun target _ => hEarn target)
   rw [hMap]
   have hSplit : ∀ (xs : List (Fin 10)) (f g : Fin 10 → Rat),
@@ -1131,61 +1233,84 @@ theorem v2WireFactory_tenDoor_streamTotal :
     | nil => simp
     | cons x rest ih =>
       simp only [List.map_cons, List.sum_cons, ih]; ring
-  rw [hSplit, sum_finRange10_indicator_one tenDoorA0,
-    sum_finRange10_indicator_two tenDoorA0 tenDoorA2 tenDoorA2_ne_A0]
+  rw [hSplit, sum_finRange10_indicator_one a0,
+    sum_finRange10_indicator_two a0 a2 hNe]
   norm_num
 
-theorem v2WireFactory_tenDoor_meets_streamPostcondition :
-    streamPostcondition.Meets (tenDoorStreamTrial v2WireFactory) := by
+theorem v2WireFactory_tenDoor_streamTotal :
+    (tenDoorStreamTrial v2WireFactory).totalStreamReward
+      (tenDoorStreamTrial v2WireFactory).agent = -14 :=
+  tenDoor_streamTotal_of v2WireFactory tenDoorA0 tenDoorA2 tenDoorA2_ne_A0
+    v2WireFactory_tenDoor_trace
+
+private theorem tenDoor_meets_streamPostcondition_of {AgentState : WireInterface → Type}
+    (factory : PolyWireFactory AgentState) (a0 a2 : Fin 10)
+    (hWithin : (tenDoorStreamTrial factory).WithinBound (tenDoorStreamTrial factory).agent)
+    (hTot : (tenDoorStreamTrial factory).totalStreamReward
+      (tenDoorStreamTrial factory).agent = -14)
+    (hSol0 : ∀ target : Fin 10,
+      (tenDoorTrial factory).solves (tenDoorTrial factory).agent target 0 = (a0 == target))
+    (hSol1 : ∀ target : Fin 10,
+      (tenDoorTrial factory).solves (tenDoorTrial factory).agent target 1 =
+        ((a0 == target) || (a2 == target))) :
+    streamPostcondition.Meets (tenDoorStreamTrial factory) := by
   refine streamPostcondition_meets.mpr ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · exact List.nodup_finRange 10
   · change 1 < 2 * 2; omega
   · change 0 + 1 < 2; omega
   · intro (target : Fin 10) _ t _
-    generalize ((tenDoorStreamTrial v2WireFactory).stateAt
-      (tenDoorStreamTrial v2WireFactory).agent target t) = s
+    generalize ((tenDoorStreamTrial factory).stateAt
+      (tenDoorStreamTrial factory).agent target t) = s
     cases s <;> (dsimp only [tenDoorStreamTrial, tenDoorMember]; decide)
-  · refine ⟨tenDoorA0, List.mem_finRange tenDoorA0, 0, by decide, ?_⟩
-    exact v2WireFactory_tenDoor_retains_a0.1
-  · exact v2WireFactory_streamAgent_memoryWithin tenDoorWireInterface rfl tenDoorSeed
+  · refine ⟨a0, List.mem_finRange a0, 0, show 0 + 0 + 1 < 2 by decide, ?_⟩
+    change (tenDoorTrial factory).solves (tenDoorTrial factory).agent a0 0 = true
+    rw [hSol0 a0, beq_self_eq_true]
+  · exact hWithin
   · intro B hB
-    rw [tenDoorStreamTrial_freezes1_total v2WireFactory B
-      (keepsNothing_freezesOnTrial (tenDoorStreamTrial v2WireFactory) hB 1),
-      v2WireFactory_tenDoor_streamTotal]
+    rw [tenDoorStreamTrial_freezes1_total factory B
+      (keepsNothing_freezesOnTrial (tenDoorStreamTrial factory) hB 1), hTot]
     decide
   · intro hMode; cases hMode
   · intro B _ hF
-    rw [tenDoorStreamTrial_freezes1_total v2WireFactory B hF, v2WireFactory_tenDoor_streamTotal]
+    rw [tenDoorStreamTrial_freezes1_total factory B hF, hTot]
     decide
   · intro (target : Fin 10)
     refine ⟨[], Nat.zero_le 0, fun n n' hLe hLt _ hSol _ => ?_⟩
-    have hH : (tenDoorStreamTrial v2WireFactory).horizon = 2 := rfl
+    have hH : (tenDoorStreamTrial factory).horizon = 2 := rfl
     have hn : n = 0 ∨ n = 1 := by omega
     have hn' : n' = 0 ∨ n' = 1 := by omega
     rcases hn with rfl | rfl <;> rcases hn' with rfl | rfl
     · exact hSol
-    · have hSol0 : (tenDoorTrial v2WireFactory).solves
-          (tenDoorTrial v2WireFactory).agent target 0 = true := hSol
-      rw [v2WireFactory_tenDoor_solves0 target] at hSol0
-      change (tenDoorTrial v2WireFactory).solves (tenDoorTrial v2WireFactory).agent target 1 = true
-      rw [v2WireFactory_tenDoor_solves1 target, hSol0]; rfl
+    · have hSol0' : (tenDoorTrial factory).solves
+          (tenDoorTrial factory).agent target 0 = true := hSol
+      rw [hSol0 target] at hSol0'
+      change (tenDoorTrial factory).solves (tenDoorTrial factory).agent target 1 = true
+      rw [hSol1 target, hSol0']; rfl
     · omega
     · exact hSol
   · intro (target : Fin 10) n n' hLe hLt _ hSol
-    have hH : (tenDoorStreamTrial v2WireFactory).horizon = 2 := rfl
-    have hL : (tenDoorStreamTrial v2WireFactory).lapses = 0 := rfl
+    have hH : (tenDoorStreamTrial factory).horizon = 2 := rfl
+    have hL : (tenDoorStreamTrial factory).lapses = 0 := rfl
     refine ⟨n', le_rfl, by omega, ?_⟩
     have hn : n = 0 ∨ n = 1 := by omega
     have hn' : n' = 0 ∨ n' = 1 := by omega
     rcases hn with rfl | rfl <;> rcases hn' with rfl | rfl
     · exact hSol
-    · have hSol0 : (tenDoorTrial v2WireFactory).solves
-          (tenDoorTrial v2WireFactory).agent target 0 = true := hSol
-      rw [v2WireFactory_tenDoor_solves0 target] at hSol0
-      change (tenDoorTrial v2WireFactory).solves (tenDoorTrial v2WireFactory).agent target 1 = true
-      rw [v2WireFactory_tenDoor_solves1 target, hSol0]; rfl
+    · have hSol0' : (tenDoorTrial factory).solves
+          (tenDoorTrial factory).agent target 0 = true := hSol
+      rw [hSol0 target] at hSol0'
+      change (tenDoorTrial factory).solves (tenDoorTrial factory).agent target 1 = true
+      rw [hSol1 target, hSol0']; rfl
     · omega
     · exact hSol
+
+theorem v2WireFactory_tenDoor_meets_streamPostcondition :
+    streamPostcondition.Meets (tenDoorStreamTrial v2WireFactory) :=
+  tenDoor_meets_streamPostcondition_of v2WireFactory tenDoorA0 tenDoorA2
+    (v2WireFactory_streamAgent_memoryWithin tenDoorWireInterface rfl tenDoorSeed)
+    v2WireFactory_tenDoor_streamTotal
+    v2WireFactory_tenDoor_solves0
+    v2WireFactory_tenDoor_solves1
 
 theorem tenDoorStreamTrial_refutes_const {AgentState : WireInterface → Type}
     (init : (w : WireInterface) → UInt64 → AgentState w)
@@ -1198,16 +1323,25 @@ theorem tenDoorStreamTrial_refutes_const {AgentState : WireInterface → Type}
     tenDoorSeed
   exact Rat.lt_irrefl (hBeats _ hK)
 
+private theorem tenDoor_sameProblem_0_1_of {AgentState : WireInterface → Type}
+    (factory : PolyWireFactory AgentState) (target : Fin 10)
+    (h0 : ((tenDoorMember target).run
+      (wireFactoryStreamAgent factory tenDoorWireInterface rfl tenDoorSeed) 0).1 = .ask)
+    (h2 : ((tenDoorMember target).run
+      (wireFactoryStreamAgent factory tenDoorWireInterface rfl tenDoorSeed) 2).1 = .ask) :
+    (tenDoorStreamTrial factory).SameProblem target 0 1 := by
+  let A := wireFactoryStreamAgent factory tenDoorWireInterface rfl tenDoorSeed
+  change ((tenDoorMember target).run A 2).1 = ((tenDoorMember target).run A 0).1
+  rw [h0, h2]
+
 theorem v2WireFactory_tenDoor_nonVacuous_retains :
     (tenDoorStreamTrial v2WireFactory).SameProblem tenDoorA0 0 1 ∧
       (tenDoorStreamTrial v2WireFactory).solves
         (tenDoorStreamTrial v2WireFactory).agent tenDoorA0 0 = true ∧
       (tenDoorStreamTrial v2WireFactory).solves
-        (tenDoorStreamTrial v2WireFactory).agent tenDoorA0 1 = true := by
-  have hTr := v2WireFactory_tenDoor_trace tenDoorA0
-  let A := wireFactoryStreamAgent v2WireFactory tenDoorWireInterface rfl tenDoorSeed
-  refine ⟨?_, v2WireFactory_tenDoor_retains_a0.1, v2WireFactory_tenDoor_retains_a0.2⟩
-  change ((tenDoorMember tenDoorA0).run A 2).1 = ((tenDoorMember tenDoorA0).run A 0).1
-  rw [hTr.1, hTr.2.2.1]
+        (tenDoorStreamTrial v2WireFactory).agent tenDoorA0 1 = true :=
+  ⟨tenDoor_sameProblem_0_1_of v2WireFactory tenDoorA0
+    (v2WireFactory_tenDoor_trace tenDoorA0).1 (v2WireFactory_tenDoor_trace tenDoorA0).2.2.1,
+    v2WireFactory_tenDoor_retains_a0.1, v2WireFactory_tenDoor_retains_a0.2⟩
 
 end AcornVerif.V2.AgentV2CapacityTenDoor

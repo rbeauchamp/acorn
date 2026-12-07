@@ -131,38 +131,52 @@ theorem v2Seed0_noExplore6 : seedExploresAt 6 v2SeedToRng 0 = false := by
   · rfl
   · simp [h6] at h
 
-theorem v2_step_regimeShiftHold_a2_a4_a6 {maxTokens : Nat}
+theorem v2_step_regimeShiftHold_a2_a4_a6_of {maxTokens : Nat}
     (emptyObs : StructuredObs maxTokens 0) (hEmpty : emptyObs.tokens = [])
     (seed : UInt64)
     (hNo2 : seedExploresAt 2 v2SeedToRng seed = false)
     (hNo4 : seedExploresAt 4 v2SeedToRng seed = false)
     (hNo6 : seedExploresAt 6 v2SeedToRng seed = false)
-    (t1 t2 : Fin 2) :
-    let sigs : Vector Binary32 0 := Vector.replicate 0 Binary32.zero
-    let allM : ActionMask probeCfg.maxActions := ActionMask.all probeCfg.maxActions
-    let m0 := State.initial probeCfg seed
-    let res0 := step probeCfg m0 emptyObs Binary32.zero allM sigs
-    let a0 : Fin 2 := res0.1
-    let m1 := res0.2.1
-    let r1 := if a0 = t1 then Binary32.one else Binary32.one.negate
-    let res1 := step probeCfg m1 emptyObs r1 (singletonMask2 (otherFin2 a0)) sigs
-    let m2 := res1.2.1
-    let res2 := step probeCfg m2 emptyObs Binary32.zero allM sigs
-    let a2 : Fin 2 := res2.1
-    let m3 := res2.2.1
-    let r3 := if a2 = t2 then b32_16 else b32_neg16
-    let res3 := step probeCfg m3 emptyObs r3 allM sigs
-    let m4 := res3.2.1
-    let res4 := step probeCfg m4 emptyObs Binary32.zero allM sigs
-    let a4 : Fin 2 := res4.1
-    let m5 := res4.2.1
-    let r5 := if a4 = t2 then b32_inv128 else b32_negInv128
-    let res5 := step probeCfg m5 emptyObs r5 allM sigs
-    let m6 := res5.2.1
-    let res6 := step probeCfg m6 emptyObs Binary32.zero allM sigs
-    let a6 : Fin 2 := res6.1
+    (t1 t2 : Fin 2)
+    (m0 : State probeCfg) (hm0 : m0 = State.initial probeCfg seed)
+    (a0 : Fin 2) (m1 : State probeCfg)
+    (hA0 : a0 = (step probeCfg m0 emptyObs Binary32.zero
+      (ActionMask.all probeCfg.maxActions) (Vector.replicate 0 Binary32.zero)).1)
+    (hM1 : m1 = (step probeCfg m0 emptyObs Binary32.zero
+      (ActionMask.all probeCfg.maxActions) (Vector.replicate 0 Binary32.zero)).2.1)
+    (m2 : State probeCfg)
+    (hM2 : m2 = (step probeCfg m1 emptyObs
+      (if a0 = t1 then Binary32.one else Binary32.one.negate)
+      (singletonMask2 (otherFin2 a0)) (Vector.replicate 0 Binary32.zero)).2.1)
+    (a2 : Fin 2) (m3 : State probeCfg)
+    (hA2 : a2 = (step probeCfg m2 emptyObs Binary32.zero
+      (ActionMask.all probeCfg.maxActions) (Vector.replicate 0 Binary32.zero)).1)
+    (hM3 : m3 = (step probeCfg m2 emptyObs Binary32.zero
+      (ActionMask.all probeCfg.maxActions) (Vector.replicate 0 Binary32.zero)).2.1)
+    (a3 : Fin 2) (m4 : State probeCfg)
+    (hA3 : a3 = (step probeCfg m3 emptyObs (if a2 = t2 then b32_16 else b32_neg16)
+      (ActionMask.all probeCfg.maxActions) (Vector.replicate 0 Binary32.zero)).1)
+    (hM4 : m4 = (step probeCfg m3 emptyObs (if a2 = t2 then b32_16 else b32_neg16)
+      (ActionMask.all probeCfg.maxActions) (Vector.replicate 0 Binary32.zero)).2.1)
+    (a4 : Fin 2) (m5 : State probeCfg)
+    (hA4 : a4 = (step probeCfg m4 emptyObs Binary32.zero
+      (ActionMask.all probeCfg.maxActions) (Vector.replicate 0 Binary32.zero)).1)
+    (hM5 : m5 = (step probeCfg m4 emptyObs Binary32.zero
+      (ActionMask.all probeCfg.maxActions) (Vector.replicate 0 Binary32.zero)).2.1)
+    (a5 : Fin 2) (m6 : State probeCfg)
+    (hA5 : a5 = (step probeCfg m5 emptyObs (if a4 = t2 then b32_inv128 else b32_negInv128)
+      (ActionMask.all probeCfg.maxActions) (Vector.replicate 0 Binary32.zero)).1)
+    (hM6 : m6 = (step probeCfg m5 emptyObs (if a4 = t2 then b32_inv128 else b32_negInv128)
+      (ActionMask.all probeCfg.maxActions) (Vector.replicate 0 Binary32.zero)).2.1)
+    (a6 : Fin 2)
+    (hA6 : a6 = (step probeCfg m6 emptyObs Binary32.zero
+      (ActionMask.all probeCfg.maxActions) (Vector.replicate 0 Binary32.zero)).1) :
     a2 = t1 ∧ a4 = t2 ∧ a6 = t2 := by
-  intro sigs allM m0 res0 a0 m1 r1 res1 m2 res2 a2 m3 r3 res3 m4 res4 a4 m5 r5 res5 m6 res6 a6
+  let sigs : Vector Binary32 0 := Vector.replicate 0 Binary32.zero
+  let allM : ActionMask probeCfg.maxActions := ActionMask.all probeCfg.maxActions
+  let r1 := if a0 = t1 then Binary32.one else Binary32.one.negate
+  let r3 := if a2 = t2 then b32_16 else b32_neg16
+  let r5 := if a4 = t2 then b32_inv128 else b32_negInv128
   have hObsEq : emptyObs = AgentV2SensitivityFloat.emptyObs maxTokens 0 := by
     cases emptyObs with
     | mk toks _ sc sm =>
@@ -173,15 +187,15 @@ theorem v2_step_regimeShiftHold_a2_a4_a6 {maxTokens : Nat}
       have hSm : sm = Vector.replicate 0 false := by
         apply Vector.ext; intro i hi; exact absurd hi (Nat.not_lt_zero i)
       subst hSc; subst hSm; rfl
-  have hRtuZ0 : RtuZeroHidden m0.rtuState := State.initial_rtuZeroHidden probeCfg seed
-  have hTrZ0 : TrunkZeroBias m0.trunk := State.initial_trunkZeroBias probeCfg seed
-  have hNone0 : m0.prevStep = none := State.initial_prevStep probeCfg seed
+  have hRtuZ0 : RtuZeroHidden m0.rtuState := hm0 ▸ State.initial_rtuZeroHidden probeCfg seed
+  have hTrZ0 : TrunkZeroBias m0.trunk := hm0 ▸ State.initial_trunkZeroBias probeCfg seed
+  have hNone0 : m0.prevStep = none := hm0 ▸ State.initial_prevStep probeCfg seed
   have hM0Ctrl : m0.control =
       RealSwiftSarsaState.initial defaultSarsaConfig 17 ⟨2, by decide⟩ :=
-    State.initial_control probeCfg seed
+    hm0 ▸ State.initial_control probeCfg seed
   have hM0Plan : m0.planner = SmdpPlannerState.initial probeCfg.plannerConfig :=
-    State.initial_planner probeCfg seed
-  have hM0Rng : m0.controlRng.val = v2SeedToRng seed := State.initial_controlRng probeCfg seed
+    hm0 ▸ State.initial_planner probeCfg seed
+  have hM0Rng : m0.controlRng.val = v2SeedToRng seed := hm0 ▸ State.initial_controlRng probeCfg seed
   have hFwd0 := encodeAndForward_zeroLatent_of_emptyObs probeCfg rfl m0 hRtuZ0 hTrZ0
     emptyObs hObsEq
   obtain ⟨fwd0, _, _, _, _, sel0, tgt0, inp0, hFwd0Eq, _, _, _, _, hSel0, _, hInF0, hInR0,
@@ -199,33 +213,31 @@ theorem v2_step_regimeShiftHold_a2_a4_a6 {maxTokens : Nat}
   have hR0 : |numerical32 inp0.reward| ≤ 0 := by
     rw [hInR0, binary32_zero_numerical, abs_zero]
   have hC1 : m1.control = ((RealSwiftSarsaState.initial defaultSarsaConfig 17
-      ⟨2, by decide⟩).step inp0).1 := by change res0.2.1.control = _; rw [hStepC0, hM0Ctrl]; rfl
+      ⟨2, by decide⟩).step inp0).1 := by rw [hM1, hStepC0, hM0Ctrl]; rfl
   have hE1 : m1.control.epsilon = defaultSarsaConfig.initialEpsilon := by
-    change res0.2.1.control.epsilon = _; rw [hStepC0, sarsa_step_eps_eq, hM0Ctrl]; rfl
+    rw [hM1, hStepC0, sarsa_step_eps_eq, hM0Ctrl]; rfl
   have hRng1 : m1.controlRng.val = Rng.advance 3 (v2SeedToRng seed) := by
-    change res0.2.1.controlRng.val = _
-    rw [hStepRng0, hSel0, selectMaskedAction_rng_advance_probe, hM0Rng]
-  have hRP1 : m1.rtuParams = m0.rtuParams := hRtuP0
+    rw [hM1, hStepRng0, hSel0, selectMaskedAction_rng_advance_probe, hM0Rng]
+  have hRP1 : m1.rtuParams = (State.initial probeCfg seed).rtuParams := by
+    rw [hM1, hRtuP0, hm0]
   have hRZ1 : RtuZeroHidden m1.rtuState := by
-    change RtuZeroHidden res0.2.1.rtuState; rw [hRtuS0]; exact hFwd0.2.2
-  have hT1 : TrunkWeightsAndZeroTraces m0.trunk m1.trunk 0 := by
-    change TrunkWeightsAndZeroTraces m0.trunk res0.2.1.trunk 0
-    rw [hStepTr0 hNone0]; exact trunkWeightsAndZeroTraces_initial probeCfg seed
+    rw [hM1, hRtuS0]; exact hFwd0.2.2
+  have hT1 : TrunkWeightsAndZeroTraces (State.initial probeCfg seed).trunk m1.trunk 0 := by
+    rw [hM1, hStepTr0 hNone0, hm0]; exact trunkWeightsAndZeroTraces_initial probeCfg seed
   have hP1 : PrefixP1 a0 probeZeroLatent m1.planner := by
-    change PrefixP1 a0 probeZeroLatent res0.2.1.planner
-    rw [hPl0Eq, hM0Plan, hFwd0.1]
+    rw [hM1, hPl0Eq, hM0Plan, hFwd0.1, ← hA0]
     exact planner_t0_step a0 probeZeroLatent probeZeroLatent_zero allM tr0 hTr0
-  have hTrk1 : m1.planner.track = .executing opt0.val := hOpt0
+  have hTrk1 : m1.planner.track = .executing opt0.val := by rw [hM1]; exact hOpt0
   let prev1 : PrevStep probeCfg :=
     ⟨fwd0.rtuFeatsFinite, probeZeroLatent, a0, sel0.1.behaviorProb, tgt0,
       v2OptionTargetProbs probeCfg allM a0⟩
   have hZ0Eq : fwd0.zLatent = probeZeroLatent := by rw [hFwd0Eq]; exact hFwd0.1
   have hPrev1 : m1.prevStep = some prev1 := by
-    change res0.2.1.prevStep = some prev1
     dsimp only [prev1]
-    rw [hStepPrev0, hZ0Eq]
+    rw [hM1, hStepPrev0, hZ0Eq]
     exact congrArg (fun a => some (PrevStep.mk fwd0.rtuFeatsFinite probeZeroLatent a
-      sel0.1.behaviorProb tgt0 (v2OptionTargetProbs probeCfg allM a))) hStepA0.symm
+      sel0.1.behaviorProb tgt0 (v2OptionTargetProbs probeCfg allM a)))
+      (hStepA0.symm.trans hA0.symm)
   have hFwd1 := encodeAndForward_zeroLatent_of_emptyObs probeCfg rfl m1 hRZ1
     (trunkWeightsAndZeroTraces_zeroBias hT1) emptyObs hObsEq
   obtain ⟨fwd1, _, sarsa1, _, blend1, sel1, tgt1, inp1, hFwd1Eq, _, _, _, _, hSel1Eq, hTgt1Eq,
@@ -234,8 +246,9 @@ theorem v2_step_regimeShiftHold_a2_a4_a6 {maxTokens : Nat}
   have hSel1 := selectMaskedAction_singleton2_exact blend1 sarsa1 (otherFin2 a0) m1.controlRng.val
   obtain ⟨tdErr1, trEv1, hRtuP1', hTrkUpd1, hRtuS1', hPl1Eq⟩ :=
     step_some_transitions_exists m1 prev1 hPrev1 emptyObs r1 (singletonMask2 (otherFin2 a0)) sigs
-  have hTrk2 : m2.planner.track = .idle :=
-    step_track_exec_to_idle m1 opt0 hTrk1 emptyObs r1 (singletonMask2 (otherFin2 a0)) sigs
+  have hTrk2 : m2.planner.track = .idle := by
+    rw [hM2]; exact step_track_exec_to_idle m1 opt0 hTrk1 emptyObs r1
+      (singletonMask2 (otherFin2 a0)) sigs
   have hSarsa1 := (regimeShiftHold_sarsa_t0_to_t6 inp0 inp0 inp0 inp0 inp0 inp0
     hF0 hF0 hF0 hF0 hF0 hF0
     hR0F hR0 hR0F (by linarith only [hR0]) hR0F hR0 hR0F (by linarith only [hR0])
@@ -271,22 +284,19 @@ theorem v2_step_regimeShiftHold_a2_a4_a6 {maxTokens : Nat}
       hR1Num
   have hF1 : FeatsZeroLatent inp1.features := by
     rw [hInF1, hFwd1Eq, hFwd1.2.1]; exact zeroBiasFeatures_featsZeroLatent
-  have hC2 : m2.control = (m1.control.step inp1).1 := hStepC1
+  have hC2 : m2.control = (m1.control.step inp1).1 := by rw [hM2, hStepC1]
   have hE2 : m2.control.epsilon = defaultSarsaConfig.initialEpsilon := by
-    change res1.2.1.control.epsilon = _; rw [hStepC1, sarsa_step_eps_eq, hE1]
+    rw [hM2, hStepC1, sarsa_step_eps_eq, hE1]
   have hRng2 : m2.controlRng.val = Rng.advance 6 (v2SeedToRng seed) := by
-    change res1.2.1.controlRng.val = _
-    rw [hStepRng1, hSel1Eq, selectMaskedAction_rng_advance_probe, hRng1, ← Rng.advance_add]
-  have hRP2 : m2.rtuParams = m0.rtuParams := by
-    change res1.2.1.rtuParams = _; rw [hRtuP1']; exact hUpd1.1
+    rw [hM2, hStepRng1, hSel1Eq, selectMaskedAction_rng_advance_probe, hRng1, ← Rng.advance_add]
+  have hRP2 : m2.rtuParams = (State.initial probeCfg seed).rtuParams := by
+    rw [hM2, hRtuP1']; exact hUpd1.1
   have hRZ2 : RtuZeroHidden m2.rtuState := by
-    change RtuZeroHidden res1.2.1.rtuState; rw [hRtuS1']; exact hFwd1.2.2
-  have hT2 : TrunkWeightsAndZeroTraces m0.trunk m2.trunk 1 := by
-    change TrunkWeightsAndZeroTraces m0.trunk res1.2.1.trunk 1
-    rw [hTrkUpd1]; exact hUpd1.2
+    rw [hM2, hRtuS1']; exact hFwd1.2.2
+  have hT2 : TrunkWeightsAndZeroTraces (State.initial probeCfg seed).trunk m2.trunk 1 := by
+    rw [hM2, hTrkUpd1]; exact hUpd1.2
   have hP2 : PrefixP2 a0 (otherFin2 a0) probeZeroLatent s1 1 m2.planner := by
-    change PrefixP2 _ _ _ _ _ res1.2.1.planner
-    rw [hPl1Eq, hFwd1.1]
+    rw [hM2, hPl1Eq, hFwd1.1]
     exact planner_t1_step m1.planner a0 (otherFin2 a0) (otherFin2_ne a0) probeZeroLatent
       probeZeroLatent probeZeroLatent_zero hP1 (singletonMask2 (otherFin2 a0))
       (Bounded32.project rewardRange r1) s1 1 hS1Or (by norm_num) (by norm_num) hProjR1
@@ -299,9 +309,8 @@ theorem v2_step_regimeShiftHold_a2_a4_a6 {maxTokens : Nat}
       v2OptionTargetProbs probeCfg (singletonMask2 (otherFin2 a0)) (otherFin2 a0)⟩
   have hZ1Eq : fwd1.zLatent = probeZeroLatent := by rw [hFwd1Eq]; exact hFwd1.1
   have hPrev2 : m2.prevStep = some prev2 := by
-    change res1.2.1.prevStep = some prev2
     dsimp only [prev2]
-    rw [hStepPrev1, hZ1Eq, hA1Sel, hB1Sel, hT1Sel]
+    rw [hM2, hStepPrev1, hZ1Eq, hA1Sel, hB1Sel, hT1Sel]
   have hFwd2 := encodeAndForward_zeroLatent_of_emptyObs probeCfg rfl m2 hRZ2
     (trunkWeightsAndZeroTraces_zeroBias hT2) emptyObs hObsEq
   obtain ⟨fwd2, hook2, sarsa2, plan2, blend2, sel2, tgt2, inp2, hFwd2Eq, hHook2Eq, hSarsa2Eq,
@@ -340,10 +349,11 @@ theorem v2_step_regimeShiftHold_a2_a4_a6 {maxTokens : Nat}
       (hBlend2.1 t1).2 hBlend2.2 defaultSarsaConfig.initialEpsilon defaultSarsaConfig.targetEpsilon
       (Rng.advance 6 (v2SeedToRng seed))
       (by simpa [seedExploresAt, defaultSarsaConfig_initialEpsilon_eq] using hNo2)
-  have hA2Eq : a2 = t1 := hStepA2.trans hPick2
+  have hA2Eq : a2 = t1 := hA2.trans (hStepA2.trans hPick2)
   obtain ⟨tdErr2, trEv2, hRtuP2, hTrkUpd2, hRtuS2, hPl2Eq⟩ :=
     step_some_transitions_exists m2 prev2 hPrev2 emptyObs Binary32.zero allM sigs
-  obtain ⟨opt2, hTrk3⟩ := step_track_idle_to_exec m2 hTrk2 emptyObs Binary32.zero allM sigs
+  obtain ⟨opt2, hTrk3'⟩ := step_track_idle_to_exec m2 hTrk2 emptyObs Binary32.zero allM sigs
+  have hTrk3 : m3.planner.track = .executing opt2.val := by rw [hM3]; exact hTrk3'
   have hM2W : ∀ k : Fin 16,
       let w := ((m2.control.heads.get prev2.action).slots.get
         ⟨k.val, by change k.val < 17; omega⟩).weight.value
@@ -359,24 +369,22 @@ theorem v2_step_regimeShiftHold_a2_a4_a6 {maxTokens : Nat}
   have hR2F : inp2.reward.Finite := by rw [hInR2]; exact binary32_zero_finite
   have hR2Abs : |numerical32 inp2.reward| ≤ 0 := by
     rw [hInR2, binary32_zero_numerical, abs_zero]
-  have hC3 : m3.control = (m2.control.step inp2).1 := hStepC2
+  have hC3 : m3.control = (m2.control.step inp2).1 := by rw [hM3, hStepC2]
   have hE3 : m3.control.epsilon = defaultSarsaConfig.initialEpsilon := by
-    change res2.2.1.control.epsilon = _; rw [hStepC2, sarsa_step_eps_eq, hE2]
+    rw [hM3, hStepC2, sarsa_step_eps_eq, hE2]
   have hRng3 : m3.controlRng.val = Rng.advance 9 (v2SeedToRng seed) := by
-    change res2.2.1.controlRng.val = _
-    rw [hStepRng2, hSel2Eq, selectMaskedAction_rng_advance_probe, hRng2, ← Rng.advance_add]
-  have hRP3 : m3.rtuParams = m0.rtuParams := by
-    change res2.2.1.rtuParams = _; rw [hRtuP2]; exact hUpd2.1
+    rw [hM3, hStepRng2, hSel2Eq, selectMaskedAction_rng_advance_probe, hRng2, ← Rng.advance_add]
+  have hRP3 : m3.rtuParams = (State.initial probeCfg seed).rtuParams := by
+    rw [hM3, hRtuP2]; exact hUpd2.1
   have hRZ3 : RtuZeroHidden m3.rtuState := by
-    change RtuZeroHidden res2.2.1.rtuState; rw [hRtuS2]; exact hFwd2.2.2
-  have hT3 : TrunkWeightsAndZeroTraces m0.trunk m3.trunk 2 := by
-    change TrunkWeightsAndZeroTraces m0.trunk res2.2.1.trunk 2; rw [hTrkUpd2]; exact hUpd2.2
+    rw [hM3, hRtuS2]; exact hFwd2.2.2
+  have hT3 : TrunkWeightsAndZeroTraces (State.initial probeCfg seed).trunk m3.trunk 2 := by
+    rw [hM3, hTrkUpd2]; exact hUpd2.2
   have hProjR2 : numerical32 (Bounded32.project rewardRange Binary32.zero).value = 0 := by
     rw [project_rewardRange_num Binary32.zero binary32_zero_finite
       (by rw [binary32_zero_numerical, abs_zero]; norm_num), binary32_zero_numerical]
   have hP3 : PrefixP3 a0 (otherFin2 a0) probeZeroLatent probeZeroLatent s1 1 m3.planner := by
-    change PrefixP3 _ _ _ _ _ _ res2.2.1.planner
-    rw [hPl2Eq]
+    rw [hM3, hPl2Eq]
     exact planner_t2_step m2.planner a0 (otherFin2 a0) (otherFin2_ne a0) probeZeroLatent
       probeZeroLatent (encodeAndForwardCosted probeCfg m2 emptyObs).val.zLatent
       probeZeroLatent_zero probeZeroLatent_zero s1 1 hS1Or (by norm_num) (by norm_num) hP2 allM
@@ -386,11 +394,11 @@ theorem v2_step_regimeShiftHold_a2_a4_a6 {maxTokens : Nat}
       v2OptionTargetProbs probeCfg allM a2⟩
   have hZ2Eq : fwd2.zLatent = probeZeroLatent := by rw [hFwd2Eq]; exact hFwd2.1
   have hPrev3 : m3.prevStep = some prev3 := by
-    change res2.2.1.prevStep = some prev3
     dsimp only [prev3]
-    rw [hStepPrev2, hZ2Eq]
+    rw [hM3, hStepPrev2, hZ2Eq]
     exact congrArg (fun a => some (PrevStep.mk fwd2.rtuFeatsFinite probeZeroLatent a
-      sel2.1.behaviorProb tgt2 (v2OptionTargetProbs probeCfg allM a))) hStepA2.symm
+      sel2.1.behaviorProb tgt2 (v2OptionTargetProbs probeCfg allM a)))
+      (hStepA2.symm.trans hA2.symm)
   have hSarsa3 := (regimeShiftHold_sarsa_t0_to_t6 inp0 inp1 inp2 inp0 inp0 inp0
     hF0 hF1 hF2 hF0 hF0 hF0
     hR0F hR0 hR1F hR1Abs hR2F hR2Abs hR0F (by linarith only [hR0])
@@ -406,9 +414,9 @@ theorem v2_step_regimeShiftHold_a2_a4_a6 {maxTokens : Nat}
       (List.mem_cons_self ..)))) a2 k
   obtain ⟨inp3, rf3, beh3, tgt3, trEv3, hF3, hR3Eq, hC4, hE4, hRng4, hRP4, hRZ4, hT4, hPrev4,
     hPl4⟩ := hold_empty_some_step emptyObs hEmpty seed 2 9 (by decide) m3 prev3 r3 allM sigs
-      hPrev3 rfl hE3 hRng3 hRP3 hRZ3 hT3 hM3W res3.1 m4 rfl rfl
-  have hTrk4 : m4.planner.track = .idle :=
-    step_track_exec_to_idle m3 opt2 hTrk3 emptyObs r3 allM sigs
+      hPrev3 rfl hE3 hRng3 hRP3 hRZ3 hT3 hM3W a3 m4 hA3 hM4
+  have hTrk4 : m4.planner.track = .idle := by
+    rw [hM4]; exact step_track_exec_to_idle m3 opt2 hTrk3 emptyObs r3 allM sigs
   set s3 : ℚ := if a2 = t2 then 1 else -1
   have hS3 : (a2 = t2 ∧ s3 = 1) ∨ (a2 ≠ t2 ∧ s3 = -1) := by
     by_cases h : a2 = t2
@@ -427,7 +435,7 @@ theorem v2_step_regimeShiftHold_a2_a4_a6 {maxTokens : Nat}
     (project_rewardRange_num r3 (hR3Eq ▸ hR3Fin) (by rw [← hR3Eq]; linarith only [hR3Abs])).trans
       hR3Num
   let prev4 : PrevStep probeCfg :=
-    ⟨rf3, probeZeroLatent, res3.1, beh3, tgt3, v2OptionTargetProbs probeCfg allM res3.1⟩
+    ⟨rf3, probeZeroLatent, a3, beh3, tgt3, v2OptionTargetProbs probeCfg allM a3⟩
   have hSarsa4All := regimeShiftHold_sarsa_t0_to_t6 inp0 inp1 inp2 inp3 inp0 inp0
     hF0 hF1 hF2 hF3 hF0 hF0
     hR0F hR0 hR1F hR1Abs hR2F hR2Abs hR3Fin hR3Abs
@@ -436,15 +444,16 @@ theorem v2_step_regimeShiftHold_a2_a4_a6 {maxTokens : Nat}
       let w := ((m4.control.heads.get prev4.action).slots.get
         ⟨k.val, by change k.val < 17; omega⟩).weight.value
       w.Finite ∧ numerical32 w = 0 := fun k => by
-    change ((m4.control.heads.get res3.1).slots.get ⟨k.val, _⟩).weight.value.Finite ∧
-      numerical32 ((m4.control.heads.get res3.1).slots.get ⟨k.val, _⟩).weight.value = 0
+    change ((m4.control.heads.get a3).slots.get ⟨k.val, _⟩).weight.value.Finite ∧
+      numerical32 ((m4.control.heads.get a3).slots.get ⟨k.val, _⟩).weight.value = 0
     rw [hC4, hC3, hC2, hC1]
     exact hSarsa4All.1 _ (List.mem_cons_of_mem _ (List.mem_cons_of_mem _ (List.mem_cons_of_mem _
-      (List.mem_cons_of_mem _ (List.mem_cons_self ..))))) res3.1 k
+      (List.mem_cons_of_mem _ (List.mem_cons_self ..))))) a3 k
   obtain ⟨inp4, rf4, beh4, tgt4, trEv4, hF4, hR4Eq, hC5, hE5, hRng5, hRP5, hRZ5, hT5, hPrev5,
     hPl5⟩ := hold_empty_some_step emptyObs hEmpty seed 3 12 (by decide) m4 prev4 Binary32.zero
-      allM sigs hPrev4 rfl hE4 hRng4 hRP4 hRZ4 hT4 hM4W a4 m5 rfl rfl
-  obtain ⟨opt4, hTrk5⟩ := step_track_idle_to_exec m4 hTrk4 emptyObs Binary32.zero allM sigs
+      allM sigs hPrev4 rfl hE4 hRng4 hRP4 hRZ4 hT4 hM4W a4 m5 hA4 hM5
+  obtain ⟨opt4, hTrk5'⟩ := step_track_idle_to_exec m4 hTrk4 emptyObs Binary32.zero allM sigs
+  have hTrk5 : m5.planner.track = .executing opt4.val := by rw [hM5]; exact hTrk5'
   have hR4Fin : inp4.reward.Finite := by rw [hR4Eq]; exact binary32_zero_finite
   have hR4Abs : |numerical32 inp4.reward| ≤ 0 := by
     rw [hR4Eq, binary32_zero_numerical, abs_zero]
@@ -466,9 +475,9 @@ theorem v2_step_regimeShiftHold_a2_a4_a6 {maxTokens : Nat}
       (List.mem_cons_of_mem _ (List.mem_cons_of_mem _ (List.mem_cons_self ..)))))) a4 k
   obtain ⟨inp5, _, _, _, trEv5, hF5, hR5Eq, hC6, hE6, hRng6, _, _, _, _, hPl6⟩ :=
     hold_empty_some_step emptyObs hEmpty seed 4 15 (by decide) m5 prev5 r5 allM sigs
-      hPrev5 rfl hE5 hRng5 hRP5 hRZ5 hT5 hM5W res5.1 m6 rfl rfl
-  have hTrk6 : m6.planner.track = .idle :=
-    step_track_exec_to_idle m5 opt4 hTrk5 emptyObs r5 allM sigs
+      hPrev5 rfl hE5 hRng5 hRP5 hRZ5 hT5 hM5W a5 m6 hA5 hM6
+  have hTrk6 : m6.planner.track = .idle := by
+    rw [hM6]; exact step_track_exec_to_idle m5 opt4 hTrk5 emptyObs r5 allM sigs
   have hR5Fin : inp5.reward.Finite := by
     rw [hR5Eq]; dsimp only [r5]; split_ifs <;> [exact b32_inv128_finite; exact b32_negInv128_finite]
   have hR5Abs : |numerical32 inp5.reward| ≤ 1 / 128 := by
@@ -503,7 +512,7 @@ theorem v2_step_regimeShiftHold_a2_a4_a6 {maxTokens : Nat}
   have hFwd4 := encodeAndForward_zeroLatent_of_emptyObs probeCfg rfl m4 hRZ4
     (trunkWeightsAndZeroTraces_zeroBias hT4) emptyObs hObsEq
   have hZ4Eq : fwd4.zLatent = probeZeroLatent := by rw [hFwd4Eq]; exact hFwd4.1
-  have hPlan46 := planner_t3_to_t6_regimeShiftHold m3.planner a0 (otherFin2 a0) a2 res3.1 a4 t2
+  have hPlan46 := planner_t3_to_t6_regimeShiftHold m3.planner a0 (otherFin2 a0) a2 a3 a4 t2
     (otherFin2_ne a0) probeZeroLatent probeZeroLatent probeZeroLatent probeZeroLatent
     probeZeroLatent probeZeroLatent fwd6.zLatent
     probeZeroLatent_zero probeZeroLatent_zero probeZeroLatent_zero probeZeroLatent_zero
@@ -533,8 +542,7 @@ theorem v2_step_regimeShiftHold_a2_a4_a6 {maxTokens : Nat}
     (by norm_num) (by norm_num) (by norm_num)
     (fun a => (hSV4 a).1) (fun a => (hSV4 a).2) hPVF4 hPVB4 hPGap4
   have hA4Eq : a4 = t2 := by
-    change res4.1 = t2
-    rw [hStepA4, hSel4Eq, hBlend4Eq, hHook4, hE4, hRng4]
+    rw [hA4, hStepA4, hSel4Eq, hBlend4Eq, hHook4, hE4, hRng4]
     exact selectMaskedAction_twoArm_gap_picks _ t2 (hBlend4.1 t2).1 (hBlend4.1 (otherFin2 t2)).1
       (hBlend4.1 t2).2 hBlend4.2 defaultSarsaConfig.initialEpsilon defaultSarsaConfig.targetEpsilon
       (Rng.advance 12 (v2SeedToRng seed))
@@ -556,12 +564,47 @@ theorem v2_step_regimeShiftHold_a2_a4_a6 {maxTokens : Nat}
     (by norm_num) (by norm_num) (by norm_num)
     (fun a => (hSV6 a).1) (fun a => (hSV6 a).2) hPVF6 hPVB6 hPGap6
   have hA6Eq : a6 = t2 := by
-    change res6.1 = t2
-    rw [hStepA6, hSel6Eq, hBlend6Eq, hHook6, hE6, hRng6]
+    rw [hA6, hStepA6, hSel6Eq, hBlend6Eq, hHook6, hE6, hRng6]
     exact selectMaskedAction_twoArm_gap_picks _ t2 (hBlend6.1 t2).1 (hBlend6.1 (otherFin2 t2)).1
       (hBlend6.1 t2).2 hBlend6.2 defaultSarsaConfig.initialEpsilon defaultSarsaConfig.targetEpsilon
       (Rng.advance 18 (v2SeedToRng seed))
       (by simpa [seedExploresAt, defaultSarsaConfig_initialEpsilon_eq] using hNo6)
   exact ⟨hA2Eq, hA4Eq, hA6Eq⟩
+
+theorem v2_step_regimeShiftHold_a2_a4_a6 {maxTokens : Nat}
+    (emptyObs : StructuredObs maxTokens 0) (hEmpty : emptyObs.tokens = [])
+    (seed : UInt64)
+    (hNo2 : seedExploresAt 2 v2SeedToRng seed = false)
+    (hNo4 : seedExploresAt 4 v2SeedToRng seed = false)
+    (hNo6 : seedExploresAt 6 v2SeedToRng seed = false)
+    (t1 t2 : Fin 2) :
+    let sigs : Vector Binary32 0 := Vector.replicate 0 Binary32.zero
+    let allM : ActionMask probeCfg.maxActions := ActionMask.all probeCfg.maxActions
+    let m0 := State.initial probeCfg seed
+    let res0 := step probeCfg m0 emptyObs Binary32.zero allM sigs
+    let a0 : Fin 2 := res0.1
+    let m1 := res0.2.1
+    let r1 := if a0 = t1 then Binary32.one else Binary32.one.negate
+    let res1 := step probeCfg m1 emptyObs r1 (singletonMask2 (otherFin2 a0)) sigs
+    let m2 := res1.2.1
+    let res2 := step probeCfg m2 emptyObs Binary32.zero allM sigs
+    let a2 : Fin 2 := res2.1
+    let m3 := res2.2.1
+    let r3 := if a2 = t2 then b32_16 else b32_neg16
+    let res3 := step probeCfg m3 emptyObs r3 allM sigs
+    let m4 := res3.2.1
+    let res4 := step probeCfg m4 emptyObs Binary32.zero allM sigs
+    let a4 : Fin 2 := res4.1
+    let m5 := res4.2.1
+    let r5 := if a4 = t2 then b32_inv128 else b32_negInv128
+    let res5 := step probeCfg m5 emptyObs r5 allM sigs
+    let m6 := res5.2.1
+    let res6 := step probeCfg m6 emptyObs Binary32.zero allM sigs
+    let a6 : Fin 2 := res6.1
+    a2 = t1 ∧ a4 = t2 ∧ a6 = t2 := by
+  intro sigs allM m0 res0 a0 m1 r1 res1 m2 res2 a2 m3 r3 res3 m4 res4 a4 m5 r5 res5 m6 res6 a6
+  exact v2_step_regimeShiftHold_a2_a4_a6_of emptyObs hEmpty seed hNo2 hNo4 hNo6 t1 t2
+    m0 rfl a0 m1 rfl rfl m2 rfl a2 m3 rfl rfl res3.1 m4 rfl rfl a4 m5 rfl rfl
+    res5.1 m6 rfl rfl a6 rfl
 
 end AcornVerif.V2.AgentV2CapacityRegimeShiftHold

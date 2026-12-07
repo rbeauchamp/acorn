@@ -1425,7 +1425,7 @@ declared deliverables are now implemented directly on executing definitions:
   (`perceivingFrozenWitness`), Fork S1 Option C reward-goal matching, and non-vacuous
   retention and re-learning, not yet `bigClass10` or a high-probability seed distribution;
   second, `tenDoorStreamTrial` and `regimeShiftStreamTrial` are companion certificates
-  rather than the #219 `ImplementationVia` view; third, on #276, executing `v2WireFactory`
+  rather than the #219 implementation projection view; third, on #276, executing `v2WireFactory`
   satisfies the beyond-capacity pigeonhole bounds, `tenDoor_capacityDependent`, `bigClass10`
   small share, and `v2ResourceBudget_admitted_scaling`, while the ~10^6-step cross-slot
   continual learners (`twoSlotLearner` on `tenDoor_stationaryBigCampaign` and uniform

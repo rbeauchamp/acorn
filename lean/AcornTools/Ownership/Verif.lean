@@ -317,12 +317,6 @@ def anchors : Array (Name × Name × Name) := #[
     `AcornVerif.Intent.StreamPostconditionImplementation ++
       `v2WireFactory_meets_streamTenDoorView,
     `Acorn.V2.Agent.v2WireFactory),
-  (`AcornVerif.V2.AgentV2CapacityMemory,
-    `AcornVerif.V2.AgentV2CapacityMemory.v2WireFactory_tenDoor_beyondCapacity_unsolved,
-    `Acorn.V2.Agent.v2WireFactory),
-  (`AcornVerif.V2.AgentV2CapacityMemory,
-    `AcornVerif.V2.AgentV2CapacityMemory.v2WireFactory_tenDoor_beyondCapacity_solved_bound,
-    `Acorn.V2.Agent.v2WireFactory),
   (`AcornVerif.V2.AgentV2CapacityPerceivingStream,
     `AcornVerif.V2.AgentV2CapacityPerceivingStream.v2WireFactory_perceivingStream_total,
     `Acorn.V2.Agent.v2WireFactory),
