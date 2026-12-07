@@ -881,68 +881,122 @@ def code1 : Fin N := ⟨1, Nat.lt_of_lt_of_le Nat.one_lt_two spec.nGeTwo⟩
 theorem code0_ne_code1 : spec.code0 ≠ spec.code1 := by
   intro h; have hv := congrArg Fin.val h; dsimp only [code0, code1] at hv; omega
 
-theorem freezes_classStreamSum_eq (slots : Nat) (rival : Kernel.Agent interface)
-    (hFroz : FreezesOnClass (campaignClass spec.worldClass length slots) rival length) :
+theorem worldStreamSum_from_slot1_eq (slots : Nat) (assignment : Fin (slots + 1) → Fin N)
+    (A : Kernel.Agent interface) :
+    worldStreamSum (campaign spec.worldClass length slots assignment)
+        (campaignStart spec.worldClass length slots assignment) spec.pay A 0
+        (2 * (slots + 1) * (length + 1)) =
+      (if spec.slotHit slots A assignment 0 0 then (1 : ℚ) else 0) +
+        worldStreamSum (campaign spec.worldClass length slots assignment)
+          (campaignStart spec.worldClass length slots assignment) spec.pay A (length + 1)
+          (2 * (slots + 1) * (length + 1)) := by
+  have hLe : length + 1 ≤ 2 * (slots + 1) * (length + 1) := by
+    have h2 : 1 ≤ 2 * (slots + 1) := by omega
+    simpa only [Nat.one_mul] using Nat.mul_le_mul_right (length + 1) h2
+  have hSplit : 2 * (slots + 1) * (length + 1) =
+      (length + 1) + (2 * (slots + 1) * (length + 1) - (length + 1)) :=
+    (Nat.add_sub_cancel' hLe).symm
+  unfold worldStreamSum
+  simp only [Nat.sub_zero, Nat.zero_add]
+  conv_lhs => rw [hSplit, List.range_add, List.map_append, List.sum_append, List.map_map]
+  congr 1
+  rw [List.range_succ, List.map_append, List.sum_append, List.map_singleton, List.sum_singleton]
+  have hPrefix0 : ((List.range length).map fun offset =>
+      spec.pay (perceptAt (campaign spec.worldClass length slots assignment) A
+        (campaignStart spec.worldClass length slots assignment) offset)).sum = 0 := by
+    apply List.sum_eq_zero
+    intro x hx
+    obtain ⟨t, ht, rfl⟩ := List.mem_map.mp hx
+    have h0 := spec.campaign_slot_pay_lt slots assignment A 0 0 t (List.mem_range.mp ht)
+    simpa [campaignTime] using h0
+  rw [hPrefix0, zero_add]
+  have hEnd := spec.campaign_slot_pay_end slots assignment A 0 0
+  simpa [campaignTime] using hEnd
+
+theorem classStreamSum_all_from_slot1_eq (slots : Nat) (A : Kernel.Agent interface) :
+    classStreamSum (campaignClass spec.worldClass length slots) (allAssignments N slots)
+        spec.pay A (length + 1) (2 * (slots + 1) * (length + 1)) =
+      classStreamSum (campaignClass spec.worldClass length slots) (allAssignments N slots)
+          spec.pay A 0 (2 * (slots + 1) * (length + 1)) -
+        ((N : ℚ) ^ slots) := by
+  have hToList : ∀ fromStep,
+      classStreamSum (campaignClass spec.worldClass length slots) (allAssignments N slots)
+          spec.pay A fromStep (2 * (slots + 1) * (length + 1)) =
+        ∑ f : Fin (slots + 1) → Fin N,
+          worldStreamSum (campaign spec.worldClass length slots f)
+            (campaignStart spec.worldClass length slots f) spec.pay A fromStep
+            (2 * (slots + 1) * (length + 1)) := by
+    intro fromStep
+    unfold classStreamSum allAssignments
+    change (List.map (fun f =>
+        worldStreamSum (campaign spec.worldClass length slots f)
+          (campaignStart spec.worldClass length slots f) spec.pay A fromStep
+          (2 * (slots + 1) * (length + 1)))
+        (Finset.univ : Finset (Fin (slots + 1) → Fin N)).toList).sum = _
+    rw [← Multiset.sum_coe, ← Multiset.map_coe, Finset.coe_toList]
+    rfl
+  rw [hToList (length + 1), hToList 0]
+  have hSumSplit : (∑ f : Fin (slots + 1) → Fin N,
+      worldStreamSum (campaign spec.worldClass length slots f)
+        (campaignStart spec.worldClass length slots f) spec.pay A 0
+        (2 * (slots + 1) * (length + 1))) =
+      (∑ f : Fin (slots + 1) → Fin N,
+        if spec.slotHit slots A f 0 0 then (1 : ℚ) else 0) +
+      (∑ f : Fin (slots + 1) → Fin N,
+        worldStreamSum (campaign spec.worldClass length slots f)
+          (campaignStart spec.worldClass length slots f) spec.pay A (length + 1)
+          (2 * (slots + 1) * (length + 1))) := by
+    rw [← Finset.sum_add_distrib]
+    exact Finset.sum_congr rfl fun f _ => spec.worldStreamSum_from_slot1_eq slots f A
+  have hSlot0 : (∑ f : Fin (slots + 1) → Fin N,
+      if spec.slotHit slots A f 0 0 then (1 : ℚ) else 0) = ((N : ℚ) ^ slots) := by
+    let c0 : Fin N := spec.codeOf (stateAt spec.refWorld (A.resume A.initial) spec.start length)
+    have hCode0 : ∀ f : Fin (slots + 1) → Fin N, spec.slotCode slots A f 0 0 = c0 := by
+      intro f
+      rw [spec.slotCode_eq_ref]
+      simp [campaignTime, memoryAt, loop, c0]
+    have hCardRest : Fintype.card ({j : Fin (slots + 1) // j ≠ 0} → Fin N) = N ^ slots := by
+      rw [Fintype.card_fun, Fintype.card_fin, Fintype.card_subtype_compl, Fintype.card_fin]
+      have hOne : Fintype.card {j : Fin (slots + 1) // j = 0} = 1 := Fintype.card_unique
+      rw [hOne]; simp
+    rw [Fintype.sum_equiv (slotSplitEquiv N slots 0) _
+      (fun p => if spec.slotHit slots A ((slotSplitEquiv N slots 0).symm p) 0 0
+        then (1 : ℚ) else 0)
+      (fun f => by simp), Fintype.sum_prod_type_right]
+    have hInner : ∀ rest : {j : Fin (slots + 1) // j ≠ 0} → Fin N,
+        (∑ x : Fin N,
+          if spec.slotHit slots A ((slotSplitEquiv N slots 0).symm (x, rest)) 0 0
+            then (1 : ℚ) else 0) = 1 := by
+      intro rest
+      have hTerm : ∀ x : Fin N,
+          (if spec.slotHit slots A ((slotSplitEquiv N slots 0).symm (x, rest)) 0 0
+              then (1 : ℚ) else 0) =
+            if decide (c0 = x) then (1 : ℚ) else 0 := by
+        intro x
+        unfold slotHit
+        rw [hCode0]
+        have hS : (slotSplitEquiv N slots 0).symm (x, rest) 0 = x := by simp [slotSplitEquiv]
+        rw [hS]
+      rw [Finset.sum_congr rfl fun x _ => hTerm x]
+      exact sum_fin_indicator_eq_one c0
+    rw [Finset.sum_congr rfl fun rest _ => hInner rest, Finset.sum_const, Finset.card_univ,
+      hCardRest, nsmul_eq_mul, mul_one]
+    norm_cast
+  rw [hSumSplit, hSlot0]
+  ring
+
+theorem experienceFree_classStreamSum_eq (slots : Nat) (rival : Kernel.Agent interface)
+    (hFree : ExperienceFree rival) :
     classStreamSum (campaignClass spec.worldClass length slots) (allAssignments N slots)
         spec.pay rival 0 (2 * (slots + 1) * (length + 1)) =
       2 * ((slots + 1 : Nat) : ℚ) * ((N : ℚ) ^ slots) := by
   let f0 : Fin (slots + 1) → Fin N := fun _ => spec.code0
-  obtain ⟨adv, law0⟩ := hFroz f0
-  have hMemCut : ∀ f : Fin (slots + 1) → Fin N,
-      memoryAt (campaign spec.worldClass length slots f) rival
-          (campaignStart spec.worldClass length slots f) length =
-        memoryAt (campaign spec.worldClass length slots f0) rival
-          (campaignStart spec.worldClass length slots f0) length := by
-    intro f
-    unfold memoryAt
-    have hL1 := campaign_loop (family := spec.worldClass) (assignment := f) (length := length)
-      rival 0 length le_rfl
-    have hL2 := campaign_loop (family := spec.worldClass) (assignment := f0) (length := length)
-      rival 0 length le_rfl
-    change (loop (campaign spec.worldClass length slots f) rival
-        (slotStart spec.worldClass length slots f 0) length).2 =
-      (loop (campaign spec.worldClass length slots f0) rival
-        (slotStart spec.worldClass length slots f0 0) length).2
-    rw [hL1, hL2, spec.member_loop_eq_ref_le (f 0) rival length le_rfl,
-      spec.member_loop_eq_ref_le (f0 0) rival length le_rfl]
-  have hMemGe : ∀ (f : Fin (slots + 1) → Fin N) (t : Nat), length ≤ t →
-      memoryAt (campaign spec.worldClass length slots f) rival
-          (campaignStart spec.worldClass length slots f) t =
-        memoryAt (campaign spec.worldClass length slots f0) rival
-          (campaignStart spec.worldClass length slots f0) t := by
-    intro f t ht
-    have hSplit : t = length + (t - length) := (Nat.add_sub_cancel' ht).symm
-    have hLawF : ∀ (later : Nat) (p : Percept interface),
-        (rival.act (advanced adv (memoryAt (campaign spec.worldClass length slots f) rival
-            (campaignStart spec.worldClass length slots f) length) later) p).2 =
-          adv (advanced adv (memoryAt (campaign spec.worldClass length slots f) rival
-            (campaignStart spec.worldClass length slots f) length) later) := by
-      rw [hMemCut f]; exact law0
-    have h1 := (memoryAt_add (campaign spec.worldClass length slots f) rival
-      (campaignStart spec.worldClass length slots f) length (t - length)).trans
-      (FreezesFrom.memoryAt_eq hLawF _ _ (t - length))
-    have h2 := (memoryAt_add (campaign spec.worldClass length slots f0) rival
-      (campaignStart spec.worldClass length slots f0) length (t - length)).trans
-      (FreezesFrom.memoryAt_eq law0 _ _ (t - length))
-    rw [hSplit]
-    exact h1.trans ((congrArg (fun m => advanced adv m (t - length)) (hMemCut f)).trans h2.symm)
+  obtain ⟨adv, law⟩ := hFree
   have hCodeConst : ∀ (f : Fin (slots + 1) → Fin N) (c : Nat) (s : Fin (slots + 1)),
       spec.slotCode slots rival f c s = spec.slotCode slots rival f0 c s := by
     intro f c s
     apply spec.slotCode_eq_of_mem_eq slots rival f f0 c s
-    by_cases hZero : campaignTime length slots c s = 0
-    · rw [hZero]; rfl
-    · have hGe : length ≤ campaignTime length slots c s := by
-        unfold campaignTime at hZero ⊢
-        have hPos : 1 ≤ c * (slots + 1) + s.val := by
-          by_contra h0
-          have hEq0 : c * (slots + 1) + s.val = 0 := by omega
-          rw [hEq0, Nat.zero_mul] at hZero
-          exact hZero rfl
-        have h1 : 1 * (length + 1) ≤ (c * (slots + 1) + s.val) * (length + 1) :=
-          Nat.mul_le_mul_right (length + 1) hPos
-        omega
-      exact hMemGe f (campaignTime length slots c s) hGe
+    rw [experienceFree_memoryAt law, experienceFree_memoryAt law]
   rw [spec.classStreamSum_all_eq_sum]
   have hCardRest : ∀ s : Fin (slots + 1),
       Fintype.card ({j : Fin (slots + 1) // j ≠ s} → Fin N) = N ^ slots := fun s => by
@@ -986,6 +1040,239 @@ theorem freezes_classStreamSum_eq (slots : Nat) (rival : Kernel.Agent interface)
     norm_cast
   rw [Finset.sum_congr rfl fun s _ => hPerSlot s, Finset.sum_const, Finset.card_univ,
     Fintype.card_fin, nsmul_eq_mul]
+  ring
+
+theorem freezes_after_slot0_classStreamSum_le (slots : Nat) (rival : Kernel.Agent interface)
+    (hFroz : FreezesOnClass (campaignClass spec.worldClass length slots) rival (length + 1)) :
+    classStreamSum (campaignClass spec.worldClass length slots) (allAssignments N slots)
+        spec.pay rival 0 (2 * (slots + 1) * (length + 1)) ≤
+      (2 * ((slots + 1 : Nat) : ℚ) + 1) * ((N : ℚ) ^ slots) := by
+  let c0 : Fin N :=
+    spec.codeOf (stateAt spec.refWorld (rival.resume rival.initial) spec.start length)
+  let fHit : Fin (slots + 1) → Fin N := fun _ => c0
+  let fMiss : Fin (slots + 1) → Fin N := fun _ => spec.nextFinN c0
+  obtain ⟨advH, lawH⟩ := hFroz fHit
+  obtain ⟨advM, lawM⟩ := hFroz fMiss
+  have hMem1Eq : ∀ f : Fin (slots + 1) → Fin N,
+      memoryAt (campaign spec.worldClass length slots f) rival
+          (campaignStart spec.worldClass length slots f) (length + 1) =
+        visitEnd rival spec.worldClass rival.initial (f 0) length := by
+    intro f
+    have hRet := congrArg Prod.snd (campaign_return (family := spec.worldClass) (assignment := f)
+      (length := length) rival 0 rival.initial)
+    exact hRet
+  have hMemCut : ∀ f : Fin (slots + 1) → Fin N,
+      memoryAt (campaign spec.worldClass length slots f) rival
+          (campaignStart spec.worldClass length slots f) (length + 1) =
+        if f 0 = c0 then
+          memoryAt (campaign spec.worldClass length slots fHit) rival
+            (campaignStart spec.worldClass length slots fHit) (length + 1)
+        else
+          memoryAt (campaign spec.worldClass length slots fMiss) rival
+            (campaignStart spec.worldClass length slots fMiss) (length + 1) := by
+    intro f
+    rw [hMem1Eq f, hMem1Eq fHit, hMem1Eq fMiss]
+    by_cases hEq : f 0 = c0
+    · rw [ite_eq_left hEq, hEq]
+    · rw [ite_eq_right hEq]
+      apply spec.visitEnd_eq_of_same_hit
+      have hNe1 : c0 ≠ f 0 := fun h => hEq h.symm
+      have hNe2 : c0 ≠ spec.nextFinN c0 := (spec.nextFinN_ne c0).symm
+      change decide (c0 = f 0) = decide (c0 = spec.nextFinN c0)
+      rw [decide_eq_false hNe1, decide_eq_false hNe2]
+  have hMemGe : ∀ (f : Fin (slots + 1) → Fin N) (t : Nat), length + 1 ≤ t →
+      memoryAt (campaign spec.worldClass length slots f) rival
+          (campaignStart spec.worldClass length slots f) t =
+        if f 0 = c0 then
+          memoryAt (campaign spec.worldClass length slots fHit) rival
+            (campaignStart spec.worldClass length slots fHit) t
+        else
+          memoryAt (campaign spec.worldClass length slots fMiss) rival
+            (campaignStart spec.worldClass length slots fMiss) t := by
+    intro f t ht
+    have hSplit : t = (length + 1) + (t - (length + 1)) := (Nat.add_sub_cancel' ht).symm
+    by_cases hEq : f 0 = c0
+    · rw [ite_eq_left hEq]
+      have hCut := (hMemCut f).trans (ite_eq_left hEq)
+      have hLawF : ∀ (later : Nat) (p : Percept interface),
+          (rival.act (advanced advH (memoryAt (campaign spec.worldClass length slots f) rival
+              (campaignStart spec.worldClass length slots f) (length + 1)) later) p).2 =
+            advH (advanced advH (memoryAt (campaign spec.worldClass length slots f) rival
+              (campaignStart spec.worldClass length slots f) (length + 1)) later) := by
+        rw [hCut]; exact lawH
+      have h1 := (memoryAt_add (campaign spec.worldClass length slots f) rival
+        (campaignStart spec.worldClass length slots f) (length + 1) (t - (length + 1))).trans
+        (FreezesFrom.memoryAt_eq hLawF _ _ (t - (length + 1)))
+      have h2 := (memoryAt_add (campaign spec.worldClass length slots fHit) rival
+        (campaignStart spec.worldClass length slots fHit) (length + 1) (t - (length + 1))).trans
+        (FreezesFrom.memoryAt_eq lawH _ _ (t - (length + 1)))
+      rw [hSplit]
+      exact h1.trans ((congrArg (fun m => advanced advH m (t - (length + 1))) hCut).trans h2.symm)
+    · rw [ite_eq_right hEq]
+      have hCut := (hMemCut f).trans (ite_eq_right hEq)
+      have hLawF : ∀ (later : Nat) (p : Percept interface),
+          (rival.act (advanced advM (memoryAt (campaign spec.worldClass length slots f) rival
+              (campaignStart spec.worldClass length slots f) (length + 1)) later) p).2 =
+            advM (advanced advM (memoryAt (campaign spec.worldClass length slots f) rival
+              (campaignStart spec.worldClass length slots f) (length + 1)) later) := by
+        rw [hCut]; exact lawM
+      have h1 := (memoryAt_add (campaign spec.worldClass length slots f) rival
+        (campaignStart spec.worldClass length slots f) (length + 1) (t - (length + 1))).trans
+        (FreezesFrom.memoryAt_eq hLawF _ _ (t - (length + 1)))
+      have h2 := (memoryAt_add (campaign spec.worldClass length slots fMiss) rival
+        (campaignStart spec.worldClass length slots fMiss) (length + 1) (t - (length + 1))).trans
+        (FreezesFrom.memoryAt_eq lawM _ _ (t - (length + 1)))
+      rw [hSplit]
+      exact h1.trans ((congrArg (fun m => advanced advM m (t - (length + 1))) hCut).trans h2.symm)
+  have hCodeLater : ∀ (f : Fin (slots + 1) → Fin N) (c : Nat) (s : Fin (slots + 1)),
+      (c ≠ 0 ∨ s ≠ 0) →
+      spec.slotCode slots rival f c s =
+        if f 0 = c0 then spec.slotCode slots rival fHit c s
+        else spec.slotCode slots rival fMiss c s := by
+    intro f c s hPos
+    have hGe : length + 1 ≤ campaignTime length slots c s := by
+      unfold campaignTime
+      have hP : 1 ≤ c * (slots + 1) + s.val := by
+        rcases hPos with hc | hs
+        · have h1 : 1 * (slots + 1) ≤ c * (slots + 1) :=
+            Nat.mul_le_mul_right _ (Nat.pos_of_ne_zero hc)
+          omega
+        · have h1 : s.val ≠ 0 := fun hv => hs (Fin.ext hv)
+          omega
+      simpa only [Nat.one_mul] using Nat.mul_le_mul_right (length + 1) hP
+    by_cases hEq : f 0 = c0
+    · rw [ite_eq_left hEq]
+      exact spec.slotCode_eq_of_mem_eq slots rival f fHit c s
+        ((hMemGe f _ hGe).trans (ite_eq_left hEq))
+    · rw [ite_eq_right hEq]
+      exact spec.slotCode_eq_of_mem_eq slots rival f fMiss c s
+        ((hMemGe f _ hGe).trans (ite_eq_right hEq))
+  have hCode00 : ∀ f : Fin (slots + 1) → Fin N, spec.slotCode slots rival f 0 0 = c0 := by
+    intro f; rw [spec.slotCode_eq_ref]; simp [campaignTime, memoryAt, loop, c0]
+  rw [spec.classStreamSum_all_eq_sum]
+  have hCardRest : ∀ s : Fin (slots + 1),
+      Fintype.card ({j : Fin (slots + 1) // j ≠ s} → Fin N) = N ^ slots := fun s => by
+    rw [Fintype.card_fun, Fintype.card_fin, Fintype.card_subtype_compl, Fintype.card_fin]
+    have hOne : Fintype.card {j : Fin (slots + 1) // j = s} = 1 := Fintype.card_unique
+    rw [hOne]; simp
+  have hPerSlot : ∀ s : Fin (slots + 1),
+      (∑ f : Fin (slots + 1) → Fin N,
+        ((if spec.slotHit slots rival f 0 s then (1 : ℚ) else 0) +
+          (if spec.slotHit slots rival f 1 s then (1 : ℚ) else 0))) ≤
+        (if s = 0 then (3 : ℚ) else 2) * ((N : ℚ) ^ slots) := by
+    intro s
+    rw [Fintype.sum_equiv (slotSplitEquiv N slots s) _ (fun p =>
+      (if spec.slotHit slots rival ((slotSplitEquiv N slots s).symm p) 0 s then (1 : ℚ) else 0) +
+        (if spec.slotHit slots rival ((slotSplitEquiv N slots s).symm p) 1 s then (1 : ℚ) else 0))
+      (fun f => by simp), Fintype.sum_prod_type_right]
+    have hInner : ∀ rest : {j : Fin (slots + 1) // j ≠ s} → Fin N,
+        (∑ x : Fin N,
+          ((if spec.slotHit slots rival ((slotSplitEquiv N slots s).symm (x, rest)) 0 s
+              then (1 : ℚ) else 0) +
+            (if spec.slotHit slots rival ((slotSplitEquiv N slots s).symm (x, rest)) 1 s
+              then (1 : ℚ) else 0))) ≤
+          if s = 0 then (3 : ℚ) else 2 := by
+      intro rest
+      by_cases hs : s = 0
+      · subst hs
+        rw [ite_eq_left rfl]
+        let cM := spec.slotCode slots rival fMiss 1 0
+        have hTerm : ∀ x : Fin N,
+            ((if spec.slotHit slots rival ((slotSplitEquiv N slots 0).symm (x, rest)) 0 0
+                then (1 : ℚ) else 0) +
+              (if spec.slotHit slots rival ((slotSplitEquiv N slots 0).symm (x, rest)) 1 0
+                then (1 : ℚ) else 0)) ≤
+              (if decide (c0 = x) then (1 : ℚ) else 0) +
+                ((if decide (c0 = x) then (1 : ℚ) else 0) +
+                  (if decide (cM = x) then (1 : ℚ) else 0)) := by
+          intro x
+          unfold slotHit
+          rw [hCode00, hCodeLater _ 1 0 (Or.inl Nat.one_ne_zero)]
+          have hS : (slotSplitEquiv N slots 0).symm (x, rest) 0 = x := by simp [slotSplitEquiv]
+          rw [hS]
+          by_cases hx : x = c0
+          · rw [hx, ite_eq_left rfl, decide_eq_true rfl]
+            simp only [↓reduceIte]
+            have hInd : (if decide (spec.slotCode slots rival fHit 1 0 = c0)
+                then (1 : ℚ) else 0) ≤ 1 := by split_ifs <;> norm_num
+            have hNN : (0 : ℚ) ≤ if decide (cM = c0) then 1 else 0 := by
+              split_ifs <;> norm_num
+            linarith
+          · rw [ite_eq_right hx]
+            have hNe : c0 ≠ x := fun h => hx h.symm
+            rw [decide_eq_false hNe]
+            simp only [Bool.false_eq_true, ↓reduceIte, zero_add]
+            exact le_rfl
+        have hSum := Finset.sum_le_sum fun x (_ : x ∈ Finset.univ) => hTerm x
+        have hRhs : (∑ x : Fin N,
+            ((if decide (c0 = x) then (1 : ℚ) else 0) +
+              ((if decide (c0 = x) then (1 : ℚ) else 0) +
+                (if decide (cM = x) then (1 : ℚ) else 0)))) = 3 := by
+          rw [Finset.sum_add_distrib, Finset.sum_add_distrib,
+            sum_fin_indicator_eq_one c0, sum_fin_indicator_eq_one cM]
+          norm_num
+        exact hSum.trans (le_of_eq hRhs)
+      · rw [ite_eq_right hs]
+        have h0Ne : (0 : Fin (slots + 1)) ≠ s := fun h => hs h.symm
+        let r0 : Fin N := rest ⟨0, h0Ne⟩
+        let k0 : Fin N :=
+          if r0 = c0 then spec.slotCode slots rival fHit 0 s
+          else spec.slotCode slots rival fMiss 0 s
+        let k1 : Fin N :=
+          if r0 = c0 then spec.slotCode slots rival fHit 1 s
+          else spec.slotCode slots rival fMiss 1 s
+        have hTerm : ∀ x : Fin N,
+            ((if spec.slotHit slots rival ((slotSplitEquiv N slots s).symm (x, rest)) 0 s
+                then (1 : ℚ) else 0) +
+              (if spec.slotHit slots rival ((slotSplitEquiv N slots s).symm (x, rest)) 1 s
+                then (1 : ℚ) else 0)) =
+              (if decide (k0 = x) then (1 : ℚ) else 0) +
+                (if decide (k1 = x) then (1 : ℚ) else 0) := by
+          intro x
+          unfold slotHit
+          rw [hCodeLater _ 0 s (Or.inr hs), hCodeLater _ 1 s (Or.inl Nat.one_ne_zero)]
+          have hS : (slotSplitEquiv N slots s).symm (x, rest) s = x := by simp [slotSplitEquiv]
+          have h0 : (slotSplitEquiv N slots s).symm (x, rest) 0 = r0 := by
+            simp [slotSplitEquiv, h0Ne, r0]
+          rw [hS, h0]
+        rw [Finset.sum_congr rfl fun x _ => hTerm x, Finset.sum_add_distrib,
+          sum_fin_indicator_eq_one k0, sum_fin_indicator_eq_one k1]
+        norm_num
+    have hOuter := Finset.sum_le_sum fun rest (_ : rest ∈ Finset.univ) => hInner rest
+    rw [Finset.sum_const, Finset.card_univ, hCardRest s, nsmul_eq_mul, mul_comm] at hOuter
+    exact_mod_cast hOuter
+  have hAll := Finset.sum_le_sum fun s (_ : s ∈ Finset.univ) => hPerSlot s
+  rw [← Finset.sum_mul] at hAll
+  have hSumCoeff : (∑ s : Fin (slots + 1), if s = 0 then (3 : ℚ) else 2) =
+      2 * ((slots + 1 : Nat) : ℚ) + 1 := by
+    rw [← Finset.add_sum_erase Finset.univ _ (Finset.mem_univ (0 : Fin (slots + 1))),
+      ite_eq_left rfl]
+    have hRest : (∑ s ∈ Finset.univ.erase (0 : Fin (slots + 1)),
+        if s = 0 then (3 : ℚ) else 2) = 2 * (slots : ℚ) := by
+      rw [Finset.sum_congr rfl fun s hs => ite_eq_right (Finset.mem_erase.mp hs).1,
+        Finset.sum_const, Finset.card_erase_of_mem (Finset.mem_univ _), Finset.card_univ,
+        Fintype.card_fin, Nat.add_sub_cancel, nsmul_eq_mul, mul_comm]
+    rw [hRest, Nat.cast_add, Nat.cast_one]; ring
+  rw [hSumCoeff] at hAll
+  exact hAll
+
+theorem freezes_after_slot0_classStreamSum_from_slot1_le (slots : Nat)
+    (rival : Kernel.Agent interface)
+    (hFroz : FreezesOnClass (campaignClass spec.worldClass length slots) rival (length + 1)) :
+    classStreamSum (campaignClass spec.worldClass length slots) (allAssignments N slots)
+        spec.pay rival (length + 1) (2 * (slots + 1) * (length + 1)) ≤
+      2 * ((slots + 1 : Nat) : ℚ) * ((N : ℚ) ^ slots) := by
+  rw [spec.classStreamSum_all_from_slot1_eq slots rival]
+  have hLe := spec.freezes_after_slot0_classStreamSum_le slots rival hFroz
+  linarith
+
+theorem experienceFree_classStreamSum_from_slot1_eq (slots : Nat)
+    (rival : Kernel.Agent interface) (hFree : ExperienceFree rival) :
+    classStreamSum (campaignClass spec.worldClass length slots) (allAssignments N slots)
+        spec.pay rival (length + 1) (2 * (slots + 1) * (length + 1)) =
+      (2 * ((slots + 1 : Nat) : ℚ) - 1) * ((N : ℚ) ^ slots) := by
+  rw [spec.classStreamSum_all_from_slot1_eq slots rival,
+    spec.experienceFree_classStreamSum_eq slots rival hFree]
   ring
 
 

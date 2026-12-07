@@ -18,18 +18,6 @@ open AcornVerif.V2.AgentV2Frame2 AcornVerif.V2.AgentV2Frame2Float
 open AcornVerif.V2.AgentV2CapacityMemory
 open Float.Model (Format)
 
-def tenDoorEmptyObs : StructuredObs 0 0 where
-  tokens := []
-  tokensBounded := Nat.zero_le 0
-  scalars := Vector.replicate 0 ⟨Binary32.zero, by decide⟩
-  scalarMask := Vector.replicate 0 false
-
-def tenDoorPolyPercept (reward : Binary32) : PolyPercept tenDoorPolyInterface where
-  obs := tenDoorEmptyObs
-  available := ActionMask.all tenDoorPolyInterface.maxActions
-  reward := reward
-  signals := Vector.replicate 0 Binary32.zero
-
 theorem q_nat_le10 (a b : Nat) (h : Nat.ble a b = true) : (a : ℚ) ≤ (b : ℚ) :=
   Nat.cast_le.mpr (Nat.le_of_ble_eq_true h)
 

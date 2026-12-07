@@ -102,9 +102,20 @@ theorem v2State_streamMemoryWithin {Obs Act : Type} (cfg : AgentConfig)
 def v2StepWorkBound (w : WireInterface) : Nat :=
   (v2WireFactory.envelope w).maxStepWorkUnits.toNat
 
+theorem v2StepWorkBound_ge (w : WireInterface) : 4096 ≤ v2StepWorkBound w := by
+  unfold v2StepWorkBound
+  rw [v2Envelope_maxStepWorkUnits_eq w]
+  unfold v2StepUnitWorkBound
+  omega
+
+theorem v2StateBits_lt_pow36 (cfg : AgentConfig) : v2StateBits cfg + 1 < 2 ^ 36 := by
+  have hMax := stateMaxBytes_lt_pow32 cfg
+  unfold v2StateBits v2StateMaxBytes
+  omega
+
 def v2ResourceBudget (w : WireInterface) : ResourceBudget where
   mutableBits := v2StateBits (AgentConfig.forWire w)
-  staticBits := 1
+  staticBits := 80
   workPerStep := v2StepWorkBound w
 
 def tenDoorPolyInterface : PolyInterface :=
