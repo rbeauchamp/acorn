@@ -14,11 +14,11 @@ def acornCoreRunsDay : Runs dayDeliverable where
 def acornCoreRunsHash : Runs hashDeliverable where
   executable := `«acorn-core»
 
-def acornCoreRunsWorldInterface : Runs worldInterfaceDeliverable where
-  executable := `«acorn-core»
+def wireAgentRunsWorldInterface : Runs worldInterfaceDeliverable where
+  executable := `«wire-agent»
 
-def acornCoreRunsOneStream : Runs oneStreamDeliverable where
-  executable := `«acorn-core»
+def wireAgentRunsOneStream : Runs oneStreamDeliverable where
+  executable := `«wire-agent»
 
 def acornCoreRunsBigClass10 : Runs bigClass10Deliverable where
   executable := `«acorn-core»

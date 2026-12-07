@@ -298,7 +298,13 @@ def anchors : Array (Name × Name × Name) := #[
     `Acorn.V2.Agent.encodeState),
   (`AcornVerif.Targets.AgentV2Certificates,
     `AcornVerif.Targets.AgentV2Certificates.agentV2_mission_linked,
-    `Acorn.V2.Agent.decodeState)
+    `Acorn.V2.Agent.decodeState),
+  (`AcornVerif.Intent.WorldInterfaceImplementation,
+    `AcornVerif.Intent.WorldInterfaceImplementation.v2WireFactory_meets_worldInterface,
+    `Acorn.V2.Agent.v2WireFactory),
+  (`AcornVerif.Intent.OneStreamImplementation,
+    `AcornVerif.Intent.OneStreamImplementation.v2WireFactory_meets_oneStream,
+    `Acorn.V2.Agent.v2WireFactory)
 ]
 
 end AcornOwnership.Verif
