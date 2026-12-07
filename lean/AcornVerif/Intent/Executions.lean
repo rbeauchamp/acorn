@@ -23,8 +23,8 @@ def wireAgentRunsOneStream : Runs oneStreamDeliverable where
 def acornCoreRunsBigClass10 : Runs bigClass10Deliverable where
   executable := `«acorn-core»
 
-def acornCoreRunsStreamPostcondition : Runs streamPostconditionDeliverable where
-  executable := `«acorn-core»
+def wireAgentRunsStreamPostcondition : Runs streamPostconditionDeliverable where
+  executable := `«wire-agent»
 
 def wireAgentRunsFrame2 : Runs frame2Deliverable where
   executable := `«wire-agent»

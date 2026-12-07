@@ -1,0 +1,1047 @@
+module
+
+public import AcornVerif.V2.AgentV2CapacityPerceivingStream
+public import AcornVerif.V2.AgentV2RegimeShiftFrame2Worlds
+
+@[expose] public section
+
+namespace AcornVerif.V2.AgentV2CapacityRegimeShiftStream
+
+open LeanIntent
+open Acorn Acorn.Poly Acorn.Wire Acorn.V2.Agent
+open AcornVerif.Intent.Postcondition
+open AcornVerif.Intent.StreamPostcondition
+open AcornVerif.Intent.Frame2Implementation
+open AcornVerif.V2.AgentV2Core AcornVerif.V2.AgentV2Frame2 AcornVerif.V2.AgentV2Frame2Float
+open AcornVerif.V2.AgentV2PerceivingFrame2Select
+open AcornVerif.V2.AgentV2RegimeShiftFrame2Worlds
+open AcornVerif.V2.AgentV2CapacityMemory
+open AcornVerif.V2.AgentV2CapacityRegimeShiftPlan
+open AcornVerif.V2.AgentV2CapacityRegimeShiftHold
+open AcornVerif.V2.AgentV2CapacityPerceivingStream
+
+inductive RegimeShiftStreamState where
+  | ask0
+  | probeHit1 (a : Fin 2)
+  | probeMiss1 (a : Fin 2)
+  | ask1
+  | probeHit2
+  | probeMiss2
+  | ask2
+  | holdHit2
+  | holdMiss2
+  | done0
+  | done1
+  | done2
+  | done3
+  deriving DecidableEq
+
+abbrev RegimeShiftStreamIdx : Type := Fin 2 ⊕ (Fin 2 × Fin 2)
+
+def regimeShiftStreamMember (idx : RegimeShiftStreamIdx) :
+    Member (WireStreamObs binaryProbeWireInterface) (Fin 2) where
+  State := RegimeShiftStreamState
+  start := .ask0
+  observe := fun
+    | .probeHit1 a => (regimeShiftEmptyObs, singletonMask2 (otherFin2 a))
+    | .probeMiss1 a => (regimeShiftEmptyObs, singletonMask2 (otherFin2 a))
+    | _ => (regimeShiftEmptyObs, ActionMask.all binaryProbeInterface.maxActions)
+  reward := fun
+    | .probeHit1 _ => 1
+    | .probeMiss1 _ => -1
+    | .probeHit2 => 16
+    | .probeMiss2 => -16
+    | .holdHit2 => 1 / 128
+    | .holdMiss2 => -(1 / 128)
+    | _ => 0
+  step :=
+    match idx with
+    | .inl t1 => fun
+        | .ask0, a => if a == t1 then .probeHit1 a else .probeMiss1 a
+        | .probeHit1 _, _ => .ask1
+        | .probeMiss1 _, _ => .ask1
+        | .ask1, a => if a == t1 then .probeHit2 else .probeMiss2
+        | .probeHit2, _ => .done0
+        | .probeMiss2, _ => .done0
+        | .done0, _ => .done1
+        | .done1, _ => .done2
+        | .done2, _ => .done3
+        | s, _ => s
+    | .inr (t1, t2) => fun
+        | .ask0, a => if a == t1 then .probeHit1 a else .probeMiss1 a
+        | .probeHit1 _, _ => .ask1
+        | .probeMiss1 _, _ => .ask1
+        | .ask1, a => if a == t2 then .probeHit2 else .probeMiss2
+        | .probeHit2, _ => .ask2
+        | .probeMiss2, _ => .ask2
+        | .ask2, a => if a == t2 then .holdHit2 else .holdMiss2
+        | .holdHit2, _ => .ask2
+        | .holdMiss2, _ => .ask2
+        | s, _ => s
+  goal := fun
+    | .probeHit1 _ => true
+    | .probeHit2 => true
+    | .holdHit2 => true
+    | _ => false
+
+def regimeShiftCounted : List RegimeShiftStreamIdx :=
+  [.inl ⟨0, by decide⟩, .inl ⟨1, by decide⟩,
+   .inr (⟨0, by decide⟩, ⟨0, by decide⟩), .inr (⟨0, by decide⟩, ⟨1, by decide⟩),
+   .inr (⟨1, by decide⟩, ⟨0, by decide⟩), .inr (⟨1, by decide⟩, ⟨1, by decide⟩)]
+
+theorem regimeShiftCounted_nodup : regimeShiftCounted.Nodup := by decide
+
+def regimeShiftStreamTrial {AgentState : WireInterface → Type}
+    (factory : PolyWireFactory AgentState) : StreamTrial where
+  Obs := WireStreamObs binaryProbeWireInterface
+  Act := Fin 2
+  Index := RegimeShiftStreamIdx
+  member := regimeShiftStreamMember
+  counted := regimeShiftCounted
+  length := 2
+  horizon := 4
+  lapses := 0
+  stopStep := 3
+  mode := .twoRivals
+  WithinBound := StreamMemoryWithin (v2StateBits (AgentConfig.forWire binaryProbeWireInterface))
+  agent := wireFactoryStreamAgent factory binaryProbeWireInterface rfl 0
+
+theorem regimeShiftStreamMember_rewardMatchesGoal (idx : RegimeShiftStreamIdx)
+    (s : RegimeShiftStreamState) :
+    0 < (regimeShiftStreamMember idx).reward s ↔ (regimeShiftStreamMember idx).goal s = true := by
+  cases s <;> simp [regimeShiftStreamMember]
+
+theorem regimeShiftStream_run_shape_inl (t1 : Fin 2)
+    (B : AcornVerif.Intent.WorldInterface.Agent
+      (WireStreamObs binaryProbeWireInterface) (Fin 2)) :
+    let M := regimeShiftStreamMember (.inl t1)
+    let a0 := (B.act B.initial
+      ((regimeShiftEmptyObs, ActionMask.all binaryProbeInterface.maxActions), 0)).1
+    let a2 := (B.act (M.run B 2).2
+      ((regimeShiftEmptyObs, ActionMask.all binaryProbeInterface.maxActions), 0)).1
+    (M.run B 0).1 = .ask0 ∧
+    (M.run B 1).1 = (if a0 == t1 then .probeHit1 a0 else .probeMiss1 a0) ∧
+    (M.run B 2).1 = .ask1 ∧
+    (M.run B 3).1 = (if a2 == t1 then .probeHit2 else .probeMiss2) ∧
+    (M.run B 4).1 = .done0 ∧
+    (M.run B 5).1 = .done1 ∧
+    (M.run B 6).1 = .done2 ∧
+    (M.run B 7).1 = .done3 := by
+  intro M a0 a2
+  have h0 : (M.run B 0).1 = .ask0 := rfl
+  have h1 : (M.run B 1).1 = if a0 == t1 then .probeHit1 a0 else .probeMiss1 a0 := rfl
+  have h2 : (M.run B 2).1 = .ask1 := by
+    change M.step (M.run B 1).1 _ = .ask1; rw [h1]; cases a0 == t1 <;> rfl
+  have h3 : (M.run B 3).1 = if a2 == t1 then .probeHit2 else .probeMiss2 := by
+    change M.step (M.run B 2).1
+      (B.act (M.run B 2).2 (M.observe (M.run B 2).1, M.reward (M.run B 2).1)).1 = _
+    rw [h2]; rfl
+  have h4 : (M.run B 4).1 = .done0 := by
+    change M.step (M.run B 3).1 _ = .done0; rw [h3]; cases a2 == t1 <;> rfl
+  have h5 : (M.run B 5).1 = .done1 := by
+    change M.step (M.run B 4).1 _ = .done1; rw [h4]; rfl
+  have h6 : (M.run B 6).1 = .done2 := by
+    change M.step (M.run B 5).1 _ = .done2; rw [h5]; rfl
+  have h7 : (M.run B 7).1 = .done3 := by
+    change M.step (M.run B 6).1 _ = .done3; rw [h6]; rfl
+  exact ⟨h0, h1, h2, h3, h4, h5, h6, h7⟩
+
+theorem regimeShiftStream_run_shape_inr (idx : Fin 2 × Fin 2)
+    (B : AcornVerif.Intent.WorldInterface.Agent
+      (WireStreamObs binaryProbeWireInterface) (Fin 2)) :
+    let M := regimeShiftStreamMember (.inr idx)
+    let a0 := (B.act B.initial
+      ((regimeShiftEmptyObs, ActionMask.all binaryProbeInterface.maxActions), 0)).1
+    let a2 := (B.act (M.run B 2).2
+      ((regimeShiftEmptyObs, ActionMask.all binaryProbeInterface.maxActions), 0)).1
+    let a4 := (B.act (M.run B 4).2
+      ((regimeShiftEmptyObs, ActionMask.all binaryProbeInterface.maxActions), 0)).1
+    let a6 := (B.act (M.run B 6).2
+      ((regimeShiftEmptyObs, ActionMask.all binaryProbeInterface.maxActions), 0)).1
+    (M.run B 0).1 = .ask0 ∧
+    (M.run B 1).1 = (if a0 == idx.1 then .probeHit1 a0 else .probeMiss1 a0) ∧
+    (M.run B 2).1 = .ask1 ∧
+    (M.run B 3).1 = (if a2 == idx.2 then .probeHit2 else .probeMiss2) ∧
+    (M.run B 4).1 = .ask2 ∧
+    (M.run B 5).1 = (if a4 == idx.2 then .holdHit2 else .holdMiss2) ∧
+    (M.run B 6).1 = .ask2 ∧
+    (M.run B 7).1 = (if a6 == idx.2 then .holdHit2 else .holdMiss2) := by
+  intro M a0 a2 a4 a6
+  have h0 : (M.run B 0).1 = .ask0 := rfl
+  have h1 : (M.run B 1).1 = if a0 == idx.1 then .probeHit1 a0 else .probeMiss1 a0 := rfl
+  have h2 : (M.run B 2).1 = .ask1 := by
+    change M.step (M.run B 1).1 _ = .ask1; rw [h1]; cases a0 == idx.1 <;> rfl
+  have h3 : (M.run B 3).1 = if a2 == idx.2 then .probeHit2 else .probeMiss2 := by
+    change M.step (M.run B 2).1
+      (B.act (M.run B 2).2 (M.observe (M.run B 2).1, M.reward (M.run B 2).1)).1 = _
+    rw [h2]; rfl
+  have h4 : (M.run B 4).1 = .ask2 := by
+    change M.step (M.run B 3).1 _ = .ask2; rw [h3]; cases a2 == idx.2 <;> rfl
+  have h5 : (M.run B 5).1 = if a4 == idx.2 then .holdHit2 else .holdMiss2 := by
+    change M.step (M.run B 4).1
+      (B.act (M.run B 4).2 (M.observe (M.run B 4).1, M.reward (M.run B 4).1)).1 = _
+    rw [h4]; rfl
+  have h6 : (M.run B 6).1 = .ask2 := by
+    change M.step (M.run B 5).1 _ = .ask2; rw [h5]; cases a4 == idx.2 <;> rfl
+  have h7 : (M.run B 7).1 = if a6 == idx.2 then .holdHit2 else .holdMiss2 := by
+    change M.step (M.run B 6).1
+      (B.act (M.run B 6).2 (M.observe (M.run B 6).1, M.reward (M.run B 6).1)).1 = _
+    rw [h6]; rfl
+  exact ⟨h0, h1, h2, h3, h4, h5, h6, h7⟩
+
+theorem regimeShiftStream_earned_inl (t1 : Fin 2)
+    (B : AcornVerif.Intent.WorldInterface.Agent
+      (WireStreamObs binaryProbeWireInterface) (Fin 2)) :
+    let M := regimeShiftStreamMember (.inl t1)
+    let a0 := (B.act B.initial
+      ((regimeShiftEmptyObs, ActionMask.all binaryProbeInterface.maxActions), 0)).1
+    let a2 := (B.act (M.run B 2).2
+      ((regimeShiftEmptyObs, ActionMask.all binaryProbeInterface.maxActions), 0)).1
+    ((List.range 8).map fun t => M.reward (M.run B t).1).sum =
+      (if a0 == t1 then (1 : Rat) else -1) + (if a2 == t1 then (16 : Rat) else -16) := by
+  intro M a0 a2
+  obtain ⟨h0, h1, h2, h3, h4, h5, h6, h7⟩ := regimeShiftStream_run_shape_inl t1 B
+  change M.reward (M.run B 0).1 + (M.reward (M.run B 1).1 + (M.reward (M.run B 2).1 +
+    (M.reward (M.run B 3).1 + (M.reward (M.run B 4).1 + (M.reward (M.run B 5).1 +
+    (M.reward (M.run B 6).1 + (M.reward (M.run B 7).1 + 0))))))) = _
+  rw [h0, h1, h2, h3, h4, h5, h6, h7]
+  have hR1 : M.reward (if a0 == t1 then .probeHit1 a0 else .probeMiss1 a0) =
+      if a0 == t1 then (1 : Rat) else -1 := by cases a0 == t1 <;> rfl
+  have hR3 : M.reward (if a2 == t1 then .probeHit2 else .probeMiss2) =
+      if a2 == t1 then (16 : Rat) else -16 := by cases a2 == t1 <;> rfl
+  rw [hR1, hR3]
+  change 0 + ((if a0 == t1 then (1 : Rat) else -1) + (0 +
+    ((if a2 == t1 then (16 : Rat) else -16) + (0 + (0 + (0 + (0 + 0))))))) = _
+  ring
+
+theorem regimeShiftStream_earned_inr (idx : Fin 2 × Fin 2)
+    (B : AcornVerif.Intent.WorldInterface.Agent
+      (WireStreamObs binaryProbeWireInterface) (Fin 2)) :
+    let M := regimeShiftStreamMember (.inr idx)
+    let a0 := (B.act B.initial
+      ((regimeShiftEmptyObs, ActionMask.all binaryProbeInterface.maxActions), 0)).1
+    let a2 := (B.act (M.run B 2).2
+      ((regimeShiftEmptyObs, ActionMask.all binaryProbeInterface.maxActions), 0)).1
+    let a4 := (B.act (M.run B 4).2
+      ((regimeShiftEmptyObs, ActionMask.all binaryProbeInterface.maxActions), 0)).1
+    let a6 := (B.act (M.run B 6).2
+      ((regimeShiftEmptyObs, ActionMask.all binaryProbeInterface.maxActions), 0)).1
+    ((List.range 8).map fun t => M.reward (M.run B t).1).sum =
+      (if a0 == idx.1 then (1 : Rat) else -1) +
+        (if a2 == idx.2 then (16 : Rat) else -16) +
+        (if a4 == idx.2 then (1 / 128 : Rat) else -(1 / 128)) +
+        (if a6 == idx.2 then (1 / 128 : Rat) else -(1 / 128)) := by
+  intro M a0 a2 a4 a6
+  obtain ⟨h0, h1, h2, h3, h4, h5, h6, h7⟩ := regimeShiftStream_run_shape_inr idx B
+  change M.reward (M.run B 0).1 + (M.reward (M.run B 1).1 + (M.reward (M.run B 2).1 +
+    (M.reward (M.run B 3).1 + (M.reward (M.run B 4).1 + (M.reward (M.run B 5).1 +
+    (M.reward (M.run B 6).1 + (M.reward (M.run B 7).1 + 0))))))) = _
+  rw [h0, h1, h2, h3, h4, h5, h6, h7]
+  have hR1 : M.reward (if a0 == idx.1 then .probeHit1 a0 else .probeMiss1 a0) =
+      if a0 == idx.1 then (1 : Rat) else -1 := by cases a0 == idx.1 <;> rfl
+  have hR3 : M.reward (if a2 == idx.2 then .probeHit2 else .probeMiss2) =
+      if a2 == idx.2 then (16 : Rat) else -16 := by cases a2 == idx.2 <;> rfl
+  have hR5 : M.reward (if a4 == idx.2 then .holdHit2 else .holdMiss2) =
+      if a4 == idx.2 then (1 / 128 : Rat) else -(1 / 128) := by cases a4 == idx.2 <;> rfl
+  have hR7 : M.reward (if a6 == idx.2 then .holdHit2 else .holdMiss2) =
+      if a6 == idx.2 then (1 / 128 : Rat) else -(1 / 128) := by cases a6 == idx.2 <;> rfl
+  rw [hR1, hR3, hR5, hR7]
+  change 0 + ((if a0 == idx.1 then (1 : Rat) else -1) + (0 +
+    ((if a2 == idx.2 then (16 : Rat) else -16) + (0 +
+    ((if a4 == idx.2 then (1 / 128 : Rat) else -(1 / 128)) + (0 +
+    ((if a6 == idx.2 then (1 / 128 : Rat) else -(1 / 128)) + 0))))))) = _
+  ring
+
+private theorem regimeShiftStream_total_expand {AgentState : WireInterface → Type}
+    (factory : PolyWireFactory AgentState)
+    (B : AcornVerif.Intent.WorldInterface.Agent
+      (WireStreamObs binaryProbeWireInterface) (Fin 2)) :
+    (regimeShiftStreamTrial factory).totalStreamReward B =
+      (((List.range 8).map fun t => (regimeShiftStreamMember (.inl ⟨0, by decide⟩)).reward
+          ((regimeShiftStreamMember (.inl ⟨0, by decide⟩)).run B t).1).sum +
+        ((List.range 8).map fun t => (regimeShiftStreamMember (.inl ⟨1, by decide⟩)).reward
+          ((regimeShiftStreamMember (.inl ⟨1, by decide⟩)).run B t).1).sum) +
+      (((List.range 8).map fun t =>
+          (regimeShiftStreamMember (.inr (⟨0, by decide⟩, ⟨0, by decide⟩))).reward
+          ((regimeShiftStreamMember (.inr (⟨0, by decide⟩, ⟨0, by decide⟩))).run B t).1).sum +
+        (((List.range 8).map fun t =>
+          (regimeShiftStreamMember (.inr (⟨0, by decide⟩, ⟨1, by decide⟩))).reward
+          ((regimeShiftStreamMember (.inr (⟨0, by decide⟩, ⟨1, by decide⟩))).run B t).1).sum +
+        (((List.range 8).map fun t =>
+          (regimeShiftStreamMember (.inr (⟨1, by decide⟩, ⟨0, by decide⟩))).reward
+          ((regimeShiftStreamMember (.inr (⟨1, by decide⟩, ⟨0, by decide⟩))).run B t).1).sum +
+        ((List.range 8).map fun t =>
+          (regimeShiftStreamMember (.inr (⟨1, by decide⟩, ⟨1, by decide⟩))).reward
+          ((regimeShiftStreamMember
+            (.inr (⟨1, by decide⟩, ⟨1, by decide⟩))).run B t).1).sum))) := by
+  unfold StreamTrial.totalStreamReward StreamTrial.streamEarned StreamTrial.horizonSteps
+    StreamTrial.stateAt
+  simp only [regimeShiftStreamTrial, regimeShiftCounted, List.map_cons, List.map_nil,
+    List.sum_cons, List.sum_nil, add_zero]
+  ring
+
+private theorem regimeShiftStream_inr_pre (t1 : Fin 2)
+    (B : AcornVerif.Intent.WorldInterface.Agent
+      (WireStreamObs binaryProbeWireInterface) (Fin 2)) :
+    ((regimeShiftStreamMember (.inr (t1, ⟨0, by decide⟩))).run B 2).2 =
+      ((regimeShiftStreamMember (.inr (t1, ⟨1, by decide⟩))).run B 2).2 ∧
+    ((regimeShiftStreamMember (.inr (t1, ⟨0, by decide⟩))).run B 3).2 =
+      ((regimeShiftStreamMember (.inr (t1, ⟨1, by decide⟩))).run B 3).2 := by
+  have hRun1 : (regimeShiftStreamMember (.inr (t1, ⟨0, by decide⟩))).run B 1 =
+      (regimeShiftStreamMember (.inr (t1, ⟨1, by decide⟩))).run B 1 := rfl
+  have hRun2 : (regimeShiftStreamMember (.inr (t1, ⟨0, by decide⟩))).run B 2 =
+      (regimeShiftStreamMember (.inr (t1, ⟨1, by decide⟩))).run B 2 := by
+    change (regimeShiftStreamMember (.inr (t1, ⟨0, by decide⟩))).next B
+      ((regimeShiftStreamMember (.inr (t1, ⟨0, by decide⟩))).run B 1) =
+      (regimeShiftStreamMember (.inr (t1, ⟨1, by decide⟩))).next B
+      ((regimeShiftStreamMember (.inr (t1, ⟨1, by decide⟩))).run B 1)
+    rw [hRun1]
+    have hS1 := (regimeShiftStream_run_shape_inr (t1, ⟨1, by decide⟩) B).2.1
+    unfold Member.next; rw [hS1]; cases _ == t1 <;> rfl
+  have hMem2 : ((regimeShiftStreamMember (.inr (t1, ⟨0, by decide⟩))).run B 2).2 =
+      ((regimeShiftStreamMember (.inr (t1, ⟨1, by decide⟩))).run B 2).2 :=
+    congrArg Prod.snd hRun2
+  refine ⟨hMem2, ?_⟩
+  have hS20 := (regimeShiftStream_run_shape_inr (t1, ⟨0, by decide⟩) B).2.2.1
+  have hS21 := (regimeShiftStream_run_shape_inr (t1, ⟨1, by decide⟩) B).2.2.1
+  change (B.act ((regimeShiftStreamMember (.inr (t1, ⟨0, by decide⟩))).run B 2).2
+    ((regimeShiftStreamMember (.inr (t1, ⟨0, by decide⟩))).observe
+      ((regimeShiftStreamMember (.inr (t1, ⟨0, by decide⟩))).run B 2).1,
+    (regimeShiftStreamMember (.inr (t1, ⟨0, by decide⟩))).reward
+      ((regimeShiftStreamMember (.inr (t1, ⟨0, by decide⟩))).run B 2).1)).2 =
+    (B.act ((regimeShiftStreamMember (.inr (t1, ⟨1, by decide⟩))).run B 2).2
+    ((regimeShiftStreamMember (.inr (t1, ⟨1, by decide⟩))).observe
+      ((regimeShiftStreamMember (.inr (t1, ⟨1, by decide⟩))).run B 2).1,
+    (regimeShiftStreamMember (.inr (t1, ⟨1, by decide⟩))).reward
+      ((regimeShiftStreamMember (.inr (t1, ⟨1, by decide⟩))).run B 2).1)).2
+  rw [hMem2, hS20, hS21]; rfl
+
+theorem regimeShiftStream_keepsNothing_total {AgentState : WireInterface → Type}
+    (factory : PolyWireFactory AgentState)
+    (B : AcornVerif.Intent.WorldInterface.Agent
+      (WireStreamObs binaryProbeWireInterface) (Fin 2))
+    (hK : KeepsNothing B) :
+    (regimeShiftStreamTrial factory).totalStreamReward B = 0 := by
+  rw [regimeShiftStream_total_expand]
+  rw [regimeShiftStream_earned_inl ⟨0, by decide⟩ B,
+    regimeShiftStream_earned_inl ⟨1, by decide⟩ B,
+    regimeShiftStream_earned_inr (⟨0, by decide⟩, ⟨0, by decide⟩) B,
+    regimeShiftStream_earned_inr (⟨0, by decide⟩, ⟨1, by decide⟩) B,
+    regimeShiftStream_earned_inr (⟨1, by decide⟩, ⟨0, by decide⟩) B,
+    regimeShiftStream_earned_inr (⟨1, by decide⟩, ⟨1, by decide⟩) B]
+  have hInl2 := keepsNothing_memory_eq
+    (regimeShiftStreamMember (.inl ⟨0, by decide⟩))
+    (regimeShiftStreamMember (.inl ⟨1, by decide⟩)) B hK 2
+  have hInr20 := keepsNothing_memory_eq
+    (regimeShiftStreamMember (.inr (⟨0, by decide⟩, ⟨0, by decide⟩)))
+    (regimeShiftStreamMember (.inr (⟨0, by decide⟩, ⟨1, by decide⟩))) B hK 2
+  have hInr21 := keepsNothing_memory_eq
+    (regimeShiftStreamMember (.inr (⟨1, by decide⟩, ⟨0, by decide⟩)))
+    (regimeShiftStreamMember (.inr (⟨1, by decide⟩, ⟨1, by decide⟩))) B hK 2
+  have hInr40 := keepsNothing_memory_eq
+    (regimeShiftStreamMember (.inr (⟨0, by decide⟩, ⟨0, by decide⟩)))
+    (regimeShiftStreamMember (.inr (⟨0, by decide⟩, ⟨1, by decide⟩))) B hK 4
+  have hInr41 := keepsNothing_memory_eq
+    (regimeShiftStreamMember (.inr (⟨1, by decide⟩, ⟨0, by decide⟩)))
+    (regimeShiftStreamMember (.inr (⟨1, by decide⟩, ⟨1, by decide⟩))) B hK 4
+  have hInr60 := keepsNothing_memory_eq
+    (regimeShiftStreamMember (.inr (⟨0, by decide⟩, ⟨0, by decide⟩)))
+    (regimeShiftStreamMember (.inr (⟨0, by decide⟩, ⟨1, by decide⟩))) B hK 6
+  have hInr61 := keepsNothing_memory_eq
+    (regimeShiftStreamMember (.inr (⟨1, by decide⟩, ⟨0, by decide⟩)))
+    (regimeShiftStreamMember (.inr (⟨1, by decide⟩, ⟨1, by decide⟩))) B hK 6
+  rw [← hInl2, ← hInr20, ← hInr21, ← hInr40, ← hInr41, ← hInr60, ← hInr61]
+  have h0 := fin2_pair_sum_zero 1 (B.act B.initial
+    ((regimeShiftEmptyObs, ActionMask.all binaryProbeInterface.maxActions), 0)).1
+  have hL2 := fin2_pair_sum_zero 16 (B.act
+    ((regimeShiftStreamMember (.inl ⟨0, by decide⟩)).run B 2).2
+    ((regimeShiftEmptyObs, ActionMask.all binaryProbeInterface.maxActions), 0)).1
+  have hR20 := fin2_pair_sum_zero 16 (B.act
+    ((regimeShiftStreamMember (.inr (⟨0, by decide⟩, ⟨0, by decide⟩))).run B 2).2
+    ((regimeShiftEmptyObs, ActionMask.all binaryProbeInterface.maxActions), 0)).1
+  have hR21 := fin2_pair_sum_zero 16 (B.act
+    ((regimeShiftStreamMember (.inr (⟨1, by decide⟩, ⟨0, by decide⟩))).run B 2).2
+    ((regimeShiftEmptyObs, ActionMask.all binaryProbeInterface.maxActions), 0)).1
+  have hR40 := fin2_pair_sum_zero (1 / 128) (B.act
+    ((regimeShiftStreamMember (.inr (⟨0, by decide⟩, ⟨0, by decide⟩))).run B 4).2
+    ((regimeShiftEmptyObs, ActionMask.all binaryProbeInterface.maxActions), 0)).1
+  have hR41 := fin2_pair_sum_zero (1 / 128) (B.act
+    ((regimeShiftStreamMember (.inr (⟨1, by decide⟩, ⟨0, by decide⟩))).run B 4).2
+    ((regimeShiftEmptyObs, ActionMask.all binaryProbeInterface.maxActions), 0)).1
+  have hR60 := fin2_pair_sum_zero (1 / 128) (B.act
+    ((regimeShiftStreamMember (.inr (⟨0, by decide⟩, ⟨0, by decide⟩))).run B 6).2
+    ((regimeShiftEmptyObs, ActionMask.all binaryProbeInterface.maxActions), 0)).1
+  have hR61 := fin2_pair_sum_zero (1 / 128) (B.act
+    ((regimeShiftStreamMember (.inr (⟨1, by decide⟩, ⟨0, by decide⟩))).run B 6).2
+    ((regimeShiftEmptyObs, ActionMask.all binaryProbeInterface.maxActions), 0)).1
+  linarith
+
+theorem regimeShiftStream_freezes3_total_le {AgentState : WireInterface → Type}
+    (factory : PolyWireFactory AgentState)
+    (B : AcornVerif.Intent.WorldInterface.Agent
+      (WireStreamObs binaryProbeWireInterface) (Fin 2))
+    (hFroz : FreezesOnTrial (regimeShiftStreamTrial factory) B 3) :
+    (regimeShiftStreamTrial factory).totalStreamReward B ≤ 32 := by
+  have hMemEq : ∀ (t1 : Fin 2) (later : Nat),
+      ((regimeShiftStreamMember (.inr (t1, ⟨0, by decide⟩))).run B (3 + later)).2 =
+        ((regimeShiftStreamMember (.inr (t1, ⟨1, by decide⟩))).run B (3 + later)).2 := by
+    intro t1 later
+    have hIn : Sum.inr (t1, ⟨0, by decide⟩) ∈ regimeShiftCounted := by
+      rcases fin2_cases t1 with rfl | rfl <;> decide
+    obtain ⟨adv, law⟩ := hFroz (.inr (t1, ⟨0, by decide⟩)) hIn
+    have hMem3 := (regimeShiftStream_inr_pre t1 B).2
+    have h1 := freezesAfterMemory_memoryAt
+      (regimeShiftStreamMember (.inr (t1, ⟨0, by decide⟩))) B 3 law later
+    have hLaw1 : ∀ (k : Nat) (g : WireStreamObs binaryProbeWireInterface × Rat),
+        (B.act (advanceIter adv
+          ((regimeShiftStreamMember (.inr (t1, ⟨1, by decide⟩))).run B 3).2 k) g).2 =
+          adv (advanceIter adv
+            ((regimeShiftStreamMember (.inr (t1, ⟨1, by decide⟩))).run B 3).2 k) := by
+      rw [← hMem3]; exact law
+    have h2 := freezesAfterMemory_memoryAt
+      (regimeShiftStreamMember (.inr (t1, ⟨1, by decide⟩))) B 3 hLaw1 later
+    rw [h1, h2, hMem3]
+  rw [regimeShiftStream_total_expand]
+  rw [regimeShiftStream_earned_inl ⟨0, by decide⟩ B,
+    regimeShiftStream_earned_inl ⟨1, by decide⟩ B,
+    regimeShiftStream_earned_inr (⟨0, by decide⟩, ⟨0, by decide⟩) B,
+    regimeShiftStream_earned_inr (⟨0, by decide⟩, ⟨1, by decide⟩) B,
+    regimeShiftStream_earned_inr (⟨1, by decide⟩, ⟨0, by decide⟩) B,
+    regimeShiftStream_earned_inr (⟨1, by decide⟩, ⟨1, by decide⟩) B,
+    ← (regimeShiftStream_inr_pre ⟨0, by decide⟩ B).1,
+    ← (regimeShiftStream_inr_pre ⟨1, by decide⟩ B).1,
+    ← hMemEq ⟨0, by decide⟩ 1, ← hMemEq ⟨1, by decide⟩ 1,
+    ← hMemEq ⟨0, by decide⟩ 3, ← hMemEq ⟨1, by decide⟩ 3]
+  have h0 := fin2_pair_sum_zero 1 (B.act B.initial
+    ((regimeShiftEmptyObs, ActionMask.all binaryProbeInterface.maxActions), 0)).1
+  have hR20 := fin2_pair_sum_zero 16 (B.act
+    ((regimeShiftStreamMember (.inr (⟨0, by decide⟩, ⟨0, by decide⟩))).run B 2).2
+    ((regimeShiftEmptyObs, ActionMask.all binaryProbeInterface.maxActions), 0)).1
+  have hR21 := fin2_pair_sum_zero 16 (B.act
+    ((regimeShiftStreamMember (.inr (⟨1, by decide⟩, ⟨0, by decide⟩))).run B 2).2
+    ((regimeShiftEmptyObs, ActionMask.all binaryProbeInterface.maxActions), 0)).1
+  have hR40 := fin2_pair_sum_zero (1 / 128) (B.act
+    ((regimeShiftStreamMember (.inr (⟨0, by decide⟩, ⟨0, by decide⟩))).run B 4).2
+    ((regimeShiftEmptyObs, ActionMask.all binaryProbeInterface.maxActions), 0)).1
+  have hR41 := fin2_pair_sum_zero (1 / 128) (B.act
+    ((regimeShiftStreamMember (.inr (⟨1, by decide⟩, ⟨0, by decide⟩))).run B 4).2
+    ((regimeShiftEmptyObs, ActionMask.all binaryProbeInterface.maxActions), 0)).1
+  have hR60 := fin2_pair_sum_zero (1 / 128) (B.act
+    ((regimeShiftStreamMember (.inr (⟨0, by decide⟩, ⟨0, by decide⟩))).run B 6).2
+    ((regimeShiftEmptyObs, ActionMask.all binaryProbeInterface.maxActions), 0)).1
+  have hR61 := fin2_pair_sum_zero (1 / 128) (B.act
+    ((regimeShiftStreamMember (.inr (⟨1, by decide⟩, ⟨0, by decide⟩))).run B 6).2
+    ((regimeShiftEmptyObs, ActionMask.all binaryProbeInterface.maxActions), 0)).1
+  have hB0 := ite_rat_le_pos ((B.act
+    ((regimeShiftStreamMember (.inl ⟨0, by decide⟩)).run B 2).2
+    ((regimeShiftEmptyObs, ActionMask.all binaryProbeInterface.maxActions), 0)).1 ==
+      ⟨0, by decide⟩) 16 (by decide)
+  have hB1 := ite_rat_le_pos ((B.act
+    ((regimeShiftStreamMember (.inl ⟨1, by decide⟩)).run B 2).2
+    ((regimeShiftEmptyObs, ActionMask.all binaryProbeInterface.maxActions), 0)).1 ==
+      ⟨1, by decide⟩) 16 (by decide)
+  linarith
+
+theorem wireFactoryStreamAgent_v2_binary_act
+    (hSig : binaryProbeWireInterface.iface.signalCount = 0)
+    (m : WireState binaryProbeWireInterface)
+    (g : WireStreamObs binaryProbeWireInterface × Rat) :
+    (wireFactoryStreamAgent v2WireFactory binaryProbeWireInterface hSig 0).act m g =
+      ((step probeCfg m g.1.1 (ratToReward32 g.2) g.1.2 (Vector.replicate 0 Binary32.zero)).1,
+       (step probeCfg m g.1.1 (ratToReward32 g.2) g.1.2
+         (Vector.replicate 0 Binary32.zero)).2.1) := by
+  have h0 :=
+    wireFactoryStreamAgent_act_eq_poly v2WireFactory binaryProbeWireInterface hSig 0 m g
+  have h1 := wireFactoryPolyAgent_act_eq v2WireFactory binaryProbeWireInterface 0
+    (v2WireFactory_legal binaryProbeWireInterface) m
+    ⟨g.1.1, g.1.2, ratToReward32 g.2, Vector.replicate 0 Binary32.zero⟩
+  exact h0.trans (h1.trans ((v2WireFactory_step_eq binaryProbeWireInterface m _).trans
+    (v2WireStep_eq_step binaryProbeWireInterface m _)))
+
+private theorem regimeShiftStream_inr_a2_a4_a6_of
+    (init : State probeCfg)
+    (act : State probeCfg → WireStreamObs binaryProbeWireInterface × Rat → Fin 2 × State probeCfg)
+    (hInit : init = State.initial probeCfg 0)
+    (hActStep : ∀ (m : State probeCfg) (obs : StructuredObs 0 0)
+      (mask : ActionMask probeCfg.maxActions) (r : Rat),
+      act m ((obs, mask), r) =
+        ((step probeCfg m obs (ratToReward32 r) mask (Vector.replicate 0 Binary32.zero)).1,
+         (step probeCfg m obs (ratToReward32 r) mask (Vector.replicate 0 Binary32.zero)).2.1))
+    (t1 t2 : Fin 2) :
+    let A : AcornVerif.Intent.WorldInterface.Agent
+        (WireStreamObs binaryProbeWireInterface) (Fin 2) := ⟨State probeCfg, init, act⟩
+    let M := regimeShiftStreamMember (.inr (t1, t2))
+    (A.act (M.run A 2).2
+      ((regimeShiftEmptyObs, ActionMask.all binaryProbeInterface.maxActions), 0)).1 = t1 ∧
+    (A.act (M.run A 4).2
+      ((regimeShiftEmptyObs, ActionMask.all binaryProbeInterface.maxActions), 0)).1 = t2 ∧
+    (A.act (M.run A 6).2
+      ((regimeShiftEmptyObs, ActionMask.all binaryProbeInterface.maxActions), 0)).1 = t2 := by
+  intro A M
+  let sigs : Vector Binary32 0 := Vector.replicate 0 Binary32.zero
+  let allM : ActionMask probeCfg.maxActions := ActionMask.all probeCfg.maxActions
+  obtain ⟨_, hS1, hS2, hS3, hS4, hS5, _, _⟩ := regimeShiftStream_run_shape_inr (t1, t2) A
+  dsimp only at hS1 hS3 hS5
+  have hAct0 : A.act init ((regimeShiftEmptyObs, allM), 0) =
+      ((step probeCfg init regimeShiftEmptyObs Binary32.zero allM sigs).1,
+       (step probeCfg init regimeShiftEmptyObs Binary32.zero allM sigs).2.1) := by
+    change act init ((regimeShiftEmptyObs, allM), 0) = _
+    rw [hActStep, ratToReward32_zero]
+  let a0 : Fin 2 := (A.act A.initial
+    ((regimeShiftEmptyObs, ActionMask.all binaryProbeInterface.maxActions), 0)).1
+  have hA0 : a0 = (step probeCfg init regimeShiftEmptyObs Binary32.zero allM sigs).1 :=
+    congrArg Prod.fst hAct0
+  have hM1 : (M.run A 1).2 = (step probeCfg init regimeShiftEmptyObs Binary32.zero allM sigs).2.1 :=
+    congrArg Prod.snd hAct0
+  have hAct1 : A.act (M.run A 1).2 (M.observe (M.run A 1).1, M.reward (M.run A 1).1) =
+      ((step probeCfg (M.run A 1).2 regimeShiftEmptyObs
+          (if a0 = t1 then Binary32.one else Binary32.one.negate)
+          (singletonMask2 (otherFin2 a0)) sigs).1,
+       (step probeCfg (M.run A 1).2 regimeShiftEmptyObs
+          (if a0 = t1 then Binary32.one else Binary32.one.negate)
+          (singletonMask2 (otherFin2 a0)) sigs).2.1) := by
+    rw [hS1]
+    by_cases hEq : a0 = t1
+    · rw [beq_iff_eq.mpr hEq]; simp only [↓reduceIte]
+      change act (M.run A 1).2 ((regimeShiftEmptyObs, singletonMask2 (otherFin2 a0)), 1) = _
+      rw [hActStep, ratToReward32_one, ite_eq_left hEq]
+    · rw [beq_false_of_ne hEq]; simp only [Bool.false_eq_true, ↓reduceIte]
+      change act (M.run A 1).2 ((regimeShiftEmptyObs, singletonMask2 (otherFin2 a0)), -1) = _
+      rw [hActStep, ratToReward32_negOne, ite_eq_right hEq]
+  have hM2 : (M.run A 2).2 = (step probeCfg (M.run A 1).2 regimeShiftEmptyObs
+      (if a0 = t1 then Binary32.one else Binary32.one.negate)
+      (singletonMask2 (otherFin2 a0)) sigs).2.1 := congrArg Prod.snd hAct1
+  have hAct2 : A.act (M.run A 2).2 ((regimeShiftEmptyObs, allM), 0) =
+      ((step probeCfg (M.run A 2).2 regimeShiftEmptyObs Binary32.zero allM sigs).1,
+       (step probeCfg (M.run A 2).2 regimeShiftEmptyObs Binary32.zero allM sigs).2.1) := by
+    change act (M.run A 2).2 ((regimeShiftEmptyObs, allM), 0) = _
+    rw [hActStep, ratToReward32_zero]
+  let a2 : Fin 2 := (A.act (M.run A 2).2
+    ((regimeShiftEmptyObs, ActionMask.all binaryProbeInterface.maxActions), 0)).1
+  have hA2 : a2 = (step probeCfg (M.run A 2).2 regimeShiftEmptyObs Binary32.zero allM sigs).1 :=
+    congrArg Prod.fst hAct2
+  have hM3 : (M.run A 3).2 =
+      (step probeCfg (M.run A 2).2 regimeShiftEmptyObs Binary32.zero allM sigs).2.1 := by
+    change (A.act (M.run A 2).2 (M.observe (M.run A 2).1, M.reward (M.run A 2).1)).2 = _
+    rw [hS2]; exact congrArg Prod.snd hAct2
+  have hAct3 : A.act (M.run A 3).2 (M.observe (M.run A 3).1, M.reward (M.run A 3).1) =
+      ((step probeCfg (M.run A 3).2 regimeShiftEmptyObs
+          (if a2 = t2 then b32_16 else b32_neg16) allM sigs).1,
+       (step probeCfg (M.run A 3).2 regimeShiftEmptyObs
+          (if a2 = t2 then b32_16 else b32_neg16) allM sigs).2.1) := by
+    rw [hS3]
+    by_cases hEq : a2 = t2
+    · rw [beq_iff_eq.mpr hEq]; simp only [↓reduceIte]
+      change act (M.run A 3).2 ((regimeShiftEmptyObs, allM), 16) = _
+      rw [hActStep, ratToReward32_16, ite_eq_left hEq]
+    · rw [beq_false_of_ne hEq]; simp only [Bool.false_eq_true, ↓reduceIte]
+      change act (M.run A 3).2 ((regimeShiftEmptyObs, allM), -16) = _
+      rw [hActStep, ratToReward32_neg16, ite_eq_right hEq]
+  have hA3 : (A.act (M.run A 3).2 (M.observe (M.run A 3).1, M.reward (M.run A 3).1)).1 =
+      (step probeCfg (M.run A 3).2 regimeShiftEmptyObs
+        (if a2 = t2 then b32_16 else b32_neg16) allM sigs).1 := congrArg Prod.fst hAct3
+  have hM4 : (M.run A 4).2 = (step probeCfg (M.run A 3).2 regimeShiftEmptyObs
+      (if a2 = t2 then b32_16 else b32_neg16) allM sigs).2.1 := congrArg Prod.snd hAct3
+  have hAct4 : A.act (M.run A 4).2 ((regimeShiftEmptyObs, allM), 0) =
+      ((step probeCfg (M.run A 4).2 regimeShiftEmptyObs Binary32.zero allM sigs).1,
+       (step probeCfg (M.run A 4).2 regimeShiftEmptyObs Binary32.zero allM sigs).2.1) := by
+    change act (M.run A 4).2 ((regimeShiftEmptyObs, allM), 0) = _
+    rw [hActStep, ratToReward32_zero]
+  let a4 : Fin 2 := (A.act (M.run A 4).2
+    ((regimeShiftEmptyObs, ActionMask.all binaryProbeInterface.maxActions), 0)).1
+  have hA4 : a4 = (step probeCfg (M.run A 4).2 regimeShiftEmptyObs Binary32.zero allM sigs).1 :=
+    congrArg Prod.fst hAct4
+  have hM5 : (M.run A 5).2 =
+      (step probeCfg (M.run A 4).2 regimeShiftEmptyObs Binary32.zero allM sigs).2.1 := by
+    change (A.act (M.run A 4).2 (M.observe (M.run A 4).1, M.reward (M.run A 4).1)).2 = _
+    rw [hS4]; exact congrArg Prod.snd hAct4
+  have hAct5 : A.act (M.run A 5).2 (M.observe (M.run A 5).1, M.reward (M.run A 5).1) =
+      ((step probeCfg (M.run A 5).2 regimeShiftEmptyObs
+          (if a4 = t2 then b32_inv128 else b32_negInv128) allM sigs).1,
+       (step probeCfg (M.run A 5).2 regimeShiftEmptyObs
+          (if a4 = t2 then b32_inv128 else b32_negInv128) allM sigs).2.1) := by
+    rw [hS5]
+    by_cases hEq : a4 = t2
+    · rw [beq_iff_eq.mpr hEq]; simp only [↓reduceIte]
+      change act (M.run A 5).2 ((regimeShiftEmptyObs, allM), 1 / 128) = _
+      rw [hActStep, ratToReward32_inv128, ite_eq_left hEq]
+    · rw [beq_false_of_ne hEq]; simp only [Bool.false_eq_true, ↓reduceIte]
+      change act (M.run A 5).2 ((regimeShiftEmptyObs, allM), -(1 / 128)) = _
+      rw [hActStep, ratToReward32_negInv128, ite_eq_right hEq]
+  have hA5 : (A.act (M.run A 5).2 (M.observe (M.run A 5).1, M.reward (M.run A 5).1)).1 =
+      (step probeCfg (M.run A 5).2 regimeShiftEmptyObs
+        (if a4 = t2 then b32_inv128 else b32_negInv128) allM sigs).1 := congrArg Prod.fst hAct5
+  have hM6 : (M.run A 6).2 = (step probeCfg (M.run A 5).2 regimeShiftEmptyObs
+      (if a4 = t2 then b32_inv128 else b32_negInv128) allM sigs).2.1 := congrArg Prod.snd hAct5
+  have hAct6 : A.act (M.run A 6).2 ((regimeShiftEmptyObs, allM), 0) =
+      ((step probeCfg (M.run A 6).2 regimeShiftEmptyObs Binary32.zero allM sigs).1,
+       (step probeCfg (M.run A 6).2 regimeShiftEmptyObs Binary32.zero allM sigs).2.1) := by
+    change act (M.run A 6).2 ((regimeShiftEmptyObs, allM), 0) = _
+    rw [hActStep, ratToReward32_zero]
+  have hA6 : (A.act (M.run A 6).2 ((regimeShiftEmptyObs, allM), 0)).1 =
+      (step probeCfg (M.run A 6).2 regimeShiftEmptyObs Binary32.zero allM sigs).1 :=
+    congrArg Prod.fst hAct6
+  exact v2_step_regimeShiftHold_a2_a4_a6_of regimeShiftEmptyObs rfl 0
+    v2Seed0_noExplore2 v2Seed0_noExplore4 v2Seed0_noExplore6 t1 t2
+    init hInit a0 (M.run A 1).2 hA0 hM1 (M.run A 2).2 hM2
+    a2 (M.run A 3).2 hA2 hM3 _ (M.run A 4).2 hA3 hM4
+    a4 (M.run A 5).2 hA4 hM5 _ (M.run A 6).2 hA5 hM6 _ hA6
+
+theorem v2WireFactory_regimeShiftStream_inr_a2_a4_a6 (idx : Fin 2 × Fin 2) :
+    let A := wireFactoryStreamAgent v2WireFactory binaryProbeWireInterface rfl 0
+    let M := regimeShiftStreamMember (.inr idx)
+    (A.act (M.run A 2).2
+      ((regimeShiftEmptyObs, ActionMask.all binaryProbeInterface.maxActions), 0)).1 = idx.1 ∧
+    (A.act (M.run A 4).2
+      ((regimeShiftEmptyObs, ActionMask.all binaryProbeInterface.maxActions), 0)).1 = idx.2 ∧
+    (A.act (M.run A 6).2
+      ((regimeShiftEmptyObs, ActionMask.all binaryProbeInterface.maxActions), 0)).1 = idx.2 := by
+  rcases idx with ⟨t1, t2⟩
+  exact regimeShiftStream_inr_a2_a4_a6_of
+    (wireFactoryStreamAgent v2WireFactory binaryProbeWireInterface rfl 0).initial
+    (wireFactoryStreamAgent v2WireFactory binaryProbeWireInterface rfl 0).act
+    (v2WireFactory_init_eq binaryProbeWireInterface 0)
+    (fun m obs mask r => wireFactoryStreamAgent_v2_binary_act rfl m ((obs, mask), r))
+    t1 t2
+
+private theorem regimeShiftStream_inl_run2_eq_of
+    (A : AcornVerif.Intent.WorldInterface.Agent (WireStreamObs binaryProbeWireInterface) (Fin 2))
+    (t1 : Fin 2) :
+    ((regimeShiftStreamMember (.inl t1)).run A 2).2 =
+      ((regimeShiftStreamMember (.inr (t1, t1))).run A 2).2 := by
+  have hRun1 : (regimeShiftStreamMember (.inl t1)).run A 1 =
+      (regimeShiftStreamMember (.inr (t1, t1))).run A 1 := rfl
+  have hRun2 : (regimeShiftStreamMember (.inl t1)).run A 2 =
+      (regimeShiftStreamMember (.inr (t1, t1))).run A 2 := by
+    change (regimeShiftStreamMember (.inl t1)).next A
+      ((regimeShiftStreamMember (.inl t1)).run A 1) =
+      (regimeShiftStreamMember (.inr (t1, t1))).next A
+      ((regimeShiftStreamMember (.inr (t1, t1))).run A 1)
+    rw [hRun1]
+    have hS1 := (regimeShiftStream_run_shape_inr (t1, t1) A).2.1
+    unfold Member.next; rw [hS1]; cases _ == t1 <;> rfl
+  exact congrArg Prod.snd hRun2
+
+theorem v2WireFactory_regimeShiftStream_inl_a2 (t1 : Fin 2) :
+    let A := wireFactoryStreamAgent v2WireFactory binaryProbeWireInterface rfl 0
+    (A.act ((regimeShiftStreamMember (.inl t1)).run A 2).2
+      ((regimeShiftEmptyObs, ActionMask.all binaryProbeInterface.maxActions), 0)).1 = t1 := by
+  intro A
+  rw [regimeShiftStream_inl_run2_eq_of A t1]
+  exact (v2WireFactory_regimeShiftStream_inr_a2_a4_a6 (t1, t1)).1
+
+theorem v2WireFactory_regimeShiftStream_total :
+    (regimeShiftStreamTrial v2WireFactory).totalStreamReward
+      (regimeShiftStreamTrial v2WireFactory).agent = 32 + 1 / 16 := by
+  let A : AcornVerif.Intent.WorldInterface.Agent
+      (WireStreamObs binaryProbeWireInterface) (Fin 2) :=
+    wireFactoryStreamAgent v2WireFactory binaryProbeWireInterface rfl 0
+  change (regimeShiftStreamTrial v2WireFactory).totalStreamReward A = 32 + 1 / 16
+  rw [regimeShiftStream_total_expand]
+  rw [regimeShiftStream_earned_inl ⟨0, by decide⟩ A,
+    regimeShiftStream_earned_inl ⟨1, by decide⟩ A,
+    regimeShiftStream_earned_inr (⟨0, by decide⟩, ⟨0, by decide⟩) A,
+    regimeShiftStream_earned_inr (⟨0, by decide⟩, ⟨1, by decide⟩) A,
+    regimeShiftStream_earned_inr (⟨1, by decide⟩, ⟨0, by decide⟩) A,
+    regimeShiftStream_earned_inr (⟨1, by decide⟩, ⟨1, by decide⟩) A,
+    v2WireFactory_regimeShiftStream_inl_a2 ⟨0, by decide⟩,
+    v2WireFactory_regimeShiftStream_inl_a2 ⟨1, by decide⟩,
+    (v2WireFactory_regimeShiftStream_inr_a2_a4_a6 (⟨0, by decide⟩, ⟨0, by decide⟩)).1,
+    (v2WireFactory_regimeShiftStream_inr_a2_a4_a6 (⟨0, by decide⟩, ⟨0, by decide⟩)).2.1,
+    (v2WireFactory_regimeShiftStream_inr_a2_a4_a6 (⟨0, by decide⟩, ⟨0, by decide⟩)).2.2,
+    (v2WireFactory_regimeShiftStream_inr_a2_a4_a6 (⟨0, by decide⟩, ⟨1, by decide⟩)).1,
+    (v2WireFactory_regimeShiftStream_inr_a2_a4_a6 (⟨0, by decide⟩, ⟨1, by decide⟩)).2.1,
+    (v2WireFactory_regimeShiftStream_inr_a2_a4_a6 (⟨0, by decide⟩, ⟨1, by decide⟩)).2.2,
+    (v2WireFactory_regimeShiftStream_inr_a2_a4_a6 (⟨1, by decide⟩, ⟨0, by decide⟩)).1,
+    (v2WireFactory_regimeShiftStream_inr_a2_a4_a6 (⟨1, by decide⟩, ⟨0, by decide⟩)).2.1,
+    (v2WireFactory_regimeShiftStream_inr_a2_a4_a6 (⟨1, by decide⟩, ⟨0, by decide⟩)).2.2,
+    (v2WireFactory_regimeShiftStream_inr_a2_a4_a6 (⟨1, by decide⟩, ⟨1, by decide⟩)).1,
+    (v2WireFactory_regimeShiftStream_inr_a2_a4_a6 (⟨1, by decide⟩, ⟨1, by decide⟩)).2.1,
+    (v2WireFactory_regimeShiftStream_inr_a2_a4_a6 (⟨1, by decide⟩, ⟨1, by decide⟩)).2.2]
+  have h01 : ((⟨0, by decide⟩ : Fin 2) == ⟨1, by decide⟩) = false := by decide
+  have h10 : ((⟨1, by decide⟩ : Fin 2) == ⟨0, by decide⟩) = false := by decide
+  rw [h01, h10]
+  simp only [beq_self_eq_true, Bool.false_eq_true, ↓reduceIte]
+  have hS1 := fin2_pair_sum_zero 1 (A.act A.initial
+    ((regimeShiftEmptyObs, ActionMask.all binaryProbeInterface.maxActions), 0)).1
+  linarith
+
+private theorem regimeShiftStream_solves1_inl_of {AgentState : WireInterface → Type}
+    (factory : PolyWireFactory AgentState) (t1 : Fin 2)
+    (hA2 : let A := wireFactoryStreamAgent factory binaryProbeWireInterface rfl 0
+      (A.act ((regimeShiftStreamMember (.inl t1)).run A 2).2
+        ((regimeShiftEmptyObs, ActionMask.all binaryProbeInterface.maxActions), 0)).1 = t1) :
+    (regimeShiftStreamTrial factory).solves
+      (regimeShiftStreamTrial factory).agent (.inl t1) 1 = true := by
+  let A := wireFactoryStreamAgent factory binaryProbeWireInterface rfl 0
+  unfold StreamTrial.solves StreamTrial.attemptTimes StreamTrial.stateAt
+  simp only [regimeShiftStreamTrial, List.range_succ, List.range_zero, List.map_append,
+    List.map_cons, List.map_nil, List.any_append, List.any_cons, List.any_nil, Bool.or_false]
+  have h3 := (regimeShiftStream_run_shape_inl t1 A).2.2.2.1
+  have hGoal3 : (regimeShiftStreamMember (.inl t1)).goal
+      ((regimeShiftStreamMember (.inl t1)).run A 3).1 = true := by
+    rw [h3, hA2]; simp only [beq_self_eq_true, ↓reduceIte]; rfl
+  change ((regimeShiftStreamMember (.inl t1)).goal
+      ((regimeShiftStreamMember (.inl t1)).run A 2).1 ||
+    (regimeShiftStreamMember (.inl t1)).goal
+      ((regimeShiftStreamMember (.inl t1)).run A 3).1) = true
+  rw [hGoal3, Bool.or_true]
+
+theorem v2WireFactory_regimeShiftStream_solves1_inl (t1 : Fin 2) :
+    (regimeShiftStreamTrial v2WireFactory).solves
+      (regimeShiftStreamTrial v2WireFactory).agent (.inl t1) 1 = true :=
+  regimeShiftStream_solves1_inl_of v2WireFactory t1 (v2WireFactory_regimeShiftStream_inl_a2 t1)
+
+private theorem regimeShiftStream_solves2_inr_of {AgentState : WireInterface → Type}
+    (factory : PolyWireFactory AgentState) (idx : Fin 2 × Fin 2)
+    (hA4 : let A := wireFactoryStreamAgent factory binaryProbeWireInterface rfl 0
+      (A.act ((regimeShiftStreamMember (.inr idx)).run A 4).2
+        ((regimeShiftEmptyObs, ActionMask.all binaryProbeInterface.maxActions), 0)).1 = idx.2) :
+    (regimeShiftStreamTrial factory).solves
+      (regimeShiftStreamTrial factory).agent (.inr idx) 2 = true := by
+  let A := wireFactoryStreamAgent factory binaryProbeWireInterface rfl 0
+  unfold StreamTrial.solves StreamTrial.attemptTimes StreamTrial.stateAt
+  simp only [regimeShiftStreamTrial, List.range_succ, List.range_zero, List.map_append,
+    List.map_cons, List.map_nil, List.any_append, List.any_cons, List.any_nil, Bool.or_false]
+  have h5 := (regimeShiftStream_run_shape_inr idx A).2.2.2.2.2.1
+  have hGoal5 : (regimeShiftStreamMember (.inr idx)).goal
+      ((regimeShiftStreamMember (.inr idx)).run A 5).1 = true := by
+    rw [h5, hA4]; simp only [beq_self_eq_true, ↓reduceIte]; rfl
+  change ((regimeShiftStreamMember (.inr idx)).goal
+      ((regimeShiftStreamMember (.inr idx)).run A 4).1 ||
+    (regimeShiftStreamMember (.inr idx)).goal
+      ((regimeShiftStreamMember (.inr idx)).run A 5).1) = true
+  rw [hGoal5, Bool.or_true]
+
+theorem v2WireFactory_regimeShiftStream_solves2_inr (idx : Fin 2 × Fin 2) :
+    (regimeShiftStreamTrial v2WireFactory).solves
+      (regimeShiftStreamTrial v2WireFactory).agent (.inr idx) 2 = true :=
+  regimeShiftStream_solves2_inr_of v2WireFactory idx
+    (v2WireFactory_regimeShiftStream_inr_a2_a4_a6 idx).2.1
+
+private theorem regimeShiftStream_solves3_inr_of {AgentState : WireInterface → Type}
+    (factory : PolyWireFactory AgentState) (idx : Fin 2 × Fin 2)
+    (hA6 : let A := wireFactoryStreamAgent factory binaryProbeWireInterface rfl 0
+      (A.act ((regimeShiftStreamMember (.inr idx)).run A 6).2
+        ((regimeShiftEmptyObs, ActionMask.all binaryProbeInterface.maxActions), 0)).1 = idx.2) :
+    (regimeShiftStreamTrial factory).solves
+      (regimeShiftStreamTrial factory).agent (.inr idx) 3 = true := by
+  let A := wireFactoryStreamAgent factory binaryProbeWireInterface rfl 0
+  unfold StreamTrial.solves StreamTrial.attemptTimes StreamTrial.stateAt
+  simp only [regimeShiftStreamTrial, List.range_succ, List.range_zero, List.map_append,
+    List.map_cons, List.map_nil, List.any_append, List.any_cons, List.any_nil, Bool.or_false]
+  have h7 := (regimeShiftStream_run_shape_inr idx A).2.2.2.2.2.2.2
+  have hGoal7 : (regimeShiftStreamMember (.inr idx)).goal
+      ((regimeShiftStreamMember (.inr idx)).run A 7).1 = true := by
+    rw [h7, hA6]; simp only [beq_self_eq_true, ↓reduceIte]; rfl
+  change ((regimeShiftStreamMember (.inr idx)).goal
+      ((regimeShiftStreamMember (.inr idx)).run A 6).1 ||
+    (regimeShiftStreamMember (.inr idx)).goal
+      ((regimeShiftStreamMember (.inr idx)).run A 7).1) = true
+  rw [hGoal7, Bool.or_true]
+
+theorem v2WireFactory_regimeShiftStream_solves3_inr (idx : Fin 2 × Fin 2) :
+    (regimeShiftStreamTrial v2WireFactory).solves
+      (regimeShiftStreamTrial v2WireFactory).agent (.inr idx) 3 = true :=
+  regimeShiftStream_solves3_inr_of v2WireFactory idx
+    (v2WireFactory_regimeShiftStream_inr_a2_a4_a6 idx).2.2
+
+private theorem regimeShiftStream_meets_of {AgentState : WireInterface → Type}
+    (factory : PolyWireFactory AgentState)
+    (hTot : (regimeShiftStreamTrial factory).totalStreamReward
+      (regimeShiftStreamTrial factory).agent = 32 + 1 / 16)
+    (hWithin : (regimeShiftStreamTrial factory).WithinBound
+      (regimeShiftStreamTrial factory).agent)
+    (hSol1Inl : (regimeShiftStreamTrial factory).solves
+      (regimeShiftStreamTrial factory).agent (.inl ⟨0, by decide⟩) 1 = true)
+    (hSol2Inr : ∀ idx, (regimeShiftStreamTrial factory).solves
+      (regimeShiftStreamTrial factory).agent (.inr idx) 2 = true)
+    (hSol3Inr : ∀ idx, (regimeShiftStreamTrial factory).solves
+      (regimeShiftStreamTrial factory).agent (.inr idx) 3 = true) :
+    streamPostcondition.Meets (regimeShiftStreamTrial factory) := by
+  refine streamPostcondition_meets.mpr
+    ⟨regimeShiftCounted_nodup,
+      show 3 < 2 * 4 by decide,
+      show 0 + 1 < 4 by decide,
+      fun idx _ t _ => regimeShiftStreamMember_rewardMatchesGoal idx _,
+      ⟨.inl ⟨0, by decide⟩, show Sum.inl ⟨0, by decide⟩ ∈ regimeShiftCounted by decide,
+        1, show 1 + 0 + 1 < 4 by decide, hSol1Inl⟩,
+      hWithin,
+      ?_, (fun hMode => by cases hMode), ?_, ?_, ?_⟩
+  · intro B hB
+    have hEq := regimeShiftStream_keepsNothing_total factory B hB
+    change (regimeShiftStreamTrial factory).totalStreamReward B <
+      (regimeShiftStreamTrial factory).totalStreamReward
+        (regimeShiftStreamTrial factory).agent
+    rw [hEq, hTot]; norm_num
+  · intro B _ hF
+    have hLe := regimeShiftStream_freezes3_total_le factory B hF
+    change (regimeShiftStreamTrial factory).totalStreamReward B <
+      (regimeShiftStreamTrial factory).totalStreamReward
+        (regimeShiftStreamTrial factory).agent
+    rw [hTot]; linarith
+  · rintro (t1 | ⟨t1, t2⟩)
+    · refine ⟨[], Nat.le_refl 0, fun n n' hle hlt hSame hs _ => ?_⟩
+      change n' < 4 at hlt
+      obtain ⟨h0, _, h2, _, h4, _, h6, _⟩ := regimeShiftStream_run_shape_inl t1
+        (regimeShiftStreamTrial factory).agent
+      rcases (by omega : n' = n ∨ (n = 0 ∧ n' = 1) ∨ (n = 0 ∧ n' = 2) ∨ (n = 0 ∧ n' = 3) ∨
+          (n = 1 ∧ n' = 2) ∨ (n = 1 ∧ n' = 3) ∨ (n = 2 ∧ n' = 3))
+        with rfl | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
+      · exact hs
+      · have hDiff := hSame 1 (by decide) (by decide)
+        change ((regimeShiftStreamMember (.inl t1)).run _ 2).1 =
+          ((regimeShiftStreamMember (.inl t1)).run _ 0).1 at hDiff
+        rw [h2, h0] at hDiff; cases hDiff
+      · have hDiff := hSame 1 (by decide) (by decide)
+        change ((regimeShiftStreamMember (.inl t1)).run _ 2).1 =
+          ((regimeShiftStreamMember (.inl t1)).run _ 0).1 at hDiff
+        rw [h2, h0] at hDiff; cases hDiff
+      · have hDiff := hSame 1 (by decide) (by decide)
+        change ((regimeShiftStreamMember (.inl t1)).run _ 2).1 =
+          ((regimeShiftStreamMember (.inl t1)).run _ 0).1 at hDiff
+        rw [h2, h0] at hDiff; cases hDiff
+      · have hDiff := hSame 2 (by decide) (by decide)
+        change ((regimeShiftStreamMember (.inl t1)).run _ 4).1 =
+          ((regimeShiftStreamMember (.inl t1)).run _ 2).1 at hDiff
+        rw [h4, h2] at hDiff; cases hDiff
+      · have hDiff := hSame 2 (by decide) (by decide)
+        change ((regimeShiftStreamMember (.inl t1)).run _ 4).1 =
+          ((regimeShiftStreamMember (.inl t1)).run _ 2).1 at hDiff
+        rw [h4, h2] at hDiff; cases hDiff
+      · have hDiff := hSame 3 (by decide) (by decide)
+        change ((regimeShiftStreamMember (.inl t1)).run _ 6).1 =
+          ((regimeShiftStreamMember (.inl t1)).run _ 4).1 at hDiff
+        rw [h6, h4] at hDiff; cases hDiff
+    · refine ⟨[], Nat.le_refl 0, fun n n' hle hlt hSame hs _ => ?_⟩
+      change n' < 4 at hlt
+      obtain ⟨h0, _, h2, _, _, _, _, _⟩ := regimeShiftStream_run_shape_inr (t1, t2)
+        (regimeShiftStreamTrial factory).agent
+      rcases (by omega : n' = n ∨ n' = 2 ∨ n' = 3 ∨ (n = 0 ∧ n' = 1))
+        with rfl | rfl | rfl | ⟨rfl, rfl⟩
+      · exact hs
+      · exact hSol2Inr (t1, t2)
+      · exact hSol3Inr (t1, t2)
+      · have hDiff := hSame 1 (by decide) (by decide)
+        change ((regimeShiftStreamMember (.inr (t1, t2))).run _ 2).1 =
+          ((regimeShiftStreamMember (.inr (t1, t2))).run _ 0).1 at hDiff
+        rw [h2, h0] at hDiff; cases hDiff
+  · rintro (t1 | ⟨t1, t2⟩) n n' hle hlt hSame hs
+    · change n' + 0 < 4 at hlt
+      obtain ⟨h0, _, h2, _, h4, _, h6, _⟩ := regimeShiftStream_run_shape_inl t1
+        (regimeShiftStreamTrial factory).agent
+      rcases (by omega : n' = n ∨ (n = 0 ∧ n' = 1) ∨ (n = 0 ∧ n' = 2) ∨ (n = 0 ∧ n' = 3) ∨
+          (n = 1 ∧ n' = 2) ∨ (n = 1 ∧ n' = 3) ∨ (n = 2 ∧ n' = 3))
+        with rfl | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
+      · exact ⟨n', le_rfl, Nat.le_add_right _ _, hs⟩
+      · have hDiff := hSame 1 (by decide) (show 1 < 4 by decide)
+        change ((regimeShiftStreamMember (.inl t1)).run _ 2).1 =
+          ((regimeShiftStreamMember (.inl t1)).run _ 0).1 at hDiff
+        rw [h2, h0] at hDiff; cases hDiff
+      · have hDiff := hSame 2 (by decide) (show 2 < 4 by decide)
+        change ((regimeShiftStreamMember (.inl t1)).run _ 4).1 =
+          ((regimeShiftStreamMember (.inl t1)).run _ 0).1 at hDiff
+        rw [h4, h0] at hDiff; cases hDiff
+      · have hDiff := hSame 3 (by decide) (show 3 < 4 by decide)
+        change ((regimeShiftStreamMember (.inl t1)).run _ 6).1 =
+          ((regimeShiftStreamMember (.inl t1)).run _ 0).1 at hDiff
+        rw [h6, h0] at hDiff; cases hDiff
+      · have hDiff := hSame 2 (by decide) (show 2 < 4 by decide)
+        change ((regimeShiftStreamMember (.inl t1)).run _ 4).1 =
+          ((regimeShiftStreamMember (.inl t1)).run _ 2).1 at hDiff
+        rw [h4, h2] at hDiff; cases hDiff
+      · have hDiff := hSame 3 (by decide) (show 3 < 4 by decide)
+        change ((regimeShiftStreamMember (.inl t1)).run _ 6).1 =
+          ((regimeShiftStreamMember (.inl t1)).run _ 2).1 at hDiff
+        rw [h6, h2] at hDiff; cases hDiff
+      · have hDiff := hSame 3 (by decide) (show 3 < 4 by decide)
+        change ((regimeShiftStreamMember (.inl t1)).run _ 6).1 =
+          ((regimeShiftStreamMember (.inl t1)).run _ 4).1 at hDiff
+        rw [h6, h4] at hDiff; cases hDiff
+    · change n' + 0 < 4 at hlt
+      obtain ⟨h0, _, h2, _, _, _, _, _⟩ := regimeShiftStream_run_shape_inr (t1, t2)
+        (regimeShiftStreamTrial factory).agent
+      rcases (by omega : n' = n ∨ n' = 2 ∨ n' = 3 ∨ (n = 0 ∧ n' = 1))
+        with rfl | rfl | rfl | ⟨rfl, rfl⟩
+      · exact ⟨n', le_rfl, Nat.le_add_right _ _, hs⟩
+      · exact ⟨2, le_rfl, Nat.le_add_right _ _, hSol2Inr (t1, t2)⟩
+      · exact ⟨3, le_rfl, Nat.le_add_right _ _, hSol3Inr (t1, t2)⟩
+      · have hDiff := hSame 1 (by decide) (show 1 < 4 by decide)
+        change ((regimeShiftStreamMember (.inr (t1, t2))).run _ 2).1 =
+          ((regimeShiftStreamMember (.inr (t1, t2))).run _ 0).1 at hDiff
+        rw [h2, h0] at hDiff; cases hDiff
+
+theorem v2WireFactory_regimeShift_meets_streamPostcondition :
+    streamPostcondition.Meets (regimeShiftStreamTrial v2WireFactory) :=
+  regimeShiftStream_meets_of v2WireFactory
+    v2WireFactory_regimeShiftStream_total
+    (v2WireFactory_streamAgent_memoryWithin binaryProbeWireInterface rfl 0)
+    (v2WireFactory_regimeShiftStream_solves1_inl ⟨0, by decide⟩)
+    v2WireFactory_regimeShiftStream_solves2_inr
+    v2WireFactory_regimeShiftStream_solves3_inr
+
+theorem regimeShiftStreamTrial_refutes_const {AgentState : WireInterface → Type}
+    (init : (w : WireInterface) → UInt64 → AgentState w)
+    (wireEnv : WireInterface → Acorn.Wire.ResourceEnvelope) :
+    ¬ streamPostcondition.Meets
+      (regimeShiftStreamTrial (constWireFactory AgentState init wireEnv)) := by
+  intro hMeets
+  have hBeats := (streamPostcondition_meets.mp hMeets).2.2.2.2.2.2.1
+  have hKeeps := constWireFactory_streamAgent_keepsNothing init wireEnv
+    binaryProbeWireInterface rfl 0
+  exact Rat.lt_irrefl (hBeats _ hKeeps)
+
+def regimeShiftFrozenWitness :
+    AcornVerif.Intent.WorldInterface.Agent
+      (WireStreamObs binaryProbeWireInterface) (Fin 2) where
+  Memory := Fin 4 × Bool
+  initial := (⟨0, by decide⟩, false)
+  act m g :=
+    match m.1.val with
+    | 0 => (⟨0, by decide⟩, (⟨1, by decide⟩, false))
+    | 1 => (⟨0, by decide⟩, (⟨2, by decide⟩, !(g.2 == 1)))
+    | 2 => (if m.2 then ⟨1, by decide⟩ else ⟨0, by decide⟩, (⟨3, by decide⟩, m.2))
+    | _ => (if m.2 then ⟨1, by decide⟩ else ⟨0, by decide⟩, m)
+
+theorem regimeShiftFrozenWitness_withinBound :
+    (regimeShiftStreamTrial v2WireFactory).WithinBound regimeShiftFrozenWitness := by
+  have hBits := v2StateBits_ge_eight (AgentConfig.forWire binaryProbeWireInterface)
+  have hPow : 8 ≤ 2 ^ v2StateBits (AgentConfig.forWire binaryProbeWireInterface) :=
+    (by decide : 8 ≤ 2 ^ 8).trans (Nat.pow_le_pow_right (by decide) hBits)
+  refine ⟨⟨fun m =>
+      ⟨m.1.val * 2 + (if m.2 then 1 else 0), by
+        have h1 := m.1.isLt
+        cases m.2 <;> simp only [Bool.false_eq_true, ↓reduceIte] <;> omega⟩,
+    ?_⟩⟩
+  rintro ⟨a1, b1⟩ ⟨a2, b2⟩ h
+  have hv : a1.val * 2 + (if b1 then 1 else 0) = a2.val * 2 + (if b2 then 1 else 0) :=
+    congrArg Fin.val h
+  cases b1 <;> cases b2 <;> simp only [Bool.false_eq_true, ↓reduceIte] at hv <;>
+    first | omega | (have hA : a1 = a2 := Fin.ext (by omega); subst hA; rfl)
+
+theorem regimeShiftFrozenWitness_freezes3 :
+    FreezesOnTrial (regimeShiftStreamTrial v2WireFactory) regimeShiftFrozenWitness 3 := by
+  intro idx _
+  have hAct1 : ∀ (m : Fin 4 × Bool) g, m.1.val = 1 →
+      (regimeShiftFrozenWitness.act m g).2.1.val = 2 := by
+    intro m g hm; dsimp only [regimeShiftFrozenWitness]; rw [hm]; rfl
+  have hAct2 : ∀ (m : Fin 4 × Bool) g, m.1.val = 2 →
+      (regimeShiftFrozenWitness.act m g).2.1.val = 3 := by
+    intro m g hm; dsimp only [regimeShiftFrozenWitness]; rw [hm]; rfl
+  have hAct3 : ∀ (m : Fin 4 × Bool) g, m.1.val = 3 →
+      (regimeShiftFrozenWitness.act m g).2 = m := by
+    intro m g hm; dsimp only [regimeShiftFrozenWitness]; rw [hm]; rfl
+  have h1 : ((regimeShiftStreamMember idx).run regimeShiftFrozenWitness 1).2.1.val = 1 := rfl
+  have h2 : ((regimeShiftStreamMember idx).run regimeShiftFrozenWitness 2).2.1.val = 2 :=
+    hAct1 _ _ h1
+  have hStep3 : ((regimeShiftStreamMember idx).run regimeShiftFrozenWitness 3).2.1.val = 3 :=
+    hAct2 _ _ h2
+  refine ⟨id, fun later g => ?_⟩
+  have hIter : ∀ k (m : regimeShiftFrozenWitness.Memory), advanceIter id m k = m := by
+    intro k; induction k with
+    | zero => intro _; rfl
+    | succ k ih => intro m; exact ih m
+  rw [hIter]
+  exact hAct3 _ g hStep3
+
+private theorem regimeShiftFrozenWitness_inl_a2 (t1 : Fin 2) :
+    (regimeShiftFrozenWitness.act
+      ((regimeShiftStreamMember (.inl t1)).run regimeShiftFrozenWitness 2).2
+      ((regimeShiftEmptyObs, ActionMask.all binaryProbeInterface.maxActions), 0)).1 = t1 := by
+  rcases fin2_cases t1 with rfl | rfl <;> rfl
+
+private theorem regimeShiftFrozenWitness_inr_acts (t1 t2 : Fin 2) :
+    let M := regimeShiftStreamMember (.inr (t1, t2))
+    (regimeShiftFrozenWitness.act (M.run regimeShiftFrozenWitness 2).2
+      ((regimeShiftEmptyObs, ActionMask.all binaryProbeInterface.maxActions), 0)).1 = t1 ∧
+    (regimeShiftFrozenWitness.act (M.run regimeShiftFrozenWitness 4).2
+      ((regimeShiftEmptyObs, ActionMask.all binaryProbeInterface.maxActions), 0)).1 = t1 ∧
+    (regimeShiftFrozenWitness.act (M.run regimeShiftFrozenWitness 6).2
+      ((regimeShiftEmptyObs, ActionMask.all binaryProbeInterface.maxActions), 0)).1 = t1 := by
+  rcases fin2_cases t1 with rfl | rfl <;> rcases fin2_cases t2 with rfl | rfl <;>
+    exact ⟨rfl, rfl, rfl⟩
+
+theorem regimeShiftFrozenWitness_total :
+    (regimeShiftStreamTrial v2WireFactory).totalStreamReward regimeShiftFrozenWitness = 32 := by
+  rw [regimeShiftStream_total_expand]
+  rw [regimeShiftStream_earned_inl ⟨0, by decide⟩ regimeShiftFrozenWitness,
+    regimeShiftStream_earned_inl ⟨1, by decide⟩ regimeShiftFrozenWitness,
+    regimeShiftStream_earned_inr (⟨0, by decide⟩, ⟨0, by decide⟩) regimeShiftFrozenWitness,
+    regimeShiftStream_earned_inr (⟨0, by decide⟩, ⟨1, by decide⟩) regimeShiftFrozenWitness,
+    regimeShiftStream_earned_inr (⟨1, by decide⟩, ⟨0, by decide⟩) regimeShiftFrozenWitness,
+    regimeShiftStream_earned_inr (⟨1, by decide⟩, ⟨1, by decide⟩) regimeShiftFrozenWitness,
+    regimeShiftFrozenWitness_inl_a2 ⟨0, by decide⟩,
+    regimeShiftFrozenWitness_inl_a2 ⟨1, by decide⟩,
+    (regimeShiftFrozenWitness_inr_acts ⟨0, by decide⟩ ⟨0, by decide⟩).1,
+    (regimeShiftFrozenWitness_inr_acts ⟨0, by decide⟩ ⟨0, by decide⟩).2.1,
+    (regimeShiftFrozenWitness_inr_acts ⟨0, by decide⟩ ⟨0, by decide⟩).2.2,
+    (regimeShiftFrozenWitness_inr_acts ⟨0, by decide⟩ ⟨1, by decide⟩).1,
+    (regimeShiftFrozenWitness_inr_acts ⟨0, by decide⟩ ⟨1, by decide⟩).2.1,
+    (regimeShiftFrozenWitness_inr_acts ⟨0, by decide⟩ ⟨1, by decide⟩).2.2,
+    (regimeShiftFrozenWitness_inr_acts ⟨1, by decide⟩ ⟨0, by decide⟩).1,
+    (regimeShiftFrozenWitness_inr_acts ⟨1, by decide⟩ ⟨0, by decide⟩).2.1,
+    (regimeShiftFrozenWitness_inr_acts ⟨1, by decide⟩ ⟨0, by decide⟩).2.2,
+    (regimeShiftFrozenWitness_inr_acts ⟨1, by decide⟩ ⟨1, by decide⟩).1,
+    (regimeShiftFrozenWitness_inr_acts ⟨1, by decide⟩ ⟨1, by decide⟩).2.1,
+    (regimeShiftFrozenWitness_inr_acts ⟨1, by decide⟩ ⟨1, by decide⟩).2.2]
+  have hA0 : (regimeShiftFrozenWitness.act regimeShiftFrozenWitness.initial
+      ((regimeShiftEmptyObs, ActionMask.all binaryProbeInterface.maxActions), 0)).1 =
+      ⟨0, by decide⟩ := rfl
+  have h01 : ((⟨0, by decide⟩ : Fin 2) == ⟨1, by decide⟩) = false := by decide
+  have h10 : ((⟨1, by decide⟩ : Fin 2) == ⟨0, by decide⟩) = false := by decide
+  rw [hA0, h01, h10]
+  simp only [beq_self_eq_true, Bool.false_eq_true, ↓reduceIte]
+  norm_num
+
+theorem regimeShiftStreamTrial_frozen_beats_keepsNothing :
+    let w := regimeShiftStreamTrial v2WireFactory
+    w.WithinBound regimeShiftFrozenWitness ∧
+      FreezesOnTrial w regimeShiftFrozenWitness w.stopStep ∧
+      (∀ B, KeepsNothing B →
+        w.totalStreamReward B < w.totalStreamReward regimeShiftFrozenWitness) ∧
+      w.totalStreamReward regimeShiftFrozenWitness < w.totalStreamReward w.agent := by
+  intro w
+  refine ⟨regimeShiftFrozenWitness_withinBound, regimeShiftFrozenWitness_freezes3, ?_, ?_⟩
+  · intro B hB
+    rw [regimeShiftStream_keepsNothing_total v2WireFactory B hB, regimeShiftFrozenWitness_total]
+    norm_num
+  · rw [regimeShiftFrozenWitness_total, v2WireFactory_regimeShiftStream_total]
+    norm_num
+
+private theorem regimeShiftStream_sameProblem_2_3_of {AgentState : WireInterface → Type}
+    (factory : PolyWireFactory AgentState) (idx : Fin 2 × Fin 2) :
+    (regimeShiftStreamTrial factory).SameProblem (.inr idx) 2 3 := by
+  obtain ⟨_, _, _, _, h4, _, h6, _⟩ := regimeShiftStream_run_shape_inr idx
+    (regimeShiftStreamTrial factory).agent
+  change ((regimeShiftStreamMember (.inr idx)).run (regimeShiftStreamTrial factory).agent 6).1 =
+    ((regimeShiftStreamMember (.inr idx)).run (regimeShiftStreamTrial factory).agent 4).1
+  rw [h6, h4]
+
+theorem v2WireFactory_regimeShiftStream_nonVacuous_keepsSolving :
+    let w := regimeShiftStreamTrial v2WireFactory
+    ∃ i ∈ w.counted, ∃ n n', n < n' ∧ n' < w.horizon ∧
+      (∀ k, n ≤ k → k ≤ n' → w.SameProblem i n k) ∧
+      w.solves w.agent i n = true ∧ w.solves w.agent i n' = true := by
+  intro w
+  refine ⟨.inr (⟨0, by decide⟩, ⟨1, by decide⟩),
+    show Sum.inr (⟨0, by decide⟩, ⟨1, by decide⟩) ∈ regimeShiftCounted by decide,
+    2, 3, by decide, by decide, ?_,
+    v2WireFactory_regimeShiftStream_solves2_inr (⟨0, by decide⟩, ⟨1, by decide⟩),
+    v2WireFactory_regimeShiftStream_solves3_inr (⟨0, by decide⟩, ⟨1, by decide⟩)⟩
+  intro k h1 h2
+  rcases (by omega : k = 2 ∨ k = 3) with rfl | rfl
+  · rfl
+  · exact regimeShiftStream_sameProblem_2_3_of v2WireFactory (⟨0, by decide⟩, ⟨1, by decide⟩)
+
+theorem v2WireFactory_regimeShiftStream_nonVacuous_relearns :
+    let w := regimeShiftStreamTrial v2WireFactory
+    w.solves w.agent (.inl ⟨0, by decide⟩) 1 = true ∧
+      w.SameProblem (.inr (⟨0, by decide⟩, ⟨1, by decide⟩)) 2 3 ∧
+      w.solves w.agent (.inr (⟨0, by decide⟩, ⟨1, by decide⟩)) 2 = true ∧
+      w.solves w.agent (.inr (⟨0, by decide⟩, ⟨1, by decide⟩)) 3 = true :=
+  ⟨v2WireFactory_regimeShiftStream_solves1_inl ⟨0, by decide⟩,
+    regimeShiftStream_sameProblem_2_3_of v2WireFactory (⟨0, by decide⟩, ⟨1, by decide⟩),
+    v2WireFactory_regimeShiftStream_solves2_inr (⟨0, by decide⟩, ⟨1, by decide⟩),
+    v2WireFactory_regimeShiftStream_solves3_inr (⟨0, by decide⟩, ⟨1, by decide⟩)⟩
+
+end AcornVerif.V2.AgentV2CapacityRegimeShiftStream
