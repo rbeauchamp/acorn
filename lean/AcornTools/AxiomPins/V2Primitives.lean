@@ -17,6 +17,8 @@ import AcornVerif.V2.AgentV2Frame2Bridge
 import AcornVerif.V2.AgentV2PerceivingFrame2
 import AcornVerif.V2.AgentV2RegimeShiftFrame2
 import AcornVerif.Intent.Frame2Implementation
+import AcornVerif.Intent.WorldInterfaceImplementation
+import AcornVerif.Intent.OneStreamImplementation
 import AcornVerif.Intent.Implementations
 import AcornVerif.Targets.AgentV2Certificates
 
@@ -438,11 +440,97 @@ private def pins04 : Array (Lean.Name × Array Lean.Name) := #[
     #[`propext, `Classical.choice, `Quot.sound])
 ]
 
+private def pins05 : Array (Lean.Name × Array Lean.Name) := #[
+  (`AcornVerif.Intent.WorldInterfaceImplementation ++
+      `v2WireFactory_meets_worldInterface_for_all,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.Intent.WorldInterfaceImplementation ++ `v2WireFactory_meets_worldInterface,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.Intent.WorldInterfaceImplementation ++ `v2WireFactory_worldInterface_changesActions,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.Intent.WorldInterfaceImplementation ++ `v2WireFactory_session_openPayload_ok,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.Intent.WorldInterfaceImplementation ++ `v2WireFactory_session_handshake_ok,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.Intent.WorldInterfaceImplementation ++ `v2WireFactory_session_step_matches,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.Intent.WorldInterfaceImplementation ++
+      `rejectAllWireFactory_session_openPayload_rejected,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.Intent.WorldInterfaceImplementation ++ `worldInterfaceView_refutes_anyConstAction,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.Intent.WorldInterfaceImplementation ++ `worldInterfaceView_refutes_const,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.Intent.WorldInterfaceImplementation ++ `worldInterfaceView_no_const_impl,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.Intent.WorldInterfaceImplementation ++ `worldInterfaceView_nonConstant,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.Intent.OneStreamImplementation ++ `v2WireFactory_meets_oneStream,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.Intent.OneStreamImplementation ++ `oneStreamView_v2_updates_eq_stepReceipt,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.Intent.OneStreamImplementation ++ `oneStreamView_v2_stepCosted_within_work,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.Intent.OneStreamImplementation ++ `oneStreamView_v2_actualWork_le_work,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.Intent.OneStreamImplementation ++ `oneStreamView_v2_resume_eq_resumeState,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.Intent.OneStreamImplementation ++ `wireSession_step_matches_oneStreamView,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.Intent.OneStreamImplementation ++ `oneStreamView_refutes_bad,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.Intent.OneStreamImplementation ++ `oneStreamView_no_bad_impl,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.Intent.OneStreamImplementation ++ `oneStreamView_nonConstant,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.Intent.OneStreamImplementation ++ `oneStreamView_refutes_resetting,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.Intent.OneStreamImplementation ++ `oneStreamView_refutes_learnsOnce,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.Intent.OneStreamImplementation ++ `oneStreamView_refutes_plansOnce,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.Intent.OneStreamImplementation ++ `oneStreamView_refutes_doubleLearning,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.Intent.OneStreamImplementation ++ `oneStreamView_refutes_zeroWorkEnvelope,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.Intent.OneStreamImplementation ++ `oneStreamView_no_zeroWorkEnvelope_impl,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.Intent.OneStreamImplementation ++ `oneStreamView_nonConstant_zeroWorkEnvelope,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.Intent.OneStreamImplementation ++ `oneStreamView_refutes_fakePlanDecrement,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.Intent.OneStreamImplementation ++ `oneStreamView_no_fakePlanDecrement_impl,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.Intent.OneStreamImplementation ++ `oneStreamView_nonConstant_fakePlanDecrement,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.Intent.Implementations.worldInterfaceView_refutes_const,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.Intent.Implementations.worldInterfaceView_no_const_impl,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.Intent.Implementations.worldInterfaceView_nonConstant,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.Intent.Implementations.oneStreamView_refutes_bad,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.Intent.Implementations.oneStreamView_no_bad_impl,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.Intent.Implementations.oneStreamView_nonConstant,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.Intent.Implementations.oneStreamView_refutes_zeroWorkEnvelope,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.Intent.Implementations.oneStreamView_nonConstant_zeroWorkEnvelope,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.Intent.Implementations.oneStreamView_refutes_fakePlanDecrement,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.Intent.Implementations.oneStreamView_nonConstant_fakePlanDecrement,
+    #[`propext, `Classical.choice, `Quot.sound])
+]
+
 def pins : Array (Lean.Name × Array Lean.Name) := #[
   pins01,
   pins02,
   pins03,
-  pins04
+  pins04,
+  pins05
 ].flatten
 
 run_cmd AcornTools.AxiomPins.verifyPins pins

@@ -1339,7 +1339,7 @@ deliverables. Any other finding, an unreviewed awaiting-implementation declarati
 or altered reason, a listed awaiting name that is no declared deliverable or lacks
 its awaiting declaration, and a listed deliverable that gains an implementation
 each fail it, and the checks refuse a project that declares no
-deliverable. The awaiting list matches the five declared awaiting records in
+deliverable. The awaiting list matches the three declared awaiting records in
 `lean/AcornVerif/Intent/Implementations.lean`:
 `AcornVerif.Intent.Implementations.hashAwaiting` for the hash record's
 deliverable, whose implementation proof for `Rng.hash2` and `Rng.hash3`
@@ -1347,12 +1347,6 @@ rbeauchamp/acorn#184 tracks (`AcornVerif.Intent.Required.hashRequired` proves O2
 before running via the synthetic witness `AcornVerif.Intent.Hash.o2Model` in
 `AcornVerif.Intent.Hash.hashes_o2Run`, which shows only that the record has a
 model and is not `Rng.hash2` or `Rng.hash3`),
-`AcornVerif.Intent.Implementations.worldInterfaceAwaiting` for the deliverable of
-the intent record of contract 1 of the mission contract, the interface every world
-meets, whose proof rbeauchamp/acorn#213 tracks,
-`AcornVerif.Intent.Implementations.oneStreamAwaiting` for the deliverable of the
-intent record of contract 3, the invariants of learning from one stream, whose
-proof rbeauchamp/acorn#215 tracks,
 `AcornVerif.Intent.Implementations.bigClass10Awaiting` for the deliverable of the
 confirmed 10%-small-share intent record of contract 2
 (`AcornVerif.Intent.Decisions.bigClass10Deliverable`), whose proof
@@ -1363,36 +1357,67 @@ deliverable of the confirmed Mode-B stream-reward postcondition intent record
 rbeauchamp/acorn#219 tracks; it was decided on the owner's
 behalf by the agent supervising Acorn's research on 2026-11-03, since the intent-first method
 confirms a record before its implementation exists, and remains closed and
-reviewed in `lean/AcornTools/Intent.lean` until each proof lands. The owner-confirmed
-Layer-0 Frame-2 evaluation deliverable (`AcornVerif.Intent.Decisions.frame2Deliverable`,
-checked by `AcornVerif.Intent.Required.frame2Required`) is discharged by
-`AcornVerif.Intent.Implementations.frame2Implementation` recording executing
-`Acorn.V2.Agent.v2WireFactory` of `AcornAgentV2.Step` through
-`AcornVerif.Intent.Implementations.frame2View` (with refutation and non-constancy
-theorems `AcornVerif.Intent.Implementations.frame2View_refutes_const`,
-`AcornVerif.Intent.Implementations.frame2View_no_const_impl`, and
-`AcornVerif.Intent.Implementations.frame2View_nonConstant`, backed by
-`AcornVerif.V2.AgentV2Frame2Bridge.v2WireFactory_meets_frame2_expectedRegret`). All five non-pilot contracts—Contracts 1, 2 (`bigClass10`), 3, the Mode-B postcondition (`streamPostcondition`), and Frame 2—compare against their
+reviewed in `lean/AcornTools/Intent.lean` until each proof lands. Four of the seven
+declared deliverables are now implemented directly on executing definitions:
+- `AcornVerif.Intent.Decisions.dayDeliverable`, discharged by
+  `AcornVerif.Intent.Implementations.dayImplementation` recording executing
+  `Acorn.Host.World.dayPhase` of `AcornWorlds.WorldState` through
+  `AcornVerif.Intent.Implementations.dayView` (with refutation and non-constancy
+  theorems `dayView_refutes_const`, `dayView_no_const_impl`, `dayView_nonConstant`,
+  and caller-linking theorems `AcornVerif.Intent.DayCycle.payAndAct_spends` and
+  `AcornVerif.Intent.DayCycle.observe_day` checked by `AcornVerif.Intent.Required.dayRequired`).
+- `AcornVerif.Intent.Decisions.frame2Deliverable` (checked by
+  `AcornVerif.Intent.Required.frame2Required`), discharged by
+  `AcornVerif.Intent.Implementations.frame2Implementation` recording executing
+  `Acorn.V2.Agent.v2WireFactory` of `AcornAgentV2.Step` through
+  `AcornVerif.Intent.Implementations.frame2View` (with `frame2View_refutes_const`,
+  `frame2View_no_const_impl`, and `frame2View_nonConstant`, backed by
+  `AcornVerif.V2.AgentV2Frame2Bridge.v2WireFactory_meets_frame2_expectedRegret`).
+- `AcornVerif.Intent.Decisions.worldInterfaceDeliverable` (Contract 1, checked by
+  `AcornVerif.Intent.Required.worldInterfaceRequired`), discharged on executing
+  `Acorn.V2.Agent.v2WireFactory` by
+  `AcornVerif.Intent.Implementations.worldInterfaceImplementation` through
+  `AcornVerif.Intent.WorldInterfaceImplementation.worldInterfaceView` (backed by
+  `v2WireFactory_meets_worldInterface`, `v2WireFactory_worldInterface_changesActions`,
+  `worldInterfaceView_refutes_const`, `worldInterfaceView_no_const_impl`,
+  `worldInterfaceView_nonConstant`, and `rejectAllWireFactory_session_openPayload_rejected`;
+  scope boundaries: Obligation 13 concrete tile-world, ARC-AGI-3, and Microduck
+  `PolyWireWorld` instances remain future work beyond the minimal step-varying-mask
+  witness `maskCycleWireWorld`, and because no `admitInterface` reduction lemma is
+  exported from opaque `AcornAgentV2/Step.lean`, `worldInterfaceView`'s `goesOn` stays
+  unconditional while `rejectAllWireFactory_session_openPayload_rejected` proves wire
+  handshake refusal when `admitInterface = false`).
+- `AcornVerif.Intent.Decisions.oneStreamDeliverable` (Contract 3, checked by
+  `AcornVerif.Intent.Required.oneStreamRequired`), discharged on executing
+  `Acorn.V2.Agent.v2WireFactory` by
+  `AcornVerif.Intent.Implementations.oneStreamImplementation` through
+  `AcornVerif.Intent.OneStreamImplementation.oneStreamView` (backed by
+  `v2WireFactory_meets_oneStream`, `oneStreamView_v2_updates_eq_stepReceipt`,
+  `oneStreamView_v2_stepCosted_within_work`, `oneStreamView_v2_actualWork_le_work`,
+  `oneStreamView_v2_resume_eq_resumeState`, `oneStreamView_refutes_bad`,
+  `oneStreamView_no_bad_impl`, `oneStreamView_nonConstant`,
+  `oneStreamView_refutes_zeroWorkEnvelope`, and `oneStreamView_refutes_fakePlanDecrement`;
+  scope boundaries: `oneStreamImplementation` links `v2WireFactory` to `StepReceipt`,
+  `CostedWith`, `encodeState`/`decodeState`, and bounded per-step work over minimal
+  witness `oneStreamWorld`, while V2 `ExperienceConsumption.OnceOnlyNoReplay` remains an
+  open Obligation 7 item and Wire Protocol v1.0 carries no live save/resume opcode yet,
+  so resumption is proved directly on `encodeState`/`decodeState`).
+All five non-pilot contracts—Contracts 1, 2 (`bigClass10`), 3, the Mode-B postcondition (`streamPostcondition`), and Frame 2—compare against their
 committed blind records in both directions in `lean/AcornVerif/Intent/Required.lean`, while the two earlier pilot records
 (`AcornVerif.Intent.Required.dayRequired` and `AcornVerif.Intent.Required.hashRequired`)
 use concrete-case comparisons because the pilot predated committed blind records.
-Under strict execution mode (`strict := true`),
-`AcornVerif.Intent.Implementations.dayImplementation` records executing
-`Acorn.Host.World.dayPhase` of `AcornWorlds.WorldState` through lean-intent's
-projection witness (`AcornVerif.Intent.Implementations.dayView`, with refutation
-and non-constancy theorems `AcornVerif.Intent.Implementations.dayView_refutes_const`,
-`AcornVerif.Intent.Implementations.dayView_no_const_impl`, and
-`AcornVerif.Intent.Implementations.dayView_nonConstant` alongside caller-linking
-theorems `AcornVerif.Intent.DayCycle.payAndAct_spends` and
-`AcornVerif.Intent.DayCycle.observe_day` checked by
-`AcornVerif.Intent.Required.dayRequired`), keeping `AcornVerif` model records out
-of executing modules and leaving `lean/AcornVerif/Intent/OwnersLog.lean` untouched.
-`lean/AcornVerif/Intent/Executions.lean` binds `acorn-core` to the six non-Frame-2 deliverables (`dayDeliverable`, `hashDeliverable`, `worldInterfaceDeliverable`, `oneStreamDeliverable`, `bigClass10Deliverable`, and `streamPostconditionDeliverable`),
-`world-native` to `dayDeliverable` and `hashDeliverable`, and `wire-agent` to `frame2Deliverable`
-(`AcornVerif.Intent.Executions.wireAgentRunsFrame2`), so the strict
+Under strict execution mode (`strict := true`), keeping `AcornVerif` model records out
+of executing modules and leaving `lean/AcornVerif/Intent/OwnersLog.lean` untouched,
+`lean/AcornVerif/Intent/Executions.lean` binds `acorn-core` to `dayDeliverable`,
+`hashDeliverable`, `bigClass10Deliverable`, and `streamPostconditionDeliverable`,
+`world-native` to `dayDeliverable` and `hashDeliverable`, and `wire-agent` to
+`frame2Deliverable`, `worldInterfaceDeliverable`, and `oneStreamDeliverable`
+(`AcornVerif.Intent.Executions.wireAgentRunsFrame2`,
+`AcornVerif.Intent.Executions.wireAgentRunsWorldInterface`, and
+`AcornVerif.Intent.Executions.wireAgentRunsOneStream`), so the strict
 execution check verifies compiled-IR reachability of `Acorn.Host.World.dayPhase`
 from `main` in both `acorn-core` and `world-native` and of `Acorn.V2.Agent.v2WireFactory`
-from `main` in `wire-agent`, while the remaining selected
+from `main` in `wire-agent` across all three V2 deliverables, while the remaining selected
 executables—15 of the 18 non-deferred executables in hot `./scripts/gate.sh` (the
 eight non-deferred gate tools derived via `AcornModuleInventory.isToolingModule`
 plus seven reviewed non-deliverable core drivers) and 19 of all 22 Lake
@@ -1401,9 +1426,11 @@ gate tools plus nine reviewed non-deliverable drivers including `acorn-viewer`
 and `microduck-host`)—are explicitly listed in the closed exemption allowlist of
 `lean/AcornTools/Intent.lean`. That the modules and executables Lake lists are all
 those of the package, and that `AcornVerif.Intent.Implementations.dayView`,
-`AcornVerif.Intent.Implementations.frame2View`, and the
+`AcornVerif.Intent.Implementations.frame2View`,
+`AcornVerif.Intent.WorldInterfaceImplementation.worldInterfaceView`,
+`AcornVerif.Intent.OneStreamImplementation.oneStreamView`, and the
 compiler faithfully reflect executing behaviour, are trusted; implementation
-correspondence and compiled-IR reachability for the five awaiting deliverables
+correspondence and compiled-IR reachability for the three awaiting deliverables
 remain unchecked until their proofs land. Each check runs under a
 `2,000,000` heartbeat budget in Lean's unit
 of a thousand (ten times Lean's `200,000` per-declaration default) because
@@ -2825,7 +2852,10 @@ releases exclusively over Acorn's public binary wire protocol:
   and bundled in live mission root
   `AcornVerif.Targets.AgentV2Certificates` (`AgentV2Certified`, `agentV2_certified`,
   `agentV2_mission_linked`, discharging `AcornVerif.Intent.Decisions.frame2Deliverable` via
-  `AcornVerif.Intent.Implementations.frame2Implementation`), pinned in
+  `AcornVerif.Intent.Implementations.frame2Implementation`, alongside
+  `AcornVerif.Intent.Implementations.worldInterfaceImplementation` and
+  `AcornVerif.Intent.Implementations.oneStreamImplementation` discharging Contract 1 and
+  Contract 3 directly on `Acorn.V2.Agent.v2WireFactory`), pinned in
   `lean/AcornTools/AxiomPins/V2Primitives.lean`, `lean/AcornTools/AxiomPins/AcornCore.lean`,
   and `lean/AcornTools/AxiomPins/Host.lean`, anchored in `lean/AcornTools/Ownership/Core.lean`,
   `lean/AcornTools/Ownership/Host.lean`, and `lean/AcornTools/Ownership/Verif.lean`, and
