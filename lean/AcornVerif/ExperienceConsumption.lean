@@ -3601,10 +3601,71 @@ private theorem keepsCore_withPhase
     KeepsCore (s.withPhase phase) s :=
   KeepsCore.refl _
 
+private theorem withPhase_recent
+    (s : TemporalControl interface profile config criterion dimension)
+    (phase : Occupancy (OptionActivation (profile.mode != .frozen))
+      (CommittedRun interface.actions (profile.mode != .frozen))) :
+    (s.withPhase phase).runtime.references.recent = s.runtime.references.recent := rfl
+
+private theorem withPhase_meta
+    (s : TemporalControl interface profile config criterion dimension)
+    (phase : Occupancy (OptionActivation (profile.mode != .frozen))
+      (CommittedRun interface.actions (profile.mode != .frozen))) :
+    (s.withPhase phase).runtime.lifecycle.consumers.metaController =
+      s.runtime.lifecycle.consumers.metaController := rfl
+
+private theorem withPhase_skills
+    (s : TemporalControl interface profile config criterion dimension)
+    (phase : Occupancy (OptionActivation (profile.mode != .frozen))
+      (CommittedRun interface.actions (profile.mode != .frozen))) :
+    (s.withPhase phase).runtime.lifecycle.consumers.skills =
+      s.runtime.lifecycle.consumers.skills := rfl
+
 private theorem keepsCore_withoutPlanning
     (s : TemporalControl interface profile config criterion dimension) :
     KeepsCore s.withoutPlanning s :=
   KeepsCore.refl _
+
+private theorem withoutPlanning_recent
+    (s : TemporalControl interface profile config criterion dimension) :
+    s.withoutPlanning.runtime.references.recent = s.runtime.references.recent := rfl
+
+private theorem withoutPlanning_meta
+    (s : TemporalControl interface profile config criterion dimension) :
+    s.withoutPlanning.runtime.lifecycle.consumers.metaController =
+      s.runtime.lifecycle.consumers.metaController := rfl
+
+private theorem withoutPlanning_skills
+    (s : TemporalControl interface profile config criterion dimension) :
+    s.withoutPlanning.runtime.lifecycle.consumers.skills =
+      s.runtime.lifecycle.consumers.skills := rfl
+
+private theorem withoutPlanning_gap
+    (s : TemporalControl interface profile config criterion dimension) :
+    s.withoutPlanning.gap = s.gap := rfl
+
+private theorem stepOption_recent
+    (s : TemporalControl interface profile config criterion dimension)
+    (models : OptionModelOps criterion dimension) (slot : Fin Acorn.FeatureConstants.skillCount)
+    (act : OptionActivation (profile.mode != .frozen))
+    (next : OptionContinuation interface.actions dimension act) (reward : Binary32)
+    (vals : Vector Binary32 metaCount.word.toNat) (md : Option (PolicyDecision metaCount))
+    (started : Bool) (ended : Option EndEvent) :
+    (s.stepOption models slot act next reward vals md started ended).1.runtime.references.recent =
+      s.runtime.references.recent := by
+  rw [TemporalControl.stepOption_eq]; rfl
+
+private theorem stepOption_meta
+    (s : TemporalControl interface profile config criterion dimension)
+    (models : OptionModelOps criterion dimension) (slot : Fin Acorn.FeatureConstants.skillCount)
+    (act : OptionActivation (profile.mode != .frozen))
+    (next : OptionContinuation interface.actions dimension act) (reward : Binary32)
+    (vals : Vector Binary32 metaCount.word.toNat) (md : Option (PolicyDecision metaCount))
+    (started : Bool) (ended : Option EndEvent) :
+    (s.stepOption models slot act next reward vals md started
+      ended).1.runtime.lifecycle.consumers.metaController =
+      s.runtime.lifecycle.consumers.metaController := by
+  rw [TemporalControl.stepOption_eq]; rfl
 
 private theorem keepsCore_withSkill
     (s : TemporalControl interface profile config criterion dimension)
@@ -4248,6 +4309,254 @@ private theorem compose_skill_phases
     · obtain ⟨m1, m2, m3, hR1, hOp, hR2, hW⟩ := hMod1 h1
       exact ⟨m1, m2, m3, hR1, hOp, hR2, hWMod.trans hW⟩
 
+private theorem learnMeta_phase1_props
+    (before s : TemporalControl interface profile config criterion dimension)
+    (features : SwiftTd.ActiveSet dimension) (reward : Binary32) (md : PolicyDecision metaCount)
+    (hCore : KeepsCore s before)
+    (hGap : profile.mode ≠ .frozen →
+      s.gap = before.gap.accumulate reward criterion.rule.gamma) :
+    KeepsCore (s.learnMeta features md) before ∧
+    (s.learnMeta features md).runtime.references.recent = s.runtime.references.recent ∧
+    (s.learnMeta features md).activeSlot = s.activeSlot ∧
+    (s.learnMeta features md).runtime.lifecycle.consumers.skills =
+      s.runtime.lifecycle.consumers.skills ∧
+    (profile.mode = .frozen →
+      (s.learnMeta features md).runtime.lifecycle.consumers.metaController =
+        s.runtime.lifecycle.consumers.metaController) ∧
+    (profile.mode ≠ .frozen →
+      DirectMetaOp features before.gap reward before.average.rate
+        s.runtime.lifecycle.consumers.metaController
+        (s.learnMeta features md).runtime.lifecycle.consumers.metaController) := by
+  rw [TemporalControl.learnMeta_eq]
+  cases hF : (profile.mode == .frozen) with
+  | true =>
+    have hEq : profile.mode = .frozen := beq_iff_eq.mp hF
+    exact ⟨hCore, rfl, rfl, rfl, fun _ => rfl, fun hNf => absurd hEq hNf⟩
+  | false =>
+    have hNf : profile.mode ≠ .frozen := fun h => by rw [h] at hF; cases hF
+    refine ⟨hCore, rfl, rfl, rfl, fun hEq => absurd hEq hNf, fun _ => ?_⟩
+    rw [hGap hNf, hCore.2.2.2]
+    exact DirectMetaOp.policyStep _ md
+
+private theorem closedOnly_phase1_spec
+    (before outState : TemporalControl interface profile config criterion dimension)
+    (features : SwiftTd.ActiveSet dimension) (reward : Binary32)
+    (effClosed : Option (Fin Acorn.FeatureConstants.skillCount))
+    (slot : Fin Acorn.FeatureConstants.skillCount)
+    (hNoCl : effClosed ≠ some slot →
+      PolicyRefreshStep (before.runtime.lifecycle.consumers.skills.get slot).policy
+        (outState.runtime.lifecycle.consumers.skills.get slot).policy ∧
+      ModelRefreshStep (before.runtime.lifecycle.consumers.skills.get slot).model
+        (outState.runtime.lifecycle.consumers.skills.get slot).model)
+    (hIsCl : effClosed = some slot →
+      profile.mode ≠ .frozen ∧
+      (outState.runtime.lifecycle.consumers.skills.get slot).following = none ∧
+      SinglePolicyUpdate features reward before.average.rate
+        (before.runtime.lifecycle.consumers.skills.get slot).policy
+        (outState.runtime.lifecycle.consumers.skills.get slot).policy ∧
+      SingleModelUpdate features reward
+        (before.runtime.lifecycle.consumers.skills.get slot).model
+        (outState.runtime.lifecycle.consumers.skills.get slot).model) :
+    Phase1SkillSpec features reward before.average.rate before outState
+      (effClosed == some slot, effClosed == some slot) slot := by
+  cases hB : (effClosed == some slot) with
+  | false =>
+    have hNe : effClosed ≠ some slot := fun h => by rw [h, beq_self_eq_true] at hB; cases hB
+    have h := hNoCl hNe
+    exact Or.inl ⟨rfl, h.1, h.2⟩
+  | true =>
+    obtain ⟨_, hFol, hPol, hMod⟩ := hIsCl (beq_iff_eq.mp hB)
+    exact Or.inr ⟨Or.inr (Or.inl hFol), (fun h => by cases h), fun _ => hPol,
+      (fun h => by cases h), fun _ => hMod⟩
+
+private theorem started_skill_phase1_spec
+    (before outState : TemporalControl interface profile config criterion dimension)
+    (features : SwiftTd.ActiveSet dimension) (reward : Binary32) (goal : Bool)
+    (startSlot : Fin Acorn.FeatureConstants.skillCount)
+    (sk : Skill interface.actions config criterion dimension interface.layout)
+    (valFn : ValueFunction criterion dimension) (pot : Potential) (compVal : Binary32)
+    (skillRate : ConsumerRate)
+    (closedHit : Bool)
+    (hAct : outState.activeSlot = some startSlot)
+    (hWPol : SameControllerWeights
+      (outState.runtime.lifecycle.consumers.skills.get startSlot).policy
+      (sk.settleTemporal (modelOperations criterion dimension) valFn features pot goal
+        compVal skillRate reward before.average.rate (profile.mode != .frozen)).policy)
+    (hWMod : SameModelWeights
+      (outState.runtime.lifecycle.consumers.skills.get startSlot).model
+      (sk.settleTemporal (modelOperations criterion dimension) valFn features pot goal
+        compVal skillRate reward before.average.rate (profile.mode != .frozen)).model)
+    (hNoCl : closedHit = false →
+      PolicyRefreshStep (before.runtime.lifecycle.consumers.skills.get startSlot).policy sk.policy ∧
+      ModelRefreshStep (before.runtime.lifecycle.consumers.skills.get startSlot).model sk.model)
+    (hIsCl : closedHit = true →
+      profile.mode ≠ .frozen ∧
+      sk.following = none ∧
+      SinglePolicyUpdate features reward before.average.rate
+        (before.runtime.lifecycle.consumers.skills.get startSlot).policy sk.policy ∧
+      SingleModelUpdate features reward
+        (before.runtime.lifecycle.consumers.skills.get startSlot).model sk.model) :
+    let flags : Bool × Bool :=
+      if profile.mode != .frozen then
+        if closedHit then (true, true)
+        else match sk.following with
+          | some f => (true, f.live)
+          | none => (false, false)
+      else (false, false)
+    Phase1SkillSpec features reward before.average.rate before outState flags startSlot := by
+  dsimp only
+  cases hNf : (profile.mode != .frozen) with
+  | false =>
+    have hF : profile.mode = .frozen := Classical.byContradiction fun h => by
+      rw [bne_iff_ne.mpr h] at hNf; cases hNf
+    have hChF : closedHit = false := by
+      cases closedHit with
+      | false => rfl
+      | true => exact absurd hF (hIsCl rfl).1
+    obtain ⟨hRefPol, hRefMod⟩ := hNoCl hChF
+    have hSettleId : sk.settleTemporal (modelOperations criterion dimension) valFn features pot
+        goal compVal skillRate reward before.average.rate (profile.mode != .frozen) = sk := by
+      rw [Skill.settleTemporal_def]
+      simp only [hNf, Bool.false_eq_true, ↓reduceIte]
+    rw [hSettleId] at hWPol hWMod
+    exact Or.inr ⟨Or.inl hAct, fun _ => ⟨_, hRefPol, hWPol⟩, (fun h => by cases h),
+      fun _ => ⟨_, hRefMod, hWMod⟩, (fun h => by cases h)⟩
+  | true =>
+    cases closedHit with
+    | true =>
+      obtain ⟨_, hFolNone, ⟨p1, p2, p3, hr1, hop, hr2, hwp⟩, ⟨m1, m2, m3, mr1, mop, mr2, hwm⟩⟩ :=
+        hIsCl rfl
+      have hSettleId : sk.settleTemporal (modelOperations criterion dimension) valFn features pot
+          goal compVal skillRate reward before.average.rate (profile.mode != .frozen) = sk := by
+        rw [Skill.settleTemporal_def]
+        simp only [hNf, ↓reduceIte]
+        exact (settleFollowing_coupled sk valFn features pot goal compVal reward skillRate
+          before.average.rate).1 hFolNone
+      rw [hSettleId] at hWPol hWMod
+      exact Or.inr ⟨Or.inl hAct, (fun h => by cases h),
+        fun _ => ⟨p1, p2, p3, hr1, hop, hr2, hWPol.trans hwp⟩,
+        (fun h => by cases h),
+        fun _ => ⟨m1, m2, m3, mr1, mop, mr2, hWMod.trans hwm⟩⟩
+    | false =>
+      obtain ⟨hRefPol, hRefMod⟩ := hNoCl rfl
+      cases hFol : sk.following with
+      | none =>
+        have hSettleId : sk.settleTemporal (modelOperations criterion dimension) valFn features
+            pot goal compVal skillRate reward before.average.rate (profile.mode != .frozen) =
+            sk := by
+          rw [Skill.settleTemporal_def]
+          simp only [hNf, ↓reduceIte]
+          exact (settleFollowing_coupled sk valFn features pot goal compVal reward skillRate
+            before.average.rate).1 hFol
+        rw [hSettleId] at hWPol hWMod
+        exact Or.inr ⟨Or.inl hAct, fun _ => ⟨_, hRefPol, hWPol⟩, (fun h => by cases h),
+          fun _ => ⟨_, hRefMod, hWMod⟩, (fun h => by cases h)⟩
+      | some f =>
+        have hSettle := (settleFollowing_coupled sk valFn features pot goal compVal reward
+          skillRate before.average.rate).2 f hFol
+        have hSettleEq : sk.settleTemporal (modelOperations criterion dimension) valFn features
+            pot goal compVal skillRate reward before.average.rate (profile.mode != .frozen) =
+            sk.settleFollowing (modelOperations criterion dimension) valFn features pot goal
+              compVal skillRate reward before.average.rate := by
+          rw [Skill.settleTemporal_def]
+          simp only [hNf, ↓reduceIte]
+        rw [hSettleEq] at hWPol hWMod
+        exact Or.inr ⟨Or.inl hAct, (fun h => by cases h),
+          fun _ => ⟨_, _, _, hRefPol, hSettle.1, .refl _, hWPol⟩,
+          fun hUnlive => ⟨_, hRefMod,
+            hWMod.trans (hSettle.2.2 hUnlive ▸ SameModelWeights.refl _)⟩,
+          fun hLive => ⟨_, _, _, hRefMod, hSettle.2.1 hLive, .refl _, hWMod⟩⟩
+
+private theorem closeOption_phase1_closedSpec
+    (before s ref1 : TemporalControl interface profile config criterion dimension)
+    (features : SwiftTd.ActiveSet dimension)
+    (cl' : Closing interface.actions config criterion dimension interface.layout
+      (EndingPayload (profile.mode != .frozen)))
+    (reward cont : Binary32)
+    (hAvg : s.average = before.average)
+    (hSkills : s.runtime.lifecycle.consumers.skills = ref1.runtime.lifecycle.consumers.skills)
+    (hRefSkills : ∀ slot,
+      PolicyRefreshStep (before.runtime.lifecycle.consumers.skills.get slot).policy
+        (ref1.runtime.lifecycle.consumers.skills.get slot).policy ∧
+      ModelRefreshStep (before.runtime.lifecycle.consumers.skills.get slot).model
+        (ref1.runtime.lifecycle.consumers.skills.get slot).model)
+    (hClFol : (ref1.runtime.lifecycle.consumers.skills.get cl'.slot).following = none) :
+    let closed := s.closeOption (modelOperations criterion dimension) features cl' reward cont
+    let effClosed : Option (Fin Acorn.FeatureConstants.skillCount) :=
+      if (profile.mode != .frozen) && cl'.oldOwner.isNone then some cl'.slot else none
+    closed.1.activeSlot = s.activeSlot ∧
+    ∀ slot,
+      let bSk := before.runtime.lifecycle.consumers.skills.get slot
+      let cSk := closed.1.runtime.lifecycle.consumers.skills.get slot
+      let rSk := ref1.runtime.lifecycle.consumers.skills.get slot
+      cSk.following = rSk.following ∧
+      cSk.interest = rSk.interest ∧
+      (effClosed ≠ some slot →
+        PolicyRefreshStep bSk.policy cSk.policy ∧ ModelRefreshStep bSk.model cSk.model) ∧
+      (effClosed = some slot →
+        profile.mode ≠ .frozen ∧
+        cSk.following = none ∧
+        SinglePolicyUpdate features reward before.average.rate bSk.policy cSk.policy ∧
+        SingleModelUpdate features reward bSk.model cSk.model) := by
+  have hClose := closeOption_coupled s features cl' reward cont
+  have hCloseEq := s.closeOption_eq (modelOperations criterion dimension) features cl' reward cont
+  refine ⟨by rw [hCloseEq]; cases cl'.oldOwner <;> rfl, fun slot => ?_⟩
+  obtain ⟨_, hNoT, hT⟩ := hClose.2.2.2.2 slot
+  obtain ⟨hPolR, hModR⟩ := hRefSkills slot
+  have hSSk : s.runtime.lifecycle.consumers.skills.get slot =
+      ref1.runtime.lifecycle.consumers.skills.get slot := by
+    rw [vec_get_eq, hSkills]; rfl
+  cases hOld : cl'.oldOwner with
+  | some _ =>
+    have hSkEq : (s.closeOption (modelOperations criterion dimension) features cl' reward
+        cont).1.runtime.lifecycle.consumers.skills.get slot =
+        ref1.runtime.lifecycle.consumers.skills.get slot :=
+      (hNoT (Or.inl (by rw [hOld]; rfl))).trans hSSk
+    rw [hSkEq]
+    exact ⟨rfl, rfl, fun _ => ⟨hPolR, hModR⟩, fun hEq => by
+      simp only [Option.isNone_some, Bool.and_false, Bool.false_eq_true, ↓reduceIte] at hEq
+      cases hEq⟩
+  | none =>
+    by_cases hSlot : cl'.slot = slot
+    · by_cases hF : profile.mode = .frozen
+      · have hFb : (profile.mode != .frozen) = false := bne_eq_false_of_eq hF
+        have hSkEq : (s.closeOption (modelOperations criterion dimension) features cl' reward
+            cont).1.runtime.lifecycle.consumers.skills.get slot =
+            ref1.runtime.lifecycle.consumers.skills.get slot :=
+          (hNoT (Or.inr (Or.inr hF))).trans hSSk
+        rw [hSkEq]
+        exact ⟨rfl, rfl, fun _ => ⟨hPolR, hModR⟩, fun hEq => by
+          simp only [hFb, Bool.false_and, Bool.false_eq_true, ↓reduceIte] at hEq
+          cases hEq⟩
+      · have hNf : (profile.mode != .frozen) = true := bne_eq_true_of_ne hF
+        obtain ⟨hFolN, hPolOp, hModOp⟩ := hT hOld hSlot hF
+        rw [hAvg, hSSk] at hPolOp
+        rw [hSSk] at hModOp
+        have hIntEq : ((s.closeOption (modelOperations criterion dimension) features cl' reward
+            cont).1.runtime.lifecycle.consumers.skills.get slot).interest =
+            (ref1.runtime.lifecycle.consumers.skills.get slot).interest := by
+          rw [hCloseEq, hOld, ← hSlot]
+          simp only [TemporalControl.withSkill, vec_get_eq, Option.getD_none,
+            Vector.getElem_set_self, Skill.endTemporal_interest, hSkills]
+        refine ⟨hFolN.trans (hSlot ▸ hClFol).symm, hIntEq, fun hNe => absurd ?_ hNe,
+          fun _ => ⟨hF, hFolN,
+            ⟨_, _, _, hPolR, hPolOp, .refl _, SameControllerWeights.refl _⟩,
+            ⟨_, _, _, hModR, hModOp, .refl _, SameModelWeights.refl _⟩⟩⟩
+        simp only [hNf, Option.isNone_none, Bool.and_true, ↓reduceIte, hSlot]
+    · have hSkEq : (s.closeOption (modelOperations criterion dimension) features cl' reward
+          cont).1.runtime.lifecycle.consumers.skills.get slot =
+          ref1.runtime.lifecycle.consumers.skills.get slot :=
+        (hNoT (Or.inr (Or.inl hSlot))).trans hSSk
+      rw [hSkEq]
+      refine ⟨rfl, rfl, fun _ => ⟨hPolR, hModR⟩, fun hEq => ?_⟩
+      by_cases hF : profile.mode = .frozen
+      · have hFb : (profile.mode != .frozen) = false := bne_eq_false_of_eq hF
+        simp only [hFb, Bool.false_and, Bool.false_eq_true, ↓reduceIte] at hEq
+        cases hEq
+      · have hNf : (profile.mode != .frozen) = true := bne_eq_true_of_ne hF
+        simp only [hNf, Option.isNone_none, Bool.and_true, ↓reduceIte] at hEq
+        exact absurd (Option.some.inj hEq) hSlot
+
 private theorem dispatchMeta_phase1
     (before drawnState : TemporalControl interface profile config criterion dimension)
     (features : SwiftTd.ActiveSet dimension) (declared : DeclaredPotentials)
@@ -4298,70 +4607,49 @@ private theorem dispatchMeta_phase1
       Phase1SkillSpec features reward before.average.rate before next
         (closedHere || settledHere.1, closedHere || settledHere.2) slot := by
   rw [TemporalControl.dispatchMeta_eq] at hExec
-  set learned := drawnState.learnMeta features md with hLearnedDef
-  have hLearnEq := drawnState.learnMeta_eq features md
-  have hLmCore : KeepsCore learned before := by
-    rw [hLearnedDef, hLearnEq]; split <;> exact hCore
-  have hLmRec : learned.runtime.references.recent = drawnState.runtime.references.recent := by
-    rw [hLearnedDef, hLearnEq]; split <;> rfl
-  have hLmSkills : learned.runtime.lifecycle.consumers.skills =
-      drawnState.runtime.lifecycle.consumers.skills := by
-    rw [hLearnedDef, hLearnEq]; split <;> rfl
-  have hLmMetaF : profile.mode = .frozen →
-      learned.runtime.lifecycle.consumers.metaController =
-        drawnState.runtime.lifecycle.consumers.metaController := fun hF => by
-    rw [hLearnedDef, hLearnEq]; simp only [hF, beq_self_eq_true, ↓reduceIte]
-  have hLmMetaA : profile.mode ≠ .frozen →
-      DirectMetaOp features before.gap reward before.average.rate
-        drawnState.runtime.lifecycle.consumers.metaController
-        learned.runtime.lifecycle.consumers.metaController := fun hNf => by
-    rw [hLearnedDef, hLearnEq]
-    have nf : (profile.mode == .frozen) = false := beq_eq_false_of_ne hNf
-    simp only [nf, Bool.false_eq_true, ↓reduceIte, hGap hNf, hCore.2.2.2]
-    exact DirectMetaOp.policyStep _ md
+  obtain ⟨hLmCore, hLmRec, _, hLmSkills, hLmMetaF, hLmMetaA⟩ :=
+    learnMeta_phase1_props before drawnState features reward md hCore hGap
   cases hMeta : skillOfMeta md.action with
   | none =>
     simp only [hMeta, pure, Option.some.injEq] at hExec
     have hNext := congrArg Prod.fst hExec
     have hDec := congrArg Prod.snd hExec
     dsimp only at hNext hDec
-    refine ⟨hNext ▸ hLmCore, hNext ▸ hLmRec, by rw [← hDec]; rfl,
+    refine ⟨hNext ▸ (keepsCore_choosePrimitive _ _ _ _ _).trans hLmCore,
+      by rw [← hNext, choosePrimitive_recent]; exact hLmRec,
+      by rw [← hDec, choosePrimitive_metaDecision],
       by
         rw [← hDec]
         dsimp only [TemporalControl.choosePrimitive]
         split <;> (intro h; cases h),
-      fun hF => hNext ▸ hLmMetaF hF,
-      fun hNf => hNext ▸ hLmMetaA hNf, fun slot => ?_⟩
+      fun hF => by rw [← hNext, choosePrimitive_meta]; exact hLmMetaF hF,
+      fun hNf => by rw [← hNext, choosePrimitive_meta]; exact hLmMetaA hNf,
+      fun slot => ?_⟩
     have hSkEq : next.runtime.lifecycle.consumers.skills.get slot =
         drawnState.runtime.lifecycle.consumers.skills.get slot := by
-      rw [← hNext, vec_get_eq]
-      change (learned.runtime.lifecycle.consumers.skills[slot.val]'slot.isLt) = _
-      rw [hLmSkills]; rfl
-    by_cases hCl : closedSlot = some slot
-    · have hBeq : (closedSlot == some slot) = true := by rw [hCl]; exact beq_self_eq_true _
-      obtain ⟨_, hFol, hPol, hMod⟩ := (hClosedSpec slot).2 hCl
-      simp only [hBeq]
-      right
-      rw [hSkEq]
-      exact ⟨Or.inr (Or.inl hFol), (fun h => by cases h), fun _ => hPol,
-        (fun h => by cases h), fun _ => hMod⟩
-    · have hBeq : (closedSlot == some slot) = false :=
-        Bool.eq_false_iff.mpr fun h => hCl (beq_iff_eq.mp h)
-      obtain ⟨hPol, hMod⟩ := (hClosedSpec slot).1 hCl
-      simp only [hBeq]
-      left
-      rw [hSkEq]
-      exact ⟨by simp only [Bool.false_or, ite_self], hPol, hMod⟩
+      rw [← hNext, vec_get_eq, choosePrimitive_skills, hLmSkills]; rfl
+    have hFlags : ((closedSlot == some slot) ||
+        (if profile.mode != .frozen then (false, false) else (false, false)).1,
+        (closedSlot == some slot) ||
+        (if profile.mode != .frozen then (false, false) else (false, false)).2) =
+        (closedSlot == some slot, closedSlot == some slot) := by
+      simp only [ite_self, Bool.or_false]
+    dsimp only
+    rw [hFlags]
+    exact closedOnly_phase1_spec before next features reward closedSlot slot
+      (fun hNe => hSkEq.symm ▸ (hClosedSpec slot).1 hNe)
+      (fun hEq => hSkEq.symm ▸ (hClosedSpec slot).2 hEq)
   | some startSlot =>
     simp only [hMeta] at hExec
-    cases hPot : (learned.runtime.lifecycle.consumers.skills.get startSlot).interest.potential
-        features declared with
+    cases hPot : ((drawnState.learnMeta features md).runtime.lifecycle.consumers.skills.get
+        startSlot).interest.potential features declared with
     | none => rw [hPot] at hExec; cases hExec
     | some pot =>
       simp only [hPot, bind, Option.bind, pure, Option.some.injEq] at hExec
       have hNext := congrArg Prod.fst hExec
       have hDec := congrArg Prod.snd hExec
       dsimp only at hNext hDec
+      let learned := drawnState.learnMeta features md
       let settled0 := (learned.runtime.lifecycle.consumers.skills.get startSlot).settleTemporal
         (modelOperations criterion dimension) learned.valueFunction features pot goal
         (comparisonValue criterion md.snapshot) learned.skillRate reward learned.average.rate
@@ -4371,11 +4659,11 @@ private theorem dispatchMeta_phase1
       let stepRes := (learned.withSkill startSlot begun0.1).stepOption
         (modelOperations criterion dimension) startSlot begun0.2.1 begun0.2.2 reward
         md.snapshot.values (some md) true ended
+      have hNextEq : next = stepRes.1 := hNext.symm
+      have hDecEq : decision = stepRes.2 := hDec.symm
       have hStepOptEq := (learned.withSkill startSlot begun0.1).stepOption_eq
         (modelOperations criterion dimension) startSlot begun0.2.1 begun0.2.2 reward
         md.snapshot.values (some md) true ended
-      have hNextEq : next = stepRes.1 := hNext.symm
-      have hDecEq : decision = stepRes.2 := hDec.symm
       have hStepCore : KeepsCore next before :=
         hNextEq ▸ (keepsCore_stepOption _ _ _ _ _ _ _ _ _ _).trans
           ((keepsCore_withSkill _ _ _).trans hLmCore)
@@ -4398,146 +4686,125 @@ private theorem dispatchMeta_phase1
         fun slot => ?_⟩
       by_cases hStart : startSlot = slot
       · subst hStart
-        have hBeqS : (startSlot == startSlot) = true := beq_self_eq_true _
-        have hSkEq : (learned.runtime.lifecycle.consumers.skills.get startSlot) =
+        have hSkEq : learned.runtime.lifecycle.consumers.skills.get startSlot =
             drawnState.runtime.lifecycle.consumers.skills.get startSlot := by
           rw [vec_get_eq, hLmSkills]; rfl
         have hPotD : (drawnState.runtime.lifecycle.consumers.skills.get
-            startSlot).interest.potential features declared = some pot := by
-          rw [← hSkEq]; exact hPot
-        let settledD := (drawnState.runtime.lifecycle.consumers.skills.get
-          startSlot).settleTemporal (modelOperations criterion dimension)
-          learned.valueFunction features pot goal (comparisonValue criterion md.snapshot)
-          learned.skillRate reward before.average.rate (profile.mode != .frozen)
-        let begunD := settledD.beginTemporal (modelOperations criterion dimension) features pot
-          (profile.mode != .frozen) learned.skillRate
-        have hEqB : begun0 = begunD := by
-          unfold begun0 settled0 begunD settledD
-          rw [hLmSkills, hLmCore.2.2.2]
+            startSlot).interest.potential features declared = some pot :=
+          hSkEq ▸ hPot
         have hAfterSk :
             next.runtime.lifecycle.consumers.skills.get startSlot =
-            (begunD.1.stepTemporal (modelOperations criterion dimension) begunD.2.1 begunD.2.2
-              reward before.average.rate learned.runtime.references.rng).1 := by
-          rw [hNextEq]; dsimp only [stepRes]; rw [hStepOptEq, hEqB]
-          dsimp only [TemporalControl.withPhase, TemporalControl.withSkill]
-          simp only [vec_get_eq, Vector.getElem_set_self, hLmCore.2.2.2]
-        have hBegunW := skill_begin_then_stepTemporal_preserves_weights settledD
-          features pot (profile.mode != .frozen) learned.skillRate reward before.average.rate
+            (begun0.1.stepTemporal (modelOperations criterion dimension) begun0.2.1 begun0.2.2
+              reward learned.average.rate learned.runtime.references.rng).1 := by
+          rw [hNextEq]; dsimp only [stepRes]; rw [hStepOptEq]
+          simp only [TemporalControl.withPhase, TemporalControl.withSkill, vec_get_eq,
+            Vector.getElem_set_self]
+        have hBegunW := skill_begin_then_stepTemporal_preserves_weights settled0
+          features pot (profile.mode != .frozen) learned.skillRate reward learned.average.rate
           learned.runtime.references.rng
-        by_cases hCl : closedSlot = some startSlot
-        · obtain ⟨_, hFolNone, hPol1, hMod1⟩ := (hClosedSpec startSlot).2 hCl
-          have hBeqCl : (closedSlot == some startSlot) = true := beq_eq_true_of_eq hCl
-          have hSettleId : settledD =
-              drawnState.runtime.lifecycle.consumers.skills.get startSlot := by
-            unfold settledD
-            rw [Skill.settleTemporal_def]
-            split
-            · exact (settleFollowing_coupled _ _ _ _ _ _ _ _ _).1 hFolNone
-            · rfl
-          simp only [hBeqCl, hBeqS, hPotD, hFolNone, Bool.true_or]
-          right
-          refine ⟨Or.inl hStepActive, (fun h => by cases h), fun _ => ?_,
-            (fun h => by cases h), fun _ => ?_⟩
-          · obtain ⟨p1, p2, p3, hr1, hop, hr2, hw⟩ := hPol1
-            refine ⟨p1, p2, p3, hr1, hop, hr2, ?_⟩
-            rw [hAfterSk]
-            exact hBegunW.1.trans (by rw [hSettleId]; exact hw)
-          · obtain ⟨m1, m2, m3, hr1, hop, hr2, hw⟩ := hMod1
-            refine ⟨m1, m2, m3, hr1, hop, hr2, ?_⟩
-            rw [hAfterSk]
-            exact hBegunW.2.trans (by rw [hSettleId]; exact hw)
-        · obtain ⟨hRefPol, hRefMod⟩ := (hClosedSpec startSlot).1 hCl
-          have hBeqCl : (closedSlot == some startSlot) = false :=
-            Bool.eq_false_iff.mpr fun h => hCl (beq_iff_eq.mp h)
-          simp only [hBeqCl, hBeqS, hPotD, Bool.false_or]
+        have hStWPol : SameControllerWeights
+            (next.runtime.lifecycle.consumers.skills.get startSlot).policy
+            ((drawnState.runtime.lifecycle.consumers.skills.get startSlot).settleTemporal
+              (modelOperations criterion dimension) learned.valueFunction features pot goal
+              (comparisonValue criterion md.snapshot) learned.skillRate reward before.average.rate
+              (profile.mode != .frozen)).policy := by
+          rw [hAfterSk]
+          have hS : settled0 = (drawnState.runtime.lifecycle.consumers.skills.get
+              startSlot).settleTemporal (modelOperations criterion dimension)
+              learned.valueFunction features pot goal (comparisonValue criterion md.snapshot)
+              learned.skillRate reward before.average.rate (profile.mode != .frozen) := by
+            dsimp only [settled0]; rw [hSkEq, hLmCore.2.2.2]
+          exact hS ▸ hBegunW.1
+        have hStWMod : SameModelWeights
+            (next.runtime.lifecycle.consumers.skills.get startSlot).model
+            ((drawnState.runtime.lifecycle.consumers.skills.get startSlot).settleTemporal
+              (modelOperations criterion dimension) learned.valueFunction features pot goal
+              (comparisonValue criterion md.snapshot) learned.skillRate reward before.average.rate
+              (profile.mode != .frozen)).model := by
+          rw [hAfterSk]
+          have hS : settled0 = (drawnState.runtime.lifecycle.consumers.skills.get
+              startSlot).settleTemporal (modelOperations criterion dimension)
+              learned.valueFunction features pot goal (comparisonValue criterion md.snapshot)
+              learned.skillRate reward before.average.rate (profile.mode != .frozen) := by
+            dsimp only [settled0]; rw [hSkEq, hLmCore.2.2.2]
+          exact hS ▸ hBegunW.2
+        have hSpec := started_skill_phase1_spec before next features reward goal startSlot
+          (drawnState.runtime.lifecycle.consumers.skills.get startSlot)
+          learned.valueFunction pot (comparisonValue criterion md.snapshot) learned.skillRate
+          (closedSlot == some startSlot) hStepActive hStWPol hStWMod
+          (fun hF => (hClosedSpec startSlot).1 (fun h => by
+            rw [h, beq_self_eq_true] at hF; cases hF))
+          (fun hT => (hClosedSpec startSlot).2 (beq_iff_eq.mp hT))
+        have hFlagEq :
+            (let closedHere : Bool := closedSlot == some startSlot
+             let settledHere : Bool × Bool :=
+               if profile.mode != .frozen then
+                 if startSlot == startSlot then
+                   let sk := drawnState.runtime.lifecycle.consumers.skills.get startSlot
+                   match sk.interest.potential features declared, sk.following with
+                   | some _, some f => (true, f.live)
+                   | _, _ => (false, false)
+                 else (false, false)
+               else (false, false)
+             (closedHere || settledHere.1, closedHere || settledHere.2)) =
+            (if profile.mode != .frozen then
+              if closedSlot == some startSlot then (true, true)
+              else
+                match (drawnState.runtime.lifecycle.consumers.skills.get startSlot).following with
+                | some f => (true, f.live)
+                | none => (false, false)
+             else (false, false)) := by
+          dsimp only
+          rw [beq_self_eq_true startSlot, hPotD]
           by_cases hF : profile.mode = .frozen
           · have hFb : (profile.mode != .frozen) = false := bne_eq_false_of_eq hF
-            simp only [hFb, Bool.false_eq_true, ↓reduceIte]
-            have hSettleId : settledD =
-                drawnState.runtime.lifecycle.consumers.skills.get startSlot := by
-              unfold settledD
-              rw [Skill.settleTemporal_def]
-              simp only [hFb, Bool.false_eq_true, ↓reduceIte]
-            right
-            refine ⟨Or.inl hStepActive, fun _ => ?_, (fun h => by cases h),
-              fun _ => ?_, (fun h => by cases h)⟩
-            · refine ⟨_, hRefPol, ?_⟩
-              rw [hAfterSk]
-              exact hBegunW.1.trans (by rw [hSettleId]; exact SameControllerWeights.refl _)
-            · refine ⟨_, hRefMod, ?_⟩
-              rw [hAfterSk]
-              exact hBegunW.2.trans (by rw [hSettleId]; exact SameModelWeights.refl _)
+            have hClF : (closedSlot == some startSlot) = false :=
+              Bool.eq_false_iff.mpr fun h => ((hClosedSpec startSlot).2 (beq_iff_eq.mp h)).1 hF
+            simp only [hFb, hClF, Bool.false_eq_true, ↓reduceIte, Bool.false_or]
           · have hNf : (profile.mode != .frozen) = true := bne_eq_true_of_ne hF
             simp only [hNf, ↓reduceIte]
-            cases hFol :
-                (drawnState.runtime.lifecycle.consumers.skills.get startSlot).following with
-            | none =>
-              have hSettleId : settledD =
-                  drawnState.runtime.lifecycle.consumers.skills.get startSlot := by
-                unfold settledD
-                rw [Skill.settleTemporal_def]
-                simp only [hNf, ↓reduceIte]
-                exact (settleFollowing_coupled _ _ _ _ _ _ _ _ _).1 hFol
-              right
-              refine ⟨Or.inl hStepActive, fun _ => ?_, (fun h => by cases h),
-                fun _ => ?_, (fun h => by cases h)⟩
-              · refine ⟨_, hRefPol, ?_⟩
-                rw [hAfterSk]
-                exact hBegunW.1.trans (by rw [hSettleId]; exact SameControllerWeights.refl _)
-              · refine ⟨_, hRefMod, ?_⟩
-                rw [hAfterSk]
-                exact hBegunW.2.trans (by rw [hSettleId]; exact SameModelWeights.refl _)
-            | some f =>
-              have hSettle := (settleFollowing_coupled
-                (drawnState.runtime.lifecycle.consumers.skills.get startSlot)
-                learned.valueFunction features pot goal (comparisonValue criterion md.snapshot)
-                reward learned.skillRate before.average.rate).2 f hFol
-              have hSettleEq : settledD =
-                  (drawnState.runtime.lifecycle.consumers.skills.get startSlot).settleFollowing
-                    (modelOperations criterion dimension) learned.valueFunction features pot goal
-                    (comparisonValue criterion md.snapshot) learned.skillRate reward
-                    before.average.rate := by
-                unfold settledD
-                rw [Skill.settleTemporal_def]
-                simp only [hNf, ↓reduceIte]
-              right
-              refine ⟨Or.inl hStepActive, (fun h => by cases h), fun _ => ?_,
-                fun hUnlive => ?_, fun hLive => ?_⟩
-              · refine ⟨_, _, _, hRefPol, hSettle.1, .refl _, ?_⟩
-                rw [hAfterSk]
-                exact hBegunW.1.trans (by rw [hSettleEq]; exact SameControllerWeights.refl _)
-              · refine ⟨_, hRefMod, ?_⟩
-                rw [hAfterSk]
-                exact hBegunW.2.trans
-                  (by rw [hSettleEq, hSettle.2.2 hUnlive]; exact SameModelWeights.refl _)
-              · refine ⟨_, _, _, hRefMod, hSettle.2.1 hLive, .refl _, ?_⟩
-                rw [hAfterSk]
-                exact hBegunW.2.trans (by rw [hSettleEq]; exact SameModelWeights.refl _)
+            cases (closedSlot == some startSlot) with
+            | true => simp only [Bool.true_or, ↓reduceIte]
+            | false =>
+              cases (drawnState.runtime.lifecycle.consumers.skills.get startSlot).following <;> rfl
+        dsimp only
+        rw [hFlagEq]
+        exact hSpec
       · have hNeVal : startSlot.val ≠ slot.val := fun h => hStart (Fin.ext h)
-        have hBeqS : (startSlot == slot) = false :=
-          Bool.eq_false_iff.mpr fun h => hStart (beq_iff_eq.mp h)
+        have hBeqS : (startSlot == slot) = false := beq_eq_false_of_ne hStart
         have hOtherSk :
             next.runtime.lifecycle.consumers.skills.get slot =
             drawnState.runtime.lifecycle.consumers.skills.get slot := by
           rw [hNextEq]; dsimp only [stepRes]; rw [hStepOptEq]
           simp only [TemporalControl.withPhase, TemporalControl.withSkill, vec_get_eq,
-            Vector.getElem_set_ne startSlot.isLt slot.isLt hNeVal, hLmSkills]
-        simp only [hBeqS, Bool.false_eq_true, ↓reduceIte, ite_self, Bool.or_false]
-        by_cases hCl : closedSlot = some slot
-        · have hBeqCl : (closedSlot == some slot) = true := beq_eq_true_of_eq hCl
-          obtain ⟨_, hFol, hPol, hMod⟩ := (hClosedSpec slot).2 hCl
-          simp only [hBeqCl]
-          right
-          rw [hOtherSk]
-          exact ⟨Or.inr (Or.inl hFol), (fun h => by cases h), fun _ => hPol,
-            (fun h => by cases h), fun _ => hMod⟩
-        · have hBeqCl : (closedSlot == some slot) = false :=
-            Bool.eq_false_iff.mpr fun h => hCl (beq_iff_eq.mp h)
-          obtain ⟨hPol, hMod⟩ := (hClosedSpec slot).1 hCl
-          simp only [hBeqCl]
-          left
-          rw [hOtherSk]
-          exact ⟨rfl, hPol, hMod⟩
+            Vector.getElem_set_ne startSlot.isLt slot.isLt hNeVal]
+          exact congrArg (fun v => v[slot.val]'slot.isLt) hLmSkills
+        have hFlags :
+            ((closedSlot == some slot) ||
+              (if profile.mode != .frozen then
+                if startSlot == slot then
+                  let sk := drawnState.runtime.lifecycle.consumers.skills.get slot
+                  match sk.interest.potential features declared, sk.following with
+                  | some _, some f => (true, f.live)
+                  | _, _ => (false, false)
+                else (false, false)
+               else (false, false)).1,
+             (closedSlot == some slot) ||
+              (if profile.mode != .frozen then
+                if startSlot == slot then
+                  let sk := drawnState.runtime.lifecycle.consumers.skills.get slot
+                  match sk.interest.potential features declared, sk.following with
+                  | some _, some f => (true, f.live)
+                  | _, _ => (false, false)
+                else (false, false)
+               else (false, false)).2) =
+            (closedSlot == some slot, closedSlot == some slot) := by
+          simp only [hBeqS, Bool.false_eq_true, ↓reduceIte, ite_self, Bool.or_false]
+        dsimp only
+        rw [hFlags]
+        exact closedOnly_phase1_spec before next features reward closedSlot slot
+          (fun hNe => hOtherSk.symm ▸ (hClosedSpec slot).1 hNe)
+          (fun hEq => hOtherSk.symm ▸ (hClosedSpec slot).2 hEq)
 
 private theorem atBoundary_phase1
     (before enter : TemporalControl interface profile config criterion dimension)
@@ -4640,7 +4907,7 @@ private theorem atBoundary_phase1
       · have hFb : (profile.mode != .frozen) = false := bne_eq_false_of_eq hF
         have hEffN : effClosed = none := by
           simp only [effClosed, hFb, Bool.false_eq_true, ↓reduceIte]
-        refine ⟨fun _ => ?_, (fun hEq => by rw [hEffN] at hEq; cases hEq)⟩
+        refine ⟨fun _ => ?_, fun hEq => by rw [hEffN] at hEq; cases hEq⟩
         by_cases hPre : preClosed = some slot
         · have hEqE := (hIsPre hPre).2.1 hF
           exact ⟨hEqE ▸ hPolR, hEqE ▸ hModR⟩
@@ -4649,11 +4916,9 @@ private theorem atBoundary_phase1
       · have hNf : (profile.mode != .frozen) = true := bne_eq_true_of_ne hF
         have hEffEq : effClosed = preClosed := by simp only [effClosed, hNf, ↓reduceIte]
         refine ⟨fun hNe => ?_, fun hEq => ?_⟩
-        · rw [hEffEq] at hNe
-          have hEqE := hNotPre hNe
+        · have hEqE := hNotPre (hEffEq ▸ hNe)
           exact ⟨hEqE ▸ hPolR, hEqE ▸ hModR⟩
-        · rw [hEffEq] at hEq
-          obtain ⟨_, _, hAct⟩ := hIsPre hEq
+        · obtain ⟨_, _, hAct⟩ := hIsPre (hEffEq ▸ hEq)
           obtain ⟨hFolE, hPolE, hModE⟩ := hAct hF
           exact ⟨hF, hFolR hFolE,
             ⟨_, _, _, .refl _, hPolE, hPolR, SameControllerWeights.refl _⟩,
@@ -4662,68 +4927,55 @@ private theorem atBoundary_phase1
       dispatchMeta_phase1 before drawn.1 features declared reward goal drawn.2 ended next decision
         effClosed hDrawnCore hDrawnGap hClosedSpec hExec
     refine ⟨hNCore, fun hInact => hNRec.trans (hDrawnRecInact hInact),
-      by rw [hNMetaDec]; rfl, hNSrc, fun hF => ?_, fun hNf => ?_, fun slot => ?_⟩
-    · have hMetaEq : next.runtime.lifecycle.consumers.metaController =
-          ref.1.runtime.lifecycle.consumers.metaController :=
-        (hNMetaF hF).trans (hPlan.2.2.2.2.1 (Or.inr hF)).1
-      rw [hMetaEq]
-      exact hMetaRef
-    · refine ⟨fun hNone => ?_, fun hExp => ?_⟩
-      · refine ⟨ref.1.runtime.lifecycle.consumers.metaController, hMetaRef, ?_⟩
-        have hPlanId : drawn.1.runtime.lifecycle.consumers.metaController =
-            ref.1.runtime.lifecycle.consumers.metaController :=
-          (hPlan.2.2.2.2.1 (Or.inl hNone)).1
-        rw [← hPlanId]
-        exact hNMetaA hNf
-      · refine ⟨ref.1.runtime.lifecycle.consumers.metaController,
-          drawn.1.runtime.lifecycle.consumers.metaController, hMetaRef, ?_, hNMetaA hNf⟩
-        have hPlanStep := hPlan.2.2.2.2.2 hExp hNf
-        rw [hRef.2.1, hRec, (hRef.1.trans hCore).2.2.2] at hPlanStep
-        exact hPlanStep
-    · have hSl := hNSkills slot
-      by_cases hF : profile.mode = .frozen
-      · have hFb : (profile.mode != .frozen) = false := bne_eq_false_of_eq hF
-        have hEffN : effClosed = none := by
-          simp only [effClosed, hFb, Bool.false_eq_true, ↓reduceIte]
-        have hNoneSlot : (none == some slot) = false := rfl
-        simp only [hFb, Bool.false_eq_true, ↓reduceIte]
-        simp only [hFb, hEffN, hNoneSlot, Bool.false_eq_true, ↓reduceIte, Bool.false_or] at hSl
-        exact hSl
-      · have hNf : (profile.mode != .frozen) = true := bne_eq_true_of_ne hF
-        have hEffEq : effClosed = preClosed := by simp only [effClosed, hNf, ↓reduceIte]
-        have hFlagEq :
-            boundaryPhase1Flags enter (planningBoundary planSel) features declared closing
-              preClosed slot =
-            let closedHere : Bool := effClosed == some slot
-            let settledHere : Bool × Bool :=
-              if profile.mode != .frozen then
-                match skillOfMeta drawn.2.action with
-                | some startSlot =>
-                  if startSlot == slot then
-                    let sk := drawn.1.runtime.lifecycle.consumers.skills.get slot
-                    match sk.interest.potential features declared, sk.following with
-                    | some _, some f => (true, f.live)
-                    | _, _ => (false, false)
-                  else (false, false)
-                | none => (false, false)
-              else (false, false)
-            (closedHere || settledHere.1, closedHere || settledHere.2) := by
-          unfold boundaryPhase1Flags
-          simp only [← hRefDef, ← hPlanDef, ← hDrawnDef, hRef2, hNf, hEffEq, hDrawnSkills,
-            Bool.or_false, ↓reduceIte]
-          cases skillOfMeta drawn.2.action with
-          | none => rfl
-          | some startSlot =>
-            by_cases hS : (startSlot == slot) = true
-            · simp only [hS, ↓reduceIte]
-              cases (ref.1.runtime.lifecycle.consumers.skills.get slot).interest.potential features
-                  declared <;>
-                cases (ref.1.runtime.lifecycle.consumers.skills.get slot).following <;> rfl
-            · have hSf : (startSlot == slot) = false := Bool.eq_false_iff.mpr hS
-              simp only [hSf, Bool.false_eq_true, ↓reduceIte]
-        simp only [hNf, ↓reduceIte]
-        rw [hFlagEq]
-        exact hSl
+      by rw [hNMetaDec]; rfl, hNSrc, fun hF =>
+        ((hNMetaF hF).trans (hPlan.2.2.2.2.1 (Or.inr hF)).1) ▸ hMetaRef,
+      fun hNf => ⟨fun hNone => ⟨ref.1.runtime.lifecycle.consumers.metaController, hMetaRef,
+          (hPlan.2.2.2.2.1 (Or.inl hNone)).1 ▸ hNMetaA hNf⟩,
+        fun hExp => ⟨ref.1.runtime.lifecycle.consumers.metaController,
+          drawn.1.runtime.lifecycle.consumers.metaController, hMetaRef, by
+            have hPlanStep := hPlan.2.2.2.2.2 hExp hNf
+            rw [hRef.2.1, hRec, (hRef.1.trans hCore).2.2.2] at hPlanStep
+            exact hPlanStep, hNMetaA hNf⟩⟩,
+      fun slot => ?_⟩
+    have hSl := hNSkills slot
+    by_cases hF : profile.mode = .frozen
+    · have hFb : (profile.mode != .frozen) = false := bne_eq_false_of_eq hF
+      have hEffN : effClosed = none := by simp only [effClosed, hFb, Bool.false_eq_true, ↓reduceIte]
+      have hNoneSlot : (none == some slot) = false := rfl
+      simp only [hFb, Bool.false_eq_true, ↓reduceIte]
+      simp only [hFb, hEffN, hNoneSlot, Bool.false_eq_true, ↓reduceIte, Bool.false_or] at hSl
+      exact hSl
+    · have hNf : (profile.mode != .frozen) = true := bne_eq_true_of_ne hF
+      have hEffEq : effClosed = preClosed := by simp only [effClosed, hNf, ↓reduceIte]
+      have hFlagEq :
+          boundaryPhase1Flags enter (planningBoundary planSel) features declared closing
+            preClosed slot =
+          ((effClosed == some slot) ||
+            (match skillOfMeta drawn.2.action with
+             | some startSlot =>
+               if startSlot == slot then
+                 let sk := drawn.1.runtime.lifecycle.consumers.skills.get slot
+                 match sk.interest.potential features declared, sk.following with
+                 | some _, some f => (true, f.live)
+                 | _, _ => (false, false)
+               else (false, false)
+             | none => (false, false)).1,
+           (effClosed == some slot) ||
+            (match skillOfMeta drawn.2.action with
+             | some startSlot =>
+               if startSlot == slot then
+                 let sk := drawn.1.runtime.lifecycle.consumers.skills.get slot
+                 match sk.interest.potential features declared, sk.following with
+                 | some _, some f => (true, f.live)
+                 | _, _ => (false, false)
+               else (false, false)
+             | none => (false, false)).2) := by
+        unfold boundaryPhase1Flags
+        simp only [← hRefDef, ← hPlanDef, ← hDrawnDef, hRef2, hEffEq, hDrawnSkills, Bool.or_false]
+        rfl
+      simp only [hNf, ↓reduceIte] at hSl ⊢
+      rw [hFlagEq]
+      exact hSl
   | some cl' =>
     simp only [hRef2] at hExec
     have hClSome : ∃ cl0, closing = some cl0 := by
@@ -4734,185 +4986,102 @@ private theorem atBoundary_phase1
         cases hNone
       | some cl0 => exact ⟨cl0, rfl⟩
     obtain ⟨cl0, hClosingEq⟩ := hClSome
-    obtain ⟨hCl0Old, hPreNone, hCl0Fol⟩ := hOldNone cl0 hClosingEq
-    obtain ⟨cl'', hRef2Eq, hClSlot, _, hOldFol⟩ := hRef.2.2.2.2.2.2 cl0 hClosingEq
+    obtain ⟨_, hPreNone, hCl0Fol⟩ := hOldNone cl0 hClosingEq
+    obtain ⟨cl'', hRef2Eq, hClSlot, _, _⟩ := hRef.2.2.2.2.2.2 cl0 hClosingEq
     rw [hRef2] at hRef2Eq
     have hClEq : cl' = cl'' := Option.some.inj hRef2Eq
     subst hClEq
     let closed := drawn.1.closeOption (modelOperations criterion dimension) features cl' reward
       drawn.2.continuation
     have hClose := closeOption_coupled drawn.1 features cl' reward drawn.2.continuation
-    let effClosed : Option (Fin Acorn.FeatureConstants.skillCount) :=
-      if (profile.mode != .frozen) && cl'.oldOwner.isNone then some cl'.slot else none
-    have hClosedSpec : ∀ slot,
-        let bSk := before.runtime.lifecycle.consumers.skills.get slot
-        let dSk := closed.1.runtime.lifecycle.consumers.skills.get slot
-        (effClosed ≠ some slot →
-          PolicyRefreshStep bSk.policy dSk.policy ∧ ModelRefreshStep bSk.model dSk.model) ∧
-        (effClosed = some slot →
-          profile.mode ≠ .frozen ∧
-          dSk.following = none ∧
-          SinglePolicyUpdate features reward before.average.rate bSk.policy dSk.policy ∧
-          SingleModelUpdate features reward bSk.model dSk.model) := by
-      intro slot
-      dsimp only
-      obtain ⟨_, hNoTouch, hTouched⟩ := hClose.2.2.2.2 slot
-      obtain ⟨hPolR, hModR, _⟩ := hRefSkills slot
+    have hClFol : (ref.1.runtime.lifecycle.consumers.skills.get cl'.slot).following = none := by
+      rw [hClSlot]; exact (hRefSkills cl0.slot).2.2 hCl0Fol
+    have hRefSkB : ∀ slot,
+        PolicyRefreshStep (before.runtime.lifecycle.consumers.skills.get slot).policy
+          (ref.1.runtime.lifecycle.consumers.skills.get slot).policy ∧
+        ModelRefreshStep (before.runtime.lifecycle.consumers.skills.get slot).model
+          (ref.1.runtime.lifecycle.consumers.skills.get slot).model := fun slot => by
       have hNotPre : enter.runtime.lifecycle.consumers.skills.get slot =
           before.runtime.lifecycle.consumers.skills.get slot :=
         (hEnterSkills slot).1 (fun h => by rw [hPreNone] at h; cases h)
-      by_cases hF : profile.mode = .frozen
-      · have hFb : (profile.mode != .frozen) = false := bne_eq_false_of_eq hF
-        have hEffN : effClosed = none := by
-          simp only [effClosed, hFb, Bool.false_and, Bool.false_eq_true, ↓reduceIte]
-        refine ⟨fun _ => ?_, (fun hEq => by rw [hEffN] at hEq; cases hEq)⟩
-        have hSkEq := hNoTouch (Or.inr (Or.inr hF))
-        rw [hSkEq, hDrawnSkills]
-        exact ⟨hNotPre ▸ hPolR, hNotPre ▸ hModR⟩
-      · have hNf : (profile.mode != .frozen) = true := bne_eq_true_of_ne hF
-        cases hOld : cl'.oldOwner with
-        | some _ =>
-          have hEffN : effClosed = none := by
-            simp only [effClosed, hOld, Option.isNone_some, Bool.and_false, Bool.false_eq_true,
-              ↓reduceIte]
-          refine ⟨fun _ => ?_, (fun hEq => by rw [hEffN] at hEq; cases hEq)⟩
-          have hSkEq := hNoTouch (Or.inl (by rw [hOld]; rfl))
-          rw [hSkEq, hDrawnSkills]
-          exact ⟨hNotPre ▸ hPolR, hNotPre ▸ hModR⟩
-        | none =>
-          have hEffS : effClosed = some cl'.slot := by
-            simp only [effClosed, hNf, hOld, Option.isNone_none, Bool.and_self, ↓reduceIte]
-          refine ⟨fun hNe => ?_, fun hEq => ?_⟩
-          · rw [hEffS] at hNe
-            have hSlotNe : cl'.slot ≠ slot := fun h => hNe (congrArg some h)
-            have hSkEq := hNoTouch (Or.inr (Or.inl hSlotNe))
-            rw [hSkEq, hDrawnSkills]
-            exact ⟨hNotPre ▸ hPolR, hNotPre ▸ hModR⟩
-          · rw [hEffS] at hEq
-            have hSlotEq : cl'.slot = slot := Option.some.inj hEq
-            obtain ⟨hFolNone, hPolOp, hModOp⟩ := hTouched hOld hSlotEq hF
-            rw [hDrawnCore.2.2.2] at hPolOp
-            rw [hDrawnSkills] at hPolOp hModOp
-            exact ⟨hF, hFolNone,
-              ⟨_, _, _, hNotPre ▸ hPolR, hPolOp, .refl _, SameControllerWeights.refl _⟩,
-              ⟨_, _, _, hNotPre ▸ hModR, hModOp, .refl _, SameModelWeights.refl _⟩⟩
+      exact ⟨hNotPre ▸ (hRefSkills slot).1, hNotPre ▸ (hRefSkills slot).2.1⟩
+    obtain ⟨_, hClSpec⟩ := closeOption_phase1_closedSpec before drawn.1 ref.1 features cl' reward
+      drawn.2.continuation hDrawnCore.2.2.2 hDrawnSkills hRefSkB hClFol
+    let effClosed : Option (Fin Acorn.FeatureConstants.skillCount) :=
+      if (profile.mode != .frozen) && cl'.oldOwner.isNone then some cl'.slot else none
     obtain ⟨hNCore, hNRec, hNMetaDec, hNSrc, hNMetaF, hNMetaA, hNSkills⟩ :=
       dispatchMeta_phase1 before closed.1 features declared reward goal drawn.2 (some closed.2)
         next decision effClosed (hClose.1.trans hDrawnCore)
-        (fun hNf => hClose.2.2.1.trans (hDrawnGap hNf)) hClosedSpec hExec
+        (fun hNf => hClose.2.2.1.trans (hDrawnGap hNf))
+        (fun slot => ⟨(hClSpec slot).2.2.1, (hClSpec slot).2.2.2⟩) hExec
     refine ⟨hNCore, fun hInact => hNRec.trans (hClose.2.1.trans (hDrawnRecInact hInact)),
-      by rw [hNMetaDec]; rfl, hNSrc, fun hF => ?_, fun hNf => ?_, fun slot => ?_⟩
-    · have hMetaEq : next.runtime.lifecycle.consumers.metaController =
-          ref.1.runtime.lifecycle.consumers.metaController :=
-        ((hNMetaF hF).trans hClose.2.2.2.1).trans (hPlan.2.2.2.2.1 (Or.inr hF)).1
-      rw [hMetaEq]
-      exact hMetaRef
-    · refine ⟨fun hNone => ?_, fun hExp => ?_⟩
-      · refine ⟨ref.1.runtime.lifecycle.consumers.metaController, hMetaRef, ?_⟩
-        have hPlanId : closed.1.runtime.lifecycle.consumers.metaController =
-            ref.1.runtime.lifecycle.consumers.metaController :=
-          hClose.2.2.2.1.trans (hPlan.2.2.2.2.1 (Or.inl hNone)).1
-        rw [← hPlanId]
-        exact hNMetaA hNf
-      · refine ⟨ref.1.runtime.lifecycle.consumers.metaController,
-          closed.1.runtime.lifecycle.consumers.metaController, hMetaRef, ?_, hNMetaA hNf⟩
-        have hPlanStep := hPlan.2.2.2.2.2 hExp hNf
-        rw [hRef.2.1, hRec, (hRef.1.trans hCore).2.2.2] at hPlanStep
-        rw [hClose.2.2.2.1]
-        exact hPlanStep
-    · have hSl := hNSkills slot
-      by_cases hF : profile.mode = .frozen
-      · have hFb : (profile.mode != .frozen) = false := bne_eq_false_of_eq hF
-        have hEffN : effClosed = none := by
-          simp only [effClosed, hFb, Bool.false_and, Bool.false_eq_true, ↓reduceIte]
+      by rw [hNMetaDec]; rfl, hNSrc,
+      fun hF => (((hNMetaF hF).trans hClose.2.2.2.1).trans
+        (hPlan.2.2.2.2.1 (Or.inr hF)).1) ▸ hMetaRef,
+      fun hNf => ⟨fun hNone => ⟨ref.1.runtime.lifecycle.consumers.metaController, hMetaRef,
+          (hClose.2.2.2.1.trans (hPlan.2.2.2.2.1 (Or.inl hNone)).1) ▸ hNMetaA hNf⟩,
+        fun hExp => ⟨ref.1.runtime.lifecycle.consumers.metaController,
+          closed.1.runtime.lifecycle.consumers.metaController, hMetaRef, by
+            have hPlanStep := hPlan.2.2.2.2.2 hExp hNf
+            rw [hRef.2.1, hRec, (hRef.1.trans hCore).2.2.2] at hPlanStep
+            rw [hClose.2.2.2.1]
+            exact hPlanStep, hNMetaA hNf⟩⟩,
+      fun slot => ?_⟩
+    have hSl := hNSkills slot
+    by_cases hF : profile.mode = .frozen
+    · have hFb : (profile.mode != .frozen) = false := bne_eq_false_of_eq hF
+      have hEffN : effClosed = none := by
+        simp only [effClosed, hFb, Bool.false_and, Bool.false_eq_true, ↓reduceIte]
+      have hNoneSlot : (none == some slot) = false := rfl
+      simp only [hFb, Bool.false_eq_true, ↓reduceIte]
+      simp only [hFb, hEffN, hNoneSlot, Bool.false_eq_true, ↓reduceIte, Bool.false_or] at hSl
+      exact hSl
+    · have hNf : (profile.mode != .frozen) = true := bne_eq_true_of_ne hF
+      obtain ⟨hFolEq', hIntEq', _, _⟩ := hClSpec slot
+      have hClBool : (cl'.slot == slot && cl'.oldOwner.isNone) = (effClosed == some slot) := by
+        cases hOld : cl'.oldOwner with
+        | none =>
+          simp only [effClosed, hNf, hOld, Option.isNone_none, Bool.and_true, ↓reduceIte]; rfl
+        | some _ =>
+          simp only [effClosed, hOld, Option.isNone_some, Bool.and_false, Bool.false_eq_true,
+            ↓reduceIte]; rfl
+      have hFlagEq :
+          boundaryPhase1Flags enter (planningBoundary planSel) features declared closing
+            preClosed slot =
+          ((effClosed == some slot) ||
+            (match skillOfMeta drawn.2.action with
+             | some startSlot =>
+               if startSlot == slot then
+                 let sk := closed.1.runtime.lifecycle.consumers.skills.get slot
+                 match sk.interest.potential features declared, sk.following with
+                 | some _, some f => (true, f.live)
+                 | _, _ => (false, false)
+               else (false, false)
+             | none => (false, false)).1,
+           (effClosed == some slot) ||
+            (match skillOfMeta drawn.2.action with
+             | some startSlot =>
+               if startSlot == slot then
+                 let sk := closed.1.runtime.lifecycle.consumers.skills.get slot
+                 match sk.interest.potential features declared, sk.following with
+                 | some _, some f => (true, f.live)
+                 | _, _ => (false, false)
+               else (false, false)
+             | none => (false, false)).2) := by
+        unfold boundaryPhase1Flags
         have hNoneSlot : (none == some slot) = false := rfl
-        simp only [hFb, Bool.false_eq_true, ↓reduceIte]
-        simp only [hFb, hEffN, hNoneSlot, Bool.false_eq_true, ↓reduceIte, Bool.false_or] at hSl
-        exact hSl
-      · have hNf : (profile.mode != .frozen) = true := bne_eq_true_of_ne hF
-        have hFlagEq :
-            boundaryPhase1Flags enter (planningBoundary planSel) features declared closing
-              preClosed slot =
-            let closedHere : Bool := effClosed == some slot
-            let settledHere : Bool × Bool :=
-              if profile.mode != .frozen then
-                match skillOfMeta drawn.2.action with
-                | some startSlot =>
-                  if startSlot == slot then
-                    let sk := closed.1.runtime.lifecycle.consumers.skills.get slot
-                    match sk.interest.potential features declared, sk.following with
-                    | some _, some f => (true, f.live)
-                    | _, _ => (false, false)
-                  else (false, false)
-                | none => (false, false)
-              else (false, false)
-            (closedHere || settledHere.1, closedHere || settledHere.2) := by
-          unfold boundaryPhase1Flags
-          have hNoneSlot : (none == some slot) = false := rfl
-          simp only [← hRefDef, ← hPlanDef, ← hDrawnDef, hRef2, hPreNone, hNf, hNoneSlot,
-            Bool.false_or, ↓reduceIte]
-          have hClBool :
-              (cl'.slot == slot && cl'.oldOwner.isNone) = (effClosed == some slot) := by
-            cases hOld : cl'.oldOwner with
-            | none =>
-              simp only [effClosed, hNf, hOld, Option.isNone_none, Bool.and_true, ↓reduceIte]
-              rfl
-            | some _ =>
-              simp only [effClosed, hOld, Option.isNone_some, Bool.and_false, Bool.false_eq_true,
-                ↓reduceIte]
-              rfl
-          have hFolEq' : (closed.1.runtime.lifecycle.consumers.skills.get slot).following =
-              (ref.1.runtime.lifecycle.consumers.skills.get slot).following := by
-            by_cases hCase : cl'.oldOwner.isSome = true ∨ cl'.slot ≠ slot
-            · have hEq := (hClose.2.2.2.2 slot).2.1 (hCase.imp id Or.inl)
-              rw [hEq, hDrawnSkills]
-            · push Not at hCase
-              have hOldN : cl'.oldOwner = none := by
-                cases hO : cl'.oldOwner with
-                | none => rfl
-                | some _ => rw [hO] at hCase; exact False.elim (hCase.1 rfl)
-              have hClosedN := ((hClose.2.2.2.2 slot).2.2 hOldN hCase.2 hF).1
-              have hRefN :
-                  (ref.1.runtime.lifecycle.consumers.skills.get slot).following = none := by
-                rw [← hCase.2, hClSlot]
-                exact (hRefSkills cl0.slot).2.2 hCl0Fol
-              exact hClosedN.trans hRefN.symm
-          have hIntEq' : (closed.1.runtime.lifecycle.consumers.skills.get slot).interest =
-              (ref.1.runtime.lifecycle.consumers.skills.get slot).interest := by
-            by_cases hCase : cl'.oldOwner.isSome = true ∨ cl'.slot ≠ slot
-            · have hEq := (hClose.2.2.2.2 slot).2.1 (hCase.imp id Or.inl)
-              rw [hEq, hDrawnSkills]
-            · push Not at hCase
-              have hOldN : cl'.oldOwner = none := by
-                cases hO : cl'.oldOwner with
-                | none => rfl
-                | some _ => rw [hO] at hCase; exact False.elim (hCase.1 rfl)
-              have hEqC := drawn.1.closeOption_eq (modelOperations criterion dimension) features cl'
-                reward drawn.2.continuation
-              have hGet : closed.1.runtime.lifecycle.consumers.skills.get slot =
-                  (drawn.1.runtime.lifecycle.consumers.skills.get slot).endTemporal
-                    (modelOperations criterion dimension) drawn.1.valueFunction features
-                    cl'.activation reward drawn.2.continuation drawn.1.average.rate := by
-                change (drawn.1.closeOption (modelOperations criterion dimension) features cl'
-                  reward drawn.2.continuation).1.runtime.lifecycle.consumers.skills.get slot = _
-                rw [hEqC, hOldN, ← hCase.2]
-                simp only [TemporalControl.withSkill, vec_get_eq, Option.getD_none,
-                  Vector.getElem_set_self]
-              rw [hGet, Skill.endTemporal_interest, hDrawnSkills]
-          rw [hClBool, hFolEq', hIntEq']
-          cases skillOfMeta drawn.2.action with
-          | none => rfl
-          | some startSlot =>
-            by_cases hS : (startSlot == slot) = true
-            · simp only [hS, ↓reduceIte]
-              cases (ref.1.runtime.lifecycle.consumers.skills.get slot).interest.potential features
-                  declared <;>
-                cases (ref.1.runtime.lifecycle.consumers.skills.get slot).following <;> rfl
-            · have hSf : (startSlot == slot) = false := Bool.eq_false_iff.mpr hS
-              simp only [hSf, Bool.false_eq_true, ↓reduceIte]
-        simp only [hNf, ↓reduceIte]
-        rw [hFlagEq]
-        exact hSl
+        simp only [← hRefDef, ← hPlanDef, ← hDrawnDef, hRef2, hPreNone, hNoneSlot, Bool.false_or]
+        rw [hClBool]
+        cases skillOfMeta drawn.2.action with
+        | none => rfl
+        | some startSlot =>
+          by_cases hS : (startSlot == slot) = true
+          · simp only [hS, ↓reduceIte]
+            rw [hFolEq', hIntEq']; rfl
+          · simp only [Bool.eq_false_iff.mpr hS, Bool.false_eq_true, ↓reduceIte]
+      simp only [hNf, ↓reduceIte] at hSl ⊢
+      rw [hFlagEq]
+      exact hSl
 
 private theorem prepareSelection_props
     (before : TemporalControl interface profile config criterion dimension)
@@ -4927,13 +5096,14 @@ private theorem prepareSelection_props
     (profile.usesHierarchy = true → profile.mode ≠ .frozen →
       prep.gap = before.gap.accumulate reward criterion.rule.gamma) := by
   unfold TemporalControl.prepareSelection; dsimp only
-  refine ⟨by split <;> split <;> exact KeepsCore.refl _, by split <;> split <;> rfl,
-    by split <;> split <;> rfl, by split <;> split <;> rfl, by split <;> split <;> rfl,
-    fun hH hNf => ?_⟩
-  have hC : (profile.usesHierarchy && profile.mode != .frozen) = true := and_bne_eq_true hH hNf
-  simp only [hC, ↓reduceIte]
-  simp only [hH, ↓reduceIte]
-  rfl
+  split
+  · split
+    · exact ⟨KeepsCore.refl _, rfl, rfl, rfl, rfl, fun _ _ => rfl⟩
+    · rename_i hC
+      exact ⟨KeepsCore.refl _, rfl, rfl, rfl, rfl, fun hH hNf =>
+        False.elim (hC (and_bne_eq_true hH hNf))⟩
+  · rename_i hH
+    split <;> exact ⟨KeepsCore.refl _, rfl, rfl, rfl, rfl, fun hHt _ => absurd hHt hH⟩
 
 private theorem prepareDraw_props
     (before : TemporalControl interface profile config criterion dimension)
@@ -4947,8 +5117,7 @@ private theorem prepareDraw_props
     prep.runtime.references.phase = before.runtime.references.phase ∧
     prep.gap = before.gap := by
   unfold TemporalControl.prepareDraw; dsimp only
-  exact ⟨by split <;> exact KeepsCore.refl _, by split <;> rfl, by split <;> rfl,
-    by split <;> rfl, by split <;> rfl, by split <;> rfl⟩
+  split <;> exact ⟨KeepsCore.refl _, rfl, rfl, rfl, rfl, rfl⟩
 
 private theorem interrupt_props
     (prep : TemporalControl interface profile config criterion dimension)
@@ -4977,6 +5146,67 @@ private theorem interrupt_props
       · simp only [TemporalControl.withSkill, vec_get_eq,
           Vector.getElem_set_ne p.1.isLt slot.isLt hEq, and_self]
     · exact ⟨KeepsCore.refl _, rfl, rfl, rfl, fun _ => ⟨rfl, rfl⟩⟩
+
+private theorem continuing_skill_phase1_spec
+    (before outState : TemporalControl interface profile config criterion dimension)
+    (features : SwiftTd.ActiveSet dimension) (reward : Binary32)
+    (optSlot : Fin Acorn.FeatureConstants.skillCount)
+    (act : OptionActivation (profile.mode != .frozen))
+    (cont : OptionContinuation interface.actions dimension act)
+    (drawnP : PersistentDecision interface.actions)
+    (hAct : outState.activeSlot = some optSlot)
+    (hNe : ∀ slot, optSlot.val ≠ slot.val →
+      outState.runtime.lifecycle.consumers.skills.get slot =
+        before.runtime.lifecycle.consumers.skills.get slot)
+    (hFrozen : profile.mode = .frozen →
+      outState.runtime.lifecycle.consumers.skills.get optSlot =
+        before.runtime.lifecycle.consumers.skills.get optSlot)
+    (hPol : profile.mode ≠ .frozen →
+      (outState.runtime.lifecycle.consumers.skills.get optSlot).policy =
+        (before.runtime.lifecycle.consumers.skills.get optSlot).policy.persistentStep
+          features cont.policy drawnP
+          (shapedCumulant (criterion.center reward 1 before.average.rate)
+            criterion.rule.gamma cont.potential act.previous) 1)
+    (hMod0 : profile.mode ≠ .frozen → decide (act.age.val > 0) = false →
+      (outState.runtime.lifecycle.consumers.skills.get optSlot).model =
+        (before.runtime.lifecycle.consumers.skills.get optSlot).model)
+    (hModPos : profile.mode ≠ .frozen → decide (act.age.val > 0) = true →
+      (outState.runtime.lifecycle.consumers.skills.get optSlot).model =
+        (before.runtime.lifecycle.consumers.skills.get optSlot).model.step
+          features act.age reward)
+    (slot : Fin Acorn.FeatureConstants.skillCount) :
+    Phase1SkillSpec features reward before.average.rate before outState
+      (if profile.mode = .frozen then (false, false)
+       else if optSlot == slot then (true, decide (act.age.val > 0))
+       else (false, false)) slot := by
+  by_cases hF : profile.mode = .frozen
+  · simp only [hF, ↓reduceIte]
+    have hSkEq : outState.runtime.lifecycle.consumers.skills.get slot =
+        before.runtime.lifecycle.consumers.skills.get slot := by
+      by_cases hEq : optSlot.val = slot.val
+      · exact Fin.ext hEq ▸ hFrozen hF
+      · exact hNe slot hEq
+    left
+    rw [hSkEq]
+    exact ⟨rfl, .refl _, .refl _⟩
+  · simp only [hF, ↓reduceIte]
+    by_cases hEq : optSlot = slot
+    · subst hEq
+      rw [beq_self_eq_true optSlot]
+      simp only [↓reduceIte]
+      exact Or.inr ⟨Or.inl hAct, (fun h => by cases h),
+        fun _ => ⟨_, _, _, .refl _,
+          hPol hF ▸ DirectPolicyOp.persistentStep _ cont.policy drawnP cont.potential act.previous,
+          .refl _, SameControllerWeights.refl _⟩,
+        fun hAge0 => ⟨_, .refl _, hMod0 hF hAge0 ▸ SameModelWeights.refl _⟩,
+        fun hAgePos => ⟨_, _, _, .refl _,
+          hModPos hF hAgePos ▸ DirectModelOp.step _ act.age,
+          .refl _, SameModelWeights.refl _⟩⟩
+    · have hBeq : (optSlot == slot) = false := beq_eq_false_of_ne hEq
+      simp only [hBeq, Bool.false_eq_true, ↓reduceIte]
+      left
+      rw [hNe slot (fun h => hEq (Fin.ext h))]
+      exact ⟨rfl, .refl _, .refl _⟩
 
 private theorem select_phase1_coupled
     (before next : TemporalControl interface profile config criterion dimension)
@@ -5047,7 +5277,6 @@ private theorem select_phase1_coupled
         have hN := congrArg Prod.fst hServe
         have hD := congrArg Prod.snd hServe
         dsimp only at hN hD
-        subst hN hD
         obtain ⟨hIC, hIR, hIM, hIntGap, hIPM⟩ := interrupt_props prep committed.origin
         have hIntCore : KeepsCore (prep.interrupt committed.origin).1 before :=
           hIC.trans hPrepCore
@@ -5056,64 +5285,70 @@ private theorem select_phase1_coupled
         have hIntMeta :
             (prep.interrupt committed.origin).1.runtime.lifecycle.consumers.metaController =
               before.runtime.lifecycle.consumers.metaController := hIM.trans hPrepMeta
-        have hIntPolMod : ∀ slot,
-            ((prep.interrupt committed.origin).1.runtime.lifecycle.consumers.skills.get
-              slot).policy = (before.runtime.lifecycle.consumers.skills.get slot).policy ∧
-            ((prep.interrupt committed.origin).1.runtime.lifecycle.consumers.skills.get
-              slot).model =
-                (before.runtime.lifecycle.consumers.skills.get slot).model := fun slot => by
-          have hP := hIPM slot
-          simp only [vec_get_eq, hPrepSkills] at hP
-          exact hP
-        let srvState :=
-          if profile.usesHierarchy = true then
-            (if committed.origin.isSome = true then
-              (prep.interrupt committed.origin).1.withPhase (.exploring (.bare pair.2))
-             else
-              ((prep.interrupt committed.origin).1.withPhase
-                (.exploring (.bare pair.2))).skipMeta).withoutPlanning
-          else
-            if committed.origin.isSome = true then
-              (prep.interrupt committed.origin).1.withPhase (.exploring (.bare pair.2))
-            else
-              ((prep.interrupt committed.origin).1.withPhase
-                (.exploring (.bare pair.2))).skipMeta
         have hSrvProps :
-            KeepsCore srvState before ∧
-            srvState.runtime.references.recent = before.runtime.references.recent ∧
-            srvState.runtime.lifecycle.consumers.metaController =
+            KeepsCore res1 before ∧
+            res1.runtime.references.recent = before.runtime.references.recent ∧
+            res1.runtime.lifecycle.consumers.metaController =
               before.runtime.lifecycle.consumers.metaController ∧
-            srvState.runtime.lifecycle.consumers.skills =
-              (prep.interrupt committed.origin).1.runtime.lifecycle.consumers.skills := by
-          unfold srvState
-          split <;> split
-          · exact ⟨(keepsCore_withoutPlanning _).trans ((keepsCore_withPhase _ _).trans hIntCore),
-              hIntRec, hIntMeta, rfl⟩
-          · exact ⟨(keepsCore_withoutPlanning _).trans
-              ((keepsCore_skipMeta _).trans ((keepsCore_withPhase _ _).trans hIntCore)),
-              (skipMeta_recent _).trans hIntRec, (skipMeta_meta _).trans hIntMeta,
-              skipMeta_skills _⟩
-          · exact ⟨(keepsCore_withPhase _ _).trans hIntCore, hIntRec, hIntMeta, rfl⟩
-          · exact ⟨(keepsCore_skipMeta _).trans ((keepsCore_withPhase _ _).trans hIntCore),
-              (skipMeta_recent _).trans hIntRec, (skipMeta_meta _).trans hIntMeta,
-              skipMeta_skills _⟩
-        have hGap' : profile.usesHierarchy = true → profile.mode ≠ .frozen →
-            (prep.interrupt committed.origin).2.isSome = true →
-            srvState.gap = before.gap.accumulate reward criterion.rule.gamma := by
-          intro hH hNf hEnded
-          have hOrig : committed.origin.isSome = true := by
-            cases hO : committed.origin with
-            | none =>
-              rw [hO] at hEnded
-              change (none : Option EndEvent).isSome = true at hEnded
-              cases hEnded
-            | some _ => rfl
-          unfold srvState
-          simp only [hOrig, ↓reduceIte, hH]
-          exact hIntGap.trans (hPrepGap hH hNf)
+            res1.runtime.lifecycle.consumers.skills =
+              (prep.interrupt committed.origin).1.runtime.lifecycle.consumers.skills ∧
+            (profile.usesHierarchy = true → profile.mode ≠ .frozen →
+              committed.origin.isSome = true →
+              res1.gap = before.gap.accumulate reward criterion.rule.gamma) := by
+          rw [← hN]
+          let s1 := (prep.interrupt committed.origin).1.withPhase (.exploring (.bare pair.2))
+          have hS1C : KeepsCore s1 before := (keepsCore_withPhase _ _).trans hIntCore
+          have hS1R : s1.runtime.references.recent = before.runtime.references.recent :=
+            (withPhase_recent _ _).trans hIntRec
+          have hS1M : s1.runtime.lifecycle.consumers.metaController =
+              before.runtime.lifecycle.consumers.metaController :=
+            (withPhase_meta _ _).trans hIntMeta
+          have hS1S : s1.runtime.lifecycle.consumers.skills =
+              (prep.interrupt committed.origin).1.runtime.lifecycle.consumers.skills :=
+            withPhase_skills _ _
+          have hS2 :
+              let s2 := if committed.origin.isSome then s1 else s1.skipMeta
+              KeepsCore s2 before ∧
+              s2.runtime.references.recent = before.runtime.references.recent ∧
+              s2.runtime.lifecycle.consumers.metaController =
+                before.runtime.lifecycle.consumers.metaController ∧
+              s2.runtime.lifecycle.consumers.skills =
+                (prep.interrupt committed.origin).1.runtime.lifecycle.consumers.skills ∧
+              (profile.usesHierarchy = true → profile.mode ≠ .frozen →
+                committed.origin.isSome = true →
+                s2.gap = before.gap.accumulate reward criterion.rule.gamma) := by
+            cases hO : committed.origin.isSome with
+            | false =>
+              exact ⟨(keepsCore_skipMeta s1).trans hS1C, (skipMeta_recent s1).trans hS1R,
+                (skipMeta_meta s1).trans hS1M, (skipMeta_skills s1).trans hS1S,
+                fun _ _ hT => by cases hT⟩
+            | true =>
+              exact ⟨hS1C, hS1R, hS1M, hS1S, fun hH hNf _ => hIntGap.trans (hPrepGap hH hNf)⟩
+          have hWp : ∀ st : TemporalControl interface profile config criterion dimension,
+              let out := if profile.usesHierarchy then st.withoutPlanning else st
+              KeepsCore out st ∧
+              out.runtime.references.recent = st.runtime.references.recent ∧
+              out.runtime.lifecycle.consumers.metaController =
+                st.runtime.lifecycle.consumers.metaController ∧
+              out.runtime.lifecycle.consumers.skills = st.runtime.lifecycle.consumers.skills ∧
+              out.gap = st.gap := fun st => by
+            cases profile.usesHierarchy
+            · exact ⟨KeepsCore.refl _, rfl, rfl, rfl, rfl⟩
+            · exact ⟨keepsCore_withoutPlanning st, withoutPlanning_recent st,
+                withoutPlanning_meta st, withoutPlanning_skills st, withoutPlanning_gap st⟩
+          have hW := hWp (if committed.origin.isSome then s1 else s1.skipMeta)
+          exact ⟨hW.1.trans hS2.1, hW.2.1.trans hS2.2.1, hW.2.2.1.trans hS2.2.2.1,
+            hW.2.2.2.1.trans hS2.2.2.2.1,
+            fun hH hNf hO => hW.2.2.2.2.trans (hS2.2.2.2.2 hH hNf hO)⟩
+        have hDecMeta : res2.metaDecision = none := by rw [← hD]
+        have hDecEnded : res2.ended = (prep.interrupt committed.origin).2 := by rw [← hD]
         refine ⟨hSrvProps.1, fun _ => hSrvProps.2.1,
-          fun _ => ⟨hSrvProps.2.2.1, fun hH hNf _ hEnd => hGap' hH hNf hEnd⟩,
-          (fun hSome => by cases hSome), fun slot => ?_⟩
+          fun _ => ⟨hSrvProps.2.2.1, fun hH hNf _ hEnd => hSrvProps.2.2.2.2 hH hNf (by
+            rw [hDecEnded] at hEnd
+            cases hO : committed.origin with
+            | none => rw [hO] at hEnd; cases hEnd
+            | some _ => rfl)⟩,
+          (fun hSome => by rw [hDecMeta] at hSome; cases hSome), fun slot => ?_⟩
         have hFlag : selectPhase1Flags before (modelOperations criterion dimension)
             (planningBoundary planSel) features declared reward goal slot = (false, false) := by
           unfold selectPhase1Flags
@@ -5121,13 +5356,14 @@ private theorem select_phase1_coupled
           · rfl
           · simp only [← hPrepDef, hServeEq]
         rw [hFlag]
-        left
-        have hPM := hIntPolMod slot
-        have hSkEq : srvState.runtime.lifecycle.consumers.skills.get slot =
+        have hP := hIPM slot
+        simp only [vec_get_eq, hPrepSkills] at hP
+        have hSkEq : res1.runtime.lifecycle.consumers.skills.get slot =
             (prep.interrupt committed.origin).1.runtime.lifecycle.consumers.skills.get slot := by
-          simp only [vec_get_eq, hSrvProps.2.2.2]
+          rw [vec_get_eq, hSrvProps.2.2.2.1]; rfl
+        left
         rw [hSkEq]
-        exact ⟨rfl, hPM.1 ▸ .refl _, hPM.2 ▸ .refl _⟩
+        exact ⟨rfl, hP.1 ▸ .refl _, hP.2 ▸ .refl _⟩
   | none =>
     simp only [hServe] at hExec
     by_cases hHier : profile.usesHierarchy = true
@@ -5199,8 +5435,8 @@ private theorem select_phase1_coupled
               none false none
             have hNextEq : next = stepOpt.1.skipMeta := hN.symm
             have hDecEq : decision = stepOpt.2 := hD.symm
-            have hFrame := (free.runtime.lifecycle.consumers.skills.get optSlot).decide_frame act
-              features pot goal _ free.skillRate cont hDec
+            have hFrame := ((free.runtime.lifecycle.consumers.skills.get optSlot).decide_frame act
+              features pot goal _ free.skillRate cont hDec).1
             have hFreeSkills : free.withoutPlanning.runtime.lifecycle.consumers.skills =
                 before.runtime.lifecycle.consumers.skills := hPrepSkills
             have hFreeAvg : free.withoutPlanning.average = before.average := hFreeCore.2.2.2
@@ -5209,15 +5445,6 @@ private theorem select_phase1_coupled
               (free.runtime.lifecycle.consumers.metaController.snapshot (count := metaCount)
                 features free.metaRate).values
               none false none
-            have hCore' : KeepsCore next before :=
-              hNextEq ▸ (keepsCore_skipMeta _).trans
-                ((keepsCore_stepOption _ _ _ _ _ _ _ _ _ _).trans
-                  ((keepsCore_withoutPlanning free).trans hFreeCore))
-            have hRec' : next.runtime.references.recent = before.runtime.references.recent := by
-              rw [hNextEq, skipMeta_recent]; dsimp only [stepOpt]; rw [hStepOptEq]; exact hFreeRec
-            have hMeta' : next.runtime.lifecycle.consumers.metaController =
-                before.runtime.lifecycle.consumers.metaController := by
-              rw [hNextEq, skipMeta_meta]; dsimp only [stepOpt]; rw [hStepOptEq]; exact hFreeMeta
             have hAct' : next.activeSlot = some optSlot := by
               rw [hNextEq, skipMeta_activeSlot]; dsimp only [stepOpt]; rw [hStepOptEq]
               exact Occupancy.afterOption_executing optSlot _ _
@@ -5228,12 +5455,11 @@ private theorem select_phase1_coupled
             have hStepSkillsSelf :
                 next.runtime.lifecycle.consumers.skills.get optSlot =
                 ((before.runtime.lifecycle.consumers.skills.get optSlot).stepTemporal
-                  (modelOperations criterion dimension) act cont
-                  reward free.withoutPlanning.average.rate
+                  (modelOperations criterion dimension) act cont reward before.average.rate
                   free.runtime.references.rng).1 := by
               rw [hNextEq, vec_get_eq, skipMeta_skills]; dsimp only [stepOpt]; rw [hStepOptEq]
               simp only [TemporalControl.withPhase, TemporalControl.withSkill, vec_get_eq,
-                Vector.getElem_set_self, hFreeSkills]
+                Vector.getElem_set_self, hFreeSkills, hFreeAvg]
               rfl
             have hStepSkillsNe : ∀ slot, optSlot.val ≠ slot.val →
                 next.runtime.lifecycle.consumers.skills.get slot =
@@ -5241,93 +5467,55 @@ private theorem select_phase1_coupled
               rw [hNextEq, vec_get_eq, skipMeta_skills]; dsimp only [stepOpt]; rw [hStepOptEq]
               simp only [TemporalControl.withPhase, TemporalControl.withSkill, vec_get_eq,
                 Vector.getElem_set_ne optSlot.isLt slot.isLt hNe, hFreeSkills]
-            refine ⟨hCore', fun _ => hRec',
-              fun _ => ⟨hMeta', fun _ _ hSrc _ => absurd hSrc hSrcNe⟩,
+            refine ⟨hNextEq ▸ (keepsCore_skipMeta _).trans
+                ((keepsCore_stepOption _ _ _ _ _ _ _ _ _ _).trans
+                  ((keepsCore_withoutPlanning free).trans hFreeCore)),
+              fun _ => by
+                rw [hNextEq, skipMeta_recent]; dsimp only [stepOpt]
+                rw [stepOption_recent, withoutPlanning_recent]; exact hFreeRec,
+              fun _ => ⟨by
+                rw [hNextEq, skipMeta_meta]; dsimp only [stepOpt]
+                rw [stepOption_meta, withoutPlanning_meta]; exact hFreeMeta,
+                fun _ _ hSrc _ => absurd hSrc hSrcNe⟩,
               (fun hSome => by rw [hMetaNone] at hSome; cases hSome),
               fun slot => ?_⟩
-            by_cases hF : profile.mode = .frozen
-            · have hFb : (profile.mode != .frozen) = false := bne_eq_false_of_eq hF
-              have hFlag : selectPhase1Flags before (modelOperations criterion dimension)
-                  (planningBoundary planSel) features declared reward goal slot =
-                  (false, false) := by
-                unfold selectPhase1Flags
-                simp only [hHier, hFb, Bool.and_false, Bool.not_false, ↓reduceIte]
-              rw [hFlag]
-              left
-              have hSkEq : next.runtime.lifecycle.consumers.skills.get slot =
-                  before.runtime.lifecycle.consumers.skills.get slot := by
-                by_cases hEq : optSlot.val = slot.val
-                · have hS : optSlot = slot := Fin.ext hEq
-                  subst hS
-                  rw [hStepSkillsSelf, Skill.stepTemporal_eq]
-                  simp only [OptionActivation.learning, hFb, Bool.false_and, Bool.false_eq_true,
-                    ↓reduceIte, Skill.optionStep_def]
-                · exact hStepSkillsNe slot hEq
-              rw [hSkEq]
-              exact ⟨rfl, .refl _, .refl _⟩
-            · have hNf : (profile.mode != .frozen) = true := bne_eq_true_of_ne hF
-              have hCond : (profile.usesHierarchy && profile.mode != .frozen) = true :=
-                and_bne_eq_true hHier hF
-              have hFlag : selectPhase1Flags before (modelOperations criterion dimension)
-                  (planningBoundary planSel) features declared reward goal slot =
-                  (if optSlot == slot then (true, decide (act.age.val > 0))
-                   else (false, false) : Bool × Bool) := by
-                unfold selectPhase1Flags
-                simp only [hCond, Bool.not_true, Bool.false_eq_true, ↓reduceIte]
-                simp only [← hPrepDef, hServe, hPh, ← hFreeDef, hPot, hDec]
-              rw [hFlag]
-              by_cases hEq : optSlot = slot
-              · subst hEq
-                have hBeq : (optSlot == optSlot) = true := beq_self_eq_true _
-                simp only [hBeq, ↓reduceIte]
-                right
-                refine ⟨Or.inl hAct', (fun h => by cases h), fun _ => ?_,
-                  fun hAge0 => ?_, fun hAgePos => ?_⟩
-                · have hSkStep :
-                      (next.runtime.lifecycle.consumers.skills.get optSlot).policy =
-                      ((before.runtime.lifecycle.consumers.skills.get optSlot).policy.persistentStep
-                        features cont.policy
-                        (cont.policy.drawPersistent free.runtime.references.rng).1
-                        (shapedCumulant (criterion.center reward 1 before.average.rate)
-                          criterion.rule.gamma cont.potential act.previous) 1) := by
-                    rw [hStepSkillsSelf, Skill.stepTemporal_eq]
-                    have hPolEq : ∀ (b : Bool) (m : Model dimension criterion)
-                        (sk : Skill interface.actions config criterion dimension interface.layout),
-                        (if b then { sk with model := m } else sk).policy = sk.policy := by
-                      intro b m sk; split <;> rfl
-                    rw [hPolEq, Skill.optionStep_def]
-                    simp only [OptionActivation.learning, hNf, ↓reduceIte, hFrame.1, hFreeAvg]
-                  rw [hSkStep]
-                  exact ⟨_, _, _, .refl _,
-                    DirectPolicyOp.persistentStep _ cont.policy _ cont.potential act.previous,
-                    .refl _, SameControllerWeights.refl _⟩
-                · dsimp only at hAge0
-                  have hSkStep :
-                      (next.runtime.lifecycle.consumers.skills.get optSlot).model =
-                      (before.runtime.lifecycle.consumers.skills.get optSlot).model := by
-                    rw [hStepSkillsSelf, Skill.stepTemporal_eq]
-                    simp only [OptionActivation.learning, hNf, Bool.true_and, hAge0,
-                      Bool.false_eq_true, ↓reduceIte, Skill.optionStep_def]
-                  rw [hSkStep]
-                  exact ⟨_, .refl _, SameModelWeights.refl _⟩
-                · dsimp only at hAgePos
-                  have hSkStep :
-                      (next.runtime.lifecycle.consumers.skills.get optSlot).model =
-                      ((before.runtime.lifecycle.consumers.skills.get optSlot).model.step
-                        features act.age reward) := by
-                    rw [hStepSkillsSelf, Skill.stepTemporal_eq]
-                    simp only [OptionActivation.learning, hNf, Bool.true_and, hAgePos, ↓reduceIte,
-                      Skill.optionStep_def, hFrame.1, modelOperations, Model.stepCosted_val]
-                  rw [hSkStep]
-                  exact ⟨_, _, _, .refl _, DirectModelOp.step _ act.age, .refl _,
-                    SameModelWeights.refl _⟩
-              · have hBeq : (optSlot == slot) = false :=
-                  Bool.eq_false_iff.mpr fun h => hEq (beq_iff_eq.mp h)
-                have hNeVal : optSlot.val ≠ slot.val := fun h => hEq (Fin.ext h)
-                simp only [hBeq, Bool.false_eq_true, ↓reduceIte]
-                left
-                rw [hStepSkillsNe slot hNeVal]
-                exact ⟨rfl, .refl _, .refl _⟩
+            have hFlag : selectPhase1Flags before (modelOperations criterion dimension)
+                (planningBoundary planSel) features declared reward goal slot =
+                if profile.mode = .frozen then (false, false)
+                else if optSlot == slot then (true, decide (act.age.val > 0))
+                else (false, false) := by
+              unfold selectPhase1Flags
+              by_cases hF : profile.mode = .frozen
+              · simp only [hHier, hF, bne_self_eq_false, Bool.and_false, Bool.not_false, ↓reduceIte]
+              · have hCond : (profile.usesHierarchy && profile.mode != .frozen) = true :=
+                  and_bne_eq_true hHier hF
+                simp only [hF, hCond, Bool.not_true, Bool.false_eq_true, ↓reduceIte,
+                  ← hPrepDef, hServe, hPh, ← hFreeDef, hPot, hDec]
+            rw [hFlag]
+            exact continuing_skill_phase1_spec before next features reward optSlot act cont
+              (cont.policy.drawPersistent free.runtime.references.rng).1 hAct' hStepSkillsNe
+              (fun hF => by
+                rw [hStepSkillsSelf, Skill.stepTemporal_eq]
+                simp only [OptionActivation.learning, bne_eq_false_of_eq hF, Bool.false_and,
+                  Bool.false_eq_true, ↓reduceIte, Skill.optionStep_def])
+              (fun hNf => by
+                rw [hStepSkillsSelf, Skill.stepTemporal_eq]
+                have hPolEq : ∀ (b : Bool) (m : Model dimension criterion)
+                    (sk : Skill interface.actions config criterion dimension interface.layout),
+                    (if b then { sk with model := m } else sk).policy = sk.policy := by
+                  intro b m sk; split <;> rfl
+                rw [hPolEq, Skill.optionStep_def]
+                simp only [OptionActivation.learning, bne_eq_true_of_ne hNf, ↓reduceIte, hFrame])
+              (fun hNf hAge0 => by
+                rw [hStepSkillsSelf, Skill.stepTemporal_eq]
+                simp only [OptionActivation.learning, bne_eq_true_of_ne hNf, Bool.true_and, hAge0,
+                  Bool.false_eq_true, ↓reduceIte, Skill.optionStep_def])
+              (fun hNf hAgePos => by
+                rw [hStepSkillsSelf, Skill.stepTemporal_eq]
+                simp only [OptionActivation.learning, bne_eq_true_of_ne hNf, Bool.true_and,
+                  hAgePos, ↓reduceIte, Skill.optionStep_def, hFrame, modelOperations,
+                  Model.stepCosted_val])
+              slot
           | ending reason =>
             rw [hDec] at hExec
             dsimp only at hExec
@@ -5440,6 +5628,118 @@ private theorem select_phase1_coupled
       rw [hSk]
       exact ⟨rfl, .refl _, .refl _⟩
 
+private theorem drawBoundary_closeMatch_phase1
+    (before ref1 s : TemporalControl interface profile config criterion dimension)
+    (features : SwiftTd.ActiveSet dimension) (reward : Binary32) (md : PolicyDecision metaCount)
+    (est : Binary32)
+    (ref2 : Option (Closing interface.actions config criterion dimension interface.layout
+      (EndingPayload (profile.mode != .frozen))))
+    (hHier : profile.usesHierarchy = true)
+    (hMetaRef : MetaRefreshStep before.runtime.lifecycle.consumers.metaController
+      ref1.runtime.lifecycle.consumers.metaController)
+    (hRefSkills : ∀ slot,
+      PolicyRefreshStep (before.runtime.lifecycle.consumers.skills.get slot).policy
+        (ref1.runtime.lifecycle.consumers.skills.get slot).policy ∧
+      ModelRefreshStep (before.runtime.lifecycle.consumers.skills.get slot).model
+        (ref1.runtime.lifecycle.consumers.skills.get slot).model)
+    (hRef2Fol : ∀ cl', ref2 = some cl' →
+      (ref1.runtime.lifecycle.consumers.skills.get cl'.slot).following = none)
+    (hSC : KeepsCore s before)
+    (hSR : s.runtime.references.recent = before.runtime.references.recent)
+    (hSM : s.runtime.lifecycle.consumers.metaController =
+      ref1.runtime.lifecycle.consumers.metaController)
+    (hSS : s.runtime.lifecycle.consumers.skills = ref1.runtime.lifecycle.consumers.skills)
+    (hSG : s.gap = before.gap) :
+    let afterOwe := s.oweReward reward
+    let afterCl := match ref2.map fun cl => (cl, terminalValue criterion md est) with
+      | none => afterOwe
+      | some pair =>
+        (afterOwe.closeOption (modelOperations criterion dimension) features pair.1 reward
+          pair.2).1
+    let afterMeta := afterCl.learnMeta features md
+    let effClosed : Option (Fin Acorn.FeatureConstants.skillCount) :=
+      match (generalizing := false) ref2 with
+      | some cl => if (profile.mode != .frozen) && cl.oldOwner.isNone then some cl.slot else none
+      | none => none
+    KeepsCore afterMeta before ∧
+    afterMeta.runtime.references.recent = before.runtime.references.recent ∧
+    afterMeta.activeSlot = s.activeSlot ∧
+    (profile.mode = .frozen →
+      MetaRefreshStep before.runtime.lifecycle.consumers.metaController
+        afterMeta.runtime.lifecycle.consumers.metaController) ∧
+    (profile.mode ≠ .frozen →
+      ∃ mRef, MetaRefreshStep before.runtime.lifecycle.consumers.metaController mRef ∧
+        DirectMetaOp features before.gap reward before.average.rate mRef
+          afterMeta.runtime.lifecycle.consumers.metaController) ∧
+    ∀ slot,
+      let bSk := before.runtime.lifecycle.consumers.skills.get slot
+      let aSk := afterMeta.runtime.lifecycle.consumers.skills.get slot
+      aSk.following = (ref1.runtime.lifecycle.consumers.skills.get slot).following ∧
+      aSk.interest = (ref1.runtime.lifecycle.consumers.skills.get slot).interest ∧
+      (effClosed ≠ some slot →
+        PolicyRefreshStep bSk.policy aSk.policy ∧ ModelRefreshStep bSk.model aSk.model) ∧
+      (effClosed = some slot →
+        profile.mode ≠ .frozen ∧
+        aSk.following = none ∧
+        SinglePolicyUpdate features reward before.average.rate bSk.policy aSk.policy ∧
+        SingleModelUpdate features reward bSk.model aSk.model) := by
+  let afterOwe := s.oweReward reward
+  have hOweC : KeepsCore afterOwe before := (keepsCore_oweReward s reward).trans hSC
+  have hOweR : afterOwe.runtime.references.recent = before.runtime.references.recent :=
+    (oweReward_recent s reward).trans hSR
+  have hOweM : afterOwe.runtime.lifecycle.consumers.metaController =
+      ref1.runtime.lifecycle.consumers.metaController :=
+    (oweReward_meta s reward).trans hSM
+  have hOweS : afterOwe.runtime.lifecycle.consumers.skills =
+      ref1.runtime.lifecycle.consumers.skills :=
+    (oweReward_skills s reward).trans hSS
+  have hOweA : afterOwe.activeSlot = s.activeSlot := oweReward_activeSlot s reward
+  have hOweG : profile.mode ≠ .frozen →
+      afterOwe.gap = before.gap.accumulate reward criterion.rule.gamma := fun hNf => by
+    unfold afterOwe TemporalControl.oweReward
+    have hC : (profile.usesHierarchy && profile.mode != .frozen) = true :=
+      and_bne_eq_true hHier hNf
+    simp only [hC, ↓reduceIte]
+    change s.gap.accumulate reward criterion.rule.gamma = _
+    rw [hSG]
+  cases ref2 with
+  | none =>
+    simp only [Option.map_none]
+    obtain ⟨h1, h2, h3, hSkLm, h4, h5⟩ :=
+      learnMeta_phase1_props before afterOwe features reward md hOweC hOweG
+    refine ⟨h1, h2.trans hOweR, h3.trans hOweA,
+      fun hF => ((h4 hF).trans hOweM) ▸ hMetaRef,
+      fun hNf => ⟨ref1.runtime.lifecycle.consumers.metaController, hMetaRef, hOweM ▸ h5 hNf⟩,
+      fun slot => ?_⟩
+    have hSk : (afterOwe.learnMeta features md).runtime.lifecycle.consumers.skills.get slot =
+        ref1.runtime.lifecycle.consumers.skills.get slot := by
+      rw [vec_get_eq, hSkLm, hOweS]; rfl
+    rw [hSk]
+    exact ⟨rfl, rfl, fun _ => hRefSkills slot, fun h => by cases h⟩
+  | some cl' =>
+    simp only [Option.map_some]
+    have hCl := closeOption_coupled afterOwe features cl' reward (terminalValue criterion md est)
+    obtain ⟨hClA, hClSpec⟩ := closeOption_phase1_closedSpec before afterOwe ref1 features cl'
+      reward (terminalValue criterion md est) hOweC.2.2.2 hOweS hRefSkills (hRef2Fol cl' rfl)
+    obtain ⟨h1, h2, h3, hSkLm, h4, h5⟩ :=
+      learnMeta_phase1_props before
+        (afterOwe.closeOption (modelOperations criterion dimension) features cl' reward
+          (terminalValue criterion md est)).1
+        features reward md (hCl.1.trans hOweC) (fun hNf => hCl.2.2.1.trans (hOweG hNf))
+    refine ⟨h1, h2.trans (hCl.2.1.trans hOweR), h3.trans (hClA.trans hOweA),
+      fun hF => ((h4 hF).trans (hCl.2.2.2.1.trans hOweM)) ▸ hMetaRef,
+      fun hNf => ⟨ref1.runtime.lifecycle.consumers.metaController, hMetaRef,
+        (hCl.2.2.2.1.trans hOweM) ▸ h5 hNf⟩,
+      fun slot => ?_⟩
+    have hSk : ((afterOwe.closeOption (modelOperations criterion dimension) features cl' reward
+        (terminalValue criterion md est)).1.learnMeta features
+        md).runtime.lifecycle.consumers.skills.get slot =
+        (afterOwe.closeOption (modelOperations criterion dimension) features cl' reward
+          (terminalValue criterion md est)).1.runtime.lifecycle.consumers.skills.get slot := by
+      rw [vec_get_eq, hSkLm]; rfl
+    rw [hSk]
+    exact hClSpec slot
+
 private theorem drawBoundary_settle_phase1
     (before enter : TemporalControl interface profile config criterion dimension)
     (features : SwiftTd.ActiveSet dimension) (declared : DeclaredPotentials)
@@ -5498,339 +5798,92 @@ private theorem drawBoundary_settle_phase1
       ref.1.runtime.lifecycle.consumers.skills := hPlan.2.1
   have hMetaRef : MetaRefreshStep before.runtime.lifecycle.consumers.metaController
       ref.1.runtime.lifecycle.consumers.metaController := hMeta ▸ hRef.2.2.2.1
-  have hRefSkills := hRef.2.2.2.2.1
-  have hOweGap : ∀ (s : TemporalControl interface profile config criterion dimension),
-      profile.mode ≠ .frozen →
-      (s.oweReward reward).gap = s.gap.accumulate reward criterion.rule.gamma := fun s hNf => by
-    unfold TemporalControl.oweReward
-    have hC : (profile.usesHierarchy && profile.mode != .frozen) = true :=
-      and_bne_eq_true hHier hNf
-    simp only [hC, ↓reduceIte]
-    rfl
-  have hCloseMatch : ∀ (s : TemporalControl interface profile config criterion dimension),
-      KeepsCore s before →
-      s.runtime.references.recent = before.runtime.references.recent →
-      s.runtime.lifecycle.consumers.metaController =
-        ref.1.runtime.lifecycle.consumers.metaController →
-      s.runtime.lifecycle.consumers.skills = ref.1.runtime.lifecycle.consumers.skills →
-      s.gap = before.gap →
-      let afterOwe := s.oweReward reward
-      let afterCl := match ref.2.map fun cl => (cl, terminalValue criterion drawn.2 est) with
-        | none => afterOwe
-        | some pair =>
-          (afterOwe.closeOption (modelOperations criterion dimension) features pair.1 reward
-            pair.2).1
-      let afterMeta := afterCl.learnMeta features drawn.2
-      let effClosed : Option (Fin Acorn.FeatureConstants.skillCount) :=
-        match ref.2 with
-        | some cl => if (profile.mode != .frozen) && cl.oldOwner.isNone then some cl.slot else none
-        | none => none
-      KeepsCore afterMeta before ∧
-      afterMeta.runtime.references.recent = before.runtime.references.recent ∧
-      afterMeta.activeSlot = s.activeSlot ∧
-      (profile.mode = .frozen →
-        MetaRefreshStep before.runtime.lifecycle.consumers.metaController
-          afterMeta.runtime.lifecycle.consumers.metaController) ∧
-      (profile.mode ≠ .frozen →
-        ∃ mRef, MetaRefreshStep before.runtime.lifecycle.consumers.metaController mRef ∧
-          DirectMetaOp features before.gap reward before.average.rate mRef
-            afterMeta.runtime.lifecycle.consumers.metaController) ∧
-      (∀ slot,
-        let bSk := before.runtime.lifecycle.consumers.skills.get slot
-        let aSk := afterMeta.runtime.lifecycle.consumers.skills.get slot
-        aSk.following = (ref.1.runtime.lifecycle.consumers.skills.get slot).following ∧
-        aSk.interest = (ref.1.runtime.lifecycle.consumers.skills.get slot).interest ∧
-        (effClosed ≠ some slot →
-          PolicyRefreshStep bSk.policy aSk.policy ∧ ModelRefreshStep bSk.model aSk.model) ∧
-        (effClosed = some slot →
-          profile.mode ≠ .frozen ∧
-          aSk.following = none ∧
-          SinglePolicyUpdate features reward before.average.rate bSk.policy aSk.policy ∧
-          SingleModelUpdate features reward bSk.model aSk.model)) := by
-    intro s hSC hSR hSM hSS hSG
-    let afterOwe := s.oweReward reward
-    have hOweC : KeepsCore afterOwe before := (keepsCore_oweReward s reward).trans hSC
-    have hOweR : afterOwe.runtime.references.recent = before.runtime.references.recent :=
-      (oweReward_recent s reward).trans hSR
-    have hOweM : afterOwe.runtime.lifecycle.consumers.metaController =
-        ref.1.runtime.lifecycle.consumers.metaController :=
-      (oweReward_meta s reward).trans hSM
-    have hOweS : afterOwe.runtime.lifecycle.consumers.skills =
-        ref.1.runtime.lifecycle.consumers.skills :=
-      (oweReward_skills s reward).trans hSS
-    have hOweA : afterOwe.activeSlot = s.activeSlot := oweReward_activeSlot s reward
-    have hOweG : profile.mode ≠ .frozen →
-        afterOwe.gap = before.gap.accumulate reward criterion.rule.gamma := fun hNf =>
-      (hOweGap s hNf).trans (by rw [hSG])
-    have hFinishMeta : ∀ (st : TemporalControl interface profile config criterion dimension),
-        KeepsCore st before →
-        st.runtime.references.recent = before.runtime.references.recent →
-        st.runtime.lifecycle.consumers.metaController =
-          ref.1.runtime.lifecycle.consumers.metaController →
-        st.activeSlot = s.activeSlot →
-        (profile.mode ≠ .frozen →
-          st.gap = before.gap.accumulate reward criterion.rule.gamma) →
-        KeepsCore (st.learnMeta features drawn.2) before ∧
-        (st.learnMeta features drawn.2).runtime.references.recent =
-          before.runtime.references.recent ∧
-        (st.learnMeta features drawn.2).activeSlot = s.activeSlot ∧
-        (st.learnMeta features drawn.2).runtime.lifecycle.consumers.skills =
-          st.runtime.lifecycle.consumers.skills ∧
-        (profile.mode = .frozen →
-          MetaRefreshStep before.runtime.lifecycle.consumers.metaController
-            (st.learnMeta features drawn.2).runtime.lifecycle.consumers.metaController) ∧
-        (profile.mode ≠ .frozen →
-          ∃ mRef, MetaRefreshStep before.runtime.lifecycle.consumers.metaController mRef ∧
-            DirectMetaOp features before.gap reward before.average.rate mRef
-              (st.learnMeta features drawn.2).runtime.lifecycle.consumers.metaController) := by
-      intro st hC' hR' hM' hA' hG'
-      rw [TemporalControl.learnMeta_eq]
-      refine ⟨by split <;> exact hC', by split <;> exact hR', by split <;> exact hA',
-        by split <;> rfl,
-        fun hF => by simp only [hF, beq_self_eq_true, ↓reduceIte, hM']; exact hMetaRef,
-        fun hNf => ?_⟩
-      have nf : (profile.mode == .frozen) = false := beq_eq_false_of_ne hNf
-      simp only [nf, Bool.false_eq_true, ↓reduceIte, hM', hG' hNf, hC'.2.2.2]
-      exact ⟨ref.1.runtime.lifecycle.consumers.metaController, hMetaRef,
-        DirectMetaOp.policyStep _ drawn.2⟩
-    cases hR2 : ref.2 with
+  have hRefSkB : ∀ slot,
+      PolicyRefreshStep (before.runtime.lifecycle.consumers.skills.get slot).policy
+        (ref.1.runtime.lifecycle.consumers.skills.get slot).policy ∧
+      ModelRefreshStep (before.runtime.lifecycle.consumers.skills.get slot).model
+        (ref.1.runtime.lifecycle.consumers.skills.get slot).model := fun slot =>
+    ⟨hEnterSkills slot ▸ (hRef.2.2.2.2.1 slot).1, hEnterSkills slot ▸ (hRef.2.2.2.2.1 slot).2.1⟩
+  have hRef2Fol : ∀ cl', ref.2 = some cl' →
+      (ref.1.runtime.lifecycle.consumers.skills.get cl'.slot).following = none := by
+    intro cl' hR2
+    cases hCl : closing with
     | none =>
-      simp only [Option.map_none]
-      obtain ⟨h1, h2, h3, hSkLm, h4, h5⟩ :=
-        hFinishMeta afterOwe hOweC hOweR hOweM hOweA hOweG
-      refine ⟨h1, h2, h3, h4, h5, fun slot => ?_⟩
-      rw [hSkLm]
-      have hSk : afterOwe.runtime.lifecycle.consumers.skills.get slot =
-          ref.1.runtime.lifecycle.consumers.skills.get slot := by
-        simp only [vec_get_eq, hOweS]
-      rw [hSk]
-      obtain ⟨hPolR, hModR, _⟩ := hRefSkills slot
-      exact ⟨rfl, rfl, fun _ => ⟨hEnterSkills slot ▸ hPolR, hEnterSkills slot ▸ hModR⟩,
-        (fun h => by cases h)⟩
-    | some cl' =>
-      simp only [Option.map_some]
-      have hClSome : ∃ cl0, closing = some cl0 := by
-        cases hCl : closing with
-        | none =>
-          have hNone := hRef.2.2.2.2.2.1 hCl
-          rw [hR2] at hNone
-          cases hNone
-        | some cl0 => exact ⟨cl0, rfl⟩
-      obtain ⟨cl0, hClosingEq⟩ := hClSome
-      obtain ⟨_, hCl0Fol⟩ := hOldNone cl0 hClosingEq
-      obtain ⟨cl'', hRef2Eq, hClSlot, _, _⟩ := hRef.2.2.2.2.2.2 cl0 hClosingEq
+      have hN := hRef.2.2.2.2.2.1 hCl
+      rw [hR2] at hN; cases hN
+    | some cl0 =>
+      obtain ⟨cl'', hRef2Eq, hClSlot, _, _⟩ := hRef.2.2.2.2.2.2 cl0 hCl
       rw [hR2] at hRef2Eq
-      have hClEq : cl' = cl'' := Option.some.inj hRef2Eq
-      subst hClEq
-      let clRes := afterOwe.closeOption (modelOperations criterion dimension) features cl' reward
-        (terminalValue criterion drawn.2 est)
-      have hCl := closeOption_coupled afterOwe features cl' reward
-        (terminalValue criterion drawn.2 est)
-      have hClAct : clRes.1.activeSlot = s.activeSlot := by
-        have hEq := afterOwe.closeOption_eq (modelOperations criterion dimension) features cl'
-          reward (terminalValue criterion drawn.2 est)
-        change (afterOwe.closeOption (modelOperations criterion dimension) features cl' reward
-          (terminalValue criterion drawn.2 est)).1.activeSlot = s.activeSlot
-        rw [hEq]
-        cases cl'.oldOwner <;> exact hOweA
-      obtain ⟨h1, h2, h3, hSkLm, h4, h5⟩ := hFinishMeta clRes.1 (hCl.1.trans hOweC)
-        (hCl.2.1.trans hOweR) (hCl.2.2.2.1.trans hOweM) hClAct
-        (fun hNf => hCl.2.2.1.trans (hOweG hNf))
-      refine ⟨h1, h2, h3, h4, h5, fun slot => ?_⟩
-      rw [hSkLm]
-      obtain ⟨_, hNoT, hT⟩ := hCl.2.2.2.2 slot
-      obtain ⟨hPolR, hModR, _⟩ := hRefSkills slot
-      have hOweSk : afterOwe.runtime.lifecycle.consumers.skills.get slot =
-          ref.1.runtime.lifecycle.consumers.skills.get slot := by
-        rw [vec_get_eq, hOweS]; rfl
-      have hFolRef : (clRes.1.runtime.lifecycle.consumers.skills.get slot).following =
-          (ref.1.runtime.lifecycle.consumers.skills.get slot).following := by
-        by_cases hCase : cl'.oldOwner.isSome = true ∨ cl'.slot ≠ slot ∨ profile.mode = .frozen
-        · rw [hNoT hCase, hOweSk]
-        · push Not at hCase
-          have hOldN : cl'.oldOwner = none := by
-            cases hO : cl'.oldOwner with
-            | none => rfl
-            | some _ => rw [hO] at hCase; exact False.elim (hCase.1 rfl)
-          have hClN := (hT hOldN hCase.2.1 hCase.2.2).1
-          have hRefN : (ref.1.runtime.lifecycle.consumers.skills.get slot).following = none := by
-            rw [← hCase.2.1, hClSlot]
-            exact (hRefSkills cl0.slot).2.2 hCl0Fol
-          exact hClN.trans hRefN.symm
-      have hIntRef : (clRes.1.runtime.lifecycle.consumers.skills.get slot).interest =
-          (ref.1.runtime.lifecycle.consumers.skills.get slot).interest := by
-        have hEq := afterOwe.closeOption_eq (modelOperations criterion dimension) features cl'
-          reward (terminalValue criterion drawn.2 est)
-        change ((afterOwe.closeOption (modelOperations criterion dimension) features cl' reward
-          (terminalValue criterion drawn.2 est)).1.runtime.lifecycle.consumers.skills.get
-          slot).interest = _
-        rw [hEq]
-        cases cl'.oldOwner with
-        | some _ => rw [hOweSk]
-        | none =>
-          by_cases hEqS : cl'.slot = slot
-          · subst hEqS
-            simp only [TemporalControl.withSkill, vec_get_eq, Vector.getElem_set_self,
-              Option.getD_none, Skill.endTemporal_interest, hOweS]
-          · have hNeVal : cl'.slot.val ≠ slot.val := fun h => hEqS (Fin.ext h)
-            simp only [TemporalControl.withSkill, vec_get_eq,
-              Vector.getElem_set_ne cl'.slot.isLt slot.isLt hNeVal, hOweS]
-      refine ⟨hFolRef, hIntRef, ?_, ?_⟩
-      · intro hNe
-        have hNoCase : cl'.oldOwner.isSome = true ∨ cl'.slot ≠ slot ∨ profile.mode = .frozen := by
-          by_cases hF : profile.mode = .frozen
-          · exact Or.inr (Or.inr hF)
-          · have hNf : (profile.mode != .frozen) = true := bne_eq_true_of_ne hF
-            cases hOld : cl'.oldOwner with
-            | some _ => exact Or.inl rfl
-            | none =>
-              refine Or.inr (Or.inl fun hEqS => hNe ?_)
-              simp only [hNf, hOld, Option.isNone_none, Bool.and_self, ↓reduceIte, hEqS]
-        rw [hNoT hNoCase, hOweSk]
-        exact ⟨hEnterSkills slot ▸ hPolR, hEnterSkills slot ▸ hModR⟩
-      · intro hEq
-        by_cases hF : profile.mode = .frozen
-        · simp only [hF, bne_self_eq_false, Bool.false_and, Bool.false_eq_true, ↓reduceIte,
-            reduceCtorEq] at hEq
-        · have hNf : (profile.mode != .frozen) = true := bne_eq_true_of_ne hF
-          cases hOld : cl'.oldOwner with
-          | some _ =>
-            simp only [hOld, Option.isNone_some, Bool.and_false, Bool.false_eq_true, ↓reduceIte,
-              reduceCtorEq] at hEq
-          | none =>
-            simp only [hNf, hOld, Option.isNone_none, Bool.and_self, ↓reduceIte,
-              Option.some.injEq] at hEq
-            obtain ⟨hFolN, hPolOp, hModOp⟩ := hT hOld hEq hF
-            rw [hOweC.2.2.2, hOweSk] at hPolOp
-            rw [hOweSk] at hModOp
-            exact ⟨hF, hFolN,
-              ⟨_, _, _, hEnterSkills slot ▸ hPolR, hPolOp, .refl _, SameControllerWeights.refl _⟩,
-              ⟨_, _, _, hEnterSkills slot ▸ hModR, hModOp, .refl _, SameModelWeights.refl _⟩⟩
-  have hUnstartedSpec :
-      ∀ (stOut : TemporalControl interface profile config criterion dimension)
-        (slot : Fin Acorn.FeatureConstants.skillCount),
-      (profile.mode ≠ .frozen →
-        boundaryPhase1Flags enter (planningBoundary .none) features declared closing none slot =
-          let b := match ref.2 with
-            | some cl => cl.slot == slot && cl.oldOwner.isNone
-            | none => false
-          (b, b)) →
-      ((match ref.2 with
-        | some cl => if (profile.mode != .frozen) && cl.oldOwner.isNone then some cl.slot else none
-        | none => none) ≠ some slot →
-        PolicyRefreshStep (before.runtime.lifecycle.consumers.skills.get slot).policy
-          (stOut.runtime.lifecycle.consumers.skills.get slot).policy ∧
-        ModelRefreshStep (before.runtime.lifecycle.consumers.skills.get slot).model
-          (stOut.runtime.lifecycle.consumers.skills.get slot).model) →
-      ((match ref.2 with
-        | some cl => if (profile.mode != .frozen) && cl.oldOwner.isNone then some cl.slot else none
-        | none => none) = some slot →
-        profile.mode ≠ .frozen ∧
-        (stOut.runtime.lifecycle.consumers.skills.get slot).following = none ∧
-        SinglePolicyUpdate features reward before.average.rate
-          (before.runtime.lifecycle.consumers.skills.get slot).policy
-          (stOut.runtime.lifecycle.consumers.skills.get slot).policy ∧
-        SingleModelUpdate features reward
-          (before.runtime.lifecycle.consumers.skills.get slot).model
-          (stOut.runtime.lifecycle.consumers.skills.get slot).model) →
-      Phase1SkillSpec features reward before.average.rate before stOut
-        (if profile.mode != .frozen then
-          boundaryPhase1Flags enter (planningBoundary .none) features declared closing none slot
-         else (false, false)) slot := by
-    intro stOut slot hFlagFn hNoCl hIsCl
+      cases Option.some.inj hRef2Eq
+      rw [hClSlot]
+      exact (hRef.2.2.2.2.1 cl0.slot).2.2 (hOldNone cl0 hCl).2
+  let effClosed : Option (Fin Acorn.FeatureConstants.skillCount) :=
+    match ref.2 with
+    | some cl => if (profile.mode != .frozen) && cl.oldOwner.isNone then some cl.slot else none
+    | none => none
+  have hEffBool : ∀ slot,
+      (if profile.mode != .frozen then
+        match ref.2 with
+        | some cl => cl.slot == slot && cl.oldOwner.isNone
+        | none => false
+       else false) = (effClosed == some slot) := fun slot => by
+    dsimp only [effClosed]
     by_cases hF : profile.mode = .frozen
     · have hFb : (profile.mode != .frozen) = false := bne_eq_false_of_eq hF
-      have hNe : (match ref.2 with
-          | some cl => if (profile.mode != .frozen) && cl.oldOwner.isNone then some cl.slot
-              else none
-          | none => none) ≠ some slot := by
-        cases ref.2 with
-        | none => intro h; cases h
-        | some cl =>
-          simp only [hFb, Bool.false_and, Bool.false_eq_true, ↓reduceIte]
-          intro h; cases h
-      simp only [hFb, Bool.false_eq_true, ↓reduceIte]
-      left
-      exact ⟨rfl, (hNoCl hNe).1, (hNoCl hNe).2⟩
+      simp only [hFb, Bool.false_eq_true, ↓reduceIte, Bool.false_and]
+      cases ref.2 <;> rfl
     · have hNf : (profile.mode != .frozen) = true := bne_eq_true_of_ne hF
-      simp only [hNf, ↓reduceIte]
-      rw [hFlagFn hF]
-      cases hR2 : ref.2 with
-      | none =>
-        have hNe : (match ref.2 with
-            | some cl => if (profile.mode != .frozen) && cl.oldOwner.isNone then some cl.slot
-                else none
-            | none => none) ≠ some slot := by rw [hR2]; intro h; cases h
-        left
-        exact ⟨rfl, (hNoCl hNe).1, (hNoCl hNe).2⟩
-      | some cl' =>
-        by_cases hHit : cl'.slot = slot ∧ cl'.oldOwner = none
-        · have hB : (cl'.slot == slot && cl'.oldOwner.isNone) = true := by
-            simp only [hHit.1, hHit.2, beq_self_eq_true, Option.isNone_none, Bool.and_self]
-          simp only [hB]
-          obtain ⟨_, hFolN, hPol1, hMod1⟩ := hIsCl (by
-            rw [hR2]
-            simp only [hNf, hHit.1, hHit.2, Option.isNone_none, Bool.and_self, ↓reduceIte])
-          right
-          exact ⟨Or.inr (Or.inl hFolN), (fun h => by cases h), fun _ => hPol1,
-            (fun h => by cases h), fun _ => hMod1⟩
-        · have hB : (cl'.slot == slot && cl'.oldOwner.isNone) = false := by
-            cases hOld : cl'.oldOwner with
-            | some _ => simp only [Option.isNone_some, Bool.and_false]
-            | none =>
-              have hBeq : (cl'.slot == slot) = false :=
-                Bool.eq_false_iff.mpr fun h => hHit ⟨beq_iff_eq.mp h, hOld⟩
-              simp only [hBeq, Bool.false_and]
-          simp only [hB]
-          have hNe : (match ref.2 with
-              | some cl => if (profile.mode != .frozen) && cl.oldOwner.isNone then some cl.slot
-                  else none
-              | none => none) ≠ some slot := by
-            rw [hR2]
-            cases hOld : cl'.oldOwner with
-            | some _ =>
-              simp only [hOld, Option.isNone_some, Bool.and_false, Bool.false_eq_true, ↓reduceIte]
-              intro h; cases h
-            | none =>
-              have hNeS : cl'.slot ≠ slot := fun h => hHit ⟨h, hOld⟩
-              simp only [hNf, hOld, Option.isNone_none, Bool.and_self, ↓reduceIte]
-              intro h; exact hNeS (Option.some.inj h)
-          left
-          exact ⟨rfl, (hNoCl hNe).1, (hNoCl hNe).2⟩
-  cases hMeta : skillOfMeta drawn.2.action with
+      simp only [hNf, ↓reduceIte, Bool.true_and]
+      cases ref.2 with
+      | none => rfl
+      | some cl =>
+        cases hOld : cl.oldOwner with
+        | none =>
+          simp only [hOld, Option.isNone_none, Bool.and_true, ↓reduceIte]; rfl
+        | some _ =>
+          simp only [hOld, Option.isNone_some, Bool.and_false, Bool.false_eq_true, ↓reduceIte]; rfl
+  cases hMetaAct : skillOfMeta drawn.2.action with
   | none =>
-    simp only [hMeta, Option.some.injEq] at hExec
-    have hDN := congrArg Prod.fst hExec
-    have hExec' := congrArg Prod.snd hExec
-    have hO := congrArg Prod.fst hExec'
-    have hD := congrArg Prod.snd hExec'
-    dsimp only at hDN hO hD
-    subst hDN; subst hO; subst hD
+    simp only [hMetaAct, Option.some.injEq] at hExec
+    obtain ⟨hDN, hExec'⟩ := Prod.mk.inj hExec
+    obtain ⟨hO, hD⟩ := Prod.mk.inj hExec'
+    subst hDN hO hD
     let prim := drawn.1.choosePrimitive features drawn.2.snapshot.values (some drawn.2)
       (ref.2.map closingEvent)
-    obtain ⟨hC, hR, _, hMF, hMA, hSk⟩ := hCloseMatch prim.1 hDrawnCore hDrawnRec hDrawnMeta
-      hDrawnSkills hDrawnGap
+    obtain ⟨hC, hR, _, hMF, hMA, hSk⟩ :=
+      drawBoundary_closeMatch_phase1 before ref.1 prim.1 features reward drawn.2 est ref.2
+        hHier hMetaRef hRefSkB hRef2Fol
+        ((keepsCore_choosePrimitive _ _ _ _ _).trans hDrawnCore)
+        ((choosePrimitive_recent _ _ _ _ _).trans hDrawnRec)
+        ((choosePrimitive_meta _ _ _ _ _).trans hDrawnMeta)
+        ((choosePrimitive_skills _ _ _ _ _).trans hDrawnSkills)
+        hDrawnGap
     refine ⟨hC, hR, rfl,
       by dsimp only [TemporalControl.choosePrimitive]; split <;> (intro h; cases h),
       hMF, hMA, fun slot => ?_⟩
-    obtain ⟨_, _, hNoCl, hIsCl⟩ := hSk slot
-    exact hUnstartedSpec _ slot (fun _ => by
-      unfold boundaryPhase1Flags
-      have hNoneSlot : (none == some slot) = false := rfl
-      simp only [← hRefDef, ← hPlanDef, ← hDrawnDef, hMeta, hNoneSlot, Bool.false_or,
-        Bool.or_false]) hNoCl hIsCl
+    have hFlagEq : (if profile.mode != .frozen then
+        boundaryPhase1Flags enter (planningBoundary .none) features declared closing none slot
+       else (false, false)) = (effClosed == some slot, effClosed == some slot) := by
+      rw [← hEffBool slot]
+      by_cases hF : profile.mode = .frozen
+      · simp only [bne_eq_false_of_eq hF, Bool.false_eq_true, ↓reduceIte]
+      · have hNf : (profile.mode != .frozen) = true := bne_eq_true_of_ne hF
+        unfold boundaryPhase1Flags
+        have hNoneSlot : (none == some slot) = false := rfl
+        simp only [hNf, ↓reduceIte, ← hRefDef, ← hPlanDef, ← hDrawnDef, hMetaAct, hNoneSlot,
+          Bool.false_or, Bool.or_false]
+    rw [hFlagEq]
+    exact closedOnly_phase1_spec before _ features reward effClosed slot
+      (hSk slot).2.2.1 (hSk slot).2.2.2
   | some startSlot =>
-    simp only [hMeta] at hExec
+    simp only [hMetaAct] at hExec
     cases hPot : (drawn.1.runtime.lifecycle.consumers.skills.get startSlot).interest.potential
         features declared with
     | none => rw [hPot] at hExec; cases hExec
     | some pot =>
       simp only [hPot, bind, Option.bind, pure, Option.some.injEq] at hExec
-      have hDN := congrArg Prod.fst hExec
-      have hExec' := congrArg Prod.snd hExec
-      have hO := congrArg Prod.fst hExec'
-      have hD := congrArg Prod.snd hExec'
-      dsimp only at hDN hO hD
+      obtain ⟨hDN, hExec'⟩ := Prod.mk.inj hExec
+      obtain ⟨hO, hD⟩ := Prod.mk.inj hExec'
       let skDrawn := drawn.1.runtime.lifecycle.consumers.skills.get startSlot
       let first := (skDrawn.frozenPolicy features drawn.1.skillRate).drawPersistent
         drawn.1.runtime.references.rng
@@ -5843,8 +5896,9 @@ private theorem drawBoundary_settle_phase1
         (keepsCore_withRng pDrawn first.2).trans ((keepsCore_withPhase _ _).trans hDrawnCore)
       have hDrawnSAct : drawnS.activeSlot = some startSlot :=
         Occupancy.afterOption_executing startSlot _ _
-      obtain ⟨hMC, hMR, hMAct, hMF, hMA, hMSk⟩ := hCloseMatch drawnS hDrawnSCore hDrawnRec
-        hDrawnMeta hDrawnSkills hDrawnGap
+      obtain ⟨hMC, hMR, hMAct, hMF, hMA, hMSk⟩ :=
+        drawBoundary_closeMatch_phase1 before ref.1 drawnS features reward drawn.2 est ref.2
+          hHier hMetaRef hRefSkB hRef2Fol hDrawnSCore hDrawnRec hDrawnMeta hDrawnSkills hDrawnGap
       let metaDone := (match ref.2.map fun cl => (cl, terminalValue criterion drawn.2 est) with
         | none => drawnS.oweReward reward
         | some pair =>
@@ -5856,28 +5910,19 @@ private theorem drawBoundary_settle_phase1
           drawnNext.settle owed (modelOperations criterion dimension) features reward goal =
           metaDone.startOption (modelOperations criterion dimension) features
             ⟨startSlot, pot, first.1⟩ goal (comparisonValue criterion drawn.2.snapshot) reward := by
-        rw [← hDN, ← hO]
-        rfl
+        rw [← hDN, ← hO]; rfl
       dsimp only
       rw [hSettleEq, ← hD]
-      have hSCore : KeepsCore (metaDone.startOption (modelOperations criterion dimension) features
-          ⟨startSlot, pot, first.1⟩ goal (comparisonValue criterion drawn.2.snapshot) reward)
-          before := (keepsCore_startOption _ _ _ _ _ _ _).trans hMC
-      have hSRec : (metaDone.startOption (modelOperations criterion dimension) features
-          ⟨startSlot, pot, first.1⟩ goal (comparisonValue criterion drawn.2.snapshot)
-          reward).runtime.references.recent = before.runtime.references.recent := by
-        rw [hStartEq]; exact hMR
-      have hSMeta : (metaDone.startOption (modelOperations criterion dimension) features
-          ⟨startSlot, pot, first.1⟩ goal (comparisonValue criterion drawn.2.snapshot)
-          reward).runtime.lifecycle.consumers.metaController =
-          metaDone.runtime.lifecycle.consumers.metaController := by rw [hStartEq]; rfl
       have hSAct : (metaDone.startOption (modelOperations criterion dimension) features
           ⟨startSlot, pot, first.1⟩ goal (comparisonValue criterion drawn.2.snapshot)
           reward).activeSlot = some startSlot := by
         rw [hStartEq]; exact hMAct.trans hDrawnSAct
-      refine ⟨hSCore, hSRec, rfl, (fun h => by cases h), fun hF => hSMeta ▸ hMF hF,
-        fun hNf => hSMeta ▸ hMA hNf, fun slot => ?_⟩
-      obtain ⟨hFolRef, hIntRef, hNoCl, hIsCl⟩ := hMSk slot
+      refine ⟨(keepsCore_startOption _ _ _ _ _ _ _).trans hMC,
+        by rw [hStartEq]; exact hMR, rfl, (fun h => by cases h),
+        fun hF => by rw [hStartEq]; exact hMF hF,
+        fun hNf => by rw [hStartEq]; exact hMA hNf,
+        fun slot => ?_⟩
+      obtain ⟨hFolRef, _, hNoCl, hIsCl⟩ := hMSk slot
       have hPotRef : (ref.1.runtime.lifecycle.consumers.skills.get startSlot).interest.potential
           features declared = some pot := by
         rw [← hDrawnSkills]; exact hPot
@@ -5897,152 +5942,52 @@ private theorem drawBoundary_settle_phase1
               first.1 reward before.average.rate := by
           rw [hStartEq]
           dsimp only [TemporalControl.withSkill, begunM, settledM]
-          rw [vec_get_eq, Vector.getElem_set_self, Skill.startTemporal_def]
-          have hMetaAvg : metaDone.average = before.average := hMC.2.2.2
-          rw [hMetaAvg]
+          rw [vec_get_eq, Vector.getElem_set_self, Skill.startTemporal_def, hMC.2.2.2]
         have hBegunW := skill_begin_then_creditTemporal_preserves_weights settledM
           features pot (profile.mode != .frozen) metaDone.skillRate first.1 reward
           before.average.rate
-        by_cases hF : profile.mode = .frozen
-        · have hFb : (profile.mode != .frozen) = false := bne_eq_false_of_eq hF
-          have hNe : (match ref.2 with
-              | some cl => if (profile.mode != .frozen) && cl.oldOwner.isNone then some cl.slot
-                  else none
-              | none => none) ≠ some startSlot := by
-            cases ref.2 with
-            | none => intro h; cases h
-            | some cl =>
-              simp only [hFb, Bool.false_and, Bool.false_eq_true, ↓reduceIte]
-              intro h; cases h
-          have hSettleId : settledM =
-              metaDone.runtime.lifecycle.consumers.skills.get startSlot := by
-            unfold settledM
-            rw [Skill.settleTemporal_def]
-            simp only [hFb, Bool.false_eq_true, ↓reduceIte]
-          simp only [hFb, Bool.false_eq_true, ↓reduceIte]
-          right
-          refine ⟨Or.inl hSAct, fun _ => ?_, (fun h => by cases h), fun _ => ?_,
-            (fun h => by cases h)⟩
-          · refine ⟨_, (hNoCl hNe).1, ?_⟩
-            rw [hAfterSk]
-            exact hBegunW.1.trans (by rw [hSettleId]; exact SameControllerWeights.refl _)
-          · refine ⟨_, (hNoCl hNe).2, ?_⟩
-            rw [hAfterSk]
-            exact hBegunW.2.trans (by rw [hSettleId]; exact SameModelWeights.refl _)
-        · have hNf : (profile.mode != .frozen) = true := bne_eq_true_of_ne hF
-          simp only [hNf, ↓reduceIte]
-          by_cases hClosedHit :
-              (match ref.2 with
-               | some cl => if (profile.mode != .frozen) && cl.oldOwner.isNone then some cl.slot
-                   else none
-               | none => none) = some startSlot
-          · obtain ⟨_, hFolN, hPol1, hMod1⟩ := hIsCl hClosedHit
-            have hFlagTrue : boundaryPhase1Flags enter (planningBoundary .none) features declared
-                closing none startSlot = (true, true) := by
-              unfold boundaryPhase1Flags
-              cases hR2 : ref.2 with
-              | none => rw [hR2] at hClosedHit; cases hClosedHit
-              | some cl' =>
-                rw [hR2] at hClosedHit
-                cases hOld : cl'.oldOwner with
-                | some _ =>
-                  simp only [hOld, Option.isNone_some, Bool.and_false, Bool.false_eq_true,
-                    ↓reduceIte, reduceCtorEq] at hClosedHit
-                | none =>
-                  simp only [hNf, hOld, Option.isNone_none, Bool.and_self, ↓reduceIte,
-                    Option.some.injEq] at hClosedHit
-                  simp only [← hRefDef, hR2, hClosedHit, hOld, beq_self_eq_true, Option.isNone_none,
-                    Bool.and_self, Bool.or_true, Bool.true_or]
-            have hSettleId : settledM =
-                metaDone.runtime.lifecycle.consumers.skills.get startSlot := by
-              unfold settledM
-              rw [Skill.settleTemporal_def]
-              simp only [hNf, ↓reduceIte]
-              exact (settleFollowing_coupled _ _ _ _ _ _ _ _ _).1 hFolN
-            rw [hFlagTrue]
-            right
-            refine ⟨Or.inl hSAct, (fun h => by cases h), fun _ => ?_,
-              (fun h => by cases h), fun _ => ?_⟩
-            · obtain ⟨p1, p2, p3, hr1, hop, hr2, hw⟩ := hPol1
-              refine ⟨p1, p2, p3, hr1, hop, hr2, ?_⟩
-              rw [hAfterSk]
-              exact hBegunW.1.trans (by rw [hSettleId]; exact hw)
-            · obtain ⟨m1, m2, m3, hr1, hop, hr2, hw⟩ := hMod1
-              refine ⟨m1, m2, m3, hr1, hop, hr2, ?_⟩
-              rw [hAfterSk]
-              exact hBegunW.2.trans (by rw [hSettleId]; exact hw)
-          · obtain ⟨hRefPol, hRefMod⟩ := hNoCl hClosedHit
-            have hClFalse : (match ref.2 with
-                | some cl => cl.slot == startSlot && cl.oldOwner.isNone
-                | none => false) = false := by
-              cases hR2 : ref.2 with
-              | none => rfl
-              | some cl' =>
-                rw [hR2] at hClosedHit
-                cases hOld : cl'.oldOwner with
-                | some _ => simp only [hOld, Option.isNone_some, Bool.and_false]
-                | none =>
-                  have hNeS : cl'.slot ≠ startSlot := fun h => hClosedHit (by
-                    simp only [hNf, hOld, Option.isNone_none, Bool.and_self, ↓reduceIte, h])
-                  simp only [beq_eq_false_of_ne hNeS, Bool.false_and]
-            have hFlagEq : boundaryPhase1Flags enter (planningBoundary .none) features declared
-                closing none startSlot =
-                match (metaDone.runtime.lifecycle.consumers.skills.get startSlot).following with
+        have hSpec := started_skill_phase1_spec before
+          (metaDone.startOption (modelOperations criterion dimension) features
+            ⟨startSlot, pot, first.1⟩ goal (comparisonValue criterion drawn.2.snapshot) reward)
+          features reward goal startSlot
+          (metaDone.runtime.lifecycle.consumers.skills.get startSlot)
+          metaDone.valueFunction pot (comparisonValue criterion drawn.2.snapshot)
+          metaDone.skillRate (effClosed == some startSlot) hSAct
+          (hAfterSk ▸ hBegunW.1) (hAfterSk ▸ hBegunW.2)
+          (fun hF => hNoCl (fun h => by
+            change effClosed = some startSlot at h
+            rw [h, beq_self_eq_true] at hF; cases hF))
+          (fun hT => hIsCl (beq_iff_eq.mp hT))
+        have hFlagEq :
+            (if profile.mode != .frozen then
+              boundaryPhase1Flags enter (planningBoundary .none) features declared closing none
+                startSlot
+             else (false, false)) =
+            (if profile.mode != .frozen then
+              if effClosed == some startSlot then (true, true)
+              else match (metaDone.runtime.lifecycle.consumers.skills.get startSlot).following with
                 | some f => (true, f.live)
-                | none => (false, false) := by
-              unfold boundaryPhase1Flags
-              have hNoneSlot : (none == some startSlot) = false := rfl
-              simp only [← hRefDef, ← hPlanDef, ← hDrawnDef, hNoneSlot, hClFalse, hMeta,
-                beq_self_eq_true, ↓reduceIte, Bool.false_or, hPotRef, ← hFolRef]
+                | none => (false, false)
+             else (false, false)) := by
+          by_cases hF : profile.mode = .frozen
+          · simp only [bne_eq_false_of_eq hF, Bool.false_eq_true, ↓reduceIte]
+          · have hNf : (profile.mode != .frozen) = true := bne_eq_true_of_ne hF
+            have hClB : (match ref.2 with
+                | some cl => cl.slot == startSlot && cl.oldOwner.isNone
+                | none => false) = (effClosed == some startSlot) := by
+              have h := hEffBool startSlot; simp only [hNf, ↓reduceIte] at h; exact h
+            unfold boundaryPhase1Flags
+            have hNoneSlot : (none == some startSlot) = false := rfl
+            simp only [hNf, ↓reduceIte, ← hRefDef, ← hPlanDef, ← hDrawnDef, hMetaAct, hNoneSlot,
+              Bool.false_or, beq_self_eq_true, hPotRef, ← hFolRef, hClB]
+            cases (effClosed == some startSlot) with
+            | true => simp only [Bool.true_or, ↓reduceIte]
+            | false =>
               cases (metaDone.runtime.lifecycle.consumers.skills.get startSlot).following <;> rfl
-            rw [hFlagEq]
-            cases hFol : (metaDone.runtime.lifecycle.consumers.skills.get startSlot).following with
-            | none =>
-              have hSettleId : settledM =
-                  metaDone.runtime.lifecycle.consumers.skills.get startSlot := by
-                unfold settledM
-                rw [Skill.settleTemporal_def]
-                simp only [hNf, ↓reduceIte]
-                exact (settleFollowing_coupled _ _ _ _ _ _ _ _ _).1 hFol
-              right
-              refine ⟨Or.inl hSAct, fun _ => ?_, (fun h => by cases h),
-                fun _ => ?_, (fun h => by cases h)⟩
-              · refine ⟨_, hRefPol, ?_⟩
-                rw [hAfterSk]
-                exact hBegunW.1.trans (by rw [hSettleId]; exact SameControllerWeights.refl _)
-              · refine ⟨_, hRefMod, ?_⟩
-                rw [hAfterSk]
-                exact hBegunW.2.trans (by rw [hSettleId]; exact SameModelWeights.refl _)
-            | some f =>
-              have hSettle := (settleFollowing_coupled
-                (metaDone.runtime.lifecycle.consumers.skills.get startSlot)
-                metaDone.valueFunction features pot goal
-                (comparisonValue criterion drawn.2.snapshot) reward metaDone.skillRate
-                before.average.rate).2 f hFol
-              have hSettleEq' : settledM =
-                  (metaDone.runtime.lifecycle.consumers.skills.get startSlot).settleFollowing
-                    (modelOperations criterion dimension) metaDone.valueFunction features pot goal
-                    (comparisonValue criterion drawn.2.snapshot) metaDone.skillRate reward
-                    before.average.rate := by
-                unfold settledM
-                rw [Skill.settleTemporal_def]
-                simp only [hNf, ↓reduceIte]
-              right
-              refine ⟨Or.inl hSAct, (fun h => by cases h), fun _ => ?_,
-                fun hUnlive => ?_, fun hLive => ?_⟩
-              · refine ⟨_, _, _, hRefPol, hSettle.1, .refl _, ?_⟩
-                rw [hAfterSk]
-                exact hBegunW.1.trans (by rw [hSettleEq']; exact SameControllerWeights.refl _)
-              · refine ⟨_, hRefMod, ?_⟩
-                rw [hAfterSk]
-                exact hBegunW.2.trans
-                  (by rw [hSettleEq', hSettle.2.2 hUnlive]; exact SameModelWeights.refl _)
-              · refine ⟨_, _, _, hRefMod, hSettle.2.1 hLive, .refl _, ?_⟩
-                rw [hAfterSk]
-                exact hBegunW.2.trans (by rw [hSettleEq']; exact SameModelWeights.refl _)
+        rw [hFlagEq]
+        exact hSpec
       · have hNeVal : startSlot.val ≠ slot.val := fun h => hStart (Fin.ext h)
-        have hBeqS : (startSlot == slot) = false :=
-          Bool.eq_false_iff.mpr fun h => hStart (beq_iff_eq.mp h)
+        have hBeqS : (startSlot == slot) = false := beq_eq_false_of_ne hStart
         have hOtherSk :
             ((metaDone.startOption (modelOperations criterion dimension) features
               ⟨startSlot, pot, first.1⟩ goal (comparisonValue criterion drawn.2.snapshot)
@@ -6051,11 +5996,19 @@ private theorem drawBoundary_settle_phase1
           rw [hStartEq]
           simp only [TemporalControl.withSkill, vec_get_eq,
             Vector.getElem_set_ne startSlot.isLt slot.isLt hNeVal]
-        exact hUnstartedSpec _ slot (fun _ => by
-          unfold boundaryPhase1Flags
-          have hNoneSlot : (none == some slot) = false := rfl
-          simp only [← hRefDef, ← hPlanDef, ← hDrawnDef, hMeta, hBeqS, hNoneSlot,
-            Bool.false_eq_true, ↓reduceIte, Bool.false_or, Bool.or_false])
+        have hFlagEq : (if profile.mode != .frozen then
+            boundaryPhase1Flags enter (planningBoundary .none) features declared closing none slot
+           else (false, false)) = (effClosed == some slot, effClosed == some slot) := by
+          rw [← hEffBool slot]
+          by_cases hF : profile.mode = .frozen
+          · simp only [bne_eq_false_of_eq hF, Bool.false_eq_true, ↓reduceIte]
+          · have hNf : (profile.mode != .frozen) = true := bne_eq_true_of_ne hF
+            unfold boundaryPhase1Flags
+            have hNoneSlot : (none == some slot) = false := rfl
+            simp only [hNf, ↓reduceIte, ← hRefDef, ← hPlanDef, ← hDrawnDef, hMetaAct, hBeqS,
+              hNoneSlot, Bool.false_eq_true, Bool.false_or, Bool.or_false]
+        rw [hFlagEq]
+        exact closedOnly_phase1_spec before _ features reward effClosed slot
           (fun hNe => hOtherSk.symm ▸ hNoCl hNe)
           (fun hEq => hOtherSk.symm ▸ hIsCl hEq)
 
@@ -6121,7 +6074,6 @@ private theorem drawFirst_phase1_coupled
         have hSk := congrArg (fun p => p.2.1) hServe
         have hD := congrArg (fun p => p.2.2) hServe
         dsimp only at hN hSk hD
-        subst hN hSk hD
         obtain ⟨hIC, hIR, hIM, hIG, hIPM⟩ := interrupt_props prep committed.origin
         have hIntCore : KeepsCore (prep.interrupt committed.origin).1 before :=
           hIC.trans hPrepCore
@@ -6131,75 +6083,87 @@ private theorem drawFirst_phase1_coupled
             (prep.interrupt committed.origin).1.runtime.lifecycle.consumers.metaController =
               before.runtime.lifecycle.consumers.metaController := hIM.trans hPrepMeta
         have hIntGap : (prep.interrupt committed.origin).1.gap = before.gap := hIG.trans hPrepGap
-        have hIntPolMod : ∀ slot,
-            ((prep.interrupt committed.origin).1.runtime.lifecycle.consumers.skills.get
-              slot).policy = (before.runtime.lifecycle.consumers.skills.get slot).policy ∧
-            ((prep.interrupt committed.origin).1.runtime.lifecycle.consumers.skills.get
-              slot).model =
-                (before.runtime.lifecycle.consumers.skills.get slot).model := fun slot => by
-          have hP := hIPM slot
-          simp only [vec_get_eq, hPrepSkills] at hP
-          exact hP
-        let woState := if profile.usesHierarchy = true then
-          ((prep.interrupt committed.origin).1.withPhase
-            (.exploring (.bare pair.2))).withoutPlanning
-          else (prep.interrupt committed.origin).1.withPhase (.exploring (.bare pair.2))
-        have hWoC : KeepsCore woState before := by unfold woState; split <;> exact hIntCore
-        have hWoR : woState.runtime.references.recent = before.runtime.references.recent := by
-          unfold woState; split <;> exact hIntRec
-        have hWoM : woState.runtime.lifecycle.consumers.metaController =
-            before.runtime.lifecycle.consumers.metaController := by
-          unfold woState; split <;> exact hIntMeta
-        have hWoG : woState.gap = before.gap := by unfold woState; split <;> exact hIntGap
-        refine ⟨?_, ?_, fun _ => ⟨?_, fun hH hNf _ hEnd => ?_⟩, (fun h => by cases h),
-          fun slot => ?_⟩
-        · dsimp only [TemporalControl.settle]
-          split
-          · exact ((keepsCore_skipMeta _).trans (keepsCore_oweReward _ _)).trans hWoC
-          · exact (keepsCore_oweReward _ _).trans hWoC
-        · dsimp only [TemporalControl.settle]
-          split
-          · exact ((skipMeta_recent _).trans (oweReward_recent _ _)).trans hWoR
-          · exact (oweReward_recent _ _).trans hWoR
-        · dsimp only [TemporalControl.settle]
-          split
-          · exact ((skipMeta_meta _).trans (oweReward_meta _ _)).trans hWoM
-          · exact (oweReward_meta _ _).trans hWoM
-        · have hOrig : committed.origin.isSome = true := by
-            cases hO : committed.origin with
-            | none =>
-              rw [hO] at hEnd
-              change (none : Option EndEvent).isSome = true at hEnd
-              cases hEnd
-            | some _ => rfl
+        have hWoProps :
+            KeepsCore res1 before ∧
+            res1.runtime.references.recent = before.runtime.references.recent ∧
+            res1.runtime.lifecycle.consumers.metaController =
+              before.runtime.lifecycle.consumers.metaController ∧
+            res1.gap = before.gap ∧
+            res1.runtime.lifecycle.consumers.skills =
+              (prep.interrupt committed.origin).1.runtime.lifecycle.consumers.skills := by
+          rw [← hN]
+          let s1 := (prep.interrupt committed.origin).1.withPhase (.exploring (.bare pair.2))
+          have hS1C : KeepsCore s1 before := (keepsCore_withPhase _ _).trans hIntCore
+          have hS1R : s1.runtime.references.recent = before.runtime.references.recent :=
+            (withPhase_recent _ _).trans hIntRec
+          have hS1M : s1.runtime.lifecycle.consumers.metaController =
+              before.runtime.lifecycle.consumers.metaController :=
+            (withPhase_meta _ _).trans hIntMeta
+          have hS1S : s1.runtime.lifecycle.consumers.skills =
+              (prep.interrupt committed.origin).1.runtime.lifecycle.consumers.skills :=
+            withPhase_skills _ _
+          cases profile.usesHierarchy
+          · exact ⟨hS1C, hS1R, hS1M, hIntGap, hS1S⟩
+          · exact ⟨(keepsCore_withoutPlanning s1).trans hS1C,
+              (withoutPlanning_recent s1).trans hS1R, (withoutPlanning_meta s1).trans hS1M,
+              (withoutPlanning_gap s1).trans hIntGap, (withoutPlanning_skills s1).trans hS1S⟩
+        have hSettProps :
+            let settled := res1.settle (.served res2) (modelOperations criterion dimension)
+              features reward goal
+            KeepsCore settled before ∧
+            settled.runtime.references.recent = before.runtime.references.recent ∧
+            settled.runtime.lifecycle.consumers.metaController =
+              before.runtime.lifecycle.consumers.metaController ∧
+            settled.runtime.lifecycle.consumers.skills =
+              (prep.interrupt committed.origin).1.runtime.lifecycle.consumers.skills ∧
+            (profile.usesHierarchy = true → profile.mode ≠ .frozen →
+              committed.origin.isSome = true →
+              settled.gap = before.gap.accumulate reward criterion.rule.gamma) := by
           dsimp only [TemporalControl.settle]
-          simp only [hOrig, Bool.not_true, Bool.false_eq_true, ↓reduceIte]
-          unfold TemporalControl.oweReward
-          have hC : (profile.usesHierarchy && profile.mode != .frozen) = true :=
-            and_bne_eq_true hH hNf
-          simp only [hC, ↓reduceIte]
-          change (woState.withGap (woState.gap.accumulate reward criterion.rule.gamma)).gap = _
-          rw [← hWoG]; rfl
-        · have hFlag : drawPhase1Flags before (modelOperations criterion dimension)
-              (planningBoundary .none) features declared goal slot = (false, false) := by
-            unfold drawPhase1Flags
-            split
-            · rfl
-            · simp only [← hPrepDef, hServeEq]
-          rw [hFlag]
-          left
-          have hPM := hIntPolMod slot
-          have hSkEq :
-              ((woState.settle (.served !committed.origin.isSome)
-                (modelOperations criterion dimension) features reward
-                goal).runtime.lifecycle.consumers.skills.get slot) =
-              (prep.interrupt committed.origin).1.runtime.lifecycle.consumers.skills.get slot := by
-            dsimp only [TemporalControl.settle]
-            split
-            · rw [vec_get_eq, skipMeta_skills, oweReward_skills]; unfold woState; split <;> rfl
-            · rw [vec_get_eq, oweReward_skills]; unfold woState; split <;> rfl
-          rw [hSkEq]
-          exact ⟨rfl, hPM.1 ▸ .refl _, hPM.2 ▸ .refl _⟩
+          rw [← hSk]
+          split
+          · rename_i hNotO
+            exact ⟨((keepsCore_skipMeta _).trans (keepsCore_oweReward _ _)).trans hWoProps.1,
+              ((skipMeta_recent _).trans (oweReward_recent _ _)).trans hWoProps.2.1,
+              ((skipMeta_meta _).trans (oweReward_meta _ _)).trans hWoProps.2.2.1,
+              (skipMeta_skills _).trans ((oweReward_skills _ _).trans hWoProps.2.2.2.2),
+              fun _ _ hO => by rw [hO] at hNotO; cases hNotO⟩
+          · refine ⟨(keepsCore_oweReward _ _).trans hWoProps.1,
+              (oweReward_recent _ _).trans hWoProps.2.1,
+              (oweReward_meta _ _).trans hWoProps.2.2.1,
+              (oweReward_skills _ _).trans hWoProps.2.2.2.2,
+              fun hH hNf _ => ?_⟩
+            unfold TemporalControl.oweReward
+            have hC : (profile.usesHierarchy && profile.mode != .frozen) = true :=
+              and_bne_eq_true hH hNf
+            simp only [hC, ↓reduceIte]
+            change res1.gap.accumulate reward criterion.rule.gamma = _
+            rw [hWoProps.2.2.2.1]
+        have hDecMeta : res3.metaDecision = none := by rw [← hD]
+        have hDecEnded : res3.ended = (prep.interrupt committed.origin).2 := by rw [← hD]
+        refine ⟨hSettProps.1, hSettProps.2.1,
+          fun _ => ⟨hSettProps.2.2.1, fun hH hNf _ hEnd => hSettProps.2.2.2.2 hH hNf (by
+            rw [hDecEnded] at hEnd
+            cases hO : committed.origin with
+            | none => rw [hO] at hEnd; cases hEnd
+            | some _ => rfl)⟩,
+          (fun hSome => by rw [hDecMeta] at hSome; cases hSome), fun slot => ?_⟩
+        have hFlag : drawPhase1Flags before (modelOperations criterion dimension)
+            (planningBoundary .none) features declared goal slot = (false, false) := by
+          unfold drawPhase1Flags
+          split
+          · rfl
+          · simp only [← hPrepDef, hServeEq]
+        rw [hFlag]
+        have hP := hIPM slot
+        simp only [vec_get_eq, hPrepSkills] at hP
+        have hSkEq : (res1.settle (.served res2) (modelOperations criterion dimension) features
+            reward goal).runtime.lifecycle.consumers.skills.get slot =
+            (prep.interrupt committed.origin).1.runtime.lifecycle.consumers.skills.get slot := by
+          rw [vec_get_eq, hSettProps.2.2.2.1]; rfl
+        left
+        rw [hSkEq]
+        exact ⟨rfl, hP.1 ▸ .refl _, hP.2 ▸ .refl _⟩
   | none =>
     simp only [hServe] at hExec
     by_cases hHier : profile.usesHierarchy = true
@@ -6262,167 +6226,106 @@ private theorem drawFirst_phase1_coupled
             simp only [hDec, pure, Option.some.injEq] at hExec
             obtain ⟨hDN, hExec'⟩ := Prod.mk.inj hExec
             obtain ⟨hO, hD⟩ := Prod.mk.inj hExec'
-            have hFrame := (free.runtime.lifecycle.consumers.skills.get optSlot).decide_frame act
-              features pot goal _ free.skillRate cont hDec
+            have hFrame := ((free.runtime.lifecycle.consumers.skills.get optSlot).decide_frame act
+              features pot goal _ free.skillRate cont hDec).1
             let dr := cont.policy.drawPersistent free.runtime.references.rng
-            let pCont := free.withoutPlanning.withPhase
-              (Occupancy.afterOption optSlot (act.advance cont) dr.1.run)
+            let phCont := Occupancy.afterOption optSlot (act.advance cont) dr.1.run
+            let pCont := free.withoutPlanning.withPhase phCont
             let contState := { pCont with
               runtime := { pCont.runtime with
                 references := { pCont.runtime.references with rng := dr.2 } } }
+            let settledC := ((contState.oweReward reward).creditOption
+              (modelOperations criterion dimension) optSlot act cont dr.1 reward).skipMeta
             have hSettledToCredit :
                 drawnNext.settle owed (modelOperations criterion dimension) features reward goal =
-                ((contState.oweReward reward).creditOption (modelOperations criterion dimension)
-                  optSlot act cont dr.1 reward).skipMeta := by
-              rw [← hDN, ← hO]
-              rfl
-            dsimp only
-            rw [hSettledToCredit, ← hD]
-            have hContCore : KeepsCore contState before :=
-              (keepsCore_withRng pCont dr.2).trans
-                ((keepsCore_withPhase _ _).trans
-                  ((keepsCore_withoutPlanning free).trans hFreeCore))
+                settledC := by rw [← hDN, ← hO]; rfl
             have hOweC : KeepsCore (contState.oweReward reward) before :=
-              (keepsCore_oweReward contState reward).trans hContCore
+              (keepsCore_oweReward contState reward).trans
+                ((keepsCore_withRng pCont dr.2).trans
+                  ((keepsCore_withPhase free.withoutPlanning phCont).trans
+                    ((keepsCore_withoutPlanning free).trans hFreeCore)))
             have hOweR : (contState.oweReward reward).runtime.references.recent =
                 before.runtime.references.recent :=
-              (oweReward_recent contState reward).trans hFreeRec
+              (oweReward_recent contState reward).trans
+                ((withPhase_recent free.withoutPlanning phCont).trans
+                  ((withoutPlanning_recent free).trans hFreeRec))
             have hOweM : (contState.oweReward reward).runtime.lifecycle.consumers.metaController =
                 before.runtime.lifecycle.consumers.metaController :=
-              (oweReward_meta contState reward).trans hFreeMeta
+              (oweReward_meta contState reward).trans
+                ((withPhase_meta free.withoutPlanning phCont).trans
+                  ((withoutPlanning_meta free).trans hFreeMeta))
             have hOweS : (contState.oweReward reward).runtime.lifecycle.consumers.skills =
                 before.runtime.lifecycle.consumers.skills :=
-              (oweReward_skills contState reward).trans hPrepSkills
-            have hOweA : (contState.oweReward reward).activeSlot = some optSlot :=
-              (oweReward_activeSlot contState reward).trans
+              (oweReward_skills contState reward).trans
+                ((withPhase_skills free.withoutPlanning phCont).trans
+                  ((withoutPlanning_skills free).trans ((withPhase_skills prep .idle).trans
+                    hPrepSkills)))
+            have hSettAct : settledC.activeSlot = some optSlot := by
+              dsimp only [settledC]
+              rw [skipMeta_activeSlot, TemporalControl.creditOption_eq]
+              exact (oweReward_activeSlot contState reward).trans
                 (Occupancy.afterOption_executing optSlot _ _)
-            have hSettCore : KeepsCore (((contState.oweReward reward).creditOption
-                (modelOperations criterion dimension) optSlot act cont dr.1 reward).skipMeta)
-                before :=
-              (keepsCore_skipMeta _).trans
-                ((keepsCore_creditOption _ _ _ _ _ _ _).trans hOweC)
-            have hSettRec : (((contState.oweReward reward).creditOption
-                (modelOperations criterion dimension) optSlot act cont dr.1
-                reward).skipMeta).runtime.references.recent = before.runtime.references.recent := by
-              rw [skipMeta_recent, TemporalControl.creditOption_eq]; exact hOweR
-            have hSettMeta : (((contState.oweReward reward).creditOption
-                (modelOperations criterion dimension) optSlot act cont dr.1
-                reward).skipMeta).runtime.lifecycle.consumers.metaController =
-                before.runtime.lifecycle.consumers.metaController := by
-              rw [skipMeta_meta, TemporalControl.creditOption_eq]; exact hOweM
-            have hSettAct : (((contState.oweReward reward).creditOption
-                (modelOperations criterion dimension) optSlot act cont dr.1
-                reward).skipMeta).activeSlot = some optSlot := by
-              rw [skipMeta_activeSlot, TemporalControl.creditOption_eq]; exact hOweA
-            refine ⟨hSettCore, hSettRec,
-              fun _ => ⟨hSettMeta, fun _ _ hSrc _ => by cases hSrc⟩,
-              (fun h => by cases h), fun slot => ?_⟩
-            by_cases hF : profile.mode = .frozen
-            · have hFb : (profile.mode != .frozen) = false := bne_eq_false_of_eq hF
-              have hFlag : drawPhase1Flags before (modelOperations criterion dimension)
-                  (planningBoundary .none) features declared goal slot = (false, false) := by
-                unfold drawPhase1Flags
-                simp only [hHier, hFb, Bool.and_false, Bool.not_false, ↓reduceIte]
-              rw [hFlag]
-              left
-              have hSkEq :
-                  ((((contState.oweReward reward).creditOption
-                    (modelOperations criterion dimension) optSlot act cont dr.1
-                    reward).skipMeta).runtime.lifecycle.consumers.skills.get slot) =
-                  before.runtime.lifecycle.consumers.skills.get slot := by
-                rw [skipMeta_skills, TemporalControl.creditOption_eq]
-                simp only [TemporalControl.withSkill, vec_get_eq]
-                by_cases hEq : optSlot.val = slot.val
-                · have hS : optSlot = slot := Fin.ext hEq
-                  subst hS
-                  rw [Vector.getElem_set_self, Skill.creditTemporal_def]
-                  simp only [OptionActivation.learning, hFb, Bool.false_and, Bool.false_eq_true,
-                    ↓reduceIte, Skill.optionCredit_def, hOweS]
-                · rw [Vector.getElem_set_ne optSlot.isLt slot.isLt hEq, hOweS]
-              rw [hSkEq]
-              exact ⟨rfl, .refl _, .refl _⟩
-            · have hNf : (profile.mode != .frozen) = true := bne_eq_true_of_ne hF
-              have hCond : (profile.usesHierarchy && profile.mode != .frozen) = true :=
-                and_bne_eq_true hHier hF
-              have hFlag : drawPhase1Flags before (modelOperations criterion dimension)
-                  (planningBoundary .none) features declared goal slot =
-                  (if optSlot == slot then (true, decide (act.age.val > 0))
-                   else (false, false) : Bool × Bool) := by
-                unfold drawPhase1Flags
-                simp only [hCond, Bool.not_true, Bool.false_eq_true, ↓reduceIte]
-                simp only [← hPrepDef, hServe, hPh, ← hFreeDef, hPot, hDec]
-              rw [hFlag]
-              by_cases hEq : optSlot = slot
-              · subst hEq
-                have hBeq : (optSlot == optSlot) = true := beq_self_eq_true _
-                simp only [hBeq, ↓reduceIte]
-                right
-                refine ⟨Or.inl hSettAct, (fun h => by cases h), fun _ => ?_,
-                  fun hAge0 => ?_, fun hAgePos => ?_⟩
-                · have hSkPol :
-                      ((((contState.oweReward reward).creditOption
-                        (modelOperations criterion dimension) optSlot act cont dr.1
-                        reward).skipMeta).runtime.lifecycle.consumers.skills.get optSlot).policy =
-                      ((before.runtime.lifecycle.consumers.skills.get optSlot).policy.persistentStep
-                        features cont.policy dr.1
-                        (shapedCumulant (criterion.center reward 1 before.average.rate)
-                          criterion.rule.gamma cont.potential act.previous) 1) := by
-                    rw [skipMeta_skills, TemporalControl.creditOption_eq]
-                    simp only [TemporalControl.withSkill, vec_get_eq, Vector.getElem_set_self,
-                      Skill.creditTemporal_def]
-                    have hPolEq : ∀ (b : Bool) (m : Model dimension criterion)
-                        (sk : Skill interface.actions config criterion dimension interface.layout),
-                        (if b then { sk with model := m } else sk).policy = sk.policy := by
-                      intro b m sk; split <;> rfl
-                    rw [hPolEq, Skill.optionCredit_def]
-                    simp only [OptionActivation.learning, hNf, ↓reduceIte, hFrame.1, hOweC.2.2.2,
-                      hOweS]
-                  rw [hSkPol]
-                  exact ⟨_, _, _, .refl _,
-                    DirectPolicyOp.persistentStep _ cont.policy dr.1 cont.potential act.previous,
-                    .refl _, SameControllerWeights.refl _⟩
-                · dsimp only at hAge0
-                  have hSkMod :
-                      ((((contState.oweReward reward).creditOption
-                        (modelOperations criterion dimension) optSlot act cont dr.1
-                        reward).skipMeta).runtime.lifecycle.consumers.skills.get optSlot).model =
-                      (before.runtime.lifecycle.consumers.skills.get optSlot).model := by
-                    rw [skipMeta_skills, TemporalControl.creditOption_eq]
-                    simp only [TemporalControl.withSkill, vec_get_eq, Vector.getElem_set_self,
-                      Skill.creditTemporal_def, OptionActivation.learning, hNf, Bool.true_and,
-                      hAge0, Bool.false_eq_true, ↓reduceIte, Skill.optionCredit_def, hOweS]
-                  rw [hSkMod]
-                  exact ⟨_, .refl _, SameModelWeights.refl _⟩
-                · dsimp only at hAgePos
-                  have hSkMod :
-                      ((((contState.oweReward reward).creditOption
-                        (modelOperations criterion dimension) optSlot act cont dr.1
-                        reward).skipMeta).runtime.lifecycle.consumers.skills.get optSlot).model =
-                      ((before.runtime.lifecycle.consumers.skills.get optSlot).model.step
-                        features act.age reward) := by
-                    rw [skipMeta_skills, TemporalControl.creditOption_eq]
-                    simp only [TemporalControl.withSkill, vec_get_eq, Vector.getElem_set_self,
-                      Skill.creditTemporal_def, OptionActivation.learning, hNf, Bool.true_and,
-                      hAgePos, ↓reduceIte, Skill.optionCredit_def, hFrame.1, hOweS,
-                      modelOperations, Model.stepCosted_val]
-                  rw [hSkMod]
-                  exact ⟨_, _, _, .refl _, DirectModelOp.step _ act.age, .refl _,
-                    SameModelWeights.refl _⟩
-              · have hBeq : (optSlot == slot) = false :=
-                  Bool.eq_false_iff.mpr fun h => hEq (beq_iff_eq.mp h)
-                have hNeVal : optSlot.val ≠ slot.val := fun h => hEq (Fin.ext h)
-                simp only [hBeq, Bool.false_eq_true, ↓reduceIte]
-                left
-                have hSkEq :
-                    ((((contState.oweReward reward).creditOption
-                      (modelOperations criterion dimension) optSlot act cont dr.1
-                      reward).skipMeta).runtime.lifecycle.consumers.skills.get slot) =
-                    before.runtime.lifecycle.consumers.skills.get slot := by
-                  rw [skipMeta_skills, TemporalControl.creditOption_eq]
-                  simp only [TemporalControl.withSkill, vec_get_eq,
-                    Vector.getElem_set_ne optSlot.isLt slot.isLt hNeVal, hOweS]
-                rw [hSkEq]
-                exact ⟨rfl, .refl _, .refl _⟩
+            have hSkSelf : settledC.runtime.lifecycle.consumers.skills.get optSlot =
+                (before.runtime.lifecycle.consumers.skills.get optSlot).creditTemporal
+                  (modelOperations criterion dimension) act cont dr.1 reward
+                  before.average.rate := by
+              dsimp only [settledC]; rw [skipMeta_skills, TemporalControl.creditOption_eq]
+              simp only [TemporalControl.withSkill, vec_get_eq, Vector.getElem_set_self, hOweS,
+                hOweC.2.2.2]
+            have hSkNe : ∀ slot, optSlot.val ≠ slot.val →
+                settledC.runtime.lifecycle.consumers.skills.get slot =
+                before.runtime.lifecycle.consumers.skills.get slot := fun slot hNe => by
+              dsimp only [settledC]; rw [skipMeta_skills, TemporalControl.creditOption_eq]
+              simp only [TemporalControl.withSkill, vec_get_eq,
+                Vector.getElem_set_ne optSlot.isLt slot.isLt hNe, hOweS]
+            dsimp only
+            rw [hSettledToCredit]
+            refine ⟨(keepsCore_skipMeta _).trans
+                ((keepsCore_creditOption _ _ _ _ _ _ _).trans hOweC),
+              by dsimp only [settledC]; rw [skipMeta_recent, TemporalControl.creditOption_eq]
+                 exact hOweR,
+              fun _ => ⟨by
+                dsimp only [settledC]; rw [skipMeta_meta, TemporalControl.creditOption_eq]
+                exact hOweM,
+                fun _ _ hSrc _ => by rw [← hD] at hSrc; cases hSrc⟩,
+              (fun h => by rw [← hD] at h; cases h), fun slot => ?_⟩
+            have hFlag : drawPhase1Flags before (modelOperations criterion dimension)
+                (planningBoundary .none) features declared goal slot =
+                if profile.mode = .frozen then (false, false)
+                else if optSlot == slot then (true, decide (act.age.val > 0))
+                else (false, false) := by
+              unfold drawPhase1Flags
+              by_cases hF : profile.mode = .frozen
+              · simp only [hHier, hF, bne_self_eq_false, Bool.and_false, Bool.not_false, ↓reduceIte]
+              · have hCond : (profile.usesHierarchy && profile.mode != .frozen) = true :=
+                  and_bne_eq_true hHier hF
+                simp only [hF, hCond, Bool.not_true, Bool.false_eq_true, ↓reduceIte,
+                  ← hPrepDef, hServe, hPh, ← hFreeDef, hPot, hDec]
+            rw [hFlag]
+            exact continuing_skill_phase1_spec before settledC features reward optSlot act cont
+              dr.1 hSettAct hSkNe
+              (fun hF => by
+                rw [hSkSelf, Skill.creditTemporal_def]
+                simp only [OptionActivation.learning, bne_eq_false_of_eq hF, Bool.false_and,
+                  Bool.false_eq_true, ↓reduceIte, Skill.optionCredit_def])
+              (fun hNf => by
+                rw [hSkSelf, Skill.creditTemporal_def]
+                have hPolEq : ∀ (b : Bool) (m : Model dimension criterion)
+                    (sk : Skill interface.actions config criterion dimension interface.layout),
+                    (if b then { sk with model := m } else sk).policy = sk.policy := by
+                  intro b m sk; split <;> rfl
+                rw [hPolEq, Skill.optionCredit_def]
+                simp only [OptionActivation.learning, bne_eq_true_of_ne hNf, ↓reduceIte, hFrame])
+              (fun hNf hAge0 => by
+                rw [hSkSelf, Skill.creditTemporal_def]
+                simp only [OptionActivation.learning, bne_eq_true_of_ne hNf, Bool.true_and, hAge0,
+                  Bool.false_eq_true, ↓reduceIte, Skill.optionCredit_def])
+              (fun hNf hAgePos => by
+                rw [hSkSelf, Skill.creditTemporal_def]
+                simp only [OptionActivation.learning, bne_eq_true_of_ne hNf, Bool.true_and,
+                  hAgePos, ↓reduceIte, Skill.optionCredit_def, hFrame, modelOperations,
+                  Model.stepCosted_val])
+              slot
           | ending reason =>
             rw [hDec] at hExec
             dsimp only at hExec
@@ -6446,10 +6349,11 @@ private theorem drawFirst_phase1_coupled
                 else (false, false) := by
               unfold drawPhase1Flags
               by_cases hF : profile.mode = .frozen
-              · simp [hHier, hF]
-              · have hCond : (profile.usesHierarchy && profile.mode != .frozen) = true := by
-                  simp [hHier, hF]
-                have hNf : (profile.mode != .frozen) = true := by simp [hF]
+              · simp only [hHier, hF, bne_self_eq_false, Bool.and_false, Bool.not_false, ↓reduceIte,
+                  Bool.false_eq_true]
+              · have hCond : (profile.usesHierarchy && profile.mode != .frozen) = true :=
+                  and_bne_eq_true hHier hF
+                have hNf : (profile.mode != .frozen) = true := bne_eq_true_of_ne hF
                 simp only [hCond, Bool.not_true, Bool.false_eq_true, ↓reduceIte]
                 simp only [hNf, ↓reduceIte, ← hPrepDef, hServe, hPh, ← hFreeDef, hPot, hDec]
                 rfl
@@ -6463,9 +6367,12 @@ private theorem drawFirst_phase1_coupled
           goal = drawnNext := by
         rw [← hO]
         rfl
-      refine ⟨by rw [hSettEq, ← hN]; exact (keepsCore_choosePrimitive _ _ _ _ _).trans hPrepCore,
-        by rw [hSettEq, ← hN]; exact hPrepRec,
-        fun _ => ⟨by rw [hSettEq, ← hN]; exact hPrepMeta,
+      refine ⟨by
+          rw [hSettEq, ← hN]
+          exact (keepsCore_choosePrimitive _ _ _ _ _).trans ((keepsCore_withPhase _ _).trans
+            hPrepCore),
+        by rw [hSettEq, ← hN, choosePrimitive_recent, withPhase_recent]; exact hPrepRec,
+        fun _ => ⟨by rw [hSettEq, ← hN, choosePrimitive_meta, withPhase_meta]; exact hPrepMeta,
           fun hH => by rw [hNoHier] at hH; cases hH⟩,
         (fun h => by rw [← hD] at h; cases h), fun slot => ?_⟩
       have hFlag : drawPhase1Flags before (modelOperations criterion dimension)
@@ -6477,9 +6384,8 @@ private theorem drawFirst_phase1_coupled
       have hSk : (drawnNext.settle owed (modelOperations criterion dimension) features reward
           goal).runtime.lifecycle.consumers.skills.get slot =
           before.runtime.lifecycle.consumers.skills.get slot := by
-        rw [hSettEq, ← hN]
-        simp only [TemporalControl.choosePrimitive, TemporalControl.withPhase, vec_get_eq,
-          hPrepSkills]
+        rw [hSettEq, ← hN, vec_get_eq, choosePrimitive_skills, withPhase_skills]
+        exact congrArg (fun v => v[slot.val]'slot.isLt) hPrepSkills
       rw [hSk]
       exact ⟨rfl, .refl _, .refl _⟩
 
@@ -7090,6 +6996,42 @@ theorem executedStepEvents_length_le (order : StepOrder)
   simp only [List.length_append, List.length_cons, List.length_nil]
   omega
 
+private theorem executedStepEvents_modelPlan_site (order : StepOrder)
+    (state : Agent interface profile config criterion dimension planning)
+    (percept : Percept interface) (site : ExecutedSite interface.layout.length)
+    (origin : QueryOrigin)
+    (held : ConsumptionEvent.modelPlan site origin ∈ executedStepEvents order state percept) :
+    site = .metaController := by
+  unfold executedStepEvents at held
+  rcases List.mem_append.mp held with bm | m
+  · rcases List.mem_append.mp bm with d | p
+    · exfalso
+      unfold executedDirectEvents at d
+      split at d
+      · cases d
+      · rcases List.mem_cons.mp d with hC | hR
+        · split at hC <;> cases hC
+        · rcases List.mem_append.mp hR with hD | hH
+          · obtain ⟨_, _, hE⟩ := List.mem_map.mp hD; cases hE
+          · unfold hierDirectEvents at hH
+            split at hH
+            · rcases List.mem_cons.mp hH with hM | hS
+              · split at hM <;> cases hM
+              · obtain ⟨slot, _, hSl⟩ := List.mem_flatMap.mp hS
+                rcases (skillSlotEvents_mem_iff order state percept slot _).mp hSl with
+                  ⟨_, hEq⟩ | ⟨_, hEq⟩ <;> cases hEq
+            · cases hH
+    · unfold executedPlanEvents at p
+      split at p
+      · rcases List.mem_append.mp p with h1 | h2
+        · obtain ⟨_, _, hE⟩ := List.mem_map.mp h1
+          exact (ConsumptionEvent.modelPlan.inj hE.symm).1
+        · obtain ⟨_, _, hE⟩ := List.mem_map.mp h2
+          exact (ConsumptionEvent.modelPlan.inj hE.symm).1
+      · cases p
+  · simp only [List.mem_cons, List.not_mem_nil, or_false] at m
+    rcases m with h | h | h <;> cases h
+
 theorem actOrdered_step_coupled (order : StepOrder)
     (state : Agent interface profile config criterion dimension planning)
     (percept : Percept interface) :
@@ -7118,19 +7060,16 @@ theorem actOrdered_step_coupled (order : StepOrder)
   let followed := mid.followOptions (modelOperations criterion dimension) features
     percept.frame.declared percept.reward percept.frame.achieved chosen.decision
   let spanned := followed.closeSpan cont
-  have hFolCore : KeepsCore followed mid := by
-    change KeepsCore (mid.followOptions _ _ _ _ _ _) mid
+  have hFol : KeepsCore followed mid ∧ followed.gap = mid.gap ∧
+      followed.runtime.lifecycle.consumers.metaController =
+        mid.runtime.lifecycle.consumers.metaController := by
+    change KeepsCore (mid.followOptions _ _ _ _ _ _) mid ∧
+      (mid.followOptions _ _ _ _ _ _).gap = mid.gap ∧
+      (mid.followOptions _ _ _ _ _ _).runtime.lifecycle.consumers.metaController =
+        mid.runtime.lifecycle.consumers.metaController
     rw [TemporalControl.followOptions_eq]
-    split <;> exact KeepsCore.refl _
-  have hFolGap : followed.gap = mid.gap := by
-    change (mid.followOptions _ _ _ _ _ _).gap = mid.gap
-    rw [TemporalControl.followOptions_eq]
-    split <;> rfl
-  have hFolMeta : followed.runtime.lifecycle.consumers.metaController =
-      mid.runtime.lifecycle.consumers.metaController := by
-    change (mid.followOptions _ _ _ _ _ _).runtime.lifecycle.consumers.metaController = _
-    rw [TemporalControl.followOptions_eq]
-    split <;> rfl
+    split <;> exact ⟨KeepsCore.refl _, rfl, rfl⟩
+  obtain ⟨hFolCore, hFolGap, hFolMeta⟩ := hFol
   have hSpanCore : KeepsCore spanned followed := by
     change KeepsCore (followed.closeSpan cont) followed
     cases cont with
@@ -7181,22 +7120,18 @@ theorem actOrdered_step_coupled (order : StepOrder)
         have hKind : profile.credit = .noSpanCredit := by
           rw [← state.control.creditMatches, hCr]; rfl
         have hNeP : (profile.credit == .perStep) = false := by rw [hKind]; rfl
-        cases hOwn : chosen.decision.own
-        · simp only [hNeP, Bool.false_or, PrimitiveControl.creditStep_def, features, chosen,
-            Bool.false_eq_true, ↓reduceIte, not_false_eq_true, true_implies, false_implies,
-            and_self]
-        · simp only [hNeP, Bool.false_or, PrimitiveControl.creditStep_def, features, chosen,
-            ↓reduceIte, not_true_eq_false, false_implies, true_implies, and_self]
+        cases hOwn : chosen.decision.own <;>
+          simp only [hNeP, Bool.false_or, PrimitiveControl.creditStep_def, features, chosen,
+            Bool.false_eq_true, ↓reduceIte, not_false_eq_true, not_true_eq_false,
+            true_implies, false_implies, and_self]
       | catchUp gap =>
         have hKind : profile.credit = .smdpCatchUp := by
           rw [← state.control.creditMatches, hCr]; rfl
         have hNeP : (profile.credit == .perStep) = false := by rw [hKind]; rfl
-        cases hOwn : chosen.decision.own
-        · simp only [hNeP, Bool.false_or, PrimitiveControl.creditStep_def, features, chosen,
-            Bool.false_eq_true, ↓reduceIte, not_false_eq_true, true_implies, false_implies,
-            and_self]
-        · simp only [hNeP, Bool.false_or, PrimitiveControl.creditStep_def, features, chosen,
-            ↓reduceIte, not_true_eq_false, false_implies, true_implies, and_self]
+        cases hOwn : chosen.decision.own <;>
+          simp only [hNeP, Bool.false_or, PrimitiveControl.creditStep_def, features, chosen,
+            Bool.false_eq_true, ↓reduceIte, not_false_eq_true, not_true_eq_false,
+            true_implies, false_implies, and_self]
   · unfold DemonStepCoupled
     dsimp only
     intro i
@@ -7230,38 +7165,8 @@ theorem actOrdered_step_coupled (order : StepOrder)
         exact (executedStepEvents_plan_iff order state percept).mp ⟨.metaController, origin, h⟩
       · intro h
         obtain ⟨site, origin, held⟩ := (executedStepEvents_plan_iff order state percept).mpr h
-        have hEqSite : site = .metaController := by
-          unfold executedStepEvents at held
-          rcases List.mem_append.mp held with bm | m
-          · rcases List.mem_append.mp bm with d | p
-            · exfalso
-              unfold executedDirectEvents at d
-              split at d
-              · cases d
-              · rcases List.mem_cons.mp d with hC | hR
-                · split at hC <;> cases hC
-                · rcases List.mem_append.mp hR with hD | hH
-                  · obtain ⟨_, _, hE⟩ := List.mem_map.mp hD; cases hE
-                  · unfold hierDirectEvents at hH
-                    split at hH
-                    · rcases List.mem_cons.mp hH with hM | hS
-                      · split at hM <;> cases hM
-                      · obtain ⟨slot, _, hSl⟩ := List.mem_flatMap.mp hS
-                        rcases (skillSlotEvents_mem_iff order state percept slot _).mp hSl with
-                          ⟨_, hEq⟩ | ⟨_, hEq⟩ <;> cases hEq
-                    · cases hH
-            · unfold executedPlanEvents at p
-              split at p
-              · rcases List.mem_append.mp p with h1 | h2
-                · obtain ⟨_, _, hE⟩ := List.mem_map.mp h1
-                  exact (ConsumptionEvent.modelPlan.inj hE.symm).1
-                · obtain ⟨_, _, hE⟩ := List.mem_map.mp h2
-                  exact (ConsumptionEvent.modelPlan.inj hE.symm).1
-              · cases p
-          · simp only [List.mem_cons, List.not_mem_nil, or_false] at m
-            rcases m with h | h | h <;> cases h
-        subst hEqSite
-        exact ⟨origin, held⟩
+        exact ⟨origin,
+          executedStepEvents_modelPlan_site order state percept site origin held ▸ held⟩
     rw [hPlanIff]
     cases hMD : chosen.decision.metaDecision.isSome with
     | false =>
