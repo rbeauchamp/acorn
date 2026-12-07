@@ -21,16 +21,16 @@ def actSteps (splitHorizon : ℕ) (includeTerminalAct : Bool) : ℕ :=
   if includeTerminalAct then splitHorizon + 1 else splitHorizon
 
 theorem splitHorizon_le_actSteps (splitHorizon : ℕ) (includeTerminalAct : Bool) :
-    splitHorizon ≤ actSteps splitHorizon includeTerminalAct := by
-  cases includeTerminalAct
-  · exact Nat.le_refl splitHorizon
-  · exact Nat.le_succ splitHorizon
+    splitHorizon ≤ actSteps splitHorizon includeTerminalAct :=
+  match includeTerminalAct with
+  | false => Nat.le_refl splitHorizon
+  | true => Nat.le_succ splitHorizon
 
 theorem actSteps_le_succ (splitHorizon : ℕ) (includeTerminalAct : Bool) :
-    actSteps splitHorizon includeTerminalAct ≤ splitHorizon + 1 := by
-  cases includeTerminalAct
-  · exact Nat.le_succ splitHorizon
-  · exact Nat.le_refl (splitHorizon + 1)
+    actSteps splitHorizon includeTerminalAct ≤ splitHorizon + 1 :=
+  match includeTerminalAct with
+  | false => Nat.le_succ splitHorizon
+  | true => Nat.le_refl (splitHorizon + 1)
 
 structure SeededAgent (Seed : Type) (iface : Interface) where
   agent : Seed → Kernel.Agent iface
@@ -63,10 +63,8 @@ theorem ReachableWithin.mono {iface : Interface} {world : Kernel.World iface}
 theorem ReachableWithin.toReachable {iface : Interface} {world : Kernel.World iface}
     {start : world.State} {bound : ℕ} {state : world.State}
     (hReach : ReachableWithin world start bound state) :
-    Kernel.Reachable world start state := by
-  induction hReach with
-  | here => exact .here
-  | next _ action ih => exact .next ih action
+    Kernel.Reachable world start state :=
+  hReach.rec .here fun _ action ih => .next ih action
 
 theorem stateAt_reachableWithin {iface : Interface} (world : Kernel.World iface)
     (agent : Kernel.Agent iface) (start : world.State) :
@@ -134,10 +132,8 @@ theorem ExactReachableAct.toReachableWithin {iface : Interface} {world : Kernel.
     {start : world.State} {Allow : ℕ → world.State → Kernel.Act iface → Prop}
     {t : ℕ} {state : world.State}
     (hReach : ExactReachableAct world start Allow t state) :
-    ReachableWithin world start t state := by
-  induction hReach with
-  | zero => exact .here
-  | succ _ action _ ih => exact .next ih action
+    ReachableWithin world start t state :=
+  hReach.rec .here fun _ action _ ih => .next ih action
 
 def ValidTraceWithinAct {iface : Interface} (world : Kernel.World iface)
     (start : world.State) (Allow : ℕ → world.State → Kernel.Act iface → Prop)
@@ -189,10 +185,8 @@ theorem PolyReachableWithin.mono {piface : PolyInterface} {world : PolyWorld pif
 theorem PolyReachableWithin.toPolyReachable {piface : PolyInterface} {world : PolyWorld piface}
     {start : world.State} {bound : ℕ} {state : world.State}
     (hReach : PolyReachableWithin world start bound state) :
-    PolyReachable world start state := by
-  induction hReach with
-  | here => exact .here
-  | next _ action legal ih => exact .next ih action legal
+    PolyReachable world start state :=
+  hReach.rec .here fun _ action legal ih => .next ih action legal
 
 theorem polyStateAt_reachable {piface : PolyInterface} (world : PolyWorld piface)
     (agent : PolyAgent piface) (start : world.State) :
@@ -277,10 +271,8 @@ theorem PolyExactReachableAct.toPolyReachableWithin {piface : PolyInterface}
     {Allow : ℕ → world.State → PolyAction piface → Prop}
     {t : ℕ} {state : world.State}
     (hReach : PolyExactReachableAct world start Allow t state) :
-    PolyReachableWithin world start t state := by
-  induction hReach with
-  | zero => exact .here
-  | succ _ action legal _ ih => exact .next ih action legal
+    PolyReachableWithin world start t state :=
+  hReach.rec .here fun _ action legal _ ih => .next ih action legal
 
 def PolyValidTraceWithinAct {piface : PolyInterface} (world : PolyWorld piface)
     (start : world.State) (Allow : ℕ → world.State → PolyAction piface → Prop)
@@ -334,31 +326,25 @@ def DeterministicFails {iface : Interface} (task : Task iface) (rival : Kernel.A
 
 theorem deterministicFails_iff_not_meetsSingle {iface : Interface} (task : Task iface)
     (agent : Kernel.Agent iface) :
-    DeterministicFails task agent ↔ ¬ MeetsSingle task agent := by
-  constructor
-  · rintro ⟨index, hFail⟩ hMeets
-    exact hFail (hMeets index)
-  · intro hNot
-    apply Classical.byContradiction
-    intro hNone
-    exact hNot fun index => Classical.byContradiction fun hFail => hNone ⟨index, hFail⟩
+    DeterministicFails task agent ↔ ¬ MeetsSingle task agent :=
+  ⟨fun h hMeets => Exists.elim h fun index hFail => hFail (hMeets index),
+    fun hNot => Classical.byContradiction fun hNone =>
+      hNot fun index => Classical.byContradiction fun hFail => hNone ⟨index, hFail⟩⟩
 
 def finSum : {k : ℕ} → (Fin k → ℚ) → ℚ
   | 0, _ => 0
   | _ + 1, f => f 0 + finSum (fun j => f j.succ)
 
 theorem finSum_congr {k : ℕ} {f g : Fin k → ℚ} (h : ∀ j, f j = g j) :
-    finSum f = finSum g := by
-  induction k with
-  | zero => rfl
-  | succ k ih =>
-    simp only [finSum, h 0, ih fun j => h j.succ]
+    finSum f = finSum g :=
+  match k, f, g, h with
+  | 0, _, _, _ => rfl
+  | _ + 1, _, _, h => congrArg₂ (· + ·) (h 0) (finSum_congr fun j => h j.succ)
 
-theorem finSum_zero {k : ℕ} : finSum (fun _ : Fin k => (0 : ℚ)) = 0 := by
-  induction k with
-  | zero => rfl
-  | succ k ih =>
-    simp only [finSum, zero_add, ih]
+theorem finSum_zero {k : ℕ} : finSum (fun _ : Fin k => (0 : ℚ)) = 0 :=
+  match k with
+  | 0 => rfl
+  | _ + 1 => (zero_add _).trans finSum_zero
 
 structure SeedDist (Seed : Type) where
   support : Finset Seed
@@ -383,22 +369,19 @@ def SeedDist.expect {Seed : Type} (d : SeedDist Seed) (f : Seed → ℚ) : ℚ :
   d.support.sum fun s => d.weight s * f s
 
 theorem SeedDist.expect_const {Seed : Type} (d : SeedDist Seed) (c : ℚ) :
-    d.expect (fun _ => c) = c := by
-  unfold SeedDist.expect
-  rw [← Finset.sum_mul, d.sum_one, one_mul]
+    d.expect (fun _ => c) = c :=
+  (Finset.sum_mul d.support d.weight c).symm.trans ((congrArg (· * c) d.sum_one).trans (one_mul c))
 
 theorem SeedDist.expect_add {Seed : Type} (d : SeedDist Seed) (f g : Seed → ℚ) :
-    d.expect (fun s => f s + g s) = d.expect f + d.expect g := by
-  unfold SeedDist.expect
-  rw [← Finset.sum_add_distrib]
-  refine Finset.sum_congr rfl fun s _ => mul_add (d.weight s) (f s) (g s)
+    d.expect (fun s => f s + g s) = d.expect f + d.expect g :=
+  (Finset.sum_congr rfl fun s _ => mul_add (d.weight s) (f s) (g s)).trans Finset.sum_add_distrib
 
 theorem SeedDist.expect_smul {Seed : Type} (d : SeedDist Seed) (a : ℚ) (f : Seed → ℚ) :
-    d.expect (fun s => a * f s) = a * d.expect f := by
-  unfold SeedDist.expect
-  rw [Finset.mul_sum]
-  refine Finset.sum_congr rfl fun s _ => ?_
-  rw [← mul_assoc, mul_comm (d.weight s) a, mul_assoc]
+    d.expect (fun s => a * f s) = a * d.expect f :=
+  (Finset.sum_congr rfl fun s _ =>
+    (mul_assoc (d.weight s) a (f s)).symm.trans
+      ((congrArg (· * f s) (mul_comm (d.weight s) a)).trans (mul_assoc a (d.weight s) (f s)))).trans
+    (Finset.mul_sum d.support (fun s => d.weight s * f s) a).symm
 
 theorem SeedDist.expect_nonneg {Seed : Type} (d : SeedDist Seed) {f : Seed → ℚ}
     (hf : ∀ s ∈ d.support, 0 ≤ f s) : 0 ≤ d.expect f :=
@@ -429,38 +412,34 @@ noncomputable def SeedDist.failProb {Seed : Type} (d : SeedDist Seed) (Bad : See
   (d.support.filter Bad).sum d.weight
 
 theorem SeedDist.failProb_nonneg {Seed : Type} (d : SeedDist Seed) (Bad : Seed → Prop) :
-    0 ≤ d.failProb Bad := by
-  unfold SeedDist.failProb
-  let := Classical.propDecidable
-  exact Finset.sum_nonneg fun s hs => d.nonneg s (Finset.mem_filter.mp hs).1
+    0 ≤ d.failProb Bad :=
+  letI := Classical.propDecidable
+  Finset.sum_nonneg fun s hs => d.nonneg s (Finset.mem_filter.mp hs).1
 
 theorem SeedDist.failProb_le_one {Seed : Type} (d : SeedDist Seed) (Bad : Seed → Prop) :
-    d.failProb Bad ≤ 1 := by
-  unfold SeedDist.failProb
-  let := Classical.propDecidable
-  rw [← d.sum_one]
-  exact Finset.sum_le_sum_of_subset_of_nonneg (Finset.filter_subset _ _) fun s hs _ =>
-    d.nonneg s hs
+    d.failProb Bad ≤ 1 :=
+  letI := Classical.propDecidable
+  (Finset.sum_le_sum_of_subset_of_nonneg (Finset.filter_subset _ _) fun s hs _ =>
+    d.nonneg s hs).trans_eq d.sum_one
 
 theorem SeedDist.failProb_empty {Seed : Type} (d : SeedDist Seed) :
-    d.failProb (fun _ => False) = 0 := by
-  unfold SeedDist.failProb
-  simp
+    d.failProb (fun _ => False) = 0 :=
+  letI := Classical.propDecidable
+  (congrArg (fun s : Finset Seed => s.sum d.weight) (Finset.filter_false d.support)).trans
+    Finset.sum_empty
 
 theorem SeedDist.failProb_univ {Seed : Type} (d : SeedDist Seed) :
-    d.failProb (fun _ => True) = 1 := by
-  unfold SeedDist.failProb
-  simpa using d.sum_one
+    d.failProb (fun _ => True) = 1 :=
+  letI := Classical.propDecidable
+  (congrArg (fun s : Finset Seed => s.sum d.weight) (Finset.filter_true d.support)).trans d.sum_one
 
 theorem SeedDist.failProb_mono {Seed : Type} (d : SeedDist Seed) {A B : Seed → Prop}
-    (hSub : ∀ s ∈ d.support, A s → B s) : d.failProb A ≤ d.failProb B := by
-  unfold SeedDist.failProb
-  let := Classical.propDecidable
-  have hFilt : d.support.filter A ⊆ d.support.filter B := fun s hs =>
-    let ⟨hMem, hA⟩ := Finset.mem_filter.mp hs
-    Finset.mem_filter.mpr ⟨hMem, hSub s hMem hA⟩
-  exact Finset.sum_le_sum_of_subset_of_nonneg hFilt fun s hs _ =>
-    d.nonneg s (Finset.mem_filter.mp hs).1
+    (hSub : ∀ s ∈ d.support, A s → B s) : d.failProb A ≤ d.failProb B :=
+  letI := Classical.propDecidable
+  Finset.sum_le_sum_of_subset_of_nonneg
+    (fun s hs => Finset.mem_filter.mpr
+      ⟨(Finset.mem_filter.mp hs).1, hSub s (Finset.mem_filter.mp hs).1 (Finset.mem_filter.mp hs).2⟩)
+    fun s hs _ => d.nonneg s (Finset.mem_filter.mp hs).1
 
 theorem SeedDist.failProb_compl {Seed : Type} (d : SeedDist Seed) (A : Seed → Prop) :
     d.failProb (fun s => ¬ A s) = 1 - d.failProb A := by
@@ -549,7 +528,8 @@ theorem uniformFinDist_failProb_eq_singleton {n : ℕ} (hn : 0 < n)
   let := Classical.propDecidable
   have hFilt : Finset.univ.filter P = {bad} := by
     ext s
-    simp [hIff]
+    rw [Finset.mem_filter, Finset.mem_singleton]
+    exact ⟨fun h => (hIff s).mp h.2, fun h => ⟨Finset.mem_univ s, (hIff s).mpr h⟩⟩
   rw [hFilt, Finset.sum_singleton]
 
 theorem SeedDist.failProb_eq_expect_indicator {Seed : Type} (d : SeedDist Seed)
@@ -560,7 +540,10 @@ theorem SeedDist.failProb_eq_expect_indicator {Seed : Type} (d : SeedDist Seed)
     let := Classical.propDecidable
     rw [Finset.sum_filter]
     refine Finset.sum_congr rfl fun s _ => ?_
-    by_cases h : Bad s <;> simp [h]
+    dsimp only
+    by_cases h : Bad s
+    · rw [ite_eq_left h, ite_eq_left h, mul_one]
+    · rw [ite_eq_right h, ite_eq_right h, mul_zero]
 
 structure ExpectedRegretSpec (Seed : Type) (iface : Interface) (family : WorldClass iface) where
   dist : SeedDist Seed
@@ -603,23 +586,22 @@ def ExpectedRegretSpec.upTo {Seed : Type} {iface : Interface} {family : WorldCla
   dist := spec.dist
   regret index h trace :=
     if spec.minHorizon ≤ h ∧ h ≤ maxHorizon then spec.regret index h trace else 0
-  regretNonneg index h trace := by
-    by_cases hActive : spec.minHorizon ≤ h ∧ h ≤ maxHorizon
-    · simp only [hActive]
-      exact spec.regretNonneg index h trace
-    · simp only [hActive, ↓reduceIte, le_rfl]
+  regretNonneg index h trace :=
+    if hActive : spec.minHorizon ≤ h ∧ h ≤ maxHorizon then
+      (spec.regretNonneg index h trace).trans_eq (ite_eq_left hActive).symm
+    else (ite_eq_right hActive).symm.le
   minHorizon := spec.minHorizon
-  withinHorizon index h hMin tr₁ tr₂ hEq := by
-    by_cases hActive : spec.minHorizon ≤ h ∧ h ≤ maxHorizon
-    · simp only [hActive]
-      exact spec.withinHorizon index h hMin tr₁ tr₂ hEq
-    · simp only [hActive, ↓reduceIte]
+  withinHorizon index h hMin tr₁ tr₂ hEq :=
+    if hActive : spec.minHorizon ≤ h ∧ h ≤ maxHorizon then
+      (ite_eq_left hActive).trans
+        ((spec.withinHorizon index h hMin tr₁ tr₂ hEq).trans (ite_eq_left hActive).symm)
+    else (ite_eq_right hActive).trans (ite_eq_right hActive).symm
   bound h := if spec.minHorizon ≤ h ∧ h ≤ maxHorizon then spec.bound h else 0
-  sameWorld first second hw hStart h trace := by
-    by_cases hActive : spec.minHorizon ≤ h ∧ h ≤ maxHorizon
-    · simp only [hActive]
-      exact spec.sameWorld first second hw hStart h trace
-    · simp only [hActive, ↓reduceIte]
+  sameWorld first second hw hStart h trace :=
+    if hActive : spec.minHorizon ≤ h ∧ h ≤ maxHorizon then
+      (ite_eq_left hActive).trans
+        ((spec.sameWorld first second hw hStart h trace).trans (ite_eq_left hActive).symm)
+    else (ite_eq_right hActive).trans (ite_eq_right hActive).symm
 
 theorem ExpectedRegretSpec.upTo_withDist {Seed RivalSeed : Type} {iface : Interface}
     {family : WorldClass iface} (spec : ExpectedRegretSpec Seed iface family)
@@ -631,23 +613,23 @@ theorem ExpectedRegretSpec.upTo_prefix_eq {Seed : Type} {iface : Interface}
     (maxHorizon : ℕ) (index : family.Index) (h : ℕ)
     (tr₁ tr₂ : ℕ → (family.world index).State × Kernel.Act iface)
     (hEq : ∀ t, t ≤ maxHorizon → tr₁ t = tr₂ t) :
-    (spec.upTo maxHorizon).regret index h tr₁ = (spec.upTo maxHorizon).regret index h tr₂ := by
-  dsimp only [ExpectedRegretSpec.upTo]
-  by_cases hActive : spec.minHorizon ≤ h ∧ h ≤ maxHorizon
-  · simp only [hActive]
-    exact spec.withinHorizon index h hActive.1 tr₁ tr₂ fun t ht => hEq t (Nat.le_trans ht hActive.2)
-  · simp only [hActive, ↓reduceIte]
+    (spec.upTo maxHorizon).regret index h tr₁ = (spec.upTo maxHorizon).regret index h tr₂ :=
+  if hActive : spec.minHorizon ≤ h ∧ h ≤ maxHorizon then
+    (ite_eq_left hActive).trans
+      ((spec.withinHorizon index h hActive.1 tr₁ tr₂
+        fun t ht => hEq t (Nat.le_trans ht hActive.2)).trans (ite_eq_left hActive).symm)
+  else (ite_eq_right hActive).trans (ite_eq_right hActive).symm
 
 theorem MeetsExpectedRegret.upTo {Seed : Type} {iface : Interface} {family : WorldClass iface}
     {spec : ExpectedRegretSpec Seed iface family} {candidate : SeededAgent Seed iface}
     (meets : MeetsExpectedRegret spec candidate) (maxHorizon : ℕ) :
-    MeetsExpectedRegret (spec.upTo maxHorizon) candidate := by
-  intro index h hMin
-  dsimp only [ExpectedRegretSpec.upTo]
-  by_cases hActive : spec.minHorizon ≤ h ∧ h ≤ maxHorizon
-  · simp only [hActive]
-    exact meets index h hMin
-  · simp only [hActive, ↓reduceIte, spec.dist.expect_const, le_rfl]
+    MeetsExpectedRegret (spec.upTo maxHorizon) candidate := fun index h hMin =>
+  if hActive : spec.minHorizon ≤ h ∧ h ≤ maxHorizon then
+    (spec.dist.expect_congr fun _ _ => ite_eq_left hActive).trans_le
+      ((meets index h hMin).trans_eq (ite_eq_left hActive).symm)
+  else
+    ((spec.dist.expect_congr fun _ _ => ite_eq_right hActive).trans
+      ((spec.dist.expect_const 0).trans (ite_eq_right hActive).symm)).le
 
 theorem meetsExpectedRegret_upTo_iff {Seed : Type} {iface : Interface}
     {family : WorldClass iface} (spec : ExpectedRegretSpec Seed iface family)
@@ -656,18 +638,18 @@ theorem meetsExpectedRegret_upTo_iff {Seed : Type} {iface : Interface}
       ∀ index h, spec.minHorizon ≤ h → h ≤ maxHorizon →
         spec.dist.expect (fun seed => spec.regret index h
           (traceOf (family.world index) (candidate.agent seed) (family.start index))) ≤
-          spec.bound h := by
-  constructor
-  · intro hMeets index h hMin hLe
-    have hAt := hMeets index h hMin
-    have hActive : spec.minHorizon ≤ h ∧ h ≤ maxHorizon := ⟨hMin, hLe⟩
-    simpa [ExpectedRegretSpec.upTo, hActive] using hAt
-  · intro hUpTo index h hMin
-    dsimp only [ExpectedRegretSpec.upTo]
-    by_cases hActive : spec.minHorizon ≤ h ∧ h ≤ maxHorizon
-    · simp only [hActive]
-      exact hUpTo index h hMin hActive.2
-    · simp only [hActive, ↓reduceIte, spec.dist.expect_const, le_rfl]
+          spec.bound h :=
+  ⟨fun hMeets index h hMin hLe =>
+      have hActive : spec.minHorizon ≤ h ∧ h ≤ maxHorizon := ⟨hMin, hLe⟩
+      (spec.dist.expect_congr fun _ _ => (ite_eq_left hActive).symm).trans_le
+        ((hMeets index h hMin).trans_eq (ite_eq_left hActive)),
+    fun hUpTo index h hMin =>
+      if hActive : spec.minHorizon ≤ h ∧ h ≤ maxHorizon then
+        (spec.dist.expect_congr fun _ _ => ite_eq_left hActive).trans_le
+          ((hUpTo index h hMin hActive.2).trans_eq (ite_eq_left hActive).symm)
+      else
+        ((spec.dist.expect_congr fun _ _ => ite_eq_right hActive).trans
+          ((spec.dist.expect_const 0).trans (ite_eq_right hActive).symm)).le⟩
 
 def FailsExpectedRegret {Seed : Type} {iface : Interface} {family : WorldClass iface}
     (spec : ExpectedRegretSpec Seed iface family) (rival : Kernel.Agent iface) : Prop :=
@@ -678,13 +660,13 @@ def FailsExpectedRegret {Seed : Type} {iface : Interface} {family : WorldClass i
 theorem failsExpectedRegret_not_meets_const {Seed : Type} {iface : Interface}
     {family : WorldClass iface} (spec : ExpectedRegretSpec Seed iface family)
     (rival : Kernel.Agent iface) (fails : FailsExpectedRegret spec rival) :
-    ¬ MeetsExpectedRegret spec ⟨fun _ => rival⟩ := by
-  intro meets
-  obtain ⟨index, horizon, hMin, hLt⟩ := fails
-  have hLe := meets index horizon hMin
-  dsimp only at hLe
-  rw [spec.dist.expect_const] at hLe
-  exact absurd (lt_of_lt_of_le hLt hLe) (lt_irrefl _)
+    ¬ MeetsExpectedRegret spec ⟨fun _ => rival⟩ := fun meets =>
+  Exists.elim fails fun index h1 => Exists.elim h1 fun horizon h2 =>
+    not_lt_of_ge
+      ((spec.dist.expect_const (spec.regret index horizon
+        (traceOf (family.world index) rival (family.start index)))).symm.trans_le
+        (meets index horizon h2.1))
+      h2.2
 
 structure HighProbSpec (Seed : Type) (iface : Interface) (family : WorldClass iface) where
   dist : SeedDist Seed
@@ -800,12 +782,9 @@ theorem parallelProductAgentK_experienceFree {iface : Interface} {k : ℕ}
     (actProj : (j : Fin k) → Kernel.Act iface → ActChan j)
     (combine : ((j : Fin k) → ActChan j) → Kernel.Act iface)
     (allFree : ∀ j : Fin k, IsExperienceFree (agents j)) :
-    IsExperienceFree (parallelProductAgentK agents ActChan actProj combine) := by
-  let adv : (j : Fin k) → (agents j).Memory → (agents j).Memory :=
-    fun j => Classical.choose (allFree j)
-  refine ⟨fun mem j => adv j (mem j), fun mem percept => ?_⟩
-  funext j
-  exact Classical.choose_spec (allFree j) (mem j) percept
+    IsExperienceFree (parallelProductAgentK agents ActChan actProj combine) :=
+  ⟨fun mem j => Classical.choose (allFree j) (mem j),
+    fun mem percept => funext fun j => Classical.choose_spec (allFree j) (mem j) percept⟩
 
 theorem parallelProductAgentK_reactive {iface : Interface} {k : ℕ}
     (agents : (j : Fin k) → Kernel.Agent iface)
@@ -813,15 +792,10 @@ theorem parallelProductAgentK_reactive {iface : Interface} {k : ℕ}
     (actProj : (j : Fin k) → Kernel.Act iface → ActChan j)
     (combine : ((j : Fin k) → ActChan j) → Kernel.Act iface)
     (allReact : ∀ j : Fin k, IsReactive (agents j)) :
-    IsReactive (parallelProductAgentK agents ActChan actProj combine) := by
-  let rule : (j : Fin k) → Percept iface → Kernel.Act iface :=
-    fun j => Classical.choose (allReact j)
-  refine ⟨fun percept => combine (fun j => actProj j (rule j percept)), fun mem percept => ?_⟩
-  change combine (fun j => actProj j ((agents j).act (mem j) percept).1) =
-    combine (fun j => actProj j (rule j percept))
-  congr 1
-  funext j
-  exact congrArg (actProj j) (Classical.choose_spec (allReact j) (mem j) percept)
+    IsReactive (parallelProductAgentK agents ActChan actProj combine) :=
+  ⟨fun percept => combine (fun j => actProj j (Classical.choose (allReact j) percept)),
+    fun mem percept => congrArg combine (funext fun j =>
+      congrArg (actProj j) (Classical.choose_spec (allReact j) (mem j) percept))⟩
 
 def IsConstituentParallelProduct {iface : Interface}
     (constituents : UncomposedConstituents iface) (agent : Kernel.Agent iface) : Prop :=
@@ -1077,6 +1051,37 @@ theorem parallelProductAgentK_chanTrace_eq_within {iface : Interface} {k : ℕ}
       have htLt : t < splitHorizon := Nat.lt_of_succ_le hLe
       exact .succ (ih (Nat.le_of_lt htLt)) (Kernel.actionAt world (agents j) start t)
         (constituentAllow j t htLt)
+  have hOneStep : ∀ (t : ℕ) (htLe : t ≤ splitHorizon)
+      (htAct : t < actSteps splitHorizon includeTerminalAct),
+      ExactReachableAct world start Allow t (Kernel.stateAt world prod start t) →
+      (∀ j, stateProj j (Kernel.stateAt world prod start t) =
+        stateProj j (Kernel.stateAt world (agents j) start t)) →
+      (∀ j, MemEquiv j t (Kernel.memoryAt world prod start t j)
+        (Kernel.memoryAt world (agents j) start t)) →
+      Allow t (Kernel.stateAt world prod start t) (Kernel.actionAt world prod start t) ∧
+      (∀ j, actProj j (Kernel.actionAt world prod start t) =
+        actProj j (Kernel.actionAt world (agents j) start t)) ∧
+      (t + 1 < actSteps splitHorizon includeTerminalAct →
+        ∀ j, MemEquiv j (t + 1) (Kernel.memoryAt world prod start (t + 1) j)
+          (Kernel.memoryAt world (agents j) start (t + 1))) := by
+    intro t htLe htAct hReachProd hS hM
+    have hLoc := fun j => channelLocal j t htAct
+      (Kernel.memoryAt world prod start t j) (Kernel.memoryAt world (agents j) start t)
+      (Kernel.stateAt world prod start t) (Kernel.stateAt world (agents j) start t)
+      hReachProd (hReachJ j t htLe) (hM j) (hS j)
+    obtain ⟨aReal, hAllowReal, hProjReal⟩ :=
+      jointRealizable t htAct (Kernel.stateAt world prod start t) hReachProd hS
+    have hRealActs :
+        ∃ a : Kernel.Act iface, Allow t (Kernel.stateAt world prod start t) a ∧
+          ∀ j', actProj j' a =
+            actProj j' ((agents j').act (Kernel.memoryAt world prod start t j')
+              (world.percept (Kernel.stateAt world prod start t))).1 :=
+      ⟨aReal, hAllowReal, fun j' => (hProjReal j').trans (hLoc j').1.symm⟩
+    exact ⟨combineAllow t htAct (Kernel.stateAt world prod start t) hReachProd _ hRealActs,
+      fun j =>
+        (actProj_combine t htAct (Kernel.stateAt world prod start t) hReachProd _ hRealActs j).trans
+          (hLoc j).1,
+      fun hNext j => (hLoc j).2 hNext⟩
   have hInv : ∀ t, t ≤ splitHorizon →
       ExactReachableAct world start Allow t (Kernel.stateAt world prod start t) ∧
       (∀ j, stateProj j (Kernel.stateAt world prod start t) =
@@ -1094,39 +1099,9 @@ theorem parallelProductAgentK_chanTrace_eq_within {iface : Interface} {k : ℕ}
       have htAct : t < actSteps splitHorizon includeTerminalAct :=
         Nat.lt_of_lt_of_le htLt (splitHorizon_le_actSteps splitHorizon includeTerminalAct)
       rcases ih htLe with ⟨hReachProd, hS, hMfn⟩
-      have hM := hMfn htAct
-      have hLoc : ∀ j,
-          actProj j ((agents j).act (Kernel.memoryAt world prod start t j)
-            (world.percept (Kernel.stateAt world prod start t))).1 =
-          actProj j (Kernel.actionAt world (agents j) start t) ∧
-          (t + 1 < actSteps splitHorizon includeTerminalAct →
-            MemEquiv j (t + 1)
-              ((agents j).act (Kernel.memoryAt world prod start t j)
-                (world.percept (Kernel.stateAt world prod start t))).2
-              (Kernel.memoryAt world (agents j) start (t + 1))) := fun j =>
-        channelLocal j t htAct
-          (Kernel.memoryAt world prod start t j)
-          (Kernel.memoryAt world (agents j) start t)
-          (Kernel.stateAt world prod start t)
-          (Kernel.stateAt world (agents j) start t)
-          hReachProd (hReachJ j t htLe) (hM j) (hS j)
-      obtain ⟨aReal, hAllowReal, hProjReal⟩ :=
-        jointRealizable t htAct (Kernel.stateAt world prod start t) hReachProd hS
-      have hRealActs :
-          ∃ a : Kernel.Act iface, Allow t (Kernel.stateAt world prod start t) a ∧
-            ∀ j', actProj j' a =
-              actProj j' ((agents j').act (Kernel.memoryAt world prod start t j')
-                (world.percept (Kernel.stateAt world prod start t))).1 :=
-        ⟨aReal, hAllowReal, fun j' => (hProjReal j').trans (hLoc j').1.symm⟩
-      have hAllowProd : Allow t (Kernel.stateAt world prod start t)
-          (Kernel.actionAt world prod start t) :=
-        combineAllow t htAct (Kernel.stateAt world prod start t) hReachProd _ hRealActs
-      have hAct : ∀ j, actProj j (Kernel.actionAt world prod start t) =
-          actProj j (Kernel.actionAt world (agents j) start t) := fun j =>
-        (actProj_combine t htAct (Kernel.stateAt world prod start t) hReachProd _ hRealActs j).trans
-          (hLoc j).1
+      rcases hOneStep t htLe htAct hReachProd hS (hMfn htAct) with ⟨hAllowProd, hAct, hNextMem⟩
       refine ⟨.succ hReachProd (Kernel.actionAt world prod start t) hAllowProd, fun j => ?_,
-        fun hNext j => (hLoc j).2 hNext⟩
+        hNextMem⟩
       change stateProj j (world.step (Kernel.stateAt world prod start t)
           (Kernel.actionAt world prod start t)) =
         stateProj j (world.step (Kernel.stateAt world (agents j) start t)
@@ -1137,39 +1112,16 @@ theorem parallelProductAgentK_chanTrace_eq_within {iface : Interface} {k : ℕ}
   have hStepAct : ∀ t, t < actSteps splitHorizon includeTerminalAct →
       Allow t (Kernel.stateAt world prod start t) (Kernel.actionAt world prod start t) ∧
       ∀ j, actProj j (Kernel.actionAt world prod start t) =
-        actProj j (Kernel.actionAt world (agents j) start t) := by
-    intro t htAct
-    have htLe : t ≤ splitHorizon :=
-      Nat.le_of_lt_succ
-        (Nat.lt_of_lt_of_le htAct (actSteps_le_succ splitHorizon includeTerminalAct))
+        actProj j (Kernel.actionAt world (agents j) start t) := fun t htAct => by
+    have htLe : t ≤ splitHorizon := Nat.le_of_lt_succ
+      (Nat.lt_of_lt_of_le htAct (actSteps_le_succ splitHorizon includeTerminalAct))
     rcases hInv t htLe with ⟨hReachProd, hS, hMfn⟩
-    have hM := hMfn htAct
-    have hLoc : ∀ j,
-        actProj j ((agents j).act (Kernel.memoryAt world prod start t j)
-          (world.percept (Kernel.stateAt world prod start t))).1 =
-        actProj j (Kernel.actionAt world (agents j) start t) := fun j =>
-      (channelLocal j t htAct
-        (Kernel.memoryAt world prod start t j)
-        (Kernel.memoryAt world (agents j) start t)
-        (Kernel.stateAt world prod start t)
-        (Kernel.stateAt world (agents j) start t)
-        hReachProd (hReachJ j t htLe) (hM j) (hS j)).1
-    obtain ⟨aReal, hAllowReal, hProjReal⟩ :=
-      jointRealizable t htAct (Kernel.stateAt world prod start t) hReachProd hS
-    have hRealActs :
-        ∃ a : Kernel.Act iface, Allow t (Kernel.stateAt world prod start t) a ∧
-          ∀ j', actProj j' a =
-            actProj j' ((agents j').act (Kernel.memoryAt world prod start t j')
-              (world.percept (Kernel.stateAt world prod start t))).1 :=
-      ⟨aReal, hAllowReal, fun j' => (hProjReal j').trans (hLoc j').symm⟩
-    exact ⟨combineAllow t htAct (Kernel.stateAt world prod start t) hReachProd _ hRealActs,
-      fun j =>
-        (actProj_combine t htAct (Kernel.stateAt world prod start t) hReachProd _ hRealActs j).trans
-          (hLoc j)⟩
-  refine ⟨⟨rfl, fun t htAct => (hStepAct t htAct).1, fun _ _ => rfl⟩, fun j => ?_⟩
-  exact Prod.ext
-    (funext fun t => (hInv t.val (Nat.le_of_lt_succ t.isLt)).2.1 j)
-    (funext fun t => (hStepAct t.val t.isLt).2 j)
+    rcases hOneStep t htLe htAct hReachProd hS (hMfn htAct) with ⟨hAllow, hAct, _⟩
+    exact ⟨hAllow, hAct⟩
+  exact ⟨⟨rfl, fun t htAct => (hStepAct t htAct).1, fun _ _ => rfl⟩, fun j =>
+    Prod.ext
+      (funext fun t => (hInv t.val (Nat.le_of_lt_succ t.isLt)).2.1 j)
+      (funext fun t => (hStepAct t.val t.isLt).2 j)⟩
 
 structure ParallelChannelFactorization {iface : Interface} (task : Task iface)
     (constituents : UncomposedConstituents iface) : Type 1 where
@@ -1376,7 +1328,9 @@ theorem freezeWindowAt_loop_le {iface : Interface} (world : Kernel.World iface)
     change Kernel.interact world (freezeWindowAt cutoff w rival postPolicy)
       (Kernel.loop world (freezeWindowAt cutoff w rival postPolicy) start t) = _
     rw [ih]
-    simp [Kernel.interact, freezeWindowAt, htLt, Kernel.stateAt, Kernel.memoryAt, Kernel.loop]
+    dsimp only [Kernel.interact, freezeWindowAt, Kernel.stateAt, Kernel.memoryAt]
+    rw [ite_eq_left htLt]
+    rfl
 
 theorem freezeWindowAt_driven_from_cutoff {iface : Interface} (cutoff w : ℕ)
     (rival : Kernel.Agent iface)
@@ -1387,35 +1341,31 @@ theorem freezeWindowAt_driven_from_cutoff {iface : Interface} (cutoff w : ℕ)
       Kernel.driven ((freezeWindowAt cutoff w rival postPolicy).resume
         (cutoff, frozen, fun _ => none)) percepts later =
         (cutoff + later, frozen, recentPerceptWindow percepts w later)
-  | 0 => by
-    change (cutoff, frozen, fun _ => none) =
-      (cutoff + 0, frozen, recentPerceptWindow percepts w 0)
-    refine Prod.ext rfl (Prod.ext rfl (funext fun i => ?_))
-    unfold recentPerceptWindow
-    have hNot : ¬ i.val + 1 ≤ 0 := by omega
-    simp [hNot]
+  | 0 => Prod.ext rfl (Prod.ext rfl (funext fun i => by
+      dsimp only [recentPerceptWindow]
+      exact (ite_eq_right (Nat.not_succ_le_zero i.val)).symm))
   | later + 1 => by
     have ih := freezeWindowAt_driven_from_cutoff cutoff w rival postPolicy frozen percepts later
-    have hNotLt : ¬ cutoff + later < cutoff := by omega
+    have hNotLt : ¬ cutoff + later < cutoff := Nat.not_lt.mpr (Nat.le_add_right cutoff later)
     change ((freezeWindowAt cutoff w rival postPolicy).act
       (Kernel.driven ((freezeWindowAt cutoff w rival postPolicy).resume
         (cutoff, frozen, fun _ => none)) percepts later) (percepts later)).2 = _
     rw [ih]
-    simp only [freezeWindowAt, hNotLt, ↓reduceIte]
-    refine Prod.ext (by omega) (Prod.ext rfl (funext fun i => ?_))
+    dsimp only [freezeWindowAt]
+    rw [ite_eq_right hNotLt]
+    refine Prod.ext (Nat.add_assoc cutoff later 1) (Prod.ext rfl (funext fun i => ?_))
     rcases i with ⟨iv, hi⟩
     cases iv with
     | zero =>
-      simp [recentPerceptWindow]
+      dsimp only [recentPerceptWindow]
+      rw [ite_eq_left (Nat.succ_le_succ (Nat.zero_le later)), Nat.add_sub_cancel]
     | succ k =>
       have hk : k < w := Nat.lt_of_succ_lt hi
-      simp only [hk, ↓reduceDIte, recentPerceptWindow]
+      dsimp only [recentPerceptWindow]
+      rw [dite_eq_left hk]
       by_cases hle : k + 1 ≤ later
-      · have hle' : k + 1 + 1 ≤ later + 1 := by omega
-        have hSub : later + 1 - (k + 1 + 1) = later - (k + 1) := by omega
-        simp [hle, hle', hSub]
-      · have hle' : ¬ k + 1 + 1 ≤ later + 1 := by omega
-        simp [hle, hle']
+      · rw [ite_eq_left hle, ite_eq_left (Nat.succ_le_succ hle), Nat.succ_sub_succ]
+      · rw [ite_eq_right hle, ite_eq_right (fun h => hle (Nat.le_of_succ_le_succ h))]
 
 theorem freezeWindowAt_response_from_cutoff {iface : Interface} (cutoff w : ℕ)
     (rival : Kernel.Agent iface)
@@ -1425,12 +1375,13 @@ theorem freezeWindowAt_response_from_cutoff {iface : Interface} (cutoff w : ℕ)
     Kernel.response ((freezeWindowAt cutoff w rival postPolicy).resume
       (cutoff, frozen, fun _ => none)) percepts later =
       postPolicy frozen later (recentPerceptWindow percepts w later) (percepts later) := by
-  have hNotLt : ¬ cutoff + later < cutoff := by omega
+  have hNotLt : ¬ cutoff + later < cutoff := Nat.not_lt.mpr (Nat.le_add_right cutoff later)
   change ((freezeWindowAt cutoff w rival postPolicy).act
     (Kernel.driven ((freezeWindowAt cutoff w rival postPolicy).resume
       (cutoff, frozen, fun _ => none)) percepts later) (percepts later)).1 = _
   rw [freezeWindowAt_driven_from_cutoff cutoff w rival postPolicy frozen percepts later]
-  simp [freezeWindowAt, hNotLt]
+  dsimp only [freezeWindowAt]
+  rw [ite_eq_right hNotLt, Nat.add_sub_cancel_left]
 
 theorem freezeWindowAt_freezesWithRecentWindowOnClass {iface : Interface}
     (family : WorldClass iface) (cutoff w : ℕ) (rival : Kernel.Agent iface)
@@ -1462,7 +1413,12 @@ theorem freezeAt_trace_eq_freezeWindowAt {iface : Interface} (world : Kernel.Wor
       ((freezeAt cutoff rival).act m1 p).2.1 = (w0.act m2 p).2.1 ∧
       ((freezeAt cutoff rival).act m1 p).2.2 = (w0.act m2 p).2.2.1 := by
     rintro ⟨n1, r1⟩ ⟨n2, r2, win2⟩ p rfl rfl
-    by_cases hLt : n1 < cutoff <;> simp [freezeAt, w0, freezeWindowAt, hLt]
+    dsimp only [freezeAt, w0, freezeWindowAt]
+    by_cases hLt : n1 < cutoff
+    · rw [ite_eq_left hLt, ite_eq_left hLt]
+      exact ⟨rfl, rfl, rfl⟩
+    · rw [ite_eq_right hLt, ite_eq_right hLt]
+      exact ⟨rfl, rfl, rfl⟩
   have hLoop : ∀ t : ℕ,
       Kernel.stateAt world (freezeAt cutoff rival) start t = Kernel.stateAt world w0 start t ∧
       (Kernel.memoryAt world (freezeAt cutoff rival) start t).1 =
@@ -1515,11 +1471,15 @@ theorem freezeAt_freezesOnClass {iface : Interface} (family : WorldClass iface) 
   have hActFst : ∀ (m : ℕ × rival.Memory) (p : Percept iface),
       ((freezeAt cutoff rival).act m p).2.1 = m.1 + 1 := by
     rintro ⟨n, r⟩ p
-    by_cases hLt : n < cutoff <;> simp [freezeAt, hLt]
+    dsimp only [freezeAt]
+    by_cases hLt : n < cutoff
+    · rw [ite_eq_left hLt]
+    · rw [ite_eq_right hLt]
   have hActGe : ∀ (m : ℕ × rival.Memory) (p : Percept iface), ¬ m.1 < cutoff →
       ((freezeAt cutoff rival).act m p).2 = (m.1 + 1, m.2) := by
     rintro ⟨n, r⟩ p hGe
-    simp [freezeAt, hGe]
+    dsimp only [freezeAt]
+    rw [ite_eq_right hGe]
   have hLoop : ∀ t,
       (Kernel.memoryAt (family.world index) (freezeAt cutoff rival) (family.start index) t).1 = t :=
     by
@@ -1539,14 +1499,12 @@ theorem freezeAt_freezesOnClass {iface : Interface} (family : WorldClass iface) 
     induction n with
     | zero => exact hLoop cutoff
     | succ n ih =>
-      change (Kernel.advanced (fun p : ℕ × rival.Memory => (p.1 + 1, p.2)) _ n).1 + 1 =
-        cutoff + (n + 1)
-      omega
+      exact (congrArg (· + 1) ih).trans (Nat.add_assoc cutoff n 1)
   have hNotLt : ¬ (Kernel.advanced (fun p : ℕ × rival.Memory => (p.1 + 1, p.2))
       (Kernel.memoryAt (family.world index) (freezeAt cutoff rival) (family.start index) cutoff)
       later).1 < cutoff := by
     rw [hAdv later]
-    omega
+    exact Nat.not_lt.mpr (Nat.le_add_right cutoff later)
   exact hActGe _ percept hNotLt
 
 noncomputable def freezeWindowPostPolicy {iface : Interface} (agent : Kernel.Agent iface)
@@ -1579,7 +1537,8 @@ theorem freezeWindowAt_trace_eq_of_freezes {iface : Interface} {family : WorldCl
     intro t ht
     unfold Kernel.actionAt Kernel.perceptAt
     rw [hPreState t (Nat.le_of_lt ht), hPreMem t (Nat.le_of_lt ht)]
-    simp [wrapped, freezeWindowAt, ht]
+    dsimp only [wrapped, freezeWindowAt]
+    rw [ite_eq_left ht]
   have hPostAction : ∀ later,
       (∀ k, k ≤ later →
         Kernel.stateAt world wrapped start (cutoff + k) =
@@ -1656,7 +1615,7 @@ theorem freezeWindowAt_trace_eq_of_freezes {iface : Interface} {family : WorldCl
   funext t
   by_cases hLt : t < cutoff
   · exact Prod.ext (hPreState t (Nat.le_of_lt hLt)) (hPreAct t hLt)
-  · have hEqT : t = cutoff + (t - cutoff) := by omega
+  · have hEqT : t = cutoff + (t - cutoff) := (Nat.add_sub_of_le (Nat.not_lt.mp hLt)).symm
     rw [hEqT]
     exact Prod.ext (hPostState (t - cutoff) (t - cutoff) le_rfl)
       (hPostAction (t - cutoff) (hPostState (t - cutoff)))
@@ -1814,11 +1773,10 @@ theorem Result.beatsParallelProduct {Seed : Type} [Nonempty Seed] {iface : Inter
       publicSolvers constituents naiveWiring candidate)
     (hScope : scope = .compositional) (rival : Kernel.Agent iface)
     (hProd : IsConstituentParallelProduct constituents rival) :
-    DeterministicFails task rival := by
-  obtain ⟨router, hRouter, hTr⟩ := hProd.exists_traceEq_uncoupledRouter
-  obtain ⟨index, hFail⟩ := res.beatsUncoupledRouter hScope router hRouter
-  refine ⟨index, ?_⟩
-  rwa [← hTr (task.family.world index) (task.family.start index)]
+    DeterministicFails task rival :=
+  Exists.elim hProd.exists_traceEq_uncoupledRouter fun router hR =>
+    Exists.elim (res.beatsUncoupledRouter hScope router hR.1) fun index hFail =>
+      ⟨index, hR.2 (task.family.world index) (task.family.start index) ▸ hFail⟩
 
 theorem Result.beatsFreezeAt_le {Seed : Type} [Nonempty Seed] {iface : Interface}
     {scope : Frame2Scope} {task : Task iface} {Within : Kernel.Agent iface → Prop}
@@ -1830,11 +1788,11 @@ theorem Result.beatsFreezeAt_le {Seed : Type} [Nonempty Seed] {iface : Interface
     (res : Result scope task Within cutoff freezeWindow requirePerceiving
       publicSolvers constituents naiveWiring candidate)
     {t : ℕ} (ht : t ≤ cutoff) (rival : Kernel.Agent iface) (hWithin : Within rival) :
-    DeterministicFails task (freezeAt t rival) := by
-  obtain ⟨index, hFail⟩ := res.beatsStopsLearning rival hWithin t ht 0 (Nat.zero_le freezeWindow)
-    (fun mem _ _ curr => (rival.act mem curr).1)
-  refine ⟨index, ?_⟩
-  rwa [freezeAt_trace_eq_freezeWindowAt]
+    DeterministicFails task (freezeAt t rival) :=
+  Exists.elim (res.beatsStopsLearning rival hWithin t ht 0 (Nat.zero_le freezeWindow)
+    (fun mem _ _ curr => (rival.act mem curr).1)) fun index hFail =>
+      ⟨index, (freezeAt_trace_eq_freezeWindowAt (task.family.world index)
+        (task.family.start index) t rival).symm ▸ hFail⟩
 
 theorem Result.beatsFreezeAt {Seed : Type} [Nonempty Seed] {iface : Interface}
     {scope : Frame2Scope} {task : Task iface} {Within : Kernel.Agent iface → Prop}
@@ -1860,11 +1818,10 @@ theorem Result.beatsInternalFrozen {Seed : Type} [Nonempty Seed] {iface : Interf
       publicSolvers constituents naiveWiring candidate)
     (rival : Kernel.Agent iface) (hWithin : Within rival) {w : ℕ} (hw : w ≤ freezeWindow)
     (frozen : FreezesWithRecentWindowOnClass task.family rival cutoff w) :
-    DeterministicFails task rival := by
-  obtain ⟨index, hFail⟩ := res.beatsStopsLearning rival hWithin cutoff le_rfl w hw
-    (freezeWindowPostPolicy rival w)
-  refine ⟨index, ?_⟩
-  rwa [freezeWindowAt_trace_eq_of_freezes frozen index] at hFail
+    DeterministicFails task rival :=
+  Exists.elim (res.beatsStopsLearning rival hWithin cutoff le_rfl w hw
+    (freezeWindowPostPolicy rival w)) fun index hFail =>
+      ⟨index, (freezeWindowAt_trace_eq_of_freezes frozen index) ▸ hFail⟩
 
 theorem Result.constituentsNonempty {Seed : Type} [Nonempty Seed] {iface : Interface}
     {scope : Frame2Scope} {task : Task iface} {Within : Kernel.Agent iface → Prop}
@@ -1887,10 +1844,9 @@ theorem Result.impossible_of_subsingleton_constituents {Seed : Type} [Nonempty S
     {candidate : SeededAgent Seed iface}
     (hSub : Subsingleton constituents.ConstituentId) :
     ¬ Result .compositional task Within cutoff freezeWindow requirePerceiving
-      publicSolvers constituents naiveWiring candidate := by
-  intro res
-  obtain ⟨c₁, c₂, hNe, _⟩ := res.constituentsDistinct rfl
-  exact hNe (Subsingleton.elim c₁ c₂)
+      publicSolvers constituents naiveWiring candidate := fun res =>
+  Exists.elim (res.constituentsDistinct rfl) fun c₁ h1 =>
+    Exists.elim h1 fun c₂ h2 => h2.1 (Subsingleton.elim c₁ c₂)
 
 theorem Result.refuses_experienceFree {Seed : Type} [Nonempty Seed] {iface : Interface}
     {scope : Frame2Scope} {task : Task iface} {Within : Kernel.Agent iface → Prop}
@@ -1901,9 +1857,9 @@ theorem Result.refuses_experienceFree {Seed : Type} [Nonempty Seed] {iface : Int
     {candidate : SeededAgent Seed iface}
     (res : Result scope task Within cutoff freezeWindow requirePerceiving
       publicSolvers constituents naiveWiring candidate)
-    (seed : Seed) (free : IsExperienceFree (candidate.agent seed)) : False := by
-  obtain ⟨index, hFail⟩ := res.beatsExperienceFree (candidate.agent seed) free
-  exact hFail (res.candidateMeets seed index)
+    (seed : Seed) (free : IsExperienceFree (candidate.agent seed)) : False :=
+  Exists.elim (res.beatsExperienceFree (candidate.agent seed) free) fun index hFail =>
+    hFail (res.candidateMeets seed index)
 
 theorem Result.refuses_reactive {Seed : Type} [Nonempty Seed] {iface : Interface}
     {scope : Frame2Scope} {task : Task iface} {Within : Kernel.Agent iface → Prop}
@@ -1914,9 +1870,9 @@ theorem Result.refuses_reactive {Seed : Type} [Nonempty Seed] {iface : Interface
     {candidate : SeededAgent Seed iface}
     (res : Result scope task Within cutoff freezeWindow requirePerceiving
       publicSolvers constituents naiveWiring candidate)
-    (seed : Seed) (react : IsReactive (candidate.agent seed)) : False := by
-  obtain ⟨index, hFail⟩ := res.beatsReactive (candidate.agent seed) react
-  exact hFail (res.candidateMeets seed index)
+    (seed : Seed) (react : IsReactive (candidate.agent seed)) : False :=
+  Exists.elim (res.beatsReactive (candidate.agent seed) react) fun index hFail =>
+    hFail (res.candidateMeets seed index)
 
 theorem Result.refuses_frozenWithWindow {Seed : Type} [Nonempty Seed] {iface : Interface}
     {scope : Frame2Scope} {task : Task iface} {Within : Kernel.Agent iface → Prop}
@@ -1929,10 +1885,9 @@ theorem Result.refuses_frozenWithWindow {Seed : Type} [Nonempty Seed] {iface : I
       publicSolvers constituents naiveWiring candidate)
     (seed : Seed) {w : ℕ} (hw : w ≤ freezeWindow)
     (frozen : FreezesWithRecentWindowOnClass task.family (candidate.agent seed) cutoff w) :
-    False := by
-  obtain ⟨index, hFail⟩ :=
-    res.beatsInternalFrozen (candidate.agent seed) (res.candidateWithin seed) hw frozen
-  exact hFail (res.candidateMeets seed index)
+    False :=
+  Exists.elim (res.beatsInternalFrozen (candidate.agent seed) (res.candidateWithin seed) hw frozen)
+    fun index hFail => hFail (res.candidateMeets seed index)
 
 theorem Result.refuses_frozenWithWindow_le {Seed : Type} [Nonempty Seed] {iface : Interface}
     {scope : Frame2Scope} {task : Task iface} {Within : Kernel.Agent iface → Prop}
@@ -1983,9 +1938,9 @@ theorem Result.refuses_rewardOnly {Seed : Type} [Nonempty Seed] {iface : Interfa
     (res : Result scope task Within cutoff freezeWindow requirePerceiving
       publicSolvers constituents naiveWiring candidate)
     (hPerc : requirePerceiving = true) (seed : Seed)
-    (blind : IsRewardOnly task.family (candidate.agent seed)) : False := by
-  obtain ⟨index, hFail⟩ := res.beatsRewardOnly hPerc (candidate.agent seed) blind
-  exact hFail (res.candidateMeets seed index)
+    (blind : IsRewardOnly task.family (candidate.agent seed)) : False :=
+  Exists.elim (res.beatsRewardOnly hPerc (candidate.agent seed) blind) fun index hFail =>
+    hFail (res.candidateMeets seed index)
 
 theorem Result.refuses_constituent {Seed : Type} [Nonempty Seed] {iface : Interface}
     {scope : Frame2Scope} {task : Task iface} {Within : Kernel.Agent iface → Prop}
@@ -1997,10 +1952,9 @@ theorem Result.refuses_constituent {Seed : Type} [Nonempty Seed] {iface : Interf
     (res : Result scope task Within cutoff freezeWindow requirePerceiving
       publicSolvers constituents naiveWiring candidate)
     (hScope : scope = .compositional) (seed : Seed) (c : constituents.ConstituentId)
-    (hEq : candidate.agent seed = constituents.agent c) : False := by
-  obtain ⟨index, hFail⟩ := res.constituentsFail hScope c
-  rw [← hEq] at hFail
-  exact hFail (res.candidateMeets seed index)
+    (hEq : candidate.agent seed = constituents.agent c) : False :=
+  Exists.elim (res.constituentsFail hScope c) fun index hFail =>
+    hFail (hEq ▸ res.candidateMeets seed index)
 
 theorem Result.refuses_publicSolver {Seed : Type} [Nonempty Seed] {iface : Interface}
     {scope : Frame2Scope} {task : Task iface} {Within : Kernel.Agent iface → Prop}
@@ -2012,10 +1966,9 @@ theorem Result.refuses_publicSolver {Seed : Type} [Nonempty Seed] {iface : Inter
     (res : Result scope task Within cutoff freezeWindow requirePerceiving
       publicSolvers constituents naiveWiring candidate)
     (seed : Seed) (p : publicSolvers.Params) (hadm : publicSolvers.Admissible p)
-    (hEq : candidate.agent seed = publicSolvers.solver p) : False := by
-  obtain ⟨index, hFail⟩ := res.beatsPublicSolver p hadm
-  rw [← hEq] at hFail
-  exact hFail (res.candidateMeets seed index)
+    (hEq : candidate.agent seed = publicSolvers.solver p) : False :=
+  Exists.elim (res.beatsPublicSolver p hadm) fun index hFail =>
+    hFail (hEq ▸ res.candidateMeets seed index)
 
 theorem Result.refuses_naiveWiring {Seed : Type} [Nonempty Seed] {iface : Interface}
     {scope : Frame2Scope} {task : Task iface} {Within : Kernel.Agent iface → Prop}
@@ -2028,10 +1981,9 @@ theorem Result.refuses_naiveWiring {Seed : Type} [Nonempty Seed] {iface : Interf
       publicSolvers constituents naiveWiring candidate)
     (hScope : scope = .compositional)
     (seed : Seed) (p : naiveWiring.Params) (hadm : naiveWiring.Admissible p)
-    (hEq : candidate.agent seed = naiveWiring.wired p) : False := by
-  obtain ⟨index, hFail⟩ := res.naiveWiringFails hScope p hadm
-  rw [← hEq] at hFail
-  exact hFail (res.candidateMeets seed index)
+    (hEq : candidate.agent seed = naiveWiring.wired p) : False :=
+  Exists.elim (res.naiveWiringFails hScope p hadm) fun index hFail =>
+    hFail (hEq ▸ res.candidateMeets seed index)
 
 theorem Result.refuses_disjointUnion {Seed : Type} [Nonempty Seed] {iface : Interface}
     {scope : Frame2Scope} {task : Task iface} {Within : Kernel.Agent iface → Prop}
@@ -2056,9 +2008,9 @@ theorem Result.refuses_uncoupledRouter {Seed : Type} [Nonempty Seed] {iface : In
     (res : Result scope task Within cutoff freezeWindow requirePerceiving
       publicSolvers constituents naiveWiring candidate)
     (hScope : scope = .compositional) (seed : Seed)
-    (hRouter : IsConstituentUncoupledRouter constituents (candidate.agent seed)) : False := by
-  obtain ⟨index, hFail⟩ := res.beatsUncoupledRouter hScope (candidate.agent seed) hRouter
-  exact hFail (res.candidateMeets seed index)
+    (hRouter : IsConstituentUncoupledRouter constituents (candidate.agent seed)) : False :=
+  Exists.elim (res.beatsUncoupledRouter hScope (candidate.agent seed) hRouter) fun index hFail =>
+    hFail (res.candidateMeets seed index)
 
 theorem Result.refuses_parallelProduct {Seed : Type} [Nonempty Seed] {iface : Interface}
     {scope : Frame2Scope} {task : Task iface} {Within : Kernel.Agent iface → Prop}
@@ -2070,9 +2022,9 @@ theorem Result.refuses_parallelProduct {Seed : Type} [Nonempty Seed] {iface : In
     (res : Result scope task Within cutoff freezeWindow requirePerceiving
       publicSolvers constituents naiveWiring candidate)
     (hScope : scope = .compositional) (seed : Seed)
-    (hProd : IsConstituentParallelProduct constituents (candidate.agent seed)) : False := by
-  obtain ⟨index, hFail⟩ := res.beatsParallelProduct hScope (candidate.agent seed) hProd
-  exact hFail (res.candidateMeets seed index)
+    (hProd : IsConstituentParallelProduct constituents (candidate.agent seed)) : False :=
+  Exists.elim (res.beatsParallelProduct hScope (candidate.agent seed) hProd) fun index hFail =>
+    hFail (res.candidateMeets seed index)
 
 theorem Result.refuses_factorizedProductGoal {Seed : Type} [Nonempty Seed] {iface : Interface}
     {scope : Frame2Scope} {task : Task iface} {Within : Kernel.Agent iface → Prop}
@@ -2160,15 +2112,16 @@ theorem ExpectedRegretDisjointUnionDecomposable.upTo {Seed : Type} {iface : Inte
     {family : WorldClass iface} {spec : ExpectedRegretSpec Seed iface family}
     {constituents : UncomposedConstituents iface}
     (hDecomp : ExpectedRegretDisjointUnionDecomposable spec constituents) (maxHorizon : ℕ) :
-    ExpectedRegretDisjointUnionDecomposable (spec.upTo maxHorizon) constituents := by
-  intro i
-  obtain ⟨RivalSeed, rivalDist, cover, hMix, hLe⟩ := hDecomp i
-  refine ⟨RivalSeed, rivalDist, cover, hMix, fun h hMin => ?_⟩
-  dsimp only [ExpectedRegretSpec.upTo]
-  by_cases hActive : spec.minHorizon ≤ h ∧ h ≤ maxHorizon
-  · simp only [hActive]
-    exact hLe h hMin
-  · simp only [hActive, ↓reduceIte, rivalDist.expect_const, le_rfl]
+    ExpectedRegretDisjointUnionDecomposable (spec.upTo maxHorizon) constituents := fun i =>
+  Exists.elim (hDecomp i) fun RivalSeed h1 => Exists.elim h1 fun rivalDist h2 =>
+    Exists.elim h2 fun cover h3 =>
+      ⟨RivalSeed, rivalDist, cover, h3.1, fun h hMin =>
+        if hActive : spec.minHorizon ≤ h ∧ h ≤ maxHorizon then
+          (rivalDist.expect_congr fun _ _ => ite_eq_left hActive).trans_le
+            ((h3.2 h hMin).trans_eq (ite_eq_left hActive).symm)
+        else
+          ((rivalDist.expect_congr fun _ _ => ite_eq_right hActive).trans
+            ((rivalDist.expect_const 0).trans (ite_eq_right hActive).symm)).le⟩
 
 structure ExpectedRegretParallelChannelFactorization {Seed : Type} {iface : Interface}
     {family : WorldClass iface} (spec : ExpectedRegretSpec Seed iface family)
@@ -2707,10 +2660,9 @@ theorem StochasticExpectedRegretResult.impossible_of_subsingleton_constituents {
     {candidate : SeededAgent Seed iface}
     (hSub : Subsingleton constituents.ConstituentId) :
     ¬ StochasticExpectedRegretResult .compositional family spec Within cutoff horizon
-      freezeWindow requirePerceiving publicSolvers constituents naiveWiring candidate := by
-  intro res
-  obtain ⟨c₁, c₂, hNe, _⟩ := res.constituentsDistinct rfl
-  exact hNe (Subsingleton.elim c₁ c₂)
+      freezeWindow requirePerceiving publicSolvers constituents naiveWiring candidate := fun res =>
+  Exists.elim (res.constituentsDistinct rfl) fun c₁ h1 =>
+    Exists.elim h1 fun c₂ h2 => h2.1 (Subsingleton.elim c₁ c₂)
 
 theorem StochasticExpectedRegretResult.refuses_unionRivalMixture {Seed : Type} {iface : Interface}
     {scope : Frame2Scope} {family : WorldClass iface}
@@ -2951,19 +2903,12 @@ theorem StochasticExpectedRegretResult.impossible_of_vacuous_upTo {Seed : Type}
     (hVac : ∀ index h, spec.minHorizon ≤ h → h ≤ horizon →
       ∀ tr, spec.regret index h tr ≤ spec.bound h) :
     ¬ StochasticExpectedRegretResult scope family spec Within cutoff horizon freezeWindow
-      requirePerceiving publicSolvers constituents naiveWiring candidate := by
-  intro res
-  let stub : Kernel.Agent iface :=
-    ⟨Unit, (), fun _ _ => (⟨0, iface.actions.positive⟩, ())⟩
-  have hFree : ∀ _ ∈ spec.dist.support, IsExperienceFree stub := fun _ _ => ⟨id, fun _ _ => rfl⟩
-  refine res.beatsExperienceFree Seed spec.dist ⟨fun _ => stub⟩ hFree ?_
-  rw [meetsExpectedRegret_upTo_iff]
-  intro index h hMin hLe
-  calc spec.dist.expect (fun _ => spec.regret index h
-        (traceOf (family.world index) stub (family.start index)))
-      ≤ spec.dist.expect (fun _ => spec.bound h) :=
-        spec.dist.expect_mono fun _ _ => hVac index h hMin hLe _
-    _ = spec.bound h := spec.dist.expect_const (spec.bound h)
+      requirePerceiving publicSolvers constituents naiveWiring candidate := fun res =>
+  let stub : Kernel.Agent iface := ⟨Unit, (), fun _ _ => (⟨0, iface.actions.positive⟩, ())⟩
+  res.beatsExperienceFree Seed spec.dist ⟨fun _ => stub⟩ (fun _ _ => ⟨id, fun _ _ => rfl⟩)
+    ((meetsExpectedRegret_upTo_iff _ _ _).mpr fun index h hMin hLe =>
+      (spec.dist.expect_mono fun _ _ => hVac index h hMin hLe _).trans_eq
+        (spec.dist.expect_const (spec.bound h)))
 
 def HighProbDisjointUnionDecomposable {Seed : Type} {iface : Interface}
     {family : WorldClass iface} (spec : HighProbSpec Seed iface family)
@@ -3447,10 +3392,9 @@ theorem StochasticHighProbResult.impossible_of_subsingleton_constituents {Seed :
     {candidate : SeededAgent Seed iface}
     (hSub : Subsingleton constituents.ConstituentId) :
     ¬ StochasticHighProbResult .compositional family spec Within cutoff freezeWindow
-      requirePerceiving publicSolvers constituents naiveWiring candidate := by
-  intro res
-  obtain ⟨c₁, c₂, hNe, _⟩ := res.constituentsDistinct rfl
-  exact hNe (Subsingleton.elim c₁ c₂)
+      requirePerceiving publicSolvers constituents naiveWiring candidate := fun res =>
+  Exists.elim (res.constituentsDistinct rfl) fun c₁ h1 =>
+    Exists.elim h1 fun c₂ h2 => h2.1 (Subsingleton.elim c₁ c₂)
 
 theorem StochasticHighProbResult.refuses_unionRivalMixture {Seed : Type} {iface : Interface}
     {scope : Frame2Scope} {family : WorldClass iface}
@@ -3716,11 +3660,43 @@ private theorem finSum_le_mul_const {k : ℕ} {f : Fin k → ℚ} {c : ℚ}
     (hf : ∀ j, f j ≤ c) : finSum f ≤ (k : ℚ) * c := by
   induction k with
   | zero =>
-    simp [finSum]
+    change (0 : ℚ) ≤ (0 : ℕ) * c
+    rw [Nat.cast_zero, zero_mul]
   | succ k ih =>
     change f 0 + finSum (fun j : Fin k => f j.succ) ≤ ((k + 1 : ℕ) : ℚ) * c
     rw [Nat.cast_succ, add_mul, one_mul, add_comm ((k : ℚ) * c) c]
     exact add_le_add (hf 0) (ih fun j => hf j.succ)
+
+private theorem pac_finite_collapses_aux {Index : Type} {M : ℕ} (enum : Fin M → Index)
+    (surj : Function.Surjective enum) {maxFailBound : ℚ} (hMaxPos : 0 < maxFailBound)
+    {Seed : ℚ → Type} {dist : ∀ δ, 0 < δ → δ ≤ maxFailBound → SeedDist (Seed δ)}
+    {Good : (δ : ℚ) → Index → Seed δ → Prop}
+    (hPac : ∀ (δ : ℚ) (hPos : 0 < δ) (hLe : δ ≤ maxFailBound) (index : Index),
+      (dist δ hPos hLe).failProb (fun s => ¬ Good δ index s) ≤ δ) :
+    ∃ (δ : ℚ) (s : Seed δ), ∀ index : Index, Good δ index s := by
+  have hM1Pos : (0 : ℚ) < (M : ℚ) + 1 := add_pos_of_nonneg_of_pos (Nat.cast_nonneg M) zero_lt_one
+  let invM1 : ℚ := (1 : ℚ) / ((M : ℚ) + 1)
+  let δ : ℚ := min maxFailBound invM1
+  have hDeltaPos : 0 < δ := lt_min hMaxPos (div_pos zero_lt_one hM1Pos)
+  have hDeltaLeMax : δ ≤ maxFailBound := min_le_left _ _
+  let d := dist δ hDeltaPos hDeltaLeMax
+  have hUnion : d.failProb (fun s => ∃ j : Fin M, ¬ Good δ (enum j) s) ≤ (M : ℚ) * δ :=
+    le_trans (d.failProb_finExists_le _)
+      (finSum_le_mul_const fun j => hPac δ hDeltaPos hDeltaLeMax (enum j))
+  have hMulLtOne : (M : ℚ) * δ < 1 := by
+    have hDiv : (M : ℚ) / ((M : ℚ) + 1) < ((M : ℚ) + 1) / ((M : ℚ) + 1) :=
+      div_lt_div_of_pos_right (lt_add_one (M : ℚ)) hM1Pos
+    rw [div_self (ne_of_gt hM1Pos), ← mul_one_div] at hDiv
+    exact lt_of_le_of_lt (mul_le_mul_of_nonneg_left (min_le_right _ _) (Nat.cast_nonneg M)) hDiv
+  have hNotAllFail : ¬ (∀ s ∈ d.support, ∃ j : Fin M, ¬ Good δ (enum j) s) := fun hAll =>
+    not_lt_of_ge (le_trans (d.failProb_univ ▸ d.failProb_mono fun s hs _ => hAll s hs) hUnion)
+      hMulLtOne
+  have hExists : ∃ s ∈ d.support, ∀ j : Fin M, Good δ (enum j) s :=
+    Classical.byContradiction fun hNone =>
+      hNotAllFail fun s hs => Classical.byContradiction fun hNoJ =>
+        hNone ⟨s, hs, fun j => Classical.byContradiction fun hFail => hNoJ ⟨j, hFail⟩⟩
+  obtain ⟨s, _, hGood⟩ := hExists
+  exact ⟨δ, s, fun index => let ⟨j, hj⟩ := surj index; hj ▸ hGood j⟩
 
 theorem fixedHorizon_pac_finite_collapses_to_det {iface : Interface}
     {family : WorldClass iface} {M : ℕ} (enum : Fin M → family.Index)
@@ -3737,56 +3713,8 @@ theorem fixedHorizon_pac_finite_collapses_to_det {iface : Interface}
           (family.start index))) ≤ δ) :
     ∃ (δ : ℚ) (s : Seed δ), ∀ index : family.Index,
       Goal index (traceOf (family.world index) ((candidate δ).agent s)
-        (family.start index)) := by
-  have hM1Pos : (0 : ℚ) < (M : ℚ) + 1 := by
-    have hNonneg : (0 : ℚ) ≤ (M : ℚ) := Nat.cast_nonneg M
-    exact add_pos_of_nonneg_of_pos hNonneg zero_lt_one
-  let invM1 : ℚ := (1 : ℚ) / ((M : ℚ) + 1)
-  have hInvPos : 0 < invM1 := div_pos zero_lt_one hM1Pos
-  let δ : ℚ := min maxFailBound invM1
-  have hDeltaPos : 0 < δ := lt_min hMaxPos hInvPos
-  have hDeltaLeMax : δ ≤ maxFailBound := min_le_left _ _
-  have hDeltaLeInv : δ ≤ invM1 := min_le_right _ _
-  let d := dist δ hDeltaPos hDeltaLeMax
-  have hUnion :
-      d.failProb (fun s => ∃ j : Fin M,
-        ¬ Goal (enum j) (traceOf (family.world (enum j)) ((candidate δ).agent s)
-          (family.start (enum j)))) ≤ (M : ℚ) * δ := by
-    refine le_trans (d.failProb_finExists_le _) ?_
-    exact finSum_le_mul_const fun j => hPac δ hDeltaPos hDeltaLeMax (enum j)
-  have hMulLtOne : (M : ℚ) * δ < 1 := by
-    have hLe : (M : ℚ) * δ ≤ (M : ℚ) * invM1 :=
-      mul_le_mul_of_nonneg_left hDeltaLeInv (Nat.cast_nonneg M)
-    have hStep : (M : ℚ) * invM1 < 1 := by
-      have hLt : (M : ℚ) < (M : ℚ) + 1 := lt_add_one (M : ℚ)
-      have hDiv : (M : ℚ) / ((M : ℚ) + 1) < ((M : ℚ) + 1) / ((M : ℚ) + 1) :=
-        div_lt_div_of_pos_right hLt hM1Pos
-      rw [div_self (ne_of_gt hM1Pos)] at hDiv
-      dsimp only [invM1]
-      rwa [mul_one_div]
-    exact lt_of_le_of_lt hLe hStep
-  have hNotAllFail : ¬ (∀ s ∈ d.support, ∃ j : Fin M,
-      ¬ Goal (enum j) (traceOf (family.world (enum j)) ((candidate δ).agent s)
-        (family.start (enum j)))) := by
-    intro hAll
-    have hOneLe : (1 : ℚ) ≤ (M : ℚ) * δ := by
-      rw [← d.failProb_univ]
-      exact le_trans (d.failProb_mono fun s hs _ => hAll s hs) hUnion
-    exact not_lt_of_ge hOneLe hMulLtOne
-  have hExists : ∃ s ∈ d.support, ∀ j : Fin M,
-      Goal (enum j) (traceOf (family.world (enum j)) ((candidate δ).agent s)
-        (family.start (enum j))) := by
-    apply Classical.byContradiction
-    intro hNone
-    apply hNotAllFail
-    intro s hs
-    apply Classical.byContradiction
-    intro hNoJ
-    exact hNone ⟨s, hs, fun j => Classical.byContradiction fun hFail => hNoJ ⟨j, hFail⟩⟩
-  obtain ⟨s, _, hGood⟩ := hExists
-  refine ⟨δ, s, fun index => ?_⟩
-  obtain ⟨j, rfl⟩ := surj index
-  exact hGood j
+        (family.start index)) :=
+  pac_finite_collapses_aux enum surj hMaxPos hPac
 
 structure PolyTask (piface : PolyInterface) where
   family : PolyWorldClass piface
@@ -3856,12 +3784,9 @@ theorem parallelProductPolyAgentK_experienceFree {piface : PolyInterface} {k : �
     (combineLegal : ∀ (mask : ActionMask piface.maxActions) (acts : (j : Fin k) → ActChan j),
       PolyAction.Legal mask (combine mask acts))
     (allFree : ∀ j : Fin k, PolyExperienceFree (agents j)) :
-    PolyExperienceFree (parallelProductPolyAgentK agents ActChan actProj combine combineLegal) := by
-  let adv : (j : Fin k) → (agents j).Memory → (agents j).Memory :=
-    fun j => Classical.choose (allFree j)
-  refine ⟨fun mem j => adv j (mem j), fun mem percept => ?_⟩
-  funext j
-  exact Classical.choose_spec (allFree j) (mem j) percept
+    PolyExperienceFree (parallelProductPolyAgentK agents ActChan actProj combine combineLegal) :=
+  ⟨fun mem j => Classical.choose (allFree j) (mem j),
+    fun mem percept => funext fun j => Classical.choose_spec (allFree j) (mem j) percept⟩
 
 theorem parallelProductPolyAgentK_reactive {piface : PolyInterface} {k : ℕ}
     (agents : (j : Fin k) → PolyAgent piface)
@@ -3871,16 +3796,11 @@ theorem parallelProductPolyAgentK_reactive {piface : PolyInterface} {k : ℕ}
     (combineLegal : ∀ (mask : ActionMask piface.maxActions) (acts : (j : Fin k) → ActChan j),
       PolyAction.Legal mask (combine mask acts))
     (allReact : ∀ j : Fin k, PolyReactive (agents j)) :
-    PolyReactive (parallelProductPolyAgentK agents ActChan actProj combine combineLegal) := by
-  let rule : (j : Fin k) → PolyPercept piface → PolyAction piface :=
-    fun j => Classical.choose (allReact j)
-  refine ⟨fun percept => combine percept.available (fun j => actProj j (rule j percept)),
-    fun mem percept => ?_⟩
-  change combine percept.available (fun j => actProj j ((agents j).act (mem j) percept).1) =
-    combine percept.available (fun j => actProj j (rule j percept))
-  congr 1
-  funext j
-  exact congrArg (actProj j) (Classical.choose_spec (allReact j) (mem j) percept)
+    PolyReactive (parallelProductPolyAgentK agents ActChan actProj combine combineLegal) :=
+  ⟨fun percept => combine percept.available
+      (fun j => actProj j (Classical.choose (allReact j) percept)),
+    fun mem percept => congrArg (combine percept.available) (funext fun j =>
+      congrArg (actProj j) (Classical.choose_spec (allReact j) (mem j) percept))⟩
 
 def IsPolyConstituentParallelProduct {piface : PolyInterface}
     (constituents : PolyUncomposedConstituents piface) (agent : PolyAgent piface) : Prop :=
@@ -4212,6 +4132,39 @@ theorem parallelProductPolyAgentK_chanTrace_eq_within {piface : PolyInterface} {
       have htLt : t < splitHorizon := Nat.lt_of_succ_le hLe
       exact .succ (ih (Nat.le_of_lt htLt)) (PolyKernel.actionAt world (agents j) start t)
         (PolyKernel.actionAt_legal world (agents j) start t) (constituentAllow j t htLt)
+  have hOneStep : ∀ (t : ℕ) (htLe : t ≤ splitHorizon)
+      (htAct : t < actSteps splitHorizon includeTerminalAct),
+      PolyExactReachableAct world start Allow t (PolyKernel.stateAt world prod start t) →
+      (∀ j, stateProj j (PolyKernel.stateAt world prod start t) =
+        stateProj j (PolyKernel.stateAt world (agents j) start t)) →
+      (∀ j, MemEquiv j t (PolyKernel.memoryAt world prod start t j)
+        (PolyKernel.memoryAt world (agents j) start t)) →
+      Allow t (PolyKernel.stateAt world prod start t) (PolyKernel.actionAt world prod start t) ∧
+      (∀ j, actProj j (PolyKernel.actionAt world prod start t) =
+        actProj j (PolyKernel.actionAt world (agents j) start t)) ∧
+      (t + 1 < actSteps splitHorizon includeTerminalAct →
+        ∀ j, MemEquiv j (t + 1) (PolyKernel.memoryAt world prod start (t + 1) j)
+          (PolyKernel.memoryAt world (agents j) start (t + 1))) := by
+    intro t htLe htAct hReachProd hS hM
+    have hLoc := fun j => channelLocal j t htAct
+      (PolyKernel.memoryAt world prod start t j) (PolyKernel.memoryAt world (agents j) start t)
+      (PolyKernel.stateAt world prod start t) (PolyKernel.stateAt world (agents j) start t)
+      hReachProd (hReachJ j t htLe) (hM j) (hS j)
+    obtain ⟨aReal, hLegReal, hAllowReal, hProjReal⟩ :=
+      jointRealizable t htAct (PolyKernel.stateAt world prod start t) hReachProd hS
+    have hRealActs :
+        ∃ a : PolyAction piface,
+          PolyAction.Legal (world.percept (PolyKernel.stateAt world prod start t)).available a ∧
+          Allow t (PolyKernel.stateAt world prod start t) a ∧
+          ∀ j', actProj j' a =
+            actProj j' ((agents j').act (PolyKernel.memoryAt world prod start t j')
+              (world.percept (PolyKernel.stateAt world prod start t))).1 :=
+      ⟨aReal, hLegReal, hAllowReal, fun j' => (hProjReal j').trans (hLoc j').1.symm⟩
+    exact ⟨combineAllow t htAct (PolyKernel.stateAt world prod start t) hReachProd _ hRealActs,
+      fun j =>
+        (actProj_combine t htAct (PolyKernel.stateAt world prod start t) hReachProd _
+          hRealActs j).trans (hLoc j).1,
+      fun hNext j => (hLoc j).2 hNext⟩
   have hInv : ∀ t, t ≤ splitHorizon →
       PolyExactReachableAct world start Allow t (PolyKernel.stateAt world prod start t) ∧
       (∀ j, stateProj j (PolyKernel.stateAt world prod start t) =
@@ -4229,42 +4182,10 @@ theorem parallelProductPolyAgentK_chanTrace_eq_within {piface : PolyInterface} {
       have htAct : t < actSteps splitHorizon includeTerminalAct :=
         Nat.lt_of_lt_of_le htLt (splitHorizon_le_actSteps splitHorizon includeTerminalAct)
       rcases ih htLe with ⟨hReachProd, hS, hMfn⟩
-      have hM := hMfn htAct
-      have hLoc : ∀ j,
-          actProj j ((agents j).act (PolyKernel.memoryAt world prod start t j)
-            (world.percept (PolyKernel.stateAt world prod start t))).1 =
-          actProj j (PolyKernel.actionAt world (agents j) start t) ∧
-          (t + 1 < actSteps splitHorizon includeTerminalAct →
-            MemEquiv j (t + 1)
-              ((agents j).act (PolyKernel.memoryAt world prod start t j)
-                (world.percept (PolyKernel.stateAt world prod start t))).2
-              (PolyKernel.memoryAt world (agents j) start (t + 1))) := fun j =>
-        channelLocal j t htAct
-          (PolyKernel.memoryAt world prod start t j)
-          (PolyKernel.memoryAt world (agents j) start t)
-          (PolyKernel.stateAt world prod start t)
-          (PolyKernel.stateAt world (agents j) start t)
-          hReachProd (hReachJ j t htLe) (hM j) (hS j)
-      obtain ⟨aReal, hLegReal, hAllowReal, hProjReal⟩ :=
-        jointRealizable t htAct (PolyKernel.stateAt world prod start t) hReachProd hS
-      have hRealActs :
-          ∃ a : PolyAction piface,
-            PolyAction.Legal (world.percept (PolyKernel.stateAt world prod start t)).available a ∧
-            Allow t (PolyKernel.stateAt world prod start t) a ∧
-            ∀ j', actProj j' a =
-              actProj j' ((agents j').act (PolyKernel.memoryAt world prod start t j')
-                (world.percept (PolyKernel.stateAt world prod start t))).1 :=
-        ⟨aReal, hLegReal, hAllowReal, fun j' => (hProjReal j').trans (hLoc j').1.symm⟩
-      have hAllowProd : Allow t (PolyKernel.stateAt world prod start t)
-          (PolyKernel.actionAt world prod start t) :=
-        combineAllow t htAct (PolyKernel.stateAt world prod start t) hReachProd _ hRealActs
-      have hAct : ∀ j, actProj j (PolyKernel.actionAt world prod start t) =
-          actProj j (PolyKernel.actionAt world (agents j) start t) := fun j =>
-        (actProj_combine t htAct (PolyKernel.stateAt world prod start t) hReachProd _
-          hRealActs j).trans (hLoc j).1
+      rcases hOneStep t htLe htAct hReachProd hS (hMfn htAct) with ⟨hAllowProd, hAct, hNextMem⟩
       refine ⟨.succ hReachProd (PolyKernel.actionAt world prod start t)
           (PolyKernel.actionAt_legal world prod start t) hAllowProd,
-        fun j => ?_, fun hNext j => (hLoc j).2 hNext⟩
+        fun j => ?_, hNextMem⟩
       change stateProj j (world.step (PolyKernel.stateAt world prod start t)
           (PolyKernel.actionAt world prod start t)) =
         stateProj j (world.step (PolyKernel.stateAt world (agents j) start t)
@@ -4277,42 +4198,17 @@ theorem parallelProductPolyAgentK_chanTrace_eq_within {piface : PolyInterface} {
   have hStepAct : ∀ t, t < actSteps splitHorizon includeTerminalAct →
       Allow t (PolyKernel.stateAt world prod start t) (PolyKernel.actionAt world prod start t) ∧
       ∀ j, actProj j (PolyKernel.actionAt world prod start t) =
-        actProj j (PolyKernel.actionAt world (agents j) start t) := by
-    intro t htAct
-    have htLe : t ≤ splitHorizon :=
-      Nat.le_of_lt_succ
-        (Nat.lt_of_lt_of_le htAct (actSteps_le_succ splitHorizon includeTerminalAct))
+        actProj j (PolyKernel.actionAt world (agents j) start t) := fun t htAct => by
+    have htLe : t ≤ splitHorizon := Nat.le_of_lt_succ
+      (Nat.lt_of_lt_of_le htAct (actSteps_le_succ splitHorizon includeTerminalAct))
     rcases hInv t htLe with ⟨hReachProd, hS, hMfn⟩
-    have hM := hMfn htAct
-    have hLoc : ∀ j,
-        actProj j ((agents j).act (PolyKernel.memoryAt world prod start t j)
-          (world.percept (PolyKernel.stateAt world prod start t))).1 =
-        actProj j (PolyKernel.actionAt world (agents j) start t) := fun j =>
-      (channelLocal j t htAct
-        (PolyKernel.memoryAt world prod start t j)
-        (PolyKernel.memoryAt world (agents j) start t)
-        (PolyKernel.stateAt world prod start t)
-        (PolyKernel.stateAt world (agents j) start t)
-        hReachProd (hReachJ j t htLe) (hM j) (hS j)).1
-    obtain ⟨aReal, hLegReal, hAllowReal, hProjReal⟩ :=
-      jointRealizable t htAct (PolyKernel.stateAt world prod start t) hReachProd hS
-    have hRealActs :
-        ∃ a : PolyAction piface,
-          PolyAction.Legal (world.percept (PolyKernel.stateAt world prod start t)).available a ∧
-          Allow t (PolyKernel.stateAt world prod start t) a ∧
-          ∀ j', actProj j' a =
-            actProj j' ((agents j').act (PolyKernel.memoryAt world prod start t j')
-              (world.percept (PolyKernel.stateAt world prod start t))).1 :=
-      ⟨aReal, hLegReal, hAllowReal, fun j' => (hProjReal j').trans (hLoc j').symm⟩
-    exact ⟨combineAllow t htAct (PolyKernel.stateAt world prod start t) hReachProd _ hRealActs,
-      fun j =>
-        (actProj_combine t htAct (PolyKernel.stateAt world prod start t) hReachProd _
-          hRealActs j).trans (hLoc j)⟩
-  refine ⟨⟨rfl, fun t _ => PolyKernel.actionAt_legal world prod start t,
-      fun t htAct => (hStepAct t htAct).1, fun _ _ => rfl⟩, fun j => ?_⟩
-  exact Prod.ext
-    (funext fun t => (hInv t.val (Nat.le_of_lt_succ t.isLt)).2.1 j)
-    (funext fun t => (hStepAct t.val t.isLt).2 j)
+    rcases hOneStep t htLe htAct hReachProd hS (hMfn htAct) with ⟨hAllow, hAct, _⟩
+    exact ⟨hAllow, hAct⟩
+  exact ⟨⟨rfl, fun t _ => PolyKernel.actionAt_legal world prod start t,
+      fun t htAct => (hStepAct t htAct).1, fun _ _ => rfl⟩, fun j =>
+    Prod.ext
+      (funext fun t => (hInv t.val (Nat.le_of_lt_succ t.isLt)).2.1 j)
+      (funext fun t => (hStepAct t.val t.isLt).2 j)⟩
 
 structure PolyParallelChannelFactorization {piface : PolyInterface} (task : PolyTask piface)
     (constituents : PolyUncomposedConstituents piface) : Type 1 where
@@ -4546,8 +4442,9 @@ theorem polyFreezeWindowAt_loop_le {piface : PolyInterface} (world : PolyWorld p
       (PolyKernel.loop world (polyFreezeWindowAt cutoff w rival postPolicy postPolicyLegal)
         start t) = _
     rw [ih]
-    simp [PolyKernel.interact, polyFreezeWindowAt, htLt, PolyKernel.stateAt, PolyKernel.memoryAt,
-      PolyKernel.loop]
+    dsimp only [PolyKernel.interact, polyFreezeWindowAt, PolyKernel.stateAt, PolyKernel.memoryAt]
+    rw [ite_eq_left htLt]
+    rfl
 
 theorem polyFreezeWindowAt_driven_from_cutoff {piface : PolyInterface} (cutoff w : ℕ)
     (rival : PolyAgent piface)
@@ -4560,36 +4457,32 @@ theorem polyFreezeWindowAt_driven_from_cutoff {piface : PolyInterface} (cutoff w
       PolyKernel.driven ((polyFreezeWindowAt cutoff w rival postPolicy postPolicyLegal).resume
         (cutoff, frozen, fun _ => none)) percepts later =
         (cutoff + later, frozen, recentPolyWindow percepts w later)
-  | 0 => by
-    change (cutoff, frozen, fun _ => none) =
-      (cutoff + 0, frozen, recentPolyWindow percepts w 0)
-    refine Prod.ext rfl (Prod.ext rfl (funext fun i => ?_))
-    unfold recentPolyWindow
-    have hNot : ¬ i.val + 1 ≤ 0 := by omega
-    simp [hNot]
+  | 0 => Prod.ext rfl (Prod.ext rfl (funext fun i => by
+      dsimp only [recentPolyWindow]
+      exact (ite_eq_right (Nat.not_succ_le_zero i.val)).symm))
   | later + 1 => by
     have ih := polyFreezeWindowAt_driven_from_cutoff cutoff w rival postPolicy postPolicyLegal
       frozen percepts later
-    have hNotLt : ¬ cutoff + later < cutoff := by omega
+    have hNotLt : ¬ cutoff + later < cutoff := Nat.not_lt.mpr (Nat.le_add_right cutoff later)
     change ((polyFreezeWindowAt cutoff w rival postPolicy postPolicyLegal).act
       (PolyKernel.driven ((polyFreezeWindowAt cutoff w rival postPolicy postPolicyLegal).resume
         (cutoff, frozen, fun _ => none)) percepts later) (percepts later)).2 = _
     rw [ih]
-    simp only [polyFreezeWindowAt, hNotLt, ↓reduceIte]
-    refine Prod.ext (by omega) (Prod.ext rfl (funext fun i => ?_))
+    dsimp only [polyFreezeWindowAt]
+    rw [ite_eq_right hNotLt]
+    refine Prod.ext (Nat.add_assoc cutoff later 1) (Prod.ext rfl (funext fun i => ?_))
     rcases i with ⟨iv, hi⟩
     cases iv with
     | zero =>
-      simp [recentPolyWindow]
+      dsimp only [recentPolyWindow]
+      rw [ite_eq_left (Nat.succ_le_succ (Nat.zero_le later)), Nat.add_sub_cancel]
     | succ k =>
       have hk : k < w := Nat.lt_of_succ_lt hi
-      simp only [hk, ↓reduceDIte, recentPolyWindow]
+      dsimp only [recentPolyWindow]
+      rw [dite_eq_left hk]
       by_cases hle : k + 1 ≤ later
-      · have hle' : k + 1 + 1 ≤ later + 1 := by omega
-        have hSub : later + 1 - (k + 1 + 1) = later - (k + 1) := by omega
-        simp [hle, hle', hSub]
-      · have hle' : ¬ k + 1 + 1 ≤ later + 1 := by omega
-        simp [hle, hle']
+      · rw [ite_eq_left hle, ite_eq_left (Nat.succ_le_succ hle), Nat.succ_sub_succ]
+      · rw [ite_eq_right hle, ite_eq_right (fun h => hle (Nat.le_of_succ_le_succ h))]
 
 theorem polyFreezeWindowAt_response_from_cutoff {piface : PolyInterface} (cutoff w : ℕ)
     (rival : PolyAgent piface)
@@ -4601,13 +4494,14 @@ theorem polyFreezeWindowAt_response_from_cutoff {piface : PolyInterface} (cutoff
     PolyKernel.response ((polyFreezeWindowAt cutoff w rival postPolicy postPolicyLegal).resume
       (cutoff, frozen, fun _ => none)) percepts later =
       postPolicy frozen later (recentPolyWindow percepts w later) (percepts later) := by
-  have hNotLt : ¬ cutoff + later < cutoff := by omega
+  have hNotLt : ¬ cutoff + later < cutoff := Nat.not_lt.mpr (Nat.le_add_right cutoff later)
   change ((polyFreezeWindowAt cutoff w rival postPolicy postPolicyLegal).act
     (PolyKernel.driven ((polyFreezeWindowAt cutoff w rival postPolicy postPolicyLegal).resume
       (cutoff, frozen, fun _ => none)) percepts later) (percepts later)).1 = _
   rw [polyFreezeWindowAt_driven_from_cutoff cutoff w rival postPolicy postPolicyLegal frozen
     percepts later]
-  simp [polyFreezeWindowAt, hNotLt]
+  dsimp only [polyFreezeWindowAt]
+  rw [ite_eq_right hNotLt, Nat.add_sub_cancel_left]
 
 theorem polyFreezeWindowAt_freezesWithWindowOnClass {piface : PolyInterface}
     (family : PolyWorldClass piface) (cutoff w : ℕ) (rival : PolyAgent piface)
@@ -4645,7 +4539,12 @@ theorem polyFreezeAt_trace_eq_polyFreezeWindowAt {piface : PolyInterface}
       ((polyFreezeAt cutoff rival).act m1 p).2.1 = (w0.act m2 p).2.1 ∧
       ((polyFreezeAt cutoff rival).act m1 p).2.2 = (w0.act m2 p).2.2.1 := by
     rintro ⟨n1, r1⟩ ⟨n2, r2, win2⟩ p rfl rfl
-    by_cases hLt : n1 < cutoff <;> simp [polyFreezeAt, w0, polyFreezeWindowAt, hLt]
+    dsimp only [polyFreezeAt, w0, polyFreezeWindowAt]
+    by_cases hLt : n1 < cutoff
+    · rw [ite_eq_left hLt, ite_eq_left hLt]
+      exact ⟨rfl, rfl, rfl⟩
+    · rw [ite_eq_right hLt, ite_eq_right hLt]
+      exact ⟨rfl, rfl, rfl⟩
   have hLoop : ∀ t : ℕ,
       PolyKernel.stateAt world (polyFreezeAt cutoff rival) start t =
         PolyKernel.stateAt world w0 start t ∧
@@ -4703,11 +4602,15 @@ theorem polyFreezeAt_freezesOnClass {piface : PolyInterface} (family : PolyWorld
   have hActFst : ∀ (m : ℕ × rival.Memory) (p : PolyPercept piface),
       ((polyFreezeAt cutoff rival).act m p).2.1 = m.1 + 1 := by
     rintro ⟨n, r⟩ p
-    by_cases hLt : n < cutoff <;> simp [polyFreezeAt, hLt]
+    dsimp only [polyFreezeAt]
+    by_cases hLt : n < cutoff
+    · rw [ite_eq_left hLt]
+    · rw [ite_eq_right hLt]
   have hActGe : ∀ (m : ℕ × rival.Memory) (p : PolyPercept piface), ¬ m.1 < cutoff →
       ((polyFreezeAt cutoff rival).act m p).2 = (m.1 + 1, m.2) := by
     rintro ⟨n, r⟩ p hGe
-    simp [polyFreezeAt, hGe]
+    dsimp only [polyFreezeAt]
+    rw [ite_eq_right hGe]
   have hLoop : ∀ t,
       (PolyKernel.memoryAt (family.world index) (polyFreezeAt cutoff rival)
         (family.start index) t).1 = t := by
@@ -4727,14 +4630,12 @@ theorem polyFreezeAt_freezesOnClass {piface : PolyInterface} (family : PolyWorld
     induction n with
     | zero => exact hLoop cutoff
     | succ n ih =>
-      change (Kernel.advanced (fun p : ℕ × rival.Memory => (p.1 + 1, p.2)) _ n).1 + 1 =
-        cutoff + (n + 1)
-      omega
+      exact (congrArg (· + 1) ih).trans (Nat.add_assoc cutoff n 1)
   have hNotLt : ¬ (Kernel.advanced (fun p : ℕ × rival.Memory => (p.1 + 1, p.2))
       (PolyKernel.memoryAt (family.world index) (polyFreezeAt cutoff rival)
         (family.start index) cutoff) later).1 < cutoff := by
     rw [hAdv later]
-    omega
+    exact Nat.not_lt.mpr (Nat.le_add_right cutoff later)
   exact hActGe _ percept hNotLt
 
 noncomputable def polyFreezeWindowPostPolicy {piface : PolyInterface} (agent : PolyAgent piface)
@@ -4787,7 +4688,8 @@ theorem polyFreezeWindowAt_trace_eq_of_freezes {piface : PolyInterface}
     intro t ht
     unfold PolyKernel.actionAt PolyKernel.perceptAt
     rw [hPreState t (Nat.le_of_lt ht), hPreMem t (Nat.le_of_lt ht)]
-    simp [wrapped, polyFreezeWindowAt, ht]
+    dsimp only [wrapped, polyFreezeWindowAt]
+    rw [ite_eq_left ht]
   have hPostAction : ∀ later,
       (∀ k, k ≤ later →
         PolyKernel.stateAt world wrapped start (cutoff + k) =
@@ -4888,7 +4790,7 @@ theorem polyFreezeWindowAt_trace_eq_of_freezes {piface : PolyInterface}
   funext t
   by_cases hLt : t < cutoff
   · exact Prod.ext (hPreState t (Nat.le_of_lt hLt)) (hPreAct t hLt)
-  · have hEqT : t = cutoff + (t - cutoff) := by omega
+  · have hEqT : t = cutoff + (t - cutoff) := (Nat.add_sub_of_le (Nat.not_lt.mp hLt)).symm
     rw [hEqT]
     exact Prod.ext (hPostState (t - cutoff) (t - cutoff) le_rfl)
       (hPostAction (t - cutoff) (hPostState (t - cutoff)))
@@ -5053,11 +4955,10 @@ theorem PolyResult.beatsParallelProduct {Seed : Type} [Nonempty Seed] {piface : 
       publicSolvers constituents naiveWiring candidate)
     (hScope : scope = .compositional) (rival : PolyAgent piface)
     (hProd : IsPolyConstituentParallelProduct constituents rival) :
-    PolyDeterministicFails task rival := by
-  obtain ⟨router, hRouter, hTr⟩ := hProd.exists_traceEq_uncoupledRouter
-  obtain ⟨index, hFail⟩ := res.beatsUncoupledRouter hScope router hRouter
-  refine ⟨index, ?_⟩
-  rwa [← hTr (task.family.world index) (task.family.start index)]
+    PolyDeterministicFails task rival :=
+  Exists.elim hProd.exists_traceEq_uncoupledRouter fun router hR =>
+    Exists.elim (res.beatsUncoupledRouter hScope router hR.1) fun index hFail =>
+      ⟨index, hR.2 (task.family.world index) (task.family.start index) ▸ hFail⟩
 
 theorem PolyResult.beatsFreezeAt_le {Seed : Type} [Nonempty Seed] {piface : PolyInterface}
     {scope : Frame2Scope} {task : PolyTask piface} {Within : PolyAgent piface → Prop}
@@ -5069,11 +4970,12 @@ theorem PolyResult.beatsFreezeAt_le {Seed : Type} [Nonempty Seed] {piface : Poly
     (res : PolyResult scope task Within cutoff freezeWindow requirePerceiving
       publicSolvers constituents naiveWiring candidate)
     {t : ℕ} (ht : t ≤ cutoff) (rival : PolyAgent piface) (hWithin : Within rival) :
-    PolyDeterministicFails task (polyFreezeAt t rival) := by
-  obtain ⟨index, hFail⟩ := res.beatsStopsLearning rival hWithin t ht 0 (Nat.zero_le freezeWindow)
-    (fun mem _ _ curr => (rival.act mem curr).1) (fun mem _ _ curr => rival.legal mem curr)
-  refine ⟨index, ?_⟩
-  rwa [polyFreezeAt_trace_eq_polyFreezeWindowAt]
+    PolyDeterministicFails task (polyFreezeAt t rival) :=
+  Exists.elim (res.beatsStopsLearning rival hWithin t ht 0 (Nat.zero_le freezeWindow)
+    (fun mem _ _ curr => (rival.act mem curr).1) (fun mem _ _ curr => rival.legal mem curr))
+    fun index hFail =>
+      ⟨index, (polyFreezeAt_trace_eq_polyFreezeWindowAt (task.family.world index)
+        (task.family.start index) t rival).symm ▸ hFail⟩
 
 theorem PolyResult.beatsFreezeAt {Seed : Type} [Nonempty Seed] {piface : PolyInterface}
     {scope : Frame2Scope} {task : PolyTask piface} {Within : PolyAgent piface → Prop}
@@ -5099,11 +5001,10 @@ theorem PolyResult.beatsInternalFrozen {Seed : Type} [Nonempty Seed] {piface : P
       publicSolvers constituents naiveWiring candidate)
     (rival : PolyAgent piface) (hWithin : Within rival) {w : ℕ} (hw : w ≤ freezeWindow)
     (frozen : PolyFreezesWithWindowOnClass task.family rival cutoff w) :
-    PolyDeterministicFails task rival := by
-  obtain ⟨index, hFail⟩ := res.beatsStopsLearning rival hWithin cutoff le_rfl w hw
-    (polyFreezeWindowPostPolicy rival w) (polyFreezeWindowPostPolicy_legal rival w)
-  refine ⟨index, ?_⟩
-  rwa [polyFreezeWindowAt_trace_eq_of_freezes frozen index] at hFail
+    PolyDeterministicFails task rival :=
+  Exists.elim (res.beatsStopsLearning rival hWithin cutoff le_rfl w hw
+    (polyFreezeWindowPostPolicy rival w) (polyFreezeWindowPostPolicy_legal rival w))
+    fun index hFail => ⟨index, (polyFreezeWindowAt_trace_eq_of_freezes frozen index) ▸ hFail⟩
 
 theorem PolyResult.constituentsNonempty {Seed : Type} [Nonempty Seed] {piface : PolyInterface}
     {scope : Frame2Scope} {task : PolyTask piface} {Within : PolyAgent piface → Prop}
@@ -5126,10 +5027,9 @@ theorem PolyResult.impossible_of_subsingleton_constituents {Seed : Type} [Nonemp
     {candidate : SeededPolyAgent Seed piface}
     (hSub : Subsingleton constituents.ConstituentId) :
     ¬ PolyResult .compositional task Within cutoff freezeWindow requirePerceiving
-      publicSolvers constituents naiveWiring candidate := by
-  intro res
-  obtain ⟨c₁, c₂, hNe, _⟩ := res.constituentsDistinct rfl
-  exact hNe (Subsingleton.elim c₁ c₂)
+      publicSolvers constituents naiveWiring candidate := fun res =>
+  Exists.elim (res.constituentsDistinct rfl) fun c₁ h1 =>
+    Exists.elim h1 fun c₂ h2 => h2.1 (Subsingleton.elim c₁ c₂)
 
 theorem PolyResult.refuses_experienceFree {Seed : Type} [Nonempty Seed] {piface : PolyInterface}
     {scope : Frame2Scope} {task : PolyTask piface} {Within : PolyAgent piface → Prop}
@@ -5140,9 +5040,9 @@ theorem PolyResult.refuses_experienceFree {Seed : Type} [Nonempty Seed] {piface 
     {candidate : SeededPolyAgent Seed piface}
     (res : PolyResult scope task Within cutoff freezeWindow requirePerceiving
       publicSolvers constituents naiveWiring candidate)
-    (seed : Seed) (free : PolyExperienceFree (candidate.agent seed)) : False := by
-  obtain ⟨index, hFail⟩ := res.beatsExperienceFree (candidate.agent seed) free
-  exact hFail (res.candidateMeets seed index)
+    (seed : Seed) (free : PolyExperienceFree (candidate.agent seed)) : False :=
+  Exists.elim (res.beatsExperienceFree (candidate.agent seed) free) fun index hFail =>
+    hFail (res.candidateMeets seed index)
 
 theorem PolyResult.refuses_reactive {Seed : Type} [Nonempty Seed] {piface : PolyInterface}
     {scope : Frame2Scope} {task : PolyTask piface} {Within : PolyAgent piface → Prop}
@@ -5153,9 +5053,9 @@ theorem PolyResult.refuses_reactive {Seed : Type} [Nonempty Seed] {piface : Poly
     {candidate : SeededPolyAgent Seed piface}
     (res : PolyResult scope task Within cutoff freezeWindow requirePerceiving
       publicSolvers constituents naiveWiring candidate)
-    (seed : Seed) (react : PolyReactive (candidate.agent seed)) : False := by
-  obtain ⟨index, hFail⟩ := res.beatsReactive (candidate.agent seed) react
-  exact hFail (res.candidateMeets seed index)
+    (seed : Seed) (react : PolyReactive (candidate.agent seed)) : False :=
+  Exists.elim (res.beatsReactive (candidate.agent seed) react) fun index hFail =>
+    hFail (res.candidateMeets seed index)
 
 theorem PolyResult.refuses_frozenWithWindow {Seed : Type} [Nonempty Seed]
     {piface : PolyInterface} {scope : Frame2Scope} {task : PolyTask piface}
@@ -5168,10 +5068,9 @@ theorem PolyResult.refuses_frozenWithWindow {Seed : Type} [Nonempty Seed]
       publicSolvers constituents naiveWiring candidate)
     (seed : Seed) {w : ℕ} (hw : w ≤ freezeWindow)
     (frozen : PolyFreezesWithWindowOnClass task.family (candidate.agent seed) cutoff w) :
-    False := by
-  obtain ⟨index, hFail⟩ :=
-    res.beatsInternalFrozen (candidate.agent seed) (res.candidateWithin seed) hw frozen
-  exact hFail (res.candidateMeets seed index)
+    False :=
+  Exists.elim (res.beatsInternalFrozen (candidate.agent seed) (res.candidateWithin seed) hw frozen)
+    fun index hFail => hFail (res.candidateMeets seed index)
 
 theorem PolyResult.refuses_frozenWithWindow_le {Seed : Type} [Nonempty Seed]
     {piface : PolyInterface} {scope : Frame2Scope} {task : PolyTask piface}
@@ -5222,9 +5121,9 @@ theorem PolyResult.refuses_rewardOnly {Seed : Type} [Nonempty Seed] {piface : Po
     (res : PolyResult scope task Within cutoff freezeWindow requirePerceiving
       publicSolvers constituents naiveWiring candidate)
     (hPerc : requirePerceiving = true) (seed : Seed)
-    (blind : PolyRunsAsRewardOnly task.family (candidate.agent seed)) : False := by
-  obtain ⟨index, hFail⟩ := res.beatsRewardOnly hPerc (candidate.agent seed) blind
-  exact hFail (res.candidateMeets seed index)
+    (blind : PolyRunsAsRewardOnly task.family (candidate.agent seed)) : False :=
+  Exists.elim (res.beatsRewardOnly hPerc (candidate.agent seed) blind) fun index hFail =>
+    hFail (res.candidateMeets seed index)
 
 theorem PolyResult.refuses_constituent {Seed : Type} [Nonempty Seed] {piface : PolyInterface}
     {scope : Frame2Scope} {task : PolyTask piface} {Within : PolyAgent piface → Prop}
@@ -5236,10 +5135,9 @@ theorem PolyResult.refuses_constituent {Seed : Type} [Nonempty Seed] {piface : P
     (res : PolyResult scope task Within cutoff freezeWindow requirePerceiving
       publicSolvers constituents naiveWiring candidate)
     (hScope : scope = .compositional) (seed : Seed) (c : constituents.ConstituentId)
-    (hEq : candidate.agent seed = constituents.agent c) : False := by
-  obtain ⟨index, hFail⟩ := res.constituentsFail hScope c
-  rw [← hEq] at hFail
-  exact hFail (res.candidateMeets seed index)
+    (hEq : candidate.agent seed = constituents.agent c) : False :=
+  Exists.elim (res.constituentsFail hScope c) fun index hFail =>
+    hFail (hEq ▸ res.candidateMeets seed index)
 
 theorem PolyResult.refuses_publicSolver {Seed : Type} [Nonempty Seed] {piface : PolyInterface}
     {scope : Frame2Scope} {task : PolyTask piface} {Within : PolyAgent piface → Prop}
@@ -5251,10 +5149,9 @@ theorem PolyResult.refuses_publicSolver {Seed : Type} [Nonempty Seed] {piface : 
     (res : PolyResult scope task Within cutoff freezeWindow requirePerceiving
       publicSolvers constituents naiveWiring candidate)
     (seed : Seed) (p : publicSolvers.Params) (hadm : publicSolvers.Admissible p)
-    (hEq : candidate.agent seed = publicSolvers.solver p) : False := by
-  obtain ⟨index, hFail⟩ := res.beatsPublicSolver p hadm
-  rw [← hEq] at hFail
-  exact hFail (res.candidateMeets seed index)
+    (hEq : candidate.agent seed = publicSolvers.solver p) : False :=
+  Exists.elim (res.beatsPublicSolver p hadm) fun index hFail =>
+    hFail (hEq ▸ res.candidateMeets seed index)
 
 theorem PolyResult.refuses_naiveWiring {Seed : Type} [Nonempty Seed] {piface : PolyInterface}
     {scope : Frame2Scope} {task : PolyTask piface} {Within : PolyAgent piface → Prop}
@@ -5267,10 +5164,9 @@ theorem PolyResult.refuses_naiveWiring {Seed : Type} [Nonempty Seed] {piface : P
       publicSolvers constituents naiveWiring candidate)
     (hScope : scope = .compositional)
     (seed : Seed) (p : naiveWiring.Params) (hadm : naiveWiring.Admissible p)
-    (hEq : candidate.agent seed = naiveWiring.wired p) : False := by
-  obtain ⟨index, hFail⟩ := res.naiveWiringFails hScope p hadm
-  rw [← hEq] at hFail
-  exact hFail (res.candidateMeets seed index)
+    (hEq : candidate.agent seed = naiveWiring.wired p) : False :=
+  Exists.elim (res.naiveWiringFails hScope p hadm) fun index hFail =>
+    hFail (hEq ▸ res.candidateMeets seed index)
 
 theorem PolyResult.refuses_disjointUnion {Seed : Type} [Nonempty Seed]
     {piface : PolyInterface} {scope : Frame2Scope} {task : PolyTask piface}
@@ -5295,9 +5191,9 @@ theorem PolyResult.refuses_uncoupledRouter {Seed : Type} [Nonempty Seed]
     (res : PolyResult scope task Within cutoff freezeWindow requirePerceiving
       publicSolvers constituents naiveWiring candidate)
     (hScope : scope = .compositional) (seed : Seed)
-    (hRouter : IsPolyConstituentUncoupledRouter constituents (candidate.agent seed)) : False := by
-  obtain ⟨index, hFail⟩ := res.beatsUncoupledRouter hScope (candidate.agent seed) hRouter
-  exact hFail (res.candidateMeets seed index)
+    (hRouter : IsPolyConstituentUncoupledRouter constituents (candidate.agent seed)) : False :=
+  Exists.elim (res.beatsUncoupledRouter hScope (candidate.agent seed) hRouter) fun index hFail =>
+    hFail (res.candidateMeets seed index)
 
 theorem PolyResult.refuses_parallelProduct {Seed : Type} [Nonempty Seed]
     {piface : PolyInterface} {scope : Frame2Scope} {task : PolyTask piface}
@@ -5309,9 +5205,9 @@ theorem PolyResult.refuses_parallelProduct {Seed : Type} [Nonempty Seed]
     (res : PolyResult scope task Within cutoff freezeWindow requirePerceiving
       publicSolvers constituents naiveWiring candidate)
     (hScope : scope = .compositional) (seed : Seed)
-    (hProd : IsPolyConstituentParallelProduct constituents (candidate.agent seed)) : False := by
-  obtain ⟨index, hFail⟩ := res.beatsParallelProduct hScope (candidate.agent seed) hProd
-  exact hFail (res.candidateMeets seed index)
+    (hProd : IsPolyConstituentParallelProduct constituents (candidate.agent seed)) : False :=
+  Exists.elim (res.beatsParallelProduct hScope (candidate.agent seed) hProd) fun index hFail =>
+    hFail (res.candidateMeets seed index)
 
 theorem PolyResult.refuses_factorizedProductGoal {Seed : Type} [Nonempty Seed]
     {piface : PolyInterface} {scope : Frame2Scope} {task : PolyTask piface}
@@ -5437,23 +5333,22 @@ def PolyExpectedRegretSpec.upTo {Seed : Type} {piface : PolyInterface}
   dist := spec.dist
   regret index h trace :=
     if spec.minHorizon ≤ h ∧ h ≤ maxHorizon then spec.regret index h trace else 0
-  regretNonneg index h trace := by
-    by_cases hActive : spec.minHorizon ≤ h ∧ h ≤ maxHorizon
-    · simp only [hActive]
-      exact spec.regretNonneg index h trace
-    · simp only [hActive, ↓reduceIte, le_rfl]
+  regretNonneg index h trace :=
+    if hActive : spec.minHorizon ≤ h ∧ h ≤ maxHorizon then
+      (spec.regretNonneg index h trace).trans_eq (ite_eq_left hActive).symm
+    else (ite_eq_right hActive).symm.le
   minHorizon := spec.minHorizon
-  withinHorizon index h hMin tr₁ tr₂ hEq := by
-    by_cases hActive : spec.minHorizon ≤ h ∧ h ≤ maxHorizon
-    · simp only [hActive]
-      exact spec.withinHorizon index h hMin tr₁ tr₂ hEq
-    · simp only [hActive, ↓reduceIte]
+  withinHorizon index h hMin tr₁ tr₂ hEq :=
+    if hActive : spec.minHorizon ≤ h ∧ h ≤ maxHorizon then
+      (ite_eq_left hActive).trans
+        ((spec.withinHorizon index h hMin tr₁ tr₂ hEq).trans (ite_eq_left hActive).symm)
+    else (ite_eq_right hActive).trans (ite_eq_right hActive).symm
   bound h := if spec.minHorizon ≤ h ∧ h ≤ maxHorizon then spec.bound h else 0
-  sameWorld first second hw hStart h trace := by
-    by_cases hActive : spec.minHorizon ≤ h ∧ h ≤ maxHorizon
-    · simp only [hActive]
-      exact spec.sameWorld first second hw hStart h trace
-    · simp only [hActive, ↓reduceIte]
+  sameWorld first second hw hStart h trace :=
+    if hActive : spec.minHorizon ≤ h ∧ h ≤ maxHorizon then
+      (ite_eq_left hActive).trans
+        ((spec.sameWorld first second hw hStart h trace).trans (ite_eq_left hActive).symm)
+    else (ite_eq_right hActive).trans (ite_eq_right hActive).symm
 
 theorem PolyExpectedRegretSpec.upTo_withDist {Seed RivalSeed : Type} {piface : PolyInterface}
     {family : PolyWorldClass piface} (spec : PolyExpectedRegretSpec Seed piface family)
@@ -5465,24 +5360,24 @@ theorem PolyExpectedRegretSpec.upTo_prefix_eq {Seed : Type} {piface : PolyInterf
     (maxHorizon : ℕ) (index : family.Index) (h : ℕ)
     (tr₁ tr₂ : ℕ → (family.world index).State × PolyAction piface)
     (hEq : ∀ t, t ≤ maxHorizon → tr₁ t = tr₂ t) :
-    (spec.upTo maxHorizon).regret index h tr₁ = (spec.upTo maxHorizon).regret index h tr₂ := by
-  dsimp only [PolyExpectedRegretSpec.upTo]
-  by_cases hActive : spec.minHorizon ≤ h ∧ h ≤ maxHorizon
-  · simp only [hActive]
-    exact spec.withinHorizon index h hActive.1 tr₁ tr₂ fun t ht => hEq t (Nat.le_trans ht hActive.2)
-  · simp only [hActive, ↓reduceIte]
+    (spec.upTo maxHorizon).regret index h tr₁ = (spec.upTo maxHorizon).regret index h tr₂ :=
+  if hActive : spec.minHorizon ≤ h ∧ h ≤ maxHorizon then
+    (ite_eq_left hActive).trans
+      ((spec.withinHorizon index h hActive.1 tr₁ tr₂
+        fun t ht => hEq t (Nat.le_trans ht hActive.2)).trans (ite_eq_left hActive).symm)
+  else (ite_eq_right hActive).trans (ite_eq_right hActive).symm
 
 theorem PolyMeetsExpectedRegret.upTo {Seed : Type} {piface : PolyInterface}
     {family : PolyWorldClass piface} {spec : PolyExpectedRegretSpec Seed piface family}
     {candidate : SeededPolyAgent Seed piface}
     (meets : PolyMeetsExpectedRegret spec candidate) (maxHorizon : ℕ) :
-    PolyMeetsExpectedRegret (spec.upTo maxHorizon) candidate := by
-  intro index h hMin
-  dsimp only [PolyExpectedRegretSpec.upTo]
-  by_cases hActive : spec.minHorizon ≤ h ∧ h ≤ maxHorizon
-  · simp only [hActive]
-    exact meets index h hMin
-  · simp only [hActive, ↓reduceIte, spec.dist.expect_const, le_rfl]
+    PolyMeetsExpectedRegret (spec.upTo maxHorizon) candidate := fun index h hMin =>
+  if hActive : spec.minHorizon ≤ h ∧ h ≤ maxHorizon then
+    (spec.dist.expect_congr fun _ _ => ite_eq_left hActive).trans_le
+      ((meets index h hMin).trans_eq (ite_eq_left hActive).symm)
+  else
+    ((spec.dist.expect_congr fun _ _ => ite_eq_right hActive).trans
+      ((spec.dist.expect_const 0).trans (ite_eq_right hActive).symm)).le
 
 theorem polyMeetsExpectedRegret_upTo_iff {Seed : Type} {piface : PolyInterface}
     {family : PolyWorldClass piface} (spec : PolyExpectedRegretSpec Seed piface family)
@@ -5491,18 +5386,18 @@ theorem polyMeetsExpectedRegret_upTo_iff {Seed : Type} {piface : PolyInterface}
       ∀ index h, spec.minHorizon ≤ h → h ≤ maxHorizon →
         spec.dist.expect (fun seed => spec.regret index h
           (polyTraceOf (family.world index) (candidate.agent seed) (family.start index))) ≤
-          spec.bound h := by
-  constructor
-  · intro hMeets index h hMin hLe
-    have hAt := hMeets index h hMin
-    have hActive : spec.minHorizon ≤ h ∧ h ≤ maxHorizon := ⟨hMin, hLe⟩
-    simpa [PolyExpectedRegretSpec.upTo, hActive] using hAt
-  · intro hUpTo index h hMin
-    dsimp only [PolyExpectedRegretSpec.upTo]
-    by_cases hActive : spec.minHorizon ≤ h ∧ h ≤ maxHorizon
-    · simp only [hActive]
-      exact hUpTo index h hMin hActive.2
-    · simp only [hActive, ↓reduceIte, spec.dist.expect_const, le_rfl]
+          spec.bound h :=
+  ⟨fun hMeets index h hMin hLe =>
+      have hActive : spec.minHorizon ≤ h ∧ h ≤ maxHorizon := ⟨hMin, hLe⟩
+      (spec.dist.expect_congr fun _ _ => (ite_eq_left hActive).symm).trans_le
+        ((hMeets index h hMin).trans_eq (ite_eq_left hActive)),
+    fun hUpTo index h hMin =>
+      if hActive : spec.minHorizon ≤ h ∧ h ≤ maxHorizon then
+        (spec.dist.expect_congr fun _ _ => ite_eq_left hActive).trans_le
+          ((hUpTo index h hMin hActive.2).trans_eq (ite_eq_left hActive).symm)
+      else
+        ((spec.dist.expect_congr fun _ _ => ite_eq_right hActive).trans
+          ((spec.dist.expect_const 0).trans (ite_eq_right hActive).symm)).le⟩
 
 def PolyFailsExpectedRegret {Seed : Type} {piface : PolyInterface}
     {family : PolyWorldClass piface} (spec : PolyExpectedRegretSpec Seed piface family)
@@ -5514,13 +5409,13 @@ def PolyFailsExpectedRegret {Seed : Type} {piface : PolyInterface}
 theorem polyFailsExpectedRegret_not_meets_const {Seed : Type} {piface : PolyInterface}
     {family : PolyWorldClass piface} (spec : PolyExpectedRegretSpec Seed piface family)
     (rival : PolyAgent piface) (fails : PolyFailsExpectedRegret spec rival) :
-    ¬ PolyMeetsExpectedRegret spec ⟨fun _ => rival⟩ := by
-  intro meets
-  obtain ⟨index, horizon, hMin, hLt⟩ := fails
-  have hLe := meets index horizon hMin
-  dsimp only at hLe
-  rw [spec.dist.expect_const] at hLe
-  exact absurd (lt_of_lt_of_le hLt hLe) (lt_irrefl _)
+    ¬ PolyMeetsExpectedRegret spec ⟨fun _ => rival⟩ := fun meets =>
+  Exists.elim fails fun index h1 => Exists.elim h1 fun horizon h2 =>
+    not_lt_of_ge
+      ((spec.dist.expect_const (spec.regret index horizon
+        (polyTraceOf (family.world index) rival (family.start index)))).symm.trans_le
+        (meets index horizon h2.1))
+      h2.2
 
 def PolyExpectedRegretDisjointUnionDecomposable {Seed : Type} {piface : PolyInterface}
     {family : PolyWorldClass piface} (spec : PolyExpectedRegretSpec Seed piface family)
@@ -5543,15 +5438,16 @@ theorem PolyExpectedRegretDisjointUnionDecomposable.upTo {Seed : Type} {piface :
     {family : PolyWorldClass piface} {spec : PolyExpectedRegretSpec Seed piface family}
     {constituents : PolyUncomposedConstituents piface}
     (hDecomp : PolyExpectedRegretDisjointUnionDecomposable spec constituents) (maxHorizon : ℕ) :
-    PolyExpectedRegretDisjointUnionDecomposable (spec.upTo maxHorizon) constituents := by
-  intro i
-  obtain ⟨RivalSeed, rivalDist, cover, hMix, hLe⟩ := hDecomp i
-  refine ⟨RivalSeed, rivalDist, cover, hMix, fun h hMin => ?_⟩
-  dsimp only [PolyExpectedRegretSpec.upTo]
-  by_cases hActive : spec.minHorizon ≤ h ∧ h ≤ maxHorizon
-  · simp only [hActive]
-    exact hLe h hMin
-  · simp only [hActive, ↓reduceIte, rivalDist.expect_const, le_rfl]
+    PolyExpectedRegretDisjointUnionDecomposable (spec.upTo maxHorizon) constituents := fun i =>
+  Exists.elim (hDecomp i) fun RivalSeed h1 => Exists.elim h1 fun rivalDist h2 =>
+    Exists.elim h2 fun cover h3 =>
+      ⟨RivalSeed, rivalDist, cover, h3.1, fun h hMin =>
+        if hActive : spec.minHorizon ≤ h ∧ h ≤ maxHorizon then
+          (rivalDist.expect_congr fun _ _ => ite_eq_left hActive).trans_le
+            ((h3.2 h hMin).trans_eq (ite_eq_left hActive).symm)
+        else
+          ((rivalDist.expect_congr fun _ _ => ite_eq_right hActive).trans
+            ((rivalDist.expect_const 0).trans (ite_eq_right hActive).symm)).le⟩
 
 structure PolyExpectedRegretParallelChannelFactorization {Seed : Type} {piface : PolyInterface}
     {family : PolyWorldClass piface} (spec : PolyExpectedRegretSpec Seed piface family)
@@ -6115,10 +6011,9 @@ theorem PolyExpectedRegretResult.impossible_of_subsingleton_constituents {Seed :
     {candidate : SeededPolyAgent Seed piface}
     (hSub : Subsingleton constituents.ConstituentId) :
     ¬ PolyExpectedRegretResult .compositional family spec Within cutoff horizon freezeWindow
-      requirePerceiving publicSolvers constituents naiveWiring candidate := by
-  intro res
-  obtain ⟨c₁, c₂, hNe, _⟩ := res.constituentsDistinct rfl
-  exact hNe (Subsingleton.elim c₁ c₂)
+      requirePerceiving publicSolvers constituents naiveWiring candidate := fun res =>
+  Exists.elim (res.constituentsDistinct rfl) fun c₁ h1 =>
+    Exists.elim h1 fun c₂ h2 => h2.1 (Subsingleton.elim c₁ c₂)
 
 theorem PolyExpectedRegretResult.refuses_unionRivalMixture {Seed : Type} {piface : PolyInterface}
     {scope : Frame2Scope} {family : PolyWorldClass piface}
@@ -6361,22 +6256,16 @@ theorem PolyExpectedRegretResult.impossible_of_vacuous_upTo {Seed : Type}
     (hVac : ∀ index h, spec.minHorizon ≤ h → h ≤ horizon →
       ∀ tr, spec.regret index h tr ≤ spec.bound h) :
     ¬ PolyExpectedRegretResult scope family spec Within cutoff horizon freezeWindow
-      requirePerceiving publicSolvers constituents naiveWiring candidate := by
-  intro res
+      requirePerceiving publicSolvers constituents naiveWiring candidate := fun res =>
   let stub : PolyAgent piface :=
     { Memory := Unit
       initial := ()
       act _ percept := (percept.available.firstLegal, ())
       legal _ percept := percept.available.firstLegal_allowed }
-  have hFree : ∀ _ ∈ spec.dist.support, PolyExperienceFree stub := fun _ _ => ⟨id, fun _ _ => rfl⟩
-  refine res.beatsExperienceFree Seed spec.dist ⟨fun _ => stub⟩ hFree ?_
-  rw [polyMeetsExpectedRegret_upTo_iff]
-  intro index h hMin hLe
-  calc spec.dist.expect (fun _ => spec.regret index h
-        (polyTraceOf (family.world index) stub (family.start index)))
-      ≤ spec.dist.expect (fun _ => spec.bound h) :=
-        spec.dist.expect_mono fun _ _ => hVac index h hMin hLe _
-    _ = spec.bound h := spec.dist.expect_const (spec.bound h)
+  res.beatsExperienceFree Seed spec.dist ⟨fun _ => stub⟩ (fun _ _ => ⟨id, fun _ _ => rfl⟩)
+    ((polyMeetsExpectedRegret_upTo_iff _ _ _).mpr fun index h hMin hLe =>
+      (spec.dist.expect_mono fun _ _ => hVac index h hMin hLe _).trans_eq
+        (spec.dist.expect_const (spec.bound h)))
 
 structure PolyHighProbSpec (Seed : Type) (piface : PolyInterface)
     (family : PolyWorldClass piface) where
@@ -6962,10 +6851,9 @@ theorem PolyHighProbResult.impossible_of_subsingleton_constituents {Seed : Type}
     {candidate : SeededPolyAgent Seed piface}
     (hSub : Subsingleton constituents.ConstituentId) :
     ¬ PolyHighProbResult .compositional family spec Within cutoff freezeWindow
-      requirePerceiving publicSolvers constituents naiveWiring candidate := by
-  intro res
-  obtain ⟨c₁, c₂, hNe, _⟩ := res.constituentsDistinct rfl
-  exact hNe (Subsingleton.elim c₁ c₂)
+      requirePerceiving publicSolvers constituents naiveWiring candidate := fun res =>
+  Exists.elim (res.constituentsDistinct rfl) fun c₁ h1 =>
+    Exists.elim h1 fun c₂ h2 => h2.1 (Subsingleton.elim c₁ c₂)
 
 theorem PolyHighProbResult.refuses_unionRivalMixture {Seed : Type} {piface : PolyInterface}
     {scope : Frame2Scope} {family : PolyWorldClass piface}
@@ -7244,65 +7132,17 @@ theorem polyFixedHorizon_pac_finite_collapses_to_det {piface : PolyInterface}
           (family.start index))) ≤ δ) :
     ∃ (δ : ℚ) (s : Seed δ), ∀ index : family.Index,
       Goal index (polyTraceOf (family.world index) ((candidate δ).agent s)
-        (family.start index)) := by
-  have hM1Pos : (0 : ℚ) < (M : ℚ) + 1 := by
-    have hNonneg : (0 : ℚ) ≤ (M : ℚ) := Nat.cast_nonneg M
-    exact add_pos_of_nonneg_of_pos hNonneg zero_lt_one
-  let invM1 : ℚ := (1 : ℚ) / ((M : ℚ) + 1)
-  have hInvPos : 0 < invM1 := div_pos zero_lt_one hM1Pos
-  let δ : ℚ := min maxFailBound invM1
-  have hDeltaPos : 0 < δ := lt_min hMaxPos hInvPos
-  have hDeltaLeMax : δ ≤ maxFailBound := min_le_left _ _
-  have hDeltaLeInv : δ ≤ invM1 := min_le_right _ _
-  let d := dist δ hDeltaPos hDeltaLeMax
-  have hUnion :
-      d.failProb (fun s => ∃ j : Fin M,
-        ¬ Goal (enum j) (polyTraceOf (family.world (enum j)) ((candidate δ).agent s)
-          (family.start (enum j)))) ≤ (M : ℚ) * δ := by
-    refine le_trans (d.failProb_finExists_le _) ?_
-    exact finSum_le_mul_const fun j => hPac δ hDeltaPos hDeltaLeMax (enum j)
-  have hMulLtOne : (M : ℚ) * δ < 1 := by
-    have hLe : (M : ℚ) * δ ≤ (M : ℚ) * invM1 :=
-      mul_le_mul_of_nonneg_left hDeltaLeInv (Nat.cast_nonneg M)
-    have hStep : (M : ℚ) * invM1 < 1 := by
-      have hLt : (M : ℚ) < (M : ℚ) + 1 := lt_add_one (M : ℚ)
-      have hDiv : (M : ℚ) / ((M : ℚ) + 1) < ((M : ℚ) + 1) / ((M : ℚ) + 1) :=
-        div_lt_div_of_pos_right hLt hM1Pos
-      rw [div_self (ne_of_gt hM1Pos)] at hDiv
-      dsimp only [invM1]
-      rwa [mul_one_div]
-    exact lt_of_le_of_lt hLe hStep
-  have hNotAllFail : ¬ (∀ s ∈ d.support, ∃ j : Fin M,
-      ¬ Goal (enum j) (polyTraceOf (family.world (enum j)) ((candidate δ).agent s)
-        (family.start (enum j)))) := by
-    intro hAll
-    have hOneLe : (1 : ℚ) ≤ (M : ℚ) * δ := by
-      rw [← d.failProb_univ]
-      exact le_trans (d.failProb_mono fun s hs _ => hAll s hs) hUnion
-    exact not_lt_of_ge hOneLe hMulLtOne
-  have hExists : ∃ s ∈ d.support, ∀ j : Fin M,
-      Goal (enum j) (polyTraceOf (family.world (enum j)) ((candidate δ).agent s)
-        (family.start (enum j))) := by
-    apply Classical.byContradiction
-    intro hNone
-    apply hNotAllFail
-    intro s hs
-    apply Classical.byContradiction
-    intro hNoJ
-    exact hNone ⟨s, hs, fun j => Classical.byContradiction fun hFail => hNoJ ⟨j, hFail⟩⟩
-  obtain ⟨s, _, hGood⟩ := hExists
-  refine ⟨δ, s, fun index => ?_⟩
-  obtain ⟨j, rfl⟩ := surj index
-  exact hGood j
+        (family.start index)) :=
+  pac_finite_collapses_aux enum surj hMaxPos hPac
 
 def unitSeedDist : SeedDist Unit where
   support := {()}
   weight _ := 1
   nonneg _ _ := zero_le_one
-  sum_one := by simp
+  sum_one := Finset.sum_singleton _ ()
 
-theorem unitSeedDist_expect (f : Unit → ℚ) : unitSeedDist.expect f = f () := by
-  simp [unitSeedDist, SeedDist.expect]
+theorem unitSeedDist_expect (f : Unit → ℚ) : unitSeedDist.expect f = f () :=
+  (Finset.sum_singleton _ ()).trans (one_mul (f ()))
 
 theorem unitSeedDist_failProb_le_iff (Bad : Unit → Prop) {δ : ℚ} (hNonneg : 0 ≤ δ) (hLt : δ < 1) :
     unitSeedDist.failProb Bad ≤ δ ↔ ¬ Bad () := by
@@ -7313,20 +7153,21 @@ theorem unitSeedDist_failProb_le_iff (Bad : Unit → Prop) {δ : ℚ} (hNonneg :
     have hFilt : unitSeedDist.support.filter Bad = {()} := by
       ext u
       cases u
-      simp [unitSeedDist, hBad]
+      rw [Finset.mem_filter, Finset.mem_singleton]
+      exact ⟨fun _ => rfl, fun _ => ⟨Finset.mem_singleton_self (), hBad⟩⟩
     rw [hFilt, Finset.sum_singleton] at hLe
     exact not_lt_of_ge hLe hLt
   · intro hNotBad
     have hFilt : unitSeedDist.support.filter Bad = ∅ := by
       ext u
       cases u
-      simp [hNotBad]
+      rw [Finset.mem_filter]
+      exact ⟨fun h => False.elim (hNotBad h.2), fun h => False.elim (Finset.notMem_empty () h)⟩
     rw [hFilt, Finset.sum_empty]
     exact hNonneg
 
-theorem two_pos_rat : (0 : ℚ) < 2 := by
-  have hSum := add_pos (zero_lt_one (α := ℚ)) zero_lt_one
-  rwa [one_add_one_eq_two] at hSum
+theorem two_pos_rat : (0 : ℚ) < 2 :=
+  (one_add_one_eq_two (R := ℚ)) ▸ add_pos (zero_lt_one (α := ℚ)) zero_lt_one
 
 theorem half_bounds : (0 : ℚ) < (1 : ℚ) / 2 ∧ (1 : ℚ) / 2 < 1 := by
   have hTwoPos : (0 : ℚ) < 2 := two_pos_rat
@@ -7391,10 +7232,8 @@ def uniformBoolDist : SeedDist Bool where
     rw [Finset.sum_pair hNe, ← add_div, one_add_one_eq_two, div_self (ne_of_gt two_pos_rat)]
 
 theorem uniformBoolDist_expect (f : Bool → ℚ) :
-    uniformBoolDist.expect f = (1 : ℚ) / 2 * f false + (1 : ℚ) / 2 * f true := by
-  have hNe : (false : Bool) ≠ true := by decide
-  unfold SeedDist.expect uniformBoolDist
-  exact Finset.sum_pair hNe
+    uniformBoolDist.expect f = (1 : ℚ) / 2 * f false + (1 : ℚ) / 2 * f true :=
+  Finset.sum_pair (Bool.noConfusion : (false : Bool) ≠ true)
 
 theorem uniformBoolDist_failProb_single (b : Bool) (Bad : Bool → Prop)
     (hBad : Bad b) (hGood : ¬ Bad (!b)) :
@@ -7405,19 +7244,17 @@ theorem uniformBoolDist_failProb_single (b : Bool) (Bad : Bool → Prop)
     ext x
     simp only [uniformBoolDist, Finset.mem_filter, Finset.mem_insert, Finset.mem_singleton]
     cases b <;> cases x
-    · simp [hBad]
-    · simp only [Bool.not_false] at hGood
-      simp [hGood]
-    · simp only [Bool.not_true] at hGood
-      simp [hGood]
-    · simp [hBad]
+    · exact ⟨fun _ => rfl, fun _ => ⟨Or.inl rfl, hBad⟩⟩
+    · exact ⟨fun h => False.elim (hGood h.2), fun h => Bool.noConfusion h⟩
+    · exact ⟨fun h => False.elim (hGood h.2), fun h => Bool.noConfusion h⟩
+    · exact ⟨fun _ => rfl, fun _ => ⟨Or.inr rfl, hBad⟩⟩
   rw [hFilt, Finset.sum_singleton]
   rfl
 
 theorem uniformBoolDist_half_accepted_at_half (b : Bool) (Bad : Bool → Prop)
     (hBad : Bad b) (hGood : ¬ Bad (!b)) :
-    uniformBoolDist.failProb Bad ≤ (1 : ℚ) / 2 := by
-  rw [uniformBoolDist_failProb_single b Bad hBad hGood]
+    uniformBoolDist.failProb Bad ≤ (1 : ℚ) / 2 :=
+  (uniformBoolDist_failProb_single b Bad hBad hGood).le
 
 theorem uniformBoolDist_half_refuted_at_quarter (Bad : Bool → Prop)
     (hExists : ∃ s : Bool, Bad s) :
@@ -7442,7 +7279,8 @@ private theorem three_quarters_eq_sum :
 
 theorem three_inv_four_eq :
     (4 : ℚ)⁻¹ + ((4 : ℚ)⁻¹ + (4 : ℚ)⁻¹) = (3 : ℚ) / 4 := by
-  simpa only [one_div] using three_quarters_eq_sum
+  rw [← one_div]
+  exact three_quarters_eq_sum
 
 private theorem four_quarters_eq_one :
     (1 : ℚ) / 4 + ((1 : ℚ) / 4 + ((1 : ℚ) / 4 + (1 : ℚ) / 4)) = 1 := by
@@ -7456,11 +7294,21 @@ private theorem three_halves_lt_two :
 
 theorem half_zero_plus_half_bool_le (b : Bool) :
     (1 : ℚ) / 2 * 0 + (1 : ℚ) / 2 * (if b then (0 : ℚ) else 1) ≤ (1 : ℚ) / 2 := by
-  cases b <;> simp
+  cases b
+  · change (1 : ℚ) / 2 * 0 + (1 : ℚ) / 2 * 1 ≤ (1 : ℚ) / 2
+    rw [mul_zero, zero_add, mul_one]
+  · change (1 : ℚ) / 2 * 0 + (1 : ℚ) / 2 * 0 ≤ (1 : ℚ) / 2
+    rw [mul_zero, zero_add]
+    exact le_of_lt half_bounds.1
 
 theorem half_bool_plus_half_zero_le (b : Bool) :
     (1 : ℚ) / 2 * (if b then (0 : ℚ) else 1) + (1 : ℚ) / 2 * 0 ≤ (1 : ℚ) / 2 := by
-  cases b <;> simp
+  cases b
+  · change (1 : ℚ) / 2 * 1 + (1 : ℚ) / 2 * 0 ≤ (1 : ℚ) / 2
+    rw [mul_one, mul_zero, add_zero]
+  · change (1 : ℚ) / 2 * 0 + (1 : ℚ) / 2 * 0 ≤ (1 : ℚ) / 2
+    rw [mul_zero, add_zero]
+    exact le_of_lt half_bounds.1
 
 theorem fin3_miss_sum_ge_two (a : ℕ) :
     (2 : ℚ) ≤
@@ -7468,22 +7316,28 @@ theorem fin3_miss_sum_ge_two (a : ℕ) :
       (if decide (a = 1) then (0 : ℚ) else 1) +
       (if decide (a = 2) then (0 : ℚ) else 1) := by
   match a with
-  | 0 => simp [one_add_one_eq_two]
-  | 1 => simp [one_add_one_eq_two]
-  | 2 => simp [one_add_one_eq_two]
+  | 0 =>
+    change (2 : ℚ) ≤ 0 + 1 + 1
+    rw [zero_add, one_add_one_eq_two]
+  | 1 =>
+    change (2 : ℚ) ≤ 1 + 0 + 1
+    rw [add_zero, one_add_one_eq_two]
+  | 2 =>
+    change (2 : ℚ) ≤ 1 + 1 + 0
+    rw [add_zero, one_add_one_eq_two]
   | n + 3 =>
-    have h0 : n + 3 ≠ 0 := by omega
-    have h1 : n + 3 ≠ 1 := by omega
-    have h2 : n + 3 ≠ 2 := by omega
-    simp only [h0, h1, h2, decide_false, Bool.false_eq_true, ↓reduceIte, one_add_one_eq_two]
+    have h0 : decide (n + 3 = 0) = false := decide_eq_false (Nat.succ_ne_zero _)
+    have h1 : decide (n + 3 = 1) = false :=
+      decide_eq_false (Nat.ne_of_gt (Nat.lt_of_lt_of_le (by decide : 1 < 3) (Nat.le_add_left 3 n)))
+    have h2 : decide (n + 3 = 2) = false :=
+      decide_eq_false (Nat.ne_of_gt (Nat.lt_of_lt_of_le (by decide : 2 < 3) (Nat.le_add_left 3 n)))
+    simp only [h0, h1, h2, Bool.false_eq_true, ↓reduceIte, one_add_one_eq_two]
     exact le_add_of_nonneg_right zero_le_one
 
 theorem three_le_half_sum_impossible {a b c : ℚ}
     (hGe : (2 : ℚ) ≤ a + b + c)
-    (ha : a ≤ (1 : ℚ) / 2) (hb : b ≤ (1 : ℚ) / 2) (hc : c ≤ (1 : ℚ) / 2) : False := by
-  have hSum : a + b + c ≤ (1 : ℚ) / 2 + (1 : ℚ) / 2 + (1 : ℚ) / 2 :=
-    add_le_add (add_le_add ha hb) hc
-  exact not_lt_of_ge (le_trans hGe hSum) three_halves_lt_two
+    (ha : a ≤ (1 : ℚ) / 2) (hb : b ≤ (1 : ℚ) / 2) (hc : c ≤ (1 : ℚ) / 2) : False :=
+  not_lt_of_ge (le_trans hGe (add_le_add (add_le_add ha hb) hc)) three_halves_lt_two
 
 def uniformBoolPairDist : SeedDist (Bool × Bool) where
   support := {(false, false), (false, true), (true, false), (true, true)}
@@ -7509,62 +7363,50 @@ private theorem quarter_pair_sum_diag (x0 x1 y0 y1 : ℚ) :
     (1 : ℚ) / 4 * (x0 + y0) +
       ((1 : ℚ) / 4 * (x0 + y1) + ((1 : ℚ) / 4 * (x1 + y0) + (1 : ℚ) / 4 * (x1 + y1))) =
       (1 : ℚ) / 2 * (x0 + y1) + (1 : ℚ) / 2 * (x1 + y0) := by
-  have hLHS :
-      (1 : ℚ) / 4 * (x0 + y0) +
-        ((1 : ℚ) / 4 * (x0 + y1) + ((1 : ℚ) / 4 * (x1 + y0) + (1 : ℚ) / 4 * (x1 + y1))) =
-      ((1 : ℚ) / 4 + (1 : ℚ) / 4) * x0 + ((1 : ℚ) / 4 + (1 : ℚ) / 4) * y1 +
-      (((1 : ℚ) / 4 + (1 : ℚ) / 4) * x1 + ((1 : ℚ) / 4 + (1 : ℚ) / 4) * y0) := by
-    simp only [mul_add, add_mul]
-    ac_rfl
-  rw [hLHS, quarter_add_quarter, ← mul_add, ← mul_add]
+  have h1 : (1 : ℚ) / 4 * (x0 + y0) + (1 : ℚ) / 4 * (x0 + y1) =
+      (1 : ℚ) / 2 * x0 + ((1 : ℚ) / 4 * y0 + (1 : ℚ) / 4 * y1) := by
+    rw [mul_add, mul_add, ← add_assoc, add_right_comm ((1 : ℚ) / 4 * x0), ← add_mul,
+      quarter_add_quarter, add_assoc]
+  have h2 : (1 : ℚ) / 4 * (x1 + y0) + (1 : ℚ) / 4 * (x1 + y1) =
+      (1 : ℚ) / 2 * x1 + ((1 : ℚ) / 4 * y0 + (1 : ℚ) / 4 * y1) := by
+    rw [mul_add, mul_add, ← add_assoc, add_right_comm ((1 : ℚ) / 4 * x1), ← add_mul,
+      quarter_add_quarter, add_assoc]
+  rw [← add_assoc, h1, h2, add_add_add_comm, add_add_add_comm ((1 : ℚ) / 4 * y0),
+    ← add_mul, ← add_mul, quarter_add_quarter, add_comm ((1 : ℚ) / 2 * y0),
+    add_add_add_comm, ← mul_add, ← mul_add]
 
 private theorem quarter_pair_sum_anti (x0 x1 y0 y1 : ℚ) :
     (1 : ℚ) / 4 * (x0 + y0) +
       ((1 : ℚ) / 4 * (x0 + y1) + ((1 : ℚ) / 4 * (x1 + y0) + (1 : ℚ) / 4 * (x1 + y1))) =
       (1 : ℚ) / 2 * (x0 + y0) + (1 : ℚ) / 2 * (x1 + y1) := by
-  have hLHS :
-      (1 : ℚ) / 4 * (x0 + y0) +
-        ((1 : ℚ) / 4 * (x0 + y1) + ((1 : ℚ) / 4 * (x1 + y0) + (1 : ℚ) / 4 * (x1 + y1))) =
-      ((1 : ℚ) / 4 + (1 : ℚ) / 4) * x0 + ((1 : ℚ) / 4 + (1 : ℚ) / 4) * y0 +
-      (((1 : ℚ) / 4 + (1 : ℚ) / 4) * x1 + ((1 : ℚ) / 4 + (1 : ℚ) / 4) * y1) := by
-    simp only [mul_add, add_mul]
-    ac_rfl
-  rw [hLHS, quarter_add_quarter, ← mul_add, ← mul_add]
+  rw [quarter_pair_sum_diag, mul_add, mul_add, add_add_add_comm, add_comm ((1 : ℚ) / 2 * y1),
+    add_add_add_comm, ← mul_add, ← mul_add]
 
 theorem additive_bound_on_max_ge_one (b0 b1 : Bool) (f0 f1 : Bool → ℚ)
     (hBound : ∀ s0 s1 : Bool,
       (if s0 = b0 ∧ s1 = b1 then (0 : ℚ) else 1) ≤ f0 s0 + f1 s1) :
     (1 : ℚ) ≤ uniformBoolPairDist.expect (fun p => f0 p.1 + f1 p.2) := by
-  have hA := hBound b0 (!b1)
-  have hB := hBound (!b0) b1
   have hA1 : (1 : ℚ) ≤ f0 b0 + f1 (!b1) := by
-    cases b1 <;> simpa using hA
+    have hA := hBound b0 (!b1)
+    have hNe : ¬ (b0 = b0 ∧ (!b1) = b1) := fun h => by cases b1 <;> exact Bool.noConfusion h.2
+    rwa [ite_eq_right hNe] at hA
   have hB1 : (1 : ℚ) ≤ f0 (!b0) + f1 b1 := by
-    cases b0 <;> simpa using hB
-  have hHalfSum : (1 : ℚ) / 2 * 1 + (1 : ℚ) / 2 * 1 = 1 := by
-    rw [mul_one, half_add_half_eq_one]
+    have hB := hBound (!b0) b1
+    have hNe : ¬ ((!b0) = b0 ∧ b1 = b1) := fun h => by cases b0 <;> exact Bool.noConfusion h.1
+    rwa [ite_eq_right hNe] at hB
+  have hPair : ∀ x y : ℚ, (1 : ℚ) ≤ x → (1 : ℚ) ≤ y →
+      (1 : ℚ) ≤ (1 : ℚ) / 2 * x + (1 : ℚ) / 2 * y := fun x y hx hy => by
+    have hHalfSum : (1 : ℚ) = (1 : ℚ) / 2 * 1 + (1 : ℚ) / 2 * 1 := by
+      rw [mul_one, half_add_half_eq_one]
+    exact le_trans (le_of_eq hHalfSum)
+      (add_le_add (mul_le_mul_of_nonneg_left hx (le_of_lt half_bounds.1))
+        (mul_le_mul_of_nonneg_left hy (le_of_lt half_bounds.1)))
   rw [uniformBoolPairDist_expect]
-  cases b0 <;> cases b1 <;> simp only [Bool.not_false, Bool.not_true] at hA1 hB1
-  · rw [quarter_pair_sum_diag]
-    calc (1 : ℚ) = (1 : ℚ) / 2 * 1 + (1 : ℚ) / 2 * 1 := hHalfSum.symm
-      _ ≤ (1 : ℚ) / 2 * (f0 false + f1 true) + (1 : ℚ) / 2 * (f0 true + f1 false) :=
-        add_le_add (mul_le_mul_of_nonneg_left hA1 (le_of_lt half_bounds.1))
-          (mul_le_mul_of_nonneg_left hB1 (le_of_lt half_bounds.1))
-  · rw [quarter_pair_sum_anti]
-    calc (1 : ℚ) = (1 : ℚ) / 2 * 1 + (1 : ℚ) / 2 * 1 := hHalfSum.symm
-      _ ≤ (1 : ℚ) / 2 * (f0 false + f1 false) + (1 : ℚ) / 2 * (f0 true + f1 true) :=
-        add_le_add (mul_le_mul_of_nonneg_left hA1 (le_of_lt half_bounds.1))
-          (mul_le_mul_of_nonneg_left hB1 (le_of_lt half_bounds.1))
-  · rw [quarter_pair_sum_anti]
-    calc (1 : ℚ) = (1 : ℚ) / 2 * 1 + (1 : ℚ) / 2 * 1 := hHalfSum.symm
-      _ ≤ (1 : ℚ) / 2 * (f0 false + f1 false) + (1 : ℚ) / 2 * (f0 true + f1 true) :=
-        add_le_add (mul_le_mul_of_nonneg_left hB1 (le_of_lt half_bounds.1))
-          (mul_le_mul_of_nonneg_left hA1 (le_of_lt half_bounds.1))
-  · rw [quarter_pair_sum_diag]
-    calc (1 : ℚ) = (1 : ℚ) / 2 * 1 + (1 : ℚ) / 2 * 1 := hHalfSum.symm
-      _ ≤ (1 : ℚ) / 2 * (f0 false + f1 true) + (1 : ℚ) / 2 * (f0 true + f1 false) :=
-        add_le_add (mul_le_mul_of_nonneg_left hB1 (le_of_lt half_bounds.1))
-          (mul_le_mul_of_nonneg_left hA1 (le_of_lt half_bounds.1))
+  cases b0 <;> cases b1
+  · rw [quarter_pair_sum_diag]; exact hPair _ _ hA1 hB1
+  · rw [quarter_pair_sum_anti]; exact hPair _ _ hA1 hB1
+  · rw [quarter_pair_sum_anti]; exact hPair _ _ hB1 hA1
+  · rw [quarter_pair_sum_diag]; exact hPair _ _ hB1 hA1
 
 private theorem uniformBoolPairDist_failProb_pair (p1 p2 : Bool × Bool) (hNe : p1 ≠ p2) :
     uniformBoolPairDist.failProb (fun p => p = p1 ∨ p = p2) = (1 : ℚ) / 2 := by
@@ -7573,36 +7415,34 @@ private theorem uniformBoolPairDist_failProb_pair (p1 p2 : Bool × Bool) (hNe : 
   have hFilt : uniformBoolPairDist.support.filter (fun p => p = p1 ∨ p = p2) = {p1, p2} := by
     ext x
     simp only [uniformBoolPairDist, Finset.mem_filter, Finset.mem_insert, Finset.mem_singleton]
-    constructor
-    · rintro ⟨_, hx⟩
-      exact hx
-    · intro hx
-      refine ⟨?_, hx⟩
-      rcases x with ⟨x0, x1⟩
-      cases x0 <;> cases x1 <;> simp
+    refine ⟨fun h => h.2, fun hx => ⟨?_, hx⟩⟩
+    rcases x with ⟨x0, x1⟩
+    cases x0 <;> cases x1
+    · exact Or.inl rfl
+    · exact Or.inr (Or.inl rfl)
+    · exact Or.inr (Or.inr (Or.inl rfl))
+    · exact Or.inr (Or.inr (Or.inr rfl))
   rw [hFilt, Finset.sum_pair hNe]
   exact quarter_add_quarter
 
 theorem conjunctive_failProb_on_disj_ge_half (b0 b1 : Bool) (G0 G1 : Bool → Prop)
     (hImp : ∀ s0 s1 : Bool, G0 s0 ∧ G1 s1 → (s0 = b0 ∨ s1 = b1)) :
     (1 : ℚ) / 2 ≤ uniformBoolPairDist.failProb (fun p => ¬ (G0 p.1 ∧ G1 p.2)) := by
-  have hNotBoth : ¬ (G0 (!b0) ∧ G1 (!b1)) := by
-    intro hG
-    have hOr := hImp (!b0) (!b1) hG
-    cases b0 <;> cases b1 <;> simp at hOr
+  have hNotBoth : ¬ (G0 (!b0) ∧ G1 (!b1)) := fun hG =>
+    (hImp (!b0) (!b1) hG).elim
+      (fun h => by cases b0 <;> exact Bool.noConfusion h)
+      (fun h => by cases b1 <;> exact Bool.noConfusion h)
   by_cases h0 : G0 (!b0)
   · have h1 : ¬ G1 (!b1) := fun hg1 => hNotBoth ⟨h0, hg1⟩
-    have hNe : (b0, !b1) ≠ (!b0, !b1) := by
-      intro hEq
+    have hNe : (b0, !b1) ≠ (!b0, !b1) := fun hEq => by
       have hFst := congrArg Prod.fst hEq
-      cases b0 <;> simp at hFst
+      cases b0 <;> exact Bool.noConfusion hFst
     rw [← uniformBoolPairDist_failProb_pair (b0, !b1) (!b0, !b1) hNe]
     refine uniformBoolPairDist.failProb_mono fun p _ hp => ?_
     rcases hp with rfl | rfl <;> exact fun h => h1 h.2
-  · have hNe : (!b0, b1) ≠ (!b0, !b1) := by
-      intro hEq
+  · have hNe : (!b0, b1) ≠ (!b0, !b1) := fun hEq => by
       have hSnd := congrArg Prod.snd hEq
-      cases b1 <;> simp at hSnd
+      cases b1 <;> exact Bool.noConfusion hSnd
     rw [← uniformBoolPairDist_failProb_pair (!b0, b1) (!b0, !b1) hNe]
     refine uniformBoolPairDist.failProb_mono fun p _ hp => ?_
     rcases hp with rfl | rfl <;> exact fun h => h0 h.1
@@ -7631,10 +7471,8 @@ def skewedBoolDist (δ : ℚ) (hPos : 0 < δ) (hLt : δ < 1) : SeedDist Bool whe
     exact sub_add_cancel 1 δ
 
 theorem skewedBoolDist_expect (δ : ℚ) (hPos : 0 < δ) (hLt : δ < 1) (f : Bool → ℚ) :
-    (skewedBoolDist δ hPos hLt).expect f = (1 - δ) * f false + δ * f true := by
-  have hNe : (false : Bool) ≠ true := by decide
-  unfold SeedDist.expect skewedBoolDist
-  exact Finset.sum_pair hNe
+    (skewedBoolDist δ hPos hLt).expect f = (1 - δ) * f false + δ * f true :=
+  Finset.sum_pair (Bool.noConfusion : (false : Bool) ≠ true)
 
 theorem skewedBoolDist_failProb_trueOnly (δ : ℚ) (hPos : 0 < δ) (hLt : δ < 1)
     (Bad : Bool → Prop) (hGood : ¬ Bad false) (hBad : Bad true) :
@@ -7644,7 +7482,9 @@ theorem skewedBoolDist_failProb_trueOnly (δ : ℚ) (hPos : 0 < δ) (hLt : δ < 
   have hFilt : (skewedBoolDist δ hPos hLt).support.filter Bad = {true} := by
     ext x
     simp only [skewedBoolDist, Finset.mem_filter, Finset.mem_insert, Finset.mem_singleton]
-    cases x <;> simp [hGood, hBad]
+    cases x
+    · exact ⟨fun h => False.elim (hGood h.2), fun h => Bool.noConfusion h⟩
+    · exact ⟨fun _ => rfl, fun _ => ⟨Or.inr rfl, hBad⟩⟩
   rw [hFilt, Finset.sum_singleton]
   rfl
 
@@ -7655,9 +7495,10 @@ theorem skewedBoolDist_failProb_none (δ : ℚ) (hPos : 0 < δ) (hLt : δ < 1)
   let := Classical.propDecidable
   have hFilt : (skewedBoolDist δ hPos hLt).support.filter Bad = ∅ := by
     ext x
-    simp only [skewedBoolDist, Finset.mem_filter, Finset.mem_insert, Finset.mem_singleton,
-      Finset.notMem_empty, iff_false]
-    cases x <;> simp [hGoodF, hGoodT]
+    simp only [skewedBoolDist, Finset.mem_filter, Finset.notMem_empty, iff_false]
+    cases x
+    · exact fun h => hGoodF h.2
+    · exact fun h => hGoodT h.2
   rw [hFilt, Finset.sum_empty]
 
 end AcornVerif.Frame2

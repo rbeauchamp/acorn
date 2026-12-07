@@ -6,16 +6,186 @@ public import AcornVerif.V2.AgentV2CapacityRegimeShiftPlanBase
 
 namespace AcornVerif.V2.AgentV2CapacityRegimeShiftPlan
 
-open Acorn Acorn.Poly Acorn.Wire
-open Acorn.RealSwiftTd Acorn.V2.Agent
-open Acorn.V2.LatentActionModel Acorn.V2.AmortizedPlanner Acorn.V2.SmdpOptionPlanner
-open AcornVerif.CurrentFloat AcornVerif.CurrentArithmetic
-open AcornVerif.V2.RealSwiftTd AcornVerif.V2.AgentV2Frame2 AcornVerif.V2.AgentV2Frame2Float
-open AcornVerif.V2.AgentV2PerceivingFrame2PlanAux AcornVerif.V2.AgentV2PerceivingFrame2PlanOps
-open AcornVerif.V2.AgentV2PerceivingFrame2PlanStep AcornVerif.V2.AgentV2PerceivingFrame2PlanBackup
-open AcornVerif.V2.AgentV2PerceivingFrame2PlanPrefix
-open AcornVerif.V2.AgentV2RegimeShiftFrame2PlanBase
-open AcornVerif.V2.AgentV2RegimeShiftFrame2PlanStep
+open Acorn Acorn.Poly Acorn.Wire Acorn.RealSwiftTd Acorn.V2.Agent Acorn.V2.LatentActionModel
+  Acorn.V2.AmortizedPlanner Acorn.V2.SmdpOptionPlanner AcornVerif.CurrentFloat
+  AcornVerif.CurrentArithmetic AcornVerif.V2.RealSwiftTd AcornVerif.V2.AgentV2Frame2
+  AcornVerif.V2.AgentV2Frame2Float AcornVerif.V2.AgentV2PerceivingFrame2PlanAux
+  AcornVerif.V2.AgentV2PerceivingFrame2PlanOps AcornVerif.V2.AgentV2PerceivingFrame2PlanStep
+  AcornVerif.V2.AgentV2PerceivingFrame2PlanBackup AcornVerif.V2.AgentV2PerceivingFrame2PlanPrefix
+  AcornVerif.V2.AgentV2RegimeShiftFrame2PlanBase AcornVerif.V2.AgentV2RegimeShiftFrame2PlanStep
+
+private theorem t5_rewBias_upd {rb rb' r pred : ℚ}
+    (hA : |rb' - (rb + (1 / 100) * (r - pred))| ≤ 1 / 30000)
+    (hR : |r| ≤ 1 / 128) (hPredDiff : |pred - rb| ≤ 1 / 50000) :
+    |rb' - (99 / 100) * rb| ≤ 12 / 100000 := by
+  have h1 : (99 / 100) * rb + ((1 / 100) * r - (1 / 100) * (pred - rb)) =
+      rb + (1 / 100) * (r - pred) := by
+    rw [mul_sub, mul_sub, sub_eq_add_neg, neg_sub, sub_eq_add_neg,
+      add_left_comm ((1 / 100) * r), ← add_assoc, ← add_mul,
+      show (99 / 100 : ℚ) + 1 / 100 = 1 by norm_num, one_mul, ← sub_eq_add_neg]
+  have hId : rb' - (99 / 100) * rb =
+      (rb' - (rb + (1 / 100) * (r - pred))) +
+        ((1 / 100) * r - (1 / 100) * (pred - rb)) := by
+    rw [← h1, sub_add_eq_sub_sub, sub_add_cancel]
+  rw [hId]
+  have hR' : |(1 / 100 : ℚ) * r| ≤ (1 / 100) * (1 / 128) := by
+    rw [abs_mul, abs_of_nonneg (by norm_num)]
+    exact mul_le_mul_of_nonneg_left hR (by norm_num)
+  have hP' : |(1 / 100 : ℚ) * (pred - rb)| ≤ (1 / 100) * (1 / 50000) := by
+    rw [abs_mul, abs_of_nonneg (by norm_num)]
+    exact mul_le_mul_of_nonneg_left hPredDiff (by norm_num)
+  have hRP : |(1 / 100) * r - (1 / 100) * (pred - rb)| ≤ 802 / 10000000 :=
+    (abs_sub _ _).trans ((add_le_add hR' hP').trans (by norm_num))
+  exact (abs_add_le _ _).trans ((add_le_add hA hRP).trans (by norm_num))
+
+private theorem t5_rewBias_a2 {s3 rb rb' : ℚ} (hS3Or : s3 = 1 ∨ s3 = -1)
+    (hRBUpd : |rb' - (99 / 100) * rb| ≤ 12 / 100000)
+    (hLo : 146 / 1000 ≤ s3 * rb) (hHi : s3 * rb ≤ 18 / 100) :
+    144 / 1000 ≤ s3 * rb' ∧ s3 * rb' ≤ 18 / 100 := by
+  have hU := q_abs_sub_sgn hS3Or hRBUpd
+  rw [mul_left_comm s3 (99 / 100)] at hU
+  have hMLo : (14454 / 100000 : ℚ) ≤ (99 / 100) * (s3 * rb) :=
+    (by norm_num : (14454 / 100000 : ℚ) ≤ (99 / 100) * (146 / 1000)).trans
+      (mul_le_mul_of_nonneg_left hLo (by norm_num))
+  have hMHi : (99 / 100) * (s3 * rb) ≤ 1782 / 10000 :=
+    (mul_le_mul_of_nonneg_left hHi (by norm_num)).trans (by norm_num)
+  exact ⟨((by norm_num : (144 / 1000 : ℚ) ≤ 14454 / 100000 - 12 / 100000).trans
+      (sub_le_sub_right hMLo _)).trans (q_lower_of_abs hU),
+    (q_upper_of_abs hU).trans ((add_le_add_left hMHi _).trans (by norm_num))⟩
+
+private theorem t5_realTgt_bounds {s3 rt r vb : ℚ} (hS3Or : s3 = 1 ∨ s3 = -1)
+    (hRTApprox : |rt - (r + (127 / 128) * vb)| ≤ 1 / 50000)
+    (hR5 : |r| ≤ 1 / 128) (hVAbs : |vb| ≤ 450 / 1000) (hVNeg : -(92 / 1000) ≤ s3 * vb) :
+    |rt - (127 / 128) * vb| ≤ 8 / 1000 ∧ |rt| ≤ 458 / 1000 ∧
+      s3 * rt ≤ 458 / 1000 ∧ -(100 / 1000) ≤ s3 * rt := by
+  have hRT0 : |rt - (127 / 128) * vb| ≤ 8 / 1000 := by
+    have hId : rt - (127 / 128) * vb = (rt - (r + (127 / 128) * vb)) + r := by
+      rw [sub_add_eq_sub_sub, sub_right_comm, sub_add_cancel]
+    rw [hId]
+    exact (abs_add_le _ _).trans ((add_le_add hRTApprox hR5).trans (by norm_num))
+  have h127 : |(127 / 128 : ℚ) * vb| ≤ 450 / 1000 := by
+    rw [abs_mul, abs_of_nonneg (by norm_num)]
+    exact (mul_le_mul_of_nonneg_left hVAbs (by norm_num)).trans (by norm_num)
+  have hRTAbs : |rt| ≤ 458 / 1000 := (plan_q_abs_le_of_sub hRT0 h127).trans (by norm_num)
+  have hRTHi : s3 * rt ≤ 458 / 1000 :=
+    (le_abs_self (s3 * rt)).trans (by rw [q_abs_mul_sgn hS3Or]; exact hRTAbs)
+  have hRTLo : -(100 / 1000) ≤ s3 * rt := by
+    have hRT := q_abs_sub_sgn hS3Or hRT0
+    rw [mul_left_comm s3 (127 / 128)] at hRT
+    have hM : -(92 / 1000 : ℚ) ≤ (127 / 128) * (s3 * vb) :=
+      (by norm_num : -(92 / 1000 : ℚ) ≤ (127 / 128) * -(92 / 1000)).trans
+        (mul_le_mul_of_nonneg_left hVNeg (by norm_num))
+    exact ((by norm_num : -(100 / 1000 : ℚ) ≤ -(92 / 1000) - 8 / 1000).trans
+      (sub_le_sub_right hM _)).trans (q_lower_of_abs hRT)
+  exact ⟨hRT0, hRTAbs, hRTHi, hRTLo⟩
+
+private theorem t5_deltaQ_bound {s3 rt qb : ℚ} (hS3Or : s3 = 1 ∨ s3 = -1)
+    (hRTHi : s3 * rt ≤ 458 / 1000) (hRTLo : -(100 / 1000) ≤ s3 * rt)
+    (hQLo : -(35 / 1000) ≤ s3 * qb) (hQHi : s3 * qb ≤ 365 / 1000) :
+    |rt - qb| ≤ 493 / 1000 := by
+  rw [← q_abs_mul_sgn hS3Or, mul_sub]
+  exact abs_le.mpr
+    ⟨(by norm_num : -(493 / 1000 : ℚ) ≤ -(100 / 1000) - 365 / 1000).trans (sub_le_sub hRTLo hQHi),
+     (sub_le_sub hRTHi hQLo).trans (by norm_num)⟩
+
+private theorem t5_qTrace_entry {gt tOld tNew ind : ℚ}
+    (hTcLo : 0 ≤ gt) (hTcHi : gt ≤ 8 / 10)
+    (hOldLo : -(1 / 1000) ≤ tOld) (hOldHi : tOld ≤ 245 / 100)
+    (hIndLo : 0 ≤ ind) (hIndHi : ind ≤ 1)
+    (hU : |tNew - (gt * tOld + ind)| ≤ 1 / 50000) :
+    -(1 / 1000) ≤ tNew ∧ tNew ≤ 3 := by
+  refine ⟨?_, ?_⟩
+  · have hP : -(8 / 10000 : ℚ) ≤ gt * tOld := by
+      have h1 := mul_le_mul_of_nonneg_left hOldLo hTcLo
+      rw [mul_neg] at h1
+      exact (neg_le_neg ((mul_le_mul_of_nonneg_right hTcHi (by norm_num)).trans
+        (by norm_num))).trans h1
+    have hSum : -(8 / 10000 : ℚ) ≤ gt * tOld + ind := by
+      have h := add_le_add hP hIndLo; rw [add_zero] at h; exact h
+    exact ((by norm_num : -(1 / 1000 : ℚ) ≤ -(8 / 10000) - 1 / 50000).trans
+      (sub_le_sub_right hSum _)).trans (q_lower_of_abs hU)
+  · have hP : gt * tOld ≤ 196 / 100 :=
+      (mul_le_mul_of_nonneg_left hOldHi hTcLo).trans
+        ((mul_le_mul_of_nonneg_right hTcHi (by norm_num)).trans (by norm_num))
+    exact (q_upper_of_abs hU).trans ((add_le_add_left (add_le_add hP hIndHi) _).trans (by norm_num))
+
+private theorem t5_qTrace_diff {gt tOld1 tOld2 tNew1 tNew2 ind1 ind2 : ℚ}
+    (hTcLo : 0 ≤ gt) (hTcHi : gt ≤ 8 / 10)
+    (hOldDiff : |tOld1 - tOld2| ≤ 194 / 100) (hIndDiff : |ind1 - ind2| ≤ 1)
+    (hU1 : |tNew1 - (gt * tOld1 + ind1)| ≤ 1 / 50000)
+    (hU2 : |tNew2 - (gt * tOld2 + ind2)| ≤ 1 / 50000) :
+    |tNew1 - tNew2| ≤ 26 / 10 := by
+  have hId : tNew1 - tNew2 =
+      ((tNew1 - (gt * tOld1 + ind1)) - (tNew2 - (gt * tOld2 + ind2))) +
+        (gt * (tOld1 - tOld2) + (ind1 - ind2)) := by
+    rw [mul_sub, sub_add_sub_comm, sub_sub_sub_comm, sub_add_cancel]
+  rw [hId]
+  have hP : |gt * (tOld1 - tOld2)| ≤ 156 / 100 := by
+    rw [abs_mul, abs_of_nonneg hTcLo]
+    exact (mul_le_mul hTcHi hOldDiff (abs_nonneg _) (by norm_num)).trans (by norm_num)
+  have hErr : |(tNew1 - (gt * tOld1 + ind1)) - (tNew2 - (gt * tOld2 + ind2))| ≤ 2 / 50000 :=
+    (abs_sub _ _).trans ((add_le_add hU1 hU2).trans (by norm_num))
+  have hMain : |gt * (tOld1 - tOld2) + (ind1 - ind2)| ≤ 256 / 100 :=
+    (abs_add_le _ _).trans ((add_le_add hP hIndDiff).trans (by norm_num))
+  exact (abs_add_le _ _).trans ((add_le_add hErr hMain).trans (by norm_num))
+
+private theorem t5_qShift_bound {dq t qOld qNew : ℚ}
+    (hDeltaQ : |dq| ≤ 493 / 1000) (hTLo : -(1 / 1000) ≤ t) (hTHi : t ≤ 3)
+    (hU : |qNew - (qOld + (1 / 100) * dq * t)| ≤ 1 / 30000) :
+    |qNew - qOld| ≤ 15 / 1000 := by
+  have hTA : |t| ≤ 3 := abs_le.mpr ⟨(by norm_num : -(3 : ℚ) ≤ -(1 / 1000)).trans hTLo, hTHi⟩
+  have hP : |(1 / 100) * dq * t| ≤ 148 / 10000 := by
+    rw [abs_mul, abs_mul, abs_of_nonneg (by norm_num)]
+    exact (mul_le_mul (mul_le_mul_of_nonneg_left hDeltaQ (by norm_num)) hTA
+      (abs_nonneg _) (by norm_num)).trans (by norm_num)
+  exact (q_shift_of_upd hU hP).trans (by norm_num)
+
+private theorem t5_qGap_bound {s3 dq t1 t2 qOld1 qOld2 qNew1 qNew2 : ℚ}
+    (hS3Or : s3 = 1 ∨ s3 = -1) (hDeltaQ : |dq| ≤ 493 / 1000) (hTDiff : |t1 - t2| ≤ 26 / 10)
+    (hU1 : |qNew1 - (qOld1 + (1 / 100) * dq * t1)| ≤ 1 / 30000)
+    (hU2 : |qNew2 - (qOld2 + (1 / 100) * dq * t2)| ≤ 1 / 30000)
+    (hGapOld : 59 / 1000 ≤ s3 * (qOld1 - qOld2)) :
+    46 / 1000 ≤ s3 * (qNew1 - qNew2) := by
+  have hId : (qNew1 - qNew2) - (qOld1 - qOld2) =
+      ((qNew1 - (qOld1 + (1 / 100) * dq * t1)) - (qNew2 - (qOld2 + (1 / 100) * dq * t2))) +
+        (1 / 100) * dq * (t1 - t2) := by
+    have hC : ∀ a b c : ℚ, a - (b + c) + c = a - b := fun a b c => by
+      rw [sub_add_eq_sub_sub, sub_add_cancel]
+    rw [sub_sub_sub_comm, mul_sub, sub_add_sub_comm, hC, hC]
+  have hErr : |(qNew1 - (qOld1 + (1 / 100) * dq * t1)) -
+      (qNew2 - (qOld2 + (1 / 100) * dq * t2))| ≤ 2 / 30000 :=
+    (abs_sub _ _).trans ((add_le_add hU1 hU2).trans (by norm_num))
+  have hP : |(1 / 100) * dq * (t1 - t2)| ≤ 129 / 10000 := by
+    rw [abs_mul, abs_mul, abs_of_nonneg (by norm_num)]
+    exact (mul_le_mul (mul_le_mul_of_nonneg_left hDeltaQ (by norm_num)) hTDiff
+      (abs_nonneg _) (by norm_num)).trans (by norm_num)
+  have hDiffE : |(qNew1 - qNew2) - (qOld1 - qOld2)| ≤ 13 / 1000 := by
+    rw [hId]
+    exact (abs_add_le _ _).trans ((add_le_add hErr hP).trans (by norm_num))
+  have hS := q_abs_sub_sgn hS3Or hDiffE
+  exact ((by norm_num : (46 / 1000 : ℚ) ≤ 59 / 1000 - 13 / 1000).trans
+    (sub_le_sub_right hGapOld _)).trans (q_lower_of_abs hS)
+
+private theorem t5_vShift_bound {rt vb vt vNew : ℚ}
+    (hRT0 : |rt - (127 / 128) * vb| ≤ 8 / 1000) (hVAbs : |vb| ≤ 450 / 1000)
+    (hVTLo : -(1 / 1000) ≤ vt) (hVTHi : vt ≤ 34 / 10)
+    (hA : |vNew - (vb + (1 / 100) * (rt - vb) * vt)| ≤ 1 / 30000) :
+    |vNew - vb| ≤ 1 / 1000 := by
+  have hVD : |rt - vb| ≤ 12 / 1000 := by
+    have hId : rt - vb = (rt - (127 / 128) * vb) - (1 / 128) * vb := by
+      rw [sub_sub, ← add_mul, show (127 / 128 : ℚ) + 1 / 128 = 1 by norm_num, one_mul]
+    rw [hId]
+    have h128 : |(1 / 128 : ℚ) * vb| ≤ 4 / 1000 := by
+      rw [abs_mul, abs_of_nonneg (by norm_num)]
+      exact (mul_le_mul_of_nonneg_left hVAbs (by norm_num)).trans (by norm_num)
+    exact (abs_sub _ _).trans ((add_le_add hRT0 h128).trans (by norm_num))
+  have hVT : |vt| ≤ 4 :=
+    abs_le.mpr ⟨(by norm_num : -(4 : ℚ) ≤ -(1 / 1000)).trans hVTLo, hVTHi.trans (by norm_num)⟩
+  have hP : |(1 / 100) * (rt - vb) * vt| ≤ 5 / 10000 := by
+    rw [abs_mul, abs_mul, abs_of_nonneg (by norm_num)]
+    exact (mul_le_mul (mul_le_mul_of_nonneg_left hVD (by norm_num)) hVT
+      (abs_nonneg _) (by norm_num)).trans (by norm_num)
+  exact (q_shift_of_upd hA hP).trans (by norm_num)
 
 private theorem regime_t5_smallReward_afterLearn
     (p5 : SmdpPlannerState probeCfg.plannerConfig)
@@ -38,15 +208,15 @@ private theorem regime_t5_smallReward_afterLearn
         (235 / 100) (451 / 1000) (93 / 1000) (380 / 1000) (50 / 1000) (46 / 1000) (34 / 10)
         3 (26 / 10) afterLearn := by
   intro inp5
-  set learned := (smdpModelLearnCosted p5 inp5).val
-  set realTc := offPolicyTraceWeight .retrace defaultPlannerLambda tgt4 beh4
-  set realRho := realTransitionWeight .retrace tgt4 beh4
-  set realTgt := bellmanTarget defaultPlannerGamma r5 (p5.stateValue.eval z5)
-  set qRes := (updateRealActionValuesCosted defaultPlannerGamma defaultPlannerStepSize realTc
+  let learned := (smdpModelLearnCosted p5 inp5).val
+  let realTc := offPolicyTraceWeight .retrace defaultPlannerLambda tgt4 beh4
+  let realRho := realTransitionWeight .retrace tgt4 beh4
+  let realTgt := bellmanTarget defaultPlannerGamma r5 (p5.stateValue.eval z5)
+  let qRes := (updateRealActionValuesCosted defaultPlannerGamma defaultPlannerStepSize realTc
     p5.actionValues p5.actionValueTraces z4 act realTgt).val
-  set vRes := (updateRealStateValueCosted defaultPlannerGamma defaultPlannerStepSize realTc
+  let vRes := (updateRealStateValueCosted defaultPlannerGamma defaultPlannerStepSize realTc
     realRho p5.stateValue p5.stateValueTrace z4 realTgt).val
-  set afterLearn : SmdpPlannerState probeCfg.plannerConfig :=
+  let afterLearn : SmdpPlannerState probeCfg.plannerConfig :=
     { learned with
       queries := learned.queries.push probeCfg.plannerConfig.queryCapacityPos ⟨z4, act⟩
       stateValue := vRes.1
@@ -55,13 +225,17 @@ private theorem regime_t5_smallReward_afterLearn
       actionValueTraces := qRes.2 }
   have hML := smdpModelLearn_fields p5 inp5
   dsimp only [inp5] at hML
-  set trAct : TransitionSlice 16 := p5.transitions.get act
+  let trAct : TransitionSlice 16 := p5.transitions.get act
+  have hSmall5 : (0 : ℚ) + (16 * (1 / 16) + 1 / 1000000) * 0 + 3 / 80 ≤ 3 / 50 := by norm_num
+  have hR5Tot : |numerical32 r5.value| + 16 * (0 : ℚ) + 2 / 10 ≤ 38 := by
+    rw [mul_zero, add_zero]
+    exact (add_le_add_left hR5 _).trans (by norm_num)
   have hTrU := transitionSlice_update_bounds trAct z4 z5 r5 0 (1 / 16) 0
-    (3 / 80) 0 (2 / 10) (hInv.tr act) (by norm_num) (by norm_num) le_rfl (by norm_num)
-    (by norm_num) (by norm_num) (by norm_num) (by linarith) true (fun _ => hZ4)
+    (3 / 80) 0 (2 / 10) (hInv.tr act) hSmall5 zero_le_one le_rfl (by norm_num)
+    (by norm_num) zero_le_two (by norm_num) hR5Tot true (fun _ => hZ4)
   dsimp only at hTrU
   have hTP := transitionSlice_predict_bounds trAct z4 0 (1 / 16) 0 (3 / 80) 0
-    (2 / 10) (hInv.tr act) (by norm_num) (by norm_num) (by norm_num) (by norm_num)
+    (2 / 10) (hInv.tr act) hSmall5 (by norm_num) (by norm_num) (by norm_num)
   have hPredDiff : |numerical32 (trAct.predictCosted z4).val.reward.value -
       numerical32 trAct.rewardBias.value| ≤ 1 / 50000 := by
     have h1 := hTP.2
@@ -72,41 +246,19 @@ private theorem regime_t5_smallReward_afterLearn
     rw [hS0, zero_add] at h1; exact h1
   have hRBUpd : |numerical32 (trAct.updateCosted defaultPlannerStepSize z4
       z5 r5).val.rewardBias.value -
-      (99 / 100) * numerical32 trAct.rewardBias.value| ≤ 12 / 100000 := by
-    have hA : |numerical32 (trAct.updateCosted defaultPlannerStepSize z4
-        z5 r5).val.rewardBias.value - (numerical32 trAct.rewardBias.value +
-        (1 / 100) * (numerical32 r5.value -
-          numerical32 (trAct.predictCosted z4).val.reward.value))| ≤ 1 / 30000 := hTrU.2.2.1
-    have hId : numerical32 (trAct.updateCosted defaultPlannerStepSize z4
-        z5 r5).val.rewardBias.value - (99 / 100) * numerical32 trAct.rewardBias.value =
-        (numerical32 (trAct.updateCosted defaultPlannerStepSize z4
-          z5 r5).val.rewardBias.value - (numerical32 trAct.rewardBias.value +
-          (1 / 100) * (numerical32 r5.value -
-            numerical32 (trAct.predictCosted z4).val.reward.value))) +
-        ((1 / 100) * numerical32 r5.value -
-          (1 / 100) * (numerical32 (trAct.predictCosted z4).val.reward.value -
-            numerical32 trAct.rewardBias.value)) := by ring
-    rw [hId]
-    have hR : |(1 / 100 : ℚ) * numerical32 r5.value| ≤ (1 / 100) * (1 / 128) := by
-      rw [abs_mul, abs_of_nonneg (by norm_num : (0 : ℚ) ≤ 1 / 100)]
-      exact mul_le_mul_of_nonneg_left hR5 (by norm_num)
-    have hP : |(1 / 100 : ℚ) * (numerical32 (trAct.predictCosted z4).val.reward.value -
-        numerical32 trAct.rewardBias.value)| ≤ (1 / 100) * (1 / 50000) := by
-      rw [abs_mul, abs_of_nonneg (by norm_num : (0 : ℚ) ≤ 1 / 100)]
-      exact mul_le_mul_of_nonneg_left hPredDiff (by norm_num)
-    exact (abs_add_le _ _).trans ((add_le_add hA ((abs_sub _ _).trans (add_le_add hR hP))).trans
-      (by norm_num))
+      (99 / 100) * numerical32 trAct.rewardBias.value| ≤ 12 / 100000 :=
+    t5_rewBias_upd hTrU.2.2.1 hR5 hPredDiff
   have hLTr : ∀ a : Fin 2, TransInv 0 (1 / 16) 0 (4 / 80) 0 (2 / 10)
       (learned.transitions.get a) := fun a => by
     by_cases hEq : a = act
-    · rw [hEq, hML.1]
+    · rw [hEq]; dsimp only [learned]; rw [hML.1]
       have h1 := hTrU.1; simp only [↓reduceIte] at h1
       have hRB' : |numerical32 (trAct.updateCosted defaultPlannerStepSize z4
           z5 r5).val.rewardBias.value| ≤ 2 / 10 :=
         q_rb_contract_small hRBUpd (hInv.tr act).rewB (by norm_num)
       exact transInv_mono ⟨h1.diagW, h1.rankIn, h1.rankOut, h1.bias, h1.rewW, hRB'⟩
         le_rfl le_rfl le_rfl (by norm_num) le_rfl le_rfl
-    · rw [hML.2.1 a hEq]
+    · dsimp only [learned]; rw [hML.2.1 a hEq]
       exact transInv_mono (hInv.tr a) le_rfl le_rfl le_rfl (by norm_num) le_rfl le_rfl
   have hLTrA2 : 144 / 1000 ≤ s3 * numerical32 (learned.transitions.get a2).rewardBias.value ∧
       s3 * numerical32 (learned.transitions.get a2).rewardBias.value ≤ 18 / 100 ∧
@@ -116,30 +268,17 @@ private theorem regime_t5_smallReward_afterLearn
     rcases fin2_eq_or_eq_other a2 act with rfl | rfl
     · have hO : learned.transitions.get (otherFin2 act) = p5.transitions.get (otherFin2 act) :=
         hM2 (otherFin2 act) (otherFin2_ne act)
-      rw [hO, hM1]
-      have hU := q_abs_sub_sgn hS3Or hRBUpd
-      rw [mul_left_comm s3 (99 / 100)] at hU
-      have hLo : 146 / 1000 ≤ s3 * numerical32 trAct.rewardBias.value := hInv.trA2Lo
-      have hHi : s3 * numerical32 trAct.rewardBias.value ≤ 18 / 100 := hInv.trA2Hi
-      have hMLo := mul_le_mul_of_nonneg_left hLo (by norm_num : (0 : ℚ) ≤ 99 / 100)
-      have hMHi := mul_le_mul_of_nonneg_left hHi (by norm_num : (0 : ℚ) ≤ 99 / 100)
-      have hL1 : (144 / 1000 : ℚ) ≤
-          (99 / 100) * (s3 * numerical32 trAct.rewardBias.value) - 12 / 100000 :=
-        (by norm_num : (144 / 1000 : ℚ) ≤ (99 / 100) * (146 / 1000) - 12 / 100000).trans
-          (sub_le_sub_right hMLo _)
-      have hU1 : (99 / 100) * (s3 * numerical32 trAct.rewardBias.value) + 12 / 100000 ≤
-          18 / 100 :=
-        (add_le_add hMHi le_rfl).trans
-          (by norm_num : (99 / 100 : ℚ) * (18 / 100) + 12 / 100000 ≤ 18 / 100)
-      exact ⟨hL1.trans (q_lower_of_abs hU), (q_upper_of_abs hU).trans hU1, hInv.trOth⟩
+      rw [hO]; dsimp only [learned]; rw [hM1]
+      have hB := t5_rewBias_a2 hS3Or hRBUpd hInv.trA2Lo hInv.trA2Hi
+      exact ⟨hB.1, hB.2, hInv.trOth⟩
     · have hA : learned.transitions.get a2 = p5.transitions.get a2 :=
         hM2 a2 (fun h => otherFin2_ne a2 h.symm)
-      rw [hA, hM1]
-      exact ⟨by linarith [hInv.trA2Lo], hInv.trA2Hi,
+      rw [hA]; dsimp only [learned]; rw [hM1]
+      exact ⟨(by norm_num : (144 / 1000 : ℚ) ≤ 146 / 1000).trans hInv.trA2Lo, hInv.trA2Hi,
         q_rb_contract_small hRBUpd hInv.trOth (by norm_num)⟩
   have hLOpt : ∀ o : Fin 4, OptRewardInv (4 / 10000) (51 / 100) (1 / 4000) (235 / 100)
       (learned.smdpOptions.get o) := by
-    intro o; rw [hML.2.2.1 o]
+    intro o; dsimp only [learned]; rw [hML.2.2.1 o]
     change OptRewardInv _ _ _ _ (((p5.smdpOptions.get o).updateCosted .retrace
       defaultPlannerLambda defaultPlannerStepSize (optTgt4.get o) beh4
       ((v2OptionTermProbs probeCfg).get o) ((v2OptionNextPolicies probeCfg mask5 z5).get o)
@@ -148,46 +287,35 @@ private theorem regime_t5_smallReward_afterLearn
     have hU := smdpOptionModel_update_reward_inv (p5.smdpOptions.get o)
       (p5.optionsGammaAligned o) mask5 o (optTgt4.get o) beh4 z4 z5 act r5 (1 / 128) (3 / 10000)
       (47 / 100) (1 / 4000) (212 / 100) 0 (11 / 10) (hInv.opt o) hR5
-      (fun i => by rw [hZ4 i, abs_zero]) (by norm_num) (by norm_num) (by norm_num) (by norm_num)
-      (by norm_num) (by norm_num) (by norm_num) (by norm_num)
+      (fun i => by rw [hZ4 i, abs_zero]) zero_le_one (by norm_num)
+      (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num)
     exact optRewardInv_mono hU (by norm_num) (by norm_num) (by norm_num) (by norm_num)
   have hTcB := retraceWeight_default_bounds tgt4 beh4
   have hVNext : numerical32 (p5.stateValue.eval z5).value = numerical32 p5.stateValue.bias.value :=
     linearHead_eval16_zeroWeights p5.stateValue z5 hInv.vZW
   have hRTApprox := bellmanTarget_approx r5 (p5.stateValue.eval z5)
-    (by linarith) (by rw [hVNext]; exact hInv.vAbs.trans (by norm_num))
-  have hRT0 : |numerical32 realTgt.value - (127 / 128) * numerical32 p5.stateValue.bias.value| ≤
-      8 / 1000 := by
-    rw [hVNext] at hRTApprox
-    have hId : numerical32 realTgt.value - (127 / 128) * numerical32 p5.stateValue.bias.value =
-        (numerical32 realTgt.value -
-          (numerical32 r5.value + (127 / 128) * numerical32 p5.stateValue.bias.value)) +
-        numerical32 r5.value := by ring
-    rw [hId]
-    exact (abs_add_le _ _).trans ((add_le_add hRTApprox hR5).trans (by norm_num))
-  have hRTAbs' : |numerical32 realTgt.value| ≤ 458 / 1000 := by
-    have h127 : |(127 / 128 : ℚ) * numerical32 p5.stateValue.bias.value| ≤ 450 / 1000 := by
-      rw [abs_mul, abs_of_nonneg (by norm_num : (0 : ℚ) ≤ 127 / 128)]
-      have h := hInv.vAbs
-      nlinarith
-    exact (plan_q_abs_le_of_sub hRT0 h127).trans (by norm_num)
+    (hR5.trans (by norm_num)) (by rw [hVNext]; exact hInv.vAbs.trans (by norm_num))
+  rw [hVNext] at hRTApprox
+  have hRTAll := t5_realTgt_bounds hS3Or hRTApprox hR5 hInv.vAbs hInv.vNeg
+  have hRT0 := hRTAll.1
+  have hRTAbs' := hRTAll.2.1
   have hQBA : ∀ a : Fin 2, |numerical32 (p5.actionValues.get a).bias.value| ≤ 1 := fun a => by
     rcases fin2_eq_or_eq_other a2 a with rfl | rfl
     · exact q_abs_of_sgn_bounds hS3Or hInv.qA2Lo hInv.qA2Hi (by norm_num) (by norm_num)
     · exact q_abs_of_sgn_bounds hS3Or hInv.qOthLo hInv.qOthHi (by norm_num) (by norm_num)
   have hQTBA : ∀ a : Fin 2, |numerical32 (p5.actionValueTraces.get a).bias.value| ≤ 245 / 100 :=
-    fun a => abs_le.mpr ⟨(by norm_num : -(245 / 100 : ℚ) ≤ -(1 / 1000)).trans (hInv.qTBLo a),
-      hInv.qTBHi a⟩
+    fun a => abs_le.mpr
+      ⟨(by norm_num : -(245 / 100 : ℚ) ≤ -(1 / 1000)).trans (hInv.qTBLo a), hInv.qTBHi a⟩
   have hQU := updateRealActionValues_bounds realTc p5.actionValues p5.actionValueTraces z4 act
     realTgt 0 1 0 (245 / 100) (458 / 1000)
     (fun a => headZeroWeights_abs_zero (hInv.qZW a)) hQBA
     (fun a => traceZeroWeights_abs_zero (hInv.qTZ a)) hQTBA hRTAbs'
-    (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num)
+    zero_le_two (by norm_num) (by norm_num) (by norm_num) (by norm_num)
   have hVU := updateRealStateValue_bounds realTc realRho p5.stateValue p5.stateValueTrace z4
     realTgt 0 (450 / 1000) 0 (297 / 100) (458 / 1000) hTcB.2
     (headZeroWeights_abs_zero hInv.vZW) hInv.vAbs
     (traceZeroWeights_abs_zero hInv.vTZ) hInv.vTBLo hInv.vTBHi (by norm_num)
-    hRTAbs' (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num)
+    hRTAbs' zero_le_two (by norm_num) (by norm_num) (by norm_num) (by norm_num)
   dsimp only at hQU hVU
   have hQPred : numerical32 ((p5.actionValues.get act).eval z4).value =
       numerical32 (p5.actionValues.get act).bias.value := hQU.2.2.2.2.2.2.2.2.2 (hInv.qZW act)
@@ -195,22 +323,12 @@ private theorem regime_t5_smallReward_afterLearn
       numerical32 p5.stateValue.bias.value := hVU.2.2.2.2.2.2.2 hInv.vZW
   have hDeltaQ : |numerical32 realTgt.value - numerical32 (p5.actionValues.get act).bias.value| ≤
       493 / 1000 := by
-    have hRT := q_abs_sub_sgn hS3Or hRT0
-    rw [mul_left_comm s3 (127 / 128)] at hRT
     have hQAct : -(35 / 1000) ≤ s3 * numerical32 (p5.actionValues.get act).bias.value ∧
         s3 * numerical32 (p5.actionValues.get act).bias.value ≤ 365 / 1000 := by
       rcases fin2_eq_or_eq_other a2 act with rfl | rfl
       · exact ⟨hInv.qA2Lo, hInv.qA2Hi⟩
       · exact ⟨hInv.qOthLo, hInv.qOthHi⟩
-    have hSVHi : s3 * numerical32 p5.stateValue.bias.value ≤ 450 / 1000 :=
-      (abs_le.mp (by rw [q_abs_mul_sgn hS3Or]; exact hInv.vAbs)).2
-    have hRTHi : s3 * numerical32 realTgt.value ≤ 458 / 1000 := by
-      linarith [q_upper_of_abs hRT]
-    have hRTLo : -(100 / 1000) ≤ s3 * numerical32 realTgt.value := by
-      have h1 := hInv.vNeg
-      linarith [q_lower_of_abs hRT]
-    rw [← q_abs_mul_sgn hS3Or, mul_sub]
-    exact abs_le.mpr ⟨by linarith, by linarith⟩
+    exact t5_deltaQ_bound hS3Or hRTAll.2.2.1 hRTAll.2.2.2 hQAct.1 hQAct.2
   have hGammaTc : 0 ≤ (127 / 128) * numerical32 realTc.value ∧
       (127 / 128) * numerical32 realTc.value ≤ 8 / 10 :=
     ⟨mul_nonneg (by norm_num) hTcB.1,
@@ -219,43 +337,21 @@ private theorem regime_t5_smallReward_afterLearn
       ((127 / 128) * numerical32 realTc.value *
         numerical32 (p5.actionValueTraces.get a).bias.value +
         if a = act then 1 else 0)| ≤ 1 / 50000 := hQU.1
-  have hQTB' : (∀ a : Fin 2, -(1 / 1000) ≤ numerical32 (qRes.2.get a).bias.value) ∧
-      (∀ a : Fin 2, numerical32 (qRes.2.get a).bias.value ≤ 3) ∧
-      |numerical32 (qRes.2.get a2).bias.value -
-        numerical32 (qRes.2.get (otherFin2 a2)).bias.value| ≤ 26 / 10 := by
-    refine ⟨fun a => ?_, fun a => ?_, ?_⟩
-    · have hLo1 := q_lower_of_abs (hQUB a)
-      have hP : -((8 / 10 : ℚ) * (1 / 1000)) ≤ (127 / 128) * numerical32 realTc.value *
-          numerical32 (p5.actionValueTraces.get a).bias.value := by
-        have h1 := mul_le_mul_of_nonneg_left (hInv.qTBLo a) hGammaTc.1
-        nlinarith
-      have hIfNN : (0 : ℚ) ≤ if a = act then 1 else 0 := by split_ifs <;> norm_num
-      linarith
-    · have hHi1 := q_upper_of_abs (hQUB a)
-      have hP : (127 / 128) * numerical32 realTc.value *
-          numerical32 (p5.actionValueTraces.get a).bias.value ≤ (8 / 10) * (245 / 100) :=
-        (mul_le_mul_of_nonneg_left (hInv.qTBHi a) hGammaTc.1).trans (by nlinarith)
-      have hIfLe : (if a = act then (1 : ℚ) else 0) ≤ 1 := by split_ifs <;> norm_num
-      linarith
-    · have h1 := hQUB a2
-      have h2 := hQUB (otherFin2 a2)
-      have hP : |(127 / 128) * numerical32 realTc.value *
-          (numerical32 (p5.actionValueTraces.get a2).bias.value -
-            numerical32 (p5.actionValueTraces.get (otherFin2 a2)).bias.value)| ≤
-          (8 / 10) * (194 / 100) := by
-        rw [abs_mul, abs_of_nonneg hGammaTc.1]
-        exact mul_le_mul hGammaTc.2 hInv.qTBDiff (abs_nonneg _) (by norm_num)
-      have hIfD : |(if a2 = act then (1 : ℚ) else 0) -
-          (if otherFin2 a2 = act then (1 : ℚ) else 0)| ≤ 1 := by
-        have hNeO := otherFin2_ne a2
-        rcases fin2_eq_or_eq_other a2 act with hEq | hEq
-        · rw [hEq]; simp [hNeO]
-        · rw [hEq]; simp [hNeO.symm]
-      have hPA := abs_le.mp hP
-      have hIA := abs_le.mp hIfD
-      have h1L := q_lower_of_abs h1; have h1U := q_upper_of_abs h1
-      have h2L := q_lower_of_abs h2; have h2U := q_upper_of_abs h2
-      exact abs_le.mpr ⟨by linarith, by linarith⟩
+  have hQTBEntry : ∀ a : Fin 2, -(1 / 1000) ≤ numerical32 (qRes.2.get a).bias.value ∧
+      numerical32 (qRes.2.get a).bias.value ≤ 3 := fun a =>
+    t5_qTrace_entry hGammaTc.1 hGammaTc.2 (hInv.qTBLo a) (hInv.qTBHi a)
+      (by split_ifs <;> [exact zero_le_one; exact le_rfl])
+      (by split_ifs <;> [exact le_rfl; exact zero_le_one]) (hQUB a)
+  have hQTBDiff' : |numerical32 (qRes.2.get a2).bias.value -
+      numerical32 (qRes.2.get (otherFin2 a2)).bias.value| ≤ 26 / 10 := by
+    have hIfD : |(if a2 = act then (1 : ℚ) else 0) -
+        (if otherFin2 a2 = act then (1 : ℚ) else 0)| ≤ 1 := by
+      have hNeO := otherFin2_ne a2
+      rcases fin2_eq_or_eq_other a2 act with rfl | rfl
+      · simp only [↓reduceIte, hNeO, sub_zero, abs_one, le_rfl]
+      · simp only [↓reduceIte, hNeO.symm, zero_sub, abs_neg, abs_one, le_rfl]
+    exact t5_qTrace_diff hGammaTc.1 hGammaTc.2 hInv.qTBDiff hIfD
+      (hQUB a2) (hQUB (otherFin2 a2))
   have hQUBias : ∀ a : Fin 2, |numerical32 (qRes.1.get a).bias.value -
       (numerical32 (p5.actionValues.get a).bias.value +
         (1 / 100) * (numerical32 realTgt.value -
@@ -268,39 +364,12 @@ private theorem regime_t5_smallReward_afterLearn
             numerical32 (qRes.2.get a).bias.value)| ≤ 1 / 30000 := hQU.2.2.2.2.2.1 a
     rw [hQPred] at h1; exact h1
   have hQShift : ∀ a : Fin 2, |numerical32 (qRes.1.get a).bias.value -
-      numerical32 (p5.actionValues.get a).bias.value| ≤ 15 / 1000 := fun a => by
-    have hTA : |numerical32 (qRes.2.get a).bias.value| ≤ 3 :=
-      abs_le.mpr ⟨(by norm_num : -(3 : ℚ) ≤ -(1 / 1000)).trans (hQTB'.1 a), hQTB'.2.1 a⟩
-    have hP : |(1 / 100) * (numerical32 realTgt.value -
-        numerical32 (p5.actionValues.get act).bias.value) *
-        numerical32 (qRes.2.get a).bias.value| ≤ (1 / 100) * (493 / 1000) * 3 := by
-      rw [abs_mul, abs_mul, abs_of_nonneg (by norm_num : (0 : ℚ) ≤ 1 / 100), mul_assoc, mul_assoc]
-      exact mul_le_mul_of_nonneg_left
-        (mul_le_mul hDeltaQ hTA (abs_nonneg _) (by norm_num)) (by norm_num)
-    exact (q_shift_of_upd (hQUBias a) hP).trans (by norm_num)
+      numerical32 (p5.actionValues.get a).bias.value| ≤ 15 / 1000 := fun a =>
+    t5_qShift_bound hDeltaQ (hQTBEntry a).1 (hQTBEntry a).2 (hQUBias a)
   have hQGap : 46 / 1000 ≤ s3 * (numerical32 (qRes.1.get a2).bias.value -
-      numerical32 (qRes.1.get (otherFin2 a2)).bias.value) := by
-    have hA1 := hQUBias a2
-    have hA2 := hQUBias (otherFin2 a2)
-    have hP : |(1 / 100) * (numerical32 realTgt.value -
-        numerical32 (p5.actionValues.get act).bias.value) *
-        (numerical32 (qRes.2.get a2).bias.value -
-          numerical32 (qRes.2.get (otherFin2 a2)).bias.value)| ≤
-        (1 / 100) * (493 / 1000) * (26 / 10) := by
-      rw [abs_mul, abs_mul, abs_of_nonneg (by norm_num : (0 : ℚ) ≤ 1 / 100), mul_assoc, mul_assoc]
-      exact mul_le_mul_of_nonneg_left
-        (mul_le_mul hDeltaQ hQTB'.2.2 (abs_nonneg _) (by norm_num)) (by norm_num)
-    have hDiffE : |(numerical32 (qRes.1.get a2).bias.value -
-          numerical32 (qRes.1.get (otherFin2 a2)).bias.value) -
-        (numerical32 (p5.actionValues.get a2).bias.value -
-          numerical32 (p5.actionValues.get (otherFin2 a2)).bias.value)| ≤ 13 / 1000 := by
-      have hPA := abs_le.mp hP
-      have h1L := q_lower_of_abs hA1; have h1U := q_upper_of_abs hA1
-      have h2L := q_lower_of_abs hA2; have h2U := q_upper_of_abs hA2
-      exact abs_le.mpr ⟨by linarith, by linarith⟩
-    have hS := q_abs_sub_sgn hS3Or hDiffE
-    have hG := hInv.gapH
-    linarith [q_lower_of_abs hS]
+      numerical32 (qRes.1.get (otherFin2 a2)).bias.value) :=
+    t5_qGap_bound hS3Or hDeltaQ hQTBDiff' (hQUBias a2) (hQUBias (otherFin2 a2)) hInv.gapH
+  have hVTBHi' : numerical32 vRes.2.bias.value ≤ 34 / 10 := hVU.1.2.trans (by norm_num)
   have hVShift : |numerical32 vRes.1.bias.value - numerical32 p5.stateValue.bias.value| ≤
       1 / 1000 := by
     have hA : |numerical32 vRes.1.bias.value - (numerical32 p5.stateValue.bias.value +
@@ -310,25 +379,7 @@ private theorem regime_t5_smallReward_afterLearn
           (1 / 100) * (numerical32 realTgt.value - numerical32 (p5.stateValue.eval z4).value) *
             numerical32 vRes.2.bias.value)| ≤ 1 / 30000 := hVU.2.2.2.1
       rw [hVPred] at h1; exact h1
-    have hVD : |numerical32 realTgt.value - numerical32 p5.stateValue.bias.value| ≤ 12 / 1000 := by
-      have hId : numerical32 realTgt.value - numerical32 p5.stateValue.bias.value =
-          (numerical32 realTgt.value - (127 / 128) * numerical32 p5.stateValue.bias.value) -
-          (1 / 128) * numerical32 p5.stateValue.bias.value := by ring
-      rw [hId]
-      have h128 : |(1 / 128 : ℚ) * numerical32 p5.stateValue.bias.value| ≤
-          (1 / 128) * (450 / 1000) := by
-        rw [abs_mul, abs_of_nonneg (by norm_num : (0 : ℚ) ≤ 1 / 128)]
-        exact mul_le_mul_of_nonneg_left hInv.vAbs (by norm_num)
-      exact (abs_sub _ _).trans ((add_le_add hRT0 h128).trans (by norm_num))
-    have hVT : |numerical32 vRes.2.bias.value| ≤ 4 :=
-      abs_le.mpr ⟨(by norm_num : -(4 : ℚ) ≤ -(1 / 1000)).trans hVU.1.1,
-        hVU.1.2.trans (by norm_num)⟩
-    have hP : |(1 / 100) * (numerical32 realTgt.value - numerical32 p5.stateValue.bias.value) *
-        numerical32 vRes.2.bias.value| ≤ (1 / 100) * (12 / 1000) * 4 := by
-      rw [abs_mul, abs_mul, abs_of_nonneg (by norm_num : (0 : ℚ) ≤ 1 / 100), mul_assoc, mul_assoc]
-      exact mul_le_mul_of_nonneg_left
-        (mul_le_mul hVD hVT (abs_nonneg _) (by norm_num)) (by norm_num)
-    exact (q_shift_of_upd hA hP).trans (by norm_num)
+    exact t5_vShift_bound hRT0 hInv.vAbs hVU.1.1 hVTBHi' hA
   have hPush := querySet_push_eq p5.queries probeCfg.plannerConfig.queryCapacityPos ⟨z4, act⟩
     (by rw [hInv.popEq]; decide)
   have hALQ : afterLearn.queries =
@@ -344,7 +395,9 @@ private theorem regime_t5_smallReward_afterLearn
         (congrArg (fun qs => qs.entries.get k) hALQ).trans
           (hPush.2.2.2.2 k (by rw [hInv.popEq]; exact hLt))
       rw [hE]; exact hInv.ent k hLt
-    · have hEqK : k.val = p5.queries.populatedCount := by rw [hInv.popEq]; omega
+    · have hEqK : k.val = p5.queries.populatedCount := by
+        rw [hInv.popEq]
+        exact Nat.le_antisymm (Nat.le_of_lt_succ hk) (Nat.le_of_not_lt hLt)
       have hE : afterLearn.queries.entries.get k = ⟨z4, act⟩ :=
         (congrArg (fun qs => qs.entries.get k) hALQ).trans
           ((congrArg (fun idx => (p5.queries.push probeCfg.plannerConfig.queryCapacityPos
@@ -359,14 +412,17 @@ private theorem regime_t5_smallReward_afterLearn
     ⟨hALPop, hALEnt, hLTr, hLTrA2.1, hLTrA2.2.1, hLTrA2.2.2, hLOpt,
      fun i => (hVU.2.2.2.2.2.1 i (hVTZ i)).trans (hInv.vZW i), hVTZ,
      (plan_q_abs_le_of_sub hVShift hInv.vAbs).trans (by norm_num),
-     (by linarith [q_sgn_lower_shift hS3Or hVShift hInv.vNeg]),
-     hVU.1.1, hVU.1.2.trans (by norm_num),
+     (by norm_num : -(93 / 1000 : ℚ) ≤ -(92 / 1000 + 1 / 1000)).trans
+       (q_sgn_lower_shift hS3Or hVShift hInv.vNeg),
+     hVU.1.1, hVTBHi',
      fun a i => (hQU.2.2.2.2.2.2.2.1 a i (hQTZ a i)).trans (hInv.qZW a i), hQTZ,
      (q_sgn_upper_shift hS3Or (hQShift a2) hInv.qA2Hi).trans (by norm_num),
-     (by linarith [q_sgn_lower_shift hS3Or (hQShift a2) hInv.qA2Lo]),
+     (by norm_num : -(50 / 1000 : ℚ) ≤ -(35 / 1000 + 15 / 1000)).trans
+       (q_sgn_lower_shift hS3Or (hQShift a2) hInv.qA2Lo),
      (q_sgn_upper_shift hS3Or (hQShift (otherFin2 a2)) hInv.qOthHi).trans (by norm_num),
-     (by linarith [q_sgn_lower_shift hS3Or (hQShift (otherFin2 a2)) hInv.qOthLo]),
-     hQGap, hQTB'.1, hQTB'.2.1, hQTB'.2.2⟩
+     (by norm_num : -(50 / 1000 : ℚ) ≤ -(35 / 1000 + 15 / 1000)).trans
+       (q_sgn_lower_shift hS3Or (hQShift (otherFin2 a2)) hInv.qOthLo),
+     hQGap, fun a => (hQTBEntry a).1, fun a => (hQTBEntry a).2, hQTBDiff'⟩
   have hPlanEq : (smdpLearnAndPlanCosted p5 (v2OptionPolicy probeCfg mask5) inp5).val.1 =
       (runSmdpBackups 4 afterLearn (v2OptionPolicy probeCfg mask5)).1 := by
     have hF := smdpLearnAndPlan_fields p5 (v2OptionPolicy probeCfg mask5) inp5
