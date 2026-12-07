@@ -911,14 +911,14 @@ theorem bigClass_walk_exact :
     rw [World.advanceActions, hstep]
     exact hadv
 
-theorem bigClass_reach_feasible (target : BoxPosition bigClassConfig)
+theorem bigClass_find_feasible (target : BoxPosition bigClassConfig)
     (hdist : boxDist (BoxPosition.center bigClassConfig) target ≤ 45) :
     ∃ (actions : List Action) (final : World bigClassConfig),
       1 ≤ actions.length ∧ actions.length ≤ 45 ∧
-      ((World.empty bigClassConfig).setGoal (.reach target.position)).advanceActions actions =
+      ((World.empty bigClassConfig).setGoal (.find target.position)).advanceActions actions =
         .ok final ∧
       final.goalSatisfied = true := by
-  let startWorld := (World.empty bigClassConfig).setGoal (.reach target.position)
+  let startWorld := (World.empty bigClassConfig).setGoal (.find target.position)
   by_cases h0 : boxDist (BoxPosition.center bigClassConfig) target = 0
   · have hok := admissible_step_isOk bigClassConfig_admissible startWorld .wait
     cases hstep : startWorld.step .wait with
@@ -931,9 +931,9 @@ theorem bigClass_reach_feasible (target : BoxPosition bigClassConfig)
         rfl
       · have hpos : final.body.position = BoxPosition.center bigClassConfig :=
           step_stays startWorld final .wait events hstep rfl
-        have hgoal : final.goal = some (.reach target.position) :=
+        have hgoal : final.goal = some (.find target.position) :=
           (World.step_goal startWorld final .wait events hstep).1
-        apply (CurrentGoals.reach_goal_iff final target.position hgoal).mpr
+        apply (CurrentGoals.find_goal_iff final target.position hgoal).mpr
         rw [hpos]
         unfold boxDist at h0
         unfold CurrentGoals.InGoalBox BoxPosition.position
@@ -950,9 +950,9 @@ theorem bigClass_reach_feasible (target : BoxPosition bigClassConfig)
       bigClass_walk_exact (boxDist (BoxPosition.center bigClassConfig) target)
         startWorld target rfl henergy
     refine ⟨actions, final, by omega, by omega, hadv, ?_⟩
-    have hgoal : final.goal = some (.reach target.position) :=
+    have hgoal : final.goal = some (.find target.position) :=
       (World.advanceActions_goal startWorld final actions hadv).1
-    apply (CurrentGoals.reach_goal_iff final target.position hgoal).mpr
+    apply (CurrentGoals.find_goal_iff final target.position hgoal).mpr
     rw [hpos]
     unfold CurrentGoals.InGoalBox
     simp [FeatureConstants.reachRadius]
