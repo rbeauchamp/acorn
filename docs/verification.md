@@ -219,7 +219,7 @@ Run `./scripts/profile-proof-cpu.sh` from the repository root (or pass explicit
 # Profile all added/modified .lean modules relative to origin/main (plus local edits)
 ./scripts/profile-proof-cpu.sh
 
-# Fast cached/static import check (skips cold Lean elaboration)
+# Fast cached/static import check + CI warm-cone preflight (skips cold Lean elaboration)
 ./scripts/profile-proof-cpu.sh --no-cpu
 
 # Profile touched .lean modules against another base ref with custom thresholds
@@ -296,7 +296,8 @@ Run `./scripts/profile-proof-cpu.sh` from the repository root (or pass explicit
   and exit `0` so variable host load never creates a flaky gate; non-zero exits
   are reserved for invalid CLI flags, invalid or inverted thresholds, or
   missing, symlinked, or out-of-scope file/module arguments (`2`) and missing
-  Git/toolchain or `scripts/ci-packages.sh` prerequisites, unresolvable
+  Git/toolchain or `scripts/ci-packages.sh` prerequisites, `scripts/ci-packages.sh`
+  dirty-cone or threshold preflight failures, unresolvable
   `--base` refs or merge-bases, dependency build failures, Lean elaboration
   errors, or CPU-mode unused-import inspection failures (`1`). This diagnostic
   is strictly local and advisory: it does not replace or relax
@@ -776,8 +777,8 @@ admit `scripts/tracked-files.sh` directly against Git before executing it,
 admits its child scripts before launching them. Before any shell or Lake consumer reads them,
 `scripts/tracked-files.sh` admits `lean/lake-manifest.json`, `lean/lean-toolchain`,
 `lean/lakefile.lean`, `lean/Bootstrap.lean`, the verified shell scripts (including
-`scripts/ci-packages.sh`, `scripts/verify-candidate.sh`, and
-`scripts/artifact-cache.sh`), `lean/ci-packages.pin`,
+`scripts/ci-packages.sh`, `scripts/verify-candidate.sh`,
+`scripts/artifact-cache.sh`, and `scripts/profile-proof-cpu.sh`), `lean/ci-packages.pin`,
 `lean/no-comments.pin`, `.no-comments.json`, and `comment-ratchet.json`. On both cache-stamp hits and misses, it validates every tracked source under
 `lean/` (and any present allowlisted local workspace package under `packages/`:
 `acorn-contracts-exec`, `acorn-contracts-verif`, `acorn-worlds`,
@@ -1671,7 +1672,8 @@ the required status check context named gate:
    confirming the SHA-256-verified `no-comments` and ShellCheck `0.11.0`
    binaries in `lean/.lake/packages`).
    On warm builds with at most 60 excluded modules in the restored
-   `acorn-main-base` dirty cone (read from the single source of truth
+   `acorn-main-base` exclusion set—dirty cone plus `NativeApp.Build` provenance
+   closure (threshold read from the single source of truth
    `./scripts/ci-packages.sh warm-single-stage-max-excluded`), it runs the
    complete `./scripts/verify.sh`
    directly within one unloosened 360-second process-group SIGKILL deadline (a
