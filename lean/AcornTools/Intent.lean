@@ -16,8 +16,7 @@ open Lean
 
 public def awaiting : List (Name × String) :=
   [(`AcornVerif.Intent.Decisions.hashDeliverable, "rbeauchamp/acorn#184"),
-    (`AcornVerif.Intent.Decisions.bigClass10Deliverable, "rbeauchamp/acorn#214"),
-    (`AcornVerif.Intent.Decisions.streamPostconditionDeliverable, "rbeauchamp/acorn#219")]
+    (`AcornVerif.Intent.Decisions.bigClass10Deliverable, "rbeauchamp/acorn#214")]
 
 def toolExempt (allExecutables : Bool := false) : List Name :=
   (AcornOwnership.executables.toList.filter fun (_, root) =>

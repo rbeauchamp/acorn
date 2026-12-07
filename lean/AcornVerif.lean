@@ -136,6 +136,7 @@ public import AcornVerif.Intent.StreamPostconditionBlindCompare
 public import AcornVerif.Intent.Frame2Implementation
 public import AcornVerif.Intent.WorldInterfaceImplementation
 public import AcornVerif.Intent.OneStreamImplementation
+public import AcornVerif.Intent.StreamPostconditionImplementation
 public import AcornVerif.V2.AgentV2SensitivityFloat
 public import AcornVerif.V2.AgentV2SensitivityTrunk
 public import AcornVerif.V2.AgentV2Sensitivity
@@ -168,4 +169,17 @@ public import AcornVerif.V2.AgentV2RegimeShiftFrame2PlanStep
 public import AcornVerif.V2.AgentV2RegimeShiftFrame2Plan
 public import AcornVerif.V2.AgentV2RegimeShiftFrame2Worlds
 public import AcornVerif.V2.AgentV2RegimeShiftFrame2
+public import AcornVerif.V2.AgentV2CapacityMemory
+public import AcornVerif.V2.AgentV2CapacityCampaignBound
+public import AcornVerif.V2.AgentV2CapacityCampaignLearners
+public import AcornVerif.V2.AgentV2CapacityCampaign
+public import AcornVerif.V2.AgentV2CapacityRegimeShiftPlanBase
+public import AcornVerif.V2.AgentV2CapacityRegimeShiftPlan
+public import AcornVerif.V2.AgentV2CapacityRegimeShiftHold
+public import AcornVerif.V2.AgentV2CapacityPerceivingStream
+public import AcornVerif.V2.AgentV2CapacityRegimeShiftStream
+public import AcornVerif.V2.AgentV2CapacityTenDoorSarsa
+public import AcornVerif.V2.AgentV2CapacityTenDoorPlanner
+public import AcornVerif.V2.AgentV2CapacityTenDoorCore
+public import AcornVerif.V2.AgentV2CapacityTenDoor
 public import AcornVerif.Targets.AgentV2Certificates

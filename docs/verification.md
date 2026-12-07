@@ -1339,25 +1339,21 @@ deliverables. Any other finding, an unreviewed awaiting-implementation declarati
 or altered reason, a listed awaiting name that is no declared deliverable or lacks
 its awaiting declaration, and a listed deliverable that gains an implementation
 each fail it, and the checks refuse a project that declares no
-deliverable. The awaiting list matches the three declared awaiting records in
+deliverable. The awaiting list matches the two declared awaiting records in
 `lean/AcornVerif/Intent/Implementations.lean`:
 `AcornVerif.Intent.Implementations.hashAwaiting` for the hash record's
 deliverable, whose implementation proof for `Rng.hash2` and `Rng.hash3`
 rbeauchamp/acorn#184 tracks (`AcornVerif.Intent.Required.hashRequired` proves O2
 before running via the synthetic witness `AcornVerif.Intent.Hash.o2Model` in
 `AcornVerif.Intent.Hash.hashes_o2Run`, which shows only that the record has a
-model and is not `Rng.hash2` or `Rng.hash3`),
+model and is not `Rng.hash2` or `Rng.hash3`), and
 `AcornVerif.Intent.Implementations.bigClass10Awaiting` for the deliverable of the
 confirmed 10%-small-share intent record of contract 2
 (`AcornVerif.Intent.Decisions.bigClass10Deliverable`), whose proof
-rbeauchamp/acorn#214 tracks, and
-`AcornVerif.Intent.Implementations.streamPostconditionAwaiting` for the
-deliverable of the confirmed Mode-B stream-reward postcondition intent record
-(`AcornVerif.Intent.Decisions.streamPostconditionDeliverable`), whose proof
-rbeauchamp/acorn#219 tracks; it was decided on the owner's
+rbeauchamp/acorn#214 tracks; it was decided on the owner's
 behalf by the agent supervising Acorn's research on 2026-11-03, since the intent-first method
 confirms a record before its implementation exists, and remains closed and
-reviewed in `lean/AcornTools/Intent.lean` until each proof lands. Four of the seven
+reviewed in `lean/AcornTools/Intent.lean` until each proof lands. Five of the seven
 declared deliverables are now implemented directly on executing definitions:
 - `AcornVerif.Intent.Decisions.dayDeliverable`, discharged by
   `AcornVerif.Intent.Implementations.dayImplementation` recording executing
@@ -1402,6 +1398,44 @@ declared deliverables are now implemented directly on executing definitions:
   witness `oneStreamWorld`, while V2 `ExperienceConsumption.OnceOnlyNoReplay` remains an
   open Obligation 7 item and Wire Protocol v1.0 carries no live save/resume opcode yet,
   so resumption is proved directly on `encodeState`/`decodeState`).
+- `AcornVerif.Intent.Decisions.streamPostconditionDeliverable` (Mode-B stream-reward
+  postcondition, rbeauchamp/acorn#219, checked by
+  `AcornVerif.Intent.Required.streamPostconditionRequired`), discharged on executing
+  `Acorn.V2.Agent.v2WireFactory` by
+  `AcornVerif.Intent.Implementations.streamPostconditionImplementation` through
+  `AcornVerif.Intent.Implementations.streamPostconditionView`
+  (`AcornVerif.Intent.StreamPostconditionImplementation.wireFactoryStreamPerceivingView`,
+  backed by `v2WireFactory_meets_streamPerceivingView`,
+  `streamPostconditionView_refutes_const`, `streamPostconditionView_no_const_impl`,
+  `streamPostconditionView_nonConstant`, `v2WireFactory_perceivingStream_total`,
+  `perceivingStreamTrial_frozen_beats_keepsNothing`,
+  `v2WireFactory_perceivingStream_nonVacuous_keepsSolving`, and
+  `v2WireFactory_perceivingStream_nonVacuous_learnsAgain`), alongside companion Mode-B
+  stream certificates `wireFactoryStreamRegimeShiftView` (`regimeShiftStreamTrial`,
+  `v2WireFactory_regimeShift_meets_streamPostcondition`) and `wireFactoryStreamTenDoorView`
+  (`tenDoorStreamTrial`, `v2WireFactory_tenDoor_meets_streamPostcondition`,
+  `v2WireFactory_tenDoor_meets_bigClass10`) and M2 capacity-rung theorems
+  (`v2WireFactory_tenDoor_beyondCapacity_unsolved`,
+  `v2WireFactory_tenDoor_beyondCapacity_solved_bound`, `tenDoor_capacityDependent`,
+  `v2ResourceBudget_admitted_scaling`, `tenDoor_stationaryBigCampaign`,
+  `codeDoors_bigScalingFamily`, and `codeDoors_frozen_beats_experienceFree`;
+  scope boundaries: first, `perceivingStreamTrial` discharges #219 over 8 counted
+  members at fixed seed 0 with `.threeRivals` strict four-way separation
+  (`-96 < -96 + 1/16 < 24 < 24 + 1/16`), post-information cutoff `stopStep = 3`
+  (`perceivingFrozenWitness`), Fork S1 Option C reward-goal matching, and non-vacuous
+  retention and re-learning, not yet `bigClass10` or a high-probability seed distribution;
+  second, `tenDoorStreamTrial` and `regimeShiftStreamTrial` are companion certificates
+  rather than the #219 `ImplementationVia` view; third, on #276, executing `v2WireFactory`
+  satisfies the beyond-capacity pigeonhole bounds, `tenDoor_capacityDependent`, `bigClass10`
+  small share, and `v2ResourceBudget_admitted_scaling`, while the ~10^6-step cross-slot
+  continual learners (`twoSlotLearner` on `tenDoor_stationaryBigCampaign` and uniform
+  1-bit `parityLearner` on `codeDoors_bigScalingFamily`) witness budget-admitted continuing
+  classes rather than proving `v2WireFactory` itself solves ~10^6-step cross-slot continual
+  campaigns, so #276 stays open and #214 stays awaiting; and fourth, the static-bits budget
+  (80) of `v2ResourceBudget` measures prefix-free codeword length inside
+  `tenDoorCapacityArch` rather than compiled binary size, and
+  `codeDoors_frozen_beats_experienceFree` proves `FreezesOnClass` at `w + 1` without
+  claiming `oneSlotLearner` fits in 3 static bits).
 All five non-pilot contracts—Contracts 1, 2 (`bigClass10`), 3, the Mode-B postcondition (`streamPostcondition`), and Frame 2—compare against their
 committed blind records in both directions in `lean/AcornVerif/Intent/Required.lean`, while the two earlier pilot records
 (`AcornVerif.Intent.Required.dayRequired` and `AcornVerif.Intent.Required.hashRequired`)
@@ -1409,15 +1443,17 @@ use concrete-case comparisons because the pilot predated committed blind records
 Under strict execution mode (`strict := true`), keeping `AcornVerif` model records out
 of executing modules and leaving `lean/AcornVerif/Intent/OwnersLog.lean` untouched,
 `lean/AcornVerif/Intent/Executions.lean` binds `acorn-core` to `dayDeliverable`,
-`hashDeliverable`, `bigClass10Deliverable`, and `streamPostconditionDeliverable`,
+`hashDeliverable`, and `bigClass10Deliverable`,
 `world-native` to `dayDeliverable` and `hashDeliverable`, and `wire-agent` to
-`frame2Deliverable`, `worldInterfaceDeliverable`, and `oneStreamDeliverable`
+`frame2Deliverable`, `worldInterfaceDeliverable`, `oneStreamDeliverable`, and
+`streamPostconditionDeliverable`
 (`AcornVerif.Intent.Executions.wireAgentRunsFrame2`,
-`AcornVerif.Intent.Executions.wireAgentRunsWorldInterface`, and
-`AcornVerif.Intent.Executions.wireAgentRunsOneStream`), so the strict
+`AcornVerif.Intent.Executions.wireAgentRunsWorldInterface`,
+`AcornVerif.Intent.Executions.wireAgentRunsOneStream`, and
+`AcornVerif.Intent.Executions.wireAgentRunsStreamPostcondition`), so the strict
 execution check verifies compiled-IR reachability of `Acorn.Host.World.dayPhase`
 from `main` in both `acorn-core` and `world-native` and of `Acorn.V2.Agent.v2WireFactory`
-from `main` in `wire-agent` across all three V2 deliverables, while the remaining selected
+from `main` in `wire-agent` across all four V2 deliverables, while the remaining selected
 executables—15 of the 18 non-deferred executables in hot `./scripts/gate.sh` (the
 eight non-deferred gate tools derived via `AcornModuleInventory.isToolingModule`
 plus seven reviewed non-deliverable core drivers) and 19 of all 22 Lake
@@ -1428,9 +1464,10 @@ and `microduck-host`)—are explicitly listed in the closed exemption allowlist 
 those of the package, and that `AcornVerif.Intent.Implementations.dayView`,
 `AcornVerif.Intent.Implementations.frame2View`,
 `AcornVerif.Intent.WorldInterfaceImplementation.worldInterfaceView`,
-`AcornVerif.Intent.OneStreamImplementation.oneStreamView`, and the
+`AcornVerif.Intent.OneStreamImplementation.oneStreamView`,
+`AcornVerif.Intent.Implementations.streamPostconditionView`, and the
 compiler faithfully reflect executing behaviour, are trusted; implementation
-correspondence and compiled-IR reachability for the three awaiting deliverables
+correspondence and compiled-IR reachability for the two awaiting deliverables
 remain unchecked until their proofs land. Each check runs under a
 `2,000,000` heartbeat budget in Lean's unit
 of a thousand (ten times Lean's `200,000` per-declaration default) because

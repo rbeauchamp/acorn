@@ -1223,8 +1223,14 @@ owner confirmed it on 2026-11-20; the owner-confirmed Mode B stream-reward compa
 `lean/AcornVerif/Intent/OwnersLog.lean` with same-provider blind comparison and confirmation file
 `lean/AcornVerif/Intent/StreamPostcondition.md`) now exists in
 [`StreamPostcondition`](../lean/AcornVerif/Intent/StreamPostcondition.lean) and
-[`MissionTheorem`](../lean/AcornVerif/Intent/MissionTheorem.lean) while executing-code proofs
-for Rung 2+ remain open
+[`MissionTheorem`](../lean/AcornVerif/Intent/MissionTheorem.lean); executing
+`Acorn.V2.Agent.v2WireFactory` now discharges `streamPostconditionDeliverable`
+([#219](https://github.com/rbeauchamp/acorn/issues/219)) via
+`AcornVerif.Intent.Implementations.streamPostconditionImplementation` and
+`AcornVerif.Intent.Executions.wireAgentRunsStreamPostcondition` on `perceivingStreamTrial`
+(8 counted members at fixed seed 0, `.threeRivals`, `stopStep = 3`), while full executing-agent
+cross-slot capacity-rung `ModeBMission` proofs remain open under
+[#276](https://github.com/rbeauchamp/acorn/issues/276)
 ([mission contract, obligations 22 and 28](mission-contract.md#open-obligations)). Where this
 section says that an agent meets the statement, the Mode A Lean statement `Mission` is meant.
 A **rung** is the subject: a class of
@@ -1244,7 +1250,7 @@ separate truthfulness proof (discharged for executing `Acorn.V2.Agent.v2WireFact
 `AcornVerif.Intent.Implementations.oneStreamImplementation` under
 [#215](https://github.com/rbeauchamp/acorn/issues/215), with remaining scope boundaries in
 [mission contract](mission-contract.md#the-mission-contract)); (3) a rung's run is contract 1's faithful run by construction, proving
-nothing about a host loop; (4) its contract-2 field (`Mission.big : bigClass.Meets r.toTrial`) checks only the five clauses of `AcornVerif.Intent.BigClass.bigClass` (`goalsReachable`, `goalsConcealed`, `frozenShareSmall` asking only `k < counted.length`, `successShows`, and `attemptsRecur`) with no capacity condition (d) and no small-share threshold beyond fewer than all—so `Mission` does not establish that the class is a big class as contract 2 defines one—and only the legacy `bigClass` and Mode-A `postcondition`/`boundedPostcondition` records lack blind second readings or confirmation files (the confirmed replacements `bigClass10` / `BigClass.md` and `streamPostcondition` / `StreamPostcondition.md` completed same-provider blind readings and `OwnersLog.lean` confirmations on 2026-12-05 under [#286](https://github.com/rbeauchamp/acorn/issues/286), while `#286` criterion 5's cross-provider reading and executing-code implementation proofs remain open under [#214](https://github.com/rbeauchamp/acorn/issues/214) and [#219](https://github.com/rbeauchamp/acorn/issues/219)); and (5) its postcondition clause is the
+nothing about a host loop; (4) its contract-2 field (`Mission.big : bigClass.Meets r.toTrial`) checks only the five clauses of `AcornVerif.Intent.BigClass.bigClass` (`goalsReachable`, `goalsConcealed`, `frozenShareSmall` asking only `k < counted.length`, `successShows`, and `attemptsRecur`) with no capacity condition (d) and no small-share threshold beyond fewer than all—so `Mission` does not establish that the class is a big class as contract 2 defines one—and only the legacy `bigClass` and Mode-A `postcondition`/`boundedPostcondition` records lack blind second readings or confirmation files (the confirmed replacements `bigClass10` / `BigClass.md` and `streamPostcondition` / `StreamPostcondition.md` completed same-provider blind readings and `OwnersLog.lean` confirmations on 2026-12-05 under [#286](https://github.com/rbeauchamp/acorn/issues/286), and `streamPostconditionDeliverable` is now discharged on executing `Acorn.V2.Agent.v2WireFactory` under [#219](https://github.com/rbeauchamp/acorn/issues/219), while `#286` criterion 5's cross-provider reading and executing-code implementation proofs for `bigClass10Deliverable` remain open under [#214](https://github.com/rbeauchamp/acorn/issues/214)); and (5) its postcondition clause is the
 2026-11-03 single-attempt comparison (`AcornVerif.Intent.Postcondition.earnsMoreInTime`) with
 2026-11-17 horizon and lapses rather than the 2026-11-20 total-stream three-comparator promise
 ([obligation 22](mission-contract.md#open-obligations)). The four Contract 3 premises in

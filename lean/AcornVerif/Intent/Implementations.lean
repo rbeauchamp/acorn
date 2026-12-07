@@ -4,6 +4,7 @@ public import AcornVerif.Intent.Decisions
 public import AcornVerif.Intent.DayCycleWorld
 public import AcornVerif.Intent.WorldInterfaceImplementation
 public import AcornVerif.Intent.OneStreamImplementation
+public import AcornVerif.Intent.StreamPostconditionImplementation
 public import AcornVerif.V2.AgentV2Frame2Bridge
 
 @[expose] public section
@@ -48,10 +49,6 @@ def hashAwaiting : AwaitingImplementation hashDeliverable where
 
 def bigClass10Awaiting : AwaitingImplementation bigClass10Deliverable where
   reason := "rbeauchamp/acorn#214"
-  stated := by decide
-
-def streamPostconditionAwaiting : AwaitingImplementation streamPostconditionDeliverable where
-  reason := "rbeauchamp/acorn#219"
   stated := by decide
 
 abbrev WireFactoryFn : Type :=
@@ -153,5 +150,32 @@ theorem oneStreamView_nonConstant_fakePlanDecrement :
         OneStreamImplementation.fakePlanDecrementV2WireFactory ≠
       OneStreamImplementation.oneStreamView oneStreamImplementation.subject :=
   oneStreamImplementation.nonConstant_of_refuted oneStreamView_refutes_fakePlanDecrement
+
+def streamPostconditionView (factory : WireFactoryFn) :
+    AcornVerif.Intent.StreamPostcondition.StreamTrial :=
+  StreamPostconditionImplementation.wireFactoryStreamPerceivingView
+    Acorn.V2.Agent.WireState factory
+
+def streamPostconditionImplementation :
+    ImplementationVia streamPostconditionDeliverable streamPostconditionView where
+  subject := Acorn.V2.Agent.v2WireFactory
+  meets := StreamPostconditionImplementation.v2WireFactory_meets_streamPerceivingView
+
+theorem streamPostconditionView_refutes_const :
+    ¬ streamPostconditionDeliverable.record.Meets
+      (streamPostconditionView constV2WireFactory) :=
+  StreamPostconditionImplementation.wireFactoryStreamPerceivingView_refutes_const
+    (fun w seed => Acorn.V2.Agent.State.initial (Acorn.V2.Agent.AgentConfig.forWire w) seed)
+    Acorn.V2.Agent.v2WireFactory.envelope
+
+theorem streamPostconditionView_no_const_impl :
+    ¬ ∃ v : ImplementationVia streamPostconditionDeliverable streamPostconditionView,
+      @Eq WireFactoryFn v.subject constV2WireFactory :=
+  ImplementationVia.refutes streamPostconditionView_refutes_const
+
+theorem streamPostconditionView_nonConstant :
+    streamPostconditionView constV2WireFactory ≠
+      streamPostconditionView streamPostconditionImplementation.subject :=
+  streamPostconditionImplementation.nonConstant_of_refuted streamPostconditionView_refutes_const
 
 end AcornVerif.Intent.Implementations
