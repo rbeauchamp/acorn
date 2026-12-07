@@ -57,15 +57,20 @@ theorem small_of_key {word : Binary32} (finite : word.Finite) (lower : minusFour
 
 theorem small_between {word lower upper : Binary32} (finite : word.Finite) (hl : Small lower)
     (hu : Small upper) (lo : numerical32 lower ≤ numerical32 word)
-    (hi : numerical32 word ≤ numerical32 upper) : Small word := by
-  refine ⟨finite, abs_le.mpr ⟨?_, ?_⟩⟩
-  · linarith [(abs_le.mp hl.2).1]
-  · linarith [(abs_le.mp hu.2).2]
+    (hi : numerical32 word ≤ numerical32 upper) : Small word :=
+  ⟨finite, abs_le.mpr ⟨le_trans (abs_le.mp hl.2).1 lo, le_trans hi (abs_le.mp hu.2).2⟩⟩
 
 theorem zero_value : numerical32 Binary32.zero = 0 := rfl
 
+private theorem q_consts :
+    (0 : ℚ) ≤ 4 ∧ (-4 : ℚ) ≤ 0 ∧ (-4 : ℚ) ≤ -1 ∧ (1 : ℚ) ≤ 4 ∧
+      (4 : ℚ) + 4 ≤ 512 ∧ (4 : ℚ) + 4 ≤ 8589934592 ∧ (4 : ℚ) * 4 ≤ 512 ∧
+      (8388608 : ℚ) = (2 : ℚ) ^ (23 : Int) ∧ (0 : ℚ) < 8388608 ∧ (0 : ℚ) ≤ 8388608 ∧
+      (2 : ℚ) ^ (2 : Int) ≤ 4 := by
+  norm_num
+
 theorem small_zero : Small Binary32.zero :=
-  ⟨by decide, by rw [zero_value]; norm_num⟩
+  ⟨by decide, by rw [zero_value, abs_zero]; exact q_consts.1⟩
 
 theorem rounded_unique {source first second : ℚ} (left : Rounded source first)
     (right : Rounded source second) : first = second :=
@@ -74,23 +79,21 @@ theorem rounded_unique {source first second : ℚ} (left : Rounded source first)
 theorem add_small {left right : Binary32} (hl : Small left) (hr : Small right) :
     (left.add right).Finite ∧
       Rounded (numerical32 left + numerical32 right) (numerical32 (left.add right)) :=
-  binary32_rounded_add left right hl.1 hr.1 (by
-    have := abs_add_le (numerical32 left) (numerical32 right)
-    linarith [hl.2, hr.2])
+  binary32_rounded_add left right hl.1 hr.1
+    ((abs_add_le _ _).trans ((add_le_add hl.2 hr.2).trans q_consts.2.2.2.2.2.1))
 
 theorem mul_small {left right : Binary32} (hl : Small left) (hr : Small right) :
     (left.mul right).Finite ∧
       Rounded (numerical32 left * numerical32 right) (numerical32 (left.mul right)) :=
   binary32_rounded_mul left right hl.1 hr.1 (by
     rw [abs_mul]
-    exact (mul_le_mul hl.2 hr.2 (abs_nonneg _) (by norm_num)).trans (by norm_num))
+    exact (mul_le_mul hl.2 hr.2 (abs_nonneg _) q_consts.1).trans q_consts.2.2.2.2.2.2.1)
 
 theorem sub_small {left right : Binary32} (hl : Small left) (hr : Small right) :
     (left.sub right).Finite ∧
       Rounded (numerical32 left - numerical32 right) (numerical32 (left.sub right)) :=
-  binary32_rounded_sub left right hl.1 hr.1 (by
-    have := abs_sub (numerical32 left) (numerical32 right)
-    linarith [hl.2, hr.2])
+  binary32_rounded_sub left right hl.1 hr.1
+    ((abs_sub _ _).trans ((add_le_add hl.2 hr.2).trans q_consts.2.2.2.2.1))
 
 theorem exact_word {word : Binary32} (finite : word.Finite) :
     Rounded (numerical32 word) (numerical32 word) :=
@@ -99,12 +102,12 @@ theorem exact_word {word : Binary32} (finite : word.Finite) :
 theorem add_mono {a b c d : Binary32} (ha : Small a) (hb : Small b) (hc : Small c)
     (hd : Small d) (ac : numerical32 a ≤ numerical32 c) (bd : numerical32 b ≤ numerical32 d) :
     numerical32 (a.add b) ≤ numerical32 (c.add d) :=
-  (add_small ha hb).2.mono (add_small hc hd).2 (by linarith)
+  (add_small ha hb).2.mono (add_small hc hd).2 (add_le_add ac bd)
 
 theorem sub_mono {a b c d : Binary32} (ha : Small a) (hb : Small b) (hc : Small c)
     (hd : Small d) (ac : numerical32 a ≤ numerical32 c) (db : numerical32 d ≤ numerical32 b) :
     numerical32 (a.sub b) ≤ numerical32 (c.sub d) :=
-  (sub_small ha hb).2.mono (sub_small hc hd).2 (by linarith)
+  (sub_small ha hb).2.mono (sub_small hc hd).2 (sub_le_sub ac db)
 
 theorem mul_mono {a b c d : Binary32} (ha : Small a) (hb : Small b) (hc : Small c)
     (hd : Small d) (a0 : 0 ≤ numerical32 a) (b0 : 0 ≤ numerical32 b)
@@ -130,11 +133,19 @@ theorem mul_le_self {a b : Binary32} (ha : Small a) (hb : Small b) (a0 : 0 ≤ n
 
 theorem le_add_right {a b : Binary32} (ha : Small a) (hb : Small b) (b0 : 0 ≤ numerical32 b) :
     numerical32 a ≤ numerical32 (a.add b) :=
-  (exact_word ha.1).mono (add_small ha hb).2 (by linarith)
+  (exact_word ha.1).mono (add_small ha hb).2 (le_add_of_nonneg_right b0)
 
 theorem le_add_left {a b : Binary32} (ha : Small a) (hb : Small b) (a0 : 0 ≤ numerical32 a) :
     numerical32 b ≤ numerical32 (a.add b) :=
-  (exact_word hb.1).mono (add_small ha hb).2 (by linarith)
+  (exact_word hb.1).mono (add_small ha hb).2 (le_add_of_nonneg_left a0)
+
+private theorem small_of_unit {word : Binary32} (finite : word.Finite)
+    (lo : 0 ≤ numerical32 word) (hi : numerical32 word ≤ 1) : Small word :=
+  ⟨finite, abs_le.mpr ⟨le_trans q_consts.2.1 lo, le_trans hi q_consts.2.2.2.1⟩⟩
+
+private theorem small_of_abs_le_one {word : Binary32} (finite : word.Finite)
+    (lo : -1 ≤ numerical32 word) (hi : numerical32 word ≤ 1) : Small word :=
+  ⟨finite, abs_le.mpr ⟨le_trans q_consts.2.2.1 lo, le_trans hi q_consts.2.2.2.1⟩⟩
 
 end Words
 
@@ -232,47 +243,51 @@ theorem first_go_slots (Pre Post Out : FeatIdx dimension → Slot → Prop)
       NumericState.learnFirstLoopGoCosted.induct cfg delta vDelta decay with
   | case1 state work pos valid idx next equation ih =>
     dsimp only [idx] at equation ih
-    have here := visit state work[pos] sameRails (todo pos valid le_rfl)
+    have here := visit state (work[pos]'valid) sameRails (todo pos valid le_rfl)
     rw [equation] at here
     have pruned := here.1 rfl
-    have distinct : ∀ (i : Nat) (inside : i < work.size), i ≠ pos → work[pos] ≠ work[i] := by
+    have distinct : ∀ (i : Nat) (inside : i < work.size),
+        i ≠ pos → work[pos]'valid ≠ work[i]'inside := by
       intro i inside different same
       exact different ((array_nodup_iff work).mp unique pos i valid inside same).symm
-    have keep : ∀ other, work[pos] ≠ other →
-        slotOf (next.clearFeatureRegisters work[pos]) other = slotOf state other := by
+    have keep : ∀ other, work[pos]'valid ≠ other →
+        slotOf (next.clearFeatureRegisters (work[pos]'valid)) other = slotOf state other := by
       intro other different
       rw [slotOf_clear_other next _ _ different]
-      have first := slotOf_first_other state work[pos] other different delta vDelta decay
+      have first := slotOf_first_other state (work[pos]'valid) other different delta vDelta decay
       rw [equation] at first
       exact first
     have nextRails : next.rails = state.rails := by
       have read := congrArg (fun result : NumericState cfg dimension × Bool => result.1.rails)
         equation
-      exact read.symm.trans (first_element_rails state work[pos] delta vDelta decay)
-    have result := ih (by rw [← sameRails, ← nextRails]; exact clear_rails next work[pos])
+      exact read.symm.trans (first_element_rails state (work[pos]'valid) delta vDelta decay)
+    have result := ih (by rw [← sameRails, ← nextRails]; exact clear_rails next (work[pos]'valid))
       (swap_remove_nodup work pos valid unique)
       (by
         intro i inside before
-        have original : i < work.size := by rw [swap_remove_size] at inside; omega
-        have untouched : (swapRemove work pos valid)[i] = work[i] := by
-          rw [swap_remove_get, ite_eq_right (show pos ≠ i by omega)]
-        rw [untouched, keep _ (distinct i original (by omega))]
+        have original : i < work.size := Nat.lt_trans before valid
+        have untouched : (swapRemove work pos valid)[i]'inside = work[i]'original := by
+          rw [swap_remove_get, ite_eq_right (Nat.ne_of_gt before)]
+        rw [untouched, keep _ (distinct i original (Nat.ne_of_lt before))]
         exact done i original before)
       (by
         intro i inside after
         have bound : i < work.size - 1 := by rw [swap_remove_size] at inside; exact inside
         rw [swap_remove_get]
         split
-        · have last : work.size - 1 < work.size := by omega
-          rw [keep _ (distinct _ last (by omega))]
-          exact todo _ last (by omega)
+        · rename_i atPos
+          have last : work.size - 1 < work.size :=
+            Nat.sub_lt (Nat.lt_of_le_of_lt (Nat.zero_le _) valid) Nat.one_pos
+          have posLtLast : pos < work.size - 1 := atPos ▸ bound
+          rw [keep _ (distinct _ last (Nat.ne_of_gt posLtLast))]
+          exact todo _ last (Nat.le_of_lt posLtLast)
         · rename_i different
-          have original : i < work.size := by omega
-          rw [keep _ (distinct i original (by omega))]
-          exact todo i original (by omega))
+          have original : i < work.size := Nat.lt_of_lt_of_le bound (Nat.sub_le _ _)
+          rw [keep _ (distinct i original (Ne.symm different))]
+          exact todo i original after)
       (by
         intro other absent
-        by_cases same : work[pos] = other
+        by_cases same : work[pos]'valid = other
         · subst other
           exact pruned
         · rw [keep other same]
@@ -283,21 +298,22 @@ theorem first_go_slots (Pre Post Out : FeatIdx dimension → Slot → Prop)
     simpa only [equation, ite_true] using result
   | case2 state work pos valid idx next prune equation noPrune ih =>
     dsimp only [idx] at equation ih
-    have here := visit state work[pos] sameRails (todo pos valid le_rfl)
+    have here := visit state (work[pos]'valid) sameRails (todo pos valid le_rfl)
     rw [equation] at here
     have kept := here.2 (Bool.eq_false_iff.mpr noPrune)
-    have distinct : ∀ (i : Nat) (inside : i < work.size), i ≠ pos → work[pos] ≠ work[i] := by
+    have distinct : ∀ (i : Nat) (inside : i < work.size),
+        i ≠ pos → work[pos]'valid ≠ work[i]'inside := by
       intro i inside different same
       exact different ((array_nodup_iff work).mp unique pos i valid inside same).symm
-    have keep : ∀ other, work[pos] ≠ other → slotOf next other = slotOf state other := by
+    have keep : ∀ other, work[pos]'valid ≠ other → slotOf next other = slotOf state other := by
       intro other different
-      have first := slotOf_first_other state work[pos] other different delta vDelta decay
+      have first := slotOf_first_other state (work[pos]'valid) other different delta vDelta decay
       rw [equation] at first
       exact first
     have nextRails : next.rails = state.rails := by
       have read := congrArg (fun result : NumericState cfg dimension × Bool => result.1.rails)
         equation
-      exact read.symm.trans (first_element_rails state work[pos] delta vDelta decay)
+      exact read.symm.trans (first_element_rails state (work[pos]'valid) delta vDelta decay)
     have result := ih (by rw [← sameRails, ← nextRails]) unique
       (by
         intro i inside before
@@ -305,14 +321,15 @@ theorem first_go_slots (Pre Post Out : FeatIdx dimension → Slot → Prop)
         · subst i
           exact kept
         · rw [keep _ (distinct i inside atPos)]
-          exact done i inside (by omega))
+          exact done i inside (Nat.lt_of_le_of_ne (Nat.le_of_lt_succ before) atPos))
       (by
         intro i inside after
-        rw [keep _ (distinct i inside (by omega))]
-        exact todo i inside (by omega))
+        have gtPos : pos < i := Nat.lt_of_succ_le after
+        rw [keep _ (distinct i inside (Nat.ne_of_gt gtPos))]
+        exact todo i inside (Nat.le_of_lt gtPos))
       (by
         intro other absent
-        have different : work[pos] ≠ other := by
+        have different : work[pos]'valid ≠ other := by
           intro same
           exact absent (same ▸ Array.getElem_mem valid)
         rw [keep other different]
@@ -324,8 +341,7 @@ theorem first_go_slots (Pre Post Out : FeatIdx dimension → Slot → Prop)
     refine ⟨sameRails, unique, ?_, ?_⟩
     · intro other member
       obtain ⟨i, inside, rfl⟩ := Array.mem_iff_getElem.mp member
-      change i < work.size at inside
-      exact done i inside (by omega)
+      exact done i inside (Nat.lt_of_lt_of_le inside (Nat.le_of_not_lt finished))
     · intro other absent
       exact outside other absent
 
@@ -557,7 +573,7 @@ theorem creditStep_dormant (controller : Controller cfg dimension actions)
     split
     · refine ⟨?_, by rw [NumericState.clearTransient_def]; exact first.2⟩
       rw [NumericState.clearTransient_def, TransientState.zero_def]
-      simp
+      exact Array.not_mem_empty _
     · exact first
   split
   · rename_i taken
@@ -657,60 +673,76 @@ theorem scale_one (criterion : Criterion) :
       stepWord := by
   cases criterion <;> decide +kernel
 
+private theorem decay_eq (criterion : Criterion) :
+    decayOf criterion = match criterion with
+      | .discounted => ⟨0x3f641893⟩
+      | .differential => ⟨0x3f666666⟩ := by
+  cases criterion <;> decide +kernel
+
 theorem fixed_point (criterion : Criterion) :
     (((traceBound criterion).mul (decayOf criterion)).add stepWord).key ≤
       (traceBound criterion).key := by
+  rw [decay_eq]
   cases criterion <;> decide +kernel
 
 theorem prune_below (criterion : Criterion) : pruneWord.key < (traceBound criterion).key := by
-  cases criterion <;> decide +kernel
+  cases criterion <;> decide
 
 theorem decay_words (criterion : Criterion) :
     (decayOf criterion).Finite ∧ 0 ≤ (decayOf criterion).key ∧
       (decayOf criterion).key ≤ Binary32.one.key := by
-  cases criterion <;> decide +kernel
+  rw [decay_eq]
+  cases criterion <;> decide
 
 theorem bound_words (criterion : Criterion) :
     (traceBound criterion).Finite ∧ 0 ≤ (traceBound criterion).key ∧
       (traceBound criterion).key ≤ Binary32.one.key := by
-  cases criterion <;> decide +kernel
+  cases criterion <;> decide
 
 private theorem rounded_error_relative {source result : ℚ} (h : Rounded source result)
     (hNonneg : 0 ≤ source) :
     |result - source| ≤ source / 8388608 + 1 / 2 ^ 150 := by
+  have hInv150 : (0 : ℚ) ≤ 1 / 2 ^ 150 :=
+    one_div_nonneg.mpr (pow_nonneg zero_le_two 150)
   rcases eq_or_lt_of_le hNonneg with rfl | hPos
-  · rw [rounded_unique h rounded_zero, sub_self, abs_zero]
-    positivity
+  · rw [rounded_unique h rounded_zero, sub_self, abs_zero, zero_div, zero_add]
+    exact hInv150
   · obtain ⟨m, e, rfl, rfl⟩ := h
     have hNumPos : 0 < ((m : ℚ) * 2 ^ e).num := Rat.num_pos.mpr hPos
     set p := ((m : ℚ) * 2 ^ e).num.toNat
     set q := ((m : ℚ) * 2 ^ e).den
+    have hpPos : p ≠ 0 := by omega
     have hqPos : 0 < q := Rat.den_pos _
+    have hqPosQ : (0 : ℚ) < q := Nat.cast_pos.mpr hqPos
     set L : Int := (Nat.log 2 p : Int) - (Nat.log 2 q : Int) + 1
     have hpLo : (2 : ℚ) ^ (Nat.log 2 p : Int) ≤ p := by
-      exact_mod_cast Nat.pow_log_le_self 2 (by omega)
+      rw [zpow_natCast]
+      exact_mod_cast Nat.pow_log_le_self 2 hpPos
     have hpHi : (p : ℚ) < (2 : ℚ) ^ ((Nat.log 2 p : Int) + 1) := by
+      rw [show (Nat.log 2 p : Int) + 1 = ((Nat.log 2 p + 1 : Nat) : Int) from rfl, zpow_natCast]
       exact_mod_cast Nat.lt_pow_succ_log_self (by decide) p
     have hqLo : (2 : ℚ) ^ (Nat.log 2 q : Int) ≤ q := by
-      exact_mod_cast Nat.pow_log_le_self 2 (by omega)
+      rw [zpow_natCast]
+      exact_mod_cast Nat.pow_log_le_self 2 (Nat.ne_of_gt hqPos)
     have hqHi : (q : ℚ) < (2 : ℚ) ^ ((Nat.log 2 q : Int) + 1) := by
+      rw [show (Nat.log 2 q : Int) + 1 = ((Nat.log 2 q + 1 : Nat) : Int) from rfl, zpow_natCast]
       exact_mod_cast Nat.lt_pow_succ_log_self (by decide) q
     have hVal : ((m : ℚ) * 2 ^ e) = (p : ℚ) / q := by
       have hn : (((m : ℚ) * 2 ^ e).num : ℚ) = p := by
-        exact_mod_cast (Int.toNat_of_nonneg (by omega : 0 ≤ ((m : ℚ) * 2 ^ e).num)).symm
+        exact_mod_cast (Int.toNat_of_nonneg (Int.le_of_lt hNumPos)).symm
       rw [← hn, Rat.num_div_den]
     have hBound : |(m : ℚ) * 2 ^ e| < (2 : ℚ) ^ L := by
-      rw [abs_of_pos hPos, hVal, div_lt_iff₀ (by exact_mod_cast hqPos)]
+      rw [abs_of_pos hPos, hVal, div_lt_iff₀ hqPosQ]
       calc (p : ℚ) < (2 : ℚ) ^ ((Nat.log 2 p : Int) + 1) := hpHi
         _ = (2 : ℚ) ^ L * (2 : ℚ) ^ (Nat.log 2 q : Int) := by
-          rw [← zpow_add₀ (by norm_num : (2 : ℚ) ≠ 0)]; congr 1; omega
-        _ ≤ (2 : ℚ) ^ L * q := mul_le_mul_of_nonneg_left hqLo (zpow_nonneg (by norm_num) _)
+          rw [← zpow_add₀ two_ne_zero]; congr 1; omega
+        _ ≤ (2 : ℚ) ^ L * q := mul_le_mul_of_nonneg_left hqLo (zpow_nonneg zero_le_two _)
     have hLo : (2 : ℚ) ^ (L - 2) < (m : ℚ) * 2 ^ e := by
-      rw [hVal, lt_div_iff₀ (by exact_mod_cast hqPos)]
+      rw [hVal, lt_div_iff₀ hqPosQ]
       calc (2 : ℚ) ^ (L - 2) * q < (2 : ℚ) ^ (L - 2) * (2 : ℚ) ^ ((Nat.log 2 q : Int) + 1) :=
-          mul_lt_mul_of_pos_left hqHi (zpow_pos (by norm_num) _)
+          mul_lt_mul_of_pos_left hqHi (zpow_pos zero_lt_two _)
         _ = (2 : ℚ) ^ (Nat.log 2 p : Int) := by
-          rw [← zpow_add₀ (by norm_num : (2 : ℚ) ≠ 0)]; congr 1; omega
+          rw [← zpow_add₀ two_ne_zero]; congr 1; omega
         _ ≤ p := hpLo
     have hErr := (AcornVerif.CurrentPrediction.model_signed_round_value_strict
       Float.Model.Format.binary32 m e .positive L hBound).2
@@ -719,20 +751,24 @@ private theorem rounded_error_relative {source result : ℚ} (h : Rounded source
     rcases le_total (-149 : Int) (L - 24) with hNorm | hSub
     · rw [max_eq_left hNorm]
       have hDiv : (2 : ℚ) ^ (L - 24) / 2 = (2 : ℚ) ^ (L - 2) / 8388608 := by
-        have h24 : (8388608 : ℚ) = (2 : ℚ) ^ (23 : Int) := by norm_num
-        rw [h24, div_eq_mul_inv, div_eq_mul_inv, ← zpow_neg,
-          ← zpow_add₀ (by norm_num : (2 : ℚ) ≠ 0)]
-        have h1 : (2 : ℚ) ^ (L - 24) * 2⁻¹ = (2 : ℚ) ^ (L - 25) := by
-          rw [← zpow_neg_one, ← zpow_add₀ (by norm_num : (2 : ℚ) ≠ 0)]; congr 1; omega
-        rw [h1]; congr 1; omega
+        rw [q_consts.2.2.2.2.2.2.2.1, div_eq_mul_inv, div_eq_mul_inv, ← zpow_neg_one, ← zpow_neg,
+          ← zpow_add₀ two_ne_zero, ← zpow_add₀ two_ne_zero]
+        congr 1; omega
       rw [hDiv]
-      have : (2 : ℚ) ^ (L - 2) / 8388608 < (m : ℚ) * 2 ^ e / 8388608 :=
-        div_lt_div_of_pos_right hLo (by norm_num)
-      linarith [show (0 : ℚ) ≤ 1 / 2 ^ 150 by positivity]
+      have hLt : (2 : ℚ) ^ (L - 2) / 8388608 < (m : ℚ) * 2 ^ e / 8388608 :=
+        div_lt_div_of_pos_right hLo q_consts.2.2.2.2.2.2.2.2.1
+      exact le_add_of_le_of_nonneg hLt.le hInv150
     · rw [max_eq_right hSub]
-      have h150 : (2 : ℚ) ^ (-149 : Int) / 2 = 1 / 2 ^ 150 := by norm_num
+      have h150 : (2 : ℚ) ^ (-149 : Int) / 2 = 1 / 2 ^ 150 := by
+        rw [div_eq_mul_inv, ← zpow_neg_one, ← zpow_add₀ two_ne_zero,
+          show (-149 : Int) + -1 = -(150 : Nat) from rfl, zpow_neg, zpow_natCast, one_div]
       rw [h150]
-      linarith [div_nonneg hNonneg (by norm_num : (0 : ℚ) ≤ 8388608)]
+      exact le_add_of_nonneg_left (div_nonneg hNonneg q_consts.2.2.2.2.2.2.2.2.2.1)
+
+private theorem geo_step {r c : ℚ} (hr1 : r < 1) : r * (c / (1 - r)) + c = c / (1 - r) := by
+  have hne : (1 : ℚ) - r ≠ 0 := sub_ne_zero.mpr hr1.ne'
+  refine (eq_div_iff hne).mpr ?_
+  rw [add_mul, mul_assoc, div_mul_cancel₀ _ hne, mul_sub, mul_one, mul_comm r c, add_sub_cancel]
 
 private theorem mul_chain_facts {d : Binary32} {f : Nat → Binary32}
     (hf0 : Small (f 0)) (h0 : 0 ≤ numerical32 (f 0))
@@ -756,9 +792,9 @@ private theorem mul_chain_upper {d : Binary32} {f : Nat → Binary32} {r : ℚ}
     numerical32 (f n) ≤ r ^ n * numerical32 (f 0) + (1 / 2 ^ 150) / (1 - r) := by
   induction n with
   | zero =>
-    simp only [pow_zero, one_mul]
-    have : 0 ≤ (1 / (2 : ℚ) ^ 150) / (1 - r) := div_nonneg (by positivity) (by linarith)
-    linarith
+    rw [pow_zero, one_mul]
+    exact le_add_of_nonneg_right
+      (div_nonneg (one_div_nonneg.mpr (pow_nonneg zero_le_two 150)) (sub_pos.mpr hr1).le)
   | succ n ih =>
     have fn := mul_chain_facts hf0 h0 hd hd0 hd1 hStep n
     rw [hStep n]
@@ -766,20 +802,20 @@ private theorem mul_chain_upper {d : Binary32} {f : Nat → Binary32} {r : ℚ}
       (mul_nonneg fn.2 hd0))).2
     have hOne : numerical32 ((f n).mul d) ≤ r * numerical32 (f n) + 1 / 2 ^ 150 := by
       have hMul : numerical32 (f n) * (numerical32 d * (1 + 1 / 8388608)) ≤
-          numerical32 (f n) * r := mul_le_mul_of_nonneg_left hr fn.2
-      linarith
-    have hScale := mul_le_mul_of_nonneg_left ih hr0
-    have hGeo : r * ((1 / (2 : ℚ) ^ 150) / (1 - r)) + 1 / 2 ^ 150 =
-        (1 / (2 : ℚ) ^ 150) / (1 - r) := by
-      have hne : (1 : ℚ) - r ≠ 0 := by linarith
-      field_simp [hne]
-      ring
-    calc numerical32 ((f n).mul d)
-        ≤ r * numerical32 (f n) + 1 / 2 ^ 150 := hOne
-      _ ≤ r * (r ^ n * numerical32 (f 0) + (1 / 2 ^ 150) / (1 - r)) + 1 / 2 ^ 150 := by linarith
-      _ = r ^ (n + 1) * numerical32 (f 0) +
-            (r * ((1 / 2 ^ 150) / (1 - r)) + 1 / 2 ^ 150) := by ring
-      _ = _ := by rw [hGeo]
+          r * numerical32 (f n) := by
+        rw [mul_comm r]
+        exact mul_le_mul_of_nonneg_left hr fn.2
+      have hEq : numerical32 (f n) * numerical32 d + numerical32 (f n) * numerical32 d / 8388608 =
+          numerical32 (f n) * (numerical32 d * (1 + 1 / 8388608)) := by
+        rw [mul_add, mul_one, mul_add, ← mul_assoc, mul_one_div]
+      have hSub := sub_le_iff_le_add'.mp hErr
+      rw [← add_assoc, hEq] at hSub
+      exact hSub.trans (add_le_add hMul le_rfl)
+    have hScale := add_le_add (mul_le_mul_of_nonneg_left ih hr0) (le_refl (1 / (2 : ℚ) ^ 150))
+    have hRearr : r * (r ^ n * numerical32 (f 0) + (1 / (2 : ℚ) ^ 150) / (1 - r)) + 1 / 2 ^ 150 =
+        r ^ (n + 1) * numerical32 (f 0) + (1 / 2 ^ 150) / (1 - r) := by
+      rw [mul_add, ← mul_assoc, ← pow_succ', add_assoc, geo_step hr1]
+    exact hOne.trans (hScale.trans hRearr.le)
 
 private theorem mul_chain_lower {d : Binary32} {f : Nat → Binary32} {r : ℚ}
     (hf0 : Small (f 0)) (h0 : 0 ≤ numerical32 (f 0))
@@ -789,53 +825,57 @@ private theorem mul_chain_lower {d : Binary32} {f : Nat → Binary32} {r : ℚ}
     r ^ n * numerical32 (f 0) - (1 / 2 ^ 150) / (1 - r) ≤ numerical32 (f n) := by
   induction n with
   | zero =>
-    simp only [pow_zero, one_mul]
-    have : 0 ≤ (1 / (2 : ℚ) ^ 150) / (1 - r) := div_nonneg (by positivity) (by linarith)
-    linarith
+    rw [pow_zero, one_mul]
+    exact sub_le_self _
+      (div_nonneg (one_div_nonneg.mpr (pow_nonneg zero_le_two 150)) (sub_pos.mpr hr1).le)
   | succ n ih =>
     have fn := mul_chain_facts hf0 h0 hd hd0 hd1 hStep n
     rw [hStep n]
     have hErr := (abs_le.mp (rounded_error_relative (mul_small fn.1 hd).2
       (mul_nonneg fn.2 hd0))).1
     have hOne : r * numerical32 (f n) - 1 / 2 ^ 150 ≤ numerical32 ((f n).mul d) := by
-      have hMul : numerical32 (f n) * r ≤
-          numerical32 (f n) * (numerical32 d * (1 - 1 / 8388608)) :=
-        mul_le_mul_of_nonneg_left hr fn.2
-      linarith
-    have hScale := mul_le_mul_of_nonneg_left ih hr0
-    have hGeo : r * ((1 / (2 : ℚ) ^ 150) / (1 - r)) + 1 / 2 ^ 150 =
-        (1 / (2 : ℚ) ^ 150) / (1 - r) := by
-      have hne : (1 : ℚ) - r ≠ 0 := by linarith
-      field_simp [hne]
-      ring
-    calc r ^ (n + 1) * numerical32 (f 0) - (1 / 2 ^ 150) / (1 - r)
-        = r ^ (n + 1) * numerical32 (f 0) -
-            (r * ((1 / 2 ^ 150) / (1 - r)) + 1 / 2 ^ 150) := by rw [hGeo]
-      _ = r * (r ^ n * numerical32 (f 0) - (1 / 2 ^ 150) / (1 - r)) - 1 / 2 ^ 150 := by ring
-      _ ≤ r * numerical32 (f n) - 1 / 2 ^ 150 := by linarith
-      _ ≤ numerical32 ((f n).mul d) := hOne
+      have hMul : r * numerical32 (f n) ≤
+          numerical32 (f n) * (numerical32 d * (1 - 1 / 8388608)) := by
+        rw [mul_comm r]
+        exact mul_le_mul_of_nonneg_left hr fn.2
+      have hEq : numerical32 (f n) * numerical32 d - numerical32 (f n) * numerical32 d / 8388608 =
+          numerical32 (f n) * (numerical32 d * (1 - 1 / 8388608)) := by
+        rw [mul_sub, mul_one, mul_sub, ← mul_assoc, mul_one_div]
+      have hSub : numerical32 (f n) * numerical32 d -
+          (numerical32 (f n) * numerical32 d / 8388608 + 1 / 2 ^ 150) ≤
+          numerical32 ((f n).mul d) := by
+        rw [sub_eq_neg_add]
+        exact le_sub_iff_add_le.mp hErr
+      rw [sub_add_eq_sub_sub, hEq] at hSub
+      exact (sub_le_sub hMul le_rfl).trans hSub
+    have hScale := sub_le_sub (mul_le_mul_of_nonneg_left ih hr0) (le_refl (1 / (2 : ℚ) ^ 150))
+    have hRearr : r ^ (n + 1) * numerical32 (f 0) - (1 / (2 : ℚ) ^ 150) / (1 - r) =
+        r * (r ^ n * numerical32 (f 0) - (1 / 2 ^ 150) / (1 - r)) - 1 / 2 ^ 150 := by
+      conv_lhs => rw [← geo_step hr1]
+      rw [sub_add_eq_sub_sub, pow_succ', mul_assoc, ← mul_sub]
+    exact (hRearr.le.trans hScale).trans hOne
 
 private theorem decay_exact_value (criterion : Criterion) :
     numerical32 (decayOf criterion) = match criterion with
       | .discounted => 14948499 * (2 : ℚ) ^ (-24 : Int)
       | .differential => 15099494 * (2 : ℚ) ^ (-24 : Int) := by
+  rw [decay_eq]
   cases criterion
-  · rw [show decayOf .discounted = ⟨0x3f641893⟩ by decide +kernel]
-    change (1 : ℚ) * 14948499 * (2 : ℚ) ^ (-24 : Int) = _; ring
-  · rw [show decayOf .differential = ⟨0x3f666666⟩ by decide +kernel]
-    change (1 : ℚ) * 15099494 * (2 : ℚ) ^ (-24 : Int) = _; ring
+  · change (1 : ℚ) * 14948499 * (2 : ℚ) ^ (-24 : Int) = _; rw [one_mul]
+  · change (1 : ℚ) * 15099494 * (2 : ℚ) ^ (-24 : Int) = _; rw [one_mul]
 
-private theorem inv_pow150_le : (1 : ℚ) / 2 ^ 150 ≤ 1 / 10 ^ 20 := by norm_num
+private theorem inv_pow150_le : (1 : ℚ) / 2 ^ 150 ≤ 1 / 2 ^ 64 :=
+  one_div_le_one_div_of_le (pow_pos zero_lt_two 64) (pow_le_pow_right₀ one_le_two (by decide))
 
 private theorem prune_exact_value :
     numerical32 pruneWord = 9007202 * (2 : ℚ) ^ (-54 : Int) := by
-  change (1 : ℚ) * 9007202 * (2 : ℚ) ^ (-54 : Int) = _; ring
+  change (1 : ℚ) * 9007202 * (2 : ℚ) ^ (-54 : Int) = _; rw [one_mul]
 
 theorem reach_pruned (criterion : Criterion) :
     (chain criterion (creditReach criterion)).key ≤ pruneWord.key := by
-  have hdSmall : Small (decayOf criterion) :=
-    small_of_key (decay_words criterion).1 (by cases criterion <;> decide +kernel)
-      (by cases criterion <;> decide +kernel)
+  have hdSmall : Small (decayOf criterion) := by
+    refine small_of_key (decay_words criterion).1 ?_ ?_ <;>
+      (rw [decay_eq]; cases criterion <;> decide)
   have hd0 : 0 ≤ numerical32 (decayOf criterion) := by
     rw [← zero_value]
     exact num_le (by decide) (decay_words criterion).1 (decay_words criterion).2.1
@@ -844,8 +884,8 @@ theorem reach_pruned (criterion : Criterion) :
       change (1 : ℚ) * 8388608 * (2 : ℚ) ^ (-23 : Int) = 1; norm_num
     rw [← h1]; exact num_le (decay_words criterion).1 (by decide) (decay_words criterion).2.2
   have hbSmall : Small (traceBound criterion) :=
-    small_of_key (bound_words criterion).1 (by cases criterion <;> decide +kernel)
-      (by cases criterion <;> decide +kernel)
+    small_of_key (bound_words criterion).1 (by cases criterion <;> decide)
+      (by cases criterion <;> decide)
   have hb0 : 0 ≤ numerical32 (traceBound criterion) := by
     rw [← zero_value]
     exact num_le (by decide) (bound_words criterion).1 (bound_words criterion).2.1
@@ -855,52 +895,56 @@ theorem reach_pruned (criterion : Criterion) :
   refine key_le hFin (by decide) ?_
   cases criterion
   · dsimp only [creditReach]
+    have hC : (0 : ℚ) ≤ 89101 / 100000 ∧ (89101 / 100000 : ℚ) < 1 ∧
+        14948499 * (2 : ℚ) ^ (-24 : Int) * (1 + 1 / 8388608) ≤ 89101 / 100000 ∧
+        (89101 / 100000 : ℚ) ^ 10 ≤ 3154 / 10000 ∧
+        (0 : ℚ) ≤ 1 - 89101 / 100000 ∧
+        (3154 / 10000 : ℚ) ^ 11 * (89101 / 100000) ^ 9 * (15761342 * (2 : ℚ) ^ (-35 : Int)) +
+          (1 / (2 : ℚ) ^ 64) / (1 - 89101 / 100000) ≤ 9007202 * (2 : ℚ) ^ (-54 : Int) := by
+      norm_num
     have hUp := mul_chain_upper (f := chain .discounted) (r := 89101 / 100000)
-      hbSmall hb0 hdSmall hd0 hd1 (fun _ => rfl) (by norm_num) (by norm_num)
-      (by rw [decay_exact_value]; norm_num) 119
+      hbSmall hb0 hdSmall hd0 hd1 (fun _ => rfl) hC.1 hC.2.1
+      (by rw [decay_exact_value]; exact hC.2.2.1) 119
     refine le_trans hUp ?_
-    have hPow10 : (89101 / 100000 : ℚ) ^ 10 ≤ 3154 / 10000 := by norm_num
     have hPow : (89101 / 100000 : ℚ) ^ 119 ≤ (3154 / 10000 : ℚ) ^ 11 * (89101 / 100000) ^ 9 := by
-      calc (89101 / 100000 : ℚ) ^ 119
-          = ((89101 / 100000 : ℚ) ^ 10) ^ 11 * (89101 / 100000) ^ 9 := by ring
-        _ ≤ (3154 / 10000 : ℚ) ^ 11 * (89101 / 100000) ^ 9 :=
-          mul_le_mul_of_nonneg_right (pow_le_pow_left₀ (by positivity) hPow10 11) (by positivity)
+      rw [show (119 : Nat) = 10 * 11 + 9 from rfl, pow_add, pow_mul]
+      exact mul_le_mul_of_nonneg_right (pow_le_pow_left₀ (pow_nonneg hC.1 10) hC.2.2.2.1 11)
+        (pow_nonneg hC.1 9)
     have hStart : numerical32 (chain .discounted 0) = 15761342 * (2 : ℚ) ^ (-35 : Int) := by
-      change (1 : ℚ) * 15761342 * (2 : ℚ) ^ (-35 : Int) = _; ring
+      change (1 : ℚ) * 15761342 * (2 : ℚ) ^ (-35 : Int) = _; rw [one_mul]
     have hStep := mul_le_mul_of_nonneg_right hPow
       (show 0 ≤ numerical32 (chain .discounted 0) from hb0)
     rw [hStart] at hStep ⊢
     rw [prune_exact_value]
     have hSmallErr : (1 / (2 : ℚ) ^ 150) / (1 - 89101 / 100000) ≤
-        (1 / (10 : ℚ) ^ 20) / (1 - 89101 / 100000) :=
-      div_le_div_of_nonneg_right inv_pow150_le (by norm_num)
-    have hNum : (3154 / 10000 : ℚ) ^ 11 * (89101 / 100000) ^ 9 *
-          (15761342 * (2 : ℚ) ^ (-35 : Int)) +
-        (1 / (10 : ℚ) ^ 20) / (1 - 89101 / 100000) ≤
-          9007202 * (2 : ℚ) ^ (-54 : Int) := by norm_num
-    exact le_trans (add_le_add hStep hSmallErr) hNum
+        (1 / (2 : ℚ) ^ 64) / (1 - 89101 / 100000) :=
+      div_le_div_of_nonneg_right inv_pow150_le hC.2.2.2.2.1
+    exact le_trans (add_le_add hStep hSmallErr) hC.2.2.2.2.2
   · dsimp only [creditReach]
+    have hC : (0 : ℚ) ≤ 4501 / 5000 ∧ (4501 / 5000 : ℚ) < 1 ∧
+        15099494 * (2 : ℚ) ^ (-24 : Int) * (1 + 1 / 8388608) ≤ 4501 / 5000 ∧
+        (4501 / 5000 : ℚ) ^ 12 ≤ 284 / 1000 ∧
+        (0 : ℚ) ≤ 1 - 4501 / 5000 ∧
+        (284 / 1000 : ℚ) ^ 11 * (8589931 * (2 : ℚ) ^ (-34 : Int)) +
+          (1 / (2 : ℚ) ^ 64) / (1 - 4501 / 5000) ≤ 9007202 * (2 : ℚ) ^ (-54 : Int) := by
+      norm_num
     have hUp := mul_chain_upper (f := chain .differential) (r := 4501 / 5000)
-      hbSmall hb0 hdSmall hd0 hd1 (fun _ => rfl) (by norm_num) (by norm_num)
-      (by rw [decay_exact_value]; norm_num) 132
+      hbSmall hb0 hdSmall hd0 hd1 (fun _ => rfl) hC.1 hC.2.1
+      (by rw [decay_exact_value]; exact hC.2.2.1) 132
     refine le_trans hUp ?_
-    have hPow12 : (4501 / 5000 : ℚ) ^ 12 ≤ 284 / 1000 := by norm_num
     have hPow : (4501 / 5000 : ℚ) ^ 132 ≤ (284 / 1000 : ℚ) ^ 11 := by
-      calc (4501 / 5000 : ℚ) ^ 132
-          = ((4501 / 5000 : ℚ) ^ 12) ^ 11 := by ring
-        _ ≤ (284 / 1000 : ℚ) ^ 11 := pow_le_pow_left₀ (by positivity) hPow12 11
+      rw [show (132 : Nat) = 12 * 11 from rfl, pow_mul]
+      exact pow_le_pow_left₀ (pow_nonneg hC.1 12) hC.2.2.2.1 11
     have hStart : numerical32 (chain .differential 0) = 8589931 * (2 : ℚ) ^ (-34 : Int) := by
-      change (1 : ℚ) * 8589931 * (2 : ℚ) ^ (-34 : Int) = _; ring
+      change (1 : ℚ) * 8589931 * (2 : ℚ) ^ (-34 : Int) = _; rw [one_mul]
     have hStep := mul_le_mul_of_nonneg_right hPow
       (show 0 ≤ numerical32 (chain .differential 0) from hb0)
     rw [hStart] at hStep ⊢
     rw [prune_exact_value]
     have hSmallErr : (1 / (2 : ℚ) ^ 150) / (1 - 4501 / 5000) ≤
-        (1 / (10 : ℚ) ^ 20) / (1 - 4501 / 5000) :=
-      div_le_div_of_nonneg_right inv_pow150_le (by norm_num)
-    have hNum : (284 / 1000 : ℚ) ^ 11 * (8589931 * (2 : ℚ) ^ (-34 : Int)) +
-        (1 / (10 : ℚ) ^ 20) / (1 - 4501 / 5000) ≤ 9007202 * (2 : ℚ) ^ (-54 : Int) := by norm_num
-    exact le_trans (add_le_add hStep hSmallErr) hNum
+        (1 / (2 : ℚ) ^ 64) / (1 - 4501 / 5000) :=
+      div_le_div_of_nonneg_right inv_pow150_le hC.2.2.2.2.1
+    exact le_trans (add_le_add hStep hSmallErr) hC.2.2.2.2.2
 
 end Constants
 
@@ -928,54 +972,60 @@ theorem repeatSum_analytic (word : Binary32) (count : Nat) (limit : Int)
     (fitsLimit : (count : ℚ) * (numerical32 word + (2 : ℚ) ^ (limit - 25)) < (2 : ℚ) ^ limit) :
     ∀ k ≤ count, Small (repeatSum word k) ∧ 0 ≤ numerical32 (repeatSum word k) ∧
       numerical32 (repeatSum word k) ≤ (k : ℚ) * (numerical32 word + (2 : ℚ) ^ (limit - 25)) := by
+  have errPos : (0 : ℚ) < (2 : ℚ) ^ (limit - 25) := zpow_pos zero_lt_two _
+  have termNonneg : 0 ≤ numerical32 word + (2 : ℚ) ^ (limit - 25) :=
+    add_nonneg wordNonneg errPos.le
+  have radiusEq : (2 : ℚ) ^ (max (limit - 24) (-149)) / 2 = (2 : ℚ) ^ (limit - 25) := by
+    rw [max_eq_left (by omega : -149 ≤ limit - 24),
+      show limit - 24 = (limit - 25) + 1 by omega, zpow_add_one₀ two_ne_zero,
+      mul_div_cancel_right₀ _ two_ne_zero]
+  have limitLeFour : (2 : ℚ) ^ limit ≤ 4 :=
+    (zpow_le_zpow_right₀ one_le_two limitHigh).trans q_consts.2.2.2.2.2.2.2.2.2.2
+  have limitBound : limit ≤ 33 := Int.le_trans limitHigh (by decide)
   intro k
   induction k with
   | zero =>
     intro _
     rw [repeatSum_zero]
-    exact ⟨small_zero, by rw [zero_value], by rw [zero_value]; norm_num⟩
+    exact ⟨small_zero, by rw [zero_value], by rw [zero_value, Nat.cast_zero, zero_mul]⟩
   | succ k ih =>
     intro fits
-    obtain ⟨prevSmall, prevNonneg, prevHigh⟩ := ih (by omega)
+    obtain ⟨prevSmall, prevNonneg, prevHigh⟩ := ih (Nat.le_of_succ_le fits)
     rw [repeatSum_succ]
     have nextNonneg : 0 ≤ numerical32 ((repeatSum word k).add word) :=
       add_nonneg' prevSmall wordSmall prevNonneg wordNonneg
-    have errPos : (0 : ℚ) < (2 : ℚ) ^ (limit - 25) := by positivity
-    have termNonneg : 0 ≤ numerical32 word + (2 : ℚ) ^ (limit - 25) := by linarith
-    have kLe : ((k + 1 : Nat) : ℚ) ≤ (count : ℚ) := by exact_mod_cast fits
+    have kLe : ((k + 1 : Nat) : ℚ) ≤ (count : ℚ) := Nat.cast_le.mpr fits
     have scaledLe : ((k + 1 : Nat) : ℚ) * (numerical32 word + (2 : ℚ) ^ (limit - 25)) ≤
         (count : ℚ) * (numerical32 word + (2 : ℚ) ^ (limit - 25)) :=
       mul_le_mul_of_nonneg_right kLe termNonneg
+    have hExpand : ((k + 1 : Nat) : ℚ) * (numerical32 word + (2 : ℚ) ^ (limit - 25)) =
+        (k : ℚ) * (numerical32 word + (2 : ℚ) ^ (limit - 25)) +
+          (numerical32 word + (2 : ℚ) ^ (limit - 25)) := by
+      rw [Nat.cast_add_one, add_mul, one_mul]
     have exactLt : numerical32 (repeatSum word k) + numerical32 word < (2 : ℚ) ^ limit := by
       have step : (k : ℚ) * (numerical32 word + (2 : ℚ) ^ (limit - 25)) + numerical32 word <
           ((k + 1 : Nat) : ℚ) * (numerical32 word + (2 : ℚ) ^ (limit - 25)) := by
-        push_cast
-        linarith
-      linarith
+        rw [hExpand, ← add_assoc]
+        exact lt_add_of_pos_right _ errPos
+      exact lt_of_le_of_lt (add_le_add prevHigh (le_refl (numerical32 word)))
+        (lt_of_lt_of_le step (scaledLe.trans fitsLimit.le))
     have absLt : |numerical32 (repeatSum word k) + numerical32 word| < (2 : ℚ) ^ limit := by
-      rw [abs_of_nonneg (by linarith)]
+      rw [abs_of_nonneg (add_nonneg prevNonneg wordNonneg)]
       exact exactLt
     have op := AcornVerif.CurrentPrediction.binary32_add_finite_strict_error
-      (repeatSum word k) word prevSmall.1 wordSmall.1 limit (by omega) absLt
-    have radiusEq : (2 : ℚ) ^ (max (limit - 24) (-149)) / 2 = (2 : ℚ) ^ (limit - 25) := by
-      rw [max_eq_left (by omega : -149 ≤ limit - 24),
-        show limit - 24 = (limit - 25) + 1 by omega,
-        zpow_add₀ (by norm_num : (2 : ℚ) ≠ 0)]
-      norm_num
+      (repeatSum word k) word prevSmall.1 wordSmall.1 limit limitBound absLt
     have opErr : numerical32 ((repeatSum word k).add word) -
         (numerical32 (repeatSum word k) + numerical32 word) ≤ (2 : ℚ) ^ (limit - 25) := by
       have h := (abs_le.mp op.2).2
       rwa [radiusEq] at h
     have nextHigh : numerical32 ((repeatSum word k).add word) ≤
         ((k + 1 : Nat) : ℚ) * (numerical32 word + (2 : ℚ) ^ (limit - 25)) := by
-      push_cast
-      linarith
-    have limitLeFour : (2 : ℚ) ^ limit ≤ 4 := by
-      have h := zpow_le_zpow_right₀ (by norm_num : (1 : ℚ) ≤ 2) limitHigh
-      norm_num at h
-      exact h
+      rw [hExpand, ← add_assoc]
+      exact (sub_le_iff_le_add'.mp opErr).trans
+        (add_le_add (add_le_add prevHigh (le_refl (numerical32 word))) le_rfl)
     have nextSmall : Small ((repeatSum word k).add word) :=
-      ⟨op.1, abs_le.mpr ⟨by linarith, by linarith⟩⟩
+      ⟨op.1, abs_le.mpr ⟨le_trans q_consts.2.1 nextNonneg,
+        nextHigh.trans (scaledLe.trans (fitsLimit.le.trans limitLeFour))⟩⟩
     exact ⟨nextSmall, nextNonneg, nextHigh⟩
 
 theorem sumFrom_le_repeat (word : Binary32) (small : Small word) :
@@ -998,8 +1048,10 @@ theorem sumFrom_le_repeat (word : Binary32) (small : Small word) :
   | cons term rest ih =>
     intro total count partials smallTotal lower upper bounded
     have here := bounded term (List.mem_cons_self ..)
-    have before := partials count (by omega)
-    have after := partials (count + 1) (by simp only [List.length_cons]; omega)
+    have hLen : count + 1 + rest.length = count + (term :: rest).length := by
+      rw [List.length_cons, Nat.add_right_comm, Nat.add_assoc]
+    have before := partials count (Nat.le_add_right _ _)
+    have after := partials (count + 1) (hLen ▸ Nat.le_add_right _ _)
     have sum := add_small smallTotal here.1
     have grown : numerical32 (total.add term) ≤ numerical32 (repeatSum word (count + 1)) := by
       rw [repeatSum_succ]
@@ -1011,9 +1063,9 @@ theorem sumFrom_le_repeat (word : Binary32) (small : Small word) :
         (by rw [show numerical32 Binary32.zero = 0 from rfl]; exact lowerNext) grown
     rw [Binary32.sumFrom_def, List.foldl_cons, ← Binary32.sumFrom_def]
     have result := ih (total.add term) (count + 1)
-      (fun k bound => partials k (by simp at bound ⊢; omega)) smallNext lowerNext grown
+      (fun k bound => partials k (hLen ▸ bound)) smallNext lowerNext grown
       (fun other member => bounded other (List.mem_cons_of_mem _ member))
-    simpa [Nat.add_assoc, Nat.add_comm 1] using result
+    rwa [hLen] at result
 
 end Sums
 
@@ -1037,7 +1089,7 @@ theorem zero_reads {word : Binary32} (zero : word.isZero = true) : numerical32 w
     rfl
 
 theorem zero_small {word : Binary32} (zero : word.isZero = true) : Small word :=
-  ⟨zero_finite zero, by rw [zero_reads zero]; norm_num⟩
+  ⟨zero_finite zero, by rw [zero_reads zero, abs_zero]; exact q_consts.1⟩
 
 theorem finite_mul_zero {left right : Binary32} (hl : left.Finite) (hr : right.isZero = true) :
     (left.mul right).isZero = true := by
@@ -1082,7 +1134,8 @@ theorem one_value : numerical32 Binary32.one = 1 := by
   change (1:ℚ) * 8388608 * (2:ℚ) ^ (-23:Int) = 1
   norm_num
 
-theorem small_one : Small Binary32.one := ⟨by decide, by rw [one_value]; norm_num⟩
+theorem small_one : Small Binary32.one :=
+  ⟨by decide, by rw [one_value, abs_one]; exact q_consts.2.2.2.1⟩
 
 theorem small_named {word : Binary32}
     (check : word.Finite ∧ minusFour.key ≤ word.key ∧ word.key ≤ four.key) : Small word :=
@@ -1097,7 +1150,7 @@ theorem step_nonneg : 0 ≤ numerical32 stepWord := by
 
 theorem step_value : numerical32 stepWord = 13743900 * (2 : ℚ) ^ (-38 : Int) := by
   change (1 : ℚ) * 13743900 * (2 : ℚ) ^ (-38 : Int) = _
-  ring
+  rw [one_mul]
 
 theorem step_le_one : numerical32 stepWord ≤ 1 := by
   rw [← one_value]; exact num_le (by decide) (by decide) (by decide)
@@ -1105,8 +1158,9 @@ theorem step_le_one : numerical32 stepWord ≤ 1 := by
 theorem small_bound (criterion : Criterion) : Small (traceBound criterion) :=
   small_named (by cases criterion <;> decide)
 
-theorem small_decay (criterion : Criterion) : Small (decayOf criterion) :=
-  small_named (by cases criterion <;> decide +kernel)
+theorem small_decay (criterion : Criterion) : Small (decayOf criterion) := by
+  rw [decay_eq]
+  exact small_named (by cases criterion <;> decide)
 
 theorem decay_nonneg (criterion : Criterion) : 0 ≤ numerical32 (decayOf criterion) := by
   rw [← zero_value]
@@ -1128,8 +1182,19 @@ theorem mul_mono_right {a b c : Binary32} (ha : Small a) (hb : Small b) (hc : Sm
 def decayedBound (criterion : Criterion) : Binary32 :=
   (traceBound criterion).mul (decayOf criterion)
 
-theorem small_decayedBound (criterion : Criterion) : Small (decayedBound criterion) :=
-  small_named (by cases criterion <;> decide +kernel)
+private theorem decayedBound_eq (criterion : Criterion) :
+    decayedBound criterion = match criterion with
+      | .discounted => ⟨0x39d648db⟩
+      | .differential => ⟨0x39ebedf3⟩ := by
+  unfold decayedBound
+  rw [decay_eq]
+  cases criterion <;> decide +kernel
+
+theorem small_decayedBound (criterion : Criterion) : Small (decayedBound criterion) := by
+  rw [decayedBound_eq]
+  exact small_named (by cases criterion <;> decide)
+
+private theorem step_mul_one_eq : stepWord.mul Binary32.one = stepWord := by decide
 
 theorem laid_trace (criterion : Criterion) {z complement : Binary32} (zs : Small z)
     (z0 : 0 ≤ numerical32 z) (zh : numerical32 z ≤ numerical32 (decayedBound criterion))
@@ -1143,17 +1208,24 @@ theorem laid_trace (criterion : Criterion) {z complement : Binary32} (zs : Small
   have inc0 := mul_nonneg' small_step cs step_nonneg c0
   have incHigh : numerical32 (stepWord.mul complement) ≤ numerical32 stepWord := by
     have below := mul_mono_right small_step cs small_one step_nonneg (by rw [one_value]; exact c1)
-    rwa [show stepWord.mul Binary32.one = stepWord by decide] at below
+    rwa [step_mul_one_eq] at below
   have incSmall : Small (stepWord.mul complement) :=
     small_between product.1 small_zero small_step (by rw [zero_value]; exact inc0) incHigh
   have sum := add_small zs incSmall
   refine ⟨sum.1, inc0, le_add_left zs incSmall z0, ?_⟩
   have upper := add_mono zs incSmall (small_decayedBound criterion) small_step zh incHigh
-  have fixed := num_le (by cases criterion <;> decide +kernel) (bound_words criterion).1
-    (fixed_point criterion)
+  have fixedFin : ((decayedBound criterion).add stepWord).Finite := by
+    rw [decayedBound_eq]; cases criterion <;> decide +kernel
+  have fixed := num_le fixedFin (bound_words criterion).1 (fixed_point criterion)
   exact le_trans upper fixed
 
 def nearOne : Binary32 := ⟨0x3f7fbe77⟩
+
+private theorem one_sub_nearOne_eq : Binary32.one.sub nearOne = ⟨0x3a831200⟩ := by decide +kernel
+
+private theorem step_mul_one_sub_nearOne_eq :
+    stepWord.mul (Binary32.one.sub nearOne) = ⟨0x3356bee4⟩ := by
+  rw [one_sub_nearOne_eq]; decide +kernel
 
 theorem laid_dutch {zBar complement : Binary32} (finite : zBar.Finite)
     (z0 : 0 ≤ numerical32 zBar) (z1 : numerical32 zBar ≤ 1) (cs : Small complement)
@@ -1161,18 +1233,17 @@ theorem laid_dutch {zBar complement : Binary32} (finite : zBar.Finite)
     (zBar.add (stepWord.mul (complement.sub zBar))).Finite ∧
       0 ≤ numerical32 (zBar.add (stepWord.mul (complement.sub zBar))) ∧
       numerical32 (zBar.add (stepWord.mul (complement.sub zBar))) ≤ 1 := by
-  have zs : Small zBar := ⟨finite, abs_le.mpr ⟨by linarith, by linarith⟩⟩
+  have zs : Small zBar := small_of_unit finite z0 z1
   have difference := sub_small cs zs
   have diffHigh : numerical32 (complement.sub zBar) ≤ numerical32 (Binary32.one.sub zBar) :=
     sub_mono cs zs small_one zs (by rw [one_value]; exact c1) le_rfl
   have oneSub := sub_small small_one zs
   have oneSubLow : 0 ≤ numerical32 (Binary32.one.sub zBar) :=
-    rounded_nonneg oneSub.2 (by rw [one_value]; linarith)
+    rounded_nonneg oneSub.2 (by rw [one_value]; exact sub_nonneg.mpr z1)
   have oneSubHigh : numerical32 (Binary32.one.sub zBar) ≤ 1 := by
     have := sub_mono small_one zs small_one small_zero le_rfl (by rw [zero_value]; exact z0)
     rwa [show Binary32.one.sub Binary32.zero = Binary32.one by decide, one_value] at this
-  have oneSubSmall : Small (Binary32.one.sub zBar) :=
-    ⟨oneSub.1, abs_le.mpr ⟨by linarith, by linarith⟩⟩
+  have oneSubSmall : Small (Binary32.one.sub zBar) := small_of_unit oneSub.1 oneSubLow oneSubHigh
   have negative : numerical32 (Binary32.zero.sub zBar) = -numerical32 zBar :=
     rounded_unique (sub_small small_zero zs).2
       (by rw [zero_value, zero_sub]; exact Rounded.neg (exact_word finite))
@@ -1180,61 +1251,63 @@ theorem laid_dutch {zBar complement : Binary32} (finite : zBar.Finite)
     rw [← negative]
     exact sub_mono small_zero zs cs zs (by rw [zero_value]; exact c0) le_rfl
   have diffSmall : Small (complement.sub zBar) :=
-    ⟨difference.1, abs_le.mpr ⟨by linarith, by linarith⟩⟩
+    small_of_abs_le_one difference.1 (le_trans (neg_le_neg z1) diffLow)
+      (le_trans diffHigh oneSubHigh)
   have incSmall : Small (stepWord.mul (complement.sub zBar)) := by
     refine ⟨(mul_small small_step diffSmall).1, abs_le.mpr ⟨?_, ?_⟩⟩
-    · have := mul_mono_right small_step (small_named (by decide) : Small minusFour) diffSmall
-        step_nonneg (by rw [minusFour_value]; linarith)
-      have bound : numerical32 (stepWord.mul minusFour) = numerical32 ⟨0xb951b71c⟩ := by
-        rw [show stepWord.mul minusFour = ⟨0xb951b71c⟩ by decide]
+    · have hlo := mul_mono_right small_step (small_named (by decide) : Small minusFour) diffSmall
+        step_nonneg (by rw [minusFour_value]; exact (abs_le.mp diffSmall.2).1)
+      rw [show stepWord.mul minusFour = ⟨0xb951b71c⟩ by decide] at hlo
       have floor : (-4 : ℚ) ≤ numerical32 (⟨0xb951b71c⟩ : Binary32) := by
         rw [← minusFour_value]; exact num_le (by decide) (by decide) (by decide)
-      linarith
-    · have := mul_mono_right small_step diffSmall (small_named (by decide) : Small four)
-        step_nonneg (by rw [four_value]; linarith)
-      have bound : numerical32 (stepWord.mul four) = numerical32 ⟨0x3951b71c⟩ := by
-        rw [show stepWord.mul four = ⟨0x3951b71c⟩ by decide]
+      exact floor.trans hlo
+    · have hhi := mul_mono_right small_step diffSmall (small_named (by decide) : Small four)
+        step_nonneg (by rw [four_value]; exact (abs_le.mp diffSmall.2).2)
+      rw [show stepWord.mul four = ⟨0x3951b71c⟩ by decide] at hhi
       have ceiling : numerical32 (⟨0x3951b71c⟩ : Binary32) ≤ 4 := by
         rw [← four_value]; exact num_le (by decide) (by decide) (by decide)
-      linarith
+      exact hhi.trans ceiling
   have sum := add_small zs incSmall
   refine ⟨sum.1, ?_, ?_⟩
   · have scaled : numerical32 (stepWord.mul zBar) ≤ numerical32 zBar :=
       (mul_small small_step zs).2.mono (exact_word finite) (mul_le_of_le_one_left z0 step_le_one)
+    have zeroSubSmall : Small (Binary32.zero.sub zBar) :=
+      ⟨(sub_small small_zero zs).1, by rw [negative, abs_neg]; exact zs.2⟩
     have negated : numerical32 (stepWord.mul (Binary32.zero.sub zBar)) =
-        -numerical32 (stepWord.mul zBar) := by
-      have zeroSubSmall : Small (Binary32.zero.sub zBar) :=
-        ⟨(sub_small small_zero zs).1, by rw [negative, abs_neg]; exact zs.2⟩
-      exact rounded_unique (mul_small small_step zeroSubSmall).2
+        -numerical32 (stepWord.mul zBar) :=
+      rounded_unique (mul_small small_step zeroSubSmall).2
         (by rw [negative, mul_neg]; exact Rounded.neg (mul_small small_step zs).2)
-    have lower : numerical32 (stepWord.mul (Binary32.zero.sub zBar)) ≤
+    have lower : -numerical32 (stepWord.mul zBar) ≤
         numerical32 (stepWord.mul (complement.sub zBar)) := by
-      have zeroSubSmall : Small (Binary32.zero.sub zBar) :=
-        ⟨(sub_small small_zero zs).1, by rw [negative, abs_neg]; exact zs.2⟩
+      rw [← negated]
       exact mul_mono_right small_step zeroSubSmall diffSmall step_nonneg
         (by rw [negative]; exact diffLow)
-    exact rounded_nonneg sum.2 (by linarith)
+    exact rounded_nonneg sum.2
+      (le_trans (sub_nonneg.mpr scaled)
+        (by rw [sub_eq_add_neg]; exact add_le_add (le_refl (numerical32 zBar)) lower))
   · have incUpper := mul_mono_right small_step diffSmall oneSubSmall step_nonneg diffHigh
     rcases le_total (numerical32 zBar) (numerical32 nearOne) with low | high
     · have further := mul_mono_right small_step oneSubSmall small_one step_nonneg
         (by rw [one_value]; exact oneSubHigh)
       have total := add_mono zs incSmall (small_named (by decide) : Small nearOne)
-        (small_named (by decide) : Small (stepWord.mul Binary32.one)) low
-        (le_trans incUpper further)
+        (by rw [step_mul_one_eq]; exact small_step) low (le_trans incUpper further)
       have closed : numerical32 (nearOne.add (stepWord.mul Binary32.one)) ≤ 1 := by
-        rw [← one_value]; exact num_le (by decide +kernel) (by decide) (by decide +kernel)
-      linarith
-    · have nearSmall : Small (Binary32.one.sub nearOne) := small_named (by decide +kernel)
+        rw [step_mul_one_eq, ← one_value]
+        exact num_le (by decide +kernel) (by decide) (by decide +kernel)
+      exact total.trans closed
+    · have nearSmall : Small (Binary32.one.sub nearOne) := by
+        rw [one_sub_nearOne_eq]; exact small_named (by decide)
       have shrink : numerical32 (Binary32.one.sub zBar) ≤ numerical32 (Binary32.one.sub nearOne) :=
         sub_mono small_one zs small_one (small_named (by decide)) le_rfl high
       have further := mul_mono_right small_step oneSubSmall nearSmall step_nonneg shrink
       have total := add_mono zs incSmall small_one
-        (small_named (by decide +kernel) : Small (stepWord.mul (Binary32.one.sub nearOne)))
+        (by rw [step_mul_one_sub_nearOne_eq]; exact small_named (by decide))
         (by rw [one_value]; exact z1) (le_trans incUpper further)
       have closed :
           numerical32 (Binary32.one.add (stepWord.mul (Binary32.one.sub nearOne))) ≤ 1 := by
-        rw [← one_value]; exact num_le (by decide +kernel) (by decide) (by decide +kernel)
-      linarith
+        rw [step_mul_one_sub_nearOne_eq, ← one_value]
+        exact num_le (by decide +kernel) (by decide) (by decide +kernel)
+      exact total.trans closed
 
 end Laying
 
@@ -1276,7 +1349,7 @@ theorem slotQuiet_cleared {words : Slot} (weight : words.weight.isZero = true)
   · change 0 ≤ numerical32 Binary32.zero
     rw [zero_value]
   · change numerical32 Binary32.zero ≤ 1
-    rw [zero_value]; norm_num
+    rw [zero_value]; exact zero_le_one
   · change 0 ≤ numerical32 Binary32.zero
     rw [zero_value]
   · change numerical32 Binary32.zero ≤ _
@@ -1425,7 +1498,7 @@ theorem quiet_visit {actions : Nat} (history : List (Laid dimension actions)) (r
       rw [knowledge.1]; exact weight
     · change ((_ : NumericState _ _).beta.get idx).value = _
       rw [knowledge.2]; exact beta
-    · exact congrArg (fun words : Vector Binary32 9 => words[0]) registers
+    · exact congrArg (fun words : Vector Binary32 9 => words[0]'(Nat.zero_lt_succ 8)) registers
   · intro kept
     rw [prune] at kept
     have zSmall : Small (slotOf current idx).z :=
@@ -1464,7 +1537,9 @@ theorem quiet_visit {actions : Nat} (history : List (Laid dimension actions)) (r
     rw [unpruned, prune_eq, AcornVerif.CurrentLearner.finite_lessOrEqual _ _ decayed.1
       (by decide)] at kept
     have above : numerical32 pruneWord < numerical32 ((slotOf current idx).z.mul
-        (decayOf criterion)) := lt_of_not_ge (fun below => by simp [below] at kept)
+        (decayOf criterion)) := lt_of_not_ge fun below => by
+      rw [decide_eq_true below] at kept
+      cases kept
     refine ⟨⟨weight, beta, deltaWeight, h, hOld, hTemp, p, by rw [zDelta]; decide,
       by rw [zBar]; exact dutch.1, by rw [zBar]; exact dutchLow,
       by rw [zBar]; exact le_trans dutchHigh quiet.zBarHigh, by rw [z]; exact decayed.1,
@@ -1555,9 +1630,9 @@ private theorem traceBound_value (criterion : Criterion) :
       | .differential => 8589931 * (2 : ℚ) ^ (-34 : Int) := by
   cases criterion
   · change (1 : ℚ) * 15761342 * (2 : ℚ) ^ (-35 : Int) = _
-    ring
+    rw [one_mul]
   · change (1 : ℚ) * 8589931 * (2 : ℚ) ^ (-34 : Int) = _
-    ring
+    rw [one_mul]
 
 private theorem totalBound_value (criterion : Criterion) :
     numerical32 (totalBound criterion) = match criterion with
@@ -1565,9 +1640,9 @@ private theorem totalBound_value (criterion : Criterion) :
       | .differential => 16770304 * (2 : ℚ) ^ (-24 : Int) := by
   cases criterion
   · change (1 : ℚ) * 15385344 * (2 : ℚ) ^ (-24 : Int) = _
-    ring
+    rw [one_mul]
   · change (1 : ℚ) * 16770304 * (2 : ℚ) ^ (-24 : Int) = _
-    ring
+    rw [one_mul]
 
 private theorem partialBound_value (criterion : Criterion) :
     numerical32 (partialBound criterion) = match criterion with
@@ -1575,39 +1650,39 @@ private theorem partialBound_value (criterion : Criterion) :
       | .differential => 15939328 * (2 : ℚ) ^ (-24 : Int) := by
   cases criterion
   · change (1 : ℚ) * 14623488 * (2 : ℚ) ^ (-24 : Int) = _
-    ring
+    rw [one_mul]
   · change (1 : ℚ) * 15939328 * (2 : ℚ) ^ (-24 : Int) = _
-    ring
+    rw [one_mul]
 
 private theorem eta_value (criterion : Criterion) :
     numerical32 (criterion.config .control).eta = 13421773 * (2 : ℚ) ^ (-27 : Int) := by
-  cases criterion <;> (change (1 : ℚ) * 13421773 * (2 : ℚ) ^ (-27 : Int) = _; ring)
+  cases criterion <;> (change (1 : ℚ) * 13421773 * (2 : ℚ) ^ (-27 : Int) = _; rw [one_mul])
 
 theorem repeatSum_rate (criterion : Criterion) :
     ∀ k ≤ 1999, Small (repeatSum stepWord k) ∧
       numerical32 (repeatSum stepWord k) ≤ numerical32 (criterion.config .control).eta := by
-  have base := repeatSum_analytic stepWord 1999 (-3) small_step step_nonneg (by omega) (by omega)
+  have base := repeatSum_analytic stepWord 1999 (-3) small_step step_nonneg (by decide) (by decide)
     (by rw [step_value]; norm_num)
   intro k fits
   obtain ⟨small, -, high⟩ := base k fits
-  have kLe : (k : ℚ) ≤ 1999 := by exact_mod_cast fits
+  have kLe : (k : ℚ) ≤ 1999 := Nat.cast_le.mpr fits
   have cap : (k : ℚ) * (numerical32 stepWord + (2 : ℚ) ^ ((-3 : Int) - 25)) ≤
       1999 * (numerical32 stepWord + (2 : ℚ) ^ ((-3 : Int) - 25)) :=
     mul_le_mul_of_nonneg_right kLe (by rw [step_value]; norm_num)
   refine ⟨small, le_trans high (le_trans cap ?_)⟩
   rw [step_value, eta_value]
-  cases criterion <;> norm_num
+  norm_num
 
 theorem repeatSum_total (criterion : Criterion) :
     ∀ k ≤ 1999, Small (repeatSum (traceBound criterion) k) ∧
       0 ≤ numerical32 (repeatSum (traceBound criterion) k) ∧
       numerical32 (repeatSum (traceBound criterion) k) ≤ numerical32 (totalBound criterion) := by
   have base := repeatSum_analytic (traceBound criterion) 1999 0 (small_bound criterion)
-    (bound_nonneg criterion) (by omega) (by omega)
+    (bound_nonneg criterion) (by decide) (by decide)
     (by rw [traceBound_value]; cases criterion <;> norm_num)
   intro k fits
   obtain ⟨small, nonneg, high⟩ := base k fits
-  have kLe : (k : ℚ) ≤ 1999 := by exact_mod_cast fits
+  have kLe : (k : ℚ) ≤ 1999 := Nat.cast_le.mpr fits
   have cap : (k : ℚ) * (numerical32 (traceBound criterion) + (2 : ℚ) ^ ((0 : Int) - 25)) ≤
       1999 * (numerical32 (traceBound criterion) + (2 : ℚ) ^ ((0 : Int) - 25)) :=
     mul_le_mul_of_nonneg_right kLe (by rw [traceBound_value]; cases criterion <;> norm_num)
@@ -1619,17 +1694,29 @@ theorem repeatSum_partial (criterion : Criterion) :
     ∀ k ≤ 1900, Small (repeatSum (traceBound criterion) k) ∧
       numerical32 (repeatSum (traceBound criterion) k) ≤ numerical32 (partialBound criterion) := by
   have base := repeatSum_analytic (traceBound criterion) 1900 0 (small_bound criterion)
-    (bound_nonneg criterion) (by omega) (by omega)
+    (bound_nonneg criterion) (by decide) (by decide)
     (by rw [traceBound_value]; cases criterion <;> norm_num)
   intro k fits
   obtain ⟨small, -, high⟩ := base k fits
-  have kLe : (k : ℚ) ≤ 1900 := by exact_mod_cast fits
+  have kLe : (k : ℚ) ≤ 1900 := Nat.cast_le.mpr fits
   have cap : (k : ℚ) * (numerical32 (traceBound criterion) + (2 : ℚ) ^ ((0 : Int) - 25)) ≤
       1900 * (numerical32 (traceBound criterion) + (2 : ℚ) ^ ((0 : Int) - 25)) :=
     mul_le_mul_of_nonneg_right kLe (by rw [traceBound_value]; cases criterion <;> norm_num)
   refine ⟨small, le_trans high (le_trans cap ?_)⟩
   rw [traceBound_value, partialBound_value]
   cases criterion <;> norm_num
+
+private theorem one_sub_totalBound_eq (criterion : Criterion) :
+    Binary32.one.sub (totalBound criterion) = match criterion with
+      | .discounted => ⟨0x3da9e800⟩
+      | .differential => ⟨0x39d80000⟩ := by
+  cases criterion <;> decide +kernel
+
+private theorem one_sub_partialBound_eq (criterion : Criterion) :
+    Binary32.one.sub (partialBound criterion) = match criterion with
+      | .discounted => ⟨0x3e037400⟩
+      | .differential => ⟨0x3d4c9000⟩ := by
+  cases criterion <;> decide +kernel
 
 theorem quiet_entry (state : NumericState (criterion.config .control) dimension)
     (features : ActiveSet dimension) (fits : features.indices.length ≤ 1999)
@@ -1659,11 +1746,9 @@ theorem quiet_entry (state : NumericState (criterion.config .control) dimension)
       (features.indices.map fun idx => (state.beta.get idx).alpha)) = false := by
     rw [rate, Binary32.less_eq_key]
     have notLt : ¬(criterion.config .control).eta.key <
-        (repeatSum stepWord features.indices.length).key := by
-      intro ltKey
-      have ltVal := (numerical32_strict_order _ _ etaFinite rateBound.1.1).mpr ltKey
-      linarith [rateBound.2]
-    simp [notLt]
+        (repeatSum stepWord features.indices.length).key := fun ltKey =>
+      not_lt_of_ge rateBound.2 ((numerical32_strict_order _ _ etaFinite rateBound.1.1).mpr ltKey)
+    simp only [notLt, decide_false, Bool.and_false]
   have zSmall : ∀ slot, Small (slotOf state slot).z := fun slot =>
     small_between (slots slot).1.zFinite small_zero (small_bound criterion)
       (by rw [zero_value]; exact (slots slot).1.zLow) (slots slot).1.zHigh
@@ -1672,13 +1757,13 @@ theorem quiet_entry (state : NumericState (criterion.config .control) dimension)
     (partials k bound).1
   have totalTerms := sumFrom_le_repeat (traceBound criterion) (small_bound criterion)
     (features.indices.map fun idx => (state.transient.z.get idx).value) .zero 0
-    (fun k bound => totalSmall k (by simp only [List.length_map] at bound; omega)) small_zero
-    (le_of_eq zero_value.symm)
-    (le_of_eq (by rw [repeatSum_zero]))
+    (fun k bound => totalSmall k (by
+      rw [Nat.zero_add, List.length_map] at bound; exact bound.trans fits))
+    small_zero (le_of_eq zero_value.symm) (le_of_eq (by rw [repeatSum_zero]))
     (fun term member => by
       obtain ⟨slot, _, rfl⟩ := List.mem_map.mp member
       exact ⟨zSmall slot, (slots slot).1.zLow, (slots slot).1.zHigh⟩)
-  simp only [List.length_map, Nat.zero_add] at totalTerms
+  rw [List.length_map, Nat.zero_add] at totalTerms
   have totalHigh : numerical32 (repeatSum (traceBound criterion) features.indices.length) ≤
       numerical32 (totalBound criterion) := (partials _ fits).2.2
   have totalSmallBound : Small (totalBound criterion) := small_named (by cases criterion <;> decide)
@@ -1693,19 +1778,29 @@ theorem quiet_entry (state : NumericState (criterion.config .control) dimension)
     have below := sub_mono small_one totalSmallBound small_one totalTerms.1 le_rfl
       (le_trans totalTerms.2.2 totalHigh)
     have floor : 0 ≤ numerical32 (Binary32.one.sub (totalBound criterion)) := by
-      rw [← zero_value]
-      exact num_le (by decide) (by cases criterion <;> decide +kernel)
-        (by cases criterion <;> decide +kernel)
-    linarith
+      rw [← zero_value, one_sub_totalBound_eq]
+      exact num_le (by decide) (by cases criterion <;> decide) (by cases criterion <;> decide)
+    exact floor.trans below
   have complementSmall : Small (Binary32.one.sub (Binary32.sumFrom .zero
       (features.indices.map fun idx => (state.transient.z.get idx).value))) :=
-    ⟨complement.1, abs_le.mpr ⟨by linarith, by linarith⟩⟩
+    small_of_unit complement.1 complementLow complementHigh
   refine ⟨noOvershoot, complementSmall, complementLow, complementHigh, fun short => ?_⟩
   have shortHigh : numerical32 (repeatSum (traceBound criterion) features.indices.length) ≤
       numerical32 (partialBound criterion) :=
     (repeatSum_partial criterion _ short).2
   exact sub_mono small_one (small_named (by cases criterion <;> decide)) small_one totalTerms.1
     le_rfl (le_trans totalTerms.2.2 shortHigh)
+
+private theorem slotQuiet_mk_vec {w b v0 v1 v2 v3 v4 v5 v6 v7 v8 : Binary32}
+    (hw : w.isZero = true) (hb : b = logStepWord) (hv4 : v4.isZero = true)
+    (hv5 : v5.isZero = true) (hv6 : v6.isZero = true) (hv7 : v7.isZero = true)
+    (hv8 : v8.isZero = true) (hv1 : v1.Finite) (hv2f : v2.Finite)
+    (hv2lo : 0 ≤ numerical32 v2) (hv2hi : numerical32 v2 ≤ 1)
+    (hv0f : v0.Finite) (hv0lo : 0 ≤ numerical32 v0)
+    (hv0hi : numerical32 v0 ≤ numerical32 (traceBound criterion))
+    (href : v0.isZero = false → v3 = stepWord) (hleg : v3 = .zero ∨ v3 = stepWord) :
+    SlotQuiet criterion ⟨w, b, #v[v0, v1, v2, v3, v4, v5, v6, v7, v8]⟩ :=
+  ⟨hw, hb, hv4, hv5, hv6, hv7, hv8, hv1, hv2f, hv2lo, hv2hi, hv0f, hv0lo, hv0hi, href, hleg⟩
 
 theorem quiet_second_loop (state : NumericState (criterion.config .control) dimension)
     (features : ActiveSet dimension) (fits : features.indices.length ≤ 1999)
@@ -1742,9 +1837,9 @@ theorem quiet_second_loop (state : NumericState (criterion.config .control) dime
     small_between trace.1 small_zero (small_bound criterion)
       (by rw [zero_value]; exact le_trans trace.2.1 trace.2.2.1) trace.2.2.2
   have difference := (sub_small laidSmall small_step).1
-  refine ⟨⟨quiet.weight, quiet.beta, quiet.deltaWeight, quiet.h, quiet.hOld, ?_, ?_,
-    (by decide : stepWord.Finite), dutch.1, dutch.2.1, dutch.2.2, trace.1,
-    le_trans trace.2.1 trace.2.2.1, trace.2.2.2, fun _ => rfl, Or.inr rfl⟩,
+  refine ⟨slotQuiet_mk_vec quiet.weight quiet.beta quiet.deltaWeight quiet.h quiet.hOld ?_ ?_
+    (by decide : stepWord.Finite) dutch.1 dutch.2.1 dutch.2.2 trace.1
+    (le_trans trace.2.1 trace.2.2.1) trace.2.2.2 (fun _ => rfl) (Or.inr rfl),
     zeroWord_add acc quiet.deltaWeight⟩
   · exact zeroWord_sub (zeroWord_sub quiet.h (zeroWord_mul_finite quiet.hOld difference))
       (zeroWord_mul_finite quiet.h (by decide))
@@ -1775,18 +1870,14 @@ theorem rowQuiet_after {actions : Nat}
         · exact laid slot lays
         · rw [(frame slot lays).1]
           exact firstQuiet slot
-      refine ⟨quiet.zHigh, fun below => absurd below ?_⟩
-      have := prune_below criterion
-      change ¬(traceBound criterion).key ≤ pruneWord.key
-      omega
+      refine ⟨quiet.zHigh, fun below => False.elim (not_lt_of_ge below (prune_below criterion))⟩
     | succ j =>
       obtain ⟨lays, earlier⟩ := (notLaid_snoc history step row slot j).mp unlaid
       obtain ⟨same, member⟩ := frame slot lays
       rw [same]
       by_cases eligible : slot ∈ first.transient.eligible
       · have bound := (kept slot eligible).trace j earlier
-        refine ⟨bound.1, fun below => absurd below ?_⟩
-        omega
+        exact ⟨bound.1, fun below => False.elim (not_lt_of_ge below bound.2)⟩
       · have zero := (cleared slot eligible).zero
         refine ⟨?_, fun _ => fun inside => eligible (member.mp inside)⟩
         rw [zero, zero_value]
@@ -1823,7 +1914,7 @@ theorem ctrlQuiet_initial :
   have cleared : ∀ slot, registers (NumericState.initial (criterion.config .control) dimension)
       slot = Vector.replicate 9 .zero := fun slot => (initial_core).1 slot (by
         change slot ∉ (TransientState.zero dimension).eligible
-        rw [TransientState.zero_def]; simp)
+        rw [TransientState.zero_def]; exact Array.not_mem_empty _)
   have quiet : ∀ slot, SlotQuiet criterion
       (slotOf (NumericState.initial (criterion.config .control) dimension) slot) := by
     intro slot
@@ -1838,7 +1929,7 @@ theorem ctrlQuiet_initial :
     exact (chain_facts criterion j).2.1
   · change slot ∈ (TransientState.zero dimension).eligible at inside
     rw [TransientState.zero_def] at inside
-    simp at inside
+    exact Array.not_mem_empty _ inside
 
 theorem ctrlQuiet_predict {history : List (Laid dimension actions)}
     {controller : Controller (criterion.config .control) dimension actions}
@@ -1924,21 +2015,27 @@ theorem retire_other {cfg : Acorn.Config} (state : NumericState cfg dimension)
     slotOf (state.retireIndex feature) slot = slotOf state slot := by
   have distinct : feature.val ≠ slot.val := fun equal => different (Fin.ext equal)
   rw [NumericState.retireIndex_def]
-  split <;> simp [slotOf, registers, NumericState.removeEligibleAt,
-    NumericState.clearFeatureRegisters, NumericState.writeZ, NumericState.writeP,
-    NumericState.writeZBar, NumericState.writeDeltaWeight, NumericState.writeZDelta,
-    NumericState.writeH, NumericState.writeHOld, NumericState.writeHTemp,
-    NumericState.writeLastAlpha, NumericState.writeWeight, NumericState.writeBetaValue,
-    vector_get, Vector.getElem_set_ne _ _ distinct]
+  dsimp only
+  have hTail : ∀ (s : NumericState cfg dimension)
+      (v : LogStepSize (s.clearFeatureRegisters feature).rails),
+      slotOf (((s.clearFeatureRegisters feature).writeWeight feature .zero).writeBetaValue
+        feature v) slot = slotOf s slot := fun s v => by
+    have hC := slotOf_clear_other s feature slot different
+    dsimp only [slotOf, NumericState.writeBetaValue, NumericState.writeWeight]
+    rw [vector_get, vector_get, Vector.getElem_set_ne _ _ distinct,
+      Vector.getElem_set_ne _ _ distinct, ← vector_get, ← vector_get]
+    exact hC
+  exact (hTail _ _).trans (by split <;> rfl)
 
 theorem retire_rails {cfg : Acorn.Config} (state : NumericState cfg dimension)
     (feature : FeatIdx dimension) : (state.retireIndex feature).rails = state.rails := by
   rw [NumericState.retireIndex_def]
-  split <;> simp [NumericState.removeEligibleAt,
-    NumericState.clearFeatureRegisters, NumericState.writeZ, NumericState.writeP,
-    NumericState.writeZBar, NumericState.writeDeltaWeight, NumericState.writeZDelta,
-    NumericState.writeH, NumericState.writeHOld, NumericState.writeHTemp,
-    NumericState.writeLastAlpha, NumericState.writeWeight, NumericState.writeBetaValue]
+  dsimp only
+  change ((match found : state.transient.eligible.findIdx? (· == feature) with
+    | some pos => state.removeEligibleAt pos (Array.findIdx?_eq_some_iff_getElem.mp found).1
+    | none => state).clearFeatureRegisters feature).rails = state.rails
+  rw [clear_rails]
+  split <;> rfl
 
 theorem retire_eligible {cfg : Acorn.Config} (state : NumericState cfg dimension)
     (feature slot : FeatIdx dimension)
@@ -2006,71 +2103,97 @@ def lowChain (criterion : Criterion) : Nat → Binary32
   | 0 => stepWord.mul (Binary32.one.sub (partialBound criterion))
   | i + 1 => (lowChain criterion i).mul (decayOf criterion)
 
+private theorem lowChain_zero_eq (criterion : Criterion) :
+    lowChain criterion 0 = match criterion with
+      | .discounted => ⟨0x36d75f75⟩
+      | .differential => ⟨0x362793e1⟩ := by
+  dsimp only [lowChain]
+  rw [one_sub_partialBound_eq]
+  cases criterion <;> decide +kernel
+
+private theorem lowChain_eight_eq (criterion : Criterion) :
+    lowChain criterion 8 = match criterion with
+      | .discounted => ⟨0x362b18d7⟩
+      | .differential => ⟨0x359045fa⟩ := by
+  dsimp only [lowChain]
+  change ((((((((lowChain criterion 0).mul (decayOf criterion)).mul (decayOf criterion)).mul
+    (decayOf criterion)).mul (decayOf criterion)).mul (decayOf criterion)).mul
+    (decayOf criterion)).mul (decayOf criterion)).mul (decayOf criterion) = _
+  rw [lowChain_zero_eq, decay_eq]
+  cases criterion <;> decide +kernel
+
 theorem low_above (criterion : Criterion) : pruneWord.key < (lowChain criterion 80).key := by
-  have h0Small : Small (lowChain criterion 0) :=
-    small_named (by cases criterion <;> decide +kernel)
+  have h0Small : Small (lowChain criterion 0) := by
+    rw [lowChain_zero_eq]; exact small_named (by cases criterion <;> decide)
   have h0Nonneg : 0 ≤ numerical32 (lowChain criterion 0) := by
-    rw [← zero_value]
-    exact num_le (by decide) h0Small.1 (by cases criterion <;> decide +kernel)
+    rw [← zero_value, lowChain_zero_eq]
+    exact num_le (by decide) (by cases criterion <;> decide) (by cases criterion <;> decide)
   have hFin : (lowChain criterion 80).Finite :=
     (mul_chain_facts (f := lowChain criterion) h0Small h0Nonneg (small_decay criterion)
       (decay_nonneg criterion) (decay_le_one criterion) (fun _ => rfl) 80).1.1
   refine (numerical32_strict_order _ _ (by decide) hFin).mp ?_
   cases criterion
-  · have hLo := mul_chain_lower (f := lowChain .discounted) (r := 89 / 100) h0Small h0Nonneg
+  · have hC : (0 : ℚ) ≤ 89 / 100 ∧ (89 / 100 : ℚ) < 1 ∧
+        (89 / 100 : ℚ) ≤ 14948499 * (2 : ℚ) ^ (-24 : Int) * (1 - 1 / 8388608) ∧
+        (0 : ℚ) ≤ 393 / 1000 ∧ (393 / 1000 : ℚ) ≤ (89 / 100 : ℚ) ^ 8 ∧
+        (0 : ℚ) ≤ 1 - 89 / 100 ∧
+        9007202 * (2 : ℚ) ^ (-54 : Int) <
+          (393 / 1000 : ℚ) ^ 10 * (14114677 * (2 : ℚ) ^ (-41 : Int)) -
+            (1 / (2 : ℚ) ^ 64) / (1 - 89 / 100) := by
+      norm_num
+    have hLo := mul_chain_lower (f := lowChain .discounted) (r := 89 / 100) h0Small h0Nonneg
       (small_decay .discounted) (decay_nonneg .discounted) (decay_le_one .discounted)
-      (fun _ => rfl) (by norm_num) (by norm_num) (by rw [decay_exact_value]; norm_num) 80
+      (fun _ => rfl) hC.1 hC.2.1 (by rw [decay_exact_value]; exact hC.2.2.1) 80
     refine lt_of_lt_of_le ?_ hLo
-    have hPow8 : (393 / 1000 : ℚ) ≤ (89 / 100 : ℚ) ^ 8 := by norm_num
     have hPow : (393 / 1000 : ℚ) ^ 10 ≤ (89 / 100 : ℚ) ^ 80 := by
-      calc (393 / 1000 : ℚ) ^ 10
-          ≤ ((89 / 100 : ℚ) ^ 8) ^ 10 := pow_le_pow_left₀ (by positivity) hPow8 10
-        _ = (89 / 100 : ℚ) ^ 80 := by ring
+      rw [show (80 : Nat) = 8 * 10 from rfl, pow_mul]
+      exact pow_le_pow_left₀ hC.2.2.2.1 hC.2.2.2.2.1 10
     have hStart : numerical32 (lowChain .discounted 0) = 14114677 * (2 : ℚ) ^ (-41 : Int) := by
-      rw [show lowChain .discounted 0 = ⟨0x36d75f75⟩ by decide +kernel]
-      change (1 : ℚ) * 14114677 * (2 : ℚ) ^ (-41 : Int) = _; ring
+      rw [lowChain_zero_eq]
+      change (1 : ℚ) * 14114677 * (2 : ℚ) ^ (-41 : Int) = _; rw [one_mul]
     have hStep := mul_le_mul_of_nonneg_right hPow h0Nonneg
     rw [hStart] at hStep ⊢
     rw [prune_exact_value]
     have hSmallErr : (1 / (2 : ℚ) ^ 150) / (1 - 89 / 100) ≤
-        (1 / (10 : ℚ) ^ 20) / (1 - 89 / 100) :=
-      div_le_div_of_nonneg_right inv_pow150_le (by norm_num)
-    have hNum : 9007202 * (2 : ℚ) ^ (-54 : Int) <
-        (393 / 1000 : ℚ) ^ 10 * (14114677 * (2 : ℚ) ^ (-41 : Int)) -
-          (1 / (10 : ℚ) ^ 20) / (1 - 89 / 100) := by norm_num
-    exact lt_of_lt_of_le hNum (sub_le_sub hStep hSmallErr)
-  · have hLo := mul_chain_lower (f := lowChain .differential) (r := 8999 / 10000) h0Small h0Nonneg
+        (1 / (2 : ℚ) ^ 64) / (1 - 89 / 100) :=
+      div_le_div_of_nonneg_right inv_pow150_le hC.2.2.2.2.2.1
+    exact lt_of_lt_of_le hC.2.2.2.2.2.2 (sub_le_sub hStep hSmallErr)
+  · have hC : (0 : ℚ) ≤ 8999 / 10000 ∧ (8999 / 10000 : ℚ) < 1 ∧
+        (8999 / 10000 : ℚ) ≤ 15099494 * (2 : ℚ) ^ (-24 : Int) * (1 - 1 / 8388608) ∧
+        (0 : ℚ) ≤ 43 / 100 ∧ (43 / 100 : ℚ) ≤ (8999 / 10000 : ℚ) ^ 8 ∧
+        (0 : ℚ) ≤ 1 - 8999 / 10000 ∧
+        9007202 * (2 : ℚ) ^ (-54 : Int) <
+          (43 / 100 : ℚ) ^ 10 * (10982369 * (2 : ℚ) ^ (-42 : Int)) -
+            (1 / (2 : ℚ) ^ 64) / (1 - 8999 / 10000) := by
+      norm_num
+    have hLo := mul_chain_lower (f := lowChain .differential) (r := 8999 / 10000) h0Small h0Nonneg
       (small_decay .differential) (decay_nonneg .differential) (decay_le_one .differential)
-      (fun _ => rfl) (by norm_num) (by norm_num) (by rw [decay_exact_value]; norm_num) 80
+      (fun _ => rfl) hC.1 hC.2.1 (by rw [decay_exact_value]; exact hC.2.2.1) 80
     refine lt_of_lt_of_le ?_ hLo
-    have hPow8 : (43 / 100 : ℚ) ≤ (8999 / 10000 : ℚ) ^ 8 := by norm_num
     have hPow : (43 / 100 : ℚ) ^ 10 ≤ (8999 / 10000 : ℚ) ^ 80 := by
-      calc (43 / 100 : ℚ) ^ 10
-          ≤ ((8999 / 10000 : ℚ) ^ 8) ^ 10 := pow_le_pow_left₀ (by positivity) hPow8 10
-        _ = (8999 / 10000 : ℚ) ^ 80 := by ring
+      rw [show (80 : Nat) = 8 * 10 from rfl, pow_mul]
+      exact pow_le_pow_left₀ hC.2.2.2.1 hC.2.2.2.2.1 10
     have hStart : numerical32 (lowChain .differential 0) = 10982369 * (2 : ℚ) ^ (-42 : Int) := by
-      rw [show lowChain .differential 0 = ⟨0x362793e1⟩ by decide +kernel]
-      change (1 : ℚ) * 10982369 * (2 : ℚ) ^ (-42 : Int) = _; ring
+      rw [lowChain_zero_eq]
+      change (1 : ℚ) * 10982369 * (2 : ℚ) ^ (-42 : Int) = _; rw [one_mul]
     have hStep := mul_le_mul_of_nonneg_right hPow h0Nonneg
     rw [hStart] at hStep ⊢
     rw [prune_exact_value]
     have hSmallErr : (1 / (2 : ℚ) ^ 150) / (1 - 8999 / 10000) ≤
-        (1 / (10 : ℚ) ^ 20) / (1 - 8999 / 10000) :=
-      div_le_div_of_nonneg_right inv_pow150_le (by norm_num)
-    have hNum : 9007202 * (2 : ℚ) ^ (-54 : Int) <
-        (43 / 100 : ℚ) ^ 10 * (10982369 * (2 : ℚ) ^ (-42 : Int)) -
-          (1 / (10 : ℚ) ^ 20) / (1 - 8999 / 10000) := by norm_num
-    exact lt_of_lt_of_le hNum (sub_le_sub hStep hSmallErr)
+        (1 / (2 : ℚ) ^ 64) / (1 - 8999 / 10000) :=
+      div_le_div_of_nonneg_right inv_pow150_le hC.2.2.2.2.2.1
+    exact lt_of_lt_of_le hC.2.2.2.2.2.2 (sub_le_sub hStep hSmallErr)
 
 theorem lowChain_facts (criterion : Criterion) (i : Nat) :
     Small (lowChain criterion i) ∧ 0 ≤ numerical32 (lowChain criterion i) ∧
       numerical32 (lowChain criterion i) ≤ numerical32 (lowChain criterion 0) := by
   induction i with
   | zero =>
-    have small : Small (lowChain criterion 0) := small_named (by cases criterion <;> decide +kernel)
+    have small : Small (lowChain criterion 0) := by
+      rw [lowChain_zero_eq]; exact small_named (by cases criterion <;> decide)
     refine ⟨small, ?_, le_rfl⟩
-    rw [← zero_value]
-    exact num_le (by decide) small.1 (by cases criterion <;> decide +kernel)
+    rw [← zero_value, lowChain_zero_eq]
+    exact num_le (by decide) (by cases criterion <;> decide) (by cases criterion <;> decide)
   | succ i ih =>
     have product := mul_small ih.1 (small_decay criterion)
     have lower := mul_nonneg' ih.1 (small_decay criterion) ih.2.1 (decay_nonneg criterion)
@@ -2090,7 +2213,7 @@ theorem lowChain_antitone (criterion : Criterion) (i k : Nat) :
 theorem lowChain_above (criterion : Criterion) (i : Nat) (near : i ≤ 80) :
     numerical32 pruneWord < numerical32 (lowChain criterion i) := by
   have far := lowChain_antitone criterion i (80 - i)
-  rw [show i + (80 - i) = 80 by omega] at far
+  rw [Nat.add_sub_of_le near] at far
   have above := (numerical32_strict_order _ _ (by decide)
     (lowChain_facts criterion 80).1.1).mpr (low_above criterion)
   exact lt_of_lt_of_le above far
@@ -2100,12 +2223,13 @@ theorem lowChain_positive (criterion : Criterion) (i : Nat) (near : i ≤ 80) :
   lt_of_le_of_lt prune_nonneg (lowChain_above criterion i near)
 
 theorem low_above_tie (criterion : Criterion) : tieWindow.key < (lowChain criterion 8).key := by
-  cases criterion <;> decide +kernel
+  rw [lowChain_eight_eq]
+  cases criterion <;> decide
 
 theorem lowChain_above_tie (criterion : Criterion) (i : Nat) (near : i ≤ 8) :
     numerical32 tieWindow < numerical32 (lowChain criterion i) := by
   have far := lowChain_antitone criterion i (8 - i)
-  rw [show i + (8 - i) = 8 by omega] at far
+  rw [Nat.add_sub_of_le near] at far
   have above := (numerical32_strict_order _ _ (by decide)
     (lowChain_facts criterion 8).1.1).mpr (low_above_tie criterion)
   exact lt_of_lt_of_le above far
@@ -2113,6 +2237,7 @@ theorem lowChain_above_tie (criterion : Criterion) (i : Nat) (near : i ≤ 8) :
 theorem low_clears_tie (criterion : Criterion) :
     0 < numerical32 ((lowChain criterion 8).sub tieWindow) := by
   have key : Binary32.zero.key < ((lowChain criterion 8).sub tieWindow).key := by
+    rw [lowChain_eight_eq]
     cases criterion <;> decide +kernel
   rw [← zero_value]
   exact (numerical32_strict_order _ _ (by decide)
@@ -2164,14 +2289,13 @@ theorem recent_first_loop {history : List (Laid dimension actions)} {row : Actio
         have zeroRead := zero_reads zero
         have lowered := mul_le_self lowerSmall (small_decay criterion) lowerNonneg
           (decay_le_one criterion)
-        have prunePositive : 0 ≤ numerical32 pruneWord := prune_nonneg
-        linarith
+        exact not_lt_of_ge (le_trans lowered (le_trans low zeroRead.le))
+          (lt_of_le_of_lt prune_nonneg above)
       have threshold := words.reference nonzero
       have keep : (current.firstLoopElement idx delta vDelta (decayOf criterion)).2 = false := by
         rw [prune, threshold, prune_eq, finite_lessOrEqual _ _ (mul_small zSmall
           (small_decay criterion)).1 (by decide)]
-        simp only [decide_eq_false_iff_not, not_le]
-        linarith
+        exact decide_eq_false (not_le_of_gt (lt_of_lt_of_le above decayed))
       refine ⟨fun pruned => absurd (keep ▸ pruned) (by decide), fun _ _ => ?_⟩
       rw [z]
       exact decayed
@@ -2205,7 +2329,8 @@ theorem laid_lower (state : NumericState (criterion.config .control) dimension)
       (by rw [zero_value]; exact quiet.zLow) quiet.zHigh
   have trace := laid_trace criterion zs quiet.zLow decayed complementSmall complementLow
     complementHigh
-  have least := mul_mono_right small_step (small_named (by cases criterion <;> decide +kernel))
+  have least := mul_mono_right small_step
+    (by rw [one_sub_partialBound_eq]; exact small_named (by cases criterion <;> decide))
     complementSmall step_nonneg (short fits)
   exact le_trans least trace.2.2.1
 
@@ -2312,7 +2437,7 @@ theorem recent_after {history : List (Laid dimension actions)}
           (by
             have := mul_mono_right small_step complementSmall small_one step_nonneg
               (by rw [one_value]; exact complementHigh)
-            rwa [show stepWord.mul Binary32.one = stepWord by decide] at this)
+            rwa [step_mul_one_eq] at this)
       exact le_trans (low same) (le_add_right zs increment trace.2.1)
   · exact kept
 
@@ -2358,19 +2483,16 @@ theorem reward_weight_reads (rule : ValueRule) (inside : rule = criterion.rule)
   have contains : rule.domain.range.Contains
       (weight.add ((Binary32.one.mul z).sub (zDelta.mul vDelta))) := by
     refine ⟨rawFinite, ?_, ?_⟩
-    · have nonneg :
-          (0 : Int) ≤ (weight.add ((Binary32.one.mul z).sub (zDelta.mul vDelta))).key := by
-        have := key_le (by decide : Binary32.zero.Finite) rawFinite
-          (by rw [zero_value, raw]; exact nonneg)
-        have zeroKey : Binary32.zero.key = 0 := by decide
-        omega
-      have lowerKey : rule.domain.range.lower.key ≤ 0 := by
+    · have nonnegKey :
+          Binary32.zero.key ≤ (weight.add ((Binary32.one.mul z).sub (zDelta.mul vDelta))).key :=
+        key_le (by decide : Binary32.zero.Finite) rawFinite (by rw [zero_value, raw]; exact nonneg)
+      have lowerKey : rule.domain.range.lower.key ≤ Binary32.zero.key := by
         subst inside; cases criterion <;> decide +kernel
-      omega
+      exact le_trans lowerKey nonnegKey
     · have upper := key_le rawFinite (small_bound criterion).1 (by rw [raw]; exact zh)
       have boundKey : (traceBound criterion).key ≤ rule.domain.range.upper.key := by
         subst inside; cases criterion <;> decide +kernel
-      omega
+      exact le_trans upper boundKey
   rw [Weight.project_eq]
   change numerical32 (Binary32.project _ rule.domain.range.upper) = _
   rw [rule.domain.symmetric_project_identity _ contains]
@@ -2386,7 +2508,7 @@ theorem reward_weight (rule : ValueRule) (inside : rule = criterion.rule)
   apply Bool.eq_false_iff.mpr
   intro zero
   rw [zero_reads zero] at reads
-  linarith
+  exact lt_irrefl _ (reads ▸ positive)
 
 theorem one_sub_zero {word : Binary32} (zero : word.isZero = true) :
     Binary32.one.sub word = Binary32.one := by
@@ -2398,12 +2520,14 @@ theorem one_sub_zero {word : Binary32} (zero : word.isZero = true) :
 
 theorem one_add_sub_zeros {first second : Binary32} (hf : first.isZero = true)
     (hs : second.isZero = true) : (Binary32.one.add first).sub second = Binary32.one := by
-  rcases isZero_bits first hf with bf | bf <;> rcases isZero_bits second hs with bs | bs <;>
-  · obtain ⟨rf⟩ := first
-    obtain ⟨rs⟩ := second
-    simp only at bf bs
-    subst bf bs
-    decide +kernel
+  have hAdd : Binary32.one.add first = Binary32.one := by
+    rcases isZero_bits first hf with bf | bf <;>
+    · obtain ⟨rf⟩ := first
+      simp only at bf
+      subst bf
+      decide +kernel
+  rw [hAdd]
+  exact one_sub_zero hs
 
 theorem recent_credited {history : List (Laid dimension actions)}
     {controller : Controller (criterion.config .control) dimension actions}
@@ -2472,7 +2596,7 @@ theorem recent_moves {history : List (Laid dimension actions)}
   apply Bool.eq_false_iff.mpr
   intro zero
   rw [zero_reads zero] at credited
-  linarith
+  exact not_lt_of_ge credited positive
 
 theorem fold_quiet {cfgCriterion : Criterion} :
     ∀ (steps : List (Laid dimension actions))
@@ -2484,14 +2608,14 @@ theorem fold_quiet {cfgCriterion : Criterion} :
         (controller.step step.features step.row .zero).1) controller) (history ++ steps) := by
   intro steps
   induction steps with
-  | nil => intro controller history quiet _; simpa using quiet
+  | nil => intro controller history quiet _; rw [List.append_nil]; exact quiet
   | cons step rest ih =>
     intro controller history quiet fits
     rw [List.foldl_cons]
     have next := ctrlQuiet_step quiet step.features step.row
       (by decide : Binary32.zero.isZero = true) (fits step (List.mem_cons_self ..))
     have result := ih _ _ next (fun other member => fits other (List.mem_cons_of_mem _ member))
-    simpa [List.append_assoc] using result
+    rwa [List.append_assoc, List.singleton_append] at result
 
 theorem fold_recent {cfgCriterion : Criterion} (row : Action actions) (slot : FeatIdx dimension) :
     ∀ (steps : List (Laid dimension actions)) (i : Nat)
@@ -2506,19 +2630,22 @@ theorem fold_recent {cfgCriterion : Criterion} (row : Action actions) (slot : Fe
         (lowChain cfgCriterion (i + steps.length)) := by
   intro steps
   induction steps with
-  | nil => intro i controller history _ recent _ _; simpa using recent
+  | nil => intro i controller history _ recent _ _; rw [List.length_nil, Nat.add_zero]; exact recent
   | cons step rest ih =>
     intro i controller history quiet recent near fits
     rw [List.foldl_cons]
     have facts := lowChain_facts cfgCriterion i
     have fitsHere := fits step (List.mem_cons_self ..)
+    have hLen : i + 1 + rest.length = i + (step :: rest).length := by
+      rw [List.length_cons, Nat.add_right_comm, Nat.add_assoc]
+    have hNear : i + 1 + rest.length ≤ 80 := hLen ▸ near
     have next := recent_after quiet step.features step.row fitsHere row slot _ facts.1 facts.2.1
-      recent (lowChain_above cfgCriterion (i + 1) (by simp only [List.length_cons] at near; omega))
+      recent (lowChain_above cfgCriterion (i + 1) (Nat.le_trans (Nat.le_add_right _ _) hNear))
     have quietNext := ctrlQuiet_step quiet step.features step.row
       (by decide : Binary32.zero.isZero = true) fitsHere
-    have result := ih (i + 1) _ _ quietNext next (by simp only [List.length_cons] at near; omega)
+    have result := ih (i + 1) _ _ quietNext next hNear
       (fun other member => fits other (List.mem_cons_of_mem _ member))
-    simpa [Nat.add_assoc, Nat.add_comm 1] using result
+    rwa [hLen] at result
 
 end Moves
 
@@ -2549,8 +2676,7 @@ theorem zero_excluded (snapshot : PolicySnapshot count)
   have kept := of_decide_eq_true (List.mem_filter.mp member).2
   have order := kept.2.2
   rw [zero_key _ zero] at order
-  have zeroKey : Binary32.zero.key = 0 := by decide
-  omega
+  exact not_lt_of_ge order strict
 
 theorem lone_candidate (snapshot : PolicySnapshot count) (leader : Action count.word.toNat)
     (leaderSmall : Small (snapshot.values.get leader)) (lower : Binary32)
@@ -2564,11 +2690,10 @@ theorem lone_candidate (snapshot : PolicySnapshot count) (leader : Action count.
   have finite := (sub_small leaderSmall small_tie).1
   have strict := (numerical32_strict_order _ _ (by decide : Binary32.zero.Finite) finite).mp
     (by rw [zero_value]; exact lt_of_lt_of_le gap threshold)
-  have zeroKey : Binary32.zero.key = 0 := by decide
   refine ⟨finite_not_isNaN (CurrentControl.zero_finite _ (zeros action other)),
     finite_not_isNaN finite, ?_⟩
   rw [zero_key _ (zeros action other)]
-  omega
+  exact strict
 
 end Candidates
 
@@ -2695,12 +2820,17 @@ theorem finish_control (perStep : profile.credit = .perStep)
   have credit : state.credit = .perStep := by
     have matched := state.creditMatches
     rw [perStep] at matched
-    cases h : state.credit <;> simp_all [creditKind]
+    cases h : state.credit with
+    | perStep => rfl
+    | catchUp _ => rw [h] at matched; cases matched
+    | noSpan => rw [h] at matched; cases matched
   unfold PredictionControl.advance PredictionControl.advanceWith
   by_cases frozen : profile.mode = .frozen
-  · simp [frozen, PrimitiveControl.finish, TemporalControl.predictionView]
-  · simp [frozen, PrimitiveControl.finish, TemporalControl.predictionView,
-      PrimitiveControl.creditStep_def, credit]
+  · simp only [frozen, beq_self_eq_true, ↓reduceIte, PrimitiveControl.finish,
+      TemporalControl.predictionView]
+  · simp only [frozen, beq_eq_false_iff_ne.mpr frozen, Bool.false_eq_true, ↓reduceIte,
+      PrimitiveControl.finish, TemporalControl.predictionView, PrimitiveControl.creditStep_def,
+      credit]
 
 theorem retire_closed (P : Controller (criterion.config .control) dimension
       interface.actions.word.toNat → Prop)
@@ -2835,7 +2965,8 @@ theorem traced_quiet (learning : profile.mode ≠ .frozen) (perStep : profile.cr
     have result := ih _ _ quietNext next
       (fun other member => silent other (List.mem_cons_of_mem _ member))
       (fun step member => fits step (List.mem_cons_of_mem _ member))
-    simpa [traced, List.append_assoc] using result
+    dsimp only [traced]
+    rwa [List.append_assoc, List.singleton_append] at result
 
 theorem traced_dormant (learning : profile.mode ≠ .frozen) (perStep : profile.credit = .perStep)
     (order : StepOrder) (row : Action interface.actions.word.toNat) (slot : FeatIdx dimension) :
