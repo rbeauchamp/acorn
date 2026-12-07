@@ -3,7 +3,6 @@ module
 public import AcornVerif.CurrentModelArithmetic
 public import AcornVerif.CurrentModels
 public import AcornVerif.CurrentRetirementRounding
-public import Mathlib.Tactic.FieldSimp
 
 @[expose] public section
 
@@ -12,6 +11,83 @@ open Float.Model (Format UnpackedFloat totalExponent)
 open Float.Model.UnpackedFloat
 open AcornVerif.CurrentArithmetic AcornVerif.CurrentPower
 namespace AcornVerif.CurrentBackupBounds
+
+private theorem fmt32_exp : 1 < Format.binary32.exponentBits :=
+  Nat.lt_of_succ_le (Nat.le_of_ble_eq_true rfl)
+
+private theorem b32_zero_fin : Binary32.zero.Finite :=
+  Nat.lt_of_succ_le (Nat.le_of_ble_eq_true rfl)
+
+private theorem b32_one_fin : Binary32.one.Finite :=
+  Nat.lt_of_succ_le (Nat.le_of_ble_eq_true rfl)
+
+private theorem b32_128_fin : (Binary32.mk 0x43000000).Finite :=
+  Nat.lt_of_succ_le (Nat.le_of_ble_eq_true rfl)
+
+private theorem b32_256_fin : (Binary32.mk 0x43800000).Finite :=
+  Nat.lt_of_succ_le (Nat.le_of_ble_eq_true rfl)
+
+private theorem b32_zero_num : numerical32 Binary32.zero = 0 := rfl
+
+private theorem q_b32_pow_eq (m n v : Nat) (h : m = v * 2 ^ n) :
+    (1 : ℚ) * (m : ℚ) * (2 : ℚ) ^ (-(n : Int)) = (v : ℚ) := by
+  rw [one_mul, zpow_neg, zpow_natCast, ← div_eq_mul_inv,
+    div_eq_iff (pow_ne_zero n two_ne_zero), ← Nat.cast_ofNat, ← Nat.cast_pow,
+    ← Nat.cast_mul, h]
+
+private theorem b32_one_num : numerical32 Binary32.one = 1 :=
+  q_b32_pow_eq 8388608 23 1 rfl
+
+private theorem b32_128_num : numerical32 (Binary32.mk 0x43000000) = 128 :=
+  q_b32_pow_eq 8388608 16 128 rfl
+
+private theorem b32_256_num : numerical32 (Binary32.mk 0x43800000) = 256 :=
+  q_b32_pow_eq 8388608 15 256 rfl
+
+private theorem q_nat_le (a b : Nat) (h : Nat.ble a b = true) : (a : ℚ) ≤ (b : ℚ) :=
+  Nat.cast_le.mpr (Nat.le_of_ble_eq_true h)
+
+private theorem q_nat_add_le (a b c : Nat) (h : Nat.ble (a + b) c = true) :
+    (a : ℚ) + (b : ℚ) ≤ (c : ℚ) := by
+  rw [← Nat.cast_add]
+  exact Nat.cast_le.mpr (Nat.le_of_ble_eq_true h)
+
+private theorem q_pow2_23 : (2 : ℚ) ^ (23 : Int) = ((8388608 : Nat) : ℚ) := by
+  change (2 : ℚ) ^ ((23 : Nat) : Int) = _
+  rw [zpow_natCast, ← Nat.cast_ofNat, ← Nat.cast_pow]; rfl
+
+private theorem q_pow2_33 : (2 : ℚ) ^ (33 : Int) = 8589934592 := by
+  change (2 : ℚ) ^ ((33 : Nat) : Int) = ((8589934592 : Nat) : ℚ)
+  rw [zpow_natCast, ← Nat.cast_ofNat, ← Nat.cast_pow]; rfl
+
+private theorem q_pow2_34 : (2 : ℚ) ^ (34 : Int) = 17179869184 := by
+  change (2 : ℚ) ^ ((34 : Nat) : Int) = ((17179869184 : Nat) : ℚ)
+  rw [zpow_natCast, ← Nat.cast_ofNat, ← Nat.cast_pow]; rfl
+
+private theorem q_zpow_div2_le (n v : Nat) (h : Nat.ble (2 ^ n) (2 * v) = true) :
+    (2 : ℚ) ^ (n : Int) / 2 ≤ (v : ℚ) := by
+  rw [div_le_iff₀ zero_lt_two, zpow_natCast, mul_comm (v : ℚ) 2,
+    ← Nat.cast_ofNat, ← Nat.cast_pow, ← Nat.cast_mul]
+  exact Nat.cast_le.mpr (Nat.le_of_ble_eq_true h)
+
+private theorem q_zpow_neg_div2_le_one (k : Nat) : (2 : ℚ) ^ (-(k : Int)) / 2 ≤ 1 := by
+  refine (div_le_iff₀ zero_lt_two).mpr ?_
+  rw [one_mul]
+  have h1 := zpow_le_one_of_nonpos₀ (one_le_two : (1 : ℚ) ≤ 2)
+    (Int.neg_nonpos_of_nonneg (Int.natCast_nonneg k))
+  exact le_trans h1 one_le_two
+
+private theorem fits34_bound :
+    ((34 : Int) + Format.binary32.exponentBias +
+      Format.binary32.mantissaBitsWithoutImplicit).toNat + 1 <
+      2 ^ Format.binary32.exponentBits :=
+  Nat.lt_of_succ_le (Nat.le_of_ble_eq_true rfl)
+
+private theorem power_split_q {a b : Int} (h : a ≤ b) :
+    (2 : ℚ) ^ b = (2 : ℚ) ^ (b - a).toNat * (2 : ℚ) ^ a := by
+  rw [← zpow_natCast, ← zpow_add₀ two_ne_zero]
+  congr 1
+  omega
 
 theorem nearest_upper (mantissa denominator upper : Nat) (positive : 0 < denominator)
     (bound : mantissa ≤ upper * denominator) :
@@ -27,14 +103,10 @@ theorem dyadic_upper (mantissa upper : Nat) (exponent upperExponent : Int)
     (order : exponent ≤ upperExponent)
     (bound : (mantissa : ℚ) * 2 ^ exponent ≤ (upper : ℚ) * 2 ^ upperExponent) :
     mantissa ≤ upper * 2 ^ (upperExponent - exponent).toNat := by
-  have power : (2 : ℚ) ^ upperExponent =
-      (2 : ℚ) ^ (upperExponent - exponent).toNat * (2 : ℚ) ^ exponent := by
-    rw [← zpow_natCast, ← zpow_add₀ (by norm_num : (2 : ℚ) ≠ 0)]
-    congr 1
-    omega
-  rw [power, ← mul_assoc] at bound
-  have reduced := (mul_le_mul_iff_left₀ (zpow_pos (by norm_num : (0 : ℚ) < 2) exponent)).mp bound
-  exact_mod_cast reduced
+  rw [power_split_q order, ← mul_assoc] at bound
+  have reduced := (mul_le_mul_iff_left₀ (zpow_pos zero_lt_two exponent)).mp bound
+  rw [← Nat.cast_ofNat, ← Nat.cast_pow, ← Nat.cast_mul] at reduced
+  exact Nat.cast_le.mp reduced
 
 theorem round_grid_upper (mantissa upper : Nat) (exponent upperExponent : Int)
     (positive : 0 < mantissa) (upperPositive : 0 < upper)
@@ -64,15 +136,9 @@ theorem round_grid_upper (mantissa upper : Nat) (exponent upperExponent : Int)
   rw [model_round_exact_value]
   simp only [signCoefficient, one_mul]
   change (Rounding.nearestEven mantissa (2 ^ shift) : ℚ) * 2 ^ (exponent + shift) ≤ _
-  rw [shifted]
-  have power : (2 : ℚ) ^ upperExponent =
-      (2 : ℚ) ^ (upperExponent - target).toNat * (2 : ℚ) ^ target := by
-    rw [← zpow_natCast, ← zpow_add₀ (by norm_num : (2 : ℚ) ≠ 0)]
-    congr 1
-    omega
-  rw [power, ← mul_assoc]
-  apply mul_le_mul_of_nonneg_right _ (le_of_lt (zpow_pos (by norm_num) _))
-  exact_mod_cast rounded
+  rw [shifted, power_split_q targetBound, ← mul_assoc]
+  refine mul_le_mul_of_nonneg_right ?_ (le_of_lt (zpow_pos zero_lt_two _))
+  exact (Nat.cast_le.mpr rounded).trans_eq (by rw [Nat.cast_mul, Nat.cast_pow, Nat.cast_ofNat])
 
 theorem round_upper (mantissa upper : Nat) (exponent upperExponent : Int)
     (upperPositive : 0 < upper)
@@ -82,9 +148,8 @@ theorem round_upper (mantissa upper : Nat) (exponent upperExponent : Int)
       (upper : ℚ) * 2 ^ upperExponent := by
   by_cases zero : mantissa = 0
   · rw [zero, model_round_zero]
-    simp only [unpackedValue]
-    positivity
-  have positive : 0 < mantissa := by omega
+    exact mul_nonneg (Nat.cast_nonneg upper) (zpow_nonneg zero_le_two upperExponent)
+  have positive : 0 < mantissa := Nat.pos_of_ne_zero zero
   let target := Format.binary32.targetExponent (totalExponent mantissa exponent)
   let shift := (exponent - target).toNat
   have total : totalExponent (mantissa * 2 ^ shift) (exponent - shift) =
@@ -105,7 +170,7 @@ theorem round_upper (mantissa upper : Nat) (exponent upperExponent : Int)
 theorem round_nonnegative (mantissa : Nat) (exponent : Int) :
     0 ≤ unpackedValue (UnpackedFloat.round Format.binary32 .positive mantissa exponent) := by
   simp only [UnpackedFloat.round, model_round_exact_value, signCoefficient, one_mul]
-  positivity
+  exact mul_nonneg (Nat.cast_nonneg _) (zpow_nonneg zero_le_two _)
 
 open AcornVerif.CurrentFloat AcornVerif.CurrentLearnerArithmetic
 open AcornVerif.CurrentModelArithmetic AcornVerif.CurrentOperations
@@ -113,59 +178,57 @@ open AcornVerif.CurrentModelArithmetic AcornVerif.CurrentOperations
 theorem nearest_fraction_mono (left ld right rd : Nat) (ldPositive : 0 < ld)
     (rdPositive : 0 < rd) (ordered : (left : ℚ) / ld ≤ (right : ℚ) / rd) :
     Rounding.nearestEven left ld ≤ Rounding.nearestEven right rd := by
-  have lf := quotient_fraction_bracket left ld ldPositive
-  have rf := quotient_fraction_bracket right rd rdPositive
+  have ldQ : (0 : ℚ) < ld := Nat.cast_pos.mpr ldPositive
+  have rdQ : (0 : ℚ) < rd := Nat.cast_pos.mpr rdPositive
+  have hMulQ := (div_le_div_iff₀ ldQ rdQ).mp ordered
+  rw [← Nat.cast_mul, ← Nat.cast_mul] at hMulQ
+  have hMul : left * rd ≤ right * ld := Nat.cast_le.mp hMulQ
+  have hL := Nat.div_add_mod' left ld
+  have hR := Nat.div_add_mod' right rd
+  have hLMod := Nat.mod_lt left ldPositive
+  have hRMod := Nat.mod_lt right rdPositive
   have floorOrder : left / ld ≤ right / rd := by
     by_contra failure
-    have separated : right / rd + 1 ≤ left / ld := by omega
-    have separatedQ : ((right / rd : Nat) : ℚ) + 1 ≤ (left / ld : Nat) := by
-      exact_mod_cast separated
-    linarith
+    have sep : right / rd + 1 ≤ left / ld := by omega
+    have hRlt : right < (right / rd + 1) * rd := by
+      rw [Nat.add_mul, Nat.one_mul]; omega
+    have h1 : right * ld < (right / rd + 1) * rd * ld :=
+      Nat.mul_lt_mul_of_pos_right hRlt ldPositive
+    have h2 : (right / rd + 1) * rd * ld ≤ (left / ld) * rd * ld :=
+      Nat.mul_le_mul_right ld (Nat.mul_le_mul_right rd sep)
+    have h3 : (left / ld) * ld * rd ≤ left * rd :=
+      Nat.mul_le_mul_right rd (by omega)
+    rw [Nat.mul_right_comm (left / ld) rd ld] at h2
+    exact Nat.not_lt.mpr hMul (Nat.lt_of_lt_of_le h1 (Nat.le_trans h2 h3))
   by_cases different : left / ld < right / rd
   · exact le_trans (Rounding.nearestEven_bracket _ _).2
       (le_trans (by omega) (Rounding.nearestEven_bracket _ _).1)
   have equalFloor : left / ld = right / rd := by omega
-  have ldQ : (0 : ℚ) < ld := by exact_mod_cast ldPositive
-  have rdQ : (0 : ℚ) < rd := by exact_mod_cast rdPositive
-  have leftDecomp : (left : ℚ) / ld = (left / ld : Nat) + (left % ld : Nat) / (ld : ℚ) := by
-    have eq := Nat.div_add_mod' left ld
-    have cast : (left : ℚ) = (left / ld : Nat) * (ld : ℚ) + (left % ld : Nat) := by
-      exact_mod_cast eq.symm
-    rw [cast, add_div, mul_div_cancel_right₀ _ (ne_of_gt ldQ)]
-  have rightDecomp : (right : ℚ) / rd = (right / rd : Nat) + (right % rd : Nat) / (rd : ℚ) := by
-    have eq := Nat.div_add_mod' right rd
-    have cast : (right : ℚ) = (right / rd : Nat) * (rd : ℚ) + (right % rd : Nat) := by
-      exact_mod_cast eq.symm
-    rw [cast, add_div, mul_div_cancel_right₀ _ (ne_of_gt rdQ)]
-  have remainderOrder : ((left % ld : Nat) : ℚ) / ld ≤ ((right % rd : Nat) : ℚ) / rd := by
-    rw [leftDecomp, rightDecomp, equalFloor] at ordered
-    linarith
+  have remMul : left % ld * rd ≤ right % rd * ld := by
+    have h1 : (left / ld * ld + left % ld) * rd ≤ (right / rd * rd + right % rd) * ld := by
+      rwa [hL, hR]
+    rw [Nat.add_mul, Nat.add_mul, equalFloor, Nat.mul_right_comm (right / rd) ld rd] at h1
+    exact Nat.le_of_add_le_add_left h1
   dsimp only [Rounding.nearestEven]
   split
   · rename_i leftUp
     split
     · omega
     · rename_i rightDown
-      have leftHalf : (1 : ℚ) / 2 ≤ (left % ld : Nat) / (ld : ℚ) := by
-        apply (le_div_iff₀ ldQ).mpr
-        have : ld ≤ 2 * (left % ld) := by omega
-        have cast : (ld : ℚ) ≤ 2 * (left % ld : Nat) := by exact_mod_cast this
-        linarith
-      have rightHalf : (right % rd : Nat) / (rd : ℚ) ≤ (1 : ℚ) / 2 := by
-        apply (div_le_iff₀ rdQ).mpr
-        have : 2 * (right % rd) ≤ rd := by omega
-        have cast : 2 * (right % rd : Nat) ≤ (rd : ℚ) := by exact_mod_cast this
-        linarith
-      have leftTie : ld = 2 * (left % ld) := by
-        have eq : (left % ld : Nat) / (ld : ℚ) = 1 / 2 := by linarith
-        have scaled := (div_eq_iff (ne_of_gt ldQ)).mp eq
-        have cast : (ld : ℚ) = 2 * (left % ld : Nat) := by linarith
-        exact_mod_cast cast
-      have rightTie : rd = 2 * (right % rd) := by
-        have eq : (right % rd : Nat) / (rd : ℚ) = 1 / 2 := by linarith
-        have scaled := (div_eq_iff (ne_of_gt rdQ)).mp eq
-        have cast : (rd : ℚ) = 2 * (right % rd : Nat) := by linarith
-        exact_mod_cast cast
+      have hLeftHalf : ld ≤ 2 * (left % ld) := by omega
+      have hRightHalf : 2 * (right % rd) ≤ rd := by omega
+      have hChain1 : ld * rd ≤ 2 * (left % ld) * rd := Nat.mul_le_mul_right rd hLeftHalf
+      have hChain2 : 2 * (left % ld) * rd ≤ 2 * (right % rd) * ld := by
+        rw [Nat.mul_assoc, Nat.mul_assoc]
+        exact Nat.mul_le_mul_left 2 remMul
+      have hChain3 : 2 * (right % rd) * ld ≤ rd * ld := Nat.mul_le_mul_right ld hRightHalf
+      have hEq1 : ld * rd = 2 * (left % ld) * rd :=
+        Nat.le_antisymm hChain1
+          (Nat.le_trans hChain2 (by rw [Nat.mul_comm rd ld] at hChain3; exact hChain3))
+      have hEq2 : 2 * (right % rd) * ld = rd * ld :=
+        Nat.le_antisymm hChain3 (by rw [Nat.mul_comm rd ld]; exact Nat.le_trans hChain1 hChain2)
+      have leftTie : ld = 2 * (left % ld) := Nat.eq_of_mul_eq_mul_right rdPositive hEq1
+      have rightTie : 2 * (right % rd) = rd := Nat.eq_of_mul_eq_mul_right ldPositive hEq2
       omega
   · split <;> omega
 
@@ -199,13 +262,10 @@ theorem round_grid_representation (mantissa : Nat) (exponent : Int) (positive : 
   · have padded := dyadic_padding_exact .positive mantissa pad exponent
     simp only [signCoefficient, one_mul] at padded
     change (numerator : ℚ) * 2 ^ initial = (mantissa : ℚ) * 2 ^ exponent at padded
-    rw [← padded]
-    have power : (2 : ℚ) ^ target = (2 : ℚ) ^ shift * 2 ^ initial := by
-      rw [← zpow_natCast, ← zpow_add₀ (by norm_num : (2 : ℚ) ≠ 0)]
-      congr 1
-      omega
-    rw [power, Nat.cast_pow, Nat.cast_ofNat]
-    field_simp
+    rw [← padded, power_split_q initialOrder, Nat.cast_pow, Nat.cast_ofNat]
+    change (numerator : ℚ) * (2 : ℚ) ^ initial =
+      (numerator : ℚ) / (2 : ℚ) ^ shift * ((2 : ℚ) ^ shift * (2 : ℚ) ^ initial)
+    rw [← mul_assoc, div_mul_cancel₀ _ (pow_ne_zero shift two_ne_zero)]
 
 theorem round_positive_mono (left right : Nat) (le re : Int)
     (lp : 0 < left) (rp : 0 < right)
@@ -226,11 +286,10 @@ theorem round_positive_mono (left right : Nat) (le re : Int)
     change (left : ℚ) * 2 ^ le = (ln : ℚ) / ld * 2 ^ lt at leftExact
     change (right : ℚ) * 2 ^ re = (rn : ℚ) / rd * 2 ^ rt at rightExact
     rw [leftExact, rightExact, same] at ordered
-    have fractions := (mul_le_mul_iff_left₀ (zpow_pos (by norm_num : (0 : ℚ) < 2) rt)).mp ordered
+    have fractions := (mul_le_mul_iff_left₀ (zpow_pos zero_lt_two rt)).mp ordered
     have rounded := nearest_fraction_mono ln ld rn rd ldPositive rdPositive fractions
     rw [leftRound, rightRound, same]
-    apply mul_le_mul_of_nonneg_right _ (by positivity)
-    exact_mod_cast rounded
+    exact mul_le_mul_of_nonneg_right (Nat.cast_le.mpr rounded) (zpow_nonneg zero_le_two rt)
   · have strict : lt < rt := by omega
     have floor : -149 < rt := by
       have : -149 ≤ lt := by
@@ -244,9 +303,7 @@ theorem round_positive_mono (left right : Nat) (le re : Int)
       dsimp [lt, Format.targetExponent, Format.minExponent, Format.mantissaBits] at strict
       omega
     have endpoint : ((8388608 : Nat) : ℚ) * 2 ^ rt = (2 : ℚ) ^ (rt + 23) := by
-      rw [zpow_add₀ (by norm_num : (2 : ℚ) ≠ 0)]
-      norm_num
-      ring
+      rw [zpow_add₀ two_ne_zero, mul_comm, q_pow2_23]
     have rightBound : ((8388608 : Nat) : ℚ) * 2 ^ rt ≤ (right : ℚ) * 2 ^ re := by
       have window := (model_positive_dyadic_window right re rp).1
       rw [rightTotal] at window
@@ -254,12 +311,14 @@ theorem round_positive_mono (left right : Nat) (le re : Int)
     have leftBound : (left : ℚ) * 2 ^ le ≤ ((8388608 : Nat) : ℚ) * 2 ^ rt := by
       rw [endpoint]
       exact le_trans (model_positive_dyadic_window left le lp).2.le
-        (zpow_le_zpow_right₀ (by norm_num : (1 : ℚ) ≤ 2) leftTotal)
-    have normal : ModelNormalized Format.binary32 (.finite .positive 8388608 rt (by decide)) := by
-      exact ⟨by decide, by change -149 ≤ rt; omega, Or.inr (by decide)⟩
-    exact le_trans (round_upper left 8388608 le rt (by decide) normal leftBound)
+        (zpow_le_zpow_right₀ one_le_two leftTotal)
+    have hPos8 : (0 : Nat) < 8388608 := Nat.lt_of_succ_le (Nat.le_of_ble_eq_true rfl)
+    have hLt24 : (8388608 : Nat) < 2 ^ 24 := Nat.lt_of_succ_le (Nat.le_of_ble_eq_true rfl)
+    have normal : ModelNormalized Format.binary32 (.finite .positive 8388608 rt hPos8) :=
+      ⟨hLt24, by change -149 ≤ rt; omega, Or.inr (Nat.le_of_ble_eq_true rfl)⟩
+    exact le_trans (round_upper left 8388608 le rt hPos8 normal leftBound)
       (AcornVerif.CurrentRetirementRounding.round_lower right 8388608 re rt rp
-        (by decide) floor rightBound)
+        hLt24 floor rightBound)
 
 theorem normalize_zero (exponent : Int) (sign : Sign) :
     unpackedValue (normalize Format.binary32 0 exponent sign) = 0 := rfl
@@ -295,42 +354,42 @@ theorem normalize_mono (left right le re : Int) (ls rs : Sign)
     (ordered : (left : ℚ) * 2 ^ le ≤ (right : ℚ) * 2 ^ re) :
     unpackedValue (normalize Format.binary32 left le ls) ≤
       unpackedValue (normalize Format.binary32 right re rs) := by
-  have lp : (0 : ℚ) < 2 ^ le := by positivity
-  have rp : (0 : ℚ) < 2 ^ re := by positivity
+  have lp : (0 : ℚ) < 2 ^ le := zpow_pos zero_lt_two le
+  have rp : (0 : ℚ) < 2 ^ re := zpow_pos zero_lt_two re
   by_cases leftNonpositive : left ≤ 0
   · by_cases rightNonnegative : 0 ≤ right
     · exact le_trans (normalize_nonpositive _ _ _ leftNonpositive)
         (normalize_nonnegative _ _ _ rightNonnegative)
     have rightNegative : right < 0 := by omega
     have leftNegative : left < 0 := by
-      have rightQ : (right : ℚ) < 0 := by exact_mod_cast rightNegative
+      have rightQ : (right : ℚ) < 0 := Int.cast_lt_zero.mpr rightNegative
       have exactNegative : (right : ℚ) * 2 ^ re < 0 := mul_neg_of_neg_of_pos rightQ rp
-      have : (left : ℚ) < 0 := by
+      have hLeftQ : (left : ℚ) < 0 := by
         by_contra failure
-        have nonnegative := mul_nonneg (le_of_not_gt failure) lp.le
-        linarith
-      exact_mod_cast this
+        exact not_lt.mpr (mul_nonneg (not_lt.mp failure) lp.le)
+          (lt_of_le_of_lt ordered exactNegative)
+      exact Int.cast_lt_zero.mp hLeftQ
     rw [normalize_negative _ _ _ leftNegative, normalize_negative _ _ _ rightNegative]
     apply neg_le_neg
     have leftCast : ((-left).toNat : ℚ) = -(left : ℚ) := by
-      exact_mod_cast Int.toNat_of_nonneg (by omega : 0 ≤ -left)
+      rw [← Int.cast_natCast, Int.toNat_of_nonneg (by omega : 0 ≤ -left), Int.cast_neg]
     have rightCast : ((-right).toNat : ℚ) = -(right : ℚ) := by
-      exact_mod_cast Int.toNat_of_nonneg (by omega : 0 ≤ -right)
+      rw [← Int.cast_natCast, Int.toNat_of_nonneg (by omega : 0 ≤ -right), Int.cast_neg]
     apply round_positive_mono _ _ _ _ (by omega) (by omega)
-    rw [leftCast, rightCast]
-    linarith
+    rw [leftCast, rightCast, neg_mul, neg_mul]
+    exact neg_le_neg ordered
   · have leftPositive : 0 < left := by omega
     have rightPositive : 0 < right := by
-      have leftQ : (0 : ℚ) < left := by exact_mod_cast leftPositive
+      have leftQ : (0 : ℚ) < left := Int.cast_pos.mpr leftPositive
       have exactPositive : (0 : ℚ) < (left : ℚ) * 2 ^ le := mul_pos leftQ lp
-      have : (0 : ℚ) < right :=
+      have hRightQ : (0 : ℚ) < right :=
         (mul_pos_iff_of_pos_right rp).mp (lt_of_lt_of_le exactPositive ordered)
-      exact_mod_cast this
+      exact Int.cast_pos.mp hRightQ
     rw [normalize_positive _ _ _ leftPositive, normalize_positive _ _ _ rightPositive]
     have leftCast : (left.toNat : ℚ) = left := by
-      exact_mod_cast Int.toNat_of_nonneg leftPositive.le
+      rw [← Int.cast_natCast, Int.toNat_of_nonneg leftPositive.le]
     have rightCast : (right.toNat : ℚ) = right := by
-      exact_mod_cast Int.toNat_of_nonneg rightPositive.le
+      rw [← Int.cast_natCast, Int.toNat_of_nonneg rightPositive.le]
     apply round_positive_mono _ _ _ _ (by omega) (by omega)
     rwa [leftCast, rightCast]
 
@@ -355,8 +414,11 @@ theorem round_normalized_value (sign : Sign) (mantissa : Nat) (exponent : Int)
   have target := model_normalized_target Format.binary32 sign mantissa exponent positive normal
   simp only [UnpackedFloat.round, decreaseExponent, target, sub_self, Int.toNat_zero,
     Nat.shiftLeft_zero]
-  simp [model_round_exact_value, target, Rounding.nearestEven]
-  norm_num [Nat.mod_one]
+  rw [model_round_exact_value]
+  simp only [Nat.cast_zero, sub_zero, target, sub_self, Int.toNat_zero, Nat.pow_zero, add_zero,
+    Rounding.nearestEven, Nat.mod_one, Nat.mul_zero, Nat.div_one]
+  have hFalse : ¬ (1 < 0 ∨ 1 = 0 ∧ mantissa % 2 = 1) := by omega
+  rw [ite_eq_right hFalse]
 
 def Rounded (source result : ℚ) : Prop :=
   ∃ mantissa exponent : Int, source = (mantissa : ℚ) * 2 ^ exponent ∧
@@ -377,7 +439,7 @@ theorem rounded_normalized (value : UnpackedFloat)
   cases value with
   | notANumber => contradiction
   | infinity sign => contradiction
-  | zero sign => exact ⟨0, 0, by norm_num [unpackedValue], rfl⟩
+  | zero sign => exact ⟨0, 0, by simp only [unpackedValue, Int.cast_zero, zero_mul], rfl⟩
   | finite sign mantissa exponent positive =>
     refine ⟨sign.apply mantissa, exponent, ?_, ?_⟩
     · simp only [unpackedValue, model_sign_apply_value]
@@ -397,16 +459,17 @@ theorem rounded_add (left right : UnpackedFloat)
     | notANumber => contradiction
     | infinity s => contradiction
     | zero s =>
-      cases sign <;> cases s <;> exact ⟨0, 0, by norm_num [unpackedValue], rfl⟩
+      cases sign <;> cases s <;>
+        exact ⟨0, 0, by simp only [unpackedValue, add_zero, Int.cast_zero, zero_mul], rfl⟩
     | finite s m e hp =>
-      simpa [UnpackedFloat.add, unpackedValue] using
+      simpa only [UnpackedFloat.add, unpackedValue, zero_add] using
         (rounded_normalized (.finite s m e hp) rightNormal)
   | finite leftSign lm le lp =>
     cases right with
     | notANumber => contradiction
     | infinity sign => contradiction
     | zero rightSign =>
-      simpa [UnpackedFloat.add, unpackedValue] using
+      simpa only [UnpackedFloat.add, unpackedValue, add_zero] using
         (rounded_normalized (.finite leftSign lm le lp) leftNormal)
     | finite rightSign rm re rp =>
       let target := min le re
@@ -431,20 +494,20 @@ theorem rounded_mul (left right : UnpackedFloat)
   | infinity sign => contradiction
   | zero sign =>
     cases right <;> first | contradiction |
-      exact ⟨0, 0, by simp [unpackedValue], rfl⟩
+      exact ⟨0, 0, by simp only [unpackedValue, zero_mul, Int.cast_zero], rfl⟩
   | finite leftSign lm le lp =>
     cases right with
     | notANumber => contradiction
     | infinity sign => contradiction
-    | zero rightSign => exact ⟨0, 0, by simp [unpackedValue], rfl⟩
+    | zero rightSign =>
+      exact ⟨0, 0, by simp only [unpackedValue, mul_zero, Int.cast_zero, zero_mul], rfl⟩
     | finite rightSign rm re rp =>
       have ready := model_product_exponent_ready Format.binary32 lm rm le re leftSign
         rightSign lp rp leftNormal rightNormal
       refine ⟨(leftSign * rightSign).apply ((lm * rm : Nat) : Int), le + re, ?_, ?_⟩
-      · rw [model_sign_apply_value, model_sign_product_value,
-          zpow_add₀ (by norm_num : (2 : ℚ) ≠ 0)]
+      · rw [model_sign_apply_value, model_sign_product_value, zpow_add₀ two_ne_zero]
         simp only [unpackedValue, Nat.cast_mul]
-        ring
+        ac_rfl
       · rw [normalize_sign_value _ _ _ (Nat.mul_pos lp rp)]
         simp only [UnpackedFloat.mul]
         rw [← model_round_without_padding Format.binary32 _ _ _ ready]
@@ -467,34 +530,34 @@ theorem Rounded.neg {source result : ℚ} (rounded : Rounded source result) :
 
 theorem binary32_rounded_exact (value : Binary32) (finite : value.Finite) :
     Rounded (numerical32 value) (numerical32 value) :=
-  rounded_normalized _ (model_unpack_format Format.binary32 (by decide) value.bits.toBitVec
+  rounded_normalized _ (model_unpack_format Format.binary32 fmt32_exp value.bits.toBitVec
     ((model_decoded32_finite value).mpr finite)).1
 
 theorem binary32_rounded_add (left right : Binary32) (hl : left.Finite) (hr : right.Finite)
     (bound : |numerical32 left + numerical32 right| ≤ 8589934592) :
     (left.add right).Finite ∧
       Rounded (numerical32 left + numerical32 right) (numerical32 (left.add right)) := by
-  have ln := (model_unpack_format Format.binary32 (by decide) left.bits.toBitVec
+  have ln := (model_unpack_format Format.binary32 fmt32_exp left.bits.toBitVec
     ((model_decoded32_finite left).mpr hl)).1
-  have rn := (model_unpack_format Format.binary32 (by decide) right.bits.toBitVec
+  have rn := (model_unpack_format Format.binary32 fmt32_exp right.bits.toBitVec
     ((model_decoded32_finite right).mpr hr)).1
   have operation := model_add_dyadic_local Format.binary32 (decoded32 left) (decoded32 right)
     ln rn 33 bound
   have error : |unpackedValue (UnpackedFloat.add Format.binary32
       (decoded32 left) (decoded32 right)) -
-      (numerical32 left + numerical32 right)| ≤ 512 := by
-    apply le_trans operation.2
-    norm_num [Format.mantissaBits, Format.minExponent]
+      (numerical32 left + numerical32 right)| ≤ 512 :=
+    le_trans operation.2 (q_zpow_div2_le 10 512 rfl)
   have fits : ModelFits Format.binary32
       (UnpackedFloat.add Format.binary32 (decoded32 left) (decoded32 right)) := by
     apply model_fits_of_value_bound Format.binary32 _
-      (model_normalized_finite _ _ operation.1) 34 (by decide)
+      (model_normalized_finite _ _ operation.1) 34 fits34_bound
     have triangle := abs_add_le
       (unpackedValue (UnpackedFloat.add Format.binary32 (decoded32 left) (decoded32 right)) -
         (numerical32 left + numerical32 right)) (numerical32 left + numerical32 right)
     rw [sub_add_cancel] at triangle
-    norm_num
-    linarith
+    rw [q_pow2_34]
+    exact le_trans (le_trans triangle (add_le_add error bound))
+      (q_nat_add_le 512 8589934592 17179869184 rfl)
   have decoded := model_add32_decoded left right hl hr operation.1 fits
   constructor
   · apply (model_decoded32_finite _).mp
@@ -506,16 +569,15 @@ theorem binary32_rounded_mul (left right : Binary32) (hl : left.Finite) (hr : ri
     (bound : |numerical32 left * numerical32 right| ≤ 512) :
     (left.mul right).Finite ∧
       Rounded (numerical32 left * numerical32 right) (numerical32 (left.mul right)) := by
-  have ln := (model_unpack_format Format.binary32 (by decide) left.bits.toBitVec
+  have ln := (model_unpack_format Format.binary32 fmt32_exp left.bits.toBitVec
     ((model_decoded32_finite left).mpr hl)).1
-  have rn := (model_unpack_format Format.binary32 (by decide) right.bits.toBitVec
+  have rn := (model_unpack_format Format.binary32 fmt32_exp right.bits.toBitVec
     ((model_decoded32_finite right).mpr hr)).1
   have operation := model_mul_dyadic_local Format.binary32 (decoded32 left) (decoded32 right)
     ln rn 9 bound
   have error : |unpackedValue (UnpackedFloat.mul Format.binary32
-      (decoded32 left) (decoded32 right)) - numerical32 left * numerical32 right| ≤ 1 := by
-    apply le_trans operation.2
-    norm_num [Format.mantissaBits, Format.minExponent]
+      (decoded32 left) (decoded32 right)) - numerical32 left * numerical32 right| ≤ 1 :=
+    le_trans operation.2 (q_zpow_neg_div2_le_one 14)
   have decoded := mul32_decoded left right hl hr operation.1
     (small_fits _ _ operation.1 bound error)
   refine ⟨(small_mul left right hl hr bound).1, ?_⟩
@@ -525,16 +587,15 @@ theorem binary32_rounded_sub (left right : Binary32) (hl : left.Finite) (hr : ri
     (bound : |numerical32 left - numerical32 right| ≤ 512) :
     (left.sub right).Finite ∧
       Rounded (numerical32 left - numerical32 right) (numerical32 (left.sub right)) := by
-  have ln := (model_unpack_format Format.binary32 (by decide) left.bits.toBitVec
+  have ln := (model_unpack_format Format.binary32 fmt32_exp left.bits.toBitVec
     ((model_decoded32_finite left).mpr hl)).1
-  have rn := (model_unpack_format Format.binary32 (by decide) right.bits.toBitVec
+  have rn := (model_unpack_format Format.binary32 fmt32_exp right.bits.toBitVec
     ((model_decoded32_finite right).mpr hr)).1
   have operation := model_sub_dyadic_local Format.binary32 (decoded32 left) (decoded32 right)
     ln rn 9 bound
   have error : |unpackedValue (UnpackedFloat.sub Format.binary32
-      (decoded32 left) (decoded32 right)) - (numerical32 left - numerical32 right)| ≤ 1 := by
-    apply le_trans operation.2
-    norm_num [Format.mantissaBits, Format.minExponent]
+      (decoded32 left) (decoded32 right)) - (numerical32 left - numerical32 right)| ≤ 1 :=
+    le_trans operation.2 (q_zpow_neg_div2_le_one 14)
   have decoded : decoded32 (left.sub right) =
       UnpackedFloat.sub Format.binary32 (decoded32 left) (decoded32 right) := by
     change unpack Format.binary32 (pack Format.binary32
@@ -553,9 +614,9 @@ theorem binary32_sub_finite_strict_error (left right : Binary32)
     (left.sub right).Finite ∧
       |numerical32 (left.sub right) - (numerical32 left - numerical32 right)| ≤
         (2 : ℚ) ^ (max (limit - 24) (-149)) / 2 := by
-  have ln := (model_unpack_format Format.binary32 (by decide) left.bits.toBitVec
+  have ln := (model_unpack_format Format.binary32 fmt32_exp left.bits.toBitVec
     ((model_decoded32_finite left).mpr leftFinite)).1
-  have rn := (model_unpack_format Format.binary32 (by decide) right.bits.toBitVec
+  have rn := (model_unpack_format Format.binary32 fmt32_exp right.bits.toBitVec
     ((model_decoded32_finite right).mpr rightFinite)).1
   have proof := AcornVerif.CurrentPrediction.model_add_dyadic_local_strict Format.binary32
     (decoded32 left) (UnpackedFloat.neg (decoded32 right)) ln
@@ -568,24 +629,25 @@ theorem binary32_sub_finite_strict_error (left right : Binary32)
         (numerical32 left - numerical32 right)| ≤ (2 : ℚ) ^ (max (limit - 24) (-149)) / 2 :=
     proof
   have radiusBound : (2 : ℚ) ^ (max (limit - 24) (-149)) / 2 ≤ 256 := by
-    have power := zpow_le_zpow_right₀ (by norm_num : (1 : ℚ) ≤ 2)
+    have power := zpow_le_zpow_right₀ (one_le_two : (1 : ℚ) ≤ 2)
       (show max (limit - 24) (-149) ≤ 9 by omega)
-    norm_num at power
-    linarith only [power]
+    exact le_trans (div_le_div_of_nonneg_right power zero_le_two) (q_zpow_div2_le 9 256 rfl)
   have differenceBound : |numerical32 left - numerical32 right| ≤ 8589934592 := by
-    have power := zpow_le_zpow_right₀ (by norm_num : (1 : ℚ) ≤ 2) range
-    norm_num at power
+    have power := zpow_le_zpow_right₀ (one_le_two : (1 : ℚ) ≤ 2) range
+    rw [q_pow2_33] at power
     exact le_trans (le_of_lt bound) power
   have fits : ModelFits Format.binary32
       (UnpackedFloat.sub Format.binary32 (decoded32 left) (decoded32 right)) := by
     apply model_fits_of_value_bound Format.binary32 _
-      (model_normalized_finite _ _ operation.1) 34 (by decide)
+      (model_normalized_finite _ _ operation.1) 34 fits34_bound
     have triangle := abs_add_le
       (unpackedValue (UnpackedFloat.sub Format.binary32 (decoded32 left) (decoded32 right)) -
         (numerical32 left - numerical32 right)) (numerical32 left - numerical32 right)
     rw [sub_add_cancel] at triangle
-    norm_num
-    linarith only [triangle, operation.2, radiusBound, differenceBound]
+    rw [q_pow2_34]
+    exact le_trans
+      (le_trans triangle (add_le_add (le_trans operation.2 radiusBound) differenceBound))
+      (q_nat_add_le 256 8589934592 17179869184 rfl)
   have decoded : decoded32 (left.sub right) =
       UnpackedFloat.sub Format.binary32 (decoded32 left) (decoded32 right) := by
     change unpack Format.binary32 (pack Format.binary32
@@ -599,6 +661,8 @@ theorem binary32_sub_finite_strict_error (left right : Binary32)
     exact model_normalized_finite _ _ operation.1
   · simpa only [numerical32, decoded] using operation.2
 
+theorem rounded_zero : Rounded 0 0 := ⟨0, 0, (zero_mul _).symm, rfl⟩
+
 theorem centered_reward_bound (reward gain duration : Binary32)
     (rf : reward.Finite) (gf : gain.Finite) (df : duration.Finite)
     (rb : 0 ≤ numerical32 reward ∧ numerical32 reward ≤ 128)
@@ -606,24 +670,26 @@ theorem centered_reward_bound (reward gain duration : Binary32)
     (db : 1 ≤ numerical32 duration ∧ numerical32 duration ≤ 128) :
     (reward.sub (gain.mul duration)).Finite ∧
       |numerical32 (reward.sub (gain.mul duration))| ≤ 128 := by
+  have hDur0 : 0 ≤ numerical32 duration := le_trans zero_le_one db.1
+  have hProd0 : 0 ≤ numerical32 gain * numerical32 duration := mul_nonneg gb.1 hDur0
   have bound : |numerical32 gain * numerical32 duration| ≤ 128 := by
-    have hDur0 : 0 ≤ numerical32 duration := by linarith only [db.1]
-    rw [abs_of_nonneg (mul_nonneg gb.1 hDur0)]
+    rw [abs_of_nonneg hProd0]
     exact le_trans (mul_le_of_le_one_left hDur0 gb.2) db.2
-  have capValue : numerical32 (Binary32.mk 0x43000000) = 128 := by
-    change (1 : ℚ) * 8388608 * (2 : ℚ) ^ (-16 : Int) = 128
-    norm_num
-  have cap := binary32_rounded_exact (Binary32.mk 0x43000000) (by decide)
-  rw [capValue] at cap
-  have zero : Rounded 0 0 := ⟨0, 0, by norm_num, rfl⟩
-  have product := binary32_rounded_mul gain duration gf df (by linarith)
-  have low := Rounded.mono zero product.2 (mul_nonneg gb.1 (by linarith [db.1]))
+  have cap := binary32_rounded_exact (Binary32.mk 0x43000000) b32_128_fin
+  rw [b32_128_num] at cap
+  have product := binary32_rounded_mul gain duration gf df
+    (le_trans bound (q_nat_le 128 512 rfl))
+  have low := Rounded.mono rounded_zero product.2 hProd0
   have high := Rounded.mono product.2 cap (le_trans (le_abs_self _) bound)
+  have hDiffLo : -(128 : ℚ) ≤ numerical32 reward - numerical32 (gain.mul duration) :=
+    le_trans (neg_le_neg high) (by rw [← zero_sub]; exact sub_le_sub_right rb.1 _)
+  have hDiffHi : numerical32 reward - numerical32 (gain.mul duration) ≤ 128 :=
+    le_trans (sub_le_self _ low) rb.2
   have difference := binary32_rounded_sub reward (gain.mul duration) rf product.1
-    (abs_le.mpr ⟨by linarith [rb.1], by linarith [rb.2]⟩)
+    (abs_le.mpr ⟨le_trans (neg_le_neg (q_nat_le 128 512 rfl)) hDiffLo,
+      le_trans hDiffHi (q_nat_le 128 512 rfl)⟩)
   exact ⟨difference.1, abs_le.mpr
-    ⟨Rounded.mono cap.neg difference.2 (by linarith [rb.1]),
-      Rounded.mono difference.2 cap (by linarith [rb.2])⟩⟩
+    ⟨Rounded.mono cap.neg difference.2 hDiffLo, Rounded.mono difference.2 cap hDiffHi⟩⟩
 
 theorem differential_backup_bound (reward gain duration continuation bound : Binary32)
     (rf : reward.Finite) (gf : gain.Finite) (df : duration.Finite)
@@ -637,21 +703,29 @@ theorem differential_backup_bound (reward gain duration continuation bound : Bin
     let targetBound := bound.add (Binary32.mk 0x43000000)
     target.Finite ∧ targetBound.Finite ∧ |numerical32 target| ≤ numerical32 targetBound := by
   have centered := centered_reward_bound reward gain duration rf gf df rb gb db
-  have cap : numerical32 (Binary32.mk 0x43000000) = 128 := by
-    change (1 : ℚ) * 8388608 * (2 : ℚ) ^ (-16 : Int) = 128
-    norm_num
   have exactBound : |numerical32 (reward.sub (gain.mul duration)) +
-      numerical32 continuation| ≤ numerical32 bound + 128 :=
-    le_trans (abs_add_le _ _) (by linarith [centered.2])
+      numerical32 continuation| ≤ numerical32 bound + 128 := by
+    rw [add_comm (numerical32 bound) 128]
+    exact le_trans (abs_add_le _ _) (add_le_add centered.2 cb)
+  have hSumCap : numerical32 bound + 128 ≤ 8589934592 :=
+    le_trans (add_le_add bb.2 le_rfl) (q_nat_add_le 4294967296 128 8589934592 rfl)
   have target := binary32_rounded_add (reward.sub (gain.mul duration)) continuation
-    centered.1 cf (by linarith [bb.2])
-  have endpoint := binary32_rounded_add bound (Binary32.mk 0x43000000) bf (by decide)
-    (by rw [cap, abs_of_nonneg (by linarith [bb.1])]; linarith [bb.2])
+    centered.1 cf (le_trans exactBound hSumCap)
+  have endpoint := binary32_rounded_add bound (Binary32.mk 0x43000000) bf b32_128_fin
+    (by
+      have hNN : (0 : ℚ) ≤ numerical32 bound + 128 :=
+        add_nonneg bb.1 (show (0 : ℚ) ≤ 128 from Nat.cast_nonneg 128)
+      rw [b32_128_num, abs_of_nonneg hNN]
+      exact hSumCap)
   have lower := Rounded.mono endpoint.2.neg target.2
-    (by rw [cap]; exact (abs_le.mp exactBound).1)
+    (by rw [b32_128_num]; exact (abs_le.mp exactBound).1)
   have upper := Rounded.mono target.2 endpoint.2
-    (by rw [cap]; exact (abs_le.mp exactBound).2)
+    (by rw [b32_128_num]; exact (abs_le.mp exactBound).2)
   exact ⟨target.1, endpoint.1, abs_le.mpr ⟨lower, upper⟩⟩
+
+private theorem optionMaxDur_bits :
+    Binary32.ofUInt64 Acorn.FeatureConstants.optionMaxDuration.toUInt64 =
+      Binary32.mk 0x43000000 := by decide
 
 theorem model_prediction_differential_bound
     (prediction : Acorn.Features.ModelPrediction .differential) (gain : RewardRate)
@@ -665,25 +739,17 @@ theorem model_prediction_differential_bound
   have rb := AcornVerif.CurrentModels.interval_numeric _ prediction.reward
   have db := AcornVerif.CurrentModels.interval_numeric _ prediction.duration
   have gb := AcornVerif.CurrentModels.interval_numeric _ gain
-  have zero : numerical32 Binary32.zero = 0 := by decide
-  have one : numerical32 Binary32.one = 1 := by
-    change (1 : ℚ) * 8388608 * (2 : ℚ) ^ (-23 : Int) = 1
-    norm_num
   have cap : numerical32
       (Binary32.ofUInt64 Acorn.FeatureConstants.optionMaxDuration.toUInt64) = 128 := by
-    rw [show Binary32.ofUInt64 Acorn.FeatureConstants.optionMaxDuration.toUInt64 =
-      Binary32.mk 0x43000000 by decide]
-    change (1 : ℚ) * 8388608 * (2 : ℚ) ^ (-16 : Int) = 128
-    norm_num
-  simp only [Acorn.Features.Criterion.modelRewardRange, zero, cap] at rb
-  simp only [Acorn.Features.modelDurationRange, one, cap] at db
-  change numerical32 (Binary32.mk 0x3f800000) = 1 at one
-  simp only [rewardRange, zero, one] at gb
+    rw [optionMaxDur_bits]
+    exact b32_128_num
+  simp only [Acorn.Features.Criterion.modelRewardRange, b32_zero_num, cap] at rb
+  simp only [Acorn.Features.modelDurationRange, b32_one_num, cap] at db
+  have one : numerical32 (Binary32.mk 0x3f800000) = 1 := b32_one_num
+  simp only [rewardRange, b32_zero_num, one] at gb
   exact differential_backup_bound prediction.reward.value gain.value prediction.duration.value
     prediction.continuation bound prediction.reward.legal.1 gain.legal.1 prediction.duration.legal.1
     cf bf rb gb db bb cb
-
-theorem rounded_zero : Rounded 0 0 := ⟨0, 0, by norm_num, rfl⟩
 
 theorem discounted_product_interval (gamma prediction horizon : Binary32)
     (gf : gamma.Finite) (pf : prediction.Finite) (hf : horizon.Finite)
@@ -697,12 +763,12 @@ theorem discounted_product_interval (gamma prediction horizon : Binary32)
       numerical32 (gamma.mul horizon) ≤ numerical32 horizon := by
   have predictionBound : |numerical32 gamma * numerical32 prediction| ≤ 512 := by
     rw [abs_of_nonneg (mul_nonneg gb.1 pb.1)]
-    have h1 := le_trans (mul_le_of_le_one_left pb.1 gb.2) (le_trans pb.2 hb.2)
-    linarith only [h1]
+    exact le_trans (le_trans (mul_le_of_le_one_left pb.1 gb.2) (le_trans pb.2 hb.2))
+      (q_nat_le 128 512 rfl)
   have horizonBound : |numerical32 gamma * numerical32 horizon| ≤ 512 := by
     rw [abs_of_nonneg (mul_nonneg gb.1 hb.1)]
-    have h1 := le_trans (mul_le_of_le_one_left hb.1 gb.2) hb.2
-    linarith only [h1]
+    exact le_trans (le_trans (mul_le_of_le_one_left hb.1 gb.2) hb.2)
+      (q_nat_le 128 512 rfl)
   have predictionRound := binary32_rounded_mul gamma prediction gf pf predictionBound
   have horizonRound := binary32_rounded_mul gamma horizon gf hf horizonBound
   refine ⟨predictionRound.1, horizonRound.1,
@@ -720,12 +786,17 @@ theorem prediction_difference_interval (target old horizon upper : Binary32)
     (target.sub old).Finite ∧
       -numerical32 horizon ≤ numerical32 (target.sub old) ∧
       numerical32 (target.sub old) ≤ numerical32 upper := by
+  have hLo : -numerical32 horizon ≤ numerical32 target - numerical32 old :=
+    le_trans (neg_le_neg ob.2) (by rw [← zero_sub]; exact sub_le_sub_right tb.1 _)
+  have hHi : numerical32 target - numerical32 old ≤ numerical32 upper :=
+    le_trans (sub_le_self _ ob.1) tb.2
   have bound : |numerical32 target - numerical32 old| ≤ 512 :=
-    abs_le.mpr ⟨by linarith, by linarith⟩
+    abs_le.mpr ⟨le_trans (neg_le_neg (le_trans hb (q_nat_le 256 512 rfl))) hLo,
+      le_trans hHi (le_trans ub (q_nat_le 256 512 rfl))⟩
   have operation := binary32_rounded_sub target old tf of bound
   exact ⟨operation.1,
-    Rounded.mono (binary32_rounded_exact horizon hf).neg operation.2 (by linarith [tb.1, ob.2]),
-    Rounded.mono operation.2 (binary32_rounded_exact upper uf) (by linarith [tb.2, ob.1])⟩
+    Rounded.mono (binary32_rounded_exact horizon hf).neg operation.2 hLo,
+    Rounded.mono operation.2 (binary32_rounded_exact upper uf) hHi⟩
 
 theorem discount_arithmetic_domain (discount : Discount) :
     discount.gamma.Finite ∧ discount.horizon.Finite ∧
@@ -733,24 +804,17 @@ theorem discount_arithmetic_domain (discount : Discount) :
       (1 ≤ numerical32 discount.horizon ∧ numerical32 discount.horizon ≤ 128) := by
   have gf : discount.gamma.Finite := by cases discount <;> decide
   have hf : discount.horizon.Finite := discount.predictionRange.upperFinite
-  have zero : numerical32 Binary32.zero = 0 := by decide
-  have one : numerical32 Binary32.one = 1 := by
-    change (1 : ℚ) * 8388608 * (2 : ℚ) ^ (-23 : Int) = 1
-    norm_num
-  have cap : numerical32 (Binary32.mk 0x43000000) = 128 := by
-    change (1 : ℚ) * 8388608 * (2 : ℚ) ^ (-16 : Int) = 128
-    norm_num
   have gk : Binary32.zero.key ≤ discount.gamma.key ∧
       discount.gamma.key ≤ Binary32.one.key := by cases discount <;> decide
   have hk : Binary32.one.key ≤ discount.horizon.key ∧
       discount.horizon.key ≤ (Binary32.mk 0x43000000).key := by cases discount <;> decide
-  have gl := (AcornVerif.CurrentOrder.numerical32_order _ _ (by decide) gf).mpr gk.1
-  have gu := (AcornVerif.CurrentOrder.numerical32_order _ _ gf (by decide)).mpr gk.2
-  have hl := (AcornVerif.CurrentOrder.numerical32_order _ _ (by decide) hf).mpr hk.1
-  have hu := (AcornVerif.CurrentOrder.numerical32_order _ _ hf (by decide)).mpr hk.2
-  rw [zero] at gl
-  rw [one] at gu hl
-  rw [cap] at hu
+  have gl := (AcornVerif.CurrentOrder.numerical32_order _ _ b32_zero_fin gf).mpr gk.1
+  have gu := (AcornVerif.CurrentOrder.numerical32_order _ _ gf b32_one_fin).mpr gk.2
+  have hl := (AcornVerif.CurrentOrder.numerical32_order _ _ b32_one_fin hf).mpr hk.1
+  have hu := (AcornVerif.CurrentOrder.numerical32_order _ _ hf b32_128_fin).mpr hk.2
+  rw [b32_zero_num] at gl
+  rw [b32_one_num] at gu hl
+  rw [b32_128_num] at hu
   exact ⟨gf, hf, ⟨gl, gu⟩, ⟨hl, hu⟩⟩
 
 theorem reward_sum_interval (reward prediction upper : Binary32)
@@ -763,32 +827,34 @@ theorem reward_sum_interval (reward prediction upper : Binary32)
       numerical32 (reward.add prediction) ≤ numerical32 (Binary32.one.add upper) ∧
       1 ≤ numerical32 (Binary32.one.add upper) ∧
       numerical32 (Binary32.one.add upper) ≤ 256 := by
-  have one : numerical32 Binary32.one = 1 := by
-    change (1 : ℚ) * 8388608 * (2 : ℚ) ^ (-23 : Int) = 1
-    norm_num
-  have cap : numerical32 (Binary32.mk 0x43800000) = 256 := by
-    change (1 : ℚ) * 8388608 * (2 : ℚ) ^ (-15 : Int) = 256
-    norm_num
+  have h1u : 1 + numerical32 upper ≤ 256 :=
+    le_trans (add_le_add le_rfl ub.2) (q_nat_add_le 1 128 256 rfl)
+  have hSumLe : numerical32 reward + numerical32 prediction ≤ 1 + numerical32 upper :=
+    add_le_add rb.2 pb.2
   have sum := binary32_rounded_add reward prediction rf pf
-    (by rw [abs_of_nonneg (by linarith [rb.1, pb.1])]; linarith [rb.2, pb.2, ub.2])
-  have endpoint := binary32_rounded_add Binary32.one upper (by decide) uf
-    (by rw [one, abs_of_nonneg (by linarith [ub.1])]; linarith [ub.2])
+    (by
+      rw [abs_of_nonneg (add_nonneg rb.1 pb.1)]
+      exact le_trans (le_trans hSumLe h1u) (q_nat_le 256 8589934592 rfl))
+  have endpoint := binary32_rounded_add Binary32.one upper b32_one_fin uf
+    (by
+      rw [b32_one_num, abs_of_nonneg (add_nonneg zero_le_one ub.1)]
+      exact le_trans h1u (q_nat_le 256 8589934592 rfl))
   have upperBound := Rounded.mono endpoint.2
-    (binary32_rounded_exact (Binary32.mk 0x43800000) (by decide)) (by rw [one, cap]; linarith)
-  have lowerBound := Rounded.mono (binary32_rounded_exact Binary32.one (by decide)) endpoint.2
-    (by linarith [ub.1])
-  rw [one] at lowerBound
-  rw [cap] at upperBound
-  exact ⟨sum.1, endpoint.1, Rounded.mono rounded_zero sum.2 (by linarith [rb.1, pb.1]),
-    Rounded.mono sum.2 endpoint.2 (by rw [one]; linarith [rb.2, pb.2]),
+    (binary32_rounded_exact (Binary32.mk 0x43800000) b32_256_fin)
+    (by rw [b32_one_num, b32_256_num]; exact h1u)
+  have lowerBound := Rounded.mono (binary32_rounded_exact Binary32.one b32_one_fin) endpoint.2
+    (le_add_of_nonneg_right ub.1)
+  rw [b32_one_num] at lowerBound
+  rw [b32_256_num] at upperBound
+  exact ⟨sum.1, endpoint.1, Rounded.mono rounded_zero sum.2 (add_nonneg rb.1 pb.1),
+    Rounded.mono sum.2 endpoint.2 (by rw [b32_one_num]; exact hSumLe),
     lowerBound, upperBound⟩
 
 theorem prediction_numeric_bounds (discount : Discount) (prediction : Prediction discount) :
     0 ≤ numerical32 prediction.value ∧
       numerical32 prediction.value ≤ numerical32 discount.horizon := by
   have result := AcornVerif.CurrentModels.interval_numeric _ prediction
-  have zero : numerical32 Binary32.zero = 0 := by decide
-  simpa only [Discount.predictionRange, zero] using result
+  simpa only [Discount.predictionRange, b32_zero_num] using result
 
 theorem option_td_error_termination_conditional (discount : Discount) (terminal : Bool)
     (reward : RewardRate) (oldR oldC nextR nextC : Prediction discount) (estimate : Binary32) :
@@ -804,13 +870,12 @@ theorem option_td_error_termination_conditional (discount : Discount) (terminal 
       numerical32 deltaC ≤ numerical32 (discount.gamma.mul discount.horizon) := by
   have domain := discount_arithmetic_domain discount
   have horizon : 0 ≤ numerical32 discount.horizon ∧ numerical32 discount.horizon ≤ 128 :=
-    ⟨by linarith [domain.2.2.2.1], domain.2.2.2.2⟩
+    ⟨le_trans zero_le_one domain.2.2.2.1, domain.2.2.2.2⟩
+  have hHor256 : numerical32 discount.horizon ≤ 256 :=
+    le_trans horizon.2 (q_nat_le 128 256 rfl)
   have rewardBounds := AcornVerif.CurrentModels.interval_numeric _ reward
-  have zero : numerical32 Binary32.zero = 0 := by decide
-  have one : numerical32 (Binary32.mk 0x3f800000) = 1 := by
-    change (1 : ℚ) * 8388608 * (2 : ℚ) ^ (-23 : Int) = 1
-    norm_num
-  simp only [rewardRange, zero, one] at rewardBounds
+  have one : numerical32 (Binary32.mk 0x3f800000) = 1 := b32_one_num
+  simp only [rewardRange, b32_zero_num, one] at rewardBounds
   have productR := discounted_product_interval discount.gamma nextR.value discount.horizon
     domain.1 nextR.legal.1 domain.2.1 domain.2.2.1
     (prediction_numeric_bounds discount nextR) horizon
@@ -822,11 +887,11 @@ theorem option_td_error_termination_conditional (discount : Discount) (terminal 
     (reward.value.add (discount.gamma.mul nextR.value)) oldR.value discount.horizon
     (Binary32.one.add (discount.gamma.mul discount.horizon)) sum.1 oldR.legal.1
     domain.2.1 sum.2.1 ⟨sum.2.2.1, sum.2.2.2.1⟩
-    (prediction_numeric_bounds discount oldR) (by linarith [horizon.2]) sum.2.2.2.2.2
+    (prediction_numeric_bounds discount oldR) hHor256 sum.2.2.2.2.2
   have terminalR := prediction_difference_interval reward.value oldR.value discount.horizon
     (Binary32.one.add (discount.gamma.mul discount.horizon)) reward.legal.1 oldR.legal.1
-    domain.2.1 sum.2.1 ⟨rewardBounds.1, by linarith [rewardBounds.2, sum.2.2.2.2.1]⟩
-    (prediction_numeric_bounds discount oldR) (by linarith [horizon.2]) sum.2.2.2.2.2
+    domain.2.1 sum.2.1 ⟨rewardBounds.1, le_trans rewardBounds.2 sum.2.2.2.2.1⟩
+    (prediction_numeric_bounds discount oldR) hHor256 sum.2.2.2.2.2
   let chosen : Prediction discount :=
     if terminal then Prediction.project discount estimate else nextC
   have productC := discounted_product_interval discount.gamma chosen.value discount.horizon
@@ -835,8 +900,8 @@ theorem option_td_error_termination_conditional (discount : Discount) (terminal 
   have continuation := prediction_difference_interval (discount.gamma.mul chosen.value) oldC.value
     discount.horizon (discount.gamma.mul discount.horizon) productC.1 oldC.legal.1
     domain.2.1 productC.2.1 ⟨productC.2.2.1, productC.2.2.2.1⟩
-    (prediction_numeric_bounds discount oldC) (by linarith [horizon.2])
-    (by linarith [productC.2.2.2.2.2, horizon.2])
+    (prediction_numeric_bounds discount oldC) hHor256
+    (le_trans productC.2.2.2.2.2 hHor256)
   cases terminal
   · exact ⟨continuingR.1, continuation.1, continuingR.2.1, continuingR.2.2,
       continuation.2.1, continuation.2.2⟩

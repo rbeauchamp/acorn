@@ -8,13 +8,11 @@ public import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 
 @[expose] public section
 
-open Acorn
-open Acorn.RealSwiftTd
+open Acorn Acorn.RealSwiftTd Float.Model.UnpackedFloat AcornVerif.CurrentFloat
+  AcornVerif.CurrentPower AcornVerif.CurrentArithmetic AcornVerif.CurrentOrder
+  AcornVerif.CurrentOperations AcornVerif.CurrentDivision AcornVerif.CurrentRounding
+  AcornVerif.CurrentPortable AcornVerif.PortableErrorBase
 open Float.Model (Format UnpackedFloat)
-open Float.Model.UnpackedFloat
-open AcornVerif.CurrentFloat AcornVerif.CurrentPower AcornVerif.CurrentArithmetic
-open AcornVerif.CurrentOrder AcornVerif.CurrentOperations AcornVerif.CurrentDivision
-open AcornVerif.CurrentRounding AcornVerif.CurrentPortable AcornVerif.PortableErrorBase
 
 namespace AcornVerif.V2.RealSwiftTd
 
@@ -22,10 +20,11 @@ theorem binary32_zero_finite : Binary32.zero.Finite := by decide
 theorem binary32_one_finite : Binary32.one.Finite := by decide
 theorem binary32_zero_numerical : numerical32 Binary32.zero = 0 := rfl
 theorem binary32_one_numerical : numerical32 Binary32.one = 1 := by
-  change (1 : ℚ) * 8388608 * (2 : ℚ) ^ (-23 : Int) = 1; norm_num
+  change (1 : ℚ) * (2 : ℚ) ^ (23 : Nat) * (2 : ℚ) ^ (-23 : Int) = 1
+  rw [one_mul, ← zpow_natCast, ← zpow_add₀ two_ne_zero]; rfl
 theorem binary64_zero_finite : (Binary64.ofUInt64 0).Finite := by decide
 theorem binary64_zero_numerical : numerical64 (Binary64.ofUInt64 0) = 0 := by
-  simpa using numerical64_ofUInt64 0 (by decide)
+  rw [numerical64_ofUInt64 0 (by decide)]; rfl
 
 theorem unitInterval_contains_iff (x : Binary32) :
     Acorn.Poly.unitInterval.Contains x ↔ x.Finite ∧ 0 ≤ numerical32 x ∧ numerical32 x ≤ 1 := by
@@ -40,7 +39,8 @@ theorem unitInterval_contains_iff (x : Binary32) :
       (numerical32_order .zero x binary32_zero_finite hFin).mp (by rwa [binary32_zero_numerical]),
       (numerical32_order x .one hFin binary32_one_finite).mp (by rwa [binary32_one_numerical])⟩
 theorem roundNearestEven_binary32_one : roundNearestEven Format.binary32 1 = 1 := by
-  simpa [binary32_one_numerical] using roundNearestEven_exact32 .one binary32_one_finite
+  have h := roundNearestEven_exact32 .one binary32_one_finite
+  rwa [binary32_one_numerical, Rat.cast_one] at h
 private theorem abs_of_sub_le {a b m e : ℚ} (hErr : |a - b| ≤ e) (hB : |b| ≤ m) :
     |a| ≤ m + e :=
   le_trans (sub_le_iff_le_add'.mp (le_trans (abs_sub_abs_le_abs_sub a b) hErr))
@@ -72,7 +72,9 @@ private theorem unitInterval_of_roundNearestEven32 (res : Binary32) (r : ℝ)
   have hLe1 : ((numerical32 res : ℚ) : ℝ) ≤ 1 := by
     rw [hRound, ← roundNearestEven_binary32_one]
     exact roundNearestEven_mono Format.binary32 h1
-  exact (unitInterval_contains_iff res).mpr ⟨hFin, by exact_mod_cast hGe0, by exact_mod_cast hLe1⟩
+  exact (unitInterval_contains_iff res).mpr
+    ⟨hFin, Rat.cast_nonneg.mp hGe0,
+      Rat.cast_le (K := ℝ).mp (by rwa [Rat.cast_one])⟩
 theorem mul32_unit_exact (x y : Binary32)
     (hx : Acorn.Poly.unitInterval.Contains x) (hy : Acorn.Poly.unitInterval.Contains y) :
     Acorn.Poly.unitInterval.Contains (x.mul y) ∧
@@ -84,16 +86,20 @@ theorem mul32_unit_exact (x y : Binary32)
   have hProd1 : numerical32 x * numerical32 y ≤ 1 :=
     le_trans (mul_le_of_le_one_left hy0 hx1) hy1
   have hProdAbs : |numerical32 x * numerical32 y| ≤ 4 := by
-    rw [abs_of_nonneg hProd0]; exact le_trans hProd1 (by norm_num)
+    rw [abs_of_nonneg hProd0]; exact le_trans hProd1 (by decide)
   have hln := (model_unpack_format Format.binary32 (by decide) x.bits.toBitVec
     ((model_decoded32_finite x).mpr hxFin)).1
   have hrn := (model_unpack_format Format.binary32 (by decide) y.bits.toBitVec
     ((model_decoded32_finite y).mpr hyFin)).1
   have hOp := model_mul_dyadic_local Format.binary32 (decoded32 x) (decoded32 y) hln hrn 2
-    (by norm_num [numerical32] at hProdAbs ⊢; exact hProdAbs)
+    (by change |numerical32 x * numerical32 y| ≤ (2 : ℚ) ^ (2 : Int); exact hProdAbs)
   have hErr : |unpackedValue (UnpackedFloat.mul Format.binary32 (decoded32 x) (decoded32 y)) -
       numerical32 x * numerical32 y| ≤ 1 :=
-    le_trans hOp.2 (by norm_num [Format.mantissaBits, Format.minExponent])
+    le_trans hOp.2 (by
+      rw [show max (2 + 1 - (Format.binary32.mantissaBits : Int))
+        Format.binary32.minExponent = -21 by decide]
+      exact (div_le_one zero_lt_two).mpr
+        (le_trans (zpow_le_one_of_nonpos₀ one_le_two (by decide)) one_le_two))
   have hDec : decoded32 (x.mul y) =
       UnpackedFloat.mul Format.binary32 (decoded32 x) (decoded32 y) :=
     op32_decoded_local (UnpackedFloat.mul Format.binary32) x y hxFin hyFin hOp.1
@@ -101,8 +107,11 @@ theorem mul32_unit_exact (x y : Binary32)
   have hMulFin : (x.mul y).Finite := (model_decoded32_finite _).mp (by
     rw [hDec]; exact model_normalized_finite _ _ hOp.1)
   have hRound := binary32_mul_roundNearestEven x y hxFin hyFin hMulFin
-  exact ⟨unitInterval_of_roundNearestEven32 _ _ hMulFin
-    (by exact_mod_cast hProd0) (by exact_mod_cast hProd1) hRound, hRound⟩
+  have hProd0R : (0 : ℝ) ≤ (numerical32 x : ℝ) * (numerical32 y : ℝ) := by
+    rw [← Rat.cast_mul]; exact Rat.cast_nonneg.mpr hProd0
+  have hProd1R : (numerical32 x : ℝ) * (numerical32 y : ℝ) ≤ 1 := by
+    rw [← Rat.cast_mul, ← Rat.cast_one]; exact Rat.cast_le.mpr hProd1
+  exact ⟨unitInterval_of_roundNearestEven32 _ _ hMulFin hProd0R hProd1R hRound, hRound⟩
 theorem div32_unit_exact (pi mu : Binary32)
     (hPi : Acorn.Poly.unitInterval.Contains pi)
     (hMuFin : mu.Finite) (hMuPos : 0 < numerical32 mu) (hLe : numerical32 pi ≤ numerical32 mu) :
@@ -118,19 +127,26 @@ theorem div32_unit_exact (pi mu : Binary32)
   have hrn := (model_unpack_format Format.binary32 (by decide) mu.bits.toBitVec
     ((model_decoded32_finite mu).mpr hMuFin)).1
   have hOp := model_div_dyadic_local Format.binary32 (decoded32 pi) (decoded32 mu) hln hrn
-    (ne_of_gt hMuPos) 0 (by simpa only [numerical32, zpow_zero] using hDivAbs)
+    (ne_of_gt hMuPos) 0
+    (by change |numerical32 pi / numerical32 mu| ≤ (2 : ℚ) ^ (0 : Int); exact hDivAbs)
   have hErr : |unpackedValue (UnpackedFloat.div Format.binary32 (decoded32 pi) (decoded32 mu)) -
       numerical32 pi / numerical32 mu| ≤ 1 :=
-    le_trans hOp.2 (by norm_num [Format.mantissaBits, Format.minExponent])
+    le_trans hOp.2 (by
+      rw [show max (0 + 1 - (Format.binary32.mantissaBits : Int))
+        Format.binary32.minExponent = -23 by decide, ← zpow_one_add₀ two_ne_zero]
+      exact zpow_le_one_of_nonpos₀ one_le_two (by decide))
   have hDec : decoded32 (pi.div mu) =
       UnpackedFloat.div Format.binary32 (decoded32 pi) (decoded32 mu) :=
     op32_decoded_local (UnpackedFloat.div Format.binary32) pi mu hPiFin hMuFin hOp.1
-      (local32_fits_unit _ _ hOp.1 (le_trans hDivAbs (by norm_num)) hErr)
+      (local32_fits_unit _ _ hOp.1 (le_trans hDivAbs (by decide)) hErr)
   have hDivFin : (pi.div mu).Finite := (model_decoded32_finite _).mp (by
     rw [hDec]; exact model_normalized_finite _ _ hOp.1)
   have hRound := binary32_div_roundNearestEven pi mu hPiFin hMuFin (ne_of_gt hMuPos) hDivFin
-  exact ⟨unitInterval_of_roundNearestEven32 _ _ hDivFin
-    (by exact_mod_cast hDiv0) (by exact_mod_cast hDiv1) hRound, hRound⟩
+  have hDiv0R : (0 : ℝ) ≤ (numerical32 pi : ℝ) / (numerical32 mu : ℝ) := by
+    rw [← Rat.cast_div]; exact Rat.cast_nonneg.mpr hDiv0
+  have hDiv1R : (numerical32 pi : ℝ) / (numerical32 mu : ℝ) ≤ 1 := by
+    rw [← Rat.cast_div, ← Rat.cast_one]; exact Rat.cast_le.mpr hDiv1
+  exact ⟨unitInterval_of_roundNearestEven32 _ _ hDivFin hDiv0R hDiv1R hRound, hRound⟩
 theorem unitInterval_zero : Acorn.Poly.unitInterval.Contains Binary32.zero := by decide
 theorem unitInterval_one : Acorn.Poly.unitInterval.Contains Binary32.one := by decide
 theorem retraceRatio_contains (pi mu : Binary32) :
@@ -165,7 +181,9 @@ theorem traceCoeff_contains (mode : TraceMode) (lambda pi mu : Binary32) :
   | retrace => exact retraceCoeff_contains lambda pi mu
 theorem retraceCoeff_guard_nonpos_mu (lambda pi mu : Binary32)
     (h : Binary32.zero.less mu = false) : retraceCoeff lambda pi mu = .zero := by
-  have hRatio : retraceRatio pi mu = .zero := by unfold retraceRatio; simp [h]
+  have hRatio : retraceRatio pi mu = .zero := by
+    unfold retraceRatio
+    simp only [h, Bool.not_false, Bool.or_true, ↓reduceIte]
   unfold retraceCoeff; dsimp only; rw [hRatio]; rfl
 theorem retraceCoeff_guard_zero_mu (lambda pi : Binary32) :
     retraceCoeff lambda pi .zero = .zero := retraceCoeff_guard_nonpos_mu lambda pi .zero (by decide)
@@ -207,8 +225,8 @@ theorem retraceCoeff_zero_targetProb (lambda pi mu : Binary32)
         div32_unit_exact pi mu hPiC hMuFin hMuPosB (le_trans hPiLe hMuPosB.le)
       rw [Acorn.Poly.unitInterval.saturate_identity _ hDivC]
       have hDiv0R : ((numerical32 (pi.div mu) : ℚ) : ℝ) = 0 := by
-        rw [hDivEq, hPi0]; simp [roundNearestEven_zero]
-      exact binary32_zero_magnitudeEq_of_numerical _ hDivC.1 (by exact_mod_cast hDiv0R)
+        rw [hDivEq, hPi0, Rat.cast_zero, zero_div, roundNearestEven_zero]
+      exact binary32_zero_magnitudeEq_of_numerical _ hDivC.1 (Rat.cast_eq_zero.mp hDiv0R)
   unfold retraceCoeff; dsimp only; rw [hRatioZ]; rfl
 theorem currentStepWeight_contains (mode : TraceMode) (pi mu : Binary32) :
     Acorn.Poly.unitInterval.Contains (currentStepWeight mode pi mu) := by
@@ -246,17 +264,16 @@ theorem retraceCoeff_le_lambda (lambda pi mu : Binary32)
       Acorn.Poly.unitInterval.saturate_identity _ hMulC]
     have hProdLe : (numerical32 lambda : ℝ) * (numerical32 (retraceRatio pi mu) : ℝ) ≤
         (numerical32 lambda : ℝ) :=
-      mul_le_of_le_one_right (by exact_mod_cast hLam0)
-        (by exact_mod_cast ((unitInterval_contains_iff _).mp hRatio).2.2)
+      mul_le_of_le_one_right (Rat.cast_nonneg.mpr hLam0)
+        (by
+          rw [← Rat.cast_one]
+          exact Rat.cast_le.mpr ((unitInterval_contains_iff _).mp hRatio).2.2)
     have hMono : ((numerical32 (lambda.mul (retraceRatio pi mu)) : ℚ) : ℝ) ≤
         (numerical32 lambda : ℝ) := by
-      calc ((numerical32 (lambda.mul (retraceRatio pi mu)) : ℚ) : ℝ)
-          = roundNearestEven Format.binary32
-              ((numerical32 lambda : ℝ) * (numerical32 (retraceRatio pi mu) : ℝ)) := hMulEq
-        _ ≤ roundNearestEven Format.binary32 (numerical32 lambda : ℝ) :=
-            roundNearestEven_mono Format.binary32 hProdLe
-        _ = (numerical32 lambda : ℝ) := roundNearestEven_exact32 lambda hLamFin
-    exact_mod_cast hMono
+      rw [hMulEq]
+      exact (roundNearestEven_mono Format.binary32 hProdLe).trans_eq
+        (roundNearestEven_exact32 lambda hLamFin)
+    exact Rat.cast_le.mp hMono
 theorem retraceCoeff_onPolicy (lambda pi : Binary32)
     (hLam : Acorn.Poly.unitInterval.Contains lambda)
     (hPiFin : pi.Finite) (hPiPos : 0 < numerical32 pi) :
@@ -271,21 +288,19 @@ theorem retraceCoeff_onPolicy (lambda pi : Binary32)
   have hNotLt : pi.less pi = false := by
     rw [numerical32_less pi pi hPiFin hPiFin]; exact decide_eq_false (lt_irrefl _)
   have hRatio : retraceRatio pi pi = .one := by
-    unfold retraceRatio; simp [hPiFin, hNotNeg, hPos, hNotLt]
+    unfold retraceRatio
+    simp only [hPiFin, decide_true, Bool.not_true, hNotNeg, hPos, hNotLt, Bool.or_self,
+      Bool.false_eq_true, Bool.not_false, ↓reduceIte]
   unfold retraceCoeff; dsimp only; rw [hRatio]
   have hMagNe : Binary32.one.magnitudeEq 0 = false := by decide
   rw [hMagNe]; simp only [Bool.false_eq_true, ↓reduceIte]
-  have hOneC : Acorn.Poly.unitInterval.Contains Binary32.one :=
-    (unitInterval_contains_iff .one).mpr
-      ⟨binary32_one_finite, by rw [binary32_one_numerical]; norm_num,
-        by rw [binary32_one_numerical]⟩
-  obtain ⟨hMulC, hMulEq⟩ := mul32_unit_exact lambda .one hLam hOneC
+  obtain ⟨hMulC, hMulEq⟩ := mul32_unit_exact lambda .one hLam unitInterval_one
   rw [Acorn.Poly.unitInterval.saturate_identity lambda hLam,
     Acorn.Poly.unitInterval.saturate_identity _ hMulC]
   have hEqR : ((numerical32 (lambda.mul .one) : ℚ) : ℝ) = (numerical32 lambda : ℝ) := by
-    rw [hMulEq, binary32_one_numerical]
-    simpa only [Rat.cast_one, mul_one] using roundNearestEven_exact32 lambda hLamFin
-  exact_mod_cast hEqR
+    rw [hMulEq, binary32_one_numerical, Rat.cast_one, mul_one,
+      roundNearestEven_exact32 lambda hLamFin]
+  exact Rat.cast_inj.mp hEqR
 theorem retraceCoeff_ge_treeBackupCoeff (lambda pi mu : Binary32)
     (hLam : Acorn.Poly.unitInterval.Contains lambda)
     (hPi : Acorn.Poly.unitInterval.Contains pi)
@@ -302,8 +317,8 @@ theorem retraceCoeff_ge_treeBackupCoeff (lambda pi mu : Binary32)
   rw [hTbEq]
   by_cases hPiZero : numerical32 pi = 0
   · have hTbZero : ((numerical32 (lambda.mul pi) : ℚ) : ℝ) = 0 := by
-      rw [hTbMulEq, hPiZero]; simp [roundNearestEven_zero]
-    rw [(by exact_mod_cast hTbZero : numerical32 (lambda.mul pi) = 0)]
+      rw [hTbMulEq, hPiZero, Rat.cast_zero, mul_zero, roundNearestEven_zero]
+    rw [Rat.cast_eq_zero.mp hTbZero]
     exact (retraceCoeff_finite_bounds lambda pi mu).2.1
   · have hPiPos : 0 < numerical32 pi := lt_of_le_of_ne hPi0 (Ne.symm hPiZero)
     have hPiNotNeg : pi.less .zero = false := by
@@ -323,18 +338,14 @@ theorem retraceCoeff_ge_treeBackupCoeff (lambda pi mu : Binary32)
         obtain ⟨hDivC, hDivEq⟩ := div32_unit_exact pi mu hPi hMuFin hMuPos hPiLtMu.le
         rw [Acorn.Poly.unitInterval.saturate_identity _ hDivC]
         have hExactGe : (numerical32 pi : ℝ) ≤ (numerical32 pi : ℝ) / (numerical32 mu : ℝ) := by
-          have hP : (0 : ℝ) ≤ (numerical32 pi : ℝ) := by exact_mod_cast hPi0
-          have hM0 : (0 : ℝ) < (numerical32 mu : ℝ) := by exact_mod_cast hMuPos
-          have hM1 : (numerical32 mu : ℝ) ≤ 1 := by exact_mod_cast hMuLe
-          rw [le_div_iff₀ hM0]; exact mul_le_of_le_one_right hP hM1
+          rw [le_div_iff₀ (Rat.cast_pos.mpr hMuPos)]
+          exact mul_le_of_le_one_right (Rat.cast_nonneg.mpr hPi0)
+            (by rw [← Rat.cast_one]; exact Rat.cast_le.mpr hMuLe)
         have hRoundGe : (numerical32 pi : ℝ) ≤ ((numerical32 (pi.div mu) : ℚ) : ℝ) := by
-          calc (numerical32 pi : ℝ)
-              = roundNearestEven Format.binary32 (numerical32 pi : ℝ) :=
-                (roundNearestEven_exact32 pi hPiFin).symm
-            _ ≤ roundNearestEven Format.binary32 ((numerical32 pi : ℝ) / (numerical32 mu : ℝ)) :=
-                roundNearestEven_mono Format.binary32 hExactGe
-            _ = ((numerical32 (pi.div mu) : ℚ) : ℝ) := hDivEq.symm
-        exact_mod_cast hRoundGe
+          rw [hDivEq]
+          exact (roundNearestEven_exact32 pi hPiFin).symm.trans_le
+            (roundNearestEven_mono Format.binary32 hExactGe)
+        exact Rat.cast_le.mp hRoundGe
       · have hLessF : pi.less mu = false := by
           rw [numerical32_less pi mu hPiFin hMuFin]; exact decide_eq_false hPiLtMu
         simp only [hLessF, Bool.not_false, ↓reduceIte, binary32_one_numerical]
@@ -351,11 +362,11 @@ theorem retraceCoeff_ge_treeBackupCoeff (lambda pi mu : Binary32)
     rw [hRetEq]
     have hProdLe : (numerical32 lambda : ℝ) * (numerical32 pi : ℝ) ≤
         (numerical32 lambda : ℝ) * (numerical32 (retraceRatio pi mu) : ℝ) :=
-      mul_le_mul_of_nonneg_left (by exact_mod_cast hRatioGePi) (by exact_mod_cast hLam0)
+      mul_le_mul_of_nonneg_left (Rat.cast_le.mpr hRatioGePi) (Rat.cast_nonneg.mpr hLam0)
     have hMono : ((numerical32 (lambda.mul pi) : ℚ) : ℝ) ≤
         ((numerical32 (lambda.mul (retraceRatio pi mu)) : ℚ) : ℝ) := by
       rw [hTbMulEq, hRetMulEq]; exact roundNearestEven_mono Format.binary32 hProdLe
-    exact_mod_cast hMono
+    exact Rat.cast_le.mp hMono
 theorem retraceCoeff_key_ge_treeBackupCoeff_key (lambda pi mu : Binary32)
     (hLam : Acorn.Poly.unitInterval.Contains lambda)
     (hPi : Acorn.Poly.unitInterval.Contains pi)
@@ -399,7 +410,9 @@ theorem munosTraceReal_eq_weightedSum (gammas coeffs features : Nat → ℝ) :
       munosTraceReal gammas coeffs features t =
         ∑ j ∈ Finset.range (t + 1),
           (∏ i ∈ Finset.Icc (j + 1) t, (gammas i * coeffs i)) * features j
-  | 0 => by simp [munosTraceReal]
+  | 0 => by
+    rw [munosTraceReal, Finset.range_one, Finset.sum_singleton,
+      Finset.Icc_eq_empty (by decide), Finset.prod_empty, one_mul]
   | t + 1 => by
     rw [munosTraceReal, munosTraceReal_eq_weightedSum gammas coeffs features t, Finset.mul_sum]
     conv_rhs => rw [Finset.sum_range_succ]
@@ -414,22 +427,28 @@ theorem munosTraceReal_eq_weightedSum (gammas coeffs features : Nat → ℝ) :
       have hIcc : Finset.Icc (j + 1) (t + 1) = insert (t + 1) (Finset.Icc (j + 1) t) := by
         ext k; simp only [Finset.mem_Icc, Finset.mem_insert]; omega
       have hNotMem : t + 1 ∉ Finset.Icc (j + 1) t := by simp only [Finset.mem_Icc]; omega
-      rw [hIcc, Finset.prod_insert hNotMem]; ring
-    have hEmpty : Finset.Icc (t + 2) (t + 1) = ∅ := by
-      ext k; simp only [Finset.mem_Icc, Finset.notMem_empty, iff_false]; omega
+      rw [hIcc, Finset.prod_insert hNotMem, ← mul_assoc]
+    have hEmpty : Finset.Icc (t + 2) (t + 1) = ∅ := Finset.Icc_eq_empty (by omega)
     rw [hLeft, hEmpty, Finset.prod_empty, one_mul]
 private theorem narrow_finite_of_abs_le_65536 (y : Binary64) (hFin : y.Finite)
     (hBound : |numerical64 y| ≤ 65536) : (Conversion.narrow y).Finite := by
   apply narrow_finite_of_abs_lt y hFin
   have hR : |(numerical64 y : ℝ)| ≤ (2 : ℝ) ^ (16 : Int) := by
-    rw [← Rat.cast_abs]; exact le_trans (Rat.cast_le.mpr hBound) (by norm_num)
+    rw [← Rat.cast_abs]
+    exact le_trans (Rat.cast_le.mpr hBound)
+      (by
+        rw [show (65536 : ℚ) = ((2 ^ 16 : Nat) : ℚ) from rfl, Rat.cast_natCast,
+          Nat.cast_pow, Nat.cast_ofNat, zpow_ofNat])
   have h127 : (2 : ℝ) ^ (16 : Int) < (2 : ℝ) ^ (127 : Int) :=
     (zpow_lt_zpow_iff_right₀ one_lt_two).mpr (by decide : (16 : Int) < 127)
   have hC : (1 : ℝ) ≤ 2 - (2 : ℝ) ^ (-24 : Int) :=
     le_sub_iff_add_le.mpr (le_trans (add_le_add le_rfl
-      (zpow_le_zpow_right₀ one_le_two (by decide : (-24 : Int) ≤ 0))) (by norm_num))
+      (zpow_le_one_of_nonpos₀ one_le_two (by decide : (-24 : Int) ≤ 0)))
+      (le_of_eq one_add_one_eq_two))
   exact lt_of_le_of_lt hR (lt_of_lt_of_le h127
-    (by simpa only [one_mul] using mul_le_mul_of_nonneg_right hC (zpow_nonneg zero_le_two _)))
+    (by
+      have h := mul_le_mul_of_nonneg_right hC (zpow_nonneg zero_le_two (127 : Int))
+      rwa [one_mul] at h))
 private theorem decoded64_eq_zero_of_numerical (z : Binary64)
     (hzFin : z.Finite) (hz0 : numerical64 z = 0) :
     ∃ s, decoded64 z = .zero s := by
@@ -457,58 +476,64 @@ private theorem narrow_add_zero_widen (z : Binary64) (feature : Binary32)
   obtain ⟨sz, hZeroDec⟩ := decoded64_eq_zero_of_numerical z hzFin hz0
   have hrFmt := model_unpack_format Format.binary64 (by decide)
     (Conversion.widen feature).bits.toBitVec ((model_decoded64_finite _).mpr hWF)
-  have hrn : ModelNormalized Format.binary64 (decoded64 (Conversion.widen feature)) := hrFmt.1
-  have hrFits : ModelFits Format.binary64 (decoded64 (Conversion.widen feature)) := hrFmt.2
-  have hAddDec : decoded64 (z.add (Conversion.widen feature)) =
-      UnpackedFloat.add Format.binary64 (decoded64 z) (decoded64 (Conversion.widen feature)) := by
-    apply model_add64_decoded z (Conversion.widen feature) hzFin hWF
-    · rw [hZeroDec]
-      cases hDF : decoded64 (Conversion.widen feature) with
-      | notANumber => rw [hDF] at hrn; contradiction
-      | infinity _ => rw [hDF] at hrn; contradiction
-      | zero sf => cases sz <;> cases sf <;> exact True.intro
-      | finite _ _ _ _ => cases sz <;> (rw [hDF] at hrn; exact hrn)
-    · rw [hZeroDec]
-      cases hDF : decoded64 (Conversion.widen feature) with
-      | notANumber => rw [hDF] at hrn; contradiction
-      | infinity _ => rw [hDF] at hrn; contradiction
-      | zero sf => cases sz <;> cases sf <;> exact True.intro
-      | finite _ _ _ _ => cases sz <;> (rw [hDF] at hrFits; exact hrFits)
-  have hAddFin : (z.add (Conversion.widen feature)).Finite := by
-    apply (model_decoded64_finite _).mp
-    rw [hAddDec, hZeroDec]
+  have hAddProps :
+      ModelNormalized Format.binary64
+        (UnpackedFloat.add Format.binary64 (decoded64 z) (decoded64 (Conversion.widen feature))) ∧
+      ModelFits Format.binary64
+        (UnpackedFloat.add Format.binary64 (decoded64 z) (decoded64 (Conversion.widen feature))) ∧
+      (UnpackedFloat.add Format.binary64
+        (decoded64 z) (decoded64 (Conversion.widen feature))).isFinite = true := by
+    rw [hZeroDec]
+    have hrn : ModelNormalized Format.binary64 (decoded64 (Conversion.widen feature)) := hrFmt.1
+    have hrFits : ModelFits Format.binary64 (decoded64 (Conversion.widen feature)) := hrFmt.2
     cases hDF : decoded64 (Conversion.widen feature) with
     | notANumber => rw [hDF] at hrn; contradiction
     | infinity _ => rw [hDF] at hrn; contradiction
-    | zero sf => cases sz <;> cases sf <;> rfl
-    | finite _ _ _ _ => cases sz <;> rfl
+    | zero sf => cases sz <;> cases sf <;> exact ⟨True.intro, True.intro, rfl⟩
+    | finite _ _ _ _ =>
+      rw [hDF] at hrn hrFits
+      cases sz <;> exact ⟨hrn, hrFits, rfl⟩
+  have hAddDec : decoded64 (z.add (Conversion.widen feature)) =
+      UnpackedFloat.add Format.binary64 (decoded64 z) (decoded64 (Conversion.widen feature)) :=
+    model_add64_decoded z (Conversion.widen feature) hzFin hWF hAddProps.1 hAddProps.2.1
+  have hAddFin : (z.add (Conversion.widen feature)).Finite :=
+    (model_decoded64_finite _).mp (hAddDec ▸ hAddProps.2.2)
   have hAddVal : ((numerical64 (z.add (Conversion.widen feature)) : ℚ) : ℝ) =
       (numerical32 feature : ℝ) := by
     have hR := binary64_add_roundNearestEven z (Conversion.widen feature) hzFin hWF hAddFin
-    rw [hz0, numerical_widen_exact feature hFeat] at hR
-    simp only [Rat.cast_zero, zero_add] at hR
+    rw [hz0, numerical_widen_exact feature hFeat, Rat.cast_zero, zero_add] at hR
     have hEx := roundNearestEven_exact64 (Conversion.widen feature) hWF
     rw [numerical_widen_exact feature hFeat] at hEx
     rw [hR, hEx]
   have hNarrowFin : (Conversion.narrow (z.add (Conversion.widen feature))).Finite := by
     have hM : feature.magnitude ≤ 0x7f7fffff := by unfold Binary32.Finite at hFeat; omega
     have hOrd := (numerical32_magnitude_order feature ⟨0x7f7fffff⟩ hFeat (by decide)).mpr hM
-    have hMaxVal : |numerical32 ⟨0x7f7fffff⟩| =
-        ((2 ^ 24 - 1 : Nat) : ℚ) * (2 : ℚ) ^ (104 : Int) := by
-      rw [(normal_pos_word32_numerical 0x7f7fffff (by decide) (by decide)).2,
-        abs_of_nonneg (mul_nonneg (Nat.cast_nonneg _) (zpow_nonneg zero_le_two _))]
-      rfl
-    have hAbs32 : |numerical32 feature| ≤ ((2 ^ 24 - 1 : Nat) : ℚ) * (2 : ℚ) ^ (104 : Int) :=
-      hMaxVal ▸ hOrd
+    have hMaxNum : numerical32 ⟨0x7f7fffff⟩ = ((2 ^ 24 - 1 : Nat) : ℚ) * (2 : ℚ) ^ (104 : Int) := by
+      change (1 : ℚ) * ((2 ^ 24 - 1 : Nat) : ℚ) * (2 : ℚ) ^ (104 : Int) = _
+      rw [one_mul]
+    have hAbs32 : |numerical32 feature| ≤ ((2 ^ 24 - 1 : Nat) : ℚ) * (2 : ℚ) ^ (104 : Int) := by
+      have hPosMax : (0 : ℚ) ≤ ((2 ^ 24 - 1 : Nat) : ℚ) * (2 : ℚ) ^ (104 : Int) :=
+        mul_nonneg (Nat.cast_nonneg _) (zpow_nonneg zero_le_two _)
+      rw [hMaxNum, abs_of_nonneg hPosMax] at hOrd
+      exact hOrd
     apply narrow_finite_of_abs_lt _ hAddFin
     rw [hAddVal]
     have hR : |(numerical32 feature : ℝ)| ≤ ((2 ^ 24 - 1 : Nat) : ℝ) * (2 : ℝ) ^ (104 : Int) := by
-      rw [← Rat.cast_abs]; exact_mod_cast hAbs32
+      rw [← Rat.cast_abs]
+      have hC := Rat.cast_le (K := ℝ).mpr hAbs32
+      rwa [Rat.cast_mul, Rat.cast_natCast, Rat.cast_zpow, Rat.cast_ofNat] at hC
     have hEq : ((2 ^ 24 - 1 : Nat) : ℝ) * (2 : ℝ) ^ (104 : Int) =
         (2 - (2 : ℝ) ^ (-23 : Int)) * (2 : ℝ) ^ (127 : Int) := by
-      rw [show ((2 ^ 24 - 1 : Nat) : ℝ) = (2 - (2 : ℝ) ^ (-23 : Int)) * (2 : ℝ) ^ (23 : Int) by
-        norm_num, mul_assoc, ← zpow_add₀ (two_ne_zero : (2 : ℝ) ≠ 0)]
-      rfl
+      have h127 : (2 : ℝ) ^ (127 : Int) = (2 : ℝ) ^ (23 : Int) * (2 : ℝ) ^ (104 : Int) := by
+        rw [← zpow_add₀ (two_ne_zero : (2 : ℝ) ≠ 0)]; rfl
+      rw [h127, ← mul_assoc]
+      congr 1
+      have h24 : (2 : ℝ) * (2 : ℝ) ^ (23 : Int) = (2 : ℝ) ^ (24 : Int) := by
+        rw [← zpow_one_add₀ (two_ne_zero : (2 : ℝ) ≠ 0)]; rfl
+      have h0 : (2 : ℝ) ^ (-23 : Int) * (2 : ℝ) ^ (23 : Int) = 1 := by
+        rw [← zpow_add₀ (two_ne_zero : (2 : ℝ) ≠ 0)]; exact zpow_zero 2
+      rw [sub_mul, h24, h0, zpow_ofNat, Nat.cast_sub (Nat.le_of_ble_eq_true rfl), Nat.cast_pow,
+        Nat.cast_ofNat, Nat.cast_one]
     have hStrict : (2 - (2 : ℝ) ^ (-23 : Int)) * (2 : ℝ) ^ (127 : Int) <
         (2 - (2 : ℝ) ^ (-24 : Int)) * (2 : ℝ) ^ (127 : Int) :=
       mul_lt_mul_of_pos_right (sub_lt_sub_left
@@ -517,20 +542,19 @@ private theorem narrow_add_zero_widen (z : Binary64) (feature : Binary32)
     exact lt_of_le_of_lt (hEq ▸ hR) hStrict
   have hNR := narrow_roundNearestEven _ hAddFin hNarrowFin
   rw [hAddVal, roundNearestEven_exact32 feature hFeat] at hNR
-  exact_mod_cast hNR
+  exact Rat.cast_inj.mp hNR
 private theorem mul64_zero_right (x : Binary64) (hx : x.Finite) :
     (x.mul (Binary64.ofUInt64 0)).Finite ∧ numerical64 (x.mul (Binary64.ofUInt64 0)) = 0 := by
   have hM := binary64_mul_finite_error x (Binary64.ofUInt64 0) hx binary64_zero_finite (by
-    rw [binary64_zero_numerical, mul_zero, abs_zero]; norm_num)
+    rw [binary64_zero_numerical, mul_zero, abs_zero]; exact Nat.cast_nonneg 65536)
   have hR := binary64_mul_roundNearestEven x (Binary64.ofUInt64 0) hx binary64_zero_finite hM.1
-  rw [binary64_zero_numerical] at hR
-  simp only [Rat.cast_zero, mul_zero, roundNearestEven_zero] at hR
-  exact ⟨hM.1, by exact_mod_cast hR⟩
+  rw [binary64_zero_numerical, Rat.cast_zero, mul_zero, roundNearestEven_zero] at hR
+  exact ⟨hM.1, Rat.cast_eq_zero.mp hR⟩
 theorem traceStepElement_initial (gamma coeff feature : Binary32) (hFeat : feature.Finite) :
     numerical32 (traceStepElement gamma coeff .zero feature) = numerical32 feature := by
   unfold traceStepElement
-  set g := Acorn.Poly.unitInterval.saturate gamma
-  set c := Acorn.Poly.unitInterval.saturate coeff
+  let g := Acorn.Poly.unitInterval.saturate gamma
+  let c := Acorn.Poly.unitInterval.saturate coeff
   obtain ⟨hGFin, hG0, hG1⟩ := (unitInterval_contains_iff g).mp
     (Acorn.Poly.unitInterval.saturate_contains gamma)
   obtain ⟨hCFin, hC0, hC1⟩ := (unitInterval_contains_iff c).mp
@@ -539,7 +563,8 @@ theorem traceStepElement_initial (gamma coeff feature : Binary32) (hFeat : featu
     (Conversion.widen_finite g hGFin) (Conversion.widen_finite c hCFin) (by
       rw [numerical_widen_exact g hGFin, numerical_widen_exact c hCFin,
         abs_of_nonneg (mul_nonneg hG0 hC0)]
-      exact le_trans (le_trans (mul_le_of_le_one_left hC0 hG1) hC1) (by norm_num))
+      exact le_trans (le_trans (mul_le_of_le_one_left hC0 hG1) hC1)
+        (Nat.cast_le.mpr (Nat.le_of_ble_eq_true rfl)))
   have hW0 : Conversion.widen Binary32.zero = Binary64.ofUInt64 0 := by decide
   rw [hW0]
   have hZ := mul64_zero_right ((Conversion.widen g).mul (Conversion.widen c)) hMulGC.1
@@ -548,11 +573,8 @@ theorem traceStepElement_zeroCoeff (gamma prevTrace feature : Binary32)
     (hPrev : prevTrace.Finite) (hFeat : feature.Finite) :
     numerical32 (traceStepElement gamma .zero prevTrace feature) = numerical32 feature := by
   unfold traceStepElement
-  have hZeroC : Acorn.Poly.unitInterval.Contains Binary32.zero :=
-    (unitInterval_contains_iff .zero).mpr
-      ⟨binary32_zero_finite, le_rfl, by rw [binary32_zero_numerical]; norm_num⟩
-  rw [Acorn.Poly.unitInterval.saturate_identity .zero hZeroC]
-  set g := Acorn.Poly.unitInterval.saturate gamma
+  rw [Acorn.Poly.unitInterval.saturate_identity .zero unitInterval_zero]
+  let g := Acorn.Poly.unitInterval.saturate gamma
   have hGFin := ((unitInterval_contains_iff g).mp
     (Acorn.Poly.unitInterval.saturate_contains gamma)).1
   have hW0 : Conversion.widen Binary32.zero = Binary64.ofUInt64 0 := by decide
@@ -560,30 +582,31 @@ theorem traceStepElement_zeroCoeff (gamma prevTrace feature : Binary32)
   have hGC0 := mul64_zero_right (Conversion.widen g) (Conversion.widen_finite g hGFin)
   have hWP := Conversion.widen_finite prevTrace hPrev
   have hProd := binary64_mul_finite_error _ (Conversion.widen prevTrace) hGC0.1 hWP (by
-    rw [hGC0.2, zero_mul, abs_zero]; norm_num)
+    rw [hGC0.2, zero_mul, abs_zero]; exact Nat.cast_nonneg 65536)
   have hProd0 : numerical64 (((Conversion.widen g).mul (Binary64.ofUInt64 0)).mul
       (Conversion.widen prevTrace)) = 0 := by
     have hR := binary64_mul_roundNearestEven _ (Conversion.widen prevTrace) hGC0.1 hWP hProd.1
-    rw [hGC0.2] at hR; simp only [Rat.cast_zero, zero_mul, roundNearestEven_zero] at hR
-    exact_mod_cast hR
+    rw [hGC0.2, Rat.cast_zero, zero_mul, roundNearestEven_zero] at hR
+    exact Rat.cast_eq_zero.mp hR
   exact narrow_add_zero_widen _ feature hProd.1 hProd0 hFeat
 theorem traceStepElement_finite (gamma coeff prevTrace feature : Binary32)
     (hPrev : prevTrace.Finite) (hFeat : feature.Finite)
     (hBound : |numerical32 prevTrace| + |numerical32 feature| ≤ 32768) :
     (traceStepElement gamma coeff prevTrace feature).Finite := by
   unfold traceStepElement
-  set g := Acorn.Poly.unitInterval.saturate gamma
-  set c := Acorn.Poly.unitInterval.saturate coeff
+  let g := Acorn.Poly.unitInterval.saturate gamma
+  let c := Acorn.Poly.unitInterval.saturate coeff
   obtain ⟨hGFin, hG0, hG1⟩ := (unitInterval_contains_iff g).mp
     (Acorn.Poly.unitInterval.saturate_contains gamma)
   obtain ⟨hCFin, hC0, hC1⟩ := (unitInterval_contains_iff c).mp
     (Acorn.Poly.unitInterval.saturate_contains coeff)
-  set gc := (Conversion.widen g).mul (Conversion.widen c)
+  let gc := (Conversion.widen g).mul (Conversion.widen c)
   have hProdGC := binary64_mul_finite_error (Conversion.widen g) (Conversion.widen c)
     (Conversion.widen_finite g hGFin) (Conversion.widen_finite c hCFin) (by
       rw [numerical_widen_exact g hGFin, numerical_widen_exact c hCFin,
         abs_of_nonneg (mul_nonneg hG0 hC0)]
-      exact le_trans (le_trans (mul_le_of_le_one_left hC0 hG1) hC1) (by norm_num))
+      exact le_trans (le_trans (mul_le_of_le_one_left hC0 hG1) hC1)
+        (Nat.cast_le.mpr (Nat.le_of_ble_eq_true rfl)))
   have hGCBound : |numerical64 gc| ≤ 1 + 1 / 137438953472 := by
     have h1 := hProdGC.2
     rw [numerical_widen_exact g hGFin, numerical_widen_exact c hCFin] at h1
@@ -592,7 +615,7 @@ theorem traceStepElement_finite (gamma coeff prevTrace feature : Binary32)
       exact le_trans (mul_le_of_le_one_left hC0 hG1) hC1)
   have hPrevAbs : |numerical32 prevTrace| ≤ 32768 :=
     le_trans (le_add_of_nonneg_right (abs_nonneg (numerical32 feature))) hBound
-  set dec := gc.mul (Conversion.widen prevTrace)
+  let dec := gc.mul (Conversion.widen prevTrace)
   have hDecMul := binary64_mul_finite_error gc (Conversion.widen prevTrace)
     hProdGC.1 (Conversion.widen_finite prevTrace hPrev) (by
       rw [abs_mul, numerical_widen_exact prevTrace hPrev]
@@ -609,7 +632,7 @@ theorem traceStepElement_finite (gamma coeff prevTrace feature : Binary32)
     rw [add_assoc]
     exact add_le_add le_rfl (le_trans
       (add_le_add (mul_le_mul_of_nonneg_left hPrevAbs (by norm_num)) le_rfl) (by norm_num))
-  set res := dec.add (Conversion.widen feature)
+  let res := dec.add (Conversion.widen feature)
   have hAdd := binary64_add_finite_error dec (Conversion.widen feature)
     hDecMul.1 (Conversion.widen_finite feature hFeat) (by
       rw [numerical_widen_exact feature hFeat]
@@ -642,20 +665,21 @@ theorem slot_alpha_unit {cfg : RealSwiftTdConfig} (slot : Slot cfg) :
   have hWord : (Portable.exp slot.beta.value).bits.toNat ≤ 0x3f800000 :=
     exp_nonpositive_unit slot.beta.value hBetaFin hBetaLe0
   rw [slot.alphaEq]
-  set a := Portable.exp slot.beta.value
-  have hFin : a.Finite := by
-    change a.bits.toNat &&& (2 ^ 31 - 1) < 0x7f800000
-    exact Nat.lt_of_le_of_lt Nat.and_le_left (by omega)
+  let a := Portable.exp slot.beta.value
+  have hFin : a.Finite :=
+    Nat.lt_of_le_of_lt Nat.and_le_left (Nat.lt_of_le_of_lt hWord (by decide))
   have hSign : a.bits &&& 0x80000000 = 0 := by
     apply UInt32.toNat.inj
-    rw [word32_sign_exact, Nat.div_eq_of_lt (by omega), Nat.zero_mul]; rfl
+    rw [word32_sign_exact,
+      Nat.div_eq_of_lt (Nat.lt_of_le_of_lt hWord (by decide)), Nat.zero_mul]; rfl
   have hMag : a.magnitude ≤ 0x3f800000 := le_trans Nat.and_le_left hWord
   have hKey : a.key = (a.magnitude : Int) := by
-    simp [Binary32.key_eq_negative, Binary32.negative, hSign]
+    simp only [Binary32.key_eq_negative, Binary32.negative, hSign, bne_self_eq_false,
+      Bool.false_eq_true, ↓reduceIte]
   have hLo := (numerical32_order .zero a binary32_zero_finite hFin).mpr
-    (by rw [hKey]; change (0 : Int) ≤ _; omega)
+    (by rw [hKey]; exact Int.natCast_nonneg a.magnitude)
   have hHi := (numerical32_order a .one hFin binary32_one_finite).mpr
-    (by rw [hKey]; change (a.magnitude : Int) ≤ 0x3f800000; omega)
+    (by rw [hKey]; exact Int.ofNat_le.mpr hMag)
   rw [binary32_zero_numerical] at hLo; rw [binary32_one_numerical] at hHi
   exact ⟨hFin, hLo, hHi⟩
 private theorem list_map_sum_abs_le {α : Type} (f : α → ℚ) (B : ℚ) (xs : List α)
@@ -728,7 +752,10 @@ private theorem foldl_add64_finite_error {α : Type} (term : α → Binary64) (M
       have hEq : |exactAcc| + M + (errAcc + 1 / 137438953472) +
           (tail.length : ℚ) * (M + 1 / 137438953472) =
           |exactAcc| + errAcc +
-            ((tail.length : ℚ) * (M + 1 / 137438953472) + (M + 1 / 137438953472)) := by ring
+            ((tail.length : ℚ) * (M + 1 / 137438953472) + (M + 1 / 137438953472)) := by
+        rw [← add_assoc (|exactAcc| + M), add_right_comm |exactAcc| M errAcc,
+          add_assoc (|exactAcc| + errAcc), add_assoc (|exactAcc| + errAcc),
+          add_comm (M + 1 / 137438953472 : ℚ)]
       exact hEq ▸ hHeadroom
     have hRes := ih hTail (acc.add (term head)) hStep.1 (exactAcc + numerical64 (term head))
       (errAcc + 1 / 137438953472) hNextErr hNextHeadroom
@@ -777,7 +804,7 @@ theorem dotProduct64_finite_error {dim : Nat} (left right : Vector Binary32 dim)
       simp only [abs_zero, zero_add, List.length_finRange]
       rwa [add_assoc, show (1 / 137438953472 : ℚ) + 1 / 137438953472 = 1 / 68719476736 by norm_num])
   rw [dotProduct64_def]
-  set foldVal := (List.finRange dim).foldl (fun acc idx => acc.add (term idx)) (Binary64.ofUInt64 0)
+  let foldVal := (List.finRange dim).foldl (fun acc idx => acc.add (term idx)) (Binary64.ofUInt64 0)
   have hSumErr := list_map_sub_sum_abs_le (fun i => numerical64 (term i))
     (fun i => numerical32 (left.get i) * numerical32 (right.get i))
     (1 / 137438953472) (List.finRange dim) (fun i hi => (hTerms i hi).2.1)
@@ -816,7 +843,7 @@ theorem dotProduct32_finite {dim : Nat} (left right : Vector Binary32 dim) (L R 
   obtain ⟨hFin64, _, hAbs64⟩ := dotProduct64_finite_error left right L R hL0 hR0 hLeft hRight
     hTermLe hHeadroom
   rw [dotProduct32_def]
-  set d := dotProduct64 left right
+  let d := dotProduct64 left right
   have hFin32 : (Conversion.narrow d).Finite :=
     narrow_finite_of_abs_le_65536 d hFin64 (le_trans hAbs64 hHeadroom)
   have hNotNaN : ¬(Conversion.narrow d).IsNaN := by
@@ -827,12 +854,17 @@ theorem dotProduct32_finite {dim : Nat} (left right : Vector Binary32 dim) (L R 
     have hErr := roundNearestEven_half_ulp Format.binary32 (numerical64 d : ℝ)
     have hAbsR : |(numerical64 d : ℝ)| ≤ (2 : ℝ) ^ (16 : Int) := by
       rw [← Rat.cast_abs]
-      exact le_trans (Rat.cast_le.mpr (le_trans hAbs64 hHeadroom)) (by norm_num)
+      exact le_trans (Rat.cast_le.mpr (le_trans hAbs64 hHeadroom))
+        (by
+          rw [show (65536 : ℚ) = ((2 ^ 16 : Nat) : ℚ) from rfl, Rat.cast_natCast,
+            Nat.cast_pow, Nat.cast_ofNat, zpow_ofNat])
     have hU := ulp_mono Format.binary32 (abs_nonneg _) hAbsR
     rw [ulp_abs, ulp_zpow] at hU
     have hU2 : ulp Format.binary32 (numerical64 d : ℝ) ≤ 2 :=
-      le_trans hU (by change (2 : ℝ) ^ (-7 : Int) ≤ 2; norm_num)
-    exact le_trans hErr (le_trans (div_le_div_of_nonneg_right hU2 zero_le_two) (by norm_num))
+      le_trans hU (zpow_le_zpow_right₀ one_le_two (by decide : (-7 : Int) ≤ 1) |>.trans_eq
+        (zpow_one 2))
+    exact le_trans hErr ((div_le_div_of_nonneg_right hU2 zero_le_two).trans_eq
+      (div_self two_ne_zero))
   have hErrQ : |numerical32 (Conversion.narrow d) - numerical64 d| ≤ 1 :=
     (Rat.cast_le (K := ℝ)).mp (by rw [Rat.cast_abs, Rat.cast_sub, Rat.cast_one]; exact hErrR)
   exact ⟨hFin32, hNotNaN, abs_of_sub_le hErrQ hAbs64⟩
@@ -842,19 +874,19 @@ theorem tdError_finite (reward gamma nextValue prevValue : Binary32)
     (tdError reward gamma nextValue prevValue).Finite ∧
       ¬(tdError reward gamma nextValue prevValue).IsNaN := by
   unfold tdError
-  set g := Acorn.Poly.unitInterval.saturate gamma
+  let g := Acorn.Poly.unitInterval.saturate gamma
   obtain ⟨hGFin, hG0, hG1⟩ := (unitInterval_contains_iff g).mp
     (Acorn.Poly.unitInterval.saturate_contains gamma)
   have hNAbs : |numerical32 nextValue| ≤ 32768 :=
     le_trans (le_add_of_nonneg_left (abs_nonneg (numerical32 reward)))
       (le_trans (le_add_of_nonneg_right (abs_nonneg (numerical32 prevValue))) hBound)
-  set gn := (Conversion.widen g).mul (Conversion.widen nextValue)
+  let gn := (Conversion.widen g).mul (Conversion.widen nextValue)
   have hGN := binary64_mul_finite_error (Conversion.widen g) (Conversion.widen nextValue)
     (Conversion.widen_finite g hGFin) (Conversion.widen_finite nextValue hNext) (by
       rw [numerical_widen_exact g hGFin, numerical_widen_exact nextValue hNext, abs_mul,
         abs_of_nonneg hG0]
       exact le_trans (mul_le_of_le_one_left (abs_nonneg (numerical32 nextValue)) hG1)
-        (le_trans hNAbs (by norm_num)))
+        (le_trans hNAbs (Nat.cast_le.mpr (Nat.le_of_ble_eq_true rfl))))
   have hGNAbs : |numerical64 gn| ≤ |numerical32 nextValue| + 1 / 137438953472 := by
     have h1 := hGN.2
     rw [numerical_widen_exact g hGFin, numerical_widen_exact nextValue hNext] at h1
@@ -862,7 +894,7 @@ theorem tdError_finite (reward gamma nextValue prevValue : Binary32)
     rw [abs_mul, abs_of_nonneg hG0] at hM
     exact le_trans hM
       (add_le_add (mul_le_of_le_one_left (abs_nonneg (numerical32 nextValue)) hG1) le_rfl)
-  set rgn := (Conversion.widen reward).add gn
+  let rgn := (Conversion.widen reward).add gn
   have hRGN := binary64_add_finite_error (Conversion.widen reward) gn
     (Conversion.widen_finite reward hRew) hGN.1 (by
       rw [numerical_widen_exact reward hRew]
@@ -878,7 +910,7 @@ theorem tdError_finite (reward gamma nextValue prevValue : Binary32)
     refine le_trans (add_le_add (add_le_add le_rfl hGNAbs) le_rfl) ?_
     rw [← add_assoc, add_assoc (|numerical32 reward| + |numerical32 nextValue|),
       show (1 / 137438953472 : ℚ) + 1 / 137438953472 = 1 / 68719476736 by norm_num]
-  set diff := rgn.sub (Conversion.widen prevValue)
+  let diff := rgn.sub (Conversion.widen prevValue)
   have hSub := binary64_sub_finite_error rgn (Conversion.widen prevValue)
     hRGN.1 (Conversion.widen_finite prevValue hPrev) (by
       rw [numerical_widen_exact prevValue hPrev]
@@ -924,10 +956,24 @@ theorem symmetric32_abs_le (domain : Symmetric32) (x : Bounded32 domain.range) :
     rw [hMask]
   have hMagLe : x.value.magnitude ≤ domain.range.upper.magnitude := by
     have hLo := x.legal.2.1; have hHi := x.legal.2.2
-    simp only [Binary32.key_eq_negative] at hLo hHi; rw [hMagEq] at hLo
-    cases hX : x.value.negative <;> cases hL : domain.range.lower.negative <;>
-      cases hU : domain.range.upper.negative <;>
-      simp only [hX, hL, hU, Bool.false_eq_true, ↓reduceIte] at hLo hHi <;> omega
+    rw [Binary32.key_eq_negative, Binary32.key_eq_negative] at hLo hHi
+    cases hX : x.value.negative
+    · rw [hX] at hHi
+      cases hU : domain.range.upper.negative
+      · rw [hU] at hHi; exact Int.ofNat_le.mp hHi
+      · rw [hU] at hHi
+        have h0 : (x.value.magnitude : Int) ≤ 0 :=
+          le_trans hHi (Int.neg_nonpos_of_nonneg (Int.natCast_nonneg _))
+        exact (Nat.eq_zero_of_le_zero (Int.ofNat_le.mp h0)) ▸ Nat.zero_le _
+    · rw [hX] at hLo
+      have hNegLe : -(domain.range.upper.magnitude : Int) ≤ -(x.value.magnitude : Int) := by
+        rw [← hMagEq]
+        cases hL : domain.range.lower.negative
+        · rw [hL] at hLo
+          exact le_trans (le_trans (Int.neg_nonpos_of_nonneg (Int.natCast_nonneg _))
+            (Int.natCast_nonneg _)) hLo
+        · rw [hL] at hLo; exact hLo
+      exact Int.ofNat_le.mp (Int.le_of_neg_le_neg hNegLe)
   exact (numerical32_magnitude_order x.value domain.range.upper x.legal.1
     domain.range.upperFinite).mpr hMagLe
 theorem realSwiftTd_predict_finite {cfg : RealSwiftTdConfig} {dim : Nat}
@@ -1035,14 +1081,15 @@ theorem realSwiftTd_step_zeroTargetProb_noWeightUpdate {cfg : RealSwiftTdConfig}
     (by rw [currentStepWeight_zero_targetProb mode hOff behaviorProb]; decide) idx
 
 theorem legalActions_mem_iff {maxActions : Word.Count} (mask : Acorn.Poly.ActionMask maxActions)
-    (a : Fin maxActions.word.toNat) : a ∈ legalActions mask ↔ mask.allowed[a] = true := by
+    (a : Fin maxActions.word.toNat) : a ∈ legalActions mask ↔ mask.allowed[a]'a.isLt = true := by
   rw [legalActions_def]; simp only [List.mem_filter, List.mem_finRange, true_and]
 theorem legalActions_nonempty {maxActions : Word.Count} (mask : Acorn.Poly.ActionMask maxActions) :
     legalActions mask ≠ [] := by
   obtain ⟨a, ha⟩ := mask.nonempty; intro hE
   have hM := (legalActions_mem_iff mask a).mpr ha; rw [hE] at hM; exact List.not_mem_nil hM
 theorem firstOfLegal_allowed {maxActions : Word.Count} (mask : Acorn.Poly.ActionMask maxActions) :
-    mask.allowed[firstOfLegal (legalActions mask)] = true := by
+    mask.allowed[firstOfLegal (legalActions mask)]'(firstOfLegal (legalActions mask)).isLt =
+      true := by
   have hM : firstOfLegal (legalActions mask) ∈ legalActions mask := by
     cases h : legalActions mask with
     | nil => exact False.elim (legalActions_nonempty mask h)
@@ -1050,8 +1097,9 @@ theorem firstOfLegal_allowed {maxActions : Word.Count} (mask : Acorn.Poly.Action
   exact (legalActions_mem_iff mask _).mp hM
 theorem maskedCandidates_subset_legal {maxActions : Word.Count}
     (values : Vector Binary32 maxActions.word.toNat) (mask : Acorn.Poly.ActionMask maxActions)
-    (legal : List (Fin maxActions.word.toNat)) (hL : ∀ a ∈ legal, mask.allowed[a] = true) :
-    ∀ a ∈ (maskedCandidatesCosted values legal).val, mask.allowed[a] = true := by
+    (legal : List (Fin maxActions.word.toNat))
+    (hL : ∀ a ∈ legal, mask.allowed[a]'a.isLt = true) :
+    ∀ a ∈ (maskedCandidatesCosted values legal).val, mask.allowed[a]'a.isLt = true := by
   intro a ha; unfold maskedCandidatesCosted at ha
   simp only [CostedWith.bind_val, CostedWith.op_val, CostedWith.filter_val] at ha
   split at ha
@@ -1072,7 +1120,8 @@ private theorem foldl_pad_fst {maxActions : Word.Count} (spare : List Nat)
 theorem selectMaskedAction_legal {maxActions : Word.Count}
     (values : Vector Binary32 maxActions.word.toNat) (mask : Acorn.Poly.ActionMask maxActions)
     (behaviorEpsilon targetEpsilon : Bounded32 Acorn.Poly.unitInterval) (rng : Rng.Xoshiro256) :
-    mask.allowed[(selectMaskedAction values mask behaviorEpsilon targetEpsilon rng).1.action] =
+    mask.allowed[(selectMaskedAction values mask behaviorEpsilon targetEpsilon rng).1.action]'
+      (selectMaskedAction values mask behaviorEpsilon targetEpsilon rng).1.action.isLt =
       true := by
   let pool : List (Fin maxActions.word.toNat) :=
     if rng.nextF64.1.less (Conversion.widen behaviorEpsilon.value) = true then legalActions mask
@@ -1091,16 +1140,17 @@ theorem selectMaskedAction_legal {maxActions : Word.Count}
   · rw [hCongr _ _ hFirst]; exact firstOfLegal_allowed mask
   · by_cases hExp : rng.nextF64.1.less (Conversion.widen behaviorEpsilon.value) = true
     · have hPool : pool = legalActions mask := by simp only [pool, hExp, ↓reduceIte]
-      exact (legalActions_mem_iff mask _).mp (by simpa only [hPool] using hMem)
+      exact (legalActions_mem_iff mask _).mp (hPool ▸ hMem)
     · have hPool : pool = (maskedCandidatesCosted values (legalActions mask)).val := by
         simp only [pool, Bool.eq_false_iff.mpr hExp, Bool.false_eq_true, ↓reduceIte]
       exact maskedCandidates_subset_legal values mask (legalActions mask)
-        (fun a ha => (legalActions_mem_iff mask a).mp ha) _ (by simpa only [hPool] using hMem)
+        (fun a ha => (legalActions_mem_iff mask a).mp ha) _ (hPool ▸ hMem)
 theorem realSwiftSarsa_selectAction_legal {cfg : RealSwiftSarsaConfig} {dim : Nat}
     {maxActions : Word.Count} (state : RealSwiftSarsaState cfg dim maxActions)
     (features : Vector Binary32 dim) (mask : Acorn.Poly.ActionMask maxActions)
     (rng : Rng.Xoshiro256) :
-    mask.allowed[(state.selectAction features mask rng).1.action] = true := by
+    mask.allowed[(state.selectAction features mask rng).1.action]'
+      (state.selectAction features mask rng).1.action.isLt = true := by
   unfold RealSwiftSarsaState.selectAction RealSwiftSarsaState.selectActionCosted
   simp only [CostedWith.bind_val]
   exact selectMaskedAction_legal _ mask state.epsilon cfg.targetEpsilon rng
@@ -1171,33 +1221,35 @@ theorem maskedExpectedValue_finite_bounded {maxActions : Word.Count}
   unfold maskedExpectedValue maskedExpectedValueCosted maskedBestCosted
   simp only [CostedWith.bind_val, CostedWith.op_val, CostedWith.foldl_val, CostedWith.length_val]
   have hAllFin : ∀ a : Fin maxActions.word.toNat, (values.get a).Finite := fun a => (hVals a).1
-  set first := firstOfLegal (legalActionsCosted mask).val
+  let legal := (legalActionsCosted mask).val
+  let first := firstOfLegal legal
   have hMin := foldl_extremum_spec values hAllFin (fun lo v => v.less lo) (· ≤ ·)
     Int.le_refl (fun _ _ _ => le_trans)
     (fun cur cand hC hA hLt => by
       rw [Binary32.less_finite _ _ hA hC, decide_eq_true_eq] at hLt; exact hLt.le)
-    (legalActionsCosted mask).val (values.get first) (hAllFin first)
+    legal (values.get first) (hAllFin first)
   have hMax := foldl_extremum_spec values hAllFin (fun best v => best.less v) (· ≥ ·)
     Int.le_refl (fun _ _ _ h1 h2 => le_trans h2 h1)
     (fun cur cand hC hA hLt => by
       rw [Binary32.less_finite _ _ hC hA, decide_eq_true_eq] at hLt; exact hLt.le)
-    (legalActionsCosted mask).val (values.get first) (hAllFin first)
+    legal (values.get first) (hAllFin first)
+  dsimp only [legal, first] at hMin hMax
   simp only [Binary32.finite_not_nan _ hMin.1, Binary32.finite_not_nan _ hMax.1,
     Bool.or_self, Bool.false_eq_true, ↓reduceIte]
-  let loVal := (legalActionsCosted mask).val.foldl (fun lo a =>
+  let loVal := legal.foldl (fun lo a =>
     if lo.isNaN || (values.get a).less lo then values.get a else lo) (values.get first)
-  let hiVal := (legalActionsCosted mask).val.foldl (fun best a =>
+  let hiVal := legal.foldl (fun best a =>
     if best.isNaN || best.less (values.get a) then values.get a else best) (values.get first)
   let range : Interval32 :=
     { lower := loVal, upper := hiVal, lowerFinite := hMin.1, upperFinite := hMax.1,
       ordered := le_trans hMin.2.1 hMax.2.1 }
   have hMinGe : -B ≤ numerical32 range.lower := by
-    dsimp only [range, loVal]
+    dsimp only [range, loVal, legal, first]
     rcases hMin.2.2 with hEq | ⟨a, _, hEq⟩
     · rw [hEq]; exact neg_le_of_abs_le (hVals first).2
     · rw [hEq]; exact neg_le_of_abs_le (hVals a).2
   have hMaxLe : numerical32 range.upper ≤ B := by
-    dsimp only [range, hiVal]
+    dsimp only [range, hiVal, legal, first]
     rcases hMax.2.2 with hEq | ⟨a, _, hEq⟩
     · rw [hEq]; exact le_of_abs_le (hVals first).2
     · rw [hEq]; exact le_of_abs_le (hVals a).2
@@ -1249,11 +1301,10 @@ theorem realSwiftSarsa_step_finite_nanFree {cfg : RealSwiftSarsaConfig} {dim : N
     rw [hGet]
     exact realSwiftTd_predict_finite (state.heads.get a) input.features F hF0 hFeat
       hTermLe hHeadroom
-  have hBoot :
-      (sarsaBootstrapCosted cfg.traceMode cfg.targetEpsilon
-          vals input.mask input.action).val.Finite ∧
-        |numerical32 (sarsaBootstrapCosted cfg.traceMode cfg.targetEpsilon
-          vals input.mask input.action).val| ≤ B := by
+  let boot := (sarsaBootstrapCosted cfg.traceMode cfg.targetEpsilon
+    vals input.mask input.action).val
+  have hBoot : boot.Finite ∧ |numerical32 boot| ≤ B := by
+    dsimp only [boot]
     cases cfg.traceMode with
     | onPolicy =>
       simp only [sarsaBootstrapCosted, CostedWith.op_val]
@@ -1261,15 +1312,9 @@ theorem realSwiftSarsa_step_finite_nanFree {cfg : RealSwiftSarsaConfig} {dim : N
     | treeBackup | retrace =>
       exact maskedExpectedValue_finite_bounded vals input.mask cfg.targetEpsilon B
         (fun a => ⟨(hVals a).1, (hVals a).2.2⟩)
-  have hBootLe :
-      |numerical32 (sarsaBootstrapCosted cfg.traceMode cfg.targetEpsilon
-        vals input.mask input.action).val| ≤
-      (dim : ℚ) * (|numerical32 cfg.td.weightBound.range.upper| * F + 1 / 68719476736) + 1 :=
-    hBoot.2
-  have hTd := tdError_finite input.reward input.gamma
-    (sarsaBootstrapCosted cfg.traceMode cfg.targetEpsilon vals input.mask input.action).val
+  have hTd := tdError_finite input.reward input.gamma boot
     state.vOld.value hRew.1 hBoot.1 state.vOld.legal.1
-    (le_trans (add_le_add (add_le_add hRew.2 hBootLe)
+    (le_trans (add_le_add (add_le_add hRew.2 hBoot.2)
       (symmetric32_abs_le cfg.td.valueBound state.vOld)) hTdBound)
   have hCoeff := (unitInterval_contains_iff _).mp
     (traceCoeff_contains cfg.traceMode cfg.td.lambda.value input.targetProb input.behaviorProb)
@@ -1519,8 +1564,8 @@ theorem realSwiftSarsa_stepCosted_unit_linear {cfg : RealSwiftSarsaConfig} {dim 
     (state.stepCosted input).Within (fun _ => 1)
       (5 * maxActions.word.toNat * dim + 25 * maxActions.word.toNat + 11 * dim + 35) := by
   refine (realSwiftSarsa_stepCosted_within (fun _ => 1) state input).mono ?_
-  have hMax : max 1 (maskedExpectedWork (fun _ => 1) maxActions.word.toNat) =
-      maskedExpectedWork (fun _ => 1) maxActions.word.toNat := by
+  generalize maxActions.word.toNat = a
+  have hMax : max 1 (maskedExpectedWork (fun _ => 1) a) = maskedExpectedWork (fun _ => 1) a := by
     simp only [maskedExpectedWork, Library.work, Library.control, Library.passes]; omega
   rw [realSwiftSarsaStepWork, hMax]
   simp only [maskedExpectedWork, dotReduceWork, firstLoopWork, secondLoopWork,

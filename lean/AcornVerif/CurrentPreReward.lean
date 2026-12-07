@@ -7,6 +7,8 @@ public import AcornContractsVerif.CurrentArithmetic
 
 namespace AcornVerif.CurrentPreReward
 open Acorn Acorn.Features Acorn.Handcrafted
+open Acorn.SwiftTd (ActiveSet Entry)
+open Float.Model (Format UnpackedFloat)
 
 def Resting {config : Acorn.Config} {dimension : Dimension} {actions : Nat}
     (controller : Controller config dimension actions) : Prop :=
@@ -14,9 +16,6 @@ def Resting {config : Acorn.Config} {dimension : Dimension} {actions : Nat}
     ((controller.learners.get row).state.weights.get slot).value.isZero = true
 
 section Zero
-
-open Acorn
-open Float.Model (Format UnpackedFloat)
 
 def Inert (value : UnpackedFloat) : Prop :=
   value = .notANumber ∨ ∃ sign, value = .zero sign
@@ -270,9 +269,6 @@ end Zero
 
 section Learner
 
-open Acorn
-open Acorn.SwiftTd (ActiveSet Entry)
-
 variable {config : Acorn.Config} {dimension : Dimension}
 
 structure Calm (state : NumericState config dimension) : Prop where
@@ -282,7 +278,7 @@ structure Calm (state : NumericState config dimension) : Prop where
   vDelta : Inert32 state.transient.vDelta
 
 theorem vec_get {α : Type} {capacity : Nat} (values : Vector α capacity) (idx : Fin capacity) :
-    values.get idx = values[idx.val] := by
+    values.get idx = values[idx.val]'idx.isLt := by
   simp only [Vector.get, Fin.val_cast, Vector.getElem_toArray]
 
 theorem get_set_vec {α : Type} {capacity : Nat} (values : Vector α capacity) (idx other : Fin
@@ -294,9 +290,9 @@ theorem get_set_vec {α : Type} {capacity : Nat} (values : Vector α capacity) (
   rw [Vector.getElem_set]
   by_cases same : idx = other
   · subst same
-    simp
+    simp only [↓reduceIte]
   · have distinct : idx.val ≠ other.val := fun equal => same (Fin.ext equal)
-    simp [same, distinct]
+    simp only [same, distinct, ↓reduceIte]
 
 theorem get_replicate_vec {α : Type} {capacity : Nat} (value : α) (idx : Fin capacity) :
     (Vector.replicate capacity value).get idx = value := by
@@ -376,10 +372,23 @@ theorem Calm.writeDeltaWeight {state : NumericState config dimension} (calm : Ca
 theorem Calm.clearFeatureRegisters {state : NumericState config dimension} (calm : Calm state)
     (idx : FeatIdx dimension) : Calm (state.clearFeatureRegisters idx) := by
   unfold NumericState.clearFeatureRegisters
-  dsimp only
-  have written : Calm (((state.writeZ idx .zero).writeP idx .zero).writeZBar idx .zero) :=
-    calm.ofTransient rfl rfl rfl rfl
-  exact (written.writeDeltaWeight idx Inert32.zero).ofTransient rfl rfl rfl rfl
+  let s1 := state.writeZ idx .zero
+  have c1 : Calm s1 := calm.ofTransient rfl rfl rfl rfl
+  let s2 := s1.writeP idx .zero
+  have c2 : Calm s2 := c1.ofTransient rfl rfl rfl rfl
+  let s3 := s2.writeZBar idx .zero
+  have c3 : Calm s3 := c2.ofTransient rfl rfl rfl rfl
+  let s4 := s3.writeDeltaWeight idx .zero
+  have c4 : Calm s4 := c3.writeDeltaWeight idx Inert32.zero
+  let s5 := s4.writeZDelta idx .zero
+  have c5 : Calm s5 := c4.ofTransient rfl rfl rfl rfl
+  let s6 := s5.writeH idx .zero
+  have c6 : Calm s6 := c5.ofTransient rfl rfl rfl rfl
+  let s7 := s6.writeHOld idx .zero
+  have c7 : Calm s7 := c6.ofTransient rfl rfl rfl rfl
+  let s8 := s7.writeHTemp idx .zero
+  have c8 : Calm s8 := c7.ofTransient rfl rfl rfl rfl
+  exact (c8.ofTransient rfl rfl rfl rfl : Calm (s8.writeLastAlpha idx .zero))
 
 theorem Calm.clearTransient {state : NumericState config dimension} (calm : Calm state) :
     Calm state.clearTransient where
@@ -418,27 +427,42 @@ theorem Calm.firstLoopElement {state : NumericState config dimension} (calm : Ca
       · exact dw
     · exact calm.deltaWeight other
 
+private theorem Calm.learnFirstLoopGoFuel {delta vDelta : Binary32} (hd : Inert32 delta)
+    (hv : Inert32 vDelta) (decay : Binary32) :
+    ∀ (fuel : Nat) (state : NumericState config dimension)
+      (work : Array (FeatIdx dimension)) (pos : Nat),
+      work.size - pos ≤ fuel → Calm state →
+      Calm (NumericState.learnFirstLoopGo config delta vDelta decay state work pos)
+  | 0, state, work, pos, hFuel, calm => by
+    rw [NumericState.learnFirstLoopGo_def,
+      dite_eq_right (Nat.not_lt.mpr (Nat.sub_eq_zero_iff_le.mp (Nat.le_zero.mp hFuel)))]
+    exact ⟨calm.weights, calm.deltaWeight, calm.vOld, calm.vDelta⟩
+  | fuel + 1, state, work, pos, hFuel, calm => by
+    rw [NumericState.learnFirstLoopGo_def]
+    by_cases valid : pos < work.size
+    · rw [dite_eq_left valid]
+      dsimp only
+      have hElem := calm.firstLoopElement (work[pos]'valid) hd hv decay
+      cases hPair : state.firstLoopElement (work[pos]'valid) delta vDelta decay with
+      | mk next prune =>
+        rw [hPair] at hElem
+        cases prune
+        · exact Calm.learnFirstLoopGoFuel hd hv decay fuel next work (pos + 1)
+            (by rw [Nat.sub_succ]; exact Nat.pred_le_iff.mpr hFuel)
+            hElem
+        · have hSize : (Acorn.SwiftTd.swapRemove work pos valid).size = work.size - 1 := by
+            unfold Acorn.SwiftTd.swapRemove; rw [Array.size_pop, Array.size_set]
+          exact Calm.learnFirstLoopGoFuel hd hv decay fuel _ _ pos
+            (by rw [hSize, Nat.sub_right_comm]; exact Nat.sub_le_of_le_add hFuel)
+            (hElem.clearFeatureRegisters (work[pos]'valid))
+    · rw [dite_eq_right valid]
+      exact ⟨calm.weights, calm.deltaWeight, calm.vOld, calm.vDelta⟩
+
 theorem Calm.learnFirstLoopGo {delta vDelta : Binary32} (hd : Inert32 delta)
     (hv : Inert32 vDelta) (decay : Binary32) (state : NumericState config dimension)
     (work : Array (FeatIdx dimension)) (pos : Nat) (calm : Calm state) :
-    Calm (NumericState.learnFirstLoopGo config delta vDelta decay state work pos) := by
-  induction state, work, pos using
-      NumericState.learnFirstLoopGoCosted.induct config delta vDelta decay with
-  | case1 state work pos valid idx next equation ih =>
-    dsimp only [idx] at equation ih
-    have nextCalm : Calm next := by
-      simpa only [equation] using calm.firstLoopElement work[pos] hd hv decay
-    rw [NumericState.learnFirstLoopGo_def, dite_eq_left valid]
-    simpa only [equation, ite_true] using ih (nextCalm.clearFeatureRegisters work[pos])
-  | case2 state work pos valid idx next prune equation noPrune ih =>
-    dsimp only [idx] at equation ih
-    have nextCalm : Calm next := by
-      simpa only [equation] using calm.firstLoopElement work[pos] hd hv decay
-    rw [NumericState.learnFirstLoopGo_def, dite_eq_left valid]
-    simpa only [equation, ite_eq_right noPrune] using ih nextCalm
-  | case3 state work pos finished =>
-    rw [NumericState.learnFirstLoopGo_def, dite_eq_right finished]
-    exact ⟨calm.weights, calm.deltaWeight, calm.vOld, calm.vDelta⟩
+    Calm (NumericState.learnFirstLoopGo config delta vDelta decay state work pos) :=
+  Calm.learnFirstLoopGoFuel hd hv decay (work.size - pos) state work pos (Nat.le_refl _) calm
 
 theorem Calm.learnFirstLoop {state : NumericState config dimension} (calm : Calm state)
     {delta vDelta : Binary32} (hd : Inert32 delta) (hv : Inert32 vDelta) (decay : Binary32) :
@@ -599,9 +623,6 @@ theorem Calm.apply {state : NumericState config dimension} (calm : Calm state)
 end Learner
 
 section Control
-
-open Acorn Acorn.Features
-open Acorn.SwiftTd (ActiveSet Entry)
 
 variable {config : Acorn.Config} {dimension : Dimension} {actions : Nat}
 
@@ -908,10 +929,6 @@ end Control
 
 section Model
 
-open Acorn Acorn.Features
-open Acorn.SwiftTd (ActiveSet Entry)
-open Float.Model (Format UnpackedFloat)
-
 theorem zeroWord_mul_finite {left right : Binary32} (hl : left.isZero = true) (hr : right.Finite) :
     (left.mul right).isZero = true := by
   obtain ⟨sl, el⟩ := zeroWord_model hl
@@ -952,18 +969,25 @@ theorem Inert32.saturate {word : Binary32} (inert : Inert32 word) (range : Inter
     simp only [nan, Bool.true_or, ite_true, lower]
     decide
 
+private theorem b64_zero_widen {x : Binary32} (hx : x.isZero = true) :
+    Conversion.widen x = ⟨0⟩ ∨ Conversion.widen x = ⟨0x8000000000000000⟩ := by
+  rcases isZero_bits x hx with bits | bits <;>
+  · obtain ⟨raw⟩ := x; simp only at bits; subst bits
+    first | exact Or.inl (by decide) | exact Or.inr (by decide)
+
+private theorem b64_zero_add {a b : Binary64}
+    (ha : a = ⟨0⟩ ∨ a = ⟨0x8000000000000000⟩)
+    (hb : b = ⟨0⟩ ∨ b = ⟨0x8000000000000000⟩) :
+    a.add b = ⟨0⟩ ∨ a.add b = ⟨0x8000000000000000⟩ := by
+  rcases ha with rfl | rfl <;> rcases hb with rfl | rfl <;>
+    first | exact Or.inl (by decide) | exact Or.inr (by decide)
+
 theorem zeroWord_outcome {first second third : Binary32} (h1 : first.isZero = true)
     (h2 : second.isZero = true) (h3 : third.isZero = true) :
     (Conversion.narrow (((Conversion.widen first).add (Conversion.widen second)).add
       (Conversion.widen third))).isZero = true := by
-  rcases isZero_bits first h1 with b1 | b1 <;> rcases isZero_bits second h2 with b2 | b2 <;>
-    rcases isZero_bits third h3 with b3 | b3 <;>
-  · obtain ⟨r1⟩ := first
-    obtain ⟨r2⟩ := second
-    obtain ⟨r3⟩ := third
-    simp only at b1 b2 b3
-    subst b1 b2 b3
-    decide
+  rcases b64_zero_add (b64_zero_add (b64_zero_widen h1) (b64_zero_widen h2))
+      (b64_zero_widen h3) with h | h <;> rw [h] <;> decide
 
 variable {dimension : Dimension} {criterion : Criterion}
 
@@ -1248,15 +1272,15 @@ theorem ModelCalm.target {model : Model dimension criterion} (calm : ModelCalm m
   | discounted r c t =>
     dsimp only
     rw [Criterion.modelContinuation_discounted]
+    have hPred : 0 ≤ (Discount.predictionRange .g99).upper.key := by decide
     have rewardZero := (Inert32.ofZero (calm.1.predict_zero (modelInput .discounted base
       age))).saturate
       Criterion.discounted.modelRewardRange rfl (by decide)
     have look := lookahead_zero calm.2.2 still base
       (calm.2.1.predict_zero (modelInput .discounted base age))
-    have continuation := (Inert32.ofZero look).saturate (Discount.predictionRange .g99) rfl
-      (by decide)
+    have continuation := (Inert32.ofZero look).saturate (Discount.predictionRange .g99) rfl hPred
     exact Inert32.ofZero ((Inert32.ofZero (zeroWord_add rewardZero continuation)).saturate
-      (Discount.predictionRange .g99) rfl (by decide))
+      (Discount.predictionRange .g99) rfl hPred)
   | differential r c d t =>
     dsimp only
     have rewardZero := (Inert32.ofZero (calm.1.predict_zero (modelInput .differential base
@@ -1269,9 +1293,6 @@ theorem ModelCalm.target {model : Model dimension criterion} (calm : ModelCalm m
 end Model
 
 section Skill
-
-open Acorn Acorn.Features
-open Acorn.SwiftTd (ActiveSet Entry)
 
 variable {actions : Word.Count} {config : Features.Config} {criterion : Criterion}
   {dimension : Dimension} {discounts : List Discount} {mode : Bool}
@@ -1663,9 +1684,6 @@ end Skill
 
 section State
 
-open Acorn Acorn.Features Acorn.Handcrafted
-open Acorn.SwiftTd (ActiveSet Entry)
-
 def DemonRest {dimension : Dimension} {rest : List Discount} :
     DemonBank dimension (.g99 :: rest) → Prop
   | .cons learner _ => Calm learner.state
@@ -1736,14 +1754,14 @@ theorem Quiet.initial :
         rw [get_map_vec]
         cases learned : profile.subtasks
         · have ranks : profile.ranksSubtasks = true := by
-            simp [FeatureProfile.ranksSubtasks, learned]
+            unfold FeatureProfile.ranksSubtasks; rw [learned]; rfl
           rw [ranks]
           have interest : (profile.interests config).get slot = .learned .neutral := by
             simp only [FeatureProfile.interests, vec_get, Vector.getElem_ofFn, learned]
           rw [interest]
           exact SkillCalm.initial true
         · have ranks : profile.ranksSubtasks = false := by
-            simp [FeatureProfile.ranksSubtasks, learned]
+            unfold FeatureProfile.ranksSubtasks; rw [learned]; rfl
           rw [ranks]
           exact SkillCalm.initialDeclared _
       demon := fun _ => by
@@ -1768,9 +1786,6 @@ theorem Quiet.initial :
 end State
 
 section Ops
-
-open Acorn Acorn.Features Acorn.Handcrafted
-open Acorn.SwiftTd (ActiveSet Entry)
 
 variable {interface : Interface} {profile : FeatureProfile} {config : Features.Config}
   {criterion : Criterion} {dimension : Dimension}
@@ -1891,9 +1906,10 @@ theorem Quiet.serve (quiet : Quiet state) (features : ActiveSet dimension)
   split at served
   · rename_i committed phase
     cases hs : committed.run.serve with
-    | none => simp [hs, bind, Option.bind] at served
+    | none => rw [hs] at served; cases served
     | some pair =>
-      simp only [hs, bind, Option.bind, pure, Option.some.injEq, Prod.mk.injEq] at served
+      rw [hs] at served
+      simp only [bind, Option.bind, pure, Option.some.injEq, Prod.mk.injEq] at served
       obtain ⟨rfl, rfl⟩ := served
       have origin : ∀ slot activation, committed.origin = some (slot, activation) →
           ActivationQuiet profile.ranksSubtasks activation := by
@@ -1996,9 +2012,6 @@ end Ops
 
 section Refresh
 
-open Acorn Acorn.Features Acorn.Handcrafted
-open Acorn.SwiftTd (ActiveSet Entry)
-
 section Ranking
 
 variable {config : Features.Config} {dimension : Dimension}
@@ -2021,7 +2034,7 @@ theorem rankAssignments_rest (weights : WeightArray (.discounted .g99) dimension
     (zero : ∀ idx, (weights.get idx).value.isZero = true)
     (held : Vector (Assignment config) Acorn.FeatureConstants.skillCount)
     (slot : Fin Acorn.FeatureConstants.skillCount) :
-    (rankAssignments dimension config weights held)[slot.val] = .neutral :=
+    (rankAssignments dimension config weights held)[slot.val]'slot.isLt = .neutral :=
   rankAssignments_empty dimension config weights held slot (rankedCandidates_rest weights zero)
 
 end Ranking
@@ -2084,14 +2097,16 @@ theorem FreeQuiet.install {learned : Bool}
 theorem FreeQuiet.installAll {learned : Bool}
     (targets : Vector (Assignment config) Acorn.FeatureConstants.skillCount)
     (neutral : learned = true → ∀ slot : Fin Acorn.FeatureConstants.skillCount,
-      targets[slot.val] = .neutral) :
+      targets[slot.val]'slot.isLt = .neutral) :
     ∀ (slots : List (Fin Acorn.FeatureConstants.skillCount))
       (free : FreeDispatch shape actions config criterion dimension discounts payload),
       FreeQuiet learned free →
-      FreeQuiet learned (slots.foldl (fun current slot => current.install slot targets[slot.val])
-          free) ∧
-        closingPayload (slots.foldl (fun current slot => current.install slot targets[slot.val])
-          free) = closingPayload free := by
+      FreeQuiet learned
+          (slots.foldl (fun current slot => current.install slot (targets[slot.val]'slot.isLt))
+            free) ∧
+        closingPayload
+          (slots.foldl (fun current slot => current.install slot (targets[slot.val]'slot.isLt))
+            free) = closingPayload free := by
   intro slots
   induction slots with
   | nil => intro free quiet; exact ⟨quiet, rfl⟩
@@ -2302,9 +2317,6 @@ end Refresh
 
 section Select
 
-open Acorn Acorn.Features Acorn.Handcrafted
-open Acorn.SwiftTd (ActiveSet Entry)
-
 variable {interface : Interface} {profile : FeatureProfile} {config : Features.Config}
   {criterion : Criterion} {dimension : Dimension}
   {state : TemporalControl interface profile config criterion dimension}
@@ -2341,9 +2353,10 @@ theorem Quiet.dispatchMeta (quiet : Quiet state) {models : OptionModelOps criter
   · rename_i slot _
     cases potential : (credited.runtime.lifecycle.consumers.skills.get slot).interest.potential
         features declared with
-    | none => simp [potential, bind, Option.bind] at executed
+    | none => rw [potential] at executed; cases executed
     | some value =>
-      simp only [potential, bind, Option.bind, pure] at executed
+      rw [potential] at executed
+      simp only [bind, Option.bind, pure] at executed
       obtain ⟨rfl, rfl⟩ := selected_eq executed
       have unattained := (learnt.skills slot).unattained potential
       have settledSkill := (learnt.skills slot).settleTemporal ops learnt.value features unattained
@@ -2427,14 +2440,12 @@ theorem Quiet.selectWithOperations (quiet : Quiet state) {models : OptionModelOp
     intro executed
     simp only at executed
     have idle := preparedQuiet.withPhase (phase := .idle) trivial
-    have zero : ∀ action, ((Vector.replicate metaCount.word.toNat Binary32.zero).get
-        action).isZero = true := by
-      intro action
-      simp only [Vector.get, Vector.getElem_toArray, Vector.getElem_replicate]
-      decide
     have phaseQuiet := preparedQuiet.phase
     split at executed
     · obtain ⟨rfl, rfl⟩ := selected_eq executed
+      have zero : ∀ action, ((Vector.replicate metaCount.word.toNat Binary32.zero).get
+          action).isZero = true := fun _ => by
+        simp only [Vector.get, Vector.getElem_toArray, Vector.getElem_replicate]; decide
       exact idle.choosePrimitive features zero (fun drawn same => by cases same) none
     · split at executed
       · exact idle.atBoundary ops selection features declared hr goal
@@ -2445,9 +2456,10 @@ theorem Quiet.selectWithOperations (quiet : Quiet state) {models : OptionModelOp
         rw [phase] at phaseQuiet
         cases potential : ((prepared.withPhase .idle).runtime.lifecycle.consumers.skills.get
             slot).interest.potential features declared with
-        | none => simp [potential, bind, Option.bind] at executed
+        | none => rw [potential] at executed; cases executed
         | some value =>
-          simp only [potential, bind, Option.bind] at executed
+          rw [potential] at executed
+          simp only [bind, Option.bind] at executed
           have unattained := (idle.skills slot).unattained potential
           have metaSettled := idle.metaController.snapshot (count := metaCount) features
             (prepared.withPhase .idle).metaRate
@@ -2477,9 +2489,6 @@ theorem Quiet.selectWithOperations (quiet : Quiet state) {models : OptionModelOp
 end Select
 
 section Learn
-
-open Acorn Acorn.Features Acorn.Handcrafted
-open Acorn.SwiftTd (ActiveSet Entry)
 
 variable {interface : Interface} {profile : FeatureProfile} {config : Features.Config}
   {criterion : Criterion} {dimension : Dimension}
@@ -2565,8 +2574,10 @@ theorem rewardSignal_zero {reward : Binary32} (hr : Inert32 reward) :
         rw [zero] at this
         exact of_decide_eq_true this.symm
       have zeroKey : (Binary32.zero).key = 0 := by decide
-      simp [key, zeroKey]
-    · simp [nan]
+      rw [key, zeroKey]
+      simp only [lt_irrefl, decide_false, Bool.and_false]
+    · rw [nan]
+      simp only [Bool.not_true, Bool.and_false, Bool.false_and]
   rw [below]
   decide
 
@@ -2586,11 +2597,12 @@ theorem observe_inert (tracker : AverageRewardTracker) (pending learning : Bool)
   split
   · rw [AverageRewardTracker.observe_rate]
     dsimp only
+    have hRR : 0 ≤ rewardRange.upper.key := by decide
     have projected : (RewardRate.project reward).value.isZero = true :=
-      hr.saturate rewardRange rfl (by decide)
+      hr.saturate rewardRange rfl hRR
     have delta := Inert32.mulRight gainTrackingStep
       ((Inert32.ofZero projected).sub hg)
-    exact Inert32.ofZero ((hg.add delta).saturate rewardRange rfl (by decide))
+    exact Inert32.ofZero ((hg.add delta).saturate rewardRange rfl hRR)
   · exact hg
 
 theorem PrimitiveControl.creditQuiet {actions : Nat} {control : PrimitiveControl criterion dimension
@@ -2661,9 +2673,6 @@ end Learn
 
 section Draw
 
-open Acorn Acorn.Features Acorn.Handcrafted
-open Acorn.SwiftTd (ActiveSet Entry)
-
 variable {interface : Interface} {profile : FeatureProfile} {config : Features.Config}
   {criterion : Criterion} {dimension : Dimension}
   {state : TemporalControl interface profile config criterion dimension}
@@ -2709,9 +2718,10 @@ theorem Quiet.serveDraw (quiet : Quiet state) (features : ActiveSet dimension)
   split at served
   · rename_i committed phase
     cases hs : committed.run.serve with
-    | none => simp [hs, bind, Option.bind] at served
+    | none => rw [hs] at served; cases served
     | some pair =>
-      simp only [hs, bind, Option.bind, pure, Option.some.injEq, Prod.mk.injEq] at served
+      rw [hs] at served
+      simp only [bind, Option.bind, pure, Option.some.injEq, Prod.mk.injEq] at served
       obtain ⟨rfl, _, rfl⟩ := served
       have origin : ∀ slot activation, committed.origin = some (slot, activation) →
           ActivationQuiet profile.ranksSubtasks activation := by
@@ -2784,9 +2794,10 @@ theorem Quiet.drawBoundary (quiet : Quiet state) (selection : PlanningSelection)
   · rename_i slot _
     cases potential : (drawn.1.runtime.lifecycle.consumers.skills.get slot).interest.potential
         features declared with
-    | none => simp [potential, bind, Option.bind] at executed
+    | none => rw [potential] at executed; cases executed
     | some value =>
-      simp only [potential, bind, Option.bind, pure, Option.some.injEq] at executed
+      rw [potential] at executed
+      simp only [bind, Option.bind, pure, Option.some.injEq] at executed
       subst executed
       have unattained := (drawnQuiet.1.skills slot).unattained potential
       refine ⟨(drawnQuiet.1.withPhase (PhaseQuiet.afterOption slot (activation :=
@@ -2813,23 +2824,19 @@ theorem Quiet.drawFirst (quiet : Quiet state) {models : OptionModelOps criterion
   cases served : prepared.serveDraw features with
   | some drawn =>
     intro executed
-    simp only [pure, Option.some.injEq] at executed
-    subst executed
+    cases executed
     have servedQuiet := preparedQuiet.serveDraw features served
     exact ⟨servedQuiet.1, trivial, servedQuiet.2⟩
   | none =>
     intro executed
     simp only at executed
     have idle := preparedQuiet.withPhase (phase := .idle) trivial
-    have zero : ∀ action, ((Vector.replicate metaCount.word.toNat Binary32.zero).get
-        action).isZero = true := by
-      intro action
-      simp only [Vector.get, Vector.getElem_toArray, Vector.getElem_replicate]
-      decide
     have phaseQuiet := preparedQuiet.phase
     split at executed
-    · simp only [pure, Option.some.injEq] at executed
-      subst executed
+    · cases executed
+      have zero : ∀ action, ((Vector.replicate metaCount.word.toNat Binary32.zero).get
+          action).isZero = true := fun _ => by
+        simp only [Vector.get, Vector.getElem_toArray, Vector.getElem_replicate]; decide
       have chosen := idle.choosePrimitive features zero (metaDecision := none)
         (fun drawn same => by cases same) none
       exact ⟨chosen.1, trivial, chosen.2⟩
@@ -2842,17 +2849,17 @@ theorem Quiet.drawFirst (quiet : Quiet state) {models : OptionModelOps criterion
         rw [phase] at phaseQuiet
         cases potential : ((prepared.withPhase .idle).runtime.lifecycle.consumers.skills.get
             slot).interest.potential features declared with
-        | none => simp [potential, bind, Option.bind] at executed
+        | none => rw [potential] at executed; cases executed
         | some value =>
-          simp only [potential, bind, Option.bind] at executed
+          rw [potential] at executed
+          simp only [bind, Option.bind] at executed
           have unattained := (idle.skills slot).unattained potential
           have metaSettled := idle.metaController.snapshot (count := metaCount) features
             (prepared.withPhase .idle).metaRate
           have estimate := Inert32.ofZero (metaSettled.comparison criterion)
           split at executed
           · rename_i next decided
-            simp only [pure, Option.some.injEq] at executed
-            subst executed
+            cases executed
             have quietNext := (idle.skills slot).decide features unattained goal _ _ next decided
             refine ⟨(idle.withoutPlanning.withPhase (PhaseQuiet.afterOption slot (activation :=
               activation.advance next) (fun held => by
@@ -2935,9 +2942,6 @@ end Draw
 
 section Agent
 
-open Acorn Acorn.Features Acorn.Handcrafted
-open Acorn.SwiftTd (ActiveSet Entry)
-
 section Tester
 
 variable {actions : Word.Count} {config : Features.Config} {criterion : Criterion}
@@ -2990,7 +2994,7 @@ theorem EnsembleQuiet.release {learned : Bool}
       (controller : Controller (criterion.config .control) dimension
         Acorn.FeatureConstants.metaActionCount), Still controller →
       Still (slots.foldl (fun controller slot =>
-        if ensemble.skills[slot.val].interest.held.holds unit then
+        if (ensemble.skills[slot.val]'slot.isLt).interest.held.holds unit then
           controller.resetAction (metaOfSkill slot)
         else controller) controller) := by
     intro slots
@@ -3145,7 +3149,7 @@ theorem pre_reward_weights_zero (interface : Interface) (profile : FeatureProfil
     Quiet.reached order percepts _ Quiet.initial quiet
   refine ⟨reached.control.resting, reached.metaController.resting, fun learned slot => ?_⟩
   have ranks : profile.ranksSubtasks = true := by
-    simp [FeatureProfile.ranksSubtasks, learned]
+    unfold FeatureProfile.ranksSubtasks; rw [learned]; rfl
   exact ((reached.skills slot).policy ranks).resting
 
 end AcornVerif.CurrentPreReward
