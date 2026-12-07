@@ -1423,15 +1423,24 @@ declared deliverables are now implemented directly on executing definitions:
   members at fixed seed 0 with `.threeRivals` strict four-way separation
   (`-96 < -96 + 1/16 < 24 < 24 + 1/16`), post-information cutoff `stopStep = 3`
   (`perceivingFrozenWitness`), Fork S1 Option C reward-goal matching, and non-vacuous
-  retention and re-learning, not yet `bigClass10` or a high-probability seed distribution;
+  Clause 10 (`streamKeepsSolving`) and Clause 11 (`streamLearnsAgain`) inhabitation—where
+  `v2WireFactory_perceivingStream_nonVacuous_keepsSolving` at `(.inr (0, 1), 2, 3)`
+  inhabits both Clause 10 and Clause 11's full tail premise while
+  `v2WireFactory_perceivingStream_nonVacuous_learnsAgain` witnesses pairwise return at
+  `(.inl (a0, false), 0, 2)`—not yet `bigClass10` or a high-probability seed distribution;
   second, `tenDoorStreamTrial` and `regimeShiftStreamTrial` are companion certificates
-  rather than the #219 implementation projection view; third, on #276, executing `v2WireFactory`
-  satisfies the beyond-capacity pigeonhole bounds, `tenDoor_capacityDependent`, `bigClass10`
-  small share, and `v2ResourceBudget_admitted_scaling`, while the ~10^6-step cross-slot
-  continual learners (`twoSlotLearner` on `tenDoor_stationaryBigCampaign` and uniform
-  1-bit `parityLearner` on `codeDoors_bigScalingFamily`) witness budget-admitted continuing
-  classes rather than proving `v2WireFactory` itself solves ~10^6-step cross-slot continual
-  campaigns, so #276 stays open and #214 stays awaiting; and fourth, the static-bits budget
+  rather than the #219 implementation projection view; third, on #276, executing
+  `v2WireFactory` satisfies the beyond-capacity pigeonhole bounds and
+  `v2ResourceBudget_admitted_scaling`, `tenDoor_capacityDependent`'s tight-width universal
+  bound covers `v2WireFactory` via `v2TenDoorKernelAgent_memoryWithin` while
+  `tenDoorSlotSpec`'s `SlotCodeSpec.looseAgent` supplies the loose-width witness, and
+  `v2WireFactory_tenDoor_meets_bigClass10` instantiates the factory-independent ten-door
+  world-class `bigClass10` small-share property `tenDoorTrial_meets_bigClass10`, while the
+  ~10^6-step cross-slot continual learners (`twoSlotLearner` on
+  `tenDoor_stationaryBigCampaign` and uniform 1-bit `parityLearner` on
+  `codeDoors_bigScalingFamily`) witness budget-admitted continuing classes rather than
+  proving `v2WireFactory` itself solves ~10^6-step cross-slot continual campaigns, so #276
+  stays open and #214 stays awaiting; and fourth, the static-bits budget
   (80) of `v2ResourceBudget` measures prefix-free codeword length inside
   `tenDoorCapacityArch` rather than compiled binary size, and
   `codeDoors_frozen_beats_experienceFree` proves `FreezesOnClass` at `w + 1` without
