@@ -341,7 +341,16 @@ def anchors : Array (Name × Name × Name) := #[
     `Acorn.V2.Agent.v2WireFactory),
   (`AcornVerif.V2.AgentV2CapacityTenDoor,
     `AcornVerif.V2.AgentV2CapacityTenDoor.v2WireFactory_tenDoor_meets_streamPostcondition,
-    `Acorn.V2.Agent.v2WireFactory)
+    `Acorn.V2.Agent.v2WireFactory),
+  (`AcornVerif.Intent.BigClassImplementation,
+    `AcornVerif.Intent.BigClassImplementation.worldStep_meets_bigClass10,
+    `Acorn.Host.World.step),
+  (`AcornVerif.Intent.BigClassGridTerrain,
+    `AcornVerif.Intent.BigClassGridTerrain.bigClass_terrain_grass,
+    `Acorn.Host.terrain),
+  (`AcornVerif.Intent.BigClassGridTerrain,
+    `AcornVerif.Intent.BigClassGridTerrain.bigClass_find_feasible,
+    `Acorn.Host.World.advanceActions)
 ]
 
 end AcornOwnership.Verif

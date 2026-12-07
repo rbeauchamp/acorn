@@ -10,6 +10,8 @@ import AcornVerif.CurrentRunner
 import AcornVerif.CurrentSpawn
 import AcornVerif.CurrentStep
 import AcornVerif.GridCorrespondence
+import AcornVerif.Intent.BigClassGridTerrain
+import AcornVerif.Intent.BigClassImplementation
 import AcornVerif.WorldGoals
 
 public meta section
@@ -97,6 +99,24 @@ private def pins02 : Array (Lean.Name × Array Lean.Name) := #[
   (`AcornVerif.CurrentCertificates.stance_harvest,
     #[`propext, `Classical.choice, `Quot.sound]),
   (`AcornVerif.CurrentRunner.complete_parts,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.Intent.BigClassGridTerrain.bigClassConfig_admissible,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.Intent.BigClassGridTerrain.bigClass_terrain_grass,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.Intent.BigClassGridTerrain.bigClass_find_feasible,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.Intent.BigClassImplementation.gridWorldWith_worldStep_eq,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.Intent.BigClassImplementation.bigClassCounted_length,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.Intent.BigClassImplementation.bigClassCounted_nodup,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.Intent.BigClassImplementation.worldStep_meets_bigClass10,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.Intent.BigClassImplementation.bigClass10View_refutes_const,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.Intent.BigClassImplementation.bigClass10View_refutes_wrongDone,
     #[`propext, `Classical.choice, `Quot.sound])
 ]
 
