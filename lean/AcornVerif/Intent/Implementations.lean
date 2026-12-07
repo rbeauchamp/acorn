@@ -5,6 +5,7 @@ public import AcornVerif.Intent.DayCycleWorld
 public import AcornVerif.Intent.WorldInterfaceImplementation
 public import AcornVerif.Intent.OneStreamImplementation
 public import AcornVerif.Intent.StreamPostconditionImplementation
+public import AcornVerif.Intent.BigClassImplementation
 public import AcornVerif.V2.AgentV2Frame2Bridge
 
 @[expose] public section
@@ -47,9 +48,42 @@ def hashAwaiting : AwaitingImplementation hashDeliverable where
   reason := "rbeauchamp/acorn#184"
   stated := by decide
 
-def bigClass10Awaiting : AwaitingImplementation bigClass10Deliverable where
-  reason := "rbeauchamp/acorn#214"
-  stated := by decide
+def bigClass10Implementation :
+    ImplementationVia bigClass10Deliverable BigClassImplementation.bigClass10View where
+  subject := @Acorn.Host.World.step
+  meets := BigClassImplementation.worldStep_meets_bigClass10
+
+theorem bigClass10View_refutes_const :
+    ¬ bigClass10Deliverable.record.Meets
+      (BigClassImplementation.bigClass10View @BigClassImplementation.constNoOpWorldStep) :=
+  BigClassImplementation.bigClass10View_refutes_const
+
+theorem bigClass10View_no_const_impl :
+    ¬ ∃ v : ImplementationVia bigClass10Deliverable BigClassImplementation.bigClass10View,
+      @Eq BigClassImplementation.WorldStepFn v.subject
+        @BigClassImplementation.constNoOpWorldStep :=
+  ImplementationVia.refutes bigClass10View_refutes_const
+
+theorem bigClass10View_nonConstant :
+    BigClassImplementation.bigClass10View @BigClassImplementation.constNoOpWorldStep ≠
+      BigClassImplementation.bigClass10View bigClass10Implementation.subject :=
+  bigClass10Implementation.nonConstant_of_refuted bigClass10View_refutes_const
+
+theorem bigClass10View_refutes_wrongDone :
+    ¬ bigClass10Deliverable.record.Meets
+      (BigClassImplementation.bigClass10View @BigClassImplementation.wrongDoneWorldStep) :=
+  BigClassImplementation.bigClass10View_refutes_wrongDone
+
+theorem bigClass10View_no_wrongDone_impl :
+    ¬ ∃ v : ImplementationVia bigClass10Deliverable BigClassImplementation.bigClass10View,
+      @Eq BigClassImplementation.WorldStepFn v.subject
+        @BigClassImplementation.wrongDoneWorldStep :=
+  ImplementationVia.refutes bigClass10View_refutes_wrongDone
+
+theorem bigClass10View_nonConstant_wrongDone :
+    BigClassImplementation.bigClass10View @BigClassImplementation.wrongDoneWorldStep ≠
+      BigClassImplementation.bigClass10View bigClass10Implementation.subject :=
+  bigClass10Implementation.nonConstant_of_refuted bigClass10View_refutes_wrongDone
 
 abbrev WireFactoryFn : Type :=
   Acorn.Wire.PolyWireFactory Acorn.V2.Agent.WireState
