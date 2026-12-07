@@ -16,27 +16,28 @@ public import AcornVerif.V2.AgentV2SensitivityColdStart
 
 namespace AcornVerif.V2.AgentV2Core
 
-open Acorn Acorn.Checkpoint Acorn.Poly Acorn.Wire
-open Acorn.V2.Agent Acorn.V2.LatentActionModel Acorn.V2.AmortizedPlanner Acorn.V2.SmdpOptionPlanner
-open AcornVerif.Intent
+open Acorn Acorn.Checkpoint Acorn.Poly Acorn.Wire Acorn.V2.Agent Acorn.V2.LatentActionModel
+  Acorn.V2.AmortizedPlanner Acorn.V2.SmdpOptionPlanner AcornVerif.Intent AcornVerif.CurrentFloat
+  AcornVerif.CurrentArithmetic AcornVerif.CurrentOrder AcornVerif.CurrentRounding
+  AcornVerif.PortableErrorBase AcornVerif.PortableActivationError
+  AcornVerif.V2.AgentV2SensitivityColdCtrl AcornVerif.V2.AgentV2SensitivityColdStart
 open Float.Model (Format UnpackedFloat)
-open AcornVerif.CurrentFloat AcornVerif.CurrentArithmetic AcornVerif.CurrentOrder
-open AcornVerif.CurrentRounding AcornVerif.PortableErrorBase AcornVerif.PortableActivationError
-open AcornVerif.V2.AgentV2SensitivityColdCtrl AcornVerif.V2.AgentV2SensitivityColdStart
 
 theorem v2StepWithHook_legal {HookState : Type} {maxTokens maxScalars signalCount : Nat}
     (cfg : AgentConfig) (hook : SmdpHook cfg HookState) (state : State cfg)
     (hookState : HookState) (obs : StructuredObs maxTokens maxScalars)
     (reward : Binary32) (mask : ActionMask cfg.maxActions)
     (signals : Vector Binary32 signalCount) :
-    mask.allowed[(stepWithHook cfg hook state hookState obs reward mask signals).1] = true := by
+    mask.allowed[(stepWithHook cfg hook state hookState obs reward mask signals).1]'
+      (stepWithHook cfg hook state hookState obs reward mask signals).1.isLt = true := by
   obtain ⟨blendedVals, hEq⟩ := chooseWithHook_action_exists_select cfg hook state hookState obs mask
   have hAct : (stepWithHook cfg hook state hookState obs reward mask signals).1 =
       (Acorn.RealSwiftTd.selectMaskedAction blendedVals mask
         state.control.epsilon cfg.sarsaCfg.targetEpsilon state.controlRng.val).1.action := by
     rw [stepWithHook_action_eq_choose, hEq]
   have hCongr :
-      ∀ x y : Fin cfg.maxActions.word.toNat, x = y → mask.allowed[x] = mask.allowed[y] := by
+      ∀ x y : Fin cfg.maxActions.word.toNat, x = y →
+        mask.allowed[x]'x.isLt = mask.allowed[y]'y.isLt := by
     rintro x _ rfl; rfl
   rw [hCongr _ _ hAct]
   exact AcornVerif.V2.RealSwiftTd.selectMaskedAction_legal blendedVals mask
@@ -45,10 +46,12 @@ theorem v2StepWithHook_legal {HookState : Type} {maxTokens maxScalars signalCoun
 theorem v2Step_legal {maxTokens maxScalars signalCount : Nat} (cfg : AgentConfig)
     (state : State cfg) (obs : StructuredObs maxTokens maxScalars) (reward : Binary32)
     (mask : ActionMask cfg.maxActions) (signals : Vector Binary32 signalCount) :
-    mask.allowed[(step cfg state obs reward mask signals).1] = true := by
+    mask.allowed[(step cfg state obs reward mask signals).1]'
+      (step cfg state obs reward mask signals).1.isLt = true := by
   obtain ⟨blendedVals, hEq⟩ := step_action_exists_select cfg state obs reward mask signals
   have hCongr :
-      ∀ x y : Fin cfg.maxActions.word.toNat, x = y → mask.allowed[x] = mask.allowed[y] := by
+      ∀ x y : Fin cfg.maxActions.word.toNat, x = y →
+        mask.allowed[x]'x.isLt = mask.allowed[y]'y.isLt := by
     rintro x _ rfl; rfl
   rw [hCongr _ _ hEq]
   exact AcornVerif.V2.RealSwiftTd.selectMaskedAction_legal blendedVals mask
@@ -69,7 +72,7 @@ theorem v2WireFactory_legal (w : WireInterface) (state : WireState w)
 
 theorem v2OptionTrack_exclusive (track : OptionTrack) :
     ¬ (track.isExecuting = true ∧ track.isFollowing = true) := by
-  cases track <;> simp [OptionTrack.isExecuting, OptionTrack.isFollowing]
+  cases track <;> rintro ⟨h1, h2⟩ <;> first | exact Bool.noConfusion h1 | exact Bool.noConfusion h2
 
 theorem v2State_optionTrack_exclusive (cfg : AgentConfig) (s : State cfg) :
     ¬ (s.optionTrack.isExecuting = true ∧ s.optionTrack.isFollowing = true) ∧
@@ -388,7 +391,7 @@ private theorem mem_v2ByteListsUpTo :
   | 0, xs, h => by
     cases xs with
     | nil => exact List.mem_cons_self
-    | cons _ _ => simp at h
+    | cons _ _ => exact nomatch h
   | n + 1, xs, h => by
     unfold v2ByteListsUpTo
     rw [List.mem_append]
@@ -397,7 +400,7 @@ private theorem mem_v2ByteListsUpTo :
       rw [← hEq]
       exact mem_v2ByteListsOfLength xs
     · left
-      exact mem_v2ByteListsUpTo n xs (by omega)
+      exact mem_v2ByteListsUpTo n xs (Nat.le_of_lt_succ (Nat.lt_of_le_of_ne h hEq))
 
 private def allV2States (cfg : AgentConfig) : List (State cfg) :=
   (v2ByteListsUpTo (stateFormat_boundedExact cfg).bounds.maxBytes).filterMap fun bs =>
@@ -563,7 +566,7 @@ theorem v2Learner_meets_oneStream (W : WorldInterface.World) (cfg : AgentConfig)
 theorem v2Learner_meets_worldInterface (W : WorldInterface.World) (cfg : AgentConfig)
     (seed : UInt64) {maxTokens maxScalars signalCount : Nat}
     (adapter : V2WorldAdapter W cfg maxTokens maxScalars signalCount)
-    (hAvail : ∀ s o a, (adapter.maskOf o).allowed[a] = true →
+    (hAvail : ∀ s o a, (adapter.maskOf o).allowed[a]'a.isLt = true →
       W.available s (adapter.decodeAct a)) :
     WorldInterface.worldInterface.Meets (v2OneStreamLearner W cfg seed adapter).toSystem :=
   WorldInterface.couple_meets W (v2WorldAgent W cfg seed adapter) fun s m =>
@@ -661,8 +664,8 @@ theorem v2Envelope_refuses_allZero_controlRng (cfg : AgentConfig) (state : State
     (∀ suffix : List UInt8, (stateFormat cfg).decode (payload ++ suffix) = none) ∧
       decodeState cfg (header ++ payload) = .error .invalidPayload := by
   dsimp only
-  set bodyEnc := (stateBodyFormat cfg).encode (stateBodyOf state)
-  set payload := bodyEnc ++ List.replicate 32 0
+  let bodyEnc := (stateBodyFormat cfg).encode (stateBodyOf state)
+  let payload := bodyEnc ++ List.replicate 32 0
   have hRaw : ∀ suffix : List UInt8, (stateFormat cfg).decode (payload ++ suffix) = none := by
     intro suffix
     have hBodyDec : (stateBodyFormat cfg).decode (bodyEnc ++ (List.replicate 32 0 ++ suffix)) =
@@ -673,7 +676,7 @@ theorem v2Envelope_refuses_allZero_controlRng (cfg : AgentConfig) (state : State
         Acorn.CompactTrunk.xoshiroFormat.decode (List.replicate 32 0 ++ suffix) = none :=
       (AcornVerif.V2.CompactTrunk.xoshiroFormat_refuses_allZero suffix).1
     unfold stateFormat Format.map Format.filterMap Format.pair
-    simp only [payload, List.append_assoc, hBodyDec, hZeroDec, bind, Option.bind]
+    simp only [payload, bodyEnc, List.append_assoc, hBodyDec, hZeroDec, bind, Option.bind]
   have hXLen : (Acorn.CompactTrunk.xoshiroFormat.encode state.controlRng).length = 32 := by
     simp only [Acorn.CompactTrunk.xoshiroFormat, Acorn.CompactTrunk.xoshiroRawFormat,
       Format.filterMap, Format.map, Format.pair, Codec.format, List.length_append,
@@ -686,7 +689,7 @@ theorem v2Envelope_refuses_allZero_controlRng (cfg : AgentConfig) (state : State
     rw [hPayEq]
     exact (stateFormat_boundedExact cfg).encodedBounded state
   refine ⟨hRaw, decodeState_invalidPayload_of_none cfg payload hPayLe ?_⟩
-  simpa using hRaw []
+  have h := hRaw []; rwa [List.append_nil] at h
 
 theorem v2Envelope_refuses_allZero_trunkRng (cfg : AgentConfig) (state : State cfg) :
     let rtuEnc := (Acorn.DiagonalRtu.linearCheckpointFormat cfg.rtuUnits cfg.obsDim).encode
@@ -704,17 +707,17 @@ theorem v2Envelope_refuses_allZero_trunkRng (cfg : AgentConfig) (state : State c
     (∀ suffix : List UInt8, (stateFormat cfg).decode (payload ++ suffix) = none) ∧
       decodeState cfg (header ++ payload) = .error .invalidPayload := by
   dsimp only
-  set rtuEnc := (Acorn.DiagonalRtu.linearCheckpointFormat cfg.rtuUnits cfg.obsDim).encode
+  let rtuEnc := (Acorn.DiagonalRtu.linearCheckpointFormat cfg.rtuUnits cfg.obsDim).encode
     (state.rtuParams, state.rtuState)
-  set trunkBodyEnc :=
+  let trunkBodyEnc :=
     (Acorn.CompactTrunk.trunkStateBodyFormat cfg.trunkShape).encode
       (Acorn.CompactTrunk.trunkStateBody state.trunk)
-  set badTrunkEnc := trunkBodyEnc ++ List.replicate 32 0
-  set restEnc :=
+  let badTrunkEnc := trunkBodyEnc ++ List.replicate 32 0
+  let restEnc :=
     ((stateMidFormat cfg).pair (Format.option (prevStepFormat cfg))).encode
       ((state.control, state.planner), state.prevStep) ++
       Acorn.CompactTrunk.xoshiroFormat.encode state.controlRng
-  set payload := rtuEnc ++ badTrunkEnc ++ restEnc
+  let payload := rtuEnc ++ badTrunkEnc ++ restEnc
   have hRaw : ∀ suffix : List UInt8, (stateFormat cfg).decode (payload ++ suffix) = none := by
     intro suffix
     have hRtuDec :=
@@ -744,13 +747,12 @@ theorem v2Envelope_refuses_allZero_trunkRng (cfg : AgentConfig) (state : State c
         ((stateMidFormat cfg).pair (Format.option (prevStepFormat cfg))).encode
           ((state.control, state.planner), state.prevStep)) ++
         Acorn.CompactTrunk.xoshiroFormat.encode state.controlRng).length
-    simp only [restEnc, List.length_append, List.length_replicate, hXLen]
-    omega
+    simp only [restEnc, List.length_append, List.length_replicate, hXLen, Nat.add_assoc]
   have hPayLe : payload.length ≤ (v2EnvelopeSpec cfg).maxPayloadBytes := by
     rw [hPayEq]
     exact (stateFormat_boundedExact cfg).encodedBounded state
   refine ⟨hRaw, decodeState_invalidPayload_of_none cfg payload hPayLe ?_⟩
-  simpa using hRaw []
+  have h := hRaw []; rwa [List.append_nil] at h
 
 theorem v2Envelope_refuses_nonfinite_rtu (cfg : AgentConfig) (state : State cfg)
     (words : List Binary32)
@@ -768,13 +770,13 @@ theorem v2Envelope_refuses_nonfinite_rtu (cfg : AgentConfig) (state : State cfg)
     (∀ suffix : List UInt8, (stateFormat cfg).decode (payload ++ suffix) = none) ∧
       decodeState cfg (header ++ payload) = .error .invalidPayload := by
   dsimp only
-  set badRtuEnc := words.flatMap Acorn.DiagonalRtu.binary32Format.encode
-  set tailEnc :=
+  let badRtuEnc := words.flatMap Acorn.DiagonalRtu.binary32Format.encode
+  let tailEnc :=
     (Acorn.CompactTrunk.trunkStateFormat cfg.trunkShape).encode state.trunk ++
       ((stateMidFormat cfg).pair (Format.option (prevStepFormat cfg))).encode
         ((state.control, state.planner), state.prevStep) ++
       Acorn.CompactTrunk.xoshiroFormat.encode state.controlRng
-  set payload := badRtuEnc ++ tailEnc
+  let payload := badRtuEnc ++ tailEnc
   have hRtuRefuse :=
     (AcornVerif.V2.DiagonalRtu.linearCheckpoint_refuses_nonfinite cfg.rtuUnits cfg.obsDim
       words hLen hBad).1
@@ -792,7 +794,7 @@ theorem v2Envelope_refuses_nonfinite_rtu (cfg : AgentConfig) (state : State cfg)
       simp only [List.flatMap_cons, List.length_append, List.length_cons, ih]
       have hB : (Acorn.DiagonalRtu.binary32Format.encode w).length = 4 := by
         simp only [Acorn.DiagonalRtu.binary32Format, Codec.format, Codec.binary32Codec_length]
-      omega
+      rw [hB, Nat.mul_succ, Nat.add_comm]
   have hBadLe : badRtuEnc.length ≤
       Acorn.DiagonalRtu.linearCheckpointMaxBytes cfg.rtuUnits cfg.obsDim := by
     unfold Acorn.DiagonalRtu.linearCheckpointMaxBytes
@@ -800,7 +802,7 @@ theorem v2Envelope_refuses_nonfinite_rtu (cfg : AgentConfig) (state : State cfg)
   have hPayLe : payload.length ≤ (v2EnvelopeSpec cfg).maxPayloadBytes :=
     stateFormat_replace_rtu_bounded cfg state badRtuEnc hBadLe
   refine ⟨hRaw, decodeState_invalidPayload_of_none cfg payload hPayLe ?_⟩
-  simpa using hRaw []
+  have h := hRaw []; rwa [List.append_nil] at h
 
 theorem v2EncodeObs_finite {maxTokens maxScalars : Nat} (cfg : AgentConfig)
     (obs : StructuredObs maxTokens maxScalars) (i : Fin cfg.obsDim) :
@@ -819,396 +821,74 @@ abbrev singleScalarObs {maxTokens maxScalars : Nat} (idx : Fin maxScalars) (val 
     StructuredObs maxTokens maxScalars :=
   AcornVerif.V2.AgentV2Sensitivity.singleScalarObs (maxTokens := maxTokens) idx val
 
-private theorem u64_or_shift_mask (a b : UInt64) :
-    (((a ||| b) >>> 52) &&& (0x7ff : UInt64)) =
-      ((a >>> 52) &&& (0x7ff : UInt64)) ||| ((b >>> 52) &&& (0x7ff : UInt64)) := by
-  apply UInt64.eq_of_toBitVec_eq
-  ext i
-  simp [BitVec.getElem_and, BitVec.getElem_or, BitVec.getElem_ushiftRight,
-    Bool.and_or_distrib_right]
-
-private theorem u64_and_or_distrib (a b mask : UInt64) :
-    ((a ||| b) &&& mask) = (a &&& mask) ||| (b &&& mask) := by
-  apply UInt64.eq_of_toBitVec_eq
-  ext i
-  simp [BitVec.getElem_and, BitVec.getElem_or, Bool.and_or_distrib_right]
-
-private theorem u64_and_le_right (a b : UInt64) : (a &&& b).toNat ≤ b.toNat := by
-  rw [UInt64.toNat_and]
-  exact Nat.and_le_right
-
-private theorem u64_and_le_left (a b : UInt64) : (a &&& b).toNat ≤ a.toNat := by
-  rw [UInt64.toNat_and]
-  exact Nat.and_le_left
-
-private theorem tokenContribution64_exponent (word : Features.SensorWord) :
-    (((tokenContribution64 word).bits >>> 52) &&& 0x7ff).toNat = 1022 := by
-  unfold tokenContribution64
-  generalize tokenHash word = h
-  dsimp only
-  rw [u64_or_shift_mask, u64_or_shift_mask]
-  have hSign : ((((h &&& (1 : UInt64)) <<< 63) >>> 52) &&& (0x7ff : UInt64)) = 0 := by
-    have hLt : (h &&& (1 : UInt64)).toNat < 2 := by
-      have h1 := u64_and_le_right h 1
-      have h2 : (1 : UInt64).toNat = 1 := rfl
-      omega
-    have hCases : h &&& (1 : UInt64) = 0 ∨ h &&& (1 : UInt64) = 1 := by
-      have h01 : (h &&& (1 : UInt64)).toNat = 0 ∨ (h &&& (1 : UInt64)).toNat = 1 := by omega
-      rcases h01 with hZ | hO
-      · left; exact UInt64.toNat_inj.mp hZ
-      · right; exact UInt64.toNat_inj.mp hO
-    rcases hCases with hC | hC <;> rw [hC] <;> decide
-  have hLevel : (((((h >>> 1) &&& (0xff : UInt64)) <<< 44) >>> 52) &&& (0x7ff : UInt64)) = 0 := by
-    have hKLe : ((h >>> 1) &&& (0xff : UInt64)).toNat ≤ 255 := by
-      have h1 := u64_and_le_right (h >>> 1) 0xff
-      have h2 : (0xff : UInt64).toNat = 255 := rfl
-      omega
-    have hShift : ((((h >>> 1) &&& (0xff : UInt64)) <<< 44) >>> 52).toNat = 0 := by
-      have hL : (((h >>> 1) &&& (0xff : UInt64)) <<< 44).toNat =
-          (((h >>> 1) &&& (0xff : UInt64)).toNat * 2 ^ 44) % 2 ^ 64 := by
-        simp [UInt64.toNat_shiftLeft, Nat.shiftLeft_eq]
-      have hBound : (((h >>> 1) &&& (0xff : UInt64)) <<< 44).toNat < 2 ^ 52 := by
-        rw [hL, Nat.mod_eq_of_lt (by omega)]
-        omega
-      rw [UInt64.toNat_shiftRight]
-      simp only [show (52 : UInt64).toNat % 64 = 52 by decide, Nat.shiftRight_eq_div_pow]
-      exact Nat.div_eq_of_lt hBound
-    have hZero : (((h >>> 1) &&& (0xff : UInt64)) <<< 44) >>> 52 = 0 := UInt64.toNat_inj.mp hShift
-    rw [hZero]
-    decide
-  rw [hSign, hLevel]
-  decide
-
-private theorem tokenContribution64_finite_and_bounds (word : Features.SensorWord) :
-    let c := tokenContribution64 word
-    c.Finite ∧ (1 / 2 : ℚ) ≤ |numerical64 c| ∧ |numerical64 c| ≤ 1 := by
-  dsimp only
-  set c := tokenContribution64 word
-  have hExp : ((c.bits >>> 52) &&& 0x7ff).toNat = 1022 := tokenContribution64_exponent word
-  have hFin : c.Finite := by
-    unfold Binary64.Finite Binary64.magnitude
-    have hBody : c.bits &&& (0x7fffffffffffffff : UInt64) =
-        (0x3fe0000000000000 : UInt64) |||
-          ((((tokenHash word >>> 1) &&& (0xff : UInt64)) <<< 44) &&&
-            (0x7fffffffffffffff : UInt64)) := by
-      dsimp only [c, tokenContribution64]
-      rw [u64_and_or_distrib, u64_and_or_distrib]
-      have hS0 :
-          (((tokenHash word &&& (1 : UInt64)) <<< 63) &&& (0x7fffffffffffffff : UInt64)) = 0 := by
-        have hLt : (tokenHash word &&& (1 : UInt64)).toNat < 2 := by
-          have h1 := u64_and_le_right (tokenHash word) 1
-          have h2 : (1 : UInt64).toNat = 1 := rfl
-          omega
-        have hCases :
-            tokenHash word &&& (1 : UInt64) = 0 ∨ tokenHash word &&& (1 : UInt64) = 1 := by
-          have h01 :
-              (tokenHash word &&& (1 : UInt64)).toNat = 0 ∨
-                (tokenHash word &&& (1 : UInt64)).toNat = 1 := by omega
-          rcases h01 with hZ | hO
-          · left; exact UInt64.toNat_inj.mp hZ
-          · right; exact UInt64.toNat_inj.mp hO
-        rcases hCases with hC | hC <;> rw [hC] <;> decide
-      have hMid :
-          ((0x3fe0000000000000 : UInt64) &&& (0x7fffffffffffffff : UInt64)) =
-            (0x3fe0000000000000 : UInt64) := by
-        decide
-      rw [hS0, hMid]
-      simp only [UInt64.zero_or]
-    have hLvlLt :
-        ((((tokenHash word >>> 1) &&& (0xff : UInt64)) <<< 44) &&&
-          (0x7fffffffffffffff : UInt64)).toNat < 2 ^ 62 := by
-      have hKLe : ((tokenHash word >>> 1) &&& (0xff : UInt64)).toNat ≤ 255 := by
-        have h1 := u64_and_le_right (tokenHash word >>> 1) 0xff
-        have h2 : (0xff : UInt64).toNat = 255 := rfl
-        omega
-      have hL : (((tokenHash word >>> 1) &&& (0xff : UInt64)) <<< 44).toNat < 2 ^ 52 := by
-        have hE : (((tokenHash word >>> 1) &&& (0xff : UInt64)) <<< 44).toNat =
-            (((tokenHash word >>> 1) &&& (0xff : UInt64)).toNat * 2 ^ 44) % 2 ^ 64 := by
-          simp [UInt64.toNat_shiftLeft, Nat.shiftLeft_eq]
-        rw [hE, Nat.mod_eq_of_lt (by omega)]
-        omega
-      have hLe := u64_and_le_left (((tokenHash word >>> 1) &&& (0xff : UInt64)) <<< 44)
-        (0x7fffffffffffffff : UInt64)
-      omega
-    rw [hBody, UInt64.toNat_or]
-    have hLt62 := Nat.or_lt_two_pow (n := 62)
-      (show (0x3fe0000000000000 : UInt64).toNat < 2 ^ 62 by decide) hLvlLt
-    omega
-  have hAbsUnits : |numerical64 c| =
-      (Conversion.magnitudeUnits64 c : ℚ) * (2 : ℚ) ^ (-1074 : Int) := by
-    have hMagNN : |(Conversion.magnitudeUnits64 c : ℚ)| = (Conversion.magnitudeUnits64 c : ℚ) :=
-      abs_of_nonneg (Nat.cast_nonneg _)
-    rw [numerical64_units c hFin, abs_mul, abs_mul,
-      abs_of_pos (zpow_pos (zero_lt_two : (0 : ℚ) < 2) (-1074 : Int)), hMagNN]
-    cases (UnpackedFloat.Sign.ofBitVec (UnpackedFloat.unpackSign (spec := Format.binary64)
-      c.bits.toBitVec)) <;> simp only [signCoefficient, abs_one, abs_neg, one_mul]
-  have hUnits : Conversion.magnitudeUnits64 c =
-      (2 ^ 52 + (c.bits &&& 0xfffffffffffff).toNat) * 2 ^ 1021 := by
-    rw [Conversion.fields64_units]
-    dsimp only
-    have hNe : ((c.bits >>> 52) &&& 0x7ff).toNat ≠ 0 := by omega
-    rw [ite_eq_right hNe]
-    exact congrArg (fun k => (2 ^ 52 + (c.bits &&& 0xfffffffffffff).toNat) * 2 ^ k) (by omega)
-  have hFracLt : (c.bits &&& 0xfffffffffffff).toNat < 2 ^ 52 := Conversion.fraction64_bound c.bits
-  have hLoU : (2 : ℚ) ^ (52 : Nat) ≤ ((2 ^ 52 + (c.bits &&& 0xfffffffffffff).toNat : Nat) : ℚ) := by
-    have h : ((2 ^ 52 : Nat) : ℚ) ≤ ((2 ^ 52 + (c.bits &&& 0xfffffffffffff).toNat : Nat) : ℚ) :=
-      Nat.cast_le.mpr (Nat.le_add_right _ _)
-    simpa only [Nat.cast_pow, Nat.cast_ofNat] using h
-  have hHiU : ((2 ^ 52 + (c.bits &&& 0xfffffffffffff).toNat : Nat) : ℚ) ≤ (2 : ℚ) ^ (53 : Nat) := by
-    have h : ((2 ^ 52 + (c.bits &&& 0xfffffffffffff).toNat : Nat) : ℚ) ≤ ((2 ^ 53 : Nat) : ℚ) :=
-      Nat.cast_le.mpr (by omega)
-    simpa only [Nat.cast_pow, Nat.cast_ofNat] using h
-  have hPowPos : (0 : ℚ) < (2 : ℚ) ^ (1021 : Nat) * (2 : ℚ) ^ (-1074 : Int) :=
-    mul_pos (pow_pos zero_lt_two 1021) (zpow_pos zero_lt_two (-1074 : Int))
-  have hLoPow :
-      (2 : ℚ) ^ (52 : Nat) * ((2 : ℚ) ^ (1021 : Nat) * (2 : ℚ) ^ (-1074 : Int)) = 1 / 2 := by
-    rw [← zpow_natCast (2 : ℚ) 52, ← zpow_natCast (2 : ℚ) 1021,
-      ← zpow_add₀ two_ne_zero, ← zpow_add₀ two_ne_zero]
-    change (2 : ℚ) ^ (-1 : Int) = 1 / 2
-    rw [zpow_neg_one, one_div]
-  have hHiPow : (2 : ℚ) ^ (53 : Nat) * ((2 : ℚ) ^ (1021 : Nat) * (2 : ℚ) ^ (-1074 : Int)) = 1 := by
-    rw [← zpow_natCast (2 : ℚ) 53, ← zpow_natCast (2 : ℚ) 1021,
-      ← zpow_add₀ two_ne_zero, ← zpow_add₀ two_ne_zero]
-    exact zpow_zero (2 : ℚ)
-  refine ⟨hFin, ?_, ?_⟩
-  · rw [hAbsUnits, hUnits, Nat.cast_mul, Nat.cast_pow, Nat.cast_ofNat, mul_assoc, ← hLoPow]
-    exact mul_le_mul_of_nonneg_right hLoU (le_of_lt hPowPos)
-  · rw [hAbsUnits, hUnits, Nat.cast_mul, Nat.cast_pow, Nat.cast_ofNat, mul_assoc, ← hHiPow]
-    exact mul_le_mul_of_nonneg_right hHiU (le_of_lt hPowPos)
-
-private theorem r_pos_nat (n : Nat) (h : Nat.ble 1 n = true) : (0 : ℝ) < (n : ℝ) :=
-  Nat.cast_pos.mpr (Nat.le_of_ble_eq_true h)
-
-private theorem r_div_add_div_le (a b c d e f : Nat)
-    (hb : Nat.ble 1 b = true) (hd : Nat.ble 1 d = true) (hf : Nat.ble 1 f = true)
-    (h : Nat.ble ((a * d + b * c) * f) (e * (b * d)) = true) :
-    (a : ℝ) / (b : ℝ) + (c : ℝ) / (d : ℝ) ≤ (e : ℝ) / (f : ℝ) := by
-  have hb0 := r_pos_nat b hb
-  have hd0 := r_pos_nat d hd
-  rw [div_add_div _ _ hb0.ne' hd0.ne', div_le_div_iff₀ (mul_pos hb0 hd0) (r_pos_nat f hf),
-    ← Nat.cast_mul, ← Nat.cast_mul, ← Nat.cast_add, ← Nat.cast_mul,
-    ← Nat.cast_mul, ← Nat.cast_mul]
-  exact Nat.cast_le.mpr (Nat.le_of_ble_eq_true h)
-
-private theorem realTanh_abs_ge_fifth (r : ℝ) (hr : 1 / 4 ≤ |r|) :
-    1 / 5 ≤ |realTanh r| := by
-  have h3Pos : (0 : ℝ) < 3 := by simpa only [Nat.cast_ofNat] using r_pos_nat 3 rfl
-  have h4Pos : (0 : ℝ) < 4 := by simpa only [Nat.cast_ofNat] using r_pos_nat 4 rfl
-  have h5Pos : (0 : ℝ) < 5 := by simpa only [Nat.cast_ofNat] using r_pos_nat 5 rfl
-  have hNegExp : Real.exp (-(1 / 2 : ℝ)) ≤ 2 / 3 := by
-    have hE := Real.add_one_le_exp (1 / 2 : ℝ)
-    have h32 : (3 / 2 : ℝ) ≤ 1 / 2 + 1 := by
-      rw [div_add_one (two_ne_zero : (2 : ℝ) ≠ 0)]
-      have h12 : (1 : ℝ) + 2 = 3 := by
-        have hEq : ((1 + 2 : Nat) : ℝ) = ((3 : Nat) : ℝ) := rfl
-        simpa only [Nat.cast_add, Nat.cast_one, Nat.cast_ofNat] using hEq
-      rw [h12]
-    have h32Pos : (0 : ℝ) < 3 / 2 := div_pos h3Pos zero_lt_two
-    have hInv := inv_anti₀ h32Pos (h32.trans hE)
-    rw [← Real.exp_neg, inv_div] at hInv
-    exact hInv
-  have hPosCase : ∀ u : ℝ, 1 / 4 ≤ u → 1 / 5 ≤ realTanh u := by
-    intro u hu
-    rw [realTanh_eq_neg_exp]
-    have h2u : (1 / 2 : ℝ) ≤ 2 * u := by
-      have h1 := mul_le_mul_of_nonneg_left hu zero_le_two
-      have h24 : (2 : ℝ) * (1 / 4) = 1 / 2 := by
-        rw [mul_one_div, div_eq_div_iff h4Pos.ne' two_ne_zero, one_mul]
-        have hEq : ((2 * 2 : Nat) : ℝ) = ((4 : Nat) : ℝ) := rfl
-        simpa only [Nat.cast_mul, Nat.cast_ofNat] using hEq
-      rwa [h24] at h1
-    have hExpLe : Real.exp (-(2 * u)) ≤ 2 / 3 :=
-      (Real.exp_le_exp.mpr (neg_le_neg h2u)).trans hNegExp
-    have hDenPos : (0 : ℝ) < 1 + Real.exp (-(2 * u)) :=
-      add_pos zero_lt_one (Real.exp_pos (-(2 * u)))
-    rw [le_div_iff₀ hDenPos]
-    rw [div_mul_eq_mul_div, one_mul, div_le_iff₀ h5Pos, sub_mul, one_mul]
-    have h6e : Real.exp (-(2 * u)) * 6 ≤ 4 := by
-      have h6nn : (0 : ℝ) ≤ 6 := by
-        simpa only [Nat.cast_ofNat] using (Nat.cast_nonneg (α := ℝ) 6)
-      have h1 := mul_le_mul_of_nonneg_right hExpLe h6nn
-      have h236 : (2 / 3 : ℝ) * 6 = 4 := by
-        rw [div_mul_eq_mul_div, div_eq_iff h3Pos.ne']
-        have hEq : ((2 * 6 : Nat) : ℝ) = ((4 * 3 : Nat) : ℝ) := rfl
-        simpa only [Nat.cast_mul, Nat.cast_ofNat] using hEq
-      rwa [h236] at h1
-    have hStep : (1 : ℝ) + Real.exp (-(2 * u)) + Real.exp (-(2 * u)) * 5 ≤ 5 := by
-      have hEq1 : (1 : ℝ) + Real.exp (-(2 * u)) + Real.exp (-(2 * u)) * 5 =
-          1 + Real.exp (-(2 * u)) * 6 := by
-        calc (1 : ℝ) + Real.exp (-(2 * u)) + Real.exp (-(2 * u)) * 5
-            = 1 + (Real.exp (-(2 * u)) * 1 + Real.exp (-(2 * u)) * 5) := by
-              rw [add_assoc, mul_one]
-          _ = 1 + Real.exp (-(2 * u)) * (1 + 5) := by rw [← mul_add]
-          _ = 1 + Real.exp (-(2 * u)) * 6 := by
-              have h15 : (1 : ℝ) + 5 = 6 := by
-                have hEq : ((1 + 5 : Nat) : ℝ) = ((6 : Nat) : ℝ) := rfl
-                simpa only [Nat.cast_add, Nat.cast_one, Nat.cast_ofNat] using hEq
-              rw [h15]
-      rw [hEq1]
-      have h14 : (1 : ℝ) + 4 = 5 := by
-        have hEq : ((1 + 4 : Nat) : ℝ) = ((5 : Nat) : ℝ) := rfl
-        simpa only [Nat.cast_add, Nat.cast_one, Nat.cast_ofNat] using hEq
-      exact (add_le_add le_rfl h6e).trans h14.le
-    exact le_sub_iff_add_le.mpr hStep
-  have h15Pos : (0 : ℝ) < 1 / 5 := div_pos zero_lt_one h5Pos
-  rcases le_or_gt 0 r with hNonneg | hNeg
-  · rw [abs_of_nonneg hNonneg] at hr
-    have hT := hPosCase r hr
-    rw [abs_of_nonneg (h15Pos.le.trans hT)]
-    exact hT
-  · rw [abs_of_neg hNeg] at hr
-    have hT := hPosCase (-r) hr
-    rw [realTanh_odd] at hT
-    rw [abs_of_neg (neg_pos.mp (h15Pos.trans_le hT))]
-    exact hT
-
-private theorem b32_neg_one_num : numerical32 (Binary32.mk 0xbf800000) = -1 := by
-  change (-1 : ℚ) * ((2 ^ 23 : Nat) : ℚ) * (2 : ℚ) ^ (-23 : Int) = -1
-  rw [Nat.cast_pow, Nat.cast_ofNat, ← zpow_natCast, mul_assoc, ← zpow_add₀ two_ne_zero]
-  exact mul_one (-1)
-
-private theorem unitSigned_contains_of_abs_le_one (x : Binary32) (hFin : x.Finite)
-    (hLo : -1 ≤ numerical32 x) (hHi : numerical32 x ≤ 1) :
-    unitSigned.Contains x := by
-  have hNegOneFin : (Binary32.mk 0xbf800000).Finite := by decide
-  have hOneFin : Binary32.one.Finite := AcornVerif.V2.RealSwiftTd.binary32_one_finite
-  have hOneNum : numerical32 Binary32.one = 1 := AcornVerif.V2.RealSwiftTd.binary32_one_numerical
-  exact ⟨hFin,
-    (numerical32_order (Binary32.mk 0xbf800000) x hNegOneFin hFin).mp
-      (by rwa [b32_neg_one_num]),
-    (numerical32_order x Binary32.one hFin hOneFin).mp
-      (by rwa [hOneNum])⟩
-
-private theorem narrowTanh64_zero_val :
-    (narrowTanh64 PortableTrig.zero64).value = Binary32.zero := by decide
-
-private theorem narrowTanh64_ne_zero_of_abs_ge_quarter (x : Binary64) (hFin : x.Finite)
-    (hxAbsQ : (1 / 4 : ℚ) ≤ |numerical64 x|) :
+private theorem narrowTanh64_ne_zero_of_abs_ge_half (x : Binary64) (hFin : x.Finite)
+    (hxAbsQ : (1 / 2 : ℚ) ≤ |numerical64 x|) :
     narrowTanh64 x ≠ narrowTanh64 PortableTrig.zero64 := by
-  have hxAbsR : (1 / 4 : ℝ) ≤ |(numerical64 x : ℝ)| := by
-    have hCast : ((1 / 4 : ℚ) : ℝ) ≤ ((|numerical64 x| : ℚ) : ℝ) := Rat.cast_le.mpr hxAbsQ
-    simpa only [Rat.cast_div, Rat.cast_one, Rat.cast_ofNat, Rat.cast_abs] using hCast
+  have hxAbsR : (1 / 2 : ℝ) ≤ |(numerical64 x : ℝ)| := by
+    have hCast := Rat.cast_le (K := ℝ).mpr hxAbsQ
+    rwa [Rat.cast_div, Rat.cast_one, Rat.cast_ofNat, Rat.cast_abs] at hCast
   obtain ⟨hyFin, hyLo, hyHi, hyErr⟩ :=
     AcornVerif.V2.DiagonalRtu.tanhWide64_finite_bounds_and_error x hFin
-  set y := PortableTrig.tanhWide64 x
-  have hTanhLo : (1 / 5 : ℝ) ≤ |realTanh (numerical64 x : ℝ)| := realTanh_abs_ge_fifth _ hxAbsR
-  have hyAbsR : (1 / 6 : ℝ) ≤ |(numerical64 y : ℝ)| := by
-    have hTri := abs_sub_abs_le_abs_sub (realTanh (numerical64 x : ℝ)) (numerical64 y : ℝ)
-    rw [abs_sub_comm] at hTri
-    have h1 : |realTanh (numerical64 x : ℝ)| ≤ |(numerical64 y : ℝ)| + 3 / 100000000 :=
-      sub_le_iff_le_add'.mp (hTri.trans hyErr)
-    have hStep : (1 / 6 : ℝ) + 3 / 100000000 ≤ 1 / 5 := by
-      simpa only [Nat.cast_one, Nat.cast_ofNat] using
-        r_div_add_div_le 1 6 3 100000000 1 5 rfl rfl rfl rfl
-    exact le_of_add_le_add_right ((hStep.trans hTanhLo).trans h1)
-  have hyBdR : |(numerical64 y : ℝ)| ≤ 1 := by
-    rw [abs_le]
-    exact ⟨by simpa only [Rat.cast_neg, Rat.cast_one] using Rat.cast_le (K := ℝ) |>.mpr hyLo,
-      by simpa only [Rat.cast_one] using Rat.cast_le (K := ℝ) |>.mpr hyHi⟩
-  have hOneLtLim : (1 : ℝ) < (2 - (2 : ℝ) ^ (-24 : Int)) * (2 : ℝ) ^ (127 : Int) := by
-    have h1 : (1 : ℝ) ≤ 2 - (2 : ℝ) ^ (-24 : Int) :=
-      le_sub_iff_add_le.mpr ((add_le_add le_rfl
-        (zpow_le_one_of_nonpos₀ one_le_two (by decide))).trans (by rw [one_add_one_eq_two]))
-    have h2 : (2 : ℝ) ≤ (2 : ℝ) ^ (127 : Int) := by
-      simpa only [zpow_one] using
-        zpow_le_zpow_right₀ (one_le_two : (1 : ℝ) ≤ 2) (by decide : (1 : Int) ≤ 127)
-    exact one_lt_two.trans_le (by
-      simpa only [one_mul] using mul_le_mul h1 h2 zero_le_two (zero_le_one.trans h1))
-  have hnFin : (Conversion.narrow y).Finite :=
-    narrow_finite_of_abs_lt y hyFin (hyBdR.trans_lt hOneLtLim)
-  have hnRound := narrow_roundNearestEven y hyFin hnFin
-  have hNegOneRound : roundNearestEven Format.binary32 (-1 : ℝ) = -1 := by
-    have hF : (Binary32.mk 0xbf800000).Finite := by decide
-    simpa only [b32_neg_one_num, Rat.cast_neg, Rat.cast_one] using
-      roundNearestEven_exact32 (Binary32.mk 0xbf800000) hF
-  have hnLoR : (-1 : ℝ) ≤ (numerical32 (Conversion.narrow y) : ℝ) := by
-    rw [hnRound, ← hNegOneRound]
+  let y := PortableTrig.tanhWide64 x
+  have hTanhLo : (3 / 8 : ℝ) ≤ |realTanh (numerical64 x : ℝ)| :=
+    AcornVerif.V2.AgentV2SensitivityTrunk.realTanh_abs_ge_three_eighths _ hxAbsR
+  have hyAbsR : ((3 / 8 - 3 / 100000000 : ℚ) : ℝ) ≤ |(numerical64 y : ℝ)| := by
+    simp only [Rat.cast_sub, Rat.cast_div, Rat.cast_ofNat]
+    exact (sub_le_sub_right hTanhLo _).trans
+      (sub_le_comm.mp ((abs_sub_abs_le_abs_sub (realTanh (numerical64 x : ℝ))
+        (numerical64 y : ℝ)).trans (by rw [abs_sub_comm]; exact hyErr)))
+  have hyAbsQ : (3 / 8 : ℚ) - 3 / 100000000 ≤ |numerical64 y| :=
+    Rat.cast_le (K := ℝ).mp (by rw [Rat.cast_abs]; exact hyAbsR)
+  have hN := AcornVerif.V2.AgentV2SensitivityFloat.narrow_error_of_abs_le y hyFin
+    ((abs_le.mpr ⟨hyLo, hyHi⟩).trans (Nat.cast_le.mpr (Nat.le_of_ble_eq_true rfl)))
+  have hNR := narrow_roundNearestEven y hyFin hN.1
+  have hNLo : (-1 : ℚ) ≤ numerical32 (Conversion.narrow y) := Rat.cast_le (K := ℝ).mp (by
+    rw [hNR, Rat.cast_neg, Rat.cast_one,
+      ← AcornVerif.V2.AgentV2SensitivityFloat.roundNearestEven_binary32_negOne]
     exact roundNearestEven_mono Format.binary32
-      (by simpa only [Rat.cast_neg, Rat.cast_one] using Rat.cast_le (K := ℝ) |>.mpr hyLo)
-  have hnHiR : (numerical32 (Conversion.narrow y) : ℝ) ≤ 1 := by
-    rw [hnRound, ← AcornVerif.V2.RealSwiftTd.roundNearestEven_binary32_one]
+      (by have h := Rat.cast_le (K := ℝ).mpr hyLo; rwa [Rat.cast_neg, Rat.cast_one] at h))
+  have hNHi : numerical32 (Conversion.narrow y) ≤ 1 := Rat.cast_le (K := ℝ).mp (by
+    rw [hNR, Rat.cast_one, ← AcornVerif.V2.RealSwiftTd.roundNearestEven_binary32_one]
     exact roundNearestEven_mono Format.binary32
-      (by simpa only [Rat.cast_one] using Rat.cast_le (K := ℝ) |>.mpr hyHi)
-  have hUlpBd : ulp Format.binary32 (numerical64 y : ℝ) ≤ (2 : ℝ) ^ (-23 : Int) := by
-    rw [← ulp_abs]
-    have hz := ulp_zpow Format.binary32 0
-    rw [zpow_zero] at hz
-    exact le_trans (ulp_mono Format.binary32 (abs_nonneg _) hyBdR) (le_of_eq hz)
-  have hnErr : |(numerical32 (Conversion.narrow y) : ℝ) - (numerical64 y : ℝ)| ≤ 1 / 1000 := by
-    rw [hnRound]
-    have h24 : (2 : ℝ) ^ (-23 : Int) / 2 ≤ 1 / 1000 := by
-      have hNeg : (2 : ℝ) ^ (-23 : Int) = ((2 : ℝ) ^ (23 : Nat))⁻¹ := by
-        rw [show (-23 : Int) = -((23 : Nat) : Int) from rfl, zpow_neg, zpow_natCast]
-      rw [hNeg, inv_eq_one_div, div_div, ← pow_succ]
-      have h1000 : (1000 : ℝ) ≤ (2 : ℝ) ^ (24 : Nat) := by
-        have h : ((1000 : Nat) : ℝ) ≤ ((2 ^ 24 : Nat) : ℝ) := Nat.cast_le.mpr (by decide)
-        simpa only [Nat.cast_pow, Nat.cast_ofNat] using h
-      have h1000Pos : (0 : ℝ) < 1000 := by
-        simpa only [Nat.cast_ofNat] using r_pos_nat 1000 rfl
-      exact one_div_le_one_div_of_le h1000Pos h1000
-    exact (roundNearestEven_half_ulp Format.binary32 (numerical64 y : ℝ)).trans
-      ((div_le_div_of_nonneg_right hUlpBd zero_le_two).trans h24)
-  have hnAbsR : (1 / 8 : ℝ) ≤ |(numerical32 (Conversion.narrow y) : ℝ)| := by
-    have hTri := abs_sub_abs_le_abs_sub (numerical64 y : ℝ) (numerical32 (Conversion.narrow y) : ℝ)
-    rw [abs_sub_comm] at hTri
-    have h1 : |(numerical64 y : ℝ)| ≤ |(numerical32 (Conversion.narrow y) : ℝ)| + 1 / 1000 :=
-      sub_le_iff_le_add'.mp (hTri.trans hnErr)
-    have hStep : (1 / 8 : ℝ) + 1 / 1000 ≤ 1 / 6 := by
-      simpa only [Nat.cast_one, Nat.cast_ofNat] using
-        r_div_add_div_le 1 8 1 1000 1 6 rfl rfl rfl rfl
-    exact le_of_add_le_add_right ((hStep.trans hyAbsR).trans h1)
-  have hCont : unitSigned.Contains (Conversion.narrow y) :=
-    unitSigned_contains_of_abs_le_one (Conversion.narrow y) hnFin
-      (by
-        have h : ((-1 : ℚ) : ℝ) ≤ (numerical32 (Conversion.narrow y) : ℝ) := by
-          simpa only [Rat.cast_neg, Rat.cast_one] using hnLoR
-        exact Rat.cast_le.mp h)
-      (by
-        have h : (numerical32 (Conversion.narrow y) : ℝ) ≤ ((1 : ℚ) : ℝ) := by
-          simpa only [Rat.cast_one] using hnHiR
-        exact Rat.cast_le.mp h)
+      (by have h := Rat.cast_le (K := ℝ).mpr hyHi; rwa [Rat.cast_one] at h))
+  have hCont := AcornVerif.V2.AgentV2SensitivityFloat.unitSigned_contains_of_bounds
+    (Conversion.narrow y) hN.1 hNLo hNHi
+  have hnAbs : (3 / 8 : ℚ) - 3 / 100000000 - 1 / 1048576 ≤
+      |numerical32 (Conversion.narrow y)| :=
+    (sub_le_sub_right hyAbsQ _).trans
+      (sub_le_comm.mp ((abs_sub_abs_le_abs_sub (numerical64 y)
+        (numerical32 (Conversion.narrow y))).trans (by rw [abs_sub_comm]; exact hN.2)))
   intro hEq
   have hValEq : (narrowTanh64 x).value = Binary32.zero := by
-    rw [hEq, narrowTanh64_zero_val]
-  have hProj : (narrowTanh64 x).value = Conversion.narrow y := by
-    unfold narrowTanh64
-    exact unitSigned.saturate_identity (Conversion.narrow y) hCont
+    rw [hEq, AcornVerif.V2.AgentV2SensitivityFloat.narrowTanh64_zero_eq]; rfl
+  have hProj : (narrowTanh64 x).value = Conversion.narrow y :=
+    unitSigned.saturate_identity (Conversion.narrow y) hCont
   rw [hProj] at hValEq
-  rw [hValEq, AcornVerif.V2.RealSwiftTd.binary32_zero_numerical, Rat.cast_zero, abs_zero] at hnAbsR
-  have h8Pos : (0 : ℝ) < 8 := by simpa only [Nat.cast_ofNat] using r_pos_nat 8 rfl
-  exact not_lt.mpr hnAbsR (div_pos zero_lt_one h8Pos)
+  rw [hValEq, AcornVerif.V2.RealSwiftTd.binary32_zero_numerical, abs_zero] at hnAbs
+  have hPos : (0 : ℚ) < (3 / 8 : ℚ) - 3 / 100000000 - 1 / 1048576 := by
+    rw [sub_sub, sub_pos]
+    change ((3 : Nat) : ℚ) / ((100000000 : Nat) : ℚ) +
+      ((1 : Nat) : ℚ) / ((1048576 : Nat) : ℚ) < ((3 : Nat) : ℚ) / ((8 : Nat) : ℚ)
+    have hPosNat (n : Nat) (h : Nat.ble 1 n = true) : (0 : ℚ) < (n : ℚ) :=
+      Nat.cast_pos.mpr (Nat.le_of_ble_eq_true h)
+    have hb0 := hPosNat 100000000 rfl
+    have hd0 := hPosNat 1048576 rfl
+    rw [div_add_div _ _ hb0.ne' hd0.ne', div_lt_div_iff₀ (mul_pos hb0 hd0) (hPosNat 8 rfl),
+      ← Nat.cast_mul, ← Nat.cast_mul, ← Nat.cast_add, ← Nat.cast_mul,
+      ← Nat.cast_mul, ← Nat.cast_mul]
+    exact Nat.cast_lt.mpr (Nat.succ_le_iff.mp (Nat.le_of_ble_eq_true rfl))
+  exact not_lt_of_ge hnAbs hPos
 
 private theorem narrowTanh64_tokenContrib_ne_zero (word : Features.SensorWord) :
     narrowTanh64 (PortableTrig.zero64.add (tokenContribution64 word)) ≠
       narrowTanh64 PortableTrig.zero64 := by
-  obtain ⟨hcFin, hcLo, hcHi⟩ := tokenContribution64_finite_and_bounds word
-  have hZFin : PortableTrig.zero64.Finite := by decide
-  have hZNum : numerical64 PortableTrig.zero64 = 0 := by decide
-  have h1le16 : (1 : ℚ) ≤ 16 := by
-    simpa only [Nat.cast_one, Nat.cast_ofNat] using
-      (Nat.cast_le (α := ℚ)).mpr (by decide : 1 ≤ 16)
-  have hAdd := binary64_add_finite_error PortableTrig.zero64 (tokenContribution64 word) hZFin hcFin
-    (by rw [hZNum, zero_add]; exact hcHi.trans h1le16)
-  refine narrowTanh64_ne_zero_of_abs_ge_quarter _ hAdd.1 ?_
-  have h1 := hAdd.2
-  rw [hZNum, zero_add] at h1
-  have h2 := abs_sub_abs_le_abs_sub (numerical64 (tokenContribution64 word))
-    (numerical64 (PortableTrig.zero64.add (tokenContribution64 word)))
-  rw [abs_sub_comm] at h2
-  have h3 : |numerical64 (tokenContribution64 word)| ≤
-      |numerical64 (PortableTrig.zero64.add (tokenContribution64 word))| + 1 / 137438953472 :=
-    sub_le_iff_le_add'.mp (h2.trans h1)
-  have hQ : (1 / 4 : ℚ) + 1 / 137438953472 ≤ 1 / 2 := by
-    have hb0 : (0 : ℚ) < 4 := by
-      simpa only [Nat.cast_ofNat] using (Nat.cast_pos (α := ℚ)).mpr (by decide : 0 < 4)
-    have hd0 : (0 : ℚ) < 137438953472 := by
-      simpa only [Nat.cast_ofNat] using
-        (Nat.cast_pos (α := ℚ)).mpr (by decide : 0 < 137438953472)
-    rw [div_add_div _ _ hb0.ne' hd0.ne', div_le_div_iff₀ (mul_pos hb0 hd0) zero_lt_two]
-    have hNat : (1 * 137438953472 + 4 * 1) * 2 ≤ 1 * (4 * 137438953472) := by decide
-    simpa only [Nat.cast_add, Nat.cast_mul, Nat.cast_one, Nat.cast_ofNat] using
-      (Nat.cast_le (α := ℚ)).mpr hNat
-  exact le_of_add_le_add_right ((hQ.trans hcLo).trans h3)
+  obtain ⟨hcFin, hcLo, hcHi⟩ :=
+    AcornVerif.V2.AgentV2SensitivityFloat.tokenContribution64_bounds word
+  have hAdd := AcornVerif.V2.AgentV2SensitivityFloat.b64_add_zero_l _ _
+    AcornVerif.V2.AgentV2SensitivityFloat.b64_zero_fin hcFin
+    AcornVerif.V2.AgentV2SensitivityFloat.b64_zero_num
+    (hcHi.trans (Nat.cast_le.mpr (Nat.le_of_ble_eq_true rfl)))
+  exact narrowTanh64_ne_zero_of_abs_ge_half _ hAdd.1 (by rw [hAdd.2]; exact hcLo)
 
 theorem v2EncodeObs_token_nonBlind {maxTokens maxScalars : Nat} (cfg : AgentConfig)
     (hTok : 0 < maxTokens) (word : Features.SensorWord) :
@@ -1242,28 +922,6 @@ theorem v2EncodeObs_token_nonBlind {maxTokens maxScalars : Nat} (cfg : AgentConf
     rw [Vector.getElem_set_self, hRep]
   rw [hSingleAcc, hEmptyAcc] at hCoord
   exact narrowTanh64_tokenContrib_ne_zero word hCoord
-
-private theorem foldl_scalar_allFalse {maxScalars : Nat} (scalarBuckets : Nat)
-    (hPos : 0 < scalarBuckets) (scalars : Vector UnitScalar maxScalars)
-    (items : List (Fin maxScalars))
-    (acc : Vector Binary64 scalarBuckets × Vector Binary64 scalarBuckets) :
-    items.foldl
-      (fun a idx =>
-        if (Vector.replicate maxScalars false).get idx = true then
-          let b : Fin scalarBuckets := ⟨idx.val % scalarBuckets, Nat.mod_lt _ hPos⟩
-          let valSum := (a.1.get b).add (Conversion.widen (scalars.get idx).value)
-          let maskSum := (a.2.get b).add PortableTrig.one64
-          (a.1.set b.val valSum b.isLt, a.2.set b.val maskSum b.isLt)
-        else a) acc = acc := by
-  induction items generalizing acc with
-  | nil => rfl
-  | cons x rest ih =>
-    rw [List.foldl_cons]
-    have hF : (Vector.replicate maxScalars false).get x = false := by
-      change (Vector.replicate maxScalars false)[x.val]'x.isLt = false
-      exact Vector.getElem_replicate x.isLt
-    rw [hF]
-    exact ih acc
 
 private theorem foldl_scalar_single_of_not_mem {maxScalars : Nat} (scalarBuckets : Nat)
     (hPos : 0 < scalarBuckets) (target : Fin maxScalars) (scalars : Vector UnitScalar maxScalars)
@@ -1336,26 +994,24 @@ private theorem foldl_scalar_single_nodup {maxScalars : Nat} (scalarBuckets : Na
 private theorem narrowTanh64_zero_add_one_ne_zero :
     narrowTanh64 (PortableTrig.zero64.add PortableTrig.one64) ≠
       narrowTanh64 PortableTrig.zero64 := by
-  have hEq : PortableTrig.zero64.add PortableTrig.one64 = PortableTrig.one64 := by decide
-  rw [hEq]
-  refine narrowTanh64_ne_zero_of_abs_ge_quarter PortableTrig.one64 (by decide) ?_
-  have hNum : numerical64 PortableTrig.one64 = 1 := by
-    change (1 : ℚ) * ((2 ^ 52 : Nat) : ℚ) * (2 : ℚ) ^ (-52 : Int) = 1
-    rw [Nat.cast_pow, Nat.cast_ofNat, ← zpow_natCast, mul_assoc, ← zpow_add₀ two_ne_zero]
-    exact mul_one 1
-  rw [hNum, abs_one]
-  exact (div_le_one (Nat.cast_pos.mpr (by decide : 0 < 4))).mpr (Nat.cast_le.mpr (by decide))
+  have hAdd := AcornVerif.V2.AgentV2SensitivityFloat.b64_add_zero_l _ _
+    AcornVerif.V2.AgentV2SensitivityFloat.b64_zero_fin
+    AcornVerif.V2.AgentV2SensitivityFloat.b64_one_fin
+    AcornVerif.V2.AgentV2SensitivityFloat.b64_zero_num
+    (by
+      rw [AcornVerif.V2.AgentV2SensitivityFloat.b64_one_num, abs_one]
+      exact Nat.cast_le.mpr (Nat.le_of_ble_eq_true rfl))
+  refine narrowTanh64_ne_zero_of_abs_ge_half _ hAdd.1 ?_
+  rw [hAdd.2, AcornVerif.V2.AgentV2SensitivityFloat.b64_one_num, abs_one]
+  exact (div_le_one zero_lt_two).mpr one_le_two
 
 private theorem narrowTanh64_zero_add_widen_one_ne_zero :
     narrowTanh64 (PortableTrig.zero64.add (Conversion.widen Binary32.one)) ≠
       narrowTanh64 (PortableTrig.zero64.add (Conversion.widen Binary32.zero)) := by
-  have h1 : PortableTrig.zero64.add (Conversion.widen Binary32.one) = PortableTrig.one64 := by
-    decide
+  have h1 : Conversion.widen Binary32.one = PortableTrig.one64 := by decide
   have h0 : PortableTrig.zero64.add (Conversion.widen Binary32.zero) = PortableTrig.zero64 := by
     decide
   rw [h1, h0]
-  have hEq : PortableTrig.zero64.add PortableTrig.one64 = PortableTrig.one64 := by decide
-  rw [← hEq]
   exact narrowTanh64_zero_add_one_ne_zero
 
 theorem v2EncodeObs_scalarMask_nonBlind {maxTokens maxScalars : Nat} (cfg : AgentConfig)
@@ -1374,7 +1030,8 @@ theorem v2EncodeObs_scalarMask_nonBlind {maxTokens maxScalars : Nat} (cfg : Agen
         (emptyObs maxTokens maxScalars).scalarMask).2.get b =
       PortableTrig.zero64 := by
     unfold accumScalarsVal emptyObs AcornVerif.V2.AgentV2Sensitivity.emptyObs
-    rw [foldl_scalar_allFalse cfg.scalarBuckets cfg.scalarBucketsPos]
+    rw [AcornVerif.V2.AgentV2SensitivityFloat.foldl_scalar_allFalse
+      cfg.scalarBuckets cfg.scalarBucketsPos]
     change (Vector.replicate cfg.scalarBuckets PortableTrig.zero64)[b.val]'b.isLt = _
     exact Vector.getElem_replicate b.isLt
   have hSingleMask :
@@ -1496,26 +1153,26 @@ theorem v2WireStep_token_sensitive (w : WireInterface) (hTok : 0 < w.iface.maxTo
 
 theorem v2OptionPolicy_zero_on_illegal (cfg : AgentConfig) (mask : ActionMask cfg.maxActions)
     (opt : Fin cfg.optionCount) (z : LatentVec cfg.latentDim)
-    (a : Fin cfg.maxActions.word.toNat) (hIll : mask.allowed[a] = false) :
+    (a : Fin cfg.maxActions.word.toNat) (hIll : mask.allowed[a]'a.isLt = false) :
     (v2OptionPolicy cfg mask opt z).get a = zeroUnit := by
-  have hLeg := v2OptionTargetAction_legal cfg mask opt
-  have hNe : a.val ≠ (v2OptionTargetAction cfg mask opt).val := by
+  let target := v2OptionTargetAction cfg mask opt
+  have hLeg : mask.allowed[target]'target.isLt = true := v2OptionTargetAction_legal cfg mask opt
+  have hNe : a.val ≠ target.val := by
     intro hEq
-    have hFin : a = v2OptionTargetAction cfg mask opt := Fin.ext hEq
-    have hAllowEq : mask.allowed[a] = mask.allowed[v2OptionTargetAction cfg mask opt] := by
-      cases hFin; rfl
+    have hFin : a = target := Fin.ext hEq
+    have hAllowEq : mask.allowed[a]'a.isLt = mask.allowed[target]'target.isLt := by
+      rw [hFin]
     rw [hIll, hLeg] at hAllowEq
     exact Bool.noConfusion hAllowEq
   unfold v2OptionPolicy v2OptionPolicyWithFallback
   change (Vector.ofFn (fun x : Fin cfg.maxActions.word.toNat =>
-    if x.val = (v2OptionTargetAction cfg mask opt).val then oneUnit else zeroUnit))[a.val]'a.isLt =
-    zeroUnit
+    if x.val = target.val then oneUnit else zeroUnit))[a.val]'a.isLt = zeroUnit
   rw [Vector.getElem_ofFn, ite_eq_right hNe]
 
 theorem v2OptionPolicy_legal_support (cfg : AgentConfig) (mask : ActionMask cfg.maxActions)
     (opt : Fin cfg.optionCount) (z : LatentVec cfg.latentDim) :
     let target := v2OptionTargetAction cfg mask opt
-    mask.allowed[target] = true ∧ (v2OptionPolicy cfg mask opt z).get target = oneUnit ∧
+    mask.allowed[target]'target.isLt = true ∧ (v2OptionPolicy cfg mask opt z).get target = oneUnit ∧
       ∀ a : Fin cfg.maxActions.word.toNat, a ≠ target →
         (v2OptionPolicy cfg mask opt z).get a = zeroUnit := by
   refine ⟨v2OptionTargetAction_legal cfg mask opt, ?_, fun a hNe => ?_⟩
@@ -1535,7 +1192,7 @@ theorem v2DefaultActionBonus_zero_on_illegal (cfg : AgentConfig)
     (planner : SmdpPlannerState cfg.plannerConfig) (z : LatentVec cfg.latentDim)
     (mask : ActionMask cfg.maxActions) (vec : Vector Binary32 cfg.maxActions.word.toNat)
     (hSome : (defaultActionBonusCosted cfg planner z mask).val = some vec)
-    (a : Fin cfg.maxActions.word.toNat) (hIll : mask.allowed[a] = false) :
+    (a : Fin cfg.maxActions.word.toNat) (hIll : mask.allowed[a]'a.isLt = false) :
     vec.get a = Binary32.zero :=
   defaultActionBonus_zero_on_illegal cfg planner z mask vec hSome a hIll
 
@@ -1579,7 +1236,7 @@ theorem v2Choose_actionBonus_and_blend_eq {maxTokens maxScalars signalCount : Na
               Conversion.narrow (followOptionBonusWeight64.mul
                 (Conversion.widen ((state.planner.optionValues.get opt).eval fwd.zLatent).value))
             else Binary32.zero)))) ∧
-    (∀ vec a, hook = some vec → mask.allowed[a] = false → vec.get a = Binary32.zero) ∧
+    (∀ vec a, hook = some vec → mask.allowed[a]'a.isLt = false → vec.get a = Binary32.zero) ∧
     (step cfg state obs reward mask signals).1 =
       (Acorn.RealSwiftTd.selectMaskedAction blend mask state.control.epsilon
         cfg.sarsaCfg.targetEpsilon state.controlRng.val).1.action :=
@@ -1599,7 +1256,7 @@ theorem v2Choose_optionValue_readout_causal {maxTokens maxScalars signalCount : 
     let aT := v2OptionTargetAction cfg mask opt
     let wTrack := if state.planner.track = .executing opt.val
       then execOptionBonusWeight64 else followOptionBonusWeight64
-    mask.allowed[aT] = true ∧
+    mask.allowed[aT]'aT.isLt = true ∧
     blend.get aT = Conversion.narrow
       ((half64.mul ((Conversion.widen (sarsa.get aT)).add (Conversion.widen (plan.get aT)))).add
         (Conversion.widen (Conversion.narrow (wTrack.mul
@@ -1612,7 +1269,7 @@ theorem v2Choose_optionValue_readout_causal {maxTokens maxScalars signalCount : 
       (blend.get aT).Finite →
       Acorn.RealSwiftTd.b32LessOrEqual
         ((blend.get aT).sub Acorn.RealSwiftTd.tieWindow) (blend.get aT) = true →
-      (∀ a : Fin cfg.maxActions.word.toNat, mask.allowed[a] = true → a ≠ aT →
+      (∀ a : Fin cfg.maxActions.word.toNat, mask.allowed[a]'a.isLt = true → a ≠ aT →
         (blend.get a).Finite ∧ (blend.get a).less (blend.get aT) = true ∧
         Acorn.RealSwiftTd.b32LessOrEqual
           ((blend.get aT).sub Acorn.RealSwiftTd.tieWindow) (blend.get a) = false) →
@@ -1621,9 +1278,9 @@ theorem v2Choose_optionValue_readout_causal {maxTokens maxScalars signalCount : 
       state.controlRng.val.nextF64.1.less (Conversion.widen state.control.epsilon.value) = false →
       top.Finite →
       Acorn.RealSwiftTd.b32LessOrEqual (top.sub Acorn.RealSwiftTd.tieWindow) top = true →
-      (∀ a : Fin cfg.maxActions.word.toNat, mask.allowed[a] = true →
+      (∀ a : Fin cfg.maxActions.word.toNat, mask.allowed[a]'a.isLt = true →
         blend.get a = top ∨ ((blend.get a).Finite ∧ (blend.get a).less top = true)) →
-      (∃ a : Fin cfg.maxActions.word.toNat, mask.allowed[a] = true ∧ blend.get a = top) →
+      (∃ a : Fin cfg.maxActions.word.toNat, mask.allowed[a]'a.isLt = true ∧ blend.get a = top) →
       Acorn.RealSwiftTd.b32LessOrEqual (top.sub Acorn.RealSwiftTd.tieWindow) (blend.get aT) =
         false →
       (step cfg state obs reward mask signals).1 ≠ aT) :=
@@ -1772,7 +1429,7 @@ def AgentV2CoreCertified : Prop :=
       outTok.2.control ≠ outEmpty.2.control) ∧
   (∀ (cfg : AgentConfig) (mask : ActionMask cfg.maxActions) (opt : Fin cfg.optionCount)
       (z : LatentVec cfg.latentDim) (a : Fin cfg.maxActions.word.toNat),
-    mask.allowed[a] = false → (v2OptionPolicy cfg mask opt z).get a = zeroUnit) ∧
+    mask.allowed[a]'a.isLt = false → (v2OptionPolicy cfg mask opt z).get a = zeroUnit) ∧
   (∀ {maxTokens maxScalars signalCount : Nat} (cfg : AgentConfig) (state : State cfg)
       (obs : StructuredObs maxTokens maxScalars) (reward : Binary32)
       (mask : ActionMask cfg.maxActions) (signals : Vector Binary32 signalCount),
@@ -1812,7 +1469,7 @@ def AgentV2CoreCertified : Prop :=
               Conversion.narrow (followOptionBonusWeight64.mul
                 (Conversion.widen ((state.planner.optionValues.get opt).eval fwd.zLatent).value))
             else Binary32.zero)))) ∧
-    (∀ vec a, hook = some vec → mask.allowed[a] = false → vec.get a = Binary32.zero) ∧
+    (∀ vec a, hook = some vec → mask.allowed[a]'a.isLt = false → vec.get a = Binary32.zero) ∧
     (step cfg state obs reward mask signals).1 =
       (Acorn.RealSwiftTd.selectMaskedAction blend mask state.control.epsilon
         cfg.sarsaCfg.targetEpsilon state.controlRng.val).1.action) ∧
@@ -1829,7 +1486,7 @@ def AgentV2CoreCertified : Prop :=
     let aT := v2OptionTargetAction cfg mask opt
     let wTrack := if state.planner.track = .executing opt.val
       then execOptionBonusWeight64 else followOptionBonusWeight64
-    mask.allowed[aT] = true ∧
+    mask.allowed[aT]'aT.isLt = true ∧
     blend.get aT = Conversion.narrow
       ((half64.mul ((Conversion.widen (sarsa.get aT)).add (Conversion.widen (plan.get aT)))).add
         (Conversion.widen (Conversion.narrow (wTrack.mul
@@ -1842,7 +1499,7 @@ def AgentV2CoreCertified : Prop :=
       (blend.get aT).Finite →
       Acorn.RealSwiftTd.b32LessOrEqual
         ((blend.get aT).sub Acorn.RealSwiftTd.tieWindow) (blend.get aT) = true →
-      (∀ a : Fin cfg.maxActions.word.toNat, mask.allowed[a] = true → a ≠ aT →
+      (∀ a : Fin cfg.maxActions.word.toNat, mask.allowed[a]'a.isLt = true → a ≠ aT →
         (blend.get a).Finite ∧ (blend.get a).less (blend.get aT) = true ∧
         Acorn.RealSwiftTd.b32LessOrEqual
           ((blend.get aT).sub Acorn.RealSwiftTd.tieWindow) (blend.get a) = false) →
@@ -1851,9 +1508,9 @@ def AgentV2CoreCertified : Prop :=
       state.controlRng.val.nextF64.1.less (Conversion.widen state.control.epsilon.value) = false →
       top.Finite →
       Acorn.RealSwiftTd.b32LessOrEqual (top.sub Acorn.RealSwiftTd.tieWindow) top = true →
-      (∀ a : Fin cfg.maxActions.word.toNat, mask.allowed[a] = true →
+      (∀ a : Fin cfg.maxActions.word.toNat, mask.allowed[a]'a.isLt = true →
         blend.get a = top ∨ ((blend.get a).Finite ∧ (blend.get a).less top = true)) →
-      (∃ a : Fin cfg.maxActions.word.toNat, mask.allowed[a] = true ∧ blend.get a = top) →
+      (∃ a : Fin cfg.maxActions.word.toNat, mask.allowed[a]'a.isLt = true ∧ blend.get a = top) →
       Acorn.RealSwiftTd.b32LessOrEqual (top.sub Acorn.RealSwiftTd.tieWindow) (blend.get aT) =
         false →
       (step cfg state obs reward mask signals).1 ≠ aT)) ∧
