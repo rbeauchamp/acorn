@@ -77,34 +77,38 @@ private theorem exactZeroCalm_firstLoop {cfg : Acorn.Config} {dim : Dimension}
       split
       · rename_i hIn
         dsimp only
-        let elem := cur.firstLoopElement work[pos] delta vDelta decay
+        let idx0 := work[pos]'hIn
+        let elem := cur.firstLoopElement idx0 delta vDelta decay
         have hElemW : ∀ j, (elem.1.weights.get j).value = .zero := by
           intro j
-          by_cases hj : work[pos] = j
+          by_cases hj : idx0 = j
           · subst j
-            have hWUpd : (elem.1.weights.get work[pos]).value =
-                (Weight.project cfg.rule ((cur.weights.get work[pos]).value.add
-                  ((delta.mul (cur.transient.z.get work[pos]).value).sub
-                    ((cur.transient.zDelta.get work[pos]).value.mul vDelta)))).value := by
+            have hWUpd : (elem.1.weights.get idx0).value =
+                (Weight.project cfg.rule ((cur.weights.get idx0).value.add
+                  ((delta.mul (cur.transient.z.get idx0).value).sub
+                    ((cur.transient.zDelta.get idx0).value.mul vDelta)))).value := by
               dsimp only [elem, NumericState.firstLoopElement]
               rw [get_set_vec]
-              simp
-            rw [hWUpd, hCur.exactWeights work[pos]]
+              simp only [↓reduceIte]
+            rw [hWUpd, hCur.exactWeights idx0]
             exact zero_add_inert_project cfg.rule
               ((Inert32.mulLeft hd _).sub (Inert32.mulRight _ hv))
-          · exact (first_element_frame cur work[pos] j hj delta vDelta decay).1 ▸
+          · exact (first_element_frame cur idx0 j hj delta vDelta decay).1 ▸
               hCur.exactWeights j
-        have hElemC : Calm elem.1 := hCur.calm.firstLoopElement work[pos] hd hv decay
+        have hElemC : Calm elem.1 := hCur.calm.firstLoopElement idx0 hd hv decay
         have hEz1 : ExactZeroCalm elem.1 := ⟨hElemC, hElemW⟩
         split
         · have hSz : (SwiftTd.swapRemove work pos hIn).size - pos < n := by
-            simp only [SwiftTd.swapRemove, Array.size_pop, Array.size_set]
-            omega
-          exact ih _ hSz (elem.1.clearFeatureRegisters work[pos])
+            rw [swap_remove_size, ← hn]
+            exact Nat.sub_lt_sub_right (Nat.le_sub_one_of_lt hIn)
+              (Nat.sub_lt (Nat.zero_lt_of_lt hIn) Nat.one_pos)
+          exact ih _ hSz (elem.1.clearFeatureRegisters idx0)
             (SwiftTd.swapRemove work pos hIn) pos rfl
-            ⟨hElemC.clearFeatureRegisters work[pos], fun j => hElemW j⟩ idx
-        · exact ih _ (by omega : work.size - (pos + 1) < n)
-            elem.1 work (pos + 1) rfl hEz1 idx
+            ⟨hElemC.clearFeatureRegisters idx0, fun j => hElemW j⟩ idx
+        · have hNext : work.size - (pos + 1) < n := by
+            rw [← hn]
+            exact Nat.sub_succ_lt_self work.size pos hIn
+          exact ih _ hNext elem.1 work (pos + 1) rfl hEz1 idx
       · exact hCur.exactWeights idx
   intro idx
   rw [NumericState.learnFirstLoop_def]
@@ -128,26 +132,31 @@ theorem exactZeroCalm_step {cfg : Acorn.Config} {dim : Dimension}
   rw [second_loop_weights]
   exact (exactZeroCalm_firstLoop st hEz _ _ _ hd hEz.calm.vDelta).exactWeights idx
 
+private theorem q_step_consts :
+    (2 : ℚ) ^ (9 : Int) / 2 = 256 ∧ (2 : ℚ) ^ (33 : Int) = 8589934592 ∧
+      (256 : ℚ) + 8589934592 < (2 : ℚ) ^ (34 : Int) ∧ (0 : ℚ) ≤ 1 / 2 ∧
+      (1 : ℚ) - 1 / 2 = 1 / 2 := by
+  norm_num
+
 private theorem strict32_fits (value : UnpackedFloat) (exactValue : ℚ) (limit : Int)
     (normal : ModelNormalized Format.binary32 value) (range : limit ≤ 33)
     (bound : |exactValue| < (2 : ℚ) ^ limit)
     (error : |unpackedValue value - exactValue| ≤ (2 : ℚ) ^ (max (limit - 24) (-149)) / 2) :
     ModelFits Format.binary32 value := by
   have radiusBound : (2 : ℚ) ^ (max (limit - 24) (-149)) / 2 ≤ 256 := by
-    have power := zpow_le_zpow_right₀ (by norm_num : (1 : ℚ) ≤ 2)
-      (show max (limit - 24) (-149) ≤ 9 by omega)
-    norm_num at power
-    linarith only [power]
-  have exactBound : |exactValue| ≤ 8589934592 := by
-    have power := zpow_le_zpow_right₀ (by norm_num : (1 : ℚ) ≤ 2) range
-    norm_num at power
-    exact le_trans (le_of_lt bound) power
+    have power := zpow_le_zpow_right₀ (one_le_two : (1 : ℚ) ≤ 2)
+      (max_le (Int.sub_le_sub_right range 24) (by decide : (-149 : Int) ≤ 9))
+    exact (div_le_div_of_nonneg_right power zero_le_two).trans q_step_consts.1.le
+  have exactBound : |exactValue| ≤ 8589934592 :=
+    bound.le.trans ((zpow_le_zpow_right₀ (one_le_two : (1 : ℚ) ≤ 2) range).trans
+      q_step_consts.2.1.le)
   apply model_fits_of_value_bound Format.binary32 value
     (model_normalized_finite _ _ normal) 34 (by decide)
   have triangle := abs_add_le (unpackedValue value - exactValue) exactValue
   rw [sub_add_cancel] at triangle
-  norm_num
-  linarith only [triangle, error, radiusBound, exactBound]
+  exact (lt_of_le_of_lt
+    (triangle.trans (add_le_add (error.trans radiusBound) exactBound))
+    q_step_consts.2.2.1).le
 
 private theorem model_mul_dyadic_local_strict (spec : Format) (left right : UnpackedFloat)
     (leftNormal : ModelNormalized spec left) (rightNormal : ModelNormalized spec right)
@@ -158,7 +167,7 @@ private theorem model_mul_dyadic_local_strict (spec : Format) (left right : Unpa
         (2 : ℚ) ^ (max (limit - spec.mantissaBits) spec.minExponent) / 2 := by
   have epsilon :
       (0 : ℚ) ≤ (2 : ℚ) ^ (max (limit - spec.mantissaBits) spec.minExponent) / 2 :=
-    div_nonneg (le_of_lt (zpow_pos (by norm_num : (0 : ℚ) < 2) _)) (by norm_num)
+    div_nonneg (zpow_nonneg zero_le_two _) zero_le_two
   cases left with
   | notANumber => contradiction
   | infinity sign => contradiction
@@ -181,9 +190,10 @@ private theorem model_mul_dyadic_local_strict (spec : Format) (left right : Unpa
       have heq : signCoefficient (leftSign * rightSign) * (lm * rm : Nat) * (2 : ℚ) ^ (le + re) =
           unpackedValue (.finite leftSign lm le lp) *
             unpackedValue (.finite rightSign rm re rp) := by
-        rw [model_sign_product_value, zpow_add₀ (by norm_num : (2 : ℚ) ≠ 0)]
+        rw [model_sign_product_value, zpow_add₀ two_ne_zero]
         simp only [unpackedValue, Nat.cast_mul]
-        ring
+        rw [mul_mul_mul_comm (signCoefficient leftSign) (signCoefficient rightSign),
+          mul_mul_mul_comm _ _ ((2 : ℚ) ^ le)]
       exact ⟨model_round_normalized _ _ _ _, by
         simpa only [heq] using model_round_uniform_error_strict spec (leftSign * rightSign)
           (lm * rm) (le + re) limit (by simpa only [heq] using bound)⟩
@@ -199,15 +209,10 @@ theorem binary32_mul_strict_error (left right : Binary32) (hl : left.Finite) (hr
   have rn := (model_unpack_format Format.binary32 (by decide) right.bits.toBitVec
     ((model_decoded32_finite right).mpr hr)).1
   have operation := model_mul_dyadic_local_strict Format.binary32 (decoded32 left)
-    (decoded32 right) ln rn limit (by simpa only [numerical32] using bound)
-  have hFmt : max (limit - (Format.binary32.mantissaBits : Int)) Format.binary32.minExponent =
-      max (limit - 24) (-149) := by
-    simp only [Format.mantissaBits, Format.minExponent]
-    norm_num
+    (decoded32 right) ln rn limit bound
   have hErr : |unpackedValue (UnpackedFloat.mul Format.binary32
       (decoded32 left) (decoded32 right)) - numerical32 left * numerical32 right| ≤
-      (2 : ℚ) ^ (max (limit - 24) (-149)) / 2 := by
-    simpa only [numerical32, hFmt] using operation.2
+      (2 : ℚ) ^ (max (limit - 24) (-149)) / 2 := operation.2
   have decoded := mul32_decoded left right hl hr operation.1
     (strict32_fits _ _ limit operation.1 range bound hErr)
   refine ⟨?_, ?_⟩
@@ -236,23 +241,23 @@ private theorem accMatches_init (num den : Nat) (hDen : 0 < den) :
   by_cases hr : num % den = 0
   · simp only [hr, ite_true, UnpackedFloat.ExtendedMantissa.ofMantissaAndAccuracy,
       Nat.mul_zero, Nat.lt_irrefl, false_and, decide_false, and_true, true_and]
-    exact (decide_eq_false (by omega)).symm
-  · simp only [hr, ite_false]
+    exact (decide_eq_false (Nat.not_le.mpr hDen)).symm
+  · have hPos : 0 < num % den := Nat.pos_of_ne_zero hr
+    simp only [hr, ite_false]
     by_cases hlt : 2 * (num % den) < den
-    · have hc : compare (2 * (num % den)) den = .lt := Nat.compare_eq_lt.mpr hlt
-      rw [hc]
+    · rw [Nat.compare_eq_lt.mpr hlt]
       simp only [UnpackedFloat.ExtendedMantissa.ofMantissaAndAccuracy, true_and]
-      exact ⟨(decide_eq_false (by omega)).symm, (decide_eq_true (by omega)).symm⟩
+      exact ⟨(decide_eq_false (Nat.not_le.mpr hlt)).symm,
+        (decide_eq_true ⟨hPos, Nat.ne_of_lt hlt⟩).symm⟩
     · by_cases heq : 2 * (num % den) = den
-      · have hc : compare (2 * (num % den)) den = .eq := Nat.compare_eq_eq.mpr heq
-        rw [hc]
+      · rw [Nat.compare_eq_eq.mpr heq]
         simp only [UnpackedFloat.ExtendedMantissa.ofMantissaAndAccuracy, true_and]
-        exact ⟨(decide_eq_true (by omega)).symm, (decide_eq_false (by omega)).symm⟩
-      · have hgt : den < 2 * (num % den) := by omega
-        have hc : compare (2 * (num % den)) den = .gt := Nat.compare_eq_gt.mpr hgt
-        rw [hc]
+        exact ⟨(decide_eq_true (Nat.le_of_eq heq.symm)).symm,
+          (decide_eq_false (fun h => h.2 heq)).symm⟩
+      · have hgt : den < 2 * (num % den) := Nat.lt_of_le_of_ne (Nat.le_of_not_lt hlt) (Ne.symm heq)
+        rw [Nat.compare_eq_gt.mpr hgt]
         simp only [UnpackedFloat.ExtendedMantissa.ofMantissaAndAccuracy, true_and]
-        exact ⟨(decide_eq_true (by omega)).symm, (decide_eq_true (by omega)).symm⟩
+        exact ⟨(decide_eq_true (Nat.le_of_lt hgt)).symm, (decide_eq_true ⟨hPos, heq⟩).symm⟩
 
 private theorem accMatches_shiftRightOne {em : UnpackedFloat.ExtendedMantissa} {num den : Nat}
     (hDen : 0 < den) (h : AccMatches em num den) :
@@ -266,16 +271,53 @@ private theorem accMatches_shiftRightOne {em : UnpackedFloat.ExtendedMantissa} {
     rw [h.1, hMod]
     rcases Nat.mod_two_eq_zero_or_one (num / den) with hb | hb
     · rw [hb, Nat.mul_zero, Nat.add_zero]
-      exact (decide_eq_false (by omega)).symm
+      have hLt2 : 2 * (num % den) < den * 2 := by
+        rw [Nat.mul_comm den 2]
+        exact Nat.mul_lt_mul_of_pos_left hrLt Nat.two_pos
+      exact (decide_eq_false (Nat.not_le.mpr hLt2)).symm
     · rw [hb, Nat.mul_one]
-      exact (decide_eq_true (by omega)).symm
+      have hGe : den * 2 ≤ 2 * (num % den + den) := by
+        rw [Nat.mul_comm den 2]
+        exact Nat.mul_le_mul_left 2 (Nat.le_add_left den _)
+      exact (decide_eq_true hGe).symm
   · change (em.roundBit || em.stickyBit) =
       decide (0 < num % (den * 2) ∧ 2 * (num % (den * 2)) ≠ den * 2)
     rw [h.2.1, h.2.2, hMod]
     apply Bool.eq_iff_iff.mpr
     simp only [Bool.or_eq_true, decide_eq_true_eq]
-    rcases Nat.mod_two_eq_zero_or_one (num / den) with hb | hb <;>
-      simp only [hb, Nat.mul_zero, Nat.mul_one, Nat.add_zero] <;> omega
+    have hPosOfGe : den ≤ 2 * (num % den) → 0 < num % den := fun hGe =>
+      Nat.pos_of_ne_zero fun hz => by
+        rw [hz, Nat.mul_zero] at hGe
+        exact Nat.not_lt_zero _ (Nat.lt_of_lt_of_le hDen hGe)
+    rcases Nat.mod_two_eq_zero_or_one (num / den) with hb | hb
+    · rw [hb, Nat.mul_zero, Nat.add_zero]
+      have hNe : 2 * (num % den) ≠ den * 2 := Nat.ne_of_lt (by
+        rw [Nat.mul_comm den 2]
+        exact Nat.mul_lt_mul_of_pos_left hrLt Nat.two_pos)
+      constructor
+      · rintro (hGe | ⟨hPos, _⟩)
+        · exact ⟨hPosOfGe hGe, hNe⟩
+        · exact ⟨hPos, hNe⟩
+      · rintro ⟨hPos, _⟩
+        by_cases hEq : 2 * (num % den) = den
+        · exact Or.inl (Nat.le_of_eq hEq.symm)
+        · exact Or.inr ⟨hPos, hEq⟩
+    · rw [hb, Nat.mul_one]
+      have hPos : 0 < num % den + den := Nat.lt_of_lt_of_le hDen (Nat.le_add_left _ _)
+      have hGtOfPos : 0 < num % den → 2 * (num % den + den) ≠ den * 2 := fun hP =>
+        Nat.ne_of_gt (by
+          rw [Nat.mul_comm den 2]
+          exact Nat.mul_lt_mul_of_pos_left (Nat.lt_add_of_pos_left hP) Nat.two_pos)
+      constructor
+      · rintro (hGe | ⟨hP, _⟩)
+        · exact ⟨hPos, hGtOfPos (hPosOfGe hGe)⟩
+        · exact ⟨hPos, hGtOfPos hP⟩
+      · rintro ⟨_, hNe⟩
+        have hP : 0 < num % den :=
+          Nat.pos_of_ne_zero fun hz => hNe (by rw [hz, Nat.zero_add, Nat.mul_comm])
+        by_cases hEq : 2 * (num % den) = den
+        · exact Or.inl (Nat.le_of_eq hEq.symm)
+        · exact Or.inr ⟨hP, hEq⟩
 
 private theorem accMatches_shift (em : UnpackedFloat.ExtendedMantissa) (num den shift : Nat)
     (hDen : 0 < den) (h : AccMatches em num den) :
@@ -291,70 +333,68 @@ private theorem accMatches_shift (em : UnpackedFloat.ExtendedMantissa) (num den 
 private theorem accMatches_rounded_dist {em : UnpackedFloat.ExtendedMantissa} {num den : Nat}
     (hDen : 0 < den) (h : AccMatches em num den) :
     |(em.roundedMantissa : ℚ) - (num : ℚ) / den| ≤ 1 / 2 := by
-  have hDenQ : (0 : ℚ) < den := by exact_mod_cast hDen
+  have hDenQ : (0 : ℚ) < den := Nat.cast_pos.mpr hDen
   have hDecomp : (num : ℚ) / den = (num / den : Nat) + (num % den : Nat) / (den : ℚ) := by
     have hEq := Nat.div_add_mod' num den
     have hCast : (num : ℚ) = (num / den : Nat) * (den : ℚ) + (num % den : Nat) := by
       exact_mod_cast hEq.symm
-    rw [hCast, add_div, mul_div_cancel_right₀ _ (ne_of_gt hDenQ)]
+    rw [hCast, add_div, mul_div_cancel_right₀ _ hDenQ.ne']
   have hrLt : num % den < den := Nat.mod_lt num hDen
+  have hHalfNonneg : (0 : ℚ) ≤ 1 / 2 := q_step_consts.2.2.2.1
   rw [hDecomp]
   rcases em with ⟨m, r, s⟩
   rcases h with ⟨hm, hr, hs⟩
   dsimp only at hm hr hs
   subst hm
   cases r <;> cases s
-  · have hZero : num % den = 0 := by
-      have h1 := of_decide_eq_false hr.symm
-      have h2 := of_decide_eq_false hs.symm
-      omega
+  · have h1 := of_decide_eq_false hr.symm
+    have h2 := of_decide_eq_false hs.symm
+    have hZero : num % den = 0 := by
+      by_contra hNz
+      exact h2 ⟨Nat.pos_of_ne_zero hNz, Nat.ne_of_lt (Nat.lt_of_not_le h1)⟩
     simp only [UnpackedFloat.ExtendedMantissa.roundedMantissa,
       UnpackedFloat.ExtendedMantissa.accuracy, UnpackedFloat.Accuracy.roundToNearestEven,
       hZero, Nat.cast_zero, zero_div, add_zero, sub_self, abs_zero]
-    norm_num
-  · have hLt : 2 * (num % den) < den := by
-      have h1 := of_decide_eq_false hr.symm
-      omega
+    exact hHalfNonneg
+  · have hLt : 2 * (num % den) < den := Nat.lt_of_not_le (of_decide_eq_false hr.symm)
     have hFrac : ((num % den : Nat) : ℚ) / den ≤ 1 / 2 := by
-      rw [div_le_iff₀ hDenQ]
-      have hCast : 2 * ((num % den : Nat) : ℚ) ≤ den := by
-        exact_mod_cast (by omega : 2 * (num % den) ≤ den)
-      linarith
-    have hNonneg : (0 : ℚ) ≤ ((num % den : Nat) : ℚ) / den := by positivity
+      rw [div_le_div_iff₀ hDenQ zero_lt_two, one_mul, mul_comm]
+      exact_mod_cast hLt.le
+    have hNonneg : (0 : ℚ) ≤ ((num % den : Nat) : ℚ) / den :=
+      div_nonneg (Nat.cast_nonneg _) hDenQ.le
     simp only [UnpackedFloat.ExtendedMantissa.roundedMantissa,
       UnpackedFloat.ExtendedMantissa.accuracy, UnpackedFloat.Accuracy.roundToNearestEven]
-    rw [abs_le]
-    constructor <;> linarith
-  · have hEq : 2 * (num % den) = den := by
-      have h1 := of_decide_eq_true hr.symm
-      have h2 := of_decide_eq_false hs.symm
-      omega
+    rw [sub_add_cancel_left, abs_neg, abs_of_nonneg hNonneg]
+    exact hFrac
+  · have h1 := of_decide_eq_true hr.symm
+    have h2 := of_decide_eq_false hs.symm
+    have hEq : 2 * (num % den) = den := by
+      by_contra hNe
+      have hPos : 0 < num % den :=
+        Nat.pos_of_ne_zero fun hz => by
+          rw [hz, Nat.mul_zero] at h1
+          exact Nat.not_lt_zero _ (Nat.lt_of_lt_of_le hDen h1)
+      exact h2 ⟨hPos, hNe⟩
     have hHalf : ((num % den : Nat) : ℚ) / den = 1 / 2 := by
-      rw [div_eq_iff (ne_of_gt hDenQ)]
-      have hCast : 2 * ((num % den : Nat) : ℚ) = den := by exact_mod_cast hEq
-      linarith
+      rw [div_eq_div_iff hDenQ.ne' two_ne_zero, one_mul, mul_comm]
+      exact_mod_cast hEq
     simp only [UnpackedFloat.ExtendedMantissa.roundedMantissa,
       UnpackedFloat.ExtendedMantissa.accuracy, UnpackedFloat.Accuracy.roundToNearestEven, hHalf]
-    have hPar := Nat.mod_two_eq_zero_or_one (num / den)
-    rcases hPar with hp | hp <;> simp only [hp, Nat.add_zero, Nat.cast_add, Nat.cast_one] <;>
-      rw [abs_le] <;> constructor <;> linarith
-  · have hGt : den < 2 * (num % den) := by
-      have h1 := of_decide_eq_true hr.symm
-      have h2 := of_decide_eq_true hs.symm
-      omega
+    rcases Nat.mod_two_eq_zero_or_one (num / den) with hp | hp
+    · rw [hp, Nat.add_zero, sub_add_cancel_left, abs_neg, abs_of_nonneg hHalfNonneg]
+    · rw [hp, Nat.cast_add, Nat.cast_one, add_sub_add_left_eq_sub, q_step_consts.2.2.2.2,
+        abs_of_nonneg hHalfNonneg]
+  · have h1 := of_decide_eq_true hr.symm
     have hFrac : (1 : ℚ) / 2 ≤ ((num % den : Nat) : ℚ) / den := by
-      rw [le_div_iff₀ hDenQ]
-      have hCast : (den : ℚ) ≤ 2 * (num % den : Nat) := by
-        exact_mod_cast (by omega : den ≤ 2 * (num % den))
-      linarith
-    have hLe1 : ((num % den : Nat) : ℚ) / den ≤ 1 := by
-      rw [div_le_one hDenQ]
-      exact_mod_cast le_of_lt hrLt
+      rw [div_le_div_iff₀ zero_lt_two hDenQ, one_mul, mul_comm]
+      exact_mod_cast h1
+    have hLe1 : ((num % den : Nat) : ℚ) / den ≤ 1 :=
+      (div_le_one hDenQ).mpr (Nat.cast_le.mpr hrLt.le)
     simp only [UnpackedFloat.ExtendedMantissa.roundedMantissa,
       UnpackedFloat.ExtendedMantissa.accuracy, UnpackedFloat.Accuracy.roundToNearestEven,
       Nat.cast_add, Nat.cast_one]
-    rw [abs_le]
-    constructor <;> linarith
+    rw [add_sub_add_left_eq_sub, abs_of_nonneg (sub_nonneg.mpr hLe1)]
+    exact sub_le_comm.mp (by rw [q_step_consts.2.2.2.2]; exact hFrac)
 
 private theorem model_divCore_strict_error (spec : Format) (sign : UnpackedFloat.Sign)
     (left right : Nat) (leftExponent rightExponent limit : Int)
@@ -395,13 +435,14 @@ private theorem model_divCore_strict_error (spec : Format) (sign : UnpackedFloat
   have targetBound : spec.targetExponent (totalExponent core.1 core.2.1) ≤ radiusExponent := by
     by_cases zero : core.1 = 0
     · simp only [zero, ↓reduceIte] at ready
-      have precision : 0 < spec.mantissaBits := by simp [Format.mantissaBits]
+      have precision : 0 < spec.mantissaBits := by
+        unfold Format.mantissaBits; exact Nat.add_pos_left Nat.one_pos _
       simp only [zero, totalExponent, Nat.log2_zero, Nat.cast_zero, zero_add,
         Format.targetExponent]
       dsimp only [radiusExponent]
       omega
-    · have lo := (model_positive_dyadic_window core.1 core.2.1 (by omega)).1
-      have h := (zpow_lt_zpow_iff_right₀ (by norm_num : (1 : ℚ) < 2)).mp
+    · have lo := (model_positive_dyadic_window core.1 core.2.1 (Nat.pos_of_ne_zero zero)).1
+      have h := (zpow_lt_zpow_iff_right₀ one_lt_two).mp
         (lt_of_le_of_lt (le_trans lo bracket.2.2.1) bound)
       dsimp only [Format.targetExponent, radiusExponent]
       omega
@@ -433,22 +474,14 @@ private theorem model_divCore_strict_error (spec : Format) (sign : UnpackedFloat
       omega
     have hPow1 : (2 : ℚ) ^ shiftAmt * (2 : ℚ) ^ core.2.1 =
         (2 : ℚ) ^ (leftExponent - rightExponent) := by
-      rw [← zpow_natCast, ← zpow_add₀ (by norm_num : (2 : ℚ) ≠ 0), hShifted]
+      rw [← zpow_natCast, ← zpow_add₀ two_ne_zero, hShifted]
     have hPow2 : (2 : ℚ) ^ (core.2.1 + shift) = (2 : ℚ) ^ core.2.1 * (2 : ℚ) ^ shift := by
-      rw [zpow_add₀ (by norm_num : (2 : ℚ) ≠ 0), zpow_natCast]
-    have hTwoNe : (2 : ℚ) ^ shift ≠ 0 := ne_of_gt (pow_pos (by norm_num) _)
-    calc
-      ((m : ℚ) / (right * 2 ^ shift : Nat)) * (2 : ℚ) ^ (core.2.1 + shift)
-        = (((left : ℚ) * (2 : ℚ) ^ shiftAmt / (right : ℚ)) / (2 : ℚ) ^ shift) *
-            (2 : ℚ) ^ shift * (2 : ℚ) ^ core.2.1 := by
-          dsimp only [m]
-          push_cast
-          rw [hPow2, div_mul_eq_div_div]
-          ring
-      _ = ((left : ℚ) * (2 : ℚ) ^ shiftAmt / (right : ℚ)) * (2 : ℚ) ^ core.2.1 := by
-          rw [div_mul_cancel₀ _ hTwoNe]
-      _ = ((left : ℚ) / (right : ℚ)) * ((2 : ℚ) ^ shiftAmt * (2 : ℚ) ^ core.2.1) := by ring
-      _ = ratio := by rw [hPow1]
+      rw [zpow_add₀ two_ne_zero, zpow_natCast]
+    have hTwoNe : (2 : ℚ) ^ shift ≠ 0 := (pow_pos zero_lt_two shift).ne'
+    dsimp only [m, ratio]
+    rw [Nat.cast_mul, Nat.cast_pow, Nat.cast_ofNat, Nat.cast_mul, Nat.cast_pow, Nat.cast_ofNat,
+      hPow2, div_mul_eq_div_div, mul_comm ((2 : ℚ) ^ core.2.1), ← mul_assoc,
+      div_mul_cancel₀ _ hTwoNe, div_mul_eq_mul_div, mul_assoc, hPow1, mul_div_right_comm]
   rw [model_round_accuracy_value]
   change |signCoefficient sign * (first.1.roundedMantissa : ℚ) * (2 : ℚ) ^ (core.2.1 + shift) -
       signCoefficient sign * ((left : ℚ) / right) *
@@ -459,8 +492,7 @@ private theorem model_divCore_strict_error (spec : Format) (sign : UnpackedFloat
       signCoefficient sign * ((m : ℚ) / (right * 2 ^ shift : Nat)) *
       (2 : ℚ) ^ (core.2.1 + shift) := by
     dsimp only [ratio] at hRatio
-    rw [mul_assoc, ← hRatio]
-    ring
+    rw [mul_assoc, ← hRatio, ← mul_assoc]
   rw [hId]
   have hFactor :
       signCoefficient sign * (first.1.roundedMantissa : ℚ) * (2 : ℚ) ^ (core.2.1 + shift) -
@@ -468,19 +500,21 @@ private theorem model_divCore_strict_error (spec : Format) (sign : UnpackedFloat
         (2 : ℚ) ^ (core.2.1 + shift) =
       signCoefficient sign *
         ((first.1.roundedMantissa : ℚ) - (m : ℚ) / (right * 2 ^ shift : Nat)) *
-        (2 : ℚ) ^ (core.2.1 + shift) := by ring
+        (2 : ℚ) ^ (core.2.1 + shift) := by
+    rw [← sub_mul, ← mul_sub]
   rw [hFactor, abs_mul, abs_mul]
   have hSign : |signCoefficient sign| = 1 := by
-    cases sign <;> norm_num [signCoefficient]
-  have hPos : (0 : ℚ) < (2 : ℚ) ^ (core.2.1 + shift) := zpow_pos (by norm_num) _
+    cases sign
+    · exact (abs_neg (1 : ℚ)).trans abs_one
+    · exact abs_one
+  have hPos : (0 : ℚ) < (2 : ℚ) ^ (core.2.1 + shift) := zpow_pos zero_lt_two _
   rw [hSign, one_mul, abs_of_pos hPos]
   calc
     _ ≤ (1 / 2) * (2 : ℚ) ^ (core.2.1 + shift) :=
       mul_le_mul_of_nonneg_right hDist hPos.le
-    _ = (2 : ℚ) ^ (core.2.1 + shift) / 2 := by ring
+    _ = (2 : ℚ) ^ (core.2.1 + shift) / 2 := one_div_mul_eq_div _ _
     _ ≤ (2 : ℚ) ^ radiusExponent / 2 :=
-      div_le_div_of_nonneg_right
-        (zpow_le_zpow_right₀ (by norm_num : (1 : ℚ) ≤ 2) outputBound) (by norm_num)
+      div_le_div_of_nonneg_right (zpow_le_zpow_right₀ one_le_two outputBound) zero_le_two
 
 private theorem model_div_dyadic_local_strict (spec : Format) (left right : UnpackedFloat)
     (leftNormal : ModelNormalized spec left) (rightNormal : ModelNormalized spec right)
@@ -492,7 +526,7 @@ private theorem model_div_dyadic_local_strict (spec : Format) (left right : Unpa
         (2 : ℚ) ^ (max (limit - spec.mantissaBits) spec.minExponent) / 2 := by
   have epsilon :
       (0 : ℚ) ≤ (2 : ℚ) ^ (max (limit - spec.mantissaBits) spec.minExponent) / 2 :=
-    div_nonneg (le_of_lt (zpow_pos (by norm_num : (0 : ℚ) < 2) _)) (by norm_num)
+    div_nonneg (zpow_nonneg zero_le_two _) zero_le_two
   cases right with
   | notANumber => contradiction
   | infinity sign => contradiction
@@ -532,15 +566,10 @@ theorem binary32_div_strict_error (left right : Binary32) (hl : left.Finite) (hr
   have rn := (model_unpack_format Format.binary32 (by decide) right.bits.toBitVec
     ((model_decoded32_finite right).mpr hr)).1
   have operation := model_div_dyadic_local_strict Format.binary32 (decoded32 left)
-    (decoded32 right) ln rn nz limit (by simpa only [numerical32] using bound)
-  have hFmt : max (limit - (Format.binary32.mantissaBits : Int)) Format.binary32.minExponent =
-      max (limit - 24) (-149) := by
-    simp only [Format.mantissaBits, Format.minExponent]
-    norm_num
+    (decoded32 right) ln rn nz limit bound
   have hErr : |unpackedValue (UnpackedFloat.div Format.binary32
       (decoded32 left) (decoded32 right)) - numerical32 left / numerical32 right| ≤
-      (2 : ℚ) ^ (max (limit - 24) (-149)) / 2 := by
-    simpa only [numerical32, hFmt] using operation.2
+      (2 : ℚ) ^ (max (limit - 24) (-149)) / 2 := operation.2
   have decoded := div32_decoded left right hl hr operation.1
     (strict32_fits _ _ limit operation.1 range bound hErr)
   refine ⟨?_, ?_⟩
@@ -561,63 +590,63 @@ private theorem sumFrom_error_aux (acc : Binary32) (hAcc : acc.Finite)
       |numerical32 (Binary32.sumFrom acc xs) - (exactAcc + (xs.map numerical32).sum)| ≤
         ((used + xs.length : Nat) : ℚ) * ((2 : ℚ) ^ (max (limit - 24) (-149)) / 2) := by
   let eps := (2 : ℚ) ^ (max (limit - 24) (-149)) / 2
-  have hEpsNonneg : 0 ≤ eps := by positivity
+  have hEpsNonneg : 0 ≤ eps := div_nonneg (zpow_nonneg zero_le_two _) zero_le_two
   induction xs generalizing acc exactAcc used with
   | nil =>
-    simpa [Binary32.sumFrom_def] using And.intro hAcc hErr
+    rw [Binary32.sumFrom_def, List.foldl_nil, List.map_nil, List.sum_nil, add_zero,
+      List.length_nil, Nat.add_zero]
+    exact ⟨hAcc, hErr⟩
   | cons x rest ih =>
     have hX : x.Finite := hXs x List.mem_cons_self
     have hRest : ∀ y ∈ rest, y.Finite := fun y hy => hXs y (List.mem_cons_of_mem x hy)
-    have hP1 := hPref [x] rest rfl (by simp)
+    have hP1 := hPref [x] rest rfl (List.cons_ne_nil _ _)
     simp only [List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, add_zero] at hP1
+    have hLenEq : used + 1 + rest.length = used + (x :: rest).length := by
+      rw [List.length_cons, Nat.add_right_comm, Nat.add_assoc]
     have hTriSum : |numerical32 acc + numerical32 x| < (2 : ℚ) ^ limit := by
       have h1 : numerical32 acc + numerical32 x =
-          (numerical32 acc - exactAcc) + (exactAcc + numerical32 x) := by ring
+          (numerical32 acc - exactAcc) + (exactAcc + numerical32 x) := by
+        rw [← add_assoc, sub_add_cancel]
       have h2 : |numerical32 acc + numerical32 x| ≤
           |numerical32 acc - exactAcc| + |exactAcc + numerical32 x| := by
         rw [h1]; exact abs_add_le _ _
-      have hUsedLe : (used : ℚ) ≤ (used + (rest.length + 1) : Nat) := by
-        exact_mod_cast (by omega : used ≤ used + (rest.length + 1))
-      have hMul : (used : ℚ) * eps ≤ ((used + (rest.length + 1) : Nat) : ℚ) * eps :=
+      have hUsedLe : (used : ℚ) ≤ ((used + (x :: rest).length : Nat) : ℚ) :=
+        Nat.cast_le.mpr (Nat.le_add_right _ _)
+      have hMul : (used : ℚ) * eps ≤ ((used + (x :: rest).length : Nat) : ℚ) * eps :=
         mul_le_mul_of_nonneg_right hUsedLe hEpsNonneg
-      dsimp only [eps] at hMul
-      simp only [List.length_cons] at hCap
-      linarith
+      have hSumLe : |numerical32 acc - exactAcc| + |exactAcc + numerical32 x| ≤
+          M + ((used + (x :: rest).length : Nat) : ℚ) * eps := by
+        rw [add_comm M]
+        exact add_le_add (hErr.trans hMul) hP1
+      exact lt_of_le_of_lt (h2.trans hSumLe) hCap
     have hStep := binary32_add_finite_strict_error acc x hAcc hX limit hLim hTriSum
     have hErr' : |numerical32 (acc.add x) - (exactAcc + numerical32 x)| ≤
-        ((used + 1 : Nat) : ℚ) * ((2 : ℚ) ^ (max (limit - 24) (-149)) / 2) := by
+        ((used + 1 : Nat) : ℚ) * eps := by
       have h1 : numerical32 (acc.add x) - (exactAcc + numerical32 x) =
           (numerical32 (acc.add x) - (numerical32 acc + numerical32 x)) +
-          (numerical32 acc - exactAcc) := by ring
+          (numerical32 acc - exactAcc) := by
+        rw [sub_add_eq_sub_sub (numerical32 (acc.add x)) (numerical32 acc),
+          sub_right_comm _ _ (numerical32 x), ← add_sub_assoc, sub_add_cancel,
+          ← sub_add_eq_sub_sub, add_comm (numerical32 x)]
       have h2 : |numerical32 (acc.add x) - (exactAcc + numerical32 x)| ≤
           |numerical32 (acc.add x) - (numerical32 acc + numerical32 x)| +
           |numerical32 acc - exactAcc| := by
         rw [h1]; exact abs_add_le _ _
-      have hEq : ((used + 1 : Nat) : ℚ) * ((2 : ℚ) ^ (max (limit - 24) (-149)) / 2) =
-          (2 : ℚ) ^ (max (limit - 24) (-149)) / 2 +
-          (used : ℚ) * ((2 : ℚ) ^ (max (limit - 24) (-149)) / 2) := by
-        push_cast; ring
-      linarith
+      have hEq : ((used + 1 : Nat) : ℚ) * eps = eps + (used : ℚ) * eps := by
+        rw [Nat.cast_add_one, add_mul, one_mul, add_comm]
+      rw [hEq]
+      exact h2.trans (add_le_add hStep.2 hErr)
     have hPref' : ∀ p q, rest = p ++ q → p ≠ [] →
         |(exactAcc + numerical32 x) + (p.map numerical32).sum| ≤ M := by
-      intro p q hpq hpne
-      have hp' := hPref (x :: p) q (by rw [hpq]; rfl) (by simp)
+      intro p q hpq _
+      have hp' := hPref (x :: p) q (by rw [hpq]; rfl) (List.cons_ne_nil _ _)
       simpa only [List.map_cons, List.sum_cons, add_assoc] using hp'
-    have hCap' : M + ((used + 1 + rest.length : Nat) : ℚ) * eps < (2 : ℚ) ^ limit := by
-      have hEqU : used + 1 + rest.length = used + (x :: rest).length := by
-        simp [List.length_cons]; omega
-      rw [hEqU]
-      exact hCap
+    have hCap' : M + ((used + 1 + rest.length : Nat) : ℚ) * eps < (2 : ℚ) ^ limit :=
+      hLenEq ▸ hCap
     have hIh := ih (acc.add x) hStep.1 (exactAcc + numerical32 x)
       (used + 1) hRest hErr' hPref' hCap'
-    have hSumEq : Binary32.sumFrom acc (x :: rest) = Binary32.sumFrom (acc.add x) rest := by
-      simp [Binary32.sumFrom_def]
-    have hAddEq : exactAcc + ((x :: rest).map numerical32).sum =
-        (exactAcc + numerical32 x) + (rest.map numerical32).sum := by
-      simp [List.map_cons, List.sum_cons, add_assoc]
-    have hLenEq : used + 1 + rest.length = used + (x :: rest).length := by
-      simp [List.length_cons]; omega
-    rw [hSumEq, hAddEq]
+    rw [Binary32.sumFrom_def, List.foldl_cons, ← Binary32.sumFrom_def,
+      List.map_cons, List.sum_cons, ← add_assoc]
     rwa [hLenEq] at hIh
 
 theorem sumFrom_error_bound (xs : List Binary32) (hXs : ∀ x ∈ xs, x.Finite)
@@ -629,10 +658,9 @@ theorem sumFrom_error_bound (xs : List Binary32) (hXs : ∀ x ∈ xs, x.Finite)
       |numerical32 (Binary32.sumFrom .zero xs) - (xs.map numerical32).sum| ≤
         (xs.length : ℚ) * ((2 : ℚ) ^ (max (limit - 24) (-149)) / 2) := by
   have hZeroF : (Binary32.zero).Finite := by decide
-  have hZeroE : numerical32 Binary32.zero = 0 := zero_value
   have hErr0 : |numerical32 Binary32.zero - 0| ≤
       ((0 : Nat) : ℚ) * ((2 : ℚ) ^ (max (limit - 24) (-149)) / 2) := by
-    simp [hZeroE]
+    rw [zero_value, sub_self, abs_zero, Nat.cast_zero, zero_mul]
   have hPref0 : ∀ p q, xs = p ++ q → p ≠ [] → |0 + (p.map numerical32).sum| ≤ M := by
     intro p q hpq hne; rw [zero_add]; exact hPref p q hpq hne
   have hRes := sumFrom_error_aux Binary32.zero hZeroF 0 M 0 limit hLim xs hXs hErr0 hPref0
@@ -653,7 +681,7 @@ private theorem nonneg_prefix_bound (xs : List Binary32)
       (p.map numerical32).sum + (q.map numerical32).sum := by
     rw [hpq, List.map_append, List.sum_append]
   rw [abs_of_nonneg hpN]
-  linarith
+  exact (le_add_of_nonneg_right hqN).trans (hSplit ▸ hSum)
 
 private theorem sumFrom_nonneg_sign (xs : List Binary32)
     (hXs : ∀ x ∈ xs, x.Finite ∧ 0 ≤ numerical32 x)
@@ -661,6 +689,10 @@ private theorem sumFrom_nonneg_sign (xs : List Binary32)
     (hCap : M + (xs.length : ℚ) * ((2 : ℚ) ^ (max (limit - 24) (-149)) / 2) <
       (2 : ℚ) ^ limit) :
     0 ≤ numerical32 (Binary32.sumFrom .zero xs) := by
+  have hEpsN : (0 : ℚ) ≤ (2 : ℚ) ^ (max (limit - 24) (-149)) / 2 :=
+    div_nonneg (zpow_nonneg zero_le_two _) zero_le_two
+  have hPowCap : (2 : ℚ) ^ limit ≤ 8589934592 :=
+    (zpow_le_zpow_right₀ one_le_two hLim).trans q_step_consts.2.1.le
   induction xs using List.reverseRecOn with
   | nil =>
     rw [Binary32.sumFrom_def, List.foldl_nil, zero_value]
@@ -670,31 +702,33 @@ private theorem sumFrom_nonneg_sign (xs : List Binary32)
       fun y hy => hXs y (List.mem_append_left _ hy)
     have hSumEq : ((init ++ [x]).map numerical32).sum =
         (init.map numerical32).sum + numerical32 x := by
-      simp [List.map_append, List.sum_append]
-    have hInitSum : (init.map numerical32).sum ≤ M := by linarith [hX.2]
-    have hEpsN : (0 : ℚ) ≤ (2 : ℚ) ^ (max (limit - 24) (-149)) / 2 := by positivity
+      rw [List.map_append, List.map_singleton, List.sum_append, List.sum_singleton]
+    have hInitSum : (init.map numerical32).sum ≤ M :=
+      (le_add_of_nonneg_right hX.2).trans (hSumEq ▸ hSum)
     have hLenLt : (init.length : ℚ) ≤ ((init ++ [x]).length : ℚ) := by
-      simp only [List.length_append, List.length_singleton]
-      exact_mod_cast (by omega : init.length ≤ init.length + 1)
+      rw [List.length_append, List.length_singleton]
+      exact Nat.cast_le.mpr (Nat.le_succ _)
+    have hMul := mul_le_mul_of_nonneg_right hLenLt hEpsN
     have hInitCap : M + (init.length : ℚ) * ((2 : ℚ) ^ (max (limit - 24) (-149)) / 2) <
-        (2 : ℚ) ^ limit := by
-      have hMul := mul_le_mul_of_nonneg_right hLenLt hEpsN
-      linarith
+        (2 : ℚ) ^ limit :=
+      lt_of_le_of_lt (add_le_add (le_refl M) hMul) hCap
     have hInitNonneg := ih hInitXs hInitSum hInitCap
     have hInitErr := sumFrom_error_bound init (fun y hy => (hInitXs y hy).1)
       M limit hLim (nonneg_prefix_bound init (fun y hy => (hInitXs y hy).2) M hInitSum) hInitCap
-    have hPowCap : (2 : ℚ) ^ limit ≤ 8589934592 := by
-      have hP := zpow_le_zpow_right₀ (by norm_num : (1 : ℚ) ≤ 2) hLim
-      norm_num at hP
-      exact hP
     have hBd : |numerical32 (Binary32.sumFrom .zero init) + numerical32 x| ≤ 8589934592 := by
       rw [abs_of_nonneg (add_nonneg hInitNonneg hX.2)]
-      have hUp := (abs_le.mp hInitErr.2).2
-      have hMul := mul_le_mul_of_nonneg_right hLenLt hEpsN
-      linarith
+      have hUp := sub_le_iff_le_add'.mp (abs_le.mp hInitErr.2).2
+      have h1 : numerical32 (Binary32.sumFrom .zero init) + numerical32 x ≤
+          ((init.map numerical32).sum + numerical32 x) +
+            (init.length : ℚ) * ((2 : ℚ) ^ (max (limit - 24) (-149)) / 2) := by
+        rw [add_right_comm]
+        exact add_le_add hUp (le_refl (numerical32 x))
+      have h2 := h1.trans (add_le_add (hSumEq ▸ hSum) hMul)
+      exact (h2.trans hCap.le).trans hPowCap
     have hFold : Binary32.sumFrom .zero (init ++ [x]) =
         (Binary32.sumFrom .zero init).add x := by
-      simp [Binary32.sumFrom_def, List.foldl_append]
+      rw [Binary32.sumFrom_def, List.foldl_append, List.foldl_cons, List.foldl_nil,
+        ← Binary32.sumFrom_def]
     rw [hFold]
     exact rounded_nonneg (binary32_rounded_add _ x hInitErr.1 hX.1 hBd).2
       (add_nonneg hInitNonneg hX.2)
@@ -723,9 +757,15 @@ private theorem registers_fields_eq {cfg : Acorn.Config} {dim : Dimension}
     (s1.transient.hOld.get idx).value = (s2.transient.hOld.get idx).value ∧
     (s1.transient.hTemp.get idx).value = (s2.transient.hTemp.get idx).value ∧
     (s1.transient.p.get idx).value = (s2.transient.p.get idx).value := by
-  refine ⟨congrArg (·[0]) hEq, congrArg (·[1]) hEq, congrArg (·[2]) hEq,
-    congrArg (·[3]) hEq, congrArg (·[4]) hEq, congrArg (·[5]) hEq,
-    congrArg (·[6]) hEq, congrArg (·[7]) hEq, congrArg (·[8]) hEq⟩
+  refine ⟨congrArg (fun v : Vector Binary32 9 => v[0]'(by decide)) hEq,
+    congrArg (fun v : Vector Binary32 9 => v[1]'(by decide)) hEq,
+    congrArg (fun v : Vector Binary32 9 => v[2]'(by decide)) hEq,
+    congrArg (fun v : Vector Binary32 9 => v[3]'(by decide)) hEq,
+    congrArg (fun v : Vector Binary32 9 => v[4]'(by decide)) hEq,
+    congrArg (fun v : Vector Binary32 9 => v[5]'(by decide)) hEq,
+    congrArg (fun v : Vector Binary32 9 => v[6]'(by decide)) hEq,
+    congrArg (fun v : Vector Binary32 9 => v[7]'(by decide)) hEq,
+    congrArg (fun v : Vector Binary32 9 => v[8]'(by decide)) hEq⟩
 
 private theorem ite_bounded_val {r : Interval32} (c : Bool) (a b : Bounded32 r) :
     (if c then a else b).value = if c then a.value else b.value := by
@@ -791,12 +831,12 @@ private theorem firstLoop_go_lags {cfg : Acorn.Config} {dim : Dimension}
       NumericState.learnFirstLoopGoCosted.induct cfg delta vDelta decay with
   | case1 state work pos valid idx0 next equation ih =>
     dsimp only [idx0] at equation ih
-    have hN : next = (state.firstLoopElement work[pos] delta vDelta decay).1 :=
+    let x := work[pos]'valid
+    have hN : next = (state.firstLoopElement x delta vDelta decay).1 :=
       (congrArg Prod.fst equation).symm
-    have hVO : (next.clearFeatureRegisters work[pos]).transient.vOld = state.transient.vOld := by
+    have hVO : (next.clearFeatureRegisters x).transient.vOld = state.transient.vOld := by
       rw [hN]; rfl
-    have hVD : (next.clearFeatureRegisters work[pos]).transient.vDelta =
-        state.transient.vDelta := by
+    have hVD : (next.clearFeatureRegisters x).transient.vDelta = state.transient.vDelta := by
       rw [hN]; rfl
     dsimp only
     rw [NumericState.learnFirstLoopGo_def, dite_eq_left valid]
@@ -804,7 +844,7 @@ private theorem firstLoop_go_lags {cfg : Acorn.Config} {dim : Dimension}
     exact ⟨ih.1.trans hVO, ih.2.trans hVD⟩
   | case2 state work pos valid idx0 next prune equation noPrune ih =>
     dsimp only [idx0] at equation ih
-    have hN : next = (state.firstLoopElement work[pos] delta vDelta decay).1 :=
+    have hN : next = (state.firstLoopElement (work[pos]'valid) delta vDelta decay).1 :=
       (congrArg Prod.fst equation).symm
     have hVO : next.transient.vOld = state.transient.vOld := by rw [hN]; rfl
     have hVD : next.transient.vDelta = state.transient.vDelta := by rw [hN]; rfl
@@ -1042,110 +1082,76 @@ theorem swapRemove_toList_perm {α : Type} (items : Array α) (pos : Nat)
   by_cases hLast : pos = items.size - 1
   · have hEq : (SwiftTd.swapRemove items pos h).toList = items.toList.eraseIdx pos := by
       apply List.ext_getElem
-      · simp only [Array.length_toList, swap_remove_size, List.length_eraseIdx, h, ↓reduceIte]
-      · intro i hi1 hi2
-        have hiSz : i < (SwiftTd.swapRemove items pos h).size := by simpa using hi1
-        have hiLt : i < items.size - 1 := by rwa [swap_remove_size] at hiSz
-        have hNe : pos ≠ i := by omega
-        rw [Array.getElem_toList, swap_remove_get, ite_eq_right hNe,
-          List.getElem_eraseIdx, dite_eq_left (by omega)]
+      · rw [Array.length_toList, swap_remove_size, List.length_eraseIdx, Array.length_toList,
+          ite_eq_left h]
+      · intro i hi1 _
+        have hiLt : i < items.size - 1 := by
+          rwa [Array.length_toList, swap_remove_size] at hi1
+        have hLtPos : i < pos := hLast ▸ hiLt
+        rw [Array.getElem_toList, swap_remove_get, ite_eq_right (Nat.ne_of_gt hLtPos),
+          List.getElem_eraseIdx, dite_eq_left hLtPos]
         rfl
     rw [hEq]
-  · have hLt : pos < items.size - 1 := by omega
+  · have hLt : pos < items.size - 1 := Nat.lt_of_le_of_ne (Nat.le_sub_one_of_lt h) hLast
+    have hLastLt : items.size - 1 < items.size := Nat.sub_lt (Nat.zero_lt_of_lt h) Nat.one_pos
     let pref := items.toList.take pos
     let mid := (items.toList.drop (pos + 1)).dropLast
-    let last := items[items.size - 1]
+    let last := items[items.size - 1]'hLastLt
+    have hPrefLen : pref.length = pos := by
+      rw [List.length_take, Array.length_toList, Nat.min_eq_left (Nat.le_of_lt h)]
+    have hMidLen : mid.length = items.size - 2 - pos := by
+      rw [List.length_dropLast, List.length_drop, Array.length_toList]
+      omega
+    have hPLLen : (pref ++ [last]).length = pos + 1 := by
+      rw [List.length_append, List.length_singleton, hPrefLen]
+    have hPMLen : (pref ++ mid).length = items.size - 2 := by
+      rw [List.length_append, hPrefLen, hMidLen]
+      omega
     have hLhs : (SwiftTd.swapRemove items pos h).toList = pref ++ [last] ++ mid := by
       apply List.ext_getElem
-      · simp only [pref, mid, Array.length_toList, swap_remove_size, List.length_append,
-          List.length_singleton, List.length_take, List.length_dropLast, List.length_drop]
+      · rw [Array.length_toList, swap_remove_size, List.length_append, hPLLen, hMidLen]
         omega
-      · intro i hi1 hi2
-        have hiSz : i < (SwiftTd.swapRemove items pos h).size := by simpa using hi1
-        have hiLt : i < items.size - 1 := by rwa [swap_remove_size] at hiSz
+      · intro i hi1 _
+        have hiLt : i < items.size - 1 := by
+          rwa [Array.length_toList, swap_remove_size] at hi1
         rw [Array.getElem_toList, swap_remove_get]
         by_cases h1 : i < pos
-        · rw [ite_eq_right (by omega : pos ≠ i)]
-          have hPrefLen : i < (pref ++ [last]).length := by
-            simp only [pref, List.length_append, List.length_take, List.length_singleton,
-              Array.length_toList]
-            omega
-          have hPrefOnly : i < pref.length := by
-            simp only [pref, List.length_take, Array.length_toList]
-            omega
-          rw [List.getElem_append_left hPrefLen, List.getElem_append_left hPrefOnly]
-          simp [pref]
+        · rw [ite_eq_right (Nat.ne_of_gt h1),
+            List.getElem_append_left (hPLLen ▸ Nat.lt_succ_of_lt h1),
+            List.getElem_append_left (hPrefLen ▸ h1), List.getElem_take, Array.getElem_toList]
         · by_cases h2 : i = pos
           · subst h2
-            rw [ite_eq_left rfl]
-            have hPrefLen : i < (pref ++ [last]).length := by
-              simp only [pref, List.length_append, List.length_take, List.length_singleton,
-                Array.length_toList]
-              omega
-            have hPrefEq : pref.length = i := by
-              simp only [pref, List.length_take, Array.length_toList]
-              omega
-            rw [List.getElem_append_left hPrefLen, List.getElem_append_right (by omega)]
-            simp [hPrefEq, last]
-          · rw [ite_eq_right (by omega : pos ≠ i)]
-            have hPrefLen : (pref ++ [last]).length ≤ i := by
-              simp only [pref, List.length_append, List.length_take, List.length_singleton,
-                Array.length_toList]
-              omega
-            have hPrefEq : (pref ++ [last]).length = pos + 1 := by
-              simp only [pref, List.length_append, List.length_take, List.length_singleton,
-                Array.length_toList]
-              omega
-            rw [List.getElem_append_right hPrefLen]
-            simp only [mid, List.getElem_dropLast, List.getElem_drop, hPrefEq,
-              Array.getElem_toList]
+            rw [ite_eq_left rfl, List.getElem_append_left (hPLLen ▸ Nat.lt_succ_self i),
+              List.getElem_append_right (Nat.le_of_eq hPrefLen)]
+            simp only [hPrefLen, Nat.sub_self, List.getElem_cons_zero, last]
+          · have hGt : pos < i := Nat.lt_of_le_of_ne (Nat.le_of_not_lt h1) (Ne.symm h2)
+            rw [ite_eq_right (Nat.ne_of_lt hGt), List.getElem_append_right (hPLLen ▸ hGt)]
+            simp only [mid, List.getElem_dropLast, List.getElem_drop, hPLLen, Array.getElem_toList]
             congr 1
-            omega
+            exact (Nat.add_sub_of_le hGt).symm
     have hRhs : items.toList.eraseIdx pos = pref ++ mid ++ [last] := by
       apply List.ext_getElem
-      · simp only [pref, mid, List.length_eraseIdx, Array.length_toList,
-          show pos < items.size from h, ↓reduceIte, List.length_append, List.length_take,
-          List.length_dropLast, List.length_drop, List.length_singleton]
+      · rw [List.length_eraseIdx, Array.length_toList, ite_eq_left h, List.length_append,
+          List.length_singleton, hPMLen]
         omega
-      · intro i hi1 hi2
+      · intro i hi1 _
         have hiLt : i < items.size - 1 := by
-          simp only [List.length_eraseIdx, Array.length_toList,
-            show pos < items.size from h, ↓reduceIte] at hi1
-          exact hi1
+          rwa [List.length_eraseIdx, Array.length_toList, ite_eq_left h] at hi1
         by_cases h1 : i < pos
-        · rw [List.getElem_eraseIdx, dite_eq_left h1]
-          have hPMLen : i < (pref ++ mid).length := by
-            simp only [pref, mid, List.length_append, List.length_take, List.length_dropLast,
-              List.length_drop, Array.length_toList]
-            omega
-          have hPrefOnly : i < pref.length := by
-            simp only [pref, List.length_take, Array.length_toList]
-            omega
-          rw [List.getElem_append_left hPMLen, List.getElem_append_left hPrefOnly]
-          simp [pref]
+        · rw [List.getElem_eraseIdx, dite_eq_left h1,
+            List.getElem_append_left (hPMLen ▸ Nat.lt_of_lt_of_le h1 (Nat.le_sub_one_of_lt hLt)),
+            List.getElem_append_left (hPrefLen ▸ h1), List.getElem_take]
         · rw [List.getElem_eraseIdx, dite_eq_right h1]
+          have hGe : pos ≤ i := Nat.le_of_not_lt h1
           by_cases h2 : i < items.size - 2
-          · have hPMLen : i < (pref ++ mid).length := by
-              simp only [pref, mid, List.length_append, List.length_take, List.length_dropLast,
-                List.length_drop, Array.length_toList]
-              omega
-            have hPrefEq : pref.length = pos := by
-              simp only [pref, List.length_take, Array.length_toList]
-              omega
-            rw [List.getElem_append_left hPMLen, List.getElem_append_right (by omega)]
-            simp only [mid, List.getElem_dropLast, List.getElem_drop, hPrefEq]
+          · rw [List.getElem_append_left (hPMLen ▸ h2),
+              List.getElem_append_right (hPrefLen ▸ hGe)]
+            simp only [mid, List.getElem_dropLast, List.getElem_drop, hPrefLen]
             congr 1
-            omega
-          · have hPMLen : (pref ++ mid).length ≤ i := by
-              simp only [pref, mid, List.length_append, List.length_take, List.length_dropLast,
-                List.length_drop, Array.length_toList]
-              omega
-            have hPMEq : (pref ++ mid).length = items.size - 2 := by
-              simp only [pref, mid, List.length_append, List.length_take, List.length_dropLast,
-                List.length_drop, Array.length_toList]
-              omega
-            rw [List.getElem_append_right hPMLen]
-            have hiEq : i - (pref ++ mid).length = 0 := by omega
+            rw [Nat.add_comm pos 1, Nat.add_assoc, Nat.add_sub_of_le hGe, Nat.add_comm]
+          · have hEqIdx : i = items.size - 2 := by omega
+            rw [List.getElem_append_right (hPMLen ▸ Nat.le_of_not_lt h2)]
+            have hiEq : i - (pref ++ mid).length = 0 := by rw [hPMLen, hEqIdx, Nat.sub_self]
             simp only [hiEq, List.getElem_cons_zero, last, Array.getElem_toList]
             congr 1
             omega
@@ -1181,25 +1187,26 @@ theorem firstLoop_eligible_perm {cfg : Acorn.Config} {dim : Dimension}
   have hPw := firstLoop_pointwise st hUnique delta vDelta decay
   rw [List.perm_ext_iff_of_nodup hPw.2.2.2.1 (hUnique.filter _)]
   intro idx
-  rw [Array.mem_toList_iff, hPw.2.2.2.2.1, List.mem_filter, Array.mem_toList_iff]
-  simp
+  rw [Array.mem_toList_iff, hPw.2.2.2.2.1, List.mem_filter, Array.mem_toList_iff,
+    Bool.not_eq_true']
 
 private theorem firstLoopGo_no_prune_eq {cfg : Acorn.Config} {dim : Dimension}
     (st : NumericState cfg dim) (delta vDelta decay : Binary32)
     (cur : NumericState cfg dim) (work : Array (FeatIdx dim)) (pos : Nat)
     (hRails : cur.rails = st.rails) (hUnique : work.toList.Nodup)
     (hTodo : ∀ i (hi : i < work.size), pos ≤ i →
-      slotOf cur work[i] = slotOf st work[i] ∧
-      (st.firstLoopElement work[i] delta vDelta decay).2 = false) :
+      slotOf cur (work[i]'hi) = slotOf st (work[i]'hi) ∧
+      (st.firstLoopElement (work[i]'hi) delta vDelta decay).2 = false) :
     (NumericState.learnFirstLoopGo cfg delta vDelta decay cur work pos).transient.eligible =
       work := by
   induction cur, work, pos using
       NumericState.learnFirstLoopGoCosted.induct cfg delta vDelta decay with
   | case1 cur work pos valid idx0 next equation ih =>
     dsimp only [idx0] at equation
+    let x := work[pos]'valid
     have hAt := hTodo pos valid le_rfl
-    have hCg := firstLoopElement_congr cur st work[pos] delta vDelta decay hRails hAt.1
-    have hPr : (cur.firstLoopElement work[pos] delta vDelta decay).2 = true :=
+    have hCg := firstLoopElement_congr cur st x delta vDelta decay hRails hAt.1
+    have hPr : (cur.firstLoopElement x delta vDelta decay).2 = true :=
       congrArg Prod.snd equation
     dsimp only at hCg
     rw [hPr] at hCg
@@ -1207,21 +1214,21 @@ private theorem firstLoopGo_no_prune_eq {cfg : Acorn.Config} {dim : Dimension}
     contradiction
   | case2 cur work pos valid idx0 next prune equation noPrune ih =>
     dsimp only [idx0] at equation ih
-    have hN : next = (cur.firstLoopElement work[pos] delta vDelta decay).1 :=
+    let x := work[pos]'valid
+    have hN : next = (cur.firstLoopElement x delta vDelta decay).1 :=
       (congrArg Prod.fst equation).symm
     have hNextRails : next.rails = st.rails := by
       rw [hN]
-      exact (first_element_rails cur work[pos] delta vDelta decay).trans hRails
+      exact (first_element_rails cur x delta vDelta decay).trans hRails
     rw [NumericState.learnFirstLoopGo_def, dite_eq_left valid]
     simp only [equation, ite_eq_right noPrune]
     refine ih hNextRails hUnique fun i hi hGe => ?_
-    have hNe : work[pos] ≠ work[i] := by
-      intro hEq
-      have := (array_nodup_iff work).mp hUnique pos i valid hi hEq
-      omega
-    have hAt := hTodo i hi (by omega)
+    have hGt : pos < i := Nat.lt_of_succ_le hGe
+    have hNe : x ≠ work[i]'hi := fun hEq =>
+      Nat.ne_of_lt hGt ((array_nodup_iff work).mp hUnique pos i valid hi hEq)
+    have hAt := hTodo i hi (Nat.le_of_lt hGt)
     refine ⟨?_, hAt.2⟩
-    rw [hN, slotOf_first_other cur work[pos] work[i] hNe delta vDelta decay]
+    rw [hN, slotOf_first_other cur x (work[i]'hi) hNe delta vDelta decay]
     exact hAt.1
   | case3 cur work pos finished =>
     rw [NumericState.learnFirstLoopGo_def, dite_eq_right finished]
@@ -1246,15 +1253,15 @@ theorem retireIndex_eligible_perm {cfg : Acorn.Config} {dim : Dimension}
   split
   · rename_i pos found
     obtain ⟨valid, same, _⟩ := Array.findIdx?_eq_some_iff_getElem.mp found
-    have hEq : st.transient.eligible[pos] = feature := by simpa using same
+    have hEq : st.transient.eligible[pos]'valid = feature := beq_iff_eq.mp same
     have hPerm := swapRemove_toList_perm_erase st.transient.eligible pos valid hUnique
-    rw [hEq] at hPerm
-    exact hPerm
+    rwa [hEq] at hPerm
   · rename_i found
     have hAbs : feature ∉ st.transient.eligible.toList := by
       intro hMem
       have hNo := Array.findIdx?_eq_none_iff.mp found feature (Array.mem_toList_iff.mp hMem)
-      simp at hNo
+      rw [beq_self_eq_true] at hNo
+      cases hNo
     rw [List.erase_of_not_mem hAbs]
     exact List.Perm.refl _
 
@@ -1646,8 +1653,8 @@ theorem ControllerOrderEquiv.creditStep {cfg : Acorn.Config} {dim : Dimension} {
     rw [credit_state, credit_state, h.vDelta, h.restart]
     have hFirst := (h.rows row).firstLoop (row_unique c1 row) delta c2.vDelta decay
     cases c2.restartPending
-    · simpa using hFirst
-    · simpa using hFirst.clearTransient
+    · exact hFirst
+    · exact hFirst.clearTransient
   have hSec := (hCredit action).secondLoop features .zero
   have hLags1 := creditStep_lags c1 features action lag delta decay
   have hLags2 := creditStep_lags c2 features action lag delta decay
@@ -1871,7 +1878,7 @@ theorem controllerStep_pointwise {cfg : Acorn.Config} {dim : Dimension} {actions
       refine ⟨hFirst.1, ?_, ?_, ?_⟩
       · intro idx
         rw [hFirst.2.2.2.2.1 idx]
-        simp [hNe]
+        simp only [hNe, false_and, or_false]
       · intro idx hOut
         exact (hFirst.2.2.2.2.2.1 idx hOut).1
       · intro idx hIn

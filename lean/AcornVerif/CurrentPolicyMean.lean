@@ -14,6 +14,123 @@ open AcornVerif.CurrentLearner
 
 namespace AcornVerif.CurrentPolicyMean
 
+private theorem q_le_of_abs_sub {x y e : ℚ} (h : |y - x| ≤ e) : x - e ≤ y := by
+  rw [← neg_add_eq_sub]
+  exact le_sub_iff_add_le.mp (abs_le.mp h).1
+
+private theorem q_ge_of_abs_sub {x y e : ℚ} (h : |y - x| ≤ e) : y ≤ x + e := by
+  rw [add_comm]
+  exact sub_le_iff_le_add.mp (abs_le.mp h).2
+
+private theorem q_abs_le_of_sub {x y e : ℚ} (h : |y - x| ≤ e) : |y| ≤ e + |x| := by
+  have h1 : |y| = |(y - x) + x| := by rw [sub_add_cancel]
+  rw [h1]
+  exact (abs_add_le _ _).trans (add_le_add_left h _)
+
+private structure PMConsts : Prop where
+  sub_wide_rad :
+    (2 : ℚ) ^ (max ((33 : Int) + 1 - Format.binary32.mantissaBits)
+      Format.binary32.minExponent) / 2 ≤ 512
+  sub_wide_lim : (512 : ℚ) + 8589934592 < (2 : ℚ) ^ (34 : Int)
+  pow16 : (2 : ℚ) ^ (16 : Int) = 65536
+  pow17 : (2 : ℚ) ^ (17 : Int) = 131072
+  pow13 : (2 : ℚ) ^ (13 : Int) = 8192
+  pow14 : (2 : ℚ) ^ (14 : Int) = 16384
+  pow20 : (2 : ℚ) ^ (20 : Nat) = 1048576
+  pow_n36_div2 : (2 : ℚ) ^ (-36 : Int) / 2 = 1 / 137438953472
+  mul4_rad : (4 : ℚ) * (1 / 137438953472) = 1 / 34359738368
+  pow_n10_div2 : (2 : ℚ) ^ (-10 : Int) / 2 = 1 / 2048
+  pow_n11_div2 : (2 : ℚ) ^ (-11 : Int) / 2 = 1 / 4096
+  pow_n10 : (2 : ℚ) ^ (-10 : Int) = 1 / 1024
+  div2_1024 : (1 / 1024 : ℚ) / 2 = 1 / 2048
+  wide_fits_c : (1 / 34359738368 : ℚ) + 65536 < 131072
+  rad_le_div : (1 / 137438953472 : ℚ) ≤ 1 / 34359738368
+  sub_scaled_top : (8192 : ℚ) * 1048576 = 8589934592
+  sub_scaled_fits : ((1 / 2048 : ℚ) + 8192) * 1048576 < (2 : ℚ) ^ (34 : Int)
+  exp_lt : (8192 : ℚ) < 16384
+  rad_nn : (0 : ℚ) ≤ 1 / 137438953472
+  seven_rad : (7 : ℚ) * (1 / 137438953472) ≤ 1
+  tot_size : (1 : ℚ) + 8000 * 7 + 8000 ≤ 65536
+  quot_size : (8 : ℚ) * (1 / 137438953472) + 8000 ≤ 65536
+  quot_bound : (8 : ℚ) * (1 / 137438953472) + 1 / 34359738368 + 8000 ≤ 8001
+  scaled_prod_c : (2 : ℚ) * 8001 ≤ 65536
+  comp_sub_bd : (1 : ℚ) ≤ 65536
+  comp_size_c : (1 / 137438953472 : ℚ) + 1 ≤ 2
+  p1_err_c :
+    (1 / 137438953472 : ℚ) * 8001 + (8 * (1 / 137438953472) + 1 / 34359738368) +
+      1 / 137438953472 + 8000 ≤ 8001
+  p2_err_c :
+    (8 : ℚ) * (1 / 137438953472) + 1 / 34359738368 + 1 / 137438953472 + 8000 ≤ 8001
+  p12_sum_c : (8001 : ℚ) + 8001 ≤ 65536
+  comb_err_c :
+    (1 / 137438953472 : ℚ) +
+      ((1 / 137438953472 * 8001 + (8 * (1 / 137438953472) + 1 / 34359738368) + 1 / 137438953472) +
+        (8 * (1 / 137438953472) + 1 / 34359738368 + 1 / 137438953472)) ≤ 1 / 16777216
+  mean_wide_c : (1 / 16777216 : ℚ) + 8000 ≤ 8192
+  tie_nn : (0 : ℚ) ≤ 8796093 * (2 : ℚ) ^ (-43 : Int)
+  tie_le : 8796093 * (2 : ℚ) ^ (-43 : Int) ≤ 1 / 524288
+  diff_bd : (8000 : ℚ) + 1 / 524288 ≤ 8192
+  rate_one : (1 : ℚ) * 8388608 * (2 : ℚ) ^ (-23 : Int) = 1
+  slack_nn : (0 : ℚ) ≤ 1 / 524288
+  inv2048_nn : (0 : ℚ) ≤ 1 / 2048
+  scale_8000_nn : (0 : ℚ) ≤ 8000
+  sub_scaled_nn : (0 : ℚ) ≤ (1 / 2048 : ℚ) + 8192
+
+private theorem pmC : PMConsts := by
+  have h1 :
+      ((2 : ℚ) ^ (max ((33 : Int) + 1 - Format.binary32.mantissaBits)
+        Format.binary32.minExponent) / 2 ≤ 512) ∧
+      ((512 : ℚ) + 8589934592 < (2 : ℚ) ^ (34 : Int)) ∧
+      ((2 : ℚ) ^ (16 : Int) = 65536) ∧ ((2 : ℚ) ^ (17 : Int) = 131072) ∧
+      ((2 : ℚ) ^ (13 : Int) = 8192) ∧ ((2 : ℚ) ^ (14 : Int) = 16384) ∧
+      ((2 : ℚ) ^ (20 : Nat) = 1048576) ∧ ((2 : ℚ) ^ (-36 : Int) / 2 = 1 / 137438953472) ∧
+      ((4 : ℚ) * (1 / 137438953472) = 1 / 34359738368) ∧
+      ((2 : ℚ) ^ (-10 : Int) / 2 = 1 / 2048) ∧ ((2 : ℚ) ^ (-11 : Int) / 2 = 1 / 4096) ∧
+      ((2 : ℚ) ^ (-10 : Int) = 1 / 1024) ∧ ((1 / 1024 : ℚ) / 2 = 1 / 2048) ∧
+      ((1 / 34359738368 : ℚ) + 65536 < 131072) ∧
+      ((1 / 137438953472 : ℚ) ≤ 1 / 34359738368) ∧
+      ((8192 : ℚ) * 1048576 = 8589934592) ∧
+      (((1 / 2048 : ℚ) + 8192) * 1048576 < (2 : ℚ) ^ (34 : Int)) ∧
+      ((8192 : ℚ) < 16384) ∧ ((0 : ℚ) ≤ 1 / 137438953472) ∧
+      ((7 : ℚ) * (1 / 137438953472) ≤ 1) ∧ ((1 : ℚ) + 8000 * 7 + 8000 ≤ 65536) ∧
+      ((8 : ℚ) * (1 / 137438953472) + 8000 ≤ 65536) ∧
+      ((8 : ℚ) * (1 / 137438953472) + 1 / 34359738368 + 8000 ≤ 8001) ∧
+      ((2 : ℚ) * 8001 ≤ 65536) ∧ ((1 : ℚ) ≤ 65536) ∧
+      ((1 / 137438953472 : ℚ) + 1 ≤ 2) := by
+    norm_num [Format.mantissaBits, Format.minExponent]
+  have h2 :
+      ((1 / 137438953472 : ℚ) * 8001 + (8 * (1 / 137438953472) + 1 / 34359738368) +
+        1 / 137438953472 + 8000 ≤ 8001) ∧
+      ((8 : ℚ) * (1 / 137438953472) + 1 / 34359738368 + 1 / 137438953472 + 8000 ≤ 8001) ∧
+      ((8001 : ℚ) + 8001 ≤ 65536) ∧
+      ((1 / 137438953472 : ℚ) +
+        ((1 / 137438953472 * 8001 + (8 * (1 / 137438953472) + 1 / 34359738368) +
+            1 / 137438953472) +
+          (8 * (1 / 137438953472) + 1 / 34359738368 + 1 / 137438953472)) ≤ 1 / 16777216) ∧
+      ((1 / 16777216 : ℚ) + 8000 ≤ 8192) ∧
+      ((0 : ℚ) ≤ 8796093 * (2 : ℚ) ^ (-43 : Int)) ∧
+      (8796093 * (2 : ℚ) ^ (-43 : Int) ≤ 1 / 524288) ∧
+      ((8000 : ℚ) + 1 / 524288 ≤ 8192) ∧
+      ((1 : ℚ) * 8388608 * (2 : ℚ) ^ (-23 : Int) = 1) ∧
+      ((0 : ℚ) ≤ 1 / 524288) ∧ ((0 : ℚ) ≤ 1 / 2048) ∧
+      ((0 : ℚ) ≤ 8000) ∧ ((0 : ℚ) ≤ (1 / 2048 : ℚ) + 8192) := by
+    norm_num
+  exact ⟨h1.1, h1.2.1, h1.2.2.1, h1.2.2.2.1, h1.2.2.2.2.1, h1.2.2.2.2.2.1,
+    h1.2.2.2.2.2.2.1, h1.2.2.2.2.2.2.2.1, h1.2.2.2.2.2.2.2.2.1, h1.2.2.2.2.2.2.2.2.2.1,
+    h1.2.2.2.2.2.2.2.2.2.2.1, h1.2.2.2.2.2.2.2.2.2.2.2.1, h1.2.2.2.2.2.2.2.2.2.2.2.2.1,
+    h1.2.2.2.2.2.2.2.2.2.2.2.2.2.1, h1.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
+    h1.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, h1.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
+    h1.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, h1.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
+    h1.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, h1.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
+    h1.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
+    h1.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
+    h1.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
+    h1.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
+    h1.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2,
+    h2.1, h2.2.1, h2.2.2.1, h2.2.2.2.1, h2.2.2.2.2.1, h2.2.2.2.2.2.1,
+    h2.2.2.2.2.2.2.1, h2.2.2.2.2.2.2.2.1, h2.2.2.2.2.2.2.2.2.1, h2.2.2.2.2.2.2.2.2.2.1,
+    h2.2.2.2.2.2.2.2.2.2.2.1, h2.2.2.2.2.2.2.2.2.2.2.2.1, h2.2.2.2.2.2.2.2.2.2.2.2.2⟩
+
 theorem binary32_rounded_sub_wide (left right : Binary32) (hl : left.Finite) (hr : right.Finite)
     (bound : |numerical32 left - numerical32 right| ≤ 8589934592) :
     (left.sub right).Finite ∧
@@ -25,19 +142,13 @@ theorem binary32_rounded_sub_wide (left right : Binary32) (hl : left.Finite) (hr
   have operation := model_sub_dyadic_local Format.binary32 (decoded32 left) (decoded32 right)
     ln rn 33 bound
   have error : |unpackedValue (UnpackedFloat.sub Format.binary32
-      (decoded32 left) (decoded32 right)) - (numerical32 left - numerical32 right)| ≤ 512 := by
-    apply le_trans operation.2
-    norm_num [Format.mantissaBits, Format.minExponent]
+      (decoded32 left) (decoded32 right)) - (numerical32 left - numerical32 right)| ≤ 512 :=
+    operation.2.trans pmC.sub_wide_rad
   have fits : ModelFits Format.binary32
       (UnpackedFloat.sub Format.binary32 (decoded32 left) (decoded32 right)) := by
     apply model_fits_of_value_bound Format.binary32 _
       (model_normalized_finite _ _ operation.1) 34 (by decide)
-    have triangle := abs_add_le
-      (unpackedValue (UnpackedFloat.sub Format.binary32 (decoded32 left) (decoded32 right)) -
-        (numerical32 left - numerical32 right)) (numerical32 left - numerical32 right)
-    rw [sub_add_cancel] at triangle
-    norm_num
-    linarith
+    exact (le_trans (q_abs_le_of_sub error) (add_le_add_right bound 512)).trans pmC.sub_wide_lim.le
   have decoded : decoded32 (left.sub right) =
       UnpackedFloat.sub Format.binary32 (decoded32 left) (decoded32 right) := by
     change unpack Format.binary32 (pack Format.binary32
@@ -49,33 +160,33 @@ theorem binary32_rounded_sub_wide (left right : Binary32) (hl : left.Finite) (hr
   · apply (model_decoded32_finite _).mp
     rw [decoded]
     exact model_normalized_finite _ _ operation.1
-  · simpa only [numerical32, decoded, model_sub_add_neg, model_neg_value, ← sub_eq_add_neg] using
-      rounded_add (decoded32 left) (UnpackedFloat.neg (decoded32 right)) ln
-        (model_neg_normalized _ _ rn)
+  · have h := rounded_add (decoded32 left) (UnpackedFloat.neg (decoded32 right)) ln
+      (model_neg_normalized _ _ rn)
+    rw [← model_sub_add_neg, model_neg_value, ← sub_eq_add_neg] at h
+    change Rounded _ (unpackedValue (decoded32 (left.sub right)))
+    rw [decoded]
+    exact h
 
 theorem wide_limit (k : Nat) : (2 : ℚ) ^ ((16 : Int) + (k : Int)) = 65536 * (2 : ℚ) ^ k := by
-  rw [zpow_add₀ (by norm_num : (2 : ℚ) ≠ 0), zpow_natCast]
-  norm_num
+  rw [zpow_add₀ two_ne_zero, zpow_natCast, pmC.pow16]
 
 theorem wide_radius (k : Nat) :
     (2 : ℚ) ^ (max ((16 : Int) + (k : Int) + 1 - Format.binary64.mantissaBits)
       Format.binary64.minExponent) / 2 = 1 / 137438953472 * (2 : ℚ) ^ k := by
   have exponent : max ((16 : Int) + (k : Int) + 1 - Format.binary64.mantissaBits)
-      Format.binary64.minExponent = (k : Int) - 36 := by
+      Format.binary64.minExponent = (-36 : Int) + (k : Int) := by
     have mantissa : (Format.binary64.mantissaBits : Int) = 53 := by decide
     have least : Format.binary64.minExponent = -1074 := by decide
     rw [mantissa, least]
     omega
-  rw [exponent, zpow_sub₀ (by norm_num : (2 : ℚ) ≠ 0), zpow_natCast]
-  norm_num
-  ring
+  rw [exponent, zpow_add₀ two_ne_zero, zpow_natCast, mul_div_right_comm, pmC.pow_n36_div2]
 
 theorem wide_fits (value : UnpackedFloat) (exactValue : ℚ) (k : Nat) (small : k ≤ 20)
     (normal : ModelNormalized Format.binary64 value)
     (bound : |exactValue| ≤ 65536 * (2 : ℚ) ^ k)
     (error : |unpackedValue value - exactValue| ≤ 1 / 34359738368 * (2 : ℚ) ^ k) :
     ModelFits Format.binary64 value := by
-  have positive : (0 : ℚ) < (2 : ℚ) ^ k := pow_pos (by norm_num) k
+  have positive : (0 : ℚ) < (2 : ℚ) ^ k := pow_pos zero_lt_two k
   apply model_fits_of_value_bound Format.binary64 value
     (model_normalized_finite _ _ normal) ((17 : Int) + (k : Int))
   · have bias : (Format.binary64.exponentBias : Int) = 1023 := by decide
@@ -83,13 +194,10 @@ theorem wide_fits (value : UnpackedFloat) (exactValue : ℚ) (k : Nat) (small : 
     have width : Format.binary64.exponentBits = 11 := by decide
     rw [bias, fraction, width]
     omega
-  · have limit : (2 : ℚ) ^ ((17 : Int) + (k : Int)) = 131072 * (2 : ℚ) ^ k := by
-      rw [zpow_add₀ (by norm_num : (2 : ℚ) ≠ 0), zpow_natCast]
-      norm_num
-    rw [limit]
-    have triangle := abs_add_le (unpackedValue value - exactValue) exactValue
-    rw [sub_add_cancel] at triangle
-    linarith
+  · rw [zpow_add₀ two_ne_zero, zpow_natCast, pmC.pow17]
+    have h1 := (q_abs_le_of_sub error).trans (add_le_add_right bound _)
+    rw [← add_mul] at h1
+    exact h1.trans (mul_le_mul_of_nonneg_right pmC.wide_fits_c.le positive.le)
 
 theorem binary64_add_scaled (left right : Binary64) (k : Nat) (small : k ≤ 20)
     (leftFinite : left.Finite) (rightFinite : right.Finite)
@@ -97,27 +205,29 @@ theorem binary64_add_scaled (left right : Binary64) (k : Nat) (small : k ≤ 20)
     (left.add right).Finite ∧
       |numerical64 (left.add right) - (numerical64 left + numerical64 right)| ≤
         1 / 137438953472 * (2 : ℚ) ^ k := by
-  have positive : (0 : ℚ) < (2 : ℚ) ^ k := pow_pos (by norm_num) k
+  have positive : (0 : ℚ) < (2 : ℚ) ^ k := pow_pos zero_lt_two k
   have leftNormal := (model_unpack_format Format.binary64 (by decide) left.bits.toBitVec
     ((model_decoded64_finite left).mpr leftFinite)).1
   have rightNormal := (model_unpack_format Format.binary64 (by decide) right.bits.toBitVec
     ((model_decoded64_finite right).mpr rightFinite)).1
   have localProof := model_add_dyadic_local Format.binary64 (decoded64 left) (decoded64 right)
-    leftNormal rightNormal ((16 : Int) + (k : Int))
-    (by rw [wide_limit]; simpa only [numerical64] using bound)
+    leftNormal rightNormal ((16 : Int) + (k : Int)) (by rw [wide_limit]; exact bound)
   have error : |unpackedValue (UnpackedFloat.add Format.binary64 (decoded64 left)
       (decoded64 right)) - (numerical64 left + numerical64 right)| ≤
       1 / 137438953472 * (2 : ℚ) ^ k := by
     have result := localProof.2
     rw [wide_radius] at result
-    simpa only [numerical64] using result
-  have fits := wide_fits _ _ k small localProof.1 bound (by linarith)
+    exact result
+  have fits := wide_fits _ _ k small localProof.1 bound
+    (error.trans (mul_le_mul_of_nonneg_right pmC.rad_le_div positive.le))
   have exactDecoded := model_add64_decoded left right leftFinite rightFinite localProof.1 fits
-  constructor
+  refine ⟨?_, ?_⟩
   · apply (model_decoded64_finite _).mp
     rw [exactDecoded]
     exact model_normalized_finite _ _ localProof.1
-  · simpa only [numerical64, exactDecoded] using error
+  · change |unpackedValue (decoded64 (left.add right)) - _| ≤ _
+    rw [exactDecoded]
+    exact error
 
 theorem binary64_mul_scaled (left right : Binary64) (k : Nat) (small : k ≤ 20)
     (leftFinite : left.Finite) (rightFinite : right.Finite)
@@ -125,27 +235,29 @@ theorem binary64_mul_scaled (left right : Binary64) (k : Nat) (small : k ≤ 20)
     (left.mul right).Finite ∧
       |numerical64 (left.mul right) - numerical64 left * numerical64 right| ≤
         1 / 137438953472 * (2 : ℚ) ^ k := by
-  have positive : (0 : ℚ) < (2 : ℚ) ^ k := pow_pos (by norm_num) k
+  have positive : (0 : ℚ) < (2 : ℚ) ^ k := pow_pos zero_lt_two k
   have leftNormal := (model_unpack_format Format.binary64 (by decide) left.bits.toBitVec
     ((model_decoded64_finite left).mpr leftFinite)).1
   have rightNormal := (model_unpack_format Format.binary64 (by decide) right.bits.toBitVec
     ((model_decoded64_finite right).mpr rightFinite)).1
   have localProof := model_mul_dyadic_local Format.binary64 (decoded64 left) (decoded64 right)
-    leftNormal rightNormal ((16 : Int) + (k : Int))
-    (by rw [wide_limit]; simpa only [numerical64] using bound)
+    leftNormal rightNormal ((16 : Int) + (k : Int)) (by rw [wide_limit]; exact bound)
   have error : |unpackedValue (UnpackedFloat.mul Format.binary64 (decoded64 left)
       (decoded64 right)) - numerical64 left * numerical64 right| ≤
       1 / 137438953472 * (2 : ℚ) ^ k := by
     have result := localProof.2
     rw [wide_radius] at result
-    simpa only [numerical64] using result
-  have fits := wide_fits _ _ k small localProof.1 bound (by linarith)
+    exact result
+  have fits := wide_fits _ _ k small localProof.1 bound
+    (error.trans (mul_le_mul_of_nonneg_right pmC.rad_le_div positive.le))
   have exactDecoded := model_mul64_decoded left right leftFinite rightFinite localProof.1 fits
-  constructor
+  refine ⟨?_, ?_⟩
   · apply (model_decoded64_finite _).mp
     rw [exactDecoded]
     exact model_normalized_finite _ _ localProof.1
-  · simpa only [numerical64, exactDecoded] using error
+  · change |unpackedValue (decoded64 (left.mul right)) - _| ≤ _
+    rw [exactDecoded]
+    exact error
 
 theorem binary64_div_scaled (left right : Binary64) (k : Nat) (small : k ≤ 20)
     (leftFinite : left.Finite) (rightFinite : right.Finite) (nonzero : numerical64 right ≠ 0)
@@ -158,25 +270,32 @@ theorem binary64_div_scaled (left right : Binary64) (k : Nat) (small : k ≤ 20)
   have rightNormal := (model_unpack_format Format.binary64 (by decide) right.bits.toBitVec
     ((model_decoded64_finite right).mpr rightFinite)).1
   have localProof := model_div_dyadic_local Format.binary64 (decoded64 left) (decoded64 right)
-    leftNormal rightNormal nonzero ((16 : Int) + (k : Int))
-    (by rw [wide_limit]; simpa only [numerical64] using bound)
+    leftNormal rightNormal nonzero ((16 : Int) + (k : Int)) (by rw [wide_limit]; exact bound)
   have error : |unpackedValue (UnpackedFloat.div Format.binary64 (decoded64 left)
       (decoded64 right)) - numerical64 left / numerical64 right| ≤
       1 / 34359738368 * (2 : ℚ) ^ k := by
     have result := localProof.2
-    have radius := wide_radius k
     have scaled : 2 * (2 : ℚ) ^ (max ((16 : Int) + (k : Int) + 1 -
         Format.binary64.mantissaBits) Format.binary64.minExponent) =
-        1 / 34359738368 * (2 : ℚ) ^ k := by linarith
+        1 / 34359738368 * (2 : ℚ) ^ k := by
+      have h4 := congrArg (4 * ·) (wide_radius k)
+      rw [← mul_assoc, pmC.mul4_rad, show (4 : ℚ) * ((2 : ℚ) ^ (max ((16 : Int) + (k : Int) + 1 -
+          Format.binary64.mantissaBits) Format.binary64.minExponent) / 2) =
+          2 * (2 : ℚ) ^ (max ((16 : Int) + (k : Int) + 1 -
+            Format.binary64.mantissaBits) Format.binary64.minExponent) by
+        rw [← mul_div_assoc, mul_div_right_comm, show (4 : ℚ) / 2 = 2 by norm_num]] at h4
+      exact h4
     rw [scaled] at result
-    simpa only [numerical64] using result
+    exact result
   have fits := wide_fits _ _ k small localProof.1 bound error
   have exactDecoded := model_div64_decoded left right leftFinite rightFinite localProof.1 fits
-  constructor
+  refine ⟨?_, ?_⟩
   · apply (model_decoded64_finite _).mp
     rw [exactDecoded]
     exact model_normalized_finite _ _ localProof.1
-  · simpa only [numerical64, exactDecoded] using error
+  · change |unpackedValue (decoded64 (left.div right)) - _| ≤ _
+    rw [exactDecoded]
+    exact error
 
 theorem binary32_sub_scaled (left right : Binary32) (k : Nat) (small : k ≤ 20)
     (leftFinite : left.Finite) (rightFinite : right.Finite)
@@ -185,47 +304,38 @@ theorem binary32_sub_scaled (left right : Binary32) (k : Nat) (small : k ≤ 20)
       Rounded (numerical32 left - numerical32 right) (numerical32 (left.sub right)) ∧
       |numerical32 (left.sub right) - (numerical32 left - numerical32 right)| ≤
         1 / 2048 * (2 : ℚ) ^ k := by
-  have positive : (0 : ℚ) < (2 : ℚ) ^ k := pow_pos (by norm_num) k
   have top : (2 : ℚ) ^ k ≤ 1048576 := by
-    have bound : (2 : ℚ) ^ k ≤ (2 : ℚ) ^ 20 := pow_le_pow_right₀ (by norm_num) small
-    norm_num at bound
-    exact bound
-  have rounded := binary32_rounded_sub_wide left right leftFinite rightFinite (by linarith)
+    have h : (2 : ℚ) ^ k ≤ (2 : ℚ) ^ 20 := pow_le_pow_right₀ one_le_two small
+    rwa [pmC.pow20] at h
+  have rounded := binary32_rounded_sub_wide left right leftFinite rightFinite
+    (bound.trans (by rw [← pmC.sub_scaled_top]; exact mul_le_mul_of_nonneg_left top (by norm_num)))
   have ln := (model_unpack_format Format.binary32 (by decide) left.bits.toBitVec
     ((model_decoded32_finite left).mpr leftFinite)).1
   have rn := (model_unpack_format Format.binary32 (by decide) right.bits.toBitVec
     ((model_decoded32_finite right).mpr rightFinite)).1
   have limit : (2 : ℚ) ^ ((13 : Int) + (k : Int)) = 8192 * (2 : ℚ) ^ k := by
-    rw [zpow_add₀ (by norm_num : (2 : ℚ) ≠ 0), zpow_natCast]
-    norm_num
+    rw [zpow_add₀ two_ne_zero, zpow_natCast, pmC.pow13]
   have operation := model_sub_dyadic_local Format.binary32 (decoded32 left) (decoded32 right)
-    ln rn ((13 : Int) + (k : Int)) (by rw [limit]; simpa only [numerical32] using bound)
+    ln rn ((13 : Int) + (k : Int)) (by rw [limit]; exact bound)
   have radius : (2 : ℚ) ^ (max ((13 : Int) + (k : Int) + 1 - Format.binary32.mantissaBits)
       Format.binary32.minExponent) / 2 = 1 / 2048 * (2 : ℚ) ^ k := by
     have exponent : max ((13 : Int) + (k : Int) + 1 - Format.binary32.mantissaBits)
-        Format.binary32.minExponent = (k : Int) - 10 := by
+        Format.binary32.minExponent = (-10 : Int) + (k : Int) := by
       have mantissa : (Format.binary32.mantissaBits : Int) = 24 := by decide
       have least : Format.binary32.minExponent = -149 := by decide
       rw [mantissa, least]
       omega
-    rw [exponent, zpow_sub₀ (by norm_num : (2 : ℚ) ≠ 0), zpow_natCast]
-    norm_num
-    ring
+    rw [exponent, zpow_add₀ two_ne_zero, zpow_natCast, mul_div_right_comm, pmC.pow_n10_div2]
   have error := operation.2
   rw [radius] at error
   have fits : ModelFits Format.binary32
       (UnpackedFloat.sub Format.binary32 (decoded32 left) (decoded32 right)) := by
     apply model_fits_of_value_bound Format.binary32 _
       (model_normalized_finite _ _ operation.1) 34 (by decide)
-    have triangle := abs_add_le
-      (unpackedValue (UnpackedFloat.sub Format.binary32 (decoded32 left) (decoded32 right)) -
-        (unpackedValue (decoded32 left) - unpackedValue (decoded32 right)))
-      (unpackedValue (decoded32 left) - unpackedValue (decoded32 right))
-    rw [sub_add_cancel] at triangle
-    have exact : |unpackedValue (decoded32 left) - unpackedValue (decoded32 right)| ≤
-        8192 * (2 : ℚ) ^ k := by simpa only [numerical32] using bound
-    norm_num
-    linarith
+    have h1 := (q_abs_le_of_sub error).trans (add_le_add_right bound _)
+    rw [← add_mul] at h1
+    exact (h1.trans (mul_le_mul_of_nonneg_left top pmC.sub_scaled_nn)).trans
+      pmC.sub_scaled_fits.le
   have decoded : decoded32 (left.sub right) =
       UnpackedFloat.sub Format.binary32 (decoded32 left) (decoded32 right) := by
     change unpack Format.binary32 (pack Format.binary32
@@ -234,7 +344,9 @@ theorem binary32_sub_scaled (left right : Binary32) (k : Nat) (small : k ≤ 20)
     rw [model_ofBits32_decoded left leftFinite, model_ofBits32_decoded right rightFinite]
     exact model_unpack_pack_normalized _ _ operation.1 fits
   refine ⟨rounded.1, rounded.2, ?_⟩
-  simpa only [numerical32, decoded] using error
+  change |unpackedValue (decoded32 (left.sub right)) - _| ≤ _
+  rw [decoded]
+  exact error
 
 theorem binary32_add_scaled (left right : Binary32) (k : Nat) (small : k ≤ 20)
     (leftFinite : left.Finite) (rightFinite : right.Finite)
@@ -243,16 +355,13 @@ theorem binary32_add_scaled (left right : Binary32) (k : Nat) (small : k ≤ 20)
       |numerical32 (left.add right) - (numerical32 left + numerical32 right)| ≤
         1 / 4096 * (2 : ℚ) ^ k := by
   have limit : (2 : ℚ) ^ ((13 : Int) + (k : Int)) = 8192 * (2 : ℚ) ^ k := by
-    rw [zpow_add₀ (by norm_num : (2 : ℚ) ≠ 0), zpow_natCast]
-    norm_num
+    rw [zpow_add₀ two_ne_zero, zpow_natCast, pmC.pow13]
   have sum := AcornVerif.CurrentPrediction.binary32_add_finite_strict_error left right
     leftFinite rightFinite ((13 : Int) + (k : Int)) (by omega) (by rw [limit]; exact bound)
   have radius : (2 : ℚ) ^ (max ((13 : Int) + (k : Int) - 24) (-149)) / 2 =
       1 / 4096 * (2 : ℚ) ^ k := by
-    have exponent : max ((13 : Int) + (k : Int) - 24) (-149) = (k : Int) - 11 := by omega
-    rw [exponent, zpow_sub₀ (by norm_num : (2 : ℚ) ≠ 0), zpow_natCast]
-    norm_num
-    ring
+    have exponent : max ((13 : Int) + (k : Int) - 24) (-149) = (-11 : Int) + (k : Int) := by omega
+    rw [exponent, zpow_add₀ two_ne_zero, zpow_natCast, mul_div_right_comm, pmC.pow_n11_div2]
   have error := sum.2
   rw [radius] at error
   exact ⟨sum.1, error⟩
@@ -270,7 +379,7 @@ theorem exponent_field (value : Binary64) (k : Nat) (finite : value.Finite)
   have exact : fieldUnits 52 ((1037 + k) * 2 ^ 52) = 2 ^ (1088 + k) := by
     unfold fieldUnits
     have quotient : (1037 + k) * 2 ^ 52 / 2 ^ 52 = 1037 + k :=
-      Nat.mul_div_cancel _ (by positivity)
+      Nat.mul_div_cancel _ (by decide)
     have remainder : (1037 + k) * 2 ^ 52 % 2 ^ 52 = 0 := Nat.mul_mod_left _ _
     simp only [quotient, remainder, Nat.add_zero]
     have nonzero : ¬ (1037 + k = 0) := by omega
@@ -282,18 +391,16 @@ theorem exponent_field (value : Binary64) (k : Nat) (finite : value.Finite)
   have size := numerical64_abs_units value finite
   have cast : ((2 ^ (1088 + k) : Nat) : ℚ) ≤ (fieldUnits 52 value.magnitude : ℚ) :=
     Nat.cast_le.mpr units
-  have positive : (0 : ℚ) < (2 : ℚ) ^ (-1074 : Int) := zpow_pos (by norm_num) _
+  have positive : (0 : ℚ) < (2 : ℚ) ^ (-1074 : Int) := zpow_pos zero_lt_two _
   have scaled := mul_le_mul_of_nonneg_right cast positive.le
   rw [← size] at scaled
   have power : ((2 ^ (1088 + k) : Nat) : ℚ) * (2 : ℚ) ^ (-1074 : Int) = 16384 * (2 : ℚ) ^ k := by
-    push_cast
-    rw [pow_add, mul_comm ((2 : ℚ) ^ 1088), mul_assoc, ← zpow_natCast (2 : ℚ) 1088,
-      ← zpow_add₀ (by norm_num : (2 : ℚ) ≠ 0)]
-    norm_num
-    ring
+    rw [Nat.cast_pow, Nat.cast_ofNat, pow_add, mul_comm ((2 : ℚ) ^ 1088), mul_assoc,
+      ← zpow_natCast (2 : ℚ) 1088, ← zpow_add₀ two_ne_zero,
+      show ((1088 : Nat) : Int) + -1074 = 14 by rfl, pmC.pow14, mul_comm]
   rw [power] at scaled
-  have growth : (0 : ℚ) < (2 : ℚ) ^ k := pow_pos (by norm_num) k
-  linarith
+  exact not_lt_of_ge (scaled.trans bound)
+    (mul_lt_mul_of_pos_right pmC.exp_lt (pow_pos zero_lt_two k))
 
 set_option exponentiation.threshold 1200 in
 theorem narrow_scaled (value : Binary64) (k : Nat) (small : k ≤ 20) (finite : value.Finite)
@@ -321,35 +428,31 @@ theorem narrow_scaled (value : Binary64) (k : Nat) (small : k ≤ 20) (finite : 
   have lower : (2 * (Conversion.magnitudeUnits64 value : ℚ)) ≤
       2 * (Conversion.magnitudeUnits32 (Conversion.narrow value) : ℚ) +
         (2 : ℚ) ^ (1064 + k) := by
-    have cast : ((2 * Conversion.magnitudeUnits64 value : Nat) : ℚ) ≤
-        ((2 * Conversion.magnitudeUnits32 (Conversion.narrow value) + 2 ^ (1064 + k) : Nat) :
-          ℚ) :=
-      Nat.cast_le.mpr (le_trans distance.1 (Nat.add_le_add_left unit _))
-    push_cast at cast
+    have cast := Nat.cast_le (α := ℚ).mpr (le_trans distance.1 (Nat.add_le_add_left unit _))
+    rw [Nat.cast_add, Nat.cast_mul, Nat.cast_mul, Nat.cast_pow, Nat.cast_ofNat] at cast
     exact cast
   have upper : (2 * (Conversion.magnitudeUnits32 (Conversion.narrow value) : ℚ)) ≤
       2 * (Conversion.magnitudeUnits64 value : ℚ) + (2 : ℚ) ^ (1064 + k) := by
-    have cast : ((2 * Conversion.magnitudeUnits32 (Conversion.narrow value) : Nat) : ℚ) ≤
-        ((2 * Conversion.magnitudeUnits64 value + 2 ^ (1064 + k) : Nat) : ℚ) :=
-      Nat.cast_le.mpr (le_trans distance.2 (Nat.add_le_add_left unit _))
-    push_cast at cast
+    have cast := Nat.cast_le (α := ℚ).mpr (le_trans distance.2 (Nat.add_le_add_left unit _))
+    rw [Nat.cast_add, Nat.cast_mul, Nat.cast_mul, Nat.cast_pow, Nat.cast_ofNat] at cast
     exact cast
   have scale : (2 : ℚ) ^ (1064 + k) * (2 : ℚ) ^ (-1074 : Int) = 1 / 1024 * (2 : ℚ) ^ k := by
     rw [pow_add, mul_comm ((2 : ℚ) ^ 1064), mul_assoc, ← zpow_natCast (2 : ℚ) 1064,
-      ← zpow_add₀ (by norm_num : (2 : ℚ) ≠ 0)]
-    norm_num
-    ring
-  have positive : (0 : ℚ) < (2 : ℚ) ^ (-1074 : Int) := zpow_pos (by norm_num) _
+      ← zpow_add₀ two_ne_zero, show ((1064 : Nat) : Int) + -1074 = -10 by rfl,
+      pmC.pow_n10, mul_comm]
+  have positive : (0 : ℚ) < (2 : ℚ) ^ (-1074 : Int) := zpow_pos zero_lt_two _
   have gap : |(Conversion.magnitudeUnits32 (Conversion.narrow value) : ℚ) -
       (Conversion.magnitudeUnits64 value : ℚ)| * (2 : ℚ) ^ (-1074 : Int) ≤
       1 / 2048 * (2 : ℚ) ^ k := by
     have close : |(Conversion.magnitudeUnits32 (Conversion.narrow value) : ℚ) -
-        (Conversion.magnitudeUnits64 value : ℚ)| ≤ (2 : ℚ) ^ (1064 + k) / 2 :=
-      abs_le.mpr ⟨by linarith, by linarith⟩
-    calc
-      _ ≤ (2 : ℚ) ^ (1064 + k) / 2 * (2 : ℚ) ^ (-1074 : Int) :=
-        mul_le_mul_of_nonneg_right close positive.le
-      _ = 1 / 2048 * (2 : ℚ) ^ k := by rw [div_mul_eq_mul_div, scale]; ring
+        (Conversion.magnitudeUnits64 value : ℚ)| ≤ (2 : ℚ) ^ (1064 + k) / 2 := by
+      refine abs_le.mpr ⟨?_, ?_⟩
+      · rw [← neg_div, div_le_iff₀ zero_lt_two, mul_comm _ (2 : ℚ), mul_sub, neg_le_sub_iff_le_add]
+        exact lower
+      · rw [le_div_iff₀ zero_lt_two, mul_comm _ (2 : ℚ), mul_sub, sub_le_iff_le_add']
+        exact upper
+    have h1 := mul_le_mul_of_nonneg_right close positive.le
+    rwa [div_mul_eq_mul_div, scale, mul_div_right_comm, pmC.div2_1024] at h1
   have factor : signCoefficient (Sign.ofBitVec (unpackSign (spec := Format.binary64)
         value.bits.toBitVec)) *
         (Conversion.magnitudeUnits32 (Conversion.narrow value) : ℚ) * (2 : ℚ) ^ (-1074 : Int) -
@@ -359,12 +462,14 @@ theorem narrow_scaled (value : Binary64) (k : Nat) (small : k ≤ 20) (finite : 
       signCoefficient (Sign.ofBitVec (unpackSign (spec := Format.binary64)
         value.bits.toBitVec)) *
         (((Conversion.magnitudeUnits32 (Conversion.narrow value) : ℚ) -
-          (Conversion.magnitudeUnits64 value : ℚ)) * (2 : ℚ) ^ (-1074 : Int)) := by ring
+          (Conversion.magnitudeUnits64 value : ℚ)) * (2 : ℚ) ^ (-1074 : Int)) := by
+    rw [mul_assoc, mul_assoc, ← mul_sub, ← sub_mul]
   rw [factor, abs_mul, abs_mul, abs_of_pos positive]
   have unitSign : |signCoefficient (Sign.ofBitVec (unpackSign (spec := Format.binary64)
       value.bits.toBitVec))| = 1 := by
-    cases Sign.ofBitVec (unpackSign (spec := Format.binary64) value.bits.toBitVec) <;>
-      simp [signCoefficient]
+    cases Sign.ofBitVec (unpackSign (spec := Format.binary64) value.bits.toBitVec)
+    · rw [signCoefficient, abs_neg, abs_one]
+    · exact abs_one
   rw [unitSign, one_mul]
   exact gap
 
@@ -372,16 +477,16 @@ theorem fold_choice_member {α : Type} (choose : α → α → α)
     (either : ∀ kept item, choose kept item = kept ∨ choose kept item = item)
     (items : List α) (first : α) : items.foldl choose first ∈ first :: items := by
   induction items generalizing first with
-  | nil => simp
+  | nil => exact List.mem_cons_self
   | cons head tail ih =>
     have inner := ih (choose first head)
     simp only [List.foldl_cons]
     rcases List.mem_cons.mp inner with same | later
     · rcases either first head with kept | taken
       · rw [same, kept]
-        simp
+        exact List.mem_cons_self
       · rw [same, taken]
-        simp
+        exact List.mem_cons_of_mem _ List.mem_cons_self
     · exact List.mem_cons_of_mem _ (List.mem_cons_of_mem _ later)
 
 theorem fold_best_dominates (words : List Binary32) (first : Binary32)
@@ -391,13 +496,12 @@ theorem fold_best_dominates (words : List Binary32) (first : Binary32)
   induction words generalizing first with
   | nil =>
     intro word member
-    have same : word = first := by simpa using member
-    subst same
-    exact le_refl _
+    rw [List.mem_singleton.mp member]
+    exact le_rfl
   | cons head tail ih =>
     intro word member
-    have firstFinite := finite first (by simp)
-    have headFinite := finite head (by simp)
+    have firstFinite := finite first List.mem_cons_self
+    have headFinite := finite head (List.mem_cons_of_mem _ List.mem_cons_self)
     have compare := numerical32_less first head firstFinite headFinite
     have chosenFinite : (if first.less head then head else first).Finite := by
       split <;> assumption
@@ -407,23 +511,23 @@ theorem fold_best_dominates (words : List Binary32) (first : Binary32)
       rcases List.mem_cons.mp inside with same | later
       · rw [same]
         exact chosenFinite
-      · exact finite other (by simp [later])
+      · exact finite other (List.mem_cons_of_mem _ (List.mem_cons_of_mem _ later))
     have tailBound := ih (if first.less head then head else first) rest
-    have chosenBound := tailBound (if first.less head then head else first) (by simp)
+    have chosenBound := tailBound (if first.less head then head else first) List.mem_cons_self
     have firstLe : numerical32 first ≤
         numerical32 (if first.less head then head else first) := by
       split
       · rename_i less
         rw [compare] at less
         exact le_of_lt (of_decide_eq_true less)
-      · exact le_refl _
+      · exact le_rfl
     have headLe : numerical32 head ≤
         numerical32 (if first.less head then head else first) := by
       split
-      · exact le_refl _
+      · exact le_rfl
       · rename_i notLess
         rw [compare] at notLess
-        exact not_lt.mp (by simpa using notLess)
+        exact not_lt.mp (of_decide_eq_false (Bool.eq_false_iff.mpr notLess))
     simp only [List.foldl_cons]
     rcases List.mem_cons.mp member with same | later
     · rw [same]
@@ -444,17 +548,18 @@ theorem snapshot_words (snapshot : PolicySnapshot count) :
   have head := List.drop_eq_getElem_cons positive
   rw [List.drop_zero] at head
   rw [head]
-  simp [firstAction, vector_get]
+  exact congrArg (· :: _) (by rw [vector_get]; rfl)
 
 theorem snapshot_member (snapshot : PolicySnapshot count) (word : Binary32) :
     word ∈ snapshot.values.toList ↔ ∃ action, word = snapshot.values.get action := by
   constructor
   · intro inside
     obtain ⟨index, bound, same⟩ := List.mem_iff_getElem.mp inside
-    have small : index < count.word.toNat := by simpa using bound
-    exact ⟨⟨index, small⟩, by simp [vector_get, ← same]⟩
+    rw [Vector.length_toList] at bound
+    exact ⟨⟨index, bound⟩, by rw [vector_get, ← same, Vector.getElem_toList]⟩
   · rintro ⟨action, rfl⟩
-    exact List.mem_iff_getElem.mpr ⟨action.val, by simp, by simp [vector_get]⟩
+    exact List.mem_iff_getElem.mpr ⟨action.val, by rw [Vector.length_toList]; exact action.isLt,
+      by rw [vector_get, Vector.getElem_toList]⟩
 
 theorem best_spec (snapshot : PolicySnapshot count)
     (finite : ∀ action, (snapshot.values.get action).Finite) :
@@ -517,13 +622,8 @@ theorem saturate_hull (value lower upper : Binary32) (lowerFinite : lower.Finite
         omega
       have low := (numerical32_order lower value lowerFinite finite).mpr keys.1
       have high := (numerical32_order value upper finite upperFinite).mpr keys.2
-      refine ⟨finite, abs_le.mpr ⟨?_, ?_⟩⟩
-      · have := neg_abs_le (numerical32 lower)
-        have := le_max_left |numerical32 lower| |numerical32 upper|
-        linarith
-      · have := le_abs_self (numerical32 upper)
-        have := le_max_right |numerical32 lower| |numerical32 upper|
-        linarith
+      exact ⟨finite, abs_le.mpr ⟨(neg_le_neg (le_max_left _ _)).trans ((neg_abs_le _).trans low),
+        (high.trans (le_abs_self _)).trans (le_max_right _ _)⟩⟩
 
 theorem expected_bound (snapshot : PolicySnapshot count) (radius : ℚ)
     (bounded : ∀ action, (snapshot.values.get action).Finite ∧
@@ -560,13 +660,12 @@ theorem fold_least_dominated (words : List Binary32) (first : Binary32)
   induction words generalizing first with
   | nil =>
     intro word member
-    have same : word = first := by simpa using member
-    subst same
-    exact le_refl _
+    rw [List.mem_singleton.mp member]
+    exact le_rfl
   | cons head tail ih =>
     intro word member
-    have firstFinite := finite first (by simp)
-    have headFinite := finite head (by simp)
+    have firstFinite := finite first List.mem_cons_self
+    have headFinite := finite head (List.mem_cons_of_mem _ List.mem_cons_self)
     have compare := numerical32_less head first headFinite firstFinite
     have chosenFinite : (if head.less first then head else first).Finite := by
       split <;> assumption
@@ -576,23 +675,23 @@ theorem fold_least_dominated (words : List Binary32) (first : Binary32)
       rcases List.mem_cons.mp inside with same | later
       · rw [same]
         exact chosenFinite
-      · exact finite other (by simp [later])
+      · exact finite other (List.mem_cons_of_mem _ (List.mem_cons_of_mem _ later))
     have tailBound := ih (if head.less first then head else first) rest
-    have chosenBound := tailBound (if head.less first then head else first) (by simp)
+    have chosenBound := tailBound (if head.less first then head else first) List.mem_cons_self
     have firstLe : numerical32 (if head.less first then head else first) ≤
         numerical32 first := by
       split
       · rename_i less
         rw [compare] at less
         exact le_of_lt (of_decide_eq_true less)
-      · exact le_refl _
+      · exact le_rfl
     have headLe : numerical32 (if head.less first then head else first) ≤
         numerical32 head := by
       split
-      · exact le_refl _
+      · exact le_rfl
       · rename_i notLess
         rw [compare] at notLess
-        exact not_lt.mp (by simpa using notLess)
+        exact not_lt.mp (of_decide_eq_false (Bool.eq_false_iff.mpr notLess))
     simp only [List.foldl_cons]
     rcases List.mem_cons.mp member with same | later
     · rw [same]
@@ -655,24 +754,19 @@ theorem saturate_numeric (value lower upper : Binary32) (finite : value.Finite)
 theorem clamp_closer (value lower upper point : ℚ) (above : lower ≤ point)
     (below : point ≤ upper) :
     |max (min value upper) lower - point| ≤ |value - point| := by
-  have positive := le_abs_self (value - point)
-  have negative := neg_abs_le (value - point)
-  have size := abs_nonneg (value - point)
   apply abs_le.mpr
-  constructor
+  refine ⟨?_, ?_⟩
   · rcases le_total value upper with inside | outside
     · rw [min_eq_left inside]
-      have floor := le_max_left value lower
-      linarith
+      exact (neg_abs_le _).trans (sub_le_sub_right (le_max_left value lower) point)
     · rw [min_eq_right outside]
-      have floor := le_max_left upper lower
-      linarith
+      exact (neg_nonpos.mpr (abs_nonneg _)).trans
+        ((sub_nonneg.mpr below).trans (sub_le_sub_right (le_max_left upper lower) point))
   · rcases le_total (min value upper) lower with small | large
     · rw [max_eq_right small]
-      linarith
+      exact (sub_nonpos.mpr above).trans (abs_nonneg _)
     · rw [max_eq_left large]
-      have cap := min_le_left value upper
-      linarith
+      exact (sub_le_sub_right (min_le_left value upper) point).trans (le_abs_self _)
 
 def wideRadius : ℚ := 1 / 137438953472
 
@@ -683,7 +777,8 @@ theorem product_error (first second firstExact secondExact firstError secondErro
     |first * second - firstExact * secondExact| ≤
       firstError * secondSize + firstSize * secondError := by
   have split : first * second - firstExact * secondExact =
-      (first - firstExact) * second + firstExact * (second - secondExact) := by ring
+      (first - firstExact) * second + firstExact * (second - secondExact) := by
+    rw [sub_mul, mul_sub, sub_add_sub_cancel]
   rw [split]
   have triangle := abs_add_le ((first - firstExact) * second)
     (firstExact * (second - secondExact))
@@ -692,19 +787,23 @@ theorem product_error (first second firstExact secondExact firstError secondErro
     mul_le_mul firstClose secondBound (abs_nonneg _) (le_trans (abs_nonneg _) firstClose)
   have right : |firstExact| * |second - secondExact| ≤ firstSize * secondError :=
     mul_le_mul firstBound secondClose (abs_nonneg _) (le_trans (abs_nonneg _) firstBound)
-  linarith
+  exact triangle.trans (add_le_add left right)
 
 theorem sum_between (words : List Binary32) (lower upper : ℚ)
     (each : ∀ word ∈ words, lower ≤ numerical32 word ∧ numerical32 word ≤ upper) :
     (words.length : ℚ) * lower ≤ (words.map numerical32).sum ∧
       (words.map numerical32).sum ≤ (words.length : ℚ) * upper := by
   induction words with
-  | nil => simp
+  | nil =>
+    rw [List.map_nil, List.sum_nil, List.length_nil, Nat.cast_zero, zero_mul, zero_mul]
+    exact ⟨le_rfl, le_rfl⟩
   | cons head rest ih =>
-    have first := each head (by simp)
+    have first := each head List.mem_cons_self
     have tail := ih fun word member => each word (List.mem_cons_of_mem _ member)
-    simp only [List.map_cons, List.sum_cons, List.length_cons, Nat.cast_add, Nat.cast_one]
-    constructor <;> linarith [tail.1, tail.2]
+    simp only [List.map_cons, List.sum_cons, List.length_cons, Nat.cast_add, Nat.cast_one, add_mul,
+      one_mul]
+    rw [add_comm ((rest.length : ℚ) * lower), add_comm ((rest.length : ℚ) * upper)]
+    exact ⟨add_le_add first.1 tail.1, add_le_add first.2 tail.2⟩
 
 theorem totals_spec (threshold : Binary32) (words : List Binary32) (k : Nat) (small : k ≤ 20)
     (bounded : ∀ word ∈ words, word.Finite ∧ |numerical32 word| ≤ 8000 * (2 : ℚ) ^ k) :
@@ -756,30 +855,36 @@ theorem totals_spec (threshold : Binary32) (words : List Binary32) (k : Nat) (sm
   | cons head rest ih =>
     intro all tied tiedCount terms allExact tiedExact few allFinite tiedFinite allClose tiedClose
       allSize tiedSize
-    have headBound := bounded head (by simp)
+    have headBound := bounded head List.mem_cons_self
     have wideFinite := Conversion.widen_finite head headBound.1
     have wideValue := numerical_widen_exact head headBound.1
-    have count : (terms : ℚ) ≤ 7 := by
-      have : terms ≤ 7 := by simp only [List.length_cons] at few; omega
-      exact_mod_cast this
+    have count : (terms : ℚ) ≤ 7 :=
+      Nat.cast_le.mpr (by simp only [List.length_cons] at few; omega : terms ≤ 7)
     have scaledCount : (2 : ℚ) ^ k * (terms : ℚ) ≤ (2 : ℚ) ^ k * 7 :=
       mul_le_mul_of_nonneg_left count scale.le
     have tiny : (terms : ℚ) * (wideRadius * (2 : ℚ) ^ k) ≤ (2 : ℚ) ^ k := by
       have product : (terms : ℚ) * (wideRadius * (2 : ℚ) ^ k) ≤
           7 * (wideRadius * (2 : ℚ) ^ k) :=
-        mul_le_mul_of_nonneg_right count
-          (mul_nonneg (by rw [radius]; positivity) scale.le)
-      rw [radius] at product ⊢
-      linarith only [product, scale]
+        mul_le_mul_of_nonneg_right count (mul_nonneg pmC.rad_nn scale.le)
+      rw [radius, ← mul_assoc (7 : ℚ)] at product
+      have h1 := mul_le_mul_of_nonneg_right pmC.seven_rad scale.le
+      rw [one_mul] at h1
+      exact product.trans h1
     have size (word : Binary64) (exact : ℚ) (close : |numerical64 word - exact| ≤
         (terms : ℚ) * (wideRadius * (2 : ℚ) ^ k))
         (bound : |exact| ≤ 8000 * ((2 : ℚ) ^ k * (terms : ℚ))) :
         |numerical64 word + numerical64 (Conversion.widen head)| ≤ 65536 * (2 : ℚ) ^ k := by
-      have triangle := abs_add_le (numerical64 word - exact) exact
-      rw [sub_add_cancel] at triangle
+      have hWord : |numerical64 word| ≤ (2 : ℚ) ^ k + 8000 * ((2 : ℚ) ^ k * 7) :=
+        (q_abs_le_of_sub close).trans (add_le_add tiny
+          (bound.trans (mul_le_mul_of_nonneg_left scaledCount pmC.scale_8000_nn)))
       have outer := abs_add_le (numerical64 word) (numerical64 (Conversion.widen head))
       rw [wideValue] at outer ⊢
-      linarith only [triangle, outer, close, tiny, bound, scaledCount, headBound.2, scale]
+      have h1 := outer.trans (add_le_add hWord headBound.2)
+      have hEq : (2 : ℚ) ^ k + 8000 * ((2 : ℚ) ^ k * 7) + 8000 * (2 : ℚ) ^ k =
+          (1 + 8000 * 7 + 8000) * (2 : ℚ) ^ k := by
+        rw [mul_comm ((2 : ℚ) ^ k) 7, ← mul_assoc, add_mul, add_mul, one_mul]
+      rw [hEq] at h1
+      exact h1.trans (mul_le_mul_of_nonneg_right pmC.tot_size scale.le)
     have step (word : Binary64) (exact : ℚ) (finite : word.Finite)
         (close : |numerical64 word - exact| ≤ (terms : ℚ) * (wideRadius * (2 : ℚ) ^ k))
         (bound : |exact| ≤ 8000 * ((2 : ℚ) ^ k * (terms : ℚ))) :
@@ -793,28 +898,27 @@ theorem totals_spec (threshold : Binary32) (words : List Binary32) (k : Nat) (sm
       rw [wideValue] at error
       have split : numerical64 (word.add (Conversion.widen head)) - (exact + numerical32 head) =
           (numerical64 (word.add (Conversion.widen head)) -
-            (numerical64 word + numerical32 head)) + (numerical64 word - exact) := by ring
-      have triangle := abs_add_le
-        (numerical64 (word.add (Conversion.widen head)) - (numerical64 word + numerical32 head))
-        (numerical64 word - exact)
-      have outer := abs_add_le exact (numerical32 head)
+            (numerical64 word + numerical32 head)) + (numerical64 word - exact) := by
+        rw [sub_add_eq_sub_sub, sub_add_eq_sub_sub, sub_add_eq_add_sub, sub_add_sub_cancel]
       refine ⟨sum.1, ?_, ?_⟩
-      · rw [split]
-        push_cast
-        rw [radius] at close ⊢
-        linarith only [triangle, error, close]
-      · push_cast
-        linarith only [outer, bound, headBound.2]
+      · rw [split, Nat.cast_add, Nat.cast_one, add_mul, one_mul, radius,
+          add_comm ((terms : ℚ) * _)]
+        rw [radius] at close
+        exact (abs_add_le _ _).trans (add_le_add error close)
+      · rw [Nat.cast_add, Nat.cast_one, mul_add, mul_one, mul_add,
+          mul_comm (8000 : ℚ) ((2 : ℚ) ^ k)]
+        rw [mul_comm ((2 : ℚ) ^ k) (8000 : ℚ)]
+        exact (abs_add_le _ _).trans (add_le_add bound headBound.2)
     have stay (word : Binary64) (exact : ℚ)
         (close : |numerical64 word - exact| ≤ (terms : ℚ) * (wideRadius * (2 : ℚ) ^ k))
         (bound : |exact| ≤ 8000 * ((2 : ℚ) ^ k * (terms : ℚ))) :
         |numerical64 word - exact| ≤ ((terms + 1 : Nat) : ℚ) * (wideRadius * (2 : ℚ) ^ k) ∧
           |exact| ≤ 8000 * ((2 : ℚ) ^ k * ((terms + 1 : Nat) : ℚ)) := by
-      push_cast
-      rw [radius] at close ⊢
-      constructor
-      · linarith only [close, scale]
-      · linarith only [bound, scale]
+      rw [Nat.cast_add, Nat.cast_one]
+      have hInc : (terms : ℚ) ≤ (terms : ℚ) + 1 := le_add_of_nonneg_right zero_le_one
+      exact ⟨close.trans (mul_le_mul_of_nonneg_right hInc (mul_nonneg pmC.rad_nn scale.le)),
+        bound.trans (mul_le_mul_of_nonneg_left
+          (mul_le_mul_of_nonneg_left hInc scale.le) pmC.scale_8000_nn)⟩
     have allStep := step all allExact allFinite allClose allSize
     have room : terms + 1 + rest.length ≤ 8 := by
       simp only [List.length_cons] at few
@@ -870,36 +974,31 @@ theorem quotient_spec (total denominator : Binary64) (count k : Nat) (sum mean :
       |numerical64 (total.div denominator) - mean| ≤
         8 * (wideRadius * (2 : ℚ) ^ k) + 1 / 34359738368 * (2 : ℚ) ^ k ∧
       |numerical64 (total.div denominator)| ≤ 8001 * (2 : ℚ) ^ k := by
-  have scale : (0 : ℚ) < (2 : ℚ) ^ k := pow_pos (zero_lt_two (α := ℚ)) k
+  have scale : (0 : ℚ) < (2 : ℚ) ^ k := pow_pos zero_lt_two k
   have radius : wideRadius = 1 / 137438953472 := rfl
-  have one : (1 : ℚ) ≤ (count : ℚ) := by exact_mod_cast positive
-  have countPositive : (0 : ℚ) < (count : ℚ) := by linarith only [one]
+  have one : (1 : ℚ) ≤ (count : ℚ) := Nat.one_le_cast.mpr positive
+  have countPositive : (0 : ℚ) < (count : ℚ) := lt_of_lt_of_le zero_lt_one one
   have near : |numerical64 total / (count : ℚ) - mean| ≤ 8 * (wideRadius * (2 : ℚ) ^ k) := by
     rw [exact, ← sub_div, abs_div, abs_of_pos countPositive]
     exact le_trans (div_le_self (abs_nonneg _) one) close
   rw [radius] at near close ⊢
-  have size : |numerical64 total / (count : ℚ)| ≤ 8000 * (2 : ℚ) ^ k + 1 / 2 * (2 : ℚ) ^ k := by
-    have triangle := abs_add_le (numerical64 total / (count : ℚ) - mean) mean
-    rw [sub_add_cancel] at triangle
-    linarith only [triangle, near, bound, scale]
+  have size : |numerical64 total / (count : ℚ)| ≤ 65536 * (2 : ℚ) ^ k := by
+    have h1 := (q_abs_le_of_sub near).trans (add_le_add_right bound _)
+    rw [← mul_assoc, ← add_mul] at h1
+    exact h1.trans (mul_le_mul_of_nonneg_right pmC.quot_size scale.le)
   have quotient := binary64_div_scaled total denominator k small totalFinite denominatorFinite
     (by rw [denominatorValue]; exact ne_of_gt countPositive)
-    (by rw [denominatorValue]; linarith only [size, scale])
+    (by rw [denominatorValue]; exact size)
   have error := quotient.2
   rw [denominatorValue] at error
-  have split : numerical64 (total.div denominator) - mean =
-      (numerical64 (total.div denominator) - numerical64 total / (count : ℚ)) +
-        (numerical64 total / (count : ℚ) - mean) := by ring
-  have triangle := abs_add_le
-    (numerical64 (total.div denominator) - numerical64 total / (count : ℚ))
-    (numerical64 total / (count : ℚ) - mean)
-  refine ⟨quotient.1, ?_, ?_⟩
-  · rw [split]
-    linarith only [triangle, error, near]
-  · have outer := abs_add_le (numerical64 (total.div denominator) - mean) mean
-    rw [sub_add_cancel] at outer
-    rw [split] at outer
-    linarith only [outer, triangle, error, near, bound, scale]
+  have hDiff : |numerical64 (total.div denominator) - mean| ≤
+      8 * (1 / 137438953472 * (2 : ℚ) ^ k) + 1 / 34359738368 * (2 : ℚ) ^ k := by
+    rw [add_comm]
+    exact (abs_sub_le _ (numerical64 total / (count : ℚ)) _).trans (add_le_add error near)
+  refine ⟨quotient.1, hDiff, ?_⟩
+  have h1 := (q_abs_le_of_sub hDiff).trans (add_le_add_right bound _)
+  rw [← mul_assoc (8 : ℚ), ← add_mul, ← add_mul] at h1
+  exact h1.trans (mul_le_mul_of_nonneg_right pmC.quot_bound scale.le)
 
 theorem small_word_finite (word : UInt64) (small : word.toNat < 2 ^ 53) :
     (Binary64.ofUInt64 word).Finite := by
@@ -920,17 +1019,20 @@ theorem scaled_product (factor mean : Binary64) (k : Nat) (small : k ≤ 20)
     (factor.mul mean).Finite ∧
       |numerical64 (factor.mul mean) - factorExact * meanExact| ≤
         factorError * (8001 * (2 : ℚ) ^ k) + meanError + 1 / 137438953472 * (2 : ℚ) ^ k := by
-  have scale : (0 : ℚ) < (2 : ℚ) ^ k := pow_pos (zero_lt_two (α := ℚ)) k
+  have scale : (0 : ℚ) < (2 : ℚ) ^ k := pow_pos zero_lt_two k
   have size : |numerical64 factor * numerical64 mean| ≤ 65536 * (2 : ℚ) ^ k := by
     rw [abs_mul]
-    have bound := mul_le_mul factorSize meanSize (abs_nonneg _) (by norm_num)
-    linarith only [bound, scale]
+    have bound := mul_le_mul factorSize meanSize (abs_nonneg _) zero_le_two
+    rw [← mul_assoc] at bound
+    exact bound.trans (mul_le_mul_of_nonneg_right pmC.scaled_prod_c scale.le)
   have product := binary64_mul_scaled factor mean k small factorFinite meanFinite size
   have exact := product_error (numerical64 factor) (numerical64 mean) factorExact meanExact
     factorError meanError (8001 * (2 : ℚ) ^ k) 1 factorClose meanClose meanSize exactSize
-  have triangle := abs_sub_le (numerical64 (factor.mul mean))
-    (numerical64 factor * numerical64 mean) (factorExact * meanExact)
-  exact ⟨product.1, by linarith only [triangle, exact, product.2]⟩
+  rw [one_mul] at exact
+  refine ⟨product.1, ?_⟩
+  rw [add_comm _ (1 / 137438953472 * (2 : ℚ) ^ k)]
+  exact (abs_sub_le _ (numerical64 factor * numerical64 mean) _).trans
+    (add_le_add product.2 exact)
 
 theorem combination_spec (eps all tied : Binary64) (tiedCount k : Nat)
     (actions : UInt64) (allSum tiedSum : ℚ) (small : k ≤ 20) (epsFinite : eps.Finite)
@@ -951,13 +1053,13 @@ theorem combination_spec (eps all tied : Binary64) (tiedCount k : Nat)
         ((1 - numerical64 eps) * (tiedSum / (tiedCount : ℚ)) +
           numerical64 eps * (allSum / (actions.toNat : ℚ)))| ≤
         1 / 16777216 * (2 : ℚ) ^ k := by
-  have scale : (0 : ℚ) < (2 : ℚ) ^ k := pow_pos (zero_lt_two (α := ℚ)) k
+  have scale : (0 : ℚ) < (2 : ℚ) ^ k := pow_pos zero_lt_two k
   have radius : wideRadius = 1 / 137438953472 := rfl
-  set cWord := (Binary64.ofUInt64 1).sub eps
-  set tWord := tied.div (Binary64.ofUInt64 tiedCount.toUInt64)
-  set aWord := all.div (Binary64.ofUInt64 actions)
-  set p1 := cWord.mul tWord
-  set p2 := eps.mul aWord
+  let cWord := (Binary64.ofUInt64 1).sub eps
+  let tWord := tied.div (Binary64.ofUInt64 tiedCount.toUInt64)
+  let aWord := all.div (Binary64.ofUInt64 actions)
+  let p1 := cWord.mul tWord
+  let p2 := eps.mul aWord
   have tiedWord : numerical64 (Binary64.ofUInt64 tiedCount.toUInt64) = (tiedCount : ℚ) := by
     have value := numerical64_ofUInt64 tiedCount.toUInt64
       (by rw [word_value tiedCount tiedSmall]; omega)
@@ -975,18 +1077,22 @@ theorem combination_spec (eps all tied : Binary64) (tiedCount k : Nat)
     actionsPositive allClose rfl allMeanSize
   have oneFinite : (Binary64.ofUInt64 1).Finite := by decide
   have oneValue : numerical64 (Binary64.ofUInt64 1) = 1 := numerical64_ofUInt64 1 (by decide)
-  have complementExact : |1 - numerical64 eps| ≤ 1 :=
-    abs_le.mpr ⟨by linarith only [rate.2], by linarith only [rate.1]⟩
+  have complementExact : |1 - numerical64 eps| ≤ 1 := by
+    rw [abs_of_nonneg (sub_nonneg.mpr rate.2)]
+    exact sub_le_self 1 rate.1
   have complement := binary64_sub_finite_error (Binary64.ofUInt64 1) eps oneFinite epsFinite
-    (by rw [oneValue]; exact complementExact.trans (by norm_num))
+    (by rw [oneValue]; exact complementExact.trans pmC.comp_sub_bd)
   have complementError : |numerical64 cWord - (1 - numerical64 eps)| ≤ 1 / 137438953472 := by
-    simpa only [oneValue] using complement.2
-  have complementSize : |numerical64 cWord| ≤ 2 := by
-    have triangle := abs_add_le (numerical64 cWord - (1 - numerical64 eps)) (1 - numerical64 eps)
-    rw [sub_add_cancel] at triangle
-    linarith only [triangle, complementError, complementExact]
-  have rateExact : |numerical64 eps| ≤ 1 := abs_le.mpr ⟨by linarith only [rate.1], rate.2⟩
-  have rateSize : |numerical64 eps| ≤ 2 := by linarith only [rateExact]
+    have h := complement.2
+    rw [oneValue] at h
+    exact h
+  have complementSize : |numerical64 cWord| ≤ 2 :=
+    ((q_abs_le_of_sub complementError).trans (add_le_add_right complementExact _)).trans
+      pmC.comp_size_c
+  have rateExact : |numerical64 eps| ≤ 1 := by
+    rw [abs_of_nonneg rate.1]
+    exact rate.2
+  have rateSize : |numerical64 eps| ≤ 2 := rateExact.trans one_le_two
   have first := scaled_product cWord tWord k small (1 - numerical64 eps)
     (tiedSum / (tiedCount : ℚ)) (1 / 137438953472)
     (8 * (wideRadius * (2 : ℚ) ^ k) + 1 / 34359738368 * (2 : ℚ) ^ k) complement.1 tiedMean.1
@@ -996,55 +1102,55 @@ theorem combination_spec (eps all tied : Binary64) (tiedCount k : Nat)
     (8 * (wideRadius * (2 : ℚ) ^ k) + 1 / 34359738368 * (2 : ℚ) ^ k) epsFinite allMean.1
     (by rw [sub_self, abs_zero]) rateSize rateExact allMean.2.1 allMean.2.2
   have firstClose : |numerical64 p1 - (1 - numerical64 eps) * (tiedSum / (tiedCount : ℚ))| ≤
-      1 / 137438953472 * (8001 * (2 : ℚ) ^ k) +
-        (8 * (1 / 137438953472 * (2 : ℚ) ^ k) + 1 / 34359738368 * (2 : ℚ) ^ k) +
-        1 / 137438953472 * (2 : ℚ) ^ k := by
-    simpa only [radius] using first.2
+      (1 / 137438953472 * 8001 + (8 * (1 / 137438953472) + 1 / 34359738368) + 1 / 137438953472) *
+        (2 : ℚ) ^ k := by
+    have h := first.2
+    rw [radius, ← mul_assoc (1 / 137438953472 : ℚ) 8001, ← mul_assoc (8 : ℚ),
+      ← add_mul (8 * (1 / 137438953472 : ℚ)), ← add_mul, ← add_mul] at h
+    exact h
   have secondClose : |numerical64 p2 - numerical64 eps * (allSum / (actions.toNat : ℚ))| ≤
-      0 * (8001 * (2 : ℚ) ^ k) +
-        (8 * (1 / 137438953472 * (2 : ℚ) ^ k) + 1 / 34359738368 * (2 : ℚ) ^ k) +
-        1 / 137438953472 * (2 : ℚ) ^ k := by
-    simpa only [radius] using second.2
+      (8 * (1 / 137438953472) + 1 / 34359738368 + 1 / 137438953472) * (2 : ℚ) ^ k := by
+    have h := second.2
+    rw [radius, zero_mul, zero_add, ← mul_assoc (8 : ℚ),
+      ← add_mul (8 * (1 / 137438953472 : ℚ)), ← add_mul] at h
+    exact h
   have firstExactSize : |(1 - numerical64 eps) * (tiedSum / (tiedCount : ℚ))| ≤
       8000 * (2 : ℚ) ^ k := by
     rw [abs_mul]
-    have bound := mul_le_mul complementExact tiedMeanSize (abs_nonneg _) zero_le_one
-    linarith only [bound]
+    have h := mul_le_mul complementExact tiedMeanSize (abs_nonneg _) zero_le_one
+    rwa [one_mul] at h
   have secondExactSize : |numerical64 eps * (allSum / (actions.toNat : ℚ))| ≤
       8000 * (2 : ℚ) ^ k := by
     rw [abs_mul]
-    have bound := mul_le_mul rateExact allMeanSize (abs_nonneg _) zero_le_one
-    linarith only [bound]
+    have h := mul_le_mul rateExact allMeanSize (abs_nonneg _) zero_le_one
+    rwa [one_mul] at h
   have firstWord : |numerical64 p1| ≤ 8001 * (2 : ℚ) ^ k := by
-    have triangle := abs_add_le
-      (numerical64 p1 - (1 - numerical64 eps) * (tiedSum / (tiedCount : ℚ)))
-      ((1 - numerical64 eps) * (tiedSum / (tiedCount : ℚ)))
-    rw [sub_add_cancel] at triangle
-    linarith only [triangle, firstClose, firstExactSize, scale]
+    have h1 := (q_abs_le_of_sub firstClose).trans (add_le_add_right firstExactSize _)
+    rw [← add_mul] at h1
+    exact h1.trans (mul_le_mul_of_nonneg_right pmC.p1_err_c scale.le)
   have secondWord : |numerical64 p2| ≤ 8001 * (2 : ℚ) ^ k := by
-    have triangle := abs_add_le
-      (numerical64 p2 - numerical64 eps * (allSum / (actions.toNat : ℚ)))
-      (numerical64 eps * (allSum / (actions.toNat : ℚ)))
-    rw [sub_add_cancel] at triangle
-    linarith only [triangle, secondClose, secondExactSize, scale]
+    have h1 := (q_abs_le_of_sub secondClose).trans (add_le_add_right secondExactSize _)
+    rw [← add_mul] at h1
+    exact h1.trans (mul_le_mul_of_nonneg_right pmC.p2_err_c scale.le)
   have total := binary64_add_scaled p1 p2 k small first.1 second.1
-    (le_trans (abs_add_le _ _) (by linarith only [firstWord, secondWord, scale]))
+    ((abs_add_le _ _).trans ((add_le_add firstWord secondWord).trans (by
+      rw [← add_mul]
+      exact mul_le_mul_of_nonneg_right pmC.p12_sum_c scale.le)))
   refine ⟨total.1, ?_⟩
-  have split : numerical64 (p1.add p2) -
+  have hInner : |(numerical64 p1 + numerical64 p2) -
       ((1 - numerical64 eps) * (tiedSum / (tiedCount : ℚ)) +
-        numerical64 eps * (allSum / (actions.toNat : ℚ))) =
-      (numerical64 (p1.add p2) - (numerical64 p1 + numerical64 p2)) +
-      ((numerical64 p1 - (1 - numerical64 eps) * (tiedSum / (tiedCount : ℚ))) +
-        (numerical64 p2 - numerical64 eps * (allSum / (actions.toNat : ℚ)))) := by ring
-  rw [split]
-  have outer := abs_add_le
-    (numerical64 (p1.add p2) - (numerical64 p1 + numerical64 p2))
-    ((numerical64 p1 - (1 - numerical64 eps) * (tiedSum / (tiedCount : ℚ))) +
-      (numerical64 p2 - numerical64 eps * (allSum / (actions.toNat : ℚ))))
-  have inner := abs_add_le
-    (numerical64 p1 - (1 - numerical64 eps) * (tiedSum / (tiedCount : ℚ)))
-    (numerical64 p2 - numerical64 eps * (allSum / (actions.toNat : ℚ)))
-  linarith only [outer, inner, total.2, firstClose, secondClose, scale]
+        numerical64 eps * (allSum / (actions.toNat : ℚ)))| ≤
+      (1 / 137438953472 * 8001 + (8 * (1 / 137438953472) + 1 / 34359738368) + 1 / 137438953472) *
+        (2 : ℚ) ^ k +
+      (8 * (1 / 137438953472) + 1 / 34359738368 + 1 / 137438953472) * (2 : ℚ) ^ k := by
+    rw [add_sub_add_comm]
+    exact (abs_add_le _ _).trans (add_le_add firstClose secondClose)
+  have hDiff := (abs_sub_le (numerical64 (p1.add p2)) (numerical64 p1 + numerical64 p2)
+    ((1 - numerical64 eps) * (tiedSum / (tiedCount : ℚ)) +
+      numerical64 eps * (allSum / (actions.toNat : ℚ)))).trans
+    (add_le_add total.2 hInner)
+  rw [← add_mul, ← add_mul] at hDiff
+  exact hDiff.trans (mul_le_mul_of_nonneg_right pmC.comb_err_c scale.le)
 
 theorem meanWord_spec (lower upper : Binary32) (eps all tied : Binary64) (tiedCount k : Nat)
     (actions : UInt64) (allSum tiedSum : ℚ) (small : k ≤ 20) (lowerFinite : lower.Finite)
@@ -1064,39 +1170,35 @@ theorem meanWord_spec (lower upper : Binary32) (eps all tied : Binary64) (tiedCo
       |numerical32 (meanWord lower upper eps all tied tiedCount actions) -
         ((1 - numerical64 eps) * (tiedSum / (tiedCount : ℚ)) +
           numerical64 eps * (allSum / (actions.toNat : ℚ)))| ≤ meanRadius * (2 : ℚ) ^ k := by
-  have scale : (0 : ℚ) < (2 : ℚ) ^ k := pow_pos (zero_lt_two (α := ℚ)) k
-  set comb := (((Binary64.ofUInt64 1).sub eps).mul
+  have scale : (0 : ℚ) < (2 : ℚ) ^ k := pow_pos zero_lt_two k
+  let comb := (((Binary64.ofUInt64 1).sub eps).mul
     (tied.div (Binary64.ofUInt64 tiedCount.toUInt64))).add
       (eps.mul (all.div (Binary64.ofUInt64 actions)))
-  set exact := (1 - numerical64 eps) * (tiedSum / (tiedCount : ℚ)) +
+  let exact := (1 - numerical64 eps) * (tiedSum / (tiedCount : ℚ)) +
     numerical64 eps * (allSum / (actions.toNat : ℚ))
   have lowerBounds := abs_le.mp lowerSize
   have upperBounds := abs_le.mp upperSize
   have tiedMeanSize : |tiedSum / (tiedCount : ℚ)| ≤ 8000 * (2 : ℚ) ^ k :=
-    abs_le.mpr ⟨by linarith only [lowerBounds.1, tiedBetween.1],
-      by linarith only [upperBounds.2, tiedBetween.2]⟩
+    abs_le.mpr ⟨lowerBounds.1.trans tiedBetween.1, tiedBetween.2.trans upperBounds.2⟩
   have allMeanSize : |allSum / (actions.toNat : ℚ)| ≤ 8000 * (2 : ℚ) ^ k :=
-    abs_le.mpr ⟨by linarith only [lowerBounds.1, allBetween.1],
-      by linarith only [upperBounds.2, allBetween.2]⟩
+    abs_le.mpr ⟨lowerBounds.1.trans allBetween.1, allBetween.2.trans upperBounds.2⟩
   have combination := combination_spec eps all tied tiedCount k actions allSum tiedSum small
     epsFinite rate allFinite tiedFinite allClose tiedClose tiedPositive tiedSmall
     actionsPositive actionsSmall tiedMeanSize allMeanSize
   have between : numerical32 lower ≤ exact ∧ exact ≤ numerical32 upper := by
-    have complementNonnegative : 0 ≤ 1 - numerical64 eps := by linarith only [rate.2]
-    have low₁ := mul_le_mul_of_nonneg_left tiedBetween.1 complementNonnegative
-    have low₂ := mul_le_mul_of_nonneg_left allBetween.1 rate.1
-    have high₁ := mul_le_mul_of_nonneg_left tiedBetween.2 complementNonnegative
-    have high₂ := mul_le_mul_of_nonneg_left allBetween.2 rate.1
-    constructor
-    · linarith only [low₁, low₂]
-    · linarith only [high₁, high₂]
+    have complementNonnegative : 0 ≤ 1 - numerical64 eps := sub_nonneg.mpr rate.2
+    have hLo := add_le_add (mul_le_mul_of_nonneg_left tiedBetween.1 complementNonnegative)
+      (mul_le_mul_of_nonneg_left allBetween.1 rate.1)
+    have hHi := add_le_add (mul_le_mul_of_nonneg_left tiedBetween.2 complementNonnegative)
+      (mul_le_mul_of_nonneg_left allBetween.2 rate.1)
+    rw [← add_mul, sub_add_cancel, one_mul] at hLo hHi
+    exact ⟨hLo, hHi⟩
   have wideSize : |numerical64 comb| ≤ 8192 * (2 : ℚ) ^ k := by
-    have triangle := abs_add_le (numerical64 comb - exact) exact
-    rw [sub_add_cancel] at triangle
     have exactSize : |exact| ≤ 8000 * (2 : ℚ) ^ k :=
-      abs_le.mpr ⟨by linarith only [lowerBounds.1, between.1],
-        by linarith only [upperBounds.2, between.2]⟩
-    linarith only [triangle, combination.2, exactSize, scale]
+      abs_le.mpr ⟨lowerBounds.1.trans between.1, between.2.trans upperBounds.2⟩
+    have h1 := (q_abs_le_of_sub combination.2).trans (add_le_add_right exactSize _)
+    rw [← add_mul] at h1
+    exact h1.trans (mul_le_mul_of_nonneg_right pmC.mean_wide_c scale.le)
   have narrowed := narrow_scaled comb k small combination.1 wideSize
   have ordered : numerical32 lower ≤ numerical32 upper := le_trans between.1 between.2
   have value := saturate_numeric (Conversion.narrow comb) lower upper narrowed.1 lowerFinite
@@ -1107,9 +1209,10 @@ theorem meanWord_spec (lower upper : Binary32) (eps all tied : Binary64) (tiedCo
   unfold meanWord
   rw [value]
   refine le_trans closer ?_
-  have chain := abs_sub_le (numerical32 (Conversion.narrow comb)) (numerical64 comb) exact
   unfold meanRadius
-  linarith only [chain, narrowed.2, combination.2]
+  rw [add_mul]
+  exact (abs_sub_le (numerical32 (Conversion.narrow comb)) (numerical64 comb) exact).trans
+    (add_le_add narrowed.2 combination.2)
 
 def greedyMean (snapshot : PolicySnapshot count) : ℚ :=
   (1 - numerical32 snapshot.epsilon.value) * numerical32 snapshot.best +
@@ -1157,10 +1260,10 @@ theorem expected_sandwich (snapshot : PolicySnapshot count) (k : Nat) (small : k
       numerical32 snapshot.expected ≤ greedyMean snapshot + meanRadius * (2 : ℚ) ^ k := by
   have scale : (0 : ℚ) < (2 : ℚ) ^ k := pow_pos (zero_lt_two (α := ℚ)) k
   have large : (1 : ℚ) ≤ (2 : ℚ) ^ k := one_le_pow₀ (one_le_two (α := ℚ))
-  set loWord := snapshot.values.toList.foldl
+  let loWord := snapshot.values.toList.foldl
     (fun lo value : Binary32 => if value.less lo then value else lo)
     (snapshot.values.get (firstAction count))
-  set tiedList := snapshot.values.toList.filter fun word =>
+  let tiedList := snapshot.values.toList.filter fun word =>
     (snapshot.best.sub tieWindow).lessOrEqual word
   have wordsBounded : ∀ word ∈ snapshot.values.toList,
       word.Finite ∧ |numerical32 word| ≤ 8000 * (2 : ℚ) ^ k := by
@@ -1177,36 +1280,46 @@ theorem expected_sandwich (snapshot : PolicySnapshot count) (k : Nat) (small : k
   have tieFinite : tieWindow.Finite := by decide
   have tieValue : numerical32 tieWindow = 8796093 * (2 : ℚ) ^ (-43 : Int) := by
     change (1 : ℚ) * 8796093 * (2 : ℚ) ^ (-43 : Int) = _
-    ring
-  have tieLower : 0 ≤ numerical32 tieWindow := by rw [tieValue]; norm_num
-  have tieUpper : numerical32 tieWindow ≤ 1 / 524288 := by rw [tieValue]; norm_num
-  have bestBounds := abs_le.mp bestSize
+    rw [one_mul]
+  have tieLower : 0 ≤ numerical32 tieWindow := tieValue ▸ pmC.tie_nn
+  have tieUpper : numerical32 tieWindow ≤ 1 / 524288 := tieValue ▸ pmC.tie_le
   have difference : |numerical32 snapshot.best - numerical32 tieWindow| ≤
-      8192 * (2 : ℚ) ^ k := abs_le.mpr ⟨by linarith only [bestBounds.1, tieUpper, large],
-    by linarith only [bestBounds.2, tieLower, scale]⟩
+      8192 * (2 : ℚ) ^ k := by
+    have hTieAbs : |numerical32 tieWindow| ≤ 1 / 524288 * (2 : ℚ) ^ k := by
+      rw [abs_of_nonneg tieLower]
+      have h1 := mul_le_mul_of_nonneg_left large pmC.slack_nn
+      rw [mul_one] at h1
+      exact tieUpper.trans h1
+    have h1 := (abs_sub _ _).trans (add_le_add bestSize hTieAbs)
+    rw [← add_mul] at h1
+    exact h1.trans (mul_le_mul_of_nonneg_right pmC.diff_bd scale.le)
   have threshold := binary32_sub_scaled snapshot.best tieWindow k small bestFinite tieFinite
     difference
   have thresholdUpper : numerical32 (snapshot.best.sub tieWindow) ≤ numerical32 snapshot.best :=
-    Rounded.mono threshold.2.1 (binary32_rounded_exact _ bestFinite) (by linarith only [tieLower])
+    Rounded.mono threshold.2.1 (binary32_rounded_exact _ bestFinite) (sub_le_self _ tieLower)
   have thresholdLower : numerical32 snapshot.best - 1 / 524288 - 1 / 2048 * (2 : ℚ) ^ k ≤
-      numerical32 (snapshot.best.sub tieWindow) := by
-    linarith only [(abs_le.mp threshold.2.2).1, tieUpper]
+      numerical32 (snapshot.best.sub tieWindow) :=
+    (sub_le_sub_right (sub_le_sub_left tieUpper _) _).trans (q_le_of_abs_sub threshold.2.2)
   have zeroFinite : (Binary64.ofUInt64 0).Finite := by decide
   have zeroValue : numerical64 (Binary64.ofUInt64 0) = 0 := by
     have value := numerical64_ofUInt64 0 (by decide)
-    exact_mod_cast value
+    rw [show UInt64.toNat 0 = 0 from rfl, Nat.cast_zero] at value
+    exact value
+  have hZeroClose : |numerical64 (Binary64.ofUInt64 0) - 0| ≤
+      ((0 : Nat) : ℚ) * (wideRadius * (2 : ℚ) ^ k) := by
+    rw [zeroValue, sub_zero, abs_zero, Nat.cast_zero, zero_mul]
+  have hZeroSize : |(0 : ℚ)| ≤ 8000 * ((2 : ℚ) ^ k * ((0 : Nat) : ℚ)) := by
+    rw [abs_zero, Nat.cast_zero, mul_zero, mul_zero]
   have spec := totals_spec (snapshot.best.sub tieWindow) snapshot.values.toList k small
     wordsBounded (Binary64.ofUInt64 0) (Binary64.ofUInt64 0) 0 0 0 0 (by omega) zeroFinite
-    zeroFinite (by rw [zeroValue]; norm_num) (by rw [zeroValue]; norm_num) (by norm_num)
-    (by norm_num)
+    zeroFinite hZeroClose hZeroClose hZeroSize hZeroSize
   obtain ⟨allFinite, tiedFinite, allClose, tiedClose, tiedCount⟩ := spec
   rw [Nat.zero_add] at allClose tiedClose tiedCount
   rw [zero_add] at allClose tiedClose
   have fewWords : ((snapshot.values.toList.length : Nat) : ℚ) ≤ 8 := by
     rw [length]
-    exact_mod_cast few
-  have radius : (0 : ℚ) ≤ wideRadius * (2 : ℚ) ^ k :=
-    mul_nonneg (by unfold wideRadius; norm_num) scale.le
+    exact Nat.cast_le.mpr few
+  have radius : (0 : ℚ) ≤ wideRadius * (2 : ℚ) ^ k := mul_nonneg pmC.rad_nn scale.le
   have allNear := le_trans allClose (mul_le_mul_of_nonneg_right fewWords radius)
   have tiedNear := le_trans tiedClose (mul_le_mul_of_nonneg_right fewWords radius)
   have bestMember : snapshot.best ∈ snapshot.values.toList :=
@@ -1238,10 +1351,8 @@ theorem expected_sandwich (snapshot : PolicySnapshot count) (k : Nat) (small : k
     exact ⟨max_le range.1 (of_decide_eq_true above), range.2⟩
   have allSums := sum_between snapshot.values.toList _ _ wordRange
   have tiedSums := sum_between tiedList _ _ tiedRange
-  have actionsPositive : (0 : ℚ) < (count.word.toNat : ℚ) := by
-    exact_mod_cast count.positive
-  have tiedCast : (0 : ℚ) < (tiedList.length : ℚ) := by
-    exact_mod_cast tiedPositive
+  have actionsPositive : (0 : ℚ) < (count.word.toNat : ℚ) := Nat.cast_pos.mpr count.positive
+  have tiedCast : (0 : ℚ) < (tiedList.length : ℚ) := Nat.cast_pos.mpr tiedPositive
   rw [length] at allSums
   have allBetween : numerical32 (snapshot.values.get bottom) ≤
         (snapshot.values.toList.map numerical32).sum / (count.word.toNat : ℚ) ∧
@@ -1258,9 +1369,7 @@ theorem expected_sandwich (snapshot : PolicySnapshot count) (k : Nat) (small : k
       (div_le_iff₀ tiedCast).mpr (by rw [mul_comm]; exact tiedSums.2)⟩
   have rateBounds := CurrentModels.interval_numeric SwiftTd.exploreRange snapshot.epsilon
   have rateLower : numerical32 SwiftTd.exploreRange.lower = 0 := by decide
-  have rateUpper : numerical32 SwiftTd.exploreRange.upper = 1 := by
-    change (1 : ℚ) * 8388608 * (2 : ℚ) ^ (-23 : Int) = 1
-    norm_num
+  have rateUpper : numerical32 SwiftTd.exploreRange.upper = 1 := pmC.rate_one
   rw [rateLower, rateUpper] at rateBounds
   have rateFinite : snapshot.epsilon.value.Finite := snapshot.epsilon.legal.1
   have rateWide := numerical_widen_exact snapshot.epsilon.value rateFinite
@@ -1293,22 +1402,34 @@ theorem expected_sandwich (snapshot : PolicySnapshot count) (k : Nat) (small : k
     exact result
   have mean := key _ _ _ allFinite tiedFinite allNear tiedNear tiedCount
   rw [expected_eq]
-  have complement : 0 ≤ 1 - numerical32 snapshot.epsilon.value := by linarith only [rateBounds.2]
+  have complement : 0 ≤ 1 - numerical32 snapshot.epsilon.value := sub_nonneg.mpr rateBounds.2
   refine ⟨mean.1, ?_, ?_⟩
-  · have near := (abs_le.mp mean.2).1
-    have tiedLow := le_trans (le_max_right _ _) tiedBetween.1
+  · have near := q_le_of_abs_sub mean.2
+    have tiedLow := thresholdLower.trans ((le_max_right _ _).trans tiedBetween.1)
+    rw [sub_sub] at tiedLow
     have scaled := mul_le_mul_of_nonneg_left tiedLow complement
-    have slack := mul_le_mul_of_nonneg_left thresholdLower complement
-    have window : (0 : ℚ) ≤ 1 / 524288 + 1 / 2048 * (2 : ℚ) ^ k := by
-      linarith only [scale]
+    rw [mul_sub] at scaled
+    have window : (0 : ℚ) ≤ 1 / 524288 + 1 / 2048 * (2 : ℚ) ^ k :=
+      add_nonneg pmC.slack_nn (mul_nonneg pmC.inv2048_nn scale.le)
     have shrink : (1 - numerical32 snapshot.epsilon.value) *
-        (1 / 524288 + 1 / 2048 * (2 : ℚ) ^ k) ≤ 1 / 524288 + 1 / 2048 * (2 : ℚ) ^ k :=
-      mul_le_of_le_one_left window (by linarith only [rateBounds.1])
+        (1 / 524288 + 1 / 2048 * (2 : ℚ) ^ k) ≤ (1 / 524288 + 1 / 2048) * (2 : ℚ) ^ k := by
+      have h1 := mul_le_of_le_one_left window (sub_le_self 1 rateBounds.1)
+      have h2 := mul_le_mul_of_nonneg_left large pmC.slack_nn
+      rw [mul_one] at h2
+      rw [add_mul]
+      exact h1.trans (add_le_add_left h2 _)
+    have h1 := (sub_le_sub_left shrink _).trans scaled
+    have h2 := sub_le_sub_right
+      (add_le_add_left h1 (numerical32 snapshot.epsilon.value *
+        ((snapshot.values.toList.map numerical32).sum / (count.word.toNat : ℚ))))
+      (meanRadius * (2 : ℚ) ^ k)
+    have h3 := h2.trans near
     unfold greedyMean meanSlack
-    linarith only [near, scaled, slack, shrink, large]
-  · have near := (abs_le.mp mean.2).2
+    rw [add_mul, ← sub_sub]
+    rwa [sub_add_eq_add_sub] at h3
+  · have near := q_ge_of_abs_sub mean.2
     have scaled := mul_le_mul_of_nonneg_left tiedBetween.2 complement
     unfold greedyMean
-    linarith only [near, scaled]
+    exact near.trans (add_le_add_left (add_le_add_left scaled _) _)
 
 end AcornVerif.CurrentPolicyMean
