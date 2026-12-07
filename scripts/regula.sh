@@ -1,14 +1,17 @@
 #!/bin/bash
-# The Regula audit: Regula v0.17.3's proof verdict (single-process or sharded via REGULA_SHARD
+# The Regula audit: Regula v0.17.4's proof verdict (single-process or sharded via REGULA_SHARD
 # and REGULA_RECEIPT_OUT) on the package in lean/, by the route that the release publishes
 # (its README and specification/README.md at the tag, "What a pass means", "Sharded proof
 # verdict", and "The named configurations"). Its two commands run in order on one build, each
 # from the package's own directory with no option of Lake's and with REGULA_FULL and
 # REGULA_PROOF unset: `lake build --wfail`, then `lake lint`. `lake lint` reads the build,
 # replays the cone of the claim (or the requested s/K shard of declaration batches plus the
-# full inductive/Quot spine) in Lean's kernel into an empty environment and runs Regula's rules
-# under the profile of the package's `lintDriverArgs`. It exits 0 for a pass, 1 for a fail and
-# 2 for an incomplete run (RG2001), and its last line states the verdict.
+# full inductive/Quot spine) in Lean's kernel into an empty environment under finite replay
+# bounds (`replayMaxHeartbeats := 50000000`, `replayMaxRecDepth := 65536`, shared
+# `IO.CancelToken` sibling cancellation) and runs Regula's rules under the profile of the
+# package's `lintDriverArgs`. It exits 0 for a pass, 1 for a fail and 2 for an incomplete run
+# (RG2001, including kernel `deterministicTimeout` or `deepRecursion`), and its last line
+# states the verdict.
 #
 # In unsharded mode (REGULA_SHARD and REGULA_RECEIPT_OUT both unset), the audit passes only
 # when `lake lint` exits 0 and its last line is the exact proof verdict on lean/'s real path

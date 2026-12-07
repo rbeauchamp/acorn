@@ -1,0 +1,535 @@
+name: Cold Verify
+# Strictly read-only nightly and manually triggerable cold DIRTY=ALL verification
+# on refs/heads/main (issue #550).
+#
+# Purpose:
+#   Warm PR CI (verify.yml) and incremental Publish CI Packages restore
+#   acorn-main-base so everyday PRs stay fast, which can mask gradual cold
+#   Stage-2 build-time drift until a DIRTY=ALL PR hits scripts/verify.sh's
+#   unloosened 360-second SIGKILL ceiling. This workflow restores pinned
+#   external dependencies (acorn-mathlib-cone + regula-build + lean-intent-build)
+#   ONLY—never acorn-main-base (main_base_hit=0, verified 0 pre-existing Acorn
+#   .olean files)—and runs both unloosened 360-second scripts/verify.sh stages
+#   (build-executing and full ./scripts/verify.sh) on free 4-vCPU ubuntu-24.04
+#   runners. It publishes exact s1, s2, compute, headroom, and slowest Stage-2
+#   module timings to $GITHUB_STEP_SUMMARY, emits ::warning:: whenever cold
+#   Stage-2 exceeds 85% (305 s) of the 360 s ceiling, and fails hard if either
+#   stage fails or exceeds 360 s.
+#
+# Security invariants:
+#   - Triggers: nightly schedule + manual workflow_dispatch ONLY (never
+#     pull_request or pull_request_target).
+#   - Fails closed unless repository == rbeauchamp/acorn and ref == refs/heads/main.
+#   - Top-level permissions: {}; job-level permissions: { contents: read }.
+#   - Zero secrets, zero GHCR writes, zero actions/cache, zero artifacts.
+#   - All actions 40-hex SHA-pinned matching verify.yml with persist-credentials: false.
+#   - Zero weakening of scripts/verify.sh's 360-second hard SIGKILL deadlines.
+on:
+  schedule:
+    # 09:00 UTC (01:00 PST / 02:00 PDT), ahead of the 01:30 Solvency Audit.
+    - cron: '0 9 * * *'
+  workflow_dispatch: {}
+
+permissions: {}
+
+defaults:
+  run:
+    shell: bash
+
+concurrency:
+  group: cold-verify-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  # Pinned elan release for x86-64 Linux (matches verify.yml).
+  ELAN_VERSION: 4.2.4
+  ELAN_SHA256: 42b94d4244e8353142c456ec0e4ca6528fd898a6c604d4059f494e706e431f63
+  # Per-attempt stall timeout for `elan toolchain install`.
+  ELAN_INSTALL_TIMEOUT_SECONDS: 90
+
+jobs:
+  cold-verify:
+    permissions:
+      contents: read
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Validate repository, event, and main branch ref
+        id: commit
+        timeout-minutes: 1
+        env:
+          ACORN_EVENT_REPO: ${{ github.repository }}
+          ACORN_EVENT_REF: ${{ github.ref }}
+          ACORN_EVENT_NAME: ${{ github.event_name }}
+          ACORN_EVENT_SHA: ${{ github.sha }}
+        run: |
+          if [[ "$ACORN_EVENT_REPO" != 'rbeauchamp/acorn' ]]; then
+            echo "::error::Cold Verify refuses repository outside rbeauchamp/acorn: $ACORN_EVENT_REPO"
+            exit 1
+          fi
+          if [[ "$ACORN_EVENT_REF" != 'refs/heads/main' ]]; then
+            echo "::error::Cold Verify refuses non-main ref (fail-closed): $ACORN_EVENT_REF"
+            exit 1
+          fi
+          if [[ "$ACORN_EVENT_NAME" != 'schedule' && "$ACORN_EVENT_NAME" != 'workflow_dispatch' ]]; then
+            echo "::error::Cold Verify refuses unexpected event: $ACORN_EVENT_NAME"
+            exit 1
+          fi
+          if [[ ! "$ACORN_EVENT_SHA" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::Cold Verify received invalid 40-hex commit SHA: $ACORN_EVENT_SHA"
+            exit 1
+          fi
+          {
+            echo "sha=$ACORN_EVENT_SHA"
+            echo "event=$ACORN_EVENT_NAME"
+          } >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        timeout-minutes: 2
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          submodules: false
+          lfs: false
+          fetch-depth: 0
+
+      - name: Confirm checked-out main commit
+        timeout-minutes: 1
+        env:
+          ACORN_VERIFY_SHA: ${{ steps.commit.outputs.sha }}
+        run: |
+          test "$(git rev-parse HEAD)" = "$ACORN_VERIFY_SHA"
+
+      - name: Admit the runner image's system packages
+        timeout-minutes: 1
+        run: |
+          status=0
+          for package in libc6-dev gcc g++ make dpkg-dev curl git libgmp-dev openssl coreutils jq zstd; do
+            if [[ $(dpkg-query -W -f='${Status}' "$package" 2>/dev/null || true) == 'install ok installed' ]]; then
+              dpkg-query -W -f='${Package} ${Version}\n' "$package"
+            else
+              echo "::error::The runner image does not provide $package."
+              status=1
+            fi
+          done
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+          exit "$status"
+
+      - name: Provision pinned elan and external dependencies only (cold main_base_hit=0)
+        id: provision
+        timeout-minutes: 12
+        run: |
+          start_epoch=$(date +%s)
+          export PATH="$HOME/.elan/bin:$PATH"
+          prov_dir=$(mktemp -d)
+          elan_pid=''
+          restore_pid=''
+          nc_pid=''
+          sc_pid=''
+          # shellcheck disable=SC2317,SC2329
+          cleanup_provision() {
+            local pid
+            for pid in "$elan_pid" "$restore_pid" "$nc_pid" "$sc_pid"; do
+              [[ -n "$pid" ]] && kill -TERM "$pid" 2>/dev/null || true
+            done
+            for pid in "$elan_pid" "$restore_pid" "$nc_pid" "$sc_pid"; do
+              [[ -n "$pid" ]] && wait "$pid" 2>/dev/null || true
+            done
+            rm -rf "$prov_dir"
+          }
+          trap cleanup_provision EXIT
+          trap 'exit 130' INT
+          trap 'exit 143' TERM
+
+          ./scripts/tracked-files.sh admit-file --clean . \
+            lean/lean-toolchain scripts/ci-packages.sh lean/ci-packages.pin \
+            lean/no-comments.pin scripts/shellcheck.sh scripts/shellcheck.pin
+          for pkg in acorn-contracts-exec acorn-contracts-verif acorn-worlds acorn-primitives acorn-agent-v2; do
+            if [[ -d "packages/$pkg" && ! -L "packages/$pkg" ]]; then
+              ./scripts/tracked-files.sh admit-file --clean . \
+                "packages/$pkg/lakefile.toml" "packages/$pkg/lake-manifest.json" "packages/$pkg/lean-toolchain"
+            fi
+          done
+          ./scripts/tracked-files.sh admit-lake-dirs --clean --workspace lean .
+
+          toolchain=$(tr -d ' \t\r\n' < lean/lean-toolchain)
+          if [[ -z "$toolchain" ]]; then
+            echo '::error::lean/lean-toolchain is empty.'
+            exit 1
+          fi
+
+          mkdir -p lean/.lake/packages lean/.lake/build
+          for pkg in acorn-contracts-exec acorn-contracts-verif acorn-worlds acorn-primitives acorn-agent-v2; do
+            if [[ -d "packages/$pkg" && ! -L "packages/$pkg" ]]; then
+              mkdir -p "packages/$pkg/.lake/build"
+            fi
+          done
+
+          (
+            elan_cmd_pid=''
+            trap 'trap "" TERM INT; if [[ -n "$elan_cmd_pid" ]]; then kill -TERM "$elan_cmd_pid" 2>/dev/null || true; wait "$elan_cmd_pid" 2>/dev/null || true; fi; exit 143' TERM
+            trap 'trap "" TERM INT; if [[ -n "$elan_cmd_pid" ]]; then kill -TERM "$elan_cmd_pid" 2>/dev/null || true; wait "$elan_cmd_pid" 2>/dev/null || true; fi; exit 130' INT
+            archive="$prov_dir/elan.tar.gz"
+            curl --fail --silent --show-error --location --proto '=https' --tlsv1.2 \
+              --connect-timeout 10 --max-time 30 --retry 4 --retry-all-errors --retry-delay 2 --retry-max-time 60 \
+              --output "$archive" \
+              "https://github.com/leanprover/elan/releases/download/v$ELAN_VERSION/elan-x86_64-unknown-linux-gnu.tar.gz"
+            sha256sum --check --strict <<< "$ELAN_SHA256  $archive"
+            tar -xzf "$archive" -C "$prov_dir" elan-init
+            "$prov_dir/elan-init" -y --no-modify-path --default-toolchain none
+            version="$(elan --version)"
+            echo "$version"
+            if [[ $version != "elan $ELAN_VERSION "* ]]; then
+              echo "::error::elan is not the pinned release $ELAN_VERSION."
+              exit 1
+            fi
+            rc=1
+            for attempt in 1 2 3; do
+              rc=0
+              timeout --kill-after=10s "${ELAN_INSTALL_TIMEOUT_SECONDS}s" elan toolchain install "$toolchain" &
+              elan_cmd_pid=$!
+              wait "$elan_cmd_pid" || rc=$?
+              elan_cmd_pid=''
+              if [[ "$rc" == 0 ]]; then
+                break
+              fi
+              if (( attempt < 3 )); then
+                if [[ "$rc" == 124 || "$rc" == 137 ]]; then
+                  echo "cold-verify: elan toolchain install timed out after ${ELAN_INSTALL_TIMEOUT_SECONDS}s (attempt ${attempt}/3, exit ${rc}); cleaning partial state and retrying" >&2
+                else
+                  echo "cold-verify: elan toolchain install failed (attempt ${attempt}/3, exit ${rc}); cleaning partial state and retrying" >&2
+                fi
+                elan toolchain uninstall "$toolchain" >/dev/null 2>&1 || true
+                rm -rf -- "$HOME/.elan/tmp"
+                sleep $((attempt * 2))
+              fi
+            done
+            exit "$rc"
+          ) &
+          elan_pid=$!
+
+          # Restore pinned external dependencies ONLY (acorn-mathlib-cone, regula-build,
+          # lean-intent-build). Never call restore-main-base so main_base_hit=0 always.
+          ./scripts/ci-packages.sh restore-ci-deps --role build > "$prov_dir/restore.log" 2>&1 &
+          restore_pid=$!
+          ./scripts/ci-packages.sh provision-no-comments > "$prov_dir/nc.out" 2> "$prov_dir/nc.log" &
+          nc_pid=$!
+          ./scripts/shellcheck.sh provision > "$prov_dir/sc.log" 2>&1 &
+          sc_pid=$!
+
+          elan_rc=0
+          wait "$elan_pid" || elan_rc=$?
+          elan_pid=''
+          restore_rc=0
+          wait "$restore_pid" || restore_rc=$?
+          restore_pid=''
+          nc_rc=0
+          wait "$nc_pid" || nc_rc=$?
+          nc_pid=''
+          sc_rc=0
+          wait "$sc_pid" || sc_rc=$?
+          sc_pid=''
+
+          if [[ -s "$prov_dir/restore.log" ]]; then
+            cat "$prov_dir/restore.log"
+          fi
+          if [[ -s "$prov_dir/nc.log" ]]; then
+            cat "$prov_dir/nc.log"
+          fi
+          if [[ -s "$prov_dir/sc.log" ]]; then
+            cat "$prov_dir/sc.log"
+          fi
+
+          if [[ "$elan_rc" != 0 ]]; then
+            exit "$elan_rc"
+          fi
+          if [[ "$nc_rc" != 0 ]]; then
+            echo "::error::provision-no-comments failed (exit $nc_rc)."
+            exit "$nc_rc"
+          fi
+          if [[ "$sc_rc" != 0 ]]; then
+            echo "::error::shellcheck.sh provision failed (exit $sc_rc)."
+            exit "$sc_rc"
+          fi
+          if [[ "$restore_rc" != 0 ]]; then
+            echo "cold-verify: restore-ci-deps exited $restore_rc; falling back to cold dependency provision"
+          fi
+
+          mathlib_cone_hit=0
+          if [[ "$restore_rc" == 0 && -f "$prov_dir/restore.log" ]] &&
+             grep -Eq '^ci-packages: restored acorn-mathlib-cone@sha256:[0-9a-f]{64} \([1-9][0-9]* packages for cone-[0-9a-f]{64}\)$' "$prov_dir/restore.log"; then
+            mathlib_cone_hit=1
+          else
+            echo "::warning title=Cold Verify mathlib-cone miss::acorn-mathlib-cone missed (mathlib_cone_hit=0); check lean/ci-packages.pin and Publish CI Packages on main."
+          fi
+
+          ./scripts/gate.sh provision
+
+          # Confirm true cold Acorn build (main_base_hit=0): zero pre-existing .olean
+          # artifacts under lean/.lake/build or any local package build directory.
+          acorn_oleans=0
+          build_dirs=(lean/.lake/build)
+          for pkg in acorn-contracts-exec acorn-contracts-verif acorn-worlds acorn-primitives acorn-agent-v2; do
+            if [[ -d "packages/$pkg/.lake/build" ]]; then
+              build_dirs+=("packages/$pkg/.lake/build")
+            fi
+          done
+          acorn_oleans=$(find "${build_dirs[@]}" -type f -name '*.olean' | wc -l | tr -d ' \t')
+          if [[ ! "$acorn_oleans" =~ ^[0-9]+$ ]] || (( 10#$acorn_oleans != 0 )); then
+            echo "::error::Expected 0 pre-existing Acorn .olean files for cold build (main_base_hit=0), found ${acorn_oleans}."
+            exit 1
+          fi
+
+          elapsed=$(( $(date +%s) - start_epoch ))
+          echo "cold-verify: provision completed in ${elapsed}s (main_base_hit=0, mathlib_cone_hit=${mathlib_cone_hit}, pre_existing_acorn_oleans=0)"
+          {
+            echo "seconds=$elapsed"
+            echo "mathlib_cone_hit=$mathlib_cone_hit"
+            echo "main_base_hit=0"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Run cold two-stage verify (360s hard deadline each)
+        id: verify
+        timeout-minutes: 15
+        run: |
+          # Both stages invoke scripts/verify.sh with its exact unloosened 360-second
+          # process-group SIGKILL deadline and isolated TMPDIR.
+          tmp_s1=$(mktemp -d "$RUNNER_TEMP/cold-stage1.XXXXXX")
+          tmp_s2=$(mktemp -d "$RUNNER_TEMP/cold-stage2.XXXXXX")
+          s1_log="$RUNNER_TEMP/cold-verify-stage1.log"
+          s2_log="$RUNNER_TEMP/cold-verify-stage2.log"
+          trap 'rm -rf "$tmp_s1" "$tmp_s2"' EXIT
+
+          : > "$s1_log"
+          : > "$s2_log"
+
+          s1_rc=0
+          s1_tee_rc=0
+          t1=$(date +%s)
+          if TMPDIR="$tmp_s1" ./scripts/verify.sh build-executing 2>&1 | tee "$s1_log"; then
+            s1_rc=0
+          else
+            pipe_rc=("${PIPESTATUS[@]}")
+            s1_rc="${pipe_rc[0]}"
+            s1_tee_rc="${pipe_rc[1]:-0}"
+            if [[ "$s1_rc" == 0 && "$s1_tee_rc" != 0 ]]; then
+              s1_rc="$s1_tee_rc"
+            fi
+          fi
+          s1_dur=$(( $(date +%s) - t1 ))
+
+          if [[ "$s1_rc" != 0 ]] || (( s1_dur > 360 )); then
+            {
+              echo "stage1_seconds=$s1_dur"
+              echo "stage1_rc=$s1_rc"
+              echo "stage2_ran=false"
+              echo "stage2_seconds=0"
+              echo "stage2_rc=0"
+            } >> "$GITHUB_OUTPUT"
+            if [[ "$s1_rc" != 0 ]]; then
+              echo "::error::Cold Stage 1 (./scripts/verify.sh build-executing) failed with exit ${s1_rc} after ${s1_dur}s."
+              exit "$s1_rc"
+            fi
+            echo "::error::Cold Stage 1 exceeded 360s hard ceiling (${s1_dur}s)."
+            exit 1
+          fi
+
+          s2_rc=0
+          s2_tee_rc=0
+          t2=$(date +%s)
+          if TMPDIR="$tmp_s2" ./scripts/verify.sh 2>&1 | tee "$s2_log"; then
+            s2_rc=0
+          else
+            pipe_rc=("${PIPESTATUS[@]}")
+            s2_rc="${pipe_rc[0]}"
+            s2_tee_rc="${pipe_rc[1]:-0}"
+            if [[ "$s2_rc" == 0 && "$s2_tee_rc" != 0 ]]; then
+              s2_rc="$s2_tee_rc"
+            fi
+          fi
+          s2_dur=$(( $(date +%s) - t2 ))
+
+          {
+            echo "stage1_seconds=$s1_dur"
+            echo "stage1_rc=$s1_rc"
+            echo "stage2_ran=true"
+            echo "stage2_seconds=$s2_dur"
+            echo "stage2_rc=$s2_rc"
+          } >> "$GITHUB_OUTPUT"
+
+          if [[ "$s2_rc" != 0 ]]; then
+            echo "::error::Cold Stage 2 (./scripts/verify.sh) failed with exit ${s2_rc} after ${s2_dur}s."
+            exit "$s2_rc"
+          fi
+          if (( s2_dur > 360 )); then
+            echo "::error::Cold Stage 2 exceeded 360s hard ceiling (${s2_dur}s)."
+            exit 1
+          fi
+
+      - name: Write cold-verify summary and enforce 360s / 85% thresholds
+        if: always()
+        timeout-minutes: 2
+        env:
+          ACORN_COMMIT_OUTCOME: ${{ steps.commit.outcome }}
+          ACORN_PROV_OUTCOME: ${{ steps.provision.outcome }}
+          ACORN_VERIFY_OUTCOME: ${{ steps.verify.outcome }}
+          ACORN_SHA: ${{ steps.commit.outputs.sha }}
+          ACORN_EVENT: ${{ steps.commit.outputs.event }}
+          ACORN_PROV_S: ${{ steps.provision.outputs.seconds }}
+          ACORN_CONE_HIT: ${{ steps.provision.outputs.mathlib_cone_hit }}
+          ACORN_MAIN_BASE_HIT: ${{ steps.provision.outputs.main_base_hit }}
+          ACORN_S1_S: ${{ steps.verify.outputs.stage1_seconds }}
+          ACORN_S1_RC: ${{ steps.verify.outputs.stage1_rc }}
+          ACORN_S2_RAN: ${{ steps.verify.outputs.stage2_ran }}
+          ACORN_S2_S: ${{ steps.verify.outputs.stage2_seconds }}
+          ACORN_S2_RC: ${{ steps.verify.outputs.stage2_rc }}
+        run: |
+          warn_threshold=305
+          hard_limit=360
+          sha="${ACORN_SHA:-unknown}"
+          event="${ACORN_EVENT:-$GITHUB_EVENT_NAME}"
+          prov_s="${ACORN_PROV_S:-n/a}"
+          cone_hit="${ACORN_CONE_HIT:-n/a}"
+          main_base_hit="${ACORN_MAIN_BASE_HIT:-0}"
+          s1_s="${ACORN_S1_S:-n/a}"
+          s1_rc="${ACORN_S1_RC:-n/a}"
+          s2_ran="${ACORN_S2_RAN:-false}"
+          s2_s="${ACORN_S2_S:-n/a}"
+          s2_rc="${ACORN_S2_RC:-n/a}"
+
+          compute_s='n/a'
+          headroom_str='n/a'
+          s2_pct='n/a'
+          status_str='FAIL'
+
+          if [[ "$s1_s" =~ ^[0-9]+$ && "$s2_ran" == 'true' && "$s2_s" =~ ^[0-9]+$ ]]; then
+            compute_s=$(( 10#$s1_s + 10#$s2_s ))
+            s2_pct=$(( (10#$s2_s * 100) / hard_limit ))
+            headroom_s=$(( hard_limit - 10#$s2_s ))
+            headroom_str="${headroom_s} s (${s2_pct}% of ${hard_limit} s)"
+          elif [[ "$s1_s" =~ ^[0-9]+$ ]]; then
+            compute_s="$s1_s"
+          fi
+
+          fail=0
+          if [[ "$ACORN_COMMIT_OUTCOME" != 'success' || "$ACORN_PROV_OUTCOME" != 'success' || "$ACORN_VERIFY_OUTCOME" != 'success' ]]; then
+            fail=1
+          fi
+          if [[ "$s1_rc" != '0' || "$s2_ran" != 'true' || "$s2_rc" != '0' ]]; then
+            fail=1
+          fi
+          if [[ "$s1_s" =~ ^[0-9]+$ ]] && (( 10#$s1_s > hard_limit )); then
+            fail=1
+          fi
+          if [[ "$s2_ran" == 'true' && "$s2_s" =~ ^[0-9]+$ ]] && (( 10#$s2_s > hard_limit )); then
+            fail=1
+          fi
+
+          if [[ "$s2_ran" == 'true' && "$s2_s" =~ ^[0-9]+$ ]] && (( 10#$s2_s > warn_threshold )); then
+            echo "::warning title=Cold Verify Stage-2 headroom::Cold Stage 2 took ${s2_s} s (${s2_pct}% of ${hard_limit} s hard ceiling; warning threshold > ${warn_threshold} s / 85%)."
+          fi
+
+          if [[ "$fail" == 0 ]]; then
+            if (( 10#$s2_s > warn_threshold )); then
+              status_str='PASS (WARN > 85%)'
+            else
+              status_str='PASS'
+            fi
+          fi
+
+          s2_log="$RUNNER_TEMP/cold-verify-stage2.log"
+          top_mods=''
+          check_rows=''
+          if [[ -f "$s2_log" ]]; then
+            top_mods=$(awk '
+              {
+                line = $0
+                gsub(/\r/, "", line)
+                gsub(/\033\[[0-9;]*[A-Za-z]/, "", line)
+                if (match(line, /Built [A-Z][A-Za-z0-9_.]* \([0-9]+(\.[0-9]+)?(ms|s)\)/)) {
+                  seg = substr(line, RSTART + 6, RLENGTH - 6)
+                  sp = index(seg, " ")
+                  mod = substr(seg, 1, sp - 1)
+                  dur = substr(seg, sp + 2, length(seg) - sp - 2)
+                  if (substr(dur, length(dur) - 1) == "ms") {
+                    ms = substr(dur, 1, length(dur) - 2) + 0
+                  } else {
+                    ms = int((substr(dur, 1, length(dur) - 1) + 0) * 1000 + 0.5)
+                  }
+                  if (!(mod in max_ms) || ms > max_ms[mod]) {
+                    max_ms[mod] = ms
+                    raw[mod] = dur
+                  }
+                }
+              }
+              END {
+                for (m in max_ms) {
+                  printf "%d\t%s\t%s\n", max_ms[m], m, raw[m]
+                }
+              }
+            ' "$s2_log" | LC_ALL=C sort -t $'\t' -k1,1nr -k2,2 | head -n 15 || true)
+
+            check_rows=$(awk '
+              {
+                line = $0
+                gsub(/\r/, "", line)
+                gsub(/\033\[[0-9;]*[A-Za-z]/, "", line)
+                if (match(line, /^check [^:]+: [0-9]+ ms; status [0-9]+$/)) {
+                  sub(/^check /, "", line)
+                  colon = index(line, ": ")
+                  tool = substr(line, 1, colon - 1)
+                  rest = substr(line, colon + 2)
+                  sp = index(rest, " ms; status ")
+                  ms = substr(rest, 1, sp - 1) + 0
+                  st = substr(rest, sp + 12)
+                  printf "%d\t%s\t%s\n", ms, tool, st
+                }
+              }
+            ' "$s2_log" | LC_ALL=C sort -t $'\t' -k1,1nr -k2,2 || true)
+          fi
+
+          {
+            echo "## Cold Verify (DIRTY=ALL on \`main\`)"
+            echo ""
+            echo "| Metric | Value |"
+            echo "| --- | --- |"
+            echo "| Status | ${status_str} |"
+            echo "| Commit | \`${sha}\` |"
+            echo "| Trigger | \`${event}\` |"
+            echo "| \`main_base_hit\` | \`${main_base_hit}\` (cold Acorn build, 0 pre-existing \`.olean\`s) |"
+            echo "| \`mathlib_cone_hit\` | \`${cone_hit}\` |"
+            echo "| Provisioning (\`prov\`) | \`${prov_s} s\` |"
+            echo "| Cold Stage 1 (\`s1\`, \`build-executing\`, limit 360 s) | \`${s1_s} s\` (exit \`${s1_rc}\`) |"
+            echo "| Cold Stage 2 (\`s2\`, full \`verify.sh\`, limit 360 s, warn > 305 s) | \`${s2_s} s\` (exit \`${s2_rc}\`) |"
+            echo "| Total Cold Verify Compute (\`compute = s1 + s2\`) | \`${compute_s} s\` |"
+            echo "| Stage-2 Headroom | ${headroom_str} |"
+            echo ""
+            echo "### Slowest Stage-2 Modules (Top 15)"
+            echo ""
+            if [[ -n "$top_mods" ]]; then
+              echo "| Rank | Module | Build Time |"
+              echo "| ---: | --- | ---: |"
+              rank=0
+              while IFS=$'\t' read -r _ms mod raw_dur; do
+                [[ -n "$mod" ]] || continue
+                rank=$((rank + 1))
+                echo "| ${rank} | \`${mod}\` | \`${raw_dur}\` |"
+              done <<< "$top_mods"
+            else
+              echo "_No Stage-2 module build timings recorded._"
+            fi
+            if [[ -n "$check_rows" ]]; then
+              echo ""
+              echo "### Stage-2 Gate Check Timings"
+              echo ""
+              echo "| Check | Wall Time | Status |"
+              echo "| --- | ---: | ---: |"
+              while IFS=$'\t' read -r ms tool st; do
+                [[ -n "$tool" ]] || continue
+                echo "| \`${tool}\` | \`${ms} ms\` | \`${st}\` |"
+              done <<< "$check_rows"
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          echo "cold-verify: status=${status_str} sha=${sha:0:12} event=${event} main_base_hit=${main_base_hit} mathlib_cone_hit=${cone_hit} prov=${prov_s}s s1=${s1_s}s s2=${s2_s}s compute=${compute_s}s s1_rc=${s1_rc} s2_rc=${s2_rc}"
+          exit "$fail"

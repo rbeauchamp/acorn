@@ -4961,6 +4961,7 @@ cmd_unpack_phase1_dep_libs() {
     "${stage_dir}/lean/.lake/packages/regula/.lake/build/lib/lean/Regula/Contract.olean" \
     "${stage_dir}/lean/.lake/packages/regula/.lake/build/lib/lean/Regula/Decision.olean" \
     "${stage_dir}/lean/.lake/packages/regula/.lake/build/lib/lean/Regula/Load.olean" \
+    "${stage_dir}/lean/.lake/packages/regula/.lake/build/lib/lean/Regula/ReplayPartition.olean" \
     "${stage_dir}/lean/.lake/packages/lean-intent/.lake/build/lib/lean/LeanIntent/Confirmation.olean" \
     "${stage_dir}/lean/.lake/packages/lean-intent/.lake/build/lib/lean/LeanIntent/Confirmation/Read.olean"; do
     if [[ -L "$req_olean" || ! -f "$req_olean" || ! -s "$req_olean" ]]; then

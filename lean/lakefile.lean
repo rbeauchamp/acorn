@@ -443,7 +443,7 @@ require mathlib from git
   "https://github.com/leanprover-community/mathlib4" @ "v4.36.0"
 
 require regula from git
-  "https://github.com/rbeauchamp/regula" @ "v0.17.3"
+  "https://github.com/rbeauchamp/regula" @ "v0.17.4"
 
 require "lean-intent" from git
   "https://github.com/rbeauchamp/lean-intent" @ "v0.5.0"
@@ -529,7 +529,8 @@ target regulaInterface pkg : Unit := do
   if proofRegs.isEmpty then
     error "regulaInterface: no tracked AcornVerif decision registry files discovered"
   let registries ← trackedSourceFiles pkg (acornRegs ++ proofRegs)
-  let tools ← trackedSourceFiles pkg #["AcornTools/Theorems.lean"]
+  let tools ← trackedSourceFiles pkg
+    #["AcornTools/Theorems.lean", "AcornTools/ReplayPreflight.lean"]
   let arts ← importedArtifacts (registries ++ tools) "Regula"
   let native ← importedNativeObjects tools "Regula"
   return arts.mix native
