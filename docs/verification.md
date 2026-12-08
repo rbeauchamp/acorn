@@ -3985,7 +3985,12 @@ send boundary paced by waitForPace and `Acorn.Host.Viewer.paceRemainingMs` at
 `BrowserConstant.readPace` (250 ms, proved in `Acorn.Host.Viewer.paceRemainingMs_spacing`),
 and reading snapshots via Subscription.snapshot and writing BMP frames only outside the broadcast
 mutex so a slow browser cannot block publication; liveStageFrames exits on cancellation, disconnect
-(`.closed`), or a dropped wake promise (`some none`), and stream exit (finally), context
+(`.closed`), chunk-send or idle timeout (`Acorn.Host.Viewer.streamSendTimeoutMs` 5000 ms /
+`Acorn.Host.Viewer.streamIdleTimeoutMs` 15000 ms via `Acorn.Host.Viewer.streamIdleExpired`),
+or a dropped wake promise (`some none`), while CancellableTransport.sendAll enforces
+`Acorn.Host.Viewer.httpWriteTimeoutMs` (5000 ms) and releasePermitWhenIdle bounds
+unfinished-write permit release by `Acorn.Host.Viewer.permitReleaseTimeoutMs` (1000 ms)
+or server shutdown; stream exit (finally), context
 cancellation (context.doneSelector), and response body.close each cancel the token and call
 Subscription.close (also closing the stream on cancellation or body.close) to remove the
 subscriber entry and wake an idle waiter. RunDirectory.lean
@@ -4055,7 +4060,16 @@ failed spawns, relies on Lean refcounting in ProcessOwner.windUp to close stdin 
 write error (no kill or wall-clock deadline), and in ProcessOwner.poll saturates uptime in Nat
 and retains ownership on failed tryWait. SupervisedProcess.poll lazily attaches PipePump if
 attach was skipped after spawn, and descendant processes holding pipe descriptors can delay EOF
-and archival without a join deadline. RunDirectory.appendLog rotates `core.log` (logCapacity,
+and archival without a join deadline. RunDirectory.open validates paths through
+`Acorn.Host.Viewer.normalizeRunDirPath` (refusing empty, NUL-containing, root, or trailing
+dot/dot-dot paths), checks symlinkMetadata with `Acorn.Host.Viewer.admitRealDirType` across
+run and archive roots, and applies owner-only `0700` rights (`Acorn.Host.Viewer.ownerDirRights`);
+`Acorn.Host.Viewer.RunDirectory.openRead`, `Acorn.Host.Viewer.RunDirectory.readMap`,
+`Acorn.Host.Viewer.RunDirectory.readState`, and RunDirectory.appendLog enforce
+`Acorn.Host.Viewer.admitRegularFileType` via symlinkMetadata; RunDirectory.publishBytes,
+RunDirectory.appendLog, and RunDirectory.adoptStrayCheckpoint apply `0600` rights
+(`Acorn.Host.Viewer.ownerFileRights`), with adoptStrayCheckpoint gated strictly to canonical
+`<cwd>/acorn-run` via `Acorn.Host.Viewer.strayCheckpointEligible`. RunDirectory.appendLog rotates `core.log` (logCapacity,
 4 MiB) to `core.log.1` and refuses writes on rotation failure (bounding size to
 logCapacity + lineCapacity under stable-path single-writer assumptions), while reserveTemporary
 and reserveArchive retry exclusive creation up to 64 times. Supervisor.lean caps synchronous call
@@ -4409,8 +4423,9 @@ The bootstrap. The bootstrap admits configuration and durable state, binds loopb
 drives the serial supervisor. It gives the supervisor a running intent only from a state file
 that holds one, names the current schema and names the record of the child this launch starts.
 The one reading of the ranked core's program (readProgram in `lean/NativeApp/Viewer.lean`) is
-the length and the digest of the content read whole from the file at the executable's path, and
-none when the file cannot be read whole. The bootstrap's configuration of the supervisor
+the length and the digest of the content read whole from the regular file at the executable's path
+(requiring regular-file metadata before reading), and none when the entry is not a regular file or
+cannot be read whole. The bootstrap's configuration of the supervisor
 (supervisorConfig in the same file) gives the supervisor's child, what is compared before it is
 started, and its record. The ranked child is the core beside the viewer's program, named by its
 path with explicit arguments. The configuration holds the action that reads its file and the
@@ -4422,4 +4437,4 @@ leaves the state file as it is until its listener is bound is
 `Acorn.Host.Viewer.StartSource.kept`. The one line that says why the run a viewer starts
 with is shown stopped, and nothing when it is not, is `Acorn.Host.Viewer.startAccount`,
 so a person who finds the run stopped is told why and what starts it. The relay of standard input under `--control-stdin` is `/bin/cat` (`Acorn.Host.StopFlag.withCommands` in `lean/Acorn/Host/Control.lean`), where `Acorn.Host.controlWhitespace` trims exact Unicode White\_Space codepoints (`9..13`, `32`, `133`, `160`, `5760`, `8192..8202`, `8232`, `8233`, `8239`, `8287`, `12288`) before matching case-sensitive `"stop"`, spawning `/bin/cat` with inherited stdin, piped stdout, and null stderr (keeping core stdout/stderr uninherited, checking IO.checkCanceled around bounded byte-by-byte reads decoded through `Acorn.Host.ControlLineDecoder` with `Acorn.Host.controlLineCapacity` = 4096 bytes so oversized suffixes are discarded through `\n` and non-UTF-8 lines are ignored, absorbing stderr write errors, and cancelling/reaping `/bin/cat` on exit without waiting on an external stdin owner); cleanup via closeCommandSource (shared by `lean/NativeApp/Core.lean` and `lean/NativeApp/Viewer.lean`) proves no shutdown deadline and no progress guarantee after native IO failure (propagating any tryWait or kill error before reaping the relay or joining the reader, and waiting without a deadline if child.wait blocks). Unbounded host loops iterate over an injected total capability `Acorn.Host.Forever` (`lean/Acorn/Host/Forever.lean`), instantiated at the four OS executable entry points (`Entry.AcornCore`, `Entry.AcornViewer`, `Entry.MicroduckHost`, `Entry.WireAgent`) by `Entry.Forever.unbounded` and `Entry.Forever.loopIO` in `lean/Entry/Forever.lean` (outside the Regula claim because RG1006 refuses `partial_fixpoint` on claimed definitions), specializing directly to `IO` so Lean v4.36.0 inlines bind and emits C self tail-jumps (`Lean/Compiler/LCNF/EmitC.lean`, lines 527–531 and 725–747; verified in IR and Entry/Forever.c by `AcornTools.Native.IRCheck` and `AcornTools.Native.Routes`) without stack growth, making no termination claim for non-exiting loop bodies.
-In `lean/NativeApp/Viewer.lean`, pollBrowser clears the child handle once tryWait consumes the exit status so the child is never waited on again; desktop browser opening (openBrowser, spawned in a new session with setsid enabled) never holds a worker or blocks viewer exit and is polled once more at shutdown so a still-running detached opener survives process exit; the main `NativeApp.runViewer` loop over its `Acorn.Host.Forever` capability has no break and exits only by returning or throwing; and in its cleanup block, supervisor shutdown runs while HTTP remains alive during wind-up before the server shutdown wait releases the server's sole shutdown waiter.
+In `lean/NativeApp/Viewer.lean`, pollBrowser clears the child handle once tryWait consumes the exit status so the child is never waited on again; desktop browser opening (openBrowser, selecting validated regular-file `/usr/bin/open` on macOS or `/usr/bin/xdg-open` on Linux via `NativeApp.browserOpenerCommand`, proved in `NativeApp.browserOpenerCommand_fixed_paths` and `NativeApp.browserOpenerCommand_absolute`, and spawned in a new session with setsid enabled) never holds a worker or blocks viewer exit and is polled once more at shutdown so a still-running detached opener survives process exit; the main `NativeApp.runViewer` loop over its `Acorn.Host.Forever` capability has no break and exits only by returning or throwing; and in its cleanup block, supervisor shutdown runs while HTTP remains alive during wind-up before the server shutdown wait releases the server's sole shutdown waiter.
