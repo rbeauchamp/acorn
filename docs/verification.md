@@ -1997,10 +1997,22 @@ preserves full write isolation and identical check semantics on free 4-vCPU
 A pull request's run is started by GitHub's ordinary event for pull requests,
 never the privileged one that runs with the base repository's rights, so the run
 for a fork's pull request receives none of the repository's secrets and a token
-that cannot write to the repository. The workflow names no secret, asks for read
-access to contents only, keeps no credentials in its checkout and pins every
-action it uses (actions/checkout, actions/upload-artifact, and
-actions/download-artifact) by commit revision. No setting cancels or skips a run because a newer
+that cannot write to the repository. The workflow names no secret, sets
+top-level `permissions: {}`, asks for read access to contents only in Phase 1
+(`build`, `contents: read`) and strictly read-only `contents: read` and
+`actions: read` access (compatible with fork pull requests) in the four
+artifact-consuming jobs (checks, `regula-shard`, `no-comments-shard`, and gate),
+keeps no credentials in its checkout, pins every action it uses
+(`actions/checkout` and `actions/upload-artifact`) by immutable 40-hex commit
+revision, and downloads run-scoped artifacts through
+`./scripts/ci-packages.sh download-run-artifact` under bounded per-attempt GNU
+`timeout --kill-after=10s` limits (60 seconds for Phase-1 archives and 30
+seconds for shard receipts) with up to three clean-directory attempts (wiping
+partial state before retrying and atomically renaming on success), token-free
+signed blob transfers, latest-attempt selection, strict *workflow_run.id*
+binding, SHA-256 zip digest verification, and non-symlink regular-file
+extraction. No setting cancels or
+skips a run because a newer
 head arrived: each head's run finishes, and its result stays on that commit.
 
 That event has five limits, which Acorn accepts: GitHub's other event for pull
@@ -2772,7 +2784,14 @@ candidate's own manifests or scripts:
 - **Triggers and inversion boundary:** The workflow runs on path-filtered
   *pull_request* events (touching `templates/**`, `scripts/verify-candidate.sh`,
   or `.github/workflows/verify-candidate.yml`, never *pull_request_target* and
-  never duplicating push triggers on `main`) and on manual *workflow_dispatch* (taking
+  never duplicating push triggers on `main`), on a read-only nightly *schedule*
+  (`0 10 * * *`, 10:00 UTC, staggered one hour after
+  `.github/workflows/cold-verify.yml`, failing closed unless
+  `github.repository == 'rbeauchamp/acorn'`,
+  `github.ref == 'refs/heads/main'`, and the workflow commit is a 40-hex SHA,
+  and verifying all in-repo `templates/*` against canonical `main` so template
+  drift cannot rot silently), and on manual
+  *workflow_dispatch* (taking
   optional *candidate_repository*, *candidate_ref*, *candidate_subdir*, and
   *canonical_ref* inputs). Its single actions/checkout step checks out canonical
   Acorn at literal `main` with full history into `trusted-acorn`; when manual
@@ -2780,7 +2799,8 @@ candidate's own manifests or scripts:
   verifies that it resolves to a commit that is `main` or an ancestor of `main`
   (`git merge-base --is-ancestor`) before detaching `trusted-acorn` to that
   commit and confirming HEAD. Every untrusted candidate—whether an in-repo
-  *pull_request* fetched via `refs/pull/<number>/head`, an in-repo
+  *pull_request* fetched via `refs/pull/<number>/head`, a nightly *schedule* run
+  on `main`, an in-repo
   *workflow_dispatch*, or an external public repository (which requires an
   immutable 40-hex commit SHA)—is fetched into a separate sibling directory
   `untrusted-candidate` strictly outside `trusted-acorn` through one hardened
