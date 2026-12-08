@@ -699,6 +699,17 @@ theorem bound_words (criterion : Criterion) :
       (traceBound criterion).key ≤ Binary32.one.key := by
   cases criterion <;> decide
 
+private theorem two_zpow_log_le {n : Nat} (hn : n ≠ 0) :
+    (2 : ℚ) ^ (Nat.log 2 n : Int) ≤ n := by
+  rw [zpow_natCast, ← Nat.cast_ofNat (n := 2), ← Nat.cast_pow]
+  exact Nat.cast_le.mpr (Nat.pow_log_le_self 2 hn)
+
+private theorem lt_two_zpow_log_succ (n : Nat) :
+    (n : ℚ) < (2 : ℚ) ^ ((Nat.log 2 n : Int) + 1) := by
+  rw [show (Nat.log 2 n : Int) + 1 = ((Nat.log 2 n + 1 : Nat) : Int) from rfl,
+    zpow_natCast, ← Nat.cast_ofNat (n := 2), ← Nat.cast_pow]
+  exact Nat.cast_lt.mpr (Nat.lt_pow_succ_log_self Nat.one_lt_two n)
+
 private theorem rounded_error_relative {source result : ℚ} (h : Rounded source result)
     (hNonneg : 0 ≤ source) :
     |result - source| ≤ source / 8388608 + 1 / 2 ^ 150 := by
@@ -709,41 +720,39 @@ private theorem rounded_error_relative {source result : ℚ} (h : Rounded source
     exact hInv150
   · obtain ⟨m, e, rfl, rfl⟩ := h
     have hNumPos : 0 < ((m : ℚ) * 2 ^ e).num := Rat.num_pos.mpr hPos
-    set p := ((m : ℚ) * 2 ^ e).num.toNat
-    set q := ((m : ℚ) * 2 ^ e).den
-    have hpPos : p ≠ 0 := by omega
+    let p := ((m : ℚ) * 2 ^ e).num.toNat
+    let q := ((m : ℚ) * 2 ^ e).den
+    have hpPos : p ≠ 0 := fun hz => not_lt_of_ge (Int.toNat_eq_zero.mp hz) hNumPos
     have hqPos : 0 < q := Rat.den_pos _
     have hqPosQ : (0 : ℚ) < q := Nat.cast_pos.mpr hqPos
-    set L : Int := (Nat.log 2 p : Int) - (Nat.log 2 q : Int) + 1
-    have hpLo : (2 : ℚ) ^ (Nat.log 2 p : Int) ≤ p := by
-      rw [zpow_natCast]
-      exact_mod_cast Nat.pow_log_le_self 2 hpPos
-    have hpHi : (p : ℚ) < (2 : ℚ) ^ ((Nat.log 2 p : Int) + 1) := by
-      rw [show (Nat.log 2 p : Int) + 1 = ((Nat.log 2 p + 1 : Nat) : Int) from rfl, zpow_natCast]
-      exact_mod_cast Nat.lt_pow_succ_log_self (by decide) p
-    have hqLo : (2 : ℚ) ^ (Nat.log 2 q : Int) ≤ q := by
-      rw [zpow_natCast]
-      exact_mod_cast Nat.pow_log_le_self 2 (Nat.ne_of_gt hqPos)
-    have hqHi : (q : ℚ) < (2 : ℚ) ^ ((Nat.log 2 q : Int) + 1) := by
-      rw [show (Nat.log 2 q : Int) + 1 = ((Nat.log 2 q + 1 : Nat) : Int) from rfl, zpow_natCast]
-      exact_mod_cast Nat.lt_pow_succ_log_self (by decide) q
+    let lp : Int := (Nat.log 2 p : Int)
+    let lq : Int := (Nat.log 2 q : Int)
+    let L : Int := lp - lq + 1
+    have hpLo : (2 : ℚ) ^ lp ≤ p := two_zpow_log_le hpPos
+    have hpHi : (p : ℚ) < (2 : ℚ) ^ (lp + 1) := lt_two_zpow_log_succ p
+    have hqLo : (2 : ℚ) ^ lq ≤ q := two_zpow_log_le (Nat.ne_of_gt hqPos)
+    have hqHi : (q : ℚ) < (2 : ℚ) ^ (lq + 1) := lt_two_zpow_log_succ q
     have hVal : ((m : ℚ) * 2 ^ e) = (p : ℚ) / q := by
-      have hn : (((m : ℚ) * 2 ^ e).num : ℚ) = p := by
-        exact_mod_cast (Int.toNat_of_nonneg (Int.le_of_lt hNumPos)).symm
+      have hn : (((m : ℚ) * 2 ^ e).num : ℚ) = (p : ℚ) := by
+        rw [← Int.cast_natCast, Int.toNat_of_nonneg (Int.le_of_lt hNumPos)]
       rw [← hn, Rat.num_div_den]
     have hBound : |(m : ℚ) * 2 ^ e| < (2 : ℚ) ^ L := by
       rw [abs_of_pos hPos, hVal, div_lt_iff₀ hqPosQ]
-      calc (p : ℚ) < (2 : ℚ) ^ ((Nat.log 2 p : Int) + 1) := hpHi
-        _ = (2 : ℚ) ^ L * (2 : ℚ) ^ (Nat.log 2 q : Int) := by
-          rw [← zpow_add₀ two_ne_zero]; congr 1; omega
-        _ ≤ (2 : ℚ) ^ L * q := mul_le_mul_of_nonneg_left hqLo (zpow_nonneg zero_le_two _)
+      have hexp : L + lq = lp + 1 := by
+        dsimp only [L]; rw [Int.add_right_comm, Int.sub_add_cancel]
+      have h1 : (2 : ℚ) ^ (lp + 1) = (2 : ℚ) ^ L * (2 : ℚ) ^ lq := by
+        rw [← zpow_add₀ two_ne_zero, hexp]
+      exact lt_of_lt_of_le (h1 ▸ hpHi) (mul_le_mul_of_nonneg_left hqLo (zpow_nonneg zero_le_two _))
     have hLo : (2 : ℚ) ^ (L - 2) < (m : ℚ) * 2 ^ e := by
       rw [hVal, lt_div_iff₀ hqPosQ]
-      calc (2 : ℚ) ^ (L - 2) * q < (2 : ℚ) ^ (L - 2) * (2 : ℚ) ^ ((Nat.log 2 q : Int) + 1) :=
-          mul_lt_mul_of_pos_left hqHi (zpow_pos zero_lt_two _)
-        _ = (2 : ℚ) ^ (Nat.log 2 p : Int) := by
-          rw [← zpow_add₀ two_ne_zero]; congr 1; omega
-        _ ≤ p := hpLo
+      have hexp : (L - 2) + (lq + 1) = lp := by
+        dsimp only [L]
+        rw [Int.add_sub_assoc, show (1 : Int) - 2 = -1 from rfl, Int.add_assoc,
+          Int.add_left_comm (-1 : Int) lq 1, show (-1 : Int) + 1 = 0 from rfl,
+          Int.add_zero, Int.sub_add_cancel]
+      have h1 : (2 : ℚ) ^ (L - 2) * (2 : ℚ) ^ (lq + 1) = (2 : ℚ) ^ lp := by
+        rw [← zpow_add₀ two_ne_zero, hexp]
+      exact lt_of_lt_of_le (h1 ▸ mul_lt_mul_of_pos_left hqHi (zpow_pos zero_lt_two _)) hpLo
     have hErr := (AcornVerif.CurrentPrediction.model_signed_round_value_strict
       Float.Model.Format.binary32 m e .positive L hBound).2
     refine hErr.trans ?_
@@ -753,7 +762,9 @@ private theorem rounded_error_relative {source result : ℚ} (h : Rounded source
       have hDiv : (2 : ℚ) ^ (L - 24) / 2 = (2 : ℚ) ^ (L - 2) / 8388608 := by
         rw [q_consts.2.2.2.2.2.2.2.1, div_eq_mul_inv, div_eq_mul_inv, ← zpow_neg_one, ← zpow_neg,
           ← zpow_add₀ two_ne_zero, ← zpow_add₀ two_ne_zero]
-        congr 1; omega
+        congr 1
+        rw [Int.sub_eq_add_neg (a := L), Int.sub_eq_add_neg (a := L),
+          Int.add_assoc L, Int.add_assoc L]; rfl
       rw [hDiv]
       have hLt : (2 : ℚ) ^ (L - 2) / 8388608 < (m : ℚ) * 2 ^ e / 8388608 :=
         div_lt_div_of_pos_right hLo q_consts.2.2.2.2.2.2.2.2.1

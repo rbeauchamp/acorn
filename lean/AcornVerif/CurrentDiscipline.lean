@@ -9,12 +9,11 @@ public import AcornVerif.CurrentMemoryFinite
 
 namespace AcornVerif.CurrentDiscipline
 open Acorn Acorn.Features Acorn.Handcrafted Acorn.SwiftTd
-open AcornVerif.CurrentAccounting
-open AcornVerif.CurrentExplorer AcornVerif.CurrentGridWorld AcornVerif.CurrentHostLoop
-open AcornVerif.CurrentKernelMemory AcornVerif.CurrentMemoryFinite
-open AcornVerif.CurrentPreReward AcornVerif.ExperienceConsumption
-open AcornVerif.Intent AcornVerif.Intent.MissionTheorem AcornVerif.Intent.OneStream
-open AcornVerif.MissionVisits
+  AcornVerif.CurrentAccounting AcornVerif.CurrentExplorer AcornVerif.CurrentGridWorld
+  AcornVerif.CurrentHostLoop AcornVerif.CurrentKernelMemory AcornVerif.CurrentMemoryFinite
+  AcornVerif.CurrentPreReward AcornVerif.ExperienceConsumption
+  AcornVerif.Intent AcornVerif.Intent.MissionTheorem AcornVerif.Intent.OneStream
+  AcornVerif.MissionVisits
 
 section TurnoverAndLearning
 
@@ -610,7 +609,7 @@ theorem transition_rerank_localized {criterion : Criterion}
           ((updated.deviations.get a).state.beta.get col).value =
             ((transition.deviations.get a).state.beta.get col).value) := by
   dsimp only
-  set changed := transition.ranked.changed (transition.ranked.rerank order fresh)
+  let changed := transition.ranked.changed (transition.ranked.rerank order fresh)
   refine ⟨fun row col hRow hCol => ?_, fun a col hCol => ?_⟩
   · have hNotContains : changed.contains row = false := by
       cases hC : changed.contains row with
@@ -1432,78 +1431,14 @@ private theorem learned_spanned_keepsStepCore (order : StepOrder)
 theorem actOrdered_control_coupled (order : StepOrder)
     (state : Agent interface profile config criterion dimension planning)
     (percept : Percept interface) :
-    ControlStepCoupled order state percept := by
-  obtain ⟨hLearned, hCore⟩ := learned_spanned_keepsStepCore order state percept
-  have hCtrl : _ = state.control.runtime.lifecycle.consumers.control :=
-    hCore.1.trans (congrArg Ensemble.control (Lifecycle.advance_consumers _))
-  have hCred : _ = state.control.credit := hCore.2.2.1
-  have hAvg : _ = state.control.average := hCore.2.2.2.1
-  unfold ControlStepCoupled
-  dsimp only
-  rw [hLearned, TemporalControl.finish_eq, control_direct_mem_iff]
-  dsimp only [TemporalControl.predictionView, TemporalControl.recordEpisodes,
-    PredictionControl.advanceWith, PrimitiveControl.finish]
-  unfold controlDirectFires
-  by_cases hF : profile.mode = .frozen
-  · simp only [hF, bne_self_eq_false, Bool.false_and, Bool.false_eq_true, not_false_eq_true,
-      beq_self_eq_true, ↓reduceIte]
-    exact ⟨fun _ => hCtrl, fun h => by cases h⟩
-  · have nf : (profile.mode == .frozen) = false := beq_eq_false_of_ne hF
-    have nfb : (profile.mode != .frozen) = true := bne_eq_true_of_ne hF
-    simp only [nf, nfb, Bool.true_and, Bool.false_eq_true, ↓reduceIte]
-    rw [hCtrl, hCred, hAvg]
-    cases hCr : state.control.credit with
-    | perStep =>
-      have hKind : profile.credit = .perStep := by rw [← state.control.creditMatches, hCr]; rfl
-      rw [hKind, PrimitiveControl.creditStep_def]
-      dsimp only
-      exact ⟨fun h => absurd rfl h, fun _ => rfl⟩
-    | noSpan =>
-      have hKind : profile.credit = .noSpanCredit := by
-        rw [← state.control.creditMatches, hCr]; rfl
-      rw [hKind, PrimitiveControl.creditStep_def]
-      cases hOwn : (state.choose order percept).decision.own with
-      | false =>
-        dsimp only
-        exact ⟨fun _ => rfl, fun h => by cases h⟩
-      | true =>
-        dsimp only
-        exact ⟨fun h => absurd rfl h, fun _ => ⟨rfl, by simp only [↓reduceIte]⟩⟩
-    | catchUp gap =>
-      have hKind : profile.credit = .smdpCatchUp := by
-        rw [← state.control.creditMatches, hCr]; rfl
-      rw [hKind, PrimitiveControl.creditStep_def]
-      cases hOwn : (state.choose order percept).decision.own with
-      | false =>
-        dsimp only
-        exact ⟨fun _ => rfl, fun h => by cases h⟩
-      | true =>
-        dsimp only
-        exact ⟨fun h => absurd rfl h, fun _ => ⟨rfl, by simp only [↓reduceIte]⟩⟩
+    ControlStepCoupled order state percept :=
+  (actOrdered_step_coupled order state percept).control
 
 theorem actOrdered_demon_coupled (order : StepOrder)
     (state : Agent interface profile config criterion dimension planning)
     (percept : Percept interface) :
-    DemonStepCoupled order state percept := by
-  obtain ⟨hLearned, hCore⟩ := learned_spanned_keepsStepCore order state percept
-  have hDem : _ = state.control.runtime.lifecycle.consumers.demons :=
-    hCore.2.1.trans (congrArg Ensemble.demons (Lifecycle.advance_consumers _))
-  unfold DemonStepCoupled
-  dsimp only
-  intro i
-  rw [hLearned, TemporalControl.finish_eq, demon_direct_mem_iff]
-  dsimp only [TemporalControl.predictionView, TemporalControl.recordEpisodes,
-    PredictionControl.advanceWith]
-  rw [hDem]
-  by_cases hF : profile.mode = .frozen
-  · simp only [hF, beq_self_eq_true, ↓reduceIte]
-    exact ⟨fun _ => trivial, fun h => absurd rfl h⟩
-  · have nf : (profile.mode == .frozen) = false := beq_eq_false_of_ne hF
-    simp only [nf, Bool.false_eq_true, ↓reduceIte]
-    exact ⟨fun h => absurd hF h, fun _ =>
-      demonBank_step_slot_exact state.control.runtime.lifecycle.consumers.demons
-        (state.advanceClock.frame percept.frame).active
-        (signalValues percept.frame percept.reward) i⟩
+    DemonStepCoupled order state percept :=
+  (actOrdered_step_coupled order state percept).demons
 
 theorem interface_layout_pos (iface : Interface) : 0 < iface.layout.length := by
   exact Nat.succ_pos _
