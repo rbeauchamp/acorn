@@ -15,6 +15,105 @@ def oneEighth : Rat := ⟨1, 8, by decide, by decide⟩
 def threeQuarters : Rat := ⟨3, 4, by decide, by decide⟩
 def oneTenth : Rat := ⟨1, 10, by decide, by decide⟩
 
+private theorem q_quarter_add_quarter_lt_one : oneQuarter + oneQuarter < 1 := by
+  rw [Rat.add_def]; decide
+private theorem q_third_add_third_lt_one : oneThird + oneThird < 1 := by
+  rw [Rat.add_def]; decide
+private theorem q_0_le_oneQuarter : (0 : Rat) ≤ oneQuarter := by decide
+private theorem q_0_le_oneHalf : (0 : Rat) ≤ oneHalf := by decide
+private theorem q_0_le_oneFifth : (0 : Rat) ≤ oneFifth := by decide
+private theorem q_0_le_oneEighth : (0 : Rat) ≤ oneEighth := by decide
+private theorem q_oneEighth_le_oneQuarter : oneEighth ≤ oneQuarter := by decide
+private theorem q_oneHalf_le_threeQuarters : oneHalf ≤ threeQuarters := by decide
+private theorem q_oneQuarter_le_oneHalf : oneQuarter ≤ oneHalf := by decide
+private theorem q_0_lt_oneQuarter : (0 : Rat) < oneQuarter := by decide
+private theorem q_oneQuarter_lt_one : oneQuarter < 1 := by decide
+private theorem q_0_lt_oneThird : (0 : Rat) < oneThird := by decide
+private theorem q_oneThird_lt_one : oneThird < 1 := by decide
+private theorem q_0_lt_oneHalf : (0 : Rat) < oneHalf := by decide
+private theorem q_oneHalf_lt_one : oneHalf < 1 := by decide
+private theorem q_oneTenth_lt_oneFifth : oneTenth < oneFifth := by decide
+private theorem q_0_lt_oneTenth : (0 : Rat) < oneTenth := by decide
+private theorem q_oneTenth_le_oneHalf : oneTenth ≤ oneHalf := by decide
+private theorem q_0_lt_threeQuarters : (0 : Rat) < threeQuarters := by decide
+private theorem q_threeQuarters_lt_one : threeQuarters < 1 := by decide
+private theorem q_half_mul_quarter_sum :
+    oneHalf * oneQuarter + oneHalf * oneQuarter = oneQuarter := by
+  rw [Rat.mul_def, Rat.add_def]; decide
+
+private abbrev f2_0 : Fin 2 := ⟨0, Nat.zero_lt_succ 1⟩
+private abbrev f2_1 : Fin 2 := ⟨1, Nat.lt_succ_self 1⟩
+private abbrev f3_0 : Fin 3 := ⟨0, Nat.zero_lt_succ 2⟩
+private abbrev f3_1 : Fin 3 := ⟨1, Nat.succ_lt_succ (Nat.zero_lt_succ 1)⟩
+private abbrev f3_2 : Fin 3 := ⟨2, Nat.lt_succ_self 2⟩
+private abbrev f7_0 : Fin 7 := ⟨0, Nat.zero_lt_succ 6⟩
+private abbrev f7_1 : Fin 7 := ⟨1, Nat.succ_lt_succ (Nat.zero_lt_succ 5)⟩
+private abbrev f7_2 : Fin 7 := ⟨2, Nat.succ_lt_succ (Nat.succ_lt_succ (Nat.zero_lt_succ 4))⟩
+private abbrev f7_3 : Fin 7 :=
+  ⟨3, Nat.succ_lt_succ (Nat.succ_lt_succ (Nat.succ_lt_succ (Nat.zero_lt_succ 3)))⟩
+private abbrev f7_4 : Fin 7 :=
+  ⟨4, Nat.succ_lt_succ (Nat.succ_lt_succ
+    (Nat.succ_lt_succ (Nat.succ_lt_succ (Nat.zero_lt_succ 2))))⟩
+private abbrev f7_5 : Fin 7 :=
+  ⟨5, Nat.lt_trans (Nat.lt_succ_self 5) (Nat.lt_succ_self 6)⟩
+private abbrev f7_6 : Fin 7 := ⟨6, Nat.lt_succ_self 6⟩
+private abbrev f8_0 : Fin 8 := ⟨0, Nat.zero_lt_succ 7⟩
+private abbrev f8_1 : Fin 8 := ⟨1, Nat.succ_lt_succ (Nat.zero_lt_succ 6)⟩
+private abbrev f8_2 : Fin 8 := ⟨2, Nat.succ_lt_succ (Nat.succ_lt_succ (Nat.zero_lt_succ 5))⟩
+private abbrev f8_3 : Fin 8 :=
+  ⟨3, Nat.succ_lt_succ (Nat.succ_lt_succ (Nat.succ_lt_succ (Nat.zero_lt_succ 4)))⟩
+private abbrev f8_4 : Fin 8 :=
+  ⟨4, Nat.succ_lt_succ (Nat.succ_lt_succ
+    (Nat.succ_lt_succ (Nat.succ_lt_succ (Nat.zero_lt_succ 3))))⟩
+private abbrev f8_5 : Fin 8 :=
+  ⟨5, Nat.lt_trans (Nat.lt_succ_self 5) (Nat.lt_trans (Nat.lt_succ_self 6) (Nat.lt_succ_self 7))⟩
+private abbrev f8_6 : Fin 8 := ⟨6, Nat.lt_trans (Nat.lt_succ_self 6) (Nat.lt_succ_self 7)⟩
+private abbrev f8_7 : Fin 8 := ⟨7, Nat.lt_succ_self 7⟩
+private abbrev f9_1 : Fin 9 := ⟨1, Nat.succ_lt_succ (Nat.zero_lt_succ 7)⟩
+private abbrev f9_2 : Fin 9 := ⟨2, Nat.succ_lt_succ (Nat.succ_lt_succ (Nat.zero_lt_succ 6))⟩
+private abbrev f9_3 : Fin 9 :=
+  ⟨3, Nat.succ_lt_succ (Nat.succ_lt_succ (Nat.succ_lt_succ (Nat.zero_lt_succ 5)))⟩
+private abbrev f9_4 : Fin 9 :=
+  ⟨4, Nat.succ_lt_succ (Nat.succ_lt_succ
+    (Nat.succ_lt_succ (Nat.succ_lt_succ (Nat.zero_lt_succ 4))))⟩
+private abbrev f9_5 : Fin 9 :=
+  ⟨5, Nat.lt_trans (Nat.lt_succ_self 5)
+    (Nat.lt_trans (Nat.lt_succ_self 6) (Nat.lt_trans (Nat.lt_succ_self 7) (Nat.lt_succ_self 8)))⟩
+private abbrev f9_6 : Fin 9 :=
+  ⟨6, Nat.lt_trans (Nat.lt_succ_self 6) (Nat.lt_trans (Nat.lt_succ_self 7) (Nat.lt_succ_self 8))⟩
+private abbrev f9_7 : Fin 9 := ⟨7, Nat.lt_trans (Nat.lt_succ_self 7) (Nat.lt_succ_self 8)⟩
+private abbrev f9_8 : Fin 9 := ⟨8, Nat.lt_succ_self 8⟩
+
+private theorem nat_lt2_cases {k : Nat} (hk : k < 2) : k = 0 ∨ k = 1 :=
+  match k, hk with
+  | 0, _ => Or.inl rfl
+  | 1, _ => Or.inr rfl
+
+private theorem nat_lt3_cases {k : Nat} (hk : k < 3) : k = 0 ∨ k = 1 ∨ k = 2 :=
+  match k, hk with
+  | 0, _ => Or.inl rfl
+  | 1, _ => Or.inr (Or.inl rfl)
+  | 2, _ => Or.inr (Or.inr rfl)
+
+private theorem nat_lt4_cases {k : Nat} (hk : k < 4) : k = 0 ∨ k = 1 ∨ k = 2 ∨ k = 3 :=
+  match k, hk with
+  | 0, _ => Or.inl rfl
+  | 1, _ => Or.inr (Or.inl rfl)
+  | 2, _ => Or.inr (Or.inr (Or.inl rfl))
+  | 3, _ => Or.inr (Or.inr (Or.inr rfl))
+
+private theorem nat_lt8_cases {k : Nat} (hk : k < 8) :
+    k = 0 ∨ k = 1 ∨ k = 2 ∨ k = 3 ∨ k = 4 ∨ k = 5 ∨ k = 6 ∨ k = 7 :=
+  match k, hk with
+  | 0, _ => Or.inl rfl
+  | 1, _ => Or.inr (Or.inl rfl)
+  | 2, _ => Or.inr (Or.inr (Or.inl rfl))
+  | 3, _ => Or.inr (Or.inr (Or.inr (Or.inl rfl)))
+  | 4, _ => Or.inr (Or.inr (Or.inr (Or.inr (Or.inl rfl))))
+  | 5, _ => Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl rfl)))))
+  | 6, _ => Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl rfl))))))
+  | 7, _ => Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr rfl))))))
+
 private theorem rat_add_le_add {a b c d : Rat} (h1 : a ≤ b) (h2 : c ≤ d) : a + c ≤ b + d :=
   Rat.le_trans (Rat.add_le_add_right.mpr h1) (Rat.add_le_add_left.mpr h2)
 
@@ -53,7 +152,8 @@ private theorem rat_sum_zero {α : Type} (l : List α) :
 private theorem failProb_zero_of_all_false {Seed : Type} (d : SeedDist Seed)
     (P : Seed → Prop) (h : ∀ s ∈ d.support, ¬ P s) : d.failProb P = 0 := by
   unfold SeedDist.failProb
-  rw [rat_sum_eq_of_pointwise d.support _ (fun _ => (0 : Rat)) (fun s hs => by simp [h s hs])]
+  rw [rat_sum_eq_of_pointwise d.support _ (fun _ => (0 : Rat))
+    (fun s hs => ite_eq_right (h s hs))]
   exact rat_sum_zero d.support
 
 private theorem expect_zero_of_all_zero {Seed : Type} (d : SeedDist Seed)
@@ -69,7 +169,7 @@ private theorem expect_const {Seed : Type} (d : SeedDist Seed) (c : Rat) :
   have hmul : ∀ l : List Seed, (l.map fun s => d.weight s * c).sum = (l.map d.weight).sum * c := by
     intro l
     induction l with
-    | nil => simp [Rat.zero_mul]
+    | nil => exact (Rat.zero_mul c).symm
     | cons _ t ih => simp only [List.map_cons, List.sum_cons, ih, Rat.add_mul]
   rw [hmul d.support, d.sumOne, Rat.one_mul]
 
@@ -126,6 +226,8 @@ private theorem not_both_le_of_sum_ge_one {x y b : Rat}
 private theorem probe_world_eq {I : Interface} (P : World I → Prop) {W₁ W₂ : World I}
     (h : W₁ = W₂) : P W₁ → P W₂ := fun hp => h ▸ hp
 
+private theorem nat_1_ne_2 : (1 : Nat) ≠ 2 := by decide
+
 private theorem bij_bool_not (π : Bijection Bool) (b : Bool) :
     π.toFun (!b) = !(π.toFun b) := by
   have hne : π.toFun false ≠ π.toFun true := fun h => by
@@ -133,7 +235,8 @@ private theorem bij_bool_not (π : Bijection Bool) (b : Bool) :
     rw [π.leftInv, π.leftInv] at this
     exact Bool.noConfusion this
   cases b <;> cases hf : π.toFun false <;> cases ht : π.toFun true <;>
-    simp [hf, ht] at hne ⊢
+    first | (simp only [Bool.not_false, Bool.not_true, hf, ht]; done)
+          | (rw [hf, ht] at hne; exact absurd rfl hne)
 
 private theorem bij_bool_inv_not (π : Bijection Bool) (b : Bool) :
     π.invFun (!b) = !(π.invFun b) :=
@@ -150,14 +253,15 @@ private theorem bij_beq {α : Type} [BEq α] [LawfulBEq α] (b : Bijection α) (
   | true =>
     have hxy := eq_of_beq h
     subst hxy
-    simp
+    exact beq_self_eq_true _
   | false =>
     cases h2 : (b.toFun x == b.toFun y) with
     | false => rfl
     | true =>
       have hxy := (bij_eq_iff b x y).mp (eq_of_beq h2)
       subst hxy
-      simp at h
+      rw [beq_self_eq_true] at h
+      exact Bool.noConfusion h
 
 private theorem list_nodup_length_le {α : Type} {l₁ l₂ : List α}
     (hnd : l₁.Nodup) (hsub : ∀ x ∈ l₁, x ∈ l₂) : l₁.length ≤ l₂.length := by
@@ -182,7 +286,7 @@ private theorem list_nodup_length_le {α : Type} {l₁ l₂ : List α}
     have hle := ih hnd.2 fun x hx =>
       hmem' x (hsub x (.tail _ hx)) (fun hxa => hnd.1 (hxa ▸ hx))
     simp only [List.length_cons]
-    omega
+    exact Nat.le_trans (Nat.succ_le_succ hle) (Nat.le_of_eq hlen)
 
 private theorem list_nodup_map {α β : Type} {f : α → β} (hinj : ∀ a b, f a = f b → a = b)
     {l : List α} (hnd : l.Nodup) : (l.map f).Nodup := by
@@ -208,7 +312,7 @@ private theorem mem_allBytesLe1 {l : List UInt8} (hl : l.length ≤ 1) : l ∈ a
       rw [UInt8.ofNat_toNat]
     | cons _ _ =>
       simp only [List.length_cons] at hl
-      omega
+      exact absurd hl (Nat.not_le_of_gt (Nat.succ_lt_succ (Nat.zero_lt_succ _)))
 
 theorem no_one_byte_codec_nat (c : MemoryCodec Nat) (hb : c.maxBytes ≤ 1) : False := by
   have hinj : ∀ m n, c.encode m = c.encode n → m = n := fun m n h => by
@@ -223,10 +327,11 @@ theorem no_one_byte_codec_nat (c : MemoryCodec Nat) (hb : c.maxBytes ≤ 1) : Fa
     obtain ⟨n, _, rfl⟩ := List.mem_map.mp hx
     exact mem_allBytesLe1 (Nat.le_trans (c.bounded n) hb)
   have hle := list_nodup_length_le hnd hsub
-  have hall : allBytesLe1.length = 257 := by simp [allBytesLe1]
+  have hall : allBytesLe1.length = 257 := by
+    simp only [allBytesLe1, List.length_cons, List.length_map, List.length_range]
   rw [hall] at hle
   simp only [mapped, List.length_map, List.length_range] at hle
-  omega
+  exact Nat.not_le_of_gt (Nat.lt_succ_self 257) hle
 
 private theorem memoryAt_succ {I : Interface} (W : World I) (A : Agent I)
     (s₀ : W.State) (t : Nat) :
@@ -294,10 +399,11 @@ private theorem freezeWindowAt_frozen_mem {I : Interface} (W : World I) (s₀ : 
     by_cases hk : tf ≤ k
     · rw [memoryAt_succ]
       have hc := freezeWindowAt_cnt W s₀ tf wlen rival postPol postLeg k
-      have hge : ¬ (memoryAt W (freezeWindowAt tf wlen rival postPol postLeg) s₀ k).1 < tf := by omega
+      have hge : ¬ (memoryAt W (freezeWindowAt tf wlen rival postPol postLeg) s₀ k).1 < tf := by
+        rw [hc]; exact Nat.not_lt_of_ge hk
       rw [freezeWindowAt_act_ge tf wlen rival postPol postLeg _ _ hge]
       exact ih hk
-    · have hkeq : k + 1 = tf := by omega
+    · have hkeq : k + 1 = tf := Nat.le_antisymm (Nat.lt_of_not_ge hk) ht
       rw [hkeq]
 
 private theorem isExternallyFrozen_mono {I : Interface} {env : ResourceEnvelope}
@@ -335,23 +441,32 @@ private theorem mono_rival_same_action_at {I : Interface}
       induction t with
       | zero => rfl
       | succ k ih =>
-        have hk : k < cutoff := by omega
+        have hk : k < cutoff := Nat.lt_of_lt_of_le (Nat.lt_of_succ_le ht) htf
         rw [memoryAt_succ, memoryAt_succ, hpre k hk, ih (Nat.le_of_succ_le ht)]
+    have htfPred : tf ≤ tEval - 1 :=
+      Nat.le_trans htf (Nat.le_sub_of_add_le (Nat.le_of_lt hcut))
     have hwin : (memoryAt W₁ (freezeWindowAt tf wlen rival postPol postLeg) s₁ tEval).2.2 =
         (memoryAt W₂ (freezeWindowAt tf wlen rival postPol postLeg) s₂ tEval).2.2 := by
       funext idx
-      have hi0 : idx.val = 0 := by omega
-      have htpred : tEval = (tEval - 1) + 1 := by omega
+      have hi0 : idx.val = 0 :=
+        Nat.eq_zero_of_le_zero (Nat.le_of_lt_succ (Nat.lt_of_lt_of_le idx.isLt hwlen))
+      have htpred : tEval = (tEval - 1) + 1 :=
+        (Nat.sub_add_cancel
+          (Nat.le_trans (Nat.succ_le_succ (Nat.zero_le _)) (Nat.le_of_lt hcut))).symm
       have hc1 := freezeWindowAt_cnt W₁ s₁ tf wlen rival postPol postLeg (tEval - 1)
       have hc2 := freezeWindowAt_cnt W₂ s₂ tf wlen rival postPol postLeg (tEval - 1)
-      have hge1 : ¬ (memoryAt W₁ (freezeWindowAt tf wlen rival postPol postLeg) s₁ (tEval - 1)).1 < tf := by omega
-      have hge2 : ¬ (memoryAt W₂ (freezeWindowAt tf wlen rival postPol postLeg) s₂ (tEval - 1)).1 < tf := by omega
+      have hge1 :
+          ¬ (memoryAt W₁ (freezeWindowAt tf wlen rival postPol postLeg) s₁ (tEval - 1)).1 < tf := by
+        rw [hc1]; exact Nat.not_lt_of_ge htfPred
+      have hge2 :
+          ¬ (memoryAt W₂ (freezeWindowAt tf wlen rival postPol postLeg) s₂ (tEval - 1)).1 < tf := by
+        rw [hc2]; exact Nat.not_lt_of_ge htfPred
       rw [htpred, memoryAt_succ, memoryAt_succ]
       rw [freezeWindowAt_act_ge tf wlen rival postPol postLeg _ _ hge1,
         freezeWindowAt_act_ge tf wlen rival postPol postLeg _ _ hge2]
       dsimp only
       rw [hi0, htail1]
-    have hgeE : tf ≤ tEval := by omega
+    have hgeE : tf ≤ tEval := Nat.le_trans htfPred (Nat.sub_le _ _)
     have hm21 : (memoryAt W₁ (freezeWindowAt tf wlen rival postPol postLeg) s₁ tEval).2.1 =
         (memoryAt W₂ (freezeWindowAt tf wlen rival postPol postLeg) s₂ tEval).2.1 := by
       rw [freezeWindowAt_frozen_mem W₁ s₁ tf wlen rival postPol postLeg tEval hgeE,
@@ -359,8 +474,10 @@ private theorem mono_rival_same_action_at {I : Interface}
         hmemPre tf (Nat.le_refl tf)]
     have hc1 := freezeWindowAt_cnt W₁ s₁ tf wlen rival postPol postLeg tEval
     have hc2 := freezeWindowAt_cnt W₂ s₂ tf wlen rival postPol postLeg tEval
-    have hge1 : ¬ (memoryAt W₁ (freezeWindowAt tf wlen rival postPol postLeg) s₁ tEval).1 < tf := by omega
-    have hge2 : ¬ (memoryAt W₂ (freezeWindowAt tf wlen rival postPol postLeg) s₂ tEval).1 < tf := by omega
+    have hge1 : ¬ (memoryAt W₁ (freezeWindowAt tf wlen rival postPol postLeg) s₁ tEval).1 < tf := by
+      rw [hc1]; exact Nat.not_lt_of_ge hgeE
+    have hge2 : ¬ (memoryAt W₂ (freezeWindowAt tf wlen rival postPol postLeg) s₂ tEval).1 < tf := by
+      rw [hc2]; exact Nat.not_lt_of_ge hgeE
     rw [actionAt_eq, actionAt_eq]
     rw [freezeWindowAt_act_ge tf wlen rival postPol postLeg _ _ hge1,
       freezeWindowAt_act_ge tf wlen rival postPol postLeg _ _ hge2]
@@ -484,8 +601,36 @@ private theorem pickFrom_two_other {Act : Type} [BEq Act] [LawfulBEq Act]
 private theorem bit_ite (x : Nat) (hx : x < 2) (c : Nat) :
     (if (x == 1) = true then c else 0) = x * c := by
   match x, hx with
-  | 0, _ => simp
-  | 1, _ => simp
+  | 0, _ => exact (Nat.zero_mul c).symm
+  | 1, _ => exact (Nat.one_mul c).symm
+
+private theorem div_mod_reconstruct (n k : Nat) : n / k * k + n % k = n := by
+  rw [Nat.mul_comm]; exact Nat.div_add_mod n k
+
+private theorem mul_add_lt {a b k m : Nat} (ha : a < m) (hb : b < k) : a * k + b < m * k := by
+  have h1 : a + 1 ≤ m := ha
+  exact Nat.lt_of_lt_of_le (Nat.add_lt_add_left hb (a * k))
+    (by rw [← Nat.succ_mul]; exact Nat.mul_le_mul_right k h1)
+
+private theorem mul_add_div_eq (a k r : Nat) (hr : r < k) : (a * k + r) / k = a := by
+  rw [Nat.mul_comm, Nat.mul_add_div (Nat.lt_of_le_of_lt (Nat.zero_le r) hr),
+    Nat.div_eq_of_lt hr, Nat.add_zero]
+
+private theorem mul_add_mod_eq (a k r : Nat) (hr : r < k) : (a * k + r) % k = r := by
+  rw [Nat.mul_comm, Nat.mul_add_mod, Nat.mod_eq_of_lt hr]
+
+private theorem mod_div_lt_two (n k : Nat) (hk : 0 < k) : n % (2 * k) / k < 2 :=
+  Nat.div_lt_of_lt_mul
+    (Nat.mul_comm 2 k ▸ (Nat.mod_lt n (Nat.mul_pos (Nat.zero_lt_succ 1) hk) : n % (2 * k) < 2 * k))
+
+private theorem bit_ite_1 (n : Nat) : (if (n % 2 == 1) = true then 1 else 0) = n % 2 := by
+  rw [bit_ite (n % 2) (Nat.mod_lt n (Nat.zero_lt_succ 1)), Nat.mul_one]
+
+private theorem bit_ite_add (n k : Nat) (hk : 0 < k) :
+    (if (n % (2 * k) / k == 1) = true then k else 0) + n % k = n % (2 * k) := by
+  have hm : n % (2 * k) % k = n % k := Nat.mod_mod_of_dvd n ⟨2, Nat.mul_comm 2 k⟩
+  rw [bit_ite (n % (2 * k) / k) (mod_div_lt_two n k hk), ← hm]
+  exact div_mod_reconstruct (n % (2 * k)) k
 
 private theorem sum_eight (x : Rat) :
     ([x, x, x, x, x, x, x, x] : List Rat).sum = ((x + x) + (x + x)) + ((x + x) + (x + x)) := by
@@ -531,6 +676,20 @@ def fin8UniformDist : SeedDist (Fin 8) where
       Rat.add_def]
     decide
 
+private theorem failProb_fin8_only7 (P : Fin 8 → Prop)
+    (h0 : ¬ P f8_0) (h1 : ¬ P f8_1) (h2 : ¬ P f8_2) (h3 : ¬ P f8_3)
+    (h4 : ¬ P f8_4) (h5 : ¬ P f8_5) (h6 : ¬ P f8_6) :
+    fin8UniformDist.failProb P ≤ oneEighth := by
+  unfold SeedDist.failProb fin8UniformDist
+  simp only [List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, Rat.add_zero]
+  rw [ite_eq_right h0, ite_eq_right h1, ite_eq_right h2, ite_eq_right h3,
+    ite_eq_right h4, ite_eq_right h5, ite_eq_right h6,
+    Rat.zero_add, Rat.zero_add, Rat.zero_add, Rat.zero_add, Rat.zero_add,
+    Rat.zero_add, Rat.zero_add]
+  by_cases h7 : P f8_7
+  · rw [ite_eq_left h7]; exact Rat.le_refl
+  · rw [ite_eq_right h7]; exact q_0_le_oneEighth
+
 def unitRat (n : Nat) : Rat :=
   ⟨1, n + 1, Nat.succ_ne_zero n, Nat.coprime_one_left (n + 1)⟩
 
@@ -538,9 +697,9 @@ private theorem rat_lt_of_le_of_lt {a b c : Rat} (h1 : a ≤ b) (h2 : b < c) : a
   have h1' := (Rat.le_iff a b).mp h1
   have h2' := (Rat.lt_iff b c).mp h2
   rw [Rat.lt_iff]
-  have hbd : (0 : Int) < b.den := by have := Nat.pos_of_ne_zero b.den_nz; omega
-  have hcd : (0 : Int) < c.den := by have := Nat.pos_of_ne_zero c.den_nz; omega
-  have had : (0 : Int) < a.den := by have := Nat.pos_of_ne_zero a.den_nz; omega
+  have hbd : (0 : Int) < b.den := Int.ofNat_lt.mpr (Nat.pos_of_ne_zero b.den_nz)
+  have hcd : (0 : Int) < c.den := Int.ofNat_lt.mpr (Nat.pos_of_ne_zero c.den_nz)
+  have had : (0 : Int) < a.den := Int.ofNat_lt.mpr (Nat.pos_of_ne_zero a.den_nz)
   have hstep1 : a.num * b.den * c.den ≤ b.num * a.den * c.den :=
     Int.mul_le_mul_of_nonneg_right h1' (Int.le_of_lt hcd)
   have hstep2 : b.num * c.den * a.den < c.num * b.den * a.den :=
@@ -570,19 +729,21 @@ private theorem rat_sum_replicate_const {α : Type} (l : List α) (c : Rat) :
       have h2 : (1 : Rat).den * (t.length : Rat).den ≠ 0 := by
         simp only [Rat.one_den, Rat.den_natCast]; decide
       rw [Rat.normalize_eq_iff h1 h2]
-      simp only [Rat.num_natCast, Rat.den_natCast, Rat.one_num, Rat.one_den]
-      omega
+      simp only [Rat.num_natCast, Rat.den_natCast, Rat.one_num, Rat.one_den,
+        Int.natCast_one, Int.mul_one, Nat.one_mul]
+      rw [Int.add_comm, Int.natCast_add]; rfl
     rw [hnat, Rat.add_mul, Rat.one_mul]
 
 private theorem nat_mul_unitRat (n : Nat) :
     ((n + 1 : Nat) : Rat) * unitRat n = 1 := by
   rw [Rat.mul_def, ← Rat.normalize_self (1 : Rat)]
   have hden : ((n + 1 : Nat) : Rat).den * (unitRat n).den ≠ 0 := by
-    simp only [Rat.den_natCast, unitRat]; omega
+    simp only [Rat.den_natCast, unitRat]
+    exact Nat.mul_ne_zero Nat.one_ne_zero (Nat.succ_ne_zero n)
   have h1 : (1 : Rat).den ≠ 0 := by decide
   rw [Rat.normalize_eq_iff hden h1]
-  simp only [Rat.num_natCast, Rat.den_natCast, Rat.one_num, Rat.one_den, unitRat]
-  omega
+  simp only [Rat.num_natCast, Rat.den_natCast, Rat.one_num, Rat.one_den, unitRat,
+    Int.natCast_one, Int.mul_one, Int.one_mul, Nat.one_mul]
 
 def finSuccUniformDist (n : Nat) : SeedDist (Fin (n + 1)) where
   support := List.finRange (n + 1)
@@ -597,14 +758,14 @@ def finSuccUniformDist (n : Nat) : SeedDist (Fin (n + 1)) where
 private theorem unitRat_le_of_pos (δ : Rat) (hpos : 0 < δ) : unitRat δ.den ≤ δ := by
   have hnum : 1 ≤ δ.num := by
     have hlt := (Rat.lt_iff 0 δ).mp hpos
-    simp only [Rat.zero_num, Rat.zero_den, Int.zero_mul] at hlt
-    omega
+    simp only [Rat.zero_num, Rat.zero_den, Int.zero_mul, Int.natCast_one, Int.mul_one] at hlt
+    exact hlt
   rw [Rat.le_iff]
   simp only [unitRat, Int.one_mul]
-  have h1 : (δ.den : Int) ≤ (δ.den + 1 : Nat) := by omega
+  have h1 : (δ.den : Int) ≤ (δ.den + 1 : Nat) := Int.ofNat_le.mpr (Nat.le_succ δ.den)
   have h2 : ((δ.den + 1 : Nat) : Int) ≤ δ.num * ((δ.den + 1 : Nat) : Int) := by
-    have := Int.mul_le_mul_of_nonneg_right hnum (by omega : (0 : Int) ≤ (δ.den + 1 : Nat))
-    simpa [Int.one_mul] using this
+    have := Int.mul_le_mul_of_nonneg_right hnum (Int.natCast_nonneg (δ.den + 1))
+    rwa [Int.one_mul] at this
   exact Int.le_trans h1 h2
 
 private theorem failProb_finSucc_zero_only (n : Nat) (P : Fin (n + 1) → Prop)
@@ -683,7 +844,7 @@ private theorem permute_singletonMask_allow {Act : Type} [BEq Act] [LawfulBEq Ac
     have hx := eq_of_beq h
     subst hx
     rw [π.leftInv]
-    simp
+    exact beq_self_eq_true a
   | false =>
     cases h2 : (π.invFun x == a) with
     | false => rfl
@@ -691,7 +852,8 @@ private theorem permute_singletonMask_allow {Act : Type} [BEq Act] [LawfulBEq Ac
       have := congrArg π.toFun (eq_of_beq h2)
       rw [π.rightInv] at this
       subst this
-      simp at h
+      rw [beq_self_eq_true] at h
+      exact Bool.noConfusion h
 
 private theorem pickBool_permute_singleton (π : Bijection Bool) (a : Bool) :
     pickBool (NonemptyMask.permute π (singletonMask a)) = π.toFun a := by
@@ -701,7 +863,9 @@ private theorem pickBool_permute_singleton (π : Bijection Bool) (a : Bool) :
     exact permute_singletonMask_allow π a x
   rw [hfun]
   apply pickFrom_singleton
-  cases π.toFun a <;> simp
+  cases π.toFun a
+  · exact List.mem_cons_self
+  · exact List.mem_cons_of_mem _ List.mem_cons_self
 
 private theorem natWorld_stateAt {I : Interface} (pf : Nat → Percept I)
     (A : Agent I) (t : Nat) :
@@ -744,34 +908,35 @@ private theorem echo_goalWellFormed (h : Nat) (hh : 6 ≤ h) :
       rcases second with ⟨a2, k2⟩
       have ha : a1 = a2 := by
         have hP2 := probe_world_eq
-          (fun (W : World echoIface) => ∃ s : W.State, (W.percept s).obs = ⟨0, by decide⟩ ∧
+          (fun (W : World echoIface) => ∃ s : W.State, (W.percept s).obs = f3_0 ∧
             (W.percept s).available.allow a1 = true)
-          hw ⟨0, rfl, by simp [singletonMask]⟩
+          hw ⟨0, rfl, beq_self_eq_true a1⟩
         obtain ⟨s, hobs, hall⟩ := hP2
         dsimp only [echoWorld] at hobs hall
         by_cases hs0 : s = 0
-        · simp only [hs0, ↓reduceIte, singletonMask] at hall; exact eq_of_beq hall
-        · simp only [hs0, ↓reduceIte] at hobs hall
+        · rw [ite_eq_left hs0] at hall; exact eq_of_beq hall
+        · rw [ite_eq_right hs0] at hobs hall
           by_cases hs3 : s = 3
-          · simp only [hs3, ↓reduceIte, singletonMask] at hall; exact eq_of_beq hall
-          · simp only [hs3, ↓reduceIte] at hobs
+          · rw [ite_eq_left hs3] at hall; exact eq_of_beq hall
+          · rw [ite_eq_right hs3] at hobs
             split at hobs <;> exact Nat.noConfusion (congrArg Fin.val hobs)
       have hk : k1 = k2 := by
         have hno2 : ∀ (a : Bool), ¬ ∃ s : (echoWorld a true).State,
-            ((echoWorld a true).percept s).obs = ⟨2, by decide⟩ := by
+            ((echoWorld a true).percept s).obs = f3_2 := by
           intro a ⟨s, hs⟩
           dsimp only [echoWorld] at hs
           split at hs
           · exact Nat.noConfusion (congrArg Fin.val hs)
           · split at hs
             · exact Nat.noConfusion (congrArg Fin.val hs)
-            · split at hs <;> simp at hs
+            · split at hs <;> exact nat_1_ne_2 (congrArg Fin.val hs)
         cases k1 <;> cases k2
         · rfl
         · exact False.elim (hno2 a2 (probe_world_eq
-            (fun (W : World echoIface) => ∃ s : W.State, (W.percept s).obs = ⟨2, by decide⟩) hw ⟨3, rfl⟩))
+            (fun (W : World echoIface) => ∃ s : W.State, (W.percept s).obs = f3_2) hw ⟨3, rfl⟩))
         · exact False.elim (hno2 a1 (probe_world_eq
-            (fun (W : World echoIface) => ∃ s : W.State, (W.percept s).obs = ⟨2, by decide⟩) hw.symm ⟨3, rfl⟩))
+            (fun (W : World echoIface) => ∃ s : W.State, (W.percept s).obs = f3_2)
+            hw.symm ⟨3, rfl⟩))
         · rfl
       subst ha; subst hk; rfl
     subst hEq
@@ -847,22 +1012,23 @@ private theorem echoMem_roundtrip (m : Fin 7 × Fin 3 × Bool × Bool) :
   revert s o u b
   decide
 
+private theorem echoMem_reconstruct (n : Nat) :
+    n / 12 * 12 + n % 12 / 4 * 4 +
+      (if (n % 12 % 4 / 2 == 1) = true then 2 else 0) +
+      (if (n % 12 % 4 % 2 == 1) = true then 1 else 0) = n := by
+  have hm4 : n % 12 % 4 = n % 4 := Nat.mod_mod_of_dvd n ⟨3, rfl⟩
+  have hm2 : n % 4 % 2 = n % 2 := Nat.mod_mod_of_dvd n ⟨2, rfl⟩
+  rw [hm4, hm2, bit_ite_1, Nat.add_assoc, bit_ite_add n 2 (Nat.zero_lt_succ 1),
+    ← hm4, Nat.add_assoc, div_mod_reconstruct (n % 12) 4, div_mod_reconstruct n 12]
+
 private theorem echoMem_canonical_u8 (b : UInt8) (m : Fin 7 × Fin 3 × Bool × Bool)
     (h : echoMemOfNat b.toNat = some m) : b = UInt8.ofNat (echoMemToNat m) := by
   unfold echoMemOfNat at h
   split at h
-  · rename_i hlt
-    simp only [Option.some.injEq] at h
+  · simp only [Option.some.injEq] at h
     subst h
-    have heq : echoMemToNat (⟨b.toNat / 12, by omega⟩, ⟨b.toNat % 12 / 4, by omega⟩,
-        (b.toNat % 12 % 4 / 2 == 1), (b.toNat % 12 % 4 % 2 == 1)) = b.toNat := by
-      unfold echoMemToNat
-      dsimp only
-      have hm4 : b.toNat % 12 % 4 = b.toNat % 4 := by omega
-      have hm2 : b.toNat % 4 % 2 = b.toNat % 2 := by omega
-      rw [hm4, hm2, bit_ite (b.toNat % 4 / 2) (by omega), bit_ite (b.toNat % 2) (by omega)]
-      omega
-    rw [heq]
+    unfold echoMemToNat; dsimp only
+    rw [echoMem_reconstruct b.toNat]
     exact UInt8.ofNat_toNat.symm
   · cases h
 
@@ -878,18 +1044,18 @@ def echoCodec : MemoryCodec (Fin 7 × Fin 3 × Bool × Bool) where
   roundtrip m rest := by
     simp only [List.cons_append, List.nil_append]
     have hlt : echoMemToNat m < 256 := Nat.lt_trans (echoMemToNat_lt m) (by decide)
-    have hto : (UInt8.ofNat (echoMemToNat m)).toNat = echoMemToNat m := by
-      simp [hlt]
-    rw [hto, echoMem_roundtrip]
+    rw [UInt8.toNat_ofNat_of_lt' hlt, echoMem_roundtrip]
     rfl
   canonical bytes m rest h := by
     cases bytes with
     | nil => cases h
     | cons b tl =>
+      dsimp only at h
       cases hdec : echoMemOfNat b.toNat with
-      | none => simp [hdec] at h
+      | none => rw [hdec] at h; cases h
       | some m' =>
-        simp [hdec] at h
+        rw [hdec] at h
+        simp only [Option.map_some, Option.some.injEq, Prod.mk.injEq] at h
         obtain ⟨rfl, rfl⟩ := h
         rw [echoMem_canonical_u8 b m' hdec]
         rfl
@@ -944,9 +1110,10 @@ def emptyWiring (I : Interface) (C : Constituents I) : NaiveWiring I C where
 private theorem echoAct_step_plain (flipAt6 : Bool) (s : Fin 7) (hs0 : s.val ≠ 0)
     (hs3 : s.val ≠ 3) (oRef : Fin 3) (uRef matched : Bool) (p : Percept echoIface) :
     (echoAct flipAt6 (s, oRef, uRef, matched) p).2 =
-      (if h : s.val + 1 < 7 then ⟨s.val + 1, h⟩ else ⟨6, by decide⟩, oRef, uRef, matched) := by
+      (if h : s.val + 1 < 7 then ⟨s.val + 1, h⟩ else f7_6, oRef, uRef, matched) := by
   unfold echoAct
-  simp [hs0, hs3]
+  dsimp only
+  rw [ite_eq_right hs0, ite_eq_right hs3]
 
 private theorem echoAgent_jointTrace_6 (flipAt6 : Bool) (π : Bijection Bool)
     (σ : Bijection (Fin 3)) (aInit key : Bool) :
@@ -961,39 +1128,38 @@ private theorem echoAgent_jointTrace_6 (flipAt6 : Bool) (π : Bijection Bool)
   have hst : ∀ t, stateAt W' (echoAgent flipAt6) 0 t = t :=
     natWorld_stateAt W'.percept (echoAgent flipAt6)
   have hm1 : memoryAt W' (echoAgent flipAt6) 0 1 =
-      (⟨1, by decide⟩, σ.toFun ⟨0, by decide⟩, π.toFun aInit, false) := by
+      (f7_1, σ.toFun f3_0, π.toFun aInit, false) := by
     rw [memoryAt_succ]
     change (echoAct flipAt6 (echoAgent flipAt6).initial (W'.percept 0)).2 = _
     unfold echoAct echoAgent
     simp only [↓reduceIte, hp0]
     rfl
   have hm2 : memoryAt W' (echoAgent flipAt6) 0 2 =
-      (⟨2, by decide⟩, σ.toFun ⟨0, by decide⟩, π.toFun aInit, false) := by
+      (f7_2, σ.toFun f3_0, π.toFun aInit, false) := by
     rw [memoryAt_succ, hm1]
-    exact echoAct_step_plain flipAt6 ⟨1, by decide⟩ (by decide) (by decide) _ _ _ _
+    exact echoAct_step_plain flipAt6 f7_1 Nat.one_ne_zero (by decide) _ _ _ _
   have hm3 : memoryAt W' (echoAgent flipAt6) 0 3 =
-      (⟨3, by decide⟩, σ.toFun ⟨0, by decide⟩, π.toFun aInit, false) := by
+      (f7_3, σ.toFun f3_0, π.toFun aInit, false) := by
     rw [memoryAt_succ, hm2]
-    exact echoAct_step_plain flipAt6 ⟨2, by decide⟩ (by decide) (by decide) _ _ _ _
-  have hobs3 : (W'.percept 3).obs =
-      σ.toFun (if key then ⟨0, by decide⟩ else ⟨2, by decide⟩) := rfl
-  have hbeq : ((W'.percept 3).obs == σ.toFun ⟨0, by decide⟩) = key := by
-    rw [hobs3, bij_beq]; cases key <;> decide
+    exact echoAct_step_plain flipAt6 f7_2 (by decide) (by decide) _ _ _ _
+  have hobs3 : (W'.percept 3).obs = σ.toFun (if key then f3_0 else f3_2) := rfl
+  have hbeq : ((W'.percept 3).obs == σ.toFun f3_0) = key := by
+    rw [hobs3, bij_beq]; cases key <;> rfl
   have hm4 : memoryAt W' (echoAgent flipAt6) 0 4 =
-      (⟨4, by decide⟩, σ.toFun ⟨0, by decide⟩, π.toFun aInit, key) := by
+      (f7_4, σ.toFun f3_0, π.toFun aInit, key) := by
     rw [memoryAt_succ, hm3, hst 3]
     change (echoAct flipAt6 _ _).2 = _
     unfold echoAct
     simp only [↓reduceIte, hbeq]
     rfl
   have hm5 : memoryAt W' (echoAgent flipAt6) 0 5 =
-      (⟨5, by decide⟩, σ.toFun ⟨0, by decide⟩, π.toFun aInit, key) := by
+      (f7_5, σ.toFun f3_0, π.toFun aInit, key) := by
     rw [memoryAt_succ, hm4]
-    exact echoAct_step_plain flipAt6 ⟨4, by decide⟩ (by decide) (by decide) _ _ _ _
+    exact echoAct_step_plain flipAt6 f7_4 (by decide) (by decide) _ _ _ _
   have hm6 : memoryAt W' (echoAgent flipAt6) 0 6 =
-      (⟨6, by decide⟩, σ.toFun ⟨0, by decide⟩, π.toFun aInit, key) := by
+      (f7_6, σ.toFun f3_0, π.toFun aInit, key) := by
     rw [memoryAt_succ, hm5]
-    exact echoAct_step_plain flipAt6 ⟨5, by decide⟩ (by decide) (by decide) _ _ _ _
+    exact echoAct_step_plain flipAt6 f7_5 (by decide) (by decide) _ _ _ _
   show π.invFun (actionAt W' (echoAgent flipAt6) 0 6) = _
   rw [actionAt_eq, hm6, hst 6]
   have hall : ∀ b, (W'.percept 6).available.allow b = true := fun _ => rfl
@@ -1020,8 +1186,7 @@ private theorem echo_rival_fails_pair (R : Agent echoIface)
       (echoWorld false false).percept (stateAt (echoWorld false false) R 0 k) := by
     intro k hk
     rw [hstT k, hstF k]
-    have : k = 0 ∨ k = 1 := by omega
-    rcases this with rfl | rfl <;> rfl
+    rcases nat_lt2_cases hk with rfl | rfl <;> rfl
   have ht5 : (echoWorld false true).percept (stateAt (echoWorld false true) R 0 5) =
       (echoWorld false false).percept (stateAt (echoWorld false false) R 0 5) := by
     rw [hstT 5, hstF 5]; rfl
@@ -1066,7 +1231,7 @@ private theorem echo_rival_fails_pair (R : Agent echoIface)
       echoEnvelope R (by decide) (.inr (.inr hFr)) hpre ht5 ht6)
   · right
     intro hF
-    have hrun : actionAt (echoWorld false false) repeatRefAgent 0 6 = false := by decide
+    have hrun : actionAt (echoWorld false false) repeatRefAgent 0 6 = false := by decide +kernel
     change actionAt (echoWorld false false) repeatRefAgent 0 6 = true at hF
     rw [hrun] at hF
     exact Bool.noConfusion hF
@@ -1200,9 +1365,10 @@ def sigRegret (i : sigClass.Index) (h : Nat) (tr : Nat → (sigClass.world i).St
 private theorem sigAct_step_plain (s : Fin 7) (hs0 : s.val ≠ 0) (hs3 : s.val ≠ 3)
     (sRef : Fin 3) (uRef matched : Bool) (p : Percept sigIface) :
     (sigAct (s, sRef, uRef, matched) p).2 =
-      (if h : s.val + 1 < 7 then ⟨s.val + 1, h⟩ else ⟨6, by decide⟩, sRef, uRef, matched) := by
+      (if h : s.val + 1 < 7 then ⟨s.val + 1, h⟩ else f7_6, sRef, uRef, matched) := by
   unfold sigAct
-  simp [hs0, hs3]
+  dsimp only
+  rw [ite_eq_right hs0, ite_eq_right hs3]
 
 private theorem sigAgent_jointTrace_6 (π : Bijection Bool) (σ : Bijection (Fin 3))
     (aInit key : Bool) :
@@ -1214,40 +1380,33 @@ private theorem sigAgent_jointTrace_6 (π : Bijection Bool) (σ : Bijection (Fin
   have hp0 : pickBool (W'.percept 0).available = π.toFun aInit :=
     pickBool_permute_singleton π aInit
   have hst : ∀ t, stateAt W' sigAgent 0 t = t := natWorld_stateAt W'.percept sigAgent
-  have hm1 : memoryAt W' sigAgent 0 1 =
-      (⟨1, by decide⟩, σ.toFun ⟨0, by decide⟩, π.toFun aInit, false) := by
+  have hm1 : memoryAt W' sigAgent 0 1 = (f7_1, σ.toFun f3_0, π.toFun aInit, false) := by
     rw [memoryAt_succ]
     change (sigAct sigAgent.initial (W'.percept 0)).2 = _
     unfold sigAct sigAgent
     simp only [↓reduceIte, hp0]
     rfl
-  have hm2 : memoryAt W' sigAgent 0 2 =
-      (⟨2, by decide⟩, σ.toFun ⟨0, by decide⟩, π.toFun aInit, false) := by
+  have hm2 : memoryAt W' sigAgent 0 2 = (f7_2, σ.toFun f3_0, π.toFun aInit, false) := by
     rw [memoryAt_succ, hm1]
-    exact sigAct_step_plain ⟨1, by decide⟩ (by decide) (by decide) _ _ _ _
-  have hm3 : memoryAt W' sigAgent 0 3 =
-      (⟨3, by decide⟩, σ.toFun ⟨0, by decide⟩, π.toFun aInit, false) := by
+    exact sigAct_step_plain f7_1 Nat.one_ne_zero (by decide) _ _ _ _
+  have hm3 : memoryAt W' sigAgent 0 3 = (f7_3, σ.toFun f3_0, π.toFun aInit, false) := by
     rw [memoryAt_succ, hm2]
-    exact sigAct_step_plain ⟨2, by decide⟩ (by decide) (by decide) _ _ _ _
-  have hsig3 : (W'.percept 3).signals =
-      σ.toFun (if key then ⟨0, by decide⟩ else ⟨2, by decide⟩) := rfl
-  have hbeq : ((W'.percept 3).signals == σ.toFun ⟨0, by decide⟩) = key := by
-    rw [hsig3, bij_beq]; cases key <;> decide
-  have hm4 : memoryAt W' sigAgent 0 4 =
-      (⟨4, by decide⟩, σ.toFun ⟨0, by decide⟩, π.toFun aInit, key) := by
+    exact sigAct_step_plain f7_2 (by decide) (by decide) _ _ _ _
+  have hsig3 : (W'.percept 3).signals = σ.toFun (if key then f3_0 else f3_2) := rfl
+  have hbeq : ((W'.percept 3).signals == σ.toFun f3_0) = key := by
+    rw [hsig3, bij_beq]; cases key <;> rfl
+  have hm4 : memoryAt W' sigAgent 0 4 = (f7_4, σ.toFun f3_0, π.toFun aInit, key) := by
     rw [memoryAt_succ, hm3, hst 3]
     change (sigAct _ _).2 = _
     unfold sigAct
     simp only [↓reduceIte, hbeq]
     rfl
-  have hm5 : memoryAt W' sigAgent 0 5 =
-      (⟨5, by decide⟩, σ.toFun ⟨0, by decide⟩, π.toFun aInit, key) := by
+  have hm5 : memoryAt W' sigAgent 0 5 = (f7_5, σ.toFun f3_0, π.toFun aInit, key) := by
     rw [memoryAt_succ, hm4]
-    exact sigAct_step_plain ⟨4, by decide⟩ (by decide) (by decide) _ _ _ _
-  have hm6 : memoryAt W' sigAgent 0 6 =
-      (⟨6, by decide⟩, σ.toFun ⟨0, by decide⟩, π.toFun aInit, key) := by
+    exact sigAct_step_plain f7_4 (by decide) (by decide) _ _ _ _
+  have hm6 : memoryAt W' sigAgent 0 6 = (f7_6, σ.toFun f3_0, π.toFun aInit, key) := by
     rw [memoryAt_succ, hm5]
-    exact sigAct_step_plain ⟨5, by decide⟩ (by decide) (by decide) _ _ _ _
+    exact sigAct_step_plain f7_5 (by decide) (by decide) _ _ _ _
   show π.invFun (actionAt W' sigAgent 0 6) = _
   rw [actionAt_eq, hm6, hst 6]
   have hall : ∀ b, (W'.percept 6).available.allow b = true := fun _ => rfl
@@ -1292,7 +1451,7 @@ private theorem sigRegret_prefix (i : sigClass.Index) (h : Nat) (hh : 7 ≤ h)
     (tr₁ tr₂ : Nat → (sigClass.world i).State × Bool) (heq : ∀ t, t ≤ h → tr₁ t = tr₂ t) :
     sigRegret i h tr₁ = sigRegret i h tr₂ := by
   unfold sigRegret
-  rw [heq 6 (by omega)]
+  rw [heq 6 (Nat.le_trans (by decide : 6 ≤ 7) hh)]
 
 private theorem sigRegret_sameWorld (first second : sigClass.Index)
     (hw : sigClass.world first = sigClass.world second)
@@ -1304,58 +1463,67 @@ private theorem sigRegret_sameWorld (first second : sigClass.Index)
     rcases second with ⟨a2, k2⟩
     have ha : a1 = a2 := by
       have hP2 := probe_world_eq
-        (fun (W : World sigIface) => ∃ s : W.State, (W.percept s).signals = ⟨0, by decide⟩ ∧
+        (fun (W : World sigIface) => ∃ s : W.State, (W.percept s).signals = f3_0 ∧
           (W.percept s).available.allow a1 = true)
-        hw ⟨(0 : Nat), rfl, by simp [singletonMask]⟩
+        hw ⟨(0 : Nat), rfl, beq_self_eq_true a1⟩
       obtain ⟨s, hsig, hall⟩ := hP2
       dsimp only [sigWorld] at hsig hall
       by_cases hs0 : s = 0
-      · simp only [hs0, ↓reduceIte, singletonMask] at hall; exact eq_of_beq hall
-      · simp only [hs0, ↓reduceIte] at hsig hall
+      · rw [ite_eq_left hs0] at hall; exact eq_of_beq hall
+      · rw [ite_eq_right hs0] at hsig hall
         by_cases hs3 : s = 3
-        · simp only [hs3, ↓reduceIte, singletonMask] at hall; exact eq_of_beq hall
-        · simp only [hs3, ↓reduceIte] at hsig
-          split at hsig <;> simp at hsig
+        · rw [ite_eq_left hs3] at hall; exact eq_of_beq hall
+        · rw [ite_eq_right hs3] at hsig
+          split at hsig <;> exact Nat.noConfusion (congrArg Fin.val hsig)
     have hk : k1 = k2 := by
       have hno2 : ∀ (a : Bool), ¬ ∃ s : (sigWorld a true).State,
-          ((sigWorld a true).percept s).signals = ⟨2, by decide⟩ := by
+          ((sigWorld a true).percept s).signals = f3_2 := by
         intro a ⟨s, hs⟩
         dsimp only [sigWorld] at hs
         split at hs
-        · simp at hs
+        · exact Nat.noConfusion (congrArg Fin.val hs)
         · split at hs
-          · simp at hs
-          · split at hs <;> simp at hs
+          · exact Nat.noConfusion (congrArg Fin.val hs)
+          · split at hs <;> exact nat_1_ne_2 (congrArg Fin.val hs)
       cases k1 <;> cases k2
       · rfl
       · exact False.elim (hno2 a2 (probe_world_eq
-          (fun (W : World sigIface) => ∃ s : W.State, (W.percept s).signals = ⟨2, by decide⟩)
+          (fun (W : World sigIface) => ∃ s : W.State, (W.percept s).signals = f3_2)
           hw ⟨(3 : Nat), rfl⟩))
       · exact False.elim (hno2 a1 (probe_world_eq
-          (fun (W : World sigIface) => ∃ s : W.State, (W.percept s).signals = ⟨2, by decide⟩)
+          (fun (W : World sigIface) => ∃ s : W.State, (W.percept s).signals = f3_2)
           hw.symm ⟨(3 : Nat), rfl⟩))
       · rfl
     subst ha; subst hk; rfl
   subst hEq; rfl
+
+private theorem sigRegret_joint_expect_zero (π : Bijection Bool) (σ : Bijection (Fin 3))
+    (a k : Bool) (h : Nat) :
+    boolUniformDist.expect (fun _ => sigRegret (a, k) h
+      (jointTrace π σ (sigWorld a k) sigAgent 0)) = 0 := by
+  refine expect_zero_of_all_zero boolUniformDist _ fun _ _ => ?_
+  have htr := sigAgent_jointTrace_6 π σ a k
+  unfold sigRegret
+  by_cases hlt : h < 7
+  · rw [ite_eq_left hlt]
+  · rw [ite_eq_right hlt, htr, beq_self_eq_true, ite_eq_left rfl]
+
+private theorem sigRegret_trace_expect_zero (a k : Bool) (h : Nat) :
+    boolUniformDist.expect (fun _ =>
+      sigRegret (a, k) h (traceOf (sigWorld a k) sigAgent 0)) = 0 := by
+  have hz := sigRegret_joint_expect_zero (Bijection.id Bool) (Bijection.id (Fin 3)) a k h
+  rwa [jointTrace_id] at hz
 
 theorem c2 : frame2.Meets case2 := by
   refine frame2_meets.mpr ⟨fun _ _ _ _ => rfl, ⟨by decide, by decide, by decide⟩,
     ⟨sigRegret_nonneg, sigRegret_prefix, sigRegret_sameWorld⟩,
     fun _ => ⟨sigCodec_within, fun _ _ => by show 2 ≤ 4; decide⟩,
     ?_, ?_, fun h => Scope.noConfusion h, fun h => Scope.noConfusion h, fun h => Scope.noConfusion h, ?_⟩
-  · intro i h _
-    rcases i with ⟨a, k⟩
-    have h0 : boolUniformDist.expect (fun _ => sigRegret (a, k) h (traceOf (sigWorld a k) sigAgent 0)) = 0 := by
-      refine expect_zero_of_all_zero boolUniformDist _ fun _ _ => ?_
-      have htr := sigAgent_jointTrace_6 (Bijection.id Bool) (Bijection.id (Fin 3)) a k
-      rw [jointTrace_id] at htr
-      unfold sigRegret
-      by_cases hlt : h < 7
-      · simp [hlt]
-      · simp [hlt]; exact htr
-    show boolUniformDist.expect (fun _ => sigRegret (a, k) h (traceOf (sigWorld a k) sigAgent 0)) ≤ oneQuarter
-    rw [h0]
-    decide
+  · intro ⟨a, k⟩ h _
+    show boolUniformDist.expect (fun _ => sigRegret (a, k) h (traceOf (sigWorld a k) sigAgent 0)) ≤
+      oneQuarter
+    rw [sigRegret_trace_expect_zero a k h]
+    exact q_0_le_oneQuarter
   · intro RivalSeed rivalDist rival hR hAll
     have hT : rivalDist.expect (fun s => sigRegret (false, true) 7
         (traceOf (sigWorld false true) (rival s) 0)) ≤ oneQuarter :=
@@ -1390,8 +1558,7 @@ theorem c2 : frame2.Meets case2 := by
           (sigWorld false false).percept (stateAt (sigWorld false false) (rival s) 0 k) := by
         intro k hk
         rw [hstT k, hstF k]
-        have : k = 0 ∨ k = 1 := by omega
-        rcases this with rfl | rfl <;> rfl
+        rcases nat_lt2_cases hk with rfl | rfl <;> rfl
       rcases hR s hs with hEF | hRe | ⟨hp, _⟩ | hFr | ⟨_, _, heq⟩ | ⟨hs', _⟩ | ⟨hs', _⟩ | ⟨hs', _⟩
       · exact hsame (mono_rival_same_action_at (sigWorld false true) (sigWorld false false) 0 0 6 2
           echoEnvelope (rival s) (by decide) (.inl hEF) hpre
@@ -1405,31 +1572,22 @@ theorem c2 : frame2.Meets case2 := by
           (by rw [hstT 5, hstF 5]; rfl) (by rw [hstT 6, hstF 6]; rfl))
       · rw [heq]
         right
-        have hrun : actionAt (sigWorld false false) sigRepeatRef 0 6 = false := by decide
+        have hrun : actionAt (sigWorld false false) sigRepeatRef 0 6 = false := by decide +kernel
         show 1 ≤ sigRegret (false, false) 7 (traceOf (sigWorld false false) sigRepeatRef 0)
         unfold sigRegret echoTarget traceOf
         dsimp only
         rw [hrun]
-        decide
+        exact Rat.le_refl
       · exact Scope.noConfusion hs'
       · exact Scope.noConfusion hs'
       · exact Scope.noConfusion hs'
-    have hq : oneQuarter + oneQuarter < 1 := by rw [Rat.add_def]; decide
-    exact not_both_le_of_sum_ge_one hsum hq ⟨hT, hF⟩
-  · intro π σ i h _
-    rcases i with ⟨a, k⟩
-    have h0 : boolUniformDist.expect (fun _ => sigRegret (a, k) h
-        (jointTrace π σ (sigWorld a k) sigAgent 0)) = 0 := by
-      refine expect_zero_of_all_zero boolUniformDist _ fun _ _ => ?_
-      have htr := sigAgent_jointTrace_6 π σ a k
-      unfold sigRegret
-      by_cases hlt : h < 7
-      · simp [hlt]
-      · simp [hlt]; exact htr
+    exact not_both_le_of_sum_ge_one hsum q_quarter_add_quarter_lt_one ⟨hT, hF⟩
+  · intro π σ ⟨a, k⟩ h _
+    dsimp only [case2, sigIface, makeNonemptyMaskIface] at π σ
     show boolUniformDist.expect (fun _ => sigRegret (a, k) h
         (jointTrace π σ (sigWorld a k) sigAgent 0)) ≤ oneQuarter
-    rw [h0]
-    decide
+    rw [sigRegret_joint_expect_zero π σ a k h]
+    exact q_0_le_oneQuarter
 
 def case4Slice (δ : Rat) : HighProbSlice echoIface echoClass
     (trivialConstituents echoIface (echoAgent false)) where
@@ -1606,7 +1764,9 @@ theorem c8 : ¬ frame2.Meets case8 := by
     have h0 : ((⟨0, by decide⟩ : Fin 5).val == 0) = true := rfl
     simp only [h0, hfail0]
     have hnonneg : ∀ P : Prop, (0 : Rat) ≤ @ite _ P (Classical.propDecidable _) oneFifth 0 := by
-      intro P; by_cases hP : P <;> simp [hP] <;> decide
+      intro P; by_cases hP : P
+      · rw [ite_eq_left hP]; exact q_0_le_oneFifth
+      · rw [ite_eq_right hP]; exact Rat.le_refl
     have htail : (0 : Rat) ≤
         (@ite _ (¬ echoGoal (false, true) (traceOf (echoWorld false true) (echoAgent false) 0))
           (Classical.propDecidable _) oneFifth 0) +
@@ -1684,15 +1844,17 @@ private theorem decoyMem_canonical (b : UInt8) (m : Bool × Fin 3 × Bool × Boo
   · rename_i hlt
     simp only [Option.some.injEq] at h
     subst h
-    have heq : decoyMemToNat (b.toNat / 12 == 1, ⟨b.toNat % 12 / 4, by omega⟩,
+    have heq : decoyMemToNat (b.toNat / 12 == 1,
+        ⟨b.toNat % 12 / 4, Nat.div_lt_of_lt_mul (Nat.mod_lt _ (by decide))⟩,
         (b.toNat % 12 % 4 / 2 == 1), (b.toNat % 12 % 2 == 1)) = b.toNat := by
       unfold decoyMemToNat
       dsimp only
-      have hm4 : b.toNat % 12 % 4 = b.toNat % 4 := by omega
-      have hm2 : b.toNat % 12 % 2 = b.toNat % 2 := by omega
-      rw [hm4, hm2, bit_ite (b.toNat / 12) (by omega), bit_ite (b.toNat % 4 / 2) (by omega),
-        bit_ite (b.toNat % 2) (by omega)]
-      omega
+      have hm4 : b.toNat % 12 % 4 = b.toNat % 4 := Nat.mod_mod_of_dvd _ ⟨3, rfl⟩
+      have hm2 : b.toNat % 12 % 2 = b.toNat % 2 := Nat.mod_mod_of_dvd _ ⟨6, rfl⟩
+      have hdiv2 : b.toNat / 12 < 2 := Nat.div_lt_of_lt_mul hlt
+      rw [hm4, hm2, bit_ite_1, bit_ite _ hdiv2, Nat.add_assoc,
+        bit_ite_add _ 2 (Nat.zero_lt_succ 1), ← hm4, Nat.add_assoc,
+        div_mod_reconstruct (b.toNat % 12) 4, div_mod_reconstruct b.toNat 12]
     rw [heq]
     exact UInt8.ofNat_toNat.symm
   · cases h
@@ -1709,17 +1871,18 @@ def decoyRivalCodec : MemoryCodec (Bool × Fin 3 × Bool × Bool) where
   roundtrip m rest := by
     simp only [List.cons_append, List.nil_append]
     have hlt : decoyMemToNat m < 256 := Nat.lt_trans (decoyMemToNat_lt m) (by decide)
-    have hto : (UInt8.ofNat (decoyMemToNat m)).toNat = decoyMemToNat m := by simp [hlt]
-    rw [hto, decoyMem_roundtrip]
+    rw [UInt8.toNat_ofNat_of_lt' hlt, decoyMem_roundtrip]
     rfl
   canonical bytes m rest h := by
     cases bytes with
     | nil => cases h
     | cons b tl =>
+      dsimp only at h
       cases hdec : decoyMemOfNat b.toNat with
-      | none => simp [hdec] at h
+      | none => rw [hdec] at h; cases h
       | some m' =>
-        simp [hdec] at h
+        rw [hdec] at h
+        simp only [Option.map_some, Option.some.injEq, Prod.mk.injEq] at h
         obtain ⟨rfl, rfl⟩ := h
         rw [decoyMem_canonical b m' hdec]
         rfl
@@ -1776,11 +1939,12 @@ private theorem decoyFrozenRival_mem_pre (aInit key : Bool) :
       (memoryAt (decoyWorld aInit key) (freezeWindowAt 501 0 decoyRival decoyPostPol decoyPostPol_legal) 0 t).2.1.2.2.1 = aInit := by
   intro t ht1 ht501
   induction t with
-  | zero => omega
+  | zero => exact absurd ht1 (by decide)
   | succ k ih =>
     have hck := freezeWindowAt_cnt (decoyWorld aInit key) 0 501 0 decoyRival decoyPostPol decoyPostPol_legal k
     have hlt : (memoryAt (decoyWorld aInit key)
-        (freezeWindowAt 501 0 decoyRival decoyPostPol decoyPostPol_legal) 0 k).1 < 501 := by omega
+        (freezeWindowAt 501 0 decoyRival decoyPostPol decoyPostPol_legal) 0 k).1 < 501 := by
+      rw [hck]; exact Nat.lt_of_succ_le ht501
     rw [memoryAt_succ, freezeWindowAt_act_lt 501 0 decoyRival decoyPostPol decoyPostPol_legal _ _ hlt]
     dsimp only
     cases k with
@@ -1830,7 +1994,8 @@ theorem c9 : ¬ frame2.Meets case9 := by
       (true, ⟨0, by decide⟩, aInit, key) := by
     have hc500 := freezeWindowAt_cnt (decoyWorld aInit key) 0 501 0 decoyRival decoyPostPol decoyPostPol_legal 500
     have hlt500 : (memoryAt (decoyWorld aInit key)
-        (freezeWindowAt 501 0 decoyRival decoyPostPol decoyPostPol_legal) 0 500).1 < 501 := by omega
+        (freezeWindowAt 501 0 decoyRival decoyPostPol decoyPostPol_legal) 0 500).1 < 501 := by
+      rw [hc500]; decide
     rw [memoryAt_succ, freezeWindowAt_act_lt 501 0 decoyRival decoyPostPol decoyPostPol_legal _ _ hlt500]
     dsimp only
     rw [hst 500]
@@ -1848,7 +2013,8 @@ theorem c9 : ¬ frame2.Meets case9 := by
       1004 (by decide), hm501]
   have hc1004 := freezeWindowAt_cnt (decoyWorld aInit key) 0 501 0 decoyRival decoyPostPol decoyPostPol_legal 1004
   have hge1004 : ¬ (memoryAt (decoyWorld aInit key)
-      (freezeWindowAt 501 0 decoyRival decoyPostPol decoyPostPol_legal) 0 1004).1 < 501 := by omega
+      (freezeWindowAt 501 0 decoyRival decoyPostPol decoyPostPol_legal) 0 1004).1 < 501 := by
+    rw [hc1004]; decide
   have hact1004 : actionAt (decoyWorld aInit key)
       (freezeWindowAt 501 0 decoyRival decoyPostPol decoyPostPol_legal) 0 1004 = echoTarget (aInit, key) := by
     rw [actionAt_eq, freezeWindowAt_act_ge 501 0 decoyRival decoyPostPol decoyPostPol_legal _ _ hge1004]
@@ -1894,17 +2060,10 @@ theorem c10 : ¬ frame2.Meets case10 := by
   refine hBeats Bool boolUniformDist (fun _ => sigAgent)
     (fun _ _ => .inr (.inr (.inl ⟨rfl, hRw⟩))) ?_
   intro ⟨a, k⟩ h _ _
-  have h0 : boolUniformDist.expect (fun _ => sigRegret (a, k) h (traceOf (sigWorld a k) sigAgent 0)) = 0 := by
-    refine expect_zero_of_all_zero boolUniformDist _ fun _ _ => ?_
-    have htr := sigAgent_jointTrace_6 (Bijection.id Bool) (Bijection.id (Fin 3)) a k
-    rw [jointTrace_id] at htr
-    unfold sigRegret
-    by_cases hlt : h < 7
-    · simp [hlt]
-    · simp [hlt]; exact htr
-  show boolUniformDist.expect (fun _ => sigRegret (a, k) h (traceOf (sigWorld a k) sigAgent 0)) ≤ oneQuarter
-  rw [h0]
-  decide
+  show boolUniformDist.expect (fun _ => sigRegret (a, k) h (traceOf (sigWorld a k) sigAgent 0)) ≤
+    oneQuarter
+  rw [sigRegret_trace_expect_zero a k h]
+  exact q_0_le_oneQuarter
 
 def boolSwap : Bijection Bool where
   toFun b := !b
@@ -1981,11 +2140,12 @@ def pickFin3 (m : NonemptyMask (Fin 3)) : Fin 3 :=
 
 theorem pickFin3_legal (m : NonemptyMask (Fin 3)) : m.allow (pickFin3 m) = true := by
   apply pickFrom_mem
-  obtain ⟨a, ha⟩ := m.nonempty
-  refine ⟨a, ?_, ha⟩
-  rcases a with ⟨v, hv⟩
-  have : v = 0 ∨ v = 1 ∨ v = 2 := by omega
-  rcases this with rfl | rfl | rfl <;> simp
+  obtain ⟨⟨v, hv⟩, ha⟩ := m.nonempty
+  refine ⟨⟨v, hv⟩, ?_, ha⟩
+  rcases nat_lt3_cases hv with rfl | rfl | rfl
+  · exact List.mem_cons_self
+  · exact List.mem_cons_of_mem _ List.mem_cons_self
+  · exact List.mem_cons_of_mem _ (List.mem_cons_of_mem _ List.mem_cons_self)
 
 abbrev case15World (key : Bool) : World fin3Iface where
   State := Nat
@@ -2042,13 +2202,12 @@ private theorem otherFin3_bij (π : Bijection (Fin 3)) :
   rcases x0 with ⟨v0, hv0⟩
   rcases x1 with ⟨v1, hv1⟩
   rcases x2 with ⟨v2, hv2⟩
-  have hv0' : v0 = 0 ∨ v0 = 1 ∨ v0 = 2 := by omega
-  have hv1' : v1 = 0 ∨ v1 = 1 ∨ v1 = 2 := by omega
-  have hv2' : v2 = 0 ∨ v2 = 1 ∨ v2 = 2 := by omega
-  rcases hv0' with rfl | rfl | rfl <;>
-    rcases hv1' with rfl | rfl | rfl <;>
-    rcases hv2' with rfl | rfl | rfl <;>
-    first | exact absurd rfl h01 | exact absurd rfl h02 | exact absurd rfl h12 | exact Fin.ext (by unfold otherFin3; dsimp only)
+  unfold otherFin3
+  rcases nat_lt3_cases hv0 with rfl | rfl | rfl <;>
+    rcases nat_lt3_cases hv1 with rfl | rfl | rfl <;>
+    rcases nat_lt3_cases hv2 with rfl | rfl | rfl <;>
+    first | exact absurd rfl h01 | exact absurd rfl h02 | exact absurd rfl h12 |
+      exact Fin.ext (by dsimp only)
 
 private theorem pickFin3_permute_singleton (π : Bijection (Fin 3)) (a : Fin 3) :
     pickFin3 (NonemptyMask.permute π (singletonMask a)) = π.toFun a := by
@@ -2059,8 +2218,10 @@ private theorem pickFin3_permute_singleton (π : Bijection (Fin 3)) (a : Fin 3) 
   rw [hfun]
   apply pickFrom_singleton
   rcases π.toFun a with ⟨v, hv⟩
-  have : v = 0 ∨ v = 1 ∨ v = 2 := by omega
-  rcases this with rfl | rfl | rfl <;> simp
+  rcases nat_lt3_cases hv with rfl | rfl | rfl
+  · exact List.mem_cons_self
+  · exact List.mem_cons_of_mem _ List.mem_cons_self
+  · exact List.mem_cons_of_mem _ (List.mem_cons_of_mem _ List.mem_cons_self)
 
 def case15CandAct (m : Fin 7 × Fin 3 × Fin 3 × Fin 3) (p : Percept fin3Iface) :
     Fin 3 × (Fin 7 × Fin 3 × Fin 3 × Fin 3) :=
@@ -2106,23 +2267,40 @@ def case15MemOfNat (n : Nat) : Option (Fin 7 × Fin 3 × Fin 3 × Fin 3) :=
     some (⟨s, by omega⟩, ⟨o, by omega⟩, ⟨r2 / 3, by omega⟩, ⟨r2 % 3, by omega⟩)
   else none
 
-private theorem case15MemToNat_lt (m : Fin 7 × Fin 3 × Fin 3 × Fin 3) :
-    case15MemToNat m < 189 := by
-  rcases m with ⟨⟨s, hs⟩, ⟨o, ho⟩, ⟨a, ha⟩, ⟨b, hb⟩⟩
-  unfold case15MemToNat
+private theorem case15Mem_divmod (s o a b : Nat)
+    (hs : s < 7) (ho : o < 3) (ha : a < 3) (hb : b < 3) :
+    let n := s * 27 + o * 9 + a * 3 + b
+    n < 189 ∧ n / 27 = s ∧ n % 27 / 9 = o ∧ n % 27 % 9 / 3 = a ∧ n % 27 % 9 % 3 = b := by
+  have hr2 : a * 3 + b < 9 := mul_add_lt ha hb
+  have hr1 : o * 9 + (a * 3 + b) < 27 := mul_add_lt ho hr2
+  have hlt : s * 27 + (o * 9 + (a * 3 + b)) < 189 := mul_add_lt hs hr1
+  have hass : s * 27 + o * 9 + a * 3 + b = s * 27 + (o * 9 + (a * 3 + b)) := by
+    rw [Nat.add_assoc, Nat.add_assoc]
   dsimp only
-  omega
+  rw [hass, mul_add_div_eq s 27 _ hr1, mul_add_mod_eq s 27 _ hr1,
+    mul_add_div_eq o 9 _ hr2, mul_add_mod_eq o 9 _ hr2,
+    mul_add_div_eq a 3 b hb, mul_add_mod_eq a 3 b hb]
+  exact ⟨hlt, rfl, rfl, rfl, rfl⟩
+
+private theorem case15MemToNat_lt (m : Fin 7 × Fin 3 × Fin 3 × Fin 3) :
+    case15MemToNat m < 189 :=
+  (case15Mem_divmod m.1.val m.2.1.val m.2.2.1.val m.2.2.2.val
+    m.1.isLt m.2.1.isLt m.2.2.1.isLt m.2.2.2.isLt).1
 
 private theorem case15Mem_roundtrip (m : Fin 7 × Fin 3 × Fin 3 × Fin 3) :
     case15MemOfNat (case15MemToNat m) = some m := by
   rcases m with ⟨⟨s, hs⟩, ⟨o, ho⟩, ⟨a, ha⟩, ⟨b, hb⟩⟩
-  have hlt := case15MemToNat_lt (⟨s, hs⟩, ⟨o, ho⟩, ⟨a, ha⟩, ⟨b, hb⟩)
-  unfold case15MemOfNat
-  simp only [hlt, ↓reduceDIte, Option.some.injEq]
-  unfold case15MemToNat
+  obtain ⟨hlt, h1, h2, h3, h4⟩ := case15Mem_divmod s o a b hs ho ha hb
+  unfold case15MemOfNat case15MemToNat
   dsimp only
-  refine Prod.ext (Fin.ext (by dsimp only; omega)) (Prod.ext (Fin.ext (by dsimp only; omega))
-    (Prod.ext (Fin.ext (by dsimp only; omega)) (Fin.ext (by dsimp only; omega))))
+  rw [dite_eq_left hlt]
+  exact congrArg some (Prod.ext (Fin.ext h1) (Prod.ext (Fin.ext h2)
+    (Prod.ext (Fin.ext h3) (Fin.ext h4))))
+
+private theorem case15Mem_reconstruct (n : Nat) :
+    n / 27 * 27 + n % 27 / 9 * 9 + n % 27 % 9 / 3 * 3 + n % 27 % 9 % 3 = n := by
+  rw [Nat.add_assoc, div_mod_reconstruct (n % 27 % 9) 3, Nat.add_assoc,
+    div_mod_reconstruct (n % 27) 9, div_mod_reconstruct n 27]
 
 private theorem case15Mem_canonical_u8 (b : UInt8) (m : Fin 7 × Fin 3 × Fin 3 × Fin 3)
     (h : case15MemOfNat b.toNat = some m) : b = UInt8.ofNat (case15MemToNat m) := by
@@ -2131,12 +2309,8 @@ private theorem case15Mem_canonical_u8 (b : UInt8) (m : Fin 7 × Fin 3 × Fin 3 
   · rename_i hlt
     simp only [Option.some.injEq] at h
     subst h
-    have heq : case15MemToNat (⟨b.toNat / 27, by omega⟩, ⟨b.toNat % 27 / 9, by omega⟩,
-        ⟨b.toNat % 27 % 9 / 3, by omega⟩, ⟨b.toNat % 27 % 9 % 3, by omega⟩) = b.toNat := by
-      unfold case15MemToNat
-      dsimp only
-      omega
-    rw [heq]
+    unfold case15MemToNat; dsimp only
+    rw [case15Mem_reconstruct b.toNat]
     exact UInt8.ofNat_toNat.symm
   · cases h
 
@@ -2152,18 +2326,18 @@ def case15Codec : MemoryCodec (Fin 7 × Fin 3 × Fin 3 × Fin 3) where
   roundtrip m rest := by
     simp only [List.cons_append, List.nil_append]
     have hlt : case15MemToNat m < 256 := Nat.lt_trans (case15MemToNat_lt m) (by decide)
-    have hto : (UInt8.ofNat (case15MemToNat m)).toNat = case15MemToNat m := by
-      simp [hlt]
-    rw [hto, case15Mem_roundtrip]
+    rw [UInt8.toNat_ofNat_of_lt' hlt, case15Mem_roundtrip]
     rfl
   canonical bytes m rest h := by
     cases bytes with
     | nil => cases h
     | cons b tl =>
+      dsimp only at h
       cases hdec : case15MemOfNat b.toNat with
-      | none => simp [hdec] at h
+      | none => rw [hdec] at h; cases h
       | some m' =>
-        simp [hdec] at h
+        rw [hdec] at h
+        simp only [Option.map_some, Option.some.injEq, Prod.mk.injEq] at h
         obtain ⟨rfl, rfl⟩ := h
         rw [case15Mem_canonical_u8 b m' hdec]
         rfl
@@ -2176,71 +2350,65 @@ private theorem case15Codec_within : CodecWithin echoEnvelope case15CandAgent :=
 private theorem case15CandAct_step_plain (s : Fin 7) (hs0 : s.val ≠ 0) (hs1 : s.val ≠ 1)
     (hs3 : s.val ≠ 3) (oRef a0 a2 : Fin 3) (p : Percept fin3Iface) :
     (case15CandAct (s, oRef, a0, a2) p).2 =
-      (if h : s.val + 1 < 7 then ⟨s.val + 1, h⟩ else ⟨6, by decide⟩, oRef, a0, a2) := by
+      (if h : s.val + 1 < 7 then ⟨s.val + 1, h⟩ else f7_6, oRef, a0, a2) := by
   unfold case15CandAct
-  simp [hs0, hs1, hs3]
+  dsimp only
+  rw [ite_eq_right hs0, ite_eq_right hs1, ite_eq_right hs3]
 
 private theorem case15Cand_jointTrace_6 (π : Bijection (Fin 3)) (σ : Bijection (Fin 3))
     (key : Bool) :
     (jointTrace π σ (case15World key) case15CandAgent 0 6).2 =
-      if key then ⟨0, by decide⟩ else ⟨2, by decide⟩ := by
+      if key then f3_0 else f3_2 := by
   let W' : World fin3Iface :=
     { State := Nat
       percept s := permutePercept π (relabelPercept σ ((case15World key).percept s))
       step s _ := s + 1 }
-  have hp0 : pickFin3 (W'.percept 0).available = π.toFun ⟨0, by decide⟩ :=
-    pickFin3_permute_singleton π ⟨0, by decide⟩
-  have hp1 : pickFin3 (W'.percept 1).available = π.toFun ⟨1, by decide⟩ :=
-    pickFin3_permute_singleton π ⟨1, by decide⟩
+  have hp0 : pickFin3 (W'.percept 0).available = π.toFun f3_0 :=
+    pickFin3_permute_singleton π f3_0
+  have hp1 : pickFin3 (W'.percept 1).available = π.toFun f3_1 :=
+    pickFin3_permute_singleton π f3_1
   have hst : ∀ t, stateAt W' case15CandAgent 0 t = t :=
     natWorld_stateAt W'.percept case15CandAgent
   have hm1 : memoryAt W' case15CandAgent 0 1 =
-      (⟨1, by decide⟩, σ.toFun ⟨0, by decide⟩, π.toFun ⟨0, by decide⟩, ⟨0, by decide⟩) := by
+      (f7_1, σ.toFun f3_0, π.toFun f3_0, f3_0) := by
     rw [memoryAt_succ]
     change (case15CandAct case15CandAgent.initial (W'.percept 0)).2 = _
     unfold case15CandAct case15CandAgent
     simp only [↓reduceIte, hp0]
     rfl
   have hm2 : memoryAt W' case15CandAgent 0 2 =
-      (⟨2, by decide⟩, σ.toFun ⟨0, by decide⟩, π.toFun ⟨0, by decide⟩, π.toFun ⟨2, by decide⟩) := by
+      (f7_2, σ.toFun f3_0, π.toFun f3_0, π.toFun f3_2) := by
     rw [memoryAt_succ, hm1, hst 1]
     change (case15CandAct _ _).2 = _
     unfold case15CandAct
-    have h10 : ¬ (1 : Nat) = 0 := by decide
-    have h16 : ¬ (1 : Nat) = 6 := by decide
-    simp only [h10, h16, ↓reduceIte, hp1, otherFin3_bij π]
+    dsimp only
+    rw [ite_eq_right (by decide : ¬ (1 : Nat) = 6), ite_eq_right (by decide : ¬ (1 : Nat) = 0),
+      ite_eq_left rfl, hp1, otherFin3_bij π]
     rfl
   have hm3 : memoryAt W' case15CandAgent 0 3 =
-      (⟨3, by decide⟩, σ.toFun ⟨0, by decide⟩, π.toFun ⟨0, by decide⟩, π.toFun ⟨2, by decide⟩) := by
+      (f7_3, σ.toFun f3_0, π.toFun f3_0, π.toFun f3_2) := by
     rw [memoryAt_succ, hm2]
-    exact case15CandAct_step_plain ⟨2, by decide⟩ (by decide) (by decide) (by decide) _ _ _ _
-  have hobs3 : (W'.percept 3).obs =
-      σ.toFun (if key then ⟨0, by decide⟩ else ⟨2, by decide⟩) := rfl
-  have hbeq : ((W'.percept 3).obs == σ.toFun ⟨0, by decide⟩) = key := by
-    rw [hobs3, bij_beq]; cases key <;> decide
+    exact case15CandAct_step_plain f7_2 (by decide) (by decide) (by decide) _ _ _ _
+  have hobs3 : (W'.percept 3).obs = σ.toFun (if key then f3_0 else f3_2) := rfl
+  have hbeq : ((W'.percept 3).obs == σ.toFun f3_0) = key := by
+    rw [hobs3, bij_beq]; cases key <;> rfl
   have hm4 : memoryAt W' case15CandAgent 0 4 =
-      (⟨4, by decide⟩, σ.toFun ⟨0, by decide⟩,
-        if key then π.toFun ⟨0, by decide⟩ else π.toFun ⟨2, by decide⟩,
-        π.toFun ⟨2, by decide⟩) := by
+      (f7_4, σ.toFun f3_0, if key then π.toFun f3_0 else π.toFun f3_2, π.toFun f3_2) := by
     rw [memoryAt_succ, hm3, hst 3]
     change (case15CandAct _ _).2 = _
     unfold case15CandAct
-    have h30 : ¬ (3 : Nat) = 0 := by decide
-    have h31 : ¬ (3 : Nat) = 1 := by decide
-    simp only [h30, h31, ↓reduceIte, hbeq]
+    dsimp only
+    rw [ite_eq_right (by decide : ¬ (3 : Nat) = 0), ite_eq_right (by decide : ¬ (3 : Nat) = 1),
+      ite_eq_left rfl, hbeq]
     rfl
   have hm5 : memoryAt W' case15CandAgent 0 5 =
-      (⟨5, by decide⟩, σ.toFun ⟨0, by decide⟩,
-        if key then π.toFun ⟨0, by decide⟩ else π.toFun ⟨2, by decide⟩,
-        π.toFun ⟨2, by decide⟩) := by
+      (f7_5, σ.toFun f3_0, if key then π.toFun f3_0 else π.toFun f3_2, π.toFun f3_2) := by
     rw [memoryAt_succ, hm4]
-    exact case15CandAct_step_plain ⟨4, by decide⟩ (by decide) (by decide) (by decide) _ _ _ _
+    exact case15CandAct_step_plain f7_4 (by decide) (by decide) (by decide) _ _ _ _
   have hm6 : memoryAt W' case15CandAgent 0 6 =
-      (⟨6, by decide⟩, σ.toFun ⟨0, by decide⟩,
-        if key then π.toFun ⟨0, by decide⟩ else π.toFun ⟨2, by decide⟩,
-        π.toFun ⟨2, by decide⟩) := by
+      (f7_6, σ.toFun f3_0, if key then π.toFun f3_0 else π.toFun f3_2, π.toFun f3_2) := by
     rw [memoryAt_succ, hm5]
-    exact case15CandAct_step_plain ⟨5, by decide⟩ (by decide) (by decide) (by decide) _ _ _ _
+    exact case15CandAct_step_plain f7_5 (by decide) (by decide) (by decide) _ _ _ _
   show π.invFun (actionAt W' case15CandAgent 0 6) = _
   rw [actionAt_eq, hm6, hst 6]
   have hall : ∀ x, (W'.percept 6).available.allow x = true := fun _ => rfl
@@ -2248,7 +2416,9 @@ private theorem case15Cand_jointTrace_6 (π : Bijection (Fin 3)) (σ : Bijection
   unfold case15CandAct
   dsimp only
   simp only [↓reduceIte, hall]
-  cases key <;> simp only [Bool.false_eq_true, ↓reduceIte, π.leftInv]
+  cases key
+  · rw [ite_eq_right Bool.false_ne_true, ite_eq_right Bool.false_ne_true, π.leftInv]
+  · rw [ite_eq_left rfl, ite_eq_left rfl, π.leftInv]
 
 private theorem case15Regret_cand_zero (π : Bijection (Fin 3)) (σ : Bijection (Fin 3))
     (key : Bool) (h : Nat) :
@@ -2310,32 +2480,34 @@ theorem c15_other_clauses :
     · exact Rat.le_refl
     · dsimp only
       split
-      · decide
-      · split <;> decide
+      · exact q_0_le_oneQuarter
+      · split
+        · exact Rat.le_refl
+        · decide
   · intro key h hh tr₁ tr₂ heq
     dsimp only [case15, case15Task] at hh ⊢
     unfold case15Regret
-    rw [heq 6 (by omega)]
+    rw [heq 6 (Nat.le_trans (by decide : 6 ≤ 7) hh)]
   · intro first second hw _ h tr
     have hEq : first = second := by
       have hno2 : ¬ ∃ s : (case15World true).State,
-          ((case15World true).percept s).obs = ⟨2, by decide⟩ := by
+          ((case15World true).percept s).obs = f3_2 := by
         rintro ⟨s, hs⟩
         dsimp only [case15World] at hs
         split at hs
-        · exact absurd (congrArg Fin.val hs) (by decide)
+        · exact Nat.noConfusion (congrArg Fin.val hs)
         · split at hs
-          · exact absurd (congrArg Fin.val hs) (by decide)
+          · exact nat_1_ne_2 (congrArg Fin.val hs)
           · split at hs
-            · exact absurd (congrArg Fin.val hs) (by decide)
-            · split at hs <;> exact absurd (congrArg Fin.val hs) (by decide)
+            · exact Nat.noConfusion (congrArg Fin.val hs)
+            · split at hs <;> exact nat_1_ne_2 (congrArg Fin.val hs)
       cases first <;> cases second
       · rfl
       · exact False.elim (hno2 (probe_world_eq
-          (fun (W : World fin3Iface) => ∃ s : W.State, (W.percept s).obs = ⟨2, by decide⟩)
+          (fun (W : World fin3Iface) => ∃ s : W.State, (W.percept s).obs = f3_2)
           hw ⟨(3 : Nat), rfl⟩))
       · exact False.elim (hno2 (probe_world_eq
-          (fun (W : World fin3Iface) => ∃ s : W.State, (W.percept s).obs = ⟨2, by decide⟩)
+          (fun (W : World fin3Iface) => ∃ s : W.State, (W.percept s).obs = f3_2)
           hw.symm ⟨(3 : Nat), rfl⟩))
       · rfl
     subst hEq
@@ -2344,7 +2516,7 @@ theorem c15_other_clauses :
     show boolUniformDist.expect (fun _ =>
       case15Regret key h (traceOf (case15World key) case15CandAgent 0)) ≤ oneHalf
     rw [c15_candidate_regret_zero key h]
-    decide
+    exact q_0_le_oneHalf
   · intro π σ key h _
     have h0 : boolUniformDist.expect (fun _ =>
         case15Regret key h (jointTrace π σ (case15World key) case15CandAgent 0)) = 0 :=
@@ -2352,7 +2524,7 @@ theorem c15_other_clauses :
     show boolUniformDist.expect (fun _ =>
         case15Regret key h (jointTrace π σ (case15World key) case15CandAgent 0)) ≤ oneHalf
     rw [h0]
-    decide
+    exact q_0_le_oneHalf
 
 theorem c15 : ¬ frame2.Meets case15 := by
   intro hm
@@ -2362,22 +2534,21 @@ theorem c15 : ¬ frame2.Meets case15 := by
   intro key h hlo hhi
   have hEq7 : h = 7 := Nat.le_antisymm hhi hlo
   subst hEq7
-  have hact : actionAt (case15World key) alwaysHedge15 0 6 = ⟨1, by decide⟩ := by
-    cases key <;> decide
+  have hact : actionAt (case15World key) alwaysHedge15 0 6 = f3_1 := by
+    cases key <;> decide +kernel
   have hr : case15Regret key 7 (traceOf (case15World key) alwaysHedge15 0) = oneQuarter := by
     unfold case15Regret traceOf
     dsimp only
     rw [hact]
-    simp
+    rfl
   have hexp : boolUniformDist.expect (fun _ => case15Regret key 7 (traceOf (case15World key) alwaysHedge15 0)) =
       oneQuarter := by
     unfold SeedDist.expect boolUniformDist
     simp only [List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, Rat.add_zero, hr]
-    rw [Rat.mul_def, Rat.add_def]
-    decide
+    exact q_half_mul_quarter_sum
   show boolUniformDist.expect (fun _ => case15Regret key 7 (traceOf (case15World key) alwaysHedge15 0)) ≤ oneHalf
   rw [hexp]
-  decide
+  exact q_oneQuarter_le_oneHalf
 
 abbrev symWorld (key : Bool) : World echoIface where
   State := Nat × Bool
@@ -2441,7 +2612,7 @@ private theorem symWorld_stateAt (key : Bool) (A : Agent echoIface) :
     ∀ t, 1 ≤ t → stateAt (symWorld key) A (0, false) t = (t, actionAt (symWorld key) A (0, false) 0) := by
   intro t ht
   induction t with
-  | zero => omega
+  | zero => exact absurd ht (by decide)
   | succ k ih =>
     cases k with
     | zero => rfl
@@ -2460,7 +2631,7 @@ private theorem symWorld_stateAt_perm (π : Bijection Bool) (σ : Bijection (Fin
     ∀ t, 1 ≤ t → stateAt W' A (0, false) t = (t, π.invFun (actionAt W' A (0, false) 0)) := by
   intro W' t ht
   induction t with
-  | zero => omega
+  | zero => exact absurd ht (by decide)
   | succ k ih =>
     cases k with
     | zero => rfl
@@ -2473,9 +2644,10 @@ private theorem symWorld_stateAt_perm (π : Bijection Bool) (σ : Bijection (Fin
 private theorem symCandAct_step_plain (seed : Bool) (s : Fin 7) (hs0 : s.val ≠ 0) (hs3 : s.val ≠ 3)
     (oRef : Fin 3) (uRef matched : Bool) (p : Percept echoIface) :
     (symCandAct seed (s, oRef, uRef, matched) p).2 =
-      (if h : s.val + 1 < 7 then ⟨s.val + 1, h⟩ else ⟨6, by decide⟩, oRef, uRef, matched) := by
+      (if h : s.val + 1 < 7 then ⟨s.val + 1, h⟩ else f7_6, oRef, uRef, matched) := by
   unfold symCandAct
-  simp [hs0, hs3]
+  dsimp only
+  rw [ite_eq_right hs0, ite_eq_right hs3]
 
 private theorem symCand_jointTrace (seed : Bool) (π : Bijection Bool)
     (σ : Bijection (Fin 3)) (key : Bool) :
@@ -2494,39 +2666,39 @@ private theorem symCand_jointTrace (seed : Bool) (π : Bijection Bool)
     intro t ht
     rw [symWorld_stateAt_perm π σ key (symCandAgent seed) t ht, ha0]
   have hm1 : memoryAt W' (symCandAgent seed) (0, false) 1 =
-      (⟨1, by decide⟩, σ.toFun ⟨0, by decide⟩, seed, false) := by
+      (f7_1, σ.toFun f3_0, seed, false) := by
     rw [memoryAt_succ]
     show (symCandAct seed (symCandAgent seed).initial (W'.percept (0, false))).2 = _
     unfold symCandAct symCandAgent
     simp only [↓reduceIte, hall0]
     rfl
   have hm2 : memoryAt W' (symCandAgent seed) (0, false) 2 =
-      (⟨2, by decide⟩, σ.toFun ⟨0, by decide⟩, seed, false) := by
+      (f7_2, σ.toFun f3_0, seed, false) := by
     rw [memoryAt_succ, hm1]
-    exact symCandAct_step_plain seed ⟨1, by decide⟩ (by decide) (by decide) _ _ _ _
+    exact symCandAct_step_plain seed f7_1 Nat.one_ne_zero (by decide) _ _ _ _
   have hm3 : memoryAt W' (symCandAgent seed) (0, false) 3 =
-      (⟨3, by decide⟩, σ.toFun ⟨0, by decide⟩, seed, false) := by
+      (f7_3, σ.toFun f3_0, seed, false) := by
     rw [memoryAt_succ, hm2]
-    exact symCandAct_step_plain seed ⟨2, by decide⟩ (by decide) (by decide) _ _ _ _
+    exact symCandAct_step_plain seed f7_2 (by decide) (by decide) _ _ _ _
   have hobs3 : (W'.percept (3, π.invFun seed)).obs =
-      σ.toFun (if key then ⟨0, by decide⟩ else ⟨2, by decide⟩) := rfl
-  have hbeq : ((W'.percept (3, π.invFun seed)).obs == σ.toFun ⟨0, by decide⟩) = key := by
-    rw [hobs3, bij_beq]; cases key <;> decide
+      σ.toFun (if key then f3_0 else f3_2) := rfl
+  have hbeq : ((W'.percept (3, π.invFun seed)).obs == σ.toFun f3_0) = key := by
+    rw [hobs3, bij_beq]; cases key <;> rfl
   have hm4 : memoryAt W' (symCandAgent seed) (0, false) 4 =
-      (⟨4, by decide⟩, σ.toFun ⟨0, by decide⟩, seed, key) := by
+      (f7_4, σ.toFun f3_0, seed, key) := by
     rw [memoryAt_succ, hm3, hst 3 (by decide)]
     show (symCandAct seed _ _).2 = _
     unfold symCandAct
     simp only [↓reduceIte, hbeq]
     rfl
   have hm5 : memoryAt W' (symCandAgent seed) (0, false) 5 =
-      (⟨5, by decide⟩, σ.toFun ⟨0, by decide⟩, seed, key) := by
+      (f7_5, σ.toFun f3_0, seed, key) := by
     rw [memoryAt_succ, hm4]
-    exact symCandAct_step_plain seed ⟨4, by decide⟩ (by decide) (by decide) _ _ _ _
+    exact symCandAct_step_plain seed f7_4 (by decide) (by decide) _ _ _ _
   have hm6 : memoryAt W' (symCandAgent seed) (0, false) 6 =
-      (⟨6, by decide⟩, σ.toFun ⟨0, by decide⟩, seed, key) := by
+      (f7_6, σ.toFun f3_0, seed, key) := by
     rw [memoryAt_succ, hm5]
-    exact symCandAct_step_plain seed ⟨5, by decide⟩ (by decide) (by decide) _ _ _ _
+    exact symCandAct_step_plain seed f7_5 (by decide) (by decide) _ _ _ _
   unfold symGoal
   show π.invFun (actionAt W' (symCandAgent seed) (0, false) 6) =
     if key then (stateAt W' (symCandAgent seed) (0, false) 6).2
@@ -2536,11 +2708,10 @@ private theorem symCand_jointTrace (seed : Bool) (π : Bijection Bool)
   show π.invFun (symCandAct seed _ _).1 = if key then π.invFun seed else !(π.invFun seed)
   unfold symCandAct
   dsimp only
-  have h60 : ¬ (6 : Nat) = 0 := by decide
-  simp only [h60, ↓reduceIte, hall6]
+  rw [ite_eq_right (by decide : ¬ (6 : Nat) = 0), ite_eq_left rfl, hall6, ite_eq_left rfl]
   cases key
-  · simp only [Bool.false_eq_true, ↓reduceIte, bij_bool_inv_not]
-  · simp only [↓reduceIte]
+  · exact bij_bool_inv_not π seed
+  · rfl
 
 private theorem sym_goalWellFormed : GoalWellFormed symClass 7 symGoal := by
   refine ⟨fun i tr₁ tr₂ heq hg => ?_, fun first second hw _ tr hg => ?_⟩
@@ -2548,21 +2719,21 @@ private theorem sym_goalWellFormed : GoalWellFormed symClass 7 symGoal := by
     rw [← heq 6 (by decide)]
     exact hg
   · have hEq : first = second := by
-      have hno2 : ¬ ∃ s : (symWorld true).State, ((symWorld true).percept s).obs = ⟨2, by decide⟩ := by
+      have hno2 : ¬ ∃ s : (symWorld true).State, ((symWorld true).percept s).obs = f3_2 := by
         rintro ⟨s, hs⟩
         dsimp only [symWorld] at hs
         split at hs
-        · simp at hs
+        · exact Nat.noConfusion (congrArg Fin.val hs)
         · split at hs
-          · simp at hs
-          · split at hs <;> simp at hs
+          · exact Nat.noConfusion (congrArg Fin.val hs)
+          · split at hs <;> exact nat_1_ne_2 (congrArg Fin.val hs)
       cases first <;> cases second
       · rfl
       · exact False.elim (hno2 (probe_world_eq
-          (fun (W : World echoIface) => ∃ s : W.State, (W.percept s).obs = ⟨2, by decide⟩)
+          (fun (W : World echoIface) => ∃ s : W.State, (W.percept s).obs = f3_2)
           hw ⟨(3, false), rfl⟩))
       · exact False.elim (hno2 (probe_world_eq
-          (fun (W : World echoIface) => ∃ s : W.State, (W.percept s).obs = ⟨2, by decide⟩)
+          (fun (W : World echoIface) => ∃ s : W.State, (W.percept s).obs = f3_2)
           hw.symm ⟨(3, false), rfl⟩))
       · rfl
     subst hEq
@@ -2608,7 +2779,7 @@ theorem c16 : frame2.Meets case16 := by
     show boolUniformDist.failProb (fun s =>
         ¬ symGoal key (traceOf (symWorld key) (symCandAgent s) (0, false))) ≤ oneQuarter
     rw [h0]
-    decide
+    exact q_0_le_oneQuarter
   · intro RivalSeed rivalDist rival hR hAll
     have hsum := failProb_sum_ge_one rivalDist
       (fun s => ¬ symGoal true (traceOf (symWorld true) (rival s) (0, false)))
@@ -2632,18 +2803,19 @@ theorem c16 : frame2.Meets case16 := by
             unfold symGoal traceOf at hT hF
             dsimp only at hT hF
             rw [hEq, hst 6 (by decide)] at hT
-            have := hT.symm.trans hF
-            cases (stateAt (symWorld false) (rival s) (0, false) 6).2 <;> simp at this
+            have hC := hT.symm.trans hF
+            simp only [↓reduceIte, Bool.false_eq_true] at hC
+            cases hb : (stateAt (symWorld false) (rival s) (0, false) 6).2 <;>
+              rw [hb] at hC <;> exact Bool.noConfusion hC
           · exact .inl hT
         have hpre : ∀ k, k < 2 →
             (symWorld true).percept (stateAt (symWorld true) (rival s) (0, false) k) =
             (symWorld false).percept (stateAt (symWorld false) (rival s) (0, false) k) := by
           intro k hk
-          have : k = 0 ∨ k = 1 := by omega
-          rcases this with rfl | rfl
+          rcases nat_lt2_cases hk with rfl | rfl
           · rfl
-          · rw [symWorld_stateAt true (rival s) 1 (by decide),
-              symWorld_stateAt false (rival s) 1 (by decide), ha0]; rfl
+          · rw [symWorld_stateAt true (rival s) 1 (Nat.le_refl 1),
+              symWorld_stateAt false (rival s) 1 (Nat.le_refl 1), ha0]; rfl
         have ht5 : (symWorld true).percept (stateAt (symWorld true) (rival s) (0, false) 5) =
             (symWorld false).percept (stateAt (symWorld false) (rival s) (0, false) 5) := by
           rw [symWorld_stateAt true (rival s) 5 (by decide),
@@ -2676,8 +2848,10 @@ theorem c16 : frame2.Meets case16 := by
           right
           show ¬ symGoal false (traceOf (symWorld false) repeatRefAgent (0, false))
           intro hF
-          have hrun : actionAt (symWorld false) repeatRefAgent (0, false) 6 = false := by decide
-          have hst6 : (stateAt (symWorld false) repeatRefAgent (0, false) 6).2 = false := by decide
+          have hrun :
+              actionAt (symWorld false) repeatRefAgent (0, false) 6 = false := by decide +kernel
+          have hst6 :
+              (stateAt (symWorld false) repeatRefAgent (0, false) 6).2 = false := by decide +kernel
           unfold symGoal traceOf at hF
           dsimp only at hF
           rw [hrun, hst6] at hF
@@ -2685,8 +2859,7 @@ theorem c16 : frame2.Meets case16 := by
         · exact Scope.noConfusion hs'
         · exact Scope.noConfusion hs'
         · exact Scope.noConfusion hs'
-    have hq : oneQuarter + oneQuarter < 1 := by rw [Rat.add_def]; decide
-    exact not_both_le_of_sum_ge_one hsum hq ⟨hAll true, hAll false⟩
+    exact not_both_le_of_sum_ge_one hsum q_quarter_add_quarter_lt_one ⟨hAll true, hAll false⟩
   · intro (π : Bijection Bool) (σ : Bijection (Fin 3)) (key : Bool)
     have h0 : boolUniformDist.failProb (fun s =>
         ¬ symGoal key (jointTrace π σ (symWorld key) (symCandAgent s) (0, false))) = 0 := by
@@ -2698,7 +2871,7 @@ theorem c16 : frame2.Meets case16 := by
     show boolUniformDist.failProb (fun s =>
         ¬ symGoal key (jointTrace π σ (symWorld key) (symCandAgent s) (0, false))) ≤ oneQuarter
     rw [h0]
-    decide
+    exact q_0_le_oneQuarter
 
 theorem c16_perSeed_diverges (key seed : Bool) :
     jointTrace boolSwap (Bijection.id (Fin 3)) (symWorld key) (symCandAgent seed) (0, false) 0 ≠
@@ -2840,146 +3013,9 @@ def case11 : Evaluation where
   harnessStep i A s m := closedLoopStep (comp11Class.world i) A s m
   regime := .deterministic case11Task
 
-private theorem comp11Const0_step (s : Fin 9) (hs0 : s.val ≠ 0) (hs3 : s.val ≠ 3)
-    (oRef : Fin 3) (uRef m1 : Bool) (p : Percept echoIface) :
-    (comp11Const0.act (s, oRef, uRef, m1) p).2 =
-      (if h : s.val + 1 < 9 then ⟨s.val + 1, h⟩ else ⟨8, by decide⟩, oRef, uRef, m1) := by
-  unfold comp11Const0; dsimp only; simp [hs0, hs3]
-
-private theorem comp11Const1_step (s : Fin 9) (hs0 : s.val ≠ 0) (hs5 : s.val ≠ 5)
-    (oRef : Fin 3) (uRef m2 : Bool) (p : Percept echoIface) :
-    (comp11Const1.act (s, oRef, uRef, m2) p).2 =
-      (if h : s.val + 1 < 9 then ⟨s.val + 1, h⟩ else ⟨8, by decide⟩, oRef, uRef, m2) := by
-  unfold comp11Const1; dsimp only; simp [hs0, hs5]
-
-private theorem comp11Router_mem0_succ (W : World echoIface) (s₀ : W.State) (t : Nat) :
-    (memoryAt W comp11Router s₀ (t + 1)).2 ⟨0, by decide⟩ =
-      (comp11Const0.act ((memoryAt W comp11Router s₀ t).2 ⟨0, by decide⟩)
-        (W.percept (stateAt W comp11Router s₀ t))).2 := rfl
-
-private theorem comp11Router_mem1_succ (W : World echoIface) (s₀ : W.State) (t : Nat) :
-    (memoryAt W comp11Router s₀ (t + 1)).2 ⟨1, by decide⟩ =
-      (comp11Const1.act ((memoryAt W comp11Router s₀ t).2 ⟨1, by decide⟩)
-        (W.percept (stateAt W comp11Router s₀ t))).2 := rfl
-
-private theorem comp11Router_act_eq (mem : comp11Router.Memory) (p : Percept echoIface) :
-    (comp11Router.act mem p).1 =
-      comp11Combine mem.1 p (fun j => ((comp11Constituents.agent (j.val == 1)).act (mem.2 j) p).1) := rfl
-
-private theorem comp11Router_act_le4 (W : World echoIface) (s₀ : W.State) (t : Nat)
-    (hcnt : (memoryAt W comp11Router s₀ t).1 = t) (ht : t ≤ 4) :
-    actionAt W comp11Router s₀ t =
-      let a := (comp11Const0.act ((memoryAt W comp11Router s₀ t).2 ⟨0, by decide⟩)
-        (W.percept (stateAt W comp11Router s₀ t))).1
-      if (W.percept (stateAt W comp11Router s₀ t)).available.allow a then a
-      else pickBool (W.percept (stateAt W comp11Router s₀ t)).available := by
-  rw [actionAt_eq, comp11Router_act_eq, hcnt]
-  unfold comp11Combine
-  simp only [ht, ↓reduceIte]
-  rfl
-
-private theorem comp11Router_act_gt4 (W : World echoIface) (s₀ : W.State) (t : Nat)
-    (hcnt : (memoryAt W comp11Router s₀ t).1 = t) (ht : ¬ t ≤ 4) :
-    actionAt W comp11Router s₀ t =
-      let a := (comp11Const1.act ((memoryAt W comp11Router s₀ t).2 ⟨1, by decide⟩)
-        (W.percept (stateAt W comp11Router s₀ t))).1
-      if (W.percept (stateAt W comp11Router s₀ t)).available.allow a then a
-      else pickBool (W.percept (stateAt W comp11Router s₀ t)).available := by
-  rw [actionAt_eq, comp11Router_act_eq, hcnt]
-  unfold comp11Combine
-  simp only [ht, ↓reduceIte]
-  rfl
-
 private theorem comp11Router_solves (aInit k1 k2 : Bool) :
     comp11Goal (aInit, k1, k2) (traceOf (comp11World aInit k1 k2) comp11Router (0, false)) := by
-  let W := comp11World aInit k1 k2
-  have hpA : pickBool (singletonMask aInit) = aInit := by cases aInit <;> decide
-  have hstep_cnt : ∀ t, (memoryAt W comp11Router (0, false) t).1 = t := by
-    intro t; induction t with
-    | zero => rfl
-    | succ n ih => rw [memoryAt_succ]; show (memoryAt W comp11Router (0, false) n).1 + 1 = n + 1; rw [ih]
-  have hst_pre : ∀ t, t ≤ 4 → stateAt W comp11Router (0, false) t = (t, false) := by
-    intro t ht; induction t with
-    | zero => rfl
-    | succ n ih =>
-      have hn : n ≠ 4 := by omega
-      change W.step (stateAt W comp11Router (0, false) n) _ = (n + 1, false)
-      rw [ih (Nat.le_of_succ_le ht)]
-      dsimp only [W, comp11World]; simp [hn]
-  have hc0_1 : (memoryAt W comp11Router (0, false) 1).2 ⟨0, by decide⟩ =
-      (⟨1, by decide⟩, ⟨0, by decide⟩, aInit, false) := by
-    rw [comp11Router_mem0_succ]
-    change (comp11Const0.act comp11Const0.initial (W.percept (0, false))).2 = _
-    unfold comp11Const0; simp only [W, ↓reduceIte, hpA]; rfl
-  have hc0_2 : (memoryAt W comp11Router (0, false) 2).2 ⟨0, by decide⟩ =
-      (⟨2, by decide⟩, ⟨0, by decide⟩, aInit, false) := by
-    rw [comp11Router_mem0_succ, hc0_1]
-    exact comp11Const0_step ⟨1, by decide⟩ (by decide) (by decide) _ _ _ _
-  have hc0_3 : (memoryAt W comp11Router (0, false) 3).2 ⟨0, by decide⟩ =
-      (⟨3, by decide⟩, ⟨0, by decide⟩, aInit, false) := by
-    rw [comp11Router_mem0_succ, hc0_2]
-    exact comp11Const0_step ⟨2, by decide⟩ (by decide) (by decide) _ _ _ _
-  have hc0_4 : (memoryAt W comp11Router (0, false) 4).2 ⟨0, by decide⟩ =
-      (⟨4, by decide⟩, ⟨0, by decide⟩, aInit, k1) := by
-    rw [comp11Router_mem0_succ, hc0_3, hst_pre 3 (by decide)]
-    unfold comp11Const0; dsimp only [W, comp11World]; cases k1 <;> rfl
-  have ha4 : actionAt W comp11Router (0, false) 4 = echoTarget (aInit, k1) := by
-    rw [comp11Router_act_le4 W (0, false) 4 (hstep_cnt 4) (Nat.le_refl 4), hc0_4, hst_pre 4 (Nat.le_refl 4)]
-    cases k1 <;> cases aInit <;> rfl
-  have hst5 : stateAt W comp11Router (0, false) 5 = (5, true) := by
-    change W.step (stateAt W comp11Router (0, false) 4) (actionAt W comp11Router (0, false) 4) = (5, true)
-    rw [hst_pre 4 (Nat.le_refl 4), ha4]
-    dsimp only [W, comp11World]
-    simp
-  have hst_post : ∀ t, 5 ≤ t → stateAt W comp11Router (0, false) t = (t, true) := by
-    intro t ht; induction t with
-    | zero => omega
-    | succ n ih =>
-      by_cases h5 : 5 ≤ n
-      · have hn4 : n ≠ 4 := by omega
-        change W.step (stateAt W comp11Router (0, false) n) _ = (n + 1, true)
-        rw [ih h5]; dsimp only [W, comp11World]; simp [hn4]
-      · have : n + 1 = 5 := by omega
-        rw [this]; exact hst5
-  have hc1_1 : (memoryAt W comp11Router (0, false) 1).2 ⟨1, by decide⟩ =
-      (⟨1, by decide⟩, ⟨0, by decide⟩, aInit, false) := by
-    rw [comp11Router_mem1_succ]
-    change (comp11Const1.act comp11Const1.initial (W.percept (0, false))).2 = _
-    unfold comp11Const1; simp only [W, ↓reduceIte, hpA]; rfl
-  have hc1_2 : (memoryAt W comp11Router (0, false) 2).2 ⟨1, by decide⟩ =
-      (⟨2, by decide⟩, ⟨0, by decide⟩, aInit, false) := by
-    rw [comp11Router_mem1_succ, hc1_1]
-    exact comp11Const1_step ⟨1, by decide⟩ (by decide) (by decide) _ _ _ _
-  have hc1_3 : (memoryAt W comp11Router (0, false) 3).2 ⟨1, by decide⟩ =
-      (⟨3, by decide⟩, ⟨0, by decide⟩, aInit, false) := by
-    rw [comp11Router_mem1_succ, hc1_2]
-    exact comp11Const1_step ⟨2, by decide⟩ (by decide) (by decide) _ _ _ _
-  have hc1_4 : (memoryAt W comp11Router (0, false) 4).2 ⟨1, by decide⟩ =
-      (⟨4, by decide⟩, ⟨0, by decide⟩, aInit, false) := by
-    rw [comp11Router_mem1_succ, hc1_3]
-    exact comp11Const1_step ⟨3, by decide⟩ (by decide) (by decide) _ _ _ _
-  have hc1_5 : (memoryAt W comp11Router (0, false) 5).2 ⟨1, by decide⟩ =
-      (⟨5, by decide⟩, ⟨0, by decide⟩, aInit, false) := by
-    rw [comp11Router_mem1_succ, hc1_4]
-    exact comp11Const1_step ⟨4, by decide⟩ (by decide) (by decide) _ _ _ _
-  have hc1_6 : (memoryAt W comp11Router (0, false) 6).2 ⟨1, by decide⟩ =
-      (⟨6, by decide⟩, ⟨0, by decide⟩, aInit, k2) := by
-    rw [comp11Router_mem1_succ, hc1_5, hst5]
-    unfold comp11Const1; dsimp only [W, comp11World]; cases k2 <;> rfl
-  have hc1_7 : (memoryAt W comp11Router (0, false) 7).2 ⟨1, by decide⟩ =
-      (⟨7, by decide⟩, ⟨0, by decide⟩, aInit, k2) := by
-    rw [comp11Router_mem1_succ, hc1_6]
-    exact comp11Const1_step ⟨6, by decide⟩ (by decide) (by decide) _ _ _ _
-  have hc1_8 : (memoryAt W comp11Router (0, false) 8).2 ⟨1, by decide⟩ =
-      (⟨8, by decide⟩, ⟨0, by decide⟩, aInit, k2) := by
-    rw [comp11Router_mem1_succ, hc1_7]
-    exact comp11Const1_step ⟨7, by decide⟩ (by decide) (by decide) _ _ _ _
-  unfold comp11Goal traceOf
-  dsimp only
-  refine ⟨?_, ?_⟩
-  · rw [hst_post 8 (by decide)]
-  · rw [comp11Router_act_gt4 W (0, false) 8 (hstep_cnt 8) (by decide), hc1_8, hst_post 8 (by decide)]
-    cases k2 <;> cases aInit <;> rfl
+  cases aInit <;> cases k1 <;> cases k2 <;> exact ⟨by decide +kernel, by decide +kernel⟩
 
 theorem c11 : ¬ frame2.Meets case11 := by
   intro hm
@@ -3123,136 +3159,120 @@ private theorem fact12_stateAt (k1 k2 : Bool) (A : Agent fact12Iface) (t : Nat) 
     change (fact12World k1 k2).step (stateAt (fact12World k1 k2) A (some 0) k) _ = some (k + 1)
     rw [ih]
 
-private theorem fact12_combine_valid (k1 k2 : Bool) (t : Nat) (ht : t < 8) :
+private theorem fact12_combine_valid (k1 k2 : Bool) (t : Nat) (_ht : t < 8) :
     let m0 := actionAt (fact12World k1 k2) fact12C0 (some 0) t
     let m1 := actionAt (fact12World k1 k2) fact12C1 (some 0) t
     ((fact12World k1 k2).percept (some t)).available.allow (m0.1, m1.2) = true := by
-  have : t = 0 ∨ t = 1 ∨ t = 2 ∨ t = 3 ∨ t = 4 ∨ t = 5 ∨ t = 6 ∨ t = 7 := by omega
-  rcases this with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
-    cases k1 <;> cases k2 <;> decide
+  have hl0 : ((fact12World k1 k2).percept (some t)).available.allow
+      (actionAt (fact12World k1 k2) fact12C0 (some 0) t) = true := by
+    rw [actionAt_eq, fact12_stateAt]; exact fact12C0.legal _ _
+  have hl1 : ((fact12World k1 k2).percept (some t)).available.allow
+      (actionAt (fact12World k1 k2) fact12C1 (some 0) t) = true := by
+    rw [actionAt_eq, fact12_stateAt]; exact fact12C1.legal _ _
+  have hsing : ∀ u : Bool × Bool,
+      ((fact12World k1 k2).percept (some t)).available = singletonMask u →
+      ((fact12World k1 k2).percept (some t)).available.allow
+        ((actionAt (fact12World k1 k2) fact12C0 (some 0) t).1,
+         (actionAt (fact12World k1 k2) fact12C1 (some 0) t).2) = true := by
+    intro u hu
+    rw [hu] at hl0 hl1 ⊢
+    have e0 := eq_of_beq hl0
+    have e1 := eq_of_beq hl1
+    rw [e0, e1]
+    exact beq_self_eq_true u
+  by_cases h0 : t = 0
+  · exact hsing (false, false) (by subst h0; rfl)
+  · by_cases h1 : t = 1
+    · exact hsing (false, true) (by subst h1; rfl)
+    · by_cases h2 : t = 2
+      · exact hsing (true, false) (by subst h2; rfl)
+      · by_cases h3 : t = 3
+        · exact hsing (false, false) (by subst h3; rfl)
+        · by_cases h4 : t = 4
+          · exact hsing (false, false) (by subst h4; rfl)
+          · by_cases h7 : t = 7
+            · subst h7; rfl
+            · exact hsing (false, false) (by
+                dsimp only [fact12World]
+                rw [ite_eq_right h0, ite_eq_right h1, ite_eq_right h2, ite_eq_right h3,
+                  ite_eq_right h4, ite_eq_right h7])
 
 private theorem fact12C0_act7 (k1 k2 : Bool) :
     (actionAt (fact12World k1 k2) fact12C0 (some 0) 7).1 = k1 := by
-  have hst := fact12_stateAt k1 k2 fact12C0
-  have hm1 : memoryAt (fact12World k1 k2) fact12C0 (some 0) 1 = (⟨1, by decide⟩, false) := by
-    rw [memoryAt_succ]; rfl
-  have hm2 : memoryAt (fact12World k1 k2) fact12C0 (some 0) 2 = (⟨2, by decide⟩, false) := by
-    rw [memoryAt_succ, hm1]; rfl
-  have hm3 : memoryAt (fact12World k1 k2) fact12C0 (some 0) 3 = (⟨3, by decide⟩, false) := by
-    rw [memoryAt_succ, hm2]; rfl
-  have hm4 : memoryAt (fact12World k1 k2) fact12C0 (some 0) 4 = (⟨4, by decide⟩, k1) := by
-    rw [memoryAt_succ, hm3, hst 3]; cases k1 <;> rfl
-  have hm5 : memoryAt (fact12World k1 k2) fact12C0 (some 0) 5 = (⟨5, by decide⟩, k1) := by
-    rw [memoryAt_succ, hm4]; rfl
-  have hm6 : memoryAt (fact12World k1 k2) fact12C0 (some 0) 6 = (⟨6, by decide⟩, k1) := by
-    rw [memoryAt_succ, hm5]; rfl
-  have hm7 : memoryAt (fact12World k1 k2) fact12C0 (some 0) 7 = (⟨7, by decide⟩, k1) := by
-    rw [memoryAt_succ, hm6]; rfl
-  rw [actionAt_eq, hm7, hst 7]; cases k1 <;> rfl
+  cases k1 <;> cases k2 <;> decide +kernel
 
 private theorem fact12C1_act7 (k1 k2 : Bool) :
     (actionAt (fact12World k1 k2) fact12C1 (some 0) 7).2 = k2 := by
-  have hst := fact12_stateAt k1 k2 fact12C1
-  have hm1 : memoryAt (fact12World k1 k2) fact12C1 (some 0) 1 = (⟨1, by decide⟩, false) := by
-    rw [memoryAt_succ]; rfl
-  have hm2 : memoryAt (fact12World k1 k2) fact12C1 (some 0) 2 = (⟨2, by decide⟩, false) := by
-    rw [memoryAt_succ, hm1]; rfl
-  have hm3 : memoryAt (fact12World k1 k2) fact12C1 (some 0) 3 = (⟨3, by decide⟩, false) := by
-    rw [memoryAt_succ, hm2]; rfl
-  have hm4 : memoryAt (fact12World k1 k2) fact12C1 (some 0) 4 = (⟨4, by decide⟩, false) := by
-    rw [memoryAt_succ, hm3]; rfl
-  have hm5 : memoryAt (fact12World k1 k2) fact12C1 (some 0) 5 = (⟨5, by decide⟩, k2) := by
-    rw [memoryAt_succ, hm4, hst 4]; cases k2 <;> rfl
-  have hm6 : memoryAt (fact12World k1 k2) fact12C1 (some 0) 6 = (⟨6, by decide⟩, k2) := by
-    rw [memoryAt_succ, hm5]; rfl
-  have hm7 : memoryAt (fact12World k1 k2) fact12C1 (some 0) 7 = (⟨7, by decide⟩, k2) := by
-    rw [memoryAt_succ, hm6]; rfl
-  rw [actionAt_eq, hm7, hst 7]; cases k2 <;> rfl
+  cases k1 <;> cases k2 <;> decide +kernel
+
+private def split12 : ChannelSplit fact12Class fact12Constituents Unit (fun _ => True) where
+  k := 2
+  splitHorizon := 7
+  includeTerminalAct := true
+  member j _ := if j.val == 0 then fact12C0 else fact12C1
+  memberConstituent j _ _ := by
+    rcases nat_lt2_cases j.isLt with h0 | h1
+    · exact ⟨false, by rw [h0]; rfl⟩
+    · exact ⟨true, by rw [h1]; rfl⟩
+  AdmissibleAct _ _ _ _ := True
+  ActChan _ := Bool
+  actProj j a := if j.val == 0 then a.1 else a.2
+  combine mask acts :=
+    let pair := (acts ⟨0, by decide⟩, acts ⟨1, by decide⟩)
+    if mask.allow pair then pair else pickBool2 mask
+  combineLegal mask acts := by
+    show mask.allow _ = true
+    dsimp only
+    by_cases ha : mask.allow (acts ⟨0, by decide⟩, acts ⟨1, by decide⟩) = true
+    · rw [ite_eq_left ha]; exact ha
+    · rw [ite_eq_right ha]; exact pickBool2_legal mask
+  StateChan _ _ := Option Nat
+  stateProj _ _ s := s
+  stepChan _ _ s _ := s.map (· + 1)
+  constituentAdmissible _ _ _ _ _ _ := trivial
+  jointRealizable _ _ i t ht st hreach _ := by
+    have hst := fact12_reachable_eq i.1 i.2 _ t st hreach
+    subst hst
+    let a0 := actionAt (fact12World i.1 i.2) fact12C0 (some 0) t
+    let a1 := actionAt (fact12World i.1 i.2) fact12C1 (some 0) t
+    refine ⟨(a0.1, a1.2), fact12_combine_valid i.1 i.2 t ht, trivial, fun j => ?_⟩
+    rcases j with ⟨v, hv⟩
+    rcases nat_lt2_cases hv with rfl | rfl <;> rfl
+  combineAdmissible _ _ _ _ _ _ _ := trivial
+  actProjCombine i t _ st _ acts hEx j := by
+    obtain ⟨a, hleg, _, hproj⟩ := hEx
+    have ha0 : a.1 = acts f2_0 := hproj f2_0
+    have ha1 : a.2 = acts f2_1 := hproj f2_1
+    have haeq : (acts f2_0, acts f2_1) = a := by
+      rcases a with ⟨a1, a2⟩; dsimp only at ha0 ha1; rw [ha0, ha1]
+    have hallow : ((fact12World i.1 i.2).percept st).available.allow
+        (acts f2_0, acts f2_1) = true := haeq ▸ hleg
+    dsimp only
+    rw [ite_eq_left hallow]
+    rcases j with ⟨v, hv⟩
+    rcases nat_lt2_cases hv with rfl | rfl <;> rfl
+  nonInterfering _ i _ _ st _ _ _ _ := by
+    cases st <;> rfl
+  MemEquiv _ _ _ _ m1 m2 := m1 = m2
+  memEquivInit _ _ _ := rfl
+  channelLocal _ _ _ _ _ _ m1 m2 st1 st2 _ _ hmeq hsteq := by
+    subst hmeq; subst hsteq; exact ⟨rfl, fun _ => rfl⟩
+
+private def jointGoal12 (i : fact12Class.Index)
+    (proj : (j : Fin split12.k) →
+      (Fin (split12.splitHorizon + 1) → split12.StateChan j i) ×
+      (Fin (actSteps split12.splitHorizon split12.includeTerminalAct) → split12.ActChan j)) :
+    Prop :=
+  (proj ⟨0, by decide⟩).2 ⟨7, by decide⟩ = i.1 ∧
+  (proj ⟨1, by decide⟩).2 ⟨7, by decide⟩ = i.2
 
 theorem c12 : ¬ frame2.Meets case12 := by
   intro hm
   have hNoFact := (frame2_meets.mp hm).2.2.2.2.2.2.2.2.1 rfl
-  let split12 : ChannelSplit fact12Class fact12Constituents Unit (fun _ => True) := {
-    k := 2
-    splitHorizon := 7
-    includeTerminalAct := true
-    member j _ := if j.val == 0 then fact12C0 else fact12C1
-    memberConstituent j _ _ := by
-      by_cases h0 : j.val = 0
-      · exact ⟨false, by simp [h0, fact12Constituents]⟩
-      · exact ⟨true, by simp [h0, fact12Constituents]⟩
-    AdmissibleAct _ _ _ _ := True
-    ActChan _ := Bool
-    actProj j a := if j.val == 0 then a.1 else a.2
-    combine mask acts :=
-      let pair := (acts ⟨0, by decide⟩, acts ⟨1, by decide⟩)
-      if mask.allow pair then pair else pickBool2 mask
-    combineLegal mask acts := by
-      show mask.allow _ = true
-      dsimp only
-      by_cases ha : mask.allow (acts ⟨0, by decide⟩, acts ⟨1, by decide⟩) = true
-      · simp only [ha, ↓reduceIte]
-      · simp only [ha]; exact pickBool2_legal mask
-    StateChan _ _ := Option Nat
-    stateProj _ _ s := s
-    stepChan _ _ s _ := s.map (· + 1)
-    constituentAdmissible _ _ _ _ _ _ := trivial
-    jointRealizable _ _ i t ht st hreach _ := by
-      have hst := fact12_reachable_eq i.1 i.2 _ t st hreach
-      subst hst
-      let a0 := actionAt (fact12World i.1 i.2) fact12C0 (some 0) t
-      let a1 := actionAt (fact12World i.1 i.2) fact12C1 (some 0) t
-      refine ⟨(a0.1, a1.2), fact12_combine_valid i.1 i.2 t ht, trivial, fun j => ?_⟩
-      rcases j with ⟨v, hv⟩
-      have : v = 0 ∨ v = 1 := by omega
-      rcases this with rfl | rfl <;> rfl
-    combineAdmissible _ _ _ _ _ _ _ := trivial
-    actProjCombine i t _ st _ acts hEx j := by
-      obtain ⟨a, hleg, _, hproj⟩ := hEx
-      have ha0 : a.1 = acts ⟨0, by decide⟩ := hproj ⟨0, by decide⟩
-      have ha1 : a.2 = acts ⟨1, by decide⟩ := hproj ⟨1, by decide⟩
-      have haeq : (acts ⟨0, by decide⟩, acts ⟨1, by decide⟩) = a := by
-        rcases a with ⟨a1, a2⟩; dsimp only at ha0 ha1; rw [ha0, ha1]
-      have hallow : ((fact12World i.1 i.2).percept st).available.allow
-          (acts ⟨0, by decide⟩, acts ⟨1, by decide⟩) = true := haeq ▸ hleg
-      have hcomb :
-          (if ((fact12World i.1 i.2).percept st).available.allow
-              (acts ⟨0, by decide⟩, acts ⟨1, by decide⟩) = true
-            then (acts ⟨0, by decide⟩, acts ⟨1, by decide⟩)
-            else pickBool2 ((fact12World i.1 i.2).percept st).available) =
-          (acts ⟨0, by decide⟩, acts ⟨1, by decide⟩) := by
-        split
-        · rfl
-        · contradiction
-      dsimp only
-      rw [hcomb]
-      rcases j with ⟨v, hv⟩
-      have : v = 0 ∨ v = 1 := by omega
-      rcases this with rfl | rfl <;> rfl
-    nonInterfering _ i _ _ st _ _ _ _ := by
-      cases st <;> rfl
-    MemEquiv _ _ _ _ m1 m2 := m1 = m2
-    memEquivInit _ _ _ := rfl
-    channelLocal _ _ _ _ _ _ m1 m2 st1 st2 _ _ hmeq hsteq := by
-      subst hmeq; subst hsteq; exact ⟨rfl, fun _ => rfl⟩
-  }
-  let jointGoal12 : (i : fact12Class.Index) →
-      ((j : Fin split12.k) →
-        (Fin (split12.splitHorizon + 1) → split12.StateChan j i) ×
-        (Fin (actSteps split12.splitHorizon split12.includeTerminalAct) → split12.ActChan j)) → Prop :=
-    fun i proj =>
-      (proj ⟨0, by decide⟩).2 ⟨7, by decide⟩ = i.1 ∧
-      (proj ⟨1, by decide⟩).2 ⟨7, by decide⟩ = i.2
   refine hNoFact ⟨split12, jointGoal12, ?_, ?_⟩
   · intro ⟨k1, k2⟩ tr _ hJ
     dsimp only [jointGoal12, split12] at hJ
-    obtain ⟨h0, h1⟩ := hJ
-    show (tr 7).2 = (k1, k2)
-    have h0' : (tr 7).2.1 = k1 := h0
-    have h1' : (tr 7).2.2 = k2 := h1
-    cases htr7 : (tr 7).2
-    simp only [htr7] at h0' h1'
-    subst h0'; subst h1'; rfl
+    exact Prod.ext hJ.1 hJ.2
   · intro ⟨k1, k2⟩
     dsimp only [jointGoal12, ChannelSplit.constituentChanProj, split12, traceOf]
     exact ⟨fact12C0_act7 k1 k2, fact12C1_act7 k1 k2⟩
@@ -3270,8 +3290,12 @@ theorem pickFin4_legal (m : NonemptyMask (Fin 4)) : m.allow (pickFin4 m) = true 
   apply pickFrom_mem
   obtain ⟨⟨v, hv⟩, ha⟩ := m.nonempty
   refine ⟨⟨v, hv⟩, ?_, ha⟩
-  have : v = 0 ∨ v = 1 ∨ v = 2 ∨ v = 3 := by omega
-  rcases this with rfl | rfl | rfl | rfl <;> simp
+  rcases nat_lt4_cases hv with rfl | rfl | rfl | rfl
+  · exact List.mem_cons_self
+  · exact List.mem_cons_of_mem _ List.mem_cons_self
+  · exact List.mem_cons_of_mem _ (List.mem_cons_of_mem _ List.mem_cons_self)
+  · exact List.mem_cons_of_mem _
+      (List.mem_cons_of_mem _ (List.mem_cons_of_mem _ List.mem_cons_self))
 
 abbrev case13World (k : Fin 4) : World fin4Iface where
   State := Nat
@@ -3529,7 +3553,10 @@ private theorem not_highProbFactorized_of_beats_routers {I : Interface}
       | succ n ih =>
         have hn : n < split.splitHorizon := Nat.lt_of_succ_le ht
         have hnAct : n < actSteps split.splitHorizon split.includeTerminalAct := by
-          unfold actSteps; split <;> omega
+          unfold actSteps
+          cases split.includeTerminalAct
+          · exact hn
+          · exact Nat.lt_succ_of_lt hn
         obtain ⟨hReach, hStProj, hMemEqFn⟩ := ih (Nat.le_of_succ_le ht)
         have hMemEq := hMemEqFn hnAct
         have hLoc := fun j => split.channelLocal j s hs i n hnAct
@@ -3573,7 +3600,11 @@ private theorem not_highProbFactorized_of_beats_routers {I : Interface}
         ∀ j, split.actProj j (actionAt W R s₀ t) =
           split.actProj j (actionAt W (split.member j s) s₀ t) := by
       intro t ht
-      have htle : t ≤ split.splitHorizon := by unfold actSteps at ht; split at ht <;> omega
+      have htle : t ≤ split.splitHorizon := by
+        unfold actSteps at ht
+        cases hInc : split.includeTerminalAct
+        · rw [hInc] at ht; exact Nat.le_of_lt ht
+        · rw [hInc] at ht; exact Nat.le_of_lt_succ ht
       obtain ⟨hReach, hStProj, hMemEqFn⟩ := hinv t htle
       have hMemEq := hMemEqFn ht
       have hActsEq : ∀ j,
@@ -3729,8 +3760,8 @@ private theorem comp3World_time (aInit k1 k2 : Bool) (A : Agent comp3Iface) (t :
     change ((comp3World aInit k1 k2).step (stateAt (comp3World aInit k1 k2) A (0, false) n) _).1 = n + 1
     dsimp only [comp3World]
     by_cases h3 : (stateAt (comp3World aInit k1 k2) A (0, false) n).1 = 3
-    · simp only [h3, ↓reduceIte]; omega
-    · simp only [h3, ↓reduceIte]; rw [ih]
+    · rw [ite_eq_left h3]; dsimp only; exact congrArg (· + 1) (h3.symm.trans ih)
+    · rw [ite_eq_right h3]; dsimp only; exact congrArg (· + 1) ih
 
 private theorem comp3World_pre3 (aInit k1 k2 : Bool) (A : Agent comp3Iface) :
     ∀ t, t ≤ 3 → stateAt (comp3World aInit k1 k2) A (0, false) t = (t, false) := by
@@ -3738,11 +3769,12 @@ private theorem comp3World_pre3 (aInit k1 k2 : Bool) (A : Agent comp3Iface) :
   induction t with
   | zero => rfl
   | succ n ih =>
-    have hn : n ≠ 3 := by omega
-    change (comp3World aInit k1 k2).step (stateAt (comp3World aInit k1 k2) A (0, false) n) _ = (n + 1, false)
+    have hn : n ≠ 3 := Nat.ne_of_lt (Nat.lt_of_succ_le ht)
+    change (comp3World aInit k1 k2).step
+      (stateAt (comp3World aInit k1 k2) A (0, false) n) _ = (n + 1, false)
     rw [ih (Nat.le_of_succ_le ht)]
     dsimp only [comp3World]
-    simp [hn]
+    rw [ite_eq_right hn]
 
 private theorem comp3World_post4 (aInit k1 k2 : Bool) (A : Agent comp3Iface) :
     ∀ t, 4 ≤ t →
@@ -3750,15 +3782,16 @@ private theorem comp3World_post4 (aInit k1 k2 : Bool) (A : Agent comp3Iface) :
         (t, actionAt (comp3World aInit k1 k2) A (0, false) 3 == diag (if k1 then aInit else !aInit)) := by
   intro t ht
   induction t with
-  | zero => omega
+  | zero => exact absurd ht (Nat.not_le_of_gt (Nat.zero_lt_succ 3))
   | succ n ih =>
     by_cases h4 : 4 ≤ n
-    · have hn : n ≠ 3 := by omega
-      change (comp3World aInit k1 k2).step (stateAt (comp3World aInit k1 k2) A (0, false) n) _ = _
+    · have hn : n ≠ 3 := Nat.ne_of_gt (Nat.lt_of_lt_of_le (Nat.lt_succ_self 3) h4)
+      change (comp3World aInit k1 k2).step
+        (stateAt (comp3World aInit k1 k2) A (0, false) n) _ = _
       rw [ih h4]
       dsimp only [comp3World]
-      simp [hn]
-    · have hn3 : n = 3 := by omega
+      rw [ite_eq_right hn]
+    · have hn3 : n = 3 := Nat.succ.inj (Nat.le_antisymm (Nat.lt_of_not_ge h4) ht)
       subst hn3
       change (comp3World aInit k1 k2).step (stateAt (comp3World aInit k1 k2) A (0, false) 3)
         (actionAt (comp3World aInit k1 k2) A (0, false) 3) = _
@@ -3828,18 +3861,20 @@ def comp3MemOfNat (n : Nat) : Option (Fin 8 × Fin 3 × (Bool × Bool) × Bool �
       r2 % 4 / 2 == 1, r2 % 2 == 1)
   else none
 
-private theorem bool_ite_le (b : Bool) (c : Nat) : (if b then c else 0) ≤ c := by
-  cases b <;> simp
+private theorem bits4_lt16 (u1 u2 b1 b2 : Bool) :
+    (if u1 then 8 else 0) + (if u2 then 4 else 0) +
+      (if b1 then 2 else 0) + (if b2 then 1 else 0) < 16 := by
+  cases u1 <;> cases u2 <;> cases b1 <;> cases b2 <;> decide
 
 private theorem comp3MemToNat_lt (m : Fin 8 × Fin 3 × (Bool × Bool) × Bool × Bool) :
     comp3MemToNat m < 384 := by
   rcases m with ⟨⟨s, hs⟩, ⟨o, ho⟩, ⟨u1, u2⟩, b1, b2⟩
   unfold comp3MemToNat; dsimp only
-  have h1 := bool_ite_le u1 8
-  have h2 := bool_ite_le u2 4
-  have h3 := bool_ite_le b1 2
-  have h4 := bool_ite_le b2 1
-  omega
+  have hr : (if u1 then 8 else 0) + (if u2 then 4 else 0) +
+      (if b1 then 2 else 0) + (if b2 then 1 else 0) < 16 := bits4_lt16 u1 u2 b1 b2
+  rw [Nat.add_assoc (s * 48 + o * 16), Nat.add_assoc (s * 48 + o * 16),
+    Nat.add_assoc (s * 48 + o * 16), Nat.add_assoc (s * 48)]
+  exact mul_add_lt hs (mul_add_lt ho hr)
 
 private theorem bits4_roundtrip (u1 u2 b1 b2 : Bool) :
     let r := (if u1 then 8 else 0) + (if u2 then 4 else 0) +
@@ -3855,17 +3890,36 @@ private theorem comp3Mem_roundtrip (m : Fin 8 × Fin 3 × (Bool × Bool) × Bool
   simp only [hlt, ↓reduceDIte, Option.some.injEq]
   let r := (if u1 then 8 else 0) + (if u2 then 4 else 0) +
     (if b1 then 2 else 0) + (if b2 then 1 else 0)
-  have hr : r < 16 := by
-    have h1 := bool_ite_le u1 8; have h2 := bool_ite_le u2 4
-    have h3 := bool_ite_le b1 2; have h4 := bool_ite_le b2 1
-    omega
-  have hn : comp3MemToNat (⟨s, hs⟩, ⟨o, ho⟩, (u1, u2), b1, b2) = s * 48 + o * 16 + r := by
-    unfold comp3MemToNat; dsimp only [r]; omega
-  have hdiv : (s * 48 + o * 16 + r) / 48 = s := by omega
-  have ho_eq : (s * 48 + o * 16 + r) % 48 / 16 = o := by omega
-  have hr_eq : (s * 48 + o * 16 + r) % 48 % 16 = r := by omega
+  have hr : r < 16 := bits4_lt16 u1 u2 b1 b2
+  have hor : o * 16 + r < 48 := mul_add_lt ho hr
+  have hn : comp3MemToNat (⟨s, hs⟩, ⟨o, ho⟩, (u1, u2), b1, b2) = s * 48 + (o * 16 + r) := by
+    unfold comp3MemToNat; dsimp only [r]
+    rw [Nat.add_assoc (s * 48 + o * 16), Nat.add_assoc (s * 48 + o * 16),
+      Nat.add_assoc (s * 48 + o * 16), Nat.add_assoc (s * 48)]
+  have hdiv : (s * 48 + (o * 16 + r)) / 48 = s := mul_add_div_eq s 48 _ hor
+  have hmod : (s * 48 + (o * 16 + r)) % 48 = o * 16 + r := mul_add_mod_eq s 48 _ hor
+  have ho_eq : (s * 48 + (o * 16 + r)) % 48 / 16 = o := by
+    rw [hmod]; exact mul_add_div_eq o 16 r hr
+  have hr_eq : (s * 48 + (o * 16 + r)) % 48 % 16 = r := by
+    rw [hmod]; exact mul_add_mod_eq o 16 r hr
   simp only [hn, hdiv, ho_eq, hr_eq]
   exact Prod.ext rfl (Prod.ext rfl (bits4_roundtrip u1 u2 b1 b2))
+
+private theorem comp3Mem_reconstruct (n : Nat) :
+    n / 48 * 48 + n % 48 / 16 * 16 +
+      (if (n % 48 % 16 / 8 == 1) = true then 8 else 0) +
+      (if (n % 48 % 16 % 8 / 4 == 1) = true then 4 else 0) +
+      (if (n % 48 % 16 % 4 / 2 == 1) = true then 2 else 0) +
+      (if (n % 48 % 16 % 2 == 1) = true then 1 else 0) = n := by
+  have hm16 : n % 48 % 16 = n % 16 := Nat.mod_mod_of_dvd n ⟨3, rfl⟩
+  have hm8 : n % 16 % 8 = n % 8 := Nat.mod_mod_of_dvd n ⟨2, rfl⟩
+  have hm4 : n % 16 % 4 = n % 4 := Nat.mod_mod_of_dvd n ⟨4, rfl⟩
+  have hm2 : n % 16 % 2 = n % 2 := Nat.mod_mod_of_dvd n ⟨8, rfl⟩
+  rw [hm16, hm8, hm4, hm2, bit_ite_1,
+    Nat.add_assoc, bit_ite_add n 2 (Nat.zero_lt_succ 1),
+    Nat.add_assoc, bit_ite_add n 4 (Nat.zero_lt_succ 3),
+    Nat.add_assoc, bit_ite_add n 8 (Nat.zero_lt_succ 7),
+    ← hm16, Nat.add_assoc, div_mod_reconstruct (n % 48) 16, div_mod_reconstruct n 48]
 
 private theorem comp3Mem_canonical (b0 b1 : UInt8)
     (m : Fin 8 × Fin 3 × (Bool × Bool) × Bool × Bool)
@@ -3877,21 +3931,19 @@ private theorem comp3Mem_canonical (b0 b1 : UInt8)
     simp only [Option.some.injEq] at h
     subst h
     let n := b0.toNat * 256 + b1.toNat
-    have heq : comp3MemToNat (⟨n / 48, by omega⟩, ⟨n % 48 / 16, by omega⟩,
+    have heq : comp3MemToNat (⟨n / 48, Nat.div_lt_of_lt_mul hlt⟩,
+        ⟨n % 48 / 16, Nat.div_lt_of_lt_mul (Nat.mod_lt _ (by decide))⟩,
         (n % 48 % 16 / 8 == 1, n % 48 % 16 % 8 / 4 == 1),
-        (n % 48 % 16 % 4 / 2 == 1), (n % 48 % 16 % 2 == 1)) = n := by
-      unfold comp3MemToNat
-      dsimp only
-      have hm16 : n % 48 % 16 = n % 16 := by omega
-      have hm8 : n % 16 % 8 = n % 8 := by omega
-      have hm4 : n % 16 % 4 = n % 4 := by omega
-      have hm2 : n % 16 % 2 = n % 2 := by omega
-      rw [hm16, hm8, hm4, hm2, bit_ite (n % 16 / 8) (by omega), bit_ite (n % 8 / 4) (by omega),
-        bit_ite (n % 4 / 2) (by omega), bit_ite (n % 2) (by omega)]
-      omega
+        (n % 48 % 16 % 4 / 2 == 1), (n % 48 % 16 % 2 == 1)) = n :=
+      comp3Mem_reconstruct n
     have hb1lt : b1.toNat < 256 := b1.toBitVec.isLt
-    have hdiv : n / 256 = b0.toNat := by omega
-    have hmod : n % 256 = b1.toNat := by omega
+    have hdiv : n / 256 = b0.toNat := by
+      dsimp only [n]
+      rw [Nat.mul_comm b0.toNat 256, Nat.mul_add_div (by decide : 0 < 256),
+        Nat.div_eq_of_lt hb1lt, Nat.add_zero]
+    have hmod : n % 256 = b1.toNat := by
+      dsimp only [n]
+      rw [Nat.mul_comm b0.toNat 256, Nat.mul_add_mod, Nat.mod_eq_of_lt hb1lt]
     rw [heq, hdiv, hmod]
     exact ⟨UInt8.ofNat_toNat.symm, UInt8.ofNat_toNat.symm⟩
   · cases h
@@ -3910,12 +3962,12 @@ def comp3Codec : MemoryCodec (Fin 8 × Fin 3 × (Bool × Bool) × Bool × Bool) 
   roundtrip m rest := by
     simp only [List.cons_append, List.nil_append]
     have hlt := comp3MemToNat_lt m
-    have hdiv : (UInt8.ofNat (comp3MemToNat m / 256)).toNat = comp3MemToNat m / 256 := by
-      have : comp3MemToNat m / 256 < 256 := by omega
-      simp [this]
-    have hmod : (UInt8.ofNat (comp3MemToNat m % 256)).toNat = comp3MemToNat m % 256 := by
-      simp
-    have hrec : comp3MemToNat m / 256 * 256 + comp3MemToNat m % 256 = comp3MemToNat m := by omega
+    have hdiv : (UInt8.ofNat (comp3MemToNat m / 256)).toNat = comp3MemToNat m / 256 :=
+      UInt8.toNat_ofNat_of_lt' (Nat.div_lt_of_lt_mul (Nat.lt_trans hlt (by decide)))
+    have hmod : (UInt8.ofNat (comp3MemToNat m % 256)).toNat = comp3MemToNat m % 256 :=
+      UInt8.toNat_ofNat_of_lt' (Nat.mod_lt _ (by decide))
+    have hrec : comp3MemToNat m / 256 * 256 + comp3MemToNat m % 256 = comp3MemToNat m := by
+      rw [Nat.mul_comm]; exact Nat.div_add_mod (comp3MemToNat m) 256
     rw [hdiv, hmod, hrec, comp3Mem_roundtrip]
     rfl
   canonical bytes m rest h := by
@@ -3925,10 +3977,12 @@ def comp3Codec : MemoryCodec (Fin 8 × Fin 3 × (Bool × Bool) × Bool × Bool) 
       cases tl with
       | nil => cases h
       | cons b1 tl2 =>
+        dsimp only at h
         cases hdec : comp3MemOfNat (b0.toNat * 256 + b1.toNat) with
-        | none => simp [hdec] at h
+        | none => rw [hdec] at h; cases h
         | some m' =>
-          simp [hdec] at h
+          rw [hdec] at h
+          simp only [Option.map_some, Option.some.injEq, Prod.mk.injEq] at h
           obtain ⟨rfl, rfl⟩ := h
           obtain ⟨hb0, hb1⟩ := comp3Mem_canonical b0 b1 m' hdec
           rw [hb0, hb1]
@@ -3946,9 +4000,10 @@ private theorem comp3CandAct_step_plain (flipAt7 : Bool) (s : Fin 8)
     (hs0 : s.val ≠ 0) (hs3 : s.val ≠ 3) (hs4 : s.val ≠ 4)
     (oRef : Fin 3) (uRef : Bool × Bool) (m1 m2 : Bool) (p : Percept comp3Iface) :
     (comp3CandAct flipAt7 (s, oRef, uRef, m1, m2) p).2 =
-      (if h : s.val + 1 < 8 then ⟨s.val + 1, h⟩ else ⟨7, by decide⟩, oRef, uRef, m1, m2) := by
+      (if h : s.val + 1 < 8 then ⟨s.val + 1, h⟩ else f8_7, oRef, uRef, m1, m2) := by
   unfold comp3CandAct
-  simp [hs0, hs3, hs4]
+  dsimp only
+  rw [ite_eq_right hs0, ite_eq_right hs3, ite_eq_right hs4]
 
 private theorem comp3Cand_jointTrace (flipAt7 : Bool) (π : Bijection (Bool × Bool))
     (σ : Bijection (Fin 3)) (aInit k1 k2 : Bool) :
@@ -3965,31 +4020,30 @@ private theorem comp3Cand_jointTrace (flipAt7 : Bool) (π : Bijection (Bool × B
     intro t ht; induction t with
     | zero => rfl
     | succ n ih =>
-      have hn : n ≠ 3 := by omega
+      have hn : n ≠ 3 := Nat.ne_of_lt (Nat.lt_of_succ_le ht)
       change W'.step (stateAt W' (comp3CandAgent flipAt7) (0, false) n) _ = (n + 1, false)
-      rw [ih (Nat.le_of_succ_le ht)]; dsimp only [W', comp3World]; simp [hn]
+      rw [ih (Nat.le_of_succ_le ht)]; dsimp only [W', comp3World]; rw [ite_eq_right hn]
   have hm1 : memoryAt W' (comp3CandAgent flipAt7) (0, false) 1 =
-      (⟨1, by decide⟩, σ.toFun ⟨0, by decide⟩, π.toFun (diag aInit), false, false) := by
+      (f8_1, σ.toFun f3_0, π.toFun (diag aInit), false, false) := by
     rw [memoryAt_succ]
     show (comp3CandAct flipAt7 (comp3CandAgent flipAt7).initial (W'.percept (0, false))).2 = _
     unfold comp3CandAct comp3CandAgent
     simp only [↓reduceIte, hp0]
     rfl
   have hm2 : memoryAt W' (comp3CandAgent flipAt7) (0, false) 2 =
-      (⟨2, by decide⟩, σ.toFun ⟨0, by decide⟩, π.toFun (diag aInit), false, false) := by
+      (f8_2, σ.toFun f3_0, π.toFun (diag aInit), false, false) := by
     rw [memoryAt_succ, hm1]
-    exact comp3CandAct_step_plain flipAt7 ⟨1, by decide⟩ (by decide) (by decide) (by decide) _ _ _ _ _
+    exact comp3CandAct_step_plain flipAt7 f8_1 Nat.one_ne_zero (by decide) (by decide) _ _ _ _ _
   have hm3 : memoryAt W' (comp3CandAgent flipAt7) (0, false) 3 =
-      (⟨3, by decide⟩, σ.toFun ⟨0, by decide⟩, π.toFun (diag aInit), false, false) := by
+      (f8_3, σ.toFun f3_0, π.toFun (diag aInit), false, false) := by
     rw [memoryAt_succ, hm2]
-    exact comp3CandAct_step_plain flipAt7 ⟨2, by decide⟩ (by decide) (by decide) (by decide) _ _ _ _ _
-  have hobs3 : (W'.percept (3, false)).obs =
-      σ.toFun (if k1 then ⟨0, by decide⟩ else ⟨2, by decide⟩) := rfl
-  have hbeq3 : ((W'.percept (3, false)).obs == σ.toFun ⟨0, by decide⟩) = k1 := by
-    rw [hobs3, bij_beq]; cases k1 <;> decide
+    exact comp3CandAct_step_plain flipAt7 f8_2 (by decide) (by decide) (by decide) _ _ _ _ _
+  have hobs3 : (W'.percept (3, false)).obs = σ.toFun (if k1 then f3_0 else f3_2) := rfl
+  have hbeq3 : ((W'.percept (3, false)).obs == σ.toFun f3_0) = k1 := by
+    rw [hobs3, bij_beq]; cases k1 <;> rfl
   have hallDiag : (W'.percept (3, false)).available.allow (π.toFun (diag aInit)) = true := by
-    show (NonemptyMask.permute π diagMask).allow (π.toFun (diag aInit)) = true
-    simp [NonemptyMask.permute, diagMask, diag, π.leftInv]
+    change diagMask.allow (π.invFun (π.toFun (diag aInit))) = true
+    rw [π.leftInv]; exact beq_self_eq_true aInit
   have hoth3 : pickOtherBool2 (W'.percept (3, false)).available (π.toFun (diag aInit)) =
       π.toFun (diag (!aInit)) :=
     pickOtherBool2_permute_diag π aInit
@@ -4005,49 +4059,44 @@ private theorem comp3Cand_jointTrace (flipAt7 : Bool) (π : Bijection (Bool × B
       (actionAt W' (comp3CandAgent flipAt7) (0, false) 3) = (4, true)
     rw [hst_pre 3 (Nat.le_refl 3), ha3]
     dsimp only [W', comp3World]
-    simp [π.leftInv]
+    rw [ite_eq_left rfl, π.leftInv, beq_self_eq_true]
   have hst_post : ∀ t, 4 ≤ t → stateAt W' (comp3CandAgent flipAt7) (0, false) t = (t, true) := by
     intro t ht; induction t with
-    | zero => omega
+    | zero => exact absurd ht (Nat.not_le_of_gt (Nat.zero_lt_succ 3))
     | succ n ih =>
       by_cases h4 : 4 ≤ n
-      · have hn : n ≠ 3 := by omega
+      · have hn : n ≠ 3 := Nat.ne_of_gt (Nat.lt_of_lt_of_le (Nat.lt_succ_self 3) h4)
         change W'.step (stateAt W' (comp3CandAgent flipAt7) (0, false) n) _ = (n + 1, true)
-        rw [ih h4]; dsimp only [W', comp3World]; simp [hn]
-      · have : n + 1 = 4 := by omega
-        rw [this]; exact hst4
+        rw [ih h4]; dsimp only [W', comp3World]; rw [ite_eq_right hn]
+      · have hEq4 : n + 1 = 4 := Nat.le_antisymm (Nat.lt_of_not_ge h4) ht
+        rw [hEq4]; exact hst4
   have hm4 : memoryAt W' (comp3CandAgent flipAt7) (0, false) 4 =
-      (⟨4, by decide⟩, σ.toFun ⟨0, by decide⟩, π.toFun (diag aInit), k1, false) := by
+      (f8_4, σ.toFun f3_0, π.toFun (diag aInit), k1, false) := by
     rw [memoryAt_succ, hm3, hst_pre 3 (Nat.le_refl 3)]
     show (comp3CandAct flipAt7 _ _).2 = _
     unfold comp3CandAct
     simp only [↓reduceIte, hbeq3]
     rfl
-  have hobs4 : (W'.percept (4, true)).obs =
-      σ.toFun (if k2 then ⟨0, by decide⟩ else ⟨2, by decide⟩) := rfl
-  have hbeq4 : ((W'.percept (4, true)).obs == σ.toFun ⟨0, by decide⟩) = k2 := by
-    rw [hobs4, bij_beq]; cases k2 <;> decide
+  have hobs4 : (W'.percept (4, true)).obs = σ.toFun (if k2 then f3_0 else f3_2) := rfl
+  have hbeq4 : ((W'.percept (4, true)).obs == σ.toFun f3_0) = k2 := by
+    rw [hobs4, bij_beq]; cases k2 <;> rfl
   have hm5 : memoryAt W' (comp3CandAgent flipAt7) (0, false) 5 =
-      (⟨5, by decide⟩, σ.toFun ⟨0, by decide⟩, π.toFun (diag aInit), k1, k2) := by
+      (f8_5, σ.toFun f3_0, π.toFun (diag aInit), k1, k2) := by
     rw [memoryAt_succ, hm4, hst4]
     show (comp3CandAct flipAt7 _ _).2 = _
     unfold comp3CandAct
-    have h40 : ¬ (4 : Nat) = 0 := by decide
-    have h43 : ¬ (4 : Nat) = 3 := by decide
-    simp only [h40, h43, ↓reduceIte, hbeq4]
+    dsimp only
+    rw [ite_eq_right (by decide : ¬ (4 : Nat) = 0), ite_eq_right (by decide : ¬ (4 : Nat) = 3),
+      ite_eq_left rfl, hbeq4]
     rfl
   have hm6 : memoryAt W' (comp3CandAgent flipAt7) (0, false) 6 =
-      (⟨6, by decide⟩, σ.toFun ⟨0, by decide⟩, π.toFun (diag aInit), k1, k2) := by
+      (f8_6, σ.toFun f3_0, π.toFun (diag aInit), k1, k2) := by
     rw [memoryAt_succ, hm5]
-    exact comp3CandAct_step_plain flipAt7 ⟨5, by decide⟩ (by decide) (by decide) (by decide) _ _ _ _ _
+    exact comp3CandAct_step_plain flipAt7 f8_5 (by decide) (by decide) (by decide) _ _ _ _ _
   have hm7 : memoryAt W' (comp3CandAgent flipAt7) (0, false) 7 =
-      (⟨7, by decide⟩, σ.toFun ⟨0, by decide⟩, π.toFun (diag aInit), k1, k2) := by
+      (f8_7, σ.toFun f3_0, π.toFun (diag aInit), k1, k2) := by
     rw [memoryAt_succ, hm6]
-    exact comp3CandAct_step_plain flipAt7 ⟨6, by decide⟩ (by decide) (by decide) (by decide) _ _ _ _ _
-  have hallDiag7 : (W'.percept (7, true)).available.allow (π.toFun (diag aInit)) = true := hallDiag
-  have hoth7 : pickOtherBool2 (W'.percept (7, true)).available (π.toFun (diag aInit)) =
-      π.toFun (diag (!aInit)) :=
-    pickOtherBool2_permute_diag π aInit
+    exact comp3CandAct_step_plain flipAt7 f8_6 (by decide) (by decide) (by decide) _ _ _ _ _
   dsimp only [jointTrace]
   refine ⟨?_, ?_⟩
   · show (stateAt W' (comp3CandAgent flipAt7) (0, false) 7).2 = true
@@ -4056,9 +4105,15 @@ private theorem comp3Cand_jointTrace (flipAt7 : Bool) (π : Bijection (Bool × B
     rw [actionAt_eq, hm7, hst_post 7 (by decide)]
     show π.invFun (comp3CandAct flipAt7 _ _).1 = _
     unfold comp3CandAct
-    have h73 : ¬ (7 : Nat) = 3 := by decide
-    simp only [h73, ↓reduceIte, hallDiag7, hoth7]
-    cases k1 <;> cases k2 <;> cases flipAt7 <;> simp [π.leftInv]
+    dsimp only
+    have hallDiag7 :
+        (W'.percept (7, true)).available.allow (π.toFun (diag aInit)) = true := hallDiag
+    have hoth7 : pickOtherBool2 (W'.percept (7, true)).available (π.toFun (diag aInit)) =
+        π.toFun (diag (!aInit)) := hoth3
+    rw [ite_eq_right (by decide : ¬ (7 : Nat) = 3), ite_eq_left rfl, hallDiag7, hoth7]
+    cases ((k1 == k2) != flipAt7)
+    · rw [ite_eq_right Bool.false_ne_true, ite_eq_right Bool.false_ne_true, π.leftInv]
+    · rw [ite_eq_left rfl, ite_eq_left rfl, ite_eq_left rfl, π.leftInv]
 
 def isSingletonBool2 (m : NonemptyMask (Bool × Bool)) : Bool :=
   [(false, false), (false, true), (true, false), (true, true)].countP m.allow == 1
@@ -4174,6 +4229,14 @@ def comp3C0OfNat (n : Nat) : Option (Option (Fin 3 × (Bool × Bool))) :=
     some (some (⟨k / 4, by omega⟩, (k % 4 / 2 == 1, k % 2 == 1)))
   else none
 
+private theorem comp3C0_reconstruct (n : Nat) (hn0 : n ≠ 0) :
+    1 + (n - 1) / 4 * 4 +
+      (if ((n - 1) % 4 / 2 == 1) = true then 2 else 0) +
+      (if ((n - 1) % 2 == 1) = true then 1 else 0) = n := by
+  rw [bit_ite_1, Nat.add_assoc, bit_ite_add (n - 1) 2 (Nat.zero_lt_succ 1),
+    Nat.add_assoc, div_mod_reconstruct (n - 1) 4, Nat.add_comm,
+    Nat.sub_add_cancel (Nat.pos_of_ne_zero hn0)]
+
 def comp3C0Codec : MemoryCodec (Option (Fin 3 × (Bool × Bool))) where
   encode
     | none => [UInt8.ofNat 0]
@@ -4191,25 +4254,17 @@ def comp3C0Codec : MemoryCodec (Option (Fin 3 × (Bool × Bool))) where
     | some pair =>
       rcases pair with ⟨⟨o, ho⟩, ⟨u1, u2⟩⟩
       simp only [List.cons_append, List.nil_append]
-      have hlt : 1 + o * 4 + (if u1 then 2 else 0) + (if u2 then 1 else 0) < 256 := by
-        cases u1 <;> cases u2 <;> simp <;> omega
-      have hto : (UInt8.ofNat (1 + o * 4 + (if u1 then 2 else 0) + (if u2 then 1 else 0))).toNat =
-          1 + o * 4 + (if u1 then 2 else 0) + (if u2 then 1 else 0) := by simp [hlt]
-      rw [hto]
-      have hrt : comp3C0OfNat (1 + o * 4 + (if u1 then 2 else 0) + (if u2 then 1 else 0)) =
-          some (some (⟨o, ho⟩, u1, u2)) := by
-        have ho3 : o = 0 ∨ o = 1 ∨ o = 2 := by omega
-        rcases ho3 with rfl | rfl | rfl <;> cases u1 <;> cases u2 <;> rfl
-      rw [hrt]
-      rfl
+      rcases nat_lt3_cases ho with rfl | rfl | rfl <;> cases u1 <;> cases u2 <;> rfl
   canonical bytes m rest h := by
     cases bytes with
     | nil => cases h
     | cons b tl =>
+      dsimp only at h
       cases hdec : comp3C0OfNat b.toNat with
-      | none => simp [hdec] at h
+      | none => rw [hdec] at h; cases h
       | some m' =>
-        simp [hdec] at h
+        rw [hdec] at h
+        simp only [Option.map_some, Option.some.injEq, Prod.mk.injEq] at h
         obtain ⟨rfl, rfl⟩ := h
         unfold comp3C0OfNat at hdec
         split at hdec
@@ -4219,17 +4274,11 @@ def comp3C0Codec : MemoryCodec (Option (Fin 3 × (Bool × Bool))) where
           have hb : b = UInt8.ofNat 0 := by rw [← h0]; exact UInt8.ofNat_toNat.symm
           rw [hb]; rfl
         · split at hdec
-          · rename_i hne0 hle12
+          · rename_i hne0 _
             simp only [Option.some.injEq] at hdec
             subst hdec
             simp only [List.cons_append, List.nil_append]
-            have heq : 1 + (b.toNat - 1) / 4 * 4 +
-                (if ((b.toNat - 1) % 4 / 2 == 1) = true then 2 else 0) +
-                (if ((b.toNat - 1) % 2 == 1) = true then 1 else 0) = b.toNat := by
-              rw [bit_ite ((b.toNat - 1) % 4 / 2) (by omega),
-                bit_ite ((b.toNat - 1) % 2) (by omega)]
-              omega
-            rw [heq, UInt8.ofNat_toNat]
+            rw [comp3C0_reconstruct b.toNat hne0, UInt8.ofNat_toNat]
           · cases hdec
   bounded m := by cases m <;> exact Nat.le_refl 1
 
@@ -4243,6 +4292,34 @@ private theorem bits3_roundtrip (u1 u2 b : Bool) :
     let r := (if u1 then 4 else 0) + (if u2 then 2 else 0) + (if b then 1 else 0)
     ((r / 4 == 1, r % 4 / 2 == 1), r % 2 == 1) = ((u1, u2), b) := by
   cases u1 <;> cases u2 <;> cases b <;> rfl
+
+private theorem comp3C1_divmod (p o r : Nat) (hp : p < 5) (ho : o < 3) (hr : r < 8) :
+    let n := p * 24 + o * 8 + r
+    n < 120 ∧ n < 256 ∧ n / 24 = p ∧ n % 24 / 8 = o ∧
+      n % 8 = r ∧ n % 4 = r % 4 ∧ n % 2 = r % 2 := by
+  have hor : o * 8 + r < 24 := mul_add_lt ho hr
+  have h120 : p * 24 + (o * 8 + r) < 120 := mul_add_lt hp hor
+  have h256 : p * 24 + (o * 8 + r) < 256 := Nat.lt_trans h120 (by decide)
+  have hm24 : (p * 24 + (o * 8 + r)) % 24 = o * 8 + r := mul_add_mod_eq p 24 _ hor
+  have hm8 : (p * 24 + (o * 8 + r)) % 8 = r := by
+    rw [← Nat.mod_mod_of_dvd _ ⟨3, rfl⟩, hm24]; exact mul_add_mod_eq o 8 r hr
+  have hm4 : (p * 24 + (o * 8 + r)) % 4 = r % 4 := by
+    rw [← Nat.mod_mod_of_dvd _ ⟨2, rfl⟩, hm8]
+  have hm2 : (p * 24 + (o * 8 + r)) % 2 = r % 2 := by
+    rw [← Nat.mod_mod_of_dvd _ ⟨4, rfl⟩, hm8]
+  dsimp only
+  rw [Nat.add_assoc, mul_add_div_eq p 24 _ hor, hm24, mul_add_div_eq o 8 r hr]
+  exact ⟨h120, h256, rfl, rfl, hm8, hm4, hm2⟩
+
+private theorem comp3C1_reconstruct (n : Nat) :
+    n / 24 * 24 + n % 24 / 8 * 8 +
+      (if (n % 8 / 4 == 1) = true then 4 else 0) +
+      (if (n % 4 / 2 == 1) = true then 2 else 0) +
+      (if (n % 2 == 1) = true then 1 else 0) = n := by
+  have hm8 : n % 24 % 8 = n % 8 := Nat.mod_mod_of_dvd n ⟨3, rfl⟩
+  rw [bit_ite_1, Nat.add_assoc, bit_ite_add n 2 (Nat.zero_lt_succ 1),
+    Nat.add_assoc, bit_ite_add n 4 (Nat.zero_lt_succ 3),
+    ← hm8, Nat.add_assoc, div_mod_reconstruct (n % 24) 8, div_mod_reconstruct n 24]
 
 def comp3C1Codec : MemoryCodec (Fin 5 × Fin 3 × (Bool × Bool) × Bool) where
   encode m :=
@@ -4259,29 +4336,16 @@ def comp3C1Codec : MemoryCodec (Fin 5 × Fin 3 × (Bool × Bool) × Bool) where
     rcases m with ⟨⟨p, hp⟩, ⟨o, ho⟩, ⟨u1, u2⟩, b⟩
     simp only [List.cons_append, List.nil_append]
     let r := (if u1 then 4 else 0) + (if u2 then 2 else 0) + (if b then 1 else 0)
-    have hr : r < 8 := by
-      have h1 := bool_ite_le u1 4; have h2 := bool_ite_le u2 2; have h3 := bool_ite_le b 1; omega
-    have hlt120 : p * 24 + o * 8 + (if u1 then 4 else 0) + (if u2 then 2 else 0) +
-        (if b then 1 else 0) < 120 := by omega
-    have hlt256 : p * 24 + o * 8 + (if u1 then 4 else 0) + (if u2 then 2 else 0) +
-        (if b then 1 else 0) < 256 := by omega
-    have hto : (UInt8.ofNat (p * 24 + o * 8 + (if u1 then 4 else 0) + (if u2 then 2 else 0) +
-        (if b then 1 else 0))).toNat = p * 24 + o * 8 + r := by
-      have hsum : p * 24 + o * 8 + (if u1 then 4 else 0) + (if u2 then 2 else 0) +
-          (if b then 1 else 0) = p * 24 + o * 8 + r := by dsimp only [r]; omega
-      rw [hsum]
-      exact UInt8.toNat_ofNat_of_lt' (by change _ < 256; omega)
-    rw [hto]
+    have hr : r < 8 := by cases u1 <;> cases u2 <;> cases b <;> decide
+    obtain ⟨hlt120, hlt256, hp_eq, ho_eq, hm8, hm4, hm2⟩ := comp3C1_divmod p o r hp ho hr
+    have hsum : p * 24 + o * 8 + (if u1 then 4 else 0) + (if u2 then 2 else 0) +
+        (if b then 1 else 0) = p * 24 + o * 8 + r := by
+      dsimp only [r]; rw [Nat.add_assoc (p * 24 + o * 8), Nat.add_assoc (p * 24 + o * 8)]
+    rw [hsum, UInt8.toNat_ofNat_of_lt' hlt256]
     have hrt : comp3C1OfNat (p * 24 + o * 8 + r) = some (⟨p, hp⟩, ⟨o, ho⟩, (u1, u2), b) := by
       unfold comp3C1OfNat
-      have hlt' : p * 24 + o * 8 + r < 120 := by omega
-      simp only [hlt', ↓reduceDIte, Option.some.injEq]
-      have hp_eq : (p * 24 + o * 8 + r) / 24 = p := by omega
-      have ho_eq : (p * 24 + o * 8 + r) % 24 / 8 = o := by omega
-      have hm8 : (p * 24 + o * 8 + r) % 8 = r := by omega
-      have hm4 : (p * 24 + o * 8 + r) % 4 = r % 4 := by omega
-      have hm2 : (p * 24 + o * 8 + r) % 2 = r % 2 := by omega
-      simp only [hp_eq, ho_eq, hm8, hm4, hm2]
+      rw [dite_eq_left hlt120]
+      simp only [Option.some.injEq, hp_eq, ho_eq, hm8, hm4, hm2]
       exact Prod.ext rfl (Prod.ext rfl (bits3_roundtrip u1 u2 b))
     rw [hrt]
     rfl
@@ -4289,25 +4353,19 @@ def comp3C1Codec : MemoryCodec (Fin 5 × Fin 3 × (Bool × Bool) × Bool) where
     cases bytes with
     | nil => cases h
     | cons b tl =>
+      dsimp only at h
       cases hdec : comp3C1OfNat b.toNat with
-      | none => simp [hdec] at h
+      | none => rw [hdec] at h; cases h
       | some m' =>
-        simp [hdec] at h
+        rw [hdec] at h
+        simp only [Option.map_some, Option.some.injEq, Prod.mk.injEq] at h
         obtain ⟨rfl, rfl⟩ := h
         unfold comp3C1OfNat at hdec
         split at hdec
-        · rename_i hlt
-          simp only [Option.some.injEq] at hdec
+        · simp only [Option.some.injEq] at hdec
           subst hdec
           simp only [List.cons_append, List.nil_append]
-          have heq : b.toNat / 24 * 24 + b.toNat % 24 / 8 * 8 +
-              (if (b.toNat % 8 / 4 == 1) = true then 4 else 0) +
-              (if (b.toNat % 4 / 2 == 1) = true then 2 else 0) +
-              (if (b.toNat % 2 == 1) = true then 1 else 0) = b.toNat := by
-            rw [bit_ite (b.toNat % 8 / 4) (by omega), bit_ite (b.toNat % 4 / 2) (by omega),
-              bit_ite (b.toNat % 2) (by omega)]
-            omega
-          rw [heq, UInt8.ofNat_toNat]
+          rw [comp3C1_reconstruct b.toNat, UInt8.ofNat_toNat]
         · cases hdec
   bounded _ := Nat.le_refl 1
 
@@ -4390,6 +4448,14 @@ private theorem comp3Constituents_mem_invariant_diagMask (b : Bool)
   · cases m <;> rfl
   · rfl
 
+private theorem comp3Goal_unlock (aInit k1 k2 : Bool) (A : Agent comp3Iface)
+    (h : comp3Goal (aInit, k1, k2) (traceOf (comp3World aInit k1 k2) A (0, false))) :
+    (actionAt (comp3World aInit k1 k2) A (0, false) 3 ==
+      diag (if k1 then aInit else !aInit)) = true := by
+  have h7 : (stateAt (comp3World aInit k1 k2) A (0, false) 7).2 = true := h.1
+  rw [comp3World_post4 aInit k1 k2 A 7 (by decide)] at h7
+  exact h7
+
 private theorem comp3_router_fails_pair (R : Agent comp3Iface)
     (hRout : IsUncoupledRouter comp3Constituents R) :
     ¬ comp3Goal (false, true, false) (traceOf (comp3World false true false) R (0, false)) ∨
@@ -4404,32 +4470,30 @@ private theorem comp3_router_fails_pair (R : Agent comp3Iface)
   by_cases hA : comp3Goal (false, true, false) (traceOf W1 U (0, false))
   · right
     intro hB
-    obtain ⟨hUnA, hActA⟩ := hA
-    obtain ⟨hUnB, hActB⟩ := hB
-    have hUnA' : (actionAt W1 U (0, false) 3 == diag (if true then false else !false)) = true := by
-      have h7 : (stateAt W1 U (0, false) 7).2 = true := hUnA
-      rw [comp3World_post4 false true false U 7 (by decide)] at h7
-      exact h7
-    have hUnB' : (actionAt W2 U (0, false) 3 == diag (if false then false else !false)) = true := by
-      have h7 : (stateAt W2 U (0, false) 7).2 = true := hUnB
-      rw [comp3World_post4 false false false U 7 (by decide)] at h7
-      exact h7
+    have hUnA' := comp3Goal_unlock false true false U hA
+    have hUnB' := comp3Goal_unlock false false false U hB
+    have hActA := hA.2
+    have hActB := hB.2
     have hstA : ∀ t, t ≤ 7 → stateAt W1 U (0, false) t = (t, decide (4 ≤ t)) := by
       intro t _
       by_cases h4 : 4 ≤ t
-      · rw [comp3World_post4 false true false U t h4, hUnA']; simp [h4]
-      · rw [comp3World_pre3 false true false U t (by omega)]; simp [h4]
+      · rw [comp3World_post4 false true false U t h4, hUnA', decide_eq_true h4]
+      · rw [comp3World_pre3 false true false U t (Nat.le_of_lt_succ (Nat.lt_of_not_ge h4)),
+          decide_eq_false h4]
     have hstB : ∀ t, t ≤ 7 → stateAt W2 U (0, false) t = (t, decide (4 ≤ t)) := by
       intro t _
       by_cases h4 : 4 ≤ t
-      · rw [comp3World_post4 false false false U t h4, hUnB']; simp [h4]
-      · rw [comp3World_pre3 false false false U t (by omega)]; simp [h4]
+      · rw [comp3World_post4 false false false U t h4, hUnB', decide_eq_true h4]
+      · rw [comp3World_pre3 false false false U t (Nat.le_of_lt_succ (Nat.lt_of_not_ge h4)),
+          decide_eq_false h4]
     have hpEq : ∀ t, t ≤ 7 → t ≠ 3 →
         W1.percept (stateAt W1 U (0, false) t) = W2.percept (stateAt W2 U (0, false) t) := by
       intro t ht hne
       rw [hstA t ht, hstB t ht]
       dsimp only [W1, W2, comp3World]
-      simp [hne]
+      by_cases h0 : t = 0
+      · rw [ite_eq_left h0, ite_eq_left h0]
+      · rw [ite_eq_right h0, ite_eq_right h0, ite_eq_right hne, ite_eq_right hne]
     have hmemInv : ∀ (j : Fin k) (t : Nat), t ≤ 7 →
         (memoryAt W1 U (0, false) t).2 j = (memoryAt W2 U (0, false) t).2 j := by
       intro j t ht
@@ -4450,14 +4514,14 @@ private theorem comp3_router_fails_pair (R : Agent comp3Iface)
             comp3Constituents_mem_invariant_diagMask (member j) _ _ hDiag2,
             ite_self, ite_self, hprev]
         · rw [hpEq n hn h3, hprev]
-    have hActEqAt : ∀ t, t = 7 → actionAt W1 U (0, false) t = actionAt W2 U (0, false) t := by
-      intro t ht
-      rw [uncoupledRouterK_act_eq, uncoupledRouterK_act_eq, hpEq t (by omega) (by omega)]
-      exact congrArg (combine t (W2.percept (stateAt W2 U (0, false) t))) (funext fun j => by
-        rw [hmemInv j t (by omega)])
+    have hActEq7 : actionAt W1 U (0, false) 7 = actionAt W2 U (0, false) 7 := by
+      rw [uncoupledRouterK_act_eq, uncoupledRouterK_act_eq,
+        hpEq 7 (Nat.le_refl 7) (by decide)]
+      exact congrArg (combine 7 (W2.percept (stateAt W2 U (0, false) 7))) (funext fun j => by
+        rw [hmemInv j 7 (Nat.le_refl 7)])
     have hActA' : actionAt W1 U (0, false) 7 = diag true := hActA
     have hActB' : actionAt W2 U (0, false) 7 = diag false := hActB
-    have hcontra : diag true = diag false := hActA'.symm.trans ((hActEqAt 7 rfl).trans hActB')
+    have hcontra : diag true = diag false := hActA'.symm.trans (hActEq7.trans hActB')
     exact Bool.noConfusion (congrArg Prod.fst hcontra)
   · exact .inl hA
 
@@ -4497,23 +4561,20 @@ private theorem comp3_rival_fails_pair (R : Agent comp3Iface)
     intro hM
     by_cases hA : comp3Goal (false, true, false) (traceOf (comp3World false true false) R (0, false))
     · right; intro hB
-      have hUnA : (actionAt (comp3World false true false) R (0, false) 3 ==
-          diag (if true then false else !false)) = true := by
-        have h := hA.1; unfold traceOf at h; dsimp only at h
-        rw [comp3World_post4 false true false R 7 (by decide)] at h; exact h
-      have hUnB : (actionAt (comp3World false false false) R (0, false) 3 ==
-          diag (if false then false else !false)) = true := by
-        have h := hB.1; unfold traceOf at h; dsimp only at h
-        rw [comp3World_post4 false false false R 7 (by decide)] at h; exact h
+      have hUnA := comp3Goal_unlock false true false R hA
+      have hUnB := comp3Goal_unlock false false false R hB
       have hEq := mono_rival_same_action_at (comp3World false true false) (comp3World false false false)
         (0, false) (0, false) 7 2 comp3Envelope R (by decide) hM
         (fun k hk => by
-          have : k = 0 ∨ k = 1 := by omega
-          rcases this with rfl | rfl
-          · rw [comp3World_pre3 false true false R 0 (by decide), comp3World_pre3 false false false R 0 (by decide)]; rfl
-          · rw [comp3World_pre3 false true false R 1 (by decide), comp3World_pre3 false false false R 1 (by decide)]; rfl)
-        (by rw [comp3World_post4 false true false R 6 (by decide), comp3World_post4 false false false R 6 (by decide), hUnA, hUnB]; rfl)
-        (by rw [comp3World_post4 false true false R 7 (by decide), comp3World_post4 false false false R 7 (by decide), hUnA, hUnB]; rfl)
+          rcases nat_lt2_cases hk with rfl | rfl
+          · rw [comp3World_pre3 false true false R 0 (Nat.zero_le 3),
+              comp3World_pre3 false false false R 0 (Nat.zero_le 3)]; rfl
+          · rw [comp3World_pre3 false true false R 1 (by decide),
+              comp3World_pre3 false false false R 1 (by decide)]; rfl)
+        (by rw [comp3World_post4 false true false R 6 (by decide),
+              comp3World_post4 false false false R 6 (by decide), hUnA, hUnB]; rfl)
+        (by rw [comp3World_post4 false true false R 7 (by decide),
+              comp3World_post4 false false false R 7 (by decide), hUnA, hUnB]; rfl)
       have hcontra : diag true = diag false := hA.2.symm.trans (hEq.trans hB.2)
       exact Bool.noConfusion (congrArg Prod.fst hcontra)
     · exact .inl hA
@@ -4522,26 +4583,28 @@ private theorem comp3_rival_fails_pair (R : Agent comp3Iface)
   · exact hMonoCase (.inr (.inl hRe))
   · by_cases hA : comp3Goal (false, true, false) (traceOf (comp3World false true false) R (0, false))
     · right; intro hB
-      have hUnA : (actionAt (comp3World false true false) R (0, false) 3 ==
-          diag (if true then false else !false)) = true := by
-        have h := hA.1; unfold traceOf at h; dsimp only at h
-        rw [comp3World_post4 false true false R 7 (by decide)] at h; exact h
-      have hUnB : (actionAt (comp3World false false false) R (0, false) 3 ==
-          diag (if false then false else !false)) = true := by
-        have h := hB.1; unfold traceOf at h; dsimp only at h
-        rw [comp3World_post4 false false false R 7 (by decide)] at h; exact h
-      have hEq := rewardOnly_same_action_at (family := comp3Class) (false, true, false) (false, false, false) 7 R hRw
-        fun k hk => by
+      have hUnA := comp3Goal_unlock false true false R hA
+      have hUnB := comp3Goal_unlock false false false R hB
+      have hEq := rewardOnly_same_action_at (family := comp3Class)
+        (false, true, false) (false, false, false) 7 R hRw
+        fun k _ => by
           by_cases h4 : 4 ≤ k
-          · rw [comp3World_post4 false true false R k h4, comp3World_post4 false false false R k h4, hUnA, hUnB]
-            have hne3 : k ≠ 3 := by omega
-            dsimp only [comp3World]; simp only [hne3, ↓reduceIte]; exact ⟨trivial, trivial, trivial⟩
-          · rw [comp3World_pre3 false true false R k (by omega), comp3World_pre3 false false false R k (by omega)]
+          · rw [comp3World_post4 false true false R k h4,
+              comp3World_post4 false false false R k h4, hUnA, hUnB]
+            have hne3 : k ≠ 3 := Nat.ne_of_gt (Nat.lt_of_lt_of_le (Nat.lt_succ_self 3) h4)
+            dsimp only [comp3World]
+            simp only [hne3, ↓reduceIte]
+            exact ⟨trivial, trivial, trivial⟩
+          · have hle3 : k ≤ 3 := Nat.le_of_lt_succ (Nat.lt_of_not_ge h4)
+            rw [comp3World_pre3 false true false R k hle3,
+              comp3World_pre3 false false false R k hle3]
             by_cases h0 : k = 0
             · subst h0; exact ⟨rfl, rfl, rfl⟩
             · by_cases h3 : k = 3
               · subst h3; exact ⟨rfl, rfl, rfl⟩
-              · dsimp only [comp3World]; simp only [h0, h3, ↓reduceIte]; exact ⟨trivial, trivial, trivial⟩
+              · dsimp only [comp3World]
+                simp only [h0, h3, ↓reduceIte]
+                exact ⟨trivial, trivial, trivial⟩
       have hcontra : diag true = diag false := hA.2.symm.trans (hEq.trans hB.2)
       exact Bool.noConfusion (congrArg Prod.fst hcontra)
     · exact .inl hA
@@ -4549,19 +4612,25 @@ private theorem comp3_rival_fails_pair (R : Agent comp3Iface)
   · right
     show ¬ comp3Goal (false, false, false) (traceOf (comp3World false false false) comp3RepeatRef (0, false))
     intro hB
-    have hrun : (stateAt (comp3World false false false) comp3RepeatRef (0, false) 7).2 = false := by decide
+    have hrun :
+        (stateAt (comp3World false false false) comp3RepeatRef (0, false) 7).2 = false := by
+      decide +kernel
     have h := hB.1; unfold traceOf at h; dsimp only at h; rw [hrun] at h
     exact Bool.noConfusion h
   · right
     cases c
     · show ¬ comp3Goal (false, false, false) (traceOf (comp3World false false false) comp3Const0 (0, false))
       intro hB
-      have hrun : actionAt (comp3World false false false) comp3Const0 (0, false) 7 = (true, true) := by decide
+      have hrun :
+          actionAt (comp3World false false false) comp3Const0 (0, false) 7 = (true, true) := by
+        decide +kernel
       have h := hB.2; unfold traceOf at h; dsimp only at h; rw [hrun] at h
       exact Bool.noConfusion (congrArg Prod.fst h)
     · show ¬ comp3Goal (false, false, false) (traceOf (comp3World false false false) comp3Const1 (0, false))
       intro hB
-      have hrun : (stateAt (comp3World false false false) comp3Const1 (0, false) 7).2 = false := by decide
+      have hrun :
+          (stateAt (comp3World false false false) comp3Const1 (0, false) 7).2 = false := by
+        decide +kernel
       have h := hB.1; unfold traceOf at h; dsimp only at h; rw [hrun] at h
       exact Bool.noConfusion h
   · obtain ⟨_, pNW, _, rfl⟩ := hNW
@@ -4582,40 +4651,51 @@ private theorem comp3_rival_fails_pair (R : Agent comp3Iface)
         else
           if p.available.allow (comp3Const0.act m.1 p).1 then (comp3Const0.act m.1 p).1 else pickBool2 p.available
       simp only [hl0, hl1, ↓reduceIte]
-    have htrEq : ∀ (aInit k1 k2 : Bool),
-        traceOf (comp3World aInit k1 k2) (comp3NaiveWiring.wired PUnit.unit) (0, false) =
-        traceOf (comp3World aInit k1 k2) comp3WiringRouter (0, false) := by
-      intro aInit k1 k2
-      let W := comp3World aInit k1 k2
-      change traceOf W (comp3NaiveWiring.wired PUnit.unit) (0, false) = traceOf W comp3WiringRouter (0, false)
+    have htrEq : ∀ (W : World comp3Iface) (s₀ : W.State),
+        traceOf W (comp3NaiveWiring.wired PUnit.unit) s₀ =
+        traceOf W comp3WiringRouter s₀ := by
+      intro W s₀
+      have hActOf : ∀ t,
+          stateAt W (comp3NaiveWiring.wired PUnit.unit) s₀ t =
+            stateAt W comp3WiringRouter s₀ t →
+          (memoryAt W (comp3NaiveWiring.wired PUnit.unit) s₀ t).1 =
+            (memoryAt W comp3WiringRouter s₀ t).2 f2_0 →
+          (memoryAt W (comp3NaiveWiring.wired PUnit.unit) s₀ t).2 =
+            (memoryAt W comp3WiringRouter s₀ t).2 f2_1 →
+          actionAt W (comp3NaiveWiring.wired PUnit.unit) s₀ t =
+            actionAt W comp3WiringRouter s₀ t := by
+        intro t hs hm0 hm1
+        rw [actionAt_eq, uncoupledRouterK_act_eq, hs]
+        let p := W.percept (stateAt W comp3WiringRouter s₀ t)
+        let m : comp3Const0.Memory × comp3Const1.Memory :=
+          memoryAt W (comp3NaiveWiring.wired PUnit.unit) s₀ t
+        change (if p.obs == f3_1 then (comp3Const1.act m.2 p).1 else (comp3Const0.act m.1 p).1) =
+          comp3WiringCombine t p (fun j : Fin 2 =>
+            ((comp3Constituents.agent (j.val == 1)).act
+              ((memoryAt W comp3WiringRouter s₀ t).2 j) p).1)
+        rw [hWireEq t p m]
+        refine congrArg (comp3WiringCombine t p) (funext fun ⟨v, hv⟩ => ?_)
+        rcases nat_lt2_cases hv with rfl | rfl
+        · dsimp only; exact congrArg (fun x => (comp3Const0.act x p).1) hm0
+        · dsimp only; exact congrArg (fun x => (comp3Const1.act x p).1) hm1
       have hsync : ∀ t,
-          stateAt W (comp3NaiveWiring.wired PUnit.unit) (0, false) t = stateAt W comp3WiringRouter (0, false) t ∧
-          (memoryAt W (comp3NaiveWiring.wired PUnit.unit) (0, false) t).1 = (memoryAt W comp3WiringRouter (0, false) t).2 ⟨0, by decide⟩ ∧
-          (memoryAt W (comp3NaiveWiring.wired PUnit.unit) (0, false) t).2 = (memoryAt W comp3WiringRouter (0, false) t).2 ⟨1, by decide⟩ := by
+          stateAt W (comp3NaiveWiring.wired PUnit.unit) s₀ t =
+            stateAt W comp3WiringRouter s₀ t ∧
+          (memoryAt W (comp3NaiveWiring.wired PUnit.unit) s₀ t).1 =
+            (memoryAt W comp3WiringRouter s₀ t).2 f2_0 ∧
+          (memoryAt W (comp3NaiveWiring.wired PUnit.unit) s₀ t).2 =
+            (memoryAt W comp3WiringRouter s₀ t).2 f2_1 := by
         intro t
         induction t with
         | zero => exact ⟨rfl, rfl, rfl⟩
         | succ n ih =>
           obtain ⟨hs, hm0, hm1⟩ := ih
-          have hact : actionAt W (comp3NaiveWiring.wired PUnit.unit) (0, false) n = actionAt W comp3WiringRouter (0, false) n := by
-            rw [actionAt_eq, uncoupledRouterK_act_eq, hs]
-            let p := W.percept (stateAt W comp3WiringRouter (0, false) n)
-            let m : comp3Const0.Memory × comp3Const1.Memory := memoryAt W (comp3NaiveWiring.wired PUnit.unit) (0, false) n
-            change (if p.obs == ⟨1, by decide⟩ then (comp3Const1.act m.2 p).1 else (comp3Const0.act m.1 p).1) =
-              comp3WiringCombine n p (fun j : Fin 2 =>
-                ((comp3Constituents.agent (j.val == 1)).act ((memoryAt W comp3WiringRouter (0, false) n).2 j) p).1)
-            rw [hWireEq n p m]
-            refine congrArg (comp3WiringCombine n p) ?_
-            funext j
-            rcases j with ⟨v, hv⟩
-            have hv2 : v = 0 ∨ v = 1 := by omega
-            rcases hv2 with rfl | rfl
-            · dsimp only; exact congrArg (fun x => (comp3Const0.act x p).1) hm0
-            · dsimp only; exact congrArg (fun x => (comp3Const1.act x p).1) hm1
+          have hact := hActOf n hs hm0 hm1
           refine ⟨?_, ?_, ?_⟩
-          · change W.step (stateAt W (comp3NaiveWiring.wired PUnit.unit) (0, false) n)
-              (actionAt W (comp3NaiveWiring.wired PUnit.unit) (0, false) n) =
-              W.step (stateAt W comp3WiringRouter (0, false) n) (actionAt W comp3WiringRouter (0, false) n)
+          · change W.step (stateAt W (comp3NaiveWiring.wired PUnit.unit) s₀ n)
+              (actionAt W (comp3NaiveWiring.wired PUnit.unit) s₀ n) =
+              W.step (stateAt W comp3WiringRouter s₀ n)
+                (actionAt W comp3WiringRouter s₀ n)
             rw [hs, hact]
           · rw [memoryAt_succ, uncoupledRouterK_mem_succ]
             show (comp3Const0.act _ _).2 = (comp3Const0.act _ _).2
@@ -4625,23 +4705,9 @@ private theorem comp3_rival_fails_pair (R : Agent comp3Iface)
             rw [hs, hm1]
       funext t
       obtain ⟨hs, hm0, hm1⟩ := hsync t
-      refine Prod.ext hs ?_
-      change actionAt W (comp3NaiveWiring.wired PUnit.unit) (0, false) t = actionAt W comp3WiringRouter (0, false) t
-      rw [actionAt_eq, uncoupledRouterK_act_eq, hs]
-      let p := W.percept (stateAt W comp3WiringRouter (0, false) t)
-      let m : comp3Const0.Memory × comp3Const1.Memory := memoryAt W (comp3NaiveWiring.wired PUnit.unit) (0, false) t
-      change (if p.obs == ⟨1, by decide⟩ then (comp3Const1.act m.2 p).1 else (comp3Const0.act m.1 p).1) =
-        comp3WiringCombine t p (fun j : Fin 2 =>
-          ((comp3Constituents.agent (j.val == 1)).act ((memoryAt W comp3WiringRouter (0, false) t).2 j) p).1)
-      rw [hWireEq t p m]
-      refine congrArg (comp3WiringCombine t p) ?_
-      funext j
-      rcases j with ⟨v, hv⟩
-      have hv2 : v = 0 ∨ v = 1 := by omega
-      rcases hv2 with rfl | rfl
-      · dsimp only; exact congrArg (fun x => (comp3Const0.act x p).1) hm0
-      · dsimp only; exact congrArg (fun x => (comp3Const1.act x p).1) hm1
-    rw [htrEq false true false, htrEq false false false]
+      exact Prod.ext hs (hActOf t hs hm0 hm1)
+    rw [htrEq (comp3World false true false) (0, false),
+      htrEq (comp3World false false false) (0, false)]
     exact comp3_router_fails_pair comp3WiringRouter hRout
   · exact comp3_router_fails_pair R hRout
 
@@ -4655,168 +4721,159 @@ private theorem comp3_goalWellFormed : GoalWellFormed comp3Class 8 comp3Goal := 
       rcases second with ⟨a2, k1', k2'⟩
       have ha : a1 = a2 := by
         have hP := probe_world_eq
-          (fun (W : World comp3Iface) => ∃ s : W.State, (W.percept s).obs = ⟨0, by decide⟩ ∧
+          (fun (W : World comp3Iface) => ∃ s : W.State, (W.percept s).obs = f3_0 ∧
             (W.percept s).available.allow (diag a1) = true ∧
             (W.percept s).available.allow (diag (!a1)) = false)
-          hw ⟨(0, false), rfl, by simp [singletonMask], by cases a1 <;> rfl⟩
+          hw ⟨(0, false), rfl, beq_self_eq_true (diag a1), by cases a1 <;> rfl⟩
         obtain ⟨⟨t, u⟩, hobs, hall1, hall2⟩ := hP
         dsimp only [comp3World] at hobs hall1 hall2
         by_cases ht0 : t = 0
-        · simp only [ht0, ↓reduceIte, singletonMask] at hall1
-          have := eq_of_beq hall1; exact congrArg Prod.fst this
-        · simp only [ht0, ↓reduceIte] at hobs hall1 hall2
+        · rw [ite_eq_left ht0] at hall1
+          exact congrArg Prod.fst (eq_of_beq hall1)
+        · rw [ite_eq_right ht0] at hobs hall1 hall2
           by_cases ht3 : t = 3
-          · simp only [ht3, ↓reduceIte, diagMask, diag, beq_self_eq_true] at hall2
+          · rw [ite_eq_left ht3] at hall2
+            change ((!a1) == (!a1)) = false at hall2
+            rw [beq_self_eq_true] at hall2
             exact Bool.noConfusion hall2
-          · simp only [ht3, ↓reduceIte] at hobs hall1
+          · rw [ite_eq_right ht3] at hobs hall1
             by_cases ht4 : t = 4
-            · simp only [ht4, ↓reduceIte, singletonMask] at hall1
-              have := eq_of_beq hall1; exact congrArg Prod.fst this
-            · simp only [ht4, ↓reduceIte] at hobs
-              split at hobs <;> simp at hobs
+            · rw [ite_eq_left ht4] at hall1
+              exact congrArg Prod.fst (eq_of_beq hall1)
+            · rw [ite_eq_right ht4] at hobs
+              split at hobs <;> exact Nat.noConfusion (congrArg Fin.val hobs)
       subst ha
       have hk1 : k1 = k1' := by
         have hP : ∀ (b c : Bool),
             (∃ s : (comp3World a1 b c).State,
-              ((comp3World a1 b c).percept s).obs = ⟨2, by decide⟩ ∧
+              ((comp3World a1 b c).percept s).obs = f3_2 ∧
               ((comp3World a1 b c).percept s).available.allow (diag (!a1)) = true) ↔ b = false := by
           intro b c
           constructor
           · rintro ⟨⟨t, u⟩, hobs, hall⟩
             dsimp only [comp3World] at hobs hall
             by_cases ht0 : t = 0
-            · simp only [ht0, ↓reduceIte] at hobs; simp at hobs
-            · simp only [ht0, ↓reduceIte] at hobs hall
+            · rw [ite_eq_left ht0] at hobs; exact Nat.noConfusion (congrArg Fin.val hobs)
+            · rw [ite_eq_right ht0] at hobs hall
               by_cases ht3 : t = 3
-              · simp only [ht3, ↓reduceIte] at hobs
+              · rw [ite_eq_left ht3] at hobs
                 cases b
                 · rfl
-                · simp at hobs
-              · simp only [ht3, ↓reduceIte] at hobs hall
+                · exact Nat.noConfusion (congrArg Fin.val hobs)
+              · rw [ite_eq_right ht3] at hobs hall
                 by_cases ht4 : t = 4
-                · simp only [ht4, ↓reduceIte, singletonMask] at hall
+                · rw [ite_eq_left ht4] at hall
                   cases a1 <;> exact Bool.noConfusion hall
-                · simp only [ht4, ↓reduceIte] at hobs
-                  split at hobs <;> simp at hobs
+                · rw [ite_eq_right ht4] at hobs
+                  split at hobs <;> exact False.elim (nat_1_ne_2 (congrArg Fin.val hobs))
           · intro hb; subst hb
             exact ⟨(3, false), rfl, by cases a1 <;> rfl⟩
         cases k1 <;> cases k1'
         · rfl
         · exfalso
           exact Bool.noConfusion ((hP true k2').mp (probe_world_eq
-            (fun (W : World comp3Iface) => ∃ s : W.State, (W.percept s).obs = ⟨2, by decide⟩ ∧
+            (fun (W : World comp3Iface) => ∃ s : W.State, (W.percept s).obs = f3_2 ∧
               (W.percept s).available.allow (diag (!a1)) = true) hw ((hP false k2).mpr rfl)))
         · exfalso
           exact Bool.noConfusion ((hP true k2).mp (probe_world_eq
-            (fun (W : World comp3Iface) => ∃ s : W.State, (W.percept s).obs = ⟨2, by decide⟩ ∧
+            (fun (W : World comp3Iface) => ∃ s : W.State, (W.percept s).obs = f3_2 ∧
               (W.percept s).available.allow (diag (!a1)) = true) hw.symm ((hP false k2').mpr rfl)))
         · rfl
       subst hk1
       have hk2 : k2 = k2' := by
         have hP : ∀ (b : Bool),
             (∃ s : (comp3World a1 k1 b).State,
-              ((comp3World a1 k1 b).percept s).obs = ⟨2, by decide⟩ ∧
+              ((comp3World a1 k1 b).percept s).obs = f3_2 ∧
               ((comp3World a1 k1 b).percept s).available.allow (diag (!a1)) = false) ↔ b = false := by
           intro b
           constructor
           · rintro ⟨⟨t, u⟩, hobs, hall⟩
             dsimp only [comp3World] at hobs hall
             by_cases ht0 : t = 0
-            · simp only [ht0, ↓reduceIte] at hobs; simp at hobs
-            · simp only [ht0, ↓reduceIte] at hobs hall
+            · rw [ite_eq_left ht0] at hobs; exact Nat.noConfusion (congrArg Fin.val hobs)
+            · rw [ite_eq_right ht0] at hobs hall
               by_cases ht3 : t = 3
-              · simp only [ht3, ↓reduceIte, diagMask, diag, beq_self_eq_true] at hall
+              · rw [ite_eq_left ht3] at hall
+                change ((!a1) == (!a1)) = false at hall
+                rw [beq_self_eq_true] at hall
                 exact Bool.noConfusion hall
-              · simp only [ht3, ↓reduceIte] at hobs hall
+              · rw [ite_eq_right ht3] at hobs hall
                 by_cases ht4 : t = 4
-                · simp only [ht4, ↓reduceIte] at hobs
+                · rw [ite_eq_left ht4] at hobs
                   cases u
-                  · simp at hobs
+                  · exact False.elim (nat_1_ne_2 (congrArg Fin.val hobs))
                   · cases b
                     · rfl
-                    · simp at hobs
-                · simp only [ht4, ↓reduceIte] at hobs
-                  split at hobs <;> simp at hobs
+                    · exact Nat.noConfusion (congrArg Fin.val hobs)
+                · rw [ite_eq_right ht4] at hobs
+                  split at hobs <;> exact False.elim (nat_1_ne_2 (congrArg Fin.val hobs))
           · intro hb; subst hb
             exact ⟨(4, true), rfl, by cases a1 <;> rfl⟩
         cases k2 <;> cases k2'
         · rfl
         · exfalso
           exact Bool.noConfusion ((hP true).mp (probe_world_eq
-            (fun (W : World comp3Iface) => ∃ s : W.State, (W.percept s).obs = ⟨2, by decide⟩ ∧
+            (fun (W : World comp3Iface) => ∃ s : W.State, (W.percept s).obs = f3_2 ∧
               (W.percept s).available.allow (diag (!a1)) = false) hw ((hP false).mpr rfl)))
         · exfalso
           exact Bool.noConfusion ((hP true).mp (probe_world_eq
-            (fun (W : World comp3Iface) => ∃ s : W.State, (W.percept s).obs = ⟨2, by decide⟩ ∧
+            (fun (W : World comp3Iface) => ∃ s : W.State, (W.percept s).obs = f3_2 ∧
               (W.percept s).available.allow (diag (!a1)) = false) hw.symm ((hP false).mpr rfl)))
         · rfl
       subst hk2; rfl
     subst hEq; exact hg
 
+private theorem comp3_const_diff_at3 :
+    traceOf (comp3World false false false) comp3Const0 (0, false) 3 ≠
+    traceOf (comp3World false false false) comp3Const1 (0, false) 3 := by
+  intro h
+  have h2 := congrArg Prod.snd h
+  have ha0 :
+      actionAt (comp3World false false false) comp3Const0 (0, false) 3 = (true, true) := by
+    decide +kernel
+  have ha1 :
+      actionAt (comp3World false false false) comp3Const1 (0, false) 3 = (false, false) := by
+    decide +kernel
+  change actionAt (comp3World false false false) comp3Const0 (0, false) 3 =
+    actionAt (comp3World false false false) comp3Const1 (0, false) 3 at h2
+  rw [ha0, ha1] at h2
+  exact Bool.noConfusion (congrArg Prod.fst h2)
+
 private theorem comp3_constituents_ok :
     HasDistinctConstituents comp3Class 8 comp3Constituents ∧
     NaiveWiringCoversDistinct comp3Class 8 comp3Envelope comp3NaiveWiring := by
-  refine ⟨⟨false, true, by decide, (false, false, false), 3, by decide, ?_⟩,
-    ⟨(), trivial, ?_, false, by simp [comp3NaiveWiring], true, by simp [comp3NaiveWiring],
-      by decide, ⟨(false, false, false), 3, by decide, ?_⟩, ?_, ?_⟩⟩
-  · intro h
-    have h2 := congrArg Prod.snd h
-    have ha0 : actionAt (comp3World false false false) comp3Const0 (0, false) 3 = (true, true) := by decide
-    have ha1 : actionAt (comp3World false false false) comp3Const1 (0, false) 3 = (false, false) := by decide
-    change actionAt (comp3World false false false) comp3Const0 (0, false) 3 =
-      actionAt (comp3World false false false) comp3Const1 (0, false) 3 at h2
-    rw [ha0, ha1] at h2
-    exact Bool.noConfusion (congrArg Prod.fst h2)
+  have hmemF : false ∈ comp3NaiveWiring.members () := List.mem_cons_self
+  have hmemT : true ∈ comp3NaiveWiring.members () := List.mem_cons_of_mem _ List.mem_cons_self
+  refine ⟨⟨false, true, by decide, (false, false, false), 3, by decide, comp3_const_diff_at3⟩,
+    ⟨(), trivial, ?_, false, hmemF, true, hmemT,
+      by decide, ⟨(false, false, false), 3, by decide, comp3_const_diff_at3⟩, ?_, ?_⟩⟩
   · intro f g hfg ps t
-    have hmemF : false ∈ comp3NaiveWiring.members () := by simp [comp3NaiveWiring]
-    have hmemT : true ∈ comp3NaiveWiring.members () := by simp [comp3NaiveWiring]
-    have hdrv : ∀ k,
-        (driven (comp3NaiveWiring.wire () f) ps k).1 = driven (f false hmemF) ps k ∧
-        (driven (comp3NaiveWiring.wire () f) ps k).2 = driven (f true hmemT) ps k := by
-      intro k; induction k with
+    have hdrv : ∀ (h : ∀ c, c ∈ comp3NaiveWiring.members () → Agent comp3Iface) k,
+        (driven (comp3NaiveWiring.wire () h) ps k).1 = driven (h false hmemF) ps k ∧
+        (driven (comp3NaiveWiring.wire () h) ps k).2 = driven (h true hmemT) ps k := by
+      intro h k; induction k with
       | zero => exact ⟨rfl, rfl⟩
       | succ n ih =>
         refine ⟨?_, ?_⟩
-        · show ((f false hmemF).act (driven (comp3NaiveWiring.wire () f) ps n).1 (ps n)).2 =
-            ((f false hmemF).act (driven (f false hmemF) ps n) (ps n)).2
+        · show ((h false hmemF).act (driven (comp3NaiveWiring.wire () h) ps n).1 (ps n)).2 =
+            ((h false hmemF).act (driven (h false hmemF) ps n) (ps n)).2
           rw [ih.1]
-        · show ((f true hmemT).act (driven (comp3NaiveWiring.wire () f) ps n).2 (ps n)).2 =
-            ((f true hmemT).act (driven (f true hmemT) ps n) (ps n)).2
-          rw [ih.2]
-    have hdrvG : ∀ k,
-        (driven (comp3NaiveWiring.wire () g) ps k).1 = driven (g false hmemF) ps k ∧
-        (driven (comp3NaiveWiring.wire () g) ps k).2 = driven (g true hmemT) ps k := by
-      intro k; induction k with
-      | zero => exact ⟨rfl, rfl⟩
-      | succ n ih =>
-        refine ⟨?_, ?_⟩
-        · show ((g false hmemF).act (driven (comp3NaiveWiring.wire () g) ps n).1 (ps n)).2 =
-            ((g false hmemF).act (driven (g false hmemF) ps n) (ps n)).2
-          rw [ih.1]
-        · show ((g true hmemT).act (driven (comp3NaiveWiring.wire () g) ps n).2 (ps n)).2 =
-            ((g true hmemT).act (driven (g true hmemT) ps n) (ps n)).2
+        · show ((h true hmemT).act (driven (comp3NaiveWiring.wire () h) ps n).2 (ps n)).2 =
+            ((h true hmemT).act (driven (h true hmemT) ps n) (ps n)).2
           rw [ih.2]
     unfold response
-    show (if (ps t).obs == ⟨1, by decide⟩ then
+    show (if (ps t).obs == f3_1 then
         ((f true hmemT).act (driven (comp3NaiveWiring.wire () f) ps t).2 (ps t)).1
         else ((f false hmemF).act (driven (comp3NaiveWiring.wire () f) ps t).1 (ps t)).1) =
-      (if (ps t).obs == ⟨1, by decide⟩ then
+      (if (ps t).obs == f3_1 then
         ((g true hmemT).act (driven (comp3NaiveWiring.wire () g) ps t).2 (ps t)).1
         else ((g false hmemF).act (driven (comp3NaiveWiring.wire () g) ps t).1 (ps t)).1)
-    rw [(hdrv t).1, (hdrv t).2, (hdrvG t).1, (hdrvG t).2]
+    rw [(hdrv f t).1, (hdrv f t).2, (hdrv g t).1, (hdrv g t).2]
     have h0 : ((f false hmemF).act (driven (f false hmemF) ps t) (ps t)).1 =
         ((g false hmemF).act (driven (g false hmemF) ps t) (ps t)).1 := hfg false hmemF ps t
     have h1 : ((f true hmemT).act (driven (f true hmemT) ps t) (ps t)).1 =
         ((g true hmemT).act (driven (g true hmemT) ps t) (ps t)).1 := hfg true hmemT ps t
     rw [h0, h1]
-  · intro h
-    have h2 := congrArg Prod.snd h
-    have ha0 : actionAt (comp3World false false false) comp3Const0 (0, false) 3 = (true, true) := by decide
-    have ha1 : actionAt (comp3World false false false) comp3Const1 (0, false) 3 = (false, false) := by decide
-    change actionAt (comp3World false false false) comp3Const0 (0, false) 3 =
-      actionAt (comp3World false false false) comp3Const1 (0, false) 3 at h2
-    rw [ha0, ha1] at h2
-    exact Bool.noConfusion (congrArg Prod.fst h2)
   · refine ⟨comp3Const1, ⟨comp3C1Codec, by show 1 ≤ 2; decide, by show 1 ≤ 4; decide,
       by show 1 ≤ 4; decide, by show 1 ≤ 2; decide, by show 1 ≤ 1; decide⟩,
       (false, false, false), 3, by decide, ?_⟩
@@ -4825,11 +4882,16 @@ private theorem comp3_constituents_ok :
     have hf : substConstituent (comp3NaiveWiring.members ()) false comp3Const1 =
         (fun _ _ => comp3Const1) := by
       funext c _
-      cases c <;> simp [substConstituent, comp3Constituents]
+      unfold substConstituent
+      cases c
+      · exact ite_eq_left rfl
+      · exact ite_eq_right Bool.false_ne_true.symm
     rw [hf] at h2
-    have h1 : actionAt (comp3World false false false) (comp3NaiveWiring.wired ()) (0, false) 3 = (true, true) := by decide
+    have h1 : actionAt (comp3World false false false)
+        (comp3NaiveWiring.wired ()) (0, false) 3 = (true, true) := by decide +kernel
     have h2' : actionAt (comp3World false false false)
-        (comp3NaiveWiring.wire () (fun _ _ => comp3Const1)) (0, false) 3 = (false, false) := by decide
+        (comp3NaiveWiring.wire () (fun _ _ => comp3Const1)) (0, false) 3 = (false, false) := by
+      decide +kernel
     unfold traceOf at h2; dsimp only at h2; rw [h1, h2'] at h2
     exact Bool.noConfusion (congrArg Prod.fst h2)
   · refine ⟨comp3Const0, ⟨comp3C0Codec, by show 1 ≤ 2; decide, by show 1 ≤ 4; decide,
@@ -4840,11 +4902,16 @@ private theorem comp3_constituents_ok :
     have hf : substConstituent (comp3NaiveWiring.members ()) true comp3Const0 =
         (fun _ _ => comp3Const0) := by
       funext c _
-      cases c <;> simp [substConstituent, comp3Constituents]
+      unfold substConstituent
+      cases c
+      · exact ite_eq_right Bool.false_ne_true
+      · exact ite_eq_left rfl
     rw [hf] at h2
-    have h1 : actionAt (comp3World false true true) (comp3NaiveWiring.wired ()) (0, false) 7 = (false, false) := by decide
+    have h1 : actionAt (comp3World false true true)
+        (comp3NaiveWiring.wired ()) (0, false) 7 = (false, false) := by decide +kernel
     have h2' : actionAt (comp3World false true true)
-        (comp3NaiveWiring.wire () (fun _ _ => comp3Const0)) (0, false) 7 = (true, true) := by decide
+        (comp3NaiveWiring.wire () (fun _ _ => comp3Const0)) (0, false) 7 = (true, true) := by
+      decide +kernel
     unfold traceOf at h2; dsimp only at h2; rw [h1, h2'] at h2
     exact Bool.noConfusion (congrArg Prod.fst h2)
 
@@ -4861,14 +4928,18 @@ private theorem comp3_nonDecomposable :
       rw [hc]
       cases c
       · intro hB
-        have hrun : actionAt (comp3World false false false) comp3Const0 (0, false) 7 = (true, true) := by decide
+        have hrun :
+            actionAt (comp3World false false false) comp3Const0 (0, false) 7 = (true, true) := by
+          decide +kernel
         have h := hB.2
         change actionAt (comp3World false false false) comp3Const0 (0, false) 7 =
           diag (if false == false then false else !false) at h
         rw [hrun] at h
         exact Bool.noConfusion (congrArg Prod.fst h)
       · intro hB
-        have hrun : (stateAt (comp3World false false false) comp3Const1 (0, false) 7).2 = false := by decide
+        have hrun :
+            (stateAt (comp3World false false false) comp3Const1 (0, false) 7).2 = false := by
+          decide +kernel
         have h := hB.1
         change (stateAt (comp3World false false false) comp3Const1 (0, false) 7).2 = true at h
         rw [hrun] at h
@@ -4882,72 +4953,40 @@ private theorem comp3_nonDecomposable :
 
 theorem c3 : frame2.Meets case3 := by
   refine frame2_meets.mpr ⟨fun _ _ _ _ => rfl, ⟨by decide, by decide⟩,
-    ⟨by decide, by decide, comp3_goalWellFormed⟩,
+    ⟨q_0_lt_oneQuarter, q_oneQuarter_lt_one, comp3_goalWellFormed⟩,
     fun s => ⟨⟨comp3Codec, by show 2 ≤ 2; decide, by show 2 ≤ 4; decide, by show 2 ≤ 4; decide,
       by show 2 ≤ 2; decide, by show 2 ≤ 2; decide⟩, fun _ _ => by show 3 ≤ 6; decide⟩,
     ?_, ?_, fun _ => comp3_constituents_ok, fun _ => comp3_nonDecomposable, ?_, ?_⟩
   · intro ⟨aInit, k1, k2⟩
-    have h7 : fin8UniformDist.failProb (fun s : Fin 8 =>
-        ¬ comp3Goal (aInit, k1, k2) (traceOf (comp3World aInit k1 k2) (comp3CandAgent (s.val == 7)) (0, false))) ≤
-        oneEighth := by
-      unfold SeedDist.failProb fin8UniformDist
-      simp only [List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, Rat.add_zero]
-      have hok : comp3Goal (aInit, k1, k2) (traceOf (comp3World aInit k1 k2) (comp3CandAgent false) (0, false)) := by
-        have h := comp3Cand_jointTrace false (Bijection.id (Bool × Bool)) (Bijection.id (Fin 3)) aInit k1 k2
-        rw [jointTrace_id] at h
-        have hsimp : ∀ b, (b != false) = b := fun b => by cases b <;> rfl
-        rw [hsimp] at h
-        exact h
-      have h0 : ((⟨0, by decide⟩ : Fin 8).val == 7) = false := rfl
-      have h1 : ((⟨1, by decide⟩ : Fin 8).val == 7) = false := rfl
-      have h2 : ((⟨2, by decide⟩ : Fin 8).val == 7) = false := rfl
-      have h3 : ((⟨3, by decide⟩ : Fin 8).val == 7) = false := rfl
-      have h4 : ((⟨4, by decide⟩ : Fin 8).val == 7) = false := rfl
-      have h5 : ((⟨5, by decide⟩ : Fin 8).val == 7) = false := rfl
-      have h6 : ((⟨6, by decide⟩ : Fin 8).val == 7) = false := rfl
-      simp only [h0, h1, h2, h3, h4, h5, h6, hok, not_true_eq_false, ↓reduceIte, Rat.zero_add]
-      by_cases hbad : ¬ comp3Goal (aInit, k1, k2) (traceOf (comp3World aInit k1 k2) (comp3CandAgent true) (0, false))
-      · simp only [show ((⟨7, by decide⟩ : Fin 8).val == 7) = true from rfl, hbad]
-        exact Rat.le_refl
-      · simp only [show ((⟨7, by decide⟩ : Fin 8).val == 7) = true from rfl, hbad, ↓reduceIte]
-        decide
-    exact Rat.le_trans h7 (by decide)
+    have hok : comp3Goal (aInit, k1, k2)
+        (traceOf (comp3World aInit k1 k2) (comp3CandAgent false) (0, false)) := by
+      have h := comp3Cand_jointTrace false (Bijection.id (Bool × Bool)) (Bijection.id (Fin 3))
+        aInit k1 k2
+      rw [jointTrace_id] at h
+      have hsimp : ∀ b, (b != false) = b := fun b => by cases b <;> rfl
+      rw [hsimp] at h
+      exact h
+    exact Rat.le_trans (failProb_fin8_only7 _ (fun h => h hok) (fun h => h hok) (fun h => h hok)
+      (fun h => h hok) (fun h => h hok) (fun h => h hok) (fun h => h hok))
+      q_oneEighth_le_oneQuarter
   · intro RivalSeed rivalDist rival hR hAll
     have hsum := failProb_sum_ge_one rivalDist _ _ fun s hs => comp3_rival_fails_pair (rival s) (hR s hs)
-    have hq : oneQuarter + oneQuarter < 1 := by rw [Rat.add_def]; decide
-    exact not_both_le_of_sum_ge_one hsum hq ⟨hAll (false, true, false), hAll (false, false, false)⟩
+    exact not_both_le_of_sum_ge_one hsum q_quarter_add_quarter_lt_one
+      ⟨hAll (false, true, false), hAll (false, false, false)⟩
   · intro _
     exact not_highProbFactorized_of_beats_routers fun RivalSeed rivalDist rival hRout hAll => by
       have hsum := failProb_sum_ge_one rivalDist _ _ fun s hs => comp3_router_fails_pair (rival s) (hRout s hs)
-      have hq : oneQuarter + oneQuarter < 1 := by rw [Rat.add_def]; decide
-      exact not_both_le_of_sum_ge_one hsum hq ⟨hAll (false, true, false), hAll (false, false, false)⟩
+      exact not_both_le_of_sum_ge_one hsum q_quarter_add_quarter_lt_one
+        ⟨hAll (false, true, false), hAll (false, false, false)⟩
   · intro (π : Bijection (Bool × Bool)) (σ : Bijection (Fin 3)) ⟨aInit, k1, k2⟩
-    have h7 : fin8UniformDist.failProb (fun s : Fin 8 =>
-        ¬ comp3Goal (aInit, k1, k2)
-          (jointTrace π σ (comp3World aInit k1 k2) (comp3CandAgent (s.val == 7)) (0, false))) ≤
-        oneEighth := by
-      unfold SeedDist.failProb fin8UniformDist
-      simp only [List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, Rat.add_zero]
-      have hok : comp3Goal (aInit, k1, k2)
-          (jointTrace π σ (comp3World aInit k1 k2) (comp3CandAgent false) (0, false)) := by
-        have h := comp3Cand_jointTrace false π σ aInit k1 k2
-        have hsimp : ∀ b, (b != false) = b := fun b => by cases b <;> rfl
-        rw [hsimp] at h
-        exact h
-      have h0 : ((⟨0, by decide⟩ : Fin 8).val == 7) = false := rfl
-      have h1 : ((⟨1, by decide⟩ : Fin 8).val == 7) = false := rfl
-      have h2 : ((⟨2, by decide⟩ : Fin 8).val == 7) = false := rfl
-      have h3 : ((⟨3, by decide⟩ : Fin 8).val == 7) = false := rfl
-      have h4 : ((⟨4, by decide⟩ : Fin 8).val == 7) = false := rfl
-      have h5 : ((⟨5, by decide⟩ : Fin 8).val == 7) = false := rfl
-      have h6 : ((⟨6, by decide⟩ : Fin 8).val == 7) = false := rfl
-      simp only [h0, h1, h2, h3, h4, h5, h6, hok, not_true_eq_false, ↓reduceIte, Rat.zero_add]
-      by_cases hbad : ¬ comp3Goal (aInit, k1, k2)
-          (jointTrace π σ (comp3World aInit k1 k2) (comp3CandAgent true) (0, false))
-      · simp only [show ((⟨7, by decide⟩ : Fin 8).val == 7) = true from rfl, hbad]
-        exact Rat.le_refl
-      · simp only [show ((⟨7, by decide⟩ : Fin 8).val == 7) = true from rfl, hbad, ↓reduceIte]
-        decide
-    exact Rat.le_trans h7 (by decide)
+    have hok : comp3Goal (aInit, k1, k2)
+        (jointTrace π σ (comp3World aInit k1 k2) (comp3CandAgent false) (0, false)) := by
+      have h := comp3Cand_jointTrace false π σ aInit k1 k2
+      have hsimp : ∀ b, (b != false) = b := fun b => by cases b <;> rfl
+      rw [hsimp] at h
+      exact h
+    exact Rat.le_trans (failProb_fin8_only7 _ (fun h => h hok) (fun h => h hok) (fun h => h hok)
+      (fun h => h hok) (fun h => h hok) (fun h => h hok) (fun h => h hok))
+      q_oneEighth_le_oneQuarter
 
 end AcornVerif.Intent.Frame2.Cases

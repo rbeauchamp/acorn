@@ -31,7 +31,7 @@ def bigClassRawConfig : RawWorldConfig where
   baseScale := bigClassBaseScale
 
 theorem bigClassRawConfig_admit_isOk : (WorldConfig.admit bigClassRawConfig).isOk = true := by
-  decide
+  decide +kernel
 
 def bigClassConfig : WorldConfig :=
   match h : WorldConfig.admit bigClassRawConfig with
@@ -52,17 +52,11 @@ theorem bigClassConfig_admissible : bigClassConfig.raw.admissible = true :=
 theorem bigClassConfig_raw : bigClassConfig.raw = bigClassRawConfig := by
   have h := bigClassConfig_admit
   unfold WorldConfig.admit at h
-  split at h
-  · split at h
-    · split at h
-      · split at h
-        · split at h
-          · cases h; rfl
-          · cases h
-        · cases h
-      · cases h
-    · cases h
-  · cases h
+  rw [dite_eq_left (by decide +kernel), dite_eq_left (by decide +kernel),
+    dite_eq_left (by decide +kernel), ite_eq_left (by decide +kernel),
+    ite_eq_left (by decide +kernel)] at h
+  cases h
+  rfl
 
 theorem bigClassConfig_side : bigClassConfig.side = 1024 := by
   unfold WorldConfig.side
@@ -70,10 +64,10 @@ theorem bigClassConfig_side : bigClassConfig.side = 1024 := by
   rfl
 
 theorem bigClassConfig_center_x : (BoxPosition.center bigClassConfig).x.val = 512 := by
-  simp [BoxPosition.center, bigClassConfig_side]
+  simp only [BoxPosition.center, bigClassConfig_side]
 
 theorem bigClassConfig_center_y : (BoxPosition.center bigClassConfig).y.val = 512 := by
-  simp [BoxPosition.center, bigClassConfig_side]
+  simp only [BoxPosition.center, bigClassConfig_side]
 
 private theorem pack32_finite (u : UnpackedFloat) (norm : ModelNormalized Format.binary32 u)
     (fits : ModelFits Format.binary32 u) :
@@ -91,24 +85,43 @@ private theorem pack32_of_bound (u : UnpackedFloat) (norm : ModelNormalized Form
     (model_fits_of_value_bound Format.binary32 u (model_normalized_finite _ _ norm) 16
       (by decide) hbound)
 
+private theorem err10_div_le :
+    2 * (2 : ℚ) ^ (max ((10 : Int) + 1 - Format.binary32.mantissaBits)
+      Format.binary32.minExponent) ≤ 1 := by
+  change (2 : ℚ) * (2 : ℚ) ^ (-13 : Int) ≤ 1
+  rw [show (2 : ℚ) * (2 : ℚ) ^ (-13 : Int) = (2 : ℚ) ^ (1 : Int) * (2 : ℚ) ^ (-13 : Int) by
+      rw [zpow_one], ← zpow_add₀ two_ne_zero]
+  exact (zpow_le_zpow_right₀ one_le_two (by decide : (1 : Int) + -13 ≤ 0)).trans
+    (le_of_eq (zpow_zero 2))
+
+private theorem err10_half_le :
+    (2 : ℚ) ^ (max ((10 : Int) + 1 - Format.binary32.mantissaBits)
+      Format.binary32.minExponent) / 2 ≤ 1 := by
+  change (2 : ℚ) ^ (-13 : Int) / 2 ≤ 1
+  exact div_le_one_of_le₀
+    ((zpow_le_zpow_right₀ one_le_two (by decide : (-13 : Int) ≤ 1)).trans (le_of_eq (zpow_one 2)))
+    (by decide)
+
+private theorem one_add_pow2_10_le_16 : (1 : ℚ) + (2 : ℚ) ^ (10 : Int) ≤ (2 : ℚ) ^ (16 : Int) := by
+  change ((1 : Nat) : ℚ) + ((2 : Nat) : ℚ) ^ ((10 : Nat) : Int) ≤
+    ((2 : Nat) : ℚ) ^ ((16 : Nat) : Int)
+  rw [zpow_natCast, zpow_natCast, ← Nat.cast_pow, ← Nat.cast_pow, ← Nat.cast_add]
+  exact Nat.cast_le.mpr (by decide)
+
+private theorem pack32_dyadic10_of_err (u : UnpackedFloat)
+    (norm : ModelNormalized Format.binary32 u)
+    (v : ℚ) (hbound : |v| ≤ (2 : ℚ) ^ (10 : Int)) (herr : |unpackedValue u - v| ≤ 1) :
+    (⟨UInt32.ofBitVec (pack Format.binary32 u)⟩ : Binary32).Finite := by
+  have htri : |unpackedValue u| ≤ |unpackedValue u - v| + |v| := by
+    have h := abs_add_le (unpackedValue u - v) v
+    rwa [sub_add_cancel] at h
+  exact pack32_of_bound u norm ((htri.trans (add_le_add herr hbound)).trans one_add_pow2_10_le_16)
+
 private theorem binary32_div_finite_small (a b : Binary32) (ha : a.Finite) (hb : b.Finite)
     (hb_nz : numerical32 b ≠ 0) (hbound : |numerical32 a / numerical32 b| ≤ (2 : ℚ) ^ (10 : Int)) :
     (a.div b).Finite := by
   have hloc := model_div_dyadic_local Format.binary32 (decoded32 a) (decoded32 b)
     (canonical32 a ha).2.1 (canonical32 b hb).2.1 hb_nz 10 hbound
-  have hval : |unpackedValue (UnpackedFloat.div Format.binary32 (decoded32 a) (decoded32 b))| ≤
-      (2 : ℚ) ^ (16 : Int) := by
-    have htri := abs_add_le
-      (unpackedValue (UnpackedFloat.div Format.binary32 (decoded32 a) (decoded32 b)) -
-        unpackedValue (decoded32 a) / unpackedValue (decoded32 b))
-      (unpackedValue (decoded32 a) / unpackedValue (decoded32 b))
-    rw [sub_add_cancel] at htri
-    have h2 := hloc.2
-    unfold numerical32 at hbound
-    norm_num [Format.mantissaBits, Format.minExponent] at h2 ⊢
-    have h10 : ((2 : ℚ) ^ (10 : Int)) = 1024 := by norm_num
-    rw [h10] at hbound
-    linarith
   have hbits : (a.div b).bits =
       UInt32.ofBitVec (pack Format.binary32
         (UnpackedFloat.div Format.binary32 (decoded32 a) (decoded32 b))) := by
@@ -121,26 +134,13 @@ private theorem binary32_div_finite_small (a b : Binary32) (ha : a.Finite) (hb :
     rw [hd] at hbits
     change w = _ at hbits
     rw [hbits]
-    exact pack32_of_bound _ hloc.1 hval
+    exact pack32_dyadic10_of_err _ hloc.1 _ hbound (hloc.2.trans err10_div_le)
 
 private theorem binary32_mul_finite_small (a b : Binary32) (ha : a.Finite) (hb : b.Finite)
     (hbound : |numerical32 a * numerical32 b| ≤ (2 : ℚ) ^ (10 : Int)) :
     (a.mul b).Finite := by
   have hloc := model_mul_dyadic_local Format.binary32 (decoded32 a) (decoded32 b)
     (canonical32 a ha).2.1 (canonical32 b hb).2.1 10 hbound
-  have hval : |unpackedValue (UnpackedFloat.mul Format.binary32 (decoded32 a) (decoded32 b))| ≤
-      (2 : ℚ) ^ (16 : Int) := by
-    have htri := abs_add_le
-      (unpackedValue (UnpackedFloat.mul Format.binary32 (decoded32 a) (decoded32 b)) -
-        unpackedValue (decoded32 a) * unpackedValue (decoded32 b))
-      (unpackedValue (decoded32 a) * unpackedValue (decoded32 b))
-    rw [sub_add_cancel] at htri
-    have h2 := hloc.2
-    unfold numerical32 at hbound
-    norm_num [Format.mantissaBits, Format.minExponent] at h2 ⊢
-    have h10 : ((2 : ℚ) ^ (10 : Int)) = 1024 := by norm_num
-    rw [h10] at hbound
-    linarith
   have hbits : (a.mul b).bits =
       UInt32.ofBitVec (pack Format.binary32
         (UnpackedFloat.mul Format.binary32 (decoded32 a) (decoded32 b))) := by
@@ -153,26 +153,13 @@ private theorem binary32_mul_finite_small (a b : Binary32) (ha : a.Finite) (hb :
     rw [hm] at hbits
     change w = _ at hbits
     rw [hbits]
-    exact pack32_of_bound _ hloc.1 hval
+    exact pack32_dyadic10_of_err _ hloc.1 _ hbound (hloc.2.trans err10_half_le)
 
 private theorem binary32_sub_finite_small (a b : Binary32) (ha : a.Finite) (hb : b.Finite)
     (hbound : |numerical32 a - numerical32 b| ≤ (2 : ℚ) ^ (10 : Int)) :
     (a.sub b).Finite := by
   have hloc := model_sub_dyadic_local Format.binary32 (decoded32 a) (decoded32 b)
     (canonical32 a ha).2.1 (canonical32 b hb).2.1 10 hbound
-  have hval : |unpackedValue (UnpackedFloat.sub Format.binary32 (decoded32 a) (decoded32 b))| ≤
-      (2 : ℚ) ^ (16 : Int) := by
-    have htri := abs_add_le
-      (unpackedValue (UnpackedFloat.sub Format.binary32 (decoded32 a) (decoded32 b)) -
-        (unpackedValue (decoded32 a) - unpackedValue (decoded32 b)))
-      (unpackedValue (decoded32 a) - unpackedValue (decoded32 b))
-    rw [sub_add_cancel] at htri
-    have h2 := hloc.2
-    unfold numerical32 at hbound
-    norm_num [Format.mantissaBits, Format.minExponent] at h2 ⊢
-    have h10 : ((2 : ℚ) ^ (10 : Int)) = 1024 := by norm_num
-    rw [h10] at hbound
-    linarith
   have hbits : (a.sub b).bits =
       UInt32.ofBitVec (pack Format.binary32
         (UnpackedFloat.sub Format.binary32 (decoded32 a) (decoded32 b))) := by
@@ -185,25 +172,27 @@ private theorem binary32_sub_finite_small (a b : Binary32) (ha : a.Finite) (hb :
     rw [hs] at hbits
     change w = _ at hbits
     rw [hbits]
-    exact pack32_of_bound _ hloc.1 hval
+    exact pack32_dyadic10_of_err _ hloc.1 _ hbound (hloc.2.trans err10_half_le)
 
 private theorem decoded32_pos_finite (v : Binary32) (hf : v.Finite) (hpos : 0 < numerical32 v) :
     ∃ m e hpm, decoded32 v = .finite .positive m e hpm := by
   have cv := canonical32 v hf
   cases hdv : decoded32 v with
-  | notANumber => rw [hdv] at cv; simp [UnpackedFloat.isFinite] at cv
-  | infinity _ => rw [hdv] at cv; simp [UnpackedFloat.isFinite] at cv
-  | zero _ => unfold numerical32 at hpos; rw [hdv] at hpos; simp [unpackedValue] at hpos
+  | notANumber => have h := cv.1; rw [hdv] at h; cases h
+  | infinity _ => have h := cv.1; rw [hdv] at h; cases h
+  | zero _ =>
+    unfold numerical32 at hpos
+    rw [hdv] at hpos
+    exact absurd hpos (lt_irrefl 0)
   | finite sv mv ev hmv =>
     cases sv with
     | positive => exact ⟨mv, ev, hmv, rfl⟩
     | negative =>
       have hneg : numerical32 v < 0 := by
-        unfold numerical32; rw [hdv]
+        unfold numerical32
+        rw [hdv]
         simp only [unpackedValue, signCoefficient, neg_mul, one_mul]
-        have hq : (0 : ℚ) < (mv : ℚ) * (2 : ℚ) ^ ev :=
-          mul_pos (Nat.cast_pos.mpr hmv) (zpow_pos (by norm_num) _)
-        linarith
+        exact neg_lt_zero.mpr (mul_pos (Nat.cast_pos.mpr hmv) (zpow_pos two_pos _))
       exact absurd hneg (not_lt_of_gt hpos)
 
 private theorem packComponents_not_neg (exp : BitVec 8) (man : BitVec 23) :
@@ -215,20 +204,22 @@ private theorem packComponents_not_neg (exp : BitVec 8) (man : BitVec 23) :
     simp only [Sign.toBitVec]
     change ((0#1 ++ exp) ++ man).toNat = _
     rw [BitVec.toNat_append, BitVec.toNat_append]
-    simp only [BitVec.toNat_ofNat, Nat.zero_mod, Nat.shiftLeft_eq]
-    have h0 : 0 * 2 ^ 8 ||| exp.toNat = exp.toNat := by simp
-    rw [h0]
+    simp only [BitVec.toNat_ofNat, Nat.zero_mod, Nat.shiftLeft_eq, Nat.zero_mul, Nat.zero_or]
   have hlt : (packComponents Format.binary32 .positive exp man).toNat < 2 ^ 31 := by
     have he : exp.toNat < 2 ^ 8 := exp.isLt
     have hm : man.toNat < 2 ^ 23 := man.isLt
     rw [hbits_eq]
     have hdiv : ((exp.toNat * 2 ^ 23) ||| man.toNat) / 2 ^ 23 = exp.toNat := by
-      rw [Nat.or_div_two_pow, Nat.mul_div_cancel _ (by decide),
+      rw [Nat.or_div_two_pow, Nat.mul_div_cancel _ (Nat.two_pow_pos 23),
         Nat.div_eq_of_lt hm, Nat.or_zero]
-    omega
+    have hlt1 : ((exp.toNat * 2 ^ 23) ||| man.toNat) / 2 ^ 23 < 2 ^ 8 := by
+      rw [hdiv]; exact he
+    have hlt2 : ((exp.toNat * 2 ^ 23) ||| man.toNat) < 2 ^ 8 * 2 ^ 23 :=
+      (Nat.div_lt_iff_lt_mul (Nat.two_pow_pos 23)).mp hlt1
+    exact Nat.lt_of_lt_of_eq hlt2 (by rw [← Nat.pow_add])
   unfold Binary32.Negative
   change ¬ 2 ^ 31 ≤ (packComponents Format.binary32 .positive exp man).toNat
-  omega
+  exact Nat.not_le_of_lt hlt
 
 private theorem pack_roundWithAccuracy_pos_not_neg (m : Nat) (e : Int) (acc : Accuracy) :
     ¬ (⟨UInt32.ofBitVec
@@ -236,13 +227,13 @@ private theorem pack_roundWithAccuracy_pos_not_neg (m : Nat) (e : Int) (acc : Ac
       Binary32).Negative := by
   set u := roundWithAccuracy Format.binary32 .positive m e acc
   have hu : u = .zero .positive ∨ ∃ mf ef hp, u = .finite .positive mf ef hp := by
-    dsimp [u, roundWithAccuracy]
+    dsimp only [u, roundWithAccuracy]
     set p := shiftToTargetExponent Format.binary32
         (shiftToTargetExponent Format.binary32 m e acc).1.roundedMantissa
         (shiftToTargetExponent Format.binary32 m e acc).2 Accuracy.exact
     by_cases h0 : p.1.mantissa = 0
-    · exact Or.inl (by simp [h0])
-    · exact Or.inr ⟨p.1.mantissa, p.2, Nat.pos_of_ne_zero h0, by simp [h0]⟩
+    · exact Or.inl (dite_eq_left h0)
+    · exact Or.inr ⟨p.1.mantissa, p.2, Nat.pos_of_ne_zero h0, dite_eq_right h0⟩
   rcases hu with hzero | ⟨mf, ef, hp, hfin⟩
   · rw [hzero]; decide
   · rw [hfin]
@@ -254,27 +245,32 @@ private theorem pack_roundWithAccuracy_pos_not_neg (m : Nat) (e : Int) (acc : Ac
       · exact packComponents_not_neg _ _
       · exact packComponents_not_neg _ _
 
-private theorem eq_zero_of_finite_not_neg_val (x : Binary32) (hf : x.Finite) (hn : ¬ x.Negative)
-    (h0 : numerical32 x = 0) : x = ⟨0⟩ := by
-  have hb : x.bits.toNat < 2 ^ 31 := by unfold Binary32.Negative at hn; omega
+private theorem mag_neg_key_of_not_neg (x : Binary32) (hn : ¬ x.Negative) :
+    x.magnitude = x.bits.toNat ∧ x.negative = false ∧ x.key = (x.bits.toNat : Int) := by
+  have hb : x.bits.toNat < 2 ^ 31 := Nat.lt_of_not_ge hn
   have hmag : x.magnitude = x.bits.toNat := by
     unfold Binary32.magnitude
     rw [UInt32.toNat_and, show (0x7fffffff : UInt32).toNat = 2 ^ 31 - 1 by decide,
       Nat.and_two_pow_sub_one_eq_mod, Nat.mod_eq_of_lt hb]
-  have hkey0 : (⟨0⟩ : Binary32).key = 0 := rfl
-  have hfin0 : (⟨0⟩ : Binary32).Finite := by decide
-  have hnum0 : numerical32 ⟨0⟩ = 0 := by decide
   have hnegf : x.negative = false := by
     cases h : x.negative with
     | false => rfl
     | true => exact absurd ((Binary32.negative_iff x).mp h) hn
   have hkeyx : x.key = (x.bits.toNat : Int) := by
-    rw [Binary32.key_eq_negative]
-    simp [hnegf, hmag]
-  have hle1 := (numerical32_order x ⟨0⟩ hf hfin0).mp (by rw [h0, hnum0])
-  have hle2 := (numerical32_order ⟨0⟩ x hfin0 hf).mp (by rw [h0, hnum0])
-  rw [hkeyx, hkey0] at hle1 hle2
-  have hbits0 : x.bits.toNat = 0 := by omega
+    rw [Binary32.key_eq_negative, hnegf, hmag]
+    rfl
+  exact ⟨hmag, hnegf, hkeyx⟩
+
+private theorem b32_zero_fin : (⟨0⟩ : Binary32).Finite := by decide
+private theorem b32_zero_num : numerical32 ⟨0⟩ = 0 := by decide
+
+private theorem eq_zero_of_finite_not_neg_val (x : Binary32) (hf : x.Finite) (hn : ¬ x.Negative)
+    (h0 : numerical32 x = 0) : x = ⟨0⟩ := by
+  have hkeyx := (mag_neg_key_of_not_neg x hn).2.2
+  have hle1 := (numerical32_order x ⟨0⟩ hf b32_zero_fin).mp (by rw [h0, b32_zero_num])
+  have hle2 := (numerical32_order ⟨0⟩ x b32_zero_fin hf).mp (by rw [h0, b32_zero_num])
+  rw [hkeyx] at hle1 hle2
+  have hbits0 : x.bits.toNat = 0 := Int.ofNat.inj (le_antisymm hle1 hle2)
   cases x with
   | mk b =>
     congr 1
@@ -285,69 +281,39 @@ private theorem not_neg_of_pos_val (x : Binary32) (hf : x.Finite) (hpos : 0 < nu
   intro hneg
   have hneg_b : x.negative = true := (Binary32.negative_iff x).mpr hneg
   have hkey : x.key = -(x.magnitude : Int) := by
-    rw [Binary32.key_eq_negative]
-    simp [hneg_b]
-  have hfin0 : (⟨0⟩ : Binary32).Finite := by decide
-  have hnum0 : numerical32 ⟨0⟩ = 0 := by decide
+    rw [Binary32.key_eq_negative, hneg_b]
+    rfl
   have hle : x.key ≤ (⟨0⟩ : Binary32).key := by
     rw [hkey]
-    change -(x.magnitude : Int) ≤ 0
-    omega
-  have hq := (numerical32_order x ⟨0⟩ hf hfin0).mpr hle
-  rw [hnum0] at hq
-  linarith
+    exact Int.neg_nonpos_of_nonneg (Int.natCast_nonneg _)
+  have hq := (numerical32_order x ⟨0⟩ hf b32_zero_fin).mpr hle
+  rw [b32_zero_num] at hq
+  exact not_lt_of_ge hq hpos
 
 private theorem nonneg_of_not_neg (x : Binary32) (hf : x.Finite) (hn : ¬ x.Negative) :
     0 ≤ numerical32 x := by
-  have hb : x.bits.toNat < 2 ^ 31 := by unfold Binary32.Negative at hn; omega
-  have hmag : x.magnitude = x.bits.toNat := by
-    unfold Binary32.magnitude
-    rw [UInt32.toNat_and, show (0x7fffffff : UInt32).toNat = 2 ^ 31 - 1 by decide,
-      Nat.and_two_pow_sub_one_eq_mod, Nat.mod_eq_of_lt hb]
-  have hnegf : x.negative = false := by
-    cases h : x.negative with
-    | false => rfl
-    | true => exact absurd ((Binary32.negative_iff x).mp h) hn
-  have hkeyx : x.key = (x.bits.toNat : Int) := by
-    rw [Binary32.key_eq_negative]
-    simp [hnegf, hmag]
-  have hfin0 : (⟨0⟩ : Binary32).Finite := by decide
-  have hnum0 : numerical32 ⟨0⟩ = 0 := by decide
+  have hkeyx := (mag_neg_key_of_not_neg x hn).2.2
   have hle : (⟨0⟩ : Binary32).key ≤ x.key := by
     rw [hkeyx]
-    change (0 : Int) ≤ (x.bits.toNat : Int)
-    omega
-  have hq := (numerical32_order ⟨0⟩ x hfin0 hf).mpr hle
-  rwa [hnum0] at hq
+    exact Int.natCast_nonneg _
+  have hq := (numerical32_order ⟨0⟩ x b32_zero_fin hf).mpr hle
+  rwa [b32_zero_num] at hq
 
 private theorem floor32_eq_zero_of_lt_one (x : Binary32) (hf : x.Finite) (hn : ¬ x.Negative)
     (hlt : numerical32 x < 1) : floor32 x = ⟨0⟩ := by
-  have hb : x.bits.toNat < 2 ^ 31 := by unfold Binary32.Negative at hn; omega
-  have hmag : x.magnitude = x.bits.toNat := by
-    unfold Binary32.magnitude
-    rw [UInt32.toNat_and, show (0x7fffffff : UInt32).toNat = 2 ^ 31 - 1 by decide,
-      Nat.and_two_pow_sub_one_eq_mod, Nat.mod_eq_of_lt hb]
-  have hnegf : x.negative = false := by
-    cases h : x.negative with
-    | false => rfl
-    | true => exact absurd ((Binary32.negative_iff x).mp h) hn
-  have hkeyx : x.key = (x.bits.toNat : Int) := by
-    rw [Binary32.key_eq_negative]
-    simp [hnegf, hmag]
+  obtain ⟨hmag, hnegf, hkeyx⟩ := mag_neg_key_of_not_neg x hn
   have h1 := pow2_word32_eq_rat 0x3f800000 0 (by decide) (by decide)
-  have h1val : numerical32 ⟨0x3f800000⟩ = 1 := by simpa using h1.2
+  have h1val : numerical32 ⟨0x3f800000⟩ = 1 := h1.2
   have hlt_key := (numerical32_strict_order x ⟨0x3f800000⟩ hf h1.1).mp (by rw [h1val]; exact hlt)
   rw [hkeyx] at hlt_key
-  have hbits_lt : x.bits.toNat < 0x3f800000 := by
-    change (x.bits.toNat : Int) < (0x3f800000 : Int) at hlt_key
-    omega
+  have hbits_lt : x.bits.toNat < 0x3f800000 := Int.ofNat_lt.mp hlt_key
   have hexp : x.magnitude / 2 ^ 23 < 127 := by
     rw [hmag]
-    omega
+    exact Nat.div_lt_of_lt_mul hbits_lt
   rw [floor32_eq_spec]
   unfold floor32Spec
-  have hne255 : x.magnitude / 2 ^ 23 ≠ 255 := by omega
-  have hnot150 : ¬ x.magnitude / 2 ^ 23 ≥ 150 := by omega
+  have hne255 : x.magnitude / 2 ^ 23 ≠ 255 := Nat.ne_of_lt (Nat.lt_trans hexp (by decide))
+  have hnot150 : ¬ x.magnitude / 2 ^ 23 ≥ 150 := Nat.not_le_of_lt (Nat.lt_trans hexp (by decide))
   simp only [hne255, hnot150, hexp, hnegf, Bool.false_and, Bool.false_eq_true, ↓reduceIte]
   rfl
 
@@ -359,18 +325,20 @@ private theorem roundNearestEven32_underflow_zero :
     decide
   rw [hcexp]
   have hmul : (2 : ℝ) ^ (-160 : Int) * (2 : ℝ) ^ (-(-149 : Int)) = (2 : ℝ) ^ (-11 : Int) := by
-    rw [← zpow_add₀ (by norm_num : (2 : ℝ) ≠ 0)]
-    congr 1
+    rw [← zpow_add₀ two_ne_zero]
+    rfl
   rw [hmul]
-  have hhi : (2 : ℝ) ^ (-11 : Int) < 1 / 2 := by norm_num
+  have hhi : (2 : ℝ) ^ (-11 : Int) < 1 / 2 := by
+    rw [one_div, ← zpow_neg_one (2 : ℝ)]
+    exact zpow_lt_zpow_right₀ one_lt_two (by decide)
   have hfl : ⌊(2 : ℝ) ^ (-11 : Int)⌋ = 0 :=
-    Int.floor_eq_iff.mpr ⟨by simp, by norm_num⟩
+    Int.floor_eq_iff.mpr ⟨by rw [Int.cast_zero]; exact le_of_lt (zpow_pos two_pos _),
+      by rw [Int.cast_zero, zero_add]; exact lt_trans hhi ((div_lt_one two_pos).mpr one_lt_two)⟩
   have hne : nearestEvenInt ((2 : ℝ) ^ (-11 : Int)) = 0 := by
     rw [nearestEvenInt_eq_floor_of_frac_lt_half]
     · exact hfl
-    · rw [hfl]; simp only [Int.cast_zero, sub_zero]; exact hhi
-  rw [hne]
-  simp
+    · rw [hfl, Int.cast_zero, sub_zero]; exact hhi
+  rw [hne, Int.cast_zero, zero_mul]
 
 private theorem mul_self_eq_zero_of_tiny (u : Binary32) (hf : u.Finite) (hn : ¬ u.Negative)
     (hsmall : numerical32 u ≤ (2 : ℚ) ^ (-80 : Int)) : u.mul u = ⟨0⟩ := by
@@ -382,13 +350,13 @@ private theorem mul_self_eq_zero_of_tiny (u : Binary32) (hf : u.Finite) (hn : ¬
     have hsq_le : numerical32 u * numerical32 u ≤ (2 : ℚ) ^ (-160 : Int) := by
       calc numerical32 u * numerical32 u
           ≤ (2 : ℚ) ^ (-80 : Int) * (2 : ℚ) ^ (-80 : Int) :=
-            mul_le_mul hsmall hsmall hnn (le_of_lt (zpow_pos (by norm_num) _))
+            mul_le_mul hsmall hsmall hnn (le_of_lt (zpow_pos two_pos _))
         _ = (2 : ℚ) ^ (-160 : Int) := by
-            rw [← zpow_add₀ (by norm_num : (2 : ℚ) ≠ 0)]
+            rw [← zpow_add₀ two_ne_zero]
             rfl
     have hsq_bound : |numerical32 u * numerical32 u| ≤ (2 : ℚ) ^ (10 : Int) := by
       rw [abs_of_nonneg (mul_nonneg hnn hnn)]
-      exact le_trans hsq_le (zpow_le_zpow_right₀ (by norm_num) (by decide))
+      exact le_trans hsq_le (zpow_le_zpow_right₀ one_le_two (by decide))
     have hfin := binary32_mul_finite_small u u hf hf hsq_bound
     obtain ⟨m, e, hm, hd⟩ := decoded32_pos_finite u hf hpos
     have hmul_eq : u.mul u = ⟨UInt32.ofBitVec (pack Format.binary32
@@ -410,10 +378,11 @@ private theorem mul_self_eq_zero_of_tiny (u : Binary32) (hf : u.Finite) (hn : ¬
     have hmul_round := binary32_mul_roundNearestEven u u hf hf hfin
     have hmul_le0 : numerical32 (u.mul u) ≤ 0 := by
       have hr_le : (numerical32 u : ℝ) * (numerical32 u : ℝ) ≤ (2 : ℝ) ^ (-160 : Int) := by
-        simpa using (Rat.cast_le (K := ℝ)).mpr hsq_le
+        have h := (Rat.cast_le (K := ℝ)).mpr hsq_le
+        rwa [Rat.cast_mul, Rat.cast_zpow, Rat.cast_ofNat] at h
       have hm := roundNearestEven_mono Format.binary32 hr_le
       rw [roundNearestEven32_underflow_zero, ← hmul_round] at hm
-      exact_mod_cast hm
+      exact (Rat.cast_nonpos (K := ℝ)).mp hm
     have hmul_ge0 := nonneg_of_not_neg (u.mul u) hfin hmul_nneg
     exact eq_zero_of_finite_not_neg_val (u.mul u) hfin hmul_nneg (le_antisymm hmul_le0 hmul_ge0)
 
@@ -436,60 +405,100 @@ private theorem zero_mul_pos_eq_zero (v : Binary32) (hf : v.Finite) (hpos : 0 < 
     rw [hr] at hbits
     exact congrArg Binary32.mk (hbits.trans (by decide))
 
+private theorem b32_two_info : (⟨0x40000000⟩ : Binary32).Finite ∧
+    numerical32 ⟨0x40000000⟩ = 2 := by
+  have h := pow2_word32_eq_rat 0x40000000 1 (by decide) (by decide)
+  exact ⟨h.1, h.2⟩
+
+private theorem b32_three_info : (⟨0x40400000⟩ : Binary32).Finite ∧
+    numerical32 ⟨0x40400000⟩ = 3 := by
+  have h := normal_pos_word32_numerical 0x40400000 (by decide) (by decide)
+  refine ⟨h.1, h.2.trans ?_⟩
+  change (((3 * 2 ^ 22 : Nat) : ℚ)) * (2 : ℚ) ^ (-((22 : Nat) : Int)) = 3
+  rw [Nat.cast_mul, Nat.cast_pow, Nat.cast_ofNat, Nat.cast_ofNat, zpow_neg, zpow_natCast,
+    mul_inv_cancel_right₀ (pow_ne_zero 22 two_ne_zero)]
+
+private theorem q_two_mul_neg80_le_one : (2 : ℚ) * (2 : ℚ) ^ (-80 : Int) ≤ 1 := by
+  rw [show (2 : ℚ) * (2 : ℚ) ^ (-80 : Int) = (2 : ℚ) ^ (1 : Int) * (2 : ℚ) ^ (-80 : Int) by
+      rw [zpow_one], ← zpow_add₀ two_ne_zero]
+  exact (zpow_le_zpow_right₀ one_le_two (by decide : (1 : Int) + -80 ≤ 0)).trans
+    (le_of_eq (zpow_zero 2))
+
+private theorem q_one_le_pow10 : (1 : ℚ) ≤ (2 : ℚ) ^ (10 : Int) :=
+  (le_of_eq (zpow_zero 2).symm).trans (zpow_le_zpow_right₀ one_le_two (by decide))
+
+private theorem q_three_le_pow10 : (3 : ℚ) ≤ (2 : ℚ) ^ (10 : Int) := by
+  change ((3 : Nat) : ℚ) ≤ ((2 : Nat) : ℚ) ^ ((10 : Nat) : Int)
+  rw [zpow_natCast, ← Nat.cast_pow]
+  exact Nat.cast_le.mpr (by decide)
+
+private theorem q_neg80_lt_one : (2 : ℚ) ^ (-80 : Int) < 1 :=
+  (zpow_lt_zpow_right₀ one_lt_two (by decide : (-80 : Int) < 0)).trans_eq (zpow_zero 2)
+
+private theorem q_pow10_div_pow90 :
+    ((2 ^ 10 : Nat) : ℚ) / ((2 ^ 90 : Nat) : ℚ) = (2 : ℚ) ^ (-80 : Int) := by
+  rw [Nat.cast_pow, Nat.cast_pow, Nat.cast_ofNat, ← zpow_natCast, ← zpow_natCast,
+    ← zpow_sub₀ two_ne_zero]
+  rfl
+
 private theorem smooth_eq_zero_of_tiny (u : Binary32) (hf : u.Finite) (hn : ¬ u.Negative)
     (hsmall : numerical32 u ≤ (2 : ℚ) ^ (-80 : Int)) : smooth u = ⟨0⟩ := by
   unfold smooth
   rw [mul_self_eq_zero_of_tiny u hf hn hsmall]
   have hnn := nonneg_of_not_neg u hf hn
-  have h2_info := pow2_word32_eq_rat 0x40000000 1 (by decide) (by decide)
-  have h2_val : numerical32 ⟨0x40000000⟩ = 2 := by simpa using h2_info.2
-  have h3_info := normal_pos_word32_numerical 0x40400000 (by decide) (by decide)
-  have h3_val : numerical32 ⟨0x40400000⟩ = 3 := by
-    rw [h3_info.2]; norm_num
   have h2u_le : numerical32 ⟨0x40000000⟩ * numerical32 u ≤ 1 := by
-    rw [h2_val]
-    have hpow : (2 : ℚ) * (2 : ℚ) ^ (-80 : Int) ≤ 1 := by norm_num
-    linarith
+    rw [b32_two_info.2]
+    exact (mul_le_mul_of_nonneg_left hsmall (by decide)).trans q_two_mul_neg80_le_one
   have h2u_nn : 0 ≤ numerical32 ⟨0x40000000⟩ * numerical32 u := by
-    rw [h2_val]; linarith
-  have hw_fin := binary32_mul_finite_small ⟨0x40000000⟩ u h2_info.1 hf (by
-    rw [abs_of_nonneg h2u_nn]
-    exact le_trans h2u_le (by norm_num))
-  have hw_round := binary32_mul_roundNearestEven ⟨0x40000000⟩ u h2_info.1 hf hw_fin
+    rw [b32_two_info.2]
+    exact mul_nonneg (by decide) hnn
+  have hw_fin := binary32_mul_finite_small ⟨0x40000000⟩ u b32_two_info.1 hf
+    ((abs_of_nonneg h2u_nn).symm ▸ h2u_le.trans q_one_le_pow10)
+  have hw_round := binary32_mul_roundNearestEven ⟨0x40000000⟩ u b32_two_info.1 hf hw_fin
   have hw_le1 : numerical32 ((⟨0x40000000⟩ : Binary32).mul u) ≤ 1 := by
     have hr : (numerical32 ⟨0x40000000⟩ : ℝ) * (numerical32 u : ℝ) ≤ ((2 ^ 0 : Nat) : ℝ) := by
-      simpa using (Rat.cast_le (K := ℝ)).mpr h2u_le
+      have h := (Rat.cast_le (K := ℝ)).mpr h2u_le
+      rw [Rat.cast_mul, Rat.cast_one] at h
+      rwa [Nat.pow_zero, Nat.cast_one]
     have hm := roundNearestEven_mono Format.binary32 hr
-    rw [roundNearestEven32_pow2 0, ← hw_round] at hm
-    exact (Rat.cast_le (K := ℝ)).mp (by simpa using hm)
+    rw [roundNearestEven32_pow2 0, ← hw_round, Nat.pow_zero, Nat.cast_one] at hm
+    exact (Rat.cast_le (K := ℝ)).mp (by rwa [Rat.cast_one])
   have hw_nn : 0 ≤ numerical32 ((⟨0x40000000⟩ : Binary32).mul u) := by
     have hr : (0 : ℝ) ≤ (numerical32 ⟨0x40000000⟩ : ℝ) * (numerical32 u : ℝ) := by
-      exact_mod_cast h2u_nn
+      have h := (Rat.cast_le (K := ℝ)).mpr h2u_nn
+      rwa [Rat.cast_zero, Rat.cast_mul] at h
     have hm := roundNearestEven_nonneg Format.binary32 hr
     rw [← hw_round] at hm
-    exact_mod_cast hm
+    exact (Rat.cast_nonneg (K := ℝ)).mp hm
+  have hsub_ge2 : (2 : ℚ) ≤
+      numerical32 ⟨0x40400000⟩ - numerical32 ((⟨0x40000000⟩ : Binary32).mul u) := by
+    rw [b32_three_info.2]
+    have h := sub_le_sub_left hw_le1 (3 : ℚ)
+    rwa [show (3 : ℚ) - 1 = 2 by
+      change ((3 : Int) : ℚ) - (1 : Int) = (2 : Int); rw [← Int.cast_sub]; rfl] at h
+  have hsub_le3 :
+      numerical32 ⟨0x40400000⟩ - numerical32 ((⟨0x40000000⟩ : Binary32).mul u) ≤ 3 := by
+    rw [b32_three_info.2]
+    exact sub_le_self (3 : ℚ) hw_nn
   have hv_fin := binary32_sub_finite_small ⟨0x40400000⟩ ((⟨0x40000000⟩ : Binary32).mul u)
-    h3_info.1 hw_fin (by
-      rw [h3_val, abs_of_nonneg (by linarith)]
-      norm_num at hw_nn ⊢
-      linarith)
+    b32_three_info.1 hw_fin
+    ((abs_of_nonneg ((by decide : (0 : ℚ) ≤ 2).trans hsub_ge2)).symm ▸
+      hsub_le3.trans q_three_le_pow10)
   have hv_round := binary32_sub_roundNearestEven ⟨0x40400000⟩ ((⟨0x40000000⟩ : Binary32).mul u)
-    h3_info.1 hw_fin hv_fin
+    b32_three_info.1 hw_fin hv_fin
   have hv_pos :
       0 < numerical32 ((⟨0x40400000⟩ : Binary32).sub ((⟨0x40000000⟩ : Binary32).mul u)) := by
     have hr : ((2 ^ 1 : Nat) : ℝ) ≤
         (numerical32 ⟨0x40400000⟩ : ℝ) - (numerical32 ((⟨0x40000000⟩ : Binary32).mul u) : ℝ) := by
-      rw [h3_val]
-      have hw_r : (numerical32 ((⟨0x40000000⟩ : Binary32).mul u) : ℝ) ≤ 1 := by
-        exact_mod_cast hw_le1
-      norm_num
-      linarith
+      have h := (Rat.cast_le (K := ℝ)).mpr hsub_ge2
+      rw [Rat.cast_sub] at h
+      exact h
     have hm := roundNearestEven_mono Format.binary32 hr
     rw [roundNearestEven32_pow2 1, ← hv_round] at hm
     have hq : (2 : ℚ) ≤
-        numerical32 ((⟨0x40400000⟩ : Binary32).sub ((⟨0x40000000⟩ : Binary32).mul u)) := by
-      exact_mod_cast hm
-    linarith
+        numerical32 ((⟨0x40400000⟩ : Binary32).sub ((⟨0x40000000⟩ : Binary32).mul u)) :=
+      (Rat.cast_le (K := ℝ)).mp (by rwa [Rat.cast_ofNat])
+    exact lt_of_lt_of_le two_pos hq
   exact zero_mul_pos_eq_zero _ hv_fin hv_pos
 
 private theorem coord_div_tiny (c : Coordinate) (hc0 : 0 ≤ c.val) (hc1 : c.val < 1024)
@@ -502,7 +511,7 @@ private theorem coord_div_tiny (c : Coordinate) (hc0 : 0 ≤ c.val) (hc1 : c.val
     rw [hs_val]; exact Nat.cast_pos.mpr (Nat.two_pow_pos k)
   by_cases hcz : c.val = 0
   · have hcf0 : coordinateFloat c = ⟨0⟩ := by
-      rw [coordinateFloat_eq, ite_eq_right (by omega), show c.val.natAbs = 0 by omega]
+      rw [coordinateFloat_eq, ite_eq_right (Int.not_lt.mpr hc0), hcz]
       decide
     obtain ⟨ms, es, hms, hds⟩ := decoded32_pos_finite scale hs_fin hs_pos
     have hdiv0 : (⟨0⟩ : Binary32).div scale = ⟨0⟩ := by
@@ -525,45 +534,47 @@ private theorem coord_div_tiny (c : Coordinate) (hc0 : 0 ≤ c.val) (hc1 : c.val
     rw [hcf0, hdiv0]
     exact ⟨by decide, by decide⟩
   · have hcf_eq : coordinateFloat c = Binary32.ofUInt64 c.val.natAbs.toUInt64 := by
-      rw [coordinateFloat_eq, ite_eq_right (by omega)]
-    have hnat_pos : 0 < c.val.natAbs := by omega
-    have hnat_le : c.val.natAbs ≤ 2 ^ 10 := by omega
-    have hnat_63 : c.val.natAbs ≤ 2 ^ 63 := by omega
+      rw [coordinateFloat_eq, ite_eq_right (Int.not_lt.mpr hc0)]
+    have hnat_pos : 0 < c.val.natAbs := Int.natAbs_pos.mpr hcz
+    have hnat_le : c.val.natAbs ≤ 2 ^ 10 := by
+      have h1 : (c.val.natAbs : Int) = c.val := Int.natAbs_of_nonneg hc0
+      exact Int.ofNat_le.mp (h1.symm ▸ Int.le_of_lt hc1)
+    have hnat_63 : c.val.natAbs ≤ 2 ^ 63 := hnat_le.trans (by decide)
     have hcf_r := ofNat32_finite_and_roundNearestEven c.val.natAbs hnat_63
     have hcf_fin : (coordinateFloat c).Finite := by rw [hcf_eq]; exact hcf_r.1
     have hcf_pos : 0 < numerical32 (coordinateFloat c) := by
       rw [hcf_eq]; exact ofNat32_pos_of_pos c.val.natAbs hnat_pos hnat_63
     have hcf_le : numerical32 (coordinateFloat c) ≤ ((2 ^ 10 : Nat) : ℚ) := by
       rw [hcf_eq]
-      have hm := roundNearestEven_mono Format.binary32
-        (show (c.val.natAbs : ℝ) ≤ ((2 ^ 10 : Nat) : ℝ) by exact_mod_cast hnat_le)
+      have hm := roundNearestEven_mono Format.binary32 (Nat.cast_le (α := ℝ).mpr hnat_le)
       rw [roundNearestEven32_pow2 10, ← hcf_r.2] at hm
-      exact_mod_cast hm
+      exact (Rat.cast_le (K := ℝ)).mp (by rwa [Rat.cast_natCast])
     have hquot_pos : 0 < numerical32 (coordinateFloat c) / numerical32 scale :=
       div_pos hcf_pos hs_pos
     have hquot_le :
         numerical32 (coordinateFloat c) / numerical32 scale ≤ (2 : ℚ) ^ (-80 : Int) := by
       have hpow_le : ((2 ^ 90 : Nat) : ℚ) ≤ numerical32 scale := by
         rw [hs_val]
-        exact_mod_cast Nat.pow_le_pow_right (by decide) hk
-      have h90_pos : (0 : ℚ) < ((2 ^ 90 : Nat) : ℚ) := by norm_num
+        exact Nat.cast_le.mpr (Nat.pow_le_pow_right (by decide) hk)
+      have h90_pos : (0 : ℚ) < ((2 ^ 90 : Nat) : ℚ) := Nat.cast_pos.mpr (Nat.two_pow_pos 90)
       calc numerical32 (coordinateFloat c) / numerical32 scale
           ≤ ((2 ^ 10 : Nat) : ℚ) / ((2 ^ 90 : Nat) : ℚ) :=
-            div_le_div₀ (by positivity) hcf_le h90_pos hpow_le
-        _ = (2 : ℚ) ^ (-80 : Int) := by norm_num
+            div_le_div₀ (Nat.cast_nonneg _) hcf_le h90_pos hpow_le
+        _ = (2 : ℚ) ^ (-80 : Int) := q_pow10_div_pow90
     have hfx_fin : ((coordinateFloat c).div scale).Finite :=
       binary32_div_finite_small (coordinateFloat c) scale hcf_fin hs_fin (ne_of_gt hs_pos) (by
         rw [abs_of_pos hquot_pos]
-        exact le_trans hquot_le (zpow_le_zpow_right₀ (by norm_num) (by decide)))
+        exact le_trans hquot_le (zpow_le_zpow_right₀ one_le_two (by decide)))
     have hfx_round := binary32_div_roundNearestEven (coordinateFloat c) scale hcf_fin hs_fin
       (ne_of_gt hs_pos) hfx_fin
     have hfx_le : numerical32 ((coordinateFloat c).div scale) ≤ (2 : ℚ) ^ (-80 : Int) := by
       have hr : (numerical32 (coordinateFloat c) : ℝ) / (numerical32 scale : ℝ) ≤
           (2 : ℝ) ^ (-80 : Int) := by
-        simpa using (Rat.cast_le (K := ℝ)).mpr hquot_le
+        have h := (Rat.cast_le (K := ℝ)).mpr hquot_le
+        rwa [Rat.cast_div, Rat.cast_zpow, Rat.cast_ofNat] at h
       have hm := roundNearestEven_mono Format.binary32 hr
       rw [roundNearestEven_zpow Format.binary32 (-80) (by decide), ← hfx_round] at hm
-      exact (Rat.cast_le (K := ℝ)).mp (by simpa using hm)
+      exact (Rat.cast_le (K := ℝ)).mp (by rwa [Rat.cast_zpow, Rat.cast_ofNat])
     obtain ⟨mc, ec, hmc, hdc⟩ := decoded32_pos_finite (coordinateFloat c) hcf_fin hcf_pos
     obtain ⟨ms, es, hms, hds⟩ := decoded32_pos_finite scale hs_fin hs_pos
     have hfx_nneg : ¬ ((coordinateFloat c).div scale).Negative := by
@@ -586,8 +597,7 @@ private theorem coord_div_tiny (c : Coordinate) (hc0 : 0 ≤ c.val) (hc1 : c.val
       rw [heq]
       exact pack_roundWithAccuracy_pos_not_neg _ _ _
     have hfloor : floor32 ((coordinateFloat c).div scale) = ⟨0⟩ :=
-      floor32_eq_zero_of_lt_one _ hfx_fin hfx_nneg
-        (lt_of_le_of_lt hfx_le (by norm_num))
+      floor32_eq_zero_of_lt_one _ hfx_fin hfx_nneg (lt_of_le_of_lt hfx_le q_neg80_lt_one)
     refine ⟨hfloor, ?_⟩
     rw [hfloor]
     set fx := (coordinateFloat c).div scale
@@ -596,15 +606,13 @@ private theorem coord_div_tiny (c : Coordinate) (hc0 : 0 ≤ c.val) (hc1 : c.val
       decide
     · have hfx_pos : 0 < numerical32 fx :=
         lt_of_le_of_ne (nonneg_of_not_neg fx hfx_fin hfx_nneg) (Ne.symm hfx0)
-      have h0_fin : (⟨0⟩ : Binary32).Finite := by decide
-      have h0_val : numerical32 ⟨0⟩ = 0 := by decide
       have hu_fin : (fx.sub ⟨0⟩).Finite :=
-        binary32_sub_finite_small fx ⟨0⟩ hfx_fin h0_fin (by
-          rw [h0_val, sub_zero, abs_of_pos hfx_pos]
-          exact le_trans hfx_le (zpow_le_zpow_right₀ (by norm_num) (by decide)))
-      have hu_round := binary32_sub_roundNearestEven fx ⟨0⟩ hfx_fin h0_fin hu_fin
-      rw [h0_val, Rat.cast_zero, sub_zero, roundNearestEven_exact32 fx hfx_fin] at hu_round
-      have hu_val : numerical32 (fx.sub ⟨0⟩) = numerical32 fx := by exact_mod_cast hu_round
+        binary32_sub_finite_small fx ⟨0⟩ hfx_fin b32_zero_fin (by
+          rw [b32_zero_num, sub_zero, abs_of_pos hfx_pos]
+          exact le_trans hfx_le (zpow_le_zpow_right₀ one_le_two (by decide)))
+      have hu_round := binary32_sub_roundNearestEven fx ⟨0⟩ hfx_fin b32_zero_fin hu_fin
+      rw [b32_zero_num, Rat.cast_zero, sub_zero, roundNearestEven_exact32 fx hfx_fin] at hu_round
+      have hu_val : numerical32 (fx.sub ⟨0⟩) = numerical32 fx := Rat.cast_injective hu_round
       have hu_nneg : ¬ (fx.sub ⟨0⟩).Negative :=
         not_neg_of_pos_val _ hu_fin (hu_val ▸ hfx_pos)
       exact smooth_eq_zero_of_tiny (fx.sub ⟨0⟩) hu_fin hu_nneg (hu_val ▸ hfx_le)
@@ -652,19 +660,22 @@ private theorem bigClassOctave0 :
   pow2_word32_eq_rat 0x6c800000 90 (by decide) (by decide)
 
 private theorem bigClassOctave1_eq : bigClassBaseScale.mul ⟨0x40000000⟩ = ⟨0x6d000000⟩ := by
-  decide
+  decide +kernel
 
 private theorem bigClassOctave2_eq :
-    (⟨0x6d000000⟩ : Binary32).mul ⟨0x40000000⟩ = ⟨0x6d800000⟩ := by decide
+    (⟨0x6d000000⟩ : Binary32).mul ⟨0x40000000⟩ = ⟨0x6d800000⟩ := by decide +kernel
 
 private theorem bigClassOctave3_eq :
-    (⟨0x6d800000⟩ : Binary32).mul ⟨0x40000000⟩ = ⟨0x6e000000⟩ := by decide
+    (⟨0x6d800000⟩ : Binary32).mul ⟨0x40000000⟩ = ⟨0x6e000000⟩ := by decide +kernel
 
-private theorem amp1_eq : (⟨0x3f000000⟩ : Binary32).mul ⟨0x3f000000⟩ = ⟨0x3e800000⟩ := by decide
+private theorem amp1_eq :
+    (⟨0x3f000000⟩ : Binary32).mul ⟨0x3f000000⟩ = ⟨0x3e800000⟩ := by decide +kernel
 
-private theorem amp2_eq : (⟨0x3e800000⟩ : Binary32).mul ⟨0x3f000000⟩ = ⟨0x3e000000⟩ := by decide
+private theorem amp2_eq :
+    (⟨0x3e800000⟩ : Binary32).mul ⟨0x3f000000⟩ = ⟨0x3e000000⟩ := by decide +kernel
 
-private theorem amp3_eq : (⟨0x3e000000⟩ : Binary32).mul ⟨0x3f000000⟩ = ⟨0x3d800000⟩ := by decide
+private theorem amp3_eq :
+    (⟨0x3e000000⟩ : Binary32).mul ⟨0x3f000000⟩ = ⟨0x3d800000⟩ := by decide +kernel
 
 private theorem bigClassOctave1 :
     (⟨0x6d000000⟩ : Binary32).Finite ∧ numerical32 ⟨0x6d000000⟩ = ((2 ^ 91 : Nat) : ℚ) :=
@@ -704,47 +715,47 @@ def bigClassElevSeed : UInt64 := bigClassSeed ^^^ 0xe1e0e1e000000001
 
 private theorem elev_hash00 :
     Rng.hash2 (coordinateWord coordZero) (coordinateWord coordZero) bigClassElevSeed >>> 32 =
-      0x860e0d17 := by decide
+      0x860e0d17 := by decide +kernel
 
 private theorem elev_hash10 :
     Rng.hash2 (coordinateWord coordOne) (coordinateWord coordZero) bigClassElevSeed >>> 32 =
-      0x6e1561d7 := by decide
+      0x6e1561d7 := by decide +kernel
 
 private theorem elev_hash01 :
     Rng.hash2 (coordinateWord coordZero) (coordinateWord coordOne) bigClassElevSeed >>> 32 =
-      0xd7eb4a70 := by decide
+      0xd7eb4a70 := by decide +kernel
 
 private theorem elev_hash11 :
     Rng.hash2 (coordinateWord coordOne) (coordinateWord coordOne) bigClassElevSeed >>> 32 =
-      0xe513a402 := by decide
+      0xe513a402 := by decide +kernel
 
 private theorem elev_lat00 :
     lattice coordZero coordZero bigClassElevSeed = ⟨0x3f060e0d⟩ := by
-  unfold lattice; rw [elev_hash00]; decide
+  unfold lattice; rw [elev_hash00]; decide +kernel
 
 private theorem elev_lat10 :
     lattice coordOne coordZero bigClassElevSeed = ⟨0x3edc2ac4⟩ := by
-  unfold lattice; rw [elev_hash10]; decide
+  unfold lattice; rw [elev_hash10]; decide +kernel
 
 private theorem elev_lat01 :
     lattice coordZero coordOne bigClassElevSeed = ⟨0x3f57eb4a⟩ := by
-  unfold lattice; rw [elev_hash01]; decide
+  unfold lattice; rw [elev_hash01]; decide +kernel
 
 private theorem elev_lat11 :
     lattice coordOne coordOne bigClassElevSeed = ⟨0x3f6513a4⟩ := by
-  unfold lattice; rw [elev_hash11]; decide
+  unfold lattice; rw [elev_hash11]; decide +kernel
 
 private theorem originNoiseVal_elev :
     originNoiseVal bigClassElevSeed = ⟨0x3f060e0d⟩ := by
   unfold originNoiseVal
   rw [elev_lat00, elev_lat10, elev_lat01, elev_lat11]
-  decide
+  decide +kernel
 
 private theorem originFbmVal_elev :
     originFbmVal bigClassElevSeed = ⟨0x3efb5a59⟩ := by
   unfold originFbmVal
   rw [originNoiseVal_elev]
-  decide
+  decide +kernel
 
 private theorem elev_not_lt_030 :
     ¬ (originFbmVal bigClassElevSeed).Less ⟨Acorn.Constants.band030Bits⟩ := by
@@ -786,8 +797,8 @@ theorem bigClass_box_enterable (world : World bigClassConfig) (pos : BoxPosition
   have hx : pos.x.val < 1024 := bigClassConfig_side ▸ pos.x.isLt
   have hy : pos.y.val < 1024 := bigClassConfig_side ▸ pos.y.isLt
   have hgrass := bigClass_terrain_grass pos.position
-    (Int.natCast_nonneg pos.x.val) (by change (pos.x.val : Int) < 1024; omega)
-    (Int.natCast_nonneg pos.y.val) (by change (pos.y.val : Int) < 1024; omega)
+    (Int.natCast_nonneg pos.x.val) (Int.ofNat_lt.mpr hx)
+    (Int.natCast_nonneg pos.y.val) (Int.ofNat_lt.mpr hy)
   rw [hgrass]
   rfl
 
@@ -827,8 +838,7 @@ theorem bigClass_move_step (world : World bigClassConfig) (direction : Direction
       cases hsp : world.body.energy.spend
           ((directionAction direction).energyCost (decide (world.dayPhase.val ≥ 4))) with
       | none =>
-        have hlt := spend_none _ _ hsp
-        omega
+        exact absurd (spend_none _ _ hsp) (Nat.not_lt.mpr (hcost.trans henergy))
       | some energy =>
         rw [hsp] at hpaid
         dsimp only at hpaid
@@ -841,12 +851,32 @@ theorem bigClass_move_step (world : World bigClassConfig) (direction : Direction
     · obtain ⟨cost, _, hmove, houtcome⟩ := step_energy world next _ events hstep
       have hcost : cost ≤ 2 := hmove direction (directionAction_direction direction)
       rcases houtcome with ⟨_, hlt, _⟩ | ⟨_, _, _, hbal⟩
-      · omega
+      · exact absurd hlt (Nat.not_lt.mpr (hcost.trans henergy))
       · have h := hbal (directionAction_ne_eat direction)
-        omega
+        exact Nat.le_trans (Nat.sub_le_sub_left hcost _)
+          (Nat.le_of_eq (Nat.eq_sub_of_add_eq h).symm)
 
 def boxDist (a b : BoxPosition bigClassConfig) : Nat :=
   (b.x.val - a.x.val : Int).natAbs + (b.y.val - a.y.val : Int).natAbs
+
+private theorem natAbs_sub_succ_eq {a b : Nat} (h : a < b) :
+    ((b : Int) - ((a + 1 : Nat) : Int)).natAbs + 1 = ((b : Int) - (a : Int)).natAbs := by
+  have h1 : (b : Int) - ((a + 1 : Nat) : Int) = ((b - (a + 1) : Nat) : Int) :=
+    (Int.ofNat_sub h).symm
+  have h2 : (b : Int) - (a : Int) = ((b - a : Nat) : Int) :=
+    (Int.ofNat_sub (Nat.le_of_lt h)).symm
+  rw [h1, h2, Int.natAbs_natCast, Int.natAbs_natCast, Nat.sub_add_eq]
+  exact Nat.sub_add_cancel (Nat.sub_pos_of_lt h)
+
+private theorem natAbs_sub_pred_eq {a b : Nat} (h : b < a) :
+    ((b : Int) - ((a - 1 : Nat) : Int)).natAbs + 1 = ((b : Int) - (a : Int)).natAbs := by
+  have h1 : (b : Int) - ((a - 1 : Nat) : Int) = -(((a - 1 - b : Nat) : Int)) := by
+    rw [← neg_sub, Int.ofNat_sub (Nat.le_sub_one_of_lt h)]
+  have h2 : (b : Int) - (a : Int) = -(((a - b : Nat) : Int)) := by
+    rw [← neg_sub, Int.ofNat_sub (Nat.le_of_lt h)]
+  rw [h1, h2, Int.natAbs_neg, Int.natAbs_neg, Int.natAbs_natCast, Int.natAbs_natCast,
+    Nat.sub_right_comm]
+  exact Nat.sub_add_cancel (Nat.sub_pos_of_lt h)
 
 private theorem box_step_toward (a b : BoxPosition bigClassConfig) (hne : 0 < boxDist a b) :
     ∃ (direction : Direction) (mid : BoxPosition bigClassConfig),
@@ -855,31 +885,43 @@ private theorem box_step_toward (a b : BoxPosition bigClassConfig) (hne : 0 < bo
   by_cases hxlt : a.x.val < b.x.val
   · have hlt : a.x.val + 1 < bigClassConfig.side := lt_of_le_of_lt hxlt b.x.isLt
     let mid : BoxPosition bigClassConfig := ⟨⟨a.x.val + 1, hlt⟩, a.y⟩
-    refine ⟨.east, mid, translate_of_eq a.position mid.position 1 0 ?_ ?_, ?_⟩
-    · change ((a.x.val + 1 : Nat) : Int) = (a.x.val : Int) + 1; omega
-    · change (a.y.val : Int) = (a.y.val : Int) + 0; omega
-    · unfold boxDist; dsimp [mid]; omega
+    refine ⟨.east, mid, translate_of_eq a.position mid.position 1 0
+      (Int.natCast_add a.x.val 1) (Int.add_zero _).symm, ?_⟩
+    unfold boxDist; dsimp only [mid]
+    rw [Nat.add_right_comm, natAbs_sub_succ_eq hxlt]
   · by_cases hxgt : b.x.val < a.x.val
     · have hlt : a.x.val - 1 < bigClassConfig.side := lt_of_le_of_lt (Nat.sub_le _ _) a.x.isLt
       let mid : BoxPosition bigClassConfig := ⟨⟨a.x.val - 1, hlt⟩, a.y⟩
-      refine ⟨.west, mid, translate_of_eq a.position mid.position (-1) 0 ?_ ?_, ?_⟩
-      · change ((a.x.val - 1 : Nat) : Int) = (a.x.val : Int) + (-1); omega
-      · change (a.y.val : Int) = (a.y.val : Int) + 0; omega
-      · unfold boxDist; dsimp [mid]; omega
+      refine ⟨.west, mid, translate_of_eq a.position mid.position (-1) 0
+        (Int.ofNat_sub (Nat.succ_le_of_lt (Nat.lt_of_le_of_lt (Nat.zero_le _) hxgt)))
+        (Int.add_zero _).symm, ?_⟩
+      unfold boxDist; dsimp only [mid]
+      rw [Nat.add_right_comm, natAbs_sub_pred_eq hxgt]
     · by_cases hylt : a.y.val < b.y.val
       · have hlt : a.y.val + 1 < bigClassConfig.side := lt_of_le_of_lt hylt b.y.isLt
         let mid : BoxPosition bigClassConfig := ⟨a.x, ⟨a.y.val + 1, hlt⟩⟩
-        refine ⟨.south, mid, translate_of_eq a.position mid.position 0 1 ?_ ?_, ?_⟩
-        · change (a.x.val : Int) = (a.x.val : Int) + 0; omega
-        · change ((a.y.val + 1 : Nat) : Int) = (a.y.val : Int) + 1; omega
-        · unfold boxDist; dsimp [mid]; omega
-      · have hygt : b.y.val < a.y.val := by unfold boxDist at hne; omega
+        refine ⟨.south, mid, translate_of_eq a.position mid.position 0 1
+          (Int.add_zero _).symm (Int.natCast_add a.y.val 1), ?_⟩
+        unfold boxDist; dsimp only [mid]
+        rw [Nat.add_assoc, natAbs_sub_succ_eq hylt]
+      · have hygt : b.y.val < a.y.val := by
+          have hxEq : b.x.val = a.x.val :=
+            Nat.le_antisymm (Nat.le_of_not_lt hxlt) (Nat.le_of_not_lt hxgt)
+          unfold boxDist at hne
+          rw [hxEq, Int.sub_self, Int.natAbs_zero, Nat.zero_add] at hne
+          have hneY : (b.y.val : Int) - (a.y.val : Int) ≠ 0 := Int.natAbs_pos.mp hne
+          exact Nat.lt_of_le_of_ne (Nat.le_of_not_lt hylt) (fun h => hneY (by rw [h, Int.sub_self]))
         have hlt : a.y.val - 1 < bigClassConfig.side := lt_of_le_of_lt (Nat.sub_le _ _) a.y.isLt
         let mid : BoxPosition bigClassConfig := ⟨a.x, ⟨a.y.val - 1, hlt⟩⟩
-        refine ⟨.north, mid, translate_of_eq a.position mid.position 0 (-1) ?_ ?_, ?_⟩
-        · change (a.x.val : Int) = (a.x.val : Int) + 0; omega
-        · change ((a.y.val - 1 : Nat) : Int) = (a.y.val : Int) + (-1); omega
-        · unfold boxDist; dsimp [mid]; omega
+        refine ⟨.north, mid, translate_of_eq a.position mid.position 0 (-1)
+          (Int.add_zero _).symm
+          (Int.ofNat_sub (Nat.succ_le_of_lt (Nat.lt_of_le_of_lt (Nat.zero_le _) hygt))), ?_⟩
+        unfold boxDist; dsimp only [mid]
+        rw [Nat.add_assoc, natAbs_sub_pred_eq hygt]
+
+private theorem nat_eq_of_int_sub_natAbs_zero {a b : Nat}
+    (h : ((b : Int) - (a : Int)).natAbs = 0) : a = b :=
+  Int.ofNat.inj (Int.sub_eq_zero.mp (Int.natAbs_eq_zero.mp h)).symm
 
 theorem bigClass_walk_exact :
     ∀ (steps : Nat) (world : World bigClassConfig) (target : BoxPosition bigClassConfig),
@@ -898,16 +940,25 @@ theorem bigClass_walk_exact :
       | mk tx ty =>
         rw [hp] at hdist
         dsimp only at hdist
-        have hx : wx = tx := Fin.ext (by omega)
-        have hy : wy = ty := Fin.ext (by omega)
+        have ⟨hx0, hy0⟩ := Nat.eq_zero_of_add_eq_zero hdist
+        have hx : wx = tx := Fin.ext (nat_eq_of_int_sub_natAbs_zero hx0)
+        have hy : wy = ty := Fin.ext (nat_eq_of_int_sub_natAbs_zero hy0)
         rw [hx, hy]
   | steps + 1, world, target, hdist, henergy => by
-    obtain ⟨dir, mid, htr, hstepDist⟩ := box_step_toward world.body.position target (by omega)
-    obtain ⟨next, events, hstep, hpos, he⟩ := bigClass_move_step world dir mid htr (by omega)
-    have hnextDist : boxDist next.body.position target = steps := by rw [hpos]; omega
+    obtain ⟨dir, mid, htr, hstepDist⟩ :=
+      box_step_toward world.body.position target (hdist.symm ▸ Nat.succ_pos steps)
+    have hE2 : 2 ≤ world.body.energy.val :=
+      Nat.le_trans (Nat.le_mul_of_pos_right 2 (Nat.succ_pos steps)) henergy
+    obtain ⟨next, events, hstep, hpos, he⟩ := bigClass_move_step world dir mid htr hE2
+    have hnextDist : boxDist next.body.position target = steps :=
+      Nat.succ.inj (hpos.symm ▸ hstepDist.trans hdist)
+    have hNextE : 2 * steps ≤ next.body.energy.val := by
+      have h1 : 2 * steps ≤ world.body.energy.val - 2 :=
+        Nat.le_sub_of_add_le (by rw [← Nat.mul_succ]; exact henergy)
+      exact h1.trans he
     obtain ⟨rest, final, hlen, hadv, hfin⟩ :=
-      bigClass_walk_exact steps next target hnextDist (by omega)
-    refine ⟨directionAction dir :: rest, final, by simp [hlen], ?_, hfin⟩
+      bigClass_walk_exact steps next target hnextDist hNextE
+    refine ⟨directionAction dir :: rest, final, by rw [List.length_cons, hlen], ?_, hfin⟩
     rw [World.advanceActions, hstep]
     exact hadv
 
@@ -936,25 +987,30 @@ theorem bigClass_find_feasible (target : BoxPosition bigClassConfig)
         apply (CurrentGoals.find_goal_iff final target.position hgoal).mpr
         rw [hpos]
         unfold boxDist at h0
+        have ⟨hx0, hy0⟩ := Nat.eq_zero_of_add_eq_zero h0
+        have hxE := nat_eq_of_int_sub_natAbs_zero hx0
+        have hyE := nat_eq_of_int_sub_natAbs_zero hy0
         unfold CurrentGoals.InGoalBox BoxPosition.position
         dsimp only
-        change _ ≤ 3 ∧ _ ≤ 3
-        omega
+        rw [hxE, hyE, Int.sub_self, Int.sub_self, Int.natAbs_zero]
+        exact ⟨Nat.zero_le _, Nat.zero_le _⟩
   · have henergy : 2 * boxDist (BoxPosition.center bigClassConfig) target ≤
         startWorld.body.energy.val := by
       have hstart : startWorld.body.energy.val = 2000 := by
         change (Energy.new FeatureConstants.energyMax).val = 2000
         decide
-      omega
+      rw [hstart]
+      exact (Nat.mul_le_mul_left 2 hdist).trans (by decide)
     obtain ⟨actions, final, hlen, hadv, hpos⟩ :=
       bigClass_walk_exact (boxDist (BoxPosition.center bigClassConfig) target)
         startWorld target rfl henergy
-    refine ⟨actions, final, by omega, by omega, hadv, ?_⟩
+    refine ⟨actions, final, hlen.symm ▸ Nat.pos_of_ne_zero h0, hlen.symm ▸ hdist, hadv, ?_⟩
     have hgoal : final.goal = some (.find target.position) :=
       (World.advanceActions_goal startWorld final actions hadv).1
     apply (CurrentGoals.find_goal_iff final target.position hgoal).mpr
     rw [hpos]
     unfold CurrentGoals.InGoalBox
-    simp [FeatureConstants.reachRadius]
+    simp only [sub_self, Int.natAbs_zero, FeatureConstants.reachRadius]
+    exact ⟨Nat.zero_le _, Nat.zero_le _⟩
 
 end AcornVerif.Intent.BigClassGridTerrain

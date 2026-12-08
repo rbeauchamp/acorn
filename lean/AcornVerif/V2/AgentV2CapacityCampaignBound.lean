@@ -36,17 +36,17 @@ theorem campaign_slot_pay_lt (slots : Nat) (assignment : Fin (slots + 1) → Fin
       (campaignTime length slots cycle slot + step)) = 0 := by
   unfold perceptAt
   rw [spec.campaign_slot_step_state slots assignment A cycle slot step (Nat.le_of_lt hLt)]
-  set mem := memoryAt (campaign spec.worldClass length slots assignment) A
+  let mem := memoryAt (campaign spec.worldClass length slots assignment) A
     (campaignStart spec.worldClass length slots assignment) (campaignTime length slots cycle slot)
-  set st := (loop (spec.memberWorld (assignment slot)) (A.resume mem) spec.start step).1
+  let st := (loop (spec.memberWorld (assignment slot)) (A.resume mem) spec.start step).1
   change spec.pay (if spec.timeOf st = length ∧ spec.codeOf st = assignment slot
     then spec.hit else spec.quiet) = 0
   have hTime : spec.timeOf st = step := by
     change spec.timeOf (stateAt (spec.memberWorld (assignment slot)) (A.resume mem)
       spec.start step) = step
     rw [stateAt_eq_path, spec.path_member_eq_ref, spec.path_timeOf]
-  have hNe : ¬ (spec.timeOf st = length ∧ spec.codeOf st = assignment slot) := by
-    intro ⟨hT, _⟩; omega
+  have hNe : ¬ (spec.timeOf st = length ∧ spec.codeOf st = assignment slot) :=
+    fun ⟨hT, _⟩ => Nat.ne_of_lt hLt (hTime.symm.trans hT)
   rw [ite_eq_right hNe]
   unfold pay
   rw [spec.isHit_quiet]
@@ -71,9 +71,9 @@ theorem campaign_slot_pay_end (slots : Nat) (assignment : Fin (slots + 1) → Fi
       if spec.slotHit slots A assignment cycle slot then 1 else 0 := by
   unfold perceptAt
   rw [spec.campaign_slot_step_state slots assignment A cycle slot length le_rfl]
-  set mem := memoryAt (campaign spec.worldClass length slots assignment) A
+  let mem := memoryAt (campaign spec.worldClass length slots assignment) A
     (campaignStart spec.worldClass length slots assignment) (campaignTime length slots cycle slot)
-  set st := (loop (spec.memberWorld (assignment slot)) (A.resume mem) spec.start length).1
+  let st := (loop (spec.memberWorld (assignment slot)) (A.resume mem) spec.start length).1
   change spec.pay (if spec.timeOf st = length ∧ spec.codeOf st = assignment slot
     then spec.hit else spec.quiet) =
     if decide (spec.codeOf st = assignment slot) = true then 1 else 0
@@ -108,7 +108,7 @@ theorem member_loop_eq_ref_le (target : Fin N) (A : Kernel.Agent interface) :
       change (if spec.timeOf (loop spec.refWorld A spec.start t).1 = length ∧
           spec.codeOf (loop spec.refWorld A spec.start t).1 = target
         then spec.hit else spec.quiet) = spec.quiet
-      rw [ite_eq_right (fun ⟨hT, _⟩ => by omega)]
+      rw [ite_eq_right (fun ⟨hT, _⟩ => Nat.ne_of_lt hLt (hTime.symm.trans hT))]
     unfold interact
     rw [hPer]
 
@@ -197,7 +197,26 @@ theorem memoryAt_cycle0_slot_eq_of_prefix (slots : Nat) (A : Kernel.Agent interf
       memoryAt (campaign spec.worldClass length slots g) A
         (campaignStart spec.worldClass length slots g) (campaignTime length slots 0 slot) :=
   memoryAt_slot_eq_of_prefix spec slots A f g 0
-    (by simp [campaignTime, memoryAt, loop]) slot.val slot.isLt hPre
+    (by unfold campaignTime; rw [Nat.zero_mul, Fin.val_zero, Nat.add_zero, Nat.zero_mul]; rfl)
+    slot.val slot.isLt hPre
+
+private theorem memoryAt_campaign_step (slots : Nat) (A : Kernel.Agent interface)
+    (f : Fin (slots + 1) → Fin N) {k : Nat} (hkLt : k < slots + 1) :
+    memoryAt (campaign spec.worldClass length slots f) A
+        (campaignStart spec.worldClass length slots f) ((k + 1) * (length + 1)) =
+      visitEnd A spec.worldClass
+        (memoryAt (campaign spec.worldClass length slots f) A
+          (campaignStart spec.worldClass length slots f) (k * (length + 1)))
+        (f ⟨k, hkLt⟩) length := by
+  rw [Nat.add_mul, Nat.one_mul, memoryAt_add, campaign_period]
+  have hMod : (⟨k % (slots + 1), Nat.mod_lt _ (Nat.succ_pos slots)⟩ : Fin (slots + 1)) =
+      ⟨k, hkLt⟩ := Fin.ext (Nat.mod_eq_of_lt hkLt)
+  rw [hMod]
+  unfold memoryAt
+  exact congrArg Prod.snd (campaign_return (family := spec.worldClass) (length := length)
+    (assignment := f) A ⟨k, hkLt⟩
+    (memoryAt (campaign spec.worldClass length slots f) A
+      (campaignStart spec.worldClass length slots f) (k * (length + 1))))
 
 theorem memoryAt_cycle1_start_eq_of_miss (slots : Nat) (A : Kernel.Agent interface)
     (f g : Fin (slots + 1) → Fin N) (s : Fin (slots + 1))
@@ -221,46 +240,16 @@ theorem memoryAt_cycle1_start_eq_of_miss (slots : Nat) (A : Kernel.Agent interfa
           (campaignStart spec.worldClass length slots g) (k * (length + 1)) := by
     intro k
     induction k with
-    | zero => intro hk; omega
+    | zero => intro hk; exact absurd hk (Nat.not_lt_zero _)
     | succ k ih =>
       intro hk hLe
-      have hkLt : k < slots + 1 := by omega
-      have hStepF : memoryAt (campaign spec.worldClass length slots f) A
-          (campaignStart spec.worldClass length slots f) ((k + 1) * (length + 1)) =
-          visitEnd A spec.worldClass
-            (memoryAt (campaign spec.worldClass length slots f) A
-              (campaignStart spec.worldClass length slots f) (k * (length + 1)))
-            (f ⟨k, hkLt⟩) length := by
-        rw [Nat.add_mul, Nat.one_mul, memoryAt_add, campaign_period]
-        have hMod : (⟨k % (slots + 1), Nat.mod_lt _ (Nat.succ_pos slots)⟩ : Fin (slots + 1)) =
-            ⟨k, hkLt⟩ := Fin.ext (Nat.mod_eq_of_lt hkLt)
-        rw [hMod]
-        unfold memoryAt
-        exact congrArg Prod.snd (campaign_return (family := spec.worldClass) (length := length)
-          (assignment := f) A ⟨k, hkLt⟩
-          (memoryAt (campaign spec.worldClass length slots f) A
-            (campaignStart spec.worldClass length slots f) (k * (length + 1))))
-      have hStepG : memoryAt (campaign spec.worldClass length slots g) A
-          (campaignStart spec.worldClass length slots g) ((k + 1) * (length + 1)) =
-          visitEnd A spec.worldClass
-            (memoryAt (campaign spec.worldClass length slots g) A
-              (campaignStart spec.worldClass length slots g) (k * (length + 1)))
-            (g ⟨k, hkLt⟩) length := by
-        rw [Nat.add_mul, Nat.one_mul, memoryAt_add, campaign_period]
-        have hMod : (⟨k % (slots + 1), Nat.mod_lt _ (Nat.succ_pos slots)⟩ : Fin (slots + 1)) =
-            ⟨k, hkLt⟩ := Fin.ext (Nat.mod_eq_of_lt hkLt)
-        rw [hMod]
-        unfold memoryAt
-        exact congrArg Prod.snd (campaign_return (family := spec.worldClass) (length := length)
-          (assignment := g) A ⟨k, hkLt⟩
-          (memoryAt (campaign spec.worldClass length slots g) A
-            (campaignStart spec.worldClass length slots g) (k * (length + 1))))
-      rw [hStepF, hStepG]
+      have hkLt : k < slots + 1 := Nat.lt_of_succ_le hLe
+      rw [spec.memoryAt_campaign_step slots A f hkLt, spec.memoryAt_campaign_step slots A g hkLt]
       by_cases hEqS : k = s.val
-      · have hFinS : (⟨k, by omega⟩ : Fin (slots + 1)) = s := Fin.ext hEqS
+      · have hFinS : (⟨k, hkLt⟩ : Fin (slots + 1)) = s := Fin.ext hEqS
         rw [hFinS]
         have hTimeEq : s.val * (length + 1) = campaignTime length slots 0 s := by
-          unfold campaignTime; simp
+          unfold campaignTime; rw [Nat.zero_mul, Nat.zero_add]
         rw [hEqS, hTimeEq, hMemS]
         apply spec.visitEnd_eq_of_same_hit
         have hF : spec.codeOf (stateAt spec.refWorld
@@ -274,18 +263,21 @@ theorem memoryAt_cycle1_start_eq_of_miss (slots : Nat) (A : Kernel.Agent interfa
               (campaignTime length slots 0 s))) spec.start length) ≠ g s := by
           rw [← spec.slotCode_eq_ref]; exact hMissG
         rw [decide_eq_false hF, decide_eq_false hG]
-      · have hPrev := ih (by omega) (by omega)
-        have hNeS : (⟨k, by omega⟩ : Fin (slots + 1)) ≠ s :=
+      · have hPrev := ih
+          (Nat.lt_of_le_of_ne (Nat.le_of_lt_succ hk) (Ne.symm hEqS)) (Nat.le_of_succ_le hLe)
+        have hNeS : (⟨k, hkLt⟩ : Fin (slots + 1)) ≠ s :=
           fun he => hEqS (congrArg Fin.val he)
-        rw [hPrev, hOther ⟨k, by omega⟩ hNeS]
+        rw [hPrev, hOther ⟨k, hkLt⟩ hNeS]
   have hEnd := hAfterS (slots + 1) s.isLt le_rfl
-  simpa [campaignTime] using hEnd
+  have hT10 : campaignTime length slots 1 0 = (slots + 1) * (length + 1) := by
+    unfold campaignTime; rw [Nat.one_mul, Fin.val_zero, Nat.add_zero]
+  rw [hT10]; exact hEnd
 
 theorem list_sum_range_mul_add {α : Type} [AddCommMonoid α] (f : Nat → α) (m n : Nat) :
     ((List.range (m * n)).map f).sum =
       ((List.range m).map fun q => ((List.range n).map fun r => f (q * n + r)).sum).sum := by
   induction m with
-  | zero => simp
+  | zero => rw [Nat.zero_mul]; rfl
   | succ m ih =>
     rw [Nat.add_mul, Nat.one_mul, List.range_add, List.map_append, List.sum_append, ih,
       List.range_succ, List.map_append, List.sum_append, List.map_singleton, List.sum_singleton,
@@ -295,7 +287,7 @@ theorem list_sum_range_mul_add {α : Type} [AddCommMonoid α] (f : Nat → α) (
 theorem list_sum_range_eq_fin_sum {α : Type} [AddCommMonoid α] (n : Nat) (f : Nat → α) :
     ((List.range n).map f).sum = ∑ i : Fin n, f i.val := by
   induction n with
-  | zero => simp
+  | zero => rfl
   | succ n ih =>
     rw [List.range_succ, List.map_append, List.sum_append, List.map_singleton, List.sum_singleton,
       ih, Fin.sum_univ_castSucc]
@@ -383,6 +375,13 @@ theorem worldStreamSum_twoCycles (slots : Nat) (assignment : Fin (slots + 1) →
     rw [hDiv, hMod]
   rw [hC0, hC1, ← Finset.sum_add_distrib]
 
+private theorem succ_le_two_mul_mul (length slots : Nat) :
+    length + 1 ≤ 2 * (slots + 1) * (length + 1) := by
+  have h2 : 1 ≤ 2 * (slots + 1) :=
+    Nat.le_trans (Nat.le_succ 1) (Nat.le_mul_of_pos_right 2 (Nat.succ_pos slots))
+  have h1 := Nat.mul_le_mul_right (length + 1) h2
+  rwa [Nat.one_mul] at h1
+
 theorem worldStreamSum_from_cutoff_eq (slots : Nat) (assignment : Fin (slots + 1) → Fin N)
     (A : Kernel.Agent interface) (cutoff : Nat) (hCut : cutoff ≤ length) :
     worldStreamSum (campaign spec.worldClass length slots assignment)
@@ -391,11 +390,8 @@ theorem worldStreamSum_from_cutoff_eq (slots : Nat) (assignment : Fin (slots + 1
       worldStreamSum (campaign spec.worldClass length slots assignment)
         (campaignStart spec.worldClass length slots assignment) spec.pay A 0
         (2 * (slots + 1) * (length + 1)) := by
-  have hLe : cutoff ≤ 2 * (slots + 1) * (length + 1) := by
-    have h1 : length + 1 ≤ 2 * (slots + 1) * (length + 1) := by
-      have h2 : 1 ≤ 2 * (slots + 1) := by omega
-      simpa only [Nat.one_mul] using Nat.mul_le_mul_right (length + 1) h2
-    omega
+  have hLe : cutoff ≤ 2 * (slots + 1) * (length + 1) :=
+    Nat.le_trans (Nat.le_succ_of_le hCut) (succ_le_two_mul_mul length slots)
   have hSplit : 2 * (slots + 1) * (length + 1) =
       cutoff + (2 * (slots + 1) * (length + 1) - cutoff) := (Nat.add_sub_cancel' hLe).symm
   unfold worldStreamSum
@@ -409,7 +405,9 @@ theorem worldStreamSum_from_cutoff_eq (slots : Nat) (assignment : Fin (slots + 1
     obtain ⟨t, ht, rfl⟩ := List.mem_map.mp hx
     have hLt : t < length := lt_of_lt_of_le (List.mem_range.mp ht) hCut
     have h0 := spec.campaign_slot_pay_lt slots assignment A 0 0 t hLt
-    simpa [campaignTime] using h0
+    have hT00 : campaignTime length slots 0 0 + t = t := by
+      unfold campaignTime; rw [Nat.zero_mul, Fin.val_zero, Nat.add_zero, Nat.zero_mul, Nat.zero_add]
+    rw [hT00] at h0; exact h0
   rw [hPrefix0, zero_add]
   rfl
 
@@ -476,9 +474,13 @@ theorem nextFinN_ne (x : Fin N) : spec.nextFinN x ≠ x := by
   have hx := x.isLt
   have h2 := spec.nGeTwo
   by_cases hLast : x.val + 1 < N
-  · rw [Nat.mod_eq_of_lt hLast] at hv; omega
-  · have hEq : x.val + 1 = N := by omega
-    rw [hEq, Nat.mod_self] at hv; omega
+  · rw [Nat.mod_eq_of_lt hLast] at hv
+    exact Nat.succ_ne_self x.val hv
+  · have hEq : x.val + 1 = N := Nat.le_antisymm hx (Nat.not_lt.mp hLast)
+    rw [hEq, Nat.mod_self] at hv
+    rw [← hv] at hEq
+    rw [← hEq] at h2
+    exact Nat.not_lt_of_le h2 Nat.one_lt_two
 
 def slotSplitEquiv (N slots : Nat) (s : Fin (slots + 1)) :
     (Fin (slots + 1) → Fin N) ≃ (Fin N × ({j : Fin (slots + 1) // j ≠ s} → Fin N)) where
@@ -487,14 +489,69 @@ def slotSplitEquiv (N slots : Nat) (s : Fin (slots + 1)) :
   left_inv f := by
     funext j
     by_cases h : j = s
-    · subst h; simp
-    · simp [h]
+    · subst h; exact dite_eq_left rfl
+    · exact dite_eq_right h
   right_inv p := by
     rcases p with ⟨x, rest⟩
-    ext
-    · simp
-    · rename_i j
-      simp [j.2]
+    refine Prod.ext (dite_eq_left rfl) (funext fun j => dite_eq_right j.2)
+
+private theorem slotSplitEquiv_symm_self (N slots : Nat) (s : Fin (slots + 1)) (x : Fin N)
+    (rest : {j : Fin (slots + 1) // j ≠ s} → Fin N) :
+    (slotSplitEquiv N slots s).symm (x, rest) s = x := dite_eq_left rfl
+
+private theorem slotSplitEquiv_symm_ne (N slots : Nat) (s : Fin (slots + 1)) (x : Fin N)
+    (rest : {j : Fin (slots + 1) // j ≠ s} → Fin N) {j : Fin (slots + 1)} (hj : j ≠ s) :
+    (slotSplitEquiv N slots s).symm (x, rest) j = rest ⟨j, hj⟩ := dite_eq_right hj
+
+private theorem card_rest_eq (N slots : Nat) (s : Fin (slots + 1)) :
+    Fintype.card ({j : Fin (slots + 1) // j ≠ s} → Fin N) = N ^ slots := by
+  rw [Fintype.card_fun, Fintype.card_fin, Fintype.card_subtype_compl, Fintype.card_fin]
+  have hOne : Fintype.card {j : Fin (slots + 1) // j = s} = 1 := Fintype.card_unique
+  rw [hOne, Nat.add_sub_cancel]
+
+private theorem rat_one_add_two : (1 : ℚ) + 2 = 3 := by
+  rw [← Int.cast_one, ← @Int.cast_ofNat ℚ _ 2, ← Int.cast_add, ← @Int.cast_ofNat ℚ _ 3]
+  rfl
+
+private theorem ite_one_zero_le_one (b : Bool) : (if b then (1 : ℚ) else 0) ≤ 1 := by
+  cases b
+  · exact zero_le_one
+  · exact le_rfl
+
+private theorem ite_one_zero_nonneg (b : Bool) : (0 : ℚ) ≤ if b then 1 else 0 := by
+  cases b
+  · exact le_rfl
+  · exact zero_le_one
+
+private theorem sum_assign_split (N slots : Nat) (s : Fin (slots + 1))
+    (g : (Fin (slots + 1) → Fin N) → ℚ) :
+    (∑ f : Fin (slots + 1) → Fin N, g f) =
+      ∑ rest : {j : Fin (slots + 1) // j ≠ s} → Fin N,
+        ∑ x : Fin N, g ((slotSplitEquiv N slots s).symm (x, rest)) := by
+  rw [Fintype.sum_equiv (slotSplitEquiv N slots s) g
+    (fun p => g ((slotSplitEquiv N slots s).symm p))
+    (fun f => congrArg g ((slotSplitEquiv N slots s).left_inv f).symm),
+    Fintype.sum_prod_type_right]
+
+private theorem sum_rest_const (N slots : Nat) (s : Fin (slots + 1)) (c : ℚ) :
+    (∑ _rest : {j : Fin (slots + 1) // j ≠ s} → Fin N, c) = c * ((N : ℚ) ^ slots) := by
+  rw [Finset.sum_const, Finset.card_univ, card_rest_eq N slots s, nsmul_eq_mul, mul_comm,
+    Nat.cast_pow]
+
+private theorem indicator_sum3_bounds (p q : Prop) [Decidable p] [Decidable q] :
+    (1 : ℚ) + ((if decide p then (1 : ℚ) else 0) + (if q then (0 : ℚ) else 1)) ≤ 3 ∧
+      ((1 : ℚ) + ((if decide p then (1 : ℚ) else 0) + (if q then (0 : ℚ) else 1)) = 3 →
+        p ∧ ¬ q) := by
+  by_cases hp : p <;> by_cases hq : q
+  · rw [decide_eq_true hp, ite_eq_left rfl, ite_eq_left hq, add_zero, one_add_one_eq_two]
+    exact ⟨by decide, fun h => absurd h (by decide)⟩
+  · rw [decide_eq_true hp, ite_eq_left rfl, ite_eq_right hq, one_add_one_eq_two, rat_one_add_two]
+    exact ⟨le_rfl, fun _ => ⟨hp, hq⟩⟩
+  · rw [decide_eq_false hp, ite_eq_right Bool.false_ne_true, ite_eq_left hq, add_zero, add_zero]
+    exact ⟨by decide, fun h => absurd h (by decide)⟩
+  · rw [decide_eq_false hp, ite_eq_right Bool.false_ne_true, ite_eq_right hq, zero_add,
+      one_add_one_eq_two]
+    exact ⟨by decide, fun h => absurd h (by decide)⟩
 
 theorem sum_fin_indicator_eq_one (c : Fin N) :
     (∑ x : Fin N, if decide (c = x) then (1 : ℚ) else 0) = 1 := by
@@ -502,11 +559,9 @@ theorem sum_fin_indicator_eq_one (c : Fin N) :
       ∑ x : Fin N, if x = c then (1 : ℚ) else 0 :=
     Finset.sum_congr rfl fun x _ => by
       by_cases h : x = c
-      · subst h; simp
-      · have hne : c ≠ x := fun he => h he.symm
-        simp [h, hne]
-  rw [hEq, Finset.sum_ite_eq' Finset.univ c]
-  simp
+      · subst h; rw [decide_eq_true rfl, ite_eq_left rfl, ite_eq_left rfl]
+      · rw [decide_eq_false (Ne.symm h), ite_eq_right Bool.false_ne_true, ite_eq_right h]
+  rw [hEq, Finset.sum_ite_eq' Finset.univ c, ite_eq_left (Finset.mem_univ c)]
 
 theorem slice_twoCycle_le_three (slots : Nat) (A : Kernel.Agent interface)
     (s : Fin (slots + 1)) (rest : {j : Fin (slots + 1) // j ≠ s} → Fin N) :
@@ -522,11 +577,13 @@ theorem slice_twoCycle_le_three (slots : Nat) (A : Kernel.Agent interface)
           (if spec.slotHit slots A (fOf x) 1 s then (1 : ℚ) else 0))) = 3 →
         spec.slotCode slots A (fOf a0) 1 s = a0 ∧ a1 ≠ a0) := by
   intro fOf a0 a1
-  have hOther : ∀ x y : Fin N, ∀ j : Fin (slots + 1), j ≠ s → fOf x j = fOf y j := by
-    intro x y j hj; simp [fOf, slotSplitEquiv, hj]
-  have hSelf : ∀ x : Fin N, fOf x s = x := fun x => by simp [fOf, slotSplitEquiv]
+  have hOther : ∀ x y : Fin N, ∀ j : Fin (slots + 1), j ≠ s → fOf x j = fOf y j := fun x y j hj =>
+    (slotSplitEquiv_symm_ne N slots s x rest hj).trans
+      (slotSplitEquiv_symm_ne N slots s y rest hj).symm
+  have hSelf : ∀ x : Fin N, fOf x s = x := fun x => slotSplitEquiv_symm_self N slots s x rest
   have hCode0 : ∀ x : Fin N, spec.slotCode slots A (fOf x) 0 s = a0 := fun x =>
-    spec.slotCode_eq_of_mem_eq slots A (fOf x) (fOf ⟨0, by have := spec.nGeTwo; omega⟩) 0 s
+    spec.slotCode_eq_of_mem_eq slots A (fOf x)
+      (fOf ⟨0, Nat.lt_of_lt_of_le Nat.zero_lt_two spec.nGeTwo⟩) 0 s
       (spec.memoryAt_cycle0_slot_eq_of_prefix slots A _ _ s
         fun j hj => hOther x _ j (fun he => by rw [he] at hj; exact Nat.lt_irrefl _ hj))
   have hCode1Miss : ∀ x : Fin N, x ≠ a0 → spec.slotCode slots A (fOf x) 1 s = a1 := by
@@ -557,11 +614,8 @@ theorem slice_twoCycle_le_three (slots : Nat) (A : Kernel.Agent interface)
     rw [← Finset.add_sum_erase Finset.univ _ (Finset.mem_univ a0)] at hAll
     by_cases hEq : a1 = a0
     · rw [hEq, decide_eq_true rfl, ite_eq_left rfl] at hAll
-      rw [ite_eq_left hEq]
-      have hZero : (∑ x ∈ Finset.univ.erase a0, if decide (a1 = x) then (1 : ℚ) else 0) =
-          (∑ x ∈ Finset.univ.erase a0, if decide (a0 = x) then (1 : ℚ) else 0) := by
-        rw [hEq]
-      linarith
+      rw [ite_eq_left hEq, hEq]
+      exact add_left_cancel (hAll.trans (add_zero 1).symm)
     · rw [decide_eq_false hEq, ite_eq_right Bool.false_ne_true, zero_add] at hAll
       rw [ite_eq_right hEq]
       exact hAll
@@ -572,61 +626,28 @@ theorem slice_twoCycle_le_three (slots : Nat) (A : Kernel.Agent interface)
         (if a1 = a0 then (0 : ℚ) else 1)) := by
     rw [Finset.sum_add_distrib, hSum0, hSum1Split, hEraseSum]
   rw [hTot]
-  constructor
-  · by_cases h1 : spec.slotCode slots A (fOf a0) 1 s = a0
-    · by_cases h2 : a1 = a0
-      · simp only [h1, h2, decide_true, ↓reduceIte]; norm_num
-      · simp only [h1, h2, decide_true, ↓reduceIte]; norm_num
-    · by_cases h2 : a1 = a0
-      · simp only [h1, h2, decide_false, Bool.false_eq_true, ↓reduceIte]; norm_num
-      · simp only [h1, h2, decide_false, Bool.false_eq_true, ↓reduceIte]; norm_num
-  · intro hEq3
-    by_cases h1 : spec.slotCode slots A (fOf a0) 1 s = a0
-    · by_cases h2 : a1 = a0
-      · simp only [h1, h2, decide_true, ↓reduceIte] at hEq3; norm_num at hEq3
-      · exact ⟨h1, h2⟩
-    · by_cases h2 : a1 = a0
-      · simp only [h1, h2, decide_false, Bool.false_eq_true, ↓reduceIte] at hEq3
-        norm_num at hEq3
-      · simp only [h1, h2, decide_false, Bool.false_eq_true, ↓reduceIte] at hEq3
-        norm_num at hEq3
+  exact indicator_sum3_bounds (spec.slotCode slots A (fOf a0) 1 s = a0) (a1 = a0)
+
+private theorem slotSum_le_three_mul (slots : Nat) (A : Kernel.Agent interface)
+    (s : Fin (slots + 1)) :
+    (∑ f : Fin (slots + 1) → Fin N,
+      ((if spec.slotHit slots A f 0 s then (1 : ℚ) else 0) +
+        (if spec.slotHit slots A f 1 s then (1 : ℚ) else 0))) ≤ 3 * ((N : ℚ) ^ slots) := by
+  rw [sum_assign_split N slots s]
+  refine le_trans (Finset.sum_le_sum fun rest _ =>
+    (spec.slice_twoCycle_le_three slots A s rest).1) ?_
+  rw [sum_rest_const N slots s]
 
 theorem classStreamSum_le_three_mul (slots : Nat) (A : Kernel.Agent interface) :
     classStreamSum (campaignClass spec.worldClass length slots) (allAssignments N slots)
         spec.pay A 0 (2 * (slots + 1) * (length + 1)) ≤
       3 * ((slots + 1 : Nat) : ℚ) * ((N : ℚ) ^ slots) := by
   rw [spec.classStreamSum_all_eq_sum]
-  have hCardRest : ∀ s : Fin (slots + 1),
-      Fintype.card ({j : Fin (slots + 1) // j ≠ s} → Fin N) = N ^ slots := fun s => by
-    rw [Fintype.card_fun, Fintype.card_fin, Fintype.card_subtype_compl, Fintype.card_fin]
-    have hOne : Fintype.card {j : Fin (slots + 1) // j = s} = 1 :=
-      Fintype.card_unique
-    rw [hOne]; simp
-  have hPerSlot : ∀ s : Fin (slots + 1),
-      (∑ f : Fin (slots + 1) → Fin N,
-        ((if spec.slotHit slots A f 0 s then (1 : ℚ) else 0) +
-          (if spec.slotHit slots A f 1 s then (1 : ℚ) else 0))) ≤ 3 * ((N : ℚ) ^ slots) := by
-    intro s
-    rw [Fintype.sum_equiv (slotSplitEquiv N slots s) _ (fun p =>
-      (if spec.slotHit slots A ((slotSplitEquiv N slots s).symm p) 0 s then (1 : ℚ) else 0) +
-        (if spec.slotHit slots A ((slotSplitEquiv N slots s).symm p) 1 s then (1 : ℚ) else 0))
-      (fun f => by simp), Fintype.sum_prod_type_right]
-    have hLe : (∑ rest : {j : Fin (slots + 1) // j ≠ s} → Fin N,
-        ∑ x : Fin N,
-          ((if spec.slotHit slots A ((slotSplitEquiv N slots s).symm (x, rest)) 0 s
-              then (1 : ℚ) else 0) +
-            (if spec.slotHit slots A ((slotSplitEquiv N slots s).symm (x, rest)) 1 s
-              then (1 : ℚ) else 0))) ≤
-        ∑ _rest : {j : Fin (slots + 1) // j ≠ s} → Fin N, (3 : ℚ) :=
-      Finset.sum_le_sum fun rest _ => (spec.slice_twoCycle_le_three slots A s rest).1
-    refine le_trans hLe ?_
-    rw [Finset.sum_const, Finset.card_univ, hCardRest s, nsmul_eq_mul, mul_comm]
-    norm_cast
   have hAll := Finset.sum_le_sum fun s (_ : s ∈ (Finset.univ : Finset (Fin (slots + 1)))) =>
-    hPerSlot s
+    spec.slotSum_le_three_mul slots A s
   refine le_trans hAll ?_
-  rw [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul]
-  ring_nf; rfl
+  rw [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul, mul_left_comm,
+    ← mul_assoc]
 
 theorem classStreamSum_eq_three_imp_slice_eq (slots : Nat) (A : Kernel.Agent interface)
     (hEq : classStreamSum (campaignClass spec.worldClass length slots) (allAssignments N slots)
@@ -637,29 +658,16 @@ theorem classStreamSum_eq_three_imp_slice_eq (slots : Nat) (A : Kernel.Agent int
       spec.slotCode slots A f 1 s = spec.slotCode slots A f 0 s) ∧
     (spec.slotCode slots A f 0 s ≠ f s →
       spec.slotCode slots A f 1 s ≠ spec.slotCode slots A f 0 s) := by
-  have hCardRest : ∀ s' : Fin (slots + 1),
-      Fintype.card ({j : Fin (slots + 1) // j ≠ s'} → Fin N) = N ^ slots := fun s' => by
-    rw [Fintype.card_fun, Fintype.card_fin, Fintype.card_subtype_compl, Fintype.card_fin]
-    have hOne : Fintype.card {j : Fin (slots + 1) // j = s'} = 1 := Fintype.card_unique
-    rw [hOne]; simp
   let slotSum : Fin (slots + 1) → ℚ := fun s' =>
     ∑ g : Fin (slots + 1) → Fin N,
       ((if spec.slotHit slots A g 0 s' then (1 : ℚ) else 0) +
         (if spec.slotHit slots A g 1 s' then (1 : ℚ) else 0))
-  have hSlotLe : ∀ s' : Fin (slots + 1), slotSum s' ≤ 3 * ((N : ℚ) ^ slots) := fun s' => by
-    dsimp only [slotSum]
-    rw [Fintype.sum_equiv (slotSplitEquiv N slots s') _ (fun p =>
-      (if spec.slotHit slots A ((slotSplitEquiv N slots s').symm p) 0 s' then (1 : ℚ) else 0) +
-        (if spec.slotHit slots A ((slotSplitEquiv N slots s').symm p) 1 s' then (1 : ℚ) else 0))
-      (fun g => by simp), Fintype.sum_prod_type_right]
-    refine le_trans (Finset.sum_le_sum fun rest _ =>
-      (spec.slice_twoCycle_le_three slots A s' rest).1) ?_
-    rw [Finset.sum_const, Finset.card_univ, hCardRest s', nsmul_eq_mul, mul_comm]; norm_cast
+  have hSlotLe : ∀ s' : Fin (slots + 1), slotSum s' ≤ 3 * ((N : ℚ) ^ slots) :=
+    fun s' => spec.slotSum_le_three_mul slots A s'
   have hSumSlots : (∑ s' : Fin (slots + 1), slotSum s') =
       ∑ _s' : Fin (slots + 1), (3 * ((N : ℚ) ^ slots)) := by
     rw [← spec.classStreamSum_all_eq_sum slots A, hEq, Finset.sum_const, Finset.card_univ,
-      Fintype.card_fin, nsmul_eq_mul]
-    ring
+      Fintype.card_fin, nsmul_eq_mul, mul_left_comm, ← mul_assoc]
   have hSlotEq : slotSum s = 3 * ((N : ℚ) ^ slots) := by
     by_contra hNe
     have hLt : slotSum s < 3 * ((N : ℚ) ^ slots) := lt_of_le_of_ne (hSlotLe s) hNe
@@ -674,14 +682,9 @@ theorem classStreamSum_eq_three_imp_slice_eq (slots : Nat) (A : Kernel.Agent int
           then (1 : ℚ) else 0))
   have hSliceSum : (∑ r : {j : Fin (slots + 1) // j ≠ s} → Fin N, sliceVal r) =
       ∑ _r : {j : Fin (slots + 1) // j ≠ s} → Fin N, (3 : ℚ) := by
-    have hRew : slotSum s = ∑ r : {j : Fin (slots + 1) // j ≠ s} → Fin N, sliceVal r := by
-      dsimp only [slotSum, sliceVal]
-      rw [Fintype.sum_equiv (slotSplitEquiv N slots s) _ (fun p =>
-        (if spec.slotHit slots A ((slotSplitEquiv N slots s).symm p) 0 s then (1 : ℚ) else 0) +
-          (if spec.slotHit slots A ((slotSplitEquiv N slots s).symm p) 1 s then (1 : ℚ) else 0))
-        (fun g => by simp), Fintype.sum_prod_type_right]
-    rw [← hRew, hSlotEq, Finset.sum_const, Finset.card_univ, hCardRest s, nsmul_eq_mul, mul_comm]
-    norm_cast
+    have hRew : slotSum s = ∑ r : {j : Fin (slots + 1) // j ≠ s} → Fin N, sliceVal r :=
+      sum_assign_split N slots s _
+    rw [← hRew, hSlotEq, sum_rest_const N slots s]
   have hRestEq : sliceVal rest = 3 := by
     by_contra hNe
     have hLt : sliceVal rest < 3 :=
@@ -695,14 +698,15 @@ theorem classStreamSum_eq_three_imp_slice_eq (slots : Nat) (A : Kernel.Agent int
     (slotSplitEquiv N slots s).left_inv f
   let fOf : Fin N → (Fin (slots + 1) → Fin N) :=
     fun x => (slotSplitEquiv N slots s).symm (x, rest)
-  let a0 := spec.slotCode slots A (fOf ⟨0, by have := spec.nGeTwo; omega⟩) 0 s
-  have hOther : ∀ x y : Fin N, ∀ j : Fin (slots + 1), j ≠ s → fOf x j = fOf y j := by
-    intro x y j hj; simp [fOf, slotSplitEquiv, hj]
-  have hSelf : ∀ x : Fin N, fOf x s = x := fun x => by simp [fOf, slotSplitEquiv]
+  let a0 := spec.slotCode slots A (fOf ⟨0, Nat.lt_of_lt_of_le Nat.zero_lt_two spec.nGeTwo⟩) 0 s
+  have hOther : ∀ x y : Fin N, ∀ j : Fin (slots + 1), j ≠ s → fOf x j = fOf y j := fun x y j hj =>
+    (slotSplitEquiv_symm_ne N slots s x rest hj).trans
+      (slotSplitEquiv_symm_ne N slots s y rest hj).symm
+  have hSelf : ∀ x : Fin N, fOf x s = x := fun x => slotSplitEquiv_symm_self N slots s x rest
   have hCode0F : spec.slotCode slots A f 0 s = a0 := by
     rw [← hfEq]
     exact spec.slotCode_eq_of_mem_eq slots A (fOf (f s))
-      (fOf ⟨0, by have := spec.nGeTwo; omega⟩) 0 s
+      (fOf ⟨0, Nat.lt_of_lt_of_le Nat.zero_lt_two spec.nGeTwo⟩) 0 s
       (spec.memoryAt_cycle0_slot_eq_of_prefix slots A _ _ s
         fun j hj => hOther _ _ j (fun he => by rw [he] at hj; exact Nat.lt_irrefl _ hj))
   constructor
@@ -745,20 +749,18 @@ theorem prefixAssign_stable (slots : Nat) (A : Kernel.Agent interface)
       prefixAssign spec slots A v m j = prefixAssign spec slots A v k j := by
   intro k m
   induction m with
-  | zero => intro j hj hkm; omega
+  | zero => intro j hj hkm; exact absurd (Nat.lt_of_lt_of_le hj hkm) (Nat.not_lt_zero _)
   | succ m ih =>
     intro j hj hkm
     by_cases hEq : k = m + 1
     · rw [hEq]
-    · have hLe : k ≤ m := by omega
+    · have hLe : k ≤ m := Nat.le_of_lt_succ (Nat.lt_of_le_of_ne hkm hEq)
       have hStep : prefixAssign spec slots A v (m + 1) j = prefixAssign spec slots A v m j := by
         simp only [prefixAssign]
         by_cases hm : m < slots + 1
         · rw [dite_eq_left hm]
-          have hNe : j ≠ ⟨m, hm⟩ := fun hjm => by
-            have hV := congrArg Fin.val hjm
-            dsimp only at hV
-            omega
+          have hNe : j ≠ ⟨m, hm⟩ := fun hjm =>
+            Nat.ne_of_lt (Nat.lt_of_lt_of_le hj hLe) (congrArg Fin.val hjm)
           exact ite_eq_right hNe
         · rw [dite_eq_right hm]
       exact hStep.trans (ih j hj hLe)
@@ -835,7 +837,7 @@ theorem memoryWithin_classStreamSum_lt (slots bits : Nat) (hSmall : bits < slots
     rw [hStab]
     simp only [prefixAssign]
     rw [dite_eq_left hk]
-    simp [s]
+    exact ite_eq_left rfl
   have hVAt := hBuildAt v
   have hWAt := hBuildAt w
   have hA0Eq : spec.slotCode slots B (build v) 0 s = spec.slotCode slots B (build w) 0 s := by
@@ -880,8 +882,8 @@ def code1 {interface : Interface} {length N : Nat}
     (spec : SlotCodeSpec interface length N) : Fin N :=
   ⟨1, Nat.lt_of_lt_of_le Nat.one_lt_two spec.nGeTwo⟩
 
-theorem code0_ne_code1 : spec.code0 ≠ spec.code1 := by
-  intro h; have hv := congrArg Fin.val h; dsimp only [code0, code1] at hv; omega
+theorem code0_ne_code1 : spec.code0 ≠ spec.code1 :=
+  fun h => Nat.zero_ne_one (congrArg Fin.val h)
 
 theorem worldStreamSum_from_slot1_eq (slots : Nat) (assignment : Fin (slots + 1) → Fin N)
     (A : Kernel.Agent interface) :
@@ -892,9 +894,7 @@ theorem worldStreamSum_from_slot1_eq (slots : Nat) (assignment : Fin (slots + 1)
         worldStreamSum (campaign spec.worldClass length slots assignment)
           (campaignStart spec.worldClass length slots assignment) spec.pay A (length + 1)
           (2 * (slots + 1) * (length + 1)) := by
-  have hLe : length + 1 ≤ 2 * (slots + 1) * (length + 1) := by
-    have h2 : 1 ≤ 2 * (slots + 1) := by omega
-    simpa only [Nat.one_mul] using Nat.mul_le_mul_right (length + 1) h2
+  have hLe : length + 1 ≤ 2 * (slots + 1) * (length + 1) := succ_le_two_mul_mul length slots
   have hSplit : 2 * (slots + 1) * (length + 1) =
       (length + 1) + (2 * (slots + 1) * (length + 1) - (length + 1)) :=
     (Nat.add_sub_cancel' hLe).symm
@@ -910,10 +910,14 @@ theorem worldStreamSum_from_slot1_eq (slots : Nat) (assignment : Fin (slots + 1)
     intro x hx
     obtain ⟨t, ht, rfl⟩ := List.mem_map.mp hx
     have h0 := spec.campaign_slot_pay_lt slots assignment A 0 0 t (List.mem_range.mp ht)
-    simpa [campaignTime] using h0
+    have hT00 : campaignTime length slots 0 0 + t = t := by
+      unfold campaignTime; rw [Nat.zero_mul, Fin.val_zero, Nat.add_zero, Nat.zero_mul, Nat.zero_add]
+    rw [hT00] at h0; exact h0
   rw [hPrefix0, zero_add]
   have hEnd := spec.campaign_slot_pay_end slots assignment A 0 0
-  simpa [campaignTime] using hEnd
+  have hT00L : campaignTime length slots 0 0 + length = length := by
+    unfold campaignTime; rw [Nat.zero_mul, Fin.val_zero, Nat.add_zero, Nat.zero_mul, Nat.zero_add]
+  rw [hT00L] at hEnd; exact hEnd
 
 theorem classStreamSum_all_from_slot1_eq (slots : Nat) (A : Kernel.Agent interface) :
     classStreamSum (campaignClass spec.worldClass length slots) (allAssignments N slots)
@@ -956,15 +960,10 @@ theorem classStreamSum_all_from_slot1_eq (slots : Nat) (A : Kernel.Agent interfa
     have hCode0 : ∀ f : Fin (slots + 1) → Fin N, spec.slotCode slots A f 0 0 = c0 := by
       intro f
       rw [spec.slotCode_eq_ref]
-      simp [campaignTime, memoryAt, loop, c0]
-    have hCardRest : Fintype.card ({j : Fin (slots + 1) // j ≠ 0} → Fin N) = N ^ slots := by
-      rw [Fintype.card_fun, Fintype.card_fin, Fintype.card_subtype_compl, Fintype.card_fin]
-      have hOne : Fintype.card {j : Fin (slots + 1) // j = 0} = 1 := Fintype.card_unique
-      rw [hOne]; simp
-    rw [Fintype.sum_equiv (slotSplitEquiv N slots 0) _
-      (fun p => if spec.slotHit slots A ((slotSplitEquiv N slots 0).symm p) 0 0
-        then (1 : ℚ) else 0)
-      (fun f => by simp), Fintype.sum_prod_type_right]
+      have hT0 : campaignTime length slots 0 0 = 0 := by
+        unfold campaignTime; rw [Nat.zero_mul, Fin.val_zero, Nat.add_zero, Nat.zero_mul]
+      rw [hT0]; rfl
+    rw [sum_assign_split N slots 0]
     have hInner : ∀ rest : {j : Fin (slots + 1) // j ≠ 0} → Fin N,
         (∑ x : Fin N,
           if spec.slotHit slots A ((slotSplitEquiv N slots 0).symm (x, rest)) 0 0
@@ -976,16 +975,11 @@ theorem classStreamSum_all_from_slot1_eq (slots : Nat) (A : Kernel.Agent interfa
             if decide (c0 = x) then (1 : ℚ) else 0 := by
         intro x
         unfold slotHit
-        rw [hCode0]
-        have hS : (slotSplitEquiv N slots 0).symm (x, rest) 0 = x := by simp [slotSplitEquiv]
-        rw [hS]
+        rw [hCode0, slotSplitEquiv_symm_self]
       rw [Finset.sum_congr rfl fun x _ => hTerm x]
       exact sum_fin_indicator_eq_one c0
-    rw [Finset.sum_congr rfl fun rest _ => hInner rest, Finset.sum_const, Finset.card_univ,
-      hCardRest, nsmul_eq_mul, mul_one]
-    norm_cast
-  rw [hSumSplit, hSlot0]
-  ring
+    rw [Finset.sum_congr rfl fun rest _ => hInner rest, sum_rest_const N slots 0, one_mul]
+  rw [hSumSplit, hSlot0, add_sub_cancel_left]
 
 theorem experienceFree_classStreamSum_eq (slots : Nat) (rival : Kernel.Agent interface)
     (hFree : ExperienceFree rival) :
@@ -1000,21 +994,13 @@ theorem experienceFree_classStreamSum_eq (slots : Nat) (rival : Kernel.Agent int
     apply spec.slotCode_eq_of_mem_eq slots rival f f0 c s
     rw [experienceFree_memoryAt law, experienceFree_memoryAt law]
   rw [spec.classStreamSum_all_eq_sum]
-  have hCardRest : ∀ s : Fin (slots + 1),
-      Fintype.card ({j : Fin (slots + 1) // j ≠ s} → Fin N) = N ^ slots := fun s => by
-    rw [Fintype.card_fun, Fintype.card_fin, Fintype.card_subtype_compl, Fintype.card_fin]
-    have hOne : Fintype.card {j : Fin (slots + 1) // j = s} = 1 := Fintype.card_unique
-    rw [hOne]; simp
   have hPerSlot : ∀ s : Fin (slots + 1),
       (∑ f : Fin (slots + 1) → Fin N,
         ((if spec.slotHit slots rival f 0 s then (1 : ℚ) else 0) +
           (if spec.slotHit slots rival f 1 s then (1 : ℚ) else 0))) =
         2 * ((N : ℚ) ^ slots) := by
     intro s
-    rw [Fintype.sum_equiv (slotSplitEquiv N slots s) _ (fun p =>
-      (if spec.slotHit slots rival ((slotSplitEquiv N slots s).symm p) 0 s then (1 : ℚ) else 0) +
-        (if spec.slotHit slots rival ((slotSplitEquiv N slots s).symm p) 1 s then (1 : ℚ) else 0))
-      (fun f => by simp), Fintype.sum_prod_type_right]
+    rw [sum_assign_split N slots s]
     have hInner : ∀ rest : {j : Fin (slots + 1) // j ≠ s} → Fin N,
         (∑ x : Fin N,
           ((if spec.slotHit slots rival ((slotSplitEquiv N slots s).symm (x, rest)) 0 s
@@ -1031,18 +1017,44 @@ theorem experienceFree_classStreamSum_eq (slots : Nat) (rival : Kernel.Agent int
               (if decide (spec.slotCode slots rival f0 1 s = x) then (1 : ℚ) else 0) := by
         intro x
         unfold slotHit
-        rw [hCodeConst _ 0 s, hCodeConst _ 1 s]
-        have hS : (slotSplitEquiv N slots s).symm (x, rest) s = x := by simp [slotSplitEquiv]
-        rw [hS]
+        rw [hCodeConst _ 0 s, hCodeConst _ 1 s, slotSplitEquiv_symm_self]
       rw [Finset.sum_congr rfl fun x _ => hTerm x, Finset.sum_add_distrib,
-        sum_fin_indicator_eq_one _, sum_fin_indicator_eq_one _]
-      norm_num
-    rw [Finset.sum_congr rfl fun rest _ => hInner rest, Finset.sum_const, Finset.card_univ,
-      hCardRest s, nsmul_eq_mul, mul_comm]
-    norm_cast
+        sum_fin_indicator_eq_one _, sum_fin_indicator_eq_one _, one_add_one_eq_two]
+    rw [Finset.sum_congr rfl fun rest _ => hInner rest, sum_rest_const N slots s]
   rw [Finset.sum_congr rfl fun s _ => hPerSlot s, Finset.sum_const, Finset.card_univ,
-    Fintype.card_fin, nsmul_eq_mul]
-  ring
+    Fintype.card_fin, nsmul_eq_mul, mul_left_comm, ← mul_assoc]
+
+private theorem freezes_mem_eq_of_cut (slots : Nat) (rival : Kernel.Agent interface)
+    (f g : Fin (slots + 1) → Fin N) (adv : rival.Memory → rival.Memory)
+    (hLawG : ∀ (later : Nat) (p : Percept interface),
+      (rival.act (advanced adv (memoryAt (campaign spec.worldClass length slots g) rival
+          (campaignStart spec.worldClass length slots g) (length + 1)) later) p).2 =
+        adv (advanced adv (memoryAt (campaign spec.worldClass length slots g) rival
+          (campaignStart spec.worldClass length slots g) (length + 1)) later))
+    (hCut : memoryAt (campaign spec.worldClass length slots f) rival
+        (campaignStart spec.worldClass length slots f) (length + 1) =
+      memoryAt (campaign spec.worldClass length slots g) rival
+        (campaignStart spec.worldClass length slots g) (length + 1))
+    (t : Nat) (ht : length + 1 ≤ t) :
+    memoryAt (campaign spec.worldClass length slots f) rival
+        (campaignStart spec.worldClass length slots f) t =
+      memoryAt (campaign spec.worldClass length slots g) rival
+        (campaignStart spec.worldClass length slots g) t := by
+  have hSplit : t = (length + 1) + (t - (length + 1)) := (Nat.add_sub_cancel' ht).symm
+  have hLawF : ∀ (later : Nat) (p : Percept interface),
+      (rival.act (advanced adv (memoryAt (campaign spec.worldClass length slots f) rival
+          (campaignStart spec.worldClass length slots f) (length + 1)) later) p).2 =
+        adv (advanced adv (memoryAt (campaign spec.worldClass length slots f) rival
+          (campaignStart spec.worldClass length slots f) (length + 1)) later) := by
+    rw [hCut]; exact hLawG
+  have h1 := (memoryAt_add (campaign spec.worldClass length slots f) rival
+    (campaignStart spec.worldClass length slots f) (length + 1) (t - (length + 1))).trans
+    (FreezesFrom.memoryAt_eq hLawF _ _ (t - (length + 1)))
+  have h2 := (memoryAt_add (campaign spec.worldClass length slots g) rival
+    (campaignStart spec.worldClass length slots g) (length + 1) (t - (length + 1))).trans
+    (FreezesFrom.memoryAt_eq hLawG _ _ (t - (length + 1)))
+  rw [hSplit]
+  exact h1.trans ((congrArg (fun m => advanced adv m (t - (length + 1))) hCut).trans h2.symm)
 
 theorem freezes_after_slot0_classStreamSum_le (slots : Nat) (rival : Kernel.Agent interface)
     (hFroz : FreezesOnClass (campaignClass spec.worldClass length slots) rival (length + 1)) :
@@ -1058,11 +1070,9 @@ theorem freezes_after_slot0_classStreamSum_le (slots : Nat) (rival : Kernel.Agen
   have hMem1Eq : ∀ f : Fin (slots + 1) → Fin N,
       memoryAt (campaign spec.worldClass length slots f) rival
           (campaignStart spec.worldClass length slots f) (length + 1) =
-        visitEnd rival spec.worldClass rival.initial (f 0) length := by
-    intro f
-    have hRet := congrArg Prod.snd (campaign_return (family := spec.worldClass) (assignment := f)
+        visitEnd rival spec.worldClass rival.initial (f 0) length := fun f =>
+    congrArg Prod.snd (campaign_return (family := spec.worldClass) (assignment := f)
       (length := length) rival 0 rival.initial)
-    exact hRet
   have hMemCut : ∀ f : Fin (slots + 1) → Fin N,
       memoryAt (campaign spec.worldClass length slots f) rival
           (campaignStart spec.worldClass length slots f) (length + 1) =
@@ -1082,50 +1092,6 @@ theorem freezes_after_slot0_classStreamSum_le (slots : Nat) (rival : Kernel.Agen
       have hNe2 : c0 ≠ spec.nextFinN c0 := (spec.nextFinN_ne c0).symm
       change decide (c0 = f 0) = decide (c0 = spec.nextFinN c0)
       rw [decide_eq_false hNe1, decide_eq_false hNe2]
-  have hMemGe : ∀ (f : Fin (slots + 1) → Fin N) (t : Nat), length + 1 ≤ t →
-      memoryAt (campaign spec.worldClass length slots f) rival
-          (campaignStart spec.worldClass length slots f) t =
-        if f 0 = c0 then
-          memoryAt (campaign spec.worldClass length slots fHit) rival
-            (campaignStart spec.worldClass length slots fHit) t
-        else
-          memoryAt (campaign spec.worldClass length slots fMiss) rival
-            (campaignStart spec.worldClass length slots fMiss) t := by
-    intro f t ht
-    have hSplit : t = (length + 1) + (t - (length + 1)) := (Nat.add_sub_cancel' ht).symm
-    by_cases hEq : f 0 = c0
-    · rw [ite_eq_left hEq]
-      have hCut := (hMemCut f).trans (ite_eq_left hEq)
-      have hLawF : ∀ (later : Nat) (p : Percept interface),
-          (rival.act (advanced advH (memoryAt (campaign spec.worldClass length slots f) rival
-              (campaignStart spec.worldClass length slots f) (length + 1)) later) p).2 =
-            advH (advanced advH (memoryAt (campaign spec.worldClass length slots f) rival
-              (campaignStart spec.worldClass length slots f) (length + 1)) later) := by
-        rw [hCut]; exact lawH
-      have h1 := (memoryAt_add (campaign spec.worldClass length slots f) rival
-        (campaignStart spec.worldClass length slots f) (length + 1) (t - (length + 1))).trans
-        (FreezesFrom.memoryAt_eq hLawF _ _ (t - (length + 1)))
-      have h2 := (memoryAt_add (campaign spec.worldClass length slots fHit) rival
-        (campaignStart spec.worldClass length slots fHit) (length + 1) (t - (length + 1))).trans
-        (FreezesFrom.memoryAt_eq lawH _ _ (t - (length + 1)))
-      rw [hSplit]
-      exact h1.trans ((congrArg (fun m => advanced advH m (t - (length + 1))) hCut).trans h2.symm)
-    · rw [ite_eq_right hEq]
-      have hCut := (hMemCut f).trans (ite_eq_right hEq)
-      have hLawF : ∀ (later : Nat) (p : Percept interface),
-          (rival.act (advanced advM (memoryAt (campaign spec.worldClass length slots f) rival
-              (campaignStart spec.worldClass length slots f) (length + 1)) later) p).2 =
-            advM (advanced advM (memoryAt (campaign spec.worldClass length slots f) rival
-              (campaignStart spec.worldClass length slots f) (length + 1)) later) := by
-        rw [hCut]; exact lawM
-      have h1 := (memoryAt_add (campaign spec.worldClass length slots f) rival
-        (campaignStart spec.worldClass length slots f) (length + 1) (t - (length + 1))).trans
-        (FreezesFrom.memoryAt_eq hLawF _ _ (t - (length + 1)))
-      have h2 := (memoryAt_add (campaign spec.worldClass length slots fMiss) rival
-        (campaignStart spec.worldClass length slots fMiss) (length + 1) (t - (length + 1))).trans
-        (FreezesFrom.memoryAt_eq lawM _ _ (t - (length + 1)))
-      rw [hSplit]
-      exact h1.trans ((congrArg (fun m => advanced advM m (t - (length + 1))) hCut).trans h2.symm)
   have hCodeLater : ∀ (f : Fin (slots + 1) → Fin N) (c : Nat) (s : Fin (slots + 1)),
       (c ≠ 0 ∨ s ≠ 0) →
       spec.slotCode slots rival f c s =
@@ -1136,37 +1102,37 @@ theorem freezes_after_slot0_classStreamSum_le (slots : Nat) (rival : Kernel.Agen
       unfold campaignTime
       have hP : 1 ≤ c * (slots + 1) + s.val := by
         rcases hPos with hc | hs
-        · have h1 : 1 * (slots + 1) ≤ c * (slots + 1) :=
-            Nat.mul_le_mul_right _ (Nat.pos_of_ne_zero hc)
-          omega
-        · have h1 : s.val ≠ 0 := fun hv => hs (Fin.ext hv)
-          omega
-      simpa only [Nat.one_mul] using Nat.mul_le_mul_right (length + 1) hP
+        · have h1 := Nat.mul_le_mul_right (slots + 1) (Nat.pos_of_ne_zero hc)
+          rw [Nat.one_mul] at h1
+          exact Nat.le_trans (Nat.succ_le_succ (Nat.zero_le slots))
+            (Nat.le_trans h1 (Nat.le_add_right _ _))
+        · exact Nat.le_trans (Nat.pos_of_ne_zero (fun hv => hs (Fin.ext hv)))
+            (Nat.le_add_left _ _)
+      have hM := Nat.mul_le_mul_right (length + 1) hP
+      rwa [Nat.one_mul] at hM
     by_cases hEq : f 0 = c0
     · rw [ite_eq_left hEq]
       exact spec.slotCode_eq_of_mem_eq slots rival f fHit c s
-        ((hMemGe f _ hGe).trans (ite_eq_left hEq))
+        (spec.freezes_mem_eq_of_cut slots rival f fHit advH lawH
+          ((hMemCut f).trans (ite_eq_left hEq)) _ hGe)
     · rw [ite_eq_right hEq]
       exact spec.slotCode_eq_of_mem_eq slots rival f fMiss c s
-        ((hMemGe f _ hGe).trans (ite_eq_right hEq))
+        (spec.freezes_mem_eq_of_cut slots rival f fMiss advM lawM
+          ((hMemCut f).trans (ite_eq_right hEq)) _ hGe)
   have hCode00 : ∀ f : Fin (slots + 1) → Fin N, spec.slotCode slots rival f 0 0 = c0 := by
-    intro f; rw [spec.slotCode_eq_ref]; simp [campaignTime, memoryAt, loop, c0]
+    intro f
+    rw [spec.slotCode_eq_ref]
+    have hT0 : campaignTime length slots 0 0 = 0 := by
+      unfold campaignTime; rw [Nat.zero_mul, Fin.val_zero, Nat.add_zero, Nat.zero_mul]
+    rw [hT0]; rfl
   rw [spec.classStreamSum_all_eq_sum]
-  have hCardRest : ∀ s : Fin (slots + 1),
-      Fintype.card ({j : Fin (slots + 1) // j ≠ s} → Fin N) = N ^ slots := fun s => by
-    rw [Fintype.card_fun, Fintype.card_fin, Fintype.card_subtype_compl, Fintype.card_fin]
-    have hOne : Fintype.card {j : Fin (slots + 1) // j = s} = 1 := Fintype.card_unique
-    rw [hOne]; simp
   have hPerSlot : ∀ s : Fin (slots + 1),
       (∑ f : Fin (slots + 1) → Fin N,
         ((if spec.slotHit slots rival f 0 s then (1 : ℚ) else 0) +
           (if spec.slotHit slots rival f 1 s then (1 : ℚ) else 0))) ≤
         (if s = 0 then (3 : ℚ) else 2) * ((N : ℚ) ^ slots) := by
     intro s
-    rw [Fintype.sum_equiv (slotSplitEquiv N slots s) _ (fun p =>
-      (if spec.slotHit slots rival ((slotSplitEquiv N slots s).symm p) 0 s then (1 : ℚ) else 0) +
-        (if spec.slotHit slots rival ((slotSplitEquiv N slots s).symm p) 1 s then (1 : ℚ) else 0))
-      (fun f => by simp), Fintype.sum_prod_type_right]
+    rw [sum_assign_split N slots s]
     have hInner : ∀ rest : {j : Fin (slots + 1) // j ≠ s} → Fin N,
         (∑ x : Fin N,
           ((if spec.slotHit slots rival ((slotSplitEquiv N slots s).symm (x, rest)) 0 s
@@ -1189,30 +1155,21 @@ theorem freezes_after_slot0_classStreamSum_le (slots : Nat) (rival : Kernel.Agen
                   (if decide (cM = x) then (1 : ℚ) else 0)) := by
           intro x
           unfold slotHit
-          rw [hCode00, hCodeLater _ 1 0 (Or.inl Nat.one_ne_zero)]
-          have hS : (slotSplitEquiv N slots 0).symm (x, rest) 0 = x := by simp [slotSplitEquiv]
-          rw [hS]
+          rw [hCode00, hCodeLater _ 1 0 (Or.inl Nat.one_ne_zero), slotSplitEquiv_symm_self]
           by_cases hx : x = c0
-          · rw [hx, ite_eq_left rfl, decide_eq_true rfl]
-            simp only [↓reduceIte]
-            have hInd : (if decide (spec.slotCode slots rival fHit 1 0 = c0)
-                then (1 : ℚ) else 0) ≤ 1 := by split_ifs <;> norm_num
-            have hNN : (0 : ℚ) ≤ if decide (cM = c0) then 1 else 0 := by
-              split_ifs <;> norm_num
-            linarith
-          · rw [ite_eq_right hx]
-            have hNe : c0 ≠ x := fun h => hx h.symm
-            rw [decide_eq_false hNe]
-            simp only [Bool.false_eq_true, ↓reduceIte, zero_add]
-            exact le_rfl
+          · rw [hx, ite_eq_left rfl, decide_eq_true rfl, ite_eq_left rfl]
+            exact add_le_add le_rfl
+              ((ite_one_zero_le_one _).trans (le_add_of_nonneg_right (ite_one_zero_nonneg _)))
+          · rw [ite_eq_right hx, decide_eq_false (Ne.symm hx), ite_eq_right Bool.false_ne_true,
+              zero_add, zero_add]
         have hSum := Finset.sum_le_sum fun x (_ : x ∈ Finset.univ) => hTerm x
         have hRhs : (∑ x : Fin N,
             ((if decide (c0 = x) then (1 : ℚ) else 0) +
               ((if decide (c0 = x) then (1 : ℚ) else 0) +
                 (if decide (cM = x) then (1 : ℚ) else 0)))) = 3 := by
           rw [Finset.sum_add_distrib, Finset.sum_add_distrib,
-            sum_fin_indicator_eq_one c0, sum_fin_indicator_eq_one cM]
-          norm_num
+            sum_fin_indicator_eq_one c0, sum_fin_indicator_eq_one cM,
+            one_add_one_eq_two, rat_one_add_two]
         exact hSum.trans (le_of_eq hRhs)
       · rw [ite_eq_right hs]
         have h0Ne : (0 : Fin (slots + 1)) ≠ s := fun h => hs h.symm
@@ -1232,17 +1189,13 @@ theorem freezes_after_slot0_classStreamSum_le (slots : Nat) (rival : Kernel.Agen
                 (if decide (k1 = x) then (1 : ℚ) else 0) := by
           intro x
           unfold slotHit
-          rw [hCodeLater _ 0 s (Or.inr hs), hCodeLater _ 1 s (Or.inl Nat.one_ne_zero)]
-          have hS : (slotSplitEquiv N slots s).symm (x, rest) s = x := by simp [slotSplitEquiv]
-          have h0 : (slotSplitEquiv N slots s).symm (x, rest) 0 = r0 := by
-            simp [slotSplitEquiv, h0Ne, r0]
-          rw [hS, h0]
+          rw [hCodeLater _ 0 s (Or.inr hs), hCodeLater _ 1 s (Or.inl Nat.one_ne_zero),
+            slotSplitEquiv_symm_self, slotSplitEquiv_symm_ne N slots s x rest h0Ne]
         rw [Finset.sum_congr rfl fun x _ => hTerm x, Finset.sum_add_distrib,
-          sum_fin_indicator_eq_one k0, sum_fin_indicator_eq_one k1]
-        norm_num
+          sum_fin_indicator_eq_one k0, sum_fin_indicator_eq_one k1, one_add_one_eq_two]
     have hOuter := Finset.sum_le_sum fun rest (_ : rest ∈ Finset.univ) => hInner rest
-    rw [Finset.sum_const, Finset.card_univ, hCardRest s, nsmul_eq_mul, mul_comm] at hOuter
-    exact_mod_cast hOuter
+    rw [sum_rest_const N slots s] at hOuter
+    exact hOuter
   have hAll := Finset.sum_le_sum fun s (_ : s ∈ Finset.univ) => hPerSlot s
   rw [← Finset.sum_mul] at hAll
   have hSumCoeff : (∑ s : Fin (slots + 1), if s = 0 then (3 : ℚ) else 2) =
@@ -1254,7 +1207,9 @@ theorem freezes_after_slot0_classStreamSum_le (slots : Nat) (rival : Kernel.Agen
       rw [Finset.sum_congr rfl fun s hs => ite_eq_right (Finset.mem_erase.mp hs).1,
         Finset.sum_const, Finset.card_erase_of_mem (Finset.mem_univ _), Finset.card_univ,
         Fintype.card_fin, Nat.add_sub_cancel, nsmul_eq_mul, mul_comm]
-    rw [hRest, Nat.cast_add, Nat.cast_one]; ring
+    rw [hRest, Nat.cast_add, Nat.cast_one, mul_add, mul_one, add_assoc, add_comm (3 : ℚ)]
+    congr 1
+    rw [add_comm (2 : ℚ) 1, rat_one_add_two]
   rw [hSumCoeff] at hAll
   exact hAll
 
@@ -1265,8 +1220,9 @@ theorem freezes_after_slot0_classStreamSum_from_slot1_le (slots : Nat)
         spec.pay rival (length + 1) (2 * (slots + 1) * (length + 1)) ≤
       2 * ((slots + 1 : Nat) : ℚ) * ((N : ℚ) ^ slots) := by
   rw [spec.classStreamSum_all_from_slot1_eq slots rival]
-  have hLe := spec.freezes_after_slot0_classStreamSum_le slots rival hFroz
-  linarith
+  have hLe := sub_le_sub_right (spec.freezes_after_slot0_classStreamSum_le slots rival hFroz)
+    ((N : ℚ) ^ slots)
+  rwa [add_mul, one_mul, add_sub_cancel_right] at hLe
 
 theorem experienceFree_classStreamSum_from_slot1_eq (slots : Nat)
     (rival : Kernel.Agent interface) (hFree : ExperienceFree rival) :
@@ -1274,8 +1230,7 @@ theorem experienceFree_classStreamSum_from_slot1_eq (slots : Nat)
         spec.pay rival (length + 1) (2 * (slots + 1) * (length + 1)) =
       (2 * ((slots + 1 : Nat) : ℚ) - 1) * ((N : ℚ) ^ slots) := by
   rw [spec.classStreamSum_all_from_slot1_eq slots rival,
-    spec.experienceFree_classStreamSum_eq slots rival hFree]
-  ring
+    spec.experienceFree_classStreamSum_eq slots rival hFree, sub_mul, one_mul]
 
 
 end AcornVerif.V2.AgentV2CapacityMemory.SlotCodeSpec

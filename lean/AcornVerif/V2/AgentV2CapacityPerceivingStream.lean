@@ -34,8 +34,71 @@ def ratToReward32 (r : Rat) : Binary32 :=
   else if r == -(1 / 128 : Rat) then b32_negInv128
   else Binary32.zero
 
+private theorem rat_pos_30 : (0 : Rat) < 30 := by decide
+private theorem rat_pos_1 : (0 : Rat) < 1 := by decide
+private theorem rat_pos_16 : (0 : Rat) < 16 := by decide
+private theorem rat_pos_inv128 : (0 : Rat) < 1 / 128 :=
+  div_pos zero_lt_one (by decide : (0 : Rat) < 128)
+private theorem rat_pos_inv16 : (0 : Rat) < 1 / 16 :=
+  div_pos zero_lt_one (by decide : (0 : Rat) < 16)
+private theorem rat_not_pos_zero : ¬ (0 : Rat) < 0 := lt_irrefl 0
+private theorem rat_not_pos_neg30 : ¬ (0 : Rat) < -30 := by decide
+private theorem rat_not_pos_neg16 : ¬ (0 : Rat) < -16 := by decide
+private theorem rat_not_pos_neg1 : ¬ (0 : Rat) < -1 := by decide
+private theorem rat_not_pos_negInv128 : ¬ (0 : Rat) < -(1 / 128) :=
+  not_lt_of_ge (neg_nonpos.mpr (le_of_lt rat_pos_inv128))
+
+private theorem rat_inv128_ne_int (n : Int) : (1 / 128 : Rat) ≠ (n : Rat) := by
+  intro h
+  have h2 : (1 : Rat) = (n : Rat) * 128 := by
+    have := congrArg (· * (128 : Rat)) h
+    rw [one_div_mul_cancel (by decide : (128 : Rat) ≠ 0)] at this
+    exact this
+  rw [← Int.cast_ofNat 128, ← Int.cast_mul, ← Int.cast_one] at h2
+  have h3 : (1 : Int) = n * 128 := Int.cast_injective h2
+  have hMod := congrArg (· % 128) h3
+  rw [Int.mul_emod_left] at hMod
+  exact absurd hMod (by decide)
+
+private theorem rat_negInv128_ne_int (n : Int) : -(1 / 128 : Rat) ≠ (n : Rat) := fun h =>
+  rat_inv128_ne_int (-n) (by rw [Int.cast_neg, ← h, neg_neg])
+
+private theorem rat_inv128_ne_neg : (1 / 128 : Rat) ≠ -(1 / 128 : Rat) := fun h =>
+  ne_of_gt rat_pos_inv128 (eq_zero_of_neg_eq h.symm)
+
+private theorem rat_double_inv {a b : Nat} (ha : (a : Rat) ≠ 0) (hb : (b : Rat) ≠ 0)
+    (heq : 2 * b = a) : (1 : Rat) / a + 1 / a = 1 / b := by
+  rw [← add_div, div_eq_div_iff ha hb, one_mul, ← heq, Nat.cast_mul, Nat.cast_ofNat,
+    one_add_one_eq_two]
+
+private theorem rat_eight_inv128 :
+    ((((1 / 128 : Rat) + 1 / 128) + (1 / 128 + 1 / 128)) +
+     (((1 / 128 : Rat) + 1 / 128) + (1 / 128 + 1 / 128))) = 1 / 16 := by
+  have h1 : (1 : Rat) / 128 + 1 / 128 = 1 / 64 :=
+    rat_double_inv (a := 128) (b := 64) (by decide) (by decide) rfl
+  have h2 : (1 : Rat) / 64 + 1 / 64 = 1 / 32 :=
+    rat_double_inv (a := 64) (b := 32) (by decide) (by decide) rfl
+  have h3 : (1 : Rat) / 32 + 1 / 32 = 1 / 16 :=
+    rat_double_inv (a := 32) (b := 16) (by decide) (by decide) rfl
+  rw [h1, h2, h3]
+
+private theorem beq_false_iff {α : Type} [DecidableEq α] {a b : α} (h : a ≠ b) :
+    (a == b) = false := beq_eq_false_iff_ne.mpr h
+
+private theorem rat_inv128_ne (r : Rat) (n : Int) (hr : r = (n : Rat)) : (1 / 128 : Rat) ≠ r :=
+  hr ▸ rat_inv128_ne_int n
+
+private theorem rat_negInv128_ne (r : Rat) (n : Int) (hr : r = (n : Rat)) :
+    -(1 / 128 : Rat) ≠ r := hr ▸ rat_negInv128_ne_int n
+
 theorem ratToReward32_zero : ratToReward32 0 = Binary32.zero := by
-  simp only [ratToReward32, beq_iff_eq]; norm_num
+  unfold ratToReward32
+  rw [beq_false_iff (by decide : (0 : Rat) ≠ 30), beq_false_iff (by decide : (0 : Rat) ≠ -30),
+    beq_false_iff (by decide : (0 : Rat) ≠ 16), beq_false_iff (by decide : (0 : Rat) ≠ -16),
+    beq_false_iff (by decide : (0 : Rat) ≠ 1), beq_false_iff (by decide : (0 : Rat) ≠ -1),
+    beq_false_iff (Ne.symm (rat_inv128_ne 0 0 rfl)),
+    beq_false_iff (Ne.symm (rat_negInv128_ne 0 0 rfl))]
+  rfl
 theorem ratToReward32_30 : ratToReward32 30 = b32_30 := by decide
 theorem ratToReward32_neg30 : ratToReward32 (-30) = b32_neg30 := by decide
 theorem ratToReward32_16 : ratToReward32 16 = b32_16 := by decide
@@ -43,9 +106,22 @@ theorem ratToReward32_neg16 : ratToReward32 (-16) = b32_neg16 := by decide
 theorem ratToReward32_one : ratToReward32 1 = Binary32.one := by decide
 theorem ratToReward32_negOne : ratToReward32 (-1) = Binary32.one.negate := by decide
 theorem ratToReward32_inv128 : ratToReward32 (1 / 128) = b32_inv128 := by
-  simp only [ratToReward32, beq_iff_eq]; norm_num
+  unfold ratToReward32
+  rw [beq_false_iff (rat_inv128_ne 30 30 rfl), beq_false_iff (rat_inv128_ne (-30) (-30) rfl),
+    beq_false_iff (rat_inv128_ne 16 16 rfl), beq_false_iff (rat_inv128_ne (-16) (-16) rfl),
+    beq_false_iff (rat_inv128_ne 1 1 rfl), beq_false_iff (rat_inv128_ne (-1) (-1) rfl),
+    beq_self_eq_true]
+  rfl
 theorem ratToReward32_negInv128 : ratToReward32 (-(1 / 128)) = b32_negInv128 := by
-  simp only [ratToReward32, beq_iff_eq]; norm_num
+  unfold ratToReward32
+  rw [beq_false_iff (rat_negInv128_ne 30 30 rfl),
+    beq_false_iff (rat_negInv128_ne (-30) (-30) rfl),
+    beq_false_iff (rat_negInv128_ne 16 16 rfl),
+    beq_false_iff (rat_negInv128_ne (-16) (-16) rfl),
+    beq_false_iff (rat_negInv128_ne 1 1 rfl),
+    beq_false_iff (rat_negInv128_ne (-1) (-1) rfl),
+    beq_false_iff rat_inv128_ne_neg.symm, beq_self_eq_true]
+  rfl
 
 abbrev WireStreamObs (w : WireInterface) : Type :=
   StructuredObs w.iface.maxTokens w.iface.maxScalars × ActionMask w.iface.maxActions
@@ -95,28 +171,36 @@ theorem keepsNothing_memory_eq {Obs Act : Type}
       rw [keepsNothing_memory_eq M₁ M₂ B hK t]
       exact hK _ _ _
 
+private abbrev f0 : Fin 2 := ⟨0, Nat.zero_lt_two⟩
+private abbrev f1 : Fin 2 := ⟨1, Nat.one_lt_two⟩
+
 theorem fin2_cases (x : Fin 2) : x = ⟨0, by decide⟩ ∨ x = ⟨1, by decide⟩ := by
   rcases x with ⟨v, hv⟩
-  rcases (by omega : v = 0 ∨ v = 1) with rfl | rfl
-  · exact Or.inl rfl
-  · exact Or.inr rfl
+  match v, hv with
+  | 0, _ => exact Or.inl rfl
+  | 1, _ => exact Or.inr rfl
 
 theorem fin2_pair_sum_zero (c : Rat) (x : Fin 2) :
     (if x == (⟨0, by decide⟩ : Fin 2) then c else -c) +
       (if x == (⟨1, by decide⟩ : Fin 2) then c else -c) = 0 := by
-  rcases fin2_cases x with rfl | rfl <;> simp
+  rcases fin2_cases x with rfl | rfl
+  · exact add_neg_cancel c
+  · exact neg_add_cancel c
 
 theorem fin2_other_pair_sum_zero (c : Rat) (x t : Fin 2) :
     (if x == t then c else -c) +
       (if x == otherFin2 t then c else -c) = 0 := by
-  rcases fin2_cases x with rfl | rfl <;> rcases fin2_cases t with rfl | rfl <;>
-    simp [otherFin2]
+  rcases fin2_cases x with rfl | rfl <;> rcases fin2_cases t with rfl | rfl
+  · exact add_neg_cancel c
+  · exact neg_add_cancel c
+  · exact neg_add_cancel c
+  · exact add_neg_cancel c
 
 theorem ite_rat_le_pos (b : Bool) (c : Rat) (hc : 0 ≤ c) :
     (if b then c else -c) ≤ c := by
   cases b
-  · simp only [Bool.false_eq_true, ↓reduceIte]; linarith
-  · simp only [↓reduceIte]; exact le_rfl
+  · exact neg_le_self hc
+  · exact le_rfl
 
 inductive PerceivingStreamState where
   | pAsk
@@ -244,10 +328,39 @@ def perceivingStreamTrial {AgentState : WireInterface → Type}
   WithinBound := StreamMemoryWithin (v2StateBits (AgentConfig.forWire perceivingProbeWireInterface))
   agent := wireFactoryStreamAgent factory perceivingProbeWireInterface rfl 0
 
+private theorem run_succ_fst {Obs Act : Type} (M : Member Obs Act)
+    (B : AcornVerif.Intent.WorldInterface.Agent Obs Act) (t : Nat) :
+    (M.run B (t + 1)).1 =
+      M.step (M.run B t).1
+        (B.act (M.run B t).2 (M.observe (M.run B t).1, M.reward (M.run B t).1)).1 := rfl
+
+private theorem run_succ_snd {Obs Act : Type} (M : Member Obs Act)
+    (B : AcornVerif.Intent.WorldInterface.Agent Obs Act) (t : Nat) :
+    (M.run B (t + 1)).2 =
+      (B.act (M.run B t).2 (M.observe (M.run B t).1, M.reward (M.run B t).1)).2 := rfl
+
+private theorem sum_range8 (f : Nat → Rat) :
+    ((List.range 8).map f).sum =
+      f 0 + (f 1 + (f 2 + (f 3 + (f 4 + (f 5 + (f 6 + (f 7 + 0))))))) := rfl
+
 theorem perceivingStreamMember_rewardMatchesGoal (idx : PerceivingStreamIdx)
     (s : PerceivingStreamState) :
     0 < (perceivingStreamMember idx).reward s ↔ (perceivingStreamMember idx).goal s = true := by
-  cases s <;> simp [perceivingStreamMember]
+  cases s with
+  | pProbeHit _ | pFinalHit => exact ⟨fun _ => rfl, fun _ => rat_pos_30⟩
+  | rsProbeHit1 _ => exact ⟨fun _ => rfl, fun _ => rat_pos_1⟩
+  | rsProbeHit2 => exact ⟨fun _ => rfl, fun _ => rat_pos_16⟩
+  | rsHoldHit2 => exact ⟨fun _ => rfl, fun _ => rat_pos_inv128⟩
+  | pProbeMiss _ | pFinalMiss =>
+    exact ⟨fun h => absurd h rat_not_pos_neg30, fun h => nomatch h⟩
+  | pCue1 | rsProbeMiss2 =>
+    exact ⟨fun h => absurd h rat_not_pos_neg16, fun h => nomatch h⟩
+  | rsProbeMiss1 _ =>
+    exact ⟨fun h => absurd h rat_not_pos_neg1, fun h => nomatch h⟩
+  | rsHoldMiss2 =>
+    exact ⟨fun h => absurd h rat_not_pos_negInv128, fun h => nomatch h⟩
+  | pAsk | pInitCue | pCue0 | pCueAsk | pDone0 | pDone1 | rsAsk0 | rsAsk1 | rsAsk2 =>
+    exact ⟨fun h => absurd h rat_not_pos_zero, fun h => nomatch h⟩
 
 theorem perceivingStream_run_shape_inl (idx : Fin 2 × Bool)
     (B : AcornVerif.Intent.WorldInterface.Agent
@@ -276,34 +389,27 @@ theorem perceivingStream_run_shape_inl (idx : Fin 2 × Bool)
       ((perceivingEmptyObs, ActionMask.all perceivingProbeInterface.maxActions), 0) := by
     rw [h0]; cases hasCue <;> rfl
   have h1 : (M.run B 1).1 = if a0 == t1 then .pProbeHit a0 else .pProbeMiss a0 := by
-    change M.step (M.run B 0).1
-      (B.act B.initial (M.observe (M.run B 0).1, M.reward (M.run B 0).1)).1 = _
-    rw [hObs0, h0]; cases hasCue <;> rfl
+    rw [run_succ_fst, hObs0, h0]; cases hasCue <;> rfl
   have h2 : (M.run B 2).1 = .pCue0 := by
-    change M.step (M.run B 1).1 _ = .pCue0
-    rw [h1]; cases a0 == t1 <;> rfl
+    rw [run_succ_fst, h1]; cases a0 == t1 <;> rfl
   have h3 : (M.run B 3).1 = .pCue1 := by
-    change M.step (M.run B 2).1 _ = .pCue1; rw [h2]; rfl
+    rw [run_succ_fst, h2]; rfl
   have h4 : (M.run B 4).1 = if hasCue then .pCueAsk else .pAsk := by
-    change M.step (M.run B 3).1 _ = _; rw [h3]; rfl
+    rw [run_succ_fst, h3]; rfl
   have hObs4 : (M.observe (M.run B 4).1, M.reward (M.run B 4).1) =
       ((perceivingStreamObsOf hasCue, ActionMask.all perceivingProbeInterface.maxActions), 0) := by
     rw [h4]; cases hasCue <;> rfl
   have h5 : (M.run B 5).1 =
       if hasCue then (if a4 == perceivingGoalAction (t1, hasCue) then .pFinalHit else .pFinalMiss)
       else (if a4 == t1 then .pProbeHit a4 else .pProbeMiss a4) := by
-    change M.step (M.run B 4).1
-      (B.act (M.run B 4).2 (M.observe (M.run B 4).1, M.reward (M.run B 4).1)).1 = _
-    rw [hObs4, h4]; cases hasCue <;> rfl
+    rw [run_succ_fst, hObs4, h4]; cases hasCue <;> rfl
   have h6 : (M.run B 6).1 = if hasCue then .pDone0 else .pCue0 := by
-    change M.step (M.run B 5).1 _ = _
-    rw [h5]
+    rw [run_succ_fst, h5]
     cases hasCue
-    · simp only [Bool.false_eq_true, ↓reduceIte]; cases a4 == t1 <;> rfl
-    · simp only [↓reduceIte]; cases a4 == perceivingGoalAction (t1, true) <;> rfl
+    · rw [ite_eq_right Bool.false_ne_true]; cases a4 == t1 <;> rfl
+    · rw [ite_eq_left rfl]; cases a4 == perceivingGoalAction (t1, true) <;> rfl
   have h7 : (M.run B 7).1 = if hasCue then .pDone1 else .pCue1 := by
-    change M.step (M.run B 6).1 _ = _
-    rw [h6]; cases hasCue <;> rfl
+    rw [run_succ_fst, h6]; cases hasCue <;> rfl
   exact ⟨h0, h1, h2, h3, h4, h5, h6, h7⟩
 
 theorem perceivingStream_run_shape_inr (idx : Fin 2 × Fin 2)
@@ -330,23 +436,17 @@ theorem perceivingStream_run_shape_inr (idx : Fin 2 × Fin 2)
   have h0 : (M.run B 0).1 = .rsAsk0 := rfl
   have h1 : (M.run B 1).1 = if a0 == idx.1 then .rsProbeHit1 a0 else .rsProbeMiss1 a0 := rfl
   have h2 : (M.run B 2).1 = .rsAsk1 := by
-    change M.step (M.run B 1).1 _ = .rsAsk1; rw [h1]; cases a0 == idx.1 <;> rfl
+    rw [run_succ_fst, h1]; cases a0 == idx.1 <;> rfl
   have h3 : (M.run B 3).1 = if a2 == idx.2 then .rsProbeHit2 else .rsProbeMiss2 := by
-    change M.step (M.run B 2).1
-      (B.act (M.run B 2).2 (M.observe (M.run B 2).1, M.reward (M.run B 2).1)).1 = _
-    rw [h2]; rfl
+    rw [run_succ_fst, h2]; rfl
   have h4 : (M.run B 4).1 = .rsAsk2 := by
-    change M.step (M.run B 3).1 _ = .rsAsk2; rw [h3]; cases a2 == idx.2 <;> rfl
+    rw [run_succ_fst, h3]; cases a2 == idx.2 <;> rfl
   have h5 : (M.run B 5).1 = if a4 == idx.2 then .rsHoldHit2 else .rsHoldMiss2 := by
-    change M.step (M.run B 4).1
-      (B.act (M.run B 4).2 (M.observe (M.run B 4).1, M.reward (M.run B 4).1)).1 = _
-    rw [h4]; rfl
+    rw [run_succ_fst, h4]; rfl
   have h6 : (M.run B 6).1 = .rsAsk2 := by
-    change M.step (M.run B 5).1 _ = .rsAsk2; rw [h5]; cases a4 == idx.2 <;> rfl
+    rw [run_succ_fst, h5]; cases a4 == idx.2 <;> rfl
   have h7 : (M.run B 7).1 = if a6 == idx.2 then .rsHoldHit2 else .rsHoldMiss2 := by
-    change M.step (M.run B 6).1
-      (B.act (M.run B 6).2 (M.observe (M.run B 6).1, M.reward (M.run B 6).1)).1 = _
-    rw [h6]; rfl
+    rw [run_succ_fst, h6]; rfl
   exact ⟨h0, h1, h2, h3, h4, h5, h6, h7⟩
 
 theorem perceivingStream_earned_inl (idx : Fin 2 × Bool)
@@ -363,9 +463,7 @@ theorem perceivingStream_earned_inl (idx : Fin 2 × Bool)
         (if idx.2 then (0 : Rat) else -16) := by
   intro M a0 a4
   obtain ⟨h0, h1, h2, h3, h4, h5, h6, h7⟩ := perceivingStream_run_shape_inl idx B
-  change M.reward (M.run B 0).1 + (M.reward (M.run B 1).1 + (M.reward (M.run B 2).1 +
-    (M.reward (M.run B 3).1 + (M.reward (M.run B 4).1 + (M.reward (M.run B 5).1 +
-    (M.reward (M.run B 6).1 + (M.reward (M.run B 7).1 + 0))))))) = _
+  rw [sum_range8]
   rw [h0, h1, h2, h3, h4, h5, h6, h7]
   have hR0 : M.reward (if idx.2 then .pInitCue else .pAsk) = 0 := by cases idx.2 <;> rfl
   have hR1 : M.reward (if a0 == idx.1 then .pProbeHit a0 else .pProbeMiss a0) =
@@ -379,15 +477,14 @@ theorem perceivingStream_earned_inl (idx : Fin 2 × Bool)
         (if a4 == idx.1 then .pProbeHit a4 else .pProbeMiss a4)) =
       if a4 == perceivingGoalAction idx then (30 : Rat) else -30 := by
     cases hc : idx.2
-    · simp only [Bool.false_eq_true, ↓reduceIte, perceivingGoalAction, hc]
-      cases a4 == idx.1 <;> rfl
-    · simp only [↓reduceIte]
-      cases a4 == perceivingGoalAction idx <;> rfl
+    · rw [ite_eq_right Bool.false_ne_true]; unfold perceivingGoalAction
+      rw [hc, ite_eq_right Bool.false_ne_true]; cases a4 == idx.1 <;> rfl
+    · rw [ite_eq_left rfl]; cases a4 == perceivingGoalAction idx <;> rfl
   have hR6 : M.reward (if idx.2 then .pDone0 else .pCue0) = 0 := by cases idx.2 <;> rfl
   have hR7 : M.reward (if idx.2 then .pDone1 else .pCue1) =
       if idx.2 then (0 : Rat) else -16 := by cases idx.2 <;> rfl
-  rw [hR0, hR1, hR2, hR3, hR4, hR5, hR6, hR7]
-  ring
+  rw [hR0, hR1, hR2, hR3, hR4, hR5, hR6, hR7, zero_add, zero_add, zero_add, zero_add, add_zero,
+    ← add_assoc, ← add_assoc]
 
 theorem perceivingStream_earned_inr (idx : Fin 2 × Fin 2)
     (B : AcornVerif.Intent.WorldInterface.Agent
@@ -408,90 +505,191 @@ theorem perceivingStream_earned_inr (idx : Fin 2 × Fin 2)
         (if a6 == idx.2 then (1 / 128 : Rat) else -(1 / 128)) := by
   intro M a0 a2 a4 a6
   obtain ⟨h0, h1, h2, h3, h4, h5, h6, h7⟩ := perceivingStream_run_shape_inr idx B
-  change M.reward (M.run B 0).1 + (M.reward (M.run B 1).1 + (M.reward (M.run B 2).1 +
-    (M.reward (M.run B 3).1 + (M.reward (M.run B 4).1 + (M.reward (M.run B 5).1 +
-    (M.reward (M.run B 6).1 + (M.reward (M.run B 7).1 + 0))))))) = _
+  rw [sum_range8]
   rw [h0, h1, h2, h3, h4, h5, h6, h7]
+  have hR0 : M.reward .rsAsk0 = 0 := rfl
   have hR1 : M.reward (if a0 == idx.1 then .rsProbeHit1 a0 else .rsProbeMiss1 a0) =
       if a0 == idx.1 then (1 : Rat) else -1 := by cases a0 == idx.1 <;> rfl
+  have hR2 : M.reward .rsAsk1 = 0 := rfl
   have hR3 : M.reward (if a2 == idx.2 then .rsProbeHit2 else .rsProbeMiss2) =
       if a2 == idx.2 then (16 : Rat) else -16 := by cases a2 == idx.2 <;> rfl
+  have hR4 : M.reward .rsAsk2 = 0 := rfl
   have hR5 : M.reward (if a4 == idx.2 then .rsHoldHit2 else .rsHoldMiss2) =
       if a4 == idx.2 then (1 / 128 : Rat) else -(1 / 128) := by cases a4 == idx.2 <;> rfl
   have hR7 : M.reward (if a6 == idx.2 then .rsHoldHit2 else .rsHoldMiss2) =
       if a6 == idx.2 then (1 / 128 : Rat) else -(1 / 128) := by cases a6 == idx.2 <;> rfl
-  rw [hR1, hR3, hR5, hR7]
-  change 0 + ((if a0 == idx.1 then (1 : Rat) else -1) + (0 +
-    ((if a2 == idx.2 then (16 : Rat) else -16) + (0 +
-    ((if a4 == idx.2 then (1 / 128 : Rat) else -(1 / 128)) + (0 +
-    ((if a6 == idx.2 then (1 / 128 : Rat) else -(1 / 128)) + 0))))))) = _
-  ring
+  rw [hR0, hR1, hR2, hR3, hR4, hR5, hR7, zero_add, zero_add, zero_add, zero_add, add_zero,
+    ← add_assoc, ← add_assoc]
+
+private theorem add_pair_swap (x1 y1 x2 y2 : Rat) :
+    (x1 + y1) + (x2 + y2) = (x1 + x2) + (y1 + y2) := by
+  rw [add_assoc, add_left_comm y1 x2, ← add_assoc]
+
+private theorem perceiving_total_regroup
+    (x0 x1 y0 y1 p0 p1 q0 q1 r0 r1 r2 r3 s0 s1 s2 s3 t0 t1 t2 t3 : Rat) :
+    ((x0 + (-16) + p0 + (-16)) +
+      ((x0 + (-16) + q0 + 0) +
+      ((x1 + (-16) + p1 + (-16)) +
+      (x1 + (-16) + q1 + 0)))) +
+    ((y0 + r0 + s0 + t0) +
+      ((y0 + r1 + s1 + t1) +
+      ((y1 + r2 + s2 + t2) +
+      (y1 + r3 + s3 + t3)))) =
+    ((x0 + x1) + (x0 + x1)) + ((y0 + y1) + (y0 + y1)) + (-96 : Rat) +
+    ((p0 + p1) + (q0 + q1)) + ((r0 + r1) + (r2 + r3)) +
+    (((s0 + s1) + (s2 + s3)) + ((t0 + t1) + (t2 + t3))) := by
+  have hL : ∀ a b c d : Rat, (a + (-16) + b + c) + (d + (-16) + 0) = _ := fun _ _ _ _ => rfl
+  clear hL
+  have hInl : (x0 + (-16) + p0 + (-16)) +
+      ((x0 + (-16) + q0 + 0) + ((x1 + (-16) + p1 + (-16)) + (x1 + (-16) + q1 + 0))) =
+      (((x0 + x1) + (x0 + x1)) + (-96 : Rat)) + ((p0 + p1) + (q0 + q1)) := by
+    have h16 : (-16 : Rat) + (-16) = -32 := by
+      change ((-16 : Int) : Rat) + (-16 : Int) = (-32 : Int); rw [← Int.cast_add]; rfl
+    have h96 : ((-32 : Rat) + (-32)) + ((-16) + (-16)) = -96 := by
+      change (((-32 : Int) : Rat) + (-32 : Int)) + (((-16 : Int) : Rat) + (-16 : Int)) = (-96 : Int)
+      rw [← Int.cast_add, ← Int.cast_add, ← Int.cast_add]; rfl
+    have hF : ∀ a b : Rat, a + (-16) + b + (-16) = (a + (-32)) + b := fun a b => by
+      rw [add_assoc a (-16) b, add_comm (-16) b, ← add_assoc a b (-16), add_assoc (a + b),
+        h16, add_right_comm]
+    have hT : ∀ a b : Rat, a + (-16) + b + 0 = (a + (-16)) + b := fun a b => by
+      rw [add_zero, add_right_comm]
+    rw [hF, hT, hF, hT, add_left_comm (x0 + (-16) + q0), ← add_assoc (x0 + (-32) + p0),
+      add_pair_swap (x0 + (-32)), add_pair_swap (x0 + (-16)), add_pair_swap,
+      add_pair_swap x0 (-32), add_pair_swap x0 (-16), add_pair_swap (x0 + x1), h96]
+  have hInr : (y0 + r0 + s0 + t0) +
+      ((y0 + r1 + s1 + t1) + ((y1 + r2 + s2 + t2) + (y1 + r3 + s3 + t3))) =
+      ((y0 + y1) + (y0 + y1)) + (((r0 + r1) + (r2 + r3)) +
+        (((s0 + s1) + (s2 + s3)) + ((t0 + t1) + (t2 + t3)))) := by
+    have h2 : ∀ a1 b1 c1 d1 a2 b2 c2 d2 : Rat,
+        (a1 + b1 + c1 + d1) + (a2 + b2 + c2 + d2) =
+          ((a1 + a2) + (b1 + b2)) + ((c1 + c2) + (d1 + d2)) := fun a1 b1 c1 d1 a2 b2 c2 d2 => by
+      rw [add_assoc (a1 + b1), add_assoc (a2 + b2), add_pair_swap (a1 + b1),
+        add_pair_swap a1, add_pair_swap c1]
+    rw [← add_assoc (y0 + r0 + s0 + t0), h2 y0 r0 s0 t0 y0 r1 s1 t1, h2 y1 r2 s2 t2 y1 r3 s3 t3,
+      add_pair_swap, add_pair_swap (y0 + y0), add_pair_swap (s0 + s1), add_pair_swap y0 y0 y1 y1,
+      add_assoc ((y0 + y1) + (y0 + y1))]
+  rw [hInl, hInr, add_pair_swap, add_right_comm ((x0 + x1) + (x0 + x1)) (-96),
+    ← add_assoc, ← add_assoc, ← add_assoc, ← add_assoc]
+
+private theorem rat_m96_add_120 : (-96 : Rat) + ((30 + 30) + (30 + 30)) = 24 := by
+  change ((-96 : Int) : Rat) + (((30 : Int) + (30 : Int)) + ((30 : Int) + (30 : Int))) = (24 : Int)
+  rw [← Int.cast_add, ← Int.cast_add, ← Int.cast_add]; rfl
+
+private theorem add8_reassoc (a b c d e f g h : Rat) :
+    a + (b + (c + (d + (e + (f + (g + h)))))) = (a + (b + (c + d))) + (e + (f + (g + h))) := by
+  simp only [add_assoc]
 
 private theorem perceivingStream_total_expand {AgentState : WireInterface → Type}
     (factory : PolyWireFactory AgentState)
     (B : AcornVerif.Intent.WorldInterface.Agent
       (WireStreamObs perceivingProbeWireInterface) (Fin 2)) :
     (perceivingStreamTrial factory).totalStreamReward B =
-      (((List.range 8).map fun t => (perceivingStreamMember (.inl (⟨0, by decide⟩, false))).reward
-          ((perceivingStreamMember (.inl (⟨0, by decide⟩, false))).run B t).1).sum +
-        (((List.range 8).map fun t => (perceivingStreamMember (.inl (⟨0, by decide⟩, true))).reward
-          ((perceivingStreamMember (.inl (⟨0, by decide⟩, true))).run B t).1).sum +
-        (((List.range 8).map fun t => (perceivingStreamMember (.inl (⟨1, by decide⟩, false))).reward
-          ((perceivingStreamMember (.inl (⟨1, by decide⟩, false))).run B t).1).sum +
-        ((List.range 8).map fun t => (perceivingStreamMember (.inl (⟨1, by decide⟩, true))).reward
-          ((perceivingStreamMember (.inl (⟨1, by decide⟩, true))).run B t).1).sum))) +
+      (((List.range 8).map fun t => (perceivingStreamMember (.inl (f0, false))).reward
+          ((perceivingStreamMember (.inl (f0, false))).run B t).1).sum +
+        (((List.range 8).map fun t => (perceivingStreamMember (.inl (f0, true))).reward
+          ((perceivingStreamMember (.inl (f0, true))).run B t).1).sum +
+        (((List.range 8).map fun t => (perceivingStreamMember (.inl (f1, false))).reward
+          ((perceivingStreamMember (.inl (f1, false))).run B t).1).sum +
+        ((List.range 8).map fun t => (perceivingStreamMember (.inl (f1, true))).reward
+          ((perceivingStreamMember (.inl (f1, true))).run B t).1).sum))) +
       (((List.range 8).map fun t =>
-          (perceivingStreamMember (.inr (⟨0, by decide⟩, ⟨0, by decide⟩))).reward
-          ((perceivingStreamMember (.inr (⟨0, by decide⟩, ⟨0, by decide⟩))).run B t).1).sum +
+          (perceivingStreamMember (.inr (f0, f0))).reward
+          ((perceivingStreamMember (.inr (f0, f0))).run B t).1).sum +
         (((List.range 8).map fun t =>
-          (perceivingStreamMember (.inr (⟨0, by decide⟩, ⟨1, by decide⟩))).reward
-          ((perceivingStreamMember (.inr (⟨0, by decide⟩, ⟨1, by decide⟩))).run B t).1).sum +
+          (perceivingStreamMember (.inr (f0, f1))).reward
+          ((perceivingStreamMember (.inr (f0, f1))).run B t).1).sum +
         (((List.range 8).map fun t =>
-          (perceivingStreamMember (.inr (⟨1, by decide⟩, ⟨0, by decide⟩))).reward
-          ((perceivingStreamMember (.inr (⟨1, by decide⟩, ⟨0, by decide⟩))).run B t).1).sum +
+          (perceivingStreamMember (.inr (f1, f0))).reward
+          ((perceivingStreamMember (.inr (f1, f0))).run B t).1).sum +
         ((List.range 8).map fun t =>
-          (perceivingStreamMember (.inr (⟨1, by decide⟩, ⟨1, by decide⟩))).reward
-          ((perceivingStreamMember (.inr (⟨1, by decide⟩, ⟨1, by decide⟩))).run B t).1).sum))) := by
+          (perceivingStreamMember (.inr (f1, f1))).reward
+          ((perceivingStreamMember (.inr (f1, f1))).run B t).1).sum))) := by
   unfold StreamTrial.totalStreamReward StreamTrial.streamEarned StreamTrial.horizonSteps
     StreamTrial.stateAt
   simp only [perceivingStreamTrial, perceivingCounted, List.map_cons, List.map_nil,
     List.sum_cons, List.sum_nil, add_zero]
-  ring
+  exact add8_reassoc _ _ _ _ _ _ _ _
+
+private theorem perceivingStream_total_formula {AgentState : WireInterface → Type}
+    (factory : PolyWireFactory AgentState)
+    (B : AcornVerif.Intent.WorldInterface.Agent
+      (WireStreamObs perceivingProbeWireInterface) (Fin 2)) :
+    let obsE : WireStreamObs perceivingProbeWireInterface :=
+      (perceivingEmptyObs, ActionMask.all perceivingProbeInterface.maxActions)
+    let obsOf (b : Bool) : WireStreamObs perceivingProbeWireInterface :=
+      (perceivingStreamObsOf b, ActionMask.all perceivingProbeInterface.maxActions)
+    let a0 := (B.act B.initial (obsE, 0)).1
+    let act4 (i : Fin 2 × Bool) :=
+      (B.act ((perceivingStreamMember (.inl i)).run B 4).2 (obsOf i.2, 0)).1
+    let actR (i : Fin 2 × Fin 2) (t : Nat) :=
+      (B.act ((perceivingStreamMember (.inr i)).run B t).2 (obsE, 0)).1
+    let f30 (x y : Fin 2) : Rat := if x == y then 30 else -30
+    let f1r (x y : Fin 2) : Rat := if x == y then 1 else -1
+    let f16 (x y : Fin 2) : Rat := if x == y then 16 else -16
+    let fH (x y : Fin 2) : Rat := if x == y then 1 / 128 else -(1 / 128)
+    (perceivingStreamTrial factory).totalStreamReward B =
+      ((f30 a0 f0 + f30 a0 f1) + (f30 a0 f0 + f30 a0 f1)) +
+      ((f1r a0 f0 + f1r a0 f1) + (f1r a0 f0 + f1r a0 f1)) +
+      (-96 : Rat) +
+      ((f30 (act4 (f0, false)) f0 + f30 (act4 (f1, false)) f1) +
+       (f30 (act4 (f0, true)) f1 + f30 (act4 (f1, true)) f0)) +
+      ((f16 (actR (f0, f0) 2) f0 + f16 (actR (f0, f1) 2) f1) +
+       (f16 (actR (f1, f0) 2) f0 + f16 (actR (f1, f1) 2) f1)) +
+      (((fH (actR (f0, f0) 4) f0 + fH (actR (f0, f1) 4) f1) +
+        (fH (actR (f1, f0) 4) f0 + fH (actR (f1, f1) 4) f1)) +
+       ((fH (actR (f0, f0) 6) f0 + fH (actR (f0, f1) 6) f1) +
+        (fH (actR (f1, f0) 6) f0 + fH (actR (f1, f1) 6) f1))) := by
+  intro obsE obsOf a0 act4 actR f30 f1r f16 fH
+  rw [perceivingStream_total_expand,
+    perceivingStream_earned_inl (f0, false) B, perceivingStream_earned_inl (f0, true) B,
+    perceivingStream_earned_inl (f1, false) B, perceivingStream_earned_inl (f1, true) B,
+    perceivingStream_earned_inr (f0, f0) B, perceivingStream_earned_inr (f0, f1) B,
+    perceivingStream_earned_inr (f1, f0) B, perceivingStream_earned_inr (f1, f1) B]
+  exact perceiving_total_regroup
+    (f30 a0 f0) (f30 a0 f1) (f1r a0 f0) (f1r a0 f1)
+    (f30 (act4 (f0, false)) f0) (f30 (act4 (f1, false)) f1)
+    (f30 (act4 (f0, true)) f1) (f30 (act4 (f1, true)) f0)
+    (f16 (actR (f0, f0) 2) f0) (f16 (actR (f0, f1) 2) f1)
+    (f16 (actR (f1, f0) 2) f0) (f16 (actR (f1, f1) 2) f1)
+    (fH (actR (f0, f0) 4) f0) (fH (actR (f0, f1) 4) f1)
+    (fH (actR (f1, f0) 4) f0) (fH (actR (f1, f1) 4) f1)
+    (fH (actR (f0, f0) 6) f0) (fH (actR (f0, f1) 6) f1)
+    (fH (actR (f1, f0) 6) f0) (fH (actR (f1, f1) 6) f1)
 
 private theorem perceivingStream_inr_pre (t1 : Fin 2)
     (B : AcornVerif.Intent.WorldInterface.Agent
       (WireStreamObs perceivingProbeWireInterface) (Fin 2)) :
-    ((perceivingStreamMember (.inr (t1, ⟨0, by decide⟩))).run B 2).2 =
-      ((perceivingStreamMember (.inr (t1, ⟨1, by decide⟩))).run B 2).2 ∧
-    ((perceivingStreamMember (.inr (t1, ⟨0, by decide⟩))).run B 3).2 =
-      ((perceivingStreamMember (.inr (t1, ⟨1, by decide⟩))).run B 3).2 := by
-  have hRun1 : (perceivingStreamMember (.inr (t1, ⟨0, by decide⟩))).run B 1 =
-      (perceivingStreamMember (.inr (t1, ⟨1, by decide⟩))).run B 1 := rfl
-  have hRun2 : (perceivingStreamMember (.inr (t1, ⟨0, by decide⟩))).run B 2 =
-      (perceivingStreamMember (.inr (t1, ⟨1, by decide⟩))).run B 2 := by
-    change (perceivingStreamMember (.inr (t1, ⟨0, by decide⟩))).next B
-      ((perceivingStreamMember (.inr (t1, ⟨0, by decide⟩))).run B 1) =
-      (perceivingStreamMember (.inr (t1, ⟨1, by decide⟩))).next B
-      ((perceivingStreamMember (.inr (t1, ⟨1, by decide⟩))).run B 1)
+    ((perceivingStreamMember (.inr (t1, f0))).run B 2).2 =
+      ((perceivingStreamMember (.inr (t1, f1))).run B 2).2 ∧
+    ((perceivingStreamMember (.inr (t1, f0))).run B 3).2 =
+      ((perceivingStreamMember (.inr (t1, f1))).run B 3).2 := by
+  have hRun1 : (perceivingStreamMember (.inr (t1, f0))).run B 1 =
+      (perceivingStreamMember (.inr (t1, f1))).run B 1 := rfl
+  have hRun2 : (perceivingStreamMember (.inr (t1, f0))).run B 2 =
+      (perceivingStreamMember (.inr (t1, f1))).run B 2 := by
+    change (perceivingStreamMember (.inr (t1, f0))).next B
+      ((perceivingStreamMember (.inr (t1, f0))).run B 1) =
+      (perceivingStreamMember (.inr (t1, f1))).next B
+      ((perceivingStreamMember (.inr (t1, f1))).run B 1)
     rw [hRun1]
-    have hS1 := (perceivingStream_run_shape_inr (t1, ⟨1, by decide⟩) B).2.1
+    have hS1 := (perceivingStream_run_shape_inr (t1, f1) B).2.1
     unfold Member.next; rw [hS1]; cases _ == t1 <;> rfl
-  have hMem2 : ((perceivingStreamMember (.inr (t1, ⟨0, by decide⟩))).run B 2).2 =
-      ((perceivingStreamMember (.inr (t1, ⟨1, by decide⟩))).run B 2).2 :=
+  have hMem2 : ((perceivingStreamMember (.inr (t1, f0))).run B 2).2 =
+      ((perceivingStreamMember (.inr (t1, f1))).run B 2).2 :=
     congrArg Prod.snd hRun2
   refine ⟨hMem2, ?_⟩
-  have hS20 := (perceivingStream_run_shape_inr (t1, ⟨0, by decide⟩) B).2.2.1
-  have hS21 := (perceivingStream_run_shape_inr (t1, ⟨1, by decide⟩) B).2.2.1
-  change (B.act ((perceivingStreamMember (.inr (t1, ⟨0, by decide⟩))).run B 2).2
-    ((perceivingStreamMember (.inr (t1, ⟨0, by decide⟩))).observe
-      ((perceivingStreamMember (.inr (t1, ⟨0, by decide⟩))).run B 2).1,
-    (perceivingStreamMember (.inr (t1, ⟨0, by decide⟩))).reward
-      ((perceivingStreamMember (.inr (t1, ⟨0, by decide⟩))).run B 2).1)).2 =
-    (B.act ((perceivingStreamMember (.inr (t1, ⟨1, by decide⟩))).run B 2).2
-    ((perceivingStreamMember (.inr (t1, ⟨1, by decide⟩))).observe
-      ((perceivingStreamMember (.inr (t1, ⟨1, by decide⟩))).run B 2).1,
-    (perceivingStreamMember (.inr (t1, ⟨1, by decide⟩))).reward
-      ((perceivingStreamMember (.inr (t1, ⟨1, by decide⟩))).run B 2).1)).2
+  have hS20 := (perceivingStream_run_shape_inr (t1, f0) B).2.2.1
+  have hS21 := (perceivingStream_run_shape_inr (t1, f1) B).2.2.1
+  change (B.act ((perceivingStreamMember (.inr (t1, f0))).run B 2).2
+    ((perceivingStreamMember (.inr (t1, f0))).observe
+      ((perceivingStreamMember (.inr (t1, f0))).run B 2).1,
+    (perceivingStreamMember (.inr (t1, f0))).reward
+      ((perceivingStreamMember (.inr (t1, f0))).run B 2).1)).2 =
+    (B.act ((perceivingStreamMember (.inr (t1, f1))).run B 2).2
+    ((perceivingStreamMember (.inr (t1, f1))).observe
+      ((perceivingStreamMember (.inr (t1, f1))).run B 2).1,
+    (perceivingStreamMember (.inr (t1, f1))).reward
+      ((perceivingStreamMember (.inr (t1, f1))).run B 2).1)).2
   rw [hMem2, hS20, hS21]; rfl
 
 theorem perceivingStream_keepsNothing_total {AgentState : WireInterface → Type}
@@ -500,75 +698,31 @@ theorem perceivingStream_keepsNothing_total {AgentState : WireInterface → Type
       (WireStreamObs perceivingProbeWireInterface) (Fin 2))
     (hK : KeepsNothing B) :
     (perceivingStreamTrial factory).totalStreamReward B = -96 := by
-  rw [perceivingStream_total_expand]
-  rw [perceivingStream_earned_inl (⟨0, by decide⟩, false) B,
-    perceivingStream_earned_inl (⟨0, by decide⟩, true) B,
-    perceivingStream_earned_inl (⟨1, by decide⟩, false) B,
-    perceivingStream_earned_inl (⟨1, by decide⟩, true) B,
-    perceivingStream_earned_inr (⟨0, by decide⟩, ⟨0, by decide⟩) B,
-    perceivingStream_earned_inr (⟨0, by decide⟩, ⟨1, by decide⟩) B,
-    perceivingStream_earned_inr (⟨1, by decide⟩, ⟨0, by decide⟩) B,
-    perceivingStream_earned_inr (⟨1, by decide⟩, ⟨1, by decide⟩) B]
-  have hInl4F := keepsNothing_memory_eq
-    (perceivingStreamMember (.inl (⟨0, by decide⟩, false)))
-    (perceivingStreamMember (.inl (⟨1, by decide⟩, false))) B hK 4
-  have hInl4T := keepsNothing_memory_eq
-    (perceivingStreamMember (.inl (⟨0, by decide⟩, true)))
-    (perceivingStreamMember (.inl (⟨1, by decide⟩, true))) B hK 4
-  have hInr20 := keepsNothing_memory_eq
-    (perceivingStreamMember (.inr (⟨0, by decide⟩, ⟨0, by decide⟩)))
-    (perceivingStreamMember (.inr (⟨0, by decide⟩, ⟨1, by decide⟩))) B hK 2
-  have hInr21 := keepsNothing_memory_eq
-    (perceivingStreamMember (.inr (⟨1, by decide⟩, ⟨0, by decide⟩)))
-    (perceivingStreamMember (.inr (⟨1, by decide⟩, ⟨1, by decide⟩))) B hK 2
-  have hInr40 := keepsNothing_memory_eq
-    (perceivingStreamMember (.inr (⟨0, by decide⟩, ⟨0, by decide⟩)))
-    (perceivingStreamMember (.inr (⟨0, by decide⟩, ⟨1, by decide⟩))) B hK 4
-  have hInr41 := keepsNothing_memory_eq
-    (perceivingStreamMember (.inr (⟨1, by decide⟩, ⟨0, by decide⟩)))
-    (perceivingStreamMember (.inr (⟨1, by decide⟩, ⟨1, by decide⟩))) B hK 4
-  have hInr60 := keepsNothing_memory_eq
-    (perceivingStreamMember (.inr (⟨0, by decide⟩, ⟨0, by decide⟩)))
-    (perceivingStreamMember (.inr (⟨0, by decide⟩, ⟨1, by decide⟩))) B hK 6
-  have hInr61 := keepsNothing_memory_eq
-    (perceivingStreamMember (.inr (⟨1, by decide⟩, ⟨0, by decide⟩)))
-    (perceivingStreamMember (.inr (⟨1, by decide⟩, ⟨1, by decide⟩))) B hK 6
+  rw [perceivingStream_total_formula factory B]
+  dsimp only
+  have hInl4F := keepsNothing_memory_eq (perceivingStreamMember (.inl (f0, false)))
+    (perceivingStreamMember (.inl (f1, false))) B hK 4
+  have hInl4T := keepsNothing_memory_eq (perceivingStreamMember (.inl (f0, true)))
+    (perceivingStreamMember (.inl (f1, true))) B hK 4
+  have hInr20 := keepsNothing_memory_eq (perceivingStreamMember (.inr (f0, f0)))
+    (perceivingStreamMember (.inr (f0, f1))) B hK 2
+  have hInr21 := keepsNothing_memory_eq (perceivingStreamMember (.inr (f1, f0)))
+    (perceivingStreamMember (.inr (f1, f1))) B hK 2
+  have hInr40 := keepsNothing_memory_eq (perceivingStreamMember (.inr (f0, f0)))
+    (perceivingStreamMember (.inr (f0, f1))) B hK 4
+  have hInr41 := keepsNothing_memory_eq (perceivingStreamMember (.inr (f1, f0)))
+    (perceivingStreamMember (.inr (f1, f1))) B hK 4
+  have hInr60 := keepsNothing_memory_eq (perceivingStreamMember (.inr (f0, f0)))
+    (perceivingStreamMember (.inr (f0, f1))) B hK 6
+  have hInr61 := keepsNothing_memory_eq (perceivingStreamMember (.inr (f1, f0)))
+    (perceivingStreamMember (.inr (f1, f1))) B hK 6
   rw [← hInl4F, ← hInl4T, ← hInr20, ← hInr21, ← hInr40, ← hInr41, ← hInr60, ← hInr61]
-  have hG0F : perceivingGoalAction (⟨0, by decide⟩, false) = ⟨0, by decide⟩ := rfl
-  have hG1F : perceivingGoalAction (⟨1, by decide⟩, false) = ⟨1, by decide⟩ := rfl
-  have hG0T : perceivingGoalAction (⟨0, by decide⟩, true) = ⟨1, by decide⟩ := rfl
-  have hG1T : perceivingGoalAction (⟨1, by decide⟩, true) = ⟨0, by decide⟩ := rfl
-  rw [hG0F, hG1F, hG0T, hG1T]
-  simp only [Bool.false_eq_true, ↓reduceIte]
-  have h0 := fin2_pair_sum_zero 30 (B.act B.initial
-    ((perceivingEmptyObs, ActionMask.all perceivingProbeInterface.maxActions), 0)).1
-  have h1 := fin2_pair_sum_zero 1 (B.act B.initial
-    ((perceivingEmptyObs, ActionMask.all perceivingProbeInterface.maxActions), 0)).1
-  have hSF := fin2_pair_sum_zero 30 (B.act
-    ((perceivingStreamMember (.inl (⟨0, by decide⟩, false))).run B 4).2
-    ((perceivingStreamObsOf false, ActionMask.all perceivingProbeInterface.maxActions), 0)).1
-  have hST := fin2_pair_sum_zero 30 (B.act
-    ((perceivingStreamMember (.inl (⟨0, by decide⟩, true))).run B 4).2
-    ((perceivingStreamObsOf true, ActionMask.all perceivingProbeInterface.maxActions), 0)).1
-  have hR20 := fin2_pair_sum_zero 16 (B.act
-    ((perceivingStreamMember (.inr (⟨0, by decide⟩, ⟨0, by decide⟩))).run B 2).2
-    ((perceivingEmptyObs, ActionMask.all perceivingProbeInterface.maxActions), 0)).1
-  have hR21 := fin2_pair_sum_zero 16 (B.act
-    ((perceivingStreamMember (.inr (⟨1, by decide⟩, ⟨0, by decide⟩))).run B 2).2
-    ((perceivingEmptyObs, ActionMask.all perceivingProbeInterface.maxActions), 0)).1
-  have hR40 := fin2_pair_sum_zero (1 / 128) (B.act
-    ((perceivingStreamMember (.inr (⟨0, by decide⟩, ⟨0, by decide⟩))).run B 4).2
-    ((perceivingEmptyObs, ActionMask.all perceivingProbeInterface.maxActions), 0)).1
-  have hR41 := fin2_pair_sum_zero (1 / 128) (B.act
-    ((perceivingStreamMember (.inr (⟨1, by decide⟩, ⟨0, by decide⟩))).run B 4).2
-    ((perceivingEmptyObs, ActionMask.all perceivingProbeInterface.maxActions), 0)).1
-  have hR60 := fin2_pair_sum_zero (1 / 128) (B.act
-    ((perceivingStreamMember (.inr (⟨0, by decide⟩, ⟨0, by decide⟩))).run B 6).2
-    ((perceivingEmptyObs, ActionMask.all perceivingProbeInterface.maxActions), 0)).1
-  have hR61 := fin2_pair_sum_zero (1 / 128) (B.act
-    ((perceivingStreamMember (.inr (⟨1, by decide⟩, ⟨0, by decide⟩))).run B 6).2
-    ((perceivingEmptyObs, ActionMask.all perceivingProbeInterface.maxActions), 0)).1
-  linarith
+  rw [add_comm (if (B.act ((perceivingStreamMember (.inl (f0, true))).run B 4).2 _).1 == f1
+      then (30 : Rat) else -30)]
+  rw [fin2_pair_sum_zero 30, fin2_pair_sum_zero 1, fin2_pair_sum_zero 30, fin2_pair_sum_zero 30,
+    fin2_pair_sum_zero 16, fin2_pair_sum_zero 16, fin2_pair_sum_zero (1 / 128),
+    fin2_pair_sum_zero (1 / 128), fin2_pair_sum_zero (1 / 128), fin2_pair_sum_zero (1 / 128)]
+  simp only [add_zero, zero_add]
 
 theorem perceivingStream_freezes3_total_le {AgentState : WireInterface → Type}
     (factory : PolyWireFactory AgentState)
@@ -577,77 +731,35 @@ theorem perceivingStream_freezes3_total_le {AgentState : WireInterface → Type}
     (hFroz : FreezesOnTrial (perceivingStreamTrial factory) B 3) :
     (perceivingStreamTrial factory).totalStreamReward B ≤ 24 := by
   have hMemEq : ∀ (t1 : Fin 2) (later : Nat),
-      ((perceivingStreamMember (.inr (t1, ⟨0, by decide⟩))).run B (3 + later)).2 =
-        ((perceivingStreamMember (.inr (t1, ⟨1, by decide⟩))).run B (3 + later)).2 := by
+      ((perceivingStreamMember (.inr (t1, f0))).run B (3 + later)).2 =
+        ((perceivingStreamMember (.inr (t1, f1))).run B (3 + later)).2 := by
     intro t1 later
-    have hIn : Sum.inr (t1, ⟨0, by decide⟩) ∈ perceivingCounted := by
+    have hIn : Sum.inr (t1, f0) ∈ perceivingCounted := by
       rcases fin2_cases t1 with rfl | rfl <;> decide
-    obtain ⟨adv, law⟩ := hFroz (.inr (t1, ⟨0, by decide⟩)) hIn
+    obtain ⟨adv, law⟩ := hFroz (.inr (t1, f0)) hIn
     have hMem3 := (perceivingStream_inr_pre t1 B).2
-    have h1 := freezesAfterMemory_memoryAt
-      (perceivingStreamMember (.inr (t1, ⟨0, by decide⟩))) B 3 law later
+    have h1 := freezesAfterMemory_memoryAt (perceivingStreamMember (.inr (t1, f0))) B 3 law later
     have hLaw1 : ∀ (k : Nat) (g : WireStreamObs perceivingProbeWireInterface × Rat),
         (B.act (advanceIter adv
-          ((perceivingStreamMember (.inr (t1, ⟨1, by decide⟩))).run B 3).2 k) g).2 =
+          ((perceivingStreamMember (.inr (t1, f1))).run B 3).2 k) g).2 =
           adv (advanceIter adv
-            ((perceivingStreamMember (.inr (t1, ⟨1, by decide⟩))).run B 3).2 k) := by
+            ((perceivingStreamMember (.inr (t1, f1))).run B 3).2 k) := by
       rw [← hMem3]; exact law
-    have h2 := freezesAfterMemory_memoryAt
-      (perceivingStreamMember (.inr (t1, ⟨1, by decide⟩))) B 3 hLaw1 later
+    have h2 := freezesAfterMemory_memoryAt (perceivingStreamMember (.inr (t1, f1))) B 3 hLaw1 later
     rw [h1, h2, hMem3]
-  rw [perceivingStream_total_expand]
-  rw [perceivingStream_earned_inl (⟨0, by decide⟩, false) B,
-    perceivingStream_earned_inl (⟨0, by decide⟩, true) B,
-    perceivingStream_earned_inl (⟨1, by decide⟩, false) B,
-    perceivingStream_earned_inl (⟨1, by decide⟩, true) B,
-    perceivingStream_earned_inr (⟨0, by decide⟩, ⟨0, by decide⟩) B,
-    perceivingStream_earned_inr (⟨0, by decide⟩, ⟨1, by decide⟩) B,
-    perceivingStream_earned_inr (⟨1, by decide⟩, ⟨0, by decide⟩) B,
-    perceivingStream_earned_inr (⟨1, by decide⟩, ⟨1, by decide⟩) B,
-    ← (perceivingStream_inr_pre ⟨0, by decide⟩ B).1,
-    ← (perceivingStream_inr_pre ⟨1, by decide⟩ B).1,
-    ← hMemEq ⟨0, by decide⟩ 1, ← hMemEq ⟨1, by decide⟩ 1,
-    ← hMemEq ⟨0, by decide⟩ 3, ← hMemEq ⟨1, by decide⟩ 3]
-  simp only [Bool.false_eq_true, ↓reduceIte]
-  have h0 := fin2_pair_sum_zero 30 (B.act B.initial
-    ((perceivingEmptyObs, ActionMask.all perceivingProbeInterface.maxActions), 0)).1
-  have h1 := fin2_pair_sum_zero 1 (B.act B.initial
-    ((perceivingEmptyObs, ActionMask.all perceivingProbeInterface.maxActions), 0)).1
-  have hR20 := fin2_pair_sum_zero 16 (B.act
-    ((perceivingStreamMember (.inr (⟨0, by decide⟩, ⟨0, by decide⟩))).run B 2).2
-    ((perceivingEmptyObs, ActionMask.all perceivingProbeInterface.maxActions), 0)).1
-  have hR21 := fin2_pair_sum_zero 16 (B.act
-    ((perceivingStreamMember (.inr (⟨1, by decide⟩, ⟨0, by decide⟩))).run B 2).2
-    ((perceivingEmptyObs, ActionMask.all perceivingProbeInterface.maxActions), 0)).1
-  have hR40 := fin2_pair_sum_zero (1 / 128) (B.act
-    ((perceivingStreamMember (.inr (⟨0, by decide⟩, ⟨0, by decide⟩))).run B 4).2
-    ((perceivingEmptyObs, ActionMask.all perceivingProbeInterface.maxActions), 0)).1
-  have hR41 := fin2_pair_sum_zero (1 / 128) (B.act
-    ((perceivingStreamMember (.inr (⟨1, by decide⟩, ⟨0, by decide⟩))).run B 4).2
-    ((perceivingEmptyObs, ActionMask.all perceivingProbeInterface.maxActions), 0)).1
-  have hR60 := fin2_pair_sum_zero (1 / 128) (B.act
-    ((perceivingStreamMember (.inr (⟨0, by decide⟩, ⟨0, by decide⟩))).run B 6).2
-    ((perceivingEmptyObs, ActionMask.all perceivingProbeInterface.maxActions), 0)).1
-  have hR61 := fin2_pair_sum_zero (1 / 128) (B.act
-    ((perceivingStreamMember (.inr (⟨1, by decide⟩, ⟨0, by decide⟩))).run B 6).2
-    ((perceivingEmptyObs, ActionMask.all perceivingProbeInterface.maxActions), 0)).1
-  have hB0F := ite_rat_le_pos ((B.act
-    ((perceivingStreamMember (.inl (⟨0, by decide⟩, false))).run B 4).2
-    ((perceivingStreamObsOf false, ActionMask.all perceivingProbeInterface.maxActions), 0)).1 ==
-      perceivingGoalAction (⟨0, by decide⟩, false)) 30 (by decide)
-  have hB0T := ite_rat_le_pos ((B.act
-    ((perceivingStreamMember (.inl (⟨0, by decide⟩, true))).run B 4).2
-    ((perceivingStreamObsOf true, ActionMask.all perceivingProbeInterface.maxActions), 0)).1 ==
-      perceivingGoalAction (⟨0, by decide⟩, true)) 30 (by decide)
-  have hB1F := ite_rat_le_pos ((B.act
-    ((perceivingStreamMember (.inl (⟨1, by decide⟩, false))).run B 4).2
-    ((perceivingStreamObsOf false, ActionMask.all perceivingProbeInterface.maxActions), 0)).1 ==
-      perceivingGoalAction (⟨1, by decide⟩, false)) 30 (by decide)
-  have hB1T := ite_rat_le_pos ((B.act
-    ((perceivingStreamMember (.inl (⟨1, by decide⟩, true))).run B 4).2
-    ((perceivingStreamObsOf true, ActionMask.all perceivingProbeInterface.maxActions), 0)).1 ==
-      perceivingGoalAction (⟨1, by decide⟩, true)) 30 (by decide)
-  linarith
+  rw [perceivingStream_total_formula factory B]
+  dsimp only
+  rw [← (perceivingStream_inr_pre f0 B).1, ← (perceivingStream_inr_pre f1 B).1,
+    ← hMemEq f0 1, ← hMemEq f1 1, ← hMemEq f0 3, ← hMemEq f1 3]
+  rw [fin2_pair_sum_zero 30, fin2_pair_sum_zero 1, fin2_pair_sum_zero 16, fin2_pair_sum_zero 16,
+    fin2_pair_sum_zero (1 / 128), fin2_pair_sum_zero (1 / 128),
+    fin2_pair_sum_zero (1 / 128), fin2_pair_sum_zero (1 / 128)]
+  simp only [add_zero, zero_add]
+  have h30 : (0 : Rat) ≤ 30 := by decide
+  refine (add_le_add le_rfl (add_le_add
+    (add_le_add (ite_rat_le_pos _ 30 h30) (ite_rat_le_pos _ 30 h30))
+    (add_le_add (ite_rat_le_pos _ 30 h30) (ite_rat_le_pos _ 30 h30)))).trans
+    (le_of_eq rat_m96_add_120)
 
 theorem perceivingStream_rewardDriven_total_le {AgentState : WireInterface → Type}
     (factory : PolyWireFactory AgentState)
@@ -663,13 +775,12 @@ theorem perceivingStream_rewardDriven_total_le {AgentState : WireInterface → T
     intro t1 u hu
     obtain ⟨h0F, h1F, h2F, h3F, h4F, _, _, _⟩ := perceivingStream_run_shape_inl (t1, false) B
     obtain ⟨h0T, h1T, h2T, h3T, h4T, _, _, _⟩ := perceivingStream_run_shape_inl (t1, true) B
-    rcases (by omega : u = 0 ∨ u = 1 ∨ u = 2 ∨ u = 3 ∨ u = 4)
-      with rfl | rfl | rfl | rfl | rfl
-    · rw [h0F, h0T]; rfl
-    · rw [h1F, h1T]; rfl
-    · rw [h2F, h2T]; rfl
-    · rw [h3F, h3T]; rfl
-    · rw [h4F, h4T]; rfl
+    match u, hu with
+    | 0, _ => rw [h0F, h0T]; rfl
+    | 1, _ => rw [h1F, h1T]; rfl
+    | 2, _ => rw [h2F, h2T]; rfl
+    | 3, _ => rw [h3F, h3T]; rfl
+    | 4, _ => rw [h4F, h4T]; rfl
   have hAct4Eq : ∀ t1 : Fin 2,
       (B.act ((perceivingStreamMember (.inl (t1, false))).run B 4).2
         ((perceivingStreamObsOf false,
@@ -714,76 +825,32 @@ theorem perceivingStream_rewardDriven_total_le {AgentState : WireInterface → T
         (B.act ((perceivingStreamMember (.inl (t1, true))).run B 4).2 g).1) hO4T.symm
     rw [hEqF, hEqT, member_action_eq_response, member_action_eq_response]
     exact hRD _ _ 4 (fun u hu => hRewEq t1 u hu)
-  rw [perceivingStream_total_expand]
-  rw [perceivingStream_earned_inl (⟨0, by decide⟩, false) B,
-    perceivingStream_earned_inl (⟨0, by decide⟩, true) B,
-    perceivingStream_earned_inl (⟨1, by decide⟩, false) B,
-    perceivingStream_earned_inl (⟨1, by decide⟩, true) B,
-    perceivingStream_earned_inr (⟨0, by decide⟩, ⟨0, by decide⟩) B,
-    perceivingStream_earned_inr (⟨0, by decide⟩, ⟨1, by decide⟩) B,
-    perceivingStream_earned_inr (⟨1, by decide⟩, ⟨0, by decide⟩) B,
-    perceivingStream_earned_inr (⟨1, by decide⟩, ⟨1, by decide⟩) B,
-    ← hAct4Eq ⟨0, by decide⟩, ← hAct4Eq ⟨1, by decide⟩,
-    ← (perceivingStream_inr_pre ⟨0, by decide⟩ B).1,
-    ← (perceivingStream_inr_pre ⟨1, by decide⟩ B).1]
-  have hG0F : perceivingGoalAction (⟨0, by decide⟩, false) = ⟨0, by decide⟩ := rfl
-  have hG0T : perceivingGoalAction (⟨0, by decide⟩, true) = otherFin2 ⟨0, by decide⟩ := rfl
-  have hG1F : perceivingGoalAction (⟨1, by decide⟩, false) = ⟨1, by decide⟩ := rfl
-  have hG1T : perceivingGoalAction (⟨1, by decide⟩, true) = otherFin2 ⟨1, by decide⟩ := rfl
-  rw [hG0F, hG0T, hG1F, hG1T]
-  simp only [Bool.false_eq_true, ↓reduceIte]
-  have h0 := fin2_pair_sum_zero 30 (B.act B.initial
-    ((perceivingEmptyObs, ActionMask.all perceivingProbeInterface.maxActions), 0)).1
-  have h1 := fin2_pair_sum_zero 1 (B.act B.initial
-    ((perceivingEmptyObs, ActionMask.all perceivingProbeInterface.maxActions), 0)).1
-  have hS40 := fin2_other_pair_sum_zero 30 (B.act
-    ((perceivingStreamMember (.inl (⟨0, by decide⟩, false))).run B 4).2
-    ((perceivingStreamObsOf false, ActionMask.all perceivingProbeInterface.maxActions), 0)).1
-    ⟨0, by decide⟩
-  have hS41 := fin2_other_pair_sum_zero 30 (B.act
-    ((perceivingStreamMember (.inl (⟨1, by decide⟩, false))).run B 4).2
-    ((perceivingStreamObsOf false, ActionMask.all perceivingProbeInterface.maxActions), 0)).1
-    ⟨1, by decide⟩
-  have hR20 := fin2_pair_sum_zero 16 (B.act
-    ((perceivingStreamMember (.inr (⟨0, by decide⟩, ⟨0, by decide⟩))).run B 2).2
-    ((perceivingEmptyObs, ActionMask.all perceivingProbeInterface.maxActions), 0)).1
-  have hR21 := fin2_pair_sum_zero 16 (B.act
-    ((perceivingStreamMember (.inr (⟨1, by decide⟩, ⟨0, by decide⟩))).run B 2).2
-    ((perceivingEmptyObs, ActionMask.all perceivingProbeInterface.maxActions), 0)).1
-  have hC : (0 : Rat) ≤ 1 / 128 := by norm_num
-  have hB1 := ite_rat_le_pos ((B.act
-    ((perceivingStreamMember (.inr (⟨0, by decide⟩, ⟨0, by decide⟩))).run B 4).2
-    ((perceivingEmptyObs, ActionMask.all perceivingProbeInterface.maxActions), 0)).1 ==
-      ⟨0, by decide⟩) (1 / 128) hC
-  have hB2 := ite_rat_le_pos ((B.act
-    ((perceivingStreamMember (.inr (⟨0, by decide⟩, ⟨0, by decide⟩))).run B 6).2
-    ((perceivingEmptyObs, ActionMask.all perceivingProbeInterface.maxActions), 0)).1 ==
-      ⟨0, by decide⟩) (1 / 128) hC
-  have hB3 := ite_rat_le_pos ((B.act
-    ((perceivingStreamMember (.inr (⟨0, by decide⟩, ⟨1, by decide⟩))).run B 4).2
-    ((perceivingEmptyObs, ActionMask.all perceivingProbeInterface.maxActions), 0)).1 ==
-      ⟨1, by decide⟩) (1 / 128) hC
-  have hB4 := ite_rat_le_pos ((B.act
-    ((perceivingStreamMember (.inr (⟨0, by decide⟩, ⟨1, by decide⟩))).run B 6).2
-    ((perceivingEmptyObs, ActionMask.all perceivingProbeInterface.maxActions), 0)).1 ==
-      ⟨1, by decide⟩) (1 / 128) hC
-  have hB5 := ite_rat_le_pos ((B.act
-    ((perceivingStreamMember (.inr (⟨1, by decide⟩, ⟨0, by decide⟩))).run B 4).2
-    ((perceivingEmptyObs, ActionMask.all perceivingProbeInterface.maxActions), 0)).1 ==
-      ⟨0, by decide⟩) (1 / 128) hC
-  have hB6 := ite_rat_le_pos ((B.act
-    ((perceivingStreamMember (.inr (⟨1, by decide⟩, ⟨0, by decide⟩))).run B 6).2
-    ((perceivingEmptyObs, ActionMask.all perceivingProbeInterface.maxActions), 0)).1 ==
-      ⟨0, by decide⟩) (1 / 128) hC
-  have hB7 := ite_rat_le_pos ((B.act
-    ((perceivingStreamMember (.inr (⟨1, by decide⟩, ⟨1, by decide⟩))).run B 4).2
-    ((perceivingEmptyObs, ActionMask.all perceivingProbeInterface.maxActions), 0)).1 ==
-      ⟨1, by decide⟩) (1 / 128) hC
-  have hB8 := ite_rat_le_pos ((B.act
-    ((perceivingStreamMember (.inr (⟨1, by decide⟩, ⟨1, by decide⟩))).run B 6).2
-    ((perceivingEmptyObs, ActionMask.all perceivingProbeInterface.maxActions), 0)).1 ==
-      ⟨1, by decide⟩) (1 / 128) hC
-  linarith
+  rw [perceivingStream_total_formula factory B]
+  dsimp only
+  rw [← hAct4Eq f0, ← hAct4Eq f1,
+    ← (perceivingStream_inr_pre f0 B).1, ← (perceivingStream_inr_pre f1 B).1]
+  have hSwap : ∀ a b c d : Rat, (a + b) + (c + d) = (a + c) + (d + b) := fun a b c d => by
+    rw [add_assoc a, add_left_comm b c, add_comm b d, ← add_assoc a]
+  rw [hSwap (if (B.act ((perceivingStreamMember (.inl (f0, false))).run B 4).2 _).1 == f0
+      then (30 : Rat) else -30)]
+  rw [fin2_pair_sum_zero 30, fin2_pair_sum_zero 1, fin2_pair_sum_zero 30, fin2_pair_sum_zero 30,
+    fin2_pair_sum_zero 16, fin2_pair_sum_zero 16]
+  simp only [add_zero, zero_add]
+  have hC : (0 : Rat) ≤ 1 / 128 := le_of_lt rat_pos_inv128
+  refine (add_le_add le_rfl (add_le_add
+    (add_le_add (add_le_add (ite_rat_le_pos _ (1 / 128) hC) (ite_rat_le_pos _ (1 / 128) hC))
+      (add_le_add (ite_rat_le_pos _ (1 / 128) hC) (ite_rat_le_pos _ (1 / 128) hC)))
+    (add_le_add (add_le_add (ite_rat_le_pos _ (1 / 128) hC) (ite_rat_le_pos _ (1 / 128) hC))
+      (add_le_add (ite_rat_le_pos _ (1 / 128) hC) (ite_rat_le_pos _ (1 / 128) hC))))).trans
+    (le_of_eq (by rw [rat_eight_inv128]))
+
+private theorem poly_loop_succ {I : PolyInterface} (W : PolyWorld I) (P : PolyAgent I)
+    (s₀ : W.State) (t : Nat) :
+    PolyKernel.loop W P s₀ (t + 1) =
+      (W.step (PolyKernel.loop W P s₀ t).1 (P.act (PolyKernel.loop W P s₀ t).2
+        (W.percept (PolyKernel.loop W P s₀ t).1)).1,
+       (P.act (PolyKernel.loop W P s₀ t).2
+        (W.percept (PolyKernel.loop W P s₀ t).1)).2) := rfl
 
 theorem perceivingStream_sync_poly_inl {AgentState : WireInterface → Type}
     (factory : PolyWireFactory AgentState) (seed : UInt64) (idx : Fin 2 × Bool) :
@@ -803,27 +870,28 @@ theorem perceivingStream_sync_poly_inl {AgentState : WireInterface → Type}
       (g : WireStreamObs perceivingProbeWireInterface × Rat),
       A.act m g = P.act m
         ⟨g.1.1, g.1.2, ratToReward32 g.2, Vector.replicate 0 Binary32.zero⟩ := fun _ _ => rfl
-  obtain ⟨hS0, hS1, hS2, hS3, hS4, _, _, _⟩ := perceivingStream_run_shape_inl (t1, hasCue) A
+  obtain ⟨hS0, hS1, hS2, hS3, _, _, _, _⟩ := perceivingStream_run_shape_inl (t1, hasCue) A
   let a0 : Fin 2 := (A.act A.initial
     ((perceivingEmptyObs, ActionMask.all perceivingProbeInterface.maxActions), 0)).1
+  have hO0 : (M.observe (M.run A 0).1, M.reward (M.run A 0).1) =
+      ((perceivingEmptyObs, ActionMask.all perceivingProbeInterface.maxActions), 0) := by
+    rw [hS0]; cases hasCue <;> rfl
   have hPer0 : (⟨(M.observe (M.run A 0).1).1, (M.observe (M.run A 0).1).2,
       ratToReward32 (M.reward (M.run A 0).1), Vector.replicate 0 Binary32.zero⟩ :
       PolyPercept perceivingProbeInterface) = W.percept perceivingProbeStart := by
     rw [hS0]
     cases hasCue <;>
-      simp [M, W, perceivingStreamMember, perceivingProbeWorld, perceivingProbeStart,
-        perceivingProbePercept, ratToReward32_zero]
+      exact congrArg (perceivingProbePercept perceivingEmptyObs
+        (ActionMask.all perceivingProbeInterface.maxActions)) ratToReward32_zero
   have hAct0 : A.act A.initial (M.observe (M.run A 0).1, M.reward (M.run A 0).1) =
       P.act P.initial (W.percept perceivingProbeStart) := by
     rw [hActEq, hPer0]; rfl
-  have hA0Poly : (P.act P.initial (W.percept perceivingProbeStart)).1 = a0 := by
-    rw [← hAct0]
-    have hO0 : (M.observe (M.run A 0).1, M.reward (M.run A 0).1) =
-        ((perceivingEmptyObs, ActionMask.all perceivingProbeInterface.maxActions), 0) := by
-      rw [hS0]; cases hasCue <;> rfl
-    exact congrArg (fun g => (A.act A.initial g).1) hO0
+  have hA0Poly : (P.act P.initial (W.percept perceivingProbeStart)).1 = a0 :=
+    (congrArg Prod.fst hAct0.symm).trans (congrArg (fun g => (A.act A.initial g).1) hO0)
   have hL1 : PolyKernel.loop W P perceivingProbeStart 1 = ((1, a0), (M.run A 1).2) := by
-    change (W.step perceivingProbeStart (P.act P.initial (W.percept perceivingProbeStart)).1,
+    rw [poly_loop_succ W P perceivingProbeStart 0, run_succ_snd M A 0]
+    change (W.step perceivingProbeStart
+      (P.act P.initial (W.percept perceivingProbeStart)).1,
       (P.act P.initial (W.percept perceivingProbeStart)).2) = _
     rw [hA0Poly, ← hAct0]; rfl
   have hPer1 : (⟨(M.observe (M.run A 1).1).1, (M.observe (M.run A 1).1).2,
@@ -834,51 +902,45 @@ theorem perceivingStream_sync_poly_inl {AgentState : WireInterface → Type}
     · have hBeq : (a0 == t1) = true := beq_iff_eq.mpr hEq
       dsimp only [M, W, perceivingStreamMember, perceivingProbeWorld, perceivingProbePercept]
       rw [ite_eq_left hBeq, ite_eq_left hEq]
-      change (⟨perceivingEmptyObs, singletonMask2 (otherFin2 a0), ratToReward32 30,
-        Vector.replicate 0 Binary32.zero⟩ : PolyPercept perceivingProbeInterface) =
-        ⟨perceivingEmptyObs, singletonMask2 (otherFin2 a0), b32_30,
-        Vector.replicate 0 Binary32.zero⟩
-      rw [ratToReward32_30]
+      exact congrArg (perceivingProbePercept perceivingEmptyObs (singletonMask2 (otherFin2 a0)))
+        ratToReward32_30
     · have hBeq : ¬ (a0 == t1) = true := fun h => hEq (beq_iff_eq.mp h)
       dsimp only [M, W, perceivingStreamMember, perceivingProbeWorld, perceivingProbePercept]
       rw [ite_eq_right hBeq, ite_eq_right hEq]
-      change (⟨perceivingEmptyObs, singletonMask2 (otherFin2 a0), ratToReward32 (-30),
-        Vector.replicate 0 Binary32.zero⟩ : PolyPercept perceivingProbeInterface) =
-        ⟨perceivingEmptyObs, singletonMask2 (otherFin2 a0), b32_neg30,
-        Vector.replicate 0 Binary32.zero⟩
-      rw [ratToReward32_neg30]
+      exact congrArg (perceivingProbePercept perceivingEmptyObs (singletonMask2 (otherFin2 a0)))
+        ratToReward32_neg30
   have hL2 : PolyKernel.loop W P perceivingProbeStart 2 = ((2, a0), (M.run A 2).2) := by
-    change PolyKernel.interact W P (PolyKernel.loop W P perceivingProbeStart 1) = _
-    rw [hL1]; unfold PolyKernel.interact; rw [← hPer1]; rfl
+    rw [poly_loop_succ W P perceivingProbeStart 1, run_succ_snd M A 1, hL1]
+    dsimp only; rw [← hPer1, hActEq]; rfl
   have hPer2 : (⟨(M.observe (M.run A 2).1).1, (M.observe (M.run A 2).1).2,
       ratToReward32 (M.reward (M.run A 2).1), Vector.replicate 0 Binary32.zero⟩ :
       PolyPercept perceivingProbeInterface) = W.percept (2, a0) := by
     rw [hS2]
     cases hasCue <;>
-      simp [M, W, perceivingStreamMember, perceivingStreamObsOf, perceivingProbeWorld,
-        perceivingProbePercept, ratToReward32_zero]
+      exact congrArg (perceivingProbePercept _
+        (ActionMask.all perceivingProbeInterface.maxActions)) ratToReward32_zero
   have hL3 : PolyKernel.loop W P perceivingProbeStart 3 = ((3, a0), (M.run A 3).2) := by
-    change PolyKernel.interact W P (PolyKernel.loop W P perceivingProbeStart 2) = _
-    rw [hL2]; unfold PolyKernel.interact; rw [← hPer2]; rfl
+    rw [poly_loop_succ W P perceivingProbeStart 2, run_succ_snd M A 2, hL2]
+    dsimp only; rw [← hPer2, hActEq]; rfl
   have hPer3 : (⟨(M.observe (M.run A 3).1).1, (M.observe (M.run A 3).1).2,
       ratToReward32 (M.reward (M.run A 3).1), Vector.replicate 0 Binary32.zero⟩ :
       PolyPercept perceivingProbeInterface) = W.percept (3, a0) := by
     rw [hS3]
     cases hasCue <;>
-      simp [M, W, perceivingStreamMember, perceivingStreamObsOf, perceivingProbeWorld,
-        perceivingProbePercept, ratToReward32_neg16]
+      exact congrArg (perceivingProbePercept _
+        (ActionMask.all perceivingProbeInterface.maxActions)) ratToReward32_neg16
   have hL4 : PolyKernel.loop W P perceivingProbeStart 4 = ((4, a0), (M.run A 4).2) := by
-    change PolyKernel.interact W P (PolyKernel.loop W P perceivingProbeStart 3) = _
-    rw [hL3]; unfold PolyKernel.interact; rw [← hPer3]; rfl
+    rw [poly_loop_succ W P perceivingProbeStart 3, run_succ_snd M A 3, hL3]
+    dsimp only; rw [← hPer3, hActEq]; rfl
   have hPer4 : (⟨perceivingStreamObsOf hasCue,
       ActionMask.all perceivingProbeInterface.maxActions,
       ratToReward32 0, Vector.replicate 0 Binary32.zero⟩ :
       PolyPercept perceivingProbeInterface) = W.percept (4, a0) := by
     cases hasCue <;>
-      simp [W, perceivingStreamObsOf, perceivingProbeWorld, perceivingProbePercept,
-        ratToReward32_zero]
+      exact congrArg (perceivingProbePercept _
+        (ActionMask.all perceivingProbeInterface.maxActions)) ratToReward32_zero
   unfold PolyKernel.actionAt PolyKernel.memoryAt PolyKernel.perceptAt PolyKernel.stateAt
-  rw [hL4, ← hPer4]; rfl
+  rw [hL4, ← hPer4, hActEq]
 
 theorem v2WireFactory_perceivingStream_inl_a4 (idx : Fin 2 × Bool) :
     let A := wireFactoryStreamAgent v2WireFactory perceivingProbeWireInterface rfl 0
@@ -959,8 +1021,9 @@ private theorem perceivingStream_inr_a2_a4_a6_of
     ((perceivingEmptyObs, ActionMask.all perceivingProbeInterface.maxActions), 0)).1
   have hA0 : a0 = (step probeCfg init perceivingEmptyObs Binary32.zero allM sigs).1 :=
     congrArg Prod.fst hAct0
-  have hM1 : (M.run A 1).2 = (step probeCfg init perceivingEmptyObs Binary32.zero allM sigs).2.1 :=
-    congrArg Prod.snd hAct0
+  have hM1 : (M.run A 1).2 =
+      (step probeCfg init perceivingEmptyObs Binary32.zero allM sigs).2.1 := by
+    rw [run_succ_snd M A 0]; exact congrArg Prod.snd hAct0
   have hAct1 : A.act (M.run A 1).2 (M.observe (M.run A 1).1, M.reward (M.run A 1).1) =
       ((step probeCfg (M.run A 1).2 perceivingEmptyObs
           (if a0 = t1 then Binary32.one else Binary32.one.negate)
@@ -968,84 +1031,77 @@ private theorem perceivingStream_inr_a2_a4_a6_of
        (step probeCfg (M.run A 1).2 perceivingEmptyObs
           (if a0 = t1 then Binary32.one else Binary32.one.negate)
           (singletonMask2 (otherFin2 a0)) sigs).2.1) := by
-    rw [hS1]
     by_cases hEq : a0 = t1
-    · rw [beq_iff_eq.mpr hEq]; simp only [↓reduceIte]
-      change act (M.run A 1).2 ((perceivingEmptyObs, singletonMask2 (otherFin2 a0)), 1) = _
-      rw [hActStep, ratToReward32_one, ite_eq_left hEq]
-    · rw [beq_false_of_ne hEq]; simp only [Bool.false_eq_true, ↓reduceIte]
-      change act (M.run A 1).2 ((perceivingEmptyObs, singletonMask2 (otherFin2 a0)), -1) = _
-      rw [hActStep, ratToReward32_negOne, ite_eq_right hEq]
+    · rw [show (M.run A 1).1 = .rsProbeHit1 a0 by rw [hS1, beq_iff_eq.mpr hEq]; rfl]
+      exact (hActStep _ _ _ 1).trans (by rw [ratToReward32_one, ite_eq_left hEq])
+    · rw [show (M.run A 1).1 = .rsProbeMiss1 a0 by rw [hS1, beq_false_of_ne hEq]; rfl]
+      exact (hActStep _ _ _ (-1)).trans (by rw [ratToReward32_negOne, ite_eq_right hEq])
   have hM2 : (M.run A 2).2 = (step probeCfg (M.run A 1).2 perceivingEmptyObs
       (if a0 = t1 then Binary32.one else Binary32.one.negate)
-      (singletonMask2 (otherFin2 a0)) sigs).2.1 := congrArg Prod.snd hAct1
+      (singletonMask2 (otherFin2 a0)) sigs).2.1 := by
+    rw [run_succ_snd M A 1]; exact congrArg Prod.snd hAct1
   have hAct2 : A.act (M.run A 2).2 ((perceivingEmptyObs, allM), 0) =
       ((step probeCfg (M.run A 2).2 perceivingEmptyObs Binary32.zero allM sigs).1,
        (step probeCfg (M.run A 2).2 perceivingEmptyObs Binary32.zero allM sigs).2.1) := by
-    change act (M.run A 2).2 ((perceivingEmptyObs, allM), 0) = _
-    rw [hActStep, ratToReward32_zero]
+    exact (hActStep _ _ _ 0).trans (by rw [ratToReward32_zero])
   let a2 : Fin 2 := (A.act (M.run A 2).2
     ((perceivingEmptyObs, ActionMask.all perceivingProbeInterface.maxActions), 0)).1
   have hA2 : a2 = (step probeCfg (M.run A 2).2 perceivingEmptyObs Binary32.zero allM sigs).1 :=
     congrArg Prod.fst hAct2
   have hM3 : (M.run A 3).2 =
       (step probeCfg (M.run A 2).2 perceivingEmptyObs Binary32.zero allM sigs).2.1 := by
-    change (A.act (M.run A 2).2 (M.observe (M.run A 2).1, M.reward (M.run A 2).1)).2 = _
-    rw [hS2]; exact congrArg Prod.snd hAct2
+    rw [run_succ_snd M A 2, hS2]; exact congrArg Prod.snd hAct2
   have hAct3 : A.act (M.run A 3).2 (M.observe (M.run A 3).1, M.reward (M.run A 3).1) =
       ((step probeCfg (M.run A 3).2 perceivingEmptyObs
           (if a2 = t2 then b32_16 else b32_neg16) allM sigs).1,
        (step probeCfg (M.run A 3).2 perceivingEmptyObs
           (if a2 = t2 then b32_16 else b32_neg16) allM sigs).2.1) := by
-    rw [hS3]
     by_cases hEq : a2 = t2
-    · rw [beq_iff_eq.mpr hEq]; simp only [↓reduceIte]
-      change act (M.run A 3).2 ((perceivingEmptyObs, allM), 16) = _
-      rw [hActStep, ratToReward32_16, ite_eq_left hEq]
-    · rw [beq_false_of_ne hEq]; simp only [Bool.false_eq_true, ↓reduceIte]
-      change act (M.run A 3).2 ((perceivingEmptyObs, allM), -16) = _
-      rw [hActStep, ratToReward32_neg16, ite_eq_right hEq]
+    · rw [show (M.run A 3).1 = .rsProbeHit2 by rw [hS3, beq_iff_eq.mpr hEq]; rfl]
+      exact (hActStep (M.run A 3).2 perceivingEmptyObs allM 16).trans
+        (by rw [ratToReward32_16, ite_eq_left hEq])
+    · rw [show (M.run A 3).1 = .rsProbeMiss2 by rw [hS3, beq_false_of_ne hEq]; rfl]
+      exact (hActStep (M.run A 3).2 perceivingEmptyObs allM (-16)).trans
+        (by rw [ratToReward32_neg16, ite_eq_right hEq])
   have hA3 : (A.act (M.run A 3).2 (M.observe (M.run A 3).1, M.reward (M.run A 3).1)).1 =
       (step probeCfg (M.run A 3).2 perceivingEmptyObs
         (if a2 = t2 then b32_16 else b32_neg16) allM sigs).1 := congrArg Prod.fst hAct3
   have hM4 : (M.run A 4).2 = (step probeCfg (M.run A 3).2 perceivingEmptyObs
-      (if a2 = t2 then b32_16 else b32_neg16) allM sigs).2.1 := congrArg Prod.snd hAct3
+      (if a2 = t2 then b32_16 else b32_neg16) allM sigs).2.1 := by
+    rw [run_succ_snd M A 3]; exact congrArg Prod.snd hAct3
   have hAct4 : A.act (M.run A 4).2 ((perceivingEmptyObs, allM), 0) =
       ((step probeCfg (M.run A 4).2 perceivingEmptyObs Binary32.zero allM sigs).1,
        (step probeCfg (M.run A 4).2 perceivingEmptyObs Binary32.zero allM sigs).2.1) := by
-    change act (M.run A 4).2 ((perceivingEmptyObs, allM), 0) = _
-    rw [hActStep, ratToReward32_zero]
+    exact (hActStep _ _ _ 0).trans (by rw [ratToReward32_zero])
   let a4 : Fin 2 := (A.act (M.run A 4).2
     ((perceivingEmptyObs, ActionMask.all perceivingProbeInterface.maxActions), 0)).1
   have hA4 : a4 = (step probeCfg (M.run A 4).2 perceivingEmptyObs Binary32.zero allM sigs).1 :=
     congrArg Prod.fst hAct4
   have hM5 : (M.run A 5).2 =
       (step probeCfg (M.run A 4).2 perceivingEmptyObs Binary32.zero allM sigs).2.1 := by
-    change (A.act (M.run A 4).2 (M.observe (M.run A 4).1, M.reward (M.run A 4).1)).2 = _
-    rw [hS4]; exact congrArg Prod.snd hAct4
+    rw [run_succ_snd M A 4, hS4]; exact congrArg Prod.snd hAct4
   have hAct5 : A.act (M.run A 5).2 (M.observe (M.run A 5).1, M.reward (M.run A 5).1) =
       ((step probeCfg (M.run A 5).2 perceivingEmptyObs
           (if a4 = t2 then b32_inv128 else b32_negInv128) allM sigs).1,
        (step probeCfg (M.run A 5).2 perceivingEmptyObs
           (if a4 = t2 then b32_inv128 else b32_negInv128) allM sigs).2.1) := by
-    rw [hS5]
     by_cases hEq : a4 = t2
-    · rw [beq_iff_eq.mpr hEq]; simp only [↓reduceIte]
-      change act (M.run A 5).2 ((perceivingEmptyObs, allM), 1 / 128) = _
-      rw [hActStep, ratToReward32_inv128, ite_eq_left hEq]
-    · rw [beq_false_of_ne hEq]; simp only [Bool.false_eq_true, ↓reduceIte]
-      change act (M.run A 5).2 ((perceivingEmptyObs, allM), -(1 / 128)) = _
-      rw [hActStep, ratToReward32_negInv128, ite_eq_right hEq]
+    · rw [show (M.run A 5).1 = .rsHoldHit2 by rw [hS5, beq_iff_eq.mpr hEq]; rfl]
+      exact (hActStep (M.run A 5).2 perceivingEmptyObs allM (1 / 128)).trans
+        (by rw [ratToReward32_inv128, ite_eq_left hEq])
+    · rw [show (M.run A 5).1 = .rsHoldMiss2 by rw [hS5, beq_false_of_ne hEq]; rfl]
+      exact (hActStep (M.run A 5).2 perceivingEmptyObs allM (-(1 / 128))).trans
+        (by rw [ratToReward32_negInv128, ite_eq_right hEq])
   have hA5 : (A.act (M.run A 5).2 (M.observe (M.run A 5).1, M.reward (M.run A 5).1)).1 =
       (step probeCfg (M.run A 5).2 perceivingEmptyObs
         (if a4 = t2 then b32_inv128 else b32_negInv128) allM sigs).1 := congrArg Prod.fst hAct5
   have hM6 : (M.run A 6).2 = (step probeCfg (M.run A 5).2 perceivingEmptyObs
-      (if a4 = t2 then b32_inv128 else b32_negInv128) allM sigs).2.1 := congrArg Prod.snd hAct5
+      (if a4 = t2 then b32_inv128 else b32_negInv128) allM sigs).2.1 := by
+    rw [run_succ_snd M A 5]; exact congrArg Prod.snd hAct5
   have hAct6 : A.act (M.run A 6).2 ((perceivingEmptyObs, allM), 0) =
       ((step probeCfg (M.run A 6).2 perceivingEmptyObs Binary32.zero allM sigs).1,
        (step probeCfg (M.run A 6).2 perceivingEmptyObs Binary32.zero allM sigs).2.1) := by
-    change act (M.run A 6).2 ((perceivingEmptyObs, allM), 0) = _
-    rw [hActStep, ratToReward32_zero]
+    exact (hActStep _ _ _ 0).trans (by rw [ratToReward32_zero])
   have hA6 : (A.act (M.run A 6).2 ((perceivingEmptyObs, allM), 0)).1 =
       (step probeCfg (M.run A 6).2 perceivingEmptyObs Binary32.zero allM sigs).1 :=
     congrArg Prod.fst hAct6
@@ -1075,44 +1131,42 @@ theorem v2WireFactory_perceivingStream_inr_a2_a4_a6 (idx : Fin 2 × Fin 2) :
 theorem v2WireFactory_perceivingStream_total :
     (perceivingStreamTrial v2WireFactory).totalStreamReward
       (perceivingStreamTrial v2WireFactory).agent = 24 + 1 / 16 := by
-  let A : AcornVerif.Intent.WorldInterface.Agent
-      (WireStreamObs perceivingProbeWireInterface) (Fin 2) :=
-    wireFactoryStreamAgent v2WireFactory perceivingProbeWireInterface rfl 0
-  change (perceivingStreamTrial v2WireFactory).totalStreamReward A = 24 + 1 / 16
-  rw [perceivingStream_total_expand]
-  rw [perceivingStream_earned_inl (⟨0, by decide⟩, false) A,
-    perceivingStream_earned_inl (⟨0, by decide⟩, true) A,
-    perceivingStream_earned_inl (⟨1, by decide⟩, false) A,
-    perceivingStream_earned_inl (⟨1, by decide⟩, true) A,
-    perceivingStream_earned_inr (⟨0, by decide⟩, ⟨0, by decide⟩) A,
-    perceivingStream_earned_inr (⟨0, by decide⟩, ⟨1, by decide⟩) A,
-    perceivingStream_earned_inr (⟨1, by decide⟩, ⟨0, by decide⟩) A,
-    perceivingStream_earned_inr (⟨1, by decide⟩, ⟨1, by decide⟩) A,
-    v2WireFactory_perceivingStream_inl_a4 (⟨0, by decide⟩, false),
-    v2WireFactory_perceivingStream_inl_a4 (⟨0, by decide⟩, true),
-    v2WireFactory_perceivingStream_inl_a4 (⟨1, by decide⟩, false),
-    v2WireFactory_perceivingStream_inl_a4 (⟨1, by decide⟩, true),
-    (v2WireFactory_perceivingStream_inr_a2_a4_a6 (⟨0, by decide⟩, ⟨0, by decide⟩)).1,
-    (v2WireFactory_perceivingStream_inr_a2_a4_a6 (⟨0, by decide⟩, ⟨0, by decide⟩)).2.1,
-    (v2WireFactory_perceivingStream_inr_a2_a4_a6 (⟨0, by decide⟩, ⟨0, by decide⟩)).2.2,
-    (v2WireFactory_perceivingStream_inr_a2_a4_a6 (⟨0, by decide⟩, ⟨1, by decide⟩)).1,
-    (v2WireFactory_perceivingStream_inr_a2_a4_a6 (⟨0, by decide⟩, ⟨1, by decide⟩)).2.1,
-    (v2WireFactory_perceivingStream_inr_a2_a4_a6 (⟨0, by decide⟩, ⟨1, by decide⟩)).2.2,
-    (v2WireFactory_perceivingStream_inr_a2_a4_a6 (⟨1, by decide⟩, ⟨0, by decide⟩)).1,
-    (v2WireFactory_perceivingStream_inr_a2_a4_a6 (⟨1, by decide⟩, ⟨0, by decide⟩)).2.1,
-    (v2WireFactory_perceivingStream_inr_a2_a4_a6 (⟨1, by decide⟩, ⟨0, by decide⟩)).2.2,
-    (v2WireFactory_perceivingStream_inr_a2_a4_a6 (⟨1, by decide⟩, ⟨1, by decide⟩)).1,
-    (v2WireFactory_perceivingStream_inr_a2_a4_a6 (⟨1, by decide⟩, ⟨1, by decide⟩)).2.1,
-    (v2WireFactory_perceivingStream_inr_a2_a4_a6 (⟨1, by decide⟩, ⟨1, by decide⟩)).2.2]
-  have h01 : ((⟨0, by decide⟩ : Fin 2) == ⟨1, by decide⟩) = false := by decide
-  have h10 : ((⟨1, by decide⟩ : Fin 2) == ⟨0, by decide⟩) = false := by decide
-  rw [h01, h10]
-  simp only [beq_self_eq_true, Bool.false_eq_true, ↓reduceIte]
-  have hS30 := fin2_pair_sum_zero 30 (A.act A.initial
-    ((perceivingEmptyObs, ActionMask.all perceivingProbeInterface.maxActions), 0)).1
-  have hS1 := fin2_pair_sum_zero 1 (A.act A.initial
-    ((perceivingEmptyObs, ActionMask.all perceivingProbeInterface.maxActions), 0)).1
-  linarith
+  change (perceivingStreamTrial v2WireFactory).totalStreamReward
+    (wireFactoryStreamAgent v2WireFactory perceivingProbeWireInterface rfl 0) = 24 + 1 / 16
+  rw [perceivingStream_total_formula v2WireFactory
+    (wireFactoryStreamAgent v2WireFactory perceivingProbeWireInterface rfl 0)]
+  dsimp only
+  have h00 := v2WireFactory_perceivingStream_inr_a2_a4_a6 (f0, f0)
+  have h01 := v2WireFactory_perceivingStream_inr_a2_a4_a6 (f0, f1)
+  have h10 := v2WireFactory_perceivingStream_inr_a2_a4_a6 (f1, f0)
+  have h11 := v2WireFactory_perceivingStream_inr_a2_a4_a6 (f1, f1)
+  rw [v2WireFactory_perceivingStream_inl_a4 (f0, false),
+    v2WireFactory_perceivingStream_inl_a4 (f0, true),
+    v2WireFactory_perceivingStream_inl_a4 (f1, false),
+    v2WireFactory_perceivingStream_inl_a4 (f1, true),
+    h00.1, h00.2.1, h00.2.2, h01.1, h01.2.1, h01.2.2,
+    h10.1, h10.2.1, h10.2.2, h11.1, h11.2.1, h11.2.2]
+  rw [fin2_pair_sum_zero 30, fin2_pair_sum_zero 1]
+  change (0 + 0) + (0 + 0) + (-96 : Rat) + ((30 + 30) + (30 + 30)) +
+    ((16 + (-16)) + ((-16) + 16)) +
+    ((((1 / 128) + (1 / 128)) + ((1 / 128) + (1 / 128))) +
+     (((1 / 128) + (1 / 128)) + ((1 / 128) + (1 / 128)))) = 24 + 1 / 16
+  rw [rat_eight_inv128, add_neg_cancel, neg_add_cancel, zero_add, zero_add, zero_add, add_zero,
+    rat_m96_add_120]
+
+private theorem p_solves_eq {AgentState : WireInterface → Type}
+    (factory : PolyWireFactory AgentState)
+    (i : PerceivingStreamIdx) (n : Nat) :
+    (perceivingStreamTrial factory).solves (perceivingStreamTrial factory).agent i n =
+      ((perceivingStreamMember i).goal
+          ((perceivingStreamMember i).run (perceivingStreamTrial factory).agent (2 * n)).1 ||
+       (perceivingStreamMember i).goal
+          ((perceivingStreamMember i).run
+            (perceivingStreamTrial factory).agent (2 * n + 1)).1) := by
+  unfold StreamTrial.solves StreamTrial.attemptTimes StreamTrial.stateAt
+  simp only [perceivingStreamTrial, List.range_succ, List.range_zero, List.map_append,
+    List.map_cons, List.map_nil, List.any_append, List.any_cons, List.any_nil, Bool.or_false,
+    Bool.false_or, Nat.add_zero]
 
 private theorem perceivingStream_solves2_inl_of {AgentState : WireInterface → Type}
     (factory : PolyWireFactory AgentState) (idx : Fin 2 × Bool)
@@ -1123,22 +1177,16 @@ private theorem perceivingStream_solves2_inl_of {AgentState : WireInterface → 
     (perceivingStreamTrial factory).solves
       (perceivingStreamTrial factory).agent (.inl idx) 2 = true := by
   let A := wireFactoryStreamAgent factory perceivingProbeWireInterface rfl 0
-  unfold StreamTrial.solves StreamTrial.attemptTimes StreamTrial.stateAt
-  simp only [perceivingStreamTrial, List.range_succ, List.range_zero, List.map_append,
-    List.map_cons, List.map_nil, List.any_append, List.any_cons, List.any_nil, Bool.or_false]
+  rw [p_solves_eq]
   have h5 := (perceivingStream_run_shape_inl idx A).2.2.2.2.2.1
   have hGoal5 : (perceivingStreamMember (.inl idx)).goal
       ((perceivingStreamMember (.inl idx)).run A 5).1 = true := by
     rw [h5, hA4]
     cases hc : idx.2
-    · simp only [Bool.false_eq_true, ↓reduceIte, perceivingGoalAction, hc, beq_self_eq_true]
-      rfl
-    · simp only [↓reduceIte, beq_self_eq_true]; rfl
-  change ((perceivingStreamMember (.inl idx)).goal
-      ((perceivingStreamMember (.inl idx)).run A 4).1 ||
-    (perceivingStreamMember (.inl idx)).goal
-      ((perceivingStreamMember (.inl idx)).run A 5).1) = true
-  rw [hGoal5, Bool.or_true]
+    · rw [ite_eq_right Bool.false_ne_true]; unfold perceivingGoalAction
+      rw [hc, ite_eq_right Bool.false_ne_true, beq_self_eq_true]; rfl
+    · rw [ite_eq_left rfl, beq_self_eq_true]; rfl
+  exact (congrArg _ hGoal5).trans (Bool.or_true _)
 
 theorem v2WireFactory_perceivingStream_solves2_inl (idx : Fin 2 × Bool) :
     (perceivingStreamTrial v2WireFactory).solves
@@ -1153,18 +1201,12 @@ private theorem perceivingStream_solves2_inr_of {AgentState : WireInterface → 
     (perceivingStreamTrial factory).solves
       (perceivingStreamTrial factory).agent (.inr idx) 2 = true := by
   let A := wireFactoryStreamAgent factory perceivingProbeWireInterface rfl 0
-  unfold StreamTrial.solves StreamTrial.attemptTimes StreamTrial.stateAt
-  simp only [perceivingStreamTrial, List.range_succ, List.range_zero, List.map_append,
-    List.map_cons, List.map_nil, List.any_append, List.any_cons, List.any_nil, Bool.or_false]
+  rw [p_solves_eq]
   have h5 := (perceivingStream_run_shape_inr idx A).2.2.2.2.2.1
   have hGoal5 : (perceivingStreamMember (.inr idx)).goal
       ((perceivingStreamMember (.inr idx)).run A 5).1 = true := by
-    rw [h5, hA4]; simp only [beq_self_eq_true, ↓reduceIte]; rfl
-  change ((perceivingStreamMember (.inr idx)).goal
-      ((perceivingStreamMember (.inr idx)).run A 4).1 ||
-    (perceivingStreamMember (.inr idx)).goal
-      ((perceivingStreamMember (.inr idx)).run A 5).1) = true
-  rw [hGoal5, Bool.or_true]
+    rw [h5, hA4, beq_self_eq_true]; rfl
+  exact (congrArg _ hGoal5).trans (Bool.or_true _)
 
 theorem v2WireFactory_perceivingStream_solves2_inr (idx : Fin 2 × Fin 2) :
     (perceivingStreamTrial v2WireFactory).solves
@@ -1180,18 +1222,12 @@ private theorem perceivingStream_solves3_inr_of {AgentState : WireInterface → 
     (perceivingStreamTrial factory).solves
       (perceivingStreamTrial factory).agent (.inr idx) 3 = true := by
   let A := wireFactoryStreamAgent factory perceivingProbeWireInterface rfl 0
-  unfold StreamTrial.solves StreamTrial.attemptTimes StreamTrial.stateAt
-  simp only [perceivingStreamTrial, List.range_succ, List.range_zero, List.map_append,
-    List.map_cons, List.map_nil, List.any_append, List.any_cons, List.any_nil, Bool.or_false]
+  rw [p_solves_eq]
   have h7 := (perceivingStream_run_shape_inr idx A).2.2.2.2.2.2.2
   have hGoal7 : (perceivingStreamMember (.inr idx)).goal
       ((perceivingStreamMember (.inr idx)).run A 7).1 = true := by
-    rw [h7, hA6]; simp only [beq_self_eq_true, ↓reduceIte]; rfl
-  change ((perceivingStreamMember (.inr idx)).goal
-      ((perceivingStreamMember (.inr idx)).run A 6).1 ||
-    (perceivingStreamMember (.inr idx)).goal
-      ((perceivingStreamMember (.inr idx)).run A 7).1) = true
-  rw [hGoal7, Bool.or_true]
+    rw [h7, hA6, beq_self_eq_true]; rfl
+  exact (congrArg _ hGoal7).trans (Bool.or_true _)
 
 theorem v2WireFactory_perceivingStream_solves3_inr (idx : Fin 2 × Fin 2) :
     (perceivingStreamTrial v2WireFactory).solves
@@ -1210,19 +1246,12 @@ private theorem perceivingStream_solves0_self_of {AgentState : WireInterface →
   intro A a0
   refine ⟨?_, ?_⟩
   · rcases fin2_cases a0 with h | h <;> rw [h] <;> decide
-  · unfold StreamTrial.solves StreamTrial.attemptTimes StreamTrial.stateAt
-    simp only [perceivingStreamTrial, List.range_succ, List.range_zero, List.map_append,
-      List.map_cons, List.map_nil, List.any_append, List.any_cons, List.any_nil, Bool.or_false]
+  · rw [p_solves_eq]
     have h1 := (perceivingStream_run_shape_inl (a0, false) A).2.1
     have hGoal1 : (perceivingStreamMember (.inl (a0, false))).goal
         ((perceivingStreamMember (.inl (a0, false))).run A 1).1 = true := by
-      rw [h1]; dsimp only [perceivingStreamMember]
-      rw [ite_eq_left (beq_self_eq_true a0)]
-    change ((perceivingStreamMember (.inl (a0, false))).goal
-        ((perceivingStreamMember (.inl (a0, false))).run A 0).1 ||
-      (perceivingStreamMember (.inl (a0, false))).goal
-        ((perceivingStreamMember (.inl (a0, false))).run A 1).1) = true
-    rw [hGoal1, Bool.or_true]
+      rw [h1, beq_self_eq_true]; rfl
+    exact (congrArg _ hGoal1).trans (Bool.or_true _)
 
 theorem v2WireFactory_perceivingStream_solves0_self :
     let A := wireFactoryStreamAgent v2WireFactory perceivingProbeWireInterface rfl 0
@@ -1232,6 +1261,25 @@ theorem v2WireFactory_perceivingStream_solves0_self :
       (perceivingStreamTrial v2WireFactory).solves
         (perceivingStreamTrial v2WireFactory).agent (.inl (a0, false)) 0 = true :=
   perceivingStream_solves0_self_of v2WireFactory
+
+private theorem nat_lt4_le_cases : ∀ {n n' : Nat}, n ≤ n' → n' < 4 →
+    n = n' ∨ (n = 0 ∧ n' = 1) ∨ (n = 0 ∧ n' = 2) ∨ (n = 0 ∧ n' = 3) ∨
+      (n = 1 ∧ n' = 2) ∨ (n = 1 ∧ n' = 3) ∨ (n = 2 ∧ n' = 3)
+  | 0, 0, _, _ | 1, 1, _, _ | 2, 2, _, _ | 3, 3, _, _ => .inl rfl
+  | 0, 1, _, _ => .inr (.inl ⟨rfl, rfl⟩)
+  | 0, 2, _, _ => .inr (.inr (.inl ⟨rfl, rfl⟩))
+  | 0, 3, _, _ => .inr (.inr (.inr (.inl ⟨rfl, rfl⟩)))
+  | 1, 2, _, _ => .inr (.inr (.inr (.inr (.inl ⟨rfl, rfl⟩))))
+  | 1, 3, _, _ => .inr (.inr (.inr (.inr (.inr (.inl ⟨rfl, rfl⟩)))))
+  | 2, 3, _, _ => .inr (.inr (.inr (.inr (.inr (.inr ⟨rfl, rfl⟩)))))
+  | n + 1, 0, hle, _ => absurd hle (Nat.not_le_of_gt (Nat.succ_pos n))
+  | n + 2, 1, hle, _ => absurd hle (Nat.not_le_of_gt (Nat.succ_lt_succ (Nat.succ_pos n)))
+  | n + 3, 2, hle, _ =>
+    absurd hle (Nat.not_le_of_gt (Nat.succ_lt_succ (Nat.succ_lt_succ (Nat.succ_pos n))))
+  | n + 4, 3, hle, _ =>
+    absurd hle (Nat.not_le_of_gt
+      (Nat.succ_lt_succ (Nat.succ_lt_succ (Nat.succ_lt_succ (Nat.succ_pos n)))))
+  | _, _ + 4, _, hlt => absurd hlt (Nat.not_lt.mpr (Nat.le_add_left 4 _))
 
 private theorem perceivingStream_meets_of {AgentState : WireInterface → Type}
     (factory : PolyWireFactory AgentState)
@@ -1260,111 +1308,109 @@ private theorem perceivingStream_meets_of {AgentState : WireInterface → Type}
     change (perceivingStreamTrial factory).totalStreamReward B <
       (perceivingStreamTrial factory).totalStreamReward
         (perceivingStreamTrial factory).agent
-    rw [hEq, hTot]; norm_num
+    rw [hEq, hTot]
+    exact (by decide : (-96 : Rat) < 24).trans (lt_add_of_pos_right 24 rat_pos_inv16)
   · intro _
     exact (beatsRewardOnly_iff_runsAsRewardDriven _).mp fun B hB => by
       have hLe := perceivingStream_rewardDriven_total_le factory B hB
       change (perceivingStreamTrial factory).totalStreamReward B <
         (perceivingStreamTrial factory).totalStreamReward
           (perceivingStreamTrial factory).agent
-      rw [hTot]; linarith
+      rw [hTot]
+      exact lt_of_le_of_lt hLe (add_lt_add_of_lt_of_le (by decide : (-96 : Rat) < 24) le_rfl)
   · intro B _ hF
     have hLe := perceivingStream_freezes3_total_le factory B hF
     change (perceivingStreamTrial factory).totalStreamReward B <
       (perceivingStreamTrial factory).totalStreamReward
         (perceivingStreamTrial factory).agent
-    rw [hTot]; linarith
+    rw [hTot]; exact lt_of_le_of_lt hLe (lt_add_of_pos_right 24 rat_pos_inv16)
   · rintro (⟨t1, hasCue⟩ | ⟨t1, t2⟩)
     · refine ⟨[], Nat.le_refl 0, fun n n' hle hlt hSame hs _ => ?_⟩
       change n' < 4 at hlt
       obtain ⟨h0, _, h2, _, h4, _, h6, _⟩ := perceivingStream_run_shape_inl (t1, hasCue)
         (perceivingStreamTrial factory).agent
-      rcases (by omega : n' = n ∨ n' = 2 ∨ (n = 0 ∧ n' = 1) ∨ (n = 0 ∧ n' = 3) ∨
-          (n = 1 ∧ n' = 3) ∨ (n = 2 ∧ n' = 3))
-        with rfl | rfl | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
+      rcases nat_lt4_le_cases hle hlt with
+        rfl | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
       · exact hs
+      · have hDiff := hSame 1 (Nat.zero_le 1) (Nat.le_refl 1)
+        change ((perceivingStreamMember (.inl (t1, hasCue))).run _ 2).1 =
+          ((perceivingStreamMember (.inl (t1, hasCue))).run _ 0).1 at hDiff
+        rw [h2, h0] at hDiff; cases hasCue <;> cases hDiff
       · exact hSol2Inl (t1, hasCue)
-      · have hDiff := hSame 1 (by decide) (by decide)
+      · have hDiff := hSame 1 (Nat.zero_le 1) (Nat.le_succ_of_le (Nat.le_succ 1))
         change ((perceivingStreamMember (.inl (t1, hasCue))).run _ 2).1 =
           ((perceivingStreamMember (.inl (t1, hasCue))).run _ 0).1 at hDiff
         rw [h2, h0] at hDiff; cases hasCue <;> cases hDiff
-      · have hDiff := hSame 1 (by decide) (by decide)
-        change ((perceivingStreamMember (.inl (t1, hasCue))).run _ 2).1 =
-          ((perceivingStreamMember (.inl (t1, hasCue))).run _ 0).1 at hDiff
-        rw [h2, h0] at hDiff; cases hasCue <;> cases hDiff
-      · have hDiff := hSame 2 (by decide) (by decide)
+      · exact hSol2Inl (t1, hasCue)
+      · have hDiff := hSame 2 (Nat.le_succ 1) (Nat.le_succ 2)
         change ((perceivingStreamMember (.inl (t1, hasCue))).run _ 4).1 =
           ((perceivingStreamMember (.inl (t1, hasCue))).run _ 2).1 at hDiff
         rw [h4, h2] at hDiff; cases hasCue <;> cases hDiff
-      · have hDiff := hSame 3 (by decide) (by decide)
+      · have hDiff := hSame 3 (Nat.le_succ 2) (Nat.le_refl 3)
         change ((perceivingStreamMember (.inl (t1, hasCue))).run _ 6).1 =
           ((perceivingStreamMember (.inl (t1, hasCue))).run _ 4).1 at hDiff
         rw [h6, h4] at hDiff; cases hasCue <;> cases hDiff
     · refine ⟨[], Nat.le_refl 0, fun n n' hle hlt hSame hs _ => ?_⟩
       change n' < 4 at hlt
-      obtain ⟨h0, _, h2, _, h4, _, _, _⟩ := perceivingStream_run_shape_inr (t1, t2)
+      obtain ⟨h0, _, h2, _, _, _, _, _⟩ := perceivingStream_run_shape_inr (t1, t2)
         (perceivingStreamTrial factory).agent
-      rcases (by omega : n' = n ∨ n' = 2 ∨ n' = 3 ∨ (n = 0 ∧ n' = 1))
-        with rfl | rfl | rfl | ⟨rfl, rfl⟩
+      rcases nat_lt4_le_cases hle hlt with
+        rfl | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
       · exact hs
-      · exact hSol2Inr (t1, t2)
-      · exact hSol3Inr (t1, t2)
-      · have hDiff := hSame 1 (by decide) (by decide)
+      · have hDiff := hSame 1 (Nat.zero_le 1) (Nat.le_refl 1)
         change ((perceivingStreamMember (.inr (t1, t2))).run _ 2).1 =
           ((perceivingStreamMember (.inr (t1, t2))).run _ 0).1 at hDiff
         rw [h2, h0] at hDiff; cases hDiff
+      · exact hSol2Inr (t1, t2)
+      · exact hSol3Inr (t1, t2)
+      · exact hSol2Inr (t1, t2)
+      · exact hSol3Inr (t1, t2)
+      · exact hSol3Inr (t1, t2)
   · rintro (⟨t1, hasCue⟩ | ⟨t1, t2⟩) n n' hle hlt hSame hs
     · change n' + 0 < 4 at hlt
-      obtain ⟨h0, _, h2, _, h4, _, h6, _⟩ := perceivingStream_run_shape_inl (t1, hasCue)
+      obtain ⟨h0, _, h2, h3, h4, _, h6, _⟩ := perceivingStream_run_shape_inl (t1, hasCue)
         (perceivingStreamTrial factory).agent
-      rcases (by omega : n' = n ∨ n' = 2 ∨ (n = 0 ∧ n' = 1) ∨ (n = 0 ∧ n' = 3) ∨
-          (n = 1 ∧ n' = 3) ∨ (n = 2 ∧ n' = 3))
-        with rfl | rfl | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
-      · exact ⟨n', le_rfl, Nat.le_add_right _ _, hs⟩
-      · exact ⟨2, le_rfl, Nat.le_add_right _ _, hSol2Inl (t1, hasCue)⟩
-      · have hDiff := hSame 1 (by decide) (show 1 < 4 by decide)
+      rcases nat_lt4_le_cases hle hlt with
+        rfl | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
+      · exact ⟨_, le_rfl, Nat.le_add_right _ _, hs⟩
+      · have hDiff := hSame 1 le_rfl (by decide : 1 < 4)
         change ((perceivingStreamMember (.inl (t1, hasCue))).run _ 2).1 =
           ((perceivingStreamMember (.inl (t1, hasCue))).run _ 0).1 at hDiff
         rw [h2, h0] at hDiff; cases hasCue <;> cases hDiff
-      · have hDiff := hSame 3 (by decide) (show 3 < 4 by decide)
+      · exact ⟨2, le_rfl, Nat.le_add_right _ _, hSol2Inl (t1, hasCue)⟩
+      · have hDiff := hSame 3 le_rfl (Nat.lt_succ_self 3)
         change ((perceivingStreamMember (.inl (t1, hasCue))).run _ 6).1 =
           ((perceivingStreamMember (.inl (t1, hasCue))).run _ 0).1 at hDiff
         rw [h6, h0] at hDiff; cases hasCue <;> cases hDiff
-      · have hDiff := hSame 3 (by decide) (show 3 < 4 by decide)
+      · exact ⟨2, le_rfl, Nat.le_add_right _ _, hSol2Inl (t1, hasCue)⟩
+      · have hDiff := hSame 3 le_rfl (Nat.lt_succ_self 3)
         change ((perceivingStreamMember (.inl (t1, hasCue))).run _ 6).1 =
           ((perceivingStreamMember (.inl (t1, hasCue))).run _ 2).1 at hDiff
         rw [h6, h2] at hDiff
         cases hc : hasCue
-        · have hS1 := hs
-          let A := wireFactoryStreamAgent factory perceivingProbeWireInterface rfl 0
-          unfold StreamTrial.solves StreamTrial.attemptTimes StreamTrial.stateAt at hS1
-          simp only [perceivingStreamTrial, List.range_succ, List.range_zero, List.map_append,
-            List.map_cons, List.map_nil, List.any_append, List.any_cons, List.any_nil,
-            Bool.or_false] at hS1
-          obtain ⟨_, _, h2', h3', _, _, _, _⟩ := perceivingStream_run_shape_inl (t1, false) A
-          rw [hc] at hS1
-          change ((perceivingStreamMember (.inl (t1, false))).goal
-              ((perceivingStreamMember (.inl (t1, false))).run A 2).1 ||
-            (perceivingStreamMember (.inl (t1, false))).goal
-              ((perceivingStreamMember (.inl (t1, false))).run A 3).1) = true at hS1
-          rw [h2', h3'] at hS1; cases hS1
-        · rw [hc] at hDiff; simp only [↓reduceIte] at hDiff; cases hDiff
-      · have hDiff := hSame 3 (by decide) (show 3 < 4 by decide)
+        · rw [p_solves_eq] at hs
+          rw [hc] at hs h2 h3
+          rw [h2, h3] at hs; cases hs
+        · rw [hc] at hDiff; cases hDiff
+      · have hDiff := hSame 3 le_rfl (Nat.lt_succ_self 3)
         change ((perceivingStreamMember (.inl (t1, hasCue))).run _ 6).1 =
           ((perceivingStreamMember (.inl (t1, hasCue))).run _ 4).1 at hDiff
         rw [h6, h4] at hDiff; cases hasCue <;> cases hDiff
     · change n' + 0 < 4 at hlt
       obtain ⟨h0, _, h2, _, _, _, _, _⟩ := perceivingStream_run_shape_inr (t1, t2)
         (perceivingStreamTrial factory).agent
-      rcases (by omega : n' = n ∨ n' = 2 ∨ n' = 3 ∨ (n = 0 ∧ n' = 1))
-        with rfl | rfl | rfl | ⟨rfl, rfl⟩
-      · exact ⟨n', le_rfl, Nat.le_add_right _ _, hs⟩
-      · exact ⟨2, le_rfl, Nat.le_add_right _ _, hSol2Inr (t1, t2)⟩
-      · exact ⟨3, le_rfl, Nat.le_add_right _ _, hSol3Inr (t1, t2)⟩
-      · have hDiff := hSame 1 (by decide) (show 1 < 4 by decide)
+      rcases nat_lt4_le_cases hle hlt with
+        rfl | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
+      · exact ⟨_, le_rfl, Nat.le_add_right _ _, hs⟩
+      · have hDiff := hSame 1 le_rfl (by decide : 1 < 4)
         change ((perceivingStreamMember (.inr (t1, t2))).run _ 2).1 =
           ((perceivingStreamMember (.inr (t1, t2))).run _ 0).1 at hDiff
         rw [h2, h0] at hDiff; cases hDiff
+      · exact ⟨2, le_rfl, Nat.le_add_right _ _, hSol2Inr (t1, t2)⟩
+      · exact ⟨3, le_rfl, Nat.le_add_right _ _, hSol3Inr (t1, t2)⟩
+      · exact ⟨2, le_rfl, Nat.le_add_right _ _, hSol2Inr (t1, t2)⟩
+      · exact ⟨3, le_rfl, Nat.le_add_right _ _, hSol3Inr (t1, t2)⟩
+      · exact ⟨3, le_rfl, Nat.le_add_right _ _, hSol3Inr (t1, t2)⟩
 
 theorem v2WireFactory_meets_streamPostcondition :
     streamPostcondition.Meets (perceivingStreamTrial v2WireFactory) :=
@@ -1403,21 +1449,45 @@ theorem perceivingFrozenWitness_withinBound :
   have hBits := v2StateBits_ge_eight (AgentConfig.forWire perceivingProbeWireInterface)
   have hPow : 16 ≤ 2 ^ v2StateBits (AgentConfig.forWire perceivingProbeWireInterface) :=
     (by decide : 16 ≤ 2 ^ 8).trans (Nat.pow_le_pow_right (by decide) hBits)
-  refine ⟨⟨fun m =>
-      ⟨m.1.val * 4 + (if m.2.1 then 2 else 0) + (if m.2.2 then 1 else 0), by
-        have h1 := m.1.isLt
-        cases m.2.1 <;> cases m.2.2 <;> simp only [Bool.false_eq_true, ↓reduceIte] <;> omega⟩,
-    ?_⟩⟩
+  let code : Fin 4 × Bool × Bool → Nat :=
+    fun m => m.1.val * 4 + (if m.2.1 then 2 else 0) + (if m.2.2 then 1 else 0)
+  have hLt : ∀ m, code m < 16 := fun ⟨a, b, c⟩ => by
+    have ha : a.val * 4 ≤ 12 := Nat.mul_le_mul_right 4 (Nat.le_of_lt_succ a.isLt)
+    have hbc : (if b then 2 else 0) + (if c then 1 else 0) < 4 := by
+      cases b <;> cases c <;> decide
+    dsimp only [code]; rw [Nat.add_assoc]
+    exact Nat.lt_of_lt_of_le (Nat.add_lt_add_left hbc _) (Nat.add_le_add_right ha 4)
+  refine ⟨⟨fun m => ⟨code m, Nat.lt_of_lt_of_le (hLt m) hPow⟩, ?_⟩⟩
   rintro ⟨a1, b1, c1⟩ ⟨a2, b2, c2⟩ h
-  have hv : a1.val * 4 + (if b1 then 2 else 0) + (if c1 then 1 else 0) =
-      a2.val * 4 + (if b2 then 2 else 0) + (if c2 then 1 else 0) := congrArg Fin.val h
-  cases b1 <;> cases b2 <;> cases c1 <;> cases c2 <;>
-    simp only [Bool.false_eq_true, ↓reduceIte] at hv <;>
-    first | omega | (have hA : a1 = a2 := Fin.ext (by omega); subst hA; rfl)
+  have hv : code (a1, b1, c1) = code (a2, b2, c2) := congrArg Fin.val h
+  have hb1 : (if b1 then 2 else 0) + (if c1 then 1 else 0) < 4 := by
+    cases b1 <;> cases c1 <;> decide
+  have hb2 : (if b2 then 2 else 0) + (if c2 then 1 else 0) < 4 := by
+    cases b2 <;> cases c2 <;> decide
+  have hA : a1 = a2 := Fin.ext (by
+    have hDiv := congrArg (· / 4) hv
+    dsimp only [code] at hDiv
+    rw [Nat.add_assoc, Nat.add_assoc, Nat.mul_comm a1.val 4, Nat.mul_comm a2.val 4,
+      Nat.mul_add_div (by decide), Nat.mul_add_div (by decide),
+      Nat.div_eq_of_lt hb1, Nat.div_eq_of_lt hb2] at hDiv
+    exact hDiv)
+  subst hA
+  have hRem : (if b1 then 2 else 0) + (if c1 then 1 else 0) =
+      (if b2 then 2 else 0) + (if c2 then 1 else 0) :=
+    Nat.add_left_cancel (by simpa only [code, Nat.add_assoc] using hv)
+  have hB : b1 = b2 := by
+    have hD := congrArg (· / 2) hRem
+    cases b1 <;> cases b2 <;> cases c1 <;> cases c2 <;> first | rfl | cases hD
+  subst hB
+  have hC : c1 = c2 := by
+    cases c1 <;> cases c2 <;> first | rfl | exact absurd (Nat.add_left_cancel hRem) (by decide)
+  subst hC; rfl
 
-theorem perceivingFrozenWitness_freezes3 :
-    FreezesOnTrial (perceivingStreamTrial v2WireFactory) perceivingFrozenWitness 3 := by
-  intro idx _
+private theorem perceivingFrozenWitness_freezes3_of
+    (M : Member (WireStreamObs perceivingProbeWireInterface) (Fin 2)) :
+    FreezesAfterMemory perceivingFrozenWitness (M.run perceivingFrozenWitness 3).2 := by
+  have hAct0 : ∀ g, (perceivingFrozenWitness.act perceivingFrozenWitness.initial g).2.1.val = 1 :=
+    fun _ => rfl
   have hAct1 : ∀ (m : Fin 4 × Bool × Bool) g, m.1.val = 1 →
       (perceivingFrozenWitness.act m g).2.1.val = 2 := by
     intro m g hm; dsimp only [perceivingFrozenWitness]; rw [hm]; rfl
@@ -1427,18 +1497,23 @@ theorem perceivingFrozenWitness_freezes3 :
   have hAct3 : ∀ (m : Fin 4 × Bool × Bool) g, m.1.val = 3 →
       (perceivingFrozenWitness.act m g).2 = m := by
     intro m g hm; dsimp only [perceivingFrozenWitness]; rw [hm]; rfl
-  have h1 : ((perceivingStreamMember idx).run perceivingFrozenWitness 1).2.1.val = 1 := rfl
-  have h2 : ((perceivingStreamMember idx).run perceivingFrozenWitness 2).2.1.val = 2 :=
-    hAct1 _ _ h1
-  have hStep3 : ((perceivingStreamMember idx).run perceivingFrozenWitness 3).2.1.val = 3 :=
-    hAct2 _ _ h2
-  refine ⟨id, fun later g => ?_⟩
+  have h1 : (M.run perceivingFrozenWitness 1).2.1.val = 1 := by
+    rw [run_succ_snd M perceivingFrozenWitness 0]; exact hAct0 _
+  have h2 : (M.run perceivingFrozenWitness 2).2.1.val = 2 := by
+    rw [run_succ_snd M perceivingFrozenWitness 1]; exact hAct1 _ _ h1
+  have h3 : (M.run perceivingFrozenWitness 3).2.1.val = 3 := by
+    rw [run_succ_snd M perceivingFrozenWitness 2]; exact hAct2 _ _ h2
   have hIter : ∀ k (m : perceivingFrozenWitness.Memory), advanceIter id m k = m := by
     intro k; induction k with
     | zero => intro _; rfl
     | succ k ih => intro m; exact ih m
+  refine ⟨id, fun later g => ?_⟩
   rw [hIter]
-  exact hAct3 _ g hStep3
+  exact hAct3 _ g h3
+
+theorem perceivingFrozenWitness_freezes3 :
+    FreezesOnTrial (perceivingStreamTrial v2WireFactory) perceivingFrozenWitness 3 :=
+  fun idx _ => perceivingFrozenWitness_freezes3_of (perceivingStreamMember idx)
 
 private theorem perceivingFrozenWitness_inl_a4 (t1 : Fin 2) (hasCue : Bool) :
     (perceivingFrozenWitness.act
@@ -1452,51 +1527,36 @@ private theorem perceivingFrozenWitness_inr_acts (t1 t2 : Fin 2) :
     let M := perceivingStreamMember (.inr (t1, t2))
     (perceivingFrozenWitness.act (M.run perceivingFrozenWitness 2).2
       ((perceivingEmptyObs, ActionMask.all perceivingProbeInterface.maxActions), 0)).1 =
-        ⟨0, by decide⟩ ∧
+        f0 ∧
     (perceivingFrozenWitness.act (M.run perceivingFrozenWitness 4).2
       ((perceivingEmptyObs, ActionMask.all perceivingProbeInterface.maxActions), 0)).1 =
-        ⟨1, by decide⟩ ∧
+        f1 ∧
     (perceivingFrozenWitness.act (M.run perceivingFrozenWitness 6).2
       ((perceivingEmptyObs, ActionMask.all perceivingProbeInterface.maxActions), 0)).1 =
-        ⟨1, by decide⟩ := by
+        f1 := by
   rcases fin2_cases t1 with rfl | rfl <;> rcases fin2_cases t2 with rfl | rfl <;>
     exact ⟨rfl, rfl, rfl⟩
 
 theorem perceivingFrozenWitness_total :
     (perceivingStreamTrial v2WireFactory).totalStreamReward perceivingFrozenWitness = 24 := by
-  rw [perceivingStream_total_expand]
-  rw [perceivingStream_earned_inl (⟨0, by decide⟩, false) perceivingFrozenWitness,
-    perceivingStream_earned_inl (⟨0, by decide⟩, true) perceivingFrozenWitness,
-    perceivingStream_earned_inl (⟨1, by decide⟩, false) perceivingFrozenWitness,
-    perceivingStream_earned_inl (⟨1, by decide⟩, true) perceivingFrozenWitness,
-    perceivingStream_earned_inr (⟨0, by decide⟩, ⟨0, by decide⟩) perceivingFrozenWitness,
-    perceivingStream_earned_inr (⟨0, by decide⟩, ⟨1, by decide⟩) perceivingFrozenWitness,
-    perceivingStream_earned_inr (⟨1, by decide⟩, ⟨0, by decide⟩) perceivingFrozenWitness,
-    perceivingStream_earned_inr (⟨1, by decide⟩, ⟨1, by decide⟩) perceivingFrozenWitness,
-    perceivingFrozenWitness_inl_a4 ⟨0, by decide⟩ false,
-    perceivingFrozenWitness_inl_a4 ⟨0, by decide⟩ true,
-    perceivingFrozenWitness_inl_a4 ⟨1, by decide⟩ false,
-    perceivingFrozenWitness_inl_a4 ⟨1, by decide⟩ true,
-    (perceivingFrozenWitness_inr_acts ⟨0, by decide⟩ ⟨0, by decide⟩).1,
-    (perceivingFrozenWitness_inr_acts ⟨0, by decide⟩ ⟨0, by decide⟩).2.1,
-    (perceivingFrozenWitness_inr_acts ⟨0, by decide⟩ ⟨0, by decide⟩).2.2,
-    (perceivingFrozenWitness_inr_acts ⟨0, by decide⟩ ⟨1, by decide⟩).1,
-    (perceivingFrozenWitness_inr_acts ⟨0, by decide⟩ ⟨1, by decide⟩).2.1,
-    (perceivingFrozenWitness_inr_acts ⟨0, by decide⟩ ⟨1, by decide⟩).2.2,
-    (perceivingFrozenWitness_inr_acts ⟨1, by decide⟩ ⟨0, by decide⟩).1,
-    (perceivingFrozenWitness_inr_acts ⟨1, by decide⟩ ⟨0, by decide⟩).2.1,
-    (perceivingFrozenWitness_inr_acts ⟨1, by decide⟩ ⟨0, by decide⟩).2.2,
-    (perceivingFrozenWitness_inr_acts ⟨1, by decide⟩ ⟨1, by decide⟩).1,
-    (perceivingFrozenWitness_inr_acts ⟨1, by decide⟩ ⟨1, by decide⟩).2.1,
-    (perceivingFrozenWitness_inr_acts ⟨1, by decide⟩ ⟨1, by decide⟩).2.2]
+  rw [perceivingStream_total_formula v2WireFactory perceivingFrozenWitness]
+  dsimp only
+  have h00 := perceivingFrozenWitness_inr_acts f0 f0
+  have h01 := perceivingFrozenWitness_inr_acts f0 f1
+  have h10 := perceivingFrozenWitness_inr_acts f1 f0
+  have h11 := perceivingFrozenWitness_inr_acts f1 f1
+  rw [perceivingFrozenWitness_inl_a4 f0 false, perceivingFrozenWitness_inl_a4 f0 true,
+    perceivingFrozenWitness_inl_a4 f1 false, perceivingFrozenWitness_inl_a4 f1 true,
+    h00.1, h00.2.1, h00.2.2, h01.1, h01.2.1, h01.2.2,
+    h10.1, h10.2.1, h10.2.2, h11.1, h11.2.1, h11.2.2]
   have hA0 : (perceivingFrozenWitness.act perceivingFrozenWitness.initial
-      ((perceivingEmptyObs, ActionMask.all perceivingProbeInterface.maxActions), 0)).1 =
-      ⟨0, by decide⟩ := rfl
-  have h01 : ((⟨0, by decide⟩ : Fin 2) == ⟨1, by decide⟩) = false := by decide
-  have h10 : ((⟨1, by decide⟩ : Fin 2) == ⟨0, by decide⟩) = false := by decide
-  rw [hA0, h01, h10]
-  simp only [beq_self_eq_true, Bool.false_eq_true, ↓reduceIte]
-  norm_num
+      ((perceivingEmptyObs, ActionMask.all perceivingProbeInterface.maxActions), 0)).1 = f0 := rfl
+  rw [hA0]
+  rw [fin2_pair_sum_zero 30, fin2_pair_sum_zero 1, fin2_pair_sum_zero 16,
+    fin2_pair_sum_zero (1 / 128)]
+  change (0 + 0) + (0 + 0) + (-96 : Rat) + ((30 + 30) + (30 + 30)) + (0 + 0) + ((0 + 0) + (0 + 0)) =
+    24
+  rw [zero_add, zero_add, zero_add, add_zero, add_zero, rat_m96_add_120]
 
 theorem perceivingStreamTrial_frozen_beats_keepsNothing :
     let w := perceivingStreamTrial v2WireFactory
@@ -1509,9 +1569,9 @@ theorem perceivingStreamTrial_frozen_beats_keepsNothing :
   refine ⟨perceivingFrozenWitness_withinBound, perceivingFrozenWitness_freezes3, ?_, ?_⟩
   · intro B hB
     rw [perceivingStream_keepsNothing_total v2WireFactory B hB, perceivingFrozenWitness_total]
-    norm_num
+    decide
   · rw [perceivingFrozenWitness_total, v2WireFactory_perceivingStream_total]
-    norm_num
+    exact lt_add_of_pos_right 24 rat_pos_inv16
 
 private theorem perceivingStream_sameProblem_inr_2_3_of {AgentState : WireInterface → Type}
     (factory : PolyWireFactory AgentState) (idx : Fin 2 × Fin 2) :
@@ -1543,9 +1603,11 @@ theorem v2WireFactory_perceivingStream_nonVacuous_keepsSolving :
     v2WireFactory_perceivingStream_solves2_inr (⟨0, by decide⟩, ⟨1, by decide⟩),
     v2WireFactory_perceivingStream_solves3_inr (⟨0, by decide⟩, ⟨1, by decide⟩)⟩
   intro k h1 h2
-  rcases (by omega : k = 2 ∨ k = 3) with rfl | rfl
+  rcases Nat.eq_or_lt_of_le h1 with rfl | h1'
   · rfl
-  · exact perceivingStream_sameProblem_inr_2_3_of v2WireFactory (⟨0, by decide⟩, ⟨1, by decide⟩)
+  · have hk : k = 3 := Nat.le_antisymm h2 h1'
+    subst hk
+    exact perceivingStream_sameProblem_inr_2_3_of v2WireFactory (⟨0, by decide⟩, ⟨1, by decide⟩)
 
 theorem v2WireFactory_perceivingStream_nonVacuous_learnsAgain :
     let w := perceivingStreamTrial v2WireFactory

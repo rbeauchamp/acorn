@@ -29,12 +29,41 @@ def binaryProbeRegret (target : Fin 2) (_horizon : ℕ)
     (tr : ℕ → (binaryProbeWorld target).State × PolyAction binaryProbeInterface) : ℚ :=
   if (tr 2).2.val = target.val then 0 else 1
 
+private abbrev f0 : Fin 2 := ⟨0, by decide⟩
+private abbrev f1 : Fin 2 := ⟨1, by decide⟩
+private theorem q_half_lt_one : (1 / 2 : ℚ) < 1 :=
+  (div_lt_one (by decide : (0 : ℚ) < 2)).mpr (by decide)
+private theorem q_zero_le_tenth : (0 : ℚ) ≤ 1 / 10 :=
+  div_nonneg zero_le_one (by decide)
+private theorem q_ten_mul_tenth : (10 : ℚ) * (1 / 10) = 1 :=
+  mul_one_div_cancel (by decide : (10 : ℚ) ≠ 0)
+private theorem q_two_mul_tenth_le_quarter : (2 : ℚ) * (1 / 10) ≤ 1 / 4 := by
+  rw [mul_one_div, div_le_div_iff₀ (by decide : (0 : ℚ) < 10) (by decide : (0 : ℚ) < 4)]
+  change ((2 : ℕ) : ℚ) * (4 : ℕ) ≤ (1 : ℕ) * (10 : ℕ)
+  rw [← Nat.cast_mul, ← Nat.cast_mul]
+  exact Nat.cast_le.mpr (by decide)
+
+private theorem add_halves_lt_one {x : ℚ} (h : x < 1 / 2) : x + x < 1 := by
+  have h1 := add_lt_add h h
+  rw [add_halves] at h1
+  exact h1
+
+private theorem ite_zero_one_le_one (P : Prop) [Decidable P] :
+    (if P then (0 : ℚ) else 1) ≤ 1 := by
+  by_cases h : P
+  · rw [ite_eq_left h]; exact zero_le_one
+  · rw [ite_eq_right h]
+
 def binaryProbeExpectedRegretSpec {Seed : Type} (dist : AcornVerif.Frame2.SeedDist Seed)
     (boundVal : ℚ) :
     PolyExpectedRegretSpec Seed binaryProbeInterface binaryProbeClass where
   dist := dist
   regret := binaryProbeRegret
-  regretNonneg _ _ _ := by unfold binaryProbeRegret; split <;> norm_num
+  regretNonneg i _ tr := by
+    unfold binaryProbeRegret
+    by_cases h : (tr 2).2.val = i.val
+    · rw [ite_eq_left h]
+    · rw [ite_eq_right h]; exact zero_le_one
   minHorizon := 2
   withinHorizon _ _ hMin _ _ hEq := by unfold binaryProbeRegret; rw [hEq 2 hMin]
   bound _ := boundVal
@@ -44,10 +73,13 @@ private def swap64 (a b x : UInt64) : UInt64 := if x = a then b else if x = b th
 private theorem swap64_inv (a b x : UInt64) : swap64 a b (swap64 a b x) = x := by
   dsimp only [swap64]
   by_cases hxa : x = a
-  · rw [hxa]; by_cases hba : b = a <;> simp [hba]
+  · rw [ite_eq_left hxa]
+    by_cases hba : b = a
+    · rw [ite_eq_left hba, hba, hxa]
+    · rw [ite_eq_right hba, ite_eq_left rfl, hxa]
   · by_cases hxb : x = b
-    · rw [hxb]; simp
-    · simp [hxa, hxb]
+    · rw [ite_eq_right hxa, ite_eq_left hxb, ite_eq_left rfl, hxb]
+    · rw [ite_eq_right hxa, ite_eq_right hxb, ite_eq_right hxa, ite_eq_right hxb]
 theorem fixedWidth_obsHash_relabel_collision (iface : PolyInterface)
     {M : Nat} (hM : M < 2 ^ 64) (enc : SensorWord → Fin M) :
     ∃ (t₁ t₂ : SensorWord) (σ : PolyObsRelabel iface),
@@ -55,21 +87,30 @@ theorem fixedWidth_obsHash_relabel_collision (iface : PolyInterface)
       relabelSensorWord σ ⟨0, 0⟩ = t₁ ∧ relabelSensorWord σ ⟨0, 1⟩ = t₂ := by
   have hNotInj : ¬ Function.Injective (fun v : Fin (M + 1) => enc ⟨0, v.val.toUInt64⟩) := by
     intro hInj; have hCard := Fintype.card_le_of_injective _ hInj
-    simp only [Fintype.card_fin] at hCard; omega
-  rw [Function.Injective] at hNotInj; push Not at hNotInj
-  obtain ⟨v₁, v₂, hEqEnc, hNeFin⟩ := hNotInj
+    simp only [Fintype.card_fin] at hCard; exact Nat.not_succ_le_self M hCard
+  rw [Function.Injective] at hNotInj
+  obtain ⟨v₁, h1⟩ := Classical.not_forall.mp hNotInj
+  obtain ⟨v₂, h2⟩ := Classical.not_forall.mp h1
+  obtain ⟨hEqEnc, hNeFin⟩ := Classical.not_imp.mp h2
   let w₁ : UInt64 := v₁.val.toUInt64; let w₂ : UInt64 := v₂.val.toUInt64
-  have hw1 : w₁.toNat = v₁.val := Nat.mod_eq_of_lt (by omega)
-  have hw2 : w₂.toNat = v₂.val := Nat.mod_eq_of_lt (by omega)
+  have hw1 : w₁.toNat = v₁.val :=
+    Nat.mod_eq_of_lt (Nat.lt_of_le_of_lt (Nat.le_of_lt_succ v₁.isLt) hM)
+  have hw2 : w₂.toNat = v₂.val :=
+    Nat.mod_eq_of_lt (Nat.lt_of_le_of_lt (Nat.le_of_lt_succ v₂.isLt) hM)
   have hwNe : w₁ ≠ w₂ := fun hEq => hNeFin (Fin.ext (by rw [← hw1, ← hw2, hEq]))
   let u := swap64 0 w₁ 1
-  have hTau1_0 : swap64 0 w₁ 0 = w₁ := by simp [swap64]
+  have hTau1_0 : swap64 0 w₁ 0 = w₁ := by dsimp only [swap64]; rw [ite_eq_left rfl]
   have hw1NeU : w₁ ≠ u := fun hEq => by
     have hBack := congrArg (swap64 0 w₁) hEq
-    have hTw1 : swap64 0 w₁ w₁ = 0 := by dsimp only [swap64]; by_cases h : w₁ = 0 <;> simp [h]
+    have hTw1 : swap64 0 w₁ w₁ = 0 := by
+      dsimp only [swap64]
+      by_cases h : w₁ = 0
+      · rw [ite_eq_left h, h]
+      · rw [ite_eq_right h, ite_eq_left rfl]
     rw [swap64_inv, hTw1] at hBack; exact absurd hBack (by decide)
-  have hTau2_w1 : swap64 u w₂ w₁ = w₁ := by dsimp only [swap64]; simp [hw1NeU, hwNe]
-  have hTau2_u : swap64 u w₂ u = w₂ := by simp [swap64]
+  have hTau2_w1 : swap64 u w₂ w₁ = w₁ := by
+    dsimp only [swap64]; rw [ite_eq_right hw1NeU, ite_eq_right hwNe]
+  have hTau2_u : swap64 u w₂ u = w₂ := by dsimp only [swap64]; rw [ite_eq_left rfl]
   let σ : PolyObsRelabel iface :=
     { PolyObsRelabel.id iface with
       valuePerm := fun c =>
@@ -104,7 +145,7 @@ theorem binaryProbe_freezes0_same_action2 (rival : PolyAgent binaryProbeInterfac
       else binaryProbePercept Binary32.zero) = binaryProbePercept Binary32.zero
     rw [hFst]; rfl
   refine (frozen ⟨0, by decide⟩).actionAt_eq_of_recent_eq (later := 1) hMem1 fun k hle hwin => ?_
-  have hk : k = 1 := by omega
+  have hk : k = 1 := Nat.le_antisymm hle hwin
   subst hk
   exact (hPer2 ⟨0, by decide⟩).trans (hPer2 ⟨1, by decide⟩).symm
 
@@ -118,7 +159,7 @@ theorem binaryProbe_freezes0_not_both (rival : PolyAgent binaryProbeInterface)
   have hEq := binaryProbe_freezes0_same_action2 rival frozen
   change (PolyKernel.actionAt (binaryProbeWorld ⟨0, by decide⟩) rival (0, false) 2).val = 0 at h0
   change (PolyKernel.actionAt (binaryProbeWorld ⟨1, by decide⟩) rival (0, false) 2).val = 1 at h1
-  rw [hEq] at h0; omega
+  rw [hEq] at h0; exact Nat.zero_ne_one (h0.symm.trans h1)
 
 theorem binaryProbe_freezes0_fails (rival : PolyAgent binaryProbeInterface)
     (frozen : PolyFreezesWithWindowOnClass binaryProbeClass rival 1 0) :
@@ -162,7 +203,7 @@ theorem chargeWorkSite_within {site α : Type} (s : site) : ∀ (n : ℕ) (a : �
     simp only [chargeWorkSite]
     refine (CostedWith.charge_within (site := s) (chargeWorkSite_within s (n + 1) a κ)).mono ?_
     show κ s + (n + 1) * κ s ≤ (n + 2) * κ s
-    rw [Nat.add_mul, Nat.add_mul, Nat.one_mul, Nat.two_mul]; omega
+    rw [Nat.add_mul, Nat.add_mul, Nat.one_mul, Nat.two_mul, Nat.add_comm (κ s), Nat.add_assoc]
 def exactCodecOfBoundedSite {site α : Type} (s : site) {format : Format α}
     (be : format.BoundedExact) : ExactCodec α site where
   format := format
@@ -172,14 +213,14 @@ def exactCodecOfBoundedSite {site α : Type} (s : site) {format : Format α}
   encodedBounded := be.encodedBounded
   encodeCosted v := chargeWorkSite s be.bounds.maxEncodeSteps (format.encode v)
   decodeCosted bytes := chargeWorkSite s be.bounds.maxDecodeSteps (format.decode bytes)
-  encodeMatches v := chargeWorkSite_val s _ _
-  decodeMatches bytes := chargeWorkSite_val s _ _
+  encodeMatches v := chargeWorkSite_val s be.bounds.maxEncodeSteps (format.encode v)
+  decodeMatches bytes := chargeWorkSite_val s be.bounds.maxDecodeSteps (format.decode bytes)
   encodeWork κ := be.bounds.maxEncodeSteps * κ s
   decodeWork κ := be.bounds.maxDecodeSteps * κ s
-  encodeWithin κ v := chargeWorkSite_within s _ _ κ
-  decodeWithin κ bytes := chargeWorkSite_within s _ _ κ
-  encodeUnitBound := by simp
-  decodeUnitBound := by simp
+  encodeWithin κ v := chargeWorkSite_within s be.bounds.maxEncodeSteps (format.encode v) κ
+  decodeWithin κ bytes := chargeWorkSite_within s be.bounds.maxDecodeSteps (format.decode bytes) κ
+  encodeUnitBound := Nat.le_of_eq (Nat.mul_one _)
+  decodeUnitBound := Nat.le_of_eq (Nat.mul_one _)
 def xoshiroFormatLocal : Format Rng.Xoshiro256 :=
   ((u64Codec.format.pair u64Codec.format).pair (u64Codec.format.pair u64Codec.format)).map
     (fun nested => ⟨nested.1.1, nested.1.2, nested.2.1, nested.2.2⟩)
@@ -262,6 +303,52 @@ theorem binaryProbe_activeRival_not_both
   · exact Frame2Scope.noConfusion hSc
   · exact Frame2Scope.noConfusion hSc
 
+private theorem failProb_sum_ge_one_of_not_both {S : Type}
+    (dist : AcornVerif.Frame2.SeedDist S) (P₀ P₁ : S → Prop)
+    (hNotBoth : ∀ s ∈ dist.support, ¬ (P₀ s ∧ P₁ s)) :
+    (1 : ℚ) ≤ dist.failProb (fun s => ¬ P₀ s) + dist.failProb (fun s => ¬ P₁ s) := by
+  rw [← dist.sum_one]
+  unfold AcornVerif.Frame2.SeedDist.failProb
+  rw [Finset.sum_filter, Finset.sum_filter, ← Finset.sum_add_distrib]
+  refine Finset.sum_le_sum fun s hs => ?_
+  have hw := dist.nonneg s hs
+  by_cases hb0 : ¬ P₀ s
+  · rw [ite_eq_left hb0]
+    by_cases hb1 : ¬ P₁ s
+    · rw [ite_eq_left hb1]; exact le_add_of_nonneg_right hw
+    · rw [ite_eq_right hb1, add_zero]
+  · rw [ite_eq_right hb0, zero_add]
+    have hb1 : ¬ P₁ s := fun h1 => hNotBoth s hs ⟨Classical.not_not.mp hb0, h1⟩
+    rw [ite_eq_left hb1]
+
+private theorem expect_regret_sum_ge_one_of_not_both {S : Type}
+    (dist : AcornVerif.Frame2.SeedDist S)
+    (agent : S → PolyAgent binaryProbeInterface)
+    (hNotBoth : ∀ s ∈ dist.support,
+      ¬ (binaryProbeTask.Goal f0 (polyTraceOf (binaryProbeWorld f0) (agent s) (0, false)) ∧
+         binaryProbeTask.Goal f1 (polyTraceOf (binaryProbeWorld f1) (agent s) (0, false)))) :
+    (1 : ℚ) ≤
+      dist.expect (fun s => binaryProbeRegret f0 2
+        (polyTraceOf (binaryProbeWorld f0) (agent s) (0, false))) +
+      dist.expect (fun s => binaryProbeRegret f1 2
+        (polyTraceOf (binaryProbeWorld f1) (agent s) (0, false))) := by
+  rw [← dist.sum_one]
+  unfold AcornVerif.Frame2.SeedDist.expect
+  rw [← Finset.sum_add_distrib]
+  refine Finset.sum_le_sum fun s hs => ?_
+  have hw := dist.nonneg s hs
+  unfold binaryProbeRegret
+  dsimp only
+  by_cases hg0 : (polyTraceOf (binaryProbeWorld f0) (agent s) (0, false) 2).2.val = f0.val
+  · rw [ite_eq_left hg0, mul_zero, zero_add]
+    have hg1 : ¬ (polyTraceOf (binaryProbeWorld f1) (agent s) (0, false) 2).2.val = f1.val :=
+      fun h1 => hNotBoth s hs ⟨hg0, h1⟩
+    rw [ite_eq_right hg1, mul_one]
+  · rw [ite_eq_right hg0, mul_one]
+    by_cases hg1 : (polyTraceOf (binaryProbeWorld f1) (agent s) (0, false) 2).2.val = f1.val
+    · rw [ite_eq_left hg1, mul_zero, add_zero]
+    · rw [ite_eq_right hg1, mul_one]; exact le_add_of_nonneg_right hw
+
 theorem binaryProbe_unionRivalMixture_highProb_fails
     {maxBytes maxEncode maxDecode maxMem : Nat}
     (hB : xoshiroLocalBounds.maxBytes ≤ maxBytes)
@@ -284,27 +371,17 @@ theorem binaryProbe_unionRivalMixture_highProb_fails
         rivalDist)
       rival := by
   intro hMet
-  let bad0 : RivalSeed → Prop := fun s =>
-    ¬ binaryProbeTask.Goal ⟨0, by decide⟩
-      (polyTraceOf (binaryProbeWorld ⟨0, by decide⟩) (rival.agent s) (0, false))
-  let bad1 : RivalSeed → Prop := fun s =>
-    ¬ binaryProbeTask.Goal ⟨1, by decide⟩
-      (polyTraceOf (binaryProbeWorld ⟨1, by decide⟩) (rival.agent s) (0, false))
-  have h0 : rivalDist.failProb bad0 ≤ failBound := hMet ⟨0, by decide⟩
-  have h1 : rivalDist.failProb bad1 ≤ failBound := hMet ⟨1, by decide⟩
-  have hSum : (1 : ℚ) ≤ rivalDist.failProb bad0 + rivalDist.failProb bad1 := by
-    rw [← rivalDist.sum_one]
-    unfold AcornVerif.Frame2.SeedDist.failProb
-    rw [Finset.sum_filter, Finset.sum_filter, ← Finset.sum_add_distrib]
-    refine Finset.sum_le_sum fun s hs => ?_
-    have hNotBoth := binaryProbe_activeRival_not_both hB hE hD hM (rival.agent s) (hMix s hs)
-    have hw := rivalDist.nonneg s hs
-    split_ifs with hb0 hb1 hb1
-    · exact False.elim (hNotBoth ⟨hb0, hb1⟩)
-    · linarith
-    · linarith
-    · linarith
-  linarith
+  have h0 : rivalDist.failProb (fun s => ¬ binaryProbeTask.Goal f0
+      (polyTraceOf (binaryProbeWorld f0) (rival.agent s) (0, false))) ≤ failBound := hMet f0
+  have h1 : rivalDist.failProb (fun s => ¬ binaryProbeTask.Goal f1
+      (polyTraceOf (binaryProbeWorld f1) (rival.agent s) (0, false))) ≤ failBound := hMet f1
+  have hSum := failProb_sum_ge_one_of_not_both rivalDist
+    (fun s => binaryProbeTask.Goal f0
+      (polyTraceOf (binaryProbeWorld f0) (rival.agent s) (0, false)))
+    (fun s => binaryProbeTask.Goal f1
+      (polyTraceOf (binaryProbeWorld f1) (rival.agent s) (0, false)))
+    (fun s hs => binaryProbe_activeRival_not_both hB hE hD hM (rival.agent s) (hMix s hs))
+  exact not_lt_of_ge (hSum.trans (add_le_add h0 h1)) (add_halves_lt_one hHalf)
 
 theorem binaryProbe_unionRivalMixture_regret_fails
     {maxBytes maxEncode maxDecode maxMem : Nat}
@@ -327,37 +404,17 @@ theorem binaryProbe_unionRivalMixture_regret_fails
       (((binaryProbeExpectedRegretSpec dist boundVal).withDist rivalDist).upTo 2)
       rival := by
   intro hMet
-  have h0 := hMet ⟨0, by decide⟩ 2 le_rfl
-  have h1 := hMet ⟨1, by decide⟩ 2 le_rfl
+  have h0 := hMet f0 2 le_rfl
+  have h1 := hMet f1 2 le_rfl
   simp only [PolyExpectedRegretSpec.upTo, PolyExpectedRegretSpec.withDist,
     binaryProbeExpectedRegretSpec, le_refl, and_self, ↓reduceIte] at h0 h1
-  have hSum : (1 : ℚ) ≤
-      rivalDist.expect (fun s => binaryProbeRegret ⟨0, by decide⟩ 2
-        (polyTraceOf (binaryProbeWorld ⟨0, by decide⟩) (rival.agent s) (0, false))) +
-      rivalDist.expect (fun s => binaryProbeRegret ⟨1, by decide⟩ 2
-        (polyTraceOf (binaryProbeWorld ⟨1, by decide⟩) (rival.agent s) (0, false))) := by
-    rw [← rivalDist.sum_one]
-    unfold AcornVerif.Frame2.SeedDist.expect
-    rw [← Finset.sum_add_distrib]
-    refine Finset.sum_le_sum fun s hs => ?_
-    have hNotBoth := binaryProbe_activeRival_not_both hB hE hD hM (rival.agent s) (hMix s hs)
-    have hw := rivalDist.nonneg s hs
-    unfold binaryProbeRegret
-    by_cases hg0 :
-        (polyTraceOf (binaryProbeWorld ⟨0, by decide⟩) (rival.agent s) (0, false) 2).2.val = 0
-    · by_cases hg1 :
-          (polyTraceOf (binaryProbeWorld ⟨1, by decide⟩) (rival.agent s) (0, false) 2).2.val = 1
-      · exact False.elim (hNotBoth ⟨hg0, hg1⟩)
-      · simp only [hg0, hg1, ↓reduceIte, mul_zero, mul_one, zero_add, le_rfl]
-    · by_cases hg1 :
-          (polyTraceOf (binaryProbeWorld ⟨1, by decide⟩) (rival.agent s) (0, false) 2).2.val = 1
-      · simp only [hg0, hg1, ↓reduceIte, mul_one, mul_zero, add_zero, le_rfl]
-      · simp only [hg0, hg1, ↓reduceIte, mul_one]; linarith
-  have h0' : rivalDist.expect (fun s => binaryProbeRegret ⟨0, by decide⟩ 2
-      (polyTraceOf (binaryProbeWorld ⟨0, by decide⟩) (rival.agent s) (0, false))) ≤ boundVal := h0
-  have h1' : rivalDist.expect (fun s => binaryProbeRegret ⟨1, by decide⟩ 2
-      (polyTraceOf (binaryProbeWorld ⟨1, by decide⟩) (rival.agent s) (0, false))) ≤ boundVal := h1
-  linarith
+  have h0' : rivalDist.expect (fun s => binaryProbeRegret f0 2
+      (polyTraceOf (binaryProbeWorld f0) (rival.agent s) (0, false))) ≤ boundVal := h0
+  have h1' : rivalDist.expect (fun s => binaryProbeRegret f1 2
+      (polyTraceOf (binaryProbeWorld f1) (rival.agent s) (0, false))) ≤ boundVal := h1
+  have hSum := expect_regret_sum_ge_one_of_not_both rivalDist rival.agent
+    (fun s hs => binaryProbe_activeRival_not_both hB hE hD hM (rival.agent s) (hMix s hs))
+  exact not_lt_of_ge (hSum.trans (add_le_add h0' h1')) (add_halves_lt_one hHalf)
 
 def binaryProbeDetSpec (maxBytes maxEncode maxDecode maxMem maxWork : Nat)
     (hB : xoshiroLocalBounds.maxBytes ≤ maxBytes)
@@ -564,7 +621,8 @@ theorem blendedSeam_trackBHighProbStatement
         stepWork stepWithin) := by
   have hJoint :
       PolyJointRelabelHighProbInvariant
-        (PolyHighProbSpec.ofPolyTask binaryProbeTask dist failBound hPos (by linarith))
+        (PolyHighProbSpec.ofPolyTask binaryProbeTask dist failBound hPos
+          (hHalf.trans q_half_lt_one))
         ⟨fun s => wireFactoryPolyAgent factory binaryProbeWireInterface s⟩ := by
     intro π σ idx
     refine le_trans (dist.failProb_mono fun s _ hNot => ?_) hExpLe
@@ -573,7 +631,8 @@ theorem blendedSeam_trackBHighProbStatement
     | false => exact False.elim (hNot (seam.joint_solves_of_not_explores s hE idx π σ))
   have hMeets :
       PolyMeetsHighProb
-        (PolyHighProbSpec.ofPolyTask binaryProbeTask dist failBound hPos (by linarith))
+        (PolyHighProbSpec.ofPolyTask binaryProbeTask dist failBound hPos
+          (hHalf.trans q_half_lt_one))
         ⟨fun s => wireFactoryPolyAgent factory binaryProbeWireInterface s⟩ := by
     intro idx
     have hId := hJoint (ActionPerm.id binaryProbeInterface.maxActions.word.toNat)
@@ -665,14 +724,15 @@ theorem blendedSeam_trackBExpectedRegretStatement
     refine le_trans (dist.expect_mono fun s _ => ?_) hExpLe
     unfold binaryProbeExpectedRegretSpec binaryProbeRegret; dsimp only
     cases hE : seedExploresAt2 seam.seedToRng s with
-    | true => split <;> norm_num
+    | true => exact ite_zero_one_le_one _
     | false =>
       have hSol := seam.joint_solves_of_not_explores s hE idx π σ
       exact le_of_eq (by
         change (if (π.invFun (PolyKernel.actionAt
           (permutePolyWorld π (relabelPolyWorld σ (binaryProbeWorld idx)))
           (wireFactoryPolyAgent factory binaryProbeWireInterface s) (0, false) 2)).val = idx.val
-          then (0 : ℚ) else 1) = 0; simp only [hSol, ↓reduceIte])
+          then (0 : ℚ) else 1) = 0
+        rw [ite_eq_left hSol])
   exact
     { frame2 :=
         { cutoffPos := show 0 < 1 by decide
@@ -700,7 +760,8 @@ theorem wireSession_handshake_initializes_agent {AgentState : WireInterface → 
       .ok (.handshakeAck ⟨currentProtocolVersion, factory.agentId, factory.buildId,
           factory.envelope w⟩,
         .active (factory.init w seed) 0) := by
-  simp [Acorn.Wire.Session.step, PolyWireFactory.opsFor]
+  simp only [Acorn.Wire.Session.step, PolyWireFactory.opsFor, bne_self_eq_false,
+    Bool.false_eq_true, ↓reduceIte]
 
 theorem wireSession_step_realizes_closedLoopStep {AgentState : WireInterface → Type}
     (factory : PolyWireFactory AgentState) (w : WireInterface) (seed : UInt64)
@@ -756,7 +817,8 @@ theorem wireSession_iterated_matches_frame2_run {AgentState : WireInterface → 
         .ok (r.1, .active r.2 t)
   | 0, _ => rfl
   | t + 1, ht => by
-    have ih := wireSession_iterated_matches_frame2_run factory w seed hLegal W s₀ t (by omega)
+    have ih := wireSession_iterated_matches_frame2_run factory w seed hLegal W s₀ t
+      (Nat.le_of_succ_le ht)
     unfold wireSessionLoop
     rw [ih]
     simp only [Bind.bind, Except.bind]
@@ -765,7 +827,7 @@ theorem wireSession_iterated_matches_frame2_run {AgentState : WireInterface → 
         (ofPolyAgent (wireFactoryPolyAgent factory w seed)) s₀ t).1
       (AcornVerif.Intent.Frame2.run (ofPolyWorld W)
         (ofPolyAgent (wireFactoryPolyAgent factory w seed)) s₀ t).2
-      t (by omega)
+      t (Nat.lt_of_succ_le ht)
     rw [hStep.1]
     dsimp only
     exact congrArg
@@ -851,6 +913,115 @@ def wireFactoryExpectedRegretView (AgentState : WireInterface → Type)
           stepWork := fun _ _ _ =>
             (factory.envelope binaryProbeWireInterface).maxStepWorkUnits.toNat } })
 
+private theorem frame2_det_transfer
+    {I : AcornVerif.Intent.Frame2.Interface} {F : AcornVerif.Intent.Frame2.WorldClass I}
+    {C : AcornVerif.Intent.Frame2.Constituents I}
+    {Seed : Type} {h cut fw : Nat}
+    {goal : (i : F.Index) → (Nat → (F.world i).State × I.Act) → Prop}
+    {env : AcornVerif.Intent.Frame2.ResourceEnvelope}
+    {ps : AcornVerif.Intent.Frame2.PublicSolvers I}
+    {nw : AcornVerif.Intent.Frame2.NaiveWiring I C}
+    {ag : Seed → AcornVerif.Intent.Frame2.Agent I}
+    {sw₁ sw₂ : (s : Seed) → (ag s).Memory → AcornVerif.Intent.Frame2.Percept I → Nat}
+    (hSW : ∀ s m p, sw₂ s m p ≤ env.maxWorkPerStep)
+    (hM : frame2Deliverable.record.Meets
+      { iface := I, scope := .monolithicTrackB, family := F, requirePerceiving := false,
+        constituents := C,
+        harnessStep := fun i A s m => AcornVerif.Intent.Frame2.closedLoopStep (F.world i) A s m,
+        regime := .deterministic
+          { Seed := Seed, horizon := h, cutoff := cut, freezeWindow := fw, Goal := goal,
+            envelope := env, publicSolvers := ps, naiveWiring := nw,
+            candidate := ⟨ag, sw₁⟩ } }) :
+    frame2Deliverable.record.Meets
+      { iface := I, scope := .monolithicTrackB, family := F, requirePerceiving := false,
+        constituents := C,
+        harnessStep := fun i A s m => AcornVerif.Intent.Frame2.closedLoopStep (F.world i) A s m,
+        regime := .deterministic
+          { Seed := Seed, horizon := h, cutoff := cut, freezeWindow := fw, Goal := goal,
+            envelope := env, publicSolvers := ps, naiveWiring := nw,
+            candidate := ⟨ag, sw₂⟩ } } := by
+  have hBase := frame2_meets.mp hM
+  refine frame2_meets.mpr ⟨fun _ _ _ _ => rfl, hBase.2.1, hBase.2.2.1, ?_,
+    hBase.2.2.2.2.1, hBase.2.2.2.2.2.1, hBase.2.2.2.2.2.2.1,
+    hBase.2.2.2.2.2.2.2.1, hBase.2.2.2.2.2.2.2.2.1, hBase.2.2.2.2.2.2.2.2.2⟩
+  intro s; exact ⟨(hBase.2.2.2.1 s).1, fun m p => hSW s m p⟩
+
+private theorem frame2_highProb_transfer
+    {I : AcornVerif.Intent.Frame2.Interface} {F : AcornVerif.Intent.Frame2.WorldClass I}
+    {C : AcornVerif.Intent.Frame2.Constituents I}
+    {Seed : Type} {d₁ d₂ : AcornVerif.Intent.Frame2.SeedDist Seed}
+    (hFp : ∀ Bad, d₂.failProb Bad = d₁.failProb Bad)
+    {h cut fw : Nat} {fb : Rat}
+    {goal : (i : F.Index) → (Nat → (F.world i).State × I.Act) → Prop}
+    {env : AcornVerif.Intent.Frame2.ResourceEnvelope}
+    {ps : AcornVerif.Intent.Frame2.PublicSolvers I}
+    {nw : AcornVerif.Intent.Frame2.NaiveWiring I C}
+    {ag : Seed → AcornVerif.Intent.Frame2.Agent I}
+    {sw₁ sw₂ : (s : Seed) → (ag s).Memory → AcornVerif.Intent.Frame2.Percept I → Nat}
+    (hSW : ∀ s m p, sw₂ s m p ≤ env.maxWorkPerStep)
+    (hM : frame2Deliverable.record.Meets
+      { iface := I, scope := .monolithicTrackB, family := F, requirePerceiving := false,
+        constituents := C,
+        harnessStep := fun i A s m => AcornVerif.Intent.Frame2.closedLoopStep (F.world i) A s m,
+        regime := .highProb
+          { Seed := Seed, dist := d₁, horizon := h, cutoff := cut, freezeWindow := fw,
+            failBound := fb, Goal := goal, envelope := env, publicSolvers := ps,
+            naiveWiring := nw, candidate := ⟨ag, sw₁⟩ } }) :
+    frame2Deliverable.record.Meets
+      { iface := I, scope := .monolithicTrackB, family := F, requirePerceiving := false,
+        constituents := C,
+        harnessStep := fun i A s m => AcornVerif.Intent.Frame2.closedLoopStep (F.world i) A s m,
+        regime := .highProb
+          { Seed := Seed, dist := d₂, horizon := h, cutoff := cut, freezeWindow := fw,
+            failBound := fb, Goal := goal, envelope := env, publicSolvers := ps,
+            naiveWiring := nw, candidate := ⟨ag, sw₂⟩ } } := by
+  have hBase := frame2_meets.mp hM
+  refine frame2_meets.mpr ⟨fun _ _ _ _ => rfl, hBase.2.1, hBase.2.2.1, ?_, ?_,
+    hBase.2.2.2.2.2.1, hBase.2.2.2.2.2.2.1, hBase.2.2.2.2.2.2.2.1,
+    hBase.2.2.2.2.2.2.2.2.1, ?_⟩
+  · intro s; exact ⟨(hBase.2.2.2.1 s).1, fun m p => hSW s m p⟩
+  · intro i; rw [hFp]; exact hBase.2.2.2.2.1 i
+  · intro π σ i; rw [hFp]; exact hBase.2.2.2.2.2.2.2.2.2 π σ i
+
+private theorem frame2_expectedRegret_transfer
+    {I : AcornVerif.Intent.Frame2.Interface} {F : AcornVerif.Intent.Frame2.WorldClass I}
+    {C : AcornVerif.Intent.Frame2.Constituents I}
+    {Seed : Type} {d₁ d₂ : AcornVerif.Intent.Frame2.SeedDist Seed}
+    (hExp : ∀ f, d₂.expect f = d₁.expect f)
+    {minH maxH cut fw : Nat}
+    {reg : (i : F.Index) → Nat → (Nat → (F.world i).State × I.Act) → Rat}
+    {bnd : Nat → Rat} {env : AcornVerif.Intent.Frame2.ResourceEnvelope}
+    {ps : AcornVerif.Intent.Frame2.PublicSolvers I}
+    {nw : AcornVerif.Intent.Frame2.NaiveWiring I C}
+    {ag : Seed → AcornVerif.Intent.Frame2.Agent I}
+    {sw₁ sw₂ : (s : Seed) → (ag s).Memory → AcornVerif.Intent.Frame2.Percept I → Nat}
+    (hSW : ∀ s m p, sw₂ s m p ≤ env.maxWorkPerStep)
+    (hM : frame2Deliverable.record.Meets
+      { iface := I, scope := .monolithicTrackB, family := F, requirePerceiving := false,
+        constituents := C,
+        harnessStep := fun i A s m => AcornVerif.Intent.Frame2.closedLoopStep (F.world i) A s m,
+        regime := .expectedRegret
+          { Seed := Seed, dist := d₁, minHorizon := minH, maxHorizon := maxH,
+            cutoff := cut, freezeWindow := fw, regret := reg, bound := bnd,
+            envelope := env, publicSolvers := ps, naiveWiring := nw,
+            candidate := ⟨ag, sw₁⟩ } }) :
+    frame2Deliverable.record.Meets
+      { iface := I, scope := .monolithicTrackB, family := F, requirePerceiving := false,
+        constituents := C,
+        harnessStep := fun i A s m => AcornVerif.Intent.Frame2.closedLoopStep (F.world i) A s m,
+        regime := .expectedRegret
+          { Seed := Seed, dist := d₂, minHorizon := minH, maxHorizon := maxH,
+            cutoff := cut, freezeWindow := fw, regret := reg, bound := bnd,
+            envelope := env, publicSolvers := ps, naiveWiring := nw,
+            candidate := ⟨ag, sw₂⟩ } } := by
+  have hBase := frame2_meets.mp hM
+  refine frame2_meets.mpr ⟨fun _ _ _ _ => rfl, hBase.2.1, hBase.2.2.1, ?_, ?_,
+    hBase.2.2.2.2.2.1, hBase.2.2.2.2.2.2.1, hBase.2.2.2.2.2.2.2.1,
+    hBase.2.2.2.2.2.2.2.2.1, ?_⟩
+  · intro s; exact ⟨(hBase.2.2.2.1 s).1, fun m p => hSW s m p⟩
+  · intro i h hMin; rw [hExp]; exact hBase.2.2.2.2.1 i h hMin
+  · intro π σ i h hMin; rw [hExp]; exact hBase.2.2.2.2.2.2.2.2.2 π σ i h hMin
+
 theorem wireFactoryDetView_meets_of_seam
     {AgentState : WireInterface → Type} {factory : PolyWireFactory AgentState}
     (seam : BlendedMaskedControlSeam factory)
@@ -880,11 +1051,7 @@ theorem wireFactoryDetView_meets_of_seam
   have hTr := blendedSeam_trackBRungStatement seam seed hNoExp stateBe codecSite
     stepCosted stepMatches stepWork stepWithin
     hB0 hE0 hD0 hM0 hBC hEC hDC hMC (le_trans hWorkWithinEnv hEnvWork)
-  have hBase := frame2_meets.mp (trackBRung_meets_frame2 hTr)
-  refine frame2_meets.mpr ⟨fun _ _ _ _ => rfl, hBase.2.1, hBase.2.2.1, ?_,
-    hBase.2.2.2.2.1, hBase.2.2.2.2.2.1, hBase.2.2.2.2.2.2.1,
-    hBase.2.2.2.2.2.2.2.1, hBase.2.2.2.2.2.2.2.2.1, hBase.2.2.2.2.2.2.2.2.2⟩
-  intro s; exact ⟨(hBase.2.2.2.1 s).1, fun _ _ => hEnvWork⟩
+  exact frame2_det_transfer (fun _ _ _ => hEnvWork) (trackBRung_meets_frame2 hTr)
 
 theorem wireFactoryHighProbView_meets_of_seam
     {AgentState : WireInterface → Type} {factory : PolyWireFactory AgentState}
@@ -920,16 +1087,10 @@ theorem wireFactoryHighProbView_meets_of_seam
   have hTr := blendedSeam_trackBHighProbStatement seam (toFrame2SeedDist dist) hPos hHalf hExpF2
     stateBe codecSite stepCosted stepMatches stepWork stepWithin
     hB0 hE0 hD0 hM0 hBC hEC hDC hMC (le_trans hWorkWithinEnv hEnvWork)
-  have hBase := frame2_meets.mp (trackBHighProb_meets_frame2 hTr)
   have hDistFp : ∀ Bad : UInt64 → Prop,
       dist.failProb Bad = (ofFrame2SeedDist (toFrame2SeedDist dist)).failProb Bad := fun Bad => by
     rw [ofFrame2SeedDist_failProb, toFrame2SeedDist_failProb]
-  refine frame2_meets.mpr ⟨fun _ _ _ _ => rfl, hBase.2.1, hBase.2.2.1, ?_, ?_,
-    hBase.2.2.2.2.2.1, hBase.2.2.2.2.2.2.1, hBase.2.2.2.2.2.2.2.1,
-    hBase.2.2.2.2.2.2.2.2.1, ?_⟩
-  · intro s; exact ⟨(hBase.2.2.2.1 s).1, fun _ _ => hEnvWork⟩
-  · intro i; rw [hDistFp]; exact hBase.2.2.2.2.1 i
-  · intro π σ i; rw [hDistFp]; exact hBase.2.2.2.2.2.2.2.2.2 π σ i
+  exact frame2_highProb_transfer hDistFp (fun _ _ _ => hEnvWork) (trackBHighProb_meets_frame2 hTr)
 
 theorem wireFactoryExpectedRegretView_meets_of_seam
     {AgentState : WireInterface → Type} {factory : PolyWireFactory AgentState}
@@ -965,16 +1126,11 @@ theorem wireFactoryExpectedRegretView_meets_of_seam
   have hTr := blendedSeam_trackBExpectedRegretStatement seam (toFrame2SeedDist dist) hHalf hExpF2
     stateBe codecSite stepCosted stepMatches stepWork stepWithin
     hB0 hE0 hD0 hM0 hBC hEC hDC hMC (le_trans hWorkWithinEnv hEnvWork)
-  have hBase := frame2_meets.mp (trackBExpectedRegret_meets_frame2 hTr)
   have hDistExp : ∀ f : UInt64 → Rat,
       dist.expect f = (ofFrame2SeedDist (toFrame2SeedDist dist)).expect f := fun f => by
     rw [ofFrame2SeedDist_expect, toFrame2SeedDist_expect]
-  refine frame2_meets.mpr ⟨fun _ _ _ _ => rfl, hBase.2.1, hBase.2.2.1, ?_, ?_,
-    hBase.2.2.2.2.2.1, hBase.2.2.2.2.2.2.1, hBase.2.2.2.2.2.2.2.1,
-    hBase.2.2.2.2.2.2.2.2.1, ?_⟩
-  · intro s; exact ⟨(hBase.2.2.2.1 s).1, fun _ _ => hEnvWork⟩
-  · intro i h hMin; rw [hDistExp]; exact hBase.2.2.2.2.1 i h hMin
-  · intro π σ i h hMin; rw [hDistExp]; exact hBase.2.2.2.2.2.2.2.2.2 π σ i h hMin
+  exact frame2_expectedRegret_transfer hDistExp (fun _ _ _ => hEnvWork)
+    (trackBExpectedRegret_meets_frame2 hTr)
 
 def constWireFactory (AgentState : WireInterface → Type)
     (init : (w : WireInterface) → UInt64 → AgentState w)
@@ -990,7 +1146,8 @@ theorem constWireFactory_reactive (AgentState : WireInterface → Type)
     (init : (w : WireInterface) → UInt64 → AgentState w)
     (env : WireInterface → Acorn.Wire.ResourceEnvelope) (w : WireInterface) (seed : UInt64) :
     PolyReactive (wireFactoryPolyAgent (constWireFactory AgentState init env) w seed) :=
-  ⟨fun p => p.available.firstLegal, fun _ p => by simp [wireFactoryPolyAgent, constWireFactory]⟩
+  ⟨fun p => p.available.firstLegal, fun _ p => by
+    simp only [wireFactoryPolyAgent, constWireFactory, ActionMask.firstLegal_allowed, ↓reduceIte]⟩
 private theorem binaryProbe_wireTrace_eq {AgentState : WireInterface → Type}
     (factory : PolyWireFactory AgentState) (s : UInt64) (i : Fin 2) :
     traceOf (ofPolyWorld (binaryProbeWorld i))
@@ -1064,28 +1221,20 @@ theorem wireFactoryHighProbView_refutes_experienceFree {AgentState : WireInterfa
         (wireFactoryPolyAgent factory binaryProbeWireInterface s) (0, false))) =
       (fun s => ¬ binaryProbeTask.Goal i (traceOf (ofPolyWorld (binaryProbeWorld i))
         (ofPolyAgent (wireFactoryPolyAgent factory binaryProbeWireInterface s)) (0, false))) :=
-      funext fun s => by rw [binaryProbe_wireTrace_eq]
+      funext fun s => congrArg (fun tr => ¬ binaryProbeTask.Goal i tr)
+        (binaryProbe_wireTrace_eq factory s i).symm
     rw [hEq]; exact hCand i
-  have hSum : (1 : ℚ) ≤
-      pDist.failProb (fun s => ¬ binaryProbeTask.Goal ⟨0, by decide⟩
-        (polyTraceOf (binaryProbeWorld ⟨0, by decide⟩)
-          (wireFactoryPolyAgent factory binaryProbeWireInterface s) (0, false))) +
-      pDist.failProb (fun s => ¬ binaryProbeTask.Goal ⟨1, by decide⟩
-        (polyTraceOf (binaryProbeWorld ⟨1, by decide⟩)
-          (wireFactoryPolyAgent factory binaryProbeWireInterface s) (0, false))) := by
-    rw [← pDist.sum_one]; unfold AcornVerif.Frame2.SeedDist.failProb
-    rw [Finset.sum_filter, Finset.sum_filter, ← Finset.sum_add_distrib]
-    refine Finset.sum_le_sum fun s hs => ?_
-    have hNotBoth := binaryProbe_freezes0_not_both _
+  have hSum := failProb_sum_ge_one_of_not_both pDist
+    (fun s => binaryProbeTask.Goal f0
+      (polyTraceOf (binaryProbeWorld f0)
+        (wireFactoryPolyAgent factory binaryProbeWireInterface s) (0, false)))
+    (fun s => binaryProbeTask.Goal f1
+      (polyTraceOf (binaryProbeWorld f1)
+        (wireFactoryPolyAgent factory binaryProbeWireInterface s) (0, false)))
+    (fun s hs => binaryProbe_freezes0_not_both _
       ((hFree s ((mem_toFrame2SeedDist_iff dist s).mp hs)).freezesWithWindowOnClass
-        binaryProbeClass 1 0)
-    have hw := pDist.nonneg s hs
-    split_ifs with hb0 hb1 hb1
-    · exact False.elim (hNotBoth ⟨hb0, hb1⟩)
-    · linarith
-    · linarith
-    · linarith
-  linarith [hFp ⟨0, by decide⟩, hFp ⟨1, by decide⟩]
+        binaryProbeClass 1 0))
+  exact not_lt_of_ge (hSum.trans (add_le_add (hFp f0) (hFp f1))) (add_halves_lt_one hHalf)
 theorem wireFactoryHighProbView_refutes_const {AgentState : WireInterface → Type}
     (env : AcornVerif.Intent.Frame2.ResourceEnvelope)
     (dist : AcornVerif.Intent.Frame2.SeedDist UInt64) {failBound : Rat} (hHalf : failBound < 1 / 2)
@@ -1133,32 +1282,15 @@ theorem wireFactoryExpectedRegretView_refutes_experienceFree {AgentState : WireI
         (wireFactoryPolyAgent factory binaryProbeWireInterface s) (0, false))) =
       (fun s => binaryProbeRegret i 2 (traceOf (ofPolyWorld (binaryProbeWorld i))
         (ofPolyAgent (wireFactoryPolyAgent factory binaryProbeWireInterface s)) (0, false))) :=
-      funext fun s => by rw [binaryProbe_wireTrace_eq]
+      funext fun s => congrArg (binaryProbeRegret i 2)
+        (binaryProbe_wireTrace_eq factory s i).symm
     rw [hEq]; exact hCand i 2 le_rfl
-  have hSum : (1 : ℚ) ≤
-      pDist.expect (fun s => binaryProbeRegret ⟨0, by decide⟩ 2
-        (polyTraceOf (binaryProbeWorld ⟨0, by decide⟩)
-          (wireFactoryPolyAgent factory binaryProbeWireInterface s) (0, false))) +
-      pDist.expect (fun s => binaryProbeRegret ⟨1, by decide⟩ 2
-        (polyTraceOf (binaryProbeWorld ⟨1, by decide⟩)
-          (wireFactoryPolyAgent factory binaryProbeWireInterface s) (0, false))) := by
-    rw [← pDist.sum_one]; unfold AcornVerif.Frame2.SeedDist.expect; rw [← Finset.sum_add_distrib]
-    refine Finset.sum_le_sum fun s hs => ?_
-    have hNotBoth := binaryProbe_freezes0_not_both _
+  have hSum := expect_regret_sum_ge_one_of_not_both pDist
+    (fun s => wireFactoryPolyAgent factory binaryProbeWireInterface s)
+    (fun s hs => binaryProbe_freezes0_not_both _
       ((hFree s ((mem_toFrame2SeedDist_iff dist s).mp hs)).freezesWithWindowOnClass
-        binaryProbeClass 1 0)
-    have hw := pDist.nonneg s hs; unfold binaryProbeRegret
-    by_cases hg0 : (polyTraceOf (binaryProbeWorld ⟨0, by decide⟩)
-        (wireFactoryPolyAgent factory binaryProbeWireInterface s) (0, false) 2).2.val = 0
-    · by_cases hg1 : (polyTraceOf (binaryProbeWorld ⟨1, by decide⟩)
-          (wireFactoryPolyAgent factory binaryProbeWireInterface s) (0, false) 2).2.val = 1
-      · exact False.elim (hNotBoth ⟨hg0, hg1⟩)
-      · simp only [hg0, hg1, ↓reduceIte, mul_zero, mul_one, zero_add, le_rfl]
-    · by_cases hg1 : (polyTraceOf (binaryProbeWorld ⟨1, by decide⟩)
-          (wireFactoryPolyAgent factory binaryProbeWireInterface s) (0, false) 2).2.val = 1
-      · simp only [hg0, hg1, ↓reduceIte, mul_one, mul_zero, add_zero, le_rfl]
-      · simp only [hg0, hg1, ↓reduceIte, mul_one]; linarith
-  linarith [hExp ⟨0, by decide⟩, hExp ⟨1, by decide⟩]
+        binaryProbeClass 1 0))
+  exact not_lt_of_ge (hSum.trans (add_le_add (hExp f0) (hExp f1))) (add_halves_lt_one hHalf)
 theorem wireFactoryExpectedRegretView_refutes_const {AgentState : WireInterface → Type}
     (env : AcornVerif.Intent.Frame2.ResourceEnvelope)
     (dist : AcornVerif.Intent.Frame2.SeedDist UInt64) {boundVal : Rat} (hHalf : boundVal < 1 / 2)
@@ -1197,20 +1329,22 @@ def defaultProbeSeedSupport : Finset UInt64 := {0, 1, 2, 3, 4, 5, 6, 7, 8, 9}
 def defaultProbeSeedDist : AcornVerif.Frame2.SeedDist UInt64 where
   support := defaultProbeSeedSupport
   weight _ := 1 / 10
-  nonneg _ _ := by norm_num
+  nonneg _ _ := by exact q_zero_le_tenth
   sum_one := by
     have hCard : defaultProbeSeedSupport.card = 10 := by decide
-    simp [Finset.sum_const, hCard]
+    rw [Finset.sum_const, hCard, nsmul_eq_mul]; exact q_ten_mul_tenth
 def v2ControlRngSalt : UInt64 := 0x9e3779b97f4a7c15
 def v2SeedToRng (seed : UInt64) : Rng.Xoshiro256 := Rng.Xoshiro256.seed (seed ^^^ v2ControlRngSalt)
 
 private theorem probeSeedList_sum_eq (p : UInt64 → Bool) :
     ∀ xs : List UInt64,
       (xs.map fun s => if p s = true then (1 : ℚ) / 10 else 0).sum = (xs.countP p : ℚ) * (1 / 10)
-  | [] => by simp
+  | [] => by simp only [List.map_nil, List.sum_nil, List.countP_nil, Nat.cast_zero, zero_mul]
   | a :: rest => by
     simp only [List.map_cons, List.sum_cons, List.countP_cons, probeSeedList_sum_eq p rest]
-    cases p a <;> simp; ring
+    cases p a
+    · simp only [Bool.false_eq_true, ↓reduceIte, zero_add, Nat.add_zero]
+    · simp only [↓reduceIte, Nat.cast_add, Nat.cast_one, add_mul, one_mul, add_comm]
 
 private theorem probeSeedList_count_le_failProb (seedToRng : UInt64 → Rng.Xoshiro256)
     (hCnt : (defaultProbeSeedList.countP (fun s => seedExploresAt2 seedToRng s)) ≤ 2) :
@@ -1223,12 +1357,16 @@ private theorem probeSeedList_count_le_failProb (seedToRng : UInt64 → Rng.Xosh
         (defaultProbeSeedDist.weight a) 0) =
       ∑ a ∈ defaultProbeSeedSupport,
         if seedExploresAt2 seedToRng a = true then (1 : ℚ) / 10 else 0 :=
-    Finset.sum_congr rfl fun s _ => by dsimp only [defaultProbeSeedDist]; split_ifs <;> rfl
+    Finset.sum_congr rfl fun s _ => by
+      dsimp only [defaultProbeSeedDist]
+      by_cases h : seedExploresAt2 seedToRng s = true
+      · rw [ite_eq_left h, ite_eq_left h]
+      · rw [ite_eq_right h, ite_eq_right h]
   refine le_trans (le_of_eq hCongr) ?_
   rw [hSupp, List.sum_toFinset _ hNodup, probeSeedList_sum_eq]
   have hCntQ : ((defaultProbeSeedList.countP (fun s => seedExploresAt2 seedToRng s) : Nat) : ℚ) ≤
-      2 := by exact_mod_cast hCnt
-  linarith
+      2 := Nat.cast_le.mpr hCnt
+  exact (mul_le_mul_of_nonneg_right hCntQ q_zero_le_tenth).trans q_two_mul_tenth_le_quarter
 
 private theorem probeSeedList_count_le_expect (seedToRng : UInt64 → Rng.Xoshiro256)
     (hCnt : (defaultProbeSeedList.countP (fun s => seedExploresAt2 seedToRng s)) ≤ 2) :
@@ -1239,26 +1377,33 @@ private theorem probeSeedList_count_le_expect (seedToRng : UInt64 → Rng.Xoshir
       defaultProbeSeedDist.failProb (fun s => seedExploresAt2 seedToRng s = true) := by
     unfold AcornVerif.Frame2.SeedDist.expect AcornVerif.Frame2.SeedDist.failProb
     rw [Finset.sum_filter]; apply Finset.sum_congr rfl; intro s _
-    by_cases h : seedExploresAt2 seedToRng s = true <;> simp [h]
+    dsimp only
+    by_cases h : seedExploresAt2 seedToRng s = true
+    · rw [ite_eq_left h, ite_eq_left h, mul_one]
+    · rw [ite_eq_right h, ite_eq_right h, mul_zero]
   rw [hEq]; exact probeSeedList_count_le_failProb seedToRng hCnt
 
-theorem v2Seed0_noExplore : seedExploresAt2 v2SeedToRng 0 = false := by decide
+private theorem defaultProbeSeedList_v2_count_le :
+    defaultProbeSeedList.countP (fun s => seedExploresAt2 v2SeedToRng s) ≤ 2 := by decide +kernel
+
+theorem v2Seed0_noExplore : seedExploresAt2 v2SeedToRng 0 = false := by decide +kernel
 theorem defaultProbeSeedDist_v2_failProb_le :
     defaultProbeSeedDist.failProb (fun s => seedExploresAt2 v2SeedToRng s = true) ≤ 1 / 4 :=
-  probeSeedList_count_le_failProb v2SeedToRng (by decide)
+  probeSeedList_count_le_failProb v2SeedToRng defaultProbeSeedList_v2_count_le
 theorem defaultProbeSeedDist_v2_expect_le :
     defaultProbeSeedDist.expect
       (fun s => if seedExploresAt2 v2SeedToRng s then (1 : ℚ) else 0) ≤ 1 / 4 :=
-  probeSeedList_count_le_expect v2SeedToRng (by decide)
+  probeSeedList_count_le_expect v2SeedToRng defaultProbeSeedList_v2_count_le
 
 def defaultProbeIntentSeedDist : AcornVerif.Intent.Frame2.SeedDist UInt64 where
   support := defaultProbeSeedList
   nodup := by decide
   weight _ := 1 / 10
-  nonneg _ _ := by norm_num
+  nonneg _ _ := by exact q_zero_le_tenth
   sumOne := by
-    simp only [defaultProbeSeedList, List.map_cons, List.map_nil, List.sum_cons, List.sum_nil]
-    norm_num
+    change (List.replicate 10 ((1 : ℚ) / 10)).sum = 1
+    rw [List.sum_replicate, nsmul_eq_mul]
+    exact q_ten_mul_tenth
 
 theorem toFrame2SeedDist_defaultProbeIntentSeedDist :
     toFrame2SeedDist defaultProbeIntentSeedDist = defaultProbeSeedDist := by

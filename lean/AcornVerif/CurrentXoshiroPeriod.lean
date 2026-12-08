@@ -1,29 +1,19 @@
 module
 
-public import Acorn.Handcrafted.Agent
-public import AcornContracts.Rng
-public import AcornContracts.Word
 public import AcornVerif.CurrentExplorer
-public import AcornVerif.CurrentTemporal
-public import AcornVerif.TemporalSupport
 public import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 public import Mathlib.Algebra.Polynomial.Div
-public import Mathlib.Algebra.Polynomial.Monic
-public import Mathlib.Data.Fintype.Basic
 public import Mathlib.Data.Fintype.Card
-public import Mathlib.Data.Nat.Prime.Basic
-public import Mathlib.Data.ZMod.Basic
 public import Mathlib.GroupTheory.OrderOfElement
 public import Mathlib.NumberTheory.LucasPrimality
 public import Mathlib.RingTheory.AdjoinRoot
-public import Mathlib.Tactic.NormNum.Prime
 
 @[expose] public section
 
 namespace AcornVerif.CurrentXoshiroPeriod
-open Acorn Acorn.Features Acorn.Handcrafted
 open Polynomial (modByMonic)
-open AcornVerif.CurrentExplorer AcornVerif.CurrentTemporal AcornVerif.TemporalSupport
+open Acorn Acorn.Features Acorn.Handcrafted
+  AcornVerif.CurrentExplorer AcornVerif.CurrentTemporal AcornVerif.TemporalSupport
 
 private def mask64 : Nat := (1 <<< 64) - 1
 private def mask255 : Nat := (1 <<< 255) - 1
@@ -53,10 +43,10 @@ private def repMask : Nat → Nat → Nat → Nat
   | acc, _, 0 => acc
   | acc, period, k + 1 => repMask (acc ||| (acc <<< period)) (2 * period) k
 
-private def stageLo (b k : Nat) : Nat := repMask ((1 <<< b) - 1) (32 * b) k
+private def stageLo (b k : Nat) : Nat := repMask ((1 <<< b) - 1) (18 * b) k
 private def sHi (b k : Nat) : Nat := (stageLo b k) <<< b
-private def cHi (b k : Nat) : Nat := (stageLo b k) <<< (16 * b)
-private def lane0Mask : Nat := repMask 1 16 9
+private def cHi (b k : Nat) : Nat := (stageLo b k) <<< (9 * b)
+private def lane0Mask : Nat := repMask 1 9 9
 
 private def mSLo128 := stageLo 128 0
 private def mSHi128 := sHi 128 0
@@ -98,14 +88,14 @@ private def sStep (mLo mHi s x : Nat) : Nat := (x &&& mLo) ||| ((x &&& mHi) <<< 
 private def cStep (mLo mHi s x : Nat) : Nat := (x &&& mLo) ||| ((x &&& mHi) >>> s)
 
 private def spread16 (x : Nat) : Nat :=
-  sStep mSLo1 mSHi1 15 <| sStep mSLo2 mSHi2 30 <| sStep mSLo4 mSHi4 60 <|
-    sStep mSLo8 mSHi8 120 <| sStep mSLo16 mSHi16 240 <| sStep mSLo32 mSHi32 480 <|
-    sStep mSLo64 mSHi64 960 <| sStep mSLo128 mSHi128 1920 x
+  sStep mSLo1 mSHi1 8 <| sStep mSLo2 mSHi2 16 <| sStep mSLo4 mSHi4 32 <|
+    sStep mSLo8 mSHi8 64 <| sStep mSLo16 mSHi16 128 <| sStep mSLo32 mSHi32 256 <|
+    sStep mSLo64 mSHi64 512 <| sStep mSLo128 mSHi128 1024 x
 
 private def compress16 (y : Nat) : Nat :=
-  cStep mCLo256 mCHi256 3840 <| cStep mCLo128 mCHi128 1920 <| cStep mCLo64 mCHi64 960 <|
-    cStep mCLo32 mCHi32 480 <| cStep mCLo16 mCHi16 240 <| cStep mCLo8 mCHi8 120 <|
-    cStep mCLo4 mCHi4 60 <| cStep mCLo2 mCHi2 30 <| cStep mCLo1 mCHi1 15 <| (y &&& lane0Mask)
+  cStep mCLo256 mCHi256 2048 <| cStep mCLo128 mCHi128 1024 <| cStep mCLo64 mCHi64 512 <|
+    cStep mCLo32 mCHi32 256 <| cStep mCLo16 mCHi16 128 <| cStep mCLo8 mCHi8 64 <|
+    cStep mCLo4 mCHi4 32 <| cStep mCLo2 mCHi2 16 <| cStep mCLo1 mCHi1 8 <| (y &&& lane0Mask)
 
 private def clMul (a b : Nat) : Nat := compress16 (spread16 a * spread16 b)
 
@@ -193,11 +183,11 @@ private def checkTree (g : Nat) : FactorTree → Bool
     checkTree gMinus l && checkTree gPlus r
 
 private theorem spread16_basis_all :
-    (List.range 256).all (fun i => spread16 (1 <<< i) == 1 <<< (16 * i)) = true := by
+    (List.range 256).all (fun i => spread16 (1 <<< i) == 1 <<< (9 * i)) = true := by
   decide +kernel
 
 private theorem compress16_basis_all :
-    (List.range 512).all (fun k => compress16 (1 <<< (16 * k)) == 1 <<< k) = true := by
+    (List.range 512).all (fun k => compress16 (1 <<< (9 * k)) == 1 <<< k) = true := by
   decide +kernel
 
 private theorem barrett_rem_bound :
@@ -324,28 +314,33 @@ private theorem add_eq_lor_of_disjoint_aux :
     ∀ n a b : Nat,
       a + b ≤ n → (∀ k, (a.testBit k && b.testBit k) = false) → a + b = a ||| b
   | 0, a, b, hle, _ => by
-    have ha : a = 0 := by omega
-    have hb : b = 0 := by omega
+    have ha : a = 0 := Nat.eq_zero_of_le_zero (Nat.le_trans (Nat.le_add_right a b) hle)
+    have hb : b = 0 := Nat.eq_zero_of_le_zero (Nat.le_trans (Nat.le_add_left b a) hle)
     subst ha; subst hb; rfl
   | n + 1, a, b, hle, hDisj => by
     by_cases hab : a = 0 ∧ b = 0
     · rcases hab with ⟨rfl, rfl⟩; rfl
     · have h0 := hDisj 0
-      simp only [Nat.testBit_zero] at h0
-      have hBoth : ¬ (a % 2 = 1 ∧ b % 2 = 1) := by
-        intro ⟨ha, hb⟩
-        rw [ha, hb] at h0
-        cases h0
-      have hRec := add_eq_lor_of_disjoint_aux n (a / 2) (b / 2) (by omega) (fun k => by
+      rw [Nat.testBit_zero, Nat.testBit_zero] at h0
+      have hBoth : ¬ (a % 2 = 1 ∧ b % 2 = 1) := fun ⟨ha, hb⟩ => by
+        rw [ha, hb] at h0; cases h0
+      have hDivLe : a / 2 + b / 2 ≤ n := by
+        have h1 : 2 * (a / 2 + b / 2) ≤ a + b := by
+          rw [Nat.mul_add]; exact Nat.add_le_add (Nat.mul_div_le a 2) (Nat.mul_div_le b 2)
+        rcases Nat.eq_zero_or_pos (a / 2 + b / 2) with hz | hpos
+        · exact hz ▸ Nat.zero_le n
+        · exact Nat.le_of_lt_succ (Nat.lt_of_lt_of_le
+            (Nat.lt_of_lt_of_le (Nat.two_mul _ ▸ Nat.lt_add_of_pos_left hpos) h1) hle)
+      have hRec := add_eq_lor_of_disjoint_aux n (a / 2) (b / 2) hDivLe fun k => by
         have hk := hDisj (k + 1)
-        rwa [Nat.testBit_succ, Nat.testBit_succ] at hk)
+        rwa [Nat.testBit_succ, Nat.testBit_succ] at hk
       have hOrDiv : (a ||| b) / 2 = (a / 2) ||| (b / 2) := by
         apply Nat.eq_of_testBit_eq; intro k
         rw [← Nat.testBit_succ, Nat.testBit_or, Nat.testBit_or, Nat.testBit_succ,
           Nat.testBit_succ]
       have hOrMod : (a ||| b) % 2 = a % 2 + b % 2 := by
         have hbt : (a ||| b).testBit 0 = (a.testBit 0 || b.testBit 0) := Nat.testBit_or a b 0
-        simp only [Nat.testBit_zero] at hbt
+        rw [Nat.testBit_zero, Nat.testBit_zero, Nat.testBit_zero] at hbt
         rcases Nat.mod_two_eq_zero_or_one a with ha | ha <;>
           rcases Nat.mod_two_eq_zero_or_one b with hb | hb <;>
           rcases Nat.mod_two_eq_zero_or_one (a ||| b) with ho | ho
@@ -357,7 +352,12 @@ private theorem add_eq_lor_of_disjoint_aux :
         · rw [ha, hb, ho]
         · exact absurd ⟨ha, hb⟩ hBoth
         · exact absurd ⟨ha, hb⟩ hBoth
-      omega
+      calc a + b = (2 * (a / 2) + a % 2) + (2 * (b / 2) + b % 2) := by
+              rw [Nat.div_add_mod, Nat.div_add_mod]
+        _ = 2 * (a / 2 + b / 2) + (a % 2 + b % 2) := by
+              rw [Nat.mul_add, Nat.add_add_add_comm]
+        _ = 2 * ((a ||| b) / 2) + (a ||| b) % 2 := by rw [hRec, ← hOrDiv, ← hOrMod]
+        _ = a ||| b := Nat.div_add_mod (a ||| b) 2
 
 private theorem add_eq_lor_of_disjoint {a b : Nat}
     (hDisj : ∀ k, (a.testBit k && b.testBit k) = false) : a + b = a ||| b :=
@@ -365,11 +365,10 @@ private theorem add_eq_lor_of_disjoint {a b : Nat}
 
 private theorem testBit_two_pow_mul (a s k : Nat) :
     (a * 2 ^ s).testBit k = if k < s then false else a.testBit (k - s) := by
-  rw [← Nat.shiftLeft_eq]
-  simp only [Nat.testBit_shiftLeft]
+  rw [← Nat.shiftLeft_eq, Nat.testBit_shiftLeft]
   by_cases h : k < s
-  · simp only [h, ↓reduceIte, decide_eq_false (show ¬ s ≤ k by omega), Bool.false_and]
-  · simp only [h, ↓reduceIte, decide_eq_true (show s ≤ k by omega), Bool.true_and]
+  · rw [ite_eq_left h, decide_eq_false (Nat.not_le.mpr h), Bool.false_and]
+  · rw [ite_eq_right h, decide_eq_true (Nat.le_of_not_lt h), Bool.true_and]
 
 private theorem testBit_sum_pow_mul (m : Nat) (hm : 0 < m) (P : Nat → Bool) :
     ∀ (S : Finset Nat) (k : Nat),
@@ -535,15 +534,15 @@ private theorem lt_two_pow_of_testBit_eq_false {x K : Nat}
   contradiction
 
 private theorem spread16_spec (x : Nat) (hx : x < 2 ^ 256) :
-    spread16 x = ∑ i ∈ Finset.range 256, if x.testBit i then 2 ^ (16 * i) else 0 := by
-  have hB : ∀ i < 256, spread16 (1 <<< (1 * i)) = 2 ^ (16 * i) := fun i hi => by
+    spread16 x = ∑ i ∈ Finset.range 256, if x.testBit i then 2 ^ (9 * i) else 0 := by
+  have hB : ∀ i < 256, spread16 (1 <<< (1 * i)) = 2 ^ (9 * i) := fun i hi => by
     have hAll := eq_of_beq ((List.all_eq_true.mp spread16_basis_all) i (List.mem_range.mpr hi))
     simpa only [Nat.shiftLeft_eq, Nat.one_mul] using hAll
   have h1 : spread16 x =
       spread16 (foldOr 256 (fun i => if x.testBit i then 1 <<< (1 * i) else 0)) := by
     simp only [Nat.one_mul]
     rw [← nat_decomp_lor 256 x hx]
-  exact h1.trans (range_fold_lor_pow spread16 spread16_zero spread16_lor 16 1 256 (by decide) _ hB
+  exact h1.trans (range_fold_lor_pow spread16 spread16_zero spread16_lor 9 1 256 (by decide) _ hB
     256 (le_refl 256))
 
 private def polyCoeffSum (a b k : Nat) : Nat :=
@@ -568,52 +567,54 @@ private theorem polyCoeffSum_le (a b k : Nat) : polyCoeffSum a b k ≤ 256 := by
     rw [Finset.sum_const, Finset.card_range, smul_eq_mul, Nat.mul_one]
   exact h1.trans_eq h2
 
-private theorem testBit_chunked_sum (f : Nat → Nat) (hf : ∀ k, f k < 2 ^ 16) :
+private theorem testBit_chunked_sum (f : Nat → Nat) (hf : ∀ k, f k < 2 ^ 9) :
     ∀ (N t : Nat),
-      (∑ k ∈ Finset.range N, f k * 2 ^ (16 * k)).testBit t =
-        if t / 16 < N then (f (t / 16)).testBit (t % 16) else false := by
+      (∑ k ∈ Finset.range N, f k * 2 ^ (9 * k)).testBit t =
+        if t / 9 < N then (f (t / 9)).testBit (t % 9) else false := by
+  have h9pos : 0 < 9 := by decide
   intro N
   induction N with
   | zero =>
     intro t
-    simp only [Finset.sum_range_zero, Nat.zero_testBit, Nat.not_lt_zero, ↓reduceIte]
+    rw [Finset.sum_range_zero, Nat.zero_testBit, ite_eq_right (Nat.not_lt_zero _)]
   | succ m ih =>
     intro t
-    have hDisj : ∀ k, ((∑ x ∈ Finset.range m, f x * 2 ^ (16 * x)).testBit k &&
-        (f m * 2 ^ (16 * m)).testBit k) = false := by
+    have hDisj : ∀ k, ((∑ x ∈ Finset.range m, f x * 2 ^ (9 * x)).testBit k &&
+        (f m * 2 ^ (9 * m)).testBit k) = false := by
       intro k
       rw [ih k, testBit_two_pow_mul]
-      by_cases hk : k < 16 * m
-      · simp only [hk, ↓reduceIte, Bool.and_false]
-      · simp only [show ¬ k / 16 < m by omega, ↓reduceIte, Bool.false_and]
+      by_cases hk : k < 9 * m
+      · rw [ite_eq_left hk, Bool.and_false]
+      · have hnd : ¬ k / 9 < m := fun hlt =>
+          hk (Nat.mul_comm m 9 ▸ (Nat.div_lt_iff_lt_mul h9pos).mp hlt)
+        rw [ite_eq_right hnd, Bool.false_and]
     rw [Finset.sum_range_succ, add_eq_lor_of_disjoint hDisj, Nat.testBit_or, ih t,
       testBit_two_pow_mul]
-    by_cases htm : t / 16 < m
-    · have hF : (if t < 16 * m then false else (f m).testBit (t - 16 * m)) = false := by
-        split_ifs with hlt
-        · rfl
-        · exact Nat.testBit_lt_two_pow (lt_of_lt_of_le (hf m)
-            (Nat.pow_le_pow_right (by decide) (by omega)))
-      simp only [htm, ↓reduceIte, Nat.lt_succ_of_lt htm, hF, Bool.or_false]
-    · by_cases heq : t / 16 = m
-      · have hmod : t - 16 * m = t % 16 := by omega
-        have hNotLt : ¬ t < 16 * m := by omega
-        have hLt1 : m < m + 1 := Nat.lt_succ_self m
-        simp only [heq, hNotLt, hmod, hLt1, Nat.lt_irrefl, ↓reduceIte, Bool.false_or]
-      · have hNotLt2 : ¬ t / 16 < m + 1 := by omega
-        simp only [htm, ↓reduceIte, hNotLt2, Bool.false_or]
-        split_ifs with hlt
-        · rfl
-        · exact Nat.testBit_lt_two_pow (lt_of_lt_of_le (hf m)
-            (Nat.pow_le_pow_right (by decide) (by omega)))
+    by_cases htm : t / 9 < m
+    · have hlt : t < 9 * m := Nat.mul_comm m 9 ▸ (Nat.div_lt_iff_lt_mul h9pos).mp htm
+      rw [ite_eq_left htm, ite_eq_left hlt, Bool.or_false, ite_eq_left (Nat.lt_succ_of_lt htm)]
+    · rw [ite_eq_right htm, Bool.false_or]
+      have hge : 9 * m ≤ t := Nat.le_trans (Nat.mul_le_mul_left 9 (Nat.le_of_not_lt htm))
+        (Nat.mul_div_le t 9)
+      rw [ite_eq_right (Nat.not_lt.mpr hge)]
+      by_cases heq : t / 9 = m
+      · have hmod : t - 9 * m = t % 9 :=
+          Nat.sub_eq_of_eq_add ((Nat.div_add_mod t 9).symm.trans (by rw [heq, Nat.add_comm]))
+        rw [hmod, ite_eq_left (heq ▸ Nat.lt_succ_self m), heq]
+      · have hgt : m + 1 ≤ t / 9 := Nat.succ_le_of_lt (Nat.lt_of_le_of_ne (Nat.le_of_not_lt htm)
+          (Ne.symm heq))
+        rw [ite_eq_right (Nat.not_lt.mpr hgt)]
+        have h9le : 9 ≤ t - 9 * m := Nat.le_sub_of_add_le'
+          (Nat.le_trans (Nat.mul_succ 9 m ▸ Nat.mul_le_mul_left 9 hgt) (Nat.mul_div_le t 9))
+        exact Nat.testBit_lt_two_pow (Nat.lt_of_lt_of_le (hf m)
+          (Nat.pow_le_pow_right Nat.zero_lt_two h9le))
 
 private theorem repMask_testBit :
     ∀ (k acc s W u : Nat), 0 < s → 0 < W →
       (∀ t, acc.testBit t = decide (t % s = 0 ∧ t / s < W)) →
       (repMask acc (s * W) k).testBit u = decide (u % s = 0 ∧ u / s < 2 ^ k * W)
   | 0, acc, s, W, u, _, _, hAcc => by
-    simp only [repMask, Nat.pow_zero, Nat.one_mul]
-    exact hAcc u
+    rw [repMask, Nat.pow_zero, Nat.one_mul]; exact hAcc u
   | k + 1, acc, s, W, u, hs, hW, hAcc => by
     unfold repMask
     rw [show 2 * (s * W) = s * (2 * W) from Nat.mul_left_comm 2 s W]
@@ -622,138 +623,148 @@ private theorem repMask_testBit :
       intro t
       rw [Nat.testBit_or, Nat.testBit_shiftLeft, hAcc t]
       by_cases hlt : t < s * W
-      · have hNotLe : ¬ s * W ≤ t := by omega
-        have hDivLt : t / s < W :=
-          (Nat.div_lt_iff_lt_mul hs).mpr (by rw [Nat.mul_comm]; exact hlt)
-        have hDiv2 : t / s < 2 * W := by omega
-        simp only [decide_eq_false hNotLe, Bool.false_and, Bool.or_false, hDivLt, hDiv2, and_true]
-      · have hLe : s * W ≤ t := by omega
-        have hNotDiv : ¬ t / s < W := by
-          intro hLt; have hM := (Nat.div_lt_iff_lt_mul hs).mp hLt; rw [Nat.mul_comm] at hM; omega
-        rw [hAcc (t - s * W)]
+      · have hDivLt : t / s < W :=
+          (Nat.div_lt_iff_lt_mul hs).mpr (Nat.mul_comm s W ▸ hlt)
+        have hDiv2 : t / s < 2 * W :=
+          Nat.lt_of_lt_of_le hDivLt (Nat.le_mul_of_pos_left W Nat.zero_lt_two)
+        rw [decide_eq_false (Nat.not_le.mpr hlt), Bool.false_and, Bool.or_false]
+        exact decide_eq_decide.mpr ⟨fun h => ⟨h.1, hDiv2⟩, fun h => ⟨h.1, hDivLt⟩⟩
+      · have hLe : s * W ≤ t := Nat.le_of_not_lt hlt
+        have hNotDiv : ¬ t / s < W := fun hLt =>
+          hlt (Nat.mul_comm W s ▸ (Nat.div_lt_iff_lt_mul hs).mp hLt)
+        rw [hAcc (t - s * W), decide_eq_true hLe, Bool.true_and,
+          decide_eq_false (fun h => hNotDiv h.2), Bool.false_or]
         have hSub : (t - s * W) % s = t % s := by
           have hEq : t = (t - s * W) + s * W := (Nat.sub_add_cancel hLe).symm
           conv_rhs => rw [hEq]
           rw [Nat.add_mul_mod_self_left]
         have hDivSub : (t - s * W) / s < W ↔ t / s < 2 * W := by
-          rw [Nat.div_lt_iff_lt_mul hs, Nat.div_lt_iff_lt_mul hs]
-          have hMul : 2 * W * s = 2 * (s * W) :=
-            (Nat.mul_assoc 2 W s).trans (congrArg (2 * ·) (Nat.mul_comm W s))
-          rw [hMul, Nat.mul_comm W s]
-          omega
-        simp only [decide_eq_true hLe, Bool.true_and, hNotDiv, and_false, decide_false,
-          Bool.false_or, hSub, hDivSub]
-    have hRec := repMask_testBit k (acc ||| (acc <<< (s * W))) s (2 * W) u hs (by omega) hNext
+          rw [Nat.div_lt_iff_lt_mul hs, Nat.div_lt_iff_lt_mul hs,
+            Nat.mul_assoc 2 W s, Nat.mul_comm W s, Nat.two_mul]
+          exact ⟨fun h => Nat.sub_add_cancel hLe ▸ Nat.add_lt_add_right h (s * W),
+            fun h => Nat.sub_lt_left_of_lt_add hLe h⟩
+        rw [hSub]
+        exact decide_eq_decide.mpr ⟨fun ⟨h1, h2⟩ => ⟨h1, hDivSub.mp h2⟩,
+          fun ⟨h1, h2⟩ => ⟨h1, hDivSub.mpr h2⟩⟩
+    have hRec := repMask_testBit k (acc ||| (acc <<< (s * W))) s (2 * W) u hs
+      (Nat.mul_pos Nat.zero_lt_two hW) hNext
     rw [hRec, Nat.pow_succ, Nat.mul_assoc, Nat.mul_comm 2 W, ← Nat.mul_assoc (2 ^ k)]
 
 private theorem lane0Mask_testBit (u : Nat) :
-    lane0Mask.testBit u = decide (u % 16 = 0 ∧ u / 16 < 512) := by
-  have hOne : ∀ t, (1 : Nat).testBit t = decide (t % 16 = 0 ∧ t / 16 < 1) := by
+    lane0Mask.testBit u = decide (u % 9 = 0 ∧ u / 9 < 512) := by
+  have hOne : ∀ t, (1 : Nat).testBit t = decide (t % 9 = 0 ∧ t / 9 < 1) := by
     intro t
     by_cases ht : t = 0
-    · subst ht; decide
+    · subst ht; rfl
     · have hBit : (1 : Nat).testBit t = false :=
         Bool.eq_false_iff.mpr fun h => ht (Nat.testBit_one_eq_true_iff_self_eq_zero.mp h)
       rw [hBit]
-      symm
-      exact decide_eq_false fun ⟨hM, hD⟩ => ht (by omega)
-  have hRes := repMask_testBit 9 1 16 1 u (by decide) (by decide) hOne
-  exact hRes
+      exact (decide_eq_false fun ⟨hM, hD⟩ =>
+        ht ((Nat.div_add_mod t 9).symm.trans (by rw [Nat.lt_one_iff.mp hD, hM]))).symm
+  exact repMask_testBit 9 1 9 1 u (by decide) Nat.zero_lt_one hOne
 
 private theorem clMul_testBit (a b k : Nat) (ha : a < 2 ^ 256) (hb : b < 2 ^ 256) :
     (clMul a b).testBit k = decide (k < 512 ∧ polyCoeffSum a b k % 2 = 1) := by
-  let S : Nat := ∑ j ∈ Finset.range 512, polyCoeffSum a b j * 2 ^ (16 * j)
+  have h9pos : 0 < 9 := by decide
+  let S : Nat := ∑ j ∈ Finset.range 512, polyCoeffSum a b j * 2 ^ (9 * j)
   have hProd : spread16 a * spread16 b = S := by
     rw [spread16_spec a ha, spread16_spec b hb, Finset.sum_mul]
     simp only [Finset.mul_sum]
     have hStep1 :
         (∑ i ∈ Finset.range 256, ∑ j ∈ Finset.range 256,
-          (if a.testBit i then 2 ^ (16 * i) else 0) *
-            (if b.testBit j then 2 ^ (16 * j) else 0)) =
+          (if a.testBit i then 2 ^ (9 * i) else 0) *
+            (if b.testBit j then 2 ^ (9 * j) else 0)) =
         ∑ i ∈ Finset.range 256, ∑ j ∈ Finset.range 256,
-          (if a.testBit i ∧ b.testBit j then 1 else 0) * 2 ^ (16 * (i + j)) := by
+          (if a.testBit i ∧ b.testBit j then 1 else 0) * 2 ^ (9 * (i + j)) := by
       apply Finset.sum_congr rfl; intro i _
       apply Finset.sum_congr rfl; intro j _
-      cases h1 : a.testBit i <;> cases h2 : b.testBit j
-      · simp only [Bool.false_eq_true, ↓reduceIte, false_and, Nat.zero_mul]
-      · simp only [Bool.false_eq_true, ↓reduceIte, false_and, Nat.zero_mul]
-      · simp only [Bool.false_eq_true, ↓reduceIte, and_false, Nat.mul_zero, Nat.zero_mul]
-      · simp only [↓reduceIte, and_self, Nat.one_mul, Nat.mul_add, Nat.pow_add]
+      cases a.testBit i <;> cases b.testBit j
+      · rw [ite_eq_right Bool.false_ne_true, Nat.zero_mul,
+          ite_eq_right (fun h => Bool.false_ne_true h.1), Nat.zero_mul]
+      · rw [ite_eq_right Bool.false_ne_true, Nat.zero_mul,
+          ite_eq_right (fun h => Bool.false_ne_true h.1), Nat.zero_mul]
+      · rw [ite_eq_right Bool.false_ne_true, Nat.mul_zero,
+          ite_eq_right (fun h => Bool.false_ne_true h.2), Nat.zero_mul]
+      · rw [ite_eq_left rfl, ite_eq_left rfl, ite_eq_left ⟨rfl, rfl⟩,
+          Nat.one_mul, Nat.mul_add, Nat.pow_add]
     have hSwap :
         ∑ i ∈ Finset.range 256, ∑ u ∈ Finset.range 512, ∑ j ∈ Finset.range 256,
-          (if i + j = u ∧ a.testBit i ∧ b.testBit j then 1 else 0) * 2 ^ (16 * u) =
+          (if i + j = u ∧ a.testBit i ∧ b.testBit j then 1 else 0) * 2 ^ (9 * u) =
         ∑ i ∈ Finset.range 256, ∑ j ∈ Finset.range 256,
-          (if a.testBit i ∧ b.testBit j then 1 else 0) * 2 ^ (16 * (i + j)) := by
+          (if a.testBit i ∧ b.testBit j then 1 else 0) * 2 ^ (9 * (i + j)) := by
       apply Finset.sum_congr rfl; intro i hi
       rw [Finset.sum_comm]
       apply Finset.sum_congr rfl; intro j hj
-      have hiLt := Finset.mem_range.mp hi
-      have hjLt := Finset.mem_range.mp hj
       rw [Finset.sum_eq_single (i + j)]
       · simp only [true_and]
       · intro u _ hne
-        simp only [Ne.symm hne, false_and, ↓reduceIte, Nat.zero_mul]
-      · intro habs; exfalso; exact habs (Finset.mem_range.mpr (by omega))
+        rw [ite_eq_right (fun h => hne h.1.symm), Nat.zero_mul]
+      · intro habs
+        exact absurd (Finset.mem_range.mpr (Nat.add_lt_add (Finset.mem_range.mp hi)
+          (Finset.mem_range.mp hj))) habs
     rw [hStep1, ← hSwap, Finset.sum_comm]
     dsimp only [S]
     simp only [polyCoeffSum, Finset.sum_mul]
-  have hBound : ∀ j, polyCoeffSum a b j < 2 ^ 16 := fun j =>
-    lt_of_le_of_lt (polyCoeffSum_le a b j) (by decide)
+  have hBound : ∀ j, polyCoeffSum a b j < 2 ^ 9 := fun j =>
+    Nat.lt_of_le_of_lt (polyCoeffSum_le a b j) (by decide)
   have hFoldBit : ∀ (M : Nat) (t : Nat),
       (foldOr M
-        (fun j => if polyCoeffSum a b j % 2 == 1 then 1 <<< (16 * j) else 0)).testBit t =
-        decide (t / 16 < M ∧ t % 16 = 0 ∧ polyCoeffSum a b (t / 16) % 2 = 1) := by
+        (fun j => if polyCoeffSum a b j % 2 == 1 then 1 <<< (9 * j) else 0)).testBit t =
+        decide (t / 9 < M ∧ t % 9 = 0 ∧ polyCoeffSum a b (t / 9) % 2 = 1) := by
     intro M t
     induction M with
     | zero =>
-      simp only [foldOr, Nat.zero_testBit, Nat.not_lt_zero, false_and, decide_false]
+      rw [foldOr, Nat.zero_testBit,
+        decide_eq_false (fun h => Nat.not_lt_zero _ h.1)]
     | succ r ih =>
       rw [foldOr, Nat.testBit_or, ih]
-      by_cases hm : t = 16 * r
+      by_cases hm : t = 9 * r
       · subst hm
-        have hDiv : (16 * r) / 16 = r := by omega
-        have hMod : (16 * r) % 16 = 0 := by omega
-        rw [hDiv, hMod]
-        have hLtR : ¬ r < r := Nat.lt_irrefl r
-        have hLtS : r < r + 1 := Nat.lt_succ_self r
+        rw [Nat.mul_div_cancel_left r h9pos, Nat.mul_mod_right]
         by_cases hp : polyCoeffSum a b r % 2 = 1
-        · simp only [hp, beq_self_eq_true, ↓reduceIte, Nat.shiftLeft_eq, Nat.one_mul,
-            Nat.testBit_two_pow_self, Bool.true_or, hLtS, and_self, decide_true]
-        · have hpf : (polyCoeffSum a b r % 2 == 1) = false := beq_false_of_ne hp
-          simp only [hpf, Bool.false_eq_true, ↓reduceIte, Nat.zero_testBit, Bool.false_or,
-            hLtR, hp, and_false, decide_false]
-      · have hB : (if polyCoeffSum a b r % 2 == 1 then 1 <<< (16 * r) else 0).testBit t =
+        · rw [ite_eq_left (beq_iff_eq.mpr hp), Nat.shiftLeft_eq, Nat.one_mul,
+            Nat.testBit_two_pow_self, Bool.true_or,
+            decide_eq_true ⟨Nat.lt_succ_self r, rfl, hp⟩]
+        · rw [ite_eq_right (fun h => hp (eq_of_beq h)), Nat.zero_testBit, Bool.false_or,
+            decide_eq_false (fun h => Nat.lt_irrefl r h.1),
+            decide_eq_false (fun h => hp h.2.2)]
+      · have hB : (if polyCoeffSum a b r % 2 == 1 then 1 <<< (9 * r) else 0).testBit t =
             false := by
-          split_ifs
+          split
           · rw [Nat.shiftLeft_eq, Nat.one_mul, Nat.testBit_two_pow]
             exact decide_eq_false (Ne.symm hm)
           · exact Nat.zero_testBit t
         rw [hB, Bool.false_or]
-        by_cases h0 : t % 16 = 0
-        · have hNe : t / 16 ≠ r := by omega
-          simp only [h0, show t / 16 < r + 1 ↔ t / 16 < r by omega]
-        · simp only [h0, false_and, and_false, decide_false]
+        by_cases h0 : t % 9 = 0
+        · have hNe : t / 9 ≠ r := fun heq =>
+            hm ((Nat.div_add_mod t 9).symm.trans (by rw [heq, h0, Nat.add_zero]))
+          exact decide_eq_decide.mpr
+            ⟨fun ⟨hlt, h1, h2⟩ => ⟨Nat.lt_succ_of_lt hlt, h1, h2⟩,
+             fun ⟨hlt, h1, h2⟩ => ⟨Nat.lt_of_le_of_ne (Nat.le_of_lt_succ hlt) hNe, h1, h2⟩⟩
+        · rw [decide_eq_false (fun h => h0 h.2.1), decide_eq_false (fun h => h0 h.2.1)]
   have hLane0 : S &&& lane0Mask =
       foldOr 512
-        (fun j => if polyCoeffSum a b j % 2 == 1 then 1 <<< (16 * j) else 0) := by
+        (fun j => if polyCoeffSum a b j % 2 == 1 then 1 <<< (9 * j) else 0) := by
     apply Nat.eq_of_testBit_eq; intro t
     rw [Nat.testBit_and, testBit_chunked_sum _ hBound, lane0Mask_testBit, hFoldBit]
-    by_cases hLt : t / 16 < 512 <;> by_cases hM : t % 16 = 0
-    · simp only [hLt, hM, ↓reduceIte, and_self, decide_true, Bool.and_true, true_and]
-      rw [Nat.testBit_zero]
-    · simp only [hLt, hM, ↓reduceIte, and_false, false_and, decide_false, Bool.and_false]
-    · simp only [hLt, hM, ↓reduceIte, Bool.false_and, false_and, decide_false]
-    · simp only [hLt, hM, ↓reduceIte, Bool.false_and, false_and, decide_false]
-  have hBComp : ∀ j < 512, compress16 (1 <<< (16 * j)) = 2 ^ (1 * j) := fun j hj => by
+    by_cases hLt : t / 9 < 512 <;> by_cases hM : t % 9 = 0
+    · rw [ite_eq_left hLt, hM, decide_eq_true (show 0 = 0 ∧ t / 9 < 512 from ⟨rfl, hLt⟩),
+        Bool.and_true, Nat.testBit_zero]
+      exact decide_eq_decide.mpr ⟨fun h => ⟨hLt, rfl, h⟩, fun h => h.2.2⟩
+    · rw [ite_eq_left hLt, decide_eq_false (fun h => hM h.1), Bool.and_false,
+        decide_eq_false (fun h => hM h.2.1)]
+    · rw [ite_eq_right hLt, Bool.false_and, decide_eq_false (fun h => hLt h.1)]
+    · rw [ite_eq_right hLt, Bool.false_and, decide_eq_false (fun h => hLt h.1)]
+  have hBComp : ∀ j < 512, compress16 (1 <<< (9 * j)) = 2 ^ (1 * j) := fun j hj => by
     have hAll := eq_of_beq ((List.all_eq_true.mp compress16_basis_all) j (List.mem_range.mpr hj))
     simpa only [Nat.shiftLeft_eq, Nat.one_mul] using hAll
   have hComp : clMul a b =
       ∑ j ∈ Finset.range 512, if polyCoeffSum a b j % 2 == 1 then 2 ^ (1 * j) else 0 := by
     unfold clMul
     rw [hProd, ← compress16_mask, hLane0]
-    exact range_fold_lor_pow compress16 compress16_zero compress16_lor 1 16 512 (by decide) _
+    exact range_fold_lor_pow compress16 compress16_zero compress16_lor 1 9 512 Nat.zero_lt_one _
       hBComp 512 (le_refl 512)
-  rw [hComp, testBit_sum_pow_mul 1 (by decide) (fun j => polyCoeffSum a b j % 2 == 1)
+  rw [hComp, testBit_sum_pow_mul 1 Nat.zero_lt_one (fun j => polyCoeffSum a b j % 2 == 1)
     (Finset.range 512) k]
   apply decide_eq_decide.mpr
   constructor
@@ -770,31 +781,27 @@ private theorem clMul_lt_pow {a b M N K : Nat} (_hM0 : 0 < M) (_hN0 : 0 < N)
   subst hK
   apply lt_two_pow_of_testBit_eq_false
   intro k hk
-  have ha256 : a < 2 ^ 256 := lt_of_lt_of_le ha (Nat.pow_le_pow_right (by decide) hM)
-  have hb256 : b < 2 ^ 256 := lt_of_lt_of_le hb (Nat.pow_le_pow_right (by decide) hN)
+  have ha256 : a < 2 ^ 256 := Nat.lt_of_lt_of_le ha (Nat.pow_le_pow_right Nat.zero_lt_two hM)
+  have hb256 : b < 2 ^ 256 := Nat.lt_of_lt_of_le hb (Nat.pow_le_pow_right Nat.zero_lt_two hN)
   rw [clMul_testBit a b k ha256 hb256]
   have hSum0 : polyCoeffSum a b k = 0 := by
     unfold polyCoeffSum
     apply Finset.sum_eq_zero; intro i _
     apply Finset.sum_eq_zero; intro j _
-    split_ifs with h
+    by_cases h : i + j = k ∧ a.testBit i = true ∧ b.testBit j = true
     · exfalso
-      rcases h with ⟨hij, hai, hbj⟩
-      have hiLt : i < M := by
-        by_contra hGe
-        have hF := Nat.testBit_lt_two_pow
-          (lt_of_lt_of_le ha (Nat.pow_le_pow_right (by decide) (by omega : M ≤ i)))
-        rw [hF] at hai
-        contradiction
-      have hjLt : j < N := by
-        by_contra hGe
-        have hF := Nat.testBit_lt_two_pow
-          (lt_of_lt_of_le hb (Nat.pow_le_pow_right (by decide) (by omega : N ≤ j)))
-        rw [hF] at hbj
-        contradiction
-      omega
-    · rfl
-  simp only [hSum0, Nat.zero_mod, zero_ne_one, and_false, decide_false]
+      have hiLt : i < M := Nat.lt_of_not_ge fun hGe =>
+        Bool.false_ne_true ((Nat.testBit_lt_two_pow
+          (Nat.lt_of_lt_of_le ha (Nat.pow_le_pow_right Nat.zero_lt_two hGe))).symm.trans h.2.1)
+      have hjLt : j < N := Nat.lt_of_not_ge fun hGe =>
+        Bool.false_ne_true ((Nat.testBit_lt_two_pow
+          (Nat.lt_of_lt_of_le hb (Nat.pow_le_pow_right Nat.zero_lt_two hGe))).symm.trans h.2.2)
+      have hSumLt : i + j < M + N - 1 :=
+        Nat.lt_of_le_of_lt (Nat.add_le_add (Nat.le_sub_one_of_lt hiLt) (Nat.le_sub_one_of_lt hjLt))
+          (by omega)
+      exact Nat.not_lt.mpr hk (h.1 ▸ hSumLt)
+    · exact ite_eq_right h
+  rw [hSum0]; exact decide_eq_false (fun h => Nat.zero_ne_one h.2)
 
 private noncomputable def natToPoly : Nat → Polynomial (ZMod 2)
   | 0 => 0
@@ -961,11 +968,14 @@ private theorem natToPoly_clMul (a b : Nat) (ha : a < 2 ^ 256) (hb : b < 2 ^ 256
           (Polynomial.X : Polynomial (ZMod 2)) ^ (i + j) else 0 := by
     apply Finset.sum_congr rfl; intro i _
     apply Finset.sum_congr rfl; intro j _
-    cases h1 : a.testBit i <;> cases h2 : b.testBit j
-    · simp only [Bool.false_eq_true, ↓reduceIte, false_and, zero_mul]
-    · simp only [Bool.false_eq_true, ↓reduceIte, false_and, zero_mul]
-    · simp only [Bool.false_eq_true, ↓reduceIte, and_false, mul_zero]
-    · simp only [↓reduceIte, and_self, pow_add]
+    cases a.testBit i <;> cases b.testBit j
+    · rw [ite_eq_right Bool.false_ne_true, zero_mul,
+        ite_eq_right (fun h => Bool.false_ne_true h.1)]
+    · rw [ite_eq_right Bool.false_ne_true, zero_mul,
+        ite_eq_right (fun h => Bool.false_ne_true h.1)]
+    · rw [ite_eq_right Bool.false_ne_true, mul_zero,
+        ite_eq_right (fun h => Bool.false_ne_true h.2)]
+    · rw [ite_eq_left rfl, ite_eq_left rfl, ite_eq_left ⟨rfl, rfl⟩, pow_add]
   rw [hProd]
   ext k
   rw [natToPoly_coeff, clMul_testBit a b k ha hb, poly_finset_sum_coeff]
@@ -987,32 +997,30 @@ private theorem natToPoly_clMul (a b : Nat) (ha : a < 2 ^ 256) (hb : b < 2 ^ 256
     apply Finset.sum_congr rfl; intro i _
     rw [Nat.cast_sum]
     apply Finset.sum_congr rfl; intro j _
-    by_cases h1 : i + j = k <;> cases h2 : a.testBit i <;> cases h3 : b.testBit j
-    · simp only [Bool.false_eq_true, and_false, ↓reduceIte, Polynomial.coeff_zero, Nat.cast_zero]
-    · simp only [Bool.false_eq_true, false_and, and_false, ↓reduceIte, Polynomial.coeff_zero,
-        Nat.cast_zero]
-    · simp only [Bool.false_eq_true, and_false, ↓reduceIte, Polynomial.coeff_zero, Nat.cast_zero]
-    · simp only [h1, and_self, ↓reduceIte, Polynomial.coeff_X_pow_self, Nat.cast_one]
-    · simp only [Bool.false_eq_true, and_false, ↓reduceIte, Polynomial.coeff_zero, Nat.cast_zero]
-    · simp only [Bool.false_eq_true, false_and, and_false, ↓reduceIte, Polynomial.coeff_zero,
-        Nat.cast_zero]
-    · simp only [Bool.false_eq_true, and_false, ↓reduceIte, Polynomial.coeff_zero, Nat.cast_zero]
-    · simp only [h1, false_and, and_self, ↓reduceIte, Polynomial.coeff_X_pow, Ne.symm h1,
-        Nat.cast_zero]
+    cases a.testBit i
+    · rw [ite_eq_right (fun h => Bool.false_ne_true h.1),
+        ite_eq_right (fun h => Bool.false_ne_true h.2.1), Polynomial.coeff_zero, Nat.cast_zero]
+    · cases b.testBit j
+      · rw [ite_eq_right (fun h => Bool.false_ne_true h.2),
+          ite_eq_right (fun h => Bool.false_ne_true h.2.2), Polynomial.coeff_zero, Nat.cast_zero]
+      · rw [ite_eq_left ⟨rfl, rfl⟩]
+        by_cases h1 : i + j = k
+        · rw [h1, ite_eq_left ⟨rfl, rfl, rfl⟩, Polynomial.coeff_X_pow_self, Nat.cast_one]
+        · rw [ite_eq_right (fun h => h1 h.1), Polynomial.coeff_X_pow, ite_eq_right (Ne.symm h1),
+            Nat.cast_zero]
   rw [hCoeff, natCast_zmod2]
   by_cases hk : k < 512
-  · simp only [hk, true_and, decide_eq_true_eq]
+  · by_cases hp : polyCoeffSum a b k % 2 = 1
+    · rw [decide_eq_true ⟨hk, hp⟩, ite_eq_left rfl, ite_eq_left hp]
+    · rw [decide_eq_false (fun h => hp h.2), ite_eq_right Bool.false_ne_true, ite_eq_right hp]
   · have hS0 : polyCoeffSum a b k = 0 := by
       unfold polyCoeffSum
       apply Finset.sum_eq_zero; intro i hi
       apply Finset.sum_eq_zero; intro j hj
-      have := Finset.mem_range.mp hi
-      have := Finset.mem_range.mp hj
-      split_ifs with h
-      · exfalso; omega
-      · rfl
-    simp only [hk, false_and, decide_false, Bool.false_eq_true, hS0, Nat.zero_mod, zero_ne_one,
-      ↓reduceIte]
+      exact ite_eq_right fun ⟨hij, _, _⟩ => hk (hij ▸ Nat.add_lt_add (Finset.mem_range.mp hi)
+        (Finset.mem_range.mp hj))
+    rw [decide_eq_false (fun h => hk h.1), ite_eq_right Bool.false_ne_true, hS0,
+      Nat.zero_mod, ite_eq_right Nat.zero_ne_one]
 
 private noncomputable def charPoly : Polynomial (ZMod 2) :=
   Polynomial.X ^ 256 + natToPoly pLow
@@ -1176,16 +1184,15 @@ private theorem barrett_alg {c M q R0 : Nat}
       rw [mul_add, add_comm (natToPoly q * Polynomial.X ^ 256), add_comm (natToPoly q * _ + _),
         ← add_assoc]
     have hX256 : (natToPoly q * Polynomial.X ^ 256).coeff k = 0 := by
-      rw [Polynomial.coeff_mul_X_pow']
-      simp only [show ¬ 256 ≤ k by omega, ↓reduceIte]
+      rw [Polynomial.coeff_mul_X_pow', ite_eq_right (Nat.not_le.mpr hk)]
     rw [hRemSum, Polynomial.coeff_add, hX256, add_zero, ← hXorBit, natToPoly_coeff]
   · have hRemZero : rem.coeff k = 0 := by
       rw [charPoly_degree] at hRemDeg
-      exact (Polynomial.degree_lt_iff_coeff_zero _ 256).mp hRemDeg k (by omega)
+      exact (Polynomial.degree_lt_iff_coeff_zero _ 256).mp hRemDeg k (Nat.le_of_not_lt hk)
     have hOutZero : (natToPoly ((c ^^^ clMul q pLow) &&& mask256)).coeff k = 0 := by
       have hLtK : (natToPoly ((c ^^^ clMul q pLow) &&& mask256)).degree < (256 : WithBot ℕ) :=
         natToPoly_degree_lt _ 256 hOutLt
-      exact (Polynomial.degree_lt_iff_coeff_zero _ 256).mp hLtK k (by omega)
+      exact (Polynomial.degree_lt_iff_coeff_zero _ 256).mp hLtK k (Nat.le_of_not_lt hk)
     rw [hRemZero, hOutZero]
 
 set_option exponentiation.threshold 1024 in
@@ -1194,30 +1201,29 @@ private theorem natToPoly_polyMul {a b : Nat} (ha : a < 2 ^ 256) (hb : b < 2 ^ 2
       natToPoly (polyMul a b) = modByMonic (natToPoly a * natToPoly b) charPoly := by
   unfold polyMul
   dsimp only
-  set c := clMul a b
-  have hcLt : c < 2 ^ 511 :=
+  have hcPoly := natToPoly_clMul a b ha hb
+  have hcLt : clMul a b < 2 ^ 511 :=
     clMul_lt_pow (by decide) (by decide) (le_refl 256) (le_refl 256) rfl ha hb
+  generalize clMul a b = c at hcPoly hcLt ⊢
   have hcHiLt : c >>> 256 < 2 ^ 255 := by
     have h511 : (2 : Nat) ^ 256 * 2 ^ 255 = 2 ^ 511 := by
-      have h : 256 + 255 = 511 := by decide
-      rw [← Nat.pow_add, h]
+      rw [← Nat.pow_add, show 256 + 255 = 511 from rfl]
     rw [Nat.shiftRight_eq_div_pow]
     exact Nat.div_lt_of_lt_mul (by rw [h511]; exact hcLt)
   have hMLt : clMul (c >>> 256) barrettQ0 < 2 ^ 510 :=
     clMul_lt_pow (by decide) (by decide) (by decide) (le_refl 256) rfl hcHiLt barrettQ0_lt
-  set M := clMul (c >>> 256) barrettQ0
-  set q := M >>> 255
-  have hqLt : q < 2 ^ 255 := by
-    have h510 : (2 : Nat) ^ 255 * 2 ^ 255 = 2 ^ 510 := by
-      have h : 255 + 255 = 510 := by decide
-      rw [← Nat.pow_add, h]
-    simp only [q, Nat.shiftRight_eq_div_pow]
-    exact Nat.div_lt_of_lt_mul (by rw [h510]; exact hMLt)
-  have hMPoly : natToPoly M = natToPoly (c >>> 256) * natToPoly barrettQ0 :=
+  have hMPoly : natToPoly (clMul (c >>> 256) barrettQ0) =
+      natToPoly (c >>> 256) * natToPoly barrettQ0 :=
     natToPoly_clMul (c >>> 256) barrettQ0
-      (lt_trans hcHiLt (two_pow_lt_two_pow (by decide : 255 < 256))) barrettQ0_lt
+      (Nat.lt_trans hcHiLt (two_pow_lt_two_pow (by decide : 255 < 256))) barrettQ0_lt
+  generalize clMul (c >>> 256) barrettQ0 = M at hMLt hMPoly ⊢
+  have hqLt : M >>> 255 < 2 ^ 255 := by
+    have h510 : (2 : Nat) ^ 255 * 2 ^ 255 = 2 ^ 510 := by
+      rw [← Nat.pow_add, show 255 + 255 = 510 from rfl]
+    rw [Nat.shiftRight_eq_div_pow]
+    exact Nat.div_lt_of_lt_mul (by rw [h510]; exact hMLt)
   refine ⟨and_mask256_lt _, ?_⟩
-  rw [← natToPoly_clMul a b ha hb]
+  rw [← hcPoly]
   exact barrett_alg hcHiLt (and_mask256_lt c) rfl hqLt (and_mask255_lt M) barrettR0_deg
     barrettR0_poly hMPoly
 
@@ -1234,77 +1240,63 @@ private theorem natToPoly_polyPowGo :
         natToPoly (polyPowGo fuel a e acc) =
           modByMonic (natToPoly acc * natToPoly a ^ e) charPoly
   | 0, a, e, acc, he, _, hacc => by
-    have he0 : e = 0 := by omega
+    have he0 : e = 0 := Nat.lt_one_iff.mp he
     subst he0
-    simp only [polyPowGo, pow_zero, mul_one]
-    have hDegAcc : (natToPoly acc).degree < charPoly.degree := by
-      rw [charPoly_degree]
-      exact natToPoly_degree_lt acc 256 hacc
-    have hMod := (Polynomial.modByMonic_eq_self_iff charPoly_monic).mpr hDegAcc
-    exact ⟨hacc, hMod.symm⟩
+    rw [polyPowGo, pow_zero, mul_one]
+    exact ⟨hacc, ((Polynomial.modByMonic_eq_self_iff charPoly_monic).mpr
+      (charPoly_degree.symm ▸ natToPoly_degree_lt acc 256 hacc)).symm⟩
   | fuel + 1, a, e, acc, he, ha, hacc => by
     rw [polyPowGo]
     by_cases hE0 : e = 0
     · subst hE0
-      simp only [beq_self_eq_true, ↓reduceIte, pow_zero, mul_one]
-      have hDegAcc : (natToPoly acc).degree < charPoly.degree := by
-        rw [charPoly_degree]
-        exact natToPoly_degree_lt acc 256 hacc
-      have hMod := (Polynomial.modByMonic_eq_self_iff charPoly_monic).mpr hDegAcc
-      exact ⟨hacc, hMod.symm⟩
-    · have hE0B : (e == 0) = false := beq_false_of_ne hE0
-      simp only [hE0B, Bool.false_eq_true, ↓reduceIte]
-      have hR1 : e >>> 1 = e / 2 := by rw [Nat.shiftRight_eq_div_pow]
-      have hEHalfLt : e >>> 1 < 2 ^ fuel := by
-        rw [hR1]
-        exact Nat.div_lt_of_lt_mul
-          (lt_of_lt_of_le he (by rw [Nat.pow_succ, Nat.mul_comm]))
+      rw [ite_eq_left (beq_self_eq_true 0), pow_zero, mul_one]
+      exact ⟨hacc, ((Polynomial.modByMonic_eq_self_iff charPoly_monic).mpr
+        (charPoly_degree.symm ▸ natToPoly_degree_lt acc 256 hacc)).symm⟩
+    · rw [ite_eq_right (fun h => hE0 (eq_of_beq h))]
+      have hR1 : e >>> 1 = e / 2 := Nat.shiftRight_eq_div_pow e 1
+      have hEHalfLt : e >>> 1 < 2 ^ fuel :=
+        hR1.symm ▸ Nat.div_lt_of_lt_mul
+          (Nat.lt_of_lt_of_le he (by rw [Nat.pow_succ, Nat.mul_comm]))
       have hAnd1 : e &&& 1 = e % 2 := Nat.and_one_is_mod e
       have hAcc1Spec :
           let acc1 := if e &&& 1 == 1 then (if acc == 1 then a else polyMul acc a) else acc
           acc1 < 2 ^ 256 ∧
             natToPoly acc1 =
               modByMonic (natToPoly acc * natToPoly a ^ (e % 2)) charPoly := by
+        dsimp only
         by_cases hOdd : (e &&& 1 == 1) = true
-        · have hEMod : e % 2 = 1 := by have := eq_of_beq hOdd; omega
-          simp only [hOdd, ↓reduceIte, hEMod, pow_one]
+        · have hEMod : e % 2 = 1 := hAnd1.symm.trans (eq_of_beq hOdd)
+          rw [ite_eq_left hOdd, hEMod, pow_one]
           by_cases hAccOne : acc = 1
           · subst hAccOne
-            simp only [beq_self_eq_true, ↓reduceIte, natToPoly_one, one_mul]
-            have hDegA : (natToPoly a).degree < charPoly.degree := by
-              rw [charPoly_degree]; exact natToPoly_degree_lt a 256 ha
-            exact ⟨ha, ((Polynomial.modByMonic_eq_self_iff charPoly_monic).mpr hDegA).symm⟩
-          · simp only [beq_false_of_ne hAccOne, Bool.false_eq_true, ↓reduceIte]
+            rw [ite_eq_left (beq_self_eq_true 1), natToPoly_one, one_mul]
+            exact ⟨ha, ((Polynomial.modByMonic_eq_self_iff charPoly_monic).mpr
+              (charPoly_degree.symm ▸ natToPoly_degree_lt a 256 ha)).symm⟩
+          · rw [ite_eq_right (fun h => hAccOne (eq_of_beq h))]
             exact natToPoly_polyMul hacc ha
-        · have hOddF : (e &&& 1 == 1) = false := Bool.eq_false_iff.mpr hOdd
-          have hEMod : e % 2 = 0 := by
-            have hModLt := Nat.mod_lt e (by decide : 0 < 2)
-            have hNe : e % 2 ≠ 1 := fun h => hOdd (by rw [hAnd1, h]; rfl)
-            omega
-          simp only [hOddF, Bool.false_eq_true, ↓reduceIte, hEMod, pow_zero, mul_one]
-          have hDegAcc : (natToPoly acc).degree < charPoly.degree := by
-            rw [charPoly_degree]; exact natToPoly_degree_lt acc 256 hacc
-          exact ⟨hacc, ((Polynomial.modByMonic_eq_self_iff charPoly_monic).mpr hDegAcc).symm⟩
+        · have hEMod : e % 2 = 0 := by
+            rcases Nat.mod_two_eq_zero_or_one e with h0 | h1
+            · exact h0
+            · exact absurd (beq_iff_eq.mpr (hAnd1.trans h1)) hOdd
+          rw [ite_eq_right hOdd, hEMod, pow_zero, mul_one]
+          exact ⟨hacc, ((Polynomial.modByMonic_eq_self_iff charPoly_monic).mpr
+            (charPoly_degree.symm ▸ natToPoly_degree_lt acc 256 hacc)).symm⟩
       dsimp only at hAcc1Spec ⊢
       obtain ⟨hAcc1Lt, hAcc1Poly⟩ := hAcc1Spec
       by_cases hE1Zero : e >>> 1 = 0
-      · simp only [hE1Zero, beq_self_eq_true, ↓reduceIte]
-        have hEqMod : e % 2 = e := by omega
+      · rw [ite_eq_left (beq_iff_eq.mpr hE1Zero)]
+        have hEqMod : e % 2 = e :=
+          ((Nat.zero_add _).symm.trans (by rw [← Nat.mul_zero 2, ← hE1Zero, hR1, Nat.div_add_mod]))
         rw [hEqMod] at hAcc1Poly
         exact ⟨hAcc1Lt, hAcc1Poly⟩
-      · simp only [beq_false_of_ne hE1Zero, Bool.false_eq_true, ↓reduceIte]
+      · rw [ite_eq_right (fun h => hE1Zero (eq_of_beq h))]
         obtain ⟨haSqLt, haSqPoly⟩ := natToPoly_polyMul ha ha
         obtain ⟨hResLt, hResPoly⟩ := natToPoly_polyPowGo fuel (polyMul a a) (e >>> 1) _
           hEHalfLt haSqLt hAcc1Lt
         refine ⟨hResLt, hResPoly.trans ?_⟩
         rw [hAcc1Poly, haSqPoly, modByMonic_mul_left, ← modByMonic_mul_right,
-          poly_pow_modByMonic_idem, modByMonic_mul_right]
-        have heEq : e = e % 2 + 2 * (e >>> 1) := by omega
-        have hExpEq : (natToPoly acc * natToPoly a ^ (e % 2)) *
-            (natToPoly a * natToPoly a) ^ (e >>> 1) = natToPoly acc * natToPoly a ^ e := by
-          conv_rhs => rw [heEq, pow_add, pow_mul, sq]
-          rw [mul_assoc]
-        rw [hExpEq]
+          poly_pow_modByMonic_idem, modByMonic_mul_right, mul_assoc, ← sq, ← pow_mul, ← pow_add,
+          Nat.add_comm (e % 2), hR1, Nat.div_add_mod]
 
 private theorem natToPoly_polyPow (a e : Nat) (he : e < 2 ^ 257) (ha : a < 2 ^ 256) :
     polyPow a e < 2 ^ 256 ∧ natToPoly (polyPow a e) = modByMonic (natToPoly a ^ e) charPoly := by
@@ -1317,12 +1309,11 @@ private theorem natToPoly_polyPow2Pow :
       polyPow2Pow a k < 2 ^ 256 ∧
         natToPoly (polyPow2Pow a k) = modByMonic (natToPoly a ^ (2 ^ k)) charPoly
   | 0, a, ha => by
-    simp only [polyPow2Pow, Nat.pow_zero, pow_one]
-    have hDeg : (natToPoly a).degree < charPoly.degree := by
-      rw [charPoly_degree]; exact natToPoly_degree_lt a 256 ha
-    exact ⟨ha, ((Polynomial.modByMonic_eq_self_iff charPoly_monic).mpr hDeg).symm⟩
+    rw [polyPow2Pow, Nat.pow_zero, pow_one]
+    exact ⟨ha, ((Polynomial.modByMonic_eq_self_iff charPoly_monic).mpr
+      (charPoly_degree.symm ▸ natToPoly_degree_lt a 256 ha)).symm⟩
   | k + 1, a, ha => by
-    simp only [polyPow2Pow]
+    rw [polyPow2Pow]
     obtain ⟨hSqLt, hSqPoly⟩ := natToPoly_polyMul ha ha
     obtain ⟨hResLt, hResPoly⟩ := natToPoly_polyPow2Pow k (polyMul a a) hSqLt
     refine ⟨hResLt, hResPoly.trans ?_⟩
@@ -1333,13 +1324,11 @@ private theorem natToPoly_polyPow2M1 :
       polyPow2M1 a r < 2 ^ 256 ∧
         natToPoly (polyPow2M1 a r) = modByMonic (natToPoly a ^ (2 ^ (2 ^ r) - 1)) charPoly
   | 0, a, ha => by
-    simp only [polyPow2M1, Nat.pow_zero, Nat.pow_one]
-    rw [show (2 : Nat) - 1 = 1 from rfl, pow_one]
-    have hDeg : (natToPoly a).degree < charPoly.degree := by
-      rw [charPoly_degree]; exact natToPoly_degree_lt a 256 ha
-    exact ⟨ha, ((Polynomial.modByMonic_eq_self_iff charPoly_monic).mpr hDeg).symm⟩
+    rw [polyPow2M1, Nat.pow_zero, Nat.pow_one, show (2 : Nat) - 1 = 1 from rfl, pow_one]
+    exact ⟨ha, ((Polynomial.modByMonic_eq_self_iff charPoly_monic).mpr
+      (charPoly_degree.symm ▸ natToPoly_degree_lt a 256 ha)).symm⟩
   | r + 1, a, ha => by
-    simp only [polyPow2M1]
+    rw [polyPow2M1]
     obtain ⟨hxLt, hxPoly⟩ := natToPoly_polyPow2M1 r a ha
     obtain ⟨hpLt, hpPoly⟩ := natToPoly_polyPow2Pow (2 ^ r) (polyPow2M1 a r) hxLt
     obtain ⟨hmLt, hmPoly⟩ := natToPoly_polyMul hpLt hxLt
@@ -1349,14 +1338,13 @@ private theorem natToPoly_polyPow2M1 :
     have hPos : 1 ≤ 2 ^ (2 ^ r) := Nat.one_le_two_pow
     have hExp : (2 ^ (2 ^ r) - 1) * 2 ^ (2 ^ r) + (2 ^ (2 ^ r) - 1) =
         2 ^ (2 ^ (r + 1)) - 1 := by
-      set M := 2 ^ (2 ^ r)
+      let M := 2 ^ (2 ^ r)
       have hM2 : 2 ^ (2 ^ (r + 1)) = M * M := by
         rw [Nat.pow_succ, Nat.mul_two, Nat.pow_add]
       rw [hM2]
-      have hEq : (M - 1) * M + (M - 1) + 1 = M * M := by
+      exact Nat.eq_sub_of_add_eq (by
         rw [Nat.add_assoc, Nat.sub_add_cancel hPos, Nat.sub_mul, Nat.one_mul,
-          Nat.sub_add_cancel (Nat.le_mul_of_pos_left M hPos)]
-      omega
+          Nat.sub_add_cancel (Nat.le_mul_of_pos_left M hPos)])
     rw [hExp]
 
 private def powModGo (p : Nat) : Nat → Nat → Nat → Nat → Nat
@@ -1374,47 +1362,41 @@ private theorem powModGo_spec (p : Nat) (hp : 1 < p) :
       powModGo p fuel a e acc < p ∧
         ((powModGo p fuel a e acc : Nat) : ZMod p) = (acc : ZMod p) * (a : ZMod p) ^ e
   | 0, _, e, acc, he, hacc => by
-    have he0 : e = 0 := by omega
+    have he0 : e = 0 := Nat.lt_one_iff.mp he
     subst he0
-    simp only [powModGo, pow_zero, mul_one]
-    exact ⟨hacc, trivial⟩
+    rw [powModGo, pow_zero, mul_one]
+    exact ⟨hacc, rfl⟩
   | fuel + 1, a, e, acc, he, hacc => by
     rw [powModGo]
     by_cases hE0 : e = 0
     · subst hE0
-      simp only [beq_self_eq_true, ↓reduceIte, pow_zero, mul_one]
-      exact ⟨hacc, trivial⟩
-    · have hE0B : (e == 0) = false := beq_false_of_ne hE0
-      simp only [hE0B, Bool.false_eq_true, ↓reduceIte]
-      have hR1 : e >>> 1 = e / 2 := by rw [Nat.shiftRight_eq_div_pow]
-      have hEHalf : e >>> 1 < 2 ^ fuel := by
-        rw [hR1]
-        exact Nat.div_lt_of_lt_mul (lt_of_lt_of_le he (by rw [Nat.pow_succ, Nat.mul_comm]))
-      have hp0 : 0 < p := by omega
+      rw [ite_eq_left (beq_self_eq_true 0), pow_zero, mul_one]
+      exact ⟨hacc, rfl⟩
+    · rw [ite_eq_right (fun h => hE0 (eq_of_beq h))]
+      have hR1 : e >>> 1 = e / 2 := Nat.shiftRight_eq_div_pow e 1
+      have hEHalf : e >>> 1 < 2 ^ fuel :=
+        hR1.symm ▸ Nat.div_lt_of_lt_mul
+          (Nat.lt_of_lt_of_le he (by rw [Nat.pow_succ, Nat.mul_comm]))
+      have hp0 : 0 < p := Nat.zero_lt_of_lt hp
       have hAnd1 : e &&& 1 = e % 2 := Nat.and_one_is_mod e
       by_cases hOdd : (e &&& 1 == 1) = true
-      · simp only [hOdd, ↓reduceIte]
-        have hAcc1Lt : (acc * a) % p < p := Nat.mod_lt _ hp0
+      · rw [ite_eq_left hOdd]
         obtain ⟨hRLt, hRCast⟩ :=
-          powModGo_spec p hp fuel ((a * a) % p) (e >>> 1) ((acc * a) % p) hEHalf hAcc1Lt
+          powModGo_spec p hp fuel ((a * a) % p) (e >>> 1) ((acc * a) % p) hEHalf (Nat.mod_lt _ hp0)
         refine ⟨hRLt, hRCast.trans ?_⟩
-        rw [ZMod.natCast_mod, ZMod.natCast_mod, Nat.cast_mul, Nat.cast_mul]
-        have hEMod : e % 2 = 1 := by have := eq_of_beq hOdd; omega
-        have heEq : e = 2 * (e >>> 1) + 1 := by omega
-        conv_rhs => rw [heEq, pow_add, pow_one, pow_mul, sq]
-        rw [mul_assoc, mul_comm (a : ZMod p) _]
-      · have hOddF : (e &&& 1 == 1) = false := Bool.eq_false_iff.mpr hOdd
-        simp only [hOddF, Bool.false_eq_true, ↓reduceIte]
-        obtain ⟨hRLt, hRCast⟩ := powModGo_spec p hp fuel ((a * a) % p) (e >>> 1) acc
-          hEHalf hacc
+        rw [ZMod.natCast_mod, ZMod.natCast_mod, Nat.cast_mul, Nat.cast_mul,
+          mul_assoc, ← sq, ← pow_mul, mul_comm (a : ZMod p), ← pow_succ, hR1,
+          ← hAnd1.symm.trans (eq_of_beq hOdd), Nat.div_add_mod]
+      · rw [ite_eq_right hOdd]
+        obtain ⟨hRLt, hRCast⟩ :=
+          powModGo_spec p hp fuel ((a * a) % p) (e >>> 1) acc hEHalf hacc
         refine ⟨hRLt, hRCast.trans ?_⟩
-        rw [ZMod.natCast_mod, Nat.cast_mul]
         have hEMod : e % 2 = 0 := by
-          have hModLt := Nat.mod_lt e (by decide : 0 < 2)
-          have hNe : e % 2 ≠ 1 := fun h => hOdd (by rw [hAnd1, h]; rfl)
-          omega
-        have heEq : e = 2 * (e >>> 1) := by omega
-        conv_rhs => rw [heEq, pow_mul, sq]
+          rcases Nat.mod_two_eq_zero_or_one e with h0 | h1
+          · exact h0
+          · exact absurd (beq_iff_eq.mpr (hAnd1.trans h1)) hOdd
+        have heEq : 2 * (e / 2) = e := (Nat.add_zero _).symm.trans (hEMod ▸ Nat.div_add_mod e 2)
+        rw [ZMod.natCast_mod, Nat.cast_mul, ← sq, ← pow_mul, hR1, heEq]
 
 private theorem prime_dvd_factor_prod (q : Nat) (hq : q.Prime) :
     ∀ factors : List (Nat × Nat), (∀ pq ∈ factors, pq.1.Prime) →
@@ -1469,264 +1451,120 @@ private theorem prime_of_lucas (p a : Nat) (factors : List (Nat × Nat))
     have hVal := congrArg ZMod.val hCastOne
     rw [ZMod.val_natCast, ZMod.val_one p, Nat.mod_eq_of_lt hRL1.1] at hVal
     exact hNeOne hVal
-private theorem prime_2 : Nat.Prime 2 := by norm_num
-private theorem prime_3 : Nat.Prime 3 := by norm_num
-private theorem prime_5 : Nat.Prime 5 := by norm_num
-private theorem prime_7 : Nat.Prime 7 := by norm_num
-private theorem prime_11 : Nat.Prime 11 := by norm_num
-private theorem prime_17 : Nat.Prime 17 := by norm_num
-private theorem prime_47 : Nat.Prime 47 := by norm_num
-private theorem prime_71 : Nat.Prime 71 := by norm_num
-private theorem prime_139 : Nat.Prime 139 := by norm_num
-private theorem prime_181 : Nat.Prime 181 := by norm_num
-private theorem prime_257 : Nat.Prime 257 := by norm_num
-private theorem prime_347 : Nat.Prime 347 := by norm_num
-private theorem prime_367 : Nat.Prime 367 := by norm_num
-private theorem prime_373 : Nat.Prime 373 := by norm_num
-private theorem prime_449 : Nat.Prime 449 := by norm_num
-private theorem prime_641 : Nat.Prime 641 := by norm_num
-private theorem prime_727 : Nat.Prime 727 := by norm_num
-private theorem prime_823 : Nat.Prime 823 := by norm_num
-private theorem prime_1783 : Nat.Prime 1783 := by
-  refine prime_of_lucas 1783 10
-    [(2, 1), (3, 4), (11, 1)]
-    (by decide +kernel) (by decide +kernel) (by decide +kernel)
-    (fun pq hpq => ?_) (by decide +kernel) (by decide +kernel)
-  simp only [List.mem_cons, List.not_mem_nil, or_false] at hpq
-  rcases hpq with h0 | h1 | h2
-  · rw [h0]; exact prime_2
-  · rw [h1]; exact prime_3
-  · rw [h2]; exact prime_11
+private def noDivFrom (p : Nat) : Nat → Nat → Bool
+  | 0, _ => false
+  | fuel + 1, d =>
+    if p < d * d then true
+    else if p % d == 0 then false
+    else noDivFrom p fuel (d + 1)
 
-private theorem prime_2203 : Nat.Prime 2203 := by
-  refine prime_of_lucas 2203 5
-    [(2, 1), (3, 1), (367, 1)]
-    (by decide +kernel) (by decide +kernel) (by decide +kernel)
-    (fun pq hpq => ?_) (by decide +kernel) (by decide +kernel)
-  simp only [List.mem_cons, List.not_mem_nil, or_false] at hpq
-  rcases hpq with h0 | h1 | h2
-  · rw [h0]; exact prime_2
-  · rw [h1]; exact prime_3
-  · rw [h2]; exact prime_367
+private theorem noDivFrom_sound (p : Nat) :
+    ∀ fuel d : Nat, 2 ≤ d → noDivFrom p fuel d = true →
+      ∀ m, d ≤ m → m * m ≤ p → ¬ m ∣ p
+  | 0, _, _, h => by cases h
+  | fuel + 1, d, hd, h => by
+    intro m hdm hmsq hdvd
+    unfold noDivFrom at h
+    by_cases hlt : p < d * d
+    · exact Nat.not_lt.mpr (Nat.le_trans (Nat.mul_le_mul hdm hdm) hmsq) hlt
+    · rw [ite_eq_right hlt] at h
+      by_cases hmod : (p % d == 0) = true
+      · rw [ite_eq_left hmod] at h; cases h
+      · rw [ite_eq_right hmod] at h
+        rcases Nat.eq_or_lt_of_le hdm with rfl | hgt
+        · exact hmod (beq_iff_eq.mpr (Nat.dvd_iff_mod_eq_zero.mp hdvd))
+        · exact noDivFrom_sound p fuel (d + 1) (Nat.le_succ_of_le hd) h m hgt hmsq hdvd
 
-private theorem prime_12497 : Nat.Prime 12497 := by
-  refine prime_of_lucas 12497 3
-    [(2, 4), (11, 1), (71, 1)]
-    (by decide +kernel) (by decide +kernel) (by decide +kernel)
-    (fun pq hpq => ?_) (by decide +kernel) (by decide +kernel)
-  simp only [List.mem_cons, List.not_mem_nil, or_false] at hpq
-  rcases hpq with h0 | h1 | h2
-  · rw [h0]; exact prime_2
-  · rw [h1]; exact prime_11
-  · rw [h2]; exact prime_71
+private theorem prime_of_noDivFrom (p : Nat) (hp : 1 < p) (h : noDivFrom p 30 2 = true) :
+    p.Prime := by
+  by_contra hnp
+  exact noDivFrom_sound p 30 2 le_rfl h p.minFac
+    (Nat.minFac_prime (Nat.ne_of_gt hp)).two_le
+    (Nat.pow_two p.minFac ▸ Nat.minFac_sq_le_self (Nat.zero_lt_of_lt hp) hnp)
+    (Nat.minFac_dvd p)
 
-private theorem prime_16657 : Nat.Prime 16657 := by
-  refine prime_of_lucas 16657 5
-    [(2, 4), (3, 1), (347, 1)]
-    (by decide +kernel) (by decide +kernel) (by decide +kernel)
-    (fun pq hpq => ?_) (by decide +kernel) (by decide +kernel)
-  simp only [List.mem_cons, List.not_mem_nil, or_false] at hpq
-  rcases hpq with h0 | h1 | h2
-  · rw [h0]; exact prime_2
-  · rw [h1]; exact prime_3
-  · rw [h2]; exact prime_347
+private def checkPrimeChain (known : List Nat) : List (Nat × Nat × List (Nat × Nat)) → Bool
+  | [] => true
+  | (p, a, fs) :: rest =>
+    let ok :=
+      if fs.isEmpty then decide (1 < p) && noDivFrom p 30 2
+      else
+        decide (1 < p) && decide (p - 1 < 2 ^ 75) &&
+        ((fs.map fun pq => pq.1 ^ pq.2).prod == p - 1) &&
+        (fs.all fun pq => known.any (· == pq.1)) &&
+        (powMod a (p - 1) p == 1) &&
+        (fs.all fun pq => powMod a ((p - 1) / pq.1) p != 1)
+    ok && checkPrimeChain (p :: known) rest
 
-private theorem prime_17449 : Nat.Prime 17449 := by
-  refine prime_of_lucas 17449 14
-    [(2, 3), (3, 1), (727, 1)]
-    (by decide +kernel) (by decide +kernel) (by decide +kernel)
-    (fun pq hpq => ?_) (by decide +kernel) (by decide +kernel)
-  simp only [List.mem_cons, List.not_mem_nil, or_false] at hpq
-  rcases hpq with h0 | h1 | h2
-  · rw [h0]; exact prime_2
-  · rw [h1]; exact prime_3
-  · rw [h2]; exact prime_727
+private theorem checkPrimeChain_sound :
+    ∀ (chain : List (Nat × Nat × List (Nat × Nat))) (known : List Nat),
+      (∀ q ∈ known, q.Prime) → checkPrimeChain known chain = true →
+      ∀ entry ∈ chain, entry.1.Prime
+  | [], _, _, _, _, h => nomatch h
+  | (p, a, fs) :: rest, known, hKnown, hOk, entry, hMem => by
+    unfold checkPrimeChain at hOk
+    obtain ⟨hHead, hTail⟩ := Bool.and_eq_true _ _ |>.mp hOk
+    have hp : p.Prime := by
+      by_cases hEmp : fs.isEmpty = true
+      · rw [ite_eq_left hEmp] at hHead
+        obtain ⟨hp1, hnd⟩ := Bool.and_eq_true _ _ |>.mp hHead
+        exact prime_of_noDivFrom p (of_decide_eq_true hp1) hnd
+      · rw [ite_eq_right hEmp] at hHead
+        obtain ⟨h1, hDivs⟩ := Bool.and_eq_true _ _ |>.mp hHead
+        obtain ⟨h2, hTop⟩ := Bool.and_eq_true _ _ |>.mp h1
+        obtain ⟨h3, hMemK⟩ := Bool.and_eq_true _ _ |>.mp h2
+        obtain ⟨h4, hProd⟩ := Bool.and_eq_true _ _ |>.mp h3
+        obtain ⟨hp1, hBnd⟩ := Bool.and_eq_true _ _ |>.mp h4
+        refine prime_of_lucas p a fs (of_decide_eq_true hp1) (of_decide_eq_true hBnd)
+          (beq_iff_eq.mp hProd) ?_ (beq_iff_eq.mp hTop) hDivs
+        intro pq hpq
+        obtain ⟨q, hqK, hqEq⟩ := List.any_eq_true.mp (List.all_eq_true.mp hMemK pq hpq)
+        exact (beq_iff_eq.mp hqEq) ▸ hKnown q hqK
+    rcases List.mem_cons.mp hMem with rfl | hInRest
+    · exact hp
+    · refine checkPrimeChain_sound rest (p :: known) ?_ hTail entry hInRest
+      intro q hq
+      rcases List.mem_cons.mp hq with rfl | hqK
+      · exact hp
+      · exact hKnown q hqK
 
-private theorem prime_52673 : Nat.Prime 52673 := by
-  refine prime_of_lucas 52673 3
-    [(2, 6), (823, 1)]
-    (by decide +kernel) (by decide +kernel) (by decide +kernel)
-    (fun pq hpq => ?_) (by decide +kernel) (by decide +kernel)
-  simp only [List.mem_cons, List.not_mem_nil, or_false] at hpq
-  rcases hpq with h0 | h1
-  · rw [h0]; exact prime_2
-  · rw [h1]; exact prime_823
+private def primeCertChain : List (Nat × Nat × List (Nat × Nat)) :=
+  [(2, 0, []), (3, 0, []), (5, 0, []), (7, 0, []), (11, 0, []), (17, 0, []),
+   (47, 0, []), (71, 0, []), (139, 0, []), (181, 0, []), (257, 0, []), (347, 0, []),
+   (367, 0, []), (373, 0, []), (449, 0, []), (641, 0, []), (727, 0, []), (823, 0, []),
+   (1783, 10, [(2, 1), (3, 4), (11, 1)]),
+   (2203, 5, [(2, 1), (3, 1), (367, 1)]),
+   (12497, 3, [(2, 4), (11, 1), (71, 1)]),
+   (16657, 5, [(2, 4), (3, 1), (347, 1)]),
+   (17449, 14, [(2, 3), (3, 1), (727, 1)]),
+   (52673, 3, [(2, 6), (823, 1)]),
+   (65537, 3, [(2, 16)]),
+   (166571, 2, [(2, 1), (5, 1), (16657, 1)]),
+   (274177, 5, [(2, 8), (3, 2), (7, 1), (17, 1)]),
+   (1896229, 2, [(2, 2), (3, 2), (52673, 1)]),
+   (2998279, 3, [(2, 1), (3, 2), (166571, 1)]),
+   (6700417, 5, [(2, 7), (3, 1), (17449, 1)]),
+   (6939437, 2, [(2, 2), (7, 1), (139, 1), (1783, 1)]),
+   (55515497, 3, [(2, 3), (6939437, 1)]),
+   (18533742247, 6, [(2, 1), (3, 3), (181, 1), (1896229, 1)]),
+   (733803839347, 2, [(2, 1), (3, 1), (2203, 1), (55515497, 1)]),
+   (67280421310721, 3, [(2, 8), (5, 1), (47, 1), (373, 1), (2998279, 1)]),
+   (116503103764643, 2, [(2, 1), (7, 1), (449, 1), (18533742247, 1)]),
+   (59649589127497217, 3, [(2, 9), (116503103764643, 1)]),
+   (5704689200685129054721, 21, [(2, 9), (3, 5), (5, 1), (12497, 1), (733803839347, 1)])]
 
-private theorem prime_65537 : Nat.Prime 65537 := by
-  refine prime_of_lucas 65537 3
-    [(2, 16)]
-    (by decide +kernel) (by decide +kernel) (by decide +kernel)
-    (fun pq hpq => ?_) (by decide +kernel) (by decide +kernel)
-  simp only [List.mem_cons, List.not_mem_nil, or_false] at hpq
-  rw [hpq]; exact prime_2
-
-private theorem prime_166571 : Nat.Prime 166571 := by
-  refine prime_of_lucas 166571 2
-    [(2, 1), (5, 1), (16657, 1)]
-    (by decide +kernel) (by decide +kernel) (by decide +kernel)
-    (fun pq hpq => ?_) (by decide +kernel) (by decide +kernel)
-  simp only [List.mem_cons, List.not_mem_nil, or_false] at hpq
-  rcases hpq with h0 | h1 | h2
-  · rw [h0]; exact prime_2
-  · rw [h1]; exact prime_5
-  · rw [h2]; exact prime_16657
-
-private theorem prime_274177 : Nat.Prime 274177 := by
-  refine prime_of_lucas 274177 5
-    [(2, 8), (3, 2), (7, 1), (17, 1)]
-    (by decide +kernel) (by decide +kernel) (by decide +kernel)
-    (fun pq hpq => ?_) (by decide +kernel) (by decide +kernel)
-  simp only [List.mem_cons, List.not_mem_nil, or_false] at hpq
-  rcases hpq with h0 | h1 | h2 | h3
-  · rw [h0]; exact prime_2
-  · rw [h1]; exact prime_3
-  · rw [h2]; exact prime_7
-  · rw [h3]; exact prime_17
-
-private theorem prime_1896229 : Nat.Prime 1896229 := by
-  refine prime_of_lucas 1896229 2
-    [(2, 2), (3, 2), (52673, 1)]
-    (by decide +kernel) (by decide +kernel) (by decide +kernel)
-    (fun pq hpq => ?_) (by decide +kernel) (by decide +kernel)
-  simp only [List.mem_cons, List.not_mem_nil, or_false] at hpq
-  rcases hpq with h0 | h1 | h2
-  · rw [h0]; exact prime_2
-  · rw [h1]; exact prime_3
-  · rw [h2]; exact prime_52673
-
-private theorem prime_2998279 : Nat.Prime 2998279 := by
-  refine prime_of_lucas 2998279 3
-    [(2, 1), (3, 2), (166571, 1)]
-    (by decide +kernel) (by decide +kernel) (by decide +kernel)
-    (fun pq hpq => ?_) (by decide +kernel) (by decide +kernel)
-  simp only [List.mem_cons, List.not_mem_nil, or_false] at hpq
-  rcases hpq with h0 | h1 | h2
-  · rw [h0]; exact prime_2
-  · rw [h1]; exact prime_3
-  · rw [h2]; exact prime_166571
-
-private theorem prime_6700417 : Nat.Prime 6700417 := by
-  refine prime_of_lucas 6700417 5
-    [(2, 7), (3, 1), (17449, 1)]
-    (by decide +kernel) (by decide +kernel) (by decide +kernel)
-    (fun pq hpq => ?_) (by decide +kernel) (by decide +kernel)
-  simp only [List.mem_cons, List.not_mem_nil, or_false] at hpq
-  rcases hpq with h0 | h1 | h2
-  · rw [h0]; exact prime_2
-  · rw [h1]; exact prime_3
-  · rw [h2]; exact prime_17449
-
-private theorem prime_6939437 : Nat.Prime 6939437 := by
-  refine prime_of_lucas 6939437 2
-    [(2, 2), (7, 1), (139, 1), (1783, 1)]
-    (by decide +kernel) (by decide +kernel) (by decide +kernel)
-    (fun pq hpq => ?_) (by decide +kernel) (by decide +kernel)
-  simp only [List.mem_cons, List.not_mem_nil, or_false] at hpq
-  rcases hpq with h0 | h1 | h2 | h3
-  · rw [h0]; exact prime_2
-  · rw [h1]; exact prime_7
-  · rw [h2]; exact prime_139
-  · rw [h3]; exact prime_1783
-
-private theorem prime_55515497 : Nat.Prime 55515497 := by
-  refine prime_of_lucas 55515497 3
-    [(2, 3), (6939437, 1)]
-    (by decide +kernel) (by decide +kernel) (by decide +kernel)
-    (fun pq hpq => ?_) (by decide +kernel) (by decide +kernel)
-  simp only [List.mem_cons, List.not_mem_nil, or_false] at hpq
-  rcases hpq with h0 | h1
-  · rw [h0]; exact prime_2
-  · rw [h1]; exact prime_6939437
-
-private theorem prime_18533742247 : Nat.Prime 18533742247 := by
-  refine prime_of_lucas 18533742247 6
-    [(2, 1), (3, 3), (181, 1), (1896229, 1)]
-    (by decide +kernel) (by decide +kernel) (by decide +kernel)
-    (fun pq hpq => ?_) (by decide +kernel) (by decide +kernel)
-  simp only [List.mem_cons, List.not_mem_nil, or_false] at hpq
-  rcases hpq with h0 | h1 | h2 | h3
-  · rw [h0]; exact prime_2
-  · rw [h1]; exact prime_3
-  · rw [h2]; exact prime_181
-  · rw [h3]; exact prime_1896229
-
-private theorem prime_733803839347 : Nat.Prime 733803839347 := by
-  refine prime_of_lucas 733803839347 2
-    [(2, 1), (3, 1), (2203, 1), (55515497, 1)]
-    (by decide +kernel) (by decide +kernel) (by decide +kernel)
-    (fun pq hpq => ?_) (by decide +kernel) (by decide +kernel)
-  simp only [List.mem_cons, List.not_mem_nil, or_false] at hpq
-  rcases hpq with h0 | h1 | h2 | h3
-  · rw [h0]; exact prime_2
-  · rw [h1]; exact prime_3
-  · rw [h2]; exact prime_2203
-  · rw [h3]; exact prime_55515497
-
-private theorem prime_67280421310721 : Nat.Prime 67280421310721 := by
-  refine prime_of_lucas 67280421310721 3
-    [(2, 8), (5, 1), (47, 1), (373, 1), (2998279, 1)]
-    (by decide +kernel) (by decide +kernel) (by decide +kernel)
-    (fun pq hpq => ?_) (by decide +kernel) (by decide +kernel)
-  simp only [List.mem_cons, List.not_mem_nil, or_false] at hpq
-  rcases hpq with h0 | h1 | h2 | h3 | h4
-  · rw [h0]; exact prime_2
-  · rw [h1]; exact prime_5
-  · rw [h2]; exact prime_47
-  · rw [h3]; exact prime_373
-  · rw [h4]; exact prime_2998279
-
-private theorem prime_116503103764643 : Nat.Prime 116503103764643 := by
-  refine prime_of_lucas 116503103764643 2
-    [(2, 1), (7, 1), (449, 1), (18533742247, 1)]
-    (by decide +kernel) (by decide +kernel) (by decide +kernel)
-    (fun pq hpq => ?_) (by decide +kernel) (by decide +kernel)
-  simp only [List.mem_cons, List.not_mem_nil, or_false] at hpq
-  rcases hpq with h0 | h1 | h2 | h3
-  · rw [h0]; exact prime_2
-  · rw [h1]; exact prime_7
-  · rw [h2]; exact prime_449
-  · rw [h3]; exact prime_18533742247
-
-private theorem prime_59649589127497217 : Nat.Prime 59649589127497217 := by
-  refine prime_of_lucas 59649589127497217 3
-    [(2, 9), (116503103764643, 1)]
-    (by decide +kernel) (by decide +kernel) (by decide +kernel)
-    (fun pq hpq => ?_) (by decide +kernel) (by decide +kernel)
-  simp only [List.mem_cons, List.not_mem_nil, or_false] at hpq
-  rcases hpq with h0 | h1
-  · rw [h0]; exact prime_2
-  · rw [h1]; exact prime_116503103764643
-
-private theorem prime_5704689200685129054721 : Nat.Prime 5704689200685129054721 := by
-  refine prime_of_lucas 5704689200685129054721 21
-    [(2, 9), (3, 5), (5, 1), (12497, 1), (733803839347, 1)]
-    (by decide +kernel) (by decide +kernel) (by decide +kernel)
-    (fun pq hpq => ?_) (by decide +kernel) (by decide +kernel)
-  simp only [List.mem_cons, List.not_mem_nil, or_false] at hpq
-  rcases hpq with h0 | h1 | h2 | h3 | h4
-  · rw [h0]; exact prime_2
-  · rw [h1]; exact prime_3
-  · rw [h2]; exact prime_5
-  · rw [h3]; exact prime_12497
-  · rw [h4]; exact prime_733803839347
+private theorem primeCert_ok :
+    checkPrimeChain [] primeCertChain = true ∧
+    primeFactors256.all (fun q => primeCertChain.any (fun e => e.1 == q)) = true := by
+  decide +kernel
 
 private theorem primeFactors256_all_prime :
     ∀ q ∈ primeFactors256, Nat.Prime q := by
   intro q hq
-  simp only [primeFactors256, factorTree256, FactorTree.toList, List.cons_append,
-    List.nil_append, List.mem_cons, List.not_mem_nil, or_false] at hq
-  rcases hq with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
-  · exact prime_5704689200685129054721
-  · exact prime_59649589127497217
-  · exact prime_67280421310721
-  · exact prime_274177
-  · exact prime_6700417
-  · exact prime_641
-  · exact prime_65537
-  · exact prime_257
-  · exact prime_17
-  · exact prime_5
-  · exact prime_3
+  obtain ⟨e, heMem, heEq⟩ :=
+    List.any_eq_true.mp (List.all_eq_true.mp primeCert_ok.2 q hq)
+  exact (beq_iff_eq.mp heEq) ▸
+    checkPrimeChain_sound primeCertChain [] (fun _ h => nomatch h) primeCert_ok.1 e heMem
 
 private theorem nat_div_mul_assoc {a b q : Nat} (hq : q ∣ a) : (a * b) / q = (a / q) * b := by
   rcases hq with ⟨k, rfl⟩
@@ -1950,31 +1788,28 @@ private theorem x_pow_mod_eq_modEq {i j : Nat}
 
 private theorem poly_surj_x_pow {f : Nat} (hfPos : 0 < f) (hfLt : f < 2 ^ 256) :
     ∃ m < 2 ^ 256 - 1, natToPoly f = modByMonic (Polynomial.X ^ m) charPoly := by
-  set N := 2 ^ 256 - 1
-  have hN257 : N < 2 ^ 257 := lt_trans pow256_sub_one_lt pow256_lt_pow257
-  let mapPow : Fin N → Fin N := fun m =>
-    let v := polyPow 2 m.val
-    ⟨v - 1, by
-      have hvLt := (natToPoly_polyPow 2 m.val (lt_trans m.isLt hN257) two_lt_pow256).1
-      omega⟩
-  have hMapNe0 : ∀ m : Fin N, polyPow 2 m.val ≠ 0 := by
-    intro m hz
-    have h0 := (natToPoly_polyPow 2 m.val (lt_trans m.isLt hN257) two_lt_pow256).2
+  let N := 2 ^ 256 - 1
+  have hN1 : 1 + N = 2 ^ 256 := Nat.add_sub_of_le (Nat.one_le_two_pow (n := 256))
+  have hN257 : N < 2 ^ 257 := Nat.lt_trans pow256_sub_one_lt pow256_lt_pow257
+  have hMapNe0 : ∀ m : Fin N, polyPow 2 m.val ≠ 0 := fun m hz => by
+    have h0 := (natToPoly_polyPow 2 m.val (Nat.lt_trans m.isLt hN257) two_lt_pow256).2
     rw [hz, natToPoly_zero, natToPoly_two] at h0
     have hPer : modByMonic (Polynomial.X ^ N) charPoly = 0 := by
-      have hSplit : N = (N - m.val) + m.val := by omega
-      rw [hSplit, pow_add, Polynomial.mul_modByMonic _ _ charPoly, ← h0, mul_zero,
-        Polynomial.zero_modByMonic]
-    rw [x_pow_period_mod] at hPer
-    exact one_ne_zero hPer
+      rw [← Nat.sub_add_cancel (Nat.le_of_lt m.isLt), pow_add,
+        Polynomial.mul_modByMonic _ _ charPoly, ← h0, mul_zero, Polynomial.zero_modByMonic]
+    exact one_ne_zero (x_pow_period_mod ▸ hPer)
+  let mapPow : Fin N → Fin N := fun m =>
+    ⟨polyPow 2 m.val - 1, Nat.sub_lt_left_of_lt_add
+      (Nat.one_le_iff_ne_zero.mpr (hMapNe0 m))
+      (hN1.symm ▸ (natToPoly_polyPow 2 m.val (Nat.lt_trans m.isLt hN257) two_lt_pow256).1)⟩
   have hInj : Function.Injective mapPow := by
     intro a b hab
-    have hVal : polyPow 2 a.val - 1 = polyPow 2 b.val - 1 := congrArg Fin.val hab
-    have haNe := hMapNe0 a
-    have hbNe := hMapNe0 b
-    have hEqV : polyPow 2 a.val = polyPow 2 b.val := by omega
-    have hPa := (natToPoly_polyPow 2 a.val (lt_trans a.isLt hN257) two_lt_pow256).2
-    have hPb := (natToPoly_polyPow 2 b.val (lt_trans b.isLt hN257) two_lt_pow256).2
+    have hEqV : polyPow 2 a.val = polyPow 2 b.val := by
+      have hVal : polyPow 2 a.val - 1 = polyPow 2 b.val - 1 := congrArg Fin.val hab
+      rw [← Nat.sub_add_cancel (Nat.one_le_iff_ne_zero.mpr (hMapNe0 a)), hVal,
+        Nat.sub_add_cancel (Nat.one_le_iff_ne_zero.mpr (hMapNe0 b))]
+    have hPa := (natToPoly_polyPow 2 a.val (Nat.lt_trans a.isLt hN257) two_lt_pow256).2
+    have hPb := (natToPoly_polyPow 2 b.val (Nat.lt_trans b.isLt hN257) two_lt_pow256).2
     rw [hEqV] at hPa
     have hModEq := hPa.symm.trans hPb
     rw [natToPoly_two] at hModEq
@@ -1983,13 +1818,13 @@ private theorem poly_surj_x_pow {f : Nat} (hfPos : 0 < f) (hfLt : f < 2 ^ 256) :
     exact Fin.ext hMod
   have hBij : Function.Bijective mapPow := (Fintype.bijective_iff_injective_and_card mapPow).mpr
     ⟨hInj, rfl⟩
-  obtain ⟨m, hm⟩ := hBij.2 ⟨f - 1, by omega⟩
+  obtain ⟨m, hm⟩ := hBij.2 ⟨f - 1, Nat.sub_lt_left_of_lt_add hfPos (hN1.symm ▸ hfLt)⟩
   have hV : polyPow 2 m.val = f := by
     have hVal : polyPow 2 m.val - 1 = f - 1 := congrArg Fin.val hm
-    have hmNe := hMapNe0 m
-    omega
+    rw [← Nat.sub_add_cancel (Nat.one_le_iff_ne_zero.mpr (hMapNe0 m)), hVal,
+      Nat.sub_add_cancel hfPos]
   refine ⟨m.val, m.isLt, ?_⟩
-  have hPm := (natToPoly_polyPow 2 m.val (lt_trans m.isLt hN257) two_lt_pow256).2
+  have hPm := (natToPoly_polyPow 2 m.val (Nat.lt_trans m.isLt hN257) two_lt_pow256).2
   rw [hV, natToPoly_two] at hPm
   exact hPm
 
@@ -2009,6 +1844,35 @@ private theorem and_mask64_lt (x : Nat) : x &&& mask64 < 2 ^ 64 := by
   simp only [mask64, Nat.shiftLeft_eq, Nat.one_mul, Nat.and_two_pow_sub_one_eq_mod]
   exact Nat.mod_lt _ (by decide)
 
+private theorem or_shl_lt {m n a b : Nat} (ha : a < 2 ^ m) (hb : b < 2 ^ n) :
+    a ||| (b <<< m) < 2 ^ (m + n) := by
+  apply lt_two_pow_of_testBit_eq_false; intro k hk
+  have hm : m ≤ k := Nat.le_trans (Nat.le_add_right m n) hk
+  rw [Nat.testBit_or, Nat.testBit_shiftLeft,
+    Nat.testBit_lt_two_pow (Nat.lt_of_lt_of_le ha (Nat.pow_le_pow_right Nat.zero_lt_two hm)),
+    decide_eq_true hm, Bool.true_and, Bool.false_or,
+    Nat.testBit_lt_two_pow (Nat.lt_of_lt_of_le hb
+      (Nat.pow_le_pow_right Nat.zero_lt_two (Nat.le_sub_of_add_le' hk)))]
+
+private theorem or_shl_testBit {n a b : Nat} (ha : a < 2 ^ n) (k : Nat) :
+    (a ||| (b <<< n)).testBit k = if k < n then a.testBit k else b.testBit (k - n) := by
+  rw [Nat.testBit_or, Nat.testBit_shiftLeft]
+  by_cases h : k < n
+  · rw [ite_eq_left h, decide_eq_false (Nat.not_le.mpr h), Bool.false_and, Bool.or_false]
+  · have hge := Nat.le_of_not_lt h
+    rw [ite_eq_right h, decide_eq_true hge, Bool.true_and,
+      Nat.testBit_lt_two_pow (Nat.lt_of_lt_of_le ha (Nat.pow_le_pow_right Nat.zero_lt_two hge)),
+      Bool.false_or]
+
+private theorem or_shl_xor {n a b x y : Nat} (ha : a < 2 ^ n) (hb : b < 2 ^ n) :
+    (a ^^^ b) ||| ((x ^^^ y) <<< n) = (a ||| (x <<< n)) ^^^ (b ||| (y <<< n)) := by
+  apply Nat.eq_of_testBit_eq; intro k
+  rw [Nat.testBit_xor, or_shl_testBit (Nat.xor_lt_two_pow ha hb),
+    or_shl_testBit ha, or_shl_testBit hb]
+  by_cases h : k < n
+  · rw [ite_eq_left h, ite_eq_left h, ite_eq_left h, Nat.testBit_xor]
+  · rw [ite_eq_right h, ite_eq_right h, ite_eq_right h, Nat.testBit_xor]
+
 private theorem packState_testBit (r : Rng.Xoshiro256) (k : Nat) :
     (packState r).testBit k =
       if k < 64 then r.s0.toNat.testBit k
@@ -2017,40 +1881,26 @@ private theorem packState_testBit (r : Rng.Xoshiro256) (k : Nat) :
       else if k < 256 then r.s3.toNat.testBit (k - 192)
       else false := by
   unfold packState
-  simp only [Nat.testBit_or, Nat.testBit_shiftLeft]
+  rw [or_shl_testBit (n := 192)
+      (or_shl_lt (or_shl_lt r.s0.toNat_lt r.s1.toNat_lt) r.s2.toNat_lt),
+    or_shl_testBit (n := 128) (or_shl_lt r.s0.toNat_lt r.s1.toNat_lt),
+    or_shl_testBit (n := 64) r.s0.toNat_lt]
   by_cases h0 : k < 64
-  · simp only [h0, ↓reduceIte, decide_eq_false (show ¬ 64 ≤ k by omega),
-      decide_eq_false (show ¬ 128 ≤ k by omega), decide_eq_false (show ¬ 192 ≤ k by omega),
-      Bool.false_and, Bool.or_false]
+  · rw [ite_eq_left (Nat.lt_trans h0 (by decide)),
+      ite_eq_left (Nat.lt_trans h0 (by decide)), ite_eq_left h0, ite_eq_left h0]
   · by_cases h1 : k < 128
-    · have hb0 := ui64_testBit_ge (w := r.s0) (by omega : 64 ≤ k)
-      simp only [h0, h1, ↓reduceIte, hb0, decide_eq_true (show 64 ≤ k by omega),
-        decide_eq_false (show ¬ 128 ≤ k by omega), decide_eq_false (show ¬ 192 ≤ k by omega),
-        Bool.true_and, Bool.false_and, Bool.false_or, Bool.or_false]
+    · rw [ite_eq_left (Nat.lt_trans h1 (by decide)), ite_eq_left h1,
+        ite_eq_right h0, ite_eq_right h0, ite_eq_left h1]
     · by_cases h2 : k < 192
-      · have hb0 := ui64_testBit_ge (w := r.s0) (by omega : 64 ≤ k)
-        have hb1 := ui64_testBit_ge (w := r.s1) (by omega : 64 ≤ k - 64)
-        simp only [h0, h1, h2, ↓reduceIte, hb0, hb1, decide_eq_true (show 128 ≤ k by omega),
-          decide_eq_false (show ¬ 192 ≤ k by omega), Bool.true_and, Bool.false_and,
-          Bool.and_false, Bool.false_or, Bool.or_false]
-      · by_cases h3 : k < 256
-        · have hb0 := ui64_testBit_ge (w := r.s0) (by omega : 64 ≤ k)
-          have hb1 := ui64_testBit_ge (w := r.s1) (by omega : 64 ≤ k - 64)
-          have hb2 := ui64_testBit_ge (w := r.s2) (by omega : 64 ≤ k - 128)
-          simp only [h0, h1, h2, h3, ↓reduceIte, hb0, hb1, hb2,
-            decide_eq_true (show 192 ≤ k by omega), Bool.true_and, Bool.and_false, Bool.false_or]
-        · have hb0 := ui64_testBit_ge (w := r.s0) (by omega : 64 ≤ k)
-          have hb1 := ui64_testBit_ge (w := r.s1) (by omega : 64 ≤ k - 64)
-          have hb2 := ui64_testBit_ge (w := r.s2) (by omega : 64 ≤ k - 128)
-          have hb3 := ui64_testBit_ge (w := r.s3) (by omega : 64 ≤ k - 192)
-          simp only [h0, h1, h2, h3, ↓reduceIte, hb0, hb1, hb2, hb3, Bool.and_false, Bool.or_self]
+      · rw [ite_eq_left h2, ite_eq_right h1, ite_eq_right h0, ite_eq_right h1, ite_eq_left h2]
+      · rw [ite_eq_right h2, ite_eq_right h0, ite_eq_right h1, ite_eq_right h2]
+        by_cases h3 : k < 256
+        · rw [ite_eq_left h3]
+        · rw [ite_eq_right h3]
+          exact ui64_testBit_ge (Nat.le_sub_of_add_le' (Nat.le_of_not_lt h3))
 
-private theorem packState_lt (r : Rng.Xoshiro256) : packState r < 2 ^ 256 := by
-  apply lt_two_pow_of_testBit_eq_false
-  intro k hk
-  rw [packState_testBit]
-  simp only [show ¬ k < 64 by omega, show ¬ k < 128 by omega,
-    show ¬ k < 192 by omega, show ¬ k < 256 by omega, ↓reduceIte]
+private theorem packState_lt (r : Rng.Xoshiro256) : packState r < 2 ^ 256 :=
+  or_shl_lt (or_shl_lt (or_shl_lt r.s0.toNat_lt r.s1.toNat_lt) r.s2.toNat_lt) r.s3.toNat_lt
 
 private theorem packState_lanes (r : Rng.Xoshiro256) :
     (packState r &&& mask64 = r.s0.toNat) ∧
@@ -2059,39 +1909,37 @@ private theorem packState_lanes (r : Rng.Xoshiro256) :
     ((packState r >>> 192) &&& mask64 = r.s3.toNat) := by
   refine ⟨?_, ?_, ?_, ?_⟩
   · apply Nat.eq_of_testBit_eq; intro i
-    simp only [and_mask64_testBit, packState_testBit]
+    rw [and_mask64_testBit, packState_testBit]
     by_cases hi : i < 64
-    · simp only [hi, decide_true, Bool.true_and, ↓reduceIte]
+    · rw [decide_eq_true hi, Bool.true_and, ite_eq_left hi]
     · rw [decide_eq_false hi, Bool.false_and]
-      exact (ui64_testBit_ge (w := r.s0) (by omega : 64 ≤ i)).symm
+      exact (ui64_testBit_ge (w := r.s0) (Nat.le_of_not_lt hi)).symm
   · apply Nat.eq_of_testBit_eq; intro i
-    simp only [and_mask64_testBit, Nat.testBit_shiftRight, packState_testBit]
+    rw [and_mask64_testBit, Nat.testBit_shiftRight, packState_testBit]
     by_cases hi : i < 64
-    · have h0 : ¬ 64 + i < 64 := by omega
-      have h1 : 64 + i < 128 := by omega
-      simp only [hi, decide_true, Bool.true_and, h0, h1, ↓reduceIte, Nat.add_sub_cancel_left]
+    · rw [decide_eq_true hi, Bool.true_and, ite_eq_right (Nat.not_lt.mpr (Nat.le_add_right 64 i)),
+        ite_eq_left (Nat.add_lt_add_left hi 64), Nat.add_sub_cancel_left]
     · rw [decide_eq_false hi, Bool.false_and]
-      exact (ui64_testBit_ge (w := r.s1) (by omega : 64 ≤ i)).symm
+      exact (ui64_testBit_ge (w := r.s1) (Nat.le_of_not_lt hi)).symm
   · apply Nat.eq_of_testBit_eq; intro i
-    simp only [and_mask64_testBit, Nat.testBit_shiftRight, packState_testBit]
+    rw [and_mask64_testBit, Nat.testBit_shiftRight, packState_testBit]
     by_cases hi : i < 64
-    · have h0 : ¬ 128 + i < 64 := by omega
-      have h1 : ¬ 128 + i < 128 := by omega
-      have h2 : 128 + i < 192 := by omega
-      simp only [hi, decide_true, Bool.true_and, h0, h1, h2, ↓reduceIte, Nat.add_sub_cancel_left]
+    · rw [decide_eq_true hi, Bool.true_and,
+        ite_eq_right (Nat.not_lt.mpr (Nat.le_trans (by decide) (Nat.le_add_right 128 i))),
+        ite_eq_right (Nat.not_lt.mpr (Nat.le_add_right 128 i)),
+        ite_eq_left (Nat.add_lt_add_left hi 128), Nat.add_sub_cancel_left]
     · rw [decide_eq_false hi, Bool.false_and]
-      exact (ui64_testBit_ge (w := r.s2) (by omega : 64 ≤ i)).symm
+      exact (ui64_testBit_ge (w := r.s2) (Nat.le_of_not_lt hi)).symm
   · apply Nat.eq_of_testBit_eq; intro i
-    simp only [and_mask64_testBit, Nat.testBit_shiftRight, packState_testBit]
+    rw [and_mask64_testBit, Nat.testBit_shiftRight, packState_testBit]
     by_cases hi : i < 64
-    · have h0 : ¬ 192 + i < 64 := by omega
-      have h1 : ¬ 192 + i < 128 := by omega
-      have h2 : ¬ 192 + i < 192 := by omega
-      have h3 : 192 + i < 256 := by omega
-      simp only [hi, decide_true, Bool.true_and, h0, h1, h2, h3, ↓reduceIte,
-        Nat.add_sub_cancel_left]
+    · rw [decide_eq_true hi, Bool.true_and,
+        ite_eq_right (Nat.not_lt.mpr (Nat.le_trans (by decide) (Nat.le_add_right 192 i))),
+        ite_eq_right (Nat.not_lt.mpr (Nat.le_trans (by decide) (Nat.le_add_right 192 i))),
+        ite_eq_right (Nat.not_lt.mpr (Nat.le_add_right 192 i)),
+        ite_eq_left (Nat.add_lt_add_left hi 192), Nat.add_sub_cancel_left]
     · rw [decide_eq_false hi, Bool.false_and]
-      exact (ui64_testBit_ge (w := r.s3) (by omega : 64 ≤ i)).symm
+      exact (ui64_testBit_ge (w := r.s3) (Nat.le_of_not_lt hi)).symm
 
 private theorem packState_inj {r1 r2 : Rng.Xoshiro256} (h : packState r1 = packState r2) :
     r1 = r2 := by
@@ -2140,65 +1988,66 @@ private theorem stepNat_zero : stepNat 0 = 0 := by decide
 
 private theorem pack4_lt {a0 a1 a2 a3 : Nat}
     (ha0 : a0 < 2 ^ 64) (ha1 : a1 < 2 ^ 64) (ha2 : a2 < 2 ^ 64) (ha3 : a3 < 2 ^ 64) :
-    (a0 ||| (a1 <<< 64) ||| (a2 <<< 128) ||| (a3 <<< 192)) < 2 ^ 256 := by
-  apply lt_two_pow_of_testBit_eq_false
-  intro k hk
-  have hge : ∀ {x : Nat} (i : Nat), x < 2 ^ 64 → 64 ≤ i → x.testBit i = false :=
-    fun {_} i hx hi =>
-      Nat.testBit_lt_two_pow (lt_of_lt_of_le hx (Nat.pow_le_pow_right (by decide) hi))
-  simp only [Nat.testBit_or, Nat.testBit_shiftLeft,
-    decide_eq_true (show 64 ≤ k by omega), decide_eq_true (show 128 ≤ k by omega),
-    decide_eq_true (show 192 ≤ k by omega), Bool.true_and,
-    hge k ha0 (by omega), hge (k - 64) ha1 (by omega), hge (k - 128) ha2 (by omega),
-    hge (k - 192) ha3 (by omega), Bool.or_self]
+    (a0 ||| (a1 <<< 64) ||| (a2 <<< 128) ||| (a3 <<< 192)) < 2 ^ 256 :=
+  or_shl_lt (or_shl_lt (or_shl_lt ha0 ha1) ha2) ha3
 
 private theorem xor_land (a b m : Nat) : (a ^^^ b) &&& m = (a &&& m) ^^^ (b &&& m) := by
   apply Nat.eq_of_testBit_eq
   intro k
-  simp only [Nat.testBit_xor, Nat.testBit_and, Bool.and_xor_distrib_right]
+  rw [Nat.testBit_and, Nat.testBit_xor, Nat.testBit_xor, Nat.testBit_and, Nat.testBit_and,
+    Bool.and_xor_distrib_right]
 
 private theorem xor_shiftLeft (a b s : Nat) : (a ^^^ b) <<< s = (a <<< s) ^^^ (b <<< s) := by
-  apply Nat.eq_of_testBit_eq; intro k; simp only [Nat.testBit_xor, Nat.testBit_shiftLeft]
+  apply Nat.eq_of_testBit_eq; intro k
+  rw [Nat.testBit_shiftLeft, Nat.testBit_xor, Nat.testBit_xor,
+    Nat.testBit_shiftLeft, Nat.testBit_shiftLeft]
   by_cases h : s ≤ k
-  · simp only [decide_eq_true h, Bool.true_and]
-  · simp only [decide_eq_false h, Bool.false_and, Bool.xor_self]
+  · rw [decide_eq_true h, Bool.true_and, Bool.true_and, Bool.true_and]
+  · rw [decide_eq_false h, Bool.false_and, Bool.false_and, Bool.false_and, Bool.xor_self]
 
 private theorem xor_shiftRight (a b s : Nat) : (a ^^^ b) >>> s = (a >>> s) ^^^ (b >>> s) := by
-  apply Nat.eq_of_testBit_eq; intro k; simp only [Nat.testBit_xor, Nat.testBit_shiftRight]
+  apply Nat.eq_of_testBit_eq; intro k
+  rw [Nat.testBit_shiftRight, Nat.testBit_xor, Nat.testBit_xor,
+    Nat.testBit_shiftRight, Nat.testBit_shiftRight]
 
 private theorem rotl45_xor (x y : Nat) (hx : x < 2 ^ 64) (hy : y < 2 ^ 64) :
     (((x ^^^ y) <<< 45) &&& mask64) ||| ((x ^^^ y) >>> 19) =
       ((((x <<< 45) &&& mask64) ||| (x >>> 19)) ^^^ (((y <<< 45) &&& mask64) ||| (y >>> 19))) := by
   apply Nat.eq_of_testBit_eq; intro i
-  simp only [Nat.testBit_or, Nat.testBit_xor, and_mask64_testBit, Nat.testBit_shiftLeft,
-    Nat.testBit_shiftRight]
+  rw [Nat.testBit_or, Nat.testBit_xor, Nat.testBit_or, Nat.testBit_or,
+    and_mask64_testBit, and_mask64_testBit, and_mask64_testBit,
+    Nat.testBit_shiftLeft, Nat.testBit_shiftLeft, Nat.testBit_shiftLeft,
+    Nat.testBit_shiftRight, Nat.testBit_shiftRight, Nat.testBit_shiftRight,
+    Nat.testBit_xor, Nat.testBit_xor]
   by_cases hi : i < 64
   · by_cases hi45 : i < 45
-    · simp only [decide_eq_true hi, decide_eq_false (show ¬ 45 ≤ i by omega),
-        Bool.true_and, Bool.false_and, Bool.false_or]
-    · have hi19 : 64 ≤ 19 + i := by omega
+    · rw [decide_eq_true hi, decide_eq_false (Nat.not_le.mpr hi45),
+        Bool.false_and, Bool.false_and, Bool.false_and, Bool.and_false,
+        Bool.false_or, Bool.false_or, Bool.false_or]
+    · have hi19 : 64 ≤ 19 + i := Nat.add_le_add_left (Nat.le_of_not_lt hi45) 19
       have hX0 := Nat.testBit_lt_two_pow
-        (lt_of_lt_of_le hx (Nat.pow_le_pow_right (by decide) hi19))
+        (Nat.lt_of_lt_of_le hx (Nat.pow_le_pow_right Nat.zero_lt_two hi19))
       have hY0 := Nat.testBit_lt_two_pow
-        (lt_of_lt_of_le hy (Nat.pow_le_pow_right (by decide) hi19))
-      simp only [decide_eq_true hi, decide_eq_true (show 45 ≤ i by omega),
-        Bool.true_and, hX0, hY0, Bool.xor_false, Bool.or_false]
-  · have h64 : 64 ≤ 19 + i := by omega
+        (Nat.lt_of_lt_of_le hy (Nat.pow_le_pow_right Nat.zero_lt_two hi19))
+      rw [decide_eq_true hi, decide_eq_true (Nat.le_of_not_lt hi45),
+        Bool.true_and, Bool.true_and, Bool.true_and, Bool.true_and, Bool.true_and, Bool.true_and,
+        hX0, hY0, Bool.xor_false, Bool.or_false, Bool.or_false, Bool.or_false]
+  · have h64 : 64 ≤ 19 + i := Nat.le_trans (Nat.le_of_not_lt hi) (Nat.le_add_left i 19)
     have hX0 := Nat.testBit_lt_two_pow
-      (lt_of_lt_of_le hx (Nat.pow_le_pow_right (by decide) h64))
+      (Nat.lt_of_lt_of_le hx (Nat.pow_le_pow_right Nat.zero_lt_two h64))
     have hY0 := Nat.testBit_lt_two_pow
-      (lt_of_lt_of_le hy (Nat.pow_le_pow_right (by decide) h64))
-    simp only [decide_eq_false hi, Bool.false_and, hX0, hY0, Bool.xor_false, Bool.or_false]
+      (Nat.lt_of_lt_of_le hy (Nat.pow_le_pow_right Nat.zero_lt_two h64))
+    rw [decide_eq_false hi, Bool.false_and, Bool.false_and, Bool.false_and, hX0, hY0]; rfl
 
 private theorem rotl45_lt {x : Nat} (hx : x < 2 ^ 64) :
     (((x <<< 45) &&& mask64) ||| (x >>> 19)) < 2 ^ 64 := by
   apply lt_two_pow_of_testBit_eq_false
   intro k hk
-  simp only [Nat.testBit_or, and_mask64_testBit, Nat.testBit_shiftRight]
-  have hK : decide (k < 64) = false := decide_eq_false (by omega)
-  have hx0 := Nat.testBit_lt_two_pow
-    (lt_of_lt_of_le hx (Nat.pow_le_pow_right (by decide) (by omega : 64 ≤ 19 + k)))
-  simp only [hK, Bool.false_and, hx0, Bool.or_self]
+  rw [Nat.testBit_or, and_mask64_testBit, Nat.testBit_shiftRight,
+    decide_eq_false (Nat.not_lt.mpr hk), Bool.false_and,
+    Nat.testBit_lt_two_pow (Nat.lt_of_lt_of_le hx
+      (Nat.pow_le_pow_right Nat.zero_lt_two (Nat.le_trans hk (Nat.le_add_left k 19)))),
+    Bool.or_self]
 
 private theorem stepNat_lt {v : Nat} : stepNat v < 2 ^ 256 := by
   have hLt := and_mask64_lt
@@ -2218,86 +2067,57 @@ private theorem pack4_xor {a0 a1 a2 a3 b0 b1 b2 b3 : Nat}
     ((a0 ^^^ b0) ||| ((a1 ^^^ b1) <<< 64) ||| ((a2 ^^^ b2) <<< 128) ||| ((a3 ^^^ b3) <<< 192)) =
       (a0 ||| (a1 <<< 64) ||| (a2 <<< 128) ||| (a3 <<< 192)) ^^^
         (b0 ||| (b1 <<< 64) ||| (b2 <<< 128) ||| (b3 <<< 192)) := by
-  apply Nat.eq_of_testBit_eq
-  intro k
-  simp only [Nat.testBit_or, Nat.testBit_shiftLeft, Nat.testBit_xor]
-  have hge : ∀ {x : Nat} (i : Nat), x < 2 ^ 64 → 64 ≤ i → x.testBit i = false :=
-    fun {_} i hx hi =>
-      Nat.testBit_lt_two_pow (lt_of_lt_of_le hx (Nat.pow_le_pow_right (by decide) hi))
-  by_cases h64 : k < 64
-  · simp only [decide_eq_false (show ¬ 64 ≤ k by omega),
-      decide_eq_false (show ¬ 128 ≤ k by omega), decide_eq_false (show ¬ 192 ≤ k by omega),
-      Bool.false_and, Bool.or_false]
-  · by_cases h128 : k < 128
-    · simp only [decide_eq_true (show 64 ≤ k by omega),
-        decide_eq_false (show ¬ 128 ≤ k by omega), decide_eq_false (show ¬ 192 ≤ k by omega),
-        Bool.true_and, Bool.false_and, hge k ha0 (by omega), hge k hb0 (by omega),
-        Bool.xor_false, Bool.false_or, Bool.or_false]
-    · by_cases h192 : k < 192
-      · simp only [decide_eq_true (show 64 ≤ k by omega), decide_eq_true (show 128 ≤ k by omega),
-          decide_eq_false (show ¬ 192 ≤ k by omega), Bool.true_and, Bool.false_and,
-          hge k ha0 (by omega), hge k hb0 (by omega),
-          hge (k - 64) ha1 (by omega), hge (k - 64) hb1 (by omega),
-          Bool.xor_false, Bool.false_or, Bool.or_false]
-      · simp only [decide_eq_true (show 64 ≤ k by omega), decide_eq_true (show 128 ≤ k by omega),
-          decide_eq_true (show 192 ≤ k by omega), Bool.true_and,
-          hge k ha0 (by omega), hge k hb0 (by omega),
-          hge (k - 64) ha1 (by omega), hge (k - 64) hb1 (by omega),
-          hge (k - 128) ha2 (by omega), hge (k - 128) hb2 (by omega),
-          Bool.xor_false, Bool.false_or]
+  rw [or_shl_xor ha0 hb0, or_shl_xor (or_shl_lt ha0 ha1) (or_shl_lt hb0 hb1),
+    or_shl_xor (or_shl_lt (or_shl_lt ha0 ha1) ha2) (or_shl_lt (or_shl_lt hb0 hb1) hb2)]
 
 private theorem xor4_reassoc (a b c d : Nat) :
     (a ^^^ b) ^^^ (c ^^^ d) = (a ^^^ c) ^^^ (b ^^^ d) := by
   apply Nat.eq_of_testBit_eq
   intro k
-  simp only [Nat.testBit_xor]
+  rw [Nat.testBit_xor, Nat.testBit_xor, Nat.testBit_xor,
+    Nat.testBit_xor, Nat.testBit_xor, Nat.testBit_xor]
   cases a.testBit k <;> cases b.testBit k <;> cases c.testBit k <;> cases d.testBit k <;> rfl
+
+private theorem stepNat_xor_aux {u0 u1 u2 u3 v0 v1 v2 v3 : Nat}
+    (hu0Lt : u0 < 2 ^ 64) (hu1Lt : u1 < 2 ^ 64) (hu2Lt : u2 < 2 ^ 64) (hu3Lt : u3 < 2 ^ 64)
+    (hv0Lt : v0 < 2 ^ 64) (hv1Lt : v1 < 2 ^ 64) (hv2Lt : v2 < 2 ^ 64) (hv3Lt : v3 < 2 ^ 64) :
+    let w2a := (u2 ^^^ v2) ^^^ (u0 ^^^ v0)
+    let w3a := (u3 ^^^ v3) ^^^ (u1 ^^^ v1)
+    let u2a := u2 ^^^ u0; let u3a := u3 ^^^ u1
+    let v2a := v2 ^^^ v0; let v3a := v3 ^^^ v1
+    (((u0 ^^^ v0) ^^^ w3a) ||| (((u1 ^^^ v1) ^^^ w2a) <<< 64) |||
+      ((w2a ^^^ (((u1 ^^^ v1) <<< 17) &&& mask64)) <<< 128) |||
+      ((((w3a <<< 45) &&& mask64) ||| (w3a >>> 19)) <<< 192)) =
+    ((u0 ^^^ u3a) ||| ((u1 ^^^ u2a) <<< 64) |||
+      ((u2a ^^^ ((u1 <<< 17) &&& mask64)) <<< 128) |||
+      ((((u3a <<< 45) &&& mask64) ||| (u3a >>> 19)) <<< 192)) ^^^
+    ((v0 ^^^ v3a) ||| ((v1 ^^^ v2a) <<< 64) |||
+      ((v2a ^^^ ((v1 <<< 17) &&& mask64)) <<< 128) |||
+      ((((v3a <<< 45) &&& mask64) ||| (v3a >>> 19)) <<< 192)) := by
+  dsimp only
+  have hu3aLt : u3 ^^^ u1 < 2 ^ 64 := Nat.xor_lt_two_pow hu3Lt hu1Lt
+  have hv3aLt : v3 ^^^ v1 < 2 ^ 64 := Nat.xor_lt_two_pow hv3Lt hv1Lt
+  rw [xor_shiftLeft u1 v1 17, xor_land, xor4_reassoc u2 v2 u0 v0, xor4_reassoc u3 v3 u1 v1,
+    xor4_reassoc u1 v1 (u2 ^^^ u0) (v2 ^^^ v0), xor4_reassoc u0 v0 (u3 ^^^ u1) (v3 ^^^ v1),
+    xor4_reassoc (u2 ^^^ u0) (v2 ^^^ v0) ((u1 <<< 17) &&& mask64) ((v1 <<< 17) &&& mask64),
+    rotl45_xor (u3 ^^^ u1) (v3 ^^^ v1) hu3aLt hv3aLt]
+  exact pack4_xor
+    (Nat.xor_lt_two_pow hu0Lt hu3aLt)
+    (Nat.xor_lt_two_pow hu1Lt (Nat.xor_lt_two_pow hu2Lt hu0Lt))
+    (Nat.xor_lt_two_pow (Nat.xor_lt_two_pow hu2Lt hu0Lt) (and_mask64_lt _))
+    (rotl45_lt hu3aLt)
+    (Nat.xor_lt_two_pow hv0Lt hv3aLt)
+    (Nat.xor_lt_two_pow hv1Lt (Nat.xor_lt_two_pow hv2Lt hv0Lt))
+    (Nat.xor_lt_two_pow (Nat.xor_lt_two_pow hv2Lt hv0Lt) (and_mask64_lt _))
+    (rotl45_lt hv3aLt)
 
 private theorem stepNat_xor (u v : Nat) : stepNat (u ^^^ v) = stepNat u ^^^ stepNat v := by
   unfold stepNat
   dsimp only
-  rw [xor_shiftRight u v 64, xor_shiftRight u v 128, xor_shiftRight u v 192]
-  simp only [xor_land]
-  have hLt : ∀ x, x &&& mask64 < 2 ^ 64 := and_mask64_lt
-  set u0 := u &&& mask64
-  set u1 := (u >>> 64) &&& mask64
-  set u2 := (u >>> 128) &&& mask64
-  set u3 := (u >>> 192) &&& mask64
-  set v0 := v &&& mask64
-  set v1 := (v >>> 64) &&& mask64
-  set v2 := (v >>> 128) &&& mask64
-  set v3 := (v >>> 192) &&& mask64
-  have hu0Lt := hLt u
-  have hu1Lt := hLt (u >>> 64)
-  have hu2Lt := hLt (u >>> 128)
-  have hu3Lt := hLt (u >>> 192)
-  have hv0Lt := hLt v
-  have hv1Lt := hLt (v >>> 64)
-  have hv2Lt := hLt (v >>> 128)
-  have hv3Lt := hLt (v >>> 192)
-  have hs2a : (u2 ^^^ v2) ^^^ (u0 ^^^ v0) = (u2 ^^^ u0) ^^^ (v2 ^^^ v0) := xor4_reassoc _ _ _ _
-  have hs3a : (u3 ^^^ v3) ^^^ (u1 ^^^ v1) = (u3 ^^^ u1) ^^^ (v3 ^^^ v1) := xor4_reassoc _ _ _ _
-  have hs1b : (u1 ^^^ v1) ^^^ ((u2 ^^^ u0) ^^^ (v2 ^^^ v0)) =
-      (u1 ^^^ (u2 ^^^ u0)) ^^^ (v1 ^^^ (v2 ^^^ v0)) := xor4_reassoc _ _ _ _
-  have hs0b : (u0 ^^^ v0) ^^^ ((u3 ^^^ u1) ^^^ (v3 ^^^ v1)) =
-      (u0 ^^^ (u3 ^^^ u1)) ^^^ (v0 ^^^ (v3 ^^^ v1)) := xor4_reassoc _ _ _ _
-  have hs2b : ((u2 ^^^ u0) ^^^ (v2 ^^^ v0)) ^^^
-      (((u1 <<< 17) &&& mask64) ^^^ ((v1 <<< 17) &&& mask64)) =
-      ((u2 ^^^ u0) ^^^ ((u1 <<< 17) &&& mask64)) ^^^
-      ((v2 ^^^ v0) ^^^ ((v1 <<< 17) &&& mask64)) := xor4_reassoc _ _ _ _
-  have hu3aLt : (u3 ^^^ u1) < 2 ^ 64 := Nat.xor_lt_two_pow hu3Lt hu1Lt
-  have hv3aLt : (v3 ^^^ v1) < 2 ^ 64 := Nat.xor_lt_two_pow hv3Lt hv1Lt
-  have hRot := rotl45_xor (u3 ^^^ u1) (v3 ^^^ v1) hu3aLt hv3aLt
-  rw [xor_shiftLeft u1 v1 17, xor_land, hs2a, hs3a, hs1b, hs0b, hs2b, hRot]
-  exact pack4_xor
-    (Nat.xor_lt_two_pow hu0Lt hu3aLt)
-    (Nat.xor_lt_two_pow hu1Lt (Nat.xor_lt_two_pow hu2Lt hu0Lt))
-    (Nat.xor_lt_two_pow (Nat.xor_lt_two_pow hu2Lt hu0Lt) (hLt (u1 <<< 17)))
-    (rotl45_lt hu3aLt)
-    (Nat.xor_lt_two_pow hv0Lt hv3aLt)
-    (Nat.xor_lt_two_pow hv1Lt (Nat.xor_lt_two_pow hv2Lt hv0Lt))
-    (Nat.xor_lt_two_pow (Nat.xor_lt_two_pow hv2Lt hv0Lt) (hLt (v1 <<< 17)))
-    (rotl45_lt hv3aLt)
+  rw [xor_shiftRight u v 64, xor_shiftRight u v 128, xor_shiftRight u v 192,
+    xor_land, xor_land, xor_land, xor_land]
+  exact stepNat_xor_aux (and_mask64_lt _) (and_mask64_lt _) (and_mask64_lt _) (and_mask64_lt _)
+    (and_mask64_lt _) (and_mask64_lt _) (and_mask64_lt _) (and_mask64_lt _)
 
 private theorem evalPolyGo_acc :
     ∀ n f cur acc : Nat, evalPolyGo n f cur acc = acc ^^^ evalPolyGo n f cur 0
@@ -2494,36 +2314,35 @@ private theorem evalPoly_polyMul_two {f : Nat} (hf : f < 2 ^ 256) :
     rw [hPM]
     exact evalPoly_shl1_lt h255
   · have hfGe : 2 ^ 255 ≤ f := Nat.le_of_not_lt h255
-    set fLo := f &&& mask255
+    let fLo := f &&& mask255
     have hfLoLt : fLo < 2 ^ 255 := and_mask255_lt f
     have hfDiv : f / 2 ^ 255 = 1 :=
-      Nat.div_eq_of_lt_le (Nat.one_mul (2 ^ 255) ▸ hfGe) (by rw [hPow256] at hf; exact hf)
+      Nat.div_eq_of_lt_le (Nat.one_mul (2 ^ 255) ▸ hfGe) (hPow256 ▸ hf)
     have hfDecomp : f = fLo ^^^ (1 <<< 255) := by
       apply Nat.eq_of_testBit_eq; intro k
-      simp only [fLo, mask255_eq, Nat.and_two_pow_sub_one_eq_mod, Nat.shiftLeft_eq, Nat.one_mul,
-        Nat.testBit_xor, Nat.testBit_mod_two_pow, Nat.testBit_two_pow]
+      dsimp only [fLo]
+      rw [Nat.testBit_xor, mask255_eq, Nat.and_two_pow_sub_one_eq_mod, Nat.shiftLeft_eq,
+        Nat.one_mul, Nat.testBit_mod_two_pow, Nat.testBit_two_pow]
       by_cases hk : k < 255
-      · simp only [decide_eq_true hk, Bool.true_and, decide_eq_false (show 255 ≠ k by omega),
-          Bool.xor_false]
+      · rw [decide_eq_true hk, Bool.true_and, decide_eq_false (Nat.ne_of_gt hk), Bool.xor_false]
       · by_cases hk255 : k = 255
         · subst hk255
           have hb : f.testBit 255 = true := by
-            rw [Nat.testBit_eq_decide_div_mod_eq, hfDiv]
-            decide
-          simp only [hb, Nat.lt_irrefl, decide_false, Bool.false_and, decide_true, Bool.false_xor]
-        · have hfZero := Nat.testBit_lt_two_pow
-            (lt_of_lt_of_le hf (Nat.pow_le_pow_right (by decide) (by omega : 256 ≤ k)))
-          simp only [decide_eq_false hk, Bool.false_and, decide_eq_false (show 255 ≠ k by omega),
-            hfZero, Bool.xor_false]
-    set res := (fLo <<< 1) ^^^ pLow
+            rw [Nat.testBit_eq_decide_div_mod_eq, hfDiv]; rfl
+          rw [hb, decide_eq_false (Nat.lt_irrefl 255), Bool.false_and, decide_eq_true rfl,
+            Bool.false_xor]
+        · have hk256 : 256 ≤ k :=
+            Nat.succ_le_of_lt (Nat.lt_of_le_of_ne (Nat.le_of_not_lt hk) (Ne.symm hk255))
+          rw [decide_eq_false hk, Bool.false_and, decide_eq_false (Ne.symm hk255),
+            Nat.testBit_lt_two_pow (Nat.lt_of_lt_of_le hf
+              (Nat.pow_le_pow_right Nat.zero_lt_two hk256)), Bool.xor_false]
+    let res := (fLo <<< 1) ^^^ pLow
     have hfLo2Lt : fLo <<< 1 < 2 ^ 256 := by
       rw [Nat.shiftLeft_eq, Nat.mul_comm, hPow256]
-      exact Nat.mul_lt_mul_of_pos_left hfLoLt (by decide)
+      exact Nat.mul_lt_mul_of_pos_left hfLoLt Nat.zero_lt_two
     have hResLt : res < 2 ^ 256 := Nat.xor_lt_two_pow hfLo2Lt pLow_lt
     have hResPoly : natToPoly res = natToPoly fLo * Polynomial.X + natToPoly pLow := by
-      have hShl : natToPoly (fLo <<< 1) = natToPoly fLo * Polynomial.X := by
-        rw [natToPoly_shiftLeft fLo 1, pow_one]
-      rw [natToPoly_xor, hShl]
+      rw [natToPoly_xor, natToPoly_shiftLeft fLo 1, pow_one]
     have hFXEq : natToPoly f * Polynomial.X = natToPoly res + charPoly := by
       have hF : natToPoly f = natToPoly fLo + Polynomial.X ^ 255 := by
         rw [hfDecomp, natToPoly_xor, natToPoly_shiftLeft, natToPoly_one, one_mul]
@@ -2846,23 +2665,14 @@ private theorem stepOver_transition {count : Word.Count} (hCount : count.word.to
   unfold Explorer.stepOver
   cases hSrv : ex.run.bind ExploratoryRun.serve with
   | some served =>
-    have hPos : remLeft ex.run > 0 := by
-      rcases ex with ⟨r, rng⟩
-      cases r with
-      | none => cases hSrv
-      | some run =>
-        change run.serve = some served at hSrv
-        have hEx := (run.serve_exact served.2 served.1 hSrv).2.2
-        dsimp [remLeft]; omega
-    have hDrop : remLeft (some served.2) < remLeft ex.run := by
-      rcases ex with ⟨r, rng⟩
-      cases r with
-      | none => cases hSrv
-      | some run =>
-        change run.serve = some served at hSrv
-        have hEx := (run.serve_exact served.2 served.1 hSrv).2.2
-        dsimp [remLeft]; omega
-    exact ⟨hZero, Or.inl ⟨hPos, rfl, hDrop⟩⟩
+    rcases ex with ⟨r, rng⟩
+    cases r with
+    | none => cases hSrv
+    | some run =>
+      change run.serve = some served at hSrv
+      have hEx := (run.serve_exact served.2 served.1 hSrv).2.2
+      dsimp only [remLeft]
+      exact ⟨hZero, Or.inl ⟨hEx ▸ Nat.succ_pos _, rfl, hEx ▸ Nat.lt_succ_self _⟩⟩
   | none =>
     dsimp only
     rw [PolicySnapshot.drawPersistent_def]
@@ -2873,20 +2683,17 @@ private theorem stepOver_transition {count : Word.Count} (hCount : count.word.to
       rw [hB] at hRngMatch
       have hNz : (Explorer.mk (leftToServe (some run))
           (beginExploration count pol.epsilon ex.rng).2 : Explorer count).rng ≠
-          Rng.Xoshiro256.zero := by
-        change (beginExploration count pol.epsilon ex.rng).2 ≠ Rng.Xoshiro256.zero
-        rw [hRngMatch]
-        exact Rng.advance_nonzero 3 ex.rng hZero
+          Rng.Xoshiro256.zero :=
+        hRngMatch.symm ▸ Rng.advance_nonzero 3 ex.rng hZero
       have hImp : decide (((ex.rng.next.1 >>> 11).toNat < 10737418 * 2 ^ 23)) = false →
           (Explorer.mk (leftToServe (some run))
             (beginExploration count pol.epsilon ex.rng).2 : Explorer count).run = none := by
         intro hFalse
         have hC := declared_calm_iff (count := count) ex.rng hFalse
-        rw [← hEps] at hC
-        rw [hB] at hC
+        rw [← hEps, hB] at hC
         cases hC
-      refine ⟨hNz, Or.inr ⟨rfl, leftToServe_remLeft_le _,
-        ⟨3, by omega, by omega, hRngMatch⟩, hImp⟩⟩
+      exact ⟨hNz, Or.inr ⟨rfl, leftToServe_remLeft_le _,
+        ⟨3, by decide, by decide, hRngMatch⟩, hImp⟩⟩
     | none =>
       rw [hB] at hRngMatch
       have hG : (pol.greedy (beginExploration count pol.epsilon ex.rng).2).2 =
@@ -2896,30 +2703,31 @@ private theorem stepOver_transition {count : Word.Count} (hCount : count.word.to
         Rng.advance_nonzero _ _ hZero
       dsimp only
       rw [hG]
-      refine ⟨hNz, Or.inr ⟨rfl, leftToServe_remLeft_le none,
-        ⟨1 + count.word.toNat, by omega, by omega, rfl⟩, fun _ => rfl⟩⟩
+      exact ⟨hNz, Or.inr ⟨rfl, leftToServe_remLeft_le none,
+        ⟨1 + count.word.toNat, Nat.le_add_right 1 _, Nat.add_le_add_left hCount 1, rfl⟩,
+        fun _ => rfl⟩⟩
 
 private theorem drain_to_idle {count : Word.Count} (hCount : count.word.toNat ≤ 9)
     (ex : Nat → Explorer count)
     (hStep : ∀ t, ∃ pol : PolicySnapshot count,
       pol.epsilon = declaredRate ∧ ex (t + 1) = ((ex t).stepOver pol).2) :
-    ∀ (r t : Nat), remLeft (ex t).run = r → (ex t).rng ≠ Rng.Xoshiro256.zero →
+    ∀ (r t : Nat), remLeft (ex t).run ≤ r → (ex t).rng ≠ Rng.Xoshiro256.zero →
       ∃ tIdle ≥ t,
         (ex tIdle).run.bind ExploratoryRun.serve = none ∧ (ex tIdle).rng = (ex t).rng
-  | r, t, hR, hNz => by
-    by_cases h0 : r = 0
-    · refine ⟨t, le_refl t, (remLeft_eq_zero_iff (ex t).run).mpr (by omega), rfl⟩
+  | 0, t, hR, _ =>
+    ⟨t, le_rfl, (remLeft_eq_zero_iff (ex t).run).mpr (Nat.eq_zero_of_le_zero hR), rfl⟩
+  | r + 1, t, hR, hNz => by
+    by_cases h0 : remLeft (ex t).run = 0
+    · exact ⟨t, le_rfl, (remLeft_eq_zero_iff (ex t).run).mpr h0, rfl⟩
     · obtain ⟨pol, hEps, hEq⟩ := hStep t
       have hTr := stepOver_transition hCount (ex t) pol hEps hNz
       rw [← hEq] at hTr
       rcases hTr.2 with ⟨_, hRng, hDrop⟩ | ⟨hSrv, _, _, _⟩
-      · have hr' : remLeft (ex (t + 1)).run < r := by omega
-        obtain ⟨tIdle, htGe, hIdleSrv, hIdleRng⟩ :=
-          drain_to_idle hCount ex hStep (remLeft (ex (t + 1)).run) (t + 1) rfl hTr.1
-        exact ⟨tIdle, by omega, hIdleSrv, hIdleRng.trans hRng⟩
-      · have : remLeft (ex t).run = 0 := (remLeft_eq_zero_iff _).mp hSrv
-        omega
-  termination_by r => r
+      · obtain ⟨tIdle, htGe, hIdleSrv, hIdleRng⟩ :=
+          drain_to_idle hCount ex hStep r (t + 1)
+            (Nat.le_of_lt_succ (Nat.lt_of_lt_of_le hDrop hR)) hTr.1
+        exact ⟨tIdle, Nat.le_trans (Nat.le_succ t) htGe, hIdleSrv, hIdleRng.trans hRng⟩
+      · exact absurd ((remLeft_eq_zero_iff _).mp hSrv) h0
 
 private theorem greedy_from_small_gen {count : Word.Count} (hCount : count.word.toNat ≤ 9)
     (r : Rng.Xoshiro256) (hr : r ≠ Rng.Xoshiro256.zero) (K : Nat)
@@ -2932,33 +2740,30 @@ private theorem greedy_from_small_gen {count : Word.Count} (hCount : count.word.
     (hRng0 : (ex t0).rng = Rng.advance p0 r) :
     ∀ j ≤ K, ∃ pj ≤ p0 + 10 * j,
       (ex (t0 + j)).run.bind ExploratoryRun.serve = none ∧
-      (ex (t0 + j)).rng = Rng.advance pj r := by
-  intro j
-  induction j with
-  | zero =>
-    intro _
-    exact ⟨p0, by omega, hSrv0, hRng0⟩
-  | succ k ih =>
-    intro hkLe
-    obtain ⟨pk, hpkLe, hSrvK, hRngK⟩ := ih (by omega)
-    have hpkBound : pk < 10 * K + 10 := by omega
-    have hCalmK : decide (((ex (t0 + k)).rng.next.1 >>> 11).toNat < 10737418 * 2 ^ 23) =
-        false := by
-      rw [hRngK]
-      exact hCalm ⟨pk, hpkBound⟩
-    have hNz : (ex (t0 + k)).rng ≠ Rng.Xoshiro256.zero := by
-      rw [hRngK]; exact Rng.advance_nonzero pk r hr
+      (ex (t0 + j)).rng = Rng.advance pj r
+  | 0, _ => ⟨p0, Nat.le_refl _, hSrv0, hRng0⟩
+  | k + 1, hkLe => by
+    obtain ⟨pk, hpkLe, hSrvK, hRngK⟩ := greedy_from_small_gen hCount r hr K hCalm ex hStep
+      t0 p0 hp0 hSrv0 hRng0 k (Nat.le_of_succ_le hkLe)
+    have hpkBound : pk < 10 * K + 10 :=
+      Nat.lt_of_le_of_lt hpkLe (Nat.add_comm p0 (10 * k) ▸
+        Nat.add_lt_add_of_le_of_lt (Nat.mul_le_mul_left 10 (Nat.le_of_succ_le hkLe)) hp0)
+    have hCalmK : decide (((ex (t0 + k)).rng.next.1 >>> 11).toNat < 10737418 * 2 ^ 23) = false :=
+      hRngK.symm ▸ hCalm ⟨pk, hpkBound⟩
+    have hNz : (ex (t0 + k)).rng ≠ Rng.Xoshiro256.zero :=
+      hRngK.symm ▸ Rng.advance_nonzero pk r hr
     obtain ⟨pol, hEps, hEq⟩ := hStep (t0 + k)
     have hTr := stepOver_transition hCount (ex (t0 + k)) pol hEps hNz
     rw [← hEq] at hTr
-    rcases hTr.2 with ⟨hPos, _, _⟩ | ⟨_, _, ⟨d, hd1, hd10, hdRng⟩, hImp⟩
-    · have : remLeft (ex (t0 + k)).run = 0 := (remLeft_eq_zero_iff _).mp hSrvK
-      omega
+    rcases hTr.2 with ⟨hPos, _, _⟩ | ⟨_, _, ⟨d, _, hd10, hdRng⟩, hImp⟩
+    · exact absurd ((remLeft_eq_zero_iff _).mp hSrvK) (Nat.ne_of_gt hPos)
     · have hRunNone : (ex (t0 + k + 1)).run = none := hImp hCalmK
       have hSrvNext : (ex (t0 + k + 1)).run.bind ExploratoryRun.serve = none := by
         rw [hRunNone]; rfl
-      refine ⟨pk + d, by omega, hSrvNext, ?_⟩
-      rw [← Nat.add_assoc, hdRng, hRngK, ← advance_add, Nat.add_comm d pk]
+      refine ⟨pk + d, ?_, hSrvNext, ?_⟩
+      · exact Nat.le_trans (Nat.add_le_add hpkLe hd10)
+          (by rw [Nat.mul_succ, Nat.add_assoc])
+      · rw [← Nat.add_assoc, hdRng, hRngK, ← advance_add, Nat.add_comm d pk]
 
 private theorem drain_and_greedy_from_small_gen {count : Word.Count}
     (hCount : count.word.toNat ≤ 9) (r : Rng.Xoshiro256) (hr : r ≠ Rng.Xoshiro256.zero)
@@ -2972,18 +2777,17 @@ private theorem drain_and_greedy_from_small_gen {count : Word.Count}
     ∃ tStart ≥ t, ∀ j < K,
       (ex (tStart + j)).run.bind ExploratoryRun.serve = none ∧
       decide (((ex (tStart + j)).rng.next.1 >>> 11).toNat < 10737418 * 2 ^ 23) = false := by
-  have hNz : (ex t).rng ≠ Rng.Xoshiro256.zero := by
-    rw [hRng]; exact Rng.advance_nonzero p r hr
+  have hNz : (ex t).rng ≠ Rng.Xoshiro256.zero := hRng.symm ▸ Rng.advance_nonzero p r hr
   obtain ⟨tIdle, htGe, hSrvIdle, hRngIdle⟩ :=
-    drain_to_idle hCount ex hStep (remLeft (ex t).run) t rfl hNz
+    drain_to_idle hCount ex hStep (remLeft (ex t).run) t le_rfl hNz
   have hIdleExact : (ex tIdle).rng = Rng.advance p r := hRngIdle.trans hRng
   refine ⟨tIdle, htGe, fun j hj => ?_⟩
   obtain ⟨pj, hpjLe, hSrvJ, hRngJ⟩ := greedy_from_small_gen
-    hCount r hr K hCalm ex hStep tIdle p hp hSrvIdle hIdleExact j (by omega)
-  have hpjBound : pj < 10 * K + 10 := by omega
-  refine ⟨hSrvJ, ?_⟩
-  rw [hRngJ]
-  exact hCalm ⟨pj, hpjBound⟩
+    hCount r hr K hCalm ex hStep tIdle p hp hSrvIdle hIdleExact j (Nat.le_of_lt hj)
+  have hpjBound : pj < 10 * K + 10 :=
+    Nat.lt_of_le_of_lt hpjLe (Nat.add_comm p (10 * j) ▸
+      Nat.add_lt_add_of_le_of_lt (Nat.mul_le_mul_left 10 (Nat.le_of_lt hj)) hp)
+  exact ⟨hSrvJ, hRngJ.symm ▸ hCalm ⟨pj, hpjBound⟩⟩
 
 private def rngPhi {count : Word.Count} (p : Fin (2 ^ 256 - 1)) (ex : Explorer count) : Nat :=
   128 * ((2 ^ 256 - 1) - 1 - p.val) + remLeft ex.run
@@ -3004,49 +2808,72 @@ private theorem greedy_from_pos_gen {count : Word.Count} (hCount : count.word.to
       decide (((Rng.advance i.val r).next.1 >>> 11).toNat < 10737418 * 2 ^ 23) = false)
     (ex : Nat → Explorer count)
     (hStep : ∀ t, ∃ pol : PolicySnapshot count,
-      pol.epsilon = declaredRate ∧ ex (t + 1) = ((ex t).stepOver pol).2) :
-    ∀ (phi t : Nat) (p : Fin (2 ^ 256 - 1)),
+      pol.epsilon = declaredRate ∧ ex (t + 1) = ((ex t).stepOver pol).2)
+    (phi : Nat) :
+    ∀ (t : Nat) (p : Fin (2 ^ 256 - 1)),
       rngPhi p (ex t) ≤ phi → (ex t).rng = Rng.advance p.val r →
       ∃ tStart ≥ t, ∀ j < K,
         (ex (tStart + j)).run.bind ExploratoryRun.serve = none ∧
-        decide (((ex (tStart + j)).rng.next.1 >>> 11).toNat < 10737418 * 2 ^ 23) = false
-  | phi, t, p, hPhi, hRng => by
+        decide (((ex (tStart + j)).rng.next.1 >>> 11).toNat < 10737418 * 2 ^ 23) = false := by
+  induction phi with
+  | zero =>
+    intro t p hPhi hRng
     by_cases hp10 : p.val < 10
     · exact drain_and_greedy_from_small_gen hCount r hr K hCalm ex hStep t p.val hp10 hRng
-    · have hNz : (ex t).rng ≠ Rng.Xoshiro256.zero := by
-        rw [hRng]; exact Rng.advance_nonzero p.val r hr
+    · have hNz : (ex t).rng ≠ Rng.Xoshiro256.zero := hRng.symm ▸ Rng.advance_nonzero p.val r hr
       obtain ⟨pol, hEps, hEq⟩ := hStep t
       have hTr := stepOver_transition hCount (ex t) pol hEps hNz
       rw [← hEq] at hTr
-      rcases hTr.2 with ⟨_, hRngEq, hDrop⟩ | ⟨hSrv, hRemLe, ⟨d, hd1, hd10, hAdv⟩, _⟩
-      · have hPhiDrop : rngPhi p (ex (t + 1)) < phi := by
-          dsimp only [rngPhi] at hPhi ⊢
-          exact Nat.lt_of_lt_of_le (Nat.add_lt_add_left hDrop _) hPhi
-        obtain ⟨tS, htSGe, htS⟩ :=
-          greedy_from_pos_gen hCount r hr K hCalm ex hStep (rngPhi p (ex (t + 1))) (t + 1) p
-            (le_refl _) (hRngEq.trans hRng)
-        exact ⟨tS, by omega, htS⟩
+      rcases hTr.2 with ⟨_, _, hDrop⟩ | ⟨hSrv, hRemLe, ⟨d, hd1, hd10, hAdv⟩, _⟩
+      · exact absurd (Nat.lt_of_lt_of_le (Nat.add_lt_add_left hDrop _) hPhi) (Nat.not_lt_zero _)
       · have hRem0 : remLeft (ex t).run = 0 := (remLeft_eq_zero_iff _).mp hSrv
         have hRngNext : (ex (t + 1)).rng = Rng.advance (p.val + d) r := by
           rw [hAdv, hRng, ← advance_add, Nat.add_comm d p.val]
         by_cases hWrap : p.val + d < 2 ^ 256 - 1
         · let p' : Fin (2 ^ 256 - 1) := ⟨p.val + d, hWrap⟩
-          have hPhiDrop : rngPhi p' (ex (t + 1)) < phi := by
+          have hPhiDrop : rngPhi p' (ex (t + 1)) < 0 := by
             dsimp only [rngPhi, p'] at hPhi ⊢
             rw [hRem0] at hPhi
             exact Nat.lt_of_lt_of_le (phi_drop_step p.isLt hd1 hWrap hRemLe) hPhi
-          obtain ⟨tS, htSGe, htS⟩ :=
-            greedy_from_pos_gen hCount r hr K hCalm ex hStep (rngPhi p' (ex (t + 1)))
-              (t + 1) p' (le_refl _) hRngNext
-          exact ⟨tS, by omega, htS⟩
+          exact absurd hPhiDrop (Nat.not_lt_zero _)
         · let w := p.val + d - (2 ^ 256 - 1)
           have hw10 : w < 10 := wrap_lt_10 p.isLt hd10 hWrap
           have hRngWrap : (ex (t + 1)).rng = Rng.advance w r := by
             rw [hRngNext, wrap_add_eq hWrap, advance_add, xoshiro_period]
           obtain ⟨tS, htSGe, htS⟩ :=
             drain_and_greedy_from_small_gen hCount r hr K hCalm ex hStep (t + 1) w hw10 hRngWrap
-          exact ⟨tS, by omega, htS⟩
-  termination_by phi => phi
+          exact ⟨tS, Nat.le_trans (Nat.le_succ t) htSGe, htS⟩
+  | succ phi' ih =>
+    intro t p hPhi hRng
+    by_cases hp10 : p.val < 10
+    · exact drain_and_greedy_from_small_gen hCount r hr K hCalm ex hStep t p.val hp10 hRng
+    · have hNz : (ex t).rng ≠ Rng.Xoshiro256.zero := hRng.symm ▸ Rng.advance_nonzero p.val r hr
+      obtain ⟨pol, hEps, hEq⟩ := hStep t
+      have hTr := stepOver_transition hCount (ex t) pol hEps hNz
+      rw [← hEq] at hTr
+      rcases hTr.2 with ⟨_, hRngEq, hDrop⟩ | ⟨hSrv, hRemLe, ⟨d, hd1, hd10, hAdv⟩, _⟩
+      · have hPhiDrop : rngPhi p (ex (t + 1)) < phi' + 1 :=
+          Nat.lt_of_lt_of_le (Nat.add_lt_add_left hDrop _) hPhi
+        obtain ⟨tS, htSGe, htS⟩ := ih (t + 1) p (Nat.le_of_lt_succ hPhiDrop) (hRngEq.trans hRng)
+        exact ⟨tS, Nat.le_trans (Nat.le_succ t) htSGe, htS⟩
+      · have hRem0 : remLeft (ex t).run = 0 := (remLeft_eq_zero_iff _).mp hSrv
+        have hRngNext : (ex (t + 1)).rng = Rng.advance (p.val + d) r := by
+          rw [hAdv, hRng, ← advance_add, Nat.add_comm d p.val]
+        by_cases hWrap : p.val + d < 2 ^ 256 - 1
+        · let p' : Fin (2 ^ 256 - 1) := ⟨p.val + d, hWrap⟩
+          have hPhiDrop : rngPhi p' (ex (t + 1)) < phi' + 1 := by
+            dsimp only [rngPhi, p'] at hPhi ⊢
+            rw [hRem0] at hPhi
+            exact Nat.lt_of_lt_of_le (phi_drop_step p.isLt hd1 hWrap hRemLe) hPhi
+          obtain ⟨tS, htSGe, htS⟩ := ih (t + 1) p' (Nat.le_of_lt_succ hPhiDrop) hRngNext
+          exact ⟨tS, Nat.le_trans (Nat.le_succ t) htSGe, htS⟩
+        · let w := p.val + d - (2 ^ 256 - 1)
+          have hw10 : w < 10 := wrap_lt_10 p.isLt hd10 hWrap
+          have hRngWrap : (ex (t + 1)).rng = Rng.advance w r := by
+            rw [hRngNext, wrap_add_eq hWrap, advance_add, xoshiro_period]
+          obtain ⟨tS, htSGe, htS⟩ :=
+            drain_and_greedy_from_small_gen hCount r hr K hCalm ex hStep (t + 1) w hw10 hRngWrap
+          exact ⟨tS, Nat.le_trans (Nat.le_succ t) htSGe, htS⟩
 
 theorem consecutive_greedy_of_calm {count : Word.Count} (hCount : count.word.toNat ≤ 9)
     (r : Rng.Xoshiro256) (hr : r ≠ Rng.Xoshiro256.zero) (K : Nat)
