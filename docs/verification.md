@@ -2364,8 +2364,8 @@ through `acorn-gates` (`lean/AcornTools/Gate.lean`, anchored in
   schema version, package name, host platform (`uname -s` and `uname -m`), LLVM
   backend availability, `lean-toolchain`, package configuration file,
   `lake-manifest.json`, sorted tracked `.lean`/`.c`/`.h` source files, and
-  declared direct local workspace `"path"` dependencies (validating every
-  subpackage `lake-manifest.json` header, expected *packagesDir*, and package
+  declared direct local workspace `"path"` dependencies (validating each target
+  and local-dependency `lake-manifest.json` header, expected *packagesDir*, and package
   entry layout through `AcornArtifactCache.validateSubpackageManifestLayout`
   and `AcornArtifactCache.validateTargetLocalPathDep` for expected relative
   paths and non-self-dependency, while refusing ambient
