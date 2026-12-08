@@ -288,7 +288,7 @@ theorem RankedFeatures.position_complete (ranked : RankedFeatures dimension)
   · rename_i outside
     exact absurd inside outside
 
-@[expose] def RankedFeatures.activeCosted (ranked : RankedFeatures dimension)
+def RankedFeatures.activeCosted (ranked : RankedFeatures dimension)
     (features : SwiftTd.ActiveSet dimension) :
     Costed (SwiftTd.ActiveSet (rankDimension dimension)) := do
   let found ← Costed.attach (Costed.filterMap
@@ -304,7 +304,7 @@ theorem RankedFeatures.position_complete (ranked : RankedFeatures dimension)
     rw [same, ranked.position_slot second right foundRight] at held
     exact (Option.some.inj held).symm⟩
 
-@[expose] def RankedFeatures.active (ranked : RankedFeatures dimension)
+def RankedFeatures.active (ranked : RankedFeatures dimension)
     (features : SwiftTd.ActiveSet dimension) : SwiftTd.ActiveSet (rankDimension dimension) :=
   (ranked.activeCosted features).val
 
@@ -313,6 +313,16 @@ theorem RankedFeatures.active_def (ranked : RankedFeatures dimension)
     (ranked.active features).indices = features.indices.filterMap ranked.position := by
   simp only [RankedFeatures.active, RankedFeatures.activeCosted, Costed.bind_val, Costed.pure_val,
     Costed.attach_val, Costed.filterMap_val, Costed.op_val]
+
+theorem RankedFeatures.activeCosted_within (κ : Costs) (ranked : RankedFeatures dimension)
+    (features : SwiftTd.ActiveSet dimension) :
+    (ranked.activeCosted features).Within κ
+      (Library.filterMap.work (κ .visit) features.indices.length (κ .position)) := by
+  unfold RankedFeatures.activeCosted
+  exact (Costed.bind_within_all
+    (Costed.attach_within
+      (Costed.filterMap_within fun _ _ => Costed.op_within _ _ κ))
+    fun _ => Costed.pure_within _ κ).mono (Nat.le_of_eq (Nat.add_zero _))
 
 theorem RankedFeatures.active_complete (ranked : RankedFeatures dimension)
     (features : SwiftTd.ActiveSet dimension) (position : RankIdx dimension)
@@ -345,7 +355,7 @@ theorem RankedFeatures.active_length (ranked : RankedFeatures dimension)
 theorem RankedFeatures.bias_vacant (ranked : RankedFeatures dimension) :
     ranked.slots[(RankedFeatures.bias dimension).val] = none := ranked.reserved
 
-@[expose] def RankedFeatures.inputCosted (ranked : RankedFeatures dimension)
+def RankedFeatures.inputCosted (ranked : RankedFeatures dimension)
     (features : SwiftTd.ActiveSet dimension) :
     Costed (SwiftTd.ActiveSet (rankDimension dimension)) :=
   let ranks := rankDimension dimension
@@ -354,7 +364,7 @@ theorem RankedFeatures.bias_vacant (ranked : RankedFeatures dimension) :
     let bias ← Costed.op .rankWidth (RankedFeatures.bias dimension)
     insertCosted (dimension := ranks) active bias
 
-@[expose] def RankedFeatures.input (ranked : RankedFeatures dimension)
+def RankedFeatures.input (ranked : RankedFeatures dimension)
     (features : SwiftTd.ActiveSet dimension) : SwiftTd.ActiveSet (rankDimension dimension) :=
   (ranked.inputCosted features).val
 
@@ -362,6 +372,31 @@ theorem RankedFeatures.inputCosted_val (ranked : RankedFeatures dimension)
     (features : SwiftTd.ActiveSet dimension) :
     (ranked.inputCosted features).val = ranked.input features := by
   rfl
+
+theorem RankedFeatures.inputCosted_within (κ : Costs) (ranked : RankedFeatures dimension)
+    (features : SwiftTd.ActiveSet dimension) :
+    (ranked.inputCosted features).Within κ
+      (Library.filterMap.work (κ .visit) features.indices.length (κ .position) +
+        (κ .rankWidth + (κ .rankWidth + (κ .insert +
+          (Library.contains.control (κ .visit + κ .compare) features.indices.length +
+            Library.append.control (κ .visit) features.indices.length))))) := by
+  have tested := Library.contains.control_mono (visit := κ .visit + κ .compare)
+    (ranked.active_length features)
+  have appended := Library.append.control_mono (visit := κ .visit)
+    (ranked.active_length features)
+  have inserted : (insertCosted (ranked.activeCosted features).val
+      (Costed.op Site.rankWidth (RankedFeatures.bias dimension)).val).Within κ
+      (κ .insert +
+        (Library.contains.control (κ .visit + κ .compare)
+          (ranked.active features).indices.length +
+        Library.append.control (κ .visit) (ranked.active features).indices.length)) := by
+    rw [Costed.op_val]
+    exact insertCosted_within κ (ranked.active features) (RankedFeatures.bias dimension)
+  unfold RankedFeatures.inputCosted
+  refine Costed.Within.mono (Costed.charge_within
+    (Costed.bind_within (ranked.activeCosted_within κ features)
+      (Costed.bind_within (Costed.op_within _ _ κ) inserted))) ?_
+  omega
 
 theorem RankedFeatures.input_def (ranked : RankedFeatures dimension)
     (features : SwiftTd.ActiveSet dimension) :
@@ -395,7 +430,7 @@ abbrev Expectation := Bounded32 expectationRange
 
 @[expose] def Expectation.present : Expectation := Bounded32.project expectationRange Binary32.one
 
-@[expose] def RankedFeatures.indicatorCosted (ranked : RankedFeatures dimension)
+def RankedFeatures.indicatorCosted (ranked : RankedFeatures dimension)
     (features : SwiftTd.ActiveSet dimension) :
     Costed (Vector Expectation (rankDimension dimension).capacity) := do
   let absent ← Costed.charge .rankWidth
@@ -414,6 +449,24 @@ theorem RankedFeatures.indicatorCosted_val (ranked : RankedFeatures dimension)
     (ranked.indicatorCosted features).val = ranked.indicator features := by
   rfl
 
+theorem RankedFeatures.indicatorCosted_within (κ : Costs) (ranked : RankedFeatures dimension)
+    (features : SwiftTd.ActiveSet dimension) :
+    (ranked.indicatorCosted features).Within κ
+      (Library.filterMap.work (κ .visit) features.indices.length (κ .position) +
+        (κ .rankWidth + Library.replicate.control (κ .visit)
+          (rankDimension dimension).capacity) +
+        Library.foldl.work (κ .visit) features.indices.length (κ .write)) := by
+  have scaled : Library.foldl.work (κ .visit) (ranked.active features).indices.length
+        (κ .write) ≤ Library.foldl.work (κ .visit) features.indices.length (κ .write) :=
+    Library.foldl.work_mono (ranked.active_length features) (Nat.le_refl _)
+  unfold RankedFeatures.indicatorCosted
+  refine Costed.Within.mono (Costed.bind_within
+    (Costed.charge_within (Costed.replicate_within _ _ κ))
+    (Costed.bind_within (ranked.activeCosted_within κ features)
+      (Costed.foldl_within (items := (ranked.active features).indices) (bound := κ .write)
+        fun _ _ _ => Costed.op_within _ _ κ))) ?_
+  omega
+
 theorem RankedFeatures.indicator_def (ranked : RankedFeatures dimension)
     (features : SwiftTd.ActiveSet dimension) :
     ranked.indicator features = (ranked.active features).indices.foldl
@@ -423,19 +476,29 @@ theorem RankedFeatures.indicator_def (ranked : RankedFeatures dimension)
     Costed.charge_val, Costed.replicate_val, Costed.foldl_val, Costed.op_val,
     RankedFeatures.active]
 
-@[expose] def RankedFeatures.occupiedCosted (ranked : RankedFeatures dimension) :
+def RankedFeatures.occupiedCosted (ranked : RankedFeatures dimension) :
     Costed (List (RankIdx dimension × FeatIdx dimension)) := do
   let positions ← Costed.charge .rankWidth (Costed.finRange (rankDimension dimension).capacity)
   Costed.filterMap (fun position => Costed.op .read
     ((ranked.slots[position.val]).map fun feature => (position, feature))) positions
 
-@[expose] def RankedFeatures.occupied (ranked : RankedFeatures dimension) :
+def RankedFeatures.occupied (ranked : RankedFeatures dimension) :
     List (RankIdx dimension × FeatIdx dimension) :=
   ranked.occupiedCosted.val
 
 theorem RankedFeatures.occupiedCosted_val (ranked : RankedFeatures dimension) :
     ranked.occupiedCosted.val = ranked.occupied := by
   rfl
+
+theorem RankedFeatures.occupiedCosted_within (κ : Costs) (ranked : RankedFeatures dimension) :
+    ranked.occupiedCosted.Within κ
+      (κ .rankWidth + Library.finRange.control (κ .visit) (rankDimension dimension).capacity +
+        Library.filterMap.work (κ .visit) (rankDimension dimension).capacity (κ .read)) := by
+  unfold RankedFeatures.occupiedCosted
+  refine Costed.bind_within
+    (Costed.charge_within (Costed.finRange_within _ κ)) ?_
+  refine (Costed.filterMap_within fun _ _ => Costed.op_within _ _ κ).mono ?_
+  simp [Costed.charge_val, Costed.finRange_val]
 
 theorem RankedFeatures.occupied_def (ranked : RankedFeatures dimension) :
     ranked.occupied = (List.finRange (rankDimension dimension).capacity).filterMap

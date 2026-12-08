@@ -98,7 +98,7 @@ theorem Assignment.feature_neutral (dimension : Dimension) {config : Config} :
     Assignment.feature dimension (.neutral : Assignment config) = none := by
   rfl
 
-@[expose] def Assignment.potentialCosted {dimension : Dimension} {config : Config}
+def Assignment.potentialCosted {dimension : Dimension} {config : Config}
     (assignment : Assignment config) (active : SwiftTd.ActiveSet dimension) : Costed Bool :=
   Costed.charge .assignmentPotential
     (match assignment.feature dimension with
@@ -113,6 +113,17 @@ theorem Assignment.potentialCosted_val {dimension : Dimension} {config : Config}
     (assignment : Assignment config) (active : SwiftTd.ActiveSet dimension) :
     (assignment.potentialCosted active).val = assignment.potential active := by
   rfl
+
+theorem Assignment.potentialCosted_within (κ : Costs) {dimension : Dimension} {config : Config}
+    (assignment : Assignment config) (active : SwiftTd.ActiveSet dimension) :
+    (assignment.potentialCosted active).Within κ
+      (κ .assignmentPotential +
+        Library.contains.control (κ .visit + κ .compare) active.indices.length) := by
+  unfold Assignment.potentialCosted
+  refine Costed.charge_within ?_
+  split
+  · exact (Costed.pure_within _ κ).mono (Nat.zero_le _)
+  · exact Costed.mem_within _ _ _ κ
 
 theorem Assignment.potential_def {dimension : Dimension} {config : Config}
     (assignment : Assignment config) (active : SwiftTd.ActiveSet dimension) :

@@ -2672,8 +2672,7 @@ private theorem foreignFree_start_meta_action :
     have hpred : ∀ {cfg : Acorn.Config} (learner : Managed cfg narrow),
         learner.state.linearPrediction (.empty narrow) = .zero := by
       intro cfg learner
-      simp [NumericState.linearPrediction, NumericState.linearPredictionCosted,
-        SwiftTd.ActiveSet.empty, Binary32.sumMapCosted, Costed.foldl_val]
+      simp [NumericState.linearPrediction_eq_sumFrom, SwiftTd.ActiveSet.empty, Binary32.sumFrom_def]
     simp only [hpred, TemporalControl.metaRate_def, TemporalControl.primitiveRate_def, foreignFree,
       TemporalControl.withSkill, TemporalControl.initial, Ensemble.initial_def,
       Controller.initial_def]

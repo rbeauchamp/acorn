@@ -528,12 +528,11 @@ theorem ranked_nominal_bound (value : ValueFunction criterion dimension)
     obtain ⟨chosen, same⟩ := (best_spec
       (⟨value.rankedValues ranked expected, value.epsilon⟩ : PolicySnapshot metaCount)
       fun action => (each action).1).1
-    change (PolicySnapshot.best (⟨value.rankedValues ranked expected, value.epsilon⟩ :
-      PolicySnapshot metaCount)).Finite ∧ |numerical32 (PolicySnapshot.best
-        (⟨value.rankedValues ranked expected, value.epsilon⟩ : PolicySnapshot metaCount))| ≤ _
+    rw [ValueFunction.rankedNominal, comparisonValue_def]
     rw [same]
     exact each chosen
   | differential =>
+    rw [ValueFunction.rankedNominal, comparisonValue_def]
     exact expected_bound
       (⟨value.rankedValues ranked expected, value.epsilon⟩ : PolicySnapshot metaCount) _ each
 
@@ -570,8 +569,11 @@ theorem deviation_bound (transition : Transition dimension criterion)
     (features : SwiftTd.ActiveSet dimension) (action : Action metaCount.word.toNat) :
     (deviationWord transition features action).Finite ∧
       |numerical32 (deviationWord transition features action)| ≤
-        predictionRadius (transition.ranked.input features).indices.length :=
-  prediction_bound (transition.deviations.get action).state (transition.ranked.input features)
+        predictionRadius (transition.ranked.input features).indices.length := by
+  have h := prediction_bound (transition.deviations.get action).state
+    (transition.ranked.input features)
+  rw [NumericState.predict_def] at h
+  exact h
 
 def exactOutcomeValue (transition : Transition dimension criterion)
     (value : ValueFunction criterion dimension) (features : SwiftTd.ActiveSet dimension)
@@ -1154,8 +1156,7 @@ theorem discounted_backup_close
       age).continuation = _
     rw [Model.predict_def]
     dsimp only
-    rw [Transition.lookahead_def, Criterion.modelContinuation_discounted]
-    rfl
+    rw [Transition.lookahead_def, Criterion.modelContinuation_discounted, comparisonValue_def]
   have target : numerical32 (prediction.target gain) = clamp (numerical32
       (prediction.reward.value.add (Prediction.project .g99 (PolicySnapshot.best
         (⟨transition.outcomeValues value features
@@ -1208,9 +1209,7 @@ theorem discounted_backup_rounding
       (transition.ranked.occupied.length : ℚ) * termRadius + 1 / 65536 + 1 / 2048 +
         1 / 131072 := by
   have sharedBound := prediction_bound continuation.state (modelInput .discounted features age)
-  change (continuation.state.linearPrediction (modelInput .discounted features age)).Finite ∧
-    |numerical32 (continuation.state.linearPrediction (modelInput .discounted features age))| ≤
-      predictionRadius (modelInput .discounted features age).indices.length at sharedBound
+  rw [NumericState.predict_def] at sharedBound
   exact discounted_backup_close reward continuation transition value features age gain _
     fun action => outcome_value_clamped transition value features
       (continuation.state.linearPrediction (modelInput .discounted features age)) action narrow
@@ -1362,7 +1361,7 @@ theorem outcome_mean_rounding (transition : Transition dimension .differential)
     fun action => ⟨(each action).1, (each action).2.1⟩
   have size := expected_bound snap (8000 * (2 : ℚ) ^ k)
     fun action => ⟨(each action).1, (each action).2.2⟩
-  rw [Transition.lookahead_def]
+  rw [Transition.lookahead_def, comparisonValue_def]
   change snap.expected.Finite ∧ _
   unfold exactOutcomeMean
   refine ⟨sandwich.1, q_lower_chain close sandwich.2.1, q_upper_chain close sandwich.2.2, size.2⟩
@@ -1394,9 +1393,7 @@ theorem differential_backup_rounding
   intro prediction
   have scale : (1 : ℚ) ≤ (2 : ℚ) ^ k := one_le_pow₀ (one_le_two (α := ℚ))
   have sharedBound := prediction_bound c.state (modelInput .differential features age)
-  change (c.state.linearPrediction (modelInput .differential features age)).Finite ∧
-    |numerical32 (c.state.linearPrediction (modelInput .differential features age))| ≤
-      predictionRadius (modelInput .differential features age).indices.length at sharedBound
+  rw [NumericState.predict_def] at sharedBound
   have outcome := outcome_mean_rounding transition value features
     (c.state.linearPrediction (modelInput .differential features age)) k small narrow
     sharedBound.1 (le_trans sharedBound.2 (radius_cap _)) size
@@ -1502,9 +1499,7 @@ theorem differential_backup_relative
           ((transition.ranked.occupied.length : ℚ) * termRadius + 1 / 32768 +
             (3 / 4096 + meanRadius) * max 1 (magnitude / 3500)) := by
   have sharedBound := prediction_bound c.state (modelInput .differential features age)
-  change (c.state.linearPrediction (modelInput .differential features age)).Finite ∧
-    |numerical32 (c.state.linearPrediction (modelInput .differential features age))| ≤
-      predictionRadius (modelInput .differential features age).indices.length at sharedBound
+  rw [NumericState.predict_def] at sharedBound
   have allowance := allowance_small transition.ranked narrow
   have hSlack1 : (transition.ranked.occupied.length : ℚ) * termRadius + 1 / 65536 ≤ 1 :=
     (add_le_add allowance.2 le_rfl).trans
@@ -1559,15 +1554,13 @@ theorem differential_continuation_bound
       outcomeRadius transition features (modelInput .differential features age).indices.length := by
   intro prediction
   have shared := prediction_bound c.state (modelInput .differential features age)
-  change (c.state.linearPrediction (modelInput .differential features age)).Finite ∧
-    |numerical32 (c.state.linearPrediction (modelInput .differential features age))| ≤
-      predictionRadius (modelInput .differential features age).indices.length at shared
+  rw [NumericState.predict_def] at shared
   change ((Model.differential r c d transition).predict value features age).continuation.Finite ∧
     |numerical32 ((Model.differential r c d transition).predict value features age).continuation| ≤
       outcomeRadius transition features (modelInput .differential features age).indices.length
   rw [Model.predict_def]
   dsimp only
-  rw [Transition.lookahead_def]
+  rw [Transition.lookahead_def, comparisonValue_def]
   exact expected_bound
     (⟨transition.outcomeValues value features
       (c.state.linearPrediction (modelInput .differential features age)), value.epsilon⟩ :

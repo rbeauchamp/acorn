@@ -367,13 +367,23 @@ structure TransientState (dimension : Dimension) where
   vDelta : Binary32
   vOld : Binary32
 
-@[expose] def TransientState.zeroCosted (dimension : Dimension) : Costed (TransientState dimension) := do
+def TransientState.zeroCosted (dimension : Dimension) : Costed (TransientState dimension) := do
   let trace ← Costed.replicate dimension.capacity (⟨.zero⟩ : TraceRegister)
   let gradient ← Costed.replicate dimension.capacity (⟨.zero⟩ : MetaRegister)
   Costed.op .zeroTransient
     { z := trace, zDelta := trace, zBar := trace, lastAlpha := trace, deltaWeight := gradient,
       h := gradient, hOld := gradient, hTemp := gradient, p := gradient, eligible := #[],
       vDelta := .zero, vOld := .zero }
+
+theorem TransientState.zeroCosted_within (κ : Costs) (dimension : Dimension) :
+    (TransientState.zeroCosted dimension).Within κ
+      (2 * Library.replicate.control (κ .visit) dimension.capacity + κ .zeroTransient) := by
+  unfold TransientState.zeroCosted
+  have each := fun {β : Type} (value : β) =>
+    Costed.replicate_within dimension.capacity value κ
+  refine (Costed.bind_within_all (each _) fun _ => Costed.bind_within_all (each _)
+    fun _ => Costed.op_within _ _ κ).mono ?_
+  omega
 
 @[expose] def TransientState.zero (dimension : Dimension) : TransientState dimension :=
   (TransientState.zeroCosted dimension).val

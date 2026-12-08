@@ -38,7 +38,7 @@ abbrev NuLogParam := Bounded32 nuLogRange
 
 abbrev ThetaLogParam := Bounded32 thetaLogRange
 
-@[expose] def NuLogParam.project (raw : Binary32) : NuLogParam :=
+def NuLogParam.project (raw : Binary32) : NuLogParam :=
   Bounded32.project nuLogRange raw
 
 @[expose] def NuLogParam.admit (raw : Binary32) : Option NuLogParam :=
@@ -47,7 +47,7 @@ abbrev ThetaLogParam := Bounded32 thetaLogRange
 @[expose] def NuLogParam.default : NuLogParam :=
   ⟨⟨nuLogDefaultBits⟩, by decide⟩
 
-@[expose] def ThetaLogParam.project (raw : Binary32) : ThetaLogParam :=
+def ThetaLogParam.project (raw : Binary32) : ThetaLogParam :=
   Bounded32.project thetaLogRange raw
 
 @[expose] def ThetaLogParam.admit (raw : Binary32) : Option ThetaLogParam :=
@@ -155,12 +155,12 @@ inductive RecurrentActivation where
   | tanh
   deriving DecidableEq, Repr
 
-@[expose] def RecurrentActivation.eval64 (act : RecurrentActivation) (z : Binary64) : Binary64 :=
+def RecurrentActivation.eval64 (act : RecurrentActivation) (z : Binary64) : Binary64 :=
   match act with
   | .relu => if z.less PortableTrig.zero64 then PortableTrig.zero64 else z
   | .tanh => PortableTrig.tanhWide64 z
 
-@[expose] def RecurrentActivation.deriv64 (act : RecurrentActivation) (z : Binary64) : Binary64 :=
+def RecurrentActivation.deriv64 (act : RecurrentActivation) (z : Binary64) : Binary64 :=
   match act with
   | .relu => if PortableTrig.zero64.less z then PortableTrig.one64 else PortableTrig.zero64
   | .tanh =>
@@ -198,7 +198,7 @@ structure Params (units inputDim : Nat) where
   wx1 : Vector (Vector Finite32 inputDim) units
   wx2 : Vector (Vector Finite32 inputDim) units
 
-@[expose] def Params.zero (units inputDim : Nat) : Params units inputDim where
+def Params.zero (units inputDim : Nat) : Params units inputDim where
   nuLog := Vector.replicate units NuLogParam.default
   thetaLog := Vector.replicate units ThetaLogParam.default
   wx1 := Vector.replicate units (Vector.replicate inputDim Finite32.zero)
@@ -214,7 +214,7 @@ structure LinearState (units inputDim : Nat) where
   dWxDiag : Vector (Vector Finite32 inputDim) units
   dWxCross : Vector (Vector Finite32 inputDim) units
 
-@[expose] def LinearState.zero (units inputDim : Nat) : LinearState units inputDim where
+def LinearState.zero (units inputDim : Nat) : LinearState units inputDim where
   h1 := Vector.replicate units Finite32.zero
   h2 := Vector.replicate units Finite32.zero
   dNu1 := Vector.replicate units Finite32.zero
@@ -223,6 +223,12 @@ structure LinearState (units inputDim : Nat) where
   dTheta2 := Vector.replicate units Finite32.zero
   dWxDiag := Vector.replicate units (Vector.replicate inputDim Finite32.zero)
   dWxCross := Vector.replicate units (Vector.replicate inputDim Finite32.zero)
+
+theorem LinearState.zero_h1 (units inputDim : Nat) :
+    (LinearState.zero units inputDim).h1 = Vector.replicate units Finite32.zero := by rfl
+
+theorem LinearState.zero_h2 (units inputDim : Nat) :
+    (LinearState.zero units inputDim).h2 = Vector.replicate units Finite32.zero := by rfl
 
 structure NonLinearState (units inputDim : Nat) where
   h1 : Vector Finite32 units
@@ -236,7 +242,7 @@ structure NonLinearState (units inputDim : Nat) where
   dWx12 : Vector (Vector Finite32 inputDim) units
   dWx22 : Vector (Vector Finite32 inputDim) units
 
-@[expose] def NonLinearState.zero (units inputDim : Nat) : NonLinearState units inputDim where
+def NonLinearState.zero (units inputDim : Nat) : NonLinearState units inputDim where
   h1 := Vector.replicate units Finite32.zero
   h2 := Vector.replicate units Finite32.zero
   dNu1 := Vector.replicate units Finite32.zero
@@ -273,7 +279,7 @@ structure SpatialTemporalBoundary (inputDim : Nat) where
   stopGradientEnforced : stopGradientOnPrevState = true
   instantaneousOnly : temporalCreditToInput = false
 
-@[expose] def SpatialTemporalBoundary.mkInstantaneous {inputDim : Nat}
+def SpatialTemporalBoundary.mkInstantaneous {inputDim : Nat}
     (dx : Vector Binary32 inputDim) : SpatialTemporalBoundary inputDim where
   dxInstantaneous := dx
   stopGradientOnPrevState := true
@@ -351,31 +357,31 @@ theorem dotProduct64Costed_within {inputDim : Nat} (row : Vector Finite32 inputD
 @[expose] def linearPre2 (dyn : UnitDynamics) (h1Prev h2Prev u2 : Binary64) : Binary64 :=
   ((dyn.g.mul h2Prev).add (dyn.phi.mul h1Prev)).add (dyn.gamma.mul u2)
 
-@[expose] def linearDNu1Next (dyn : UnitDynamics) (h1Prev h2Prev e1Prev e2Prev u1 : Binary64) :
+def linearDNu1Next (dyn : UnitDynamics) (h1Prev h2Prev e1Prev e2Prev u1 : Binary64) :
     Binary64 :=
   ((((dyn.dgDNuLog.mul h1Prev).add (dyn.g.mul e1Prev)).sub (dyn.dphiDNuLog.mul h2Prev)).sub
     (dyn.phi.mul e2Prev)).add (dyn.dgammaDNuLog.mul u1)
 
-@[expose] def linearDNu2Next (dyn : UnitDynamics) (h1Prev h2Prev e1Prev e2Prev u2 : Binary64) :
+def linearDNu2Next (dyn : UnitDynamics) (h1Prev h2Prev e1Prev e2Prev u2 : Binary64) :
     Binary64 :=
   ((((dyn.dgDNuLog.mul h2Prev).add (dyn.g.mul e2Prev)).add (dyn.dphiDNuLog.mul h1Prev)).add
     (dyn.phi.mul e1Prev)).add (dyn.dgammaDNuLog.mul u2)
 
-@[expose] def linearDTheta1Next (dyn : UnitDynamics) (h1Prev h2Prev e1Prev e2Prev : Binary64) :
+def linearDTheta1Next (dyn : UnitDynamics) (h1Prev h2Prev e1Prev e2Prev : Binary64) :
     Binary64 :=
   (((dyn.dgDThetaLog.mul h1Prev).add (dyn.g.mul e1Prev)).sub (dyn.dphiDThetaLog.mul h2Prev)).sub
     (dyn.phi.mul e2Prev)
 
-@[expose] def linearDTheta2Next (dyn : UnitDynamics) (h1Prev h2Prev e1Prev e2Prev : Binary64) :
+def linearDTheta2Next (dyn : UnitDynamics) (h1Prev h2Prev e1Prev e2Prev : Binary64) :
     Binary64 :=
   (((dyn.dgDThetaLog.mul h2Prev).add (dyn.g.mul e2Prev)).add (dyn.dphiDThetaLog.mul h1Prev)).add
     (dyn.phi.mul e1Prev)
 
-@[expose] def linearDWxDiagNext (dyn : UnitDynamics) (diagPrev crossPrev xj : Binary64) :
+def linearDWxDiagNext (dyn : UnitDynamics) (diagPrev crossPrev xj : Binary64) :
     Binary64 :=
   ((dyn.g.mul diagPrev).sub (dyn.phi.mul crossPrev)).add (dyn.gamma.mul xj)
 
-@[expose] def linearDWxCrossNext (dyn : UnitDynamics) (diagPrev crossPrev : Binary64) :
+def linearDWxCrossNext (dyn : UnitDynamics) (diagPrev crossPrev : Binary64) :
     Binary64 :=
   (dyn.g.mul crossPrev).add (dyn.phi.mul diagPrev)
 
@@ -505,7 +511,7 @@ theorem linearUnitStepCosted_within {units inputDim : Nat} (act : PostActivation
       dWxCross := dWxCross
     })
 
-@[expose] def linearStep {units inputDim : Nat} (act : PostActivation)
+def linearStep {units inputDim : Nat} (act : PostActivation)
     (params : Params units inputDim) (state : LinearState units inputDim)
     (x : Vector Binary32 inputDim) :
     LinearStepOutput units × LinearState units inputDim :=
@@ -568,7 +574,7 @@ structure NonLinearUnitResult (inputDim : Nat) where
   dWx12 : Vector Finite32 inputDim
   dWx22 : Vector Finite32 inputDim
 
-@[expose] def nonLinearUnitStepCosted {units inputDim : Nat} (act : RecurrentActivation)
+def nonLinearUnitStepCosted {units inputDim : Nat} (act : RecurrentActivation)
     (params : Params units inputDim) (state : NonLinearState units inputDim)
     (x : Vector Binary32 inputDim) (i : Fin units) :
     CostedWith RtuSite (NonLinearUnitResult inputDim) := do
@@ -647,7 +653,7 @@ structure NonLinearUnitResult (inputDim : Nat) where
     dWx22 := dWx22Row
   }
 
-@[expose] def nonLinearUnitWork (κ : CostsOf RtuSite) (inputDim : Nat) : Nat :=
+def nonLinearUnitWork (κ : CostsOf RtuSite) (inputDim : Nat) : Nat :=
   κ .dynamics + dotProductWork κ inputDim + dotProductWork κ inputDim +
     κ .stateUpdate + κ .traceScalar +
     4 * Library.ofFn.work (κ .visit) inputDim (κ .traceInput)
@@ -676,7 +682,7 @@ theorem nonLinearUnitStepCosted_within {units inputDim : Nat} (act : RecurrentAc
     (CostedWith.ofFn_within (fun _ => CostedWith.op_within .traceInput _ κ)) fun _ => ?_
   exact CostedWith.pure_within _ κ
 
-@[expose] def nonLinearStepCosted {units inputDim : Nat} (act : RecurrentActivation)
+def nonLinearStepCosted {units inputDim : Nat} (act : RecurrentActivation)
     (params : Params units inputDim) (state : NonLinearState units inputDim)
     (x : Vector Binary32 inputDim) :
     CostedWith RtuSite (NonLinearStepOutput units × NonLinearState units inputDim) := do
@@ -708,13 +714,13 @@ theorem nonLinearUnitStepCosted_within {units inputDim : Nat} (act : RecurrentAc
       dWx22 := dWx22
     })
 
-@[expose] def nonLinearStep {units inputDim : Nat} (act : RecurrentActivation)
+def nonLinearStep {units inputDim : Nat} (act : RecurrentActivation)
     (params : Params units inputDim) (state : NonLinearState units inputDim)
     (x : Vector Binary32 inputDim) :
     NonLinearStepOutput units × NonLinearState units inputDim :=
   (nonLinearStepCosted act params state x).val
 
-@[expose] def nonLinearStepWork (κ : CostsOf RtuSite) (units inputDim : Nat) : Nat :=
+def nonLinearStepWork (κ : CostsOf RtuSite) (units inputDim : Nat) : Nat :=
   Library.ofFn.work (κ .visit) units (nonLinearUnitWork κ inputDim) +
     12 * Library.vectorMap.work (κ .visit) units (κ .read)
 
@@ -759,7 +765,7 @@ theorem nonLinearStepWork_unit_bound (units inputDim : Nat) :
   rw [hmul]
   omega
 
-@[expose] def spatialInputGradCosted {units inputDim : Nat}
+def spatialInputGradCosted {units inputDim : Nat}
     (params : Params units inputDim) (gammas delta1 delta2 : Vector Binary64 units) :
     CostedWith RtuSite (SpatialTemporalBoundary inputDim) := do
   let unitIdxs ← CostedWith.finRange units
@@ -1037,13 +1043,13 @@ theorem safeSubStep32_finite (current grad stepSize : Binary32) (h : current.Fin
 @[expose] def binary32Format : Checkpoint.Format Binary32 :=
   Checkpoint.binary32Codec.format
 
-@[expose] def binary32Format_boundedExact : binary32Format.BoundedExact :=
+def binary32Format_boundedExact : binary32Format.BoundedExact :=
   Checkpoint.Format.ofCodecBounded Checkpoint.binary32Codec_boundedCanonical
 
 @[expose] def finite32Format : Checkpoint.Format Finite32 :=
   binary32Format.filterMap Finite32.admit Finite32.value
 
-@[expose] def finite32Format_boundedExact : finite32Format.BoundedExact :=
+def finite32Format_boundedExact : finite32Format.BoundedExact :=
   Checkpoint.Format.filterMap_boundedExact binary32Format_boundedExact
     Finite32.admit_self
     (fun raw stored h => (Finite32.admit_exact raw stored h).1)
@@ -1055,7 +1061,7 @@ theorem finite32Format_maxBytes : finite32Format_boundedExact.bounds.maxBytes = 
 @[expose] def nuLogParamFormat : Checkpoint.Format NuLogParam :=
   binary32Format.filterMap NuLogParam.admit Bounded32.value
 
-@[expose] def nuLogParamFormat_boundedExact : nuLogParamFormat.BoundedExact :=
+def nuLogParamFormat_boundedExact : nuLogParamFormat.BoundedExact :=
   Checkpoint.Format.filterMapRange32_boundedExact binary32Format_boundedExact
     nuLogRange.lower.bits nuLogRange.upper.bits
     Bounded32.admit_self
@@ -1064,7 +1070,7 @@ theorem finite32Format_maxBytes : finite32Format_boundedExact.bounds.maxBytes = 
 @[expose] def thetaLogParamFormat : Checkpoint.Format ThetaLogParam :=
   binary32Format.filterMap ThetaLogParam.admit Bounded32.value
 
-@[expose] def thetaLogParamFormat_boundedExact : thetaLogParamFormat.BoundedExact :=
+def thetaLogParamFormat_boundedExact : thetaLogParamFormat.BoundedExact :=
   Checkpoint.Format.filterMapRange32_boundedExact binary32Format_boundedExact
     thetaLogRange.lower.bits thetaLogRange.upper.bits
     Bounded32.admit_self
@@ -1074,7 +1080,7 @@ theorem finite32Format_maxBytes : finite32Format_boundedExact.bounds.maxBytes = 
     Checkpoint.Format (Vector (Vector Finite32 inputDim) units) :=
   (finite32Format.vector inputDim).vector units
 
-@[expose] def finiteMatrixFormat_boundedExact (units inputDim : Nat) :
+def finiteMatrixFormat_boundedExact (units inputDim : Nat) :
     (finiteMatrixFormat units inputDim).BoundedExact :=
   Checkpoint.Format.vector_boundedExact
     (Checkpoint.Format.vector_boundedExact finite32Format_boundedExact inputDim) units
@@ -1085,7 +1091,7 @@ theorem finite32Format_maxBytes : finite32Format_boundedExact.bounds.maxBytes = 
     (fun ((nuLog, thetaLog), (wx1, wx2)) => ⟨nuLog, thetaLog, wx1, wx2⟩)
     (fun p => ((p.nuLog, p.thetaLog), (p.wx1, p.wx2)))
 
-@[expose] def paramsFormat_boundedExact (units inputDim : Nat) :
+def paramsFormat_boundedExact (units inputDim : Nat) :
     (paramsFormat units inputDim).BoundedExact :=
   Checkpoint.Format.map_boundedExact
     (Checkpoint.Format.pair_boundedExact
@@ -1109,7 +1115,7 @@ theorem finite32Format_maxBytes : finite32Format_boundedExact.bounds.maxBytes = 
       ⟨h1, h2, dNu1, dNu2, dTheta1, dTheta2, dWxDiag, dWxCross⟩)
     (fun s => (((s.h1, s.h2), (s.dNu1, s.dNu2)), ((s.dTheta1, s.dTheta2), (s.dWxDiag, s.dWxCross))))
 
-@[expose] def linearStateFormat_boundedExact (units inputDim : Nat) :
+def linearStateFormat_boundedExact (units inputDim : Nat) :
     (linearStateFormat units inputDim).BoundedExact :=
   let vBe := Checkpoint.Format.vector_boundedExact finite32Format_boundedExact units
   let mBe := finiteMatrixFormat_boundedExact units inputDim
@@ -1138,7 +1144,7 @@ theorem finite32Format_maxBytes : finite32Format_boundedExact.bounds.maxBytes = 
       ((((s.h1, s.h2), (s.dNu1, s.dNu2)), (s.dTheta1, s.dTheta2)),
         ((s.dWx11, s.dWx21), (s.dWx12, s.dWx22))))
 
-@[expose] def nonLinearStateFormat_boundedExact (units inputDim : Nat) :
+def nonLinearStateFormat_boundedExact (units inputDim : Nat) :
     (nonLinearStateFormat units inputDim).BoundedExact :=
   let vBe := Checkpoint.Format.vector_boundedExact finite32Format_boundedExact units
   let mBe := finiteMatrixFormat_boundedExact units inputDim
@@ -1170,7 +1176,7 @@ theorem finite32Format_maxBytes : finite32Format_boundedExact.bounds.maxBytes = 
     Checkpoint.Format (Params units inputDim × NonLinearState units inputDim) :=
   (paramsFormat units inputDim).pair (nonLinearStateFormat units inputDim)
 
-@[expose] def nonLinearCheckpointFormat_boundedExact (units inputDim : Nat) :
+def nonLinearCheckpointFormat_boundedExact (units inputDim : Nat) :
     (nonLinearCheckpointFormat units inputDim).BoundedExact :=
   Checkpoint.Format.pair_boundedExact
     ((paramsFormat_boundedExact units inputDim).named 1)
@@ -1204,7 +1210,7 @@ theorem linearCheckpointFormat_maxBytes (units inputDim : Nat) :
 
 @[expose] def linearCheckpointVersion : UInt32 := 1
 
-@[expose] def finite32Layout : Checkpoint.WireLayout → Prop :=
+def finite32Layout : Checkpoint.WireLayout → Prop :=
   Checkpoint.WireLayout.exact (.refine 0x46494e4954453332 .binary32)
 
 theorem finite32Format_layout_eq : finite32Format_boundedExact.layout = finite32Layout := by
@@ -1212,7 +1218,7 @@ theorem finite32Format_layout_eq : finite32Format_boundedExact.layout = finite32
     Checkpoint.Format.filterMap_boundedExact, Checkpoint.Format.ofCodecBounded,
     Checkpoint.binary32Codec_boundedCanonical, Checkpoint.WireLayout.map1_exact]
 
-@[expose] def paramsLayout : Checkpoint.WireLayout → Prop :=
+def paramsLayout : Checkpoint.WireLayout → Prop :=
   let nu := Checkpoint.WireLayout.exact (.range32 nuLogRange.lower.bits nuLogRange.upper.bits .binary32)
   let th := Checkpoint.WireLayout.exact (.range32 thetaLogRange.lower.bits thetaLogRange.upper.bits .binary32)
   let mat := Checkpoint.WireLayout.map1 .vector (Checkpoint.WireLayout.map1 .vector finite32Layout)
@@ -1225,7 +1231,7 @@ theorem finite32Format_layout_eq : finite32Format_boundedExact.layout = finite32
         (Checkpoint.WireLayout.map1 (.field 3) mat)
         (Checkpoint.WireLayout.map1 (.field 4) mat)))
 
-@[expose] def linearStateLayout : Checkpoint.WireLayout → Prop :=
+def linearStateLayout : Checkpoint.WireLayout → Prop :=
   let vec := Checkpoint.WireLayout.map1 .vector finite32Layout
   let mat := Checkpoint.WireLayout.map1 .vector vec
   Checkpoint.WireLayout.map1 (.iso 0x445254554c535431)
@@ -1245,7 +1251,7 @@ theorem finite32Format_layout_eq : finite32Format_boundedExact.layout = finite32
           (Checkpoint.WireLayout.map1 (.field 7) mat)
           (Checkpoint.WireLayout.map1 (.field 8) mat))))
 
-@[expose] def linearCheckpointLayout : Checkpoint.WireLayout → Prop :=
+def linearCheckpointLayout : Checkpoint.WireLayout → Prop :=
   Checkpoint.WireLayout.map2 .pair
     (Checkpoint.WireLayout.map1 (.field 1) paramsLayout)
     (Checkpoint.WireLayout.map1 (.field 2) linearStateLayout)
@@ -1333,7 +1339,7 @@ theorem linearCheckpointLayout_specHash :
   maxPayloadBytes := linearCheckpointMaxBytes units inputDim
   maxPayloadFits := fits
 
-@[expose] def linearEnvelopeFormat (units inputDim : Nat)
+def linearEnvelopeFormat (units inputDim : Nat)
     (fits : linearCheckpointMaxBytes units inputDim < 2 ^ 32) :
     Checkpoint.Format (Params units inputDim × LinearState units inputDim) :=
   Checkpoint.taggedFormat (linearEnvelopeSpec units inputDim fits)
@@ -1376,7 +1382,7 @@ theorem nonLinearCheckpointFormat_maxBytes (units inputDim : Nat) :
 
 @[expose] def nonLinearCheckpointVersion : UInt32 := 1
 
-@[expose] def nonLinearStateLayout : Checkpoint.WireLayout → Prop :=
+def nonLinearStateLayout : Checkpoint.WireLayout → Prop :=
   let vec := Checkpoint.WireLayout.map1 .vector finite32Layout
   let mat := Checkpoint.WireLayout.map1 .vector vec
   Checkpoint.WireLayout.map1 (.iso 0x445254554e535431)
@@ -1400,7 +1406,7 @@ theorem nonLinearCheckpointFormat_maxBytes (units inputDim : Nat) :
           (Checkpoint.WireLayout.map1 (.field 9) mat)
           (Checkpoint.WireLayout.map1 (.field 10) mat))))
 
-@[expose] def nonLinearCheckpointLayout : Checkpoint.WireLayout → Prop :=
+def nonLinearCheckpointLayout : Checkpoint.WireLayout → Prop :=
   Checkpoint.WireLayout.map2 .pair
     (Checkpoint.WireLayout.map1 (.field 1) paramsLayout)
     (Checkpoint.WireLayout.map1 (.field 2) nonLinearStateLayout)
@@ -1462,7 +1468,7 @@ theorem nonLinearCheckpointLayout_specHash :
   maxPayloadBytes := nonLinearCheckpointMaxBytes units inputDim
   maxPayloadFits := fits
 
-@[expose] def nonLinearEnvelopeFormat (units inputDim : Nat)
+def nonLinearEnvelopeFormat (units inputDim : Nat)
     (fits : nonLinearCheckpointMaxBytes units inputDim < 2 ^ 32) :
     Checkpoint.Format (Params units inputDim × NonLinearState units inputDim) :=
   Checkpoint.taggedFormat (nonLinearEnvelopeSpec units inputDim fits)

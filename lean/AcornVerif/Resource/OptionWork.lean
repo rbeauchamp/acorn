@@ -17,10 +17,8 @@ variable {actions : Word.Count} {config : Features.Config} {criterion : Criterio
 theorem skillRateCosted_within (κ : Costs)
     (skill : Skill actions config criterion dimension discounts) (rate : ConsumerRate) :
     (rate.resolveCosted fun _ => skill.policy.exploreRateCosted (count := actions)).Within κ
-      (rateBound κ actions.word.toNat dimension.capacity) := by
-  cases rate
-  · exact exploreRateCosted_within κ skill.policy
-  · exact (Acorn.Costed.pure_within _ κ).mono (Nat.zero_le _)
+      (rateBound κ actions.word.toNat dimension.capacity) :=
+  rate.resolveCosted_within κ _ (exploreRateCosted_within κ skill.policy)
 
 abbrev frozenBound (κ : Costs) (rows capacity width : Nat) : Nat :=
   rateBound κ rows capacity + (predictAllBound κ rows width + κ .snapshot)
@@ -30,8 +28,9 @@ theorem frozenPolicyCosted_within (κ : Costs)
     (features : SwiftTd.ActiveSet dimension) (rate : ConsumerRate) :
     (skill.frozenPolicyCosted features rate).Within κ
       (frozenBound κ actions.word.toNat dimension.capacity features.indices.length) :=
-  Acorn.Costed.bind_within (skillRateCosted_within κ skill rate)
-    (snapshotCosted_within κ skill.policy features _)
+  skill.frozenPolicyCosted_within κ features rate
+    (skillRateCosted_within κ skill rate)
+    (fun eps => snapshotCosted_within κ skill.policy features eps)
 
 theorem frozenBound_mono (κ : Costs) (rows capacity : Nat) {width limit : Nat}
     (fits : width ≤ limit) :
@@ -55,23 +54,14 @@ theorem assignmentPotentialCosted_within (κ : Costs) (assignment : Assignment c
     (active : SwiftTd.ActiveSet dimension) :
     (assignment.potentialCosted active).Within κ
       (κ .assignmentPotential + Library.contains.control (κ .visit + κ .compare)
-        active.indices.length) := by
-  unfold Assignment.potentialCosted
-  refine Acorn.Costed.charge_within ?_
-  split
-  · exact (Acorn.Costed.pure_within _ κ).mono (Nat.zero_le _)
-  · exact Acorn.Costed.mem_within _ _ _ κ
+        active.indices.length) :=
+  assignment.potentialCosted_within κ active
 
 theorem potentialCosted_within (κ : Costs) (interest : Interest config)
     (features : SwiftTd.ActiveSet dimension) (declared : DeclaredPotentials) :
     (interest.potentialCosted features declared).Within κ
-      (potentialBound κ features.indices.length) := by
-  cases interest with
-  | learned assignment =>
-    exact (Acorn.Costed.bind_within_all (assignmentPotentialCosted_within κ assignment features)
-      fun _ => Acorn.Costed.pure_within _ κ).mono (by dsimp only [potentialBound]; omega)
-  | declared origin tag =>
-    exact (Acorn.Costed.op_within _ _ κ).mono (by simp only [potentialBound]; omega)
+      (potentialBound κ features.indices.length) :=
+  interest.potentialCosted_within κ features declared
 
 def interestPotential (κ : Costs) (interest : Interest config)
     (features : SwiftTd.ActiveSet dimension) (declared : DeclaredPotentials) :
@@ -271,11 +261,8 @@ theorem optionCreditCosted_within (κ : Costs)
     (skill.optionCreditCosted activation next drawn reward gain).Within κ
       (κ .optionStep +
         policyStepBound κ actions.word.toNat dimension.capacity next.features.indices.length) :=
-  Acorn.Costed.charge_within (Acorn.Costed.ite_within
-    (fun _ => (Acorn.Costed.bind_within_all
-      (persistentStepCosted_within κ skill.policy next.features next.policy drawn _ _)
-      fun _ => Acorn.Costed.pure_within _ κ).mono (Nat.le_of_eq (Nat.add_zero _)))
-    fun _ => (Acorn.Costed.pure_within _ κ).mono (Nat.zero_le _))
+  skill.optionCreditCosted_within κ activation next drawn reward gain
+    (persistentStepCosted_within κ skill.policy next.features next.policy drawn _ _)
 
 theorem optionCreditCosted_within_capacity (κ : Costs)
     (skill : Skill actions config criterion dimension discounts)
@@ -294,10 +281,8 @@ theorem terminateOptionCosted_within (κ : Costs)
     (gain : RewardRate) :
     (skill.terminateOptionCosted activation potential reward terminal gain).Within κ
       (κ .terminateOption + terminalCreditBound κ actions.word.toNat dimension.capacity) :=
-  Acorn.Costed.charge_within (Acorn.Costed.ite_within
-    (fun _ => (Acorn.Costed.bind_within_all (terminalCosted_within κ skill.policy _)
-      fun _ => Acorn.Costed.pure_within _ κ).mono (Nat.le_of_eq (Nat.add_zero _)))
-    fun _ => (Acorn.Costed.pure_within _ κ).mono (Nat.zero_le _))
+  skill.terminateOptionCosted_within κ activation potential reward terminal gain
+    (terminalCosted_within κ skill.policy _)
 
 def terminateOption (κ : Costs) (skill : Skill actions config criterion dimension discounts)
     (activation : OptionActivation mode) (potential : Potential) (reward terminal : Binary32)
@@ -343,18 +328,11 @@ theorem beginTemporalCosted_within (κ : Costs)
     (rate : ConsumerRate) :
     (skill.beginTemporalCosted (modelOperations criterion dimension) features potential learning
       rate).Within κ (beginTemporalBound κ actions.word.toNat dimension.capacity
-        (rankDimension dimension).capacity features.indices.length) := by
-  unfold Skill.beginTemporalCosted
-  refine Acorn.Costed.bind_within
+        (rankDimension dimension).capacity features.indices.length) :=
+  skill.beginTemporalCosted_within κ (modelOperations criterion dimension) features potential
+    learning rate
     (beginOptionCosted_within κ skill features potential learning rate)
-    (Acorn.Costed.Within.mono (Acorn.Costed.bind_within (Acorn.Costed.ite_within
-      (bound := modelBeginBound κ dimension.capacity (rankDimension dimension).capacity
-        features.indices.length) (fun _ => ?_)
-      fun _ => (Acorn.Costed.pure_within _ κ).mono (Nat.zero_le _))
-      (Acorn.Costed.pure_within _ κ)) (Nat.le_of_eq (Nat.add_zero _)))
-  cases (skill.beginOptionCosted features potential learning rate).val.1
-  exact Acorn.Costed.Within.mono (Acorn.Costed.bind_within (modelBeginCosted_within κ _ features)
-    (Acorn.Costed.pure_within _ κ)) (Nat.le_of_eq (Nat.add_zero _))
+    (fun m => modelBeginCosted_within κ m features)
 
 abbrev stepTemporalBound (κ : Costs) (rows capacity positions width : Nat) : Nat :=
   optionStepBound κ rows capacity width + modelStepBound κ capacity positions width
@@ -365,20 +343,11 @@ theorem stepTemporalCosted_within (κ : Costs)
     (reward : Binary32) (gain : RewardRate) (rng : Rng.Xoshiro256) :
     (skill.stepTemporalCosted (modelOperations criterion dimension) activation next reward gain
       rng).Within κ (stepTemporalBound κ actions.word.toNat dimension.capacity
-        (rankDimension dimension).capacity next.features.indices.length) := by
-  unfold Skill.stepTemporalCosted
-  refine Acorn.Costed.bind_within (optionStepCosted_within κ skill activation next reward gain rng)
-    ?_
-  obtain ⟨⟨interest, policy, model, following⟩, rest⟩ :=
-    (skill.optionStepCosted activation next reward gain rng).val
-  exact Acorn.Costed.ite_within
-    (fun _ => by
-      dsimp only
-      rw [← Acorn.Costed.bind_eq]
-      exact (Acorn.Costed.bind_within_all (modelStepCosted_within κ model next.features
-        activation.age reward) fun _ => Acorn.Costed.pure_within _ κ).mono
-        (Nat.le_of_eq (Nat.add_zero _)))
-    fun _ => (Acorn.Costed.pure_within _ κ).mono (Nat.zero_le _)
+        (rankDimension dimension).capacity next.features.indices.length) :=
+  skill.stepTemporalCosted_within κ (modelOperations criterion dimension) activation next reward
+    gain rng
+    (optionStepCosted_within κ skill activation next reward gain rng)
+    (fun m => modelStepCosted_within κ m next.features activation.age reward)
 
 abbrev creditTemporalBound (κ : Costs) (rows capacity positions width : Nat) : Nat :=
   (κ .optionStep + policyStepBound κ rows capacity width) +
@@ -390,20 +359,11 @@ theorem creditTemporalCosted_within (κ : Costs)
     (drawn : PersistentDecision actions) (reward : Binary32) (gain : RewardRate) :
     (skill.creditTemporalCosted (modelOperations criterion dimension) activation next drawn reward
       gain).Within κ (creditTemporalBound κ actions.word.toNat dimension.capacity
-        (rankDimension dimension).capacity next.features.indices.length) := by
-  unfold Skill.creditTemporalCosted
-  refine Acorn.Costed.bind_within
-    (optionCreditCosted_within κ skill activation next drawn reward gain) ?_
-  obtain ⟨interest, policy, model, following⟩ :=
-    (skill.optionCreditCosted activation next drawn reward gain).val
-  exact Acorn.Costed.ite_within
-    (fun _ => by
-      dsimp only
-      rw [← Acorn.Costed.bind_eq]
-      exact (Acorn.Costed.bind_within_all (modelStepCosted_within κ model next.features
-        activation.age reward) fun _ => Acorn.Costed.pure_within _ κ).mono
-        (Nat.le_of_eq (Nat.add_zero _)))
-    fun _ => (Acorn.Costed.pure_within _ κ).mono (Nat.zero_le _)
+        (rankDimension dimension).capacity next.features.indices.length) :=
+  skill.creditTemporalCosted_within κ (modelOperations criterion dimension) activation next drawn
+    reward gain
+    (optionCreditCosted_within κ skill activation next drawn reward gain)
+    (fun m => modelStepCosted_within κ m next.features activation.age reward)
 
 abbrev endTemporalBound (κ : Costs) (rows capacity positions width : Nat) : Nat :=
   (κ .terminateOption + terminalCreditBound κ rows capacity) +
@@ -415,19 +375,11 @@ theorem endTemporalCosted_within (κ : Costs)
     (ending : EndingPayload mode) (reward terminal : Binary32) (gain : RewardRate) :
     (skill.endTemporalCosted (modelOperations criterion dimension) value features ending reward
       terminal gain).Within κ (endTemporalBound κ actions.word.toNat dimension.capacity
-        (rankDimension dimension).capacity features.indices.length) := by
-  unfold Skill.endTemporalCosted
-  refine Acorn.Costed.bind_within (terminateOptionCosted_within κ skill ending.activation
-    ending.potential reward terminal gain) ?_
-  obtain ⟨interest, policy, model, following⟩ :=
-    (skill.terminateOptionCosted ending.activation ending.potential reward terminal gain).val
-  exact Acorn.Costed.ite_within
-    (fun _ => by
-      dsimp only
-      rw [← Acorn.Costed.bind_eq]
-      exact (Acorn.Costed.bind_within_all (modelTerminalCosted_within κ model value features reward)
-        fun _ => Acorn.Costed.pure_within _ κ).mono (Nat.le_of_eq (Nat.add_zero _)))
-    fun _ => (Acorn.Costed.pure_within _ κ).mono (Nat.zero_le _)
+        (rankDimension dimension).capacity features.indices.length) :=
+  skill.endTemporalCosted_within κ (modelOperations criterion dimension) value features ending
+    reward terminal gain
+    (terminateOptionCosted_within κ skill ending.activation ending.potential reward terminal gain)
+    (fun m => modelTerminalCosted_within κ m value features reward)
 
 abbrev stopFollowingBound (κ : Costs) (rows capacity positions width : Nat) : Nat :=
   stopBound κ rows capacity + (κ .stopFollowing + modelStopBound κ capacity positions width)
@@ -439,14 +391,11 @@ theorem stopFollowingCosted_within (κ : Costs)
     (gain : RewardRate) :
     (skill.stopFollowingCosted (modelOperations criterion dimension) value features following
       potential estimate reward gain).Within κ (stopFollowingBound κ actions.word.toNat
-        dimension.capacity (rankDimension dimension).capacity features.indices.length) := by
-  obtain ⟨interest, policy, model, linked⟩ := skill
-  unfold Skill.stopFollowingCosted
-  exact Acorn.Costed.bind_within (stopStepCosted_within κ policy _)
-    (Acorn.Costed.Within.mono (Acorn.Costed.bind_within (Acorn.Costed.charge_within
-      (Acorn.Costed.ite_within (fun _ => modelStopCosted_within κ model value features reward)
-        fun _ => (Acorn.Costed.pure_within _ κ).mono (Nat.zero_le _)))
-      (Acorn.Costed.pure_within _ κ)) (Nat.le_of_eq (Nat.add_zero _)))
+        dimension.capacity (rankDimension dimension).capacity features.indices.length) :=
+  skill.stopFollowingCosted_within κ (modelOperations criterion dimension) value features following
+    potential estimate reward gain
+    (fun err => stopStepCosted_within κ skill.policy err)
+    (modelStopCosted_within κ skill.model value features reward)
 
 abbrev settleBound (κ : Costs) (rows capacity positions width : Nat) : Nat :=
   decideBound κ rows capacity width + ((κ .settleFollowing + backupErrorBound κ rows) +
@@ -460,28 +409,14 @@ theorem settleFollowingCosted_within (κ : Costs)
     (reward : Binary32) (gain : RewardRate) :
     (skill.settleFollowingCosted (modelOperations criterion dimension) value features potential
       goal estimate rate reward gain).Within κ (settleBound κ actions.word.toNat
-        dimension.capacity (rankDimension dimension).capacity features.indices.length) := by
-  obtain ⟨interest, policy, model, linked⟩ := skill
-  unfold Skill.settleFollowingCosted
-  cases linked with
-  | none => exact (Acorn.Costed.pure_within _ κ).mono (Nat.zero_le _)
-  | some following =>
-    refine Acorn.Costed.bind_within
-      (b := (κ .settleFollowing + backupErrorBound κ actions.word.toNat) +
-        (stopBound κ actions.word.toNat dimension.capacity + modelStepBound κ dimension.capacity
-          (rankDimension dimension).capacity features.indices.length) + stopFollowingBound κ
-          actions.word.toNat dimension.capacity (rankDimension dimension).capacity
-          features.indices.length)
-      (decideOptionCosted_within κ _ following.activation features potential goal estimate rate) ?_
-    split
-    · exact Acorn.Costed.Within.mono (Acorn.Costed.bind_within (Acorn.Costed.charge_within
-        (backupErrorCosted_within κ policy _ _)) (Acorn.Costed.bind_within
-          (stopStepCosted_within κ policy _) (Acorn.Costed.bind_within (Acorn.Costed.ite_within
-            (fun _ => modelStepCosted_within κ model features following.age reward)
-            fun _ => (Acorn.Costed.pure_within _ κ).mono (Nat.zero_le _))
-            (Acorn.Costed.pure_within _ κ)))) (by omega)
-    · exact (stopFollowingCosted_within κ _ value features following potential estimate reward
-        gain).mono (Nat.le_add_left _ _)
+        dimension.capacity (rankDimension dimension).capacity features.indices.length) :=
+  skill.settleFollowingCosted_within κ (modelOperations criterion dimension) value features
+    potential goal estimate rate reward gain
+    (fun f => decideOptionCosted_within κ skill f.activation features potential goal estimate rate)
+    (fun snap cum => backupErrorCosted_within κ skill.policy snap cum)
+    (fun err => stopStepCosted_within κ skill.policy err)
+    (fun age => modelStepCosted_within κ skill.model features age reward)
+    (fun f => stopFollowingCosted_within κ skill value features f potential estimate reward gain)
 
 theorem settleTemporalCosted_within (κ : Costs)
     (skill : Skill actions config criterion dimension discounts)
@@ -491,8 +426,9 @@ theorem settleTemporalCosted_within (κ : Costs)
     (skill.settleTemporalCosted (modelOperations criterion dimension) value features potential
       goal estimate rate reward gain learning).Within κ (settleBound κ actions.word.toNat
         dimension.capacity (rankDimension dimension).capacity features.indices.length) :=
-  Acorn.Costed.ite_within (fun _ => settleFollowingCosted_within κ skill value features potential
-    goal estimate rate reward gain) fun _ => (Acorn.Costed.pure_within _ κ).mono (Nat.zero_le _)
+  skill.settleTemporalCosted_within κ (modelOperations criterion dimension) value features
+    potential goal estimate rate reward gain learning
+    (settleFollowingCosted_within κ skill value features potential goal estimate rate reward gain)
 
 abbrev startTemporalBound (κ : Costs) (rows capacity positions width : Nat) : Nat :=
   settleBound κ rows capacity positions width +
@@ -506,14 +442,15 @@ theorem startTemporalCosted_within (κ : Costs)
     (reward : Binary32) (gain : RewardRate) (learning : Bool) (drawn : PersistentDecision actions) :
     (skill.startTemporalCosted (modelOperations criterion dimension) value features potential goal
       estimate rate reward gain learning drawn).Within κ (startTemporalBound κ actions.word.toNat
-        dimension.capacity (rankDimension dimension).capacity features.indices.length) := by
-  unfold Skill.startTemporalCosted
-  refine Acorn.Costed.bind_within (settleTemporalCosted_within κ skill value features potential
-    goal estimate rate reward gain learning) (Acorn.Costed.bind_within
-      (beginTemporalCosted_within κ _ features potential learning rate) ?_)
-  exact (creditTemporalCosted_within κ _ _ _ drawn reward gain).mono (Nat.le_of_eq
-    (congrArg (fun active : SwiftTd.ActiveSet dimension => creditTemporalBound κ _ _ _
-      active.indices.length) (beginTemporal_frame _ _ features potential learning rate)))
+        dimension.capacity (rankDimension dimension).capacity features.indices.length) :=
+  skill.startTemporalCosted_within κ (modelOperations criterion dimension) value features potential
+    goal estimate rate reward gain learning drawn
+    (settleTemporalCosted_within κ skill value features potential goal estimate rate reward gain
+      learning)
+    (fun s => beginTemporalCosted_within κ s features potential learning rate)
+    (fun s a c hFeat => (creditTemporalCosted_within κ s a c drawn reward gain).mono
+      (Nat.le_of_eq (congrArg (fun active : SwiftTd.ActiveSet dimension =>
+        creditTemporalBound κ _ _ _ active.indices.length) hFeat)))
 
 abbrev startFollowingBound (κ : Costs) (rows capacity positions width : Nat) : Nat :=
   frozenBound κ rows capacity width + (consistentBound κ rows +
@@ -526,20 +463,14 @@ theorem startFollowingCosted_within (κ : Costs)
     (action : Action actions.word.toNat) (behaviour : Vector Binary32 actions.word.toNat) :
     (skill.startFollowingCosted (modelOperations criterion dimension) features potential rate
       action behaviour).Within κ (startFollowingBound κ actions.word.toNat dimension.capacity
-        (rankDimension dimension).capacity features.indices.length) := by
-  obtain ⟨interest, policy, model, linked⟩ := skill
-  unfold Skill.startFollowingCosted
-  refine Acorn.Costed.Within.mono (Acorn.Costed.bind_within
-    (skillRateCosted_within κ ⟨interest, policy, model, linked⟩ rate)
-    (Acorn.Costed.bind_within (snapshotCosted_within κ policy features _)
-      (Acorn.Costed.bind_within (consistentCosted_within κ _ behaviour)
-        (Acorn.Costed.bind_within (startStepCosted_within κ policy features action _)
-          (Acorn.Costed.bind_within (Acorn.Costed.ite_within
-            (fun _ => modelRestartCosted_within κ model features _)
-            fun _ => (Acorn.Costed.pure_within _ κ).mono (Nat.zero_le _))
-            (Acorn.Costed.op_within _ _ κ)))))) ?_
-  simp only [startFollowingBound, frozenBound]
-  omega
+        (rankDimension dimension).capacity features.indices.length) :=
+  skill.startFollowingCosted_within κ (modelOperations criterion dimension) features potential rate
+    action behaviour
+    (skillRateCosted_within κ skill rate)
+    (fun eps => snapshotCosted_within κ skill.policy features eps)
+    (fun snap => consistentCosted_within κ snap behaviour)
+    (fun target => startStepCosted_within κ skill.policy features action target)
+    (modelRestartCosted_within κ skill.model features _)
 
 abbrev followTemporalBound (κ : Costs) (rows capacity positions width : Nat) : Nat :=
   decideBound κ rows capacity width + (((consistentBound κ rows +
@@ -557,29 +488,16 @@ theorem followTemporalCosted_within (κ : Costs)
     (skill.followTemporalCosted (modelOperations criterion dimension) value features potential
       goal estimate rate action behaviour reward gain).Within κ
       (followTemporalBound κ actions.word.toNat dimension.capacity
-        (rankDimension dimension).capacity features.indices.length) := by
-  obtain ⟨interest, policy, model, linked⟩ := skill
-  unfold Skill.followTemporalCosted
-  cases linked with
-  | none =>
-    exact (startFollowingCosted_within κ _ features potential rate action behaviour).mono
-      (by simp only [followTemporalBound]; omega)
-  | some following =>
-    refine Acorn.Costed.bind_within
-      (decideOptionCosted_within κ _ following.activation features potential goal estimate rate) ?_
-    split
-    · exact Acorn.Costed.Within.mono (Acorn.Costed.bind_within
-        (consistentCosted_within κ _ behaviour) (Acorn.Costed.bind_within (Acorn.Costed.ite_within
-          (fun _ => modelStepCosted_within κ model features following.age reward)
-          fun _ => (Acorn.Costed.pure_within _ κ).mono (Nat.zero_le _))
-          (Acorn.Costed.bind_within (backupStepCosted_within κ policy features _ action _)
-            (Acorn.Costed.bind_within (Acorn.Costed.ite_within
-              (fun _ => modelRestartCosted_within κ _ features following.age)
-              fun _ => (Acorn.Costed.pure_within _ κ).mono (Nat.zero_le _))
-              (Acorn.Costed.op_within _ _ κ))))) (by omega)
-    · exact Acorn.Costed.Within.mono (Acorn.Costed.bind_within
-        (stopFollowingCosted_within κ _ value features following potential estimate reward gain)
-        (startFollowingCosted_within κ _ features potential rate action behaviour)) (by omega)
+        (rankDimension dimension).capacity features.indices.length) :=
+  skill.followTemporalCosted_within κ (modelOperations criterion dimension) value features potential
+    goal estimate rate action behaviour reward gain
+    (fun s => startFollowingCosted_within κ s features potential rate action behaviour)
+    (fun f => decideOptionCosted_within κ skill f.activation features potential goal estimate rate)
+    (fun snap => consistentCosted_within κ snap behaviour)
+    (fun age => modelStepCosted_within κ skill.model features age reward)
+    (fun snap cum => backupStepCosted_within κ skill.policy features snap action cum)
+    (fun m age => modelRestartCosted_within κ m features age)
+    (fun f => stopFollowingCosted_within κ skill value features f potential estimate reward gain)
 
 theorem modelBeginBound_mono (κ : Costs) (capacity positions : Nat) {width limit : Nat}
     (fits : width ≤ limit) :

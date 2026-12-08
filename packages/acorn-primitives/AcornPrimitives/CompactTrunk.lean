@@ -74,7 +74,7 @@ instance : CostSite TrunkSite where
   upperFinite := by decide
   ordered := by decide
 
-@[expose] def initScaleRange : Interval32 where
+def initScaleRange : Interval32 where
   lower := .zero
   upper := ⟨0x41800000⟩
   lowerFinite := by decide
@@ -232,7 +232,7 @@ structure StepOutput (shape : Shape) where
 @[expose] def satIncU64 (value : UInt64) : UInt64 :=
   if value == 0xffffffffffffffff then value else value + 1
 
-@[expose] def sampleWeightOfWord (scale : InitScale32) (word : UInt64) : Weight32 :=
+def sampleWeightOfWord (scale : InitScale32) (word : UInt64) : Weight32 :=
   let frac := (Rng.Fraction53.ofWord word).toBinary64
   let centered := (frac.mul two64).sub one64
   let scaled := centered.mul (Conversion.widen scale.value)
@@ -456,7 +456,7 @@ theorem dot64Costed_val {d : Nat} (weights : Vector Weight32 d) (x : Vector Bina
   simp only [dot64Costed, dot64, ← CostedWith.bind_eq, CostedWith.bind_val,
     CostedWith.finRange_val, CostedWith.foldl_val, CostedWith.op_val]
 
-def forwardWithCacheCosted {shape : Shape} (config : Config) (state : TrunkState shape)
+@[expose] def forwardWithCacheCosted {shape : Shape} (config : Config) (state : TrunkState shape)
     (x : Vector Binary32 shape.inputDim) : CostedWith TrunkSite (ForwardCache shape) :=
   CostedWith.bind (rmsNormCosted x shape.inputPos config.rmsEps) fun xNorm =>
     CostedWith.bind
@@ -1295,9 +1295,9 @@ theorem stepWorkBound_linear (shape : Shape) :
     Library.work Library.control Library.passes Shape.paramCount at *
   simp only [Nat.mul_add, Nat.one_mul, Nat.mul_one, Nat.add_zero, hComm]
   omega
-@[expose] def bounded32Format (range : Interval32) : Checkpoint.Format (Bounded32 range) :=
+def bounded32Format (range : Interval32) : Checkpoint.Format (Bounded32 range) :=
   Checkpoint.binary32Codec.format.filterMap (Bounded32.admit range) Bounded32.value
-@[expose] def bounded32Format_boundedExact (range : Interval32) :
+def bounded32Format_boundedExact (range : Interval32) :
     (bounded32Format range).BoundedExact :=
   Checkpoint.Format.filterMapRange32_boundedExact
     (Checkpoint.Format.ofCodecBounded Checkpoint.binary32Codec_boundedCanonical)
@@ -1341,31 +1341,31 @@ abbrev NonZeroXoshiro := { rng : Rng.Xoshiro256 // rng ≠ .zero }
 @[expose] def xoshiroRawFormat : Checkpoint.Format Rng.Xoshiro256 :=
   (Checkpoint.u64Codec.format.pair (Checkpoint.u64Codec.format.pair (Checkpoint.u64Codec.format.pair Checkpoint.u64Codec.format))).map
     (fun raw => ⟨raw.1, raw.2.1, raw.2.2.1, raw.2.2.2⟩) (fun rng => (rng.s0, (rng.s1, (rng.s2, rng.s3))))
-@[expose] def xoshiroRawFormat_boundedExact : xoshiroRawFormat.BoundedExact :=
+def xoshiroRawFormat_boundedExact : xoshiroRawFormat.BoundedExact :=
   let u64b := Checkpoint.Format.ofCodecBounded Checkpoint.u64Codec_boundedCanonical
   Checkpoint.Format.map_boundedExact (Checkpoint.Format.pair_boundedExact (u64b.named 1) (Checkpoint.Format.pair_boundedExact (u64b.named 2) (Checkpoint.Format.pair_boundedExact (u64b.named 3) (u64b.named 4))))
     (fun rng => by cases rng; rfl) (fun raw => by rcases raw with ⟨s0, s1, s2, s3⟩; rfl) 0x584f534849524f30
 @[expose] def xoshiroFormat : Checkpoint.Format NonZeroXoshiro := xoshiroRawFormat.filterMap admitNonZeroXoshiro Subtype.val
-@[expose] def xoshiroFormat_boundedExact : xoshiroFormat.BoundedExact :=
+def xoshiroFormat_boundedExact : xoshiroFormat.BoundedExact :=
   Checkpoint.Format.filterMap_boundedExact xoshiroRawFormat_boundedExact
     (fun value => by unfold admitNonZeroXoshiro; simp [(xoshiroNonZero_iff value.val).mpr value.property])
     (fun raw value built => by unfold admitNonZeroXoshiro at built; split at built; (· cases built; rfl); (· contradiction))
     0x4e5a584f53484952
 theorem xoshiroFormat_maxBytes : xoshiroFormat_boundedExact.bounds.maxBytes = 32 := by
   unfold xoshiroFormat_boundedExact xoshiroRawFormat_boundedExact; rfl
-@[expose] def matrixFormat {α : Type} (elem : Checkpoint.Format α) (rows cols : Nat) :
+def matrixFormat {α : Type} (elem : Checkpoint.Format α) (rows cols : Nat) :
     Checkpoint.Format (Vector (Vector α cols) rows) :=
   (elem.vector cols).vector rows
-@[expose] def matrixFormat_boundedExact {α : Type} {elem : Checkpoint.Format α}
+def matrixFormat_boundedExact {α : Type} {elem : Checkpoint.Format α}
     (be : elem.BoundedExact) (rows cols : Nat) :
     (matrixFormat elem rows cols).BoundedExact :=
   Checkpoint.Format.vector_boundedExact (Checkpoint.Format.vector_boundedExact be cols) rows
-@[expose] def weightFormat : Checkpoint.Format Weight32 := bounded32Format weightDomain.range
-@[expose] def weightFormat_boundedExact : weightFormat.BoundedExact := bounded32Format_boundedExact weightDomain.range
-@[expose] def utilityFormat : Checkpoint.Format Utility32 := bounded32Format utilityRange
-@[expose] def utilityFormat_boundedExact : utilityFormat.BoundedExact := bounded32Format_boundedExact utilityRange
-@[expose] def unitRateFormat : Checkpoint.Format UnitRate32 := bounded32Format unitRange
-@[expose] def unitRateFormat_boundedExact : unitRateFormat.BoundedExact := bounded32Format_boundedExact unitRange
+def weightFormat : Checkpoint.Format Weight32 := bounded32Format weightDomain.range
+def weightFormat_boundedExact : weightFormat.BoundedExact := bounded32Format_boundedExact weightDomain.range
+def utilityFormat : Checkpoint.Format Utility32 := bounded32Format utilityRange
+def utilityFormat_boundedExact : utilityFormat.BoundedExact := bounded32Format_boundedExact utilityRange
+def unitRateFormat : Checkpoint.Format UnitRate32 := bounded32Format unitRange
+def unitRateFormat_boundedExact : unitRateFormat.BoundedExact := bounded32Format_boundedExact unitRange
 abbrev TrunkStateBody (shape : Shape) :=
   Vector (Vector Weight32 shape.inputDim) shape.hiddenDim ×
     (Vector Weight32 shape.hiddenDim ×
@@ -1377,7 +1377,7 @@ abbrev TrunkStateBody (shape : Shape) :=
                 (Vector Weight32 shape.outputDim ×
                   (Vector Utility32 shape.hiddenDim ×
                     (Vector UInt64 shape.hiddenDim × UnitRate32)))))))))
-@[expose] def trunkStateBodyFormat (shape : Shape) : Checkpoint.Format (TrunkStateBody shape) :=
+def trunkStateBodyFormat (shape : Shape) : Checkpoint.Format (TrunkStateBody shape) :=
   let matIn := matrixFormat weightFormat shape.hiddenDim shape.inputDim
   let vecH := weightFormat.vector shape.hiddenDim
   let matOut := matrixFormat weightFormat shape.outputDim shape.hiddenDim
@@ -1387,7 +1387,7 @@ abbrev TrunkStateBody (shape : Shape) :=
   matIn.pair (vecH.pair (matOut.pair (vecO.pair
     (matIn.pair (vecH.pair (matOut.pair (vecO.pair
       (vecU.pair (vecA.pair unitRateFormat)))))))))
-@[expose] def trunkStateBodyFormat_boundedExact (shape : Shape) :
+def trunkStateBodyFormat_boundedExact (shape : Shape) :
     (trunkStateBodyFormat shape).BoundedExact :=
   let matIn := matrixFormat_boundedExact weightFormat_boundedExact shape.hiddenDim shape.inputDim
   let vecH := Checkpoint.Format.vector_boundedExact weightFormat_boundedExact shape.hiddenDim
@@ -1407,7 +1407,7 @@ abbrev TrunkStateBody (shape : Shape) :=
                   (Checkpoint.Format.pair_boundedExact (vecU.named 9)
                     (Checkpoint.Format.pair_boundedExact (vecA.named 10)
                       (unitRateFormat_boundedExact.named 11))))))))))
-@[expose] def trunkStateBody {shape : Shape} (state : TrunkState shape) : TrunkStateBody shape :=
+def trunkStateBody {shape : Shape} (state : TrunkState shape) : TrunkStateBody shape :=
   (state.wIn, (state.bHidden, (state.wOut, (state.bOut,
     (state.eIn, (state.eBias, (state.eOut, (state.eOutBias,
       (state.utility, (state.age, state.replacementAcc))))))))))
@@ -1417,7 +1417,7 @@ abbrev TrunkStateBody (shape : Shape) :=
       r.1.2.2.2.2.2.2.1, r.1.2.2.2.2.2.2.2.1, r.1.2.2.2.2.2.2.2.2.1, r.1.2.2.2.2.2.2.2.2.2.1,
       r.1.2.2.2.2.2.2.2.2.2.2, r.2.val, r.2.property⟩)
     (fun state => (trunkStateBody state, ⟨state.rng, state.rngNonzero⟩))
-@[expose] def trunkStateFormat_boundedExact (shape : Shape) : (trunkStateFormat shape).BoundedExact :=
+def trunkStateFormat_boundedExact (shape : Shape) : (trunkStateFormat shape).BoundedExact :=
   Checkpoint.Format.map_boundedExact
     (Checkpoint.Format.pair_boundedExact ((trunkStateBodyFormat_boundedExact shape).named 1)
       (xoshiroFormat_boundedExact.named 2))
@@ -1451,21 +1451,21 @@ theorem trunkStateMaxBytes_lt_pow32 (shape : Shape) : trunkStateMaxBytes shape <
   unfold trunkStateMaxBytes Shape.paramCount; omega
 @[expose] def trunkFamilyId : UInt64 := 0x4b4e52544d433256
 @[expose] def trunkEnvelopeVersion : UInt32 := 1
-@[expose] def xoshiroLayout : Checkpoint.WireLayout → Prop :=
+def xoshiroLayout : Checkpoint.WireLayout → Prop :=
   Checkpoint.WireLayout.exact (.refine 0x4e5a584f53484952 (.iso 0x584f534849524f30 (.pair (.field 1 .u64) (.pair (.field 2 .u64) (.pair (.field 3 .u64) (.field 4 .u64))))))
 theorem xoshiroFormat_layout_eq : xoshiroFormat_boundedExact.layout = xoshiroLayout := by
   simp only [xoshiroLayout, xoshiroFormat_boundedExact, xoshiroRawFormat_boundedExact, Checkpoint.Format.BoundedExact.named, Checkpoint.Format.filterMap_boundedExact, Checkpoint.Format.map_boundedExact, Checkpoint.Format.pair_boundedExact, Checkpoint.Format.ofCodecBounded, Checkpoint.u64Codec_boundedCanonical, Checkpoint.WireLayout.map1_exact, Checkpoint.WireLayout.map2_exact]
-@[expose] def trunkStateBodyTailLayout : Checkpoint.WireLayout → Prop :=
+def trunkStateBodyTailLayout : Checkpoint.WireLayout → Prop :=
   let w := Checkpoint.WireLayout.range32 weightDomain.range.lower.bits weightDomain.range.upper.bits .binary32
   let u := Checkpoint.WireLayout.range32 utilityRange.lower.bits utilityRange.upper.bits .binary32
   let r := Checkpoint.WireLayout.range32 unitRange.lower.bits unitRange.upper.bits .binary32
   let mat := Checkpoint.WireLayout.vector (.vector w); let vecW := Checkpoint.WireLayout.vector w
   Checkpoint.WireLayout.exact (.pair (.field 6 vecW) (.pair (.field 7 mat) (.pair (.field 8 vecW) (.pair (.field 9 (.vector u)) (.pair (.field 10 (.vector .u64)) (.field 11 r))))))
-@[expose] def trunkStateBodyLayout : Checkpoint.WireLayout → Prop :=
+def trunkStateBodyLayout : Checkpoint.WireLayout → Prop :=
   let w := Checkpoint.WireLayout.range32 weightDomain.range.lower.bits weightDomain.range.upper.bits .binary32
   let mat := Checkpoint.WireLayout.exact (.vector (.vector w)); let vecW := Checkpoint.WireLayout.exact (.vector w)
   Checkpoint.WireLayout.map2 .pair (Checkpoint.WireLayout.map1 (.field 1) mat) (Checkpoint.WireLayout.map2 .pair (Checkpoint.WireLayout.map1 (.field 2) vecW) (Checkpoint.WireLayout.map2 .pair (Checkpoint.WireLayout.map1 (.field 3) mat) (Checkpoint.WireLayout.map2 .pair (Checkpoint.WireLayout.map1 (.field 4) vecW) (Checkpoint.WireLayout.map2 .pair (Checkpoint.WireLayout.map1 (.field 5) mat) trunkStateBodyTailLayout))))
-@[expose] def trunkStateLayout : Checkpoint.WireLayout → Prop :=
+def trunkStateLayout : Checkpoint.WireLayout → Prop :=
   Checkpoint.WireLayout.map1 (.iso 0x54524e4b53544154) (Checkpoint.WireLayout.map2 .pair (Checkpoint.WireLayout.map1 (.field 1) trunkStateBodyLayout) (Checkpoint.WireLayout.map1 (.field 2) xoshiroLayout))
 theorem trunkStateFormat_layout_eq (shape : Shape) : (trunkStateFormat_boundedExact shape).layout = trunkStateLayout := by
   simp only [trunkStateLayout, trunkStateBodyLayout, trunkStateBodyTailLayout, xoshiroLayout, trunkStateFormat_boundedExact, trunkStateBodyFormat_boundedExact, matrixFormat_boundedExact, weightFormat_boundedExact, utilityFormat_boundedExact, unitRateFormat_boundedExact, bounded32Format_boundedExact, xoshiroFormat_boundedExact, xoshiroRawFormat_boundedExact, Checkpoint.Format.BoundedExact.named, Checkpoint.Format.map_boundedExact, Checkpoint.Format.pair_boundedExact, Checkpoint.Format.vector_boundedExact, Checkpoint.Format.filterMap_boundedExact, Checkpoint.Format.filterMapRange32_boundedExact, Checkpoint.Format.ofCodecBounded, Checkpoint.binary32Codec_boundedCanonical, Checkpoint.u64Codec_boundedCanonical, Checkpoint.WireLayout.map1_exact, Checkpoint.WireLayout.map2_exact]
@@ -1488,7 +1488,7 @@ theorem trunkStateLayout_specHash : Checkpoint.WireLayout.SpecHash trunkStateLay
 @[expose] def trunkSchemaTag : UInt64 := 0xf12316316f3e6577
 @[expose] def trunkEnvelopeSpec (shape : Shape) : Checkpoint.EnvelopeSpec :=
   ⟨trunkFamilyId, trunkEnvelopeVersion, trunkSchemaTag, trunkStateLayout, trunkStateLayout_specHash.toLayoutExact _ _ _ (by decide), trunkStateMaxBytes shape, trunkStateMaxBytes_lt_pow32 shape⟩
-@[expose] def trunkEnvelopeFormat (shape : Shape) : Checkpoint.Format (TrunkState shape) := Checkpoint.taggedFormat (trunkEnvelopeSpec shape) (trunkStateFormat shape)
+def trunkEnvelopeFormat (shape : Shape) : Checkpoint.Format (TrunkState shape) := Checkpoint.taggedFormat (trunkEnvelopeSpec shape) (trunkStateFormat shape)
 def trunkEnvelopeFormat_boundedExact (shape : Shape) : (trunkEnvelopeFormat shape).BoundedExact :=
   Checkpoint.taggedFormat_boundedExact (trunkEnvelopeSpec shape) (trunkStateFormat_boundedExact shape) (Nat.le_of_eq (trunkStateFormat_maxBytes_eq shape)) (trunkStateFormat_layout_eq shape).symm
 end Acorn.CompactTrunk

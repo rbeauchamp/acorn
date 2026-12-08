@@ -872,7 +872,7 @@ regular-file index without materializing a separate HEAD checkout or hashing
 every tracked file independently against HEAD; verdict-producing commands
 (`./scripts/gate.sh`, `./scripts/verify.sh` outside
 diagnostics, `./scripts/regula.sh`, `./scripts/verify-candidate.sh` on its
-trusted checkout, `./scripts/artifact-cache.sh pack`,
+trusted checkout, `./scripts/artifact-cache.sh pack` and `./scripts/artifact-cache.sh pack-workspace`,
 `./scripts/verify-host-apps.sh` — run in CI
 by [the host-apps workflow](../.github/workflows/verify-host-apps.yml) — and the
 compiled audit executables `acorn-gates` outside diagnostics, non-packing
@@ -886,7 +886,7 @@ changes against HEAD and no assume-unchanged or skip-worktree index flags
 commit), while keeping `git diff --check` and `no-comments`'s internal index
 lookup intact. Direct development builds, non-verdict executables (such as
 `world-certificates`), `frame-check print`, `./scripts/artifact-cache.sh`
-outside packing (key, verify, and restore), and `./scripts/verify.sh diagnostics`
+outside packing (key, verify, restore, and their workspace counterparts), and `./scripts/verify.sh diagnostics`
 enforce stage-0 regular-file tracked
 admission while permitting uncommitted edits to tracked files. Runtime
 `--research-profile` selects agent mechanisms; it does not change verification.
@@ -2278,7 +2278,9 @@ through `acorn-gates` (`lean/AcornTools/Gate.lean`, anchored in
   full build closure through `AcornArtifacts.admitBuildClosure`, reads all three
   Lean 4 `module` `.olean` parts (`.olean`, `.olean.server`, `.olean.private`)
   for every audited workspace module, verifies package ownership and
-  public-to-private export containment, and classifies every duplicate
+  public-to-private and server-to-private export containment (confirming every
+  public and `.olean.server` constant appears in the module's private constant
+  table with matching *isModule* headers and entry names), and classifies every duplicate
   declaration name through `AcornCollisionAudit.classifyDuplicate`. Duplicates
   within a single module artifact are refused. Across distinct modules,
   duplicate `main` declarations are admitted only when both owning modules
@@ -2328,16 +2330,23 @@ through `acorn-gates` (`lean/AcornTools/Gate.lean`, anchored in
   shift-left profiling and CI gating share one analyzer.
 
 - **Content-addressed Lake artifact cache (`scripts/artifact-cache.sh`,
-  `lean/AcornTools/ArtifactCache.lean`):** Provides an explicit read-only
-  content-addressed bundle workflow (`acorn-lake-artifact-cache-v1`,
-  `AcornArtifactCache.schemaVersion`) for Layer 0/1 Lake packages while keeping
-  `LAKE_ARTIFACT_CACHE=false` across both building and invoking `acorn-gates`:
+  `lean/AcornTools/ArtifactCache.lean`):** Provides explicit read-only
+  content-addressed per-package (`acorn-lake-artifact-cache-v1`,
+  `AcornArtifactCache.schemaVersion`) and shared workspace
+  (`acorn-lake-workspace-cache-v1`, `AcornArtifactCache.workspaceSchemaVersion`,
+  selecting `AcornArtifactCache.CacheScope` `layer01` or `all`) bundle
+  workflows for Lake packages while keeping `LAKE_ARTIFACT_CACHE=false` across
+  both building and invoking `acorn-gates`:
 
   ```sh
   ./scripts/artifact-cache.sh key --package <name>
   ./scripts/artifact-cache.sh pack --package <name> --bundle <dir>
   ./scripts/artifact-cache.sh verify --bundle <dir> [--expected-manifest-sha256 <64hex>] [--expected-content-key <64hex>]
   ./scripts/artifact-cache.sh restore --package <name> --bundle <dir> --expected-manifest-sha256 <64hex>
+  ./scripts/artifact-cache.sh workspace-key --scope <layer01|all>
+  ./scripts/artifact-cache.sh pack-workspace --scope <layer01|all> --bundle <dir>
+  ./scripts/artifact-cache.sh verify-workspace --bundle <dir> [--expected-index-sha256 <64hex>] [--expected-workspace-key <64hex>]
+  ./scripts/artifact-cache.sh restore-workspace --scope <layer01|all> --bundle <dir> --expected-index-sha256 <64hex>
   ```
 
   `AcornArtifactCache.CacheTarget.ofName?` admits only the closed target set
@@ -2348,20 +2357,23 @@ through `acorn-gates` (`lean/AcornTools/Gate.lean`, anchored in
   `scripts/artifact-cache.sh` admits `scripts/tracked-files.sh` directly against
   Git and runs `scripts/tracked-files.sh` `admit-file` on
   `scripts/tracked-files.sh`, `scripts/artifact-cache.sh`, and `scripts/lean.sh`
-  (passing `--clean` when packing; `scripts/verify.sh` likewise admits and
+  (passing `--clean` when packing via `pack` or `pack-workspace`;
+  `scripts/verify.sh` likewise admits and
   ShellChecks `scripts/artifact-cache.sh`). `AcornArtifactCache.computeKeyInfo`
   computes the SHA-256 content key from the canonical header preimage covering
   schema version, package name, host platform (`uname -s` and `uname -m`), LLVM
   backend availability, `lean-toolchain`, package configuration file,
   `lake-manifest.json`, sorted tracked `.lean`/`.c`/`.h` source files, and
-  declared direct local workspace `"path"` dependencies (validated by
-  `AcornArtifactCache.validateTargetLocalPathDep` for expected relative paths
-  and non-self-dependency, while ambient `package-overrides.json` and nested
-  `.git` are refused). Before executing any subcommand,
+  declared direct local workspace `"path"` dependencies (validating each target
+  and local-dependency `lake-manifest.json` header, expected *packagesDir*, and package
+  entry layout through `AcornArtifactCache.validateSubpackageManifestLayout`
+  and `AcornArtifactCache.validateTargetLocalPathDep` for expected relative
+  paths and non-self-dependency, while refusing ambient
+  `package-overrides.json` and nested `.git`). Before executing any subcommand,
   `AcornArtifactCache.sha256VectorsHold` runs the same three NIST SHA-256 test
   vectors as AcornFrameCheck (a startup self-check rather than a proof of FIPS
-  180-4 equivalence), and `manifest.txt` digests are cross-checked against
-  `openssl dgst -sha256 -r`.
+  180-4 equivalence), and `manifest.txt` and `workspace-index.txt` digests are
+  cross-checked against `openssl dgst -sha256 -r`.
 
   `AcornArtifactCache.validateBundlePath` (mirrored in
   `scripts/artifact-cache.sh`) rejects empty `--bundle` paths, newline,
@@ -2377,27 +2389,40 @@ through `acorn-gates` (`lean/AcornTools/Gate.lean`, anchored in
   `.bc.o`, and executables), verifies sorted uniqueness and per-module artifact
   completeness (`AcornArtifactCache.checkManifestCompletenessFast`: `.olean`,
   `.olean.server`, `.olean.private`, `.ir.sig`, `.ir`, `.ilean`, `.trace`,
-  generated `.c`, conditional `.bc` when LLVM is enabled, no orphan lib
-  companions, and paired `.c.o.export`/`.c.o.noexport` objects with their
-  `.trace` and `.c` files), self-parses the rendered `manifest.txt`, copies files
-  into `files/`, and rolls back on error. `AcornArtifactCache.verifyBundle`
+  generated `.c`, conditional `.bc` when LLVM is enabled and refusal of `.bc` /
+  `.bc.hash` when LLVM is disabled, zero orphan `lib/lean/` or `ir/` artifacts,
+  `.hash` base-file pairing, and paired `.c.o.export`/`.c.o.noexport` objects
+  with their `.trace` and `.c` files), self-parses the rendered `manifest.txt`,
+  copies files into `files/`, and rolls back on error. `AcornArtifactCache.verifyBundle`
   requires the bundle root to hold strictly `files/` and `manifest.txt` with no
   symlinks or outside-bundle resolution, checks `manifest.txt` SHA-256,
   content-key integrity, optional caller-pinned `--expected-manifest-sha256` and
   `--expected-content-key`, and every file's inventory, byte size, and SHA-256.
   `AcornArtifactCache.restoreBundle` requires a caller-pinned 64-hex
   `--expected-manifest-sha256`, runs `AcornArtifactCache.verifyBundle`, checks
-  exact live workspace compatibility (`AcornArtifactCache.checkKeyCompatibility`),
+  exact live workspace compatibility (`AcornArtifactCache.checkKeyCompatibility`)
+  and enforces that every restored artifact belongs to a currently tracked
+  module of the target package before touching `.lake/`,
   stages files inside the target package's `.lake` directory, re-verifies every
   staged file's regular-file type, byte size, and SHA-256, validates destination
   and backup directories before any rename, swaps `lib/lean` and `ir/` by rename
   with rollback on failure, and removes temporary staging and backup directories.
+  For multi-package Layer 0/1 (`--scope layer01`: `acorn-contracts-exec`,
+  `acorn-contracts-verif`, `acorn-worlds`, and `acorn-primitives`) or full
+  workspace (`--scope all`: adding `acorn-agent-v2` and `acorn`) sharing,
+  `AcornArtifactCache.computeWorkspaceKeyInfo`,
+  `AcornArtifactCache.packWorkspaceBundle`,
+  `AcornArtifactCache.verifyWorkspaceBundle`, and
+  `AcornArtifactCache.restoreWorkspaceBundle` hash all member package keys in
+  canonical order into `workspace-index.txt`, bundle verified per-package
+  sub-bundles under *packages/<name>/*, pre-verify and stage every member
+  against live workspace keys and tracked modules before swapping any
+  `.lake/build/`, and roll back all already-swapped packages if any package
+  rename fails.
   Bundle restoration checks SHA-256 integrity against the caller-supplied
-  manifest digest and live workspace key rather than signing bundle origin;
-  subpackage `lake-manifest.json` header-layout validation and tracked-module
-  filtering during restoration rely on *manifest_sha256* pinning and downstream
-  `AcornArtifacts.admitBuildClosure`; and `scripts/gate.sh` and
-  `scripts/verify.sh` do not automatically restore bundles.
+  manifest or index digest and live workspace key rather than signing bundle
+  origin, and `scripts/gate.sh` and `scripts/verify.sh` do not automatically
+  restore bundles.
 
 ## Regula audit
 
@@ -2514,15 +2539,23 @@ modules Action, Bridge, Decimal, Sensing, and Wire under
 `packages/acorn-worlds/`'s own `lake lint` proof verdict and reached transitively
 in `lean/`'s claim cone, `packages/acorn-primitives/`, whose 30 continual-learning
 primitive modules in `packages/acorn-primitives/AcornPrimitives/` — 24 extracted
-baseline modules (`330` of `645` public `def`/`abbrev` declarations unexposed and
-`315` retaining transitional per-declaration `@[expose]` for existing `AcornVerif`
-proofs) plus 6 V2 modules (`AcornPrimitives.RealSwiftTd`,
+baseline modules (`425` of `626` `def`s / `425` of `645` `def`+`abbrev`s opaque,
+including all `109` baseline `*Costed` kernels unexposed behind in-package
+`*_within` contract lemmas, with `201` `@[expose] def`s and `19` transparent
+`abbrev`s retained for type/config/range/work-bound specs, Regula decision
+subjects, and proof-unfolded
+math kernels) plus 6 V2 modules (`AcornPrimitives.RealSwiftTd`,
 `AcornPrimitives.CompactTrunk`, `AcornPrimitives.DiagonalRtu`,
 `AcornPrimitives.LatentActionModel`, `AcornPrimitives.AmortizedPlanner`, and
-`AcornPrimitives.SmdpOptionPlanner`), all
+`AcornPrimitives.SmdpOptionPlanner`, `222` of `615` `def`s / `222` of `638`
+`def`+`abbrev`s opaque, with `393` `@[expose] def`s and `23` transparent
+`abbrev`s retained for V2 Jacobian, chain-rule, and continual-learning proofs,
+totaling `647` of `1,241` `def`s / `647` of `1,283` `def`+`abbrev`s opaque across
+all 30 modules), all
 depending only on Init and `packages/acorn-contracts-exec/` with strict
 `-ffp-contract=off` and `-fno-fast-math`, an empty root module, explicit Lake
-globs, a 1,500-line per-module cap, and blanket `@[expose]` sections refused
+globs, zero compatibility shims, a 1,500-line per-module cap (max 1,498), and
+blanket `@[expose]` sections refused
 fail-closed — are verified by `packages/acorn-primitives/`'s
 own `lake lint` proof verdict and reached transitively in `lean/`'s claim cone, and
 `packages/acorn-agent-v2/`, whose 6 isolated Layer-2 candidate modules

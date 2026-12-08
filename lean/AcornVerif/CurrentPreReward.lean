@@ -525,6 +525,7 @@ theorem Calm.step {state : NumericState config dimension} (calm : Calm state)
 theorem Calm.beginTrajectory {state : NumericState config dimension} (calm : Calm state)
     (features : ActiveSet dimension) : Calm (state.beginTrajectory config features) := by
   rw [NumericState.beginTrajectory_def]
+  simp only [NumericState.predict_def]
   have cleared := calm.clearTransient
   have second := cleared.learnSecondLoop features .zero
   exact ⟨second.1.weights, second.1.deltaWeight, cleared.predict features, second.2 Inert32.zero⟩
@@ -554,7 +555,7 @@ theorem Calm.planStep {state : NumericState config dimension} (calm : Calm state
     (features : ActiveSet dimension) {target : Binary32} (ht : Inert32 target) :
     Calm (state.planStep config features target).1 := by
   rw [NumericState.planStep_def]
-  dsimp only
+  simp only [NumericState.predict_def]
   split
   · exact calm
   · exact Calm.planWeightsGo _ (ht.sub (calm.predict features)) _ _ _ calm
@@ -1272,6 +1273,7 @@ theorem ModelCalm.target {model : Model dimension criterion} (calm : ModelCalm m
   | discounted r c t =>
     dsimp only
     rw [Criterion.modelContinuation_discounted]
+    simp only [NumericState.predict_def]
     have hPred : 0 ≤ (Discount.predictionRange .g99).upper.key := by decide
     have rewardZero := (Inert32.ofZero (calm.1.predict_zero (modelInput .discounted base
       age))).saturate
@@ -1283,6 +1285,7 @@ theorem ModelCalm.target {model : Model dimension criterion} (calm : ModelCalm m
       (Discount.predictionRange .g99) rfl hPred)
   | differential r c d t =>
     dsimp only
+    simp only [NumericState.predict_def]
     have rewardZero := (Inert32.ofZero (calm.1.predict_zero (modelInput .differential base
       age))).saturate
       Criterion.differential.modelRewardRange rfl (by decide)

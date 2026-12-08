@@ -297,9 +297,13 @@ theorem State.initial_trunk_zeroTraces_and_age (cfg : AgentConfig) (seed : UInt6
 theorem State.initial_rtuZeroHidden (cfg : AgentConfig) (seed : UInt64) :
     RtuZeroHidden (State.initial cfg seed).rtuState :=
   ⟨fun i => Or.inl (by
+      show ((Acorn.DiagonalRtu.LinearState.zero cfg.rtuUnits cfg.obsDim).h1.get i).value = Binary32.zero
+      rw [Acorn.DiagonalRtu.LinearState.zero_h1]
       change ((Vector.replicate cfg.rtuUnits Acorn.DiagonalRtu.Finite32.zero)[i.val]'i.isLt).value = _
       rw [Vector.getElem_replicate i.isLt]; rfl),
    fun i => Or.inl (by
+      show ((Acorn.DiagonalRtu.LinearState.zero cfg.rtuUnits cfg.obsDim).h2.get i).value = Binary32.zero
+      rw [Acorn.DiagonalRtu.LinearState.zero_h2]
       change ((Vector.replicate cfg.rtuUnits Acorn.DiagonalRtu.Finite32.zero)[i.val]'i.isLt).value = _
       rw [Vector.getElem_replicate i.isLt]; rfl)⟩
 
@@ -366,9 +370,8 @@ theorem State.initial_planner (cfg : AgentConfig) (seed : UInt64) :
   rfl
 
 theorem State.initial_stepsApplied (cfg : AgentConfig) (seed : UInt64) :
-    (State.initial cfg seed).planner.stepsApplied = 0 := by
-  unfold State.initial Acorn.V2.SmdpOptionPlanner.SmdpPlannerState.initial
-  rfl
+    (State.initial cfg seed).planner.stepsApplied = 0 :=
+  Acorn.V2.SmdpOptionPlanner.SmdpPlannerState.initial_stepsApplied cfg.plannerConfig
 
 theorem State.initial_prevStep (cfg : AgentConfig) (seed : UInt64) :
     (State.initial cfg seed).prevStep = none := by
@@ -379,9 +382,8 @@ theorem State.initial_prevStep (cfg : AgentConfig) (seed : UInt64) :
   s.planner.track
 
 theorem State.initial_optionTrack (cfg : AgentConfig) (seed : UInt64) :
-    (State.initial cfg seed).optionTrack = .idle := by
-  unfold State.optionTrack State.initial Acorn.V2.SmdpOptionPlanner.SmdpPlannerState.initial
-  rfl
+    (State.initial cfg seed).optionTrack = .idle :=
+  Acorn.V2.SmdpOptionPlanner.SmdpPlannerState.initial_track cfg.plannerConfig
 
 theorem State.optionTrack_valid {cfg : AgentConfig} (s : State cfg) :
     s.optionTrack.Valid cfg.optionCount :=

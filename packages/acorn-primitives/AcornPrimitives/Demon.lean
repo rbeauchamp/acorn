@@ -42,7 +42,7 @@ structure DemonBankOutput (dimension : Dimension) (discounts : List Discount) wh
   errors : Vector Binary32 discounts.length
   cumulants : Vector Binary32 discounts.length
 
-@[expose] def DemonBank.stepCosted {dimension : Dimension} {discounts : List Discount}
+def DemonBank.stepCosted {dimension : Dimension} {discounts : List Discount}
     (bank : DemonBank dimension discounts) (features : SwiftTd.ActiveSet dimension)
     (rewards : Cumulants discounts) : Costed (DemonBankOutput dimension discounts) :=
   match bank, rewards with
@@ -62,6 +62,40 @@ structure DemonBankOutput (dimension : Dimension) (discounts : List Discount) wh
       let errors ← Costed.prepend error next.errors
       let cumulants ← Costed.prepend reward next.cumulants
       Costed.op .demonClose ⟨bank, predictions, errors, cumulants⟩
+
+theorem DemonBank.stepCosted_within {dimension : Dimension} {discounts : List Discount}
+    {limit stepBound : Nat} (κ : Costs) (bank : DemonBank dimension discounts)
+    (features : SwiftTd.ActiveSet dimension) (rewards : Cumulants discounts)
+    (fits : discounts.length ≤ limit)
+    (stepFits : ∀ (d : Discount)
+      (learner : Managed { role := .demon, rule := .discounted d } dimension) (reward : Binary32),
+      (learner.state.stepCosted { role := .demon, rule := .discounted d } features reward).Within κ
+        stepBound) :
+    (bank.stepCosted features rewards).Within κ
+      (discounts.length * (κ .visit +
+        (stepBound + κ .demonOutput +
+          2 * (κ .read + Library.vectorAppend.control (κ .visit) limit) + κ .demonClose)) +
+        κ .visit) := by
+  induction bank with
+  | nil =>
+    cases rewards
+    unfold DemonBank.stepCosted
+    exact (Costed.op_within _ _ κ).mono (by omega)
+  | cons learner rest ih =>
+    cases rewards with
+    | cons origin reward rewards =>
+      have tail := Library.vectorAppend.control_mono (visit := κ .visit)
+        (Nat.le_of_succ_le fits)
+      unfold DemonBank.stepCosted
+      refine (Costed.charge_within
+        (Costed.bind_within_all (Costed.attach_within (stepFits _ learner reward)) fun _ =>
+          Costed.bind_within_all (ih rewards (Nat.le_of_succ_le fits)) fun _ =>
+            Costed.charge_within
+              (Costed.bind_within_all (Costed.prepend_within _ _ κ) fun _ =>
+                Costed.bind_within_all (Costed.prepend_within _ _ κ) fun _ =>
+                  Costed.op_within _ _ κ))).mono ?_
+      simp only [List.length_cons, Nat.succ_mul]
+      omega
 
 def DemonBank.step {dimension : Dimension} {discounts : List Discount}
     (bank : DemonBank dimension discounts) (features : SwiftTd.ActiveSet dimension)

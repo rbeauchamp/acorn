@@ -831,7 +831,7 @@ private theorem firstLoop_go_lags {cfg : Acorn.Config} {dim : Dimension}
     res.transient.vOld = state.transient.vOld ∧
     res.transient.vDelta = state.transient.vDelta := by
   induction state, work, pos using
-      NumericState.learnFirstLoopGoCosted.induct cfg delta vDelta decay with
+      NumericState.learnFirstLoopGo_induct cfg delta vDelta decay with
   | case1 state work pos valid idx0 next equation ih =>
     dsimp only [idx0] at equation ih
     let x := work[pos]'valid
@@ -1211,7 +1211,7 @@ private theorem firstLoopGo_no_prune_eq {cfg : Acorn.Config} {dim : Dimension}
     (NumericState.learnFirstLoopGo cfg delta vDelta decay cur work pos).transient.eligible =
       work := by
   induction cur, work, pos using
-      NumericState.learnFirstLoopGoCosted.induct cfg delta vDelta decay with
+      NumericState.learnFirstLoopGo_induct cfg delta vDelta decay with
   | case1 cur work pos valid idx0 next equation ih =>
     dsimp only [idx0] at equation
     let x := work[pos]'valid
@@ -1334,8 +1334,9 @@ theorem EligibleOrderEquiv.linearPrediction_eq {cfg : Acorn.Config} {dim : Dimen
 theorem EligibleOrderEquiv.predict_eq {cfg : Acorn.Config} {dim : Dimension}
     {s1 s2 : NumericState cfg dim} (h : EligibleOrderEquiv s1 s2)
     (features : SwiftTd.ActiveSet dim) :
-    s1.predict features = s2.predict features :=
-  h.linearPrediction_eq features
+    s1.predict features = s2.predict features := by
+  rw [NumericState.predict_def, NumericState.predict_def]
+  exact h.linearPrediction_eq features
 
 theorem EligibleOrderEquiv.coreInv {cfg : Acorn.Config} {dim : Dimension}
     {s1 s2 : NumericState cfg dim} (h : EligibleOrderEquiv s1 s2) (hCore : CoreInv s1) :
