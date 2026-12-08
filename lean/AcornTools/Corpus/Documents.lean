@@ -580,20 +580,40 @@ private def sampleTelemetryContext : Acorn.Host.Viewer.TelemetryContext :=
 private def coreContextKeys : List String :=
   (Acorn.Host.Viewer.contextTelemetry sampleTelemetryContext).map (·.name)
 
+private def mergeStringSet (dst src : Std.HashSet String) : Std.HashSet String :=
+  src.fold (init := dst) fun acc s => acc.insert s
+
+private def mergeNameHashSet (dst src : Std.HashSet Name) : Std.HashSet Name :=
+  src.fold (init := dst) fun acc n => acc.insert n
+
+private def mergeInitOpCandidates (dst src : Std.HashMap String (Option Name)) :
+    Std.HashMap String (Option Name) :=
+  src.fold (init := dst) fun acc leaf cand =>
+    match acc.get? leaf, cand with
+    | none, _ => acc.insert leaf cand
+    | some none, _ => acc
+    | some (some prev), some next =>
+      if prev == next then acc else acc.insert leaf none
+    | some (some _), none => acc.insert leaf none
+
+private def foldExprUsedConsts (e : Expr) (acc : Std.HashSet Name) : Std.HashSet Name :=
+  Expr.foldConsts e acc fun c s => s.insert c
+
 def symbolsFrom (env : Environment) (selection : Array Name)
     (extraTokens : List String := []) (allowDeferredHostApps : Bool := false)
     (packageRoot : System.FilePath := "lean") : IO SymbolInventory := do
-  let owners := selection.filter fun owner =>
-    !AcornOwnership.executables.any (fun entry => entry.2 == owner)
-  let mut compiledOwners : Array Name := #[]
+  let exeSet : NameSet := AcornOwnership.executables.foldl (fun acc e => acc.insert e.2) {}
+  let owners := selection.filter (!exeSet.contains ·)
+  let mut compiledOwners : Array (Name × Nat) := #[]
   let mut deferredOwners : Array Name := #[]
   for owner in owners do
-    if (env.getModuleIdx? owner).isSome then
-      compiledOwners := compiledOwners.push owner
+    if let some modIdx := env.getModuleIdx? owner then
+      compiledOwners := compiledOwners.push (owner, modIdx.toNat)
     else if allowDeferredHostApps && AcornModuleInventory.isDeferredHostAppModule owner then
       deferredOwners := deferredOwners.push owner
     else
       throw (IO.userError s!"document symbols: missing compiled owner {owner}")
+  let selectionSet : NameSet := selection.foldl (fun acc m => acc.insert m) {}
   let mut acorn : Std.HashSet String := {}
   let mut acornFields : Std.HashSet String := {}
   let mut library : Std.HashSet String := {}
@@ -602,66 +622,121 @@ def symbolsFrom (env : Environment) (selection : Array Name)
   let mut preludeRootTypes : Std.HashSet String := {}
   let mut preludeOps : Std.HashSet String := {}
   for (command, owner) in AcornOwnership.executables do
-    if selection.contains owner then acorn := acorn.insert command
+    if selectionSet.contains owner then acorn := acorn.insert command
   for owner in selection do
     let parts := owner.toString.splitOn "."
     for start in [:parts.length] do
       acorn := acorn.insert (String.intercalate "." (parts.drop start))
-  for imported in env.header.modules do
-    if isLeanLibraryModule imported.module then
-      library := insertRootPrefixes library imported.module
+  let mut libModIdxs : Array (Nat × Bool) := #[]
+  for h : idx in [:env.header.modules.size] do
+    let mod := env.header.modules[idx].module
+    if isLeanLibraryModule mod then
+      library := insertRootPrefixes library mod
+      libModIdxs := libModIdxs.push (idx, isLeanInitModule mod)
   for token in coreContextKeys ++ extraTokens do
     acorn := acorn.insert token
   acorn := acorn.insert "main"
-  let selected := compiledOwners.foldl (fun set owner => set.insert owner) ({} : NameSet)
-  let mut usedByAcorn : NameSet := {}
-  for (name, info) in env.constants do
-    if let some index := env.getModuleIdxFor? name then
-      if let some owner := (env.header.modules[index.toNat]?).map (·.module) then
-        if selected.contains owner then
-          let userName := (privateToUserName? name).getD name
-          acorn := insertQualifiedParts acorn userName
-          if isStructure env name then
-            acornFields := insertStructureFields env name true
-              (fun fieldName acc => insertQualifiedField acc userName fieldName) acornFields
-          usedByAcorn := usedByAcorn.union info.type.getUsedConstantsAsSet
-          if let some value := info.value? then
-            usedByAcorn := usedByAcorn.union value.getUsedConstantsAsSet
-  for owner in deferredOwners do
-    let (nextAcorn, nextFields) ←
-      collectDeferredSourceSymbols env packageRoot owner acorn acornFields
-    acorn := nextAcorn
-    acornFields := nextFields
+  let selected : NameSet := compiledOwners.foldl (fun set (owner, _) => set.insert owner) {}
+  let defTasks ← deferredOwners.mapM fun owner =>
+    IO.asTask (prio := .dedicated)
+      (collectDeferredSourceSymbols env packageRoot owner {} {})
+  let p1Workers := min 8 (max 1 compiledOwners.size)
+  let mut p1Tasks :
+      Array (Task (Std.HashSet String × Std.HashSet String × Std.HashSet Name)) := #[]
+  for w in [:p1Workers] do
+    p1Tasks := p1Tasks.push <| Task.spawn fun _ => Id.run do
+      let mut locAcorn : Std.HashSet String := {}
+      let mut locFields : Std.HashSet String := {}
+      let mut locUsed : Std.HashSet Name := {}
+      let mut i := w
+      while i < compiledOwners.size do
+        if h : i < compiledOwners.size then
+          let (_, modIdx) := compiledOwners[i]
+          if let some mdata := env.header.moduleData[modIdx]? then
+            for name in mdata.constNames do
+              if env.getModuleIdxFor? name == some modIdx then
+                if let some info := env.find? name then
+                  let userName := (privateToUserName? name).getD name
+                  locAcorn := insertQualifiedParts locAcorn userName
+                  if isStructure env name then
+                    locFields := insertStructureFields env name true
+                      (fun fieldName acc => insertQualifiedField acc userName fieldName) locFields
+                  locUsed := foldExprUsedConsts info.type locUsed
+                  if let some value := info.value? then
+                    locUsed := foldExprUsedConsts value locUsed
+        i := i + p1Workers
+      return (locAcorn, locFields, locUsed)
+  let mut usedByAcorn : Std.HashSet Name := {}
+  for task in p1Tasks do
+    let (locAcorn, locFields, locUsed) := task.get
+    acorn := mergeStringSet acorn locAcorn
+    acornFields := mergeStringSet acornFields locFields
+    usedByAcorn := mergeNameHashSet usedByAcorn locUsed
+  let mut defErr? : Option IO.Error := none
+  for task in defTasks do
+    match task.get with
+    | .ok (locAcorn, locFields) =>
+      acorn := mergeStringSet acorn locAcorn
+      acornFields := mergeStringSet acornFields locFields
+    | .error err => if defErr?.isNone then defErr? := some err
+  if let some err := defErr? then throw err
+  let libFiltered := libModIdxs.filter fun (idx, _) =>
+    !selected.contains env.header.modules[idx]!.module
+  let p2Workers := min 8 (max 1 libFiltered.size)
+  let mut p2Tasks :
+      Array (Task (Std.HashSet String × Std.HashSet String × Std.HashSet String ×
+        Std.HashSet String × Std.HashMap String (Option Name))) := #[]
+  for w in [:p2Workers] do
+    p2Tasks := p2Tasks.push <| Task.spawn fun _ => Id.run do
+      let mut locLib : Std.HashSet String := {}
+      let mut locLibFields : Std.HashSet String := {}
+      let mut locShort : Std.HashSet String := {}
+      let mut locPreludeTypes : Std.HashSet String := {}
+      let mut locInitOps : Std.HashMap String (Option Name) := {}
+      let mut i := w
+      while i < libFiltered.size do
+        if h : i < libFiltered.size then
+          let (modIdx, isInitMod) := libFiltered[i]
+          if let some mdata := env.header.moduleData[modIdx]? then
+            for name in mdata.constNames do
+              if !isPrivateName name && !name.isInternalDetail &&
+                  env.getModuleIdxFor? name == some modIdx &&
+                  !isNoConfusion env name then
+                locLib := insertLibraryConstant locLib name
+                let isStruct := isStructure env name
+                if isStruct then
+                  locLibFields := insertStructureFields env name false
+                    (fun fieldName acc => insertLibraryField acc name fieldName) locLibFields
+                let isUsed := usedByAcorn.contains name
+                if isUsed then
+                  locShort := insertLibraryShorthand locShort
+                    (pushNameComponents name #[]).toList
+                  if isStruct then
+                    locShort := insertStructureFields env name false
+                      (fun fieldName acc => insertLibraryFieldShorthand acc name fieldName)
+                      locShort
+                if isInitMod then
+                  let parts := pushNameComponents name #[]
+                  if parts.size == 1 then
+                    if let some leaf := parts[0]? then
+                      if isUpperIdent leaf && isUsed then
+                        locPreludeTypes := locPreludeTypes.insert leaf
+                  if parts.size == 1 || parts.size == 2 then
+                    if let some leaf := parts.back? then
+                      if isLowerIdent leaf then
+                        locInitOps := match locInitOps.get? leaf with
+                          | none => locInitOps.insert leaf (some name)
+                          | some _ => locInitOps.insert leaf none
+        i := i + p2Workers
+      return (locLib, locLibFields, locShort, locPreludeTypes, locInitOps)
   let mut initOpCandidates : Std.HashMap String (Option Name) := {}
-  for (name, _) in env.constants do
-    if let some index := env.getModuleIdxFor? name then
-      if let some owner := (env.header.modules[index.toNat]?).map (·.module) then
-        let inSelected := selected.contains owner
-        if !inSelected && isLeanLibraryModule owner && !isPrivateName name &&
-            !name.isInternalDetail && !isNoConfusion env name then
-          library := insertLibraryConstant library name
-          if isStructure env name then
-            libraryFields := insertStructureFields env name false
-              (fun fieldName acc => insertLibraryField acc name fieldName) libraryFields
-          if usedByAcorn.contains name then
-            libraryShorthand := insertLibraryShorthand libraryShorthand
-              (pushNameComponents name #[]).toList
-            if isStructure env name then
-              libraryShorthand := insertStructureFields env name false
-                (fun fieldName acc => insertLibraryFieldShorthand acc name fieldName)
-                libraryShorthand
-          if isLeanInitModule owner then
-            let parts := pushNameComponents name #[]
-            if parts.size == 1 then
-              if let some leaf := parts[0]? then
-                if isUpperIdent leaf && usedByAcorn.contains name then
-                  preludeRootTypes := preludeRootTypes.insert leaf
-            if parts.size == 1 || parts.size == 2 then
-              if let some leaf := parts.back? then
-                if isLowerIdent leaf then
-                  initOpCandidates := match initOpCandidates.get? leaf with
-                    | none => initOpCandidates.insert leaf (some name)
-                    | some _ => initOpCandidates.insert leaf none
+  for task in p2Tasks do
+    let (locLib, locLibFields, locShort, locPreludeTypes, locInitOps) := task.get
+    library := mergeStringSet library locLib
+    libraryFields := mergeStringSet libraryFields locLibFields
+    libraryShorthand := mergeStringSet libraryShorthand locShort
+    preludeRootTypes := mergeStringSet preludeRootTypes locPreludeTypes
+    initOpCandidates := mergeInitOpCandidates initOpCandidates locInitOps
   for (leaf, candidate) in initOpCandidates do
     if let some name := candidate then
       if usedByAcorn.contains name then
@@ -863,20 +938,29 @@ private def archiveSourceSymbols (source : String) (acorn acornFields : Std.Hash
 private def addArchiveInventory (tracked : Array String) (inventory : SymbolInventory)
     (repoRoot : System.FilePath := ".") :
     IO SymbolInventory := do
-  let mut acorn := inventory.acorn
-  let mut acornFields := inventory.acornFields
-  for path in tracked do
-    if path.startsWith "lean/AcornRung1Archive/" && path.endsWith ".lean" then
+  let archivePaths := tracked.filter fun path =>
+    path.startsWith "lean/AcornRung1Archive/" && path.endsWith ".lean"
+  if archivePaths.isEmpty then return inventory
+  let tasks ← archivePaths.mapM fun path =>
+    IO.asTask do
       AcornTrackedFiles.ensureRegular repoRoot path
-      acorn := acorn.insert "AcornRung1Archive"
+      let mut locAcorn : Std.HashSet String := ({} : Std.HashSet String).insert "AcornRung1Archive"
       let rel := ((path.drop 5).dropEnd 5).toString
       let parts := rel.splitOn "/"
       for start in [:parts.length] do
-        acorn := acorn.insert (String.intercalate "." (parts.drop start))
+        locAcorn := locAcorn.insert (String.intercalate "." (parts.drop start))
       let source ← IO.FS.readFile (repoRoot / path)
-      let (nextAcorn, nextFields) := archiveSourceSymbols source acorn acornFields
-      acorn := nextAcorn
-      acornFields := nextFields
+      return archiveSourceSymbols source locAcorn {}
+  let mut acorn := inventory.acorn
+  let mut acornFields := inventory.acornFields
+  let mut firstErr? : Option IO.Error := none
+  for task in tasks do
+    match task.get with
+    | .ok (locAcorn, locFields) =>
+      acorn := mergeStringSet acorn locAcorn
+      acornFields := mergeStringSet acornFields locFields
+    | .error err => if firstErr?.isNone then firstErr? := some err
+  if let some err := firstErr? then throw err
   return { inventory with acorn, acornFields }
 
 private theorem selfCheck_archiveSourceDecls :
@@ -909,20 +993,32 @@ unsafe def check (documents : Array (String × String)) (selection : Array Name)
     | some env => symbolsFrom env selection extraTokens allowDeferredHostApps (repoRoot / "lean")
     | none => symbols selection extraTokens allowDeferredHostApps
   let inventory ← addArchiveInventory tracked baseInventory repoRoot
+  let activeDocs := documents.filter fun (path, _) => !skipDocs.contains path
+  let docTasks ← activeDocs.mapM fun (path, text) =>
+    IO.asTask do
+      let mut errs : Array String := #[]
+      for span in (spans text).eraseDups do
+        try
+          if pathPrefixes.any (fun lead => span.startsWith lead) && !pathPrefixes.contains span then
+            pathClaim repoRoot index span
+          else if span.startsWith "study:" then
+            throw (IO.userError "unresolved study citation")
+          else if let some name := symbol span then
+            unless resolves inventory name do
+              throw (IO.userError "unresolved maintained declaration")
+        catch error =>
+          errs := errs.push s!"{path}: `{span}`: {error}"
+      return errs
   let mut failures := 0
-  for (path, text) in documents do
-    if skipDocs.contains path then continue
-    for span in (spans text).eraseDups do
-      try
-        if pathPrefixes.any (fun lead => span.startsWith lead) && !pathPrefixes.contains span then
-          pathClaim repoRoot index span
-        else if span.startsWith "study:" then
-          throw (IO.userError "unresolved study citation")
-        else if let some name := symbol span then
-          unless resolves inventory name do throw (IO.userError "unresolved maintained declaration")
-      catch error =>
-        IO.eprintln s!"{path}: `{span}`: {error}"
+  let mut firstTaskErr? : Option IO.Error := none
+  for task in docTasks do
+    match task.get with
+    | .ok errs =>
+      for line in errs do
+        IO.eprintln line
         failures := failures + 1
+    | .error err => if firstTaskErr?.isNone then firstTaskErr? := some err
+  if let some err := firstTaskErr? then throw err
   unless failures == 0 do throw (IO.userError s!"{failures} document reference failures")
 
 private theorem selfCheck_manifestLibSearchPath :

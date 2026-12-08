@@ -285,6 +285,128 @@ def formatAllowedUnused (a : AllowedUnusedImport) : String :=
   let meta_ := if a.isMeta then "meta " else ""
   s!"{a.module} -> {pub}{meta_}import {a.imported} ({a.reason})"
 
+private structure FastBitset where
+  words : Array UInt64
+  deriving Inhabited
+
+private def FastBitset.empty (numWords : Nat) : FastBitset :=
+  ⟨Array.replicate numWords 0⟩
+
+private def FastBitset.has (s : FastBitset) (i : Nat) : Bool :=
+  let w := i >>> 6
+  if h : w < s.words.size then
+    ((s.words[w] >>> (i &&& 63).toUInt64) &&& 1) != 0
+  else
+    false
+
+private def FastBitset.setBit (s : FastBitset) (i : Nat) : FastBitset :=
+  let w := i >>> 6
+  if h : w < s.words.size then
+    let mask : UInt64 := (1 : UInt64) <<< (i &&& 63).toUInt64
+    let cur := s.words[w]
+    if (cur &&& mask) != 0 then s
+    else ⟨s.words.set w (cur ||| mask) h⟩
+  else
+    s
+
+private def FastBitset.unionInto (dst src : FastBitset) : FastBitset := Id.run do
+  let n := min dst.words.size src.words.size
+  let mut words := dst.words
+  for w in [:n] do
+    let sv := src.words[w]!
+    if sv != 0 then
+      let dv := words[w]!
+      let nv := dv ||| sv
+      if nv != dv then
+        words := words.set! w nv
+  return ⟨words⟩
+
+private structure FastNeeds where
+  pub : FastBitset
+  priv : FastBitset
+  metaPub : FastBitset
+  metaPriv : FastBitset
+  deriving Inhabited
+
+private def FastNeeds.empty (numWords : Nat) : FastNeeds :=
+  let z := FastBitset.empty numWords
+  ⟨z, z, z, z⟩
+
+private def FastNeeds.has (n : FastNeeds) (k : NeedsKind) (i : Nat) : Bool :=
+  match k.isExported, k.isMeta with
+  | true, false => n.pub.has i
+  | false, false => n.priv.has i
+  | true, true => n.metaPub.has i
+  | false, true => n.metaPriv.has i
+
+private def FastNeeds.setBit (n : FastNeeds) (k : NeedsKind) (i : Nat) : FastNeeds :=
+  match k.isExported, k.isMeta with
+  | true, false => { n with pub := n.pub.setBit i }
+  | false, false => { n with priv := n.priv.setBit i }
+  | true, true => { n with metaPub := n.metaPub.setBit i }
+  | false, true => { n with metaPriv := n.metaPriv.setBit i }
+
+private def FastNeeds.unionAll (a b : FastNeeds) : FastNeeds :=
+  ⟨a.pub.unionInto b.pub, a.priv.unionInto b.priv,
+    a.metaPub.unionInto b.metaPub, a.metaPriv.unionInto b.metaPriv⟩
+
+private def FastNeeds.coversPair (numWords : Nat) (a b req : FastNeeds) : Bool := Id.run do
+  for w in [:numWords] do
+    let aPub := a.pub.words[w]! ||| b.pub.words[w]!
+    if (req.pub.words[w]! &&& (~~~aPub)) != 0 then return false
+    let aPriv := a.priv.words[w]! ||| b.priv.words[w]! ||| aPub
+    if (req.priv.words[w]! &&& (~~~aPriv)) != 0 then return false
+    let aMetaPub := a.metaPub.words[w]! ||| b.metaPub.words[w]!
+    if (req.metaPub.words[w]! &&& (~~~aMetaPub)) != 0 then return false
+    let aMetaPriv := a.metaPriv.words[w]! ||| b.metaPriv.words[w]! ||| aMetaPub
+    if (req.metaPriv.words[w]! &&& (~~~aMetaPriv)) != 0 then return false
+  return true
+
+private def addTransitiveImpsFast (transImps : FastNeeds) (imp : Import) (j : Nat)
+    (impTransImps : FastNeeds) : FastNeeds :=
+  let pub :=
+    if imp.isExported && !imp.isMeta then
+      (transImps.pub.setBit j).unionInto impTransImps.pub
+    else transImps.pub
+  let priv :=
+    if !imp.isExported && !imp.isMeta then
+      let p := (transImps.priv.setBit j).unionInto impTransImps.pub
+      if imp.importAll then p.unionInto impTransImps.priv else p
+    else transImps.priv
+  let metaPub :=
+    if imp.isExported then
+      let mp := transImps.metaPub.unionInto impTransImps.metaPub
+      if imp.isMeta then (mp.setBit j).unionInto impTransImps.pub else mp
+    else transImps.metaPub
+  let metaPriv :=
+    if !imp.isExported then
+      let mp := transImps.metaPriv.unionInto impTransImps.metaPub
+      let mp := if imp.isMeta then (mp.setBit j).unionInto impTransImps.pub else mp
+      if imp.importAll then mp.unionInto impTransImps.metaPriv else mp
+    else transImps.metaPriv
+  ⟨pub, priv, metaPub, metaPriv⟩
+
+private def greedyRedundantFast (numWords : Nat) (base needs : FastNeeds)
+    (cands : Array (Import × FastNeeds)) : Option (List Import) := Id.run do
+  let k := cands.size
+  let mut suffix : Array FastNeeds := Array.replicate (k + 1) (FastNeeds.empty numWords)
+  let mut idx := k
+  while idx > 0 do
+    idx := idx - 1
+    let (_, c) := cands[idx]!
+    suffix := suffix.set! idx (suffix[idx + 1]!.unionAll c)
+  unless FastNeeds.coversPair numWords base suffix[0]! needs do
+    return none
+  let mut baseKept := base
+  let mut dropped : Array Import := #[]
+  for i in [:k] do
+    let (imp, c) := cands[i]!
+    if FastNeeds.coversPair numWords baseKept suffix[i + 1]! needs then
+      dropped := dropped.push imp
+    else
+      baseKept := baseKept.unionAll c
+  return some dropped.toList
+
 private def isDeclMeta' (env : Environment) (declName : Name) : Bool :=
   let inferFor :=
     match declName with
@@ -292,104 +414,179 @@ private def isDeclMeta' (env : Environment) (declName : Name) : Bool :=
     | _ => declName
   isMarkedMeta env inferFor || isDeclMeta env inferFor
 
-private def getDepConstName? (env : Environment) (selfConsts : NameSet) (ref : Name) : Option Name :=
-  if selfConsts.contains ref || isReservedName env ref ||
-      AcornCollisionAudit.isRealizedTheoremName ref then
-    none
-  else
-    match ref with
-    | .str p s => if s.startsWith "_simp_" then some p else some ref
-    | _ => some ref
-
-private def needsHasCovering (avail : Needs) (k : NeedsKind) (j : Nat) : Bool :=
+private def needsHasCoveringFast (avail : FastNeeds) (k : NeedsKind) (j : Nat) : Bool :=
   avail.has k j || (!k.isExported && avail.has { k with isExported := true } j)
 
-private def addCoveredNeed (selfTrans : Needs) (deps : Needs) (k : NeedsKind) (j : Nat) : Needs :=
+private def addCoveredNeedFast (selfTrans : FastNeeds) (deps : FastNeeds) (k : NeedsKind)
+    (j : Nat) : FastNeeds :=
   let kEff :=
-    if needsHasCovering selfTrans k j then
+    if needsHasCoveringFast selfTrans k j then
       k
-    else if !k.isMeta && needsHasCovering selfTrans { k with isMeta := true } j then
+    else if !k.isMeta && needsHasCoveringFast selfTrans { k with isMeta := true } j then
       { k with isMeta := true }
-    else if k.isExported && needsHasCovering selfTrans { k with isExported := false } j then
+    else if k.isExported && needsHasCoveringFast selfTrans { k with isExported := false } j then
       { k with isExported := false }
-    else if k.isExported && !k.isMeta && needsHasCovering selfTrans .metaPriv j then
+    else if k.isExported && !k.isMeta && needsHasCoveringFast selfTrans .metaPriv j then
       .metaPriv
     else
       k
-  deps.union kEff (Bitset.singleton j)
+  deps.setBit kEff j
 
-private def visitExprNeeds (env : Environment) (selfConsts : NameSet)
-    (indirectUses : Std.HashMap Name (Array ModuleIdx)) (selfTrans : Needs)
-    (selfIdx : Nat) (k : NeedsKind) (e : Expr) (deps : Needs) : Needs :=
-  Expr.foldConsts e deps fun c deps =>
-    match getDepConstName? env selfConsts c with
-    | none => deps
-    | some c =>
-      match env.getModuleIdxFor? c with
-      | none => deps
-      | some j =>
-        let k' := { k with isMeta := k.isMeta && !isDeclMeta' env c }
-        if j.toNat != selfIdx then
-          let deps := addCoveredNeed selfTrans deps k' j.toNat
-          (indirectUses.getD c #[]).foldl (init := deps) fun deps indMod =>
-            if needsHasCovering selfTrans k' indMod.toNat ||
-                (!k'.isMeta && needsHasCovering selfTrans { k' with isMeta := true } indMod.toNat) then
-              addCoveredNeed selfTrans deps k' indMod.toNat
-            else deps
-        else deps
+private def kindBit (k : NeedsKind) : UInt8 :=
+  match k.isExported, k.isMeta with
+  | false, false => 1
+  | true, false => 2
+  | false, true => 4
+  | true, true => 8
 
-private def calcModuleNeeds (env : Environment)
-    (indirectUses : Std.HashMap Name (Array ModuleIdx)) (selfTrans : Needs)
-    (revPreserve : Array Nat) (i : Nat) : Except String Needs := do
+private abbrev ConstMetaCache := Std.HashMap Name (Option (Nat × Bool × Array ModuleIdx))
+
+private def lookupConstMeta (env : Environment)
+    (indirectUses : Std.HashMap Name (Array ModuleIdx)) (cache : ConstMetaCache) (ref : Name) :
+    Option (Nat × Bool × Array ModuleIdx) × ConstMetaCache :=
+  match cache[ref]? with
+  | some v => (v, cache)
+  | none =>
+    let res : Option (Nat × Bool × Array ModuleIdx) :=
+      if isReservedName env ref || AcornCollisionAudit.isRealizedTheoremName ref then
+        none
+      else
+        let c := match ref with
+          | .str p s => if s.startsWith "_simp_" then p else ref
+          | _ => ref
+        match env.getModuleIdxFor? c with
+        | none => none
+        | some j => some (j.toNat, isDeclMeta' env c, indirectUses.getD c #[])
+    (res, cache.insert ref res)
+
+private structure VisitState where
+  needs : FastNeeds
+  seenMask : Std.HashMap Name UInt8
+  constCache : ConstMetaCache
+
+private def visitExprNeedsFast (env : Environment) (selfConsts : Std.HashSet Name)
+    (indirectUses : Std.HashMap Name (Array ModuleIdx)) (selfTrans : FastNeeds)
+    (selfIdx : Nat) (k : NeedsKind) (e : Expr) (st : VisitState) : VisitState :=
+  let kBit := kindBit k
+  Expr.foldConsts e st fun ref st =>
+    let prevMask := st.seenMask.getD ref 0
+    if (prevMask &&& kBit) != 0 then
+      st
+    else
+      let seenMask := st.seenMask.insert ref (prevMask ||| kBit)
+      if selfConsts.contains ref then
+        { st with seenMask }
+      else
+        let (meta?, constCache) := lookupConstMeta env indirectUses st.constCache ref
+        match meta? with
+        | none => { st with seenMask, constCache }
+        | some (jNat, cMeta, indMods) =>
+          if jNat != selfIdx then
+            let k' := { k with isMeta := k.isMeta && !cMeta }
+            let deps := addCoveredNeedFast selfTrans st.needs k' jNat
+            let deps := indMods.foldl (init := deps) fun deps indMod =>
+              if needsHasCoveringFast selfTrans k' indMod.toNat ||
+                  (!k'.isMeta &&
+                    needsHasCoveringFast selfTrans { k' with isMeta := true } indMod.toNat) then
+                addCoveredNeedFast selfTrans deps k' indMod.toNat
+              else deps
+            { needs := deps, seenMask, constCache }
+          else
+            { st with seenMask, constCache }
+
+private def calcModuleNeedsFast (env : Environment) (numWords : Nat)
+    (indirectUses : Std.HashMap Name (Array ModuleIdx)) (selfTrans : FastNeeds)
+    (revPreserve : Array Nat) (i : Nat) (constCache : ConstMetaCache) :
+    Except String (FastNeeds × ConstMetaCache) := do
   let some modData := env.header.moduleData[i]?
     | throw s!"unused-imports: missing module data at index {i}"
-  let mut selfConsts : NameSet := {}
+  let mut selfConsts : Std.HashSet Name := Std.HashSet.emptyWithCapacity modData.constNames.size
   for cname in modData.constNames do
     selfConsts := selfConsts.insert cname
-  let mut needs : Needs := {}
+  let pubEnv := env.setExporting true
+  let mut vst : VisitState := {
+    needs := FastNeeds.empty numWords
+    seenMask := Std.HashMap.emptyWithCapacity 256
+    constCache
+  }
   for ci in modData.constants do
-    let pubCI? := if isPrivateName ci.name then none else (env.setExporting true).find? ci.name
+    let pubCI? := if isPrivateName ci.name then none else pubEnv.find? ci.name
     let k : NeedsKind := ⟨pubCI?.isSome, isDeclMeta' env ci.name⟩
-    needs := visitExprNeeds env selfConsts indirectUses selfTrans i k ci.type needs
+    vst := visitExprNeedsFast env selfConsts indirectUses selfTrans i k ci.type vst
     if let some e := ci.value? (allowOpaque := true) then
       let kv : NeedsKind :=
         if k.isMeta then k
         else ⟨pubCI?.any (·.hasValue (allowOpaque := true)), false⟩
-      needs := visitExprNeeds env selfConsts indirectUses selfTrans i kv e needs
+      vst := visitExprNeedsFast env selfConsts indirectUses selfTrans i kv e vst
+  let mut needs := vst.needs
   for use in getExtraModUses env i do
     let some j := env.getModuleIdx? use.module
       | throw s!"unused-imports: loaded environment missing extra-use module {use.module}"
-    needs := addCoveredNeed selfTrans needs ⟨use.isExported, use.isMeta⟩ j.toNat
+    needs := addCoveredNeedFast selfTrans needs ⟨use.isExported, use.isMeta⟩ j.toNat
   for j in revPreserve do
     for k in NeedsKind.all do
       if selfTrans.has k j then
-        needs := needs.union { k with isExported := false } (Bitset.singleton j)
-  return needs
+        needs := needs.setBit { k with isExported := false } j
+  return (needs, vst.constCache)
 
-private def collectTransDeps (env : Environment) :
-    Except String (Std.HashMap Name (Array ModuleIdx) × Array Needs × Array Nat) := do
+private def collectTransDepsRange (env : Environment) (numWords start stop : Nat)
+    (indirectUses : Std.HashMap Name (Array ModuleIdx)) (transDeps : Array FastNeeds)
+    (revPreserve : Array Nat) :
+    Except String (Std.HashMap Name (Array ModuleIdx) × Array FastNeeds × Array Nat) := do
   let modData := env.header.moduleData
-  let mut indirectUses : Std.HashMap Name (Array ModuleIdx) := {}
-  let mut transDeps : Array Needs := Array.mkEmpty modData.size
-  let mut revPreserve : Array Nat := #[]
-  for i in [:modData.size] do
+  let mut indirectUses := indirectUses
+  let mut transDeps := transDeps
+  let mut revPreserve := revPreserve
+  for i in [start:stop] do
     for e in getIndirectModUses env i do
       indirectUses := indirectUses.alter e.declName fun prev => some ((prev.getD #[]).push i)
     if isExtraRevModUse env i then
       revPreserve := revPreserve.push i
     let some mod := modData[i]?
       | throw s!"unused-imports: missing module data at index {i}"
-    let mut t : Needs := {}
+    let mut t := FastNeeds.empty numWords
     for imp in mod.imports do
       let some j := env.getModuleIdx? imp.module
         | throw s!"unused-imports: loaded environment missing imported module {imp.module}"
       let some depTrans := transDeps[j.toNat]?
         | throw s!"unused-imports: non-topological module index {j.toNat} for import {imp.module}"
-      t := addTransitiveImps t imp j.toNat depTrans
+      t := addTransitiveImpsFast t imp j.toNat depTrans
     transDeps := transDeps.push t
   return (indirectUses, transDeps, revPreserve)
 
-private def isDirectlyNeeded (imp : Import) (needs : Needs) (jn : Nat) : Bool :=
+private def collectTransDepsFast (env : Environment) (numWords : Nat) :
+    Except String (Std.HashMap Name (Array ModuleIdx) × Array FastNeeds × Array Nat) :=
+  let n := env.header.moduleData.size
+  collectTransDepsRange env numWords 0 n {} (Array.mkEmpty n) #[]
+
+private def extendTransDepsFast (env : Environment) (numWords baseLen : Nat)
+    (baseIndirect : Std.HashMap Name (Array ModuleIdx)) (baseTrans : Array FastNeeds)
+    (baseRev : Array Nat) :
+    Except String (Std.HashMap Name (Array ModuleIdx) × Array FastNeeds × Array Nat) := do
+  let modData := env.header.moduleData
+  let mut indirectUses := baseIndirect
+  let mut extraTrans : Array FastNeeds := Array.mkEmpty (modData.size - baseLen)
+  let mut revPreserve := baseRev
+  let getDep (j : Nat) : Option FastNeeds :=
+    if j < baseLen then baseTrans[j]? else extraTrans[j - baseLen]?
+  for i in [baseLen:modData.size] do
+    for e in getIndirectModUses env i do
+      indirectUses := indirectUses.alter e.declName fun prev => some ((prev.getD #[]).push i)
+    if isExtraRevModUse env i then
+      revPreserve := revPreserve.push i
+    let some mod := modData[i]?
+      | throw s!"unused-imports: missing module data at index {i}"
+    let mut t := FastNeeds.empty numWords
+    for imp in mod.imports do
+      let some j := env.getModuleIdx? imp.module
+        | throw s!"unused-imports: loaded environment missing imported module {imp.module}"
+      let some depTrans := getDep j.toNat
+        | throw s!"unused-imports: non-topological module index {j.toNat} for import {imp.module}"
+      t := addTransitiveImpsFast t imp j.toNat depTrans
+    extraTrans := extraTrans.push t
+  return (indirectUses, extraTrans, revPreserve)
+
+private def isDirectlyNeededFast (imp : Import) (needs : FastNeeds) (jn : Nat) : Bool :=
   if imp.isMeta then
     needs.has .metaPriv jn || (imp.isExported && needs.has .metaPub jn)
   else
@@ -401,78 +598,105 @@ private def impArrayEq (a b : Array Import) : Bool :=
       nameEq x.module y.module && x.isExported == y.isExported &&
         x.isMeta == y.isMeta && x.importAll == y.importAll
 
-private def analyzeEnvSlice (env : Environment)
-    (indirectUses : Std.HashMap Name (Array ModuleIdx)) (transDeps : Array Needs)
-    (revPreserve : Array Nat) (expectedImports? : Option (Std.HashMap Name (Array Import)))
-    (targets : Array Name) (start stop : Nat) :
-    Except String (Array ObservedUnused × Nat) := do
-  let mut observed : Array ObservedUnused := #[]
-  let mut checkedCount := 0
-  for idx in [start:stop] do
-    let some modName := targets[idx]?
-      | throw s!"unused-imports: target slice index {idx} out of bounds"
-    let some targetIdx := env.getModuleIdx? modName
-      | throw s!"unused-imports: target module {modName} absent from loaded environment"
-    let i := targetIdx.toNat
-    let some modData := env.header.moduleData[i]?
-      | throw s!"unused-imports: missing module data for {modName}"
-    if let some expectedMap := expectedImports? then
-      if let some expected := expectedMap[modName]? then
-        unless impArrayEq modData.imports expected do
-          throw s!"unused-imports: module {modName} compiled .olean imports disagree with source header (stale artifact)"
-    let some selfTrans := transDeps[i]?
-      | throw s!"unused-imports: missing transitive dependency map for {modName}"
-    let needs ← calcModuleNeeds env indirectUses selfTrans revPreserve i
-    let mut baseAvail : Needs := {}
-    let mut cands : Array (Nat × Import × Needs) := #[]
-    for imp in modData.imports do
-      let some j := env.getModuleIdx? imp.module
-        | throw s!"unused-imports: missing imported module {imp.module} in {modName}"
-      let some depTrans := transDeps[j.toNat]?
-        | throw s!"unused-imports: missing transitive map for {imp.module} in {modName}"
-      let jn := j.toNat
-      let contrib := addTransitiveImps {} imp jn depTrans
-      if nameEq imp.module `Init || imp.importAll || isDirectlyNeeded imp needs jn then
-        baseAvail := baseAvail.unionAll contrib
-      else
-        cands := cands.push (jn, imp, contrib)
-    let sortedCands := (cands.qsort fun a b => a.1 > b.1).toList.map fun p => (p.2.1, p.2.2)
-    unless (baseAvail.unionAll (unionContribs sortedCands)).covers needs do
-      throw s!"unused-imports: module {modName} has import needs not covered by its declared imports"
-    let redundant := greedyRedundant baseAvail needs sortedCands
-    let isEmpty := modData.constants.isEmpty
-    for imp in redundant do
-      observed := observed.push { module := modName, isEmptyModule := isEmpty, imp }
-    checkedCount := checkedCount + 1
-  return (observed, checkedCount)
+private def analyzeOneTargetFast (env : Environment) (numWords : Nat)
+    (indirectUses : Std.HashMap Name (Array ModuleIdx))
+    (getTrans : Nat → Option FastNeeds) (revPreserve : Array Nat)
+    (expectedImports? : Option (Std.HashMap Name (Array Import)))
+    (modName : Name) (constCache : ConstMetaCache) :
+    Except String (Array ObservedUnused × ConstMetaCache) := do
+  let some targetIdx := env.getModuleIdx? modName
+    | throw s!"unused-imports: target module {modName} absent from loaded environment"
+  let i := targetIdx.toNat
+  let some modData := env.header.moduleData[i]?
+    | throw s!"unused-imports: missing module data for {modName}"
+  if let some expectedMap := expectedImports? then
+    if let some expected := expectedMap[modName]? then
+      unless impArrayEq modData.imports expected do
+        let msg :=
+          s!"unused-imports: module {modName} compiled .olean imports " ++
+            "disagree with source header (stale artifact)"
+        throw msg
+  let some selfTrans := getTrans i
+    | throw s!"unused-imports: missing transitive dependency map for {modName}"
+  let (needs, nextCache) ← calcModuleNeedsFast env numWords indirectUses selfTrans revPreserve
+    i constCache
+  let mut baseAvail := FastNeeds.empty numWords
+  let mut cands : Array (Nat × Import × FastNeeds) := #[]
+  for imp in modData.imports do
+    let some j := env.getModuleIdx? imp.module
+      | throw s!"unused-imports: missing imported module {imp.module} in {modName}"
+    let jn := j.toNat
+    let some depTrans := getTrans jn
+      | throw s!"unused-imports: missing transitive map for {imp.module} in {modName}"
+    let contrib := addTransitiveImpsFast (FastNeeds.empty numWords) imp jn depTrans
+    if nameEq imp.module `Init || imp.importAll || isDirectlyNeededFast imp needs jn then
+      baseAvail := baseAvail.unionAll contrib
+    else
+      cands := cands.push (jn, imp, contrib)
+  let sortedCands := (cands.qsort fun a b => a.1 > b.1).map fun p => (p.2.1, p.2.2)
+  let some redundant := greedyRedundantFast numWords baseAvail needs sortedCands
+    | throw (s!"unused-imports: module {modName} has import needs " ++
+        "not covered by its declared imports")
+  let isEmpty := modData.constants.isEmpty
+  let mut observed : Array ObservedUnused := Array.mkEmpty redundant.length
+  for imp in redundant do
+    observed := observed.push { module := modName, isEmptyModule := isEmpty, imp }
+  return (observed, nextCache)
+
+private def analyzeEnvWithTrans (env : Environment) (numWords : Nat)
+    (indirectUses : Std.HashMap Name (Array ModuleIdx)) (transDeps : Array FastNeeds)
+    (revPreserve : Array Nat) (targets : Array Name)
+    (expectedImports? : Option (Std.HashMap Name (Array Import)) := none) :
+    IO (Array ObservedUnused × Nat) := do
+  let getTrans := fun j => transDeps[j]?
+  if targets.size < 16 then
+    let mut observed : Array ObservedUnused := #[]
+    let mut cache : ConstMetaCache := {}
+    for modName in targets do
+      let (obs, nextCache) ← IO.ofExcept (analyzeOneTargetFast env numWords indirectUses
+        getTrans revPreserve expectedImports? modName cache)
+      observed := observed ++ obs
+      cache := nextCache
+    return (observed, targets.size)
+  else
+    let numWorkers := min 12 targets.size
+    let mut tasks : Array (Task (Except String (Array (Nat × Array ObservedUnused) × Nat))) := #[]
+    for w in [:numWorkers] do
+      tasks := tasks.push (Task.spawn fun _ => Id.run do
+        let mut loc : Array (Nat × Array ObservedUnused) := #[]
+        let mut cnt := 0
+        let mut cache : ConstMetaCache := Std.HashMap.emptyWithCapacity 1024
+        let mut idx := w
+        while idx < targets.size do
+          let modName := targets[idx]!
+          match analyzeOneTargetFast env numWords indirectUses getTrans revPreserve
+              expectedImports? modName cache with
+          | .error e => return .error e
+          | .ok (obs, nextCache) =>
+            cache := nextCache
+            if !obs.isEmpty then loc := loc.push (idx, obs)
+            cnt := cnt + 1
+          idx := idx + numWorkers
+        return .ok (loc, cnt))
+    let results := tasks.map Task.get
+    let mut indexed : Array (Nat × Array ObservedUnused) := #[]
+    let mut checkedCount := 0
+    for r in results do
+      let (loc, cnt) ← IO.ofExcept r
+      indexed := indexed ++ loc
+      checkedCount := checkedCount + cnt
+    let sorted := indexed.qsort fun a b => a.1 < b.1
+    let mut observed : Array ObservedUnused := #[]
+    for (_, obs) in sorted do
+      observed := observed ++ obs
+    return (observed, checkedCount)
 
 private def analyzeEnvTargets (env : Environment) (targets : Array Name)
     (expectedImports? : Option (Std.HashMap Name (Array Import)) := none) :
     IO (Array ObservedUnused × Nat) := do
-  let (indirectUses, transDeps, revPreserve) ← IO.ofExcept (collectTransDeps env)
-  if targets.size < 32 then
-    IO.ofExcept (analyzeEnvSlice env indirectUses transDeps revPreserve expectedImports?
-      targets 0 targets.size)
-  else
-    let numChunks := 4
-    let chunkSize := (targets.size + numChunks - 1) / numChunks
-    let mut tasks : Array (Task (Except String (Array ObservedUnused × Nat))) := #[]
-    let mut pos := 0
-    while pos < targets.size do
-      let stop := min (pos + chunkSize) targets.size
-      let start := pos
-      tasks := tasks.push (Task.spawn fun _ =>
-        analyzeEnvSlice env indirectUses transDeps revPreserve expectedImports?
-          targets start stop)
-      pos := stop
-    let results := tasks.map Task.get
-    let mut observed : Array ObservedUnused := #[]
-    let mut checkedCount := 0
-    for r in results do
-      let (obs, cnt) ← IO.ofExcept r
-      observed := observed ++ obs
-      checkedCount := checkedCount + cnt
-    return (observed, checkedCount)
+  let numWords := (env.header.moduleData.size + 63) / 64
+  let (indirectUses, transDeps, revPreserve) ← IO.ofExcept (collectTransDepsFast env numWords)
+  analyzeEnvWithTrans env numWords indirectUses transDeps revPreserve targets expectedImports?
 
 private structure HeaderCheckResult where
   errs : List String
@@ -588,30 +812,123 @@ private def collectGroupDeps (admitted : AcornArtifacts.AdmittedClosure)
         out := out.push { module := imp.module, isExported := true }
   return out
 
-private def analyzeEntryGroup (admitted : AcornArtifacts.AdmittedClosure)
+private def loadEntryStates (admitted : AcornArtifacts.AdmittedClosure)
     (arts : NameMap ImportArtifacts) (allEntries group : Array Name)
-    (expectedImports : Std.HashMap Name (Array Import)) :
-    IO (ImportState × Array ObservedUnused × Nat) := do
-  if group.isEmpty then return (default, #[], 0)
+    (initBase : ImportState) : IO (ImportState × Array Import × Array (Name × ImportState)) := do
+  if group.isEmpty then return (initBase, #[], #[])
   let baseImps ← collectGroupDeps admitted allEntries group
   let (_, baseStateRaw) ← (importModulesCore baseImps (arts := arts) (isExported := true)).run
+    initBase
   let baseState := baseStateRaw.markAllExported
-  let mut observed : Array ObservedUnused := #[]
-  let mut totalChecked := 0
+  let mut states : Array (Name × ImportState) := Array.mkEmpty group.size
   for em in group do
     let imps := #[({ module := em, isExported := true } : Import)]
     let (_, state) ← (importModulesCore imps (arts := arts) (isExported := true)).run baseState
-    let state := state.markAllExported
-    let env ← finalizeImport state (isModule := true) imps {} (leakEnv := false) (loadExts := false)
-    let (obs, cnt) ← analyzeEnvTargets env #[em] (some expectedImports)
-    observed := observed ++ obs
+    states := states.push (em, state.markAllExported)
+  return (baseStateRaw, baseImps, states)
+
+private def maxImportEndIdx (env : Environment) (imps : Array Import) (floor : Nat) : Nat :=
+  imps.foldl (init := floor) fun acc imp =>
+    match env.getModuleIdx? imp.module with
+    | some idx => max acc (idx.toNat + 1)
+    | none => acc
+
+private def analyzeEntryStatesParallel (common : Environment) (numWords baseLen : Nat)
+    (baseIndirect : Std.HashMap Name (Array ModuleIdx)) (commonTrans : Array FastNeeds)
+    (baseRev : Array Nat) (entryStates : Array (Name × ImportState))
+    (expectedImports : Std.HashMap Name (Array Import)) :
+    IO (Array ObservedUnused × Nat) := do
+  if entryStates.isEmpty then return (#[], 0)
+  let workers := min 6 entryStates.size
+  let mut tasks : Array (Task (Except IO.Error (Array (Nat × Array ObservedUnused) × Nat))) := #[]
+  for w in [:workers] do
+    tasks := tasks.push <| ← IO.asTask do
+      let mut loc : Array (Nat × Array ObservedUnused) := #[]
+      let mut cnt := 0
+      let mut idx := w
+      while idx < entryStates.size do
+        let (em, state) := entryStates[idx]!
+        let imps := #[({ module := em, isExported := true } : Import)]
+        let env ← finalizeImport state (isModule := true) imps {}
+          (leakEnv := false) (loadExts := false)
+        let prefixOk := baseLen ≤ env.header.modules.size &&
+          env.header.modules.size ≤ numWords * 64 &&
+          (Id.run do
+            for k in [:baseLen] do
+              if env.header.modules[k]!.module != common.header.modules[k]!.module then
+                return false
+            return true)
+        let obs ← if prefixOk then do
+          let (ind, extraTrans, rev) ← IO.ofExcept (extendTransDepsFast env numWords baseLen
+            baseIndirect commonTrans baseRev)
+          let getTrans (j : Nat) : Option FastNeeds :=
+            if j < baseLen then commonTrans[j]? else extraTrans[j - baseLen]?
+          let (obs, _) ← IO.ofExcept (analyzeOneTargetFast env numWords ind getTrans rev
+            (some expectedImports) em {})
+          pure obs
+        else
+          let (obs, _) ← analyzeEnvTargets env #[em] (some expectedImports)
+          pure obs
+        if !obs.isEmpty then loc := loc.push (idx, obs)
+        cnt := cnt + 1
+        idx := idx + workers
+      return (loc, cnt)
+  let results := tasks.map Task.get
+  let mut indexed : Array (Nat × Array ObservedUnused) := #[]
+  let mut totalChecked := 0
+  for r in results do
+    let (loc, cnt) ← match r with
+      | .ok v => pure v
+      | .error err => throw err
+    indexed := indexed ++ loc
     totalChecked := totalChecked + cnt
-  return (baseStateRaw, observed, totalChecked)
+  let sorted := indexed.qsort fun a b => a.1 < b.1
+  let mut observed : Array ObservedUnused := #[]
+  for (_, obs) in sorted do
+    observed := observed ++ obs
+  return (observed, totalChecked)
 
 private def awaitTask {α : Type} (t : Task (Except IO.Error α)) : IO α :=
   match t.get with
   | .ok v => pure v
   | .error e => throw e
+
+private def checkHeadersParallel (tagged : Array (Name × Option Name × System.FilePath)) :
+    IO (List String × List (Name × Import) × List (Name × Import) ×
+      Std.HashMap Name (Array Import)) := do
+  let workers := min 8 (max 1 tagged.size)
+  let mut tasks : Array (Task (Except IO.Error (Array (Nat × Name × HeaderCheckResult)))) := #[]
+  for w in [:workers] do
+    tasks := tasks.push <| ← IO.asTask do
+      let mut loc : Array (Nat × Name × HeaderCheckResult) := #[]
+      let mut idx := w
+      while idx < tagged.size do
+        let (mod, _, pkgDir) := tagged[idx]!
+        let srcPath ← moduleSourcePath pkgDir mod
+        let res ← checkSourceHeader mod srcPath
+        loc := loc.push (idx, mod, res)
+        idx := idx + workers
+      return loc
+  let results := tasks.map Task.get
+  let mut allRes : Array (Nat × Name × HeaderCheckResult) := Array.mkEmpty tagged.size
+  for r in results do
+    let loc ← match r with
+      | .ok v => pure v
+      | .error err => throw err
+    allRes := allRes ++ loc
+  let sorted := allRes.qsort fun a b => a.1 < b.1
+  let mut headerErrs : Array String := #[]
+  let mut dupImports : Array (Name × Import) := #[]
+  let mut redundantInits : Array (Name × Import) := #[]
+  let mut expectedImports : Std.HashMap Name (Array Import) :=
+    Std.HashMap.emptyWithCapacity tagged.size
+  for (_, mod, res) in sorted do
+    for e in res.errs do headerErrs := headerErrs.push e
+    for d in res.dups do dupImports := dupImports.push d
+    for r in res.redundantInits do redundantInits := redundantInits.push r
+    if res.errs.isEmpty then
+      expectedImports := expectedImports.insert mod res.compiledImports
+  return (headerErrs.toList, dupImports.toList, redundantInits.toList, expectedImports)
 
 def audit (includeHostApps : Bool := false) (requireClean : Bool := true) : IO Unit := do
   let allTracked ← AcornModuleInventory.allTrackedModules (requireClean := requireClean)
@@ -627,20 +944,7 @@ def audit (includeHostApps : Bool := false) (requireClean : Bool := true) : IO U
   tagged := tagged.qsort fun a b => a.1.toString < b.1.toString
   if tagged.isEmpty then
     throw (IO.userError "unused-imports: no workspace modules discovered")
-  let headerTask ← IO.asTask (prio := .dedicated) do
-    let mut headerErrs : List String := []
-    let mut dupImports : List (Name × Import) := []
-    let mut redundantInits : List (Name × Import) := []
-    let mut expectedImports : Std.HashMap Name (Array Import) := {}
-    for (mod, _, pkgDir) in tagged do
-      let srcPath ← moduleSourcePath pkgDir mod
-      let res ← checkSourceHeader mod srcPath
-      headerErrs := headerErrs ++ res.errs
-      dupImports := dupImports ++ res.dups
-      redundantInits := redundantInits ++ res.redundantInits
-      if res.errs.isEmpty then
-        expectedImports := expectedImports.insert mod res.compiledImports
-    return (headerErrs, dupImports, redundantInits, expectedImports)
+  let headerTask ← IO.asTask (prio := .dedicated) (checkHeadersParallel tagged)
   let requiredMods := tagged.map Prod.fst
   let admitted ← try
     AcornArtifacts.admitBuildClosure ctx requiredMods
@@ -661,26 +965,55 @@ def audit (includeHostApps : Bool := false) (requireClean : Bool := true) : IO U
   let (toolEntries, execEntries) := entries.partition AcornModuleInventory.isToolingModule
   let origSearchPath ← searchPathRef.get
   let (observed, totalChecked) ← withImporting do
-    try
+    let (execBaseImps, toolBaseImps, execStates, toolStates, common) ← try
       searchPathRef.set []
-      let mut observed : Array ObservedUnused := #[]
-      let mut totalChecked := 0
-      let (_, execObs, execCnt) ←
-        analyzeEntryGroup admitted arts entries execEntries expectedImports
-      observed := observed ++ execObs
-      totalChecked := totalChecked + execCnt
-      let (toolsBaseRaw, toolObs, toolCnt) ←
-        analyzeEntryGroup admitted arts entries toolEntries expectedImports
-      observed := observed ++ toolObs
-      totalChecked := totalChecked + toolCnt
-      if !shared.isEmpty then
-        let common ← loadAdmittedModules arts shared true toolsBaseRaw
-        let (sharedObs, sharedCnt) ← analyzeEnvTargets common shared (some expectedImports)
-        observed := observed ++ sharedObs
-        totalChecked := totalChecked + sharedCnt
-      return (observed, totalChecked)
+      let (execBaseRaw, execBaseImps, execStates) ←
+        loadEntryStates admitted arts entries execEntries default
+      let (toolsBaseRaw, toolBaseImps, toolStates) ←
+        loadEntryStates admitted arts entries toolEntries execBaseRaw
+      let common ← loadAdmittedModules arts shared true toolsBaseRaw
+      pure (execBaseImps, toolBaseImps, execStates, toolStates, common)
     finally
       searchPathRef.set origSearchPath
+    let commonMods := common.header.moduleData.size
+    let execBaseLen := min commonMods (maxImportEndIdx common execBaseImps 0)
+    let toolsBaseLen := min commonMods (maxImportEndIdx common toolBaseImps execBaseLen)
+    let numWords := (commonMods + 64) / 64 + 1
+    let (execInd, trans1, execRev) ← IO.ofExcept (collectTransDepsRange common numWords
+      0 execBaseLen {} (Array.mkEmpty commonMods) #[])
+    let (toolsInd, trans2, toolsRev) ← IO.ofExcept (collectTransDepsRange common numWords
+      execBaseLen toolsBaseLen execInd trans1 execRev)
+    let (commonInd, commonTrans, commonRev) ← IO.ofExcept (collectTransDepsRange common numWords
+      toolsBaseLen commonMods toolsInd trans2 toolsRev)
+    let execTask ← IO.asTask (prio := .dedicated) (analyzeEntryStatesParallel common numWords
+      execBaseLen execInd commonTrans execRev execStates expectedImports)
+    let toolTask ← IO.asTask (prio := .dedicated) (analyzeEntryStatesParallel common numWords
+      toolsBaseLen toolsInd commonTrans toolsRev toolStates expectedImports)
+    let sharedRes ← try
+      if !shared.isEmpty then
+        analyzeEnvWithTrans common numWords commonInd commonTrans commonRev shared
+          (some expectedImports)
+      else
+        pure (#[], 0)
+    catch err =>
+      let execRes := execTask.get
+      let toolRes := toolTask.get
+      match execRes with
+      | .error execErr => throw execErr
+      | .ok _ =>
+        match toolRes with
+        | .error toolErr => throw toolErr
+        | .ok _ => throw err
+    let execRes := execTask.get
+    let toolRes := toolTask.get
+    let (execObs, execCnt) ← match execRes with
+      | .ok v => pure v
+      | .error err => throw err
+    let (toolObs, toolCnt) ← match toolRes with
+      | .ok v => pure v
+      | .error err => throw err
+    let (sharedObs, sharedCnt) := sharedRes
+    return (execObs ++ toolObs ++ sharedObs, execCnt + toolCnt + sharedCnt)
   unless totalChecked == tagged.size do
     throw (IO.userError s!"unused-imports: inspected {totalChecked} of {tagged.size} workspace modules")
   let activeBarrels := if includeHostApps then allBarrelRoots else hotBarrelRoots

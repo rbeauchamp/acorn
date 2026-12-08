@@ -77,8 +77,70 @@ public def checkPrimitives (owner : Name) (source : String) : Except String Unit
       unless primitiveAllowed owner token do
         throw s!"{formatName owner}: unreviewed native primitive {token}"
 
+private def leanFloatBytes : ByteArray := "lean_float".toByteArray
+private def toFloatBytes : ByteArray := "_to_float".toByteArray
+
+private def isAsciiTokByte (b : UInt8) : Bool :=
+  ('a'.toUInt8 ≤ b && b ≤ 'z'.toUInt8) ||
+  ('A'.toUInt8 ≤ b && b ≤ 'Z'.toUInt8) ||
+  ('0'.toUInt8 ≤ b && b ≤ '9'.toUInt8) ||
+  b == '_'.toUInt8
+
+private def bytesMatchAt (bs pat : ByteArray) (pos : Nat) : Bool := Id.run do
+  if pos + pat.size > bs.size then return false
+  for k in [:pat.size] do
+    if bs[pos + k]! != pat[k]! then return false
+  return true
+
+private def sliceContainsBytes (bs pat : ByteArray) (start stop : Nat) : Bool := Id.run do
+  if pat.isEmpty || start + pat.size > stop then return false
+  let first := pat[0]!
+  let limit := stop - pat.size + 1
+  let mut i := start
+  while i < limit do
+    if bs[i]! == first && bytesMatchAt bs pat i then
+      return true
+    i := i + 1
+  return false
+
+private def checkPrimitivesFast (owner : Name) (source : String) : Except String Unit := do
+  let bs := source.toByteArray
+  let checkTok (st en : Nat) : Except String Unit := do
+    if en - st ≥ 9 then
+      let hit :=
+        (en - st ≥ 10 && bs[st]! == 'l'.toUInt8 && bytesMatchAt bs leanFloatBytes st) ||
+          sliceContainsBytes bs toFloatBytes st en
+      if hit then
+        let token := String.Pos.Raw.extract source ⟨st⟩ ⟨en⟩
+        unless primitiveAllowed owner token do
+          throw s!"{formatName owner}: unreviewed native primitive {token}"
+  let mut tokStart : Option Nat := none
+  let mut i := 0
+  while i < bs.size do
+    let b := bs[i]!
+    if b < 128 then
+      if isAsciiTokByte b then
+        if tokStart.isNone then tokStart := some i
+      else
+        if let some st := tokStart then
+          checkTok st i
+          tokStart := none
+      i := i + 1
+    else
+      let c := String.Pos.Raw.get source ⟨i⟩
+      let nextPos := String.Pos.Raw.next source ⟨i⟩
+      if c.isAlphanum || c == '_' then
+        if tokStart.isNone then tokStart := some i
+      else
+        if let some st := tokStart then
+          checkTok st i
+          tokStart := none
+      i := max (i + 1) nextPos.byteIdx
+  if let some st := tokStart then
+    checkTok st bs.size
+
 public def primitives (owner : Name) (source : String) : IO Unit :=
-  match checkPrimitives owner source with
+  match checkPrimitivesFast owner source with
   | .ok () => pure ()
   | .error msg => throw (IO.userError s!"native boundary: {msg}")
 
@@ -251,8 +313,51 @@ private def isLocalExecutingDep (dep : AcornArtifacts.LockedDep) : Bool :=
   dep.isLocalWorkspace &&
     (AcornModuleInventory.localWorkspacePackageByDir? dep.dirName).any (·.tier.isExecuting)
 
+private def runParallelOrdered {α β : Type} (items : Array α)
+    (maxWorkers : Nat) (f : α → IO β) : IO (Array β) := do
+  if items.size ≤ 1 || maxWorkers ≤ 1 then
+    items.mapM f
+  else
+    let workers := min maxWorkers items.size
+    let mut tasks :
+        Array (Task (Except IO.Error (Except (Nat × IO.Error) (Array (Nat × β))))) := #[]
+    for w in [:workers] do
+      tasks := tasks.push <| ← IO.asTask do
+        let mut acc : Array (Nat × β) := #[]
+        let mut i := w
+        while i < items.size do
+          if h : i < items.size then
+            try
+              let val ← f items[i]
+              acc := acc.push (i, val)
+            catch err =>
+              return .error (i, err)
+          i := i + workers
+        return .ok acc
+    let mut bestErr? : Option (Nat × IO.Error) := none
+    let mut slots : Array (Option β) := Array.replicate items.size none
+    for task in tasks do
+      match task.get with
+      | .error taskErr =>
+        if bestErr?.isNone then bestErr? := some (items.size, taskErr)
+      | .ok (.error (idx, err)) =>
+        match bestErr? with
+        | none => bestErr? := some (idx, err)
+        | some (bestIdx, _) =>
+          if idx < bestIdx then bestErr? := some (idx, err)
+      | .ok (.ok pairs) =>
+        for (idx, val) in pairs do
+          slots := slots.setIfInBounds idx (some val)
+    if let some (_, err) := bestErr? then throw err
+    let mut out : Array β := Array.mkEmpty items.size
+    for slot in slots do
+      match slot with
+      | some val => out := out.push val
+      | none => throw (IO.userError "native boundary: missing parallel worker result")
+    return out
+
 private def discoverLocalExecutingNativeModules (ctx : AcornArtifacts.GuardContext)
-    (allRootModules : Array Name) (hostApps : Bool) : IO (Array Name × NameMap Name) := do
+    (allRootSet : NameSet) (hostApps : Bool) : IO (Array Name × NameMap Name) := do
   let declaredLocalDirs := (ctx.deps.filter (·.isLocalWorkspace)).toList.map (·.dirName)
   if let some pkgsMeta ← AcornArtifacts.symlinkMetadata? "../packages" then
     unless pkgsMeta.type == .dir do
@@ -273,250 +378,477 @@ private def discoverLocalExecutingNativeModules (ctx : AcornArtifacts.GuardConte
           throw (IO.userError s!"native boundary: local package {wpDir} must not contain nested .git")
         unless declaredLocalDirs.contains wp.dirName do
           throw (IO.userError
-            s!"native boundary: local executing package packages/{wp.dirName} is absent from lake-manifest.json")
-  let mut seeded : Array Name := #[]
-  let mut seededOwners : NameMap Name := {}
+            (s!"native boundary: local executing package packages/{wp.dirName} " ++
+              "is absent from lake-manifest.json"))
+  let mut localDeps :
+      Array (AcornArtifacts.LockedDep × AcornModuleInventory.WorkspacePackage) := #[]
   for dep in ctx.deps do
     if dep.isLocalWorkspace then
       let some wp := AcornModuleInventory.localWorkspacePackageByDir? dep.dirName
         | throw (IO.userError s!"native boundary: unlisted local workspace package {dep.dirName}")
       if wp.tier.isExecuting then
-        let pkgMods ← AcornModuleInventory.localPackageModules wp true
-        for mod in pkgMods do
-          if allRootModules.contains mod then
-            throw (IO.userError s!"native boundary: local executing module {mod} collides with root module")
-          if AcornModuleInventory.nativeModule mod &&
-              (hostApps || !AcornModuleInventory.isDeferredHostAppModule mod) then
-            if seededOwners.contains mod then
-              throw (IO.userError s!"native boundary: duplicate local executing module {mod}")
-            seededOwners := seededOwners.insert mod dep.name
-            seeded := seeded.push mod
+        localDeps := localDeps.push (dep, wp)
+  let pkgTasks ← localDeps.mapM fun (dep, wp) =>
+    IO.asTask (prio := .dedicated) do
+      let pkgMods ← AcornModuleInventory.localPackageModules wp true
+      return (dep, pkgMods)
+  let mut seeded : Array Name := #[]
+  let mut seededOwners : NameMap Name := {}
+  let mut firstErr? : Option IO.Error := none
+  let mut resolved : Array (AcornArtifacts.LockedDep × Array Name) := #[]
+  for task in pkgTasks do
+    match task.get with
+    | .ok pair => resolved := resolved.push pair
+    | .error err =>
+      if firstErr?.isNone then firstErr? := some err
+  if let some err := firstErr? then throw err
+  for (dep, pkgMods) in resolved do
+    for mod in pkgMods do
+      if allRootSet.contains mod then
+        throw (IO.userError
+          s!"native boundary: local executing module {mod} collides with root module")
+      if AcornModuleInventory.nativeModule mod &&
+          (hostApps || !AcornModuleInventory.isDeferredHostAppModule mod) then
+        if seededOwners.contains mod then
+          throw (IO.userError s!"native boundary: duplicate local executing module {mod}")
+        seededOwners := seededOwners.insert mod dep.name
+        seeded := seeded.push mod
   return (seeded, seededOwners)
+
+private structure UpstreamCheckItem where
+  isLocalExec : Bool
+  modName : Name
+  realPath : System.FilePath
+  cReal : System.FilePath
+  cRel : String
+  objRel : String
+
+private def collectDepUpstreamItems (dep : AcornArtifacts.LockedDep)
+    (strictAuditedTraces : Std.HashSet String) (hostApps : Bool) :
+    IO (Array UpstreamCheckItem) := do
+  let isLocalExec := isLocalExecutingDep dep
+  let depIrDir := dep.pkgDir / ".lake" / "build" / "ir"
+  let some irMeta ← AcornArtifacts.symlinkMetadata? depIrDir | return #[]
+  unless irMeta.type == .dir do
+    throw (IO.userError s!"native boundary: non-directory IR path in {dep.dirName}: {depIrDir}")
+  discard (AcornArtifacts.ensureNoSymlinkChain dep.pkgDir [".lake", "build", "ir"] true)
+  let realDep ← IO.FS.realPath dep.pkgDir
+  let realIr ← IO.FS.realPath depIrDir
+  unless realIr == realDep / ".lake" / "build" / "ir" do
+    throw (IO.userError s!"native boundary: IR directory {depIrDir} resolves outside {dep.pkgDir}")
+  let files ← walkIrFiles 32 depIrDir realIr [] #[]
+  let mut regularByRel : Std.HashSet String := {}
+  for (relParts, _) in files do
+    regularByRel := regularByRel.insert (String.intercalate "/" relParts)
+  let mut items : Array UpstreamCheckItem := #[]
+  for (relParts, realPath) in files do
+    let rel := String.intercalate "/" relParts
+    if rel.endsWith ".bc.o" || rel.endsWith ".bc.o.trace" then
+      let msg := s!"native boundary: unreviewed LLVM bitcode artifact in {dep.dirName}: {rel}"
+      throw (IO.userError msg)
+    if rel.endsWith ".c.o.export" || rel.endsWith ".c.o.noexport" then
+      let traceRel := rel ++ ".trace"
+      unless regularByRel.contains traceRel do
+        let msg := s!"native boundary: compiled object lacks compile trace in {dep.dirName}: {rel}"
+        throw (IO.userError msg)
+      let cRel := if rel.endsWith ".c.o.export" then
+          (rel.dropEnd ".o.export".length).toString
+        else
+          (rel.dropEnd ".o.noexport".length).toString
+      unless regularByRel.contains cRel do
+        let msg := s!"native boundary: compiled object lacks C source in {dep.dirName}: {rel}"
+        throw (IO.userError msg)
+    if rel.endsWith ".c.o.export.trace" || rel.endsWith ".c.o.noexport.trace" then
+      let objRel := (rel.dropEnd ".trace".length).toString
+      let cRel := if rel.endsWith ".c.o.export.trace" then
+          (rel.dropEnd ".o.export.trace".length).toString
+        else
+          (rel.dropEnd ".o.noexport.trace".length).toString
+      unless regularByRel.contains objRel do
+        let msg := s!"native boundary: compile trace lacks object file in {dep.dirName}: {rel}"
+        throw (IO.userError msg)
+      unless regularByRel.contains cRel do
+        let msg := s!"native boundary: compile trace lacks C source in {dep.dirName}: {rel}"
+        throw (IO.userError msg)
+      let cParts := cRel.splitOn "/"
+      let modName ← IO.ofExcept (moduleFromRelC cParts)
+      let alreadyStrict ← IO.ofExcept
+        ((localDepTraceAllowed isLocalExec (strictAuditedTraces.contains realPath.toString)
+            modName hostApps).mapError
+          fun msg => s!"native boundary: {msg} in {dep.dirName}")
+      if alreadyStrict then
+        continue
+      items := items.push {
+        isLocalExec, modName, realPath,
+        cReal := realIr / cRel, cRel, objRel
+      }
+  return items
 
 private def auditLockedPackages (deps : Array AcornArtifacts.LockedDep)
     (strictAuditedTraces : Std.HashSet String) (hostApps : Bool) : IO Nat := do
-  let mut auditedUpstream := 0
-  for dep in deps do
-    let isLocalExec := isLocalExecutingDep dep
-    let depIrDir := dep.pkgDir / ".lake" / "build" / "ir"
-    let some irMeta ← AcornArtifacts.symlinkMetadata? depIrDir | continue
-    unless irMeta.type == .dir do
-      throw (IO.userError s!"native boundary: non-directory IR path in {dep.dirName}: {depIrDir}")
-    discard (AcornArtifacts.ensureNoSymlinkChain dep.pkgDir [".lake", "build", "ir"] true)
-    let realDep ← IO.FS.realPath dep.pkgDir
-    let realIr ← IO.FS.realPath depIrDir
-    unless realIr == realDep / ".lake" / "build" / "ir" do
-      throw (IO.userError s!"native boundary: IR directory {depIrDir} resolves outside {dep.pkgDir}")
-    let files ← walkIrFiles 32 depIrDir realIr [] #[]
-    let mut regularByRel : Std.HashSet String := {}
-    for (relParts, _) in files do
-      regularByRel := regularByRel.insert (String.intercalate "/" relParts)
-    for (relParts, realPath) in files do
-      let rel := String.intercalate "/" relParts
-      if rel.endsWith ".bc.o" || rel.endsWith ".bc.o.trace" then
-        throw (IO.userError s!"native boundary: unreviewed LLVM bitcode artifact in {dep.dirName}: {rel}")
-      if rel.endsWith ".c.o.export" || rel.endsWith ".c.o.noexport" then
-        let traceRel := rel ++ ".trace"
-        unless regularByRel.contains traceRel do
-          throw (IO.userError s!"native boundary: compiled object lacks compile trace in {dep.dirName}: {rel}")
-        let cRel := if rel.endsWith ".c.o.export" then
-            (rel.dropEnd ".o.export".length).toString
-          else
-            (rel.dropEnd ".o.noexport".length).toString
-        unless regularByRel.contains cRel do
-          throw (IO.userError s!"native boundary: compiled object lacks C source in {dep.dirName}: {rel}")
-      if rel.endsWith ".c.o.export.trace" || rel.endsWith ".c.o.noexport.trace" then
-        let objRel := (rel.dropEnd ".trace".length).toString
-        let cRel := if rel.endsWith ".c.o.export.trace" then
-            (rel.dropEnd ".o.export.trace".length).toString
-          else
-            (rel.dropEnd ".o.noexport.trace".length).toString
-        unless regularByRel.contains objRel do
-          throw (IO.userError s!"native boundary: compile trace lacks object file in {dep.dirName}: {rel}")
-        unless regularByRel.contains cRel do
-          throw (IO.userError s!"native boundary: compile trace lacks C source in {dep.dirName}: {rel}")
-        let cParts := cRel.splitOn "/"
-        let modName ← IO.ofExcept (moduleFromRelC cParts)
-        let alreadyStrict ← IO.ofExcept
-          ((localDepTraceAllowed isLocalExec (strictAuditedTraces.contains realPath.toString)
-              modName hostApps).mapError
-            fun msg => s!"native boundary: {msg} in {dep.dirName}")
-        if alreadyStrict then
-          continue
-        let cReal := realIr / cRel
-        compileFlags (← read realPath) (requireNoFastMath := isLocalExec)
-          (expectedCSuffix? := some ("/" ++ cRel)) (expectedOSuffix? := some ("/" ++ objRel))
-        primitives modName (← read cReal)
-        auditedUpstream := auditedUpstream + 1
-  return auditedUpstream
+  let perDep ← runParallelOrdered deps 8 fun dep =>
+    collectDepUpstreamItems dep strictAuditedTraces hostApps
+  let mut allItems : Array UpstreamCheckItem := #[]
+  for arr in perDep do
+    allItems := allItems ++ arr
+  discard <| runParallelOrdered allItems 8 fun item => do
+    compileFlags (← read item.realPath) (requireNoFastMath := item.isLocalExec)
+      (expectedCSuffix? := some ("/" ++ item.cRel))
+      (expectedOSuffix? := some ("/" ++ item.objRel))
+    primitives item.modName (← read item.cReal)
+  return allItems.size
+
+private structure VerifiedNativeUnit where
+  mod : Name
+  isRoot : Bool
+  depName? : Option Name
+  realC : System.FilePath
+  realTrace : System.FilePath
+  cSource : String
+  trans : Array (Name × String)
+  deriving Inhabited
+
+private def verifyNativeBatchItem (ctx : AcornArtifacts.GuardContext)
+    (seededDepOwners : NameMap Name) (mod : Name) (isRoot : Bool)
+    (transJson cJson objJson : Json) : IO VerifiedNativeUnit := do
+  let trans ← AcornArtifacts.parseTransImports mod.toString transJson
+  let cAns ← AcornArtifacts.requireLakeString s!"{mod}:c" cJson
+  let objAns ← AcornArtifacts.requireLakeString s!"{mod}:c.o.export" objJson
+  if isRoot then
+    let (realC, _, realTrace, cSuffix, objSuffix) ← verifyIrBundle "." mod cAns objAns
+    let cSource ← read realC
+    primitives mod cSource
+    compileFlags (← read realTrace) (requireNoFastMath := true)
+      (expectedCSuffix? := some cSuffix) (expectedOSuffix? := some objSuffix)
+    return { mod, isRoot := true, depName? := none, realC, realTrace, cSource, trans }
+  else
+    let some dep ← AcornArtifacts.findOwningDep ctx.deps cAns
+      | throw (IO.userError
+          (s!"native boundary: transitive native module {mod} " ++
+            "resolves outside manifest-locked packages"))
+    if let some expectedDep := seededDepOwners.find? mod then
+      require (dep.name == expectedDep)
+        s!"local executing module {mod} resolved to {dep.name}, expected {expectedDep}"
+    require (AcornArtifacts.execPackageImportAllowed (some dep.name) mod)
+      s!"native closure leaks forbidden proof/tooling package {dep.dirName} or module {mod}"
+    let (realC, _, realTrace, cSuffix, objSuffix) ← verifyIrBundle dep.pkgDir mod cAns objAns
+    let cSource ← read realC
+    primitives mod cSource
+    compileFlags (← read realTrace) (requireNoFastMath := true)
+      (expectedCSuffix? := some cSuffix) (expectedOSuffix? := some objSuffix)
+    return { mod, isRoot := false, depName? := some dep.name, realC, realTrace, cSource, trans }
 
 public unsafe def audit (hostApps : Bool := false) : IO Unit := do
   let allRootModules ← AcornModuleInventory.allTrackedModules
   let ctx ← AcornArtifacts.newGuardContext allRootModules true (some "acorn")
   Lean.initSearchPath ctx.sysroot
-  let modules ← AcornModuleInventory.projectModules
+  let allRootSet : NameSet := allRootModules.foldl (fun acc m => acc.insert m) {}
+  let modules := (allRootModules.filter (!AcornModuleInventory.isArchiveModule ·)).filter
+    (!AcornModuleInventory.isToolingModule ·)
   let nativeModules := modules.filter fun mod =>
     AcornModuleInventory.nativeModule mod &&
       (hostApps || !AcornModuleInventory.isDeferredHostAppModule mod)
   require (!nativeModules.isEmpty) "empty admitted native module inventory"
-  let mut rootSpecs : Array String := #[]
+  let nativeSet : NameSet := nativeModules.foldl (fun acc m => acc.insert m) {}
+  let (seededLocalMods, seededDepOwners) ←
+    discoverLocalExecutingNativeModules ctx allRootSet hostApps
+  let mut initialItems : Array (Name × Bool) := #[]
+  let mut initialSpecs : Array String := #[]
   for mod in nativeModules do
     require (AcornArtifacts.execPackageImportAllowed none mod)
       s!"root native module {mod} is proof/tooling-only"
     let some text := AcornArtifacts.requestText mod
       | throw (IO.userError s!"native boundary: unsupported module name {mod}")
-    rootSpecs := rootSpecs.push s!"@/+{text}:transImports"
-    rootSpecs := rootSpecs.push s!"@/+{text}:c"
-    rootSpecs := rootSpecs.push s!"@/+{text}:c.o.export"
-  let rootAnswers ← AcornArtifacts.queryLakeBatch "native boundary: root native modules" rootSpecs
-  let mut irCPaths : NameMap System.FilePath := {}
-  let mut strictAuditedTraces : Std.HashSet String := {}
+    initialItems := initialItems.push (mod, true)
+    initialSpecs := initialSpecs.push s!"@/+{text}:transImports"
+    initialSpecs := initialSpecs.push s!"@/+{text}:c"
+    initialSpecs := initialSpecs.push s!"@/+{text}:c.o.export"
   let mut externalSeen : NameSet := {}
-  let mut pendingExternal : Array Name := #[]
-  for h : i in [:nativeModules.size] do
-    let owner := nativeModules[i]
-    let base := 3 * i
-    let trans ← AcornArtifacts.parseTransImports owner.toString rootAnswers[base]!
-    let cAns ← AcornArtifacts.requireLakeString s!"{owner}:c" rootAnswers[base + 1]!
-    let objAns ← AcornArtifacts.requireLakeString s!"{owner}:c.o.export" rootAnswers[base + 2]!
-    let (realC, _, realTrace, cSuffix, objSuffix) ←
-      verifyIrBundle "." owner cAns objAns
-    irCPaths := irCPaths.insert owner realC
-    strictAuditedTraces := strictAuditedTraces.insert realTrace.toString
-    primitives owner (← read realC)
-    compileFlags (← read realTrace) (requireNoFastMath := true)
-      (expectedCSuffix? := some cSuffix) (expectedOSuffix? := some objSuffix)
-    for (imp, _) in trans do
-      if allRootModules.contains imp then
-        require (nativeModules.contains imp)
-          s!"native module {owner} transitively imports non-native root module {imp}"
-      else if !externalSeen.contains imp then
-        externalSeen := externalSeen.insert imp
-        pendingExternal := pendingExternal.push imp
-  let (seededLocalMods, seededDepOwners) ←
-    discoverLocalExecutingNativeModules ctx allRootModules hostApps
   for mod in seededLocalMods do
     if !externalSeen.contains mod then
+      let some text := AcornArtifacts.requestText mod
+        | throw (IO.userError s!"native boundary: unsupported transitive module name {mod}")
       externalSeen := externalSeen.insert mod
-      pendingExternal := pendingExternal.push mod
-  let mut externalNativeMods : Array Name := #[]
-  let mut externalDepOwners : NameMap Name := {}
-  while !pendingExternal.isEmpty do
-    let batch := pendingExternal
-    pendingExternal := #[]
-    let mut extSpecs : Array String := #[]
-    for imp in batch do
-      let some text := AcornArtifacts.requestText imp
-        | throw (IO.userError s!"native boundary: unsupported transitive module name {imp}")
-      extSpecs := extSpecs.push s!"+{text}:transImports"
-      extSpecs := extSpecs.push s!"+{text}:c"
-      extSpecs := extSpecs.push s!"+{text}:c.o.export"
-    let extAnswers ← AcornArtifacts.queryLakeBatch "native boundary: transitive native dependencies" extSpecs
-    for h : i in [:batch.size] do
-      let imp := batch[i]
-      let base := 3 * i
-      let trans ← AcornArtifacts.parseTransImports imp.toString extAnswers[base]!
-      let cAns ← AcornArtifacts.requireLakeString s!"{imp}:c" extAnswers[base + 1]!
-      let objAns ← AcornArtifacts.requireLakeString s!"{imp}:c.o.export" extAnswers[base + 2]!
-      let some dep ← AcornArtifacts.findOwningDep ctx.deps cAns
-        | throw (IO.userError s!"native boundary: transitive native module {imp} resolves outside manifest-locked packages")
-      if let some expectedDep := seededDepOwners.find? imp then
-        require (dep.name == expectedDep)
-          s!"local executing module {imp} resolved to {dep.name}, expected {expectedDep}"
-      require (AcornArtifacts.execPackageImportAllowed (some dep.name) imp)
-        s!"native closure leaks forbidden proof/tooling package {dep.dirName} or module {imp}"
-      let (realC, _, realTrace, cSuffix, objSuffix) ←
-        verifyIrBundle dep.pkgDir imp cAns objAns
-      irCPaths := irCPaths.insert imp realC
-      externalDepOwners := externalDepOwners.insert imp dep.name
-      strictAuditedTraces := strictAuditedTraces.insert realTrace.toString
-      externalNativeMods := externalNativeMods.push imp
-      primitives imp (← read realC)
-      compileFlags (← read realTrace) (requireNoFastMath := true)
-        (expectedCSuffix? := some cSuffix) (expectedOSuffix? := some objSuffix)
-      for (tImp, _) in trans do
-        if allRootModules.contains tImp then
-          require (nativeModules.contains tImp)
-            s!"external native module {imp} transitively imports non-native root module {tImp}"
-        else if !externalSeen.contains tImp then
-          externalSeen := externalSeen.insert tImp
-          pendingExternal := pendingExternal.push tImp
-  let auditedUpstream ← auditLockedPackages ctx.deps strictAuditedTraces hostApps
+      initialItems := initialItems.push (mod, false)
+      initialSpecs := initialSpecs.push s!"+{text}:transImports"
+      initialSpecs := initialSpecs.push s!"+{text}:c"
+      initialSpecs := initialSpecs.push s!"+{text}:c.o.export"
+  let (localExecDeps, nonLocalDeps) := ctx.deps.partition isLocalExecutingDep
+  let localExecDepNames : NameSet := localExecDeps.foldl (fun acc d => acc.insert d.name) {}
+  let seedClosure := nativeModules ++ seededLocalMods
+  let seedSet : NameSet := seedClosure.foldl (fun acc m => acc.insert m) {}
+  let origSearchPath ← searchPathRef.get
+  let loadNativeEnv (admitted : AcornArtifacts.AdmittedClosure) (mods : Array Name)
+      (modSet : NameSet) :
+      IO (Array Name × Array Name × Environment × NameMap ImportState × NameSet) := do
+    let loadModules := mods.filter fun mod =>
+      !(`Entry).isPrefixOf mod || AcornArtifacts.nameEq mod `Entry.Forever
+    let entryModules := mods.filter fun mod =>
+      (`Entry).isPrefixOf mod && !AcornArtifacts.nameEq mod `Entry.Forever
+    require (!loadModules.isEmpty) "empty admitted IR environment module set"
+    require (loadModules.contains `Entry.Forever) "Entry.Forever absent from admitted IR modules"
+    let entrySet : NameSet := entryModules.foldl (fun acc m => acc.insert m) {}
+    let mut entryDepSeen : NameSet := {}
+    let mut entryDeps : Array Import := #[]
+    for entryMod in entryModules do
+      let imps ← AcornArtifacts.readVerifiedImports admitted entryMod
+      for imp in imps do
+        if !entrySet.contains imp.module && !entryDepSeen.contains imp.module then
+          entryDepSeen := entryDepSeen.insert imp.module
+          entryDeps := entryDeps.push { module := imp.module, importAll := true }
+    let arts := admitted.importArtifactsMap
+    let loadImports := loadModules.map fun mod => { module := mod, importAll := true : Import }
+    let (commonState, entryStates) ← try
+      searchPathRef.set []
+      let (_, entryBase) ← (importModulesCore entryDeps (arts := arts)).run
+      let (_, commonState) ← (importModulesCore loadImports (arts := arts)).run entryBase
+      let mut entryStates : NameMap ImportState := {}
+      for entryMod in entryModules do
+        let imps := #[{ module := entryMod, importAll := true : Import }]
+        let (_, st) ← (importModulesCore imps (arts := arts)).run entryBase
+        entryStates := entryStates.insert entryMod st
+      pure (commonState, entryStates)
+    finally
+      searchPathRef.set origSearchPath
+    let common ← finalizeImport commonState loadImports {} (leakEnv := true) (loadExts := false)
+    let verifiedCache ← IO.mkRef ({} : NameSet)
+    AcornArtifacts.verifyLoadedEnvAll admitted loadModules common true
+      modSet.contains (some verifiedCache)
+    let verifiedSnap ← verifiedCache.get
+    return (loadModules, entryModules, common, entryStates, verifiedSnap)
+  let (resourceLines, runtimeLines, auditedUpstream, externalNativeMods) ← withImporting do
+    let queryTask ← IO.asTask (prio := .dedicated)
+      (AcornArtifacts.queryLakeBatch "native boundary: root native modules" initialSpecs)
+    let nonLocalTask ← IO.asTask (prio := .dedicated)
+      (auditLockedPackages nonLocalDeps {} hostApps)
+    let seedPrep : Except IO.Error
+        (AcornArtifacts.AdmittedClosure × Array Name × Array Name ×
+          Environment × NameMap ImportState × NameSet) ← try
+      let seedAdmitted ← AcornArtifacts.admitBuildClosure ctx seedClosure
+        (requireModule := fun _ => true) (includeDeps := true)
+      let (lm, em, cm, es, vs) ← loadNativeEnv seedAdmitted seedClosure seedSet
+      pure (.ok (seedAdmitted, lm, em, cm, es, vs))
+    catch err =>
+      pure (.error err)
+    let initialAnswers ← match queryTask.get with
+      | .ok ans => pure ans
+      | .error err =>
+        let _ := nonLocalTask.get
+        throw err
+    let initialIndices : Array Nat := Array.range initialItems.size
+    let initialVerified ← try
+      runParallelOrdered initialIndices 8 fun i =>
+        let (mod, isRoot) := initialItems[i]!
+        let base := 3 * i
+        verifyNativeBatchItem ctx seededDepOwners mod isRoot
+          initialAnswers[base]! initialAnswers[base + 1]! initialAnswers[base + 2]!
+    catch err =>
+      let _ := nonLocalTask.get
+      throw err
+    let mut irCPaths : NameMap System.FilePath := {}
+    let mut cSources : NameMap String := {}
+    let mut strictAuditedTraces : Std.HashSet String := {}
+    let mut externalSeen := externalSeen
+    let mut pendingExternal : Array Name := #[]
+    let mut externalNativeMods : Array Name := #[]
+    let mut externalDepOwners : NameMap Name := {}
+    try
+      for unit in initialVerified do
+        irCPaths := irCPaths.insert unit.mod unit.realC
+        cSources := cSources.insert unit.mod unit.cSource
+        strictAuditedTraces := strictAuditedTraces.insert unit.realTrace.toString
+        if let some depName := unit.depName? then
+          externalDepOwners := externalDepOwners.insert unit.mod depName
+          externalNativeMods := externalNativeMods.push unit.mod
+        for (imp, _) in unit.trans do
+          if allRootSet.contains imp then
+            let kind := if unit.isRoot then "native" else "external native"
+            require (nativeSet.contains imp)
+              s!"{kind} module {unit.mod} transitively imports non-native root module {imp}"
+          else if !externalSeen.contains imp then
+            externalSeen := externalSeen.insert imp
+            pendingExternal := pendingExternal.push imp
+      while !pendingExternal.isEmpty do
+        let batch := pendingExternal
+        pendingExternal := #[]
+        let mut extSpecs : Array String := #[]
+        for imp in batch do
+          let some text := AcornArtifacts.requestText imp
+            | throw (IO.userError s!"native boundary: unsupported transitive module name {imp}")
+          extSpecs := extSpecs.push s!"+{text}:transImports"
+          extSpecs := extSpecs.push s!"+{text}:c"
+          extSpecs := extSpecs.push s!"+{text}:c.o.export"
+        let extAnswers ←
+          AcornArtifacts.queryLakeBatch "native boundary: transitive native dependencies" extSpecs
+        let batchIndices : Array Nat := Array.range batch.size
+        let verifiedBatch ← runParallelOrdered batchIndices 8 fun i =>
+          let imp := batch[i]!
+          let base := 3 * i
+          verifyNativeBatchItem ctx seededDepOwners imp false
+            extAnswers[base]! extAnswers[base + 1]! extAnswers[base + 2]!
+        for unit in verifiedBatch do
+          irCPaths := irCPaths.insert unit.mod unit.realC
+          cSources := cSources.insert unit.mod unit.cSource
+          strictAuditedTraces := strictAuditedTraces.insert unit.realTrace.toString
+          if let some depName := unit.depName? then
+            externalDepOwners := externalDepOwners.insert unit.mod depName
+            externalNativeMods := externalNativeMods.push unit.mod
+          for (tImp, _) in unit.trans do
+            if allRootSet.contains tImp then
+              let msg :=
+                s!"external native module {unit.mod} transitively imports " ++
+                  s!"non-native root module {tImp}"
+              require (nativeSet.contains tImp) msg
+            else if !externalSeen.contains tImp then
+              externalSeen := externalSeen.insert tImp
+              pendingExternal := pendingExternal.push tImp
+    catch err =>
+      let _ := nonLocalTask.get
+      throw err
+    let allExternalLocal := externalNativeMods.all fun m =>
+      match externalDepOwners.find? m with
+      | some d => localExecDepNames.contains d
+      | none => false
+    let upstreamTask ← IO.asTask (prio := .dedicated) do
+      if allExternalLocal then
+        let localCount ← auditLockedPackages localExecDeps strictAuditedTraces hostApps
+        let nonLocalCount ← match nonLocalTask.get with
+          | .ok n => pure n
+          | .error err => throw err
+        return localCount + nonLocalCount
+      else
+        let _ := nonLocalTask.get
+        auditLockedPackages ctx.deps strictAuditedTraces hostApps
+    let closureModules := nativeModules ++ externalNativeMods
+    let closureSet : NameSet := closureModules.foldl (fun acc m => acc.insert m) {}
+    let cIndexTask ← IO.asTask (prio := .dedicated) do
+      let pairs ← runParallelOrdered closureModules 8 fun mod => do
+        let some src := cSources.find? mod
+          | throw (IO.userError s!"native boundary: missing cached C source for {mod}")
+        return (mod, AcornNativeIRCheck.indexCFunctions src)
+      return pairs.foldl (fun acc (m, idx) => acc.insert m idx)
+        ({} : NameMap AcornNativeIRCheck.CFunctionIndex)
+    let joinEarly : IO Unit := do
+      let _ := upstreamTask.get
+      let _ := cIndexTask.get
+    let (admitted, loadModules, entryModules, common, entryStates, verifiedSnap) ← try
+      let seedMatches := closureModules.size == seedClosure.size &&
+        closureModules.all seedSet.contains
+      let (admitted, lm, em, cm, es, vs) ← if seedMatches then
+          match seedPrep with
+          | .ok v => pure v
+          | .error err => throw err
+        else
+          let adm ← AcornArtifacts.admitBuildClosure ctx closureModules
+            (requireModule := fun _ => true) (includeDeps := true)
+          let (lm, em, cm, es, vs) ← loadNativeEnv adm closureModules closureSet
+          pure (adm, lm, em, cm, es, vs)
+      for mod in closureModules do
+        let some info := admitted.verified.find? mod
+          | let msg := s!"native boundary: module {mod} absent from admitted build closure"
+            throw (IO.userError msg)
+        require (AcornArtifacts.execPackageImportAllowed info.pkgName? mod)
+          s!"native closure module {mod} violates proof/tooling package boundary"
+        if nativeSet.contains mod then
+          require info.pkgName?.isNone
+            s!"root native module {mod} has unexpected dependency ownership"
+        else
+          let msg :=
+            s!"external native module {mod} package ownership disagrees " ++
+              "between IR and build library"
+          require (info.pkgName? == externalDepOwners.find? mod) msg
+      IO.ofExcept (AcornModuleInventory.checkShardsCoveredPure `AcornTools.Native.Routes
+        allRootModules.toList AcornNativeRoutes.registeredShards.toList)
+      IO.ofExcept (AcornModuleInventory.checkShardsCoveredPure `AcornTools.Native.Resources
+        allRootModules.toList AcornNativeResourceAudit.registeredShards.toList)
+      require (!AcornNativeRoutes.routes.isEmpty) "empty reviewed call route inventory"
+      require (!AcornNativeRoutes.closures.isEmpty) "empty reviewed closure inventory"
+      require (!AcornNativeRoutes.selfTailJumps.isEmpty) "empty reviewed self tail-jump inventory"
+      pure (admitted, lm, em, cm, es, vs)
+    catch err =>
+      joinEarly
+      throw err
+    let checkEnvAdmitted (label : String) (required : Array Name) (env : Environment) :
+        IO Unit := do
+      for mod in required do
+        unless (env.getModuleIdx? mod).isSome do
+          let msg := s!"native boundary: admitted {label} module {mod} did not enter environment"
+          throw (IO.userError msg)
+      for entry in env.header.modules do
+        let mod := entry.module
+        if (`Init).isPrefixOf mod || (`Std).isPrefixOf mod then
+          unless admitted.coreArtifacts.contains mod do
+            let msg := s!"native boundary: standard module {mod} is absent from admitted sysroot"
+            throw (IO.userError msg)
+        else
+          unless closureSet.contains mod do
+            let msg := s!"native boundary: unadmitted module {mod} entered compiled environment"
+            throw (IO.userError msg)
+          let some info := admitted.verified.find? mod
+            | throw (IO.userError
+                s!"native boundary: module {mod} is absent from admitted build closure")
+          unless AcornArtifacts.execPackageImportAllowed info.pkgName? mod do
+            let msg := s!"native boundary: proof/tooling module {mod} entered compiled environment"
+            throw (IO.userError msg)
+    try
+      checkEnvAdmitted "shared" loadModules common
+    catch err =>
+      joinEarly
+      throw err
+    let cIndexes ← match cIndexTask.get with
+      | .ok idx => pure idx
+      | .error err =>
+        let _ := upstreamTask.get
+        throw err
+    let irCheckTask ← IO.asTask (prio := .dedicated)
+      (AcornNativeIRCheck.auditSpecsWith common closureModules irCPaths cIndexes
+        AcornNativeRoutes.routes AcornNativeRoutes.closures AcornNativeRoutes.selfTailJumps)
+    let resourcesTask ← IO.asTask (prio := .dedicated)
+      (AcornNativeResourceAudit.auditLoadedWith common closureModules irCPaths cSources)
+    let withEntryEnv (entryMod : Name)
+        (k : Environment → IO AcornNativeRuntimeResources.AuditState) :
+        IO AcornNativeRuntimeResources.AuditState := do
+      let some state := entryStates.find? entryMod
+        | throw (IO.userError s!"native boundary: missing preloaded state for entry {entryMod}")
+      let imps := #[{ module := entryMod, importAll := true : Import }]
+      let entryEnv ← finalizeImport state imps {} (leakEnv := false) (loadExts := false)
+      let localCache ← IO.mkRef verifiedSnap
+      AcornArtifacts.verifyLoadedEnv admitted entryMod entryEnv true
+        closureSet.contains (some localCache)
+      checkEnvAdmitted "entry" #[entryMod] entryEnv
+      k entryEnv
+    let runtimeLines ← try
+      AcornNativeRuntimeResources.auditLoadedWith common loadModules entryModules
+        nativeModules externalNativeMods externalDepOwners irCPaths cSources cIndexes
+        withEntryEnv hostApps
+    catch err =>
+      let _ := irCheckTask.get
+      let _ := resourcesTask.get
+      let _ := upstreamTask.get
+      throw err
+    match irCheckTask.get with
+    | .ok () => pure ()
+    | .error err =>
+      let _ := resourcesTask.get
+      let _ := upstreamTask.get
+      throw err
+    let resourceLines ← match resourcesTask.get with
+      | .ok ls => pure ls
+      | .error err =>
+        let _ := upstreamTask.get
+        throw err
+    let auditedUpstream ← match upstreamTask.get with
+      | .ok n => pure n
+      | .error err => throw err
+    pure (resourceLines, runtimeLines, auditedUpstream, externalNativeMods)
   require (auditedUpstream + externalNativeMods.size > 0)
     "empty upstream locked package native audit scope"
-  let closureModules := nativeModules ++ externalNativeMods
-  let admitted ← AcornArtifacts.admitBuildClosure ctx closureModules
-    (requireModule := fun _ => true) (includeDeps := true)
-  for mod in closureModules do
-    let some info := admitted.verified.find? mod
-      | throw (IO.userError s!"native boundary: module {mod} absent from admitted build closure")
-    require (AcornArtifacts.execPackageImportAllowed info.pkgName? mod)
-      s!"native closure module {mod} violates proof/tooling package boundary"
-    if nativeModules.contains mod then
-      require info.pkgName?.isNone
-        s!"root native module {mod} has unexpected dependency ownership"
-    else
-      require (info.pkgName? == externalDepOwners.find? mod)
-        s!"external native module {mod} package ownership disagrees between IR and build library"
-  IO.ofExcept (AcornModuleInventory.checkShardsCoveredPure `AcornTools.Native.Routes
-    allRootModules.toList AcornNativeRoutes.registeredShards.toList)
-  IO.ofExcept (AcornModuleInventory.checkShardsCoveredPure `AcornTools.Native.Resources
-    allRootModules.toList AcornNativeResourceAudit.registeredShards.toList)
-  require (!AcornNativeRoutes.routes.isEmpty) "empty reviewed call route inventory"
-  require (!AcornNativeRoutes.closures.isEmpty) "empty reviewed closure inventory"
-  require (!AcornNativeRoutes.selfTailJumps.isEmpty) "empty reviewed self tail-jump inventory"
-  let loadModules := closureModules.filter fun mod =>
-    !(`Entry).isPrefixOf mod || AcornArtifacts.nameEq mod `Entry.Forever
-  let entryModules := closureModules.filter fun mod =>
-    (`Entry).isPrefixOf mod && !AcornArtifacts.nameEq mod `Entry.Forever
-  require (!loadModules.isEmpty) "empty admitted IR environment module set"
-  require (loadModules.contains `Entry.Forever) "Entry.Forever absent from admitted IR modules"
-  let checkEnvAdmitted (label : String) (required : Array Name) (env : Environment) : IO Unit := do
-    for mod in required do
-      unless (env.getModuleIdx? mod).isSome do
-        let msg := s!"native boundary: admitted {label} module {mod} did not enter environment"
-        throw (IO.userError msg)
-    for entry in env.header.modules do
-      let mod := entry.module
-      if (`Init).isPrefixOf mod || (`Std).isPrefixOf mod then
-        unless admitted.coreArtifacts.contains mod do
-          let msg := s!"native boundary: standard module {mod} is absent from admitted sysroot"
-          throw (IO.userError msg)
-      else
-        unless closureModules.contains mod do
-          let msg := s!"native boundary: unadmitted module {mod} entered compiled environment"
-          throw (IO.userError msg)
-        let some info := admitted.verified.find? mod
-          | throw (IO.userError
-              s!"native boundary: module {mod} is absent from admitted build closure")
-        unless AcornArtifacts.execPackageImportAllowed info.pkgName? mod do
-          let msg := s!"native boundary: proof/tooling module {mod} entered compiled environment"
-          throw (IO.userError msg)
-  let verifiedCache ← IO.mkRef ({} : NameSet)
-  let imports := loadModules.map fun mod => { module := mod, importAll := true : Import }
-  AcornArtifacts.withAdmittedImportModules admitted imports {}
-    (checkLakeOutputs := true)
-    (requireObj := fun mod => closureModules.contains mod)
-    (verifiedCache? := some verifiedCache)
-    fun env => do
-      checkEnvAdmitted "shared" loadModules env
-      AcornNativeIRCheck.auditSpecs env closureModules irCPaths
-        AcornNativeRoutes.routes AcornNativeRoutes.closures AcornNativeRoutes.selfTailJumps
-      AcornNativeResourceAudit.auditLoaded env closureModules irCPaths
-      let withEntryEnv (entryMod : Name)
-          (k : Environment → IO AcornNativeRuntimeResources.AuditState) :
-          IO AcornNativeRuntimeResources.AuditState :=
-        AcornArtifacts.withAdmittedImportModules admitted
-          #[{ module := entryMod, importAll := true : Import }] {}
-          (checkLakeOutputs := true)
-          (requireObj := fun mod => closureModules.contains mod)
-          (verifiedCache? := some verifiedCache)
-          fun entryEnv => do
-            checkEnvAdmitted "entry" #[entryMod] entryEnv
-            k entryEnv
-      AcornNativeRuntimeResources.auditLoaded env loadModules entryModules
-        nativeModules externalNativeMods externalDepOwners irCPaths withEntryEnv hostApps
-  IO.println s!"native boundary: {nativeModules.size} root modules, {externalNativeMods.size} transitive native deps, {auditedUpstream} locked upstream objects, {AcornNativeRoutes.routes.size} reviewed call routes; flags and primitives admitted"
+  for line in resourceLines do IO.println line
+  for line in runtimeLines do IO.println line
+  IO.println (s!"native boundary: {nativeModules.size} root modules, " ++
+    s!"{externalNativeMods.size} transitive native deps, " ++
+    s!"{auditedUpstream} locked upstream objects, " ++
+    s!"{AcornNativeRoutes.routes.size} reviewed call routes; flags and primitives admitted")
 
 private theorem forbiddenFloatArgument_rejects_fp_contract_fast :
     forbiddenFloatArgument "-ffp-contract=fast" = true := by decide
