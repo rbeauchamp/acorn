@@ -488,7 +488,7 @@ def routes : Array RouteSpec := #[
   { owner := `AcornPrimitives.Models,
     subject := .logical `Acorn.Features.Transition.expected,
     calls := #[
-      .decl `Acorn.Features.RankedFeatures.inputCosted,
+      .decl `Acorn.Features.RankedFeatures.input,
       .decl `Acorn.Features.Transition.expectedAtCosted] },
   { owner := `AcornPrimitives.Models,
     subject := .logical `Acorn.Features.ValueFunction.rankedNominal,

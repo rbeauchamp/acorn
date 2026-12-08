@@ -22,13 +22,8 @@ def managedApply (κ : Costs) (learner : Managed config dimension) (entry : Swif
 theorem managedApply_costed (κ : Costs) (learner : Managed config dimension)
     (entry : SwiftTd.Entry dimension) (permitted : SwiftTd.Permitted entry learner.phase) :
     (learner.applyCosted entry permitted).Within κ
-      (managedApply κ learner entry permitted).work := by
-  unfold Managed.applyCosted
-  refine Acorn.Costed.charge_within ?_
-  refine (Acorn.Costed.bind_within (b := 0)
-    (Acorn.Costed.attach_within (applyCosted_within κ entry learner.state)) ?_).mono
-    (Nat.le_of_eq (Nat.add_zero _))
-  exact Acorn.Costed.pure_within _ κ
+      (managedApply κ learner entry permitted).work :=
+  learner.applyCosted_within κ entry permitted (applyCosted_within κ entry learner.state)
 
 theorem managedApply_work (κ : Costs) (learner : Managed config dimension)
     (entry : SwiftTd.Entry dimension) (permitted : SwiftTd.Permitted entry learner.phase) :
@@ -43,18 +38,12 @@ abbrev creditBound (κ : Costs) (capacity : Nat) : Nat :=
 
 theorem creditCosted_within (κ : Costs) (learner : Managed config dimension)
     (delta vd decay : Binary32) (restart : Bool) :
-    (learner.creditCosted delta vd decay restart).Within κ (creditBound κ dimension.capacity) := by
-  unfold Managed.creditCosted creditBound
-  refine Acorn.Costed.bind_within ((Acorn.Costed.attach_within
-    (managedApply_costed κ learner (.first delta vd decay) trivial)).mono
-    (managedApply_work κ learner (.first delta vd decay) trivial)) ?_
-  refine Acorn.Costed.charge_within ?_
-  split
-  · refine (Acorn.Costed.bind_within (b := 0) ((Acorn.Costed.attach_within
-      (managedApply_costed κ _ .clear trivial)).mono
-        (managedApply_work κ _ .clear trivial)) ?_).mono (Nat.le_of_eq (Nat.add_zero _))
-    exact Acorn.Costed.pure_within _ κ
-  · exact (Acorn.Costed.pure_within _ κ).mono (Nat.zero_le _)
+    (learner.creditCosted delta vd decay restart).Within κ (creditBound κ dimension.capacity) :=
+  learner.creditCosted_within κ delta vd decay restart
+    ((managedApply_costed κ learner (.first delta vd decay) trivial).mono
+      (managedApply_work κ learner (.first delta vd decay) trivial))
+    (fun m => (managedApply_costed κ m .clear trivial).mono
+      (managedApply_work κ m .clear trivial))
 
 def credit (κ : Costs) (learner : Managed config dimension) (delta vd decay : Binary32)
     (restart : Bool) : Costed { result : Managed config dimension // result.phase = true } :=
@@ -78,8 +67,7 @@ theorem predictAllCosted_within (κ : Costs) (controller : Controller config dim
     (features : SwiftTd.ActiveSet dimension) :
     (controller.predictAllCosted features).Within κ
       (predictAllBound κ actions features.indices.length) :=
-  Acorn.Costed.mapVector_within fun learner _ =>
-    linearPredictionCosted_within κ learner.state features
+  controller.predictAllCosted_within κ features
 
 def predictAll (κ : Costs) (controller : Controller config dimension actions)
     (features : SwiftTd.ActiveSet dimension) : Costed (Vector Binary32 actions) :=
@@ -104,12 +92,10 @@ abbrev clearBound (κ : Costs) (rows capacity : Nat) : Nat :=
     κ .controllerClose
 
 theorem clearCosted_within (κ : Costs) (controller : Controller config dimension actions) :
-    controller.clearCosted.Within κ (clearBound κ actions dimension.capacity) := by
-  unfold Controller.clearCosted clearBound
-  exact Acorn.Costed.bind_within (Acorn.Costed.mapVector_within fun learner _ =>
+    controller.clearCosted.Within κ (clearBound κ actions dimension.capacity) :=
+  controller.clearCosted_within κ fun learner =>
     (managedApply_costed κ learner .clear trivial).mono
-      (managedApply_work κ learner .clear trivial))
-    (Acorn.Costed.op_within _ _ κ)
+      (managedApply_work κ learner .clear trivial)
 
 def clear (κ : Costs) (controller : Controller config dimension actions) :
     Costed (Controller config dimension actions) :=
@@ -131,39 +117,18 @@ abbrev creditStepBound (κ : Costs) (rows capacity width : Nat) : Nat :=
 theorem detachedUpdateCosted_within {α β : Type} {size : Nat} {items : Vector α size}
     {index : Fin size} {update : α → Acorn.Costed (α × β)} {κ : Costs} {bound : Nat}
     (fits : (update (items.get index)).Within κ bound) :
-    (detachedUpdateCosted items index update).Within κ bound := by
-  unfold detachedUpdateCosted takeOut
-  dsimp only
-  refine (Acorn.Costed.bind_within_all (b := 0) fits fun result => ?_).mono
-    (Nat.le_of_eq (Nat.add_zero _))
-  obtain ⟨_, _⟩ := result
-  exact Acorn.Costed.pure_within _ κ
+    (detachedUpdateCosted items index update).Within κ bound :=
+  Acorn.Features.detachedUpdateCosted_within fits
 
 theorem creditStepCosted_within (κ : Costs) (controller : Controller config dimension actions)
     (features : SwiftTd.ActiveSet dimension) (action : Action actions)
     (lag delta decay : Binary32) :
     (controller.creditStepCosted features action lag delta decay).Within κ
-      (creditStepBound κ actions dimension.capacity features.indices.length) := by
-  cases controller with
-  | mk learners vOld vDelta restart =>
-  unfold Controller.creditStepCosted creditStepBound
-  refine Acorn.Costed.Within.mono
-    (a := (creditBound κ dimension.capacity + (secondLoopBound κ features.indices.length + 0)) +
-      (Library.mapFinIdx.work (κ .visit) actions (creditBound κ dimension.capacity) +
-        κ .creditClose)) ?_ (by omega)
-  refine Acorn.Costed.bind_within (detachedUpdateCosted_within ?_) ?_
-  · refine Acorn.Costed.bind_within
-      (Acorn.Costed.attach_within (creditCosted_within κ _ delta vDelta decay restart)) ?_
-    exact Acorn.Costed.bind_within (Acorn.Costed.attach_within
-      (learnSecondLoopCosted_within κ config _ features .zero)) (Acorn.Costed.pure_within _ κ)
-  · refine Acorn.Costed.bind_within (Acorn.Costed.mapFinIdx_within fun index =>
-      Acorn.Costed.ite_within (fun _ => (Acorn.Costed.pure_within _ κ).mono (Nat.zero_le _))
-        fun _ => by
-          rw [← Acorn.Costed.bind_eq]
-          exact (Acorn.Costed.bind_within_all (b := 0)
-            (creditCosted_within κ _ delta vDelta decay restart)
-            fun _ => Acorn.Costed.pure_within _ κ).mono (Nat.le_of_eq (Nat.add_zero _)))
-      (Acorn.Costed.op_within _ _ κ)
+      (creditStepBound κ actions dimension.capacity features.indices.length) :=
+  controller.creditStepCosted_within κ features action lag delta decay
+    (fun learner => creditCosted_within κ learner delta controller.vDelta decay
+      controller.restartPending)
+    (fun state => learnSecondLoopCosted_within κ config state features .zero)
 
 def creditStep (κ : Costs) (controller : Controller config dimension actions)
     (features : SwiftTd.ActiveSet dimension) (action : Action actions)
@@ -195,7 +160,8 @@ theorem valuesStepCosted_within (κ : Costs) (controller : Controller config dim
     (action : Action actions) (reward bootstrap decay : Binary32) :
     (controller.valuesStepCosted features values action reward bootstrap decay).Within κ
       (κ .valuesOpen + creditStepBound κ actions dimension.capacity features.indices.length) :=
-  Acorn.Costed.charge_within (creditStepCosted_within κ controller features action _ _ decay)
+  controller.valuesStepCosted_within κ features values action reward bootstrap decay
+    (creditStepCosted_within κ controller features action _ _ decay)
 
 def valuesStep (κ : Costs) (controller : Controller config dimension actions)
     (features : SwiftTd.ActiveSet dimension) (values : Vector Binary32 actions)
@@ -230,12 +196,10 @@ abbrev releaseBound (κ : Costs) (capacity : Nat) : Nat :=
 theorem releaseCosted_within (κ : Costs) (controller : Controller config dimension actions) :
     controller.releaseCosted.Within κ
       (Library.vectorMap.work (κ .visit) actions
-        (κ .managedEntry + releaseBound κ dimension.capacity) + κ .controllerClose) := by
-  unfold Controller.releaseCosted
-  exact Acorn.Costed.bind_within (Acorn.Costed.mapVector_within fun learner _ =>
+        (κ .managedEntry + releaseBound κ dimension.capacity) + κ .controllerClose) :=
+  controller.releaseCosted_within κ fun learner =>
     (managedApply_costed κ learner .release trivial).mono
-      (managedApply_work κ learner .release trivial))
-    (Acorn.Costed.op_within _ _ κ)
+      (managedApply_work κ learner .release trivial)
 
 def release (κ : Costs) (controller : Controller config dimension actions) :
     Costed (Controller config dimension actions) :=
@@ -261,14 +225,12 @@ abbrev stopBound (κ : Costs) (rows capacity : Nat) : Nat :=
 
 theorem stopStepCosted_within (κ : Costs) (controller : Controller config dimension actions)
     (delta : Binary32) :
-    (controller.stopStepCosted delta).Within κ (stopBound κ actions dimension.capacity) := by
-  cases controller with
-  | mk learners vOld vDelta restart =>
-  unfold Controller.stopStepCosted stopBound
-  exact Acorn.Costed.bind_within (Acorn.Costed.mapVector_within fun learner _ =>
-      Acorn.Costed.bind_within (creditCosted_within κ learner delta vDelta .zero restart)
-        ((managedApply_costed κ _ .release trivial).mono (managedApply_work κ _ .release trivial)))
-    (Acorn.Costed.op_within _ _ κ)
+    (controller.stopStepCosted delta).Within κ (stopBound κ actions dimension.capacity) :=
+  controller.stopStepCosted_within κ delta
+    (fun learner => creditCosted_within κ learner delta controller.vDelta .zero
+      controller.restartPending)
+    (fun learner => (managedApply_costed κ learner .release trivial).mono
+      (managedApply_work κ learner .release trivial))
 
 def stopStep (κ : Costs) (controller : Controller config dimension actions) (delta : Binary32) :
     Costed (Controller config dimension actions) :=
@@ -293,13 +255,11 @@ abbrev terminalCreditBound (κ : Costs) (rows capacity : Nat) : Nat :=
 theorem terminalCosted_within (κ : Costs) (controller : Controller config dimension actions)
     (reward : Binary32) :
     (controller.terminalCosted reward).Within κ
-      (terminalCreditBound κ actions dimension.capacity) := by
-  cases controller with
-  | mk learners vOld vDelta restart =>
-  unfold Controller.terminalCosted terminalCreditBound
-  exact Acorn.Costed.charge_within (Acorn.Costed.bind_within (Acorn.Costed.mapVector_within
-    fun learner _ => (managedApply_costed κ learner _ trivial).mono
-      (managedApply_work κ learner _ trivial)) (clearCosted_within κ _))
+      (terminalCreditBound κ actions dimension.capacity) :=
+  controller.terminalCosted_within κ reward
+    (fun learner => (managedApply_costed κ learner _ trivial).mono
+      (managedApply_work κ learner _ trivial))
+    (fun c => clearCosted_within κ c)
 
 def terminal (κ : Costs) (controller : Controller config dimension actions) (reward : Binary32) :
     Costed (Controller config dimension actions) :=
@@ -323,14 +283,10 @@ theorem retireCosted_within (κ : Costs) (controller : Controller config dimensi
     (controller.retireCosted feature).Within κ
       (Library.vectorMap.work (κ .visit) actions (κ .managedEntry +
         (κ .retire + Library.findIdx.work (κ .visit) dimension.capacity (κ .compare))) +
-        κ .controllerClose) := by
-  cases controller with
-  | mk learners vOld vDelta restart =>
-  unfold Controller.retireCosted
-  exact Acorn.Costed.bind_within (Acorn.Costed.mapVector_within fun learner _ =>
-      (managedApply_costed κ learner (.retire feature) trivial).mono
-        (managedApply_work κ learner (.retire feature) trivial))
-    (Acorn.Costed.op_within _ _ κ)
+        κ .controllerClose) :=
+  controller.retireCosted_within κ feature fun learner =>
+    (managedApply_costed κ learner (.retire feature) trivial).mono
+      (managedApply_work κ learner (.retire feature) trivial)
 
 def retire (κ : Costs) (controller : Controller config dimension actions)
     (feature : FeatIdx dimension) : Costed (Controller config dimension actions) :=
@@ -358,10 +314,9 @@ theorem retire_costed (κ : Costs) (controller : Controller config dimension act
 theorem planCosted_within (κ : Costs) (controller : Controller config dimension actions)
     (action : Action actions) (features : SwiftTd.ActiveSet dimension) (target : Binary32) :
     (controller.planCosted action features target).Within κ
-      (planBound κ features.indices.length + κ .planClose) := by
-  unfold Controller.planCosted
-  exact Acorn.Costed.bind_within (Acorn.Costed.attach_within
-    (planStepCosted_within κ config _ features target)) (Acorn.Costed.op_within _ _ κ)
+      (planBound κ features.indices.length + κ .planClose) :=
+  controller.planCosted_within κ action features target
+    (planStepCosted_within κ config _ features target)
 
 def plan (κ : Costs) (controller : Controller config dimension actions) (action : Action actions)
     (features : SwiftTd.ActiveSet dimension) (target : Binary32) :
@@ -388,27 +343,16 @@ abbrev bestBound (κ : Costs) (size : Nat) : Nat :=
     (Library.drop.control (κ .visit) 1 + Library.foldl.work (κ .visit) size (κ .compare)))
 
 theorem bestCosted_within (κ : Costs) (snapshot : PolicySnapshot count) :
-    snapshot.bestCosted.Within κ (bestBound κ count.word.toNat) := by
-  unfold PolicySnapshot.bestCosted bestBound
-  refine Acorn.Costed.bind_within (Acorn.Costed.op_within _ _ κ) ?_
-  refine Acorn.Costed.bind_within (Acorn.Costed.toList_within _ κ) ?_
-  refine Acorn.Costed.bind_within (Acorn.Costed.drop_within _ _ κ) ?_
-  refine (Acorn.Costed.foldl_within fun _ _ _ => Acorn.Costed.op_within _ _ κ).mono ?_
-  exact Library.foldl.work_mono (by simp [Acorn.Costed.drop_val, Acorn.Costed.toList_val])
-    (Nat.le_refl _)
+    snapshot.bestCosted.Within κ (bestBound κ count.word.toNat) :=
+  snapshot.bestCosted_within κ
 
 abbrev candidatesBound (κ : Costs) (size : Nat) : Nat :=
   bestBound κ size + (κ .tieThreshold + (Library.finRange.control (κ .visit) size +
     Library.filter.work (κ .visit) size (κ .candidate)))
 
 theorem candidatesCosted_within (κ : Costs) (snapshot : PolicySnapshot count) :
-    snapshot.candidatesCosted.Within κ (candidatesBound κ count.word.toNat) := by
-  unfold PolicySnapshot.candidatesCosted candidatesBound
-  refine Acorn.Costed.bind_within (bestCosted_within κ snapshot) ?_
-  refine Acorn.Costed.bind_within (Acorn.Costed.op_within _ _ κ) ?_
-  refine Acorn.Costed.bind_within (Acorn.Costed.finRange_within _ κ) ?_
-  refine (Acorn.Costed.filter_within fun _ _ => Acorn.Costed.op_within _ _ κ).mono ?_
-  simp [Acorn.Costed.finRange_val]
+    snapshot.candidatesCosted.Within κ (candidatesBound κ count.word.toNat) :=
+  snapshot.candidatesCosted_within κ (bestCosted_within κ snapshot)
 
 theorem candidates_length (snapshot : PolicySnapshot count) :
     snapshot.candidates.length ≤ count.word.toNat :=
@@ -417,39 +361,16 @@ theorem candidates_length (snapshot : PolicySnapshot count) :
 theorem reservoirCosted_within (κ : Costs) (pending : List (Action actions)) (seen : UInt64)
     (pick : Action actions) (rng : Rng.Xoshiro256) :
     (reservoirCosted pending seen pick rng).Within κ
-      (pass (κ .visit) pending.length (κ .reservoirDraw)) := by
-  induction pending generalizing seen pick rng with
-  | nil => exact (Acorn.Costed.op_within _ _ κ).mono (by simp [pass])
-  | cons action rest ih =>
-    have restFits := ih (seen + 1)
-      (if (rng.nextBelow (Word.Count.ofWord (seen + 1))).1.val == 0 then action else pick)
-      (rng.nextBelow (Word.Count.ofWord (seen + 1))).2
-    refine (Acorn.Costed.charge_within (Acorn.Costed.charge_within restFits)).mono ?_
-    simp only [pass, List.length_cons, Nat.succ_mul]
-    omega
+      (pass (κ .visit) pending.length (κ .reservoirDraw)) :=
+  Acorn.Features.reservoirCosted_within κ pending seen pick rng
 
 abbrev greedyBound (κ : Costs) (size : Nat) : Nat :=
   candidatesBound κ size + (pass (κ .visit) size (κ .reservoirDraw) + κ .visit +
     Library.length.control (κ .visit) size + Library.range.control (κ .visit) size)
 
 theorem greedyCosted_within (κ : Costs) (snapshot : PolicySnapshot count) (rng : Rng.Xoshiro256) :
-    (snapshot.greedyCosted rng).Within κ (greedyBound κ count.word.toNat) := by
-  have fits : snapshot.candidatesCosted.val.length ≤ count.word.toNat :=
-    snapshot.candidates_length
-  refine (Acorn.Costed.bind_within (candidatesCosted_within κ snapshot)
-    (Acorn.Costed.bind_within (reservoirCosted_within κ _ 0 _ rng)
-      (Acorn.Costed.bind_within (Acorn.Costed.length_within _ κ)
-        (Acorn.Costed.bind_within (Acorn.Costed.range_within _ κ)
-          (Acorn.Costed.foldl_within fun _ _ _ => Acorn.Costed.op_within _ _ κ))))).mono ?_
-  simp only [Acorn.Costed.length_val, Acorn.Costed.range_val, List.length_range, greedyBound,
-    pass, Library.work, Library.control, Library.passes]
-  generalize candidatesBound κ count.word.toNat = bound
-  generalize snapshot.candidatesCosted.val.length = taken at fits ⊢
-  generalize count.word.toNat = size at fits ⊢
-  obtain ⟨spare, rfl⟩ := Nat.exists_eq_add_of_le fits
-  rw [Nat.add_sub_cancel_left]
-  simp only [Nat.add_mul, Nat.mul_add, Nat.one_mul]
-  omega
+    (snapshot.greedyCosted rng).Within κ (greedyBound κ count.word.toNat) :=
+  snapshot.greedyCosted_within κ rng (candidatesCosted_within κ snapshot)
 
 abbrev probabilitiesBound (κ : Costs) (size : Nat) : Nat :=
   candidatesBound κ size + Library.length.control (κ .visit) size + bestBound κ size +
@@ -457,17 +378,9 @@ abbrev probabilitiesBound (κ : Costs) (size : Nat) : Nat :=
     Library.vectorMap.work (κ .visit) size (κ .probability)
 
 theorem probabilitiesCosted_within (κ : Costs) (snapshot : PolicySnapshot count) :
-    snapshot.probabilitiesCosted.Within κ (probabilitiesBound κ count.word.toNat) := by
-  have size : Library.length.control (κ .visit) snapshot.candidatesCosted.val.length ≤
-      Library.length.control (κ .visit) count.word.toNat :=
-    Library.control_mono _ snapshot.candidates_length
-  refine (Acorn.Costed.bind_within (candidatesCosted_within κ snapshot)
-    (Acorn.Costed.bind_within (Acorn.Costed.length_within _ κ)
-      (Acorn.Costed.bind_within (bestCosted_within κ snapshot)
-        (Acorn.Costed.charge_within
-          (Acorn.Costed.mapVector_within fun _ _ => Acorn.Costed.op_within _ _ κ))))).mono ?_
-  simp only [probabilitiesBound]
-  omega
+    snapshot.probabilitiesCosted.Within κ (probabilitiesBound κ count.word.toNat) :=
+  snapshot.probabilitiesCosted_within κ (candidatesCosted_within κ snapshot)
+    (bestCosted_within κ snapshot)
 
 abbrev consistentBound (κ : Costs) (size : Nat) : Nat :=
   probabilitiesBound κ size + Library.vectorEq.control (κ .visit + κ .compare) size
@@ -475,8 +388,7 @@ abbrev consistentBound (κ : Costs) (size : Nat) : Nat :=
 theorem consistentCosted_within (κ : Costs) (snapshot : PolicySnapshot count)
     (behaviour : Vector Binary32 count.word.toNat) :
     (snapshot.consistentCosted behaviour).Within κ (consistentBound κ count.word.toNat) :=
-  Acorn.Costed.bind_within (probabilitiesCosted_within κ snapshot)
-    (Acorn.Costed.vectorEq_within _ behaviour κ)
+  snapshot.consistentCosted_within κ behaviour (probabilitiesCosted_within κ snapshot)
 
 theorem drawCosted_within (κ : Costs) (snapshot : PolicySnapshot count) (rng : Rng.Xoshiro256) :
     (snapshot.drawCosted rng).Within κ
@@ -488,15 +400,9 @@ abbrev persistentBound (κ : Costs) (size : Nat) : Nat :=
 
 theorem drawPersistentCosted_within (κ : Costs) (snapshot : PolicySnapshot count)
     (rng : Rng.Xoshiro256) :
-    (snapshot.drawPersistentCosted rng).Within κ (persistentBound κ count.word.toNat) := by
-  unfold PolicySnapshot.drawPersistentCosted
-  refine Acorn.Costed.charge_within ?_
-  split
-  · exact (Acorn.Costed.bind_within_all (probabilitiesCosted_within κ snapshot) fun _ =>
-      Acorn.Costed.pure_within _ κ).mono (by omega)
-  · exact (Acorn.Costed.bind_within_all (greedyCosted_within κ snapshot _) fun _ =>
-      Acorn.Costed.bind_within_all (probabilitiesCosted_within κ snapshot) fun _ =>
-        Acorn.Costed.pure_within _ κ).mono (by omega)
+    (snapshot.drawPersistentCosted rng).Within κ (persistentBound κ count.word.toNat) :=
+  snapshot.drawPersistentCosted_within κ rng (greedyCosted_within κ snapshot)
+    (probabilitiesCosted_within κ snapshot)
 
 def best (κ : Costs) (snapshot : PolicySnapshot count) : Costed Binary32 :=
   ⟨snapshot.best, bestBound κ count.word.toNat⟩
@@ -584,10 +490,9 @@ theorem snapshotCosted_within (κ : Costs)
     (controller : Controller config dimension count.word.toNat)
     (features : SwiftTd.ActiveSet dimension) (epsilon : SwiftTd.ExploreRate) :
     (controller.snapshotCosted features epsilon).Within κ
-      (predictAllBound κ count.word.toNat features.indices.length + κ .snapshot) := by
-  unfold Controller.snapshotCosted
-  exact Acorn.Costed.bind_within (predictAllCosted_within κ controller features)
-    (Acorn.Costed.op_within _ _ κ)
+      (predictAllBound κ count.word.toNat features.indices.length + κ .snapshot) :=
+  controller.snapshotCosted_within κ features epsilon
+    (predictAllCosted_within κ controller features)
 
 def snapshot (κ : Costs) (controller : Controller config dimension count.word.toNat)
     (features : SwiftTd.ActiveSet dimension) (epsilon : SwiftTd.ExploreRate) :
@@ -619,7 +524,8 @@ theorem policyStepCosted_within (κ : Costs)
     (reward : Binary32) (duration : UInt32) :
     (controller.policyStepCosted features decision reward duration).Within κ
       (policyStepBound κ count.word.toNat dimension.capacity features.indices.length) :=
-  Acorn.Costed.charge_within (valuesStepCosted_within κ controller features _ _ reward _ _)
+  controller.policyStepCosted_within κ features decision reward duration
+    (valuesStepCosted_within κ controller features _ _ reward _ _)
 
 def policyStep (κ : Costs) (controller : Controller config dimension count.word.toNat)
     (features : SwiftTd.ActiveSet dimension) (decision : PolicyDecision count)
@@ -654,7 +560,8 @@ theorem persistentStepCosted_within (κ : Costs)
     (drawn : PersistentDecision count) (reward : Binary32) (duration : UInt32) :
     (controller.persistentStepCosted features snapshot drawn reward duration).Within κ
       (policyStepBound κ count.word.toNat dimension.capacity features.indices.length) :=
-  Acorn.Costed.charge_within (valuesStepCosted_within κ controller features _ _ reward _ _)
+  controller.persistentStepCosted_within κ features snapshot drawn reward duration
+    (valuesStepCosted_within κ controller features _ _ reward _ _)
 
 def persistentStep (κ : Costs) (controller : Controller config dimension count.word.toNat)
     (features : SwiftTd.ActiveSet dimension) (snapshot : PolicySnapshot count)
@@ -691,22 +598,8 @@ abbrev normalizedBound (κ : Costs) (size : Nat) : Nat :=
 
 theorem normalizedStepSizeSumCosted_within (κ : Costs) (state : NumericState config dimension) :
     state.normalizedStepSizeSumCosted.Within κ
-      (normalizedBound κ state.transient.eligible.size) := by
-  unfold NumericState.normalizedStepSizeSumCosted normalizedBound
-  split
-  · exact (Acorn.Costed.op_within _ _ κ).mono (Nat.le_add_left _ _)
-  · refine Acorn.Costed.Within.mono
-      (a := Library.toList.control (κ .visit) state.transient.eligible.size +
-        (Library.map.work (κ .visit) state.transient.eligible.size (κ .normalizedTerm) +
-          (Library.foldl.work (κ .visit) state.transient.eligible.size (κ .sumTerm) +
-            κ .normalizedOpen))) ?_ (by omega)
-    refine Acorn.Costed.bind_within (Acorn.Costed.arrayToList_within _ κ) ?_
-    refine Acorn.Costed.bind_within
-      ((Acorn.Costed.map_within fun _ _ => Acorn.Costed.op_within _ _ κ).mono ?_) ?_
-    · simp [Acorn.Costed.arrayToList_val]
-    refine Acorn.Costed.bind_within ((sumFromCosted_within κ _ _).mono ?_)
-      (Acorn.Costed.op_within _ _ κ)
-    simp [Acorn.Costed.map_val, Acorn.Costed.arrayToList_val]
+      (normalizedBound κ state.transient.eligible.size) :=
+  state.normalizedStepSizeSumCosted_within κ
 
 def normalizedStepSizeSum (κ : Costs) (state : NumericState config dimension) :
     Costed (Binary32 × Nat) :=
@@ -737,21 +630,10 @@ theorem normalizedBound_mono (κ : Costs) {size limit : Nat} (fits : size ≤ li
 
 theorem exploreRateCosted_within (κ : Costs)
     (controller : Controller config dimension count.word.toNat) :
-    controller.exploreRateCosted.Within κ (rateBound κ count.word.toNat dimension.capacity) := by
-  unfold Controller.exploreRateCosted rateBound
-  refine Acorn.Costed.Within.mono
-    (a := Library.toList.control (κ .visit) count.word.toNat +
-      (Library.foldl.work (κ .visit) count.word.toNat (normalizedBound κ dimension.capacity +
-        κ .rateTerm) + κ .rateClose)) ?_ (by omega)
-  refine Acorn.Costed.bind_within (Acorn.Costed.toList_within _ κ) ?_
-  refine Acorn.Costed.bind_within ((Acorn.Costed.foldl_within
-    (bound := normalizedBound κ dimension.capacity + κ .rateTerm) fun acc learner _ => ?_).mono ?_)
-    (Acorn.Costed.op_within _ _ κ)
-  · obtain ⟨_, _⟩ := acc
-    exact Acorn.Costed.bind_within ((normalizedStepSizeSumCosted_within κ learner.state).mono
-      (normalizedBound_mono κ (CurrentFeatureConsumers.managed_capacity learner)))
-      (Acorn.Costed.op_within _ _ κ)
-  · simp [Acorn.Costed.toList_val]
+    controller.exploreRateCosted.Within κ (rateBound κ count.word.toNat dimension.capacity) :=
+  controller.exploreRateCosted_within κ fun learner =>
+    (normalizedStepSizeSumCosted_within κ learner.state).mono
+      (normalizedBound_mono κ (CurrentFeatureConsumers.managed_capacity learner))
 
 def exploreRate (κ : Costs) (controller : Controller config dimension count.word.toNat) :
     Costed SwiftTd.ExploreRate :=
@@ -774,21 +656,8 @@ abbrev expectedBound (κ : Costs) (size : Nat) : Nat :=
       (Library.foldl.work (κ .visit) size (κ .expectedTerm) + κ .expectedClose)))))
 
 theorem expectedCosted_within (κ : Costs) (snapshot : PolicySnapshot count) :
-    snapshot.expectedCosted.Within κ (expectedBound κ count.word.toNat) := by
-  unfold PolicySnapshot.expectedCosted expectedBound
-  refine Acorn.Costed.bind_within (Acorn.Costed.op_within _ _ κ) ?_
-  refine Acorn.Costed.bind_within (Acorn.Costed.toList_within _ κ) ?_
-  refine Acorn.Costed.bind_within
-    ((Acorn.Costed.foldl_within fun _ _ _ => Acorn.Costed.op_within _ _ κ).mono ?_) ?_
-  · simp [Acorn.Costed.toList_val]
-  refine Acorn.Costed.bind_within (bestCosted_within κ snapshot) ?_
-  refine Acorn.Costed.bind_within (Acorn.Costed.op_within _ _ κ) ?_
-  refine Acorn.Costed.bind_within
-    ((Acorn.Costed.foldl_within (bound := κ .expectedTerm) fun acc _ _ => ?_).mono ?_) ?_
-  · obtain ⟨_, _, _⟩ := acc
-    exact Acorn.Costed.op_within _ _ κ
-  · simp [Acorn.Costed.toList_val]
-  · exact Acorn.Costed.op_within _ _ κ
+    snapshot.expectedCosted.Within κ (expectedBound κ count.word.toNat) :=
+  snapshot.expectedCosted_within κ (bestCosted_within κ snapshot)
 
 def expected (κ : Costs) (snapshot : PolicySnapshot count) : Costed Binary32 :=
   ⟨snapshot.expected, expectedBound κ count.word.toNat⟩
@@ -805,7 +674,7 @@ theorem expected_costed (κ : Costs) (snapshot : PolicySnapshot count) :
 theorem servedProbabilitiesCosted_within (κ : Costs) (action : Action count.word.toNat) :
     (Features.servedProbabilitiesCosted action).Within κ
       (Library.ofFn.work (κ .visit) count.word.toNat (κ .read)) :=
-  Acorn.Costed.ofFn_within fun _ => Acorn.Costed.op_within _ _ κ
+  Features.servedProbabilitiesCosted_within κ action
 
 def servedProbabilities (κ : Costs) (action : Action count.word.toNat) :
     Costed (Vector Binary32 count.word.toNat) :=
@@ -830,8 +699,8 @@ theorem startStepCosted_within (κ : Costs) (controller : Controller config dime
     (features : SwiftTd.ActiveSet dimension) (action : Action actions) (lag : Binary32) :
     (controller.startStepCosted features action lag).Within κ
       (startStepBound κ actions dimension.capacity features.indices.length) :=
-  Acorn.Costed.bind_within (releaseCosted_within κ controller)
-    (creditStepCosted_within κ _ features action lag .zero .zero)
+  controller.startStepCosted_within κ features action lag (releaseCosted_within κ controller)
+    (fun c => creditStepCosted_within κ c features action lag .zero .zero)
 
 abbrev controllerStepBound (κ : Costs) (rows capacity width : Nat) : Nat :=
   predictAllBound κ rows width + ((κ .valuesOpen + creditStepBound κ rows capacity width) + 0)
@@ -841,9 +710,9 @@ theorem controllerStepCosted_within (κ : Costs)
     (action : Action actions) (reward : Binary32) :
     (controller.stepCosted features action reward).Within κ
       (controllerStepBound κ actions dimension.capacity features.indices.length) :=
-  Acorn.Costed.bind_within (predictAllCosted_within κ controller features)
-    (Acorn.Costed.bind_within (valuesStepCosted_within κ controller features _ action reward _ _)
-      (Acorn.Costed.pure_within _ κ))
+  controller.stepCosted_within κ features action reward
+    (predictAllCosted_within κ controller features)
+    (fun vals => valuesStepCosted_within κ controller features vals action reward _ _)
 
 abbrev smdpStepBound (κ : Costs) (rows capacity width : Nat) : Nat :=
   predictAllBound κ rows width + (policyStepBound κ rows capacity width + 0)
@@ -853,17 +722,16 @@ theorem smdpStepCosted_within (κ : Costs) (controller : Controller config dimen
     (duration : UInt32) :
     (controller.smdpStepCosted features action reward duration).Within κ
       (smdpStepBound κ actions dimension.capacity features.indices.length) :=
-  Acorn.Costed.bind_within (predictAllCosted_within κ controller features)
-    (Acorn.Costed.bind_within (Acorn.Costed.charge_within
-        (valuesStepCosted_within κ controller features _ action reward _ _))
-      (Acorn.Costed.pure_within _ κ))
+  controller.smdpStepCosted_within κ features action reward duration
+    (predictAllCosted_within κ controller features)
+    (fun vals => valuesStepCosted_within κ controller features vals action reward _ _)
 
 theorem closeStepCosted_within (κ : Costs) (controller : Controller config dimension actions)
     (reward continuation : Binary32) (duration : UInt32) :
     (controller.closeStepCosted reward continuation duration).Within κ
       (κ .policyOpen + (κ .learnerError + stopBound κ actions dimension.capacity)) :=
-  Acorn.Costed.bind_within (Acorn.Costed.op_within _ _ κ)
-    (Acorn.Costed.charge_within (stopStepCosted_within κ controller _))
+  controller.closeStepCosted_within κ reward continuation duration
+    (fun d => stopStepCosted_within κ controller d)
 
 abbrev backupErrorBound (κ : Costs) (size : Nat) : Nat :=
   expectedBound κ size + κ .learnerError
@@ -873,7 +741,7 @@ theorem backupErrorCosted_within (κ : Costs)
     (reward : Binary32) :
     (controller.backupErrorCosted snapshot reward).Within κ
       (backupErrorBound κ count.word.toNat) :=
-  Acorn.Costed.bind_within (expectedCosted_within κ snapshot) (Acorn.Costed.op_within _ _ κ)
+  controller.backupErrorCosted_within κ snapshot reward (expectedCosted_within κ snapshot)
 
 def backupError (κ : Costs) (controller : Controller config dimension count.word.toNat)
     (snapshot : PolicySnapshot count) (reward : Binary32) : Costed Binary32 :=
@@ -902,7 +770,7 @@ abbrev massBound (κ : Costs) (size : Nat) : Nat :=
 theorem massCosted_within (κ : Costs) (snapshot : PolicySnapshot count)
     (action : Action count.word.toNat) :
     (snapshot.massCosted action).Within κ (massBound κ count.word.toNat) :=
-  Acorn.Costed.bind_within (probabilitiesCosted_within κ snapshot) (Acorn.Costed.op_within _ _ κ)
+  snapshot.massCosted_within κ action (probabilitiesCosted_within κ snapshot)
 
 abbrev backupStepBound (κ : Costs) (size rows capacity width : Nat) : Nat :=
   backupErrorBound κ size + (massBound κ size + creditStepBound κ rows capacity width)
@@ -914,9 +782,10 @@ theorem backupStepCosted_within (κ : Costs)
     (controller.backupStepCosted features snapshot action reward).Within κ
       (backupStepBound κ count.word.toNat count.word.toNat dimension.capacity
         features.indices.length) :=
-  Acorn.Costed.bind_within (backupErrorCosted_within κ controller snapshot reward)
-    (Acorn.Costed.bind_within (massCosted_within κ snapshot action)
-      (creditStepCosted_within κ controller features action _ _ _))
+  controller.backupStepCosted_within κ features snapshot action reward
+    (backupErrorCosted_within κ controller snapshot reward)
+    (massCosted_within κ snapshot action)
+    (fun d dec => creditStepCosted_within κ controller features action _ d dec)
 
 abbrev demonBound (κ : Costs) (capacity width limit : Nat) : Nat :=
   stepBound κ capacity width + κ .demonOutput +
@@ -927,28 +796,12 @@ theorem demonBankStepCosted_within_at (κ : Costs) {discounts : List Discount} {
     (rewards : Cumulants discounts) (fits : discounts.length ≤ limit) :
     (bank.stepCosted features rewards).Within κ
       (pass (κ .visit) discounts.length
-        (demonBound κ dimension.capacity features.indices.length limit)) := by
-  induction bank with
-  | nil =>
-    cases rewards
-    exact (Acorn.Costed.op_within _ _ κ).mono (by simp [pass])
-  | cons learner rest ih =>
-    cases rewards with
-    | cons origin reward rewards =>
+        (demonBound κ dimension.capacity features.indices.length limit)) :=
+  bank.stepCosted_within κ features rewards fits fun _ learner reward =>
+    (stepCosted_within κ _ learner.state features reward).mono <| by
       have first := Nat.mul_le_mul_right (firstVisit κ)
         (CurrentFeatureConsumers.managed_capacity learner)
-      have tail := Library.vectorAppend.control_mono (visit := κ .visit)
-        (Nat.le_of_succ_le fits)
-      refine (Acorn.Costed.charge_within
-        (Acorn.Costed.bind_within_all
-          (Acorn.Costed.attach_within (stepCosted_within κ _ learner.state features reward))
-          fun _ => Acorn.Costed.bind_within_all (ih rewards (Nat.le_of_succ_le fits)) fun _ =>
-            Acorn.Costed.charge_within
-              (Acorn.Costed.bind_within_all (Acorn.Costed.prepend_within _ _ κ) fun _ =>
-                Acorn.Costed.bind_within_all (Acorn.Costed.prepend_within _ _ κ) fun _ =>
-                  Acorn.Costed.op_within _ _ κ))).mono ?_
-      simp only [pass, demonBound, stepBound, firstLoopBound, List.length_cons, Nat.succ_mul,
-        NumericState.eligibleCount] at first ⊢
+      simp only [stepBound, firstLoopBound, NumericState.eligibleCount] at first ⊢
       omega
 
 theorem demonBankStepCosted_within (κ : Costs) {discounts : List Discount}

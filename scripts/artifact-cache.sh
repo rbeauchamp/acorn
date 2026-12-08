@@ -11,10 +11,18 @@ Usage:
   scripts/artifact-cache.sh pack --package <name> --bundle <dir>
   scripts/artifact-cache.sh verify --bundle <dir> [--expected-manifest-sha256 <64hex>] [--expected-content-key <64hex>]
   scripts/artifact-cache.sh restore --package <name> --bundle <dir> --expected-manifest-sha256 <64hex>
+  scripts/artifact-cache.sh workspace-key --scope <layer01|all>
+  scripts/artifact-cache.sh pack-workspace --scope <layer01|all> --bundle <dir>
+  scripts/artifact-cache.sh verify-workspace --bundle <dir> [--expected-index-sha256 <64hex>] [--expected-workspace-key <64hex>]
+  scripts/artifact-cache.sh restore-workspace --scope <layer01|all> --bundle <dir> --expected-index-sha256 <64hex>
   scripts/artifact-cache.sh --help
 
 Closed package targets:
   acorn, acorn-contracts-exec, acorn-contracts-verif, acorn-worlds, acorn-primitives, acorn-agent-v2
+
+Closed workspace scopes:
+  layer01 (acorn-contracts-exec, acorn-contracts-verif, acorn-worlds, acorn-primitives)
+  all     (layer01 + acorn-agent-v2, acorn)
 EOF
 }
 
@@ -33,7 +41,7 @@ case "$1" in
     usage
     exit 0
     ;;
-  key|pack|verify|restore)
+  key|pack|verify|restore|workspace-key|pack-workspace|verify-workspace|restore-workspace)
     subcmd="$1"
     shift
     ;;
@@ -83,7 +91,7 @@ admit_tracked_helper() {
 }
 
 require_clean=0
-if [[ "$subcmd" == "pack" ]]; then
+if [[ "$subcmd" == "pack" || "$subcmd" == "pack-workspace" ]]; then
   require_clean=1
 fi
 

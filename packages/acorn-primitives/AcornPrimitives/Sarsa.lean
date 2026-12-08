@@ -9,10 +9,17 @@ namespace Acorn.Features
 
 variable {config : Acorn.Config} {dimension : Dimension} {actions : Nat}
 
-@[expose] def Controller.predictAllCosted (controller : Controller config dimension actions)
+def Controller.predictAllCosted (controller : Controller config dimension actions)
     (features : SwiftTd.ActiveSet dimension) : Costed (Vector Binary32 actions) :=
   Costed.mapVector (fun learner => learner.state.linearPredictionCosted features)
     controller.learners
+
+theorem Controller.predictAllCosted_within (κ : Costs)
+    (controller : Controller config dimension actions) (features : SwiftTd.ActiveSet dimension) :
+    (controller.predictAllCosted features).Within κ
+      (Library.vectorMap.work (κ .visit) actions
+        (Library.foldl.work (κ .visit) features.indices.length (κ .sumTerm))) :=
+  Costed.mapVector_within fun learner _ => learner.state.linearPredictionCosted_within κ features
 
 def Controller.predictAll (controller : Controller config dimension actions)
     (features : SwiftTd.ActiveSet dimension) : Vector Binary32 actions :=
@@ -37,11 +44,21 @@ theorem Controller.traceDecay_def (controller : Controller config dimension acti
     controller.traceDecay = config.rule.gamma.mul config.lambda := by
   rfl
 
-@[expose] def Controller.clearCosted (controller : Controller config dimension actions) :
+def Controller.clearCosted (controller : Controller config dimension actions) :
     Costed (Controller config dimension actions) := do
   let learners ← Costed.mapVector (fun learner => learner.applyCosted .clear trivial)
     controller.learners
   Costed.op .controllerClose ⟨learners, .zero, .zero, false⟩
+
+theorem Controller.clearCosted_within (κ : Costs)
+    (controller : Controller config dimension actions) {rowBound : Nat}
+    (rowFits : ∀ learner : Managed config dimension,
+      (learner.applyCosted .clear trivial).Within κ rowBound) :
+    controller.clearCosted.Within κ
+      (Library.vectorMap.work (κ .visit) actions rowBound + κ .controllerClose) := by
+  unfold Controller.clearCosted
+  exact Costed.bind_within (Costed.mapVector_within fun learner _ => rowFits learner)
+    (Costed.op_within _ _ κ)
 
 def Controller.clear (controller : Controller config dimension actions) :
     Controller config dimension actions :=
@@ -58,7 +75,7 @@ theorem Controller.clear_def (controller : Controller config dimension actions) 
   simp only [Controller.clear, Controller.clearCosted, Costed.bind_val, Costed.mapVector_val,
     Costed.op_val, Managed.applyCosted_val]
 
-@[expose] def Managed.creditCosted (learner : Managed config dimension) (delta vd decay : Binary32)
+def Managed.creditCosted (learner : Managed config dimension) (delta vd decay : Binary32)
     (restart : Bool) : Costed { result : Managed config dimension // result.phase = true } :=
   Costed.bind (Costed.attach (learner.applyCosted (.first delta vd decay) trivial)) fun credited =>
     Costed.charge .creditRestart <|
@@ -70,6 +87,21 @@ theorem Controller.clear_def (controller : Controller config dimension actions) 
       else Costed.pure ⟨credited.val, by
         rw [credited.property, Managed.applyCosted_val]
         exact Managed.apply_phase learner (.first delta vd decay) trivial⟩
+
+theorem Managed.creditCosted_within (κ : Costs) (learner : Managed config dimension)
+    (delta vd decay : Binary32) (restart : Bool) {firstBound clearBound : Nat}
+    (firstFits : (learner.applyCosted (.first delta vd decay) trivial).Within κ firstBound)
+    (clearFits : ∀ m : Managed config dimension, (m.applyCosted .clear trivial).Within κ clearBound) :
+    (learner.creditCosted delta vd decay restart).Within κ
+      (firstBound + (κ .creditRestart + clearBound)) := by
+  unfold Managed.creditCosted
+  refine Costed.bind_within (Costed.attach_within firstFits) ?_
+  refine Costed.charge_within ?_
+  split
+  · refine (Costed.bind_within (b := 0) (Costed.attach_within (clearFits _)) ?_).mono
+      (Nat.le_of_eq (Nat.add_zero _))
+    exact Costed.pure_within _ κ
+  · exact (Costed.pure_within _ κ).mono (Nat.zero_le _)
 
 def Managed.credit (learner : Managed config dimension) (delta vd decay : Binary32)
     (restart : Bool) : { result : Managed config dimension // result.phase = true } :=
@@ -89,7 +121,7 @@ theorem Managed.credit_def (learner : Managed config dimension) (delta vd decay 
   · simp only [↓reduceIte, ← Costed.bind_eq, Costed.bind_val, Costed.pure_val, Costed.attach_val,
       Managed.applyCosted_val]
 
-@[expose] def Controller.creditStepCosted (controller : Controller config dimension actions)
+def Controller.creditStepCosted (controller : Controller config dimension actions)
     (features : SwiftTd.ActiveSet dimension) (action : Action actions)
     (lag delta decay : Binary32) : Costed (Controller config dimension actions) :=
   let ⟨learners, _, vDelta, restart⟩ := controller
@@ -108,6 +140,34 @@ theorem Managed.credit_def (learner : Managed config dimension) (delta vd decay 
             Costed.bind (learner.creditCosted delta vDelta decay restart) fun credited =>
               Costed.pure credited.val)
         fun rows => Costed.op .creditClose ⟨rows, lag, taken.2, false⟩
+
+theorem Controller.creditStepCosted_within (κ : Costs)
+    (controller : Controller config dimension actions) (features : SwiftTd.ActiveSet dimension)
+    (action : Action actions) (lag delta decay : Binary32) {creditBound secondBound : Nat}
+    (creditFits : ∀ learner : Managed config dimension,
+      (learner.creditCosted delta controller.vDelta decay controller.restartPending).Within κ
+        creditBound)
+    (secondFits : ∀ state : NumericState config dimension,
+      (state.learnSecondLoopCosted config features .zero).Within κ secondBound) :
+    (controller.creditStepCosted features action lag delta decay).Within κ
+      (creditBound + (secondBound +
+        (Library.mapFinIdx.work (κ .visit) actions creditBound + κ .creditClose))) := by
+  cases controller with
+  | mk learners vOld vDelta restart =>
+  unfold Controller.creditStepCosted
+  refine Costed.Within.mono
+    (a := (creditBound + (secondBound + 0)) +
+      (Library.mapFinIdx.work (κ .visit) actions creditBound + κ .creditClose)) ?_ (by omega)
+  refine Costed.bind_within (detachedUpdateCosted_within ?_) ?_
+  · refine Costed.bind_within (Costed.attach_within (creditFits _)) ?_
+    exact Costed.bind_within (Costed.attach_within (secondFits _)) (Costed.pure_within _ κ)
+  · refine Costed.bind_within (Costed.mapFinIdx_within fun index =>
+      Costed.ite_within (fun _ => (Costed.pure_within _ κ).mono (Nat.zero_le _))
+        fun _ => by
+          rw [← Costed.bind_eq]
+          exact (Costed.bind_within_all (b := 0) (creditFits _)
+            fun _ => Costed.pure_within _ κ).mono (Nat.le_of_eq (Nat.add_zero _)))
+      (Costed.op_within _ _ κ)
 
 def Controller.creditStep (controller : Controller config dimension actions)
     (features : SwiftTd.ActiveSet dimension) (action : Action actions)
@@ -172,12 +232,22 @@ theorem Controller.creditStep_eq (controller : Controller config dimension actio
       simp only [Vector.getElem_mapFinIdx, Vector.getElem_map,
         Vector.getElem_set_ne action.isLt inside here, there, ite_false]
 
-@[expose] def Controller.valuesStepCosted (controller : Controller config dimension actions)
+def Controller.valuesStepCosted (controller : Controller config dimension actions)
     (features : SwiftTd.ActiveSet dimension) (values : Vector Binary32 actions)
     (action : Action actions) (reward bootstrap decay : Binary32) :
     Costed (Controller config dimension actions) :=
   Costed.charge .valuesOpen <| controller.creditStepCosted features action (values.get action)
     ((reward.add (bootstrap.mul (values.get action))).sub controller.vOld) decay
+
+theorem Controller.valuesStepCosted_within (κ : Costs)
+    (controller : Controller config dimension actions) (features : SwiftTd.ActiveSet dimension)
+    (values : Vector Binary32 actions) (action : Action actions) (reward bootstrap decay : Binary32)
+    {bound : Nat}
+    (creditFits : (controller.creditStepCosted features action (values.get action)
+      ((reward.add (bootstrap.mul (values.get action))).sub controller.vOld) decay).Within κ bound) :
+    (controller.valuesStepCosted features values action reward bootstrap decay).Within κ
+      (κ .valuesOpen + bound) :=
+  Costed.charge_within creditFits
 
 def Controller.valuesStep (controller : Controller config dimension actions)
     (features : SwiftTd.ActiveSet dimension) (values : Vector Binary32 actions)
@@ -201,11 +271,21 @@ theorem Controller.valuesStep_def (controller : Controller config dimension acti
   simp only [Controller.valuesStep, Controller.valuesStepCosted, Costed.charge_val,
     Controller.creditStep]
 
-@[expose] def Controller.releaseCosted (controller : Controller config dimension actions) :
+def Controller.releaseCosted (controller : Controller config dimension actions) :
     Costed (Controller config dimension actions) := do
   let learners ← Costed.mapVector (fun learner => learner.applyCosted .release trivial)
     controller.learners
   Costed.op .controllerClose { controller with learners := learners, vDelta := .zero }
+
+theorem Controller.releaseCosted_within (κ : Costs)
+    (controller : Controller config dimension actions) {rowBound : Nat}
+    (rowFits : ∀ learner : Managed config dimension,
+      (learner.applyCosted .release trivial).Within κ rowBound) :
+    controller.releaseCosted.Within κ
+      (Library.vectorMap.work (κ .visit) actions rowBound + κ .controllerClose) := by
+  unfold Controller.releaseCosted
+  exact Costed.bind_within (Costed.mapVector_within fun learner _ => rowFits learner)
+    (Costed.op_within _ _ κ)
 
 def Controller.release (controller : Controller config dimension actions) :
     Controller config dimension actions :=
@@ -219,11 +299,20 @@ theorem Controller.release_def (controller : Controller config dimension actions
   simp only [Controller.release, Controller.releaseCosted, Costed.bind_val, Costed.mapVector_val,
     Costed.op_val, Managed.applyCosted_val]
 
-@[expose] def Controller.startStepCosted (controller : Controller config dimension actions)
+def Controller.startStepCosted (controller : Controller config dimension actions)
     (features : SwiftTd.ActiveSet dimension) (action : Action actions) (lag : Binary32) :
     Costed (Controller config dimension actions) := do
   let released ← controller.releaseCosted
   released.creditStepCosted features action lag .zero .zero
+
+theorem Controller.startStepCosted_within (κ : Costs)
+    (controller : Controller config dimension actions) (features : SwiftTd.ActiveSet dimension)
+    (action : Action actions) (lag : Binary32) {relBound creditBound : Nat}
+    (relFits : controller.releaseCosted.Within κ relBound)
+    (creditFits : ∀ c : Controller config dimension actions,
+      (c.creditStepCosted features action lag .zero .zero).Within κ creditBound) :
+    (controller.startStepCosted features action lag).Within κ (relBound + creditBound) :=
+  Costed.bind_within relFits (creditFits _)
 
 def Controller.startStep (controller : Controller config dimension actions)
     (features : SwiftTd.ActiveSet dimension) (action : Action actions) (lag : Binary32) :
@@ -243,13 +332,30 @@ theorem Controller.startStep_def (controller : Controller config dimension actio
   simp only [Controller.startStep, Controller.startStepCosted, Costed.bind_val, Controller.release,
     Controller.creditStep]
 
-@[expose] def Controller.stopStepCosted (controller : Controller config dimension actions)
+def Controller.stopStepCosted (controller : Controller config dimension actions)
     (delta : Binary32) : Costed (Controller config dimension actions) :=
   let ⟨learners, _, vDelta, restart⟩ := controller
   Costed.bind (Costed.mapVector (fun learner =>
       Costed.bind (learner.creditCosted delta vDelta .zero restart) fun credited =>
         credited.val.applyCosted .release trivial) learners)
     fun rows => Costed.op .controllerClose ⟨rows, .zero, .zero, false⟩
+
+theorem Controller.stopStepCosted_within (κ : Costs)
+    (controller : Controller config dimension actions) (delta : Binary32)
+    {creditBound relBound : Nat}
+    (creditFits : ∀ learner : Managed config dimension,
+      (learner.creditCosted delta controller.vDelta .zero controller.restartPending).Within κ
+        creditBound)
+    (relFits : ∀ learner : Managed config dimension,
+      (learner.applyCosted .release trivial).Within κ relBound) :
+    (controller.stopStepCosted delta).Within κ
+      (Library.vectorMap.work (κ .visit) actions (creditBound + relBound) + κ .controllerClose) := by
+  cases controller with
+  | mk learners vOld vDelta restart =>
+  unfold Controller.stopStepCosted
+  exact Costed.bind_within (Costed.mapVector_within fun learner _ =>
+      Costed.bind_within (creditFits learner) (relFits _))
+    (Costed.op_within _ _ κ)
 
 def Controller.stopStep (controller : Controller config dimension actions) (delta : Binary32) :
     Controller config dimension actions :=
@@ -279,13 +385,23 @@ theorem Controller.stopStep_eq (controller : Controller config dimension actions
           .release trivial), .zero, .zero, false⟩ :=
   Controller.stopStep_def controller delta
 
-@[expose] def Controller.stepCosted (controller : Controller config dimension actions)
+def Controller.stepCosted (controller : Controller config dimension actions)
     (features : SwiftTd.ActiveSet dimension) (action : Action actions) (reward : Binary32) :
     Costed (Controller config dimension actions × Vector Binary32 actions) := do
   let values ← controller.predictAllCosted features
   let next ← controller.valuesStepCosted features values action reward config.rule.gamma
     controller.traceDecay
   Costed.pure (next, values)
+
+theorem Controller.stepCosted_within (κ : Costs) (controller : Controller config dimension actions)
+    (features : SwiftTd.ActiveSet dimension) (action : Action actions) (reward : Binary32)
+    {predBound valBound : Nat}
+    (predFits : (controller.predictAllCosted features).Within κ predBound)
+    (valFits : ∀ vals : Vector Binary32 actions,
+      (controller.valuesStepCosted features vals action reward config.rule.gamma
+        controller.traceDecay).Within κ valBound) :
+    (controller.stepCosted features action reward).Within κ (predBound + (valBound + 0)) :=
+  Costed.bind_within predFits (Costed.bind_within (valFits _) (Costed.pure_within _ κ))
 
 def Controller.step (controller : Controller config dimension actions)
     (features : SwiftTd.ActiveSet dimension) (action : Action actions) (reward : Binary32) :
@@ -301,7 +417,7 @@ theorem Controller.step_def (controller : Controller config dimension actions)
   simp only [Controller.step, Controller.stepCosted, Costed.bind_val, Costed.pure_val,
     Controller.predictAll, Controller.valuesStep]
 
-@[expose] def Controller.smdpStepCosted (controller : Controller config dimension actions)
+def Controller.smdpStepCosted (controller : Controller config dimension actions)
     (features : SwiftTd.ActiveSet dimension) (action : Action actions)
     (reward : Binary32) (duration : UInt32) :
     Costed (Controller config dimension actions × Vector Binary32 actions) := do
@@ -309,6 +425,19 @@ theorem Controller.step_def (controller : Controller config dimension actions)
   let next ← Costed.charge .policyOpen <| controller.valuesStepCosted features values action
     reward (Portable.pow config.rule.gamma duration) (Portable.pow controller.traceDecay duration)
   Costed.pure (next, values)
+
+theorem Controller.smdpStepCosted_within (κ : Costs)
+    (controller : Controller config dimension actions) (features : SwiftTd.ActiveSet dimension)
+    (action : Action actions) (reward : Binary32) (duration : UInt32) {predBound valBound : Nat}
+    (predFits : (controller.predictAllCosted features).Within κ predBound)
+    (valFits : ∀ vals : Vector Binary32 actions,
+      (controller.valuesStepCosted features vals action reward
+        (Portable.pow config.rule.gamma duration)
+        (Portable.pow controller.traceDecay duration)).Within κ valBound) :
+    (controller.smdpStepCosted features action reward duration).Within κ
+      (predBound + ((κ .policyOpen + valBound) + 0)) :=
+  Costed.bind_within predFits
+    (Costed.bind_within (Costed.charge_within (valFits _)) (Costed.pure_within _ κ))
 
 def Controller.smdpStep (controller : Controller config dimension actions)
     (features : SwiftTd.ActiveSet dimension) (action : Action actions)
@@ -327,12 +456,20 @@ theorem Controller.smdpStep_def (controller : Controller config dimension action
   simp only [Controller.smdpStep, Controller.smdpStepCosted, Costed.bind_val, Costed.charge_val,
     Costed.pure_val, Controller.predictAll, Controller.valuesStep]
 
-@[expose] def Controller.closeStepCosted (controller : Controller config dimension actions)
+def Controller.closeStepCosted (controller : Controller config dimension actions)
     (reward continuation : Binary32) (duration : UInt32) :
     Costed (Controller config dimension actions) := do
   let discount ← Costed.op .policyOpen (Portable.pow config.rule.gamma duration)
   let delta := (reward.add (discount.mul continuation)).sub controller.vOld
   Costed.charge .learnerError (controller.stopStepCosted delta)
+
+theorem Controller.closeStepCosted_within (κ : Costs)
+    (controller : Controller config dimension actions) (reward continuation : Binary32)
+    (duration : UInt32) {stopBound : Nat}
+    (stopFits : ∀ d : Binary32, (controller.stopStepCosted d).Within κ stopBound) :
+    (controller.closeStepCosted reward continuation duration).Within κ
+      (κ .policyOpen + (κ .learnerError + stopBound)) :=
+  Costed.bind_within (Costed.op_within _ _ κ) (Costed.charge_within (stopFits _))
 
 def Controller.closeStep (controller : Controller config dimension actions)
     (reward continuation : Binary32) (duration : UInt32) :
@@ -348,7 +485,7 @@ theorem Controller.closeStep_def (controller : Controller config dimension actio
   simp only [Controller.closeStep, Controller.closeStepCosted, Costed.bind_val, Costed.op_val,
     Costed.charge_val, Controller.stopStep]
 
-@[expose] def Controller.terminalCosted (controller : Controller config dimension actions)
+def Controller.terminalCosted (controller : Controller config dimension actions)
     (reward : Binary32) : Costed (Controller config dimension actions) :=
   let decay := controller.traceDecay
   let ⟨learners, vOld, vDelta, restart⟩ := controller
@@ -356,6 +493,21 @@ theorem Controller.closeStep_def (controller : Controller config dimension actio
   Costed.charge .learnerError <| Costed.bind (Costed.mapVector
       (fun learner => learner.applyCosted (.first delta vDelta decay) trivial) learners)
     fun credited => (Controller.mk credited vOld vDelta restart).clearCosted
+
+theorem Controller.terminalCosted_within (κ : Costs)
+    (controller : Controller config dimension actions) (reward : Binary32)
+    {firstBound clearBound : Nat}
+    (firstFits : ∀ learner : Managed config dimension,
+      (learner.applyCosted (.first (reward.sub controller.vOld) controller.vDelta
+        controller.traceDecay) trivial).Within κ firstBound)
+    (clearFits : ∀ c : Controller config dimension actions, c.clearCosted.Within κ clearBound) :
+    (controller.terminalCosted reward).Within κ
+      (κ .learnerError + (Library.vectorMap.work (κ .visit) actions firstBound + clearBound)) := by
+  cases controller with
+  | mk learners vOld vDelta restart =>
+  unfold Controller.terminalCosted
+  exact Costed.charge_within (Costed.bind_within
+    (Costed.mapVector_within fun learner _ => firstFits learner) (clearFits _))
 
 def Controller.terminal (controller : Controller config dimension actions) (reward : Binary32) :
     Controller config dimension actions :=

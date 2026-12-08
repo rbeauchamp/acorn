@@ -9,7 +9,7 @@ namespace Acorn.Features
 
 @[expose] def Potential.value (potential : Potential) : Binary32 := if potential then .one else .zero
 
-@[expose] def Interest.potentialCosted {config : Config} {dimension : Dimension} (interest : Interest config)
+def Interest.potentialCosted {config : Config} {dimension : Dimension} (interest : Interest config)
     (features : SwiftTd.ActiveSet dimension) (declared : DeclaredPotentials) :
     Costed (Option Potential) :=
   match interest with
@@ -28,6 +28,21 @@ theorem Interest.potentialCosted_val {config : Config} {dimension : Dimension}
     (declared : DeclaredPotentials) :
     (interest.potentialCosted features declared).val = interest.potential features declared := by
   rfl
+
+theorem Interest.potentialCosted_within (κ : Costs) {config : Config} {dimension : Dimension}
+    (interest : Interest config) (features : SwiftTd.ActiveSet dimension)
+    (declared : DeclaredPotentials) :
+    (interest.potentialCosted features declared).Within κ
+      (κ .assignmentPotential +
+        Library.contains.control (κ .visit + κ .compare) features.indices.length +
+        κ .declaredPotential) := by
+  unfold Interest.potentialCosted
+  cases interest with
+  | learned assignment =>
+    exact (Costed.bind_within_all (assignment.potentialCosted_within κ features)
+      fun _ => Costed.pure_within _ κ).mono (by omega)
+  | declared origin tag =>
+    exact (Costed.op_within _ _ κ).mono (by omega)
 
 theorem Interest.potential_def {config : Config} {dimension : Dimension}
     (interest : Interest config) (features : SwiftTd.ActiveSet dimension)
@@ -107,7 +122,7 @@ inductive ConsumerRate where
   | own
   | fixed (rate : SwiftTd.ExploreRate)
 
-@[expose] def ConsumerRate.resolveCosted (source : ConsumerRate) (own : Unit → Costed SwiftTd.ExploreRate) :
+def ConsumerRate.resolveCosted (source : ConsumerRate) (own : Unit → Costed SwiftTd.ExploreRate) :
     Costed SwiftTd.ExploreRate :=
   match source with | .own => own () | .fixed rate => Costed.pure rate
 
@@ -123,6 +138,15 @@ theorem ConsumerRate.resolveCosted_val (source : ConsumerRate)
     (own : Unit → Costed SwiftTd.ExploreRate) :
     (source.resolveCosted own).val = source.resolve fun unused => (own unused).val := by
   cases source <;> simp only [ConsumerRate.resolveCosted, ConsumerRate.resolve, Costed.pure_val]
+
+theorem ConsumerRate.resolveCosted_within (κ : Costs) (source : ConsumerRate)
+    (own : Unit → Costed SwiftTd.ExploreRate) {bound : Nat}
+    (hOwn : (own ()).Within κ bound) :
+    (source.resolveCosted own).Within κ bound := by
+  unfold ConsumerRate.resolveCosted
+  cases source
+  · exact hOwn
+  · exact (Costed.pure_within _ κ).mono (Nat.zero_le _)
 
 variable {actions : Word.Count} {config : Config} {criterion : Criterion} {dimension : Dimension}
   {discounts : List Discount}
@@ -216,7 +240,7 @@ theorem Skill.beginOption_def (skill : Skill actions config criterion dimension 
   rw [Skill.beginOption_raw]
   exact ⟨rfl, rfl, rfl, rfl, rfl⟩
 
-@[expose] def comparisonValueCosted (criterion : Criterion) {count : Word.Count}
+def comparisonValueCosted (criterion : Criterion) {count : Word.Count}
     (policy : PolicySnapshot count) : Costed Binary32 :=
   match criterion with | .differential => policy.expectedCosted | .discounted => policy.bestCosted
 
@@ -227,6 +251,16 @@ theorem comparisonValueCosted_val (criterion : Criterion) {count : Word.Count}
     (policy : PolicySnapshot count) :
     (comparisonValueCosted criterion policy).val = comparisonValue criterion policy := by
   rfl
+
+theorem comparisonValueCosted_within (κ : Costs) (criterion : Criterion) {count : Word.Count}
+    (policy : PolicySnapshot count) {expB bestB : Nat}
+    (hExp : policy.expectedCosted.Within κ expB)
+    (hBest : policy.bestCosted.Within κ bestB) :
+    (comparisonValueCosted criterion policy).Within κ (expB + bestB) := by
+  unfold comparisonValueCosted
+  cases criterion
+  · exact hBest.mono (Nat.le_add_left _ _)
+  · exact hExp.mono (Nat.le_add_right _ _)
 
 theorem comparisonValue_def (criterion : Criterion) {count : Word.Count}
     (policy : PolicySnapshot count) :
@@ -391,7 +425,7 @@ theorem OptionActivation.advance_previous (activation : OptionActivation mode)
     (next : OptionContinuation actions dimension activation) :
     (activation.advance next).previous = next.potential := by rfl
 
-@[expose] def Skill.optionCreditCosted (skill : Skill actions config criterion dimension discounts)
+def Skill.optionCreditCosted (skill : Skill actions config criterion dimension discounts)
     (activation : OptionActivation mode) (next : OptionContinuation actions dimension activation)
     (drawn : PersistentDecision actions) (reward : Binary32) (gain : RewardRate) :
     Costed (Skill actions config criterion dimension discounts) :=
@@ -415,6 +449,21 @@ theorem Skill.optionCreditCosted_val (skill : Skill actions config criterion dim
       skill.optionCredit activation next drawn reward gain := by
   rfl
 
+theorem Skill.optionCreditCosted_within (κ : Costs)
+    (skill : Skill actions config criterion dimension discounts)
+    (activation : OptionActivation mode) (next : OptionContinuation actions dimension activation)
+    (drawn : PersistentDecision actions) (reward : Binary32) (gain : RewardRate) {stepB : Nat}
+    (hStep : (skill.policy.persistentStepCosted next.features next.policy drawn
+      (shapedCumulant (criterion.center reward 1 gain) criterion.rule.gamma next.potential
+        activation.previous) 1).Within κ stepB) :
+    (skill.optionCreditCosted activation next drawn reward gain).Within κ
+      (κ .optionStep + stepB) := by
+  unfold Skill.optionCreditCosted
+  exact Costed.charge_within (Costed.ite_within
+    (fun _ => (Costed.bind_within_all hStep fun _ =>
+      Costed.pure_within _ κ).mono (Nat.le_of_eq (Nat.add_zero _)))
+    fun _ => (Costed.pure_within _ κ).mono (Nat.zero_le _))
+
 theorem Skill.optionCredit_def (skill : Skill actions config criterion dimension discounts)
     (activation : OptionActivation mode) (next : OptionContinuation actions dimension activation)
     (drawn : PersistentDecision actions) (reward : Binary32) (gain : RewardRate) :
@@ -430,7 +479,7 @@ theorem Skill.optionCredit_def (skill : Skill actions config criterion dimension
     simp only [↓reduceIte, Bool.false_eq_true, Costed.bind_val, Costed.pure_val,
       Controller.persistentStepCosted_val]
 
-@[expose] def Skill.frozenPolicyCosted (skill : Skill actions config criterion dimension discounts)
+def Skill.frozenPolicyCosted (skill : Skill actions config criterion dimension discounts)
     (features : SwiftTd.ActiveSet dimension) (rate : ConsumerRate) :
     Costed (PolicySnapshot actions) := do
   let freeze := skill.policy.snapshotCosted (count := actions) features
@@ -449,13 +498,24 @@ theorem Skill.frozenPolicy_def (skill : Skill actions config criterion dimension
   simp only [Skill.frozenPolicy, Skill.frozenPolicyCosted, Costed.bind_val,
     ConsumerRate.resolveCosted_val, Controller.snapshotCosted_val, Controller.exploreRateCosted_val]
 
+theorem Skill.frozenPolicyCosted_within (κ : Costs)
+    (skill : Skill actions config criterion dimension discounts)
+    (features : SwiftTd.ActiveSet dimension) (rate : ConsumerRate) {rateB snapB : Nat}
+    (hRate : (rate.resolveCosted fun _ =>
+      skill.policy.exploreRateCosted (count := actions)).Within κ rateB)
+    (hSnap : ∀ eps : SwiftTd.ExploreRate,
+      (skill.policy.snapshotCosted (count := actions) features eps).Within κ snapB) :
+    (skill.frozenPolicyCosted features rate).Within κ (rateB + snapB) := by
+  unfold Skill.frozenPolicyCosted
+  exact Costed.bind_within_all hRate hSnap
+
 def OptionActivation.first (learning : Bool) (potential : Potential) : OptionActivation learning :=
   ⟨ModelAge.advance ⟨0, by decide⟩, potential⟩
 
 theorem OptionActivation.first_previous (learning : Bool) (potential : Potential) :
     (OptionActivation.first learning potential).previous = potential := by rfl
 
-@[expose] def Skill.terminateOptionCosted (skill : Skill actions config criterion dimension discounts)
+def Skill.terminateOptionCosted (skill : Skill actions config criterion dimension discounts)
     (activation : OptionActivation mode) (potential : Potential) (reward terminal : Binary32)
     (gain : RewardRate) : Costed (Skill actions config criterion dimension discounts) :=
   Costed.charge .terminateOption <| Costed.ite (activation.learning = true)
@@ -476,6 +536,20 @@ theorem Skill.terminateOptionCosted_val (skill : Skill actions config criterion 
     (skill.terminateOptionCosted activation potential reward terminal gain).val =
       skill.terminateOption activation potential reward terminal gain := by
   rfl
+
+theorem Skill.terminateOptionCosted_within (κ : Costs)
+    (skill : Skill actions config criterion dimension discounts)
+    (activation : OptionActivation mode) (potential : Potential) (reward terminal : Binary32)
+    (gain : RewardRate) {termB : Nat}
+    (hTerm : (skill.policy.terminalCosted (terminalCumulant (criterion.center reward 1 gain)
+      (skill.interest.stoppingValue terminal potential) activation.previous)).Within κ termB) :
+    (skill.terminateOptionCosted activation potential reward terminal gain).Within κ
+      (κ .terminateOption + termB) := by
+  unfold Skill.terminateOptionCosted
+  exact Costed.charge_within (Costed.ite_within
+    (fun _ => (Costed.bind_within_all hTerm fun _ =>
+      Costed.pure_within _ κ).mono (Nat.le_of_eq (Nat.add_zero _)))
+    fun _ => (Costed.pure_within _ κ).mono (Nat.zero_le _))
 
 theorem Skill.terminateOption_def (skill : Skill actions config criterion dimension discounts)
     (activation : OptionActivation mode) (potential : Potential) (reward terminal : Binary32)

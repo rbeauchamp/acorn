@@ -32,7 +32,7 @@ theorem PlanningSelection.parse_accepted (text : String) (selection : PlanningSe
 
 @[expose] def planningFrames : Nat := 2
 
-@[expose] def Controller.planCosted {config : Acorn.Config} {dimension : Dimension} {actions : Nat}
+def Controller.planCosted {config : Acorn.Config} {dimension : Dimension} {actions : Nat}
     (controller : Controller config dimension actions) (action : Action actions)
     (features : SwiftTd.ActiveSet dimension) (target : Binary32) :
     Costed (Controller config dimension actions × Binary32) :=
@@ -46,6 +46,15 @@ theorem PlanningSelection.parse_accepted (text : String) (selection : PlanningSe
     Costed.op .planClose
       ({ controller with learners := controller.learners.set action.val updated action.isLt },
         result.val.2)
+
+theorem Controller.planCosted_within {config : Acorn.Config} {dimension : Dimension} {actions : Nat}
+    (κ : Costs) (controller : Controller config dimension actions) (action : Action actions)
+    (features : SwiftTd.ActiveSet dimension) (target : Binary32) {planStepBound : Nat}
+    (stepFits : ((controller.learners.get action).state.planStepCosted config features target).Within
+      κ planStepBound) :
+    (controller.planCosted action features target).Within κ (planStepBound + κ .planClose) := by
+  unfold Controller.planCosted
+  exact Costed.bind_within (Costed.attach_within stepFits) (Costed.op_within _ _ κ)
 
 def Controller.plan {config : Acorn.Config} {dimension : Dimension} {actions : Nat}
     (controller : Controller config dimension actions) (action : Action actions)

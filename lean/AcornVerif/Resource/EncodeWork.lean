@@ -14,14 +14,8 @@ variable {interface : Interface} {profile : FeatureProfile} {config : Features.C
 
 theorem cacheWordsCosted_within (κ : Costs) {discounts : List Discount}
     (cache : PredictionCache discounts) :
-    cache.wordsCosted.Within κ (pass (κ .visit) discounts.length (κ .read)) := by
-  induction cache with
-  | nil => exact (Acorn.Costed.op_within _ _ κ).mono (by simp [pass])
-  | cons value rest ih =>
-    refine (Acorn.Costed.charge_within
-      (Acorn.Costed.bind_within_all ih fun _ => Acorn.Costed.op_within _ _ κ)).mono ?_
-    simp only [pass, List.length_cons, Nat.succ_mul]
-    omega
+    cache.wordsCosted.Within κ (pass (κ .visit) discounts.length (κ .read)) :=
+  cache.wordsCosted_within κ
 
 theorem feedbackWordsCosted_within (κ : Costs) (base : UInt64) (discounts : List Discount)
     (values : List Binary32) (index : Nat) :
@@ -87,19 +81,8 @@ abbrev projectionBound (κ : Costs) : Nat :=
 
 theorem projectionValueCosted_within {shape : PatchShape} (κ : Costs) (bank : Bank shape config)
     (patch : Patch shape) (unit : Fin config.units.count) :
-    (projectionValueCosted bank patch unit).Within κ (projectionBound κ) := by
-  unfold projectionValueCosted
-  refine Acorn.Costed.Within.mono
-    (Acorn.Costed.bind_within (Acorn.Costed.toList_within _ κ)
-      (Acorn.Costed.bind_within (Acorn.Costed.zipIdx_within _ _ κ)
-        (Acorn.Costed.bind_within
-          (Acorn.Costed.map_within (bound := κ .sampleTerm) fun item _ => ?_)
-          (Acorn.Costed.sum_within _ κ)))) ?_
-  · obtain ⟨sample, j⟩ := item
-    exact Acorn.Costed.op_within _ _ κ
-  · simp only [Acorn.Costed.toList_val, Acorn.Costed.zipIdx_val, Acorn.Costed.map_val,
-      Vector.length_toList, List.length_zipIdx, List.length_map, projectionBound]
-    omega
+    (projectionValueCosted bank patch unit).Within κ (projectionBound κ) :=
+  Features.projectionValueCosted_within κ bank patch unit
 
 def projectionValue {shape : PatchShape} (κ : Costs) (bank : Bank shape config)
     (patch : Patch shape) (unit : Fin config.units.count) : Costed Int :=
@@ -123,9 +106,7 @@ theorem activationsCosted_within {shape : PatchShape} (κ : Costs) (bank : Bank 
     (patch : Patch shape) :
     (bank.activationsCosted patch).Within κ
       (Library.ofFn.work (κ .visit) config.units.count (projectionBound κ + κ .activation)) :=
-  Acorn.Costed.ofFn_within fun unit =>
-    Acorn.Costed.bind_within (projectionValueCosted_within κ bank patch unit)
-      (Acorn.Costed.op_within _ _ κ)
+  bank.activationsCosted_within κ patch
 
 def activations {shape : PatchShape} (κ : Costs) (bank : Bank shape config)
     (patch : Patch shape) : Costed (Vector Bool config.units.count) :=
@@ -155,13 +136,8 @@ abbrev tiledBound (κ : Costs) (tilings size : Nat) : Nat :=
 theorem tiledFeaturesCosted_within (κ : Costs) (dimension : Dimension) (config : Features.Config)
     (words : List SensorWord) :
     (tiledFeaturesCosted dimension config words).Within κ
-      (tiledBound κ config.tilings.toNat words.length) := by
-  unfold tiledFeaturesCosted
-  refine Acorn.Costed.bind_within (Acorn.Costed.range_within _ κ) ?_
-  refine (Acorn.Costed.flatMap_within (size := words.length)
-    (fun _ _ => Acorn.Costed.map_within fun _ _ => Acorn.Costed.op_within _ _ κ)
-    (fun _ _ => by simp [Acorn.Costed.map_val])).mono ?_
-  simp [Acorn.Costed.range_val]
+      (tiledBound κ config.tilings.toNat words.length) :=
+  Features.tiledFeaturesCosted_within κ dimension config words
 
 def tiledFeatures (κ : Costs) (dimension : Dimension) (config : Features.Config)
     (words : List SensorWord) : Costed (List (FeatIdx dimension)) :=
@@ -189,11 +165,8 @@ theorem imprintFeaturesCosted_within (κ : Costs) (dimension : Dimension)
     (config : Features.Config) (active : Vector Bool config.units.count) :
     (imprintFeaturesCosted dimension config active).Within κ
       (Library.finRange.control (κ .visit) config.units.count +
-        (Library.filterMap.work (κ .visit) config.units.count (κ .imprint))) := by
-  unfold imprintFeaturesCosted
-  refine Acorn.Costed.bind_within (Acorn.Costed.finRange_within _ κ) ?_
-  refine (Acorn.Costed.filterMap_within fun _ _ => Acorn.Costed.op_within _ _ κ).mono ?_
-  simp [Acorn.Costed.finRange_val]
+        (Library.filterMap.work (κ .visit) config.units.count (κ .imprint))) :=
+  Features.imprintFeaturesCosted_within κ dimension config active
 
 def imprintFeatures (κ : Costs) (dimension : Dimension) (config : Features.Config)
     (active : Vector Bool config.units.count) : Costed (List (FeatIdx dimension)) :=
@@ -226,32 +199,15 @@ abbrev uniqueBound (κ : Costs) (capacity size : Nat) : Nat :=
 theorem emptyCosted_within (κ : Costs) (dimension : Dimension) :
     (UniqueBuilder.emptyCosted dimension).Within κ
       (Library.replicate.control (κ .visit) dimension.capacity) :=
-  (Acorn.Costed.bind_within_all (Acorn.Costed.attach_within (Acorn.Costed.replicate_within _ _ κ))
-    fun _ => Acorn.Costed.pure_within _ κ).mono (Nat.le_of_eq (Nat.add_zero _))
+  UniqueBuilder.emptyCosted_within κ dimension
 
 theorem finishCosted_within (κ : Costs) (builder : UniqueBuilder dimension) :
     builder.finishCosted.Within κ (Library.reverse.control (κ .visit) builder.reversed.length) :=
-  (Acorn.Costed.bind_within_all (Acorn.Costed.attach_within (Acorn.Costed.reverse_within _ κ))
-    fun _ => Acorn.Costed.pure_within _ κ).mono (Nat.le_of_eq (Nat.add_zero _))
+  builder.finishCosted_within κ
 
 theorem uniqueCosted_within (κ : Costs) (indices : List (FeatIdx dimension)) :
-    (uniqueCosted indices).Within κ (uniqueBound κ dimension.capacity indices.length) := by
-  have length : (Acorn.Costed.foldl
-      (fun builder index => Acorn.Costed.op .uniqueAdd (builder.add index))
-      (UniqueBuilder.emptyCosted dimension).val indices).val.reversed.length ≤ indices.length := by
-    have bound := fold_length indices (SwiftTd.ActiveSet.empty dimension)
-    rw [← unique_order] at bound
-    simpa [unique_def, UniqueBuilder.finish_def, SwiftTd.ActiveSet.empty, Acorn.Costed.foldl_val,
-      Acorn.Costed.op_val, UniqueBuilder.emptyCosted_val, UniqueBuilder.empty_def] using bound
-  unfold uniqueCosted
-  refine Acorn.Costed.Within.mono
-    (Acorn.Costed.bind_within (emptyCosted_within κ dimension)
-      (Acorn.Costed.bind_within
-        (Acorn.Costed.foldl_within (bound := κ .uniqueAdd) fun _ _ _ =>
-          Acorn.Costed.op_within _ _ κ)
-        ((finishCosted_within κ _).mono (Library.control_mono _ length)))) ?_
-  simp only [uniqueBound]
-  omega
+    (uniqueCosted indices).Within κ (uniqueBound κ dimension.capacity indices.length) :=
+  Features.uniqueCosted_within κ indices
 
 def unique (κ : Costs) (indices : List (FeatIdx dimension)) :
     Costed (SwiftTd.ActiveSet dimension) :=
@@ -282,33 +238,14 @@ theorem rawEncodeWithCosted_within (κ : Costs) (dimension : Dimension)
       (tiledBound κ config.tilings.toNat words.length +
         ((Library.finRange.control (κ .visit) config.units.count +
           (Library.filterMap.work (κ .visit) config.units.count (κ .imprint))) +
-        Library.append.control (κ .visit) (config.tilings.toNat * words.length))) := by
-  have tiledLength : (Features.tiledFeatures dimension config words).length =
-      config.tilings.toNat * words.length := by
-    simpa only [tiledFeatures_def, List.length_range] using
-      tiled_length (List.range config.tilings.toNat) words _
-  unfold rawEncodeWithCosted
-  refine Acorn.Costed.bind_within (tiledFeaturesCosted_within κ dimension config words) ?_
-  refine Acorn.Costed.bind_within (imprintFeaturesCosted_within κ dimension config active) ?_
-  exact (Acorn.Costed.append_within _ _ κ).mono
-    (Nat.le_of_eq (congrArg (Library.append.control (κ .visit))
-      (by rw [tiledFeaturesCosted_val]; exact tiledLength)))
+        Library.append.control (κ .visit) (config.tilings.toNat * words.length))) :=
+  Features.rawEncodeWithCosted_within κ dimension config words active
 
 theorem encodeWithCosted_within (κ : Costs) (dimension : Dimension) (config : Features.Config)
     (words : List SensorWord) (active : Vector Bool config.units.count) :
     (encodeWithCosted dimension config words active).Within κ
-      (encodeBound κ dimension.capacity config.tilings.toNat words.length config.units.count) := by
-  have rawLength := rawEncodeWith_length dimension config words active
-  have admits := Library.foldl.work_mono (visit := κ .visit) rawLength (Nat.le_refl (κ .uniqueAdd))
-  have copies := Library.reverse.control_mono (visit := κ .visit) rawLength
-  unfold encodeWithCosted
-  refine Acorn.Costed.Within.mono
-    (Acorn.Costed.bind_within (rawEncodeWithCosted_within κ dimension config words active)
-      (by
-        rw [rawEncodeWithCosted_val]
-        exact uniqueCosted_within κ (rawEncodeWith dimension config words active))) ?_
-  simp only [encodeBound, uniqueBound]
-  omega
+      (encodeBound κ dimension.capacity config.tilings.toNat words.length config.units.count) :=
+  Features.encodeWithCosted_within κ dimension config words active
 
 def encodeWith (κ : Costs) (dimension : Dimension) (config : Features.Config)
     (words : List SensorWord) (active : Vector Bool config.units.count) :
@@ -361,10 +298,9 @@ theorem computeCosted_within {shape : PatchShape} (κ : Costs) (dimension : Dime
       (Library.ofFn.work (κ .visit) config.units.count (projectionBound κ + κ .activation) +
         (encodeBound κ dimension.capacity config.tilings.toNat words.length config.units.count +
           0)) :=
-  Acorn.Costed.bind_within (Acorn.Costed.attach_within (activationsCosted_within κ bank patch))
-    (Acorn.Costed.bind_within
-      (Acorn.Costed.attach_within (encodeWithCosted_within κ dimension config words _))
-      (Acorn.Costed.pure_within _ κ))
+  EncodingFrame.computeCosted_within κ dimension bank words patch
+    (activationsCosted_within κ bank patch)
+    (encodeWithCosted_within κ dimension config words _)
 
 theorem frameCosted_within (κ : Costs)
     (state : Agent interface profile config criterion dimension planning)
@@ -381,6 +317,7 @@ theorem frameCosted_within (κ : Costs)
         rcases read with ⟨words, same⟩
         dsimp only at same ⊢
         subst same
+        rw [FeatureRuntime.encodeCurrentCosted_eq]
         exact computeCosted_within κ dimension state.control.runtime.lifecycle.representation.bank
           (state.words observation) observation.symbols) ?_
   simp only [frameBound]

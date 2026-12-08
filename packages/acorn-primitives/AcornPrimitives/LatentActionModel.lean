@@ -75,7 +75,7 @@ abbrev LatentVec (d : Nat) := Vector LatentScalar d
 
 @[expose] def zeroTrace : ModelTrace := ⟨.zero, by decide⟩
 
-@[expose] def zeroReward : ModelReward := ⟨.zero, by decide⟩
+def zeroReward : ModelReward := ⟨.zero, by decide⟩
 
 @[expose] def zeroDiscount : StrictDiscount := ⟨.zero, by decide⟩
 
@@ -152,7 +152,7 @@ namespace OptionTrack
   | .executing _ => false
   | .following _ => true
 
-@[expose] def activeOption : OptionTrack → Option Nat
+def activeOption : OptionTrack → Option Nat
   | .idle => none
   | .executing opt => some opt
   | .following opt => some opt
@@ -173,13 +173,13 @@ instance (optionCount : Nat) (track : OptionTrack) : Decidable (track.Valid opti
   | .executing opt => inferInstanceAs (Decidable (opt < optionCount))
   | .following opt => inferInstanceAs (Decidable (opt < optionCount))
 
-@[expose] def startExecuting {optionCount : Nat} (opt : Fin optionCount) : OptionTrack :=
+def startExecuting {optionCount : Nat} (opt : Fin optionCount) : OptionTrack :=
   .executing opt.val
 
-@[expose] def startFollowing {optionCount : Nat} (opt : Fin optionCount) : OptionTrack :=
+def startFollowing {optionCount : Nat} (opt : Fin optionCount) : OptionTrack :=
   .following opt.val
 
-@[expose] def finish : OptionTrack :=
+def finish : OptionTrack :=
   .idle
 
 theorem startExecuting_valid {optionCount : Nat} (opt : Fin optionCount) :
@@ -248,13 +248,13 @@ theorem offPolicyTraceWeight_not_pos_target (mode : OffPolicyTraceMode)
   | retrace => exact retraceWeight_not_pos_target lambda piProb muProb hZero
   | treeBackup => exact treeBackupWeight_not_pos_target lambda piProb hZero
 
-@[expose] def updateTraceEntry (gamma : StrictDiscount) (traceCoeff : UnitProb)
+def updateTraceEntry (gamma : StrictDiscount) (traceCoeff : UnitProb)
     (prevTrace : ModelTrace) (feature : LatentScalar) : ModelTrace :=
   let decay64 := (Conversion.widen gamma.value).mul (Conversion.widen traceCoeff.value)
   let next64 := (decay64.mul (Conversion.widen prevTrace.value)).add (Conversion.widen feature.value)
   Bounded32.project traceRange (Conversion.narrow next64)
 
-@[expose] def decayTraceEntry (gamma : StrictDiscount) (traceCoeff : UnitProb)
+def decayTraceEntry (gamma : StrictDiscount) (traceCoeff : UnitProb)
     (prevTrace : ModelTrace) : ModelTrace :=
   if Binary32.zero.less gamma.value && Binary32.zero.less traceCoeff.value then
     let decay64 := (Conversion.widen gamma.value).mul (Conversion.widen traceCoeff.value)
@@ -273,7 +273,7 @@ theorem offPolicyTraceWeight_not_pos_target (mode : OffPolicyTraceMode)
   else
     zeroTrace
 
-@[expose] def cutTraceOnTermination (contTarget : UnitProb) (activeTrace : ModelTrace) :
+def cutTraceOnTermination (contTarget : UnitProb) (activeTrace : ModelTrace) :
     ModelTrace :=
   if Binary32.zero.less contTarget.value then
     let next64 := (Conversion.widen contTarget.value).mul (Conversion.widen activeTrace.value)
@@ -288,7 +288,7 @@ theorem cutTraceOnTermination_zero (activeTrace : ModelTrace) :
   rw [hNotLess]
   rfl
 
-@[expose] def cutTraceOnEffGamma (gamma : StrictDiscount) (contTarget : UnitProb)
+def cutTraceOnEffGamma (gamma : StrictDiscount) (contTarget : UnitProb)
     (activeTrace : ModelTrace) : ModelTrace :=
   if Binary32.zero.less gamma.value && Binary32.zero.less contTarget.value then
     cutTraceOnTermination contTarget activeTrace
@@ -315,13 +315,13 @@ theorem cutTraceOnEffGamma_zero_gamma (contTarget : UnitProb) (activeTrace : Mod
   have hNotLess : Binary32.zero.less zeroDiscount.value = false := by decide
   rw [hNotLess, Bool.false_and]
 
-@[expose] def scaleCumulant (gamma : StrictDiscount) (rawCumulant : LatentScalar) :
+def scaleCumulant (gamma : StrictDiscount) (rawCumulant : LatentScalar) :
     LatentScalar :=
   let oneMinusGamma64 := binary64One.sub (Conversion.widen gamma.value)
   let scaled64 := oneMinusGamma64.mul (Conversion.widen rawCumulant.value)
   Bounded32.project Acorn.Poly.unitSigned (Conversion.narrow scaled64)
 
-@[expose] def normalizedGvfTarget (gamma : StrictDiscount)
+def normalizedGvfTarget (gamma : StrictDiscount)
     (rawCumulant nextPred : LatentScalar) : LatentScalar :=
   let oneMinusGamma64 := binary64One.sub (Conversion.widen gamma.value)
   let cumulant64 := oneMinusGamma64.mul (Conversion.widen rawCumulant.value)
@@ -706,7 +706,7 @@ def OptionModelSlice.predictCosted {d : Nat} (slice : OptionModelSlice d) (z : L
       (Bounded32.project Acorn.Poly.unitSigned (Portable.tanh (Conversion.narrow pre64)))
   CostedWith.pure ⟨rew, cont, nextLat⟩
 
-@[expose] def optionPredictWork (d : Nat) (κ : CostsOf ModelSite) : Nat :=
+def optionPredictWork (d : Nat) (κ : CostsOf ModelSite) : Nat :=
   affineWideWork d κ +
     (κ .narrow +
       (affineWideWork d κ +
@@ -771,7 +771,7 @@ def OptionModelSlice.updateCosted {d : Nat} (slice : OptionModelSlice d)
     ⟨newRewWeights, newRewBias, newContWeights, newContBias,
       newOutcomeDiag, newOutcomeBias, storedTrace⟩
 
-@[expose] def optionSliceUpdateWork (d : Nat) (κ : CostsOf ModelSite) : Nat :=
+def optionSliceUpdateWork (d : Nat) (κ : CostsOf ModelSite) : Nat :=
   optionPredictWork d κ +
     (optionPredictWork d κ +
       (Library.ofFn.work (κ .visit) d (κ .traceUpdate) +
@@ -816,7 +816,7 @@ def OptionModelSlice.decayAndCutTraceCosted {d : Nat} (slice : OptionModelSlice 
     CostedWith.op .traceUpdate (cutTraceOnEffGamma gamma contTarget decayed)
   CostedWith.op .optionStep { slice with trace := storedTrace }
 
-@[expose] def optionSliceDecayWork (d : Nat) (κ : CostsOf ModelSite) : Nat :=
+def optionSliceDecayWork (d : Nat) (κ : CostsOf ModelSite) : Nat :=
   Library.ofFn.work (κ .visit) d (κ .traceUpdate) + κ .optionStep
 
 theorem OptionModelSlice.decayAndCutTraceCosted_within {d : Nat} (slice : OptionModelSlice d)
@@ -872,7 +872,7 @@ def OptionModel.updateCosted {d actionCount : Nat} (optModel : OptionModel d act
       slices := nextSlices
       lastTraceCoeff := traceCoeff }
 
-@[expose] def optionModelUpdateWork (actionCount d : Nat) (κ : CostsOf ModelSite) : Nat :=
+def optionModelUpdateWork (actionCount d : Nat) (κ : CostsOf ModelSite) : Nat :=
   Library.mapFinIdx.work (κ .visit) actionCount (optionSliceUpdateWork d κ) + κ .optionStep
 
 theorem OptionModel.updateCosted_within {d actionCount : Nat}
@@ -927,7 +927,7 @@ theorem GvfHeadState.predictCosted_within {d : Nat} (head : GvfHeadState d) (z :
     (affineWideCosted_within head.weights head.bias z κ)
     fun _ => CostedWith.op_within .activate _ κ
 
-@[expose] def resolveCumulant {d n : Nat} (idx : Fin n) (source : GvfCumulantSource idx.val)
+def resolveCumulant {d n : Nat} (idx : Fin n) (source : GvfCumulantSource idx.val)
     (nextLatent : LatentVec d) (extCumulants nextPreds : Vector LatentScalar n) : LatentScalar :=
   match source with
   | .external channel =>
@@ -1127,7 +1127,7 @@ theorem stepCosted_val {cfg : ModelConfig} (state : LatentModelState cfg)
     (input : ModelTransitionInput cfg) :
     (stepCosted state input).val = step state input := by rfl
 
-@[expose] def modelStepWorkBound (cfg : ModelConfig) (κ : CostsOf ModelSite) : Nat :=
+def modelStepWorkBound (cfg : ModelConfig) (κ : CostsOf ModelSite) : Nat :=
   transitionUpdateWork cfg.latentDim κ +
     (Library.mapFinIdx.work (κ .visit) cfg.optionCount
         (optionModelUpdateWork cfg.actionCount cfg.latentDim κ) +

@@ -341,7 +341,8 @@ private theorem smdpDynaBackupStep_populated_inv {cfg : Acorn.V2.AmortizedPlanne
     Acorn.V2.SmdpOptionPlanner.smdpDynaBackupStepCosted
   rw [CostedWith.dite_val, dite_eq_left hPop]
   simp only [CostedWith.bind_val, CostedWith.mapSite_val, CostedWith.op_val]
-  exact ⟨rfl, trivial, trivial⟩
+  exact ⟨Acorn.V2.AmortizedPlanner.QuerySet.nextPopulatedQuery_populatedCount s.queries hPop,
+    trivial, trivial⟩
 
 private theorem runSmdpBackups_populated_inv {cfg : Acorn.V2.AmortizedPlanner.PlannerConfig}
     (budget : Nat) (s : Acorn.V2.SmdpOptionPlanner.SmdpPlannerState cfg)

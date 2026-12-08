@@ -17,14 +17,8 @@ abbrev inputBound (κ : Costs) (width : Nat) : Nat :=
 
 theorem insertCosted_within (κ : Costs) (active : SwiftTd.ActiveSet dimension)
     (index : FeatIdx dimension) :
-    (insertCosted active index).Within κ (inputBound κ active.indices.length) := by
-  unfold insertCosted inputBound
-  refine Acorn.Costed.charge_within
-    (Acorn.Costed.bind_within (Acorn.Costed.attach_within (Acorn.Costed.mem_within _ _ _ κ)) ?_)
-  exact Acorn.Costed.dite_within (fun _ => (Acorn.Costed.pure_within _ κ).mono (Nat.zero_le _))
-    fun _ => (Acorn.Costed.bind_within_all
-      (Acorn.Costed.attach_within (Acorn.Costed.append_within _ _ κ))
-      fun _ => Acorn.Costed.pure_within _ κ).mono (Nat.le_of_eq (Nat.add_zero _))
+    (insertCosted active index).Within κ (inputBound κ active.indices.length) :=
+  Features.insertCosted_within κ active index
 
 def insert (κ : Costs) (active : SwiftTd.ActiveSet dimension) (index : FeatIdx dimension) :
     Costed (SwiftTd.ActiveSet dimension) :=
@@ -47,10 +41,8 @@ theorem insert_costed (κ : Costs) (active : SwiftTd.ActiveSet dimension)
 theorem modelInputCosted_within (κ : Costs) (criterion : Criterion)
     (base : SwiftTd.ActiveSet dimension) (age : ModelAge) :
     (modelInputCosted criterion base age).Within κ
-      (κ .hashFeature + inputBound κ base.indices.length) := by
-  cases criterion
-  · exact (Acorn.Costed.pure_within _ κ).mono (Nat.zero_le _)
-  · exact Acorn.Costed.bind_within (Acorn.Costed.op_within _ _ κ) (insertCosted_within κ base _)
+      (κ .hashFeature + inputBound κ base.indices.length) :=
+  Features.modelInputCosted_within κ criterion base age
 
 def modelInput (κ : Costs) (criterion : Criterion) (base : SwiftTd.ActiveSet dimension)
     (age : ModelAge) : Costed (SwiftTd.ActiveSet dimension) :=
@@ -82,12 +74,8 @@ theorem modelInput_length (criterion : Criterion) (base : SwiftTd.ActiveSet dime
 theorem activeCosted_within (κ : Costs) (ranked : RankedFeatures dimension)
     (features : SwiftTd.ActiveSet dimension) :
     (ranked.activeCosted features).Within κ
-      (Library.filterMap.work (κ .visit) features.indices.length (κ .position)) := by
-  unfold RankedFeatures.activeCosted
-  exact (Acorn.Costed.bind_within_all
-    (Acorn.Costed.attach_within
-      (Acorn.Costed.filterMap_within fun _ _ => Acorn.Costed.op_within _ _ κ))
-    fun _ => Acorn.Costed.pure_within _ κ).mono (Nat.le_of_eq (Nat.add_zero _))
+      (Library.filterMap.work (κ .visit) features.indices.length (κ .position)) :=
+  ranked.activeCosted_within κ features
 
 def rankedActive (κ : Costs) (ranked : RankedFeatures dimension)
     (features : SwiftTd.ActiveSet dimension) :
@@ -112,21 +100,8 @@ abbrev rowInputBound (κ : Costs) (width : Nat) : Nat :=
 
 theorem inputCosted_within (κ : Costs) (ranked : RankedFeatures dimension)
     (features : SwiftTd.ActiveSet dimension) :
-    (ranked.inputCosted features).Within κ (rowInputBound κ features.indices.length) := by
-  have tested := Library.contains.control_mono (visit := κ .visit + κ .compare)
-    (ranked.active_length features)
-  have appended := Library.append.control_mono (visit := κ .visit) (ranked.active_length features)
-  have inserted : (insertCosted (ranked.activeCosted features).val
-      (Acorn.Costed.op Site.rankWidth (RankedFeatures.bias dimension)).val).Within κ
-      (inputBound κ (ranked.active features).indices.length) := by
-    rw [Acorn.Costed.op_val]
-    exact insertCosted_within κ (ranked.active features) (RankedFeatures.bias dimension)
-  unfold RankedFeatures.inputCosted
-  refine Acorn.Costed.Within.mono (Acorn.Costed.charge_within
-    (Acorn.Costed.bind_within (activeCosted_within κ ranked features)
-      (Acorn.Costed.bind_within (Acorn.Costed.op_within _ _ κ) inserted))) ?_
-  simp only [rowInputBound, inputBound]
-  omega
+    (ranked.inputCosted features).Within κ (rowInputBound κ features.indices.length) :=
+  ranked.inputCosted_within κ features
 
 def rankedInput (κ : Costs) (ranked : RankedFeatures dimension)
     (features : SwiftTd.ActiveSet dimension) :
@@ -152,12 +127,8 @@ abbrev occupiedBound (κ : Costs) (width : Nat) : Nat :=
     (Library.filterMap.work (κ .visit) width (κ .read))
 
 theorem occupiedCosted_within (κ : Costs) (ranked : RankedFeatures dimension) :
-    ranked.occupiedCosted.Within κ (occupiedBound κ (rankDimension dimension).capacity) := by
-  unfold RankedFeatures.occupiedCosted occupiedBound
-  refine Acorn.Costed.bind_within
-    (Acorn.Costed.charge_within (Acorn.Costed.finRange_within _ κ)) ?_
-  refine (Acorn.Costed.filterMap_within fun _ _ => Acorn.Costed.op_within _ _ κ).mono ?_
-  simp [Acorn.Costed.charge_val, Acorn.Costed.finRange_val]
+    ranked.occupiedCosted.Within κ (occupiedBound κ (rankDimension dimension).capacity) :=
+  ranked.occupiedCosted_within κ
 
 def occupied (κ : Costs) (ranked : RankedFeatures dimension) :
     Costed (List (RankIdx dimension × FeatIdx dimension)) :=
@@ -182,18 +153,8 @@ abbrev indicatorBound (κ : Costs) (width positions : Nat) : Nat :=
 theorem indicatorCosted_within (κ : Costs) (ranked : RankedFeatures dimension)
     (features : SwiftTd.ActiveSet dimension) :
     (ranked.indicatorCosted features).Within κ
-      (indicatorBound κ features.indices.length (rankDimension dimension).capacity) := by
-  have scaled : Library.foldl.work (κ .visit) (ranked.active features).indices.length
-        (κ .write) ≤ Library.foldl.work (κ .visit) features.indices.length (κ .write) :=
-    Library.foldl.work_mono (ranked.active_length features) (Nat.le_refl _)
-  unfold RankedFeatures.indicatorCosted
-  refine Acorn.Costed.Within.mono (Acorn.Costed.bind_within
-    (Acorn.Costed.charge_within (Acorn.Costed.replicate_within _ _ κ))
-    (Acorn.Costed.bind_within (activeCosted_within κ ranked features)
-      (Acorn.Costed.foldl_within (items := (ranked.active features).indices) (bound := κ .write)
-        fun _ _ _ => Acorn.Costed.op_within _ _ κ))) ?_
-  simp only [indicatorBound]
-  omega
+      (indicatorBound κ features.indices.length (rankDimension dimension).capacity) :=
+  ranked.indicatorCosted_within κ features
 
 def indicator (κ : Costs) (ranked : RankedFeatures dimension)
     (features : SwiftTd.ActiveSet dimension) :
@@ -225,12 +186,8 @@ theorem rankedValuesCosted_within (κ : Costs) (value : ValueFunction criterion 
     (ranked : RankedFeatures dimension)
     (expected : Vector Expectation (rankDimension dimension).capacity) :
     (value.rankedValuesCosted ranked expected).Within κ
-      (rankedValuesBound κ (rankDimension dimension).capacity) := by
-  unfold ValueFunction.rankedValuesCosted rankedValuesBound
-  refine Acorn.Costed.bind_within (occupiedCosted_within κ ranked) ?_
-  exact Acorn.Costed.mapVector_within fun _ _ =>
-    (sumMapCosted_pure_within κ .productTerm .zero _ _).mono
-      (Library.foldl.work_mono (RankedFeatures.occupied_length ranked) (Nat.le_refl _))
+      (rankedValuesBound κ (rankDimension dimension).capacity) :=
+  value.rankedValuesCosted_within κ ranked expected
 
 def rankedValues (κ : Costs) (value : ValueFunction criterion dimension)
     (ranked : RankedFeatures dimension)
@@ -261,10 +218,9 @@ abbrev comparisonBound (κ : Costs) (size : Nat) : Nat := expectedBound κ size 
 
 theorem comparisonValueCosted_within (κ : Costs) (criterion : Criterion)
     (policy : PolicySnapshot count) :
-    (comparisonValueCosted criterion policy).Within κ (comparisonBound κ count.word.toNat) := by
-  cases criterion
-  · exact (bestCosted_within κ policy).mono (Nat.le_add_left _ _)
-  · exact (expectedCosted_within κ policy).mono (Nat.le_add_right _ _)
+    (comparisonValueCosted criterion policy).Within κ (comparisonBound κ count.word.toNat) :=
+  Features.comparisonValueCosted_within κ criterion policy
+    (expectedCosted_within κ policy) (bestCosted_within κ policy)
 
 def comparisonValue (κ : Costs) (criterion : Criterion) (policy : PolicySnapshot count) :
     Costed Binary32 :=
@@ -291,9 +247,7 @@ theorem expectedAtCosted_within (κ : Costs) (transition : Transition dimension 
     (input : SwiftTd.ActiveSet (rankDimension dimension)) :
     (transition.expectedAtCosted input).Within κ
       (expectedAtBound κ (rankDimension dimension).capacity input.indices.length) :=
-  Acorn.Costed.mapVector_within fun row _ =>
-    Acorn.Costed.bind_within (linearPredictionCosted_within κ row.state input)
-      (Acorn.Costed.op_within _ _ κ)
+  transition.expectedAtCosted_within κ input
 
 def expectedAt (κ : Costs) (transition : Transition dimension criterion)
     (input : SwiftTd.ActiveSet (rankDimension dimension)) :
@@ -334,26 +288,16 @@ theorem outcomeValuesCosted_within (κ : Costs) (transition : Transition dimensi
     (transition.outcomeValuesCosted value features shared).Within κ
       (outcomeValuesBound κ (rankDimension dimension).capacity features.indices.length) := by
   have width := transition.ranked.input_length features
-  have expected := expectedAtBound_mono κ (rankDimension dimension).capacity width
-  have deviations := Library.ofFn.work_mono (visit := κ .visit)
-    (Nat.le_refl metaCount.word.toNat)
-    (Nat.add_le_add_right (Library.foldl.work_mono (visit := κ .visit) width
-      (Nat.le_refl (κ .sumTerm))) (κ .outcomeValue))
-  unfold Transition.outcomeValuesCosted
-  refine Acorn.Costed.Within.mono
-    (Acorn.Costed.bind_within (inputCosted_within κ transition.ranked features)
-      (Acorn.Costed.bind_within
-        (expectedAtCosted_within κ transition (transition.ranked.input features))
-        (Acorn.Costed.bind_within
-          (rankedValuesCosted_within κ value transition.ranked
-            (transition.expectedAt (transition.ranked.input features)))
-          (Acorn.Costed.ofFn_within (bound := Library.foldl.work (κ .visit)
-              (transition.ranked.input features).indices.length (κ .sumTerm) + κ .outcomeValue)
-            fun action => Acorn.Costed.bind_within
-              (linearPredictionCosted_within κ (transition.deviations.get action).state
-                (transition.ranked.input features))
-              (Acorn.Costed.op_within _ _ κ))))) ?_
-  simp only [outcomeValuesBound] at expected deviations ⊢
+  refine (transition.outcomeValuesCosted_within κ value features shared
+    (inputCosted_within κ transition.ranked features)
+    ((expectedAtCosted_within κ transition (transition.ranked.input features)).mono
+      (expectedAtBound_mono κ (rankDimension dimension).capacity width))
+    (rankedValuesCosted_within κ value transition.ranked
+      (transition.expectedAt (transition.ranked.input features)))
+    (fun action => (linearPredictionCosted_within κ (transition.deviations.get action).state
+      (transition.ranked.input features)).mono
+      (Library.foldl.work_mono (visit := κ .visit) width (Nat.le_refl (κ .sumTerm))))).mono ?_
+  simp only [outcomeValuesBound]
   omega
 
 def outcomeValues (κ : Costs) (transition : Transition dimension criterion)
@@ -390,8 +334,9 @@ theorem lookaheadCosted_within (κ : Costs) (transition : Transition dimension c
     (shared : Binary32) :
     (transition.lookaheadCosted value features shared).Within κ
       (lookaheadBound κ (rankDimension dimension).capacity features.indices.length) :=
-  Acorn.Costed.bind_within (outcomeValuesCosted_within κ transition value features shared)
-    (comparisonValueCosted_within κ criterion _)
+  transition.lookaheadCosted_within κ value features shared
+    (outcomeValuesCosted_within κ transition value features shared)
+    (fun policy => comparisonValueCosted_within κ criterion policy)
 
 def lookahead (κ : Costs) (transition : Transition dimension criterion)
     (value : ValueFunction criterion dimension) (features : SwiftTd.ActiveSet dimension)
@@ -430,33 +375,15 @@ theorem predictCosted_within (κ : Costs) (model : Model dimension criterion)
     (model.predictCosted value base age).Within κ
       (predictBound κ (rankDimension dimension).capacity base.indices.length) := by
   have width := modelInput_length criterion base age
-  have read := fun (learner : NumericState (criterion.config .demon) dimension) =>
-    (linearPredictionCosted_within κ learner (Features.modelInput criterion base age)).mono
-      (Library.foldl.work_mono width (Nat.le_refl (κ .sumTerm)))
-  cases model with
-  | discounted reward continuation transition =>
-    unfold Model.predictCosted
-    refine Acorn.Costed.Within.mono
-      (Acorn.Costed.bind_within (modelInputCosted_within κ _ base age)
-        (Acorn.Costed.bind_within (read reward.state)
-          (Acorn.Costed.bind_within (read continuation.state)
-            (Acorn.Costed.bind_within (lookaheadCosted_within κ transition value base
-                (continuation.state.linearPrediction (Features.modelInput .discounted base age)))
-              (Acorn.Costed.op_within _ _ κ))))) ?_
-    simp only [predictBound]
-    omega
-  | differential reward continuation duration transition =>
-    unfold Model.predictCosted
-    refine Acorn.Costed.Within.mono
-      (Acorn.Costed.bind_within (modelInputCosted_within κ _ base age)
-        (Acorn.Costed.bind_within (read reward.state)
-          (Acorn.Costed.bind_within (read continuation.state)
-            (Acorn.Costed.bind_within (lookaheadCosted_within κ transition value base
-                (continuation.state.linearPrediction (Features.modelInput .differential base age)))
-              (Acorn.Costed.bind_within (read duration.state)
-                (Acorn.Costed.op_within _ _ κ)))))) ?_
-    simp only [predictBound]
-    omega
+  exact model.predictCosted_within κ value base age
+    (modelInputCosted_within κ criterion base age)
+    (fun learner =>
+      (learner.predictCosted_within κ (Features.modelInput criterion base age)).mono
+        (Library.foldl.work_mono width (Nat.le_refl (κ .sumTerm))))
+    (fun learner =>
+      (linearPredictionCosted_within κ learner (Features.modelInput criterion base age)).mono
+        (Library.foldl.work_mono width (Nat.le_refl (κ .sumTerm))))
+    (fun t shared => lookaheadCosted_within κ t value base shared)
 
 def predict (κ : Costs) (model : Model dimension criterion)
     (value : ValueFunction criterion dimension) (base : SwiftTd.ActiveSet dimension)
@@ -525,14 +452,8 @@ theorem updateRowsCosted_within (κ : Costs) (transition : Transition dimension 
     (rowFits : ∀ position row, (update position row).Within κ rowBound)
     (deviationFits : ∀ action learner, (deviate action learner).Within κ deviationBound) :
     (transition.updateRowsCosted update deviate).Within κ
-      (updateRowsBound κ (rankDimension dimension).capacity rowBound deviationBound) := by
-  cases transition
-  unfold Transition.updateRowsCosted updateRowsBound
-  refine Acorn.Costed.bind_within (Acorn.Costed.mapFinIdx_within fun _ => ?_)
-    (Acorn.Costed.bind_within (Acorn.Costed.mapFinIdx_within fun _ => deviationFits _ _)
-      (Acorn.Costed.op_within _ _ κ))
-  exact Acorn.Costed.ite_within (fun _ => rowFits _ _)
-    fun _ => (Acorn.Costed.pure_within _ κ).mono (Nat.zero_le _)
+      (updateRowsBound κ (rankDimension dimension).capacity rowBound deviationBound) :=
+  transition.updateRowsCosted_within κ update deviate rowBound deviationBound rowFits deviationFits
 
 abbrev transitionBeginBound (κ : Costs) (positions width : Nat) : Nat :=
   rowInputBound κ width + (κ .rankWidth + updateRowsBound κ positions
@@ -544,13 +465,10 @@ theorem transitionBeginCosted_within (κ : Costs) (transition : Transition dimen
     (transition.beginCosted features).Within κ
       (transitionBeginBound κ (rankDimension dimension).capacity features.indices.length) := by
   have width := transition.ranked.input_length features
-  unfold Transition.beginCosted transitionBeginBound
-  refine Acorn.Costed.bind_within (inputCosted_within κ transition.ranked features) ?_
-  exact Acorn.Costed.charge_within (updateRowsCosted_within κ transition _ _ _ _
-    (fun _ row => (applyCosted_capacity κ row _ _).mono
-      (Nat.add_le_add_left (beginBound_mono κ _ width) _))
-    (fun _ learner => (applyCosted_capacity κ learner _ _).mono
-      (Nat.add_le_add_left (beginBound_mono κ _ width) _)))
+  exact transition.beginCosted_within κ features
+    (inputCosted_within κ transition.ranked features)
+    fun row => (applyCosted_capacity κ row _ _).mono
+      (Nat.add_le_add_left (beginBound_mono κ _ width) _)
 
 def transitionBegin (κ : Costs) (transition : Transition dimension criterion)
     (features : SwiftTd.ActiveSet dimension) : Costed (Transition dimension criterion) :=
@@ -582,13 +500,10 @@ theorem transitionStepCosted_within (κ : Costs) (transition : Transition dimens
     (transition.stepCosted features).Within κ
       (transitionStepBound κ (rankDimension dimension).capacity features.indices.length) := by
   have width := transition.ranked.input_length features
-  unfold Transition.stepCosted transitionStepBound
-  refine Acorn.Costed.bind_within (inputCosted_within κ transition.ranked features) ?_
-  exact Acorn.Costed.charge_within (updateRowsCosted_within κ transition _ _ _ _
-    (fun _ row => (applyCosted_capacity κ row _ _).mono
-      (Nat.add_le_add_left (stepBound_mono κ _ width) _))
-    (fun _ learner => (applyCosted_capacity κ learner _ _).mono
-      (Nat.add_le_add_left (stepBound_mono κ _ width) _)))
+  exact transition.stepCosted_within κ features
+    (inputCosted_within κ transition.ranked features)
+    fun row => (applyCosted_capacity κ row _ _).mono
+      (Nat.add_le_add_left (stepBound_mono κ _ width) _)
 
 def transitionStep (κ : Costs) (transition : Transition dimension criterion)
     (features : SwiftTd.ActiveSet dimension) : Costed (Transition dimension criterion) :=
@@ -620,14 +535,11 @@ theorem outcomeCosted_within (κ : Costs) (transition : Transition dimension cri
     (value : ValueFunction criterion dimension) (features : SwiftTd.ActiveSet dimension) :
     (transition.outcomeCosted value features).Within κ
       (outcomeBound κ (rankDimension dimension).capacity features.indices.length) :=
-  Acorn.Costed.bind_within (indicatorCosted_within κ transition.ranked features)
-    (Acorn.Costed.bind_within (predictAllCosted_within κ value.controller features)
-      (Acorn.Costed.bind_within (rankedValuesCosted_within κ value transition.ranked _)
-        (Acorn.Costed.bind_within (comparisonValueCosted_within κ criterion _)
-          (Acorn.Costed.bind_within (comparisonValueCosted_within κ criterion _)
-            (Acorn.Costed.bind_within
-              (Acorn.Costed.ofFn_within fun _ => Acorn.Costed.op_within _ _ κ)
-              (Acorn.Costed.pure_within _ κ))))))
+  transition.outcomeCosted_within κ value features
+    (indicatorCosted_within κ transition.ranked features)
+    (predictAllCosted_within κ value.controller features)
+    (rankedValuesCosted_within κ value transition.ranked _)
+    (fun policy => comparisonValueCosted_within κ criterion policy)
 
 def outcome (κ : Costs) (transition : Transition dimension criterion)
     (value : ValueFunction criterion dimension) (features : SwiftTd.ActiveSet dimension) :
@@ -662,9 +574,8 @@ theorem transitionTerminalCosted_within (κ : Costs) (transition : Transition di
       ((κ .rankWidth + updateRowsBound κ (rankDimension dimension).capacity
         (κ .learnerError + modelTerminalBound κ (rankDimension dimension).capacity)
         (κ .learnerError + modelTerminalBound κ (rankDimension dimension).capacity))) :=
-  Acorn.Costed.charge_within (updateRowsCosted_within κ transition _ _ _ _
-    (fun _ row => Acorn.Costed.charge_within (applyCosted_capacity κ row _ _))
-    (fun _ learner => Acorn.Costed.charge_within (applyCosted_capacity κ learner _ _)))
+  transition.terminalCosted_within κ outcome fun row target =>
+    applyCosted_capacity κ row (.terminal target) trivial
 
 def transitionTerminal (κ : Costs) (transition : Transition dimension criterion)
     (outcome : Outcome dimension) : Costed (Transition dimension criterion) :=
@@ -697,9 +608,9 @@ abbrev stopTrajectoryBound (κ : Costs) (capacity : Nat) : Nat :=
 theorem stopTrajectoryCosted_within {learnerConfig : Acorn.Config} {space : Dimension}
     (κ : Costs) (learner : Managed learnerConfig space) (target : Binary32) :
     (learner.stopTrajectoryCosted target).Within κ (stopTrajectoryBound κ space.capacity) :=
-  Acorn.Costed.charge_within (Acorn.Costed.bind_within
-    (Acorn.Costed.attach_within (applyCosted_capacity κ learner _ _))
-    (applyCosted_capacity κ _ .release _))
+  learner.stopTrajectoryCosted_within κ target
+    (applyCosted_capacity κ learner _ _)
+    (fun l p => applyCosted_capacity κ l .release p)
 
 def stopTrajectory {learnerConfig : Acorn.Config} {space : Dimension} (κ : Costs)
     (learner : Managed learnerConfig space) (target : Binary32) :
@@ -726,9 +637,8 @@ theorem transitionStopCosted_within (κ : Costs) (transition : Transition dimens
       ((κ .rankWidth + updateRowsBound κ (rankDimension dimension).capacity
         (κ .learnerError + stopTrajectoryBound κ (rankDimension dimension).capacity)
         (κ .learnerError + stopTrajectoryBound κ (rankDimension dimension).capacity))) :=
-  Acorn.Costed.charge_within (updateRowsCosted_within κ transition _ _ _ _
-    (fun _ row => Acorn.Costed.charge_within (stopTrajectoryCosted_within κ row _))
-    (fun _ learner => Acorn.Costed.charge_within (stopTrajectoryCosted_within κ learner _)))
+  transition.stopCosted_within κ outcome fun row target =>
+    stopTrajectoryCosted_within κ row target
 
 def transitionStop (κ : Costs) (transition : Transition dimension criterion)
     (outcome : Outcome dimension) : Costed (Transition dimension criterion) :=
@@ -760,8 +670,9 @@ theorem restartTrajectoryCosted_within {learnerConfig : Acorn.Config} {space : D
     (κ : Costs) (learner : Managed learnerConfig space) (features : SwiftTd.ActiveSet space) :
     (learner.restartTrajectoryCosted features).Within κ
       (restartTrajectoryBound κ space.capacity features.indices.length) :=
-  Acorn.Costed.bind_within (applyCosted_capacity κ learner .release trivial)
-    (applyCosted_capacity κ _ (.step features .zero) trivial)
+  learner.restartTrajectoryCosted_within κ features
+    (applyCosted_capacity κ learner .release trivial)
+    (fun l => applyCosted_capacity κ l (.step features .zero) trivial)
 
 abbrev transitionRestartBound (κ : Costs) (positions width : Nat) : Nat :=
   rowInputBound κ width + (κ .rankWidth + updateRowsBound κ positions
@@ -773,13 +684,10 @@ theorem transitionRestartCosted_within (κ : Costs) (transition : Transition dim
     (transition.restartCosted features).Within κ
       (transitionRestartBound κ (rankDimension dimension).capacity features.indices.length) := by
   have width := transition.ranked.input_length features
-  unfold Transition.restartCosted transitionRestartBound
-  refine Acorn.Costed.bind_within (inputCosted_within κ transition.ranked features) ?_
-  exact Acorn.Costed.charge_within (updateRowsCosted_within κ transition _ _ _ _
-    (fun _ row => (restartTrajectoryCosted_within κ row _).mono
-      (Nat.add_le_add_left (Nat.add_le_add_left (stepBound_mono κ _ width) _) _))
-    (fun _ learner => (restartTrajectoryCosted_within κ learner _).mono
-      (Nat.add_le_add_left (Nat.add_le_add_left (stepBound_mono κ _ width) _) _)))
+  exact transition.restartCosted_within κ features
+    (inputCosted_within κ transition.ranked features)
+    fun row => (restartTrajectoryCosted_within κ row _).mono
+      (Nat.add_le_add_left (Nat.add_le_add_left (stepBound_mono κ _ width) _) _)
 
 abbrev modelBeginBound (κ : Costs) (capacity positions width : Nat) : Nat :=
   κ .hashFeature + inputBound κ width +
@@ -792,30 +700,12 @@ theorem modelBeginCosted_within (κ : Costs) (model : Model dimension criterion)
       (modelBeginBound κ dimension.capacity (rankDimension dimension).capacity
         base.indices.length) := by
   have width := modelInput_length criterion base ⟨0, by decide⟩
-  have learner := fun {learnerConfig : Acorn.Config} (row : Managed learnerConfig dimension) =>
-    (applyCosted_capacity κ row (.beginTrajectory (Features.modelInput criterion base
+  exact model.beginCosted_within κ base
+    (modelInputCosted_within κ criterion base _)
+    (fun row => (applyCosted_capacity κ row (.beginTrajectory (Features.modelInput criterion base
       ⟨0, by decide⟩)) trivial).mono
-      (Nat.add_le_add_left (beginBound_mono κ dimension.capacity width) _)
-  cases model with
-  | discounted r c t =>
-    unfold Model.beginCosted
-    refine Acorn.Costed.Within.mono (Acorn.Costed.bind_within
-      (modelInputCosted_within κ _ base _)
-      (Acorn.Costed.bind_within (learner r) (Acorn.Costed.bind_within (learner c)
-        (Acorn.Costed.bind_within (transitionBeginCosted_within κ t base)
-          (Acorn.Costed.op_within _ _ κ))))) ?_
-    simp only [modelBeginBound]
-    omega
-  | differential r c d t =>
-    unfold Model.beginCosted
-    refine Acorn.Costed.Within.mono (Acorn.Costed.bind_within
-      (modelInputCosted_within κ _ base _)
-      (Acorn.Costed.bind_within (learner r) (Acorn.Costed.bind_within (learner c)
-        (Acorn.Costed.bind_within (learner d)
-          (Acorn.Costed.bind_within (transitionBeginCosted_within κ t base)
-            (Acorn.Costed.op_within _ _ κ)))))) ?_
-    simp only [modelBeginBound]
-    omega
+      (Nat.add_le_add_left (beginBound_mono κ dimension.capacity width) _))
+    (fun t => transitionBeginCosted_within κ t base)
 
 def modelBegin (κ : Costs) (model : Model dimension criterion)
     (base : SwiftTd.ActiveSet dimension) : Costed (Model dimension criterion) :=
@@ -848,30 +738,12 @@ theorem modelStepCosted_within (κ : Costs) (model : Model dimension criterion)
       (modelStepBound κ dimension.capacity (rankDimension dimension).capacity
         base.indices.length) := by
   have width := modelInput_length criterion base age
-  have learner := fun {learnerConfig : Acorn.Config} (row : Managed learnerConfig dimension)
-      (target : Binary32) =>
-    (applyCosted_capacity κ row (.step (Features.modelInput criterion base age) target)
-      trivial).mono (Nat.add_le_add_left (stepBound_mono κ dimension.capacity width) _)
-  cases model with
-  | discounted r c t =>
-    unfold Model.stepCosted
-    refine Acorn.Costed.Within.mono (Acorn.Costed.bind_within
-      (modelInputCosted_within κ _ base age)
-      (Acorn.Costed.bind_within (learner r reward) (Acorn.Costed.bind_within (learner c .zero)
-        (Acorn.Costed.bind_within (transitionStepCosted_within κ t base)
-          (Acorn.Costed.op_within _ _ κ))))) ?_
-    simp only [modelStepBound]
-    omega
-  | differential r c d t =>
-    unfold Model.stepCosted
-    refine Acorn.Costed.Within.mono (Acorn.Costed.bind_within
-      (modelInputCosted_within κ _ base age)
-      (Acorn.Costed.bind_within (learner r reward) (Acorn.Costed.bind_within (learner c .zero)
-        (Acorn.Costed.bind_within (learner d .one)
-          (Acorn.Costed.bind_within (transitionStepCosted_within κ t base)
-            (Acorn.Costed.op_within _ _ κ)))))) ?_
-    simp only [modelStepBound]
-    omega
+  exact model.stepCosted_within κ base age reward
+    (modelInputCosted_within κ criterion base age)
+    (fun row target => (applyCosted_capacity κ row
+      (.step (Features.modelInput criterion base age) target) trivial).mono
+      (Nat.add_le_add_left (stepBound_mono κ dimension.capacity width) _))
+    (fun t => transitionStepCosted_within κ t base)
 
 def modelStep (κ : Costs) (model : Model dimension criterion)
     (base : SwiftTd.ActiveSet dimension) (age : ModelAge) (reward : Binary32) :
@@ -906,32 +778,11 @@ theorem modelTerminalCosted_within (κ : Costs) (model : Model dimension criteri
     (reward : Binary32) :
     (model.terminalCosted value features reward).Within κ
       (modelTerminalWorkBound κ dimension.capacity (rankDimension dimension).capacity
-        features.indices.length) := by
-  have learner := fun {learnerConfig : Acorn.Config} (row : Managed learnerConfig dimension)
-      (target : Binary32) =>
-    show (row.applyCosted (.terminal target) trivial).Within κ
-        (modelTerminalBound κ dimension.capacity) from
-      applyCosted_capacity κ row (.terminal target) trivial
-  cases model with
-  | discounted r c t =>
-    unfold Model.terminalCosted
-    refine Acorn.Costed.Within.mono
-      (Acorn.Costed.bind_within (outcomeCosted_within κ t value features)
-        (Acorn.Costed.bind_within (learner r _) (Acorn.Costed.bind_within (learner c _)
-          (Acorn.Costed.bind_within (transitionTerminalCosted_within κ t _)
-            (Acorn.Costed.op_within _ _ κ))))) ?_
-    simp only [modelTerminalWorkBound]
-    omega
-  | differential r c d t =>
-    unfold Model.terminalCosted
-    refine Acorn.Costed.Within.mono
-      (Acorn.Costed.bind_within (outcomeCosted_within κ t value features)
-        (Acorn.Costed.bind_within (learner r _) (Acorn.Costed.bind_within (learner c _)
-          (Acorn.Costed.bind_within (learner d _)
-            (Acorn.Costed.bind_within (transitionTerminalCosted_within κ t _)
-              (Acorn.Costed.op_within _ _ κ)))))) ?_
-    simp only [modelTerminalWorkBound]
-    omega
+        features.indices.length) :=
+  model.terminalCosted_within κ value features reward
+    (fun t => outcomeCosted_within κ t value features)
+    (fun row target => applyCosted_capacity κ row (.terminal target) trivial)
+    (fun t o => transitionTerminalCosted_within κ t o)
 
 def modelTerminal (κ : Costs) (model : Model dimension criterion)
     (value : ValueFunction criterion dimension) (features : SwiftTd.ActiveSet dimension)
@@ -971,29 +822,11 @@ theorem modelStopCosted_within (κ : Costs) (model : Model dimension criterion)
     (reward : Binary32) :
     (model.stopCosted value features reward).Within κ
       (modelStopBound κ dimension.capacity (rankDimension dimension).capacity
-        features.indices.length) := by
-  cases model with
-  | discounted r c t =>
-    unfold Model.stopCosted
-    refine Acorn.Costed.Within.mono
-      (Acorn.Costed.bind_within (outcomeCosted_within κ t value features)
-        (Acorn.Costed.bind_within (stopTrajectoryCosted_within κ r _)
-          (Acorn.Costed.bind_within (stopTrajectoryCosted_within κ c _)
-            (Acorn.Costed.bind_within (transitionStopCosted_within κ t _)
-              (Acorn.Costed.op_within _ _ κ))))) ?_
-    simp only [modelStopBound]
-    omega
-  | differential r c d t =>
-    unfold Model.stopCosted
-    refine Acorn.Costed.Within.mono
-      (Acorn.Costed.bind_within (outcomeCosted_within κ t value features)
-        (Acorn.Costed.bind_within (stopTrajectoryCosted_within κ r _)
-          (Acorn.Costed.bind_within (stopTrajectoryCosted_within κ c _)
-            (Acorn.Costed.bind_within (stopTrajectoryCosted_within κ d _)
-              (Acorn.Costed.bind_within (transitionStopCosted_within κ t _)
-                (Acorn.Costed.op_within _ _ κ)))))) ?_
-    simp only [modelStopBound]
-    omega
+        features.indices.length) :=
+  model.stopCosted_within κ value features reward
+    (fun t => outcomeCosted_within κ t value features)
+    (fun row target => stopTrajectoryCosted_within κ row target)
+    (fun t o => transitionStopCosted_within κ t o)
 
 def modelStop (κ : Costs) (model : Model dimension criterion)
     (value : ValueFunction criterion dimension) (features : SwiftTd.ActiveSet dimension)
@@ -1033,28 +866,11 @@ theorem modelRestartCosted_within (κ : Costs) (model : Model dimension criterio
       (modelRestartBound κ dimension.capacity (rankDimension dimension).capacity
         base.indices.length) := by
   have width := modelInput_length criterion base age
-  have learner := fun {learnerConfig : Acorn.Config} (row : Managed learnerConfig dimension) =>
-    (restartTrajectoryCosted_within κ row (Features.modelInput criterion base age)).mono
-      (Nat.add_le_add_left (Nat.add_le_add_left (stepBound_mono κ dimension.capacity width) _) _)
-  cases model with
-  | discounted r c t =>
-    unfold Model.restartCosted
-    refine Acorn.Costed.Within.mono (Acorn.Costed.bind_within
-      (modelInputCosted_within κ _ base age)
-      (Acorn.Costed.bind_within (learner r) (Acorn.Costed.bind_within (learner c)
-        (Acorn.Costed.bind_within (transitionRestartCosted_within κ t base)
-          (Acorn.Costed.op_within _ _ κ))))) ?_
-    simp only [modelRestartBound, restartTrajectoryBound]
-    omega
-  | differential r c d t =>
-    unfold Model.restartCosted
-    refine Acorn.Costed.Within.mono (Acorn.Costed.bind_within
-      (modelInputCosted_within κ _ base age)
-      (Acorn.Costed.bind_within (learner r) (Acorn.Costed.bind_within (learner c)
-        (Acorn.Costed.bind_within (learner d)
-          (Acorn.Costed.bind_within (transitionRestartCosted_within κ t base)
-            (Acorn.Costed.op_within _ _ κ)))))) ?_
-    simp only [modelRestartBound, restartTrajectoryBound]
-    omega
+  exact model.restartCosted_within κ base age
+    (modelInputCosted_within κ criterion base age)
+    (fun row => (restartTrajectoryCosted_within κ row
+      (Features.modelInput criterion base age)).mono
+      (Nat.add_le_add_left (Nat.add_le_add_left (stepBound_mono κ dimension.capacity width) _) _))
+    (fun t => transitionRestartCosted_within κ t base)
 
 end AcornVerif.Resource.Twin

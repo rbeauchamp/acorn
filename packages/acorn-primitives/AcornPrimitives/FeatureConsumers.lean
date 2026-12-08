@@ -57,13 +57,24 @@ theorem Managed.initial_state (config : Acorn.Config) (dimension : Dimension) :
     (Managed.initial config dimension).state = NumericState.initial config dimension := by
   rfl
 
-@[expose] def Managed.applyCosted {config : Acorn.Config} {dimension : Dimension}
+def Managed.applyCosted {config : Acorn.Config} {dimension : Dimension}
     (learner : Managed config dimension) (entry : SwiftTd.Entry dimension)
     (permitted : SwiftTd.Permitted entry learner.phase) : Costed (Managed config dimension) :=
   Costed.charge .managedEntry <| Costed.bind (Costed.attach (entry.applyCosted learner.state))
     fun state => Costed.pure ⟨state.val, SwiftTd.nextReady entry learner.phase, by
       rw [state.property, entry.applyCosted_val]
       exact .transition entry permitted learner.admitted⟩
+
+theorem Managed.applyCosted_within {config : Acorn.Config} {dimension : Dimension}
+    (κ : Costs) (learner : Managed config dimension) (entry : SwiftTd.Entry dimension)
+    (permitted : SwiftTd.Permitted entry learner.phase) {bound : Nat}
+    (entryFits : (entry.applyCosted learner.state).Within κ bound) :
+    (learner.applyCosted entry permitted).Within κ (κ .managedEntry + bound) := by
+  unfold Managed.applyCosted
+  refine Costed.charge_within ?_
+  refine (Costed.bind_within (b := 0) (Costed.attach_within entryFits) ?_).mono
+    (Nat.le_of_eq (Nat.add_zero _))
+  exact Costed.pure_within _ κ
 
 def Managed.apply {config : Acorn.Config} {dimension : Dimension}
     (learner : Managed config dimension) (entry : SwiftTd.Entry dimension)
@@ -96,10 +107,16 @@ theorem Managed.apply_phase {config : Acorn.Config} {dimension : Dimension}
     (learner.apply entry permitted).phase = SwiftTd.nextReady entry learner.phase := by
   rw [Managed.apply_def]
 
-@[expose] def Managed.retireCosted {config : Acorn.Config} {dimension : Dimension}
+def Managed.retireCosted {config : Acorn.Config} {dimension : Dimension}
     (learner : Managed config dimension) (feature : FeatIdx dimension) :
     Costed (Managed config dimension) :=
   learner.applyCosted (.retire feature) trivial
+
+theorem Managed.retireCosted_within {config : Acorn.Config} {dimension : Dimension}
+    (κ : Costs) (learner : Managed config dimension) (feature : FeatIdx dimension) {bound : Nat}
+    (applyFits : (learner.applyCosted (.retire feature) trivial).Within κ bound) :
+    (learner.retireCosted feature).Within κ bound :=
+  applyFits
 
 def Managed.retire {config : Acorn.Config} {dimension : Dimension}
     (learner : Managed config dimension) (feature : FeatIdx dimension) : Managed config dimension :=
@@ -116,7 +133,7 @@ abbrev PackedLearner (dimension : Dimension) := Σ config : Acorn.Config, Manage
     (learner : PackedLearner dimension) : PackedLearner dimension :=
   ⟨learner.1, learner.2.retire feature⟩
 
-@[noinline, expose] def takeOut {α : Type} {size : Nat} (items : Vector α size) (index : Fin size)
+@[noinline] def takeOut {α : Type} {size : Nat} (items : Vector α size) (index : Fin size)
     (stand : α) : α × Vector α size :=
   (items.get index, items.set index.val stand index.isLt)
 
@@ -127,12 +144,23 @@ def detachedUpdate {α β : Type} {size : Nat} (items : Vector α size) (index :
   let (updated, observed) := update taken
   (rest.set index.val updated index.isLt, observed)
 
-@[expose] def detachedUpdateCosted {α β : Type} {size : Nat} (items : Vector α size) (index : Fin size)
+def detachedUpdateCosted {α β : Type} {size : Nat} (items : Vector α size) (index : Fin size)
     (update : α → Costed (α × β)) : Costed (Vector α size × β) :=
   let next : Fin size := ⟨(index.val + 1) % size, Nat.mod_lt _ (Nat.zero_lt_of_lt index.isLt)⟩
   let (taken, rest) := takeOut items index (items.get next)
   Costed.bind (update taken) fun (updated, observed) =>
     Costed.pure (rest.set index.val updated index.isLt, observed)
+
+theorem detachedUpdateCosted_within {α β : Type} {size : Nat} {items : Vector α size}
+    {index : Fin size} {update : α → Costed (α × β)} {κ : Costs} {bound : Nat}
+    (fits : (update (items.get index)).Within κ bound) :
+    (detachedUpdateCosted items index update).Within κ bound := by
+  unfold detachedUpdateCosted takeOut
+  dsimp only
+  refine (Costed.bind_within_all (b := 0) fits fun result => ?_).mono
+    (Nat.le_of_eq (Nat.add_zero _))
+  obtain ⟨_, _⟩ := result
+  exact Costed.pure_within _ κ
 
 theorem detachedUpdateCosted_val {α β : Type} {size : Nat} (items : Vector α size) (index : Fin size)
     (update : α → Costed (α × β)) :
@@ -167,12 +195,25 @@ def Controller.readers {config : Acorn.Config} {dimension : Dimension} {actions 
     (controller : Controller config dimension actions) : List (PackedLearner dimension) :=
   controller.learners.toList.map (fun learner => ⟨config, learner⟩)
 
-@[expose] def Controller.retireCosted {config : Acorn.Config} {dimension : Dimension} {actions : Nat}
+def Controller.retireCosted {config : Acorn.Config} {dimension : Dimension} {actions : Nat}
     (controller : Controller config dimension actions) (feature : FeatIdx dimension) :
     Costed (Controller config dimension actions) :=
   let ⟨learners, vOld, vDelta, restart⟩ := controller
   Costed.bind (Costed.mapVector (·.retireCosted feature) learners) fun rows =>
     Costed.op .controllerClose ⟨rows, vOld, vDelta, restart⟩
+
+theorem Controller.retireCosted_within {config : Acorn.Config} {dimension : Dimension}
+    {actions : Nat} (κ : Costs) (controller : Controller config dimension actions)
+    (feature : FeatIdx dimension) {rowBound : Nat}
+    (rowFits : ∀ learner : Managed config dimension,
+      (learner.applyCosted (.retire feature) trivial).Within κ rowBound) :
+    (controller.retireCosted feature).Within κ
+      (Library.vectorMap.work (κ .visit) actions rowBound + κ .controllerClose) := by
+  cases controller with
+  | mk learners vOld vDelta restart =>
+  unfold Controller.retireCosted
+  exact Costed.bind_within (Costed.mapVector_within fun learner _ => rowFits learner)
+    (Costed.op_within _ _ κ)
 
 def Controller.retire {config : Acorn.Config} {dimension : Dimension} {actions : Nat}
     (controller : Controller config dimension actions) (feature : FeatIdx dimension) :
