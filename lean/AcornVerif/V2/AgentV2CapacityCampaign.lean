@@ -8,12 +8,59 @@ namespace AcornVerif.V2.AgentV2CapacityMemory
 
 open Acorn Acorn.Features Acorn.Wire Acorn.V2.Agent AcornVerif.Kernel
 
+private theorem mod2_succ_ne_zero {t : Nat} (h : t % 2 = 0) : ¬ (t + 1) % 2 = 0 := by
+  rw [Nat.add_mod, h]; decide
+
+private theorem mod2_succ_eq_zero {t : Nat} (h : ¬ t % 2 = 0) : (t + 1) % 2 = 0 := by
+  rcases Nat.mod_two_eq_zero_or_one t with h0 | h1
+  · exact absurd h0 h
+  · rw [Nat.add_mod, h1]
+
+private theorem mod2_succ_ne_one {t : Nat} (h : t % 2 = 1) : (t + 1) % 2 ≠ 1 := by
+  rw [Nat.add_mod, h]; decide
+
+private theorem mod2_succ_eq_one {t : Nat} (h : t % 2 ≠ 1) : (t + 1) % 2 = 1 := by
+  rcases Nat.mod_two_eq_zero_or_one t with h0 | h1
+  · rw [Nat.add_mod, h0]
+  · exact absurd h1 h
+
+private theorem div_mod_eq {n m : Nat} (hd : n / 2 = m / 2) (hm : n % 2 = m % 2) : n = m := by
+  rw [← Nat.div_add_mod n 2, ← Nat.div_add_mod m 2, hd, hm]
+
+private theorem div2_lt_of_lt_pow_succ {n k : Nat} (h : n < 2 ^ (k + 1)) : n / 2 < 2 ^ k :=
+  Nat.div_lt_of_lt_mul (by rw [Nat.mul_comm, ← Nat.pow_succ]; exact h)
+
+private theorem two_add_one_mul_sub (x y : ℚ) : (2 * x + 1) * y - y = 2 * x * y := by
+  rw [add_mul, one_mul, add_sub_cancel_right]
+
+private theorem bernoulli_poly_diff (a b : ℚ) :
+    (a - 2) * (a - 2 * b) - (a - 2 * (b + 1)) * a = 4 * b := by
+  have h1 : (a - 2) * (a - 2 * b) = (a * a - (2 * b) * a - 2 * a) + 4 * b := by
+    rw [sub_mul, mul_sub, mul_sub, sub_sub_eq_add_sub, mul_comm a (2 * b), ← mul_assoc,
+      show (2 : ℚ) * 2 = 4 by change ((2 : Int) : ℚ) * (2 : Int) = (4 : Int); rw [← Int.cast_mul]
+                              rfl,
+      add_sub_right_comm]
+  have h2 : (a - 2 * (b + 1)) * a = a * a - (2 * b) * a - 2 * a := by
+    rw [sub_mul, mul_add, mul_one, add_mul, sub_add_eq_sub_sub]
+  rw [h1, h2, add_sub_cancel_left]
+
+private theorem gap_poly_diff (n s : ℚ) :
+    2 * (s + 1) * (n - 2 * s) - n * (s + 2) = s * (n - 4 * (s + 1)) := by
+  have h22 : (2 : ℚ) * 2 = 4 := by
+    change ((2 : Int) : ℚ) * (2 : Int) = (4 : Int); rw [← Int.cast_mul]; rfl
+  have hA : 2 * (s + 1) * n - n * (s + 2) = s * n := by
+    rw [mul_add, mul_one, add_mul, mul_add, mul_comm n s, mul_comm n 2,
+      sub_add_eq_sub_sub, sub_right_comm, add_sub_cancel_right, mul_assoc, two_mul,
+      add_sub_cancel_right]
+  have hB : 2 * (s + 1) * (2 * s) = s * (4 * (s + 1)) := by
+    rw [mul_comm (2 : ℚ) s, ← mul_assoc, mul_comm (2 * (s + 1)) s, mul_assoc s,
+      mul_comm (2 * (s + 1)) 2, ← mul_assoc 2 2, h22]
+  rw [mul_sub, sub_right_comm, hA, hB, ← mul_sub]
+
 def codeDoorSlotSpec (width : Nat) (hPos : 1 ≤ width) :
     SlotCodeSpec tenDoorKernelInterface width (2 ^ width) where
   lengthPos := hPos
-  nGeTwo := by
-    have h1 : 2 ^ 1 ≤ 2 ^ width := Nat.pow_le_pow_right (by decide) hPos
-    omega
+  nGeTwo := by exact Nat.pow_le_pow_right (by decide : 0 < 2) hPos
   quiet := tenDoorQuietPercept
   hit := tenDoorHitPercept
   isHit := fun p => p.frame.achieved
@@ -48,10 +95,15 @@ abbrev parityLearner : Kernel.Agent tenDoorKernelInterface where
 
 theorem parityLearner_memoryWithin (bits : Nat) (hPos : 1 ≤ bits) :
     MemoryWithin parityLearner bits := by
-  have h2 : 2 ≤ 2 ^ bits := Nat.le_self_pow (by omega : bits ≠ 0) 2
-  refine ⟨⟨fun b => ⟨if b then 1 else 0, by split_ifs <;> omega⟩, fun a b h => ?_⟩⟩
+  have h2 : 2 ≤ 2 ^ bits := Nat.le_self_pow (Nat.ne_of_gt hPos) 2
+  refine ⟨⟨fun b =>
+    ⟨if b then 1 else 0, by
+      cases b
+      · exact Nat.lt_of_lt_of_le Nat.zero_lt_two h2
+      · exact Nat.lt_of_lt_of_le Nat.one_lt_two h2⟩,
+    fun a b h => ?_⟩⟩
   have hv := congrArg Fin.val h
-  cases a <;> cases b <;> simp at hv ⊢
+  cases a <;> cases b <;> first | rfl | exact Nat.noConfusion hv
 
 def parityAcc (m0 : Bool) : Nat → Nat
   | 0 => 0
@@ -61,17 +113,21 @@ theorem parityAcc_lt (m0 : Bool) : ∀ t, parityAcc m0 t < 2 ^ t
   | 0 => Nat.zero_lt_one
   | t + 1 => by
     have ih := parityAcc_lt m0 t
-    simp only [parityAcc, Nat.pow_succ]
-    split_ifs <;> omega
+    rw [parityAcc, Nat.pow_succ, Nat.mul_two]
+    cases (if t % 2 = 0 then m0 else !m0)
+    · rw [ite_eq_right Bool.false_ne_true, Nat.add_zero]
+      exact Nat.lt_of_lt_of_le ih (Nat.le_add_right _ _)
+    · rw [ite_eq_left rfl]
+      exact Nat.add_lt_add_right ih (2 ^ t)
 
 theorem parityAcc_mod_two (m0 : Bool) : ∀ t, 1 ≤ t →
     parityAcc m0 t % 2 = if m0 then 1 else 0
-  | 0, h => by omega
+  | 0, h => absurd h (by decide)
   | 1, _ => by cases m0 <;> decide
   | t + 2, _ => by
-    have ih := parityAcc_mod_two m0 (t + 1) (by omega)
+    have ih := parityAcc_mod_two m0 (t + 1) (Nat.succ_le_succ (Nat.zero_le t))
     rw [parityAcc]
-    have hPowEven : 2 ^ (t + 1) % 2 = 0 := by rw [Nat.pow_succ]; omega
+    have hPowEven : 2 ^ (t + 1) % 2 = 0 := by rw [Nat.pow_succ, Nat.mul_mod_left]
     by_cases hC : (if (t + 1) % 2 = 0 then m0 else !m0) = true
     · rw [ite_eq_left hC, Nat.add_mod, hPowEven, Nat.add_zero, Nat.mod_mod, ih]
     · rw [ite_eq_right hC, Nat.add_zero, ih]
@@ -85,7 +141,7 @@ theorem parityCode_false_ne_true (width : Nat) (hPos : 1 ≤ width) :
   have hv := congrArg (fun x : Fin (2 ^ width) => x.val % 2) h
   dsimp only [parityCode] at hv
   rw [parityAcc_mod_two false width hPos, parityAcc_mod_two true width hPos] at hv
-  simp at hv
+  exact absurd hv (by decide)
 
 theorem parityLearner_ref_loop (width : Nat) (hPos : 1 ≤ width) (m0 : Bool) :
     ∀ t,
@@ -104,15 +160,13 @@ theorem parityLearner_ref_loop (width : Nat) (hPos : 1 ≤ width) (m0 : Bool) :
         (if (if (if t % 2 = 0 then m0 else !m0) = true then (⟨1, by decide⟩ : Fin 10)
           else ⟨0, by decide⟩).val = 1 then 2 ^ t else 0) = parityAcc m0 (t + 1)
       rw [parityAcc]
-      cases (if t % 2 = 0 then m0 else !m0) <;> simp
+      cases (if t % 2 = 0 then m0 else !m0) <;> rfl
     · change (if (codeDoorSlotSpec width hPos).quiet.frame.achieved = true then
           (if t % 2 = 0 then m0 else !m0) else !(if t % 2 = 0 then m0 else !m0)) = _
       rw [hQ]
       by_cases hE : t % 2 = 0
-      · have hO : ¬ (t + 1) % 2 = 0 := by omega
-        simp [hE, hO]
-      · have hE1 : (t + 1) % 2 = 0 := by omega
-        simp [hE, hE1]
+      · rw [ite_eq_left hE, ite_eq_right (mod2_succ_ne_zero hE)]; rfl
+      · rw [ite_eq_right hE, ite_eq_left (mod2_succ_eq_zero hE)]; exact Bool.not_not m0
 
 theorem parityLearner_visitEnd (width : Nat) (hPos : 1 ≤ width) (hEvenW : width % 2 = 0)
     (m0 : Bool) (target : Fin (2 ^ width)) :
@@ -161,23 +215,325 @@ theorem parityLearner_step_visit (width : Nat) (hPos : 1 ≤ width) (hEvenW : wi
 
 theorem nat_bernoulli_sub_two (N : Nat) (hN : 2 ≤ N) :
     ∀ k : Nat, (N : ℚ) * ((N - 2 : Nat) : ℚ) ^ k ≥ ((N : ℚ) - 2 * (k : ℚ)) * (N : ℚ) ^ k
-  | 0 => by simp
+  | 0 => by
+    simp only [pow_zero, mul_one, Nat.cast_zero, mul_zero, sub_zero, ge_iff_le, le_rfl]
   | k + 1 => by
     have ih := nat_bernoulli_sub_two N hN k
-    have hCast : ((N - 2 : Nat) : ℚ) = (N : ℚ) - 2 := by rw [Nat.cast_sub hN]; norm_num
-    have hNN : (0 : ℚ) ≤ (N : ℚ) - 2 := by
-      have : (2 : ℚ) ≤ (N : ℚ) := by exact_mod_cast hN
-      linarith
+    have hCast : ((N - 2 : Nat) : ℚ) = (N : ℚ) - 2 := by
+      rw [Nat.cast_sub hN, Nat.cast_ofNat]
+    have hNN : (0 : ℚ) ≤ (N : ℚ) - 2 :=
+      sub_nonneg.mpr (show ((2 : Nat) : ℚ) ≤ (N : ℚ) from Nat.cast_le.mpr hN)
     have hPowNN : (0 : ℚ) ≤ (N : ℚ) ^ k := pow_nonneg (Nat.cast_nonneg N) k
-    have hStep : ((N : ℚ) - 2) * ((N : ℚ) * ((N - 2 : Nat) : ℚ) ^ k) ≥
-        ((N : ℚ) - 2) * (((N : ℚ) - 2 * (k : ℚ)) * (N : ℚ) ^ k) :=
+    have hStep : ((N : ℚ) - 2) * (((N : ℚ) - 2 * (k : ℚ)) * (N : ℚ) ^ k) ≤
+        ((N : ℚ) - 2) * ((N : ℚ) * ((N - 2 : Nat) : ℚ) ^ k) :=
       mul_le_mul_of_nonneg_left ih hNN
     have hLHS : (N : ℚ) * ((N - 2 : Nat) : ℚ) ^ (k + 1) =
         ((N : ℚ) - 2) * ((N : ℚ) * ((N - 2 : Nat) : ℚ) ^ k) := by
-      rw [pow_succ, hCast]; ring
-    rw [hLHS, pow_succ, Nat.cast_add, Nat.cast_one]
-    have hQuad : 0 ≤ 4 * (k : ℚ) * (N : ℚ) ^ k := by positivity
-    nlinarith
+      rw [pow_succ, hCast, mul_comm (((N : ℚ) - 2) ^ k), ← mul_assoc, mul_comm (N : ℚ), mul_assoc]
+    have hPoly : ((N : ℚ) - 2 * ((k : ℚ) + 1)) * (N : ℚ) ≤
+        ((N : ℚ) - 2) * ((N : ℚ) - 2 * (k : ℚ)) :=
+      sub_nonneg.mp (bernoulli_poly_diff (N : ℚ) (k : ℚ) ▸
+        mul_nonneg (by decide) (Nat.cast_nonneg k))
+    have hLow : ((N : ℚ) - 2 * ((k : ℚ) + 1)) * ((N : ℚ) ^ k * (N : ℚ)) ≤
+        ((N : ℚ) - 2) * (((N : ℚ) - 2 * (k : ℚ)) * (N : ℚ) ^ k) := by
+      have hMul := mul_le_mul_of_nonneg_right hPoly hPowNN
+      rw [mul_comm ((N : ℚ) ^ k) (N : ℚ), ← mul_assoc, ← mul_assoc]
+      exact hMul
+    rw [ge_iff_le, hLHS, pow_succ, Nat.cast_add, Nat.cast_one]
+    exact hLow.trans hStep
+
+private theorem parityLearner_slotCode (width slots : Nat) (hPos : 1 ≤ width)
+    (f : Fin (slots + 1) → Fin (2 ^ width)) (c : Nat) (s : Fin (slots + 1)) :
+    (codeDoorSlotSpec width hPos).slotCode slots parityLearner f c s =
+      parityCode width (memoryAt (campaign (codeDoorSlotSpec width hPos).worldClass width slots f)
+        parityLearner (campaignStart (codeDoorSlotSpec width hPos).worldClass width slots f)
+        (campaignTime width slots c s)) := by
+  rw [(codeDoorSlotSpec width hPos).slotCode_eq_ref]
+  unfold stateAt
+  change (codeDoorSlotSpec width hPos).codeOf
+    (loop (codeDoorSlotSpec width hPos).refWorld (parityLearner.resume _) (0, 0) width).1 = _
+  rw [parityLearner_ref_loop width hPos _ width]
+  apply Fin.ext
+  exact Nat.mod_eq_of_lt (parityAcc_lt _ width)
+
+private theorem parityLearner_perSlot_ge1 (width slots : Nat) (hPos : 1 ≤ width)
+    (s : Fin (slots + 1)) (rest : {j : Fin (slots + 1) // j ≠ s} → Fin (2 ^ width)) :
+    let spec := codeDoorSlotSpec width hPos
+    (1 : ℚ) ≤ ∑ x : Fin (2 ^ width),
+      ((if spec.slotHit slots parityLearner
+          ((SlotCodeSpec.slotSplitEquiv (2 ^ width) slots s).symm (x, rest)) 0 s
+            then (1 : ℚ) else 0) +
+        (if spec.slotHit slots parityLearner
+          ((SlotCodeSpec.slotSplitEquiv (2 ^ width) slots s).symm (x, rest)) 1 s
+            then (1 : ℚ) else 0)) := by
+  intro spec
+  let fRef :=
+    (SlotCodeSpec.slotSplitEquiv (2 ^ width) slots s).symm (parityCode width false, rest)
+  let c0 := spec.slotCode slots parityLearner fRef 0 s
+  have hSame0 : ∀ x : Fin (2 ^ width),
+      spec.slotCode slots parityLearner
+        ((SlotCodeSpec.slotSplitEquiv (2 ^ width) slots s).symm (x, rest)) 0 s = c0 := fun x =>
+    spec.slotCode_eq_of_mem_eq slots parityLearner _ fRef 0 s
+      (spec.memoryAt_cycle0_slot_eq_of_prefix slots parityLearner _ fRef s fun j hj => by
+        have hNe : j ≠ s := fun he => by rw [he] at hj; exact Nat.lt_irrefl _ hj
+        simp only [SlotCodeSpec.slotSplitEquiv, Equiv.coe_fn_symm_mk, fRef, dite_eq_right hNe])
+  have hTerm : ∀ x : Fin (2 ^ width),
+      (if decide (c0 = x) then (1 : ℚ) else 0) ≤
+        (if spec.slotHit slots parityLearner
+            ((SlotCodeSpec.slotSplitEquiv (2 ^ width) slots s).symm (x, rest)) 0 s
+              then (1 : ℚ) else 0) +
+          (if spec.slotHit slots parityLearner
+            ((SlotCodeSpec.slotSplitEquiv (2 ^ width) slots s).symm (x, rest)) 1 s
+              then (1 : ℚ) else 0) := by
+    intro x
+    unfold SlotCodeSpec.slotHit
+    rw [hSame0 x]
+    have hS : (SlotCodeSpec.slotSplitEquiv (2 ^ width) slots s).symm (x, rest) s = x := by
+      simp only [SlotCodeSpec.slotSplitEquiv, Equiv.coe_fn_symm_mk, dite_true]
+    rw [hS]
+    exact le_add_of_nonneg_right (by
+      cases decide (spec.slotCode slots parityLearner
+        ((SlotCodeSpec.slotSplitEquiv (2 ^ width) slots s).symm (x, rest)) 1 s = x) <;>
+        decide)
+  calc (1 : ℚ)
+      = ∑ x : Fin (2 ^ width), if decide (c0 = x) then (1 : ℚ) else 0 :=
+        (SlotCodeSpec.sum_fin_indicator_eq_one c0).symm
+    _ ≤ _ := Finset.sum_le_sum fun x _ => hTerm x
+
+private theorem parityLearner_clean_pre (width slots : Nat) (hPos : 1 ≤ width)
+    (hEvenW : width % 2 = 0) (s : Fin (slots + 1))
+    (rest : {j : Fin (slots + 1) // j ≠ s} → Fin (2 ^ width))
+    (hClean : ∀ j, rest j ≠ parityCode width false ∧ rest j ≠ parityCode width true)
+    (x : Fin (2 ^ width)) : ∀ (k : Nat), k ≤ s.val →
+    memoryAt (campaign (codeDoorSlotSpec width hPos).worldClass width slots
+        ((SlotCodeSpec.slotSplitEquiv (2 ^ width) slots s).symm (x, rest))) parityLearner
+      (campaignStart (codeDoorSlotSpec width hPos).worldClass width slots
+        ((SlotCodeSpec.slotSplitEquiv (2 ^ width) slots s).symm (x, rest))) (k * (width + 1)) =
+      decide (k % 2 = 1)
+  | 0, _ => by rw [Nat.zero_mul]; rfl
+  | k + 1, hk => by
+    have hkLt : k < slots + 1 := lt_of_lt_of_le (Nat.lt_of_succ_le hk) (Nat.le_of_lt s.isLt)
+    rw [parityLearner_step_visit width hPos hEvenW slots _ k,
+      parityLearner_clean_pre width slots hPos hEvenW s rest hClean x k (Nat.le_of_succ_le hk)]
+    have hSlotNe :
+        (⟨k % (slots + 1), Nat.mod_lt _ (Nat.succ_pos slots)⟩ : Fin (slots + 1)) ≠ s := by
+      intro hEq
+      have hv := congrArg Fin.val hEq
+      dsimp only at hv
+      rw [Nat.mod_eq_of_lt hkLt] at hv
+      exact absurd hv (Nat.ne_of_lt (Nat.lt_of_succ_le hk))
+    have hFVal : ((SlotCodeSpec.slotSplitEquiv (2 ^ width) slots s).symm (x, rest))
+        ⟨k % (slots + 1), Nat.mod_lt _ (Nat.succ_pos slots)⟩ =
+        rest ⟨⟨k % (slots + 1), Nat.mod_lt _ (Nat.succ_pos slots)⟩, hSlotNe⟩ := by
+      simp only [SlotCodeSpec.slotSplitEquiv, Equiv.coe_fn_symm_mk, dite_eq_right hSlotNe]
+    rw [hFVal]
+    have hMiss : parityCode width (decide (k % 2 = 1)) ≠
+        rest ⟨⟨k % (slots + 1), Nat.mod_lt _ (Nat.succ_pos slots)⟩, hSlotNe⟩ := by
+      have hC := hClean ⟨⟨k % (slots + 1), Nat.mod_lt _ (Nat.succ_pos slots)⟩, hSlotNe⟩
+      cases decide (k % 2 = 1)
+      · exact hC.1.symm
+      · exact hC.2.symm
+    rw [ite_eq_right hMiss]
+    by_cases hOdd : k % 2 = 1
+    · rw [decide_eq_true hOdd, decide_eq_false (mod2_succ_ne_one hOdd)]; rfl
+    · rw [decide_eq_false hOdd, decide_eq_true (mod2_succ_eq_one hOdd)]; rfl
+
+private theorem parityLearner_clean_mid (width slots : Nat) (hPos : 1 ≤ width)
+    (hEvenW : width % 2 = 0) (s : Fin (slots + 1))
+    (rest : {j : Fin (slots + 1) // j ≠ s} → Fin (2 ^ width))
+    (hClean : ∀ j, rest j ≠ parityCode width false ∧ rest j ≠ parityCode width true)
+    (x : Fin (2 ^ width)) : ∀ (r : Nat), r ≤ slots →
+    memoryAt (campaign (codeDoorSlotSpec width hPos).worldClass width slots
+        ((SlotCodeSpec.slotSplitEquiv (2 ^ width) slots s).symm (x, rest))) parityLearner
+      (campaignStart (codeDoorSlotSpec width hPos).worldClass width slots
+        ((SlotCodeSpec.slotSplitEquiv (2 ^ width) slots s).symm (x, rest)))
+      ((s.val + 1 + r) * (width + 1)) =
+      let m0 : Bool := decide (s.val % 2 = 1)
+      let mAfter := if parityCode width m0 = x then m0 else !m0
+      if r % 2 = 0 then mAfter else !mAfter
+  | 0, _ => by
+    simp only [Nat.add_zero, Nat.zero_mod, ↓reduceIte]
+    rw [parityLearner_step_visit width hPos hEvenW slots _ s.val,
+      parityLearner_clean_pre width slots hPos hEvenW s rest hClean x s.val le_rfl]
+    have hSlotEq : (⟨s.val % (slots + 1), Nat.mod_lt _ (Nat.succ_pos slots)⟩ :
+        Fin (slots + 1)) = s := Fin.ext (Nat.mod_eq_of_lt s.isLt)
+    rw [hSlotEq]
+    have hS : (SlotCodeSpec.slotSplitEquiv (2 ^ width) slots s).symm (x, rest) s = x := by
+      simp only [SlotCodeSpec.slotSplitEquiv, Equiv.coe_fn_symm_mk, dite_true]
+    rw [hS]
+  | r + 1, hr => by
+    have hrLt : r < slots := Nat.lt_of_succ_le hr
+    rw [(Nat.add_assoc (s.val + 1) r 1).symm,
+      parityLearner_step_visit width hPos hEvenW slots _ (s.val + 1 + r),
+      parityLearner_clean_mid width slots hPos hEvenW s rest hClean x r (Nat.le_of_succ_le hr)]
+    have hSlotNe : (⟨(s.val + 1 + r) % (slots + 1),
+        Nat.mod_lt _ (Nat.succ_pos slots)⟩ : Fin (slots + 1)) ≠ s := by
+      intro hEq
+      have hv := congrArg Fin.val hEq
+      dsimp only at hv
+      have hModEq : (s.val + (1 + r)) % (slots + 1) = s.val := by
+        rw [← Nat.add_assoc]; exact hv
+      by_cases hSum : s.val + (1 + r) < slots + 1
+      · rw [Nat.mod_eq_of_lt hSum] at hModEq
+        have h0 : 1 + r = 0 := Nat.add_left_cancel (hModEq.trans (Nat.add_zero s.val).symm)
+        exact Nat.succ_ne_zero r ((Nat.add_comm r 1).trans h0)
+      · have hGe : slots + 1 ≤ s.val + (1 + r) := Nat.le_of_not_lt hSum
+        have hLt2 : s.val + (1 + r) - (slots + 1) < slots + 1 :=
+          Nat.sub_lt_left_of_lt_add hGe
+            (Nat.add_lt_add s.isLt (Nat.add_comm r 1 ▸ Nat.succ_lt_succ hrLt))
+        have hWrap : (s.val + (1 + r)) % (slots + 1) = s.val + (1 + r) - (slots + 1) := by
+          rw [Nat.mod_eq_sub_mod hGe, Nat.mod_eq_of_lt hLt2]
+        rw [hWrap] at hModEq
+        have hEq2 : s.val + (1 + r) = s.val + (slots + 1) := Nat.eq_add_of_sub_eq hGe hModEq
+        exact Nat.ne_of_lt (Nat.add_comm r 1 ▸ Nat.succ_lt_succ hrLt) (Nat.add_left_cancel hEq2)
+    have hFVal : ((SlotCodeSpec.slotSplitEquiv (2 ^ width) slots s).symm (x, rest))
+        ⟨(s.val + 1 + r) % (slots + 1), Nat.mod_lt _ (Nat.succ_pos slots)⟩ =
+        rest ⟨⟨(s.val + 1 + r) % (slots + 1),
+          Nat.mod_lt _ (Nat.succ_pos slots)⟩, hSlotNe⟩ := by
+      simp only [SlotCodeSpec.slotSplitEquiv, Equiv.coe_fn_symm_mk, dite_eq_right hSlotNe]
+    rw [hFVal]
+    have hMiss : ∀ b : Bool, parityCode width b ≠
+        rest ⟨⟨(s.val + 1 + r) % (slots + 1),
+          Nat.mod_lt _ (Nat.succ_pos slots)⟩, hSlotNe⟩ := by
+      intro b
+      have hC := hClean ⟨⟨(s.val + 1 + r) % (slots + 1),
+        Nat.mod_lt _ (Nat.succ_pos slots)⟩, hSlotNe⟩
+      cases b
+      · exact hC.1.symm
+      · exact hC.2.symm
+    rw [ite_eq_right (hMiss _)]
+    by_cases hE : r % 2 = 0
+    · rw [ite_eq_left hE, ite_eq_right (mod2_succ_ne_zero hE)]
+    · rw [ite_eq_right hE, ite_eq_left (mod2_succ_eq_zero hE)]; exact Bool.not_not _
+
+private theorem parityLearner_perSlot_clean3 (width slots : Nat) (hPos : 1 ≤ width)
+    (hEvenW : width % 2 = 0) (hEvenS : slots % 2 = 0) (s : Fin (slots + 1))
+    (rest : {j : Fin (slots + 1) // j ≠ s} → Fin (2 ^ width))
+    (hClean : ∀ j, rest j ≠ parityCode width false ∧ rest j ≠ parityCode width true) :
+    let spec := codeDoorSlotSpec width hPos
+    (3 : ℚ) ≤ ∑ x : Fin (2 ^ width),
+      ((if spec.slotHit slots parityLearner
+          ((SlotCodeSpec.slotSplitEquiv (2 ^ width) slots s).symm (x, rest)) 0 s
+            then (1 : ℚ) else 0) +
+        (if spec.slotHit slots parityLearner
+          ((SlotCodeSpec.slotSplitEquiv (2 ^ width) slots s).symm (x, rest)) 1 s
+            then (1 : ℚ) else 0)) := by
+  intro spec
+  let m0 : Bool := decide (s.val % 2 = 1)
+  have hCFNeT : parityCode width false ≠ parityCode width true :=
+    parityCode_false_ne_true width hPos
+  have hNeNot : parityCode width m0 ≠ parityCode width (!m0) := by
+    cases m0
+    · exact hCFNeT
+    · exact hCFNeT.symm
+  have hT0 : campaignTime width slots 0 s = s.val * (width + 1) := by
+    unfold campaignTime; rw [Nat.zero_mul, Nat.zero_add]
+  have hT1 : campaignTime width slots 1 s = (s.val + 1 + slots) * (width + 1) :=
+    congrArg (· * (width + 1)) (by
+      rw [Nat.one_mul, Nat.add_comm (slots + 1)]
+      exact (congrArg (s.val + ·) (Nat.add_comm slots 1)).trans (Nat.add_assoc s.val 1 slots).symm)
+  have hTerm : ∀ x : Fin (2 ^ width),
+      ((if spec.slotHit slots parityLearner
+          ((SlotCodeSpec.slotSplitEquiv (2 ^ width) slots s).symm (x, rest)) 0 s
+            then (1 : ℚ) else 0) +
+        (if spec.slotHit slots parityLearner
+          ((SlotCodeSpec.slotSplitEquiv (2 ^ width) slots s).symm (x, rest)) 1 s
+            then (1 : ℚ) else 0)) =
+        (if decide (parityCode width m0 = x) then (1 : ℚ) else 0) +
+        ((if decide (parityCode width m0 = x) then (1 : ℚ) else 0) +
+          (if decide (parityCode width (!m0) = x) then (1 : ℚ) else 0)) := by
+    intro x
+    unfold SlotCodeSpec.slotHit
+    rw [parityLearner_slotCode width slots hPos _ 0 s,
+      parityLearner_slotCode width slots hPos _ 1 s,
+      hT0, hT1,
+      parityLearner_clean_pre width slots hPos hEvenW s rest hClean x s.val le_rfl,
+      parityLearner_clean_mid width slots hPos hEvenW s rest hClean x slots le_rfl]
+    dsimp only
+    rw [ite_eq_left hEvenS]
+    have hS : (SlotCodeSpec.slotSplitEquiv (2 ^ width) slots s).symm (x, rest) s = x := by
+      simp only [SlotCodeSpec.slotSplitEquiv, Equiv.coe_fn_symm_mk, dite_true]
+    rw [hS]
+    by_cases h0 : parityCode width m0 = x
+    · rw [ite_eq_left h0, decide_eq_true h0]
+      have hN1 : parityCode width (!m0) ≠ x := fun h1 => hNeNot (h0.trans h1.symm)
+      rw [decide_eq_false hN1]
+      simp only [↓reduceIte, Bool.false_eq_true, add_zero]
+    · rw [ite_eq_right h0, decide_eq_false h0]
+      simp only [Bool.false_eq_true, ↓reduceIte, zero_add]; rfl
+  rw [Finset.sum_congr rfl fun x _ => hTerm x, Finset.sum_add_distrib, Finset.sum_add_distrib,
+    SlotCodeSpec.sum_fin_indicator_eq_one (parityCode width m0),
+    SlotCodeSpec.sum_fin_indicator_eq_one (parityCode width (!m0))]
+  exact le_of_eq (by
+    change ((3 : Int) : ℚ) = (1 : Int) + ((1 : Int) + (1 : Int))
+    rw [← Int.cast_add, ← Int.cast_add]; rfl)
+
+private theorem parityLearner_perSlot_sum (width slots : Nat) (hPos : 1 ≤ width)
+    (hEvenW : width % 2 = 0) (hEvenS : slots % 2 = 0) (s : Fin (slots + 1)) :
+    let spec := codeDoorSlotSpec width hPos
+    (((2 ^ width : Nat) : ℚ) ^ slots) + 2 * ((((2 ^ width - 2 : Nat) : ℚ)) ^ slots) ≤
+      ∑ f : Fin (slots + 1) → Fin (2 ^ width),
+        ((if spec.slotHit slots parityLearner f 0 s then (1 : ℚ) else 0) +
+          (if spec.slotHit slots parityLearner f 1 s then (1 : ℚ) else 0)) := by
+  intro spec
+  let N := 2 ^ width
+  have hCFNeT : parityCode width false ≠ parityCode width true :=
+    parityCode_false_ne_true width hPos
+  rw [Fintype.sum_equiv (SlotCodeSpec.slotSplitEquiv N slots s) _ (fun p =>
+    (if spec.slotHit slots parityLearner
+        ((SlotCodeSpec.slotSplitEquiv N slots s).symm p) 0 s then (1 : ℚ) else 0) +
+      (if spec.slotHit slots parityLearner
+        ((SlotCodeSpec.slotSplitEquiv N slots s).symm p) 1 s then (1 : ℚ) else 0))
+    (fun f => by simp only [Equiv.symm_apply_apply]), Fintype.sum_prod_type_right]
+  let Clean (rest : {j : Fin (slots + 1) // j ≠ s} → Fin N) : Prop :=
+    ∀ j, rest j ≠ parityCode width false ∧ rest j ≠ parityCode width true
+  classical
+  let cleanSet : Finset ({j : Fin (slots + 1) // j ≠ s} → Fin N) :=
+    Finset.univ.filter fun rest => Clean rest
+  have hCleanCard : cleanSet.card = (N - 2) ^ slots := by
+    let goodFin : Finset (Fin N) :=
+      (Finset.univ.erase (parityCode width false)).erase (parityCode width true)
+    have hGoodCard : goodFin.card = N - 2 := by
+      have hMemT : parityCode width true ∈ Finset.univ.erase (parityCode width false) :=
+        Finset.mem_erase.mpr ⟨hCFNeT.symm, Finset.mem_univ _⟩
+      rw [Finset.card_erase_of_mem hMemT, Finset.card_erase_of_mem (Finset.mem_univ _),
+        Finset.card_univ, Fintype.card_fin, Nat.sub_sub]
+    have hEqPi : cleanSet =
+        Fintype.piFinset (fun _ : {j : Fin (slots + 1) // j ≠ s} => goodFin) := by
+      ext rest
+      simp only [cleanSet, Finset.mem_filter, Finset.mem_univ, true_and, Fintype.mem_piFinset,
+        goodFin, Finset.mem_erase, and_true, Clean]
+      exact ⟨fun h j => ⟨(h j).2, (h j).1⟩, fun h j => ⟨(h j).2, (h j).1⟩⟩
+    rw [hEqPi, Fintype.card_piFinset, Finset.prod_const, Finset.card_univ, hGoodCard,
+      Fintype.card_subtype_compl, Fintype.card_fin]
+    have hOne : Fintype.card {j : Fin (slots + 1) // j = s} = 1 := Fintype.card_unique
+    rw [hOne, Nat.add_sub_cancel]
+  have hCardAll : Fintype.card ({j : Fin (slots + 1) // j ≠ s} → Fin N) = N ^ slots := by
+    rw [Fintype.card_fun, Fintype.card_fin, Fintype.card_subtype_compl, Fintype.card_fin]
+    have hOne : Fintype.card {j : Fin (slots + 1) // j = s} = 1 := Fintype.card_unique
+    rw [hOne, Nat.add_sub_cancel]
+  have hPoint : ∀ rest : {j : Fin (slots + 1) // j ≠ s} → Fin N,
+      (1 : ℚ) + (if rest ∈ cleanSet then (2 : ℚ) else 0) ≤
+        ∑ x : Fin N,
+          ((if spec.slotHit slots parityLearner
+              ((SlotCodeSpec.slotSplitEquiv N slots s).symm (x, rest)) 0 s then (1 : ℚ) else 0) +
+            (if spec.slotHit slots parityLearner
+              ((SlotCodeSpec.slotSplitEquiv N slots s).symm (x, rest)) 1 s
+                then (1 : ℚ) else 0)) := by
+    intro rest
+    by_cases hc : rest ∈ cleanSet
+    · rw [ite_eq_left hc]
+      have hC : Clean rest := (Finset.mem_filter.mp hc).2
+      exact (show (1 : ℚ) + 2 = 3 by
+          change ((1 : Int) : ℚ) + (2 : Int) = (3 : Int); rw [← Int.cast_add]; rfl).trans_le
+        (parityLearner_perSlot_clean3 width slots hPos hEvenW hEvenS s rest hC)
+    · rw [ite_eq_right hc, add_zero]
+      exact parityLearner_perSlot_ge1 width slots hPos s rest
+  have hSumGe := Finset.sum_le_sum fun rest (_ : rest ∈ Finset.univ) => hPoint rest
+  rw [Finset.sum_add_distrib, Finset.sum_const, Finset.card_univ, hCardAll, nsmul_eq_mul,
+    mul_one, Finset.sum_ite_mem, Finset.univ_inter, Finset.sum_const, hCleanCard, nsmul_eq_mul,
+    mul_comm, Nat.cast_pow N slots, Nat.cast_pow (N - 2) slots] at hSumGe
+  exact hSumGe
 
 theorem parityLearner_classStreamSum_from_slot1_gt (width slots : Nat)
     (hPos : 1 ≤ width) (hEvenW : width % 2 = 0)
@@ -191,301 +547,58 @@ theorem parityLearner_classStreamSum_from_slot1_gt (width slots : Nat)
   intro spec
   let N := 2 ^ width
   have hNGe2 : 2 ≤ N := spec.nGeTwo
-  have hCFNeT : parityCode width false ≠ parityCode width true :=
-    parityCode_false_ne_true width hPos
-  have hSlotCode : ∀ (f : Fin (slots + 1) → Fin N) (c : Nat) (s : Fin (slots + 1)),
-      spec.slotCode slots parityLearner f c s =
-        parityCode width (memoryAt (campaign spec.worldClass width slots f) parityLearner
-          (campaignStart spec.worldClass width slots f) (campaignTime width slots c s)) := by
-    intro f c s
-    rw [spec.slotCode_eq_ref]
-    unfold stateAt
-    change (codeDoorSlotSpec width hPos).codeOf
-      (loop (codeDoorSlotSpec width hPos).refWorld (parityLearner.resume _) (0, 0) width).1 = _
-    rw [parityLearner_ref_loop width hPos _ width]
-    apply Fin.ext
-    exact Nat.mod_eq_of_lt (parityAcc_lt _ width)
-  have hPerSlot : ∀ s : Fin (slots + 1),
-      ((N : ℚ) ^ slots) + 2 * (((N - 2 : Nat) : ℚ) ^ slots) ≤
-        ∑ f : Fin (slots + 1) → Fin N,
-          ((if spec.slotHit slots parityLearner f 0 s then (1 : ℚ) else 0) +
-            (if spec.slotHit slots parityLearner f 1 s then (1 : ℚ) else 0)) := by
-    intro s
-    rw [Fintype.sum_equiv (SlotCodeSpec.slotSplitEquiv N slots s) _ (fun p =>
-      (if spec.slotHit slots parityLearner
-          ((SlotCodeSpec.slotSplitEquiv N slots s).symm p) 0 s then (1 : ℚ) else 0) +
-        (if spec.slotHit slots parityLearner
-          ((SlotCodeSpec.slotSplitEquiv N slots s).symm p) 1 s then (1 : ℚ) else 0))
-      (fun f => by simp), Fintype.sum_prod_type_right]
-    let Clean (rest : {j : Fin (slots + 1) // j ≠ s} → Fin N) : Prop :=
-      ∀ j, rest j ≠ parityCode width false ∧ rest j ≠ parityCode width true
-    classical
-    have hGe1 : ∀ rest : {j : Fin (slots + 1) // j ≠ s} → Fin N,
-        (1 : ℚ) ≤ ∑ x : Fin N,
-          ((if spec.slotHit slots parityLearner
-              ((SlotCodeSpec.slotSplitEquiv N slots s).symm (x, rest)) 0 s
-                then (1 : ℚ) else 0) +
-            (if spec.slotHit slots parityLearner
-              ((SlotCodeSpec.slotSplitEquiv N slots s).symm (x, rest)) 1 s
-                then (1 : ℚ) else 0)) := by
-      intro rest
-      let fRef := (SlotCodeSpec.slotSplitEquiv N slots s).symm (parityCode width false, rest)
-      let c0 := spec.slotCode slots parityLearner fRef 0 s
-      have hSame0 : ∀ x : Fin N,
-          spec.slotCode slots parityLearner
-            ((SlotCodeSpec.slotSplitEquiv N slots s).symm (x, rest)) 0 s = c0 := fun x =>
-        spec.slotCode_eq_of_mem_eq slots parityLearner _ fRef 0 s
-          (spec.memoryAt_cycle0_slot_eq_of_prefix slots parityLearner _ fRef s fun j hj => by
-            have hNe : j ≠ s := fun he => by rw [he] at hj; exact Nat.lt_irrefl _ hj
-            simp [SlotCodeSpec.slotSplitEquiv, fRef, hNe])
-      have hTerm : ∀ x : Fin N,
-          (if decide (c0 = x) then (1 : ℚ) else 0) ≤
-            (if spec.slotHit slots parityLearner
-                ((SlotCodeSpec.slotSplitEquiv N slots s).symm (x, rest)) 0 s then (1 : ℚ) else 0) +
-              (if spec.slotHit slots parityLearner
-                ((SlotCodeSpec.slotSplitEquiv N slots s).symm (x, rest)) 1 s
-                  then (1 : ℚ) else 0) := by
-        intro x
-        unfold SlotCodeSpec.slotHit
-        rw [hSame0 x]
-        have hS : (SlotCodeSpec.slotSplitEquiv N slots s).symm (x, rest) s = x := by
-          simp [SlotCodeSpec.slotSplitEquiv]
-        rw [hS]
-        have hNN : (0 : ℚ) ≤ if decide (spec.slotCode slots parityLearner
-            ((SlotCodeSpec.slotSplitEquiv N slots s).symm (x, rest)) 1 s = x)
-            then (1 : ℚ) else 0 := by split_ifs <;> norm_num
-        linarith
-      calc (1 : ℚ)
-          = ∑ x : Fin N, if decide (c0 = x) then (1 : ℚ) else 0 :=
-            (SlotCodeSpec.sum_fin_indicator_eq_one c0).symm
-        _ ≤ _ := Finset.sum_le_sum fun x _ => hTerm x
-    have hClean3 : ∀ rest : {j : Fin (slots + 1) // j ≠ s} → Fin N, Clean rest →
-        (3 : ℚ) ≤ ∑ x : Fin N,
-          ((if spec.slotHit slots parityLearner
-              ((SlotCodeSpec.slotSplitEquiv N slots s).symm (x, rest)) 0 s
-                then (1 : ℚ) else 0) +
-            (if spec.slotHit slots parityLearner
-              ((SlotCodeSpec.slotSplitEquiv N slots s).symm (x, rest)) 1 s
-                then (1 : ℚ) else 0)) := by
-      intro rest hClean
-      let m0 : Bool := decide (s.val % 2 = 1)
-      have hPre : ∀ (x : Fin N) (k : Nat), k ≤ s.val →
-          memoryAt (campaign spec.worldClass width slots
-              ((SlotCodeSpec.slotSplitEquiv N slots s).symm (x, rest))) parityLearner
-            (campaignStart spec.worldClass width slots
-              ((SlotCodeSpec.slotSplitEquiv N slots s).symm (x, rest))) (k * (width + 1)) =
-            decide (k % 2 = 1) := by
-        intro x k
-        induction k with
-        | zero => intro _; simp [memoryAt, loop, parityLearner]
-        | succ k ih =>
-          intro hk
-          have hkLt : k < slots + 1 := lt_of_lt_of_le (Nat.lt_of_succ_le hk) (Nat.le_of_lt s.isLt)
-          rw [parityLearner_step_visit width hPos hEvenW slots _ k, ih (Nat.le_of_succ_le hk)]
-          have hSlotNe : (⟨k % (slots + 1), Nat.mod_lt _ (Nat.succ_pos slots)⟩ : Fin (slots + 1)) ≠
-              s := by
-            intro hEq
-            have hv := congrArg Fin.val hEq
-            dsimp only at hv
-            rw [Nat.mod_eq_of_lt hkLt] at hv
-            omega
-          have hFVal : ((SlotCodeSpec.slotSplitEquiv N slots s).symm (x, rest))
-              ⟨k % (slots + 1), Nat.mod_lt _ (Nat.succ_pos slots)⟩ =
-              rest ⟨⟨k % (slots + 1), Nat.mod_lt _ (Nat.succ_pos slots)⟩, hSlotNe⟩ := by
-            simp [SlotCodeSpec.slotSplitEquiv, hSlotNe]
-          rw [hFVal]
-          have hMiss : parityCode width (decide (k % 2 = 1)) ≠
-              rest ⟨⟨k % (slots + 1), Nat.mod_lt _ (Nat.succ_pos slots)⟩, hSlotNe⟩ := by
-            have hC := hClean ⟨⟨k % (slots + 1), Nat.mod_lt _ (Nat.succ_pos slots)⟩, hSlotNe⟩
-            cases decide (k % 2 = 1)
-            · exact hC.1.symm
-            · exact hC.2.symm
-          rw [ite_eq_right hMiss]
-          by_cases hOdd : k % 2 = 1
-          · have hE : (k + 1) % 2 ≠ 1 := by omega
-            simp [hOdd, hE]
-          · have hO : (k + 1) % 2 = 1 := by omega
-            simp [hOdd, hO]
-      have hMid : ∀ (x : Fin N) (r : Nat), r ≤ slots →
-          memoryAt (campaign spec.worldClass width slots
-              ((SlotCodeSpec.slotSplitEquiv N slots s).symm (x, rest))) parityLearner
-            (campaignStart spec.worldClass width slots
-              ((SlotCodeSpec.slotSplitEquiv N slots s).symm (x, rest)))
-            ((s.val + 1 + r) * (width + 1)) =
-            let mAfter := if parityCode width m0 = x then m0 else !m0
-            if r % 2 = 0 then mAfter else !mAfter := by
-        intro x r
-        induction r with
-        | zero =>
-          intro _
-          simp only [Nat.add_zero, Nat.zero_mod, ↓reduceIte]
-          rw [parityLearner_step_visit width hPos hEvenW slots _ s.val, hPre x s.val le_rfl]
-          have hSlotEq : (⟨s.val % (slots + 1), Nat.mod_lt _ (Nat.succ_pos slots)⟩ :
-              Fin (slots + 1)) = s := Fin.ext (Nat.mod_eq_of_lt s.isLt)
-          rw [hSlotEq]
-          have hS : (SlotCodeSpec.slotSplitEquiv N slots s).symm (x, rest) s = x := by
-            simp [SlotCodeSpec.slotSplitEquiv]
-          rw [hS]
-        | succ r ih =>
-          intro hr
-          have hrLt : r < slots := Nat.lt_of_succ_le hr
-          rw [show s.val + 1 + (r + 1) = (s.val + 1 + r) + 1 by omega,
-            parityLearner_step_visit width hPos hEvenW slots _ (s.val + 1 + r),
-            ih (Nat.le_of_succ_le hr)]
-          have hSlotNe : (⟨(s.val + 1 + r) % (slots + 1),
-              Nat.mod_lt _ (Nat.succ_pos slots)⟩ : Fin (slots + 1)) ≠ s := by
-            intro hEq
-            have hv := congrArg Fin.val hEq
-            dsimp only at hv
-            have hModEq : (s.val + (1 + r)) % (slots + 1) = s.val % (slots + 1) := by
-              rw [Nat.mod_eq_of_lt s.isLt]; simpa [Nat.add_assoc] using hv
-            have hSub : (1 + r) % (slots + 1) = 0 := by
-              have h1 : s.val + (1 + r) < s.val + (slots + 1) := by omega
-              have hLt2 : 1 + r < slots + 1 := by omega
-              by_cases hSum : s.val + (1 + r) < slots + 1
-              · rw [Nat.mod_eq_of_lt hSum, Nat.mod_eq_of_lt s.isLt] at hModEq; omega
-              · have hWrap : (s.val + (1 + r)) % (slots + 1) =
-                    s.val + (1 + r) - (slots + 1) := by
-                  rw [Nat.mod_eq_sub_mod (by omega), Nat.mod_eq_of_lt (by omega)]
-                rw [hWrap, Nat.mod_eq_of_lt s.isLt] at hModEq; omega
-            rw [Nat.mod_eq_of_lt (by omega)] at hSub
-            omega
-          have hFVal : ((SlotCodeSpec.slotSplitEquiv N slots s).symm (x, rest))
-              ⟨(s.val + 1 + r) % (slots + 1), Nat.mod_lt _ (Nat.succ_pos slots)⟩ =
-              rest ⟨⟨(s.val + 1 + r) % (slots + 1),
-                Nat.mod_lt _ (Nat.succ_pos slots)⟩, hSlotNe⟩ := by
-            simp [SlotCodeSpec.slotSplitEquiv, hSlotNe]
-          rw [hFVal]
-          have hMiss : ∀ b : Bool, parityCode width b ≠
-              rest ⟨⟨(s.val + 1 + r) % (slots + 1),
-                Nat.mod_lt _ (Nat.succ_pos slots)⟩, hSlotNe⟩ := by
-            intro b
-            have hC := hClean ⟨⟨(s.val + 1 + r) % (slots + 1),
-              Nat.mod_lt _ (Nat.succ_pos slots)⟩, hSlotNe⟩
-            cases b
-            · exact hC.1.symm
-            · exact hC.2.symm
-          rw [ite_eq_right (hMiss _)]
-          by_cases hE : r % 2 = 0
-          · have hO : ¬ (r + 1) % 2 = 0 := by omega
-            simp [hE, hO]
-          · have hE1 : (r + 1) % 2 = 0 := by omega
-            simp [hE, hE1]
-      have hTerm : ∀ x : Fin N,
-          ((if spec.slotHit slots parityLearner
-              ((SlotCodeSpec.slotSplitEquiv N slots s).symm (x, rest)) 0 s then (1 : ℚ) else 0) +
-            (if spec.slotHit slots parityLearner
-              ((SlotCodeSpec.slotSplitEquiv N slots s).symm (x, rest)) 1 s then (1 : ℚ) else 0)) =
-            (if decide (parityCode width m0 = x) then (1 : ℚ) else 0) +
-            ((if decide (parityCode width m0 = x) then (1 : ℚ) else 0) +
-              (if decide (parityCode width (!m0) = x) then (1 : ℚ) else 0)) := by
-        intro x
-        unfold SlotCodeSpec.slotHit
-        rw [hSlotCode _ 0 s, hSlotCode _ 1 s]
-        have hT0 : campaignTime width slots 0 s = s.val * (width + 1) := by
-          unfold campaignTime; simp
-        have hT1 : campaignTime width slots 1 s = (s.val + 1 + slots) * (width + 1) := by
-          unfold campaignTime; ring
-        rw [hT0, hT1, hPre x s.val le_rfl, hMid x slots le_rfl, ite_eq_left hEvenS]
-        have hS : (SlotCodeSpec.slotSplitEquiv N slots s).symm (x, rest) s = x := by
-          simp [SlotCodeSpec.slotSplitEquiv]
-        rw [hS]
-        have hNeNot : parityCode width m0 ≠ parityCode width (!m0) := by
-          cases m0
-          · exact hCFNeT
-          · exact hCFNeT.symm
-        by_cases h0 : parityCode width m0 = x
-        · rw [ite_eq_left h0, decide_eq_true h0]
-          have hN1 : parityCode width (!m0) ≠ x := fun h1 => hNeNot (h0.trans h1.symm)
-          rw [decide_eq_false hN1]
-          simp
-        · rw [ite_eq_right h0, decide_eq_false h0]
-          simp
-      rw [Finset.sum_congr rfl fun x _ => hTerm x, Finset.sum_add_distrib, Finset.sum_add_distrib,
-        SlotCodeSpec.sum_fin_indicator_eq_one (parityCode width m0),
-        SlotCodeSpec.sum_fin_indicator_eq_one (parityCode width (!m0))]
-      norm_num
-    let cleanSet : Finset ({j : Fin (slots + 1) // j ≠ s} → Fin N) :=
-      Finset.univ.filter fun rest => Clean rest
-    have hCleanCard : cleanSet.card = (N - 2) ^ slots := by
-      let goodFin : Finset (Fin N) :=
-        (Finset.univ.erase (parityCode width false)).erase (parityCode width true)
-      have hGoodCard : goodFin.card = N - 2 := by
-        have hMemT : parityCode width true ∈ Finset.univ.erase (parityCode width false) :=
-          Finset.mem_erase.mpr ⟨hCFNeT.symm, Finset.mem_univ _⟩
-        rw [Finset.card_erase_of_mem hMemT, Finset.card_erase_of_mem (Finset.mem_univ _),
-          Finset.card_univ, Fintype.card_fin]
-        omega
-      have hEqPi : cleanSet =
-          Fintype.piFinset (fun _ : {j : Fin (slots + 1) // j ≠ s} => goodFin) := by
-        ext rest
-        simp only [cleanSet, Finset.mem_filter, Finset.mem_univ, true_and, Fintype.mem_piFinset,
-          goodFin, Finset.mem_erase, and_true, Clean]
-        constructor
-        · intro h j; exact ⟨(h j).2, (h j).1⟩
-        · intro h j; exact ⟨(h j).2, (h j).1⟩
-      rw [hEqPi, Fintype.card_piFinset, Finset.prod_const, Finset.card_univ, hGoodCard,
-        Fintype.card_subtype_compl, Fintype.card_fin]
-      have hOne : Fintype.card {j : Fin (slots + 1) // j = s} = 1 := Fintype.card_unique
-      rw [hOne]; simp
-    have hCardAll : Fintype.card ({j : Fin (slots + 1) // j ≠ s} → Fin N) = N ^ slots := by
-      rw [Fintype.card_fun, Fintype.card_fin, Fintype.card_subtype_compl, Fintype.card_fin]
-      have hOne : Fintype.card {j : Fin (slots + 1) // j = s} = 1 := Fintype.card_unique
-      rw [hOne]; simp
-    have hPoint : ∀ rest : {j : Fin (slots + 1) // j ≠ s} → Fin N,
-        (1 : ℚ) + (if rest ∈ cleanSet then (2 : ℚ) else 0) ≤
-          ∑ x : Fin N,
-            ((if spec.slotHit slots parityLearner
-                ((SlotCodeSpec.slotSplitEquiv N slots s).symm (x, rest)) 0 s then (1 : ℚ) else 0) +
-              (if spec.slotHit slots parityLearner
-                ((SlotCodeSpec.slotSplitEquiv N slots s).symm (x, rest)) 1 s
-                  then (1 : ℚ) else 0)) := by
-      intro rest
-      by_cases hc : rest ∈ cleanSet
-      · rw [ite_eq_left hc]
-        have hC : Clean rest := (Finset.mem_filter.mp hc).2
-        linarith [hClean3 rest hC]
-      · rw [ite_eq_right hc, add_zero]
-        exact hGe1 rest
-    have hSumGe := Finset.sum_le_sum fun rest (_ : rest ∈ Finset.univ) => hPoint rest
-    rw [Finset.sum_add_distrib, Finset.sum_const, Finset.card_univ, hCardAll, nsmul_eq_mul,
-      mul_one, Finset.sum_ite_mem, Finset.univ_inter, Finset.sum_const, hCleanCard, nsmul_eq_mul,
-      mul_comm] at hSumGe
-    exact_mod_cast hSumGe
   rw [spec.classStreamSum_all_from_slot1_eq slots parityLearner, spec.classStreamSum_all_eq_sum]
   have hTotal : ((slots + 1 : Nat) : ℚ) * (((N : ℚ) ^ slots) + 2 * (((N - 2 : Nat) : ℚ) ^ slots)) ≤
       ∑ s : Fin (slots + 1), ∑ f : Fin (slots + 1) → Fin N,
         ((if spec.slotHit slots parityLearner f 0 s then (1 : ℚ) else 0) +
           (if spec.slotHit slots parityLearner f 1 s then (1 : ℚ) else 0)) := by
-    have hS := Finset.sum_le_sum fun s (_ : s ∈ Finset.univ) => hPerSlot s
+    have hS := Finset.sum_le_sum fun s (_ : s ∈ Finset.univ) =>
+      parityLearner_perSlot_sum width slots hPos hEvenW hEvenS s
     rw [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul] at hS
     exact hS
   have hBern := nat_bernoulli_sub_two N hNGe2 slots
-  have hNPos : (0 : ℚ) < (N : ℚ) := by exact_mod_cast (by omega : 0 < N)
+  have hNPos : (0 : ℚ) < (N : ℚ) :=
+    Nat.cast_pos.mpr (Nat.lt_of_lt_of_le (by decide : 0 < 2) hNGe2)
   have hPowPos : (0 : ℚ) < (N : ℚ) ^ slots := pow_pos hNPos slots
   have hWideQ : (4 : ℚ) * ((slots : ℚ) + 1) < (N : ℚ) := by
-    have h1 : 4 * (slots + 1) < N := hWide
-    exact_mod_cast h1
-  have hSlotsPosQ : (1 : ℚ) ≤ (slots : ℚ) := by exact_mod_cast hSlotsPos
-  have hStrictN : (N : ℚ) * (((slots : ℚ) + 2) * (N : ℚ) ^ slots) <
+    have h1 : ((4 * (slots + 1) : Nat) : ℚ) < (N : ℚ) := Nat.cast_lt.mpr hWide
+    rwa [Nat.cast_mul, Nat.cast_add, Nat.cast_one, Nat.cast_ofNat] at h1
+  have hSlotsPosQ : (0 : ℚ) < (slots : ℚ) := Nat.cast_pos.mpr hSlotsPos
+  have hGap : (N : ℚ) * ((slots : ℚ) + 2) <
+      2 * ((slots : ℚ) + 1) * ((N : ℚ) - 2 * (slots : ℚ)) :=
+    sub_pos.mp (gap_poly_diff (N : ℚ) (slots : ℚ) ▸ mul_pos hSlotsPosQ (sub_pos.mpr hWideQ))
+  have hGapPow : (N : ℚ) * (((slots : ℚ) + 2) * (N : ℚ) ^ slots) <
+      2 * ((slots : ℚ) + 1) * (((N : ℚ) - 2 * (slots : ℚ)) * (N : ℚ) ^ slots) := by
+    have hM := mul_lt_mul_of_pos_right hGap hPowPos
+    rwa [mul_assoc, mul_assoc] at hM
+  have hS1NN : (0 : ℚ) ≤ 2 * ((slots : ℚ) + 1) :=
+    mul_nonneg (by decide) (add_nonneg (Nat.cast_nonneg slots) (by decide))
+  have hBernMul : 2 * ((slots : ℚ) + 1) * (((N : ℚ) - 2 * (slots : ℚ)) * (N : ℚ) ^ slots) ≤
       (N : ℚ) * (2 * ((slots : ℚ) + 1) * (((N - 2 : Nat) : ℚ) ^ slots)) := by
-    have h1 : 2 * ((slots : ℚ) + 1) * (((N : ℚ) - 2 * (slots : ℚ)) * (N : ℚ) ^ slots) ≤
-        (N : ℚ) * (2 * ((slots : ℚ) + 1) * (((N - 2 : Nat) : ℚ) ^ slots)) := by
-      have hMul := mul_le_mul_of_nonneg_left hBern (by positivity : (0 : ℚ) ≤ 2 * ((slots : ℚ) + 1))
-      linarith
-    have hGap : (N : ℚ) * ((slots : ℚ) + 2) <
-        2 * ((slots : ℚ) + 1) * ((N : ℚ) - 2 * (slots : ℚ)) := by
-      have hQuad : 4 * (slots : ℚ) * ((slots : ℚ) + 1) < (slots : ℚ) * (N : ℚ) := by
-        nlinarith
-      nlinarith
-    have hGapPow := mul_lt_mul_of_pos_right hGap hPowPos
-    nlinarith
+    have hM := mul_le_mul_of_nonneg_left hBern hS1NN
+    rwa [mul_left_comm (2 * ((slots : ℚ) + 1)) (N : ℚ)] at hM
   have hStrict : ((slots : ℚ) + 2) * (N : ℚ) ^ slots <
       2 * ((slots : ℚ) + 1) * (((N - 2 : Nat) : ℚ) ^ slots) :=
-    lt_of_mul_lt_mul_left hStrictN (le_of_lt hNPos)
-  have hCastS : ((slots + 1 : Nat) : ℚ) = (slots : ℚ) + 1 := by exact_mod_cast rfl
+    lt_of_mul_lt_mul_left (lt_of_lt_of_le hGapPow hBernMul) (le_of_lt hNPos)
+  have hCastS : ((slots + 1 : Nat) : ℚ) = (slots : ℚ) + 1 := by
+    rw [Nat.cast_add, Nat.cast_one]
   rw [hCastS] at hTotal ⊢
-  linarith
+  have hLtStep : 2 * ((slots : ℚ) + 1) * (N : ℚ) ^ slots <
+      ((slots : ℚ) + 1) * ((N : ℚ) ^ slots + 2 * ((N - 2 : Nat) : ℚ) ^ slots) -
+        (N : ℚ) ^ slots := by
+    have hAdd := add_lt_add_of_le_of_lt (le_refl ((slots : ℚ) * (N : ℚ) ^ slots)) hStrict
+    have hL : 2 * ((slots : ℚ) + 1) * (N : ℚ) ^ slots =
+        (slots : ℚ) * (N : ℚ) ^ slots + ((slots : ℚ) + 2) * (N : ℚ) ^ slots := by
+      rw [← add_mul, two_mul, add_assoc (slots : ℚ) 1, add_left_comm (1 : ℚ) (slots : ℚ),
+        ← add_assoc (slots : ℚ) (slots : ℚ), add_assoc, one_add_one_eq_two]
+    have hR : ((slots : ℚ) + 1) * ((N : ℚ) ^ slots + 2 * ((N - 2 : Nat) : ℚ) ^ slots) -
+        (N : ℚ) ^ slots =
+        (slots : ℚ) * (N : ℚ) ^ slots +
+          2 * ((slots : ℚ) + 1) * ((N - 2 : Nat) : ℚ) ^ slots := by
+      rw [mul_add, add_mul, one_mul, add_assoc, add_comm ((N : ℚ) ^ slots), ← add_assoc,
+        add_sub_cancel_right, mul_left_comm ((slots : ℚ) + 1) 2, ← mul_assoc 2]
+    rw [hL, hR]; exact hAdd
+  exact lt_of_lt_of_le hLtStep (sub_le_sub_right hTotal _)
 
 def natToBits : Nat → List Bool
   | 0 => []
@@ -501,34 +614,33 @@ theorem natToBits_injective : ∀ n m : Nat, natToBits n = natToBits m → n = m
     | zero =>
       cases m with
       | zero => rfl
-      | succ m' => simp [natToBits] at hEq
+      | succ m' => rw [natToBits, natToBits] at hEq; cases hEq
     | succ n' =>
       cases m with
-      | zero => simp [natToBits] at hEq
+      | zero => rw [natToBits, natToBits] at hEq; cases hEq
       | succ m' =>
         simp only [natToBits, List.cons.injEq] at hEq
         have hDiv : (n' + 1) / 2 = (m' + 1) / 2 :=
-          ih ((n' + 1) / 2) (by omega) ((m' + 1) / 2) hEq.2
+          ih ((n' + 1) / 2) (Nat.div_lt_self (Nat.succ_pos n') (by decide)) ((m' + 1) / 2) hEq.2
         have hMod : (n' + 1) % 2 = (m' + 1) % 2 := by
           have hB := hEq.1
-          have hn := Nat.mod_two_eq_zero_or_one (n' + 1)
-          have hm := Nat.mod_two_eq_zero_or_one (m' + 1)
-          rcases hn with hn | hn <;> rcases hm with hm | hm <;> simp [hn, hm] at hB ⊢
-        omega
+          rcases Nat.mod_two_eq_zero_or_one (n' + 1) with hn | hn <;>
+            rcases Nat.mod_two_eq_zero_or_one (m' + 1) with hm | hm
+          · rw [hn, hm]
+          · rw [hn, hm] at hB; exact absurd hB (by decide)
+          · rw [hn, hm] at hB; exact absurd hB (by decide)
+          · rw [hn, hm]
+        exact div_mod_eq hDiv hMod
 
 theorem natToBits_len_le : ∀ k n : Nat, n < 2 ^ k → (natToBits n).length ≤ k
   | 0, n, hn => by
-    have h0 : n = 0 := by omega
-    rw [h0]; simp [natToBits]
+    rw [Nat.eq_zero_of_le_zero (Nat.le_of_lt_succ hn), natToBits]; exact Nat.zero_le _
   | k + 1, n, hn => by
     cases n with
-    | zero => simp [natToBits]
+    | zero => rw [natToBits]; exact Nat.zero_le _
     | succ n' =>
       simp only [natToBits, List.length_cons]
-      have hHalf : (n' + 1) / 2 < 2 ^ k := by
-        rw [Nat.pow_succ] at hn; omega
-      have ih := natToBits_len_le k ((n' + 1) / 2) hHalf
-      omega
+      exact Nat.succ_le_succ (natToBits_len_le k ((n' + 1) / 2) (div2_lt_of_lt_pow_succ hn))
 
 def prefixEncodeBits : List Bool → List Bool
   | [] => [false]
@@ -538,7 +650,8 @@ theorem prefixEncodeBits_len (xs : List Bool) :
     (prefixEncodeBits xs).length = 2 * xs.length + 1 := by
   induction xs with
   | nil => rfl
-  | cons _ rest ih => simp only [prefixEncodeBits, List.length_cons, ih]; omega
+  | cons _ rest ih =>
+    simp only [prefixEncodeBits, List.length_cons, ih, Nat.mul_add, Nat.mul_one, Nat.add_right_comm]
 
 theorem prefixEncodeBits_prefixFree :
     ∀ xs ys r₁ r₂ : List Bool,
@@ -547,8 +660,12 @@ theorem prefixEncodeBits_prefixFree :
     simp only [prefixEncodeBits, List.cons_append, List.nil_append, List.cons.injEq,
       true_and] at h
     exact ⟨rfl, h⟩
-  | [], _ :: _, _, _, h => by simp [prefixEncodeBits] at h
-  | _ :: _, [], _, _, h => by simp [prefixEncodeBits] at h
+  | [], _ :: _, _, _, h => by
+    simp only [prefixEncodeBits, List.cons_append, List.nil_append, List.cons.injEq] at h
+    exact absurd h.1 (by decide)
+  | _ :: _, [], _, _, h => by
+    simp only [prefixEncodeBits, List.cons_append, List.nil_append, List.cons.injEq] at h
+    exact absurd h.1 (by decide)
   | a :: xs, b :: ys, r₁, r₂, h => by
     simp only [prefixEncodeBits, List.cons_append, List.cons.injEq] at h
     obtain ⟨hTail, hRest⟩ := prefixEncodeBits_prefixFree xs ys r₁ r₂ h.2.2
@@ -566,8 +683,7 @@ theorem prefixEncodeNat_len_le {k n : Nat} (hn : n < 2 ^ k) :
     (prefixEncodeNat n).length ≤ 2 * k + 1 := by
   unfold prefixEncodeNat
   rw [prefixEncodeBits_len]
-  have h := natToBits_len_le k n hn
-  omega
+  exact Nat.add_le_add_right (Nat.mul_le_mul_left 2 (natToBits_len_le k n hn)) 1
 
 def u64ToBitsAux : Nat → Nat → List Bool
   | 0, _ => []
@@ -575,21 +691,28 @@ def u64ToBitsAux : Nat → Nat → List Bool
 
 theorem u64ToBitsAux_len : ∀ k n : Nat, (u64ToBitsAux k n).length = k
   | 0, _ => rfl
-  | k + 1, n => by simp [u64ToBitsAux, u64ToBitsAux_len k (n / 2)]
+  | k + 1, n => by
+    change (u64ToBitsAux k (n / 2)).length + 1 = k + 1
+    rw [u64ToBitsAux_len k (n / 2)]
 
 theorem u64ToBitsAux_injective :
     ∀ k n m : Nat, n < 2 ^ k → m < 2 ^ k → u64ToBitsAux k n = u64ToBitsAux k m → n = m
-  | 0, n, m, hn, hm, _ => by omega
+  | 0, n, m, hn, hm, _ =>
+    (Nat.eq_zero_of_le_zero (Nat.le_of_lt_succ hn)).trans
+      (Nat.eq_zero_of_le_zero (Nat.le_of_lt_succ hm)).symm
   | k + 1, n, m, hn, hm, hEq => by
     simp only [u64ToBitsAux, List.cons.injEq] at hEq
     have hDiv := u64ToBitsAux_injective k (n / 2) (m / 2)
-      (by rw [Nat.pow_succ] at hn; omega) (by rw [Nat.pow_succ] at hm; omega) hEq.2
+      (div2_lt_of_lt_pow_succ hn) (div2_lt_of_lt_pow_succ hm) hEq.2
     have hMod : n % 2 = m % 2 := by
       have hB := hEq.1
       rcases Nat.mod_two_eq_zero_or_one n with hn2 | hn2 <;>
-        rcases Nat.mod_two_eq_zero_or_one m with hm2 | hm2 <;>
-        simp [hn2, hm2] at hB ⊢
-    omega
+        rcases Nat.mod_two_eq_zero_or_one m with hm2 | hm2
+      · rw [hn2, hm2]
+      · rw [hn2, hm2] at hB; exact absurd hB (by decide)
+      · rw [hn2, hm2] at hB; exact absurd hB (by decide)
+      · rw [hn2, hm2]
+    exact div_mod_eq hDiv hMod
 
 def u64ToBits (x : UInt64) : List Bool :=
   u64ToBitsAux 64 x.toNat
@@ -618,24 +741,60 @@ def encodeCapacityCode : TenDoorCapacityCode → List Bool
   | .codeDoorLoose width _ slots =>
       [true, false, true] ++ prefixEncodeNat width ++ prefixEncodeNat slots
 
+private theorem prefixEncodeNat_injective {n m : Nat}
+    (h : prefixEncodeNat n = prefixEncodeNat m) : n = m :=
+  (prefixEncodeNat_prefixFree (r₁ := []) (r₂ := [])
+    (by rw [List.append_nil, List.append_nil]; exact h)).1
+
 theorem tenDoorCapacityCode_encode_injective : Function.Injective encodeCapacityCode := by
   intro c₁ c₂ h
-  cases c₁ <;> cases c₂ <;> simp only [encodeCapacityCode, List.cons_append, List.nil_append,
-    List.cons.injEq, Bool.false_eq_true, Bool.true_eq_false, false_and, and_false] at h
-  · rfl
-  · exact congrArg TenDoorCapacityCode.v2 (u64ToBits_injective h.2.2.2)
-  · have hEq := (prefixEncodeNat_prefixFree (r₁ := []) (r₂ := [])
-      (by simpa using h.2.2.2)).1
-    exact congrArg TenDoorCapacityCode.tenDoorTwoSlot hEq
-  · have hEq := (prefixEncodeNat_prefixFree (r₁ := []) (r₂ := [])
-      (by simpa using h.2.2.2)).1
-    exact congrArg TenDoorCapacityCode.tenDoorOneSlot hEq
-  · have hEq := (prefixEncodeNat_prefixFree (r₁ := []) (r₂ := [])
-      (by simpa using h.2.2.2)).1
-    exact congrArg TenDoorCapacityCode.tenDoorLoose hEq
-  · obtain ⟨hW, hRest⟩ := prefixEncodeNat_prefixFree h.2.2.2
-    have hS := (prefixEncodeNat_prefixFree (r₁ := []) (r₂ := []) (by simpa using hRest)).1
-    subst hW; subst hS; rfl
+  cases c₁ with
+  | parityLearner =>
+    cases c₂ with
+    | parityLearner => rfl
+    | v2 _ | tenDoorTwoSlot _ | tenDoorOneSlot _ | tenDoorLoose _ | codeDoorLoose _ _ _ =>
+      cases h
+  | v2 s₁ =>
+    cases c₂ with
+    | v2 s₂ =>
+      have hT : u64ToBits s₁ = u64ToBits s₂ := by
+        dsimp only [encodeCapacityCode] at h; exact List.append_cancel_left h
+      exact congrArg TenDoorCapacityCode.v2 (u64ToBits_injective hT)
+    | parityLearner | tenDoorTwoSlot _ | tenDoorOneSlot _ | tenDoorLoose _
+    | codeDoorLoose _ _ _ => cases h
+  | tenDoorTwoSlot s₁ =>
+    cases c₂ with
+    | tenDoorTwoSlot s₂ =>
+      have hT : prefixEncodeNat s₁ = prefixEncodeNat s₂ := by
+        dsimp only [encodeCapacityCode] at h; exact List.append_cancel_left h
+      exact congrArg TenDoorCapacityCode.tenDoorTwoSlot (prefixEncodeNat_injective hT)
+    | parityLearner | v2 _ | tenDoorOneSlot _ | tenDoorLoose _ | codeDoorLoose _ _ _ => cases h
+  | tenDoorOneSlot s₁ =>
+    cases c₂ with
+    | tenDoorOneSlot s₂ =>
+      have hT : prefixEncodeNat s₁ = prefixEncodeNat s₂ := by
+        dsimp only [encodeCapacityCode] at h; exact List.append_cancel_left h
+      exact congrArg TenDoorCapacityCode.tenDoorOneSlot (prefixEncodeNat_injective hT)
+    | parityLearner | v2 _ | tenDoorTwoSlot _ | tenDoorLoose _ | codeDoorLoose _ _ _ => cases h
+  | tenDoorLoose s₁ =>
+    cases c₂ with
+    | tenDoorLoose s₂ =>
+      have hT : prefixEncodeNat s₁ = prefixEncodeNat s₂ := by
+        dsimp only [encodeCapacityCode] at h; exact List.append_cancel_left h
+      exact congrArg TenDoorCapacityCode.tenDoorLoose (prefixEncodeNat_injective hT)
+    | parityLearner | v2 _ | tenDoorTwoSlot _ | tenDoorOneSlot _ | codeDoorLoose _ _ _ => cases h
+  | codeDoorLoose w₁ h₁ s₁ =>
+    cases c₂ with
+    | codeDoorLoose w₂ h₂ s₂ =>
+      have hT : prefixEncodeNat w₁ ++ prefixEncodeNat s₁ =
+          prefixEncodeNat w₂ ++ prefixEncodeNat s₂ := by
+        dsimp only [encodeCapacityCode] at h
+        rw [List.append_assoc, List.append_assoc] at h
+        exact List.append_cancel_left h
+      obtain ⟨hW, hRest⟩ := prefixEncodeNat_prefixFree hT
+      have hS := prefixEncodeNat_injective hRest
+      subst hW; subst hS; rfl
+    | parityLearner | v2 _ | tenDoorTwoSlot _ | tenDoorOneSlot _ | tenDoorLoose _ => cases h
 
 def tenDoorCapacityArch : ParameterizedClass tenDoorKernelInterface where
   Code := TenDoorCapacityCode
@@ -657,13 +816,21 @@ def tenDoorCapacityArch : ParameterizedClass tenDoorKernelInterface where
 
 theorem tenDoorCapacityArch_codeBits_pos (c : TenDoorCapacityCode) :
     3 ≤ tenDoorCapacityArch.codeBits c := by
-  cases c <;> simp [tenDoorCapacityArch, encodeCapacityCode]
+  cases c with
+  | parityLearner => exact Nat.le_refl 3
+  | v2 _ | tenDoorTwoSlot _ | tenDoorOneSlot _ | tenDoorLoose _ =>
+    dsimp only [tenDoorCapacityArch, encodeCapacityCode]
+    rw [List.length_append]; exact Nat.le_add_right 3 _
+  | codeDoorLoose _ _ _ =>
+    dsimp only [tenDoorCapacityArch, encodeCapacityCode]
+    rw [List.length_append, List.length_append, Nat.add_assoc]; exact Nat.le_add_right 3 _
 
 theorem tenDoorCapacityArch_stepWork_pos (c : TenDoorCapacityCode) :
     2 ≤ tenDoorCapacityArch.stepWork c := by
   cases c with
   | v2 _ => exact le_trans (by decide : 2 ≤ 4096) (v2StepWorkBound_ge tenDoorWireInterface)
-  | _ => simp [tenDoorCapacityArch]
+  | parityLearner | tenDoorTwoSlot _ | tenDoorOneSlot _ | tenDoorLoose _ | codeDoorLoose _ _ _ =>
+    dsimp only [tenDoorCapacityArch]; decide
 
 theorem v2TenDoorKernelAgent_withinBudget (seed : UInt64) :
     WithinResourceBudget tenDoorCapacityArch (v2ResourceBudget tenDoorWireInterface)
@@ -714,7 +881,7 @@ noncomputable def SlotCodeSpec.stationaryBigCampaign
       beyond := by
         rw [Finset.card_univ, Fintype.card_fin, Nat.one_pow, Nat.mul_one]
         calc 2 ^ (budget.mutableBits + margin)
-            < 2 ^ (slots + 1) := Nat.pow_lt_pow_right (by decide) (by omega)
+            < 2 ^ (slots + 1) := Nat.pow_lt_pow_right (by decide) (Nat.lt_succ_of_le hSlots)
           _ ≤ N ^ (slots + 1) := Nat.pow_le_pow_left spec.nGeTwo _
       feasible := fun c _ => spec.feasible c }
   gap :=
@@ -725,13 +892,17 @@ noncomputable def SlotCodeSpec.stationaryBigCampaign
         refine ⟨spec.looseAgent slots, ⟨hLooseMem, cL, hDecL, hCodeL, hWorkL⟩, ?_⟩
         intro B hBFit
         rw [spec.looseAgent_classStreamSum]
-        exact spec.memoryWithin_classStreamSum_lt slots budget.mutableBits (by omega)
+        exact spec.memoryWithin_classStreamSum_lt slots budget.mutableBits
+          (Nat.succ_le_succ (Nat.le_trans (Nat.le_add_right _ margin) hSlots))
           B hBFit.memoryWithin }
   neverFinished :=
     { beforeHorizon := by
         have h1 : 1 * (length + 1) < 2 * (slots + 1) * (length + 1) :=
-          Nat.mul_lt_mul_of_pos_right (by omega) (Nat.succ_pos length)
-        omega
+          Nat.mul_lt_mul_of_pos_right
+            (Nat.lt_of_lt_of_le (by decide : 1 < 2)
+              (Nat.le_mul_of_pos_right 2 (Nat.succ_pos slots)))
+            (Nat.succ_pos length)
+        rwa [Nat.one_mul] at h1
       continuing := by
         obtain ⟨c1, hDec1, hCode1, hWork1⟩ := hLearnerArch
         refine ⟨learner, ⟨hLearnerMem, c1, hDec1, hCode1, hWork1⟩, ?_⟩
@@ -743,28 +914,49 @@ noncomputable def SlotCodeSpec.stationaryBigCampaign
 theorem quad_le_two_pow : ∀ b : Nat, 10 ≤ b → 4 * (b + 3) * (b + 5) ≤ 2 ^ b := by
   intro b hb
   induction b with
-  | zero => omega
+  | zero => exact absurd hb (by decide)
   | succ b ih =>
-    by_cases h10 : b + 1 = 10
-    · rw [h10]; decide
-    · have hb10 : 10 ≤ b := by omega
+    rcases Nat.eq_or_lt_of_le hb with h10 | hgt
+    · rw [← h10]; decide
+    · have hb10 : 10 ≤ b := Nat.le_of_lt_succ hgt
       have hPrev := ih hb10
-      have hStep : 4 * (b + 4) * (b + 6) ≤ 2 * (4 * (b + 3) * (b + 5)) := by nlinarith
+      have hB6 : b + 6 ≤ 2 * (b + 3) := by
+        rw [Nat.mul_add, Nat.two_mul]
+        exact Nat.add_le_add_right (Nat.le_add_left b b) 6
+      have hStep : 4 * (b + 1 + 3) * (b + 1 + 5) ≤ 2 * (4 * (b + 3) * (b + 5)) := by
+        have h1 : 4 * (b + 1 + 3) * (b + 1 + 5) ≤ 4 * (b + 5) * (2 * (b + 3)) :=
+          Nat.mul_le_mul (Nat.mul_le_mul_left 4 (by rw [Nat.add_assoc]; exact Nat.le_succ (b + 4)))
+            (by rw [Nat.add_assoc]; exact hB6)
+        have hEq : 4 * (b + 5) * (2 * (b + 3)) = 2 * (4 * (b + 3) * (b + 5)) := by
+          rw [Nat.mul_comm 2 (b + 3), ← Nat.mul_assoc, Nat.mul_comm _ 2,
+            Nat.mul_assoc 4 (b + 5), Nat.mul_comm (b + 5) (b + 3), ← Nat.mul_assoc,
+            Nat.mul_assoc 2, Nat.mul_assoc 4]
+        exact Nat.le_trans h1 (Nat.le_of_eq hEq)
       calc 4 * (b + 1 + 3) * (b + 1 + 5)
-          = 4 * (b + 4) * (b + 6) := by ring
-        _ ≤ 2 * (4 * (b + 3) * (b + 5)) := hStep
+          ≤ 2 * (4 * (b + 3) * (b + 5)) := hStep
         _ ≤ 2 * 2 ^ b := Nat.mul_le_mul_left 2 hPrev
         _ = 2 ^ (b + 1) := by rw [Nat.pow_succ, Nat.mul_comm]
 
 theorem tenDoor_twoSlot_clock_le_two_pow (b : Nat) (hb : 10 ≤ b) :
     8 * (b + 1 + 1) * (1 + 1) ≤ 2 ^ b := by
   have hQ := quad_le_two_pow b hb
-  have hLe : 8 * (b + 1 + 1) * (1 + 1) ≤ 4 * (b + 3) * (b + 5) := by nlinarith
+  have hEq : 8 * (b + 1 + 1) * (1 + 1) = (4 * (b + 2)) * 4 := by
+    rw [Nat.add_assoc b 1 1, show 1 + 1 = 2 from rfl, Nat.mul_right_comm 8 (b + 2) 2,
+      show 8 * 2 = 4 * 4 from rfl, Nat.mul_right_comm 4 4 (b + 2)]
+  have hLe : 8 * (b + 1 + 1) * (1 + 1) ≤ 4 * (b + 3) * (b + 5) :=
+    Nat.le_trans (Nat.le_of_eq hEq)
+      (Nat.mul_le_mul (Nat.mul_le_mul_left 4 (Nat.le_succ (b + 2)))
+        (Nat.le_trans (by decide : 4 ≤ 10 + 5) (Nat.add_le_add_right hb 5)))
   exact le_trans hLe hQ
 
 theorem tenDoor_v2Slots_codeBits_le :
     (prefixEncodeNat (v2StateBits tenDoorCfg + 1)).length ≤ 73 :=
   prefixEncodeNat_len_le (v2StateBits_lt_pow36 tenDoorCfg)
+
+private theorem len_tag3_le80 (tag : List Bool) (ht : tag.length = 3) :
+    (tag ++ prefixEncodeNat (v2StateBits tenDoorCfg + 1)).length ≤ 80 := by
+  rw [List.length_append, ht]
+  exact Nat.le_trans (Nat.add_le_add_left tenDoor_v2Slots_codeBits_le 3) (by decide)
 
 noncomputable def tenDoor_stationaryBigCampaign :
     StationaryBigCampaign tenDoorKernelInterface tenDoorCapacityArch
@@ -784,33 +976,24 @@ noncomputable def tenDoor_stationaryBigCampaign :
     defaultShareDenom ((v2ResourceBudget tenDoorWireInterface).mutableBits + 1) 1
     (by decide) (by decide) le_rfl ⟨Nat.le_add_right _ _, le_rfl, le_rfl⟩
     (tenDoorSlotSpec.looseAgent_memoryWithin _ _
-      (le_trans (by nlinarith)
+      (le_trans (by exact Nat.mul_le_mul_right _ (Nat.mul_le_mul_right _ (by decide : 2 ≤ 8)))
         (tenDoor_twoSlot_clock_le_two_pow _ tenDoorCfg_stateBits_ge_ten)))
     ⟨.tenDoorLoose ((v2ResourceBudget tenDoorWireInterface).mutableBits + 1), rfl,
-      by
-        change ([true, false, false] ++ prefixEncodeNat (v2StateBits tenDoorCfg + 1)).length ≤ 80
-        rw [List.length_append]
-        have h := tenDoor_v2Slots_codeBits_le
-        simp only [List.length_cons, List.length_nil]
-        omega,
+      by exact len_tag3_le80 [true, false, false] rfl,
       le_trans (by decide : 4 ≤ 4096) (v2StepWorkBound_ge tenDoorWireInterface)⟩
     (tenDoorSlotSpec.twoSlotLearner ((v2ResourceBudget tenDoorWireInterface).mutableBits + 1))
     (tenDoorSlotSpec.twoSlotLearner_memoryWithin _ _
       (tenDoor_twoSlot_clock_le_two_pow _ tenDoorCfg_stateBits_ge_ten))
     ⟨.tenDoorTwoSlot ((v2ResourceBudget tenDoorWireInterface).mutableBits + 1), rfl,
-      by
-        change ([false, true, false] ++ prefixEncodeNat (v2StateBits tenDoorCfg + 1)).length ≤ 80
-        rw [List.length_append]
-        have h := tenDoor_v2Slots_codeBits_le
-        simp only [List.length_cons, List.length_nil]
-        omega,
+      by exact len_tag3_le80 [false, true, false] rfl,
       le_trans (by decide : 5 ≤ 4096) (v2StepWorkBound_ge tenDoorWireInterface)⟩
     (by
       dsimp only [v2ResourceBudget]
-      rw [tenDoorSlotSpec.twoSlotLearner_classStreamSum_from_slot1 _ (by omega)]
+      rw [tenDoorSlotSpec.twoSlotLearner_classStreamSum_from_slot1 _ (Nat.le_add_left 1 _)]
       have hPowPos : (0 : ℚ) < (((10 : Nat) : ℚ) ^ (v2StateBits tenDoorCfg + 1)) :=
-        pow_pos (by norm_num) _
-      nlinarith)
+        pow_pos (by decide) _
+      exact mul_lt_mul_of_pos_right
+        (lt_add_of_pos_right _ (by decide : (0 : ℚ) < 1)) hPowPos)
 
 theorem tenDoor_frozen_beats_experienceFree :
     let slots := v2StateBits tenDoorCfg + 1
@@ -833,15 +1016,10 @@ theorem tenDoor_frozen_beats_experienceFree :
         (2 * (slots + 1) * (1 + 1)) := by
   intro slots frozen learner
   refine ⟨⟨tenDoorSlotSpec.oneSlotLearner_memoryWithin slots (v2StateBits tenDoorCfg)
-      (le_trans (by dsimp only [slots]; nlinarith)
+      (le_trans (Nat.mul_le_mul_right _ (Nat.mul_le_mul_right _ (by decide : 4 ≤ 8)))
         (tenDoor_twoSlot_clock_le_two_pow _ tenDoorCfg_stateBits_ge_ten)),
       .tenDoorOneSlot slots, rfl,
-      by
-        change ([false, true, true] ++ prefixEncodeNat (v2StateBits tenDoorCfg + 1)).length ≤ 80
-        rw [List.length_append]
-        have h := tenDoor_v2Slots_codeBits_le
-        simp only [List.length_cons, List.length_nil]
-        omega,
+      len_tag3_le80 [false, true, true] rfl,
       le_trans (by decide : 4 ≤ 4096) (v2StepWorkBound_ge tenDoorWireInterface)⟩,
     tenDoorSlotSpec.oneSlotLearner_freezes_after_slot0 slots,
     fun rival hFree => tenDoorSlotSpec.oneSlotLearner_beats_experienceFree_after_slot0
@@ -850,9 +1028,10 @@ theorem tenDoor_frozen_beats_experienceFree :
   dsimp only [tenDoorKernelClass]
   rw [tenDoorSlotSpec.classStreamSum_all_from_slot1_eq slots frozen,
     tenDoorSlotSpec.oneSlotLearner_classStreamSum slots,
-    tenDoorSlotSpec.twoSlotLearner_classStreamSum_from_slot1 slots (by omega)]
-  have hPowPos : (0 : ℚ) < (((10 : Nat) : ℚ) ^ slots) := pow_pos (by norm_num) _
-  nlinarith
+    tenDoorSlotSpec.twoSlotLearner_classStreamSum_from_slot1 slots (Nat.le_add_left 1 _)]
+  have hPowPos : (0 : ℚ) < (((10 : Nat) : ℚ) ^ slots) := pow_pos (by decide) _
+  rw [two_add_one_mul_sub, add_mul, one_mul]
+  exact lt_add_of_pos_right _ hPowPos
 
 theorem tenDoor_capacityDependent :
     ∃ target : ℚ, CapacityDependent
@@ -869,11 +1048,11 @@ theorem tenDoor_capacityDependent :
     Nat.le_add_right _ _, ?_, ?_⟩
   · intro agent hMem
     exact tenDoorSlotSpec.memoryWithin_classStreamSum_lt (v2StateBits tenDoorCfg + 1)
-      (v2StateBits tenDoorCfg) (by omega) agent hMem
+      (v2StateBits tenDoorCfg) (Nat.le_succ _) agent hMem
   · intro hAll
     have hClock : 2 * (v2StateBits tenDoorCfg + 1 + 1) * (1 + 1) ≤
         2 ^ (v2StateBits tenDoorCfg) :=
-      le_trans (by nlinarith)
+      le_trans (Nat.mul_le_mul_right _ (Nat.mul_le_mul_right _ (by decide : 2 ≤ 8)))
         (tenDoor_twoSlot_clock_le_two_pow (v2StateBits tenDoorCfg) tenDoorCfg_stateBits_ge_ten)
     have hLt := hAll (tenDoorSlotSpec.looseAgent (v2StateBits tenDoorCfg + 1))
       (tenDoorSlotSpec.looseAgent_memoryWithin (v2StateBits tenDoorCfg + 1)
@@ -888,15 +1067,30 @@ def scalingLength (b : ResourceBudget) : Nat :=
 def scalingSlots (b : ResourceBudget) : Nat :=
   2 * ((b.mutableBits + 2) / 2)
 
+private theorem two_mul_div2_bounds (n : Nat) :
+    2 * (n / 2) ≤ n ∧ n ≤ 2 * (n / 2) + 1 := by
+  have hD := Nat.div_add_mod n 2
+  have hM : n % 2 ≤ 1 := Nat.le_of_lt_succ (Nat.mod_lt n (by decide))
+  exact ⟨Nat.le_trans (Nat.le_add_right _ (n % 2)) (Nat.le_of_eq hD),
+    Nat.le_trans (Nat.le_of_eq hD.symm) (Nat.add_le_add_left hM _)⟩
+
 theorem scalingLength_bounds (b : ResourceBudget) (hb : 10 ≤ b.mutableBits) :
     1 ≤ scalingLength b ∧ scalingLength b % 2 = 0 ∧
       b.mutableBits + 3 ≤ scalingLength b ∧ scalingLength b ≤ b.mutableBits + 4 := by
-  unfold scalingLength; omega
+  have ⟨hLe, hGe⟩ := two_mul_div2_bounds (b.mutableBits + 4)
+  have hGe3 : b.mutableBits + 3 ≤ scalingLength b :=
+    Nat.le_of_succ_le_succ hGe
+  exact ⟨Nat.le_trans (by decide : 1 ≤ 13) (Nat.le_trans (Nat.add_le_add_right hb 3) hGe3),
+    Nat.mul_mod_right 2 _, hGe3, hLe⟩
 
 theorem scalingSlots_bounds (b : ResourceBudget) (hb : 10 ≤ b.mutableBits) :
     1 ≤ scalingSlots b ∧ scalingSlots b % 2 = 0 ∧
       b.mutableBits + 1 ≤ scalingSlots b ∧ scalingSlots b ≤ b.mutableBits + 2 := by
-  unfold scalingSlots; omega
+  have ⟨hLe, hGe⟩ := two_mul_div2_bounds (b.mutableBits + 2)
+  have hGe1 : b.mutableBits + 1 ≤ scalingSlots b :=
+    Nat.le_of_succ_le_succ hGe
+  exact ⟨Nat.le_trans (by decide : 1 ≤ 11) (Nat.le_trans (Nat.add_le_add_right hb 1) hGe1),
+    Nat.mul_mod_right 2 _, hGe1, hLe⟩
 
 theorem scaling_wide (b : ResourceBudget) (hb : 10 ≤ b.mutableBits) :
     4 * (scalingSlots b + 1) < 2 ^ scalingLength b := by
@@ -904,8 +1098,23 @@ theorem scaling_wide (b : ResourceBudget) (hb : 10 ≤ b.mutableBits) :
   have hS := (scalingSlots_bounds b hb).2.2.2
   have hQ := quad_le_two_pow b.mutableBits hb
   have hPow : 2 ^ b.mutableBits ≤ 2 ^ scalingLength b :=
-    Nat.pow_le_pow_right (by decide) (by omega)
-  nlinarith
+    Nat.pow_le_pow_right (by decide) (Nat.le_trans (Nat.le_add_right _ 3) hL)
+  have hMul : 4 * (scalingSlots b + 1) < 4 * (b.mutableBits + 3) * (b.mutableBits + 5) :=
+    calc 4 * (scalingSlots b + 1)
+        = (4 * (scalingSlots b + 1)) * 1 := (Nat.mul_one _).symm
+      _ ≤ (4 * (b.mutableBits + 3)) * 1 :=
+        Nat.mul_le_mul_right 1 (Nat.mul_le_mul_left 4 (Nat.succ_le_succ hS))
+      _ < (4 * (b.mutableBits + 3)) * (b.mutableBits + 5) :=
+        Nat.mul_lt_mul_of_pos_left
+          (Nat.lt_of_lt_of_le (by decide : 1 < 15) (Nat.add_le_add_right hb 5))
+          (Nat.mul_pos (by decide) (Nat.succ_pos _))
+  exact lt_of_lt_of_le hMul (le_trans hQ hPow)
+
+private theorem scalingLength_pos (b : ResourceBudget) : 1 ≤ scalingLength b :=
+  Nat.le_trans (by decide : 1 ≤ 2)
+    (Nat.le_mul_of_pos_right 2
+      (Nat.div_pos (Nat.le_trans (by decide : 2 ≤ 4) (Nat.le_add_left 4 b.mutableBits))
+        (by decide)))
 
 noncomputable def codeDoors_bigScalingFamily :
     BigScalingFamily tenDoorKernelInterface tenDoorCapacityArch ⟨10, 3, 2⟩
@@ -915,7 +1124,7 @@ noncomputable def codeDoors_bigScalingFamily :
     ⟨b.mutableBits + (scalingSlots b + 1),
       max b.staticBits
         (tenDoorCapacityArch.codeBits
-          (.codeDoorLoose (scalingLength b) (by unfold scalingLength; omega) (scalingSlots b))),
+          (.codeDoorLoose (scalingLength b) (by exact scalingLength_pos b) (scalingSlots b))),
       max b.workPerStep 4⟩
   length := scalingLength
   slots := scalingSlots
@@ -927,16 +1136,16 @@ noncomputable def codeDoors_bigScalingFamily :
       ⟨b.mutableBits + (scalingSlots b + 1),
         max b.staticBits
           (tenDoorCapacityArch.codeBits
-            (.codeDoorLoose (scalingLength b) (by unfold scalingLength; omega) (scalingSlots b))),
+            (.codeDoorLoose (scalingLength b) (by exact scalingLength_pos b) (scalingSlots b))),
         max b.workPerStep 4⟩
       defaultShareDenom (scalingSlots b) 1 (by decide)
       (by
         have hBm : 10 ≤ b.mutableBits := hB.1
         have hL := (scalingLength_bounds b hBm).2.2.1
         have h16 : 2 ^ 4 ≤ 2 ^ scalingLength b :=
-          Nat.pow_le_pow_right (by decide) (by omega)
-        change 10 ≤ 2 ^ scalingLength b
-        omega)
+          Nat.pow_le_pow_right (by decide)
+            (Nat.le_trans (by decide : 4 ≤ 13) (Nat.le_trans (Nat.add_le_add_right hBm 3) hL))
+        exact Nat.le_trans (by decide : 10 ≤ 2 ^ 4) h16)
       (scalingSlots_bounds b hB.1).2.2.1
       ⟨Nat.le_add_right _ _, le_max_left _ _, le_max_left _ _⟩
       ((codeDoorSlotSpec (scalingLength b) (scalingLength_bounds b hB.1).1).looseAgent_memoryWithin
@@ -945,11 +1154,14 @@ noncomputable def codeDoors_bigScalingFamily :
           have hL := (scalingLength_bounds b hB.1).2.2.2
           have hS := (scalingSlots_bounds b hB.1).2.2.2
           have hQ := quad_le_two_pow b.mutableBits hB.1
-          nlinarith))
+          have hLe : 2 * (scalingSlots b + 1) * (scalingLength b + 1) ≤
+              4 * (b.mutableBits + 3) * (b.mutableBits + 5) :=
+            Nat.mul_le_mul (Nat.mul_le_mul (by decide) (Nat.succ_le_succ hS)) (Nat.succ_le_succ hL)
+          exact le_trans hLe hQ))
       ⟨.codeDoorLoose (scalingLength b) (scalingLength_bounds b hB.1).1 (scalingSlots b),
         rfl, le_max_right _ _, le_max_right _ _⟩
       parityLearner
-      (parityLearner_memoryWithin b.mutableBits (by have hBm : 10 ≤ b.mutableBits := hB.1; omega))
+      (parityLearner_memoryWithin b.mutableBits (Nat.le_trans (by decide : 1 ≤ 10) hB.1))
       ⟨.parityLearner, rfl, hB.2.1, hB.2.2⟩
       (parityLearner_classStreamSum_from_slot1_gt (scalingLength b) (scalingSlots b)
         (scalingLength_bounds b hB.1).1 (scalingLength_bounds b hB.1).2.1
@@ -965,8 +1177,8 @@ noncomputable def codeDoors_bigScalingFamily :
       have hL := (scalingLength_bounds b hBm).2.2.1
       have h1 : b.mutableBits < 2 ^ b.mutableBits := Nat.lt_two_pow_self
       have h2 : 2 ^ b.mutableBits ≤ 2 ^ scalingLength b :=
-        Nat.pow_le_pow_right (by decide) (by omega)
-      omega⟩
+        Nat.pow_le_pow_right (by decide) (Nat.le_trans (Nat.le_add_right _ 3) hL)
+      exact Nat.le_trans hGe (Nat.le_trans (Nat.le_of_lt h1) h2)⟩
 
 theorem codeDoors_frozen_beats_experienceFree (b : ResourceBudget)
     (hB : (⟨10, 3, 2⟩ : ResourceBudget).le b) :
@@ -992,12 +1204,12 @@ theorem codeDoors_frozen_beats_experienceFree (b : ResourceBudget)
   refine ⟨spec.oneSlotLearner_freezes_after_slot0 s,
     fun rival hFree => spec.oneSlotLearner_beats_experienceFree_after_slot0 s rival hFree,
     ?_⟩
-  rw [spec.classStreamSum_all_from_slot1_eq s frozen, spec.oneSlotLearner_classStreamSum s]
-  have hGt := parityLearner_classStreamSum_from_slot1_gt w s
+  rw [spec.classStreamSum_all_from_slot1_eq s frozen, spec.oneSlotLearner_classStreamSum s,
+    two_add_one_mul_sub]
+  exact parityLearner_classStreamSum_from_slot1_gt w s
     (scalingLength_bounds b hB.1).1 (scalingLength_bounds b hB.1).2.1
     (scalingSlots_bounds b hB.1).1 (scalingSlots_bounds b hB.1).2.1
     (scaling_wide b hB.1)
-  linarith
 
 theorem v2ResourceBudget_admitted_scaling :
     (⟨10, 3, 2⟩ : ResourceBudget).le (v2ResourceBudget tenDoorWireInterface) :=

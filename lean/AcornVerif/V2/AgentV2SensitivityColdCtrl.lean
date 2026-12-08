@@ -125,12 +125,11 @@ theorem selectMaskedAction_mem_filter {maxActions : Word.Count}
     Acorn.RealSwiftTd.b32LessOrEqual (top.sub Acorn.RealSwiftTd.tieWindow)
       (values.get (Acorn.RealSwiftTd.selectMaskedAction values mask
         behaviorEpsilon targetEpsilon rng).1.action) = true := by
-  set legal := Acorn.RealSwiftTd.legalActions mask
+  let legal := Acorn.RealSwiftTd.legalActions mask
   have hLegalMem : ∀ a ∈ legal, mask.allowed[a]'a.isLt = true := fun a ha => by
-    have hF : a ∈ (List.finRange maxActions.word.toNat).filter
-        (fun x => mask.allowed[x]'x.isLt) := by
-      simpa only [legal, Acorn.RealSwiftTd.legalActions_def] using ha
-    exact (List.mem_filter.mp hF).2
+    dsimp only [legal] at ha
+    rw [Acorn.RealSwiftTd.legalActions_def] at ha
+    exact (List.mem_filter.mp ha).2
   have hLegalOf : ∀ a : Fin maxActions.word.toNat, mask.allowed[a]'a.isLt = true → a ∈ legal :=
     fun a ha => by
       change a ∈ Acorn.RealSwiftTd.legalActions mask
@@ -151,7 +150,7 @@ theorem selectMaskedAction_mem_filter {maxActions : Word.Count}
       (fun a ha => hAll a (hLegalMem a ha))
     obtain ⟨a0, ha0, hEq0⟩ := hHit
     exact Or.inr ⟨a0, hLegalOf a0 ha0, hEq0⟩
-  set cands := legal.filter
+  let cands := legal.filter
     (fun a => Acorn.RealSwiftTd.b32LessOrEqual (top.sub Acorn.RealSwiftTd.tieWindow) (values.get a))
   have hCandsNe : cands ≠ [] := by
     obtain ⟨a0, ha0, hEq0⟩ := hHit
@@ -163,9 +162,8 @@ theorem selectMaskedAction_mem_filter {maxActions : Word.Count}
     simp only [CostedWith.bind_val, hBest, CostedWith.op_val, CostedWith.filter_val]
     have hNotEmpty : cands.isEmpty = false := by
       cases h : cands with | nil => exact absurd h hCandsNe | cons _ _ => rfl
-    rw [show (legal.filter fun a => Acorn.RealSwiftTd.b32LessOrEqual
-        (top.sub Acorn.RealSwiftTd.tieWindow) (values.get a)) = cands from rfl, hNotEmpty]
-    rfl
+    change (if cands.isEmpty then legal else cands) = cands
+    rw [hNotEmpty]; rfl
   have hActEq : (Acorn.RealSwiftTd.selectMaskedAction values mask
       behaviorEpsilon targetEpsilon rng).1.action =
       (Acorn.RealSwiftTd.reservoir cands 0 (Acorn.RealSwiftTd.firstOfLegal legal)
@@ -315,8 +313,8 @@ theorem choose_optionValue_readout_causal {maxTokens maxScalars signalCount : Na
       rw [hW]
       refine ⟨?_, fun a hNe => ?_⟩
       · have h1 := hE aT; dsimp only [aT] at h1; rw [ite_eq_left rfl] at h1; exact h1
-      · have h1 := hE a; have hNeV : a.val ≠ aT.val := fun h => hNe (Fin.ext h)
-        rw [ite_eq_right hNeV] at h1; exact h1
+      · have h1 := hE a
+        rw [ite_eq_right (fun h => hNe (Fin.ext h))] at h1; exact h1
     · have hF := (hBase.2.2.1 opt hFollow).2
       have hNotExec : state.planner.track ≠ .executing opt.val := by
         rw [hFollow]; exact fun h => nomatch h
@@ -325,8 +323,8 @@ theorem choose_optionValue_readout_causal {maxTokens maxScalars signalCount : Na
       rw [hW]
       refine ⟨?_, fun a hNe => ?_⟩
       · have h1 := hF aT; dsimp only [aT] at h1; rw [ite_eq_left rfl] at h1; exact h1
-      · have h1 := hF a; have hNeV : a.val ≠ aT.val := fun h => hNe (Fin.ext h)
-        rw [ite_eq_right hNeV] at h1; exact h1
+      · have h1 := hF a
+        rw [ite_eq_right (fun h => hNe (Fin.ext h))] at h1; exact h1
   refine ⟨hLeg, hForm.1, hForm.2, ?_, ?_⟩
   · intro hNoExp hTopF hSelf hDom
     have hPass := selectMaskedAction_mem_filter blend mask state.control.epsilon
@@ -352,49 +350,48 @@ theorem choose_optionValue_readout_causal {maxTokens maxScalars signalCount : Na
       cfg.sarsaCfg.targetEpsilon state.controlRng.val hNoExp top hTopF hAll hHit hSelf
     rw [← hBase.2.2.2.2] at hPass
     intro hEq; rw [hEq, hDomT] at hPass; exact Bool.noConfusion hPass
+private theorem finRange_filter_eq0 : ∀ (n : Nat) (hn : 0 < n),
+    (List.finRange n).filter (fun a : Fin n => a.val == 0) = [⟨0, hn⟩]
+  | 0, hn => nomatch hn
+  | 1, _ => rfl
+  | n + 2, _ => by
+    rw [List.finRange_succ_last, List.filter_append, List.filter_map]
+    have hComp : ((fun a : Fin (n + 2) => a.val == 0) ∘ Fin.castSucc) =
+        (fun a : Fin (n + 1) => a.val == 0) := rfl
+    rw [hComp, finRange_filter_eq0 (n + 1) (Nat.zero_lt_succ n)]
+    rfl
 theorem legalActions_maskOnly0 {maxActions : Word.Count} :
     Acorn.RealSwiftTd.legalActions (maskOnly0 (maxActions := maxActions)) =
       [⟨0, maxActions.positive⟩] := by
   rw [Acorn.RealSwiftTd.legalActions_def]
-  have hAux : ∀ (items : List (Fin maxActions.word.toNat)),
-      (∀ a ∈ items, a.val ≠ 0) →
-      items.filter (fun a => (maskOnly0 (maxActions := maxActions)).allowed[a]'a.isLt) = [] := by
-    intro items hNe; induction items with
-    | nil => rfl
-    | cons hd tl ih =>
-      rw [List.filter_cons]
-      have hF : (maskOnly0 (maxActions := maxActions)).allowed[hd]'hd.isLt = false := by
-        change (Vector.ofFn (fun a : Fin maxActions.word.toNat => a.val == 0))[hd.val]'hd.isLt =
-          false
-        rw [Vector.getElem_ofFn]; exact beq_false_of_ne (hNe hd List.mem_cons_self)
-      rw [hF]; exact ih (fun a ha => hNe a (List.mem_cons_of_mem _ ha))
-  cases hFR : List.finRange maxActions.word.toNat with
-  | nil =>
-    have hLen := congrArg List.length hFR
-    rw [List.length_finRange, List.length_nil] at hLen
-    exact absurd hLen (Nat.ne_of_gt maxActions.positive)
-  | cons hd tl =>
-    have hHd : hd = ⟨0, maxActions.positive⟩ := by
-      have h0 : (List.finRange maxActions.word.toNat)[0]'(by
-          rw [List.length_finRange]; exact maxActions.positive) =
-        ⟨0, maxActions.positive⟩ := by simp only [List.getElem_finRange, Fin.cast_mk]
-      have h1 : (hd :: tl)[0]'(Nat.zero_lt_succ _) = ⟨0, maxActions.positive⟩ := by
-        simpa only [hFR] using h0
-      exact h1
-    subst hHd
-    have hNoDup : (⟨0, maxActions.positive⟩ :: tl).Nodup := hFR ▸ List.nodup_finRange _
-    have hNotMem : (⟨0, maxActions.positive⟩ : Fin maxActions.word.toNat) ∉ tl :=
-      (List.nodup_cons.mp hNoDup).1
-    rw [List.filter_cons]
-    have hT : (maskOnly0 (maxActions := maxActions)).allowed[
-        (⟨0, maxActions.positive⟩ : Fin maxActions.word.toNat)]'maxActions.positive = true := by
-      change (Vector.ofFn (fun a : Fin maxActions.word.toNat => a.val == 0))[0]'maxActions.positive
-        = true
-      rw [Vector.getElem_ofFn]; rfl
-    rw [hT, hAux tl (fun a ha h0 => hNotMem (by
-      have hEq : a = ⟨0, maxActions.positive⟩ := Fin.ext h0
-      rw [← hEq]; exact ha))]
-    rfl
+  have hPred : (fun a : Fin maxActions.word.toNat =>
+      (maskOnly0 (maxActions := maxActions)).allowed[a]'a.isLt) =
+      (fun a : Fin maxActions.word.toNat => a.val == 0) :=
+    funext fun a => Vector.getElem_ofFn a.isLt
+  rw [hPred]
+  exact finRange_filter_eq0 maxActions.word.toNat maxActions.positive
+private theorem maskedCandidates_singleton {maxActions : Word.Count}
+    (values : Vector Binary32 maxActions.word.toNat) (a : Fin maxActions.word.toNat) :
+    (Acorn.RealSwiftTd.maskedCandidatesCosted values [a]).val = [a] := by
+  unfold Acorn.RealSwiftTd.maskedCandidatesCosted
+  simp only [CostedWith.bind_val, CostedWith.op_val, CostedWith.filter_val, List.filter_cons,
+    List.filter_nil]
+  split <;> rfl
+private theorem reservoir_singleton {n : Nat} (a : Fin n) (rng : Rng.Xoshiro256) :
+    (Acorn.RealSwiftTd.reservoirCosted [a] 0 a rng).val =
+      (a, (rng.nextBelow (Word.Count.ofWord (0 + 1))).2) := by
+  unfold Acorn.RealSwiftTd.reservoirCosted
+  simp only [CostedWith.charge_val, ite_self]
+  unfold Acorn.RealSwiftTd.reservoirCosted
+  exact CostedWith.op_val _ _
+private theorem default_initialEps_prob_1_1 :
+    Acorn.RealSwiftTd.maskedActionProb
+      Acorn.RealSwiftTd.defaultSarsaConfig.initialEpsilon 1 1 true true = oneUnit := by
+  decide +kernel
+private theorem default_targetEps_prob_1_1 :
+    Acorn.RealSwiftTd.maskedActionProb
+      Acorn.RealSwiftTd.defaultSarsaConfig.targetEpsilon 1 1 true true = oneUnit := by
+  decide +kernel
 theorem selectMaskedAction_maskOnly0 {maxActions : Word.Count}
     (values : Vector Binary32 maxActions.word.toNat) (rng : Rng.Xoshiro256) :
     let sel := Acorn.RealSwiftTd.selectMaskedAction values (maskOnly0 (maxActions := maxActions))
@@ -406,16 +403,7 @@ theorem selectMaskedAction_maskOnly0 {maxActions : Word.Count}
       sel.2 = advanceRngSingleton maxActions rng := by
   have hLeg : Acorn.RealSwiftTd.legalActions (maskOnly0 (maxActions := maxActions)) =
       [⟨0, maxActions.positive⟩] := legalActions_maskOnly0
-  have hCands : (Acorn.RealSwiftTd.maskedCandidatesCosted values
-      [⟨0, maxActions.positive⟩]).val = [⟨0, maxActions.positive⟩] := by
-    unfold Acorn.RealSwiftTd.maskedCandidatesCosted
-    simp only [CostedWith.bind_val, CostedWith.op_val, CostedWith.filter_val, List.filter_cons,
-      List.filter_nil]
-    split <;> rfl
-  have hMu : Acorn.RealSwiftTd.maskedActionProb
-      Acorn.RealSwiftTd.defaultSarsaConfig.initialEpsilon 1 1 true true = oneUnit := by decide
-  have hPi : Acorn.RealSwiftTd.maskedActionProb
-      Acorn.RealSwiftTd.defaultSarsaConfig.targetEpsilon 1 1 true true = oneUnit := by decide
+  have hCands := maskedCandidates_singleton values ⟨0, maxActions.positive⟩
   unfold Acorn.RealSwiftTd.selectMaskedAction Acorn.RealSwiftTd.selectMaskedActionCosted
   simp only [CostedWith.bind_val, CostedWith.op_val, CostedWith.length_val, CostedWith.range_val,
     CostedWith.foldl_val]
@@ -434,20 +422,27 @@ theorem selectMaskedAction_maskOnly0 {maxActions : Word.Count}
       Acorn.RealSwiftTd.defaultSarsaConfig.targetEpsilon legal.length cands.length true inCands
     padded.1 = ⟨0, maxActions.positive⟩ ∧ muProb = oneUnit ∧ piProb = oneUnit ∧
       padded.2 = advanceRngSingleton maxActions rng
-  simp only [hLeg, hCands, ite_self, List.length_cons, List.length_nil, Nat.zero_add,
-    Acorn.RealSwiftTd.firstOfLegal]
-  have hRes : (Acorn.RealSwiftTd.reservoirCosted [⟨0, maxActions.positive⟩] 0
-      ⟨0, maxActions.positive⟩ rng.nextF64.2).val =
-      (⟨0, maxActions.positive⟩,
-        (rng.nextF64.2.nextBelow (Word.Count.ofWord (0 + 1))).2) := by
-    unfold Acorn.RealSwiftTd.reservoirCosted
-    simp only [CostedWith.charge_val, ite_self]
-    unfold Acorn.RealSwiftTd.reservoirCosted
-    exact CostedWith.op_val _ _
-  rw [hRes, foldl_pad_fst (fun r : Rng.Xoshiro256 => (r.nextBelow maxActions).2),
+  dsimp only
+  rw [hLeg, hCands, ite_self, List.length_cons, List.length_nil]
+  change let chosen := (Acorn.RealSwiftTd.reservoirCosted [⟨0, maxActions.positive⟩] 0
+      ⟨0, maxActions.positive⟩ rng.nextF64.2).val
+    let padded := (List.range (maxActions.word.toNat - 1)).foldl
+      (fun drawn _ => (drawn.1, (drawn.2.nextBelow maxActions).2)) chosen
+    let inCands := [⟨0, maxActions.positive⟩].foldl (fun found a => found || (a == padded.1)) false
+    padded.1 = ⟨0, maxActions.positive⟩ ∧
+      Acorn.RealSwiftTd.maskedActionProb Acorn.RealSwiftTd.defaultSarsaConfig.initialEpsilon
+        1 1 true inCands = oneUnit ∧
+      Acorn.RealSwiftTd.maskedActionProb Acorn.RealSwiftTd.defaultSarsaConfig.targetEpsilon
+        1 1 true inCands = oneUnit ∧
+      padded.2 = advanceRngSingleton maxActions rng
+  dsimp only
+  rw [reservoir_singleton, foldl_pad_fst (fun r : Rng.Xoshiro256 => (r.nextBelow maxActions).2),
     foldl_pad_snd (fun r : Rng.Xoshiro256 => (r.nextBelow maxActions).2)]
-  simp only [List.foldl_cons, List.foldl_nil, beq_self_eq_true, Bool.false_or, hMu, hPi]
-  exact ⟨trivial, trivial, trivial, rfl⟩
+  have hIn : ([⟨0, maxActions.positive⟩] : List (Fin maxActions.word.toNat)).foldl
+      (fun found a => found || (a == ⟨0, maxActions.positive⟩)) false = true := by
+    rw [List.foldl_cons, List.foldl_nil, beq_self_eq_true]; rfl
+  rw [hIn]
+  exact ⟨rfl, default_initialEps_prob_1_1, default_targetEps_prob_1_1, rfl⟩
 theorem sarsaTargetProb_maskOnly0 {maxActions : Word.Count}
     (sarsaVals : Vector Binary32 maxActions.word.toNat) :
     (sarsaTargetProbRawCosted sarsaVals (maskOnly0 (maxActions := maxActions))
@@ -455,14 +450,7 @@ theorem sarsaTargetProb_maskOnly0 {maxActions : Word.Count}
       oneUnit := by
   have hLeg : Acorn.RealSwiftTd.legalActions (maskOnly0 (maxActions := maxActions)) =
       [⟨0, maxActions.positive⟩] := legalActions_maskOnly0
-  have hCands : (Acorn.RealSwiftTd.maskedCandidatesCosted sarsaVals
-      [⟨0, maxActions.positive⟩]).val = [⟨0, maxActions.positive⟩] := by
-    unfold Acorn.RealSwiftTd.maskedCandidatesCosted
-    simp only [CostedWith.bind_val, CostedWith.op_val, CostedWith.filter_val, List.filter_cons,
-      List.filter_nil]
-    split <;> rfl
-  have hPi : Acorn.RealSwiftTd.maskedActionProb
-      Acorn.RealSwiftTd.defaultSarsaConfig.targetEpsilon 1 1 true true = oneUnit := by decide
+  have hCands := maskedCandidates_singleton sarsaVals ⟨0, maxActions.positive⟩
   have hAllow0 : (maskOnly0 (maxActions := maxActions)).allowed[
       (⟨0, maxActions.positive⟩ : Fin maxActions.word.toNat)]'maxActions.positive = true := by
     change (Vector.ofFn (fun a : Fin maxActions.word.toNat => a.val == 0))[0]'maxActions.positive =
@@ -479,8 +467,12 @@ theorem sarsaTargetProb_maskOnly0 {maxActions : Word.Count}
     ((Acorn.RealSwiftTd.maskedCandidatesCosted sarsaVals
       (Acorn.RealSwiftTd.legalActions maskOnly0)).val.foldl
       (fun found a => found || (a == ⟨0, maxActions.positive⟩)) false) = oneUnit
-  simp only [hLeg, hCands, hAllow0, List.length_cons, List.length_nil, Nat.zero_add,
-    List.foldl_cons, List.foldl_nil, beq_self_eq_true, Bool.false_or, hPi]
+  rw [hLeg, hCands, hAllow0]
+  have hIn : ([⟨0, maxActions.positive⟩] : List (Fin maxActions.word.toNat)).foldl
+      (fun found a => found || (a == ⟨0, maxActions.positive⟩)) false = true := by
+    rw [List.foldl_cons, List.foldl_nil, beq_self_eq_true]; rfl
+  rw [hIn]
+  exact default_targetEps_prob_1_1
 private theorem firstLegalFold_preserves_some {maxActions : Word.Count}
     (mask : ActionMask maxActions)
     (a : { x : Fin maxActions.word.toNat // mask.allowed[x]'x.isLt = true }) :
@@ -520,17 +512,16 @@ private theorem firstLegalFold_eq_of_first {maxActions : Word.Count}
       obtain ⟨j, hj, hGetJ⟩ := List.getElem_of_mem hInTl
       have hLt : hd.val < target.val := by
         have hS := hSorted 0 (j + 1) (Nat.zero_lt_succ _) (Nat.succ_lt_succ hj) (Nat.zero_lt_succ j)
-        simpa only [List.getElem_cons_zero, List.getElem_cons_succ, hGetJ] using hS
+        rw [List.getElem_cons_zero, List.getElem_cons_succ, hGetJ] at hS
+        exact hS
       have hHdF : mask.allowed[hd]'hd.isLt = false := hBefore hd hLt
       have hStep : (firstLegalFoldStep mask none hd).val = none := by
         unfold firstLegalFoldStep
         rw [CostedWith.dite_val, dite_eq_right (by rw [hHdF]; exact Bool.noConfusion),
           CostedWith.op_val]
       rw [hStep]
-      exact ih hInTl (fun i k hi hk hik => by
-        have hS := hSorted (i + 1) (k + 1) (Nat.succ_lt_succ hi) (Nat.succ_lt_succ hk)
-          (Nat.succ_lt_succ hik)
-        simpa only [List.getElem_cons_succ] using hS)
+      exact ih hInTl (fun i k hi hk hik => hSorted (i + 1) (k + 1)
+        (Nat.succ_lt_succ hi) (Nat.succ_lt_succ hk) (Nat.succ_lt_succ hik))
 theorem v2FirstLegal_eq_of_first {maxActions : Word.Count}
     (mask : ActionMask maxActions) (target : Fin maxActions.word.toNat)
     (hTar : mask.allowed[target] = true)
@@ -565,21 +556,22 @@ theorem v2OptionTargetAction_maskPair45 (w : WireInterface)
     (opt : Fin (AgentConfig.forWire w).optionCount) :
     v2OptionTargetAction (AgentConfig.forWire w) (maskPair45 h6) opt =
       ⟨4, by change 4 < w.iface.maxActions.word.toNat; omega⟩ := by
+  have h4Lt : 4 < w.iface.maxActions.word.toNat := Nat.lt_of_lt_of_le (by decide : 4 < 6) h6
   have hOptLt4 : opt.val < 4 := opt.isLt
   have hMod : opt.val % w.iface.maxActions.word.toNat = opt.val :=
-    Nat.mod_eq_of_lt (by omega)
-  have hFirst : (v2FirstLegal (maskPair45 h6)).val = ⟨4, by omega⟩ :=
-    v2FirstLegal_eq_of_first (maskPair45 h6) ⟨4, by omega⟩
+    Nat.mod_eq_of_lt (Nat.lt_trans hOptLt4 h4Lt)
+  have hFirst : (v2FirstLegal (maskPair45 h6)).val = ⟨4, h4Lt⟩ :=
+    v2FirstLegal_eq_of_first (maskPair45 h6) ⟨4, h4Lt⟩
       (by
         change (Vector.ofFn (fun x : Fin w.iface.maxActions.word.toNat =>
-          x.val == 4 || x.val == 5))[4]'(by omega) = true
+          x.val == 4 || x.val == 5))[4]'h4Lt = true
         rw [Vector.getElem_ofFn]; rfl)
       (fun a ha => by
         change (Vector.ofFn (fun x : Fin w.iface.maxActions.word.toNat =>
           x.val == 4 || x.val == 5))[a.val]'a.isLt = false
         rw [Vector.getElem_ofFn]
-        have h4 : (a.val == 4) = false := beq_false_of_ne (by dsimp only at ha; omega)
-        have h5 : (a.val == 5) = false := beq_false_of_ne (by dsimp only at ha; omega)
+        have h4 : (a.val == 4) = false := beq_false_of_ne (Nat.ne_of_lt ha)
+        have h5 : (a.val == 5) = false := beq_false_of_ne (Nat.ne_of_lt (Nat.lt_succ_of_lt ha))
         rw [h4, h5]; rfl)
   unfold v2OptionTargetAction v2OptionTargetActionWithFallback
   have hIdxLt : opt.val % w.iface.maxActions.word.toNat <
@@ -587,15 +579,12 @@ theorem v2OptionTargetAction_maskPair45 (w : WireInterface)
   have hAllowF : (maskPair45 h6).allowed[
       (⟨opt.val % w.iface.maxActions.word.toNat, hIdxLt⟩ :
         Fin w.iface.maxActions.word.toNat)]'hIdxLt = false := by
-    have hV : ((maskPair45 h6).allowed.get ⟨opt.val % w.iface.maxActions.word.toNat, hIdxLt⟩) =
-        false := by
-      change (Vector.ofFn (fun x : Fin w.iface.maxActions.word.toNat =>
-        x.val == 4 || x.val == 5))[opt.val % w.iface.maxActions.word.toNat]'hIdxLt = false
-      rw [Vector.getElem_ofFn]; dsimp only; rw [hMod]
-      have h4 : (opt.val == 4) = false := beq_false_of_ne (by omega)
-      have h5 : (opt.val == 5) = false := beq_false_of_ne (by omega)
-      rw [h4, h5]; rfl
-    exact hV
+    change (Vector.ofFn (fun x : Fin w.iface.maxActions.word.toNat =>
+      x.val == 4 || x.val == 5))[opt.val % w.iface.maxActions.word.toNat]'hIdxLt = false
+    rw [Vector.getElem_ofFn]; dsimp only; rw [hMod]
+    have h4 : (opt.val == 4) = false := beq_false_of_ne (Nat.ne_of_lt hOptLt4)
+    have h5 : (opt.val == 5) = false := beq_false_of_ne (Nat.ne_of_lt (Nat.lt_succ_of_lt hOptLt4))
+    rw [h4, h5]; rfl
   dsimp only
   split
   · rename_i hT
@@ -624,15 +613,17 @@ theorem projectSymmetric_zero (B : Acorn.Symmetric32) (x : Binary32)
       (numerical32_order x _ hx B.range.upperFinite).mp (hx0.symm ▸ hHi)⟩
   rw [Bounded32.projectSymmetric]; change numerical32 (x.project B.range.upper) = 0
   rw [B.symmetric_project_identity x hC]; exact hx0
+private theorem b32_one_magEq0_false : (Binary32.one).magnitudeEq 0 = false := by decide +kernel
+private theorem b32_one_numEq_one :
+    Acorn.RealSwiftTd.b32NumericallyEqual .one .one = true := by decide +kernel
 theorem firstLoopSlot_preserves_zeroSlot (cfg : Acorn.RealSwiftTd.RealSwiftTdConfig)
     (delta vDelta decay : Binary32) (hDF : delta.Finite) (hVF : vDelta.Finite)
     (hDecF : decay.Finite) (slot : Acorn.RealSwiftTd.Slot cfg) (hZ : ZeroSlot cfg slot) :
     ZeroSlot cfg (Acorn.RealSwiftTd.firstLoopSlot cfg delta vDelta decay .one slot) := by
   rcases hZ with ⟨hW, hZz, hZD, hZB, hP, hH, hHT⟩
   unfold Acorn.RealSwiftTd.firstLoopSlot
-  have hNotZ : (Binary32.one).magnitudeEq 0 = false := by decide
-  have hUnit : Acorn.RealSwiftTd.b32NumericallyEqual .one .one = true := by decide
-  rw [hNotZ]; simp only [Bool.false_eq_true, ↓reduceIte, hUnit]
+  rw [b32_one_magEq0_false]
+  simp only [Bool.false_eq_true, ↓reduceIte, b32_one_numEq_one]
   have hDZ := b32_mul_zero_r delta slot.z.value hDF slot.z.legal.1 hZz
   have hZDV := b32_mul_zero_l slot.zDelta.value vDelta slot.zDelta.legal.1 hVF hZD
   have hDw := b32_sub_zero_zero _ _ hDZ.1 hZDV.1 hDZ.2 hZDV.2
@@ -644,14 +635,14 @@ theorem firstLoopSlot_preserves_zeroSlot (cfg : Acorn.RealSwiftTd.RealSwiftTdCon
       (if c then Binary32.zero else slot.zBar.value).Finite := fun c => by
     cases c
     · exact ⟨hZB, slot.zBar.legal.1⟩
-    · simp only [↓reduceIte]; exact ⟨binary32_zero_numerical, binary32_zero_finite⟩
+    · exact ⟨binary32_zero_numerical, binary32_zero_finite⟩
   have hClipP0 : ∀ c : Bool,
       numerical32 (if c then Binary32.zero else slot.p.value) = 0 ∧
       (if c then Binary32.zero else slot.p.value).Finite := fun c => by
     cases c
     · exact ⟨hP, slot.p.legal.1⟩
-    · simp only [↓reduceIte]; exact ⟨binary32_zero_numerical, binary32_zero_finite⟩
-  set clipped := !(Acorn.RealSwiftTd.b32NumericallyEqual
+    · exact ⟨binary32_zero_numerical, binary32_zero_finite⟩
+  let clipped := !(Acorn.RealSwiftTd.b32NumericallyEqual
     (Bounded32.projectSymmetric cfg.weightBound (slot.weight.value.add
       ((delta.mul slot.z.value).sub (slot.zDelta.value.mul vDelta)))).value
     (slot.weight.value.add ((delta.mul slot.z.value).sub (slot.zDelta.value.mul vDelta))))
@@ -667,7 +658,6 @@ theorem firstLoopSlot_preserves_zeroSlot (cfg : Acorn.RealSwiftTd.RealSwiftTdCon
       exact projectSymmetric_zero cfg.traceBound .zero
         binary32_zero_finite binary32_zero_numerical
     | false =>
-      simp only [Bool.false_eq_true, ↓reduceIte]
       have hDZB := b32_mul_zero_r delta slot.zBar.value hDF slot.zBar.legal.1 hZB
       have hAdd := b32_add_zero_zero slot.hTemp.value _ slot.hTemp.legal.1 hDZB.1 hHT hDZB.2
       have hSub := b32_sub_zero_zero _ _ hAdd.1 hZDV.1 hAdd.2 hZDV.2
@@ -699,9 +689,8 @@ theorem sarsa_predict_of_zeroSlots (cfg : AgentConfig)
       have hFF : ((zeroBiasFeatures cfg).get idx).Finite := by
         by_cases hLt : idx.val < cfg.latentDim
         · rw [zeroBiasFeatures_latent_zero cfg ⟨idx.val, hLt⟩]; exact binary32_zero_finite
-        · have hI : idx.val < cfg.latentDim + 1 := idx.isLt
-          have hEq : idx = ⟨cfg.latentDim, by unfold AgentConfig.controlDim; omega⟩ :=
-            Fin.ext (by dsimp only; omega)
+        · have hEq : idx = ⟨cfg.latentDim, Nat.lt_succ_self _⟩ :=
+            Fin.ext (Nat.le_antisymm (Nat.le_of_lt_succ idx.isLt) (Nat.not_lt.mp hLt))
           rw [hEq, zeroBiasFeatures_bias_one cfg]; exact binary32_one_finite
       have hM := b64_mul_zero_l _ (Conversion.widen ((zeroBiasFeatures cfg).get idx))
         hWF (Conversion.widen_finite _ hFF) hW0
@@ -738,12 +727,48 @@ theorem coldStartCtrlInv_initial (w : WireInterface) (seed : UInt64) :
     fun k => sarsa_initial_zeroSlots _ _ _ ⟨0, w.iface.maxActions.positive⟩ _⟩
 private theorem defaultSarsa_weightUpper_abs :
     |numerical32 Acorn.RealSwiftTd.defaultSarsaConfig.td.weightBound.range.upper| = 100 := by
-  have hU : Acorn.RealSwiftTd.defaultSarsaConfig.td.weightBound.range.upper = ⟨0x42c80000⟩ := rfl
-  rw [hU]; change |(1 : ℚ) * 13107200 * (2 : ℚ) ^ (-17 : Int)| = 100; norm_num
+  change |(1 : ℚ) * 13107200 * (2 : ℚ) ^ (-17 : Int)| = 100; decide +kernel
 private theorem defaultSarsa_valueUpper_abs :
     |numerical32 Acorn.RealSwiftTd.defaultSarsaConfig.td.valueBound.range.upper| = 1024 := by
-  have hU : Acorn.RealSwiftTd.defaultSarsaConfig.td.valueBound.range.upper = ⟨0x44800000⟩ := rfl
-  rw [hU]; change |(1 : ℚ) * 8388608 * (2 : ℚ) ^ (-13 : Int)| = 1024; norm_num
+  change |(1 : ℚ) * 8388608 * (2 : ℚ) ^ (-13 : Int)| = 1024; decide +kernel
+private theorem secondLoopSlot_zero (cfg : Acorn.RealSwiftTd.RealSwiftTdConfig)
+    (ov : Bool) (sc ost : Binary32) (sl : Acorn.RealSwiftTd.Slot cfg) :
+    Acorn.RealSwiftTd.secondLoopSlot cfg ov sc ost sl Binary32.zero = sl := by
+  unfold Acorn.RealSwiftTd.secondLoopSlot
+  have hZ : Acorn.RealSwiftTd.b32IsZero Binary32.zero = true := by decide +kernel
+  rw [hZ, Bool.true_or]; rfl
+private theorem sarsa_step_fields {cfg : Acorn.RealSwiftTd.RealSwiftSarsaConfig}
+    {dim : Nat} {maxA : Word.Count}
+    (ctrl : Acorn.RealSwiftTd.RealSwiftSarsaState cfg dim maxA)
+    (inp : Acorn.RealSwiftTd.ControlStepInput dim maxA) :
+    let td := Acorn.RealSwiftTd.tdError inp.reward inp.gamma
+      (Acorn.RealSwiftTd.sarsaBootstrapCosted cfg.traceMode cfg.targetEpsilon
+        (ctrl.predictAllCosted inp.features).val inp.mask inp.action).val ctrl.vOld.value
+    let dec := (unitInterval.saturate inp.gamma).mul
+      (Acorn.RealSwiftTd.traceCoeff cfg.traceMode cfg.td.lambda.value
+        inp.targetProb inp.behaviorProb)
+    (ctrl.step inp).2.tdError = td ∧
+    (ctrl.step inp).1.epsilon = ctrl.epsilon ∧
+    (∀ a : Fin maxA.word.toNat, a.val ≠ inp.action.val →
+      (ctrl.step inp).1.heads.get a =
+        ((ctrl.heads.get a).firstLoopCosted td ctrl.vDelta.value dec .one).val) ∧
+    (ctrl.step inp).1.heads.get inp.action =
+      (((ctrl.heads.get inp.action).firstLoopCosted td ctrl.vDelta.value dec
+        .one).val.secondLoopCosted inp.features).val.1 := by
+  intro td dec
+  unfold Acorn.RealSwiftTd.RealSwiftSarsaState.step
+    Acorn.RealSwiftTd.RealSwiftSarsaState.stepCosted
+  simp only [CostedWith.bind_val, CostedWith.op_val, CostedWith.mapVector_val]
+  refine ⟨rfl, trivial, fun a ha => ?_, ?_⟩
+  · change ((ctrl.heads.map _).set inp.action.val _ inp.action.isLt)[a.val]'a.isLt = _
+    rw [Vector.getElem_set_ne _ a.isLt (Ne.symm ha), Vector.getElem_map]; rfl
+  · let mapped := ctrl.heads.map
+      (fun item => (item.firstLoopCosted td ctrl.vDelta.value dec .one).val)
+    change (mapped.set inp.action.val
+      ((mapped[inp.action.val]'inp.action.isLt).secondLoopCosted inp.features).val.1
+      inp.action.isLt)[inp.action.val]'inp.action.isLt = _
+    rw [Vector.getElem_set_self inp.action.isLt]
+    dsimp only [mapped]; rw [Vector.getElem_map]; rfl
 theorem coldStartCtrlInv_step_maskOnly0 (w : WireInterface)
     (ctrl : Acorn.RealSwiftTd.RealSwiftSarsaState (AgentConfig.forWire w).sarsaCfg
       (AgentConfig.forWire w).controlDim w.iface.maxActions)
@@ -768,21 +793,23 @@ theorem coldStartCtrlInv_step_maskOnly0 (w : WireInterface)
     · rw [show inp.features.get idx = Binary32.zero from
         zeroBiasFeatures_latent_zero cfg ⟨idx.val, hLt⟩]
       exact ⟨binary32_zero_finite, by rw [binary32_zero_numerical, abs_zero]; exact zero_le_one⟩
-    · have hI : idx.val < cfg.latentDim + 1 := idx.isLt
-      have hEq : idx = ⟨cfg.latentDim, by unfold AgentConfig.controlDim; omega⟩ :=
-        Fin.ext (by dsimp only; omega)
+    · have hEq : idx = ⟨cfg.latentDim, Nat.lt_succ_self _⟩ :=
+        Fin.ext (Nat.le_antisymm (Nat.le_of_lt_succ idx.isLt) (Nat.not_lt.mp hLt))
       rw [show inp.features.get idx = Binary32.one by rw [hEq]; exact zeroBiasFeatures_bias_one cfg]
       exact ⟨binary32_one_finite, by rw [binary32_one_numerical, abs_one]⟩
   have hWB : |numerical32 cfg.sarsaCfg.td.weightBound.range.upper| = 100 :=
     defaultSarsa_weightUpper_abs
   have hVB : |numerical32 cfg.sarsaCfg.td.valueBound.range.upper| = 1024 :=
     defaultSarsa_valueUpper_abs
-  have hDim : (cfg.controlDim : ℚ) = 17 := by
-    have hD : cfg.controlDim = 17 := rfl; rw [hD]; norm_num
+  have hDim : (cfg.controlDim : ℚ) = 17 := rfl
   have hStepFin := AcornVerif.V2.RealSwiftTd.realSwiftSarsa_step_finite_nanFree ctrl inp 1 2
-    (by norm_num) hFeatB ⟨hRewF, hRewB⟩
-    (by rw [hWB]; norm_num) (by rw [hDim, hWB]; norm_num) (by rw [hDim, hWB, hVB]; norm_num)
-  have hDF : (ctrl.step inp).2.tdError.Finite := hStepFin.2.1
+    (by decide +kernel) hFeatB ⟨hRewF, hRewB⟩
+    (by rw [hWB]; decide +kernel) (by rw [hDim, hWB]; decide +kernel)
+    (by rw [hDim, hWB, hVB]; decide +kernel)
+  have hSF := sarsa_step_fields ctrl inp
+  dsimp only at hSF
+  rcases hSF with ⟨hTdEq, hEpsOut, hHeadNe, hHeadEq0⟩
+  have hDFRaw := hTdEq ▸ hStepFin.2.1
   have hCoeffC := AcornVerif.V2.RealSwiftTd.traceCoeff_contains cfg.sarsaCfg.traceMode
     cfg.sarsaCfg.td.lambda.value inp.targetProb inp.behaviorProb
   have hDecF : ((unitInterval.saturate inp.gamma).mul
@@ -790,34 +817,8 @@ theorem coldStartCtrlInv_step_maskOnly0 (w : WireInterface)
         inp.targetProb inp.behaviorProb)).Finite :=
     (AcornVerif.V2.RealSwiftTd.mul32_unit_exact _ _
       (unitInterval.saturate_contains inp.gamma) hCoeffC).1.1
-  have hDFRaw : (Acorn.RealSwiftTd.tdError inp.reward inp.gamma
-      (Acorn.RealSwiftTd.sarsaBootstrapCosted cfg.sarsaCfg.traceMode cfg.sarsaCfg.targetEpsilon
-        (ctrl.predictAllCosted inp.features).val inp.mask inp.action).val
-      ctrl.vOld.value).Finite := by
-    simpa only [Acorn.RealSwiftTd.RealSwiftSarsaState.step,
-      Acorn.RealSwiftTd.RealSwiftSarsaState.stepCosted, CostedWith.bind_val,
-      CostedWith.op_val] using hDF
-  have hEpsOut : (ctrl.step inp).1.epsilon = ctrl.epsilon := by
-    simp only [Acorn.RealSwiftTd.RealSwiftSarsaState.step,
-      Acorn.RealSwiftTd.RealSwiftSarsaState.stepCosted, CostedWith.bind_val, CostedWith.op_val]
   refine ⟨hEpsOut.trans hEps, fun a ha j => ?_, fun k => ?_⟩
-  · have hNe : (0 : Nat) ≠ a.val := Ne.symm ha
-    have hHead : (ctrl.step inp).1.heads.get a =
-        ((ctrl.heads.get a).firstLoopCosted
-          (Acorn.RealSwiftTd.tdError inp.reward inp.gamma
-            (Acorn.RealSwiftTd.sarsaBootstrapCosted cfg.sarsaCfg.traceMode
-              cfg.sarsaCfg.targetEpsilon (ctrl.predictAllCosted inp.features).val inp.mask
-              inp.action).val ctrl.vOld.value)
-          ctrl.vDelta.value
-          ((unitInterval.saturate inp.gamma).mul
-            (Acorn.RealSwiftTd.traceCoeff cfg.sarsaCfg.traceMode cfg.sarsaCfg.td.lambda.value
-              inp.targetProb inp.behaviorProb)) .one).val := by
-      simp only [Acorn.RealSwiftTd.RealSwiftSarsaState.step,
-        Acorn.RealSwiftTd.RealSwiftSarsaState.stepCosted, CostedWith.bind_val, CostedWith.op_val,
-        CostedWith.mapVector_val]
-      change ((ctrl.heads.map _).set 0 _ _)[a.val]'a.isLt = _
-      rw [Vector.getElem_set_ne _ a.isLt hNe, Vector.getElem_map]; rfl
-    rw [hHead]
+  · rw [hHeadNe a ha]
     unfold Acorn.RealSwiftTd.RealSwiftTdState.firstLoopCosted
     simp only [CostedWith.bind_val, CostedWith.mapVector_val,
       CostedWith.op_val, CostedWith.pure_val]
@@ -826,44 +827,20 @@ theorem coldStartCtrlInv_step_maskOnly0 (w : WireInterface)
     exact firstLoopSlot_preserves_zeroSlot cfg.sarsaCfg.td _ ctrl.vDelta.value _ hDFRaw
       ctrl.vDelta.legal.1 hDecF _ (hUntaken a ha j)
   · have hIdxLt : k.val < cfg.controlDim := Nat.lt_succ_of_lt k.isLt
-    set td := Acorn.RealSwiftTd.tdError inp.reward inp.gamma
-      (Acorn.RealSwiftTd.sarsaBootstrapCosted cfg.sarsaCfg.traceMode
-        cfg.sarsaCfg.targetEpsilon (ctrl.predictAllCosted inp.features).val inp.mask
-        inp.action).val ctrl.vOld.value
-    set dec := (unitInterval.saturate inp.gamma).mul
-      (Acorn.RealSwiftTd.traceCoeff cfg.sarsaCfg.traceMode cfg.sarsaCfg.td.lambda.value
-        inp.targetProb inp.behaviorProb)
-    have hHead : (ctrl.step inp).1.heads.get ⟨0, cfg.maxActions.positive⟩ =
-        (((ctrl.heads.get ⟨0, cfg.maxActions.positive⟩).firstLoopCosted td
-          ctrl.vDelta.value dec .one).val.secondLoopCosted inp.features).val.1 := by
-      simp only [Acorn.RealSwiftTd.RealSwiftSarsaState.step,
-        Acorn.RealSwiftTd.RealSwiftSarsaState.stepCosted, CostedWith.bind_val, CostedWith.op_val,
-        CostedWith.mapVector_val]
-      have hPos := w.iface.maxActions.positive
-      set mapped := ctrl.heads.map
-        (fun item => (item.firstLoopCosted td ctrl.vDelta.value dec .one).val)
-      change (mapped.set 0 ((mapped[0]'hPos).secondLoopCosted inp.features).val.1 hPos)[0]'hPos = _
-      rw [Vector.getElem_set_self hPos]
-      dsimp only [mapped]; rw [Vector.getElem_map]; rfl
-    rw [hHead]
+    change (ctrl.step inp).1.heads.get ⟨0, w.iface.maxActions.positive⟩ = _ at hHeadEq0
+    rw [hHeadEq0]
     unfold Acorn.RealSwiftTd.RealSwiftTdState.secondLoopCosted
     simp only [CostedWith.bind_val, CostedWith.mapFinIdx_val, CostedWith.op_val]
     change ZeroSlot _ ((Vector.mapFinIdx _ _)[k.val]'hIdxLt)
     rw [Vector.getElem_mapFinIdx hIdxLt]
     have hPhiZ : inp.features[k.val]'hIdxLt = Binary32.zero := zeroBiasFeatures_latent_zero cfg k
-    rw [hPhiZ]
-    have hSecId : ∀ (ov : Bool) (sc ost : Binary32) (sl : Acorn.RealSwiftTd.Slot cfg.sarsaCfg.td),
-        Acorn.RealSwiftTd.secondLoopSlot cfg.sarsaCfg.td ov sc ost sl Binary32.zero = sl := by
-      intro ov sc ost sl; unfold Acorn.RealSwiftTd.secondLoopSlot
-      have hZ : Acorn.RealSwiftTd.b32IsZero Binary32.zero = true := by decide
-      rw [hZ, Bool.true_or]; rfl
-    rw [hSecId]
+    rw [hPhiZ, secondLoopSlot_zero]
     unfold Acorn.RealSwiftTd.RealSwiftTdState.firstLoopCosted
     simp only [CostedWith.bind_val, CostedWith.mapVector_val,
       CostedWith.op_val, CostedWith.pure_val]
     change ZeroSlot _ (((ctrl.heads.get ⟨0, cfg.maxActions.positive⟩).slots.map _)[k.val]'hIdxLt)
     rw [Vector.getElem_map]
-    exact firstLoopSlot_preserves_zeroSlot cfg.sarsaCfg.td td ctrl.vDelta.value dec hDFRaw
+    exact firstLoopSlot_preserves_zeroSlot cfg.sarsaCfg.td _ ctrl.vDelta.value _ hDFRaw
       ctrl.vDelta.legal.1 hDecF _ (hLat0 k)
 private theorem tanhDeriv_finite_cold (h : Binary32) (hF : h.Finite) (hB : |numerical32 h| ≤ 1) :
     (Acorn.CompactTrunk.Activation.tanh.derivativeOfOutput h).Finite := by
@@ -871,64 +848,74 @@ private theorem tanhDeriv_finite_cold (h : Binary32) (hF : h.Finite) (hB : |nume
   have hWF := Conversion.widen_finite h hF
   have hWN := numerical_widen_exact h hF
   have hM : |numerical32 h| * |numerical32 h| ≤ 1 := by
-    simpa only [mul_one] using mul_le_mul hB hB (abs_nonneg _) zero_le_one
+    have h1 := mul_le_mul hB hB (abs_nonneg _) zero_le_one
+    rwa [mul_one] at h1
   have hSq := binary64_mul_finite_error _ _ hWF hWF (by
-    rw [hWN, abs_mul]; exact le_trans hM (by norm_num))
+    rw [hWN, abs_mul]; exact le_trans hM (by decide +kernel))
   have hSqB : |numerical64 ((Conversion.widen h).mul (Conversion.widen h))| ≤ 2 := by
     have h2 := hSq.2; rw [hWN] at h2
     have hT := abs_sub_abs_le_abs_sub
       (numerical64 ((Conversion.widen h).mul (Conversion.widen h))) (numerical32 h * numerical32 h)
     rw [abs_mul] at hT
     exact le_trans (sub_le_iff_le_add'.mp (le_trans hT h2))
-      (le_trans (add_le_add hM le_rfl) (by norm_num))
-  have hOneF : Acorn.CompactTrunk.one64.Finite := by decide
+      (le_trans (add_le_add hM le_rfl) (by decide +kernel))
+  have hOneF : Acorn.CompactTrunk.one64.Finite := by decide +kernel
   have hOneV : numerical64 Acorn.CompactTrunk.one64 = 1 := by
-    change (1 : ℚ) * 4503599627370496 * (2 : ℚ) ^ (-52 : Int) = 1; norm_num
+    change (1 : ℚ) * 4503599627370496 * (2 : ℚ) ^ (-52 : Int) = 1; decide +kernel
   have hSubAbs : |1 - numerical64 ((Conversion.widen h).mul (Conversion.widen h))| ≤ 3 := by
     have hT := abs_sub (1 : ℚ) (numerical64 ((Conversion.widen h).mul (Conversion.widen h)))
     rw [abs_one] at hT
-    exact le_trans hT (le_trans (add_le_add le_rfl hSqB) (by norm_num))
+    exact le_trans hT (le_trans (add_le_add le_rfl hSqB) (by decide +kernel))
   have hSub := binary64_sub_finite_error _ _ hOneF hSq.1 (by
-    rw [hOneV]; exact le_trans hSubAbs (by norm_num))
-  set sub64 := Acorn.CompactTrunk.one64.sub ((Conversion.widen h).mul (Conversion.widen h))
+    rw [hOneV]; exact le_trans hSubAbs (by decide +kernel))
+  let sub64 := Acorn.CompactTrunk.one64.sub ((Conversion.widen h).mul (Conversion.widen h))
   have hSubB : |numerical64 sub64| ≤ 4 := by
     have hSub2 := hSub.2; rw [hOneV] at hSub2
     have hT := abs_sub_abs_le_abs_sub (numerical64 sub64)
       (1 - numerical64 ((Conversion.widen h).mul (Conversion.widen h)))
     exact le_trans (sub_le_iff_le_add'.mp (le_trans hT hSub2))
-      (le_trans (add_le_add hSubAbs le_rfl) (by norm_num))
+      (le_trans (add_le_add hSubAbs le_rfl) (by decide +kernel))
   exact narrow_finite_of_abs_lt sub64 hSub.1 (by
-    have hR : |(numerical64 sub64 : ℝ)| ≤ (2 : ℝ) ^ (2 : Int) := by
-      rw [← Rat.cast_abs]; exact le_trans (Rat.cast_le.mpr hSubB) (by norm_num)
+    have hR : |(numerical64 sub64 : ℝ)| ≤ ((4 : ℚ) : ℝ) := by
+      rw [← Rat.cast_abs]; exact Rat.cast_le.mpr hSubB
+    have h4Eq : ((4 : ℚ) : ℝ) = (2 : ℝ) ^ (2 : Int) := by
+      rw [← Rat.cast_ofNat (n := 2), ← Rat.cast_zpow]
+      exact congrArg Rat.cast (by decide +kernel)
     have h127 : (2 : ℝ) ^ (2 : Int) < (2 : ℝ) ^ (127 : Int) :=
       (zpow_lt_zpow_iff_right₀ one_lt_two).mpr (by decide : (2 : Int) < 127)
-    have hC : (1 : ℝ) ≤ 2 - (2 : ℝ) ^ (-24 : Int) :=
-      le_sub_iff_add_le.mpr (le_trans (add_le_add le_rfl
-        (zpow_le_zpow_right₀ one_le_two (by decide : (-24 : Int) ≤ 0))) (by norm_num))
-    exact lt_of_le_of_lt hR (lt_of_lt_of_le h127
-      (by simpa only [one_mul] using mul_le_mul_of_nonneg_right hC (zpow_nonneg zero_le_two _))))
+    have hC : (1 : ℝ) ≤ 2 - (2 : ℝ) ^ (-24 : Int) := by
+      have h24 : (2 : ℝ) ^ (-24 : Int) ≤ (2 : ℝ) ^ (0 : Int) :=
+        zpow_le_zpow_right₀ one_le_two (by decide : (-24 : Int) ≤ 0)
+      rw [zpow_zero] at h24
+      exact le_sub_iff_add_le.mpr (by
+        have h1 := add_le_add (le_refl (1 : ℝ)) h24
+        rwa [one_add_one_eq_two] at h1)
+    have hMul : (2 : ℝ) ^ (127 : Int) ≤ (2 - (2 : ℝ) ^ (-24 : Int)) * (2 : ℝ) ^ (127 : Int) := by
+      have h1 := mul_le_mul_of_nonneg_right hC (zpow_nonneg zero_le_two (127 : Int))
+      rwa [one_mul] at h1
+    exact lt_of_le_of_lt (h4Eq ▸ hR) (lt_of_lt_of_le h127 hMul))
 private theorem widen_zero_or_negZero (g : Binary32)
     (hg : g = Binary32.zero ∨ g = Binary32.zero.negate) :
     (Conversion.widen g).Finite ∧ numerical64 (Conversion.widen g) = 0 := by
-  rcases hg with rfl | rfl <;> exact ⟨by decide, by decide⟩
+  rcases hg with rfl | rfl <;> exact ⟨by decide +kernel, by decide +kernel⟩
 private theorem defaultTrunk_traceZero_of_zero_or_neg (g : Binary32)
     (hg : g = Binary32.zero ∨ g = Binary32.zero.negate) :
     Acorn.CompactTrunk.updateTraceWord
       (Conversion.widen Acorn.CompactTrunk.Config.default.traceDecay.value)
       Acorn.CompactTrunk.zeroWeight (Conversion.widen g) = Acorn.CompactTrunk.zeroWeight := by
-  rcases hg with rfl | rfl <;> decide
+  rcases hg with rfl | rfl <;> decide +kernel
 private theorem defaultTrunk_traceZero64_of_zero_or_neg (g : Binary64)
     (hg : g = Binary64.ofUInt64 0 ∨ g = (Binary64.ofUInt64 0).negate) :
     Acorn.CompactTrunk.updateTraceWord
       (Conversion.widen Acorn.CompactTrunk.Config.default.traceDecay.value)
       Acorn.CompactTrunk.zeroWeight g = Acorn.CompactTrunk.zeroWeight := by
-  rcases hg with rfl | rfl <;> decide
+  rcases hg with rfl | rfl <;> decide +kernel
 private theorem defaultTrunk_weightZero64_of_zero_or_neg (d : Binary64)
     (hd : d = Binary64.ofUInt64 0 ∨ d = (Binary64.ofUInt64 0).negate) :
     Bounded32.projectSymmetric Acorn.CompactTrunk.weightDomain
       (Conversion.narrow ((Conversion.widen Acorn.CompactTrunk.zeroWeight.value).add d)) =
       Acorn.CompactTrunk.zeroWeight := by
-  rcases hd with rfl | rfl <;> decide
+  rcases hd with rfl | rfl <;> decide +kernel
 theorem trunk_step_zeroBias_forWire (w : WireInterface)
     (state : State (AgentConfig.forWire w)) (prev : PrevStep (AgentConfig.forWire w))
     (tdError : Binary32) (hZero : TrunkZeroBias state.trunk)

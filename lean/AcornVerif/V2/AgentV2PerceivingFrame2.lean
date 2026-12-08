@@ -65,6 +65,24 @@ private theorem selectMaskedAction_rng_advance_perc
     (selectMaskedAction values mask beh tgt rng).2 = Rng.advance 3 rng :=
   selectMaskedAction_rng_advance2 values mask beh tgt rng
 
+private theorem permute_relabel_perceiving_cue_percept
+    (π : ActionPerm perceivingProbeInterface.maxActions.word.toNat)
+    (σ : PolyObsRelabel perceivingProbeInterface) (hasCue : Bool) (rew : Binary32) :
+    permutePolyPercept π (relabelPolyPercept σ (perceivingProbePercept
+      (if hasCue then perceivingCueObs perceivingCueToken else perceivingEmptyObs)
+      (ActionMask.all perceivingProbeInterface.maxActions) rew)) =
+    perceivingProbePercept
+      (if hasCue then perceivingCueObs (relabelSensorWord σ perceivingCueToken)
+       else perceivingEmptyObs)
+      (ActionMask.all perceivingProbeInterface.maxActions) rew := by
+  rw [relabelPolyPercept_perceiving]
+  cases hasCue
+  · rw [ite_eq_right Bool.false_ne_true, ite_eq_right Bool.false_ne_true,
+      relabelStructuredObs_perceivingEmpty, permutePolyPercept_perceiving,
+      permuteActionMask_all_eq]
+  · rw [ite_eq_left rfl, ite_eq_left rfl, relabelStructuredObs_perceivingCue,
+      permutePolyPercept_perceiving, permuteActionMask_all_eq]
+
 theorem wireFactoryPolyAgent_perceiving_act_eq (seed : UInt64)
     (m : WireState perceivingProbeWireInterface) (p : PolyPercept perceivingProbeInterface) :
     (wireFactoryPolyAgent v2WireFactory perceivingProbeWireInterface seed).act m p =
@@ -305,9 +323,8 @@ private theorem perceiving_v2_t1_step_of (seed : UInt64) (t1 : Fin 2) (hasCue : 
     rw [hM1]
     congr 1
     by_cases h : a0 = t1'
-    · simp only [h, ↓reduceIte, hIff.mpr h]
-    · have hN : ¬ s0 = t1 := fun h1 => h (hIff.mp h1)
-      simp only [h, hN, ↓reduceIte]
+    · rw [ite_eq_left (hIff.mpr h), ite_eq_left h]
+    · rw [ite_eq_right (fun h1 => h (hIff.mp h1)), ite_eq_right h]
   have hMask1 : p1.available = singletonMask2 (otherFin2 a0) := congrArg PolyPercept.available hp1
   have hRew1 : p1.reward = if a0 = t1' then b32_30 else b32_neg30 :=
     congrArg PolyPercept.reward hp1
@@ -326,33 +343,37 @@ private theorem perceiving_v2_t1_step_of (seed : UInt64) (t1 : Fin 2) (hasCue : 
   have hTrk1' := step_track_exec_to_idle m1 opt0 hTrack1 p1.obs p1.reward p1.available p1.signals
   have hSarsaZero := (perceiving_sarsa_t0_to_t4 inp0 inp0 inp0 inp0 hF0 hF0
     (featsZeroLatent_bounded hF0) (featsZeroLatent_bounded hF0)
-    hR0F hR0 hR0F (le_trans hR0 (by norm_num))
-    hR0F hR0 hR0F (le_trans hR0 (by norm_num))).1
+    hR0F hR0 hR0F (le_trans hR0 (by decide +kernel))
+    hR0F hR0 hR0F (le_trans hR0 (by decide +kernel))).1
   have hM1W : ∀ k : Fin 16,
       let w := ((m1.control.heads.get prev1.action).slots.get
-        ⟨k.val, by change k.val < 17; omega⟩).weight.value
+        ⟨k.val, Nat.lt_succ_of_lt k.isLt⟩).weight.value
       w.Finite ∧ numerical32 w = 0 := fun k => by
     change ((m1.control.heads.get a0).slots.get ⟨k.val, _⟩).weight.value.Finite ∧
       numerical32 ((m1.control.heads.get a0).slots.get ⟨k.val, _⟩).weight.value = 0
     rw [hCtrl1]
     exact hSarsaZero _ (List.mem_cons_of_mem _ (List.mem_cons_self ..)) a0 k
-  have hUpd1 := updateTrunkAndRtu_preserves_probeCfg seed 0 (by decide) m1 prev1 tdErr1
+  have hUpd1 := updateTrunkAndRtu_preserves_probeCfg seed 0 (Nat.zero_le 90) m1 prev1 tdErr1
     hRtuP1 hTrunk1 hM1W
-  set s : ℚ := if a0 = t1' then 1 else -1
+  let s : ℚ := if a0 = t1' then 1 else -1
   have hS : (a0 = t1' ∧ s = 1) ∨ (a0 ≠ t1' ∧ s = -1) := by
     by_cases h : a0 = t1'
-    · exact Or.inl ⟨h, by simp [s, h]⟩
-    · exact Or.inr ⟨h, by simp [s, h]⟩
+    · exact Or.inl ⟨h, ite_eq_left h⟩
+    · exact Or.inr ⟨h, ite_eq_right h⟩
   have hSOr : s = 1 ∨ s = -1 := by
-    rcases hS with ⟨_, h⟩ | ⟨_, h⟩ <;> [left; right] <;> exact h
-  have hR1Fin : p1.reward.Finite := by
-    rw [hRew1]; split_ifs <;> [exact b32_30_finite; exact b32_neg30_finite]
-  have hR1Num : numerical32 p1.reward = s * 30 := by
-    rw [hRew1]; by_cases h : a0 = t1' <;> simp [s, h, b32_30_num, b32_neg30_num]
+    rcases hS with ⟨_, h⟩ | ⟨_, h⟩
+    · exact Or.inl h
+    · exact Or.inr h
+  have hR1Props : p1.reward.Finite ∧ numerical32 p1.reward = s * 30 := by
+    rw [hRew1]
+    rcases hS with ⟨h, hs⟩ | ⟨h, hs⟩
+    · rw [ite_eq_left h, hs, one_mul]; exact ⟨b32_30_finite, b32_30_num⟩
+    · rw [ite_eq_right h, hs]; exact ⟨b32_neg30_finite, b32_neg30_num.trans (by decide +kernel)⟩
   have hR1Abs : |numerical32 p1.reward| ≤ 32 := by
-    rw [hR1Num]; rcases hSOr with h1 | h1 <;> (rw [h1]; norm_num)
+    rw [hR1Props.2]; rcases hSOr with h1 | h1 <;> (rw [h1]; decide +kernel)
   have hProjR1 : numerical32 (Bounded32.project rewardRange p1.reward).value = s * 30 :=
-    (project_rewardRange_num p1.reward hR1Fin (le_trans hR1Abs (by norm_num))).trans hR1Num
+    (project_rewardRange_num p1.reward hR1Props.1
+      (le_trans hR1Abs (by decide +kernel))).trans hR1Props.2
   have hZ1Eq : fwd1.zLatent = probeZeroLatent := by rw [hFwd1Eq]; exact hFwd1.1
   have hA1Sel : sel1.1.action = otherFin2 a0 := by
     rw [hSel1Eq, hEps1, hMask1]; exact hSel1.1
@@ -360,7 +381,7 @@ private theorem perceiving_v2_t1_step_of (seed : UInt64) (t1 : Fin 2) (hasCue : 
     rw [hSel1Eq, hEps1, hMask1]; exact hSel1.2.1
   have hT1Sel : tgt1 = oneUnit := by
     rw [hTgt1Eq, hA1Sel, hMask1]; exact hSel1.2.2.2.2
-  refine ⟨s, inp1, ⟨otherFin2_ne a0, hS, hF0, ?_, hR0F, hR0, hInR1.symm ▸ hR1Fin,
+  refine ⟨s, inp1, ⟨otherFin2_ne a0, hS, hF0, ?_, hR0F, hR0, hInR1.symm ▸ hR1Props.1,
     hInR1.symm ▸ hR1Abs, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩⟩
   · rw [hInF1, hFwd1Eq, hFwd1.2.1]; exact zeroBiasFeatures_featsZeroLatent
   · rw [hM2Eq, hStepC1, hCtrl1]; rfl
@@ -372,8 +393,8 @@ private theorem perceiving_v2_t1_step_of (seed : UInt64) (t1 : Fin 2) (hasCue : 
   · rw [hM2Eq, hPl1Eq, hFwd1.1]
     exact planner_t1_step m1.planner a0 (otherFin2 a0) (otherFin2_ne a0) probeZeroLatent
       probeZeroLatent probeZeroLatent_zero hPlan1 p1.available
-      (Bounded32.project rewardRange p1.reward) s 30 hSOr (by norm_num) (by norm_num) hProjR1
-      beh0 tgt0 _ _ trEv1
+      (Bounded32.project rewardRange p1.reward) s 30 hSOr (by decide +kernel) (by decide +kernel)
+      hProjR1 beh0 tgt0 _ _ trEv1
   · rw [hM2Eq]; exact hTrk1'
   · refine ⟨fwd1.rtuFeatsFinite, ?_⟩
     rw [hM2Eq, hStepPrev1, hZ1Eq, hA1Sel, hB1Sel, hT1Sel, hMask1]
@@ -443,17 +464,8 @@ private theorem perceiving_v2_t2_step_of (seed : UInt64) (t1 : Fin 2) (hasCue : 
   have hp2 : p2 = perceivingProbePercept
       (if hasCue then perceivingCueObs (relabelSensorWord σ perceivingCueToken)
        else perceivingEmptyObs)
-      (ActionMask.all perceivingProbeInterface.maxActions) Binary32.zero := by
-    rw [hp2Eq]
-    change permutePolyPercept π (relabelPolyPercept σ (perceivingProbePercept
-      (if hasCue then perceivingCueObs perceivingCueToken else perceivingEmptyObs)
-      (ActionMask.all perceivingProbeInterface.maxActions) Binary32.zero)) = _
-    rw [relabelPolyPercept_perceiving]
-    cases hasCue
-    · simp only [Bool.false_eq_true, ↓reduceIte, relabelStructuredObs_perceivingEmpty]
-      rw [permutePolyPercept_perceiving, permuteActionMask_all_eq]
-    · simp only [↓reduceIte, relabelStructuredObs_perceivingCue]
-      rw [permutePolyPercept_perceiving, permuteActionMask_all_eq]
+      (ActionMask.all perceivingProbeInterface.maxActions) Binary32.zero :=
+    hp2Eq.trans (permute_relabel_perceiving_cue_percept π σ hasCue Binary32.zero)
   have hMask2 : p2.available = ActionMask.all probeCfg.maxActions :=
     congrArg PolyPercept.available hp2
   have hRew2 : p2.reward = Binary32.zero := congrArg PolyPercept.reward hp2
@@ -463,7 +475,7 @@ private theorem perceiving_v2_t2_step_of (seed : UInt64) (t1 : Fin 2) (hasCue : 
   have hSarsa01 := perceiving_sarsa_t0_to_t4 inp0 inp1 inp0 inp0
     hInv.hF0 hInv.hF1 (featsZeroLatent_bounded hInv.hF0) (featsZeroLatent_bounded hInv.hF0)
     hInv.hR0F hInv.hR0 hInv.hR1F hInv.hR1 hInv.hR0F hInv.hR0
-    hInv.hR0F (le_trans hInv.hR0 (by norm_num))
+    hInv.hR0F (le_trans hInv.hR0 (by decide +kernel))
   have hFB2 : FeatsBounded fwd2.controlFeats := by
     rw [hFwd2Eq]; exact encodeAndForward_controlFeats_bounded m2 p2.obs
   have hSV2 : ∀ a : Fin 2, (sarsa2.get a).Finite ∧ |numerical32 (sarsa2.get a)| ≤ 3 / 1000 :=
@@ -484,14 +496,14 @@ private theorem perceiving_v2_t2_step_of (seed : UInt64) (t1 : Fin 2) (hasCue : 
     hHook2Eq.trans (defaultActionBonus_idle probeCfg m2.planner fwd2.zLatent p2.available
       hInv.trackIdle)
   have hBlend2 := blended64_halfSum_gap sarsa2 plan2 t1' (3 / 1000) 1 (25 / 100)
-    (by norm_num) (by norm_num) (by norm_num)
+    (by decide +kernel) (by decide +kernel) (by decide +kernel)
     (fun a => (hSV2 a).1) (fun a => (hSV2 a).2) hPVF2 hPVB2 hPGap2
   have hPick2 : sel2.1.action = t1' := by
     rw [hSel2Eq, hBlend2Eq, hHook2, hMask2, hInv.epsEq, hInv.rngEq]
     exact selectMaskedAction_twoArm_gap_picks _ t1' (hBlend2.1 t1').1 (hBlend2.1 (otherFin2 t1')).1
       (hBlend2.1 t1').2 hBlend2.2 defaultSarsaConfig.initialEpsilon defaultSarsaConfig.targetEpsilon
       (Rng.advance 6 (v2SeedToRng seed))
-      (by simpa [seedExploresAt, defaultSarsaConfig_initialEpsilon_eq] using hNoExp2)
+      (by rw [defaultSarsaConfig_initialEpsilon_eq]; exact hNoExp2)
   obtain ⟨rf1, hPrev2⟩ := hInv.prevEq
   let prev2 : PrevStep probeCfg :=
     ⟨rf1, probeZeroLatent, a1, oneUnit, oneUnit,
@@ -502,7 +514,7 @@ private theorem perceiving_v2_t2_step_of (seed : UInt64) (t1 : Fin 2) (hasCue : 
     p2.available p2.signals
   have hM2W : ∀ k : Fin 16,
       let w := ((m2.control.heads.get prev2.action).slots.get
-        ⟨k.val, by change k.val < 17; omega⟩).weight.value
+        ⟨k.val, Nat.lt_succ_of_lt k.isLt⟩).weight.value
       w.Finite ∧ numerical32 w = 0 := fun k => by
     change ((m2.control.heads.get a1).slots.get ⟨k.val, _⟩).weight.value.Finite ∧
       numerical32 ((m2.control.heads.get a1).slots.get ⟨k.val, _⟩).weight.value = 0
@@ -512,10 +524,12 @@ private theorem perceiving_v2_t2_step_of (seed : UInt64) (t1 : Fin 2) (hasCue : 
   have hUpd2 := updateTrunkAndRtu_preserves_probeCfg seed 1 (by decide) m2 prev2 tdErr2 hInv.rtuPEq
     hInv.trunkInv hM2W
   have hSOr : s = 1 ∨ s = -1 := by
-    rcases hInv.hS with ⟨_, h⟩ | ⟨_, h⟩ <;> [left; right] <;> exact h
+    rcases hInv.hS with ⟨_, h⟩ | ⟨_, h⟩
+    · exact Or.inl h
+    · exact Or.inr h
   have hProjR2 : numerical32 (Bounded32.project rewardRange p2.reward).value = 0 := by
     rw [hRew2, project_rewardRange_num Binary32.zero binary32_zero_finite
-      (by rw [binary32_zero_numerical, abs_zero]; norm_num), binary32_zero_numerical]
+      (by rw [binary32_zero_numerical, abs_zero]; decide +kernel), binary32_zero_numerical]
   refine ⟨inp2, sel2.1.behaviorProb, tgt2, opt2, hInF2.symm ▸ hFB2, ?_, ?_, ?_, ?_, ?_, ?_, ?_,
     ?_, ?_, ?_, ?_⟩
   · rw [hInR2, hRew2]; exact binary32_zero_finite
@@ -530,8 +544,8 @@ private theorem perceiving_v2_t2_step_of (seed : UInt64) (t1 : Fin 2) (hasCue : 
   · rw [hM3Eq, hPl2Eq]
     exact planner_t2_step m2.planner a0 a1 hInv.hNe probeZeroLatent probeZeroLatent
       (encodeAndForwardCosted probeCfg m2 p2.obs).val.zLatent probeZeroLatent_zero
-      probeZeroLatent_zero s 30 hSOr (by norm_num) (by norm_num) hInv.planP2 p2.available
-      (Bounded32.project rewardRange p2.reward) hProjR2 _ _ trEv2
+      probeZeroLatent_zero s 30 hSOr (by decide +kernel) (by decide +kernel) hInv.planP2
+      p2.available (Bounded32.project rewardRange p2.reward) hProjR2 _ _ trEv2
   · rw [hM3Eq]; exact hTrk2
   · rw [hM3Eq, hStepPrev2, hFwd2Eq, hPick2, hMask2]
 
@@ -611,29 +625,11 @@ private theorem perceiving_v2_t3_t4_of (seed : UInt64) (t1 : Fin 2) (hasCue : Bo
   let word : SensorWord := relabelSensorWord σ perceivingCueToken
   let obsC : StructuredObs 1 0 := if hasCue then perceivingCueObs word else perceivingEmptyObs
   have hp3 : p3 = perceivingProbePercept obsC
-      (ActionMask.all perceivingProbeInterface.maxActions) b32_neg16 := by
-    rw [hp3Eq]
-    change permutePolyPercept π (relabelPolyPercept σ (perceivingProbePercept
-      (if hasCue then perceivingCueObs perceivingCueToken else perceivingEmptyObs)
-      (ActionMask.all perceivingProbeInterface.maxActions) b32_neg16)) = _
-    rw [relabelPolyPercept_perceiving]
-    cases hasCue
-    · simp only [obsC, Bool.false_eq_true, ↓reduceIte, relabelStructuredObs_perceivingEmpty]
-      rw [permutePolyPercept_perceiving, permuteActionMask_all_eq]
-    · simp only [obsC, ↓reduceIte, relabelStructuredObs_perceivingCue, word]
-      rw [permutePolyPercept_perceiving, permuteActionMask_all_eq]
+      (ActionMask.all perceivingProbeInterface.maxActions) b32_neg16 :=
+    hp3Eq.trans (permute_relabel_perceiving_cue_percept π σ hasCue b32_neg16)
   have hp4 : p4 = perceivingProbePercept obsC
-      (ActionMask.all perceivingProbeInterface.maxActions) Binary32.zero := by
-    rw [hp4Eq]
-    change permutePolyPercept π (relabelPolyPercept σ (perceivingProbePercept
-      (if hasCue then perceivingCueObs perceivingCueToken else perceivingEmptyObs)
-      (ActionMask.all perceivingProbeInterface.maxActions) Binary32.zero)) = _
-    rw [relabelPolyPercept_perceiving]
-    cases hasCue
-    · simp only [obsC, Bool.false_eq_true, ↓reduceIte, relabelStructuredObs_perceivingEmpty]
-      rw [permutePolyPercept_perceiving, permuteActionMask_all_eq]
-    · simp only [obsC, ↓reduceIte, relabelStructuredObs_perceivingCue, word]
-      rw [permutePolyPercept_perceiving, permuteActionMask_all_eq]
+      (ActionMask.all perceivingProbeInterface.maxActions) Binary32.zero :=
+    hp4Eq.trans (permute_relabel_perceiving_cue_percept π σ hasCue Binary32.zero)
   have hObs3 : p3.obs = obsC := congrArg PolyPercept.obs hp3
   have hRew3 : p3.reward = b32_neg16 := congrArg PolyPercept.reward hp3
   have hObs4 : p4.obs = obsC := congrArg PolyPercept.obs hp4
@@ -660,12 +656,12 @@ private theorem perceiving_v2_t3_t4_of (seed : UInt64) (t1 : Fin 2) (hasCue : Bo
     rw [hInF3, hFwd3Eq]; exact encodeAndForward_controlFeats_bounded m3 p3.obs
   have hR3Fin : inp3.reward.Finite := by rw [hInR3, hRew3]; exact b32_neg16_finite
   have hR3Abs : |numerical32 inp3.reward| ≤ 16 := by
-    rw [hInR3, hRew3, b32_neg16_num]; norm_num
+    rw [hInR3, hRew3, b32_neg16_num]; decide +kernel
   have hSarsaAll := perceiving_sarsa_t0_to_t4 inp0 inp1 inp2 inp3
     hInv.hF0 hInv.hF1 hF2 hFB3 hInv.hR0F hInv.hR0 hInv.hR1F hInv.hR1 hR2F hR2 hR3Fin hR3Abs
   have hM3W : ∀ k : Fin 16,
       let w := ((m3.control.heads.get prev3.action).slots.get
-        ⟨k.val, by change k.val < 17; omega⟩).weight.value
+        ⟨k.val, Nat.lt_succ_of_lt k.isLt⟩).weight.value
       w.Finite ∧ numerical32 w = 0 := fun k => by
     change ((m3.control.heads.get t1').slots.get ⟨k.val, _⟩).weight.value.Finite ∧
       numerical32 ((m3.control.heads.get t1').slots.get ⟨k.val, _⟩).weight.value = 0
@@ -673,8 +669,8 @@ private theorem perceiving_v2_t3_t4_of (seed : UInt64) (t1 : Fin 2) (hasCue : Bo
     exact hSarsaAll.1 _
       (List.mem_cons_of_mem _ (List.mem_cons_of_mem _ (List.mem_cons_of_mem _
         (List.mem_cons_self ..)))) t1' k
-  have hUpd3 := updateTrunkAndRtu_preserves_probeCfg seed 2 (by decide) m3 prev3 tdErr3 hRtuP3
-    hTrunk3 hM3W
+  have hUpd3 := updateTrunkAndRtu_preserves_probeCfg seed 2 (by decide) m3 prev3 tdErr3
+    hRtuP3 hTrunk3 hM3W
   have hRtuP4 : m4.rtuParams = (State.initial probeCfg seed).rtuParams := by
     rw [hM4Eq, hRtuP3']; exact hUpd3.1
   have hTrunk4 : TrunkWeightsAndZeroTraces (State.initial probeCfg seed).trunk m4.trunk 3 := by
@@ -683,7 +679,7 @@ private theorem perceiving_v2_t3_t4_of (seed : UInt64) (t1 : Fin 2) (hasCue : Bo
     rw [hM4Eq, hRtuS3', hObs3]; rfl
   have hProjR3 : numerical32 (Bounded32.project rewardRange p3.reward).value = -16 := by
     rw [hRew3, project_rewardRange_num b32_neg16 b32_neg16_finite
-      (by rw [b32_neg16_num]; norm_num), b32_neg16_num]
+      (by rw [b32_neg16_num]; decide +kernel), b32_neg16_num]
   obtain ⟨fwd4, hook4, sarsa4, plan4, blend4, sel4, _, _, hFwd4Eq, hHook4Eq, hSarsa4Eq, hPlan4Eq,
     hBlend4Eq, hSel4Eq, _, _, _, hStepA4, _, _, _, _⟩ :=
     step_uniform_projection_exists m4 p4.obs p4.reward p4.available p4.signals
@@ -718,7 +714,7 @@ private theorem perceiving_v2_t3_t4_of (seed : UInt64) (t1 : Fin 2) (hasCue : Bo
           hM4Eq, hPl3Eq]
         exact hNC.1
       · rw [hPlan4Eq, plannerActionValues_get probeCfg m4.planner fwd4.zLatent a, hM4Eq, hPl3Eq]
-        exact le_trans (hNC.2 a) (by norm_num)
+        exact le_trans (hNC.2 a) (by decide +kernel)
     · let s2 : State probeCfg :=
         { State.initial probeCfg seed with rtuState := m2.rtuState, trunk := m2.trunk }
       let s3 : State probeCfg :=
@@ -760,21 +756,23 @@ private theorem perceiving_v2_t3_t4_of (seed : UInt64) (t1 : Fin 2) (hasCue : Bo
       · rw [hPlan4Eq, plannerActionValues_get probeCfg m4.planner fwd4.zLatent win,
           plannerActionValues_get probeCfg m4.planner fwd4.zLatent (otherFin2 win),
           hM4Eq, hPl3Eq]
-        simp only [win, ↓reduceIte, otherFin2_other]
-        exact le_trans (by norm_num) hWC.1
+        change (28 / 1000 : ℚ) ≤ numerical32 ((_ : LinearHead 16).eval _).value -
+          numerical32 ((_ : LinearHead 16).eval _).value
+        dsimp only [win]; rw [ite_eq_left rfl, otherFin2_other]
+        exact le_trans (by decide +kernel) hWC.1
       · rw [hPlan4Eq, plannerActionValues_get probeCfg m4.planner fwd4.zLatent a, hM4Eq, hPl3Eq]
         exact hWC.2 a
   have hHook4 : hook4 = none :=
     hHook4Eq.trans (defaultActionBonus_idle probeCfg m4.planner fwd4.zLatent p4.available hTrk4)
   have hBlend4 := blended64_halfSum_gap sarsa4 plan4 win (8 / 1000) 5 (28 / 1000)
-    (by norm_num) (by norm_num) (by norm_num)
+    (by decide +kernel) (by decide +kernel) (by decide +kernel)
     (fun a => (hSV4 a).1) (fun a => (hSV4 a).2)
     (fun a => (hPlan4Gap.2 a).1) (fun a => (hPlan4Gap.2 a).2) hPlan4Gap.1
   rw [hAct4, hStepA4, hSel4Eq, hBlend4Eq, hHook4, hMask4, hEps4, hRng4]
   exact selectMaskedAction_twoArm_gap_picks _ win (hBlend4.1 win).1 (hBlend4.1 (otherFin2 win)).1
     (hBlend4.1 win).2 hBlend4.2 defaultSarsaConfig.initialEpsilon defaultSarsaConfig.targetEpsilon
     (Rng.advance 12 (v2SeedToRng seed))
-    (by simpa [seedExploresAt, defaultSarsaConfig_initialEpsilon_eq] using hNoExp4)
+    (by rw [defaultSarsaConfig_initialEpsilon_eq]; exact hNoExp4)
 
 private theorem perceiving_v2_t3_t4 (seed : UInt64) (t1 : Fin 2) (hasCue : Bool)
     (π : ActionPerm perceivingProbeInterface.maxActions.word.toNat)
@@ -837,49 +835,43 @@ theorem v2WireFactory_perceiving_joint_solves (seed : UInt64)
       perceivingProbeStart 4)).val = (perceivingGoalAction idx).val := by
   rcases idx with ⟨t1, hasCue⟩
   have hNo2 : seedExploresAt 2 v2SeedToRng seed = false := by
-    unfold seedExploresAt2Or4 at hNoExp; cases h : seedExploresAt 2 v2SeedToRng seed
+    unfold seedExploresAt2Or4 at hNoExp
+    cases h : seedExploresAt 2 v2SeedToRng seed
     · rfl
-    · simp [h] at hNoExp
+    · rw [h, Bool.true_or] at hNoExp; exact Bool.noConfusion hNoExp
   have hNo4 : seedExploresAt 4 v2SeedToRng seed = false := by
-    unfold seedExploresAt2Or4 at hNoExp; cases h : seedExploresAt 4 v2SeedToRng seed
+    unfold seedExploresAt2Or4 at hNoExp
+    cases h : seedExploresAt 4 v2SeedToRng seed
     · rfl
-    · simp [h] at hNoExp
-  set W' := permutePolyWorld π (relabelPolyWorld σ (perceivingProbeWorld (t1, hasCue)))
-  set ag := wireFactoryPolyAgent v2WireFactory perceivingProbeWireInterface seed
+    · rw [h, Bool.or_true] at hNoExp; exact Bool.noConfusion hNoExp
+  let W' := permutePolyWorld π (relabelPolyWorld σ (perceivingProbeWorld (t1, hasCue)))
+  let ag := wireFactoryPolyAgent v2WireFactory perceivingProbeWireInterface seed
   obtain ⟨a0, inp0, rf0, beh0, tgt0, opt0, hS1, hF0, hR0F, hR0, hC1, hE1, hRng1, hRP1, hRZ1,
     hT1, hP1, hTrk1, hPrev1⟩ := perceiving_v2_t0_step seed t1 hasCue π σ
-  set m1 := (PolyKernel.loop W' ag perceivingProbeStart 1).2
+  let m1 := (PolyKernel.loop W' ag perceivingProbeStart 1).2
   have hL1 : PolyKernel.loop W' ag perceivingProbeStart 1 = ((1, π.invFun a0), m1) :=
     Prod.ext hS1 rfl
   obtain ⟨s, inp1, hS2, hInv2⟩ := perceiving_v2_t1_step seed t1 hasCue π σ m1 a0 inp0 rf0 beh0
     tgt0 opt0 hF0 hR0F hR0 hC1 hE1 hRng1 hRP1 hRZ1 hT1 hP1 hTrk1 hPrev1
-  set m2 := (ag.act m1 (W'.percept (1, π.invFun a0))).2
+  let m2 := (ag.act m1 (W'.percept (1, π.invFun a0))).2
   have hL2 : PolyKernel.loop W' ag perceivingProbeStart 2 = ((2, π.invFun a0), m2) := by
     change PolyKernel.interact W' ag (PolyKernel.loop W' ag perceivingProbeStart 1) = _
     rw [hL1]; unfold PolyKernel.interact; exact Prod.ext hS2 rfl
   obtain ⟨inp2, beh2, tgt2, opt2, hS3, hF2, hR2F, hR2, hC3, hE3, hRng3, hRP3, hRS3, hT3,
     hP3, hTrk3, hPrev3⟩ := perceiving_v2_t2_step seed t1 hasCue π σ hNo2 a0 (otherFin2 a0) s
     inp0 inp1 m2 hInv2
-  set m3 := (ag.act m2 (W'.percept (2, π.invFun a0))).2
+  let m3 := (ag.act m2 (W'.percept (2, π.invFun a0))).2
   have hL3 : PolyKernel.loop W' ag perceivingProbeStart 3 = ((3, π.invFun a0), m3) := by
     change PolyKernel.interact W' ag (PolyKernel.loop W' ag perceivingProbeStart 2) = _
     rw [hL2]; unfold PolyKernel.interact; exact Prod.ext hS3 rfl
   have hObs2Eq : (W'.percept (2, π.invFun a0)).obs =
       (if hasCue then perceivingCueObs (relabelSensorWord σ perceivingCueToken)
-       else perceivingEmptyObs) := by
-    change (permutePolyPercept π (relabelPolyPercept σ (perceivingProbePercept
-      (if hasCue then perceivingCueObs perceivingCueToken else perceivingEmptyObs)
-      (ActionMask.all perceivingProbeInterface.maxActions) Binary32.zero))).obs = _
-    rw [relabelPolyPercept_perceiving]
-    cases hasCue
-    · simp only [Bool.false_eq_true, ↓reduceIte, relabelStructuredObs_perceivingEmpty]
-      rw [permutePolyPercept_perceiving]; rfl
-    · simp only [↓reduceIte, relabelStructuredObs_perceivingCue]
-      rw [permutePolyPercept_perceiving]; rfl
+       else perceivingEmptyObs) :=
+    congrArg PolyPercept.obs (permute_relabel_perceiving_cue_percept π σ hasCue Binary32.zero)
   rw [hObs2Eq] at hRS3 hPrev3
   have hT34 := perceiving_v2_t3_t4 seed t1 hasCue π σ hNo4 a0 (otherFin2 a0) s inp0 inp1
     m2 m3 hInv2 inp2 beh2 tgt2 opt2 hF2 hR2F hR2 hC3 hE3 hRng3 hRP3 hRS3 hT3 hP3 hTrk3 hPrev3
-  set m4 := (ag.act m3 (W'.percept (3, π.invFun a0))).2
+  let m4 := (ag.act m3 (W'.percept (3, π.invFun a0))).2
   have hL4 : PolyKernel.loop W' ag perceivingProbeStart 4 = ((4, π.invFun a0), m4) := by
     change PolyKernel.interact W' ag (PolyKernel.loop W' ag perceivingProbeStart 3) = _
     rw [hL3]; unfold PolyKernel.interact; exact Prod.ext hT34.1 rfl
@@ -888,6 +880,7 @@ theorem v2WireFactory_perceiving_joint_solves (seed : UInt64)
     unfold PolyKernel.actionAt PolyKernel.memoryAt PolyKernel.perceptAt PolyKernel.stateAt
     rw [hL4]
     rfl
+  change (π.invFun (PolyKernel.actionAt W' ag perceivingProbeStart 4)).val = _
   rw [hA4Eq, hT34.2]
   cases hasCue
   · change (π.invFun (π.toFun t1)).val = t1.val
@@ -923,7 +916,7 @@ theorem v2PerceivingStepCosted_within (κ : CostsOf AgentSite)
   unfold v2PerceivingStepCosted
   exact (CostedWith.bind_within_all
     (v2StepCosted_within probeCfg m p.obs p.reward p.available p.signals κ)
-    fun _ => CostedWith.pure_within _ κ).mono (by omega)
+    fun _ => CostedWith.pure_within _ κ).mono (Nat.le_of_eq (Nat.add_zero _))
 
 def v2WirePerceivingEnvelope : AcornVerif.Intent.Frame2.ResourceEnvelope where
   maxBytes := max xoshiroLocalBounds.maxBytes
@@ -978,7 +971,7 @@ private def perceivingHighProbSpec : TrackBHighProbSpec UInt64 perceivingProbeIn
   scope := .monolithicTrackB
   family := perceivingProbeClass
   spec := PolyHighProbSpec.ofPolyTask perceivingProbeTask defaultProbeSeedDist (1 / 4)
-    (by norm_num) (by norm_num)
+    (by decide +kernel) (by decide +kernel)
   maxBytes := v2WirePerceivingEnvelope.maxBytes
   maxEncodeWork := v2WirePerceivingEnvelope.maxEncodeWork
   maxDecodeWork := v2WirePerceivingEnvelope.maxDecodeWork
@@ -1169,7 +1162,7 @@ theorem v2WireFactory_perceiving_meets_frame2_highProb :
           beatsUnionRivalMixture := fun RivalSeed rivalDist rival hMix =>
             perceivingProbe_unionRivalMixture_highProb_fails
               (Nat.le_max_left _ _) (Nat.le_max_left _ _) (Nat.le_max_left _ _)
-              (Nat.le_max_left _ _) (by norm_num) (by norm_num) defaultProbeSeedDist
+              (Nat.le_max_left _ _) (by decide +kernel) (by decide +kernel) defaultProbeSeedDist
               RivalSeed rivalDist rival hMix
           constituentsDistinct := fun h => Frame2Scope.noConfusion h
           naiveWiringCovers := fun h => Frame2Scope.noConfusion h
@@ -1203,18 +1196,19 @@ theorem v2WireFactory_perceiving_meets_frame2_expectedRegret :
     intro π σ idx _ _
     refine le_trans (defaultProbeSeedDist.expect_mono fun s _ => ?_)
       defaultProbeSeedDist_v2_expect24_le
-    unfold perceivingRegretSpec perceivingProbeExpectedRegretSpec perceivingProbeRegret
-    dsimp only
+    change (if (π.invFun (PolyKernel.actionAt
+      (permutePolyWorld π (relabelPolyWorld σ (perceivingProbeWorld idx)))
+      (wireFactoryPolyAgent v2WireFactory perceivingProbeWireInterface s)
+      perceivingProbeStart 4)).val = (perceivingGoalAction idx).val
+      then (0 : ℚ) else 1) ≤ (if seedExploresAt2Or4 v2SeedToRng s then 1 else 0)
     cases hE : seedExploresAt2Or4 v2SeedToRng s with
-    | true => split <;> norm_num
+    | true =>
+      rw [ite_eq_left rfl]; split
+      · exact zero_le_one
+      · exact le_rfl
     | false =>
-      have hSol := v2WireFactory_perceiving_joint_solves s hE idx π σ
-      exact le_of_eq (by
-        change (if (π.invFun (PolyKernel.actionAt
-          (permutePolyWorld π (relabelPolyWorld σ (perceivingProbeWorld idx)))
-          (wireFactoryPolyAgent v2WireFactory perceivingProbeWireInterface s)
-          perceivingProbeStart 4)).val = (perceivingGoalAction idx).val
-          then (0 : ℚ) else 1) = 0; simp only [hSol, ↓reduceIte])
+      rw [ite_eq_right Bool.false_ne_true,
+        ite_eq_left (v2WireFactory_perceiving_joint_solves s hE idx π σ)]
   have hTr : TrackBExpectedRegretStatement perceivingRegretSpec (perceivingTrackBCandidate id) :=
     { frame2 :=
         { cutoffPos := by decide
@@ -1229,7 +1223,7 @@ theorem v2WireFactory_perceiving_meets_frame2_expectedRegret :
           beatsUnionRivalMixture := fun RivalSeed rivalDist rival hMix =>
             perceivingProbe_unionRivalMixture_regret_fails
               (Nat.le_max_left _ _) (Nat.le_max_left _ _) (Nat.le_max_left _ _)
-              (Nat.le_max_left _ _) (by norm_num) defaultProbeSeedDist
+              (Nat.le_max_left _ _) (by decide +kernel) defaultProbeSeedDist
               RivalSeed rivalDist rival hMix
           constituentsDistinct := fun h => Frame2Scope.noConfusion h
           naiveWiringCovers := fun h => Frame2Scope.noConfusion h
