@@ -35,26 +35,6 @@ def coldStartStep3Rng (maxActions : Word.Count) (seed : UInt64) : Rng.Xoshiro256
   advanceRngSingleton maxActions
     (advanceRngSingleton maxActions
       (advanceRngSingleton maxActions (Rng.Xoshiro256.seed (seed ^^^ controlRngSeedSalt))))
-private theorem reservoir_mem_of_nonempty {actions : Nat}
-    (pending : List (Fin actions)) (hNe : pending ≠ []) (pick : Fin actions)
-    (rng : Rng.Xoshiro256) :
-    (Acorn.RealSwiftTd.reservoir pending 0 pick rng).1 ∈ pending := by
-  cases pending with
-  | nil => exact absurd rfl hNe
-  | cons a rest =>
-    have hDraw0 : (rng.nextBelow (Word.Count.ofWord (0 + 1))).1.val = 0 := by
-      have hLt := (rng.nextBelow (Word.Count.ofWord (0 + 1))).1.2
-      have hOne : (Word.Count.ofWord (0 + 1)).word.toNat = 1 := by decide
-      exact UInt64.toNat_inj.mp (Nat.lt_one_iff.mp (hOne ▸ hLt))
-    unfold Acorn.RealSwiftTd.reservoir Acorn.RealSwiftTd.reservoirCosted
-    rw [CostedWith.charge_val, CostedWith.charge_val, hDraw0]
-    simp only [beq_self_eq_true, ↓reduceIte]
-    change (Acorn.RealSwiftTd.reservoir rest (0 + 1) a
-      (rng.nextBelow (Word.Count.ofWord (0 + 1))).2).1 ∈ a :: rest
-    rcases Acorn.RealSwiftTd.reservoir_support rest (0 + 1) a
-        (rng.nextBelow (Word.Count.ofWord (0 + 1))).2 with hEq | hMem
-    · rw [hEq]; exact List.mem_cons_self
-    · exact List.mem_cons_of_mem a hMem
 private theorem foldl_pad_fst {α β γ : Type} (f : β → β) (xs : List γ) (p : α × β) :
     (xs.foldl (fun acc _ => (acc.1, f acc.2)) p).1 = p.1 := by
   induction xs generalizing p with
@@ -65,120 +45,6 @@ private theorem foldl_pad_snd {α : Type} (f : Rng.Xoshiro256 → Rng.Xoshiro256
       (items.foldl (fun p _ => (p.1, f p.2)) (a, r)).2 = items.foldl (fun s _ => f s) r
   | [], _, _ => rfl
   | _ :: tl, a, r => foldl_pad_snd f tl a (f r)
-private theorem foldl_max_eq_of_dom {n : Nat} (values : Vector Binary32 n)
-    (items : List (Fin n)) (init top : Binary32) (hTopF : top.Finite)
-    (hInit : init = top ∨ (init.Finite ∧ init.less top = true))
-    (hAll : ∀ a ∈ items, values.get a = top ∨
-      ((values.get a).Finite ∧ (values.get a).less top = true))
-    (hHit : init = top ∨ ∃ a ∈ items, values.get a = top) :
-    items.foldl (fun best a =>
-      let v := values.get a
-      if best.isNaN || best.less v then v else best) init = top := by
-  have hTopNN : top.isNaN = false := Binary32.finite_not_nan top hTopF
-  have hTopLe : top.less top = false := by
-    rw [Binary32.less_finite top top hTopF hTopF, decide_eq_false_iff_not]; exact Int.lt_irrefl _
-  induction items generalizing init with
-  | nil =>
-    rcases hHit with rfl | ⟨_, hm, _⟩
-    · rfl
-    · exact nomatch hm
-  | cons hd tl ih =>
-    rw [List.foldl_cons]
-    have hHd := hAll hd List.mem_cons_self
-    have hTl : ∀ a ∈ tl, values.get a = top ∨
-        ((values.get a).Finite ∧ (values.get a).less top = true) :=
-      fun a ha => hAll a (List.mem_cons_of_mem _ ha)
-    rcases hInit with hInitEq | ⟨hInitF, hInitLt⟩
-    · rw [hInitEq]
-      rcases hHd with hEq | ⟨hVF, hVLt⟩
-      · dsimp only; rw [hEq, hTopNN, hTopLe, Bool.or_self, ite_eq_right Bool.false_ne_true]
-        exact ih top (Or.inl rfl) hTl (Or.inl rfl)
-      · have hNotLt : top.less (values.get hd) = false := by
-          rw [Binary32.less_finite _ _ hVF hTopF, decide_eq_true_eq] at hVLt
-          rw [Binary32.less_finite _ _ hTopF hVF, decide_eq_false_iff_not]
-          exact Int.not_lt.mpr (Int.le_of_lt hVLt)
-        dsimp only; rw [hTopNN, hNotLt, Bool.or_self, ite_eq_right Bool.false_ne_true]
-        exact ih top (Or.inl rfl) hTl (Or.inl rfl)
-    · rcases hHd with hEq | ⟨hVF, hVLt⟩
-      · dsimp only
-        rw [hEq, Binary32.finite_not_nan init hInitF, hInitLt, Bool.false_or, ite_eq_left rfl]
-        exact ih top (Or.inl rfl) hTl (Or.inl rfl)
-      · have hHitTl : ∃ a ∈ tl, values.get a = top := by
-          rcases hHit with hE | ⟨a, ha, hEa⟩
-          · rw [hE, hTopLe] at hInitLt; exact Bool.noConfusion hInitLt
-          · rcases List.mem_cons.mp ha with rfl | hMem
-            · rw [hEa, hTopLe] at hVLt; exact Bool.noConfusion hVLt
-            · exact ⟨a, hMem, hEa⟩
-        dsimp only; split
-        · exact ih (values.get hd) (Or.inr ⟨hVF, hVLt⟩) hTl (Or.inr hHitTl)
-        · exact ih init (Or.inr ⟨hInitF, hInitLt⟩) hTl (Or.inr hHitTl)
-theorem selectMaskedAction_mem_filter {maxActions : Word.Count}
-    (values : Vector Binary32 maxActions.word.toNat) (mask : ActionMask maxActions)
-    (behaviorEpsilon targetEpsilon : Bounded32 unitInterval) (rng : Rng.Xoshiro256)
-    (hNoExplore : rng.nextF64.1.less (Conversion.widen behaviorEpsilon.value) = false)
-    (top : Binary32) (hTopF : top.Finite)
-    (hAll : ∀ a : Fin maxActions.word.toNat, mask.allowed[a] = true →
-      values.get a = top ∨ ((values.get a).Finite ∧ (values.get a).less top = true))
-    (hHit : ∃ a : Fin maxActions.word.toNat, mask.allowed[a] = true ∧ values.get a = top)
-    (hSelfPass :
-      Acorn.RealSwiftTd.b32LessOrEqual (top.sub Acorn.RealSwiftTd.tieWindow) top = true) :
-    Acorn.RealSwiftTd.b32LessOrEqual (top.sub Acorn.RealSwiftTd.tieWindow)
-      (values.get (Acorn.RealSwiftTd.selectMaskedAction values mask
-        behaviorEpsilon targetEpsilon rng).1.action) = true := by
-  let legal := Acorn.RealSwiftTd.legalActions mask
-  have hLegalMem : ∀ a ∈ legal, mask.allowed[a]'a.isLt = true := fun a ha => by
-    dsimp only [legal] at ha
-    rw [Acorn.RealSwiftTd.legalActions_def] at ha
-    exact (List.mem_filter.mp ha).2
-  have hLegalOf : ∀ a : Fin maxActions.word.toNat, mask.allowed[a]'a.isLt = true → a ∈ legal :=
-    fun a ha => by
-      change a ∈ Acorn.RealSwiftTd.legalActions mask
-      rw [Acorn.RealSwiftTd.legalActions_def]
-      exact List.mem_filter.mpr ⟨List.mem_finRange a, ha⟩
-  have hLegalNe : legal ≠ [] := by
-    obtain ⟨a0, ha0, _⟩ := hHit
-    have hM := hLegalOf a0 ha0; intro hE; rw [hE] at hM; exact nomatch hM
-  have hFirstMem : Acorn.RealSwiftTd.firstOfLegal legal ∈ legal := by
-    cases hL : legal with
-    | nil => exact absurd hL hLegalNe
-    | cons hd _ => exact List.mem_cons_self
-  have hBest : (Acorn.RealSwiftTd.maskedBestCosted values legal).val = top := by
-    unfold Acorn.RealSwiftTd.maskedBestCosted
-    simp only [CostedWith.bind_val, CostedWith.op_val, CostedWith.foldl_val]
-    have hInit := hAll _ (hLegalMem _ hFirstMem)
-    apply foldl_max_eq_of_dom values legal _ top hTopF hInit
-      (fun a ha => hAll a (hLegalMem a ha))
-    obtain ⟨a0, ha0, hEq0⟩ := hHit
-    exact Or.inr ⟨a0, hLegalOf a0 ha0, hEq0⟩
-  let cands := legal.filter
-    (fun a => Acorn.RealSwiftTd.b32LessOrEqual (top.sub Acorn.RealSwiftTd.tieWindow) (values.get a))
-  have hCandsNe : cands ≠ [] := by
-    obtain ⟨a0, ha0, hEq0⟩ := hHit
-    have hMem : a0 ∈ cands :=
-      List.mem_filter.mpr ⟨hLegalOf a0 ha0, by rw [hEq0]; exact hSelfPass⟩
-    intro hEmpty; rw [hEmpty] at hMem; exact nomatch hMem
-  have hCandsEq : (Acorn.RealSwiftTd.maskedCandidatesCosted values legal).val = cands := by
-    unfold Acorn.RealSwiftTd.maskedCandidatesCosted
-    simp only [CostedWith.bind_val, hBest, CostedWith.op_val, CostedWith.filter_val]
-    have hNotEmpty : cands.isEmpty = false := by
-      cases h : cands with | nil => exact absurd h hCandsNe | cons _ _ => rfl
-    change (if cands.isEmpty then legal else cands) = cands
-    rw [hNotEmpty]; rfl
-  have hActEq : (Acorn.RealSwiftTd.selectMaskedAction values mask
-      behaviorEpsilon targetEpsilon rng).1.action =
-      (Acorn.RealSwiftTd.reservoir cands 0 (Acorn.RealSwiftTd.firstOfLegal legal)
-        rng.nextF64.2).1 := by
-    unfold Acorn.RealSwiftTd.selectMaskedAction Acorn.RealSwiftTd.selectMaskedActionCosted
-    simp only [CostedWith.bind_val, CostedWith.op_val, CostedWith.length_val,
-      CostedWith.range_val, CostedWith.foldl_val, hNoExplore, Bool.false_eq_true, ↓reduceIte]
-    rw [foldl_pad_fst (fun r : Rng.Xoshiro256 => (r.nextBelow maxActions).2)]
-    change (Acorn.RealSwiftTd.reservoir
-      (Acorn.RealSwiftTd.maskedCandidatesCosted values legal).val 0 _ _).1 = _
-    rw [hCandsEq]; rfl
-  have hMem : (Acorn.RealSwiftTd.selectMaskedAction values mask
-      behaviorEpsilon targetEpsilon rng).1.action ∈ cands := by
-    rw [hActEq]; exact reservoir_mem_of_nonempty cands hCandsNe _ _
-  exact (List.mem_filter.mp hMem).2
 theorem choose_actionBonus_and_blend_eq {maxTokens maxScalars signalCount : Nat}
     (cfg : AgentConfig) (state : State cfg) (obs : StructuredObs maxTokens maxScalars)
     (reward : Binary32) (mask : ActionMask cfg.maxActions)
@@ -188,168 +54,77 @@ theorem choose_actionBonus_and_blend_eq {maxTokens maxScalars signalCount : Nat}
     let plan := (plannerActionValuesCosted cfg state.planner fwd.zLatent).val
     let hook := (defaultActionBonusCosted cfg state.planner fwd.zLatent mask).val
     let blend := (blendActionValuesCosted sarsa plan hook).val
-    (state.planner.track = .idle →
-      hook = none ∧
-      ∀ a : Fin cfg.maxActions.word.toNat,
-        blend.get a = Conversion.narrow
-          (half64.mul ((Conversion.widen (sarsa.get a)).add (Conversion.widen (plan.get a))))) ∧
-    (∀ opt : Fin cfg.optionCount, state.planner.track = .executing opt.val →
-      hook = some (Vector.ofFn fun a : Fin cfg.maxActions.word.toNat =>
-        if a.val = (v2OptionTargetAction cfg mask opt).val then
-          Conversion.narrow (execOptionBonusWeight64.mul
-            (Conversion.widen ((state.planner.optionValues.get opt).eval fwd.zLatent).value))
-        else Binary32.zero) ∧
-      ∀ a : Fin cfg.maxActions.word.toNat,
-        blend.get a = Conversion.narrow
-          ((half64.mul ((Conversion.widen (sarsa.get a)).add (Conversion.widen (plan.get a)))).add
-            (Conversion.widen (if a.val = (v2OptionTargetAction cfg mask opt).val then
-              Conversion.narrow (execOptionBonusWeight64.mul
-                (Conversion.widen ((state.planner.optionValues.get opt).eval fwd.zLatent).value))
-            else Binary32.zero)))) ∧
-    (∀ opt : Fin cfg.optionCount, state.planner.track = .following opt.val →
-      hook = some (Vector.ofFn fun a : Fin cfg.maxActions.word.toNat =>
-        if a.val = (v2OptionTargetAction cfg mask opt).val then
-          Conversion.narrow (followOptionBonusWeight64.mul
-            (Conversion.widen ((state.planner.optionValues.get opt).eval fwd.zLatent).value))
-        else Binary32.zero) ∧
-      ∀ a : Fin cfg.maxActions.word.toNat,
-        blend.get a = Conversion.narrow
-          ((half64.mul ((Conversion.widen (sarsa.get a)).add (Conversion.widen (plan.get a)))).add
-            (Conversion.widen (if a.val = (v2OptionTargetAction cfg mask opt).val then
-              Conversion.narrow (followOptionBonusWeight64.mul
-                (Conversion.widen ((state.planner.optionValues.get opt).eval fwd.zLatent).value))
-            else Binary32.zero)))) ∧
-    (∀ vec a, hook = some vec → mask.allowed[a] = false → vec.get a = Binary32.zero) ∧
+    hook = none ∧
+    (∀ a : Fin cfg.maxActions.word.toNat,
+      blend.get a = Conversion.narrow
+        (half64.mul ((Conversion.widen (sarsa.get a)).add (Conversion.widen (plan.get a))))) ∧
     (step cfg state obs reward mask signals).1 =
       (Acorn.RealSwiftTd.selectMaskedAction blend mask state.control.epsilon
         cfg.sarsaCfg.targetEpsilon state.controlRng.val).1.action := by
   intro fwd sarsa plan hook blend
-  refine ⟨fun hIdle => ?_, fun opt hExec => ?_, fun opt hFollow => ?_,
-    fun vec a hSome hIll =>
-      defaultActionBonus_zero_on_illegal cfg state.planner fwd.zLatent mask vec hSome a hIll,
+  have hH : hook = none := defaultActionBonus_eq_none cfg state.planner fwd.zLatent mask
+  refine ⟨hH, fun a => ?_,
     (step_uniform_projection cfg state obs reward mask signals).2.2.1⟩
-  · have hH : hook = none := defaultActionBonus_idle cfg state.planner fwd.zLatent mask hIdle
-    refine ⟨hH, fun a => ?_⟩
-    dsimp only [blend]; rw [hH, blendActionValues_none_get]
-  · have hH : hook = some (Vector.ofFn fun a : Fin cfg.maxActions.word.toNat =>
-        if a.val = (v2OptionTargetAction cfg mask opt).val then
-          Conversion.narrow (execOptionBonusWeight64.mul
-            (Conversion.widen ((state.planner.optionValues.get opt).eval fwd.zLatent).value))
-        else Binary32.zero) :=
-      defaultActionBonus_executing cfg state.planner fwd.zLatent mask opt hExec
-    refine ⟨hH, fun a => ?_⟩
-    dsimp only [blend]; rw [hH, blendActionValues_some_get]
-    change Conversion.narrow
-      ((half64.mul _).add (Conversion.widen ((Vector.ofFn _)[a.val]'a.isLt))) = _
-    rw [Vector.getElem_ofFn]
-  · have hH : hook = some (Vector.ofFn fun a : Fin cfg.maxActions.word.toNat =>
-        if a.val = (v2OptionTargetAction cfg mask opt).val then
-          Conversion.narrow (followOptionBonusWeight64.mul
-            (Conversion.widen ((state.planner.optionValues.get opt).eval fwd.zLatent).value))
-        else Binary32.zero) :=
-      defaultActionBonus_following cfg state.planner fwd.zLatent mask opt hFollow
-    refine ⟨hH, fun a => ?_⟩
-    dsimp only [blend]; rw [hH, blendActionValues_some_get]
-    change Conversion.narrow
-      ((half64.mul _).add (Conversion.widen ((Vector.ofFn _)[a.val]'a.isLt))) = _
-    rw [Vector.getElem_ofFn]
-theorem choose_optionValue_readout_causal {maxTokens maxScalars signalCount : Nat}
+  dsimp only [blend]
+  rw [hH, blendActionValues_none_get]
+theorem choose_step_action_track_invariant {maxTokens maxScalars signalCount : Nat}
     (cfg : AgentConfig) (state : State cfg) (obs : StructuredObs maxTokens maxScalars)
     (reward : Binary32) (mask : ActionMask cfg.maxActions)
-    (signals : Vector Binary32 signalCount) (opt : Fin cfg.optionCount)
-    (hTrack : state.planner.track = .executing opt.val ∨
-      state.planner.track = .following opt.val) :
-    let fwd := (encodeAndForwardCosted cfg state obs).val
-    let sarsa := (state.control.predictAllCosted fwd.controlFeats).val
-    let plan := (plannerActionValuesCosted cfg state.planner fwd.zLatent).val
-    let hook := (defaultActionBonusCosted cfg state.planner fwd.zLatent mask).val
-    let blend := (blendActionValuesCosted sarsa plan hook).val
-    let aT := v2OptionTargetAction cfg mask opt
-    let wTrack := if state.planner.track = .executing opt.val
-      then execOptionBonusWeight64 else followOptionBonusWeight64
-    mask.allowed[aT] = true ∧
-    blend.get aT = Conversion.narrow
-      ((half64.mul ((Conversion.widen (sarsa.get aT)).add (Conversion.widen (plan.get aT)))).add
-        (Conversion.widen (Conversion.narrow (wTrack.mul
-          (Conversion.widen ((state.planner.optionValues.get opt).eval fwd.zLatent).value))))) ∧
-    (∀ a : Fin cfg.maxActions.word.toNat, a ≠ aT →
-      blend.get a = Conversion.narrow
-        ((half64.mul ((Conversion.widen (sarsa.get a)).add (Conversion.widen (plan.get a)))).add
-          (Conversion.widen Binary32.zero))) ∧
-    (state.controlRng.val.nextF64.1.less (Conversion.widen state.control.epsilon.value) = false →
-      (blend.get aT).Finite →
-      Acorn.RealSwiftTd.b32LessOrEqual
-        ((blend.get aT).sub Acorn.RealSwiftTd.tieWindow) (blend.get aT) = true →
-      (∀ a : Fin cfg.maxActions.word.toNat, mask.allowed[a] = true → a ≠ aT →
-        (blend.get a).Finite ∧ (blend.get a).less (blend.get aT) = true ∧
-        Acorn.RealSwiftTd.b32LessOrEqual
-          ((blend.get aT).sub Acorn.RealSwiftTd.tieWindow) (blend.get a) = false) →
-      (step cfg state obs reward mask signals).1 = aT) ∧
-    (∀ (top : Binary32),
-      state.controlRng.val.nextF64.1.less (Conversion.widen state.control.epsilon.value) = false →
-      top.Finite →
-      Acorn.RealSwiftTd.b32LessOrEqual (top.sub Acorn.RealSwiftTd.tieWindow) top = true →
-      (∀ a : Fin cfg.maxActions.word.toNat, mask.allowed[a] = true →
-        blend.get a = top ∨ ((blend.get a).Finite ∧ (blend.get a).less top = true)) →
-      (∃ a : Fin cfg.maxActions.word.toNat, mask.allowed[a] = true ∧ blend.get a = top) →
-      Acorn.RealSwiftTd.b32LessOrEqual (top.sub Acorn.RealSwiftTd.tieWindow) (blend.get aT) =
-        false →
-      (step cfg state obs reward mask signals).1 ≠ aT) := by
-  intro fwd sarsa plan hook blend aT wTrack
-  have hBase := choose_actionBonus_and_blend_eq cfg state obs reward mask signals
-  dsimp only at hBase
-  have hLeg : mask.allowed[aT]'aT.isLt = true := v2OptionTargetAction_legal cfg mask opt
-  have hForm : blend.get aT = Conversion.narrow
-      ((half64.mul ((Conversion.widen (sarsa.get aT)).add (Conversion.widen (plan.get aT)))).add
-        (Conversion.widen (Conversion.narrow (wTrack.mul
-          (Conversion.widen ((state.planner.optionValues.get opt).eval fwd.zLatent).value))))) ∧
-      ∀ a : Fin cfg.maxActions.word.toNat, a ≠ aT →
-        blend.get a = Conversion.narrow
-          ((half64.mul ((Conversion.widen (sarsa.get a)).add (Conversion.widen (plan.get a)))).add
-            (Conversion.widen Binary32.zero)) := by
-    rcases hTrack with hExec | hFollow
-    · have hE := (hBase.2.1 opt hExec).2
-      have hW : wTrack = execOptionBonusWeight64 := by dsimp only [wTrack]; rw [ite_eq_left hExec]
-      rw [hW]
-      refine ⟨?_, fun a hNe => ?_⟩
-      · have h1 := hE aT; dsimp only [aT] at h1; rw [ite_eq_left rfl] at h1; exact h1
-      · have h1 := hE a
-        rw [ite_eq_right (fun h => hNe (Fin.ext h))] at h1; exact h1
-    · have hF := (hBase.2.2.1 opt hFollow).2
-      have hNotExec : state.planner.track ≠ .executing opt.val := by
-        rw [hFollow]; exact fun h => nomatch h
-      have hW : wTrack = followOptionBonusWeight64 := by
-        dsimp only [wTrack]; rw [ite_eq_right hNotExec]
-      rw [hW]
-      refine ⟨?_, fun a hNe => ?_⟩
-      · have h1 := hF aT; dsimp only [aT] at h1; rw [ite_eq_left rfl] at h1; exact h1
-      · have h1 := hF a
-        rw [ite_eq_right (fun h => hNe (Fin.ext h))] at h1; exact h1
-  refine ⟨hLeg, hForm.1, hForm.2, ?_, ?_⟩
-  · intro hNoExp hTopF hSelf hDom
-    have hPass := selectMaskedAction_mem_filter blend mask state.control.epsilon
-      cfg.sarsaCfg.targetEpsilon state.controlRng.val hNoExp (blend.get aT) hTopF
-      (fun a ha => by
-        by_cases hEq : a = aT
-        · exact Or.inl (by rw [hEq])
-        · exact Or.inr ⟨(hDom a ha hEq).1, (hDom a ha hEq).2.1⟩)
-      ⟨aT, hLeg, rfl⟩ hSelf
-    rw [← hBase.2.2.2.2] at hPass
-    by_contra hNe
-    have hActLeg :
-        mask.allowed[(step cfg state obs reward mask signals).1]'(
-          (step cfg state obs reward mask signals).1.isLt) = true :=
-      Eq.ndrec (motive := fun a => mask.allowed[a]'a.isLt = true)
-        (AcornVerif.V2.RealSwiftTd.selectMaskedAction_legal blend mask state.control.epsilon
-          cfg.sarsaCfg.targetEpsilon state.controlRng.val)
-        hBase.2.2.2.2.symm
-    have hFail := (hDom _ hActLeg hNe).2.2
-    rw [hFail] at hPass; exact Bool.noConfusion hPass
-  · intro top hNoExp hTopF hSelf hAll hHit hDomT
-    have hPass := selectMaskedAction_mem_filter blend mask state.control.epsilon
-      cfg.sarsaCfg.targetEpsilon state.controlRng.val hNoExp top hTopF hAll hHit hSelf
-    rw [← hBase.2.2.2.2] at hPass
-    intro hEq; rw [hEq, hDomT] at hPass; exact Bool.noConfusion hPass
+    (signals : Vector Binary32 signalCount) (tr : OptionTrack) (hTr : tr.Valid cfg.optionCount)
+    (optVals : Vector (LinearHead cfg.latentDim) cfg.optionCount) :
+    let state' : State cfg :=
+      { state with
+        planner := { state.planner with
+          track := tr, trackValid := hTr, optionValues := optVals } }
+    (step cfg state' obs reward mask signals).1 =
+      (step cfg state obs reward mask signals).1 := by
+  intro state'
+  have hRtu : (encodeAndRtuCosted cfg state' obs).val.1 =
+      (encodeAndRtuCosted cfg state obs).val.1 := by
+    apply Vector.ext
+    intro i hi
+    exact (encodeAndRtu_feats_get cfg state' obs ⟨i, hi⟩).trans
+      (encodeAndRtu_feats_get cfg state obs ⟨i, hi⟩).symm
+  have hZ : (encodeAndForwardCosted cfg state' obs).val.zLatent =
+      (encodeAndForwardCosted cfg state obs).val.zLatent := by
+    apply Vector.ext
+    intro i hi
+    have h1 := encodeAndForward_zLatent_get cfg state' obs ⟨i, hi⟩
+    have h2 := encodeAndForward_zLatent_get cfg state obs ⟨i, hi⟩
+    rw [hRtu] at h1
+    exact h1.trans h2.symm
+  have hCF : (encodeAndForwardCosted cfg state' obs).val.controlFeats =
+      (encodeAndForwardCosted cfg state obs).val.controlFeats := by
+    rw [encodeAndForward_controlFeats_eq, encodeAndForward_controlFeats_eq, hZ]
+  have hPlan : (plannerActionValuesCosted cfg state'.planner
+        (encodeAndForwardCosted cfg state' obs).val.zLatent).val =
+      (plannerActionValuesCosted cfg state.planner
+        (encodeAndForwardCosted cfg state obs).val.zLatent).val := by
+    rw [hZ]
+    apply Vector.ext
+    intro i hi
+    exact (plannerActionValues_get cfg state'.planner
+      (encodeAndForwardCosted cfg state obs).val.zLatent ⟨i, hi⟩).trans
+      (plannerActionValues_get cfg state.planner
+        (encodeAndForwardCosted cfg state obs).val.zLatent ⟨i, hi⟩).symm
+  have hB1 := choose_actionBonus_and_blend_eq cfg state' obs reward mask signals
+  have hB2 := choose_actionBonus_and_blend_eq cfg state obs reward mask signals
+  have hBlend : (blendActionValuesCosted
+        (state'.control.predictAllCosted
+          (encodeAndForwardCosted cfg state' obs).val.controlFeats).val
+        (plannerActionValuesCosted cfg state'.planner
+          (encodeAndForwardCosted cfg state' obs).val.zLatent).val
+        (defaultActionBonusCosted cfg state'.planner
+          (encodeAndForwardCosted cfg state' obs).val.zLatent mask).val).val =
+      (blendActionValuesCosted
+        (state.control.predictAllCosted
+          (encodeAndForwardCosted cfg state obs).val.controlFeats).val
+        (plannerActionValuesCosted cfg state.planner
+          (encodeAndForwardCosted cfg state obs).val.zLatent).val
+        (defaultActionBonusCosted cfg state.planner
+          (encodeAndForwardCosted cfg state obs).val.zLatent mask).val).val := by
+    rw [hCF, hPlan, hB1.1, hB2.1]
+  rw [hB1.2.2, hB2.2.2, hBlend]
 private theorem finRange_filter_eq0 : ∀ (n : Nat) (hn : 0 < n),
     (List.finRange n).filter (fun a : Fin n => a.val == 0) = [⟨0, hn⟩]
   | 0, hn => nomatch hn
@@ -473,76 +248,6 @@ theorem sarsaTargetProb_maskOnly0 {maxActions : Word.Count}
     rw [List.foldl_cons, List.foldl_nil, beq_self_eq_true]; rfl
   rw [hIn]
   exact default_targetEps_prob_1_1
-private theorem firstLegalFold_preserves_some {maxActions : Word.Count}
-    (mask : ActionMask maxActions)
-    (a : { x : Fin maxActions.word.toNat // mask.allowed[x]'x.isLt = true }) :
-    ∀ items : List (Fin maxActions.word.toNat),
-      items.foldl (fun acc c => (firstLegalFoldStep mask acc c).val) (some a) = some a
-  | [] => rfl
-  | hd :: tl => by
-    rw [List.foldl_cons]
-    have hStep : (firstLegalFoldStep mask (some a) hd).val = some a := by
-      unfold firstLegalFoldStep
-      by_cases hH : mask.allowed[hd]'hd.isLt = true
-      · rw [CostedWith.dite_val, dite_eq_left hH, CostedWith.op_val]; rfl
-      · rw [CostedWith.dite_val, dite_eq_right hH, CostedWith.op_val]
-    rw [hStep]; exact firstLegalFold_preserves_some mask a tl
-private theorem firstLegalFold_eq_of_first {maxActions : Word.Count}
-    (mask : ActionMask maxActions) (target : Fin maxActions.word.toNat)
-    (hTar : mask.allowed[target]'target.isLt = true)
-    (hBefore : ∀ a : Fin maxActions.word.toNat, a.val < target.val →
-      mask.allowed[a]'a.isLt = false) :
-    ∀ (items : List (Fin maxActions.word.toNat)),
-      target ∈ items →
-      (∀ i j (hi : i < items.length) (hj : j < items.length), i < j →
-        (items[i]'hi).val < (items[j]'hj).val) →
-      items.foldl (fun acc c => (firstLegalFoldStep mask acc c).val) none =
-        some ⟨target, hTar⟩ := by
-  intro items; induction items with
-  | nil => intro hM; exact nomatch hM
-  | cons hd tl ih =>
-    intro hMem hSorted; rw [List.foldl_cons]
-    by_cases hEq : hd = target
-    · subst hEq
-      have hStep : (firstLegalFoldStep mask none hd).val = some ⟨hd, hTar⟩ := by
-        unfold firstLegalFoldStep
-        rw [CostedWith.dite_val, dite_eq_left hTar, CostedWith.op_val]; rfl
-      rw [hStep]; exact firstLegalFold_preserves_some mask ⟨hd, hTar⟩ tl
-    · have hInTl : target ∈ tl := (List.mem_cons.mp hMem).resolve_left (Ne.symm hEq)
-      obtain ⟨j, hj, hGetJ⟩ := List.getElem_of_mem hInTl
-      have hLt : hd.val < target.val := by
-        have hS := hSorted 0 (j + 1) (Nat.zero_lt_succ _) (Nat.succ_lt_succ hj) (Nat.zero_lt_succ j)
-        rw [List.getElem_cons_zero, List.getElem_cons_succ, hGetJ] at hS
-        exact hS
-      have hHdF : mask.allowed[hd]'hd.isLt = false := hBefore hd hLt
-      have hStep : (firstLegalFoldStep mask none hd).val = none := by
-        unfold firstLegalFoldStep
-        rw [CostedWith.dite_val, dite_eq_right (by rw [hHdF]; exact Bool.noConfusion),
-          CostedWith.op_val]
-      rw [hStep]
-      exact ih hInTl (fun i k hi hk hik => hSorted (i + 1) (k + 1)
-        (Nat.succ_lt_succ hi) (Nat.succ_lt_succ hk) (Nat.succ_lt_succ hik))
-theorem v2FirstLegal_eq_of_first {maxActions : Word.Count}
-    (mask : ActionMask maxActions) (target : Fin maxActions.word.toNat)
-    (hTar : mask.allowed[target] = true)
-    (hBefore : ∀ a : Fin maxActions.word.toNat, a.val < target.val → mask.allowed[a] = false) :
-    (v2FirstLegal mask).val = target := by
-  have hFold := firstLegalFold_eq_of_first mask target hTar hBefore
-    (List.finRange maxActions.word.toNat) (List.mem_finRange target)
-    (fun i j hi hj hij => by simp only [List.getElem_finRange, Fin.cast_mk]; exact hij)
-  unfold v2FirstLegal firstLegalActionCosted
-  rw [CostedWith.bind_val, CostedWith.bind_val]
-  have hBest : (CostedWith.attach (CostedWith.foldl (firstLegalFoldStep mask) none
-      (CostedWith.attach
-        (CostedWith.finRange (σ := AgentSite) maxActions.word.toNat)).val.val)).val.val =
-      some ⟨target, hTar⟩ := by
-    rw [CostedWith.attach_val, CostedWith.foldl_val, CostedWith.attach_val, CostedWith.finRange_val]
-    exact hFold
-  split
-  · rename_i a hSome
-    rw [CostedWith.op_val]; rw [hSome] at hBest; cases hBest; rfl
-  · rename_i hNone
-    rw [hNone] at hBest; exact nomatch hBest
 theorem v2OptionTargetAction_maskOnly0 (cfg : AgentConfig) (opt : Fin cfg.optionCount) :
     v2OptionTargetAction cfg (maskOnly0 (maxActions := cfg.maxActions)) opt =
       ⟨0, cfg.maxActions.positive⟩ := by
@@ -551,45 +256,6 @@ theorem v2OptionTargetAction_maskOnly0 (cfg : AgentConfig) (opt : Fin cfg.option
     (v2OptionTargetAction cfg maskOnly0 opt).val]'_ = true at hLeg
   rw [Vector.getElem_ofFn, beq_iff_eq] at hLeg
   exact Fin.ext hLeg
-theorem v2OptionTargetAction_maskPair45 (w : WireInterface)
-    (h6 : 6 ≤ w.iface.maxActions.word.toNat)
-    (opt : Fin (AgentConfig.forWire w).optionCount) :
-    v2OptionTargetAction (AgentConfig.forWire w) (maskPair45 h6) opt =
-      ⟨4, by change 4 < w.iface.maxActions.word.toNat; omega⟩ := by
-  have h4Lt : 4 < w.iface.maxActions.word.toNat := Nat.lt_of_lt_of_le (by decide : 4 < 6) h6
-  have hOptLt4 : opt.val < 4 := opt.isLt
-  have hMod : opt.val % w.iface.maxActions.word.toNat = opt.val :=
-    Nat.mod_eq_of_lt (Nat.lt_trans hOptLt4 h4Lt)
-  have hFirst : (v2FirstLegal (maskPair45 h6)).val = ⟨4, h4Lt⟩ :=
-    v2FirstLegal_eq_of_first (maskPair45 h6) ⟨4, h4Lt⟩
-      (by
-        change (Vector.ofFn (fun x : Fin w.iface.maxActions.word.toNat =>
-          x.val == 4 || x.val == 5))[4]'h4Lt = true
-        rw [Vector.getElem_ofFn]; rfl)
-      (fun a ha => by
-        change (Vector.ofFn (fun x : Fin w.iface.maxActions.word.toNat =>
-          x.val == 4 || x.val == 5))[a.val]'a.isLt = false
-        rw [Vector.getElem_ofFn]
-        have h4 : (a.val == 4) = false := beq_false_of_ne (Nat.ne_of_lt ha)
-        have h5 : (a.val == 5) = false := beq_false_of_ne (Nat.ne_of_lt (Nat.lt_succ_of_lt ha))
-        rw [h4, h5]; rfl)
-  unfold v2OptionTargetAction v2OptionTargetActionWithFallback
-  have hIdxLt : opt.val % w.iface.maxActions.word.toNat <
-      w.iface.maxActions.word.toNat := Nat.mod_lt _ w.iface.maxActions.positive
-  have hAllowF : (maskPair45 h6).allowed[
-      (⟨opt.val % w.iface.maxActions.word.toNat, hIdxLt⟩ :
-        Fin w.iface.maxActions.word.toNat)]'hIdxLt = false := by
-    change (Vector.ofFn (fun x : Fin w.iface.maxActions.word.toNat =>
-      x.val == 4 || x.val == 5))[opt.val % w.iface.maxActions.word.toNat]'hIdxLt = false
-    rw [Vector.getElem_ofFn]; dsimp only; rw [hMod]
-    have h4 : (opt.val == 4) = false := beq_false_of_ne (Nat.ne_of_lt hOptLt4)
-    have h5 : (opt.val == 5) = false := beq_false_of_ne (Nat.ne_of_lt (Nat.lt_succ_of_lt hOptLt4))
-    rw [h4, h5]; rfl
-  dsimp only
-  split
-  · rename_i hT
-    exact absurd (hAllowF.symm.trans hT) Bool.false_ne_true
-  · exact hFirst
 def ZeroSlot (cfg : Acorn.RealSwiftTd.RealSwiftTdConfig)
     (slot : Acorn.RealSwiftTd.Slot cfg) : Prop :=
   numerical32 slot.weight.value = 0 ∧ numerical32 slot.z.value = 0 ∧

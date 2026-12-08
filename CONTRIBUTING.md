@@ -754,6 +754,14 @@ maintainer triage to record clearance before blind referee assignment).
   Stage-2 validation against unseen target worlds runs strictly under Acorn's
   public-protocol / blind-worlds certification boundary described in
   [prior art and discovery](docs/prior-art-review.md#prior-art-and-discovery).
+- **Structured explanation vetting (`hard-to-vary`, recommended):** for
+  post-diagnostic Band-2 autopsies and pre-formalization discovery explanations,
+  use [`rbeauchamp/hard-to-vary`](https://github.com/rbeauchamp/hard-to-vary) in
+  EMPIRICAL mode (via `/verify-explanation` and `hard-to-vary check`) to lock
+  code premises, counterfactual minimality, local rigidity, and pre-registered
+  novel predictions before committing formalization budget; like any Phase-0
+  sandbox artifact, those reports stay outside `acorn/` and carry zero formal
+  correctness or acceptance standing.
 
 ### Deliverable placement
 

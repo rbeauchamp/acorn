@@ -209,6 +209,17 @@ private theorem drawMatrixAcc_getElem {α : Type} (entry : Nat → Nat → UInt6
       refine ⟨w, ?_⟩
       simpa [drawMatrixAcc, Nat.add_assoc, Nat.add_comm 1 i] using hw
 
+@[expose] def v2InitialNuLog (u : Nat) : Acorn.DiagonalRtu.NuLogParam :=
+  match u % 8 with
+  | 0 => ⟨⟨0x3fc00000⟩, by decide⟩
+  | 1 => ⟨⟨0x3f800000⟩, by decide⟩
+  | 2 => ⟨⟨0x3f000000⟩, by decide⟩
+  | 3 => ⟨⟨0x3e800000⟩, by decide⟩
+  | 4 => ⟨⟨0xbf000000⟩, by decide⟩
+  | 5 => ⟨⟨0xbf800000⟩, by decide⟩
+  | 6 => ⟨⟨0xbfc00000⟩, by decide⟩
+  | _ => ⟨⟨0xc0200000⟩, by decide⟩
+
 def v2InitialRtuParams (units inputDim : Nat) (seed : UInt64) :
     Acorn.DiagonalRtu.Params units inputDim :=
   let rng0 := Rng.Xoshiro256.seed (seed ^^^ rtuRngSeedSalt)
@@ -218,7 +229,7 @@ def v2InitialRtuParams (units inputDim : Nat) (seed : UInt64) :
     ⟨d1.1.toArray, by simpa using drawMatrixAcc_length (fun _ _ w => v2NonZeroRtuWeight w) inputDim 0 units rng0⟩
   let wx2 : Vector (Vector Acorn.DiagonalRtu.Finite32 inputDim) units :=
     ⟨d2.1.toArray, by simpa using drawMatrixAcc_length (fun _ _ w => v2NonZeroRtuWeight w) inputDim 0 units d1.2⟩
-  { nuLog := Vector.replicate units Acorn.DiagonalRtu.NuLogParam.default
+  { nuLog := Vector.ofFn (fun u : Fin units => v2InitialNuLog u.val)
     thetaLog := Vector.replicate units Acorn.DiagonalRtu.ThetaLogParam.default
     wx1 := wx1
     wx2 := wx2 }
@@ -308,9 +319,9 @@ theorem State.initial_rtuZeroHidden (cfg : AgentConfig) (seed : UInt64) :
       rw [Vector.getElem_replicate i.isLt]; rfl)⟩
 
 theorem State.initial_rtuParams_nuLog (cfg : AgentConfig) (seed : UInt64) (u : Fin cfg.rtuUnits) :
-    (State.initial cfg seed).rtuParams.nuLog.get u = Acorn.DiagonalRtu.NuLogParam.default := by
-  change (Vector.replicate cfg.rtuUnits Acorn.DiagonalRtu.NuLogParam.default)[u.val]'u.isLt = _
-  exact Vector.getElem_replicate u.isLt
+    (State.initial cfg seed).rtuParams.nuLog.get u = v2InitialNuLog u.val := by
+  change (Vector.ofFn (fun i : Fin cfg.rtuUnits => v2InitialNuLog i.val))[u.val]'u.isLt = _
+  exact Vector.getElem_ofFn u.isLt
 
 theorem State.initial_rtuParams_thetaLog (cfg : AgentConfig) (seed : UInt64) (u : Fin cfg.rtuUnits) :
     (State.initial cfg seed).rtuParams.thetaLog.get u = Acorn.DiagonalRtu.ThetaLogParam.default := by
