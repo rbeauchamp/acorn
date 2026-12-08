@@ -4,6 +4,7 @@ public import Acorn.Host.AgentAdmission
 public import Acorn.Host.Cli
 public import Acorn.Host.Microduck.Transport
 public import Acorn.Host.Forever
+public import AcornContracts.Json
 
 public section
 
@@ -22,12 +23,30 @@ structure Options where
   planning : Features.PlanningSelection
   seed : UInt64
 
+private def decodeSocket (option raw : String) : Except Cli.Error System.FilePath :=
+  match admitSocketPath raw with
+  | .ok path => .ok path
+  | .error _ => .error (.invalid option raw)
+
+private theorem decodeSocket_ok {option raw : String} {path : System.FilePath}
+    (admitted : decodeSocket option raw = .ok path) : SocketPathValid path.toString := by
+  unfold decodeSocket at admitted
+  cases h : admitSocketPath raw with
+  | error _ => rw [h] at admitted; exact nomatch admitted
+  | ok p =>
+    rw [h] at admitted
+    cases Except.ok.inj admitted
+    obtain ⟨valid, rfl⟩ := (admitSocketPath_ok_iff raw path).mp h
+    exact valid
+
 def Options.decode (arguments : List String) : Except Cli.Error Options := do
   Cli.scan [("--control", true), ("--depth", true), ("--seconds", true),
     ("--research-profile", true), ("--criterion", true), ("--planning", true),
     ("--seed", true)] arguments []
-  let control ← Cli.required arguments "--control"
-  let depth ← Cli.required arguments "--depth"
+  let controlRaw ← Cli.required arguments "--control"
+  let control ← decodeSocket "--control" controlRaw
+  let depthRaw ← Cli.required arguments "--depth"
+  let depth ← decodeSocket "--depth" depthRaw
   let duration ← Cli.required arguments "--seconds"
   let some seconds := Digits.natural duration | throw (.invalid "--seconds" duration)
   if seconds == 0 then throw (.invalid "--seconds" duration)
@@ -36,6 +55,84 @@ def Options.decode (arguments : List String) : Except Cli.Error Options := do
   let planning ← Cli.planningSelection arguments
   let seed ← Cli.unsigned arguments "--seed" 64 Cli.defaultSeed.toNat
   return ⟨control, depth, seconds, ⟨profile, criterion⟩, planning, seed.toUInt64⟩
+
+theorem Options.decode_sockets_valid (arguments : List String) (options : Options)
+    (decoded : Options.decode arguments = .ok options) :
+    SocketPathValid options.control.toString ∧ SocketPathValid options.depth.toString := by
+  unfold Options.decode at decoded
+  obtain ⟨_, _, decoded⟩ := Json.except_bind_ok decoded
+  obtain ⟨controlRaw, _, decoded⟩ := Json.except_bind_ok decoded
+  obtain ⟨control, hControl, decoded⟩ := Json.except_bind_ok decoded
+  obtain ⟨depthRaw, _, decoded⟩ := Json.except_bind_ok decoded
+  obtain ⟨depth, hDepth, decoded⟩ := Json.except_bind_ok decoded
+  obtain ⟨duration, _, decoded⟩ := Json.except_bind_ok decoded
+  simp only at decoded
+  split at decoded
+  · split at decoded
+    · exact nomatch decoded
+    · obtain ⟨_, _, decoded⟩ := Json.except_bind_ok decoded
+      obtain ⟨_, _, decoded⟩ := Json.except_bind_ok decoded
+      obtain ⟨_, _, decoded⟩ := Json.except_bind_ok decoded
+      obtain ⟨_, _, decoded⟩ := Json.except_bind_ok decoded
+      obtain ⟨_, _, decoded⟩ := Json.except_bind_ok decoded
+      have eq := Except.ok.inj decoded
+      subst eq
+      exact ⟨decodeSocket_ok hControl, decodeSocket_ok hDepth⟩
+  · exact nomatch decoded
+
+@[expose] def boundedHeardText (text : String) : String :=
+  match Json.parseBounded Json.defaultMaxContainerItems text with
+  | .ok _ => text
+  | .error _ => ""
+
+theorem boundedHeardText_of_bounded (text : String) (v : Json.Value)
+    (parsed : Json.parse text = .ok v)
+    (bounded : v.WithinItems Json.defaultMaxContainerItems) :
+    boundedHeardText text = text := by
+  unfold boundedHeardText
+  rw [Json.parseBounded_of_parse Json.defaultMaxContainerItems text v parsed bounded]
+
+theorem boundedHeardText_refuses_exceeding (text : String) (v : Json.Value)
+    (parsed : Json.parse text = .ok v)
+    (exceeds : ¬v.WithinItems Json.defaultMaxContainerItems) :
+    boundedHeardText text = "" ∧ Line.ofText (boundedHeardText text) = .invalid := by
+  have refused := Json.parseBounded_refuses_exceeding
+    Json.defaultMaxContainerItems text v parsed exceeds
+  have htext : boundedHeardText text = "" := by
+    unfold boundedHeardText
+    cases h : Json.parseBounded Json.defaultMaxContainerItems text with
+    | error _ => rfl
+    | ok _ => rw [h] at refused; exact nomatch refused
+  refine ⟨htext, ?_⟩
+  rw [htext]
+  unfold Line.ofText
+  have empty := Json.parse_empty
+  cases h : Json.parse "" with
+  | error _ => rfl
+  | ok _ => rw [h] at empty; exact nomatch empty
+
+theorem driver_options_forbid_dash_sockets (arguments : List String) (options : Options)
+    (decoded : Options.decode arguments = .ok options) :
+    options.control.toString.startsWith "-" = false ∧
+      options.depth.toString.startsWith "-" = false ∧
+      SocketPathValid options.control.toString ∧
+      SocketPathValid options.depth.toString := by
+  obtain ⟨validControl, validDepth⟩ := Options.decode_sockets_valid arguments options decoded
+  refine ⟨?_, ?_, validControl, validDepth⟩
+  · cases h : options.control.toString.startsWith "-" with
+    | false => rfl
+    | true => exact absurd h validControl.2.1
+  · cases h : options.depth.toString.startsWith "-" with
+    | false => rfl
+    | true => exact absurd h validDepth.2.1
+
+theorem microduck_heard_guard_bounds_containers (text : String) (v : Json.Value)
+    (parsed : Json.parse text = .ok v) :
+    (v.WithinItems Json.defaultMaxContainerItems → boundedHeardText text = text) ∧
+      (¬v.WithinItems Json.defaultMaxContainerItems →
+        boundedHeardText text = "" ∧ Line.ofText (boundedHeardText text) = .invalid) :=
+  ⟨fun b => boundedHeardText_of_bounded text v parsed b,
+    fun e => boundedHeardText_refuses_exceeding text v parsed e⟩
 
 def Options.construction (options : Options) : Handcrafted.AgentConstruction :=
   Handcrafted.AgentConstruction.standard options.seed options.selection options.planning
@@ -89,13 +186,15 @@ def changes {stepper : Stepper State Choice} {initial : State} (origin : Nat)
   | _, _ => []
 
 def closing {stepper : Stepper State Choice} {initial : State} (origin finished : Nat)
-    (loop : Loop stepper initial) (ending : Ending) (steps : Nat) (ticker : Ticker) : String :=
+    (loop : Loop stepper initial) (ending : Ending) (steps : Nat) (ticker : Ticker)
+    (dropped oversized : Nat := 0) : String :=
   let counts := loop.counts
   s!"end\t{finished - origin}\t{ending.label}\tsteps={steps}" ++
     s!"\tsensed={counts.sensed}\treleased={counts.released}\tlate={counts.late}" ++
     s!"\tunread-state={counts.unreadState}\tunread-depth={counts.unreadDepth}" ++
     s!"\tinvalid={counts.invalid}\tlargest-tick-gap={ticker.largest}" ++
-    s!"\ttick-gaps-beyond={ticker.beyond}"
+    s!"\ttick-gaps-beyond={ticker.beyond}" ++
+    s!"\tdropped-lines={dropped}\toversized-lines={oversized}"
 
 def Loop.finished {stepper : Stepper State Choice} {initial : State}
     (loop : Loop stepper initial) : BaseIO (Option Event) :=
@@ -154,7 +253,7 @@ def drive (foreverLoop : Forever) (stepper : Stepper State Choice) (initial : St
       let lines ← transport.take
       for text in lines do
         let (next, taken, delivered) ←
-          advance transport out origin loop (← IO.monoNanosNow) (.heard text)
+          advance transport out origin loop (← IO.monoNanosNow) (.heard (boundedHeardText text))
         loop := next
         steps := steps + taken
         unless delivered do
@@ -189,13 +288,15 @@ def drive (foreverLoop : Forever) (stepper : Stepper State Choice) (initial : St
       if lines.isEmpty then
         IO.sleep 1
     let finished ← IO.monoNanosNow
-    return (origin, deadline, finished, loop, steps, ticker, failed)
-  let (origin, deadline, finished, loop, steps, ticker, failed) := run
+    let dropped ← transport.dropped
+    let oversized ← transport.oversized
+    return (origin, deadline, finished, loop, steps, ticker, failed, dropped, oversized)
+  let (origin, deadline, finished, loop, steps, ticker, failed, dropped, oversized) := run
   let ended := match earliest with
     | some reading => decide (reading < deadline ∧ reading ≤ finished)
     | none => false
   let ending := if failed || ended then Ending.closed else .duration
-  out.putStrLn (closing origin finished loop ending steps ticker)
+  out.putStrLn (closing origin finished loop ending steps ticker dropped oversized)
   out.flush
   return ending
 

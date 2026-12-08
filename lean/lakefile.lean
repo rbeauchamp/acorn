@@ -121,7 +121,8 @@ private def trackedPackageEntries : Array String :=
 def nativeFloatFlags : Array String := #["-ffp-contract=off", "-fno-fast-math"]
 
 def checkpointFlags : Array String := #["-std=c11", "-D_POSIX_C_SOURCE=200809L", "-D_DARWIN_C_SOURCE",
-  "-Wall", "-Wextra", "-Werror", "-pedantic", "-O2"]
+  "-Wall", "-Wextra", "-Werror", "-pedantic", "-O2", "-fstack-protector-strong",
+  "-U_FORTIFY_SOURCE", "-D_FORTIFY_SOURCE=2", "-Wformat=2", "-Wformat-security", "-fPIE"]
 
 def localExecutingPackageDirs : Array String :=
   #["acorn-contracts-exec", "acorn-worlds", "acorn-primitives", "acorn-agent-v2"]

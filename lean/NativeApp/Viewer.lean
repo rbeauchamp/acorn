@@ -40,7 +40,10 @@ private def initialState (directory : RunDirectory) (child : Option (List String
     return (.unstarted seed migrated, .absent)
 
 private def readProgram (executable : System.FilePath) : IO (Option ProgramReading) := do
-  try return some (.of (← IO.FS.readBinFile executable))
+  try
+    let metadata ← executable.metadata
+    unless metadata.type == .file do return none
+    return some (.of (← IO.FS.readBinFile executable))
   catch _ => return none
 
 private def supervisorConfig (options : ViewerOptions) (directory : RunDirectory) :
@@ -62,10 +65,28 @@ private def supervisorConfig (options : ViewerOptions) (directory : RunDirectory
 private abbrev BrowserChild := IO.Process.Child {
   stdin := .null, stdout := .null, stderr := .null }
 
+@[expose] def browserOpenerCommand (isOSX : Bool) : System.FilePath :=
+  if isOSX then "/usr/bin/open" else "/usr/bin/xdg-open"
+
+theorem browserOpenerCommand_fixed_paths (isOSX : Bool) :
+    browserOpenerCommand isOSX = "/usr/bin/open" ∨
+      browserOpenerCommand isOSX = "/usr/bin/xdg-open" := by
+  cases isOSX
+  · exact Or.inr rfl
+  · exact Or.inl rfl
+
+theorem browserOpenerCommand_absolute (isOSX : Bool) :
+    "/usr/bin/".toList.isPrefixOf (browserOpenerCommand isOSX).toString.toList = true := by
+  cases isOSX <;> decide
+
 private def openBrowser (url : String) : IO (Option (String × BrowserChild)) := do
   try
+    let opener := browserOpenerCommand System.Platform.isOSX
+    let metadata ← opener.metadata
+    unless metadata.type == .file do
+      throw (IO.userError s!"browser opener is not a regular file: {opener}")
     let child ← IO.Process.spawn {
-      cmd := if System.Platform.isOSX then "/usr/bin/open" else "xdg-open"
+      cmd := opener.toString
       args := #[url], stdin := .null, stdout := .null, stderr := .null, setsid := true }
     return some (url, child)
   catch _ =>

@@ -458,13 +458,20 @@ Rules that apply to every number, label and colour on the page.
   standard HTML forms to `POST /control/form` (`application/x-www-form-urlencoded`,
   `FormControlHeaders.authorizes`, `authorizeFormCommand`, proved by
   `AuthorizedFormCommand.post` and `AuthorizedFormCommand.token_eq`). Both routes
-  are bound to `127.0.0.1`, POST-only, capped by `controlBodyCapacity`, and gated
-  by the per-start random token minted by `mintControlToken` so a page left open
-  from a previous start holds a stale token and is refused; rejections say little
-  about which check failed. On `.accepted`, `POST /control/form` responds with
-  `303 See Other` back to the current view route (setting brief 1s transit refresh
-  until the supervisor settles), and on refusal or unconfirmed Stop renders a
-  `403`/`503` HTML page carrying the control notice banner. HTTP `/control` JSON
+  are bound to `127.0.0.1`, POST-only, capped by `controlBodyCapacity` with a
+  bounded body-read timeout (`408`, `controlBodyTimeoutMs`), gated before
+  dispatch by exact port-bound loopback Host, request-target,
+  duplicate-header, and same-origin `Sec-Fetch-Site`/Origin admission
+  (`admitViewerRequest`; see
+  [viewer ownership boundaries](verification.md#viewer-ownership-boundaries)),
+  and gated by the per-start random token minted by `mintControlToken` so a
+  page left open from a previous start holds a stale token and is refused;
+  rejections say little about which check failed. On `.accepted`,
+  `POST /control/form` responds with `303 See Other` back to the current view
+  route (setting brief 1s transit refresh until the supervisor settles);
+  pre-dispatch or body-read rejections return plain-text `403`/`408`, while
+  post-admission refusal or unconfirmed Stop renders a `403`/`503` HTML page
+  carrying the control notice banner. HTTP `/control` JSON
   error responses use fixed public strings and never expose raw operating-system
   error messages or local run-directory/archive paths; detailed native
   diagnostics remain in the supervisor's failure diagnostic path and standard
@@ -880,11 +887,14 @@ What each panel must show. How it draws it is the code's.
   Browser-open failure prints the actual URL and does not stop the managed run.
   The detached desktop opener is polled without blocking; it can survive viewer
   exit and never holds a dedicated worker or delays cooperative shutdown.
-  `--no-browser` supports manual/headless access and `--prepare-only` builds
-  without learning. A bootstrap status admits provisioning only for missing
-  dependencies ([platform setup](verification.md#platform-setup) lists them and
-  what the status checks); malformed locks, symlinks and ambient overrides remain
-  explicit refusals. The script is preparation tooling, not a substitute for
+  `--no-browser` supports manual/headless access, `--prepare-only` builds
+  without learning, and `--install-deps` permits non-interactive installation
+  of missing OS packages and pinned elan without the interactive `[y/N]`
+  consent prompt (on macOS, Homebrew must already be installed). A bootstrap
+  status admits provisioning only for missing dependencies
+  ([platform setup](verification.md#platform-setup) lists prerequisites,
+  consent rules, and what the status checks); malformed locks, symlinks and
+  ambient overrides remain explicit refusals. The script is preparation tooling, not a substitute for
   `./scripts/verify.sh` and not empirical default qualification.
 
   The advanced `./lean/.lake/build/bin/acorn-viewer --research-profile ranked --port 8088`
@@ -911,7 +921,7 @@ What each panel must show. How it draws it is the code's.
 
   What a state file starts depends on four things, and the first is that it
   can be read at all. An entry named `state.json` that is not a regular file
-  or a link to one (a link whose target is gone, a directory, a pipe, a
+  (including any symbolic link, a directory, a pipe, or a
   device) is refused without being opened, and so is an entry whose kind
   cannot be read. A regular file is opened: it is refused if the open or the read
   fails, if it holds more than 4096 bytes, or if its content is not a JSON
@@ -1124,12 +1134,19 @@ What each panel must show. How it draws it is the code's.
 
   The core writes only `weights.ckpt`; the viewer writes the rest, and
   `explored.map` exists as `explored.map.tmp` beside it while a write is in
-  flight. The archive root is a sibling, not a child and not a distant path: a
+  flight. Run and archive directories require real directories (refusing
+  symlinks and empty, root, or trailing dot/dot-dot paths) with owner-only
+  `0700` permissions, and persisted files require regular files (refusing
+  symlinks and special files) with owner-only `0600` permissions. The archive
+  root is a sibling, not a child and not a distant path: a
   child would be archived into itself, and a distant one could be on another
   filesystem where `rename` is not atomic. A stray `./acorn-weights.ckpt` in
   the working directory is moved in on startup by
-  `RunDirectory.adoptStrayCheckpoint` only when the destination-absence check
-  finds no `weights.ckpt` entry (refusing a non-regular stray entry if present)
+  `RunDirectory.adoptStrayCheckpoint` only when the run directory is the
+  canonical `acorn-run` inside the current working directory
+  (`strayCheckpointEligible`) and the destination-absence check
+  finds no `weights.ckpt` entry (refusing a non-regular stray entry if present
+  and applying owner-only `0600` permissions after rename)
   — a checkpoint outside the run directory would survive a Clear, and the
   current run's weights are never overwritten to tidy up an older file,
   provided startup does not race another checkpoint writer. Because
@@ -1201,9 +1218,11 @@ What each panel must show. How it draws it is the code's.
   `pollVersionState_coalesces`), pace every send through `waitForPace` at
   `READ_MS` (250 ms), snapshot `BroadcastSnapshot` via `Subscription.snapshot`,
   and encode and write 24-bit BMP responses strictly outside the broadcast
-  mutex (cancelling stalled HTTP writes on cooperative shutdown via
-  `CancellableTransport.sendAll` while keeping unfinished native writes charged
-  to the HTTP server's connection-limit semaphore). `GET /` requests likewise
+  mutex (cancelling stalled HTTP writes on cooperative shutdown or after
+  `httpWriteTimeoutMs` via `CancellableTransport.sendAll`, closing stalled
+  stream subscribers after `streamSendTimeoutMs` or `streamIdleTimeoutMs`, and
+  bounding connection-limit semaphore release for unfinished native writes by
+  `permitReleaseTimeoutMs` or shutdown). `GET /` requests likewise
   acquire the mutex only to read `Broadcast.snapshot` and render HTML/SVG
   outside the lock, so a slow or stalled browser only receives coalesced
   current snapshots and never blocks core publication or grows server memory
