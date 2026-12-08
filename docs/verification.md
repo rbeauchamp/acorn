@@ -2007,9 +2007,11 @@ keeps no credentials in its checkout, pins every action it uses
 revision, and downloads run-scoped artifacts through
 `./scripts/ci-packages.sh download-run-artifact` under bounded per-attempt GNU
 `timeout --kill-after=10s` limits (60 seconds for Phase-1 archives and 30
-seconds for shard receipts) with up to three clean-directory retries,
-latest-attempt selection, strict *workflow_run.id* binding, SHA-256 zip digest
-verification, and non-symlink regular-file extraction. No setting cancels or
+seconds for shard receipts) with up to three clean-directory attempts (wiping
+partial state before retrying and atomically renaming on success), token-free
+signed blob transfers, latest-attempt selection, strict *workflow_run.id*
+binding, SHA-256 zip digest verification, and non-symlink regular-file
+extraction. No setting cancels or
 skips a run because a newer
 head arrived: each head's run finishes, and its result stays on that commit.
 
@@ -2783,11 +2785,12 @@ candidate's own manifests or scripts:
   *pull_request* events (touching `templates/**`, `scripts/verify-candidate.sh`,
   or `.github/workflows/verify-candidate.yml`, never *pull_request_target* and
   never duplicating push triggers on `main`), on a read-only nightly *schedule*
-  (`0 10 * * *`, one hour after `.github/workflows/cold-verify.yml` so
-  `acorn-main-base` is already warm, failing closed unless
-  `github.repository == 'rbeauchamp/acorn'` and
-  `github.ref == 'refs/heads/main'` and verifying all in-repo `templates/*`
-  against canonical `main` so template drift cannot rot silently), and on manual
+  (`0 10 * * *`, 10:00 UTC, staggered one hour after
+  `.github/workflows/cold-verify.yml`, failing closed unless
+  `github.repository == 'rbeauchamp/acorn'`,
+  `github.ref == 'refs/heads/main'`, and the workflow commit is a 40-hex SHA,
+  and verifying all in-repo `templates/*` against canonical `main` so template
+  drift cannot rot silently), and on manual
   *workflow_dispatch* (taking
   optional *candidate_repository*, *candidate_ref*, *candidate_subdir*, and
   *canonical_ref* inputs). Its single actions/checkout step checks out canonical

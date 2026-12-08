@@ -10,7 +10,8 @@ name: Verify Candidate
 #      commit SHA of `main` (`git merge-base --is-ancestor`) before detaching
 #      `trusted-acorn` to that commit and confirming `HEAD`.
 #   2. Fetches the untrusted candidate (whether an in-repo `pull_request`,
-#      same-repo `workflow_dispatch`, or external public repository) into a
+#      nightly `schedule` on `main`, same-repo `workflow_dispatch`, or
+#      external public repository) into a
 #      separate sibling directory (`untrusted-candidate`, strictly outside
 #      `trusted-acorn`) via one hardened anonymous `git fetch --no-tags --depth=1`
 #      with symlinks, hooks, submodules, and Git LFS smudge/process filters
@@ -47,8 +48,8 @@ on:
       - 'scripts/verify-candidate.sh'
       - '.github/workflows/verify-candidate.yml'
   schedule:
-    # 10:00 UTC (02:00 PST / 03:00 PDT), 1 hour after cold-verify.yml so
-    # acorn-main-base is warm, catching silent template drift on main (#560).
+    # 10:00 UTC (02:00 PST / 03:00 PDT), staggered 1 hour after cold-verify.yml,
+    # catching silent template drift on main (#560).
     - cron: '0 10 * * *'
   workflow_dispatch:
     inputs:
