@@ -3,6 +3,7 @@ module
 public import AcornTools.ModuleInventory
 import AcornTools.Ownership
 import AcornTools.Boundary.Departures
+import Std.Data.HashSet.Lemmas
 public import AcornTools.Artifacts
 
 public section
@@ -534,65 +535,133 @@ structure AuditedModule where
   name : Name
   pkgName? : Option Name
   pkgDir : System.FilePath
+  deriving Inhabited
 
-partial def inspectSyntaxFor (ownerPkg? : Option Name) (owner : Name) (nodeSyntax : Syntax) :
-    IO Unit := do
+private def forbiddenWordSet : Std.HashSet String :=
+  forbiddenWords.foldl (fun acc w => acc.insert w)
+    (Std.HashSet.emptyWithCapacity forbiddenWords.size)
+
+private def isAllowedCommandKindFast (kind : Name) : Bool :=
+  kind == ``Parser.Command.declaration || kind == ``Parser.Command.namespace ||
+    kind == ``Parser.Command.end || kind == ``Parser.Command.section ||
+    kind == ``Parser.Command.open || kind == ``Parser.Command.variable ||
+    kind == ``Parser.Command.moduleDoc || kind == ``Parser.Command.eoi
+
+private def hasForbiddenComponent : Name → Bool
+  | .anonymous => false
+  | .str p s => (s != "admit" && forbiddenWordSet.contains s) || hasForbiddenComponent p
+  | .num p _ => hasForbiddenComponent p
+
+private partial def inspectSyntaxFast (forbidNoncomputable : Bool) (owner : Name)
+    (nodeSyntax : Syntax) : IO Unit := do
   let kind := nodeSyntax.getKind
   if kind == ``Parser.Command.docComment || kind == ``Parser.Command.moduleDoc ||
       kind == `str || kind == `char then return
   match nodeSyntax with
   | .atom _ word =>
-    if forbiddenAtomFor ownerPkg? owner word then reject owner s!"forbidden syntax capability {word}"
+    if forbiddenWordSet.contains word || (forbidNoncomputable && word == "noncomputable") then
+      reject owner s!"forbidden syntax capability {word}"
   | .ident _ _ name _ =>
-    if name.components.any (fun part => part != `admit && forbiddenWords.toList.contains part.toString) then
+    if hasForbiddenComponent name then
       reject owner s!"forbidden syntax identifier {name}"
   | .node _ kind children =>
     if kind == ``Parser.Term.attrInstance then
       match admitAttributeInstance nodeSyntax with
       | .ok () => pure ()
       | .error reason => reject owner reason
-    for child in children do inspectSyntaxFor ownerPkg? owner child
+    for child in children do inspectSyntaxFast forbidNoncomputable owner child
   | .missing => reject owner "missing syntax node"
+
+partial def inspectSyntaxFor (ownerPkg? : Option Name) (owner : Name) (nodeSyntax : Syntax) :
+    IO Unit :=
+  inspectSyntaxFast (!isProofOwnerFor ownerPkg? owner) owner nodeSyntax
 
 def inspectSyntax (owner : Name) (nodeSyntax : Syntax) : IO Unit :=
   inspectSyntaxFor none owner nodeSyntax
 
-partial def inspectCommandFor (ownerPkg? : Option Name) (owner : Name) (command : Syntax) :
-    IO Unit := do
+private partial def inspectCommandFast (isProof isPrimitives forbidNoncomputable : Bool)
+    (owner : Name) (command : Syntax) : IO Unit := do
   let kind := command.getKind
-  let isProof := isProofOwnerFor ownerPkg? owner && !archiveOwner owner
   if kind == ``Parser.Command.in then
     unless command.getArgs.size == 3 do reject owner "unexpected scoped-command shape"
-    inspectCommandFor ownerPkg? owner command[0]
-    inspectCommandFor ownerPkg? owner command[2]
+    inspectCommandFast isProof isPrimitives forbidNoncomputable owner command[0]
+    inspectCommandFast isProof isPrimitives forbidNoncomputable owner command[2]
   else if kind == ``Parser.Command.mutual then
     unless command.getArgs.size == 3 do reject owner "unexpected mutual-command shape"
-    for declaration in command[1].getArgs do inspectCommandFor ownerPkg? owner declaration
+    for declaration in command[1].getArgs do
+      inspectCommandFast isProof isPrimitives forbidNoncomputable owner declaration
   else if kind == ``Parser.Command.set_option then
     let option := command[1].getId
-    unless nameIn allowedOptions.toList option || (isProof && option == `linter.hashCommand) do
+    unless allowedOptions.contains option || (isProof && option == `linter.hashCommand) do
       reject owner s!"unreviewed option {option}"
   else if isProof && kind == `Lean.guardMsgsCmd then
     let some nested := command.getArgs.back?
       | reject owner "empty message guard"
-    unless #[``Parser.Command.printAxioms, ``Parser.Command.declaration].contains nested.getKind do
+    unless nested.getKind == ``Parser.Command.printAxioms ||
+        nested.getKind == ``Parser.Command.declaration do
       reject owner "message guards may only inspect axioms or compiler-refusal declarations"
-    inspectCommandFor ownerPkg? owner nested
-    inspectSyntaxFor ownerPkg? owner command
+    inspectCommandFast isProof isPrimitives forbidNoncomputable owner nested
+    inspectSyntaxFast forbidNoncomputable owner command
   else if isProof && kind == ``Parser.Command.printAxioms then
-    inspectSyntaxFor ownerPkg? owner command
-  else if #[``Parser.Command.declaration, ``Parser.Command.namespace, ``Parser.Command.end,
-      ``Parser.Command.section, ``Parser.Command.open, ``Parser.Command.variable,
-      ``Parser.Command.moduleDoc, ``Parser.Command.eoi].contains kind then
-    if AcornModuleInventory.moduleTier? ownerPkg? owner == some .primitivesExec then
+    inspectSyntaxFast forbidNoncomputable owner command
+  else if isAllowedCommandKindFast kind then
+    if isPrimitives then
       match admitPrimitivesSection command with
       | .ok () => pure ()
       | .error reason => reject owner reason
-    inspectSyntaxFor ownerPkg? owner command
+    inspectSyntaxFast forbidNoncomputable owner command
   else reject owner s!"unreviewed command {kind}"
+
+partial def inspectCommandFor (ownerPkg? : Option Name) (owner : Name) (command : Syntax) :
+    IO Unit :=
+  let isProofOwner := isProofOwnerFor ownerPkg? owner
+  let isProof := isProofOwner && !archiveOwner owner
+  let isPrimitives := AcornModuleInventory.moduleTier? ownerPkg? owner == some .primitivesExec
+  inspectCommandFast isProof isPrimitives (!isProofOwner) owner command
 
 def inspectCommand (owner : Name) (command : Syntax) : IO Unit :=
   inspectCommandFor none owner command
+
+private def runParallelOrdered {α β : Type} [Inhabited β] (items : Array α)
+    (maxWorkers : Nat) (f : α → IO β) : IO (Array β) := do
+  if items.size ≤ 1 || maxWorkers ≤ 1 then
+    items.mapM f
+  else
+    let workers := min maxWorkers items.size
+    let mut tasks :
+        Array (Task (Except IO.Error (Except (Nat × IO.Error) (Array (Nat × β))))) := #[]
+    for w in [:workers] do
+      tasks := tasks.push <| ← IO.asTask do
+        let mut acc : Array (Nat × β) := #[]
+        let mut i := w
+        while i < items.size do
+          if h : i < items.size then
+            try
+              let val ← f items[i]
+              acc := acc.push (i, val)
+            catch err =>
+              return .error (i, err)
+          i := i + workers
+        return .ok acc
+    let mut bestErr? : Option (Nat × IO.Error) := none
+    let mut out : Array β := Array.replicate items.size default
+    for task in tasks do
+      match task.get with
+      | .error taskErr =>
+        if bestErr?.isNone then
+          bestErr? := some (items.size, taskErr)
+      | .ok (.error (idx, err)) =>
+        match bestErr? with
+        | none => bestErr? := some (idx, err)
+        | some (bestIdx, _) =>
+          if idx < bestIdx then
+            bestErr? := some (idx, err)
+      | .ok (.ok pairs) =>
+        for (idx, val) in pairs do
+          out := out.setIfInBounds idx val
+    if let some (_, err) := bestErr? then
+      throw err
+    return out
 
 def checkOrigin (root : System.FilePath) (name : Name) : IO Unit := do
   try
@@ -617,21 +686,36 @@ def inspectModuleHeader (owner : Name) (isTooling : Bool) : IO Unit :=
 
 def inspectModuleHeaders (modules : Array Name)
     (isTooling : Name → Bool := AcornModuleInventory.isToolingModule) : IO Unit := do
-  for mod in modules do
+  discard <| runParallelOrdered modules 8 fun mod =>
     inspectModuleHeader mod (isTooling mod)
 
-def hasCommentChars : List Char → Bool
-  | '-' :: '-' :: _ => true
-  | '/' :: '-' :: _ => true
-  | _ :: rest => hasCommentChars rest
-  | [] => false
+private def hasCommentBytesAux (bs : ByteArray) (stop : Nat) : Nat → Nat → Bool
+  | 0, _ => false
+  | fuel + 1, i =>
+    if _h1 : i + 1 < stop then
+      if h2 : i + 1 < bs.size then
+        let b := bs[i]'(Nat.lt_of_succ_lt h2)
+        if (b == '-'.toUInt8 || b == '/'.toUInt8) && bs[i + 1] == '-'.toUInt8 then
+          true
+        else
+          hasCommentBytesAux bs stop fuel (i + 1)
+      else
+        false
+    else
+      false
+
+def hasCommentInSubstring (sub : Substring.Raw) : Bool :=
+  let bs := sub.str.toByteArray
+  let start := sub.startPos.byteIdx
+  let stop := min sub.stopPos.byteIdx bs.size
+  hasCommentBytesAux bs stop (stop - start) start
 
 def hasCommentInTrivia (text : String) : Bool :=
-  hasCommentChars text.toList
+  hasCommentInSubstring text.toRawSubstring
 
 def sourceInfoHasComment : SourceInfo → Bool
   | .original leading _ trailing _ =>
-    hasCommentInTrivia leading.toString || hasCommentInTrivia trailing.toString
+    hasCommentInSubstring leading || hasCommentInSubstring trailing
   | _ => false
 
 mutual
@@ -654,84 +738,129 @@ private def inspectArchiveNoComments (owner : Name) (stx : Syntax) : IO Unit := 
   if syntaxHasComment stx then
     reject owner "comment is forbidden in archived proof module"
 
-def inspectFileNoComments (parserEnv : Environment) (owner : Name) : IO Unit := do
-  let path : System.FilePath := owner.toString.replace "." "/" ++ ".lean"
-  let source ← IO.FS.readFile path
-  let context := Parser.mkInputContext source path.toString
-  let (header, initial, initialMessages) ← Parser.parseHeader context
-  if initialMessages.hasErrors then reject owner "header parse failed"
-  if syntaxHasComment header.raw then
-    reject owner "comment is forbidden in deferred host-app source"
-  let mut state := initial
-  let mut messages := initialMessages
-  repeat
-    let (command, next, log) :=
-      Parser.parseCommand context { env := parserEnv, options := {} } state messages
-    if log.hasErrors then
-      for message in log.toList do IO.eprintln (← message.toString)
-      reject owner "deferred host-app source does not parse under the trusted parser"
-    if syntaxHasComment command then
+private def inspectFileNoCommentsBuffered (parserEnv : Environment) (owner : Name) :
+    IO (Array String × Option IO.Error) := do
+  try
+    let path : System.FilePath := owner.toString.replace "." "/" ++ ".lean"
+    let source ← IO.FS.readFile path
+    let context := Parser.mkInputContext source path.toString
+    let (header, initial, initialMessages) ← Parser.parseHeader context
+    if initialMessages.hasErrors then reject owner "header parse failed"
+    if syntaxHasComment header.raw then
       reject owner "comment is forbidden in deferred host-app source"
-    if command.isOfKind ``Parser.Command.eoi then break
-    unless state.pos < next.pos do reject owner "parser made no progress"
-    state := next
-    messages := log
+    let mut state := initial
+    let mut messages := initialMessages
+    repeat
+      let (command, next, log) :=
+        Parser.parseCommand context { env := parserEnv, options := {} } state messages
+      if log.hasErrors then
+        let mut errs : Array String := #[]
+        for message in log.toList do errs := errs.push (← message.toString)
+        let msg :=
+          s!"Lean boundary {owner}: deferred host-app source " ++
+            "does not parse under the trusted parser"
+        return (errs, some (IO.userError msg))
+      if syntaxHasComment command then
+        reject owner "comment is forbidden in deferred host-app source"
+      if command.isOfKind ``Parser.Command.eoi then break
+      unless state.pos < next.pos do reject owner "parser made no progress"
+      state := next
+      messages := log
+    return (#[], none)
+  catch err =>
+    return (#[], some err)
 
-def inspectSourceAt (parserEnv : Environment) (admitted : AcornArtifacts.AdmittedClosure)
-    (pkgOf : NameMap (Option Name)) (mod : AuditedModule) : IO Unit := do
+def inspectFileNoComments (parserEnv : Environment) (owner : Name) : IO Unit := do
+  let (errs, err?) ← inspectFileNoCommentsBuffered parserEnv owner
+  for msg in errs do IO.eprintln msg
+  if let some err := err? then throw err
+
+private structure SourceInspectOutcome where
+  sysrootImports : Array Name := #[]
+  stderrLines : Array String := #[]
+  error? : Option IO.Error := none
+  deriving Inhabited
+
+private def inspectSourceAtCore (parserEnv : Environment)
+    (admitted : AcornArtifacts.AdmittedClosure)
+    (pkgOf : NameMap (Option Name)) (mod : AuditedModule) : IO SourceInspectOutcome := do
   let owner := mod.name
   let ownerPkg? := mod.pkgName?
   let deferred := AcornModuleInventory.isDeferredHostAppModule owner
-  let path : System.FilePath := mod.pkgDir / (owner.toString.replace "." "/" ++ ".lean")
-  let source ← IO.FS.readFile path
-  if AcornModuleInventory.moduleTier? ownerPkg? owner == some .primitivesExec then
-    match admitPrimitivesModuleName owner with
-    | .ok () => pure ()
-    | .error reason => reject owner reason
-    match admitPrimitivesModuleLines source with
-    | .ok () => pure ()
-    | .error reason => reject owner reason
-  let context := Parser.mkInputContext source path.toString
-  let (header, initial, initialMessages) ← Parser.parseHeader context
-  if initialMessages.hasErrors then reject owner "header parse failed"
-  if archiveOwner owner then inspectArchiveNoComments owner header.raw
-  if deferred && syntaxHasComment header.raw then
-    reject owner "comment is forbidden in deferred host-app source"
-  let rawImports := (Elab.headerToImports header (includeInit := false)).toList
-  match admitModuleHeader owner (Elab.HeaderSyntax.isModule header) rawImports false with
-  | .ok () => pure ()
-  | .error reason => reject owner reason
-  for imported in Elab.headerToImports header do
-    let impPkg? := pkgOf.getD imported.module none
-    unless importAllowedFor ownerPkg? owner impPkg? imported.module do
-      reject owner s!"unreviewed import {imported.module}"
-    if !isProofOwnerFor ownerPkg? owner && (`Std).isPrefixOf imported.module &&
-        !(#[`Std.Data.TreeMap.Lemmas, `Std.Sync.Mutex].contains imported.module) &&
-        !(owner == `Acorn.Host.Viewer.HttpServer && imported.module == `Std.Http.Server) &&
-        !(owner == `Acorn.Host.Telemetry.NativeContext &&
-          imported.module == `Std.Time.DateTime.Timestamp) then
-      reject owner s!"unreviewed direct standard import {imported.module}"
-    if (`Init).isPrefixOf imported.module || (`Std).isPrefixOf imported.module then
-      unless admitted.coreArtifacts.contains imported.module do
-        reject owner s!"standard import {imported.module} is absent from admitted sysroot"
-      checkOrigin admitted.ctx.sysrootLib imported.module
-    if governed imported.module && !pkgOf.contains imported.module then
-      reject owner s!"import has no admitted regular source: {imported.module}"
-  let mut state := initial
-  let mut messages := initialMessages
-  repeat
-    let (command, next, log) := Parser.parseCommand context { env := parserEnv, options := {} } state messages
-    if log.hasErrors then
-      for message in log.toList do IO.eprintln (← message.toString)
-      reject owner "source does not parse under the trusted parser"
-    if archiveOwner owner then inspectArchiveNoComments owner command
-    if deferred && syntaxHasComment command then
+  let archived := archiveOwner owner
+  let isProofOwner := isProofOwnerFor ownerPkg? owner
+  let isProof := isProofOwner && !archived
+  let isPrimitives := AcornModuleInventory.moduleTier? ownerPkg? owner == some .primitivesExec
+  let mut sysrootImports : Array Name := #[]
+  try
+    let path : System.FilePath := mod.pkgDir / (owner.toString.replace "." "/" ++ ".lean")
+    let source ← IO.FS.readFile path
+    if isPrimitives then
+      match admitPrimitivesModuleName owner with
+      | .ok () => pure ()
+      | .error reason => reject owner reason
+      match admitPrimitivesModuleLines source with
+      | .ok () => pure ()
+      | .error reason => reject owner reason
+    let context := Parser.mkInputContext source path.toString
+    let (header, initial, initialMessages) ← Parser.parseHeader context
+    if initialMessages.hasErrors then reject owner "header parse failed"
+    if archived then inspectArchiveNoComments owner header.raw
+    if deferred && syntaxHasComment header.raw then
       reject owner "comment is forbidden in deferred host-app source"
-    inspectCommandFor ownerPkg? owner command
-    if command.isOfKind ``Parser.Command.eoi then break
-    unless state.pos < next.pos do reject owner "parser made no progress"
-    state := next
-    messages := log
+    let rawImports := (Elab.headerToImports header (includeInit := false)).toList
+    match admitModuleHeader owner (Elab.HeaderSyntax.isModule header) rawImports false with
+    | .ok () => pure ()
+    | .error reason => reject owner reason
+    for imported in Elab.headerToImports header do
+      let impPkg? := pkgOf.getD imported.module none
+      unless importAllowedFor ownerPkg? owner impPkg? imported.module do
+        reject owner s!"unreviewed import {imported.module}"
+      if !isProofOwner && (`Std).isPrefixOf imported.module &&
+          !(#[`Std.Data.TreeMap.Lemmas, `Std.Sync.Mutex].contains imported.module) &&
+          !(owner == `Acorn.Host.Viewer.HttpServer && imported.module == `Std.Http.Server) &&
+          !(owner == `Acorn.Host.Telemetry.NativeContext &&
+            imported.module == `Std.Time.DateTime.Timestamp) then
+        reject owner s!"unreviewed direct standard import {imported.module}"
+      if (`Init).isPrefixOf imported.module || (`Std).isPrefixOf imported.module then
+        unless admitted.coreArtifacts.contains imported.module do
+          reject owner s!"standard import {imported.module} is absent from admitted sysroot"
+        sysrootImports := sysrootImports.push imported.module
+      if governed imported.module && !pkgOf.contains imported.module then
+        reject owner s!"import has no admitted regular source: {imported.module}"
+    let mut state := initial
+    let mut messages := initialMessages
+    repeat
+      let (command, next, log) :=
+        Parser.parseCommand context { env := parserEnv, options := {} } state messages
+      if log.hasErrors then
+        let mut errs : Array String := #[]
+        for message in log.toList do errs := errs.push (← message.toString)
+        return {
+          sysrootImports
+          stderrLines := errs
+          error? := some (IO.userError
+            s!"Lean boundary {owner}: source does not parse under the trusted parser")
+        }
+      if archived then inspectArchiveNoComments owner command
+      if deferred && syntaxHasComment command then
+        reject owner "comment is forbidden in deferred host-app source"
+      inspectCommandFast isProof isPrimitives (!isProofOwner) owner command
+      if command.isOfKind ``Parser.Command.eoi then break
+      unless state.pos < next.pos do reject owner "parser made no progress"
+      state := next
+      messages := log
+    return { sysrootImports }
+  catch err =>
+    return { sysrootImports, error? := some err }
+
+def inspectSourceAt (parserEnv : Environment) (admitted : AcornArtifacts.AdmittedClosure)
+    (pkgOf : NameMap (Option Name)) (mod : AuditedModule) : IO Unit := do
+  let outcome ← inspectSourceAtCore parserEnv admitted pkgOf mod
+  for imp in outcome.sysrootImports do
+    checkOrigin admitted.ctx.sysrootLib imp
+  for line in outcome.stderrLines do IO.eprintln line
+  if let some err := outcome.error? then throw err
 
 def inspectSource (parserEnv : Environment) (admitted : AcornArtifacts.AdmittedClosure)
     (owners : Array Name) (owner : Name) : IO Unit := do
@@ -760,70 +889,137 @@ def discoverLocalWorkspaceModules (ctx : AcornArtifacts.GuardContext) (rootTrack
           throw (IO.userError s!"Lean boundary: local package {wpDir} must not contain nested .git")
         unless declaredLocalDirs.contains wp.dirName do
           throw (IO.userError
-            s!"Lean boundary: local package packages/{wp.dirName} is absent from lake-manifest.json")
+            (s!"Lean boundary: local package packages/{wp.dirName} " ++
+              "is absent from lake-manifest.json"))
+  let mut localDeps :
+      Array (AcornArtifacts.LockedDep × AcornModuleInventory.WorkspacePackage) := #[]
+  for dep in ctx.deps do
+    if dep.isLocalWorkspace then
+      let some wp := AcornModuleInventory.localWorkspacePackageByDir? dep.dirName
+        | throw (IO.userError s!"Lean boundary: unlisted local workspace package {dep.dirName}")
+      localDeps := localDeps.push (dep, wp)
+  let pkgTasks ← localDeps.mapM fun (dep, wp) =>
+    IO.asTask (prio := .dedicated) do
+      let pkgMods ← AcornModuleInventory.localPackageModules wp true
+      return (dep, wp, pkgMods)
+  let pkgResults := pkgTasks.map Task.get
+  let rootTrackedSet : NameSet := rootTracked.foldl (fun acc m => acc.insert m) {}
   let mut localExec : Array AuditedModule := #[]
   let mut localVerif : Array AuditedModule := #[]
   let mut localRegistry : Array AuditedModule := #[]
   let mut localAll : Array AuditedModule := #[]
   let mut seen : NameSet := {}
-  for dep in ctx.deps do
-    if dep.isLocalWorkspace then
-      let some wp := AcornModuleInventory.localWorkspacePackageByDir? dep.dirName
-        | throw (IO.userError s!"Lean boundary: unlisted local workspace package {dep.dirName}")
-      let pkgMods ← AcornModuleInventory.localPackageModules wp true
-      for mod in pkgMods do
-        if rootTracked.contains mod || seen.contains mod then
-          reject mod s!"local workspace module collides across packages ({dep.dirName})"
-        if AcornModuleInventory.isToolingModule mod || archiveOwner mod then
-          reject mod s!"unsupported tooling or archive module in {dep.dirName}"
-        seen := seen.insert mod
-        let entry : AuditedModule := { name := mod, pkgName? := some dep.name, pkgDir := dep.pkgDir }
-        localAll := localAll.push entry
-        if wp.tier.isExecuting then
-          if wp.tier == .primitivesExec then
-            match admitPrimitivesModuleName mod with
-            | .ok () => pure ()
-            | .error reason => reject mod reason
-          if registry mod then
-            localRegistry := localRegistry.push entry
-          else
-            unless governed mod && !proofOwner mod do
-              reject mod s!"non-executing module in local executing package {dep.dirName}"
-            if (wp.tier == .contractsExec || wp.tier == .primitivesExec) &&
-                (quarantined mod || nativeBootstrap mod) then
-              reject mod s!"quarantined or bootstrap module forbidden in pure package {dep.dirName}"
-            localExec := localExec.push entry
-        else if wp.tier.isVerification then
-          unless proofOwner mod do
-            reject mod s!"non-verification module in local verification package {dep.dirName}"
-          localVerif := localVerif.push entry
+  for res in pkgResults do
+    let (dep, wp, pkgMods) ← match res with
+      | .ok v => pure v
+      | .error e => throw e
+    for mod in pkgMods do
+      if rootTrackedSet.contains mod || seen.contains mod then
+        reject mod s!"local workspace module collides across packages ({dep.dirName})"
+      if AcornModuleInventory.isToolingModule mod || archiveOwner mod then
+        reject mod s!"unsupported tooling or archive module in {dep.dirName}"
+      seen := seen.insert mod
+      let entry : AuditedModule := { name := mod, pkgName? := some dep.name, pkgDir := dep.pkgDir }
+      localAll := localAll.push entry
+      if wp.tier.isExecuting then
+        if wp.tier == .primitivesExec then
+          match admitPrimitivesModuleName mod with
+          | .ok () => pure ()
+          | .error reason => reject mod reason
+        if registry mod then
+          localRegistry := localRegistry.push entry
         else
-          reject mod s!"unsupported package tier for {dep.dirName}"
+          unless governed mod && !proofOwner mod do
+            reject mod s!"non-executing module in local executing package {dep.dirName}"
+          if (wp.tier == .contractsExec || wp.tier == .primitivesExec) &&
+              (quarantined mod || nativeBootstrap mod) then
+            reject mod s!"quarantined or bootstrap module forbidden in pure package {dep.dirName}"
+          localExec := localExec.push entry
+      else if wp.tier.isVerification then
+        unless proofOwner mod do
+          reject mod s!"non-verification module in local verification package {dep.dirName}"
+        localVerif := localVerif.push entry
+      else
+        reject mod s!"unsupported package tier for {dep.dirName}"
   return (localExec, localVerif, localRegistry, localAll)
 
-def sourcesWith (ctx : AcornArtifacts.GuardContext) (allModules : Array Name)
-    (owners : Array AuditedModule) (pkgOf : NameMap (Option Name))
-    (proofs : Bool := false) : IO Unit := do
-  let parserModules := if proofs then #[`Mathlib.Tactic.FieldSimp,
+private def parserModulesFor (proofs : Bool) : Array Name :=
+  if proofs then #[`Mathlib.Tactic.FieldSimp,
     `Mathlib.Tactic.FinCases, `Mathlib.Tactic.Linarith, `Mathlib.Tactic.LinearCombination,
     `Mathlib.Tactic.NormNum, `Mathlib.Tactic.Positivity, `Mathlib.Tactic.Ring,
     `Mathlib.Tactic.SplitIfs, `Mathlib.Tactic.Convert, `Mathlib.Order.Filter.Defs,
     `Mathlib.Topology.Algebra.InfiniteSum.Defs, `Mathlib.Analysis.Normed.Group.Defs,
     `Aesop.Frontend.Tactic] else #[`Lean]
-  let admitted ← AcornArtifacts.admitBuildClosure ctx parserModules
-    (requireModule := fun _ => false) (includeDeps := proofs)
+
+private def loadParserEnv (ctx : AcornArtifacts.GuardContext) (proofs : Bool)
+    (preAdmitted? : Option AcornArtifacts.AdmittedClosure := none) :
+    IO (AcornArtifacts.AdmittedClosure × Environment) := do
+  let parserModules := parserModulesFor proofs
+  let admitted ← match preAdmitted? with
+    | some pre =>
+      for pm in parserModules do
+        unless pre.verified.contains pm || pre.coreArtifacts.contains pm do
+          throw (IO.userError s!"required module {pm} is absent from admitted build artifacts")
+      pure pre
+    | none =>
+      AcornArtifacts.admitBuildClosure ctx parserModules
+        (requireModule := fun _ => false) (includeDeps := proofs)
   let parserEnv ← AcornArtifacts.importAdmitted admitted
     (parserModules.map fun name => { module := name }) {}
     (leakEnv := true) (loadExts := true) (checkLakeOutputs := proofs)
-  for mod in owners do inspectSourceAt parserEnv admitted pkgOf mod
+  return (admitted, parserEnv)
+
+private def sourcesWithParserEnv (admitted : AcornArtifacts.AdmittedClosure)
+    (parserEnv : Environment) (allModules : Array Name)
+    (owners : Array AuditedModule) (pkgOf : NameMap (Option Name))
+    (proofs : Bool := false) : IO Unit := do
+  let sized : Array (Nat × Nat) ← owners.mapIdxM fun idx mod => do
+    let path : System.FilePath := mod.pkgDir / (mod.name.toString.replace "." "/" ++ ".lean")
+    let sz ← try
+      pure (← path.metadata).byteSize.toNat
+    catch _ =>
+      pure 0
+    return (idx, sz)
+  let orderedIdxs := (sized.qsort fun a b => a.2 > b.2).map Prod.fst
+  let scheduledOutcomes ← runParallelOrdered orderedIdxs 12 fun origIdx =>
+    inspectSourceAtCore parserEnv admitted pkgOf owners[origIdx]!
+  let mut outcomes : Array SourceInspectOutcome := Array.replicate owners.size default
+  for k in [:orderedIdxs.size] do
+    outcomes := outcomes.setIfInBounds orderedIdxs[k]! scheduledOutcomes[k]!
+  let mut checkedOrigins : NameSet := {}
+  for i in [:owners.size] do
+    let outcome := outcomes[i]!
+    for imp in outcome.sysrootImports do
+      if !checkedOrigins.contains imp then
+        checkOrigin admitted.ctx.sysrootLib imp
+        checkedOrigins := checkedOrigins.insert imp
+    for line in outcome.stderrLines do IO.eprintln line
+    if let some err := outcome.error? then throw err
   if !proofs then
-    for toolMod in allModules.filter AcornModuleInventory.isHostAppToolingModule do
-      inspectFileNoComments parserEnv toolMod
+    let toolMods := allModules.filter AcornModuleInventory.isHostAppToolingModule
+    let toolOutcomes ← runParallelOrdered toolMods 4 fun toolMod =>
+      inspectFileNoCommentsBuffered parserEnv toolMod
+    for (errs, err?) in toolOutcomes do
+      for msg in errs do IO.eprintln msg
+      if let some err := err? then throw err
+
+private def sourcesWithAdmitted (ctx : AcornArtifacts.GuardContext) (allModules : Array Name)
+    (owners : Array AuditedModule) (pkgOf : NameMap (Option Name))
+    (proofs : Bool := false) (preAdmitted? : Option AcornArtifacts.AdmittedClosure := none) :
+    IO Unit := do
+  let (admitted, parserEnv) ← loadParserEnv ctx proofs preAdmitted?
+  sourcesWithParserEnv admitted parserEnv allModules owners pkgOf proofs
+
+def sourcesWith (ctx : AcornArtifacts.GuardContext) (allModules : Array Name)
+    (owners : Array AuditedModule) (pkgOf : NameMap (Option Name))
+    (proofs : Bool := false) : IO Unit :=
+  sourcesWithAdmitted ctx allModules owners pkgOf proofs none
 
 def sources (owners : Array Name) (proofs : Bool := false) : IO Unit := do
   let allModules ← AcornModuleInventory.allTrackedModules
   let ctx ← AcornArtifacts.newGuardContext allModules true (some "acorn")
-  let projectAdmitted ← AcornModuleInventory.projectModules
+  let projectAdmitted := (allModules.filter (!AcornModuleInventory.isArchiveModule ·)).filter
+    (!AcornModuleInventory.isToolingModule ·)
   let pkgOf := projectAdmitted.foldl (fun acc m => acc.insert m none) ({} : NameMap (Option Name))
   let audited := owners.map fun m => { name := m, pkgName? := none, pkgDir := "." : AuditedModule }
   sourcesWith ctx allModules audited pkgOf proofs
@@ -861,7 +1057,9 @@ def artifactImportsWith (admitted : AcornArtifacts.AdmittedClosure) (env : Envir
         unless execPackageImportAllowed (some depPkg) name do
           reject name s!"executing artifact import leaks proof/verification package {depPkg}"
     else
-      reject name "artifact import is outside admitted sources, locked executing packages, and the pinned Init/Std library"
+      reject name
+        ("artifact import is outside admitted sources, locked executing packages, " ++
+          "and the pinned Init/Std library")
     let some data := env.header.moduleData[index]?
       | reject name "missing module metadata"
     imports := imports.insert name (data.imports.map (·.module))
@@ -891,26 +1089,53 @@ def checkImportsWith (pkgOf : NameMap (Option Name)) (imports : NameMap (Array N
 def checkImports (imports : NameMap (Array Name)) (owner : Name) : IO NameSet :=
   checkImportsWith {} imports owner
 
+private def inspectOneDecl (pkgOf : NameMap (Option Name)) (env : Environment)
+    (selected wireClosure : NameSet) (name : Name) (info : ConstantInfo) : IO Unit := do
+  let owner ← declarationOwner env name
+  let inSelected := selected.contains owner
+  let inWireClosure := wireClosure.contains owner
+  if !inSelected && !inWireClosure then return
+  let ownerPkg? := pkgOf.getD owner none
+  for dependency in info.getUsedConstantsAsSet do
+    let dependencyOwner ← declarationOwner env dependency
+    if inSelected then
+      unless capabilityAllowedFor ownerPkg? owner dependencyOwner dependency do
+        reject owner
+          s!"{name} uses unowned native capability {dependency} (owned by {dependencyOwner})"
+      unless dependencyOwner == owner ||
+          importAllowedFor ownerPkg? owner (pkgOf.getD dependencyOwner none) dependencyOwner do
+        reject owner s!"{name} references {dependency} owned by {dependencyOwner}"
+    if inWireClosure then
+      unless wireClosureCapabilityAllowed owner dependencyOwner dependency do
+        reject owner
+          (s!"{name} in wire sandbox closure uses forbidden capability " ++
+            s!"{dependency} (owned by {dependencyOwner})")
+
 def inspectDeclarationsWith (pkgOf : NameMap (Option Name)) (env : Environment)
     (owners : Array Name) (wireClosure : NameSet := {}) : IO Unit := do
   let selected := owners.foldl (fun selected owner => selected.insert owner) ({} : NameSet)
-  for (name, info) in env.constants do
-    let owner ← declarationOwner env name
-    let inSelected := selected.contains owner
-    let inWireClosure := wireClosure.contains owner
-    if !inSelected && !inWireClosure then continue
-    let ownerPkg? := pkgOf.getD owner none
-    for dependency in info.getUsedConstantsAsSet do
-      let dependencyOwner ← declarationOwner env dependency
-      if inSelected then
-        unless capabilityAllowedFor ownerPkg? owner dependencyOwner dependency do
-          reject owner s!"{name} uses unowned native capability {dependency} (owned by {dependencyOwner})"
-        unless dependencyOwner == owner ||
-            importAllowedFor ownerPkg? owner (pkgOf.getD dependencyOwner none) dependencyOwner do
-          reject owner s!"{name} references {dependency} owned by {dependencyOwner}"
-      if inWireClosure then
-        unless wireClosureCapabilityAllowed owner dependencyOwner dependency do
-          reject owner s!"{name} in wire sandbox closure uses forbidden capability {dependency} (owned by {dependencyOwner})"
+  let needsCore := owners.any (fun m => (`Init).isPrefixOf m || (`Std).isPrefixOf m) ||
+    wireClosure.any (fun m => (`Init).isPrefixOf m || (`Std).isPrefixOf m)
+  let singleLastOwner? : Option Nat :=
+    if !needsCore && wireClosure.isEmpty && owners.size == 1 &&
+        env.header.modules.size > 0 then
+      let lastIdx := env.header.modules.size - 1
+      if env.header.modules[lastIdx]!.module == owners[0]! then some lastIdx else none
+    else none
+  let modIdxs : Array Nat := match singleLastOwner? with
+    | some idx => #[idx]
+    | none => Id.run do
+      let mut idxs : Array Nat := #[]
+      for i in [:env.header.modules.size] do
+        let m := env.header.modules[i]!.module
+        if needsCore || (!(`Init).isPrefixOf m && !(`Std).isPrefixOf m) then
+          idxs := idxs.push i
+      return idxs
+  discard <| runParallelOrdered modIdxs 8 fun idx => do
+    let some data := env.header.moduleData[idx]? | return
+    for name in data.constNames do
+      if let some info := env.find? name then
+        inspectOneDecl pkgOf env selected wireClosure name info
 
 def inspectDeclarations (env : Environment) (owners : Array Name)
     (wireClosure : NameSet := {}) : IO Unit :=
@@ -919,8 +1144,9 @@ def inspectDeclarations (env : Environment) (owners : Array Name)
 def flushOLeanCache (library : System.FilePath) : IO Unit :=
   AcornArtifacts.flushOLeanCache library
 
-unsafe def compiledWith (ctx : AcornArtifacts.GuardContext) (owners : Array AuditedModule)
-    (basePkgOf : NameMap (Option Name)) : IO Unit := do
+private unsafe def compiledWithReturning (ctx : AcornArtifacts.GuardContext)
+    (owners : Array AuditedModule) (basePkgOf : NameMap (Option Name)) :
+    IO AcornArtifacts.AdmittedClosure := do
   let ownerNames := owners.map (·.name)
   let ownerPkgs := owners.foldl
     (fun acc m => acc.insert m.name m.pkgName?) ({} : NameMap (Option Name))
@@ -941,21 +1167,70 @@ unsafe def compiledWith (ctx : AcornArtifacts.GuardContext) (owners : Array Audi
             wireClosure := wireClosure.insert mod
     inspectDeclarationsWith pkgOf env selected wireClosure
   let rootOwnerNames := (owners.filter (·.pkgName?.isNone)).map (·.name)
-  let shared := ownerNames.filter fun owner => !AcornOwnership.executables.any (·.2 == owner)
+  let exeSet : NameSet := AcornOwnership.executables.foldl (fun acc e => acc.insert e.2) {}
+  let (entries, shared) := ownerNames.partition exeSet.contains
+  let mut entryDepSeen : NameSet := {}
+  let mut entryDeps : Array Import := #[]
+  for entryOwner in entries do
+    let imps ← AcornArtifacts.readVerifiedImports admitted entryOwner
+    for imp in imps do
+      if !exeSet.contains imp.module && !entryDepSeen.contains imp.module then
+        entryDepSeen := entryDepSeen.insert imp.module
+        entryDeps := entryDeps.push { module := imp.module, importAll := true }
+  let arts := admitted.importArtifactsMap
+  let origSearchPath ← searchPathRef.get
   let verifiedCache ← IO.mkRef ({} : NameSet)
-  let included ← AcornArtifacts.withAdmittedImportModules admitted
-    (shared.map fun owner => { module := owner, importAll := true }) {}
-    (verifiedCache? := some verifiedCache)
-    fun common => do
-      let included := ownerNames.filter fun owner => (common.getModuleIdx? owner).isSome
+  withImporting do
+    let (commonState, entryStates) ← try
+      searchPathRef.set []
+      let (_, entryBase) ← (importModulesCore entryDeps (arts := arts)).run
+      let sharedImports := shared.map fun owner => { module := owner, importAll := true : Import }
+      let (_, commonState) ← (importModulesCore sharedImports (arts := arts)).run entryBase
+      let mut entryStates : Array (Name × ImportState) := Array.mkEmpty entries.size
+      for owner in ownerNames do
+        if exeSet.contains owner then
+          let imps := #[{ module := owner, importAll := true : Import }]
+          let (_, state) ← (importModulesCore imps (arts := arts)).run entryBase
+          entryStates := entryStates.push (owner, state)
+      pure (commonState, entryStates)
+    finally
+      searchPathRef.set origSearchPath
+    let sharedImports := shared.map fun owner => { module := owner, importAll := true : Import }
+    let common ← finalizeImport commonState sharedImports {} (leakEnv := true) (loadExts := false)
+    AcornArtifacts.verifyLoadedEnvAll admitted shared common true (fun _ => false)
+      (some verifiedCache)
+    let verifiedSnap ← verifiedCache.get
+    let included := ownerNames.filter fun owner => (common.getModuleIdx? owner).isSome
+    let includedSet : NameSet := included.foldl (fun acc m => acc.insert m) {}
+    let missingEntries := entryStates.filter fun (owner, _) => !includedSet.contains owner
+    let depTask ← IO.asTask (prio := .dedicated)
+      (AcornDepartureAudit.checkWith ctx.allModules ctx.deps common rootOwnerNames ownerNames)
+    let entriesTask ← IO.asTask (prio := .dedicated) do
+      discard <| runParallelOrdered missingEntries 6 fun (owner, state) => do
+        let imps := #[{ module := owner, importAll := true : Import }]
+        let env ← finalizeImport state imps {} (leakEnv := false) (loadExts := false)
+        let localCache ← IO.mkRef verifiedSnap
+        AcornArtifacts.verifyLoadedEnv admitted owner env true (fun _ => false) (some localCache)
+        inspect env #[owner]
+    try
       inspect common included
-      AcornDepartureAudit.check common rootOwnerNames ownerNames
-      pure included
-  for owner in ownerNames do
-    if included.contains owner then continue
-    AcornArtifacts.withAdmittedImportModules admitted #[{ module := owner, importAll := true }] {}
-      (verifiedCache? := some verifiedCache)
-      fun env => inspect env #[owner]
+    catch err =>
+      let _ := depTask.get
+      let _ := entriesTask.get
+      throw err
+    match depTask.get with
+    | .ok () => pure ()
+    | .error err =>
+      let _ := entriesTask.get
+      throw err
+    match entriesTask.get with
+    | .ok () => pure ()
+    | .error err => throw err
+  return admitted
+
+unsafe def compiledWith (ctx : AcornArtifacts.GuardContext) (owners : Array AuditedModule)
+    (basePkgOf : NameMap (Option Name)) : IO Unit :=
+  discard (compiledWithReturning ctx owners basePkgOf)
 
 unsafe def compiled (owners : Array Name) : IO Unit := do
   let allModules ← AcornModuleInventory.allTrackedModules
@@ -972,10 +1247,33 @@ unsafe def command (args : List String) : IO UInt32 := do
   let ctx ← AcornArtifacts.newGuardContext allTracked true (some "acorn")
   Lean.initSearchPath ctx.sysroot
   let proofs := args == ["proof-source"]
-  let projectMods ← AcornModuleInventory.projectModules
-  let archiveMods ← AcornModuleInventory.archiveModules
-  let (localExec, localVerif, localRegistry, localAll) ←
-    discoverLocalWorkspaceModules ctx allTracked
+  let projectMods := (allTracked.filter (!AcornModuleInventory.isArchiveModule ·)).filter
+    (!AcornModuleInventory.isToolingModule ·)
+  let archiveMods := allTracked.filter AcornModuleInventory.isArchiveModule
+  let isCompiled := args == ["compiled"] || args == ["compiled-host-apps"]
+  let discoverTask ← IO.asTask (prio := .dedicated) do
+    let localRes ← discoverLocalWorkspaceModules ctx allTracked
+    if args == ["source"] then
+      let rootHeaders := allTracked.map fun m =>
+        (System.FilePath.mk ".", m, AcornModuleInventory.isToolingModule m)
+      let headerTargets : Array (System.FilePath × Name × Bool) :=
+        rootHeaders ++ localRes.2.2.2.map (fun entry => (entry.pkgDir, entry.name, false))
+      discard <| runParallelOrdered headerTargets 8 fun (pkgDir, mod, isTool) =>
+        inspectModuleHeaderAt pkgDir mod isTool
+    return localRes
+  let preloadedParser? ← if !isCompiled then do
+      try
+        Lean.enableInitializersExecution
+        some <$> loadParserEnv ctx proofs none
+      catch err =>
+        match discoverTask.get with
+        | .error discErr => throw discErr
+        | .ok _ => throw err
+    else
+      pure none
+  let (localExec, localVerif, localRegistry, localAll) ← match discoverTask.get with
+    | .ok v => pure v
+    | .error err => throw err
   let mut pkgOf : NameMap (Option Name) := {}
   for mod in projectMods do
     pkgOf := pkgOf.insert mod none
@@ -996,14 +1294,13 @@ unsafe def command (args : List String) : IO UInt32 := do
       allOwners.filter fun m => !AcornModuleInventory.isDeferredHostAppModule m.name
     else
       allOwners
-  if args == ["source"] then
-    inspectModuleHeaders allTracked
-    for entry in localAll do
-      inspectModuleHeaderAt entry.pkgDir entry.name false
-  if args == ["compiled"] || args == ["compiled-host-apps"] then
-    AcornBoundaryAudit.compiledWith ctx owners pkgOf
-  Lean.enableInitializersExecution
-  AcornBoundaryAudit.sourcesWith ctx allTracked owners pkgOf proofs
+  match preloadedParser? with
+  | some (admitted, parserEnv) =>
+    sourcesWithParserEnv admitted parserEnv allTracked owners pkgOf proofs
+  | none =>
+    let preAdmitted ← AcornBoundaryAudit.compiledWithReturning ctx owners pkgOf
+    Lean.enableInitializersExecution
+    AcornBoundaryAudit.sourcesWithAdmitted ctx allTracked owners pkgOf proofs (some preAdmitted)
   IO.println s!"lean-boundary-audit: {owners.size} modules admitted ({args.headD ""})"
   return 0
 
@@ -3043,5 +3340,76 @@ private theorem importAllowedFor_primitives_rejects_other_namespaces
     · rcases hNs with hC | hP
       · rw [hNotContracts] at hC; contradiction
       · rw [hNotPrims] at hP; contradiction
+
+private theorem listFoldInsert_contains (xs : List String) (s : Std.HashSet String)
+    (w : String) :
+    (xs.foldl (fun acc x => acc.insert x) s).contains w = (s.contains w || xs.contains w) := by
+  induction xs generalizing s with
+  | nil => simp
+  | cons x rest ih =>
+    rw [List.foldl_cons, ih, Std.HashSet.contains_insert]
+    simp only [List.contains_cons, Bool.or_left_comm, Bool.or_assoc]
+    rw [BEq.comm]
+
+private theorem forbiddenWordSet_contains (word : String) :
+    forbiddenWordSet.contains word = forbiddenWords.toList.contains word := by
+  unfold forbiddenWordSet
+  rw [← Array.foldl_toList, listFoldInsert_contains, Std.HashSet.contains_emptyWithCapacity,
+    Bool.false_or]
+
+private theorem hasCommentBytesAux_eq_true_iff (bs : ByteArray) (stop : Nat)
+    (hStop : stop ≤ bs.size) :
+    ∀ fuel start, stop - start ≤ fuel →
+      (hasCommentBytesAux bs stop fuel start = true ↔
+        ∃ (i : Nat), start ≤ i ∧ ∃ (hHi : i + 1 < stop),
+          (bs[i]'(by omega) = '-'.toUInt8 ∨ bs[i]'(by omega) = '/'.toUInt8) ∧
+          bs[i + 1]'(by omega) = '-'.toUInt8)
+  | 0, start, hFuel => by
+    simp only [hasCommentBytesAux, Bool.false_eq_true, false_iff, not_exists, not_and]
+    intro i hLe hHi
+    omega
+  | fuel + 1, start, hFuel => by
+    unfold hasCommentBytesAux
+    by_cases h1 : start + 1 < stop
+    · have h2 : start + 1 < bs.size := Nat.lt_of_lt_of_le h1 hStop
+      simp only [h1, h2, ↓reduceDIte]
+      by_cases hHit :
+          ((bs[start]'(Nat.lt_of_succ_lt h2) == '-'.toUInt8 ||
+            bs[start]'(Nat.lt_of_succ_lt h2) == '/'.toUInt8) &&
+            bs[start + 1] == '-'.toUInt8) = true
+      · simp only [hHit, ↓reduceIte, true_iff]
+        simp only [Bool.and_eq_true, Bool.or_eq_true, beq_iff_eq] at hHit
+        exact ⟨start, Nat.le_refl _, h1, hHit.1, hHit.2⟩
+      · simp only [hHit, Bool.false_eq_true, ↓reduceIte]
+        rw [hasCommentBytesAux_eq_true_iff bs stop hStop fuel (start + 1) (by omega)]
+        constructor
+        · rintro ⟨i, hLe, hLt, hFirst, hSecond⟩
+          exact ⟨i, by omega, hLt, hFirst, hSecond⟩
+        · rintro ⟨i, hLe, hLt, hFirst, hSecond⟩
+          by_cases hEq : i = start
+          · subst hEq
+            have hT :
+                ((bs[i]'(Nat.lt_of_succ_lt h2) == '-'.toUInt8 ||
+                  bs[i]'(Nat.lt_of_succ_lt h2) == '/'.toUInt8) &&
+                  bs[i + 1] == '-'.toUInt8) = true := by
+              simp only [Bool.and_eq_true, Bool.or_eq_true, beq_iff_eq]
+              exact ⟨hFirst, hSecond⟩
+            exact False.elim (hHit hT)
+          · exact ⟨i, by omega, hLt, hFirst, hSecond⟩
+    · simp only [h1, ↓reduceDIte, Bool.false_eq_true, false_iff, not_exists, not_and]
+      intro i hLe hHi
+      omega
+
+private theorem hasCommentInSubstring_eq_true_iff (sub : Substring.Raw) :
+    hasCommentInSubstring sub = true ↔
+      ∃ (i : Nat), sub.startPos.byteIdx ≤ i ∧
+        ∃ (hHi : i + 1 < min sub.stopPos.byteIdx sub.str.toByteArray.size),
+          (sub.str.toByteArray[i]'(by omega) = '-'.toUInt8 ∨
+            sub.str.toByteArray[i]'(by omega) = '/'.toUInt8) ∧
+          sub.str.toByteArray[i + 1]'(by omega) = '-'.toUInt8 :=
+  hasCommentBytesAux_eq_true_iff sub.str.toByteArray
+    (min sub.stopPos.byteIdx sub.str.toByteArray.size) (Nat.min_le_right _ _)
+    (min sub.stopPos.byteIdx sub.str.toByteArray.size - sub.startPos.byteIdx)
+    sub.startPos.byteIdx (Nat.le_refl _)
 
 end AcornBoundaryAudit

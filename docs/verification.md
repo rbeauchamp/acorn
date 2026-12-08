@@ -974,9 +974,16 @@ roots and reviewed non-numerical initializers from
 `lean/AcornTools/Native/Audit.lean` via
 `AcornModuleInventory.checkShardsCoveredPure`), while
 `lean/AcornTools/Native/Audit.lean` loads the shared admitted IR environment
-once through `AcornArtifacts.withAdmittedImportModules` (with no ambient
-search-path fallback) and calls `AcornNativeResourceAudit.auditLoaded`
-(alongside `AcornNativeIRCheck.auditSpecs`) to extract formal
+(and preloads per-entry states over their shared dependency base) via
+importModulesCore with empty searchPathRef (no ambient search-path fallback),
+verifies loaded environments through `AcornArtifacts.verifyLoadedEnvAll` and
+`AcornArtifacts.verifyLoadedEnv` while keeping shared regions alive with
+leakEnv set until exit, and calls `AcornNativeResourceAudit.auditLoadedWith`
+(wrapped by `AcornNativeResourceAudit.auditLoaded`) concurrently alongside
+`AcornNativeIRCheck.auditSpecsWith` (wrapped by
+`AcornNativeIRCheck.auditSpecs`) and
+`AcornNativeRuntimeResources.auditLoadedWith` over pre-cached verified emitted
+C sources and C function indexes to extract formal
 `WordTree` values from typed compiler IR (Lean.IR.FnBody) for finite scalar
 operations and the checked u32 halving recurrence (`Acorn.Portable.powLoopWord`,
 33 body visits via `AcornNativeResourceAudit.checkHalving` and
@@ -996,24 +1003,29 @@ reviewed constructors (`InitExec`, deduplicated by compiler identity
 `InitCell.name`), unknown calls and cycles are rejected with the separately
 checked halving loop (`HalvingExec`), and extraction, compiler lowering, and
 reviewed native primitives remain trusted boundaries. Because Lean's closed-term
-cache is not persistent across imports, `AcornNativeResourceAudit.readOnceSymbols`
-and `AcornNativeResourceAudit.eagerInitializers` read each module's verified
-emitted C path (covering root and transitive locked external native modules)
+cache is not persistent across imports, `AcornNativeResourceAudit.auditLoadedWith`
+(sharing the verified-C scanners exposed by
+`AcornNativeResourceAudit.readOnceSymbols` and
+`AcornNativeResourceAudit.eagerInitializers`) scans each module's verified
+emitted C source (covering root and transitive locked external native modules)
 using each module's package symbol prefix from Lean.mkPackageSymbolPrefix
 (matching a `static lean_once_cell_t` initializer line with a
 corresponding `static` scalar or object declaration, or an eager initializer
-assignment with matching IR) and re-check scalar types
+assignment with matching IR) and re-checks scalar types
 against IR; the `4096` extraction fuel bounds the extractor only and never serves
 as a claimed program execution bound. Primitive IEEE interpretation remains a native assumption.
 
-Alongside `AcornNativeResourceAudit.auditLoaded`, `lean/AcornTools/Native/Audit.lean`
-invokes `AcornNativeRuntimeResources.auditLoaded`
-(`lean/AcornTools/Native/RuntimeResources.lean`) over the admitted IR closure
-and verified emitted `.c` files across every executing package (both default
-and `host-apps` modes), auditing non-entry modules plus `Entry.Forever` in the
-shared admitted environment and loading every remaining *Entry* executable
-module individually over the same admitted build closure (failing closed if any
-executing closure module is omitted from auditing).
+Concurrently alongside `AcornNativeResourceAudit.auditLoadedWith` and
+`AcornNativeIRCheck.auditSpecsWith`, `lean/AcornTools/Native/Audit.lean`
+invokes `AcornNativeRuntimeResources.auditLoadedWith` (wrapped by
+`AcornNativeRuntimeResources.auditLoaded` in
+`lean/AcornTools/Native/RuntimeResources.lean`) over the admitted IR closure
+and pre-cached verified emitted `.c` files across every executing package
+(both default and `host-apps` modes), auditing non-entry modules plus
+`Entry.Forever` in the shared admitted environment and finalizing every
+remaining *Entry* executable module individually over their shared preloaded
+dependency base and admitted build closure (failing closed if any executing
+closure module is omitted from auditing).
 `AcornTools.Native.RuntimeResources` extracts exhaustive static `IRMetrics`
 across all `Lean.IR.Expr` and `Lean.IR.FnBody` constructors with memoized
 join-point resolution and 64-bit *lean.h* object sizing, enforces universal
@@ -2173,18 +2185,27 @@ Each IR reference must belong to that
 entry's actual compiled import closure; data loaded for another entry cannot
 satisfy this check. Shared regions live only for the audit process, and no prior
 acceptance result is cached. In `lean/AcornTools/Boundary/Audit.lean`,
-`AcornBoundaryAudit.compiled` and `AcornBoundaryAudit.sources` likewise load
-admitted 5-artifact closures through `AcornTools.Artifacts`, and
-`AcornBoundaryAudit.flushOLeanCache` (delegating to
-`AcornArtifacts.flushOLeanCache`) evicts compacted-region Name keys from Lean
-v4.36.0's oleanRootCacheRef (Lean/Util/Path.lean, lines 134 to 147) before
-`AcornArtifacts.withAdmittedImportModules` unmaps `.olean` regions by calling findOLean on the static
-literal Init under two distinct search paths and then restoring searchPathRef;
-`AcornBoundaryAudit.command` runs compiled admission before source admission
-because source admission keeps its parser environment mapped until exit and an
-already-mapped module cannot be mapped again (later environments would read and
-relocate it in full), and every import resets initializer execution so
-initializers run only for the trusted parser environment. Source, boundary, native-route, cross-package declaration-name collision, and unused/duplicate direct-import
+`AcornBoundaryAudit.compiled` likewise loads admitted 5-artifact closures
+through `AcornTools.Artifacts` (`AcornArtifacts.admitBuildClosure`), imports
+shared modules and preloaded per-entry states over their shared dependency base
+via importModulesCore with empty searchPathRef and leakEnv set on the shared
+environment, verifies loaded environments through
+`AcornArtifacts.verifyLoadedEnvAll` and `AcornArtifacts.verifyLoadedEnv`, and
+runs `AcornDepartureAudit.checkWith` and per-entry inspection concurrently with
+shared-module inspection, while `AcornBoundaryAudit.sources` loads its parser
+environment through `AcornArtifacts.importAdmitted` (reusing the compiled
+phase's admitted closure in `AcornBoundaryAudit.command`).
+`AcornBoundaryAudit.flushOLeanCache` delegates to
+`AcornArtifacts.flushOLeanCache`, which evicts compacted-region Name keys from
+Lean v4.36.0's oleanRootCacheRef (Lean/Util/Path.lean, lines 134 to 147) before
+`AcornArtifacts.withAdmittedImportModules` unmaps `.olean` regions by calling
+findOLean on the static literal Init under two distinct search paths and then
+restoring searchPathRef. `AcornBoundaryAudit.command` runs compiled admission
+before source admission because source admission enables initializer execution
+and keeps its parser environment mapped until exit, while compiled admission
+runs inside withImporting (resetting initializer execution) so initializers run
+only for the trusted parser environment. Source, boundary, native-route,
+cross-package declaration-name collision, and unused/duplicate direct-import
 checks remain required in ordinary verification, and browser checks
 remain required in `./scripts/verify-host-apps.sh` (`viewer-audit`). Standalone ownership, theorem, collision, unused-import, and corpus commands remain
 available for focused diagnostics.
@@ -2216,8 +2237,9 @@ and all `AcornTools` modules, excluding `lean/lakefile.lean`) and every tracked
 source of declared local workspace packages under `packages/` consists of Lean 4
 `module` files without allowNonModules overrides, enforced repo-wide over
 `AcornModuleInventory.allTrackedModules` and local workspace packages by
-`AcornBoundaryAudit.inspectModuleHeaders` and
-`AcornBoundaryAudit.inspectModuleHeaderAt` during `lean-boundary-audit source`; and the generator-only `world-certificates` executable excludes
+`AcornBoundaryAudit.inspectModuleHeaderAt` (also wrapped for root modules by
+`AcornBoundaryAudit.inspectModuleHeaders`) during `lean-boundary-audit source`;
+and the generator-only `world-certificates` executable excludes
 agent composition, the campaign runner and the random-policy comparator from its
 import closure (`AcornBoundaryAudit.generatorOnly`,
 `AcornBoundaryAudit.generatorExcluded`), though its closure holds the attempt
@@ -3182,8 +3204,8 @@ check across compiled definitions.
 
 **Lean 4 module files: the tools cover more.** RG1013 refuses any claimed module
 whose file Lean did not elaborate as a Lean 4 `module` file. In addition,
-`lean-boundary-audit source` (`AcornBoundaryAudit.inspectModuleHeaders` and
-`AcornBoundaryAudit.inspectModuleHeaderAt`)
+`lean-boundary-audit source` (`AcornBoundaryAudit.inspectModuleHeaderAt`, also
+wrapped for root modules by `AcornBoundaryAudit.inspectModuleHeaders`)
 enforces Lean 4 `module` headers across every tracked `.lean` source in
 AcornModuleInventory.allTrackedModules (covering Entry, `AcornRung1Archive` and
 all `AcornTools` modules outside Regula's claim as well as all claimed
@@ -3301,8 +3323,9 @@ executing maintained and entry modules across the merged workspace). Likewise,
 `lean/AcornTools/Boundary/Departures.lean` separates the blessed core register
 (`lean/AcornTools/Boundary/Departures/Blessed.lean`) from candidate departure
 manifests (`lean/AcornTools/Boundary/Departures/Candidates.lean`), checking
-shard completeness via `AcornModuleInventory.checkShardsCovered` and merging
-root and declared local executing workspace packages
+shard completeness via `AcornModuleInventory.checkShardsCoveredPure` in
+`AcornDepartureAudit.checkWith` (wrapped by `AcornDepartureAudit.check`) and
+merging root and declared local executing workspace packages
 (`AcornDepartureAudit.mergeMaintainedPackages`,
 `AcornDepartureAudit.checkLocalPackagesCovered`, and
 `AcornDepartureAudit.checkQuarantineInventory`) so quarantine

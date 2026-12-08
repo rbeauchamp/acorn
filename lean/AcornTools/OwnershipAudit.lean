@@ -19,7 +19,10 @@ def ownerOf (env : Environment) (name : Name) : IO Name := do
     | throw (IO.userError s!"{name}: invalid compiled owner index")
   return imported.module
 
-def executionClosure (env : Environment) (maintained : Array Name) (imports : NameSet) :
+private def toNameSet (xs : Array Name) : NameSet :=
+  xs.foldl (fun s n => s.insert n) ({} : NameSet)
+
+private def executionClosureSet (env : Environment) (maintained : NameSet) (imports : NameSet) :
     IO NameSet := do
   let mut pending := #[`main]
   let mut seen : NameSet := {}
@@ -38,15 +41,23 @@ def executionClosure (env : Environment) (maintained : Array Name) (imports : Na
     pending := pending ++ IR.collectUsedDecls env [declaration]
   return seen
 
-def entryContract (env : Environment) (maintained : Array Name) (owner : Name)
+def executionClosure (env : Environment) (maintained : Array Name) (imports : NameSet) :
+    IO NameSet :=
+  executionClosureSet env (toNameSet maintained) imports
+
+private def entryContractSet (env : Environment) (maintained : NameSet) (owner : Name)
     (imports : NameSet) : IO Unit := do
   let contracts := AcornOwnership.entryUses.filter (·.1 == owner)
   require (contracts.size == 1) s!"{owner}: missing or duplicate entry contract"
   let some (_, required) := contracts[0]? | throw (IO.userError "entry contract disappeared")
   require (!required.isEmpty) s!"{owner}: empty execution contract"
-  let reachable ← executionClosure env maintained imports
+  let reachable ← executionClosureSet env maintained imports
   let missing := required.filter (!reachable.contains ·)
   require missing.isEmpty s!"{owner}: native main no longer reaches {missing}"
+
+def entryContract (env : Environment) (maintained : Array Name) (owner : Name)
+    (imports : NameSet) : IO Unit :=
+  entryContractSet env (toNameSet maintained) owner imports
 
 def isContractOwner (owner : Name) : Bool :=
   AcornModuleInventory.isDecisionRegistry owner ||
@@ -80,7 +91,7 @@ def decisionLibrary (owner : Name) : Name :=
   else if AcornModuleInventory.isMicroduckProjectModule owner then `AcornMicroduck
   else `Acorn
 
-def anchor (env : Environment) (maintained : Array Name)
+private def anchorSet (env : Environment) (maintained : NameSet)
     (proofOwner theoremName implementation : Name) : IO Unit := do
   let some (.thmInfo theoremInfo) := env.find? theoremName
     | throw (IO.userError s!"missing required theorem {theoremName}")
@@ -95,8 +106,12 @@ def anchor (env : Environment) (maintained : Array Name)
   if isContractOwner proofOwner then
     require (decisionLibrary proofOwner == decisionLibrary implementationOwner)
       s!"{theoremName}: decision registry {proofOwner} ({decisionLibrary proofOwner}) and {implementation} ({implementationOwner}, {decisionLibrary implementationOwner}) belong to different libraries"
-  require (theoremInfo.type.getUsedConstantsAsSet.contains implementation)
+  require (theoremInfo.type.foldConsts false fun c found => found || c == implementation)
     s!"{theoremName}: statement no longer refers to {implementation}"
+
+def anchor (env : Environment) (maintained : Array Name)
+    (proofOwner theoremName implementation : Name) : IO Unit :=
+  anchorSet env (toNameSet maintained) proofOwner theoremName implementation
 
 def decisionKinds : Array Name :=
   #[`Regula.Decides, `Regula.DecidesSoundly, `Regula.DecidesCompletely]
@@ -156,56 +171,124 @@ def allowedBoundedCtorModules : Array Name := #[
   `AcornContracts.Wire.Codec
 ]
 
-def isEnvelopeSpecProducer (info : ConstantInfo) : Bool :=
+private def scanValueFlags (e : Expr) : UInt8 :=
+  e.foldConsts (0 : UInt8) fun c mask =>
+    if c == `Acorn.Checkpoint.EnvelopeSpec.mk then mask ||| 1
+    else if c == `Acorn.Checkpoint.Format.BoundedExact.mk then mask ||| 2
+    else if c == `Acorn.Checkpoint.Codec.BoundedCanonical.mk then mask ||| 4
+    else mask
+
+private def scanEnvelopeFlags (info : ConstantInfo) : Bool × Option Name :=
   match info with
   | .defnInfo v =>
-    returnHeadName v.type == some `Acorn.Checkpoint.EnvelopeSpec ||
-      v.value.getUsedConstantsAsSet.contains `Acorn.Checkpoint.EnvelopeSpec.mk
+    let mask := scanValueFlags v.value
+    let isProducer := returnHeadName v.type == some `Acorn.Checkpoint.EnvelopeSpec ||
+      (mask &&& 1) != 0
+    let forged? :=
+      if (mask &&& 2) != 0 then some `Acorn.Checkpoint.Format.BoundedExact.mk
+      else if (mask &&& 4) != 0 then some `Acorn.Checkpoint.Codec.BoundedCanonical.mk
+      else none
+    (isProducer, forged?)
   | .opaqueInfo v =>
-    returnHeadName v.type == some `Acorn.Checkpoint.EnvelopeSpec ||
-      v.value.getUsedConstantsAsSet.contains `Acorn.Checkpoint.EnvelopeSpec.mk
+    let mask := scanValueFlags v.value
+    let isProducer := returnHeadName v.type == some `Acorn.Checkpoint.EnvelopeSpec ||
+      (mask &&& 1) != 0
+    let forged? :=
+      if (mask &&& 2) != 0 then some `Acorn.Checkpoint.Format.BoundedExact.mk
+      else if (mask &&& 4) != 0 then some `Acorn.Checkpoint.Codec.BoundedCanonical.mk
+      else none
+    (isProducer, forged?)
   | .axiomInfo v =>
-    returnHeadName v.type == some `Acorn.Checkpoint.EnvelopeSpec
-  | _ => false
+    let head := returnHeadName v.type
+    let isProducer := head == some `Acorn.Checkpoint.EnvelopeSpec
+    let forged? :=
+      match head with
+      | some `Acorn.Checkpoint.Format.BoundedExact =>
+        some `Acorn.Checkpoint.Format.BoundedExact
+      | some `Acorn.Checkpoint.Codec.BoundedCanonical =>
+        some `Acorn.Checkpoint.Codec.BoundedCanonical
+      | _ => none
+    (isProducer, forged?)
+  | _ => (false, none)
+
+def isEnvelopeSpecProducer (info : ConstantInfo) : Bool :=
+  (scanEnvelopeFlags info).1
 
 def forgedBoundedViolation (info : ConstantInfo) : Option Name :=
-  match info with
-  | .defnInfo v =>
-    let used := v.value.getUsedConstantsAsSet
-    if used.contains `Acorn.Checkpoint.Format.BoundedExact.mk then
-      some `Acorn.Checkpoint.Format.BoundedExact.mk
-    else if used.contains `Acorn.Checkpoint.Codec.BoundedCanonical.mk then
-      some `Acorn.Checkpoint.Codec.BoundedCanonical.mk
-    else
-      none
-  | .opaqueInfo v =>
-    let used := v.value.getUsedConstantsAsSet
-    if used.contains `Acorn.Checkpoint.Format.BoundedExact.mk then
-      some `Acorn.Checkpoint.Format.BoundedExact.mk
-    else if used.contains `Acorn.Checkpoint.Codec.BoundedCanonical.mk then
-      some `Acorn.Checkpoint.Codec.BoundedCanonical.mk
-    else
-      none
-  | .axiomInfo v =>
-    match returnHeadName v.type with
-    | some `Acorn.Checkpoint.Format.BoundedExact =>
-      some `Acorn.Checkpoint.Format.BoundedExact
-    | some `Acorn.Checkpoint.Codec.BoundedCanonical =>
-      some `Acorn.Checkpoint.Codec.BoundedCanonical
-    | _ => none
-  | _ => none
+  (scanEnvelopeFlags info).2
 
-def auditEnvelopeSpecs (env : Environment) (maintainedExecuting : Array Name) : IO Nat := do
-  let mut discovered : Array (Name × Name) := #[]
-  for (name, info) in env.constants do
-    let owner ← ownerOf env name
-    unless maintainedExecuting.contains owner do continue
-    if owner != `AcornContracts.Envelope && isEnvelopeSpecProducer info then
-      discovered := discovered.push (owner, name)
-    if !allowedBoundedCtorModules.contains owner then
-      if let some badCtor := forgedBoundedViolation info then
-        throw (IO.userError
-          s!"envelope-spec audit: forbidden direct constructor {badCtor} in {owner}.{name}")
+private def errKeyLt (a b : Nat × Nat) : Bool :=
+  a.1 < b.1 || (a.1 == b.1 && a.2 < b.2)
+
+private def pickEarlierErr (best? : Option (Nat × Nat × IO.Error))
+    (cand : Nat × Nat × IO.Error) : Option (Nat × Nat × IO.Error) :=
+  match best? with
+  | none => some cand
+  | some (bm, bj, _) => if errKeyLt (cand.1, cand.2.1) (bm, bj) then some cand else best?
+
+private def auditEnvelopeSpecsSet (env : Environment) (maintainedExecSet : NameSet) : IO Nat := do
+  let numMods := env.header.moduleData.size
+  let workers := min 8 (max 1 numMods)
+  let mut tasks : Array (Task (Except IO.Error
+      (Array (Nat × Nat × Name × Name) × Option (Nat × Nat × IO.Error)))) := #[]
+  for w in [:workers] do
+    tasks := tasks.push <| ← IO.asTask do
+      let mut localDisc : Array (Nat × Nat × Name × Name) := #[]
+      let mut firstErr? : Option (Nat × Nat × IO.Error) := none
+      let mut modIdx := w
+      while modIdx < numMods && firstErr?.isNone do
+        let modData := env.header.moduleData[modIdx]!
+        let modName := env.header.modules[modIdx]!.module
+        let modMaintained := maintainedExecSet.contains modName
+        for j in [:modData.constNames.size] do
+          let name := modData.constNames[j]!
+          let some ownerIdx := env.getModuleIdxFor? name
+            | do
+              firstErr? := some (modIdx, j, IO.userError s!"{name}: no compiled declaration owner")
+              break
+          let oIdx := ownerIdx.toNat
+          let owner? : Option Name :=
+            if oIdx == modIdx then
+              if modMaintained then some modName else none
+            else
+              match env.header.modules[oIdx]? with
+              | none => none
+              | some ownerMod =>
+                let o := ownerMod.module
+                if maintainedExecSet.contains o &&
+                    !(env.header.moduleData[oIdx]!.constNames.contains name) then
+                  some o
+                else
+                  none
+          if oIdx != modIdx && env.header.modules[oIdx]?.isNone then
+            firstErr? := some (modIdx, j, IO.userError s!"{name}: invalid compiled owner index")
+            break
+          let some owner := owner? | continue
+          let some info := env.find? name | continue
+          let (isProd, forged?) := scanEnvelopeFlags info
+          if owner != `AcornContracts.Envelope && isProd then
+            localDisc := localDisc.push (modIdx, j, owner, name)
+          if !allowedBoundedCtorModules.contains owner then
+            if let some badCtor := forged? then
+              let msg :=
+                s!"envelope-spec audit: forbidden direct constructor {badCtor} in {owner}.{name}"
+              firstErr? := some (modIdx, j, IO.userError msg)
+              break
+        modIdx := modIdx + workers
+      return (localDisc, firstErr?)
+  let results := tasks.map Task.get
+  let mut bestErr? : Option (Nat × Nat × IO.Error) := none
+  let mut rawDisc : Array (Nat × Nat × Name × Name) := #[]
+  for r in results do
+    match r with
+    | .error err => bestErr? := pickEarlierErr bestErr? (numMods, 0, err)
+    | .ok (locDisc, locErr?) =>
+      if let some e := locErr? then
+        bestErr? := pickEarlierErr bestErr? e
+      rawDisc := rawDisc ++ locDisc
+  if let some (_, _, err) := bestErr? then throw err
+  let sortedDisc := rawDisc.qsort fun a b => errKeyLt (a.1, a.2.1) (b.1, b.2.1)
+  let discovered := sortedDisc.map fun (_, _, owner, name) => (owner, name)
   require (!discovered.isEmpty) "envelope-spec audit: no EnvelopeSpec declarations discovered"
   for (owner, name) in discovered do
     require (AcornOwnership.envelopeSpecs.any fun (o, s, _) => o == owner && s == name)
@@ -233,16 +316,36 @@ def auditEnvelopeSpecs (env : Environment) (maintainedExecuting : Array Name) : 
       s!"envelope-spec audit: {boundedDecl} binds wrong EnvelopeSpec (expected {specDecl})"
   return AcornOwnership.envelopeSpecs.size
 
+def auditEnvelopeSpecs (env : Environment) (maintainedExecuting : Array Name) : IO Nat :=
+  auditEnvelopeSpecsSet env (toNameSet maintainedExecuting)
+
 def auditEntryEnvelopeSpecs (env : Environment) (owner : Name) : IO Unit := do
-  for (name, info) in env.constants do
-    if (← ownerOf env name) != owner then continue
-    if isEnvelopeSpecProducer info then
+  let checkBounded := !allowedBoundedCtorModules.contains owner
+  let checkDecl (name : Name) (info : ConstantInfo) : IO Unit := do
+    let (isProd, forged?) := scanEnvelopeFlags info
+    if isProd then
       throw (IO.userError
         s!"envelope-spec audit: EnvelopeSpec declaration {name} is forbidden in entry {owner}")
-    if !allowedBoundedCtorModules.contains owner then
-      if let some badCtor := forgedBoundedViolation info then
-        throw (IO.userError
-          s!"envelope-spec audit: forbidden direct constructor {badCtor} in entry {owner}.{name}")
+    if checkBounded then
+      if let some badCtor := forged? then
+        let msg :=
+          s!"envelope-spec audit: forbidden direct constructor {badCtor} in entry {owner}.{name}"
+        throw (IO.userError msg)
+  let fastIdx? := do
+    let idx ← env.getModuleIdx? owner
+    if idx.toNat + 1 == env.header.modules.size then some idx.toNat else none
+  match fastIdx? with
+  | some lastIdx =>
+    let some modData := env.header.moduleData[lastIdx]?
+      | throw (IO.userError s!"envelope-spec audit: missing module data for entry {owner}")
+    for cname in modData.constNames do
+      if (← ownerOf env cname) != owner then continue
+      let some info := env.find? cname | continue
+      checkDecl cname info
+  | none =>
+    for (name, info) in env.constants do
+      if (← ownerOf env name) != owner then continue
+      checkDecl name info
 
 def wholeFunction (env : Environment) (subject : Expr) : Option Name := do
   let subject := subject.consumeMData
@@ -254,38 +357,103 @@ def wholeFunction (env : Environment) (subject : Expr) : Option Name := do
     type := body
   return function
 
-def registrations (env : Environment) (maintainedExecuting : Array Name)
-    (workspaceModules : Array Name) : IO Nat := do
-  let mut registered : Array Name := #[]
+private def registrationsSet (env : Environment) (maintainedExecSet workspaceModSet : NameSet) :
+    IO Nat := do
+  let numMods := env.header.moduleData.size
+  let workers := min 8 (max 1 numMods)
+  let mut tasks : Array (Task (Except IO.Error
+      (Array (Nat × Nat × Name) × Array Name × Option (Nat × Nat × IO.Error)))) := #[]
+  for w in [:workers] do
+    tasks := tasks.push <| ← IO.asTask do
+      let mut localReg : Array (Nat × Nat × Name) := #[]
+      let mut localContracted : Array Name := #[]
+      let mut firstErr? : Option (Nat × Nat × IO.Error) := none
+      let mut modIdx := w
+      while modIdx < numMods && firstErr?.isNone do
+        let modData := env.header.moduleData[modIdx]!
+        for j in [:modData.constNames.size] do
+          let maybeCandidate := match modData.constants[j]! with
+            | .thmInfo ti =>
+              let h := ti.type.consumeMData.getAppFn
+              h.isConstOf `Regula.RegisteredDecision || h.isConstOf `Regula.ExecutableContract
+            | .axiomInfo _ => true
+            | _ => false
+          unless maybeCandidate do continue
+          let name := modData.constNames[j]!
+          let some ownerIdx := env.getModuleIdxFor? name
+            | do
+              firstErr? := some (modIdx, j, IO.userError s!"{name}: no compiled declaration owner")
+              break
+          let oIdx := ownerIdx.toNat
+          if oIdx != modIdx then
+            if let some ownerData := env.header.moduleData[oIdx]? then
+              if ownerData.constNames.contains name then continue
+          let some (.thmInfo theoremInfo) := env.find? name | continue
+          let type := theoremInfo.type.consumeMData
+          let head := type.getAppFn
+          let isRegistration := head.isConstOf `Regula.RegisteredDecision
+          let isContract := head.isConstOf `Regula.ExecutableContract
+          unless isRegistration || isContract do continue
+          let some ownerMod := env.header.modules[oIdx]?
+            | do
+              firstErr? := some (modIdx, j, IO.userError s!"{name}: invalid compiled owner index")
+              break
+          let owner := ownerMod.module
+          try
+            if isRegistration then
+              require (AcornModuleInventory.isDecisionRegistry owner &&
+                  workspaceModSet.contains owner)
+                s!"{name}: a registration outside an admitted Acorn decision registry ({owner})"
+              let some function := (type.getArgD 1 default).consumeMData.getAppFn.constName?
+                | throw (IO.userError s!"{name}: registers no named function")
+              let functionOwner ← ownerOf env function
+              let nonMaintMsg :=
+                s!"{name}: registry {owner} registers {function} " ++
+                  s!"from non-maintained owner {functionOwner}"
+              require (maintainedExecSet.contains functionOwner) nonMaintMsg
+              let dlOwner := decisionLibrary owner
+              let dlFn := decisionLibrary functionOwner
+              let libMsg :=
+                s!"{name}: registry {owner} ({dlOwner}) registers {function} " ++
+                  s!"from {functionOwner} ({dlFn})"
+              require (dlOwner == dlFn) libMsg
+              localReg := localReg.push (modIdx, j, function)
+            else if isContractOwner owner && workspaceModSet.contains owner &&
+                appliesKind env (type.getArgD 2 default) then
+              if let some function := wholeFunction env (type.getArgD 1 default) then
+                let functionOwner ← ownerOf env function
+                let nonMaintMsg :=
+                  s!"{name}: contract owner {owner} contracts {function} " ++
+                    s!"from non-maintained owner {functionOwner}"
+                require (maintainedExecSet.contains functionOwner) nonMaintMsg
+                let dlOwner := decisionLibrary owner
+                let dlFn := decisionLibrary functionOwner
+                let libMsg :=
+                  s!"{name}: contract owner {owner} ({dlOwner}) contracts {function} " ++
+                    s!"from {functionOwner} ({dlFn})"
+                require (dlOwner == dlFn) libMsg
+                localContracted := localContracted.push function
+          catch err =>
+            firstErr? := some (modIdx, j, err)
+            break
+        modIdx := modIdx + workers
+      return (localReg, localContracted, firstErr?)
+  let results := tasks.map Task.get
+  let mut bestErr? : Option (Nat × Nat × IO.Error) := none
+  let mut rawReg : Array (Nat × Nat × Name) := #[]
   let mut contracted : NameSet := {}
-  for (name, info) in env.constants do
-    let .thmInfo theoremInfo := info | continue
-    let type := theoremInfo.type.consumeMData
-    let head := type.getAppFn
-    let isRegistration := head.isConstOf `Regula.RegisteredDecision
-    let isContract := head.isConstOf `Regula.ExecutableContract
-    unless isRegistration || isContract do continue
-    let owner ← ownerOf env name
-    if isRegistration then
-      require (AcornModuleInventory.isDecisionRegistry owner && workspaceModules.contains owner)
-        s!"{name}: a registration outside an admitted Acorn decision registry ({owner})"
-      let some function := (type.getArgD 1 default).consumeMData.getAppFn.constName?
-        | throw (IO.userError s!"{name}: registers no named function")
-      let functionOwner ← ownerOf env function
-      require (maintainedExecuting.contains functionOwner)
-        s!"{name}: registry {owner} registers {function} from non-maintained owner {functionOwner}"
-      require (decisionLibrary owner == decisionLibrary functionOwner)
-        s!"{name}: registry {owner} ({decisionLibrary owner}) registers {function} from {functionOwner} ({decisionLibrary functionOwner})"
-      registered := registered.push function
-    else if isContractOwner owner && workspaceModules.contains owner &&
-        appliesKind env (type.getArgD 2 default) then
-      if let some function := wholeFunction env (type.getArgD 1 default) then
-        let functionOwner ← ownerOf env function
-        require (maintainedExecuting.contains functionOwner)
-          s!"{name}: contract owner {owner} contracts {function} from non-maintained owner {functionOwner}"
-        require (decisionLibrary owner == decisionLibrary functionOwner)
-          s!"{name}: contract owner {owner} ({decisionLibrary owner}) contracts {function} from {functionOwner} ({decisionLibrary functionOwner})"
-        contracted := contracted.insert function
+  for r in results do
+    match r with
+    | .error err => bestErr? := pickEarlierErr bestErr? (numMods, 0, err)
+    | .ok (locReg, locCont, locErr?) =>
+      if let some e := locErr? then
+        bestErr? := pickEarlierErr bestErr? e
+      rawReg := rawReg ++ locReg
+      for fn in locCont do
+        contracted := contracted.insert fn
+  if let some (_, _, err) := bestErr? then throw err
+  let sortedReg := rawReg.qsort fun a b => errKeyLt (a.1, a.2.1) (b.1, b.2.1)
+  let registered := sortedReg.map fun (_, _, fn) => fn
   require (!registered.isEmpty) "the decision registry registers no function"
   for function in registered do
     let some info := env.find? function
@@ -294,6 +462,10 @@ def registrations (env : Environment) (maintainedExecuting : Array Name)
       throw (IO.userError
         s!"{function}: registered with no contract that applies a decision kind to it")
   return registered.size
+
+def registrations (env : Environment) (maintainedExecuting : Array Name)
+    (workspaceModules : Array Name) : IO Nat :=
+  registrationsSet env (toNameSet maintainedExecuting) (toNameSet workspaceModules)
 
 def discoverLocalWorkspaceGroups (ctx : AcornArtifacts.GuardContext) :
     IO (List (Name × List Name)) := do
@@ -318,16 +490,28 @@ def discoverLocalWorkspaceGroups (ctx : AcornArtifacts.GuardContext) :
         unless declaredLocalDirs.contains wp.dirName do
           throw (IO.userError
             s!"ownership: local package packages/{wp.dirName} is absent from lake-manifest.json")
-  let mut groups : List (Name × List Name) := []
+  let mut localDeps :
+      Array (AcornArtifacts.LockedDep × AcornModuleInventory.WorkspacePackage) := #[]
   for dep in ctx.deps do
     if dep.isLocalWorkspace then
       let some wp := AcornModuleInventory.localWorkspacePackageByDir? dep.dirName
         | throw (IO.userError s!"ownership: unlisted local workspace package {dep.dirName}")
+      localDeps := localDeps.push (dep, wp)
+  let pkgTasks ← localDeps.mapM fun (dep, wp) =>
+    IO.asTask (prio := .dedicated) do
       let pkgMods ← AcornModuleInventory.localPackageModules wp true
-      for mod in pkgMods do
-        if AcornModuleInventory.isToolingModule mod || AcornModuleInventory.isArchiveModule mod then
-          throw (IO.userError s!"ownership: unsupported tooling or archive module {mod} in {dep.dirName}")
-      groups := (dep.name, pkgMods.toList) :: groups
+      return (dep, pkgMods)
+  let pkgResults := pkgTasks.map Task.get
+  let mut groups : List (Name × List Name) := []
+  for r in pkgResults do
+    let (dep, pkgMods) ← match r with
+      | .ok v => pure v
+      | .error e => throw e
+    for mod in pkgMods do
+      if AcornModuleInventory.isToolingModule mod || AcornModuleInventory.isArchiveModule mod then
+        let msg := s!"ownership: unsupported tooling or archive module {mod} in {dep.dirName}"
+        throw (IO.userError msg)
+    groups := (dep.name, pkgMods.toList) :: groups
   return groups.reverse
 
 def importClosure (env : Environment) (root : Name) : IO NameSet := do
@@ -345,6 +529,24 @@ def importClosure (env : Environment) (root : Name) : IO NameSet := do
     pending := pending ++ data.imports.map (·.module)
   return seen
 
+private def groupAnchorsByOwner (anchors : Array (Name × Name × Name)) :
+    NameMap (Array (Name × Name)) :=
+  anchors.foldl (init := {}) fun m (proofOwner, thmName, implName) =>
+    let prev := m.find? proofOwner |>.getD #[]
+    m.insert proofOwner (prev.push (thmName, implName))
+
+private def collectDedupDeps (admitted : AcornArtifacts.AdmittedClosure) (owners : Array Name)
+    (alreadySeen : NameSet := {}) : IO (Array Import × NameSet) := do
+  let mut seen := alreadySeen
+  let mut out : Array Import := #[]
+  for owner in owners do
+    let entryImports ← AcornArtifacts.readVerifiedImports admitted owner
+    for imp in entryImports do
+      unless seen.contains imp.module do
+        seen := seen.insert imp.module
+        out := out.push { imp with importAll := true, isMeta := true }
+  return (out, seen)
+
 unsafe def compiled (complete : Bool := false) (hostApps : Bool := false) : IO Unit := do
   let allModules ← sources
   IO.ofExcept (AcornModuleInventory.checkShardsCoveredPure `AcornTools.Ownership
@@ -357,7 +559,7 @@ unsafe def compiled (complete : Bool := false) (hostApps : Bool := false) : IO U
   let joinPrep : IO Unit := do
     if let some t := corpusPrepTask? then
       let _ := t.get
-  let (allEntries, allWorkspaceModules, activeTagged, ctx) ← try
+  let (allWorkspaceModules, activeTagged, ctx) ← try
     let (sysroot, _) ← AcornArtifacts.admitSysroot true
     initSearchPath sysroot
     let allTracked ← AcornModuleInventory.allTrackedModules
@@ -369,150 +571,249 @@ unsafe def compiled (complete : Bool := false) (hostApps : Bool := false) : IO U
     let allTagged : Array (Name × Option Name) :=
       (allTrackedTagged.filter fun (m, _) => !AcornModuleInventory.isArchiveModule m).toArray
     let allWorkspaceModules := allTagged.map Prod.fst
+    let allWorkspaceSet := toNameSet allWorkspaceModules
     for (proofOwner, _, _) in AcornOwnership.anchors do
-      require (allWorkspaceModules.contains proofOwner) s!"stale proof owner {proofOwner}"
-    let allEntries ← IO.ofExcept targetsTask.get
-    for (owner, _) in AcornOwnership.entryUses do
-      require (allEntries.any (·.2 == owner)) s!"stale entry contract {owner}"
+      require (allWorkspaceSet.contains proofOwner) s!"stale proof owner {proofOwner}"
     let activeTagged := if hostApps then allTagged
       else allTagged.filter fun (m, _) => !AcornModuleInventory.isDeferredHostAppModule m
-    pure (allEntries, allWorkspaceModules, activeTagged, ctx)
+    pure (allWorkspaceModules, activeTagged, ctx)
   catch error =>
     let _ := targetsTask.get
     joinPrep
     throw error
   let modules := activeTagged.map Prod.fst
+  let modulesSet := toNameSet modules
   let maintainedExecuting :=
     (activeTagged.filter fun (m, pkg?) => isExecutingMaintained pkg? m).map Prod.fst
-  let entries := if hostApps then allEntries
-    else allEntries.filter fun entry => !AcornModuleInventory.isDeferredHostAppModule entry.2
+  let maintainedExecSet := toNameSet maintainedExecuting
+  let expectedEntries := if hostApps then AcornOwnership.executables
+    else AcornOwnership.executables.filter fun entry =>
+      !AcornModuleInventory.isDeferredHostAppModule entry.2
+  let expectedEntrySet := expectedEntries.foldl (fun s e => s.insert e.2) ({} : NameSet)
   let activeAnchors := if hostApps then AcornOwnership.anchors
     else AcornOwnership.anchors.filter fun entry =>
       !AcornModuleInventory.isDeferredHostAppModule entry.1
-  let (admitted, dependencies) ← try
-    let admitted ← AcornArtifacts.admitBuildClosure ctx modules (fun _ => true) true
-    let mut dependencies : Array Import := #[]
-    for (_, owner) in entries do
-      let entryImports ← AcornArtifacts.readVerifiedImports admitted owner
-      dependencies := dependencies ++ entryImports.map fun imp =>
-        { imp with importAll := true, isMeta := true }
-    pure (admitted, dependencies)
-  catch error =>
+  let anchorsByOwner := groupAnchorsByOwner activeAnchors
+  let entryOwners := modules.filter (expectedEntrySet.contains ·)
+  let (execEntryOwners, toolEntryOwners) :=
+    entryOwners.partition (!AcornModuleInventory.isToolingModule ·)
+  let shared := modules.filter (!expectedEntrySet.contains ·)
+  let finishOnError (err : IO.Error) : IO Unit := do
     joinPrep
+    match targetsTask.get with
+    | .error targetErr => throw targetErr
+    | .ok allEntries =>
+      for (owner, _) in AcornOwnership.entryUses do
+        require (allEntries.any (·.2 == owner)) s!"stale entry contract {owner}"
+      throw err
+  let (admitted, execDeps, toolDeps) ← try
+    let admitted ← AcornArtifacts.admitBuildClosure ctx modules (fun _ => true) true
+    let (execDeps, seenExec) ← collectDedupDeps admitted execEntryOwners
+    let (toolDeps, _) ← collectDedupDeps admitted toolEntryOwners seenExec
+    pure (admitted, execDeps, toolDeps)
+  catch error =>
+    finishOnError error
     throw error
   let arts := admitted.importArtifactsMap
   let origSearchPath ← searchPathRef.get
   let countTheorems := complete || hostApps
   let requireObj := if countTheorems then AcornModuleInventory.nativeModule else fun _ => false
   let verifiedCache ← IO.mkRef ({} : NameSet)
+  let commonImports := shared.map fun owner =>
+    { module := owner, importAll := true, isMeta := true : Import }
   withImporting do
-    let (base, common) ← try
-      let (_, base) ← try
+    let (common, entryStates, verifiedSnap) ← try
+      let (commonState, entryStates) ← try
         searchPathRef.set []
-        (importModulesCore dependencies (arts := arts)).run
-      finally
-        searchPathRef.set origSearchPath
-      let shared := modules.filter fun owner => !entries.any (·.2 == owner)
-      let commonImports := shared.map fun owner =>
-        { module := owner, importAll := true, isMeta := true : Import }
-      let (_, commonState) ← try
-        searchPathRef.set []
-        (importModulesCore commonImports (arts := arts)).run base
+        let (_, execBase) ← (importModulesCore execDeps (arts := arts)).run
+        let (_, toolBase) ← (importModulesCore toolDeps (arts := arts)).run execBase
+        let (_, commonState) ← (importModulesCore commonImports (arts := arts)).run toolBase
+        let mut entryStates : Array (Nat × Name × ImportState) :=
+          Array.mkEmpty entryOwners.size
+        for idx in [:modules.size] do
+          let owner := modules[idx]!
+          if expectedEntrySet.contains owner then
+            let base := if AcornModuleInventory.isToolingModule owner then toolBase else execBase
+            let imps := #[{ module := owner, importAll := true, isMeta := true : Import }]
+            let (_, st) ← (importModulesCore imps (arts := arts)).run base
+            entryStates := entryStates.push (idx, owner, st)
+        pure (commonState, entryStates)
       finally
         searchPathRef.set origSearchPath
       if countTheorems then enableInitializersExecution
       let common ← finalizeImport commonState commonImports {} (leakEnv := true)
         (loadExts := countTheorems)
       AcornArtifacts.verifyLoadedEnvAll admitted shared common true requireObj (some verifiedCache)
-      pure (base, common)
+      let verifiedSnap ← verifiedCache.get
+      pure (common, entryStates, verifiedSnap)
     catch error =>
-      joinPrep
+      finishOnError error
       throw error
     let regTask ← IO.asTask (prio := .dedicated)
-      (registrations common maintainedExecuting modules)
+      (registrationsSet common maintainedExecSet modulesSet)
     let envSpecTask ← IO.asTask (prio := .dedicated)
-      (auditEnvelopeSpecs common maintainedExecuting)
+      (auditEnvelopeSpecsSet common maintainedExecSet)
     let corpusDocTask? ← match corpusPrepTask? with
       | some prepTask =>
         some <$> IO.asTask (prio := .dedicated) do
           let prepared ← IO.ofExcept prepTask.get
           AcornCorpus.verifyPrepared prepared allWorkspaceModules (some common) ".."
       | none => pure none
-    let joinBackground : IO Unit := do
-      let _ := regTask.get
-      let _ := envSpecTask.get
-      if let some t := corpusDocTask? then
-        let _ := t.get
     let projects := modules.filter (!AcornModuleInventory.isToolingModule ·)
+    let projectsSet := toNameSet projects
     let included := projects.filter fun owner => (common.getModuleIdx? owner).isSome
-    let (counts, counted) ← try
-      let mut entryCounts : AcornTheoremCount.Counts := {}
-      let mut counted := included
-      for owner in modules do
-        let isEntry := entries.any (·.2 == owner)
-        let inspect (env : Environment) : IO Unit := do
-          require ((env.getModuleIdx? owner).isSome) s!"{owner}: module absent from compiled environment"
-          let ownsMain ← match env.find? `main with
-            | some _ => do pure ((← ownerOf env `main) == owner)
-            | none => pure false
-          require (ownsMain == (isEntry || owner == `Bootstrap))
-            s!"{owner}: compiled main and executable inventory disagree"
-          if isEntry then
+    let includedSet := toNameSet included
+    let countCommonTask? ← if countTheorems then
+      some <$> IO.asTask (prio := .dedicated)
+        (AcornTheoremCount.countEnvironment common included)
+    else
+      pure none
+    let commonMainOwner? : Option Name ← match common.find? `main with
+      | some _ => some <$> ownerOf common `main
+      | none => pure none
+    let sharedIndexed : Array (Nat × Name) := Id.run do
+      let mut arr : Array (Nat × Name) := Array.mkEmpty shared.size
+      for idx in [:modules.size] do
+        let owner := modules[idx]!
+        unless expectedEntrySet.contains owner do
+          arr := arr.push (idx, owner)
+      return arr
+    let sharedWorkers := min 4 (max 1 sharedIndexed.size)
+    let mut sharedTasks : Array (Task (Except IO.Error (Option (Nat × IO.Error)))) := #[]
+    for w in [:sharedWorkers] do
+      sharedTasks := sharedTasks.push <| ← IO.asTask do
+        let mut pos := w
+        while pos < sharedIndexed.size do
+          let (modIdx, owner) := sharedIndexed[pos]!
+          try
+            require ((common.getModuleIdx? owner).isSome)
+              s!"{owner}: module absent from compiled environment"
+            let ownsMain := commonMainOwner? == some owner
+            require (ownsMain == (owner == `Bootstrap))
+              s!"{owner}: compiled main and executable inventory disagree"
+            for (theoremName, implementation) in anchorsByOwner.find? owner |>.getD #[] do
+              anchorSet common maintainedExecSet owner theoremName implementation
+          catch err =>
+            return some (modIdx, err)
+          pos := pos + sharedWorkers
+        return none
+    let entryWorkers := min 6 (max 1 entryStates.size)
+    let mut entryTasks : Array (Task (Except IO.Error
+        (AcornTheoremCount.Counts × Array (Nat × Name) × Option (Nat × IO.Error)))) := #[]
+    for w in [:entryWorkers] do
+      entryTasks := entryTasks.push <| ← IO.asTask do
+        let mut locCounts : AcornTheoremCount.Counts := {}
+        let mut locCounted : Array (Nat × Name) := #[]
+        let mut pos := w
+        while pos < entryStates.size do
+          let (modIdx, owner, st) := entryStates[pos]!
+          try
+            let imps := #[{ module := owner, importAll := true, isMeta := true : Import }]
+            let env ← finalizeImport st imps {} (leakEnv := false) (loadExts := false)
+            let localCache ← IO.mkRef verifiedSnap
+            AcornArtifacts.verifyLoadedEnv admitted owner env true requireObj (some localCache)
+            require ((env.getModuleIdx? owner).isSome)
+              s!"{owner}: module absent from compiled environment"
+            let ownsMain ← match env.find? `main with
+              | some _ => do pure ((← ownerOf env `main) == owner)
+              | none => pure false
+            require ownsMain
+              s!"{owner}: compiled main and executable inventory disagree"
             let entryMaintained :=
-              if AcornModuleInventory.isToolingModule owner then modules else maintainedExecuting
-            entryContract env entryMaintained owner (← importClosure env owner)
+              if AcornModuleInventory.isToolingModule owner then modulesSet else maintainedExecSet
+            entryContractSet env entryMaintained owner (← importClosure env owner)
             auditEntryEnvelopeSpecs env owner
-          for (proofOwner, theoremName, implementation) in activeAnchors do
-            if proofOwner == owner then
-              anchor env maintainedExecuting proofOwner theoremName implementation
-        if isEntry then
-          let imports := #[{ module := owner, importAll := true, isMeta := true : Import }]
-          let (_, state) ← try
-            searchPathRef.set []
-            (importModulesCore imports (arts := arts)).run base
-          finally
-            searchPathRef.set origSearchPath
-          let env ← finalizeImport state imports {} (leakEnv := false) (loadExts := false)
-          AcornArtifacts.verifyLoadedEnv admitted owner env true requireObj (some verifiedCache)
-          inspect env
-          if countTheorems && projects.contains owner && !counted.contains owner then
-            let extra ← AcornTheoremCount.countEnvironment env #[owner]
-            entryCounts := entryCounts.add extra
-            counted := counted.push owner
-        else
-          inspect common
-      let counts ← if countTheorems then do
-          let commonCounts ← AcornTheoremCount.countEnvironment common included
-          pure (commonCounts.add entryCounts)
-        else
-          pure entryCounts
-      pure (counts, counted)
-    catch error =>
-      joinBackground
-      throw error
-    let registered ← try
-      IO.ofExcept regTask.get
-    catch error =>
-      let _ := envSpecTask.get
+            for (theoremName, implementation) in anchorsByOwner.find? owner |>.getD #[] do
+              anchorSet env maintainedExecSet owner theoremName implementation
+            if countTheorems && projectsSet.contains owner && !includedSet.contains owner then
+              let extra ← AcornTheoremCount.countEnvironment env #[owner]
+              locCounts := locCounts.add extra
+              locCounted := locCounted.push (modIdx, owner)
+          catch err =>
+            return (locCounts, locCounted, some (modIdx, err))
+          pos := pos + entryWorkers
+        return (locCounts, locCounted, none)
+    let sharedResults := sharedTasks.map Task.get
+    let entryResults := entryTasks.map Task.get
+    let countCommonRes? := countCommonTask?.map Task.get
+    let regRes := regTask.get
+    let envSpecRes := envSpecTask.get
+    let targetsRes := targetsTask.get
+    let joinCorpus : IO Unit := do
       if let some t := corpusDocTask? then
         let _ := t.get
-      throw error
-    let boundEnvelopes ← try
-      IO.ofExcept envSpecTask.get
-    catch error =>
-      if let some t := corpusDocTask? then
-        let _ := t.get
-      throw error
+    let allEntries ← match targetsRes with
+      | .ok v => pure v
+      | .error err =>
+        joinCorpus
+        throw err
+    try
+      for (owner, _) in AcornOwnership.entryUses do
+        require (allEntries.any (·.2 == owner)) s!"stale entry contract {owner}"
+    catch err =>
+      joinCorpus
+      throw err
+    let entries := if hostApps then allEntries
+      else allEntries.filter fun entry => !AcornModuleInventory.isDeferredHostAppModule entry.2
+    let actualEntrySet := entries.foldl (fun s e => s.insert e.2) ({} : NameSet)
+    try
+      require (entries.all (fun e => expectedEntrySet.contains e.2) &&
+          entryOwners.all (fun m => actualEntrySet.contains m))
+        "executable inventory changed during audit"
+    catch err =>
+      joinCorpus
+      throw err
+    let mut bestInspectErr? : Option (Nat × IO.Error) := none
+    let recordInspectErr (best? : Option (Nat × IO.Error)) (cand : Nat × IO.Error) :
+        Option (Nat × IO.Error) :=
+      match best? with
+      | none => some cand
+      | some (bi, _) => if cand.1 < bi then some cand else best?
+    for r in sharedResults do
+      match r with
+      | .error err => bestInspectErr? := recordInspectErr bestInspectErr? (modules.size, err)
+      | .ok (some e) => bestInspectErr? := recordInspectErr bestInspectErr? e
+      | .ok none => pure ()
+    let mut entryCounts : AcornTheoremCount.Counts := {}
+    let mut extraCounted : Array (Nat × Name) := #[]
+    for r in entryResults do
+      match r with
+      | .error err => bestInspectErr? := recordInspectErr bestInspectErr? (modules.size, err)
+      | .ok (locCounts, locCounted, locErr?) =>
+        if let some e := locErr? then
+          bestInspectErr? := recordInspectErr bestInspectErr? e
+        entryCounts := entryCounts.add locCounts
+        extraCounted := extraCounted ++ locCounted
+    if let some (_, err) := bestInspectErr? then
+      joinCorpus
+      throw err
+    let counts ← match countCommonRes? with
+      | some (.ok commonCounts) => pure (commonCounts.add entryCounts)
+      | some (.error err) =>
+        joinCorpus
+        throw err
+      | none => pure entryCounts
+    let counted := included ++ (extraCounted.qsort fun a b => a.1 < b.1).map Prod.snd
+    let registered ← match regRes with
+      | .ok v => pure v
+      | .error err =>
+        joinCorpus
+        throw err
+    let boundEnvelopes ← match envSpecRes with
+      | .ok v => pure v
+      | .error err =>
+        joinCorpus
+        throw err
     IO.println (s!"ownership: {modules.size} maintained modules, {entries.size} native entries, " ++
       s!"{activeAnchors.size} required execution/proof links, " ++
       s!"{registered} registered decisions, {boundEnvelopes} layout-bound envelope specs")
     if countTheorems then
       try
-        require (projects.all counted.contains && counted.size == projects.size)
+        let countedSet := toNameSet counted
+        require (projects.all countedSet.contains && counted.size == projects.size)
           "incomplete or duplicate theorem-owner admission"
       catch error =>
-        if let some t := corpusDocTask? then
-          let _ := t.get
+        joinCorpus
         throw error
       counts.report
     if let some docTask := corpusDocTask? then

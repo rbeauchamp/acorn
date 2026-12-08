@@ -22,13 +22,16 @@ theorem vector_get {α : Type} {capacity : Nat} (values : Vector α capacity) (i
 
 theorem finite_equal (left right : Binary32) (hl : left.Finite) (hr : right.Finite) :
     left.numericallyEqual right = decide (left.key = right.key) := by
-  simp [Binary32.numericallyEqual_eq_key, Binary32.finite_not_nan left hl,
+  rw [Binary32.numericallyEqual_eq_key, Binary32.finite_not_nan left hl,
     Binary32.finite_not_nan right hr]
+  rfl
 
 theorem finite_lessOrEqual (left right : Binary32) (hl : left.Finite) (hr : right.Finite) :
     left.lessOrEqual right = decide (numerical32 left ≤ numerical32 right) := by
-  simp [Binary32.lessOrEqual_eq_key, Binary32.finite_not_nan left hl,
-    Binary32.finite_not_nan right hr, numerical32_order left right hl hr]
+  rw [Binary32.lessOrEqual_eq_key, Binary32.finite_not_nan left hl,
+    Binary32.finite_not_nan right hr]
+  change decide (left.key ≤ right.key) = decide (numerical32 left ≤ numerical32 right)
+  exact decide_eq_decide.mpr (numerical32_order left right hl hr).symm
 
 theorem zero_key (word : Binary32) (zero : word.isZero = true) : word.key = 0 := by
   rw [Binary32.isZero_eq_key] at zero
@@ -40,14 +43,16 @@ theorem zero_pruned (word threshold : Binary32) (zero : word.isZero = true)
   have hn : word.isNaN = false := by
     have hz := zero_key word zero
     have hm : word.magnitude = 0 := by
-      simp only [Binary32.key_eq_negative] at hz
-      split at hz <;> omega
-    simp [Binary32.isNaN_eq_magnitude, hm]
-  simp [Binary32.lessOrEqual_eq_key, hn, ordered, zero_key word zero, nonnegative]
+      rw [Binary32.key_eq_negative] at hz
+      cases hneg : word.negative <;> rw [hneg] at hz <;> omega
+    rw [Binary32.isNaN_eq_magnitude, hm]
+    rfl
+  rw [Binary32.lessOrEqual_eq_key, hn, ordered, zero_key word zero]
+  exact decide_eq_true nonnegative
 
 theorem active_cardinality (features : ActiveSet dimension) :
-    features.indices.length ≤ dimension.capacity := by
-  simpa using features.nodup.length_le_card
+    features.indices.length ≤ dimension.capacity :=
+  Fintype.card_fin dimension.capacity ▸ features.nodup.length_le_card
 
 theorem active_cardinality_attained (dimension : Dimension) :
     ∃ features : ActiveSet dimension, features.indices.length = dimension.capacity :=
@@ -55,8 +60,9 @@ theorem active_cardinality_attained (dimension : Dimension) :
 
 theorem eligible_cardinality (state : NumericState config dimension)
     (unique : state.transient.eligible.toList.Nodup) :
-    state.eligibleCount ≤ dimension.capacity := by
-  simpa [NumericState.eligibleCount] using unique.length_le_card
+    state.eligibleCount ≤ dimension.capacity :=
+  Array.length_toList.symm.trans_le
+    (Fintype.card_fin dimension.capacity ▸ unique.length_le_card)
 
 theorem knowledge_legal (state : NumericState config dimension) (idx : FeatIdx dimension) :
     config.rule.domain.range.Contains (state.weights.get idx).value ∧
@@ -68,8 +74,9 @@ theorem prediction_bound (state : NumericState config dimension) (features : Act
       |numerical32 (state.predict features)| ≤ predictionRadius features.indices.length := by
   have bound := legal_weight_sum_bound config.rule
     (features.indices.map fun idx => state.weights.get idx)
-  simpa [NumericState.predict_def, NumericState.linearPrediction_eq_sumFrom,
-    List.map_map, Function.comp_def] using bound
+  rw [NumericState.predict_def, NumericState.linearPrediction_eq_sumFrom]
+  rw [List.map_map, List.length_map] at bound
+  exact bound
 
 theorem clear_transient (state : NumericState config dimension) :
     state.clearTransient.transient = TransientState.zero dimension := by
@@ -101,7 +108,8 @@ theorem terminal_transient (state : NumericState config dimension) (target : Bin
 
 theorem swap_remove_size {α : Type} (items : Array α) (pos : Nat) (valid : pos < items.size) :
     (swapRemove items pos valid).size = items.size - 1 := by
-  simp [swapRemove]
+  unfold swapRemove
+  rw [Array.size_pop, Array.size_set]
 
 theorem array_nodup_iff {α : Type} (items : Array α) :
     items.toList.Nodup ↔
@@ -109,30 +117,37 @@ theorem array_nodup_iff {α : Type} (items : Array α) :
         items[i] = items[j] → i = j := by
   constructor
   · intro unique i j hi hj equality
-    have equation : items.toList[i] = items.toList[j] := by
-      simpa only [Array.getElem_toList] using equality
+    have equation : items.toList[i]'(Array.length_toList ▸ hi) =
+        items.toList[j]'(Array.length_toList ▸ hj) := by
+      rw [Array.getElem_toList, Array.getElem_toList]
+      exact equality
     exact unique.getElem_inj_iff.mp equation
   · intro injective
     apply List.nodup_iff_injective_getElem.mpr
     intro i j equality
     apply Fin.ext
-    exact injective i.val j.val (by simp) (by simp)
-      (by simpa using equality)
+    have hi : i.val < items.size := Array.length_toList ▸ i.isLt
+    have hj : j.val < items.size := Array.length_toList ▸ j.isLt
+    dsimp only at equality
+    rw [Array.getElem_toList, Array.getElem_toList] at equality
+    exact injective i.val j.val hi hj equality
 
 theorem swap_remove_get {α : Type} (items : Array α) (pos : Nat) (valid : pos < items.size)
     (idx : Nat) (inside : idx < (swapRemove items pos valid).size) :
     (swapRemove items pos valid)[idx] =
       if pos = idx then items[items.size - 1] else items[idx]'(by
         rw [swap_remove_size] at inside; omega) := by
-  simp [swapRemove, Array.getElem_set]
+  simp only [swapRemove, Array.getElem_pop, Array.getElem_set]
 
 theorem swap_remove_subset {α : Type} (items : Array α) (pos : Nat) (valid : pos < items.size)
     (value : α) (member : value ∈ swapRemove items pos valid) : value ∈ items := by
   obtain ⟨idx, inside, equality⟩ := Array.mem_iff_getElem.mp member
   rw [swap_remove_get] at equality
-  split at equality
-  · exact equality ▸ Array.getElem_mem _
-  · exact equality ▸ Array.getElem_mem _
+  by_cases h : pos = idx
+  · rw [ite_eq_left h] at equality
+    exact equality ▸ Array.getElem_mem _
+  · rw [ite_eq_right h] at equality
+    exact equality ▸ Array.getElem_mem _
 
 theorem swap_remove_preserves_other {α : Type} (items : Array α) (pos : Nat)
     (valid : pos < items.size) (value : α) (different : value ≠ items[pos])
@@ -144,8 +159,9 @@ theorem swap_remove_preserves_other {α : Type} (items : Array α) (pos : Nat)
       rw [swap_remove_size]; omega
     apply Array.mem_iff_getElem.mpr
     refine ⟨pos, remains, ?_⟩
-    rw [swap_remove_get]
-    simpa only [ite_true, ← last] using equality
+    rw [swap_remove_get, ite_eq_left rfl]
+    subst last
+    exact equality
   · have remains : idx < (swapRemove items pos valid).size := by
       rw [swap_remove_size]; omega
     apply Array.mem_iff_getElem.mpr
@@ -157,16 +173,21 @@ theorem swap_remove_nodup {α : Type} (items : Array α) (pos : Nat) (valid : po
     (unique : items.toList.Nodup) : (swapRemove items pos valid).toList.Nodup := by
   apply (array_nodup_iff _).mpr
   intro i j hi hj equality
-  have ib : i < items.size - 1 := by simpa [swap_remove_size] using hi
-  have jb : j < items.size - 1 := by simpa [swap_remove_size] using hj
+  have ib : i < items.size - 1 := swap_remove_size items pos valid ▸ hi
+  have jb : j < items.size - 1 := swap_remove_size items pos valid ▸ hj
   rw [swap_remove_get, swap_remove_get] at equality
-  split_ifs at equality with ip jp jp
-  · omega
-  · have same := (array_nodup_iff items).mp unique _ _ _ _ equality
-    omega
-  · have same := (array_nodup_iff items).mp unique _ _ _ _ equality
-    omega
-  · exact (array_nodup_iff items).mp unique _ _ _ _ equality
+  by_cases ip : pos = i
+  · by_cases jp : pos = j
+    · omega
+    · rw [ite_eq_left ip, ite_eq_right jp] at equality
+      have same := (array_nodup_iff items).mp unique _ _ _ _ equality
+      omega
+  · by_cases jp : pos = j
+    · rw [ite_eq_right ip, ite_eq_left jp] at equality
+      have same := (array_nodup_iff items).mp unique _ _ _ _ equality
+      omega
+    · rw [ite_eq_right ip, ite_eq_right jp] at equality
+      exact (array_nodup_iff items).mp unique _ _ _ _ equality
 
 def registers (state : NumericState config dimension) (idx : FeatIdx dimension) :
     Vector Binary32 9 :=
@@ -193,6 +214,17 @@ def Ready (state : NumericState config dimension) : Prop :=
   state.transient.eligible.toList.Nodup ∧
     ∀ idx ∈ state.transient.eligible, (state.transient.z.get idx).value.isZero = false
 
+private theorem vec_get_set_eq {α : Type} {n : Nat} (v : Vector α n) (i : Fin n) (a : α) :
+    (v.set i.val a i.isLt).get i = a := by
+  rw [vector_get, Vector.getElem_set_self]
+
+private theorem vec_get_set_ne {α : Type} {n : Nat} (v : Vector α n) {i j : Fin n}
+    (h : i ≠ j) (a : α) : (v.set i.val a i.isLt).get j = v.get j := by
+  rw [vector_get, vector_get, Vector.getElem_set, ite_eq_right (fun he => h (Fin.ext he))]
+
+private theorem zero_reference_legal : ReferenceLegal Binary32.zero :=
+  ⟨by decide, le_refl 0, Nat.cast_nonneg 5⟩
+
 theorem clear_core (state : NumericState config dimension) : CoreInv state.clearTransient := by
   constructor
   · intro idx _
@@ -200,12 +232,13 @@ theorem clear_core (state : NumericState config dimension) : CoreInv state.clear
       vector_get, Vector.getElem_replicate]
     rfl
   · intro idx
-    simp only [ReferenceLegal, NumericState.clearTransient_def, TransientState.zero_def,
-      vector_get, Vector.getElem_replicate]
-    exact ⟨by decide, le_refl 0, by change (0:ℚ) ≤ 5; norm_num⟩
+    rw [NumericState.clearTransient_def, TransientState.zero_def, vector_get,
+      Vector.getElem_replicate]
+    exact zero_reference_legal
 
 theorem clear_ready (state : NumericState config dimension) : Ready state.clearTransient := by
-  simp [Ready, NumericState.clearTransient_def, TransientState.zero_def]
+  rw [NumericState.clearTransient_def, TransientState.zero_def]
+  exact ⟨List.nodup_nil, fun _ h => nomatch h⟩
 
 theorem initial_core : CoreInv (NumericState.initial config dimension) := by
   have h := clear_core (NumericState.initial config dimension)
@@ -219,34 +252,19 @@ theorem initial_ready : Ready (NumericState.initial config dimension) := by
 
 theorem clear_feature_self (state : NumericState config dimension) (idx : FeatIdx dimension) :
     registers (state.clearFeatureRegisters idx) idx = Vector.replicate 9 Binary32.zero := by
-  simp only [registers, NumericState.clearFeatureRegisters,
-      NumericState.writeZ,
-      NumericState.writeZDelta,
-      NumericState.writeZBar,
-      NumericState.writeLastAlpha,
-      NumericState.writeDeltaWeight,
-      NumericState.writeH,
-      NumericState.writeHOld,
-      NumericState.writeHTemp,
-      NumericState.writeP,
-      vector_get, Vector.getElem_set_self]
+  simp only [registers, NumericState.clearFeatureRegisters, NumericState.writeZ,
+    NumericState.writeZDelta, NumericState.writeZBar, NumericState.writeLastAlpha,
+    NumericState.writeDeltaWeight, NumericState.writeH, NumericState.writeHOld,
+    NumericState.writeHTemp, NumericState.writeP, vec_get_set_eq]
   rfl
 
 theorem clear_feature_other (state : NumericState config dimension) (idx other : FeatIdx dimension)
     (different : idx ≠ other) :
     registers (state.clearFeatureRegisters idx) other = registers state other := by
-  have distinct : idx.val ≠ other.val := fun same => different (Fin.ext same)
-  simp only [registers, NumericState.clearFeatureRegisters,
-      NumericState.writeZ,
-      NumericState.writeZDelta,
-      NumericState.writeZBar,
-      NumericState.writeLastAlpha,
-      NumericState.writeDeltaWeight,
-      NumericState.writeH,
-      NumericState.writeHOld,
-      NumericState.writeHTemp,
-      NumericState.writeP,
-      vector_get, Vector.getElem_set, distinct, ite_false]
+  simp only [registers, NumericState.clearFeatureRegisters, NumericState.writeZ,
+    NumericState.writeZDelta, NumericState.writeZBar, NumericState.writeLastAlpha,
+    NumericState.writeDeltaWeight, NumericState.writeH, NumericState.writeHOld,
+    NumericState.writeHTemp, NumericState.writeP, vec_get_set_ne _ different]
 
 theorem first_element_frame (state : NumericState config dimension) (idx other : FeatIdx dimension)
     (different : idx ≠ other) (delta vDelta decay : Binary32) :
@@ -254,9 +272,7 @@ theorem first_element_frame (state : NumericState config dimension) (idx other :
     next.weights.get other = state.weights.get other ∧
       (next.beta.get other).value = (state.beta.get other).value ∧
       registers next other = registers state other := by
-  have distinct : idx.val ≠ other.val := fun same => different (Fin.ext same)
-  simp only [NumericState.firstLoopElement, registers, vector_get,
-    Vector.getElem_set, distinct, ite_false, and_self]
+  simp only [NumericState.firstLoopElement, registers, vec_get_set_ne _ different, and_self]
 
 theorem first_element_reference (state : NumericState config dimension) (idx : FeatIdx dimension)
     (delta vDelta decay : Binary32) :
@@ -273,7 +289,7 @@ theorem first_element_prune (state : NumericState config dimension) (idx : FeatI
     let result := state.firstLoopElement idx delta vDelta decay
     result.2 = (result.1.transient.z.get idx).value.lessOrEqual
       ((result.1.transient.lastAlpha.get idx).value.mul config.epsilon) := by
-  simp only [NumericState.firstLoopElement, vector_get, Vector.getElem_set_self]
+  simp only [NumericState.firstLoopElement, vec_get_set_eq]
 
 theorem first_element_reanchor (state : NumericState config dimension) (idx : FeatIdx dimension)
     (delta vDelta decay : Binary32)
@@ -293,23 +309,25 @@ theorem first_element_reanchor (state : NumericState config dimension) (idx : Fe
     (next.transient.zBar.get idx).value = Binary32.zero.mul decay ∧
     (next.beta.get idx).value = state.rails.initial.value ∧
     next.alpha.get idx = state.rails.initial.alpha := by
-  simp only [vector_get] at clipped
-  simp [NumericState.firstLoopElement, vector_get, clipped, LogStepSize.alphaAfter]
+  simp only [NumericState.firstLoopElement, clipped, Bool.not_false, ↓reduceIte,
+    vec_get_set_eq, LogStepSize.alphaAfter, and_self]
 
 theorem weight_project_nonfinite_clipped (rule : ValueRule) (raw : Binary32)
     (nonfinite : ¬raw.Finite) :
     (Weight.project rule raw).value.numericallyEqual raw = false := by
   rw [Binary32.numericallyEqual_eq_key]
   by_cases hnan : raw.isNaN = true
-  · simp [hnan]
+  · rw [hnan, Bool.not_true, Bool.and_false, Bool.false_and]
   · have hproj : (Weight.project rule raw).value.Finite := (weight_legal _).1
     have hneq : (Weight.project rule raw).value.key ≠ raw.key := by
       intro hkey
       have hmag : (Weight.project rule raw).value.magnitude = raw.magnitude := by
-        simp only [Binary32.key_eq_negative] at hkey
-        split at hkey <;> split at hkey <;> omega
+        rw [Binary32.key_eq_negative, Binary32.key_eq_negative] at hkey
+        cases hn1 : (Weight.project rule raw).value.negative <;> cases hn2 : raw.negative <;>
+          rw [hn1, hn2] at hkey <;> omega
       exact nonfinite (by unfold Binary32.Finite at hproj ⊢; omega)
-    simp [hneq]
+    rw [Binary32.finite_not_nan _ hproj, Bool.eq_false_iff.mpr hnan, decide_eq_false hneq]
+    rfl
 
 theorem second_element_overshoot (state : NumericState config dimension) (idx : FeatIdx dimension)
     (denominator total vDelta : Binary32) :
@@ -322,15 +340,15 @@ theorem second_element_overshoot (state : NumericState config dimension) (idx : 
     (next.beta.get idx).value =
       (LogStepSize.project state.rails
         ((state.beta.get idx).value.add state.rails.decay)).value := by
-  simp [NumericState.secondLoopElement, NumericState.secondLoopElementAt,
-    NumericState.writeBetaValue, vector_get]
+  simp only [NumericState.secondLoopElement, NumericState.secondLoopElementAt,
+    NumericState.writeBetaValue, ↓reduceIte, vec_get_set_eq, and_self]
 
 theorem second_element_overshoot_p (state : NumericState config dimension) (idx : FeatIdx dimension)
     (denominator total vDelta : Binary32) :
     let next := (NumericState.secondLoopElement config true denominator total state vDelta idx).1
     (next.transient.p.get idx).value = (state.transient.p.get idx).value := by
-  simp [NumericState.secondLoopElement, NumericState.secondLoopElementAt,
-    NumericState.writeBetaValue, vector_get]
+  simp only [NumericState.secondLoopElement, NumericState.secondLoopElementAt,
+    NumericState.writeBetaValue, ↓reduceIte]
 
 theorem second_element_frame (state : NumericState config dimension)
     (idx other : FeatIdx dimension) (different : idx ≠ other)
@@ -340,11 +358,10 @@ theorem second_element_frame (state : NumericState config dimension)
     next.weights.get other = state.weights.get other ∧
       (next.beta.get other).value = (state.beta.get other).value ∧
       registers next other = registers state other := by
-  have distinct : idx.val ≠ other.val := fun same => different (Fin.ext same)
   cases overshoot <;>
     simp only [NumericState.secondLoopElement, NumericState.secondLoopElementAt,
-      NumericState.writeBetaValue, registers,
-      vector_get, Vector.getElem_set, distinct, ite_false, ite_true, Bool.false_eq_true, and_self]
+      NumericState.writeBetaValue, registers, vec_get_set_ne _ different,
+      Bool.false_eq_true, ↓reduceIte, and_self]
 
 theorem second_element_eligible (state : NumericState config dimension) (idx : FeatIdx dimension)
     (overshoot : Bool) (denominator total vDelta : Binary32) :
@@ -356,9 +373,8 @@ theorem second_element_eligible (state : NumericState config dimension) (idx : F
 
 theorem registers_zero_trace (state : NumericState config dimension) (idx : FeatIdx dimension)
     (zero : registers state idx = Vector.replicate 9 Binary32.zero) :
-    (state.transient.z.get idx).value = .zero := by
-  have equation := congrArg (fun (words : Vector Binary32 9) => words[0]) zero
-  simpa [registers] using equation
+    (state.transient.z.get idx).value = .zero :=
+  congrArg (fun (words : Vector Binary32 9) => words[0]) zero
 
 theorem registers_trace_eq (left right : NumericState config dimension) (idx : FeatIdx dimension)
     (same : registers left idx = registers right idx) :
@@ -380,7 +396,7 @@ theorem clear_feature_references (state : NumericState config dimension) (idx : 
     have zero : ((state.clearFeatureRegisters idx).transient.lastAlpha.get idx).value = .zero :=
       equation
     rw [zero]
-    exact ⟨by decide, le_refl 0, by change (0:ℚ) ≤ 5; norm_num⟩
+    exact zero_reference_legal
   · rw [registers_reference_eq _ _ other (clear_feature_other state idx other same)]
     exact legal other
 
@@ -406,40 +422,79 @@ theorem prune_supported (state : NumericState config dimension)
     intro member
     exact absent (swap_remove_preserves_other work pos valid other (Ne.symm same) member)
 
+private theorem learnFirstLoopGo_induct (delta vDelta decay : Binary32)
+    (P : NumericState config dimension → Array (FeatIdx dimension) → Nat → Prop)
+    (hPrune : ∀ state work pos (valid : pos < work.size) next,
+      state.firstLoopElement work[pos] delta vDelta decay = (next, true) →
+      P (next.clearFeatureRegisters work[pos]) (swapRemove work pos valid) pos →
+      P state work pos)
+    (hKeep : ∀ state work pos (valid : pos < work.size) next,
+      state.firstLoopElement work[pos] delta vDelta decay = (next, false) →
+      P next work (pos + 1) →
+      P state work pos)
+    (hDone : ∀ state work pos, ¬ pos < work.size → P state work pos)
+    (state : NumericState config dimension) (work : Array (FeatIdx dimension)) (pos : Nat) :
+    P state work pos := by
+  suffices h : ∀ n state work pos, work.size - pos = n → P state work pos from
+    h _ state work pos rfl
+  intro n
+  induction n using Nat.strongRecOn with
+  | ind n ih =>
+    intro state work pos hn
+    by_cases valid : pos < work.size
+    · cases heq : state.firstLoopElement work[pos] delta vDelta decay with
+      | mk next prune =>
+        cases prune with
+        | true =>
+          exact hPrune state work pos valid next heq
+            (ih ((swapRemove work pos valid).size - pos) (by rw [swap_remove_size]; omega)
+              _ _ _ rfl)
+        | false =>
+          exact hKeep state work pos valid next heq
+            (ih (work.size - (pos + 1)) (by omega) _ _ _ rfl)
+    · exact hDone state work pos valid
+
 theorem first_loop_go_core (state : NumericState config dimension)
     (work : Array (FeatIdx dimension)) (pos : Nat) (delta vDelta decay : Binary32)
     (support : Supported state work) (references : ReferencesLegal state) :
     CoreInv (NumericState.learnFirstLoopGo config delta vDelta decay state work pos) := by
-  induction state, work, pos using
-      NumericState.learnFirstLoopGoCosted.induct config delta vDelta decay with
-  | case1 state work pos valid idx next equation ih =>
-    dsimp only [idx] at equation ih
+  revert support references
+  refine learnFirstLoopGo_induct delta vDelta decay
+    (fun state work pos => Supported state work → ReferencesLegal state →
+      CoreInv (NumericState.learnFirstLoopGo config delta vDelta decay state work pos))
+    ?_ ?_ ?_ state work pos
+  · intro state work pos valid next equation ih support references
     have nextSupport : Supported next work := by
-      simpa only [equation] using first_element_supported state work work[pos]
-        (Array.getElem_mem valid) delta vDelta decay support
+      have h := first_element_supported state work work[pos] (Array.getElem_mem valid)
+        delta vDelta decay support
+      rw [equation] at h
+      exact h
     have nextReferences : ReferencesLegal next := by
       have unchanged := first_element_reference state work[pos] delta vDelta decay
       rw [equation] at unchanged
       intro idx
-      simpa only [← unchanged] using references idx
-    have result := ih (prune_supported next work pos valid nextSupport)
+      rw [unchanged]
+      exact references idx
+    rw [NumericState.learnFirstLoopGo_def, dite_eq_left valid]
+    dsimp only; rw [equation]; dsimp only
+    exact ih (prune_supported next work pos valid nextSupport)
       (clear_feature_references next work[pos] nextReferences)
-    rw [NumericState.learnFirstLoopGo_def, dite_eq_left valid]
-    simpa only [equation, ite_true] using result
-  | case2 state work pos valid idx next prune equation noPrune ih =>
-    dsimp only [idx] at equation ih
+  · intro state work pos valid next equation ih support references
     have nextSupport : Supported next work := by
-      simpa only [equation] using first_element_supported state work work[pos]
-        (Array.getElem_mem valid) delta vDelta decay support
+      have h := first_element_supported state work work[pos] (Array.getElem_mem valid)
+        delta vDelta decay support
+      rw [equation] at h
+      exact h
     have nextReferences : ReferencesLegal next := by
       have unchanged := first_element_reference state work[pos] delta vDelta decay
       rw [equation] at unchanged
       intro idx
-      simpa only [← unchanged] using references idx
-    have result := ih nextSupport nextReferences
+      rw [unchanged]
+      exact references idx
     rw [NumericState.learnFirstLoopGo_def, dite_eq_left valid]
-    simpa only [equation, ite_eq_right noPrune] using result
-  | case3 state work pos finished =>
+    dsimp only; rw [equation]; dsimp only
+    exact ih nextSupport nextReferences
+  · intro state work pos finished support references
     rw [NumericState.learnFirstLoopGo_def, dite_eq_right finished]
     exact ⟨support, references⟩
 
@@ -456,8 +511,7 @@ theorem second_element_reference (state : NumericState config dimension) (idx : 
       (config.eta.div denominator).mul (state.beta.get idx).alpha := by
   cases overshoot <;>
     simp only [NumericState.secondLoopElement, NumericState.secondLoopElementAt,
-      NumericState.writeBetaValue, vector_get,
-      Vector.getElem_set_self, ite_false, ite_true, Bool.false_eq_true]
+      NumericState.writeBetaValue, Bool.false_eq_true, ↓reduceIte, vec_get_set_eq]
 
 theorem second_element_contains (state : NumericState config dimension)
     (idx other : FeatIdx dimension) (overshoot : Bool) (denominator total vDelta : Binary32)
@@ -549,7 +603,7 @@ theorem second_fold_eligible (indices : List (FeatIdx dimension)) (unique : indi
       state.transient.eligible.toList ++
         indices.filter (fun idx => (state.transient.z.get idx).value.isZero) := by
   induction indices generalizing state vDelta with
-  | nil => simp
+  | nil => exact (List.append_nil _).symm
   | cons idx rest ih =>
     rw [List.foldl_cons]
     have notRest := (List.nodup_cons.mp unique).1
@@ -566,7 +620,15 @@ theorem second_fold_eligible (indices : List (FeatIdx dimension)) (unique : indi
         (second_element_frame state idx other different overshoot denominator total vDelta).2.2]
     dsimp only [next] at unchanged
     rw [unchanged, second_element_eligible]
-    split <;> simp_all [List.append_assoc]
+    cases hz : (state.transient.z.get idx).value.isZero with
+    | true =>
+      rw [ite_eq_left rfl, Array.toList_push,
+        List.filter_cons_of_pos (p := fun o => (state.transient.z.get o).value.isZero) hz,
+        List.append_assoc, List.singleton_append]
+    | false =>
+      rw [ite_eq_right Bool.false_ne_true,
+        List.filter_cons_of_neg (p := fun o => (state.transient.z.get o).value.isZero)
+          (by rw [hz]; exact Bool.false_ne_true)]
 
 theorem second_loop_eligible (state : NumericState config dimension)
     (features : ActiveSet dimension)
@@ -582,7 +644,8 @@ theorem second_loop_count (state : NumericState config dimension) (features : Ac
     (state.learnSecondLoop config features vDelta).1.eligibleCount = state.eligibleCount +
       (features.indices.filter (fun idx => (state.transient.z.get idx).value.isZero)).length := by
   have equation := congrArg List.length (second_loop_eligible state features vDelta)
-  simpa [NumericState.eligibleCount] using equation
+  rw [List.length_append, Array.length_toList, Array.length_toList] at equation
+  exact equation
 
 theorem second_loop_count_le (state : NumericState config dimension)
     (features : ActiveSet dimension) (vDelta : Binary32) :
@@ -599,7 +662,7 @@ theorem second_loop_unique (state : NumericState config dimension) (features : A
   refine ⟨ready.1, features.nodup.filter _, ?_⟩
   intro old oldMember fresh freshMember same
   have zero := (List.mem_filter.mp freshMember).2
-  have nonzero := ready.2 old (by simpa using oldMember)
+  have nonzero := ready.2 old (Array.mem_toList_iff.mp oldMember)
   rw [← same, nonzero] at zero
   contradiction
 
@@ -661,49 +724,53 @@ theorem first_loop_go_ready (state : NumericState config dimension)
     (unique : work.toList.Nodup) (references : ReferencesLegal state)
     (processed : Processed state work pos) :
     Ready (NumericState.learnFirstLoopGo config delta vDelta decay state work pos) := by
-  induction state, work, pos using
-      NumericState.learnFirstLoopGoCosted.induct config delta vDelta decay with
-  | case1 state work pos valid idx next equation ih =>
-    dsimp only [idx] at equation ih
+  revert unique references processed
+  refine learnFirstLoopGo_induct delta vDelta decay
+    (fun state work pos => work.toList.Nodup → ReferencesLegal state → Processed state work pos →
+      Ready (NumericState.learnFirstLoopGo config delta vDelta decay state work pos))
+    ?_ ?_ ?_ state work pos
+  · intro state work pos valid next equation ih unique references processed
     have nextReferences : ReferencesLegal next := by
       have unchanged := first_element_reference state work[pos] delta vDelta decay
       rw [equation] at unchanged
       intro idx
-      simpa only [← unchanged] using references idx
+      rw [unchanged]
+      exact references idx
     have nextProcessed : Processed next work pos := by
-      simpa only [equation] using
-        first_element_processed state work pos valid delta vDelta decay unique processed
-    have result := ih (swap_remove_nodup work pos valid unique)
+      have h := first_element_processed state work pos valid delta vDelta decay unique processed
+      rw [equation] at h
+      exact h
+    rw [NumericState.learnFirstLoopGo_def, dite_eq_left valid]
+    dsimp only; rw [equation]; dsimp only
+    exact ih (swap_remove_nodup work pos valid unique)
       (clear_feature_references next work[pos] nextReferences)
       (prune_processed next work pos valid unique nextProcessed)
-    rw [NumericState.learnFirstLoopGo_def, dite_eq_left valid]
-    simpa only [equation, ite_true] using result
-  | case2 state work pos valid idx next prune equation noPrune ih =>
-    dsimp only [idx] at equation ih
+  · intro state work pos valid next equation ih unique references processed
     have nextReferences : ReferencesLegal next := by
       have unchanged := first_element_reference state work[pos] delta vDelta decay
       rw [equation] at unchanged
       intro idx
-      simpa only [← unchanged] using references idx
+      rw [unchanged]
+      exact references idx
     have earlier : Processed next work pos := by
-      simpa only [equation] using
-        first_element_processed state work pos valid delta vDelta decay unique processed
+      have h := first_element_processed state work pos valid delta vDelta decay unique processed
+      rw [equation] at h
+      exact h
     have here : (next.transient.z.get work[pos]).value.isZero = false := by
-      have retained : (state.firstLoopElement work[pos] delta vDelta decay).2 = false := by
-        rw [equation]
-        exact Bool.eq_false_iff.mpr noPrune
-      simpa only [equation] using
-        first_element_retained_nonzero state work[pos] delta vDelta decay references retained
+      have h := first_element_retained_nonzero state work[pos] delta vDelta decay references
+        (congrArg Prod.snd equation)
+      rw [equation] at h
+      exact h
     have nextProcessed : Processed next work (pos + 1) := by
       intro j inside before
       by_cases same : j = pos
       · subst j
         exact here
       · exact earlier j inside (by omega)
-    have result := ih unique nextReferences nextProcessed
     rw [NumericState.learnFirstLoopGo_def, dite_eq_left valid]
-    simpa only [equation, ite_eq_right noPrune] using result
-  | case3 state work pos finished =>
+    dsimp only; rw [equation]; dsimp only
+    exact ih unique nextReferences nextProcessed
+  · intro state work pos finished unique _ processed
     rw [NumericState.learnFirstLoopGo_def, dite_eq_right finished]
     refine ⟨unique, ?_⟩
     intro idx member
@@ -733,15 +800,21 @@ theorem first_loop_go_empty (state : NumericState config dimension)
       ((state.transient.z.get work[j]).value.mul decay).isZero = true) :
     (NumericState.learnFirstLoopGo config delta vDelta decay state work pos).transient.eligible =
       #[] := by
-  induction state, work, pos using
-      NumericState.learnFirstLoopGoCosted.induct config delta vDelta decay with
-  | case1 state work pos valid idx next equation ih =>
-    dsimp only [idx] at equation ih
+  revert start unique references absorbed
+  refine learnFirstLoopGo_induct delta vDelta decay
+    (fun state work pos => pos = 0 → work.toList.Nodup → ReferencesLegal state →
+      (∀ (j : Nat) (valid : j < work.size),
+        ((state.transient.z.get work[j]).value.mul decay).isZero = true) →
+      (NumericState.learnFirstLoopGo config delta vDelta decay state work pos).transient.eligible =
+        #[])
+    ?_ ?_ ?_ state work pos
+  · intro state work pos valid next equation ih start unique references absorbed
     have nextReferences : ReferencesLegal next := by
       have unchanged := first_element_reference state work[pos] delta vDelta decay
       rw [equation] at unchanged
       intro idx
-      simpa only [← unchanged] using references idx
+      rw [unchanged]
+      exact references idx
     have frame : ∀ other, work[pos] ≠ other →
         ((next.clearFeatureRegisters work[pos]).transient.z.get other).value =
           (state.transient.z.get other).value := by
@@ -752,7 +825,7 @@ theorem first_loop_go_empty (state : NumericState config dimension)
       rw [equation] at kept
       exact kept
     rw [NumericState.learnFirstLoopGo_def, dite_eq_left valid]
-    simp only [equation, ite_true]
+    dsimp only; rw [equation]; dsimp only
     refine ih start (swap_remove_nodup work pos valid unique)
       (clear_feature_references next work[pos] nextReferences) ?_
     intro j inside
@@ -773,20 +846,18 @@ theorem first_loop_go_empty (state : NumericState config dimension)
       rw [ite_eq_right here] at element
       rw [element, frame _ distinct]
       exact absorbed j original
-  | case2 state work pos valid idx next prune equation noPrune ih =>
-    dsimp only [idx] at equation
+  · intro state work pos valid next equation _ _ _ references absorbed
     exfalso
-    have retained : (state.firstLoopElement work[pos] delta vDelta decay).2 = false := by
-      rw [equation]
-      exact Bool.eq_false_iff.mpr noPrune
     have nonzero :=
-      first_element_retained_nonzero state work[pos] delta vDelta decay references retained
+      first_element_retained_nonzero state work[pos] delta vDelta decay references
+        (congrArg Prod.snd equation)
     have trace : ((state.firstLoopElement work[pos] delta vDelta decay).1.transient.z.get
         work[pos]).value = (state.transient.z.get work[pos]).value.mul decay := by
-      simp only [NumericState.firstLoopElement, vector_get, Vector.getElem_set_self]
+      dsimp only [NumericState.firstLoopElement]
+      rw [vec_get_set_eq]
     rw [trace, absorbed pos valid] at nonzero
     contradiction
-  | case3 state work pos finished =>
+  · intro state work pos finished start _ _ _
     rw [NumericState.learnFirstLoopGo_def, dite_eq_right finished]
     subst start
     have empty : work.size = 0 := by omega
@@ -814,11 +885,18 @@ theorem first_loop_stop (state : NumericState config dimension) (delta vDelta : 
 
 theorem core_of_transient_eq (before after : NumericState config dimension)
     (same : after.transient = before.transient) (core : CoreInv before) : CoreInv after := by
-  simpa only [CoreInv, Supported, ReferencesLegal, registers, same] using core
+  refine ⟨fun idx h => ?_, fun idx => ?_⟩
+  · dsimp only [registers]
+    rw [same]
+    exact core.1 idx (same ▸ h)
+  · rw [same]
+    exact core.2 idx
 
 theorem ready_of_transient_eq (before after : NumericState config dimension)
     (same : after.transient = before.transient) (ready : Ready before) : Ready after := by
-  simpa only [Ready, same] using ready
+  dsimp only [Ready]
+  rw [same]
+  exact ready
 
 theorem plan_fold_transient (indices : List (FeatIdx dimension))
     (state : NumericState config dimension) (scale delta : Binary32) :
@@ -871,7 +949,7 @@ theorem retire_core (state : NumericState config dimension) (idx : FeatIdx dimen
   split
   · rename_i pos found
     obtain ⟨valid, same, _⟩ := Array.findIdx?_eq_some_iff_getElem.mp found
-    have equality : state.transient.eligible[pos] = idx := by simpa using same
+    have equality : state.transient.eligible[pos] = idx := beq_iff_eq.mp same
     have support := prune_supported state state.transient.eligible pos valid core.1
     rw [equality] at support
     exact ⟨support, clear_feature_references state idx core.2⟩
@@ -882,14 +960,21 @@ theorem clear_fold_registers (indices : List (FeatIdx dimension))
     registers (indices.foldl (fun next i => next.clearFeatureRegisters i) state) idx =
       if idx ∈ indices then Vector.replicate 9 Binary32.zero else registers state idx := by
   induction indices generalizing state with
-  | nil => simp
+  | nil =>
+    rw [List.foldl_nil, ite_eq_right List.not_mem_nil]
   | cons head rest ih =>
     rw [List.foldl_cons, ih]
     by_cases same : head = idx
     · subst same
-      simp [clear_feature_self]
+      rw [ite_eq_left List.mem_cons_self, clear_feature_self]
+      by_cases hmem : head ∈ rest
+      · rw [ite_eq_left hmem]
+      · rw [ite_eq_right hmem]
     · have other : idx ≠ head := fun equal => same equal.symm
-      simp [other, clear_feature_other state head idx same]
+      rw [clear_feature_other state head idx same]
+      by_cases hmem : idx ∈ rest
+      · rw [ite_eq_left hmem, ite_eq_left (List.mem_cons_of_mem head hmem)]
+      · rw [ite_eq_right hmem, ite_eq_right (fun hm => (List.mem_cons.mp hm).elim other hmem)]
 
 theorem clear_fold_references (indices : List (FeatIdx dimension))
     (state : NumericState config dimension) (legal : ReferencesLegal state) :
@@ -950,28 +1035,31 @@ theorem release_core (state : NumericState config dimension) (core : CoreInv sta
       rw [NumericState.releaseEligible_def]
       rfl
     rw [same, value]
-    split
-    · rfl
-    · rename_i absent
-      exact core.1 idx (by simpa using absent)
+    by_cases hmem : idx ∈ state.transient.eligible.toList
+    · rw [ite_eq_left hmem]
+    · rw [ite_eq_right hmem]
+      exact core.1 idx (fun h => hmem (Array.mem_toList_iff.mpr h))
   · have legal := clear_fold_references state.transient.eligible.toList state core.2
     rw [Array.foldl_toList] at legal
     rw [NumericState.releaseEligible_def]
     exact legal
 
 theorem release_ready (state : NumericState config dimension) : Ready state.releaseEligible := by
-  simp [Ready, NumericState.releaseEligible_def]
+  rw [NumericState.releaseEligible_def]
+  exact ⟨List.nodup_nil, fun _ h => nomatch h⟩
 
 theorem first_loop_idle (state : NumericState config dimension) (delta vDelta decay : Binary32)
     (empty : state.transient.eligible = #[]) :
     state.learnFirstLoop config delta vDelta decay = state := by
   rw [NumericState.learnFirstLoop_def]
   dsimp only
-  rw [empty, NumericState.learnFirstLoopGo_def, dite_eq_right (by simp)]
+  have h0 : ¬ (0 < (#[] : Array (FeatIdx dimension)).size) := Nat.not_lt_zero 0
+  rw [empty, NumericState.learnFirstLoopGo_def, dite_eq_right h0]
   cases state with
   | mk rails weights beta alpha evaluated transient =>
     cases transient
-    simp_all
+    cases empty
+    rfl
 
 theorem release_idle (state : NumericState config dimension) (delta vDelta decay : Binary32) :
     state.releaseEligible.learnFirstLoop config delta vDelta decay = state.releaseEligible :=
@@ -1015,14 +1103,14 @@ theorem swap_remove_absent {α : Type} (items : Array α) (pos : Nat) (valid : p
     (unique : items.toList.Nodup) : items[pos] ∉ swapRemove items pos valid := by
   intro member
   obtain ⟨j, inside, equality⟩ := Array.mem_iff_getElem.mp member
-  have bound : j < items.size - 1 := by simpa [swap_remove_size] using inside
+  have bound : j < items.size - 1 := swap_remove_size items pos valid ▸ inside
   rw [swap_remove_get] at equality
-  split at equality
-  · rename_i same
+  by_cases same : pos = j
+  · rw [ite_eq_left same] at equality
     have last := (array_nodup_iff items).mp unique _ _ _ _ equality
     omega
-  · rename_i different
-    have same := (array_nodup_iff items).mp unique _ _ _ _ equality
+  · rw [ite_eq_right same] at equality
+    have eq := (array_nodup_iff items).mp unique _ _ _ _ equality
     omega
 
 theorem retire_unique (state : NumericState config dimension) (idx : FeatIdx dimension)
@@ -1040,7 +1128,7 @@ theorem retire_ready (state : NumericState config dimension) (idx : FeatIdx dime
   split
   · rename_i pos found
     obtain ⟨valid, same, _⟩ := Array.findIdx?_eq_some_iff_getElem.mp found
-    have equality : state.transient.eligible[pos] = idx := by simpa using same
+    have equality : state.transient.eligible[pos] = idx := beq_iff_eq.mp same
     have removed := swap_remove_absent state.transient.eligible pos valid ready.1
     rw [equality] at removed
     intro other member
@@ -1053,7 +1141,8 @@ theorem retire_ready (state : NumericState config dimension) (idx : FeatIdx dime
     have absent : idx ∉ state.transient.eligible := by
       intro member
       have noMatch := Array.findIdx?_eq_none_iff.mp found idx member
-      simp at noMatch
+      rw [beq_self_eq_true] at noMatch
+      exact Bool.noConfusion noMatch
     intro other member
     have different : idx ≠ other := by intro same; exact absent (same ▸ member)
     have frame := registers_trace_eq _ _ other (clear_feature_other state idx other different)
@@ -1102,7 +1191,7 @@ theorem entry_schedule (entry : Entry dimension) (state : NumericState config di
   | release => exact ⟨(release_ready state).1, fun _ => release_ready state⟩
   | plan features target =>
     have same := plan_transient state features target
-    exact ⟨by simpa only [same] using invariant.2.1,
+    exact ⟨same ▸ invariant.2.1,
       fun hp => ready_of_transient_eq state _ same (invariant.2.2 hp)⟩
   | retire idx =>
     exact ⟨retire_unique state idx invariant.2.1,
@@ -1143,18 +1232,20 @@ theorem first_loop_go_size (state : NumericState config dimension)
     (work : Array (FeatIdx dimension)) (pos : Nat) (delta vDelta decay : Binary32) :
     (NumericState.learnFirstLoopGo config delta vDelta decay state work pos).eligibleCount ≤
       work.size := by
-  induction state, work, pos using
-      NumericState.learnFirstLoopGoCosted.induct config delta vDelta decay with
-  | case1 state work pos valid idx next equation ih =>
-    dsimp only [idx] at equation ih
+  refine learnFirstLoopGo_induct delta vDelta decay
+    (fun state work pos =>
+      (NumericState.learnFirstLoopGo config delta vDelta decay state work pos).eligibleCount ≤
+        work.size)
+    ?_ ?_ ?_ state work pos
+  · intro state work pos valid next equation ih
     rw [NumericState.learnFirstLoopGo_def, dite_eq_left valid]
-    simp only [equation, ite_true]
+    dsimp only; rw [equation]; dsimp only
     exact le_trans ih (by rw [swap_remove_size]; omega)
-  | case2 state work pos valid idx next prune equation noPrune ih =>
-    dsimp only [idx] at equation ih
+  · intro state work pos valid next equation ih
     rw [NumericState.learnFirstLoopGo_def, dite_eq_left valid]
-    simpa only [equation, ite_eq_right noPrune] using ih
-  | case3 state work pos finished =>
+    dsimp only; rw [equation]; dsimp only
+    exact ih
+  · intro state work pos finished
     rw [NumericState.learnFirstLoopGo_def, dite_eq_right finished]
     exact le_refl _
 
@@ -1196,31 +1287,49 @@ theorem retire_registers (state : NumericState config dimension) (idx : FeatIdx 
   rw [NumericState.retireIndex_def]
   have zero := config.rule.domain.symmetric_project_identity
     Binary32.zero config.rule.domain.zeroLegal
-  split <;> simp [registers, NumericState.removeEligibleAt,
-    NumericState.clearFeatureRegisters, NumericState.writeZ, NumericState.writeP,
-    NumericState.writeZBar, NumericState.writeDeltaWeight, NumericState.writeZDelta,
-    NumericState.writeH, NumericState.writeHOld, NumericState.writeHTemp,
-    NumericState.writeLastAlpha, NumericState.writeWeight, NumericState.writeBetaValue,
-    vector_get, Weight.project_eq, Bounded32.projectSymmetric, zero, Weight.value,
-    show Array.replicate 9 Binary32.zero =
-      #[Binary32.zero, Binary32.zero, Binary32.zero, Binary32.zero, Binary32.zero,
-        Binary32.zero, Binary32.zero, Binary32.zero, Binary32.zero] from rfl]
+  split <;>
+    (refine ⟨?_, ?_, ?_, ?_, ?_⟩
+     · simp only [registers, NumericState.removeEligibleAt, NumericState.clearFeatureRegisters,
+         NumericState.writeZ, NumericState.writeP, NumericState.writeZBar,
+         NumericState.writeDeltaWeight, NumericState.writeZDelta, NumericState.writeH,
+         NumericState.writeHOld, NumericState.writeHTemp, NumericState.writeLastAlpha,
+         NumericState.writeWeight, NumericState.writeBetaValue, vec_get_set_eq]
+       rfl
+     · simp only [NumericState.removeEligibleAt, NumericState.clearFeatureRegisters,
+         NumericState.writeWeight, NumericState.writeBetaValue, vec_get_set_eq,
+         Weight.project_eq, Bounded32.projectSymmetric, zero, Weight.value]
+     · simp only [NumericState.removeEligibleAt, NumericState.clearFeatureRegisters,
+         NumericState.writeZ, NumericState.writeP, NumericState.writeZBar,
+         NumericState.writeDeltaWeight, NumericState.writeZDelta, NumericState.writeH,
+         NumericState.writeHOld, NumericState.writeHTemp, NumericState.writeLastAlpha,
+         NumericState.writeWeight, NumericState.writeBetaValue, vec_get_set_eq]
+     · simp only [NumericState.removeEligibleAt, NumericState.clearFeatureRegisters,
+         NumericState.writeZ, NumericState.writeP, NumericState.writeZBar,
+         NumericState.writeDeltaWeight, NumericState.writeZDelta, NumericState.writeH,
+         NumericState.writeHOld, NumericState.writeHTemp, NumericState.writeLastAlpha,
+         NumericState.writeWeight, NumericState.writeBetaValue]
+     · simp only [NumericState.removeEligibleAt, NumericState.clearFeatureRegisters,
+         NumericState.writeZ, NumericState.writeP, NumericState.writeZBar,
+         NumericState.writeDeltaWeight, NumericState.writeZDelta, NumericState.writeH,
+         NumericState.writeHOld, NumericState.writeHTemp, NumericState.writeLastAlpha,
+         NumericState.writeWeight, NumericState.writeBetaValue])
 
 theorem normalized_count (state : NumericState config dimension) :
     state.normalizedStepSizeSum.2 = state.eligibleCount := by
-  simp only [NumericState.normalizedStepSizeSum_def, NumericState.eligibleCount]
-  split
-  · rename_i empty
-    simp_all
-  · rfl
+  rw [NumericState.normalizedStepSizeSum_def]
+  dsimp only [NumericState.eligibleCount]
+  by_cases empty : state.transient.eligible.isEmpty = true
+  · rw [ite_eq_left empty, Array.size_eq_zero_iff.mpr (Array.isEmpty_iff.mp empty)]
+  · rw [ite_eq_right empty]
 
 theorem clear_observers (state : NumericState config dimension) :
     state.clearTransient.activeAlpha = Binary32.zero ∧
     state.clearTransient.normalizedStepSizeSum = (Binary32.zero, 0) := by
   refine ⟨NumericState.activeAlpha_empty _ ?_, ?_⟩
-  · simp [NumericState.clearTransient_def, TransientState.zero_def]
-  · simp [NumericState.normalizedStepSizeSum_def, NumericState.clearTransient_def,
+  · rw [NumericState.clearTransient_def, TransientState.zero_def]
+  · rw [NumericState.normalizedStepSizeSum_def, NumericState.clearTransient_def,
       TransientState.zero_def]
+    rfl
 
 theorem exploration_legal (raw : Binary32) :
     exploreRange.Contains (ExploreRate.project raw).value :=

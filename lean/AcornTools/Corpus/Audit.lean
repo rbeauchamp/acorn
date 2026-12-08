@@ -212,25 +212,80 @@ structure PreparedCorpus where
   tracked : Array String
   documents : Array (String × String)
 
+private def runTrackedParallel {α : Type} (items : Array α) (maxWorkers : Nat)
+    (f : α → IO Unit) : IO Unit := do
+  if items.size ≤ 1 || maxWorkers ≤ 1 then
+    for item in items do f item
+    return
+  let workers := min maxWorkers items.size
+  let mut tasks : Array (Task (Except IO.Error (Option (Nat × IO.Error)))) := #[]
+  for w in [:workers] do
+    tasks := tasks.push <| ← IO.asTask do
+      let mut i := w
+      while i < items.size do
+        if h : i < items.size then
+          try
+            f items[i]
+          catch err =>
+            return some (i, err)
+        i := i + workers
+      return none
+  let mut bestErr? : Option (Nat × IO.Error) := none
+  for task in tasks do
+    match task.get with
+    | .error taskErr =>
+      if bestErr?.isNone then bestErr? := some (items.size, taskErr)
+    | .ok (some (idx, err)) =>
+      match bestErr? with
+      | none => bestErr? := some (idx, err)
+      | some (bestIdx, _) =>
+        if idx < bestIdx then bestErr? := some (idx, err)
+    | .ok none => pure ()
+  if let some (_, err) := bestErr? then throw err
+
 def prepare (documentsOnly : Bool := false) (repoRoot : System.FilePath := ".") :
     IO PreparedCorpus := do
   let tracked ← AcornTrackedFiles.listTracked repoRoot ""
   let paths ← corpusFilesFrom tracked
-  unless documentsOnly do
-    for path in tracked do
-      if isExcluded path then
-        discard (zeroJs repoRoot path)
-      else
-        language repoRoot path
-  for fixed in #["docs/prior-art-review.md", "docs/design.md", "docs/frontier.md"] do
-    unless tracked.contains fixed do
-      throw (IO.userError s!"missing tracked corpus file: {fixed}")
-  priorArtTexts (← IO.FS.readFile (repoRoot / "docs/prior-art-review.md"))
-    (← IO.FS.readFile (repoRoot / "docs/design.md"))
-    (← IO.FS.readFile (repoRoot / "docs/frontier.md"))
-  let documents ← (paths.filter prose).mapM fun (path : String) => do
-    pure (path, ← IO.FS.readFile (repoRoot / path))
-  AcornPinAudit.check documents repoRoot
+  let langTask? ← if !documentsOnly then
+    some <$> IO.asTask (prio := .dedicated) do
+      runTrackedParallel tracked 8 fun path =>
+        if isExcluded path then
+          discard (zeroJs repoRoot path)
+        else
+          language repoRoot path
+  else
+    pure none
+  let documents ← try
+    for fixed in #["docs/prior-art-review.md", "docs/design.md", "docs/frontier.md"] do
+      unless tracked.contains fixed do
+        throw (IO.userError s!"missing tracked corpus file: {fixed}")
+    priorArtTexts (← IO.FS.readFile (repoRoot / "docs/prior-art-review.md"))
+      (← IO.FS.readFile (repoRoot / "docs/design.md"))
+      (← IO.FS.readFile (repoRoot / "docs/frontier.md"))
+    let prosePaths := paths.filter prose
+    let readTasks ← prosePaths.mapM fun (path : String) =>
+      IO.asTask do
+        pure (path, ← IO.FS.readFile (repoRoot / path))
+    let mut documents : Array (String × String) := Array.mkEmpty prosePaths.size
+    let mut firstReadErr? : Option IO.Error := none
+    for t in readTasks do
+      match t.get with
+      | .ok pair => documents := documents.push pair
+      | .error err => if firstReadErr?.isNone then firstReadErr? := some err
+    if let some err := firstReadErr? then throw err
+    AcornPinAudit.check documents repoRoot
+    pure documents
+  catch err =>
+    if let some t := langTask? then
+      match t.get with
+      | .error langErr => throw langErr
+      | .ok () => pure ()
+    throw err
+  if let some t := langTask? then
+    match t.get with
+    | .ok () => pure ()
+    | .error err => throw err
   return { tracked, documents }
 
 unsafe def verifyPrepared (prepared : PreparedCorpus) (selection : Array Lean.Name)

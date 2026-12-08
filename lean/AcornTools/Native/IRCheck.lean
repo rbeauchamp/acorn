@@ -829,40 +829,170 @@ public def verifySelfTailJump (env : Environment) (cSource : String)
     (spec : SelfTailJumpSpec) : Except String Unit :=
   verifySelfTailJumpIndexed env (indexCFunctions cSource) spec
 
-public def auditSpecs (env : Environment) (admitted : Array Name)
-    (irCPaths : NameMap System.FilePath) (routes : Array RouteSpec)
-    (closures : Array ClosureSpec) (tailJumps : Array SelfTailJumpSpec) : IO Unit := do
+private def resolveSubjectFromEntries (owner : Name) (modIdx : ModuleIdx) (decls : Array Decl)
+    (entries : List DeclEntry) (subject : SubjectRef) : Except String (ModuleIdx × Decl) := do
+  let resolvedName ← resolveSubjectEntry owner entries subject
+  let some decl := decls.find? (fun d => AcornArtifacts.nameEq d.name resolvedName)
+    | throw ("resolved IR declaration " ++ formatName resolvedName ++
+        " vanished in " ++ formatName owner)
+  return (modIdx, decl)
+
+private def declsToEntries (decls : Array Decl) : List DeclEntry :=
+  decls.toList.map fun d =>
+    match d with
+    | .fdecl name params _ _ _ => { name, paramCount := params.size, isFDecl := true }
+    | .extern name params _ _ => { name, paramCount := params.size, isFDecl := false }
+
+private def verifyRouteCached (env : Environment) (cIndex : CFunctionIndex)
+    (modIdx : ModuleIdx) (decls : Array Decl) (entries : List DeclEntry)
+    (spec : RouteSpec) : Except String Unit := do
+  let (_, decl) ← resolveSubjectFromEntries spec.owner modIdx decls entries spec.subject
+  let .fdecl name _ _ body _ := decl
+    | throw (formatName spec.owner ++ ": resolved declaration " ++
+        formatName decl.name ++ " is extern, not fdecl")
+  let trace := extractTrace env body
+  let matched ← matchOrderedDirect trace.directCalls spec.calls
+  let cSym ← cDefinitionSymbol env modIdx decl
+  let some cBody := lookupCFunctionBody cIndex cSym
+    | throw (formatName spec.owner ++ ": emitted C lacks definition " ++
+        cSym ++ " for " ++ formatName name)
+  let cTokens := matched.toList.map (directTargetCTokens env name)
+  checkCOrderedAlternatives cSym cBody cTokens
+
+private def verifyClosureCached (env : Environment) (cIndex : CFunctionIndex)
+    (modIdx : ModuleIdx) (decls : Array Decl) (entries : List DeclEntry)
+    (spec : ClosureSpec) : Except String Unit := do
+  let (_, decl) ← resolveSubjectFromEntries spec.owner modIdx decls entries spec.subject
+  let .fdecl name _ _ body _ := decl
+    | throw (formatName spec.owner ++ ": resolved declaration " ++
+        formatName decl.name ++ " is extern, not fdecl")
+  let trace := extractTrace env body
+  let matched ← matchOrderedClosures trace.closureTargets spec.closures
+  let cSym ← cDefinitionSymbol env modIdx decl
+  let some cBody := lookupCFunctionBody cIndex cSym
+    | throw (formatName spec.owner ++ ": emitted C lacks definition " ++
+        cSym ++ " for " ++ formatName name)
+  let cTokens := matched.toList.map fun targetFn =>
+    "lean_alloc_closure((void*)(" ++ cCallSymbol env targetFn ++ "),"
+  checkCOrderedTokens cSym cBody cTokens
+
+private def verifySelfTailJumpCached (env : Environment) (cIndex : CFunctionIndex)
+    (modIdx : ModuleIdx) (decls : Array Decl) (entries : List DeclEntry)
+    (spec : SelfTailJumpSpec) : Except String Unit := do
+  let (_, decl) ← resolveSubjectFromEntries spec.owner modIdx decls entries spec.subject
+  let .fdecl name _ _ body _ := decl
+    | throw (formatName spec.owner ++ ": resolved declaration " ++
+        formatName decl.name ++ " is extern, not fdecl")
+  checkSelfTailJumpIR name body
+  let cSym ← cDefinitionSymbol env modIdx decl
+  let some cBody := lookupCFunctionBody cIndex cSym
+    | throw ("emitted C lacks definition " ++ cSym)
+  checkSelfTailJumpBody cSym cBody
+
+private def runSpecsParallel {α : Type} (items : Array α) (maxWorkers : Nat)
+    (f : α → Except String Unit) : Except String Unit := Id.run do
+  if items.size ≤ 1 || maxWorkers ≤ 1 then
+    for item in items do
+      if let .error msg := f item then
+        return .error msg
+    return .ok ()
+  let workers := min maxWorkers items.size
+  let mut tasks : Array (Task (Option (Nat × String))) := #[]
+  for w in [:workers] do
+    tasks := tasks.push <| Task.spawn fun _ => Id.run do
+      let mut i := w
+      while i < items.size do
+        if h : i < items.size then
+          if let .error msg := f items[i] then
+            return some (i, msg)
+        i := i + workers
+      return none
+  let mut bestErr? : Option (Nat × String) := none
+  for task in tasks do
+    if let some (idx, msg) := task.get then
+      match bestErr? with
+      | none => bestErr? := some (idx, msg)
+      | some (bestIdx, _) =>
+        if idx < bestIdx then
+          bestErr? := some (idx, msg)
+  match bestErr? with
+  | some (_, msg) => return .error msg
+  | none => return .ok ()
+
+public def auditSpecsWith (env : Environment) (admitted : Array Name)
+    (irCPaths : NameMap System.FilePath) (preIndexed : NameMap CFunctionIndex)
+    (routes : Array RouteSpec) (closures : Array ClosureSpec)
+    (tailJumps : Array SelfTailJumpSpec) : IO Unit := do
   if routes.isEmpty then
     throw (IO.userError "native IR audit: empty reviewed call route inventory")
-  let mut cCache : NameMap CFunctionIndex := {}
-  let loadC (cache : NameMap CFunctionIndex) (mod : Name) :
-      IO (NameMap CFunctionIndex × CFunctionIndex) := do
-    unless admitted.contains mod do
+  let admittedSet : NameSet := admitted.foldl (fun acc m => acc.insert m) {}
+  let mut neededMods : Array Name := #[]
+  let mut seenMods : NameSet := {}
+  let addOwner (mod : Name) (seen : NameSet) (arr : Array Name) : IO (NameSet × Array Name) := do
+    unless admittedSet.contains mod do
       throw (IO.userError s!"native IR audit: owner {mod} is not an admitted native module")
-    match cache.find? mod with
-    | some idx => return (cache, idx)
-    | none =>
-      let src ← readVerifiedC irCPaths mod
-      let idx := indexCFunctions src
-      return (cache.insert mod idx, idx)
+    if seen.contains mod then
+      return (seen, arr)
+    return (seen.insert mod, arr.push mod)
   for spec in routes do
-    let (nextCache, idx) ← loadC cCache spec.owner
-    cCache := nextCache
-    match verifyRouteIndexed env idx spec with
-    | .ok () => pure ()
-    | .error msg => throw (IO.userError s!"native IR route audit: {msg}")
+    let (s, a) ← addOwner spec.owner seenMods neededMods
+    seenMods := s; neededMods := a
   for spec in closures do
-    let (nextCache, idx) ← loadC cCache spec.owner
-    cCache := nextCache
-    match verifyClosureIndexed env idx spec with
-    | .ok () => pure ()
-    | .error msg => throw (IO.userError s!"native IR closure audit: {msg}")
+    let (s, a) ← addOwner spec.owner seenMods neededMods
+    seenMods := s; neededMods := a
   for spec in tailJumps do
-    let (nextCache, idx) ← loadC cCache spec.owner
-    cCache := nextCache
-    match verifySelfTailJumpIndexed env idx spec with
-    | .ok () => pure ()
-    | .error msg => throw (IO.userError s!"native IR tail-jump audit: {msg}")
+    let (s, a) ← addOwner spec.owner seenMods neededMods
+    seenMods := s; neededMods := a
+  let mut cCache : NameMap CFunctionIndex := preIndexed
+  let missingC := neededMods.filter fun m => !(cCache.contains m)
+  if !missingC.isEmpty then
+    let loadTasks ← missingC.mapM fun mod =>
+      IO.asTask do
+        let src ← readVerifiedC irCPaths mod
+        return (mod, indexCFunctions src)
+    let mut firstErr? : Option IO.Error := none
+    for task in loadTasks do
+      match task.get with
+      | .ok (mod, idx) => cCache := cCache.insert mod idx
+      | .error err =>
+        if firstErr?.isNone then firstErr? := some err
+    if let some err := firstErr? then throw err
+  let mut declCache : NameMap (ModuleIdx × Array Decl × List DeclEntry) := {}
+  for mod in neededMods do
+    let (modIdx, decls) ← IO.ofExcept (moduleIRDecls env mod)
+    declCache := declCache.insert mod (modIdx, decls, declsToEntries decls)
+  let routeRes := runSpecsParallel routes 8 fun spec => do
+    let some idx := cCache.find? spec.owner
+      | throw s!"missing C function index for {spec.owner}"
+    let some (modIdx, decls, entries) := declCache.find? spec.owner
+      | throw s!"missing IR declarations for {spec.owner}"
+    verifyRouteCached env idx modIdx decls entries spec
+  match routeRes with
+  | .ok () => pure ()
+  | .error msg => throw (IO.userError s!"native IR route audit: {msg}")
+  let closureRes := runSpecsParallel closures 8 fun spec => do
+    let some idx := cCache.find? spec.owner
+      | throw s!"missing C function index for {spec.owner}"
+    let some (modIdx, decls, entries) := declCache.find? spec.owner
+      | throw s!"missing IR declarations for {spec.owner}"
+    verifyClosureCached env idx modIdx decls entries spec
+  match closureRes with
+  | .ok () => pure ()
+  | .error msg => throw (IO.userError s!"native IR closure audit: {msg}")
+  let tailRes := runSpecsParallel tailJumps 8 fun spec => do
+    let some idx := cCache.find? spec.owner
+      | throw s!"missing C function index for {spec.owner}"
+    let some (modIdx, decls, entries) := declCache.find? spec.owner
+      | throw s!"missing IR declarations for {spec.owner}"
+    verifySelfTailJumpCached env idx modIdx decls entries spec
+  match tailRes with
+  | .ok () => pure ()
+  | .error msg => throw (IO.userError s!"native IR tail-jump audit: {msg}")
+
+public def auditSpecs (env : Environment) (admitted : Array Name)
+    (irCPaths : NameMap System.FilePath) (routes : Array RouteSpec)
+    (closures : Array ClosureSpec) (tailJumps : Array SelfTailJumpSpec) : IO Unit :=
+  auditSpecsWith env admitted irCPaths {} routes closures tailJumps
 
 private def resolvedEq (expected : Name) : Except String Name → Bool
   | .ok actual => AcornArtifacts.nameEq actual expected

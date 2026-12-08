@@ -27,8 +27,16 @@ theorem model_shift_residual (mantissa shift : Nat) :
     change ((mantissa / 2^shift % 2 != 0) || (mantissa % 2^shift != 0)) = _
     rw [Nat.pow_succ, Nat.mod_mul]
     apply Bool.eq_iff_iff.mpr
-    simp [Bool.or_eq_true, or_comm]
-    omega
+    rw [Bool.or_eq_true, bne_iff_ne, bne_iff_ne, bne_iff_ne]
+    have hp := Nat.ne_of_gt (Nat.two_pow_pos shift)
+    constructor
+    · rintro (h | h) heq
+      · exact h ((Nat.mul_eq_zero.mp (Nat.add_eq_zero_iff.mp heq).2).resolve_left hp)
+      · exact h (Nat.add_eq_zero_iff.mp heq).1
+    · intro h
+      by_cases h1 : mantissa % 2 ^ shift = 0
+      · left; intro h2; exact h (by rw [h1, h2, Nat.mul_zero])
+      · exact Or.inr h1
 
 theorem model_round_shift_exact (mantissa shift : Nat) :
     (ExtendedMantissa.ofMantissaAndAccuracy mantissa .exact >>> shift).roundedMantissa =
@@ -36,7 +44,11 @@ theorem model_round_shift_exact (mantissa shift : Nat) :
   cases shift with
   | zero =>
     change mantissa = Rounding.nearestEven mantissa 1
-    simp [Rounding.nearestEven, Nat.mod_one]
+    unfold Rounding.nearestEven
+    rw [Nat.div_one, Nat.mod_one]
+    dsimp only
+    rw [Nat.mul_zero,
+      ite_eq_right (fun h => h.elim (Nat.not_lt_zero _) (fun ⟨h1, _⟩ => Nat.one_ne_zero h1))]
   | succ shift =>
     let old := ExtendedMantissa.ofMantissaAndAccuracy mantissa .exact >>> shift
     have hm : old.mantissa = mantissa / 2^shift := model_shift_mantissa _ _
@@ -67,11 +79,8 @@ theorem model_round_shift_exact (mantissa shift : Nat) :
         omega
       rw [ite_eq_right hcond]
       by_cases residual : mantissa%2^shift = 0
-      · simp [residual, ExtendedMantissa.roundedMantissa, ExtendedMantissa.accuracy,
-        Accuracy.roundToNearestEven]
-      · have rtrue : (mantissa%2^shift != 0) = true := by simpa using residual
-        rw [rtrue]
-        rfl
+      · rw [residual]; rfl
+      · rw [bne_iff_ne.mpr residual]; rfl
     · have bitone : mantissa/2^shift%2 = 1 := by omega
       rw [bitone]
       simp only [Nat.mul_one]
@@ -82,15 +91,15 @@ theorem model_round_shift_exact (mantissa shift : Nat) :
         simp only [heq, Nat.lt_irrefl, false_or, true_and]
         change mantissa/2^shift/2 + (mantissa/2^shift/2)%2 =
           if (mantissa/2^shift/2)%2 = 1 then mantissa/2^shift/2+1 else mantissa/2^shift/2
-        split <;> have := Nat.mod_lt (mantissa/2^shift/2) (by decide : 0 < 2) <;> omega
+        rcases Nat.mod_two_eq_zero_or_one (mantissa / 2 ^ shift / 2) with h0 | h1
+        · rw [h0, ite_eq_right (by decide), Nat.add_zero]
+        · rw [h1, ite_eq_left rfl]
       · have hcond : 2^(shift+1) < 2*(mantissa%2^shift+2^shift) ∨
           (2^(shift+1) = 2*(mantissa%2^shift+2^shift) ∧ (mantissa/2^shift/2)%2 = 1) := by
           left
           rw [Nat.pow_succ]
           omega
-        rw [ite_eq_left hcond]
-        have rtrue : (mantissa%2^shift != 0) = true := by simpa using residual
-        rw [rtrue]
+        rw [ite_eq_left hcond, bne_iff_ne.mpr residual]
         rfl
 theorem model_round_shift_distance (mantissa shift : Nat) :
     let rounded := (ExtendedMantissa.ofMantissaAndAccuracy mantissa .exact >>>
@@ -133,7 +142,9 @@ theorem model_second_shift_format (spec : Format) (mantissa : Nat) (exponent : I
       else (ExtendedMantissa.ofMantissaAndAccuracy mantissa .exact, exponent) := by
   by_cases carry : mantissa = 2^spec.mantissaBits
   · rw [ite_eq_left carry, carry]
-    have hl : (2 ^ spec.mantissaBits :Nat).log2 = spec.mantissaBits := by simp
+    have hl : (2 ^ spec.mantissaBits : Nat).log2 = spec.mantissaBits :=
+      (Nat.log2_eq_iff (Nat.ne_of_gt (Nat.two_pow_pos _))).mpr
+        ⟨Nat.le_refl _, Nat.pow_lt_pow_right (by decide) (Nat.lt_succ_self _)⟩
     have ht : spec.targetExponent (totalExponent (2 ^ spec.mantissaBits) exponent) = exponent+1 :=
       by
       simp only [Format.targetExponent, totalExponent, hl]
@@ -145,12 +156,14 @@ theorem model_second_shift_format (spec : Format) (mantissa : Nat) (exponent : I
       (2^spec.mantissaBits) .exact), exponent+1) = _
     have hp : 2^spec.mantissaBits = 2^spec.mantissaBitsWithoutImplicit*2 := by
       rw [Format.mantissaBits, Nat.add_comm, Nat.pow_succ]
-    simp [ExtendedMantissa.shiftRightOne, ExtendedMantissa.ofMantissaAndAccuracy, hp]
+    unfold ExtendedMantissa.shiftRightOne ExtendedMantissa.ofMantissaAndAccuracy
+    rw [hp, Nat.mul_div_cancel _ (by decide : 0 < 2), Nat.mul_mod_left]
+    rfl
   · rw [ite_eq_right carry]
     have hl : mantissa.log2+1 ≤ spec.mantissaBits := by
       by_cases hz : mantissa = 0
-      · rw [hz]
-        simp [Format.mantissaBits]
+      · rw [hz, Format.mantissaBits, Nat.log2_zero, Nat.zero_add]
+        exact Nat.le_add_right 1 _
       · have ht : mantissa < 2^spec.mantissaBits := by omega
         have hh := (Nat.log2_lt hz).mpr ht
         omega
@@ -160,8 +173,7 @@ theorem model_second_shift_format (spec : Format) (mantissa : Nat) (exponent : I
     simp only [shiftToTargetExponent, shiftToExponent]
     have hd : (spec.targetExponent (totalExponent mantissa exponent)-exponent).toNat = 0 := by
       omega
-    rw [hd]
-    simp
+    rw [hd, Int.ofNat_zero, Int.add_zero]
     rfl
 
 theorem model_round_accuracy_components (spec : Format) (sign : Sign) (mantissa : Nat)
@@ -190,10 +202,11 @@ theorem model_round_accuracy_components (spec : Format) (sign : Sign) (mantissa 
     else UnpackedFloat.finite sign final.1.mantissa final.2 (Nat.pos_of_ne_zero h)) = _
   rw [model_second_shift_format spec _ _ hr he]
   by_cases hc : first.1.roundedMantissa = 2 ^ spec.mantissaBits
-  · simp only [first] at hc
-    simp [hc, first, ExtendedMantissa.ofMantissaAndAccuracy]
-  · simp only [first] at hc
-    simp [hc, first, ExtendedMantissa.ofMantissaAndAccuracy]
+  · rw [ite_eq_left hc, ite_eq_left hc]
+    dsimp only [ExtendedMantissa.ofMantissaAndAccuracy]
+    rw [dite_eq_right (Nat.ne_of_gt (Nat.two_pow_pos _))]
+  · rw [ite_eq_right hc, ite_eq_right hc]
+    rfl
 
 theorem model_round_exact_components (spec : Format) (sign : Sign) (mantissa : Nat) (exponent :
   Int) :
@@ -228,9 +241,8 @@ theorem model_round_exact_value (spec : Format) (sign : Sign) (mantissa : Nat) (
     exponent)-exponent).toNat) = 2^spec.mantissaBits
   · rw [ite_eq_left hc, hc]
     simp only [unpackedValue, Nat.cast_pow, Nat.cast_ofNat, Format.mantissaBits]
-    rw [zpow_add₀ (by norm_num : (2:ℚ) ≠ 0) _ 1, zpow_one]
-    rw [pow_add]
-    ring
+    rw [zpow_add₀ two_ne_zero _ 1, zpow_one, pow_add, pow_one, mul_comm (2 : ℚ) _,
+      mul_comm ((2 : ℚ) ^ _) 2, ← mul_assoc, mul_assoc (signCoefficient sign)]
   · rw [ite_eq_right hc]
     split
     · rename_i hz
@@ -247,39 +259,67 @@ theorem model_round_exact_error (spec : Format) (sign : Sign) (mantissa : Nat) (
   have distance := Rounding.nearestEven_distance mantissa (2^shift) (Nat.two_pow_pos shift)
   have hlo : 2*(mantissa:ℚ) ≤ 2*((Rounding.nearestEven mantissa
     (2^shift):ℚ)*(2:ℚ)^shift)+(2:ℚ)^shift := by
-    exact_mod_cast distance.1
+    have h := (Nat.cast_le (α := ℚ)).mpr distance.1
+    rwa [Nat.cast_add, Nat.cast_mul, Nat.cast_mul, Nat.cast_mul, Nat.cast_pow, Nat.cast_ofNat] at h
   have hhi : 2*((Rounding.nearestEven mantissa (2^shift):ℚ)*(2:ℚ)^shift) ≤
     2*(mantissa:ℚ)+(2:ℚ)^shift := by
-    exact_mod_cast distance.2
-  have hp : (0:ℚ) < (2:ℚ)^exponent := zpow_pos (by norm_num) _
-  have hl := mul_le_mul_of_nonneg_right hlo (le_of_lt hp)
-  have hh := mul_le_mul_of_nonneg_right hhi (le_of_lt hp)
-  have he : (2:ℚ)^(exponent+shift) = (2:ℚ)^exponent*(2:ℚ)^shift := by
-    rw [zpow_add₀ (by norm_num : (2:ℚ) ≠ 0), zpow_natCast]
-  change |signCoefficient sign * (Rounding.nearestEven mantissa (2^shift):ℚ) *
-    (2:ℚ)^(exponent+shift) -
-    signCoefficient sign * mantissa * (2:ℚ)^exponent| ≤ (2:ℚ)^(exponent+shift)/2
-  rw [he, abs_le]
-  cases sign <;> simp only [signCoefficient] <;> constructor <;> linarith
+    have h := (Nat.cast_le (α := ℚ)).mpr distance.2
+    rwa [Nat.cast_add, Nat.cast_mul, Nat.cast_mul, Nat.cast_mul, Nat.cast_pow, Nat.cast_ofNat] at h
+  have hp : (0 : ℚ) < (2 : ℚ) ^ exponent := zpow_pos zero_lt_two _
+  have he : (2 : ℚ) ^ (exponent + shift) = (2 : ℚ) ^ exponent * (2 : ℚ) ^ shift := by
+    rw [zpow_add₀ two_ne_zero, zpow_natCast]
+  have hhalf : (0 : ℚ) ≤ (2 : ℚ) ^ exponent / 2 := div_nonneg hp.le zero_le_two
+  have hl := mul_le_mul_of_nonneg_right hlo hhalf
+  have hh := mul_le_mul_of_nonneg_right hhi hhalf
+  have h1 : ∀ a : ℚ, 2 * a * ((2 : ℚ) ^ exponent / 2) = a * (2 : ℚ) ^ exponent := fun a => by
+    rw [mul_div_assoc', mul_assoc (2 : ℚ), mul_div_cancel_left₀ _ two_ne_zero]
+  have h2 : (2 : ℚ) ^ shift * ((2 : ℚ) ^ exponent / 2) = (2 : ℚ) ^ (exponent + shift) / 2 := by
+    rw [he, mul_div_assoc', mul_comm ((2 : ℚ) ^ shift)]
+  rw [add_mul, h1, h1, h2] at hl hh
+  rw [mul_assoc ((Rounding.nearestEven mantissa (2 ^ shift) : ℚ)), mul_comm ((2 : ℚ) ^ shift),
+    ← he] at hl hh
+  have habs :
+      |(Rounding.nearestEven mantissa (2 ^ shift) : ℚ) * (2 : ℚ) ^ (exponent + shift) -
+        (mantissa : ℚ) * (2 : ℚ) ^ exponent| ≤ (2 : ℚ) ^ (exponent + shift) / 2 := by
+    rw [abs_le]
+    refine ⟨?_, sub_le_iff_le_add'.mpr hh⟩
+    have hneg := sub_le_sub_right hl ((mantissa : ℚ) * (2 : ℚ) ^ exponent +
+      (2 : ℚ) ^ (exponent + shift) / 2)
+    rw [sub_add_eq_sub_sub, sub_self, zero_sub, add_sub_add_right_eq_sub] at hneg
+    exact hneg
+  change |signCoefficient sign * (Rounding.nearestEven mantissa (2 ^ shift) : ℚ) *
+    (2 : ℚ) ^ (exponent + shift) -
+    signCoefficient sign * mantissa * (2 : ℚ) ^ exponent| ≤ (2 : ℚ) ^ (exponent + shift) / 2
+  cases sign with
+  | positive =>
+    simp only [signCoefficient, one_mul]
+    exact habs
+  | negative =>
+    simp only [signCoefficient, neg_mul, one_mul]
+    rw [sub_neg_eq_add, add_comm, ← sub_eq_add_neg, abs_sub_comm]
+    exact habs
 theorem dyadic_padding_exact (sign : Sign) (mantissa shift : Nat) (exponent : Int) :
     signCoefficient sign * ((mantissa * 2 ^ shift : Nat) : ℚ) * (2 : ℚ) ^ (exponent - shift) =
       signCoefficient sign * mantissa * (2 : ℚ) ^ exponent := by
-  have hp : (2:ℚ)^shift * (2:ℚ)^(exponent-shift) = (2:ℚ)^exponent := by
-    rw [← zpow_natCast, ← zpow_add₀ (by norm_num : (2:ℚ) ≠ 0)]
+  have hp : (2 : ℚ) ^ shift * (2 : ℚ) ^ (exponent - shift) = (2 : ℚ) ^ exponent := by
+    rw [← zpow_natCast, ← zpow_add₀ two_ne_zero]
     congr 1
     omega
-  push_cast
-  calc
-    signCoefficient sign * (mantissa * (2:ℚ)^shift) * (2:ℚ)^(exponent-shift) =
-        signCoefficient sign * mantissa * ((2:ℚ)^shift * (2:ℚ)^(exponent-shift)) := by ring
-    _ = _ := by rw [hp]
+  rw [Nat.cast_mul, Nat.cast_pow, Nat.cast_ofNat, ← hp]
+  ring
 
 theorem model_roundWithAccuracy_zero (spec : Format) (sign : Sign) (exponent : Int) :
     roundWithAccuracy spec sign 0 exponent .exact = .zero sign := by
   rw [model_round_exact_components]
   have hp := Nat.two_pow_pos spec.mantissaBits
-  simp [Rounding.nearestEven]
-  omega
+  have hzero : Rounding.nearestEven 0
+      (2 ^ (spec.targetExponent (totalExponent 0 exponent) - exponent).toNat) = 0 := by
+    unfold Rounding.nearestEven
+    dsimp only
+    rw [Nat.zero_div, Nat.zero_mod, Nat.mul_zero,
+      ite_eq_right (fun h => h.elim (Nat.not_lt_zero _)
+        (fun ⟨h1, _⟩ => Nat.ne_of_gt (Nat.two_pow_pos _) h1))]
+  rw [hzero, ite_eq_right (Nat.ne_of_gt hp).symm, dite_eq_left rfl]
 
 theorem model_round_zero (spec : Format) (sign : Sign) (exponent : Int) :
     round spec sign 0 exponent = .zero sign := by
@@ -293,7 +333,7 @@ theorem model_round_error (spec : Format) (sign : Sign) (mantissa : Nat) (expone
   by_cases hz : mantissa = 0
   · rw [hz, model_round_zero]
     simp only [unpackedValue, Nat.cast_zero, mul_zero, zero_mul, sub_self, abs_zero]
-    exact div_nonneg (le_of_lt (zpow_pos (by norm_num : (0:ℚ) < 2) _)) (by norm_num)
+    exact div_nonneg (zpow_pos zero_lt_two _).le zero_le_two
   · let target := spec.targetExponent (totalExponent mantissa exponent)
     let shift := (exponent-target).toNat
     have hp : 0 < mantissa := by omega
@@ -309,7 +349,8 @@ theorem model_round_error (spec : Format) (sign : Sign) (mantissa : Nat) (expone
     change |unpackedValue (roundWithAccuracy spec sign (mantissa*2^shift) (exponent-shift) .exact)
       -
       signCoefficient sign * mantissa * (2:ℚ)^exponent| ≤ (2:ℚ)^target/2 at error
-    simpa only [round, decreaseExponent, Nat.shiftLeft_eq] using error
+    rw [round, decreaseExponent, Nat.shiftLeft_eq]
+    exact error
 
 def ModelNormalized (spec : Format) : UnpackedFloat → Prop
   | .zero _ => True
@@ -320,9 +361,11 @@ def ModelNormalized (spec : Format) : UnpackedFloat → Prop
 
 theorem model_rounded_not_below (em : ExtendedMantissa) : em.mantissa ≤ em.roundedMantissa := by
   rcases em with ⟨mantissa, r, s⟩
-  cases r <;> cases s <;>
-    simp [ExtendedMantissa.roundedMantissa, ExtendedMantissa.accuracy,
-      Accuracy.roundToNearestEven]
+  cases r <;> cases s
+  · exact Nat.le_refl _
+  · exact Nat.le_refl _
+  · exact Nat.le_add_right _ _
+  · exact Nat.le_succ _
 
 theorem model_first_normalized_lower (spec : Format) (mantissa : Nat) (exponent : Int)
     (accuracy : Accuracy) (hp : 0 < mantissa)
@@ -465,14 +508,17 @@ theorem model_unpack_pack_normalized (spec : Format) (value : UnpackedFloat)
   | infinity sign => contradiction
   | zero sign =>
     rw [pack, packedZero, model_unpack_components]
-    have hn : (0#spec.exponentBits) ≠ -1#spec.exponentBits := by
+    have hn : (0 : BitVec spec.exponentBits) ≠ -1#spec.exponentBits := by
       have hp := Nat.one_lt_two_pow (Nat.ne_of_gt (Nat.zero_lt_of_lt spec.he))
       intro h
       have := congrArg BitVec.toNat h
-      simp only [BitVec.toNat_ofNat, Nat.zero_mod, BitVec.neg_one_eq_allOnes,
+      rw [show (0 : BitVec spec.exponentBits).toNat = 0 from rfl, BitVec.neg_one_eq_allOnes,
         BitVec.toNat_allOnes] at this
       omega
-    simp [hn]
+    have h0e : (0 : BitVec spec.exponentBits) = 0#spec.exponentBits := rfl
+    have h0m : (0 : BitVec spec.mantissaBitsWithoutImplicit) =
+        0#spec.mantissaBitsWithoutImplicit := rfl
+    rw [ite_eq_right hn, ite_eq_left h0e, dite_eq_left h0m]
   | finite sign mantissa exponent positive =>
     rcases normal with ⟨hbound, hemin, hleading⟩
     change (exponent + spec.exponentBias + spec.mantissaBitsWithoutImplicit).toNat + 1 <
@@ -501,7 +547,7 @@ theorem model_unpack_pack_normalized (spec : Format) (value : UnpackedFloat)
     by_cases leading : 2 ^ spec.mantissaBitsWithoutImplicit ≤ mantissa
     · have logeq : mantissa.log2 = spec.mantissaBitsWithoutImplicit := by
         apply (Nat.log2_eq_iff (by omega : mantissa ≠ 0)).mpr
-        exact ⟨leading, by simpa [Format.mantissaBits, Nat.add_comm] using hbound⟩
+        exact ⟨leading, by rw [Format.mantissaBits, Nat.add_comm] at hbound; exact hbound⟩
       have hnormal : mantissa.log2 + 1 = spec.mantissaBits := by
         rw [logeq, Format.mantissaBits]
         omega
@@ -515,8 +561,9 @@ theorem model_unpack_pack_normalized (spec : Format) (value : UnpackedFloat)
           Nat.add_comm]
       have hquot : mantissa / 2 ^ spec.mantissaBitsWithoutImplicit = 1 := by
         apply Nat.div_eq_of_lt_le
-        · simpa using leading
-        · simpa [Format.mantissaBits, Nat.add_comm, Nat.pow_succ, Nat.mul_comm] using hbound
+        · rw [Nat.one_mul]; exact leading
+        · rw [Format.mantissaBits, Nat.add_comm, Nat.pow_succ, Nat.mul_comm] at hbound
+          exact hbound
       have hreconstruct : 2 ^ spec.mantissaBitsWithoutImplicit +
           mantissa % 2 ^ spec.mantissaBitsWithoutImplicit = mantissa := by
         have h := Nat.div_add_mod mantissa (2 ^ spec.mantissaBitsWithoutImplicit)
@@ -575,7 +622,8 @@ theorem model_unpack_format (spec : Format) (exponentWidth : 1 < spec.exponentBi
         intro h
         apply inf
         apply BitVec.eq_of_toNat_eq
-        simpa only [BitVec.neg_one_eq_allOnes, BitVec.toNat_allOnes] using h
+        rw [BitVec.neg_one_eq_allOnes, BitVec.toNat_allOnes]
+        exact h
       omega
     rw [ite_eq_right inf] at unpackEq
     by_cases ez : ev = 0#_
@@ -624,8 +672,8 @@ theorem model_unpack_format (spec : Format) (exponentWidth : 1 < spec.exponentBi
 theorem model_finite_abs (sign : Sign) (mantissa : Nat) (exponent : Int)
     (positive : 0 < mantissa) :
     |unpackedValue (.finite sign mantissa exponent positive)| = mantissa * (2 : ℚ) ^ exponent := by
-  have hp : (0:ℚ) ≤ (mantissa:ℚ) * (2:ℚ)^exponent :=
-    mul_nonneg (Nat.cast_nonneg _) (le_of_lt (zpow_pos (by norm_num) _))
+  have hp : (0 : ℚ) ≤ (mantissa : ℚ) * (2 : ℚ) ^ exponent :=
+    mul_nonneg (Nat.cast_nonneg _) (zpow_pos zero_lt_two _).le
   cases sign <;> simp only [unpackedValue, signCoefficient, one_mul, neg_mul, abs_neg] <;>
     exact abs_of_nonneg hp
 
@@ -640,12 +688,15 @@ theorem model_fits_of_value_bound (spec : Format) (value : UnpackedFloat)
   | zero sign => trivial
   | finite sign mantissa exponent positive =>
     rw [model_finite_abs] at bound
-    have hm : (1:ℚ) ≤ mantissa := by exact_mod_cast positive
-    have hp : (0:ℚ) < (2:ℚ)^exponent := zpow_pos (by norm_num) _
+    have hm : (1 : ℚ) ≤ mantissa := by
+      have h := (Nat.cast_le (α := ℚ)).mpr positive
+      rwa [Nat.cast_one] at h
+    have hp : (0 : ℚ) < (2 : ℚ) ^ exponent := zpow_pos zero_lt_two _
     have he : exponent ≤ limit := by
-      apply (zpow_le_zpow_iff_right₀ (by norm_num : (1:ℚ) < 2)).mp
-      have := mul_le_mul_of_nonneg_right hm (le_of_lt hp)
-      linarith
+      apply (zpow_le_zpow_iff_right₀ (one_lt_two : (1 : ℚ) < 2)).mp
+      have h1 := mul_le_mul_of_nonneg_right hm hp.le
+      rw [one_mul] at h1
+      exact h1.trans bound
     dsimp only [ModelFits]
     have hcast : (exponent + spec.exponentBias + spec.mantissaBitsWithoutImplicit).toNat ≤
         (limit + spec.exponentBias + spec.mantissaBitsWithoutImplicit).toNat := by omega
@@ -659,20 +710,24 @@ theorem model_positive_dyadic_window (mantissa : Nat) (exponent : Int) (positive
     (2 : ℚ) ^ (totalExponent mantissa exponent - 1) ≤ mantissa * (2 : ℚ) ^ exponent ∧
       mantissa * (2 : ℚ) ^ exponent < (2 : ℚ) ^ (totalExponent mantissa exponent) := by
   have hlog := (Nat.log2_eq_iff (by omega : mantissa ≠ 0)).mp rfl
-  have hlo : (2:ℚ)^mantissa.log2 ≤ mantissa := by exact_mod_cast hlog.1
-  have hhi : (mantissa:ℚ) < (2:ℚ)^(mantissa.log2+1) := by exact_mod_cast hlog.2
-  have hp : (0:ℚ) < (2:ℚ)^exponent := zpow_pos (by norm_num) _
-  have low := mul_le_mul_of_nonneg_right hlo (le_of_lt hp)
+  have hlo : (2 : ℚ) ^ mantissa.log2 ≤ mantissa := by
+    have h := (Nat.cast_le (α := ℚ)).mpr hlog.1
+    rwa [Nat.cast_pow, Nat.cast_ofNat] at h
+  have hhi : (mantissa : ℚ) < (2 : ℚ) ^ (mantissa.log2 + 1) := by
+    have h := (Nat.cast_lt (α := ℚ)).mpr hlog.2
+    rwa [Nat.cast_pow, Nat.cast_ofNat] at h
+  have hp : (0 : ℚ) < (2 : ℚ) ^ exponent := zpow_pos zero_lt_two _
+  have low := mul_le_mul_of_nonneg_right hlo hp.le
   have high := mul_lt_mul_of_pos_right hhi hp
-  have ht : totalExponent mantissa exponent-1 = (mantissa.log2:Int)+exponent := by
+  have ht : totalExponent mantissa exponent - 1 = (mantissa.log2 : Int) + exponent := by
     simp only [totalExponent]
     omega
-  rw [ht, zpow_add₀ (by norm_num : (2:ℚ) ≠ 0), zpow_natCast]
+  rw [ht, zpow_add₀ two_ne_zero, zpow_natCast]
   constructor
   · exact low
-  · have ht' : totalExponent mantissa exponent = ((mantissa.log2+1:Nat):Int)+exponent := by
-      simp [totalExponent]
-    rw [ht', zpow_add₀ (by norm_num : (2:ℚ) ≠ 0), zpow_natCast]
+  · have ht' : totalExponent mantissa exponent = ((mantissa.log2 + 1 : Nat) : Int) + exponent := by
+      simp only [totalExponent, Nat.cast_add, Nat.cast_one]
+    rw [ht', zpow_add₀ two_ne_zero, zpow_natCast]
     exact high
 
 theorem model_totalExponent_mono (left right : Nat) (leftExponent rightExponent : Int)
@@ -682,7 +737,7 @@ theorem model_totalExponent_mono (left right : Nat) (leftExponent rightExponent 
   have hlo := (model_positive_dyadic_window left leftExponent leftPositive).1
   have hhi := (model_positive_dyadic_window right rightExponent rightPositive).2
   have hp := lt_of_le_of_lt (le_trans hlo ordered) hhi
-  have he := (zpow_lt_zpow_iff_right₀ (by norm_num : (1:ℚ) < 2)).mp hp
+  have he := (zpow_lt_zpow_iff_right₀ (one_lt_two : (1 : ℚ) < 2)).mp hp
   omega
 
 theorem model_normalized_target (spec : Format) (sign : Sign) (mantissa : Nat)
@@ -696,7 +751,7 @@ theorem model_normalized_target (spec : Format) (sign : Sign) (mantissa : Nat)
     omega
   · have logeq : mantissa.log2 = spec.mantissaBitsWithoutImplicit := by
       apply (Nat.log2_eq_iff (by omega : mantissa ≠ 0)).mpr
-      exact ⟨hm, by simpa [Format.mantissaBits, Nat.add_comm] using bound⟩
+      exact ⟨hm, by rw [Format.mantissaBits, Nat.add_comm] at bound; exact bound⟩
     simp only [Format.targetExponent, totalExponent, logeq, Format.mantissaBits]
     omega
 
@@ -709,30 +764,36 @@ theorem model_round_uniform_error (spec : Format) (sign : Sign) (mantissa : Nat)
   by_cases hz : mantissa = 0
   · rw [hz, model_round_zero]
     simp only [unpackedValue, Nat.cast_zero, mul_zero, zero_mul, sub_self, abs_zero]
-    exact div_nonneg (le_of_lt (zpow_pos (by norm_num : (0:ℚ) < 2) _)) (by norm_num)
+    exact div_nonneg (zpow_pos zero_lt_two _).le zero_le_two
   · have hp : 0 < mantissa := by omega
-    have habs : |signCoefficient sign * mantissa * (2:ℚ)^exponent| =
-        mantissa*(2:ℚ)^exponent := model_finite_abs sign mantissa exponent hp
+    have habs : |signCoefficient sign * mantissa * (2 : ℚ) ^ exponent| =
+        mantissa * (2 : ℚ) ^ exponent := model_finite_abs sign mantissa exponent hp
     rw [habs] at bound
     have hlo := (model_positive_dyadic_window mantissa exponent hp).1
-    have htotal : totalExponent mantissa exponent ≤ limit+1 := by
-      have he := (zpow_le_zpow_iff_right₀ (by norm_num : (1:ℚ) < 2)).mp (le_trans hlo bound)
+    have htotal : totalExponent mantissa exponent ≤ limit + 1 := by
+      have he := (zpow_le_zpow_iff_right₀ (one_lt_two : (1 : ℚ) < 2)).mp (le_trans hlo bound)
       omega
     have htarget : spec.targetExponent (totalExponent mantissa exponent) ≤
-        max (limit+1-spec.mantissaBits) spec.minExponent := by
+        max (limit + 1 - spec.mantissaBits) spec.minExponent := by
       dsimp only [Format.targetExponent]
       omega
     apply le_trans (model_round_error spec sign mantissa exponent)
     exact div_le_div_of_nonneg_right
-      (zpow_le_zpow_right₀ (by norm_num : (1:ℚ) ≤ 2) htarget) (by norm_num)
+      (zpow_le_zpow_right₀ (one_le_two : (1 : ℚ) ≤ 2) htarget) zero_le_two
 
 theorem model_sign_apply_value (sign : Sign) (mantissa : Nat) :
     (sign.apply mantissa : ℚ) = signCoefficient sign * mantissa := by
-  cases sign <;> simp [Sign.apply, signCoefficient]
+  cases sign with
+  | positive =>
+    change ((mantissa : Int) : ℚ) = 1 * mantissa
+    rw [Int.cast_natCast, one_mul]
+  | negative =>
+    change ((-(mantissa : Int) : Int) : ℚ) = -1 * mantissa
+    rw [Int.cast_neg, Int.cast_natCast, neg_one_mul]
 
 theorem model_sign_product_value (left right : Sign) :
     signCoefficient (left * right) = signCoefficient left * signCoefficient right := by
-  cases left <;> cases right <;> norm_num [signCoefficient]
+  cases left <;> cases right <;> decide +kernel
 
 theorem model_signed_round_value (spec : Format) (mantissa : Int) (exponent : Int) (zeroSign : Sign)
     (limit : Int) (bound : |(mantissa : ℚ) * (2 : ℚ) ^ exponent| ≤ (2 : ℚ) ^ limit) :
@@ -747,34 +808,38 @@ theorem model_signed_round_value (spec : Format) (mantissa : Int) (exponent : In
     have hs : (signCoefficient Sign.negative * (-mantissa).toNat : ℚ) = mantissa := by
       simp only [signCoefficient]
       have he : ((-mantissa).toNat : Int) = -mantissa := Int.toNat_of_nonneg (by omega)
-      have hc : ((-mantissa).toNat : ℚ) = -(mantissa:ℚ) := by exact_mod_cast he
-      rw [hc]
-      ring
+      have hc : ((-mantissa).toNat : ℚ) = -(mantissa : ℚ) := by
+        rw [← Int.cast_natCast, he, Int.cast_neg]
+      rw [hc, neg_one_mul, neg_neg]
     refine ⟨model_round_normalized _ _ _ _, ?_⟩
     have proof := model_round_uniform_error spec .negative (-mantissa).toNat exponent limit
-      (by simpa only [hs] using bound)
-    simpa only [hs] using proof
+      (by rw [hs]; exact bound)
+    rw [hs] at proof
+    exact proof
   · rename_i zero
     have hn : mantissa = 0 := (Int.compare_eq_eq).mp zero
     subst mantissa
     refine ⟨True.intro, ?_⟩
     simp only [unpackedValue, Int.cast_zero, zero_mul, sub_self, abs_zero]
-    exact div_nonneg (le_of_lt (zpow_pos (by norm_num : (0:ℚ) < 2) _)) (by norm_num)
+    exact div_nonneg (zpow_pos zero_lt_two _).le zero_le_two
   · rename_i positive
     have hn : 0 < mantissa := (Int.compare_eq_gt).mp positive
     have hs : (signCoefficient Sign.positive * mantissa.toNat : ℚ) = mantissa := by
       simp only [signCoefficient, one_mul]
-      exact_mod_cast Int.toNat_of_nonneg (by omega : 0 ≤ mantissa)
+      rw [← Int.cast_natCast, Int.toNat_of_nonneg (by omega : 0 ≤ mantissa)]
     refine ⟨model_round_normalized _ _ _ _, ?_⟩
     have proof := model_round_uniform_error spec .positive mantissa.toNat exponent limit
-      (by simpa only [hs] using bound)
-    simpa only [hs] using proof
+      (by rw [hs]; exact bound)
+    rw [hs] at proof
+    exact proof
 
 theorem model_format_min_nonpositive (spec : Format) : spec.minExponent ≤ 0 := by
   have hm := spec.hm
   have hp := Nat.two_pow_pos (spec.exponentBits-1)
   simp only [Format.minExponent, Format.mantissaBits]
-  have hpower : (1:Int) ≤ 2 ^ (spec.exponentBits-1) := by exact_mod_cast hp
+  have hpower : (1 : Int) ≤ 2 ^ (spec.exponentBits - 1) := by
+    have h := Int.ofNat_le.mpr hp
+    rwa [Int.natCast_pow] at h
   omega
 
 theorem model_product_exponent_ready (spec : Format) (left right : Nat)
@@ -787,13 +852,15 @@ theorem model_product_exponent_ready (spec : Format) (left right : Nat)
   rcases leftNormal with ⟨_, _, leftLeading⟩
   rcases rightNormal with ⟨_, _, rightLeading⟩
   by_cases hl : 2 ^ spec.mantissaBitsWithoutImplicit ≤ left
-  · have hp : 2 ^ spec.mantissaBitsWithoutImplicit ≤ left*right := by nlinarith
-    have hlog : spec.mantissaBitsWithoutImplicit ≤ (left*right).log2 := by
+  · have hp : 2 ^ spec.mantissaBitsWithoutImplicit ≤ left * right :=
+      Nat.le_trans hl (Nat.le_mul_of_pos_right left rightPositive)
+    have hlog : spec.mantissaBitsWithoutImplicit ≤ (left * right).log2 := by
       exact (Nat.le_log2 (Nat.ne_of_gt (Nat.mul_pos leftPositive rightPositive))).mpr hp
     simp only [Format.targetExponent, totalExponent, Format.mantissaBits]
     omega
   · by_cases hr : 2 ^ spec.mantissaBitsWithoutImplicit ≤ right
-    · have hp : 2 ^ spec.mantissaBitsWithoutImplicit ≤ left*right := by nlinarith
+    · have hp : 2 ^ spec.mantissaBitsWithoutImplicit ≤ left * right :=
+        Nat.le_trans hr (Nat.le_mul_of_pos_left right leftPositive)
       have hlog : spec.mantissaBitsWithoutImplicit ≤ (left*right).log2 := by
         exact (Nat.le_log2 (Nat.ne_of_gt (Nat.mul_pos leftPositive rightPositive))).mpr hp
       simp only [Format.targetExponent, totalExponent, Format.mantissaBits]
@@ -820,35 +887,41 @@ theorem model_mul_dyadic_local (spec : Format) (left right : UnpackedFloat)
       |unpackedValue (UnpackedFloat.mul spec left right) -
         unpackedValue left * unpackedValue right| ≤
         (2 : ℚ) ^ (max (limit + 1 - spec.mantissaBits) spec.minExponent) / 2 := by
-  have epsilon : (0:ℚ) ≤ (2:ℚ)^(max (limit+1-spec.mantissaBits) spec.minExponent)/2 :=
-    div_nonneg (le_of_lt (zpow_pos (by norm_num : (0:ℚ) < 2) _)) (by norm_num)
+  have epsilon : (0 : ℚ) ≤ (2 : ℚ) ^ (max (limit + 1 - spec.mantissaBits) spec.minExponent) / 2 :=
+    div_nonneg (zpow_pos zero_lt_two _).le zero_le_two
   cases left with
   | notANumber => contradiction
   | infinity sign => contradiction
   | zero sign =>
     cases right <;> first | contradiction |
-      simpa only [UnpackedFloat.mul, ModelNormalized, unpackedValue, zero_mul,
-        sub_self, abs_zero, true_and] using epsilon
+      exact ⟨True.intro, by
+        change |(0 : ℚ) - 0 * _| ≤ _
+        rw [zero_mul, sub_self, abs_zero]
+        exact epsilon⟩
   | finite leftSign lm le lp =>
     cases right with
     | notANumber => contradiction
     | infinity sign => contradiction
     | zero rightSign =>
-      simpa only [UnpackedFloat.mul, ModelNormalized, unpackedValue, mul_zero,
-        sub_self, abs_zero, true_and] using epsilon
+      exact ⟨True.intro, by
+        change |(0 : ℚ) - _ * 0| ≤ _
+        rw [mul_zero, sub_self, abs_zero]
+        exact epsilon⟩
     | finite rightSign rm re rp =>
       have ready := model_product_exponent_ready spec lm rm le re leftSign rightSign lp rp
         leftNormal rightNormal
       simp only [UnpackedFloat.mul]
       rw [← model_round_without_padding spec _ _ _ ready]
-      have heq : signCoefficient (leftSign*rightSign) * (lm*rm:Nat) * (2:ℚ)^(le+re) =
-          unpackedValue (.finite leftSign lm le lp)*unpackedValue (.finite rightSign rm re rp) := by
-        rw [model_sign_product_value, zpow_add₀ (by norm_num : (2:ℚ) ≠ 0)]
+      have heq : signCoefficient (leftSign * rightSign) * (lm * rm : Nat) * (2 : ℚ) ^ (le + re) =
+          unpackedValue (.finite leftSign lm le lp) *
+            unpackedValue (.finite rightSign rm re rp) := by
+        rw [model_sign_product_value, zpow_add₀ two_ne_zero]
         simp only [unpackedValue, Nat.cast_mul]
-        ring
-      exact ⟨model_round_normalized _ _ _ _, by
-        simpa only [heq] using model_round_uniform_error spec (leftSign*rightSign) (lm*rm)
-          (le+re) limit (by simpa only [heq] using bound)⟩
+        rw [mul_mul_mul_comm (signCoefficient leftSign), mul_mul_mul_comm]
+      have hproof := model_round_uniform_error spec (leftSign * rightSign) (lm * rm) (le + re)
+        limit (by rw [heq]; exact bound)
+      rw [heq] at hproof
+      exact ⟨model_round_normalized _ _ _ _, hproof⟩
 
 theorem model_decrease_dyadic_value (sign : Sign) (mantissa : Nat) (exponent target : Int)
     (ordered : target ≤ exponent) :
@@ -869,8 +942,8 @@ theorem model_add_dyadic_local (spec : Format) (left right : UnpackedFloat)
       |unpackedValue (UnpackedFloat.add spec left right) -
         (unpackedValue left + unpackedValue right)| ≤
         (2 : ℚ) ^ (max (limit + 1 - spec.mantissaBits) spec.minExponent) / 2 := by
-  have epsilon : (0:ℚ) ≤ (2:ℚ)^(max (limit+1-spec.mantissaBits) spec.minExponent)/2 :=
-    div_nonneg (le_of_lt (zpow_pos (by norm_num : (0:ℚ) < 2) _)) (by norm_num)
+  have epsilon : (0 : ℚ) ≤ (2 : ℚ) ^ (max (limit + 1 - spec.mantissaBits) spec.minExponent) / 2 :=
+    div_nonneg (zpow_pos zero_lt_two _).le zero_le_two
   cases left with
   | notANumber => contradiction
   | infinity sign => contradiction
@@ -880,18 +953,25 @@ theorem model_add_dyadic_local (spec : Format) (left right : UnpackedFloat)
     | infinity s => contradiction
     | zero s =>
       cases sign <;> cases s <;>
-        change True ∧ |(0:ℚ)-(0+0)| ≤ _
-      all_goals exact ⟨True.intro, by simpa only [add_zero, sub_self, abs_zero] using epsilon⟩
+        exact ⟨True.intro, by
+          change |(0 : ℚ) - (0 + 0)| ≤ _
+          rw [add_zero, sub_self, abs_zero]
+          exact epsilon⟩
     | finite s m e hp =>
-      simpa only [UnpackedFloat.add, unpackedValue, zero_add, sub_self, abs_zero] using
-        And.intro rightNormal epsilon
+      exact ⟨rightNormal, by
+        change |unpackedValue (.finite s m e hp) - (0 + unpackedValue (.finite s m e hp))| ≤ _
+        rw [zero_add, sub_self, abs_zero]
+        exact epsilon⟩
   | finite leftSign lm le lp =>
     cases right with
     | notANumber => contradiction
     | infinity sign => contradiction
     | zero rightSign =>
-      simpa only [UnpackedFloat.add, unpackedValue, add_zero, sub_self, abs_zero] using
-        And.intro leftNormal epsilon
+      exact ⟨leftNormal, by
+        change |unpackedValue (.finite leftSign lm le lp) -
+          (unpackedValue (.finite leftSign lm le lp) + 0)| ≤ _
+        rw [add_zero, sub_self, abs_zero]
+        exact epsilon⟩
     | finite rightSign rm re rp =>
       simp only [UnpackedFloat.add]
       let target := min le re
@@ -906,9 +986,9 @@ theorem model_add_dyadic_local (spec : Format) (left right : UnpackedFloat)
         rw [Int.cast_add, add_mul, hl, hr]
         rfl
       have proof := model_signed_round_value spec sum target .positive limit
-        (by simpa only [heq] using bound)
-      change ModelNormalized spec (normalize spec sum target .positive) ∧ _
-      simpa only [heq] using proof
+        (by rw [heq]; exact bound)
+      rw [heq] at proof
+      exact proof
 
 theorem model_unpack_finite_exponent (spec : Format) (bits : BitVec spec.numBits) :
     (unpack spec bits).isFinite =
@@ -931,10 +1011,10 @@ theorem model_unpack_finite_exponent (spec : Format) (bits : BitVec spec.numBits
         intro h
         apply inf
         apply BitVec.eq_of_toNat_eq
-        simpa only [BitVec.neg_one_eq_allOnes, BitVec.toNat_allOnes] using h
+        rw [BitVec.neg_one_eq_allOnes, BitVec.toNat_allOnes]
+        exact h
       omega
-    simp only [show (unpackExponent bits).toNat < 2 ^ spec.exponentBits-1 from hn,
-      decide_true]
+    rw [decide_eq_true hn]
     unfold unpack
     rw [ite_eq_right inf]
     split
@@ -1028,6 +1108,12 @@ theorem model_add32_decoded (left right : Binary32) (leftFinite : left.Finite)
   rw [model_ofBits32_decoded left leftFinite, model_ofBits32_decoded right rightFinite]
   exact model_unpack_pack_normalized _ _ normal fits
 
+private theorem q_pow16 : (2 : ℚ) ^ (16 : Int) = 65536 := by decide +kernel
+
+private theorem q_b64_radius :
+    (2 : ℚ) ^ (max ((16 : Int) + 1 - Format.binary64.mantissaBits)
+      Format.binary64.minExponent) / 2 = 1 / 137438953472 := by decide +kernel
+
 theorem model_local64_fits (value : UnpackedFloat) (exactValue : ℚ)
     (normal : ModelNormalized Format.binary64 value)
     (bound : |exactValue| ≤ 65536)
@@ -1035,13 +1121,9 @@ theorem model_local64_fits (value : UnpackedFloat) (exactValue : ℚ)
     ModelFits Format.binary64 value := by
   apply model_fits_of_value_bound Format.binary64 value
     (model_normalized_finite _ _ normal) 17 (by decide)
-  calc
-    |unpackedValue value| = |(unpackedValue value-exactValue)+exactValue| := by
-      congr 1
-      ring
-    _ ≤ |unpackedValue value-exactValue|+|exactValue| := abs_add_le _ _
-    _ ≤ 1/137438953472+65536 := add_le_add error bound
-    _ ≤ (2:ℚ)^((17:Int)) := by norm_num
+  have ht := abs_add_le (unpackedValue value - exactValue) exactValue
+  rw [sub_add_cancel] at ht
+  exact ht.trans ((add_le_add error bound).trans (by decide +kernel))
 
 theorem binary64_add_finite_error (left right : Binary64) (leftFinite : left.Finite)
     (rightFinite : right.Finite)
@@ -1053,23 +1135,20 @@ theorem binary64_add_finite_error (left right : Binary64) (leftFinite : left.Fin
     ((model_decoded64_finite left).mpr leftFinite)).1
   have rightNormal := (model_unpack_format Format.binary64 (by decide) right.bits.toBitVec
     ((model_decoded64_finite right).mpr rightFinite)).1
-  have power : (2 : ℚ) ^ (16 : Int) = 65536 := by norm_num
   have localProof := model_add_dyadic_local Format.binary64 (decoded64 left) (decoded64 right)
-    leftNormal rightNormal 16 (by simpa only [numerical64, power] using bound)
+    leftNormal rightNormal 16 (q_pow16.symm ▸ bound)
   have error : |unpackedValue (UnpackedFloat.add Format.binary64 (decoded64 left) (decoded64
-    right))-
-      (numerical64 left+numerical64 right)| ≤ 1/137438953472 := by
-    have radius : (2:ℚ)^(max ((16:Int)+1-Format.binary64.mantissaBits)
-        Format.binary64.minExponent)/2 = 1/137438953472 := by norm_num [Format.mantissaBits,
-          Format.minExponent]
-    simpa only [numerical64, radius] using localProof.2
+      right)) - (numerical64 left + numerical64 right)| ≤ 1 / 137438953472 :=
+    q_b64_radius ▸ localProof.2
   have fits := model_local64_fits _ _ localProof.1 bound error
   have exactDecoded := model_add64_decoded left right leftFinite rightFinite localProof.1 fits
   constructor
   · apply (model_decoded64_finite _).mp
     rw [exactDecoded]
     exact model_normalized_finite _ _ localProof.1
-  · simpa only [numerical64, exactDecoded] using error
+  · change |unpackedValue (decoded64 (left.add right)) - _| ≤ _
+    rw [exactDecoded]
+    exact error
 
 theorem binary64_mul_finite_error (left right : Binary64) (leftFinite : left.Finite)
     (rightFinite : right.Finite)
@@ -1081,21 +1160,18 @@ theorem binary64_mul_finite_error (left right : Binary64) (leftFinite : left.Fin
     ((model_decoded64_finite left).mpr leftFinite)).1
   have rightNormal := (model_unpack_format Format.binary64 (by decide) right.bits.toBitVec
     ((model_decoded64_finite right).mpr rightFinite)).1
-  have power : (2 : ℚ) ^ (16 : Int) = 65536 := by norm_num
   have localProof := model_mul_dyadic_local Format.binary64 (decoded64 left) (decoded64 right)
-    leftNormal rightNormal 16 (by simpa only [numerical64, power] using bound)
+    leftNormal rightNormal 16 (q_pow16.symm ▸ bound)
   have error : |unpackedValue (UnpackedFloat.mul Format.binary64 (decoded64 left) (decoded64
-    right))-
-      (numerical64 left*numerical64 right)| ≤ 1/137438953472 := by
-    have radius : (2:ℚ)^(max ((16:Int)+1-Format.binary64.mantissaBits)
-        Format.binary64.minExponent)/2 = 1/137438953472 := by norm_num [Format.mantissaBits,
-          Format.minExponent]
-    simpa only [numerical64, radius] using localProof.2
+      right)) - numerical64 left * numerical64 right| ≤ 1 / 137438953472 :=
+    q_b64_radius ▸ localProof.2
   have fits := model_local64_fits _ _ localProof.1 bound error
   have exactDecoded := model_mul64_decoded left right leftFinite rightFinite localProof.1 fits
   constructor
   · apply (model_decoded64_finite _).mp
     rw [exactDecoded]
     exact model_normalized_finite _ _ localProof.1
-  · simpa only [numerical64, exactDecoded] using error
+  · change |unpackedValue (decoded64 (left.mul right)) - _| ≤ _
+    rw [exactDecoded]
+    exact error
 end AcornVerif.CurrentArithmetic
