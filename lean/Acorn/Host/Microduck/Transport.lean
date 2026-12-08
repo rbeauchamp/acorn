@@ -58,37 +58,33 @@ theorem HeardQueue.take_clears (queue : HeardQueue) :
 
 @[expose] def SocketPathValid (raw : String) : Prop :=
   raw ≠ "" ∧ ¬ raw.startsWith "-" ∧
-    ∀ c ∈ raw.toList, c ≠ '\x00' ∧ c ≠ '\n' ∧ c ≠ '\r'
+    ∀ c ∈ raw.toList, 32 ≤ c.toNat ∧ c.toNat ≠ 127
 
 @[expose] def socketPathAllowed (raw : String) : Bool :=
   !raw.isEmpty && !raw.startsWith "-" &&
-    raw.toList.all fun c => c != '\x00' && c != '\n' && c != '\r'
+    raw.toList.all fun c => decide (32 ≤ c.toNat) && c.toNat != 127
 
 theorem socketPathAllowed_iff (raw : String) :
     socketPathAllowed raw = true ↔ SocketPathValid raw := by
   unfold socketPathAllowed SocketPathValid
-  simp only [Bool.and_eq_true, Bool.not_eq_true', List.all_eq_true, bne_iff_ne]
+  simp only [Bool.and_eq_true, Bool.not_eq_true', List.all_eq_true, decide_eq_true_eq, bne_iff_ne]
   constructor
   · rintro ⟨⟨notEmpty, notDash⟩, chars⟩
-    refine ⟨?_, ?_, fun c inside => ?_⟩
+    refine ⟨?_, ?_, fun c inside => chars c inside⟩
     · intro empty
       subst empty
       simp at notEmpty
     · intro starts
       rw [starts] at notDash
       cases notDash
-    · have ok := chars c inside
-      exact ⟨ok.1.1, ok.1.2, ok.2⟩
   · rintro ⟨notEmpty, notDash, chars⟩
-    refine ⟨⟨?_, ?_⟩, fun c inside => ?_⟩
+    refine ⟨⟨?_, ?_⟩, fun c inside => chars c inside⟩
     · cases h : raw.isEmpty with
       | false => rfl
       | true => exact absurd (String.isEmpty_iff.mp h) notEmpty
     · cases h : raw.startsWith "-" with
       | false => rfl
       | true => exact absurd h notDash
-    · have ok := chars c inside
-      exact ⟨⟨ok.1, ok.2.1⟩, ok.2.2⟩
 
 @[expose] def admitSocketPath (raw : String) : Except String System.FilePath :=
   if socketPathAllowed raw then .ok ⟨raw⟩
@@ -214,7 +210,7 @@ theorem socket_path_rejects_flag_injection (raw : String) (dash : raw.startsWith
   admitSocketPath_rejects_dash raw dash
 
 theorem socket_path_rejects_control_chars (raw : String)
-    (bad : ∃ c ∈ raw.toList, c = '\x00' ∨ c = '\n' ∨ c = '\r') :
+    (bad : ∃ c ∈ raw.toList, c.toNat < 32 ∨ c.toNat = 127) :
     (admitSocketPath raw).isOk = false := by
   cases h : admitSocketPath raw with
   | error _ => rfl
@@ -222,10 +218,7 @@ theorem socket_path_rejects_control_chars (raw : String)
     obtain ⟨valid, _⟩ := (admitSocketPath_ok_iff raw p).mp h
     obtain ⟨c, inside, control⟩ := bad
     have allowed := valid.2.2 c inside
-    rcases control with rfl | rfl | rfl
-    · exact absurd rfl allowed.1
-    · exact absurd rfl allowed.2.1
-    · exact absurd rfl allowed.2.2
+    omega
 
 theorem socket_file_type_only_socket (kind : IO.FS.FileType) :
     socketFileTypeAllowed kind = true ↔ kind = .other :=
