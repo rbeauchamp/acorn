@@ -3,13 +3,23 @@
   "study_id": "v2-baseline-diagnostic",
   "protocol_revision": 1,
   "band": "band2_diagnostic",
-  "status": "pre_registered",
+  "status": "completed",
   "agent_package": "acorn-agent-v2",
   "evaluated_commit": "a0cfefb822a421f73c56022985bb7e1e3a2235bf",
   "acceptance_standing": "none",
-  "owner_run_authorization": "pending",
+  "owner_run_authorization": "authorized_2026-12-07",
   "protocol_file": "docs/studies/v2-baseline-diagnostic/protocol.md",
   "seeds_file": "docs/studies/v2-baseline-diagnostic/seeds.txt",
+  "results_file": "docs/studies/v2-baseline-diagnostic/results.md",
+  "raw_manifest_file": "docs/studies/v2-baseline-diagnostic/raw-manifest.sha256",
+  "primary_verdict": "FALSIFIED-PLASTICITY",
+  "triggered_verdicts_causal_order": [
+    "FALSIFIED-PLASTICITY",
+    "FALSIFIED-MEMORY",
+    "FALSIFIED-ENCODER",
+    "FALSIFIED-OPTIONS-PLANNING",
+    "FALSIFIED-CAPACITY-EXPLORATION"
+  ],
   "seed_count": 20,
   "comparators": [
     {
