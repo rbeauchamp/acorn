@@ -187,10 +187,16 @@ theorem anchor_stepSize (state : NumericState config dimension) (idx : FeatIdx d
   { state with transient := { state.transient with
       eligible := swapRemove state.transient.eligible pos inRange } }
 
-@[expose] def clearTransientCosted (state : NumericState config dimension) :
+def clearTransientCosted (state : NumericState config dimension) :
     Costed (NumericState config dimension) := do
   let zero ← TransientState.zeroCosted dimension
   Costed.pure { state with transient := zero }
+
+theorem clearTransientCosted_within (κ : Costs) (state : NumericState config dimension) :
+    state.clearTransientCosted.Within κ
+      (2 * Library.replicate.control (κ .visit) dimension.capacity + κ .zeroTransient) :=
+  (Costed.bind_within_all (TransientState.zeroCosted_within κ dimension) fun _ =>
+    Costed.pure_within _ κ).mono (Nat.le_of_eq (Nat.add_zero _))
 
 def clearTransient (state : NumericState config dimension) : NumericState config dimension :=
   state.clearTransientCosted.val
@@ -200,12 +206,20 @@ theorem clearTransient_def (state : NumericState config dimension) :
   simp only [clearTransient, clearTransientCosted, Costed.bind_val, Costed.pure_val,
     TransientState.zeroCosted_val]
 
-@[expose] def releaseEligibleCosted (state : NumericState config dimension) :
+def releaseEligibleCosted (state : NumericState config dimension) :
     Costed (NumericState config dimension) := do
   let cleared ← Costed.foldlArray
     (fun next idx => Costed.op .clearRegisters (next.clearFeatureRegisters idx)) state
     state.transient.eligible
   Costed.op .releaseClose { cleared with transient := { cleared.transient with eligible := #[] } }
+
+theorem releaseEligibleCosted_within (κ : Costs) (state : NumericState config dimension) :
+    state.releaseEligibleCosted.Within κ
+      (Library.foldlArray.work (κ .visit) state.transient.eligible.size (κ .clearRegisters) +
+        κ .releaseClose) :=
+  Costed.bind_within
+    (Costed.foldlArray_within fun _ _ _ => Costed.op_within _ _ κ)
+    (Costed.op_within _ _ κ)
 
 def releaseEligible (state : NumericState config dimension) : NumericState config dimension :=
   state.releaseEligibleCosted.val
@@ -224,10 +238,20 @@ theorem releaseEligible_def (state : NumericState config dimension) :
     simp only [Costed.foldlArray_val, Costed.op_val]
   rw [h]
 
-@[expose] def linearPredictionCosted (state : NumericState config dimension)
+def linearPredictionCosted (state : NumericState config dimension)
     (features : ActiveSet dimension) : Costed Binary32 :=
   Binary32.sumMapCosted .sumTerm .zero features.indices fun idx =>
     Costed.pure (state.weights.get idx).value
+
+theorem linearPredictionCosted_within (κ : Costs) (state : NumericState config dimension)
+    (features : ActiveSet dimension) :
+    (state.linearPredictionCosted features).Within κ
+      (Library.foldl.work (κ .visit) features.indices.length (κ .sumTerm)) :=
+  Costed.foldl_within fun acc _ _ => by
+    rw [← Costed.bind_eq]
+    exact (Costed.bind_within (next := fun term => Costed.op .sumTerm (acc.add term))
+      (Costed.pure_within _ κ) (Costed.op_within .sumTerm _ κ)).mono
+      (Nat.le_of_eq (Nat.zero_add _))
 
 @[expose] def linearPrediction (state : NumericState config dimension) (features : ActiveSet dimension) :
     Binary32 :=
@@ -250,9 +274,15 @@ theorem linearPrediction_eq_sumFrom (state : NumericState config dimension)
       (features.indices.map fun idx => (state.weights.get idx).value) := by
   simp only [linearPrediction_def, Binary32.sumMap_eq]
 
-@[expose] def predictCosted (state : NumericState config dimension) (features : ActiveSet dimension) :
+def predictCosted (state : NumericState config dimension) (features : ActiveSet dimension) :
     Costed Binary32 :=
   state.linearPredictionCosted features
+
+theorem predictCosted_within (κ : Costs) (state : NumericState config dimension)
+    (features : ActiveSet dimension) :
+    (state.predictCosted features).Within κ
+      (Library.foldl.work (κ .visit) features.indices.length (κ .sumTerm)) :=
+  state.linearPredictionCosted_within κ features
 
 @[expose] def predict (state : NumericState config dimension) (features : ActiveSet dimension) : Binary32 :=
   (state.predictCosted features).val
@@ -342,7 +372,7 @@ theorem firstLoopElement_eq (state : NumericState config dimension) (idx : FeatI
         z.lessOrEqual ((state.transient.lastAlpha.get idx).value.mul config.epsilon)) := by
   simp only [firstLoopElement, anchor_stepSize, LogStepSize.alphaAfter_self, writeBetaValue]
 
-@[expose] def learnFirstLoopGoCosted (config : Config) (delta vDelta traceDecay : Binary32) :
+def learnFirstLoopGoCosted (config : Config) (delta vDelta traceDecay : Binary32) :
     NumericState config dimension → Array (FeatIdx dimension) → Nat →
       Costed (NumericState config dimension)
   | state, work, pos =>
@@ -364,6 +394,28 @@ theorem firstLoopElement_eq (state : NumericState config dimension) (idx : FeatI
     · simp only [swapRemove, Array.size_pop, Array.size_set]
       omega
     · omega
+
+theorem learnFirstLoopGoCosted_within (κ : Costs) (config : Config)
+    (delta vDelta traceDecay : Binary32) (state : NumericState config dimension)
+    (work : Array (FeatIdx dimension)) (pos : Nat) :
+    (learnFirstLoopGoCosted config delta vDelta traceDecay state work pos).Within κ
+      ((work.size - pos) * (κ .visit + κ .firstElement + κ .prune) +
+        (κ .visit + κ .firstClose)) := by
+  fun_induction learnFirstLoopGoCosted config delta vDelta traceDecay state work pos with
+  | case1 state work pos inRange idx next element ih =>
+    have shrinks : (swapRemove work pos inRange).size - pos + 1 = work.size - pos := by
+      simp only [swapRemove, Array.size_pop, Array.size_set]
+      omega
+    refine (Costed.charge_within (Costed.charge_within (Costed.charge_within ih))).mono ?_
+    rw [← shrinks, Nat.succ_mul]
+    omega
+  | case2 state work pos inRange idx next prune element kept ih =>
+    refine (Costed.charge_within (Costed.charge_within ih)).mono ?_
+    have advances : work.size - (pos + 1) + 1 = work.size - pos := by omega
+    rw [← advances, Nat.succ_mul]
+    omega
+  | case3 state work pos outside =>
+    exact (Costed.charge_within (Costed.op_within _ _ κ)).mono (by omega)
 
 def learnFirstLoopGo (config : Config) (delta vDelta traceDecay : Binary32)
     (state : NumericState config dimension) (work : Array (FeatIdx dimension)) (pos : Nat) :
@@ -388,11 +440,47 @@ theorem learnFirstLoopGo_def (config : Config) (delta vDelta traceDecay : Binary
     split <;> simp only [Costed.charge_val] <;> rfl
   · simp only [Costed.charge_val, Costed.op_val]
 
-@[expose] def learnFirstLoopCosted (config : Config) (state : NumericState config dimension)
+theorem learnFirstLoopGo_induct (config : Config) (delta vDelta traceDecay : Binary32)
+    (motive : NumericState config dimension → Array (FeatIdx dimension) → Nat → Prop)
+    (case1 : ∀ (state : NumericState config dimension) (work : Array (FeatIdx dimension))
+      (pos : Nat) (valid : pos < work.size),
+      let idx := work[pos]'valid
+      ∀ (next : NumericState config dimension),
+        state.firstLoopElement idx delta vDelta traceDecay = (next, true) →
+        motive (next.clearFeatureRegisters idx) (swapRemove work pos valid) pos →
+        motive state work pos)
+    (case2 : ∀ (state : NumericState config dimension) (work : Array (FeatIdx dimension))
+      (pos : Nat) (valid : pos < work.size),
+      let idx := work[pos]'valid
+      ∀ (next : NumericState config dimension) (prune : Bool),
+        state.firstLoopElement idx delta vDelta traceDecay = (next, prune) →
+        prune ≠ true →
+        motive next work (pos + 1) →
+        motive state work pos)
+    (case3 : ∀ (state : NumericState config dimension) (work : Array (FeatIdx dimension))
+      (pos : Nat), ¬pos < work.size → motive state work pos)
+    (state : NumericState config dimension) (work : Array (FeatIdx dimension)) (pos : Nat) :
+    motive state work pos :=
+  learnFirstLoopGoCosted.induct config delta vDelta traceDecay motive case1 case2 case3
+    state work pos
+
+def learnFirstLoopCosted (config : Config) (state : NumericState config dimension)
     (delta vDelta traceDecay : Binary32) : Costed (NumericState config dimension) :=
   let work := state.transient.eligible
   let state := { state with transient := { state.transient with eligible := #[] } }
   Costed.charge .firstOpen (learnFirstLoopGoCosted config delta vDelta traceDecay state work 0)
+
+theorem learnFirstLoopCosted_within (κ : Costs) (config : Config)
+    (state : NumericState config dimension) (delta vDelta traceDecay : Binary32) :
+    (state.learnFirstLoopCosted config delta vDelta traceDecay).Within κ
+      (κ .firstOpen + state.transient.eligible.size * (κ .visit + κ .firstElement + κ .prune) +
+        (κ .visit + κ .firstClose)) := by
+  have go := learnFirstLoopGoCosted_within κ config delta vDelta traceDecay
+    { state with transient := { state.transient with eligible := #[] } }
+    state.transient.eligible 0
+  rw [Nat.sub_zero] at go
+  refine (Costed.charge_within go).mono ?_
+  omega
 
 def learnFirstLoop (config : Config) (state : NumericState config dimension)
     (delta vDelta traceDecay : Binary32) : NumericState config dimension :=
@@ -464,7 +552,7 @@ theorem stepSizes_eq (state : NumericState config dimension)
     indices.map state.stepSize = indices.map fun idx => (state.beta.get idx).alpha :=
   List.map_congr_left fun idx _ => state.stepSize_eq idx
 
-@[expose] def learnSecondLoopGoCosted (overshoot : Bool) (scale oneSubT : Binary32) :
+def learnSecondLoopGoCosted (overshoot : Bool) (scale oneSubT : Binary32) :
     List (FeatIdx dimension) → List Binary32 → NumericState config dimension → Binary32 →
       Costed (NumericState config dimension × Binary32)
   | idx :: indices, alpha :: alphas, state, vDelta =>
@@ -472,6 +560,23 @@ theorem stepSizes_eq (state : NumericState config dimension)
     Costed.charge .visit <| Costed.charge .secondElement <|
       learnSecondLoopGoCosted overshoot scale oneSubT indices alphas next.1 next.2
   | _, _, state, vDelta => Costed.op .visit (state, vDelta)
+
+theorem learnSecondLoopGoCosted_within (κ : Costs) (overshoot : Bool) (scale oneSubT : Binary32)
+    (indices : List (FeatIdx dimension)) (alphas : List Binary32)
+    (state : NumericState config dimension) (vDelta : Binary32) :
+    (learnSecondLoopGoCosted overshoot scale oneSubT indices alphas state vDelta).Within κ
+      (indices.length * (κ .visit + κ .secondElement) + κ .visit) := by
+  induction indices generalizing alphas state vDelta with
+  | nil =>
+    cases alphas <;>
+      exact (Costed.op_within _ _ κ).mono (Nat.le_add_left _ _)
+  | cons idx rest ih =>
+    cases alphas with
+    | nil => exact (Costed.op_within _ _ κ).mono (Nat.le_add_left _ _)
+    | cons alpha alphas =>
+      refine (Costed.charge_within (Costed.charge_within (ih alphas _ _))).mono ?_
+      simp only [List.length_cons, Nat.succ_mul]
+      omega
 
 def learnSecondLoopGo (overshoot : Bool) (scale oneSubT : Binary32)
     (indices : List (FeatIdx dimension)) (alphas : List Binary32)
@@ -526,7 +631,7 @@ theorem learnSecondLoopGo_eq_foldl (config : Config) (overshoot : Bool) (e t : B
             (fun (state, vDelta) idx => secondLoopElement config overshoot e t state vDelta idx)
             (state, vDelta) := rfl
 
-@[expose] def learnSecondLoopCosted (config : Config) (state : NumericState config dimension)
+def learnSecondLoopCosted (config : Config) (state : NumericState config dimension)
     (features : ActiveSet dimension) (vDelta : Binary32) :
     Costed (NumericState config dimension × Binary32) := do
   let alphas ← Costed.map (fun idx => Costed.op .read (state.stepSize idx)) features.indices
@@ -537,6 +642,38 @@ theorem learnSecondLoopGo_eq_foldl (config : Config) (overshoot : Bool) (e t : B
     (fun idx => Costed.pure (state.transient.z.get idx).value)
   Costed.charge .secondOpen <| learnSecondLoopGoCosted overshoot (config.eta.div e)
     (Binary32.one.sub t) features.indices alphas state vDelta
+
+theorem learnSecondLoopCosted_within (κ : Costs) (config : Config)
+    (state : NumericState config dimension) (features : ActiveSet dimension) (vDelta : Binary32) :
+    (state.learnSecondLoopCosted config features vDelta).Within κ
+      (Library.map.work (κ .visit) features.indices.length (κ .read) +
+        Library.foldl.work (κ .visit) features.indices.length (κ .sumTerm) +
+        Library.foldl.work (κ .visit) features.indices.length (κ .sumTerm) + κ .secondOpen +
+        (features.indices.length * (κ .visit + κ .secondElement) + κ .visit)) := by
+  have length : (Costed.map (fun idx => Costed.op .read (state.stepSize idx))
+      features.indices).val.length = features.indices.length := by
+    rw [Costed.map_val]
+    exact List.length_map ..
+  have rate : (Binary32.sumFromCosted .zero
+      (Costed.map (fun idx => Costed.op .read (state.stepSize idx)) features.indices).val).Within κ
+      (Library.foldl.work (κ .visit) features.indices.length (κ .sumTerm)) := by
+    rw [← length]
+    exact Costed.foldl_within fun _ _ _ => Costed.op_within _ _ κ
+  have sumZ : (Binary32.sumMapCosted .sumTerm .zero features.indices
+      (fun idx => Costed.pure (state.transient.z.get idx).value)).Within κ
+      (Library.foldl.work (κ .visit) features.indices.length (κ .sumTerm)) :=
+    Costed.foldl_within fun acc _ _ => by
+      rw [← Costed.bind_eq]
+      exact (Costed.bind_within (next := fun term => Costed.op .sumTerm (acc.add term))
+        (Costed.pure_within _ κ) (Costed.op_within .sumTerm _ κ)).mono
+        (Nat.le_of_eq (Nat.zero_add _))
+  unfold learnSecondLoopCosted
+  refine (Costed.bind_within (Costed.map_within fun _ _ => Costed.op_within _ _ κ)
+    (Costed.bind_within rate
+      (Costed.bind_within sumZ
+        (Costed.charge_within
+          (learnSecondLoopGoCosted_within κ _ _ _ _ _ state vDelta))))).mono ?_
+  omega
 
 def learnSecondLoop (config : Config) (state : NumericState config dimension)
     (features : ActiveSet dimension) (vDelta : Binary32) :
@@ -579,7 +716,7 @@ theorem learnSecondLoop_eq_sumFrom (config : Config) (state : NumericState confi
   simp only [learnSecondLoop_def, Binary32.sumMap_eq, stepSizes_eq]
   exact learnSecondLoopGo_eq_foldl config _ _ _ features.indices features.nodup state vDelta
 
-@[expose] def stepCosted (config : Config) (state : NumericState config dimension)
+def stepCosted (config : Config) (state : NumericState config dimension)
     (features : ActiveSet dimension) (reward : Binary32) :
     Costed (NumericState config dimension × TdStep) := do
   let v ← state.linearPredictionCosted features
@@ -589,6 +726,24 @@ theorem learnSecondLoop_eq_sumFrom (config : Config) (state : NumericState confi
   let (state, vd) ← state.learnSecondLoopCosted config features .zero
   Costed.op .stepClose
     ({ state with transient := { state.transient with vDelta := vd, vOld := v } }, ⟨v, delta⟩)
+
+theorem stepCosted_within (κ : Costs) (config : Config) (state : NumericState config dimension)
+    (features : ActiveSet dimension) (reward : Binary32) :
+    (state.stepCosted config features reward).Within κ
+      (Library.foldl.work (κ .visit) features.indices.length (κ .sumTerm) +
+        (κ .firstOpen + state.transient.eligible.size * (κ .visit + κ .firstElement + κ .prune) +
+          (κ .visit + κ .firstClose)) +
+        (Library.map.work (κ .visit) features.indices.length (κ .read) +
+          Library.foldl.work (κ .visit) features.indices.length (κ .sumTerm) +
+          Library.foldl.work (κ .visit) features.indices.length (κ .sumTerm) + κ .secondOpen +
+          (features.indices.length * (κ .visit + κ .secondElement) + κ .visit)) +
+        κ .stepClose) := by
+  unfold stepCosted
+  refine (Costed.bind_within_all (linearPredictionCosted_within κ state features) fun _ =>
+    Costed.bind_within_all (learnFirstLoopCosted_within κ config state _ _ _) fun first =>
+      Costed.bind_within_all (learnSecondLoopCosted_within κ config first features .zero)
+        fun _ => Costed.op_within _ _ κ).mono ?_
+  omega
 
 def step (config : Config) (state : NumericState config dimension) (features : ActiveSet dimension)
     (reward : Binary32) : NumericState config dimension × TdStep :=
@@ -612,12 +767,29 @@ theorem step_def (config : Config) (state : NumericState config dimension)
   simp only [step, stepCosted, Costed.bind_val, Costed.op_val, linearPrediction, learnFirstLoop,
     learnSecondLoop]
 
-@[expose] def beginTrajectoryCosted (config : Config) (state : NumericState config dimension)
+def beginTrajectoryCosted (config : Config) (state : NumericState config dimension)
     (features : ActiveSet dimension) : Costed (NumericState config dimension) := do
   let state ← state.clearTransientCosted
   let v ← state.predictCosted features
   let (state, vd) ← state.learnSecondLoopCosted config features .zero
   Costed.op .beginClose { state with transient := { state.transient with vOld := v, vDelta := vd } }
+
+theorem beginTrajectoryCosted_within (κ : Costs) (config : Config)
+    (state : NumericState config dimension) (features : ActiveSet dimension) :
+    (state.beginTrajectoryCosted config features).Within κ
+      ((2 * Library.replicate.control (κ .visit) dimension.capacity + κ .zeroTransient) +
+        Library.foldl.work (κ .visit) features.indices.length (κ .sumTerm) +
+        (Library.map.work (κ .visit) features.indices.length (κ .read) +
+          Library.foldl.work (κ .visit) features.indices.length (κ .sumTerm) +
+          Library.foldl.work (κ .visit) features.indices.length (κ .sumTerm) + κ .secondOpen +
+          (features.indices.length * (κ .visit + κ .secondElement) + κ .visit)) +
+        κ .beginClose) := by
+  unfold beginTrajectoryCosted
+  refine (Costed.bind_within_all (clearTransientCosted_within κ state) fun cleared =>
+    Costed.bind_within_all (predictCosted_within κ cleared features) fun _ =>
+      Costed.bind_within_all (learnSecondLoopCosted_within κ config cleared features .zero)
+        fun _ => Costed.op_within _ _ κ).mono ?_
+  omega
 
 def beginTrajectory (config : Config) (state : NumericState config dimension)
     (features : ActiveSet dimension) : NumericState config dimension :=
@@ -633,13 +805,26 @@ theorem beginTrajectory_def (config : Config) (state : NumericState config dimen
   simp only [beginTrajectory, beginTrajectoryCosted, Costed.bind_val, Costed.op_val,
     clearTransient, predict, learnSecondLoop]
 
-@[expose] def terminalStepCosted (config : Config) (state : NumericState config dimension)
+def terminalStepCosted (config : Config) (state : NumericState config dimension)
     (target : Binary32) : Costed (NumericState config dimension × Binary32) := do
   let delta := target.sub state.transient.vOld
   let state ← state.learnFirstLoopCosted config delta state.transient.vDelta
     (config.rule.gamma.mul config.lambda)
   let cleared ← state.clearTransientCosted
   Costed.op .terminalClose (cleared, delta)
+
+theorem terminalStepCosted_within (κ : Costs) (config : Config)
+    (state : NumericState config dimension) (target : Binary32) :
+    (state.terminalStepCosted config target).Within κ
+      ((κ .firstOpen + state.transient.eligible.size * (κ .visit + κ .firstElement + κ .prune) +
+          (κ .visit + κ .firstClose)) +
+        (2 * Library.replicate.control (κ .visit) dimension.capacity + κ .zeroTransient) +
+        κ .terminalClose) := by
+  unfold terminalStepCosted
+  refine (Costed.bind_within_all (learnFirstLoopCosted_within κ config state _ _ _)
+    fun first => Costed.bind_within_all (clearTransientCosted_within κ first)
+      fun _ => Costed.op_within _ _ κ).mono ?_
+  omega
 
 def terminalStep (config : Config) (state : NumericState config dimension) (target : Binary32) :
     NumericState config dimension × Binary32 :=
@@ -655,7 +840,7 @@ theorem terminalStep_def (config : Config) (state : NumericState config dimensio
   simp only [terminalStep, terminalStepCosted, Costed.bind_val, Costed.op_val, learnFirstLoop,
     clearTransient]
 
-@[expose] def planWeightsGoCosted (scale delta : Binary32) :
+def planWeightsGoCosted (scale delta : Binary32) :
     List (FeatIdx dimension) → List Binary32 → NumericState config dimension →
       Costed (NumericState config dimension)
   | idx :: indices, alpha :: alphas, state =>
@@ -663,6 +848,21 @@ theorem terminalStep_def (config : Config) (state : NumericState config dimensio
       alphas
       (state.writeWeight idx ((state.weights.get idx).value.add ((scale.mul alpha).mul delta)))
   | _, _, state => Costed.op .visit state
+
+theorem planWeightsGoCosted_within (κ : Costs) (scale delta : Binary32)
+    (indices : List (FeatIdx dimension)) (alphas : List Binary32)
+    (state : NumericState config dimension) :
+    (planWeightsGoCosted scale delta indices alphas state).Within κ
+      (indices.length * (κ .visit + κ .planElement) + κ .visit) := by
+  induction indices generalizing alphas state with
+  | nil => cases alphas <;> exact (Costed.op_within _ _ κ).mono (Nat.le_add_left _ _)
+  | cons idx rest ih =>
+    cases alphas with
+    | nil => exact (Costed.op_within _ _ κ).mono (Nat.le_add_left _ _)
+    | cons alpha alphas =>
+      refine (Costed.charge_within (Costed.charge_within (ih alphas _))).mono ?_
+      simp only [List.length_cons, Nat.succ_mul]
+      omega
 
 def planWeightsGo (scale delta : Binary32) (indices : List (FeatIdx dimension))
     (alphas : List Binary32) (state : NumericState config dimension) :
@@ -693,7 +893,7 @@ theorem planWeightsGo_eq_foldl (scale delta : Binary32) (indices : List (FeatIdx
     exact ih (state.writeWeight idx
       ((state.weights.get idx).value.add ((scale.mul (state.beta.get idx).alpha).mul delta)))
 
-@[expose] def planStepCosted (config : Config) (state : NumericState config dimension)
+def planStepCosted (config : Config) (state : NumericState config dimension)
     (features : ActiveSet dimension) (target : Binary32) :
     Costed (NumericState config dimension × Binary32) := do
   let v ← state.predictCosted features
@@ -705,6 +905,36 @@ theorem planWeightsGo_eq_foldl (scale delta : Binary32) (indices : List (FeatIdx
     let e := if config.eta.less rate then rate else config.eta
     let next ← planWeightsGoCosted (config.eta.div e) delta features.indices alphas state
     Costed.op .planOpen (next, delta)
+
+theorem planStepCosted_within (κ : Costs) (config : Config) (state : NumericState config dimension)
+    (features : ActiveSet dimension) (target : Binary32) :
+    (state.planStepCosted config features target).Within κ
+      (Library.foldl.work (κ .visit) features.indices.length (κ .sumTerm) +
+        Library.map.work (κ .visit) features.indices.length (κ .read) +
+        Library.foldl.work (κ .visit) features.indices.length (κ .sumTerm) +
+        (features.indices.length * (κ .visit + κ .planElement) + κ .visit) +
+        κ .planOpen) := by
+  have length : (Costed.map (fun idx => Costed.op .read (state.stepSize idx))
+      features.indices).val.length = features.indices.length := by
+    rw [Costed.map_val]
+    exact List.length_map ..
+  have rate : (Binary32.sumFromCosted .zero
+      (Costed.map (fun idx => Costed.op .read (state.stepSize idx)) features.indices).val).Within κ
+      (Library.foldl.work (κ .visit) features.indices.length (κ .sumTerm)) := by
+    rw [← length]
+    exact Costed.foldl_within fun _ _ _ => Costed.op_within _ _ κ
+  unfold planStepCosted
+  refine (Costed.bind_within_all (predictCosted_within κ state features) fun _ =>
+    Costed.within_ite
+      (bound := Library.map.work (κ .visit) features.indices.length (κ .read) +
+        (Library.foldl.work (κ .visit) features.indices.length (κ .sumTerm) +
+          ((features.indices.length * (κ .visit + κ .planElement) + κ .visit) + κ .planOpen)))
+      ((Costed.op_within _ _ κ).mono (by omega))
+      (Costed.bind_within (Costed.map_within fun _ _ => Costed.op_within _ _ κ)
+        (Costed.bind_within rate
+          (Costed.bind_within_all (planWeightsGoCosted_within κ _ _ features.indices _ state)
+            fun _ => Costed.op_within _ _ κ)))).mono ?_
+  omega
 
 def planStep (config : Config) (state : NumericState config dimension)
     (features : ActiveSet dimension) (target : Binary32) :
@@ -752,7 +982,7 @@ theorem planStep_eq_foldl (config : Config) (state : NumericState config dimensi
         (state, delta) := by
   simp only [planStep_def, stepSizes_eq, planWeightsGo_eq_foldl]
 
-@[expose] def retireIndexCosted (state : NumericState config dimension) (idx : FeatIdx dimension) :
+def retireIndexCosted (state : NumericState config dimension) (idx : FeatIdx dimension) :
     Costed (NumericState config dimension) :=
   Costed.bind (Costed.findIdx? state.transient.eligible
     fun entry => Costed.op .compare (entry == idx)) fun found =>
@@ -764,6 +994,16 @@ theorem planStep_eq_foldl (config : Config) (state : NumericState config dimensi
       let state := state.clearFeatureRegisters idx
       let state := state.writeWeight idx .zero
       state.writeBetaValue idx state.rails.initial
+
+theorem retireIndexCosted_within (κ : Costs) (state : NumericState config dimension)
+    (idx : FeatIdx dimension) :
+    (state.retireIndexCosted idx).Within κ
+      (κ .retire + Library.findIdx.work (κ .visit) state.transient.eligible.size (κ .compare)) := by
+  unfold retireIndexCosted
+  rw [← Costed.bind_eq]
+  exact (Costed.bind_within_all
+    (Costed.findIdx?_within fun _ _ => Costed.op_within _ _ κ) fun _ =>
+    Costed.op_within _ _ κ).mono (Nat.le_of_eq (Nat.add_comm _ _))
 
 def retireIndex (state : NumericState config dimension) (idx : FeatIdx dimension) :
     NumericState config dimension :=
@@ -792,7 +1032,19 @@ theorem retireIndex_def (state : NumericState config dimension) (idx : FeatIdx d
   apply congrArg (fun s : NumericState config dimension =>
     ((s.clearFeatureRegisters idx).writeWeight idx .zero).writeBetaValue idx
       ((s.clearFeatureRegisters idx).writeWeight idx .zero).rails.initial)
-  split <;> rfl
+  split
+  · rename_i pos h1
+    split
+    · rename_i pos2 h2
+      cases h1.symm.trans h2
+      rfl
+    · rename_i h2
+      cases h1.symm.trans h2
+  · rename_i h1
+    split
+    · rename_i pos2 h2
+      cases h1.symm.trans h2
+    · rfl
 
 def meanAlpha (state : NumericState config dimension) : Binary32 :=
   (Binary32.sumFrom .zero (state.beta.toList.map (·.alpha))).div
@@ -810,7 +1062,7 @@ theorem activeAlpha_empty (state : NumericState config dimension)
     state.activeAlpha = .zero := by
   simp [activeAlpha, empty]
 
-@[expose] def normalizedStepSizeSumCosted (state : NumericState config dimension) :
+def normalizedStepSizeSumCosted (state : NumericState config dimension) :
     Costed (Binary32 × Nat) :=
   if state.transient.eligible.isEmpty then Costed.op .normalizedOpen (.zero, 0)
   else do
@@ -822,6 +1074,28 @@ theorem activeAlpha_empty (state : NumericState config dimension)
       (((state.beta.get idx).value.sub lo).div span)) entries
     let total ← Binary32.sumFromCosted initial terms
     Costed.op .normalizedOpen (total, state.transient.eligible.size)
+
+theorem normalizedStepSizeSumCosted_within (κ : Costs) (state : NumericState config dimension) :
+    state.normalizedStepSizeSumCosted.Within κ
+      (Library.toList.control (κ .visit) state.transient.eligible.size +
+        Library.map.work (κ .visit) state.transient.eligible.size (κ .normalizedTerm) +
+        Library.foldl.work (κ .visit) state.transient.eligible.size (κ .sumTerm) +
+        κ .normalizedOpen) := by
+  unfold normalizedStepSizeSumCosted
+  split
+  · exact (Costed.op_within _ _ κ).mono (Nat.le_add_left _ _)
+  · refine Costed.Within.mono
+      (a := Library.toList.control (κ .visit) state.transient.eligible.size +
+        (Library.map.work (κ .visit) state.transient.eligible.size (κ .normalizedTerm) +
+          (Library.foldl.work (κ .visit) state.transient.eligible.size (κ .sumTerm) +
+            κ .normalizedOpen))) ?_ (by omega)
+    refine Costed.bind_within (Costed.arrayToList_within _ κ) ?_
+    refine Costed.bind_within
+      ((Costed.map_within fun _ _ => Costed.op_within _ _ κ).mono ?_) ?_
+    · simp [Costed.arrayToList_val]
+    refine Costed.bind_within ((Costed.foldl_within fun _ _ _ => Costed.op_within _ _ κ).mono ?_)
+      (Costed.op_within _ _ κ)
+    simp [Costed.map_val, Costed.arrayToList_val]
 
 def normalizedStepSizeSum (state : NumericState config dimension) : Binary32 × Nat :=
   state.normalizedStepSizeSumCosted.val
@@ -877,7 +1151,7 @@ inductive Entry (dimension : Dimension) where
   | clear
   | release
 
-@[expose] def Entry.applyCosted (entry : Entry dimension) (state : NumericState config dimension) :
+def Entry.applyCosted (entry : Entry dimension) (state : NumericState config dimension) :
     Costed (NumericState config dimension) :=
   match entry with
   | .first delta vDelta decay => state.learnFirstLoopCosted config delta vDelta decay
@@ -897,6 +1171,47 @@ inductive Entry (dimension : Dimension) where
   | .retire idx => state.retireIndexCosted idx
   | .clear => state.clearTransientCosted
   | .release => state.releaseEligibleCosted
+
+theorem Entry.applyCosted_within (κ : Costs) (entry : Entry dimension)
+    (state : NumericState config dimension) {bound : Nat}
+    (fits : match entry with
+      | .first delta vDelta decay =>
+        (state.learnFirstLoopCosted config delta vDelta decay).Within κ bound
+      | .second features vDelta =>
+        (state.learnSecondLoopCosted config features vDelta).Within κ bound
+      | .step features reward =>
+        (state.stepCosted config features reward).Within κ bound
+      | .beginTrajectory features =>
+        (state.beginTrajectoryCosted config features).Within κ bound
+      | .terminal target =>
+        (state.terminalStepCosted config target).Within κ bound
+      | .plan features target =>
+        (state.planStepCosted config features target).Within κ bound
+      | .retire idx =>
+        (state.retireIndexCosted idx).Within κ bound
+      | .clear =>
+        state.clearTransientCosted.Within κ bound
+      | .release =>
+        state.releaseEligibleCosted.Within κ bound) :
+    (entry.applyCosted state).Within κ bound := by
+  cases entry with
+  | first _ _ _ => exact fits
+  | second _ _ =>
+    exact (Costed.bind_within_all fits fun _ => Costed.pure_within _ κ).mono
+      (Nat.le_of_eq (Nat.add_zero _))
+  | step _ _ =>
+    exact (Costed.bind_within_all fits fun _ => Costed.pure_within _ κ).mono
+      (Nat.le_of_eq (Nat.add_zero _))
+  | beginTrajectory _ => exact fits
+  | terminal _ =>
+    exact (Costed.bind_within_all fits fun _ => Costed.pure_within _ κ).mono
+      (Nat.le_of_eq (Nat.add_zero _))
+  | plan _ _ =>
+    exact (Costed.bind_within_all fits fun _ => Costed.pure_within _ κ).mono
+      (Nat.le_of_eq (Nat.add_zero _))
+  | retire _ => exact fits
+  | clear => exact fits
+  | release => exact fits
 
 def Entry.apply (entry : Entry dimension) (state : NumericState config dimension) :
     NumericState config dimension :=

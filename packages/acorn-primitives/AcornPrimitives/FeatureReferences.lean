@@ -121,7 +121,7 @@ theorem PredictionCache.initial_cons (discount : Discount) (rest : List Discount
       .cons (Prediction.project discount .zero) (PredictionCache.initial rest) := by
   rfl
 
-@[expose] def PredictionCache.wordsCosted {discounts : List Discount} :
+def PredictionCache.wordsCosted {discounts : List Discount} :
     PredictionCache discounts → Costed (List Binary32)
   | .nil => Costed.op .visit []
   | .cons value rest => Costed.charge .visit do
@@ -135,6 +135,18 @@ theorem PredictionCache.wordsCosted_val {discounts : List Discount}
     (cache : PredictionCache discounts) :
     cache.wordsCosted.val = cache.words := by
   rfl
+
+theorem PredictionCache.wordsCosted_within (κ : Costs) {discounts : List Discount}
+    (cache : PredictionCache discounts) :
+    cache.wordsCosted.Within κ (discounts.length * (κ .visit + κ .read) + κ .visit) := by
+  induction cache with
+  | nil => exact (Costed.op_within _ _ κ).mono (by simp)
+  | cons value rest ih =>
+    unfold PredictionCache.wordsCosted
+    refine (Costed.charge_within
+      (Costed.bind_within_all ih fun _ => Costed.op_within _ _ κ)).mono ?_
+    simp only [List.length_cons, Nat.succ_mul]
+    omega
 
 theorem PredictionCache.words_nil : (PredictionCache.nil).words = [] := by
   simp only [PredictionCache.words, PredictionCache.wordsCosted, Costed.op_val]
@@ -376,7 +388,7 @@ theorem FeatureRuntime.retire_occupied {shape : PatchShape} {config : Config} {c
   unfold FeatureRuntime.retire
   simp only [occupied, Ensemble.releaseAll_unheld _ _ kept] <;> rfl
 
-@[expose] def FeatureRuntime.encodeCurrentCosted {shape : PatchShape} {config : Config}
+def FeatureRuntime.encodeCurrentCosted {shape : PatchShape} {config : Config}
     {criterion : Criterion} {dimension : Dimension} {discounts : List Discount}
     {activation exploration decision : Type}
     (state : FeatureRuntime shape actions config criterion dimension discounts activation exploration decision)
@@ -397,6 +409,16 @@ theorem FeatureRuntime.encodeCurrentCosted_val {shape : PatchShape} {config : Co
     (state : FeatureRuntime shape actions config criterion dimension discounts activation exploration decision)
     (words : List SensorWord) (patch : Patch shape) :
     (state.encodeCurrentCosted words patch).val = state.encodeCurrent words patch := by
+  rfl
+
+theorem FeatureRuntime.encodeCurrentCosted_eq {shape : PatchShape} {config : Config}
+    {criterion : Criterion} {dimension : Dimension} {discounts : List Discount}
+    {activation exploration decision : Type}
+    (state : FeatureRuntime shape actions config criterion dimension discounts
+      activation exploration decision)
+    (words : List SensorWord) (patch : Patch shape) :
+    state.encodeCurrentCosted words patch =
+      EncodingFrame.computeCosted dimension state.lifecycle.representation.bank words patch := by
   rfl
 
 theorem FeatureRuntime.encodeCurrent_def {shape : PatchShape} {config : Config}

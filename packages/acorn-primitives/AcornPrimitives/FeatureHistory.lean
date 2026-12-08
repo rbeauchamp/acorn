@@ -468,7 +468,7 @@ structure EncodingFrame (dimension : Dimension) {shape : PatchShape} {config : C
   active : SwiftTd.ActiveSet dimension
   fresh : active = encode dimension bank words patch
 
-@[expose] def EncodingFrame.computeCosted (dimension : Dimension) {shape : PatchShape} {config : Config}
+def EncodingFrame.computeCosted (dimension : Dimension) {shape : PatchShape} {config : Config}
     (bank : Bank shape config) (words : List SensorWord) (patch : Patch shape) :
     Costed (EncodingFrame dimension bank words patch) := do
   let units ← Costed.attach (bank.activationsCosted patch)
@@ -496,5 +496,18 @@ theorem EncodingFrame.compute_def (dimension : Dimension) {shape : PatchShape} {
         (encode_eq_encodeWith dimension bank words patch).symm⟩ := by
   simp only [EncodingFrame.compute, EncodingFrame.computeCosted, Costed.bind_val, Costed.pure_val,
     Costed.attach_val, Bank.activationsCosted_val, encodeWithCosted_val]
+
+theorem EncodingFrame.computeCosted_within {shape : PatchShape} {config : Config} (κ : Costs)
+    (dimension : Dimension) (bank : Bank shape config) (words : List SensorWord)
+    (patch : Patch shape) {actBound encBound : Nat}
+    (hAct : (bank.activationsCosted patch).Within κ actBound)
+    (hEnc : (encodeWithCosted dimension config words (bank.activations patch)).Within κ encBound) :
+    (EncodingFrame.computeCosted dimension bank words patch).Within κ
+      (actBound + (encBound + 0)) := by
+  unfold EncodingFrame.computeCosted
+  exact Costed.bind_within (Costed.attach_within hAct)
+    (Costed.bind_within
+      (Costed.attach_within (by simpa [Costed.attach_val, Bank.activationsCosted_val] using hEnc))
+      (Costed.pure_within _ κ))
 
 end Acorn.Features

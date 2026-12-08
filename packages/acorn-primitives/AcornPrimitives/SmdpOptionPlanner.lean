@@ -28,9 +28,9 @@ abbrev SmdpCosted (α : Type) := CostedWith SmdpSite α
 @[expose] def optionDiscountRange (gamma : StrictDiscount) : Interval32 :=
   ⟨.zero, gamma.value, by decide, gamma.legal.1, gamma.legal.2.1⟩
 abbrev OptionDiscount (gamma : StrictDiscount) := Bounded32 (optionDiscountRange gamma)
-@[expose] def zeroOptionDiscount (gamma : StrictDiscount) : OptionDiscount gamma :=
+def zeroOptionDiscount (gamma : StrictDiscount) : OptionDiscount gamma :=
   ⟨.zero, ⟨by decide, Int.le_refl _, gamma.legal.2.1⟩⟩
-@[expose] def fullOptionDiscount (gamma : StrictDiscount) : OptionDiscount gamma :=
+def fullOptionDiscount (gamma : StrictDiscount) : OptionDiscount gamma :=
   ⟨gamma.value, ⟨gamma.legal.1, gamma.legal.2.1, Int.le_refl _⟩⟩
 @[expose] def OptionDiscount.toStrictDiscount {gamma : StrictDiscount}
     (d : OptionDiscount gamma) : StrictDiscount :=
@@ -155,12 +155,12 @@ theorem advanceTrack_valid {optionCount : Nat} (cur : OptionTrack) (hCur : cur.V
   · exact trivial
   · exact stepTrack_valid cur hCur ev
 
-@[expose] def smdpGammaTauTarget64 (gamma : StrictDiscount) (termProb : UnitProb)
+def smdpGammaTauTarget64 (gamma : StrictDiscount) (termProb : UnitProb)
     (nextGammaTau : OptionDiscount gamma) : Binary64 :=
   let gamma64 := Conversion.widen gamma.value; let beta64 := Conversion.widen termProb.value
   let cont64 := binary64One.sub beta64
   (gamma64.mul (cont64.mul (Conversion.widen nextGammaTau.value))).add (gamma64.mul beta64)
-@[expose] def smdpGammaTauTarget (gamma : StrictDiscount) (termProb : UnitProb)
+def smdpGammaTauTarget (gamma : StrictDiscount) (termProb : UnitProb)
     (nextGammaTau : OptionDiscount gamma) : OptionDiscount gamma :=
   Bounded32.project (optionDiscountRange gamma)
     (Conversion.narrow (smdpGammaTauTarget64 gamma termProb nextGammaTau))
@@ -169,7 +169,7 @@ theorem advanceTrack_valid {optionCount : Nat} (cur : OptionTrack) (hCur : cur.V
   let cont64 := binary64One.sub (Conversion.widen termProb.value)
   let effGamma64 := (Conversion.widen gamma.value).mul cont64
   (Conversion.widen reward.value).add (effGamma64.mul (Conversion.widen nextReward.value))
-@[expose] def smdpRewardTarget (gamma : StrictDiscount) (termProb : UnitProb)
+def smdpRewardTarget (gamma : StrictDiscount) (termProb : UnitProb)
     (reward nextReward : ModelReward) : ModelReward :=
   Bounded32.project rewardRange (Conversion.narrow (smdpRewardTarget64 gamma termProb reward nextReward))
 @[expose] def smdpOutcomeCoordTarget64 (gamma : StrictDiscount) (termProb : UnitProb)
@@ -260,7 +260,7 @@ structure SmdpOptionPredictionWithJac (d : Nat) (gamma : StrictDiscount) where
 theorem predictOutcomeCoordWithJac_fst (gammaTau : StrictDiscount) (diag bias : ModelWeight)
     (zCoord : LatentScalar) :
     (predictOutcomeCoordWithJac gammaTau diag bias zCoord).1 =
-      predictOutcomeCoord gammaTau diag bias zCoord := rfl
+      predictOutcomeCoord gammaTau diag bias zCoord := by rfl
 theorem predictOutcomeCoord_bound (gammaTau : StrictDiscount) (diag bias : ModelWeight)
     (zCoord : LatentScalar) :
     (discountedCoordRange gammaTau).Contains (predictOutcomeCoord gammaTau diag bias zCoord).value := by
@@ -275,7 +275,7 @@ private theorem vector_get_mapFinIdx {α β : Type} {n : Nat} (v : Vector α n)
     (v.mapFinIdx f).get i = f i.val (v.get i) i.isLt := by
   change (v.mapFinIdx f)[i.val] = f i.val v[i.val] i.isLt; simp
 
-@[expose] def SmdpOptionSlice.predictGammaTauCosted {d : Nat} (slice : SmdpOptionSlice d)
+def SmdpOptionSlice.predictGammaTauCosted {d : Nat} (slice : SmdpOptionSlice d)
     (gamma : StrictDiscount) (z : LatentVec d) : SmdpCosted (OptionDiscount gamma) := do
   let raw64 ← (affineWideCosted slice.gammaTauWeights slice.gammaTauBias z).mapSite SmdpSite.model
   let sig32 := Portable.sigmoid (Conversion.narrow raw64)
@@ -763,6 +763,10 @@ structure SmdpPlannerState (cfg : PlannerConfig) where
   trackValid := trivial
   stepsApplied := 0
   totalBackups := 0
+theorem SmdpPlannerState.initial_stepsApplied (cfg : PlannerConfig) :
+    (SmdpPlannerState.initial cfg).stepsApplied = 0 := by rfl
+theorem SmdpPlannerState.initial_track (cfg : PlannerConfig) :
+    (SmdpPlannerState.initial cfg).track = .idle := by rfl
 
 @[expose] def pickBetterAction {α : Type} (acc : Option (α × ValueScalar))
     (cand : α) (candVal : ValueScalar) : Option (α × ValueScalar) :=
@@ -851,7 +855,7 @@ theorem smdpChooseActionCosted_within {cfg : PlannerConfig} (state : SmdpPlanner
         fun _ => CostedWith.op_within .smdpChoose _ κ)
       (fun _ => (CostedWith.op_within .smdpChoose acc κ).mono (Nat.le_add_left _ _)))
   rw [List.length_finRange] at hFold; exact hFold
-@[expose] def smdpChooseActionFromMask {cfg : PlannerConfig} {maxActions : Word.Count}
+def smdpChooseActionFromMask {cfg : PlannerConfig} {maxActions : Word.Count}
     (hActions : maxActions.word.toNat = cfg.model.actionCount)
     (state : SmdpPlannerState cfg) (z : LatentVec cfg.model.latentDim)
     (mask : Acorn.Poly.ActionMask maxActions) : Fin maxActions.word.toNat :=
@@ -868,7 +872,7 @@ theorem smdpChooseActionFromMask_legal {cfg : PlannerConfig} {maxActions : Word.
   have hNonempty : ∃ a : Fin cfg.model.actionCount, allowed[a] = true :=
     let ⟨a, ha⟩ := mask.nonempty; ⟨a.cast hActions, by simpa [allowed] using ha⟩
   simpa [smdpChooseActionFromMask, allowed] using smdpChooseAction_legal state z allowed hNonempty
-@[expose] def smdpChooseOptionCosted {cfg : PlannerConfig} (state : SmdpPlannerState cfg)
+def smdpChooseOptionCosted {cfg : PlannerConfig} (state : SmdpPlannerState cfg)
     (z : LatentVec cfg.model.latentDim) (hOpt : 0 < cfg.model.optionCount) :
     SmdpCosted (Fin cfg.model.optionCount × ValueScalar) := do
   let opt0 : Fin cfg.model.optionCount := ⟨0, hOpt⟩
@@ -1181,11 +1185,11 @@ theorem smdpLearnAndPlanCosted_within {cfg : PlannerConfig} (state : SmdpPlanner
 section Codecs
 open Checkpoint Checkpoint.Format
 @[expose] def smdpBinary32Format : Format Binary32 := binary32Codec.format
-@[expose] def smdpBinary32Format_boundedExact : smdpBinary32Format.BoundedExact :=
+def smdpBinary32Format_boundedExact : smdpBinary32Format.BoundedExact :=
   ofCodecBounded binary32Codec_boundedCanonical
 @[expose] def smdpBounded32Format (range : Interval32) : Format (Bounded32 range) :=
   smdpBinary32Format.filterMap (Bounded32.admit range) Bounded32.value
-@[expose] def smdpBounded32Format_boundedExact (range : Interval32) :
+def smdpBounded32Format_boundedExact (range : Interval32) :
     (smdpBounded32Format range).BoundedExact :=
   filterMapRange32_boundedExact smdpBinary32Format_boundedExact range.lower.bits range.upper.bits
     Bounded32.admit_self (fun raw value h => (Bounded32.admit_exact range raw value h).1)
@@ -1194,16 +1198,16 @@ open Checkpoint Checkpoint.Format
 @[expose] def smdpUnitProbFormat : Format UnitProb := smdpBounded32Format Acorn.Poly.unitInterval
 @[expose] def smdpStrictDiscountFormat : Format StrictDiscount :=
   smdpBounded32Format strictDiscountRange
-@[expose] def optionDiscountFormat (gamma : StrictDiscount) : Format (OptionDiscount gamma) :=
+def optionDiscountFormat (gamma : StrictDiscount) : Format (OptionDiscount gamma) :=
   smdpBounded32Format (optionDiscountRange gamma)
 def optionDiscountFormat_boundedExact (gamma : StrictDiscount) :
     (optionDiscountFormat gamma).BoundedExact :=
   smdpBounded32Format_boundedExact (optionDiscountRange gamma)
-@[expose] def linearTraceFormat (d : Nat) : Format (LinearTrace d) :=
+def linearTraceFormat (d : Nat) : Format (LinearTrace d) :=
   ((smdpTraceFormat.vector d).pair smdpTraceFormat).map
     (fun raw => ⟨raw.1, raw.2⟩)
     (fun t => (t.weights, t.bias))
-@[expose] def linearTraceFormat_boundedExact (d : Nat) : (linearTraceFormat d).BoundedExact :=
+def linearTraceFormat_boundedExact (d : Nat) : (linearTraceFormat d).BoundedExact :=
   let tb := smdpBounded32Format_boundedExact traceRange
   map_boundedExact
     (pair_boundedExact ((vector_boundedExact tb d).named 1) (tb.named 2))
@@ -1229,7 +1233,7 @@ theorem linearTraceFormat_maxBytes (d : Nat) :
     (fun s => ((s.rewardWeights, s.rewardBias), ((s.gammaTauWeights, s.gammaTauBias),
       ((s.outcomeDiag, s.outcomeBias), ((s.trace, s.biasTrace),
         ((s.gammaTauTrace, s.gammaTauBiasTrace), (s.outcomeDiagTrace, s.outcomeBiasTrace)))))))
-@[expose] def smdpOptionSliceFormat_boundedExact (d : Nat) :
+def smdpOptionSliceFormat_boundedExact (d : Nat) :
     (smdpOptionSliceFormat d).BoundedExact :=
   let wb := smdpBounded32Format_boundedExact weightRange
   let tb := smdpBounded32Format_boundedExact traceRange
@@ -1294,19 +1298,19 @@ theorem smdpOptionModelFormat_maxBytes (d actionCount : Nat) :
   rw [h1, h2]; omega
 @[expose] def smdpOptionModelFamilyId : UInt64 := 0x534d44504f4d3231
 @[expose] def smdpOptionModelVersion : UInt32 := 2
-@[expose] def linearTraceLayout : WireLayout → Prop := WireLayout.map1 (.iso 0x4c494e5452414331) (WireLayout.map2 .pair (WireLayout.map1 (.field 1) (WireLayout.map1 .vector modelTraceLayout)) (WireLayout.map1 (.field 2) modelTraceLayout))
+def linearTraceLayout : WireLayout → Prop := WireLayout.map1 (.iso 0x4c494e5452414331) (WireLayout.map2 .pair (WireLayout.map1 (.field 1) (WireLayout.map1 .vector modelTraceLayout)) (WireLayout.map1 (.field 2) modelTraceLayout))
 theorem linearTraceFormat_layout_eq (d : Nat) : (linearTraceFormat_boundedExact d).layout = linearTraceLayout := by
   simp only [linearTraceLayout, modelTraceLayout, linearTraceFormat_boundedExact, smdpBounded32Format_boundedExact, smdpBinary32Format_boundedExact, BoundedExact.named, map_boundedExact, pair_boundedExact, vector_boundedExact, filterMapRange32_boundedExact, ofCodecBounded, binary32Codec_boundedCanonical, WireLayout.map1_exact, WireLayout.map2_exact]
-@[expose] def smdpOptionSliceTailLayout : WireLayout → Prop :=
+def smdpOptionSliceTailLayout : WireLayout → Prop :=
   let tVec := WireLayout.map1 .vector modelTraceLayout
   WireLayout.map2 .pair (WireLayout.map2 .pair (WireLayout.map1 (.field 7) tVec) (WireLayout.map1 (.field 8) modelTraceLayout)) (WireLayout.map2 .pair (WireLayout.map2 .pair (WireLayout.map1 (.field 9) tVec) (WireLayout.map1 (.field 10) modelTraceLayout)) (WireLayout.map2 .pair (WireLayout.map1 (.field 11) tVec) (WireLayout.map1 (.field 12) tVec)))
-@[expose] def smdpOptionSliceLayout : WireLayout → Prop :=
+def smdpOptionSliceLayout : WireLayout → Prop :=
   let wVec := WireLayout.map1 .vector modelWeightLayout
   WireLayout.map1 (.iso 0x534d4450534c4332) (WireLayout.map2 .pair (WireLayout.map2 .pair (WireLayout.map1 (.field 1) wVec) (WireLayout.map1 (.field 2) modelWeightLayout)) (WireLayout.map2 .pair (WireLayout.map2 .pair (WireLayout.map1 (.field 3) wVec) (WireLayout.map1 (.field 4) modelWeightLayout)) (WireLayout.map2 .pair (WireLayout.map2 .pair (WireLayout.map1 (.field 5) wVec) (WireLayout.map1 (.field 6) wVec)) smdpOptionSliceTailLayout)))
 theorem smdpOptionSliceFormat_layout_eq (d : Nat) : (smdpOptionSliceFormat_boundedExact d).layout = smdpOptionSliceLayout := by
   simp only [smdpOptionSliceLayout, smdpOptionSliceTailLayout, modelWeightLayout, modelTraceLayout, smdpOptionSliceFormat_boundedExact, smdpBounded32Format_boundedExact, smdpBinary32Format_boundedExact, BoundedExact.named, map_boundedExact, pair_boundedExact, vector_boundedExact, filterMapRange32_boundedExact, ofCodecBounded, binary32Codec_boundedCanonical, WireLayout.map1_exact, WireLayout.map2_exact]
-@[expose] def smdpStrictDiscountLayout : WireLayout → Prop := WireLayout.exact (.range32 strictDiscountRange.lower.bits strictDiscountRange.upper.bits .binary32)
-@[expose] def smdpUnitProbLayout : WireLayout → Prop := WireLayout.exact (.range32 Acorn.Poly.unitInterval.lower.bits Acorn.Poly.unitInterval.upper.bits .binary32)
+def smdpStrictDiscountLayout : WireLayout → Prop := WireLayout.exact (.range32 strictDiscountRange.lower.bits strictDiscountRange.upper.bits .binary32)
+def smdpUnitProbLayout : WireLayout → Prop := WireLayout.exact (.range32 Acorn.Poly.unitInterval.lower.bits Acorn.Poly.unitInterval.upper.bits .binary32)
 @[expose] def smdpOptionModelLayout : WireLayout → Prop :=
   WireLayout.map1 (.refine 0x534d44504f4d494e) (WireLayout.map2 .pair (WireLayout.map1 (.field 1) smdpStrictDiscountLayout) (WireLayout.map2 .pair (WireLayout.map1 (.field 2) (WireLayout.map1 .vector smdpOptionSliceLayout)) (WireLayout.map2 .pair (WireLayout.map1 (.field 3) smdpUnitProbLayout) (WireLayout.map1 (.field 4) smdpStrictDiscountLayout))))
 theorem smdpOptionModelFormat_layout_eq (d actionCount : Nat) : (smdpOptionModelFormat_boundedExact d actionCount).layout = smdpOptionModelLayout := by
@@ -1332,7 +1336,7 @@ theorem smdpOptionModelLayout_specHash : WireLayout.SpecHash smdpOptionModelLayo
 @[expose] def smdpOptionModelSchemaTag : UInt64 := 0xfae19c0e9996349f
 @[expose] def smdpOptionModelEnvelopeSpec (d actionCount : Nat) (hFits : smdpOptionModelMaxBytes d actionCount < 2 ^ 32) : EnvelopeSpec :=
   ⟨smdpOptionModelFamilyId, smdpOptionModelVersion, smdpOptionModelSchemaTag, smdpOptionModelLayout, smdpOptionModelLayout_specHash.toLayoutExact _ _ _ (by decide), smdpOptionModelMaxBytes d actionCount, hFits⟩
-@[expose] def smdpOptionModelEnvelopeFormat (d actionCount : Nat) (hFits : smdpOptionModelMaxBytes d actionCount < 2 ^ 32) : Format (SmdpOptionModel d actionCount) :=
+def smdpOptionModelEnvelopeFormat (d actionCount : Nat) (hFits : smdpOptionModelMaxBytes d actionCount < 2 ^ 32) : Format (SmdpOptionModel d actionCount) :=
   taggedFormat (smdpOptionModelEnvelopeSpec d actionCount hFits) (smdpOptionModelFormat d actionCount)
 def smdpOptionModelEnvelopeFormat_boundedExact (d actionCount : Nat) (hFits : smdpOptionModelMaxBytes d actionCount < 2 ^ 32) : (smdpOptionModelEnvelopeFormat d actionCount hFits).BoundedExact :=
   taggedFormat_boundedExact (smdpOptionModelEnvelopeSpec d actionCount hFits) (smdpOptionModelFormat_boundedExact d actionCount) (Nat.le_of_eq (smdpOptionModelFormat_maxBytes d actionCount)) (smdpOptionModelFormat_layout_eq d actionCount).symm
@@ -1342,34 +1346,34 @@ theorem smdpOptionModelEnvelope_rejects_v1 (d actionCount : Nat) (hFits : smdpOp
 theorem smdpOptionModelEnvelope_rejects_legacySchemaTag (d actionCount : Nat) (hFits : smdpOptionModelMaxBytes d actionCount < 2 ^ 32) (rest : List UInt8) :
     decodeEnvelopeExact (smdpOptionModelEnvelopeSpec d actionCount hFits) (smdpOptionModelFormat d actionCount) (u64Codec.encode envelopeMagicWord ++ u32Codec.encode smdpOptionModelVersion ++ u64Codec.encode smdpOptionModelFamilyId ++ rest) = .error .schemaMismatch :=
   decodeEnvelopeExact_rejects_badSchemaTag (smdpOptionModelEnvelopeSpec d actionCount hFits) (smdpOptionModelFormat d actionCount) smdpOptionModelFamilyId rest (show smdpOptionModelFamilyId ≠ smdpOptionModelSchemaTag by decide)
-@[expose] def alignedSmdpOptionFormat (d actionCount : Nat) (gamma : StrictDiscount) : Format { m : SmdpOptionModel d actionCount // m.gamma = gamma } :=
+def alignedSmdpOptionFormat (d actionCount : Nat) (gamma : StrictDiscount) : Format { m : SmdpOptionModel d actionCount // m.gamma = gamma } :=
   (smdpOptionModelFormat d actionCount).filterMap (fun m => if h : m.gamma = gamma then some ⟨m, h⟩ else none) Subtype.val
-@[expose] def alignedSmdpOptionFormat_boundedExact (d actionCount : Nat) (gamma : StrictDiscount) : (alignedSmdpOptionFormat d actionCount gamma).BoundedExact :=
+def alignedSmdpOptionFormat_boundedExact (d actionCount : Nat) (gamma : StrictDiscount) : (alignedSmdpOptionFormat d actionCount gamma).BoundedExact :=
   filterMap_boundedExact (smdpOptionModelFormat_boundedExact d actionCount) (fun ⟨_, hm⟩ => by simp only [hm, ↓reduceDIte]) (fun _ _ hBuilt => by split at hBuilt; (· cases hBuilt; rfl); (· contradiction)) 0x414c49474e47414d
-@[expose] def alignedSmdpOptionsVecFormat (d actionCount optionCount : Nat) (gamma : StrictDiscount) : Format { opts : Vector (SmdpOptionModel d actionCount) optionCount // ∀ o : Fin optionCount, (opts.get o).gamma = gamma } :=
+def alignedSmdpOptionsVecFormat (d actionCount optionCount : Nat) (gamma : StrictDiscount) : Format { opts : Vector (SmdpOptionModel d actionCount) optionCount // ∀ o : Fin optionCount, (opts.get o).gamma = gamma } :=
   ((alignedSmdpOptionFormat d actionCount gamma).vector optionCount).map (fun v => ⟨v.map Subtype.val, fun o => by rw [vector_get_map]; exact (v.get o).property⟩) (fun ⟨opts, hAligned⟩ => Vector.ofFn fun o => ⟨opts.get o, hAligned o⟩)
-@[expose] def alignedSmdpOptionsVecFormat_boundedExact (d actionCount optionCount : Nat) (gamma : StrictDiscount) : (alignedSmdpOptionsVecFormat d actionCount optionCount gamma).BoundedExact :=
+def alignedSmdpOptionsVecFormat_boundedExact (d actionCount optionCount : Nat) (gamma : StrictDiscount) : (alignedSmdpOptionsVecFormat d actionCount optionCount gamma).BoundedExact :=
   map_boundedExact (vector_boundedExact (alignedSmdpOptionFormat_boundedExact d actionCount gamma) optionCount) (fun ⟨_, _⟩ => by apply Subtype.ext; ext i hi; simp [Vector.get]) (fun _ => by ext i hi; simp [Vector.get]) 0x414c49474e564543
 @[expose] def exactGammaFormat (gamma : StrictDiscount) : Format Unit :=
   smdpStrictDiscountFormat.filterMap (fun g => if g = gamma then some () else none) (fun _ => gamma)
-@[expose] def exactGammaFormat_boundedExact (gamma : StrictDiscount) : (exactGammaFormat gamma).BoundedExact :=
+def exactGammaFormat_boundedExact (gamma : StrictDiscount) : (exactGammaFormat gamma).BoundedExact :=
   filterMap_boundedExact (smdpBounded32Format_boundedExact strictDiscountRange) (fun u => by cases u; simp) (fun _ _ hBuilt => by split at hBuilt; (· rename_i hEq; cases hBuilt; exact hEq.symm); (· contradiction)) 0x455841435447414d
 @[expose] def smdpModelsBundleFormat (cfg : PlannerConfig) :
     Format (Unit × Vector (TransitionSlice cfg.model.latentDim) cfg.model.actionCount ×
       { opts : Vector (SmdpOptionModel cfg.model.latentDim cfg.model.actionCount) cfg.model.optionCount // ∀ o : Fin cfg.model.optionCount, (opts.get o).gamma = cfg.gamma } ×
       Vector (GvfHeadState cfg.model.latentDim) cfg.model.gvfCount) :=
   (exactGammaFormat cfg.gamma).pair (((transitionSliceFormat cfg.model.latentDim).vector cfg.model.actionCount).pair ((alignedSmdpOptionsVecFormat cfg.model.latentDim cfg.model.actionCount cfg.model.optionCount cfg.gamma).pair ((gvfHeadStateFormat cfg.model.latentDim).vector cfg.model.gvfCount)))
-@[expose] def smdpModelsBundleFormat_boundedExact (cfg : PlannerConfig) : (smdpModelsBundleFormat cfg).BoundedExact :=
+def smdpModelsBundleFormat_boundedExact (cfg : PlannerConfig) : (smdpModelsBundleFormat cfg).BoundedExact :=
   pair_boundedExact ((exactGammaFormat_boundedExact cfg.gamma).named 1)
     (pair_boundedExact ((vector_boundedExact (transitionSliceFormat_boundedExact cfg.model.latentDim) cfg.model.actionCount).named 2)
       (pair_boundedExact ((alignedSmdpOptionsVecFormat_boundedExact cfg.model.latentDim cfg.model.actionCount cfg.model.optionCount cfg.gamma).named 3)
         ((vector_boundedExact (gvfHeadStateFormat_boundedExact cfg.model.latentDim) cfg.model.gvfCount).named 4)))
-@[expose] def smdpValuesBundleFormat (cfg : PlannerConfig) :
+def smdpValuesBundleFormat (cfg : PlannerConfig) :
     Format (QuerySet cfg.model.latentDim cfg.model.actionCount cfg.queryCapacity × LinearHead cfg.model.latentDim × LinearTrace cfg.model.latentDim ×
       Vector (LinearHead cfg.model.latentDim) cfg.model.actionCount × Vector (LinearTrace cfg.model.latentDim) cfg.model.actionCount ×
       Vector (LinearHead cfg.model.latentDim) cfg.model.optionCount × { t : OptionTrack // t.Valid cfg.model.optionCount } × UInt64 × UInt64) :=
   (querySetFormat cfg.model.latentDim cfg.model.actionCount cfg.queryCapacity).pair ((linearHeadFormat cfg.model.latentDim).pair ((linearTraceFormat cfg.model.latentDim).pair (((linearHeadFormat cfg.model.latentDim).vector cfg.model.actionCount).pair (((linearTraceFormat cfg.model.latentDim).vector cfg.model.actionCount).pair (((linearHeadFormat cfg.model.latentDim).vector cfg.model.optionCount).pair ((validOptionTrackFormat cfg.model.optionCount).pair (u64Codec.format.pair u64Codec.format)))))))
-@[expose] def smdpValuesBundleFormat_boundedExact (cfg : PlannerConfig) : (smdpValuesBundleFormat cfg).BoundedExact :=
+def smdpValuesBundleFormat_boundedExact (cfg : PlannerConfig) : (smdpValuesBundleFormat cfg).BoundedExact :=
   have hActFits : cfg.model.actionCount ≤ 256 ^ 4 := Nat.le_trans cfg.model.actionCountBound (by decide)
   have hCapFits : cfg.queryCapacity + 1 ≤ 256 ^ 4 := Nat.le_trans (Nat.succ_le_succ cfg.queryCapacityBound) (by decide)
   have hOptFits : cfg.model.optionCount ≤ 256 ^ 4 := Nat.le_trans cfg.model.optionCountBound (by decide)
@@ -1382,7 +1386,7 @@ theorem smdpOptionModelEnvelope_rejects_legacySchemaTag (d actionCount : Nat) (h
   ((smdpModelsBundleFormat cfg).pair (smdpValuesBundleFormat cfg)).map
     (fun raw => ⟨raw.1.2.1, raw.1.2.2.1.val, raw.1.2.2.1.property, raw.1.2.2.2, raw.2.1, raw.2.2.1, raw.2.2.2.1, raw.2.2.2.2.1, raw.2.2.2.2.2.1, raw.2.2.2.2.2.2.1, raw.2.2.2.2.2.2.2.1.val, raw.2.2.2.2.2.2.2.1.property, raw.2.2.2.2.2.2.2.2.1, raw.2.2.2.2.2.2.2.2.2⟩)
     (fun s => (((), (s.transitions, (⟨s.smdpOptions, s.optionsGammaAligned⟩, s.gvfs))), (s.queries, (s.stateValue, (s.stateValueTrace, (s.actionValues, (s.actionValueTraces, (s.optionValues, (⟨s.track, s.trackValid⟩, (s.stepsApplied, s.totalBackups))))))))))
-@[expose] def smdpPlannerStateFormat_boundedExact (cfg : PlannerConfig) : (smdpPlannerStateFormat cfg).BoundedExact :=
+def smdpPlannerStateFormat_boundedExact (cfg : PlannerConfig) : (smdpPlannerStateFormat cfg).BoundedExact :=
   map_boundedExact (pair_boundedExact ((smdpModelsBundleFormat_boundedExact cfg).named 1) ((smdpValuesBundleFormat_boundedExact cfg).named 2))
     (fun s => by cases s; rfl) (fun raw => by rcases raw with ⟨⟨⟨⟩, _, ⟨_, _⟩, _⟩, _, _, _, _, _, _, ⟨_, _⟩, _, _⟩; rfl) 0x534d4450504c4e32
 theorem smdpPlannerStateFormat_maxBytes (cfg : PlannerConfig) :
@@ -1399,9 +1403,9 @@ theorem smdpPlannerStateFormat_maxBytes (cfg : PlannerConfig) :
 @[expose] def smdpPlannerVersion : UInt32 := 2
 @[expose] def smdpModelsBundleLayout : WireLayout → Prop :=
   WireLayout.map2 .pair (WireLayout.map1 (.field 1) (WireLayout.map1 (.refine 0x455841435447414d) smdpStrictDiscountLayout)) (WireLayout.map2 .pair (WireLayout.map1 (.field 2) (WireLayout.map1 .vector transitionSliceLayout)) (WireLayout.map2 .pair (WireLayout.map1 (.field 3) (WireLayout.map1 (.iso 0x414c49474e564543) (WireLayout.map1 .vector (WireLayout.map1 (.refine 0x414c49474e47414d) smdpOptionModelLayout)))) (WireLayout.map1 (.field 4) (WireLayout.map1 .vector gvfHeadStateLayout))))
-@[expose] def smdpValuesBundleTailLayout : WireLayout → Prop :=
+def smdpValuesBundleTailLayout : WireLayout → Prop :=
   WireLayout.map2 .pair (WireLayout.map1 (.field 5) (WireLayout.map1 .vector linearTraceLayout)) (WireLayout.map2 .pair (WireLayout.map1 (.field 6) (WireLayout.map1 .vector linearHeadLayout)) (WireLayout.map2 .pair (WireLayout.map1 (.field 7) validOptionTrackLayout) (WireLayout.map2 .pair (WireLayout.map1 (.field 8) (WireLayout.exact .u64)) (WireLayout.map1 (.field 9) (WireLayout.exact .u64)))))
-@[expose] def smdpValuesBundleLayout : WireLayout → Prop :=
+def smdpValuesBundleLayout : WireLayout → Prop :=
   WireLayout.map2 .pair (WireLayout.map1 (.field 1) querySetLayout) (WireLayout.map2 .pair (WireLayout.map1 (.field 2) linearHeadLayout) (WireLayout.map2 .pair (WireLayout.map1 (.field 3) linearTraceLayout) (WireLayout.map2 .pair (WireLayout.map1 (.field 4) (WireLayout.map1 .vector linearHeadLayout)) smdpValuesBundleTailLayout)))
 @[expose] def smdpPlannerLayout : WireLayout → Prop := WireLayout.map1 (.iso 0x534d4450504c4e32) (WireLayout.map2 .pair (WireLayout.map1 (.field 1) smdpModelsBundleLayout) (WireLayout.map1 (.field 2) smdpValuesBundleLayout))
 theorem smdpPlannerStateFormat_layout_eq (cfg : PlannerConfig) : (smdpPlannerStateFormat_boundedExact cfg).layout = smdpPlannerLayout := by
@@ -1423,7 +1427,7 @@ theorem smdpPlannerLayout_specHash : WireLayout.SpecHash smdpPlannerLayout 0xdea
 @[expose] def smdpPlannerSchemaTag : UInt64 := 0x802c54adedb9a162
 @[expose] def smdpPlannerEnvelopeSpec (cfg : PlannerConfig) (hFits : smdpPlannerMaxBytes cfg < 2 ^ 32) : EnvelopeSpec :=
   ⟨smdpPlannerFamilyId, smdpPlannerVersion, smdpPlannerSchemaTag, smdpPlannerLayout, smdpPlannerLayout_specHash.toLayoutExact _ _ _ (by decide), smdpPlannerMaxBytes cfg, hFits⟩
-@[expose] def smdpPlannerEnvelopeFormat (cfg : PlannerConfig) (hFits : smdpPlannerMaxBytes cfg < 2 ^ 32) : Format (SmdpPlannerState cfg) :=
+def smdpPlannerEnvelopeFormat (cfg : PlannerConfig) (hFits : smdpPlannerMaxBytes cfg < 2 ^ 32) : Format (SmdpPlannerState cfg) :=
   taggedFormat (smdpPlannerEnvelopeSpec cfg hFits) (smdpPlannerStateFormat cfg)
 def smdpPlannerEnvelopeFormat_boundedExact (cfg : PlannerConfig) (hFits : smdpPlannerMaxBytes cfg < 2 ^ 32) : (smdpPlannerEnvelopeFormat cfg hFits).BoundedExact :=
   taggedFormat_boundedExact (smdpPlannerEnvelopeSpec cfg hFits) (smdpPlannerStateFormat_boundedExact cfg) (Nat.le_refl _) (smdpPlannerStateFormat_layout_eq cfg).symm

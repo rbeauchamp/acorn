@@ -27,7 +27,7 @@ theorem ModelAge.advance_bounds (age : ModelAge) :
 def ModelAge.feature (dimension : Dimension) (age : ModelAge) : FeatIdx dimension :=
   FeatIdx.fromHash dimension (Rng.hash3 0x6f7074696d65 0 age.val.toUInt64)
 
-@[expose] def modelInputCosted {dimension : Dimension} (criterion : Criterion)
+def modelInputCosted {dimension : Dimension} (criterion : Criterion)
     (base : SwiftTd.ActiveSet dimension) (age : ModelAge) :
     Costed (SwiftTd.ActiveSet dimension) :=
   match criterion with
@@ -36,7 +36,7 @@ def ModelAge.feature (dimension : Dimension) (age : ModelAge) : FeatIdx dimensio
     let slot ← Costed.op .hashFeature (age.feature dimension)
     insertCosted base slot
 
-@[expose] def modelInput {dimension : Dimension} (criterion : Criterion)
+def modelInput {dimension : Dimension} (criterion : Criterion)
     (base : SwiftTd.ActiveSet dimension) (age : ModelAge) : SwiftTd.ActiveSet dimension :=
   (modelInputCosted criterion base age).val
 
@@ -44,6 +44,17 @@ theorem modelInputCosted_val {dimension : Dimension} (criterion : Criterion)
     (base : SwiftTd.ActiveSet dimension) (age : ModelAge) :
     (modelInputCosted criterion base age).val = modelInput criterion base age := by
   rfl
+
+theorem modelInputCosted_within (κ : Costs) {dimension : Dimension} (criterion : Criterion)
+    (base : SwiftTd.ActiveSet dimension) (age : ModelAge) :
+    (modelInputCosted criterion base age).Within κ
+      (κ .hashFeature + (κ .insert +
+        (Library.contains.control (κ .visit + κ .compare) base.indices.length +
+          Library.append.control (κ .visit) base.indices.length))) := by
+  unfold modelInputCosted
+  cases criterion
+  · exact (Costed.pure_within _ κ).mono (Nat.zero_le _)
+  · exact Costed.bind_within (Costed.op_within _ _ κ) (insertCosted_within κ base _)
 
 theorem modelInput_def {dimension : Dimension} (criterion : Criterion)
     (base : SwiftTd.ActiveSet dimension) (age : ModelAge) :

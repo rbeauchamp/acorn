@@ -22,7 +22,7 @@ open Acorn.V2.LatentActionModel
 
 abbrev ValueScalar := Bounded32 valueRange
 
-@[expose] def zeroValue : ValueScalar := zeroReward
+def zeroValue : ValueScalar := zeroReward
 
 inductive PlannerSite where
   | visit
@@ -123,17 +123,17 @@ theorem QuerySet.initial_fields (d actionCount cap : Nat) (hAct : 0 < actionCoun
       Nat.lt_of_lt_of_le (Nat.mod_lt _ hPop) qs.populatedLe⟩
   (entryIdx, qs.entries.get entryIdx, { qs with readCursor := nextRead })
 
-@[expose] def QuerySet.PopulatedSatisfies {d actionCount cap : Nat}
+def QuerySet.PopulatedSatisfies {d actionCount cap : Nat}
     (P : LatentQuery d actionCount → Prop) (qs : QuerySet d actionCount cap) : Prop :=
   ∀ i : Fin cap, i.val < qs.populatedCount → P (qs.entries.get i)
 
 theorem QuerySet.push_readCursor {d actionCount cap : Nat} (qs : QuerySet d actionCount cap)
     (hCap : 0 < cap) (q : LatentQuery d actionCount) :
-    (qs.push hCap q).readCursor = qs.readCursor := rfl
+    (qs.push hCap q).readCursor = qs.readCursor := by rfl
 
 theorem QuerySet.push_populatedCount {d actionCount cap : Nat} (qs : QuerySet d actionCount cap)
     (hCap : 0 < cap) (q : LatentQuery d actionCount) :
-    (qs.push hCap q).populatedCount = min (qs.populatedCount + 1) cap := rfl
+    (qs.push hCap q).populatedCount = min (qs.populatedCount + 1) cap := by rfl
 
 theorem QuerySet.push_populatedCount_pos {d actionCount cap : Nat} (qs : QuerySet d actionCount cap)
     (hCap : 0 < cap) (q : LatentQuery d actionCount) :
@@ -149,11 +149,11 @@ theorem QuerySet.nextPopulatedQuery_slot_lt {d actionCount cap : Nat}
 theorem QuerySet.nextPopulatedQuery_readCursor {d actionCount cap : Nat}
     (qs : QuerySet d actionCount cap) (hPop : 0 < qs.populatedCount) :
     (qs.nextPopulatedQuery hPop).2.2.readCursor.val =
-      (qs.readCursor.val + 1) % qs.populatedCount := rfl
+      (qs.readCursor.val + 1) % qs.populatedCount := by rfl
 
 theorem QuerySet.nextPopulatedQuery_populatedCount {d actionCount cap : Nat}
     (qs : QuerySet d actionCount cap) (hPop : 0 < qs.populatedCount) :
-    (qs.nextPopulatedQuery hPop).2.2.populatedCount = qs.populatedCount := rfl
+    (qs.nextPopulatedQuery hPop).2.2.populatedCount = qs.populatedCount := by rfl
 
 theorem QuerySet.initial_populatedSatisfies {d actionCount cap : Nat}
     (hAct : 0 < actionCount) (hCap : 0 < cap) (P : LatentQuery d actionCount → Prop) :
@@ -403,7 +403,7 @@ theorem chooseFromMask_legal {cfg : PlannerConfig} {maxActions : Word.Count}
   have hLegal := choose_legal state z allowed hNonempty
   simpa [chooseFromMask, allowed] using hLegal
 
-@[expose] def chooseWorkBound (cfg : PlannerConfig) (κ : CostsOf PlannerSite) : Nat :=
+def chooseWorkBound (cfg : PlannerConfig) (κ : CostsOf PlannerSite) : Nat :=
   Library.finRange.control (κ .visit) cfg.model.actionCount +
     (Library.foldl.work (κ .visit) cfg.model.actionCount
       (linearEvalWork cfg.model.latentDim κ + κ .chooseStep) + 0)
@@ -736,7 +736,7 @@ def learnAndPlan {cfg : PlannerConfig} (state : PlannerState cfg)
     PlannerState cfg × PlannerStepReceipt :=
   (learnAndPlanCosted state input).val
 
-@[expose] def learnAndPlanWorkBound (cfg : PlannerConfig) (κ : CostsOf PlannerSite) : Nat :=
+def learnAndPlanWorkBound (cfg : PlannerConfig) (κ : CostsOf PlannerSite) : Nat :=
   modelStepWorkBound cfg.model (fun s => κ (.model s)) +
     (κ .queryOp +
       (linearEvalWork cfg.model.latentDim κ +
@@ -875,12 +875,12 @@ theorem plansEveryStep {cfg : PlannerConfig}
   rw [learnAndPlan_updates]
   exact List.mem_cons_of_mem _ (List.mem_replicate.mpr ⟨Nat.ne_of_gt cfg.planBudgetPos, rfl⟩)
 
-@[expose] def latentQueryFormat (d actionCount : Nat) : Checkpoint.Format (LatentQuery d actionCount) :=
+def latentQueryFormat (d actionCount : Nat) : Checkpoint.Format (LatentQuery d actionCount) :=
   ((latentScalarFormat.vector d).pair (Checkpoint.Format.fin 4 actionCount)).map
     (fun raw => ⟨raw.1, raw.2⟩)
     (fun q => (q.latent, q.action))
 
-@[expose] def latentQueryFormat_boundedExact (d actionCount : Nat) (hFits : actionCount ≤ 256 ^ 4) :
+def latentQueryFormat_boundedExact (d actionCount : Nat) (hFits : actionCount ≤ 256 ^ 4) :
     (latentQueryFormat d actionCount).BoundedExact :=
   Checkpoint.Format.map_boundedExact
     (Checkpoint.Format.pair_boundedExact
@@ -900,7 +900,7 @@ theorem latentQueryFormat_maxBytes (d actionCount : Nat) (hFits : actionCount �
     latentScalarFormat_maxBytes]
   omega
 
-@[expose] def querySetFormat (d actionCount cap : Nat) :
+def querySetFormat (d actionCount cap : Nat) :
     Checkpoint.Format (QuerySet d actionCount cap) :=
   (((latentQueryFormat d actionCount).vector cap).pair
     ((Checkpoint.Format.fin 4 cap).pair
@@ -917,7 +917,7 @@ theorem latentQueryFormat_maxBytes (d actionCount : Nat) (hFits : actionCount �
     (fun qs =>
       (qs.entries, (qs.writeCursor, (qs.readCursor, ⟨qs.populatedCount, Nat.lt_succ_of_le qs.populatedLe⟩))))
 
-@[expose] def querySetFormat_boundedExact (d actionCount cap : Nat)
+def querySetFormat_boundedExact (d actionCount cap : Nat)
     (hActFits : actionCount ≤ 256 ^ 4) (hCapFits : cap + 1 ≤ 256 ^ 4) :
     (querySetFormat d actionCount cap).BoundedExact :=
   have hCapLe : cap ≤ 256 ^ 4 := Nat.le_trans (Nat.le_succ cap) hCapFits
@@ -994,12 +994,12 @@ theorem querySetFormat_refuses_misaligned (d actionCount cap : Nat)
   rw [hRaw]
   simp [Nat.ne_of_lt hLt, hNe]
 
-@[expose] def linearHeadFormat (d : Nat) : Checkpoint.Format (LinearHead d) :=
+def linearHeadFormat (d : Nat) : Checkpoint.Format (LinearHead d) :=
   ((modelWeightFormat.vector d).pair modelWeightFormat).map
     (fun raw => ⟨raw.1, raw.2⟩)
     (fun h => (h.weights, h.bias))
 
-@[expose] def linearHeadFormat_boundedExact (d : Nat) : (linearHeadFormat d).BoundedExact :=
+def linearHeadFormat_boundedExact (d : Nat) : (linearHeadFormat d).BoundedExact :=
   Checkpoint.Format.map_boundedExact
     (Checkpoint.Format.pair_boundedExact
       ((Checkpoint.Format.vector_boundedExact modelWeightFormat_boundedExact d).named 1)
@@ -1017,7 +1017,7 @@ theorem linearHeadFormat_maxBytes (d : Nat) :
     modelWeightFormat_maxBytes]
   omega
 
-@[expose] def plannerStateFormat (cfg : PlannerConfig) : Checkpoint.Format (PlannerState cfg) :=
+def plannerStateFormat (cfg : PlannerConfig) : Checkpoint.Format (PlannerState cfg) :=
   ((latentModelStateFormat cfg.model).pair
     ((querySetFormat cfg.model.latentDim cfg.model.actionCount cfg.queryCapacity).pair
       ((linearHeadFormat cfg.model.latentDim).pair
@@ -1026,7 +1026,7 @@ theorem linearHeadFormat_maxBytes (d : Nat) :
     (fun raw => ⟨raw.1, raw.2.1, raw.2.2.1, raw.2.2.2.1, raw.2.2.2.2⟩)
     (fun s => (s.model, (s.queries, (s.stateValue, (s.actionValues, s.totalBackups)))))
 
-@[expose] def plannerStateFormat_boundedExact (cfg : PlannerConfig) :
+def plannerStateFormat_boundedExact (cfg : PlannerConfig) :
     (plannerStateFormat cfg).BoundedExact :=
   have hActFits : cfg.model.actionCount ≤ 256 ^ 4 :=
     Nat.le_trans cfg.model.actionCountBound (by decide)
@@ -1081,9 +1081,9 @@ theorem plannerStateFormat_refuses_misaligned_querySet (cfg : PlannerConfig)
   Checkpoint.WireLayout.exact (.range32 weightRange.lower.bits weightRange.upper.bits .binary32)
 @[expose] def modelTraceLayout : Checkpoint.WireLayout → Prop :=
   Checkpoint.WireLayout.exact (.range32 traceRange.lower.bits traceRange.upper.bits .binary32)
-@[expose] def latentScalarLayout : Checkpoint.WireLayout → Prop :=
+def latentScalarLayout : Checkpoint.WireLayout → Prop :=
   Checkpoint.WireLayout.exact (.range32 Acorn.Poly.unitSigned.lower.bits Acorn.Poly.unitSigned.upper.bits .binary32)
-@[expose] def validOptionTrackLayout : Checkpoint.WireLayout → Prop :=
+def validOptionTrackLayout : Checkpoint.WireLayout → Prop :=
   Checkpoint.WireLayout.exact (.iso 0x4f5054545241434b
     (.sum (.field 1 .unit) (.sum (.field 2 (.fin 4)) (.field 3 (.fin 4)))))
 theorem validOptionTrackFormat_layout_eq (optionCount : Nat) (hFits : optionCount ≤ 256 ^ 4) :
@@ -1094,12 +1094,12 @@ theorem validOptionTrackFormat_layout_eq (optionCount : Nat) (hFits : optionCoun
     Checkpoint.Format.fin_boundedExact, Checkpoint.Format.ofCodecBounded,
     Checkpoint.unitCodec_boundedCanonical, Checkpoint.WireLayout.map1_exact,
     Checkpoint.WireLayout.map2_exact]
-@[expose] def transitionSliceTailLayout : Checkpoint.WireLayout → Prop :=
+def transitionSliceTailLayout : Checkpoint.WireLayout → Prop :=
   let wVec := Checkpoint.WireLayout.map1 .vector modelWeightLayout
   Checkpoint.WireLayout.map2 .pair (Checkpoint.WireLayout.map1 (.field 4) wVec)
     (Checkpoint.WireLayout.map2 .pair (Checkpoint.WireLayout.map1 (.field 5) wVec)
       (Checkpoint.WireLayout.map1 (.field 6) modelWeightLayout))
-@[expose] def transitionSliceLayout : Checkpoint.WireLayout → Prop :=
+def transitionSliceLayout : Checkpoint.WireLayout → Prop :=
   let wVec := Checkpoint.WireLayout.map1 .vector modelWeightLayout
   Checkpoint.WireLayout.map1 (.iso 0x5452414e534c4331)
     (Checkpoint.WireLayout.map2 .pair (Checkpoint.WireLayout.map1 (.field 1) wVec)
@@ -1115,7 +1115,7 @@ theorem transitionSliceFormat_layout_eq (d : Nat) :
     Checkpoint.Format.vector_boundedExact, Checkpoint.Format.filterMapRange32_boundedExact,
     Checkpoint.Format.ofCodecBounded, Checkpoint.binary32Codec_boundedCanonical,
     Checkpoint.WireLayout.map1_exact, Checkpoint.WireLayout.map2_exact]
-@[expose] def gvfHeadStateLayout : Checkpoint.WireLayout → Prop :=
+def gvfHeadStateLayout : Checkpoint.WireLayout → Prop :=
   Checkpoint.WireLayout.map1 (.iso 0x4756464845414431)
     (Checkpoint.WireLayout.map2 .pair
       (Checkpoint.WireLayout.map1 (.field 1) (Checkpoint.WireLayout.map1 .vector modelWeightLayout))
@@ -1169,7 +1169,7 @@ theorem gvfHeadStateLayout_specHash :
         ((modelTraceLayout_specHash.map1_vector.map1_field 3).map2_pair
           (latentScalarLayout_specHash.map1_field 4)))).map1_iso 0x4756464845414431)) (by decide)
 
-@[expose] def latentQueryLayout : Checkpoint.WireLayout → Prop :=
+def latentQueryLayout : Checkpoint.WireLayout → Prop :=
   Checkpoint.WireLayout.map1 (.iso 0x4c41545155455259)
     (Checkpoint.WireLayout.map2 .pair
       (Checkpoint.WireLayout.map1 (.field 1) (Checkpoint.WireLayout.map1 .vector latentScalarLayout))
@@ -1185,7 +1185,7 @@ theorem latentQueryFormat_layout_eq (d actionCount : Nat) (hFits : actionCount �
     Checkpoint.Format.ofCodecBounded, Checkpoint.binary32Codec_boundedCanonical,
     Checkpoint.WireLayout.map1_exact, Checkpoint.WireLayout.map2_exact]
 
-@[expose] def querySetLayout : Checkpoint.WireLayout → Prop :=
+def querySetLayout : Checkpoint.WireLayout → Prop :=
   let f4 := Checkpoint.WireLayout.exact (.fin 4)
   Checkpoint.WireLayout.map1 (.refine 0x5155455259534554)
     (Checkpoint.WireLayout.map2 .pair
@@ -1202,7 +1202,7 @@ theorem querySetFormat_layout_eq (d actionCount cap : Nat)
     Checkpoint.Format.pair_boundedExact, Checkpoint.Format.vector_boundedExact,
     Checkpoint.Format.fin_boundedExact]
 
-@[expose] def linearHeadLayout : Checkpoint.WireLayout → Prop :=
+def linearHeadLayout : Checkpoint.WireLayout → Prop :=
   Checkpoint.WireLayout.map1 (.iso 0x4c494e4845414431)
     (Checkpoint.WireLayout.map2 .pair
       (Checkpoint.WireLayout.map1 (.field 1) (Checkpoint.WireLayout.map1 .vector modelWeightLayout))

@@ -135,7 +135,7 @@ structure EndingPayload (mode : Bool) where
 
 variable {mode : Bool}
 
-@[expose] def Skill.beginTemporalCosted {config : Config} {criterion : Criterion} {dimension : Dimension}
+def Skill.beginTemporalCosted {config : Config} {criterion : Criterion} {dimension : Dimension}
     {discounts : List Discount}
     (skill : Skill actions config criterion dimension discounts) (models : OptionModelOps criterion dimension)
     (features : SwiftTd.ActiveSet dimension) (potential : Potential) (learning : Bool) (rate : ConsumerRate) :
@@ -150,7 +150,7 @@ variable {mode : Bool}
     fun _ => Costed.pure begun.1
   Costed.pure (skill, begun.2)
 
-@[expose] def Skill.beginTemporal {config : Config} {criterion : Criterion} {dimension : Dimension}
+def Skill.beginTemporal {config : Config} {criterion : Criterion} {dimension : Dimension}
     {discounts : List Discount}
     (skill : Skill actions config criterion dimension discounts) (models : OptionModelOps criterion dimension)
     (features : SwiftTd.ActiveSet dimension) (potential : Potential) (learning : Bool) (rate : ConsumerRate) :
@@ -171,6 +171,24 @@ theorem Skill.beginTemporal_def {config : Config} {criterion : Criterion} {dimen
   cases learning <;>
     simp only [↓reduceIte, Bool.false_eq_true, ← Costed.bind_eq, Costed.bind_val, Costed.pure_val]
 
+theorem Skill.beginTemporalCosted_within (κ : Costs) {config : Config} {criterion : Criterion}
+    {dimension : Dimension} {discounts : List Discount}
+    (skill : Skill actions config criterion dimension discounts)
+    (models : OptionModelOps criterion dimension) (features : SwiftTd.ActiveSet dimension)
+    (potential : Potential) (learning : Bool) (rate : ConsumerRate) {beginB modelB : Nat}
+    (hBegin : (skill.beginOptionCosted features potential learning rate).Within κ beginB)
+    (hModel : ∀ m : Model dimension criterion, (models.begin m features).Within κ modelB) :
+    (skill.beginTemporalCosted models features potential learning rate).Within κ
+      (beginB + modelB) := by
+  unfold Skill.beginTemporalCosted
+  refine Costed.bind_within hBegin
+    (Costed.Within.mono (Costed.bind_within (Costed.ite_within (bound := modelB) (fun _ => ?_)
+      fun _ => (Costed.pure_within _ κ).mono (Nat.zero_le _))
+      (Costed.pure_within _ κ)) (Nat.le_of_eq (Nat.add_zero _)))
+  cases (skill.beginOptionCosted features potential learning rate).val.1
+  exact Costed.Within.mono (Costed.bind_within (hModel _)
+    (Costed.pure_within _ κ)) (Nat.le_of_eq (Nat.add_zero _))
+
 theorem Skill.beginTemporal_policy {config : Config} {criterion : Criterion} {dimension : Dimension}
     {discounts : List Discount}
     (skill : Skill actions config criterion dimension discounts) (models : OptionModelOps criterion dimension)
@@ -183,7 +201,7 @@ theorem Skill.beginTemporal_policy {config : Config} {criterion : Criterion} {di
   rw [Skill.beginTemporal_def]
   cases learning <;> exact skill.begin_policy features potential _ rate
 
-@[expose] def Skill.stepTemporalCosted {config : Config} {criterion : Criterion} {dimension : Dimension}
+def Skill.stepTemporalCosted {config : Config} {criterion : Criterion} {dimension : Dimension}
     {discounts : List Discount}
     (skill : Skill actions config criterion dimension discounts) (models : OptionModelOps criterion dimension)
     (activation : OptionActivation mode) (next : OptionContinuation actions dimension activation)
@@ -223,7 +241,30 @@ theorem Skill.stepTemporal_eq {config : Config} {criterion : Criterion} {dimensi
   split <;>
     simp only [← Costed.bind_eq, Costed.bind_val, Costed.pure_val, Skill.optionStepCosted_val]
 
-@[expose] def Skill.creditTemporalCosted {config : Config} {criterion : Criterion} {dimension : Dimension}
+theorem Skill.stepTemporalCosted_within (κ : Costs) {config : Config} {criterion : Criterion}
+    {dimension : Dimension} {discounts : List Discount}
+    (skill : Skill actions config criterion dimension discounts)
+    (models : OptionModelOps criterion dimension) (activation : OptionActivation mode)
+    (next : OptionContinuation actions dimension activation) (reward : Binary32)
+    (gain : RewardRate) (rng : Rng.Xoshiro256) {stepB modelB : Nat}
+    (hStep : (skill.optionStepCosted activation next reward gain rng).Within κ stepB)
+    (hModel : ∀ m : Model dimension criterion,
+      (models.step m next.features activation.age reward).Within κ modelB) :
+    (skill.stepTemporalCosted models activation next reward gain rng).Within κ
+      (stepB + modelB) := by
+  unfold Skill.stepTemporalCosted
+  refine Costed.bind_within hStep ?_
+  obtain ⟨⟨interest, policy, model, following⟩, rest⟩ :=
+    (skill.optionStepCosted activation next reward gain rng).val
+  exact Costed.ite_within
+    (fun _ => by
+      dsimp only
+      rw [← Costed.bind_eq]
+      exact (Costed.bind_within_all (hModel model) fun _ =>
+        Costed.pure_within _ κ).mono (Nat.le_of_eq (Nat.add_zero _)))
+    fun _ => (Costed.pure_within _ κ).mono (Nat.zero_le _)
+
+def Skill.creditTemporalCosted {config : Config} {criterion : Criterion} {dimension : Dimension}
     {discounts : List Discount}
     (skill : Skill actions config criterion dimension discounts) (models : OptionModelOps criterion dimension)
     (activation : OptionActivation mode) (next : OptionContinuation actions dimension activation)
@@ -259,6 +300,29 @@ theorem Skill.creditTemporal_def {config : Config} {criterion : Criterion} {dime
   rw [Costed.bind_val, Costed.ite_val, Skill.optionCreditCosted_val]
   split <;> simp only [← Costed.bind_eq, Costed.bind_val, Costed.pure_val]
 
+theorem Skill.creditTemporalCosted_within (κ : Costs) {config : Config} {criterion : Criterion}
+    {dimension : Dimension} {discounts : List Discount}
+    (skill : Skill actions config criterion dimension discounts)
+    (models : OptionModelOps criterion dimension) (activation : OptionActivation mode)
+    (next : OptionContinuation actions dimension activation) (drawn : PersistentDecision actions)
+    (reward : Binary32) (gain : RewardRate) {creditB modelB : Nat}
+    (hCredit : (skill.optionCreditCosted activation next drawn reward gain).Within κ creditB)
+    (hModel : ∀ m : Model dimension criterion,
+      (models.step m next.features activation.age reward).Within κ modelB) :
+    (skill.creditTemporalCosted models activation next drawn reward gain).Within κ
+      (creditB + modelB) := by
+  unfold Skill.creditTemporalCosted
+  refine Costed.bind_within hCredit ?_
+  obtain ⟨interest, policy, model, following⟩ :=
+    (skill.optionCreditCosted activation next drawn reward gain).val
+  exact Costed.ite_within
+    (fun _ => by
+      dsimp only
+      rw [← Costed.bind_eq]
+      exact (Costed.bind_within_all (hModel model) fun _ =>
+        Costed.pure_within _ κ).mono (Nat.le_of_eq (Nat.add_zero _)))
+    fun _ => (Costed.pure_within _ κ).mono (Nat.zero_le _)
+
 theorem Skill.stepTemporal_credit {config : Config} {criterion : Criterion} {dimension : Dimension}
     {discounts : List Discount}
     (skill : Skill actions config criterion dimension discounts) (models : OptionModelOps criterion dimension)
@@ -269,7 +333,7 @@ theorem Skill.stepTemporal_credit {config : Config} {criterion : Criterion} {dim
         activation.advance next, next.policy.drawPersistent rng) := by
   rw [Skill.stepTemporal_eq, Skill.creditTemporal_def, Skill.optionStep_credit]
 
-@[expose] def Skill.endTemporalCosted {config : Config} {criterion : Criterion} {dimension : Dimension}
+def Skill.endTemporalCosted {config : Config} {criterion : Criterion} {dimension : Dimension}
     {discounts : List Discount}
     (skill : Skill actions config criterion dimension discounts) (models : OptionModelOps criterion dimension)
     (value : ValueFunction criterion dimension) (features : SwiftTd.ActiveSet dimension)
@@ -304,6 +368,30 @@ theorem Skill.endTemporal_def {config : Config} {criterion : Criterion} {dimensi
   rw [Costed.bind_val, Costed.ite_val, Skill.terminateOptionCosted_val]
   split <;> simp only [← Costed.bind_eq, Costed.bind_val, Costed.pure_val]
 
+theorem Skill.endTemporalCosted_within (κ : Costs) {config : Config} {criterion : Criterion}
+    {dimension : Dimension} {discounts : List Discount}
+    (skill : Skill actions config criterion dimension discounts)
+    (models : OptionModelOps criterion dimension) (value : ValueFunction criterion dimension)
+    (features : SwiftTd.ActiveSet dimension) (ending : EndingPayload mode)
+    (reward terminal : Binary32) (gain : RewardRate) {termB modelB : Nat}
+    (hTerm : (skill.terminateOptionCosted ending.activation ending.potential reward terminal
+      gain).Within κ termB)
+    (hModel : ∀ m : Model dimension criterion,
+      (models.terminal m value features reward).Within κ modelB) :
+    (skill.endTemporalCosted models value features ending reward terminal gain).Within κ
+      (termB + modelB) := by
+  unfold Skill.endTemporalCosted
+  refine Costed.bind_within hTerm ?_
+  obtain ⟨interest, policy, model, following⟩ :=
+    (skill.terminateOptionCosted ending.activation ending.potential reward terminal gain).val
+  exact Costed.ite_within
+    (fun _ => by
+      dsimp only
+      rw [← Costed.bind_eq]
+      exact (Costed.bind_within_all (hModel model) fun _ =>
+        Costed.pure_within _ κ).mono (Nat.le_of_eq (Nat.add_zero _)))
+    fun _ => (Costed.pure_within _ κ).mono (Nat.zero_le _)
+
 theorem Skill.endTemporal_reason_irrel {config : Config} {criterion : Criterion}
     {dimension : Dimension} {discounts : List Discount}
     (skill : Skill actions config criterion dimension discounts)
@@ -316,7 +404,7 @@ theorem Skill.endTemporal_reason_irrel {config : Config} {criterion : Criterion}
         gain := by
   rfl
 
-@[expose] def Skill.startFollowingCosted {config : Config} {criterion : Criterion} {dimension : Dimension}
+def Skill.startFollowingCosted {config : Config} {criterion : Criterion} {dimension : Dimension}
     {discounts : List Discount}
     (skill : Skill actions config criterion dimension discounts) (models : OptionModelOps criterion dimension)
     (features : SwiftTd.ActiveSet dimension) (potential : Potential) (rate : ConsumerRate)
@@ -364,7 +452,36 @@ theorem Skill.startFollowing_def {config : Config} {criterion : Criterion} {dime
     Costed.op_val, Controller.snapshotCosted_val, Controller.exploreRateCosted_val,
     PolicySnapshot.consistentCosted_val, Controller.startStepCosted_val]
 
-@[expose] def Skill.stopFollowingCosted {config : Config} {criterion : Criterion} {dimension : Dimension}
+theorem Skill.startFollowingCosted_within (κ : Costs) {config : Config} {criterion : Criterion}
+    {dimension : Dimension} {discounts : List Discount}
+    (skill : Skill actions config criterion dimension discounts)
+    (models : OptionModelOps criterion dimension) (features : SwiftTd.ActiveSet dimension)
+    (potential : Potential) (rate : ConsumerRate) (action : Action actions.word.toNat)
+    (behaviour : Vector Binary32 actions.word.toNat) {rateB snapB consB startB restartB : Nat}
+    (hRate : (rate.resolveCosted fun _ =>
+      skill.policy.exploreRateCosted (count := actions)).Within κ rateB)
+    (hSnap : ∀ eps : SwiftTd.ExploreRate,
+      (skill.policy.snapshotCosted (count := actions) features eps).Within κ snapB)
+    (hCons : ∀ snap : PolicySnapshot actions,
+      (snap.consistentCosted behaviour).Within κ consB)
+    (hStart : ∀ target : Binary32,
+      (skill.policy.startStepCosted (actions := actions.word.toNat) features action target).Within κ
+        startB)
+    (hRestart : (models.restart skill.model features ⟨0, by decide⟩).Within κ restartB) :
+    (skill.startFollowingCosted models features potential rate action behaviour).Within κ
+      ((rateB + snapB) + (consB + (startB + (restartB + κ .startFollowing)))) := by
+  obtain ⟨interest, policy, model, linked⟩ := skill
+  unfold Skill.startFollowingCosted
+  refine Costed.Within.mono (Costed.bind_within hRate
+    (Costed.bind_within (hSnap _)
+      (Costed.bind_within (hCons _)
+        (Costed.bind_within (hStart _)
+          (Costed.bind_within (Costed.ite_within (fun _ => hRestart)
+            fun _ => (Costed.pure_within _ κ).mono (Nat.zero_le _))
+            (Costed.op_within _ _ κ)))))) ?_
+  omega
+
+def Skill.stopFollowingCosted {config : Config} {criterion : Criterion} {dimension : Dimension}
     {discounts : List Discount}
     (skill : Skill actions config criterion dimension discounts) (models : OptionModelOps criterion dimension)
     (value : ValueFunction criterion dimension) (features : SwiftTd.ActiveSet dimension)
@@ -404,7 +521,25 @@ theorem Skill.stopFollowing_def {config : Config} {criterion : Criterion} {dimen
   cases following.live <;>
     simp only [↓reduceIte, Bool.false_eq_true, Costed.pure_val, Controller.stopStepCosted_val]
 
-@[expose] def Skill.followTemporalCosted {config : Config} {criterion : Criterion} {dimension : Dimension}
+theorem Skill.stopFollowingCosted_within (κ : Costs) {config : Config} {criterion : Criterion}
+    {dimension : Dimension} {discounts : List Discount}
+    (skill : Skill actions config criterion dimension discounts)
+    (models : OptionModelOps criterion dimension) (value : ValueFunction criterion dimension)
+    (features : SwiftTd.ActiveSet dimension) (following : Following) (potential : Potential)
+    (estimate reward : Binary32) (gain : RewardRate) {stopB modelB : Nat}
+    (hStop : ∀ err : Binary32, (skill.policy.stopStepCosted err).Within κ stopB)
+    (hModel : (models.stop skill.model value features reward).Within κ modelB) :
+    (skill.stopFollowingCosted models value features following potential estimate reward
+      gain).Within κ (stopB + (κ .stopFollowing + modelB)) := by
+  obtain ⟨interest, policy, model, linked⟩ := skill
+  unfold Skill.stopFollowingCosted
+  exact Costed.bind_within (hStop _)
+    (Costed.Within.mono (Costed.bind_within (Costed.charge_within
+      (Costed.ite_within (fun _ => hModel)
+        fun _ => (Costed.pure_within _ κ).mono (Nat.zero_le _)))
+      (Costed.pure_within _ κ)) (Nat.le_of_eq (Nat.add_zero _)))
+
+def Skill.followTemporalCosted {config : Config} {criterion : Criterion} {dimension : Dimension}
     {discounts : List Discount}
     (skill : Skill actions config criterion dimension discounts) (models : OptionModelOps criterion dimension)
     (value : ValueFunction criterion dimension)
@@ -459,6 +594,51 @@ theorem Skill.followTemporalCosted_val {config : Config} {criterion : Criterion}
         reward gain := by
   rfl
 
+theorem Skill.followTemporalCosted_within (κ : Costs) {config : Config} {criterion : Criterion}
+    {dimension : Dimension} {discounts : List Discount}
+    (skill : Skill actions config criterion dimension discounts)
+    (models : OptionModelOps criterion dimension) (value : ValueFunction criterion dimension)
+    (features : SwiftTd.ActiveSet dimension) (potential : Potential) (goal : Bool)
+    (estimate : Binary32) (rate : ConsumerRate) (action : Action actions.word.toNat)
+    (behaviour : Vector Binary32 actions.word.toNat) (reward : Binary32) (gain : RewardRate)
+    {decideB consB stepB backupB restartB stopB startB : Nat}
+    (hStart : ∀ s : Skill actions config criterion dimension discounts,
+      (s.startFollowingCosted models features potential rate action behaviour).Within κ startB)
+    (hDecide : ∀ f : Following,
+      (skill.decideOptionCosted f.activation features potential goal estimate rate).Within κ
+        decideB)
+    (hCons : ∀ snap : PolicySnapshot actions,
+      (snap.consistentCosted behaviour).Within κ consB)
+    (hStep : ∀ age : ModelAge,
+      (models.step skill.model features age reward).Within κ stepB)
+    (hBackup : ∀ (snap : PolicySnapshot actions) (cum : Binary32),
+      (skill.policy.backupStepCosted (count := actions) features snap action cum).Within κ backupB)
+    (hRestart : ∀ (m : Model dimension criterion) (age : ModelAge),
+      (models.restart m features age).Within κ restartB)
+    (hStop : ∀ f : Following,
+      (skill.stopFollowingCosted models value features f potential estimate reward gain).Within κ
+        stopB) :
+    (skill.followTemporalCosted models value features potential goal estimate rate action behaviour
+      reward gain).Within κ
+      (decideB + (((consB + (stepB + (backupB + (restartB + κ .followStep)))) + stopB) +
+        startB)) := by
+  obtain ⟨interest, policy, model, linked⟩ := skill
+  unfold Skill.followTemporalCosted
+  cases linked with
+  | none =>
+    exact (hStart _).mono (by omega)
+  | some following =>
+    refine Costed.bind_within (hDecide following) ?_
+    split
+    · exact Costed.Within.mono (Costed.bind_within (hCons _)
+        (Costed.bind_within (Costed.ite_within (fun _ => hStep following.age)
+          fun _ => (Costed.pure_within _ κ).mono (Nat.zero_le _))
+          (Costed.bind_within (hBackup _ _)
+            (Costed.bind_within (Costed.ite_within (fun _ => hRestart _ following.age)
+              fun _ => (Costed.pure_within _ κ).mono (Nat.zero_le _))
+              (Costed.op_within _ _ κ))))) (by omega)
+    · exact Costed.Within.mono (Costed.bind_within (hStop following) (hStart _)) (by omega)
+
 theorem Skill.followTemporal_def {config : Config} {criterion : Criterion} {dimension : Dimension}
     {discounts : List Discount}
     (skill : Skill actions config criterion dimension discounts) (models : OptionModelOps criterion dimension)
@@ -501,7 +681,7 @@ theorem Skill.followTemporal_def {config : Config} {criterion : Criterion} {dime
     | ending reason =>
       simp only [Costed.bind_val, Skill.stopFollowing, Skill.startFollowing]
 
-@[expose] def Skill.settleFollowingCosted {config : Config} {criterion : Criterion} {dimension : Dimension}
+def Skill.settleFollowingCosted {config : Config} {criterion : Criterion} {dimension : Dimension}
     {discounts : List Discount}
     (skill : Skill actions config criterion dimension discounts) (models : OptionModelOps criterion dimension)
     (value : ValueFunction criterion dimension)
@@ -568,7 +748,43 @@ theorem Skill.settleFollowing_def {config : Config} {criterion : Criterion}
         Controller.backupErrorCosted_val, Controller.stopStepCosted_val]
     | ending reason => rfl
 
-@[expose] def Skill.settleTemporalCosted {config : Config} {criterion : Criterion} {dimension : Dimension}
+theorem Skill.settleFollowingCosted_within (κ : Costs) {config : Config} {criterion : Criterion}
+    {dimension : Dimension} {discounts : List Discount}
+    (skill : Skill actions config criterion dimension discounts)
+    (models : OptionModelOps criterion dimension) (value : ValueFunction criterion dimension)
+    (features : SwiftTd.ActiveSet dimension) (potential : Potential) (goal : Bool)
+    (estimate : Binary32) (rate : ConsumerRate) (reward : Binary32) (gain : RewardRate)
+    {decideB errB stopB stepB stopFB : Nat}
+    (hDecide : ∀ f : Following,
+      (skill.decideOptionCosted f.activation features potential goal estimate rate).Within κ
+        decideB)
+    (hErr : ∀ (snap : PolicySnapshot actions) (cum : Binary32),
+      (skill.policy.backupErrorCosted (count := actions) snap cum).Within κ errB)
+    (hStop : ∀ err : Binary32, (skill.policy.stopStepCosted err).Within κ stopB)
+    (hStep : ∀ age : ModelAge, (models.step skill.model features age reward).Within κ stepB)
+    (hStopF : ∀ f : Following,
+      (skill.stopFollowingCosted models value features f potential estimate reward gain).Within κ
+        stopFB) :
+    (skill.settleFollowingCosted models value features potential goal estimate rate reward
+      gain).Within κ
+      (decideB + ((κ .settleFollowing + errB) + (stopB + stepB) + stopFB)) := by
+  obtain ⟨interest, policy, model, linked⟩ := skill
+  unfold Skill.settleFollowingCosted
+  cases linked with
+  | none => exact (Costed.pure_within _ κ).mono (Nat.zero_le _)
+  | some following =>
+    refine Costed.bind_within
+      (b := (κ .settleFollowing + errB) + (stopB + stepB) + stopFB)
+      (hDecide following) ?_
+    split
+    · exact Costed.Within.mono (Costed.bind_within (Costed.charge_within (hErr _ _))
+        (Costed.bind_within (hStop _) (Costed.bind_within (Costed.ite_within
+          (fun _ => hStep following.age)
+          fun _ => (Costed.pure_within _ κ).mono (Nat.zero_le _))
+          (Costed.pure_within _ κ)))) (by omega)
+    · exact (hStopF following).mono (Nat.le_add_left _ _)
+
+def Skill.settleTemporalCosted {config : Config} {criterion : Criterion} {dimension : Dimension}
     {discounts : List Discount}
     (skill : Skill actions config criterion dimension discounts) (models : OptionModelOps criterion dimension)
     (value : ValueFunction criterion dimension)
@@ -607,7 +823,22 @@ theorem Skill.settleTemporal_def {config : Config} {criterion : Criterion}
   · simp only [Bool.false_eq_true, ↓reduceIte, Costed.pure_val]
   · simp only [↓reduceIte, Skill.settleFollowing]
 
-@[expose] def Skill.startTemporalCosted {config : Config} {criterion : Criterion} {dimension : Dimension}
+theorem Skill.settleTemporalCosted_within (κ : Costs) {config : Config} {criterion : Criterion}
+    {dimension : Dimension} {discounts : List Discount}
+    (skill : Skill actions config criterion dimension discounts)
+    (models : OptionModelOps criterion dimension) (value : ValueFunction criterion dimension)
+    (features : SwiftTd.ActiveSet dimension) (potential : Potential) (goal : Bool)
+    (estimate : Binary32) (rate : ConsumerRate) (reward : Binary32) (gain : RewardRate)
+    (learning : Bool) {bound : Nat}
+    (hSettle : (skill.settleFollowingCosted models value features potential goal estimate rate
+      reward gain).Within κ bound) :
+    (skill.settleTemporalCosted models value features potential goal estimate rate reward gain
+      learning).Within κ bound := by
+  unfold Skill.settleTemporalCosted
+  exact Costed.ite_within (fun _ => hSettle)
+    fun _ => (Costed.pure_within _ κ).mono (Nat.zero_le _)
+
+def Skill.startTemporalCosted {config : Config} {criterion : Criterion} {dimension : Dimension}
     {discounts : List Discount}
     (skill : Skill actions config criterion dimension discounts) (models : OptionModelOps criterion dimension)
     (value : ValueFunction criterion dimension)
@@ -645,6 +876,35 @@ theorem Skill.startTemporal_def {config : Config} {criterion : Criterion}
       begun.1.creditTemporal models begun.2.1 begun.2.2 drawn reward gain := by
   simp only [Skill.startTemporal, Skill.startTemporalCosted, Costed.bind_val,
     Skill.settleTemporal, Skill.beginTemporal, Skill.creditTemporal]
+
+theorem Skill.startTemporalCosted_within (κ : Costs) {config : Config} {criterion : Criterion}
+    {dimension : Dimension} {discounts : List Discount}
+    (skill : Skill actions config criterion dimension discounts)
+    (models : OptionModelOps criterion dimension) (value : ValueFunction criterion dimension)
+    (features : SwiftTd.ActiveSet dimension) (potential : Potential) (goal : Bool)
+    (estimate : Binary32) (rate : ConsumerRate) (reward : Binary32) (gain : RewardRate)
+    (learning : Bool) (drawn : PersistentDecision actions) {settleB beginB creditB : Nat}
+    (hSettle : (skill.settleTemporalCosted models value features potential goal estimate rate
+      reward gain learning).Within κ settleB)
+    (hBegin : ∀ s : Skill actions config criterion dimension discounts,
+      (s.beginTemporalCosted models features potential learning rate).Within κ beginB)
+    (hCredit : ∀ (s : Skill actions config criterion dimension discounts)
+      (a : OptionActivation learning) (c : OptionContinuation actions dimension a),
+      c.features = features →
+      (s.creditTemporalCosted models a c drawn reward gain).Within κ creditB) :
+    (skill.startTemporalCosted models value features potential goal estimate rate reward gain
+      learning drawn).Within κ (settleB + (beginB + creditB)) := by
+  unfold Skill.startTemporalCosted
+  refine Costed.bind_within hSettle (Costed.bind_within (hBegin _) ?_)
+  have hFeat : ((skill.settleTemporalCosted models value features potential goal estimate rate
+      reward gain learning).val.beginTemporalCosted models features potential learning
+      rate).val.2.2.features = features := by
+    change ((skill.settleTemporal models value features potential goal estimate rate reward gain
+      learning).beginTemporal models features potential learning rate).2.2.features = features
+    rw [Skill.beginTemporal_def]
+    exact ((skill.settleTemporal models value features potential goal estimate rate reward gain
+      learning).beginOption_def features potential learning rate).2.2.1
+  exact hCredit _ _ _ hFeat
 
 theorem Skill.startTemporal_step {config : Config} {criterion : Criterion} {dimension : Dimension}
     {discounts : List Discount}

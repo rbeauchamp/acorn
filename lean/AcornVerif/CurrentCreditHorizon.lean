@@ -240,7 +240,7 @@ theorem first_go_slots (Pre Post Out : FeatIdx dimension → Slot → Prop)
       (∀ idx ∈ final.transient.eligible, Post idx (slotOf final idx)) ∧
       (∀ idx, idx ∉ final.transient.eligible → Out idx (slotOf final idx)) := by
   induction state, work, pos using
-      NumericState.learnFirstLoopGoCosted.induct cfg delta vDelta decay with
+      NumericState.learnFirstLoopGo_induct cfg delta vDelta decay with
   | case1 state work pos valid idx next equation ih =>
     dsimp only [idx] at equation ih
     have here := visit state (work[pos]'valid) sameRails (todo pos valid le_rfl)

@@ -120,7 +120,7 @@ structure PersistentDecision (count : Word.Count) where
   run : Option (ExploratoryRun count)
   probabilities : Vector Binary32 count.word.toNat
 
-@[expose] def PolicySnapshot.drawPersistentCosted {count : Word.Count} (snapshot : PolicySnapshot count)
+def PolicySnapshot.drawPersistentCosted {count : Word.Count} (snapshot : PolicySnapshot count)
     (rng : Rng.Xoshiro256) : Costed (PersistentDecision count × Rng.Xoshiro256) :=
   let draw := beginExploration count snapshot.epsilon rng
   Costed.charge .explorationBegin <|
@@ -134,6 +134,19 @@ structure PersistentDecision (count : Word.Count) where
     let explored := false
     let masses ← snapshot.probabilitiesCosted
     Costed.pure (⟨greedy.1, explored, none, masses⟩, greedy.2)
+
+theorem PolicySnapshot.drawPersistentCosted_within {count : Word.Count} (κ : Costs)
+    (snapshot : PolicySnapshot count) (rng : Rng.Xoshiro256) {greedyBound probBound : Nat}
+    (greedyFits : ∀ r, (snapshot.greedyCosted r).Within κ greedyBound)
+    (probFits : snapshot.probabilitiesCosted.Within κ probBound) :
+    (snapshot.drawPersistentCosted rng).Within κ
+      (κ .explorationBegin + (greedyBound + probBound)) := by
+  unfold PolicySnapshot.drawPersistentCosted
+  refine Costed.charge_within ?_
+  split
+  · exact (Costed.bind_within_all probFits fun _ => Costed.pure_within _ κ).mono (by omega)
+  · exact (Costed.bind_within_all (greedyFits _) fun _ =>
+      Costed.bind_within_all probFits fun _ => Costed.pure_within _ κ).mono (by omega)
 
 def PolicySnapshot.drawPersistent {count : Word.Count} (snapshot : PolicySnapshot count)
     (rng : Rng.Xoshiro256) : PersistentDecision count × Rng.Xoshiro256 :=
@@ -214,7 +227,7 @@ theorem PolicySnapshot.drawPersistent_full {count : Word.Count} (snapshot : Poli
   dsimp only
   rw [PolicySnapshot.greedy_full snapshot full]
 
-@[expose] def Controller.persistentStepCosted {count : Word.Count} {config : Acorn.Config}
+def Controller.persistentStepCosted {count : Word.Count} {config : Acorn.Config}
     {dimension : Dimension} (controller : Controller config dimension count.word.toNat)
     (features : SwiftTd.ActiveSet dimension) (snapshot : PolicySnapshot count)
     (drawn : PersistentDecision count) (reward : Binary32) (duration : UInt32) :
@@ -222,6 +235,17 @@ theorem PolicySnapshot.drawPersistent_full {count : Word.Count} (snapshot : Poli
   Costed.charge .policyOpen <|
     controller.valuesStepCosted features snapshot.values drawn.action reward
       (Portable.pow config.rule.gamma duration) (Portable.pow controller.traceDecay duration)
+
+theorem Controller.persistentStepCosted_within {count : Word.Count} {config : Acorn.Config}
+    {dimension : Dimension} (κ : Costs) (controller : Controller config dimension count.word.toNat)
+    (features : SwiftTd.ActiveSet dimension) (snapshot : PolicySnapshot count)
+    (drawn : PersistentDecision count) (reward : Binary32) (duration : UInt32) {valBound : Nat}
+    (valFits : (controller.valuesStepCosted features snapshot.values drawn.action reward
+      (Portable.pow config.rule.gamma duration) (Portable.pow controller.traceDecay duration)).Within
+      κ valBound) :
+    (controller.persistentStepCosted features snapshot drawn reward duration).Within κ
+      (κ .policyOpen + valBound) :=
+  Costed.charge_within valFits
 
 def Controller.persistentStep {count : Word.Count} {config : Acorn.Config} {dimension : Dimension}
     (controller : Controller config dimension count.word.toNat)
@@ -257,9 +281,15 @@ theorem Controller.persistentStep_policy {count : Word.Count} {config : Acorn.Co
       controller.persistentStep features decision.snapshot drawn reward duration := by
   simp only [Controller.persistentStep_def, Controller.policyStep_def, same]
 
-@[expose] def servedProbabilitiesCosted {count : Word.Count} (action : Action count.word.toNat) :
+def servedProbabilitiesCosted {count : Word.Count} (action : Action count.word.toNat) :
     Costed (Vector Binary32 count.word.toNat) :=
   Costed.ofFn fun query => Costed.op .read (if query = action then .one else .zero)
+
+theorem servedProbabilitiesCosted_within {count : Word.Count} (κ : Costs)
+    (action : Action count.word.toNat) :
+    (servedProbabilitiesCosted action).Within κ
+      (Library.ofFn.work (κ .visit) count.word.toNat (κ .read)) :=
+  Costed.ofFn_within fun _ => Costed.op_within _ _ κ
 
 def servedProbabilities {count : Word.Count} (action : Action count.word.toNat) :
     Vector Binary32 count.word.toNat := (servedProbabilitiesCosted action).val

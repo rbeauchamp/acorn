@@ -42,7 +42,7 @@ theorem linearPredictionCosted_within (κ : Costs) (state : NumericState config 
     (features : ActiveSet dimension) :
     (state.linearPredictionCosted features).Within κ
       (Library.foldl.work (κ .visit) features.indices.length (κ .sumTerm)) :=
-  sumMapCosted_pure_within κ .sumTerm _ _ _
+  state.linearPredictionCosted_within κ features
 
 abbrev firstVisit (κ : Costs) : Nat := κ .visit + κ .firstElement + κ .prune
 
@@ -50,26 +50,8 @@ theorem learnFirstLoopGoCosted_within (κ : Costs) (config : Acorn.Config)
     (delta vDelta traceDecay : Binary32) (state : NumericState config dimension)
     (work : Array (FeatIdx dimension)) (pos : Nat) :
     (NumericState.learnFirstLoopGoCosted config delta vDelta traceDecay state work pos).Within κ
-      ((work.size - pos) * firstVisit κ + (κ .visit + κ .firstClose)) := by
-  fun_induction NumericState.learnFirstLoopGoCosted config delta vDelta traceDecay state work pos
-    with
-  | case1 state work pos inRange idx next element ih =>
-    have shrinks : (swapRemove work pos inRange).size - pos + 1 = work.size - pos := by
-      simp only [swapRemove, Array.size_pop, Array.size_set]
-      omega
-    refine (Acorn.Costed.charge_within (Acorn.Costed.charge_within
-      (Acorn.Costed.charge_within ih))).mono ?_
-    rw [← shrinks, Nat.succ_mul]
-    simp only [firstVisit]
-    omega
-  | case2 state work pos inRange idx next prune element kept ih =>
-    refine (Acorn.Costed.charge_within (Acorn.Costed.charge_within ih)).mono ?_
-    have advances : work.size - (pos + 1) + 1 = work.size - pos := by omega
-    rw [← advances, Nat.succ_mul]
-    simp only [firstVisit]
-    omega
-  | case3 state work pos outside =>
-    exact (Acorn.Costed.charge_within (Acorn.Costed.op_within _ _ κ)).mono (by omega)
+      ((work.size - pos) * firstVisit κ + (κ .visit + κ .firstClose)) :=
+  NumericState.learnFirstLoopGoCosted_within κ config delta vDelta traceDecay state work pos
 
 abbrev firstLoopBound (κ : Costs) (count : Nat) : Nat :=
   κ .firstOpen + count * firstVisit κ + (κ .visit + κ .firstClose)
@@ -77,31 +59,15 @@ abbrev firstLoopBound (κ : Costs) (count : Nat) : Nat :=
 theorem learnFirstLoopCosted_within (κ : Costs) (config : Acorn.Config)
     (state : NumericState config dimension) (delta vDelta traceDecay : Binary32) :
     (state.learnFirstLoopCosted config delta vDelta traceDecay).Within κ
-      (firstLoopBound κ state.transient.eligible.size) := by
-  have go := learnFirstLoopGoCosted_within κ config delta vDelta traceDecay
-    { state with transient := { state.transient with eligible := #[] } }
-    state.transient.eligible 0
-  rw [Nat.sub_zero] at go
-  refine (Acorn.Costed.charge_within go).mono ?_
-  simp only [firstLoopBound]
-  omega
+      (firstLoopBound κ state.transient.eligible.size) :=
+  state.learnFirstLoopCosted_within κ config delta vDelta traceDecay
 
 theorem learnSecondLoopGoCosted_within (κ : Costs) (overshoot : Bool) (scale oneSubT : Binary32)
     (indices : List (FeatIdx dimension)) (alphas : List Binary32)
     (state : NumericState config dimension) (vDelta : Binary32) :
     (NumericState.learnSecondLoopGoCosted overshoot scale oneSubT indices alphas state
-      vDelta).Within κ (pass (κ .visit) indices.length (κ .secondElement)) := by
-  induction indices generalizing alphas state vDelta with
-  | nil =>
-    cases alphas <;>
-      exact (Acorn.Costed.op_within _ _ κ).mono (Nat.le_add_left _ _)
-  | cons idx rest ih =>
-    cases alphas with
-    | nil => exact (Acorn.Costed.op_within _ _ κ).mono (Nat.le_add_left _ _)
-    | cons alpha alphas =>
-      refine (Acorn.Costed.charge_within (Acorn.Costed.charge_within (ih alphas _ _))).mono ?_
-      simp only [pass, List.length_cons, Nat.succ_mul]
-      omega
+      vDelta).Within κ (pass (κ .visit) indices.length (κ .secondElement)) :=
+  NumericState.learnSecondLoopGoCosted_within κ overshoot scale oneSubT indices alphas state vDelta
 
 abbrev secondLoopBound (κ : Costs) (width : Nat) : Nat :=
   (Library.map.work (κ .visit) width (κ .read)) +
@@ -112,22 +78,8 @@ abbrev secondLoopBound (κ : Costs) (width : Nat) : Nat :=
 theorem learnSecondLoopCosted_within (κ : Costs) (config : Acorn.Config)
     (state : NumericState config dimension) (features : ActiveSet dimension) (vDelta : Binary32) :
     (state.learnSecondLoopCosted config features vDelta).Within κ
-      (secondLoopBound κ features.indices.length) := by
-  have length : (Acorn.Costed.map (fun idx => Acorn.Costed.op .read (state.stepSize idx))
-      features.indices).val.length = features.indices.length := by
-    rw [Acorn.Costed.map_val]
-    exact List.length_map ..
-  have rate := sumFromCosted_within κ .zero
-    (Acorn.Costed.map (fun idx => Acorn.Costed.op .read (state.stepSize idx))
-      features.indices).val
-  rw [length] at rate
-  refine (Acorn.Costed.bind_within (stepSizes_within κ state features.indices)
-    (Acorn.Costed.bind_within rate
-      (Acorn.Costed.bind_within (sumMapCosted_pure_within κ .sumTerm _ _ _)
-        (Acorn.Costed.charge_within
-          (learnSecondLoopGoCosted_within κ _ _ _ _ _ state vDelta))))).mono ?_
-  simp only [secondLoopBound]
-  omega
+      (secondLoopBound κ features.indices.length) :=
+  state.learnSecondLoopCosted_within κ config features vDelta
 
 abbrev stepBound (κ : Costs) (count width : Nat) : Nat :=
   Library.foldl.work (κ .visit) width (κ .sumTerm) + firstLoopBound κ count +
@@ -137,30 +89,19 @@ abbrev stepBound (κ : Costs) (count width : Nat) : Nat :=
 theorem stepCosted_within (κ : Costs) (config : Acorn.Config)
     (state : NumericState config dimension) (features : ActiveSet dimension) (reward : Binary32) :
     (state.stepCosted config features reward).Within κ
-      (stepBound κ state.transient.eligible.size features.indices.length) := by
-  refine (Acorn.Costed.bind_within_all (linearPredictionCosted_within κ state features) fun _ =>
-    Acorn.Costed.bind_within_all (learnFirstLoopCosted_within κ config state _ _ _) fun first =>
-      Acorn.Costed.bind_within_all (learnSecondLoopCosted_within κ config first features .zero)
-        fun _ => Acorn.Costed.op_within _ _ κ).mono ?_
-  simp only [stepBound]
-  omega
+      (stepBound κ state.transient.eligible.size features.indices.length) :=
+  state.stepCosted_within κ config features reward
 
 abbrev zeroBound (κ : Costs) (capacity : Nat) : Nat :=
   2 * Library.replicate.control (κ .visit) capacity + κ .zeroTransient
 
 theorem zeroCosted_within (κ : Costs) (dimension : Dimension) :
-    (TransientState.zeroCosted dimension).Within κ (zeroBound κ dimension.capacity) := by
-  have each := fun {β : Type} (value : β) =>
-    Acorn.Costed.replicate_within dimension.capacity value κ
-  refine (Acorn.Costed.bind_within_all (each _) fun _ => Acorn.Costed.bind_within_all (each _)
-    fun _ => Acorn.Costed.op_within _ _ κ).mono ?_
-  simp only [zeroBound]
-  omega
+    (TransientState.zeroCosted dimension).Within κ (zeroBound κ dimension.capacity) :=
+  TransientState.zeroCosted_within κ dimension
 
 theorem clearTransientCosted_within (κ : Costs) (state : NumericState config dimension) :
     state.clearTransientCosted.Within κ (zeroBound κ dimension.capacity) :=
-  (Acorn.Costed.bind_within_all (zeroCosted_within κ dimension) fun _ =>
-    Acorn.Costed.pure_within _ κ).mono (Nat.le_of_eq (Nat.add_zero _))
+  state.clearTransientCosted_within κ
 
 abbrev beginBound (κ : Costs) (capacity width : Nat) : Nat :=
   zeroBound κ capacity + Library.foldl.work (κ .visit) width (κ .sumTerm) +
@@ -170,13 +111,8 @@ abbrev beginBound (κ : Costs) (capacity width : Nat) : Nat :=
 theorem beginTrajectoryCosted_within (κ : Costs) (config : Acorn.Config)
     (state : NumericState config dimension) (features : ActiveSet dimension) :
     (state.beginTrajectoryCosted config features).Within κ
-      (beginBound κ dimension.capacity features.indices.length) := by
-  refine (Acorn.Costed.bind_within_all (clearTransientCosted_within κ state) fun cleared =>
-    Acorn.Costed.bind_within_all (linearPredictionCosted_within κ cleared features) fun _ =>
-      Acorn.Costed.bind_within_all (learnSecondLoopCosted_within κ config cleared features .zero)
-        fun _ => Acorn.Costed.op_within _ _ κ).mono ?_
-  simp only [beginBound]
-  omega
+      (beginBound κ dimension.capacity features.indices.length) :=
+  state.beginTrajectoryCosted_within κ config features
 
 abbrev terminalBound (κ : Costs) (capacity count : Nat) : Nat :=
   firstLoopBound κ count + zeroBound κ capacity + κ .terminalClose
@@ -184,27 +120,15 @@ abbrev terminalBound (κ : Costs) (capacity count : Nat) : Nat :=
 theorem terminalStepCosted_within (κ : Costs) (config : Acorn.Config)
     (state : NumericState config dimension) (target : Binary32) :
     (state.terminalStepCosted config target).Within κ
-      (terminalBound κ dimension.capacity state.transient.eligible.size) := by
-  refine (Acorn.Costed.bind_within_all (learnFirstLoopCosted_within κ config state _ _ _)
-    fun first => Acorn.Costed.bind_within_all (clearTransientCosted_within κ first)
-      fun _ => Acorn.Costed.op_within _ _ κ).mono ?_
-  simp only [terminalBound]
-  omega
+      (terminalBound κ dimension.capacity state.transient.eligible.size) :=
+  state.terminalStepCosted_within κ config target
 
 theorem planWeightsGoCosted_within (κ : Costs) (scale delta : Binary32)
     (indices : List (FeatIdx dimension)) (alphas : List Binary32)
     (state : NumericState config dimension) :
     (NumericState.planWeightsGoCosted scale delta indices alphas state).Within κ
-      (pass (κ .visit) indices.length (κ .planElement)) := by
-  induction indices generalizing alphas state with
-  | nil => cases alphas <;> exact (Acorn.Costed.op_within _ _ κ).mono (Nat.le_add_left _ _)
-  | cons idx rest ih =>
-    cases alphas with
-    | nil => exact (Acorn.Costed.op_within _ _ κ).mono (Nat.le_add_left _ _)
-    | cons alpha alphas =>
-      refine (Acorn.Costed.charge_within (Acorn.Costed.charge_within (ih alphas _))).mono ?_
-      simp only [pass, List.length_cons, Nat.succ_mul]
-      omega
+      (pass (κ .visit) indices.length (κ .planElement)) :=
+  NumericState.planWeightsGoCosted_within κ scale delta indices alphas state
 
 abbrev planBound (κ : Costs) (width : Nat) : Nat :=
   Library.foldl.work (κ .visit) width (κ .sumTerm) +
@@ -215,44 +139,20 @@ abbrev planBound (κ : Costs) (width : Nat) : Nat :=
 theorem planStepCosted_within (κ : Costs) (config : Acorn.Config)
     (state : NumericState config dimension) (features : ActiveSet dimension) (target : Binary32) :
     (state.planStepCosted config features target).Within κ
-      (planBound κ features.indices.length) := by
-  have length : (Acorn.Costed.map (fun idx => Acorn.Costed.op .read (state.stepSize idx))
-      features.indices).val.length = features.indices.length := by
-    rw [Acorn.Costed.map_val]
-    exact List.length_map ..
-  have rate := sumFromCosted_within κ .zero
-    (Acorn.Costed.map (fun idx => Acorn.Costed.op .read (state.stepSize idx))
-      features.indices).val
-  rw [length] at rate
-  refine (Acorn.Costed.bind_within_all (linearPredictionCosted_within κ state features) fun _ =>
-    Acorn.Costed.within_ite (bound := (Library.map.work (κ .visit) features.indices.length (κ .read)) +
-        (Library.foldl.work (κ .visit) features.indices.length (κ .sumTerm) +
-          (pass (κ .visit) features.indices.length (κ .planElement) + κ .planOpen)))
-      ((Acorn.Costed.op_within _ _ κ).mono (by omega))
-      (Acorn.Costed.bind_within (stepSizes_within κ state features.indices)
-        (Acorn.Costed.bind_within rate
-          (Acorn.Costed.bind_within_all (planWeightsGoCosted_within κ _ _ features.indices _ state)
-            fun _ => Acorn.Costed.op_within _ _ κ)))).mono ?_
-  simp only [planBound]
-  omega
+      (planBound κ features.indices.length) :=
+  state.planStepCosted_within κ config features target
 
 theorem releaseEligibleCosted_within (κ : Costs) (state : NumericState config dimension) :
     state.releaseEligibleCosted.Within κ
       (Library.foldlArray.work (κ .visit) state.transient.eligible.size (κ .clearRegisters) +
         κ .releaseClose) :=
-  Acorn.Costed.bind_within
-    (Acorn.Costed.foldlArray_within fun _ _ _ => Acorn.Costed.op_within _ _ κ)
-    (Acorn.Costed.op_within _ _ κ)
+  state.releaseEligibleCosted_within κ
 
 theorem retireIndexCosted_within (κ : Costs) (state : NumericState config dimension)
     (idx : FeatIdx dimension) :
     (state.retireIndexCosted idx).Within κ
-      (κ .retire + Library.findIdx.work (κ .visit) state.transient.eligible.size (κ .compare)) := by
-  unfold NumericState.retireIndexCosted
-  rw [← Acorn.Costed.bind_eq]
-  exact (Acorn.Costed.bind_within_all
-    (Acorn.Costed.findIdx?_within fun _ _ => Acorn.Costed.op_within _ _ κ) fun _ =>
-    Acorn.Costed.op_within _ _ κ).mono (Nat.le_of_eq (Nat.add_comm _ _))
+      (κ .retire + Library.findIdx.work (κ .visit) state.transient.eligible.size (κ .compare)) :=
+  state.retireIndexCosted_within κ idx
 
 def entryBound (κ : Costs) (capacity count : Nat) : SwiftTd.Entry dimension → Nat
   | .first .. => firstLoopBound κ count
@@ -268,25 +168,18 @@ def entryBound (κ : Costs) (capacity count : Nat) : SwiftTd.Entry dimension →
 theorem applyCosted_within (κ : Costs) (entry : SwiftTd.Entry dimension)
     (state : NumericState config dimension) :
     (entry.applyCosted state).Within κ
-      (entryBound κ dimension.capacity state.transient.eligible.size entry) := by
-  cases entry with
-  | first delta vDelta decay => exact learnFirstLoopCosted_within κ config state delta vDelta decay
-  | second features vDelta =>
-    exact (Acorn.Costed.bind_within_all (learnSecondLoopCosted_within κ config state features
-      vDelta) fun _ => Acorn.Costed.pure_within _ κ).mono (Nat.le_of_eq (Nat.add_zero _))
-  | step features reward =>
-    exact (Acorn.Costed.bind_within_all (stepCosted_within κ config state features reward)
-      fun _ => Acorn.Costed.pure_within _ κ).mono (Nat.le_of_eq (Nat.add_zero _))
-  | beginTrajectory features => exact beginTrajectoryCosted_within κ config state features
-  | terminal target =>
-    exact (Acorn.Costed.bind_within_all (terminalStepCosted_within κ config state target)
-      fun _ => Acorn.Costed.pure_within _ κ).mono (Nat.le_of_eq (Nat.add_zero _))
-  | plan features target =>
-    exact (Acorn.Costed.bind_within_all (planStepCosted_within κ config state features target)
-      fun _ => Acorn.Costed.pure_within _ κ).mono (Nat.le_of_eq (Nat.add_zero _))
-  | retire idx => exact retireIndexCosted_within κ state idx
-  | clear => exact clearTransientCosted_within κ state
-  | release => exact releaseEligibleCosted_within κ state
+      (entryBound κ dimension.capacity state.transient.eligible.size entry) :=
+  SwiftTd.Entry.applyCosted_within κ entry state <| by
+    cases entry with
+    | first delta vDelta decay => exact learnFirstLoopCosted_within κ config state delta vDelta decay
+    | second features vDelta => exact learnSecondLoopCosted_within κ config state features vDelta
+    | step features reward => exact stepCosted_within κ config state features reward
+    | beginTrajectory features => exact beginTrajectoryCosted_within κ config state features
+    | terminal target => exact terminalStepCosted_within κ config state target
+    | plan features target => exact planStepCosted_within κ config state features target
+    | retire idx => exact retireIndexCosted_within κ state idx
+    | clear => exact clearTransientCosted_within κ state
+    | release => exact releaseEligibleCosted_within κ state
 
 theorem entryBound_mono (κ : Costs) (capacity : Nat) {count limit : Nat} (fits : count ≤ limit)
     (entry : SwiftTd.Entry dimension) :

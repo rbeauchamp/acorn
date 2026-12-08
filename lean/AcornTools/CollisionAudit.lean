@@ -243,14 +243,17 @@ def audit (includeHostApps : Bool := false) (requireClean : Bool := true) : IO U
     unless fnames.size == 3 do
       throw (IO.userError s!"collision-audit: module {mod} lacks complete Lean 4 module .olean parts")
     let parts ← readModuleDataParts fnames
-    let #[pubPart, _, privPart] := parts
+    let #[pubPart, serverPart, privPart] := parts
       | throw (IO.userError s!"collision-audit: module {mod} readModuleDataParts returned {parts.size} parts")
     let pubData := pubPart.1
+    let serverData := serverPart.1
     let privData := privPart.1
-    unless pubData.isModule && privData.isModule do
+    unless pubData.isModule && serverData.isModule && privData.isModule do
       throw (IO.userError s!"collision-audit: module {mod} is not compiled as a Lean 4 module")
     unless pubData.constNames.size == pubData.constants.size do
       throw (IO.userError s!"collision-audit: module {mod} public .olean constNames/constants mismatch")
+    unless serverData.constNames.size == serverData.constants.size do
+      throw (IO.userError s!"collision-audit: module {mod} server .olean constNames/constants mismatch")
     unless privData.constNames.size == privData.constants.size do
       throw (IO.userError s!"collision-audit: module {mod} private .olean constNames/constants mismatch")
     let mut modPrivNames : Std.HashSet Name := {}
@@ -299,6 +302,15 @@ def audit (includeHostApps : Bool := false) (requireClean : Bool := true) : IO U
       unless modPrivNames.contains pubName do
         throw (IO.userError
           s!"collision-audit: module {mod} public export {pubName} is absent from private .olean")
+    for h : i in [:serverData.constNames.size] do
+      let srvName := serverData.constNames[i]
+      let srvInfo := serverData.constants[i]!
+      unless srvName == srvInfo.name do
+        throw (IO.userError
+          s!"collision-audit: module {mod} corrupted server .olean entry {srvName} vs {srvInfo.name}")
+      unless modPrivNames.contains srvName do
+        throw (IO.userError
+          s!"collision-audit: module {mod} server export {srvName} is absent from private .olean")
   if !collisions.isEmpty then
     let shown := (collisions.extract 0 50).toList.map (fun c => "  " ++ formatCollision c)
     let suffix := if collisions.size > 50 then

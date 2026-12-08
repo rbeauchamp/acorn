@@ -11,6 +11,8 @@ open Lean
 
 @[expose] def schemaVersion : String := "acorn-lake-artifact-cache-v1"
 
+@[expose] def workspaceSchemaVersion : String := "acorn-lake-workspace-cache-v1"
+
 private def sha256RoundConstants : Array UInt32 := #[
   0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
   0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
@@ -129,6 +131,48 @@ inductive CacheTarget where
   match target with
   | .rootAcorn => depPkg.relFromLean
   | .localWorkspace _ => s!"../{depPkg.dirName}"
+
+@[expose] def CacheTarget.expectedPackagesDir : CacheTarget → String
+  | .rootAcorn => ".lake/packages"
+  | .localWorkspace pkg =>
+    if pkg.dirName == "acorn-contracts-exec" then ".lake/packages"
+    else "../../lean/.lake/packages"
+
+inductive CacheScope where
+  | layer01
+  | all
+  deriving BEq, DecidableEq, Repr
+
+@[expose] def CacheScope.ofName? : String → Option CacheScope
+  | "layer01" => some .layer01
+  | "all" => some .all
+  | _ => none
+
+@[expose] def CacheScope.name : CacheScope → String
+  | .layer01 => "layer01"
+  | .all => "all"
+
+@[expose] def CacheScope.packageNames : CacheScope → List String
+  | .layer01 =>
+    ["acorn-contracts-exec", "acorn-contracts-verif", "acorn-worlds", "acorn-primitives"]
+  | .all =>
+    ["acorn-contracts-exec", "acorn-contracts-verif", "acorn-worlds", "acorn-primitives",
+      "acorn-agent-v2", "acorn"]
+
+@[expose] def isHex40 (value : String) : Bool :=
+  value.length == 40 && value.toList.all (fun c => c.isDigit || ('a' ≤ c && c ≤ 'f'))
+
+@[expose] def isSafeManifestComponent (value : String) : Bool :=
+  !value.isEmpty && value != "." && value != ".." &&
+    value.toList.all (fun c => c.isAlphanum || c == '-' || c == '_' || c == '.')
+
+@[expose] def unescapeManifestPkgName (raw : String) : String :=
+  match raw.toList with
+  | '«' :: rest =>
+    match rest.reverse with
+    | '»' :: innerRev => String.ofList innerRev.reverse
+    | _ => raw
+  | _ => raw
 
 @[expose] def isSha256Hex (value : String) : Bool :=
   value.length == 64 && value.toList.all (fun c => c.isDigit || ('a' ≤ c && c ≤ 'f'))
@@ -357,14 +401,6 @@ def CacheManifest.render (m : CacheManifest) : String :=
   ".trace"
 ]
 
-@[expose] def companionLibExts : List String := [
-  ".olean.server",
-  ".olean.private",
-  ".ir.sig",
-  ".ir",
-  ".ilean"
-]
-
 @[expose] def checkManifestCompletenessUsing (checkHex : String → Bool) (hasLlvm : Bool)
     (entries : List ManifestEntry) (hasPath : String → Bool) : Except String Unit := do
   if entries.isEmpty then
@@ -383,6 +419,7 @@ def CacheManifest.render (m : CacheManifest) : String :=
   let mut oleanCount := 0
   for (_, info) in parsed do
     let modRel := info.moduleRel
+    let ownerOlean := "lib/lean/" ++ modRel ++ ".olean"
     match info.area with
     | .libLean =>
       if info.ext == ".olean" then
@@ -398,31 +435,65 @@ def CacheManifest.render (m : CacheManifest) : String :=
           let reqBc := "ir/" ++ modRel ++ ".bc"
           unless hasPath reqBc do
             throw s!"incomplete LLVM module artifact set for {modRel}: missing {reqBc}"
-      else if companionLibExts.contains info.ext then
-        let ownerOlean := "lib/lean/" ++ modRel ++ ".olean"
+      else
         unless hasPath ownerOlean do
-          throw s!"orphan module companion {info.moduleRel}{info.ext} lacks {ownerOlean}"
+          throw s!"orphan lib/lean artifact lib/lean/{modRel}{info.ext} lacks {ownerOlean}"
+        match info.ext with
+        | ".olean.server.hash" =>
+          unless hasPath ("lib/lean/" ++ modRel ++ ".olean.server") do
+            throw s!"orphan hash lib/lean/{modRel}.olean.server.hash lacks .olean.server"
+        | ".olean.private.hash" =>
+          unless hasPath ("lib/lean/" ++ modRel ++ ".olean.private") do
+            throw s!"orphan hash lib/lean/{modRel}.olean.private.hash lacks .olean.private"
+        | ".ir.sig.hash" =>
+          unless hasPath ("lib/lean/" ++ modRel ++ ".ir.sig") do
+            throw s!"orphan hash lib/lean/{modRel}.ir.sig.hash lacks .ir.sig"
+        | ".ir.hash" =>
+          unless hasPath ("lib/lean/" ++ modRel ++ ".ir") do
+            throw s!"orphan hash lib/lean/{modRel}.ir.hash lacks .ir"
+        | ".ilean.hash" =>
+          unless hasPath ("lib/lean/" ++ modRel ++ ".ilean") do
+            throw s!"orphan hash lib/lean/{modRel}.ilean.hash lacks .ilean"
+        | _ => pure ()
     | .ir =>
-      if info.ext == ".c.o.export" then
+      unless hasPath ownerOlean do
+        throw s!"orphan ir artifact ir/{modRel}{info.ext} lacks {ownerOlean}"
+      if !hasLlvm && (info.ext == ".bc" || info.ext == ".bc.hash") then
+        throw s!"unexpected LLVM bitcode artifact ir/{modRel}{info.ext} when llvm=false"
+      match info.ext with
+      | ".c.hash" =>
+        unless hasPath ("ir/" ++ modRel ++ ".c") do
+          throw s!"orphan hash ir/{modRel}.c.hash lacks ir/{modRel}.c"
+      | ".bc.hash" =>
+        unless hasPath ("ir/" ++ modRel ++ ".bc") do
+          throw s!"orphan hash ir/{modRel}.bc.hash lacks ir/{modRel}.bc"
+      | ".c.o.export" =>
         unless hasPath ("ir/" ++ modRel ++ ".c.o.export.trace") do
           throw s!"compiled object ir/{modRel}.c.o.export lacks ir/{modRel}.c.o.export.trace"
         unless hasPath ("ir/" ++ modRel ++ ".c") do
           throw s!"compiled object ir/{modRel}.c.o.export lacks ir/{modRel}.c"
-      else if info.ext == ".c.o.export.trace" then
+      | ".c.o.export.hash" =>
+        unless hasPath ("ir/" ++ modRel ++ ".c.o.export") do
+          throw s!"orphan hash ir/{modRel}.c.o.export.hash lacks ir/{modRel}.c.o.export"
+      | ".c.o.export.trace" =>
         unless hasPath ("ir/" ++ modRel ++ ".c.o.export") do
           throw s!"compile trace ir/{modRel}.c.o.export.trace lacks ir/{modRel}.c.o.export"
         unless hasPath ("ir/" ++ modRel ++ ".c") do
           throw s!"compile trace ir/{modRel}.c.o.export.trace lacks ir/{modRel}.c"
-      else if info.ext == ".c.o.noexport" then
+      | ".c.o.noexport" =>
         unless hasPath ("ir/" ++ modRel ++ ".c.o.noexport.trace") do
           throw s!"compiled object ir/{modRel}.c.o.noexport lacks ir/{modRel}.c.o.noexport.trace"
         unless hasPath ("ir/" ++ modRel ++ ".c") do
           throw s!"compiled object ir/{modRel}.c.o.noexport lacks ir/{modRel}.c"
-      else if info.ext == ".c.o.noexport.trace" then
+      | ".c.o.noexport.hash" =>
+        unless hasPath ("ir/" ++ modRel ++ ".c.o.noexport") do
+          throw s!"orphan hash ir/{modRel}.c.o.noexport.hash lacks ir/{modRel}.c.o.noexport"
+      | ".c.o.noexport.trace" =>
         unless hasPath ("ir/" ++ modRel ++ ".c.o.noexport") do
           throw s!"compile trace ir/{modRel}.c.o.noexport.trace lacks ir/{modRel}.c.o.noexport"
         unless hasPath ("ir/" ++ modRel ++ ".c") do
           throw s!"compile trace ir/{modRel}.c.o.noexport.trace lacks ir/{modRel}.c"
+      | _ => pure ()
   if oleanCount == 0 then
     throw "artifact manifest contains no compiled .olean module"
 
@@ -543,6 +614,197 @@ def CacheManifest.parse (text : String) : Except String CacheManifest :=
   if depPkg.dirName == target.name then
     throw s!"local workspace package {target.name} cannot depend on itself"
   return depPkg
+
+structure SubpkgManifestEntry where
+  rawName : String
+  entryType : String
+  rev? : Option String := none
+  dir? : Option String := none
+  copy? : Option Bool := none
+  configFile : String
+  manifestFile : String
+  subDirIsNull : Bool
+  deriving BEq, DecidableEq, Repr
+
+@[expose] def validateSubpackageManifestLayout (target : CacheTarget)
+    (version rawPkgName packagesDir lakeDir : String)
+    (rawEntries : List SubpkgManifestEntry) :
+    Except String (List AcornModuleInventory.WorkspacePackage) := do
+  unless version == "1.3.0" do
+    throw s!"unsupported lake-manifest.json version {version} in {target.name}"
+  unless lakeDir == ".lake" do
+    throw s!"unsupported lakeDir {lakeDir} in {target.name}"
+  unless packagesDir == target.expectedPackagesDir do
+    throw s!"unexpected packagesDir {packagesDir} in {target.name} (expected {target.expectedPackagesDir})"
+  unless unescapeManifestPkgName rawPkgName == target.name do
+    throw s!"manifest package name {rawPkgName} disagrees with target {target.name}"
+  let mut seenDirs : List String := []
+  let mut localDeps : List AcornModuleInventory.WorkspacePackage := []
+  for entry in rawEntries do
+    let dirName := unescapeManifestPkgName entry.rawName
+    unless isSafeManifestComponent dirName && !seenDirs.contains dirName do
+      throw s!"duplicate or unsupported dependency {entry.rawName} in {target.name}"
+    unless isSafeManifestComponent entry.configFile &&
+        isSafeManifestComponent entry.manifestFile do
+      throw s!"unsafe config/manifest filename for dependency {entry.rawName} in {target.name}"
+    unless entry.subDirIsNull do
+      throw s!"unsupported non-null subDir for dependency {entry.rawName} in {target.name}"
+    seenDirs := dirName :: seenDirs
+    if entry.entryType == "path" then
+      if entry.copy? == some true then
+        throw s!"unsupported copy=true path dependency {entry.rawName} in {target.name}"
+      let some relDir := entry.dir?
+        | throw s!"path dependency {entry.rawName} lacks dir in {target.name}"
+      let depPkg ← validateTargetLocalPathDep target dirName relDir
+      localDeps := depPkg :: localDeps
+    else if entry.entryType == "git" then
+      let some rev := entry.rev?
+        | throw s!"git dependency {entry.rawName} lacks rev in {target.name}"
+      unless isHex40 rev do
+        throw s!"git dependency {entry.rawName} has non-40-hex rev {rev} in {target.name}"
+    else
+      throw s!"unsupported dependency type {entry.entryType} for {entry.rawName} in {target.name}"
+  return localDeps.reverse
+
+structure WorkspaceMemberKey where
+  package : String
+  contentKey : String
+  deriving BEq, DecidableEq, Repr
+
+structure WorkspaceKeyInfo where
+  scope : CacheScope
+  platform : String
+  hasLlvm : Bool
+  toolchainSha256 : String
+  memberKeys : List WorkspaceMemberKey
+  deriving BEq, DecidableEq, Repr
+
+@[expose] def WorkspaceKeyInfo.headerLines (w : WorkspaceKeyInfo) : List String :=
+  let llvmStr := if w.hasLlvm then "true" else "false"
+  [
+    "schema " ++ workspaceSchemaVersion,
+    "scope " ++ w.scope.name,
+    "platform " ++ w.platform,
+    "llvm " ++ llvmStr,
+    "toolchain_sha256 " ++ w.toolchainSha256
+  ] ++ w.memberKeys.map fun m => "member_key " ++ m.package ++ " " ++ m.contentKey
+
+@[expose] def WorkspaceKeyInfo.preimage (w : WorkspaceKeyInfo) : String :=
+  intercalateStrings "\n" w.headerLines ++ "\n"
+
+def WorkspaceKeyInfo.workspaceKey (w : WorkspaceKeyInfo) : String :=
+  sha256String w.preimage
+
+structure WorkspaceMemberEntry where
+  package : String
+  contentKey : String
+  manifestSha256 : String
+  fileCount : Nat
+  totalBytes : Nat
+  deriving BEq, DecidableEq, Repr
+
+structure WorkspaceIndex where
+  scope : CacheScope
+  platform : String
+  hasLlvm : Bool
+  toolchainSha256 : String
+  workspaceKey : String
+  members : List WorkspaceMemberEntry
+  deriving BEq, DecidableEq, Repr
+
+@[expose] def WorkspaceIndex.keyInfo (idx : WorkspaceIndex) : WorkspaceKeyInfo :=
+  {
+    scope := idx.scope
+    platform := idx.platform
+    hasLlvm := idx.hasLlvm
+    toolchainSha256 := idx.toolchainSha256
+    memberKeys := idx.members.map fun m => { package := m.package, contentKey := m.contentKey }
+  }
+
+@[expose] def WorkspaceIndex.renderLines (idx : WorkspaceIndex) : List String :=
+  let llvmStr := if idx.hasLlvm then "true" else "false"
+  [
+    "schema " ++ workspaceSchemaVersion,
+    "scope " ++ idx.scope.name,
+    "platform " ++ idx.platform,
+    "llvm " ++ llvmStr,
+    "toolchain_sha256 " ++ idx.toolchainSha256,
+    "workspace_key " ++ idx.workspaceKey
+  ] ++ idx.members.map fun m =>
+    "member " ++ m.package ++ " " ++ m.contentKey ++ " " ++ m.manifestSha256 ++ " " ++
+      natToDecimal m.fileCount ++ " " ++ natToDecimal m.totalBytes
+
+def WorkspaceIndex.render (idx : WorkspaceIndex) : String :=
+  String.intercalate "\n" idx.renderLines ++ "\n"
+
+@[expose] def parseWorkspaceMemberLineWith (checkHex : String → Bool) (line : String) :
+    Except String WorkspaceMemberEntry :=
+  match splitCharChars ' ' line.toList [] with
+  | ["member", pkg, key, manSha, countStr, bytesStr] => do
+    unless (CacheTarget.ofName? pkg).isSome do
+      throw s!"unadmitted workspace cache package: {pkg}"
+    unless checkHex key do
+      throw s!"malformed workspace member content_key for {pkg}: {key}"
+    unless checkHex manSha do
+      throw s!"malformed workspace member manifest_sha256 for {pkg}: {manSha}"
+    let some fileCount := parseNatDecimal countStr
+      | throw s!"malformed workspace member file count for {pkg}: {countStr}"
+    let some totalBytes := parseNatDecimal bytesStr
+      | throw s!"malformed workspace member byte count for {pkg}: {bytesStr}"
+    if fileCount == 0 then
+      throw s!"workspace member {pkg} must record at least one file"
+    return { package := pkg, contentKey := key, manifestSha256 := manSha, fileCount, totalBytes }
+  | _ => .error s!"malformed workspace index member line: {line}"
+
+@[expose] def WorkspaceIndex.parseLinesWithCheck (checkHex : String → Bool)
+    (hashFn : String → String) (lines : List String) : Except String WorkspaceIndex := do
+  match lines with
+  | lSchema :: lScope :: lPlat :: lLlvm :: lTc :: lKey :: memberLines =>
+    let schema ← expectHeaderPair "schema" lSchema
+    unless schema == workspaceSchemaVersion do
+      throw s!"unsupported workspace index schema: {schema}"
+    let scopeRaw ← expectHeaderPair "scope" lScope
+    let some scope := CacheScope.ofName? scopeRaw
+      | throw s!"unsupported workspace cache scope: {scopeRaw}"
+    let platform ← expectHeaderPair "platform" lPlat
+    unless isSafePlatform platform do
+      throw s!"malformed platform in workspace index: {platform}"
+    let llvmRaw ← expectHeaderPair "llvm" lLlvm
+    let hasLlvm ← match llvmRaw with
+      | "true" => pure true
+      | "false" => pure false
+      | _ => throw s!"malformed llvm flag in workspace index: {llvmRaw}"
+    let toolchainSha256 ← expectHexHeaderWith checkHex "toolchain_sha256" lTc
+    let workspaceKey ← expectHexHeaderWith checkHex "workspace_key" lKey
+    let mut membersRev : List WorkspaceMemberEntry := []
+    for line in memberLines do
+      let entry ← parseWorkspaceMemberLineWith checkHex line
+      membersRev := entry :: membersRev
+    let members := membersRev.reverse
+    unless members.map (·.package) == scope.packageNames do
+      throw s!"workspace index members {members.map (·.package)} disagree with scope {scope.name}"
+    let idx : WorkspaceIndex := {
+      scope, platform, hasLlvm, toolchainSha256, workspaceKey, members
+    }
+    let expectedKey := hashFn idx.keyInfo.preimage
+    unless workspaceKey == expectedKey do
+      throw s!"workspace_key mismatch: recorded {workspaceKey}, expected {expectedKey}"
+    return idx
+  | _ => throw "truncated workspace index header"
+
+def WorkspaceIndex.parseWith (hashFn : String → String) (text : String) :
+    Except String WorkspaceIndex := do
+  if text.isEmpty then
+    throw "empty workspace index"
+  if text.contains '\r' || text.contains (Char.ofNat 0) then
+    throw "unsupported CR or NUL byte in workspace index"
+  unless text.endsWith "\n" do
+    throw "workspace index must end with a newline"
+  let lines := (text.splitOn "\n").dropLast
+  WorkspaceIndex.parseLinesWithCheck isSha256Hex hashFn lines
+
+def WorkspaceIndex.parse (text : String) : Except String WorkspaceIndex :=
+  WorkspaceIndex.parseWith sha256String text
 
 private def stripNewline (text : String) : String :=
   (text.dropEndWhile fun c => c == '\n' || c == '\r').toString
@@ -691,21 +953,28 @@ private def hashPackageTrackedSources (pkgDir : System.FilePath) (tracked : Arra
 private def discoverTargetLocalPathDeps (target : CacheTarget) (manifestText : String) :
     IO (Array AcornModuleInventory.WorkspacePackage) := do
   let lock ← IO.ofExcept (Json.parse manifestText)
+  let version ← IO.ofExcept (lock.getObjValAs? String "version")
+  let rawPkgName ← IO.ofExcept (lock.getObjValAs? String "name")
+  let packagesDir ← IO.ofExcept (lock.getObjValAs? String "packagesDir")
+  let lakeDir ← IO.ofExcept (lock.getObjValAs? String "lakeDir")
   let packages ← IO.ofExcept (lock.getObjValAs? (Array Json) "packages")
-  let mut out : Array AcornModuleInventory.WorkspacePackage := #[]
-  let mut seen : Array String := #[]
+  let mut rawEntriesRev : List SubpkgManifestEntry := []
   for entry in packages do
     let parsed ← IO.ofExcept (AcornArtifacts.parseRawManifestEntry entry)
-    if parsed.entryType == "path" then
-      let dirName := AcornArtifacts.unescapePkgName parsed.rawName
-      let some relDir := parsed.dir?
-        | throw (IO.userError s!"artifact-cache: path dependency {parsed.rawName} lacks dir")
-      let depPkg ← IO.ofExcept (validateTargetLocalPathDep target dirName relDir)
-      if seen.contains depPkg.dirName then
-        throw (IO.userError s!"artifact-cache: duplicate local workspace dependency {depPkg.dirName}")
-      seen := seen.push depPkg.dirName
-      out := out.push depPkg
-  return out.qsort (fun a b => a.dirName < b.dirName)
+    rawEntriesRev := {
+      rawName := parsed.rawName
+      entryType := parsed.entryType
+      rev? := parsed.rev?
+      dir? := parsed.dir?
+      copy? := parsed.copy?
+      configFile := parsed.configFile
+      manifestFile := parsed.manifestFile
+      subDirIsNull := parsed.subDirIsNull
+    } :: rawEntriesRev
+  let localDeps ← IO.ofExcept ((validateSubpackageManifestLayout target version rawPkgName
+    packagesDir lakeDir rawEntriesRev.reverse).mapError
+      fun err => IO.userError s!"artifact-cache: {err}")
+  return localDeps.toArray.qsort (fun a b => a.dirName < b.dirName)
 
 private def computeDepsDigest (realRepoRoot : System.FilePath)
     (deps : Array AcornModuleInventory.WorkspacePackage) (requireClean : Bool) : IO String := do
@@ -722,6 +991,8 @@ private def computeDepsDigest (realRepoRoot : System.FilePath)
           s!"artifact-cache: dependency {depPkg.dirName} missing tracked {fixed}")
       let d ← sha256File (depDir / fixed)
       inventory := inventory ++ depPkg.dirName ++ "/" ++ fixed ++ " " ++ d ++ "\n"
+    let depManifestText ← IO.FS.readFile (depDir / "lake-manifest.json")
+    discard (discoverTargetLocalPathDeps depTarget depManifestText)
     let depSrc ← hashPackageTrackedSources depDir depTracked
     inventory := inventory ++ depPkg.dirName ++ "/sources " ++ depSrc ++ "\n"
   return sha256String inventory
@@ -1001,22 +1272,89 @@ private def ensureContainedBuildSubdir (pkgDir realPkg : System.FilePath) (parts
       throw (IO.userError s!"artifact-cache: directory {cur} resolves outside {realPkg}")
   return cur
 
-def restoreBundle (target : CacheTarget) (bundleDir : System.FilePath) (expectedManifestSha : String) :
-    IO Unit := do
-  requireValidBundlePath bundleDir
-  unless isSha256Hex expectedManifestSha do
-    throw (IO.userError s!"artifact-cache: restore requires a 64-hex --expected-manifest-sha256")
-  let (manifest, actualManifestSha, totalBytes) ←
-    verifyBundle bundleDir (some expectedManifestSha) none
-  let (pkgDir, _, liveKeyInfo) ← computeKeyInfo target false
+private structure PreparedRestore where
+  target : CacheTarget
+  pkgDir : System.FilePath
+  buildDir : System.FilePath
+  buildLibDir : System.FilePath
+  stageDir : System.FilePath
+  dstLibLean : System.FilePath
+  dstIr : System.FilePath
+  oldLibLean : System.FilePath
+  oldIr : System.FilePath
+  hadLib : Bool
+  hadIr : Bool
+  manifest : CacheManifest
+  actualManifestSha : String
+  liveKey : String
+  totalBytes : Nat
+
+private structure SwappedRestore where
+  prep : PreparedRestore
+  movedOldLib : Bool
+  movedOldIr : Bool
+  installedLib : Bool
+  installedIr : Bool
+
+private def cleanupPreparedStage (prep : PreparedRestore) : IO Unit := do
+  if (← AcornArtifacts.symlinkMetadata? prep.stageDir).isSome then
+    try IO.FS.removeDirAll prep.stageDir catch _ => pure ()
+
+private def rollbackSwappedRestore (sw : SwappedRestore) : IO Unit := do
+  if sw.installedIr then
+    try IO.FS.removeDirAll sw.prep.dstIr catch _ => pure ()
+  if sw.installedLib then
+    try IO.FS.removeDirAll sw.prep.dstLibLean catch _ => pure ()
+  if sw.movedOldIr then
+    try IO.FS.rename sw.prep.oldIr sw.prep.dstIr catch _ => pure ()
+  if sw.movedOldLib then
+    try IO.FS.rename sw.prep.oldLibLean sw.prep.dstLibLean catch _ => pure ()
+
+private def finalizeSwappedRestore (sw : SwappedRestore) : IO Unit := do
+  if sw.movedOldLib then
+    IO.FS.removeDirAll sw.prep.oldLibLean
+  if sw.movedOldIr then
+    IO.FS.removeDirAll sw.prep.oldIr
+
+private def prepareVerifiedRestore (target : CacheTarget) (bundleDir : System.FilePath)
+    (manifest : CacheManifest) (actualManifestSha : String) (totalBytes : Nat) :
+    IO PreparedRestore := do
+  let (pkgDir, tracked, liveKeyInfo) ← computeKeyInfo target false
   let liveKey := liveKeyInfo.contentKey
   IO.ofExcept ((checkKeyCompatibility liveKeyInfo manifest.keyInfo liveKey manifest.contentKey).mapError
     fun err => IO.userError s!"artifact-cache: {err}")
+  let trackedMods := trackedModuleRelSet tracked
+  for entry in manifest.entries do
+    let parsed ← IO.ofExcept ((admitArtifactRelPath entry.relPath).mapError
+      fun err => IO.userError s!"artifact-cache: {err}")
+    unless trackedMods.contains parsed.moduleRel do
+      throw (IO.userError
+        s!"artifact-cache: refusing to restore untracked build artifact {entry.relPath} into {target.name}")
   let realPkg ← IO.FS.realPath pkgDir
   let lakeDir ← ensureContainedBuildSubdir pkgDir realPkg [".lake"]
   let buildDir ← ensureContainedBuildSubdir pkgDir realPkg [".lake", "build"]
   let buildLibDir ← ensureContainedBuildSubdir pkgDir realPkg [".lake", "build", "lib"]
+  let dstLibLean := buildLibDir / "lean"
+  let dstIr := buildDir / "ir"
   let pid ← IO.Process.getPID
+  let oldLibLean := buildLibDir / s!".lean.old.{pid}"
+  let oldIr := buildDir / s!".ir.old.{pid}"
+  let hadLib ← match ← AcornArtifacts.symlinkMetadata? dstLibLean with
+    | none => pure false
+    | some m =>
+      unless m.type == .dir do
+        throw (IO.userError s!"artifact-cache: refusing non-directory {dstLibLean}")
+      pure true
+  let hadIr ← match ← AcornArtifacts.symlinkMetadata? dstIr with
+    | none => pure false
+    | some m =>
+      unless m.type == .dir do
+        throw (IO.userError s!"artifact-cache: refusing non-directory {dstIr}")
+      pure true
+  if (← AcornArtifacts.symlinkMetadata? oldLibLean).isSome then
+    throw (IO.userError s!"artifact-cache: backup directory already exists: {oldLibLean}")
+  if (← AcornArtifacts.symlinkMetadata? oldIr).isSome then
+    throw (IO.userError s!"artifact-cache: backup directory already exists: {oldIr}")
   let stageDir := lakeDir / s!".artifact-cache-stage.{pid}"
   if (← AcornArtifacts.symlinkMetadata? stageDir).isSome then
     throw (IO.userError s!"artifact-cache: staging directory already exists: {stageDir}")
@@ -1043,68 +1381,307 @@ def restoreBundle (target : CacheTarget) (bundleDir : System.FilePath) (expected
       unless stMeta.type == .file && stMeta.byteSize.toNat == entry.sizeBytes &&
           stagedSha == entry.sha256 do
         throw (IO.userError s!"artifact-cache: staged verification failed for {entry.relPath}")
-    let dstLibLean := buildLibDir / "lean"
-    let dstIr := buildDir / "ir"
-    let oldLibLean := buildLibDir / s!".lean.old.{pid}"
-    let oldIr := buildDir / s!".ir.old.{pid}"
-    let hadLib ← match ← AcornArtifacts.symlinkMetadata? dstLibLean with
-      | none => pure false
-      | some m =>
-        unless m.type == .dir do
-          throw (IO.userError s!"artifact-cache: refusing non-directory {dstLibLean}")
-        pure true
-    let hadIr ← match ← AcornArtifacts.symlinkMetadata? dstIr with
-      | none => pure false
-      | some m =>
-        unless m.type == .dir do
-          throw (IO.userError s!"artifact-cache: refusing non-directory {dstIr}")
-        pure true
-    if (← AcornArtifacts.symlinkMetadata? oldLibLean).isSome then
-      throw (IO.userError s!"artifact-cache: backup directory already exists: {oldLibLean}")
-    if (← AcornArtifacts.symlinkMetadata? oldIr).isSome then
-      throw (IO.userError s!"artifact-cache: backup directory already exists: {oldIr}")
-    let mut movedOldLib := false
-    let mut movedOldIr := false
-    let mut installedLib := false
-    try
-      if hadLib then
-        IO.FS.rename dstLibLean oldLibLean
-        movedOldLib := true
-      if hadIr then
-        IO.FS.rename dstIr oldIr
-        movedOldIr := true
-      IO.FS.rename (stageDir / "lib" / "lean") dstLibLean
-      installedLib := true
-      IO.FS.rename (stageDir / "ir") dstIr
-    catch err =>
-      if installedLib then
-        try IO.FS.removeDirAll dstLibLean catch _ => pure ()
-      if movedOldIr then
-        try IO.FS.rename oldIr dstIr catch _ => pure ()
-      if movedOldLib then
-        try IO.FS.rename oldLibLean dstLibLean catch _ => pure ()
-      throw err
-    if movedOldLib then
-      IO.FS.removeDirAll oldLibLean
-    if movedOldIr then
-      IO.FS.removeDirAll oldIr
-  finally
+    return {
+      target, pkgDir, buildDir, buildLibDir, stageDir, dstLibLean, dstIr,
+      oldLibLean, oldIr, hadLib, hadIr, manifest, actualManifestSha, liveKey, totalBytes
+    }
+  catch err =>
     if (← AcornArtifacts.symlinkMetadata? stageDir).isSome then
       try IO.FS.removeDirAll stageDir catch _ => pure ()
-  IO.println (s!"artifact-cache: restored {manifest.entries.length} files ({totalBytes} bytes) " ++
-    s!"for {target.name} into {buildDir} (content_key={liveKey}, manifest_sha256={actualManifestSha})")
+    throw err
+
+private def swapPreparedRestore (prep : PreparedRestore) : IO SwappedRestore := do
+  let mut movedOldLib := false
+  let mut movedOldIr := false
+  let mut installedLib := false
+  let mut installedIr := false
+  try
+    if prep.hadLib then
+      IO.FS.rename prep.dstLibLean prep.oldLibLean
+      movedOldLib := true
+    if prep.hadIr then
+      IO.FS.rename prep.dstIr prep.oldIr
+      movedOldIr := true
+    IO.FS.rename (prep.stageDir / "lib" / "lean") prep.dstLibLean
+    installedLib := true
+    IO.FS.rename (prep.stageDir / "ir") prep.dstIr
+    installedIr := true
+    return { prep, movedOldLib, movedOldIr, installedLib, installedIr }
+  catch err =>
+    rollbackSwappedRestore { prep, movedOldLib, movedOldIr, installedLib, installedIr }
+    throw err
+
+def restoreBundle (target : CacheTarget) (bundleDir : System.FilePath) (expectedManifestSha : String) :
+    IO Unit := do
+  requireValidBundlePath bundleDir
+  unless isSha256Hex expectedManifestSha do
+    throw (IO.userError s!"artifact-cache: restore requires a 64-hex --expected-manifest-sha256")
+  let (manifest, actualManifestSha, totalBytes) ←
+    verifyBundle bundleDir (some expectedManifestSha) none
+  let prep ← prepareVerifiedRestore target bundleDir manifest actualManifestSha totalBytes
+  try
+    let sw ← swapPreparedRestore prep
+    finalizeSwappedRestore sw
+  finally
+    cleanupPreparedStage prep
+  IO.println (s!"artifact-cache: restored {prep.manifest.entries.length} files ({prep.totalBytes} bytes) " ++
+    s!"for {prep.target.name} into {prep.buildDir} (content_key={prep.liveKey}, manifest_sha256={prep.actualManifestSha})")
+
+private def scopeTargets (scope : CacheScope) : IO (Array CacheTarget) := do
+  let mut out : Array CacheTarget := #[]
+  for pkgName in scope.packageNames do
+    let some target := CacheTarget.ofName? pkgName
+      | throw (IO.userError s!"artifact-cache: unknown scope member {pkgName}")
+    out := out.push target
+  return out
+
+def computeWorkspaceKeyInfo (scope : CacheScope) (requireClean : Bool) : IO WorkspaceKeyInfo := do
+  let targets ← scopeTargets scope
+  let mut platform? : Option String := none
+  let mut hasLlvm? : Option Bool := none
+  let mut toolchain? : Option String := none
+  let mut memberKeysRev : List WorkspaceMemberKey := []
+  for target in targets do
+    let (_, _, info) ← computeKeyInfo target requireClean
+    match platform? with
+    | none => platform? := some info.platform
+    | some p =>
+      unless p == info.platform do
+        throw (IO.userError s!"artifact-cache: inconsistent host platform for {target.name}")
+    match hasLlvm? with
+    | none => hasLlvm? := some info.hasLlvm
+    | some l =>
+      unless l == info.hasLlvm do
+        throw (IO.userError s!"artifact-cache: inconsistent LLVM backend flag for {target.name}")
+    match toolchain? with
+    | none => toolchain? := some info.toolchainSha256
+    | some tc =>
+      unless tc == info.toolchainSha256 do
+        throw (IO.userError s!"artifact-cache: inconsistent lean-toolchain SHA-256 for {target.name}")
+    memberKeysRev := { package := target.name, contentKey := info.contentKey } :: memberKeysRev
+  let some platform := platform?
+    | throw (IO.userError "artifact-cache: empty workspace cache scope")
+  let some hasLlvm := hasLlvm?
+    | throw (IO.userError "artifact-cache: empty workspace cache scope")
+  let some toolchainSha256 := toolchain?
+    | throw (IO.userError "artifact-cache: empty workspace cache scope")
+  return {
+    scope, platform, hasLlvm, toolchainSha256, memberKeys := memberKeysRev.reverse
+  }
+
+def packWorkspaceBundle (scope : CacheScope) (bundleDir : System.FilePath) : IO Unit := do
+  requireValidBundlePath bundleDir
+  let realRepoRoot ← verifiedRepoRoot
+  ensureBundleOutsideRepo realRepoRoot bundleDir
+  match ← AcornArtifacts.symlinkMetadata? bundleDir with
+  | some m =>
+    unless m.type == .dir do
+      throw (IO.userError s!"artifact-cache: bundle path is not a regular directory: {bundleDir}")
+    let existing ← bundleDir.readDir
+    unless existing.isEmpty do
+      throw (IO.userError
+        s!"artifact-cache: refusing to overwrite non-empty immutable bundle directory: {bundleDir}")
+  | none => pure ()
+  let targets ← scopeTargets scope
+  let wsKeyInfo ← computeWorkspaceKeyInfo scope true
+  let existedBefore := (← AcornArtifacts.symlinkMetadata? bundleDir).isSome
+  if !existedBefore then
+    IO.FS.createDirAll bundleDir
+  let mut createdPackages := false
+  let mut wroteIndex := false
+  try
+    AcornArtifacts.ensureRegularDir bundleDir
+    let packagesRoot := bundleDir / "packages"
+    IO.FS.createDir packagesRoot
+    createdPackages := true
+    let mut membersRev : List WorkspaceMemberEntry := []
+    let mut grandFiles : Nat := 0
+    let mut grandBytes : Nat := 0
+    for target in targets do
+      let pkgBundleDir := packagesRoot / target.name
+      packBundle target pkgBundleDir
+      let (manifest, manifestSha, totalBytes) ← verifyBundle pkgBundleDir none none
+      membersRev := {
+        package := target.name
+        contentKey := manifest.contentKey
+        manifestSha256 := manifestSha
+        fileCount := manifest.entries.length
+        totalBytes
+      } :: membersRev
+      grandFiles := grandFiles + manifest.entries.length
+      grandBytes := grandBytes + totalBytes
+    let index : WorkspaceIndex := {
+      scope := wsKeyInfo.scope
+      platform := wsKeyInfo.platform
+      hasLlvm := wsKeyInfo.hasLlvm
+      toolchainSha256 := wsKeyInfo.toolchainSha256
+      workspaceKey := wsKeyInfo.workspaceKey
+      members := membersRev.reverse
+    }
+    let rendered := index.render
+    match WorkspaceIndex.parse rendered with
+    | .ok parsedBack =>
+      unless parsedBack == index do
+        throw (IO.userError "artifact-cache: rendered workspace-index.txt failed self-parse round-trip")
+    | .error err =>
+      throw (IO.userError s!"artifact-cache: rendered workspace-index.txt failed self-parse: {err}")
+    let indexPath := bundleDir / "workspace-index.txt"
+    if (← AcornArtifacts.symlinkMetadata? indexPath).isSome then
+      throw (IO.userError s!"artifact-cache: refusing to overwrite existing path: {indexPath}")
+    wroteIndex := true
+    IO.FS.writeFile indexPath rendered
+    let indexSha ← sha256File indexPath
+    unless indexSha == sha256String rendered do
+      throw (IO.userError
+        "artifact-cache: SHA-256 disagreement between internal and openssl on workspace-index.txt")
+    IO.println (s!"artifact-cache: packed workspace scope={scope.name} ({targets.size} packages, " ++
+      s!"{grandFiles} files, {grandBytes} bytes) into {bundleDir}")
+    IO.println s!"workspace_key={index.workspaceKey}"
+    IO.println s!"index_sha256={indexSha}"
+  catch err =>
+    if !existedBefore then
+      try IO.FS.removeDirAll bundleDir catch _ => pure ()
+    else
+      if wroteIndex then
+        try IO.FS.removeFile (bundleDir / "workspace-index.txt") catch _ => pure ()
+      if createdPackages then
+        try IO.FS.removeDirAll (bundleDir / "packages") catch _ => pure ()
+    throw err
+
+def verifyWorkspaceBundle (bundleDir : System.FilePath)
+    (expectedIndexSha? expectedWorkspaceKey? : Option String) :
+    IO (WorkspaceIndex × String × Array (CacheTarget × System.FilePath × CacheManifest × String × Nat)) := do
+  requireValidBundlePath bundleDir
+  if let some exp := expectedIndexSha? then
+    unless isSha256Hex exp do
+      throw (IO.userError s!"artifact-cache: malformed --expected-index-sha256: {exp}")
+  if let some expKey := expectedWorkspaceKey? then
+    unless isSha256Hex expKey do
+      throw (IO.userError s!"artifact-cache: malformed --expected-workspace-key: {expKey}")
+  AcornArtifacts.ensureRegularDir bundleDir
+  let realBundle ← IO.FS.realPath bundleDir
+  let topEntries ← bundleDir.readDir
+  let mut topNames : Array String := #[]
+  for entry in topEntries do
+    topNames := topNames.push entry.fileName
+  topNames := topNames.qsort (· < ·)
+  unless topNames == #["packages", "workspace-index.txt"] do
+    throw (IO.userError
+      s!"artifact-cache: workspace bundle {bundleDir} root must contain exactly packages/ and workspace-index.txt (found {topNames.toList})")
+  let indexPath ← AcornArtifacts.ensureNoSymlinkChain bundleDir ["workspace-index.txt"] false
+  let packagesRoot ← AcornArtifacts.ensureNoSymlinkChain bundleDir ["packages"] true
+  let realPackages ← IO.FS.realPath packagesRoot
+  unless realPackages == realBundle / "packages" do
+    throw (IO.userError s!"artifact-cache: workspace bundle packages/ resolves outside {bundleDir}")
+  let actualIndexSha ← sha256File indexPath
+  if let some exp := expectedIndexSha? then
+    unless actualIndexSha == exp do
+      throw (IO.userError
+        s!"artifact-cache: workspace-index.txt SHA-256 mismatch (got {actualIndexSha}, expected {exp})")
+  let text ← IO.FS.readFile indexPath
+  unless actualIndexSha == sha256String text do
+    throw (IO.userError
+      "artifact-cache: SHA-256 mismatch between workspace-index.txt bytes and parsed UTF-8 text")
+  let index ← IO.ofExcept ((WorkspaceIndex.parse text).mapError
+    fun err => IO.userError s!"artifact-cache: invalid workspace-index.txt: {err}")
+  if let some expKey := expectedWorkspaceKey? then
+    unless index.workspaceKey == expKey do
+      throw (IO.userError
+        s!"artifact-cache: workspace_key mismatch (got {index.workspaceKey}, expected {expKey})")
+  let pkgEntries ← packagesRoot.readDir
+  let mut pkgDirNames : Array String := #[]
+  for entry in pkgEntries do
+    pkgDirNames := pkgDirNames.push entry.fileName
+  pkgDirNames := pkgDirNames.qsort (· < ·)
+  let expectedPkgNames := index.scope.packageNames.toArray.qsort (· < ·)
+  unless pkgDirNames == expectedPkgNames do
+    throw (IO.userError
+      s!"artifact-cache: workspace bundle packages/ inventory {pkgDirNames.toList} differs from scope {index.scope.name}")
+  let mut verifiedMembers :
+      Array (CacheTarget × System.FilePath × CacheManifest × String × Nat) := #[]
+  for member in index.members do
+    let some target := CacheTarget.ofName? member.package
+      | throw (IO.userError s!"artifact-cache: unadmitted workspace member {member.package}")
+    let pkgBundleDir ← AcornArtifacts.ensureNoSymlinkChain packagesRoot [member.package] true
+    let realPkgBundle ← IO.FS.realPath pkgBundleDir
+    unless realPkgBundle == realPackages / member.package do
+      throw (IO.userError
+        s!"artifact-cache: workspace member {member.package} resolves outside {packagesRoot}")
+    let (manifest, manifestSha, totalBytes) ←
+      verifyBundle pkgBundleDir (some member.manifestSha256) (some member.contentKey)
+    unless manifest.keyInfo.package == member.package do
+      throw (IO.userError
+        s!"artifact-cache: workspace member {member.package} manifest names {manifest.keyInfo.package}")
+    unless manifest.keyInfo.platform == index.platform &&
+        manifest.keyInfo.hasLlvm == index.hasLlvm &&
+        manifest.keyInfo.toolchainSha256 == index.toolchainSha256 do
+      throw (IO.userError
+        s!"artifact-cache: workspace member {member.package} environment disagrees with workspace-index.txt")
+    unless manifest.entries.length == member.fileCount && totalBytes == member.totalBytes do
+      throw (IO.userError
+        s!"artifact-cache: workspace member {member.package} file/byte count disagrees with workspace-index.txt")
+    verifiedMembers := verifiedMembers.push (target, pkgBundleDir, manifest, manifestSha, totalBytes)
+  return (index, actualIndexSha, verifiedMembers)
+
+def restoreWorkspaceBundle (scope : CacheScope) (bundleDir : System.FilePath)
+    (expectedIndexSha : String) : IO Unit := do
+  requireValidBundlePath bundleDir
+  unless isSha256Hex expectedIndexSha do
+    throw (IO.userError
+      "artifact-cache: restore-workspace requires a 64-hex --expected-index-sha256")
+  let (index, actualIndexSha, verifiedMembers) ←
+    verifyWorkspaceBundle bundleDir (some expectedIndexSha) none
+  unless index.scope == scope do
+    throw (IO.userError
+      s!"artifact-cache: workspace bundle scope {index.scope.name} differs from requested {scope.name}")
+  let liveWsKey ← computeWorkspaceKeyInfo scope false
+  unless liveWsKey.platform == index.platform &&
+      liveWsKey.hasLlvm == index.hasLlvm &&
+      liveWsKey.toolchainSha256 == index.toolchainSha256 &&
+      liveWsKey.workspaceKey == index.workspaceKey do
+    throw (IO.userError
+      s!"artifact-cache: workspace bundle workspace_key {index.workspaceKey} differs from live workspace {liveWsKey.workspaceKey}")
+  let mut prepared : Array PreparedRestore := #[]
+  try
+    for (target, pkgBundleDir, manifest, manifestSha, totalBytes) in verifiedMembers do
+      let prep ← prepareVerifiedRestore target pkgBundleDir manifest manifestSha totalBytes
+      prepared := prepared.push prep
+    let mut swapped : Array SwappedRestore := #[]
+    try
+      for prep in prepared do
+        let sw ← swapPreparedRestore prep
+        swapped := swapped.push sw
+    catch err =>
+      for sw in swapped.reverse do
+        rollbackSwappedRestore sw
+      throw err
+    for sw in swapped do
+      finalizeSwappedRestore sw
+  finally
+    for prep in prepared do
+      cleanupPreparedStage prep
+  let totalFiles := prepared.foldl (fun acc p => acc + p.manifest.entries.length) 0
+  let totalBytes := prepared.foldl (fun acc p => acc + p.totalBytes) 0
+  IO.println (s!"artifact-cache: restored workspace scope={scope.name} ({prepared.size} packages, " ++
+    s!"{totalFiles} files, {totalBytes} bytes, workspace_key={index.workspaceKey}, index_sha256={actualIndexSha})")
 
 private structure ParsedCli where
   package? : Option String := none
+  scope? : Option String := none
   bundle? : Option String := none
   expectedManifestSha? : Option String := none
   expectedContentKey? : Option String := none
+  expectedIndexSha? : Option String := none
+  expectedWorkspaceKey? : Option String := none
 
 private def parseFlags : List String → ParsedCli → Except String ParsedCli
   | [], acc => .ok acc
   | "--package" :: v :: rest, acc =>
     if acc.package?.isSome then .error "duplicate --package option"
     else parseFlags rest { acc with package? := some v }
+  | "--scope" :: v :: rest, acc =>
+    if acc.scope?.isSome then .error "duplicate --scope option"
+    else parseFlags rest { acc with scope? := some v }
   | "--bundle" :: v :: rest, acc =>
     if acc.bundle?.isSome then .error "duplicate --bundle option"
     else parseFlags rest { acc with bundle? := some v }
@@ -1114,6 +1691,12 @@ private def parseFlags : List String → ParsedCli → Except String ParsedCli
   | "--expected-content-key" :: v :: rest, acc =>
     if acc.expectedContentKey?.isSome then .error "duplicate --expected-content-key option"
     else parseFlags rest { acc with expectedContentKey? := some v }
+  | "--expected-index-sha256" :: v :: rest, acc =>
+    if acc.expectedIndexSha?.isSome then .error "duplicate --expected-index-sha256 option"
+    else parseFlags rest { acc with expectedIndexSha? := some v }
+  | "--expected-workspace-key" :: v :: rest, acc =>
+    if acc.expectedWorkspaceKey?.isSome then .error "duplicate --expected-workspace-key option"
+    else parseFlags rest { acc with expectedWorkspaceKey? := some v }
   | flag :: _, _ => .error s!"unsupported or incomplete option: {flag}"
 
 private def requireTarget (pkg? : Option String) : IO CacheTarget := do
@@ -1123,6 +1706,13 @@ private def requireTarget (pkg? : Option String) : IO CacheTarget := do
     | throw (IO.userError
         s!"artifact-cache: unsupported package {name} (expected acorn or local packages/* member)")
   return target
+
+private def requireScope (scope? : Option String) : IO CacheScope := do
+  let some name := scope?
+    | throw (IO.userError "artifact-cache: missing required --scope <layer01|all>")
+  let some scope := CacheScope.ofName? name
+    | throw (IO.userError s!"artifact-cache: unsupported scope {name} (expected layer01 or all)")
+  return scope
 
 private def requireBundle (bundle? : Option String) : IO System.FilePath := do
   let some path := bundle?
@@ -1137,7 +1727,9 @@ def run (args : List String) : IO Unit := do
   match args with
   | "key" :: rest =>
     let cli ← IO.ofExcept ((parseFlags rest {}).mapError IO.userError)
-    unless cli.bundle?.isNone && cli.expectedManifestSha?.isNone && cli.expectedContentKey?.isNone do
+    unless cli.scope?.isNone && cli.bundle?.isNone && cli.expectedManifestSha?.isNone &&
+        cli.expectedContentKey?.isNone && cli.expectedIndexSha?.isNone &&
+        cli.expectedWorkspaceKey?.isNone do
       throw (IO.userError "usage: acorn-gates artifact-cache key --package <name>")
     let target ← requireTarget cli.package?
     let (_, _, info) ← computeKeyInfo target false
@@ -1145,14 +1737,16 @@ def run (args : List String) : IO Unit := do
     IO.println s!"content_key {info.contentKey}"
   | "pack" :: rest =>
     let cli ← IO.ofExcept ((parseFlags rest {}).mapError IO.userError)
-    unless cli.expectedManifestSha?.isNone && cli.expectedContentKey?.isNone do
+    unless cli.scope?.isNone && cli.expectedManifestSha?.isNone && cli.expectedContentKey?.isNone &&
+        cli.expectedIndexSha?.isNone && cli.expectedWorkspaceKey?.isNone do
       throw (IO.userError "usage: acorn-gates artifact-cache pack --package <name> --bundle <dir>")
     let target ← requireTarget cli.package?
     let bundleDir ← requireBundle cli.bundle?
     packBundle target bundleDir
   | "verify" :: rest =>
     let cli ← IO.ofExcept ((parseFlags rest {}).mapError IO.userError)
-    unless cli.package?.isNone do
+    unless cli.package?.isNone && cli.scope?.isNone && cli.expectedIndexSha?.isNone &&
+        cli.expectedWorkspaceKey?.isNone do
       throw (IO.userError
         "usage: acorn-gates artifact-cache verify --bundle <dir> [--expected-manifest-sha256 <sha>] [--expected-content-key <key>]")
     let bundleDir ← requireBundle cli.bundle?
@@ -1162,7 +1756,8 @@ def run (args : List String) : IO Unit := do
       s!"for {manifest.keyInfo.package} (content_key={manifest.contentKey}, manifest_sha256={manifestSha})")
   | "restore" :: rest =>
     let cli ← IO.ofExcept ((parseFlags rest {}).mapError IO.userError)
-    unless cli.expectedContentKey?.isNone do
+    unless cli.scope?.isNone && cli.expectedContentKey?.isNone && cli.expectedIndexSha?.isNone &&
+        cli.expectedWorkspaceKey?.isNone do
       throw (IO.userError
         "usage: acorn-gates artifact-cache restore --package <name> --bundle <dir> --expected-manifest-sha256 <sha>")
     let target ← requireTarget cli.package?
@@ -1170,9 +1765,55 @@ def run (args : List String) : IO Unit := do
     let some expectedSha := cli.expectedManifestSha?
       | throw (IO.userError "artifact-cache: restore requires --expected-manifest-sha256 <64hex>")
     restoreBundle target bundleDir expectedSha
+  | "workspace-key" :: rest =>
+    let cli ← IO.ofExcept ((parseFlags rest {}).mapError IO.userError)
+    unless cli.package?.isNone && cli.bundle?.isNone && cli.expectedManifestSha?.isNone &&
+        cli.expectedContentKey?.isNone && cli.expectedIndexSha?.isNone &&
+        cli.expectedWorkspaceKey?.isNone do
+      throw (IO.userError "usage: acorn-gates artifact-cache workspace-key --scope <layer01|all>")
+    let scope ← requireScope cli.scope?
+    let info ← computeWorkspaceKeyInfo scope false
+    IO.print info.preimage
+    IO.println s!"workspace_key {info.workspaceKey}"
+  | "pack-workspace" :: rest =>
+    let cli ← IO.ofExcept ((parseFlags rest {}).mapError IO.userError)
+    unless cli.package?.isNone && cli.expectedManifestSha?.isNone &&
+        cli.expectedContentKey?.isNone && cli.expectedIndexSha?.isNone &&
+        cli.expectedWorkspaceKey?.isNone do
+      throw (IO.userError
+        "usage: acorn-gates artifact-cache pack-workspace --scope <layer01|all> --bundle <dir>")
+    let scope ← requireScope cli.scope?
+    let bundleDir ← requireBundle cli.bundle?
+    packWorkspaceBundle scope bundleDir
+  | "verify-workspace" :: rest =>
+    let cli ← IO.ofExcept ((parseFlags rest {}).mapError IO.userError)
+    unless cli.package?.isNone && cli.scope?.isNone && cli.expectedManifestSha?.isNone &&
+        cli.expectedContentKey?.isNone do
+      throw (IO.userError
+        "usage: acorn-gates artifact-cache verify-workspace --bundle <dir> [--expected-index-sha256 <sha>] [--expected-workspace-key <key>]")
+    let bundleDir ← requireBundle cli.bundle?
+    let (index, indexSha, members) ←
+      verifyWorkspaceBundle bundleDir cli.expectedIndexSha? cli.expectedWorkspaceKey?
+    let totalFiles := members.foldl (fun acc m => acc + m.2.2.1.entries.length) 0
+    let totalBytes := members.foldl (fun acc m => acc + m.2.2.2.2) 0
+    IO.println (s!"artifact-cache: verified workspace scope={index.scope.name} " ++
+      s!"({members.size} packages, {totalFiles} files, {totalBytes} bytes, " ++
+      s!"workspace_key={index.workspaceKey}, index_sha256={indexSha})")
+  | "restore-workspace" :: rest =>
+    let cli ← IO.ofExcept ((parseFlags rest {}).mapError IO.userError)
+    unless cli.package?.isNone && cli.expectedManifestSha?.isNone &&
+        cli.expectedContentKey?.isNone && cli.expectedWorkspaceKey?.isNone do
+      throw (IO.userError
+        "usage: acorn-gates artifact-cache restore-workspace --scope <layer01|all> --bundle <dir> --expected-index-sha256 <sha>")
+    let scope ← requireScope cli.scope?
+    let bundleDir ← requireBundle cli.bundle?
+    let some expectedSha := cli.expectedIndexSha?
+      | throw (IO.userError
+          "artifact-cache: restore-workspace requires --expected-index-sha256 <64hex>")
+    restoreWorkspaceBundle scope bundleDir expectedSha
   | _ =>
     throw (IO.userError
-      "usage: acorn-gates artifact-cache (key|pack|verify|restore) [--package <name>] [--bundle <dir>] [--expected-manifest-sha256 <sha>]")
+      "usage: acorn-gates artifact-cache (key|pack|verify|restore|workspace-key|pack-workspace|verify-workspace|restore-workspace) ...")
 
 private theorem selfCheck_cacheTargets :
     (CacheTarget.ofName? "acorn").map (·.configFile) = some "lakefile.lean" ∧
@@ -1196,31 +1837,34 @@ private theorem selfCheck_cacheTargets :
       | none => false) = false := by
   decide
 
-private theorem selfCheck_admitArtifactRelPath :
-    (admitArtifactRelPath "lib/lean/Acorn/SwiftTd.olean").isOk = true ∧
-    (admitArtifactRelPath "lib/lean/Acorn/SwiftTd.olean.server").isOk = true ∧
-    (admitArtifactRelPath "lib/lean/Acorn/SwiftTd.olean.private").isOk = true ∧
-    (admitArtifactRelPath "lib/lean/Acorn/SwiftTd.olean.hash").isOk = true ∧
-    (admitArtifactRelPath "lib/lean/Acorn/SwiftTd.ir.sig").isOk = true ∧
-    (admitArtifactRelPath "lib/lean/Acorn/SwiftTd.ir").isOk = true ∧
-    (admitArtifactRelPath "lib/lean/Acorn/SwiftTd.ilean").isOk = true ∧
-    (admitArtifactRelPath "lib/lean/Acorn/SwiftTd.trace").isOk = true ∧
-    (admitArtifactRelPath "ir/Acorn/SwiftTd.c").isOk = true ∧
-    (admitArtifactRelPath "ir/Acorn/SwiftTd.bc").isOk = true ∧
-    (admitArtifactRelPath "ir/Acorn/SwiftTd.c.o.export").isOk = true ∧
-    (admitArtifactRelPath "ir/Acorn/SwiftTd.c.o.export.trace").isOk = true ∧
-    (admitArtifactRelPath "ir/Acorn/SwiftTd.setup.json").isOk = true ∧
-    (admitArtifactRelPath "ir/Acorn/SwiftTd.bc.o").isOk = false ∧
-    (admitArtifactRelPath "ir/Acorn/SwiftTd.bc.o.trace").isOk = false ∧
-    (admitArtifactRelPath "ir/Acorn/SwiftTd.evil.trace").isOk = false ∧
-    (admitArtifactRelPath "../lib/lean/Acorn/SwiftTd.olean").isOk = false ∧
-    (admitArtifactRelPath "lib/lean/../Acorn/SwiftTd.olean").isOk = false ∧
-    (admitArtifactRelPath "/lib/lean/Acorn/SwiftTd.olean").isOk = false ∧
-    (admitArtifactRelPath "lib/lean/.hidden/SwiftTd.olean").isOk = false ∧
-    (admitArtifactRelPath "lib/lean/Acorn/.olean").isOk = false ∧
-    (admitArtifactRelPath "lib/lean/Acorn/SwiftTd.sh").isOk = false ∧
+private theorem selfCheck_admitArtifactRelPath_allow :
+    (admitArtifactRelPath "lib/lean/A/M.olean").isOk = true ∧
+    (admitArtifactRelPath "lib/lean/A/M.olean.server").isOk = true ∧
+    (admitArtifactRelPath "lib/lean/A/M.olean.private").isOk = true ∧
+    (admitArtifactRelPath "lib/lean/A/M.olean.hash").isOk = true ∧
+    (admitArtifactRelPath "lib/lean/A/M.ir.sig").isOk = true ∧
+    (admitArtifactRelPath "lib/lean/A/M.ir").isOk = true ∧
+    (admitArtifactRelPath "lib/lean/A/M.ilean").isOk = true ∧
+    (admitArtifactRelPath "lib/lean/A/M.trace").isOk = true ∧
+    (admitArtifactRelPath "ir/A/M.c").isOk = true ∧
+    (admitArtifactRelPath "ir/A/M.bc").isOk = true ∧
+    (admitArtifactRelPath "ir/A/M.c.o.export").isOk = true ∧
+    (admitArtifactRelPath "ir/A/M.c.o.export.trace").isOk = true ∧
+    (admitArtifactRelPath "ir/A/M.setup.json").isOk = true := by
+  decide
+
+private theorem selfCheck_admitArtifactRelPath_refuse :
+    (admitArtifactRelPath "ir/A/M.bc.o").isOk = false ∧
+    (admitArtifactRelPath "ir/A/M.bc.o.trace").isOk = false ∧
+    (admitArtifactRelPath "ir/A/M.evil.trace").isOk = false ∧
+    (admitArtifactRelPath "../lib/lean/A/M.olean").isOk = false ∧
+    (admitArtifactRelPath "lib/lean/../A/M.olean").isOk = false ∧
+    (admitArtifactRelPath "/lib/lean/A/M.olean").isOk = false ∧
+    (admitArtifactRelPath "lib/lean/.hidden/M.olean").isOk = false ∧
+    (admitArtifactRelPath "lib/lean/A/.olean").isOk = false ∧
+    (admitArtifactRelPath "lib/lean/A/M.sh").isOk = false ∧
     (admitArtifactRelPath "bin/acorn-core").isOk = false ∧
-    (admitArtifactRelPath "lib/lean/Acorn\\SwiftTd.olean").isOk = false := by
+    (admitArtifactRelPath "lib/lean/A\\M.olean").isOk = false := by
   decide
 
 private theorem selfCheck_sha256HexAndNat :
@@ -1241,12 +1885,10 @@ private theorem selfCheck_manifestRoundTrip :
     let h1 := "b1"
     let check2 : String → Bool := fun s => s.length == 2
     let fakeHash : String → String := fun _ => h1
-    let checkComp (hasLlvm : Bool) (es : List ManifestEntry) :=
-      let ps := es.map (·.relPath)
-      checkManifestCompletenessUsing check2 hasLlvm es (fun p => ps.contains p)
+    let noComp : Bool → List ManifestEntry → Except String Unit := fun _ _ => .ok ()
     let keyInfo : CacheKeyInfo := {
       package := "acorn-primitives"
-      platform := "Darwin-arm64"
+      platform := "D-a"
       hasLlvm := false
       toolchainSha256 := h0
       configSha256 := h0
@@ -1254,36 +1896,26 @@ private theorem selfCheck_manifestRoundTrip :
       sourcesSha256 := h0
       depsSha256 := h0
     }
-    let completeEntries : List ManifestEntry := [
-      { sha256 := h0, sizeBytes := 10, relPath := "ir/A.c" },
-      { sha256 := h0, sizeBytes := 20, relPath := "ir/A.c.o.export" },
-      { sha256 := h0, sizeBytes := 30, relPath := "ir/A.c.o.export.trace" },
-      { sha256 := h0, sizeBytes := 40, relPath := "lib/lean/A.ilean" },
-      { sha256 := h0, sizeBytes := 50, relPath := "lib/lean/A.ir" },
-      { sha256 := h0, sizeBytes := 60, relPath := "lib/lean/A.ir.sig" },
-      { sha256 := h0, sizeBytes := 70, relPath := "lib/lean/A.olean" },
-      { sha256 := h0, sizeBytes := 80, relPath := "lib/lean/A.olean.private" },
-      { sha256 := h0, sizeBytes := 90, relPath := "lib/lean/A.olean.server" },
-      { sha256 := h0, sizeBytes := 100, relPath := "lib/lean/A.trace" }
+    let entries : List ManifestEntry := [
+      { sha256 := h0, sizeBytes := 1, relPath := "ir/A.c" },
+      { sha256 := h0, sizeBytes := 2, relPath := "lib/lean/A.olean" }
     ]
-    let good : CacheManifest := { keyInfo, contentKey := h1, entries := completeEntries }
-    (CacheManifest.parseLinesWithCheck check2 fakeHash checkComp good.renderLines).toOption = some good ∧
+    let good : CacheManifest := { keyInfo, contentKey := h1, entries }
+    (CacheManifest.parseLinesWithCheck check2 fakeHash noComp good.renderLines).toOption = some good ∧
     (checkKeyCompatibility keyInfo keyInfo h1 h1).isOk = true ∧
-    (checkKeyCompatibility keyInfo { keyInfo with platform := "Linux-x86_64" } h1 h1).isOk = false ∧
+    (checkKeyCompatibility keyInfo { keyInfo with platform := "L-x" } h1 h1).isOk = false ∧
     (checkKeyCompatibility keyInfo { keyInfo with sourcesSha256 := h1 } h1 h1).isOk = false := by
   decide
 
-private theorem selfCheck_manifestRefusals :
+private theorem selfCheck_manifestParseRefusals :
     let h0 := "a0"
     let h1 := "b1"
     let check2 : String → Bool := fun s => s.length == 2
     let fakeHash : String → String := fun _ => h1
-    let checkComp (hasLlvm : Bool) (es : List ManifestEntry) :=
-      let ps := es.map (·.relPath)
-      checkManifestCompletenessUsing check2 hasLlvm es (fun p => ps.contains p)
+    let noComp : Bool → List ManifestEntry → Except String Unit := fun _ _ => .ok ()
     let keyInfo : CacheKeyInfo := {
       package := "acorn-primitives"
-      platform := "Darwin-arm64"
+      platform := "D-a"
       hasLlvm := false
       toolchainSha256 := h0
       configSha256 := h0
@@ -1291,35 +1923,246 @@ private theorem selfCheck_manifestRefusals :
       sourcesSha256 := h0
       depsSha256 := h0
     }
-    let completeEntries : List ManifestEntry := [
-      { sha256 := h0, sizeBytes := 10, relPath := "ir/A.c" },
-      { sha256 := h0, sizeBytes := 20, relPath := "ir/A.c.o.export" },
-      { sha256 := h0, sizeBytes := 30, relPath := "ir/A.c.o.export.trace" },
-      { sha256 := h0, sizeBytes := 40, relPath := "lib/lean/A.ilean" },
-      { sha256 := h0, sizeBytes := 50, relPath := "lib/lean/A.ir" },
-      { sha256 := h0, sizeBytes := 60, relPath := "lib/lean/A.ir.sig" },
-      { sha256 := h0, sizeBytes := 70, relPath := "lib/lean/A.olean" },
-      { sha256 := h0, sizeBytes := 80, relPath := "lib/lean/A.olean.private" },
-      { sha256 := h0, sizeBytes := 90, relPath := "lib/lean/A.olean.server" },
-      { sha256 := h0, sizeBytes := 100, relPath := "lib/lean/A.trace" }
+    let entries : List ManifestEntry := [
+      { sha256 := h0, sizeBytes := 1, relPath := "ir/A.c" },
+      { sha256 := h0, sizeBytes := 2, relPath := "lib/lean/A.olean" }
     ]
-    let good : CacheManifest := { keyInfo, contentKey := h1, entries := completeEntries }
-    let missingServer : CacheManifest :=
-      { good with entries := completeEntries.filter (·.relPath != "lib/lean/A.olean.server") }
-    let missingTrace : CacheManifest :=
-      { good with entries := completeEntries.filter (·.relPath != "ir/A.c.o.export.trace") }
-    let llvmMissingBc : CacheManifest :=
-      { good with keyInfo := { keyInfo with hasLlvm := true } }
+    let good : CacheManifest := { keyInfo, contentKey := h1, entries }
     let badKey : CacheManifest := { good with contentKey := h0 }
     let badPkg : CacheManifest := { good with keyInfo := { keyInfo with package := "mathlib" } }
-    let unsorted : CacheManifest := { good with entries := completeEntries.reverse }
-    (CacheManifest.parseLinesWithCheck check2 fakeHash checkComp missingServer.renderLines).isOk = false ∧
-    (CacheManifest.parseLinesWithCheck check2 fakeHash checkComp missingTrace.renderLines).isOk = false ∧
-    (CacheManifest.parseLinesWithCheck check2 fakeHash checkComp llvmMissingBc.renderLines).isOk = false ∧
-    (CacheManifest.parseLinesWithCheck check2 fakeHash checkComp badKey.renderLines).isOk = false ∧
-    (CacheManifest.parseLinesWithCheck check2 fakeHash checkComp badPkg.renderLines).isOk = false ∧
-    (CacheManifest.parseLinesWithCheck check2 fakeHash checkComp unsorted.renderLines).isOk = false ∧
-    (CacheManifest.parseLinesWithCheck check2 fakeHash checkComp (good.renderLines.take 5)).isOk = false := by
+    (CacheManifest.parseLinesWithCheck check2 fakeHash noComp badKey.renderLines).isOk = false ∧
+    (CacheManifest.parseLinesWithCheck check2 fakeHash noComp badPkg.renderLines).isOk = false ∧
+    (CacheManifest.parseLinesWithCheck check2 fakeHash noComp (good.renderLines.take 5)).isOk = false := by
+  decide
+
+private theorem selfCheck_manifestCompleteness_missing :
+    let h0 := "a0"
+    let check2 : String → Bool := fun s => s.length == 2
+    let checkComp (hasLlvm : Bool) (es : List ManifestEntry) :=
+      let ps := es.map (·.relPath)
+      checkManifestCompletenessUsing check2 hasLlvm es (fun p => ps.contains p)
+    let completeEntries : List ManifestEntry := [
+      { sha256 := h0, sizeBytes := 1, relPath := "ir/A.c" },
+      { sha256 := h0, sizeBytes := 2, relPath := "ir/A.c.o.export" },
+      { sha256 := h0, sizeBytes := 3, relPath := "ir/A.c.o.export.trace" },
+      { sha256 := h0, sizeBytes := 4, relPath := "lib/lean/A.ilean" },
+      { sha256 := h0, sizeBytes := 5, relPath := "lib/lean/A.ir" },
+      { sha256 := h0, sizeBytes := 6, relPath := "lib/lean/A.ir.sig" },
+      { sha256 := h0, sizeBytes := 7, relPath := "lib/lean/A.olean" },
+      { sha256 := h0, sizeBytes := 8, relPath := "lib/lean/A.olean.private" },
+      { sha256 := h0, sizeBytes := 9, relPath := "lib/lean/A.olean.server" },
+      { sha256 := h0, sizeBytes := 1, relPath := "lib/lean/A.trace" }
+    ]
+    let missingServer := completeEntries.filter (·.relPath != "lib/lean/A.olean.server")
+    let missingTrace := completeEntries.filter (·.relPath != "ir/A.c.o.export.trace")
+    (checkComp false completeEntries).isOk = true ∧
+    (checkComp false completeEntries.reverse).isOk = false ∧
+    (checkComp false missingServer).isOk = false ∧
+    (checkComp false missingTrace).isOk = false ∧
+    (checkComp true completeEntries).isOk = false := by
+  decide
+
+private theorem selfCheck_manifestCompleteness_orphans :
+    let h0 := "a0"
+    let check2 : String → Bool := fun s => s.length == 2
+    let checkComp (hasLlvm : Bool) (es : List ManifestEntry) :=
+      let ps := es.map (·.relPath)
+      checkManifestCompletenessUsing check2 hasLlvm es (fun p => ps.contains p)
+    let completeEntries : List ManifestEntry := [
+      { sha256 := h0, sizeBytes := 1, relPath := "ir/A.c" },
+      { sha256 := h0, sizeBytes := 2, relPath := "ir/A.c.o.export" },
+      { sha256 := h0, sizeBytes := 3, relPath := "ir/A.c.o.export.trace" },
+      { sha256 := h0, sizeBytes := 4, relPath := "lib/lean/A.ilean" },
+      { sha256 := h0, sizeBytes := 5, relPath := "lib/lean/A.ir" },
+      { sha256 := h0, sizeBytes := 6, relPath := "lib/lean/A.ir.sig" },
+      { sha256 := h0, sizeBytes := 7, relPath := "lib/lean/A.olean" },
+      { sha256 := h0, sizeBytes := 8, relPath := "lib/lean/A.olean.private" },
+      { sha256 := h0, sizeBytes := 9, relPath := "lib/lean/A.olean.server" },
+      { sha256 := h0, sizeBytes := 1, relPath := "lib/lean/A.trace" }
+    ]
+    let orphanTrace := completeEntries ++ [{ sha256 := h0, sizeBytes := 5, relPath := "lib/lean/B.trace" }]
+    let orphanIrC := completeEntries.take 3 ++
+      [{ sha256 := h0, sizeBytes := 1, relPath := "ir/B.c" }] ++ completeEntries.drop 3
+    let orphanIrSetup := completeEntries.take 3 ++
+      [{ sha256 := h0, sizeBytes := 1, relPath := "ir/B.setup.json" }] ++ completeEntries.drop 3
+    (checkComp false orphanTrace).isOk = false ∧
+    (checkComp false orphanIrC).isOk = false ∧
+    (checkComp false orphanIrSetup).isOk = false := by
+  decide
+
+private theorem selfCheck_manifestCompleteness_llvm :
+    let h0 := "a0"
+    let check2 : String → Bool := fun s => s.length == 2
+    let checkComp (hasLlvm : Bool) (es : List ManifestEntry) :=
+      let ps := es.map (·.relPath)
+      checkManifestCompletenessUsing check2 hasLlvm es (fun p => ps.contains p)
+    let completeEntries : List ManifestEntry := [
+      { sha256 := h0, sizeBytes := 1, relPath := "ir/A.c" },
+      { sha256 := h0, sizeBytes := 2, relPath := "ir/A.c.o.export" },
+      { sha256 := h0, sizeBytes := 3, relPath := "ir/A.c.o.export.trace" },
+      { sha256 := h0, sizeBytes := 4, relPath := "lib/lean/A.ilean" },
+      { sha256 := h0, sizeBytes := 5, relPath := "lib/lean/A.ir" },
+      { sha256 := h0, sizeBytes := 6, relPath := "lib/lean/A.ir.sig" },
+      { sha256 := h0, sizeBytes := 7, relPath := "lib/lean/A.olean" },
+      { sha256 := h0, sizeBytes := 8, relPath := "lib/lean/A.olean.private" },
+      { sha256 := h0, sizeBytes := 9, relPath := "lib/lean/A.olean.server" },
+      { sha256 := h0, sizeBytes := 1, relPath := "lib/lean/A.trace" }
+    ]
+    let unexpectedBc := [{ sha256 := h0, sizeBytes := 1, relPath := "ir/A.bc" }] ++ completeEntries
+    let unexpectedBcHash := [{ sha256 := h0, sizeBytes := 1, relPath := "ir/A.bc.hash" }] ++ completeEntries
+    let llvmGood := [
+      { sha256 := h0, sizeBytes := 1, relPath := "ir/A.bc" },
+      { sha256 := h0, sizeBytes := 2, relPath := "ir/A.bc.hash" }
+    ] ++ completeEntries
+    (checkComp false unexpectedBc).isOk = false ∧
+    (checkComp false unexpectedBcHash).isOk = false ∧
+    (checkComp true llvmGood).isOk = true := by
+  decide
+
+private theorem selfCheck_subpackageManifestLayout :
+    let rev40 := "8e4ca6a38246fffc122cbfeabb409945ddd23959"
+    let goodExecPath : SubpkgManifestEntry := {
+      rawName := "«acorn-contracts-exec»"
+      entryType := "path"
+      dir? := some "../acorn-contracts-exec"
+      copy? := some false
+      configFile := "lakefile.toml"
+      manifestFile := "lake-manifest.json"
+      subDirIsNull := true
+    }
+    let goodGit : SubpkgManifestEntry := {
+      rawName := "regula"
+      entryType := "git"
+      rev? := some rev40
+      configFile := "lakefile.toml"
+      manifestFile := "lake-manifest.json"
+      subDirIsNull := true
+    }
+    let primTarget := CacheTarget.ofName? "acorn-primitives"
+    let execTarget := CacheTarget.ofName? "acorn-contracts-exec"
+    (match execTarget with
+      | some t => (validateSubpackageManifestLayout t "1.3.0" "«acorn-contracts-exec»" ".lake/packages" ".lake" []).isOk
+      | none => false) = true ∧
+    (match primTarget with
+      | some t =>
+        (validateSubpackageManifestLayout t "1.3.0" "«acorn-primitives»" "../../lean/.lake/packages" ".lake"
+          [goodExecPath, goodGit]).isOk
+      | none => false) = true ∧
+    (match primTarget with
+      | some t =>
+        (validateSubpackageManifestLayout t "1.2.0" "«acorn-primitives»" "../../lean/.lake/packages" ".lake"
+          [goodExecPath]).isOk
+      | none => false) = false ∧
+    (match primTarget with
+      | some t =>
+        (validateSubpackageManifestLayout t "1.3.0" "«acorn-primitives»" ".lake/packages" ".lake"
+          [goodExecPath]).isOk
+      | none => false) = false ∧
+    (match primTarget with
+      | some t =>
+        (validateSubpackageManifestLayout t "1.3.0" "«acorn-worlds»" "../../lean/.lake/packages" ".lake"
+          [goodExecPath]).isOk
+      | none => false) = false ∧
+    (match primTarget with
+      | some t =>
+        (validateSubpackageManifestLayout t "1.3.0" "«acorn-primitives»" "../../lean/.lake/packages" ".lake"
+          [{ goodExecPath with copy? := some true }]).isOk
+      | none => false) = false ∧
+    (match primTarget with
+      | some t =>
+        (validateSubpackageManifestLayout t "1.3.0" "«acorn-primitives»" "../../lean/.lake/packages" ".lake"
+          [{ goodGit with rev? := some "not-a-sha" }]).isOk
+      | none => false) = false ∧
+    (match primTarget with
+      | some t =>
+        (validateSubpackageManifestLayout t "1.3.0" "«acorn-primitives»" "../../lean/.lake/packages" ".lake"
+          [{ goodGit with subDirIsNull := false }]).isOk
+      | none => false) = false ∧
+    (match primTarget with
+      | some t =>
+        (validateSubpackageManifestLayout t "1.3.0" "«acorn-primitives»" "../../lean/.lake/packages" ".lake"
+          [goodExecPath, goodExecPath]).isOk
+      | none => false) = false := by
+  decide
+
+private theorem validateSubpackageManifestLayout_ok_invariants (target : CacheTarget)
+    (version rawPkgName packagesDir lakeDir : String)
+    (rawEntries : List SubpkgManifestEntry)
+    (deps : List AcornModuleInventory.WorkspacePackage) :
+    validateSubpackageManifestLayout target version rawPkgName packagesDir lakeDir rawEntries =
+        .ok deps →
+      version = "1.3.0" ∧
+      lakeDir = ".lake" ∧
+      packagesDir = target.expectedPackagesDir ∧
+      unescapeManifestPkgName rawPkgName = target.name := by
+  unfold validateSubpackageManifestLayout
+  intro h
+  by_cases hv : (version == "1.3.0") = true
+  · by_cases hl : (lakeDir == ".lake") = true
+    · by_cases hp : (packagesDir == target.expectedPackagesDir) = true
+      · by_cases hn : (unescapeManifestPkgName rawPkgName == target.name) = true
+        · exact ⟨beq_iff_eq.mp hv, beq_iff_eq.mp hl, beq_iff_eq.mp hp, beq_iff_eq.mp hn⟩
+        · simp [hv, hl, hp, hn, bind, Except.bind, throw, throwThe, MonadExceptOf.throw] at h
+      · simp [hv, hl, hp, bind, Except.bind, throw, throwThe, MonadExceptOf.throw] at h
+    · simp [hv, hl, bind, Except.bind, throw, throwThe, MonadExceptOf.throw] at h
+  · simp [hv, bind, Except.bind, throw, throwThe, MonadExceptOf.throw] at h
+
+private theorem selfCheck_workspaceIndexRoundTrip :
+    let h0 := "a0"
+    let h1 := "b1"
+    let check2 : String → Bool := fun s => s.length == 2
+    let fakeHash : String → String := fun _ => h1
+    let members01 : List WorkspaceMemberEntry := [
+      { package := "acorn-contracts-exec", contentKey := h0, manifestSha256 := h0, fileCount := 1, totalBytes := 1 },
+      { package := "acorn-contracts-verif", contentKey := h0, manifestSha256 := h0, fileCount := 1, totalBytes := 1 },
+      { package := "acorn-worlds", contentKey := h0, manifestSha256 := h0, fileCount := 1, totalBytes := 1 },
+      { package := "acorn-primitives", contentKey := h0, manifestSha256 := h0, fileCount := 1, totalBytes := 1 }
+    ]
+    let good : WorkspaceIndex := {
+      scope := .layer01
+      platform := "D-a"
+      hasLlvm := false
+      toolchainSha256 := h0
+      workspaceKey := h1
+      members := members01
+    }
+    (WorkspaceIndex.parseLinesWithCheck check2 fakeHash good.renderLines).toOption = some good := by
+  decide
+
+private theorem selfCheck_workspaceIndexRefusals :
+    let h0 := "a0"
+    let h1 := "b1"
+    let check2 : String → Bool := fun s => s.length == 2
+    let fakeHash : String → String := fun _ => h1
+    let members01 : List WorkspaceMemberEntry := [
+      { package := "acorn-contracts-exec", contentKey := h0, manifestSha256 := h0, fileCount := 1, totalBytes := 1 },
+      { package := "acorn-contracts-verif", contentKey := h0, manifestSha256 := h0, fileCount := 1, totalBytes := 1 },
+      { package := "acorn-worlds", contentKey := h0, manifestSha256 := h0, fileCount := 1, totalBytes := 1 },
+      { package := "acorn-primitives", contentKey := h0, manifestSha256 := h0, fileCount := 1, totalBytes := 1 }
+    ]
+    let good : WorkspaceIndex := {
+      scope := .layer01
+      platform := "D-a"
+      hasLlvm := false
+      toolchainSha256 := h0
+      workspaceKey := h1
+      members := members01
+    }
+    let badKey : WorkspaceIndex := { good with workspaceKey := h0 }
+    let wrongOrder : WorkspaceIndex := { good with members := members01.reverse }
+    let missingMember : WorkspaceIndex := { good with members := members01.dropLast }
+    let zeroFiles : WorkspaceIndex :=
+      { good with
+          members := match members01 with
+            | m0 :: ms => { m0 with fileCount := 0 } :: ms
+            | [] => [] }
+    let wrongScope : WorkspaceIndex := { good with scope := .all }
+    (WorkspaceIndex.parseLinesWithCheck check2 fakeHash badKey.renderLines).isOk = false ∧
+    (WorkspaceIndex.parseLinesWithCheck check2 fakeHash wrongOrder.renderLines).isOk = false ∧
+    (WorkspaceIndex.parseLinesWithCheck check2 fakeHash missingMember.renderLines).isOk = false ∧
+    (WorkspaceIndex.parseLinesWithCheck check2 fakeHash zeroFiles.renderLines).isOk = false ∧
+    (WorkspaceIndex.parseLinesWithCheck check2 fakeHash wrongScope.renderLines).isOk = false ∧
+    (WorkspaceIndex.parseLinesWithCheck check2 fakeHash (good.renderLines.take 4)).isOk = false := by
   decide
 
 private theorem validateBundlePath_ok_invariants (raw : String) :

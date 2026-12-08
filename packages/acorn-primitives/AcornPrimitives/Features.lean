@@ -7,7 +7,7 @@ public section
 
 namespace Acorn.Features
 
-@[expose] def insertCosted {dimension : Dimension} (active : SwiftTd.ActiveSet dimension)
+def insertCosted {dimension : Dimension} (active : SwiftTd.ActiveSet dimension)
     (index : FeatIdx dimension) : Costed (SwiftTd.ActiveSet dimension) :=
   Costed.charge .insert do
     let present ← Costed.attach (Costed.mem index active.indices dimension.wordBound)
@@ -55,6 +55,19 @@ theorem insertCosted_val {dimension : Dimension} (active : SwiftTd.ActiveSet dim
     (index : FeatIdx dimension) : (insertCosted active index).val = insert active index := by
   rfl
 
+theorem insertCosted_within (κ : Costs) {dimension : Dimension}
+    (active : SwiftTd.ActiveSet dimension) (index : FeatIdx dimension) :
+    (insertCosted active index).Within κ
+      (κ .insert + (Library.contains.control (κ .visit + κ .compare) active.indices.length +
+        Library.append.control (κ .visit) active.indices.length)) := by
+  unfold insertCosted
+  refine Costed.charge_within
+    (Costed.bind_within (Costed.attach_within (Costed.mem_within _ _ _ κ)) ?_)
+  exact Costed.dite_within (fun _ => (Costed.pure_within _ κ).mono (Nat.zero_le _))
+    fun _ => (Costed.bind_within_all
+      (Costed.attach_within (Costed.append_within _ _ κ))
+      fun _ => Costed.pure_within _ κ).mono (Nat.le_of_eq (Nat.add_zero _))
+
 theorem mem_insert {dimension : Dimension} (active : SwiftTd.ActiveSet dimension)
     (index query : FeatIdx dimension) :
     query ∈ (insert active index).indices ↔ query ∈ active.indices ∨ query = index := by
@@ -98,7 +111,7 @@ structure UniqueBuilder (dimension : Dimension) where
   exact : ∀ index, seen[index.val] = decide (index ∈ reversed)
   nodup : reversed.Nodup
 
-@[expose] def UniqueBuilder.emptyCosted (dimension : Dimension) : Costed (UniqueBuilder dimension) := do
+def UniqueBuilder.emptyCosted (dimension : Dimension) : Costed (UniqueBuilder dimension) := do
   let reversed : List (FeatIdx dimension) := []
   let seen ← Costed.attach (Costed.replicate dimension.capacity false)
   Costed.pure ⟨reversed, seen.val, by rw [seen.property, Costed.replicate_val]; simp [reversed],
@@ -110,6 +123,12 @@ def UniqueBuilder.empty (dimension : Dimension) : UniqueBuilder dimension :=
 theorem UniqueBuilder.emptyCosted_val (dimension : Dimension) :
     (UniqueBuilder.emptyCosted dimension).val = UniqueBuilder.empty dimension := by
   rfl
+
+theorem UniqueBuilder.emptyCosted_within (κ : Costs) (dimension : Dimension) :
+    (UniqueBuilder.emptyCosted dimension).Within κ
+      (Library.replicate.control (κ .visit) dimension.capacity) :=
+  (Costed.bind_within_all (Costed.attach_within (Costed.replicate_within _ _ κ))
+    fun _ => Costed.pure_within _ κ).mono (Nat.le_of_eq (Nat.add_zero _))
 
 theorem UniqueBuilder.empty_def (dimension : Dimension) :
     UniqueBuilder.empty dimension =
@@ -133,7 +152,7 @@ theorem UniqueBuilder.empty_def (dimension : Dimension) :
           simp [Ne.symm hv, builder.exact, he]
       nodup := List.nodup_cons.mpr ⟨absent, builder.nodup⟩ }
 
-@[expose] def UniqueBuilder.finishCosted {dimension : Dimension} (builder : UniqueBuilder dimension) :
+def UniqueBuilder.finishCosted {dimension : Dimension} (builder : UniqueBuilder dimension) :
     Costed (SwiftTd.ActiveSet dimension) := do
   let forward ← Costed.attach (Costed.reverse builder.reversed)
   Costed.pure ⟨forward.val, by
@@ -152,6 +171,12 @@ theorem UniqueBuilder.finish_def {dimension : Dimension} (builder : UniqueBuilde
   simp only [UniqueBuilder.finish, UniqueBuilder.finishCosted, Costed.bind_val, Costed.pure_val,
     Costed.attach_val, Costed.reverse_val]
 
+theorem UniqueBuilder.finishCosted_within (κ : Costs) {dimension : Dimension}
+    (builder : UniqueBuilder dimension) :
+    builder.finishCosted.Within κ (Library.reverse.control (κ .visit) builder.reversed.length) :=
+  (Costed.bind_within_all (Costed.attach_within (Costed.reverse_within _ κ))
+    fun _ => Costed.pure_within _ κ).mono (Nat.le_of_eq (Nat.add_zero _))
+
 theorem UniqueBuilder.add_finish {dimension : Dimension} (builder : UniqueBuilder dimension)
     (index : FeatIdx dimension) : (builder.add index).finish = insert builder.finish index := by
   simp only [UniqueBuilder.finish_def]
@@ -167,7 +192,7 @@ theorem UniqueBuilder.fold_finish {dimension : Dimension} (indices : List (FeatI
   | nil => rfl
   | cons head tail ih => simp [List.foldl_cons, ih, UniqueBuilder.add_finish]
 
-@[expose] def uniqueCosted {dimension : Dimension} (indices : List (FeatIdx dimension)) :
+def uniqueCosted {dimension : Dimension} (indices : List (FeatIdx dimension)) :
     Costed (SwiftTd.ActiveSet dimension) := do
   let empty ← UniqueBuilder.emptyCosted dimension
   let built ← Costed.foldl (fun builder index => Costed.op .uniqueAdd (builder.add index)) empty
@@ -188,6 +213,28 @@ theorem unique_order {dimension : Dimension} (indices : List (FeatIdx dimension)
   rw [unique_def, UniqueBuilder.fold_finish, UniqueBuilder.finish_def, UniqueBuilder.empty_def,
     SwiftTd.ActiveSet.empty_def]
   rfl
+
+theorem uniqueCosted_within (κ : Costs) {dimension : Dimension}
+    (indices : List (FeatIdx dimension)) :
+    (uniqueCosted indices).Within κ
+      (Library.replicate.control (κ .visit) dimension.capacity +
+        Library.foldl.work (κ .visit) indices.length (κ .uniqueAdd) +
+        Library.reverse.control (κ .visit) indices.length) := by
+  have length :
+      (Costed.foldl (fun builder index => Costed.op .uniqueAdd (builder.add index))
+        (UniqueBuilder.emptyCosted dimension).val indices).val.reversed.length ≤
+        indices.length := by
+    have bound := fold_length indices (SwiftTd.ActiveSet.empty dimension)
+    rw [← unique_order] at bound
+    simpa [unique_def, UniqueBuilder.finish_def, SwiftTd.ActiveSet.empty_def, Costed.foldl_val,
+      Costed.op_val, UniqueBuilder.emptyCosted_val, UniqueBuilder.empty_def] using bound
+  unfold uniqueCosted
+  refine Costed.Within.mono
+    (Costed.bind_within (UniqueBuilder.emptyCosted_within κ dimension)
+      (Costed.bind_within
+        (Costed.foldl_within (bound := κ .uniqueAdd) fun _ _ _ => Costed.op_within _ _ κ)
+        ((UniqueBuilder.finishCosted_within κ _).mono (Library.control_mono _ length)))) ?_
+  omega
 
 theorem mem_unique {dimension : Dimension} (indices : List (FeatIdx dimension))
     (query : FeatIdx dimension) : query ∈ (unique indices).indices ↔ query ∈ indices := by
@@ -342,7 +389,7 @@ theorem signed_sum_bounds (terms : List Int)
     simp only [List.length_cons, List.sum_cons]
     omega
 
-@[expose] def projectionValueCosted {shape : PatchShape} {config : Config} (bank : Bank shape config)
+def projectionValueCosted {shape : PatchShape} {config : Config} (bank : Bank shape config)
     (patch : Patch shape) (unit : Fin config.units.count) : Costed Int := do
   let start := 0
   let samples ← Costed.toList (bank.projections.get unit)
@@ -363,6 +410,25 @@ theorem projectionValue_def {shape : PatchShape} {config : Config} (bank : Bank 
   simp only [projectionValue, projectionValueCosted, Costed.bind_val, Costed.toList_val,
     Costed.zipIdx_val, Costed.map_val, Costed.op_val, Costed.sum_val]
 
+theorem projectionValueCosted_within {shape : PatchShape} {config : Config} (κ : Costs)
+    (bank : Bank shape config) (patch : Patch shape) (unit : Fin config.units.count) :
+    (projectionValueCosted bank patch unit).Within κ
+      (Library.toList.control (κ .visit) 32 + Library.zipIdx.control (κ .visit) 32 +
+        Library.map.work (κ .visit) 32 (κ .sampleTerm) +
+        Library.sum.control (κ .visit + κ .sumTerm) 32) := by
+  unfold projectionValueCosted
+  refine Costed.Within.mono
+    (Costed.bind_within (Costed.toList_within _ κ)
+      (Costed.bind_within (Costed.zipIdx_within _ _ κ)
+        (Costed.bind_within
+          (Costed.map_within (bound := κ .sampleTerm) fun item _ => ?_)
+          (Costed.sum_within _ κ)))) ?_
+  · obtain ⟨sample, j⟩ := item
+    exact Costed.op_within _ _ κ
+  · simp only [Costed.toList_val, Costed.zipIdx_val, Costed.map_val,
+      Vector.length_toList, List.length_zipIdx, List.length_map]
+    omega
+
 theorem projectionValue_bounds {shape : PatchShape} {config : Config} (bank : Bank shape config)
     (patch : Patch shape) (unit : Fin config.units.count) :
     -32 ≤ projectionValue bank patch unit ∧ projectionValue bank patch unit ≤ 32 := by
@@ -375,7 +441,7 @@ theorem projectionValue_bounds {shape : PatchShape} {config : Config} (bank : Ba
         exact sampleTerm_bounds config.seed unit.val j patch sample)
   simpa [projectionValue_def] using bounded
 
-@[expose] def Bank.activationsCosted {shape : PatchShape} {config : Config} (bank : Bank shape config)
+def Bank.activationsCosted {shape : PatchShape} {config : Config} (bank : Bank shape config)
     (patch : Patch shape) : Costed (Vector Bool config.units.count) :=
   Costed.ofFn fun unit => do
     let zero : Int := 0
@@ -390,6 +456,17 @@ theorem Bank.activationsCosted_val {shape : PatchShape} {config : Config} (bank 
     (patch : Patch shape) : (bank.activationsCosted patch).val = bank.activations patch := by
   rfl
 
+theorem Bank.activationsCosted_within {shape : PatchShape} {config : Config} (κ : Costs)
+    (bank : Bank shape config) (patch : Patch shape) :
+    (bank.activationsCosted patch).Within κ
+      (Library.ofFn.work (κ .visit) config.units.count
+        ((Library.toList.control (κ .visit) 32 + Library.zipIdx.control (κ .visit) 32 +
+          Library.map.work (κ .visit) 32 (κ .sampleTerm) +
+          Library.sum.control (κ .visit + κ .sumTerm) 32) + κ .activation)) :=
+  Costed.ofFn_within fun unit =>
+    Costed.bind_within (projectionValueCosted_within κ bank patch unit)
+      (Costed.op_within _ _ κ)
+
 theorem Bank.activations_def {shape : PatchShape} {config : Config} (bank : Bank shape config)
     (patch : Patch shape) :
     bank.activations patch = Vector.ofFn fun unit => decide (0 < projectionValue bank patch unit) := by
@@ -397,7 +474,7 @@ theorem Bank.activations_def {shape : PatchShape} {config : Config} (bank : Bank
     Costed.op_val, projectionValue]
   rfl
 
-@[expose] def tiledFeaturesCosted (dimension : Dimension) (config : Config) (words : List SensorWord) :
+def tiledFeaturesCosted (dimension : Dimension) (config : Config) (words : List SensorWord) :
     Costed (List (FeatIdx dimension)) := do
   let tilings ← Costed.range config.tilings.toNat
   Costed.flatMap (fun tiling => Costed.map (fun word => Costed.op .hashFeature
@@ -422,7 +499,21 @@ theorem tiledFeatures_def (dimension : Dimension) (config : Config) (words : Lis
   simp only [tiledFeatures, tiledFeaturesCosted, Costed.bind_val, Costed.range_val,
     Costed.flatMap_val, Costed.map_val, Costed.op_val]
 
-@[expose] def imprintFeaturesCosted (dimension : Dimension) (config : Config)
+theorem tiledFeaturesCosted_within (κ : Costs) (dimension : Dimension) (config : Config)
+    (words : List SensorWord) :
+    (tiledFeaturesCosted dimension config words).Within κ
+      (Library.range.control (κ .visit) config.tilings.toNat +
+        Library.flatMap.work (κ .visit) config.tilings.toNat
+          (Library.map.work (κ .visit) words.length (κ .hashFeature) +
+            Library.flatMapResult.control (κ .visit) words.length)) := by
+  unfold tiledFeaturesCosted
+  refine Costed.bind_within (Costed.range_within _ κ) ?_
+  refine (Costed.flatMap_within (size := words.length)
+    (fun _ _ => Costed.map_within fun _ _ => Costed.op_within _ _ κ)
+    (fun _ _ => by simp [Costed.map_val])).mono ?_
+  simp [Costed.range_val]
+
+def imprintFeaturesCosted (dimension : Dimension) (config : Config)
     (active : Vector Bool config.units.count) : Costed (List (FeatIdx dimension)) := do
   let units ← Costed.finRange config.units.count
   Costed.filterMap (fun unit => Costed.op .imprint
@@ -440,7 +531,17 @@ theorem imprintFeatures_def (dimension : Dimension) (config : Config)
   simp only [imprintFeatures, imprintFeaturesCosted, Costed.bind_val, Costed.finRange_val,
     Costed.filterMap_val, Costed.op_val]
 
-@[expose] def rawEncodeWithCosted (dimension : Dimension) (config : Config) (words : List SensorWord)
+theorem imprintFeaturesCosted_within (κ : Costs) (dimension : Dimension) (config : Config)
+    (active : Vector Bool config.units.count) :
+    (imprintFeaturesCosted dimension config active).Within κ
+      (Library.finRange.control (κ .visit) config.units.count +
+        Library.filterMap.work (κ .visit) config.units.count (κ .imprint)) := by
+  unfold imprintFeaturesCosted
+  refine Costed.bind_within (Costed.finRange_within _ κ) ?_
+  refine (Costed.filterMap_within fun _ _ => Costed.op_within _ _ κ).mono ?_
+  simp [Costed.finRange_val]
+
+def rawEncodeWithCosted (dimension : Dimension) (config : Config) (words : List SensorWord)
     (active : Vector Bool config.units.count) : Costed (List (FeatIdx dimension)) := do
   let tiled ← tiledFeaturesCosted dimension config words
   let imprinted ← imprintFeaturesCosted dimension config active
@@ -480,6 +581,27 @@ theorem tiled_length {α β γ : Type} (tiles : List α) (words : List β) (enco
   | nil => simp
   | cons tile rest ih => simp [ih, Nat.add_mul, Nat.add_comm]
 
+theorem rawEncodeWithCosted_within (κ : Costs) (dimension : Dimension) (config : Config)
+    (words : List SensorWord) (active : Vector Bool config.units.count) :
+    (rawEncodeWithCosted dimension config words active).Within κ
+      ((Library.range.control (κ .visit) config.tilings.toNat +
+        Library.flatMap.work (κ .visit) config.tilings.toNat
+          (Library.map.work (κ .visit) words.length (κ .hashFeature) +
+            Library.flatMapResult.control (κ .visit) words.length)) +
+        ((Library.finRange.control (κ .visit) config.units.count +
+          Library.filterMap.work (κ .visit) config.units.count (κ .imprint)) +
+        Library.append.control (κ .visit) (config.tilings.toNat * words.length))) := by
+  have tiledLength : (tiledFeatures dimension config words).length =
+      config.tilings.toNat * words.length := by
+    simpa only [tiledFeatures_def, List.length_range] using
+      tiled_length (List.range config.tilings.toNat) words _
+  unfold rawEncodeWithCosted
+  refine Costed.bind_within (tiledFeaturesCosted_within κ dimension config words) ?_
+  refine Costed.bind_within (imprintFeaturesCosted_within κ dimension config active) ?_
+  exact (Costed.append_within _ _ κ).mono
+    (Nat.le_of_eq (congrArg (Library.append.control (κ .visit))
+      (by rw [tiledFeaturesCosted_val]; exact tiledLength)))
+
 theorem rawEncodeWith_length (dimension : Dimension) (config : Config)
     (words : List SensorWord) (active : Vector Bool config.units.count) :
     (rawEncodeWith dimension config words active).length ≤
@@ -500,7 +622,7 @@ theorem rawEncode_length (dimension : Dimension) {shape : PatchShape} {config : 
       config.tilings.toNat * words.length + config.units.count :=
   rawEncodeWith_length dimension config words (bank.activations patch)
 
-@[expose] def encodeWithCosted (dimension : Dimension) (config : Config) (words : List SensorWord)
+def encodeWithCosted (dimension : Dimension) (config : Config) (words : List SensorWord)
     (active : Vector Bool config.units.count) : Costed (SwiftTd.ActiveSet dimension) := do
   let raw ← rawEncodeWithCosted dimension config words active
   uniqueCosted raw
@@ -520,6 +642,33 @@ theorem encodeWith_def (dimension : Dimension) (config : Config) (words : List S
     encodeWith dimension config words active =
       unique (rawEncodeWith dimension config words active) := by
   simp only [encodeWith, encodeWithCosted, Costed.bind_val, unique, rawEncodeWith]
+
+theorem encodeWithCosted_within (κ : Costs) (dimension : Dimension) (config : Config)
+    (words : List SensorWord) (active : Vector Bool config.units.count) :
+    (encodeWithCosted dimension config words active).Within κ
+      ((Library.range.control (κ .visit) config.tilings.toNat +
+        Library.flatMap.work (κ .visit) config.tilings.toNat
+          (Library.map.work (κ .visit) words.length (κ .hashFeature) +
+            Library.flatMapResult.control (κ .visit) words.length)) +
+        (Library.finRange.control (κ .visit) config.units.count +
+          Library.filterMap.work (κ .visit) config.units.count (κ .imprint)) +
+        Library.append.control (κ .visit) (config.tilings.toNat * words.length) +
+        (Library.replicate.control (κ .visit) dimension.capacity +
+          Library.foldl.work (κ .visit)
+            (config.tilings.toNat * words.length + config.units.count) (κ .uniqueAdd) +
+          Library.reverse.control (κ .visit)
+            (config.tilings.toNat * words.length + config.units.count))) := by
+  have rawLength := rawEncodeWith_length dimension config words active
+  have admits := Library.foldl.work_mono (visit := κ .visit) rawLength
+    (Nat.le_refl (κ .uniqueAdd))
+  have copies := Library.reverse.control_mono (visit := κ .visit) rawLength
+  unfold encodeWithCosted
+  refine Costed.Within.mono
+    (Costed.bind_within (rawEncodeWithCosted_within κ dimension config words active)
+      (by
+        rw [rawEncodeWithCosted_val]
+        exact uniqueCosted_within κ (rawEncodeWith dimension config words active))) ?_
+  omega
 
 def encode (dimension : Dimension) {shape : PatchShape} {config : Config}
     (bank : Bank shape config) (words : List SensorWord) (patch : Patch shape) :

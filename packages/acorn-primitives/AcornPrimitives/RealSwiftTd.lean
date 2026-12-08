@@ -109,12 +109,12 @@ inductive TraceMode where
   let decayed := (g.mul c).mul (Conversion.widen prevTrace)
   Conversion.narrow (decayed.add (Conversion.widen feature))
 
-@[expose] def streamingTraceStepCosted {dim : Nat} (gamma coeff : Binary32)
+def streamingTraceStepCosted {dim : Nat} (gamma coeff : Binary32)
     (prevTrace features : Vector Binary32 dim) : CostedWith RealTdSite (Vector Binary32 dim) :=
   CostedWith.ofFn fun idx =>
     CostedWith.op .dotTerm (traceStepElement gamma coeff (prevTrace.get idx) (features.get idx))
 
-@[expose] def streamingTraceStep {dim : Nat} (gamma coeff : Binary32)
+def streamingTraceStep {dim : Nat} (gamma coeff : Binary32)
     (prevTrace features : Vector Binary32 dim) : Vector Binary32 dim :=
   (streamingTraceStepCosted gamma coeff prevTrace features).val
 
@@ -138,12 +138,12 @@ theorem streamingTraceStep_get {dim : Nat} (gamma coeff : Binary32)
   let wide ← dotReduce64Costed term
   CostedWith.op .scalarOp (Conversion.narrow wide)
 
-@[expose] def dotProduct64Costed {dim : Nat} (left right : Vector Binary32 dim) :
+def dotProduct64Costed {dim : Nat} (left right : Vector Binary32 dim) :
     CostedWith RealTdSite Binary64 :=
   dotReduce64Costed fun idx =>
     (Conversion.widen (left.get idx)).mul (Conversion.widen (right.get idx))
 
-@[expose] def dotProduct64 {dim : Nat} (left right : Vector Binary32 dim) : Binary64 :=
+def dotProduct64 {dim : Nat} (left right : Vector Binary32 dim) : Binary64 :=
   (dotProduct64Costed left right).val
 
 theorem dotProduct64_def {dim : Nat} (left right : Vector Binary32 dim) :
@@ -155,12 +155,12 @@ theorem dotProduct64_def {dim : Nat} (left right : Vector Binary32 dim) :
   simp [dotProduct64, dotProduct64Costed, dotReduce64Costed, CostedWith.bind_val,
     CostedWith.finRange_val, CostedWith.foldl_val, CostedWith.op_val]
 
-@[expose] def dotProduct32Costed {dim : Nat} (left right : Vector Binary32 dim) :
+def dotProduct32Costed {dim : Nat} (left right : Vector Binary32 dim) :
     CostedWith RealTdSite Binary32 :=
   dotReduce32Costed fun idx =>
     (Conversion.widen (left.get idx)).mul (Conversion.widen (right.get idx))
 
-@[expose] def dotProduct32 {dim : Nat} (left right : Vector Binary32 dim) : Binary32 :=
+def dotProduct32 {dim : Nat} (left right : Vector Binary32 dim) : Binary32 :=
   (dotProduct32Costed left right).val
 
 theorem dotProduct32_def {dim : Nat} (left right : Vector Binary32 dim) :
@@ -325,7 +325,7 @@ set_option maxRecDepth 8192 in
     valueBound := value1024Bound }
 
 set_option maxRecDepth 8192 in
-@[expose] def defaultDemonConfig : RealSwiftTdConfig :=
+def defaultDemonConfig : RealSwiftTdConfig :=
   let betaRange : Interval32 :=
     { lower := Portable.ln ⟨Acorn.Constants.etaMin1e10Bits⟩
       upper := Portable.ln ⟨Acorn.Constants.eta01Bits⟩
@@ -352,7 +352,7 @@ set_option maxRecDepth 8192 in
     valueBound := value1024Bound }
 
 set_option maxRecDepth 8192 in
-@[expose] def defaultOptionConfig : RealSwiftTdConfig :=
+def defaultOptionConfig : RealSwiftTdConfig :=
   let betaRange : Interval32 :=
     { lower := Portable.ln ⟨Acorn.Constants.etaMin1e10Bits⟩
       upper := Portable.ln ⟨Acorn.Constants.eta025Bits⟩
@@ -439,7 +439,7 @@ instance instDecidableEqSlot {cfg : RealSwiftTdConfig} : DecidableEq (Slot cfg) 
   hTemp := ⟨.zero, cfg.traceBound.zeroLegal⟩
   deltaWeight := ⟨.zero, cfg.traceBound.zeroLegal⟩
 
-@[expose] def Slot.clearTransient {cfg : RealSwiftTdConfig} (slot : Slot cfg) : Slot cfg :=
+def Slot.clearTransient {cfg : RealSwiftTdConfig} (slot : Slot cfg) : Slot cfg :=
   let z0 : Bounded32 cfg.traceBound.range := ⟨.zero, cfg.traceBound.zeroLegal⟩
   { slot with
     z := z0, zDelta := z0, zBar := z0, p := z0,
@@ -628,7 +628,7 @@ theorem RealSwiftTdState.predict_eq_dotProduct32 {cfg : RealSwiftTdConfig} {dim 
     CostedWith.op .secondElem (secondLoopSlot cfg overshoot scale oneSubT slot features[i])
   CostedWith.op .scalarOp ({ state with slots := nextSlots }, nextVDelta)
 
-@[expose] def RealSwiftTdState.clearTransientCosted {cfg : RealSwiftTdConfig} {dim : Nat}
+def RealSwiftTdState.clearTransientCosted {cfg : RealSwiftTdConfig} {dim : Nat}
     (state : RealSwiftTdState cfg dim) : CostedWith RealTdSite (RealSwiftTdState cfg dim) := do
   let cleared ← CostedWith.mapVector (fun slot => CostedWith.op .firstElem slot.clearTransient)
     state.slots
@@ -637,7 +637,7 @@ theorem RealSwiftTdState.predict_eq_dotProduct32 {cfg : RealSwiftTdConfig} {dim 
       vOld := ⟨.zero, cfg.valueBound.zeroLegal⟩
       vDelta := ⟨.zero, cfg.valueBound.zeroLegal⟩ }
 
-@[expose] def RealSwiftTdState.beginTrajectoryCosted {cfg : RealSwiftTdConfig} {dim : Nat}
+def RealSwiftTdState.beginTrajectoryCosted {cfg : RealSwiftTdConfig} {dim : Nat}
     (state : RealSwiftTdState cfg dim) (features : Vector Binary32 dim) :
     CostedWith RealTdSite (RealSwiftTdState cfg dim) := do
   let cleared ← state.clearTransientCosted
@@ -898,7 +898,7 @@ structure RealSarsaStep (maxActions : Word.Count) where
   vDelta := ⟨.zero, cfg.td.valueBound.zeroLegal⟩
   epsilon := cfg.initialEpsilon
 
-@[expose] def RealSwiftSarsaState.setEpsilon {cfg : RealSwiftSarsaConfig} {dim : Nat}
+def RealSwiftSarsaState.setEpsilon {cfg : RealSwiftSarsaConfig} {dim : Nat}
     {maxActions : Word.Count} (state : RealSwiftSarsaState cfg dim maxActions)
     (nextEpsilon : Bounded32 Acorn.Poly.unitInterval) : RealSwiftSarsaState cfg dim maxActions :=
   { state with epsilon := nextEpsilon }
@@ -923,7 +923,7 @@ structure RealSarsaStep (maxActions : Word.Count) where
     (rng : Rng.Xoshiro256) : ActionSelection maxActions × Rng.Xoshiro256 :=
   (state.selectActionCosted features mask rng).val
 
-@[expose] def RealSwiftSarsaState.clearTransientCosted {cfg : RealSwiftSarsaConfig} {dim : Nat}
+def RealSwiftSarsaState.clearTransientCosted {cfg : RealSwiftSarsaConfig} {dim : Nat}
     {maxActions : Word.Count} (state : RealSwiftSarsaState cfg dim maxActions) :
     CostedWith RealTdSite (RealSwiftSarsaState cfg dim maxActions) := do
   let heads ← CostedWith.mapVector (fun head => head.clearTransientCosted) state.heads
@@ -981,7 +981,7 @@ structure RealSarsaStep (maxActions : Word.Count) where
 @[expose] def bounded32Format (range : Interval32) : Checkpoint.Format (Bounded32 range) :=
   Checkpoint.binary32Codec.format.filterMap (Bounded32.admit range) Bounded32.value
 
-@[expose] def bounded32Format_boundedExact (range : Interval32)
+def bounded32Format_boundedExact (range : Interval32)
     (tag : UInt64 := 0x424e443332504152) :
     (bounded32Format range).BoundedExact :=
   Checkpoint.Format.filterMap_boundedExact
@@ -998,7 +998,7 @@ structure RealSarsaStep (maxActions : Word.Count) where
     (fun stored => Bounded32.admit_self stored)
     (fun raw stored admitted => (Bounded32.admit_exact range raw stored admitted).1)
 
-@[expose] def slotFormat (cfg : RealSwiftTdConfig) : Checkpoint.Format (Slot cfg) :=
+def slotFormat (cfg : RealSwiftTdConfig) : Checkpoint.Format (Slot cfg) :=
   let wFmt := bounded32Format cfg.weightBound.range
   let bFmt := bounded32Format cfg.betaRange
   let tFmt := bounded32Format cfg.traceBound.range
@@ -1014,7 +1014,7 @@ structure RealSarsaStep (maxActions : Word.Count) where
     (fun s => (s.weight, (s.beta, (s.z, (s.zDelta, (s.zBar,
       (s.p, (s.h, (s.hOld, (s.hTemp, s.deltaWeight))))))))))
 
-@[expose] def slotFormat_boundedExact (cfg : RealSwiftTdConfig) : (slotFormat cfg).BoundedExact :=
+def slotFormat_boundedExact (cfg : RealSwiftTdConfig) : (slotFormat cfg).BoundedExact :=
   let wBe := bounded32Format_boundedExact cfg.weightBound.range 0x5253544457474854
   let bBe := bounded32Format_boundedExact cfg.betaRange 0x5253544442455441
   let tBe := bounded32Format_boundedExact cfg.traceBound.range 0x5253544454524143
@@ -1033,17 +1033,17 @@ structure RealSarsaStep (maxActions : Word.Count) where
     0x52535444534c4f54
 
 theorem slotFormat_maxBytes (cfg : RealSwiftTdConfig) :
-    (slotFormat_boundedExact cfg).bounds.maxBytes = 40 :=
+    (slotFormat_boundedExact cfg).bounds.maxBytes = 40 := by
   rfl
 
-@[expose] def realSwiftTdFormat (cfg : RealSwiftTdConfig) (dim : Nat) :
+def realSwiftTdFormat (cfg : RealSwiftTdConfig) (dim : Nat) :
     Checkpoint.Format (RealSwiftTdState cfg dim) :=
   let vFmt := bounded32Format cfg.valueBound.range
   (((slotFormat cfg).vector dim).pair (vFmt.pair vFmt)).map
     (fun r => ⟨r.1, r.2.1, r.2.2⟩)
     (fun s => (s.slots, (s.vOld, s.vDelta)))
 
-@[expose] def realSwiftTdFormat_boundedExact (cfg : RealSwiftTdConfig) (dim : Nat) :
+def realSwiftTdFormat_boundedExact (cfg : RealSwiftTdConfig) (dim : Nat) :
     (realSwiftTdFormat cfg dim).BoundedExact :=
   let vBe := bounded32Format_boundedExact cfg.valueBound.range 0x5253544456414c55
   Checkpoint.Format.map_boundedExact
@@ -1071,11 +1071,11 @@ theorem realSwiftTdFormat_maxBytes (cfg : RealSwiftTdConfig) (dim : Nat) :
 
 @[expose] def realSwiftTdVersion : UInt32 := 1
 
-@[expose] def slotTailLayout : Checkpoint.WireLayout → Prop :=
+def slotTailLayout : Checkpoint.WireLayout → Prop :=
   let t := Checkpoint.WireLayout.refine 0x5253544454524143 .binary32
   Checkpoint.WireLayout.exact (.pair (.field 6 t) (.pair (.field 7 t) (.pair (.field 8 t) (.pair (.field 9 t) (.field 10 t)))))
 
-@[expose] def slotLayout : Checkpoint.WireLayout → Prop :=
+def slotLayout : Checkpoint.WireLayout → Prop :=
   let w := Checkpoint.WireLayout.exact (.refine 0x5253544457474854 .binary32)
   let b := Checkpoint.WireLayout.exact (.refine 0x5253544442455441 .binary32)
   let t := Checkpoint.WireLayout.exact (.refine 0x5253544454524143 .binary32)
@@ -1086,7 +1086,7 @@ theorem realSwiftTdFormat_maxBytes (cfg : RealSwiftTdConfig) (dim : Nat) :
           (Checkpoint.WireLayout.map2 .pair (Checkpoint.WireLayout.map1 (.field 4) t)
             (Checkpoint.WireLayout.map2 .pair (Checkpoint.WireLayout.map1 (.field 5) t) slotTailLayout)))))
 
-@[expose] def realSwiftTdLayout : Checkpoint.WireLayout → Prop :=
+def realSwiftTdLayout : Checkpoint.WireLayout → Prop :=
   let v := Checkpoint.WireLayout.exact (.refine 0x5253544456414c55 .binary32)
   Checkpoint.WireLayout.map1 (.iso 0x5253544453544154)
     (Checkpoint.WireLayout.map2 .pair
@@ -1140,12 +1140,12 @@ theorem realSwiftTdLayout_specHash :
   maxPayloadBytes := realSwiftTdMaxBytes dim
   maxPayloadFits := fits
 
-@[expose] def realSwiftTdEnvelopeFormat (cfg : RealSwiftTdConfig) (dim : Nat)
+def realSwiftTdEnvelopeFormat (cfg : RealSwiftTdConfig) (dim : Nat)
     (fits : realSwiftTdMaxBytes dim < 2 ^ 32) :
     Checkpoint.Format (RealSwiftTdState cfg dim) :=
   Checkpoint.taggedFormat (realSwiftTdEnvelopeSpec dim fits) (realSwiftTdFormat cfg dim)
 
-@[expose] def realSwiftTdEnvelopeFormat_boundedExact (cfg : RealSwiftTdConfig) (dim : Nat)
+def realSwiftTdEnvelopeFormat_boundedExact (cfg : RealSwiftTdConfig) (dim : Nat)
     (fits : realSwiftTdMaxBytes dim < 2 ^ 32) :
     (realSwiftTdEnvelopeFormat cfg dim fits).BoundedExact :=
   Checkpoint.taggedFormat_boundedExact (realSwiftTdEnvelopeSpec dim fits)
@@ -1153,7 +1153,7 @@ theorem realSwiftTdLayout_specHash :
     (by rw [realSwiftTdFormat_maxBytes]; exact Nat.le_refl _)
     (realSwiftTdFormat_layout_eq cfg dim).symm
 
-@[expose] def realSwiftSarsaFormat (cfg : RealSwiftSarsaConfig) (dim : Nat)
+def realSwiftSarsaFormat (cfg : RealSwiftSarsaConfig) (dim : Nat)
     (maxActions : Word.Count) :
     Checkpoint.Format (RealSwiftSarsaState cfg dim maxActions) :=
   let vFmt := bounded32Format cfg.td.valueBound.range
@@ -1163,7 +1163,7 @@ theorem realSwiftTdLayout_specHash :
     (fun r => ⟨r.1, r.2.1, r.2.2.1, r.2.2.2⟩)
     (fun s => (s.heads, (s.vOld, (s.vDelta, s.epsilon))))
 
-@[expose] def realSwiftSarsaFormat_boundedExact (cfg : RealSwiftSarsaConfig) (dim : Nat)
+def realSwiftSarsaFormat_boundedExact (cfg : RealSwiftSarsaConfig) (dim : Nat)
     (maxActions : Word.Count) :
     (realSwiftSarsaFormat cfg dim maxActions).BoundedExact :=
   let vBe := bounded32Format_boundedExact cfg.td.valueBound.range 0x5253534156414c55
@@ -1199,7 +1199,7 @@ theorem realSwiftSarsaFormat_maxBytes (cfg : RealSwiftSarsaConfig) (dim : Nat)
 
 @[expose] def realSwiftSarsaVersion : UInt32 := 1
 
-@[expose] def realSwiftSarsaLayout : Checkpoint.WireLayout → Prop :=
+def realSwiftSarsaLayout : Checkpoint.WireLayout → Prop :=
   let v := Checkpoint.WireLayout.exact (.refine 0x5253534156414c55 .binary32)
   let e := Checkpoint.WireLayout.exact (.range32 Acorn.Poly.unitInterval.lower.bits
     Acorn.Poly.unitInterval.upper.bits .binary32)
@@ -1248,14 +1248,14 @@ theorem realSwiftSarsaLayout_specHash :
   maxPayloadBytes := realSwiftSarsaMaxBytes dim maxActions.word.toNat
   maxPayloadFits := fits
 
-@[expose] def realSwiftSarsaEnvelopeFormat (cfg : RealSwiftSarsaConfig) (dim : Nat)
+def realSwiftSarsaEnvelopeFormat (cfg : RealSwiftSarsaConfig) (dim : Nat)
     (maxActions : Word.Count)
     (fits : realSwiftSarsaMaxBytes dim maxActions.word.toNat < 2 ^ 32) :
     Checkpoint.Format (RealSwiftSarsaState cfg dim maxActions) :=
   Checkpoint.taggedFormat (realSwiftSarsaEnvelopeSpec dim maxActions fits)
     (realSwiftSarsaFormat cfg dim maxActions)
 
-@[expose] def realSwiftSarsaEnvelopeFormat_boundedExact (cfg : RealSwiftSarsaConfig) (dim : Nat)
+def realSwiftSarsaEnvelopeFormat_boundedExact (cfg : RealSwiftSarsaConfig) (dim : Nat)
     (maxActions : Word.Count)
     (fits : realSwiftSarsaMaxBytes dim maxActions.word.toNat < 2 ^ 32) :
     (realSwiftSarsaEnvelopeFormat cfg dim maxActions fits).BoundedExact :=
@@ -1275,7 +1275,7 @@ theorem realSwiftSarsaLayout_specHash :
   3 * dotReduceWork κ dim +
     Library.mapFinIdx.work (κ CostSite.visit) dim (κ .secondElem) + κ .scalarOp
 
-@[expose] def realSwiftTdStepWork (κ : CostsOf RealTdSite) (dim : Nat) : Nat :=
+def realSwiftTdStepWork (κ : CostsOf RealTdSite) (dim : Nat) : Nat :=
   dotReduceWork κ dim + κ .scalarOp + κ .traceCoeff + κ .traceCoeff + κ .scalarOp +
     firstLoopWork κ dim + secondLoopWork κ dim + κ .scalarOp
 
