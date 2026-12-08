@@ -329,14 +329,8 @@ def executedPrimitive_statePartition_keepsOnly
         rw [hAct] at hOpt
         rwa [hLaw] at hOpt
       apply Subtype.ext
-      change (m.act percept).1.control.lifetime =
-        (if h : Lifetime.OptionsValid next.options none then
-          (⟨next, h⟩ : PrimitiveAuxiliary interface)
-        else
-          (⟨m.control.lifetime, by
-            have hOpt := m.episodes.1
-            have hAct := m.episodes.2.1 primitive
-            rwa [hAct] at hOpt⟩ : PrimitiveAuxiliary interface)).1
+      unfold primitiveAuxSubLaw
+      dsimp only [executedPrimitive_statePartition, executedAgent, orderedAgent]
       rw [dite_eq_left hNextValid]
       exact hLaw)
 

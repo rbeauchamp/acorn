@@ -229,7 +229,7 @@ theorem annulusOffsets_norm :
 
 theorem annulusOffsets_length :
     ∀ (lo n : Nat), (annulusOffsets lo n).length = 2 * n * (2 * lo + n + 1)
-  | _, 0 => by simp [annulusOffsets]
+  | _, 0 => (Nat.zero_mul _).symm
   | lo, n + 1 => by
     simp only [annulusOffsets, List.length_append, annulusOffsets_length lo n,
       ringOffsets_length (lo + n)]
@@ -308,36 +308,37 @@ def bigClass10View (worldStep : WorldStepFn) : Postcondition.Trial :=
   visitsTrial (bigClassFamily worldStep) bigClassCap (bigClassCap + 2) 0
     bigClassPay (fun _ => bigClassMet) bigClassCounted bigClassWaitAgent
 
+private theorem bigClass_pays_step (live : Live bigClassConfig)
+    (action : Kernel.Act Grid.interface) :
+    bigClassPay (CurrentGridWorld.percept .complete
+        (advanceWith (@Acorn.Host.World.step) live action)) =
+      if bigClassMet (advanceWith (@Acorn.Host.World.step) live action) then (1 : ℚ) else 0 := by
+  unfold advanceWith
+  cases hstep : live.world.step (Host.Action.fromIndex action.val) with
+  | error e => rfl
+  | ok pair =>
+    obtain ⟨next, events⟩ := pair
+    have hcomp := Host.World.step_completion live.world next _ events hstep
+    dsimp only [bigClassPay, bigClassMet, CurrentGridWorld.percept, Host.StepResult.raw]
+    rw [hcomp]
+    rfl
+
 private theorem bigClass_paysAtGoals :
     PaysAtGoals (bigClassFamily (@Acorn.Host.World.step))
       (bigClassGoals (@Acorn.Host.World.step)) bigClassPay (fun _ => bigClassMet) where
   reads := fun _ state => by
     cases state with
-    | none => simp [bigClassMet, bigClassGoals]
+    | none => exact ⟨fun h => Bool.noConfusion h, fun ⟨_, h, _⟩ => nomatch h⟩
     | some live =>
-      change live.world.goalSatisfied = true ↔
-        ∃ live_1, some live = some live_1 ∧ live_1.world.goalSatisfied = true
       exact ⟨fun h => ⟨live, rfl, h⟩, fun ⟨_, heq, h⟩ => Option.some.inj heq ▸ h⟩
-  pays := fun _ state action => by
-    cases state with
+  pays := fun _ state action =>
+    match state with
     | none => rfl
-    | some live =>
-      change bigClassPay (CurrentGridWorld.percept .complete
-          (advanceWith (@Acorn.Host.World.step) live action)) =
-        if bigClassMet (advanceWith (@Acorn.Host.World.step) live action) then 1 else 0
-      unfold advanceWith
-      cases hstep : live.world.step (Host.Action.fromIndex action.val) with
-      | error e => rfl
-      | ok pair =>
-        obtain ⟨next, events⟩ := pair
-        have hcomp := Host.World.step_completion live.world next _ events hstep
-        change (if events.done = true then (1 : ℚ) else 0) =
-          if next.goalSatisfied = true then (1 : ℚ) else 0
-        rw [hcomp]
+    | some live => bigClass_pays_step live action
   quiet := fun _ => rfl
 
 private def nowhere : Host.Position :=
-  ⟨⟨-4, by decide⟩, ⟨-4, by decide⟩⟩
+  ⟨⟨-4, by decide +kernel⟩, ⟨-4, by decide +kernel⟩⟩
 
 private theorem nowhere_unsatisfied (world : Host.World bigClassConfig)
     (installed : world.goal = some (.find nowhere)) :
@@ -376,21 +377,10 @@ private theorem ref_path_physical (target : BigClassTarget)
           l₂.world.goal = some (.find nowhere) ∧
           (1 ≤ t → l₁.world.goalSatisfied = false → l₁.carried = l₂.carried)
       | _, _ => False
-  | 0 => by
-    exact ⟨rfl, rfl, rfl, fun h => absurd h (by decide)⟩
+  | 0 => ⟨rfl, rfl, rfl, fun h => absurd h (Nat.not_succ_le_zero 0)⟩
   | t + 1 => by
     have ih := ref_path_physical target actions t
-    change match (Kernel.path refWorld (bigClassStart target) actions t).bind
-              (advanceWith (@Acorn.Host.World.step) · (actions t)),
-            (Kernel.path refWorld refOrigin actions t).bind
-              (advanceWith (@Acorn.Host.World.step) · (actions t)) with
-      | none, none => True
-      | some l₁, some l₂ =>
-        physical l₁.world = physical l₂.world ∧
-          l₁.world.goal = some (.find target.val) ∧
-          l₂.world.goal = some (.find nowhere) ∧
-          (1 ≤ t + 1 → l₁.world.goalSatisfied = false → l₁.carried = l₂.carried)
-      | _, _ => False
+    dsimp only [Kernel.path]
     cases h1 : Kernel.path refWorld (bigClassStart target) actions t with
     | none =>
       cases h2 : Kernel.path refWorld refOrigin actions t with
@@ -402,7 +392,7 @@ private theorem ref_path_physical (target : BigClassTarget)
       | some l₂ =>
         rw [h1, h2] at ih
         obtain ⟨hphys, hg₁, hg₂, _⟩ := ih
-        simp only [Option.bind_some, advanceWith]
+        dsimp only [refWorld, gridWorldWith, Option.bind_some, advanceWith]
         let act := Host.Action.fromIndex (actions t).val
         have hsp1 := step_physical l₁.world act
         have hsp2 := step_physical l₂.world act
@@ -575,7 +565,7 @@ private theorem bigClass_covered :
       ⟨Host.World.empty bigClassConfig, {}⟩ bigClassCap actions imgs heach
   have hcard : imgs.card = solved.card :=
     Finset.card_image_of_injective solved Subtype.val_injective
-  omega
+  exact hcard ▸ hcov
 
 private theorem bigClass_feasible :
     ∀ target : BigClassTarget,
@@ -602,21 +592,21 @@ theorem worldStep_meets_bigClass10 :
     (49 + 7 * bigClassCap) bigClassPay (fun _ => bigClassMet) bigClassCounted bigClassWaitAgent
     bigClass_paysAtGoals bigClass_conceals bigClass_covered bigClass_feasible
     bigClassCounted_nodup ?_
-  refine ⟨by decide, ?_, ?_⟩
+  refine ⟨by decide +kernel, ?_, ?_⟩
   · change 0 < bigClassCounted.length
     rw [bigClassCounted_length]
-    decide
+    decide +kernel
   · change 10 * (49 + 7 * bigClassCap) ≤ bigClassCounted.length
     rw [bigClassCounted_length]
-    decide
+    decide +kernel
 
 def targetA : BigClassTarget :=
-  ⟨⟨⟨519, by decide⟩, ⟨512, by decide⟩⟩,
-    by unfold InBigClassAnnulus bigClassMinDist bigClassCap; decide⟩
+  ⟨⟨⟨519, by decide +kernel⟩, ⟨512, by decide +kernel⟩⟩,
+    by unfold InBigClassAnnulus bigClassMinDist bigClassCap; decide +kernel⟩
 
 def targetB : BigClassTarget :=
-  ⟨⟨⟨520, by decide⟩, ⟨512, by decide⟩⟩,
-    by unfold InBigClassAnnulus bigClassMinDist bigClassCap; decide⟩
+  ⟨⟨⟨520, by decide +kernel⟩, ⟨512, by decide +kernel⟩⟩,
+    by unfold InBigClassAnnulus bigClassMinDist bigClassCap; decide +kernel⟩
 
 def constNoOpWorldStep : WorldStepFn :=
   fun world _ => .ok (world, {})
@@ -673,7 +663,8 @@ theorem bigClass10View_refutes_const :
       ((bigClass10View @constNoOpWorldStep).member targetA)
       (bigClassStart targetA, ⟨0, Nat.succ_pos bigClassCap⟩) acts).2.val) && b) hmet).symm.trans
       hg'
-  simp at hba
+  rw [Bool.and_false] at hba
+  exact Bool.noConfusion hba
 
 theorem bigClass10View_no_const_impl :
     ¬ ∃ v : LeanIntent.ImplementationVia bigClass10Deliverable bigClass10View,
@@ -682,7 +673,8 @@ theorem bigClass10View_no_const_impl :
 
 theorem bigClass10View_nonConstant :
     bigClass10View @constNoOpWorldStep ≠ bigClass10View (@Acorn.Host.World.step) :=
-  fun h => bigClass10View_refutes_const (h ▸ worldStep_meets_bigClass10)
+  fun h => bigClass10View_refutes_const
+    ((congrArg bigClass10Deliverable.record.Meets h).mpr worldStep_meets_bigClass10)
 
 def wrongDoneWorldStep : WorldStepFn :=
   fun world action =>
@@ -715,6 +707,13 @@ private theorem wrongDone_wait_unsatisfied (target : BigClassTarget)
     rw [hpos] at hin
     exact False.elim (target.not_inGoalBox_center hin)
 
+private theorem bigClass10View_observe_achieved (worldStep : WorldStepFn)
+    (target : BigClassTarget) (next : Host.World bigClassConfig) (res : Host.StepResult)
+    (step : Fin (bigClassCap + 1)) :
+    (((bigClass10View worldStep).member target).observe
+      (some ⟨next, res.raw⟩, step)).frame.achieved = res.done :=
+  rfl
+
 private theorem wrongDone_step1 (target : BigClassTarget) :
     ∃ next res,
       ((Host.World.empty bigClassConfig).setGoal (.find target.val)).step .wait =
@@ -726,7 +725,7 @@ private theorem wrongDone_step1 (target : BigClassTarget) :
             if target.val.x.val == targetA.val.x.val && target.val.y.val == targetA.val.y.val then
               true
             else
-              res.done }).raw⟩, ⟨1, by decide⟩) := by
+              res.done }).raw⟩, ⟨1, by decide +kernel⟩) := by
   let w0 := (Host.World.empty bigClassConfig).setGoal (.find target.val)
   have hok := admissible_step_isOk bigClassConfig_admissible w0 .wait
   cases hstep : w0.step .wait with
@@ -738,7 +737,7 @@ private theorem wrongDone_step1 (target : BigClassTarget) :
       (gridWorldWith @wrongDoneWorldStep bigClassConfig .complete)
       (bigClassStart target) bigClassCap).step
       (bigClassStart target, ⟨0, Nat.succ_pos bigClassCap⟩) (code .wait) = _
-    have hlt : (0 : Nat) < bigClassCap := by decide
+    have hlt : (0 : Nat) < bigClassCap := by decide +kernel
     simp only [Kernel.visits, dite_eq_left hlt, gridWorldWith, bigClassStart, Option.bind_some,
       advanceWith, wrongDoneWorldStep]
     have hact : Host.Action.fromIndex (code .wait).val = .wait := rfl
@@ -760,11 +759,11 @@ theorem bigClass10View_refutes_wrongDone :
     intro u hu
     rcases Nat.eq_zero_or_pos u with rfl | hpos
     · rfl
-    · have hu1 : u = 1 := by omega
+    · have hu1 : u = 1 := Nat.le_antisymm hu hpos
       subst hu1
       rw [hstA]
       change (decide (1 ≤ 1) && nextA.goalSatisfied) = false
-      simp [hunsatA]
+      rw [hunsatA, Bool.and_false]
   have hUnmetB : ∀ u, u ≤ 1 →
       ((bigClass10View @wrongDoneWorldStep).member targetB).goal
         ((bigClass10View @wrongDoneWorldStep).stateAt
@@ -772,11 +771,11 @@ theorem bigClass10View_refutes_wrongDone :
     intro u hu
     rcases Nat.eq_zero_or_pos u with rfl | hpos
     · rfl
-    · have hu1 : u = 1 := by omega
+    · have hu1 : u = 1 := Nat.le_antisymm hu hpos
       subst hu1
       rw [hstB]
       change (decide (1 ≤ 1) && nextB.goalSatisfied) = false
-      simp [hunsatB]
+      rw [hunsatB, Bool.and_false]
   have hGivenEq :
       given ((bigClass10View @wrongDoneWorldStep).member targetA)
           (WorldInterface.always (code .wait)) 1 =
@@ -797,6 +796,11 @@ theorem bigClass10View_refutes_wrongDone :
       ((bigClass10View @wrongDoneWorldStep).stateAt
         (WorldInterface.always (code .wait)) targetA 1)).frame.achieved = true
     rw [hstA]
+    refine (bigClass10View_observe_achieved @wrongDoneWorldStep targetA nextA _ _).trans ?_
+    have heqA : (targetA.val.x.val == targetA.val.x.val &&
+        targetA.val.y.val == targetA.val.y.val) = true := by decide +kernel
+    dsimp only
+    rw [heqA]
     rfl
   have hAchB :
       (given ((bigClass10View @wrongDoneWorldStep).member targetB)
@@ -805,12 +809,12 @@ theorem bigClass10View_refutes_wrongDone :
       ((bigClass10View @wrongDoneWorldStep).stateAt
         (WorldInterface.always (code .wait)) targetB 1)).frame.achieved = false
     rw [hstB]
+    refine (bigClass10View_observe_achieved @wrongDoneWorldStep targetB nextB _ _).trans ?_
     have hdoneB : resB.done = false :=
       (Host.World.step_completion _ nextB .wait resB hstepB).trans hunsatB
-    change (if targetB.val.x.val == targetA.val.x.val && targetB.val.y.val == targetA.val.y.val then
-      true else resB.done) = false
     have hneq : (targetB.val.x.val == targetA.val.x.val &&
-        targetB.val.y.val == targetA.val.y.val) = false := by decide
+        targetB.val.y.val == targetA.val.y.val) = false := by decide +kernel
+    dsimp only
     rw [hneq]
     exact hdoneB
   exact Bool.noConfusion ((hAchA.symm.trans hAchEq).trans hAchB)
@@ -822,6 +826,7 @@ theorem bigClass10View_no_wrongDone_impl :
 
 theorem bigClass10View_nonConstant_wrongDone :
     bigClass10View @wrongDoneWorldStep ≠ bigClass10View (@Acorn.Host.World.step) :=
-  fun h => bigClass10View_refutes_wrongDone (h ▸ worldStep_meets_bigClass10)
+  fun h => bigClass10View_refutes_wrongDone
+    ((congrArg bigClass10Deliverable.record.Meets h).mpr worldStep_meets_bigClass10)
 
 end AcornVerif.Intent.BigClassImplementation

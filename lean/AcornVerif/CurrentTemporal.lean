@@ -17,7 +17,7 @@ theorem terminal_coordinate_exact (reward stopping previous : Potential) :
     ((Acorn.Features.terminalCumulant reward.value stopping.value previous).add
       previous.value).bits =
       (reward.value.add stopping.value).bits := by
-  cases reward <;> cases stopping <;> cases previous <;> decide
+  cases reward <;> cases stopping <;> cases previous <;> decide +kernel
 
 theorem continuing_target (reward : Binary32) (gain : RewardRate) (next previous : Potential) :
     Features.shapedCumulant (criterion.center reward 1 gain) criterion.rule.gamma next previous =
@@ -106,12 +106,9 @@ theorem stored_clocks (state : TemporalControl interface profile config criterio
   split
   · trivial
   · rename_i committed _
-    refine ⟨committed.run.remaining.isLt, fun held _ => ?_⟩
-    have := held.2.age.isLt
-    omega
+    exact ⟨committed.run.remaining.isLt, fun held _ => Nat.le_of_lt_succ held.2.age.isLt⟩
   · rename_i slot activation _
-    have := activation.age.isLt
-    omega
+    exact Nat.le_of_lt_succ activation.age.isLt
 
 theorem stored_mode (state : TemporalControl interface profile config criterion dimension) :
     match state.runtime.references.phase with
@@ -252,13 +249,16 @@ theorem service_prefix_exact (run finalRun : ExploratoryRun actions) (count : Na
   | zero =>
     simp only [serveSteps, Option.some.injEq] at served
     subst finalRun
-    exact ⟨rfl, by omega⟩
+    exact ⟨rfl, Nat.add_zero _⟩
   | succ count ih =>
     cases step : run.serve with
-    | none => simp [serveSteps, step] at served
+    | none => simp only [serveSteps, step, bind, Option.bind, reduceCtorEq] at served
     | some result =>
       have one := run.serve_exact result.2 result.1 step
-      have rest := ih result.2 (by simpa [serveSteps, step] using served)
+      have hRest : serveSteps result.2 count = some finalRun := by
+        rw [serveSteps, step] at served
+        exact served
+      have rest := ih result.2 hRest
       exact ⟨rest.1.trans one.2.1, by omega⟩
 
 section AttainedStopping
@@ -324,7 +324,7 @@ private theorem b32_101_num : numerical32 (⟨0x42ca0000⟩ : Binary32) = 101 :=
   rfl
 
 private theorem g99_le_101_key :
-    Discount.g99.predictionRange.upper.key ≤ (⟨0x42ca0000⟩ : Binary32).key := by decide
+    Discount.g99.predictionRange.upper.key ≤ (⟨0x42ca0000⟩ : Binary32).key := by decide +kernel
 
 private theorem q_div2_lt_self {p : ℚ} (hp : 0 < p) : p / 2 < p :=
   (div_lt_iff₀ zero_lt_two).mpr (by rw [mul_two]; exact lt_add_of_pos_left p hp)
@@ -357,7 +357,9 @@ theorem model_sign_error (sign : Sign) (x p y q r : ℚ)
     (bound : |signCoefficient sign * x * p - signCoefficient sign * y * q| ≤ r) :
     |x * p - y * q| ≤ r := by
   cases sign with
-  | positive => simpa only [signCoefficient, one_mul] using bound
+  | positive =>
+    rw [signCoefficient, one_mul, one_mul] at bound
+    exact bound
   | negative =>
     have flip : signCoefficient .negative * x * p - signCoefficient .negative * y * q =
         -(x * p - y * q) := by
@@ -505,7 +507,8 @@ theorem model_normalize_lower (spec : Format) (mantissa exponent : Int) (zeroSig
     have hn : mantissa = 0 := (Int.compare_eq_eq).mp zero
     subst hn
     change unpackedValue (.finite sign lm le lp) ≤ 0
-    simpa only [Int.cast_zero, zero_mul] using below
+    rw [Int.cast_zero, zero_mul] at below
+    exact below
   · rename_i positive
     have hn : 0 < mantissa := (Int.compare_eq_gt).mp positive
     have magnitude : (mantissa.toNat : ℚ) = (mantissa : ℚ) := by
@@ -803,9 +806,8 @@ theorem follow_age (skill : Skill actions config criterion dimension discounts)
   cases skill with
   | mk interest policy model stored =>
     obtain rfl : stored = some following := linked
-    simp only [Skill.followTemporal_def, continuing]
-    simp [ModelAge.advance]
-    omega
+    simp only [Skill.followTemporal_def, continuing, ModelAge.advance, Option.map_some,
+      Nat.min_eq_left (Nat.succ_le_of_lt room)]
 
 theorem follow_cap (skill : Skill actions config criterion dimension discounts)
     (following : Following)
@@ -834,7 +836,8 @@ theorem follow_idle_model (skill : Skill actions config criterion dimension disc
   cases skill with
   | mk interest policy model stored =>
     obtain rfl : stored = some following := linked
-    simp [Skill.followTemporal_def, continuing, idle, inconsistent]
+    simp only [Skill.followTemporal_def, continuing, idle, inconsistent, Bool.false_and,
+      Bool.false_eq_true, ↓reduceIte]
 
 theorem follow_live_model (skill : Skill actions config criterion dimension discounts)
     (value : ValueFunction criterion dimension) (features : SwiftTd.ActiveSet dimension)
@@ -853,7 +856,8 @@ theorem follow_live_model (skill : Skill actions config criterion dimension disc
   cases skill with
   | mk interest policy model stored =>
     obtain rfl : stored = some following := linked
-    simp [Skill.followTemporal_def, continuing, live, modelOperations, Model.stepCosted_val]
+    simp only [Skill.followTemporal_def, continuing, live, Bool.not_true, Bool.and_false,
+      Bool.false_eq_true, ↓reduceIte, modelOperations, Model.stepCosted_val]
 
 theorem follow_live (skill : Skill actions config criterion dimension discounts)
     (models : OptionModelOps criterion dimension)
@@ -954,7 +958,7 @@ theorem follow_live_ratio (skill : Skill actions config criterion dimension disc
     revert kept live
     cases (skill.followTemporal models value features potential goal estimate rate action
       behaviour reward gain).following with
-    | none => simp
+    | none => intro kept _; exact Bool.noConfusion kept
     | some stored =>
       intro kept live
       simp only [Option.any_some] at kept
@@ -976,7 +980,8 @@ theorem start_live_ratio (skill : Skill actions config criterion dimension disco
   have consistent : (skill.policy.snapshot (count := actions) features
       (rate.resolve fun _ => skill.policy.exploreRate (count := actions))).consistent
         behaviour = true := by
-    simpa [Skill.startFollowing_def] using kept
+    rw [Skill.startFollowing_def] at kept
+    exact kept
   exact PolicySnapshot.consistent_mass _ _ other consistent
 
 theorem served_inconsistent (snapshot : PolicySnapshot actions)
@@ -985,16 +990,18 @@ theorem served_inconsistent (snapshot : PolicySnapshot actions)
     snapshot.consistent (servedProbabilities action) = false := by
   by_contra consistent
   have equal := PolicySnapshot.consistent_mass snapshot _ other
-    (by simpa using consistent)
+    (Bool.eq_true_of_not_eq_false consistent)
   simp only [served_probability, different, ↓reduceIte] at equal
   exact positive equal
 
 theorem persistent_branch {count : Word.Count} (snapshot : PolicySnapshot count)
     (rng : Rng.Xoshiro256) :
     (snapshot.drawPersistent rng).1.explored = (snapshot.draw rng).1.explored := by
-  cases branch : rng.nextF64.1.less (Conversion.widen snapshot.epsilon.value) <;>
-    simp [PolicySnapshot.drawPersistent_def, beginExploration, PolicySnapshot.draw_def,
-      PolicyDecision.stored_explored, branch]
+  cases branch : rng.nextF64.1.less (Conversion.widen snapshot.epsilon.value)
+  · simp only [PolicySnapshot.drawPersistent_def, beginExploration, PolicySnapshot.draw_def,
+      PolicyDecision.stored_explored, branch, Bool.not_false, ↓reduceIte]
+  · simp only [PolicySnapshot.drawPersistent_def, beginExploration, PolicySnapshot.draw_def,
+      PolicyDecision.stored_explored, branch, Bool.not_true, Bool.false_eq_true, ↓reduceIte]
 
 theorem persistent_draw {count : Word.Count} (snapshot : PolicySnapshot count)
     (rng : Rng.Xoshiro256) :
@@ -1008,8 +1015,11 @@ theorem persistent_draw {count : Word.Count} (snapshot : PolicySnapshot count)
         (snapshot.drawPersistent rng).1.run = none ∧
         (snapshot.drawPersistent rng).1.action = (snapshot.greedy rng.nextF64.2).1) ∧
       (snapshot.drawPersistent rng).1.probabilities = snapshot.probabilities := by
-  cases branch : rng.nextF64.1.less (Conversion.widen snapshot.epsilon.value) <;>
-    simp [PolicySnapshot.drawPersistent_def, beginExploration, branch]
+  cases branch : rng.nextF64.1.less (Conversion.widen snapshot.epsilon.value)
+  · simp only [PolicySnapshot.drawPersistent_def, beginExploration, branch, Bool.not_false,
+      ↓reduceIte, Bool.false_eq_true, false_implies, true_implies, and_self]
+  · simp only [PolicySnapshot.drawPersistent_def, beginExploration, branch, Bool.not_true,
+      Bool.false_eq_true, ↓reduceIte, Bool.true_eq_false, false_implies, true_implies, and_self]
 
 theorem persistent_consistent {count : Word.Count} (snapshot : PolicySnapshot count)
     (rng : Rng.Xoshiro256) :
@@ -1031,7 +1041,8 @@ theorem afterPrimitive_committed (run : Option (ExploratoryRun actions)) :
   | none => rfl
   | some run =>
     by_cases left : 0 < run.remaining.val <;>
-      simp [committedRun, leftToServe, Occupancy.afterPrimitive, CommittedRun.bare, left]
+      simp only [committedRun, leftToServe, Occupancy.afterPrimitive, CommittedRun.bare,
+        Option.bind_some, left, ↓reduceIte]
 
 theorem afterOption_committed (slot : Fin Acorn.FeatureConstants.skillCount)
     (activation : OptionActivation mode) (run : Option (ExploratoryRun actions)) :
@@ -1040,7 +1051,8 @@ theorem afterOption_committed (slot : Fin Acorn.FeatureConstants.skillCount)
   | none => rfl
   | some run =>
     by_cases left : 0 < run.remaining.val <;>
-      simp [committedRun, leftToServe, Occupancy.afterOption, left]
+      simp only [committedRun, leftToServe, Occupancy.afterOption, Option.bind_some, left,
+        ↓reduceIte, ↓reduceDIte]
 
 def Drawn (next : TemporalControl interface profile config criterion dimension)
     (decision : TemporalDecision interface.actions) (snapshot : PolicySnapshot interface.actions)
@@ -1092,12 +1104,12 @@ theorem serve_explored (state next : TemporalControl interface profile config cr
     (served : state.serve features = some (next, decision)) : decision.explored = true := by
   unfold TemporalControl.serve at served
   cases phase : state.runtime.references.phase with
-  | idle => simp [phase] at served
-  | option slot activation => simp [phase] at served
+  | idle => simp only [phase, reduceCtorEq] at served
+  | option slot activation => simp only [phase, reduceCtorEq] at served
   | exploring committed =>
     simp only [phase] at served
     cases run : committed.run.serve with
-    | none => simp [run] at served
+    | none => simp only [run, bind, Option.bind, reduceCtorEq] at served
     | some pair =>
       simp only [run, bind, Option.bind, pure, Option.some.injEq] at served
       cases served
@@ -1257,7 +1269,7 @@ theorem serve_source (state next : TemporalControl interface profile config crit
   split at served
   · rename_i committed phase
     cases hs : committed.run.serve with
-    | none => simp [hs, bind, Option.bind] at served
+    | none => simp only [hs, bind, Option.bind, reduceCtorEq] at served
     | some pair =>
       simp only [hs, bind, Option.bind, pure, Option.some.injEq, Prod.mk.injEq] at served
       obtain ⟨_, rfl⟩ := served
@@ -1289,7 +1301,7 @@ theorem dispatchMeta_acting
     simp only [selected] at executed
     cases potential : (credited.runtime.lifecycle.consumers.skills.get slot).interest.potential
         features declared with
-    | none => simp [potential] at executed
+    | none => simp only [potential, bind, Option.bind, reduceCtorEq] at executed
     | some value =>
       simp only [potential, bind, Option.bind, pure, Option.some.injEq] at executed
       generalize step : TemporalControl.stepOption _ _ _ _ _ _ _ _ _ _ = result at executed
@@ -1396,7 +1408,7 @@ theorem select_persistent
         cases potential : skill.interest.potential features declared with
         | none =>
           simp only [skill, free] at potential
-          simp [potential] at executed
+          simp only [potential, bind, Option.bind, reduceCtorEq] at executed
         | some value =>
           simp only [skill, free] at potential
           simp only [potential, bind, Option.bind] at executed
@@ -1461,6 +1473,19 @@ private theorem skipMeta_lifecycle_active
   unfold TemporalControl.skipMeta
   split <;> exact ⟨rfl, rfl⟩
 
+private theorem serve_state_fields (b1 b2 : Bool)
+    (s : TemporalControl interface profile config criterion dimension) :
+    let s1 := if b1 then s else s.skipMeta
+    let s2 := if b2 then s1.withoutPlanning else s1
+    s2.runtime.lifecycle = s.runtime.lifecycle ∧ s2.activeSlot = s.activeSlot := by
+  cases b2
+  · cases b1
+    · exact skipMeta_lifecycle_active s
+    · exact ⟨rfl, rfl⟩
+  · cases b1
+    · exact skipMeta_lifecycle_active s
+    · exact ⟨rfl, rfl⟩
+
 theorem serve_interrupts (state next : TemporalControl interface profile config criterion dimension)
     (features : SwiftTd.ActiveSet dimension) (decision : TemporalDecision interface.actions)
     (committed : CommittedRun interface.actions (profile.mode != .frozen))
@@ -1476,14 +1501,14 @@ theorem serve_interrupts (state next : TemporalControl interface profile config 
   | some pair =>
     simp only [hs, bind, Option.bind, pure, Option.some.injEq] at served
     cases served
-    refine ⟨?_, rfl, ?_, fun held => ?_⟩
-    · split <;> split <;> first | rfl | exact (skipMeta_lifecycle_active _).1
-    · split <;> split <;> first | rfl | exact (skipMeta_lifecycle_active _).2
-    · have span : (state.interrupt committed.origin).1.gap = state.gap :=
-        congrArg (fun references => (⟨references.gapSteps, references.gapReward⟩ : CreditGap))
-          (state.interrupt_frame committed.origin).2.1
-      simp only [held, ↓reduceIte]
-      split <;> exact span
+    have hPair := serve_state_fields committed.origin.isSome profile.usesHierarchy
+      ((state.interrupt committed.origin).1.withPhase (.exploring (.bare pair.2)))
+    refine ⟨hPair.1, rfl, hPair.2, fun held => ?_⟩
+    have span : (state.interrupt committed.origin).1.gap = state.gap :=
+      congrArg (fun references => (⟨references.gapSteps, references.gapReward⟩ : CreditGap))
+        (state.interrupt_frame committed.origin).2.1
+    simp only [held, ↓reduceIte]
+    cases profile.usesHierarchy <;> exact span
 
 theorem serve_run (state next : TemporalControl interface profile config criterion dimension)
     (features : SwiftTd.ActiveSet dimension) (decision : TemporalDecision interface.actions)
@@ -1498,7 +1523,8 @@ theorem serve_run (state next : TemporalControl interface profile config criteri
   exact ⟨rest, service, stored⟩
 
 theorem meta_span_fits :
-    (Acorn.FeatureConstants.optionMaxDuration - 1) + (explorationCap - 1) < 255 := by decide
+    (Acorn.FeatureConstants.optionMaxDuration - 1) + (explorationCap - 1) < 255 := by
+  decide +kernel
 
 theorem follow_unoccupied (state : TemporalControl interface profile config criterion dimension)
     (models : OptionModelOps criterion dimension) (features : SwiftTd.ActiveSet dimension)
@@ -1551,8 +1577,9 @@ theorem handoff_model (skill : Skill actions config criterion dimension discount
     cast_continuation activation.following_activation next continuing
   rw [follow_live_model skill value features potential goal estimate rate action behaviour reward
     gain activation.following held next' continuing' (decide_eq_true aged)]
-  simp [Skill.stepTemporal_eq, Skill.optionStep_def, learning, aged, modelOperations, frame,
-    OptionActivation.following, Model.stepCosted_val]
+  simp only [Skill.stepTemporal_eq, Skill.optionStep_def, learning, aged, decide_true,
+    Bool.and_true, ↓reduceIte, modelOperations, frame, OptionActivation.following,
+    Model.stepCosted_val]
 
 theorem handoff_policy (skill : Skill actions config criterion dimension discounts)
     (models : OptionModelOps criterion dimension)

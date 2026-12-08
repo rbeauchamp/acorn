@@ -32,6 +32,19 @@ private theorem traceWord_zero10 (g : Binary32)
       Acorn.CompactTrunk.zeroWeight (Conversion.widen g) = Acorn.CompactTrunk.zeroWeight := by
   rcases hg with rfl | rfl <;> decide
 
+private theorem one64_fin10 : Acorn.CompactTrunk.one64.Finite := by decide +kernel
+private theorem one64_val10 : numerical64 Acorn.CompactTrunk.one64 = 1 := by
+  change (1 : ℚ) * ((2 ^ 52 : Nat) : ℚ) * (2 : ℚ) ^ (-52 : Int) = 1
+  rw [one_mul, Nat.cast_pow, Nat.cast_ofNat, ← zpow_natCast, ← zpow_add₀ two_ne_zero]
+  exact zpow_zero 2
+private theorem zero64_fin10 : Acorn.CompactTrunk.zero64.Finite := by decide +kernel
+private theorem zero64_val10 : numerical64 Acorn.CompactTrunk.zero64 = 0 := by decide +kernel
+private theorem eps_le_one10 : (1 / 137438953472 : ℚ) ≤ 1 := by decide +kernel
+private theorem updateTraceWord_zero_b64 (g : Binary64) (hg : g.Finite) (hg0 : numerical64 g = 0) :
+    Acorn.CompactTrunk.updateTraceWord (Conversion.widen tenDoorCfg.trunkCfg.traceDecay.value)
+      Acorn.CompactTrunk.zeroWeight g = Acorn.CompactTrunk.zeroWeight := by
+  rcases b64_eq_zero_or_negZero g hg hg0 with rfl | rfl <;> decide +kernel
+
 private theorem tanhDeriv_finite10 (h : Binary32) (hF : h.Finite) (hB : |numerical32 h| ≤ 1) :
     (Acorn.CompactTrunk.Activation.tanh.derivativeOfOutput h).Finite := by
   unfold Acorn.CompactTrunk.Activation.derivativeOfOutput
@@ -41,31 +54,22 @@ private theorem tanhDeriv_finite10 (h : Binary32) (hF : h.Finite) (hB : |numeric
     rw [abs_mul]; simpa only [mul_one] using mul_le_mul hB hB (abs_nonneg _) zero_le_one
   have hSq := binary64_mul_finite_error _ _ hWF hWF
     (by rw [hWN]; exact hMul1.trans (q_nat_le10 1 1000000 rfl))
-  have hEpsLe1 : (1 / 137438953472 : ℚ) ≤ 1 :=
-    div_le_one_of_le₀ (q_nat_le10 1 137438953472 rfl) (Nat.cast_nonneg _)
   have hSqB : |numerical64 ((Conversion.widen h).mul (Conversion.widen h))| ≤ 2 := by
     have h2 := hSq.2; rw [hWN] at h2
     exact (q_abs_le_of_sub_le10 h2 hMul1).trans
-      ((add_le_add le_rfl hEpsLe1).trans (by rw [one_add_one_eq_two]))
-  have hOneF : Acorn.CompactTrunk.one64.Finite := by decide
-  have hOneV : numerical64 Acorn.CompactTrunk.one64 = 1 := by
-    have hEq : Acorn.CompactTrunk.one64 = PortableTrig.one64 := by decide
-    rw [hEq]
-    change (1 : ℚ) * ((2 ^ 52 : Nat) : ℚ) * (2 : ℚ) ^ (-52 : Int) = 1
-    rw [Nat.cast_pow, Nat.cast_ofNat, ← zpow_natCast, mul_assoc, ← zpow_add₀ two_ne_zero]
-    exact mul_one 1
+      ((add_le_add le_rfl eps_le_one10).trans (by rw [one_add_one_eq_two]))
   have hSubAbs :
       |(1 : ℚ) - numerical64 ((Conversion.widen h).mul (Conversion.widen h))| ≤ 3 := by
     have hT := abs_sub (1 : ℚ) (numerical64 ((Conversion.widen h).mul (Conversion.widen h)))
     rw [abs_one] at hT
     exact hT.trans ((add_le_add le_rfl hSqB).trans (q_nat_add_le10 1 2 3 rfl))
-  have hSub := binary64_sub_finite_error _ _ hOneF hSq.1
-    (by rw [hOneV]; exact hSubAbs.trans (q_nat_le10 3 1000000 rfl))
+  have hSub := binary64_sub_finite_error _ _ one64_fin10 hSq.1
+    (by rw [one64_val10]; exact hSubAbs.trans (q_nat_le10 3 1000000 rfl))
   have hSubB : |numerical64 (Acorn.CompactTrunk.one64.sub
       ((Conversion.widen h).mul (Conversion.widen h)))| ≤ 4 := by
-    have hSub2 := hSub.2; rw [hOneV] at hSub2
+    have hSub2 := hSub.2; rw [one64_val10] at hSub2
     exact (q_abs_le_of_sub_le10 hSub2 hSubAbs).trans
-      ((add_le_add le_rfl hEpsLe1).trans (q_nat_add_le10 3 1 4 rfl))
+      ((add_le_add le_rfl eps_le_one10).trans (q_nat_add_le10 3 1 4 rfl))
   exact narrow_finite_of_abs_le _ hSub.1 (hSubB.trans (q_nat_le10 4 1000000 rfl))
 
 private theorem trunk10_step1_zeroBias (state : State tenDoorCfg) (prev : PrevStep tenDoorCfg)
@@ -80,58 +84,59 @@ private theorem trunk10_step1_zeroBias (state : State tenDoorCfg) (prev : PrevSt
   let dOut : Vector Binary32 tenDoorCfg.trunkShape.outputDim :=
     (prevControlOutputGradCosted tenDoorCfg state.control prev).val
   have hGrad : ∀ k : Fin tenDoorCfg.trunkShape.outputDim,
-      dOut[k] = Binary32.zero ∨ dOut[k] = Binary32.zero.negate := fun k =>
+      dOut[k.val]'k.isLt = Binary32.zero ∨ dOut[k.val]'k.isLt = Binary32.zero.negate := fun k =>
     prevControlOutputGrad_zero_or_negZero tenDoorCfg state.control prev hW hZ ⟨k.val, k.isLt⟩
   have hXFin : ∀ j : Fin tenDoorCfg.trunkShape.inputDim,
-      ((finiteRtuFeatsToBinary32 prev.rtuFeats)[j]).Finite := fun j => by
+      ((finiteRtuFeatsToBinary32 prev.rtuFeats)[j.val]'j.isLt).Finite := fun j => by
     have hj : j.val < tenDoorCfg.rtuFeatureDim := j.isLt
     exact (Vector.getElem_ofFn hj).symm ▸ (prev.rtuFeats.get ⟨j.val, hj⟩).finite
   have hHidFin := (compactTrunk_forwardWithCache_finite tenDoorCfg.trunkCfg state.trunk
     (finiteRtuFeatsToBinary32 prev.rtuFeats) hXFin).2.1
-  have hZ64F : Acorn.CompactTrunk.zero64.Finite := by decide
-  have hZ640 : numerical64 Acorn.CompactTrunk.zero64 = 0 := by
-    have hEq : Acorn.CompactTrunk.zero64 = PortableTrig.zero64 := by decide
-    rw [hEq]; decide
   refine Acorn.CompactTrunk.step_preserves_zeroBias_of tenDoorCfg.trunkCfg state.trunk
     (finiteRtuFeatsToBinary32 prev.rtuFeats) dOut tdError hZero
     (fun k => traceWord_zero10 _ (hGrad k)) (fun i => ?_) (fun eIn eB eOut eOB => ?_)
   · have hFold : ∀ (items : List (Fin tenDoorCfg.trunkShape.outputDim)) (acc : Binary64),
         acc.Finite → numerical64 acc = 0 →
         let out := items.foldl (fun a k => a.add
-          ((Conversion.widen dOut[k]).mul
-            (Conversion.widen state.trunk.wOut[k][i].value))) acc
+          ((Conversion.widen (dOut[k.val]'k.isLt)).mul
+            (Conversion.widen ((state.trunk.wOut[k.val]'k.isLt)[i.val]'i.isLt).value))) acc
         out.Finite ∧ numerical64 out = 0 := by
       intro items; induction items with
       | nil => intro acc hF h0; exact ⟨hF, h0⟩
       | cons k rest ih =>
         intro acc hF h0; rw [List.foldl_cons]
         have hg := hGrad k
-        have hGF : (Conversion.widen dOut[k]).Finite := by
-          rcases hg with h | h <;> rw [h] <;> decide
-        have hG0 : numerical64 (Conversion.widen dOut[k]) = 0 := by
-          rcases hg with h | h <;> rw [h] <;> decide
-        have hM := b64_mul_zero_l _ (Conversion.widen state.trunk.wOut[k][i].value) hGF
-          (Conversion.widen_finite _ state.trunk.wOut[k][i].legal.1) hG0
+        let dk := dOut[k.val]'k.isLt
+        let wki := (state.trunk.wOut[k.val]'k.isLt)[i.val]'i.isLt
+        have hGF : (Conversion.widen dk).Finite := by
+          rcases hg with h | h
+          · exact (congrArg (fun x => (Conversion.widen x).Finite) h).mpr (by decide +kernel)
+          · exact (congrArg (fun x => (Conversion.widen x).Finite) h).mpr (by decide +kernel)
+        have hG0 : numerical64 (Conversion.widen dk) = 0 := by
+          rcases hg with h | h <;>
+            exact (congrArg (fun x => numerical64 (Conversion.widen x)) h).trans (by decide +kernel)
+        have hM := b64_mul_zero_l _ (Conversion.widen wki.value) hGF
+          (Conversion.widen_finite _ wki.legal.1) hG0
         have hA := b64_add_zero_zero10 acc _ hF hM.1 h0 hM.2
         exact ih _ hA.1 hA.2
     have hSum := hFold (List.finRange tenDoorCfg.trunkShape.outputDim)
-      Acorn.CompactTrunk.zero64 hZ64F hZ640
+      Acorn.CompactTrunk.zero64 zero64_fin10 zero64_val10
     have hAct : tenDoorCfg.trunkCfg.activation = .tanh := rfl
     have hDF : (Conversion.widen (tenDoorCfg.trunkCfg.activation.derivativeOfOutput
-        (Acorn.CompactTrunk.forwardWithCache tenDoorCfg.trunkCfg state.trunk
-          (finiteRtuFeatsToBinary32 prev.rtuFeats)).hidden[i])).Finite := by
+        ((Acorn.CompactTrunk.forwardWithCache tenDoorCfg.trunkCfg state.trunk
+          (finiteRtuFeatsToBinary32 prev.rtuFeats)).hidden[i.val]'i.isLt))).Finite := by
       rw [hAct]
       exact Conversion.widen_finite _ (tanhDeriv_finite10 _ (hHidFin i).1 (hHidFin i).2)
     have hMul := b64_mul_zero_l _ _ hSum.1 hDF hSum.2
-    rcases b64_eq_zero_or_negZero _ hMul.1 hMul.2 with h0 | h0 <;> rw [h0] <;> decide
+    exact updateTraceWord_zero_b64 _ hMul.1 hMul.2
   · have hTr := tracesL1_finite_and_nonneg eIn eB eOut eOB
     have hScF := obgdSignedScale64_finite (alpha := tenDoorCfg.trunkCfg.stepSize)
       (kappa := tenDoorCfg.trunkCfg.obgdKappa) (delta := tdError)
       (traceL1 := Acorn.CompactTrunk.tracesL1 eIn eB eOut eOB) hTr.1 hTr.2.1 hTr.2.2
     have hM := b64_mul_zero_r _ (Conversion.widen Acorn.CompactTrunk.zeroWeight.value) hScF
-      (by decide) (by decide)
+      (by decide +kernel) (by decide +kernel)
     unfold Acorn.CompactTrunk.updateWeightWord
-    rcases b64_eq_zero_or_negZero _ hM.1 hM.2 with h0 | h0 <;> rw [h0] <;> decide
+    rcases b64_eq_zero_or_negZero _ hM.1 hM.2 with h0 | h0 <;> rw [h0] <;> decide +kernel
 
 private theorem sarsa_step_epsilon_eq10 {cfg : RealSwiftSarsaConfig} {d : Nat} {maxA : Word.Count}
     (s : RealSwiftSarsaState cfg d maxA) (inp : ControlStepInput d maxA) :
@@ -343,21 +348,17 @@ private theorem v2WireFactory_tenDoor_separated_of (seed : UInt64) (hit : Bool)
     apply runSmdpBackups10_preserves_zero
     have hM0Pl : m0.planner = SmdpPlannerState.initial tenDoorCfg.plannerConfig :=
       hm0 ▸ State.initial_planner tenDoorCfg seed
-    refine ⟨fun a => ?_, fun opt => ?_, ?_, ?_, fun a => ?_, fun a => ?_, ?_⟩
-    · rw [hM0Pl]; exact vec_get_replicate10 _ a
-    · rw [hM0Pl]; exact vec_get_replicate10 _ opt
-    · rw [hM0Pl]; change numerical32 (LinearHead.initial _).bias.value = 0
-      rw [LinearHead.initial_bias]; exact binary32_zero_numerical
-    · rw [hM0Pl]; rfl
-    · rw [hM0Pl]
-      change numerical32 ((Vector.replicate 10 (LinearHead.initial _)).get a).bias.value = 0
-      rw [vec_get_replicate10, LinearHead.initial_bias]; exact binary32_zero_numerical
-    · rw [hM0Pl]; exact vec_get_replicate10 _ a
-    · rw [hM0Pl]
-      exact QuerySet.push_populatedSatisfies _ tenDoorCfg.plannerConfig.queryCapacityPos _ _
+    rw [hM0Pl]
+    refine ⟨fun a => vec_get_replicate10 _ a, fun opt => vec_get_replicate10 _ opt, ?_, rfl,
+      fun a => ?_, fun a => vec_get_replicate10 _ a,
+      QuerySet.push_populatedSatisfies _ tenDoorCfg.plannerConfig.queryCapacityPos _ _
         (QuerySet.initial_populatedSatisfies tenDoorCfg.plannerConfig.model.actionCountPos
           tenDoorCfg.plannerConfig.queryCapacityPos _)
-        ⟨rfl, rfl⟩
+        ⟨rfl, rfl⟩⟩
+    · change numerical32 (LinearHead.initial _).bias.value = 0
+      rw [LinearHead.initial_bias]; exact binary32_zero_numerical
+    · change numerical32 ((Vector.replicate 10 (LinearHead.initial _)).get a).bias.value = 0
+      rw [vec_get_replicate10, LinearHead.initial_bias]; exact binary32_zero_numerical
   have hStep0Prev : step0.2.prevStep =
       some ⟨fwd0.rtuFeatsFinite, probeZeroLatent, step0.1, sel0.1.behaviorProb, tgt0,
         v2OptionTargetProbs tenDoorCfg p0.available step0.1⟩ := by
