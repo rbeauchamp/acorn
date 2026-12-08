@@ -35,12 +35,21 @@ verification command remains required for documentation changes.
 In work on a change a launch needs the owner's authorization for that run;
 [running a program](../CONTRIBUTING.md#running-a-program) says where the
 invocations that may be driven without it are listed.
-Use `./scripts/start.sh` for automatic setup and launch, or
+Use `./scripts/start.sh` for setup and launch, or
 `./scripts/start.sh --prepare-only` to prepare and build without learning.
-It uses Homebrew on macOS and apt-get on Ubuntu/Debian. It installs missing
-prerequisites, which changes the machine's package manager state, so an agent
-runs it only where the person it works for has agreed to that, and it
-provisions the pinned Lean, Mathlib, Regula and lean-intent dependencies;
+It uses an existing Homebrew installation on macOS (failing closed with manual
+installation instructions rather than downloading a remote installer if Homebrew
+is absent) and `apt-get` plus SHA-256-verified pinned elan (`v4.2.4` on
+x86-64) on Ubuntu/Debian. Whenever missing OS packages, macOS command-line
+tools, or Linux elan must be installed, the launcher asks for interactive
+`[y/N]` confirmation—failing closed in non-interactive shells unless
+`--install-deps` is explicitly passed—and because installing prerequisites
+changes the machine's package manager state, an agent runs installation only
+where the person it works for has agreed to that. Before provisioning or
+building, the launcher sets `umask 077`, verifies `scripts/tracked-files.sh`,
+helper scripts, toolchain, and manifest files against Git, rejects any
+shadowing lakefile.toml under `lean/`, and runs `sync-config --admit-manifest`; it
+then provisions the pinned Lean, Mathlib, Regula and lean-intent dependencies;
 repeat launches use the offline bootstrap when those dependencies are already
 available. The bootstrap status that decides this admits the Lean package's
 configuration, tracked sources and `.lake` containment (including
@@ -167,8 +176,11 @@ manual builds need a usable OpenSSL on PATH.
 
 In work on a change a launch needs the owner's authorization, with or without a
 browser. `./scripts/start.sh --no-browser` prints the actual bound loopback URL.
-`--run-dir DIR` selects another run directory and `--port N` selects a port;
-the default port is allocated by the OS. Browser opening is optional and its
+`--run-dir DIR` selects another run directory, `--port N` selects a port (the
+default port is allocated by the OS), and `--install-deps` permits
+non-interactive installation of missing OS packages and pinned elan without
+prompting (otherwise missing prerequisites require interactive `[y/N]` consent
+or fail closed). Browser opening is optional and its
 failure does not stop the agent. Use `./scripts/start.sh --help` for the launcher
 options. `--help` and `--prepare-only` stop before the launch. Raw viewer options are documented in [the viewer specification](viewer-ux.md).
 
@@ -181,7 +193,7 @@ to displace an uncertain owner.
 
 Read `.acorn-launch/pid` and inspect that process and its viewer/core descendants.
 Only after confirming that no process still owns this run, remove the lock's
-temporary files (control, pid and installer.sh) and the
+temporary files (control, pid, and any elan.* scratch directory) and the
 empty `.acorn-launch/` directory; the launcher can then be run again with the
 options it was first given. In work on a change, the conditions for running it
 again are those of the first run, which
@@ -3586,11 +3598,11 @@ learner through the check of its invariant and the agent's two invariants. An in
 image is refused and writes to that file are disabled. Loading the bytes that a save of a
 state writes returns that state, for every state of the resumable construction
 (`AcornVerif.CurrentCheckpoint.load_saved`). The world restarts, and the host begins a
-new session of the predictive-agreement evaluator. Filesystem persistence relies on the narrow C file-sync helper (`lean/os/checkpoint-sync.c`), native IO, and the operating system (`Acorn.Checkpoint.Store.save` in `lean/Acorn/Host/Checkpoint/IO.lean`). `Store.save` admits only supported profiles within `maximumBytes`, reserves an exclusive temporary file `.oak-{pid}-{seq}.tmp` up to 64 retries via mutex-serialized sequence numbers (assuming stable parent directories and temporary names against external mutation, with concurrent writers resolving last-rename-wins and no compare-and-swap guarantee), writes and flushes the buffer, and reports success only after three steps in order: invoking `checkpoint-sync file` on the complete temporary file, renaming it onto the destination (failures before or during rename trigger best-effort removal of the reserved temporary file without replacing the original error and rethrow without inspecting or restoring the destination: failures before rename never touch the destination under the stable-path assumption, whereas a rename error leaves the destination untouched only where the filesystem guarantees that the failed rename did not take effect, because a filesystem can report an error after performing the rename; cleanup ends once rename succeeds, after which the temporary path no longer names this writer's file, so directory-sync failure attempts no temporary removal), and invoking `checkpoint-sync directory` on `destination.parent.getD "."` (since `Acorn.Checkpoint.temporaryPath` extends the destination filename, the rename's entry lies in the destination's parent, or in the inherited working directory when the destination has no separator). Where each sync reaches permanent storage, ordering temporary-file sync before rename keeps an image whose bytes are not yet there from being named by the destination and ordering directory sync before the report keeps the report from preceding the entry, so a power loss at any earlier point leaves no report and leaves the destination naming either the previous image or the new complete one.
+new session of the predictive-agreement evaluator. Filesystem persistence relies on the narrow C file-sync helper (`lean/os/checkpoint-sync.c`), native IO, and the operating system (`Acorn.Checkpoint.Store.save` in `lean/Acorn/Host/Checkpoint/IO.lean`). `Store.save` admits only supported profiles within `maximumBytes`, reserves an exclusive temporary file `.oak-{pid}-{seq}.tmp` up to 64 retries via mutex-serialized sequence numbers (applying owner-only `0600` rights via `Acorn.Checkpoint.checkpointFileRights` before writing bytes, and assuming stable parent directories and temporary names against external mutation, with concurrent writers resolving last-rename-wins and no compare-and-swap guarantee), writes and flushes the buffer, and reports success only after three steps in order: invoking `checkpoint-sync file` (with `stdin := .null` and O_NONBLOCK alongside `O_NOFOLLOW | O_CLOEXEC` in `lean/os/checkpoint-sync.c` so readerless FIFOs fail before fstat) on the complete temporary file, renaming it onto the destination (failures before or during rename trigger best-effort removal of the reserved temporary file without replacing the original error and rethrow without inspecting or restoring the destination: failures before rename never touch the destination under the stable-path assumption, whereas a rename error leaves the destination untouched only where the filesystem guarantees that the failed rename did not take effect, because a filesystem can report an error after performing the rename; cleanup ends once rename succeeds, after which the temporary path no longer names this writer's file, so directory-sync failure attempts no temporary removal), and invoking `checkpoint-sync directory` on `destination.parent.getD "."` (since `Acorn.Checkpoint.temporaryPath` extends the destination filename, the rename's entry lies in the destination's parent, or in the inherited working directory when the destination has no separator). Where each sync reaches permanent storage, ordering temporary-file sync before rename keeps an image whose bytes are not yet there from being named by the destination and ordering directory sync before the report keeps the report from preceding the entry, so a power loss at any earlier point leaves no report and leaves the destination naming either the previous image or the new complete one.
 
 Each sync establishes what the platform's own documentation says of the call `checkpoint-sync` makes, and only that. On Apple platforms, the build requires F\_FULLFSYNC in `<fcntl.h>`. macOS fsync(2) states that fsync moves data from the host to the drive, which may hold it and lose it on power loss, whereas fcntl(2) states that F\_FULLFSYNC does the same as fsync and "then asks the drive to flush all buffered data to the permanent storage device" (naming HFS, MS-DOS (FAT), UDF, and APFS as implementing it and listing no error for it). A successful save establishes only that those flush requests succeeded when F\_FULLFSYNC actually succeeded for both the file and the directory, not proof that the drive persisted the bytes to permanent storage; moreover, because `checkpoint-sync` ignores warning-write failures and requestSync suppresses stderr-forwarding errors, a silent fallback to fsync can succeed without a visible warning, so absence of stderr output does not identify which sync path ran. Moreover, the macOS manuals do not discuss directories apart from files; that a directory sync covers its entries is inferred from fsync(2)'s "all modified data and attributes". On a macOS filesystem lacking F\_FULLFSYNC, `lean/os/checkpoint-sync.c` falls back to fsync on ENOTTY, ENOTSUP, or EINVAL and prints a stderr warning forwarded by requestSync (failing to print the warning does not change that success); in XNU (`bsd/kern/kern_descrip.c`, `xnu-12377.121.6`, lines 3978–3987, error-code check at lines 3982–3983), that same error-code triple promotes F\_BARRIERFSYNC to F\_FULLFSYNC rather than failing unsupported filesystems directly. A success then establishes only what fsync(2) states—that the data reached the drive, which can lose it or write it out of order on power loss—and losing both this save and the replaced image is accepted risk on such a filesystem in exchange for keeping a save that a refusal would discard; every other F\_FULLFSYNC error, EIO included, fails the save. On every other platform, `checkpoint-sync` invokes fsync directly and fails on any error. Linux fsync(2) states that the transfer "includes writing through or flushing a disk cache if present", that the directory entry requires an explicit fsync of the directory, and that older kernels and lesser-used filesystems do not know how to flush disk caches. POSIX leaves the nature of the fsync transfer implementation-defined, so elsewhere a successful fsync establishes only what that operating system documents, and a filesystem whose fsync does not flush the disk cache stops at the drive as below.
 
-Where a sync stops at the drive (the macOS fsync fallback, or a Linux or other filesystem that does not flush the disk cache) or a drive ignores or misreports a flush (fcntl(2) notes certain FireWire drives, which no software here can detect), the sync order does not order what reaches permanent storage: macOS fsync(2) states that the drive "may also re-order the data so that later writes may be present, while earlier writes are not", so a power loss before or after a successful report can leave the destination naming an incomplete image with the replaced image gone (losing both the previous save and this one), and not every incomplete image need raise a load error because frame checksums detect accidental mutation only and body completeness rests on image admission (`lean/Acorn/Host/Checkpoint/Frame.lean`). A failed directory sync fails the save after rename has already pointed the destination at the new complete image with durability unconfirmed. No report covers these accepted risks: non-flushing filesystems and drives that ignore or misreport a flush; entries of parent directories above the destination's parent directory, which are not synced so power loss soon after creating them can lose them and the checkpoint with them; and crash-atomic rename, which is assumed of the filesystem. On the read side, readChunks in `Acorn.Checkpoint.readBounded` reads `min (remaining + 1) 65536` bytes per call up to `maximumBytes + 1` (continuing short reads to EOF and failing oversized inputs without trusting a file-supplied length), `Acorn.Checkpoint.loadFile` invokes `Acorn.Checkpoint.resume`, and `Acorn.Checkpoint.Store.hooks` maps `.noFileOrDirectory` to `.missing` and every other load error to `.refused` (disabling writes through `Acorn.Host.WritableCheckpoint.admit` while save errors remain visible to the runner's failure counter).
+Where a sync stops at the drive (the macOS fsync fallback, or a Linux or other filesystem that does not flush the disk cache) or a drive ignores or misreports a flush (fcntl(2) notes certain FireWire drives, which no software here can detect), the sync order does not order what reaches permanent storage: macOS fsync(2) states that the drive "may also re-order the data so that later writes may be present, while earlier writes are not", so a power loss before or after a successful report can leave the destination naming an incomplete image with the replaced image gone (losing both the previous save and this one), and not every incomplete image need raise a load error because frame checksums detect accidental mutation only and body completeness rests on image admission (`lean/Acorn/Host/Checkpoint/Frame.lean`). A failed directory sync fails the save after rename has already pointed the destination at the new complete image with durability unconfirmed. No report covers these accepted risks: non-flushing filesystems and drives that ignore or misreport a flush; entries of parent directories above the destination's parent directory, which are not synced so power loss soon after creating them can lose them and the checkpoint with them; and crash-atomic rename, which is assumed of the filesystem. On the read side, `Acorn.Checkpoint.readBounded` checks symlinkMetadata with `Acorn.Checkpoint.admitCheckpointFileType` (refusing symlinks, directories, and special files before opening) and readChunks reads `min (remaining + 1) 65536` bytes per call up to `maximumBytes + 1` (continuing short reads to EOF and failing oversized inputs without trusting a file-supplied length), `Acorn.Checkpoint.loadFile` invokes `Acorn.Checkpoint.resume`, and `Acorn.Checkpoint.Store.hooks` maps `.noFileOrDirectory` to `.missing` and every other load error to `.refused` (disabling writes through `Acorn.Host.WritableCheckpoint.admit` while save errors remain visible to the runner's failure counter).
 
 ## Viewer ownership boundaries
 
@@ -3945,8 +3957,22 @@ closed typed AST in `lean/Acorn/Host/Viewer/Html.lean` and `lean/Acorn/Host/View
 (`Acorn.Host.Viewer.renderViewerPage`, with kernel-proved script-tag exclusion
 `Acorn.Host.Viewer.Html.Document.render_no_script` and
 `Acorn.Host.Viewer.renderViewerPage_no_script`) and emitted with
-`Content-Security-Policy` containing `script-src 'none'`, `X-Content-Type-Options: nosniff`,
-`Referrer-Policy: no-referrer`, and `Cache-Control: no-store`. CSS is served from `/style.css`
+`Content-Security-Policy` containing `script-src 'none'` and `frame-ancestors 'none'`, `X-Content-Type-Options: nosniff`,
+`Referrer-Policy: same-origin`, `Cache-Control: no-store`,
+`Cross-Origin-Resource-Policy: same-origin`, and `X-Frame-Options: DENY` (all
+responses emit those five base security headers via
+`Acorn.Host.Viewer.securityResponseHeaders`, with HTML responses adding
+`Content-Security-Policy` via `Acorn.Host.Viewer.htmlSecurityResponseHeaders`).
+Before dispatching any route, `HttpServer.lean` enforces an exact loopback Host
+allowlist bound to the actual OS-assigned port (`127.0.0.1:<port>`,
+`localhost:<port>`, `[::1]:<port>`), request-target authority matching,
+duplicate-header rejection, GET/HEAD-only method restrictions on read routes
+(`405` with `Allow: GET, HEAD`; `HEAD /stream/stage.bmp` allocates no
+subscriber), and same-origin `Sec-Fetch-Site`/Origin checks on `/control`,
+`/control/form`, `/stage.bmp`, and `/stream/stage.bmp` (proved in
+`lean/Acorn/Host/Viewer/HttpSecurity.lean`), plus explicit write, idle, and
+control-body deadlines so stalled clients cannot pin subscriber or connection
+capacity. CSS is served from `/style.css`
 (`NativeApp.viewerAssets`), single BMP frames from `/stage.bmp` (`StageBmp.render`), and live
 zero-JS streaming images from `/stream/stage.bmp` via HttpViewer.stageStream, which calls
 Broadcast.subscribe (returning HTTP `503` on capacity or sequence exhaustion) and owns one
@@ -3959,7 +3985,12 @@ send boundary paced by waitForPace and `Acorn.Host.Viewer.paceRemainingMs` at
 `BrowserConstant.readPace` (250 ms, proved in `Acorn.Host.Viewer.paceRemainingMs_spacing`),
 and reading snapshots via Subscription.snapshot and writing BMP frames only outside the broadcast
 mutex so a slow browser cannot block publication; liveStageFrames exits on cancellation, disconnect
-(`.closed`), or a dropped wake promise (`some none`), and stream exit (finally), context
+(`.closed`), chunk-send or idle timeout (`Acorn.Host.Viewer.streamSendTimeoutMs` 5000 ms /
+`Acorn.Host.Viewer.streamIdleTimeoutMs` 15000 ms via `Acorn.Host.Viewer.streamIdleExpired`),
+or a dropped wake promise (`some none`), while CancellableTransport.sendAll enforces
+`Acorn.Host.Viewer.httpWriteTimeoutMs` (5000 ms) and releasePermitWhenIdle bounds
+unfinished-write permit release by `Acorn.Host.Viewer.permitReleaseTimeoutMs` (1000 ms)
+or server shutdown; stream exit (finally), context
 cancellation (context.doneSelector), and response body.close each cancel the token and call
 Subscription.close (also closing the stream on cancellation or body.close) to remove the
 subscriber entry and wake an idle waiter. RunDirectory.lean
@@ -4029,7 +4060,16 @@ failed spawns, relies on Lean refcounting in ProcessOwner.windUp to close stdin 
 write error (no kill or wall-clock deadline), and in ProcessOwner.poll saturates uptime in Nat
 and retains ownership on failed tryWait. SupervisedProcess.poll lazily attaches PipePump if
 attach was skipped after spawn, and descendant processes holding pipe descriptors can delay EOF
-and archival without a join deadline. RunDirectory.appendLog rotates `core.log` (logCapacity,
+and archival without a join deadline. RunDirectory.open validates paths through
+`Acorn.Host.Viewer.normalizeRunDirPath` (refusing empty, NUL-containing, root, or trailing
+dot/dot-dot paths), checks symlinkMetadata with `Acorn.Host.Viewer.admitRealDirType` across
+run and archive roots, and applies owner-only `0700` rights (`Acorn.Host.Viewer.ownerDirRights`);
+`Acorn.Host.Viewer.RunDirectory.openRead`, `Acorn.Host.Viewer.RunDirectory.readMap`,
+`Acorn.Host.Viewer.RunDirectory.readState`, and RunDirectory.appendLog enforce
+`Acorn.Host.Viewer.admitRegularFileType` via symlinkMetadata; RunDirectory.publishBytes,
+RunDirectory.appendLog, and RunDirectory.adoptStrayCheckpoint apply `0600` rights
+(`Acorn.Host.Viewer.ownerFileRights`), with adoptStrayCheckpoint gated strictly to canonical
+`<cwd>/acorn-run` via `Acorn.Host.Viewer.strayCheckpointEligible`. RunDirectory.appendLog rotates `core.log` (logCapacity,
 4 MiB) to `core.log.1` and refuses writes on rotation failure (bounding size to
 logCapacity + lineCapacity under stable-path single-writer assumptions), while reserveTemporary
 and reserveArchive retry exclusive creation up to 64 times. Supervisor.lean caps synchronous call
@@ -4312,11 +4352,12 @@ complete state was admitted, with where its intent came from
 (`Acorn.Host.Viewer.RunDirectory.readState`) is bounded and preserves the distinction
 between missing and malformed state. Only the absence of the directory entry, which Lean's
 symlinkMetadata reads without following a symbolic link, is a missing state. An entry that
-exists is opened only when it is a regular file, or a symbolic link that leads to one (Lean's
-metadata follows links): anything else, such as a link whose target is gone, a directory, a pipe
-or a device, is refused before it is opened, so the read never waits on an entry that cannot
-supply a finite document. The two looks and the open are separate calls, so this rests on the
-run directory's stable-path assumption like the rest of the reader. Every state the actor writes
+exists is opened only when symlinkMetadata reports a regular file
+(`Acorn.Host.Viewer.admitRegularFileType`): anything else, including any symbolic link, a
+directory, a pipe or a device, is refused before it is opened, so the read never follows links
+or waits on an entry that cannot supply a finite document. The metadata check and open are
+separate calls, so this rests on the run directory's stable-path assumption like the rest of
+the reader. Every state the actor writes
 goes through `Acorn.Host.Viewer.RunDirectory.writeState` with the record of its own
 configuration's child. Publication uses an exclusively created temporary file under the run
 directory's IO mutex and renames it onto `state.json` after a complete write and flush: failures
@@ -4382,8 +4423,9 @@ The bootstrap. The bootstrap admits configuration and durable state, binds loopb
 drives the serial supervisor. It gives the supervisor a running intent only from a state file
 that holds one, names the current schema and names the record of the child this launch starts.
 The one reading of the ranked core's program (readProgram in `lean/NativeApp/Viewer.lean`) is
-the length and the digest of the content read whole from the file at the executable's path, and
-none when the file cannot be read whole. The bootstrap's configuration of the supervisor
+the length and the digest of the content read whole from the regular file at the executable's path
+(requiring regular-file metadata before reading), and none when the entry is not a regular file or
+cannot be read whole. The bootstrap's configuration of the supervisor
 (supervisorConfig in the same file) gives the supervisor's child, what is compared before it is
 started, and its record. The ranked child is the core beside the viewer's program, named by its
 path with explicit arguments. The configuration holds the action that reads its file and the
@@ -4394,5 +4436,5 @@ when the file could not be read or the state file cannot hold those words. Wheth
 leaves the state file as it is until its listener is bound is
 `Acorn.Host.Viewer.StartSource.kept`. The one line that says why the run a viewer starts
 with is shown stopped, and nothing when it is not, is `Acorn.Host.Viewer.startAccount`,
-so a person who finds the run stopped is told why and what starts it. The relay of standard input under `--control-stdin` is `/bin/cat` (`Acorn.Host.StopFlag.withCommands` in `lean/Acorn/Host/Control.lean`), where `Acorn.Host.controlWhitespace` trims exact Unicode White\_Space codepoints (`9..13`, `32`, `133`, `160`, `5760`, `8192..8202`, `8232`, `8233`, `8239`, `8287`, `12288`) before matching case-sensitive `"stop"`, spawning `/bin/cat` with inherited stdin, piped stdout, and null stderr (keeping core stdout/stderr uninherited, checking IO.checkCanceled around getLine, absorbing stderr write errors, and cancelling/reaping `/bin/cat` on exit without waiting on an external stdin owner); cleanup via closeCommandSource (shared by `lean/NativeApp/Core.lean` and `lean/NativeApp/Viewer.lean`) proves no shutdown deadline and no progress guarantee after native IO failure (propagating any tryWait or kill error before reaping the relay or joining the reader, and waiting without a deadline if child.wait blocks). Unbounded host loops iterate over an injected total capability `Acorn.Host.Forever` (`lean/Acorn/Host/Forever.lean`), instantiated at the four OS executable entry points (`Entry.AcornCore`, `Entry.AcornViewer`, `Entry.MicroduckHost`, `Entry.WireAgent`) by `Entry.Forever.unbounded` and `Entry.Forever.loopIO` in `lean/Entry/Forever.lean` (outside the Regula claim because RG1006 refuses `partial_fixpoint` on claimed definitions), specializing directly to `IO` so Lean v4.36.0 inlines bind and emits C self tail-jumps (`Lean/Compiler/LCNF/EmitC.lean`, lines 527–531 and 725–747; verified in IR and Entry/Forever.c by `AcornTools.Native.IRCheck` and `AcornTools.Native.Routes`) without stack growth, making no termination claim for non-exiting loop bodies.
-In `lean/NativeApp/Viewer.lean`, pollBrowser clears the child handle once tryWait consumes the exit status so the child is never waited on again; desktop browser opening (openBrowser, spawned in a new session with setsid enabled) never holds a worker or blocks viewer exit and is polled once more at shutdown so a still-running detached opener survives process exit; the main `NativeApp.runViewer` loop over its `Acorn.Host.Forever` capability has no break and exits only by returning or throwing; and in its cleanup block, supervisor shutdown runs while HTTP remains alive during wind-up before the server shutdown wait releases the server's sole shutdown waiter.
+so a person who finds the run stopped is told why and what starts it. The relay of standard input under `--control-stdin` is `/bin/cat` (`Acorn.Host.StopFlag.withCommands` in `lean/Acorn/Host/Control.lean`), where `Acorn.Host.controlWhitespace` trims exact Unicode White\_Space codepoints (`9..13`, `32`, `133`, `160`, `5760`, `8192..8202`, `8232`, `8233`, `8239`, `8287`, `12288`) before matching case-sensitive `"stop"`, spawning `/bin/cat` with inherited stdin, piped stdout, and null stderr (keeping core stdout/stderr uninherited, checking IO.checkCanceled around bounded byte-by-byte reads decoded through `Acorn.Host.ControlLineDecoder` with `Acorn.Host.controlLineCapacity` = 4096 bytes so oversized suffixes are discarded through `\n` and non-UTF-8 lines are ignored, absorbing stderr write errors, and cancelling/reaping `/bin/cat` on exit without waiting on an external stdin owner); cleanup via closeCommandSource (shared by `lean/NativeApp/Core.lean` and `lean/NativeApp/Viewer.lean`) proves no shutdown deadline and no progress guarantee after native IO failure (propagating any tryWait or kill error before reaping the relay or joining the reader, and waiting without a deadline if child.wait blocks). Unbounded host loops iterate over an injected total capability `Acorn.Host.Forever` (`lean/Acorn/Host/Forever.lean`), instantiated at the four OS executable entry points (`Entry.AcornCore`, `Entry.AcornViewer`, `Entry.MicroduckHost`, `Entry.WireAgent`) by `Entry.Forever.unbounded` and `Entry.Forever.loopIO` in `lean/Entry/Forever.lean` (outside the Regula claim because RG1006 refuses `partial_fixpoint` on claimed definitions), specializing directly to `IO` so Lean v4.36.0 inlines bind and emits C self tail-jumps (`Lean/Compiler/LCNF/EmitC.lean`, lines 527–531 and 725–747; verified in IR and Entry/Forever.c by `AcornTools.Native.IRCheck` and `AcornTools.Native.Routes`) without stack growth, making no termination claim for non-exiting loop bodies.
+In `lean/NativeApp/Viewer.lean`, pollBrowser clears the child handle once tryWait consumes the exit status so the child is never waited on again; desktop browser opening (openBrowser, selecting validated regular-file `/usr/bin/open` on macOS or `/usr/bin/xdg-open` on Linux via `NativeApp.browserOpenerCommand`, proved in `NativeApp.browserOpenerCommand_fixed_paths` and `NativeApp.browserOpenerCommand_absolute`, and spawned in a new session with setsid enabled) never holds a worker or blocks viewer exit and is polled once more at shutdown so a still-running detached opener survives process exit; the main `NativeApp.runViewer` loop over its `Acorn.Host.Forever` capability has no break and exits only by returning or throwing; and in its cleanup block, supervisor shutdown runs while HTTP remains alive during wind-up before the server shutdown wait releases the server's sole shutdown waiter.

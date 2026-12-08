@@ -173,4 +173,127 @@ theorem authorizeFormCommand_spec {headers : FormControlHeaders} {token : String
     headers.method = "POST" ∧ authorized.payload.token = token :=
   ⟨authorized.post, authorized.token_eq⟩
 
+inductive HeaderPresence where
+  | absent
+  | single (value : String)
+  | duplicate
+  deriving DecidableEq, BEq
+
+def allowedLoopbackHosts (port : UInt16) : List String :=
+  if port == 0 then []
+  else
+    let portText := toString port
+    ["127.0.0.1:" ++ portText, "localhost:" ++ portText, "[::1]:" ++ portText]
+
+def allowedLoopbackOrigins (port : UInt16) : List String :=
+  (allowedLoopbackHosts port).map ("http://" ++ ·)
+
+def hostAllowed (port : UInt16) : HeaderPresence → Bool
+  | .absent => false
+  | .duplicate => false
+  | .single raw => (allowedLoopbackHosts port).contains raw.toLower
+
+def secFetchSiteAllowed : HeaderPresence → Bool
+  | .absent => true
+  | .duplicate => false
+  | .single raw =>
+    let lower := raw.toLower
+    lower == "same-origin" || lower == "none"
+
+def originAllowed (port : UInt16) : HeaderPresence → Bool
+  | .absent => true
+  | .duplicate => false
+  | .single raw => (allowedLoopbackOrigins port).contains raw.toLower
+
+def originMatchesHost (host origin : HeaderPresence) : Bool :=
+  match host, origin with
+  | _, .absent => true
+  | .single hostRaw, .single originRaw => originRaw.toLower == "http://" ++ hostRaw.toLower
+  | _, _ => false
+
+def sameOriginBrowserAllowed (port : UInt16) (host secFetchSite origin : HeaderPresence) : Bool :=
+  secFetchSiteAllowed secFetchSite && originAllowed port origin && originMatchesHost host origin
+
+inductive RequestTargetKind where
+  | originForm
+  | absoluteHttp (authority : String)
+  | disallowed
+  deriving DecidableEq, BEq
+
+def requestTargetAllowed (port : UInt16) (host : HeaderPresence) : RequestTargetKind → Bool
+  | .originForm => true
+  | .absoluteHttp authority =>
+    match host with
+    | .single hostRaw =>
+      (allowedLoopbackHosts port).contains authority.toLower &&
+        authority.toLower == hostRaw.toLower
+    | _ => false
+  | .disallowed => false
+
+inductive ViewerRoute where
+  | index
+  | stylesheet
+  | stageSnapshot
+  | stageStream
+  | favicon
+  | controlJson
+  | controlForm
+  | notFound
+  deriving DecidableEq, BEq
+
+def ViewerRoute.ofPath : String → ViewerRoute
+  | "/" | "/index.html" => .index
+  | "/style.css" => .stylesheet
+  | "/stage.bmp" => .stageSnapshot
+  | "/stream/stage.bmp" => .stageStream
+  | "/favicon.ico" => .favicon
+  | "/control" => .controlJson
+  | "/control/form" => .controlForm
+  | _ => .notFound
+
+def ViewerRoute.isReadRoute : ViewerRoute → Bool
+  | .index | .stylesheet | .stageSnapshot | .stageStream | .favicon => true
+  | .controlJson | .controlForm | .notFound => false
+
+def ViewerRoute.requiresSameOrigin : ViewerRoute → Bool
+  | .controlJson | .controlForm | .stageSnapshot | .stageStream => true
+  | .index | .stylesheet | .favicon | .notFound => false
+
+def readMethodAllowed (method : String) : Bool :=
+  method == "GET" || method == "HEAD"
+
+inductive RequestAdmission where
+  | allow
+  | forbiddenHost
+  | forbiddenCrossOrigin
+  | methodNotAllowed
+  deriving DecidableEq, BEq
+
+def admitViewerRequest (port : UInt16) (route : ViewerRoute) (method : String)
+    (target : RequestTargetKind) (host secFetchSite origin : HeaderPresence) :
+    RequestAdmission :=
+  if !hostAllowed port host || !requestTargetAllowed port host target then
+    .forbiddenHost
+  else if route.requiresSameOrigin && !sameOriginBrowserAllowed port host secFetchSite origin then
+    .forbiddenCrossOrigin
+  else if route.isReadRoute && !readMethodAllowed method then
+    .methodNotAllowed
+  else
+    .allow
+
+def httpWriteTimeoutMs : Nat := 5000
+
+def controlBodyTimeoutMs : Nat := 5000
+
+def streamHeartbeatMs : Nat := 2500
+
+def streamSendTimeoutMs : Nat := 5000
+
+def streamIdleTimeoutMs : Nat := 15000
+
+def permitReleaseTimeoutMs : Nat := 1000
+
+def streamIdleExpired (lastProgressMs nowMs idleTimeoutMs : Nat) : Bool :=
+  decide (idleTimeoutMs ≤ nowMs - lastProgressMs)
+
 end Acorn.Host.Viewer

@@ -65,7 +65,7 @@ int main(int argc, char **argv) {
     int flags;
     int want_directory;
     if (argc == 3 && strcmp(argv[1], "file") == 0) {
-        flags = O_WRONLY | O_NOFOLLOW | O_CLOEXEC;
+        flags = O_WRONLY | O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK;
         want_directory = 0;
     } else if (argc == 3 && strcmp(argv[1], "directory") == 0) {
         /* No O_NOFOLLOW: a parent may be reached through a link (/tmp on macOS),

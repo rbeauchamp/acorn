@@ -182,11 +182,15 @@ private def readMapBytes (handle : IO.FS.Handle) (remaining : Nat)
 termination_by remaining
 
 def RunDirectory.readMap (directory : RunDirectory) (identity : Identity) : IO MapRead := do
-  let handle ← try directory.openRead .explored
+  let metadata ← try (directory.path .explored).symlinkMetadata
     catch error =>
       match error with
       | .noFileOrDirectory _ _ _ => return .missing
       | _ => return .refused error.toString
+  unless admitRegularFileType metadata.type do
+    return .refused "explored.map is not a regular file"
+  let handle ← try directory.openRead .explored
+    catch error => return .refused error.toString
   try
     match decodeMap identity (← readMapBytes handle mapFileCapacity ByteArray.empty) with
     | .error reason => return .refused reason

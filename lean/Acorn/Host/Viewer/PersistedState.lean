@@ -249,14 +249,13 @@ termination_by remaining
 
 @[no_expose] def RunDirectory.readState (directory : RunDirectory) (child : Option (List String)) :
     IO StateRead := do
-  try discard (directory.path .state).symlinkMetadata
-  catch error =>
-    match error with
-    | .noFileOrDirectory _ _ _ => return .missing
-    | _ => return .refused error.toString
-  let kind ← try pure (← (directory.path .state).metadata).type
-    catch error => return .refused error.toString
-  unless kind == .file do return .refused "state.json is not a regular file"
+  let metadata ← try (directory.path .state).symlinkMetadata
+    catch error =>
+      match error with
+      | .noFileOrDirectory _ _ _ => return .missing
+      | _ => return .refused error.toString
+  unless admitRegularFileType metadata.type do
+    return .refused "state.json is not a regular file"
   let handle ← try directory.openRead .state
     catch error => return .refused error.toString
   try
