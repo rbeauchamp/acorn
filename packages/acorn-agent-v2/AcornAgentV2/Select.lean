@@ -32,144 +32,26 @@ structure SmdpHook (cfg : AgentConfig) (HookState : Type) where
     Fin cfg.maxActions.word.toNat →
     AgentCosted (SmdpStepSignals cfg HookState)
 
-@[expose] def execOptionBonusWeight64 : Binary64 := ⟨0x3fe0000000000000⟩
-
-@[expose] def followOptionBonusWeight64 : Binary64 := ⟨0x3fd0000000000000⟩
-
-@[expose] def optionBonusVectorCosted (cfg : AgentConfig)
-    (planner : Acorn.V2.SmdpOptionPlanner.SmdpPlannerState cfg.plannerConfig)
-    (zLatent : Acorn.V2.LatentActionModel.LatentVec cfg.latentDim)
-    (mask : Acorn.Poly.ActionMask cfg.maxActions)
-    (opt : Fin cfg.optionCount) (weight64 : Binary64) :
-    AgentCosted (Option (Vector Binary32 cfg.maxActions.word.toNat)) := do
-  let optVal ← ((planner.optionValues.get opt).evalCosted zLatent).mapSite
-    (fun s => AgentSite.smdp (.planner s))
-  let fallback ← firstLegalActionCosted mask
-  let target := v2OptionTargetActionWithFallback cfg mask fallback opt
-  let bonusVal := Conversion.narrow (weight64.mul (Conversion.widen optVal.value))
-  let vec ← CostedWith.ofFn fun a : Fin cfg.maxActions.word.toNat =>
-    CostedWith.op .smdpHook (if a.val = target.val then bonusVal else Binary32.zero)
-  CostedWith.op .smdpHook (some vec)
-
 @[expose] def defaultActionBonusCosted (cfg : AgentConfig)
+    (_planner : Acorn.V2.SmdpOptionPlanner.SmdpPlannerState cfg.plannerConfig)
+    (_zLatent : Acorn.V2.LatentActionModel.LatentVec cfg.latentDim)
+    (_mask : Acorn.Poly.ActionMask cfg.maxActions) :
+    AgentCosted (Option (Vector Binary32 cfg.maxActions.word.toNat)) :=
+  CostedWith.op .smdpHook none
+
+theorem defaultActionBonus_eq_none (cfg : AgentConfig)
     (planner : Acorn.V2.SmdpOptionPlanner.SmdpPlannerState cfg.plannerConfig)
     (zLatent : Acorn.V2.LatentActionModel.LatentVec cfg.latentDim)
     (mask : Acorn.Poly.ActionMask cfg.maxActions) :
-    AgentCosted (Option (Vector Binary32 cfg.maxActions.word.toNat)) :=
-  match hTr : planner.track with
-  | .idle => CostedWith.op .smdpHook none
-  | .executing opt =>
-    have hOpt : opt < cfg.optionCount := by
-      have hV := planner.trackValid
-      rw [hTr] at hV
-      exact hV
-    optionBonusVectorCosted cfg planner zLatent mask ⟨opt, hOpt⟩ execOptionBonusWeight64
-  | .following opt =>
-    have hOpt : opt < cfg.optionCount := by
-      have hV := planner.trackValid
-      rw [hTr] at hV
-      exact hV
-    optionBonusVectorCosted cfg planner zLatent mask ⟨opt, hOpt⟩ followOptionBonusWeight64
+    (defaultActionBonusCosted cfg planner zLatent mask).val = none :=
+  CostedWith.op_val AgentSite.smdpHook none
 
 theorem defaultActionBonus_idle (cfg : AgentConfig)
     (planner : Acorn.V2.SmdpOptionPlanner.SmdpPlannerState cfg.plannerConfig)
     (zLatent : Acorn.V2.LatentActionModel.LatentVec cfg.latentDim)
-    (mask : Acorn.Poly.ActionMask cfg.maxActions) (hIdle : planner.track = .idle) :
-    (defaultActionBonusCosted cfg planner zLatent mask).val = none := by
-  unfold defaultActionBonusCosted
-  split
-  · exact CostedWith.op_val AgentSite.smdpHook none
-  · rename_i hEq; rw [hIdle] at hEq; exact nomatch hEq
-  · rename_i hEq; rw [hIdle] at hEq; exact nomatch hEq
-
-theorem defaultActionBonus_executing (cfg : AgentConfig)
-    (planner : Acorn.V2.SmdpOptionPlanner.SmdpPlannerState cfg.plannerConfig)
-    (zLatent : Acorn.V2.LatentActionModel.LatentVec cfg.latentDim)
-    (mask : Acorn.Poly.ActionMask cfg.maxActions)
-    (opt : Fin cfg.optionCount) (hExec : planner.track = .executing opt.val) :
-    (defaultActionBonusCosted cfg planner zLatent mask).val =
-      some (Vector.ofFn fun a : Fin cfg.maxActions.word.toNat =>
-        if a.val = (v2OptionTargetAction cfg mask opt).val then
-          Conversion.narrow (execOptionBonusWeight64.mul
-            (Conversion.widen ((planner.optionValues.get opt).eval zLatent).value))
-        else Binary32.zero) := by
-  unfold defaultActionBonusCosted
-  split
-  · rename_i hEq; rw [hExec] at hEq; exact nomatch hEq
-  · rename_i o hEq
-    rw [hExec] at hEq
-    have hO : o = opt.val := by cases hEq; rfl
-    subst hO
-    simp only [optionBonusVectorCosted, v2OptionTargetAction, v2FirstLegal,
-      Acorn.V2.AmortizedPlanner.LinearHead.eval, CostedWith.bind_val, CostedWith.mapSite_val,
-      CostedWith.ofFn_val, CostedWith.op_val]
-    rfl
-  · rename_i hEq; rw [hExec] at hEq; exact nomatch hEq
-
-theorem defaultActionBonus_following (cfg : AgentConfig)
-    (planner : Acorn.V2.SmdpOptionPlanner.SmdpPlannerState cfg.plannerConfig)
-    (zLatent : Acorn.V2.LatentActionModel.LatentVec cfg.latentDim)
-    (mask : Acorn.Poly.ActionMask cfg.maxActions)
-    (opt : Fin cfg.optionCount) (hFollow : planner.track = .following opt.val) :
-    (defaultActionBonusCosted cfg planner zLatent mask).val =
-      some (Vector.ofFn fun a : Fin cfg.maxActions.word.toNat =>
-        if a.val = (v2OptionTargetAction cfg mask opt).val then
-          Conversion.narrow (followOptionBonusWeight64.mul
-            (Conversion.widen ((planner.optionValues.get opt).eval zLatent).value))
-        else Binary32.zero) := by
-  unfold defaultActionBonusCosted
-  split
-  · rename_i hEq; rw [hFollow] at hEq; exact nomatch hEq
-  · rename_i hEq; rw [hFollow] at hEq; exact nomatch hEq
-  · rename_i o hEq
-    rw [hFollow] at hEq
-    have hO : o = opt.val := by cases hEq; rfl
-    subst hO
-    simp only [optionBonusVectorCosted, v2OptionTargetAction, v2FirstLegal,
-      Acorn.V2.AmortizedPlanner.LinearHead.eval, CostedWith.bind_val, CostedWith.mapSite_val,
-      CostedWith.ofFn_val, CostedWith.op_val]
-    rfl
-
-theorem defaultActionBonus_zero_on_illegal (cfg : AgentConfig)
-    (planner : Acorn.V2.SmdpOptionPlanner.SmdpPlannerState cfg.plannerConfig)
-    (zLatent : Acorn.V2.LatentActionModel.LatentVec cfg.latentDim)
-    (mask : Acorn.Poly.ActionMask cfg.maxActions)
-    (vec : Vector Binary32 cfg.maxActions.word.toNat)
-    (hSome : (defaultActionBonusCosted cfg planner zLatent mask).val = some vec)
-    (a : Fin cfg.maxActions.word.toNat) (hIll : mask.allowed[a] = false) :
-    vec.get a = Binary32.zero := by
-  cases hTr : planner.track with
-  | idle =>
-    rw [defaultActionBonus_idle cfg planner zLatent mask hTr] at hSome
-    exact nomatch hSome
-  | executing o =>
-    have hOpt : o < cfg.optionCount := by have hV := planner.trackValid; rw [hTr] at hV; exact hV
-    rw [defaultActionBonus_executing cfg planner zLatent mask ⟨o, hOpt⟩ hTr] at hSome
-    cases hSome
-    have hLeg := v2OptionTargetAction_legal cfg mask ⟨o, hOpt⟩
-    have hNe : a.val ≠ (v2OptionTargetAction cfg mask ⟨o, hOpt⟩).val := by
-      intro hEq
-      have hFin : a = v2OptionTargetAction cfg mask ⟨o, hOpt⟩ := Fin.ext hEq
-      have hEqAllow : mask.allowed[a] = mask.allowed[v2OptionTargetAction cfg mask ⟨o, hOpt⟩] := by
-        cases hFin; rfl
-      rw [hIll, hLeg] at hEqAllow
-      exact Bool.noConfusion hEqAllow
-    change (Vector.ofFn _)[a.val]'a.isLt = Binary32.zero
-    rw [Vector.getElem_ofFn, ite_eq_right hNe]
-  | following o =>
-    have hOpt : o < cfg.optionCount := by have hV := planner.trackValid; rw [hTr] at hV; exact hV
-    rw [defaultActionBonus_following cfg planner zLatent mask ⟨o, hOpt⟩ hTr] at hSome
-    cases hSome
-    have hLeg := v2OptionTargetAction_legal cfg mask ⟨o, hOpt⟩
-    have hNe : a.val ≠ (v2OptionTargetAction cfg mask ⟨o, hOpt⟩).val := by
-      intro hEq
-      have hFin : a = v2OptionTargetAction cfg mask ⟨o, hOpt⟩ := Fin.ext hEq
-      have hEqAllow : mask.allowed[a] = mask.allowed[v2OptionTargetAction cfg mask ⟨o, hOpt⟩] := by
-        cases hFin; rfl
-      rw [hIll, hLeg] at hEqAllow
-      exact Bool.noConfusion hEqAllow
-    change (Vector.ofFn _)[a.val]'a.isLt = Binary32.zero
-    rw [Vector.getElem_ofFn, ite_eq_right hNe]
+    (mask : Acorn.Poly.ActionMask cfg.maxActions) (_hIdle : planner.track = .idle) :
+    (defaultActionBonusCosted cfg planner zLatent mask).val = none :=
+  defaultActionBonus_eq_none cfg planner zLatent mask
 
 def defaultTrackEventCosted (cfg : AgentConfig)
     (planner : Acorn.V2.SmdpOptionPlanner.SmdpPlannerState cfg.plannerConfig)
@@ -679,10 +561,8 @@ theorem zeroBiasFeatures_latent_zero (cfg : AgentConfig) (j : Fin cfg.latentDim)
     (Acorn.V2.AmortizedPlanner.linearEvalWork cfg.latentDim (fun s => κ (.smdp (.planner s))) +
       κ .bridgeStep)
 
-@[expose] def defaultActionBonusWork (cfg : AgentConfig) (κ : CostsOf AgentSite) : Nat :=
-  Acorn.V2.AmortizedPlanner.linearEvalWork cfg.latentDim (fun s => κ (.smdp (.planner s))) +
-    (firstLegalActionWork cfg.maxActions.word.toNat κ +
-      (Library.ofFn.work (κ .visit) cfg.maxActions.word.toNat (κ .smdpHook) + κ .smdpHook))
+@[expose] def defaultActionBonusWork (_cfg : AgentConfig) (κ : CostsOf AgentSite) : Nat :=
+  κ .smdpHook
 
 @[expose] def defaultStepSignalsWork (cfg : AgentConfig) (κ : CostsOf AgentSite) : Nat :=
   (Acorn.V2.SmdpOptionPlanner.smdpChooseOptionWorkBound cfg.plannerConfig (fun s => κ (.smdp s)) +
@@ -772,34 +652,14 @@ theorem plannerActionValuesCosted_within (cfg : AgentConfig)
     ((planner.actionValues.get a).evalCosted_within zLatent (fun s => κ (.smdp (.planner s))))
     fun _ => CostedWith.op_within .bridgeStep _ κ
 
-theorem optionBonusVectorCosted_within (cfg : AgentConfig)
-    (planner : Acorn.V2.SmdpOptionPlanner.SmdpPlannerState cfg.plannerConfig)
-    (zLatent : Acorn.V2.LatentActionModel.LatentVec cfg.latentDim)
-    (mask : Acorn.Poly.ActionMask cfg.maxActions)
-    (opt : Fin cfg.optionCount) (weight64 : Binary64) (κ : CostsOf AgentSite) :
-    (optionBonusVectorCosted cfg planner zLatent mask opt weight64).Within κ
-      (defaultActionBonusWork cfg κ) := by
-  unfold optionBonusVectorCosted defaultActionBonusWork
-  refine CostedWith.bind_mapSite_within_all
-    ((planner.optionValues.get opt).evalCosted_within zLatent
-      (fun s => κ (.smdp (.planner s)))) fun _ => ?_
-  refine CostedWith.bind_within_all (firstLegalActionCosted_within mask κ) fun _ => ?_
-  exact CostedWith.bind_within_all
-    (CostedWith.ofFn_within fun _ => CostedWith.op_within .smdpHook _ κ)
-    fun _ => CostedWith.op_within .smdpHook _ κ
-
 theorem defaultActionBonusCosted_within (cfg : AgentConfig)
     (planner : Acorn.V2.SmdpOptionPlanner.SmdpPlannerState cfg.plannerConfig)
     (zLatent : Acorn.V2.LatentActionModel.LatentVec cfg.latentDim)
     (mask : Acorn.Poly.ActionMask cfg.maxActions) (κ : CostsOf AgentSite) :
     (defaultActionBonusCosted cfg planner zLatent mask).Within κ
       (defaultActionBonusWork cfg κ) := by
-  unfold defaultActionBonusCosted
-  split
-  · exact (CostedWith.op_within .smdpHook none κ).mono
-      (show κ .smdpHook ≤ defaultActionBonusWork cfg κ by unfold defaultActionBonusWork; omega)
-  · exact optionBonusVectorCosted_within cfg planner zLatent mask _ execOptionBonusWeight64 κ
-  · exact optionBonusVectorCosted_within cfg planner zLatent mask _ followOptionBonusWeight64 κ
+  unfold defaultActionBonusCosted defaultActionBonusWork
+  exact CostedWith.op_within .smdpHook none κ
 
 theorem defaultStepSignalsCosted_within (cfg : AgentConfig)
     (planner : Acorn.V2.SmdpOptionPlanner.SmdpPlannerState cfg.plannerConfig)
