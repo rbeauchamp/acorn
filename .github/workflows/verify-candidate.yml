@@ -27,8 +27,9 @@ name: Verify Candidate
 #      600-second process-group deadline per candidate.
 #
 # Security invariants:
-#   - `pull_request` (path-filtered) and `workflow_dispatch` only — never
-#     `pull_request_target`, never `push: main`.
+#   - `pull_request` (path-filtered), nightly `schedule` (`rbeauchamp/acorn`
+#     `refs/heads/main` only, fail-closed), and `workflow_dispatch` only —
+#     never `pull_request_target`, never `push: main`.
 #   - Top-level and job-level `permissions: { contents: read }`.
 #   - Every action is GitHub-owned and pinned by immutable 40-hex commit SHA
 #     matching `.github/workflows/verify.yml`, with `persist-credentials: false`,
@@ -45,6 +46,10 @@ on:
       - 'templates/**'
       - 'scripts/verify-candidate.sh'
       - '.github/workflows/verify-candidate.yml'
+  schedule:
+    # 10:00 UTC (02:00 PST / 03:00 PDT), 1 hour after cold-verify.yml so
+    # acorn-main-base is warm, catching silent template drift on main (#560).
+    - cron: '0 10 * * *'
   workflow_dispatch:
     inputs:
       candidate_repository:
@@ -91,6 +96,7 @@ jobs:
         env:
           ACORN_EVENT_NAME: ${{ github.event_name }}
           ACORN_REPO: ${{ github.repository }}
+          ACORN_EVENT_REF: ${{ github.ref }}
           ACORN_WORKFLOW_SHA: ${{ github.sha }}
           ACORN_BASE_BRANCH: ${{ github.base_ref }}
           ACORN_PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
@@ -155,6 +161,27 @@ jobs:
               candidate_repo="$ACORN_REPO"
               candidate_ref="$ACORN_PR_HEAD_SHA"
               candidate_pr_number="$ACORN_PR_NUMBER"
+              candidate_subdir=''
+              candidate_is_external='false'
+              candidate_mode='templates'
+              ;;
+            schedule)
+              if [[ "$ACORN_REPO" != 'rbeauchamp/acorn' ]]; then
+                echo "::error::Verify Candidate schedule refuses repository outside rbeauchamp/acorn: $ACORN_REPO"
+                exit 1
+              fi
+              if [[ "$ACORN_EVENT_REF" != 'refs/heads/main' ]]; then
+                echo "::error::Verify Candidate schedule refuses non-main ref (fail-closed): $ACORN_EVENT_REF"
+                exit 1
+              fi
+              if [[ ! "$ACORN_WORKFLOW_SHA" =~ ^[0-9a-f]{40}$ ]]; then
+                echo "::error::Missing valid workflow commit SHA for scheduled verification."
+                exit 1
+              fi
+              canonical_pinned_sha=''
+              candidate_repo='rbeauchamp/acorn'
+              candidate_ref="$ACORN_WORKFLOW_SHA"
+              candidate_pr_number=''
               candidate_subdir=''
               candidate_is_external='false'
               candidate_mode='templates'
@@ -330,6 +357,7 @@ jobs:
         timeout-minutes: 2
         shell: bash
         env:
+          ACORN_EVENT_NAME: ${{ github.event_name }}
           CANONICAL_PINNED_SHA: ${{ steps.resolve.outputs.canonical_pinned_sha }}
           CANDIDATE_REPO: ${{ steps.resolve.outputs.candidate_repo }}
           CANDIDATE_REF: ${{ steps.resolve.outputs.candidate_ref }}
@@ -565,6 +593,7 @@ jobs:
           {
             echo '## Hosted CI Trusted Verifier Inversion'
             echo ''
+            echo "- Trigger: \`${ACORN_EVENT_NAME}\`"
             echo "- Canonical verifier: \`${GITHUB_REPOSITORY}@${canonical_sha}\`"
             echo "- Candidate source: \`${CANDIDATE_REPO}@${CANDIDATE_REF}\`"
             echo "- Staged candidate packages: ${staged_count} (candidate manifests, toolchains, and scripts discarded)"

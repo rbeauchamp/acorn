@@ -25,6 +25,7 @@
 #   verify-local-regula-receipt <sha> <run_id> <receipt_json>
 #   write-no-comments-receipt <out_json> <sha> <base_ref> <merge_base> <run_id> <s> <K> <nc_ver> <dur_s> <stdout_file> <prov_s>
 #   verify-no-comments-shards <K> <sha> <merge_base> <nc_ver> <run_id> <receipt_dir> [--summary-out <file>]
+#   download-run-artifact --repo <owner/repo> --run-id <run_id> --dest <dir> --attempt-timeout <sec> [--attempts <1..5>] --name <artifact> [--name <artifact> ...]
 #   check-tag <package_name> <tag>
 #
 # Publish commands (used only by .github/workflows/publish-ci-packages.yml on main):
@@ -59,6 +60,7 @@ usage: ./scripts/ci-packages.sh <command> [args...]
   verify-local-regula-receipt <sha> <run_id> <receipt_json>
   write-no-comments-receipt <out_json> <sha> <base_ref> <merge_base> <run_id> <s> <K> <nc_ver> <dur_s> <stdout_file> <prov_s>
   verify-no-comments-shards <K> <sha> <merge_base> <nc_ver> <run_id> <receipt_dir> [--summary-out <file>]
+  download-run-artifact --repo <owner/repo> --run-id <run_id> --dest <dir> --attempt-timeout <sec> [--attempts <1..5>] --name <artifact> [--name <artifact> ...]
   check-tag <acorn-mathlib-cone|acorn-main-base> <tag>
   pack-mathlib-cone <output_tar_zst>
   pack-main-base <output_tar_zst>
@@ -164,9 +166,14 @@ resolve_caller_path() {
 }
 
 scratch_dir=''
+extra_cleanup_dir=''
 # Invoked by the EXIT/INT/TERM traps; ShellCheck does not trace trap callbacks.
 # shellcheck disable=SC2317,SC2329
 cleanup() {
+  if [[ -n "$extra_cleanup_dir" && -d "$extra_cleanup_dir" ]]; then
+    rm -rf -- "$extra_cleanup_dir"
+    extra_cleanup_dir=''
+  fi
   if [[ -n "$scratch_dir" && -d "$scratch_dir" ]]; then
     rm -rf -- "$scratch_dir"
     scratch_dir=''
@@ -5656,6 +5663,564 @@ cmd_verify_no_comments_shards() {
   fi
 }
 
+resolve_gnu_timeout() {
+  local out_var="$1" candidate='' ver=''
+  for candidate in gtimeout timeout; do
+    if command -v "$candidate" >/dev/null 2>&1; then
+      ver=$("$candidate" --version 2>/dev/null || true)
+      if [[ "$ver" == *'GNU coreutils'* ]]; then
+        printf -v "$out_var" '%s' "$candidate"
+        return 0
+      fi
+    fi
+  done
+  echo 'ci-packages: GNU coreutils timeout (timeout or gtimeout) is required' >&2
+  return 1
+}
+
+validate_github_repo_slug() {
+  local slug="$1"
+  [[ "$slug" =~ ^[A-Za-z0-9]([A-Za-z0-9-]{0,37}[A-Za-z0-9])?/[A-Za-z0-9._-]{1,100}$ ]] &&
+    [[ "$slug" != *'..'* ]]
+}
+
+validate_run_artifact_name() {
+  local name="$1"
+  [[ -n "$name" && ${#name} -le 128 && "$name" =~ ^[A-Za-z0-9._-]+$ && "$name" != '.' && "$name" != '..' && "$name" != *'..'* ]]
+}
+
+extract_verified_artifact_zip() {
+  local zip_file="$1" work_dir="$2" stage_dir="$3" max_bytes="$4"
+  if [[ -L "$zip_file" || ! -f "$zip_file" ]]; then
+    echo "ci-packages: invalid artifact zip file: $zip_file" >&2
+    return 1
+  fi
+  if [[ -L "$work_dir" || ! -d "$work_dir" || -L "$stage_dir" || ! -d "$stage_dir" ]]; then
+    echo 'ci-packages: invalid work or staging directory for zip extraction' >&2
+    return 1
+  fi
+
+  # Verify archive CRC-32 integrity and reject encrypted archives without reading stdin.
+  if ! unzip -t -qq -P '' -- "$zip_file" </dev/null >/dev/null 2>&1; then
+    echo "ci-packages: artifact zip failed CRC-32 or encryption check: $zip_file" >&2
+    return 1
+  fi
+
+  local totals_line='' expected_entries='' expected_uncomp=''
+  totals_line=$(unzip -Z -t -- "$zip_file" </dev/null) || {
+    echo "ci-packages: failed to inspect artifact zip totals: $zip_file" >&2
+    return 1
+  }
+  if [[ "$totals_line" =~ ^([1-9][0-9]*)\ files?,\ ([0-9]+)\ bytes\ uncompressed, ]]; then
+    expected_entries="${BASH_REMATCH[1]}"
+    expected_uncomp="${BASH_REMATCH[2]}"
+  else
+    echo "ci-packages: unexpected or empty artifact zip totals: $totals_line" >&2
+    return 1
+  fi
+  if (( expected_uncomp > max_bytes )); then
+    echo "ci-packages: artifact zip uncompressed size (${expected_uncomp}) exceeds ${max_bytes} byte limit" >&2
+    return 1
+  fi
+
+  local meta_list="${work_dir}/zip-meta.txt"
+  local path_list="${work_dir}/zip-paths.txt"
+  local sorted_paths="${work_dir}/zip-paths.sorted"
+  unzip -Z -s -T -- "$zip_file" </dev/null > "$meta_list" || {
+    echo "ci-packages: failed to list artifact zip metadata: $zip_file" >&2
+    return 1
+  }
+  unzip -Z -1 -- "$zip_file" </dev/null > "$path_list" || {
+    echo "ci-packages: failed to list artifact zip paths: $zip_file" >&2
+    return 1
+  }
+
+  local path_lines=''
+  path_lines=$(wc -l < "$path_list" | awk '{print $1}')
+  if [[ "$path_lines" != "$expected_entries" ]]; then
+    echo "ci-packages: artifact zip path count (${path_lines}) disagrees with entry count (${expected_entries})" >&2
+    return 1
+  fi
+
+  # Audit every entry line in `unzip -Z -s -T` before extracting: enforce regular
+  # file/directory modes (rejecting symlinks/FIFOs/devices), unencrypted flags,
+  # safe relative paths, and summed uncompressed size <= max_bytes.
+  if ! awk -v exp_entries="$expected_entries" -v max_b="$max_bytes" '
+    BEGIN { seen = 0; sum_b = 0 }
+    NR == 1 {
+      if ($0 !~ /^Archive:[ \t]+/) exit 1
+      next
+    }
+    NR == 2 {
+      if ($0 !~ /^Zip file size:[ \t]+[0-9]+ bytes, number of entries:[ \t]+[0-9]+$/) exit 1
+      next
+    }
+    NR > 2 && NR <= (2 + exp_entries) {
+      if (NF != 8) exit 1
+      mode = $1
+      bytes = $4
+      flags = $5
+      stamp = $7
+      path = $8
+      if (mode !~ /^[-d]/) exit 1
+      if (bytes !~ /^[0-9]+$/) exit 1
+      if (flags !~ /^[tb][xlX-]$/) exit 1
+      if (stamp !~ /^[0-9]{8}\.[0-9]{6}$/) exit 1
+      if (path !~ /^[A-Za-z0-9._-]+(\/[A-Za-z0-9._-]+)*\/?$/) exit 1
+      sum_b += bytes
+      if (sum_b > max_b) exit 1
+      seen += 1
+      next
+    }
+    NR == (3 + exp_entries) {
+      if ($0 !~ /^[1-9][0-9]* files?, [0-9]+ bytes uncompressed,/) exit 1
+      next
+    }
+    { exit 1 }
+    END {
+      if (seen != exp_entries || NR != (3 + exp_entries)) exit 1
+    }
+  ' "$meta_list"; then
+    echo "ci-packages: artifact zip failed pre-extraction mode/flag/path audit: $zip_file" >&2
+    return 1
+  fi
+
+  local entry='' clean='' seg=''
+  local -a parts=()
+  while IFS= read -r entry; do
+    if [[ ! "$entry" =~ ^[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*/?$ ]]; then
+      echo "ci-packages: refusing unsafe artifact zip path: $entry" >&2
+      return 1
+    fi
+    clean="${entry%/}"
+    if [[ -z "$clean" ]]; then
+      echo "ci-packages: refusing empty artifact zip path: $entry" >&2
+      return 1
+    fi
+    IFS='/' read -r -a parts <<< "$clean"
+    for seg in "${parts[@]}"; do
+      if [[ -z "$seg" || "$seg" == '.' || "$seg" == '..' ]]; then
+        echo "ci-packages: refusing traversal segment in artifact zip path: $entry" >&2
+        return 1
+      fi
+    done
+  done < "$path_list"
+
+  LC_ALL=C sort "$path_list" > "$sorted_paths"
+  if [[ -n "$(uniq -d "$sorted_paths")" ]]; then
+    echo "ci-packages: refusing duplicate entries in artifact zip: $zip_file" >&2
+    return 1
+  fi
+
+  local extract_tmp="${work_dir}/unzip-stage"
+  rm -rf -- "$extract_tmp"
+  mkdir -p -- "$extract_tmp"
+  chmod 700 "$extract_tmp"
+
+  if ! unzip -q -n -P '' -- "$zip_file" -d "$extract_tmp" </dev/null; then
+    echo "ci-packages: unzip extraction failed for artifact zip: $zip_file" >&2
+    rm -rf -- "$extract_tmp"
+    return 1
+  fi
+
+  # Post-extraction fail-closed filesystem audit: zero symlinks or special files.
+  local bad_entry=''
+  bad_entry=$(find "$extract_tmp" -mindepth 1 \( -type l -o \( ! -type f -a ! -type d \) \) -print | head -n 1)
+  if [[ -n "$bad_entry" ]]; then
+    echo "ci-packages: refusing symlink or special file extracted from zip: $bad_entry" >&2
+    rm -rf -- "$extract_tmp"
+    return 1
+  fi
+
+  local file_count=0 rel='' target='' target_parent=''
+  while IFS= read -r -d '' entry; do
+    rel="${entry#./}"
+    [[ -n "$rel" && "$rel" != '.' ]] || continue
+    if [[ ! "$rel" =~ ^[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*$ ]]; then
+      echo "ci-packages: refusing unexpected extracted file path: $rel" >&2
+      rm -rf -- "$extract_tmp"
+      return 1
+    fi
+    target="${stage_dir}/${rel}"
+    if [[ -L "$target" || -e "$target" ]]; then
+      echo "ci-packages: refusing duplicate or clobbering extracted file: $rel" >&2
+      rm -rf -- "$extract_tmp"
+      return 1
+    fi
+    target_parent=$(dirname -- "$target")
+    mkdir -p -- "$target_parent"
+    mv -- "${extract_tmp}/${rel}" "$target"
+    file_count=$((file_count + 1))
+  done < <(cd "$extract_tmp" && find . -mindepth 1 -type f -print0 | LC_ALL=C sort -z)
+
+  rm -rf -- "$extract_tmp" "$meta_list" "$path_list" "$sorted_paths"
+  if (( file_count == 0 )); then
+    echo "ci-packages: refusing empty artifact zip (0 regular files): $zip_file" >&2
+    return 1
+  fi
+  printf '%d\n' "$file_count"
+}
+
+cmd_download_run_artifact_once() {
+  if (( $# < 7 )); then
+    echo 'ci-packages: internal _download-run-artifact-once requires at least 7 arguments' >&2
+    exit 2
+  fi
+  require_tools curl jq openssl awk unzip find sort uniq wc mkdir rm mv || exit 1
+
+  local repo="$1" run_id="$2" work_dir="$3" stage_dir="$4" auth_cfg="$5" attempt_timeout="$6"
+  shift 6
+  local -a names=("$@")
+
+  if ! validate_github_repo_slug "$repo"; then
+    echo "ci-packages: invalid GitHub repository slug: $repo" >&2
+    exit 1
+  fi
+  if [[ ! "$run_id" =~ ^[1-9][0-9]{0,19}$ ]]; then
+    echo "ci-packages: invalid GitHub workflow run_id: $run_id" >&2
+    exit 1
+  fi
+  if [[ -L "$work_dir" || ! -d "$work_dir" ]]; then
+    echo "ci-packages: invalid attempt work directory: $work_dir" >&2
+    exit 1
+  fi
+  if [[ -L "$stage_dir" || ! -d "$stage_dir" ]]; then
+    echo "ci-packages: invalid attempt stage directory: $stage_dir" >&2
+    exit 1
+  fi
+  if [[ -L "$auth_cfg" || ! -f "$auth_cfg" ]]; then
+    echo 'ci-packages: invalid curl auth config file' >&2
+    exit 1
+  fi
+  check_strict_pos_int_range "$attempt_timeout" 5 300 || {
+    echo "ci-packages: invalid attempt_timeout: $attempt_timeout" >&2
+    exit 1
+  }
+
+  local connect_timeout=10
+  if (( attempt_timeout < connect_timeout )); then
+    connect_timeout="$attempt_timeout"
+  fi
+  local meta_max_time=20
+  if (( attempt_timeout < meta_max_time )); then
+    meta_max_time="$attempt_timeout"
+  fi
+  local speed_time=15
+  if (( attempt_timeout < speed_time )); then
+    speed_time="$attempt_timeout"
+  fi
+
+  local idx=0 art_name list_url meta_json http_code curl_rc total_count selected_json
+  local artifact_id expected_digest expected_size zip_api_url hdr_file loc_lines loc_count blob_url line
+  local zip_file actual_digest zip_size extracted_files
+
+  for art_name in "${names[@]}"; do
+    idx=$((idx + 1))
+    if ! validate_run_artifact_name "$art_name"; then
+      echo "ci-packages: invalid artifact name: $art_name" >&2
+      exit 1
+    fi
+
+    meta_json="${work_dir}/meta-${idx}.json"
+    hdr_file="${work_dir}/redirect-${idx}.hdr"
+    zip_file="${work_dir}/artifact-${idx}.zip"
+    rm -f -- "$meta_json" "$hdr_file" "$zip_file"
+
+    list_url="https://api.github.com/repos/${repo}/actions/runs/${run_id}/artifacts?name=${art_name}&per_page=100"
+    curl_rc=0
+    http_code=$(curl --silent --show-error --proto '=https' --tlsv1.2 \
+      --connect-timeout "$connect_timeout" --max-time "$meta_max_time" \
+      --header 'Accept: application/vnd.github+json' \
+      --header 'X-GitHub-Api-Version: 2022-11-28' \
+      --config "$auth_cfg" \
+      --output "$meta_json" -w '%{http_code}' "$list_url") || curl_rc=$?
+    if [[ "$curl_rc" != 0 ]]; then
+      echo "ci-packages: metadata query failed for artifact '${art_name}' in run ${run_id} (curl exit ${curl_rc})" >&2
+      exit "$curl_rc"
+    fi
+    if [[ "$http_code" != '200' ]]; then
+      if [[ "$http_code" == '403' ]]; then
+        echo "ci-packages: metadata query for artifact '${art_name}' in run ${run_id} returned HTTP 403 (verify job permissions include actions: read)" >&2
+      else
+        echo "ci-packages: metadata query for artifact '${art_name}' in run ${run_id} returned HTTP ${http_code}" >&2
+      fi
+      exit 1
+    fi
+
+    total_count=$(jq -er '.total_count | select(type == "number" and . >= 0 and (. == floor))' "$meta_json") || {
+      echo "ci-packages: malformed artifact metadata response for '${art_name}'" >&2
+      exit 1
+    }
+    if (( total_count > 100 )); then
+      echo "ci-packages: refusing truncated artifact list for '${art_name}' (total_count=${total_count} > 100)" >&2
+      exit 1
+    fi
+
+    # Select the newest non-expired artifact bound to this exact run_id and name
+    # so multi-attempt workflow reruns never resolve an earlier attempt's artifact.
+    selected_json=$(jq -ce --arg name "$art_name" --arg run_id "$run_id" '
+      [ .artifacts[]? | select(.name == $name and .expired == false and ((.workflow_run.id | tostring) == $run_id)) ]
+      | if length == 0 then empty else (sort_by([.created_at, .id]) | last) end
+    ' "$meta_json") || {
+      echo "ci-packages: no non-expired artifact named '${art_name}' found in run ${run_id}" >&2
+      exit 1
+    }
+
+    artifact_id=$(printf '%s\n' "$selected_json" | jq -er '.id | tostring') || exit 1
+    expected_digest=$(printf '%s\n' "$selected_json" | jq -er '.digest // empty') || exit 1
+    expected_size=$(printf '%s\n' "$selected_json" | jq -er '.size_in_bytes | select(type == "number" and . > 0 and (. == floor))') || exit 1
+
+    if [[ ! "$artifact_id" =~ ^[1-9][0-9]{0,19}$ ]]; then
+      echo "ci-packages: invalid artifact id for '${art_name}': ${artifact_id}" >&2
+      exit 1
+    fi
+    if [[ ! "$expected_digest" =~ ^sha256:[0-9a-f]{64}$ ]]; then
+      echo "ci-packages: missing or malformed artifact digest for '${art_name}' (id=${artifact_id}): '${expected_digest}'" >&2
+      exit 1
+    fi
+    if (( expected_size > MONOLITHIC_MAX_BYTES )); then
+      echo "ci-packages: refusing oversized artifact '${art_name}' (${expected_size} > ${MONOLITHIC_MAX_BYTES} bytes)" >&2
+      exit 1
+    fi
+
+    # Request the signed redirect from api.github.com WITHOUT following it so the
+    # GitHub bearer token is never transmitted to Azure Blob Storage.
+    zip_api_url="https://api.github.com/repos/${repo}/actions/artifacts/${artifact_id}/zip"
+    curl_rc=0
+    http_code=$(curl --silent --show-error --proto '=https' --tlsv1.2 \
+      --connect-timeout "$connect_timeout" --max-time "$meta_max_time" \
+      --header 'Accept: application/vnd.github+json' \
+      --header 'X-GitHub-Api-Version: 2022-11-28' \
+      --config "$auth_cfg" \
+      --dump-header "$hdr_file" \
+      --output /dev/null -w '%{http_code}' "$zip_api_url") || curl_rc=$?
+    if [[ "$curl_rc" != 0 ]]; then
+      echo "ci-packages: redirect request failed for artifact '${art_name}' (id=${artifact_id}, curl exit ${curl_rc})" >&2
+      exit "$curl_rc"
+    fi
+    if [[ "$http_code" != '302' ]]; then
+      if [[ "$http_code" == '403' ]]; then
+        echo "ci-packages: redirect request for artifact '${art_name}' (id=${artifact_id}) returned HTTP 403 (verify job permissions include actions: read)" >&2
+      else
+        echo "ci-packages: redirect request for artifact '${art_name}' (id=${artifact_id}) returned HTTP ${http_code} (expected 302)" >&2
+      fi
+      exit 1
+    fi
+
+    loc_lines=$(awk '
+      {
+        line = $0
+        sub(/\r$/, "", line)
+        if (tolower(line) ~ /^location:[ \t]+/) {
+          sub(/^[^:]+:[ \t]+/, "", line)
+          print line
+        }
+      }
+    ' "$hdr_file")
+    loc_count=0
+    blob_url=''
+    while IFS= read -r line; do
+      [[ -n "$line" ]] || continue
+      loc_count=$((loc_count + 1))
+      blob_url="$line"
+    done <<< "$loc_lines"
+    if [[ "$loc_count" != 1 || ! "$blob_url" =~ ^https://[^[:cntrl:][:space:]]+$ ]]; then
+      echo "ci-packages: invalid redirect Location header for artifact '${art_name}' (id=${artifact_id}, count=${loc_count})" >&2
+      exit 1
+    fi
+
+    # Download directly from the signed HTTPS blob URL with zero auth headers and
+    # strict connect, stall (--speed-limit/--speed-time), and total transfer caps.
+    curl_rc=0
+    curl --fail --silent --show-error --globoff --proto '=https' --tlsv1.2 \
+      --connect-timeout "$connect_timeout" --max-time "$attempt_timeout" \
+      --speed-limit 1024 --speed-time "$speed_time" \
+      --output "$zip_file" "$blob_url" || curl_rc=$?
+    if [[ "$curl_rc" != 0 ]]; then
+      echo "ci-packages: blob transfer failed for artifact '${art_name}' (id=${artifact_id}, curl exit ${curl_rc})" >&2
+      exit "$curl_rc"
+    fi
+
+    zip_size=$(file_size_bytes "$zip_file") || exit 1
+    actual_digest="sha256:$(sha256_file "$zip_file")"
+    if [[ "$actual_digest" != "$expected_digest" ]]; then
+      echo "ci-packages: digest mismatch for artifact '${art_name}' (id=${artifact_id}, expected ${expected_digest}, got ${actual_digest})" >&2
+      exit 1
+    fi
+
+    extracted_files=$(extract_verified_artifact_zip "$zip_file" "$work_dir" "$stage_dir" "$MONOLITHIC_MAX_BYTES") || exit 1
+    rm -f -- "$meta_json" "$hdr_file" "$zip_file"
+    echo "ci-packages: downloaded artifact ${art_name} (id=${artifact_id}, bytes=${zip_size}, files=${extracted_files}, digest=${expected_digest})"
+  done
+}
+
+cmd_download_run_artifact() {
+  local repo='' run_id='' dest_arg='' attempt_timeout='' attempts='3'
+  local -a names=()
+  while (( $# > 0 )); do
+    case "$1" in
+      --repo)
+        (( $# >= 2 )) || { usage; exit 2; }
+        repo="$2"
+        shift 2 ;;
+      --run-id)
+        (( $# >= 2 )) || { usage; exit 2; }
+        run_id="$2"
+        shift 2 ;;
+      --dest)
+        (( $# >= 2 )) || { usage; exit 2; }
+        dest_arg="$2"
+        shift 2 ;;
+      --attempt-timeout)
+        (( $# >= 2 )) || { usage; exit 2; }
+        attempt_timeout="$2"
+        shift 2 ;;
+      --attempts)
+        (( $# >= 2 )) || { usage; exit 2; }
+        attempts="$2"
+        shift 2 ;;
+      --name)
+        (( $# >= 2 )) || { usage; exit 2; }
+        names+=("$2")
+        shift 2 ;;
+      *)
+        usage
+        exit 2 ;;
+    esac
+  done
+
+  if [[ -z "$repo" || -z "$run_id" || -z "$dest_arg" || -z "$attempt_timeout" || ${#names[@]} -eq 0 ]]; then
+    usage
+    exit 2
+  fi
+  if ! validate_github_repo_slug "$repo"; then
+    echo "ci-packages: invalid GitHub repository slug: $repo" >&2
+    exit 1
+  fi
+  if [[ ! "$run_id" =~ ^[1-9][0-9]{0,19}$ ]]; then
+    echo "ci-packages: invalid GitHub workflow run_id: $run_id" >&2
+    exit 1
+  fi
+  check_strict_pos_int_range "$attempt_timeout" 5 300 || {
+    echo "ci-packages: invalid --attempt-timeout (expected 5..300): $attempt_timeout" >&2
+    exit 1
+  }
+  check_strict_pos_int_range "$attempts" 1 5 || {
+    echo "ci-packages: invalid --attempts (expected 1..5): $attempts" >&2
+    exit 1
+  }
+
+  local i j
+  for (( i = 0; i < ${#names[@]}; i++ )); do
+    if ! validate_run_artifact_name "${names[$i]}"; then
+      echo "ci-packages: invalid artifact name: ${names[$i]}" >&2
+      exit 1
+    fi
+    for (( j = 0; j < i; j++ )); do
+      if [[ "${names[$i]}" == "${names[$j]}" ]]; then
+        echo "ci-packages: duplicate --name argument: ${names[$i]}" >&2
+        exit 1
+      fi
+    done
+  done
+
+  require_tools curl jq openssl awk unzip find sort uniq wc mkdir rm mv sleep || exit 1
+  local timeout_cmd=''
+  resolve_gnu_timeout timeout_cmd || exit 1
+
+  local gh_token="${GH_TOKEN:-${GITHUB_TOKEN:-}}"
+  if [[ -z "$gh_token" ]]; then
+    echo 'ci-packages: GH_TOKEN or GITHUB_TOKEN is required for download-run-artifact' >&2
+    exit 1
+  fi
+  if [[ ! "$gh_token" =~ ^[^[:cntrl:][:space:]\"\\]+$ ]]; then
+    echo 'ci-packages: invalid characters in GH_TOKEN/GITHUB_TOKEN' >&2
+    exit 1
+  fi
+
+  if [[ "$dest_arg" == *[$'\r\n']* ]]; then
+    echo 'ci-packages: invalid destination path' >&2
+    exit 1
+  fi
+  local dest=''
+  dest=$(resolve_caller_path "$dest_arg")
+  while [[ "$dest" == */ && "$dest" != '/' ]]; do
+    dest="${dest%/}"
+  done
+  if [[ -z "$dest" || "$dest" == '/' || "$dest" == '.' || "$dest" == '..' ]]; then
+    echo "ci-packages: refusing unsafe artifact destination: $dest" >&2
+    exit 1
+  fi
+  if [[ -L "$dest" || ( -e "$dest" && ! -d "$dest" ) ]]; then
+    echo "ci-packages: refusing symlinked or non-directory artifact destination: $dest" >&2
+    exit 1
+  fi
+
+  local dest_parent=''
+  dest_parent=$(dirname -- "$dest")
+  mkdir -p -- "$dest_parent"
+  if [[ ! -d "$dest_parent" ]]; then
+    echo "ci-packages: failed to create parent directory for artifact destination: $dest_parent" >&2
+    exit 1
+  fi
+
+  ensure_scratch
+  local auth_cfg="$scratch_dir/gh-artifact-auth.cfg"
+  (
+    umask 077
+    printf 'header = "Authorization: Bearer %s"\n' "$gh_token" > "$auth_cfg"
+  )
+  unset gh_token GH_TOKEN GITHUB_TOKEN
+
+  local dl_root=''
+  dl_root=$(mktemp -d "${dest_parent}/.ci-artifact-dl.XXXXXX")
+  chmod 700 "$dl_root"
+  extra_cleanup_dir="$dl_root"
+
+  rm -rf -- "$dest"
+
+  local attempt rc=1 attempt_work='' attempt_stage=''
+  for (( attempt = 1; attempt <= attempts; attempt++ )); do
+    attempt_work="${dl_root}/attempt-${attempt}.work"
+    attempt_stage="${dl_root}/attempt-${attempt}.stage"
+    rm -rf -- "$attempt_work" "$attempt_stage" "$dest"
+    mkdir -p -- "$attempt_work" "$attempt_stage"
+    chmod 700 "$attempt_work"
+
+    rc=0
+    "$timeout_cmd" --kill-after=10s "${attempt_timeout}s" \
+      "$repo_root/scripts/ci-packages.sh" _download-run-artifact-once \
+      "$repo" "$run_id" "$attempt_work" "$attempt_stage" "$auth_cfg" "$attempt_timeout" \
+      "${names[@]}" || rc=$?
+
+    rm -rf -- "$attempt_work"
+    if [[ "$rc" == 0 ]]; then
+      if [[ -L "$dest" || -e "$dest" ]]; then
+        echo "ci-packages: unexpected existing destination before atomic move: $dest" >&2
+        rm -rf -- "$attempt_stage"
+        exit 1
+      fi
+      mv -- "$attempt_stage" "$dest"
+      rm -rf -- "$dl_root"
+      extra_cleanup_dir=''
+      return 0
+    fi
+
+    rm -rf -- "$attempt_stage" "$dest"
+    if (( attempt < attempts )); then
+      if [[ "$rc" == 124 || "$rc" == 137 ]]; then
+        echo "ci-packages: download-run-artifact timed out after ${attempt_timeout}s (attempt ${attempt}/${attempts}, exit ${rc}); wiping partial state and retrying" >&2
+      else
+        echo "ci-packages: download-run-artifact failed (attempt ${attempt}/${attempts}, exit ${rc}); wiping partial state and retrying" >&2
+      fi
+      sleep $((attempt * 2))
+    fi
+  done
+
+  echo "::error::ci-packages: download-run-artifact failed after ${attempts} attempt(s) for run ${run_id} (last exit ${rc}): ${names[*]}" >&2
+  exit "$rc"
+}
+
 cmd="${1:-}"
 if [[ -z "$cmd" ]]; then
   usage
@@ -5687,6 +6252,8 @@ case "$cmd" in
   verify-local-regula-receipt) cmd_verify_local_regula_receipt "$@" ;;
   write-no-comments-receipt) cmd_write_no_comments_receipt "$@" ;;
   verify-no-comments-shards) cmd_verify_no_comments_shards "$@" ;;
+  download-run-artifact) cmd_download_run_artifact "$@" ;;
+  _download-run-artifact-once) cmd_download_run_artifact_once "$@" ;;
   check-tag) cmd_check_tag "$@" ;;
   pack-mathlib-cone) cmd_pack_mathlib_cone "$@" ;;
   pack-main-base) cmd_pack_main_base "$@" ;;
