@@ -23,6 +23,8 @@ import AcornVerif.CurrentAgreement
 import AcornVerif.CurrentCheckpoint
 import AcornVerif.CurrentCheckpointSize
 import AcornVerif.CurrentImage
+import AcornVerif.FilesystemSecurity
+import AcornVerif.IpcJsonSecurity
 
 public meta section
 
@@ -193,6 +195,22 @@ private def pins02 : Array (Lean.Name × Array Lean.Name) := #[
   (`Acorn.Host.microduckAdapter_distinguishes_depth_distance,
     #[`propext, `Classical.choice, `Quot.sound]),
   (`Acorn.Host.microduckAdapter_distinguishes_depth_status,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.FilesystemSecurity.checkpointFileRights_spec,
+    #[]),
+  (`AcornVerif.FilesystemSecurity.admitCheckpointFileType_iff,
+    #[`propext]),
+  (`AcornVerif.FilesystemSecurity.admitCheckpointFileType_refuses_symlinks_and_special,
+    #[`propext]),
+  (`AcornVerif.IpcJsonSecurity.control_discard_then_newline_recovers,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.IpcJsonSecurity.control_stop_after_oversized,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.IpcJsonSecurity.json_keyset_logarithmic_height,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.IpcJsonSecurity.json_parseBounded_sound_and_equiv,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.IpcJsonSecurity.json_parseBounded_refuses_large_container,
     #[`propext, `Classical.choice, `Quot.sound])
 ]
 
