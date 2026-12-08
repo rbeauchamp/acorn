@@ -75,10 +75,9 @@ private def inductiveOwnerOf (env : Environment) (name : Name) : Option Name :=
     throw "quarantine module inventory differs"
   return owners
 
-def localExecutingWorkspaceGroups (requireClean : Bool := true) :
-    IO (List (String × List Name)) := do
-  let manifest ← AcornArtifacts.admitManifest requireClean (some "acorn")
-  let declaredLocalDirs := (manifest.deps.filter (·.isLocalWorkspace)).toList.map (·.dirName)
+private def localExecutingWorkspaceGroupsFrom (deps : Array AcornArtifacts.LockedDep)
+    (requireClean : Bool := true) : IO (List (String × List Name)) := do
+  let declaredLocalDirs := (deps.filter (·.isLocalWorkspace)).toList.map (·.dirName)
   if let some pkgsMeta ← AcornArtifacts.symlinkMetadata? "../packages" then
     unless pkgsMeta.type == .dir do
       throw (IO.userError "departure ownership: non-directory local workspace root ../packages")
@@ -93,25 +92,51 @@ def localExecutingWorkspaceGroups (requireClean : Bool := true) :
           throw (IO.userError s!"departure ownership: non-directory local package {wpDir}")
         let realWp ← IO.FS.realPath wpDir
         unless realWp == realPackages / wp.dirName do
-          throw (IO.userError s!"departure ownership: local package {wpDir} resolves outside {realPackages}")
+          throw (IO.userError
+            s!"departure ownership: local package {wpDir} resolves outside {realPackages}")
         if (← AcornArtifacts.symlinkMetadata? (wpDir / ".git")).isSome then
-          throw (IO.userError s!"departure ownership: local package {wpDir} must not contain nested .git")
+          throw (IO.userError
+            s!"departure ownership: local package {wpDir} must not contain nested .git")
         unless declaredLocalDirs.contains wp.dirName do
           throw (IO.userError
-            s!"departure ownership: local executing package packages/{wp.dirName} is absent from lake-manifest.json")
-  let mut groups : List (String × List Name) := []
-  for dep in manifest.deps do
+            (s!"departure ownership: local executing package packages/{wp.dirName} " ++
+              "is absent from lake-manifest.json"))
+  let mut localDeps :
+      Array (AcornArtifacts.LockedDep × AcornModuleInventory.WorkspacePackage) := #[]
+  for dep in deps do
     if dep.isLocalWorkspace then
       let some wp := AcornModuleInventory.localWorkspacePackageByDir? dep.dirName
-        | throw (IO.userError s!"departure ownership: unlisted local workspace package {dep.dirName}")
+        | throw (IO.userError
+            s!"departure ownership: unlisted local workspace package {dep.dirName}")
       if wp.tier.isExecuting then
-        let pkgMods ← AcornModuleInventory.localPackageModules wp requireClean
-        let execMods := (pkgMods.filter (!AcornModuleInventory.isDecisionRegistry ·)).toList
-        groups := (dep.dirName, execMods) :: groups
+        localDeps := localDeps.push (dep, wp)
+  let tasks ← localDeps.mapM fun (dep, wp) =>
+    IO.asTask (prio := .dedicated) do
+      let pkgMods ← AcornModuleInventory.localPackageModules wp requireClean
+      let execMods := (pkgMods.filter (!AcornModuleInventory.isDecisionRegistry ·)).toList
+      return (dep.dirName, execMods)
+  let mut groups : List (String × List Name) := []
+  let mut firstErr? : Option IO.Error := none
+  for task in tasks do
+    match task.get with
+    | .ok group => groups := group :: groups
+    | .error err =>
+      if firstErr?.isNone then
+        firstErr? := some err
+  if let some err := firstErr? then
+    throw err
   return groups.reverse
 
-def check (env : Environment) (rootMaintained maintained : Array Name) : IO Unit := do
-  AcornModuleInventory.checkShardsCovered `AcornTools.Boundary.Departures registeredShards
+def localExecutingWorkspaceGroups (requireClean : Bool := true) :
+    IO (List (String × List Name)) := do
+  let manifest ← AcornArtifacts.admitManifest requireClean (some "acorn")
+  localExecutingWorkspaceGroupsFrom manifest.deps requireClean
+
+def checkWith (allRootModules : Array Name) (deps : Array AcornArtifacts.LockedDep)
+    (env : Environment) (rootMaintained maintained : Array Name) : IO Unit := do
+  let nonArchive := allRootModules.filter (!AcornModuleInventory.isArchiveModule ·)
+  IO.ofExcept (AcornModuleInventory.checkShardsCoveredPure `AcornTools.Boundary.Departures
+    nonArchive.toList registeredShards)
   IO.ofExcept (Candidates.validateCandidates Candidates.manifests (inductiveOwnerOf env))
   let departures := Blessed.allDepartures
   let some (.inductInfo declaration) := env.find? `Acorn.Departure
@@ -119,32 +144,44 @@ def check (env : Environment) (rootMaintained maintained : Array Name) : IO Unit
   require (declaration.ctors.length == departures.length &&
     (departures.map Blessed.key).eraseDups.length == departures.length)
     "closed departure domain differs"
-  let localGroups ← localExecutingWorkspaceGroups true
+  let localGroups ← localExecutingWorkspaceGroupsFrom deps true
   let merged ← IO.ofExcept ((mergeMaintainedPackages rootMaintained.toList localGroups).mapError
     fun msg => s!"departure ownership: {msg}")
   let localExecMods := localGroups.flatMap Prod.snd
   IO.ofExcept ((checkLocalPackagesCovered localExecMods maintained.toList).mapError
     fun msg => s!"departure ownership: {msg}")
-  require (maintained.all (AcornArtifacts.nameIn merged))
+  let mergedSet : NameSet := merged.foldl (fun acc m => acc.insert m) {}
+  require (maintained.all mergedSet.contains)
     "maintained departure scope contains module outside merged root and local packages"
   let blessedOwners := Blessed.modules.map Prod.fst
   let candidateOwners := Candidates.candidateModules Candidates.manifests
   let allowedOwners := blessedOwners ++ candidateOwners
   discard (IO.ofExcept ((checkQuarantineInventory merged blessedOwners candidateOwners).mapError
     fun msg => s!"departure ownership: {msg}"))
+  let blessedOwnerSet : NameSet := blessedOwners.foldl (fun acc m => acc.insert m) {}
+  let candidateOwnerSet : NameSet := candidateOwners.foldl (fun acc m => acc.insert m) {}
   for owner in allowedOwners do
     require (env.getModuleIdx? owner).isSome
       s!"quarantine module {owner} is absent from compiled environment"
   let mut actualBlessed : List Name := []
   let mut actualCandidate : List (Name × Name) := []
-  for (name, info) in env.constants do
-    if let .inductInfo _ := info then
-      if let some index := env.getModuleIdxFor? name then
-        if let some owner := (env.header.modules[index.toNat]?).map (·.module) then
-          if AcornArtifacts.nameIn blessedOwners owner then
-            actualBlessed := name :: actualBlessed
-          else if AcornArtifacts.nameIn candidateOwners owner then
-            actualCandidate := (owner, name) :: actualCandidate
+  let mut seenInductives : NameSet := {}
+  for h : modIdx in [:env.header.modules.size] do
+    let modName := env.header.modules[modIdx].module
+    if AcornArtifacts.nameIsPrefixOf `Init modName ||
+        AcornArtifacts.nameIsPrefixOf `Std modName then
+      continue
+    let some data := env.header.moduleData[modIdx]? | continue
+    for cname in data.constNames do
+      if seenInductives.contains cname then continue
+      seenInductives := seenInductives.insert cname
+      if let some (.inductInfo _) := env.find? cname then
+        if let some index := env.getModuleIdxFor? cname then
+          if let some owner := (env.header.modules[index.toNat]?).map (·.module) then
+            if blessedOwnerSet.contains owner then
+              actualBlessed := cname :: actualBlessed
+            else if candidateOwnerSet.contains owner then
+              actualCandidate := (owner, cname) :: actualCandidate
   require (actualBlessed.length == Blessed.types.length &&
     actualBlessed.all (AcornArtifacts.nameIn Blessed.types))
     s!"quarantine data-type inventory differs: {actualBlessed}"
@@ -166,6 +203,11 @@ def check (env : Environment) (rootMaintained maintained : Array Name) : IO Unit
       if origins.any (fun origin => Blessed.key origin == Blessed.key departure) then
         require (entry.contains s!"`{owner}`") s!"{Blessed.key departure} omits locus {owner}"
   IO.println "departures: compiled domain, quarantine modules/types and register loci admitted"
+
+def check (env : Environment) (rootMaintained maintained : Array Name) : IO Unit := do
+  let allRootModules ← AcornModuleInventory.allTrackedModules
+  let manifest ← AcornArtifacts.admitManifest true (some "acorn")
+  checkWith allRootModules manifest.deps env rootMaintained maintained
 
 private theorem selfCheck_shards_and_blessed :
     (AcornModuleInventory.checkShardsCoveredPure `AcornTools.Boundary.Departures

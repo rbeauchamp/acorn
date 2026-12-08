@@ -29,13 +29,42 @@ private theorem rewardRange_lo_nonpos10 : numerical32 rewardRange.lower ≤ 0 :=
 private theorem rewardRange_hi_nonneg10 : 0 ≤ numerical32 rewardRange.upper := by
   rw [rewardRange_bounds.2]; exact Nat.cast_nonneg 64
 
-private theorem b64_add_00 : binary64Zero.add binary64Zero = binary64Zero := by decide
-private theorem b64_add_01 : binary64Zero.add binary64One = binary64One := by decide
-private theorem b64_add_10 : binary64One.add binary64Zero = binary64One := by decide
-private theorem b64_one_not_less_one10 : binary64One.less binary64One = false := by decide
+private theorem b64_add_00 : binary64Zero.add binary64Zero = binary64Zero := by decide +kernel
+private theorem b64_add_01 : binary64Zero.add binary64One = binary64One := by decide +kernel
+private theorem b64_add_10 : binary64One.add binary64Zero = binary64One := by decide +kernel
+private theorem b64_one_not_less_one10 : binary64One.less binary64One = false := by decide +kernel
 
-private theorem widen_oneUnit10 : Conversion.widen oneUnit.value = binary64One := by decide
-private theorem widen_zeroUnit10 : Conversion.widen zeroUnit.value = binary64Zero := by decide
+private theorem widen_oneUnit10 : Conversion.widen oneUnit.value = binary64One := by decide +kernel
+private theorem widen_zeroUnit10 : Conversion.widen zeroUnit.value = binary64Zero := by
+  decide +kernel
+private theorem widen_zeroWeight_eq10 : Conversion.widen zeroWeight.value = binary64Zero := by
+  decide +kernel
+private theorem widen_zeroTrace_eq10 : Conversion.widen zeroTrace.value = binary64Zero := by
+  decide +kernel
+private theorem widen_oneLatent_eq10 : Conversion.widen oneLatent.value = binary64One := by
+  decide +kernel
+private theorem oneTrace10_legal : traceRange.Contains Binary32.one := by decide +kernel
+private theorem project_trace_one10 :
+    Bounded32.project traceRange Binary32.one = ⟨Binary32.one, oneTrace10_legal⟩ := by
+  decide +kernel
+private theorem project_trace_zero_mag10 :
+    (Bounded32.project traceRange Binary32.zero).value.magnitudeEq 0 = true := by decide +kernel
+private theorem b32_zero_mag0_10 : Binary32.zero.magnitudeEq 0 = true := by decide +kernel
+private theorem b32_negZero_mag0_10 : Binary32.zero.negate.magnitudeEq 0 = true := by
+  decide +kernel
+private theorem tenDoor_optCount_pos10 : 0 < tenDoorCfg.plannerConfig.model.optionCount := by
+  decide +kernel
+private theorem m0_gamma_eff_fin10 :
+    ((Conversion.widen tenDoorCfg.plannerConfig.gamma.value).mul
+      (binary64One.sub (Conversion.widen defaultOptionTermProb.value))).Finite := by decide +kernel
+private theorem m0_gamma_term_fin10 :
+    ((Conversion.widen tenDoorCfg.plannerConfig.gamma.value).mul
+      (Conversion.widen defaultOptionTermProb.value)).Finite := by decide +kernel
+private theorem probeReward10_pos_eq :
+    (Bounded32.project rewardRange Binary32.one).value = Binary32.one := by decide +kernel
+private theorem probeReward10_neg_eq :
+    (Bounded32.project rewardRange Binary32.one.negate).value = Binary32.one.negate := by
+  decide +kernel
 
 private theorem policySum_oneHot_fold {n : Nat} (tgt : Fin n)
     (pol : Vector UnitProb n)
@@ -145,7 +174,7 @@ theorem weightedScalar_oneHot10 (mask : ActionMask tenDoorCfg.maxActions)
     ws.Finite ∧
       numerical64 ws = numerical32 (read (v2OptionTargetAction tenDoorCfg mask opt)) := by
   intro pol pSum ws
-  set tgt : Fin 10 := v2OptionTargetAction tenDoorCfg mask opt
+  let tgt : Fin 10 := v2OptionTargetAction tenDoorCfg mask opt
   have hPol : ∀ a : Fin 10, pol.get a = if a.val = tgt.val then oneUnit else zeroUnit := fun a =>
     vec_get_ofFn (fun b : Fin 10 => if b.val = tgt.val then oneUnit else zeroUnit) a
   have hSumEq : pSum = binary64One := by
@@ -247,11 +276,12 @@ private theorem smdpDynaBackupStep10_preserves_signed
     ZeroLatentPlannerSigned10 (smdpDynaBackupStep p (v2OptionPolicy tenDoorCfg mask)) a0 hit := by
   unfold smdpDynaBackupStep smdpDynaBackupStepCosted
   rw [CostedWith.dite_val]
-  split_ifs with hPop
-  · simp only [CostedWith.bind_val, CostedWith.mapSite_val, CostedWith.op_val]
+  by_cases hPop : 0 < p.queries.populatedCount
+  · rw [dite_eq_left hPop]
+    simp only [CostedWith.bind_val, CostedWith.mapSite_val, CostedWith.op_val]
     rcases hInv with ⟨hTrB, hTrRB, hOptS, hV, hQA0, hQOther, hQSat⟩
     have hPull := QuerySet.nextPopulatedQuery_satisfies p.queries hPop _ hQSat
-    set pulled := p.queries.nextPopulatedQuery hPop
+    let pulled := p.queries.nextPopulatedQuery hPop
     have hLatEq : pulled.2.1.latent = probeZeroLatent := hPull.1.1
     have hActEq : pulled.2.1.action = a0 := hPull.1.2
     have hZ0 : ZeroLatentVec pulled.2.1.latent := hLatEq ▸ probeZeroLatent_zero
@@ -283,12 +313,11 @@ private theorem smdpDynaBackupStep10_preserves_signed
         (valueScalar_abs_le _) (hActEq ▸ hQA0) hPrimTgt
     have hOptRes : 0 ≤ hitSign hit * numerical32 optOut.1.value := by
       dsimp only [optOut]; unfold smdpOptionBackupCosted; rw [CostedWith.dite_val]
-      have hOptPos : 0 < tenDoorCfg.plannerConfig.model.optionCount := by decide
-      rw [dite_eq_left hOptPos]
+      rw [dite_eq_left tenDoor_optCount_pos10]
       simp only [CostedWith.bind_val, CostedWith.mapSite_val, CostedWith.op_val]
       let opt : Fin tenDoorCfg.optionCount :=
         ⟨p.totalBackups.toNat % tenDoorCfg.plannerConfig.model.optionCount,
-          Nat.mod_lt _ hOptPos⟩
+          Nat.mod_lt _ tenDoor_optCount_pos10⟩
       have hPol : (CostedWith.op SmdpSite.expectedBootstrap
           (v2OptionPolicy tenDoorCfg mask opt pulled.2.1.latent)).val =
           v2OptionPolicy tenDoorCfg mask opt pulled.2.1.latent := CostedWith.op_val _ _
@@ -329,7 +358,7 @@ private theorem smdpDynaBackupStep10_preserves_signed
         rw [hActEq]; intro hE; exact hb (Fin.ext hE.symm)
       rw [vec_get_set_ne10 _ _ hNe]
       exact hQOther b hb
-  · simp only [CostedWith.op_val]; exact hInv
+  · rw [dite_eq_right hPop, CostedWith.op_val]; exact hInv
 
 private theorem runSmdpBackups10_preserves_signed (budget : Nat)
     (mask : ActionMask tenDoorCfg.maxActions)
@@ -396,6 +425,18 @@ private theorem zeroLatentPlannerZero10_to_signed (p : SmdpPlannerState tenDoorC
   · rw [hV, mul_zero]
   · rw [hQ a0, mul_zero]
 
+private theorem smdpDynaBackupStep_unchanged10
+    (mask : ActionMask tenDoorCfg.maxActions)
+    (p : SmdpPlannerState tenDoorCfg.plannerConfig) :
+    let q := smdpDynaBackupStep p (v2OptionPolicy tenDoorCfg mask)
+    q.transitions = p.transitions ∧ q.smdpOptions = p.smdpOptions ∧
+      q.stateValueTrace = p.stateValueTrace ∧ q.actionValueTraces = p.actionValueTraces := by
+  unfold smdpDynaBackupStep smdpDynaBackupStepCosted
+  rw [CostedWith.dite_val]
+  split
+  · simp only [CostedWith.bind_val, CostedWith.mapSite_val, CostedWith.op_val, and_self]
+  · simp only [CostedWith.op_val, and_self]
+
 private theorem smdpDynaBackupStep10_preserves_zero
     (mask : ActionMask tenDoorCfg.maxActions)
     (p : SmdpPlannerState tenDoorCfg.plannerConfig) (a0 : Fin 10)
@@ -405,22 +446,7 @@ private theorem smdpDynaBackupStep10_preserves_zero
     (zeroLatentPlannerZero10_to_signed p a0 true hZ)
   have hN := smdpDynaBackupStep10_preserves_signed mask p a0 false
     (zeroLatentPlannerZero10_to_signed p a0 false hZ)
-  have hTrEq : (smdpDynaBackupStep p (v2OptionPolicy tenDoorCfg mask)).transitions =
-      p.transitions := by
-    unfold smdpDynaBackupStep smdpDynaBackupStepCosted; rw [CostedWith.dite_val]
-    split <;> simp only [CostedWith.bind_val, CostedWith.mapSite_val, CostedWith.op_val]
-  have hOptEq : (smdpDynaBackupStep p (v2OptionPolicy tenDoorCfg mask)).smdpOptions =
-      p.smdpOptions := by
-    unfold smdpDynaBackupStep smdpDynaBackupStepCosted; rw [CostedWith.dite_val]
-    split <;> simp only [CostedWith.bind_val, CostedWith.mapSite_val, CostedWith.op_val]
-  have hSVTrEq : (smdpDynaBackupStep p (v2OptionPolicy tenDoorCfg mask)).stateValueTrace =
-      p.stateValueTrace := by
-    unfold smdpDynaBackupStep smdpDynaBackupStepCosted; rw [CostedWith.dite_val]
-    split <;> simp only [CostedWith.bind_val, CostedWith.mapSite_val, CostedWith.op_val]
-  have hAVTrEq : (smdpDynaBackupStep p (v2OptionPolicy tenDoorCfg mask)).actionValueTraces =
-      p.actionValueTraces := by
-    unfold smdpDynaBackupStep smdpDynaBackupStepCosted; rw [CostedWith.dite_val]
-    split <;> simp only [CostedWith.bind_val, CostedWith.mapSite_val, CostedWith.op_val]
+  obtain ⟨hTrEq, hOptEq, hSVTrEq, hAVTrEq⟩ := smdpDynaBackupStep_unchanged10 mask p
   have hVp := hP.2.2.2.1; have hVn := hN.2.2.2.1
   have hQp := hP.2.2.2.2.1; have hQn := hN.2.2.2.2.1
   simp only [hitSign, ↓reduceIte, Bool.false_eq_true, one_mul, neg_one_mul] at hVp hVn hQp hQn
@@ -473,27 +499,25 @@ private theorem probeReward10_val (hit : Bool) :
     let r := Bounded32.project rewardRange (if hit then Binary32.one else Binary32.one.negate)
     r.value = (if hit then Binary32.one else Binary32.one.negate) ∧
       numerical32 r.value = hitSign hit := by
-  intro r
   cases hit
-  · have hEq : r.value = Binary32.one.negate := by decide
-    refine ⟨hEq, ?_⟩; rw [hEq]
+  · refine ⟨probeReward10_neg_eq, ?_⟩
+    rw [ite_eq_right Bool.false_ne_true, probeReward10_neg_eq]
     change (-1 : ℚ) * ((2 ^ 23 : Nat) : ℚ) * (2 : ℚ) ^ (-23 : Int) = -1
     rw [Nat.cast_pow, Nat.cast_ofNat, ← zpow_natCast, mul_assoc, ← zpow_add₀ two_ne_zero]
     exact mul_one (-1)
-  · have hEq : r.value = Binary32.one := by decide
-    refine ⟨hEq, ?_⟩; rw [hEq]; exact binary32_one_numerical
+  · exact ⟨probeReward10_pos_eq, probeReward10_pos_eq ▸ binary32_one_numerical⟩
 
 private theorem safeUpdateWeight64_zero10 (stepSize : UnitProb)
     (err64 : Binary64) (tr : ModelTrace) (hEF : err64.Finite) (hE0 : numerical64 err64 = 0) :
     numerical32 (safeUpdateWeight64 stepSize err64 zeroWeight tr).value = 0 := by
   unfold safeUpdateWeight64; split
   · exact binary32_zero_numerical
-  · rw [updateWeight64_eq]
+  · rw [updateWeight64_eq, widen_zeroWeight_eq10]
     have hM1 := b64_mul_zero_r _ err64 (Conversion.widen_finite _ stepSize.legal.1) hEF hE0
     have hM2 := b64_mul_zero_l _ (Conversion.widen tr.value)
       hM1.1 (Conversion.widen_finite _ tr.legal.1) hM1.2
-    have hA := b64_add_zero_l (Conversion.widen zeroWeight.value) _
-      (by decide) hM2.1 (by decide) (by rw [hM2.2, abs_zero]; exact Nat.cast_nonneg _)
+    have hA := b64_add_zero_l binary64Zero _
+      b64_zero_fin hM2.1 b64_zero_num (by rw [hM2.2, abs_zero]; exact Nat.cast_nonneg _)
     have hN := narrow_zero_of_num64 _ hA.1 (hA.2.trans hM2.2)
     rcases weightRange_bounds with ⟨hWL, hWU⟩
     exact project_zero_of_num weightRange (hWL.le.trans (q_neg_nat_le_zero10 16))
@@ -552,7 +576,7 @@ private theorem safeUpdateWeight64_sign10 (hit : Bool) (err64 : Binary64)
     have hM2B : |numerical64 ((Conversion.widen defaultPlannerStepSize.value).mul err64) *
         numerical64 (Conversion.widen tr.value)| ≤ 110 := by
       rw [hWTrN, abs_mul, abs_of_nonneg hTr0]
-      simpa only [mul_one] using mul_le_mul hM1Abs hTr1 hTr0 (Nat.cast_nonneg 110)
+      exact (mul_le_mul hM1Abs hTr1 hTr0 (Nat.cast_nonneg 110)).trans (mul_one (110 : ℚ)).le
     have hM2 := b64_mul_right_nonneg_sign10 hit _ _ hM1.1 hWTr (by rw [hWTrN]; exact hTr0)
       (hM2B.trans (q_nat_le10 110 1000 rfl)) hM1.2
     have hM2Err := binary64_mul_finite_error _ _ hM1.1 hWTr
@@ -594,14 +618,13 @@ private theorem updateStateTraceEntry_bounds10 (gamma : StrictDiscount) (tc rho 
     have hDecB : |numerical64 (Conversion.widen gamma.value) *
         numerical64 (Conversion.widen tc.value)| ≤ 1 := by
       rw [hWGN, hWTCN, abs_mul, abs_of_nonneg hGB.1, abs_of_nonneg hTCB.1]
-      simpa only [mul_one] using mul_le_mul hGB.2 hTCB.2 hTCB.1 zero_le_one
+      exact (mul_le_mul hGB.2 hTCB.2 hTCB.1 zero_le_one).trans (mul_one (1 : ℚ)).le
     have hDecF :=
       (binary64_mul_finite_error _ _ hWG hWTC (hDecB.trans (q_nat_le10 1 1000000 rfl))).1
-    have hZ0 := b64_mul_zero_r _ (Conversion.widen zeroTrace.value) hDecF (by decide) (by decide)
+    rw [widen_zeroTrace_eq10, widen_oneLatent_eq10]
+    have hZ0 := b64_mul_zero_r _ binary64Zero hDecF b64_zero_fin b64_zero_num
     have hWR := Conversion.widen_finite rho.value rho.legal.1
     have hWRN := numerical_widen_exact rho.value rho.legal.1
-    have hW1 : Conversion.widen oneLatent.value = binary64One := by decide
-    rw [hW1]
     have hCurF := (binary64_mul_finite_error _ binary64One hWR b64_one_fin
       (by rw [hWRN, b64_one_num, mul_one, abs_of_nonneg hRhoB.1]
           exact hRhoB.2.trans (q_nat_le10 1 1000000 rfl))).1
@@ -629,8 +652,34 @@ private theorem updateStateTraceEntry_bounds10 (gamma : StrictDiscount) (tc rho 
   · rw [show zeroTrace.value = Binary32.zero from rfl, binary32_zero_numerical]
     exact ⟨le_rfl, zero_le_one⟩
 
+private theorem project_trace_add_one10 (z : Binary64) (hZF : z.Finite) (hZ0 : numerical64 z = 0) :
+    Bounded32.project traceRange (Conversion.narrow (z.add binary64One)) =
+      ⟨Binary32.one, oneTrace10_legal⟩ := by
+  have hAdd := b64_add_zero_l _ binary64One hZF b64_one_fin hZ0
+    (by rw [b64_one_num, abs_one]; exact q_nat_le10 1 1000000 rfl)
+  have hNar := narrow_finite_of_abs_le _ hAdd.1
+    (by rw [hAdd.2, b64_one_num, abs_one]; exact q_nat_le10 1 1000000 rfl)
+  have hNarR := narrow_roundNearestEven _ hAdd.1 hNar
+  rw [hAdd.2, b64_one_num, Rat.cast_one, roundNearestEven_binary32_one] at hNarR
+  have hNarEq : Conversion.narrow _ = Binary32.one :=
+    b32_eq_one_of_num10 _ hNar (Rat.cast_inj (α := ℝ) |>.mp (hNarR.trans Rat.cast_one.symm))
+  rw [hNarEq]; exact project_trace_one10
+
+private theorem project_trace_zero_mag_of_num64 (z : Binary64) (hZF : z.Finite)
+    (hZ0 : numerical64 z = 0) :
+    (Bounded32.project traceRange (Conversion.narrow z)).value.magnitudeEq 0 = true := by
+  have hNar := narrow_zero_of_num64 _ hZF hZ0
+  have hTR : numerical32 traceRange.lower = -64 ∧ numerical32 traceRange.upper = 64 :=
+    rewardRange_bounds
+  have hP0 := project_zero_of_num traceRange (hTR.1.le.trans (q_neg_nat_le_zero10 64))
+    ((Nat.cast_nonneg 64).trans hTR.2.symm.le) _ hNar.1 hNar.2
+  have hFin := (Bounded32.project traceRange (Conversion.narrow z)).legal.1
+  rcases b32_eq_zero_or_negZero _ hFin hP0 with hEq | hEq
+  · rw [hEq]; exact b32_zero_mag0_10
+  · rw [hEq]; exact b32_negZero_mag0_10
+
 private theorem updateActionTraceEntry_zero_one10 (gamma : StrictDiscount) (tc : UnitProb) :
-    updateActionTraceEntry gamma tc zeroTrace oneLatent true = ⟨Binary32.one, by decide⟩ ∧
+    updateActionTraceEntry gamma tc zeroTrace oneLatent true = ⟨Binary32.one, oneTrace10_legal⟩ ∧
     (updateActionTraceEntry gamma tc zeroTrace oneLatent false).value.magnitudeEq 0 = true := by
   have hGB := strictDiscount_bounds gamma
   have hTCB := unitProb_bounds10 tc
@@ -641,34 +690,18 @@ private theorem updateActionTraceEntry_zero_one10 (gamma : StrictDiscount) (tc :
   have hDecB : |numerical64 (Conversion.widen gamma.value) *
       numerical64 (Conversion.widen tc.value)| ≤ 1 := by
     rw [hWGN, hWTCN, abs_mul, abs_of_nonneg hGB.1, abs_of_nonneg hTCB.1]
-    simpa only [mul_one] using mul_le_mul hGB.2 hTCB.2 hTCB.1 zero_le_one
+    exact (mul_le_mul hGB.2 hTCB.2 hTCB.1 zero_le_one).trans (mul_one (1 : ℚ)).le
   have hDecF := (binary64_mul_finite_error _ _ hWG hWTC (hDecB.trans (q_nat_le10 1 1000000 rfl))).1
-  have hZ0 := b64_mul_zero_r _ (Conversion.widen zeroTrace.value) hDecF (by decide) (by decide)
+  have hZ0 := b64_mul_zero_r _ binary64Zero hDecF b64_zero_fin b64_zero_num
   constructor
   · unfold updateActionTraceEntry; simp only [↓reduceIte]; split
-    · have hW1 : Conversion.widen oneLatent.value = binary64One := by decide
-      rw [hW1]
-      have hAdd := b64_add_zero_l _ binary64One hZ0.1 b64_one_fin hZ0.2
-        (by rw [b64_one_num, abs_one]; exact q_nat_le10 1 1000000 rfl)
-      have hNar := narrow_finite_of_abs_le _ hAdd.1
-        (by rw [hAdd.2, b64_one_num, abs_one]; exact q_nat_le10 1 1000000 rfl)
-      have hNarR := narrow_roundNearestEven _ hAdd.1 hNar
-      rw [hAdd.2, b64_one_num, Rat.cast_one, roundNearestEven_binary32_one] at hNarR
-      have hNarEq : Conversion.narrow _ = Binary32.one :=
-        b32_eq_one_of_num10 _ hNar (Rat.cast_inj (α := ℝ) |>.mp (hNarR.trans Rat.cast_one.symm))
-      rw [hNarEq]; decide
-    · decide
+    · rw [widen_zeroTrace_eq10, widen_oneLatent_eq10]
+      exact project_trace_add_one10 _ hZ0.1 hZ0.2
+    · exact project_trace_one10
   · unfold updateActionTraceEntry; simp only [Bool.false_eq_true, ↓reduceIte]; split
-    · have hNar := narrow_zero_of_num64 _ hZ0.1 hZ0.2
-      have hTR : numerical32 traceRange.lower = -64 ∧ numerical32 traceRange.upper = 64 :=
-        rewardRange_bounds
-      have hP0 := project_zero_of_num traceRange (hTR.1.le.trans (q_neg_nat_le_zero10 64))
-        ((Nat.cast_nonneg 64).trans hTR.2.symm.le) _ hNar.1 hNar.2
-      have hFin := (Bounded32.project traceRange
-        (Conversion.narrow (((Conversion.widen gamma.value).mul
-          (Conversion.widen tc.value)).mul (Conversion.widen zeroTrace.value)))).legal.1
-      rcases b32_eq_zero_or_negZero _ hFin hP0 with hEq | hEq <;> rw [hEq] <;> decide
-    · decide
+    · rw [widen_zeroTrace_eq10]
+      exact project_trace_zero_mag_of_num64 _ hZ0.1 hZ0.2
+    · exact project_trace_zero_mag10
 
 private theorem smdpOptionModel10_update_initial_signed
     (mask : ActionMask tenDoorCfg.maxActions)
@@ -710,7 +743,8 @@ private theorem smdpOptionModel10_update_initial_signed
       hM0RB hM0OB
   have hRew := probeReward10_val hit
   have hEffF : ((Conversion.widen m0.gamma.value).mul
-      (binary64One.sub (Conversion.widen defaultOptionTermProb.value))).Finite := by decide
+      (binary64One.sub (Conversion.widen defaultOptionTermProb.value))).Finite :=
+    m0_gamma_eff_fin10
   let tgtRew64 := smdpRewardTarget64 m0.gamma defaultOptionTermProb rew expPred.reward
   let dRew64 := tgtRew64.sub (Conversion.widen curPred.reward.value)
   let tgtGt := smdpGammaTauTarget m0.gamma defaultOptionTermProb expPred.gammaTau
@@ -744,9 +778,8 @@ private theorem smdpOptionModel10_update_initial_signed
   have hDeltaLat : ∀ i : Fin tenDoorCfg.latentDim,
       (dLat64.get i).Finite ∧ numerical64 (dLat64.get i) = 0 := fun i => by
     dsimp only [dLat64]; rw [vec_get_ofFn]
-    have hGB : ((Conversion.widen m0.gamma.value).mul
-        (Conversion.widen defaultOptionTermProb.value)).Finite := by decide
-    have hT1 := b64_mul_zero_r _ _ hGB (Conversion.widen_finite _ (probeZeroLatent.get i).legal.1)
+    have hT1 := b64_mul_zero_r _ _ m0_gamma_term_fin10
+      (Conversion.widen_finite _ (probeZeroLatent.get i).legal.1)
       (by rw [numerical_widen_exact _ (probeZeroLatent.get i).legal.1, probeZeroLatent_zero i])
     have hT2 := b64_mul_zero_r _ _ hEffF
       (Conversion.widen_finite _ (expPred.discountedLatent.get i).legal.1)
@@ -761,7 +794,7 @@ private theorem smdpOptionModel10_update_initial_signed
     have hSubR := binary64_sub_roundNearestEven _ _ hTgt.1 hPL hSubF
     rw [hTgt.2, hT2.2, hPL0, Rat.cast_zero, sub_zero, roundNearestEven_zero] at hSubR
     exact ⟨hSubF, Rat.cast_inj (α := ℝ) |>.mp (hSubR.trans Rat.cast_zero.symm)⟩
-  set tc := offPolicyTraceWeight tenDoorCfg.plannerTraceMode tenDoorCfg.plannerLambda piProb muProb
+  let tc := offPolicyTraceWeight tenDoorCfg.plannerTraceMode tenDoorCfg.plannerLambda piProb muProb
   let outJacs := (CostedWith.mapVector
     (fun j : OptionDiscount curPred.gammaTau.toStrictDiscount =>
       CostedWith.op SmdpSite.smdpTarget j.toUnitProb)
@@ -776,41 +809,22 @@ private theorem smdpOptionModel10_update_initial_signed
     vec_get_replicate10 _ a
   have hActBias :
       ((a.val == a0.val) = true →
-        activateBiasTrace tc zeroTrace (a.val == a0.val) = ⟨Binary32.one, by decide⟩) ∧
+        activateBiasTrace tc zeroTrace (a.val == a0.val) = ⟨Binary32.one, oneTrace10_legal⟩) ∧
       ((a.val == a0.val) = false →
         (activateBiasTrace tc zeroTrace (a.val == a0.val)).value.magnitudeEq 0 = true) := by
+    have hMul := b64_mul_zero_r (Conversion.widen tc.value) binary64Zero
+      (Conversion.widen_finite _ tc.legal.1) b64_zero_fin b64_zero_num
     constructor
     · intro hT; rw [hT]; unfold activateBiasTrace activateTraceEntry
       simp only [↓reduceIte]; split
-      · have hMul := b64_mul_zero_r (Conversion.widen tc.value) (Conversion.widen zeroTrace.value)
-          (Conversion.widen_finite _ tc.legal.1) (by decide) (by decide)
-        have hW1 : Conversion.widen oneLatent.value = binary64One := by decide
-        rw [hW1]
-        have hAdd := b64_add_zero_l _ binary64One hMul.1 b64_one_fin hMul.2
-          (by rw [b64_one_num, abs_one]; exact q_nat_le10 1 1000000 rfl)
-        have hNar := narrow_finite_of_abs_le _ hAdd.1
-          (by rw [hAdd.2, b64_one_num, abs_one]; exact q_nat_le10 1 1000000 rfl)
-        have hNarR := narrow_roundNearestEven _ hAdd.1 hNar
-        rw [hAdd.2, b64_one_num, Rat.cast_one, roundNearestEven_binary32_one] at hNarR
-        have hNarEq : Conversion.narrow _ = Binary32.one :=
-          b32_eq_one_of_num10 _ hNar
-            (Rat.cast_inj (α := ℝ) |>.mp (hNarR.trans Rat.cast_one.symm))
-        rw [hNarEq]; decide
-      · decide
+      · rw [widen_zeroTrace_eq10, widen_oneLatent_eq10]
+        exact project_trace_add_one10 _ hMul.1 hMul.2
+      · exact project_trace_one10
     · intro hF; rw [hF]; unfold activateBiasTrace activateTraceEntry
       simp only [Bool.false_eq_true, ↓reduceIte]; split
-      · have hMul := b64_mul_zero_r (Conversion.widen tc.value) (Conversion.widen zeroTrace.value)
-          (Conversion.widen_finite _ tc.legal.1) (by decide) (by decide)
-        have hNar := narrow_zero_of_num64 _ hMul.1 hMul.2
-        have hTR : numerical32 traceRange.lower = -64 ∧ numerical32 traceRange.upper = 64 :=
-          rewardRange_bounds
-        have hZ0 := project_zero_of_num traceRange (hTR.1.le.trans (q_neg_nat_le_zero10 64))
-          ((Nat.cast_nonneg 64).trans hTR.2.symm.le) _ hNar.1 hNar.2
-        have hFin := (Bounded32.project traceRange
-          (Conversion.narrow ((Conversion.widen tc.value).mul
-            (Conversion.widen zeroTrace.value)))).legal.1
-        rcases b32_eq_zero_or_negZero _ hFin hZ0 with hEq | hEq <;> rw [hEq] <;> decide
-      · decide
+      · rw [widen_zeroTrace_eq10]
+        exact project_trace_zero_mag_of_num64 _ hMul.1 hMul.2
+      · exact project_trace_zero_mag10
   rw [hSliceEq, hSlInit]
   simp only [SmdpOptionSlice.applyTdCosted, activateSliceTracesCosted, updateSliceScalarHeadCosted,
     updateSliceOutcomeCosted, storeSliceTracesCosted, SmdpOptionSlice.initial,
@@ -823,7 +837,7 @@ private theorem smdpOptionModel10_update_initial_signed
       rw [binary32_zero_numerical, mul_zero]
     · have hB := hActBias.1 hEq; rw [hEq] at hB; rw [hB]
       exact safeUpdateWeight64_sign10 hit dRew64 zeroWeight
-        ⟨Binary32.one, by decide⟩ hDeltaRew.1
+        ⟨Binary32.one, oneTrace10_legal⟩ hDeltaRew.1
         (by rw [hDeltaRew.2, q_hitSign_abs10]; exact q_nat_le10 1 128 rfl)
         (by rw [hDeltaRew.2, q_hitSign_sq10]; exact zero_le_one)
         binary32_zero_numerical
@@ -865,6 +879,16 @@ private theorem updateRealActionValues_get_bias10 {d actionCount : Nat} (gamma :
   rw [vec_get_map10, vec_get_mapFinIdx10]
   simp only [updateRealActionSliceCosted, updateSliceScalarHeadCosted,
     CostedWith.bind_val, CostedWith.ofFn_val, CostedWith.op_val, CostedWith.pure_val]
+
+private theorem smdpModelLearnCosted_unchanged10
+    (p : SmdpPlannerState tenDoorCfg.plannerConfig)
+    (inp : SmdpTransitionInput tenDoorCfg.plannerConfig.model) :
+    let l := (smdpModelLearnCosted p inp).val
+    l.stateValue = p.stateValue ∧ l.stateValueTrace = p.stateValueTrace ∧
+      l.actionValues = p.actionValues ∧ l.actionValueTraces = p.actionValueTraces ∧
+      l.queries = p.queries := by
+  simp only [smdpModelLearnCosted, CostedWith.bind_val, CostedWith.mapSite_val,
+    CostedWith.op_val, CostedWith.attach_val, and_self]
 
 theorem smdpLearnAndPlan10_step1_signed (mask : ActionMask tenDoorCfg.maxActions)
     (p : SmdpPlannerState tenDoorCfg.plannerConfig)
@@ -1009,21 +1033,8 @@ theorem smdpLearnAndPlan10_step1_signed (mask : ActionMask tenDoorCfg.maxActions
     rw [hOptGet]
     exact smdpOptionModel10_update_initial_signed mask opt a0 hit
       (optionTargetProbs.get opt) behaviorProb a
-  have hLearnedSV : learned.stateValue = p.stateValue := by
-    rw [← hLearned]; simp only [smdpModelLearnCosted, CostedWith.bind_val, CostedWith.mapSite_val,
-      CostedWith.op_val, CostedWith.attach_val]
-  have hLearnedSVTr : learned.stateValueTrace = p.stateValueTrace := by
-    rw [← hLearned]; simp only [smdpModelLearnCosted, CostedWith.bind_val, CostedWith.mapSite_val,
-      CostedWith.op_val, CostedWith.attach_val]
-  have hLearnedAV : learned.actionValues = p.actionValues := by
-    rw [← hLearned]; simp only [smdpModelLearnCosted, CostedWith.bind_val, CostedWith.mapSite_val,
-      CostedWith.op_val, CostedWith.attach_val]
-  have hLearnedAVTr : learned.actionValueTraces = p.actionValueTraces := by
-    rw [← hLearned]; simp only [smdpModelLearnCosted, CostedWith.bind_val, CostedWith.mapSite_val,
-      CostedWith.op_val, CostedWith.attach_val]
-  have hLearnedQ : learned.queries = p.queries := by
-    rw [← hLearned]; simp only [smdpModelLearnCosted, CostedWith.bind_val, CostedWith.mapSite_val,
-      CostedWith.op_val, CostedWith.attach_val]
+  obtain ⟨hLearnedSV, hLearnedSVTr, hLearnedAV, hLearnedAVTr, hLearnedQ⟩ :=
+    hLearned ▸ smdpModelLearnCosted_unchanged10 p inp
   have hVN0 : numerical32 vNextReal.value = 0 := by
     have hEv := linearHead_eval_zeroLatent (d := tenDoorCfg.latentDim)
       learned.stateValue probeZeroLatent probeZeroLatent_zero
@@ -1085,7 +1096,7 @@ theorem smdpLearnAndPlan10_step1_signed (mask : ActionMask tenDoorCfg.maxActions
       rw [hLearnedAVTr, hZ.2.2.2.2.2.1 a0]; rfl
     rw [hSelf, hTrZ, hQTrAct.1]
     exact safeUpdateWeight64_sign10 hit _ (learned.actionValues.get a0).bias
-      ⟨Binary32.one, by decide⟩ hQErr.1 hQErr.2.1 hQErr.2.2
+      ⟨Binary32.one, oneTrace10_legal⟩ hQErr.1 hQErr.2.1 hQErr.2.2
       (by rw [hLearnedAV]; exact hZ.2.2.2.2.1 a0)
       (by rw [binary32_one_numerical]; exact zero_le_one) (by rw [binary32_one_numerical])
   have hQOtherUpd : ∀ b : Fin 10, b ≠ a0 → numerical32
