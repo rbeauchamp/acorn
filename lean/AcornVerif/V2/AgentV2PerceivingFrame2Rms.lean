@@ -54,10 +54,10 @@ private theorem q_le_of_sqrt_hi {d t hi : ℚ} (mid : ℚ)
 
 private theorem q_sq_le_of_sqrt_err {d t : ℚ}
     (hErr : |(d : ℝ) - Real.sqrt (t : ℝ)| ≤ 1 / 50000)
-    (hdNN : 0 ≤ d) (htNN : 0 ≤ t) (htHi : t ≤ (4 / 10) ^ 2) :
-    d ^ 2 ≤ t + 2 / 100000 := by
-  have hRtLe : Real.sqrt (t : ℝ) ≤ 4 / 10 := by
-    have h1 : (t : ℝ) ≤ (4 / 10 : ℝ) ^ 2 := le_trans (q_le_to_r htHi) (by norm_num)
+    (hdNN : 0 ≤ d) (htNN : 0 ≤ t) (htHi : t ≤ (7 / 10) ^ 2) :
+    d ^ 2 ≤ t + 3 / 100000 := by
+  have hRtLe : Real.sqrt (t : ℝ) ≤ 7 / 10 := by
+    have h1 : (t : ℝ) ≤ (7 / 10 : ℝ) ^ 2 := le_trans (q_le_to_r htHi) (by norm_num)
     have h2 := Real.sqrt_le_sqrt h1; rwa [Real.sqrt_sq (by norm_num)] at h2
   have hdNNR : (0 : ℝ) ≤ (d : ℝ) := by simpa only [Rat.cast_zero] using q_le_to_r hdNN
   have htNNR : (0 : ℝ) ≤ (t : ℝ) := by simpa only [Rat.cast_zero] using q_le_to_r htNN
@@ -68,13 +68,13 @@ private theorem q_sq_le_of_sqrt_err {d t : ℚ}
   rw [hExp] at hSq
   exact Rat.cast_le (K := ℝ).mp (by
     rw [Rat.cast_pow, Rat.cast_add]
-    have hC : ((2 / 100000 : ℚ) : ℝ) = 2 / 100000 := by norm_num
+    have hC : ((3 / 100000 : ℚ) : ℝ) = 3 / 100000 := by norm_num
     rw [hC]
     exact le_trans hSq (add_le_add le_rfl (le_trans
       (add_le_add (mul_le_mul_of_nonneg_left hRtLe (by norm_num)) le_rfl) (by norm_num))))
 
 private theorem q_same_sign_of_approx {x y rx ry : ℚ}
-    (hProd : 0 ≤ rx * ry) (hRx : 477 / 1000 ≤ |rx|) (hRy : 2 / 10 ≤ |ry|)
+    (hProd : 0 ≤ rx * ry) (hRx : 2 / 10 ≤ |rx|) (hRy : 2 / 10 ≤ |ry|)
     (hEx : |x - rx| ≤ 1 / 100000) (hEy : |y - ry| ≤ 1 / 100000) :
     0 ≤ x * y := by
   have hE2 := abs_le.mp hEx; have hE4 := abs_le.mp hEy
@@ -105,10 +105,10 @@ private theorem q_same_sign_of_approx {x y rx ry : ℚ}
     exact mul_nonneg_of_nonpos_of_nonpos hxNP hyNP
 
 private theorem q_sq_ge_of_approx {y r : ℚ}
-    (hE : |y - r| ≤ 1 / 100000) (hY : |y| ≤ 210 / 100) : r ^ 2 - 1 / 10000 ≤ y ^ 2 := by
+    (hE : |y - r| ≤ 1 / 100000) (hY : |y| ≤ 240 / 100) : r ^ 2 - 1 / 10000 ≤ y ^ 2 := by
   have hE' : |r - y| ≤ 1 / 100000 := by rwa [abs_sub_comm]
-  have hR : |r| ≤ 211 / 100 := le_trans (q_abs_le_of_sub hE' hY) (by norm_num)
-  have hSum : |r + y| ≤ 421 / 100 :=
+  have hR : |r| ≤ 241 / 100 := le_trans (q_abs_le_of_sub hE' hY) (by norm_num)
+  have hSum : |r + y| ≤ 481 / 100 :=
     le_trans (abs_add_le r y) (le_trans (add_le_add hR hY) (by norm_num))
   have hP : |r ^ 2 - y ^ 2| ≤ 1 / 10000 := by
     rw [sq_sub_sq, abs_mul]
@@ -128,8 +128,8 @@ theorem perceiving_obs32_bounds {maxTokens maxScalars : Nat}
     let bt := tokenBucket cfg.tokenBuckets cfg.tokenBucketsPos word
     let b : Fin cfg.obsDim := ⟨bt.val, by unfold AgentConfig.obsDim; omega⟩
     let obs32 := unitScalarVecToBinary32 (encodeObs cfg obs)
-    ((3 / 8 : ℚ) - 1 / 10000 ≤ |numerical32 (obs32.get b)| ∧
-      |numerical32 (obs32.get b)| ≤ 1) ∧
+    ((3749 / 10000 : ℚ) ≤ |numerical32 (obs32.get b)| ∧
+      |numerical32 (obs32.get b)| ≤ 77 / 100) ∧
     (obs32.get b).Finite ∧
     (∀ j : Fin cfg.obsDim, j ≠ b → obs32.get j = Binary32.zero) := by
   set obs := singleTokenObs (maxScalars := maxScalars) hTok word
@@ -193,10 +193,27 @@ theorem perceiving_obs32_bounds {maxTokens maxScalars : Nat}
     rw [Rat.cast_abs, Rat.cast_sub, Rat.cast_div, Rat.cast_div, Rat.cast_ofNat, Rat.cast_ofNat,
       Rat.cast_ofNat]
     exact hyAbsR)
+  have hTanhHi : |realTanh (numerical64 x : ℝ)| ≤ ((762 / 1000 : ℚ) : ℝ) := by
+    rw [realTanh_abs_eq]
+    have hLe1 : |(numerical64 x : ℝ)| ≤ ((1 : ℚ) : ℝ) := by
+      rw [hAdd.2, ← Rat.cast_abs]; exact q_le_to_r hcHi
+    have hT1 : realTanh ((1 : ℚ) : ℝ) ≤ ((762 / 1000 : ℚ) : ℝ) :=
+      realTanh_val_le_cert (u := 1) (q1 := 88248 / 100000) (q4 := 60648 / 100000)
+        (q8 := 36781 / 100000) (hi := 762 / 1000)
+        (by decide +kernel) (by decide +kernel) (by decide +kernel) (by decide +kernel)
+        (by decide +kernel) (by decide +kernel) (by decide +kernel) (by decide +kernel)
+    exact le_trans (realTanh_mono hLe1) hT1
+  have hyAbsHiR : |(numerical64 y : ℝ)| ≤ ((762 / 1000 : ℚ) : ℝ) + 3 / 100000000 :=
+    r_abs_le_of_sub hyErr hTanhHi
+  have hyAbsHiQ : |numerical64 y| ≤ 762 / 1000 + 3 / 100000000 := Rat.cast_le (K := ℝ).mp (by
+    rw [Rat.cast_abs, Rat.cast_add]
+    have h3 : ((3 / 100000000 : ℚ) : ℝ) = 3 / 100000000 := by norm_num
+    rw [h3]; exact hyAbsHiR)
+  have hHi := q_abs_le_of_sub hN.2 hyAbsHiQ
   have hLo := q_abs_ge_of_sub hN.2 hAbsQ
   rw [sub_sub] at hLo
-  refine ⟨⟨by rw [hGetB, hProj]; exact le_trans (sub_le_sub_left (by norm_num) _) hLo,
-      by rw [hGetB, hProj]; exact abs_le.mpr ⟨hNLo, hNHi⟩⟩,
+  refine ⟨⟨by rw [hGetB, hProj]; exact le_trans (by decide +kernel) hLo,
+      by rw [hGetB, hProj]; exact le_trans hHi (by decide +kernel)⟩,
     by rw [hGetB, hProj]; exact hN.1, fun j hNe => ?_⟩
   unfold unitScalarVecToBinary32; rw [vec_get_ofFn]
   by_cases hT : j.val < cfg.tokenBuckets
@@ -252,238 +269,406 @@ private theorem div_narrow_exact (v : Binary32) (den : Binary64) (hv : v.Finite)
   rw [sub_add_sub_cancel] at hTri
   exact le_trans hTri (le_trans (add_le_add hN.2 hDE) (by norm_num))
 
-private theorem perceiving_rmsDenom_bounds (x2 x4 : Vector Binary32 16) (cAbs : ℚ)
-    (hcLo : (110 / 1000 : ℚ) ≤ cAbs) (hcHi : cAbs ≤ 321 / 1000)
+def unitOfFin16 (j : Fin 16) : Fin 8 := ⟨j.val % 8, Nat.mod_lt j.val (by decide)⟩
+
+private theorem fin16_pair_split_rms (f : Fin 16 → ℚ) :
+    ((List.finRange 16).map f).sum =
+      ((List.finRange 8).map fun u : Fin 8 =>
+        f ⟨u.val, Nat.lt_trans u.isLt (by decide)⟩ +
+          f ⟨8 + u.val, Nat.add_lt_add_left u.isLt 8⟩).sum := by
+  have hSplit : List.finRange 16 =
+      (List.finRange 8).map (fun u : Fin 8 => ⟨u.val, Nat.lt_trans u.isLt (by decide)⟩) ++
+      (List.finRange 8).map (fun u : Fin 8 => ⟨8 + u.val, Nat.add_lt_add_left u.isLt 8⟩) := by
+    decide +kernel
+  rw [hSplit, List.map_append, List.sum_append, List.map_map, List.map_map, ← list_sum_add]
+  rfl
+
+private theorem unitOfFin16_lo (u : Fin 8) :
+    unitOfFin16 ⟨u.val, Nat.lt_trans u.isLt (by decide)⟩ = u :=
+  Fin.ext (Nat.mod_eq_of_lt u.isLt)
+
+private theorem unitOfFin16_hi (u : Fin 8) :
+    unitOfFin16 ⟨8 + u.val, Nat.add_lt_add_left u.isLt 8⟩ = u := by
+  apply Fin.ext
+  change (8 + u.val) % 8 = u.val
+  rw [Nat.add_mod_left]
+  exact Nat.mod_eq_of_lt u.isLt
+
+private theorem sum4_le_lam_sum2 (x2 x4 : Vector Binary32 16) (obsAbs : ℚ)
+    (hObsNN : 0 ≤ obsAbs)
+    (hx2Each : ∀ j : Fin 16,
+      (v2RtuUnitSpec (unitOfFin16 j)).lo2 * obsAbs ≤ |numerical32 (x2.get j)| ∧
+      |numerical32 (x2.get j)| ≤ (v2RtuUnitSpec (unitOfFin16 j)).hi2 * obsAbs)
+    (hPairRot : ∀ u : Fin 8,
+      numerical32 (x4.get ⟨u.val, Nat.lt_trans u.isLt (by decide)⟩) ^ 2 +
+        numerical32 (x4.get ⟨8 + u.val, Nat.add_lt_add_left u.isLt 8⟩) ^ 2 ≤
+        (v2RtuUnitSpec u).rot *
+          (numerical32 (x2.get ⟨u.val, Nat.lt_trans u.isLt (by decide)⟩) ^ 2 +
+            numerical32 (x2.get ⟨8 + u.val, Nat.add_lt_add_left u.isLt 8⟩) ^ 2)) :
+    ((List.finRange 16).map fun j => numerical32 (x4.get j) ^ 2).sum ≤
+      (217 / 50 : ℚ) * ((List.finRange 16).map fun j => numerical32 (x2.get j) ^ 2).sum := by
+  let lam : ℚ := 217 / 50
+  let p2 : Fin 8 → ℚ := fun u =>
+    numerical32 (x2.get ⟨u.val, Nat.lt_trans u.isLt (by decide)⟩) ^ 2 +
+      numerical32 (x2.get ⟨8 + u.val, Nat.add_lt_add_left u.isLt 8⟩) ^ 2
+  let p4 : Fin 8 → ℚ := fun u =>
+    numerical32 (x4.get ⟨u.val, Nat.lt_trans u.isLt (by decide)⟩) ^ 2 +
+      numerical32 (x4.get ⟨8 + u.val, Nat.add_lt_add_left u.isLt 8⟩) ^ 2
+  let dualCoef : Fin 8 → ℚ := fun u =>
+    let sp := v2RtuUnitSpec u
+    (sp.rot - lam) * (if sp.rot ≤ lam then 2 * sp.lo2 ^ 2 else 2 * sp.hi2 ^ 2)
+  have hDualLe : ((List.finRange 8).map dualCoef).sum ≤ 0 := by decide +kernel
+  have hEach : ∀ u ∈ List.finRange 8, p4 u - lam * p2 u ≤ dualCoef u * obsAbs ^ 2 := by
+    intro u _
+    have hRot := hPairRot u
+    have h1 := hx2Each ⟨u.val, Nat.lt_trans u.isLt (by decide)⟩
+    have h2 := hx2Each ⟨8 + u.val, Nat.add_lt_add_left u.isLt 8⟩
+    rw [unitOfFin16_lo] at h1
+    rw [unitOfFin16_hi] at h2
+    have hLo0 : 0 ≤ (v2RtuUnitSpec u).lo2 := by fin_cases u <;> decide +kernel
+    have hP2Lo : 2 * (v2RtuUnitSpec u).lo2 ^ 2 * obsAbs ^ 2 ≤ p2 u := by
+      have hs1 := pow_le_pow_left₀ (mul_nonneg hLo0 hObsNN) h1.1 2
+      have hs2 := pow_le_pow_left₀ (mul_nonneg hLo0 hObsNN) h2.1 2
+      rw [sq_abs, mul_pow] at hs1 hs2
+      dsimp only [p2]; linarith
+    have hP2Hi : p2 u ≤ 2 * (v2RtuUnitSpec u).hi2 ^ 2 * obsAbs ^ 2 := by
+      have hs1 := pow_le_pow_left₀ (abs_nonneg _) h1.2 2
+      have hs2 := pow_le_pow_left₀ (abs_nonneg _) h2.2 2
+      rw [sq_abs, mul_pow] at hs1 hs2
+      dsimp only [p2]; linarith
+    have hSub : p4 u - lam * p2 u ≤ ((v2RtuUnitSpec u).rot - lam) * p2 u := by
+      dsimp only [p4, p2] at hRot ⊢; linarith
+    dsimp only [dualCoef]
+    by_cases hC : (v2RtuUnitSpec u).rot ≤ lam
+    · rw [ite_eq_left hC]
+      have hNeg : (v2RtuUnitSpec u).rot - lam ≤ 0 := sub_nonpos.mpr hC
+      have hM := mul_le_mul_of_nonpos_left hP2Lo hNeg
+      linarith
+    · rw [ite_eq_right hC]
+      have hPos : 0 ≤ (v2RtuUnitSpec u).rot - lam := sub_nonneg.mpr (le_of_not_ge hC)
+      have hM := mul_le_mul_of_nonneg_left hP2Hi hPos
+      linarith
+  have hSumDiff := list_sum_le_sum (List.finRange 8) (fun u => p4 u - lam * p2 u)
+    (fun u => dualCoef u * obsAbs ^ 2) hEach
+  have hLhs : ((List.finRange 8).map fun u => p4 u - lam * p2 u).sum =
+      ((List.finRange 8).map p4).sum - lam * ((List.finRange 8).map p2).sum := by
+    have hS : ∀ l : List (Fin 8), (l.map fun u => p4 u - lam * p2 u).sum =
+        (l.map p4).sum + (l.map fun u => (-lam) * p2 u).sum := fun l => by
+      rw [← list_sum_add]; congr 1; apply List.map_congr_left; intro u _; ring
+    rw [hS, list_sum_mul_left]; ring
+  have hRhs : ((List.finRange 8).map fun u => dualCoef u * obsAbs ^ 2).sum =
+      obsAbs ^ 2 * ((List.finRange 8).map dualCoef).sum := by
+    rw [← list_sum_mul_left]; congr 1; apply List.map_congr_left; intro u _; ring
+  rw [hLhs, hRhs] at hSumDiff
+  have hNonpos : ((List.finRange 8).map p4).sum - lam * ((List.finRange 8).map p2).sum ≤ 0 :=
+    le_trans hSumDiff (mul_nonpos_of_nonneg_of_nonpos (sq_nonneg obsAbs) hDualLe)
+  rw [fin16_pair_split_rms (fun j => numerical32 (x4.get j) ^ 2),
+    fin16_pair_split_rms (fun j => numerical32 (x2.get j) ^ 2)]
+  exact sub_nonpos.mp hNonpos
+
+private theorem perceiving_rmsDenom_bounds (x2 x4 : Vector Binary32 16) (obsAbs : ℚ)
+    (hObsLo : (3749 / 10000 : ℚ) ≤ obsAbs) (hObsHi : obsAbs ≤ 77 / 100)
     (hx2Each : ∀ j : Fin 16, (x2.get j).Finite ∧
-      (480 / 1000 : ℚ) * cAbs ≤ |numerical32 (x2.get j)| ∧
-      |numerical32 (x2.get j)| ≤ (1001 / 1000 : ℚ) * cAbs)
+      (v2RtuUnitSpec (unitOfFin16 j)).lo2 * obsAbs ≤ |numerical32 (x2.get j)| ∧
+      |numerical32 (x2.get j)| ≤ (v2RtuUnitSpec (unitOfFin16 j)).hi2 * obsAbs)
     (hx4Each : ∀ j : Fin 16, (x4.get j).Finite ∧
       0 ≤ numerical32 (x2.get j) * numerical32 (x4.get j) ∧
-      (184 / 100 : ℚ) * |numerical32 (x2.get j)| ≤ |numerical32 (x4.get j)| ∧
-      |numerical32 (x4.get j)| ≤ (33 / 10 : ℚ) * cAbs)
-    (hSum4Le : ((List.finRange 16).map fun j => numerical32 (x4.get j) ^ 2).sum ≤
-      (905 / 100 : ℚ) * ((List.finRange 16).map fun j => numerical32 (x2.get j) ^ 2).sum) :
+      (v2RtuUnitSpec (unitOfFin16 j)).mr * |numerical32 (x2.get j)| ≤ |numerical32 (x4.get j)| ∧
+      |numerical32 (x4.get j)| ≤ (v2RtuUnitSpec (unitOfFin16 j)).hi4 * obsAbs)
+    (hPairRot : ∀ u : Fin 8,
+      numerical32 (x4.get ⟨u.val, Nat.lt_trans u.isLt (by decide)⟩) ^ 2 +
+        numerical32 (x4.get ⟨8 + u.val, Nat.add_lt_add_left u.isLt 8⟩) ^ 2 ≤
+        (v2RtuUnitSpec u).rot *
+          (numerical32 (x2.get ⟨u.val, Nat.lt_trans u.isLt (by decide)⟩) ^ 2 +
+            numerical32 (x2.get ⟨8 + u.val, Nat.add_lt_add_left u.isLt 8⟩) ^ 2)) :
     let d2 := rmsDenom64 x2 (by decide) Acorn.CompactTrunk.Config.default.rmsEps
     let d4 := rmsDenom64 x4 (by decide) Acorn.CompactTrunk.Config.default.rmsEps
     let sum2 := ((List.finRange 16).map fun j => numerical32 (x2.get j) ^ 2).sum
     d2.Finite ∧ d4.Finite ∧ (1 / 20 : ℚ) ≤ numerical64 d2 ∧
     (1 / 20 : ℚ) ≤ numerical64 d4 ∧
-    (479 / 1000 : ℚ) * cAbs ≤ numerical64 d2 ∧
-    numerical64 d2 ≤ (1005 / 1000 : ℚ) * cAbs ∧
-    numerical64 d4 ≤ (302 / 100 : ℚ) * numerical64 d2 ∧
-    (88 / 100 : ℚ) * cAbs ≤ numerical64 d4 ∧
-    (1 / 25 : ℚ) ≤ sum2 ∧ numerical64 d2 ^ 2 ≤ sum2 / 16 + 3 / 100000 := by
+    (401 / 1000 : ℚ) * obsAbs ≤ numerical64 d2 ∧
+    numerical64 d2 ≤ (809 / 1000 : ℚ) * obsAbs ∧
+    numerical64 d4 ≤ (21 / 10 : ℚ) * numerical64 d2 ∧
+    (499 / 1000 : ℚ) * obsAbs ≤ numerical64 d4 ∧
+    (1 / 3 : ℚ) ≤ sum2 ∧ numerical64 d2 ^ 2 ≤ sum2 / 16 + 4 / 100000 := by
   set sum2 : ℚ := ((List.finRange 16).map fun j => numerical32 (x2.get j) ^ 2).sum
   set sum4 : ℚ := ((List.finRange 16).map fun j => numerical32 (x4.get j) ^ 2).sum
   set t2Q : ℚ := sum2 / 16 + 1 / 100000
   set t4Q : ℚ := sum4 / 16 + 1 / 100000
-  have hcNN : (0 : ℚ) ≤ cAbs := le_trans (by norm_num) hcLo
-  have hcSqLo : (110 / 1000 : ℚ) ^ 2 ≤ cAbs ^ 2 := pow_le_pow_left₀ (by norm_num) hcLo 2
-  have hcSqHi : cAbs ^ 2 ≤ (321 / 1000 : ℚ) ^ 2 := pow_le_pow_left₀ hcNN hcHi 2
-  have hSum2Lo : 16 * ((480 / 1000 : ℚ) * cAbs) ^ 2 ≤ sum2 := by
-    have h := list_sum_le_sum (List.finRange 16) (fun _ => ((480 / 1000 : ℚ) * cAbs) ^ 2)
-      (fun j => numerical32 (x2.get j) ^ 2) (fun j _ => by
-        have h1 := pow_le_pow_left₀ (mul_nonneg (by norm_num) hcNN) (hx2Each j).2.1 2
-        rwa [sq_abs] at h1)
-    rw [list_sum_const, List.length_finRange] at h; exact h
-  have hSum2Hi : sum2 ≤ 16 * ((1001 / 1000 : ℚ) * cAbs) ^ 2 := by
-    have h := list_sum_le_sum (List.finRange 16) (fun j => numerical32 (x2.get j) ^ 2)
-      (fun _ => ((1001 / 1000 : ℚ) * cAbs) ^ 2) (fun j _ => by
-        have h1 := pow_le_pow_left₀ (abs_nonneg _) (hx2Each j).2.2 2
-        rwa [sq_abs] at h1)
-    rw [list_sum_const, List.length_finRange] at h; exact h
-  have hSum2LoNum : (1 / 25 : ℚ) ≤ sum2 := by
-    rw [mul_pow, ← mul_assoc] at hSum2Lo
-    exact le_trans (by norm_num)
-      (le_trans (mul_le_mul_of_nonneg_left hcSqLo (by norm_num)) hSum2Lo)
-  have hSum4LoNum : (1 / 25 : ℚ) ≤ sum4 := by
+  have hObsNN : (0 : ℚ) ≤ obsAbs := le_trans (by decide +kernel) hObsLo
+  have hObsSqLo : (3749 / 10000 : ℚ) ^ 2 ≤ obsAbs ^ 2 :=
+    pow_le_pow_left₀ (by decide +kernel) hObsLo 2
+  have hObsSqHi : obsAbs ^ 2 ≤ (77 / 100 : ℚ) ^ 2 := pow_le_pow_left₀ hObsNN hObsHi 2
+  have hSum4Le : sum4 ≤ (217 / 50 : ℚ) * sum2 :=
+    sum4_le_lam_sum2 x2 x4 obsAbs hObsNN (fun j => ⟨(hx2Each j).2.1, (hx2Each j).2.2⟩) hPairRot
+  have hSum2Lo : ((List.finRange 16).map fun j =>
+      (v2RtuUnitSpec (unitOfFin16 j)).lo2 ^ 2).sum * obsAbs ^ 2 ≤ sum2 := by
     have h := list_sum_le_sum (List.finRange 16)
-      (fun j => (184 / 100 : ℚ) ^ 2 * numerical32 (x2.get j) ^ 2)
+      (fun j => (v2RtuUnitSpec (unitOfFin16 j)).lo2 ^ 2 * obsAbs ^ 2)
+      (fun j => numerical32 (x2.get j) ^ 2) (fun j _ => by
+        have hLo0 : 0 ≤ (v2RtuUnitSpec (unitOfFin16 j)).lo2 := by
+          generalize unitOfFin16 j = u; fin_cases u <;> decide +kernel
+        have h1 := pow_le_pow_left₀ (mul_nonneg hLo0 hObsNN) (hx2Each j).2.1 2
+        rwa [mul_pow, sq_abs] at h1)
+    have hEq : ((List.finRange 16).map fun j =>
+        (v2RtuUnitSpec (unitOfFin16 j)).lo2 ^ 2 * obsAbs ^ 2).sum =
+        ((List.finRange 16).map fun j =>
+          (v2RtuUnitSpec (unitOfFin16 j)).lo2 ^ 2).sum * obsAbs ^ 2 := by
+      rw [mul_comm, ← list_sum_mul_left]; congr 1; apply List.map_congr_left; intro j _; ring
+    rwa [hEq] at h
+  have hSum2Hi : sum2 ≤ ((List.finRange 16).map fun j =>
+      (v2RtuUnitSpec (unitOfFin16 j)).hi2 ^ 2).sum * obsAbs ^ 2 := by
+    have h := list_sum_le_sum (List.finRange 16)
+      (fun j => numerical32 (x2.get j) ^ 2)
+      (fun j => (v2RtuUnitSpec (unitOfFin16 j)).hi2 ^ 2 * obsAbs ^ 2) (fun j _ => by
+        have h1 := pow_le_pow_left₀ (abs_nonneg _) (hx2Each j).2.2 2
+        rwa [mul_pow, sq_abs] at h1)
+    have hEq : ((List.finRange 16).map fun j =>
+        (v2RtuUnitSpec (unitOfFin16 j)).hi2 ^ 2 * obsAbs ^ 2).sum =
+        ((List.finRange 16).map fun j =>
+          (v2RtuUnitSpec (unitOfFin16 j)).hi2 ^ 2).sum * obsAbs ^ 2 := by
+      rw [mul_comm, ← list_sum_mul_left]; congr 1; apply List.map_congr_left; intro j _; ring
+    rwa [hEq] at h
+  have hSum4LoC : ((List.finRange 16).map fun j =>
+      ((v2RtuUnitSpec (unitOfFin16 j)).mr * (v2RtuUnitSpec (unitOfFin16 j)).lo2) ^ 2).sum *
+      obsAbs ^ 2 ≤ sum4 := by
+    have h := list_sum_le_sum (List.finRange 16)
+      (fun j => ((v2RtuUnitSpec (unitOfFin16 j)).mr *
+        (v2RtuUnitSpec (unitOfFin16 j)).lo2) ^ 2 * obsAbs ^ 2)
       (fun j => numerical32 (x4.get j) ^ 2) (fun j _ => by
-        have h1 := pow_le_pow_left₀ (mul_nonneg (by norm_num) (abs_nonneg _))
-          (hx4Each j).2.2.1 2
-        rwa [mul_pow, sq_abs, sq_abs] at h1)
-    rw [list_sum_mul_left] at h
-    exact le_trans (by norm_num) (le_trans (mul_le_mul_of_nonneg_left hSum2LoNum (by norm_num)) h)
+        have hMr0 : 0 ≤ (v2RtuUnitSpec (unitOfFin16 j)).mr := by
+          generalize unitOfFin16 j = u; fin_cases u <;> decide +kernel
+        have hLo0 : 0 ≤ (v2RtuUnitSpec (unitOfFin16 j)).lo2 := by
+          generalize unitOfFin16 j = u; fin_cases u <;> decide +kernel
+        have h1 := le_trans (mul_le_mul_of_nonneg_left (hx2Each j).2.1 hMr0) (hx4Each j).2.2.1
+        rw [← mul_assoc] at h1
+        have h2 := pow_le_pow_left₀ (mul_nonneg (mul_nonneg hMr0 hLo0) hObsNN) h1 2
+        rwa [mul_pow, sq_abs] at h2)
+    have hEq : ((List.finRange 16).map fun j =>
+        ((v2RtuUnitSpec (unitOfFin16 j)).mr *
+          (v2RtuUnitSpec (unitOfFin16 j)).lo2) ^ 2 * obsAbs ^ 2).sum =
+        ((List.finRange 16).map fun j =>
+          ((v2RtuUnitSpec (unitOfFin16 j)).mr *
+            (v2RtuUnitSpec (unitOfFin16 j)).lo2) ^ 2).sum * obsAbs ^ 2 := by
+      rw [mul_comm, ← list_sum_mul_left]; congr 1; apply List.map_congr_left; intro j _; ring
+    rwa [hEq] at h
+  have hMeanLo2 : 16 * (201 / 500 : ℚ) ^ 2 ≤
+      ((List.finRange 16).map fun j => (v2RtuUnitSpec (unitOfFin16 j)).lo2 ^ 2).sum := by
+    decide +kernel
+  have hMeanHi2 : ((List.finRange 16).map fun j =>
+      (v2RtuUnitSpec (unitOfFin16 j)).hi2 ^ 2).sum ≤ 16 * (652 / 1000 : ℚ) := by decide +kernel
+  have hMeanLo4 : 16 * (1 / 2 : ℚ) ^ 2 ≤
+      ((List.finRange 16).map fun j =>
+        ((v2RtuUnitSpec (unitOfFin16 j)).mr *
+          (v2RtuUnitSpec (unitOfFin16 j)).lo2) ^ 2).sum := by decide +kernel
+  have hSum2LoNum : (1 / 3 : ℚ) ≤ sum2 :=
+    le_trans (by decide +kernel)
+      (le_trans (mul_le_mul hMeanLo2 hObsSqLo (by decide +kernel) (by decide +kernel)) hSum2Lo)
+  have hSum4LoNum : (1 / 25 : ℚ) ≤ sum4 :=
+    le_trans (by decide +kernel)
+      (le_trans (mul_le_mul hMeanLo4 hObsSqLo (by decide +kernel) (by decide +kernel)) hSum4LoC)
   have hDen2 := rmsDenom_exact_err x2
     (fun j => ⟨(hx2Each j).1, by
       change |numerical32 (x2.get j)| ≤ 2
+      have hHi2Le : (v2RtuUnitSpec (unitOfFin16 j)).hi2 ≤ 1 := by
+        generalize unitOfFin16 j = u; fin_cases u <;> decide +kernel
       exact le_trans (hx2Each j).2.2
-        (le_trans (mul_le_mul_of_nonneg_left hcHi (by norm_num)) (by norm_num))⟩) hSum2LoNum
+        (le_trans (mul_le_mul hHi2Le hObsHi hObsNN zero_le_one) (by decide +kernel))⟩)
+    (le_trans (by decide +kernel) hSum2LoNum)
   have hDen4 := rmsDenom_exact_err x4
     (fun j => ⟨(hx4Each j).1, by
       change |numerical32 (x4.get j)| ≤ 2
+      have hHi4Le : (v2RtuUnitSpec (unitOfFin16 j)).hi4 ≤ 2 := by
+        generalize unitOfFin16 j = u; fin_cases u <;> decide +kernel
       exact le_trans (hx4Each j).2.2.2
-        (le_trans (mul_le_mul_of_nonneg_left hcHi (by norm_num)) (by norm_num))⟩) hSum4LoNum
+        (le_trans (mul_le_mul hHi4Le hObsHi hObsNN (by decide +kernel)) (by decide +kernel))⟩)
+    hSum4LoNum
   set d2 := rmsDenom64 x2 (by decide) Acorn.CompactTrunk.Config.default.rmsEps
   set d4 := rmsDenom64 x4 (by decide) Acorn.CompactTrunk.Config.default.rmsEps
   have hd2Err : |(numerical64 d2 : ℝ) - Real.sqrt (t2Q : ℝ)| ≤ 1 / 50000 := hDen2.2.1
   have hd4Err : |(numerical64 d4 : ℝ) - Real.sqrt (t4Q : ℝ)| ≤ 1 / 50000 := hDen4.2.1
-  have hd2Lo : (479 / 1000 : ℚ) * cAbs ≤ numerical64 d2 :=
-    q_le_of_sqrt_lo ((480 / 1000 : ℚ) * cAbs) hd2Err (mul_nonneg (by norm_num) hcNN)
+  have hd2Lo : (401 / 1000 : ℚ) * obsAbs ≤ numerical64 d2 :=
+    q_le_of_sqrt_lo ((201 / 500 : ℚ) * obsAbs) hd2Err (mul_nonneg (by decide +kernel) hObsNN)
       (by
         dsimp only [t2Q]
-        have hDiv := div_le_div_of_nonneg_right hSum2Lo (by norm_num : (0 : ℚ) ≤ 16)
-        rw [mul_div_cancel_left₀ _ (by norm_num)] at hDiv
-        exact le_trans hDiv (le_add_of_nonneg_right (by norm_num)))
+        have h1 := le_trans (mul_le_mul_of_nonneg_right hMeanLo2 (sq_nonneg obsAbs)) hSum2Lo
+        have hDiv := div_le_div_of_nonneg_right h1 (by decide +kernel : (0 : ℚ) ≤ 16)
+        rw [mul_assoc, mul_div_cancel_left₀ _ (by decide +kernel), ← mul_pow] at hDiv
+        exact le_trans hDiv (le_add_of_nonneg_right (by decide +kernel)))
       (by
-        have hEq : (479 / 1000 : ℚ) * cAbs + (1 / 1000) * cAbs = (480 / 1000) * cAbs := by ring
-        exact le_trans (add_le_add le_rfl (le_trans (by norm_num)
-          (mul_le_mul_of_nonneg_left hcLo (by norm_num)))) (le_of_eq hEq))
-  have hd2Hi : numerical64 d2 ≤ (1005 / 1000 : ℚ) * cAbs :=
-    q_le_of_sqrt_hi ((1004 / 1000 : ℚ) * cAbs) hd2Err (mul_nonneg (by norm_num) hcNN)
+        have hEq : (401 / 1000 : ℚ) * obsAbs + (1 / 1000) * obsAbs = (201 / 500) * obsAbs := by
+          ring
+        exact le_trans (add_le_add le_rfl (le_trans (by decide +kernel)
+          (mul_le_mul_of_nonneg_left hObsLo (by decide +kernel)))) (le_of_eq hEq))
+  have hd2Hi : numerical64 d2 ≤ (809 / 1000 : ℚ) * obsAbs :=
+    q_le_of_sqrt_hi ((101 / 125 : ℚ) * obsAbs) hd2Err (mul_nonneg (by decide +kernel) hObsNN)
       (by
         dsimp only [t2Q]
-        have hDiv := div_le_div_of_nonneg_right hSum2Hi (by norm_num : (0 : ℚ) ≤ 16)
-        rw [mul_div_cancel_left₀ _ (by norm_num), mul_pow] at hDiv
+        have h1 := le_trans hSum2Hi (mul_le_mul_of_nonneg_right hMeanHi2 (sq_nonneg obsAbs))
+        have hDiv := div_le_div_of_nonneg_right h1 (by decide +kernel : (0 : ℚ) ≤ 16)
+        rw [mul_assoc, mul_div_cancel_left₀ _ (by decide +kernel)] at hDiv
         rw [mul_pow]
-        have hDiff : (1001 / 1000 : ℚ) ^ 2 * cAbs ^ 2 +
-            ((1004 / 1000) ^ 2 - (1001 / 1000) ^ 2) * cAbs ^ 2 =
-            (1004 / 1000) ^ 2 * cAbs ^ 2 := by ring
-        exact le_trans (add_le_add hDiv (le_trans (by norm_num)
-          (mul_le_mul_of_nonneg_left hcSqLo (by norm_num)))) (le_of_eq hDiff))
+        have hDiff : (652 / 1000 : ℚ) * obsAbs ^ 2 +
+            ((101 / 125) ^ 2 - 652 / 1000) * obsAbs ^ 2 = (101 / 125) ^ 2 * obsAbs ^ 2 := by ring
+        exact le_trans (add_le_add hDiv (le_trans (by decide +kernel)
+          (mul_le_mul_of_nonneg_left hObsSqLo (by decide +kernel)))) (le_of_eq hDiff))
       (by
-        have hEq : (1004 / 1000 : ℚ) * cAbs + (1 / 1000) * cAbs = (1005 / 1000) * cAbs := by ring
-        exact le_trans (add_le_add le_rfl (le_trans (by norm_num)
-          (mul_le_mul_of_nonneg_left hcLo (by norm_num)))) (le_of_eq hEq))
-  have hd4Ratio : numerical64 d4 ≤ (302 / 100 : ℚ) * numerical64 d2 := by
-    have hSq : Real.sqrt (t4Q : ℝ) ≤ (301 / 100 : ℝ) * Real.sqrt (t2Q : ℝ) := by
-      rw [← Real.sqrt_sq (by norm_num : (0 : ℝ) ≤ 301 / 100), ← Real.sqrt_mul (by norm_num)]
+        have hEq : (101 / 125 : ℚ) * obsAbs + (1 / 1000) * obsAbs = (809 / 1000) * obsAbs := by
+          ring
+        exact le_trans (add_le_add le_rfl (le_trans (by decide +kernel)
+          (mul_le_mul_of_nonneg_left hObsLo (by decide +kernel)))) (le_of_eq hEq))
+  have hd4Ratio : numerical64 d4 ≤ (21 / 10 : ℚ) * numerical64 d2 := by
+    have hSq : Real.sqrt (t4Q : ℝ) ≤ (209 / 100 : ℝ) * Real.sqrt (t2Q : ℝ) := by
+      rw [← Real.sqrt_sq (by norm_num : (0 : ℝ) ≤ 209 / 100), ← Real.sqrt_mul (by norm_num)]
       apply Real.sqrt_le_sqrt
-      have hQ : t4Q ≤ (301 / 100 : ℚ) ^ 2 * t2Q := by
+      have hQ : t4Q ≤ (209 / 100 : ℚ) ^ 2 * t2Q := by
         dsimp only [t4Q, t2Q]
-        have hDiv := div_le_div_of_nonneg_right hSum4Le (by norm_num : (0 : ℚ) ≤ 16)
+        have hDiv := div_le_div_of_nonneg_right hSum4Le (by decide +kernel : (0 : ℚ) ≤ 16)
         rw [mul_div_assoc] at hDiv
         have h1 := add_le_add hDiv (le_refl (1 / 100000 : ℚ))
-        have h2 : (905 / 100 : ℚ) * (sum2 / 16) + 1 / 100000 ≤
-            (301 / 100 : ℚ) ^ 2 * (sum2 / 16 + 1 / 100000) := by
+        have h2 : (217 / 50 : ℚ) * (sum2 / 16) + 1 / 100000 ≤
+            (209 / 100 : ℚ) ^ 2 * (sum2 / 16 + 1 / 100000) := by
           rw [mul_add]
-          exact add_le_add (mul_le_mul_of_nonneg_right (by norm_num)
-            (div_nonneg (le_trans (by norm_num) hSum2LoNum) (by norm_num))) (by norm_num)
+          exact add_le_add (mul_le_mul_of_nonneg_right (by decide +kernel)
+            (div_nonneg (le_trans (by decide +kernel) hSum2LoNum) (by decide +kernel)))
+            (by decide +kernel)
         exact le_trans h1 h2
       have hR := q_le_to_r hQ
       rw [Rat.cast_mul, Rat.cast_pow] at hR; exact le_trans hR (by norm_num)
     exact Rat.cast_le (K := ℝ).mp (by
       have hd2LoR : (1 / 20 : ℝ) ≤ (numerical64 d2 : ℝ) := by
         simpa only [Rat.cast_div, Rat.cast_one, Rat.cast_ofNat] using q_le_to_r hDen2.2.2.1
-      rw [Rat.cast_mul, show ((302 / 100 : ℚ) : ℝ) = 302 / 100 by norm_num]
+      rw [Rat.cast_mul, show ((21 / 10 : ℚ) : ℝ) = 21 / 10 by norm_num]
       have hRt2Le : Real.sqrt (t2Q : ℝ) ≤ (numerical64 d2 : ℝ) + 1 / 50000 := by
         have h := le_sub_iff_add_le.mp (abs_le.mp hd2Err).1
         rw [neg_add_eq_sub] at h; exact sub_le_iff_le_add.mp h
-      have hD4Le : (numerical64 d4 : ℝ) ≤ (301 / 100) * (numerical64 d2 : ℝ) +
-          ((301 / 100) * (1 / 50000) + 1 / 50000) := by
+      have hD4Le : (numerical64 d4 : ℝ) ≤ (209 / 100) * (numerical64 d2 : ℝ) +
+          ((209 / 100) * (1 / 50000) + 1 / 50000) := by
         have h1 := le_trans (sub_le_iff_le_add'.mp (abs_le.mp hd4Err).2)
           (add_le_add (le_trans hSq (mul_le_mul_of_nonneg_left hRt2Le (by norm_num))) le_rfl)
         rw [mul_add, add_assoc] at h1; exact h1
-      have hEq : (301 / 100 : ℝ) * (numerical64 d2 : ℝ) + (1 / 100) * (numerical64 d2 : ℝ) =
-          (302 / 100) * (numerical64 d2 : ℝ) := by ring
+      have hEq : (209 / 100 : ℝ) * (numerical64 d2 : ℝ) + (1 / 100) * (numerical64 d2 : ℝ) =
+          (21 / 10) * (numerical64 d2 : ℝ) := by ring
       exact le_trans hD4Le (le_trans (add_le_add le_rfl (le_trans (by norm_num)
         (mul_le_mul_of_nonneg_left hd2LoR (by norm_num)))) (le_of_eq hEq)))
-  have hd4Lo : (88 / 100 : ℚ) * cAbs ≤ numerical64 d4 := by
-    have hSum4LoC : 16 * ((184 / 100 : ℚ) * ((480 / 1000 : ℚ) * cAbs)) ^ 2 ≤ sum4 := by
-      have h := list_sum_le_sum (List.finRange 16)
-        (fun _ => ((184 / 100 : ℚ) * ((480 / 1000 : ℚ) * cAbs)) ^ 2)
-        (fun j => numerical32 (x4.get j) ^ 2) (fun j _ => by
-          have h1 := le_trans (mul_le_mul_of_nonneg_left (hx2Each j).2.1 (by norm_num))
-            (hx4Each j).2.2.1
-          have h2 := pow_le_pow_left₀ (mul_nonneg (by norm_num) (mul_nonneg (by norm_num) hcNN))
-            h1 2
-          rwa [sq_abs] at h2)
-      rw [list_sum_const, List.length_finRange] at h; exact h
-    exact q_le_of_sqrt_lo ((883 / 1000 : ℚ) * cAbs) hd4Err (mul_nonneg (by norm_num) hcNN)
+  have hd4Lo : (499 / 1000 : ℚ) * obsAbs ≤ numerical64 d4 :=
+    q_le_of_sqrt_lo ((1 / 2 : ℚ) * obsAbs) hd4Err (mul_nonneg (by decide +kernel) hObsNN)
       (by
         dsimp only [t4Q]
-        have hDiv := div_le_div_of_nonneg_right hSum4LoC (by norm_num : (0 : ℚ) ≤ 16)
-        rw [mul_div_cancel_left₀ _ (by norm_num), mul_pow, mul_pow, ← mul_assoc] at hDiv
-        rw [mul_pow]
-        exact le_trans (mul_le_mul_of_nonneg_right (by norm_num) (sq_nonneg cAbs))
-          (le_trans hDiv (le_add_of_nonneg_right (by norm_num))))
+        have h1 := le_trans (mul_le_mul_of_nonneg_right hMeanLo4 (sq_nonneg obsAbs)) hSum4LoC
+        have hDiv := div_le_div_of_nonneg_right h1 (by decide +kernel : (0 : ℚ) ≤ 16)
+        rw [mul_assoc, mul_div_cancel_left₀ _ (by decide +kernel), ← mul_pow] at hDiv
+        exact le_trans hDiv (le_add_of_nonneg_right (by decide +kernel)))
       (by
-        have hEq : (88 / 100 : ℚ) * cAbs + (3 / 1000) * cAbs = (883 / 1000) * cAbs := by ring
-        exact le_trans (add_le_add le_rfl (le_trans (by norm_num)
-          (mul_le_mul_of_nonneg_left hcLo (by norm_num)))) (le_of_eq hEq))
-  have hd2SqLe : numerical64 d2 ^ 2 ≤ sum2 / 16 + 3 / 100000 := by
-    have htHi : t2Q ≤ (4 / 10 : ℚ) ^ 2 := by
+        have hEq : (499 / 1000 : ℚ) * obsAbs + (1 / 1000) * obsAbs = (1 / 2) * obsAbs := by ring
+        exact le_trans (add_le_add le_rfl (le_trans (by decide +kernel)
+          (mul_le_mul_of_nonneg_left hObsLo (by decide +kernel)))) (le_of_eq hEq))
+  have hd2SqLe : numerical64 d2 ^ 2 ≤ sum2 / 16 + 4 / 100000 := by
+    have htHi : t2Q ≤ (7 / 10 : ℚ) ^ 2 := by
       dsimp only [t2Q]
-      have hDiv := div_le_div_of_nonneg_right hSum2Hi (by norm_num : (0 : ℚ) ≤ 16)
-      rw [mul_div_cancel_left₀ _ (by norm_num), mul_pow] at hDiv
+      have h1 := le_trans hSum2Hi (mul_le_mul_of_nonneg_right hMeanHi2 (sq_nonneg obsAbs))
+      have hDiv := div_le_div_of_nonneg_right h1 (by decide +kernel : (0 : ℚ) ≤ 16)
+      rw [mul_assoc, mul_div_cancel_left₀ _ (by decide +kernel)] at hDiv
       exact le_trans (add_le_add (le_trans hDiv
-        (mul_le_mul_of_nonneg_left hcSqHi (by norm_num))) le_rfl) (by norm_num)
-    have h := q_sq_le_of_sqrt_err hd2Err (le_trans (by norm_num) hDen2.2.2.1)
-      (add_nonneg (div_nonneg (le_trans (by norm_num) hSum2LoNum) (by norm_num)) (by norm_num))
-      htHi
+        (mul_le_mul_of_nonneg_left hObsSqHi (by decide +kernel))) le_rfl) (by decide +kernel)
+    have h := q_sq_le_of_sqrt_err hd2Err (le_trans (by decide +kernel) hDen2.2.2.1)
+      (add_nonneg (div_nonneg (le_trans (by decide +kernel) hSum2LoNum) (by decide +kernel))
+        (by decide +kernel)) htHi
     dsimp only [t2Q] at h; rw [add_assoc] at h
-    exact le_trans h (add_le_add le_rfl (by norm_num))
+    exact le_trans h (add_le_add le_rfl (by decide +kernel))
   exact ⟨hDen2.1, hDen4.1, hDen2.2.2.1, hDen4.2.2.1, hd2Lo, hd2Hi, hd4Ratio, hd4Lo,
     hSum2LoNum, hd2SqLe⟩
 
-private theorem perceiving_rmsNorm_x2_entry (x2j xN2j : Binary32) (d2 : Binary64)
-    (cAbs : ℚ) (hcLo : (110 / 1000 : ℚ) ≤ cAbs)
-    (hx2F : x2j.Finite) (hx2Lo : (480 / 1000 : ℚ) * cAbs ≤ |numerical32 x2j|)
-    (hx2Hi : |numerical32 x2j| ≤ (1001 / 1000 : ℚ) * cAbs)
+private theorem perceiving_rmsNorm_x2_entry (u : Fin 8) (x2j xN2j : Binary32) (d2 : Binary64)
+    (obsAbs : ℚ) (hObsLo : (3749 / 10000 : ℚ) ≤ obsAbs)
+    (hx2F : x2j.Finite)
+    (hx2Lo : (v2RtuUnitSpec u).lo2 * obsAbs ≤ |numerical32 x2j|)
+    (hx2Hi : |numerical32 x2j| ≤ (v2RtuUnitSpec u).hi2 * obsAbs)
     (hxN2j : xN2j = Conversion.narrow ((Conversion.widen x2j).div d2))
     (hd2F : d2.Finite) (hd2Ge : (1 / 20 : ℚ) ≤ numerical64 d2)
-    (hd2Lo : (479 / 1000 : ℚ) * cAbs ≤ numerical64 d2)
-    (hd2Hi : numerical64 d2 ≤ (1005 / 1000 : ℚ) * cAbs) :
+    (hd2Lo : (401 / 1000 : ℚ) * obsAbs ≤ numerical64 d2)
+    (hd2Hi : numerical64 d2 ≤ (809 / 1000 : ℚ) * obsAbs) :
+    let ch := v2TanhUnitChain u
     xN2j.Finite ∧ |numerical32 xN2j - numerical32 x2j / numerical64 d2| ≤ 1 / 100000 ∧
-    (475 / 1000 : ℚ) ≤ |numerical32 xN2j| ∧ |numerical32 xN2j| ≤ 210 / 100 := by
-  have hcNN : (0 : ℚ) ≤ cAbs := le_trans (by norm_num) hcLo
-  have hd2Pos : 0 < numerical64 d2 := lt_of_lt_of_le (by norm_num) hd2Ge
-  have hRatHi : |numerical32 x2j / numerical64 d2| ≤ 209 / 100 := by
+    (ch.na0 : ℚ) / 1000 ≤ |numerical32 xN2j| ∧
+    |numerical32 xN2j| ≤ (ch.nbEnd : ℚ) / 1000 ∧
+    |numerical32 xN2j| ≤ 239 / 100 := by
+  intro ch
+  have hObsNN : (0 : ℚ) ≤ obsAbs := le_trans (by decide +kernel) hObsLo
+  have hd2Pos : 0 < numerical64 d2 := lt_of_lt_of_le (by decide +kernel) hd2Ge
+  have hRatHiC : (v2RtuUnitSpec u).hi2 ≤ (((ch.nbEnd : ℚ) / 1000 - 1 / 100000) * (401 / 1000)) := by
+    dsimp only [ch]; fin_cases u <;> decide +kernel
+  have hRatHi239 : (ch.nbEnd : ℚ) / 1000 ≤ 239 / 100 := by
+    dsimp only [ch]; fin_cases u <;> decide +kernel
+  have hRatLoC : (((ch.na0 : ℚ) / 1000 + 1 / 100000) * (809 / 1000)) ≤ (v2RtuUnitSpec u).lo2 := by
+    dsimp only [ch]; fin_cases u <;> decide +kernel
+  have hLoPos : (0 : ℚ) ≤ (ch.na0 : ℚ) / 1000 + 1 / 100000 := by
+    dsimp only [ch]; fin_cases u <;> decide +kernel
+  have hHiPos : (0 : ℚ) ≤ (ch.nbEnd : ℚ) / 1000 - 1 / 100000 := by
+    dsimp only [ch]; fin_cases u <;> decide +kernel
+  have hRatHi : |numerical32 x2j / numerical64 d2| ≤ (ch.nbEnd : ℚ) / 1000 - 1 / 100000 := by
     rw [abs_div, abs_of_pos hd2Pos, div_le_iff₀ hd2Pos]
-    have hC : (1001 / 1000 : ℚ) ≤ (209 / 100) * (479 / 1000) := by norm_num
-    exact le_trans hx2Hi (le_trans (mul_le_mul_of_nonneg_right hC hcNN)
-      (by rw [mul_assoc]; exact mul_le_mul_of_nonneg_left hd2Lo (by norm_num)))
-  have hRatLo : (477 / 1000 : ℚ) ≤ |numerical32 x2j / numerical64 d2| := by
+    exact le_trans hx2Hi (le_trans (mul_le_mul_of_nonneg_right hRatHiC hObsNN)
+      (by rw [mul_assoc]; exact mul_le_mul_of_nonneg_left hd2Lo hHiPos))
+  have hRatLo : (ch.na0 : ℚ) / 1000 + 1 / 100000 ≤ |numerical32 x2j / numerical64 d2| := by
     rw [abs_div, abs_of_pos hd2Pos, le_div_iff₀ hd2Pos]
-    have hC : (477 / 1000 : ℚ) * (1005 / 1000) ≤ 480 / 1000 := by norm_num
-    exact le_trans (mul_le_mul_of_nonneg_left hd2Hi (by norm_num))
-      (by rw [← mul_assoc]; exact le_trans (mul_le_mul_of_nonneg_right hC hcNN) hx2Lo)
-  have hD := div_narrow_exact x2j d2 hx2F hd2F hd2Ge (le_trans hRatHi (by norm_num))
+    exact le_trans (mul_le_mul_of_nonneg_left hd2Hi hLoPos)
+      (by rw [← mul_assoc]; exact le_trans (mul_le_mul_of_nonneg_right hRatLoC hObsNN) hx2Lo)
+  have hD := div_narrow_exact x2j d2 hx2F hd2F hd2Ge
+    (le_trans hRatHi (le_trans (sub_le_self _ (by decide +kernel))
+      (le_trans hRatHi239 (by decide +kernel))))
   rw [hxN2j]
-  exact ⟨hD.1, hD.2, le_trans (by norm_num) (q_abs_ge_of_sub hD.2 hRatLo),
-    le_trans (q_abs_le_of_sub hD.2 hRatHi) (by norm_num)⟩
+  have hLoFin : (ch.na0 : ℚ) / 1000 ≤
+      |numerical32 (Conversion.narrow ((Conversion.widen x2j).div d2))| := by
+    have h := q_abs_ge_of_sub hD.2 hRatLo; linarith
+  have hHiFin : |numerical32 (Conversion.narrow ((Conversion.widen x2j).div d2))| ≤
+      (ch.nbEnd : ℚ) / 1000 := by
+    have h := q_abs_le_of_sub hD.2 hRatHi; linarith
+  exact ⟨hD.1, hD.2, hLoFin, hHiFin, le_trans hHiFin hRatHi239⟩
 
-private theorem perceiving_rmsNorm_x4_entry (x2j x4j xN2j xN4j : Binary32) (d2 d4 : Binary64)
-    (cAbs : ℚ) (hcLo : (110 / 1000 : ℚ) ≤ cAbs)
-    (hx2Lo : (480 / 1000 : ℚ) * cAbs ≤ |numerical32 x2j|)
+private theorem perceiving_rmsNorm_x4_entry (u : Fin 8) (x2j x4j xN2j xN4j : Binary32)
+    (d2 d4 : Binary64) (obsAbs : ℚ) (hObsLo : (3749 / 10000 : ℚ) ≤ obsAbs)
+    (hx2Lo : (v2RtuUnitSpec u).lo2 * obsAbs ≤ |numerical32 x2j|)
     (hx4F : x4j.Finite) (hProd : 0 ≤ numerical32 x2j * numerical32 x4j)
-    (hx4Ge : (184 / 100 : ℚ) * |numerical32 x2j| ≤ |numerical32 x4j|)
-    (hx4Hi : |numerical32 x4j| ≤ (33 / 10 : ℚ) * cAbs)
+    (hx4Ge : (v2RtuUnitSpec u).mr * |numerical32 x2j| ≤ |numerical32 x4j|)
+    (hx4Hi : |numerical32 x4j| ≤ (v2RtuUnitSpec u).hi4 * obsAbs)
     (hxN4j : xN4j = Conversion.narrow ((Conversion.widen x4j).div d4))
     (hd2Ge : (1 / 20 : ℚ) ≤ numerical64 d2) (hd4F : d4.Finite)
     (hd4Ge : (1 / 20 : ℚ) ≤ numerical64 d4)
-    (hd2Hi : numerical64 d2 ≤ (1005 / 1000 : ℚ) * cAbs)
-    (hd4Ratio : numerical64 d4 ≤ (302 / 100 : ℚ) * numerical64 d2)
-    (hd4Lo : (88 / 100 : ℚ) * cAbs ≤ numerical64 d4)
+    (hd2Hi : numerical64 d2 ≤ (809 / 1000 : ℚ) * obsAbs)
+    (hd4Ratio : numerical64 d4 ≤ (21 / 10 : ℚ) * numerical64 d2)
+    (hd4Lo : (499 / 1000 : ℚ) * obsAbs ≤ numerical64 d4)
     (hxN2Err : |numerical32 xN2j - numerical32 x2j / numerical64 d2| ≤ 1 / 100000)
-    (hxN2Lo : (475 / 1000 : ℚ) ≤ |numerical32 xN2j|) :
+    (hxN2Lo : ((v2TanhUnitChain u).na0 : ℚ) / 1000 ≤ |numerical32 xN2j|) :
+    let ch := v2TanhUnitChain u
     xN4j.Finite ∧ 0 ≤ numerical32 xN2j * numerical32 xN4j ∧
-    (60 / 100 : ℚ) * |numerical32 xN2j| ≤ |numerical32 xN4j| ∧
-    |numerical32 xN4j| ≤ 380 / 100 := by
-  have hcNN : (0 : ℚ) ≤ cAbs := le_trans (by norm_num) hcLo
-  have hd2Pos : 0 < numerical64 d2 := lt_of_lt_of_le (by norm_num) hd2Ge
-  have hd4Pos : 0 < numerical64 d4 := lt_of_lt_of_le (by norm_num) hd4Ge
-  have hRatHi : |numerical32 x4j / numerical64 d4| ≤ 376 / 100 := by
+    (ch.rM : ℚ) / 1000 * |numerical32 xN2j| ≤ |numerical32 xN4j| ∧
+    |numerical32 xN4j| ≤ 76 / 25 := by
+  intro ch
+  have hObsNN : (0 : ℚ) ≤ obsAbs := le_trans (by decide +kernel) hObsLo
+  have hd2Pos : 0 < numerical64 d2 := lt_of_lt_of_le (by decide +kernel) hd2Ge
+  have hd4Pos : 0 < numerical64 d4 := lt_of_lt_of_le (by decide +kernel) hd4Ge
+  let rat : ℚ := (v2RtuUnitSpec u).mr / (21 / 10)
+  have hHi4C : (v2RtuUnitSpec u).hi4 ≤ (76 / 25 - 1 / 100000) * (499 / 1000) := by
+    fin_cases u <;> decide +kernel
+  have hRatHi : |numerical32 x4j / numerical64 d4| ≤ 76 / 25 - 1 / 100000 := by
     rw [abs_div, abs_of_pos hd4Pos, div_le_iff₀ hd4Pos]
-    have hC : (33 / 10 : ℚ) ≤ (376 / 100) * (88 / 100) := by norm_num
-    exact le_trans hx4Hi (le_trans (mul_le_mul_of_nonneg_right hC hcNN)
-      (by rw [mul_assoc]; exact mul_le_mul_of_nonneg_left hd4Lo (by norm_num)))
-  have hD := div_narrow_exact x4j d4 hx4F hd4F hd4Ge (le_trans hRatHi (by norm_num))
-  have hRatGe : (608 / 1000 : ℚ) * |numerical32 x2j / numerical64 d2| ≤
-      |numerical32 x4j / numerical64 d4| := by
+    exact le_trans hx4Hi (le_trans (mul_le_mul_of_nonneg_right hHi4C hObsNN)
+      (by rw [mul_assoc]; exact mul_le_mul_of_nonneg_left hd4Lo (by decide +kernel)))
+  have hD := div_narrow_exact x4j d4 hx4F hd4F hd4Ge (le_trans hRatHi (by decide +kernel))
+  have hRatNN : 0 ≤ rat := by dsimp only [rat]; fin_cases u <;> decide +kernel
+  have hRatGe : rat * |numerical32 x2j / numerical64 d2| ≤ |numerical32 x4j / numerical64 d4| := by
     rw [abs_div, abs_of_pos hd2Pos, abs_div, abs_of_pos hd4Pos, mul_div_assoc',
       div_le_div_iff₀ hd2Pos hd4Pos]
     have h2 := mul_le_mul_of_nonneg_left hd4Ratio (abs_nonneg (numerical32 x2j))
     have h3 := mul_le_mul_of_nonneg_right hx4Ge (le_of_lt hd2Pos)
-    have hNN := mul_nonneg (abs_nonneg (numerical32 x2j)) (le_of_lt hd2Pos)
-    rw [mul_assoc]
-    have hStep := mul_le_mul_of_nonneg_left h2 (by norm_num : (0 : ℚ) ≤ 608 / 1000)
-    have hEq : (608 / 1000 : ℚ) * (|numerical32 x2j| * ((302 / 100) * numerical64 d2)) =
-        ((608 / 1000) * (302 / 100)) * (|numerical32 x2j| * numerical64 d2) := by ring
+    have hStep := mul_le_mul_of_nonneg_left h2 hRatNN
+    have hEq : rat * (|numerical32 x2j| * ((21 / 10) * numerical64 d2)) =
+        (v2RtuUnitSpec u).mr * |numerical32 x2j| * numerical64 d2 := by
+      dsimp only [rat]; ring
     rw [hEq] at hStep
-    rw [mul_assoc] at h3
-    exact le_trans hStep (le_trans (mul_le_mul_of_nonneg_right (by norm_num) hNN) h3)
+    rw [mul_assoc]
+    exact le_trans hStep h3
   have hD2 : |numerical32 xN4j - numerical32 x4j / numerical64 d4| ≤ 1 / 100000 := by
     rw [hxN4j]; exact hD.2
   have hSign : 0 ≤ numerical32 xN2j * numerical32 xN4j := by
@@ -491,42 +676,49 @@ private theorem perceiving_rmsNorm_x4_entry (x2j x4j xN2j xN4j : Binary32) (d2 d
         (numerical32 x4j / numerical64 d4) := by
       rw [div_mul_div_comm]
       exact div_nonneg hProd (mul_nonneg (le_of_lt hd2Pos) (le_of_lt hd4Pos))
-    have hR2Lo : (477 / 1000 : ℚ) ≤ |numerical32 x2j / numerical64 d2| := by
+    have hR2C : (ch.na0 : ℚ) / 1000 * (809 / 1000) ≤ (v2RtuUnitSpec u).lo2 := by
+      dsimp only [ch]; fin_cases u <;> decide +kernel
+    have hR2Lo0 : (ch.na0 : ℚ) / 1000 ≤ |numerical32 x2j / numerical64 d2| := by
       rw [abs_div, abs_of_pos hd2Pos, le_div_iff₀ hd2Pos]
-      have hC : (477 / 1000 : ℚ) * (1005 / 1000) ≤ 480 / 1000 := by norm_num
-      exact le_trans (mul_le_mul_of_nonneg_left hd2Hi (by norm_num))
-        (by rw [← mul_assoc]; exact le_trans (mul_le_mul_of_nonneg_right hC hcNN) hx2Lo)
-    exact q_same_sign_of_approx hProdNN hR2Lo
-      (le_trans (by norm_num) (le_trans (mul_le_mul_of_nonneg_left hR2Lo (by norm_num)) hRatGe))
+      have hNa0NN : (0 : ℚ) ≤ (ch.na0 : ℚ) / 1000 := by
+        dsimp only [ch]; fin_cases u <;> decide +kernel
+      exact le_trans (mul_le_mul_of_nonneg_left hd2Hi hNa0NN)
+        (by rw [← mul_assoc]; exact le_trans (mul_le_mul_of_nonneg_right hR2C hObsNN) hx2Lo)
+    have hR2Ge2 : (2 / 10 : ℚ) ≤ (ch.na0 : ℚ) / 1000 := by
+      dsimp only [ch]; fin_cases u <;> decide +kernel
+    have hR4Ge2 : (2 / 10 : ℚ) ≤ rat * ((ch.na0 : ℚ) / 1000) := by
+      dsimp only [rat, ch]; fin_cases u <;> decide +kernel
+    exact q_same_sign_of_approx hProdNN (le_trans hR2Ge2 hR2Lo0)
+      (le_trans hR4Ge2 (le_trans (mul_le_mul_of_nonneg_left hR2Lo0 hRatNN) hRatGe))
       hxN2Err hD2
-  refine ⟨hxN4j ▸ hD.1, hSign, ?_, le_trans (q_abs_le_of_sub hD2 hRatHi) (by norm_num)⟩
+  refine ⟨hxN4j ▸ hD.1, hSign, ?_, by have h := q_abs_le_of_sub hD2 hRatHi; linarith⟩
   have h1 := q_abs_ge_of_sub hD2 hRatGe
   have h2 : |numerical32 xN2j| - 1 / 100000 ≤ |numerical32 x2j / numerical64 d2| := by
     have hA := q_abs_le_of_sub hxN2Err (le_refl |numerical32 x2j / numerical64 d2|)
     exact sub_le_iff_le_add.mpr hA
-  have h3 := le_trans (sub_le_sub_right (mul_le_mul_of_nonneg_left h2 (by norm_num)) _) h1
-  have hRe : (608 / 1000 : ℚ) * (|numerical32 xN2j| - 1 / 100000) - 1 / 100000 =
-      (60 / 100) * |numerical32 xN2j| +
-        ((8 / 1000) * |numerical32 xN2j| - 1608 / 100000000) := by ring
-  rw [hRe] at h3
-  exact le_trans (le_add_of_nonneg_right (sub_nonneg.mpr (le_trans (by norm_num)
-    (mul_le_mul_of_nonneg_left hxN2Lo (by norm_num))))) h3
+  have h3 := le_trans (sub_le_sub_right (mul_le_mul_of_nonneg_left h2 hRatNN) _) h1
+  have hDiffC : (rat + 1) * (1 / 100000) ≤ (rat - (ch.rM : ℚ) / 1000) * ((ch.na0 : ℚ) / 1000) := by
+    dsimp only [rat, ch]; fin_cases u <;> decide +kernel
+  have hDiffNN : 0 ≤ rat - (ch.rM : ℚ) / 1000 := by
+    dsimp only [rat, ch]; fin_cases u <;> decide +kernel
+  have h4 := le_trans hDiffC (mul_le_mul_of_nonneg_left hxN2Lo hDiffNN)
+  linarith
 
 private theorem perceiving_rmsNorm_sum_x2 (x2 xN2 : Vector Binary32 16) (d2 : Binary64)
     (hd2Ge : (1 / 20 : ℚ) ≤ numerical64 d2)
-    (hSum2LoNum : (1 / 25 : ℚ) ≤
+    (hSum2LoNum : (1 / 3 : ℚ) ≤
       ((List.finRange 16).map fun j => numerical32 (x2.get j) ^ 2).sum)
     (hd2SqLe : numerical64 d2 ^ 2 ≤
-      ((List.finRange 16).map fun j => numerical32 (x2.get j) ^ 2).sum / 16 + 3 / 100000)
+      ((List.finRange 16).map fun j => numerical32 (x2.get j) ^ 2).sum / 16 + 4 / 100000)
     (hxN2Each : ∀ j : Fin 16,
       |numerical32 (xN2.get j) - numerical32 (x2.get j) / numerical64 d2| ≤ 1 / 100000 ∧
-      |numerical32 (xN2.get j)| ≤ 210 / 100) :
+      |numerical32 (xN2.get j)| ≤ 239 / 100) :
     (1578 / 100 : ℚ) ≤ ((List.finRange 16).map fun j => numerical32 (xN2.get j) ^ 2).sum := by
-  have hd2Pos : 0 < numerical64 d2 := lt_of_lt_of_le (by norm_num) hd2Ge
+  have hd2Pos : 0 < numerical64 d2 := lt_of_lt_of_le (by decide +kernel) hd2Ge
   have hSumGe := list_sum_le_sum (List.finRange 16)
     (fun j => (numerical32 (x2.get j) / numerical64 d2) ^ 2 - 1 / 10000)
     (fun j => numerical32 (xN2.get j) ^ 2) (fun j _ =>
-      q_sq_ge_of_approx (hxN2Each j).1 (hxN2Each j).2)
+      q_sq_ge_of_approx (hxN2Each j).1 (le_trans (hxN2Each j).2 (by decide +kernel)))
   have hSplit : ((List.finRange 16).map fun j =>
       (numerical32 (x2.get j) / numerical64 d2) ^ 2 - 1 / 10000).sum =
       ((List.finRange 16).map fun j => numerical32 (x2.get j) ^ 2).sum / numerical64 d2 ^ 2 -
@@ -541,63 +733,73 @@ private theorem perceiving_rmsNorm_sum_x2 (x2 xN2 : Vector Binary32 16) (d2 : Bi
   have hRat : (1580 / 100 : ℚ) ≤
       ((List.finRange 16).map fun j => numerical32 (x2.get j) ^ 2).sum / numerical64 d2 ^ 2 := by
     rw [le_div_iff₀ (sq_pos_of_pos hd2Pos)]
-    have h1 := mul_le_mul_of_nonneg_left hd2SqLe (by norm_num : (0 : ℚ) ≤ 1580 / 100)
+    have h1 := mul_le_mul_of_nonneg_left hd2SqLe (by decide +kernel : (0 : ℚ) ≤ 1580 / 100)
     have hRe : (1580 / 100 : ℚ) *
-        (((List.finRange 16).map fun j => numerical32 (x2.get j) ^ 2).sum / 16 + 3 / 100000) =
+        (((List.finRange 16).map fun j => numerical32 (x2.get j) ^ 2).sum / 16 + 4 / 100000) =
         ((List.finRange 16).map fun j => numerical32 (x2.get j) ^ 2).sum -
         ((20 / 1600) * ((List.finRange 16).map fun j => numerical32 (x2.get j) ^ 2).sum -
-          474 / 1000000) := by ring
+          632 / 1000000) := by ring
     rw [hRe] at h1
-    exact le_trans h1 (sub_le_self _ (sub_nonneg.mpr (le_trans (by norm_num)
-      (mul_le_mul_of_nonneg_left hSum2LoNum (by norm_num)))))
-  exact le_trans (by norm_num) (le_trans (sub_le_sub_right hRat _) hSumGe)
+    exact le_trans h1 (sub_le_self _ (sub_nonneg.mpr (le_trans (by decide +kernel)
+      (mul_le_mul_of_nonneg_left hSum2LoNum (by decide +kernel)))))
+  exact le_trans (by decide +kernel) (le_trans (sub_le_sub_right hRat _) hSumGe)
 
 private theorem perceiving_rmsNorm_core (x2 x4 xN2 xN4 : Vector Binary32 16)
-    (d2 d4 : Binary64) (cAbs : ℚ) (hcLo : (110 / 1000 : ℚ) ≤ cAbs)
+    (d2 d4 : Binary64) (obsAbs : ℚ) (hObsLo : (3749 / 10000 : ℚ) ≤ obsAbs)
     (hx2Each : ∀ j : Fin 16, (x2.get j).Finite ∧
-      (480 / 1000 : ℚ) * cAbs ≤ |numerical32 (x2.get j)| ∧
-      |numerical32 (x2.get j)| ≤ (1001 / 1000 : ℚ) * cAbs)
+      (v2RtuUnitSpec (unitOfFin16 j)).lo2 * obsAbs ≤ |numerical32 (x2.get j)| ∧
+      |numerical32 (x2.get j)| ≤ (v2RtuUnitSpec (unitOfFin16 j)).hi2 * obsAbs)
     (hx4Each : ∀ j : Fin 16, (x4.get j).Finite ∧
       0 ≤ numerical32 (x2.get j) * numerical32 (x4.get j) ∧
-      (184 / 100 : ℚ) * |numerical32 (x2.get j)| ≤ |numerical32 (x4.get j)| ∧
-      |numerical32 (x4.get j)| ≤ (33 / 10 : ℚ) * cAbs)
+      (v2RtuUnitSpec (unitOfFin16 j)).mr * |numerical32 (x2.get j)| ≤ |numerical32 (x4.get j)| ∧
+      |numerical32 (x4.get j)| ≤ (v2RtuUnitSpec (unitOfFin16 j)).hi4 * obsAbs)
     (hG2 : ∀ j : Fin 16, (xN2.get j) = Conversion.narrow ((Conversion.widen (x2.get j)).div d2))
     (hG4 : ∀ j : Fin 16, (xN4.get j) = Conversion.narrow ((Conversion.widen (x4.get j)).div d4))
     (hd2F : d2.Finite) (hd4F : d4.Finite)
     (hd2Ge : (1 / 20 : ℚ) ≤ numerical64 d2) (hd4Ge : (1 / 20 : ℚ) ≤ numerical64 d4)
-    (hd2Lo : (479 / 1000 : ℚ) * cAbs ≤ numerical64 d2)
-    (hd2Hi : numerical64 d2 ≤ (1005 / 1000 : ℚ) * cAbs)
-    (hd4Ratio : numerical64 d4 ≤ (302 / 100 : ℚ) * numerical64 d2)
-    (hd4Lo : (88 / 100 : ℚ) * cAbs ≤ numerical64 d4)
-    (hSum2LoNum : (1 / 25 : ℚ) ≤
+    (hd2Lo : (401 / 1000 : ℚ) * obsAbs ≤ numerical64 d2)
+    (hd2Hi : numerical64 d2 ≤ (809 / 1000 : ℚ) * obsAbs)
+    (hd4Ratio : numerical64 d4 ≤ (21 / 10 : ℚ) * numerical64 d2)
+    (hd4Lo : (499 / 1000 : ℚ) * obsAbs ≤ numerical64 d4)
+    (hSum2LoNum : (1 / 3 : ℚ) ≤
       ((List.finRange 16).map fun j => numerical32 (x2.get j) ^ 2).sum)
     (hd2SqLe : numerical64 d2 ^ 2 ≤
-      ((List.finRange 16).map fun j => numerical32 (x2.get j) ^ 2).sum / 16 + 3 / 100000) :
-    (∀ j : Fin 16, (xN2.get j).Finite ∧
-      (475 / 1000 : ℚ) ≤ |numerical32 (xN2.get j)| ∧
-      |numerical32 (xN2.get j)| ≤ 210 / 100) ∧
-    (∀ j : Fin 16, (xN4.get j).Finite ∧
+      ((List.finRange 16).map fun j => numerical32 (x2.get j) ^ 2).sum / 16 + 4 / 100000) :
+    (∀ j : Fin 16,
+      let ch := v2TanhUnitChain (unitOfFin16 j)
+      (xN2.get j).Finite ∧
+      (ch.na0 : ℚ) / 1000 ≤ |numerical32 (xN2.get j)| ∧
+      |numerical32 (xN2.get j)| ≤ (ch.nbEnd : ℚ) / 1000 ∧
+      |numerical32 (xN2.get j)| ≤ 239 / 100) ∧
+    (∀ j : Fin 16,
+      let ch := v2TanhUnitChain (unitOfFin16 j)
+      (xN4.get j).Finite ∧
       0 ≤ numerical32 (xN2.get j) * numerical32 (xN4.get j) ∧
-      (60 / 100 : ℚ) * |numerical32 (xN2.get j)| ≤ |numerical32 (xN4.get j)| ∧
-      |numerical32 (xN4.get j)| ≤ 380 / 100) ∧
+      (ch.rM : ℚ) / 1000 * |numerical32 (xN2.get j)| ≤ |numerical32 (xN4.get j)| ∧
+      |numerical32 (xN4.get j)| ≤ 76 / 25) ∧
     (1578 / 100 : ℚ) ≤ ((List.finRange 16).map fun j => numerical32 (xN2.get j) ^ 2).sum := by
-  have hxN2Each : ∀ j : Fin 16, (xN2.get j).Finite ∧
+  have hxN2Each : ∀ j : Fin 16,
+      let ch := v2TanhUnitChain (unitOfFin16 j)
+      (xN2.get j).Finite ∧
       |numerical32 (xN2.get j) - numerical32 (x2.get j) / numerical64 d2| ≤ 1 / 100000 ∧
-      (475 / 1000 : ℚ) ≤ |numerical32 (xN2.get j)| ∧
-      |numerical32 (xN2.get j)| ≤ 210 / 100 := fun j =>
-    perceiving_rmsNorm_x2_entry (x2.get j) (xN2.get j) d2 cAbs hcLo (hx2Each j).1 (hx2Each j).2.1
-      (hx2Each j).2.2 (hG2 j) hd2F hd2Ge hd2Lo hd2Hi
-  have hxN4Each : ∀ j : Fin 16, (xN4.get j).Finite ∧
+      (ch.na0 : ℚ) / 1000 ≤ |numerical32 (xN2.get j)| ∧
+      |numerical32 (xN2.get j)| ≤ (ch.nbEnd : ℚ) / 1000 ∧
+      |numerical32 (xN2.get j)| ≤ 239 / 100 := fun j =>
+    perceiving_rmsNorm_x2_entry (unitOfFin16 j) (x2.get j) (xN2.get j) d2 obsAbs hObsLo
+      (hx2Each j).1 (hx2Each j).2.1 (hx2Each j).2.2 (hG2 j) hd2F hd2Ge hd2Lo hd2Hi
+  have hxN4Each : ∀ j : Fin 16,
+      let ch := v2TanhUnitChain (unitOfFin16 j)
+      (xN4.get j).Finite ∧
       0 ≤ numerical32 (xN2.get j) * numerical32 (xN4.get j) ∧
-      (60 / 100 : ℚ) * |numerical32 (xN2.get j)| ≤ |numerical32 (xN4.get j)| ∧
-      |numerical32 (xN4.get j)| ≤ 380 / 100 := fun j =>
-    perceiving_rmsNorm_x4_entry (x2.get j) (x4.get j) (xN2.get j) (xN4.get j) d2 d4 cAbs hcLo
-      (hx2Each j).2.1
+      (ch.rM : ℚ) / 1000 * |numerical32 (xN2.get j)| ≤ |numerical32 (xN4.get j)| ∧
+      |numerical32 (xN4.get j)| ≤ 76 / 25 := fun j =>
+    perceiving_rmsNorm_x4_entry (unitOfFin16 j) (x2.get j) (x4.get j) (xN2.get j) (xN4.get j)
+      d2 d4 obsAbs hObsLo (hx2Each j).2.1
       (hx4Each j).1 (hx4Each j).2.1 (hx4Each j).2.2.1 (hx4Each j).2.2.2 (hG4 j)
       hd2Ge hd4F hd4Ge hd2Hi hd4Ratio hd4Lo (hxN2Each j).2.1 (hxN2Each j).2.2.1
   have hSumXN2 := perceiving_rmsNorm_sum_x2 x2 xN2 d2 hd2Ge hSum2LoNum hd2SqLe
-    (fun j => ⟨(hxN2Each j).2.1, (hxN2Each j).2.2.2⟩)
-  exact ⟨fun j => ⟨(hxN2Each j).1, (hxN2Each j).2.2.1, (hxN2Each j).2.2.2⟩,
+    (fun j => ⟨(hxN2Each j).2.1, (hxN2Each j).2.2.2.2⟩)
+  exact ⟨fun j => ⟨(hxN2Each j).1, (hxN2Each j).2.2.1, (hxN2Each j).2.2.2.1, (hxN2Each j).2.2.2.2⟩,
     hxN4Each, hSumXN2⟩
 
 private theorem rmsNorm_get_eq {n : Nat} (x : Vector Binary32 n) (hPos : 0 < n)
@@ -606,34 +808,43 @@ private theorem rmsNorm_get_eq {n : Nat} (x : Vector Binary32 n) (hPos : 0 < n)
       Conversion.narrow ((Conversion.widen (x.get j)).div (rmsDenom64 x hPos eps)) := by
   unfold rmsNorm; exact Vector.getElem_ofFn j.isLt
 
-theorem perceiving_rmsNorm_pair_bounds (x2 x4 : Vector Binary32 16) (cAbs : ℚ)
-    (hcLo : (110 / 1000 : ℚ) ≤ cAbs) (hcHi : cAbs ≤ 321 / 1000)
+theorem perceiving_rmsNorm_pair_bounds (x2 x4 : Vector Binary32 16) (obsAbs : ℚ)
+    (hObsLo : (3749 / 10000 : ℚ) ≤ obsAbs) (hObsHi : obsAbs ≤ 77 / 100)
     (hx2Each : ∀ j : Fin 16, (x2.get j).Finite ∧
-      (480 / 1000 : ℚ) * cAbs ≤ |numerical32 (x2.get j)| ∧
-      |numerical32 (x2.get j)| ≤ (1001 / 1000 : ℚ) * cAbs)
+      (v2RtuUnitSpec (unitOfFin16 j)).lo2 * obsAbs ≤ |numerical32 (x2.get j)| ∧
+      |numerical32 (x2.get j)| ≤ (v2RtuUnitSpec (unitOfFin16 j)).hi2 * obsAbs)
     (hx4Each : ∀ j : Fin 16, (x4.get j).Finite ∧
       0 ≤ numerical32 (x2.get j) * numerical32 (x4.get j) ∧
-      (184 / 100 : ℚ) * |numerical32 (x2.get j)| ≤ |numerical32 (x4.get j)| ∧
-      |numerical32 (x4.get j)| ≤ (33 / 10 : ℚ) * cAbs)
-    (hSum4Le : ((List.finRange 16).map fun j => numerical32 (x4.get j) ^ 2).sum ≤
-      (905 / 100 : ℚ) * ((List.finRange 16).map fun j => numerical32 (x2.get j) ^ 2).sum) :
+      (v2RtuUnitSpec (unitOfFin16 j)).mr * |numerical32 (x2.get j)| ≤ |numerical32 (x4.get j)| ∧
+      |numerical32 (x4.get j)| ≤ (v2RtuUnitSpec (unitOfFin16 j)).hi4 * obsAbs)
+    (hPairRot : ∀ u : Fin 8,
+      numerical32 (x4.get ⟨u.val, Nat.lt_trans u.isLt (by decide)⟩) ^ 2 +
+        numerical32 (x4.get ⟨8 + u.val, Nat.add_lt_add_left u.isLt 8⟩) ^ 2 ≤
+        (v2RtuUnitSpec u).rot *
+          (numerical32 (x2.get ⟨u.val, Nat.lt_trans u.isLt (by decide)⟩) ^ 2 +
+            numerical32 (x2.get ⟨8 + u.val, Nat.add_lt_add_left u.isLt 8⟩) ^ 2)) :
     let xN2 := rmsNorm x2 (by decide) Acorn.CompactTrunk.Config.default.rmsEps
     let xN4 := rmsNorm x4 (by decide) Acorn.CompactTrunk.Config.default.rmsEps
-    (∀ j : Fin 16, (xN2.get j).Finite ∧
-      (475 / 1000 : ℚ) ≤ |numerical32 (xN2.get j)| ∧
-      |numerical32 (xN2.get j)| ≤ 210 / 100) ∧
-    (∀ j : Fin 16, (xN4.get j).Finite ∧
+    (∀ j : Fin 16,
+      let ch := v2TanhUnitChain (unitOfFin16 j)
+      (xN2.get j).Finite ∧
+      (ch.na0 : ℚ) / 1000 ≤ |numerical32 (xN2.get j)| ∧
+      |numerical32 (xN2.get j)| ≤ (ch.nbEnd : ℚ) / 1000 ∧
+      |numerical32 (xN2.get j)| ≤ 239 / 100) ∧
+    (∀ j : Fin 16,
+      let ch := v2TanhUnitChain (unitOfFin16 j)
+      (xN4.get j).Finite ∧
       0 ≤ numerical32 (xN2.get j) * numerical32 (xN4.get j) ∧
-      (60 / 100 : ℚ) * |numerical32 (xN2.get j)| ≤ |numerical32 (xN4.get j)| ∧
-      |numerical32 (xN4.get j)| ≤ 380 / 100) ∧
+      (ch.rM : ℚ) / 1000 * |numerical32 (xN2.get j)| ≤ |numerical32 (xN4.get j)| ∧
+      |numerical32 (xN4.get j)| ≤ 76 / 25) ∧
     (1578 / 100 : ℚ) ≤ ((List.finRange 16).map fun j => numerical32 (xN2.get j) ^ 2).sum := by
-  have hDens := perceiving_rmsDenom_bounds x2 x4 cAbs hcLo hcHi hx2Each hx4Each hSum4Le
+  have hDens := perceiving_rmsDenom_bounds x2 x4 obsAbs hObsLo hObsHi hx2Each hx4Each hPairRot
   exact perceiving_rmsNorm_core x2 x4
     (rmsNorm x2 (by decide) Acorn.CompactTrunk.Config.default.rmsEps)
     (rmsNorm x4 (by decide) Acorn.CompactTrunk.Config.default.rmsEps)
     (rmsDenom64 x2 (by decide) Acorn.CompactTrunk.Config.default.rmsEps)
     (rmsDenom64 x4 (by decide) Acorn.CompactTrunk.Config.default.rmsEps)
-    cAbs hcLo hx2Each hx4Each
+    obsAbs hObsLo hx2Each hx4Each
     (fun j => rmsNorm_get_eq x2 (by decide) Acorn.CompactTrunk.Config.default.rmsEps j)
     (fun j => rmsNorm_get_eq x4 (by decide) Acorn.CompactTrunk.Config.default.rmsEps j)
     hDens.1 hDens.2.1 hDens.2.2.1 hDens.2.2.2.1 hDens.2.2.2.2.1

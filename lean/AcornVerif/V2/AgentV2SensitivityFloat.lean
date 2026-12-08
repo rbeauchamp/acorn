@@ -183,16 +183,16 @@ private theorem q_pow2_52_1021 :
    by rw [← zpow_natCast (2 : ℚ) 53, ← zpow_natCast (2 : ℚ) 1021, ← zpow_add₀ h2, ← zpow_add₀ h2]
       exact zpow_zero (2 : ℚ)⟩
 private theorem q_sf_bounds1 :
-    ((1 / 950 : ℚ) ≤ (1 / 900 : ℚ) - 1 / 137438953472 - 1 / 137438953472) ∧
-    ((9 / 64 : ℚ) + 1 / 137438953472 + 1 / 137438953472 ≤ 9 / 64 + 1 / 100000000) ∧
-    ((0 : ℚ) ≤ 1 / 900 - 1 / 137438953472) ∧
-    ((50 : ℚ) + (9 / 64 + 1 / 137438953472) ≤ 65536) ∧
-    ((9 / 64 : ℚ) + 1 / 100000000 ≤ 1 / 4) ∧
-    ((128 : ℚ) * (1 / 4) ≤ 50) ∧
-    ((13 : ℚ) + 1 / 34359738368 ≤ 15) ∧
+    ((1 / 260 : ℚ) ≤ (1 / 256 : ℚ) - 1 / 137438953472 - 1 / 137438953472) ∧
+    ((16 / 25 : ℚ) + 1 / 137438953472 + 1 / 137438953472 ≤ 16 / 25 + 1 / 100000000) ∧
+    ((0 : ℚ) ≤ 1 / 256 - 1 / 137438953472) ∧
+    ((200 : ℚ) + (16 / 25 + 1 / 137438953472) ≤ 65536) ∧
+    ((16 / 25 : ℚ) + 1 / 100000000 ≤ 1) ∧
+    ((128 : ℚ) * 1 ≤ 200) ∧
+    ((14 : ℚ) + 1 / 34359738368 ≤ 15) ∧
     ((1 / 1048576 : ℚ) + 1 / 34359738368 ≤ 1 / 500000) ∧
-    ((1 / 40 : ℚ) ≤ 1 / 36 - 1 / 500000) ∧
-    ((13 : ℚ) + 1 / 500000 ≤ 15) ∧
+    ((1 / 40 : ℚ) ≤ 1 / 24 - 1 / 500000) ∧
+    ((14 : ℚ) + 1 / 500000 ≤ 15) ∧
     ((37 / 10 : ℚ) * (1 / 500000) + 1 / 500000 ≤ (1 / 10) * (1 / 40)) ∧
     ((37 / 10 : ℚ) + 1 / 10 = 38 / 10) ∧
     ((1 / 137438953472 : ℚ) + 1 / 137438953472 ≤ 1 / 50000000000) ∧
@@ -229,11 +229,11 @@ private theorem q_pow2_55_le : (1 / (2 : ℚ) ^ 55 : ℚ) ≤ (1 / 2 ^ 42) * (1 
   exact qel h (qmul_l (q_div_le_div 1 8192 1 5000)
     (div_nonneg zero_le_one (pow_nonneg zero_le_two _)))
 private theorem q_sf_misc :
-    ((1 / 30 : ℚ) * (1 / 30) = 1 / 900) ∧
-    ((3 / 8 : ℚ) * (3 / 8) = 9 / 64) ∧
     ((1 / 16 : ℚ) * (1 / 16) = 1 / 256) ∧
-    ((3 / 8 : ℚ) ≤ 13 * (1 / 33)) ∧
-    ((1 / 36 : ℚ) * (6 / 5) = 1 / 30) ∧
+    ((4 / 5 : ℚ) * (4 / 5) = 16 / 25) ∧
+    ((1 / 16 : ℚ) * (1 / 16) = 1 / 256) ∧
+    ((4 / 5 : ℚ) ≤ 14 * (1 / 17)) ∧
+    ((1 / 24 : ℚ) * (7 / 5) ≤ 1 / 16) ∧
     ((20 : ℚ) + 1 / 137438953472 ≤ 25) ∧
     ((3000 : ℚ) + 25 ≤ 65536) ∧
     ((20 : ℚ) + 1 / 50000000000 ≤ 25) ∧
@@ -863,31 +863,31 @@ theorem dotProduct64_single_nonzero {d : Nat} (row : Vector Acorn.DiagonalRtu.Fi
     (List.nodup_finRange d) (List.mem_finRange b) b64_zero_fin b64_zero_num
   exact ⟨hRes.1, hProdF.1, hRes.2⟩
 private theorem rmsSumSq64_step_bounds (acc : Binary64) (v : Binary32)
-    (hF : acc.Finite) (h0 : 0 ≤ numerical64 acc) (hAcc50 : numerical64 acc ≤ 50)
-    (hv : v.Finite ∧ (1 / 30 : ℚ) ≤ |numerical32 v| ∧ |numerical32 v| ≤ 3 / 8) :
+    (hF : acc.Finite) (h0 : 0 ≤ numerical64 acc) (hAcc200 : numerical64 acc ≤ 200)
+    (hv : v.Finite ∧ (1 / 16 : ℚ) ≤ |numerical32 v| ∧ |numerical32 v| ≤ 4 / 5) :
     (rmsSumSq64Step acc v).Finite ∧
-      numerical64 acc + 1 / 950 ≤ numerical64 (rmsSumSq64Step acc v) ∧
-      numerical64 (rmsSumSq64Step acc v) ≤ numerical64 acc + (9 / 64 + 1 / 100000000) := by
+      numerical64 acc + 1 / 260 ≤ numerical64 (rmsSumSq64Step acc v) ∧
+      numerical64 (rmsSumSq64Step acc v) ≤ numerical64 acc + (16 / 25 + 1 / 100000000) := by
   have hW := Conversion.widen_finite _ hv.1; have hWN := numerical_widen_exact _ hv.1
-  have hSqValLo : (1 / 900 : ℚ) ≤ numerical32 v * numerical32 v :=
-    qel q_sf_misc.1.symm (q_sq_ge_of_abs (q_div_nn 1 30) hv.2.1)
-  have hSqValHi : numerical32 v * numerical32 v ≤ 9 / 64 :=
+  have hSqValLo : (1 / 256 : ℚ) ≤ numerical32 v * numerical32 v :=
+    qel q_sf_misc.1.symm (q_sq_ge_of_abs (q_div_nn 1 16) hv.2.1)
+  have hSqValHi : numerical32 v * numerical32 v ≤ 16 / 25 :=
     qle (q_sq_le_of_abs hv.2.2) q_sf_misc.2.1
   have hSq := binary64_mul_finite_error _ _ hW hW (by
     rw [hWN, abs_of_nonneg (mul_self_nonneg _)]
-    exact qtr hSqValHi (q_div_le_nat 9 64 65536))
+    exact qtr hSqValHi (q_div_le_nat 16 25 65536))
   have hSqE := hSq.2; rw [hWN] at hSqE
-  have hSqLo : (1 / 900 : ℚ) - 1 / 137438953472 ≤
+  have hSqLo : (1 / 256 : ℚ) - 1 / 137438953472 ≤
       numerical64 ((Conversion.widen v).mul (Conversion.widen v)) :=
     qtr (sub_le_sub_right hSqValLo _) (q_sub_le_of_abs hSqE)
   have hSqHi : numerical64 ((Conversion.widen v).mul (Conversion.widen v)) ≤
-      9 / 64 + 1 / 137438953472 :=
+      16 / 25 + 1 / 137438953472 :=
     qtr (q_add_le_of_abs hSqE) (qadd hSqValHi le_rfl)
   have hSqNN : 0 ≤ numerical64 ((Conversion.widen v).mul (Conversion.widen v)) :=
     qtr q_sf_bounds1.2.2.1 hSqLo
   have hA := binary64_add_finite_error acc _ hF hSq.1 (by
     rw [abs_of_nonneg (add_nonneg h0 hSqNN)]
-    exact qtr (qadd hAcc50 hSqHi) q_sf_bounds1.2.2.2.1)
+    exact qtr (qadd hAcc200 hSqHi) q_sf_bounds1.2.2.2.1)
   refine ⟨hA.1, ?_, ?_⟩
   · have h1 := qtr (sub_le_sub_right (qadd le_rfl hSqLo) _) (q_sub_le_of_abs hA.2)
     rw [add_sub_assoc] at h1; exact qtr (qadd le_rfl q_sf_bounds1.1) h1
@@ -895,17 +895,17 @@ private theorem rmsSumSq64_step_bounds (acc : Binary64) (v : Binary32)
     rw [add_assoc] at h1; exact qtr h1 (qadd le_rfl q_sf_bounds1.2.1)
 theorem rmsSumSq64_bounds {d : Nat} (hdLe : d ≤ 128) (x : Vector Binary32 d)
     (hx : ∀ j : Fin d,
-      (x[j]'j.isLt).Finite ∧ (1 / 30 : ℚ) ≤ |numerical32 (x[j]'j.isLt)| ∧
-        |numerical32 (x[j]'j.isLt)| ≤ 3 / 8) :
-    (rmsSumSq64 x).Finite ∧ (d : ℚ) * (1 / 950) ≤ numerical64 (rmsSumSq64 x) ∧
-      numerical64 (rmsSumSq64 x) ≤ (d : ℚ) * (9 / 64 + 1 / 100000000) := by
+      (x[j]'j.isLt).Finite ∧ (1 / 16 : ℚ) ≤ |numerical32 (x[j]'j.isLt)| ∧
+        |numerical32 (x[j]'j.isLt)| ≤ 4 / 5) :
+    (rmsSumSq64 x).Finite ∧ (d : ℚ) * (1 / 260) ≤ numerical64 (rmsSumSq64 x) ∧
+      numerical64 (rmsSumSq64 x) ≤ (d : ℚ) * (16 / 25 + 1 / 100000000) := by
   have hFold : ∀ (items : List (Fin d)) (acc : Binary64),
       acc.Finite → 0 ≤ numerical64 acc →
-      numerical64 acc + (items.length : ℚ) * (1 / 4) ≤ 50 →
+      numerical64 acc + (items.length : ℚ) * 1 ≤ 200 →
       let out := items.foldl (fun a i => rmsSumSq64Step a (x.get i)) acc
       out.Finite ∧
-        numerical64 acc + (items.length : ℚ) * (1 / 950) ≤ numerical64 out ∧
-        numerical64 out ≤ numerical64 acc + (items.length : ℚ) * (9 / 64 + 1 / 100000000) :=
+        numerical64 acc + (items.length : ℚ) * (1 / 260) ≤ numerical64 out ∧
+        numerical64 out ≤ numerical64 acc + (items.length : ℚ) * (16 / 25 + 1 / 100000000) :=
     fun items => by
       induction items with
       | nil =>
@@ -914,17 +914,17 @@ theorem rmsSumSq64_bounds {d : Nat} (hdLe : d ≤ 128) (x : Vector Binary32 d)
           by rw [List.foldl_nil, List.length_nil, Nat.cast_zero, zero_mul, add_zero],
           by rw [List.foldl_nil, List.length_nil, Nat.cast_zero, zero_mul, add_zero]⟩
       | cons i rest ih =>
-        intro acc hF h0 h50; rw [List.foldl_cons]
+        intro acc hF h0 h200; rw [List.foldl_cons]
         have hSt := rmsSumSq64_step_bounds acc (x.get i) hF h0
-          (qtr (le_add_of_nonneg_right (mul_nonneg (Nat.cast_nonneg _) (q_div_nn 1 4))) h50) (hx i)
+          (qtr (le_add_of_nonneg_right (mul_nonneg (Nat.cast_nonneg _) q0le1)) h200) (hx i)
         have hLen : ((i :: rest).length : ℚ) = (rest.length : ℚ) + 1 := by
           rw [List.length_cons, Nat.cast_add, Nat.cast_one]
         have hRec := ih (rmsSumSq64Step acc (x.get i)) hSt.1
-          (qtr (add_nonneg h0 (q_div_nn 1 950)) hSt.2.1) (by
-            rw [hLen, add_mul, one_mul, ← add_assoc] at h50
+          (qtr (add_nonneg h0 (q_div_nn 1 260)) hSt.2.1) (by
+            rw [hLen, add_mul, one_mul, ← add_assoc] at h200
             have h1 := qadd (qtr hSt.2.2 (qadd le_rfl q_sf_bounds1.2.2.2.2.1))
-              (le_refl ((rest.length : ℚ) * (1 / 4)))
-            rw [add_right_comm] at h1; exact qtr h1 h50)
+              (le_refl ((rest.length : ℚ) * 1))
+            rw [add_right_comm] at h1; exact qtr h1 h200)
         refine ⟨hRec.1, ?_, ?_⟩
         · rw [hLen, add_mul, one_mul, ← add_assoc, add_right_comm]
           exact qtr (qadd hSt.2.1 le_rfl) hRec.2.1
@@ -934,15 +934,15 @@ theorem rmsSumSq64_bounds {d : Nat} (hdLe : d ≤ 128) (x : Vector Binary32 d)
     (by rw [compactZero64_num])
     (by
       rw [List.length_finRange, compactZero64_num, zero_add]
-      exact qtr (qmul_r (Nat.cast_le.mpr hdLe) (q_div_nn 1 4)) q_sf_bounds1.2.2.2.2.2.1)
+      exact qtr (qmul_r (Nat.cast_le.mpr hdLe) q0le1) q_sf_bounds1.2.2.2.2.2.1)
   rwa [List.length_finRange, compactZero64_num, zero_add, zero_add] at h0
 theorem rmsNorm_from_denom_bounds {d : Nat} (hdPos : 0 < d) (eps : RmsEps32)
     (x : Vector Binary32 d) (denom : Binary64) (hDenEq : rmsDenom64 x hdPos eps = denom)
-    (hDenF : denom.Finite) (hDenLo : (1 / 33 : ℚ) ≤ numerical64 denom)
-    (hDenHi : numerical64 denom ≤ 6 / 5)
+    (hDenF : denom.Finite) (hDenLo : (1 / 17 : ℚ) ≤ numerical64 denom)
+    (hDenHi : numerical64 denom ≤ 7 / 5)
     (hx : ∀ j : Fin d,
-      (x[j]'j.isLt).Finite ∧ (1 / 30 : ℚ) ≤ |numerical32 (x[j]'j.isLt)| ∧
-        |numerical32 (x[j]'j.isLt)| ≤ 3 / 8)
+      (x[j]'j.isLt).Finite ∧ (1 / 16 : ℚ) ≤ |numerical32 (x[j]'j.isLt)| ∧
+        |numerical32 (x[j]'j.isLt)| ≤ 4 / 5)
     (hRatio : ∀ j : Fin d,
       |numerical32 (x[j]'j.isLt)| ≤ (37 / 10 : ℚ) * |numerical32 (x.get ⟨0, hdPos⟩)|) :
     let xN := rmsNorm x hdPos eps
@@ -950,10 +950,10 @@ theorem rmsNorm_from_denom_bounds {d : Nat} (hdPos : 0 < d) (eps : RmsEps32)
     (1 / 40 : ℚ) ≤ |numerical32 (xN.get ⟨0, hdPos⟩)| ∧
     (∀ j : Fin d,
       |numerical32 (xN[j]'j.isLt)| ≤ (38 / 10 : ℚ) * |numerical32 (xN.get ⟨0, hdPos⟩)|) := by
-  have hDenPos : 0 < numerical64 denom := lt_of_lt_of_le (q_div_pos 1 33) hDenLo
-  have hQLe : ∀ j : Fin d, |numerical32 (x.get j)| / numerical64 denom ≤ 13 := fun j =>
+  have hDenPos : 0 < numerical64 denom := lt_of_lt_of_le (q_div_pos 1 17) hDenLo
+  have hQLe : ∀ j : Fin d, |numerical32 (x.get j)| / numerical64 denom ≤ 14 := fun j =>
     (div_le_iff₀ hDenPos).mpr
-      (qtr (hx j).2.2 (qtr q_sf_misc.2.2.2.1 (qmul_l hDenLo (q_nn 13))))
+      (qtr (hx j).2.2 (qtr q_sf_misc.2.2.2.1 (qmul_l hDenLo (q_nn 14))))
   have hCoord : ∀ j : Fin d,
       ((rmsNorm x hdPos eps).get j).Finite ∧
       |numerical32 ((rmsNorm x hdPos eps).get j) - numerical32 (x.get j) / numerical64 denom| ≤
@@ -968,7 +968,7 @@ theorem rmsNorm_from_denom_bounds {d : Nat} (hdPos : 0 < d) (eps : RmsEps32)
     have hQ := hQLe j
     have hDiv := binary64_div_finite_error (Conversion.widen (x.get j)) denom hWj hDenF
       (ne_of_gt hDenPos) (by
-        rw [hWNj, abs_div, abs_of_pos hDenPos]; exact qtr hQ (q_le_nat 13 4096))
+        rw [hWNj, abs_div, abs_of_pos hDenPos]; exact qtr hQ (q_le_nat 14 4096))
     have hDiv2 := hDiv.2; rw [hWNj] at hDiv2
     have hDivB : |numerical64 ((Conversion.widen (x.get j)).div denom)| ≤ 15 :=
       qtr (q_abs_le_of_sub hDiv2 (by rw [abs_div, abs_of_pos hDenPos]; exact hQ))
@@ -976,9 +976,9 @@ theorem rmsNorm_from_denom_bounds {d : Nat} (hdPos : 0 < d) (eps : RmsEps32)
     have hN := narrow_error_of_abs_le _ hDiv.1 (qtr hDivB (q_le_nat 15 16))
     exact ⟨hN.1, qtr (q_tri2 hN.2 hDiv2) q_sf_bounds1.2.2.2.2.2.2.2.1⟩
   have h0Lo : (1 / 40 : ℚ) ≤ |numerical32 ((rmsNorm x hdPos eps).get ⟨0, hdPos⟩)| := by
-    have hQ : (1 / 36 : ℚ) ≤ |numerical32 (x.get ⟨0, hdPos⟩)| / numerical64 denom :=
-      (le_div_iff₀ hDenPos).mpr (qtr (qmul_l hDenHi (q_div_nn 1 36))
-        (qel q_sf_misc.2.2.2.2.1 (hx ⟨0, hdPos⟩).2.1))
+    have hQ : (1 / 24 : ℚ) ≤ |numerical32 (x.get ⟨0, hdPos⟩)| / numerical64 denom :=
+      (le_div_iff₀ hDenPos).mpr (qtr (qmul_l hDenHi (q_div_nn 1 24))
+        (qtr q_sf_misc.2.2.2.2.1 (hx ⟨0, hdPos⟩).2.1))
     exact qtr q_sf_bounds1.2.2.2.2.2.2.2.2.1
       (q_abs_ge_of_sub (hCoord ⟨0, hdPos⟩).2 (by rw [abs_div, abs_of_pos hDenPos]; exact hQ))
   refine ⟨fun j => ⟨(hCoord j).1, qtr (q_abs_le_of_sub (hCoord j).2

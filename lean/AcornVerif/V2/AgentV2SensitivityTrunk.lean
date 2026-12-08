@@ -121,45 +121,53 @@ private theorem rmsScaleThreshold64_fin : rmsScaleThreshold64.Finite :=
 private theorem rmsScaleThreshold64_ge_100 : (100 : ℚ) ≤ numerical64 rmsScaleThreshold64 := by
   change (100 : ℚ) ≤ (1 : ℚ) * 4503599627370496 * (2 : ℚ) ^ (68 : Int); norm_num
 
-private theorem b32_1024_fin : (⟨0x3a800000⟩ : Binary32).Finite :=
+private theorem b32_15_4096_fin : (⟨0x3b700000⟩ : Binary32).Finite :=
   Nat.lt_of_succ_le (Nat.le_of_ble_eq_true rfl)
 
-private theorem b32_54_fin : (⟨0x3fa00000⟩ : Binary32).Finite :=
+private theorem b32_74_fin : (⟨0x3fe00000⟩ : Binary32).Finite :=
   Nat.lt_of_succ_le (Nat.le_of_ble_eq_true rfl)
 
-private theorem b32_1024_num : numerical32 ⟨0x3a800000⟩ = 1 / 1024 := by
-  change (1 : ℚ) * 8388608 * (2 : ℚ) ^ (-33 : Int) = 1 / 1024; norm_num
+private theorem b32_15_4096_num : numerical32 ⟨0x3b700000⟩ = 15 / 4096 := by
+  change (1 : ℚ) * 15728640 * (2 : ℚ) ^ (-32 : Int) = 15 / 4096; norm_num
 
-private theorem b32_54_num : numerical32 ⟨0x3fa00000⟩ = 5 / 4 := by
-  change (1 : ℚ) * 10485760 * (2 : ℚ) ^ (-23 : Int) = 5 / 4; norm_num
+private theorem b32_74_num : numerical32 ⟨0x3fe00000⟩ = 7 / 4 := by
+  change (1 : ℚ) * 14680064 * (2 : ℚ) ^ (-23 : Int) = 7 / 4; norm_num
 
-private theorem b32_sqrt_1024_ge :
-    (1 / 33 : ℚ) ≤ numerical32 (Portable.sqrt ⟨0x3a800000⟩) := by
-  have hSE := sqrt_error ⟨0x3a800000⟩ b32_1024_fin (by rw [b32_1024_num]; norm_num)
-  have hSqrt32 : Real.sqrt (numerical32 ⟨0x3a800000⟩ : ℝ) = 1 / 32 := by
-    rw [b32_1024_num, Rat.cast_div, Rat.cast_one, Rat.cast_ofNat,
-      show (1 / 1024 : ℝ) = (1 / 32 : ℝ) ^ 2 by norm_num, Real.sqrt_sq (by norm_num)]
-  have hUlpV : ulp Format.binary32 (1 / 32 : ℝ) = (2 : ℝ) ^ (-28 : Int) := by
-    have hUlp := ulp_zpow Format.binary32 (-5)
-    rwa [show (2 : ℝ) ^ (-5 : Int) = 1 / 32 by norm_num] at hUlp
-  have hErr := hSE.2.2; rw [hSqrt32, hUlpV] at hErr
-  have hLoR : ((1 / 33 : ℚ) : ℝ) ≤ (numerical32 (Portable.sqrt ⟨0x3a800000⟩) : ℝ) :=
-    le_trans (by norm_num) (sub_le_iff_le_add.mpr (neg_le_sub_iff_le_add.mp (abs_le.mp hErr).1))
+private theorem b32_sqrt_15_4096_ge :
+    (1 / 17 : ℚ) ≤ numerical32 (Portable.sqrt ⟨0x3b700000⟩) := by
+  have hSE := sqrt_error ⟨0x3b700000⟩ b32_15_4096_fin (by rw [b32_15_4096_num]; norm_num)
+  have hSqrtLo : (6 / 100 : ℝ) ≤ Real.sqrt (numerical32 ⟨0x3b700000⟩ : ℝ) := by
+    rw [b32_15_4096_num, Rat.cast_div, Rat.cast_ofNat, Rat.cast_ofNat]
+    have h := Real.sqrt_le_sqrt (show (6 / 100 : ℝ) ^ 2 ≤ (15 / 4096 : ℝ) by norm_num)
+    rwa [Real.sqrt_sq (by norm_num)] at h
+  have hSqrtHi : Real.sqrt (numerical32 ⟨0x3b700000⟩ : ℝ) ≤ (2 : ℝ) ^ (-4 : Int) := by
+    rw [b32_15_4096_num, Rat.cast_div, Rat.cast_ofNat, Rat.cast_ofNat]
+    have h := Real.sqrt_le_sqrt (show (15 / 4096 : ℝ) ≤ ((2 : ℝ) ^ (-4 : Int)) ^ 2 by norm_num)
+    rwa [Real.sqrt_sq (by norm_num)] at h
+  have hUlp := ulp_mono Format.binary32 (Real.sqrt_nonneg _) hSqrtHi
+  rw [ulp_zpow] at hUlp
+  change ulp Format.binary32 (Real.sqrt (numerical32 ⟨0x3b700000⟩ : ℝ)) ≤ (2 : ℝ) ^ (-27 : Int)
+    at hUlp
+  have hErr := le_trans hSE.2.2 (div_le_div_of_nonneg_right hUlp zero_le_two)
+  have hLoR : ((1 / 17 : ℚ) : ℝ) ≤ (numerical32 (Portable.sqrt ⟨0x3b700000⟩) : ℝ) :=
+    le_trans (by norm_num)
+      (le_trans (sub_le_sub_right hSqrtLo _)
+        (sub_le_iff_le_add.mpr (neg_le_sub_iff_le_add.mp (abs_le.mp hErr).1)))
   exact Rat.cast_le.mp hLoR
 
-private theorem b32_sqrt_54_le : numerical32 (Portable.sqrt ⟨0x3fa00000⟩) ≤ 6 / 5 := by
-  have hSE := sqrt_error ⟨0x3fa00000⟩ b32_54_fin (by rw [b32_54_num]; norm_num)
-  have hSqrtHi : Real.sqrt (numerical32 ⟨0x3fa00000⟩ : ℝ) ≤ 115 / 100 := by
-    rw [b32_54_num, Rat.cast_div, Rat.cast_ofNat, Rat.cast_ofNat]
-    have h := Real.sqrt_le_sqrt (show (5 / 4 : ℝ) ≤ (115 / 100 : ℝ) ^ 2 by norm_num)
+private theorem b32_sqrt_74_le : numerical32 (Portable.sqrt ⟨0x3fe00000⟩) ≤ 7 / 5 := by
+  have hSE := sqrt_error ⟨0x3fe00000⟩ b32_74_fin (by rw [b32_74_num]; norm_num)
+  have hSqrtHi : Real.sqrt (numerical32 ⟨0x3fe00000⟩ : ℝ) ≤ 135 / 100 := by
+    rw [b32_74_num, Rat.cast_div, Rat.cast_ofNat, Rat.cast_ofNat]
+    have h := Real.sqrt_le_sqrt (show (7 / 4 : ℝ) ≤ (135 / 100 : ℝ) ^ 2 by norm_num)
     rwa [Real.sqrt_sq (by norm_num)] at h
   have hUlp := ulp_mono Format.binary32 (Real.sqrt_nonneg _)
-    (le_trans hSqrtHi (show (115 / 100 : ℝ) ≤ (2 : ℝ) ^ (1 : Int) by norm_num))
+    (le_trans hSqrtHi (show (135 / 100 : ℝ) ≤ (2 : ℝ) ^ (1 : Int) by norm_num))
   rw [ulp_zpow] at hUlp
-  change ulp Format.binary32 (Real.sqrt (numerical32 ⟨0x3fa00000⟩ : ℝ)) ≤ (2 : ℝ) ^ (-22 : Int)
+  change ulp Format.binary32 (Real.sqrt (numerical32 ⟨0x3fe00000⟩ : ℝ)) ≤ (2 : ℝ) ^ (-22 : Int)
     at hUlp
   have h2 := le_trans hSE.2.2 (div_le_div_of_nonneg_right hUlp zero_le_two)
-  have hHiR : (numerical32 (Portable.sqrt ⟨0x3fa00000⟩) : ℝ) ≤ ((6 / 5 : ℚ) : ℝ) :=
+  have hHiR : (numerical32 (Portable.sqrt ⟨0x3fe00000⟩) : ℝ) ≤ ((7 / 5 : ℚ) : ℝ) :=
     le_trans (sub_le_iff_le_add'.mp (abs_le.mp h2).2)
       (le_trans (add_le_add hSqrtHi le_rfl) (by norm_num))
   exact Rat.cast_le.mp hHiR
@@ -567,8 +575,8 @@ theorem realTanh_abs_eq (r : ℝ) : |realTanh r| = realTanh |r| := by
 theorem rmsNorm_singleToken_bounds {d : Nat} (hdPos : 0 < d) (hdLe : d ≤ 128)
     (eps : RmsEps32) (x : Vector Binary32 d)
     (hx : ∀ j : Fin d,
-      (x[j]'j.isLt).Finite ∧ (1 / 30 : ℚ) ≤ |numerical32 (x[j]'j.isLt)| ∧
-        |numerical32 (x[j]'j.isLt)| ≤ 3 / 8)
+      (x[j]'j.isLt).Finite ∧ (1 / 16 : ℚ) ≤ |numerical32 (x[j]'j.isLt)| ∧
+        |numerical32 (x[j]'j.isLt)| ≤ 4 / 5)
     (hRatio : ∀ j : Fin d,
       |numerical32 (x[j]'j.isLt)| ≤ (37 / 10 : ℚ) * |numerical32 (x.get ⟨0, hdPos⟩)|) :
     let xN := rmsNorm x hdPos eps
@@ -582,7 +590,7 @@ theorem rmsNorm_singleToken_bounds {d : Nat} (hdPos : 0 < d) (hdLe : d ≤ 128)
   have hSumB := rmsSumSq64_bounds hdLe x hx
   have hdPosQ : (0 : ℚ) < (d : ℚ) := Nat.cast_pos.mpr hdPos
   have hSumNN : 0 ≤ numerical64 (rmsSumSq64 x) :=
-    le_trans (mul_nonneg (le_of_lt hdPosQ) (q_div_nn 1 950)) hSumB.2.1
+    le_trans (mul_nonneg (le_of_lt hdPosQ) (q_div_nn 1 260)) hSumB.2.1
   have hDimEq : (Binary64.ofUInt64 d.toUInt64).Finite ∧
       numerical64 (Binary64.ofUInt64 d.toUInt64) = (d : ℚ) := by
     have hdEq : d.toUInt64.toNat = d := by
@@ -595,19 +603,19 @@ theorem rmsNorm_singleToken_bounds {d : Nat} (hdPos : 0 < d) (hdLe : d ≤ 128)
       rw [UInt64.toNat_and]
       exact Nat.lt_of_le_of_lt Nat.and_le_left (ofUInt64_word_bound d.toUInt64 hdLt)
     exact ⟨hFin, by rw [numerical64_ofUInt64 d.toUInt64 hdLt, hdEq]⟩
-  have hDivHi : numerical64 (rmsSumSq64 x) / (d : ℚ) ≤ 9 / 64 + 1 / 100000000 := by
+  have hDivHi : numerical64 (rmsSumSq64 x) / (d : ℚ) ≤ 16 / 25 + 1 / 100000000 := by
     rw [div_le_iff₀ hdPosQ, mul_comm]; exact hSumB.2.2
-  have hDivHi15 : (9 / 64 : ℚ) + 1 / 100000000 ≤ 19 / 100 :=
-    q_div_add_div_le 9 64 1 100000000 19 100 rfl rfl rfl rfl
+  have hDivHi65 : (16 / 25 : ℚ) + 1 / 100000000 ≤ 65 / 100 :=
+    q_div_add_div_le 16 25 1 100000000 65 100 rfl rfl rfl rfl
   have hMean := binary64_div_finite_error (rmsSumSq64 x) (Binary64.ofUInt64 d.toUInt64)
     hSumB.1 hDimEq.1 (by rw [hDimEq.2]; exact ne_of_gt hdPosQ) (by
       rw [hDimEq.2, abs_of_nonneg (div_nonneg hSumNN (le_of_lt hdPosQ))]
-      exact le_trans (le_trans hDivHi hDivHi15) (q_div_le_nat 19 100 65536 rfl rfl))
+      exact le_trans (le_trans hDivHi hDivHi65) (q_div_le_nat 65 100 65536 rfl rfl))
   have hMeanE := hMean.2; rw [hDimEq.2] at hMeanE
-  have hMeanHi : numerical64 ((rmsSumSq64 x).div (Binary64.ofUInt64 d.toUInt64)) ≤ 1 / 5 :=
+  have hMeanHi : numerical64 ((rmsSumSq64 x).div (Binary64.ofUInt64 d.toUInt64)) ≤ 7 / 10 :=
     le_trans (q_add_le_of_abs hMeanE)
-      (le_trans (add_le_add (le_trans hDivHi hDivHi15) le_rfl)
-        (q_div_add_div_le 19 100 1 34359738368 1 5 rfl rfl rfl rfl))
+      (le_trans (add_le_add (le_trans hDivHi hDivHi65) le_rfl)
+        (q_div_add_div_le 65 100 1 34359738368 7 10 rfl rfl rfl rfl))
   have hMeanNN : 0 ≤ numerical64 ((rmsSumSq64 x).div (Binary64.ofUInt64 d.toUInt64)) := by
     have hM := roundNearestEven_mono Format.binary64
       (show (0 : ℝ) ≤ (numerical64 (rmsSumSq64 x) : ℝ) /
@@ -625,21 +633,21 @@ theorem rmsNorm_singleToken_bounds {d : Nat} (hdPos : 0 < d) (hdLe : d ≤ 128)
     le_trans rmsEpsRange_lower_nonneg
       ((numerical32_order rmsEpsRange.lower eps.value rmsEpsRange.lowerFinite eps.legal.1).mpr
         eps.legal.2.1)
-  have hMeanEps65 : (1 / 5 : ℚ) + 1 = 6 / 5 := by
-    rw [add_comm]; exact q_one_add_div 1 5 6 rfl rfl
+  have hMeanEps17 : (7 / 10 : ℚ) + 1 = 17 / 10 := by
+    rw [add_comm]; exact q_one_add_div 7 10 17 rfl rfl
   let rad := rmsMeanSqPlusEps64 x hdPos eps
   have hRadAdd := binary64_add_finite_error _ (Conversion.widen eps.value)
     hMean.1 (Conversion.widen_finite _ eps.legal.1) (by
       rw [numerical_widen_exact _ eps.legal.1, abs_of_nonneg (add_nonneg hMeanNN hEpsLo)]
       exact le_trans (add_le_add hMeanHi hEpsHi)
-        (by rw [hMeanEps65]; exact q_div_le_nat 6 5 65536 rfl rfl))
+        (by rw [hMeanEps17]; exact q_div_le_nat 17 10 65536 rfl rfl))
   have hRadE := hRadAdd.2; rw [numerical_widen_exact _ eps.legal.1] at hRadE
-  have hRadHi : numerical64 rad ≤ 6 / 5 + 1 / 100000 := by
+  have hRadHi : numerical64 rad ≤ 17 / 10 + 1 / 100000 := by
     have h1 := q_add_le_of_abs hRadE
     change numerical64 ((rmsSumSq64 x).div _ |>.add (Conversion.widen eps.value)) ≤ _
     exact le_trans h1
       (le_trans (add_le_add (add_le_add hMeanHi hEpsHi) le_rfl) (by
-        rw [hMeanEps65]
+        rw [hMeanEps17]
         exact add_le_add le_rfl (q_div_le_div 1 137438953472 1 100000 rfl rfl rfl)))
   have hRadNN : 0 ≤ numerical64 rad := by
     change 0 ≤ numerical64 ((rmsSumSq64 x).div _ |>.add (Conversion.widen eps.value))
@@ -651,21 +659,21 @@ theorem rmsNorm_singleToken_bounds {d : Nat} (hdPos : 0 < d) (hdLe : d ≤ 128)
     rw [← binary64_add_roundNearestEven _ _ hMean.1 (Conversion.widen_finite _ eps.legal.1)
       hRadAdd.1, roundNearestEven_zero] at hM
     exact Rat.cast_nonneg.mp hM
-  have hRadLo : (1 / 1000 : ℚ) ≤ numerical64 rad := by
-    have hDivLo : (1 / 950 : ℚ) ≤ numerical64 (rmsSumSq64 x) / (d : ℚ) := by
+  have hRadLo : (1 / 270 : ℚ) ≤ numerical64 rad := by
+    have hDivLo : (1 / 260 : ℚ) ≤ numerical64 (rmsSumSq64 x) / (d : ℚ) := by
       rw [le_div_iff₀ hdPosQ, mul_comm]; exact hSumB.2.1
-    have hML : (1 / 960 : ℚ) ≤
+    have hML : (1 / 265 : ℚ) ≤
         numerical64 ((rmsSumSq64 x).div (Binary64.ofUInt64 d.toUInt64)) :=
-      le_trans (q_div_sub_div_ge 1 950 1 34359738368 1 960 rfl rfl rfl rfl)
+      le_trans (q_div_sub_div_ge 1 260 1 34359738368 1 265 rfl rfl rfl rfl)
         (le_trans (sub_le_sub_right hDivLo _) (q_sub_le_of_abs hMeanE))
     have h1 := q_sub_le_of_abs hRadE
-    change (1 / 1000 : ℚ) ≤
+    change (1 / 270 : ℚ) ≤
       numerical64 ((rmsSumSq64 x).div _ |>.add (Conversion.widen eps.value))
-    exact le_trans (q_div_sub_div_ge 1 960 1 137438953472 1 1000 rfl rfl rfl rfl)
+    exact le_trans (q_div_sub_div_ge 1 265 1 137438953472 1 270 rfl rfl rfl rfl)
       (le_trans (sub_le_sub_right (by
         have h := add_le_add hML hEpsLo; rw [add_zero] at h; exact h) _) h1)
-  have hRadHiLe2 : (6 / 5 : ℚ) + 1 / 100000 ≤ 2 :=
-    q_div_add_div_le_nat 6 5 1 100000 2 rfl rfl rfl
+  have hRadHiLe2 : (17 / 10 : ℚ) + 1 / 100000 ≤ 2 :=
+    q_div_add_div_le_nat 17 10 1 100000 2 rfl rfl rfl
   have hSmall : rad.less rmsScaleThreshold64 = true := by
     rw [numerical64_less rad rmsScaleThreshold64 hRadAdd.1 rmsScaleThreshold64_fin,
       decide_eq_true_eq]
@@ -676,31 +684,31 @@ theorem rmsNorm_singleToken_bounds {d : Nat} (hdPos : 0 < d) (hdLe : d ≤ 128)
     unfold rmsDenom64 rmsDenomOfRad64; rw [hSmall]; rfl
   have hNRad := narrow_error_of_abs_le rad hRadAdd.1
     (by rw [abs_of_nonneg hRadNN]; exact le_trans (le_trans hRadHi hRadHiLe2) (q_nat_le 2 16 rfl))
-  have hNRadLo : (1 / 1024 : ℚ) ≤ numerical32 (Conversion.narrow rad) :=
-    le_trans (q_div_sub_div_ge 1 1000 1 1048576 1 1024 rfl rfl rfl rfl)
+  have hNRadLo : (15 / 4096 : ℚ) ≤ numerical32 (Conversion.narrow rad) :=
+    le_trans (q_div_sub_div_ge 1 270 1 1048576 15 4096 rfl rfl rfl rfl)
       (le_trans (sub_le_sub_right hRadLo _) (q_sub_le_of_abs hNRad.2))
-  have hNRadHi : numerical32 (Conversion.narrow rad) ≤ 5 / 4 :=
+  have hNRadHi : numerical32 (Conversion.narrow rad) ≤ 7 / 4 :=
     le_trans (q_add_le_of_abs hNRad.2)
       (le_trans (add_le_add hRadHi le_rfl)
         (by
           rw [add_assoc]
           exact le_trans
             (add_le_add le_rfl (q_div_add_div_le 1 100000 1 1048576 2 100000 rfl rfl rfl rfl))
-            (q_div_add_div_le 6 5 2 100000 5 4 rfl rfl rfl rfl)))
-  have hNRadNN : 0 ≤ numerical32 (Conversion.narrow rad) := le_trans (q_div_nn 1 1024) hNRadLo
+            (q_div_add_div_le 17 10 2 100000 7 4 rfl rfl rfl rfl)))
+  have hNRadNN : 0 ≤ numerical32 (Conversion.narrow rad) := le_trans (q_div_nn 15 4096) hNRadLo
   have hSqF := sqrt_finite (Conversion.narrow rad) hNRad.1 hNRadNN
-  have hSqLo : (1 / 33 : ℚ) ≤ numerical32 (Portable.sqrt (Conversion.narrow rad)) :=
-    le_trans b32_sqrt_1024_ge
-      (sqrt_mono ⟨0x3a800000⟩ (Conversion.narrow rad) b32_1024_fin hNRad.1
-        (by rw [b32_1024_num]; exact q_div_nn 1 1024) (by rw [b32_1024_num]; exact hNRadLo))
-  have hSqHi : numerical32 (Portable.sqrt (Conversion.narrow rad)) ≤ 6 / 5 :=
+  have hSqLo : (1 / 17 : ℚ) ≤ numerical32 (Portable.sqrt (Conversion.narrow rad)) :=
+    le_trans b32_sqrt_15_4096_ge
+      (sqrt_mono ⟨0x3b700000⟩ (Conversion.narrow rad) b32_15_4096_fin hNRad.1
+        (by rw [b32_15_4096_num]; exact q_div_nn 15 4096) (by rw [b32_15_4096_num]; exact hNRadLo))
+  have hSqHi : numerical32 (Portable.sqrt (Conversion.narrow rad)) ≤ 7 / 5 :=
     le_trans
-      (sqrt_mono (Conversion.narrow rad) ⟨0x3fa00000⟩ hNRad.1 b32_54_fin hNRadNN
-        (by rw [b32_54_num]; exact hNRadHi))
-      b32_sqrt_54_le
-  have hDenLo : (1 / 33 : ℚ) ≤ numerical64 (rmsDenom64 x hdPos eps) := by
+      (sqrt_mono (Conversion.narrow rad) ⟨0x3fe00000⟩ hNRad.1 b32_74_fin hNRadNN
+        (by rw [b32_74_num]; exact hNRadHi))
+      b32_sqrt_74_le
+  have hDenLo : (1 / 17 : ℚ) ≤ numerical64 (rmsDenom64 x hdPos eps) := by
     rw [hDenomEq, numerical_widen_exact _ hSqF]; exact hSqLo
-  have hDenHi : numerical64 (rmsDenom64 x hdPos eps) ≤ 6 / 5 := by
+  have hDenHi : numerical64 (rmsDenom64 x hdPos eps) ≤ 7 / 5 := by
     rw [hDenomEq, numerical_widen_exact _ hSqF]; exact hSqHi
   exact rmsNorm_from_denom_bounds hdPos eps x (rmsDenom64 x hdPos eps) rfl
     hDenom.1 hDenLo hDenHi hx hRatio
@@ -975,8 +983,8 @@ theorem initial_trunk_forward_sensitive (cfg : AgentConfig)
     (hAct : cfg.trunkCfg.activation = .tanh) (seed : UInt64)
     (x : Vector Binary32 cfg.trunkShape.inputDim)
     (hx : ∀ j : Fin cfg.trunkShape.inputDim,
-      (x[j]'j.isLt).Finite ∧ (1 / 30 : ℚ) ≤ |numerical32 (x[j]'j.isLt)| ∧
-        |numerical32 (x[j]'j.isLt)| ≤ 3 / 8)
+      (x[j]'j.isLt).Finite ∧ (1 / 16 : ℚ) ≤ |numerical32 (x[j]'j.isLt)| ∧
+        |numerical32 (x[j]'j.isLt)| ≤ 4 / 5)
     (hRatio : ∀ j : Fin cfg.trunkShape.inputDim,
       |numerical32 (x[j]'j.isLt)| ≤
         (37 / 10 : ℚ) * |numerical32 (x.get ⟨0, cfg.trunkShape.inputPos⟩)|) :

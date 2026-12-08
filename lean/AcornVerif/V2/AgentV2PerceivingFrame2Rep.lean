@@ -88,9 +88,33 @@ theorem initial_rtuParamsNonZero (cfg : AgentConfig) (seed : UInt64) :
     RtuParamsNonZero (State.initial cfg seed).rtuParams := by
   refine ⟨fun i => ?_, fun i => ?_, fun i j => ?_, fun i j => ?_⟩
   · rw [State.initial_rtuParams_nuLog cfg seed i]
-    have hV : numerical32 NuLogParam.default.value = -3 := by
-      change (-1 : ℚ) * 12582912 * (2 : ℚ) ^ (-22 : Int) = -3; norm_num
-    rw [hV]; norm_num
+    have hMod : i.val % 8 = 0 ∨ i.val % 8 = 1 ∨ i.val % 8 = 2 ∨ i.val % 8 = 3 ∨
+        i.val % 8 = 4 ∨ i.val % 8 = 5 ∨ i.val % 8 = 6 ∨ i.val % 8 = 7 := by omega
+    rcases hMod with h | h | h | h | h | h | h | h
+    · have hV : numerical32 (v2InitialNuLog i.val).value = 3 / 2 := by
+        unfold v2InitialNuLog; rw [h]; decide +kernel
+      rw [hV]; norm_num
+    · have hV : numerical32 (v2InitialNuLog i.val).value = 1 := by
+        unfold v2InitialNuLog; rw [h]; decide +kernel
+      rw [hV]; norm_num
+    · have hV : numerical32 (v2InitialNuLog i.val).value = 1 / 2 := by
+        unfold v2InitialNuLog; rw [h]; decide +kernel
+      rw [hV]; norm_num
+    · have hV : numerical32 (v2InitialNuLog i.val).value = 1 / 4 := by
+        unfold v2InitialNuLog; rw [h]; decide +kernel
+      rw [hV]; norm_num
+    · have hV : numerical32 (v2InitialNuLog i.val).value = -(1 / 2) := by
+        unfold v2InitialNuLog; rw [h]; decide +kernel
+      rw [hV]; norm_num
+    · have hV : numerical32 (v2InitialNuLog i.val).value = -1 := by
+        unfold v2InitialNuLog; rw [h]; decide +kernel
+      rw [hV]; norm_num
+    · have hV : numerical32 (v2InitialNuLog i.val).value = -(3 / 2) := by
+        unfold v2InitialNuLog; rw [h]; decide +kernel
+      rw [hV]; norm_num
+    · have hV : numerical32 (v2InitialNuLog i.val).value = -(5 / 2) := by
+        unfold v2InitialNuLog; rw [h]; decide +kernel
+      rw [hV]; norm_num
   · rw [State.initial_rtuParams_thetaLog cfg seed i]
     have hV : numerical32 ThetaLogParam.default.value = -2 := by
       change (-1 : ℚ) * 8388608 * (2 : ℚ) ^ (-22 : Int) = -2; norm_num
