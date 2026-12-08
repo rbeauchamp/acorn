@@ -5,7 +5,7 @@ public import Lean.Compiler.IR.Basic
 public import Lean.Data.NameMap.Basic
 public import AcornTools.Native.IRCheck
 import Lean.Compiler.IR.CompilerM
-import Std.Data.HashSet.Basic
+import Std.Data.HashSet.Lemmas
 import Std.Data.TreeMap.Basic
 import AcornTools.Artifacts
 import AcornTools.ModuleInventory
@@ -251,119 +251,171 @@ public structure CEmitCounts where
   heapBox : Nat := 0
   deriving BEq, DecidableEq, Repr
 
-private def hasPrefix (s pfx : String) : Bool :=
-  pfx.toList.isPrefixOf s.toList
-
 private def isIdentChar (c : Char) : Bool :=
   c.isAlphanum || c == '_'
 
-private def isApplyToken (tok : String) : Bool :=
-  if tok == "lean_apply_m" then true
-  else if hasPrefix tok "lean_apply_" then
-    let suffix := tok.toList.drop 11
-    !suffix.isEmpty && suffix.all Char.isDigit
-  else false
+private def isIdentByte (b : UInt8) : Bool :=
+  ('a'.toUInt8 ≤ b && b ≤ 'z'.toUInt8) ||
+  ('A'.toUInt8 ≤ b && b ≤ 'Z'.toUInt8) ||
+  ('0'.toUInt8 ≤ b && b ≤ '9'.toUInt8) ||
+  b == '_'.toUInt8
 
-private def isHeapBoxToken (tok : String) : Bool :=
-  ["lean_box_uint64", "lean_box_usize", "lean_box_float", "lean_box_float32"].contains tok
+private def bytesMatchAtAux (bs pat : ByteArray) (pos : Nat) : Nat → Nat → Bool
+  | 0, _ => true
+  | fuel + 1, k =>
+    if hk : k < pat.size then
+      if hp : pos + k < bs.size then
+        if bs[pos + k] == pat[k] then bytesMatchAtAux bs pat pos fuel (k + 1) else false
+      else false
+    else true
 
-private def scanCallTokensAux : List Char → List Char → List String → List String
-  | [], _, acc => acc.reverse
-  | c :: rest, cur, acc =>
-    if isIdentChar c then
-      scanCallTokensAux rest (c :: cur) acc
-    else if c == '(' && !cur.isEmpty then
-      let tok := String.ofList cur.reverse
-      scanCallTokensAux rest [] (tok :: acc)
-    else
-      scanCallTokensAux rest [] acc
+private def bytesMatchAt (bs pat : ByteArray) (pos : Nat) : Bool :=
+  pos + pat.size ≤ bs.size && bytesMatchAtAux bs pat pos pat.size 0
 
-public def scanCallTokens (source : String) : List String :=
-  scanCallTokensAux source.toList [] []
+private def bytesEqSlice (bs pat : ByteArray) (start stop : Nat) : Bool :=
+  stop - start == pat.size && stop ≤ bs.size &&
+    bytesMatchAtAux bs pat start pat.size 0
+
+private def hasPrefix (s pfx : String) : Bool :=
+  bytesMatchAt s.toByteArray pfx.toByteArray 0
 
 private def leanPrefixBytes : ByteArray := "lean_".toByteArray
 private def leanAllocCtorBytes : ByteArray := "lean_alloc_ctor".toByteArray
 private def leanAllocClosureBytes : ByteArray := "lean_alloc_closure".toByteArray
 private def leanApplyPrefixBytes : ByteArray := "lean_apply_".toByteArray
 private def leanApplyMBytes : ByteArray := "lean_apply_m".toByteArray
-private def leanBoxU64Bytes : ByteArray := "lean_box_uint64".toByteArray
-private def leanBoxUsizeBytes : ByteArray := "lean_box_usize".toByteArray
-private def leanBoxFloatBytes : ByteArray := "lean_box_float".toByteArray
-private def leanBoxFloat32Bytes : ByteArray := "lean_box_float32".toByteArray
 
-private def bytesEqSlice (bs pat : ByteArray) (start stop : Nat) : Bool := Id.run do
-  if stop - start != pat.size || stop > bs.size then return false
-  for k in [:pat.size] do
-    if bs[start + k]! != pat[k]! then return false
-  return true
+public def heapBoxCPrimitives : List String :=
+  ["lean_box_uint64", "lean_box_usize", "lean_box_float", "lean_box_float32"]
 
-private def isApplySliceBytes (bs : ByteArray) (start stop : Nat) : Bool := Id.run do
-  if bytesEqSlice bs leanApplyMBytes start stop then return true
-  let len := stop - start
-  if len ≤ leanApplyPrefixBytes.size || stop > bs.size then return false
-  for k in [:leanApplyPrefixBytes.size] do
-    if bs[start + k]! != leanApplyPrefixBytes[k]! then return false
-  for i in [start + leanApplyPrefixBytes.size : stop] do
-    let b := bs[i]!
-    if b < '0'.toUInt8 || b > '9'.toUInt8 then return false
-  return true
+private def heapBoxCPrimitiveBytes : Array ByteArray :=
+  (heapBoxCPrimitives.map String.toByteArray).toArray
 
-private def isAsciiIdentByteFast (b : UInt8) : Bool :=
-  ('a'.toUInt8 ≤ b && b ≤ 'z'.toUInt8) ||
-  ('A'.toUInt8 ≤ b && b ≤ 'Z'.toUInt8) ||
-  ('0'.toUInt8 ≤ b && b ≤ '9'.toUInt8) ||
-  b == '_'.toUInt8
+private def allAsciiDigitsSliceAux (bs : ByteArray) (stop : Nat) : Nat → Nat → Bool
+  | 0, _ => true
+  | rem + 1, i =>
+    if hi : i < stop then
+      if hb : i < bs.size then
+        let b := bs[i]
+        if '0'.toUInt8 ≤ b && b ≤ '9'.toUInt8 then
+          allAsciiDigitsSliceAux bs stop rem (i + 1)
+        else false
+      else false
+    else true
 
-private def countCEmitFast (cBody : String) : CEmitCounts := Id.run do
-  let bs := cBody.toByteArray
-  let mut allocCtor := 0
-  let mut allocClosure := 0
-  let mut indirectApply := 0
-  let mut heapBox := 0
-  let mut tokStart : Option Nat := none
-  let mut i := 0
-  while i < bs.size do
-    let b := bs[i]!
-    if b < 128 then
-      if isAsciiIdentByteFast b then
-        if tokStart.isNone then tokStart := some i
-      else if b == '('.toUInt8 then
-        if let some st := tokStart then
-          let len := i - st
-          if len ≥ 12 && bs[st]! == 'l'.toUInt8 &&
-              bytesEqSlice bs leanPrefixBytes st (st + 5) then
-            if bytesEqSlice bs leanAllocCtorBytes st i then
-              allocCtor := allocCtor + 1
-            else if bytesEqSlice bs leanAllocClosureBytes st i then
-              allocClosure := allocClosure + 1
-            else if isApplySliceBytes bs st i then
-              indirectApply := indirectApply + 1
-            else if bytesEqSlice bs leanBoxU64Bytes st i ||
-                bytesEqSlice bs leanBoxUsizeBytes st i ||
-                bytesEqSlice bs leanBoxFloatBytes st i ||
-                bytesEqSlice bs leanBoxFloat32Bytes st i then
-              heapBox := heapBox + 1
-        tokStart := none
+private def isApplySliceBytes (bs : ByteArray) (start stop : Nat) : Bool :=
+  if bytesEqSlice bs leanApplyMBytes start stop then true
+  else
+    let pfxLen := leanApplyPrefixBytes.size
+    stop ≤ bs.size && pfxLen < stop - start &&
+      bytesMatchAtAux bs leanApplyPrefixBytes start pfxLen 0 &&
+      allAsciiDigitsSliceAux bs stop (stop - (start + pfxLen)) (start + pfxLen)
+
+private def isApplyToken (tok : String) : Bool :=
+  let bs := tok.toByteArray
+  isApplySliceBytes bs 0 bs.size
+
+private def anyBytesEqSliceAux (pats : Array ByteArray) (bs : ByteArray) (st en : Nat) :
+    Nat → Nat → Bool
+  | 0, _ => false
+  | rem + 1, k =>
+    if hk : k < pats.size then
+      bytesEqSlice bs pats[k] st en || anyBytesEqSliceAux pats bs st en rem (k + 1)
+    else false
+
+private def isHeapBoxSliceBytes (bs : ByteArray) (start stop : Nat) : Bool :=
+  anyBytesEqSliceAux heapBoxCPrimitiveBytes bs start stop heapBoxCPrimitiveBytes.size 0
+
+private def isHeapBoxToken (tok : String) : Bool :=
+  heapBoxCPrimitives.contains tok
+
+private def isLeanSliceBytes (bs : ByteArray) (start stop : Nat) : Bool :=
+  stop ≤ bs.size && leanPrefixBytes.size ≤ stop - start &&
+    bytesMatchAtAux bs leanPrefixBytes start leanPrefixBytes.size 0
+
+private def sliceToString (bs : ByteArray) (st en : Nat) : String :=
+  (String.fromUTF8? (bs.extract st en)).getD ""
+
+private def foldCallSpansAux {α : Type} (s : String) (bs : ByteArray)
+    (f : α → Nat → Nat → α) : Nat → Nat → Option Nat → α → α
+  | 0, _, _, acc => acc
+  | fuel + 1, i, tokStart, acc =>
+    if h : i < bs.size then
+      let b := bs[i]
+      if b < 128 then
+        if isIdentByte b then
+          let nextStart := match tokStart with | some _ => tokStart | none => some i
+          foldCallSpansAux s bs f fuel (i + 1) nextStart acc
+        else if b == '('.toUInt8 then
+          match tokStart with
+          | some st => foldCallSpansAux s bs f fuel (i + 1) none (f acc st i)
+          | none => foldCallSpansAux s bs f fuel (i + 1) none acc
+        else
+          foldCallSpansAux s bs f fuel (i + 1) none acc
       else
-        tokStart := none
-      i := i + 1
+        let c := String.Pos.Raw.get s ⟨i⟩
+        let nextPos := String.Pos.Raw.next s ⟨i⟩
+        let nextI := max (i + 1) nextPos.byteIdx
+        if isIdentChar c then
+          let nextStart := match tokStart with | some _ => tokStart | none => some i
+          foldCallSpansAux s bs f fuel nextI nextStart acc
+        else
+          foldCallSpansAux s bs f fuel nextI none acc
     else
-      let c := String.Pos.Raw.get cBody ⟨i⟩
-      let nextPos := String.Pos.Raw.next cBody ⟨i⟩
-      if isIdentChar c then
-        if tokStart.isNone then tokStart := some i
+      acc
+
+private def checkCallSpansAux (s : String) (bs : ByteArray)
+    (f : Nat → Nat → Except String Unit) : Nat → Nat → Option Nat → Except String Unit
+  | 0, _, _ => .ok ()
+  | fuel + 1, i, tokStart =>
+    if h : i < bs.size then
+      let b := bs[i]
+      if b < 128 then
+        if isIdentByte b then
+          let nextStart := match tokStart with | some _ => tokStart | none => some i
+          checkCallSpansAux s bs f fuel (i + 1) nextStart
+        else if b == '('.toUInt8 then
+          match tokStart with
+          | some st =>
+            match f st i with
+            | .ok () => checkCallSpansAux s bs f fuel (i + 1) none
+            | .error msg => .error msg
+          | none => checkCallSpansAux s bs f fuel (i + 1) none
+        else
+          checkCallSpansAux s bs f fuel (i + 1) none
       else
-        tokStart := none
-      i := max (i + 1) nextPos.byteIdx
-  return { allocCtor, allocClosure, indirectApply, heapBox }
+        let c := String.Pos.Raw.get s ⟨i⟩
+        let nextPos := String.Pos.Raw.next s ⟨i⟩
+        let nextI := max (i + 1) nextPos.byteIdx
+        if isIdentChar c then
+          let nextStart := match tokStart with | some _ => tokStart | none => some i
+          checkCallSpansAux s bs f fuel nextI nextStart
+        else
+          checkCallSpansAux s bs f fuel nextI none
+    else
+      .ok ()
+
+public def scanCallTokens (source : String) : List String :=
+  let bs := source.toByteArray
+  (foldCallSpansAux source bs (fun acc st en => sliceToString bs st en :: acc)
+    (bs.size + 1) 0 none []).reverse
+
+private def countCEmitSpan (bs : ByteArray) (acc : CEmitCounts) (st en : Nat) : CEmitCounts :=
+  if isLeanSliceBytes bs st en then
+    if bytesEqSlice bs leanAllocCtorBytes st en then
+      { acc with allocCtor := acc.allocCtor + 1 }
+    else if bytesEqSlice bs leanAllocClosureBytes st en then
+      { acc with allocClosure := acc.allocClosure + 1 }
+    else if isApplySliceBytes bs st en then
+      { acc with indirectApply := acc.indirectApply + 1 }
+    else if isHeapBoxSliceBytes bs st en then
+      { acc with heapBox := acc.heapBox + 1 }
+    else acc
+  else acc
 
 public def countCEmit (cBody : String) : CEmitCounts :=
-  (scanCallTokens cBody).foldl (fun acc tok =>
-    if tok == "lean_alloc_ctor" then { acc with allocCtor := acc.allocCtor + 1 }
-    else if tok == "lean_alloc_closure" then { acc with allocClosure := acc.allocClosure + 1 }
-    else if isApplyToken tok then { acc with indirectApply := acc.indirectApply + 1 }
-    else if isHeapBoxToken tok then { acc with heapBox := acc.heapBox + 1 }
-    else acc) {}
+  let bs := cBody.toByteArray
+  foldCallSpansAux cBody bs (countCEmitSpan bs) (bs.size + 1) 0 none {}
 
 public def checkCEmitCorrespondence (symbol : String) (ir : StaticEmitCounts)
     (c : CEmitCounts) : Except String Unit := do
@@ -400,18 +452,6 @@ private def findNewlineByteAux (bs : ByteArray) : Nat → Nat → Nat
 private def findNewlineByte (bs : ByteArray) (start : Nat) : Nat :=
   findNewlineByteAux bs (bs.size - start + 1) start
 
-private def bytesMatchAtAux (bs pat : ByteArray) (pos : Nat) : Nat → Nat → Bool
-  | 0, _ => true
-  | fuel + 1, k =>
-    if hk : k < pat.size then
-      if hp : pos + k < bs.size then
-        if bs[pos + k] == pat[k] then bytesMatchAtAux bs pat pos fuel (k + 1) else false
-      else false
-    else true
-
-private def bytesMatchAt (bs pat : ByteArray) (pos : Nat) : Bool :=
-  pos + pat.size ≤ bs.size && bytesMatchAtAux bs pat pos pat.size 0
-
 private def sliceContainsBytesAux (bs pat : ByteArray) (stop : Nat) : Nat → Nat → Bool
   | 0, _ => false
   | fuel + 1, i =>
@@ -421,12 +461,6 @@ private def sliceContainsBytesAux (bs pat : ByteArray) (stop : Nat) : Nat → Na
 
 private def sliceContainsBytes (bs pat : ByteArray) (start stop : Nat) : Bool :=
   sliceContainsBytesAux bs pat stop (stop - start + 1) start
-
-private def isIdentByte (b : UInt8) : Bool :=
-  ('a'.toUInt8 ≤ b && b ≤ 'z'.toUInt8) ||
-  ('A'.toUInt8 ≤ b && b ≤ 'Z'.toUInt8) ||
-  ('0'.toUInt8 ≤ b && b ≤ '9'.toUInt8) ||
-  b == '_'.toUInt8
 
 private def scanIdentEndAux (bs : ByteArray) (stop : Nat) : Nat → Nat → Nat
   | 0, i => i
@@ -695,13 +729,16 @@ private def pureCRuntimeAllowedList : List String := [
     ]
 
 private def globallyForbiddenSet : Std.HashSet String :=
-  globallyForbiddenCPrimitives.foldl (fun acc s => acc.insert s) {}
+  globallyForbiddenCPrimitives.foldl (fun acc s => acc.insert s)
+    (Std.HashSet.emptyWithCapacity globallyForbiddenCPrimitives.length)
 
 private def concurrencySet : Std.HashSet String :=
-  concurrencyCPrimitives.foldl (fun acc s => acc.insert s) {}
+  concurrencyCPrimitives.foldl (fun acc s => acc.insert s)
+    (Std.HashSet.emptyWithCapacity concurrencyCPrimitives.length)
 
 private def pureCRuntimeAllowedSet : Std.HashSet String :=
-  pureCRuntimeAllowedList.foldl (fun acc s => acc.insert s) {}
+  pureCRuntimeAllowedList.foldl (fun acc s => acc.insert s)
+    (Std.HashSet.emptyWithCapacity pureCRuntimeAllowedList.length)
 
 public def pureCRuntimeAllowed (tok : String) : Bool :=
   if isApplyToken tok then true
@@ -713,56 +750,50 @@ public def isPureCRuntimeModule (bucket : ExecPackageBucket) (mod : Name) : Bool
   | .worldsExec => !AcornArtifacts.nameEq mod `AcornWorlds.CertificateDriver
   | .baselineExec => false
 
-private def checkModuleCRuntimeFast (bucket : ExecPackageBucket) (mod : Name)
-    (cSource : String) : Except String Unit := do
+private def checkLeanCRuntimeToken (bucket : ExecPackageBucket) (mod : Name)
+    (pureOnly allowConcurrency : Bool)
+    (isForbidden isConcurrency isPureAllowed : String → Bool)
+    (tok : String) : Except String Unit := do
+  if isForbidden tok then
+    throw (formatName mod ++ ": forbidden C runtime primitive " ++ tok)
+  if isConcurrency tok && !allowConcurrency then
+    throw (formatName mod ++ ": unreviewed concurrency C primitive " ++ tok)
+  if pureOnly && !isPureAllowed tok then
+    throw (formatName mod ++ " (" ++ bucket.label ++
+      "): non-pure or unreviewed C runtime primitive " ++ tok)
+
+private def checkModuleCRuntimeWith (bucket : ExecPackageBucket) (mod : Name)
+    (isForbidden isConcurrency isPureAllowed : String → Bool)
+    (cSource : String) : Except String Unit :=
   let pureOnly := isPureCRuntimeModule bucket mod
   let allowConcurrency := reviewedConcurrencyOwners.any (AcornArtifacts.nameEq · mod)
   let bs := cSource.toByteArray
-  let mut tokStart : Option Nat := none
-  let mut i := 0
-  while i < bs.size do
-    let b := bs[i]!
-    if b < 128 then
-      if isAsciiIdentByteFast b then
-        if tokStart.isNone then tokStart := some i
-      else if b == '('.toUInt8 then
-        if let some st := tokStart then
-          if i - st ≥ 5 && bs[st]! == 'l'.toUInt8 &&
-              bytesEqSlice bs leanPrefixBytes st (st + 5) then
-            let tok := String.Pos.Raw.extract cSource ⟨st⟩ ⟨i⟩
-            if globallyForbiddenSet.contains tok then
-              throw (formatName mod ++ ": forbidden C runtime primitive " ++ tok)
-            if concurrencySet.contains tok && !allowConcurrency then
-              throw (formatName mod ++ ": unreviewed concurrency C primitive " ++ tok)
-            if pureOnly && !(isApplySliceBytes bs st i || pureCRuntimeAllowedSet.contains tok) then
-              throw (formatName mod ++ " (" ++ bucket.label ++
-                "): non-pure or unreviewed C runtime primitive " ++ tok)
-        tokStart := none
-      else
-        tokStart := none
-      i := i + 1
-    else
-      let c := String.Pos.Raw.get cSource ⟨i⟩
-      let nextPos := String.Pos.Raw.next cSource ⟨i⟩
-      if isIdentChar c then
-        if tokStart.isNone then tokStart := some i
-      else
-        tokStart := none
-      i := max (i + 1) nextPos.byteIdx
+  checkCallSpansAux cSource bs
+    (fun st en =>
+      if isLeanSliceBytes bs st en then
+        match String.fromUTF8? (bs.extract st en) with
+        | some tok =>
+          checkLeanCRuntimeToken bucket mod pureOnly allowConcurrency
+            isForbidden isConcurrency isPureAllowed tok
+        | none => .ok ()
+      else .ok ())
+    (bs.size + 1) 0 none
+
+private def checkModuleCRuntimeIndexed (bucket : ExecPackageBucket) (mod : Name)
+    (cSource : String) : Except String Unit :=
+  checkModuleCRuntimeWith bucket mod
+    globallyForbiddenSet.contains
+    concurrencySet.contains
+    (fun tok => pureCRuntimeAllowedSet.contains tok || isApplyToken tok)
+    cSource
 
 public def checkModuleCRuntime (bucket : ExecPackageBucket) (mod : Name)
-    (cSource : String) : Except String Unit := do
-  let pureOnly := isPureCRuntimeModule bucket mod
-  let allowConcurrency := reviewedConcurrencyOwners.any (AcornArtifacts.nameEq · mod)
-  for tok in scanCallTokens cSource do
-    if hasPrefix tok "lean_" then
-      if globallyForbiddenCPrimitives.contains tok then
-        throw (formatName mod ++ ": forbidden C runtime primitive " ++ tok)
-      if concurrencyCPrimitives.contains tok && !allowConcurrency then
-        throw (formatName mod ++ ": unreviewed concurrency C primitive " ++ tok)
-      if pureOnly && !pureCRuntimeAllowed tok then
-        throw (formatName mod ++ " (" ++ bucket.label ++
-          "): non-pure or unreviewed C runtime primitive " ++ tok)
+    (cSource : String) : Except String Unit :=
+  checkModuleCRuntimeWith bucket mod
+    globallyForbiddenCPrimitives.contains
+    concurrencyCPrimitives.contains
+    pureCRuntimeAllowed
+    cSource
 
 mutual
 private def collectDirectCallsBody : FnBody → List Name → List Name
@@ -1645,7 +1676,7 @@ private def auditOneSharedModulePiece (env : Environment) (mod : Name) (isRoot :
   let cSource ← match preSources.find? mod with
     | some src => pure src
     | none => readVerifiedC irCPaths mod
-  IO.ofExcept (checkModuleCRuntimeFast bucket mod cSource)
+  IO.ofExcept (checkModuleCRuntimeIndexed bucket mod cSource)
   let cIndex := match preIndexes.find? mod with
     | some idx => idx
     | none => indexCFunctions cSource
@@ -1668,7 +1699,7 @@ private def auditOneSharedModulePiece (env : Environment) (mod : Name) (isRoot :
       match lookupCFunctionBody cIndex cSym with
       | some cBody =>
         cVerifiedDecls := cVerifiedDecls + 1
-        if let .error msg := checkCEmitCorrespondence cSym irStatic (countCEmitFast cBody) then
+        if let .error msg := checkCEmitCorrespondence cSym irStatic (countCEmit cBody) then
           if cVerifyErrors.size < 20 then
             cVerifyErrors := cVerifyErrors.push (formatName mod ++ ": " ++ msg)
       | none =>
@@ -1699,7 +1730,7 @@ private def auditOneModuleInEnv (env : Environment) (mod : Name) (isRoot : Bool)
   let cSource ← match preSources.find? mod with
     | some src => pure src
     | none => readVerifiedC irCPaths mod
-  IO.ofExcept (checkModuleCRuntimeFast bucket mod cSource)
+  IO.ofExcept (checkModuleCRuntimeIndexed bucket mod cSource)
   let cIndex := match preIndexes.find? mod with
     | some idx => idx
     | none => indexCFunctions cSource
@@ -1727,7 +1758,7 @@ private def auditOneModuleInEnv (env : Environment) (mod : Name) (isRoot : Bool)
       match lookupCFunctionBody cIndex cSym with
       | some cBody =>
         st := { st with cVerifiedDecls := st.cVerifiedDecls + 1 }
-        if let .error msg := checkCEmitCorrespondence cSym irStatic (countCEmitFast cBody) then
+        if let .error msg := checkCEmitCorrespondence cSym irStatic (countCEmit cBody) then
           if st.cVerifyErrors.size < 20 then
             st := { st with cVerifyErrors := st.cVerifyErrors.push (formatName mod ++ ": " ++ msg) }
       | none =>
@@ -1845,7 +1876,7 @@ public def auditLoadedWith (env : Environment) (loadModules entryModules : Array
             let some cBody := lookupCFunctionBody cIndex cSym
               | throw s!"{name}: emitted C lacks {cSym}"
             let irStatic := extractStaticCounts body
-            let cCounts := countCEmitFast cBody
+            let cCounts := countCEmit cBody
             checkCEmitCorrespondence cSym irStatic cCounts
             let metrics ← match spec.kind with
               | .transitive =>
@@ -1963,6 +1994,8 @@ private theorem selfCheck_heap_sizing_and_metrics :
     (extractFnMetrics `Test.badJoin syntheticCyclicJoinBody).isOk = false := by
   decide
 
+set_option maxRecDepth 2000 in
+set_option maxHeartbeats 800000 in
 private theorem selfCheck_c_correspondence_and_runtime_policy :
     let irStatic := extractStaticCounts syntheticBranchHeapBody
     let cGood := "lean_alloc_ctor(1, 2, 0); lean_alloc_closure((void*)f, 3, 2); lean_apply_1(x, y);"
@@ -2173,25 +2206,620 @@ private theorem classifyBucket_root_rejects_pkg (pkg mod : Name) :
   simp [classifyBucket, throw, throwThe, MonadExceptOf.throw, bind, Except.bind,
     Except.isOk, Except.toBool]
 
-private theorem except_bind_pure_ok_iff (x : Except String Unit) :
-    (x >>= fun _ => (pure () : Except String Unit)) = .ok () ↔ x = .ok () := by
-  cases x <;> simp [bind, Except.bind, pure, Except.pure]
-
-private theorem forIn_list_except_unit_ok_iff {α : Type}
-    (xs : List α) (f : α → Except String (ForInStep Unit))
-    (hYield : ∀ x, f x = .ok (.yield ()) ∨ ∃ e, f x = .error e) :
-    forIn (m := Except String) xs () (fun x _ => f x) = .ok () ↔
-      ∀ x ∈ xs, f x = .ok (.yield ()) := by
-  induction xs with
-  | nil =>
-    simp [pure, Except.pure]
+private theorem listFoldInsert_contains (xs : List String) (s : Std.HashSet String)
+    (tok : String) :
+    (xs.foldl (fun acc x => acc.insert x) s).contains tok =
+      (s.contains tok || xs.contains tok) := by
+  induction xs generalizing s with
+  | nil => simp
   | cons x rest ih =>
-    rw [List.forIn_cons]
-    simp only [List.mem_cons, forall_eq_or_imp]
-    rcases hYield x with hOk | ⟨e, hErr⟩
-    · simp only [hOk, bind, Except.bind, true_and]
-      exact ih
-    · simp [hErr, bind, Except.bind]
+    rw [List.foldl_cons, ih, Std.HashSet.contains_insert]
+    simp only [List.contains_cons, Bool.or_left_comm, Bool.or_assoc]
+    rw [BEq.comm]
+
+private theorem globallyForbiddenSet_contains (tok : String) :
+    globallyForbiddenSet.contains tok = globallyForbiddenCPrimitives.contains tok := by
+  unfold globallyForbiddenSet
+  rw [listFoldInsert_contains, Std.HashSet.contains_emptyWithCapacity, Bool.false_or]
+
+private theorem concurrencySet_contains (tok : String) :
+    concurrencySet.contains tok = concurrencyCPrimitives.contains tok := by
+  unfold concurrencySet
+  rw [listFoldInsert_contains, Std.HashSet.contains_emptyWithCapacity, Bool.false_or]
+
+private theorem pureCRuntimeAllowedSet_contains (tok : String) :
+    pureCRuntimeAllowedSet.contains tok = pureCRuntimeAllowedList.contains tok := by
+  unfold pureCRuntimeAllowedSet
+  rw [listFoldInsert_contains, Std.HashSet.contains_emptyWithCapacity, Bool.false_or]
+
+private theorem pureCRuntimeAllowed_fast_eq (tok : String) :
+    (pureCRuntimeAllowedSet.contains tok || isApplyToken tok) = pureCRuntimeAllowed tok := by
+  unfold pureCRuntimeAllowed
+  rw [pureCRuntimeAllowedSet_contains]
+  cases isApplyToken tok <;> simp
+
+private theorem checkModuleCRuntimeIndexed_eq (bucket : ExecPackageBucket) (mod : Name)
+    (cSource : String) :
+    checkModuleCRuntimeIndexed bucket mod cSource = checkModuleCRuntime bucket mod cSource := by
+  unfold checkModuleCRuntimeIndexed checkModuleCRuntime
+  have hF : globallyForbiddenSet.contains = globallyForbiddenCPrimitives.contains :=
+    funext globallyForbiddenSet_contains
+  have hC : concurrencySet.contains = concurrencyCPrimitives.contains :=
+    funext concurrencySet_contains
+  have hP : (fun tok => pureCRuntimeAllowedSet.contains tok || isApplyToken tok) =
+      pureCRuntimeAllowed :=
+    funext pureCRuntimeAllowed_fast_eq
+  rw [hF, hC, hP]
+
+private theorem byteArray_ext {a b : ByteArray} (hSize : a.size = b.size)
+    (hGet : ∀ (i : Nat) (ha : i < a.size) (hb : i < b.size), a[i]'ha = b[i]'hb) :
+    a = b := by
+  cases a with
+  | mk da =>
+    cases b with
+    | mk db =>
+      congr 1
+      exact Array.ext hSize (fun i h1 h2 => hGet i h1 h2)
+
+private theorem fromUTF8?_some_toByteArray {a : ByteArray} {tok : String}
+    (h : String.fromUTF8? a = some tok) : tok.toByteArray = a := by
+  unfold String.fromUTF8? at h
+  split at h
+  · injection h with hEq
+    rw [← hEq]
+    rfl
+  · cases h
+
+private theorem flatMap_ascii_utf8EncodeChar (xs : List UInt8)
+    (hAscii : ∀ u ∈ xs, u.toNat < 128) :
+    (xs.map fun u => Char.ofNat u.toNat).flatMap String.utf8EncodeChar = xs := by
+  induction xs with
+  | nil => rfl
+  | cons u rest ih =>
+    have hu : u.toNat < 128 := hAscii u (List.Mem.head _)
+    have hRest := ih (fun v hv => hAscii v (List.Mem.tail _ hv))
+    simp only [List.map_cons, List.flatMap_cons, hRest]
+    have hVal : (Char.ofNat u.toNat).val.toNat = u.toNat := by
+      have hValid : Nat.isValidChar u.toNat := Or.inl (by omega)
+      simp only [Char.ofNat, hValid, ↓reduceDIte, Char.ofNatAux]
+      rfl
+    have hSize : (Char.ofNat u.toNat).utf8Size = 1 := by
+      unfold Char.utf8Size
+      have hLt : (Char.ofNat u.toNat).val ≤ 0x7f := by
+        change (Char.ofNat u.toNat).val.toNat ≤ 0x7f
+        omega
+      simp [hLt]
+    rw [String.utf8EncodeChar_eq_singleton hSize]
+    have hByte : (Char.ofNat u.toNat).val.toUInt8 = u := by
+      apply UInt8.toNat_inj.mp
+      change (Char.ofNat u.toNat).val.toNat % 2 ^ 8 = u.toNat
+      omega
+    simp [hByte]
+
+private theorem list_toByteArray_loop_eq (xs : List UInt8) (acc : ByteArray) :
+    List.toByteArray.loop xs acc = ⟨⟨acc.data.toList ++ xs⟩⟩ := by
+  induction xs generalizing acc with
+  | nil =>
+    cases acc with
+    | mk d =>
+      cases d
+      simp [List.toByteArray.loop]
+  | cons b rest ih =>
+    simp only [List.toByteArray.loop, ih, ByteArray.push, Array.toList_push, List.append_assoc,
+      List.singleton_append]
+
+private theorem ascii_isValidUTF8 (a : ByteArray)
+    (hAscii : ∀ (i : Nat) (hi : i < a.size), (a[i]'hi).toNat < 128) :
+    a.IsValidUTF8 := by
+  refine ByteArray.IsValidUTF8.intro (a.data.toList.map fun u => Char.ofNat u.toNat) ?_
+  unfold List.utf8Encode
+  rw [flatMap_ascii_utf8EncodeChar]
+  · unfold List.toByteArray
+    rw [list_toByteArray_loop_eq]
+    cases a with
+    | mk da =>
+      cases da with
+      | mk l => rfl
+  · intro u hu
+    rw [List.mem_iff_getElem] at hu
+    rcases hu with ⟨i, hi, rfl⟩
+    exact hAscii i hi
+
+private theorem bytesMatchAtAux_eq_true_iff (bs pat : ByteArray) (pos : Nat) :
+    ∀ rem k, k + rem = pat.size → (hFit : pos + pat.size ≤ bs.size) →
+      (bytesMatchAtAux bs pat pos rem k = true ↔
+        ∀ j, k ≤ j → (hj : j < pat.size) → bs[pos + j]'(by omega) = pat[j]'hj)
+  | 0, k, hSum, _ => by
+    simp only [bytesMatchAtAux, true_iff]
+    intro j hLe hj
+    omega
+  | rem + 1, k, hSum, hFit => by
+    have hk : k < pat.size := by omega
+    have hp : pos + k < bs.size := by omega
+    unfold bytesMatchAtAux
+    simp only [hk, hp, ↓reduceDIte]
+    by_cases hEq : bs[pos + k] == pat[k]
+    · simp only [hEq, ↓reduceIte]
+      rw [bytesMatchAtAux_eq_true_iff bs pat pos rem (k + 1) (by omega) hFit]
+      have hByte : bs[pos + k] = pat[k] := beq_iff_eq.mp hEq
+      constructor
+      · intro hRest j hLe hj
+        by_cases hjk : j = k
+        · subst hjk; exact hByte
+        · exact hRest j (by omega) hj
+      · intro hAll j hLe hj
+        exact hAll j (by omega) hj
+    · simp only [hEq, Bool.false_eq_true, ↓reduceIte, false_iff]
+      intro hAll
+      have hByte := hAll k (Nat.le_refl k) hk
+      exact hEq (beq_iff_eq.mpr hByte)
+
+private theorem bytesMatchAtAux_extract (bs pat : ByteArray) (st en : Nat)
+    (hEn : en ≤ bs.size) (hPos : 0 < pat.size) (hFit : pat.size ≤ en - st) :
+    bytesMatchAtAux (bs.extract st en) pat 0 pat.size 0 = bytesMatchAtAux bs pat st pat.size 0 := by
+  have hSz : (bs.extract st en).size = en - st := by
+    rw [ByteArray.size_extract, Nat.min_eq_left hEn]
+  rw [Bool.eq_iff_iff,
+    bytesMatchAtAux_eq_true_iff (bs.extract st en) pat 0 pat.size 0 (by omega) (by omega),
+    bytesMatchAtAux_eq_true_iff bs pat st pat.size 0 (by omega) (by omega)]
+  constructor <;> intro h j h0 hj
+  · have h1 := h j h0 hj
+    rw [ByteArray.getElem_extract] at h1
+    simpa [Nat.zero_add] using h1
+  · rw [ByteArray.getElem_extract]
+    simpa [Nat.zero_add] using h j h0 hj
+
+private theorem allAsciiDigitsSliceAux_eq_true_iff (bs : ByteArray) (stop : Nat)
+    (hStop : stop ≤ bs.size) :
+    ∀ rem start, start + rem = stop →
+      (allAsciiDigitsSliceAux bs stop rem start = true ↔
+        ∀ j, start ≤ j → (hj : j < stop) →
+          '0'.toUInt8 ≤ bs[j]'(Nat.lt_of_lt_of_le hj hStop) ∧
+            bs[j]'(Nat.lt_of_lt_of_le hj hStop) ≤ '9'.toUInt8)
+  | 0, start, hSum => by
+    simp only [allAsciiDigitsSliceAux, true_iff]
+    intro j hLe hj; omega
+  | rem + 1, start, hSum => by
+    have hi : start < stop := by omega
+    have hb : start < bs.size := Nat.lt_of_lt_of_le hi hStop
+    unfold allAsciiDigitsSliceAux
+    simp only [hi, hb, ↓reduceDIte]
+    by_cases hDig : ('0'.toUInt8 ≤ bs[start] && bs[start] ≤ '9'.toUInt8) = true
+    · simp only [hDig, ↓reduceIte]
+      rw [allAsciiDigitsSliceAux_eq_true_iff bs stop hStop rem (start + 1) (by omega)]
+      simp only [Bool.and_eq_true, decide_eq_true_eq] at hDig
+      constructor
+      · intro hRest j hLe hj
+        by_cases hEq : j = start
+        · subst hEq; exact hDig
+        · exact hRest j (by omega) hj
+      · intro hAll j hLe hj
+        exact hAll j (by omega) hj
+    · simp only [hDig, Bool.false_eq_true, ↓reduceIte, false_iff]
+      intro hAll
+      have h0 := hAll start (Nat.le_refl start) hi
+      apply hDig
+      simp only [Bool.and_eq_true, decide_eq_true_eq]
+      exact h0
+
+private theorem isLeanSliceBytes_eq_hasPrefix_of_some {bs : ByteArray} {st en : Nat}
+    {tok : String} (hEn : en ≤ bs.size) (hSome : String.fromUTF8? (bs.extract st en) = some tok) :
+    isLeanSliceBytes bs st en = hasPrefix tok "lean_" := by
+  have hBytes : tok.toByteArray = bs.extract st en := fromUTF8?_some_toByteArray hSome
+  have hSz : tok.toByteArray.size = en - st := by
+    rw [hBytes, ByteArray.size_extract, Nat.min_eq_left hEn]
+  unfold isLeanSliceBytes hasPrefix bytesMatchAt
+  change (decide (en ≤ bs.size) && decide (leanPrefixBytes.size ≤ en - st) &&
+      bytesMatchAtAux bs leanPrefixBytes st leanPrefixBytes.size 0) =
+    (decide (0 + leanPrefixBytes.size ≤ tok.toByteArray.size) &&
+      bytesMatchAtAux tok.toByteArray leanPrefixBytes 0 leanPrefixBytes.size 0)
+  rw [hSz, Nat.zero_add, decide_eq_true hEn, Bool.true_and]
+  by_cases hFit : leanPrefixBytes.size ≤ en - st
+  · simp only [hFit, decide_true, Bool.true_and]
+    rw [hBytes, bytesMatchAtAux_extract bs leanPrefixBytes st en hEn (by decide) hFit]
+  · simp [hFit]
+
+private theorem bytesEqSlice_eq_extract_eq (bs pat : ByteArray) (st en : Nat)
+    (hEn : en ≤ bs.size) (hPos : 0 < pat.size) :
+    bytesEqSlice bs pat st en = true ↔ bs.extract st en = pat := by
+  have hSz : (bs.extract st en).size = en - st := by
+    rw [ByteArray.size_extract, Nat.min_eq_left hEn]
+  unfold bytesEqSlice
+  simp only [Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq, hEn, and_true]
+  constructor
+  · rintro ⟨hLen, hMatch⟩
+    have hAll := (bytesMatchAtAux_eq_true_iff bs pat st pat.size 0 (by omega) (by omega)).mp hMatch
+    apply byteArray_ext (by omega)
+    intro i ha hb
+    rw [ByteArray.getElem_extract]
+    exact hAll i (Nat.zero_le i) hb
+  · intro hEq
+    have hLen : en - st = pat.size := by rw [← hSz, hEq]
+    refine ⟨hLen, ?_⟩
+    rw [bytesMatchAtAux_eq_true_iff bs pat st pat.size 0 (by omega) (by omega)]
+    intro j _ hj
+    have hIdx : j < (bs.extract st en).size := by omega
+    have hByte : (bs.extract st en)[j]'hIdx = pat[j]'hj := by simp [hEq]
+    rw [ByteArray.getElem_extract] at hByte
+    exact hByte
+
+private theorem bytesEqSlice_eq_beq (bs : ByteArray) (patStr : String) (st en : Nat)
+    (hEn : en ≤ bs.size) (hPos : 0 < patStr.toByteArray.size) :
+    bytesEqSlice bs patStr.toByteArray st en = (sliceToString bs st en == patStr) := by
+  have hNonEmpty : patStr ≠ "" := by
+    intro h0
+    subst h0
+    exact absurd hPos (by decide)
+  rw [Bool.eq_iff_iff, bytesEqSlice_eq_extract_eq bs patStr.toByteArray st en hEn hPos,
+    beq_iff_eq]
+  unfold sliceToString
+  constructor
+  · intro hEq
+    have hV : (bs.extract st en).IsValidUTF8 := hEq ▸ patStr.isValidUTF8
+    unfold String.fromUTF8?
+    simp only [hV, ↓reduceDIte, Option.getD_some]
+    exact String.toByteArray_inj.mp hEq
+  · intro hEq
+    cases hOpt : String.fromUTF8? (bs.extract st en) with
+    | none =>
+      rw [hOpt, Option.getD_none] at hEq
+      exact absurd hEq.symm hNonEmpty
+    | some tok =>
+      rw [hOpt, Option.getD_some] at hEq
+      subst hEq
+      exact (fromUTF8?_some_toByteArray hOpt).symm
+
+private theorem isApplySliceBytes_extract (bs : ByteArray) (st en : Nat)
+    (hEn : en ≤ bs.size) :
+    isApplySliceBytes (bs.extract st en) 0 (bs.extract st en).size =
+      isApplySliceBytes bs st en := by
+  have hSz : (bs.extract st en).size = en - st := by
+    rw [ByteArray.size_extract, Nat.min_eq_left hEn]
+  have hM : bytesEqSlice (bs.extract st en) leanApplyMBytes 0 (bs.extract st en).size =
+      bytesEqSlice bs leanApplyMBytes st en := by
+    rw [Bool.eq_iff_iff,
+      bytesEqSlice_eq_extract_eq (bs.extract st en) leanApplyMBytes 0 (bs.extract st en).size
+        (Nat.le_refl _) (by decide),
+      bytesEqSlice_eq_extract_eq bs leanApplyMBytes st en hEn (by decide)]
+    have hExt : (bs.extract st en).extract 0 (bs.extract st en).size = bs.extract st en := by
+      apply byteArray_ext
+      · rw [ByteArray.size_extract, Nat.min_self, Nat.sub_zero]
+      · intro i ha hb; rw [ByteArray.getElem_extract]; simp [Nat.zero_add]
+    rw [hExt]
+  unfold isApplySliceBytes
+  rw [hM]
+  split
+  · rfl
+  · simp only [hSz, Nat.sub_zero, Nat.le_refl, decide_true, Bool.true_and, hEn]
+    by_cases hLt : leanApplyPrefixBytes.size < en - st
+    · simp only [hLt, decide_true, Bool.true_and]
+      rw [bytesMatchAtAux_extract bs leanApplyPrefixBytes st en hEn (by decide) (by omega)]
+      congr 1
+      rw [Bool.eq_iff_iff,
+        allAsciiDigitsSliceAux_eq_true_iff (bs.extract st en) (en - st) (by omega)
+          (en - st - (0 + leanApplyPrefixBytes.size)) (0 + leanApplyPrefixBytes.size) (by omega),
+        allAsciiDigitsSliceAux_eq_true_iff bs en hEn
+          (en - (st + leanApplyPrefixBytes.size)) (st + leanApplyPrefixBytes.size) (by omega)]
+      constructor
+      · intro h j hLo hj
+        have hByte := h (j - st) (by omega) (by omega)
+        have hIdx : st + (j - st) = j := by omega
+        simpa [ByteArray.getElem_extract, hIdx] using hByte
+      · intro h j hLo hj
+        have hByte := h (st + j) (by omega) (by omega)
+        simpa [ByteArray.getElem_extract] using hByte
+    · simp [hLt]
+
+private theorem isApplySliceBytes_validUTF8 (bs : ByteArray) (st en : Nat)
+    (hEn : en ≤ bs.size) (hApp : isApplySliceBytes bs st en = true) :
+    (bs.extract st en).IsValidUTF8 := by
+  unfold isApplySliceBytes at hApp
+  by_cases hM : bytesEqSlice bs leanApplyMBytes st en = true
+  · have hEq : bs.extract st en = "lean_apply_m".toByteArray :=
+      (bytesEqSlice_eq_extract_eq bs leanApplyMBytes st en hEn (by decide)).mp hM
+    exact hEq ▸ "lean_apply_m".isValidUTF8
+  · simp only [hM, Bool.false_eq_true, ↓reduceIte, Bool.and_eq_true, decide_eq_true_eq] at hApp
+    rcases hApp with ⟨⟨⟨_, hLt⟩, hPfx⟩, hDigs⟩
+    have hPfxAll := (bytesMatchAtAux_eq_true_iff bs leanApplyPrefixBytes st
+      leanApplyPrefixBytes.size 0 (by omega) (by omega)).mp hPfx
+    have hDigAll := (allAsciiDigitsSliceAux_eq_true_iff bs en hEn
+      (en - (st + leanApplyPrefixBytes.size)) (st + leanApplyPrefixBytes.size) (by omega)).mp hDigs
+    have hPfxAscii : ∀ (k : Nat) (hk : k < leanApplyPrefixBytes.size),
+        (leanApplyPrefixBytes[k]'hk).toNat < 128 := by
+      decide
+    apply ascii_isValidUTF8
+    intro i hi
+    have hSz : (bs.extract st en).size = en - st := by
+      rw [ByteArray.size_extract, Nat.min_eq_left hEn]
+    rw [ByteArray.getElem_extract]
+    by_cases hInPfx : i < leanApplyPrefixBytes.size
+    · have hByte := hPfxAll i (Nat.zero_le i) hInPfx
+      rw [hByte]
+      exact hPfxAscii i hInPfx
+    · have hD := hDigAll (st + i) (by omega) (by omega)
+      have h9 : '9'.toUInt8.toNat < 128 := by decide
+      have hLe : (bs[st + i]'(by omega)).toNat ≤ '9'.toUInt8.toNat := hD.2
+      omega
+
+private theorem isApplySliceBytes_eq_isApplyToken (bs : ByteArray) (st en : Nat)
+    (hEn : en ≤ bs.size) :
+    isApplySliceBytes bs st en = isApplyToken (sliceToString bs st en) := by
+  rw [Bool.eq_iff_iff]
+  unfold isApplyToken sliceToString
+  constructor
+  · intro hApp
+    have hV := isApplySliceBytes_validUTF8 bs st en hEn hApp
+    unfold String.fromUTF8?
+    simp only [hV, ↓reduceDIte, Option.getD_some]
+    change isApplySliceBytes (bs.extract st en) 0 (bs.extract st en).size = true
+    rw [isApplySliceBytes_extract bs st en hEn]
+    exact hApp
+  · intro hTok
+    cases hOpt : String.fromUTF8? (bs.extract st en) with
+    | none =>
+      rw [hOpt, Option.getD_none] at hTok
+      exact absurd hTok (by decide)
+    | some tok =>
+      rw [hOpt, Option.getD_some] at hTok
+      have hBytes : tok.toByteArray = bs.extract st en := fromUTF8?_some_toByteArray hOpt
+      rw [hBytes, isApplySliceBytes_extract bs st en hEn] at hTok
+      exact hTok
+
+private theorem isHeapBoxSliceBytes_eq_isHeapBoxToken (bs : ByteArray) (st en : Nat)
+    (hEn : en ≤ bs.size) :
+    isHeapBoxSliceBytes bs st en = isHeapBoxToken (sliceToString bs st en) := by
+  have hL :
+      isHeapBoxSliceBytes bs st en =
+        (bytesEqSlice bs "lean_box_uint64".toByteArray st en ||
+          (bytesEqSlice bs "lean_box_usize".toByteArray st en ||
+            (bytesEqSlice bs "lean_box_float".toByteArray st en ||
+              bytesEqSlice bs "lean_box_float32".toByteArray st en))) := by
+    simp only [isHeapBoxSliceBytes, heapBoxCPrimitiveBytes, heapBoxCPrimitives,
+      List.map_cons, List.map_nil, List.size_toArray, List.length_cons, List.length_nil,
+      anyBytesEqSliceAux, Nat.zero_lt_succ, Nat.succ_lt_succ_iff, ↓reduceDIte, Bool.or_false]
+    rfl
+  have hR :
+      isHeapBoxToken (sliceToString bs st en) =
+        ((sliceToString bs st en == "lean_box_uint64") ||
+          ((sliceToString bs st en == "lean_box_usize") ||
+            ((sliceToString bs st en == "lean_box_float") ||
+              (sliceToString bs st en == "lean_box_float32")))) := by
+    simp only [isHeapBoxToken, heapBoxCPrimitives, List.contains_cons, List.contains_nil,
+      Bool.or_false]
+  rw [hL, hR,
+    bytesEqSlice_eq_beq bs "lean_box_uint64" st en hEn (by decide),
+    bytesEqSlice_eq_beq bs "lean_box_usize" st en hEn (by decide),
+    bytesEqSlice_eq_beq bs "lean_box_float" st en hEn (by decide),
+    bytesEqSlice_eq_beq bs "lean_box_float32" st en hEn (by decide)]
+
+private theorem hasPrefix_lean_of_apply (tok : String) (h : isApplyToken tok = true) :
+    hasPrefix tok "lean_" = true := by
+  unfold isApplyToken isApplySliceBytes at h
+  by_cases hM : bytesEqSlice tok.toByteArray leanApplyMBytes 0 tok.toByteArray.size = true
+  · have hEqBytes : tok.toByteArray.extract 0 tok.toByteArray.size = "lean_apply_m".toByteArray :=
+      (bytesEqSlice_eq_extract_eq tok.toByteArray leanApplyMBytes 0 tok.toByteArray.size
+        (Nat.le_refl _) (by decide)).mp hM
+    have hSelf : tok.toByteArray.extract 0 tok.toByteArray.size = tok.toByteArray := by
+      apply byteArray_ext
+      · rw [ByteArray.size_extract, Nat.min_self, Nat.sub_zero]
+      · intro i ha hb; rw [ByteArray.getElem_extract]; simp [Nat.zero_add]
+    have hTok : tok = "lean_apply_m" := String.toByteArray_inj.mp (hSelf.symm.trans hEqBytes)
+    subst hTok
+    decide
+  · simp only [hM, Bool.false_eq_true, ↓reduceIte, Bool.and_eq_true, decide_eq_true_eq] at h
+    rcases h with ⟨⟨⟨_, hLt⟩, hPfx⟩, _⟩
+    have hPfxAll := (bytesMatchAtAux_eq_true_iff tok.toByteArray leanApplyPrefixBytes 0
+      leanApplyPrefixBytes.size 0 (by omega) (by omega)).mp hPfx
+    have hSub :
+        bytesMatchAtAux leanApplyPrefixBytes leanPrefixBytes 0 leanPrefixBytes.size 0 = true := by
+      decide
+    have hSubAll := (bytesMatchAtAux_eq_true_iff leanApplyPrefixBytes leanPrefixBytes 0
+      leanPrefixBytes.size 0 (by omega) (by decide)).mp hSub
+    unfold hasPrefix bytesMatchAt
+    change (decide (0 + leanPrefixBytes.size ≤ tok.toByteArray.size) &&
+      bytesMatchAtAux tok.toByteArray leanPrefixBytes 0 leanPrefixBytes.size 0) = true
+    have h5 : leanPrefixBytes.size ≤ leanApplyPrefixBytes.size := by decide
+    have hLen : leanPrefixBytes.size ≤ tok.toByteArray.size := by omega
+    simp only [Nat.zero_add, hLen, decide_true, Bool.true_and]
+    rw [bytesMatchAtAux_eq_true_iff tok.toByteArray leanPrefixBytes 0 leanPrefixBytes.size 0
+      (by omega) (by omega)]
+    intro j _ hj
+    have hj' : j < leanApplyPrefixBytes.size := Nat.lt_of_lt_of_le hj h5
+    have h1 := hPfxAll j (Nat.zero_le j) hj'
+    have h2 := hSubAll j (Nat.zero_le j) hj
+    simp only [Nat.zero_add] at h1 h2 ⊢
+    exact h1.trans h2
+
+private def countCEmitToken (acc : CEmitCounts) (tok : String) : CEmitCounts :=
+  if tok == "lean_alloc_ctor" then { acc with allocCtor := acc.allocCtor + 1 }
+  else if tok == "lean_alloc_closure" then { acc with allocClosure := acc.allocClosure + 1 }
+  else if isApplyToken tok then { acc with indirectApply := acc.indirectApply + 1 }
+  else if isHeapBoxToken tok then { acc with heapBox := acc.heapBox + 1 }
+  else acc
+
+private theorem countCEmitSpan_eq_token (bs : ByteArray) (acc : CEmitCounts) (st en : Nat)
+    (hEn : en ≤ bs.size) :
+    countCEmitSpan bs acc st en = countCEmitToken acc (sliceToString bs st en) := by
+  unfold countCEmitSpan countCEmitToken leanAllocCtorBytes leanAllocClosureBytes
+  rw [bytesEqSlice_eq_beq bs "lean_alloc_ctor" st en hEn (by decide),
+    bytesEqSlice_eq_beq bs "lean_alloc_closure" st en hEn (by decide),
+    isApplySliceBytes_eq_isApplyToken bs st en hEn,
+    isHeapBoxSliceBytes_eq_isHeapBoxToken bs st en hEn]
+  cases hLean : isLeanSliceBytes bs st en with
+  | true => rfl
+  | false =>
+    have hNotPfx : hasPrefix (sliceToString bs st en) "lean_" = false := by
+      unfold sliceToString
+      cases hOpt : String.fromUTF8? (bs.extract st en) with
+      | none => decide
+      | some tok =>
+        rw [Option.getD_some, ← isLeanSliceBytes_eq_hasPrefix_of_some hEn hOpt]
+        exact hLean
+    have hCtor : (sliceToString bs st en == "lean_alloc_ctor") = false := by
+      cases h : (sliceToString bs st en == "lean_alloc_ctor") with
+      | false => rfl
+      | true =>
+        rw [beq_iff_eq.mp h] at hNotPfx
+        exact absurd hNotPfx (by decide)
+    have hClos : (sliceToString bs st en == "lean_alloc_closure") = false := by
+      cases h : (sliceToString bs st en == "lean_alloc_closure") with
+      | false => rfl
+      | true =>
+        rw [beq_iff_eq.mp h] at hNotPfx
+        exact absurd hNotPfx (by decide)
+    have hApp : isApplyToken (sliceToString bs st en) = false := by
+      cases h : isApplyToken (sliceToString bs st en) with
+      | false => rfl
+      | true =>
+        exact absurd (hNotPfx.symm.trans (hasPrefix_lean_of_apply _ h)) Bool.false_ne_true
+    have hBox : isHeapBoxToken (sliceToString bs st en) = false := by
+      cases h : isHeapBoxToken (sliceToString bs st en) with
+      | false => rfl
+      | true =>
+        have hIn : sliceToString bs st en ∈ heapBoxCPrimitives := List.contains_iff_mem.mp h
+        have hAll : heapBoxCPrimitives.all (fun t => hasPrefix t "lean_") = true := by decide
+        have hT := List.all_eq_true.mp hAll _ hIn
+        exact absurd (hNotPfx.symm.trans hT) Bool.false_ne_true
+    simp [hCtor, hClos, hApp, hBox]
+
+private theorem foldCallSpansAux_mem_acc (s : String) (bs : ByteArray) (x : String) :
+    ∀ fuel i tokStart (revToks : List String),
+      x ∈ revToks →
+      x ∈ foldCallSpansAux s bs (fun xs st en => sliceToString bs st en :: xs)
+        fuel i tokStart revToks
+  | 0, _, _, _, hx => hx
+  | fuel + 1, i, tokStart, revToks, hx => by
+    unfold foldCallSpansAux
+    dsimp only
+    split
+    · split
+      · split
+        · exact foldCallSpansAux_mem_acc s bs x fuel _ _ revToks hx
+        · split
+          · cases tokStart with
+            | none => exact foldCallSpansAux_mem_acc s bs x fuel _ _ revToks hx
+            | some st =>
+              exact foldCallSpansAux_mem_acc s bs x fuel _ _
+                (sliceToString bs st i :: revToks) (List.Mem.tail _ hx)
+          · exact foldCallSpansAux_mem_acc s bs x fuel _ _ revToks hx
+      · split
+        · exact foldCallSpansAux_mem_acc s bs x fuel _ _ revToks hx
+        · exact foldCallSpansAux_mem_acc s bs x fuel _ _ revToks hx
+    · exact hx
+
+private theorem foldCallSpansAux_eq_foldl {α : Type} (s : String) (bs : ByteArray)
+    (f : α → Nat → Nat → α) (g : α → String → α)
+    (hStep : ∀ acc st en, en ≤ bs.size → f acc st en = g acc (sliceToString bs st en)) :
+    ∀ fuel i tokStart (acc0 : α) (revToks : List String),
+      foldCallSpansAux s bs f fuel i tokStart (revToks.reverse.foldl g acc0) =
+        ((foldCallSpansAux s bs (fun xs st en => sliceToString bs st en :: xs)
+          fuel i tokStart revToks).reverse).foldl g acc0
+  | 0, _, _, _, _ => rfl
+  | fuel + 1, i, tokStart, acc0, revToks => by
+    unfold foldCallSpansAux
+    dsimp only
+    split
+    · rename_i hi
+      split
+      · split
+        · exact foldCallSpansAux_eq_foldl s bs f g hStep fuel _ _ acc0 revToks
+        · split
+          · cases tokStart with
+            | none => exact foldCallSpansAux_eq_foldl s bs f g hStep fuel _ _ acc0 revToks
+            | some st =>
+              dsimp only
+              have hAcc :
+                  f (revToks.reverse.foldl g acc0) st i =
+                    (sliceToString bs st i :: revToks).reverse.foldl g acc0 := by
+                rw [hStep _ _ _ (Nat.le_of_lt hi), List.reverse_cons, List.foldl_append,
+                  List.foldl_cons, List.foldl_nil]
+              rw [hAcc]
+              exact foldCallSpansAux_eq_foldl s bs f g hStep fuel _ _ acc0
+                (sliceToString bs st i :: revToks)
+          · exact foldCallSpansAux_eq_foldl s bs f g hStep fuel _ _ acc0 revToks
+      · split
+        · exact foldCallSpansAux_eq_foldl s bs f g hStep fuel _ _ acc0 revToks
+        · exact foldCallSpansAux_eq_foldl s bs f g hStep fuel _ _ acc0 revToks
+    · rfl
+
+private theorem countCEmit_eq_spec (cBody : String) :
+    countCEmit cBody = (scanCallTokens cBody).foldl countCEmitToken {} := by
+  unfold countCEmit scanCallTokens
+  exact foldCallSpansAux_eq_foldl cBody cBody.toByteArray
+    (countCEmitSpan cBody.toByteArray) countCEmitToken
+    (fun acc st en hEn => countCEmitSpan_eq_token cBody.toByteArray acc st en hEn)
+    (cBody.toByteArray.size + 1) 0 none {} []
+
+private theorem checkCallSpansAux_ok_iff (s : String) (bs : ByteArray)
+    (f : Nat → Nat → Except String Unit) (g : String → Except String Unit)
+    (hStep : ∀ st en, en ≤ bs.size → f st en = g (sliceToString bs st en)) :
+    ∀ fuel i tokStart (revToks : List String),
+      (∀ tok ∈ revToks, g tok = .ok ()) →
+      (checkCallSpansAux s bs f fuel i tokStart = .ok () ↔
+        ∀ tok ∈ (foldCallSpansAux s bs (fun xs st en => sliceToString bs st en :: xs)
+          fuel i tokStart revToks).reverse, g tok = .ok ())
+  | 0, _, _, revToks, hRev => by
+    simp only [checkCallSpansAux, foldCallSpansAux, List.mem_reverse, true_iff]
+    exact hRev
+  | fuel + 1, i, tokStart, revToks, hRev => by
+    unfold checkCallSpansAux foldCallSpansAux
+    dsimp only
+    split
+    · rename_i hi
+      split
+      · split
+        · exact checkCallSpansAux_ok_iff s bs f g hStep fuel _ _ revToks hRev
+        · split
+          · cases tokStart with
+            | none => exact checkCallSpansAux_ok_iff s bs f g hStep fuel _ _ revToks hRev
+            | some st =>
+              dsimp only
+              cases hCall : f st i with
+              | ok u =>
+                cases u
+                dsimp only
+                have hTok : g (sliceToString bs st i) = .ok () := by
+                  rw [← hStep st i (Nat.le_of_lt hi)]; exact hCall
+                apply checkCallSpansAux_ok_iff s bs f g hStep fuel _ _
+                  (sliceToString bs st i :: revToks)
+                intro tok hMem
+                cases hMem with
+                | head => exact hTok
+                | tail _ hTail => exact hRev tok hTail
+              | error err =>
+                dsimp only
+                simp only [reduceCtorEq, false_iff]
+                intro hAll
+                have hIn : sliceToString bs st i ∈
+                    (foldCallSpansAux s bs (fun xs st en => sliceToString bs st en :: xs)
+                      fuel (i + 1) none (sliceToString bs st i :: revToks)).reverse := by
+                  rw [List.mem_reverse]
+                  exact foldCallSpansAux_mem_acc s bs _ _ _ _ _ (List.Mem.head _)
+                have hOk := hAll _ hIn
+                rw [← hStep st i (Nat.le_of_lt hi), hCall] at hOk
+                cases hOk
+          · exact checkCallSpansAux_ok_iff s bs f g hStep fuel _ _ revToks hRev
+      · split
+        · exact checkCallSpansAux_ok_iff s bs f g hStep fuel _ _ revToks hRev
+        · exact checkCallSpansAux_ok_iff s bs f g hStep fuel _ _ revToks hRev
+    · simp only [List.mem_reverse, true_iff]
+      exact hRev
+
+private theorem checkLeanCRuntimeToken_ok_iff (bucket : ExecPackageBucket) (mod : Name)
+    (pureOnly allowConcurrency : Bool)
+    (isForbidden isConcurrency isPureAllowed : String → Bool) (tok : String) :
+    checkLeanCRuntimeToken bucket mod pureOnly allowConcurrency
+        isForbidden isConcurrency isPureAllowed tok = .ok () ↔
+      isForbidden tok = false ∧
+        (isConcurrency tok = false ∨ allowConcurrency = true) ∧
+        (pureOnly = false ∨ isPureAllowed tok = true) := by
+  unfold checkLeanCRuntimeToken
+  cases hF : isForbidden tok <;>
+    cases hC : isConcurrency tok <;>
+    cases hA : allowConcurrency <;>
+    cases hP : pureOnly <;>
+    cases hOK : isPureAllowed tok <;>
+    simp [pure, Except.pure, throw, throwThe, MonadExceptOf.throw, bind, Except.bind]
 
 private theorem checkModuleCRuntime_ok_iff (bucket : ExecPackageBucket) (mod : Name)
     (cSource : String) :
@@ -2201,41 +2829,46 @@ private theorem checkModuleCRuntime_ok_iff (bucket : ExecPackageBucket) (mod : N
           (concurrencyCPrimitives.contains tok = false ∨
             reviewedConcurrencyOwners.any (AcornArtifacts.nameEq · mod) = true) ∧
           (isPureCRuntimeModule bucket mod = false ∨ pureCRuntimeAllowed tok = true) := by
-  unfold checkModuleCRuntime
-  rw [except_bind_pure_ok_iff]
-  rw [forIn_list_except_unit_ok_iff]
-  · constructor
-    · intro h tok hMem hPfx
-      have hTok := h tok hMem
-      cases hForb : globallyForbiddenCPrimitives.contains tok <;>
-        cases hConc : concurrencyCPrimitives.contains tok <;>
-        cases hAllow : reviewedConcurrencyOwners.any (AcornArtifacts.nameEq · mod) <;>
-        cases hPure : isPureCRuntimeModule bucket mod <;>
-        cases hOkPure : pureCRuntimeAllowed tok <;>
-        (rw [hPfx, hForb, hConc, hAllow, hPure, hOkPure] at hTok;
-         simp [pure, Except.pure, throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at hTok ⊢)
-    · intro h tok hMem
-      cases hPfx : hasPrefix tok "lean_" with
-      | false =>
-        simp [pure, Except.pure]
-      | true =>
-        obtain ⟨hForb, hConc, hPure⟩ := h tok hMem hPfx
-        rw [hForb]
-        rcases hConc with hC | hA
-        · rcases hPure with hP | hOkPure
-          · rw [hC, hP]; simp [pure, Except.pure]
-          · rw [hC, hOkPure]; simp [pure, Except.pure]
-        · rcases hPure with hP | hOkPure
-          · rw [hA, hP]; simp [pure, Except.pure]
-          · rw [hA, hOkPure]; simp [pure, Except.pure]
-  · intro tok
-    cases hasPrefix tok "lean_" <;>
-      cases globallyForbiddenCPrimitives.contains tok <;>
-      cases concurrencyCPrimitives.contains tok <;>
-      cases reviewedConcurrencyOwners.any (AcornArtifacts.nameEq · mod) <;>
-      cases isPureCRuntimeModule bucket mod <;>
-      cases pureCRuntimeAllowed tok <;>
-      simp [pure, Except.pure, throw, throwThe, MonadExceptOf.throw, bind, Except.bind]
+  unfold checkModuleCRuntime checkModuleCRuntimeWith scanCallTokens
+  let pureOnly := isPureCRuntimeModule bucket mod
+  let allowConcurrency := reviewedConcurrencyOwners.any (AcornArtifacts.nameEq · mod)
+  let g : String → Except String Unit := fun tok =>
+    if hasPrefix tok "lean_" then
+      checkLeanCRuntimeToken bucket mod pureOnly allowConcurrency
+        globallyForbiddenCPrimitives.contains concurrencyCPrimitives.contains
+        pureCRuntimeAllowed tok
+    else .ok ()
+  have hStep : ∀ st en, en ≤ cSource.toByteArray.size →
+      (if isLeanSliceBytes cSource.toByteArray st en then
+        match String.fromUTF8? (cSource.toByteArray.extract st en) with
+        | some tok =>
+          checkLeanCRuntimeToken bucket mod pureOnly allowConcurrency
+            globallyForbiddenCPrimitives.contains concurrencyCPrimitives.contains
+            pureCRuntimeAllowed tok
+        | none => .ok ()
+      else .ok ()) = g (sliceToString cSource.toByteArray st en) := by
+    intro st en hEn
+    dsimp only [g, sliceToString]
+    cases hOpt : String.fromUTF8? (cSource.toByteArray.extract st en) with
+    | none =>
+      have hF : hasPrefix "" "lean_" = false := by decide
+      simp [hF]
+    | some tok =>
+      rw [Option.getD_some, isLeanSliceBytes_eq_hasPrefix_of_some hEn hOpt]
+  rw [checkCallSpansAux_ok_iff cSource cSource.toByteArray _ g hStep
+    (cSource.toByteArray.size + 1) 0 none [] (by intro _ h; cases h)]
+  constructor
+  · intro h tok hMem hPfx
+    have hG := h tok hMem
+    simp only [g, hPfx, ↓reduceIte] at hG
+    exact (checkLeanCRuntimeToken_ok_iff bucket mod pureOnly allowConcurrency _ _ _ tok).mp hG
+  · intro h tok hMem
+    simp only [g]
+    cases hPfx : hasPrefix tok "lean_" with
+    | false => rfl
+    | true =>
+      exact (checkLeanCRuntimeToken_ok_iff bucket mod pureOnly allowConcurrency _ _ _ tok).mpr
+        (h tok hMem hPfx)
 
 private theorem checkModuleCRuntime_primitives (mod : Name) (cSource tok : String)
     (hOk : checkModuleCRuntime .primitivesExec mod cSource = .ok ())
@@ -2294,5 +2927,23 @@ private theorem checkModuleCRuntime_primitives_ok_iff (mod : Name) (cSource : St
     exact ⟨globallyForbiddenCPrimitives_not_pure tok hAllow,
       Or.inl (concurrencyCPrimitives_not_pure tok hAllow),
       Or.inr hAllow⟩
+
+private theorem checkModuleCRuntimeIndexed_ok_iff (bucket : ExecPackageBucket) (mod : Name)
+    (cSource : String) :
+    checkModuleCRuntimeIndexed bucket mod cSource = .ok () ↔
+      ∀ tok ∈ scanCallTokens cSource, hasPrefix tok "lean_" = true →
+        globallyForbiddenCPrimitives.contains tok = false ∧
+          (concurrencyCPrimitives.contains tok = false ∨
+            reviewedConcurrencyOwners.any (AcornArtifacts.nameEq · mod) = true) ∧
+          (isPureCRuntimeModule bucket mod = false ∨ pureCRuntimeAllowed tok = true) := by
+  rw [checkModuleCRuntimeIndexed_eq]
+  exact checkModuleCRuntime_ok_iff bucket mod cSource
+
+private theorem checkModuleCRuntimeIndexed_primitives_ok_iff (mod : Name) (cSource : String) :
+    checkModuleCRuntimeIndexed .primitivesExec mod cSource = .ok () ↔
+      ∀ tok ∈ scanCallTokens cSource, hasPrefix tok "lean_" = true →
+        pureCRuntimeAllowed tok = true := by
+  rw [checkModuleCRuntimeIndexed_eq]
+  exact checkModuleCRuntime_primitives_ok_iff mod cSource
 
 end AcornNativeRuntimeResources

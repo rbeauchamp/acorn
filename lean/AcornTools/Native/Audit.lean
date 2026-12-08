@@ -34,13 +34,6 @@ private def toLowerAscii (s : String) : String :=
   String.ofList (s.toList.map fun c =>
     if 'A' ≤ c && c ≤ 'Z' then Char.ofNat (c.toNat + 32) else c)
 
-private def containsSubstrAux (sub : List Char) : List Char → Bool
-  | [] => sub.isEmpty
-  | c :: rest => sub.isPrefixOf (c :: rest) || containsSubstrAux sub rest
-
-private def containsSubstr (s sub : String) : Bool :=
-  containsSubstrAux sub.toList s.toList
-
 private def splitCharsBy (isSep : Char → Bool) : List Char → List Char → List String
   | [], cur => if cur.isEmpty then [] else [String.ofList cur.reverse]
   | c :: rest, cur =>
@@ -70,13 +63,6 @@ private def formatName : Name → String
   | .num .anonymous n => toString n
   | .num parent n => formatName parent ++ "." ++ toString n
 
-public def checkPrimitives (owner : Name) (source : String) : Except String Unit := do
-  let tokens := splitCharsBy (fun c => !c.isAlphanum && c != '_') source.toList []
-  for token in tokens do
-    if hasPrefix token "lean_float" || containsSubstr token "_to_float" then
-      unless primitiveAllowed owner token do
-        throw s!"{formatName owner}: unreviewed native primitive {token}"
-
 private def leanFloatBytes : ByteArray := "lean_float".toByteArray
 private def toFloatBytes : ByteArray := "_to_float".toByteArray
 
@@ -86,61 +72,126 @@ private def isAsciiTokByte (b : UInt8) : Bool :=
   ('0'.toUInt8 ≤ b && b ≤ '9'.toUInt8) ||
   b == '_'.toUInt8
 
-private def bytesMatchAt (bs pat : ByteArray) (pos : Nat) : Bool := Id.run do
-  if pos + pat.size > bs.size then return false
-  for k in [:pat.size] do
-    if bs[pos + k]! != pat[k]! then return false
-  return true
+private def bytesMatchAtAux (bs pat : ByteArray) (pos : Nat) : Nat → Nat → Bool
+  | 0, _ => true
+  | rem + 1, k =>
+    if hk : k < pat.size then
+      if hp : pos + k < bs.size then
+        if bs[pos + k] == pat[k] then bytesMatchAtAux bs pat pos rem (k + 1) else false
+      else false
+    else true
 
-private def sliceContainsBytes (bs pat : ByteArray) (start stop : Nat) : Bool := Id.run do
-  if pat.isEmpty || start + pat.size > stop then return false
-  let first := pat[0]!
-  let limit := stop - pat.size + 1
-  let mut i := start
-  while i < limit do
-    if bs[i]! == first && bytesMatchAt bs pat i then
-      return true
-    i := i + 1
-  return false
+private def sliceContainsBytesAux (bs pat : ByteArray) (stop : Nat) : Nat → Nat → Bool
+  | 0, _ => false
+  | rem + 1, i =>
+    if i + pat.size ≤ stop then
+      if bytesMatchAtAux bs pat i pat.size 0 then true
+      else sliceContainsBytesAux bs pat stop rem (i + 1)
+    else false
 
-private def checkPrimitivesFast (owner : Name) (source : String) : Except String Unit := do
-  let bs := source.toByteArray
-  let checkTok (st en : Nat) : Except String Unit := do
-    if en - st ≥ 9 then
-      let hit :=
-        (en - st ≥ 10 && bs[st]! == 'l'.toUInt8 && bytesMatchAt bs leanFloatBytes st) ||
-          sliceContainsBytes bs toFloatBytes st en
-      if hit then
-        let token := String.Pos.Raw.extract source ⟨st⟩ ⟨en⟩
-        unless primitiveAllowed owner token do
-          throw s!"{formatName owner}: unreviewed native primitive {token}"
-  let mut tokStart : Option Nat := none
-  let mut i := 0
-  while i < bs.size do
-    let b := bs[i]!
-    if b < 128 then
-      if isAsciiTokByte b then
-        if tokStart.isNone then tokStart := some i
+private def sliceContainsBytes (bs pat : ByteArray) (start stop : Nat) : Bool :=
+  !pat.isEmpty && stop ≤ bs.size && pat.size ≤ stop - start &&
+    sliceContainsBytesAux bs pat stop (stop - start - pat.size + 1) start
+
+private def isFloatPrimitiveSlice (bs : ByteArray) (st en : Nat) : Bool :=
+  en ≤ bs.size &&
+    ((leanFloatBytes.size ≤ en - st &&
+        bytesMatchAtAux bs leanFloatBytes st leanFloatBytes.size 0) ||
+      sliceContainsBytes bs toFloatBytes st en)
+
+private def isFloatPrimitiveToken (tok : String) : Bool :=
+  let bs := tok.toByteArray
+  isFloatPrimitiveSlice bs 0 bs.size
+
+private def sliceToString (bs : ByteArray) (st en : Nat) : String :=
+  (String.fromUTF8? (bs.extract st en)).getD ""
+
+private def foldIdentSpansAux {α : Type} (s : String) (bs : ByteArray)
+    (f : α → Nat → Nat → α) : Nat → Nat → Option Nat → α → α
+  | 0, _, _, acc => acc
+  | fuel + 1, i, tokStart, acc =>
+    if h : i < bs.size then
+      let b := bs[i]
+      if b < 128 then
+        if isAsciiTokByte b then
+          let nextStart := match tokStart with | some _ => tokStart | none => some i
+          foldIdentSpansAux s bs f fuel (i + 1) nextStart acc
+        else
+          match tokStart with
+          | some st => foldIdentSpansAux s bs f fuel (i + 1) none (f acc st i)
+          | none => foldIdentSpansAux s bs f fuel (i + 1) none acc
       else
-        if let some st := tokStart then
-          checkTok st i
-          tokStart := none
-      i := i + 1
+        let c := String.Pos.Raw.get s ⟨i⟩
+        let nextPos := String.Pos.Raw.next s ⟨i⟩
+        let nextI := max (i + 1) nextPos.byteIdx
+        if c.isAlphanum || c == '_' then
+          let nextStart := match tokStart with | some _ => tokStart | none => some i
+          foldIdentSpansAux s bs f fuel nextI nextStart acc
+        else
+          match tokStart with
+          | some st => foldIdentSpansAux s bs f fuel nextI none (f acc st i)
+          | none => foldIdentSpansAux s bs f fuel nextI none acc
     else
-      let c := String.Pos.Raw.get source ⟨i⟩
-      let nextPos := String.Pos.Raw.next source ⟨i⟩
-      if c.isAlphanum || c == '_' then
-        if tokStart.isNone then tokStart := some i
+      match tokStart with
+      | some st => f acc st bs.size
+      | none => acc
+
+private def checkIdentSpansAux (s : String) (bs : ByteArray)
+    (f : Nat → Nat → Except String Unit) : Nat → Nat → Option Nat → Except String Unit
+  | 0, _, _ => .ok ()
+  | fuel + 1, i, tokStart =>
+    if h : i < bs.size then
+      let b := bs[i]
+      if b < 128 then
+        if isAsciiTokByte b then
+          let nextStart := match tokStart with | some _ => tokStart | none => some i
+          checkIdentSpansAux s bs f fuel (i + 1) nextStart
+        else
+          match tokStart with
+          | some st =>
+            match f st i with
+            | .ok () => checkIdentSpansAux s bs f fuel (i + 1) none
+            | .error msg => .error msg
+          | none => checkIdentSpansAux s bs f fuel (i + 1) none
       else
-        if let some st := tokStart then
-          checkTok st i
-          tokStart := none
-      i := max (i + 1) nextPos.byteIdx
-  if let some st := tokStart then
-    checkTok st bs.size
+        let c := String.Pos.Raw.get s ⟨i⟩
+        let nextPos := String.Pos.Raw.next s ⟨i⟩
+        let nextI := max (i + 1) nextPos.byteIdx
+        if c.isAlphanum || c == '_' then
+          let nextStart := match tokStart with | some _ => tokStart | none => some i
+          checkIdentSpansAux s bs f fuel nextI nextStart
+        else
+          match tokStart with
+          | some st =>
+            match f st i with
+            | .ok () => checkIdentSpansAux s bs f fuel nextI none
+            | .error msg => .error msg
+          | none => checkIdentSpansAux s bs f fuel nextI none
+    else
+      match tokStart with
+      | some st => f st bs.size
+      | none => .ok ()
+
+private def scanIdentTokens (source : String) : List String :=
+  let bs := source.toByteArray
+  (foldIdentSpansAux source bs (fun acc st en => sliceToString bs st en :: acc)
+    (bs.size + 1) 0 none []).reverse
+
+public def checkPrimitives (owner : Name) (source : String) : Except String Unit :=
+  let bs := source.toByteArray
+  checkIdentSpansAux source bs
+    (fun st en =>
+      if isFloatPrimitiveSlice bs st en then
+        match String.fromUTF8? (bs.extract st en) with
+        | some token =>
+          if primitiveAllowed owner token then .ok ()
+          else .error s!"{formatName owner}: unreviewed native primitive {token}"
+        | none => .ok ()
+      else .ok ())
+    (bs.size + 1) 0 none
 
 public def primitives (owner : Name) (source : String) : IO Unit :=
-  match checkPrimitivesFast owner source with
+  match checkPrimitives owner source with
   | .ok () => pure ()
   | .error msg => throw (IO.userError s!"native boundary: {msg}")
 
@@ -979,6 +1030,287 @@ private theorem selfCheck_localDepTraceAllowed :
     (localDepTraceAllowed false false `Batteries.Data.List.Basic false).toOption = some false ∧
     (localDepTraceAllowed false true `Batteries.Data.List.Basic false).toOption = some true := by
   decide
+
+private theorem fromUTF8?_some_toByteArray {a : ByteArray} {tok : String}
+    (h : String.fromUTF8? a = some tok) : tok.toByteArray = a := by
+  unfold String.fromUTF8? at h
+  split at h
+  · injection h with hEq
+    rw [← hEq]
+    rfl
+  · cases h
+
+private theorem bytesMatchAtAux_eq_true_iff (bs pat : ByteArray) (pos : Nat) :
+    ∀ rem k, k + rem = pat.size → (hFit : pos + pat.size ≤ bs.size) →
+      (bytesMatchAtAux bs pat pos rem k = true ↔
+        ∀ j, k ≤ j → (hj : j < pat.size) → bs[pos + j]'(by omega) = pat[j]'hj)
+  | 0, k, hSum, _ => by
+    simp only [bytesMatchAtAux, true_iff]
+    intro j hLe hj; omega
+  | rem + 1, k, hSum, hFit => by
+    have hk : k < pat.size := by omega
+    have hp : pos + k < bs.size := by omega
+    unfold bytesMatchAtAux
+    simp only [hk, hp, ↓reduceDIte]
+    by_cases hEq : bs[pos + k] == pat[k]
+    · simp only [hEq, ↓reduceIte]
+      rw [bytesMatchAtAux_eq_true_iff bs pat pos rem (k + 1) (by omega) hFit]
+      have hByte : bs[pos + k] = pat[k] := beq_iff_eq.mp hEq
+      constructor
+      · intro hRest j hLe hj
+        by_cases hjk : j = k
+        · subst hjk; exact hByte
+        · exact hRest j (by omega) hj
+      · intro hAll j hLe hj; exact hAll j (by omega) hj
+    · simp only [hEq, Bool.false_eq_true, ↓reduceIte, false_iff]
+      intro hAll
+      exact hEq (beq_iff_eq.mpr (hAll k (Nat.le_refl k) hk))
+
+private theorem sliceContainsBytesAux_eq_true_iff (bs pat : ByteArray) (stop : Nat)
+    (hStop : stop ≤ bs.size) :
+    ∀ rem start, start + pat.size + rem = stop + 1 →
+      (sliceContainsBytesAux bs pat stop rem start = true ↔
+        ∃ p, start ≤ p ∧ p + pat.size ≤ stop ∧
+          bytesMatchAtAux bs pat p pat.size 0 = true)
+  | 0, start, hSum => by
+    simp only [sliceContainsBytesAux, Bool.false_eq_true, false_iff, not_exists, not_and]
+    intro p hLo hHi; omega
+  | rem + 1, start, hSum => by
+    have hFit : start + pat.size ≤ stop := by omega
+    unfold sliceContainsBytesAux
+    simp only [hFit, ↓reduceIte]
+    by_cases hHit : bytesMatchAtAux bs pat start pat.size 0 = true
+    · simp only [hHit, ↓reduceIte, true_iff]
+      exact ⟨start, Nat.le_refl _, hFit, hHit⟩
+    · simp only [hHit, Bool.false_eq_true, ↓reduceIte]
+      rw [sliceContainsBytesAux_eq_true_iff bs pat stop hStop rem (start + 1) (by omega)]
+      constructor
+      · rintro ⟨p, hLo, hHi, hM⟩; exact ⟨p, by omega, hHi, hM⟩
+      · rintro ⟨p, hLo, hHi, hM⟩
+        by_cases hEq : p = start
+        · subst hEq; exact False.elim (hHit hM)
+        · exact ⟨p, by omega, hHi, hM⟩
+
+private theorem isFloatPrimitiveSlice_eq_of_some {bs : ByteArray} {st en : Nat} {tok : String}
+    (hEn : en ≤ bs.size) (hSome : String.fromUTF8? (bs.extract st en) = some tok) :
+    isFloatPrimitiveSlice bs st en = isFloatPrimitiveToken tok := by
+  have hBytes : tok.toByteArray = bs.extract st en := fromUTF8?_some_toByteArray hSome
+  have hSz : tok.toByteArray.size = en - st := by
+    rw [hBytes, ByteArray.size_extract, Nat.min_eq_left hEn]
+  unfold isFloatPrimitiveToken isFloatPrimitiveSlice
+  simp only [hEn, hSz, Nat.le_refl, Nat.sub_zero, decide_true, Bool.true_and]
+  have hPfx :
+      (decide (leanFloatBytes.size ≤ en - st) &&
+        bytesMatchAtAux bs leanFloatBytes st leanFloatBytes.size 0) =
+      (decide (leanFloatBytes.size ≤ en - st) &&
+        bytesMatchAtAux tok.toByteArray leanFloatBytes 0 leanFloatBytes.size 0) := by
+    by_cases hFit : leanFloatBytes.size ≤ en - st
+    · have hFloatPos : 0 < leanFloatBytes.size := by decide
+      simp only [hFit, decide_true, Bool.true_and]
+      rw [Bool.eq_iff_iff,
+        bytesMatchAtAux_eq_true_iff bs leanFloatBytes st leanFloatBytes.size 0
+          (by omega) (by omega),
+        bytesMatchAtAux_eq_true_iff tok.toByteArray leanFloatBytes 0 leanFloatBytes.size 0
+          (by omega) (by omega)]
+      constructor <;> intro h j h0 hj
+      · have h1 := h j h0 hj
+        simpa [hBytes, ByteArray.getElem_extract, Nat.zero_add] using h1
+      · have h1 := h j h0 hj
+        simpa [hBytes, ByteArray.getElem_extract, Nat.zero_add] using h1
+    · simp [hFit]
+  have hSub :
+      sliceContainsBytes bs toFloatBytes st en =
+      sliceContainsBytes tok.toByteArray toFloatBytes 0 (en - st) := by
+    unfold sliceContainsBytes
+    simp only [hEn, hSz, Nat.le_refl, Nat.sub_zero, decide_true]
+    by_cases hNonEmpty : (!toFloatBytes.isEmpty) = true
+    · simp only [hNonEmpty, Bool.true_and]
+      by_cases hFit : toFloatBytes.size ≤ en - st
+      · have hToPos : 0 < toFloatBytes.size := by decide
+        simp only [hFit, decide_true, Bool.true_and]
+        rw [Bool.eq_iff_iff,
+          sliceContainsBytesAux_eq_true_iff bs toFloatBytes en hEn _ _ (by omega),
+          sliceContainsBytesAux_eq_true_iff tok.toByteArray toFloatBytes (en - st)
+            (by omega) _ _ (by omega)]
+        constructor
+        · rintro ⟨p, hLo, hHi, hM⟩
+          refine ⟨p - st, Nat.zero_le _, by omega, ?_⟩
+          rw [bytesMatchAtAux_eq_true_iff _ _ _ _ _ (by omega) (by omega)]
+          have hAll := (bytesMatchAtAux_eq_true_iff _ _ _ _ _ (by omega) (by omega)).mp hM
+          intro j h0 hj
+          have hIdx : st + (p - st + j) = p + j := by omega
+          simpa [hBytes, ByteArray.getElem_extract, hIdx] using hAll j h0 hj
+        · rintro ⟨q, _, hHi, hM⟩
+          refine ⟨st + q, by omega, by omega, ?_⟩
+          rw [bytesMatchAtAux_eq_true_iff _ _ _ _ _ (by omega) (by omega)]
+          have hAll := (bytesMatchAtAux_eq_true_iff _ _ _ _ _ (by omega) (by omega)).mp hM
+          intro j h0 hj
+          have hByte := hAll j h0 hj
+          simpa [hBytes, ByteArray.getElem_extract, Nat.add_assoc] using hByte
+      · simp [hFit]
+    · simp [hNonEmpty]
+  rw [hPfx, hSub]
+
+private theorem foldIdentSpansAux_mem_acc (s : String) (bs : ByteArray) (x : String) :
+    ∀ fuel i tokStart (revToks : List String),
+      x ∈ revToks →
+      x ∈ foldIdentSpansAux s bs (fun xs st en => sliceToString bs st en :: xs)
+        fuel i tokStart revToks
+  | 0, _, _, _, hx => hx
+  | fuel + 1, i, tokStart, revToks, hx => by
+    unfold foldIdentSpansAux
+    dsimp only
+    split
+    · split
+      · split
+        · exact foldIdentSpansAux_mem_acc s bs x fuel _ _ revToks hx
+        · cases tokStart with
+          | none => exact foldIdentSpansAux_mem_acc s bs x fuel _ _ revToks hx
+          | some st =>
+            exact foldIdentSpansAux_mem_acc s bs x fuel _ _
+              (sliceToString bs st i :: revToks) (List.Mem.tail _ hx)
+      · split
+        · exact foldIdentSpansAux_mem_acc s bs x fuel _ _ revToks hx
+        · cases tokStart with
+          | none => exact foldIdentSpansAux_mem_acc s bs x fuel _ _ revToks hx
+          | some st =>
+            exact foldIdentSpansAux_mem_acc s bs x fuel _ _
+              (sliceToString bs st i :: revToks) (List.Mem.tail _ hx)
+    · cases tokStart with
+      | none => exact hx
+      | some st => exact List.Mem.tail _ hx
+
+private theorem checkIdentSpansAux_ok_iff (s : String) (bs : ByteArray)
+    (f : Nat → Nat → Except String Unit) (g : String → Except String Unit)
+    (hStep : ∀ st en, en ≤ bs.size → f st en = g (sliceToString bs st en)) :
+    ∀ fuel i tokStart (revToks : List String),
+      (∀ tok ∈ revToks, g tok = .ok ()) →
+      (checkIdentSpansAux s bs f fuel i tokStart = .ok () ↔
+        ∀ tok ∈ (foldIdentSpansAux s bs (fun xs st en => sliceToString bs st en :: xs)
+          fuel i tokStart revToks).reverse, g tok = .ok ())
+  | 0, _, _, revToks, hRev => by
+    simp only [checkIdentSpansAux, foldIdentSpansAux, List.mem_reverse, true_iff]
+    exact hRev
+  | fuel + 1, i, tokStart, revToks, hRev => by
+    unfold checkIdentSpansAux foldIdentSpansAux
+    dsimp only
+    split
+    · rename_i hi
+      split
+      · split
+        · exact checkIdentSpansAux_ok_iff s bs f g hStep fuel _ _ revToks hRev
+        · cases tokStart with
+          | none => exact checkIdentSpansAux_ok_iff s bs f g hStep fuel _ _ revToks hRev
+          | some st =>
+            dsimp only
+            cases hCall : f st i with
+            | ok u =>
+              cases u
+              dsimp only
+              have hTok : g (sliceToString bs st i) = .ok () := by
+                rw [← hStep st i (Nat.le_of_lt hi)]; exact hCall
+              apply checkIdentSpansAux_ok_iff s bs f g hStep fuel _ _
+                (sliceToString bs st i :: revToks)
+              intro tok hMem
+              cases hMem with
+              | head => exact hTok
+              | tail _ hTail => exact hRev tok hTail
+            | error err =>
+              dsimp only
+              simp only [reduceCtorEq, false_iff]
+              intro hAll
+              have hIn : sliceToString bs st i ∈
+                  (foldIdentSpansAux s bs (fun xs st en => sliceToString bs st en :: xs)
+                    fuel (i + 1) none (sliceToString bs st i :: revToks)).reverse := by
+                rw [List.mem_reverse]
+                exact foldIdentSpansAux_mem_acc s bs _ _ _ _ _ (List.Mem.head _)
+              have hOk := hAll _ hIn
+              rw [← hStep st i (Nat.le_of_lt hi), hCall] at hOk
+              cases hOk
+      · split
+        · exact checkIdentSpansAux_ok_iff s bs f g hStep fuel _ _ revToks hRev
+        · cases tokStart with
+          | none => exact checkIdentSpansAux_ok_iff s bs f g hStep fuel _ _ revToks hRev
+          | some st =>
+            dsimp only
+            cases hCall : f st i with
+            | ok u =>
+              cases u
+              dsimp only
+              have hTok : g (sliceToString bs st i) = .ok () := by
+                rw [← hStep st i (Nat.le_of_lt hi)]; exact hCall
+              apply checkIdentSpansAux_ok_iff s bs f g hStep fuel _ _
+                (sliceToString bs st i :: revToks)
+              intro tok hMem
+              cases hMem with
+              | head => exact hTok
+              | tail _ hTail => exact hRev tok hTail
+            | error err =>
+              dsimp only
+              simp only [reduceCtorEq, false_iff]
+              intro hAll
+              have hIn : sliceToString bs st i ∈
+                  (foldIdentSpansAux s bs (fun xs st en => sliceToString bs st en :: xs)
+                    fuel (max (i + 1) (String.Pos.Raw.next s ⟨i⟩).byteIdx) none
+                    (sliceToString bs st i :: revToks)).reverse := by
+                rw [List.mem_reverse]
+                exact foldIdentSpansAux_mem_acc s bs _ _ _ _ _ (List.Mem.head _)
+              have hOk := hAll _ hIn
+              rw [← hStep st i (Nat.le_of_lt hi), hCall] at hOk
+              cases hOk
+    · cases tokStart with
+      | none =>
+        dsimp only
+        simp only [List.mem_reverse, true_iff]
+        exact hRev
+      | some st =>
+        dsimp only
+        simp only [List.mem_reverse, List.mem_cons, forall_eq_or_imp,
+          hStep st bs.size (Nat.le_refl _)]
+        constructor
+        · intro hF; exact ⟨hF, hRev⟩
+        · intro hAll; exact hAll.1
+
+private theorem checkPrimitives_ok_iff (owner : Name) (source : String) :
+    checkPrimitives owner source = .ok () ↔
+      ∀ tok ∈ scanIdentTokens source,
+        isFloatPrimitiveToken tok = true → primitiveAllowed owner tok = true := by
+  unfold checkPrimitives scanIdentTokens
+  let g : String → Except String Unit := fun tok =>
+    if isFloatPrimitiveToken tok then
+      if primitiveAllowed owner tok then .ok ()
+      else .error s!"{formatName owner}: unreviewed native primitive {tok}"
+    else .ok ()
+  have hStep : ∀ st en, en ≤ source.toByteArray.size →
+      (if isFloatPrimitiveSlice source.toByteArray st en then
+        match String.fromUTF8? (source.toByteArray.extract st en) with
+        | some token =>
+          if primitiveAllowed owner token then .ok ()
+          else .error s!"{formatName owner}: unreviewed native primitive {token}"
+        | none => .ok ()
+      else .ok ()) = g (sliceToString source.toByteArray st en) := by
+    intro st en hEn
+    dsimp only [g, sliceToString]
+    cases hOpt : String.fromUTF8? (source.toByteArray.extract st en) with
+    | none =>
+      have hF : isFloatPrimitiveToken "" = false := by decide
+      simp [hF]
+    | some tok =>
+      rw [Option.getD_some, isFloatPrimitiveSlice_eq_of_some hEn hOpt]
+  rw [checkIdentSpansAux_ok_iff source source.toByteArray _ g hStep
+    (source.toByteArray.size + 1) 0 none [] (by intro _ h; cases h)]
+  constructor
+  · intro h tok hMem hFloat
+    have hG := h tok hMem
+    simp only [g, hFloat, ↓reduceIte] at hG
+    cases hAllow : primitiveAllowed owner tok with
+    | true => rfl
+    | false => rw [hAllow] at hG; cases hG
+  · intro h tok hMem
+    simp only [g]
+    cases hFloat : isFloatPrimitiveToken tok with
+    | false => rfl
+    | true => simp [h tok hMem hFloat]
 
 end AcornNativeAudit
 

@@ -23,14 +23,23 @@ public def wordType : IRType → Bool
   | .uint8 | .uint32 | .uint64 | .float | .float32 => true
   | _ => false
 
-public def primitive (name : Name) : Bool :=
+public def primitiveNames : Array Name :=
   #[`UInt64.land, `UInt64.lor, `UInt64.xor, `UInt64.add, `UInt64.sub,
     `UInt64.div, `UInt64.mod, `UInt64.log2, `UInt32.toUInt64,
-    `UInt32.xor, `UInt32.land, `UInt32.shiftRight, `Float32.ofBits, `Float32.toFloat, `UInt64.neg, `UInt64.toFloat, `Float.toBits, `Float.ofBits, `Float.add, `Float.sub, `Float.mul, `Float.div,
-    `Float.toFloat32, `Float32.toBits, `Float32.add, `Float32.sub, `Float32.mul, `Float32.div, `UInt64.toFloat32, `UInt32.shiftLeft, `UInt32.lor, `UInt32.sub,
+    `UInt32.xor, `UInt32.land, `UInt32.shiftRight, `Float32.ofBits, `Float32.toFloat,
+    `UInt64.neg, `UInt64.toFloat, `Float.toBits, `Float.ofBits, `Float.add, `Float.sub,
+    `Float.mul, `Float.div, `Float.toFloat32, `Float32.toBits, `Float32.add, `Float32.sub,
+    `Float32.mul, `Float32.div, `UInt64.toFloat32, `UInt32.shiftLeft, `UInt32.lor, `UInt32.sub,
     `UInt32.add, `UInt32.mod, `UInt64.mul, `UInt32.decEq, `UInt32.decLt, `UInt32.decLe,
     `UInt64.shiftLeft, `UInt64.shiftRight, `UInt64.decLt, `UInt64.decLe,
-    `UInt64.decEq, `UInt64.toUInt32, `Int32.neg, `Int64.toInt, `Int64.ofInt, `UInt32.toNat, `Int64.neg, `Int32.sub, `Int32.toInt64].contains name
+    `UInt64.decEq, `UInt64.toUInt32, `Int32.neg, `Int64.toInt, `Int64.ofInt, `UInt32.toNat,
+    `Int64.neg, `Int32.sub, `Int32.toInt64]
+
+private def primitiveSet : Std.HashSet Name :=
+  primitiveNames.foldl (fun acc n => acc.insert n) {}
+
+public def primitive (name : Name) : Bool :=
+  primitiveSet.contains name
 
 public def intervalReader (name : Name) : Bool :=
   #[`Acorn.Interval32.instDecidableContains, `Acorn.Interval32.saturate].contains name
@@ -61,7 +70,9 @@ public inductive Request where
   | body (owner : Name) (body : FnBody) (calls : List Name)
       (joins : Joins) (jumps : List JoinPointId)
 
-public def extract (env : Environment) (onceSymbols globalSymbols : List String) (startup : Bool) (cutTail : Option Name) (power : Option WordTree) : Nat → Request → Except String WordTree
+private def extractWith (env : Environment) (isOnce isGlobal : String → Bool)
+    (startup : Bool) (cutTail : Option Name) (power : Option WordTree) :
+    Nat → Request → Except String WordTree
   | 0, _ => .error "resource extraction depth exceeded"
   | fuel + 1, request => do
     match request with
@@ -78,15 +89,21 @@ public def extract (env : Environment) (onceSymbols globalSymbols : List String)
       | .extern .. =>
         unless primitive name do throw s!"unadmitted native primitive: {name}"
         return .step (.primitive name.toString) .done
-      | .fdecl _ _ _ body _ => extract env onceSymbols globalSymbols startup cutTail power fuel (.body name body (name :: calls) [] [])
+      | .fdecl _ _ _ body _ =>
+        extractWith env isOnce isGlobal startup cutTail power fuel
+          (.body name body (name :: calls) [] [])
     | .body owner body calls joins jumps =>
-      let next (b : FnBody) := extract env onceSymbols globalSymbols startup cutTail power fuel (.body owner b calls joins jumps)
+      let next (b : FnBody) :=
+        extractWith env isOnce isGlobal startup cutTail power fuel
+          (.body owner b calls joins jumps)
       match body with
       | .vdecl _ ty expression rest =>
         let egress := match expression with
           | .fap name _ => integerEgress owner && integerEgress name && ty == .tobject
           | _ => false
-        unless wordType ty || egress || (startup && (ty == .object || ty == .tobject || ty == .tagged)) do throw s!"non-word local in {owner}"
+        unless wordType ty || egress ||
+            (startup && (ty == .object || ty == .tobject || ty == .tagged)) do
+          throw s!"non-word local in {owner}"
         let instruction ← match expression with
           | .lit (.num _) => pure (.step .literal .done)
           | .ctor info args => do
@@ -106,22 +123,25 @@ public def extract (env : Environment) (onceSymbols globalSymbols : List String)
                 (offset == 0 || offset == 4) do throw "unadmitted record projection"
             pure (.step .scalarRead .done)
           | .fap name arguments => do
-            if onceSymbols.contains (Lean.getSymbolStem env name) ||
-                globalSymbols.contains (Lean.getSymbolStem env name) then
+            let stem := Lean.getSymbolStem env name
+            let inOnce := isOnce stem
+            if inOnce || isGlobal stem then
               unless arguments.isEmpty do throw s!"once-cell arguments: {name}"
               let some declaration := Lean.IR.findEnvDecl env name
                 | throw s!"missing once-cell IR: {name}"
               unless declaration.params.isEmpty &&
                   (wordType declaration.resultType || (startup &&
-                    (declaration.resultType == .object || declaration.resultType == .tobject))) do
+                    (declaration.resultType == .object ||
+                      declaration.resultType == .tobject))) do
                 throw s!"non-scalar once-cell: {name}"
-              pure (.step (.cacheRead name.toString (onceSymbols.contains (Lean.getSymbolStem env name))) .done)
+              pure (.step (.cacheRead name.toString inOnce) .done)
             else
               let called ← if cutTail == some owner && name == owner then
                   match rest with
                   | .ret (.var _) => pure WordTree.done
                   | _ => throw s!"non-tail cut in {owner}"
-                else extract env onceSymbols globalSymbols startup cutTail power fuel (.decl name calls)
+                else
+                  extractWith env isOnce isGlobal startup cutTail power fuel (.decl name calls)
               pure (.step (.call name.toString) called)
           | _ => throw s!"unadmitted scalar expression in {owner}"
         return .seq instruction (← next rest)
@@ -129,13 +149,15 @@ public def extract (env : Environment) (onceSymbols globalSymbols : List String)
         unless parameters.all (fun p => wordType p.ty) do
           throw s!"non-word join in {owner}"
         if joins.any (fun entry => entry.1 == id) then throw s!"duplicate join in {owner}"
-        extract env onceSymbols globalSymbols startup cutTail power fuel (.body owner rest calls ((id, parameters, target) :: joins) jumps)
+        extractWith env isOnce isGlobal startup cutTail power fuel
+          (.body owner rest calls ((id, parameters, target) :: joins) jumps)
       | .jmp id arguments =>
         if jumps.contains id then throw s!"cyclic join in {owner}"
         let some (_, parameters, target) := joins.find? (fun entry => entry.1 == id)
           | throw s!"missing join in {owner}"
         unless arguments.size == parameters.size do throw s!"join arity in {owner}"
-        return .step .transfer (← extract env onceSymbols globalSymbols startup cutTail power fuel (.body owner target calls joins (id :: jumps)))
+        return .step .transfer (← extractWith env isOnce isGlobal startup cutTail power fuel
+          (.body owner target calls joins (id :: jumps)))
       | .case tid _ ty alternatives =>
         unless (tid == `Bool || tid == `UInt8) && ty == .uint8 && alternatives.size == 2 do
           throw s!"unadmitted branch domain in {owner}: {tid}, {repr ty}, {alternatives.size}"
@@ -156,6 +178,11 @@ public def extract (env : Environment) (onceSymbols globalSymbols : List String)
       | .ret (.var _) => return .step .transfer .done
       | _ =>
         throw s!"unadmitted control or heap operation in {owner}: {Lean.IR.formatFnBodyHead body}"
+
+public def extract (env : Environment) (onceSymbols globalSymbols : List String)
+    (startup : Bool) (cutTail : Option Name) (power : Option WordTree) :
+    Nat → Request → Except String WordTree :=
+  extractWith env onceSymbols.contains globalSymbols.contains startup cutTail power
 
 public inductive CounterOrigin where
   | counter
@@ -234,7 +261,8 @@ public def checkHalving (owner : Name) : Nat → FnBody → Origins → Joins �
       return 0
     | _ => throw "unadmitted halving control"
 
-public def extractHalving (env : Environment) (onceSymbols globalSymbols : List String) (owner : Name) : Except String WordTree := do
+private def extractHalvingWith (env : Environment) (isOnce isGlobal : String → Bool)
+    (owner : Name) : Except String WordTree := do
   let some (.fdecl _ parameters result body _) := Lean.IR.findEnvDecl env owner
     | throw "missing halving compiler declaration"
   unless parameters.size == 3 && parameters[0]!.ty == .uint64 &&
@@ -242,7 +270,11 @@ public def extractHalving (env : Environment) (onceSymbols globalSymbols : List 
     throw "unexpected halving signature"
   let edges ← checkHalving owner 4096 body [(parameters[2]!.x, .counter)] [] [] none
   unless 0 < edges do throw "halving declaration has no recurrence"
-  extract env onceSymbols globalSymbols false (some owner) none 4096 (.decl owner [])
+  extractWith env isOnce isGlobal false (some owner) none 4096 (.decl owner [])
+
+public def extractHalving (env : Environment) (onceSymbols globalSymbols : List String)
+    (owner : Name) : Except String WordTree :=
+  extractHalvingWith env onceSymbols.contains globalSymbols.contains owner
 
 public def onceNames : WordTree → List String
   | .done => []
@@ -250,21 +282,30 @@ public def onceNames : WordTree → List String
   | .step _ next => onceNames next
   | .seq first next | .branch first next => onceNames first ++ onceNames next
 
-public def initializerClosure (env : Environment) (onceSymbols globalSymbols : List String) : Nat → List (String × List String) → List InitCell →
+private def initializerClosureWith (env : Environment) (isOnce isGlobal : String → Bool) :
+    Nat → List (String × List String) → Std.HashSet String → List InitCell →
     Except String (List InitCell)
-  | 0, _, _ => .error "initializer closure depth exceeded"
-  | fuel + 1, pending, admitted => do
+  | 0, _, _, _ => .error "initializer closure depth exceeded"
+  | fuel + 1, pending, admittedNames, admitted => do
     match pending with
     | [] => return admitted
     | (name, ancestors) :: rest =>
       if ancestors.contains name then throw s!"cyclic initializer: {name}"
-      if admitted.any (fun cell => cell.name == name) then
-        initializerClosure env onceSymbols globalSymbols fuel rest admitted
+      if admittedNames.contains name then
+        initializerClosureWith env isOnce isGlobal fuel rest admittedNames admitted
       else
-        let tree ← extract env onceSymbols globalSymbols true none none 4096 (.decl name.toName [])
-        initializerClosure env onceSymbols globalSymbols fuel
+        let tree ← extractWith env isOnce isGlobal true none none 4096 (.decl name.toName [])
+        initializerClosureWith env isOnce isGlobal fuel
           ((onceNames tree).map (fun child => (child, name :: ancestors)) ++ rest)
+          (admittedNames.insert name)
           (⟨name, tree⟩ :: admitted)
+
+public def initializerClosure (env : Environment) (onceSymbols globalSymbols : List String)
+    (fuel : Nat) (pending : List (String × List String)) (admitted : List InitCell) :
+    Except String (List InitCell) :=
+  let admittedNames := admitted.foldl (fun acc cell => acc.insert cell.name) {}
+  initializerClosureWith env onceSymbols.contains globalSymbols.contains
+    fuel pending admittedNames admitted
 
 public def registeredShards : Array Name := #[
   `AcornTools.Native.Resources.AcornCore,
@@ -314,168 +355,15 @@ private def readVerifiedC (irCPaths : NameMap System.FilePath) (owner : Name) : 
     throw (IO.userError s!"native resource: non-regular C artifact for {owner}: {path}")
   IO.FS.readFile path
 
-private def primitiveSet : Std.HashSet Name :=
-  #[`UInt64.land, `UInt64.lor, `UInt64.xor, `UInt64.add, `UInt64.sub,
-    `UInt64.div, `UInt64.mod, `UInt64.log2, `UInt32.toUInt64,
-    `UInt32.xor, `UInt32.land, `UInt32.shiftRight, `Float32.ofBits, `Float32.toFloat,
-    `UInt64.neg, `UInt64.toFloat, `Float.toBits, `Float.ofBits, `Float.add, `Float.sub,
-    `Float.mul, `Float.div, `Float.toFloat32, `Float32.toBits, `Float32.add, `Float32.sub,
-    `Float32.mul, `Float32.div, `UInt64.toFloat32, `UInt32.shiftLeft, `UInt32.lor, `UInt32.sub,
-    `UInt32.add, `UInt32.mod, `UInt64.mul, `UInt32.decEq, `UInt32.decLt, `UInt32.decLe,
-    `UInt64.shiftLeft, `UInt64.shiftRight, `UInt64.decLt, `UInt64.decLe,
-    `UInt64.decEq, `UInt64.toUInt32, `Int32.neg, `Int64.toInt, `Int64.ofInt, `UInt32.toNat,
-    `Int64.neg, `Int32.sub, `Int32.toInt64].foldl (fun acc n => acc.insert n) {}
-
-private def extractFast (env : Environment) (onceSet globalSet : Std.HashSet String)
-    (startup : Bool) (cutTail : Option Name) (power : Option WordTree) :
-    Nat → Request → Except String WordTree
-  | 0, _ => .error "resource extraction depth exceeded"
-  | fuel + 1, request => do
-    match request with
-    | .decl name calls =>
-      if calls.contains name then throw s!"recursive resource path: {name}"
-      let some declaration := Lean.IR.findEnvDecl env name
-        | throw s!"missing compiler IR: {name}"
-      unless admittedSignature declaration || (startup && declaration.params.isEmpty &&
-          (declaration.resultType == .object || declaration.resultType == .tobject)) do
-        throw s!"non-word signature: {name}"
-      if name == `Acorn.Portable.powLoopWord then
-        if let some body := power then return body.repeatBody 33
-      match declaration with
-      | .extern .. =>
-        unless primitiveSet.contains name do throw s!"unadmitted native primitive: {name}"
-        return .step (.primitive name.toString) .done
-      | .fdecl _ _ _ body _ =>
-        extractFast env onceSet globalSet startup cutTail power fuel
-          (.body name body (name :: calls) [] [])
-    | .body owner body calls joins jumps =>
-      let next (b : FnBody) :=
-        extractFast env onceSet globalSet startup cutTail power fuel
-          (.body owner b calls joins jumps)
-      match body with
-      | .vdecl _ ty expression rest =>
-        let egress := match expression with
-          | .fap name _ => integerEgress owner && integerEgress name && ty == .tobject
-          | _ => false
-        unless wordType ty || egress ||
-            (startup && (ty == .object || ty == .tobject || ty == .tagged)) do
-          throw s!"non-word local in {owner}"
-        let instruction ← match expression with
-          | .lit (.num _) => pure (.step .literal .done)
-          | .ctor info args => do
-            unless startup &&
-                #[`List.cons, `List.nil, `Option.some, `Option.none].contains info.name &&
-                args.size == info.size && info.usize == 0 && info.ssize == 0 do
-              throw "unadmitted startup constructor"
-            pure (.step (.allocate info.size info.ssize) .done)
-          | .box scalar _ => do
-            unless startup && wordType scalar do throw "unadmitted scalar boxing"
-            pure (.step (.box (toString (repr scalar))) .done)
-          | .sproj 0 offset record => do
-            let some declaration := Lean.IR.findEnvDecl env owner
-              | throw "missing interval reader"
-            unless intervalReader owner && admittedSignature declaration &&
-                declaration.params[0]!.x == record && ty == .uint32 &&
-                (offset == 0 || offset == 4) do throw "unadmitted record projection"
-            pure (.step .scalarRead .done)
-          | .fap name arguments => do
-            let stem := Lean.getSymbolStem env name
-            let inOnce := onceSet.contains stem
-            if inOnce || globalSet.contains stem then
-              unless arguments.isEmpty do throw s!"once-cell arguments: {name}"
-              let some declaration := Lean.IR.findEnvDecl env name
-                | throw s!"missing once-cell IR: {name}"
-              unless declaration.params.isEmpty &&
-                  (wordType declaration.resultType || (startup &&
-                    (declaration.resultType == .object ||
-                      declaration.resultType == .tobject))) do
-                throw s!"non-scalar once-cell: {name}"
-              pure (.step (.cacheRead name.toString inOnce) .done)
-            else
-              let called ← if cutTail == some owner && name == owner then
-                  match rest with
-                  | .ret (.var _) => pure WordTree.done
-                  | _ => throw s!"non-tail cut in {owner}"
-                else
-                  extractFast env onceSet globalSet startup cutTail power fuel (.decl name calls)
-              pure (.step (.call name.toString) called)
-          | _ => throw s!"unadmitted scalar expression in {owner}"
-        return .seq instruction (← next rest)
-      | .jdecl id parameters target rest =>
-        unless parameters.all (fun p => wordType p.ty) do
-          throw s!"non-word join in {owner}"
-        if joins.any (fun entry => entry.1 == id) then throw s!"duplicate join in {owner}"
-        extractFast env onceSet globalSet startup cutTail power fuel
-          (.body owner rest calls ((id, parameters, target) :: joins) jumps)
-      | .jmp id arguments =>
-        if jumps.contains id then throw s!"cyclic join in {owner}"
-        let some (_, parameters, target) := joins.find? (fun entry => entry.1 == id)
-          | throw s!"missing join in {owner}"
-        unless arguments.size == parameters.size do throw s!"join arity in {owner}"
-        return .step .transfer (← extractFast env onceSet globalSet startup cutTail power fuel
-          (.body owner target calls joins (id :: jumps)))
-      | .case tid _ ty alternatives =>
-        unless (tid == `Bool || tid == `UInt8) && ty == .uint8 && alternatives.size == 2 do
-          throw s!"unadmitted branch domain in {owner}: {tid}, {repr ty}, {alternatives.size}"
-        let mut branches := #[]
-        for alternative in alternatives do
-          match alternative with
-          | .ctor info b =>
-            unless (info.name == `Bool.false || info.name == `Bool.true) && !info.isRef do
-              throw s!"unadmitted branch constructor in {owner}: {repr info}"
-            branches := branches.push (← next b)
-          | .default b => branches := branches.push (← next b)
-        let some left := branches[0]? | throw s!"missing left branch in {owner}"
-        let some right := branches[1]? | throw s!"missing right branch in {owner}"
-        return .branch left right
-      | .inc _ count _ _ rest =>
-        unless startup && count == 1 do throw "unadmitted reference-count operation"
-        return .step .retain (← next rest)
-      | .ret (.var _) => return .step .transfer .done
-      | _ =>
-        throw s!"unadmitted control or heap operation in {owner}: {Lean.IR.formatFnBodyHead body}"
-
-private def extractHalvingFast (env : Environment) (onceSet globalSet : Std.HashSet String)
-    (owner : Name) : Except String WordTree := do
-  let some (.fdecl _ parameters result body _) := Lean.IR.findEnvDecl env owner
-    | throw "missing halving compiler declaration"
-  unless parameters.size == 3 && parameters[0]!.ty == .uint64 &&
-      parameters[1]!.ty == .uint64 && parameters[2]!.ty == .uint32 && result == .uint64 do
-    throw "unexpected halving signature"
-  let edges ← checkHalving owner 4096 body [(parameters[2]!.x, .counter)] [] [] none
-  unless 0 < edges do throw "halving declaration has no recurrence"
-  extractFast env onceSet globalSet false (some owner) none 4096 (.decl owner [])
-
-private def initializerClosureFast (env : Environment) (onceSet globalSet : Std.HashSet String) :
-    Nat → List (String × List String) → Std.HashSet String → List InitCell →
-    Except String (List InitCell)
-  | 0, _, _, _ => .error "initializer closure depth exceeded"
-  | fuel + 1, pending, admittedNames, admitted => do
-    match pending with
-    | [] => return admitted
-    | (name, ancestors) :: rest =>
-      if ancestors.contains name then throw s!"cyclic initializer: {name}"
-      if admittedNames.contains name then
-        initializerClosureFast env onceSet globalSet fuel rest admittedNames admitted
-      else
-        let tree ← extractFast env onceSet globalSet true none none 4096 (.decl name.toName [])
-        initializerClosureFast env onceSet globalSet fuel
-          ((onceNames tree).map (fun child => (child, name :: ancestors)) ++ rest)
-          (admittedNames.insert name)
-          (⟨name, tree⟩ :: admitted)
-
 private def eqInitBytes : ByteArray := " = _init_".toByteArray
 private def onceStartBytes : ByteArray := "static lean_once_cell_t ".toByteArray
 private def onceSuffixBytes : ByteArray := "_once = LEAN_ONCE_CELL_INITIALIZER;".toByteArray
 private def staticPrefixBytes : ByteArray := "static ".toByteArray
-private def staticTypePatterns : Array ByteArray := #[
-  "static uint8_t ".toByteArray,
-  "static uint32_t ".toByteArray,
-  "static uint64_t ".toByteArray,
-  "static float ".toByteArray,
-  "static double ".toByteArray,
-  "static lean_object* ".toByteArray
+private def staticOnceTypes : Array String := #[
+  "uint8_t", "uint32_t", "uint64_t", "float", "double", "lean_object*"
 ]
+private def staticTypePatterns : Array ByteArray :=
+  staticOnceTypes.map fun ty => s!"static {ty} ".toByteArray
 
 private def bytesMatchAt (bs pat : ByteArray) (pos : Nat) : Bool := Id.run do
   if pos + pat.size > bs.size then return false
@@ -553,8 +441,8 @@ private def scanOnceSymbolsInSource (source : String) : List String := Id.run do
     if declSet.contains symbol then
       result := symbol :: result
     else if symbol.contains ';' then
-      let types := ["uint8_t", "uint32_t", "uint64_t", "float", "double", "lean_object*"]
-      if types.any (fun ty => matchingLines.any (·.contains s!"static {ty} {symbol};")) then
+      if staticOnceTypes.any (fun ty =>
+          matchingLines.any (·.contains s!"static {ty} {symbol};")) then
         result := symbol :: result
   return result
 
@@ -692,7 +580,8 @@ public def auditLoadedWith (env : Environment) (admitted : Array Name)
     throw (IO.userError "no eager initializers discovered across admitted native modules")
   let seedDecls := #[`Acorn.Portable.powLoopWord] ++ roots.map Prod.fst
   let rootModules ← deriveRootModules env admitted seedDecls
-  let loop ← match extractHalvingFast env onceSet globalSet `Acorn.Portable.powLoopWord with
+  let loop ← match extractHalvingWith env onceSet.contains globalSet.contains
+      `Acorn.Portable.powLoopWord with
     | .ok tree => pure tree
     | .error reason => throw (IO.userError s!"native resource: {reason}")
   let mut lines : Array String := #[
@@ -708,7 +597,8 @@ public def auditLoadedWith (env : Environment) (admitted : Array Name)
       while i < roots.size do
         if h : i < roots.size then
           let (root, limit) := roots[i]
-          match extractFast env onceSet globalSet false none (some loop) 4096 (.decl root []) with
+          match extractWith env onceSet.contains globalSet.contains false none (some loop)
+              4096 (.decl root []) with
           | .error reason => return .error (i, reason)
           | .ok tree =>
             match tree.admit limit with
@@ -752,7 +642,7 @@ public def auditLoadedWith (env : Environment) (admitted : Array Name)
       startupEager := declName.toString :: startupEager
   if startupEager.isEmpty then
     throw (IO.userError "native resource: derived empty numerical startup initializer set")
-  let cells ← match initializerClosureFast env onceSet globalSet 4096
+  let cells ← match initializerClosureWith env onceSet.contains globalSet.contains 4096
       ((startupEager ++ reachedCaches).map (·, [])) {} [] with
     | .ok cells => pure cells
     | .error reason => throw (IO.userError s!"native resource: {reason}")

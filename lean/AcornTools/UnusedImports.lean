@@ -301,25 +301,45 @@ private def FastBitset.has (s : FastBitset) (i : Nat) : Bool :=
 
 private def FastBitset.setBit (s : FastBitset) (i : Nat) : FastBitset :=
   let w := i >>> 6
+  let mask : UInt64 := (1 : UInt64) <<< (i &&& 63).toUInt64
   if h : w < s.words.size then
-    let mask : UInt64 := (1 : UInt64) <<< (i &&& 63).toUInt64
     let cur := s.words[w]
     if (cur &&& mask) != 0 then s
     else ⟨s.words.set w (cur ||| mask) h⟩
   else
-    s
+    let grown := s.words ++ Array.replicate (w + 1 - s.words.size) 0
+    ⟨grown.setIfInBounds w mask⟩
 
-private def FastBitset.unionInto (dst src : FastBitset) : FastBitset := Id.run do
-  let n := min dst.words.size src.words.size
-  let mut words := dst.words
-  for w in [:n] do
-    let sv := src.words[w]!
-    if sv != 0 then
-      let dv := words[w]!
-      let nv := dv ||| sv
-      if nv != dv then
-        words := words.set! w nv
-  return ⟨words⟩
+private def FastBitset.unionIntoLoop (src : Array UInt64) (n : Nat) :
+    Nat → Array UInt64 → Array UInt64
+  | 0, words => words
+  | rem + 1, words =>
+    let w := n - (rem + 1)
+    if hw : w < words.size then
+      if hs : w < src.size then
+        let sv := src[w]
+        if sv != 0 then
+          let dv := words[w]
+          let nv := dv ||| sv
+          if nv != dv then
+            unionIntoLoop src n rem (words.set w nv hw)
+          else
+            unionIntoLoop src n rem words
+        else
+          unionIntoLoop src n rem words
+      else
+        unionIntoLoop src n rem words
+    else
+      unionIntoLoop src n rem words
+
+private def FastBitset.unionInto (dst src : FastBitset) : FastBitset :=
+  let base :=
+    if dst.words.size < src.words.size then
+      dst.words ++ Array.replicate (src.words.size - dst.words.size) 0
+    else
+      dst.words
+  let n := src.words.size
+  ⟨unionIntoLoop src.words n n base⟩
 
 private structure FastNeeds where
   pub : FastBitset
@@ -350,17 +370,32 @@ private def FastNeeds.unionAll (a b : FastNeeds) : FastNeeds :=
   ⟨a.pub.unionInto b.pub, a.priv.unionInto b.priv,
     a.metaPub.unionInto b.metaPub, a.metaPriv.unionInto b.metaPriv⟩
 
-private def FastNeeds.coversPair (numWords : Nat) (a b req : FastNeeds) : Bool := Id.run do
-  for w in [:numWords] do
-    let aPub := a.pub.words[w]! ||| b.pub.words[w]!
-    if (req.pub.words[w]! &&& (~~~aPub)) != 0 then return false
-    let aPriv := a.priv.words[w]! ||| b.priv.words[w]! ||| aPub
-    if (req.priv.words[w]! &&& (~~~aPriv)) != 0 then return false
-    let aMetaPub := a.metaPub.words[w]! ||| b.metaPub.words[w]!
-    if (req.metaPub.words[w]! &&& (~~~aMetaPub)) != 0 then return false
-    let aMetaPriv := a.metaPriv.words[w]! ||| b.metaPriv.words[w]! ||| aMetaPub
-    if (req.metaPriv.words[w]! &&& (~~~aMetaPriv)) != 0 then return false
-  return true
+private def FastNeeds.coversPairLoop (a b req : FastNeeds) (n : Nat) : Nat → Bool
+  | 0 => true
+  | rem + 1 =>
+    let w := n - (rem + 1)
+    let aPub := a.pub.words.getD w 0 ||| b.pub.words.getD w 0
+    let rPub := req.pub.words.getD w 0
+    if (rPub &&& aPub) != rPub then false
+    else
+      let aPriv := a.priv.words.getD w 0 ||| b.priv.words.getD w 0 ||| aPub
+      let rPriv := req.priv.words.getD w 0
+      if (rPriv &&& aPriv) != rPriv then false
+      else
+        let aMetaPub := a.metaPub.words.getD w 0 ||| b.metaPub.words.getD w 0
+        let rMetaPub := req.metaPub.words.getD w 0
+        if (rMetaPub &&& aMetaPub) != rMetaPub then false
+        else
+          let aMetaPriv := a.metaPriv.words.getD w 0 ||| b.metaPriv.words.getD w 0 ||| aMetaPub
+          let rMetaPriv := req.metaPriv.words.getD w 0
+          if (rMetaPriv &&& aMetaPriv) != rMetaPriv then false
+          else
+            coversPairLoop a b req n rem
+
+private def FastNeeds.coversPair (a b req : FastNeeds) : Bool :=
+  let n := max (max req.pub.words.size req.priv.words.size)
+    (max req.metaPub.words.size req.metaPriv.words.size)
+  coversPairLoop a b req n n
 
 private def addTransitiveImpsFast (transImps : FastNeeds) (imp : Import) (j : Nat)
     (impTransImps : FastNeeds) : FastNeeds :=
@@ -386,26 +421,39 @@ private def addTransitiveImpsFast (transImps : FastNeeds) (imp : Import) (j : Na
     else transImps.metaPriv
   ⟨pub, priv, metaPub, metaPriv⟩
 
-private def greedyRedundantFast (numWords : Nat) (base needs : FastNeeds)
-    (cands : Array (Import × FastNeeds)) : Option (List Import) := Id.run do
-  let k := cands.size
-  let mut suffix : Array FastNeeds := Array.replicate (k + 1) (FastNeeds.empty numWords)
-  let mut idx := k
-  while idx > 0 do
-    idx := idx - 1
-    let (_, c) := cands[idx]!
-    suffix := suffix.set! idx (suffix[idx + 1]!.unionAll c)
-  unless FastNeeds.coversPair numWords base suffix[0]! needs do
-    return none
-  let mut baseKept := base
-  let mut dropped : Array Import := #[]
-  for i in [:k] do
-    let (imp, c) := cands[i]!
-    if FastNeeds.coversPair numWords baseKept suffix[i + 1]! needs then
-      dropped := dropped.push imp
+private def buildSuffixLoop (cands : Array (Import × FastNeeds)) :
+    Nat → Array FastNeeds → Array FastNeeds
+  | 0, suffix => suffix
+  | idx + 1, suffix =>
+    let c := (cands.getD idx (default, FastNeeds.empty 0)).2
+    let next := suffix.getD (idx + 1) (FastNeeds.empty 0)
+    buildSuffixLoop cands idx (suffix.setIfInBounds idx (next.unionAll c))
+
+private def buildSuffix (numWords : Nat) (cands : Array (Import × FastNeeds)) : Array FastNeeds :=
+  buildSuffixLoop cands cands.size (Array.replicate (cands.size + 1) (FastNeeds.empty numWords))
+
+private def greedyPassLoop (needs : FastNeeds) (cands : Array (Import × FastNeeds))
+    (suffix : Array FastNeeds) : Nat → Nat → FastNeeds → Array Import → List Import
+  | 0, _, _, dropped => dropped.toList
+  | rem + 1, i, baseKept, dropped =>
+    if hi : i < cands.size then
+      let (imp, c) := cands[i]
+      let suf := suffix.getD (i + 1) (FastNeeds.empty 0)
+      if FastNeeds.coversPair baseKept suf needs then
+        greedyPassLoop needs cands suffix rem (i + 1) baseKept (dropped.push imp)
+      else
+        greedyPassLoop needs cands suffix rem (i + 1) (baseKept.unionAll c) dropped
     else
-      baseKept := baseKept.unionAll c
-  return some dropped.toList
+      dropped.toList
+
+private def greedyRedundantFast (numWords : Nat) (base needs : FastNeeds)
+    (cands : Array (Import × FastNeeds)) : Option (List Import) :=
+  let suffix := buildSuffix numWords cands
+  let totalSuf := suffix.getD 0 (FastNeeds.empty numWords)
+  if FastNeeds.coversPair base totalSuf needs then
+    some (greedyPassLoop needs cands suffix cands.size 0 base #[])
+  else
+    none
 
 private def isDeclMeta' (env : Environment) (declName : Name) : Bool :=
   let inferFor :=
@@ -853,6 +901,7 @@ private def analyzeEntryStatesParallel (common : Environment) (numWords baseLen 
           (leakEnv := false) (loadExts := false)
         let prefixOk := baseLen ≤ env.header.modules.size &&
           env.header.modules.size ≤ numWords * 64 &&
+          env.header.moduleData.size ≤ numWords * 64 &&
           (Id.run do
             for k in [:baseLen] do
               if env.header.modules[k]!.module != common.header.modules[k]!.module then
@@ -1547,5 +1596,827 @@ theorem isAllowlistedObserved_iff (barrels reflectionPins : List Name)
       (∃ p ∈ reflectionPins, matchesReflectionPinModule p obs = true) ∨
       (∃ a ∈ allowlist, a.matchesImport obs.module obs.imp = true) := by
   simp [isAllowlistedObserved, or_assoc]
+
+private theorem numWords_bit_in_range (n j : Nat) (h : j < n) :
+    j >>> 6 < (n + 63) / 64 := by
+  rw [Nat.shiftRight_eq_div_pow]
+  omega
+
+private theorem numWords_audit_bit_in_range (n j : Nat) (h : j < n) :
+    j >>> 6 < (n + 64) / 64 + 1 := by
+  rw [Nat.shiftRight_eq_div_pow]
+  omega
+
+private def wordsToNatAux (words : Array UInt64) : Nat → Nat
+  | 0 => 0
+  | n + 1 => wordsToNatAux words n ||| ((words.getD n 0).toNat <<< (64 * n))
+
+private def FastBitset.toBitset (s : FastBitset) : Bitset :=
+  ⟨wordsToNatAux s.words s.words.size⟩
+
+private def FastNeeds.toNeeds (n : FastNeeds) : Needs :=
+  ⟨n.pub.toBitset, n.priv.toBitset, n.metaPub.toBitset, n.metaPriv.toBitset⟩
+
+private theorem array_getD_eq_getElem? {α : Type} (xs : Array α) (i : Nat) (d : α) :
+    xs.getD i d = (xs[i]?).getD d := by
+  by_cases h : i < xs.size
+  · rw [Array.getElem?_eq_getElem h]
+    unfold Array.getD
+    simp only [h, ↓reduceDIte, Option.getD_some]
+    rfl
+  · rw [Array.getElem?_eq_none (by omega)]
+    unfold Array.getD
+    simp only [h, ↓reduceDIte, Option.getD_none]
+
+private theorem array_getD_append_zero (xs : Array UInt64) (m k : Nat) :
+    (xs ++ Array.replicate m 0).getD k 0 = xs.getD k 0 := by
+  rw [array_getD_eq_getElem? (xs ++ Array.replicate m 0), array_getD_eq_getElem? xs]
+  by_cases hk : k < xs.size
+  · rw [Array.getElem?_append_left hk]
+  · have hNone : xs[k]? = none := Array.getElem?_eq_none (by omega)
+    rw [Array.getElem?_append_right (by omega), Array.getElem?_replicate, hNone]
+    split <;> rfl
+
+private theorem uint64_toNat_lt_two_pow (x : UInt64) (k : Nat) (hk : 64 ≤ k) :
+    x.toNat < 2 ^ k := by
+  have h1 : x.toNat < 2 ^ 64 := UInt64.toNat_lt_size x
+  exact Nat.lt_of_lt_of_le h1 (Nat.pow_le_pow_right (by omega) hk)
+
+private theorem wordsToNatAux_testBit (words : Array UInt64) (n i : Nat) :
+    (wordsToNatAux words n).testBit i =
+      (decide (i / 64 < n) && (words.getD (i / 64) 0).toNat.testBit (i % 64)) := by
+  induction n with
+  | zero =>
+    simp [wordsToNatAux]
+  | succ n ih =>
+    simp only [wordsToNatAux, Nat.testBit_or, ih, Nat.testBit_shiftLeft]
+    by_cases hLt : i / 64 < n
+    · have hLt1 : i / 64 < n + 1 := by omega
+      have hNotGe : ¬ (64 * n ≤ i) := by omega
+      simp only [hLt, hLt1, hNotGe, decide_true, decide_false, Bool.true_and, Bool.false_and,
+        Bool.or_false]
+    · by_cases hEq : i / 64 = n
+      · have hLt1 : i / 64 < n + 1 := by omega
+        have hGe : 64 * n ≤ i := by omega
+        have hSub : i - 64 * n = i % 64 := by omega
+        rw [decide_eq_false hLt, decide_eq_true hLt1, decide_eq_true hGe, hEq, hSub]
+        simp only [Bool.false_and, Bool.true_and, Bool.false_or]
+      · have hNotLt1 : ¬ (i / 64 < n + 1) := by omega
+        have hZero : (words.getD n 0).toNat.testBit (i - 64 * n) = false :=
+          Nat.testBit_lt_two_pow (uint64_toNat_lt_two_pow _ _ (by omega))
+        rw [decide_eq_false hLt, decide_eq_false hNotLt1, hZero]
+        simp only [Bool.false_and, Bool.and_false, Bool.or_false]
+
+private theorem FastBitset.toBitset_testBit (s : FastBitset) (i : Nat) :
+    s.toBitset.toNat.testBit i = (s.words.getD (i / 64) 0).toNat.testBit (i % 64) := by
+  unfold FastBitset.toBitset
+  rw [wordsToNatAux_testBit]
+  by_cases h : i / 64 < s.words.size
+  · simp [h]
+  · simp only [h, decide_false, Bool.false_and]
+    rw [array_getD_eq_getElem?, Array.getElem?_eq_none (by omega)]
+    simp
+
+private theorem uint64_bit_eq (x : UInt64) (k : Nat) (hk : k < 64) :
+    (((x >>> k.toUInt64) &&& 1) != 0) = x.toNat.testBit k := by
+  have hkMod : k.toUInt64.toNat % 64 = k := by
+    change (k % 2 ^ 64) % 64 = k
+    omega
+  have hVal : ((x >>> k.toUInt64) &&& 1).toNat = (x.toNat >>> k) &&& 1 := by
+    rw [UInt64.toNat_and, UInt64.toNat_shiftRight, hkMod]
+    rfl
+  have hLt2 : (x.toNat >>> k) &&& 1 < 2 := by
+    rw [Nat.and_one_is_mod]
+    omega
+  rw [Bool.eq_iff_iff]
+  simp only [bne_iff_ne, ne_eq]
+  constructor
+  · intro hNe
+    have hNatNe : ((x >>> k.toUInt64) &&& 1).toNat ≠ 0 := by
+      intro h0
+      exact hNe (UInt64.toNat_inj.mp h0)
+    rw [hVal] at hNatNe
+    have hEq1 : (x.toNat >>> k) &&& 1 = 1 := by omega
+    have hBit : ((x.toNat >>> k) &&& 1).testBit 0 = true := by
+      rw [hEq1]; exact Nat.testBit_one_zero
+    rw [Nat.testBit_and, Nat.testBit_one_zero, Bool.and_true, Nat.testBit_shiftRight,
+      Nat.add_zero] at hBit
+    exact hBit
+  · intro hBit hZero
+    have hNat0 : ((x >>> k.toUInt64) &&& 1).toNat = 0 := by rw [hZero]; rfl
+    rw [hVal] at hNat0
+    have hB0 : ((x.toNat >>> k) &&& 1).testBit 0 = false := by rw [hNat0]; simp
+    rw [Nat.testBit_and, Nat.testBit_one_zero, Bool.and_true, Nat.testBit_shiftRight,
+      Nat.add_zero] at hB0
+    exact Bool.false_ne_true (hB0.symm.trans hBit)
+
+private theorem uint64_mask_testBit (k j : Nat) (hk : k < 64) (hj : j < 64) :
+    (((1 : UInt64) <<< k.toUInt64).toNat).testBit j = decide (j = k) := by
+  have hkMod : k.toUInt64.toNat % 64 = k := by
+    change (k % 2 ^ 64) % 64 = k
+    omega
+  rw [UInt64.toNat_shiftLeft, hkMod]
+  change ((1 <<< k) % 2 ^ 64).testBit j = decide (j = k)
+  rw [Nat.testBit_mod_two_pow, decide_eq_true hj, Bool.true_and, Nat.testBit_shiftLeft]
+  by_cases hEq : j = k
+  · subst hEq; simp
+  · by_cases hGe : k ≤ j
+    · have hLt : 1 < 2 ^ (j - k) := by
+        have h2 : 2 ^ 1 ≤ 2 ^ (j - k) := Nat.pow_le_pow_right (by omega) (by omega)
+        omega
+      rw [decide_eq_false hEq, decide_eq_true hGe, Nat.testBit_lt_two_pow hLt]
+      rfl
+    · rw [decide_eq_false hEq, decide_eq_false hGe]
+      rfl
+
+private theorem FastBitset.toBitset_empty (numWords : Nat) :
+    (FastBitset.empty numWords).toBitset = Bitset.empty := by
+  cases hB : (FastBitset.empty numWords).toBitset with
+  | mk x =>
+    simp only [Bitset.empty, Bitset.mk.injEq]
+    apply Nat.eq_of_testBit_eq
+    intro i
+    have hT := FastBitset.toBitset_testBit (FastBitset.empty numWords) i
+    rw [hB] at hT
+    rw [hT, array_getD_eq_getElem?]
+    unfold FastBitset.empty
+    rw [Array.getElem?_replicate]
+    split <;> simp
+
+private theorem FastBitset.has_eq (s : FastBitset) (i : Nat) :
+    s.has i = s.toBitset.has i := by
+  unfold FastBitset.has Bitset.has
+  rw [FastBitset.toBitset_testBit]
+  have hDiv : i >>> 6 = i / 64 := Nat.shiftRight_eq_div_pow i 6
+  have hMod : i &&& 63 = i % 64 := Nat.and_two_pow_sub_one_eq_mod i 6
+  rw [hDiv, hMod, array_getD_eq_getElem?]
+  by_cases hw : i / 64 < s.words.size
+  · simp only [hw, ↓reduceDIte, Array.getElem?_eq_getElem hw, Option.getD_some]
+    exact uint64_bit_eq s.words[i / 64] (i % 64) (Nat.mod_lt i (by omega))
+  · have hNone : s.words[i / 64]? = none := Array.getElem?_eq_none (by omega)
+    simp only [hw, ↓reduceDIte, hNone, Option.getD_none]
+    simp
+
+private theorem FastBitset.toBitset_setBit (s : FastBitset) (i : Nat) :
+    (s.setBit i).toBitset = s.toBitset.union (Bitset.singleton i) := by
+  cases hL : (s.setBit i).toBitset with
+  | mk lx =>
+    cases hR : s.toBitset with
+    | mk rx =>
+      simp only [Bitset.union, Bitset.singleton, Bitset.mk.injEq]
+      apply Nat.eq_of_testBit_eq
+      intro b
+      have hLt := FastBitset.toBitset_testBit (s.setBit i) b
+      rw [hL] at hLt
+      have hRt := FastBitset.toBitset_testBit s b
+      rw [hR] at hRt
+      rw [hLt, Nat.testBit_or, hRt]
+      have hSing : (1 <<< i).testBit b = decide (b = i) := by
+        rw [Nat.testBit_shiftLeft]
+        by_cases hbi : b = i
+        · subst hbi; simp
+        · by_cases hGe : i ≤ b
+          · have hLt1 : 1 < 2 ^ (b - i) := by
+              have h2 : 2 ^ 1 ≤ 2 ^ (b - i) := Nat.pow_le_pow_right (by omega) (by omega)
+              omega
+            rw [decide_eq_false hbi, decide_eq_true hGe, Nat.testBit_lt_two_pow hLt1]
+            rfl
+          · rw [decide_eq_false hbi, decide_eq_false hGe]
+            rfl
+      rw [hSing]
+      have hDiv : i >>> 6 = i / 64 := Nat.shiftRight_eq_div_pow i 6
+      have hMod : i &&& 63 = i % 64 := Nat.and_two_pow_sub_one_eq_mod i 6
+      unfold FastBitset.setBit
+      dsimp only
+      rw [hDiv, hMod]
+      let mask : UInt64 := (1 : UInt64) <<< (i % 64).toUInt64
+      have hMaskBit : ∀ j, j < 64 → mask.toNat.testBit j = decide (j = i % 64) :=
+        fun j hj => uint64_mask_testBit (i % 64) j (Nat.mod_lt i (by omega)) hj
+      by_cases hw : i / 64 < s.words.size
+      · simp only [hw, ↓reduceDIte]
+        by_cases hSet : ((s.words[i / 64] &&& ((1 : UInt64) <<< (i % 64).toUInt64)) != 0) = true
+        · simp only [hSet, ↓reduceIte]
+          by_cases hbi : b = i
+          · subst hbi
+            simp only [decide_true, Bool.or_true]
+            have hNZ : (s.words[b / 64] &&& mask).toNat ≠ 0 := by
+              intro h0
+              have hEq0 : s.words[b / 64] &&& mask = 0 := UInt64.toNat_inj.mp h0
+              change ((s.words[b / 64] &&& mask) != 0) = true at hSet
+              rw [hEq0] at hSet
+              cases hSet
+            have hT : (s.words[b / 64]).toNat.testBit (b % 64) = true := by
+              cases hF : (s.words[b / 64]).toNat.testBit (b % 64) with
+              | true => rfl
+              | false =>
+                exfalso
+                apply hNZ
+                apply Nat.eq_of_testBit_eq
+                intro j
+                rw [UInt64.toNat_and, Nat.testBit_and, Nat.zero_testBit]
+                by_cases hj : j < 64
+                · rw [hMaskBit j hj]
+                  by_cases hjm : j = b % 64
+                  · subst hjm; simp [hF]
+                  · simp [hjm]
+                · rw [Nat.testBit_lt_two_pow (uint64_toNat_lt_two_pow mask j (by omega)),
+                    Bool.and_false]
+            rw [array_getD_eq_getElem?, Array.getElem?_eq_getElem hw, Option.getD_some, hT]
+          · simp [hbi]
+        · simp only [hSet, Bool.false_eq_true, ↓reduceIte]
+          by_cases hSameW : b / 64 = i / 64
+          · have hGet : (s.words.set (i / 64) (s.words[i / 64] ||| mask) hw).getD (b / 64) 0 =
+                s.words[i / 64] ||| mask := by
+              rw [array_getD_eq_getElem?, Array.getElem?_set]
+              simp [hSameW.symm]
+            have hOld : s.words.getD (b / 64) 0 = s.words[i / 64] := by
+              rw [array_getD_eq_getElem?, hSameW, Array.getElem?_eq_getElem hw, Option.getD_some]
+            rw [hGet, hOld, UInt64.toNat_or, Nat.testBit_or,
+              hMaskBit (b % 64) (Nat.mod_lt b (by omega))]
+            have hEqIff : (b % 64 = i % 64) ↔ b = i := by omega
+            simp [hEqIff]
+          · have hGet : (s.words.set (i / 64) (s.words[i / 64] ||| mask) hw).getD (b / 64) 0 =
+                s.words.getD (b / 64) 0 := by
+              have hNe : i / 64 ≠ b / 64 := Ne.symm hSameW
+              rw [array_getD_eq_getElem?, array_getD_eq_getElem?, Array.getElem?_set]
+              simp [hNe]
+            have hbi : b ≠ i := by omega
+            change ((s.words.set (i / 64) (s.words[i / 64] ||| mask) hw).getD
+                (b / 64) 0).toNat.testBit (b % 64) = _
+            rw [hGet, decide_eq_false hbi, Bool.or_false]
+      · simp only [hw, ↓reduceDIte]
+        let grown := s.words ++ Array.replicate (i / 64 + 1 - s.words.size) 0
+        have hGrownSz : grown.size = i / 64 + 1 := by
+          simp [grown, Array.size_append, Array.size_replicate]; omega
+        by_cases hSameW : b / 64 = i / 64
+        · have hGet : (grown.setIfInBounds (i / 64) mask).getD (b / 64) 0 = mask := by
+            have hLt : b / 64 < grown.size := by omega
+            rw [array_getD_eq_getElem?, Array.getElem?_setIfInBounds]
+            simp only [hSameW.symm, ↓reduceIte, hLt, Option.getD_some]
+          have hOld : s.words.getD (b / 64) 0 = 0 := by
+            rw [array_getD_eq_getElem?, Array.getElem?_eq_none (by omega), Option.getD_none]
+          rw [hGet, hOld, hMaskBit (b % 64) (Nat.mod_lt b (by omega))]
+          have hEqIff : (b % 64 = i % 64) ↔ b = i := by omega
+          simp [hEqIff]
+        · have hbi : b ≠ i := by omega
+          have hGet : (grown.setIfInBounds (i / 64) mask).getD (b / 64) 0 =
+              s.words.getD (b / 64) 0 := by
+            have hNe : i / 64 ≠ b / 64 := Ne.symm hSameW
+            rw [array_getD_eq_getElem?, Array.getElem?_setIfInBounds]
+            simp only [hNe, ↓reduceIte]
+            rw [← array_getD_eq_getElem?]
+            exact array_getD_append_zero s.words _ _
+          rw [hGet, decide_eq_false hbi, Bool.or_false]
+
+private theorem FastBitset.unionIntoLoop_getD (src : Array UInt64) (n : Nat)
+    (hn : n ≤ src.size) :
+    ∀ rem words, rem ≤ n → n ≤ words.size →
+      ∀ k, (FastBitset.unionIntoLoop src n rem words).getD k 0 =
+        if n - rem ≤ k ∧ k < n then words.getD k 0 ||| src.getD k 0 else words.getD k 0
+  | 0, words, _, _, k => by
+    have hF : ¬ (n - 0 ≤ k ∧ k < n) := by omega
+    simp only [FastBitset.unionIntoLoop, hF, ↓reduceIte]
+  | rem + 1, words, hRem, hwSz, k => by
+    unfold FastBitset.unionIntoLoop
+    dsimp only
+    generalize hwDef : n - (rem + 1) = w
+    have hw : w < words.size := by omega
+    have hs : w < src.size := by omega
+    simp only [hw, hs, ↓reduceDIte]
+    have hStep (words' : Array UInt64) (hSz' : words'.size = words.size)
+        (hGet' : ∀ j, words'.getD j 0 =
+          if j = w then words.getD w 0 ||| src.getD w 0 else words.getD j 0) :
+        (FastBitset.unionIntoLoop src n rem words').getD k 0 =
+          if w ≤ k ∧ k < n then words.getD k 0 ||| src.getD k 0
+          else words.getD k 0 := by
+      rw [FastBitset.unionIntoLoop_getD src n hn rem words' (by omega) (by omega) k]
+      by_cases hkw : k = w
+      · subst hkw
+        have hNotRest : ¬ (n - rem ≤ k) := by omega
+        have hKlt : k < n := by omega
+        rw [hGet' k]
+        simp only [hNotRest, hKlt, Nat.le_refl, false_and, true_and, ↓reduceIte]
+      · have hIff : (n - rem ≤ k ∧ k < n) ↔ (w ≤ k ∧ k < n) := by omega
+        rw [hGet' k]
+        simp only [hkw, ↓reduceIte, hIff]
+    by_cases hSv : (src[w] != 0) = true
+    · simp only [hSv, ↓reduceIte]
+      by_cases hNv : ((words[w] ||| src[w]) != words[w]) = true
+      · simp only [hNv, ↓reduceIte]
+        apply hStep _ (Array.size_set hw)
+        intro j
+        rw [array_getD_eq_getElem?, Array.getElem?_set]
+        by_cases hj : j = w
+        · subst hj
+          simp only [↓reduceIte, Option.getD_some]
+          rw [array_getD_eq_getElem?, array_getD_eq_getElem?,
+            Array.getElem?_eq_getElem hw, Array.getElem?_eq_getElem hs]
+          rfl
+        · have hNe : w ≠ j := Ne.symm hj
+          simp only [hNe, hj, ↓reduceIte]
+          rw [← array_getD_eq_getElem?]
+      · simp only [hNv, Bool.false_eq_true, ↓reduceIte]
+        have hEqOr : words[w] ||| src[w] = words[w] := by
+          cases hE : ((words[w] ||| src[w]) == words[w]) with
+          | true => exact beq_iff_eq.mp hE
+          | false =>
+            have hT : ((words[w] ||| src[w]) != words[w]) = true := by simp [bne, hE]
+            exact False.elim (hNv hT)
+        apply hStep words rfl
+        intro j
+        by_cases hj : j = w
+        · subst hj
+          simp only [↓reduceIte]
+          rw [array_getD_eq_getElem?, array_getD_eq_getElem?,
+            Array.getElem?_eq_getElem hw, Array.getElem?_eq_getElem hs]
+          exact hEqOr.symm
+        · simp [hj]
+    · simp only [hSv, Bool.false_eq_true, ↓reduceIte]
+      have hSrc0 : src[w] = 0 := by
+        cases hE : (src[w] == 0) with
+        | true => exact beq_iff_eq.mp hE
+        | false =>
+          have hT : (src[w] != 0) = true := by simp [bne, hE]
+          exact False.elim (hSv hT)
+      apply hStep words rfl
+      intro j
+      by_cases hj : j = w
+      · subst hj
+        simp only [↓reduceIte]
+        rw [array_getD_eq_getElem?, array_getD_eq_getElem?,
+          Array.getElem?_eq_getElem hw, Array.getElem?_eq_getElem hs, hSrc0]
+        simp
+      · simp [hj]
+
+private theorem FastBitset.toBitset_unionInto (dst src : FastBitset) :
+    (dst.unionInto src).toBitset = dst.toBitset.union src.toBitset := by
+  cases hL : (dst.unionInto src).toBitset with
+  | mk lx =>
+    cases hD : dst.toBitset with
+    | mk dx =>
+      cases hS : src.toBitset with
+      | mk sx =>
+        simp only [Bitset.union, Bitset.mk.injEq]
+        apply Nat.eq_of_testBit_eq
+        intro i
+        have hLt := FastBitset.toBitset_testBit (dst.unionInto src) i
+        rw [hL] at hLt
+        have hDt := FastBitset.toBitset_testBit dst i
+        rw [hD] at hDt
+        have hSt := FastBitset.toBitset_testBit src i
+        rw [hS] at hSt
+        rw [hLt, Nat.testBit_or, hDt, hSt]
+        unfold FastBitset.unionInto
+        let base :=
+          if dst.words.size < src.words.size then
+            dst.words ++ Array.replicate (src.words.size - dst.words.size) 0
+          else
+            dst.words
+        have hBaseSz : src.words.size ≤ base.size := by
+          dsimp [base]
+          split
+          · simp [Array.size_append, Array.size_replicate]; omega
+          · omega
+        have hBaseGet : ∀ k, base.getD k 0 = dst.words.getD k 0 := by
+          intro k
+          dsimp [base]
+          split
+          · exact array_getD_append_zero dst.words _ k
+          · rfl
+        have hGet := FastBitset.unionIntoLoop_getD src.words src.words.size (Nat.le_refl _)
+          src.words.size base (Nat.le_refl _) hBaseSz (i / 64)
+        simp only [Nat.sub_self, Nat.zero_le, true_and] at hGet
+        change ((FastBitset.unionIntoLoop src.words src.words.size src.words.size base).getD
+            (i / 64) 0).toNat.testBit (i % 64) = _
+        rw [hGet, hBaseGet]
+        by_cases hk : i / 64 < src.words.size
+        · simp [hk, UInt64.toNat_or, Nat.testBit_or]
+        · have hS0 : src.words.getD (i / 64) 0 = 0 := by
+            rw [array_getD_eq_getElem?, Array.getElem?_eq_none (by omega), Option.getD_none]
+          simp [hk, hS0]
+
+private theorem FastNeeds.toNeeds_empty (numWords : Nat) :
+    (FastNeeds.empty numWords).toNeeds = {} := by
+  simp [FastNeeds.toNeeds, FastNeeds.empty, FastBitset.toBitset_empty]
+
+private theorem FastNeeds.has_eq (n : FastNeeds) (k : NeedsKind) (i : Nat) :
+    n.has k i = n.toNeeds.has k i := by
+  cases k with
+  | mk e m =>
+    cases e <;> cases m <;>
+      simp [FastNeeds.has, FastNeeds.toNeeds, Needs.has, Needs.get, FastBitset.has_eq]
+
+private theorem FastNeeds.toNeeds_setBit (n : FastNeeds) (k : NeedsKind) (i : Nat) :
+    (n.setBit k i).toNeeds = n.toNeeds.union k (Bitset.singleton i) := by
+  cases k with
+  | mk e m =>
+    cases e <;> cases m <;>
+      simp [FastNeeds.setBit, FastNeeds.toNeeds, Needs.union, Needs.set, Needs.get,
+        FastBitset.toBitset_setBit]
+
+private theorem FastNeeds.toNeeds_unionAll (a b : FastNeeds) :
+    (a.unionAll b).toNeeds = a.toNeeds.unionAll b.toNeeds := by
+  simp [FastNeeds.unionAll, FastNeeds.toNeeds, Needs.unionAll, FastBitset.toBitset_unionInto]
+
+private theorem bool_or_identities (a b c d e : Bool) :
+    ((((a || b) || c) || (c || d)) = (((a || b) || c) || d)) ∧
+    ((((a || b) || c) || (d || b)) = (((a || b) || c) || d)) ∧
+    ((((a || b) || (c || d)) || d) = (((a || d) || b) || c)) ∧
+    ((((a || b) || (c || d)) || (d || e)) = ((((a || d) || b) || c) || e)) ∧
+    ((a || (b || c)) = ((a || b) || c)) := by
+  cases a <;> cases b <;> cases c <;> cases d <;> cases e <;> decide
+
+private theorem bitset_eq_of_testBit {a b : Bitset}
+    (h : ∀ k, a.toNat.testBit k = b.toNat.testBit k) : a = b := by
+  cases a; cases b; congr 1; exact Nat.eq_of_testBit_eq h
+
+private theorem addTransitiveImpsFast_toNeeds (t : FastNeeds) (imp : Import) (j : Nat)
+    (dep : FastNeeds) :
+    (addTransitiveImpsFast t imp j dep).toNeeds =
+      addTransitiveImps t.toNeeds imp j dep.toNeeds := by
+  unfold addTransitiveImpsFast addTransitiveImps
+  cases hE : imp.isExported <;> cases hM : imp.isMeta <;> cases hA : imp.importAll <;>
+    simp only [Bool.not_true, Bool.not_false, Bool.and_true, Bool.and_false,
+      ↓reduceIte, Bool.false_eq_true, FastNeeds.toNeeds,
+      Needs.union, Needs.set, Needs.get, NeedsKind.pub, NeedsKind.priv, NeedsKind.metaPub,
+      NeedsKind.metaPriv, FastBitset.toBitset_setBit, FastBitset.toBitset_unionInto,
+      Needs.mk.injEq] <;>
+    refine ⟨?_, ?_, ?_, ?_⟩ <;>
+    first
+    | trivial
+    | rfl
+    | (apply bitset_eq_of_testBit; intro k;
+        simp only [Bitset.union, Bitset.singleton, Nat.testBit_or];
+        first
+        | exact (bool_or_identities _ _ _ _ false).1.symm
+        | exact (bool_or_identities _ _ _ _ false).2.1.symm
+        | exact (bool_or_identities _ _ _ _ false).2.2.1.symm
+        | exact (bool_or_identities _ _ _ _ _).2.2.2.1.symm
+        | exact (bool_or_identities _ _ _ false false).2.2.2.2.symm)
+
+private theorem word_covered_iff (r a : UInt64) :
+    ((r &&& a) == r) = true ↔
+      ∀ k < 64, r.toNat.testBit k = true → a.toNat.testBit k = true := by
+  rw [beq_iff_eq]
+  constructor
+  · intro hEq k _ hR
+    have hNat : (r &&& a).toNat = r.toNat := congrArg UInt64.toNat hEq
+    rw [UInt64.toNat_and] at hNat
+    have hBit : (r.toNat &&& a.toNat).testBit k = r.toNat.testBit k := by rw [hNat]
+    rw [Nat.testBit_and, hR, Bool.true_and] at hBit
+    exact hBit
+  · intro hBits
+    apply UInt64.toNat_inj.mp
+    rw [UInt64.toNat_and]
+    apply Nat.eq_of_testBit_eq
+    intro k
+    rw [Nat.testBit_and]
+    by_cases hk : k < 64
+    · cases hR : r.toNat.testBit k with
+      | false => simp
+      | true => simp [hBits k hk hR]
+    · rw [Nat.testBit_lt_two_pow (uint64_toNat_lt_two_pow r k (by omega)), Bool.false_and]
+
+private theorem bitset_covers_iff (r a : Nat) :
+    ((r ^^^ (r &&& a)) == 0) = true ↔
+      ∀ i, r.testBit i = true → a.testBit i = true := by
+  rw [beq_iff_eq]
+  constructor
+  · intro h0 i hR
+    have hBit : (r ^^^ (r &&& a)).testBit i = false := by rw [h0]; simp
+    rw [Nat.testBit_xor, Nat.testBit_and, hR, Bool.true_and] at hBit
+    cases hA : a.testBit i <;> simp [hA] at hBit ⊢
+  · intro hBits
+    apply Nat.eq_of_testBit_eq
+    intro i
+    rw [Nat.testBit_xor, Nat.testBit_and, Nat.zero_testBit]
+    cases hR : r.testBit i with
+    | false => simp
+    | true => simp [hBits i hR]
+
+private theorem FastNeeds.coversPairLoop_iff (a b req : FastNeeds) (n : Nat) :
+    ∀ rem, rem ≤ n →
+      (FastNeeds.coversPairLoop a b req n rem = true ↔
+        ∀ w, n - rem ≤ w → w < n →
+          let aPub := a.pub.words.getD w 0 ||| b.pub.words.getD w 0
+          let aPriv := a.priv.words.getD w 0 ||| b.priv.words.getD w 0 ||| aPub
+          let aMetaPub := a.metaPub.words.getD w 0 ||| b.metaPub.words.getD w 0
+          let aMetaPriv := a.metaPriv.words.getD w 0 ||| b.metaPriv.words.getD w 0 ||| aMetaPub
+          ((req.pub.words.getD w 0 &&& aPub) == req.pub.words.getD w 0) = true ∧
+          ((req.priv.words.getD w 0 &&& aPriv) == req.priv.words.getD w 0) = true ∧
+          ((req.metaPub.words.getD w 0 &&& aMetaPub) == req.metaPub.words.getD w 0) = true ∧
+          ((req.metaPriv.words.getD w 0 &&& aMetaPriv) == req.metaPriv.words.getD w 0) = true)
+  | 0, _ => by
+    simp only [FastNeeds.coversPairLoop, true_iff]
+    intro w h1 h2; omega
+  | rem + 1, hLe => by
+    unfold FastNeeds.coversPairLoop
+    dsimp only
+    generalize hwDef : n - (rem + 1) = w0
+    have hFail (hNot : ¬ (
+        ((req.pub.words.getD w0 0 &&&
+          (a.pub.words.getD w0 0 ||| b.pub.words.getD w0 0)) == req.pub.words.getD w0 0) = true ∧
+        ((req.priv.words.getD w0 0 &&&
+          (a.priv.words.getD w0 0 ||| b.priv.words.getD w0 0 |||
+            (a.pub.words.getD w0 0 ||| b.pub.words.getD w0 0))) ==
+          req.priv.words.getD w0 0) = true ∧
+        ((req.metaPub.words.getD w0 0 &&&
+          (a.metaPub.words.getD w0 0 ||| b.metaPub.words.getD w0 0)) ==
+          req.metaPub.words.getD w0 0) = true ∧
+        ((req.metaPriv.words.getD w0 0 &&&
+          (a.metaPriv.words.getD w0 0 ||| b.metaPriv.words.getD w0 0 |||
+            (a.metaPub.words.getD w0 0 ||| b.metaPub.words.getD w0 0))) ==
+          req.metaPriv.words.getD w0 0) = true)) :
+        false = true ↔ ∀ w, w0 ≤ w → w < n →
+          let ap := a.pub.words.getD w 0 ||| b.pub.words.getD w 0
+          let apr := a.priv.words.getD w 0 ||| b.priv.words.getD w 0 ||| ap
+          let amp := a.metaPub.words.getD w 0 ||| b.metaPub.words.getD w 0
+          let ampr := a.metaPriv.words.getD w 0 ||| b.metaPriv.words.getD w 0 ||| amp
+          ((req.pub.words.getD w 0 &&& ap) == req.pub.words.getD w 0) = true ∧
+          ((req.priv.words.getD w 0 &&& apr) == req.priv.words.getD w 0) = true ∧
+          ((req.metaPub.words.getD w 0 &&& amp) == req.metaPub.words.getD w 0) = true ∧
+          ((req.metaPriv.words.getD w 0 &&& ampr) == req.metaPriv.words.getD w 0) = true := by
+      simp only [Bool.false_eq_true, false_iff]
+      intro hAll
+      exact hNot (hAll w0 (Nat.le_refl w0) (by omega))
+    simp only [bne]
+    by_cases h1 : ((req.pub.words.getD w0 0 &&&
+        (a.pub.words.getD w0 0 ||| b.pub.words.getD w0 0)) == req.pub.words.getD w0 0) = true
+    · simp only [h1, Bool.not_true, Bool.false_eq_true, ↓reduceIte]
+      by_cases h2 : ((req.priv.words.getD w0 0 &&&
+          (a.priv.words.getD w0 0 ||| b.priv.words.getD w0 0 |||
+            (a.pub.words.getD w0 0 ||| b.pub.words.getD w0 0))) ==
+          req.priv.words.getD w0 0) = true
+      · simp only [h2, Bool.not_true, Bool.false_eq_true, ↓reduceIte]
+        by_cases h3 : ((req.metaPub.words.getD w0 0 &&&
+            (a.metaPub.words.getD w0 0 ||| b.metaPub.words.getD w0 0)) ==
+            req.metaPub.words.getD w0 0) = true
+        · simp only [h3, Bool.not_true, Bool.false_eq_true, ↓reduceIte]
+          by_cases h4 : ((req.metaPriv.words.getD w0 0 &&&
+              (a.metaPriv.words.getD w0 0 ||| b.metaPriv.words.getD w0 0 |||
+                (a.metaPub.words.getD w0 0 ||| b.metaPub.words.getD w0 0))) ==
+              req.metaPriv.words.getD w0 0) = true
+          · simp only [h4, Bool.not_true, Bool.false_eq_true, ↓reduceIte]
+            rw [FastNeeds.coversPairLoop_iff a b req n rem (by omega)]
+            constructor
+            · intro hRest w hLo hHi
+              by_cases hEq : w = w0
+              · subst hEq; exact ⟨h1, h2, h3, h4⟩
+              · exact hRest w (by omega) hHi
+            · intro hAll w hLo hHi
+              exact hAll w (by omega) hHi
+          · simp only [Bool.eq_false_iff.mpr h4, Bool.not_false, ↓reduceIte]
+            exact hFail (by intro h; exact h4 h.2.2.2)
+        · simp only [Bool.eq_false_iff.mpr h3, Bool.not_false, ↓reduceIte]
+          exact hFail (by intro h; exact h3 h.2.2.1)
+      · simp only [Bool.eq_false_iff.mpr h2, Bool.not_false, ↓reduceIte]
+        exact hFail (by intro h; exact h2 h.2.1)
+    · simp only [Bool.eq_false_iff.mpr h1, Bool.not_false, ↓reduceIte]
+      exact hFail (by intro h; exact h1 h.1)
+
+private theorem FastNeeds.coversPair_eq (a b req : FastNeeds) :
+    FastNeeds.coversPair a b req = (a.toNeeds.unionAll b.toNeeds).covers req.toNeeds := by
+  rw [Bool.eq_iff_iff]
+  unfold FastNeeds.coversPair Needs.covers NeedsKind.all Needs.coversKind
+  simp only [List.all_cons, List.all_nil, Bool.and_true, Bool.and_eq_true, Needs.unionAll,
+    Needs.get, NeedsKind.pub, NeedsKind.priv, NeedsKind.metaPub, NeedsKind.metaPriv,
+    FastNeeds.toNeeds, Bitset.union, Bool.not_true, Bool.not_false, ↓reduceIte, Bool.false_eq_true]
+  rw [FastNeeds.coversPairLoop_iff a b req _ _ (Nat.le_refl _),
+    bitset_covers_iff, bitset_covers_iff, bitset_covers_iff, bitset_covers_iff]
+  have hTest : ∀ (s : FastBitset) (i : Nat),
+      s.toBitset.toNat.testBit i = (s.words.getD (i / 64) 0).toNat.testBit (i % 64) :=
+    FastBitset.toBitset_testBit
+  constructor
+  · intro hW
+    have hWord (w : Nat) :
+        let aPub := a.pub.words.getD w 0 ||| b.pub.words.getD w 0
+        let aPriv := a.priv.words.getD w 0 ||| b.priv.words.getD w 0 ||| aPub
+        let aMetaPub := a.metaPub.words.getD w 0 ||| b.metaPub.words.getD w 0
+        let aMetaPriv := a.metaPriv.words.getD w 0 ||| b.metaPriv.words.getD w 0 ||| aMetaPub
+        ((req.pub.words.getD w 0 &&& aPub) == req.pub.words.getD w 0) = true ∧
+        ((req.priv.words.getD w 0 &&& aPriv) == req.priv.words.getD w 0) = true ∧
+        ((req.metaPub.words.getD w 0 &&& aMetaPub) == req.metaPub.words.getD w 0) = true ∧
+        ((req.metaPriv.words.getD w 0 &&& aMetaPriv) == req.metaPriv.words.getD w 0) = true := by
+      by_cases hLt : w < max (max req.pub.words.size req.priv.words.size)
+          (max req.metaPub.words.size req.metaPriv.words.size)
+      · exact hW w (by omega) hLt
+      · have h1 : req.pub.words.getD w 0 = 0 := by
+          rw [array_getD_eq_getElem?, Array.getElem?_eq_none (by omega)]; rfl
+        have h2 : req.priv.words.getD w 0 = 0 := by
+          rw [array_getD_eq_getElem?, Array.getElem?_eq_none (by omega)]; rfl
+        have h3 : req.metaPub.words.getD w 0 = 0 := by
+          rw [array_getD_eq_getElem?, Array.getElem?_eq_none (by omega)]; rfl
+        have h4 : req.metaPriv.words.getD w 0 = 0 := by
+          rw [array_getD_eq_getElem?, Array.getElem?_eq_none (by omega)]; rfl
+        simp [h1, h2, h3, h4]
+    refine ⟨?_, ?_, ?_, ?_⟩
+    · intro i hR
+      have h1 := (word_covered_iff _ _).mp (hWord (i / 64)).1 (i % 64) (Nat.mod_lt i (by omega))
+      rw [hTest] at hR
+      simpa [Nat.testBit_or, hTest, UInt64.toNat_or] using h1 hR
+    · intro i hR
+      have h2 := (word_covered_iff _ _).mp (hWord (i / 64)).2.1 (i % 64) (Nat.mod_lt i (by omega))
+      rw [hTest] at hR
+      simpa [Nat.testBit_or, hTest, UInt64.toNat_or, Bool.or_assoc] using h2 hR
+    · intro i hR
+      have h3 := (word_covered_iff _ _).mp (hWord (i / 64)).2.2.1 (i % 64) (Nat.mod_lt i (by omega))
+      rw [hTest] at hR
+      simpa [Nat.testBit_or, hTest, UInt64.toNat_or] using h3 hR
+    · intro i hR
+      have h4 := (word_covered_iff _ _).mp (hWord (i / 64)).2.2.2 (i % 64) (Nat.mod_lt i (by omega))
+      rw [hTest] at hR
+      simpa [Nat.testBit_or, hTest, UInt64.toNat_or, Bool.or_assoc] using h4 hR
+  · rintro ⟨hPub, hPriv, hMetaPub, hMetaPriv⟩ w _ _
+    refine ⟨(word_covered_iff _ _).mpr ?_, (word_covered_iff _ _).mpr ?_,
+      (word_covered_iff _ _).mpr ?_, (word_covered_iff _ _).mpr ?_⟩
+    · intro k hk hR
+      have hI := hPub (64 * w + k)
+      have hDiv : (64 * w + k) / 64 = w := by omega
+      have hMod : (64 * w + k) % 64 = k := by omega
+      simp only [hTest, Nat.testBit_or, hDiv, hMod] at hI
+      simpa [UInt64.toNat_or, Nat.testBit_or] using hI hR
+    · intro k hk hR
+      have hI := hPriv (64 * w + k)
+      have hDiv : (64 * w + k) / 64 = w := by omega
+      have hMod : (64 * w + k) % 64 = k := by omega
+      simp only [hTest, Nat.testBit_or, hDiv, hMod] at hI
+      simpa [UInt64.toNat_or, Nat.testBit_or, Bool.or_assoc] using hI hR
+    · intro k hk hR
+      have hI := hMetaPub (64 * w + k)
+      have hDiv : (64 * w + k) / 64 = w := by omega
+      have hMod : (64 * w + k) % 64 = k := by omega
+      simp only [hTest, Nat.testBit_or, hDiv, hMod] at hI
+      simpa [UInt64.toNat_or, Nat.testBit_or] using hI hR
+    · intro k hk hR
+      have hI := hMetaPriv (64 * w + k)
+      have hDiv : (64 * w + k) / 64 = w := by omega
+      have hMod : (64 * w + k) % 64 = k := by omega
+      simp only [hTest, Nat.testBit_or, hDiv, hMod] at hI
+      simpa [UInt64.toNat_or, Nat.testBit_or, Bool.or_assoc] using hI hR
+
+private theorem buildSuffixLoop_spec (cands : Array (Import × FastNeeds)) :
+    ∀ idx suffix, idx ≤ cands.size → suffix.size = cands.size + 1 →
+      (∀ j, idx ≤ j → j ≤ cands.size →
+        (suffix.getD j (FastNeeds.empty 0)).toNeeds =
+          unionContribs ((cands.toList.drop j).map fun p => (p.1, p.2.toNeeds))) →
+      ∀ j, j ≤ cands.size →
+        ((buildSuffixLoop cands idx suffix).getD j (FastNeeds.empty 0)).toNeeds =
+          unionContribs ((cands.toList.drop j).map fun p => (p.1, p.2.toNeeds))
+  | 0, suffix, _, _, hInv, j, hj => hInv j (Nat.zero_le j) hj
+  | idx + 1, suffix, hIdx, hSz, hInv, j, hj => by
+    unfold buildSuffixLoop
+    apply buildSuffixLoop_spec cands idx _ (by omega) (by rw [Array.size_setIfInBounds]; exact hSz)
+    · intro k hkLo hkHi
+      by_cases hEq : k = idx
+      · subst hEq
+        have hLtSuf : k < suffix.size := by omega
+        have hLtCand : k < cands.size := by omega
+        have hSet :
+            (suffix.setIfInBounds k
+              ((suffix.getD (k + 1) (FastNeeds.empty 0)).unionAll
+                (cands.getD k (default, FastNeeds.empty 0)).2)).getD k (FastNeeds.empty 0) =
+              (suffix.getD (k + 1) (FastNeeds.empty 0)).unionAll cands[k].2 := by
+          rw [array_getD_eq_getElem?, Array.getElem?_setIfInBounds]
+          simp only [↓reduceIte, hLtSuf, Option.getD_some]
+          congr 1
+          rw [array_getD_eq_getElem?, Array.getElem?_eq_getElem hLtCand, Option.getD_some]
+        rw [hSet, FastNeeds.toNeeds_unionAll, hInv (k + 1) (Nat.le_refl _) (by omega),
+          needs_unionAll_comm]
+        have hDrop : cands.toList.drop k = cands[k] :: cands.toList.drop (k + 1) := by
+          have hkList : k < cands.toList.length := by simpa using hLtCand
+          simpa using List.drop_eq_getElem_cons hkList
+        rw [hDrop, List.map_cons, unionContribs_cons]
+      · have hNe : idx ≠ k := Ne.symm hEq
+        have hKeep :
+            (suffix.setIfInBounds idx
+              ((suffix.getD (idx + 1) (FastNeeds.empty 0)).unionAll
+                (cands.getD idx (default, FastNeeds.empty 0)).2)).getD k (FastNeeds.empty 0) =
+              suffix.getD k (FastNeeds.empty 0) := by
+          rw [array_getD_eq_getElem? (suffix.setIfInBounds _ _),
+            array_getD_eq_getElem? suffix k, Array.getElem?_setIfInBounds]
+          simp only [hNe, ↓reduceIte]
+        rw [hKeep]
+        exact hInv k (by omega) hkHi
+    · exact hj
+
+private theorem buildSuffix_toNeeds (numWords : Nat) (cands : Array (Import × FastNeeds))
+    (j : Nat) (hj : j ≤ cands.size) :
+    ((buildSuffix numWords cands).getD j (FastNeeds.empty 0)).toNeeds =
+      unionContribs ((cands.toList.drop j).map fun p => (p.1, p.2.toNeeds)) := by
+  unfold buildSuffix
+  apply buildSuffixLoop_spec cands cands.size _ (Nat.le_refl _) (Array.size_replicate)
+  · intro k hkLo hkHi
+    have hEq : k = cands.size := by omega
+    subst hEq
+    have hDrop : cands.toList.drop cands.size = [] := by
+      simp [List.drop_eq_nil_iff]
+    rw [hDrop, array_getD_eq_getElem?, Array.getElem?_replicate]
+    simp only [Nat.lt_add_one, ↓reduceIte, Option.getD_some, FastNeeds.toNeeds_empty,
+      List.map_nil, unionContribs, List.foldl_nil]
+  · exact hj
+
+private theorem greedyPassLoop_eq (base : Needs) (needs : FastNeeds)
+    (cands : Array (Import × FastNeeds)) (suffix : Array FastNeeds)
+    (hSuf : ∀ j, j ≤ cands.size →
+      (suffix.getD j (FastNeeds.empty 0)).toNeeds =
+        unionContribs ((cands.toList.drop j).map fun p => (p.1, p.2.toNeeds))) :
+    ∀ rem i baseKept keptRev dropped,
+      rem + i = cands.size →
+      baseKept.toNeeds = base.unionAll (unionContribs keptRev) →
+      greedyPassLoop needs cands suffix rem i baseKept dropped =
+        dropped.toList ++
+          (greedyRedundantSplit base needs.toNeeds keptRev
+            ((cands.toList.drop i).map fun p => (p.1, p.2.toNeeds))).1
+  | 0, i, _, keptRev, dropped, hSum, _ => by
+    have hDrop : cands.toList.drop i = [] := by
+      rw [List.drop_eq_nil_iff]; simp; omega
+    simp [greedyPassLoop, hDrop, greedyRedundantSplit]
+  | rem + 1, i, baseKept, keptRev, dropped, hSum, hBase => by
+    have hi : i < cands.size := by omega
+    have hDrop : cands.toList.drop i = cands[i] :: cands.toList.drop (i + 1) := by
+      have hiList : i < cands.toList.length := by simpa using hi
+      simpa using List.drop_eq_getElem_cons hiList
+    unfold greedyPassLoop
+    simp only [hi, ↓reduceDIte]
+    rw [hDrop, List.map_cons, greedyRedundantSplit]
+    have hCov : FastNeeds.coversPair baseKept (suffix.getD (i + 1) (FastNeeds.empty 0)) needs =
+        ((base.unionAll (unionContribs keptRev)).unionAll
+          (unionContribs ((cands.toList.drop (i + 1)).map fun p => (p.1, p.2.toNeeds)))).covers
+            needs.toNeeds := by
+      rw [FastNeeds.coversPair_eq, hBase, hSuf (i + 1) (by omega)]
+    rw [hCov]
+    split
+    · rw [greedyPassLoop_eq base needs cands suffix hSuf rem (i + 1) baseKept keptRev
+        (dropped.push cands[i].1) (by omega) hBase]
+      simp [Array.toList_push, List.append_assoc]
+    · have hBase' :
+          (baseKept.unionAll cands[i].2).toNeeds =
+            base.unionAll (unionContribs ((cands[i].1, cands[i].2.toNeeds) :: keptRev)) := by
+        rw [FastNeeds.toNeeds_unionAll, hBase, unionContribs_cons,
+          needs_unionAll_comm cands[i].2.toNeeds (unionContribs keptRev),
+          needs_unionAll_assoc]
+      exact greedyPassLoop_eq base needs cands suffix hSuf rem (i + 1)
+        (baseKept.unionAll cands[i].2) ((cands[i].1, cands[i].2.toNeeds) :: keptRev) dropped
+        (by omega) hBase'
+
+private theorem greedyRedundantFast_eq (numWords : Nat) (base needs : FastNeeds)
+    (cands : Array (Import × FastNeeds)) :
+    greedyRedundantFast numWords base needs cands =
+      let specCands := cands.toList.map fun p => (p.1, p.2.toNeeds)
+      if (base.toNeeds.unionAll (unionContribs specCands)).covers needs.toNeeds then
+        some (greedyRedundant base.toNeeds needs.toNeeds specCands)
+      else
+        none := by
+  unfold greedyRedundantFast greedyRedundant
+  have hSuf0 :
+      ((buildSuffix numWords cands).getD 0 (FastNeeds.empty numWords)).toNeeds =
+        unionContribs (cands.toList.map fun p => (p.1, p.2.toNeeds)) := by
+    have hSz : 0 < (buildSuffix numWords cands).size := by
+      unfold buildSuffix
+      have hL : ∀ idx s, (buildSuffixLoop cands idx s).size = s.size := by
+        intro idx
+        induction idx with
+        | zero => intro s; rfl
+        | succ idx ih =>
+          intro s; unfold buildSuffixLoop; rw [ih, Array.size_setIfInBounds]
+      rw [hL, Array.size_replicate]; omega
+    have hD : (buildSuffix numWords cands).getD 0 (FastNeeds.empty numWords) =
+        (buildSuffix numWords cands).getD 0 (FastNeeds.empty 0) := by
+      rw [array_getD_eq_getElem?, array_getD_eq_getElem?, Array.getElem?_eq_getElem hSz]
+      rfl
+    rw [hD]
+    simpa using buildSuffix_toNeeds numWords cands 0 (Nat.zero_le _)
+  dsimp only
+  rw [FastNeeds.coversPair_eq, hSuf0]
+  split
+  · congr 1
+    have hBase : base.toNeeds = base.toNeeds.unionAll (unionContribs []) := by
+      change base.toNeeds = base.toNeeds.unionAll {}
+      rw [needs_unionAll_empty]
+    have hPass := greedyPassLoop_eq base.toNeeds needs cands (buildSuffix numWords cands)
+      (buildSuffix_toNeeds numWords cands) cands.size 0 base [] #[] (by omega) hBase
+    simpa using hPass
+  · rfl
+
+private theorem greedyRedundantFast_sound (numWords : Nat) (base needs : FastNeeds)
+    (cands : Array (Import × FastNeeds)) (dropped : List Import)
+    (h : greedyRedundantFast numWords base needs cands = some dropped) :
+    let specCands := cands.toList.map fun p => (p.1, p.2.toNeeds)
+    dropped = (greedyRedundantSplit base.toNeeds needs.toNeeds [] specCands).1 ∧
+      (base.toNeeds.unionAll
+        (unionContribs (greedyRedundantSplit base.toNeeds needs.toNeeds [] specCands).2)).covers
+          needs.toNeeds = true := by
+  rw [greedyRedundantFast_eq] at h
+  dsimp only at h ⊢
+  split at h
+  · rename_i hCov
+    injection h with hEq
+    refine ⟨hEq.symm, ?_⟩
+    apply greedyRedundantSplit_covers base.toNeeds needs.toNeeds []
+      (cands.toList.map fun p => (p.1, p.2.toNeeds))
+    have hNil : unionContribs [] = {} := rfl
+    rw [hNil, needs_unionAll_empty]
+    exact hCov
+  · cases h
 
 end AcornUnusedImports

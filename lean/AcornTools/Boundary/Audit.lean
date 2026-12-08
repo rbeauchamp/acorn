@@ -3,6 +3,7 @@ module
 public import AcornTools.ModuleInventory
 import AcornTools.Ownership
 import AcornTools.Boundary.Departures
+import Std.Data.HashSet.Lemmas
 public import AcornTools.Artifacts
 
 public section
@@ -536,12 +537,9 @@ structure AuditedModule where
   pkgDir : System.FilePath
   deriving Inhabited
 
-private def isForbiddenWordFast : String → Bool
-  | "unsafe" | "partial" | "meta" | "axiom" | "sorry" | "admit" | "native_decide"
-  | "run_tac" | "run_elab" | "by_elab" | "extern" | "implemented_by" | "csimp"
-  | "simproc" | "builtin_simproc" | "elab" | "macro" | "initialize"
-  | "builtin_initialize" | "_unsafe_rec" => true
-  | _ => false
+private def forbiddenWordSet : Std.HashSet String :=
+  forbiddenWords.foldl (fun acc w => acc.insert w)
+    (Std.HashSet.emptyWithCapacity forbiddenWords.size)
 
 private def isAllowedCommandKindFast (kind : Name) : Bool :=
   kind == ``Parser.Command.declaration || kind == ``Parser.Command.namespace ||
@@ -549,29 +547,10 @@ private def isAllowedCommandKindFast (kind : Name) : Bool :=
     kind == ``Parser.Command.open || kind == ``Parser.Command.variable ||
     kind == ``Parser.Command.moduleDoc || kind == ``Parser.Command.eoi
 
-private def hasForbiddenComponentFast : Name → Bool
+private def hasForbiddenComponent : Name → Bool
   | .anonymous => false
-  | .str p s => (s != "admit" && isForbiddenWordFast s) || hasForbiddenComponentFast p
-  | .num p _ => hasForbiddenComponentFast p
-
-private def sourceLineCountFast (source : String) : Nat := Id.run do
-  let bs := source.toByteArray
-  let mut acc := 0
-  let mut hasTail := false
-  for i in [:bs.size] do
-    if bs[i]! == '\n'.toUInt8 then
-      acc := acc + 1
-      hasTail := false
-    else
-      hasTail := true
-  return if hasTail then acc + 1 else acc
-
-private def admitPrimitivesModuleLinesFast (source : String) : Except String Unit :=
-  let count := sourceLineCountFast source
-  if count ≤ maxPrimitivesModuleLines then
-    .ok ()
-  else
-    .error s!"primitives module exceeds {maxPrimitivesModuleLines}-line cap ({count} lines)"
+  | .str p s => (s != "admit" && forbiddenWordSet.contains s) || hasForbiddenComponent p
+  | .num p _ => hasForbiddenComponent p
 
 private partial def inspectSyntaxFast (forbidNoncomputable : Bool) (owner : Name)
     (nodeSyntax : Syntax) : IO Unit := do
@@ -580,10 +559,10 @@ private partial def inspectSyntaxFast (forbidNoncomputable : Bool) (owner : Name
       kind == `str || kind == `char then return
   match nodeSyntax with
   | .atom _ word =>
-    if isForbiddenWordFast word || (forbidNoncomputable && word == "noncomputable") then
+    if forbiddenWordSet.contains word || (forbidNoncomputable && word == "noncomputable") then
       reject owner s!"forbidden syntax capability {word}"
   | .ident _ _ name _ =>
-    if hasForbiddenComponentFast name then
+    if hasForbiddenComponent name then
       reject owner s!"forbidden syntax identifier {name}"
   | .node _ kind children =>
     if kind == ``Parser.Term.attrInstance then
@@ -613,8 +592,7 @@ private partial def inspectCommandFast (isProof isPrimitives forbidNoncomputable
       inspectCommandFast isProof isPrimitives forbidNoncomputable owner declaration
   else if kind == ``Parser.Command.set_option then
     let option := command[1].getId
-    unless option == `maxRecDepth || option == `maxHeartbeats ||
-        option == `exponentiation.threshold || (isProof && option == `linter.hashCommand) do
+    unless allowedOptions.contains option || (isProof && option == `linter.hashCommand) do
       reject owner s!"unreviewed option {option}"
   else if isProof && kind == `Lean.guardMsgsCmd then
     let some nested := command.getArgs.back?
@@ -711,34 +689,33 @@ def inspectModuleHeaders (modules : Array Name)
   discard <| runParallelOrdered modules 8 fun mod =>
     inspectModuleHeader mod (isTooling mod)
 
-def hasCommentChars : List Char → Bool
-  | '-' :: '-' :: _ => true
-  | '/' :: '-' :: _ => true
-  | _ :: rest => hasCommentChars rest
-  | [] => false
+private def hasCommentBytesAux (bs : ByteArray) (stop : Nat) : Nat → Nat → Bool
+  | 0, _ => false
+  | fuel + 1, i =>
+    if _h1 : i + 1 < stop then
+      if h2 : i + 1 < bs.size then
+        let b := bs[i]'(Nat.lt_of_succ_lt h2)
+        if (b == '-'.toUInt8 || b == '/'.toUInt8) && bs[i + 1] == '-'.toUInt8 then
+          true
+        else
+          hasCommentBytesAux bs stop fuel (i + 1)
+      else
+        false
+    else
+      false
+
+def hasCommentInSubstring (sub : Substring.Raw) : Bool :=
+  let bs := sub.str.toByteArray
+  let start := sub.startPos.byteIdx
+  let stop := min sub.stopPos.byteIdx bs.size
+  hasCommentBytesAux bs stop (stop - start) start
 
 def hasCommentInTrivia (text : String) : Bool :=
-  hasCommentChars text.toList
-
-private def hasCommentInSubstringFast (sub : Substring.Raw) : Bool := Id.run do
-  let bs := sub.str.toByteArray
-  let stop := min sub.stopPos.byteIdx bs.size
-  let mut i := sub.startPos.byteIdx
-  while i + 1 < stop do
-    let b := bs[i]!
-    if (b == '-'.toUInt8 || b == '/'.toUInt8) && bs[i + 1]! == '-'.toUInt8 then
-      return true
-    i := i + 1
-  return false
+  hasCommentInSubstring text.toRawSubstring
 
 def sourceInfoHasComment : SourceInfo → Bool
   | .original leading _ trailing _ =>
-    hasCommentInTrivia leading.toString || hasCommentInTrivia trailing.toString
-  | _ => false
-
-private def sourceInfoHasCommentFast : SourceInfo → Bool
-  | .original leading _ trailing _ =>
-    hasCommentInSubstringFast leading || hasCommentInSubstringFast trailing
+    hasCommentInSubstring leading || hasCommentInSubstring trailing
   | _ => false
 
 mutual
@@ -757,18 +734,8 @@ def syntaxListHasComment : List Syntax → Bool
   | child :: rest => syntaxHasComment child || syntaxListHasComment rest
 end
 
-private partial def syntaxHasCommentFast : Syntax → Bool
-  | .missing => false
-  | .atom info _ => sourceInfoHasCommentFast info
-  | .ident info _ _ _ => sourceInfoHasCommentFast info
-  | .node info kind args =>
-    kind == ``Parser.Command.docComment ||
-      kind == ``Parser.Command.moduleDoc ||
-      sourceInfoHasCommentFast info ||
-      args.any syntaxHasCommentFast
-
 private def inspectArchiveNoComments (owner : Name) (stx : Syntax) : IO Unit := do
-  if syntaxHasCommentFast stx then
+  if syntaxHasComment stx then
     reject owner "comment is forbidden in archived proof module"
 
 private def inspectFileNoCommentsBuffered (parserEnv : Environment) (owner : Name) :
@@ -779,7 +746,7 @@ private def inspectFileNoCommentsBuffered (parserEnv : Environment) (owner : Nam
     let context := Parser.mkInputContext source path.toString
     let (header, initial, initialMessages) ← Parser.parseHeader context
     if initialMessages.hasErrors then reject owner "header parse failed"
-    if syntaxHasCommentFast header.raw then
+    if syntaxHasComment header.raw then
       reject owner "comment is forbidden in deferred host-app source"
     let mut state := initial
     let mut messages := initialMessages
@@ -793,7 +760,7 @@ private def inspectFileNoCommentsBuffered (parserEnv : Environment) (owner : Nam
           s!"Lean boundary {owner}: deferred host-app source " ++
             "does not parse under the trusted parser"
         return (errs, some (IO.userError msg))
-      if syntaxHasCommentFast command then
+      if syntaxHasComment command then
         reject owner "comment is forbidden in deferred host-app source"
       if command.isOfKind ``Parser.Command.eoi then break
       unless state.pos < next.pos do reject owner "parser made no progress"
@@ -832,14 +799,14 @@ private def inspectSourceAtCore (parserEnv : Environment)
       match admitPrimitivesModuleName owner with
       | .ok () => pure ()
       | .error reason => reject owner reason
-      match admitPrimitivesModuleLinesFast source with
+      match admitPrimitivesModuleLines source with
       | .ok () => pure ()
       | .error reason => reject owner reason
     let context := Parser.mkInputContext source path.toString
     let (header, initial, initialMessages) ← Parser.parseHeader context
     if initialMessages.hasErrors then reject owner "header parse failed"
     if archived then inspectArchiveNoComments owner header.raw
-    if deferred && syntaxHasCommentFast header.raw then
+    if deferred && syntaxHasComment header.raw then
       reject owner "comment is forbidden in deferred host-app source"
     let rawImports := (Elab.headerToImports header (includeInit := false)).toList
     match admitModuleHeader owner (Elab.HeaderSyntax.isModule header) rawImports false with
@@ -876,7 +843,7 @@ private def inspectSourceAtCore (parserEnv : Environment)
             s!"Lean boundary {owner}: source does not parse under the trusted parser")
         }
       if archived then inspectArchiveNoComments owner command
-      if deferred && syntaxHasCommentFast command then
+      if deferred && syntaxHasComment command then
         reject owner "comment is forbidden in deferred host-app source"
       inspectCommandFast isProof isPrimitives (!isProofOwner) owner command
       if command.isOfKind ``Parser.Command.eoi then break
@@ -3373,5 +3340,76 @@ private theorem importAllowedFor_primitives_rejects_other_namespaces
     · rcases hNs with hC | hP
       · rw [hNotContracts] at hC; contradiction
       · rw [hNotPrims] at hP; contradiction
+
+private theorem listFoldInsert_contains (xs : List String) (s : Std.HashSet String)
+    (w : String) :
+    (xs.foldl (fun acc x => acc.insert x) s).contains w = (s.contains w || xs.contains w) := by
+  induction xs generalizing s with
+  | nil => simp
+  | cons x rest ih =>
+    rw [List.foldl_cons, ih, Std.HashSet.contains_insert]
+    simp only [List.contains_cons, Bool.or_left_comm, Bool.or_assoc]
+    rw [BEq.comm]
+
+private theorem forbiddenWordSet_contains (word : String) :
+    forbiddenWordSet.contains word = forbiddenWords.toList.contains word := by
+  unfold forbiddenWordSet
+  rw [← Array.foldl_toList, listFoldInsert_contains, Std.HashSet.contains_emptyWithCapacity,
+    Bool.false_or]
+
+private theorem hasCommentBytesAux_eq_true_iff (bs : ByteArray) (stop : Nat)
+    (hStop : stop ≤ bs.size) :
+    ∀ fuel start, stop - start ≤ fuel →
+      (hasCommentBytesAux bs stop fuel start = true ↔
+        ∃ (i : Nat), start ≤ i ∧ ∃ (hHi : i + 1 < stop),
+          (bs[i]'(by omega) = '-'.toUInt8 ∨ bs[i]'(by omega) = '/'.toUInt8) ∧
+          bs[i + 1]'(by omega) = '-'.toUInt8)
+  | 0, start, hFuel => by
+    simp only [hasCommentBytesAux, Bool.false_eq_true, false_iff, not_exists, not_and]
+    intro i hLe hHi
+    omega
+  | fuel + 1, start, hFuel => by
+    unfold hasCommentBytesAux
+    by_cases h1 : start + 1 < stop
+    · have h2 : start + 1 < bs.size := Nat.lt_of_lt_of_le h1 hStop
+      simp only [h1, h2, ↓reduceDIte]
+      by_cases hHit :
+          ((bs[start]'(Nat.lt_of_succ_lt h2) == '-'.toUInt8 ||
+            bs[start]'(Nat.lt_of_succ_lt h2) == '/'.toUInt8) &&
+            bs[start + 1] == '-'.toUInt8) = true
+      · simp only [hHit, ↓reduceIte, true_iff]
+        simp only [Bool.and_eq_true, Bool.or_eq_true, beq_iff_eq] at hHit
+        exact ⟨start, Nat.le_refl _, h1, hHit.1, hHit.2⟩
+      · simp only [hHit, Bool.false_eq_true, ↓reduceIte]
+        rw [hasCommentBytesAux_eq_true_iff bs stop hStop fuel (start + 1) (by omega)]
+        constructor
+        · rintro ⟨i, hLe, hLt, hFirst, hSecond⟩
+          exact ⟨i, by omega, hLt, hFirst, hSecond⟩
+        · rintro ⟨i, hLe, hLt, hFirst, hSecond⟩
+          by_cases hEq : i = start
+          · subst hEq
+            have hT :
+                ((bs[i]'(Nat.lt_of_succ_lt h2) == '-'.toUInt8 ||
+                  bs[i]'(Nat.lt_of_succ_lt h2) == '/'.toUInt8) &&
+                  bs[i + 1] == '-'.toUInt8) = true := by
+              simp only [Bool.and_eq_true, Bool.or_eq_true, beq_iff_eq]
+              exact ⟨hFirst, hSecond⟩
+            exact False.elim (hHit hT)
+          · exact ⟨i, by omega, hLt, hFirst, hSecond⟩
+    · simp only [h1, ↓reduceDIte, Bool.false_eq_true, false_iff, not_exists, not_and]
+      intro i hLe hHi
+      omega
+
+private theorem hasCommentInSubstring_eq_true_iff (sub : Substring.Raw) :
+    hasCommentInSubstring sub = true ↔
+      ∃ (i : Nat), sub.startPos.byteIdx ≤ i ∧
+        ∃ (hHi : i + 1 < min sub.stopPos.byteIdx sub.str.toByteArray.size),
+          (sub.str.toByteArray[i]'(by omega) = '-'.toUInt8 ∨
+            sub.str.toByteArray[i]'(by omega) = '/'.toUInt8) ∧
+          sub.str.toByteArray[i + 1]'(by omega) = '-'.toUInt8 :=
+  hasCommentBytesAux_eq_true_iff sub.str.toByteArray
+    (min sub.stopPos.byteIdx sub.str.toByteArray.size) (Nat.min_le_right _ _)
+    (min sub.stopPos.byteIdx sub.str.toByteArray.size - sub.startPos.byteIdx)
+    sub.startPos.byteIdx (Nat.le_refl _)
 
 end AcornBoundaryAudit
