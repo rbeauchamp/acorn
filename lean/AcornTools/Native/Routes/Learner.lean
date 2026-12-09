@@ -604,7 +604,10 @@ def routes : Array RouteSpec := #[
     subject := .logical `Acorn.V2.Agent.v2WireStep,
     calls := #[
       .decl `Acorn.V2.Agent.AgentConfig.forWire,
-      .exactDecl `Acorn.V2.Agent.step._redArg] }
+      .exactDecl `Acorn.V2.Agent.step._redArg] },
+  { owner := `AcornPrimitives.R2A2Cap,
+    subject := .logical `Acorn.R2A2Cap.r2a2CapWireStep,
+    calls := #[.decl `Acorn.R2A2Cap.r2a2CapStep] }
 ]
 
 def closures : Array ClosureSpec := #[

@@ -6,6 +6,7 @@ public import AcornVerif.Intent.WorldInterfaceImplementation
 public import AcornVerif.Intent.OneStreamImplementation
 public import AcornVerif.Intent.StreamPostconditionImplementation
 public import AcornVerif.Intent.BigClassImplementation
+public import AcornVerif.Intent.R2A2CapImplementation
 public import AcornVerif.V2.AgentV2Frame2Bridge
 
 @[expose] public section
@@ -48,9 +49,234 @@ def hashAwaiting : AwaitingImplementation hashDeliverable where
   reason := "rbeauchamp/acorn#184"
   stated := by decide
 
-def r2a2CapAwaiting : AwaitingImplementation r2a2CapDeliverable where
-  reason := "rbeauchamp/acorn#19"
-  stated := by decide
+def r2a2CapImplementation :
+    ImplementationVia r2a2CapDeliverable R2A2CapImplementation.r2a2CapView where
+  subject := Acorn.R2A2Cap.r2a2CapKernel
+  meets := R2A2CapImplementation.r2a2CapKernel_meets_r2a2Cap
+
+theorem r2a2CapView_refutes_lobotomizedStub :
+    ¬ r2a2CapDeliverable.record.Meets
+      (R2A2CapImplementation.r2a2CapView R2A2CapImplementation.lobotomizedStubKernel) :=
+  R2A2CapImplementation.r2a2CapView_refutes_lobotomizedStub
+
+theorem r2a2CapView_no_lobotomizedStub_impl :
+    ¬ ∃ v : ImplementationVia r2a2CapDeliverable R2A2CapImplementation.r2a2CapView,
+      @Eq R2A2CapImplementation.R2A2CapKernelFn v.subject
+        R2A2CapImplementation.lobotomizedStubKernel :=
+  ImplementationVia.refutes r2a2CapView_refutes_lobotomizedStub
+
+theorem r2a2CapView_nonConstant_lobotomizedStub :
+    R2A2CapImplementation.r2a2CapView R2A2CapImplementation.lobotomizedStubKernel ≠
+      R2A2CapImplementation.r2a2CapView r2a2CapImplementation.subject :=
+  r2a2CapImplementation.nonConstant_of_refuted r2a2CapView_refutes_lobotomizedStub
+
+theorem r2a2CapView_refutes_noOpFactory :
+    ¬ r2a2CapDeliverable.record.Meets
+      (R2A2CapImplementation.r2a2CapView R2A2CapImplementation.noOpFactoryKernel) :=
+  R2A2CapImplementation.r2a2CapView_refutes_noOpFactory
+
+theorem r2a2CapView_no_noOpFactory_impl :
+    ¬ ∃ v : ImplementationVia r2a2CapDeliverable R2A2CapImplementation.r2a2CapView,
+      @Eq R2A2CapImplementation.R2A2CapKernelFn v.subject
+        R2A2CapImplementation.noOpFactoryKernel :=
+  ImplementationVia.refutes r2a2CapView_refutes_noOpFactory
+
+theorem r2a2CapView_nonConstant_noOpFactory :
+    R2A2CapImplementation.r2a2CapView R2A2CapImplementation.noOpFactoryKernel ≠
+      R2A2CapImplementation.r2a2CapView r2a2CapImplementation.subject :=
+  r2a2CapImplementation.nonConstant_of_refuted r2a2CapView_refutes_noOpFactory
+
+theorem r2a2CapView_refutes_mismatchedFactory :
+    ¬ r2a2CapDeliverable.record.Meets
+      (R2A2CapImplementation.r2a2CapView R2A2CapImplementation.mismatchedFactoryKernel) :=
+  R2A2CapImplementation.r2a2CapView_refutes_mismatchedFactory
+
+theorem r2a2CapView_no_mismatchedFactory_impl :
+    ¬ ∃ v : ImplementationVia r2a2CapDeliverable R2A2CapImplementation.r2a2CapView,
+      @Eq R2A2CapImplementation.R2A2CapKernelFn v.subject
+        R2A2CapImplementation.mismatchedFactoryKernel :=
+  ImplementationVia.refutes r2a2CapView_refutes_mismatchedFactory
+
+theorem r2a2CapView_nonConstant_mismatchedFactory :
+    R2A2CapImplementation.r2a2CapView R2A2CapImplementation.mismatchedFactoryKernel ≠
+      R2A2CapImplementation.r2a2CapView r2a2CapImplementation.subject :=
+  r2a2CapImplementation.nonConstant_of_refuted r2a2CapView_refutes_mismatchedFactory
+
+theorem r2a2CapView_refutes_constStepSize :
+    ¬ r2a2CapDeliverable.record.Meets
+      (R2A2CapImplementation.r2a2CapView R2A2CapImplementation.constStepSizeKernel) :=
+  R2A2CapImplementation.r2a2CapView_refutes_constStepSize
+
+theorem r2a2CapView_no_constStepSize_impl :
+    ¬ ∃ v : ImplementationVia r2a2CapDeliverable R2A2CapImplementation.r2a2CapView,
+      @Eq R2A2CapImplementation.R2A2CapKernelFn v.subject
+        R2A2CapImplementation.constStepSizeKernel :=
+  ImplementationVia.refutes r2a2CapView_refutes_constStepSize
+
+theorem r2a2CapView_nonConstant_constStepSize :
+    R2A2CapImplementation.r2a2CapView R2A2CapImplementation.constStepSizeKernel ≠
+      R2A2CapImplementation.r2a2CapView r2a2CapImplementation.subject :=
+  r2a2CapImplementation.nonConstant_of_refuted r2a2CapView_refutes_constStepSize
+
+theorem r2a2CapView_refutes_nanPass :
+    ¬ r2a2CapDeliverable.record.Meets
+      (R2A2CapImplementation.r2a2CapView R2A2CapImplementation.nanPassKernel) :=
+  R2A2CapImplementation.r2a2CapView_refutes_nanPass
+
+theorem r2a2CapView_no_nanPass_impl :
+    ¬ ∃ v : ImplementationVia r2a2CapDeliverable R2A2CapImplementation.r2a2CapView,
+      @Eq R2A2CapImplementation.R2A2CapKernelFn v.subject
+        R2A2CapImplementation.nanPassKernel :=
+  ImplementationVia.refutes r2a2CapView_refutes_nanPass
+
+theorem r2a2CapView_nonConstant_nanPass :
+    R2A2CapImplementation.r2a2CapView R2A2CapImplementation.nanPassKernel ≠
+      R2A2CapImplementation.r2a2CapView r2a2CapImplementation.subject :=
+  r2a2CapImplementation.nonConstant_of_refuted r2a2CapView_refutes_nanPass
+
+theorem r2a2CapView_refutes_uncappedBeta :
+    ¬ r2a2CapDeliverable.record.Meets
+      (R2A2CapImplementation.r2a2CapView R2A2CapImplementation.uncappedBetaKernel) :=
+  R2A2CapImplementation.r2a2CapView_refutes_uncappedBeta
+
+theorem r2a2CapView_no_uncappedBeta_impl :
+    ¬ ∃ v : ImplementationVia r2a2CapDeliverable R2A2CapImplementation.r2a2CapView,
+      @Eq R2A2CapImplementation.R2A2CapKernelFn v.subject
+        R2A2CapImplementation.uncappedBetaKernel :=
+  ImplementationVia.refutes r2a2CapView_refutes_uncappedBeta
+
+theorem r2a2CapView_nonConstant_uncappedBeta :
+    R2A2CapImplementation.r2a2CapView R2A2CapImplementation.uncappedBetaKernel ≠
+      R2A2CapImplementation.r2a2CapView r2a2CapImplementation.subject :=
+  r2a2CapImplementation.nonConstant_of_refuted r2a2CapView_refutes_uncappedBeta
+
+theorem r2a2CapView_refutes_frozenBeta :
+    ¬ r2a2CapDeliverable.record.Meets
+      (R2A2CapImplementation.r2a2CapView R2A2CapImplementation.frozenBetaKernel) :=
+  R2A2CapImplementation.r2a2CapView_refutes_frozenBeta
+
+theorem r2a2CapView_no_frozenBeta_impl :
+    ¬ ∃ v : ImplementationVia r2a2CapDeliverable R2A2CapImplementation.r2a2CapView,
+      @Eq R2A2CapImplementation.R2A2CapKernelFn v.subject
+        R2A2CapImplementation.frozenBetaKernel :=
+  ImplementationVia.refutes r2a2CapView_refutes_frozenBeta
+
+theorem r2a2CapView_nonConstant_frozenBeta :
+    R2A2CapImplementation.r2a2CapView R2A2CapImplementation.frozenBetaKernel ≠
+      R2A2CapImplementation.r2a2CapView r2a2CapImplementation.subject :=
+  r2a2CapImplementation.nonConstant_of_refuted r2a2CapView_refutes_frozenBeta
+
+theorem r2a2CapView_refutes_meanUtil :
+    ¬ r2a2CapDeliverable.record.Meets
+      (R2A2CapImplementation.r2a2CapView R2A2CapImplementation.meanUtilKernel) :=
+  R2A2CapImplementation.r2a2CapView_refutes_meanUtil
+
+theorem r2a2CapView_no_meanUtil_impl :
+    ¬ ∃ v : ImplementationVia r2a2CapDeliverable R2A2CapImplementation.r2a2CapView,
+      @Eq R2A2CapImplementation.R2A2CapKernelFn v.subject
+        R2A2CapImplementation.meanUtilKernel :=
+  ImplementationVia.refutes r2a2CapView_refutes_meanUtil
+
+theorem r2a2CapView_nonConstant_meanUtil :
+    R2A2CapImplementation.r2a2CapView R2A2CapImplementation.meanUtilKernel ≠
+      R2A2CapImplementation.r2a2CapView r2a2CapImplementation.subject :=
+  r2a2CapImplementation.nonConstant_of_refuted r2a2CapView_refutes_meanUtil
+
+theorem r2a2CapView_refutes_thresholdGt :
+    ¬ r2a2CapDeliverable.record.Meets
+      (R2A2CapImplementation.r2a2CapView R2A2CapImplementation.thresholdGtKernel) :=
+  R2A2CapImplementation.r2a2CapView_refutes_thresholdGt
+
+theorem r2a2CapView_no_thresholdGt_impl :
+    ¬ ∃ v : ImplementationVia r2a2CapDeliverable R2A2CapImplementation.r2a2CapView,
+      @Eq R2A2CapImplementation.R2A2CapKernelFn v.subject
+        R2A2CapImplementation.thresholdGtKernel :=
+  ImplementationVia.refutes r2a2CapView_refutes_thresholdGt
+
+theorem r2a2CapView_nonConstant_thresholdGt :
+    R2A2CapImplementation.r2a2CapView R2A2CapImplementation.thresholdGtKernel ≠
+      R2A2CapImplementation.r2a2CapView r2a2CapImplementation.subject :=
+  r2a2CapImplementation.nonConstant_of_refuted r2a2CapView_refutes_thresholdGt
+
+theorem r2a2CapView_refutes_frozenGt :
+    ¬ r2a2CapDeliverable.record.Meets
+      (R2A2CapImplementation.r2a2CapView R2A2CapImplementation.frozenGtKernel) :=
+  R2A2CapImplementation.r2a2CapView_refutes_frozenGt
+
+theorem r2a2CapView_no_frozenGt_impl :
+    ¬ ∃ v : ImplementationVia r2a2CapDeliverable R2A2CapImplementation.r2a2CapView,
+      @Eq R2A2CapImplementation.R2A2CapKernelFn v.subject
+        R2A2CapImplementation.frozenGtKernel :=
+  ImplementationVia.refutes r2a2CapView_refutes_frozenGt
+
+theorem r2a2CapView_nonConstant_frozenGt :
+    R2A2CapImplementation.r2a2CapView R2A2CapImplementation.frozenGtKernel ≠
+      R2A2CapImplementation.r2a2CapView r2a2CapImplementation.subject :=
+  r2a2CapImplementation.nonConstant_of_refuted r2a2CapView_refutes_frozenGt
+
+theorem r2a2CapView_refutes_badBiasTransfer :
+    ¬ r2a2CapDeliverable.record.Meets
+      (R2A2CapImplementation.r2a2CapView R2A2CapImplementation.badBiasTransferKernel) :=
+  R2A2CapImplementation.r2a2CapView_refutes_badBiasTransfer
+
+theorem r2a2CapView_no_badBiasTransfer_impl :
+    ¬ ∃ v : ImplementationVia r2a2CapDeliverable R2A2CapImplementation.r2a2CapView,
+      @Eq R2A2CapImplementation.R2A2CapKernelFn v.subject
+        R2A2CapImplementation.badBiasTransferKernel :=
+  ImplementationVia.refutes r2a2CapView_refutes_badBiasTransfer
+
+theorem r2a2CapView_nonConstant_badBiasTransfer :
+    R2A2CapImplementation.r2a2CapView R2A2CapImplementation.badBiasTransferKernel ≠
+      R2A2CapImplementation.r2a2CapView r2a2CapImplementation.subject :=
+  r2a2CapImplementation.nonConstant_of_refuted r2a2CapView_refutes_badBiasTransfer
+
+theorem r2a2CapView_refutes_badTieWindow :
+    ¬ r2a2CapDeliverable.record.Meets
+      (R2A2CapImplementation.r2a2CapView R2A2CapImplementation.badTieWindowKernel) :=
+  R2A2CapImplementation.r2a2CapView_refutes_badTieWindow
+
+theorem r2a2CapView_no_badTieWindow_impl :
+    ¬ ∃ v : ImplementationVia r2a2CapDeliverable R2A2CapImplementation.r2a2CapView,
+      @Eq R2A2CapImplementation.R2A2CapKernelFn v.subject
+        R2A2CapImplementation.badTieWindowKernel :=
+  ImplementationVia.refutes r2a2CapView_refutes_badTieWindow
+
+theorem r2a2CapView_nonConstant_badTieWindow :
+    R2A2CapImplementation.r2a2CapView R2A2CapImplementation.badTieWindowKernel ≠
+      R2A2CapImplementation.r2a2CapView r2a2CapImplementation.subject :=
+  r2a2CapImplementation.nonConstant_of_refuted r2a2CapView_refutes_badTieWindow
+
+theorem r2a2CapView_refutes_zeroWork :
+    ¬ r2a2CapDeliverable.record.Meets
+      (R2A2CapImplementation.r2a2CapView R2A2CapImplementation.zeroWorkEnvelopeKernel) :=
+  R2A2CapImplementation.r2a2CapView_refutes_zeroWork
+
+theorem r2a2CapView_no_zeroWork_impl :
+    ¬ ∃ v : ImplementationVia r2a2CapDeliverable R2A2CapImplementation.r2a2CapView,
+      @Eq R2A2CapImplementation.R2A2CapKernelFn v.subject
+        R2A2CapImplementation.zeroWorkEnvelopeKernel :=
+  ImplementationVia.refutes r2a2CapView_refutes_zeroWork
+
+theorem r2a2CapView_nonConstant_zeroWork :
+    R2A2CapImplementation.r2a2CapView R2A2CapImplementation.zeroWorkEnvelopeKernel ≠
+      R2A2CapImplementation.r2a2CapView r2a2CapImplementation.subject :=
+  r2a2CapImplementation.nonConstant_of_refuted r2a2CapView_refutes_zeroWork
+
+theorem r2a2CapView_refutes_dupFanIn :
+    ¬ r2a2CapDeliverable.record.Meets
+      (R2A2CapImplementation.r2a2CapView R2A2CapImplementation.duplicateFanInKernel) :=
+  R2A2CapImplementation.r2a2CapView_refutes_dupFanIn
+
+theorem r2a2CapView_no_dupFanIn_impl :
+    ¬ ∃ v : ImplementationVia r2a2CapDeliverable R2A2CapImplementation.r2a2CapView,
+      @Eq R2A2CapImplementation.R2A2CapKernelFn v.subject
+        R2A2CapImplementation.duplicateFanInKernel :=
+  ImplementationVia.refutes r2a2CapView_refutes_dupFanIn
+
+theorem r2a2CapView_nonConstant_dupFanIn :
+    R2A2CapImplementation.r2a2CapView R2A2CapImplementation.duplicateFanInKernel ≠
+      R2A2CapImplementation.r2a2CapView r2a2CapImplementation.subject :=
+  r2a2CapImplementation.nonConstant_of_refuted r2a2CapView_refutes_dupFanIn
 
 def bigClass10Implementation :
     ImplementationVia bigClass10Deliverable BigClassImplementation.bigClass10View where
