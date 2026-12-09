@@ -929,7 +929,13 @@ under `packages/`, no nested `.git`, and no ambient `.lake/package-overrides.jso
 (`lean/AcornTools/Artifacts.lean`), and `AcornDocument.symbols`
 (`lean/AcornTools/Corpus/Documents.lean`, delegating manifest validation to
 `AcornArtifacts.parseRawManifestEntry` and `AcornArtifacts.validateManifestLayout`
-via `AcornArtifacts.unescapePkgName`) resolve each locked dependency directory
+via `AcornArtifacts.unescapePkgName` and the shared canonical entry validator
+`AcornArtifacts.validateManifestEntries` / `AcornArtifacts.validateManifestEntry`,
+characterized biconditionally by `AcornArtifacts.validateLocalWorkspaceDir_iff`,
+`AcornArtifacts.validateManifestEntry_iff`, and
+`AcornArtifacts.validateManifestEntries_iff`, with universal entry- and
+output-level invariants proved in `AcornArtifacts.validateManifestLayout_ok_invariants`)
+resolve each locked dependency directory
 to match Lake of Lean v4.36.0's PackageEntry.dirName, so escaped manifest names
 such as `«lean-intent»` and `«acorn-contracts-exec»` resolve to `lean-intent`
 and `acorn-contracts-exec`. `AcornDocument.external` (`lean/AcornDocument.lean`) admits
@@ -1041,7 +1047,14 @@ Concurrently alongside `AcornNativeResourceAudit.auditLoadedWith` and
 `AcornNativeIRCheck.auditSpecsWith`, `lean/AcornTools/Native/Audit.lean`
 invokes `AcornNativeRuntimeResources.auditLoadedWith` (wrapped by
 `AcornNativeRuntimeResources.auditLoaded` in
-`lean/AcornTools/Native/RuntimeResources.lean`) over the admitted IR closure
+`lean/AcornTools/Native/RuntimeResources.lean`, which re-exports its six
+submodules `lean/AcornTools/Native/RuntimeResources/Metrics.lean`,
+`lean/AcornTools/Native/RuntimeResources/CEmit.lean`,
+`lean/AcornTools/Native/RuntimeResources/StaticConsts.lean`,
+`lean/AcornTools/Native/RuntimeResources/CRuntime.lean`,
+`lean/AcornTools/Native/RuntimeResources/Policy.lean`, and
+`lean/AcornTools/Native/RuntimeResources/Costed.lean` via `public import`) over
+the admitted IR closure
 and pre-cached verified emitted `.c` files across every executing package
 (both default and `host-apps` modes), auditing non-entry modules plus
 `Entry.Forever` in the shared admitted environment and finalizing every
@@ -1988,7 +2001,8 @@ the required status check context named gate:
    and partial-rerun attempt guard, and writes the complete provisioning,
    compute, and wall timing table to `$GITHUB_STEP_SUMMARY`.
 
-A failing check, missing shard, or Acorn compute bloat budget failure fails the
+A failing check, missing shard, single-module elaboration budget failure, or
+Acorn compute bloat budget failure fails the
 gate job, and the gate job's result is shown on the pull request. The workflow
 runs for a pull request to any base
 branch, so that one later retargeted to main keeps the run made on its head,
@@ -2253,7 +2267,10 @@ In a GitHub Verify three-phase workflow run of this revision, each check's
 result is read from its owning phase's job log: Phase 1 (the build job) runs
 `./scripts/verify.sh` in "Run verification stages 1 and 2 (360s hard deadline each)"
 (complete single-stage on warm builds with at most 60 excluded modules, or both
-stages otherwise) and packs `acorn-phase1-build`, `acorn-phase1-tools`, and
+stages otherwise), parses Lake per-module build durations and enforces the
+single-module elaboration budget in "Check single-module elaboration budgets and
+publish timing summary" (printing `verify: single-module budget status=...`),
+and packs `acorn-phase1-build`, `acorn-phase1-tools`, and
 `acorn-phase1-dep-libs` in "Pack Phase 1 Lean build and tool artifacts";
 Phase 2 reports `intent-check`, `frame-check`, and `check-owners-log` in
 "Run lean-intent, frame, and owners-log checks" inside the checks job, each
@@ -2464,10 +2481,18 @@ through `acorn-gates` (`lean/AcornTools/Gate.lean`, anchored in
   `lake-manifest.json`, sorted tracked `.lean`/`.c`/`.h` source files, and
   declared direct local workspace `"path"` dependencies (validating each target
   and local-dependency `lake-manifest.json` header, expected *packagesDir*, and package
-  entry layout through `AcornArtifactCache.validateSubpackageManifestLayout`
-  and `AcornArtifactCache.validateTargetLocalPathDep` for expected relative
-  paths and non-self-dependency, while refusing ambient
-  `package-overrides.json` and nested `.git`). Before executing any subcommand,
+  entry layout through `AcornArtifactCache.validateSubpackageManifestLayout`—which
+  delegates per-entry validation to shared `AcornArtifacts.validateManifestEntries`
+  and `AcornArtifacts.validateManifestEntry` paired with
+  `AcornArtifactCache.validateTargetLocalPathDep` for expected relative paths
+  and non-self-dependency, enforcing the same `"path"` rules pinning configFile
+  to `lakefile.toml`, manifestFile to `lake-manifest.json`, `copy != true`, and
+  absent rev alongside `"git"` rules requiring 40-hex rev with absent dir and
+  copy, null subDir, safe component names, and duplicate-free unescaped
+  directory names, proved universally in
+  `AcornArtifactCache.validateTargetLocalPathDep_iff` and
+  `AcornArtifactCache.validateSubpackageManifestLayout_ok_invariants`—while
+  refusing ambient `package-overrides.json` and nested `.git`). Before executing any subcommand,
   `AcornArtifactCache.sha256VectorsHold` runs the same three NIST SHA-256 test
   vectors as AcornFrameCheck (a startup self-check rather than a proof of FIPS
   180-4 equivalence), and `manifest.txt` and `workspace-index.txt` digests are
@@ -3159,7 +3184,8 @@ releases exclusively over Acorn's public binary wire protocol:
   and `lean/AcornTools/AxiomPins/Host.lean`, anchored in `lean/AcornTools/Ownership/Core.lean`,
   `lean/AcornTools/Ownership/Host.lean`, and `lean/AcornTools/Ownership/Verif.lean`, and
   audited under `native-audit` (calibrated `acorn-primitives` and `acorn-candidate`
-  `PackageBudget` ceilings in `lean/AcornTools/Native/RuntimeResources.lean`). Note that
+  `PackageBudget` ceilings in `lean/AcornTools/Native/RuntimeResources/Policy.lean`,
+  re-exported by `lean/AcornTools/Native/RuntimeResources.lean`). Note that
   `AcornPrimitives.CompactTrunk` and `AcornAgentV2.State` (`v2Envelope_roundtrip`,
   `v2Envelope_exact`) certify tagged `Acorn.Checkpoint.EnvelopeSpec` checkpoints
   unconditionally (fitting below 2³² bytes across all legal configurations),
