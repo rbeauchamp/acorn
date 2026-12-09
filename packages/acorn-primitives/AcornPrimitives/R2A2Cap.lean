@@ -71,11 +71,6 @@ structure Config where
   | .nonlinear => cfg.betaMaxNl
   | .bias => cfg.betaMaxBias
 
-@[expose] def Config.alphaInitOf (cfg : Config) : Block → Binary32
-  | .linear => cfg.alphaInitLin
-  | .nonlinear => cfg.alphaInitNl
-  | .bias => cfg.alphaInitBias
-
 @[expose] def fanInRow (obsDim fanIn unitIdx : Nat) : List Nat :=
   (List.range fanIn).map fun k => (unitIdx * 17 + k * 5) % obsDim
 
@@ -146,12 +141,6 @@ structure Config where
 @[expose] def abs32 (x : Binary32) : Binary32 :=
   ⟨x.bits &&& 0x7fffffff⟩
 
-@[expose] def clamp32 (lo hi x : Binary32) : Binary32 :=
-  if x.isNaN then lo
-  else if x.less lo then lo
-  else if hi.less x then hi
-  else x
-
 @[expose] def clampNonneg32 (x : Binary32) : Binary32 :=
   let xf := admit32 x
   if xf.less .zero then .zero else xf
@@ -170,7 +159,7 @@ structure Config where
   admit32 (Portable.exp (admit32 β))
 
 @[expose] def updateBeta32 (cfg : Config) (b : Block) (β dβ : Binary32) : Binary32 :=
-  clamp32 cfg.betaMin (cfg.betaMaxOf b) ((admit32 β).add (admit32 dβ))
+  ((admit32 β).add (admit32 dβ)).saturate cfg.betaMin (cfg.betaMaxOf b)
 
 @[expose] def perturbationUtil32 (σ ws : Binary32) : Binary32 :=
   admit32 ((clampNonneg32 σ).mul (clampNonneg32 ws))
@@ -186,7 +175,7 @@ structure Config where
 
 @[expose] def biasTransfer32 (cfg : Config) (wb fm wu : Binary32) : Binary32 :=
   let raw := (admit32 wb).add ((admit32 fm).mul (admit32 wu))
-  if raw.isNaN then .zero else clamp32 cfg.weightBound.negate cfg.weightBound raw
+  raw.project cfg.weightBound
 
 @[expose] def selectTie32 (cfg : Config) (q qMax : Binary32) : Bool :=
   if !isFiniteBits32 q.bits || !isFiniteBits32 qMax.bits then false
@@ -267,14 +256,8 @@ private def getFanInIdx (cfg : Config) (u k : Nat) : Nat :=
     | none => (u * 17 + k * 5) % (max 1 cfg.obsDim)
   | none => (u * 17 + k * 5) % (max 1 cfg.obsDim)
 
-private def splitMix64 (x : UInt64) : UInt64 :=
-  let z0 := x + 0x9e3779b97f4a7c15
-  let z1 := (z0 ^^^ (z0 >>> 30)) * 0xbf58476d1ce4e5b9
-  let z2 := (z1 ^^^ (z1 >>> 27)) * 0x94d049bb133111eb
-  z2 ^^^ (z2 >>> 31)
-
 private def tokenHash (word : Features.SensorWord) : UInt64 :=
-  splitMix64 (word.channel ^^^ splitMix64 (word.value + 0x517cc1b727220a95))
+  Acorn.Rng.mix64 (word.channel ^^^ Acorn.Rng.mix64 (word.value + 0x517cc1b727220a95))
 
 private def tokenContribution64 (word : Features.SensorWord) : Binary64 :=
   let h := tokenHash word
@@ -577,7 +560,7 @@ private def median32 (ops : R2A2CapOps) (xs : List Binary32) : Binary32 :=
   let gtAccrual1 :=
     if cfg.maturity ≤ state.stepCount then
       let stepAccrual := admitBy ops (cfg.replaceRate.mul (Binary32.ofUInt64 cfg.bankSize.toUInt64))
-      clamp32 .zero Binary32.one ((admitBy ops state.gtAccrual).add stepAccrual)
+      ((admitBy ops state.gtAccrual).add stepAccrual).saturate .zero Binary32.one
     else
       admitBy ops state.gtAccrual
   if gtAccrual1.less Binary32.one then
@@ -693,9 +676,9 @@ private structure HeadBetaUpdates where
     let idx := base + i
     let xi := getB32 xs i
     let ai := admitBy ops ((stepSizeBy ops (getB32 betas idx)).mul scale)
-    let wNew := clamp32 wLo wHi ((getB32 wArr idx).add ((ai.mul td).mul xi))
+    let wNew := ((getB32 wArr idx).add ((ai.mul td).mul xi)).saturate wLo wHi
     let decay := clampNonnegBy ops (Binary32.one.sub (ai.mul (xi.mul xi)))
-    let hNew := clamp32 wLo wHi (((getB32 hArr idx).mul decay).add ((ai.mul td).mul xi))
+    let hNew := (((getB32 hArr idx).mul decay).add ((ai.mul td).mul xi)).saturate wLo wHi
     (setB32 wArr idx wNew, setB32 hArr idx hNew)
 
 @[noinline] private def updateReadoutWeights {w : Acorn.Wire.WireInterface} (ops : R2A2CapOps)
@@ -706,10 +689,10 @@ private structure HeadBetaUpdates where
   let pa := pr.action.val
   let wLo := cfg.weightBound.negate
   let wHi := cfg.weightBound
-  let wBiasNew := clamp32 wLo wHi ((getB32 hd.wBias pa).add (upd.effABias.mul td))
-  let hBiasNew := clamp32 wLo wHi
+  let wBiasNew := ((getB32 hd.wBias pa).add (upd.effABias.mul td)).saturate wLo wHi
+  let hBiasNew :=
     (((getB32 hd.hBias pa).mul (clampNonnegBy ops (Binary32.one.sub upd.effABias))).add
-      (upd.effABias.mul td))
+      (upd.effABias.mul td)).saturate wLo wHi
   let (wLin', hLin') :=
     updateWeightSlice ops wLo wHi td upd.scaleLin cfg.obsDim (pa * cfg.obsDim)
       pr.obs hd.wLin upd.betaLinPre hd.hLin
@@ -760,13 +743,13 @@ private structure HeadBetaUpdates where
       let (vw1, gw1) := foldNat halfFan (vw, gw) fun (vAcc, gAcc) k =>
         let idxP := getFanInIdx cfg u k
         let idxQ := getFanInIdx cfg u (halfFan + k)
-        let vNew := clamp32 wLo wHi
-          ((getB32 vAcc (base + k)).add (stepP.mul (getB32 pr.obs idxP)))
-        let gNew := clamp32 wLo wHi
-          ((getB32 gAcc (base + k)).add (stepQ.mul (getB32 pr.obs idxQ)))
+        let vNew :=
+          ((getB32 vAcc (base + k)).add (stepP.mul (getB32 pr.obs idxP))).saturate wLo wHi
+        let gNew :=
+          ((getB32 gAcc (base + k)).add (stepQ.mul (getB32 pr.obs idxQ))).saturate wLo wHi
         (setB32 vAcc (base + k) vNew, setB32 gAcc (base + k) gNew)
-      let vbNew := clamp32 wLo wHi ((getB32 vb u).add stepP)
-      let gbNew := clamp32 wLo wHi ((getB32 gb u).add stepQ)
+      let vbNew := ((getB32 vb u).add stepP).saturate wLo wHi
+      let gbNew := ((getB32 gb u).add stepQ).saturate wLo wHi
       (vw1, setB32 vb u vbNew, gw1, setB32 gb u gbNew)
   { valW := valW', valB := valB', gateW := gateW', gateB := gateB' }
 
@@ -775,7 +758,7 @@ private structure HeadBetaUpdates where
     (rewardAdmitted qAction : Binary32) : AgentState w :=
   let cfg := state.cfg
   let tdRaw := rewardAdmitted.add ((cfg.gamma.mul qAction).sub pr.qVal)
-  let td := if tdRaw.isNaN then .zero else clamp32 ⟨0xc3800000⟩ ⟨0x43800000⟩ tdRaw
+  let td := tdRaw.project ⟨0x43800000⟩
   let oldWNl := state.head.wNl
   let upd := updateHeadBetas ops state pr td
   let hd' := updateReadoutWeights ops state pr td upd
@@ -848,11 +831,6 @@ private structure HeadBetaUpdates where
 @[noinline] def r2a2CapWireInit (w : Acorn.Wire.WireInterface)
     (seed : UInt64) : WireState w :=
   r2a2CapWireInitWith defaultR2A2CapOps w seed
-
-@[noinline] def r2a2CapWireStep (w : Acorn.Wire.WireInterface) (state : WireState w)
-    (percept : Acorn.Poly.PolyPercept w.iface) :
-    Acorn.Poly.PolyAction w.iface × WireState w :=
-  r2a2CapStep w state percept
 
 @[noinline] def mkR2A2CapFactory (ops : R2A2CapOps) : Acorn.Wire.PolyWireFactory WireState where
   agentId := r2a2CapAgentId
@@ -1058,15 +1036,15 @@ private theorem learnFromPrev_gtAccrual {w : Acorn.Wire.WireInterface} (ops : R2
 @[expose] def biasStepFormula (betaMin betaMaxBias etaBias metaStep gamma weightBound
     bInit hInit wInit rew qAct qPrev : Binary32) : Binary32 :=
   let tdRaw := rew.add ((gamma.mul qAct).sub qPrev)
-  let td := if tdRaw.isNaN then .zero else clamp32 ⟨0xc3800000⟩ ⟨0x43800000⟩ tdRaw
-  let bBias0 := clamp32 betaMin betaMaxBias
-    ((admit32 bInit).add (admit32 (admit32 ((metaStep.mul td).mul hInit))))
+  let td := tdRaw.project ⟨0x43800000⟩
+  let bBias0 := ((admit32 bInit).add (admit32 (admit32 ((metaStep.mul td).mul hInit)))).saturate
+    betaMin betaMaxBias
   let aBias0 := stepSize32 bBias0
   let effABias :=
     if etaBias.less aBias0 then
       admit32 (aBias0.mul (admit32 (etaBias.div aBias0)))
     else aBias0
-  clamp32 weightBound.negate weightBound (wInit.add (effABias.mul td))
+  (wInit.add (effABias.mul td)).saturate weightBound.negate weightBound
 
 private theorem learnFromPrev_head_wBias {w : Acorn.Wire.WireInterface} (state : AgentState w)
     (pr : PrevRecord w.iface.maxActions.word.toNat) (rew qAct : Binary32) :
@@ -1080,7 +1058,7 @@ private theorem learnFromPrev_head_wBias {w : Acorn.Wire.WireInterface} (state :
   unfold learnFromPrev updateReadoutWeights updateHeadBetas biasStepFormula
   dsimp only
   simp only [admitBy_default, stepSizeBy_default, updateBetaBy_default, updateBeta32]
-  split <;> split <;> rfl
+  split <;> rename_i h <;> simp [h]
 
 private theorem applyGtReplacement_stepCount {w : Acorn.Wire.WireInterface} (ops : R2A2CapOps)
     (state : AgentState w) :
@@ -1088,8 +1066,9 @@ private theorem applyGtReplacement_stepCount {w : Acorn.Wire.WireInterface} (ops
   unfold applyGtReplacement
   dsimp only
   generalize (if state.cfg.maturity ≤ state.stepCount then
-      clamp32 .zero Binary32.one ((admitBy ops state.gtAccrual).add
-        (admitBy ops (state.cfg.replaceRate.mul (Binary32.ofUInt64 state.cfg.bankSize.toUInt64))))
+      ((admitBy ops state.gtAccrual).add
+        (admitBy ops (state.cfg.replaceRate.mul (Binary32.ofUInt64 state.cfg.bankSize.toUInt64)))).saturate
+        .zero Binary32.one
     else admitBy ops state.gtAccrual) = gtA
   cases h1 : gtA.less Binary32.one with
   | true => simp
@@ -1111,8 +1090,8 @@ private theorem applyGtReplacement_early {w : Acorn.Wire.WireInterface} (state :
 @[expose] def twoStepBiasNewConst : Binary32 :=
   biasStepFormula defaultBetaMin (Portable.ln defaultEtaBias) defaultEtaBias defaultMetaStep
     defaultGamma defaultWeightBound
-    (clamp32 defaultBetaMin (Portable.ln defaultEtaBias)
-      ((admit32 (Portable.ln defaultAlphaInitBias)).add (admit32 .zero)))
+    (((admit32 (Portable.ln defaultAlphaInitBias)).add (admit32 .zero)).saturate
+      defaultBetaMin (Portable.ln defaultEtaBias))
     .zero .zero Binary32.one .zero .zero
 
 theorem AgentState.initial_cfg (w : Acorn.Wire.WireInterface) (cfg : Config) (seed : UInt64) :

@@ -4,10 +4,10 @@ public import AcornPrimitives.R2A2Cap
 public import AcornVerif.Intent.Decisions
 public import AcornContractsVerif.CurrentArithmetic
 public import AcornContractsVerif.CurrentOrder
-import AcornContractsVerif.CurrentRounding
+public import AcornContractsVerif.CurrentRounding
 import AcornVerif.CurrentBackupBounds
-import AcornVerif.PortableActivationError
-import AcornVerif.PortableExpError
+public import AcornVerif.PortableActivationError
+public import AcornVerif.PortableExpError
 import AcornVerif.PortableLnError
 
 @[expose] public section
@@ -95,9 +95,11 @@ structure kernelValid (k : R2A2CapKernelFn) : Prop where
       numerical32 (k.ops.sparseUnit u p q) ≤ 1
   sparseUnitZeroP : ∀ u q, numerical32 (k.ops.sparseUnit u .zero q) = 0
   sparseUnitBilinearZeroQ : ∀ p, numerical32 (k.ops.sparseUnit .bilinear p .zero) = 0
-  sparseUnitResponsive :
-    0 < numerical32 (k.ops.sparseUnit .tanhGlu Binary32.one .zero) ∧
-      0 < numerical32 (k.ops.sparseUnit .bilinear Binary32.one Binary32.one)
+  sparseUnitApprox : ∀ p q : Binary32, p.Finite → q.Finite →
+    |(numerical32 (k.ops.sparseUnit .bilinear p q) : ℝ) -
+      realTanh (numerical32 p : ℝ) * realTanh (numerical32 q : ℝ)| ≤ 1 / 1000000 ∧
+    |(numerical32 (k.ops.sparseUnit .tanhGlu p q) : ℝ) -
+      realTanh (numerical32 p : ℝ) * realSigmoid (numerical32 q : ℝ)| ≤ 1 / 1000000
   betaBounds : ∀ b β dβ,
     let c := (k.factory.init probeWire 0).cfg
     (k.ops.updateBeta c b β dβ).Finite ∧
@@ -107,24 +109,33 @@ structure kernelValid (k : R2A2CapKernelFn) : Prop where
       0 < numerical32 (k.ops.stepSize (k.ops.updateBeta c b β dβ)) ∧
       numerical32 (k.ops.stepSize (k.ops.updateBeta c b β dβ)) ≤
         numerical32 (c.etaOf b) + 1 / 1000000
-  betaNonFrozenAndStepMono : ∀ b,
+  stepSizeExpError : ∀ (b : Acorn.R2A2Cap.Block) (β : Binary32),
     let c := (k.factory.init probeWire 0).cfg
-    numerical32 (⟨0xc0a00000⟩ : Binary32) <
-        numerical32 (k.ops.updateBeta c b ⟨0xc0a00000⟩ ⟨0x3f000000⟩) ∧
-      k.ops.updateBeta c b (c.betaMaxOf b) ⟨0x41200000⟩ = c.betaMaxOf b ∧
-      k.ops.updateBeta c b c.betaMin ⟨0xbf800000⟩ = c.betaMin ∧
-      numerical32 (k.ops.stepSize ⟨0xc0a00000⟩) < numerical32 (k.ops.stepSize ⟨0xc0800000⟩)
+    β.Finite → numerical32 c.betaMin ≤ numerical32 β →
+      numerical32 β ≤ numerical32 (c.betaMaxOf b) →
+      (k.ops.stepSize β).Finite ∧
+        0 < numerical32 (k.ops.stepSize β) ∧
+        |(numerical32 (k.ops.stepSize β) : ℝ) - Real.exp (numerical32 β : ℝ)| ≤
+          (1 / 2 + (2 : ℝ) ^ (-15 : Int)) * ulp Format.binary32 (Real.exp (numerical32 β : ℝ))
+  updateBetaExact : ∀ b β dβ,
+    let c := (k.factory.init probeWire 0).cfg
+    let raw := (admit32 β).add (admit32 dβ)
+    let res := k.ops.updateBeta c b β dβ
+    (raw.less c.betaMin = true → res = c.betaMin) ∧
+      ((c.betaMaxOf b).less raw = true → res = c.betaMaxOf b) ∧
+      (raw.Finite → numerical32 raw < numerical32 c.betaMin → res = c.betaMin) ∧
+      (raw.Finite → numerical32 (c.betaMaxOf b) < numerical32 raw → res = c.betaMaxOf b) ∧
+      (raw.Finite → numerical32 c.betaMin ≤ numerical32 raw →
+        numerical32 raw ≤ numerical32 (c.betaMaxOf b) → res = raw)
   utilProps : ∀ σ ws,
     (k.ops.perturbationUtil σ ws).Finite ∧
       0 ≤ numerical32 (k.ops.perturbationUtil σ ws) ∧
-      numerical32 (k.ops.perturbationUtil .zero ws) = 0 ∧
-      numerical32 (k.ops.perturbationUtil σ .zero) = 0
-  utilMono :
-    0 < numerical32 (k.ops.perturbationUtil Binary32.one Binary32.one) ∧
-      numerical32 (k.ops.perturbationUtil Binary32.one Binary32.one) <
-        numerical32 (k.ops.perturbationUtil ⟨0x40000000⟩ Binary32.one) ∧
-      numerical32 (k.ops.perturbationUtil Binary32.one Binary32.one) <
-        numerical32 (k.ops.perturbationUtil Binary32.one ⟨0x40000000⟩)
+      ((¬ σ.Finite ∨ numerical32 σ ≤ 0 ∨ ¬ ws.Finite ∨ numerical32 ws ≤ 0) →
+        numerical32 (k.ops.perturbationUtil σ ws) = 0)
+  utilExact : ∀ σ ws,
+    σ.Finite → 0 ≤ numerical32 σ → ws.Finite → 0 ≤ numerical32 ws → (σ.mul ws).Finite →
+      (numerical32 (k.ops.perturbationUtil σ ws) : ℝ) =
+        roundNearestEven Format.binary32 ((numerical32 σ : ℝ) * (numerical32 ws : ℝ))
   gtEligibleIff : ∀ q : GtQuery32,
     let c := (k.factory.init probeWire 0).cfg
     q.meanAlpha.Finite → q.medAlpha.Finite → q.rankUtil.Finite → q.medUtil.Finite →
@@ -138,13 +149,17 @@ structure kernelValid (k : R2A2CapKernelFn) : Prop where
     (k.ops.biasTransfer c wb fm wu).Finite ∧
       -(numerical32 c.weightBound) ≤ numerical32 (k.ops.biasTransfer c wb fm wu) ∧
       numerical32 (k.ops.biasTransfer c wb fm wu) ≤ numerical32 c.weightBound
-  biasTransferWitness :
+  biasTransferExact : ∀ wb fm wu,
     let c := (k.factory.init probeWire 0).cfg
-    numerical32 (k.ops.biasTransfer c Binary32.one ⟨0x40000000⟩ ⟨0x40400000⟩) = 7 ∧
-      numerical32 (k.ops.biasTransfer c c.weightBound Binary32.one Binary32.one) =
-        numerical32 c.weightBound ∧
-      numerical32 (k.ops.biasTransfer c c.weightBound.negate ⟨0xbf800000⟩ Binary32.one) =
-        -(numerical32 c.weightBound)
+    let raw := (admit32 wb).add ((admit32 fm).mul (admit32 wu))
+    let res := k.ops.biasTransfer c wb fm wu
+    (raw.isNaN = true → res = .zero) ∧
+      (raw.less c.weightBound.negate = true → res = c.weightBound.negate) ∧
+      (c.weightBound.less raw = true → res = c.weightBound) ∧
+      (raw.Finite → numerical32 raw < -(numerical32 c.weightBound) → res = c.weightBound.negate) ∧
+      (raw.Finite → numerical32 c.weightBound < numerical32 raw → res = c.weightBound) ∧
+      (raw.Finite → -(numerical32 c.weightBound) ≤ numerical32 raw →
+        numerical32 raw ≤ numerical32 c.weightBound → res = raw)
   selectTieIff : ∀ q qMax,
     let c := (k.factory.init probeWire 0).cfg
     q.Finite → qMax.Finite →
@@ -614,25 +629,164 @@ private theorem ulp32_le_of_ge_sub {x : ℝ} (hsub : (2 : ℝ) ^ (-126 : Int) �
   rw [hcexp, sub_eq_add_neg, zpow_add₀ two_ne_zero]
   exact mul_le_mul_of_nonneg_right hbs (zpow_pos zero_lt_two (-23)).le
 
-private theorem clamp32_bounds (lo hi x : Binary32) (hlo : lo.Finite) (hhi : hi.Finite)
+private theorem saturate32_exact (lo hi raw : Binary32) (hlo : lo.Finite) (hhi : hi.Finite)
     (hord : numerical32 lo ≤ numerical32 hi) :
-    (clamp32 lo hi x).Finite ∧
-      numerical32 lo ≤ numerical32 (clamp32 lo hi x) ∧
-      numerical32 (clamp32 lo hi x) ≤ numerical32 hi := by
+    (raw.saturate lo hi).Finite ∧
+      numerical32 lo ≤ numerical32 (raw.saturate lo hi) ∧
+      numerical32 (raw.saturate lo hi) ≤ numerical32 hi ∧
+      (raw.less lo = true → raw.saturate lo hi = lo) ∧
+      (hi.less raw = true → raw.saturate lo hi = hi) ∧
+      (raw.Finite → numerical32 raw < numerical32 lo → raw.saturate lo hi = lo) ∧
+      (raw.Finite → numerical32 hi < numerical32 raw → raw.saturate lo hi = hi) ∧
+      (raw.Finite → numerical32 lo ≤ numerical32 raw → numerical32 raw ≤ numerical32 hi →
+        raw.saturate lo hi = raw) := by
   have hordKey : lo.key ≤ hi.key := (numerical32_order lo hi hlo hhi).mp hord
   let iv : Interval32 := ⟨lo, hi, hlo, hhi, hordKey⟩
-  have hEq : clamp32 lo hi x = iv.saturate x := by
-    unfold clamp32 Interval32.saturate
-    rw [Binary32.saturate_eq_less]
-    dsimp only [iv]
-    by_cases hn : x.isNaN = true
-    · simp [hn]
-    · have hnf : x.isNaN = false := Bool.eq_false_iff.mpr hn
-      simp [hnf]
-  rw [hEq]
-  have hC := Interval32.saturate_contains iv x
+  have hC : iv.Contains (raw.saturate lo hi) := Interval32.saturate_contains iv raw
+  have hLtFn : raw.less lo = true → raw.saturate lo hi = lo := by
+    intro hLt
+    rw [Binary32.saturate_eq_less, hLt, Bool.or_true]
+    simp
+  have hGtFn : hi.less raw = true → raw.saturate lo hi = hi := by
+    intro hGt
+    have hGt' := hGt
+    rw [Binary32.less_eq_key, Binary32.finite_not_nan hi hhi] at hGt'
+    simp only [Bool.not_false, Bool.true_and, Bool.and_eq_true, Bool.not_eq_true',
+      decide_eq_true_eq] at hGt'
+    have hNotLt : raw.less lo = false := by
+      rw [Binary32.less_eq_key, hGt'.1, Binary32.finite_not_nan lo hlo]
+      simp only [Bool.not_false, Bool.true_and, decide_eq_false_iff_not]
+      omega
+    rw [Binary32.saturate_eq_less, hGt'.1, hNotLt, hGt]
+    simp
   refine ⟨hC.1, (numerical32_order lo _ hlo hC.1).mpr hC.2.1,
-    (numerical32_order _ hi hC.1 hhi).mpr hC.2.2⟩
+    (numerical32_order _ hi hC.1 hhi).mpr hC.2.2, hLtFn, hGtFn, ?_, ?_, ?_⟩
+  · intro hFin hLt
+    exact hLtFn (by rw [numerical32_less raw lo hFin hlo]; exact decide_eq_true hLt)
+  · intro hFin hGt
+    exact hGtFn (by rw [numerical32_less hi raw hhi hFin]; exact decide_eq_true hGt)
+  · intro hFin hLoR hHiR
+    exact Interval32.saturate_identity iv raw
+      ⟨hFin, (numerical32_order lo raw hlo hFin).mp hLoR,
+        (numerical32_order raw hi hFin hhi).mp hHiR⟩
+
+private theorem project32_exact (bound raw : Binary32) (hHi : bound.Finite)
+    (hLo : bound.negate.Finite) (hZeroLo : numerical32 bound.negate ≤ 0)
+    (hZeroHi : 0 ≤ numerical32 bound) :
+    (raw.project bound).Finite ∧
+      numerical32 bound.negate ≤ numerical32 (raw.project bound) ∧
+      numerical32 (raw.project bound) ≤ numerical32 bound ∧
+      (raw.isNaN = true → raw.project bound = .zero) ∧
+      (raw.less bound.negate = true → raw.project bound = bound.negate) ∧
+      (bound.less raw = true → raw.project bound = bound) ∧
+      (raw.Finite → numerical32 raw < numerical32 bound.negate →
+        raw.project bound = bound.negate) ∧
+      (raw.Finite → numerical32 bound < numerical32 raw → raw.project bound = bound) ∧
+      (raw.Finite → numerical32 bound.negate ≤ numerical32 raw →
+        numerical32 raw ≤ numerical32 bound → raw.project bound = raw) := by
+  have hordKey : bound.negate.key ≤ bound.key :=
+    (numerical32_order bound.negate bound hLo hHi).mp (le_trans hZeroLo hZeroHi)
+  have hzFin : Binary32.zero.Finite := by decide
+  have hzVal : numerical32 Binary32.zero = 0 := by decide
+  let iv : Interval32 := ⟨bound.negate, bound, hLo, hHi, hordKey⟩
+  let sym : Symmetric32 :=
+    ⟨iv, rfl, ⟨hzFin,
+      (numerical32_order bound.negate .zero hLo hzFin).mp (by rwa [hzVal]),
+      (numerical32_order .zero bound hzFin hHi).mp (by rwa [hzVal])⟩⟩
+  have hC : iv.Contains (raw.project bound) := Symmetric32.symmetric_project_contains sym raw
+  have hLtFn : raw.less bound.negate = true → raw.project bound = bound.negate := by
+    intro hLt
+    have hLt' := hLt
+    rw [Binary32.less_eq_key, Binary32.finite_not_nan bound.negate hLo] at hLt'
+    simp only [Bool.not_false, Bool.and_true, Bool.and_eq_true, Bool.not_eq_true',
+      decide_eq_true_eq] at hLt'
+    have hNotGt : bound.less raw = false := by
+      rw [Binary32.less_eq_key, Binary32.finite_not_nan bound hHi, hLt'.1]
+      simp only [Bool.not_false, Bool.true_and, decide_eq_false_iff_not]
+      omega
+    unfold Binary32.project
+    rw [hLt'.1, hNotGt, hLt]
+    simp
+  have hGtFn : bound.less raw = true → raw.project bound = bound := by
+    intro hGt
+    have hGt' := hGt
+    rw [Binary32.less_eq_key, Binary32.finite_not_nan bound hHi] at hGt'
+    simp only [Bool.not_false, Bool.true_and, Bool.and_eq_true, Bool.not_eq_true',
+      decide_eq_true_eq] at hGt'
+    unfold Binary32.project
+    rw [hGt'.1, hGt]
+    simp
+  refine ⟨hC.1, (numerical32_order bound.negate _ hLo hC.1).mpr hC.2.1,
+    (numerical32_order _ bound hC.1 hHi).mpr hC.2.2,
+    fun hNaN => by unfold Binary32.project; rw [hNaN]; rfl,
+    hLtFn, hGtFn, ?_, ?_, ?_⟩
+  · intro hFin hLt
+    exact hLtFn (by rw [numerical32_less raw bound.negate hFin hLo]; exact decide_eq_true hLt)
+  · intro hFin hGt
+    exact hGtFn (by rw [numerical32_less bound raw hHi hFin]; exact decide_eq_true hGt)
+  · intro hFin hLoR hHiR
+    exact Symmetric32.symmetric_project_identity sym raw
+      ⟨hFin, (numerical32_order bound.negate raw hLo hFin).mp hLoR,
+        (numerical32_order raw bound hFin hHi).mp hHiR⟩
+
+theorem stepSize32_exp_error (w : WireInterface) (b : Acorn.R2A2Cap.Block) (β : Binary32)
+    (hFin : β.Finite)
+    (hLo : numerical32 (Config.forWire w).betaMin ≤ numerical32 β)
+    (hHi : numerical32 β ≤ numerical32 ((Config.forWire w).betaMaxOf b)) :
+    (stepSize32 β).Finite ∧
+      0 < numerical32 (stepSize32 β) ∧
+      |(numerical32 (stepSize32 β) : ℝ) - Real.exp (numerical32 β : ℝ)| ≤
+        (1 / 2 + (2 : ℝ) ^ (-15 : Int)) * ulp Format.binary32 (Real.exp (numerical32 β : ℝ)) := by
+  have hMaxHi : numerical32 ((Config.forWire w).betaMaxOf b) ≤ -1 := by
+    cases b with
+    | linear =>
+      simp only [Acorn.R2A2Cap.Config.betaMaxOf, Config.forWire]
+      exact etaLin_ln_spec.2.2.2.1
+    | nonlinear =>
+      simp only [Acorn.R2A2Cap.Config.betaMaxOf, Config.forWire]
+      exact etaLin_ln_spec.2.2.2.1
+    | bias =>
+      simp only [Acorn.R2A2Cap.Config.betaMaxOf, Config.forWire]
+      exact etaBias_ln_spec.2.2.2.1
+  have hβLo : (-16 : ℚ) ≤ numerical32 β := by
+    change numerical32 defaultBetaMin ≤ numerical32 β at hLo
+    rwa [defaultBetaMin_val] at hLo
+  have hBelowOvf : β.key ≤ 0x42b17217 := by
+    have hBoundFin : (⟨0x42b17217⟩ : Binary32).Finite := by decide
+    have hBoundVal : (0 : ℚ) ≤ numerical32 ⟨0x42b17217⟩ := by
+      change (0 : ℚ) ≤ (1 : ℚ) * 11629079 * (2 : ℚ) ^ (-17 : Int); norm_num
+    exact (numerical32_order β ⟨0x42b17217⟩ hFin hBoundFin).mp (by linarith)
+  have hExp := PortableExpError.exp_error β hFin hBelowOvf
+  have hStepEq : stepSize32 β = Portable.exp β := by
+    unfold stepSize32
+    rw [admit32_of_finite β hFin, admit32_of_finite (Portable.exp β) hExp.1]
+  have hExpPos : (0 : ℚ) < numerical32 (Portable.exp β) := by
+    apply (Rat.cast_lt (K := ℝ)).mp
+    push_cast
+    have hErr := hExp.2.1
+    have hExpLb : (2 : ℝ) ^ (-24 : Int) ≤ Real.exp (numerical32 β : ℝ) := by
+      have hLog2 := PortableExpError.log2_bounds
+      have h1 : (-24 : ℝ) * Real.log 2 ≤ (numerical32 β : ℝ) := by
+        have hLoR : (-16 : ℝ) ≤ (numerical32 β : ℝ) := by
+          have h := (Rat.cast_le (K := ℝ)).mpr hβLo; push_cast at h; exact h
+        linarith [hLog2.1]
+      calc (2 : ℝ) ^ (-24 : Int)
+          = Real.exp ((-24 : Int) * Real.log 2) := (PortableExpError.exp_zpow_log2 (-24)).symm
+        _ ≤ Real.exp (numerical32 β : ℝ) := Real.exp_le_exp.mpr (by simpa using h1)
+    have hUlpBound :
+        |(numerical32 (Portable.exp β) : ℝ) - Real.exp (numerical32 β : ℝ)| ≤
+          (1 / 2 + (2 : ℝ) ^ (-15 : Int)) *
+            (Real.exp (numerical32 β : ℝ) * (2 : ℝ) ^ (-23 : Int)) := by
+      have hSub : (2 : ℝ) ^ (-126 : Int) ≤ Real.exp (numerical32 β : ℝ) :=
+        le_trans (by norm_num) hExpLb
+      have hU2 := ulp32_le_of_ge_sub hSub
+      exact hErr.trans (mul_le_mul_of_nonneg_left hU2 (by norm_num))
+    have hLoB := (abs_le.mp hUlpBound).1
+    have hSmall : (1 / 2 + (2 : ℝ) ^ (-15 : Int)) * (2 : ℝ) ^ (-23 : Int) ≤ 1 / 2 := by norm_num
+    have hPosE := Real.exp_pos (numerical32 β : ℝ)
+    nlinarith
+  rw [hStepEq]
+  exact ⟨hExp.1, hExpPos, hExp.2.1⟩
 
 theorem updateBeta32_and_stepSize32_bounds (w : WireInterface) (b : Acorn.R2A2Cap.Block)
     (β dβ : Binary32) :
@@ -663,49 +817,12 @@ theorem updateBeta32_and_stepSize32_bounds (w : WireInterface) (b : Acorn.R2A2Ca
   have hOrd : numerical32 cfg.betaMin ≤ numerical32 (cfg.betaMaxOf b) := by
     change numerical32 defaultBetaMin ≤ _
     rw [defaultBetaMin_val]; linarith
-  have hCl := clamp32_bounds cfg.betaMin (cfg.betaMaxOf b)
+  have hCl := saturate32_exact cfg.betaMin (cfg.betaMaxOf b)
     ((admit32 β).add (admit32 dβ)) hMinFin hMaxSpec.2.1 hOrd
   have hβ'Fin : β'.Finite := hCl.1
-  have hβ'Lo : (-16 : ℚ) ≤ numerical32 β' := by
-    have h1 := hCl.2.1
-    change numerical32 defaultBetaMin ≤ numerical32 β' at h1
-    rw [defaultBetaMin_val] at h1; exact h1
-  have hβ'Hi : numerical32 β' ≤ numerical32 (cfg.betaMaxOf b) := hCl.2.2
-  have hBelowOvf : β'.key ≤ 0x42b17217 := by
-    have hBoundFin : (⟨0x42b17217⟩ : Binary32).Finite := by decide
-    have hBoundVal : (0 : ℚ) ≤ numerical32 ⟨0x42b17217⟩ := by
-      change (0 : ℚ) ≤ (1 : ℚ) * 11629079 * (2 : ℚ) ^ (-17 : Int); norm_num
-    exact (numerical32_order β' ⟨0x42b17217⟩ hβ'Fin hBoundFin).mp (by linarith)
-  have hExp := PortableExpError.exp_error β' hβ'Fin hBelowOvf
-  have hStepEq : stepSize32 β' = Portable.exp β' := by
-    unfold stepSize32
-    rw [admit32_of_finite β' hβ'Fin, admit32_of_finite (Portable.exp β') hExp.1]
-  have hExpPos : (0 : ℚ) < numerical32 (Portable.exp β') := by
-    apply (Rat.cast_lt (K := ℝ)).mp
-    push_cast
-    have hErr := hExp.2.1
-    have hExpLb : (2 : ℝ) ^ (-24 : Int) ≤ Real.exp (numerical32 β' : ℝ) := by
-      have hLog2 := PortableExpError.log2_bounds
-      have h1 : (-24 : ℝ) * Real.log 2 ≤ (numerical32 β' : ℝ) := by
-        have hLoR : (-16 : ℝ) ≤ (numerical32 β' : ℝ) := by
-          have h := (Rat.cast_le (K := ℝ)).mpr hβ'Lo; push_cast at h; exact h
-        linarith [hLog2.1]
-      calc (2 : ℝ) ^ (-24 : Int)
-          = Real.exp ((-24 : Int) * Real.log 2) := (PortableExpError.exp_zpow_log2 (-24)).symm
-        _ ≤ Real.exp (numerical32 β' : ℝ) := Real.exp_le_exp.mpr (by simpa using h1)
-    have hUlpBound :
-        |(numerical32 (Portable.exp β') : ℝ) - Real.exp (numerical32 β' : ℝ)| ≤
-          (1 / 2 + (2 : ℝ) ^ (-15 : Int)) *
-            (Real.exp (numerical32 β' : ℝ) * (2 : ℝ) ^ (-23 : Int)) := by
-      have hSub : (2 : ℝ) ^ (-126 : Int) ≤ Real.exp (numerical32 β' : ℝ) :=
-        le_trans (by norm_num) hExpLb
-      have hU2 := ulp32_le_of_ge_sub hSub
-      exact hErr.trans (mul_le_mul_of_nonneg_left hU2 (by norm_num))
-    have hLo := (abs_le.mp hUlpBound).1
-    have hSmall : (1 / 2 + (2 : ℝ) ^ (-15 : Int)) * (2 : ℝ) ^ (-23 : Int) ≤ 1 / 2 := by norm_num
-    have hPosE := Real.exp_pos (numerical32 β' : ℝ)
-    nlinarith
-  have hStepLe : numerical32 (Portable.exp β') ≤ numerical32 (cfg.etaOf b) + 1 / 1000000 := by
+  have hβ'Hi : numerical32 β' ≤ numerical32 (cfg.betaMaxOf b) := hCl.2.2.1
+  have hSt := stepSize32_exp_error w b β' hβ'Fin hCl.2.1 hβ'Hi
+  have hStepLe : numerical32 (stepSize32 β') ≤ numerical32 (cfg.etaOf b) + 1 / 1000000 := by
     apply (Rat.cast_le (K := ℝ)).mp
     push_cast
     have hExpMono : Real.exp (numerical32 β' : ℝ) ≤ Real.exp (numerical32 (cfg.betaMaxOf b) : ℝ) :=
@@ -796,38 +913,30 @@ theorem updateBeta32_and_stepSize32_bounds (w : WireInterface) (b : Acorn.R2A2Ca
       rw [ulp_abs, ulp_zpow] at hm
       have hT : Format.binary32.targetExponent ((-1 : Int) + 1) = (-24 : Int) := by decide
       rwa [hT] at hm
-    have hErrBeta : (numerical32 (Portable.exp β') : ℝ) - Real.exp (numerical32 β' : ℝ) ≤
+    have hErrBeta : (numerical32 (stepSize32 β') : ℝ) - Real.exp (numerical32 β' : ℝ) ≤
         1 / 16777216 := by
       have hC : (1 / 2 + (2 : ℝ) ^ (-15 : Int)) ≤ 1 := by norm_num
       have h24 : (2 : ℝ) ^ (-24 : Int) = 1 / 16777216 := by norm_num
-      have hB : |(numerical32 (Portable.exp β') : ℝ) - Real.exp (numerical32 β' : ℝ)| ≤
+      have hB : |(numerical32 (stepSize32 β') : ℝ) - Real.exp (numerical32 β' : ℝ)| ≤
           1 / 16777216 :=
-        hExp.2.1.trans ((mul_le_mul_of_nonneg_right hC
+        hSt.2.2.trans ((mul_le_mul_of_nonneg_right hC
           (ulp_pos Format.binary32 _).le).trans (by rw [← h24]; simpa using hUlpBeta))
       exact (abs_le.mp hB).2
     linarith
-  rw [hStepEq]
-  exact ⟨hβ'Fin, hCl.2.1, hβ'Hi, hExp.1, hExpPos, hStepLe⟩
+  exact ⟨hβ'Fin, hCl.2.1, hβ'Hi, hSt.1, hSt.2.1, hStepLe⟩
 
-theorem stepSize32_strictMono_witness :
-    numerical32 (stepSize32 ⟨0xc0a00000⟩) < numerical32 (stepSize32 ⟨0xc0800000⟩) := by
-  have hx5Fin : (⟨0xc0a00000⟩ : Binary32).Finite := by decide
-  have hx5Key : (⟨0xc0a00000⟩ : Binary32).key ≤ 0x42b17217 := by decide
+private theorem exp_error_m5_lt_m4 (y5 y4 : Binary32)
+    (h5 : |(numerical32 y5 : ℝ) - Real.exp (numerical32 (⟨0xc0a00000⟩ : Binary32) : ℝ)| ≤
+      (1 / 2 + (2 : ℝ) ^ (-15 : Int)) *
+        ulp Format.binary32 (Real.exp (numerical32 (⟨0xc0a00000⟩ : Binary32) : ℝ)))
+    (h4 : |(numerical32 y4 : ℝ) - Real.exp (numerical32 (⟨0xc0800000⟩ : Binary32) : ℝ)| ≤
+      (1 / 2 + (2 : ℝ) ^ (-15 : Int)) *
+        ulp Format.binary32 (Real.exp (numerical32 (⟨0xc0800000⟩ : Binary32) : ℝ))) :
+    numerical32 y5 < numerical32 y4 := by
   have hx5Val : numerical32 (⟨0xc0a00000⟩ : Binary32) = -5 := by
     change (-1 : ℚ) * 10485760 * (2 : ℚ) ^ (-21 : Int) = -5; norm_num
-  have hExp5 := PortableExpError.exp_error ⟨0xc0a00000⟩ hx5Fin hx5Key
-  have hStep5Eq : stepSize32 ⟨0xc0a00000⟩ = Portable.exp ⟨0xc0a00000⟩ := by
-    unfold stepSize32
-    rw [admit32_of_finite _ hx5Fin, admit32_of_finite _ hExp5.1]
-  have hx4Fin : (⟨0xc0800000⟩ : Binary32).Finite := by decide
-  have hx4Key : (⟨0xc0800000⟩ : Binary32).key ≤ 0x42b17217 := by decide
   have hx4Val : numerical32 (⟨0xc0800000⟩ : Binary32) = -4 := by
     change (-1 : ℚ) * 8388608 * (2 : ℚ) ^ (-21 : Int) = -4; norm_num
-  have hExp4 := PortableExpError.exp_error ⟨0xc0800000⟩ hx4Fin hx4Key
-  have hStep4Eq : stepSize32 ⟨0xc0800000⟩ = Portable.exp ⟨0xc0800000⟩ := by
-    unfold stepSize32
-    rw [admit32_of_finite _ hx4Fin, admit32_of_finite _ hExp4.1]
-  rw [hStep5Eq, hStep4Eq]
   apply (Rat.cast_lt (K := ℝ)).mp
   have hE5Upper : Real.exp (-5 : ℝ) ≤ 1 / 113 := by
     have h1 : (113 : ℝ) ≤ Real.exp (5 : ℝ) := by
@@ -845,7 +954,7 @@ theorem stepSize32_strictMono_witness :
     rw [ulp_abs, ulp_zpow] at hm
     have hT : Format.binary32.targetExponent ((-1 : Int) + 1) = (-24 : Int) := by decide
     rwa [hT] at hm
-  have hErr5 := (abs_le.mp (hExp5.2.1.trans (mul_le_mul_of_nonneg_left hUlp5
+  have hErr5 := (abs_le.mp (h5.trans (mul_le_mul_of_nonneg_left hUlp5
     (by norm_num : (0 : ℝ) ≤ 1 / 2 + (2 : ℝ) ^ (-15 : Int))))).2
   have hE4Lower : (1 / 64 : ℝ) ≤ Real.exp (-4 : ℝ) := by
     have hLog2 := PortableExpError.log2_bounds
@@ -876,7 +985,7 @@ theorem stepSize32_strictMono_witness :
     rw [ulp_abs, ulp_zpow] at hm
     have hT : Format.binary32.targetExponent ((-1 : Int) + 1) = (-24 : Int) := by decide
     rwa [hT] at hm
-  have hErr4 := (abs_le.mp (hExp4.2.1.trans (mul_le_mul_of_nonneg_left hUlp4
+  have hErr4 := (abs_le.mp (h4.trans (mul_le_mul_of_nonneg_left hUlp4
     (by norm_num : (0 : ℝ) ≤ 1 / 2 + (2 : ℝ) ^ (-15 : Int))))).1
   have hSmall :
       (1 / 2 + (2 : ℝ) ^ (-15 : Int)) * (2 : ℝ) ^ (-24 : Int) ≤ 1 / 10000 := by norm_num
@@ -884,95 +993,52 @@ theorem stepSize32_strictMono_witness :
   rw [hx4Val] at hErr4; push_cast at hErr4
   linarith
 
-theorem updateBeta32_nonfrozen_and_clamp (w : WireInterface) (b : Acorn.R2A2Cap.Block) :
-    let cfg := Config.forWire w
-    numerical32 (⟨0xc0a00000⟩ : Binary32) <
-      numerical32 (updateBeta32 cfg b ⟨0xc0a00000⟩ ⟨0x3f000000⟩) ∧
-    updateBeta32 cfg b (cfg.betaMaxOf b) ⟨0x41200000⟩ = cfg.betaMaxOf b ∧
-    updateBeta32 cfg b cfg.betaMin ⟨0xbf800000⟩ = cfg.betaMin ∧
+theorem stepSize32_strictMono_witness :
     numerical32 (stepSize32 ⟨0xc0a00000⟩) < numerical32 (stepSize32 ⟨0xc0800000⟩) := by
-  intro cfg
+  have hx5Val : numerical32 (⟨0xc0a00000⟩ : Binary32) = -5 := by
+    change (-1 : ℚ) * 10485760 * (2 : ℚ) ^ (-21 : Int) = -5; norm_num
+  have hx4Val : numerical32 (⟨0xc0800000⟩ : Binary32) = -4 := by
+    change (-1 : ℚ) * 8388608 * (2 : ℚ) ^ (-21 : Int) = -4; norm_num
+  have h5 := stepSize32_exp_error probeWire .linear ⟨0xc0a00000⟩ (by decide)
+    (by simp only [Config.forWire, defaultBetaMin_val, hx5Val]; norm_num)
+    (by
+      simp only [Acorn.R2A2Cap.Config.betaMaxOf, Config.forWire, hx5Val]
+      linarith [etaLin_ln_spec.2.2.1])
+  have h4 := stepSize32_exp_error probeWire .linear ⟨0xc0800000⟩ (by decide)
+    (by simp only [Config.forWire, defaultBetaMin_val, hx4Val]; norm_num)
+    (by
+      simp only [Acorn.R2A2Cap.Config.betaMaxOf, Config.forWire, hx4Val]
+      linarith [etaLin_ln_spec.2.2.1])
+  exact exp_error_m5_lt_m4 _ _ h5.2.2 h4.2.2
+
+theorem updateBeta32_exact (w : WireInterface) (b : Acorn.R2A2Cap.Block) (β dβ : Binary32) :
+    let cfg := Config.forWire w
+    let raw := (admit32 β).add (admit32 dβ)
+    let res := updateBeta32 cfg b β dβ
+    (raw.less cfg.betaMin = true → res = cfg.betaMin) ∧
+      ((cfg.betaMaxOf b).less raw = true → res = cfg.betaMaxOf b) ∧
+      (raw.Finite → numerical32 raw < numerical32 cfg.betaMin → res = cfg.betaMin) ∧
+      (raw.Finite → numerical32 (cfg.betaMaxOf b) < numerical32 raw → res = cfg.betaMaxOf b) ∧
+      (raw.Finite → numerical32 cfg.betaMin ≤ numerical32 raw →
+        numerical32 raw ≤ numerical32 (cfg.betaMaxOf b) → res = raw) := by
+  intro cfg raw res
   have hMinFin : cfg.betaMin.Finite := by change defaultBetaMin.Finite; decide
   have hMaxSpec := forWire_betaMax_eq_ln_eta w b
-  have hMaxLoHi : (-4 : ℚ) ≤ numerical32 (cfg.betaMaxOf b) ∧
-      numerical32 (cfg.betaMaxOf b) ≤ -1 := by
+  have hMaxLo : (-4 : ℚ) ≤ numerical32 (cfg.betaMaxOf b) := by
     cases b with
     | linear =>
       simp only [cfg, Acorn.R2A2Cap.Config.betaMaxOf, Config.forWire]
-      exact ⟨etaLin_ln_spec.2.2.1, etaLin_ln_spec.2.2.2.1⟩
+      exact etaLin_ln_spec.2.2.1
     | nonlinear =>
       simp only [cfg, Acorn.R2A2Cap.Config.betaMaxOf, Config.forWire]
-      exact ⟨etaLin_ln_spec.2.2.1, etaLin_ln_spec.2.2.2.1⟩
+      exact etaLin_ln_spec.2.2.1
     | bias =>
       simp only [cfg, Acorn.R2A2Cap.Config.betaMaxOf, Config.forWire]
-      exact ⟨etaBias_ln_spec.2.2.1, etaBias_ln_spec.2.2.2.1⟩
-  have hMinVal : numerical32 cfg.betaMin = -16 := defaultBetaMin_val
-  refine ⟨?_, ?_, ?_, stepSize32_strictMono_witness⟩
-  · have hSum : (admit32 (⟨0xc0a00000⟩ : Binary32)).add (admit32 ⟨0x3f000000⟩) = ⟨0xc0900000⟩ := by
-      decide
-    have hM5 : numerical32 (⟨0xc0a00000⟩ : Binary32) = -5 := by
-      change (-1 : ℚ) * 10485760 * (2 : ℚ) ^ (-21 : Int) = -5; norm_num
-    have hM45Fin : (⟨0xc0900000⟩ : Binary32).Finite := by decide
-    have hM45 : numerical32 (⟨0xc0900000⟩ : Binary32) = -9 / 2 := by
-      change (-1 : ℚ) * 9437184 * (2 : ℚ) ^ (-21 : Int) = -9 / 2; norm_num
-    have hNaN : (⟨0xc0900000⟩ : Binary32).isNaN = false := by decide
-    have hNotLtLo : (⟨0xc0900000⟩ : Binary32).less cfg.betaMin = false := by
-      rw [numerical32_less _ _ hM45Fin hMinFin, hM45, hMinVal]
-      exact decide_eq_false (by norm_num)
-    have hNotGtHi : (cfg.betaMaxOf b).less ⟨0xc0900000⟩ = false := by
-      rw [numerical32_less _ _ hMaxSpec.2.1 hM45Fin, hM45]
-      exact decide_eq_false (by linarith)
-    unfold updateBeta32 clamp32
-    rw [hSum, hNaN, hNotLtLo, hNotGtHi]
-    simp only [Bool.false_eq_true, ↓reduceIte, hM5, hM45]
-    norm_num
-  · have hTenFin : (⟨0x41200000⟩ : Binary32).Finite := by decide
-    have hTenVal : numerical32 (⟨0x41200000⟩ : Binary32) = 10 := by
-      change (1 : ℚ) * 10485760 * (2 : ℚ) ^ (-20 : Int) = 10; norm_num
-    have hFiveFin : (⟨0x40a00000⟩ : Binary32).Finite := by decide
-    have hFiveVal : numerical32 (⟨0x40a00000⟩ : Binary32) = 5 := by
-      change (1 : ℚ) * 10485760 * (2 : ℚ) ^ (-21 : Int) = 5; norm_num
-    have hAdMax : admit32 (cfg.betaMaxOf b) = cfg.betaMaxOf b :=
-      admit32_of_finite _ hMaxSpec.2.1
-    have hAdTen : admit32 (⟨0x41200000⟩ : Binary32) = ⟨0x41200000⟩ := by decide
-    have hAddAbs : |numerical32 (cfg.betaMaxOf b) + numerical32 (⟨0x41200000⟩ : Binary32)| ≤
-        8589934592 := by
-      rw [hTenVal, abs_le]; constructor <;> linarith
-    have hAddFin : ((cfg.betaMaxOf b).add ⟨0x41200000⟩).Finite :=
-      (AcornVerif.CurrentBackupBounds.binary32_rounded_add
-        (cfg.betaMaxOf b) ⟨0x41200000⟩ hMaxSpec.2.1 hTenFin hAddAbs).1
-    have hAddVal : (5 : ℚ) ≤ numerical32 ((cfg.betaMaxOf b).add ⟨0x41200000⟩) := by
-      have hRne := binary32_add_roundNearestEven (cfg.betaMaxOf b) ⟨0x41200000⟩
-        hMaxSpec.2.1 hTenFin hAddFin
-      apply (Rat.cast_le (K := ℝ)).mp
-      rw [hRne]
-      have hEx5 := roundNearestEven_exact32 ⟨0x40a00000⟩ hFiveFin
-      rw [hFiveVal] at hEx5
-      rw [← hEx5]
-      apply roundNearestEven_mono Format.binary32
-      have h6 : (5 : ℚ) ≤
-          numerical32 (cfg.betaMaxOf b) + numerical32 (⟨0x41200000⟩ : Binary32) := by
-        rw [hTenVal]; linarith
-      exact_mod_cast h6
-    have hNotNaN : ((cfg.betaMaxOf b).add ⟨0x41200000⟩).isNaN = false :=
-      Binary32.finite_not_nan _ hAddFin
-    have hNotLtLo : ((cfg.betaMaxOf b).add ⟨0x41200000⟩).less cfg.betaMin = false := by
-      rw [numerical32_less _ _ hAddFin hMinFin, hMinVal]
-      exact decide_eq_false (by linarith)
-    have hGtHi : (cfg.betaMaxOf b).less ((cfg.betaMaxOf b).add ⟨0x41200000⟩) = true := by
-      rw [numerical32_less _ _ hMaxSpec.2.1 hAddFin]
-      exact decide_eq_true (by linarith)
-    unfold updateBeta32 clamp32
-    rw [hAdMax, hAdTen, hNotNaN, hNotLtLo, hGtHi]
-    simp
-  · have hSum : (admit32 cfg.betaMin).add (admit32 ⟨0xbf800000⟩) = ⟨0xc1880000⟩ := by
-      change (admit32 defaultBetaMin).add (admit32 ⟨0xbf800000⟩) = ⟨0xc1880000⟩; decide
-    have hNaN : (⟨0xc1880000⟩ : Binary32).isNaN = false := by decide
-    have hLtLo : (⟨0xc1880000⟩ : Binary32).less cfg.betaMin = true := by
-      change (⟨0xc1880000⟩ : Binary32).less defaultBetaMin = true; decide
-    unfold updateBeta32 clamp32
-    rw [hSum, hNaN, hLtLo]
-    simp
+      exact etaBias_ln_spec.2.2.1
+  have hOrd : numerical32 cfg.betaMin ≤ numerical32 (cfg.betaMaxOf b) := by
+    change numerical32 defaultBetaMin ≤ _
+    rw [defaultBetaMin_val]; linarith
+  exact (saturate32_exact cfg.betaMin (cfg.betaMaxOf b) raw hMinFin hMaxSpec.2.1 hOrd).2.2.2
 
 private theorem mul32_in_unit (a b : Binary32) (ha : a.Finite) (hb : b.Finite)
     (haB : -1 ≤ numerical32 a ∧ numerical32 a ≤ 1)
@@ -1078,6 +1144,114 @@ theorem sparseUnit32_bounds (k : Acorn.R2A2Cap.UnitKind) (p q : Binary32) :
     exact hm.2
   exact ⟨by cases k <;> exact admit32_finite _, hBounds.1, hBounds.2, hZ1, hZ2⟩
 
+private theorem unit_prod_approx (a b : Binary32) (ha : a.Finite) (hb : b.Finite)
+    (haB : -1 ≤ numerical32 a ∧ numerical32 a ≤ 1)
+    (hbB : -1 ≤ numerical32 b ∧ numerical32 b ≤ 1)
+    (A B : ℝ) (hAB : |A| ≤ 1)
+    (hErrA : |(numerical32 a : ℝ) - A| ≤ (2 : ℝ) ^ (-23 : Int))
+    (hErrB : |(numerical32 b : ℝ) - B| ≤ (2 : ℝ) ^ (-23 : Int)) :
+    |(numerical32 (admit32 (a.mul b)) : ℝ) - A * B| ≤ 1 / 1000000 := by
+  have hm := mul32_in_unit a b ha hb haB hbB
+  rw [admit32_of_finite _ hm.1]
+  have haR : |(numerical32 a : ℝ)| ≤ 1 := by
+    rw [abs_le]
+    exact ⟨by exact_mod_cast haB.1, by exact_mod_cast haB.2⟩
+  have hbR : |(numerical32 b : ℝ)| ≤ 1 := by
+    rw [abs_le]
+    exact ⟨by exact_mod_cast hbB.1, by exact_mod_cast hbB.2⟩
+  have habR : |(numerical32 a : ℝ) * (numerical32 b : ℝ)| ≤ (2 : ℝ) ^ (0 : Int) := by
+    rw [abs_mul, zpow_zero]
+    exact (mul_le_mul haR hbR (abs_nonneg _) zero_le_one).trans (by norm_num)
+  have hUlpMul :
+      ulp Format.binary32 ((numerical32 a : ℝ) * (numerical32 b : ℝ)) ≤ (2 : ℝ) ^ (-23 : Int) := by
+    have hmU := ulp_mono Format.binary32 (abs_nonneg _) habR
+    rw [ulp_abs, ulp_zpow] at hmU
+    have hT : Format.binary32.targetExponent ((0 : Int) + 1) = (-23 : Int) := by decide
+    rwa [hT] at hmU
+  have hMulErr :
+      |(numerical32 (a.mul b) : ℝ) - (numerical32 a : ℝ) * (numerical32 b : ℝ)| ≤
+        (2 : ℝ) ^ (-24 : Int) := by
+    have hRne := binary32_mul_roundNearestEven a b ha hb hm.1
+    rw [hRne]
+    have hHalf := roundNearestEven_half_ulp Format.binary32
+      ((numerical32 a : ℝ) * (numerical32 b : ℝ))
+    have h24 : (2 : ℝ) ^ (-23 : Int) / 2 = (2 : ℝ) ^ (-24 : Int) := by norm_num
+    exact hHalf.trans ((div_le_div_of_nonneg_right hUlpMul (by norm_num)).trans_eq h24)
+  have hSplit :
+      (numerical32 (a.mul b) : ℝ) - A * B =
+        ((numerical32 (a.mul b) : ℝ) - (numerical32 a : ℝ) * (numerical32 b : ℝ)) +
+          (((numerical32 a : ℝ) - A) * (numerical32 b : ℝ) + A * ((numerical32 b : ℝ) - B)) := by
+    ring
+  rw [hSplit]
+  have hTri1 := abs_add_le
+    ((numerical32 (a.mul b) : ℝ) - (numerical32 a : ℝ) * (numerical32 b : ℝ))
+    (((numerical32 a : ℝ) - A) * (numerical32 b : ℝ) + A * ((numerical32 b : ℝ) - B))
+  have hTri2 := abs_add_le
+    (((numerical32 a : ℝ) - A) * (numerical32 b : ℝ))
+    (A * ((numerical32 b : ℝ) - B))
+  rw [abs_mul, abs_mul] at hTri2
+  have hTerm1 : |(numerical32 a : ℝ) - A| * |(numerical32 b : ℝ)| ≤ (2 : ℝ) ^ (-23 : Int) * 1 :=
+    mul_le_mul hErrA hbR (abs_nonneg _) (by norm_num)
+  have hTerm2 : |A| * |(numerical32 b : ℝ) - B| ≤ 1 * (2 : ℝ) ^ (-23 : Int) :=
+    mul_le_mul hAB hErrB (abs_nonneg _) (by norm_num)
+  have hNum :
+      (2 : ℝ) ^ (-24 : Int) + ((2 : ℝ) ^ (-23 : Int) * 1 + 1 * (2 : ℝ) ^ (-23 : Int)) ≤
+        1 / 1000000 := by norm_num
+  exact hTri1.trans ((add_le_add hMulErr (hTri2.trans (add_le_add hTerm1 hTerm2))).trans hNum)
+
+theorem sparseUnit32_approx (p q : Binary32) (hp : p.Finite) (hq : q.Finite) :
+    |(numerical32 (sparseUnit32 .bilinear p q) : ℝ) -
+      realTanh (numerical32 p : ℝ) * realTanh (numerical32 q : ℝ)| ≤ 1 / 1000000 ∧
+    |(numerical32 (sparseUnit32 .tanhGlu p q) : ℝ) -
+      realTanh (numerical32 p : ℝ) * realSigmoid (numerical32 q : ℝ)| ≤ 1 / 1000000 := by
+  have hTanhErr : ∀ x : Binary32, x.Finite →
+      |(numerical32 (Portable.tanh x) : ℝ) - realTanh (numerical32 x : ℝ)| ≤
+        (2 : ℝ) ^ (-23 : Int) := by
+    intro x hx
+    have hE := (tanh_error x hx).2.2.2.1
+    have hUlp : ulp Format.binary32 (realTanh (numerical32 x : ℝ)) ≤ (2 : ℝ) ^ (-23 : Int) := by
+      have hm := ulp_mono Format.binary32 (abs_nonneg _)
+        (show |realTanh (numerical32 x : ℝ)| ≤ (2 : ℝ) ^ (0 : Int) by
+          have hb := realTanh_bounds (numerical32 x : ℝ)
+          rw [abs_le, zpow_zero]; constructor <;> linarith)
+      rw [ulp_abs, ulp_zpow] at hm
+      have hT : Format.binary32.targetExponent ((0 : Int) + 1) = (-23 : Int) := by decide
+      rwa [hT] at hm
+    have hC : (1 / 2 + (2 : ℝ) ^ (-14 : Int)) ≤ 1 := by norm_num
+    exact hE.trans ((mul_le_mul_of_nonneg_right hC (ulp_pos Format.binary32 _).le).trans
+      (by simpa using hUlp))
+  have hSigErr : |(numerical32 (Portable.sigmoid q) : ℝ) - realSigmoid (numerical32 q : ℝ)| ≤
+      (2 : ℝ) ^ (-23 : Int) := by
+    have hE := (sigmoid_error q hq).2.2.2.1
+    have hUlp : ulp Format.binary32 (realSigmoid (numerical32 q : ℝ)) ≤ (2 : ℝ) ^ (-23 : Int) := by
+      have hm := ulp_mono Format.binary32 (abs_nonneg _)
+        (show |realSigmoid (numerical32 q : ℝ)| ≤ (2 : ℝ) ^ (0 : Int) by
+          have hb := realSigmoid_bounds (numerical32 q : ℝ)
+          rw [abs_le, zpow_zero]; constructor <;> linarith)
+      rw [ulp_abs, ulp_zpow] at hm
+      have hT : Format.binary32.targetExponent ((0 : Int) + 1) = (-23 : Int) := by decide
+      rwa [hT] at hm
+    have hC : (1 / 2 + (2 : ℝ) ^ (-15 : Int)) ≤ 1 := by norm_num
+    exact hE.trans ((mul_le_mul_of_nonneg_right hC (ulp_pos Format.binary32 _).le).trans
+      (by simpa using hUlp))
+  have hAbsTp : |realTanh (numerical32 p : ℝ)| ≤ 1 := by
+    have hb := realTanh_bounds (numerical32 p : ℝ)
+    rw [abs_le]; constructor <;> linarith
+  have hAdP : admit32 p = p := admit32_of_finite p hp
+  have hAdQ : admit32 q = q := admit32_of_finite q hq
+  constructor
+  · unfold sparseUnit32; dsimp only; rw [hAdP, hAdQ]
+    exact unit_prod_approx (Portable.tanh p) (Portable.tanh q) (tanh_finite p hp)
+      (tanh_finite q hq) (tanh_bounds p hp) (tanh_bounds q hq)
+      (realTanh (numerical32 p : ℝ)) (realTanh (numerical32 q : ℝ)) hAbsTp
+      (hTanhErr p hp) (hTanhErr q hq)
+  · unfold sparseUnit32; dsimp only; rw [hAdP, hAdQ]
+    have hS := sigmoid_bounds q hq
+    exact unit_prod_approx (Portable.tanh p) (Portable.sigmoid q) (tanh_finite p hp)
+      (sigmoid_finite q hq) (tanh_bounds p hp) ⟨by linarith, hS.2⟩
+      (realTanh (numerical32 p : ℝ)) (realSigmoid (numerical32 q : ℝ)) hAbsTp
+      (hTanhErr p hp) hSigErr
+
 theorem sparseUnit32_responsive :
     0 < numerical32 (sparseUnit32 .tanhGlu Binary32.one .zero) ∧
       0 < numerical32 (sparseUnit32 .bilinear Binary32.one Binary32.one) := by
@@ -1086,100 +1260,94 @@ theorem sparseUnit32_responsive :
   have hOneVal : numerical32 Binary32.one = 1 := by
     change (1 : ℚ) * 8388608 * (2 : ℚ) ^ (-23 : Int) = 1; norm_num
   have hZeroVal : numerical32 Binary32.zero = 0 := by decide
-  have hTanh1 := tanh_error Binary32.one hOneFin
-  have hTanh1Pos : (1 / 2 : ℚ) ≤ numerical32 (Portable.tanh Binary32.one) := by
-    have hErr := hTanh1.2.2.2.1
-    have hRealTanh : (3 / 5 : ℝ) ≤ realTanh 1 := by
-      rw [realTanh_eq_neg_exp, show -(2 * (1 : ℝ)) = -2 by norm_num]
-      have hExpNeg : Real.exp (-2 : ℝ) ≤ 1 / 5 := by
-        have h1 : (5 : ℝ) ≤ Real.exp 2 := by
-          have h2 := Real.sum_le_exp_of_nonneg (by norm_num : (0 : ℝ) ≤ 2) 4
-          simp [Finset.sum_range_succ, Nat.factorial] at h2
-          linarith
-        rw [Real.exp_neg]
-        exact (inv_le_comm₀ (Real.exp_pos 2) (by norm_num : (0 : ℝ) < 1 / 5)).mpr (by linarith)
-      have hDen : (0 : ℝ) < 1 + Real.exp (-2 : ℝ) := by linarith [Real.exp_pos (-2 : ℝ)]
-      rw [le_div_iff₀ hDen]; linarith
-    have hUlp : ulp Format.binary32 (realTanh (numerical32 Binary32.one : ℝ)) ≤
-        (2 : ℝ) ^ (-23 : Int) := by
-      have hm := ulp_mono Format.binary32 (abs_nonneg _)
-        (show |realTanh (numerical32 Binary32.one : ℝ)| ≤ (2 : ℝ) ^ (0 : Int) by
-          have hb := realTanh_bounds (numerical32 Binary32.one : ℝ)
-          rw [abs_le, zpow_zero]; constructor <;> linarith)
-      rw [ulp_abs, ulp_zpow] at hm
-      have hT : Format.binary32.targetExponent ((0 : Int) + 1) = (-23 : Int) := by decide
-      rwa [hT] at hm
-    have hDiff := hErr.trans (mul_le_mul_of_nonneg_left hUlp
-      (by norm_num : (0 : ℝ) ≤ 1 / 2 + (2 : ℝ) ^ (-14 : Int)))
-    have hLo := (abs_le.mp hDiff).1
-    have hSmall : (1 / 2 + (2 : ℝ) ^ (-14 : Int)) * (2 : ℝ) ^ (-23 : Int) ≤ 1 / 10 := by norm_num
-    rw [hOneVal, Rat.cast_one] at hLo
-    apply (Rat.cast_le (K := ℝ)).mp; push_cast; linarith
-  have hSig0 := sigmoid_error Binary32.zero hZeroFin
-  have hSig0Pos : (1 / 4 : ℚ) ≤ numerical32 (Portable.sigmoid Binary32.zero) := by
-    have hErr := hSig0.2.2.2.1
-    have hRealSig : realSigmoid 0 = 1 / 2 := by
-      rw [realSigmoid_eq_div, neg_zero, Real.exp_zero]; norm_num
-    have hUlp : ulp Format.binary32 (realSigmoid (numerical32 Binary32.zero : ℝ)) ≤
-        (2 : ℝ) ^ (-23 : Int) := by
-      have hm := ulp_mono Format.binary32 (abs_nonneg _)
-        (show |realSigmoid (numerical32 Binary32.zero : ℝ)| ≤ (2 : ℝ) ^ (0 : Int) by
-          have hb := realSigmoid_bounds (numerical32 Binary32.zero : ℝ)
-          rw [abs_le, zpow_zero]; constructor <;> linarith)
-      rw [ulp_abs, ulp_zpow] at hm
-      have hT : Format.binary32.targetExponent ((0 : Int) + 1) = (-23 : Int) := by decide
-      rwa [hT] at hm
-    have hDiff := hErr.trans (mul_le_mul_of_nonneg_left hUlp
-      (by norm_num : (0 : ℝ) ≤ 1 / 2 + (2 : ℝ) ^ (-15 : Int)))
-    have hLo := (abs_le.mp hDiff).1
-    have hSmall : (1 / 2 + (2 : ℝ) ^ (-15 : Int)) * (2 : ℝ) ^ (-23 : Int) ≤ 1 / 10 := by norm_num
-    rw [hZeroVal, Rat.cast_zero, hRealSig] at hLo
-    apply (Rat.cast_le (K := ℝ)).mp; push_cast; linarith
-  have hAd1 : admit32 Binary32.one = .one := admit32_of_finite .one hOneFin
-  have hAd0 : admit32 Binary32.zero = .zero := admit32_of_finite .zero hZeroFin
+  have hRealTanh : (3 / 5 : ℝ) ≤ realTanh 1 := by
+    rw [realTanh_eq_neg_exp, show -(2 * (1 : ℝ)) = -2 by norm_num]
+    have hExpNeg : Real.exp (-2 : ℝ) ≤ 1 / 5 := by
+      have h1 : (5 : ℝ) ≤ Real.exp 2 := by
+        have h2 := Real.sum_le_exp_of_nonneg (by norm_num : (0 : ℝ) ≤ 2) 4
+        simp [Finset.sum_range_succ, Nat.factorial] at h2
+        linarith
+      rw [Real.exp_neg]
+      exact (inv_le_comm₀ (Real.exp_pos 2) (by norm_num : (0 : ℝ) < 1 / 5)).mpr (by linarith)
+    have hDen : (0 : ℝ) < 1 + Real.exp (-2 : ℝ) := by linarith [Real.exp_pos (-2 : ℝ)]
+    rw [le_div_iff₀ hDen]; linarith
+  have hRealSig : realSigmoid 0 = 1 / 2 := by
+    rw [realSigmoid_eq_div, neg_zero, Real.exp_zero]; norm_num
   constructor
-  · unfold sparseUnit32; dsimp only; rw [hAd1, hAd0]
-    have hT := tanh_bounds Binary32.one hOneFin
-    have hS := sigmoid_bounds Binary32.zero hZeroFin
-    have hm := mul32_in_unit _ _ (tanh_finite _ hOneFin) (sigmoid_finite _ hZeroFin)
-      hT ⟨by linarith, hS.2⟩
-    rw [admit32_of_finite _ hm.1]
-    have hErr := binary32_mul_unit_error _ _ (tanh_finite _ hOneFin) (sigmoid_finite _ hZeroFin)
-      hm.1 (by rw [abs_le]; constructor <;> nlinarith)
-    have hLo := (abs_le.mp hErr).1
-    nlinarith
-  · unfold sparseUnit32; dsimp only; rw [hAd1]
-    have hT := tanh_bounds Binary32.one hOneFin
-    have hm := mul32_in_unit _ _ (tanh_finite _ hOneFin) (tanh_finite _ hOneFin) hT hT
-    rw [admit32_of_finite _ hm.1]
-    have hErr := binary32_mul_unit_error _ _ (tanh_finite _ hOneFin) (tanh_finite _ hOneFin)
-      hm.1 (by rw [abs_le]; constructor <;> nlinarith)
-    have hLo := (abs_le.mp hErr).1
+  · apply (Rat.cast_lt (K := ℝ)).mp; push_cast
+    have hA := (abs_le.mp (sparseUnit32_approx Binary32.one Binary32.zero hOneFin hZeroFin).2).1
+    rw [hOneVal, hZeroVal, Rat.cast_one, Rat.cast_zero, hRealSig] at hA
+    linarith
+  · apply (Rat.cast_lt (K := ℝ)).mp; push_cast
+    have hA := (abs_le.mp (sparseUnit32_approx Binary32.one Binary32.one hOneFin hOneFin).1).1
+    rw [hOneVal, Rat.cast_one] at hA
     nlinarith
 
+private theorem mul32_zero_val_left (a b : Binary32) (ha : a.Finite) (hb : b.Finite)
+    (hz : numerical32 a = 0) :
+    (a.mul b).Finite ∧ numerical32 (a.mul b) = 0 := by
+  have hAbs : |numerical32 a * numerical32 b| ≤ 512 := by
+    rw [hz, zero_mul, abs_zero]; norm_num
+  have hFin := (AcornVerif.CurrentBackupBounds.binary32_rounded_mul a b ha hb hAbs).1
+  have hRne := binary32_mul_roundNearestEven a b ha hb hFin
+  rw [hz, Rat.cast_zero, zero_mul, roundNearestEven_zero] at hRne
+  exact ⟨hFin, Rat.cast_eq_zero.mp hRne⟩
+
+private theorem mul32_zero_val_right (a b : Binary32) (ha : a.Finite) (hb : b.Finite)
+    (hz : numerical32 b = 0) :
+    (a.mul b).Finite ∧ numerical32 (a.mul b) = 0 := by
+  have hAbs : |numerical32 a * numerical32 b| ≤ 512 := by
+    rw [hz, mul_zero, abs_zero]; norm_num
+  have hFin := (AcornVerif.CurrentBackupBounds.binary32_rounded_mul a b ha hb hAbs).1
+  have hRne := binary32_mul_roundNearestEven a b ha hb hFin
+  rw [hz, Rat.cast_zero, mul_zero, roundNearestEven_zero] at hRne
+  exact ⟨hFin, Rat.cast_eq_zero.mp hRne⟩
+
 private theorem clampNonneg32_props (x : Binary32) :
-    (clampNonneg32 x).Finite ∧ 0 ≤ numerical32 (clampNonneg32 x) := by
-  unfold clampNonneg32
-  dsimp only
+    (clampNonneg32 x).Finite ∧
+      0 ≤ numerical32 (clampNonneg32 x) ∧
+      ((¬ x.Finite ∨ numerical32 x ≤ 0) → numerical32 (clampNonneg32 x) = 0) ∧
+      (x.Finite → 0 ≤ numerical32 x → clampNonneg32 x = x) := by
   have hxf := admit32_finite x
   have hzf : Binary32.zero.Finite := by decide
   have hzv : numerical32 Binary32.zero = 0 := by decide
-  rw [numerical32_less (admit32 x) .zero hxf hzf, hzv]
-  by_cases h : numerical32 (admit32 x) < 0
-  · simp [h, hzf, hzv]
-  · simp only [decide_eq_true_eq, h, ↓reduceIte]
-    exact ⟨hxf, not_lt.mp h⟩
+  have hUnf : clampNonneg32 x = if numerical32 (admit32 x) < 0 then .zero else admit32 x := by
+    unfold clampNonneg32
+    dsimp only
+    rw [numerical32_less (admit32 x) .zero hxf hzf, hzv]
+    simp only [decide_eq_true_eq]
+  refine ⟨?_, ?_, ?_, ?_⟩
+  · rw [hUnf]
+    by_cases h : numerical32 (admit32 x) < 0
+    · rw [ite_eq_left h]; exact hzf
+    · rw [ite_eq_right h]; exact hxf
+  · rw [hUnf]
+    by_cases h : numerical32 (admit32 x) < 0
+    · rw [ite_eq_left h, hzv]
+    · rw [ite_eq_right h]; exact not_lt.mp h
+  · intro hNp
+    rw [hUnf]
+    rcases hNp with hNf | hLe0
+    · rw [admit32_of_not_finite x hNf, hzv]
+      simp [hzv]
+    · by_cases hxFin : x.Finite
+      · rw [admit32_of_finite x hxFin]
+        by_cases hLt : numerical32 x < 0
+        · rw [ite_eq_left hLt, hzv]
+        · rw [ite_eq_right hLt]; linarith
+      · rw [admit32_of_not_finite x hxFin, hzv]
+        simp [hzv]
+  · intro hxFin hGe0
+    rw [hUnf, admit32_of_finite x hxFin, ite_eq_right (not_lt.mpr hGe0)]
 
 theorem perturbationUtil32_props (σ ws : Binary32) :
     (perturbationUtil32 σ ws).Finite ∧
       0 ≤ numerical32 (perturbationUtil32 σ ws) ∧
-      numerical32 (perturbationUtil32 .zero ws) = 0 ∧
-      numerical32 (perturbationUtil32 σ .zero) = 0 ∧
-      0 < numerical32 (perturbationUtil32 Binary32.one Binary32.one) ∧
-      numerical32 (perturbationUtil32 Binary32.one Binary32.one) <
-        numerical32 (perturbationUtil32 ⟨0x40000000⟩ Binary32.one) ∧
-      numerical32 (perturbationUtil32 Binary32.one Binary32.one) <
-        numerical32 (perturbationUtil32 Binary32.one ⟨0x40000000⟩) := by
+      ((¬ σ.Finite ∨ numerical32 σ ≤ 0 ∨ ¬ ws.Finite ∨ numerical32 ws ≤ 0) →
+        numerical32 (perturbationUtil32 σ ws) = 0) ∧
+      (σ.Finite → 0 ≤ numerical32 σ → ws.Finite → 0 ≤ numerical32 ws → (σ.mul ws).Finite →
+        (numerical32 (perturbationUtil32 σ ws) : ℝ) =
+          roundNearestEven Format.binary32 ((numerical32 σ : ℝ) * (numerical32 ws : ℝ))) := by
   have hσ := clampNonneg32_props σ
   have hws := clampNonneg32_props ws
   have hNonneg : 0 ≤ numerical32 (perturbationUtil32 σ ws) := by
@@ -1190,36 +1358,73 @@ theorem perturbationUtil32_props (σ ws : Binary32) :
       apply (Rat.cast_le (K := ℝ)).mp
       rw [Rat.cast_zero, hRne]
       exact roundNearestEven_nonneg Format.binary32
-        (mul_nonneg (Rat.cast_nonneg.mpr hσ.2) (Rat.cast_nonneg.mpr hws.2))
+        (mul_nonneg (Rat.cast_nonneg.mpr hσ.2.1) (Rat.cast_nonneg.mpr hws.2.1))
     · rw [admit32_of_not_finite _ hFin]
       decide
-  have hClamp0 : clampNonneg32 Binary32.zero = .zero := by
-    unfold clampNonneg32
-    rw [admit32_of_finite .zero (by decide)]
-    decide
-  have hZ1 : numerical32 (perturbationUtil32 .zero ws) = 0 := by
+  refine ⟨admit32_finite _, hNonneg, ?_, ?_⟩
+  · intro hZero
     unfold perturbationUtil32
-    rw [hClamp0]
-    have hm := mul32_zero_left (clampNonneg32 ws) hws.1
-    rw [admit32_of_finite _ hm.1]
-    exact hm.2
-  have hZ2 : numerical32 (perturbationUtil32 σ .zero) = 0 := by
+    rcases hZero with hσNf | hσLe | hwsNf | hwsLe
+    · have hm := mul32_zero_val_left (clampNonneg32 σ) (clampNonneg32 ws) hσ.1 hws.1
+        (hσ.2.2.1 (Or.inl hσNf))
+      rw [admit32_of_finite _ hm.1]; exact hm.2
+    · have hm := mul32_zero_val_left (clampNonneg32 σ) (clampNonneg32 ws) hσ.1 hws.1
+        (hσ.2.2.1 (Or.inr hσLe))
+      rw [admit32_of_finite _ hm.1]; exact hm.2
+    · have hm := mul32_zero_val_right (clampNonneg32 σ) (clampNonneg32 ws) hσ.1 hws.1
+        (hws.2.2.1 (Or.inl hwsNf))
+      rw [admit32_of_finite _ hm.1]; exact hm.2
+    · have hm := mul32_zero_val_right (clampNonneg32 σ) (clampNonneg32 ws) hσ.1 hws.1
+        (hws.2.2.1 (Or.inr hwsLe))
+      rw [admit32_of_finite _ hm.1]; exact hm.2
+  · intro hσFin hσ0 hwsFin hws0 hMulFin
     unfold perturbationUtil32
-    rw [hClamp0]
-    have hm := mul32_zero_right (clampNonneg32 σ) hσ.1
-    rw [admit32_of_finite _ hm.1]
-    exact hm.2
-  have hP11 : perturbationUtil32 Binary32.one Binary32.one = Binary32.one := by decide
-  have hP21 : perturbationUtil32 ⟨0x40000000⟩ Binary32.one = ⟨0x40000000⟩ := by decide
-  have hP12 : perturbationUtil32 Binary32.one ⟨0x40000000⟩ = ⟨0x40000000⟩ := by decide
-  have hOneVal : numerical32 Binary32.one = 1 := by
-    change (1 : ℚ) * 8388608 * (2 : ℚ) ^ (-23 : Int) = 1; norm_num
-  have hTwoVal : numerical32 (⟨0x40000000⟩ : Binary32) = 2 := by
-    change (1 : ℚ) * 8388608 * (2 : ℚ) ^ (-22 : Int) = 2; norm_num
-  refine ⟨admit32_finite _, hNonneg, hZ1, hZ2, ?_, ?_, ?_⟩
-  · rw [hP11, hOneVal]; norm_num
-  · rw [hP11, hP21, hOneVal, hTwoVal]; norm_num
-  · rw [hP11, hP12, hOneVal, hTwoVal]; norm_num
+    rw [hσ.2.2.2 hσFin hσ0, hws.2.2.2 hwsFin hws0, admit32_of_finite _ hMulFin]
+    exact binary32_mul_roundNearestEven σ ws hσFin hwsFin hMulFin
+
+theorem perturbationUtil32_mono :
+    (∀ σ₁ σ₂ ws : Binary32, σ₁.Finite → σ₂.Finite → ws.Finite →
+      0 ≤ numerical32 σ₁ → numerical32 σ₁ ≤ numerical32 σ₂ → 0 ≤ numerical32 ws →
+      (σ₁.mul ws).Finite → (σ₂.mul ws).Finite →
+      numerical32 (perturbationUtil32 σ₁ ws) ≤ numerical32 (perturbationUtil32 σ₂ ws)) ∧
+    (∀ σ ws₁ ws₂ : Binary32, σ.Finite → ws₁.Finite → ws₂.Finite →
+      0 ≤ numerical32 σ → 0 ≤ numerical32 ws₁ → numerical32 ws₁ ≤ numerical32 ws₂ →
+      (σ.mul ws₁).Finite → (σ.mul ws₂).Finite →
+      numerical32 (perturbationUtil32 σ ws₁) ≤ numerical32 (perturbationUtil32 σ ws₂)) ∧
+    (∀ σ₁ σ₂ ws : Binary32, σ₁.Finite → σ₂.Finite → ws.Finite →
+      0 ≤ numerical32 σ₁ → numerical32 σ₁ < numerical32 σ₂ → 0 < numerical32 ws →
+      (σ₁.mul ws).Finite → (σ₂.mul ws).Finite →
+      ulp Format.binary32 ((numerical32 σ₂ : ℝ) * (numerical32 ws : ℝ)) <
+        ((numerical32 σ₂ : ℝ) - (numerical32 σ₁ : ℝ)) * (numerical32 ws : ℝ) →
+      numerical32 (perturbationUtil32 σ₁ ws) < numerical32 (perturbationUtil32 σ₂ ws)) := by
+  refine ⟨?_, ?_, ?_⟩
+  · intro σ₁ σ₂ ws h1 h2 hw h10 h12 hw0 hm1 hm2
+    apply (Rat.cast_le (K := ℝ)).mp
+    rw [(perturbationUtil32_props σ₁ ws).2.2.2 h1 h10 hw hw0 hm1,
+      (perturbationUtil32_props σ₂ ws).2.2.2 h2 (le_trans h10 h12) hw hw0 hm2]
+    exact roundNearestEven_mono Format.binary32
+      (mul_le_mul_of_nonneg_right ((Rat.cast_le (K := ℝ)).mpr h12) (Rat.cast_nonneg.mpr hw0))
+  · intro σ ws₁ ws₂ hσ h1 h2 hσ0 h10 h12 hm1 hm2
+    apply (Rat.cast_le (K := ℝ)).mp
+    rw [(perturbationUtil32_props σ ws₁).2.2.2 hσ hσ0 h1 h10 hm1,
+      (perturbationUtil32_props σ ws₂).2.2.2 hσ hσ0 h2 (le_trans h10 h12) hm2]
+    exact roundNearestEven_mono Format.binary32
+      (mul_le_mul_of_nonneg_left ((Rat.cast_le (K := ℝ)).mpr h12) (Rat.cast_nonneg.mpr hσ0))
+  · intro σ₁ σ₂ ws h1 h2 hw h10 h12 hw0 hm1 hm2 hGap
+    apply (Rat.cast_lt (K := ℝ)).mp
+    rw [(perturbationUtil32_props σ₁ ws).2.2.2 h1 h10 hw (le_of_lt hw0) hm1,
+      (perturbationUtil32_props σ₂ ws).2.2.2 h2 (le_trans h10 (le_of_lt h12)) hw (le_of_lt hw0) hm2]
+    let x : ℝ := (numerical32 σ₁ : ℝ) * (numerical32 ws : ℝ)
+    let y : ℝ := (numerical32 σ₂ : ℝ) * (numerical32 ws : ℝ)
+    have hx0 : 0 ≤ x := mul_nonneg (Rat.cast_nonneg.mpr h10) (Rat.cast_nonneg.mpr (le_of_lt hw0))
+    have hxy : x ≤ y := mul_le_mul_of_nonneg_right
+      ((Rat.cast_le (K := ℝ)).mpr (le_of_lt h12)) (Rat.cast_nonneg.mpr (le_of_lt hw0))
+    have hUlp := ulp_mono Format.binary32 hx0 hxy
+    have hEx := (abs_le.mp (roundNearestEven_half_ulp Format.binary32 x)).2
+    have hEy := (abs_le.mp (roundNearestEven_half_ulp Format.binary32 y)).1
+    have hDiff : y - x = ((numerical32 σ₂ : ℝ) - (numerical32 σ₁ : ℝ)) * (numerical32 ws : ℝ) := by
+      dsimp only [x, y]; ring
+    linarith
 
 theorem gtEligible32_iff (w : WireInterface) (q : GtQuery32)
     (hMa : q.meanAlpha.Finite) (hMedA : q.medAlpha.Finite)
@@ -1243,53 +1448,30 @@ theorem gtEligible32_iff (w : WireInterface) (q : GtQuery32)
 
 theorem biasTransfer32_bounds (w : WireInterface) (wb fm wu : Binary32) :
     let cfg := Config.forWire w
+    let raw := (admit32 wb).add ((admit32 fm).mul (admit32 wu))
     let res := biasTransfer32 cfg wb fm wu
-    res.Finite ∧ -512 ≤ numerical32 res ∧ numerical32 res ≤ 512 ∧
-      numerical32 (biasTransfer32 cfg Binary32.one ⟨0x40000000⟩ ⟨0x40400000⟩) = 7 ∧
-      numerical32 (biasTransfer32 cfg cfg.weightBound Binary32.one Binary32.one) = 512 ∧
-      numerical32 (biasTransfer32 cfg cfg.weightBound.negate ⟨0xbf800000⟩ Binary32.one) = -512 ∧
-      numerical32 (biasTransfer32 cfg Binary32.zero ⟨0x7f7fffff⟩ ⟨0x40000000⟩) = 512 := by
-  intro cfg res
+    res.Finite ∧
+      -numerical32 cfg.weightBound ≤ numerical32 res ∧
+      numerical32 res ≤ numerical32 cfg.weightBound ∧
+      (raw.isNaN = true → res = .zero) ∧
+      (raw.less cfg.weightBound.negate = true → res = cfg.weightBound.negate) ∧
+      (cfg.weightBound.less raw = true → res = cfg.weightBound) ∧
+      (raw.Finite → numerical32 raw < -numerical32 cfg.weightBound → res = cfg.weightBound.negate) ∧
+      (raw.Finite → numerical32 cfg.weightBound < numerical32 raw → res = cfg.weightBound) ∧
+      (raw.Finite → -numerical32 cfg.weightBound ≤ numerical32 raw →
+        numerical32 raw ≤ numerical32 cfg.weightBound → res = raw) := by
+  intro cfg raw res
   have hHiFin : cfg.weightBound.Finite := by change defaultWeightBound.Finite; decide
   have hLoFin : cfg.weightBound.negate.Finite := by change defaultWeightBound.negate.Finite; decide
   have hHiVal : numerical32 cfg.weightBound = 512 := defaultWeightBound_val
   have hLoVal : numerical32 cfg.weightBound.negate = -512 := by
     change numerical32 defaultWeightBound.negate = -512
     change (-1 : ℚ) * 8388608 * (2 : ℚ) ^ (-14 : Int) = -512; norm_num
-  have hMain : res.Finite ∧ -512 ≤ numerical32 res ∧ numerical32 res ≤ 512 := by
-    dsimp only [res]
-    unfold biasTransfer32
-    dsimp only
-    by_cases hNaN : ((admit32 wb).add ((admit32 fm).mul (admit32 wu))).isNaN = true
-    · simp only [hNaN, ↓reduceIte]
-      have hzFin : Binary32.zero.Finite := by decide
-      have hzVal : numerical32 Binary32.zero = 0 := by decide
-      rw [hzVal]
-      exact ⟨hzFin, by norm_num, by norm_num⟩
-    · simp only [hNaN, Bool.false_eq_true, ↓reduceIte]
-      have hCl := clamp32_bounds cfg.weightBound.negate cfg.weightBound
-        ((admit32 wb).add ((admit32 fm).mul (admit32 wu))) hLoFin hHiFin (by linarith)
-      rw [hLoVal, hHiVal] at hCl
-      exact hCl
-  have hExact : biasTransfer32 cfg Binary32.one ⟨0x40000000⟩ ⟨0x40400000⟩ = ⟨0x40e00000⟩ := by
-    dsimp only [biasTransfer32, cfg, Config.forWire]; decide
-  have hSeven : numerical32 (⟨0x40e00000⟩ : Binary32) = 7 := by
-    change (1 : ℚ) * 14680064 * (2 : ℚ) ^ (-21 : Int) = 7; norm_num
-  have hClampHi :
-      biasTransfer32 cfg cfg.weightBound Binary32.one Binary32.one = defaultWeightBound := by
-    dsimp only [biasTransfer32, cfg, Config.forWire]; decide
-  have hClampLo :
-      biasTransfer32 cfg cfg.weightBound.negate ⟨0xbf800000⟩ Binary32.one =
-        defaultWeightBound.negate := by
-    dsimp only [biasTransfer32, cfg, Config.forWire]; decide
-  have hOvfHi :
-      biasTransfer32 cfg Binary32.zero ⟨0x7f7fffff⟩ ⟨0x40000000⟩ = defaultWeightBound := by
-    dsimp only [biasTransfer32, cfg, Config.forWire]; decide
-  refine ⟨hMain.1, hMain.2.1, hMain.2.2, ?_, ?_, ?_, ?_⟩
-  · rw [hExact, hSeven]
-  · rw [hClampHi, defaultWeightBound_val]
-  · rw [hClampLo]; exact hLoVal
-  · rw [hOvfHi, defaultWeightBound_val]
+  have hNegEq : numerical32 cfg.weightBound.negate = -numerical32 cfg.weightBound := by
+    rw [hLoVal, hHiVal]
+  have hPr := project32_exact cfg.weightBound raw hHiFin hLoFin (by linarith) (by linarith)
+  rw [hNegEq] at hPr
+  exact hPr
 
 theorem selectTie32_iff (w : WireInterface) (q qMax : Binary32)
     (hq : q.Finite) (hqMax : qMax.Finite) :
@@ -1366,10 +1548,8 @@ theorem r2a2CapWireFactory_session_handshake_and_step (w : WireInterface) (seed 
 
 private theorem twoStepBiasNewConst_ne_zero : twoStepBiasNewConst ≠ .zero := by
   intro hEq
-  have hTd : (if (Binary32.one.add ((defaultGamma.mul Binary32.zero).sub Binary32.zero)).isNaN then
-      Binary32.zero else clamp32 ⟨0xc3800000⟩ ⟨0x43800000⟩
-        (Binary32.one.add ((defaultGamma.mul Binary32.zero).sub Binary32.zero))) =
-      Binary32.one := by
+  have hTd : (Binary32.one.add ((defaultGamma.mul Binary32.zero).sub Binary32.zero)).project
+      ⟨0x43800000⟩ = Binary32.one := by
     decide
   have hZeroStep : admit32 ((defaultMetaStep.mul Binary32.one).mul Binary32.zero) =
       Binary32.zero := by decide
@@ -1421,30 +1601,22 @@ private theorem twoStepBiasNewConst_ne_zero : twoStepBiasNewConst ≠ .zero := b
       have hRne := binary32_add_roundNearestEven _ _ hAlphaSpec.1 hZFin hAdd0Fin
       rw [hZVal, Rat.cast_zero, add_zero, roundNearestEven_exact32 _ hAlphaSpec.1] at hRne
       exact Rat.cast_injective hRne
-    have hMinFin : defaultBetaMin.Finite := by decide
-    have hBiasMax := forWire_betaMax_eq_ln_eta probeWire .bias
     have hInitLe : numerical32 bInit ≤ -27 / 10 := by
-      have hNotNaN := Binary32.finite_not_nan _ hAdd0Fin
-      have hNotLt : ((Portable.ln defaultAlphaInitBias).add .zero).less defaultBetaMin = false := by
-        rw [numerical32_less _ _ hAdd0Fin hMinFin, hAdd0Val, defaultBetaMin_val]
-        exact decide_eq_false (by linarith [hAlphaSpec.2.2.1])
-      have hbInitUnf : bInit =
-          if (cfg.betaMaxOf .bias).less ((Portable.ln defaultAlphaInitBias).add .zero) then
-            cfg.betaMaxOf .bias
-          else (Portable.ln defaultAlphaInitBias).add .zero := by
-        unfold bInit updateBeta32 clamp32
-        rw [hAdLn, hAd0, hNotNaN]
-        change (if false = true then _ else
-          if ((Portable.ln defaultAlphaInitBias).add .zero).less defaultBetaMin = true
-          then _ else _) = _
-        rw [hNotLt]; simp
-      rw [hbInitUnf]
-      by_cases hHi :
-          (cfg.betaMaxOf .bias).less ((Portable.ln defaultAlphaInitBias).add .zero) = true
-      · rw [ite_eq_left hHi]
-        rw [numerical32_less _ _ hBiasMax.2.1 hAdd0Fin, hAdd0Val] at hHi
-        linarith [of_decide_eq_true hHi]
-      · rw [ite_eq_right hHi, hAdd0Val]; exact hAlphaLnLe
+      have hEx := updateBeta32_exact probeWire .bias (Portable.ln defaultAlphaInitBias) .zero
+      dsimp only at hEx
+      rw [hAdLn, hAd0] at hEx
+      by_cases hHi : numerical32 (cfg.betaMaxOf .bias) <
+          numerical32 ((Portable.ln defaultAlphaInitBias).add .zero)
+      · have hEq := hEx.2.2.2.1 hAdd0Fin hHi
+        change bInit = cfg.betaMaxOf .bias at hEq
+        rw [hEq]; linarith [hAdd0Val]
+      · have hEq := hEx.2.2.2.2 hAdd0Fin
+          (by
+            change numerical32 defaultBetaMin ≤ _
+            rw [defaultBetaMin_val, hAdd0Val]; linarith [hAlphaSpec.2.2.1])
+          (not_lt.mp hHi)
+        change bInit = (Portable.ln defaultAlphaInitBias).add .zero at hEq
+        rw [hEq, hAdd0Val]; exact hAlphaLnLe
     have hbInitFin : bInit.Finite :=
       (updateBeta32_and_stepSize32_bounds probeWire .bias
         (Portable.ln defaultAlphaInitBias) .zero).1
@@ -1460,24 +1632,19 @@ private theorem twoStepBiasNewConst_ne_zero : twoStepBiasNewConst ≠ .zero := b
       have hRne := binary32_add_roundNearestEven _ _ hbInitFin hZFin hAdd0Fin2
       rw [hZVal, Rat.cast_zero, add_zero, roundNearestEven_exact32 _ hbInitFin] at hRne
       exact Rat.cast_injective hRne
-    have hNotNaN2 := Binary32.finite_not_nan _ hAdd0Fin2
-    have hNotLt2 : (bInit.add .zero).less defaultBetaMin = false := by
-      rw [numerical32_less _ _ hAdd0Fin2 hMinFin, hAdd0Val2, defaultBetaMin_val]
-      exact decide_eq_false (by linarith)
-    have hb0Unf : b0 =
-        if (cfg.betaMaxOf .bias).less (bInit.add .zero) then cfg.betaMaxOf .bias
-        else bInit.add .zero := by
-      unfold b0 updateBeta32 clamp32
-      rw [admit32_of_finite bInit hbInitFin, hAd0, hNotNaN2]
-      change (if false = true then _ else
-        if (bInit.add .zero).less defaultBetaMin = true then _ else _) = _
-      rw [hNotLt2]; simp
-    rw [hb0Unf]
-    by_cases hHi : (cfg.betaMaxOf .bias).less (bInit.add .zero) = true
-    · rw [ite_eq_left hHi]
-      rw [numerical32_less _ _ hBiasMax.2.1 hAdd0Fin2, hAdd0Val2] at hHi
-      linarith [of_decide_eq_true hHi]
-    · rw [ite_eq_right hHi, hAdd0Val2]; exact hInitLe
+    have hEx2 := updateBeta32_exact probeWire .bias bInit .zero
+    dsimp only at hEx2
+    rw [admit32_of_finite bInit hbInitFin, hAd0] at hEx2
+    by_cases hHi : numerical32 (cfg.betaMaxOf .bias) < numerical32 (bInit.add .zero)
+    · have hEq := hEx2.2.2.2.1 hAdd0Fin2 hHi
+      change b0 = cfg.betaMaxOf .bias at hEq
+      rw [hEq]; linarith [hAdd0Val2]
+    · have hEq := hEx2.2.2.2.2 hAdd0Fin2
+        (by
+          simp only [Config.forWire, defaultBetaMin_val, hAdd0Val2]; linarith)
+        (not_lt.mp hHi)
+      change b0 = bInit.add .zero at hEq
+      rw [hEq, hAdd0Val2]; exact hInitLe
   have hNotOver : defaultEtaBias.less (stepSize32 b0) = false := by
     have hb0Fin : b0.Finite := hStepBounds.1
     have hb0Key : b0.key ≤ 0x42b17217 := by
@@ -1559,27 +1726,20 @@ private theorem twoStepBiasNewConst_ne_zero : twoStepBiasNewConst ≠ .zero := b
   have hLoFin : defaultWeightBound.negate.Finite := by decide
   have hLoVal : numerical32 defaultWeightBound.negate = -512 := by
     change (-1 : ℚ) * 8388608 * (2 : ℚ) ^ (-14 : Int) = -512; norm_num
-  have hNotNaN : (Binary32.zero.add (eff.mul .one)).isNaN = false :=
-    Binary32.finite_not_nan _ hAdd0.1
-  have hNotLtLo : (Binary32.zero.add (eff.mul .one)).less defaultWeightBound.negate = false := by
-    rw [numerical32_less _ _ hAdd0.1 hLoFin, hAdd0Eq, hLoVal]
-    exact decide_eq_false (by linarith [hEffPos.2.1])
-  have hNotGtHi : defaultWeightBound.less (Binary32.zero.add (eff.mul .one)) = false := by
-    rw [numerical32_less _ _ hHiFin hAdd0.1, defaultWeightBound_val, hAdd0Eq]
-    exact decide_eq_false (by linarith [hEffPos.2.2])
   have hClampEq :
-      clamp32 defaultWeightBound.negate defaultWeightBound (Binary32.zero.add (eff.mul .one)) =
-        Binary32.zero.add (eff.mul .one) := by
-    unfold clamp32
-    rw [hNotNaN, hNotLtLo, hNotGtHi]
-    simp
+      (Binary32.zero.add (eff.mul .one)).saturate defaultWeightBound.negate defaultWeightBound =
+        Binary32.zero.add (eff.mul .one) :=
+    (saturate32_exact defaultWeightBound.negate defaultWeightBound
+      (Binary32.zero.add (eff.mul .one)) hLoFin hHiFin
+      (by rw [hLoVal, defaultWeightBound_val]; norm_num)).2.2.2.2.2.2.2
+      hAdd0.1 (by rw [hLoVal, hAdd0Eq]; linarith [hEffPos.2.1])
+      (by rw [defaultWeightBound_val, hAdd0Eq]; linarith [hEffPos.2.2])
   have hConstEq : twoStepBiasNewConst =
-      clamp32 defaultWeightBound.negate defaultWeightBound (Binary32.zero.add (eff.mul .one)) := by
+      (Binary32.zero.add (eff.mul .one)).saturate defaultWeightBound.negate defaultWeightBound := by
     have hb0Eq :
-        clamp32 defaultBetaMin (Portable.ln defaultEtaBias)
-          ((admit32 (clamp32 defaultBetaMin (Portable.ln defaultEtaBias)
-            ((admit32 (Portable.ln defaultAlphaInitBias)).add (admit32 .zero)))).add
-            (admit32 .zero)) = b0 := by
+        ((admit32 (((admit32 (Portable.ln defaultAlphaInitBias)).add (admit32 .zero)).saturate
+          defaultBetaMin (Portable.ln defaultEtaBias))).add (admit32 .zero)).saturate
+          defaultBetaMin (Portable.ln defaultEtaBias) = b0 := by
       unfold b0 bInit cfg updateBeta32 Acorn.R2A2Cap.Config.betaMaxOf Config.forWire
       dsimp only
     dsimp only [twoStepBiasNewConst, biasStepFormula]
@@ -1651,25 +1811,36 @@ theorem r2a2CapKernel_valid : kernelValid r2a2CapKernel := by
         intro u q; rw [hSp]; exact (sparseUnit32_bounds u .zero q).2.2.2.1
       sparseUnitBilinearZeroQ := by
         intro p; rw [hSp]; exact (sparseUnit32_bounds .bilinear p .zero).2.2.2.2
-      sparseUnitResponsive := by rw [hSp]; exact sparseUnit32_responsive
+      sparseUnitApprox := by
+        intro p q hp hq
+        rw [hSp]
+        exact sparseUnit32_approx p q hp hq
       betaBounds := by
         intro b β dβ
         dsimp only
         rw [hF, hUb, hSt, r2a2CapWireFactory_init_cfg]
         exact updateBeta32_and_stepSize32_bounds probeWire b β dβ
-      betaNonFrozenAndStepMono := by
-        intro b
-        rw [hF, hUb, hSt, r2a2CapWireFactory_init_cfg]
-        exact updateBeta32_nonfrozen_and_clamp probeWire b
+      stepSizeExpError := by
+        intro b β
+        dsimp only
+        intro hFin hLo hHi
+        rw [hF, r2a2CapWireFactory_init_cfg] at hLo hHi
+        rw [hSt]
+        exact stepSize32_exp_error probeWire b β hFin hLo hHi
+      updateBetaExact := by
+        intro b β dβ
+        dsimp only
+        rw [hF, hUb, r2a2CapWireFactory_init_cfg]
+        exact updateBeta32_exact probeWire b β dβ
       utilProps := by
         intro σ ws
         rw [hPu]
         have h := perturbationUtil32_props σ ws
-        exact ⟨h.1, h.2.1, h.2.2.1, h.2.2.2.1⟩
-      utilMono := by
+        exact ⟨h.1, h.2.1, h.2.2.1⟩
+      utilExact := by
+        intro σ ws hσ hσ0 hws hws0 hMul
         rw [hPu]
-        have h := perturbationUtil32_props Binary32.one Binary32.one
-        exact ⟨h.2.2.2.2.1, h.2.2.2.2.2.1, h.2.2.2.2.2.2⟩
+        exact (perturbationUtil32_props σ ws).2.2.2 hσ hσ0 hws hws0 hMul
       gtEligibleIff := by
         intro q
         dsimp only
@@ -1682,28 +1853,12 @@ theorem r2a2CapKernel_valid : kernelValid r2a2CapKernel := by
         dsimp only
         rw [hF, hBt, r2a2CapWireFactory_init_cfg]
         have h := biasTransfer32_bounds probeWire wb fm wu
-        change (biasTransfer32 (Config.forWire probeWire) wb fm wu).Finite ∧
-          -numerical32 defaultWeightBound ≤
-            numerical32 (biasTransfer32 (Config.forWire probeWire) wb fm wu) ∧
-          numerical32 (biasTransfer32 (Config.forWire probeWire) wb fm wu) ≤
-            numerical32 defaultWeightBound
-        rw [defaultWeightBound_val]
         exact ⟨h.1, h.2.1, h.2.2.1⟩
-      biasTransferWitness := by
+      biasTransferExact := by
+        intro wb fm wu
         dsimp only
         rw [hF, hBt, r2a2CapWireFactory_init_cfg]
-        have h := biasTransfer32_bounds probeWire Binary32.one ⟨0x40000000⟩ ⟨0x40400000⟩
-        change numerical32
-            (biasTransfer32 (Config.forWire probeWire) Binary32.one ⟨0x40000000⟩ ⟨0x40400000⟩) =
-              7 ∧
-          numerical32 (biasTransfer32 (Config.forWire probeWire)
-            (Config.forWire probeWire).weightBound
-            Binary32.one Binary32.one) = numerical32 defaultWeightBound ∧
-          numerical32 (biasTransfer32 (Config.forWire probeWire)
-            (Config.forWire probeWire).weightBound.negate
-            ⟨0xbf800000⟩ Binary32.one) = -numerical32 defaultWeightBound
-        rw [defaultWeightBound_val]
-        exact ⟨h.2.2.2.1, h.2.2.2.2.1, h.2.2.2.2.2.1⟩
+        exact (biasTransfer32_bounds probeWire wb fm wu).2.2.2
       selectTieIff := by
         intro q qMax
         dsimp only
@@ -2029,23 +2184,56 @@ theorem r2a2CapView_refutes_frozenBeta :
     ¬ r2a2CapDeliverable.record.Meets (r2a2CapView frozenBetaKernel) := by
   refine r2a2CapView_refutes_of_not_valid frozenBetaKernel ?_
   intro hVal
-  have hMv := (hVal.betaNonFrozenAndStepMono .linear).1
-  change numerical32 (⟨0xc0a00000⟩ : Binary32) < numerical32 (⟨0xc0a00000⟩ : Binary32) at hMv
-  exact lt_irrefl _ hMv
+  have hCfg : (frozenBetaKernel.factory.init probeWire 0).cfg = Config.forWire probeWire :=
+    mkR2A2CapFactory_init_cfg _ probeWire 0
+  have hEx := (hVal.updateBetaExact .linear ⟨0xc0a00000⟩ ⟨0x3f000000⟩).2.2.2.2
+  rw [hCfg] at hEx
+  have hRaw : (admit32 (⟨0xc0a00000⟩ : Binary32)).add (admit32 ⟨0x3f000000⟩) = ⟨0xc0900000⟩ := by
+    decide
+  have hM45Fin : (⟨0xc0900000⟩ : Binary32).Finite := by decide
+  have hM45 : numerical32 (⟨0xc0900000⟩ : Binary32) = -9 / 2 := by
+    change (-1 : ℚ) * 9437184 * (2 : ℚ) ^ (-21 : Int) = -9 / 2; norm_num
+  have hEq := hEx (by rw [hRaw]; exact hM45Fin)
+    (by
+      rw [hRaw, hM45]
+      simp only [Config.forWire, defaultBetaMin_val]; norm_num)
+    (by
+      rw [hRaw, hM45]
+      simp only [Acorn.R2A2Cap.Config.betaMaxOf, Config.forWire]
+      linarith [etaLin_ln_spec.2.2.1])
+  rw [hRaw] at hEq
+  change (⟨0xc0a00000⟩ : Binary32) = ⟨0xc0900000⟩ at hEq
+  exact absurd hEq (by decide)
 
 theorem r2a2CapView_refutes_constStepSize :
     ¬ r2a2CapDeliverable.record.Meets (r2a2CapView constStepSizeKernel) := by
   refine r2a2CapView_refutes_of_not_valid constStepSizeKernel ?_
   intro hVal
-  have hMono := (hVal.betaNonFrozenAndStepMono .linear).2.2.2
-  change numerical32 (⟨0x3c23d70a⟩ : Binary32) < numerical32 (⟨0x3c23d70a⟩ : Binary32) at hMono
-  exact lt_irrefl _ hMono
+  have hCfg : (constStepSizeKernel.factory.init probeWire 0).cfg = Config.forWire probeWire :=
+    mkR2A2CapFactory_init_cfg _ probeWire 0
+  have hx5Val : numerical32 (⟨0xc0a00000⟩ : Binary32) = -5 := by
+    change (-1 : ℚ) * 10485760 * (2 : ℚ) ^ (-21 : Int) = -5; norm_num
+  have hx4Val : numerical32 (⟨0xc0800000⟩ : Binary32) = -4 := by
+    change (-1 : ℚ) * 8388608 * (2 : ℚ) ^ (-21 : Int) = -4; norm_num
+  have h5 := hVal.stepSizeExpError .linear ⟨0xc0a00000⟩ (by decide)
+    (by rw [hCfg]; simp only [Config.forWire, defaultBetaMin_val, hx5Val]; norm_num)
+    (by
+      rw [hCfg]; simp only [Acorn.R2A2Cap.Config.betaMaxOf, Config.forWire, hx5Val]
+      linarith [etaLin_ln_spec.2.2.1])
+  have h4 := hVal.stepSizeExpError .linear ⟨0xc0800000⟩ (by decide)
+    (by rw [hCfg]; simp only [Config.forWire, defaultBetaMin_val, hx4Val]; norm_num)
+    (by
+      rw [hCfg]; simp only [Acorn.R2A2Cap.Config.betaMaxOf, Config.forWire, hx4Val]
+      linarith [etaLin_ln_spec.2.2.1])
+  have hLt := exp_error_m5_lt_m4 _ _ h5.2.2 h4.2.2
+  change numerical32 (⟨0x3c23d70a⟩ : Binary32) < numerical32 (⟨0x3c23d70a⟩ : Binary32) at hLt
+  exact lt_irrefl _ hLt
 
 theorem r2a2CapView_refutes_meanUtil :
     ¬ r2a2CapDeliverable.record.Meets (r2a2CapView meanUtilKernel) := by
   refine r2a2CapView_refutes_of_not_valid meanUtilKernel ?_
   intro hVal
-  have hZero := (hVal.utilProps Binary32.zero Binary32.one).2.2.1
+  have hZero := (hVal.utilProps Binary32.zero Binary32.one).2.2 (Or.inr (Or.inl (by decide)))
   have hOne : clampNonneg32 Binary32.one = Binary32.one := by decide
   change numerical32 (clampNonneg32 Binary32.one) = 0 at hZero
   rw [hOne] at hZero
@@ -2121,11 +2309,29 @@ theorem r2a2CapView_refutes_badBiasTransfer :
     ¬ r2a2CapDeliverable.record.Meets (r2a2CapView badBiasTransferKernel) := by
   refine r2a2CapView_refutes_of_not_valid badBiasTransferKernel ?_
   intro hVal
-  have h7 := hVal.biasTransferWitness.1
-  change numerical32 Binary32.zero = 7 at h7
-  have hz : numerical32 Binary32.zero = 0 := by decide
-  rw [hz] at h7
-  norm_num at h7
+  have hCfg : (badBiasTransferKernel.factory.init probeWire 0).cfg = Config.forWire probeWire :=
+    mkR2A2CapFactory_init_cfg _ probeWire 0
+  have hEx := (hVal.biasTransferExact Binary32.one Binary32.zero Binary32.zero).2.2.2.2.2
+  rw [hCfg] at hEx
+  have hRaw :
+      (admit32 Binary32.one).add ((admit32 Binary32.zero).mul (admit32 Binary32.zero)) =
+        Binary32.one := by
+    decide
+  have hOneFin : Binary32.one.Finite := by decide
+  have hOneVal : numerical32 Binary32.one = 1 := by
+    change (1 : ℚ) * 8388608 * (2 : ℚ) ^ (-23 : Int) = 1; norm_num
+  have hEq := hEx (by rw [hRaw]; exact hOneFin)
+    (by
+      rw [hRaw, hOneVal]
+      change -numerical32 defaultWeightBound ≤ 1
+      rw [defaultWeightBound_val]; norm_num)
+    (by
+      rw [hRaw, hOneVal]
+      change 1 ≤ numerical32 defaultWeightBound
+      rw [defaultWeightBound_val]; norm_num)
+  rw [hRaw] at hEq
+  change Binary32.zero = Binary32.one at hEq
+  exact absurd hEq (by decide)
 
 theorem r2a2CapView_refutes_badTieWindow :
     ¬ r2a2CapDeliverable.record.Meets (r2a2CapView badTieWindowKernel) := by

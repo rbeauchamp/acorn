@@ -1541,9 +1541,10 @@ definitions:
   `r2a2CapView_refutes_dupFanIn`, plus direct `Binary32` and live-factory
   execution-linkage theorems `admitWord32_exact_linkage`,
   `admitWord32_binary32_exact`, `buildFanInIndices_valid`,
-  `forWire_betaMax_eq_ln_eta`, `updateBeta32_and_stepSize32_bounds`,
-  `stepSize32_strictMono_witness`, `updateBeta32_nonfrozen_and_clamp`,
-  `sparseUnit32_bounds`, `sparseUnit32_responsive`, `perturbationUtil32_props`,
+  `forWire_betaMax_eq_ln_eta`, `stepSize32_exp_error`,
+  `updateBeta32_and_stepSize32_bounds`, `stepSize32_strictMono_witness`,
+  `updateBeta32_exact`, `sparseUnit32_bounds`, `sparseUnit32_approx`,
+  `sparseUnit32_responsive`, `perturbationUtil32_props`, `perturbationUtil32_mono`,
   `gtEligible32_iff`, `biasTransfer32_bounds`, `selectTie32_iff`,
   `selectTie32_nonfinite_false`, `selectTie32_overflow_false`,
   `r2a2CapWireFactory_session_handshake_and_step`, and
@@ -1551,12 +1552,19 @@ definitions:
   projects live `Config`, `ResourceEnvelope`, and `admitWord` alongside pure-rational
   formulas including strictly monotone `ratExp` for dense-`Rat` `stepSize`
   monotonicity gated by `kernelValid` enforcing `mkR2A2CapFactory` factory-to-ops
-  coupling, live `factory` behavior, and all eight executing `Binary32` operators,
-  while the direct `Binary32` and live-factory theorems prove executing `Binary32`
-  operator bounds, `1e-6` `exp(ln(eta))` cap proximity, strict `stepSize32`
-  monotonicity, overflow-safe tie-window semantics, universal non-finite reward
-  sanitization, and live two-step `wBias` learning updates rather than multi-step
-  whole-world continual-learning performance).
+  coupling, live `factory` behavior, and universal semantic laws over all eight
+  executing `Binary32` operators, while the direct `Binary32` and live-factory
+  theorems prove universal `updateBeta32` and `biasTransfer32` 3-branch exact
+  clamping (including overflow/NaN handling), universal `stepSize32`
+  `PortableExpError.exp_error` correspondence on `[betaMin, betaMaxOf b]` with
+  `1e-6` `exp(ln(eta))` cap proximity and the `-5 < -4` strict monotonicity
+  witness `stepSize32_strictMono_witness`, universal `sparseUnit32` `1e-6`
+  `realTanh`/`realSigmoid` product correspondence, universal `perturbationUtil32`
+  round-to-nearest-even product correspondence and monotonicity, exact 4-gate
+  `gtEligible32` equivalence under its five finiteness/non-overflow hypotheses,
+  overflow-safe tie-window semantics, universal non-finite reward sanitization,
+  and live two-step `wBias` learning updates rather than multi-step whole-world
+  continual-learning performance).
 All six non-pilot contracts—Contracts 1, 2 (`bigClass10`), 3, the Mode-B postcondition (`streamPostcondition`), Frame 2, and R2-A2-Cap (`AcornVerif.Intent.Required.r2a2CapRequired`, comparing `AcornVerif.Intent.R2A2Cap.r2a2Cap` against `AcornVerif.Intent.R2A2Cap.r2a2CapBlind`)—compare against their
 committed blind records in both directions in `lean/AcornVerif/Intent/Required.lean`, while the two earlier pilot records
 (`AcornVerif.Intent.Required.dayRequired` and `AcornVerif.Intent.Required.hashRequired`)
