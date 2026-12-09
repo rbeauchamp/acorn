@@ -18,6 +18,8 @@ import AcornContractsVerif.Targets.TrackBRungWitnesses
 import AcornContractsVerif.Visits
 import AcornContractsVerif.WireCodec
 import AcornContractsVerif.WorldClass
+import AcornContractsVerif.OnceOnly
+import AcornVerif.R2A2CapOnceOnly
 
 public meta section
 
@@ -318,7 +320,76 @@ private def pins01 : Array (Lean.Name × Array Lean.Name) := #[
     #[`propext, `Quot.sound])
 ]
 
-def pins : Array (Lean.Name × Array Lean.Name) := pins01
+private def pinsOnceOnly : Array (Lean.Name × Array Lean.Name) := #[
+  (`AcornVerif.OnceOnly.session_step_matches_wireFactoryToPolyAgent,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.OnceOnly.polyHistorian_actions,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.OnceOnly.polyHistorian_unbounded,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.OnceOnly.onceOnlyEvents_no_stored_or_external,
+    #[`propext]),
+  (`AcornVerif.OnceOnly.onceOnlyEvents_directCountUpTo_le_one,
+    #[`propext, `Quot.sound]),
+  (`AcornVerif.OnceOnly.onceOnlyEvents_directCountUpTo_eq_one_of_mem,
+    #[`propext, `Quot.sound]),
+  (`AcornVerif.OnceOnly.onceOnlyEvents_postCheckpoint_preserves_preCheckpoint_count,
+    #[`propext, `Quot.sound]),
+  (`AcornVerif.OnceOnly.onceOnlyEvents_append_nonDirect,
+    #[`propext]),
+  (`AcornVerif.OnceOnly.OnceOnlyNoReplay.checkpointRoundtrip_resume,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.OnceOnly.PolyWireFactoryOnceOnly.session_step_preserves,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.OnceOnly.replayBufferAgent_trace_refutes_onceOnly,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.OnceOnly.replayBufferAgent_violates_bufferNonInterference,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.OnceOnly.replayBufferAgent_not_pendingOverwrite,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.OnceOnly.replayBufferAgent_reachable_replays_lag1,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.OnceOnly.stickySlotReplay_not_pendingOverwrite,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.OnceOnly.externalInjectAct_not_streamDetermined,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.OnceOnly.externalDatasetAgent_trace_refutes_onceOnly,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.OnceOnly.externalDatasetAgent_violates_nonInterference,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.OnceOnly.externalDatasetAgent_not_pendingOverwrite,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.OnceOnly.doubleLearn_refutes_onceOnly,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.OnceOnly.onlineModelPlanner_directCountUpTo_le_one,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.OnceOnly.onlineModelPlanner_directCountUpTo_eq_one,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.OnceOnly.onlineModelPlanner_executes_planBackups,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.R2A2CapOnceOnly.onArrival_iff_toOneStreamUpdate,
+    #[`propext, `Quot.sound]),
+  (`AcornVerif.R2A2CapOnceOnly.noAgentReset_iff_toOneStreamUpdate,
+    #[`propext, `Quot.sound]),
+  (`AcornVerif.R2A2CapOnceOnly.r2a2CapInv_init,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.R2A2CapOnceOnly.r2a2CapInv_step,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.R2A2CapOnceOnly.r2a2Cap_directCountUpTo_le_one,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.R2A2CapOnceOnly.r2a2Cap_directCountUpTo_eq_one,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.R2A2CapOnceOnly.r2a2Cap_session_step_preserves,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.R2A2CapOnceOnly.r2a2CapObservedEvents_onceOnly,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.R2A2CapOnceOnly.r2a2Cap_oneStream_clauses,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.R2A2CapOnceOnly.r2a2Cap_twoStep_learned_entry,
+    #[`propext, `Classical.choice, `Quot.sound])
+]
+
+def pins : Array (Lean.Name × Array Lean.Name) := pins01 ++ pinsOnceOnly
 
 run_cmd AcornTools.AxiomPins.verifyPins pins
 
