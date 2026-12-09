@@ -245,6 +245,9 @@ Run `./scripts/profile-proof-cpu.sh` from the repository root (or pass explicit
 # Profile touched modules and run bounded per-module kernel-replay preflight
 ./scripts/profile-proof-cpu.sh --replay
 
+# Enforce a strict fail-closed local per-module user CPU ceiling (exits 1 if exceeded)
+./scripts/profile-proof-cpu.sh --max-module-secs 20
+
 # Run bounded kernel-replay preflight over up-to-date compiled .olean files (skips cold elaboration)
 ./scripts/profile-proof-cpu.sh --no-cpu --replay lean/AcornVerif/V2/AgentV2Frame2.lean
 ```
@@ -329,21 +332,28 @@ Run `./scripts/profile-proof-cpu.sh` from the repository root (or pass explicit
   or exceeds `--replay-slow-ms` (default 1000 ms; `0` disables slow-declaration
   warnings), and immediately flags and fails on any
   deterministic timeout, deep recursion, excessive memory, or kernel error.
-- **Advisory thresholds and exit codes:** Per-file local user CPU warnings fire
-  at `--threshold-s` (default 10 seconds) and per-file alerts fire at
-  `--alert-threshold-s` (default 20 seconds, required to be at least
-  `--threshold-s`; use `set_option profiler true` to locate heavy tactics). All
-  CPU, import, CI warm-cone, and `--replay-slow-ms` warnings and alerts remain
-  strictly advisory and exit `0` so variable host load never creates a flaky
-  gate; non-zero exits are reserved for invalid CLI flags, invalid or inverted
-  thresholds (including negative or non-integer `--replay-slow-ms` or
-  `--replay-top`), or
+- **Advisory thresholds, optional strict budget, and exit codes:** Per-file
+  local user CPU warnings fire at `--threshold-s` (default 10 seconds) and
+  per-file alerts fire at `--alert-threshold-s` (default 20 seconds, required to
+  be at least `--threshold-s`; use `set_option profiler true` to locate heavy
+  tactics). By default, all CPU, import, CI warm-cone, and `--replay-slow-ms`
+  warnings and alerts remain strictly advisory and exit `0` so variable host
+  load never creates a flaky local check. Passing `--max-module-secs <num>`
+  (a strictly positive number of seconds, disallowed alongside `--no-cpu` so the
+  budget can never fail open without timing) turns per-module local user CPU
+  enforcement fail-closed: any profiled module exceeding `<num>` seconds marks
+  its row `FAIL(cpu-budget)`, prints a dedicated failure summary, and exits `1`,
+  mirroring the PR-time single-module elaboration budget enforced in
+  `.github/workflows/verify.yml`. Non-zero exits are reserved for invalid CLI
+  flags, invalid or inverted thresholds (including non-positive or non-numeric
+  `--max-module-secs`, `--max-module-secs` paired with `--no-cpu`, or negative
+  or non-integer `--replay-slow-ms` or `--replay-top`), or
   missing, symlinked, or out-of-scope file/module arguments (`2`) and missing
   Git/toolchain or `scripts/ci-packages.sh` prerequisites, `scripts/ci-packages.sh`
   dirty-cone or threshold preflight failures, unresolvable
   `--base` refs or merge-bases, dependency build failures, Lean elaboration
-  errors, CPU-mode unused-import inspection failures, or `--replay` bounded
-  kernel-replay failures (`1`). This diagnostic
+  errors, CPU-mode unused-import inspection failures, `--replay` bounded
+  kernel-replay failures, or `--max-module-secs` breaches (`1`). This diagnostic
   is strictly local and advisory: it does not replace or relax
   `scripts/verify.sh`'s hard 360-second SIGKILL cap or `acorn-gates`
   (`lean/AcornTools/Gate.lean`); `scripts/verify.sh` does not execute it, while
@@ -1882,7 +1892,23 @@ the required status check context named gate:
    strict superset of `./scripts/verify.sh build-executing` plus every compiled
    audit); on cold builds, `DIRTY=ALL`, or larger dirty cones it runs both
    stages of `./scripts/verify.sh` (each keeping its unloosened 360-second
-   process-group SIGKILL deadline). It then runs
+   process-group SIGKILL deadline). Immediately after verification (including as
+   a post-mortem table if a stage fails or hits its 360-second deadline), Phase 1
+   parses Lake's per-module build durations from the captured Stage-1 (when run)
+   and Stage-2 logs, writes the slowest built Stage-2 (top 15) and Stage-1 (top
+   10, when run) modules to `$GITHUB_STEP_SUMMARY`, and enforces a fail-closed
+   single-module elaboration budget on hosted 4-vCPU runners before packing
+   artifacts or fanning out Phase 2: any built module exceeding 20 seconds emits
+   a `::warning::` annotation, any PR-touched or PR-added workspace Lean module
+   (`merge-base..HEAD`) taking at least 25 seconds fails with `::error::` (strict
+   `< 25` seconds ceiling, fail-closed under Lake's whole-second floor truncation
+   above 10 seconds), and any built module (touched, downstream, or cold) taking
+   at least 35 seconds fails with `::error::` (strict `< 35` seconds universal
+   ceiling, preserving headroom above untouched heavy modules across Azure and
+   AWS runner variance while blocking indirect regressions). On a passing build,
+   missing or symlinked logs, empty or NUL-containing or non-UTF-8 logs, an
+   unresolvable merge-base, an unrecognized Lake module duration format, or zero
+   parsed built module timings all fail closed. It then runs
    `./scripts/ci-packages.sh pack-phase1-build`,
    `./scripts/ci-packages.sh pack-phase1-tools`, and
    `./scripts/ci-packages.sh pack-phase1-dep-libs` concurrently, and uploads
@@ -1957,7 +1983,8 @@ the required status check context named gate:
    package), runs `./scripts/ci-packages.sh verify-no-comments-shards`
    (checking 4/4 shard completeness, exact modular partition sum equal to the
    total checked file count, identical merge-base/commit/run/version bindings,
-   and 0 comments), enforces the fail-closed Acorn compute bloat budget ceiling
+   and 0 comments), cross-checks Phase 1's single-module elaboration budget
+   verdict fail-closed, enforces the fail-closed Acorn compute bloat budget ceiling
    and partial-rerun attempt guard, and writes the complete provisioning,
    compute, and wall timing table to `$GITHUB_STEP_SUMMARY`.
 
@@ -2024,8 +2051,13 @@ single-stage threshold read from
 `acorn-mathlib-cone` even though its Mathlib cone key matches the pull request
 base branch, Phase 1 emits an explicit `::warning::` annotation flagging a
 stale `lean/ci-packages.pin`, alongside GitHub Actions `::warning::` budget
-annotations when provisioning exceeds 8 minutes or verification stages 1 and 2
-combined exceed 6 minutes. On every
+annotations when provisioning exceeds 8 minutes or verification stages 1 and 2 combined exceed 6 minutes, and per-module `::warning::`
+annotations when any built module exceeds 20 seconds—alongside Phase 1's
+fail-closed single-module elaboration budget (`< 25` seconds for PR-touched or
+PR-added workspace Lean modules in `merge-base..HEAD` and `< 35` seconds
+universally across all built Stage-1 and Stage-2 modules, with slowest-module
+tables written to `$GITHUB_STEP_SUMMARY` so heavy modules cannot slip past warm
+pull-request builds into nightly cold verification). On every
 run, the Phase 3 gate job prints a consolidated timing line, writes a 3-phase
 compute and provisioning/setup timing table to `$GITHUB_STEP_SUMMARY` when set
 to a non-symlink regular file path (failing a passing gate if writing that
@@ -2238,8 +2270,9 @@ receipts in "Verify 4/4 Regula shards and 4/4 no-comments shards" (printing
 `if: always()`, printing `gate: 3-phase verdict=PASS ...` (or `verdict=FAILED ...`)
 and exiting 0 only when Phase 1 and all 9 Phase 2 jobs succeeded on the
 exact head commit, both shard verifications passed, the fail-closed Acorn
-compute bloat budget check passed (`budget=PASS`), and writing
-`$GITHUB_STEP_SUMMARY` succeeded. An attempt gives no verdict for any check
+compute bloat budget check passed (`budget=PASS`), Phase 1's single-module
+elaboration budget verdict passed (`mod_budget=PASS` or `mod_budget=PASS_WARN`),
+and writing `$GITHUB_STEP_SUMMARY` succeeded. An attempt gives no verdict for any check
 whose job or step never ran or ended before finishing—such as when GitHub marked
 the run failed before a runner started (as when an approval was never given), an
 upstream checkout or provisioning step failed, or a job was cancelled at its
