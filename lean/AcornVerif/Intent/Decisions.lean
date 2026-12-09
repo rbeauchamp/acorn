@@ -8,6 +8,7 @@ public import AcornVerif.Intent.OneStreamConsequences
 public import AcornVerif.Intent.BigClassConsequences
 public import AcornVerif.Intent.StreamPostconditionConsequences
 public import AcornVerif.Intent.Frame2Consequences
+public import AcornVerif.Intent.R2A2CapConsequences
 public import AcornWorlds.Action
 
 @[expose] public section
@@ -131,5 +132,26 @@ def streamPostconditionDeliverable : Deliverable StreamPostcondition.StreamTrial
   explanation := StreamPostcondition.streamPostconditionExplained
   answers := []
   keeps := (keeps_iff _ _).mpr fun _ h => nomatch h
+
+def r2a2CapAnswers : List (Answer R2A2Cap.Model) :=
+  [⟨R2A2Cap.tieBoundarySensitive, .confirmed⟩, ⟨R2A2Cap.requiresSparseGdAndSkip, .confirmed⟩,
+    ⟨R2A2Cap.tieWindowFreedom, .confirmed⟩, ⟨R2A2Cap.paramScaleFreedom, .confirmed⟩]
+
+theorem r2a2Cap_keeps : Keeps R2A2Cap.r2a2Cap r2a2CapAnswers := by
+  refine (keeps_iff _ _).mpr fun x hx => ?_
+  simp only [r2a2CapAnswers, List.mem_cons, List.not_mem_nil, or_false] at hx
+  rcases hx with rfl | rfl | rfl | rfl
+  · exact R2A2Cap.tieBoundarySensitive_holds
+  · exact R2A2Cap.requiresSparseGdAndSkip_holds
+  · exact R2A2Cap.tieWindowFreedom_holds
+  · exact R2A2Cap.paramScaleFreedom_holds
+
+def r2a2CapDeliverable : Deliverable R2A2Cap.Model where
+  record := R2A2Cap.r2a2Cap
+  explanation := R2A2Cap.r2a2CapExplained
+  answers := r2a2CapAnswers.map fun answer => ⟨answer, r2a2CapAgentsAnswer⟩
+  keeps := by
+    simp only [List.map_map]
+    exact r2a2Cap_keeps
 
 end AcornVerif.Intent.Decisions

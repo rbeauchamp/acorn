@@ -1,10 +1,10 @@
 module
 public import AcornVerif.Intent.R2A2Cap
+public import AcornVerif.Intent.Delegation
 import Mathlib.Tactic.Linarith
 @[expose] public section
 namespace AcornVerif.Intent.R2A2Cap
 open LeanIntent
-
 def frozenBetaModel : Model := { baseModel with updateBeta := fun (_, β, _) => β }
 def frozenGtModel : Model := { baseModel with gtEligible := fun _ => false }
 def altTieModel : Model :=
@@ -13,10 +13,8 @@ def altTieModel : Model :=
     selectTie := fun (q, qMax) => decide (-(1 / 1000 : Rat) ≤ qMax - q ∧ qMax - q ≤ 1 / 1000) }
 theorem altTieModel_meets : r2a2Cap.Meets altTieModel := by
   obtain ⟨h1, h2, h3, h4, h5⟩ := r2a2Cap_meets.mp baseModel_meets
-  exact r2a2Cap_meets.mpr ⟨h1, h2, h3, h4, ⟨h5.1, h5.2.1,
-    by simp only [altTieModel]; norm_num,
+  exact r2a2Cap_meets.mpr ⟨h1, h2, h3, h4, ⟨h5.1, h5.2.1, by simp only [altTieModel]; norm_num,
     fun q qMax => by simp [altTieModel, withinWindow, decide_eq_true_eq]⟩⟩
-
 def stepSizeWithinBudget : Consequence Model :=
   ⟨"every log-step-size update keeps stepSize within its block overshoot budget eta", .entailment,
     fun w => ∀ b β dβ, w.stepSize (w.updateBeta (b, β, dβ)) ≤ w.cfg.etaOf b⟩
@@ -77,7 +75,6 @@ def paramScaleFreedom : Consequence Model :=
     fun w => w.cfg.workPerStep ≠ baseConfig.workPerStep⟩
 theorem paramScaleFreedom_holds : paramScaleFreedom.HoldsOf r2a2Cap :=
   ⟨altModel, altModel_meets, by simp only [paramScaleFreedom, altModel, baseConfig]; decide⟩
-
 def r2a2CapExplained : Explanation r2a2Cap where
   shape := ⟨"A Config plus eight pure R2-A2-Cap operator functions.",
     "Any idle operator ignoring its inputs (O4).", "Any concrete implementation of the bundle.",
@@ -108,35 +105,39 @@ def r2a2CapExplained : Explanation r2a2Cap where
     ⟨"Binary32 exponent bits not all ones.", "NaN and ±Inf.", "All finite words.", "Payload."⟩,
     ⟨"Updated stepSize <= etaOf b.", "stepSize > eta.", "Bounded step sizes.", "Exact value."⟩,
     ⟨"gtEligible returns true.", "Unqualified units.", "All-4-guard units.", "Tie order."⟩]
-  restatement := .unconfirmed
+  restatement := .confirmed (.of "owner")
   consequences := [
     ⟨stepSizeWithinBudget, stepSizeWithinBudget_holds,
       ⟨"Every block update keeps stepSize <= eta.", "Weight-blowup step sizes > eta.",
-        "Any monotone adaptation below eta.", "Adaptation rate inside bounds."⟩, .unsettled⟩,
+        "Any monotone adaptation below eta.", "Adaptation rate inside bounds."⟩, .derived⟩,
     ⟨saturatedZeroUtility, saturatedZeroUtility_holds,
       ⟨"Zero-variance saturated units rank strictly below active units.",
         "I-7 stuck features hiding behind high mean magnitude.",
-        "Any variance-weighted utility.", "Exact utility scaling."⟩, .unsettled⟩,
+        "Any variance-weighted utility.", "Exact utility scaling."⟩, .derived⟩,
     ⟨tieBoundarySensitive, tieBoundarySensitive_holds,
       ⟨"Any epsilon > 0 rounding difference across tieWindow flips tie membership.",
         "Exact tie-set invariance across f32 and f64 trajectories.",
         "Explains S1_4096 2.35% argmax-fork divergence.",
-        "Step-4 fork: accept trajectory fork sensitivity vs widen/f64 Q readout."⟩, .fork⟩,
+        "Decided on owner's behalf (1A): accept tie-fork sensitivity under Binary32 finiteness."⟩,
+      .answered r2a2CapAgentsAnswer .confirmed⟩,
     ⟨rulesOutFailureModes, rulesOutFailureModes_holds,
       ⟨"Refutes uncapped beta, mean util, unguarded G&T, NaN pass, frozen beta/G&T.",
         "All six single-defect neighbours of baseModel.", "Non-degenerate models.", "None."⟩,
-      .unsettled⟩,
+      .derived⟩,
     ⟨requiresSparseGdAndSkip, requiresSparseGdAndSkip_holds,
       ⟨"Mandates local sparse GD in (0, 1) and positive residual linear skip.",
         "Pure G&T without sparse GD or dropping linear skip.",
         "Any positive sparse GD and linear skip.",
-        "Step-4 fork: confirm mandatory sparse GD and linear skip per Phase-0."⟩, .fork⟩,
+        "Decided on owner's behalf (3A/4A): keep sparse GD and linear skip mandatory."⟩,
+      .answered r2a2CapAgentsAnswer .confirmed⟩,
     ⟨tieWindowFreedom, tieWindowFreedom_holds,
       ⟨"Record admits tieWindow values other than 1e-6 (e.g. 1e-3).", "Nothing.",
         "Tightening or widening tieWindow for S1_4096 parity.",
-        "Step-4 fork: pin 1e-6, widen tieWindow, or switch Q readout precision."⟩, .fork⟩,
+        "Decided on owner's behalf (1A): keep tieWindow parametric (default 1e-6)."⟩,
+      .answered r2a2CapAgentsAnswer .confirmed⟩,
     ⟨paramScaleFreedom, paramScaleFreedom_holds,
       ⟨"Record admits parametric scale/work budgets rather than fixed Phase-0 literals.",
         "Nothing.", "Small formal models alongside Phase-0 defaults (K=64, k_fan=16).",
-        "Step-4 fork: keep parametric inequalities vs pin Phase-0 literals."⟩, .fork⟩]
+        "Decided on owner's behalf (2A): keep parametric stability inequalities."⟩,
+      .answered r2a2CapAgentsAnswer .confirmed⟩]
 end AcornVerif.Intent.R2A2Cap

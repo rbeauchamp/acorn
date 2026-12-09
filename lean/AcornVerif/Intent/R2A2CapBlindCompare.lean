@@ -44,7 +44,7 @@ theorem r2a2Cap_admit_finite {w : Model} (hw : r2a2Cap.Meets w) (b : UInt32) :
   · rw [h5.2.1 b hf]; decide
   · rw [h5.1 b hf]; exact hf
 
-theorem r2a2Cap_implies_blind {m : Model} (hm : r2a2Cap.Meets m) : r2a2CapBlind.Meets m := by
+theorem r2a2Cap_implies_blind (m : Model) (hm : r2a2Cap.Meets m) : r2a2CapBlind.Meets m := by
   obtain ⟨⟨hArch, hAct⟩, ⟨hBud, hBeta⟩, hUtil, ⟨hGt, hBias⟩, hBin⟩ := r2a2Cap_meets.mp hm
   simp only [IntentRecord.Meets, IntentRecord.Dom, IntentRecord.Props, r2a2CapBlind, List.mem_cons,
     List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq, false_implies, implies_true, true_and,
@@ -91,11 +91,11 @@ theorem blind_and_step3_catches_implies_r2a2Cap {m : Model}
       ⟨(hbt wb fm wu).1, (hbt wb fm wu).2, fun hlo hhi => h36 wb fm wu ⟨hlo, hhi⟩⟩⟩⟩,
     ⟨hf, fun b hbf => h38 b (by simp [hbf]), h40, h41⟩⟩
 
-theorem meets_iff_blind_and_step3_catches {m : Model} :
+theorem meets_iff_blind_and_step3_catches (m : Model) :
     r2a2Cap.Meets m ↔
       r2a2CapBlind.Meets m ∧
         FiniteWordsPreserved m ∧ UpdateBetaClampsBoundary m ∧ BiasTransferClampsBoundary m :=
-  ⟨fun hm => ⟨r2a2Cap_implies_blind hm, (r2a2Cap_meets.mp hm).2.2.2.2.1,
+  ⟨fun hm => ⟨r2a2Cap_implies_blind m hm, (r2a2Cap_meets.mp hm).2.2.2.2.1,
       fun b β dβ => let h := (r2a2Cap_meets.mp hm).2.1.2.2.2.2.2 b β dβ; ⟨h.1, h.2.1⟩,
       fun wb fm wu => let h := (r2a2Cap_meets.mp hm).2.2.2.1.2.2 wb fm wu; ⟨h.1, h.2.1⟩⟩,
     fun ⟨hb, hf, hub, hbt⟩ => blind_and_step3_catches_implies_r2a2Cap hb hf hub hbt⟩
@@ -115,7 +115,7 @@ def wraparoundBiasModel : Model :=
 
 theorem constFiniteAdmitModel_separates :
     r2a2CapBlind.Meets constFiniteAdmitModel ∧ ¬ r2a2Cap.Meets constFiniteAdmitModel := by
-  have hb := r2a2Cap_implies_blind baseModel_meets
+  have hb := r2a2Cap_implies_blind baseModel baseModel_meets
   refine ⟨?_, fun hm => ?_⟩
   · simp only [IntentRecord.Meets, IntentRecord.Dom, IntentRecord.Props, r2a2CapBlind,
       List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq, false_implies,
@@ -133,7 +133,7 @@ theorem constFiniteAdmitModel_separates :
 
 theorem wraparoundBetaModel_separates :
     r2a2CapBlind.Meets wraparoundBetaModel ∧ ¬ r2a2Cap.Meets wraparoundBetaModel := by
-  have hb := r2a2Cap_implies_blind baseModel_meets
+  have hb := r2a2Cap_implies_blind baseModel baseModel_meets
   refine ⟨?_, fun hm => ?_⟩
   · simp only [IntentRecord.Meets, IntentRecord.Dom, IntentRecord.Props, r2a2CapBlind,
       List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq, false_implies,
@@ -157,7 +157,7 @@ theorem wraparoundBetaModel_separates :
 
 theorem wraparoundBiasModel_separates :
     r2a2CapBlind.Meets wraparoundBiasModel ∧ ¬ r2a2Cap.Meets wraparoundBiasModel := by
-  have hb := r2a2Cap_implies_blind baseModel_meets
+  have hb := r2a2Cap_implies_blind baseModel baseModel_meets
   refine ⟨?_, fun hm => ?_⟩
   · simp only [IntentRecord.Meets, IntentRecord.Dom, IntentRecord.Props, r2a2CapBlind,
       List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq, false_implies,
@@ -183,7 +183,7 @@ theorem not_blind_implies_r2a2Cap : ¬ (∀ m, r2a2CapBlind.Meets m → r2a2Cap.
   constFiniteAdmitModel_separates.2 (h constFiniteAdmitModel constFiniteAdmitModel_separates.1)
 
 theorem baseModel_meets_both : r2a2Cap.Meets baseModel ∧ r2a2CapBlind.Meets baseModel :=
-  ⟨baseModel_meets, r2a2Cap_implies_blind baseModel_meets⟩
+  ⟨baseModel_meets, r2a2Cap_implies_blind baseModel baseModel_meets⟩
 
 theorem failureModes_fail_both :
     (¬ r2a2Cap.Meets uncappedBetaModel ∧ ¬ r2a2CapBlind.Meets uncappedBetaModel) ∧
