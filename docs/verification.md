@@ -1359,8 +1359,9 @@ required-theorems record (`lean/AcornVerif/Intent/Required.lean`:
 `AcornVerif.Intent.Required.worldInterfaceRequired`,
 `AcornVerif.Intent.Required.oneStreamRequired`,
 `AcornVerif.Intent.Required.bigClass10Required`,
-`AcornVerif.Intent.Required.streamPostconditionRequired`, and
-`AcornVerif.Intent.Required.frame2Required`) whose adequacy obligations, blind
+`AcornVerif.Intent.Required.streamPostconditionRequired`,
+`AcornVerif.Intent.Required.frame2Required`, and
+`AcornVerif.Intent.Required.r2a2CapRequired`) whose adequacy obligations, blind
 comparisons and cited theorems live in the built modules; and the execution
 check, run in strict mode (`strict := true`) against the selected Lake
 executable inventory (the 18 non-deferred executables in hot `./scripts/gate.sh`,
@@ -1395,20 +1396,30 @@ deliverables. Any other finding, an unreviewed awaiting-implementation declarati
 or altered reason, a listed awaiting name that is no declared deliverable or lacks
 its awaiting declaration, and a listed deliverable that gains an implementation
 each fail it, and the checks refuse a project that declares no
-deliverable. The awaiting list matches the single remaining declared awaiting record in
+deliverable. The awaiting list matches the two declared awaiting records in
 `lean/AcornVerif/Intent/Implementations.lean`:
 `AcornVerif.Intent.Implementations.hashAwaiting` for the hash record's
-deliverable, whose implementation proof for `Rng.hash2` and `Rng.hash3`
-parked rbeauchamp/acorn#184 tracks (`AcornVerif.Intent.Required.hashRequired` proves O2
-before running via the synthetic witness `AcornVerif.Intent.Hash.o2Model` in
+deliverable (`AcornVerif.Intent.Decisions.hashDeliverable`), whose implementation
+proof for `Rng.hash2` and `Rng.hash3` parked rbeauchamp/acorn#184 tracks
+(`AcornVerif.Intent.Required.hashRequired` proves O2 before running via the
+synthetic witness `AcornVerif.Intent.Hash.o2Model` in
 `AcornVerif.Intent.Hash.hashes_o2Run`, which shows only that the record has a
-model and is not `Rng.hash2` or `Rng.hash3`); it was decided on the owner's
-behalf by the agent supervising Acorn's research on 2026-11-03, since the intent-first method
-confirms a record before its implementation exists, and remains closed and
-reviewed in `lean/AcornTools/Intent.lean` until that proof lands. Six of the seven
-declared deliverables—including all four top-level mission contracts (#213, #214,
-#215, and #219, closing umbrella #178)—are now implemented directly on executing
-definitions:
+model and is not `Rng.hash2` or `Rng.hash3`; decided on the owner's behalf by
+the agent supervising Acorn's research on 2026-11-03), and
+`AcornVerif.Intent.Implementations.r2a2CapAwaiting` for the R2-A2-Cap candidate
+subsystem deliverable (`AcornVerif.Intent.Decisions.r2a2CapDeliverable`,
+`lean/AcornVerif/Intent/R2A2Cap.md`), whose Step 1–4 formal specification awaits
+Step-5 implementation tracked by rbeauchamp/acorn#19
+(`AcornVerif.Intent.Required.r2a2CapRequired` proves O2 before running via the
+synthetic witness `AcornVerif.Intent.R2A2Cap.baseModel` in
+`AcornVerif.Intent.R2A2Cap.r2a2Cap_o2Run`, O5 under
+`AcornVerif.Intent.R2A2Cap.R2A2CapFreedom`, and bidirectional comparison against
+`AcornVerif.Intent.R2A2Cap.r2a2CapBlind`), since the intent-first method
+confirms a record before its implementation exists; both stay closed and
+reviewed in `lean/AcornTools/Intent.lean` until their implementation proofs land.
+Six of the eight declared deliverables—including all four top-level mission
+contracts (#213, #214, #215, and #219, closing umbrella #178)—are now
+implemented directly on executing definitions:
 - `AcornVerif.Intent.Decisions.dayDeliverable`, discharged by
   `AcornVerif.Intent.Implementations.dayImplementation` recording executing
   `Acorn.Host.World.dayPhase` of `AcornWorlds.WorldState` through
@@ -1518,7 +1529,7 @@ definitions:
   `tenDoorCapacityArch` rather than compiled binary size, and
   `codeDoors_frozen_beats_experienceFree` proves `FreezesOnClass` at `w + 1` without
   claiming `oneSlotLearner` fits in 3 static bits).
-All five non-pilot contracts—Contracts 1, 2 (`bigClass10`), 3, the Mode-B postcondition (`streamPostcondition`), and Frame 2—compare against their
+All six non-pilot contracts—Contracts 1, 2 (`bigClass10`), 3, the Mode-B postcondition (`streamPostcondition`), Frame 2, and R2-A2-Cap (`AcornVerif.Intent.Required.r2a2CapRequired`, comparing `AcornVerif.Intent.R2A2Cap.r2a2Cap` against `AcornVerif.Intent.R2A2Cap.r2a2CapBlind`)—compare against their
 committed blind records in both directions in `lean/AcornVerif/Intent/Required.lean`, while the two earlier pilot records
 (`AcornVerif.Intent.Required.dayRequired` and `AcornVerif.Intent.Required.hashRequired`)
 use concrete-case comparisons because the pilot predated committed blind records.
@@ -1527,17 +1538,19 @@ of executing modules and leaving `lean/AcornVerif/Intent/OwnersLog.lean` untouch
 `lean/AcornVerif/Intent/Executions.lean` binds `acorn-core` to `dayDeliverable`,
 `hashDeliverable`, and `bigClass10Deliverable`,
 `world-native` to `dayDeliverable` and `hashDeliverable`, and `wire-agent` to
-`frame2Deliverable`, `worldInterfaceDeliverable`, `oneStreamDeliverable`, and
-`streamPostconditionDeliverable`
+`frame2Deliverable`, `worldInterfaceDeliverable`, `oneStreamDeliverable`,
+`streamPostconditionDeliverable`, and awaiting `r2a2CapDeliverable`
 (`AcornVerif.Intent.Executions.wireAgentRunsFrame2`,
 `AcornVerif.Intent.Executions.wireAgentRunsWorldInterface`,
-`AcornVerif.Intent.Executions.wireAgentRunsOneStream`, and
-`AcornVerif.Intent.Executions.wireAgentRunsStreamPostcondition`), so the strict
+`AcornVerif.Intent.Executions.wireAgentRunsOneStream`,
+`AcornVerif.Intent.Executions.wireAgentRunsStreamPostcondition`, and
+`AcornVerif.Intent.Executions.wireAgentRunsR2A2Cap`), so the strict
 execution check verifies compiled-IR reachability of `Acorn.Host.World.dayPhase`
 from `main` in both `acorn-core` and `world-native`, of `Acorn.Host.World.step`
 from `main` in `acorn-core` (`AcornVerif.Intent.Executions.acornCoreRunsBigClass10`),
 and of `Acorn.V2.Agent.v2WireFactory`
-from `main` in `wire-agent` across all four V2 deliverables, while the remaining selected
+from `main` in `wire-agent` across the four implemented V2 deliverables (while
+tracking `r2a2CapDeliverable` as awaiting on `wire-agent`), while the remaining selected
 executables—15 of the 18 non-deferred executables in hot `./scripts/gate.sh` (the
 eight non-deferred gate tools derived via `AcornModuleInventory.isToolingModule`
 plus seven reviewed non-deliverable core drivers) and 19 of all 22 Lake
@@ -1552,8 +1565,9 @@ those of the package, and that `AcornVerif.Intent.Implementations.dayView`,
 `AcornVerif.Intent.OneStreamImplementation.oneStreamView`,
 `AcornVerif.Intent.Implementations.streamPostconditionView`, and the
 compiler faithfully reflect executing behaviour, are trusted; implementation
-correspondence and compiled-IR reachability for the single remaining awaiting deliverable
-(`hashDeliverable`, #184) remain unchecked until its proof lands. Each check runs under a
+correspondence and compiled-IR reachability for the two awaiting deliverables
+(`hashDeliverable`, #184, and `r2a2CapDeliverable`, #19) remain unchecked until
+their proofs land. Each check runs under a
 `2,000,000` heartbeat budget in Lean's unit
 of a thousand (ten times Lean's `200,000` per-declaration default) because
 confirmation renders each record and every definition its answers' predicates
