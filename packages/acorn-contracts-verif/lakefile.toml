@@ -64,6 +64,7 @@ globs = [
   "AcornContractsVerif.Oak",
   "AcornContractsVerif.Perceiving",
   "AcornContractsVerif.PolyKernel",
+  "AcornContractsVerif.PolyWork",
   "AcornContractsVerif.Replay",
   "AcornContractsVerif.Separation",
   "AcornContractsVerif.Targets.TrackBRung",

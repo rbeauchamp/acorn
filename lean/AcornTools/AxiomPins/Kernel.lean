@@ -10,6 +10,7 @@ import AcornContractsVerif.Frame2Witnesses
 import AcornContractsVerif.Frame2PolyWitnesses
 import AcornContractsVerif.NonInterference
 import AcornContractsVerif.PolyKernel
+import AcornContractsVerif.PolyWork
 import AcornContractsVerif.Replay
 import AcornVerif.Resource.WordKernel
 import AcornContractsVerif.Targets.TrackBRung
@@ -286,7 +287,35 @@ private def pins01 : Array (Lean.Name × Array Lean.Name) := #[
   (`AcornVerif.Targets.TrackBRung.TrackBHighProbStatement.refuses_uncoupledRouter,
     #[`propext, `Classical.choice, `Quot.sound]),
   (`AcornVerif.Targets.TrackBRung.TrackBPacHighProbStatement.refuses_uncoupledRouter,
-    #[`propext, `Classical.choice, `Quot.sound])
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.PolyWork.CostedKernelAgent.ofKernelWith_workWithin_iff,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.PolyWork.CostedKernelAgent.ofKernelWithCosted_workWithin,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.PolyWork.polyCodecWithin_memoryBitsWithin,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.PolyWork.ResourceBoundedPolyAgent.mono,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.PolyWork.ResourceBoundedPolyAgent.resume,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.PolyWork.trackBRungStatement_resourceBounded,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.PolyWork.beyondCapacity_unsolved_polyResourceBounded,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.PolyWork.inhabited_resourceBoundedPolyAgent,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.PolyWork.unboundedClockWorkAgent_refused_all_work,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.PolyWork.heavyZeroByteAgent_codec_admitted_work_refused,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.PolyWork.rewardLoopZeroByteAgent_codec_admitted_work_refused,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.PolyWork.workOnly_classResourceGap_inhabited,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.PolyWork.workOnly_workDependent,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.PolyWork.foldl_not_within_of_le,
+    #[`propext, `Quot.sound])
 ]
 
 def pins : Array (Lean.Name × Array Lean.Name) := pins01

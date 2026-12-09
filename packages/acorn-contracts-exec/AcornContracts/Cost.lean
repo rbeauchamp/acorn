@@ -321,6 +321,24 @@ theorem bind_within {first : CostedWith σ α} {next : α → CostedWith σ β} 
   rw [same]
   exact Nat.add_le_add (firstFits here firstWork) (nextFits later nextWork)
 
+theorem pure_work (value : α) (κ : CostsOf σ) (n : Nat) :
+    (pure (σ := σ) value).work κ n ↔ n = 0 :=
+  Iff.rfl
+
+theorem op_work (site : σ) (value : α) (κ : CostsOf σ) (n : Nat) :
+    (op site value).work κ n ↔ n = κ site :=
+  Iff.rfl
+
+theorem charge_work (site : σ) (rest : CostedWith σ α) (κ : CostsOf σ) (n : Nat) :
+    (charge site rest).work κ n ↔ ∃ later, rest.work κ later ∧ n = κ site + later :=
+  Iff.rfl
+
+theorem bind_work (first : CostedWith σ α) (next : α → CostedWith σ β) (κ : CostsOf σ)
+    (n : Nat) :
+    (first >>= next).work κ n ↔
+      ∃ here later, first.work κ here ∧ (next first.val).work κ later ∧ n = here + later :=
+  Iff.rfl
+
 theorem ite_val (condition : Prop) [Decidable condition] (yes no : Unit → CostedWith σ α) :
     (ite condition yes no).val = if condition then (yes ()).val else (no ()).val := by rfl
 
@@ -513,6 +531,13 @@ theorem foldl_within {step : β → α → CostedWith σ β} {init : β} {items 
   rw [same]
   exact Nat.add_le_add_right (foldlSteps_within step κ bound items each init steps work) _
 
+theorem foldl_work (step : β → α → CostedWith σ β) (init : β) (items : List α)
+    (κ : CostsOf σ) (n : Nat) :
+    (foldl step init items).work κ n ↔
+      ∃ steps, foldlSteps step init items κ steps ∧
+        n = steps + Library.foldl.control (κ CostSite.visit) items.length :=
+  Iff.rfl
+
 @[inline] def foldlArray (step : β → α → CostedWith σ β) (init : β) (items : Array α) :
     CostedWith σ β :=
   ⟨items.foldl (fun acc item => (step acc item).val) init,
@@ -569,6 +594,11 @@ theorem replicate_within (count : Nat) (value : α) (κ : CostsOf σ) :
     (replicate count value).Within κ (Library.replicate.control (κ CostSite.visit) count) := by
   intro _ same
   exact Nat.le_of_eq same
+
+theorem replicate_work (count : Nat) (value : α) (κ : CostsOf σ) (n : Nat) :
+    (replicate (σ := σ) count value).work κ n ↔
+      n = Library.replicate.control (κ CostSite.visit) count :=
+  Iff.rfl
 
 @[inline] def findIdx? (items : Array α) (test : α → CostedWith σ Bool) :
     CostedWith σ {found : Option Nat // items.findIdx? (fun item => (test item).val) = found} :=
