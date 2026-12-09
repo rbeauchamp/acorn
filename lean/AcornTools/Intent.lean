@@ -15,8 +15,7 @@ namespace AcornIntentCheck
 open Lean
 
 public def awaiting : List (Name × String) :=
-  [(`AcornVerif.Intent.Decisions.hashDeliverable, "rbeauchamp/acorn#184"),
-    (`AcornVerif.Intent.Decisions.r2a2CapDeliverable, "rbeauchamp/acorn#19")]
+  [(`AcornVerif.Intent.Decisions.hashDeliverable, "rbeauchamp/acorn#184")]
 
 def toolExempt (allExecutables : Bool := false) : List Name :=
   (AcornOwnership.executables.toList.filter fun (_, root) =>
