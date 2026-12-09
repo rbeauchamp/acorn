@@ -1,7 +1,7 @@
 module
 
-public import AcornVerif.CurrentExplorer
-public import AcornVerif.CurrentFirstCredit
+public import AcornRung1Archive.CurrentExplorer
+public import AcornRung1Archive.CurrentFirstCredit
 
 @[expose] public section
 

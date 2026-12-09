@@ -14,14 +14,12 @@ import AcornWorlds.MicroduckAdapter
 import Acorn.Host.Runner
 import AcornWorlds.Terrain
 import Acorn.Host.Telemetry.GoalAchievement
-import AcornVerif.AgreementInterpretation
 import AcornVerif.AgreementLifecycle
 import AcornVerif.AgreementPrecision
 import AcornVerif.AgreementTelemetryPrecision
 import AcornVerif.Checkpoint
 import AcornVerif.CurrentAgreement
 import AcornVerif.CurrentCheckpoint
-import AcornVerif.CurrentCheckpointSize
 import AcornVerif.CurrentImage
 import AcornVerif.FilesystemSecurity
 import AcornVerif.IpcJsonSecurity
@@ -42,8 +40,6 @@ private def pins01 : Array (Lean.Name × Array Lean.Name) := #[
   (`AcornVerif.CurrentAgreement.aggregateAll_value,
     #[`propext, `Classical.choice, `Quot.sound]),
   (`AcornVerif.AgreementPrecision.agreement_precision,
-    #[`propext, `Classical.choice, `Quot.sound]),
-  (`AcornVerif.AgreementInterpretation.conditional_mean_minimizes,
     #[`propext, `Classical.choice, `Quot.sound]),
   (`AcornVerif.AgreementTelemetryPrecision.precision_available,
     #[`propext, `Classical.choice, `Quot.sound]),
@@ -92,8 +88,6 @@ private def pins01 : Array (Lean.Name × Array Lean.Name) := #[
   (`Acorn.Checkpoint.Format.natural_exact,
     #[`propext, `Quot.sound]),
   (`AcornVerif.CurrentCheckpoint.save_load,
-    #[`propext, `Classical.choice, `Quot.sound]),
-  (`AcornVerif.CurrentCheckpointSize.snapshot_size_bound,
     #[`propext, `Classical.choice, `Quot.sound]),
   (`Acorn.Host.floor32_eq_spec,
     #[`propext, `Classical.choice, `Quot.sound]),

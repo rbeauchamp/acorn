@@ -1,7 +1,7 @@
 module
 
 public import AcornRung1Archive.CurrentConcealedTargetRungLearns
-public import AcornVerif.Twin
+public import AcornRung1Archive.Twin
 
 @[expose] public section
 

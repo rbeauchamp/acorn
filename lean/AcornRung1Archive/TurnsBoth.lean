@@ -1,6 +1,6 @@
 module
 
-public import AcornVerif.TurnsKeeping
+public import AcornRung1Archive.TurnsKeeping
 
 @[expose] public section
 

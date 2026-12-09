@@ -582,10 +582,10 @@ BA-E left its feature-construction end inert until U3.
   (`observationPatch`), `signalValues` (`evaluateCumulants`), declared spatial
   potentials (`spatialPotentials`) and the achievement flag, while how those
   inputs reach each learner is argued from the executed step definitions. The
-  [correspondence proofs](../lean/AcornVerif/GridCorrespondence.lean) show
-  (machine-checked) the host's step under the default step order and
-  construction equal to a frozen composition over host observations (`act_eq`,
-  `callback_eq`, `initial_eq`).
+  historical correspondence proofs (formerly *lean/AcornVerif/GridCorrespondence.lean*, retired off the hot verification gate) showed
+  the host's step under the default step order and
+  construction equal to a frozen composition over host observations (*act_eq*,
+  *callback_eq*, *initial_eq*).
   Three bindings to the grid world remain (argued). One binding to its way of
   running remains, carried by the frame (below); the checkpoint binds none
   (argued), since a saved image is the exact image of the agent, and loading it
@@ -608,7 +608,7 @@ BA-E left its feature-construction end inert until U3.
   learned stage of a refused pass (`runAttempt_complete`, machine-checked;
   extension to both native loops argued). One binding is carried by the frame:
   the host's achievement flag still ends an option (argued), as a field that the
-  coder does not read (`frame_congr`, machine-checked); it is declared as
+  coder does not read (formerly proved by *frame_congr* in retired *AcornVerif.CurrentOak*); it is declared as
   departure [D8](learned-only-binding.md#d8--achievement-event--step-10)
   (`Acorn.Departure.achievementEvent`)
   (argued). Two
@@ -616,7 +616,8 @@ BA-E left its feature-construction end inert until U3.
   the boundary audit): the lifetime accounting records reward and attempts under
   the grid curriculum's four task families and attempt cycles
   (`Agent.recordEnvironment`, `Agent.recordAttempt`; argued), where
-  `act_learners` proves (machine-checked) that two `Agent` states with equal
+  `act_learners` proves (machine-checked, archived in
+  `lean/AcornRung1Archive/CurrentAccounting.lean`) that two `Agent` states with equal
   learner state (`AcornVerif.CurrentAccounting.learners`) given the same percept
   produce equal `Agent.act` decisions and equal resulting learner state, from
   which it is argued that no decision reads lifetime accounting, and the
@@ -962,13 +963,14 @@ machine-checked theorems listed at the end of this subsection.
 - **Ranked subset.** The slots are those of the ranked score blocks of positive
   Demon-0 weight, the subtask ranking continued from 3 entries to 63
   ([[20]](#r20) Step 8(d), p. 9). At the standard capacity of 16,384 slots, the
-  width is 64 positions (`CurrentPlanning.default_width`, machine-checked). That
+  width is 64 positions (`CurrentPlanning.default_width`, machine-checked,
+  archived in `lean/AcornRung1Archive/CurrentPlanning.lean`). That
   width follows from the memory budget: whenever the dimension's capacity is at
   least `Acorn.FeatureConstants.skillCount`, `rankWidth` is the largest power of
   two whose squared count across all three skills fits within that capacity
   (`rankWidth_budget`, `rankWidth_maximal`, machine-checked), and
   `CurrentPlanning.transition_storage` and `CurrentPlanning.transition_budget`
-  (machine-checked) tie transition-part storage to that budget (with the
+  (machine-checked, archived in `lean/AcornRung1Archive/CurrentPlanning.lean`) tie transition-part storage to that budget (with the
   one-weight-vector framing argued from those bounds). The last position is the
   constant input.
 - **Residual.** The value function reads every active feature, so for each meta
@@ -1011,7 +1013,11 @@ machine-checked theorems listed at the end of this subsection.
   audit pins changed, because the model targets and the planning backups
   changed.
 
-Machine-checked: `CurrentPlanning.outcome_value_rounding`,
+Machine-checked (with the `CurrentPlanning` and `CurrentPolicyMean` theorems
+below archived off-gate in `lean/AcornRung1Archive/CurrentPlanning.lean` and
+`lean/AcornRung1Archive/CurrentPolicyMean.lean`, compiled via
+`./scripts/lean.sh build AcornRung1Archive --wfail`, and the remaining active
+theorems compiled by `./scripts/verify.sh`): `CurrentPlanning.outcome_value_rounding`,
 `CurrentPlanning.discounted_backup_rounding` and
 `CurrentPlanning.differential_backup_rounding` (the executed backed-up value
 against the exact expression, with its rounding bound, for at most 64 ranked
@@ -1044,7 +1050,9 @@ and the constant input), and
 `CurrentModels.planning_primitive`, `CurrentModels.planning_traces` and
 `CurrentModels.planning_lags` (what planning leaves alone).
 
-Argued from Lean-proved results over rational inputs: what an expectation
+Argued from Lean-proved results over rational inputs (archived off-gate in
+`lean/AcornRung1Archive/CurrentPlanning.lean`, compiled via
+`./scripts/lean.sh build AcornRung1Archive --wfail`): what an expectation
 model keeps under a maximum or a tie-window mean over action values
 (`CurrentPlanning.expectation_linear`, `CurrentPlanning.expectation_maximum_le`,
 `CurrentPlanning.expectation_maximum_eq` and
@@ -1095,17 +1103,25 @@ All implementation characterizations in the alternatives below are argued.
   entries), the execution-linked U1, U2, U3, U4 and U5 theorems cited above,
   and the other execution-linked interface, host, hash and dispatch theorems
   labelled machine-checked above (`Agent.grid_inputs`,
-  `GridCorrespondence.initial_eq`, `GridCorrespondence.act_eq`,
-  `GridCorrespondence.callback_eq`, `CurrentCheckpoint.load_saved`,
+  `CurrentCheckpoint.load_saved`,
   `Grid.interface_timing`, `Microduck.interface_timing`, `runAttempt_complete`,
-  `frame_congr`, `act_learners`, `tiledFeatures_def`, `Rng.hash3_eq_iff`,
+  `tiledFeatures_def`, `Rng.hash3_eq_iff`,
   `CurrentHashes.wood_not_stone`, `TemporalControl.finish_credit`,
   `TemporalControl.select_drawn`, `TemporalControl.atBoundary_interest`,
   `TemporalControl.select_assigns`, `TemporalControl.select_occupancy`,
   `TemporalControl.primitive_undrawn`, `CurrentTemporal.select_persistent`,
   `Lifecycle.test_accrual`, `Lifecycle.test_unheld`, `run_turnover`,
-  `run_mature_turnover`, `rankWidth_budget` and `rankWidth_maximal`). All are
-  compiled by `./scripts/verify.sh` on the current head.
+  `run_mature_turnover`, `rankWidth_budget` and `rankWidth_maximal`; off-gate
+  archived frozen-v0 theorems `act_learners`
+  (`lean/AcornRung1Archive/CurrentAccounting.lean`) and U5
+  `CurrentPlanning` / `CurrentPolicyMean`
+  (`lean/AcornRung1Archive/CurrentPlanning.lean`,
+  `lean/AcornRung1Archive/CurrentPolicyMean.lean`) are compiled via
+  `./scripts/lean.sh build AcornRung1Archive --wfail`, while historical frozen-v0
+  lemmas *GridCorrespondence.initial_eq*, *GridCorrespondence.act_eq*,
+  *GridCorrespondence.callback_eq*, and *frame_congr* were pruned off the hot
+  verification gate). All active hot-gate theorems are compiled by
+  `./scripts/verify.sh` on the current head.
 - **Argued.** All implementation descriptions, scorecard verdicts and counts,
   wiring and no-replay statements, U1 to U5 narrative summaries, U6 and U7
   implementation explanations, and BA-A to BA-F,

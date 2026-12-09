@@ -1,7 +1,7 @@
 module
 
 public import AcornRung1Archive.CurrentConcealedTargetMission
-public import AcornVerif.CurrentExplorer
+public import AcornRung1Archive.CurrentExplorer
 
 @[expose] public section
 

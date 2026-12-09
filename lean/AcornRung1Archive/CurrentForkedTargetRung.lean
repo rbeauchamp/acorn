@@ -1,7 +1,7 @@
 module
 
 public import AcornRung1Archive.CurrentConcealedTargetRung
-public import AcornVerif.CurrentExplorer
+public import AcornRung1Archive.CurrentExplorer
 public import AcornRung1Archive.CurrentForkedTarget
 public import AcornRung1Archive.CurrentFrameSlots
 public import AcornVerif.CurrentTerrain

@@ -2,7 +2,6 @@ module
 
 public import AcornVerif.CurrentBackupBounds
 public import AcornVerif.CurrentConstants
-public import AcornVerif.CurrentRetirement
 public import AcornVerif.CurrentRetirementRounding
 public import Acorn
 public import AcornVerif.CurrentRng
@@ -29,7 +28,6 @@ public import AcornVerif.CurrentState
 public import AcornVerif.CurrentLearnerArithmetic
 public import AcornVerif.CurrentLearner
 public import AcornVerif.CurrentLearnerCheck
-public import AcornVerif.CurrentLearnerStep
 public import AcornVerif.CurrentImage
 public import AcornVerif.CurrentFloor
 public import AcornVerif.CurrentTerrain
@@ -43,8 +41,6 @@ public import AcornVerif.CurrentHashes
 public import AcornVerif.CurrentSpawn
 public import AcornVerif.CurrentCertificates
 public import AcornContractsVerif.Kernel
-public import AcornVerif.StepParts
-public import AcornVerif.DrawFirst
 public import AcornContractsVerif.WorldClass
 public import AcornVerif.Coverage
 public import AcornVerif.CurrentGridWorld
@@ -56,30 +52,12 @@ public import AcornVerif.Retrace
 public import AcornVerif.VisitsClass
 public import AcornContractsVerif.Separation
 public import AcornVerif.MissionVisits
-public import AcornVerif.Persistence
 public import AcornContractsVerif.Oak
-public import AcornVerif.CurrentOak
-public import AcornVerif.CurrentAccounting
-public import AcornVerif.CurrentPreReward
-public import AcornVerif.CurrentExplorer
-public import AcornVerif.CurrentXoshiroPeriod
 public import AcornVerif.CurrentFeatureConsumers
 public import AcornVerif.CurrentControl
-public import AcornVerif.CurrentCreditHorizon
-public import AcornVerif.CurrentFirstChoice
-public import AcornVerif.CurrentTraceCounts
-public import AcornVerif.CurrentFirstCredit
 public import AcornVerif.CurrentAgent
 public import AcornVerif.CurrentCheckpoint
-public import AcornVerif.CurrentCheckpointSize
-public import AcornVerif.CurrentRunningMemory
-public import AcornVerif.CurrentKernelMemory
-public import AcornVerif.CurrentHostLoop
-public import AcornVerif.ExperienceConsumption
-public import AcornVerif.CurrentDiscipline
 public import AcornVerif.CurrentModels
-public import AcornVerif.CurrentPlanning
-public import AcornVerif.CurrentPolicyMean
 public import AcornVerif.Checkpoint
 public import AcornVerif.AverageReward
 public import AcornVerif.ModelConstants
@@ -94,7 +72,6 @@ public import AcornVerif.Retirement
 public import AcornVerif.ParameterBudget
 public import AcornVerif.Rng
 public import AcornVerif.WorldGoals
-public import AcornVerif.CurrentMemoryFinite
 public import AcornVerif.ChallengeFindings
 public import AcornContractsVerif.PolyKernel
 public import AcornContractsVerif.Comparators
