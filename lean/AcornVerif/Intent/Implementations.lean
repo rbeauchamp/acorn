@@ -48,6 +48,10 @@ def hashAwaiting : AwaitingImplementation hashDeliverable where
   reason := "rbeauchamp/acorn#184"
   stated := by decide
 
+def r2a2CapAwaiting : AwaitingImplementation r2a2CapDeliverable where
+  reason := "rbeauchamp/acorn#19"
+  stated := by decide
+
 def bigClass10Implementation :
     ImplementationVia bigClass10Deliverable BigClassImplementation.bigClass10View where
   subject := @Acorn.Host.World.step

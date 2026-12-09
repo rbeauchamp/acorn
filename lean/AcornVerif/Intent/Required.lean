@@ -6,6 +6,7 @@ public import AcornVerif.Intent.Decisions
 public import AcornVerif.Intent.Frame2BlindCompare
 public import AcornVerif.Intent.Implementations
 public import AcornVerif.Intent.OneStreamBlindCompare24
+public import AcornVerif.Intent.R2A2CapBlindCompare
 public import AcornVerif.Intent.StreamPostconditionBlindCompare
 public import AcornVerif.Intent.WorldInterfaceBlindCompare24
 
@@ -213,5 +214,28 @@ def streamPostconditionRequired : LeanIntent.Required streamPostconditionDeliver
     ⟨StreamPostcondition.streamRulesOutShapingReward_holds⟩,
     ⟨StreamPostcondition.streamNegativeNonGoalAllowed_holds⟩,
     ⟨StreamPostcondition.Compare.unpaidGoalTrial_fails_both⟩]
+
+def r2a2CapRequired : LeanIntent.Required r2a2CapDeliverable where
+  o2 := R2A2Cap.r2a2Cap_o2
+  o2Run := .proved R2A2Cap.r2a2Cap_o2Run
+  o3 := R2A2Cap.r2a2Cap_o3
+  o4 := R2A2Cap.r2a2Cap_o4
+  freedom := .rel R2A2Cap.R2A2CapFreedom
+  o5 := R2A2Cap.r2a2Cap_o5_rel
+  comparison := .records R2A2Cap.r2a2CapBlind
+    (.implies R2A2Cap.Compare.r2a2Cap_implies_blind)
+    (.separates R2A2Cap.Compare.constFiniteAdmitModel
+      R2A2Cap.Compare.constFiniteAdmitModel_separates)
+  additional := [⟨R2A2Cap.r2a2Cap_o1⟩, ⟨R2A2Cap.r2a2Cap_o5_widest⟩, ⟨R2A2Cap.r2a2Cap_not_o5_eq⟩,
+    ⟨R2A2Cap.r2a2Cap_pairs⟩, ⟨R2A2Cap.blockBetaPair_oPair⟩,
+    ⟨R2A2Cap.stepSizeWithinBudget_holds⟩, ⟨R2A2Cap.saturatedZeroUtility_holds⟩,
+    ⟨R2A2Cap.tieBoundarySensitive_holds⟩, ⟨R2A2Cap.rulesOutFailureModes_holds⟩,
+    ⟨R2A2Cap.requiresSparseGdAndSkip_holds⟩, ⟨R2A2Cap.tieWindowFreedom_holds⟩,
+    ⟨R2A2Cap.paramScaleFreedom_holds⟩, ⟨R2A2Cap.Compare.meets_iff_blind_and_step3_catches⟩,
+    ⟨R2A2Cap.Compare.wraparoundBetaModel_separates⟩,
+    ⟨R2A2Cap.Compare.wraparoundBiasModel_separates⟩,
+    ⟨R2A2Cap.Compare.not_blind_implies_r2a2Cap⟩,
+    ⟨R2A2Cap.Compare.baseModel_meets_both⟩,
+    ⟨R2A2Cap.Compare.failureModes_fail_both⟩]
 
 end AcornVerif.Intent.Required

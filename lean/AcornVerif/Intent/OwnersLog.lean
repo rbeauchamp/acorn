@@ -78181,6 +78181,8691 @@ def ownersLog : OwnersLog := ⟨[
     predicate 1\n\
     | the record, as its revision prints it\n\
     verdict confirmed\n\
+    ",
+  "lean-intent statement 1\n\
+    kind origin\n\
+    project acorn\n\
+    id r2a2Cap-origin\n\
+    date 2026-12-08\n\
+    reference docs/mission-contract.md and rbeauchamp/acorn#19 (OR-4; owner mission/subsystem confirmation 2026-12-08)\n\
+    by owner\n\
+    as owner\n\
+    record AcornVerif.Intent.R2A2Cap.r2a2Cap\n\
+    written by the agents working on Acorn (#19, OR-4), adopted at the mission/subsystem level by the owner on 2026-12-08 as a stepping stone under MISSION.md / docs/mission-contract.md that does not narrow Acorn's overarching mission\n\
+    had read 1\n\
+    | packages/acorn-agent-v2/ (I-7 CompactTrunk diagnosis), off-repo C99 Phase-0 ablation study (acorn-or4-phase0-v2c, acceptance_standing: none), docs/mission-contract.md, and lean/AcornVerif/Intent/R2A2Cap{Types,,Consequences,BlindReading,BlindCompare}.lean\n\
+    adopted 5\n\
+    | 1. Sparse bilinear/TanhGLU feature bank with bounded responsive outputs, duplicate-free per-unit fan-in wiring, and positive fixed per-step work (stepping-stone candidate under MISSION.md / docs/mission-contract.md).\n\
+    | 2. Sub-unity unified block overshoot budgets with scale-symmetric cold-start step sizes and per-block capped, boundary-clamped log-step-size updates preventing weight blowups.\n\
+    | 3. Variance-weighted Bellman-perturbation utility ranking zero-variance saturated units strictly below active positive-weight units.\n\
+    | 4. Bootstrapping-safe continual Generate-and-Test feature replacement with four guards and boundary-clamped output-preserving bias transfer.\n\
+    | 5. Strict Binary32 finiteness preserving finite words unchanged and zeroing non-finite words, paired with explicit greedy tie-window readout.\n\
+    ",
+  "lean-intent statement 1\n\
+    kind delegation\n\
+    project acorn\n\
+    id agents-below-r2a2cap\n\
+    date 2026-12-08\n\
+    reference lean/AcornVerif/Intent/R2A2Cap.md, Internal architecture forks decided on the owner's behalf\n\
+    by owner\n\
+    as owner\n\
+    delegate agents\n\
+    keys 0\n\
+    records 1\n\
+    record AcornVerif.Intent.R2A2Cap.r2a2Cap\n\
+    may confirm yes\n\
+    may decline yes\n\
+    may retract yes\n\
+    may pass on no\n\
+    ",
+  "lean-intent statement 1\n\
+    kind answer\n\
+    project acorn\n\
+    id r2a2Cap-restatement\n\
+    date 2026-12-08\n\
+    words 1\n\
+    | confirmed at the mission/subsystem level as a stepping stone under MISSION.md / docs/mission-contract.md (internal architecture forks 1A/2A/3A/4A decided by agents under delegation)\n\
+    by owner\n\
+    as owner\n\
+    record AcornVerif.Intent.R2A2Cap.r2a2Cap\n\
+    revision 1312\n\
+    | # The intent record AcornVerif.Intent.R2A2Cap.r2a2Cap\n\
+    | \n\
+    | Each statement is printed exactly: as Lean syntax that Lean elaborates back to the term its kernel checks, binder names and metadata aside, from the root namespace with nothing opened. The plain words after it are written by a model and are trusted, not proved.\n\
+    | \n\
+    | ## Shape\n\
+    | \n\
+    | ### The subject\n\
+    | \n\
+    | ```lean\n\
+    | @LeanIntent.Shape.bundle.{0} AcornVerif.Intent.R2A2Cap.Model AcornVerif.Intent.R2A2Cap.Config (fun (w : AcornVerif.Intent.R2A2Cap.Model) => AcornVerif.Intent.R2A2Cap.Model.cfg w) AcornVerif.Intent.R2A2Cap.mStepSize (@List.cons.{1} (LeanIntent.Member.{0} AcornVerif.Intent.R2A2Cap.Model) AcornVerif.Intent.R2A2Cap.mUpdateBeta (@List.cons.{1} (LeanIntent.Member.{0} AcornVerif.Intent.R2A2Cap.Model) AcornVerif.Intent.R2A2Cap.mSparseUnit (@List.cons.{1} (LeanIntent.Member.{0} AcornVerif.Intent.R2A2Cap.Model) AcornVerif.Intent.R2A2Cap.mPerturbationUtil (@List.cons.{1} (LeanIntent.Member.{0} AcornVerif.Intent.R2A2Cap.Model) AcornVerif.Intent.R2A2Cap.mGtEligible (@List.cons.{1} (LeanIntent.Member.{0} AcornVerif.Intent.R2A2Cap.Model) AcornVerif.Intent.R2A2Cap.mBiasTransfer (@List.cons.{1} (LeanIntent.Member.{0} AcornVerif.Intent.R2A2Cap.Model) AcornVerif.Intent.R2A2Cap.mAdmitWord32 (@List.cons.{1} (LeanIntent.Member.{0} AcornVerif.Intent.R2A2Cap.Model) AcornVerif.Intent.R2A2Cap.mSelectTie (@List.nil.{1} (LeanIntent.Member.{0} AcornVerif.Intent.R2A2Cap.Model)))))))))\n\
+    | ```\n\
+    | \n\
+    | - **Requires:** A Config plus eight pure R2-A2-Cap operator functions.\n\
+    | - **Rules out:** Any idle operator ignoring its inputs (O4).\n\
+    | - **Still allows:** Any concrete implementation of the bundle.\n\
+    | - **Freedom O5 leaves:** Internal layouts, scheduling, and exact Phase-0 defaults.\n\
+    | \n\
+    | ## Domain hypotheses\n\
+    | \n\
+    | None.\n\
+    | \n\
+    | ## Properties\n\
+    | \n\
+    | ### sparse bilinear/TanhGLU bank has positive dims, even bounded fan-in, distinct wiring, positive work, and bounded responsive activations in [-1, 1]\n\
+    | \n\
+    | ```lean\n\
+    | fun (w : AcornVerif.Intent.R2A2Cap.Model) => And (And (@LT.lt.{0} Nat instLTNat (@OfNat.ofNat.{0} Nat (nat_lit 0) (instOfNatNat (nat_lit 0))) (AcornVerif.Intent.R2A2Cap.Config.obsDim (AcornVerif.Intent.R2A2Cap.Model.cfg w))) (And (@LT.lt.{0} Nat instLTNat (@OfNat.ofNat.{0} Nat (nat_lit 0) (instOfNatNat (nat_lit 0))) (AcornVerif.Intent.R2A2Cap.Config.bankSize (AcornVerif.Intent.R2A2Cap.Model.cfg w))) (And (@LE.le.{0} Nat instLENat (@OfNat.ofNat.{0} Nat (nat_lit 2) (instOfNatNat (nat_lit 2))) (AcornVerif.Intent.R2A2Cap.Config.fanIn (AcornVerif.Intent.R2A2Cap.Model.cfg w))) (And (@LE.le.{0} Nat instLENat (AcornVerif.Intent.R2A2Cap.Config.fanIn (AcornVerif.Intent.R2A2Cap.Model.cfg w)) (AcornVerif.Intent.R2A2Cap.Config.obsDim (AcornVerif.Intent.R2A2Cap.Model.cfg w))) (And (@Eq.{1} Nat (@HMod.hMod.{0, 0, 0} Nat Nat Nat (@instHMod.{0} Nat Nat.instMod) (AcornVerif.Intent.R2A2Cap.Config.fanIn (AcornVerif.Intent.R2A2Cap.Model.cfg w)) (@OfNat.ofNat.{0} Nat (nat_lit 2) (instOfNatNat (nat_lit 2)))) (@OfNat.ofNat.{0} Nat (nat_lit 0) (instOfNatNat (nat_lit 0)))) (And (@LT.lt.{0} Nat instLTNat (@OfNat.ofNat.{0} Nat (nat_lit 0) (instOfNatNat (nat_lit 0))) (AcornVerif.Intent.R2A2Cap.Config.actCount (AcornVerif.Intent.R2A2Cap.Model.cfg w))) (And (@LT.lt.{0} Nat instLTNat (@OfNat.ofNat.{0} Nat (nat_lit 0) (instOfNatNat (nat_lit 0))) (AcornVerif.Intent.R2A2Cap.Config.workPerStep (AcornVerif.Intent.R2A2Cap.Model.cfg w))) (And (@Eq.{1} Nat (@List.length.{0} (List.{0} Nat) (AcornVerif.Intent.R2A2Cap.Config.fanInIndices (AcornVerif.Intent.R2A2Cap.Model.cfg w))) (AcornVerif.Intent.R2A2Cap.Config.bankSize (AcornVerif.Intent.R2A2Cap.Model.cfg w))) (∀ (idxs : List.{0} Nat), @Membership.mem.{0, 0} (List.{0} Nat) (List.{0} (List.{0} Nat)) (@List.instMembership.{0} (List.{0} Nat)) (AcornVerif.Intent.R2A2Cap.Config.fanInIndices (AcornVerif.Intent.R2A2Cap.Model.cfg w)) idxs → And (@Eq.{1} Nat (@List.length.{0} Nat idxs) (AcornVerif.Intent.R2A2Cap.Config.fanIn (AcornVerif.Intent.R2A2Cap.Model.cfg w))) (And (@List.Nodup.{0} Nat idxs) (∀ (j : Nat), @Membership.mem.{0, 0} Nat (List.{0} Nat) (@List.instMembership.{0} Nat) idxs j → @LT.lt.{0} Nat instLTNat j (AcornVerif.Intent.R2A2Cap.Config.obsDim (AcornVerif.Intent.R2A2Cap.Model.cfg w))))))))))))) (And (∀ (k : AcornVerif.Intent.R2A2Cap.UnitKind), ∀ (p : Rat), ∀ (q : Rat), And (@LE.le.{0} Rat Rat.instLE (@Neg.neg.{0} Rat Rat.instNeg (@OfNat.ofNat.{0} Rat (nat_lit 1) (@Rat.instOfNat (nat_lit 1)))) (AcornVerif.Intent.R2A2Cap.Model.sparseUnit w (@Prod.mk.{0, 0} AcornVerif.Intent.R2A2Cap.UnitKind (Prod.{0, 0} Rat Rat) k (@Prod.mk.{0, 0} Rat Rat p q)))) (@LE.le.{0} Rat Rat.instLE (AcornVerif.Intent.R2A2Cap.Model.sparseUnit w (@Prod.mk.{0, 0} AcornVerif.Intent.R2A2Cap.UnitKind (Prod.{0, 0} Rat Rat) k (@Prod.mk.{0, 0} Rat Rat p q))) (@OfNat.ofNat.{0} Rat (nat_lit 1) (@Rat.instOfNat (nat_lit 1))))) (And (∀ (k : AcornVerif.Intent.R2A2Cap.UnitKind), ∀ (q : Rat), @Eq.{1} Rat (AcornVerif.Intent.R2A2Cap.Model.sparseUnit w (@Prod.mk.{0, 0} AcornVerif.Intent.R2A2Cap.UnitKind (Prod.{0, 0} Rat Rat) k (@Prod.mk.{0, 0} Rat Rat (@OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0))) q))) (@OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0)))) (And (∀ (p : Rat), @Eq.{1} Rat (AcornVerif.Intent.R2A2Cap.Model.sparseUnit w (@Prod.mk.{0, 0} AcornVerif.Intent.R2A2Cap.UnitKind (Prod.{0, 0} Rat Rat) AcornVerif.Intent.R2A2Cap.UnitKind.bilinear (@Prod.mk.{0, 0} Rat Rat p (@OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0)))))) (@OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0)))) (And (∀ (p : Rat), @Ne.{1} Rat p (@OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0))) → @Ne.{1} Rat (AcornVerif.Intent.R2A2Cap.Model.sparseUnit w (@Prod.mk.{0, 0} AcornVerif.Intent.R2A2Cap.UnitKind (Prod.{0, 0} Rat Rat) AcornVerif.Intent.R2A2Cap.UnitKind.tanhGlu (@Prod.mk.{0, 0} Rat Rat p (@OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0)))))) (@OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0)))) (∀ (p : Rat), @Ne.{1} Rat p (@OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0))) → @Exists.{1} Rat (fun (q : Rat) => @Ne.{1} Rat (AcornVerif.Intent.R2A2Cap.Model.sparseUnit w (@Prod.mk.{0, 0} AcornVerif.Intent.R2A2Cap.UnitKind (Prod.{0, 0} Rat Rat) AcornVerif.Intent.R2A2Cap.UnitKind.bilinear (@Prod.mk.{0, 0} Rat Rat p q))) (@OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0)))))))))\n\
+    | ```\n\
+    | \n\
+    | - **Requires:** Positive dims, even bounded fan-in, distinct wiring, positive work, bounded activations.\n\
+    | - **Rules out:** Duplicate wiring, unbounded outputs, or dead TanhGLU at zero gate.\n\
+    | - **Still allows:** Phase-0 K=64, k_fan=16 or small models with bilinear and TanhGLU units.\n\
+    | - **Freedom O5 leaves:** Bank size K, fan-in k_fan, squashing curves in [-1, 1], and unit mix.\n\
+    | \n\
+    | ### sub-unity block overshoot budgets, sparse GD in (0, 1), scale-symmetric cold start, monotone positive stepSize capped at eta per block, and exact clamped updateBeta on [betaMin, betaMax]\n\
+    | \n\
+    | ```lean\n\
+    | fun (w : AcornVerif.Intent.R2A2Cap.Model) => And (And (@LT.lt.{0} Rat Rat.instLT (@OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0))) (AcornVerif.Intent.R2A2Cap.Config.etaLin (AcornVerif.Intent.R2A2Cap.Model.cfg w))) (And (@LT.lt.{0} Rat Rat.instLT (@OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0))) (AcornVerif.Intent.R2A2Cap.Config.etaNl (AcornVerif.Intent.R2A2Cap.Model.cfg w))) (And (@LT.lt.{0} Rat Rat.instLT (@OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0))) (AcornVerif.Intent.R2A2Cap.Config.etaBias (AcornVerif.Intent.R2A2Cap.Model.cfg w))) (And (@LT.lt.{0} Rat Rat.instLT (@HAdd.hAdd.{0, 0, 0} Rat Rat Rat (@instHAdd.{0} Rat Rat.instAdd) (@HAdd.hAdd.{0, 0, 0} Rat Rat Rat (@instHAdd.{0} Rat Rat.instAdd) (AcornVerif.Intent.R2A2Cap.Config.etaLin (AcornVerif.Intent.R2A2Cap.Model.cfg w)) (AcornVerif.Intent.R2A2Cap.Config.etaNl (AcornVerif.Intent.R2A2Cap.Model.cfg w))) (AcornVerif.Intent.R2A2Cap.Config.etaBias (AcornVerif.Intent.R2A2Cap.Model.cfg w))) (@OfNat.ofNat.{0} Rat (nat_lit 1) (@Rat.instOfNat (nat_lit 1)))) (And (@LT.lt.{0} Rat Rat.instLT (@OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0))) (AcornVerif.Intent.R2A2Cap.Config.etaSparse (AcornVerif.Intent.R2A2Cap.Model.cfg w))) (And (@LT.lt.{0} Rat Rat.instLT (AcornVerif.Intent.R2A2Cap.Config.etaSparse (AcornVerif.Intent.R2A2Cap.Model.cfg w)) (@OfNat.ofNat.{0} Rat (nat_lit 1) (@Rat.instOfNat (nat_lit 1)))) (And (@LT.lt.{0} Rat Rat.instLT (@OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0))) (AcornVerif.Intent.R2A2Cap.Config.alphaInitLin (AcornVerif.Intent.R2A2Cap.Model.cfg w))) (And (@LE.le.{0} Rat Rat.instLE (@HMul.hMul.{0, 0, 0} Rat Rat Rat (@instHMul.{0} Rat Rat.instMul) (AcornVerif.Intent.R2A2Cap.Config.alphaInitLin (AcornVerif.Intent.R2A2Cap.Model.cfg w)) (@Nat.cast.{0} Rat Rat.instNatCast (AcornVerif.Intent.R2A2Cap.Config.obsDim (AcornVerif.Intent.R2A2Cap.Model.cfg w)))) (AcornVerif.Intent.R2A2Cap.Config.etaLin (AcornVerif.Intent.R2A2Cap.Model.cfg w))) (And (@LT.lt.{0} Rat Rat.instLT (@OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0))) (AcornVerif.Intent.R2A2Cap.Config.alphaInitNl (AcornVerif.Intent.R2A2Cap.Model.cfg w))) (And (@LE.le.{0} Rat Rat.instLE (@HMul.hMul.{0, 0, 0} Rat Rat Rat (@instHMul.{0} Rat Rat.instMul) (AcornVerif.Intent.R2A2Cap.Config.alphaInitNl (AcornVerif.Intent.R2A2Cap.Model.cfg w)) (@Nat.cast.{0} Rat Rat.instNatCast (AcornVerif.Intent.R2A2Cap.Config.bankSize (AcornVerif.Intent.R2A2Cap.Model.cfg w)))) (AcornVerif.Intent.R2A2Cap.Config.etaNl (AcornVerif.Intent.R2A2Cap.Model.cfg w))) (And (@LT.lt.{0} Rat Rat.instLT (@OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0))) (AcornVerif.Intent.R2A2Cap.Config.alphaInitBias (AcornVerif.Intent.R2A2Cap.Model.cfg w))) (@LE.le.{0} Rat Rat.instLE (AcornVerif.Intent.R2A2Cap.Config.alphaInitBias (AcornVerif.Intent.R2A2Cap.Model.cfg w)) (AcornVerif.Intent.R2A2Cap.Config.etaBias (AcornVerif.Intent.R2A2Cap.Model.cfg w)))))))))))))) (And (∀ (b : AcornVerif.Intent.R2A2Cap.Block), @LT.lt.{0} Rat Rat.instLT (AcornVerif.Intent.R2A2Cap.Config.betaMin (AcornVerif.Intent.R2A2Cap.Model.cfg w)) (AcornVerif.Intent.R2A2Cap.Config.betaMaxOf (AcornVerif.Intent.R2A2Cap.Model.cfg w) b)) (And (∀ (β : Rat), @LE.le.{0} Rat Rat.instLE (AcornVerif.Intent.R2A2Cap.Config.betaMin (AcornVerif.Intent.R2A2Cap.Model.cfg w)) β → @LT.lt.{0} Rat Rat.instLT (@OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0))) (AcornVerif.Intent.R2A2Cap.Model.stepSize w β)) (And (∀ (β₁ : Rat), ∀ (β₂ : Rat), @LE.le.{0} Rat Rat.instLE (AcornVerif.Intent.R2A2Cap.Config.betaMin (AcornVerif.Intent.R2A2Cap.Model.cfg w)) β₁ → @LT.lt.{0} Rat Rat.instLT β₁ β₂ → @LT.lt.{0} Rat Rat.instLT (AcornVerif.Intent.R2A2Cap.Model.stepSize w β₁) (AcornVerif.Intent.R2A2Cap.Model.stepSize w β₂)) (And (∀ (b : AcornVerif.Intent.R2A2Cap.Block), @LE.le.{0} Rat Rat.instLE (AcornVerif.Intent.R2A2Cap.Model.stepSize w (AcornVerif.Intent.R2A2Cap.Config.betaMaxOf (AcornVerif.Intent.R2A2Cap.Model.cfg w) b)) (AcornVerif.Intent.R2A2Cap.Config.etaOf (AcornVerif.Intent.R2A2Cap.Model.cfg w) b)) (∀ (b : AcornVerif.Intent.R2A2Cap.Block), ∀ (β : Rat), ∀ (dβ : Rat), And (@LT.lt.{0} Rat Rat.instLT (@HAdd.hAdd.{0, 0, 0} Rat Rat Rat (@instHAdd.{0} Rat Rat.instAdd) β dβ) (AcornVerif.Intent.R2A2Cap.Config.betaMin (AcornVerif.Intent.R2A2Cap.Model.cfg w)) → @Eq.{1} Rat (AcornVerif.Intent.R2A2Cap.Model.updateBeta w (@Prod.mk.{0, 0} AcornVerif.Intent.R2A2Cap.Block (Prod.{0, 0} Rat Rat) b (@Prod.mk.{0, 0} Rat Rat β dβ))) (AcornVerif.Intent.R2A2Cap.Config.betaMin (AcornVerif.Intent.R2A2Cap.Model.cfg w))) (And (@LT.lt.{0} Rat Rat.instLT (AcornVerif.Intent.R2A2Cap.Config.betaMaxOf (AcornVerif.Intent.R2A2Cap.Model.cfg w) b) (@HAdd.hAdd.{0, 0, 0} Rat Rat Rat (@instHAdd.{0} Rat Rat.instAdd) β dβ) → @Eq.{1} Rat (AcornVerif.Intent.R2A2Cap.Model.updateBeta w (@Prod.mk.{0, 0} AcornVerif.Intent.R2A2Cap.Block (Prod.{0, 0} Rat Rat) b (@Prod.mk.{0, 0} Rat Rat β dβ))) (AcornVerif.Intent.R2A2Cap.Config.betaMaxOf (AcornVerif.Intent.R2A2Cap.Model.cfg w) b)) (@LE.le.{0} Rat Rat.instLE (AcornVerif.Intent.R2A2Cap.Config.betaMin (AcornVerif.Intent.R2A2Cap.Model.cfg w)) (@HAdd.hAdd.{0, 0, 0} Rat Rat Rat (@instHAdd.{0} Rat Rat.instAdd) β dβ) → @LE.le.{0} Rat Rat.instLE (@HAdd.hAdd.{0, 0, 0} Rat Rat Rat (@instHAdd.{0} Rat Rat.instAdd) β dβ) (AcornVerif.Intent.R2A2Cap.Config.betaMaxOf (AcornVerif.Intent.R2A2Cap.Model.cfg w) b) → @Eq.{1} Rat (AcornVerif.Intent.R2A2Cap.Model.updateBeta w (@Prod.mk.{0, 0} AcornVerif.Intent.R2A2Cap.Block (Prod.{0, 0} Rat Rat) b (@Prod.mk.{0, 0} Rat Rat β dβ))) (@HAdd.hAdd.{0, 0, 0} Rat Rat Rat (@instHAdd.{0} Rat Rat.instAdd) β dβ))))))))\n\
+    | ```\n\
+    | \n\
+    | - **Requires:** Sub-unity budgets, sparse GD in (0, 1), scale-symmetric init, clamped updateBeta <= eta.\n\
+    | - **Rules out:** Uncapped beta, budgets >= 1, wraparound updateBeta, zero sparse GD, or frozen updateBeta.\n\
+    | - **Still allows:** exp(beta) with betaMax = log(eta) or any monotone bounded stepSize map.\n\
+    | - **Freedom O5 leaves:** Budget split, stepSize functional form, and update delta rule inside bounds.\n\
+    | \n\
+    | ### Bellman-perturbation utility is nonnegative, vanishes at zero variance or zero weight, and strictly increases in std dev under positive weight\n\
+    | \n\
+    | ```lean\n\
+    | fun (w : AcornVerif.Intent.R2A2Cap.Model) => And (∀ (σ : Rat), ∀ (ws : Rat), @LE.le.{0} Rat Rat.instLE (@OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0))) (AcornVerif.Intent.R2A2Cap.Model.perturbationUtil w (@Prod.mk.{0, 0} Rat Rat σ ws))) (And (∀ (ws : Rat), @Eq.{1} Rat (AcornVerif.Intent.R2A2Cap.Model.perturbationUtil w (@Prod.mk.{0, 0} Rat Rat (@OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0))) ws)) (@OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0)))) (And (∀ (σ : Rat), @Eq.{1} Rat (AcornVerif.Intent.R2A2Cap.Model.perturbationUtil w (@Prod.mk.{0, 0} Rat Rat σ (@OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0))))) (@OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0)))) (∀ (σ₁ : Rat), ∀ (σ₂ : Rat), ∀ (ws : Rat), @LE.le.{0} Rat Rat.instLE (@OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0))) σ₁ → @LT.lt.{0} Rat Rat.instLT σ₁ σ₂ → @LT.lt.{0} Rat Rat.instLT (@OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0))) ws → @LT.lt.{0} Rat Rat.instLT (AcornVerif.Intent.R2A2Cap.Model.perturbationUtil w (@Prod.mk.{0, 0} Rat Rat σ₁ ws)) (AcornVerif.Intent.R2A2Cap.Model.perturbationUtil w (@Prod.mk.{0, 0} Rat Rat σ₂ ws)))))\n\
+    | ```\n\
+    | \n\
+    | - **Requires:** Nonnegative Bellman-perturbation utility, zero at zero variance/weight, rising in std.\n\
+    | - **Rules out:** Mean-magnitude utility masking I-7 zero-variance saturated units.\n\
+    | - **Still allows:** Exact sigma * sum|w| or any strictly increasing variance-weighted utility.\n\
+    | - **Freedom O5 leaves:** Outgoing weight norm and EMA variance smoothing constants.\n\
+    | \n\
+    | ### G&T eligibility requires accrual, positive maturity, confidence, and below-median utility, and bias transfer clamps wBias + fMean * wUnit onto [-weightBound, weightBound]\n\
+    | \n\
+    | ```lean\n\
+    | fun (w : AcornVerif.Intent.R2A2Cap.Model) => And (And (@LT.lt.{0} Nat instLTNat (@OfNat.ofNat.{0} Nat (nat_lit 0) (instOfNatNat (nat_lit 0))) (AcornVerif.Intent.R2A2Cap.Config.maturity (AcornVerif.Intent.R2A2Cap.Model.cfg w))) (And (@LE.le.{0} Rat Rat.instLE (@OfNat.ofNat.{0} Rat (nat_lit 1) (@Rat.instOfNat (nat_lit 1))) (AcornVerif.Intent.R2A2Cap.Config.confFactor (AcornVerif.Intent.R2A2Cap.Model.cfg w))) (∀ (q : AcornVerif.Intent.R2A2Cap.GtQuery), Iff (@Eq.{1} Bool (AcornVerif.Intent.R2A2Cap.Model.gtEligible w q) Bool.true) (And (@Eq.{1} Bool (AcornVerif.Intent.R2A2Cap.GtQuery.accrualReady q) Bool.true) (And (@LE.le.{0} Nat instLENat (AcornVerif.Intent.R2A2Cap.Config.maturity (AcornVerif.Intent.R2A2Cap.Model.cfg w)) (AcornVerif.Intent.R2A2Cap.GtQuery.age q)) (And (@LE.le.{0} Rat Rat.instLE (AcornVerif.Intent.R2A2Cap.GtQuery.meanAlpha q) (@HMul.hMul.{0, 0, 0} Rat Rat Rat (@instHMul.{0} Rat Rat.instMul) (AcornVerif.Intent.R2A2Cap.Config.confFactor (AcornVerif.Intent.R2A2Cap.Model.cfg w)) (AcornVerif.Intent.R2A2Cap.GtQuery.medAlpha q))) (@LE.le.{0} Rat Rat.instLE (AcornVerif.Intent.R2A2Cap.GtQuery.rankUtil q) (AcornVerif.Intent.R2A2Cap.GtQuery.medUtil q)))))))) (And (@LT.lt.{0} Rat Rat.instLT (@OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0))) (AcornVerif.Intent.R2A2Cap.Config.weightBound (AcornVerif.Intent.R2A2Cap.Model.cfg w))) (∀ (wb : Rat), ∀ (fm : Rat), ∀ (wu : Rat), And (@LT.lt.{0} Rat Rat.instLT (@HAdd.hAdd.{0, 0, 0} Rat Rat Rat (@instHAdd.{0} Rat Rat.instAdd) wb (@HMul.hMul.{0, 0, 0} Rat Rat Rat (@instHMul.{0} Rat Rat.instMul) fm wu)) (@Neg.neg.{0} Rat Rat.instNeg (AcornVerif.Intent.R2A2Cap.Config.weightBound (AcornVerif.Intent.R2A2Cap.Model.cfg w))) → @Eq.{1} Rat (AcornVerif.Intent.R2A2Cap.Model.biasTransfer w (@Prod.mk.{0, 0} Rat (Prod.{0, 0} Rat Rat) wb (@Prod.mk.{0, 0} Rat Rat fm wu))) (@Neg.neg.{0} Rat Rat.instNeg (AcornVerif.Intent.R2A2Cap.Config.weightBound (AcornVerif.Intent.R2A2Cap.Model.cfg w)))) (And (@LT.lt.{0} Rat Rat.instLT (AcornVerif.Intent.R2A2Cap.Config.weightBound (AcornVerif.Intent.R2A2Cap.Model.cfg w)) (@HAdd.hAdd.{0, 0, 0} Rat Rat Rat (@instHAdd.{0} Rat Rat.instAdd) wb (@HMul.hMul.{0, 0, 0} Rat Rat Rat (@instHMul.{0} Rat Rat.instMul) fm wu)) → @Eq.{1} Rat (AcornVerif.Intent.R2A2Cap.Model.biasTransfer w (@Prod.mk.{0, 0} Rat (Prod.{0, 0} Rat Rat) wb (@Prod.mk.{0, 0} Rat Rat fm wu))) (AcornVerif.Intent.R2A2Cap.Config.weightBound (AcornVerif.Intent.R2A2Cap.Model.cfg w))) (@LE.le.{0} Rat Rat.instLE (@Neg.neg.{0} Rat Rat.instNeg (AcornVerif.Intent.R2A2Cap.Config.weightBound (AcornVerif.Intent.R2A2Cap.Model.cfg w))) (@HAdd.hAdd.{0, 0, 0} Rat Rat Rat (@instHAdd.{0} Rat Rat.instAdd) wb (@HMul.hMul.{0, 0, 0} Rat Rat Rat (@instHMul.{0} Rat Rat.instMul) fm wu)) → @LE.le.{0} Rat Rat.instLE (@HAdd.hAdd.{0, 0, 0} Rat Rat Rat (@instHAdd.{0} Rat Rat.instAdd) wb (@HMul.hMul.{0, 0, 0} Rat Rat Rat (@instHMul.{0} Rat Rat.instMul) fm wu)) (AcornVerif.Intent.R2A2Cap.Config.weightBound (AcornVerif.Intent.R2A2Cap.Model.cfg w)) → @Eq.{1} Rat (AcornVerif.Intent.R2A2Cap.Model.biasTransfer w (@Prod.mk.{0, 0} Rat (Prod.{0, 0} Rat Rat) wb (@Prod.mk.{0, 0} Rat Rat fm wu))) (@HAdd.hAdd.{0, 0, 0} Rat Rat Rat (@instHAdd.{0} Rat Rat.instAdd) wb (@HMul.hMul.{0, 0, 0} Rat Rat Rat (@instHMul.{0} Rat Rat.instMul) fm wu))))))\n\
+    | ```\n\
+    | \n\
+    | - **Requires:** G&T iff accrued, mature, confident, below-median util; clamped output-preserving bias.\n\
+    | - **Rules out:** Unguarded pruning, frozen G&T, or wraparound/dropped bias transfer.\n\
+    | - **Still allows:** Any maturity > 0, confFactor >= 1, weightBound > 0 with exact clamped transfer.\n\
+    | - **Freedom O5 leaves:** Maturity horizon, confidence factor, tie-breaking, and weightBound.\n\
+    | \n\
+    | ### Binary32 admission preserves every finite word unchanged and maps non-finite words to zero, and tie-window selection matches withinWindow\n\
+    | \n\
+    | ```lean\n\
+    | fun (w : AcornVerif.Intent.R2A2Cap.Model) => And (∀ (b : UInt32), @Eq.{1} Bool (AcornVerif.Intent.R2A2Cap.isFiniteBits32 b) Bool.true → @Eq.{1} UInt32 (AcornVerif.Intent.R2A2Cap.Model.admitWord32 w b) b) (And (∀ (b : UInt32), @Eq.{1} Bool (AcornVerif.Intent.R2A2Cap.isFiniteBits32 b) Bool.false → @Eq.{1} UInt32 (AcornVerif.Intent.R2A2Cap.Model.admitWord32 w b) (@OfNat.ofNat.{0} UInt32 (nat_lit 0) (@UInt32.instOfNat (nat_lit 0)))) (And (@LE.le.{0} Rat Rat.instLE (@OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0))) (AcornVerif.Intent.R2A2Cap.Config.tieWindow (AcornVerif.Intent.R2A2Cap.Model.cfg w))) (∀ (q : Rat), ∀ (qMax : Rat), Iff (@Eq.{1} Bool (AcornVerif.Intent.R2A2Cap.Model.selectTie w (@Prod.mk.{0, 0} Rat Rat q qMax)) Bool.true) (AcornVerif.Intent.R2A2Cap.withinWindow q qMax (AcornVerif.Intent.R2A2Cap.Config.tieWindow (AcornVerif.Intent.R2A2Cap.Model.cfg w))))))\n\
+    | ```\n\
+    | \n\
+    | - **Requires:** Binary32 admission preserves finite words unchanged and zeros non-finite; exact tieWindow.\n\
+    | - **Rules out:** NaN/Inf passthrough, finite-word corruption, or off-window tie selection.\n\
+    | - **Still allows:** Any nonnegative tieWindow with exact finite-preserving Binary32 sanitizer.\n\
+    | - **Freedom O5 leaves:** Choice of tieWindow and deterministic vs stochastic tie-break.\n\
+    | \n\
+    | ## Vocabulary\n\
+    | \n\
+    | ### finite Binary32 word, a predicate over `UInt32`\n\
+    | \n\
+    | ```lean\n\
+    | fun (b : UInt32) => @Eq.{1} Bool (AcornVerif.Intent.R2A2Cap.isFiniteBits32 b) Bool.true\n\
+    | ```\n\
+    | \n\
+    | - **Requires:** Binary32 exponent bits not all ones.\n\
+    | - **Rules out:** NaN and ±Inf.\n\
+    | - **Still allows:** All finite words.\n\
+    | - **Freedom O5 leaves:** Payload.\n\
+    | \n\
+    | ### updated step size stays within block overshoot budget, a predicate over `Prod.{0, 0} AcornVerif.Intent.R2A2Cap.Model (Prod.{0, 0} AcornVerif.Intent.R2A2Cap.Block (Prod.{0, 0} Rat Rat))`\n\
+    | \n\
+    | ```lean\n\
+    | fun (x : Prod.{0, 0} AcornVerif.Intent.R2A2Cap.Model (Prod.{0, 0} AcornVerif.Intent.R2A2Cap.Block (Prod.{0, 0} Rat Rat))) => @LE.le.{0} Rat Rat.instLE (AcornVerif.Intent.R2A2Cap.Model.stepSize (@Prod.fst.{0, 0} AcornVerif.Intent.R2A2Cap.Model (Prod.{0, 0} AcornVerif.Intent.R2A2Cap.Block (Prod.{0, 0} Rat Rat)) x) (AcornVerif.Intent.R2A2Cap.Model.updateBeta (@Prod.fst.{0, 0} AcornVerif.Intent.R2A2Cap.Model (Prod.{0, 0} AcornVerif.Intent.R2A2Cap.Block (Prod.{0, 0} Rat Rat)) x) (@Prod.mk.{0, 0} AcornVerif.Intent.R2A2Cap.Block (Prod.{0, 0} Rat Rat) (@Prod.fst.{0, 0} AcornVerif.Intent.R2A2Cap.Block (Prod.{0, 0} Rat Rat) (@Prod.snd.{0, 0} AcornVerif.Intent.R2A2Cap.Model (Prod.{0, 0} AcornVerif.Intent.R2A2Cap.Block (Prod.{0, 0} Rat Rat)) x)) (@Prod.mk.{0, 0} Rat Rat (@Prod.fst.{0, 0} Rat Rat (@Prod.snd.{0, 0} AcornVerif.Intent.R2A2Cap.Block (Prod.{0, 0} Rat Rat) (@Prod.snd.{0, 0} AcornVerif.Intent.R2A2Cap.Model (Prod.{0, 0} AcornVerif.Intent.R2A2Cap.Block (Prod.{0, 0} Rat Rat)) x))) (@Prod.snd.{0, 0} Rat Rat (@Prod.snd.{0, 0} AcornVerif.Intent.R2A2Cap.Block (Prod.{0, 0} Rat Rat) (@Prod.snd.{0, 0} AcornVerif.Intent.R2A2Cap.Model (Prod.{0, 0} AcornVerif.Intent.R2A2Cap.Block (Prod.{0, 0} Rat Rat)) x))))))) (AcornVerif.Intent.R2A2Cap.Config.etaOf (AcornVerif.Intent.R2A2Cap.Model.cfg (@Prod.fst.{0, 0} AcornVerif.Intent.R2A2Cap.Model (Prod.{0, 0} AcornVerif.Intent.R2A2Cap.Block (Prod.{0, 0} Rat Rat)) x)) (@Prod.fst.{0, 0} AcornVerif.Intent.R2A2Cap.Block (Prod.{0, 0} Rat Rat) (@Prod.snd.{0, 0} AcornVerif.Intent.R2A2Cap.Model (Prod.{0, 0} AcornVerif.Intent.R2A2Cap.Block (Prod.{0, 0} Rat Rat)) x)))\n\
+    | ```\n\
+    | \n\
+    | - **Requires:** Updated stepSize <= etaOf b.\n\
+    | - **Rules out:** stepSize > eta.\n\
+    | - **Still allows:** Bounded step sizes.\n\
+    | - **Freedom O5 leaves:** Exact value.\n\
+    | \n\
+    | ### unit is eligible for continual G&T replacement, a predicate over `Prod.{0, 0} AcornVerif.Intent.R2A2Cap.Model AcornVerif.Intent.R2A2Cap.GtQuery`\n\
+    | \n\
+    | ```lean\n\
+    | fun (x : Prod.{0, 0} AcornVerif.Intent.R2A2Cap.Model AcornVerif.Intent.R2A2Cap.GtQuery) => @Eq.{1} Bool (AcornVerif.Intent.R2A2Cap.Model.gtEligible (@Prod.fst.{0, 0} AcornVerif.Intent.R2A2Cap.Model AcornVerif.Intent.R2A2Cap.GtQuery x) (@Prod.snd.{0, 0} AcornVerif.Intent.R2A2Cap.Model AcornVerif.Intent.R2A2Cap.GtQuery x)) Bool.true\n\
+    | ```\n\
+    | \n\
+    | - **Requires:** gtEligible returns true.\n\
+    | - **Rules out:** Unqualified units.\n\
+    | - **Still allows:** All-4-guard units.\n\
+    | - **Freedom O5 leaves:** Tie order.\n\
+    | \n\
+    | ## Consequences\n\
+    | \n\
+    | ### every log-step-size update keeps stepSize within its block overshoot budget eta, an entailment: every subject that meets the record satisfies it\n\
+    | \n\
+    | ```lean\n\
+    | fun (w : AcornVerif.Intent.R2A2Cap.Model) => ∀ (b : AcornVerif.Intent.R2A2Cap.Block), ∀ (β : Rat), ∀ (dβ : Rat), @LE.le.{0} Rat Rat.instLE (AcornVerif.Intent.R2A2Cap.Model.stepSize w (AcornVerif.Intent.R2A2Cap.Model.updateBeta w (@Prod.mk.{0, 0} AcornVerif.Intent.R2A2Cap.Block (Prod.{0, 0} Rat Rat) b (@Prod.mk.{0, 0} Rat Rat β dβ)))) (AcornVerif.Intent.R2A2Cap.Config.etaOf (AcornVerif.Intent.R2A2Cap.Model.cfg w) b)\n\
+    | ```\n\
+    | \n\
+    | - **Requires:** Every block update keeps stepSize <= eta.\n\
+    | - **Rules out:** Weight-blowup step sizes > eta.\n\
+    | - **Still allows:** Any monotone adaptation below eta.\n\
+    | - **Freedom O5 leaves:** Adaptation rate inside bounds.\n\
+    | \n\
+    | ### any zero-variance saturated unit ranks strictly below every active positive-weight unit, an entailment: every subject that meets the record satisfies it\n\
+    | \n\
+    | ```lean\n\
+    | fun (w : AcornVerif.Intent.R2A2Cap.Model) => ∀ (σ : Rat), ∀ (ws : Rat), @LT.lt.{0} Rat Rat.instLT (@OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0))) σ → @LT.lt.{0} Rat Rat.instLT (@OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0))) ws → @LT.lt.{0} Rat Rat.instLT (AcornVerif.Intent.R2A2Cap.Model.perturbationUtil w (@Prod.mk.{0, 0} Rat Rat (@OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0))) ws)) (AcornVerif.Intent.R2A2Cap.Model.perturbationUtil w (@Prod.mk.{0, 0} Rat Rat σ ws))\n\
+    | ```\n\
+    | \n\
+    | - **Requires:** Zero-variance saturated units rank strictly below active units.\n\
+    | - **Rules out:** I-7 stuck features hiding behind high mean magnitude.\n\
+    | - **Still allows:** Any variance-weighted utility.\n\
+    | - **Freedom O5 leaves:** Exact utility scaling.\n\
+    | \n\
+    | ### any positive perturbation straddling tieWindow flips greedy tie membership, an entailment: every subject that meets the record satisfies it\n\
+    | \n\
+    | ```lean\n\
+    | fun (w : AcornVerif.Intent.R2A2Cap.Model) => ∀ (ε : Rat), @LT.lt.{0} Rat Rat.instLT (@OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0))) ε → And (@Eq.{1} Bool (AcornVerif.Intent.R2A2Cap.Model.selectTie w (@Prod.mk.{0, 0} Rat Rat (@Neg.neg.{0} Rat Rat.instNeg (AcornVerif.Intent.R2A2Cap.Config.tieWindow (AcornVerif.Intent.R2A2Cap.Model.cfg w))) (@OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0))))) Bool.true) (@Eq.{1} Bool (AcornVerif.Intent.R2A2Cap.Model.selectTie w (@Prod.mk.{0, 0} Rat Rat (@Neg.neg.{0} Rat Rat.instNeg (@HAdd.hAdd.{0, 0, 0} Rat Rat Rat (@instHAdd.{0} Rat Rat.instAdd) (AcornVerif.Intent.R2A2Cap.Config.tieWindow (AcornVerif.Intent.R2A2Cap.Model.cfg w)) ε)) (@OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0))))) Bool.false)\n\
+    | ```\n\
+    | \n\
+    | - **Requires:** Any epsilon > 0 rounding difference across tieWindow flips tie membership.\n\
+    | - **Rules out:** Exact tie-set invariance across f32 and f64 trajectories.\n\
+    | - **Still allows:** Explains S1_4096 2.35% argmax-fork divergence.\n\
+    | - **Freedom O5 leaves:** Decided on owner's behalf (1A): accept tie-fork sensitivity under Binary32 finiteness.\n\
+    | \n\
+    | ### rules out uncapped beta, mean utility, unguarded G&T, NaN passthrough, and frozen beta or frozen G&T degeneracies, an entailment: every subject that meets the record satisfies it\n\
+    | \n\
+    | ```lean\n\
+    | fun (w : AcornVerif.Intent.R2A2Cap.Model) => And (@Ne.{1} AcornVerif.Intent.R2A2Cap.Model w AcornVerif.Intent.R2A2Cap.uncappedBetaModel) (And (@Ne.{1} AcornVerif.Intent.R2A2Cap.Model w AcornVerif.Intent.R2A2Cap.meanUtilModel) (And (@Ne.{1} AcornVerif.Intent.R2A2Cap.Model w AcornVerif.Intent.R2A2Cap.thresholdGtModel) (And (@Ne.{1} AcornVerif.Intent.R2A2Cap.Model w AcornVerif.Intent.R2A2Cap.nanPassModel) (And (@Ne.{1} AcornVerif.Intent.R2A2Cap.Model w AcornVerif.Intent.R2A2Cap.frozenBetaModel) (@Ne.{1} AcornVerif.Intent.R2A2Cap.Model w AcornVerif.Intent.R2A2Cap.frozenGtModel)))))\n\
+    | ```\n\
+    | \n\
+    | - **Requires:** Refutes uncapped beta, mean util, unguarded G&T, NaN pass, frozen beta/G&T.\n\
+    | - **Rules out:** All six single-defect neighbours of baseModel.\n\
+    | - **Still allows:** Non-degenerate models.\n\
+    | - **Freedom O5 leaves:** None.\n\
+    | \n\
+    | ### requires both local sparse GD (0 < etaSparse < 1) and a positive residual linear skip, an entailment: every subject that meets the record satisfies it\n\
+    | \n\
+    | ```lean\n\
+    | fun (w : AcornVerif.Intent.R2A2Cap.Model) => And (@LT.lt.{0} Rat Rat.instLT (@OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0))) (AcornVerif.Intent.R2A2Cap.Config.etaSparse (AcornVerif.Intent.R2A2Cap.Model.cfg w))) (And (@LT.lt.{0} Rat Rat.instLT (AcornVerif.Intent.R2A2Cap.Config.etaSparse (AcornVerif.Intent.R2A2Cap.Model.cfg w)) (@OfNat.ofNat.{0} Rat (nat_lit 1) (@Rat.instOfNat (nat_lit 1)))) (And (@LT.lt.{0} Rat Rat.instLT (@OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0))) (AcornVerif.Intent.R2A2Cap.Config.etaLin (AcornVerif.Intent.R2A2Cap.Model.cfg w))) (@LT.lt.{0} Rat Rat.instLT (@OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0))) (AcornVerif.Intent.R2A2Cap.Config.alphaInitLin (AcornVerif.Intent.R2A2Cap.Model.cfg w)))))\n\
+    | ```\n\
+    | \n\
+    | - **Requires:** Mandates local sparse GD in (0, 1) and positive residual linear skip.\n\
+    | - **Rules out:** Pure G&T without sparse GD or dropping linear skip.\n\
+    | - **Still allows:** Any positive sparse GD and linear skip.\n\
+    | - **Freedom O5 leaves:** Decided on owner's behalf (3A/4A): keep sparse GD and linear skip mandatory.\n\
+    | \n\
+    | ### wider greedy tieWindow values meet the record alongside 1e-6, a possibility: some subject that meets the record satisfies it\n\
+    | \n\
+    | ```lean\n\
+    | fun (w : AcornVerif.Intent.R2A2Cap.Model) => @Ne.{1} Rat (AcornVerif.Intent.R2A2Cap.Config.tieWindow (AcornVerif.Intent.R2A2Cap.Model.cfg w)) (AcornVerif.Intent.R2A2Cap.Config.tieWindow AcornVerif.Intent.R2A2Cap.baseConfig)\n\
+    | ```\n\
+    | \n\
+    | - **Requires:** Record admits tieWindow values other than 1e-6 (e.g. 1e-3).\n\
+    | - **Rules out:** Nothing.\n\
+    | - **Still allows:** Tightening or widening tieWindow for S1_4096 parity.\n\
+    | - **Freedom O5 leaves:** Decided on owner's behalf (1A): keep tieWindow parametric (default 1e-6).\n\
+    | \n\
+    | ### different work-budget and scale configurations meet the parametric contract, a possibility: some subject that meets the record satisfies it\n\
+    | \n\
+    | ```lean\n\
+    | fun (w : AcornVerif.Intent.R2A2Cap.Model) => @Ne.{1} Nat (AcornVerif.Intent.R2A2Cap.Config.workPerStep (AcornVerif.Intent.R2A2Cap.Model.cfg w)) (AcornVerif.Intent.R2A2Cap.Config.workPerStep AcornVerif.Intent.R2A2Cap.baseConfig)\n\
+    | ```\n\
+    | \n\
+    | - **Requires:** Record admits parametric scale/work budgets rather than fixed Phase-0 literals.\n\
+    | - **Rules out:** Nothing.\n\
+    | - **Still allows:** Small formal models alongside Phase-0 defaults (K=64, k_fan=16).\n\
+    | - **Freedom O5 leaves:** Decided on owner's behalf (2A): keep parametric stability inequalities.\n\
+    | \n\
+    | ## Definitions the record's meaning reaches\n\
+    | \n\
+    | These are not statements of the record: each is a declaration that a statement above depends on, or that says what it is for a subject to meet the record and for a consequence to hold of it as shown, with everything those depend on in turn. Each is printed in full: its type, a definition's value, or for a definition by structural or well-founded recursion the equation that determines it, and an inductive type's constructors, which for a structure are its fields; a theorem's proof and an opaque constant's value are not, since no term that uses them depends on more than their types. Their plain words are those of the statements that use them.\n\
+    | \n\
+    | ### LeanIntent.Member\n\
+    | \n\
+    | A structure: an inductive type with one constructor, whose arguments after its parameters are the structure's fields, in order. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (W : Type u), Type (u + 1)\n\
+    | ```\n\
+    | \n\
+    | Of the arguments its type takes, the first 1 are parameters and the other 0 indices. Its recursor is the one Lean's kernel derives from this declaration. Its constructors, in order, each with its type:\n\
+    | \n\
+    | #### LeanIntent.Member.mk\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {W : Type u}, ∀ (name : String), ∀ (In : Type u), ∀ (Out : Type u), ∀ (get : W → In → Out), LeanIntent.Member.{u} W\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.Shape\n\
+    | \n\
+    | An inductive type. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | Type u → Type (u + 1)\n\
+    | ```\n\
+    | \n\
+    | Of the arguments its type takes, the first 0 are parameters and the other 1 indices. Its recursor is the one Lean's kernel derives from this declaration. Its constructors, in order, each with its type:\n\
+    | \n\
+    | #### LeanIntent.Shape.value\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (W : Type u), LeanIntent.Shape.{u} W\n\
+    | ```\n\
+    | \n\
+    | #### LeanIntent.Shape.function\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (A : Type u), ∀ (B : A → Type u), LeanIntent.Shape.{u} (∀ (x : A), B x)\n\
+    | ```\n\
+    | \n\
+    | #### LeanIntent.Shape.step\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (S : Type u), LeanIntent.Shape.{u} (S → S)\n\
+    | ```\n\
+    | \n\
+    | #### LeanIntent.Shape.stepOn\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (S : Type u), ∀ (I : Type u), LeanIntent.Shape.{u} (S → I → S)\n\
+    | ```\n\
+    | \n\
+    | #### LeanIntent.Shape.action\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (S : Type u), ∀ (O : Type u), LeanIntent.Shape.{u} (S → Prod.{u, u} O S)\n\
+    | ```\n\
+    | \n\
+    | #### LeanIntent.Shape.actionOn\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (S : Type u), ∀ (I : Type u), ∀ (O : Type u), LeanIntent.Shape.{u} (S → I → Prod.{u, u} O S)\n\
+    | ```\n\
+    | \n\
+    | #### LeanIntent.Shape.bundle\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {W : Type u}, ∀ {D : Type u}, ∀ (data : W → D), ∀ (first : LeanIntent.Member.{u} W), ∀ (rest : List.{u + 1} (LeanIntent.Member.{u} W)), LeanIntent.Shape.{u} W\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.Model\n\
+    | \n\
+    | A structure: an inductive type with one constructor, whose arguments after its parameters are the structure's fields, in order. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | Type\n\
+    | ```\n\
+    | \n\
+    | Of the arguments its type takes, the first 0 are parameters and the other 0 indices. Its recursor is the one Lean's kernel derives from this declaration. Its constructors, in order, each with its type:\n\
+    | \n\
+    | #### AcornVerif.Intent.R2A2Cap.Model.mk\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (cfg : AcornVerif.Intent.R2A2Cap.Config), ∀ (stepSize : Rat → Rat), ∀ (updateBeta : Prod.{0, 0} AcornVerif.Intent.R2A2Cap.Block (Prod.{0, 0} Rat Rat) → Rat), ∀ (sparseUnit : Prod.{0, 0} AcornVerif.Intent.R2A2Cap.UnitKind (Prod.{0, 0} Rat Rat) → Rat), ∀ (perturbationUtil : Prod.{0, 0} Rat Rat → Rat), ∀ (gtEligible : AcornVerif.Intent.R2A2Cap.GtQuery → Bool), ∀ (biasTransfer : Prod.{0, 0} Rat (Prod.{0, 0} Rat Rat) → Rat), ∀ (admitWord32 : UInt32 → UInt32), ∀ (selectTie : Prod.{0, 0} Rat Rat → Bool), AcornVerif.Intent.R2A2Cap.Model\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.Config\n\
+    | \n\
+    | A structure: an inductive type with one constructor, whose arguments after its parameters are the structure's fields, in order. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | Type\n\
+    | ```\n\
+    | \n\
+    | Of the arguments its type takes, the first 0 are parameters and the other 0 indices. Its recursor is the one Lean's kernel derives from this declaration. Its constructors, in order, each with its type:\n\
+    | \n\
+    | #### AcornVerif.Intent.R2A2Cap.Config.mk\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (obsDim : Nat), ∀ (bankSize : Nat), ∀ (fanIn : Nat), ∀ (actCount : Nat), ∀ (fanInIndices : List.{0} (List.{0} Nat)), ∀ (etaLin : Rat), ∀ (etaNl : Rat), ∀ (etaBias : Rat), ∀ (etaSparse : Rat), ∀ (betaMin : Rat), ∀ (betaMaxLin : Rat), ∀ (betaMaxNl : Rat), ∀ (betaMaxBias : Rat), ∀ (alphaInitLin : Rat), ∀ (alphaInitNl : Rat), ∀ (alphaInitBias : Rat), ∀ (weightBound : Rat), ∀ (maturity : Nat), ∀ (confFactor : Rat), ∀ (tieWindow : Rat), ∀ (workPerStep : Nat), AcornVerif.Intent.R2A2Cap.Config\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.Block\n\
+    | \n\
+    | An inductive type. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | Type\n\
+    | ```\n\
+    | \n\
+    | Of the arguments its type takes, the first 0 are parameters and the other 0 indices. Its recursor is the one Lean's kernel derives from this declaration. Its constructors, in order, each with its type:\n\
+    | \n\
+    | #### AcornVerif.Intent.R2A2Cap.Block.linear\n\
+    | \n\
+    | ```lean\n\
+    | AcornVerif.Intent.R2A2Cap.Block\n\
+    | ```\n\
+    | \n\
+    | #### AcornVerif.Intent.R2A2Cap.Block.nonlinear\n\
+    | \n\
+    | ```lean\n\
+    | AcornVerif.Intent.R2A2Cap.Block\n\
+    | ```\n\
+    | \n\
+    | #### AcornVerif.Intent.R2A2Cap.Block.bias\n\
+    | \n\
+    | ```lean\n\
+    | AcornVerif.Intent.R2A2Cap.Block\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.UnitKind\n\
+    | \n\
+    | An inductive type. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | Type\n\
+    | ```\n\
+    | \n\
+    | Of the arguments its type takes, the first 0 are parameters and the other 0 indices. Its recursor is the one Lean's kernel derives from this declaration. Its constructors, in order, each with its type:\n\
+    | \n\
+    | #### AcornVerif.Intent.R2A2Cap.UnitKind.bilinear\n\
+    | \n\
+    | ```lean\n\
+    | AcornVerif.Intent.R2A2Cap.UnitKind\n\
+    | ```\n\
+    | \n\
+    | #### AcornVerif.Intent.R2A2Cap.UnitKind.tanhGlu\n\
+    | \n\
+    | ```lean\n\
+    | AcornVerif.Intent.R2A2Cap.UnitKind\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.GtQuery\n\
+    | \n\
+    | A structure: an inductive type with one constructor, whose arguments after its parameters are the structure's fields, in order. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | Type\n\
+    | ```\n\
+    | \n\
+    | Of the arguments its type takes, the first 0 are parameters and the other 0 indices. Its recursor is the one Lean's kernel derives from this declaration. Its constructors, in order, each with its type:\n\
+    | \n\
+    | #### AcornVerif.Intent.R2A2Cap.GtQuery.mk\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (age : Nat), ∀ (meanAlpha : Rat), ∀ (medAlpha : Rat), ∀ (rankUtil : Rat), ∀ (medUtil : Rat), ∀ (accrualReady : Bool), AcornVerif.Intent.R2A2Cap.GtQuery\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.Model.cfg\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 1, counted after the parameters in the type of AcornVerif.Intent.R2A2Cap.Model's constructor, of its argument number 1, a value of AcornVerif.Intent.R2A2Cap.Model. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.R2A2Cap.Model), AcornVerif.Intent.R2A2Cap.Config\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.mStepSize\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | LeanIntent.Member.{0} AcornVerif.Intent.R2A2Cap.Model\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | @LeanIntent.Member.mk.{0} AcornVerif.Intent.R2A2Cap.Model \"stepSize\" Rat Rat (fun (w : AcornVerif.Intent.R2A2Cap.Model) => AcornVerif.Intent.R2A2Cap.Model.stepSize w)\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.Model.stepSize\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 2, counted after the parameters in the type of AcornVerif.Intent.R2A2Cap.Model's constructor, of its argument number 1, a value of AcornVerif.Intent.R2A2Cap.Model. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.R2A2Cap.Model), Rat → Rat\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.mUpdateBeta\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | LeanIntent.Member.{0} AcornVerif.Intent.R2A2Cap.Model\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | @LeanIntent.Member.mk.{0} AcornVerif.Intent.R2A2Cap.Model \"updateBeta\" (Prod.{0, 0} AcornVerif.Intent.R2A2Cap.Block (Prod.{0, 0} Rat Rat)) Rat (fun (w : AcornVerif.Intent.R2A2Cap.Model) => AcornVerif.Intent.R2A2Cap.Model.updateBeta w)\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.Model.updateBeta\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 3, counted after the parameters in the type of AcornVerif.Intent.R2A2Cap.Model's constructor, of its argument number 1, a value of AcornVerif.Intent.R2A2Cap.Model. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.R2A2Cap.Model), Prod.{0, 0} AcornVerif.Intent.R2A2Cap.Block (Prod.{0, 0} Rat Rat) → Rat\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.mSparseUnit\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | LeanIntent.Member.{0} AcornVerif.Intent.R2A2Cap.Model\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | @LeanIntent.Member.mk.{0} AcornVerif.Intent.R2A2Cap.Model \"sparseUnit\" (Prod.{0, 0} AcornVerif.Intent.R2A2Cap.UnitKind (Prod.{0, 0} Rat Rat)) Rat (fun (w : AcornVerif.Intent.R2A2Cap.Model) => AcornVerif.Intent.R2A2Cap.Model.sparseUnit w)\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.Model.sparseUnit\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 4, counted after the parameters in the type of AcornVerif.Intent.R2A2Cap.Model's constructor, of its argument number 1, a value of AcornVerif.Intent.R2A2Cap.Model. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.R2A2Cap.Model), Prod.{0, 0} AcornVerif.Intent.R2A2Cap.UnitKind (Prod.{0, 0} Rat Rat) → Rat\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.mPerturbationUtil\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | LeanIntent.Member.{0} AcornVerif.Intent.R2A2Cap.Model\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | @LeanIntent.Member.mk.{0} AcornVerif.Intent.R2A2Cap.Model \"perturbationUtil\" (Prod.{0, 0} Rat Rat) Rat (fun (w : AcornVerif.Intent.R2A2Cap.Model) => AcornVerif.Intent.R2A2Cap.Model.perturbationUtil w)\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.Model.perturbationUtil\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 5, counted after the parameters in the type of AcornVerif.Intent.R2A2Cap.Model's constructor, of its argument number 1, a value of AcornVerif.Intent.R2A2Cap.Model. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.R2A2Cap.Model), Prod.{0, 0} Rat Rat → Rat\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.mGtEligible\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | LeanIntent.Member.{0} AcornVerif.Intent.R2A2Cap.Model\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | @LeanIntent.Member.mk.{0} AcornVerif.Intent.R2A2Cap.Model \"gtEligible\" AcornVerif.Intent.R2A2Cap.GtQuery Bool (fun (w : AcornVerif.Intent.R2A2Cap.Model) => AcornVerif.Intent.R2A2Cap.Model.gtEligible w)\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.Model.gtEligible\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 6, counted after the parameters in the type of AcornVerif.Intent.R2A2Cap.Model's constructor, of its argument number 1, a value of AcornVerif.Intent.R2A2Cap.Model. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.R2A2Cap.Model), AcornVerif.Intent.R2A2Cap.GtQuery → Bool\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.mBiasTransfer\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | LeanIntent.Member.{0} AcornVerif.Intent.R2A2Cap.Model\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | @LeanIntent.Member.mk.{0} AcornVerif.Intent.R2A2Cap.Model \"biasTransfer\" (Prod.{0, 0} Rat (Prod.{0, 0} Rat Rat)) Rat (fun (w : AcornVerif.Intent.R2A2Cap.Model) => AcornVerif.Intent.R2A2Cap.Model.biasTransfer w)\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.Model.biasTransfer\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 7, counted after the parameters in the type of AcornVerif.Intent.R2A2Cap.Model's constructor, of its argument number 1, a value of AcornVerif.Intent.R2A2Cap.Model. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.R2A2Cap.Model), Prod.{0, 0} Rat (Prod.{0, 0} Rat Rat) → Rat\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.mAdmitWord32\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | LeanIntent.Member.{0} AcornVerif.Intent.R2A2Cap.Model\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | @LeanIntent.Member.mk.{0} AcornVerif.Intent.R2A2Cap.Model \"admitWord32\" UInt32 UInt32 (fun (w : AcornVerif.Intent.R2A2Cap.Model) => AcornVerif.Intent.R2A2Cap.Model.admitWord32 w)\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.Model.admitWord32\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 8, counted after the parameters in the type of AcornVerif.Intent.R2A2Cap.Model's constructor, of its argument number 1, a value of AcornVerif.Intent.R2A2Cap.Model. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.R2A2Cap.Model), UInt32 → UInt32\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.mSelectTie\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | LeanIntent.Member.{0} AcornVerif.Intent.R2A2Cap.Model\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | @LeanIntent.Member.mk.{0} AcornVerif.Intent.R2A2Cap.Model \"selectTie\" (Prod.{0, 0} Rat Rat) Bool (fun (w : AcornVerif.Intent.R2A2Cap.Model) => AcornVerif.Intent.R2A2Cap.Model.selectTie w)\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.Model.selectTie\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 9, counted after the parameters in the type of AcornVerif.Intent.R2A2Cap.Model's constructor, of its argument number 1, a value of AcornVerif.Intent.R2A2Cap.Model. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.R2A2Cap.Model), Prod.{0, 0} Rat Rat → Bool\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.Config.obsDim\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 1, counted after the parameters in the type of AcornVerif.Intent.R2A2Cap.Config's constructor, of its argument number 1, a value of AcornVerif.Intent.R2A2Cap.Config. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.R2A2Cap.Config), Nat\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.Config.bankSize\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 2, counted after the parameters in the type of AcornVerif.Intent.R2A2Cap.Config's constructor, of its argument number 1, a value of AcornVerif.Intent.R2A2Cap.Config. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.R2A2Cap.Config), Nat\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.Config.fanIn\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 3, counted after the parameters in the type of AcornVerif.Intent.R2A2Cap.Config's constructor, of its argument number 1, a value of AcornVerif.Intent.R2A2Cap.Config. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.R2A2Cap.Config), Nat\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.Config.actCount\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 4, counted after the parameters in the type of AcornVerif.Intent.R2A2Cap.Config's constructor, of its argument number 1, a value of AcornVerif.Intent.R2A2Cap.Config. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.R2A2Cap.Config), Nat\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.Config.workPerStep\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 21, counted after the parameters in the type of AcornVerif.Intent.R2A2Cap.Config's constructor, of its argument number 1, a value of AcornVerif.Intent.R2A2Cap.Config. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.R2A2Cap.Config), Nat\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.Config.fanInIndices\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 5, counted after the parameters in the type of AcornVerif.Intent.R2A2Cap.Config's constructor, of its argument number 1, a value of AcornVerif.Intent.R2A2Cap.Config. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.R2A2Cap.Config), List.{0} (List.{0} Nat)\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.Config.etaLin\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 6, counted after the parameters in the type of AcornVerif.Intent.R2A2Cap.Config's constructor, of its argument number 1, a value of AcornVerif.Intent.R2A2Cap.Config. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.R2A2Cap.Config), Rat\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.Config.etaNl\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 7, counted after the parameters in the type of AcornVerif.Intent.R2A2Cap.Config's constructor, of its argument number 1, a value of AcornVerif.Intent.R2A2Cap.Config. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.R2A2Cap.Config), Rat\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.Config.etaBias\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 8, counted after the parameters in the type of AcornVerif.Intent.R2A2Cap.Config's constructor, of its argument number 1, a value of AcornVerif.Intent.R2A2Cap.Config. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.R2A2Cap.Config), Rat\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.Config.etaSparse\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 9, counted after the parameters in the type of AcornVerif.Intent.R2A2Cap.Config's constructor, of its argument number 1, a value of AcornVerif.Intent.R2A2Cap.Config. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.R2A2Cap.Config), Rat\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.Config.alphaInitLin\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 14, counted after the parameters in the type of AcornVerif.Intent.R2A2Cap.Config's constructor, of its argument number 1, a value of AcornVerif.Intent.R2A2Cap.Config. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.R2A2Cap.Config), Rat\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.Config.alphaInitNl\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 15, counted after the parameters in the type of AcornVerif.Intent.R2A2Cap.Config's constructor, of its argument number 1, a value of AcornVerif.Intent.R2A2Cap.Config. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.R2A2Cap.Config), Rat\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.Config.alphaInitBias\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 16, counted after the parameters in the type of AcornVerif.Intent.R2A2Cap.Config's constructor, of its argument number 1, a value of AcornVerif.Intent.R2A2Cap.Config. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.R2A2Cap.Config), Rat\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.Config.betaMin\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 10, counted after the parameters in the type of AcornVerif.Intent.R2A2Cap.Config's constructor, of its argument number 1, a value of AcornVerif.Intent.R2A2Cap.Config. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.R2A2Cap.Config), Rat\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.Config.betaMaxOf\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (c : AcornVerif.Intent.R2A2Cap.Config), AcornVerif.Intent.R2A2Cap.Block → Rat\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun (c : AcornVerif.Intent.R2A2Cap.Config) => fun (x : AcornVerif.Intent.R2A2Cap.Block) => AcornVerif.Intent.R2A2Cap.Config.etaOf.match_1.{1} (fun (x_1 : AcornVerif.Intent.R2A2Cap.Block) => Rat) x (fun («_» : Unit) => AcornVerif.Intent.R2A2Cap.Config.betaMaxLin c) (fun («_» : Unit) => AcornVerif.Intent.R2A2Cap.Config.betaMaxNl c) (fun («_» : Unit) => AcornVerif.Intent.R2A2Cap.Config.betaMaxBias c)\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.Config.etaOf.match_1\n\
+    | \n\
+    | A definition. It has the universe parameter u_1. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (motive : AcornVerif.Intent.R2A2Cap.Block → Sort u_1), ∀ (x : AcornVerif.Intent.R2A2Cap.Block), ∀ (h_1 : ∀ («_» : Unit), motive AcornVerif.Intent.R2A2Cap.Block.linear), ∀ (h_2 : ∀ («_» : Unit), motive AcornVerif.Intent.R2A2Cap.Block.nonlinear), ∀ (h_3 : ∀ («_» : Unit), motive AcornVerif.Intent.R2A2Cap.Block.bias), motive x\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun (motive : AcornVerif.Intent.R2A2Cap.Block → Sort u_1) => fun (x : AcornVerif.Intent.R2A2Cap.Block) => fun (h_1 : ∀ («_» : Unit), motive AcornVerif.Intent.R2A2Cap.Block.linear) => fun (h_2 : ∀ («_» : Unit), motive AcornVerif.Intent.R2A2Cap.Block.nonlinear) => fun (h_3 : ∀ («_» : Unit), motive AcornVerif.Intent.R2A2Cap.Block.bias) => @AcornVerif.Intent.R2A2Cap.Block.casesOn.{u_1} (fun (x_1 : AcornVerif.Intent.R2A2Cap.Block) => motive x_1) x (h_1 Unit.unit) (h_2 Unit.unit) (h_3 Unit.unit)\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.Block.casesOn\n\
+    | \n\
+    | A definition. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {motive : ∀ (t : AcornVerif.Intent.R2A2Cap.Block), Sort u}, ∀ (t : AcornVerif.Intent.R2A2Cap.Block), ∀ (linear : motive AcornVerif.Intent.R2A2Cap.Block.linear), ∀ (nonlinear : motive AcornVerif.Intent.R2A2Cap.Block.nonlinear), ∀ (bias : motive AcornVerif.Intent.R2A2Cap.Block.bias), motive t\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun {motive : ∀ (t : AcornVerif.Intent.R2A2Cap.Block), Sort u} => fun (t : AcornVerif.Intent.R2A2Cap.Block) => fun (linear : motive AcornVerif.Intent.R2A2Cap.Block.linear) => fun (nonlinear : motive AcornVerif.Intent.R2A2Cap.Block.nonlinear) => fun (bias : motive AcornVerif.Intent.R2A2Cap.Block.bias) => @AcornVerif.Intent.R2A2Cap.Block.rec.{u} motive linear nonlinear bias t\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.Config.betaMaxLin\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 11, counted after the parameters in the type of AcornVerif.Intent.R2A2Cap.Config's constructor, of its argument number 1, a value of AcornVerif.Intent.R2A2Cap.Config. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.R2A2Cap.Config), Rat\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.Config.betaMaxNl\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 12, counted after the parameters in the type of AcornVerif.Intent.R2A2Cap.Config's constructor, of its argument number 1, a value of AcornVerif.Intent.R2A2Cap.Config. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.R2A2Cap.Config), Rat\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.Config.betaMaxBias\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 13, counted after the parameters in the type of AcornVerif.Intent.R2A2Cap.Config's constructor, of its argument number 1, a value of AcornVerif.Intent.R2A2Cap.Config. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.R2A2Cap.Config), Rat\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.Config.etaOf\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (c : AcornVerif.Intent.R2A2Cap.Config), AcornVerif.Intent.R2A2Cap.Block → Rat\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun (c : AcornVerif.Intent.R2A2Cap.Config) => fun (x : AcornVerif.Intent.R2A2Cap.Block) => AcornVerif.Intent.R2A2Cap.Config.etaOf.match_1.{1} (fun (x_1 : AcornVerif.Intent.R2A2Cap.Block) => Rat) x (fun («_» : Unit) => AcornVerif.Intent.R2A2Cap.Config.etaLin c) (fun («_» : Unit) => AcornVerif.Intent.R2A2Cap.Config.etaNl c) (fun («_» : Unit) => AcornVerif.Intent.R2A2Cap.Config.etaBias c)\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.Config.maturity\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 18, counted after the parameters in the type of AcornVerif.Intent.R2A2Cap.Config's constructor, of its argument number 1, a value of AcornVerif.Intent.R2A2Cap.Config. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.R2A2Cap.Config), Nat\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.Config.confFactor\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 19, counted after the parameters in the type of AcornVerif.Intent.R2A2Cap.Config's constructor, of its argument number 1, a value of AcornVerif.Intent.R2A2Cap.Config. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.R2A2Cap.Config), Rat\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.GtQuery.accrualReady\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 6, counted after the parameters in the type of AcornVerif.Intent.R2A2Cap.GtQuery's constructor, of its argument number 1, a value of AcornVerif.Intent.R2A2Cap.GtQuery. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.R2A2Cap.GtQuery), Bool\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.GtQuery.age\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 1, counted after the parameters in the type of AcornVerif.Intent.R2A2Cap.GtQuery's constructor, of its argument number 1, a value of AcornVerif.Intent.R2A2Cap.GtQuery. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.R2A2Cap.GtQuery), Nat\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.GtQuery.meanAlpha\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 2, counted after the parameters in the type of AcornVerif.Intent.R2A2Cap.GtQuery's constructor, of its argument number 1, a value of AcornVerif.Intent.R2A2Cap.GtQuery. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.R2A2Cap.GtQuery), Rat\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.GtQuery.medAlpha\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 3, counted after the parameters in the type of AcornVerif.Intent.R2A2Cap.GtQuery's constructor, of its argument number 1, a value of AcornVerif.Intent.R2A2Cap.GtQuery. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.R2A2Cap.GtQuery), Rat\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.GtQuery.rankUtil\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 4, counted after the parameters in the type of AcornVerif.Intent.R2A2Cap.GtQuery's constructor, of its argument number 1, a value of AcornVerif.Intent.R2A2Cap.GtQuery. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.R2A2Cap.GtQuery), Rat\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.GtQuery.medUtil\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 5, counted after the parameters in the type of AcornVerif.Intent.R2A2Cap.GtQuery's constructor, of its argument number 1, a value of AcornVerif.Intent.R2A2Cap.GtQuery. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.R2A2Cap.GtQuery), Rat\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.Config.weightBound\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 17, counted after the parameters in the type of AcornVerif.Intent.R2A2Cap.Config's constructor, of its argument number 1, a value of AcornVerif.Intent.R2A2Cap.Config. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.R2A2Cap.Config), Rat\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.isFiniteBits32\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (bits : UInt32), Bool\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun (bits : UInt32) => @bne.{0} UInt32 (@Std.PreorderPackage.toBEq.{0} UInt32 (@Std.LinearPreorderPackage.toPreorderPackage.{0} UInt32 (@Std.LinearOrderPackage.toLinearPreorderPackage.{0} UInt32 instLinearOrderPackageUInt32))) (@HAnd.hAnd.{0, 0, 0} UInt32 UInt32 UInt32 (@instHAndOfAndOp.{0} UInt32 instAndOpUInt32) (@HShiftRight.hShiftRight.{0, 0, 0} UInt32 UInt32 UInt32 (@instHShiftRightOfShiftRight.{0} UInt32 instShiftRightUInt32) bits (@OfNat.ofNat.{0} UInt32 (nat_lit 23) (@UInt32.instOfNat (nat_lit 23)))) (@OfNat.ofNat.{0} UInt32 (nat_lit 255) (@UInt32.instOfNat (nat_lit 255)))) (@OfNat.ofNat.{0} UInt32 (nat_lit 255) (@UInt32.instOfNat (nat_lit 255)))\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.Config.tieWindow\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 20, counted after the parameters in the type of AcornVerif.Intent.R2A2Cap.Config's constructor, of its argument number 1, a value of AcornVerif.Intent.R2A2Cap.Config. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.R2A2Cap.Config), Rat\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.withinWindow\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (q : Rat), ∀ (qMax : Rat), ∀ (win : Rat), Prop\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun (q : Rat) => fun (qMax : Rat) => fun (win : Rat) => And (@LE.le.{0} Rat Rat.instLE (@Neg.neg.{0} Rat Rat.instNeg win) (@HSub.hSub.{0, 0, 0} Rat Rat Rat (@instHSub.{0} Rat Rat.instSub) qMax q)) (@LE.le.{0} Rat Rat.instLE (@HSub.hSub.{0, 0, 0} Rat Rat Rat (@instHSub.{0} Rat Rat.instSub) qMax q) win)\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.uncappedBetaModel\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | AcornVerif.Intent.R2A2Cap.Model\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | have __src : AcornVerif.Intent.R2A2Cap.Model := AcornVerif.Intent.R2A2Cap.baseModel; AcornVerif.Intent.R2A2Cap.Model.mk (have x : AcornVerif.Intent.R2A2Cap.Config := AcornVerif.Intent.R2A2Cap.baseConfig; AcornVerif.Intent.R2A2Cap.Config.mk (AcornVerif.Intent.R2A2Cap.Config.obsDim x) (AcornVerif.Intent.R2A2Cap.Config.bankSize x) (AcornVerif.Intent.R2A2Cap.Config.fanIn x) (AcornVerif.Intent.R2A2Cap.Config.actCount x) (AcornVerif.Intent.R2A2Cap.Config.fanInIndices x) (AcornVerif.Intent.R2A2Cap.Config.etaLin x) (AcornVerif.Intent.R2A2Cap.Config.etaNl x) (AcornVerif.Intent.R2A2Cap.Config.etaBias x) (AcornVerif.Intent.R2A2Cap.Config.etaSparse x) (AcornVerif.Intent.R2A2Cap.Config.betaMin x) (@OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0))) (AcornVerif.Intent.R2A2Cap.Config.betaMaxNl x) (AcornVerif.Intent.R2A2Cap.Config.betaMaxBias x) (AcornVerif.Intent.R2A2Cap.Config.alphaInitLin x) (AcornVerif.Intent.R2A2Cap.Config.alphaInitNl x) (AcornVerif.Intent.R2A2Cap.Config.alphaInitBias x) (AcornVerif.Intent.R2A2Cap.Config.weightBound x) (AcornVerif.Intent.R2A2Cap.Config.maturity x) (AcornVerif.Intent.R2A2Cap.Config.confFactor x) (AcornVerif.Intent.R2A2Cap.Config.tieWindow x) (AcornVerif.Intent.R2A2Cap.Config.workPerStep x)) (AcornVerif.Intent.R2A2Cap.Model.stepSize __src) (AcornVerif.Intent.R2A2Cap.Model.updateBeta __src) (AcornVerif.Intent.R2A2Cap.Model.sparseUnit __src) (AcornVerif.Intent.R2A2Cap.Model.perturbationUtil __src) (AcornVerif.Intent.R2A2Cap.Model.gtEligible __src) (AcornVerif.Intent.R2A2Cap.Model.biasTransfer __src) (AcornVerif.Intent.R2A2Cap.Model.admitWord32 __src) (AcornVerif.Intent.R2A2Cap.Model.selectTie __src)\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.baseModel\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | AcornVerif.Intent.R2A2Cap.Model\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | AcornVerif.Intent.R2A2Cap.Model.mk AcornVerif.Intent.R2A2Cap.baseConfig (fun (β : Rat) => @HDiv.hDiv.{0, 0, 0} Rat Rat Rat (@instHDiv.{0} Rat Rat.instDiv) (@HAdd.hAdd.{0, 0, 0} Rat Rat Rat (@instHAdd.{0} Rat Rat.instAdd) β (@OfNat.ofNat.{0} Rat (nat_lit 17) (@Rat.instOfNat (nat_lit 17)))) (@OfNat.ofNat.{0} Rat (nat_lit 100) (@Rat.instOfNat (nat_lit 100)))) (fun (x : Prod.{0, 0} AcornVerif.Intent.R2A2Cap.Block (Prod.{0, 0} Rat Rat)) => AcornVerif.Intent.R2A2Cap.baseModel.match_1.{1} (fun (x_1 : Prod.{0, 0} AcornVerif.Intent.R2A2Cap.Block (Prod.{0, 0} Rat Rat)) => Rat) x (fun (b : AcornVerif.Intent.R2A2Cap.Block) => fun (β : Rat) => fun (dβ : Rat) => AcornVerif.Intent.R2A2Cap.clampRat (AcornVerif.Intent.R2A2Cap.Config.betaMin AcornVerif.Intent.R2A2Cap.baseConfig) (AcornVerif.Intent.R2A2Cap.Config.betaMaxOf AcornVerif.Intent.R2A2Cap.baseConfig b) (@HAdd.hAdd.{0, 0, 0} Rat Rat Rat (@instHAdd.{0} Rat Rat.instAdd) β dβ))) (fun (x : Prod.{0, 0} AcornVerif.Intent.R2A2Cap.UnitKind (Prod.{0, 0} Rat Rat)) => AcornVerif.Intent.R2A2Cap.baseModel.match_5.{1} (fun (x_1 : Prod.{0, 0} AcornVerif.Intent.R2A2Cap.UnitKind (Prod.{0, 0} Rat Rat)) => Rat) x (fun (k : AcornVerif.Intent.R2A2Cap.UnitKind) => fun (p : Rat) => fun (q : Rat) => AcornVerif.Intent.R2A2Cap.baseModel.match_3.{1} (fun (x_1 : AcornVerif.Intent.R2A2Cap.UnitKind) => Rat) k (fun («_» : Unit) => @HMul.hMul.{0, 0, 0} Rat Rat Rat (@instHMul.{0} Rat Rat.instMul) (AcornVerif.Intent.R2A2Cap.clampRat (@Neg.neg.{0} Rat Rat.instNeg (@OfNat.ofNat.{0} Rat (nat_lit 1) (@Rat.instOfNat (nat_lit 1)))) (@OfNat.ofNat.{0} Rat (nat_lit 1) (@Rat.instOfNat (nat_lit 1))) p) (AcornVerif.Intent.R2A2Cap.clampRat (@Neg.neg.{0} Rat Rat.instNeg (@OfNat.ofNat.{0} Rat (nat_lit 1) (@Rat.instOfNat (nat_lit 1)))) (@OfNat.ofNat.{0} Rat (nat_lit 1) (@Rat.instOfNat (nat_lit 1))) q)) (fun («_» : Unit) => @HMul.hMul.{0, 0, 0} Rat Rat Rat (@instHMul.{0} Rat Rat.instMul) (AcornVerif.Intent.R2A2Cap.clampRat (@Neg.neg.{0} Rat Rat.instNeg (@OfNat.ofNat.{0} Rat (nat_lit 1) (@Rat.instOfNat (nat_lit 1)))) (@OfNat.ofNat.{0} Rat (nat_lit 1) (@Rat.instOfNat (nat_lit 1))) p) (@HDiv.hDiv.{0, 0, 0} Rat Rat Rat (@instHDiv.{0} Rat Rat.instDiv) (@HAdd.hAdd.{0, 0, 0} Rat Rat Rat (@instHAdd.{0} Rat Rat.instAdd) (@OfNat.ofNat.{0} Rat (nat_lit 1) (@Rat.instOfNat (nat_lit 1))) (AcornVerif.Intent.R2A2Cap.clampRat (@Neg.neg.{0} Rat Rat.instNeg (@OfNat.ofNat.{0} Rat (nat_lit 1) (@Rat.instOfNat (nat_lit 1)))) (@OfNat.ofNat.{0} Rat (nat_lit 1) (@Rat.instOfNat (nat_lit 1))) q)) (@OfNat.ofNat.{0} Rat (nat_lit 2) (@Rat.instOfNat (nat_lit 2))))))) (fun (x : Prod.{0, 0} Rat Rat) => AcornVerif.Intent.R2A2Cap.baseModel.match_7.{1} (fun (x_1 : Prod.{0, 0} Rat Rat) => Rat) x (fun (σ : Rat) => fun (ws : Rat) => @HMul.hMul.{0, 0, 0} Rat Rat Rat (@instHMul.{0} Rat Rat.instMul) (AcornVerif.Intent.R2A2Cap.maxZero σ) (AcornVerif.Intent.R2A2Cap.maxZero ws))) (fun (q : AcornVerif.Intent.R2A2Cap.GtQuery) => Bool.and (Bool.and (Bool.and (AcornVerif.Intent.R2A2Cap.GtQuery.accrualReady q) (@Decidable.decide (@LE.le.{0} Nat instLENat (AcornVerif.Intent.R2A2Cap.Config.maturity AcornVerif.Intent.R2A2Cap.baseConfig) (AcornVerif.Intent.R2A2Cap.GtQuery.age q)) (Nat.decLe (AcornVerif.Intent.R2A2Cap.Config.maturity AcornVerif.Intent.R2A2Cap.baseConfig) (AcornVerif.Intent.R2A2Cap.GtQuery.age q)))) (@Decidable.decide (@LE.le.{0} Rat Rat.instLE (AcornVerif.Intent.R2A2Cap.GtQuery.meanAlpha q) (@HMul.hMul.{0, 0, 0} Rat Rat Rat (@instHMul.{0} Rat Rat.instMul) (AcornVerif.Intent.R2A2Cap.Config.confFactor AcornVerif.Intent.R2A2Cap.baseConfig) (AcornVerif.Intent.R2A2Cap.GtQuery.medAlpha q))) (Rat.instDecidableLe (AcornVerif.Intent.R2A2Cap.GtQuery.meanAlpha q) (@HMul.hMul.{0, 0, 0} Rat Rat Rat (@instHMul.{0} Rat Rat.instMul) (AcornVerif.Intent.R2A2Cap.Config.confFactor AcornVerif.Intent.R2A2Cap.baseConfig) (AcornVerif.Intent.R2A2Cap.GtQuery.medAlpha q))))) (@Decidable.decide (@LE.le.{0} Rat Rat.instLE (AcornVerif.Intent.R2A2Cap.GtQuery.rankUtil q) (AcornVerif.Intent.R2A2Cap.GtQuery.medUtil q)) (Rat.instDecidableLe (AcornVerif.Intent.R2A2Cap.GtQuery.rankUtil q) (AcornVerif.Intent.R2A2Cap.GtQuery.medUtil q)))) (fun (x : Prod.{0, 0} Rat (Prod.{0, 0} Rat Rat)) => AcornVerif.Intent.R2A2Cap.baseModel.match_9.{1} (fun (x_1 : Prod.{0, 0} Rat (Prod.{0, 0} Rat Rat)) => Rat) x (fun (wb : Rat) => fun (fm : Rat) => fun (wu : Rat) => AcornVerif.Intent.R2A2Cap.clampRat (@Neg.neg.{0} Rat Rat.instNeg (AcornVerif.Intent.R2A2Cap.Config.weightBound AcornVerif.Intent.R2A2Cap.baseConfig)) (AcornVerif.Intent.R2A2Cap.Config.weightBound AcornVerif.Intent.R2A2Cap.baseConfig) (@HAdd.hAdd.{0, 0, 0} Rat Rat Rat (@instHAdd.{0} Rat Rat.instAdd) wb (@HMul.hMul.{0, 0, 0} Rat Rat Rat (@instHMul.{0} Rat Rat.instMul) fm wu)))) (fun (b : UInt32) => @ite.{1} UInt32 (@Eq.{1} Bool (AcornVerif.Intent.R2A2Cap.isFiniteBits32 b) Bool.true) (instDecidableEqBool (AcornVerif.Intent.R2A2Cap.isFiniteBits32 b) Bool.true) b (@OfNat.ofNat.{0} UInt32 (nat_lit 0) (@UInt32.instOfNat (nat_lit 0)))) (fun (x : Prod.{0, 0} Rat Rat) => AcornVerif.Intent.R2A2Cap.baseModel.match_7.{1} (fun (x_1 : Prod.{0, 0} Rat Rat) => Bool) x (fun (q : Rat) => fun (qMax : Rat) => @Decidable.decide (And (@LE.le.{0} Rat Rat.instLE (@Neg.neg.{0} Rat Rat.instNeg (AcornVerif.Intent.R2A2Cap.Config.tieWindow AcornVerif.Intent.R2A2Cap.baseConfig)) (@HSub.hSub.{0, 0, 0} Rat Rat Rat (@instHSub.{0} Rat Rat.instSub) qMax q)) (@LE.le.{0} Rat Rat.instLE (@HSub.hSub.{0, 0, 0} Rat Rat Rat (@instHSub.{0} Rat Rat.instSub) qMax q) (AcornVerif.Intent.R2A2Cap.Config.tieWindow AcornVerif.Intent.R2A2Cap.baseConfig))) (@instDecidableAnd (@LE.le.{0} Rat Rat.instLE (@Neg.neg.{0} Rat Rat.instNeg (AcornVerif.Intent.R2A2Cap.Config.tieWindow AcornVerif.Intent.R2A2Cap.baseConfig)) (@HSub.hSub.{0, 0, 0} Rat Rat Rat (@instHSub.{0} Rat Rat.instSub) qMax q)) (@LE.le.{0} Rat Rat.instLE (@HSub.hSub.{0, 0, 0} Rat Rat Rat (@instHSub.{0} Rat Rat.instSub) qMax q) (AcornVerif.Intent.R2A2Cap.Config.tieWindow AcornVerif.Intent.R2A2Cap.baseConfig)) (Rat.instDecidableLe (@Neg.neg.{0} Rat Rat.instNeg (AcornVerif.Intent.R2A2Cap.Config.tieWindow AcornVerif.Intent.R2A2Cap.baseConfig)) (@HSub.hSub.{0, 0, 0} Rat Rat Rat (@instHSub.{0} Rat Rat.instSub) qMax q)) (Rat.instDecidableLe (@HSub.hSub.{0, 0, 0} Rat Rat Rat (@instHSub.{0} Rat Rat.instSub) qMax q) (AcornVerif.Intent.R2A2Cap.Config.tieWindow AcornVerif.Intent.R2A2Cap.baseConfig)))))\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.baseConfig\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | AcornVerif.Intent.R2A2Cap.Config\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | AcornVerif.Intent.R2A2Cap.Config.mk (@OfNat.ofNat.{0} Nat (nat_lit 4) (instOfNatNat (nat_lit 4))) (@OfNat.ofNat.{0} Nat (nat_lit 2) (instOfNatNat (nat_lit 2))) (@OfNat.ofNat.{0} Nat (nat_lit 2) (instOfNatNat (nat_lit 2))) (@OfNat.ofNat.{0} Nat (nat_lit 2) (instOfNatNat (nat_lit 2))) (@List.cons.{0} (List.{0} Nat) (@List.cons.{0} Nat (@OfNat.ofNat.{0} Nat (nat_lit 0) (instOfNatNat (nat_lit 0))) (@List.cons.{0} Nat (@OfNat.ofNat.{0} Nat (nat_lit 1) (instOfNatNat (nat_lit 1))) (@List.nil.{0} Nat))) (@List.cons.{0} (List.{0} Nat) (@List.cons.{0} Nat (@OfNat.ofNat.{0} Nat (nat_lit 2) (instOfNatNat (nat_lit 2))) (@List.cons.{0} Nat (@OfNat.ofNat.{0} Nat (nat_lit 3) (instOfNatNat (nat_lit 3))) (@List.nil.{0} Nat))) (@List.nil.{0} (List.{0} Nat)))) (@HDiv.hDiv.{0, 0, 0} Rat Rat Rat (@instHDiv.{0} Rat Rat.instDiv) (@OfNat.ofNat.{0} Rat (nat_lit 3) (@Rat.instOfNat (nat_lit 3))) (@OfNat.ofNat.{0} Rat (nat_lit 20) (@Rat.instOfNat (nat_lit 20)))) (@HDiv.hDiv.{0, 0, 0} Rat Rat Rat (@instHDiv.{0} Rat Rat.instDiv) (@OfNat.ofNat.{0} Rat (nat_lit 3) (@Rat.instOfNat (nat_lit 3))) (@OfNat.ofNat.{0} Rat (nat_lit 20) (@Rat.instOfNat (nat_lit 20)))) (@HDiv.hDiv.{0, 0, 0} Rat Rat Rat (@instHDiv.{0} Rat Rat.instDiv) (@OfNat.ofNat.{0} Rat (nat_lit 2) (@Rat.instOfNat (nat_lit 2))) (@OfNat.ofNat.{0} Rat (nat_lit 25) (@Rat.instOfNat (nat_lit 25)))) (@HDiv.hDiv.{0, 0, 0} Rat Rat Rat (@instHDiv.{0} Rat Rat.instDiv) (@OfNat.ofNat.{0} Rat (nat_lit 3) (@Rat.instOfNat (nat_lit 3))) (@OfNat.ofNat.{0} Rat (nat_lit 20) (@Rat.instOfNat (nat_lit 20)))) (@Neg.neg.{0} Rat Rat.instNeg (@OfNat.ofNat.{0} Rat (nat_lit 16) (@Rat.instOfNat (nat_lit 16)))) (@Neg.neg.{0} Rat Rat.instNeg (@OfNat.ofNat.{0} Rat (nat_lit 2) (@Rat.instOfNat (nat_lit 2)))) (@Neg.neg.{0} Rat Rat.instNeg (@OfNat.ofNat.{0} Rat (nat_lit 2) (@Rat.instOfNat (nat_lit 2)))) (@Neg.neg.{0} Rat Rat.instNeg (@OfNat.ofNat.{0} Rat (nat_lit 9) (@Rat.instOfNat (nat_lit 9)))) (@HDiv.hDiv.{0, 0, 0} Rat Rat Rat (@instHDiv.{0} Rat Rat.instDiv) (@OfNat.ofNat.{0} Rat (nat_lit 1) (@Rat.instOfNat (nat_lit 1))) (@OfNat.ofNat.{0} Rat (nat_lit 40) (@Rat.instOfNat (nat_lit 40)))) (@HDiv.hDiv.{0, 0, 0} Rat Rat Rat (@instHDiv.{0} Rat Rat.instDiv) (@OfNat.ofNat.{0} Rat (nat_lit 1) (@Rat.instOfNat (nat_lit 1))) (@OfNat.ofNat.{0} Rat (nat_lit 20) (@Rat.instOfNat (nat_lit 20)))) (@HDiv.hDiv.{0, 0, 0} Rat Rat Rat (@instHDiv.{0} Rat Rat.instDiv) (@OfNat.ofNat.{0} Rat (nat_lit 1) (@Rat.instOfNat (nat_lit 1))) (@OfNat.ofNat.{0} Rat (nat_lit 25) (@Rat.instOfNat (nat_lit 25)))) (@OfNat.ofNat.{0} Rat (nat_lit 512) (@Rat.instOfNat (nat_lit 512))) (@OfNat.ofNat.{0} Nat (nat_lit 400) (instOfNatNat (nat_lit 400))) (@HDiv.hDiv.{0, 0, 0} Rat Rat Rat (@instHDiv.{0} Rat Rat.instDiv) (@OfNat.ofNat.{0} Rat (nat_lit 21) (@Rat.instOfNat (nat_lit 21))) (@OfNat.ofNat.{0} Rat (nat_lit 20) (@Rat.instOfNat (nat_lit 20)))) (@HDiv.hDiv.{0, 0, 0} Rat Rat Rat (@instHDiv.{0} Rat Rat.instDiv) (@OfNat.ofNat.{0} Rat (nat_lit 1) (@Rat.instOfNat (nat_lit 1))) (@OfNat.ofNat.{0} Rat (nat_lit 1000000) (@Rat.instOfNat (nat_lit 1000000)))) (@OfNat.ofNat.{0} Nat (nat_lit 16) (instOfNatNat (nat_lit 16)))\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.baseModel.match_1\n\
+    | \n\
+    | A definition. It has the universe parameter u_1. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (motive : Prod.{0, 0} AcornVerif.Intent.R2A2Cap.Block (Prod.{0, 0} Rat Rat) → Sort u_1), ∀ (x : Prod.{0, 0} AcornVerif.Intent.R2A2Cap.Block (Prod.{0, 0} Rat Rat)), ∀ (h_1 : ∀ (b : AcornVerif.Intent.R2A2Cap.Block), ∀ (β : Rat), ∀ (dβ : Rat), motive (@Prod.mk.{0, 0} AcornVerif.Intent.R2A2Cap.Block (Prod.{0, 0} Rat Rat) b (@Prod.mk.{0, 0} Rat Rat β dβ))), motive x\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun (motive : Prod.{0, 0} AcornVerif.Intent.R2A2Cap.Block (Prod.{0, 0} Rat Rat) → Sort u_1) => fun (x : Prod.{0, 0} AcornVerif.Intent.R2A2Cap.Block (Prod.{0, 0} Rat Rat)) => fun (h_1 : ∀ (b : AcornVerif.Intent.R2A2Cap.Block), ∀ (β : Rat), ∀ (dβ : Rat), motive (@Prod.mk.{0, 0} AcornVerif.Intent.R2A2Cap.Block (Prod.{0, 0} Rat Rat) b (@Prod.mk.{0, 0} Rat Rat β dβ))) => @Prod.casesOn.{u_1, 0, 0} AcornVerif.Intent.R2A2Cap.Block (Prod.{0, 0} Rat Rat) (fun (x_1 : Prod.{0, 0} AcornVerif.Intent.R2A2Cap.Block (Prod.{0, 0} Rat Rat)) => motive x_1) x (fun (fst : AcornVerif.Intent.R2A2Cap.Block) => fun (snd : Prod.{0, 0} Rat Rat) => @Prod.casesOn.{u_1, 0, 0} Rat Rat (fun (x_1 : Prod.{0, 0} Rat Rat) => motive (@Prod.mk.{0, 0} AcornVerif.Intent.R2A2Cap.Block (Prod.{0, 0} Rat Rat) fst x_1)) snd (fun (x_1 : Rat) => fun (x_2 : Rat) => h_1 fst x_1 x_2))\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.clampRat\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (lo : Rat), ∀ (hi : Rat), ∀ (x : Rat), Rat\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun (lo : Rat) => fun (hi : Rat) => fun (x : Rat) => @ite.{1} Rat (@LT.lt.{0} Rat Rat.instLT x lo) (Rat.instDecidableLt x lo) lo (@ite.{1} Rat (@LT.lt.{0} Rat Rat.instLT hi x) (Rat.instDecidableLt hi x) hi x)\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.baseModel.match_5\n\
+    | \n\
+    | A definition. It has the universe parameter u_1. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (motive : Prod.{0, 0} AcornVerif.Intent.R2A2Cap.UnitKind (Prod.{0, 0} Rat Rat) → Sort u_1), ∀ (x : Prod.{0, 0} AcornVerif.Intent.R2A2Cap.UnitKind (Prod.{0, 0} Rat Rat)), ∀ (h_1 : ∀ (k : AcornVerif.Intent.R2A2Cap.UnitKind), ∀ (p : Rat), ∀ (q : Rat), motive (@Prod.mk.{0, 0} AcornVerif.Intent.R2A2Cap.UnitKind (Prod.{0, 0} Rat Rat) k (@Prod.mk.{0, 0} Rat Rat p q))), motive x\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun (motive : Prod.{0, 0} AcornVerif.Intent.R2A2Cap.UnitKind (Prod.{0, 0} Rat Rat) → Sort u_1) => fun (x : Prod.{0, 0} AcornVerif.Intent.R2A2Cap.UnitKind (Prod.{0, 0} Rat Rat)) => fun (h_1 : ∀ (k : AcornVerif.Intent.R2A2Cap.UnitKind), ∀ (p : Rat), ∀ (q : Rat), motive (@Prod.mk.{0, 0} AcornVerif.Intent.R2A2Cap.UnitKind (Prod.{0, 0} Rat Rat) k (@Prod.mk.{0, 0} Rat Rat p q))) => @Prod.casesOn.{u_1, 0, 0} AcornVerif.Intent.R2A2Cap.UnitKind (Prod.{0, 0} Rat Rat) (fun (x_1 : Prod.{0, 0} AcornVerif.Intent.R2A2Cap.UnitKind (Prod.{0, 0} Rat Rat)) => motive x_1) x (fun (fst : AcornVerif.Intent.R2A2Cap.UnitKind) => fun (snd : Prod.{0, 0} Rat Rat) => @Prod.casesOn.{u_1, 0, 0} Rat Rat (fun (x_1 : Prod.{0, 0} Rat Rat) => motive (@Prod.mk.{0, 0} AcornVerif.Intent.R2A2Cap.UnitKind (Prod.{0, 0} Rat Rat) fst x_1)) snd (fun (x_1 : Rat) => fun (x_2 : Rat) => h_1 fst x_1 x_2))\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.baseModel.match_3\n\
+    | \n\
+    | A definition. It has the universe parameter u_1. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (motive : AcornVerif.Intent.R2A2Cap.UnitKind → Sort u_1), ∀ (k : AcornVerif.Intent.R2A2Cap.UnitKind), ∀ (h_1 : ∀ («_» : Unit), motive AcornVerif.Intent.R2A2Cap.UnitKind.bilinear), ∀ (h_2 : ∀ («_» : Unit), motive AcornVerif.Intent.R2A2Cap.UnitKind.tanhGlu), motive k\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun (motive : AcornVerif.Intent.R2A2Cap.UnitKind → Sort u_1) => fun (k : AcornVerif.Intent.R2A2Cap.UnitKind) => fun (h_1 : ∀ («_» : Unit), motive AcornVerif.Intent.R2A2Cap.UnitKind.bilinear) => fun (h_2 : ∀ («_» : Unit), motive AcornVerif.Intent.R2A2Cap.UnitKind.tanhGlu) => @AcornVerif.Intent.R2A2Cap.UnitKind.casesOn.{u_1} (fun (x : AcornVerif.Intent.R2A2Cap.UnitKind) => motive x) k (h_1 Unit.unit) (h_2 Unit.unit)\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.UnitKind.casesOn\n\
+    | \n\
+    | A definition. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {motive : ∀ (t : AcornVerif.Intent.R2A2Cap.UnitKind), Sort u}, ∀ (t : AcornVerif.Intent.R2A2Cap.UnitKind), ∀ (bilinear : motive AcornVerif.Intent.R2A2Cap.UnitKind.bilinear), ∀ (tanhGlu : motive AcornVerif.Intent.R2A2Cap.UnitKind.tanhGlu), motive t\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun {motive : ∀ (t : AcornVerif.Intent.R2A2Cap.UnitKind), Sort u} => fun (t : AcornVerif.Intent.R2A2Cap.UnitKind) => fun (bilinear : motive AcornVerif.Intent.R2A2Cap.UnitKind.bilinear) => fun (tanhGlu : motive AcornVerif.Intent.R2A2Cap.UnitKind.tanhGlu) => @AcornVerif.Intent.R2A2Cap.UnitKind.rec.{u} motive bilinear tanhGlu t\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.baseModel.match_7\n\
+    | \n\
+    | A definition. It has the universe parameter u_1. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (motive : Prod.{0, 0} Rat Rat → Sort u_1), ∀ (x : Prod.{0, 0} Rat Rat), ∀ (h_1 : ∀ (σ : Rat), ∀ (ws : Rat), motive (@Prod.mk.{0, 0} Rat Rat σ ws)), motive x\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun (motive : Prod.{0, 0} Rat Rat → Sort u_1) => fun (x : Prod.{0, 0} Rat Rat) => fun (h_1 : ∀ (σ : Rat), ∀ (ws : Rat), motive (@Prod.mk.{0, 0} Rat Rat σ ws)) => @Prod.casesOn.{u_1, 0, 0} Rat Rat (fun (x_1 : Prod.{0, 0} Rat Rat) => motive x_1) x (fun (fst : Rat) => fun (snd : Rat) => h_1 fst snd)\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.maxZero\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (x : Rat), Rat\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun (x : Rat) => @ite.{1} Rat (@LE.le.{0} Rat Rat.instLE (@OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0))) x) (Rat.instDecidableLe (@OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0))) x) x (@OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0)))\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.baseModel.match_9\n\
+    | \n\
+    | A definition. It has the universe parameter u_1. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (motive : Prod.{0, 0} Rat (Prod.{0, 0} Rat Rat) → Sort u_1), ∀ (x : Prod.{0, 0} Rat (Prod.{0, 0} Rat Rat)), ∀ (h_1 : ∀ (wb : Rat), ∀ (fm : Rat), ∀ (wu : Rat), motive (@Prod.mk.{0, 0} Rat (Prod.{0, 0} Rat Rat) wb (@Prod.mk.{0, 0} Rat Rat fm wu))), motive x\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun (motive : Prod.{0, 0} Rat (Prod.{0, 0} Rat Rat) → Sort u_1) => fun (x : Prod.{0, 0} Rat (Prod.{0, 0} Rat Rat)) => fun (h_1 : ∀ (wb : Rat), ∀ (fm : Rat), ∀ (wu : Rat), motive (@Prod.mk.{0, 0} Rat (Prod.{0, 0} Rat Rat) wb (@Prod.mk.{0, 0} Rat Rat fm wu))) => @Prod.casesOn.{u_1, 0, 0} Rat (Prod.{0, 0} Rat Rat) (fun (x_1 : Prod.{0, 0} Rat (Prod.{0, 0} Rat Rat)) => motive x_1) x (fun (fst : Rat) => fun (snd : Prod.{0, 0} Rat Rat) => @Prod.casesOn.{u_1, 0, 0} Rat Rat (fun (x_1 : Prod.{0, 0} Rat Rat) => motive (@Prod.mk.{0, 0} Rat (Prod.{0, 0} Rat Rat) fst x_1)) snd (fun (x_1 : Rat) => fun (x_2 : Rat) => h_1 fst x_1 x_2))\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.meanUtilModel\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | AcornVerif.Intent.R2A2Cap.Model\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | have __src : AcornVerif.Intent.R2A2Cap.Model := AcornVerif.Intent.R2A2Cap.baseModel; AcornVerif.Intent.R2A2Cap.Model.mk (AcornVerif.Intent.R2A2Cap.Model.cfg __src) (AcornVerif.Intent.R2A2Cap.Model.stepSize __src) (AcornVerif.Intent.R2A2Cap.Model.updateBeta __src) (AcornVerif.Intent.R2A2Cap.Model.sparseUnit __src) (fun (x : Prod.{0, 0} Rat Rat) => AcornVerif.Intent.R2A2Cap.baseModel.match_7.{1} (fun (x_1 : Prod.{0, 0} Rat Rat) => Rat) x (fun (fst : Rat) => fun (ws : Rat) => AcornVerif.Intent.R2A2Cap.maxZero ws)) (AcornVerif.Intent.R2A2Cap.Model.gtEligible __src) (AcornVerif.Intent.R2A2Cap.Model.biasTransfer __src) (AcornVerif.Intent.R2A2Cap.Model.admitWord32 __src) (AcornVerif.Intent.R2A2Cap.Model.selectTie __src)\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.thresholdGtModel\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | AcornVerif.Intent.R2A2Cap.Model\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | have __src : AcornVerif.Intent.R2A2Cap.Model := AcornVerif.Intent.R2A2Cap.baseModel; AcornVerif.Intent.R2A2Cap.Model.mk (AcornVerif.Intent.R2A2Cap.Model.cfg __src) (AcornVerif.Intent.R2A2Cap.Model.stepSize __src) (AcornVerif.Intent.R2A2Cap.Model.updateBeta __src) (AcornVerif.Intent.R2A2Cap.Model.sparseUnit __src) (AcornVerif.Intent.R2A2Cap.Model.perturbationUtil __src) (fun (x : AcornVerif.Intent.R2A2Cap.GtQuery) => Bool.true) (AcornVerif.Intent.R2A2Cap.Model.biasTransfer __src) (AcornVerif.Intent.R2A2Cap.Model.admitWord32 __src) (AcornVerif.Intent.R2A2Cap.Model.selectTie __src)\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.nanPassModel\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | AcornVerif.Intent.R2A2Cap.Model\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | have __src : AcornVerif.Intent.R2A2Cap.Model := AcornVerif.Intent.R2A2Cap.baseModel; AcornVerif.Intent.R2A2Cap.Model.mk (AcornVerif.Intent.R2A2Cap.Model.cfg __src) (AcornVerif.Intent.R2A2Cap.Model.stepSize __src) (AcornVerif.Intent.R2A2Cap.Model.updateBeta __src) (AcornVerif.Intent.R2A2Cap.Model.sparseUnit __src) (AcornVerif.Intent.R2A2Cap.Model.perturbationUtil __src) (AcornVerif.Intent.R2A2Cap.Model.gtEligible __src) (AcornVerif.Intent.R2A2Cap.Model.biasTransfer __src) (@id.{1} UInt32) (AcornVerif.Intent.R2A2Cap.Model.selectTie __src)\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.frozenBetaModel\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | AcornVerif.Intent.R2A2Cap.Model\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | have __src : AcornVerif.Intent.R2A2Cap.Model := AcornVerif.Intent.R2A2Cap.baseModel; AcornVerif.Intent.R2A2Cap.Model.mk (AcornVerif.Intent.R2A2Cap.Model.cfg __src) (AcornVerif.Intent.R2A2Cap.Model.stepSize __src) (fun (x : Prod.{0, 0} AcornVerif.Intent.R2A2Cap.Block (Prod.{0, 0} Rat Rat)) => AcornVerif.Intent.R2A2Cap.frozenBetaModel.match_1.{1} (fun (x_1 : Prod.{0, 0} AcornVerif.Intent.R2A2Cap.Block (Prod.{0, 0} Rat Rat)) => Rat) x (fun (fst : AcornVerif.Intent.R2A2Cap.Block) => fun (β : Rat) => fun (snd : Rat) => β)) (AcornVerif.Intent.R2A2Cap.Model.sparseUnit __src) (AcornVerif.Intent.R2A2Cap.Model.perturbationUtil __src) (AcornVerif.Intent.R2A2Cap.Model.gtEligible __src) (AcornVerif.Intent.R2A2Cap.Model.biasTransfer __src) (AcornVerif.Intent.R2A2Cap.Model.admitWord32 __src) (AcornVerif.Intent.R2A2Cap.Model.selectTie __src)\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.frozenBetaModel.match_1\n\
+    | \n\
+    | A definition. It has the universe parameter u_1. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (motive : Prod.{0, 0} AcornVerif.Intent.R2A2Cap.Block (Prod.{0, 0} Rat Rat) → Sort u_1), ∀ (x : Prod.{0, 0} AcornVerif.Intent.R2A2Cap.Block (Prod.{0, 0} Rat Rat)), ∀ (h_1 : ∀ (fst : AcornVerif.Intent.R2A2Cap.Block), ∀ (β : Rat), ∀ (snd : Rat), motive (@Prod.mk.{0, 0} AcornVerif.Intent.R2A2Cap.Block (Prod.{0, 0} Rat Rat) fst (@Prod.mk.{0, 0} Rat Rat β snd))), motive x\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun (motive : Prod.{0, 0} AcornVerif.Intent.R2A2Cap.Block (Prod.{0, 0} Rat Rat) → Sort u_1) => fun (x : Prod.{0, 0} AcornVerif.Intent.R2A2Cap.Block (Prod.{0, 0} Rat Rat)) => fun (h_1 : ∀ (fst : AcornVerif.Intent.R2A2Cap.Block), ∀ (β : Rat), ∀ (snd : Rat), motive (@Prod.mk.{0, 0} AcornVerif.Intent.R2A2Cap.Block (Prod.{0, 0} Rat Rat) fst (@Prod.mk.{0, 0} Rat Rat β snd))) => @Prod.casesOn.{u_1, 0, 0} AcornVerif.Intent.R2A2Cap.Block (Prod.{0, 0} Rat Rat) (fun (x_1 : Prod.{0, 0} AcornVerif.Intent.R2A2Cap.Block (Prod.{0, 0} Rat Rat)) => motive x_1) x (fun (fst : AcornVerif.Intent.R2A2Cap.Block) => fun (snd : Prod.{0, 0} Rat Rat) => @Prod.casesOn.{u_1, 0, 0} Rat Rat (fun (x_1 : Prod.{0, 0} Rat Rat) => motive (@Prod.mk.{0, 0} AcornVerif.Intent.R2A2Cap.Block (Prod.{0, 0} Rat Rat) fst x_1)) snd (fun (x_1 : Rat) => fun (x_2 : Rat) => h_1 fst x_1 x_2))\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.frozenGtModel\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | AcornVerif.Intent.R2A2Cap.Model\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | have __src : AcornVerif.Intent.R2A2Cap.Model := AcornVerif.Intent.R2A2Cap.baseModel; AcornVerif.Intent.R2A2Cap.Model.mk (AcornVerif.Intent.R2A2Cap.Model.cfg __src) (AcornVerif.Intent.R2A2Cap.Model.stepSize __src) (AcornVerif.Intent.R2A2Cap.Model.updateBeta __src) (AcornVerif.Intent.R2A2Cap.Model.sparseUnit __src) (AcornVerif.Intent.R2A2Cap.Model.perturbationUtil __src) (fun (x : AcornVerif.Intent.R2A2Cap.GtQuery) => Bool.false) (AcornVerif.Intent.R2A2Cap.Model.biasTransfer __src) (AcornVerif.Intent.R2A2Cap.Model.admitWord32 __src) (AcornVerif.Intent.R2A2Cap.Model.selectTie __src)\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.IntentRecord.Meets\n\
+    | \n\
+    | A definition. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {W : Type u}, ∀ (r : LeanIntent.IntentRecord.{u} W), ∀ (w : W), Prop\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun {W : Type u} => fun (r : LeanIntent.IntentRecord.{u} W) => fun (w : W) => And (@LeanIntent.IntentRecord.Dom.{u} W r w) (@LeanIntent.IntentRecord.Props.{u} W r w)\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.IntentRecord\n\
+    | \n\
+    | A structure: an inductive type with one constructor, whose arguments after its parameters are the structure's fields, in order. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (W : Type u), Type (u + 1)\n\
+    | ```\n\
+    | \n\
+    | Of the arguments its type takes, the first 1 are parameters and the other 0 indices. Its recursor is the one Lean's kernel derives from this declaration. Its constructors, in order, each with its type:\n\
+    | \n\
+    | #### LeanIntent.IntentRecord.mk\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {W : Type u}, ∀ (shape : LeanIntent.Shape.{u} W), ∀ (dom : List.{u} (LeanIntent.Clause.{u} W)), ∀ (props : List.{u} (LeanIntent.Clause.{u} W)), ∀ (vocab : List.{u + 1} LeanIntent.Pred.{u}), LeanIntent.IntentRecord.{u} W\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.Clause\n\
+    | \n\
+    | A structure: an inductive type with one constructor, whose arguments after its parameters are the structure's fields, in order. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (W : Type u), Type u\n\
+    | ```\n\
+    | \n\
+    | Of the arguments its type takes, the first 1 are parameters and the other 0 indices. Its recursor is the one Lean's kernel derives from this declaration. Its constructors, in order, each with its type:\n\
+    | \n\
+    | #### LeanIntent.Clause.mk\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {W : Type u}, ∀ (name : String), ∀ (holds : W → Prop), LeanIntent.Clause.{u} W\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.Pred\n\
+    | \n\
+    | A structure: an inductive type with one constructor, whose arguments after its parameters are the structure's fields, in order. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | Type (u + 1)\n\
+    | ```\n\
+    | \n\
+    | Of the arguments its type takes, the first 0 are parameters and the other 0 indices. Its recursor is the one Lean's kernel derives from this declaration. Its constructors, in order, each with its type:\n\
+    | \n\
+    | #### LeanIntent.Pred.mk\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (name : String), ∀ (Arg : Type u), ∀ (holds : Arg → Prop), LeanIntent.Pred.{u}\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.IntentRecord.Dom\n\
+    | \n\
+    | A definition. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {W : Type u}, ∀ (r : LeanIntent.IntentRecord.{u} W), ∀ (w : W), Prop\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun {W : Type u} => fun (r : LeanIntent.IntentRecord.{u} W) => fun (w : W) => ∀ (d : LeanIntent.Clause.{u} W), @Membership.mem.{u, u} (LeanIntent.Clause.{u} W) (List.{u} (LeanIntent.Clause.{u} W)) (@List.instMembership.{u} (LeanIntent.Clause.{u} W)) (@LeanIntent.IntentRecord.dom.{u} W r) d → @LeanIntent.Clause.holds.{u} W d w\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.IntentRecord.dom\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 2 arguments and returns field number 2, counted after the parameters in the type of LeanIntent.IntentRecord's constructor, of its argument number 2, a value of LeanIntent.IntentRecord. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {W : Type u}, ∀ (self : LeanIntent.IntentRecord.{u} W), List.{u} (LeanIntent.Clause.{u} W)\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.Clause.holds\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 2 arguments and returns field number 2, counted after the parameters in the type of LeanIntent.Clause's constructor, of its argument number 2, a value of LeanIntent.Clause. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {W : Type u}, ∀ (self : LeanIntent.Clause.{u} W), W → Prop\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.IntentRecord.Props\n\
+    | \n\
+    | A definition. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {W : Type u}, ∀ (r : LeanIntent.IntentRecord.{u} W), ∀ (w : W), Prop\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun {W : Type u} => fun (r : LeanIntent.IntentRecord.{u} W) => fun (w : W) => ∀ (p : LeanIntent.Clause.{u} W), @Membership.mem.{u, u} (LeanIntent.Clause.{u} W) (List.{u} (LeanIntent.Clause.{u} W)) (@List.instMembership.{u} (LeanIntent.Clause.{u} W)) (@LeanIntent.IntentRecord.props.{u} W r) p → @LeanIntent.Clause.holds.{u} W p w\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.IntentRecord.props\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 2 arguments and returns field number 3, counted after the parameters in the type of LeanIntent.IntentRecord's constructor, of its argument number 2, a value of LeanIntent.IntentRecord. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {W : Type u}, ∀ (self : LeanIntent.IntentRecord.{u} W), List.{u} (LeanIntent.Clause.{u} W)\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.Consequence.HoldsOf\n\
+    | \n\
+    | A definition. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {W : Type u}, ∀ (c : LeanIntent.Consequence.{u} W), ∀ (r : LeanIntent.IntentRecord.{u} W), Prop\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun {W : Type u} => fun (c : LeanIntent.Consequence.{u} W) => fun (r : LeanIntent.IntentRecord.{u} W) => LeanIntent.Consequence.HoldsOf.match_1.{1} (fun (x : LeanIntent.Consequence.Kind) => Prop) (@LeanIntent.Consequence.kind.{u} W c) (fun («_» : Unit) => ∀ (w : W), @LeanIntent.IntentRecord.Meets.{u} W r w → @LeanIntent.Consequence.holds.{u} W c w) (fun («_» : Unit) => @LeanIntent.HasInstance.{u + 1} W (fun (w : W) => And (@LeanIntent.IntentRecord.Meets.{u} W r w) (@LeanIntent.Consequence.holds.{u} W c w)))\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.Consequence\n\
+    | \n\
+    | A structure: an inductive type with one constructor, whose arguments after its parameters are the structure's fields, in order. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (W : Type u), Type u\n\
+    | ```\n\
+    | \n\
+    | Of the arguments its type takes, the first 1 are parameters and the other 0 indices. Its recursor is the one Lean's kernel derives from this declaration. Its constructors, in order, each with its type:\n\
+    | \n\
+    | #### LeanIntent.Consequence.mk\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {W : Type u}, ∀ (name : String), ∀ (kind : LeanIntent.Consequence.Kind), ∀ (holds : W → Prop), LeanIntent.Consequence.{u} W\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.Consequence.Kind\n\
+    | \n\
+    | An inductive type. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | Type\n\
+    | ```\n\
+    | \n\
+    | Of the arguments its type takes, the first 0 are parameters and the other 0 indices. Its recursor is the one Lean's kernel derives from this declaration. Its constructors, in order, each with its type:\n\
+    | \n\
+    | #### LeanIntent.Consequence.Kind.entailment\n\
+    | \n\
+    | ```lean\n\
+    | LeanIntent.Consequence.Kind\n\
+    | ```\n\
+    | \n\
+    | #### LeanIntent.Consequence.Kind.possibility\n\
+    | \n\
+    | ```lean\n\
+    | LeanIntent.Consequence.Kind\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.Consequence.HoldsOf.match_1\n\
+    | \n\
+    | A definition. It has the universe parameter u_1. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (motive : LeanIntent.Consequence.Kind → Sort u_1), ∀ (x : LeanIntent.Consequence.Kind), ∀ (h_1 : ∀ («_» : Unit), motive LeanIntent.Consequence.Kind.entailment), ∀ (h_2 : ∀ («_» : Unit), motive LeanIntent.Consequence.Kind.possibility), motive x\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun (motive : LeanIntent.Consequence.Kind → Sort u_1) => fun (x : LeanIntent.Consequence.Kind) => fun (h_1 : ∀ («_» : Unit), motive LeanIntent.Consequence.Kind.entailment) => fun (h_2 : ∀ («_» : Unit), motive LeanIntent.Consequence.Kind.possibility) => @LeanIntent.Consequence.Kind.casesOn.{u_1} (fun (x_1 : LeanIntent.Consequence.Kind) => motive x_1) x (h_1 Unit.unit) (h_2 Unit.unit)\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.Consequence.Kind.casesOn\n\
+    | \n\
+    | A definition. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {motive : ∀ (t : LeanIntent.Consequence.Kind), Sort u}, ∀ (t : LeanIntent.Consequence.Kind), ∀ (entailment : motive LeanIntent.Consequence.Kind.entailment), ∀ (possibility : motive LeanIntent.Consequence.Kind.possibility), motive t\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun {motive : ∀ (t : LeanIntent.Consequence.Kind), Sort u} => fun (t : LeanIntent.Consequence.Kind) => fun (entailment : motive LeanIntent.Consequence.Kind.entailment) => fun (possibility : motive LeanIntent.Consequence.Kind.possibility) => @LeanIntent.Consequence.Kind.rec.{u} motive entailment possibility t\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.Consequence.kind\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 2 arguments and returns field number 2, counted after the parameters in the type of LeanIntent.Consequence's constructor, of its argument number 2, a value of LeanIntent.Consequence. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {W : Type u}, ∀ (self : LeanIntent.Consequence.{u} W), LeanIntent.Consequence.Kind\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.Consequence.holds\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 2 arguments and returns field number 3, counted after the parameters in the type of LeanIntent.Consequence's constructor, of its argument number 2, a value of LeanIntent.Consequence. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {W : Type u}, ∀ (self : LeanIntent.Consequence.{u} W), W → Prop\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.HasInstance\n\
+    | \n\
+    | A definition. It has the universe parameter u_1. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {α : Sort u_1}, ∀ (P : α → Prop), Prop\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun {α : Sort u_1} => fun (P : α → Prop) => @Exists.{u_1} α (fun (a : α) => P a)\n\
+    | ```\n\
+    | \n\
+    | ## Lean's own libraries\n\
+    | \n\
+    | The declarations of Lean's own libraries (Init, Std, Lean and Lake) are not printed: they are those of Lean 4.36.0, commit 611c117bfaf7b7ae1cfcf246ce6fba31e8f509e9, which made this text. A declaration is counted as Lean's own when Lean found the module that declares it in that release's library directory.\n\
+    | \n\
+    consequence the record's plain restatement\n\
+    shown as entailment\n\
+    predicate 1\n\
+    | the record, as its revision prints it\n\
+    verdict confirmed\n\
+    ",
+  "lean-intent statement 1\n\
+    kind answer\n\
+    project acorn\n\
+    id r2a2Cap-fork-1a-tie-sensitivity\n\
+    date 2026-12-08\n\
+    reference lean/AcornVerif/Intent/R2A2Cap.md, Internal architecture forks decided on the owner's behalf\n\
+    by agents\n\
+    under agents-below-r2a2cap\n\
+    record AcornVerif.Intent.R2A2Cap.r2a2Cap\n\
+    revision 1312\n\
+    | # The intent record AcornVerif.Intent.R2A2Cap.r2a2Cap\n\
+    | \n\
+    | Each statement is printed exactly: as Lean syntax that Lean elaborates back to the term its kernel checks, binder names and metadata aside, from the root namespace with nothing opened. The plain words after it are written by a model and are trusted, not proved.\n\
+    | \n\
+    | ## Shape\n\
+    | \n\
+    | ### The subject\n\
+    | \n\
+    | ```lean\n\
+    | @LeanIntent.Shape.bundle.{0} AcornVerif.Intent.R2A2Cap.Model AcornVerif.Intent.R2A2Cap.Config (fun (w : AcornVerif.Intent.R2A2Cap.Model) => AcornVerif.Intent.R2A2Cap.Model.cfg w) AcornVerif.Intent.R2A2Cap.mStepSize (@List.cons.{1} (LeanIntent.Member.{0} AcornVerif.Intent.R2A2Cap.Model) AcornVerif.Intent.R2A2Cap.mUpdateBeta (@List.cons.{1} (LeanIntent.Member.{0} AcornVerif.Intent.R2A2Cap.Model) AcornVerif.Intent.R2A2Cap.mSparseUnit (@List.cons.{1} (LeanIntent.Member.{0} AcornVerif.Intent.R2A2Cap.Model) AcornVerif.Intent.R2A2Cap.mPerturbationUtil (@List.cons.{1} (LeanIntent.Member.{0} AcornVerif.Intent.R2A2Cap.Model) AcornVerif.Intent.R2A2Cap.mGtEligible (@List.cons.{1} (LeanIntent.Member.{0} AcornVerif.Intent.R2A2Cap.Model) AcornVerif.Intent.R2A2Cap.mBiasTransfer (@List.cons.{1} (LeanIntent.Member.{0} AcornVerif.Intent.R2A2Cap.Model) AcornVerif.Intent.R2A2Cap.mAdmitWord32 (@List.cons.{1} (LeanIntent.Member.{0} AcornVerif.Intent.R2A2Cap.Model) AcornVerif.Intent.R2A2Cap.mSelectTie (@List.nil.{1} (LeanIntent.Member.{0} AcornVerif.Intent.R2A2Cap.Model)))))))))\n\
+    | ```\n\
+    | \n\
+    | - **Requires:** A Config plus eight pure R2-A2-Cap operator functions.\n\
+    | - **Rules out:** Any idle operator ignoring its inputs (O4).\n\
+    | - **Still allows:** Any concrete implementation of the bundle.\n\
+    | - **Freedom O5 leaves:** Internal layouts, scheduling, and exact Phase-0 defaults.\n\
+    | \n\
+    | ## Domain hypotheses\n\
+    | \n\
+    | None.\n\
+    | \n\
+    | ## Properties\n\
+    | \n\
+    | ### sparse bilinear/TanhGLU bank has positive dims, even bounded fan-in, distinct wiring, positive work, and bounded responsive activations in [-1, 1]\n\
+    | \n\
+    | ```lean\n\
+    | fun (w : AcornVerif.Intent.R2A2Cap.Model) => And (And (@LT.lt.{0} Nat instLTNat (@OfNat.ofNat.{0} Nat (nat_lit 0) (instOfNatNat (nat_lit 0))) (AcornVerif.Intent.R2A2Cap.Config.obsDim (AcornVerif.Intent.R2A2Cap.Model.cfg w))) (And (@LT.lt.{0} Nat instLTNat (@OfNat.ofNat.{0} Nat (nat_lit 0) (instOfNatNat (nat_lit 0))) (AcornVerif.Intent.R2A2Cap.Config.bankSize (AcornVerif.Intent.R2A2Cap.Model.cfg w))) (And (@LE.le.{0} Nat instLENat (@OfNat.ofNat.{0} Nat (nat_lit 2) (instOfNatNat (nat_lit 2))) (AcornVerif.Intent.R2A2Cap.Config.fanIn (AcornVerif.Intent.R2A2Cap.Model.cfg w))) (And (@LE.le.{0} Nat instLENat (AcornVerif.Intent.R2A2Cap.Config.fanIn (AcornVerif.Intent.R2A2Cap.Model.cfg w)) (AcornVerif.Intent.R2A2Cap.Config.obsDim (AcornVerif.Intent.R2A2Cap.Model.cfg w))) (And (@Eq.{1} Nat (@HMod.hMod.{0, 0, 0} Nat Nat Nat (@instHMod.{0} Nat Nat.instMod) (AcornVerif.Intent.R2A2Cap.Config.fanIn (AcornVerif.Intent.R2A2Cap.Model.cfg w)) (@OfNat.ofNat.{0} Nat (nat_lit 2) (instOfNatNat (nat_lit 2)))) (@OfNat.ofNat.{0} Nat (nat_lit 0) (instOfNatNat (nat_lit 0)))) (And (@LT.lt.{0} Nat instLTNat (@OfNat.ofNat.{0} Nat (nat_lit 0) (instOfNatNat (nat_lit 0))) (AcornVerif.Intent.R2A2Cap.Config.actCount (AcornVerif.Intent.R2A2Cap.Model.cfg w))) (And (@LT.lt.{0} Nat instLTNat (@OfNat.ofNat.{0} Nat (nat_lit 0) (instOfNatNat (nat_lit 0))) (AcornVerif.Intent.R2A2Cap.Config.workPerStep (AcornVerif.Intent.R2A2Cap.Model.cfg w))) (And (@Eq.{1} Nat (@List.length.{0} (List.{0} Nat) (AcornVerif.Intent.R2A2Cap.Config.fanInIndices (AcornVerif.Intent.R2A2Cap.Model.cfg w))) (AcornVerif.Intent.R2A2Cap.Config.bankSize (AcornVerif.Intent.R2A2Cap.Model.cfg w))) (∀ (idxs : List.{0} Nat), @Membership.mem.{0, 0} (List.{0} Nat) (List.{0} (List.{0} Nat)) (@List.instMembership.{0} (List.{0} Nat)) (AcornVerif.Intent.R2A2Cap.Config.fanInIndices (AcornVerif.Intent.R2A2Cap.Model.cfg w)) idxs → And (@Eq.{1} Nat (@List.length.{0} Nat idxs) (AcornVerif.Intent.R2A2Cap.Config.fanIn (AcornVerif.Intent.R2A2Cap.Model.cfg w))) (And (@List.Nodup.{0} Nat idxs) (∀ (j : Nat), @Membership.mem.{0, 0} Nat (List.{0} Nat) (@List.instMembership.{0} Nat) idxs j → @LT.lt.{0} Nat instLTNat j (AcornVerif.Intent.R2A2Cap.Config.obsDim (AcornVerif.Intent.R2A2Cap.Model.cfg w))))))))))))) (And (∀ (k : AcornVerif.Intent.R2A2Cap.UnitKind), ∀ (p : Rat), ∀ (q : Rat), And (@LE.le.{0} Rat Rat.instLE (@Neg.neg.{0} Rat Rat.instNeg (@OfNat.ofNat.{0} Rat (nat_lit 1) (@Rat.instOfNat (nat_lit 1)))) (AcornVerif.Intent.R2A2Cap.Model.sparseUnit w (@Prod.mk.{0, 0} AcornVerif.Intent.R2A2Cap.UnitKind (Prod.{0, 0} Rat Rat) k (@Prod.mk.{0, 0} Rat Rat p q)))) (@LE.le.{0} Rat Rat.instLE (AcornVerif.Intent.R2A2Cap.Model.sparseUnit w (@Prod.mk.{0, 0} AcornVerif.Intent.R2A2Cap.UnitKind (Prod.{0, 0} Rat Rat) k (@Prod.mk.{0, 0} Rat Rat p q))) (@OfNat.ofNat.{0} Rat (nat_lit 1) (@Rat.instOfNat (nat_lit 1))))) (And (∀ (k : AcornVerif.Intent.R2A2Cap.UnitKind), ∀ (q : Rat), @Eq.{1} Rat (AcornVerif.Intent.R2A2Cap.Model.sparseUnit w (@Prod.mk.{0, 0} AcornVerif.Intent.R2A2Cap.UnitKind (Prod.{0, 0} Rat Rat) k (@Prod.mk.{0, 0} Rat Rat (@OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0))) q))) (@OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0)))) (And (∀ (p : Rat), @Eq.{1} Rat (AcornVerif.Intent.R2A2Cap.Model.sparseUnit w (@Prod.mk.{0, 0} AcornVerif.Intent.R2A2Cap.UnitKind (Prod.{0, 0} Rat Rat) AcornVerif.Intent.R2A2Cap.UnitKind.bilinear (@Prod.mk.{0, 0} Rat Rat p (@OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0)))))) (@OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0)))) (And (∀ (p : Rat), @Ne.{1} Rat p (@OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0))) → @Ne.{1} Rat (AcornVerif.Intent.R2A2Cap.Model.sparseUnit w (@Prod.mk.{0, 0} AcornVerif.Intent.R2A2Cap.UnitKind (Prod.{0, 0} Rat Rat) AcornVerif.Intent.R2A2Cap.UnitKind.tanhGlu (@Prod.mk.{0, 0} Rat Rat p (@OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0)))))) (@OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0)))) (∀ (p : Rat), @Ne.{1} Rat p (@OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0))) → @Exists.{1} Rat (fun (q : Rat) => @Ne.{1} Rat (AcornVerif.Intent.R2A2Cap.Model.sparseUnit w (@Prod.mk.{0, 0} AcornVerif.Intent.R2A2Cap.UnitKind (Prod.{0, 0} Rat Rat) AcornVerif.Intent.R2A2Cap.UnitKind.bilinear (@Prod.mk.{0, 0} Rat Rat p q))) (@OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0)))))))))\n\
+    | ```\n\
+    | \n\
+    | - **Requires:** Positive dims, even bounded fan-in, distinct wiring, positive work, bounded activations.\n\
+    | - **Rules out:** Duplicate wiring, unbounded outputs, or dead TanhGLU at zero gate.\n\
+    | - **Still allows:** Phase-0 K=64, k_fan=16 or small models with bilinear and TanhGLU units.\n\
+    | - **Freedom O5 leaves:** Bank size K, fan-in k_fan, squashing curves in [-1, 1], and unit mix.\n\
+    | \n\
+    | ### sub-unity block overshoot budgets, sparse GD in (0, 1), scale-symmetric cold start, monotone positive stepSize capped at eta per block, and exact clamped updateBeta on [betaMin, betaMax]\n\
+    | \n\
+    | ```lean\n\
+    | fun (w : AcornVerif.Intent.R2A2Cap.Model) => And (And (@LT.lt.{0} Rat Rat.instLT (@OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0))) (AcornVerif.Intent.R2A2Cap.Config.etaLin (AcornVerif.Intent.R2A2Cap.Model.cfg w))) (And (@LT.lt.{0} Rat Rat.instLT (@OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0))) (AcornVerif.Intent.R2A2Cap.Config.etaNl (AcornVerif.Intent.R2A2Cap.Model.cfg w))) (And (@LT.lt.{0} Rat Rat.instLT (@OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0))) (AcornVerif.Intent.R2A2Cap.Config.etaBias (AcornVerif.Intent.R2A2Cap.Model.cfg w))) (And (@LT.lt.{0} Rat Rat.instLT (@HAdd.hAdd.{0, 0, 0} Rat Rat Rat (@instHAdd.{0} Rat Rat.instAdd) (@HAdd.hAdd.{0, 0, 0} Rat Rat Rat (@instHAdd.{0} Rat Rat.instAdd) (AcornVerif.Intent.R2A2Cap.Config.etaLin (AcornVerif.Intent.R2A2Cap.Model.cfg w)) (AcornVerif.Intent.R2A2Cap.Config.etaNl (AcornVerif.Intent.R2A2Cap.Model.cfg w))) (AcornVerif.Intent.R2A2Cap.Config.etaBias (AcornVerif.Intent.R2A2Cap.Model.cfg w))) (@OfNat.ofNat.{0} Rat (nat_lit 1) (@Rat.instOfNat (nat_lit 1)))) (And (@LT.lt.{0} Rat Rat.instLT (@OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0))) (AcornVerif.Intent.R2A2Cap.Config.etaSparse (AcornVerif.Intent.R2A2Cap.Model.cfg w))) (And (@LT.lt.{0} Rat Rat.instLT (AcornVerif.Intent.R2A2Cap.Config.etaSparse (AcornVerif.Intent.R2A2Cap.Model.cfg w)) (@OfNat.ofNat.{0} Rat (nat_lit 1) (@Rat.instOfNat (nat_lit 1)))) (And (@LT.lt.{0} Rat Rat.instLT (@OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0))) (AcornVerif.Intent.R2A2Cap.Config.alphaInitLin (AcornVerif.Intent.R2A2Cap.Model.cfg w))) (And (@LE.le.{0} Rat Rat.instLE (@HMul.hMul.{0, 0, 0} Rat Rat Rat (@instHMul.{0} Rat Rat.instMul) (AcornVerif.Intent.R2A2Cap.Config.alphaInitLin (AcornVerif.Intent.R2A2Cap.Model.cfg w)) (@Nat.cast.{0} Rat Rat.instNatCast (AcornVerif.Intent.R2A2Cap.Config.obsDim (AcornVerif.Intent.R2A2Cap.Model.cfg w)))) (AcornVerif.Intent.R2A2Cap.Config.etaLin (AcornVerif.Intent.R2A2Cap.Model.cfg w))) (And (@LT.lt.{0} Rat Rat.instLT (@OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0))) (AcornVerif.Intent.R2A2Cap.Config.alphaInitNl (AcornVerif.Intent.R2A2Cap.Model.cfg w))) (And (@LE.le.{0} Rat Rat.instLE (@HMul.hMul.{0, 0, 0} Rat Rat Rat (@instHMul.{0} Rat Rat.instMul) (AcornVerif.Intent.R2A2Cap.Config.alphaInitNl (AcornVerif.Intent.R2A2Cap.Model.cfg w)) (@Nat.cast.{0} Rat Rat.instNatCast (AcornVerif.Intent.R2A2Cap.Config.bankSize (AcornVerif.Intent.R2A2Cap.Model.cfg w)))) (AcornVerif.Intent.R2A2Cap.Config.etaNl (AcornVerif.Intent.R2A2Cap.Model.cfg w))) (And (@LT.lt.{0} Rat Rat.instLT (@OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0))) (AcornVerif.Intent.R2A2Cap.Config.alphaInitBias (AcornVerif.Intent.R2A2Cap.Model.cfg w))) (@LE.le.{0} Rat Rat.instLE (AcornVerif.Intent.R2A2Cap.Config.alphaInitBias (AcornVerif.Intent.R2A2Cap.Model.cfg w)) (AcornVerif.Intent.R2A2Cap.Config.etaBias (AcornVerif.Intent.R2A2Cap.Model.cfg w)))))))))))))) (And (∀ (b : AcornVerif.Intent.R2A2Cap.Block), @LT.lt.{0} Rat Rat.instLT (AcornVerif.Intent.R2A2Cap.Config.betaMin (AcornVerif.Intent.R2A2Cap.Model.cfg w)) (AcornVerif.Intent.R2A2Cap.Config.betaMaxOf (AcornVerif.Intent.R2A2Cap.Model.cfg w) b)) (And (∀ (β : Rat), @LE.le.{0} Rat Rat.instLE (AcornVerif.Intent.R2A2Cap.Config.betaMin (AcornVerif.Intent.R2A2Cap.Model.cfg w)) β → @LT.lt.{0} Rat Rat.instLT (@OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0))) (AcornVerif.Intent.R2A2Cap.Model.stepSize w β)) (And (∀ (β₁ : Rat), ∀ (β₂ : Rat), @LE.le.{0} Rat Rat.instLE (AcornVerif.Intent.R2A2Cap.Config.betaMin (AcornVerif.Intent.R2A2Cap.Model.cfg w)) β₁ → @LT.lt.{0} Rat Rat.instLT β₁ β₂ → @LT.lt.{0} Rat Rat.instLT (AcornVerif.Intent.R2A2Cap.Model.stepSize w β₁) (AcornVerif.Intent.R2A2Cap.Model.stepSize w β₂)) (And (∀ (b : AcornVerif.Intent.R2A2Cap.Block), @LE.le.{0} Rat Rat.instLE (AcornVerif.Intent.R2A2Cap.Model.stepSize w (AcornVerif.Intent.R2A2Cap.Config.betaMaxOf (AcornVerif.Intent.R2A2Cap.Model.cfg w) b)) (AcornVerif.Intent.R2A2Cap.Config.etaOf (AcornVerif.Intent.R2A2Cap.Model.cfg w) b)) (∀ (b : AcornVerif.Intent.R2A2Cap.Block), ∀ (β : Rat), ∀ (dβ : Rat), And (@LT.lt.{0} Rat Rat.instLT (@HAdd.hAdd.{0, 0, 0} Rat Rat Rat (@instHAdd.{0} Rat Rat.instAdd) β dβ) (AcornVerif.Intent.R2A2Cap.Config.betaMin (AcornVerif.Intent.R2A2Cap.Model.cfg w)) → @Eq.{1} Rat (AcornVerif.Intent.R2A2Cap.Model.updateBeta w (@Prod.mk.{0, 0} AcornVerif.Intent.R2A2Cap.Block (Prod.{0, 0} Rat Rat) b (@Prod.mk.{0, 0} Rat Rat β dβ))) (AcornVerif.Intent.R2A2Cap.Config.betaMin (AcornVerif.Intent.R2A2Cap.Model.cfg w))) (And (@LT.lt.{0} Rat Rat.instLT (AcornVerif.Intent.R2A2Cap.Config.betaMaxOf (AcornVerif.Intent.R2A2Cap.Model.cfg w) b) (@HAdd.hAdd.{0, 0, 0} Rat Rat Rat (@instHAdd.{0} Rat Rat.instAdd) β dβ) → @Eq.{1} Rat (AcornVerif.Intent.R2A2Cap.Model.updateBeta w (@Prod.mk.{0, 0} AcornVerif.Intent.R2A2Cap.Block (Prod.{0, 0} Rat Rat) b (@Prod.mk.{0, 0} Rat Rat β dβ))) (AcornVerif.Intent.R2A2Cap.Config.betaMaxOf (AcornVerif.Intent.R2A2Cap.Model.cfg w) b)) (@LE.le.{0} Rat Rat.instLE (AcornVerif.Intent.R2A2Cap.Config.betaMin (AcornVerif.Intent.R2A2Cap.Model.cfg w)) (@HAdd.hAdd.{0, 0, 0} Rat Rat Rat (@instHAdd.{0} Rat Rat.instAdd) β dβ) → @LE.le.{0} Rat Rat.instLE (@HAdd.hAdd.{0, 0, 0} Rat Rat Rat (@instHAdd.{0} Rat Rat.instAdd) β dβ) (AcornVerif.Intent.R2A2Cap.Config.betaMaxOf (AcornVerif.Intent.R2A2Cap.Model.cfg w) b) → @Eq.{1} Rat (AcornVerif.Intent.R2A2Cap.Model.updateBeta w (@Prod.mk.{0, 0} AcornVerif.Intent.R2A2Cap.Block (Prod.{0, 0} Rat Rat) b (@Prod.mk.{0, 0} Rat Rat β dβ))) (@HAdd.hAdd.{0, 0, 0} Rat Rat Rat (@instHAdd.{0} Rat Rat.instAdd) β dβ))))))))\n\
+    | ```\n\
+    | \n\
+    | - **Requires:** Sub-unity budgets, sparse GD in (0, 1), scale-symmetric init, clamped updateBeta <= eta.\n\
+    | - **Rules out:** Uncapped beta, budgets >= 1, wraparound updateBeta, zero sparse GD, or frozen updateBeta.\n\
+    | - **Still allows:** exp(beta) with betaMax = log(eta) or any monotone bounded stepSize map.\n\
+    | - **Freedom O5 leaves:** Budget split, stepSize functional form, and update delta rule inside bounds.\n\
+    | \n\
+    | ### Bellman-perturbation utility is nonnegative, vanishes at zero variance or zero weight, and strictly increases in std dev under positive weight\n\
+    | \n\
+    | ```lean\n\
+    | fun (w : AcornVerif.Intent.R2A2Cap.Model) => And (∀ (σ : Rat), ∀ (ws : Rat), @LE.le.{0} Rat Rat.instLE (@OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0))) (AcornVerif.Intent.R2A2Cap.Model.perturbationUtil w (@Prod.mk.{0, 0} Rat Rat σ ws))) (And (∀ (ws : Rat), @Eq.{1} Rat (AcornVerif.Intent.R2A2Cap.Model.perturbationUtil w (@Prod.mk.{0, 0} Rat Rat (@OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0))) ws)) (@OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0)))) (And (∀ (σ : Rat), @Eq.{1} Rat (AcornVerif.Intent.R2A2Cap.Model.perturbationUtil w (@Prod.mk.{0, 0} Rat Rat σ (@OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0))))) (@OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0)))) (∀ (σ₁ : Rat), ∀ (σ₂ : Rat), ∀ (ws : Rat), @LE.le.{0} Rat Rat.instLE (@OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0))) σ₁ → @LT.lt.{0} Rat Rat.instLT σ₁ σ₂ → @LT.lt.{0} Rat Rat.instLT (@OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0))) ws → @LT.lt.{0} Rat Rat.instLT (AcornVerif.Intent.R2A2Cap.Model.perturbationUtil w (@Prod.mk.{0, 0} Rat Rat σ₁ ws)) (AcornVerif.Intent.R2A2Cap.Model.perturbationUtil w (@Prod.mk.{0, 0} Rat Rat σ₂ ws)))))\n\
+    | ```\n\
+    | \n\
+    | - **Requires:** Nonnegative Bellman-perturbation utility, zero at zero variance/weight, rising in std.\n\
+    | - **Rules out:** Mean-magnitude utility masking I-7 zero-variance saturated units.\n\
+    | - **Still allows:** Exact sigma * sum|w| or any strictly increasing variance-weighted utility.\n\
+    | - **Freedom O5 leaves:** Outgoing weight norm and EMA variance smoothing constants.\n\
+    | \n\
+    | ### G&T eligibility requires accrual, positive maturity, confidence, and below-median utility, and bias transfer clamps wBias + fMean * wUnit onto [-weightBound, weightBound]\n\
+    | \n\
+    | ```lean\n\
+    | fun (w : AcornVerif.Intent.R2A2Cap.Model) => And (And (@LT.lt.{0} Nat instLTNat (@OfNat.ofNat.{0} Nat (nat_lit 0) (instOfNatNat (nat_lit 0))) (AcornVerif.Intent.R2A2Cap.Config.maturity (AcornVerif.Intent.R2A2Cap.Model.cfg w))) (And (@LE.le.{0} Rat Rat.instLE (@OfNat.ofNat.{0} Rat (nat_lit 1) (@Rat.instOfNat (nat_lit 1))) (AcornVerif.Intent.R2A2Cap.Config.confFactor (AcornVerif.Intent.R2A2Cap.Model.cfg w))) (∀ (q : AcornVerif.Intent.R2A2Cap.GtQuery), Iff (@Eq.{1} Bool (AcornVerif.Intent.R2A2Cap.Model.gtEligible w q) Bool.true) (And (@Eq.{1} Bool (AcornVerif.Intent.R2A2Cap.GtQuery.accrualReady q) Bool.true) (And (@LE.le.{0} Nat instLENat (AcornVerif.Intent.R2A2Cap.Config.maturity (AcornVerif.Intent.R2A2Cap.Model.cfg w)) (AcornVerif.Intent.R2A2Cap.GtQuery.age q)) (And (@LE.le.{0} Rat Rat.instLE (AcornVerif.Intent.R2A2Cap.GtQuery.meanAlpha q) (@HMul.hMul.{0, 0, 0} Rat Rat Rat (@instHMul.{0} Rat Rat.instMul) (AcornVerif.Intent.R2A2Cap.Config.confFactor (AcornVerif.Intent.R2A2Cap.Model.cfg w)) (AcornVerif.Intent.R2A2Cap.GtQuery.medAlpha q))) (@LE.le.{0} Rat Rat.instLE (AcornVerif.Intent.R2A2Cap.GtQuery.rankUtil q) (AcornVerif.Intent.R2A2Cap.GtQuery.medUtil q)))))))) (And (@LT.lt.{0} Rat Rat.instLT (@OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0))) (AcornVerif.Intent.R2A2Cap.Config.weightBound (AcornVerif.Intent.R2A2Cap.Model.cfg w))) (∀ (wb : Rat), ∀ (fm : Rat), ∀ (wu : Rat), And (@LT.lt.{0} Rat Rat.instLT (@HAdd.hAdd.{0, 0, 0} Rat Rat Rat (@instHAdd.{0} Rat Rat.instAdd) wb (@HMul.hMul.{0, 0, 0} Rat Rat Rat (@instHMul.{0} Rat Rat.instMul) fm wu)) (@Neg.neg.{0} Rat Rat.instNeg (AcornVerif.Intent.R2A2Cap.Config.weightBound (AcornVerif.Intent.R2A2Cap.Model.cfg w))) → @Eq.{1} Rat (AcornVerif.Intent.R2A2Cap.Model.biasTransfer w (@Prod.mk.{0, 0} Rat (Prod.{0, 0} Rat Rat) wb (@Prod.mk.{0, 0} Rat Rat fm wu))) (@Neg.neg.{0} Rat Rat.instNeg (AcornVerif.Intent.R2A2Cap.Config.weightBound (AcornVerif.Intent.R2A2Cap.Model.cfg w)))) (And (@LT.lt.{0} Rat Rat.instLT (AcornVerif.Intent.R2A2Cap.Config.weightBound (AcornVerif.Intent.R2A2Cap.Model.cfg w)) (@HAdd.hAdd.{0, 0, 0} Rat Rat Rat (@instHAdd.{0} Rat Rat.instAdd) wb (@HMul.hMul.{0, 0, 0} Rat Rat Rat (@instHMul.{0} Rat Rat.instMul) fm wu)) → @Eq.{1} Rat (AcornVerif.Intent.R2A2Cap.Model.biasTransfer w (@Prod.mk.{0, 0} Rat (Prod.{0, 0} Rat Rat) wb (@Prod.mk.{0, 0} Rat Rat fm wu))) (AcornVerif.Intent.R2A2Cap.Config.weightBound (AcornVerif.Intent.R2A2Cap.Model.cfg w))) (@LE.le.{0} Rat Rat.instLE (@Neg.neg.{0} Rat Rat.instNeg (AcornVerif.Intent.R2A2Cap.Config.weightBound (AcornVerif.Intent.R2A2Cap.Model.cfg w))) (@HAdd.hAdd.{0, 0, 0} Rat Rat Rat (@instHAdd.{0} Rat Rat.instAdd) wb (@HMul.hMul.{0, 0, 0} Rat Rat Rat (@instHMul.{0} Rat Rat.instMul) fm wu)) → @LE.le.{0} Rat Rat.instLE (@HAdd.hAdd.{0, 0, 0} Rat Rat Rat (@instHAdd.{0} Rat Rat.instAdd) wb (@HMul.hMul.{0, 0, 0} Rat Rat Rat (@instHMul.{0} Rat Rat.instMul) fm wu)) (AcornVerif.Intent.R2A2Cap.Config.weightBound (AcornVerif.Intent.R2A2Cap.Model.cfg w)) → @Eq.{1} Rat (AcornVerif.Intent.R2A2Cap.Model.biasTransfer w (@Prod.mk.{0, 0} Rat (Prod.{0, 0} Rat Rat) wb (@Prod.mk.{0, 0} Rat Rat fm wu))) (@HAdd.hAdd.{0, 0, 0} Rat Rat Rat (@instHAdd.{0} Rat Rat.instAdd) wb (@HMul.hMul.{0, 0, 0} Rat Rat Rat (@instHMul.{0} Rat Rat.instMul) fm wu))))))\n\
+    | ```\n\
+    | \n\
+    | - **Requires:** G&T iff accrued, mature, confident, below-median util; clamped output-preserving bias.\n\
+    | - **Rules out:** Unguarded pruning, frozen G&T, or wraparound/dropped bias transfer.\n\
+    | - **Still allows:** Any maturity > 0, confFactor >= 1, weightBound > 0 with exact clamped transfer.\n\
+    | - **Freedom O5 leaves:** Maturity horizon, confidence factor, tie-breaking, and weightBound.\n\
+    | \n\
+    | ### Binary32 admission preserves every finite word unchanged and maps non-finite words to zero, and tie-window selection matches withinWindow\n\
+    | \n\
+    | ```lean\n\
+    | fun (w : AcornVerif.Intent.R2A2Cap.Model) => And (∀ (b : UInt32), @Eq.{1} Bool (AcornVerif.Intent.R2A2Cap.isFiniteBits32 b) Bool.true → @Eq.{1} UInt32 (AcornVerif.Intent.R2A2Cap.Model.admitWord32 w b) b) (And (∀ (b : UInt32), @Eq.{1} Bool (AcornVerif.Intent.R2A2Cap.isFiniteBits32 b) Bool.false → @Eq.{1} UInt32 (AcornVerif.Intent.R2A2Cap.Model.admitWord32 w b) (@OfNat.ofNat.{0} UInt32 (nat_lit 0) (@UInt32.instOfNat (nat_lit 0)))) (And (@LE.le.{0} Rat Rat.instLE (@OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0))) (AcornVerif.Intent.R2A2Cap.Config.tieWindow (AcornVerif.Intent.R2A2Cap.Model.cfg w))) (∀ (q : Rat), ∀ (qMax : Rat), Iff (@Eq.{1} Bool (AcornVerif.Intent.R2A2Cap.Model.selectTie w (@Prod.mk.{0, 0} Rat Rat q qMax)) Bool.true) (AcornVerif.Intent.R2A2Cap.withinWindow q qMax (AcornVerif.Intent.R2A2Cap.Config.tieWindow (AcornVerif.Intent.R2A2Cap.Model.cfg w))))))\n\
+    | ```\n\
+    | \n\
+    | - **Requires:** Binary32 admission preserves finite words unchanged and zeros non-finite; exact tieWindow.\n\
+    | - **Rules out:** NaN/Inf passthrough, finite-word corruption, or off-window tie selection.\n\
+    | - **Still allows:** Any nonnegative tieWindow with exact finite-preserving Binary32 sanitizer.\n\
+    | - **Freedom O5 leaves:** Choice of tieWindow and deterministic vs stochastic tie-break.\n\
+    | \n\
+    | ## Vocabulary\n\
+    | \n\
+    | ### finite Binary32 word, a predicate over `UInt32`\n\
+    | \n\
+    | ```lean\n\
+    | fun (b : UInt32) => @Eq.{1} Bool (AcornVerif.Intent.R2A2Cap.isFiniteBits32 b) Bool.true\n\
+    | ```\n\
+    | \n\
+    | - **Requires:** Binary32 exponent bits not all ones.\n\
+    | - **Rules out:** NaN and ±Inf.\n\
+    | - **Still allows:** All finite words.\n\
+    | - **Freedom O5 leaves:** Payload.\n\
+    | \n\
+    | ### updated step size stays within block overshoot budget, a predicate over `Prod.{0, 0} AcornVerif.Intent.R2A2Cap.Model (Prod.{0, 0} AcornVerif.Intent.R2A2Cap.Block (Prod.{0, 0} Rat Rat))`\n\
+    | \n\
+    | ```lean\n\
+    | fun (x : Prod.{0, 0} AcornVerif.Intent.R2A2Cap.Model (Prod.{0, 0} AcornVerif.Intent.R2A2Cap.Block (Prod.{0, 0} Rat Rat))) => @LE.le.{0} Rat Rat.instLE (AcornVerif.Intent.R2A2Cap.Model.stepSize (@Prod.fst.{0, 0} AcornVerif.Intent.R2A2Cap.Model (Prod.{0, 0} AcornVerif.Intent.R2A2Cap.Block (Prod.{0, 0} Rat Rat)) x) (AcornVerif.Intent.R2A2Cap.Model.updateBeta (@Prod.fst.{0, 0} AcornVerif.Intent.R2A2Cap.Model (Prod.{0, 0} AcornVerif.Intent.R2A2Cap.Block (Prod.{0, 0} Rat Rat)) x) (@Prod.mk.{0, 0} AcornVerif.Intent.R2A2Cap.Block (Prod.{0, 0} Rat Rat) (@Prod.fst.{0, 0} AcornVerif.Intent.R2A2Cap.Block (Prod.{0, 0} Rat Rat) (@Prod.snd.{0, 0} AcornVerif.Intent.R2A2Cap.Model (Prod.{0, 0} AcornVerif.Intent.R2A2Cap.Block (Prod.{0, 0} Rat Rat)) x)) (@Prod.mk.{0, 0} Rat Rat (@Prod.fst.{0, 0} Rat Rat (@Prod.snd.{0, 0} AcornVerif.Intent.R2A2Cap.Block (Prod.{0, 0} Rat Rat) (@Prod.snd.{0, 0} AcornVerif.Intent.R2A2Cap.Model (Prod.{0, 0} AcornVerif.Intent.R2A2Cap.Block (Prod.{0, 0} Rat Rat)) x))) (@Prod.snd.{0, 0} Rat Rat (@Prod.snd.{0, 0} AcornVerif.Intent.R2A2Cap.Block (Prod.{0, 0} Rat Rat) (@Prod.snd.{0, 0} AcornVerif.Intent.R2A2Cap.Model (Prod.{0, 0} AcornVerif.Intent.R2A2Cap.Block (Prod.{0, 0} Rat Rat)) x))))))) (AcornVerif.Intent.R2A2Cap.Config.etaOf (AcornVerif.Intent.R2A2Cap.Model.cfg (@Prod.fst.{0, 0} AcornVerif.Intent.R2A2Cap.Model (Prod.{0, 0} AcornVerif.Intent.R2A2Cap.Block (Prod.{0, 0} Rat Rat)) x)) (@Prod.fst.{0, 0} AcornVerif.Intent.R2A2Cap.Block (Prod.{0, 0} Rat Rat) (@Prod.snd.{0, 0} AcornVerif.Intent.R2A2Cap.Model (Prod.{0, 0} AcornVerif.Intent.R2A2Cap.Block (Prod.{0, 0} Rat Rat)) x)))\n\
+    | ```\n\
+    | \n\
+    | - **Requires:** Updated stepSize <= etaOf b.\n\
+    | - **Rules out:** stepSize > eta.\n\
+    | - **Still allows:** Bounded step sizes.\n\
+    | - **Freedom O5 leaves:** Exact value.\n\
+    | \n\
+    | ### unit is eligible for continual G&T replacement, a predicate over `Prod.{0, 0} AcornVerif.Intent.R2A2Cap.Model AcornVerif.Intent.R2A2Cap.GtQuery`\n\
+    | \n\
+    | ```lean\n\
+    | fun (x : Prod.{0, 0} AcornVerif.Intent.R2A2Cap.Model AcornVerif.Intent.R2A2Cap.GtQuery) => @Eq.{1} Bool (AcornVerif.Intent.R2A2Cap.Model.gtEligible (@Prod.fst.{0, 0} AcornVerif.Intent.R2A2Cap.Model AcornVerif.Intent.R2A2Cap.GtQuery x) (@Prod.snd.{0, 0} AcornVerif.Intent.R2A2Cap.Model AcornVerif.Intent.R2A2Cap.GtQuery x)) Bool.true\n\
+    | ```\n\
+    | \n\
+    | - **Requires:** gtEligible returns true.\n\
+    | - **Rules out:** Unqualified units.\n\
+    | - **Still allows:** All-4-guard units.\n\
+    | - **Freedom O5 leaves:** Tie order.\n\
+    | \n\
+    | ## Consequences\n\
+    | \n\
+    | ### every log-step-size update keeps stepSize within its block overshoot budget eta, an entailment: every subject that meets the record satisfies it\n\
+    | \n\
+    | ```lean\n\
+    | fun (w : AcornVerif.Intent.R2A2Cap.Model) => ∀ (b : AcornVerif.Intent.R2A2Cap.Block), ∀ (β : Rat), ∀ (dβ : Rat), @LE.le.{0} Rat Rat.instLE (AcornVerif.Intent.R2A2Cap.Model.stepSize w (AcornVerif.Intent.R2A2Cap.Model.updateBeta w (@Prod.mk.{0, 0} AcornVerif.Intent.R2A2Cap.Block (Prod.{0, 0} Rat Rat) b (@Prod.mk.{0, 0} Rat Rat β dβ)))) (AcornVerif.Intent.R2A2Cap.Config.etaOf (AcornVerif.Intent.R2A2Cap.Model.cfg w) b)\n\
+    | ```\n\
+    | \n\
+    | - **Requires:** Every block update keeps stepSize <= eta.\n\
+    | - **Rules out:** Weight-blowup step sizes > eta.\n\
+    | - **Still allows:** Any monotone adaptation below eta.\n\
+    | - **Freedom O5 leaves:** Adaptation rate inside bounds.\n\
+    | \n\
+    | ### any zero-variance saturated unit ranks strictly below every active positive-weight unit, an entailment: every subject that meets the record satisfies it\n\
+    | \n\
+    | ```lean\n\
+    | fun (w : AcornVerif.Intent.R2A2Cap.Model) => ∀ (σ : Rat), ∀ (ws : Rat), @LT.lt.{0} Rat Rat.instLT (@OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0))) σ → @LT.lt.{0} Rat Rat.instLT (@OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0))) ws → @LT.lt.{0} Rat Rat.instLT (AcornVerif.Intent.R2A2Cap.Model.perturbationUtil w (@Prod.mk.{0, 0} Rat Rat (@OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0))) ws)) (AcornVerif.Intent.R2A2Cap.Model.perturbationUtil w (@Prod.mk.{0, 0} Rat Rat σ ws))\n\
+    | ```\n\
+    | \n\
+    | - **Requires:** Zero-variance saturated units rank strictly below active units.\n\
+    | - **Rules out:** I-7 stuck features hiding behind high mean magnitude.\n\
+    | - **Still allows:** Any variance-weighted utility.\n\
+    | - **Freedom O5 leaves:** Exact utility scaling.\n\
+    | \n\
+    | ### any positive perturbation straddling tieWindow flips greedy tie membership, an entailment: every subject that meets the record satisfies it\n\
+    | \n\
+    | ```lean\n\
+    | fun (w : AcornVerif.Intent.R2A2Cap.Model) => ∀ (ε : Rat), @LT.lt.{0} Rat Rat.instLT (@OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0))) ε → And (@Eq.{1} Bool (AcornVerif.Intent.R2A2Cap.Model.selectTie w (@Prod.mk.{0, 0} Rat Rat (@Neg.neg.{0} Rat Rat.instNeg (AcornVerif.Intent.R2A2Cap.Config.tieWindow (AcornVerif.Intent.R2A2Cap.Model.cfg w))) (@OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0))))) Bool.true) (@Eq.{1} Bool (AcornVerif.Intent.R2A2Cap.Model.selectTie w (@Prod.mk.{0, 0} Rat Rat (@Neg.neg.{0} Rat Rat.instNeg (@HAdd.hAdd.{0, 0, 0} Rat Rat Rat (@instHAdd.{0} Rat Rat.instAdd) (AcornVerif.Intent.R2A2Cap.Config.tieWindow (AcornVerif.Intent.R2A2Cap.Model.cfg w)) ε)) (@OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0))))) Bool.false)\n\
+    | ```\n\
+    | \n\
+    | - **Requires:** Any epsilon > 0 rounding difference across tieWindow flips tie membership.\n\
+    | - **Rules out:** Exact tie-set invariance across f32 and f64 trajectories.\n\
+    | - **Still allows:** Explains S1_4096 2.35% argmax-fork divergence.\n\
+    | - **Freedom O5 leaves:** Decided on owner's behalf (1A): accept tie-fork sensitivity under Binary32 finiteness.\n\
+    | \n\
+    | ### rules out uncapped beta, mean utility, unguarded G&T, NaN passthrough, and frozen beta or frozen G&T degeneracies, an entailment: every subject that meets the record satisfies it\n\
+    | \n\
+    | ```lean\n\
+    | fun (w : AcornVerif.Intent.R2A2Cap.Model) => And (@Ne.{1} AcornVerif.Intent.R2A2Cap.Model w AcornVerif.Intent.R2A2Cap.uncappedBetaModel) (And (@Ne.{1} AcornVerif.Intent.R2A2Cap.Model w AcornVerif.Intent.R2A2Cap.meanUtilModel) (And (@Ne.{1} AcornVerif.Intent.R2A2Cap.Model w AcornVerif.Intent.R2A2Cap.thresholdGtModel) (And (@Ne.{1} AcornVerif.Intent.R2A2Cap.Model w AcornVerif.Intent.R2A2Cap.nanPassModel) (And (@Ne.{1} AcornVerif.Intent.R2A2Cap.Model w AcornVerif.Intent.R2A2Cap.frozenBetaModel) (@Ne.{1} AcornVerif.Intent.R2A2Cap.Model w AcornVerif.Intent.R2A2Cap.frozenGtModel)))))\n\
+    | ```\n\
+    | \n\
+    | - **Requires:** Refutes uncapped beta, mean util, unguarded G&T, NaN pass, frozen beta/G&T.\n\
+    | - **Rules out:** All six single-defect neighbours of baseModel.\n\
+    | - **Still allows:** Non-degenerate models.\n\
+    | - **Freedom O5 leaves:** None.\n\
+    | \n\
+    | ### requires both local sparse GD (0 < etaSparse < 1) and a positive residual linear skip, an entailment: every subject that meets the record satisfies it\n\
+    | \n\
+    | ```lean\n\
+    | fun (w : AcornVerif.Intent.R2A2Cap.Model) => And (@LT.lt.{0} Rat Rat.instLT (@OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0))) (AcornVerif.Intent.R2A2Cap.Config.etaSparse (AcornVerif.Intent.R2A2Cap.Model.cfg w))) (And (@LT.lt.{0} Rat Rat.instLT (AcornVerif.Intent.R2A2Cap.Config.etaSparse (AcornVerif.Intent.R2A2Cap.Model.cfg w)) (@OfNat.ofNat.{0} Rat (nat_lit 1) (@Rat.instOfNat (nat_lit 1)))) (And (@LT.lt.{0} Rat Rat.instLT (@OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0))) (AcornVerif.Intent.R2A2Cap.Config.etaLin (AcornVerif.Intent.R2A2Cap.Model.cfg w))) (@LT.lt.{0} Rat Rat.instLT (@OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0))) (AcornVerif.Intent.R2A2Cap.Config.alphaInitLin (AcornVerif.Intent.R2A2Cap.Model.cfg w)))))\n\
+    | ```\n\
+    | \n\
+    | - **Requires:** Mandates local sparse GD in (0, 1) and positive residual linear skip.\n\
+    | - **Rules out:** Pure G&T without sparse GD or dropping linear skip.\n\
+    | - **Still allows:** Any positive sparse GD and linear skip.\n\
+    | - **Freedom O5 leaves:** Decided on owner's behalf (3A/4A): keep sparse GD and linear skip mandatory.\n\
+    | \n\
+    | ### wider greedy tieWindow values meet the record alongside 1e-6, a possibility: some subject that meets the record satisfies it\n\
+    | \n\
+    | ```lean\n\
+    | fun (w : AcornVerif.Intent.R2A2Cap.Model) => @Ne.{1} Rat (AcornVerif.Intent.R2A2Cap.Config.tieWindow (AcornVerif.Intent.R2A2Cap.Model.cfg w)) (AcornVerif.Intent.R2A2Cap.Config.tieWindow AcornVerif.Intent.R2A2Cap.baseConfig)\n\
+    | ```\n\
+    | \n\
+    | - **Requires:** Record admits tieWindow values other than 1e-6 (e.g. 1e-3).\n\
+    | - **Rules out:** Nothing.\n\
+    | - **Still allows:** Tightening or widening tieWindow for S1_4096 parity.\n\
+    | - **Freedom O5 leaves:** Decided on owner's behalf (1A): keep tieWindow parametric (default 1e-6).\n\
+    | \n\
+    | ### different work-budget and scale configurations meet the parametric contract, a possibility: some subject that meets the record satisfies it\n\
+    | \n\
+    | ```lean\n\
+    | fun (w : AcornVerif.Intent.R2A2Cap.Model) => @Ne.{1} Nat (AcornVerif.Intent.R2A2Cap.Config.workPerStep (AcornVerif.Intent.R2A2Cap.Model.cfg w)) (AcornVerif.Intent.R2A2Cap.Config.workPerStep AcornVerif.Intent.R2A2Cap.baseConfig)\n\
+    | ```\n\
+    | \n\
+    | - **Requires:** Record admits parametric scale/work budgets rather than fixed Phase-0 literals.\n\
+    | - **Rules out:** Nothing.\n\
+    | - **Still allows:** Small formal models alongside Phase-0 defaults (K=64, k_fan=16).\n\
+    | - **Freedom O5 leaves:** Decided on owner's behalf (2A): keep parametric stability inequalities.\n\
+    | \n\
+    | ## Definitions the record's meaning reaches\n\
+    | \n\
+    | These are not statements of the record: each is a declaration that a statement above depends on, or that says what it is for a subject to meet the record and for a consequence to hold of it as shown, with everything those depend on in turn. Each is printed in full: its type, a definition's value, or for a definition by structural or well-founded recursion the equation that determines it, and an inductive type's constructors, which for a structure are its fields; a theorem's proof and an opaque constant's value are not, since no term that uses them depends on more than their types. Their plain words are those of the statements that use them.\n\
+    | \n\
+    | ### LeanIntent.Member\n\
+    | \n\
+    | A structure: an inductive type with one constructor, whose arguments after its parameters are the structure's fields, in order. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (W : Type u), Type (u + 1)\n\
+    | ```\n\
+    | \n\
+    | Of the arguments its type takes, the first 1 are parameters and the other 0 indices. Its recursor is the one Lean's kernel derives from this declaration. Its constructors, in order, each with its type:\n\
+    | \n\
+    | #### LeanIntent.Member.mk\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {W : Type u}, ∀ (name : String), ∀ (In : Type u), ∀ (Out : Type u), ∀ (get : W → In → Out), LeanIntent.Member.{u} W\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.Shape\n\
+    | \n\
+    | An inductive type. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | Type u → Type (u + 1)\n\
+    | ```\n\
+    | \n\
+    | Of the arguments its type takes, the first 0 are parameters and the other 1 indices. Its recursor is the one Lean's kernel derives from this declaration. Its constructors, in order, each with its type:\n\
+    | \n\
+    | #### LeanIntent.Shape.value\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (W : Type u), LeanIntent.Shape.{u} W\n\
+    | ```\n\
+    | \n\
+    | #### LeanIntent.Shape.function\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (A : Type u), ∀ (B : A → Type u), LeanIntent.Shape.{u} (∀ (x : A), B x)\n\
+    | ```\n\
+    | \n\
+    | #### LeanIntent.Shape.step\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (S : Type u), LeanIntent.Shape.{u} (S → S)\n\
+    | ```\n\
+    | \n\
+    | #### LeanIntent.Shape.stepOn\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (S : Type u), ∀ (I : Type u), LeanIntent.Shape.{u} (S → I → S)\n\
+    | ```\n\
+    | \n\
+    | #### LeanIntent.Shape.action\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (S : Type u), ∀ (O : Type u), LeanIntent.Shape.{u} (S → Prod.{u, u} O S)\n\
+    | ```\n\
+    | \n\
+    | #### LeanIntent.Shape.actionOn\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (S : Type u), ∀ (I : Type u), ∀ (O : Type u), LeanIntent.Shape.{u} (S → I → Prod.{u, u} O S)\n\
+    | ```\n\
+    | \n\
+    | #### LeanIntent.Shape.bundle\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {W : Type u}, ∀ {D : Type u}, ∀ (data : W → D), ∀ (first : LeanIntent.Member.{u} W), ∀ (rest : List.{u + 1} (LeanIntent.Member.{u} W)), LeanIntent.Shape.{u} W\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.Model\n\
+    | \n\
+    | A structure: an inductive type with one constructor, whose arguments after its parameters are the structure's fields, in order. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | Type\n\
+    | ```\n\
+    | \n\
+    | Of the arguments its type takes, the first 0 are parameters and the other 0 indices. Its recursor is the one Lean's kernel derives from this declaration. Its constructors, in order, each with its type:\n\
+    | \n\
+    | #### AcornVerif.Intent.R2A2Cap.Model.mk\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (cfg : AcornVerif.Intent.R2A2Cap.Config), ∀ (stepSize : Rat → Rat), ∀ (updateBeta : Prod.{0, 0} AcornVerif.Intent.R2A2Cap.Block (Prod.{0, 0} Rat Rat) → Rat), ∀ (sparseUnit : Prod.{0, 0} AcornVerif.Intent.R2A2Cap.UnitKind (Prod.{0, 0} Rat Rat) → Rat), ∀ (perturbationUtil : Prod.{0, 0} Rat Rat → Rat), ∀ (gtEligible : AcornVerif.Intent.R2A2Cap.GtQuery → Bool), ∀ (biasTransfer : Prod.{0, 0} Rat (Prod.{0, 0} Rat Rat) → Rat), ∀ (admitWord32 : UInt32 → UInt32), ∀ (selectTie : Prod.{0, 0} Rat Rat → Bool), AcornVerif.Intent.R2A2Cap.Model\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.Config\n\
+    | \n\
+    | A structure: an inductive type with one constructor, whose arguments after its parameters are the structure's fields, in order. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | Type\n\
+    | ```\n\
+    | \n\
+    | Of the arguments its type takes, the first 0 are parameters and the other 0 indices. Its recursor is the one Lean's kernel derives from this declaration. Its constructors, in order, each with its type:\n\
+    | \n\
+    | #### AcornVerif.Intent.R2A2Cap.Config.mk\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (obsDim : Nat), ∀ (bankSize : Nat), ∀ (fanIn : Nat), ∀ (actCount : Nat), ∀ (fanInIndices : List.{0} (List.{0} Nat)), ∀ (etaLin : Rat), ∀ (etaNl : Rat), ∀ (etaBias : Rat), ∀ (etaSparse : Rat), ∀ (betaMin : Rat), ∀ (betaMaxLin : Rat), ∀ (betaMaxNl : Rat), ∀ (betaMaxBias : Rat), ∀ (alphaInitLin : Rat), ∀ (alphaInitNl : Rat), ∀ (alphaInitBias : Rat), ∀ (weightBound : Rat), ∀ (maturity : Nat), ∀ (confFactor : Rat), ∀ (tieWindow : Rat), ∀ (workPerStep : Nat), AcornVerif.Intent.R2A2Cap.Config\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.Block\n\
+    | \n\
+    | An inductive type. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | Type\n\
+    | ```\n\
+    | \n\
+    | Of the arguments its type takes, the first 0 are parameters and the other 0 indices. Its recursor is the one Lean's kernel derives from this declaration. Its constructors, in order, each with its type:\n\
+    | \n\
+    | #### AcornVerif.Intent.R2A2Cap.Block.linear\n\
+    | \n\
+    | ```lean\n\
+    | AcornVerif.Intent.R2A2Cap.Block\n\
+    | ```\n\
+    | \n\
+    | #### AcornVerif.Intent.R2A2Cap.Block.nonlinear\n\
+    | \n\
+    | ```lean\n\
+    | AcornVerif.Intent.R2A2Cap.Block\n\
+    | ```\n\
+    | \n\
+    | #### AcornVerif.Intent.R2A2Cap.Block.bias\n\
+    | \n\
+    | ```lean\n\
+    | AcornVerif.Intent.R2A2Cap.Block\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.UnitKind\n\
+    | \n\
+    | An inductive type. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | Type\n\
+    | ```\n\
+    | \n\
+    | Of the arguments its type takes, the first 0 are parameters and the other 0 indices. Its recursor is the one Lean's kernel derives from this declaration. Its constructors, in order, each with its type:\n\
+    | \n\
+    | #### AcornVerif.Intent.R2A2Cap.UnitKind.bilinear\n\
+    | \n\
+    | ```lean\n\
+    | AcornVerif.Intent.R2A2Cap.UnitKind\n\
+    | ```\n\
+    | \n\
+    | #### AcornVerif.Intent.R2A2Cap.UnitKind.tanhGlu\n\
+    | \n\
+    | ```lean\n\
+    | AcornVerif.Intent.R2A2Cap.UnitKind\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.GtQuery\n\
+    | \n\
+    | A structure: an inductive type with one constructor, whose arguments after its parameters are the structure's fields, in order. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | Type\n\
+    | ```\n\
+    | \n\
+    | Of the arguments its type takes, the first 0 are parameters and the other 0 indices. Its recursor is the one Lean's kernel derives from this declaration. Its constructors, in order, each with its type:\n\
+    | \n\
+    | #### AcornVerif.Intent.R2A2Cap.GtQuery.mk\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (age : Nat), ∀ (meanAlpha : Rat), ∀ (medAlpha : Rat), ∀ (rankUtil : Rat), ∀ (medUtil : Rat), ∀ (accrualReady : Bool), AcornVerif.Intent.R2A2Cap.GtQuery\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.Model.cfg\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 1, counted after the parameters in the type of AcornVerif.Intent.R2A2Cap.Model's constructor, of its argument number 1, a value of AcornVerif.Intent.R2A2Cap.Model. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.R2A2Cap.Model), AcornVerif.Intent.R2A2Cap.Config\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.mStepSize\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | LeanIntent.Member.{0} AcornVerif.Intent.R2A2Cap.Model\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | @LeanIntent.Member.mk.{0} AcornVerif.Intent.R2A2Cap.Model \"stepSize\" Rat Rat (fun (w : AcornVerif.Intent.R2A2Cap.Model) => AcornVerif.Intent.R2A2Cap.Model.stepSize w)\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.Model.stepSize\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 2, counted after the parameters in the type of AcornVerif.Intent.R2A2Cap.Model's constructor, of its argument number 1, a value of AcornVerif.Intent.R2A2Cap.Model. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.R2A2Cap.Model), Rat → Rat\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.mUpdateBeta\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | LeanIntent.Member.{0} AcornVerif.Intent.R2A2Cap.Model\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | @LeanIntent.Member.mk.{0} AcornVerif.Intent.R2A2Cap.Model \"updateBeta\" (Prod.{0, 0} AcornVerif.Intent.R2A2Cap.Block (Prod.{0, 0} Rat Rat)) Rat (fun (w : AcornVerif.Intent.R2A2Cap.Model) => AcornVerif.Intent.R2A2Cap.Model.updateBeta w)\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.Model.updateBeta\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 3, counted after the parameters in the type of AcornVerif.Intent.R2A2Cap.Model's constructor, of its argument number 1, a value of AcornVerif.Intent.R2A2Cap.Model. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.R2A2Cap.Model), Prod.{0, 0} AcornVerif.Intent.R2A2Cap.Block (Prod.{0, 0} Rat Rat) → Rat\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.mSparseUnit\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | LeanIntent.Member.{0} AcornVerif.Intent.R2A2Cap.Model\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | @LeanIntent.Member.mk.{0} AcornVerif.Intent.R2A2Cap.Model \"sparseUnit\" (Prod.{0, 0} AcornVerif.Intent.R2A2Cap.UnitKind (Prod.{0, 0} Rat Rat)) Rat (fun (w : AcornVerif.Intent.R2A2Cap.Model) => AcornVerif.Intent.R2A2Cap.Model.sparseUnit w)\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.Model.sparseUnit\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 4, counted after the parameters in the type of AcornVerif.Intent.R2A2Cap.Model's constructor, of its argument number 1, a value of AcornVerif.Intent.R2A2Cap.Model. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.R2A2Cap.Model), Prod.{0, 0} AcornVerif.Intent.R2A2Cap.UnitKind (Prod.{0, 0} Rat Rat) → Rat\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.mPerturbationUtil\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | LeanIntent.Member.{0} AcornVerif.Intent.R2A2Cap.Model\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | @LeanIntent.Member.mk.{0} AcornVerif.Intent.R2A2Cap.Model \"perturbationUtil\" (Prod.{0, 0} Rat Rat) Rat (fun (w : AcornVerif.Intent.R2A2Cap.Model) => AcornVerif.Intent.R2A2Cap.Model.perturbationUtil w)\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.Model.perturbationUtil\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 5, counted after the parameters in the type of AcornVerif.Intent.R2A2Cap.Model's constructor, of its argument number 1, a value of AcornVerif.Intent.R2A2Cap.Model. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.R2A2Cap.Model), Prod.{0, 0} Rat Rat → Rat\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.mGtEligible\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | LeanIntent.Member.{0} AcornVerif.Intent.R2A2Cap.Model\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | @LeanIntent.Member.mk.{0} AcornVerif.Intent.R2A2Cap.Model \"gtEligible\" AcornVerif.Intent.R2A2Cap.GtQuery Bool (fun (w : AcornVerif.Intent.R2A2Cap.Model) => AcornVerif.Intent.R2A2Cap.Model.gtEligible w)\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.Model.gtEligible\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 6, counted after the parameters in the type of AcornVerif.Intent.R2A2Cap.Model's constructor, of its argument number 1, a value of AcornVerif.Intent.R2A2Cap.Model. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.R2A2Cap.Model), AcornVerif.Intent.R2A2Cap.GtQuery → Bool\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.mBiasTransfer\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | LeanIntent.Member.{0} AcornVerif.Intent.R2A2Cap.Model\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | @LeanIntent.Member.mk.{0} AcornVerif.Intent.R2A2Cap.Model \"biasTransfer\" (Prod.{0, 0} Rat (Prod.{0, 0} Rat Rat)) Rat (fun (w : AcornVerif.Intent.R2A2Cap.Model) => AcornVerif.Intent.R2A2Cap.Model.biasTransfer w)\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.Model.biasTransfer\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 7, counted after the parameters in the type of AcornVerif.Intent.R2A2Cap.Model's constructor, of its argument number 1, a value of AcornVerif.Intent.R2A2Cap.Model. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.R2A2Cap.Model), Prod.{0, 0} Rat (Prod.{0, 0} Rat Rat) → Rat\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.mAdmitWord32\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | LeanIntent.Member.{0} AcornVerif.Intent.R2A2Cap.Model\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | @LeanIntent.Member.mk.{0} AcornVerif.Intent.R2A2Cap.Model \"admitWord32\" UInt32 UInt32 (fun (w : AcornVerif.Intent.R2A2Cap.Model) => AcornVerif.Intent.R2A2Cap.Model.admitWord32 w)\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.Model.admitWord32\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 8, counted after the parameters in the type of AcornVerif.Intent.R2A2Cap.Model's constructor, of its argument number 1, a value of AcornVerif.Intent.R2A2Cap.Model. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.R2A2Cap.Model), UInt32 → UInt32\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.mSelectTie\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | LeanIntent.Member.{0} AcornVerif.Intent.R2A2Cap.Model\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | @LeanIntent.Member.mk.{0} AcornVerif.Intent.R2A2Cap.Model \"selectTie\" (Prod.{0, 0} Rat Rat) Bool (fun (w : AcornVerif.Intent.R2A2Cap.Model) => AcornVerif.Intent.R2A2Cap.Model.selectTie w)\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.Model.selectTie\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 9, counted after the parameters in the type of AcornVerif.Intent.R2A2Cap.Model's constructor, of its argument number 1, a value of AcornVerif.Intent.R2A2Cap.Model. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.R2A2Cap.Model), Prod.{0, 0} Rat Rat → Bool\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.Config.obsDim\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 1, counted after the parameters in the type of AcornVerif.Intent.R2A2Cap.Config's constructor, of its argument number 1, a value of AcornVerif.Intent.R2A2Cap.Config. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.R2A2Cap.Config), Nat\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.Config.bankSize\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 2, counted after the parameters in the type of AcornVerif.Intent.R2A2Cap.Config's constructor, of its argument number 1, a value of AcornVerif.Intent.R2A2Cap.Config. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.R2A2Cap.Config), Nat\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.Config.fanIn\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 3, counted after the parameters in the type of AcornVerif.Intent.R2A2Cap.Config's constructor, of its argument number 1, a value of AcornVerif.Intent.R2A2Cap.Config. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.R2A2Cap.Config), Nat\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.Config.actCount\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 4, counted after the parameters in the type of AcornVerif.Intent.R2A2Cap.Config's constructor, of its argument number 1, a value of AcornVerif.Intent.R2A2Cap.Config. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.R2A2Cap.Config), Nat\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.Config.workPerStep\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 21, counted after the parameters in the type of AcornVerif.Intent.R2A2Cap.Config's constructor, of its argument number 1, a value of AcornVerif.Intent.R2A2Cap.Config. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.R2A2Cap.Config), Nat\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.Config.fanInIndices\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 5, counted after the parameters in the type of AcornVerif.Intent.R2A2Cap.Config's constructor, of its argument number 1, a value of AcornVerif.Intent.R2A2Cap.Config. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.R2A2Cap.Config), List.{0} (List.{0} Nat)\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.Config.etaLin\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 6, counted after the parameters in the type of AcornVerif.Intent.R2A2Cap.Config's constructor, of its argument number 1, a value of AcornVerif.Intent.R2A2Cap.Config. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.R2A2Cap.Config), Rat\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.Config.etaNl\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 7, counted after the parameters in the type of AcornVerif.Intent.R2A2Cap.Config's constructor, of its argument number 1, a value of AcornVerif.Intent.R2A2Cap.Config. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.R2A2Cap.Config), Rat\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.Config.etaBias\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 8, counted after the parameters in the type of AcornVerif.Intent.R2A2Cap.Config's constructor, of its argument number 1, a value of AcornVerif.Intent.R2A2Cap.Config. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.R2A2Cap.Config), Rat\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.Config.etaSparse\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 9, counted after the parameters in the type of AcornVerif.Intent.R2A2Cap.Config's constructor, of its argument number 1, a value of AcornVerif.Intent.R2A2Cap.Config. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.R2A2Cap.Config), Rat\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.Config.alphaInitLin\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 14, counted after the parameters in the type of AcornVerif.Intent.R2A2Cap.Config's constructor, of its argument number 1, a value of AcornVerif.Intent.R2A2Cap.Config. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.R2A2Cap.Config), Rat\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.Config.alphaInitNl\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 15, counted after the parameters in the type of AcornVerif.Intent.R2A2Cap.Config's constructor, of its argument number 1, a value of AcornVerif.Intent.R2A2Cap.Config. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.R2A2Cap.Config), Rat\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.Config.alphaInitBias\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 16, counted after the parameters in the type of AcornVerif.Intent.R2A2Cap.Config's constructor, of its argument number 1, a value of AcornVerif.Intent.R2A2Cap.Config. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.R2A2Cap.Config), Rat\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.Config.betaMin\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 10, counted after the parameters in the type of AcornVerif.Intent.R2A2Cap.Config's constructor, of its argument number 1, a value of AcornVerif.Intent.R2A2Cap.Config. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.R2A2Cap.Config), Rat\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.Config.betaMaxOf\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (c : AcornVerif.Intent.R2A2Cap.Config), AcornVerif.Intent.R2A2Cap.Block → Rat\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun (c : AcornVerif.Intent.R2A2Cap.Config) => fun (x : AcornVerif.Intent.R2A2Cap.Block) => AcornVerif.Intent.R2A2Cap.Config.etaOf.match_1.{1} (fun (x_1 : AcornVerif.Intent.R2A2Cap.Block) => Rat) x (fun («_» : Unit) => AcornVerif.Intent.R2A2Cap.Config.betaMaxLin c) (fun («_» : Unit) => AcornVerif.Intent.R2A2Cap.Config.betaMaxNl c) (fun («_» : Unit) => AcornVerif.Intent.R2A2Cap.Config.betaMaxBias c)\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.Config.etaOf.match_1\n\
+    | \n\
+    | A definition. It has the universe parameter u_1. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (motive : AcornVerif.Intent.R2A2Cap.Block → Sort u_1), ∀ (x : AcornVerif.Intent.R2A2Cap.Block), ∀ (h_1 : ∀ («_» : Unit), motive AcornVerif.Intent.R2A2Cap.Block.linear), ∀ (h_2 : ∀ («_» : Unit), motive AcornVerif.Intent.R2A2Cap.Block.nonlinear), ∀ (h_3 : ∀ («_» : Unit), motive AcornVerif.Intent.R2A2Cap.Block.bias), motive x\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun (motive : AcornVerif.Intent.R2A2Cap.Block → Sort u_1) => fun (x : AcornVerif.Intent.R2A2Cap.Block) => fun (h_1 : ∀ («_» : Unit), motive AcornVerif.Intent.R2A2Cap.Block.linear) => fun (h_2 : ∀ («_» : Unit), motive AcornVerif.Intent.R2A2Cap.Block.nonlinear) => fun (h_3 : ∀ («_» : Unit), motive AcornVerif.Intent.R2A2Cap.Block.bias) => @AcornVerif.Intent.R2A2Cap.Block.casesOn.{u_1} (fun (x_1 : AcornVerif.Intent.R2A2Cap.Block) => motive x_1) x (h_1 Unit.unit) (h_2 Unit.unit) (h_3 Unit.unit)\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.Block.casesOn\n\
+    | \n\
+    | A definition. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {motive : ∀ (t : AcornVerif.Intent.R2A2Cap.Block), Sort u}, ∀ (t : AcornVerif.Intent.R2A2Cap.Block), ∀ (linear : motive AcornVerif.Intent.R2A2Cap.Block.linear), ∀ (nonlinear : motive AcornVerif.Intent.R2A2Cap.Block.nonlinear), ∀ (bias : motive AcornVerif.Intent.R2A2Cap.Block.bias), motive t\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun {motive : ∀ (t : AcornVerif.Intent.R2A2Cap.Block), Sort u} => fun (t : AcornVerif.Intent.R2A2Cap.Block) => fun (linear : motive AcornVerif.Intent.R2A2Cap.Block.linear) => fun (nonlinear : motive AcornVerif.Intent.R2A2Cap.Block.nonlinear) => fun (bias : motive AcornVerif.Intent.R2A2Cap.Block.bias) => @AcornVerif.Intent.R2A2Cap.Block.rec.{u} motive linear nonlinear bias t\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.Config.betaMaxLin\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 11, counted after the parameters in the type of AcornVerif.Intent.R2A2Cap.Config's constructor, of its argument number 1, a value of AcornVerif.Intent.R2A2Cap.Config. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.R2A2Cap.Config), Rat\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.Config.betaMaxNl\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 12, counted after the parameters in the type of AcornVerif.Intent.R2A2Cap.Config's constructor, of its argument number 1, a value of AcornVerif.Intent.R2A2Cap.Config. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.R2A2Cap.Config), Rat\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.Config.betaMaxBias\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 13, counted after the parameters in the type of AcornVerif.Intent.R2A2Cap.Config's constructor, of its argument number 1, a value of AcornVerif.Intent.R2A2Cap.Config. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.R2A2Cap.Config), Rat\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.Config.etaOf\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (c : AcornVerif.Intent.R2A2Cap.Config), AcornVerif.Intent.R2A2Cap.Block → Rat\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun (c : AcornVerif.Intent.R2A2Cap.Config) => fun (x : AcornVerif.Intent.R2A2Cap.Block) => AcornVerif.Intent.R2A2Cap.Config.etaOf.match_1.{1} (fun (x_1 : AcornVerif.Intent.R2A2Cap.Block) => Rat) x (fun («_» : Unit) => AcornVerif.Intent.R2A2Cap.Config.etaLin c) (fun («_» : Unit) => AcornVerif.Intent.R2A2Cap.Config.etaNl c) (fun («_» : Unit) => AcornVerif.Intent.R2A2Cap.Config.etaBias c)\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.Config.maturity\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 18, counted after the parameters in the type of AcornVerif.Intent.R2A2Cap.Config's constructor, of its argument number 1, a value of AcornVerif.Intent.R2A2Cap.Config. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.R2A2Cap.Config), Nat\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.Config.confFactor\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 19, counted after the parameters in the type of AcornVerif.Intent.R2A2Cap.Config's constructor, of its argument number 1, a value of AcornVerif.Intent.R2A2Cap.Config. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.R2A2Cap.Config), Rat\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.GtQuery.accrualReady\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 6, counted after the parameters in the type of AcornVerif.Intent.R2A2Cap.GtQuery's constructor, of its argument number 1, a value of AcornVerif.Intent.R2A2Cap.GtQuery. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.R2A2Cap.GtQuery), Bool\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.GtQuery.age\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 1, counted after the parameters in the type of AcornVerif.Intent.R2A2Cap.GtQuery's constructor, of its argument number 1, a value of AcornVerif.Intent.R2A2Cap.GtQuery. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.R2A2Cap.GtQuery), Nat\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.GtQuery.meanAlpha\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 2, counted after the parameters in the type of AcornVerif.Intent.R2A2Cap.GtQuery's constructor, of its argument number 1, a value of AcornVerif.Intent.R2A2Cap.GtQuery. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.R2A2Cap.GtQuery), Rat\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.GtQuery.medAlpha\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 3, counted after the parameters in the type of AcornVerif.Intent.R2A2Cap.GtQuery's constructor, of its argument number 1, a value of AcornVerif.Intent.R2A2Cap.GtQuery. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.R2A2Cap.GtQuery), Rat\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.GtQuery.rankUtil\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 4, counted after the parameters in the type of AcornVerif.Intent.R2A2Cap.GtQuery's constructor, of its argument number 1, a value of AcornVerif.Intent.R2A2Cap.GtQuery. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.R2A2Cap.GtQuery), Rat\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.GtQuery.medUtil\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 5, counted after the parameters in the type of AcornVerif.Intent.R2A2Cap.GtQuery's constructor, of its argument number 1, a value of AcornVerif.Intent.R2A2Cap.GtQuery. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.R2A2Cap.GtQuery), Rat\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.Config.weightBound\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 17, counted after the parameters in the type of AcornVerif.Intent.R2A2Cap.Config's constructor, of its argument number 1, a value of AcornVerif.Intent.R2A2Cap.Config. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.R2A2Cap.Config), Rat\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.isFiniteBits32\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (bits : UInt32), Bool\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun (bits : UInt32) => @bne.{0} UInt32 (@Std.PreorderPackage.toBEq.{0} UInt32 (@Std.LinearPreorderPackage.toPreorderPackage.{0} UInt32 (@Std.LinearOrderPackage.toLinearPreorderPackage.{0} UInt32 instLinearOrderPackageUInt32))) (@HAnd.hAnd.{0, 0, 0} UInt32 UInt32 UInt32 (@instHAndOfAndOp.{0} UInt32 instAndOpUInt32) (@HShiftRight.hShiftRight.{0, 0, 0} UInt32 UInt32 UInt32 (@instHShiftRightOfShiftRight.{0} UInt32 instShiftRightUInt32) bits (@OfNat.ofNat.{0} UInt32 (nat_lit 23) (@UInt32.instOfNat (nat_lit 23)))) (@OfNat.ofNat.{0} UInt32 (nat_lit 255) (@UInt32.instOfNat (nat_lit 255)))) (@OfNat.ofNat.{0} UInt32 (nat_lit 255) (@UInt32.instOfNat (nat_lit 255)))\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.Config.tieWindow\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 20, counted after the parameters in the type of AcornVerif.Intent.R2A2Cap.Config's constructor, of its argument number 1, a value of AcornVerif.Intent.R2A2Cap.Config. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.R2A2Cap.Config), Rat\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.withinWindow\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (q : Rat), ∀ (qMax : Rat), ∀ (win : Rat), Prop\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun (q : Rat) => fun (qMax : Rat) => fun (win : Rat) => And (@LE.le.{0} Rat Rat.instLE (@Neg.neg.{0} Rat Rat.instNeg win) (@HSub.hSub.{0, 0, 0} Rat Rat Rat (@instHSub.{0} Rat Rat.instSub) qMax q)) (@LE.le.{0} Rat Rat.instLE (@HSub.hSub.{0, 0, 0} Rat Rat Rat (@instHSub.{0} Rat Rat.instSub) qMax q) win)\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.uncappedBetaModel\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | AcornVerif.Intent.R2A2Cap.Model\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | have __src : AcornVerif.Intent.R2A2Cap.Model := AcornVerif.Intent.R2A2Cap.baseModel; AcornVerif.Intent.R2A2Cap.Model.mk (have x : AcornVerif.Intent.R2A2Cap.Config := AcornVerif.Intent.R2A2Cap.baseConfig; AcornVerif.Intent.R2A2Cap.Config.mk (AcornVerif.Intent.R2A2Cap.Config.obsDim x) (AcornVerif.Intent.R2A2Cap.Config.bankSize x) (AcornVerif.Intent.R2A2Cap.Config.fanIn x) (AcornVerif.Intent.R2A2Cap.Config.actCount x) (AcornVerif.Intent.R2A2Cap.Config.fanInIndices x) (AcornVerif.Intent.R2A2Cap.Config.etaLin x) (AcornVerif.Intent.R2A2Cap.Config.etaNl x) (AcornVerif.Intent.R2A2Cap.Config.etaBias x) (AcornVerif.Intent.R2A2Cap.Config.etaSparse x) (AcornVerif.Intent.R2A2Cap.Config.betaMin x) (@OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0))) (AcornVerif.Intent.R2A2Cap.Config.betaMaxNl x) (AcornVerif.Intent.R2A2Cap.Config.betaMaxBias x) (AcornVerif.Intent.R2A2Cap.Config.alphaInitLin x) (AcornVerif.Intent.R2A2Cap.Config.alphaInitNl x) (AcornVerif.Intent.R2A2Cap.Config.alphaInitBias x) (AcornVerif.Intent.R2A2Cap.Config.weightBound x) (AcornVerif.Intent.R2A2Cap.Config.maturity x) (AcornVerif.Intent.R2A2Cap.Config.confFactor x) (AcornVerif.Intent.R2A2Cap.Config.tieWindow x) (AcornVerif.Intent.R2A2Cap.Config.workPerStep x)) (AcornVerif.Intent.R2A2Cap.Model.stepSize __src) (AcornVerif.Intent.R2A2Cap.Model.updateBeta __src) (AcornVerif.Intent.R2A2Cap.Model.sparseUnit __src) (AcornVerif.Intent.R2A2Cap.Model.perturbationUtil __src) (AcornVerif.Intent.R2A2Cap.Model.gtEligible __src) (AcornVerif.Intent.R2A2Cap.Model.biasTransfer __src) (AcornVerif.Intent.R2A2Cap.Model.admitWord32 __src) (AcornVerif.Intent.R2A2Cap.Model.selectTie __src)\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.baseModel\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | AcornVerif.Intent.R2A2Cap.Model\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | AcornVerif.Intent.R2A2Cap.Model.mk AcornVerif.Intent.R2A2Cap.baseConfig (fun (β : Rat) => @HDiv.hDiv.{0, 0, 0} Rat Rat Rat (@instHDiv.{0} Rat Rat.instDiv) (@HAdd.hAdd.{0, 0, 0} Rat Rat Rat (@instHAdd.{0} Rat Rat.instAdd) β (@OfNat.ofNat.{0} Rat (nat_lit 17) (@Rat.instOfNat (nat_lit 17)))) (@OfNat.ofNat.{0} Rat (nat_lit 100) (@Rat.instOfNat (nat_lit 100)))) (fun (x : Prod.{0, 0} AcornVerif.Intent.R2A2Cap.Block (Prod.{0, 0} Rat Rat)) => AcornVerif.Intent.R2A2Cap.baseModel.match_1.{1} (fun (x_1 : Prod.{0, 0} AcornVerif.Intent.R2A2Cap.Block (Prod.{0, 0} Rat Rat)) => Rat) x (fun (b : AcornVerif.Intent.R2A2Cap.Block) => fun (β : Rat) => fun (dβ : Rat) => AcornVerif.Intent.R2A2Cap.clampRat (AcornVerif.Intent.R2A2Cap.Config.betaMin AcornVerif.Intent.R2A2Cap.baseConfig) (AcornVerif.Intent.R2A2Cap.Config.betaMaxOf AcornVerif.Intent.R2A2Cap.baseConfig b) (@HAdd.hAdd.{0, 0, 0} Rat Rat Rat (@instHAdd.{0} Rat Rat.instAdd) β dβ))) (fun (x : Prod.{0, 0} AcornVerif.Intent.R2A2Cap.UnitKind (Prod.{0, 0} Rat Rat)) => AcornVerif.Intent.R2A2Cap.baseModel.match_5.{1} (fun (x_1 : Prod.{0, 0} AcornVerif.Intent.R2A2Cap.UnitKind (Prod.{0, 0} Rat Rat)) => Rat) x (fun (k : AcornVerif.Intent.R2A2Cap.UnitKind) => fun (p : Rat) => fun (q : Rat) => AcornVerif.Intent.R2A2Cap.baseModel.match_3.{1} (fun (x_1 : AcornVerif.Intent.R2A2Cap.UnitKind) => Rat) k (fun («_» : Unit) => @HMul.hMul.{0, 0, 0} Rat Rat Rat (@instHMul.{0} Rat Rat.instMul) (AcornVerif.Intent.R2A2Cap.clampRat (@Neg.neg.{0} Rat Rat.instNeg (@OfNat.ofNat.{0} Rat (nat_lit 1) (@Rat.instOfNat (nat_lit 1)))) (@OfNat.ofNat.{0} Rat (nat_lit 1) (@Rat.instOfNat (nat_lit 1))) p) (AcornVerif.Intent.R2A2Cap.clampRat (@Neg.neg.{0} Rat Rat.instNeg (@OfNat.ofNat.{0} Rat (nat_lit 1) (@Rat.instOfNat (nat_lit 1)))) (@OfNat.ofNat.{0} Rat (nat_lit 1) (@Rat.instOfNat (nat_lit 1))) q)) (fun («_» : Unit) => @HMul.hMul.{0, 0, 0} Rat Rat Rat (@instHMul.{0} Rat Rat.instMul) (AcornVerif.Intent.R2A2Cap.clampRat (@Neg.neg.{0} Rat Rat.instNeg (@OfNat.ofNat.{0} Rat (nat_lit 1) (@Rat.instOfNat (nat_lit 1)))) (@OfNat.ofNat.{0} Rat (nat_lit 1) (@Rat.instOfNat (nat_lit 1))) p) (@HDiv.hDiv.{0, 0, 0} Rat Rat Rat (@instHDiv.{0} Rat Rat.instDiv) (@HAdd.hAdd.{0, 0, 0} Rat Rat Rat (@instHAdd.{0} Rat Rat.instAdd) (@OfNat.ofNat.{0} Rat (nat_lit 1) (@Rat.instOfNat (nat_lit 1))) (AcornVerif.Intent.R2A2Cap.clampRat (@Neg.neg.{0} Rat Rat.instNeg (@OfNat.ofNat.{0} Rat (nat_lit 1) (@Rat.instOfNat (nat_lit 1)))) (@OfNat.ofNat.{0} Rat (nat_lit 1) (@Rat.instOfNat (nat_lit 1))) q)) (@OfNat.ofNat.{0} Rat (nat_lit 2) (@Rat.instOfNat (nat_lit 2))))))) (fun (x : Prod.{0, 0} Rat Rat) => AcornVerif.Intent.R2A2Cap.baseModel.match_7.{1} (fun (x_1 : Prod.{0, 0} Rat Rat) => Rat) x (fun (σ : Rat) => fun (ws : Rat) => @HMul.hMul.{0, 0, 0} Rat Rat Rat (@instHMul.{0} Rat Rat.instMul) (AcornVerif.Intent.R2A2Cap.maxZero σ) (AcornVerif.Intent.R2A2Cap.maxZero ws))) (fun (q : AcornVerif.Intent.R2A2Cap.GtQuery) => Bool.and (Bool.and (Bool.and (AcornVerif.Intent.R2A2Cap.GtQuery.accrualReady q) (@Decidable.decide (@LE.le.{0} Nat instLENat (AcornVerif.Intent.R2A2Cap.Config.maturity AcornVerif.Intent.R2A2Cap.baseConfig) (AcornVerif.Intent.R2A2Cap.GtQuery.age q)) (Nat.decLe (AcornVerif.Intent.R2A2Cap.Config.maturity AcornVerif.Intent.R2A2Cap.baseConfig) (AcornVerif.Intent.R2A2Cap.GtQuery.age q)))) (@Decidable.decide (@LE.le.{0} Rat Rat.instLE (AcornVerif.Intent.R2A2Cap.GtQuery.meanAlpha q) (@HMul.hMul.{0, 0, 0} Rat Rat Rat (@instHMul.{0} Rat Rat.instMul) (AcornVerif.Intent.R2A2Cap.Config.confFactor AcornVerif.Intent.R2A2Cap.baseConfig) (AcornVerif.Intent.R2A2Cap.GtQuery.medAlpha q))) (Rat.instDecidableLe (AcornVerif.Intent.R2A2Cap.GtQuery.meanAlpha q) (@HMul.hMul.{0, 0, 0} Rat Rat Rat (@instHMul.{0} Rat Rat.instMul) (AcornVerif.Intent.R2A2Cap.Config.confFactor AcornVerif.Intent.R2A2Cap.baseConfig) (AcornVerif.Intent.R2A2Cap.GtQuery.medAlpha q))))) (@Decidable.decide (@LE.le.{0} Rat Rat.instLE (AcornVerif.Intent.R2A2Cap.GtQuery.rankUtil q) (AcornVerif.Intent.R2A2Cap.GtQuery.medUtil q)) (Rat.instDecidableLe (AcornVerif.Intent.R2A2Cap.GtQuery.rankUtil q) (AcornVerif.Intent.R2A2Cap.GtQuery.medUtil q)))) (fun (x : Prod.{0, 0} Rat (Prod.{0, 0} Rat Rat)) => AcornVerif.Intent.R2A2Cap.baseModel.match_9.{1} (fun (x_1 : Prod.{0, 0} Rat (Prod.{0, 0} Rat Rat)) => Rat) x (fun (wb : Rat) => fun (fm : Rat) => fun (wu : Rat) => AcornVerif.Intent.R2A2Cap.clampRat (@Neg.neg.{0} Rat Rat.instNeg (AcornVerif.Intent.R2A2Cap.Config.weightBound AcornVerif.Intent.R2A2Cap.baseConfig)) (AcornVerif.Intent.R2A2Cap.Config.weightBound AcornVerif.Intent.R2A2Cap.baseConfig) (@HAdd.hAdd.{0, 0, 0} Rat Rat Rat (@instHAdd.{0} Rat Rat.instAdd) wb (@HMul.hMul.{0, 0, 0} Rat Rat Rat (@instHMul.{0} Rat Rat.instMul) fm wu)))) (fun (b : UInt32) => @ite.{1} UInt32 (@Eq.{1} Bool (AcornVerif.Intent.R2A2Cap.isFiniteBits32 b) Bool.true) (instDecidableEqBool (AcornVerif.Intent.R2A2Cap.isFiniteBits32 b) Bool.true) b (@OfNat.ofNat.{0} UInt32 (nat_lit 0) (@UInt32.instOfNat (nat_lit 0)))) (fun (x : Prod.{0, 0} Rat Rat) => AcornVerif.Intent.R2A2Cap.baseModel.match_7.{1} (fun (x_1 : Prod.{0, 0} Rat Rat) => Bool) x (fun (q : Rat) => fun (qMax : Rat) => @Decidable.decide (And (@LE.le.{0} Rat Rat.instLE (@Neg.neg.{0} Rat Rat.instNeg (AcornVerif.Intent.R2A2Cap.Config.tieWindow AcornVerif.Intent.R2A2Cap.baseConfig)) (@HSub.hSub.{0, 0, 0} Rat Rat Rat (@instHSub.{0} Rat Rat.instSub) qMax q)) (@LE.le.{0} Rat Rat.instLE (@HSub.hSub.{0, 0, 0} Rat Rat Rat (@instHSub.{0} Rat Rat.instSub) qMax q) (AcornVerif.Intent.R2A2Cap.Config.tieWindow AcornVerif.Intent.R2A2Cap.baseConfig))) (@instDecidableAnd (@LE.le.{0} Rat Rat.instLE (@Neg.neg.{0} Rat Rat.instNeg (AcornVerif.Intent.R2A2Cap.Config.tieWindow AcornVerif.Intent.R2A2Cap.baseConfig)) (@HSub.hSub.{0, 0, 0} Rat Rat Rat (@instHSub.{0} Rat Rat.instSub) qMax q)) (@LE.le.{0} Rat Rat.instLE (@HSub.hSub.{0, 0, 0} Rat Rat Rat (@instHSub.{0} Rat Rat.instSub) qMax q) (AcornVerif.Intent.R2A2Cap.Config.tieWindow AcornVerif.Intent.R2A2Cap.baseConfig)) (Rat.instDecidableLe (@Neg.neg.{0} Rat Rat.instNeg (AcornVerif.Intent.R2A2Cap.Config.tieWindow AcornVerif.Intent.R2A2Cap.baseConfig)) (@HSub.hSub.{0, 0, 0} Rat Rat Rat (@instHSub.{0} Rat Rat.instSub) qMax q)) (Rat.instDecidableLe (@HSub.hSub.{0, 0, 0} Rat Rat Rat (@instHSub.{0} Rat Rat.instSub) qMax q) (AcornVerif.Intent.R2A2Cap.Config.tieWindow AcornVerif.Intent.R2A2Cap.baseConfig)))))\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.baseConfig\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | AcornVerif.Intent.R2A2Cap.Config\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | AcornVerif.Intent.R2A2Cap.Config.mk (@OfNat.ofNat.{0} Nat (nat_lit 4) (instOfNatNat (nat_lit 4))) (@OfNat.ofNat.{0} Nat (nat_lit 2) (instOfNatNat (nat_lit 2))) (@OfNat.ofNat.{0} Nat (nat_lit 2) (instOfNatNat (nat_lit 2))) (@OfNat.ofNat.{0} Nat (nat_lit 2) (instOfNatNat (nat_lit 2))) (@List.cons.{0} (List.{0} Nat) (@List.cons.{0} Nat (@OfNat.ofNat.{0} Nat (nat_lit 0) (instOfNatNat (nat_lit 0))) (@List.cons.{0} Nat (@OfNat.ofNat.{0} Nat (nat_lit 1) (instOfNatNat (nat_lit 1))) (@List.nil.{0} Nat))) (@List.cons.{0} (List.{0} Nat) (@List.cons.{0} Nat (@OfNat.ofNat.{0} Nat (nat_lit 2) (instOfNatNat (nat_lit 2))) (@List.cons.{0} Nat (@OfNat.ofNat.{0} Nat (nat_lit 3) (instOfNatNat (nat_lit 3))) (@List.nil.{0} Nat))) (@List.nil.{0} (List.{0} Nat)))) (@HDiv.hDiv.{0, 0, 0} Rat Rat Rat (@instHDiv.{0} Rat Rat.instDiv) (@OfNat.ofNat.{0} Rat (nat_lit 3) (@Rat.instOfNat (nat_lit 3))) (@OfNat.ofNat.{0} Rat (nat_lit 20) (@Rat.instOfNat (nat_lit 20)))) (@HDiv.hDiv.{0, 0, 0} Rat Rat Rat (@instHDiv.{0} Rat Rat.instDiv) (@OfNat.ofNat.{0} Rat (nat_lit 3) (@Rat.instOfNat (nat_lit 3))) (@OfNat.ofNat.{0} Rat (nat_lit 20) (@Rat.instOfNat (nat_lit 20)))) (@HDiv.hDiv.{0, 0, 0} Rat Rat Rat (@instHDiv.{0} Rat Rat.instDiv) (@OfNat.ofNat.{0} Rat (nat_lit 2) (@Rat.instOfNat (nat_lit 2))) (@OfNat.ofNat.{0} Rat (nat_lit 25) (@Rat.instOfNat (nat_lit 25)))) (@HDiv.hDiv.{0, 0, 0} Rat Rat Rat (@instHDiv.{0} Rat Rat.instDiv) (@OfNat.ofNat.{0} Rat (nat_lit 3) (@Rat.instOfNat (nat_lit 3))) (@OfNat.ofNat.{0} Rat (nat_lit 20) (@Rat.instOfNat (nat_lit 20)))) (@Neg.neg.{0} Rat Rat.instNeg (@OfNat.ofNat.{0} Rat (nat_lit 16) (@Rat.instOfNat (nat_lit 16)))) (@Neg.neg.{0} Rat Rat.instNeg (@OfNat.ofNat.{0} Rat (nat_lit 2) (@Rat.instOfNat (nat_lit 2)))) (@Neg.neg.{0} Rat Rat.instNeg (@OfNat.ofNat.{0} Rat (nat_lit 2) (@Rat.instOfNat (nat_lit 2)))) (@Neg.neg.{0} Rat Rat.instNeg (@OfNat.ofNat.{0} Rat (nat_lit 9) (@Rat.instOfNat (nat_lit 9)))) (@HDiv.hDiv.{0, 0, 0} Rat Rat Rat (@instHDiv.{0} Rat Rat.instDiv) (@OfNat.ofNat.{0} Rat (nat_lit 1) (@Rat.instOfNat (nat_lit 1))) (@OfNat.ofNat.{0} Rat (nat_lit 40) (@Rat.instOfNat (nat_lit 40)))) (@HDiv.hDiv.{0, 0, 0} Rat Rat Rat (@instHDiv.{0} Rat Rat.instDiv) (@OfNat.ofNat.{0} Rat (nat_lit 1) (@Rat.instOfNat (nat_lit 1))) (@OfNat.ofNat.{0} Rat (nat_lit 20) (@Rat.instOfNat (nat_lit 20)))) (@HDiv.hDiv.{0, 0, 0} Rat Rat Rat (@instHDiv.{0} Rat Rat.instDiv) (@OfNat.ofNat.{0} Rat (nat_lit 1) (@Rat.instOfNat (nat_lit 1))) (@OfNat.ofNat.{0} Rat (nat_lit 25) (@Rat.instOfNat (nat_lit 25)))) (@OfNat.ofNat.{0} Rat (nat_lit 512) (@Rat.instOfNat (nat_lit 512))) (@OfNat.ofNat.{0} Nat (nat_lit 400) (instOfNatNat (nat_lit 400))) (@HDiv.hDiv.{0, 0, 0} Rat Rat Rat (@instHDiv.{0} Rat Rat.instDiv) (@OfNat.ofNat.{0} Rat (nat_lit 21) (@Rat.instOfNat (nat_lit 21))) (@OfNat.ofNat.{0} Rat (nat_lit 20) (@Rat.instOfNat (nat_lit 20)))) (@HDiv.hDiv.{0, 0, 0} Rat Rat Rat (@instHDiv.{0} Rat Rat.instDiv) (@OfNat.ofNat.{0} Rat (nat_lit 1) (@Rat.instOfNat (nat_lit 1))) (@OfNat.ofNat.{0} Rat (nat_lit 1000000) (@Rat.instOfNat (nat_lit 1000000)))) (@OfNat.ofNat.{0} Nat (nat_lit 16) (instOfNatNat (nat_lit 16)))\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.baseModel.match_1\n\
+    | \n\
+    | A definition. It has the universe parameter u_1. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (motive : Prod.{0, 0} AcornVerif.Intent.R2A2Cap.Block (Prod.{0, 0} Rat Rat) → Sort u_1), ∀ (x : Prod.{0, 0} AcornVerif.Intent.R2A2Cap.Block (Prod.{0, 0} Rat Rat)), ∀ (h_1 : ∀ (b : AcornVerif.Intent.R2A2Cap.Block), ∀ (β : Rat), ∀ (dβ : Rat), motive (@Prod.mk.{0, 0} AcornVerif.Intent.R2A2Cap.Block (Prod.{0, 0} Rat Rat) b (@Prod.mk.{0, 0} Rat Rat β dβ))), motive x\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun (motive : Prod.{0, 0} AcornVerif.Intent.R2A2Cap.Block (Prod.{0, 0} Rat Rat) → Sort u_1) => fun (x : Prod.{0, 0} AcornVerif.Intent.R2A2Cap.Block (Prod.{0, 0} Rat Rat)) => fun (h_1 : ∀ (b : AcornVerif.Intent.R2A2Cap.Block), ∀ (β : Rat), ∀ (dβ : Rat), motive (@Prod.mk.{0, 0} AcornVerif.Intent.R2A2Cap.Block (Prod.{0, 0} Rat Rat) b (@Prod.mk.{0, 0} Rat Rat β dβ))) => @Prod.casesOn.{u_1, 0, 0} AcornVerif.Intent.R2A2Cap.Block (Prod.{0, 0} Rat Rat) (fun (x_1 : Prod.{0, 0} AcornVerif.Intent.R2A2Cap.Block (Prod.{0, 0} Rat Rat)) => motive x_1) x (fun (fst : AcornVerif.Intent.R2A2Cap.Block) => fun (snd : Prod.{0, 0} Rat Rat) => @Prod.casesOn.{u_1, 0, 0} Rat Rat (fun (x_1 : Prod.{0, 0} Rat Rat) => motive (@Prod.mk.{0, 0} AcornVerif.Intent.R2A2Cap.Block (Prod.{0, 0} Rat Rat) fst x_1)) snd (fun (x_1 : Rat) => fun (x_2 : Rat) => h_1 fst x_1 x_2))\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.clampRat\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (lo : Rat), ∀ (hi : Rat), ∀ (x : Rat), Rat\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun (lo : Rat) => fun (hi : Rat) => fun (x : Rat) => @ite.{1} Rat (@LT.lt.{0} Rat Rat.instLT x lo) (Rat.instDecidableLt x lo) lo (@ite.{1} Rat (@LT.lt.{0} Rat Rat.instLT hi x) (Rat.instDecidableLt hi x) hi x)\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.baseModel.match_5\n\
+    | \n\
+    | A definition. It has the universe parameter u_1. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (motive : Prod.{0, 0} AcornVerif.Intent.R2A2Cap.UnitKind (Prod.{0, 0} Rat Rat) → Sort u_1), ∀ (x : Prod.{0, 0} AcornVerif.Intent.R2A2Cap.UnitKind (Prod.{0, 0} Rat Rat)), ∀ (h_1 : ∀ (k : AcornVerif.Intent.R2A2Cap.UnitKind), ∀ (p : Rat), ∀ (q : Rat), motive (@Prod.mk.{0, 0} AcornVerif.Intent.R2A2Cap.UnitKind (Prod.{0, 0} Rat Rat) k (@Prod.mk.{0, 0} Rat Rat p q))), motive x\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun (motive : Prod.{0, 0} AcornVerif.Intent.R2A2Cap.UnitKind (Prod.{0, 0} Rat Rat) → Sort u_1) => fun (x : Prod.{0, 0} AcornVerif.Intent.R2A2Cap.UnitKind (Prod.{0, 0} Rat Rat)) => fun (h_1 : ∀ (k : AcornVerif.Intent.R2A2Cap.UnitKind), ∀ (p : Rat), ∀ (q : Rat), motive (@Prod.mk.{0, 0} AcornVerif.Intent.R2A2Cap.UnitKind (Prod.{0, 0} Rat Rat) k (@Prod.mk.{0, 0} Rat Rat p q))) => @Prod.casesOn.{u_1, 0, 0} AcornVerif.Intent.R2A2Cap.UnitKind (Prod.{0, 0} Rat Rat) (fun (x_1 : Prod.{0, 0} AcornVerif.Intent.R2A2Cap.UnitKind (Prod.{0, 0} Rat Rat)) => motive x_1) x (fun (fst : AcornVerif.Intent.R2A2Cap.UnitKind) => fun (snd : Prod.{0, 0} Rat Rat) => @Prod.casesOn.{u_1, 0, 0} Rat Rat (fun (x_1 : Prod.{0, 0} Rat Rat) => motive (@Prod.mk.{0, 0} AcornVerif.Intent.R2A2Cap.UnitKind (Prod.{0, 0} Rat Rat) fst x_1)) snd (fun (x_1 : Rat) => fun (x_2 : Rat) => h_1 fst x_1 x_2))\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.baseModel.match_3\n\
+    | \n\
+    | A definition. It has the universe parameter u_1. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (motive : AcornVerif.Intent.R2A2Cap.UnitKind → Sort u_1), ∀ (k : AcornVerif.Intent.R2A2Cap.UnitKind), ∀ (h_1 : ∀ («_» : Unit), motive AcornVerif.Intent.R2A2Cap.UnitKind.bilinear), ∀ (h_2 : ∀ («_» : Unit), motive AcornVerif.Intent.R2A2Cap.UnitKind.tanhGlu), motive k\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun (motive : AcornVerif.Intent.R2A2Cap.UnitKind → Sort u_1) => fun (k : AcornVerif.Intent.R2A2Cap.UnitKind) => fun (h_1 : ∀ («_» : Unit), motive AcornVerif.Intent.R2A2Cap.UnitKind.bilinear) => fun (h_2 : ∀ («_» : Unit), motive AcornVerif.Intent.R2A2Cap.UnitKind.tanhGlu) => @AcornVerif.Intent.R2A2Cap.UnitKind.casesOn.{u_1} (fun (x : AcornVerif.Intent.R2A2Cap.UnitKind) => motive x) k (h_1 Unit.unit) (h_2 Unit.unit)\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.UnitKind.casesOn\n\
+    | \n\
+    | A definition. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {motive : ∀ (t : AcornVerif.Intent.R2A2Cap.UnitKind), Sort u}, ∀ (t : AcornVerif.Intent.R2A2Cap.UnitKind), ∀ (bilinear : motive AcornVerif.Intent.R2A2Cap.UnitKind.bilinear), ∀ (tanhGlu : motive AcornVerif.Intent.R2A2Cap.UnitKind.tanhGlu), motive t\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun {motive : ∀ (t : AcornVerif.Intent.R2A2Cap.UnitKind), Sort u} => fun (t : AcornVerif.Intent.R2A2Cap.UnitKind) => fun (bilinear : motive AcornVerif.Intent.R2A2Cap.UnitKind.bilinear) => fun (tanhGlu : motive AcornVerif.Intent.R2A2Cap.UnitKind.tanhGlu) => @AcornVerif.Intent.R2A2Cap.UnitKind.rec.{u} motive bilinear tanhGlu t\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.baseModel.match_7\n\
+    | \n\
+    | A definition. It has the universe parameter u_1. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (motive : Prod.{0, 0} Rat Rat → Sort u_1), ∀ (x : Prod.{0, 0} Rat Rat), ∀ (h_1 : ∀ (σ : Rat), ∀ (ws : Rat), motive (@Prod.mk.{0, 0} Rat Rat σ ws)), motive x\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun (motive : Prod.{0, 0} Rat Rat → Sort u_1) => fun (x : Prod.{0, 0} Rat Rat) => fun (h_1 : ∀ (σ : Rat), ∀ (ws : Rat), motive (@Prod.mk.{0, 0} Rat Rat σ ws)) => @Prod.casesOn.{u_1, 0, 0} Rat Rat (fun (x_1 : Prod.{0, 0} Rat Rat) => motive x_1) x (fun (fst : Rat) => fun (snd : Rat) => h_1 fst snd)\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.maxZero\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (x : Rat), Rat\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun (x : Rat) => @ite.{1} Rat (@LE.le.{0} Rat Rat.instLE (@OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0))) x) (Rat.instDecidableLe (@OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0))) x) x (@OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0)))\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.baseModel.match_9\n\
+    | \n\
+    | A definition. It has the universe parameter u_1. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (motive : Prod.{0, 0} Rat (Prod.{0, 0} Rat Rat) → Sort u_1), ∀ (x : Prod.{0, 0} Rat (Prod.{0, 0} Rat Rat)), ∀ (h_1 : ∀ (wb : Rat), ∀ (fm : Rat), ∀ (wu : Rat), motive (@Prod.mk.{0, 0} Rat (Prod.{0, 0} Rat Rat) wb (@Prod.mk.{0, 0} Rat Rat fm wu))), motive x\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun (motive : Prod.{0, 0} Rat (Prod.{0, 0} Rat Rat) → Sort u_1) => fun (x : Prod.{0, 0} Rat (Prod.{0, 0} Rat Rat)) => fun (h_1 : ∀ (wb : Rat), ∀ (fm : Rat), ∀ (wu : Rat), motive (@Prod.mk.{0, 0} Rat (Prod.{0, 0} Rat Rat) wb (@Prod.mk.{0, 0} Rat Rat fm wu))) => @Prod.casesOn.{u_1, 0, 0} Rat (Prod.{0, 0} Rat Rat) (fun (x_1 : Prod.{0, 0} Rat (Prod.{0, 0} Rat Rat)) => motive x_1) x (fun (fst : Rat) => fun (snd : Prod.{0, 0} Rat Rat) => @Prod.casesOn.{u_1, 0, 0} Rat Rat (fun (x_1 : Prod.{0, 0} Rat Rat) => motive (@Prod.mk.{0, 0} Rat (Prod.{0, 0} Rat Rat) fst x_1)) snd (fun (x_1 : Rat) => fun (x_2 : Rat) => h_1 fst x_1 x_2))\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.meanUtilModel\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | AcornVerif.Intent.R2A2Cap.Model\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | have __src : AcornVerif.Intent.R2A2Cap.Model := AcornVerif.Intent.R2A2Cap.baseModel; AcornVerif.Intent.R2A2Cap.Model.mk (AcornVerif.Intent.R2A2Cap.Model.cfg __src) (AcornVerif.Intent.R2A2Cap.Model.stepSize __src) (AcornVerif.Intent.R2A2Cap.Model.updateBeta __src) (AcornVerif.Intent.R2A2Cap.Model.sparseUnit __src) (fun (x : Prod.{0, 0} Rat Rat) => AcornVerif.Intent.R2A2Cap.baseModel.match_7.{1} (fun (x_1 : Prod.{0, 0} Rat Rat) => Rat) x (fun (fst : Rat) => fun (ws : Rat) => AcornVerif.Intent.R2A2Cap.maxZero ws)) (AcornVerif.Intent.R2A2Cap.Model.gtEligible __src) (AcornVerif.Intent.R2A2Cap.Model.biasTransfer __src) (AcornVerif.Intent.R2A2Cap.Model.admitWord32 __src) (AcornVerif.Intent.R2A2Cap.Model.selectTie __src)\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.thresholdGtModel\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | AcornVerif.Intent.R2A2Cap.Model\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | have __src : AcornVerif.Intent.R2A2Cap.Model := AcornVerif.Intent.R2A2Cap.baseModel; AcornVerif.Intent.R2A2Cap.Model.mk (AcornVerif.Intent.R2A2Cap.Model.cfg __src) (AcornVerif.Intent.R2A2Cap.Model.stepSize __src) (AcornVerif.Intent.R2A2Cap.Model.updateBeta __src) (AcornVerif.Intent.R2A2Cap.Model.sparseUnit __src) (AcornVerif.Intent.R2A2Cap.Model.perturbationUtil __src) (fun (x : AcornVerif.Intent.R2A2Cap.GtQuery) => Bool.true) (AcornVerif.Intent.R2A2Cap.Model.biasTransfer __src) (AcornVerif.Intent.R2A2Cap.Model.admitWord32 __src) (AcornVerif.Intent.R2A2Cap.Model.selectTie __src)\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.nanPassModel\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | AcornVerif.Intent.R2A2Cap.Model\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | have __src : AcornVerif.Intent.R2A2Cap.Model := AcornVerif.Intent.R2A2Cap.baseModel; AcornVerif.Intent.R2A2Cap.Model.mk (AcornVerif.Intent.R2A2Cap.Model.cfg __src) (AcornVerif.Intent.R2A2Cap.Model.stepSize __src) (AcornVerif.Intent.R2A2Cap.Model.updateBeta __src) (AcornVerif.Intent.R2A2Cap.Model.sparseUnit __src) (AcornVerif.Intent.R2A2Cap.Model.perturbationUtil __src) (AcornVerif.Intent.R2A2Cap.Model.gtEligible __src) (AcornVerif.Intent.R2A2Cap.Model.biasTransfer __src) (@id.{1} UInt32) (AcornVerif.Intent.R2A2Cap.Model.selectTie __src)\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.frozenBetaModel\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | AcornVerif.Intent.R2A2Cap.Model\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | have __src : AcornVerif.Intent.R2A2Cap.Model := AcornVerif.Intent.R2A2Cap.baseModel; AcornVerif.Intent.R2A2Cap.Model.mk (AcornVerif.Intent.R2A2Cap.Model.cfg __src) (AcornVerif.Intent.R2A2Cap.Model.stepSize __src) (fun (x : Prod.{0, 0} AcornVerif.Intent.R2A2Cap.Block (Prod.{0, 0} Rat Rat)) => AcornVerif.Intent.R2A2Cap.frozenBetaModel.match_1.{1} (fun (x_1 : Prod.{0, 0} AcornVerif.Intent.R2A2Cap.Block (Prod.{0, 0} Rat Rat)) => Rat) x (fun (fst : AcornVerif.Intent.R2A2Cap.Block) => fun (β : Rat) => fun (snd : Rat) => β)) (AcornVerif.Intent.R2A2Cap.Model.sparseUnit __src) (AcornVerif.Intent.R2A2Cap.Model.perturbationUtil __src) (AcornVerif.Intent.R2A2Cap.Model.gtEligible __src) (AcornVerif.Intent.R2A2Cap.Model.biasTransfer __src) (AcornVerif.Intent.R2A2Cap.Model.admitWord32 __src) (AcornVerif.Intent.R2A2Cap.Model.selectTie __src)\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.frozenBetaModel.match_1\n\
+    | \n\
+    | A definition. It has the universe parameter u_1. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (motive : Prod.{0, 0} AcornVerif.Intent.R2A2Cap.Block (Prod.{0, 0} Rat Rat) → Sort u_1), ∀ (x : Prod.{0, 0} AcornVerif.Intent.R2A2Cap.Block (Prod.{0, 0} Rat Rat)), ∀ (h_1 : ∀ (fst : AcornVerif.Intent.R2A2Cap.Block), ∀ (β : Rat), ∀ (snd : Rat), motive (@Prod.mk.{0, 0} AcornVerif.Intent.R2A2Cap.Block (Prod.{0, 0} Rat Rat) fst (@Prod.mk.{0, 0} Rat Rat β snd))), motive x\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun (motive : Prod.{0, 0} AcornVerif.Intent.R2A2Cap.Block (Prod.{0, 0} Rat Rat) → Sort u_1) => fun (x : Prod.{0, 0} AcornVerif.Intent.R2A2Cap.Block (Prod.{0, 0} Rat Rat)) => fun (h_1 : ∀ (fst : AcornVerif.Intent.R2A2Cap.Block), ∀ (β : Rat), ∀ (snd : Rat), motive (@Prod.mk.{0, 0} AcornVerif.Intent.R2A2Cap.Block (Prod.{0, 0} Rat Rat) fst (@Prod.mk.{0, 0} Rat Rat β snd))) => @Prod.casesOn.{u_1, 0, 0} AcornVerif.Intent.R2A2Cap.Block (Prod.{0, 0} Rat Rat) (fun (x_1 : Prod.{0, 0} AcornVerif.Intent.R2A2Cap.Block (Prod.{0, 0} Rat Rat)) => motive x_1) x (fun (fst : AcornVerif.Intent.R2A2Cap.Block) => fun (snd : Prod.{0, 0} Rat Rat) => @Prod.casesOn.{u_1, 0, 0} Rat Rat (fun (x_1 : Prod.{0, 0} Rat Rat) => motive (@Prod.mk.{0, 0} AcornVerif.Intent.R2A2Cap.Block (Prod.{0, 0} Rat Rat) fst x_1)) snd (fun (x_1 : Rat) => fun (x_2 : Rat) => h_1 fst x_1 x_2))\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.frozenGtModel\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | AcornVerif.Intent.R2A2Cap.Model\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | have __src : AcornVerif.Intent.R2A2Cap.Model := AcornVerif.Intent.R2A2Cap.baseModel; AcornVerif.Intent.R2A2Cap.Model.mk (AcornVerif.Intent.R2A2Cap.Model.cfg __src) (AcornVerif.Intent.R2A2Cap.Model.stepSize __src) (AcornVerif.Intent.R2A2Cap.Model.updateBeta __src) (AcornVerif.Intent.R2A2Cap.Model.sparseUnit __src) (AcornVerif.Intent.R2A2Cap.Model.perturbationUtil __src) (fun (x : AcornVerif.Intent.R2A2Cap.GtQuery) => Bool.false) (AcornVerif.Intent.R2A2Cap.Model.biasTransfer __src) (AcornVerif.Intent.R2A2Cap.Model.admitWord32 __src) (AcornVerif.Intent.R2A2Cap.Model.selectTie __src)\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.IntentRecord.Meets\n\
+    | \n\
+    | A definition. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {W : Type u}, ∀ (r : LeanIntent.IntentRecord.{u} W), ∀ (w : W), Prop\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun {W : Type u} => fun (r : LeanIntent.IntentRecord.{u} W) => fun (w : W) => And (@LeanIntent.IntentRecord.Dom.{u} W r w) (@LeanIntent.IntentRecord.Props.{u} W r w)\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.IntentRecord\n\
+    | \n\
+    | A structure: an inductive type with one constructor, whose arguments after its parameters are the structure's fields, in order. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (W : Type u), Type (u + 1)\n\
+    | ```\n\
+    | \n\
+    | Of the arguments its type takes, the first 1 are parameters and the other 0 indices. Its recursor is the one Lean's kernel derives from this declaration. Its constructors, in order, each with its type:\n\
+    | \n\
+    | #### LeanIntent.IntentRecord.mk\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {W : Type u}, ∀ (shape : LeanIntent.Shape.{u} W), ∀ (dom : List.{u} (LeanIntent.Clause.{u} W)), ∀ (props : List.{u} (LeanIntent.Clause.{u} W)), ∀ (vocab : List.{u + 1} LeanIntent.Pred.{u}), LeanIntent.IntentRecord.{u} W\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.Clause\n\
+    | \n\
+    | A structure: an inductive type with one constructor, whose arguments after its parameters are the structure's fields, in order. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (W : Type u), Type u\n\
+    | ```\n\
+    | \n\
+    | Of the arguments its type takes, the first 1 are parameters and the other 0 indices. Its recursor is the one Lean's kernel derives from this declaration. Its constructors, in order, each with its type:\n\
+    | \n\
+    | #### LeanIntent.Clause.mk\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {W : Type u}, ∀ (name : String), ∀ (holds : W → Prop), LeanIntent.Clause.{u} W\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.Pred\n\
+    | \n\
+    | A structure: an inductive type with one constructor, whose arguments after its parameters are the structure's fields, in order. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | Type (u + 1)\n\
+    | ```\n\
+    | \n\
+    | Of the arguments its type takes, the first 0 are parameters and the other 0 indices. Its recursor is the one Lean's kernel derives from this declaration. Its constructors, in order, each with its type:\n\
+    | \n\
+    | #### LeanIntent.Pred.mk\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (name : String), ∀ (Arg : Type u), ∀ (holds : Arg → Prop), LeanIntent.Pred.{u}\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.IntentRecord.Dom\n\
+    | \n\
+    | A definition. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {W : Type u}, ∀ (r : LeanIntent.IntentRecord.{u} W), ∀ (w : W), Prop\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun {W : Type u} => fun (r : LeanIntent.IntentRecord.{u} W) => fun (w : W) => ∀ (d : LeanIntent.Clause.{u} W), @Membership.mem.{u, u} (LeanIntent.Clause.{u} W) (List.{u} (LeanIntent.Clause.{u} W)) (@List.instMembership.{u} (LeanIntent.Clause.{u} W)) (@LeanIntent.IntentRecord.dom.{u} W r) d → @LeanIntent.Clause.holds.{u} W d w\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.IntentRecord.dom\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 2 arguments and returns field number 2, counted after the parameters in the type of LeanIntent.IntentRecord's constructor, of its argument number 2, a value of LeanIntent.IntentRecord. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {W : Type u}, ∀ (self : LeanIntent.IntentRecord.{u} W), List.{u} (LeanIntent.Clause.{u} W)\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.Clause.holds\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 2 arguments and returns field number 2, counted after the parameters in the type of LeanIntent.Clause's constructor, of its argument number 2, a value of LeanIntent.Clause. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {W : Type u}, ∀ (self : LeanIntent.Clause.{u} W), W → Prop\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.IntentRecord.Props\n\
+    | \n\
+    | A definition. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {W : Type u}, ∀ (r : LeanIntent.IntentRecord.{u} W), ∀ (w : W), Prop\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun {W : Type u} => fun (r : LeanIntent.IntentRecord.{u} W) => fun (w : W) => ∀ (p : LeanIntent.Clause.{u} W), @Membership.mem.{u, u} (LeanIntent.Clause.{u} W) (List.{u} (LeanIntent.Clause.{u} W)) (@List.instMembership.{u} (LeanIntent.Clause.{u} W)) (@LeanIntent.IntentRecord.props.{u} W r) p → @LeanIntent.Clause.holds.{u} W p w\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.IntentRecord.props\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 2 arguments and returns field number 3, counted after the parameters in the type of LeanIntent.IntentRecord's constructor, of its argument number 2, a value of LeanIntent.IntentRecord. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {W : Type u}, ∀ (self : LeanIntent.IntentRecord.{u} W), List.{u} (LeanIntent.Clause.{u} W)\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.Consequence.HoldsOf\n\
+    | \n\
+    | A definition. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {W : Type u}, ∀ (c : LeanIntent.Consequence.{u} W), ∀ (r : LeanIntent.IntentRecord.{u} W), Prop\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun {W : Type u} => fun (c : LeanIntent.Consequence.{u} W) => fun (r : LeanIntent.IntentRecord.{u} W) => LeanIntent.Consequence.HoldsOf.match_1.{1} (fun (x : LeanIntent.Consequence.Kind) => Prop) (@LeanIntent.Consequence.kind.{u} W c) (fun («_» : Unit) => ∀ (w : W), @LeanIntent.IntentRecord.Meets.{u} W r w → @LeanIntent.Consequence.holds.{u} W c w) (fun («_» : Unit) => @LeanIntent.HasInstance.{u + 1} W (fun (w : W) => And (@LeanIntent.IntentRecord.Meets.{u} W r w) (@LeanIntent.Consequence.holds.{u} W c w)))\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.Consequence\n\
+    | \n\
+    | A structure: an inductive type with one constructor, whose arguments after its parameters are the structure's fields, in order. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (W : Type u), Type u\n\
+    | ```\n\
+    | \n\
+    | Of the arguments its type takes, the first 1 are parameters and the other 0 indices. Its recursor is the one Lean's kernel derives from this declaration. Its constructors, in order, each with its type:\n\
+    | \n\
+    | #### LeanIntent.Consequence.mk\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {W : Type u}, ∀ (name : String), ∀ (kind : LeanIntent.Consequence.Kind), ∀ (holds : W → Prop), LeanIntent.Consequence.{u} W\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.Consequence.Kind\n\
+    | \n\
+    | An inductive type. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | Type\n\
+    | ```\n\
+    | \n\
+    | Of the arguments its type takes, the first 0 are parameters and the other 0 indices. Its recursor is the one Lean's kernel derives from this declaration. Its constructors, in order, each with its type:\n\
+    | \n\
+    | #### LeanIntent.Consequence.Kind.entailment\n\
+    | \n\
+    | ```lean\n\
+    | LeanIntent.Consequence.Kind\n\
+    | ```\n\
+    | \n\
+    | #### LeanIntent.Consequence.Kind.possibility\n\
+    | \n\
+    | ```lean\n\
+    | LeanIntent.Consequence.Kind\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.Consequence.HoldsOf.match_1\n\
+    | \n\
+    | A definition. It has the universe parameter u_1. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (motive : LeanIntent.Consequence.Kind → Sort u_1), ∀ (x : LeanIntent.Consequence.Kind), ∀ (h_1 : ∀ («_» : Unit), motive LeanIntent.Consequence.Kind.entailment), ∀ (h_2 : ∀ («_» : Unit), motive LeanIntent.Consequence.Kind.possibility), motive x\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun (motive : LeanIntent.Consequence.Kind → Sort u_1) => fun (x : LeanIntent.Consequence.Kind) => fun (h_1 : ∀ («_» : Unit), motive LeanIntent.Consequence.Kind.entailment) => fun (h_2 : ∀ («_» : Unit), motive LeanIntent.Consequence.Kind.possibility) => @LeanIntent.Consequence.Kind.casesOn.{u_1} (fun (x_1 : LeanIntent.Consequence.Kind) => motive x_1) x (h_1 Unit.unit) (h_2 Unit.unit)\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.Consequence.Kind.casesOn\n\
+    | \n\
+    | A definition. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {motive : ∀ (t : LeanIntent.Consequence.Kind), Sort u}, ∀ (t : LeanIntent.Consequence.Kind), ∀ (entailment : motive LeanIntent.Consequence.Kind.entailment), ∀ (possibility : motive LeanIntent.Consequence.Kind.possibility), motive t\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun {motive : ∀ (t : LeanIntent.Consequence.Kind), Sort u} => fun (t : LeanIntent.Consequence.Kind) => fun (entailment : motive LeanIntent.Consequence.Kind.entailment) => fun (possibility : motive LeanIntent.Consequence.Kind.possibility) => @LeanIntent.Consequence.Kind.rec.{u} motive entailment possibility t\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.Consequence.kind\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 2 arguments and returns field number 2, counted after the parameters in the type of LeanIntent.Consequence's constructor, of its argument number 2, a value of LeanIntent.Consequence. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {W : Type u}, ∀ (self : LeanIntent.Consequence.{u} W), LeanIntent.Consequence.Kind\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.Consequence.holds\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 2 arguments and returns field number 3, counted after the parameters in the type of LeanIntent.Consequence's constructor, of its argument number 2, a value of LeanIntent.Consequence. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {W : Type u}, ∀ (self : LeanIntent.Consequence.{u} W), W → Prop\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.HasInstance\n\
+    | \n\
+    | A definition. It has the universe parameter u_1. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {α : Sort u_1}, ∀ (P : α → Prop), Prop\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun {α : Sort u_1} => fun (P : α → Prop) => @Exists.{u_1} α (fun (a : α) => P a)\n\
+    | ```\n\
+    | \n\
+    | ## Lean's own libraries\n\
+    | \n\
+    | The declarations of Lean's own libraries (Init, Std, Lean and Lake) are not printed: they are those of Lean 4.36.0, commit 611c117bfaf7b7ae1cfcf246ce6fba31e8f509e9, which made this text. A declaration is counted as Lean's own when Lean found the module that declares it in that release's library directory.\n\
+    | \n\
+    consequence any positive perturbation straddling tieWindow flips greedy tie membership\n\
+    shown as entailment\n\
+    predicate 498\n\
+    | # A consequence's predicate\n\
+    | \n\
+    | Printed exactly: as Lean syntax that Lean elaborates back to the term its kernel checks, binder names and metadata aside, from the root namespace with nothing opened.\n\
+    | \n\
+    | ```lean\n\
+    | fun (w : AcornVerif.Intent.R2A2Cap.Model) => ∀ (ε : Rat), @LT.lt.{0} Rat Rat.instLT (@OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0))) ε → And (@Eq.{1} Bool (AcornVerif.Intent.R2A2Cap.Model.selectTie w (@Prod.mk.{0, 0} Rat Rat (@Neg.neg.{0} Rat Rat.instNeg (AcornVerif.Intent.R2A2Cap.Config.tieWindow (AcornVerif.Intent.R2A2Cap.Model.cfg w))) (@OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0))))) Bool.true) (@Eq.{1} Bool (AcornVerif.Intent.R2A2Cap.Model.selectTie w (@Prod.mk.{0, 0} Rat Rat (@Neg.neg.{0} Rat Rat.instNeg (@HAdd.hAdd.{0, 0, 0} Rat Rat Rat (@instHAdd.{0} Rat Rat.instAdd) (AcornVerif.Intent.R2A2Cap.Config.tieWindow (AcornVerif.Intent.R2A2Cap.Model.cfg w)) ε)) (@OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0))))) Bool.false)\n\
+    | ```\n\
+    | \n\
+    | ## Definitions the predicate reaches\n\
+    | \n\
+    | Each is printed in full, as in the rendering of a record, with what an answer to it asks of every later revision (`LeanIntent.Answer.KeptBy`).\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.Model\n\
+    | \n\
+    | A structure: an inductive type with one constructor, whose arguments after its parameters are the structure's fields, in order. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | Type\n\
+    | ```\n\
+    | \n\
+    | Of the arguments its type takes, the first 0 are parameters and the other 0 indices. Its recursor is the one Lean's kernel derives from this declaration. Its constructors, in order, each with its type:\n\
+    | \n\
+    | #### AcornVerif.Intent.R2A2Cap.Model.mk\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (cfg : AcornVerif.Intent.R2A2Cap.Config), ∀ (stepSize : Rat → Rat), ∀ (updateBeta : Prod.{0, 0} AcornVerif.Intent.R2A2Cap.Block (Prod.{0, 0} Rat Rat) → Rat), ∀ (sparseUnit : Prod.{0, 0} AcornVerif.Intent.R2A2Cap.UnitKind (Prod.{0, 0} Rat Rat) → Rat), ∀ (perturbationUtil : Prod.{0, 0} Rat Rat → Rat), ∀ (gtEligible : AcornVerif.Intent.R2A2Cap.GtQuery → Bool), ∀ (biasTransfer : Prod.{0, 0} Rat (Prod.{0, 0} Rat Rat) → Rat), ∀ (admitWord32 : UInt32 → UInt32), ∀ (selectTie : Prod.{0, 0} Rat Rat → Bool), AcornVerif.Intent.R2A2Cap.Model\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.Config\n\
+    | \n\
+    | A structure: an inductive type with one constructor, whose arguments after its parameters are the structure's fields, in order. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | Type\n\
+    | ```\n\
+    | \n\
+    | Of the arguments its type takes, the first 0 are parameters and the other 0 indices. Its recursor is the one Lean's kernel derives from this declaration. Its constructors, in order, each with its type:\n\
+    | \n\
+    | #### AcornVerif.Intent.R2A2Cap.Config.mk\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (obsDim : Nat), ∀ (bankSize : Nat), ∀ (fanIn : Nat), ∀ (actCount : Nat), ∀ (fanInIndices : List.{0} (List.{0} Nat)), ∀ (etaLin : Rat), ∀ (etaNl : Rat), ∀ (etaBias : Rat), ∀ (etaSparse : Rat), ∀ (betaMin : Rat), ∀ (betaMaxLin : Rat), ∀ (betaMaxNl : Rat), ∀ (betaMaxBias : Rat), ∀ (alphaInitLin : Rat), ∀ (alphaInitNl : Rat), ∀ (alphaInitBias : Rat), ∀ (weightBound : Rat), ∀ (maturity : Nat), ∀ (confFactor : Rat), ∀ (tieWindow : Rat), ∀ (workPerStep : Nat), AcornVerif.Intent.R2A2Cap.Config\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.Block\n\
+    | \n\
+    | An inductive type. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | Type\n\
+    | ```\n\
+    | \n\
+    | Of the arguments its type takes, the first 0 are parameters and the other 0 indices. Its recursor is the one Lean's kernel derives from this declaration. Its constructors, in order, each with its type:\n\
+    | \n\
+    | #### AcornVerif.Intent.R2A2Cap.Block.linear\n\
+    | \n\
+    | ```lean\n\
+    | AcornVerif.Intent.R2A2Cap.Block\n\
+    | ```\n\
+    | \n\
+    | #### AcornVerif.Intent.R2A2Cap.Block.nonlinear\n\
+    | \n\
+    | ```lean\n\
+    | AcornVerif.Intent.R2A2Cap.Block\n\
+    | ```\n\
+    | \n\
+    | #### AcornVerif.Intent.R2A2Cap.Block.bias\n\
+    | \n\
+    | ```lean\n\
+    | AcornVerif.Intent.R2A2Cap.Block\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.UnitKind\n\
+    | \n\
+    | An inductive type. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | Type\n\
+    | ```\n\
+    | \n\
+    | Of the arguments its type takes, the first 0 are parameters and the other 0 indices. Its recursor is the one Lean's kernel derives from this declaration. Its constructors, in order, each with its type:\n\
+    | \n\
+    | #### AcornVerif.Intent.R2A2Cap.UnitKind.bilinear\n\
+    | \n\
+    | ```lean\n\
+    | AcornVerif.Intent.R2A2Cap.UnitKind\n\
+    | ```\n\
+    | \n\
+    | #### AcornVerif.Intent.R2A2Cap.UnitKind.tanhGlu\n\
+    | \n\
+    | ```lean\n\
+    | AcornVerif.Intent.R2A2Cap.UnitKind\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.GtQuery\n\
+    | \n\
+    | A structure: an inductive type with one constructor, whose arguments after its parameters are the structure's fields, in order. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | Type\n\
+    | ```\n\
+    | \n\
+    | Of the arguments its type takes, the first 0 are parameters and the other 0 indices. Its recursor is the one Lean's kernel derives from this declaration. Its constructors, in order, each with its type:\n\
+    | \n\
+    | #### AcornVerif.Intent.R2A2Cap.GtQuery.mk\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (age : Nat), ∀ (meanAlpha : Rat), ∀ (medAlpha : Rat), ∀ (rankUtil : Rat), ∀ (medUtil : Rat), ∀ (accrualReady : Bool), AcornVerif.Intent.R2A2Cap.GtQuery\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.Model.selectTie\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 9, counted after the parameters in the type of AcornVerif.Intent.R2A2Cap.Model's constructor, of its argument number 1, a value of AcornVerif.Intent.R2A2Cap.Model. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.R2A2Cap.Model), Prod.{0, 0} Rat Rat → Bool\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.Config.tieWindow\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 20, counted after the parameters in the type of AcornVerif.Intent.R2A2Cap.Config's constructor, of its argument number 1, a value of AcornVerif.Intent.R2A2Cap.Config. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.R2A2Cap.Config), Rat\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.Model.cfg\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 1, counted after the parameters in the type of AcornVerif.Intent.R2A2Cap.Model's constructor, of its argument number 1, a value of AcornVerif.Intent.R2A2Cap.Model. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.R2A2Cap.Model), AcornVerif.Intent.R2A2Cap.Config\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.Answer.KeptBy\n\
+    | \n\
+    | A definition. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {W : Type u}, ∀ (a : LeanIntent.Answer.{u} W), ∀ (r : LeanIntent.IntentRecord.{u} W), Prop\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun {W : Type u} => fun (a : LeanIntent.Answer.{u} W) => fun (r : LeanIntent.IntentRecord.{u} W) => LeanIntent.Answer.KeptBy.match_1.{1} (fun (x : LeanIntent.Consequence.Kind) => fun (x_1 : LeanIntent.Verdict) => Prop) (@LeanIntent.Consequence.kind.{u} W (@LeanIntent.Answer.consequence.{u} W a)) (@LeanIntent.Answer.verdict.{u} W a) (fun («_» : Unit) => ∀ (w : W), @LeanIntent.IntentRecord.Meets.{u} W r w → @LeanIntent.Consequence.holds.{u} W (@LeanIntent.Answer.consequence.{u} W a) w) (fun («_» : Unit) => @LeanIntent.HasInstance.{u + 1} W (fun (w : W) => And (@LeanIntent.IntentRecord.Meets.{u} W r w) (Not (@LeanIntent.Consequence.holds.{u} W (@LeanIntent.Answer.consequence.{u} W a) w)))) (fun («_» : Unit) => @LeanIntent.HasInstance.{u + 1} W (fun (w : W) => And (@LeanIntent.IntentRecord.Meets.{u} W r w) (@LeanIntent.Consequence.holds.{u} W (@LeanIntent.Answer.consequence.{u} W a) w))) (fun («_» : Unit) => ∀ (w : W), @LeanIntent.IntentRecord.Meets.{u} W r w → Not (@LeanIntent.Consequence.holds.{u} W (@LeanIntent.Answer.consequence.{u} W a) w))\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.Answer\n\
+    | \n\
+    | A structure: an inductive type with one constructor, whose arguments after its parameters are the structure's fields, in order. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (W : Type u), Type u\n\
+    | ```\n\
+    | \n\
+    | Of the arguments its type takes, the first 1 are parameters and the other 0 indices. Its recursor is the one Lean's kernel derives from this declaration. Its constructors, in order, each with its type:\n\
+    | \n\
+    | #### LeanIntent.Answer.mk\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {W : Type u}, ∀ (consequence : LeanIntent.Consequence.{u} W), ∀ (verdict : LeanIntent.Verdict), LeanIntent.Answer.{u} W\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.Consequence\n\
+    | \n\
+    | A structure: an inductive type with one constructor, whose arguments after its parameters are the structure's fields, in order. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (W : Type u), Type u\n\
+    | ```\n\
+    | \n\
+    | Of the arguments its type takes, the first 1 are parameters and the other 0 indices. Its recursor is the one Lean's kernel derives from this declaration. Its constructors, in order, each with its type:\n\
+    | \n\
+    | #### LeanIntent.Consequence.mk\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {W : Type u}, ∀ (name : String), ∀ (kind : LeanIntent.Consequence.Kind), ∀ (holds : W → Prop), LeanIntent.Consequence.{u} W\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.Consequence.Kind\n\
+    | \n\
+    | An inductive type. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | Type\n\
+    | ```\n\
+    | \n\
+    | Of the arguments its type takes, the first 0 are parameters and the other 0 indices. Its recursor is the one Lean's kernel derives from this declaration. Its constructors, in order, each with its type:\n\
+    | \n\
+    | #### LeanIntent.Consequence.Kind.entailment\n\
+    | \n\
+    | ```lean\n\
+    | LeanIntent.Consequence.Kind\n\
+    | ```\n\
+    | \n\
+    | #### LeanIntent.Consequence.Kind.possibility\n\
+    | \n\
+    | ```lean\n\
+    | LeanIntent.Consequence.Kind\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.Verdict\n\
+    | \n\
+    | An inductive type. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | Type\n\
+    | ```\n\
+    | \n\
+    | Of the arguments its type takes, the first 0 are parameters and the other 0 indices. Its recursor is the one Lean's kernel derives from this declaration. Its constructors, in order, each with its type:\n\
+    | \n\
+    | #### LeanIntent.Verdict.confirmed\n\
+    | \n\
+    | ```lean\n\
+    | LeanIntent.Verdict\n\
+    | ```\n\
+    | \n\
+    | #### LeanIntent.Verdict.declined\n\
+    | \n\
+    | ```lean\n\
+    | LeanIntent.Verdict\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.IntentRecord\n\
+    | \n\
+    | A structure: an inductive type with one constructor, whose arguments after its parameters are the structure's fields, in order. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (W : Type u), Type (u + 1)\n\
+    | ```\n\
+    | \n\
+    | Of the arguments its type takes, the first 1 are parameters and the other 0 indices. Its recursor is the one Lean's kernel derives from this declaration. Its constructors, in order, each with its type:\n\
+    | \n\
+    | #### LeanIntent.IntentRecord.mk\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {W : Type u}, ∀ (shape : LeanIntent.Shape.{u} W), ∀ (dom : List.{u} (LeanIntent.Clause.{u} W)), ∀ (props : List.{u} (LeanIntent.Clause.{u} W)), ∀ (vocab : List.{u + 1} LeanIntent.Pred.{u}), LeanIntent.IntentRecord.{u} W\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.Shape\n\
+    | \n\
+    | An inductive type. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | Type u → Type (u + 1)\n\
+    | ```\n\
+    | \n\
+    | Of the arguments its type takes, the first 0 are parameters and the other 1 indices. Its recursor is the one Lean's kernel derives from this declaration. Its constructors, in order, each with its type:\n\
+    | \n\
+    | #### LeanIntent.Shape.value\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (W : Type u), LeanIntent.Shape.{u} W\n\
+    | ```\n\
+    | \n\
+    | #### LeanIntent.Shape.function\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (A : Type u), ∀ (B : A → Type u), LeanIntent.Shape.{u} (∀ (x : A), B x)\n\
+    | ```\n\
+    | \n\
+    | #### LeanIntent.Shape.step\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (S : Type u), LeanIntent.Shape.{u} (S → S)\n\
+    | ```\n\
+    | \n\
+    | #### LeanIntent.Shape.stepOn\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (S : Type u), ∀ (I : Type u), LeanIntent.Shape.{u} (S → I → S)\n\
+    | ```\n\
+    | \n\
+    | #### LeanIntent.Shape.action\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (S : Type u), ∀ (O : Type u), LeanIntent.Shape.{u} (S → Prod.{u, u} O S)\n\
+    | ```\n\
+    | \n\
+    | #### LeanIntent.Shape.actionOn\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (S : Type u), ∀ (I : Type u), ∀ (O : Type u), LeanIntent.Shape.{u} (S → I → Prod.{u, u} O S)\n\
+    | ```\n\
+    | \n\
+    | #### LeanIntent.Shape.bundle\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {W : Type u}, ∀ {D : Type u}, ∀ (data : W → D), ∀ (first : LeanIntent.Member.{u} W), ∀ (rest : List.{u + 1} (LeanIntent.Member.{u} W)), LeanIntent.Shape.{u} W\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.Member\n\
+    | \n\
+    | A structure: an inductive type with one constructor, whose arguments after its parameters are the structure's fields, in order. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (W : Type u), Type (u + 1)\n\
+    | ```\n\
+    | \n\
+    | Of the arguments its type takes, the first 1 are parameters and the other 0 indices. Its recursor is the one Lean's kernel derives from this declaration. Its constructors, in order, each with its type:\n\
+    | \n\
+    | #### LeanIntent.Member.mk\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {W : Type u}, ∀ (name : String), ∀ (In : Type u), ∀ (Out : Type u), ∀ (get : W → In → Out), LeanIntent.Member.{u} W\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.Clause\n\
+    | \n\
+    | A structure: an inductive type with one constructor, whose arguments after its parameters are the structure's fields, in order. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (W : Type u), Type u\n\
+    | ```\n\
+    | \n\
+    | Of the arguments its type takes, the first 1 are parameters and the other 0 indices. Its recursor is the one Lean's kernel derives from this declaration. Its constructors, in order, each with its type:\n\
+    | \n\
+    | #### LeanIntent.Clause.mk\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {W : Type u}, ∀ (name : String), ∀ (holds : W → Prop), LeanIntent.Clause.{u} W\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.Pred\n\
+    | \n\
+    | A structure: an inductive type with one constructor, whose arguments after its parameters are the structure's fields, in order. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | Type (u + 1)\n\
+    | ```\n\
+    | \n\
+    | Of the arguments its type takes, the first 0 are parameters and the other 0 indices. Its recursor is the one Lean's kernel derives from this declaration. Its constructors, in order, each with its type:\n\
+    | \n\
+    | #### LeanIntent.Pred.mk\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (name : String), ∀ (Arg : Type u), ∀ (holds : Arg → Prop), LeanIntent.Pred.{u}\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.Answer.KeptBy.match_1\n\
+    | \n\
+    | A definition. It has the universe parameter u_1. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (motive : LeanIntent.Consequence.Kind → LeanIntent.Verdict → Sort u_1), ∀ (x : LeanIntent.Consequence.Kind), ∀ (x_1 : LeanIntent.Verdict), ∀ (h_1 : ∀ («_» : Unit), motive LeanIntent.Consequence.Kind.entailment LeanIntent.Verdict.confirmed), ∀ (h_2 : ∀ («_» : Unit), motive LeanIntent.Consequence.Kind.entailment LeanIntent.Verdict.declined), ∀ (h_3 : ∀ («_» : Unit), motive LeanIntent.Consequence.Kind.possibility LeanIntent.Verdict.confirmed), ∀ (h_4 : ∀ («_» : Unit), motive LeanIntent.Consequence.Kind.possibility LeanIntent.Verdict.declined), motive x x_1\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun (motive : LeanIntent.Consequence.Kind → LeanIntent.Verdict → Sort u_1) => fun (x : LeanIntent.Consequence.Kind) => fun (x_1 : LeanIntent.Verdict) => fun (h_1 : ∀ («_» : Unit), motive LeanIntent.Consequence.Kind.entailment LeanIntent.Verdict.confirmed) => fun (h_2 : ∀ («_» : Unit), motive LeanIntent.Consequence.Kind.entailment LeanIntent.Verdict.declined) => fun (h_3 : ∀ («_» : Unit), motive LeanIntent.Consequence.Kind.possibility LeanIntent.Verdict.confirmed) => fun (h_4 : ∀ («_» : Unit), motive LeanIntent.Consequence.Kind.possibility LeanIntent.Verdict.declined) => @LeanIntent.Consequence.Kind.casesOn.{u_1} (fun (x_2 : LeanIntent.Consequence.Kind) => motive x_2 x_1) x (@LeanIntent.Verdict.casesOn.{u_1} (fun (x_2 : LeanIntent.Verdict) => motive LeanIntent.Consequence.Kind.entailment x_2) x_1 (h_1 Unit.unit) (h_2 Unit.unit)) (@LeanIntent.Verdict.casesOn.{u_1} (fun (x_2 : LeanIntent.Verdict) => motive LeanIntent.Consequence.Kind.possibility x_2) x_1 (h_3 Unit.unit) (h_4 Unit.unit))\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.Consequence.Kind.casesOn\n\
+    | \n\
+    | A definition. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {motive : ∀ (t : LeanIntent.Consequence.Kind), Sort u}, ∀ (t : LeanIntent.Consequence.Kind), ∀ (entailment : motive LeanIntent.Consequence.Kind.entailment), ∀ (possibility : motive LeanIntent.Consequence.Kind.possibility), motive t\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun {motive : ∀ (t : LeanIntent.Consequence.Kind), Sort u} => fun (t : LeanIntent.Consequence.Kind) => fun (entailment : motive LeanIntent.Consequence.Kind.entailment) => fun (possibility : motive LeanIntent.Consequence.Kind.possibility) => @LeanIntent.Consequence.Kind.rec.{u} motive entailment possibility t\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.Verdict.casesOn\n\
+    | \n\
+    | A definition. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {motive : ∀ (t : LeanIntent.Verdict), Sort u}, ∀ (t : LeanIntent.Verdict), ∀ (confirmed : motive LeanIntent.Verdict.confirmed), ∀ (declined : motive LeanIntent.Verdict.declined), motive t\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun {motive : ∀ (t : LeanIntent.Verdict), Sort u} => fun (t : LeanIntent.Verdict) => fun (confirmed : motive LeanIntent.Verdict.confirmed) => fun (declined : motive LeanIntent.Verdict.declined) => @LeanIntent.Verdict.rec.{u} motive confirmed declined t\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.Consequence.kind\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 2 arguments and returns field number 2, counted after the parameters in the type of LeanIntent.Consequence's constructor, of its argument number 2, a value of LeanIntent.Consequence. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {W : Type u}, ∀ (self : LeanIntent.Consequence.{u} W), LeanIntent.Consequence.Kind\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.Answer.consequence\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 2 arguments and returns field number 1, counted after the parameters in the type of LeanIntent.Answer's constructor, of its argument number 2, a value of LeanIntent.Answer. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {W : Type u}, ∀ (self : LeanIntent.Answer.{u} W), LeanIntent.Consequence.{u} W\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.Answer.verdict\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 2 arguments and returns field number 2, counted after the parameters in the type of LeanIntent.Answer's constructor, of its argument number 2, a value of LeanIntent.Answer. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {W : Type u}, ∀ (self : LeanIntent.Answer.{u} W), LeanIntent.Verdict\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.IntentRecord.Meets\n\
+    | \n\
+    | A definition. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {W : Type u}, ∀ (r : LeanIntent.IntentRecord.{u} W), ∀ (w : W), Prop\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun {W : Type u} => fun (r : LeanIntent.IntentRecord.{u} W) => fun (w : W) => And (@LeanIntent.IntentRecord.Dom.{u} W r w) (@LeanIntent.IntentRecord.Props.{u} W r w)\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.IntentRecord.Dom\n\
+    | \n\
+    | A definition. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {W : Type u}, ∀ (r : LeanIntent.IntentRecord.{u} W), ∀ (w : W), Prop\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun {W : Type u} => fun (r : LeanIntent.IntentRecord.{u} W) => fun (w : W) => ∀ (d : LeanIntent.Clause.{u} W), @Membership.mem.{u, u} (LeanIntent.Clause.{u} W) (List.{u} (LeanIntent.Clause.{u} W)) (@List.instMembership.{u} (LeanIntent.Clause.{u} W)) (@LeanIntent.IntentRecord.dom.{u} W r) d → @LeanIntent.Clause.holds.{u} W d w\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.IntentRecord.dom\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 2 arguments and returns field number 2, counted after the parameters in the type of LeanIntent.IntentRecord's constructor, of its argument number 2, a value of LeanIntent.IntentRecord. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {W : Type u}, ∀ (self : LeanIntent.IntentRecord.{u} W), List.{u} (LeanIntent.Clause.{u} W)\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.Clause.holds\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 2 arguments and returns field number 2, counted after the parameters in the type of LeanIntent.Clause's constructor, of its argument number 2, a value of LeanIntent.Clause. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {W : Type u}, ∀ (self : LeanIntent.Clause.{u} W), W → Prop\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.IntentRecord.Props\n\
+    | \n\
+    | A definition. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {W : Type u}, ∀ (r : LeanIntent.IntentRecord.{u} W), ∀ (w : W), Prop\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun {W : Type u} => fun (r : LeanIntent.IntentRecord.{u} W) => fun (w : W) => ∀ (p : LeanIntent.Clause.{u} W), @Membership.mem.{u, u} (LeanIntent.Clause.{u} W) (List.{u} (LeanIntent.Clause.{u} W)) (@List.instMembership.{u} (LeanIntent.Clause.{u} W)) (@LeanIntent.IntentRecord.props.{u} W r) p → @LeanIntent.Clause.holds.{u} W p w\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.IntentRecord.props\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 2 arguments and returns field number 3, counted after the parameters in the type of LeanIntent.IntentRecord's constructor, of its argument number 2, a value of LeanIntent.IntentRecord. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {W : Type u}, ∀ (self : LeanIntent.IntentRecord.{u} W), List.{u} (LeanIntent.Clause.{u} W)\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.Consequence.holds\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 2 arguments and returns field number 3, counted after the parameters in the type of LeanIntent.Consequence's constructor, of its argument number 2, a value of LeanIntent.Consequence. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {W : Type u}, ∀ (self : LeanIntent.Consequence.{u} W), W → Prop\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.HasInstance\n\
+    | \n\
+    | A definition. It has the universe parameter u_1. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {α : Sort u_1}, ∀ (P : α → Prop), Prop\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun {α : Sort u_1} => fun (P : α → Prop) => @Exists.{u_1} α (fun (a : α) => P a)\n\
+    | ```\n\
+    | \n\
+    | ## Lean's own libraries\n\
+    | \n\
+    | The declarations of Lean's own libraries (Init, Std, Lean and Lake) are not printed: they are those of Lean 4.36.0, commit 611c117bfaf7b7ae1cfcf246ce6fba31e8f509e9, which made this text. A declaration is counted as Lean's own when Lean found the module that declares it in that release's library directory.\n\
+    | \n\
+    verdict confirmed\n\
+    ",
+  "lean-intent statement 1\n\
+    kind answer\n\
+    project acorn\n\
+    id r2a2Cap-fork-3a4a-sparse-gd-skip\n\
+    date 2026-12-08\n\
+    reference lean/AcornVerif/Intent/R2A2Cap.md, Internal architecture forks decided on the owner's behalf\n\
+    by agents\n\
+    under agents-below-r2a2cap\n\
+    record AcornVerif.Intent.R2A2Cap.r2a2Cap\n\
+    revision 1312\n\
+    | # The intent record AcornVerif.Intent.R2A2Cap.r2a2Cap\n\
+    | \n\
+    | Each statement is printed exactly: as Lean syntax that Lean elaborates back to the term its kernel checks, binder names and metadata aside, from the root namespace with nothing opened. The plain words after it are written by a model and are trusted, not proved.\n\
+    | \n\
+    | ## Shape\n\
+    | \n\
+    | ### The subject\n\
+    | \n\
+    | ```lean\n\
+    | @LeanIntent.Shape.bundle.{0} AcornVerif.Intent.R2A2Cap.Model AcornVerif.Intent.R2A2Cap.Config (fun (w : AcornVerif.Intent.R2A2Cap.Model) => AcornVerif.Intent.R2A2Cap.Model.cfg w) AcornVerif.Intent.R2A2Cap.mStepSize (@List.cons.{1} (LeanIntent.Member.{0} AcornVerif.Intent.R2A2Cap.Model) AcornVerif.Intent.R2A2Cap.mUpdateBeta (@List.cons.{1} (LeanIntent.Member.{0} AcornVerif.Intent.R2A2Cap.Model) AcornVerif.Intent.R2A2Cap.mSparseUnit (@List.cons.{1} (LeanIntent.Member.{0} AcornVerif.Intent.R2A2Cap.Model) AcornVerif.Intent.R2A2Cap.mPerturbationUtil (@List.cons.{1} (LeanIntent.Member.{0} AcornVerif.Intent.R2A2Cap.Model) AcornVerif.Intent.R2A2Cap.mGtEligible (@List.cons.{1} (LeanIntent.Member.{0} AcornVerif.Intent.R2A2Cap.Model) AcornVerif.Intent.R2A2Cap.mBiasTransfer (@List.cons.{1} (LeanIntent.Member.{0} AcornVerif.Intent.R2A2Cap.Model) AcornVerif.Intent.R2A2Cap.mAdmitWord32 (@List.cons.{1} (LeanIntent.Member.{0} AcornVerif.Intent.R2A2Cap.Model) AcornVerif.Intent.R2A2Cap.mSelectTie (@List.nil.{1} (LeanIntent.Member.{0} AcornVerif.Intent.R2A2Cap.Model)))))))))\n\
+    | ```\n\
+    | \n\
+    | - **Requires:** A Config plus eight pure R2-A2-Cap operator functions.\n\
+    | - **Rules out:** Any idle operator ignoring its inputs (O4).\n\
+    | - **Still allows:** Any concrete implementation of the bundle.\n\
+    | - **Freedom O5 leaves:** Internal layouts, scheduling, and exact Phase-0 defaults.\n\
+    | \n\
+    | ## Domain hypotheses\n\
+    | \n\
+    | None.\n\
+    | \n\
+    | ## Properties\n\
+    | \n\
+    | ### sparse bilinear/TanhGLU bank has positive dims, even bounded fan-in, distinct wiring, positive work, and bounded responsive activations in [-1, 1]\n\
+    | \n\
+    | ```lean\n\
+    | fun (w : AcornVerif.Intent.R2A2Cap.Model) => And (And (@LT.lt.{0} Nat instLTNat (@OfNat.ofNat.{0} Nat (nat_lit 0) (instOfNatNat (nat_lit 0))) (AcornVerif.Intent.R2A2Cap.Config.obsDim (AcornVerif.Intent.R2A2Cap.Model.cfg w))) (And (@LT.lt.{0} Nat instLTNat (@OfNat.ofNat.{0} Nat (nat_lit 0) (instOfNatNat (nat_lit 0))) (AcornVerif.Intent.R2A2Cap.Config.bankSize (AcornVerif.Intent.R2A2Cap.Model.cfg w))) (And (@LE.le.{0} Nat instLENat (@OfNat.ofNat.{0} Nat (nat_lit 2) (instOfNatNat (nat_lit 2))) (AcornVerif.Intent.R2A2Cap.Config.fanIn (AcornVerif.Intent.R2A2Cap.Model.cfg w))) (And (@LE.le.{0} Nat instLENat (AcornVerif.Intent.R2A2Cap.Config.fanIn (AcornVerif.Intent.R2A2Cap.Model.cfg w)) (AcornVerif.Intent.R2A2Cap.Config.obsDim (AcornVerif.Intent.R2A2Cap.Model.cfg w))) (And (@Eq.{1} Nat (@HMod.hMod.{0, 0, 0} Nat Nat Nat (@instHMod.{0} Nat Nat.instMod) (AcornVerif.Intent.R2A2Cap.Config.fanIn (AcornVerif.Intent.R2A2Cap.Model.cfg w)) (@OfNat.ofNat.{0} Nat (nat_lit 2) (instOfNatNat (nat_lit 2)))) (@OfNat.ofNat.{0} Nat (nat_lit 0) (instOfNatNat (nat_lit 0)))) (And (@LT.lt.{0} Nat instLTNat (@OfNat.ofNat.{0} Nat (nat_lit 0) (instOfNatNat (nat_lit 0))) (AcornVerif.Intent.R2A2Cap.Config.actCount (AcornVerif.Intent.R2A2Cap.Model.cfg w))) (And (@LT.lt.{0} Nat instLTNat (@OfNat.ofNat.{0} Nat (nat_lit 0) (instOfNatNat (nat_lit 0))) (AcornVerif.Intent.R2A2Cap.Config.workPerStep (AcornVerif.Intent.R2A2Cap.Model.cfg w))) (And (@Eq.{1} Nat (@List.length.{0} (List.{0} Nat) (AcornVerif.Intent.R2A2Cap.Config.fanInIndices (AcornVerif.Intent.R2A2Cap.Model.cfg w))) (AcornVerif.Intent.R2A2Cap.Config.bankSize (AcornVerif.Intent.R2A2Cap.Model.cfg w))) (∀ (idxs : List.{0} Nat), @Membership.mem.{0, 0} (List.{0} Nat) (List.{0} (List.{0} Nat)) (@List.instMembership.{0} (List.{0} Nat)) (AcornVerif.Intent.R2A2Cap.Config.fanInIndices (AcornVerif.Intent.R2A2Cap.Model.cfg w)) idxs → And (@Eq.{1} Nat (@List.length.{0} Nat idxs) (AcornVerif.Intent.R2A2Cap.Config.fanIn (AcornVerif.Intent.R2A2Cap.Model.cfg w))) (And (@List.Nodup.{0} Nat idxs) (∀ (j : Nat), @Membership.mem.{0, 0} Nat (List.{0} Nat) (@List.instMembership.{0} Nat) idxs j → @LT.lt.{0} Nat instLTNat j (AcornVerif.Intent.R2A2Cap.Config.obsDim (AcornVerif.Intent.R2A2Cap.Model.cfg w))))))))))))) (And (∀ (k : AcornVerif.Intent.R2A2Cap.UnitKind), ∀ (p : Rat), ∀ (q : Rat), And (@LE.le.{0} Rat Rat.instLE (@Neg.neg.{0} Rat Rat.instNeg (@OfNat.ofNat.{0} Rat (nat_lit 1) (@Rat.instOfNat (nat_lit 1)))) (AcornVerif.Intent.R2A2Cap.Model.sparseUnit w (@Prod.mk.{0, 0} AcornVerif.Intent.R2A2Cap.UnitKind (Prod.{0, 0} Rat Rat) k (@Prod.mk.{0, 0} Rat Rat p q)))) (@LE.le.{0} Rat Rat.instLE (AcornVerif.Intent.R2A2Cap.Model.sparseUnit w (@Prod.mk.{0, 0} AcornVerif.Intent.R2A2Cap.UnitKind (Prod.{0, 0} Rat Rat) k (@Prod.mk.{0, 0} Rat Rat p q))) (@OfNat.ofNat.{0} Rat (nat_lit 1) (@Rat.instOfNat (nat_lit 1))))) (And (∀ (k : AcornVerif.Intent.R2A2Cap.UnitKind), ∀ (q : Rat), @Eq.{1} Rat (AcornVerif.Intent.R2A2Cap.Model.sparseUnit w (@Prod.mk.{0, 0} AcornVerif.Intent.R2A2Cap.UnitKind (Prod.{0, 0} Rat Rat) k (@Prod.mk.{0, 0} Rat Rat (@OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0))) q))) (@OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0)))) (And (∀ (p : Rat), @Eq.{1} Rat (AcornVerif.Intent.R2A2Cap.Model.sparseUnit w (@Prod.mk.{0, 0} AcornVerif.Intent.R2A2Cap.UnitKind (Prod.{0, 0} Rat Rat) AcornVerif.Intent.R2A2Cap.UnitKind.bilinear (@Prod.mk.{0, 0} Rat Rat p (@OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0)))))) (@OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0)))) (And (∀ (p : Rat), @Ne.{1} Rat p (@OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0))) → @Ne.{1} Rat (AcornVerif.Intent.R2A2Cap.Model.sparseUnit w (@Prod.mk.{0, 0} AcornVerif.Intent.R2A2Cap.UnitKind (Prod.{0, 0} Rat Rat) AcornVerif.Intent.R2A2Cap.UnitKind.tanhGlu (@Prod.mk.{0, 0} Rat Rat p (@OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0)))))) (@OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0)))) (∀ (p : Rat), @Ne.{1} Rat p (@OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0))) → @Exists.{1} Rat (fun (q : Rat) => @Ne.{1} Rat (AcornVerif.Intent.R2A2Cap.Model.sparseUnit w (@Prod.mk.{0, 0} AcornVerif.Intent.R2A2Cap.UnitKind (Prod.{0, 0} Rat Rat) AcornVerif.Intent.R2A2Cap.UnitKind.bilinear (@Prod.mk.{0, 0} Rat Rat p q))) (@OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0)))))))))\n\
+    | ```\n\
+    | \n\
+    | - **Requires:** Positive dims, even bounded fan-in, distinct wiring, positive work, bounded activations.\n\
+    | - **Rules out:** Duplicate wiring, unbounded outputs, or dead TanhGLU at zero gate.\n\
+    | - **Still allows:** Phase-0 K=64, k_fan=16 or small models with bilinear and TanhGLU units.\n\
+    | - **Freedom O5 leaves:** Bank size K, fan-in k_fan, squashing curves in [-1, 1], and unit mix.\n\
+    | \n\
+    | ### sub-unity block overshoot budgets, sparse GD in (0, 1), scale-symmetric cold start, monotone positive stepSize capped at eta per block, and exact clamped updateBeta on [betaMin, betaMax]\n\
+    | \n\
+    | ```lean\n\
+    | fun (w : AcornVerif.Intent.R2A2Cap.Model) => And (And (@LT.lt.{0} Rat Rat.instLT (@OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0))) (AcornVerif.Intent.R2A2Cap.Config.etaLin (AcornVerif.Intent.R2A2Cap.Model.cfg w))) (And (@LT.lt.{0} Rat Rat.instLT (@OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0))) (AcornVerif.Intent.R2A2Cap.Config.etaNl (AcornVerif.Intent.R2A2Cap.Model.cfg w))) (And (@LT.lt.{0} Rat Rat.instLT (@OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0))) (AcornVerif.Intent.R2A2Cap.Config.etaBias (AcornVerif.Intent.R2A2Cap.Model.cfg w))) (And (@LT.lt.{0} Rat Rat.instLT (@HAdd.hAdd.{0, 0, 0} Rat Rat Rat (@instHAdd.{0} Rat Rat.instAdd) (@HAdd.hAdd.{0, 0, 0} Rat Rat Rat (@instHAdd.{0} Rat Rat.instAdd) (AcornVerif.Intent.R2A2Cap.Config.etaLin (AcornVerif.Intent.R2A2Cap.Model.cfg w)) (AcornVerif.Intent.R2A2Cap.Config.etaNl (AcornVerif.Intent.R2A2Cap.Model.cfg w))) (AcornVerif.Intent.R2A2Cap.Config.etaBias (AcornVerif.Intent.R2A2Cap.Model.cfg w))) (@OfNat.ofNat.{0} Rat (nat_lit 1) (@Rat.instOfNat (nat_lit 1)))) (And (@LT.lt.{0} Rat Rat.instLT (@OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0))) (AcornVerif.Intent.R2A2Cap.Config.etaSparse (AcornVerif.Intent.R2A2Cap.Model.cfg w))) (And (@LT.lt.{0} Rat Rat.instLT (AcornVerif.Intent.R2A2Cap.Config.etaSparse (AcornVerif.Intent.R2A2Cap.Model.cfg w)) (@OfNat.ofNat.{0} Rat (nat_lit 1) (@Rat.instOfNat (nat_lit 1)))) (And (@LT.lt.{0} Rat Rat.instLT (@OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0))) (AcornVerif.Intent.R2A2Cap.Config.alphaInitLin (AcornVerif.Intent.R2A2Cap.Model.cfg w))) (And (@LE.le.{0} Rat Rat.instLE (@HMul.hMul.{0, 0, 0} Rat Rat Rat (@instHMul.{0} Rat Rat.instMul) (AcornVerif.Intent.R2A2Cap.Config.alphaInitLin (AcornVerif.Intent.R2A2Cap.Model.cfg w)) (@Nat.cast.{0} Rat Rat.instNatCast (AcornVerif.Intent.R2A2Cap.Config.obsDim (AcornVerif.Intent.R2A2Cap.Model.cfg w)))) (AcornVerif.Intent.R2A2Cap.Config.etaLin (AcornVerif.Intent.R2A2Cap.Model.cfg w))) (And (@LT.lt.{0} Rat Rat.instLT (@OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0))) (AcornVerif.Intent.R2A2Cap.Config.alphaInitNl (AcornVerif.Intent.R2A2Cap.Model.cfg w))) (And (@LE.le.{0} Rat Rat.instLE (@HMul.hMul.{0, 0, 0} Rat Rat Rat (@instHMul.{0} Rat Rat.instMul) (AcornVerif.Intent.R2A2Cap.Config.alphaInitNl (AcornVerif.Intent.R2A2Cap.Model.cfg w)) (@Nat.cast.{0} Rat Rat.instNatCast (AcornVerif.Intent.R2A2Cap.Config.bankSize (AcornVerif.Intent.R2A2Cap.Model.cfg w)))) (AcornVerif.Intent.R2A2Cap.Config.etaNl (AcornVerif.Intent.R2A2Cap.Model.cfg w))) (And (@LT.lt.{0} Rat Rat.instLT (@OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0))) (AcornVerif.Intent.R2A2Cap.Config.alphaInitBias (AcornVerif.Intent.R2A2Cap.Model.cfg w))) (@LE.le.{0} Rat Rat.instLE (AcornVerif.Intent.R2A2Cap.Config.alphaInitBias (AcornVerif.Intent.R2A2Cap.Model.cfg w)) (AcornVerif.Intent.R2A2Cap.Config.etaBias (AcornVerif.Intent.R2A2Cap.Model.cfg w)))))))))))))) (And (∀ (b : AcornVerif.Intent.R2A2Cap.Block), @LT.lt.{0} Rat Rat.instLT (AcornVerif.Intent.R2A2Cap.Config.betaMin (AcornVerif.Intent.R2A2Cap.Model.cfg w)) (AcornVerif.Intent.R2A2Cap.Config.betaMaxOf (AcornVerif.Intent.R2A2Cap.Model.cfg w) b)) (And (∀ (β : Rat), @LE.le.{0} Rat Rat.instLE (AcornVerif.Intent.R2A2Cap.Config.betaMin (AcornVerif.Intent.R2A2Cap.Model.cfg w)) β → @LT.lt.{0} Rat Rat.instLT (@OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0))) (AcornVerif.Intent.R2A2Cap.Model.stepSize w β)) (And (∀ (β₁ : Rat), ∀ (β₂ : Rat), @LE.le.{0} Rat Rat.instLE (AcornVerif.Intent.R2A2Cap.Config.betaMin (AcornVerif.Intent.R2A2Cap.Model.cfg w)) β₁ → @LT.lt.{0} Rat Rat.instLT β₁ β₂ → @LT.lt.{0} Rat Rat.instLT (AcornVerif.Intent.R2A2Cap.Model.stepSize w β₁) (AcornVerif.Intent.R2A2Cap.Model.stepSize w β₂)) (And (∀ (b : AcornVerif.Intent.R2A2Cap.Block), @LE.le.{0} Rat Rat.instLE (AcornVerif.Intent.R2A2Cap.Model.stepSize w (AcornVerif.Intent.R2A2Cap.Config.betaMaxOf (AcornVerif.Intent.R2A2Cap.Model.cfg w) b)) (AcornVerif.Intent.R2A2Cap.Config.etaOf (AcornVerif.Intent.R2A2Cap.Model.cfg w) b)) (∀ (b : AcornVerif.Intent.R2A2Cap.Block), ∀ (β : Rat), ∀ (dβ : Rat), And (@LT.lt.{0} Rat Rat.instLT (@HAdd.hAdd.{0, 0, 0} Rat Rat Rat (@instHAdd.{0} Rat Rat.instAdd) β dβ) (AcornVerif.Intent.R2A2Cap.Config.betaMin (AcornVerif.Intent.R2A2Cap.Model.cfg w)) → @Eq.{1} Rat (AcornVerif.Intent.R2A2Cap.Model.updateBeta w (@Prod.mk.{0, 0} AcornVerif.Intent.R2A2Cap.Block (Prod.{0, 0} Rat Rat) b (@Prod.mk.{0, 0} Rat Rat β dβ))) (AcornVerif.Intent.R2A2Cap.Config.betaMin (AcornVerif.Intent.R2A2Cap.Model.cfg w))) (And (@LT.lt.{0} Rat Rat.instLT (AcornVerif.Intent.R2A2Cap.Config.betaMaxOf (AcornVerif.Intent.R2A2Cap.Model.cfg w) b) (@HAdd.hAdd.{0, 0, 0} Rat Rat Rat (@instHAdd.{0} Rat Rat.instAdd) β dβ) → @Eq.{1} Rat (AcornVerif.Intent.R2A2Cap.Model.updateBeta w (@Prod.mk.{0, 0} AcornVerif.Intent.R2A2Cap.Block (Prod.{0, 0} Rat Rat) b (@Prod.mk.{0, 0} Rat Rat β dβ))) (AcornVerif.Intent.R2A2Cap.Config.betaMaxOf (AcornVerif.Intent.R2A2Cap.Model.cfg w) b)) (@LE.le.{0} Rat Rat.instLE (AcornVerif.Intent.R2A2Cap.Config.betaMin (AcornVerif.Intent.R2A2Cap.Model.cfg w)) (@HAdd.hAdd.{0, 0, 0} Rat Rat Rat (@instHAdd.{0} Rat Rat.instAdd) β dβ) → @LE.le.{0} Rat Rat.instLE (@HAdd.hAdd.{0, 0, 0} Rat Rat Rat (@instHAdd.{0} Rat Rat.instAdd) β dβ) (AcornVerif.Intent.R2A2Cap.Config.betaMaxOf (AcornVerif.Intent.R2A2Cap.Model.cfg w) b) → @Eq.{1} Rat (AcornVerif.Intent.R2A2Cap.Model.updateBeta w (@Prod.mk.{0, 0} AcornVerif.Intent.R2A2Cap.Block (Prod.{0, 0} Rat Rat) b (@Prod.mk.{0, 0} Rat Rat β dβ))) (@HAdd.hAdd.{0, 0, 0} Rat Rat Rat (@instHAdd.{0} Rat Rat.instAdd) β dβ))))))))\n\
+    | ```\n\
+    | \n\
+    | - **Requires:** Sub-unity budgets, sparse GD in (0, 1), scale-symmetric init, clamped updateBeta <= eta.\n\
+    | - **Rules out:** Uncapped beta, budgets >= 1, wraparound updateBeta, zero sparse GD, or frozen updateBeta.\n\
+    | - **Still allows:** exp(beta) with betaMax = log(eta) or any monotone bounded stepSize map.\n\
+    | - **Freedom O5 leaves:** Budget split, stepSize functional form, and update delta rule inside bounds.\n\
+    | \n\
+    | ### Bellman-perturbation utility is nonnegative, vanishes at zero variance or zero weight, and strictly increases in std dev under positive weight\n\
+    | \n\
+    | ```lean\n\
+    | fun (w : AcornVerif.Intent.R2A2Cap.Model) => And (∀ (σ : Rat), ∀ (ws : Rat), @LE.le.{0} Rat Rat.instLE (@OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0))) (AcornVerif.Intent.R2A2Cap.Model.perturbationUtil w (@Prod.mk.{0, 0} Rat Rat σ ws))) (And (∀ (ws : Rat), @Eq.{1} Rat (AcornVerif.Intent.R2A2Cap.Model.perturbationUtil w (@Prod.mk.{0, 0} Rat Rat (@OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0))) ws)) (@OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0)))) (And (∀ (σ : Rat), @Eq.{1} Rat (AcornVerif.Intent.R2A2Cap.Model.perturbationUtil w (@Prod.mk.{0, 0} Rat Rat σ (@OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0))))) (@OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0)))) (∀ (σ₁ : Rat), ∀ (σ₂ : Rat), ∀ (ws : Rat), @LE.le.{0} Rat Rat.instLE (@OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0))) σ₁ → @LT.lt.{0} Rat Rat.instLT σ₁ σ₂ → @LT.lt.{0} Rat Rat.instLT (@OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0))) ws → @LT.lt.{0} Rat Rat.instLT (AcornVerif.Intent.R2A2Cap.Model.perturbationUtil w (@Prod.mk.{0, 0} Rat Rat σ₁ ws)) (AcornVerif.Intent.R2A2Cap.Model.perturbationUtil w (@Prod.mk.{0, 0} Rat Rat σ₂ ws)))))\n\
+    | ```\n\
+    | \n\
+    | - **Requires:** Nonnegative Bellman-perturbation utility, zero at zero variance/weight, rising in std.\n\
+    | - **Rules out:** Mean-magnitude utility masking I-7 zero-variance saturated units.\n\
+    | - **Still allows:** Exact sigma * sum|w| or any strictly increasing variance-weighted utility.\n\
+    | - **Freedom O5 leaves:** Outgoing weight norm and EMA variance smoothing constants.\n\
+    | \n\
+    | ### G&T eligibility requires accrual, positive maturity, confidence, and below-median utility, and bias transfer clamps wBias + fMean * wUnit onto [-weightBound, weightBound]\n\
+    | \n\
+    | ```lean\n\
+    | fun (w : AcornVerif.Intent.R2A2Cap.Model) => And (And (@LT.lt.{0} Nat instLTNat (@OfNat.ofNat.{0} Nat (nat_lit 0) (instOfNatNat (nat_lit 0))) (AcornVerif.Intent.R2A2Cap.Config.maturity (AcornVerif.Intent.R2A2Cap.Model.cfg w))) (And (@LE.le.{0} Rat Rat.instLE (@OfNat.ofNat.{0} Rat (nat_lit 1) (@Rat.instOfNat (nat_lit 1))) (AcornVerif.Intent.R2A2Cap.Config.confFactor (AcornVerif.Intent.R2A2Cap.Model.cfg w))) (∀ (q : AcornVerif.Intent.R2A2Cap.GtQuery), Iff (@Eq.{1} Bool (AcornVerif.Intent.R2A2Cap.Model.gtEligible w q) Bool.true) (And (@Eq.{1} Bool (AcornVerif.Intent.R2A2Cap.GtQuery.accrualReady q) Bool.true) (And (@LE.le.{0} Nat instLENat (AcornVerif.Intent.R2A2Cap.Config.maturity (AcornVerif.Intent.R2A2Cap.Model.cfg w)) (AcornVerif.Intent.R2A2Cap.GtQuery.age q)) (And (@LE.le.{0} Rat Rat.instLE (AcornVerif.Intent.R2A2Cap.GtQuery.meanAlpha q) (@HMul.hMul.{0, 0, 0} Rat Rat Rat (@instHMul.{0} Rat Rat.instMul) (AcornVerif.Intent.R2A2Cap.Config.confFactor (AcornVerif.Intent.R2A2Cap.Model.cfg w)) (AcornVerif.Intent.R2A2Cap.GtQuery.medAlpha q))) (@LE.le.{0} Rat Rat.instLE (AcornVerif.Intent.R2A2Cap.GtQuery.rankUtil q) (AcornVerif.Intent.R2A2Cap.GtQuery.medUtil q)))))))) (And (@LT.lt.{0} Rat Rat.instLT (@OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0))) (AcornVerif.Intent.R2A2Cap.Config.weightBound (AcornVerif.Intent.R2A2Cap.Model.cfg w))) (∀ (wb : Rat), ∀ (fm : Rat), ∀ (wu : Rat), And (@LT.lt.{0} Rat Rat.instLT (@HAdd.hAdd.{0, 0, 0} Rat Rat Rat (@instHAdd.{0} Rat Rat.instAdd) wb (@HMul.hMul.{0, 0, 0} Rat Rat Rat (@instHMul.{0} Rat Rat.instMul) fm wu)) (@Neg.neg.{0} Rat Rat.instNeg (AcornVerif.Intent.R2A2Cap.Config.weightBound (AcornVerif.Intent.R2A2Cap.Model.cfg w))) → @Eq.{1} Rat (AcornVerif.Intent.R2A2Cap.Model.biasTransfer w (@Prod.mk.{0, 0} Rat (Prod.{0, 0} Rat Rat) wb (@Prod.mk.{0, 0} Rat Rat fm wu))) (@Neg.neg.{0} Rat Rat.instNeg (AcornVerif.Intent.R2A2Cap.Config.weightBound (AcornVerif.Intent.R2A2Cap.Model.cfg w)))) (And (@LT.lt.{0} Rat Rat.instLT (AcornVerif.Intent.R2A2Cap.Config.weightBound (AcornVerif.Intent.R2A2Cap.Model.cfg w)) (@HAdd.hAdd.{0, 0, 0} Rat Rat Rat (@instHAdd.{0} Rat Rat.instAdd) wb (@HMul.hMul.{0, 0, 0} Rat Rat Rat (@instHMul.{0} Rat Rat.instMul) fm wu)) → @Eq.{1} Rat (AcornVerif.Intent.R2A2Cap.Model.biasTransfer w (@Prod.mk.{0, 0} Rat (Prod.{0, 0} Rat Rat) wb (@Prod.mk.{0, 0} Rat Rat fm wu))) (AcornVerif.Intent.R2A2Cap.Config.weightBound (AcornVerif.Intent.R2A2Cap.Model.cfg w))) (@LE.le.{0} Rat Rat.instLE (@Neg.neg.{0} Rat Rat.instNeg (AcornVerif.Intent.R2A2Cap.Config.weightBound (AcornVerif.Intent.R2A2Cap.Model.cfg w))) (@HAdd.hAdd.{0, 0, 0} Rat Rat Rat (@instHAdd.{0} Rat Rat.instAdd) wb (@HMul.hMul.{0, 0, 0} Rat Rat Rat (@instHMul.{0} Rat Rat.instMul) fm wu)) → @LE.le.{0} Rat Rat.instLE (@HAdd.hAdd.{0, 0, 0} Rat Rat Rat (@instHAdd.{0} Rat Rat.instAdd) wb (@HMul.hMul.{0, 0, 0} Rat Rat Rat (@instHMul.{0} Rat Rat.instMul) fm wu)) (AcornVerif.Intent.R2A2Cap.Config.weightBound (AcornVerif.Intent.R2A2Cap.Model.cfg w)) → @Eq.{1} Rat (AcornVerif.Intent.R2A2Cap.Model.biasTransfer w (@Prod.mk.{0, 0} Rat (Prod.{0, 0} Rat Rat) wb (@Prod.mk.{0, 0} Rat Rat fm wu))) (@HAdd.hAdd.{0, 0, 0} Rat Rat Rat (@instHAdd.{0} Rat Rat.instAdd) wb (@HMul.hMul.{0, 0, 0} Rat Rat Rat (@instHMul.{0} Rat Rat.instMul) fm wu))))))\n\
+    | ```\n\
+    | \n\
+    | - **Requires:** G&T iff accrued, mature, confident, below-median util; clamped output-preserving bias.\n\
+    | - **Rules out:** Unguarded pruning, frozen G&T, or wraparound/dropped bias transfer.\n\
+    | - **Still allows:** Any maturity > 0, confFactor >= 1, weightBound > 0 with exact clamped transfer.\n\
+    | - **Freedom O5 leaves:** Maturity horizon, confidence factor, tie-breaking, and weightBound.\n\
+    | \n\
+    | ### Binary32 admission preserves every finite word unchanged and maps non-finite words to zero, and tie-window selection matches withinWindow\n\
+    | \n\
+    | ```lean\n\
+    | fun (w : AcornVerif.Intent.R2A2Cap.Model) => And (∀ (b : UInt32), @Eq.{1} Bool (AcornVerif.Intent.R2A2Cap.isFiniteBits32 b) Bool.true → @Eq.{1} UInt32 (AcornVerif.Intent.R2A2Cap.Model.admitWord32 w b) b) (And (∀ (b : UInt32), @Eq.{1} Bool (AcornVerif.Intent.R2A2Cap.isFiniteBits32 b) Bool.false → @Eq.{1} UInt32 (AcornVerif.Intent.R2A2Cap.Model.admitWord32 w b) (@OfNat.ofNat.{0} UInt32 (nat_lit 0) (@UInt32.instOfNat (nat_lit 0)))) (And (@LE.le.{0} Rat Rat.instLE (@OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0))) (AcornVerif.Intent.R2A2Cap.Config.tieWindow (AcornVerif.Intent.R2A2Cap.Model.cfg w))) (∀ (q : Rat), ∀ (qMax : Rat), Iff (@Eq.{1} Bool (AcornVerif.Intent.R2A2Cap.Model.selectTie w (@Prod.mk.{0, 0} Rat Rat q qMax)) Bool.true) (AcornVerif.Intent.R2A2Cap.withinWindow q qMax (AcornVerif.Intent.R2A2Cap.Config.tieWindow (AcornVerif.Intent.R2A2Cap.Model.cfg w))))))\n\
+    | ```\n\
+    | \n\
+    | - **Requires:** Binary32 admission preserves finite words unchanged and zeros non-finite; exact tieWindow.\n\
+    | - **Rules out:** NaN/Inf passthrough, finite-word corruption, or off-window tie selection.\n\
+    | - **Still allows:** Any nonnegative tieWindow with exact finite-preserving Binary32 sanitizer.\n\
+    | - **Freedom O5 leaves:** Choice of tieWindow and deterministic vs stochastic tie-break.\n\
+    | \n\
+    | ## Vocabulary\n\
+    | \n\
+    | ### finite Binary32 word, a predicate over `UInt32`\n\
+    | \n\
+    | ```lean\n\
+    | fun (b : UInt32) => @Eq.{1} Bool (AcornVerif.Intent.R2A2Cap.isFiniteBits32 b) Bool.true\n\
+    | ```\n\
+    | \n\
+    | - **Requires:** Binary32 exponent bits not all ones.\n\
+    | - **Rules out:** NaN and ±Inf.\n\
+    | - **Still allows:** All finite words.\n\
+    | - **Freedom O5 leaves:** Payload.\n\
+    | \n\
+    | ### updated step size stays within block overshoot budget, a predicate over `Prod.{0, 0} AcornVerif.Intent.R2A2Cap.Model (Prod.{0, 0} AcornVerif.Intent.R2A2Cap.Block (Prod.{0, 0} Rat Rat))`\n\
+    | \n\
+    | ```lean\n\
+    | fun (x : Prod.{0, 0} AcornVerif.Intent.R2A2Cap.Model (Prod.{0, 0} AcornVerif.Intent.R2A2Cap.Block (Prod.{0, 0} Rat Rat))) => @LE.le.{0} Rat Rat.instLE (AcornVerif.Intent.R2A2Cap.Model.stepSize (@Prod.fst.{0, 0} AcornVerif.Intent.R2A2Cap.Model (Prod.{0, 0} AcornVerif.Intent.R2A2Cap.Block (Prod.{0, 0} Rat Rat)) x) (AcornVerif.Intent.R2A2Cap.Model.updateBeta (@Prod.fst.{0, 0} AcornVerif.Intent.R2A2Cap.Model (Prod.{0, 0} AcornVerif.Intent.R2A2Cap.Block (Prod.{0, 0} Rat Rat)) x) (@Prod.mk.{0, 0} AcornVerif.Intent.R2A2Cap.Block (Prod.{0, 0} Rat Rat) (@Prod.fst.{0, 0} AcornVerif.Intent.R2A2Cap.Block (Prod.{0, 0} Rat Rat) (@Prod.snd.{0, 0} AcornVerif.Intent.R2A2Cap.Model (Prod.{0, 0} AcornVerif.Intent.R2A2Cap.Block (Prod.{0, 0} Rat Rat)) x)) (@Prod.mk.{0, 0} Rat Rat (@Prod.fst.{0, 0} Rat Rat (@Prod.snd.{0, 0} AcornVerif.Intent.R2A2Cap.Block (Prod.{0, 0} Rat Rat) (@Prod.snd.{0, 0} AcornVerif.Intent.R2A2Cap.Model (Prod.{0, 0} AcornVerif.Intent.R2A2Cap.Block (Prod.{0, 0} Rat Rat)) x))) (@Prod.snd.{0, 0} Rat Rat (@Prod.snd.{0, 0} AcornVerif.Intent.R2A2Cap.Block (Prod.{0, 0} Rat Rat) (@Prod.snd.{0, 0} AcornVerif.Intent.R2A2Cap.Model (Prod.{0, 0} AcornVerif.Intent.R2A2Cap.Block (Prod.{0, 0} Rat Rat)) x))))))) (AcornVerif.Intent.R2A2Cap.Config.etaOf (AcornVerif.Intent.R2A2Cap.Model.cfg (@Prod.fst.{0, 0} AcornVerif.Intent.R2A2Cap.Model (Prod.{0, 0} AcornVerif.Intent.R2A2Cap.Block (Prod.{0, 0} Rat Rat)) x)) (@Prod.fst.{0, 0} AcornVerif.Intent.R2A2Cap.Block (Prod.{0, 0} Rat Rat) (@Prod.snd.{0, 0} AcornVerif.Intent.R2A2Cap.Model (Prod.{0, 0} AcornVerif.Intent.R2A2Cap.Block (Prod.{0, 0} Rat Rat)) x)))\n\
+    | ```\n\
+    | \n\
+    | - **Requires:** Updated stepSize <= etaOf b.\n\
+    | - **Rules out:** stepSize > eta.\n\
+    | - **Still allows:** Bounded step sizes.\n\
+    | - **Freedom O5 leaves:** Exact value.\n\
+    | \n\
+    | ### unit is eligible for continual G&T replacement, a predicate over `Prod.{0, 0} AcornVerif.Intent.R2A2Cap.Model AcornVerif.Intent.R2A2Cap.GtQuery`\n\
+    | \n\
+    | ```lean\n\
+    | fun (x : Prod.{0, 0} AcornVerif.Intent.R2A2Cap.Model AcornVerif.Intent.R2A2Cap.GtQuery) => @Eq.{1} Bool (AcornVerif.Intent.R2A2Cap.Model.gtEligible (@Prod.fst.{0, 0} AcornVerif.Intent.R2A2Cap.Model AcornVerif.Intent.R2A2Cap.GtQuery x) (@Prod.snd.{0, 0} AcornVerif.Intent.R2A2Cap.Model AcornVerif.Intent.R2A2Cap.GtQuery x)) Bool.true\n\
+    | ```\n\
+    | \n\
+    | - **Requires:** gtEligible returns true.\n\
+    | - **Rules out:** Unqualified units.\n\
+    | - **Still allows:** All-4-guard units.\n\
+    | - **Freedom O5 leaves:** Tie order.\n\
+    | \n\
+    | ## Consequences\n\
+    | \n\
+    | ### every log-step-size update keeps stepSize within its block overshoot budget eta, an entailment: every subject that meets the record satisfies it\n\
+    | \n\
+    | ```lean\n\
+    | fun (w : AcornVerif.Intent.R2A2Cap.Model) => ∀ (b : AcornVerif.Intent.R2A2Cap.Block), ∀ (β : Rat), ∀ (dβ : Rat), @LE.le.{0} Rat Rat.instLE (AcornVerif.Intent.R2A2Cap.Model.stepSize w (AcornVerif.Intent.R2A2Cap.Model.updateBeta w (@Prod.mk.{0, 0} AcornVerif.Intent.R2A2Cap.Block (Prod.{0, 0} Rat Rat) b (@Prod.mk.{0, 0} Rat Rat β dβ)))) (AcornVerif.Intent.R2A2Cap.Config.etaOf (AcornVerif.Intent.R2A2Cap.Model.cfg w) b)\n\
+    | ```\n\
+    | \n\
+    | - **Requires:** Every block update keeps stepSize <= eta.\n\
+    | - **Rules out:** Weight-blowup step sizes > eta.\n\
+    | - **Still allows:** Any monotone adaptation below eta.\n\
+    | - **Freedom O5 leaves:** Adaptation rate inside bounds.\n\
+    | \n\
+    | ### any zero-variance saturated unit ranks strictly below every active positive-weight unit, an entailment: every subject that meets the record satisfies it\n\
+    | \n\
+    | ```lean\n\
+    | fun (w : AcornVerif.Intent.R2A2Cap.Model) => ∀ (σ : Rat), ∀ (ws : Rat), @LT.lt.{0} Rat Rat.instLT (@OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0))) σ → @LT.lt.{0} Rat Rat.instLT (@OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0))) ws → @LT.lt.{0} Rat Rat.instLT (AcornVerif.Intent.R2A2Cap.Model.perturbationUtil w (@Prod.mk.{0, 0} Rat Rat (@OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0))) ws)) (AcornVerif.Intent.R2A2Cap.Model.perturbationUtil w (@Prod.mk.{0, 0} Rat Rat σ ws))\n\
+    | ```\n\
+    | \n\
+    | - **Requires:** Zero-variance saturated units rank strictly below active units.\n\
+    | - **Rules out:** I-7 stuck features hiding behind high mean magnitude.\n\
+    | - **Still allows:** Any variance-weighted utility.\n\
+    | - **Freedom O5 leaves:** Exact utility scaling.\n\
+    | \n\
+    | ### any positive perturbation straddling tieWindow flips greedy tie membership, an entailment: every subject that meets the record satisfies it\n\
+    | \n\
+    | ```lean\n\
+    | fun (w : AcornVerif.Intent.R2A2Cap.Model) => ∀ (ε : Rat), @LT.lt.{0} Rat Rat.instLT (@OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0))) ε → And (@Eq.{1} Bool (AcornVerif.Intent.R2A2Cap.Model.selectTie w (@Prod.mk.{0, 0} Rat Rat (@Neg.neg.{0} Rat Rat.instNeg (AcornVerif.Intent.R2A2Cap.Config.tieWindow (AcornVerif.Intent.R2A2Cap.Model.cfg w))) (@OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0))))) Bool.true) (@Eq.{1} Bool (AcornVerif.Intent.R2A2Cap.Model.selectTie w (@Prod.mk.{0, 0} Rat Rat (@Neg.neg.{0} Rat Rat.instNeg (@HAdd.hAdd.{0, 0, 0} Rat Rat Rat (@instHAdd.{0} Rat Rat.instAdd) (AcornVerif.Intent.R2A2Cap.Config.tieWindow (AcornVerif.Intent.R2A2Cap.Model.cfg w)) ε)) (@OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0))))) Bool.false)\n\
+    | ```\n\
+    | \n\
+    | - **Requires:** Any epsilon > 0 rounding difference across tieWindow flips tie membership.\n\
+    | - **Rules out:** Exact tie-set invariance across f32 and f64 trajectories.\n\
+    | - **Still allows:** Explains S1_4096 2.35% argmax-fork divergence.\n\
+    | - **Freedom O5 leaves:** Decided on owner's behalf (1A): accept tie-fork sensitivity under Binary32 finiteness.\n\
+    | \n\
+    | ### rules out uncapped beta, mean utility, unguarded G&T, NaN passthrough, and frozen beta or frozen G&T degeneracies, an entailment: every subject that meets the record satisfies it\n\
+    | \n\
+    | ```lean\n\
+    | fun (w : AcornVerif.Intent.R2A2Cap.Model) => And (@Ne.{1} AcornVerif.Intent.R2A2Cap.Model w AcornVerif.Intent.R2A2Cap.uncappedBetaModel) (And (@Ne.{1} AcornVerif.Intent.R2A2Cap.Model w AcornVerif.Intent.R2A2Cap.meanUtilModel) (And (@Ne.{1} AcornVerif.Intent.R2A2Cap.Model w AcornVerif.Intent.R2A2Cap.thresholdGtModel) (And (@Ne.{1} AcornVerif.Intent.R2A2Cap.Model w AcornVerif.Intent.R2A2Cap.nanPassModel) (And (@Ne.{1} AcornVerif.Intent.R2A2Cap.Model w AcornVerif.Intent.R2A2Cap.frozenBetaModel) (@Ne.{1} AcornVerif.Intent.R2A2Cap.Model w AcornVerif.Intent.R2A2Cap.frozenGtModel)))))\n\
+    | ```\n\
+    | \n\
+    | - **Requires:** Refutes uncapped beta, mean util, unguarded G&T, NaN pass, frozen beta/G&T.\n\
+    | - **Rules out:** All six single-defect neighbours of baseModel.\n\
+    | - **Still allows:** Non-degenerate models.\n\
+    | - **Freedom O5 leaves:** None.\n\
+    | \n\
+    | ### requires both local sparse GD (0 < etaSparse < 1) and a positive residual linear skip, an entailment: every subject that meets the record satisfies it\n\
+    | \n\
+    | ```lean\n\
+    | fun (w : AcornVerif.Intent.R2A2Cap.Model) => And (@LT.lt.{0} Rat Rat.instLT (@OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0))) (AcornVerif.Intent.R2A2Cap.Config.etaSparse (AcornVerif.Intent.R2A2Cap.Model.cfg w))) (And (@LT.lt.{0} Rat Rat.instLT (AcornVerif.Intent.R2A2Cap.Config.etaSparse (AcornVerif.Intent.R2A2Cap.Model.cfg w)) (@OfNat.ofNat.{0} Rat (nat_lit 1) (@Rat.instOfNat (nat_lit 1)))) (And (@LT.lt.{0} Rat Rat.instLT (@OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0))) (AcornVerif.Intent.R2A2Cap.Config.etaLin (AcornVerif.Intent.R2A2Cap.Model.cfg w))) (@LT.lt.{0} Rat Rat.instLT (@OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0))) (AcornVerif.Intent.R2A2Cap.Config.alphaInitLin (AcornVerif.Intent.R2A2Cap.Model.cfg w)))))\n\
+    | ```\n\
+    | \n\
+    | - **Requires:** Mandates local sparse GD in (0, 1) and positive residual linear skip.\n\
+    | - **Rules out:** Pure G&T without sparse GD or dropping linear skip.\n\
+    | - **Still allows:** Any positive sparse GD and linear skip.\n\
+    | - **Freedom O5 leaves:** Decided on owner's behalf (3A/4A): keep sparse GD and linear skip mandatory.\n\
+    | \n\
+    | ### wider greedy tieWindow values meet the record alongside 1e-6, a possibility: some subject that meets the record satisfies it\n\
+    | \n\
+    | ```lean\n\
+    | fun (w : AcornVerif.Intent.R2A2Cap.Model) => @Ne.{1} Rat (AcornVerif.Intent.R2A2Cap.Config.tieWindow (AcornVerif.Intent.R2A2Cap.Model.cfg w)) (AcornVerif.Intent.R2A2Cap.Config.tieWindow AcornVerif.Intent.R2A2Cap.baseConfig)\n\
+    | ```\n\
+    | \n\
+    | - **Requires:** Record admits tieWindow values other than 1e-6 (e.g. 1e-3).\n\
+    | - **Rules out:** Nothing.\n\
+    | - **Still allows:** Tightening or widening tieWindow for S1_4096 parity.\n\
+    | - **Freedom O5 leaves:** Decided on owner's behalf (1A): keep tieWindow parametric (default 1e-6).\n\
+    | \n\
+    | ### different work-budget and scale configurations meet the parametric contract, a possibility: some subject that meets the record satisfies it\n\
+    | \n\
+    | ```lean\n\
+    | fun (w : AcornVerif.Intent.R2A2Cap.Model) => @Ne.{1} Nat (AcornVerif.Intent.R2A2Cap.Config.workPerStep (AcornVerif.Intent.R2A2Cap.Model.cfg w)) (AcornVerif.Intent.R2A2Cap.Config.workPerStep AcornVerif.Intent.R2A2Cap.baseConfig)\n\
+    | ```\n\
+    | \n\
+    | - **Requires:** Record admits parametric scale/work budgets rather than fixed Phase-0 literals.\n\
+    | - **Rules out:** Nothing.\n\
+    | - **Still allows:** Small formal models alongside Phase-0 defaults (K=64, k_fan=16).\n\
+    | - **Freedom O5 leaves:** Decided on owner's behalf (2A): keep parametric stability inequalities.\n\
+    | \n\
+    | ## Definitions the record's meaning reaches\n\
+    | \n\
+    | These are not statements of the record: each is a declaration that a statement above depends on, or that says what it is for a subject to meet the record and for a consequence to hold of it as shown, with everything those depend on in turn. Each is printed in full: its type, a definition's value, or for a definition by structural or well-founded recursion the equation that determines it, and an inductive type's constructors, which for a structure are its fields; a theorem's proof and an opaque constant's value are not, since no term that uses them depends on more than their types. Their plain words are those of the statements that use them.\n\
+    | \n\
+    | ### LeanIntent.Member\n\
+    | \n\
+    | A structure: an inductive type with one constructor, whose arguments after its parameters are the structure's fields, in order. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (W : Type u), Type (u + 1)\n\
+    | ```\n\
+    | \n\
+    | Of the arguments its type takes, the first 1 are parameters and the other 0 indices. Its recursor is the one Lean's kernel derives from this declaration. Its constructors, in order, each with its type:\n\
+    | \n\
+    | #### LeanIntent.Member.mk\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {W : Type u}, ∀ (name : String), ∀ (In : Type u), ∀ (Out : Type u), ∀ (get : W → In → Out), LeanIntent.Member.{u} W\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.Shape\n\
+    | \n\
+    | An inductive type. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | Type u → Type (u + 1)\n\
+    | ```\n\
+    | \n\
+    | Of the arguments its type takes, the first 0 are parameters and the other 1 indices. Its recursor is the one Lean's kernel derives from this declaration. Its constructors, in order, each with its type:\n\
+    | \n\
+    | #### LeanIntent.Shape.value\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (W : Type u), LeanIntent.Shape.{u} W\n\
+    | ```\n\
+    | \n\
+    | #### LeanIntent.Shape.function\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (A : Type u), ∀ (B : A → Type u), LeanIntent.Shape.{u} (∀ (x : A), B x)\n\
+    | ```\n\
+    | \n\
+    | #### LeanIntent.Shape.step\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (S : Type u), LeanIntent.Shape.{u} (S → S)\n\
+    | ```\n\
+    | \n\
+    | #### LeanIntent.Shape.stepOn\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (S : Type u), ∀ (I : Type u), LeanIntent.Shape.{u} (S → I → S)\n\
+    | ```\n\
+    | \n\
+    | #### LeanIntent.Shape.action\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (S : Type u), ∀ (O : Type u), LeanIntent.Shape.{u} (S → Prod.{u, u} O S)\n\
+    | ```\n\
+    | \n\
+    | #### LeanIntent.Shape.actionOn\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (S : Type u), ∀ (I : Type u), ∀ (O : Type u), LeanIntent.Shape.{u} (S → I → Prod.{u, u} O S)\n\
+    | ```\n\
+    | \n\
+    | #### LeanIntent.Shape.bundle\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {W : Type u}, ∀ {D : Type u}, ∀ (data : W → D), ∀ (first : LeanIntent.Member.{u} W), ∀ (rest : List.{u + 1} (LeanIntent.Member.{u} W)), LeanIntent.Shape.{u} W\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.Model\n\
+    | \n\
+    | A structure: an inductive type with one constructor, whose arguments after its parameters are the structure's fields, in order. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | Type\n\
+    | ```\n\
+    | \n\
+    | Of the arguments its type takes, the first 0 are parameters and the other 0 indices. Its recursor is the one Lean's kernel derives from this declaration. Its constructors, in order, each with its type:\n\
+    | \n\
+    | #### AcornVerif.Intent.R2A2Cap.Model.mk\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (cfg : AcornVerif.Intent.R2A2Cap.Config), ∀ (stepSize : Rat → Rat), ∀ (updateBeta : Prod.{0, 0} AcornVerif.Intent.R2A2Cap.Block (Prod.{0, 0} Rat Rat) → Rat), ∀ (sparseUnit : Prod.{0, 0} AcornVerif.Intent.R2A2Cap.UnitKind (Prod.{0, 0} Rat Rat) → Rat), ∀ (perturbationUtil : Prod.{0, 0} Rat Rat → Rat), ∀ (gtEligible : AcornVerif.Intent.R2A2Cap.GtQuery → Bool), ∀ (biasTransfer : Prod.{0, 0} Rat (Prod.{0, 0} Rat Rat) → Rat), ∀ (admitWord32 : UInt32 → UInt32), ∀ (selectTie : Prod.{0, 0} Rat Rat → Bool), AcornVerif.Intent.R2A2Cap.Model\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.Config\n\
+    | \n\
+    | A structure: an inductive type with one constructor, whose arguments after its parameters are the structure's fields, in order. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | Type\n\
+    | ```\n\
+    | \n\
+    | Of the arguments its type takes, the first 0 are parameters and the other 0 indices. Its recursor is the one Lean's kernel derives from this declaration. Its constructors, in order, each with its type:\n\
+    | \n\
+    | #### AcornVerif.Intent.R2A2Cap.Config.mk\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (obsDim : Nat), ∀ (bankSize : Nat), ∀ (fanIn : Nat), ∀ (actCount : Nat), ∀ (fanInIndices : List.{0} (List.{0} Nat)), ∀ (etaLin : Rat), ∀ (etaNl : Rat), ∀ (etaBias : Rat), ∀ (etaSparse : Rat), ∀ (betaMin : Rat), ∀ (betaMaxLin : Rat), ∀ (betaMaxNl : Rat), ∀ (betaMaxBias : Rat), ∀ (alphaInitLin : Rat), ∀ (alphaInitNl : Rat), ∀ (alphaInitBias : Rat), ∀ (weightBound : Rat), ∀ (maturity : Nat), ∀ (confFactor : Rat), ∀ (tieWindow : Rat), ∀ (workPerStep : Nat), AcornVerif.Intent.R2A2Cap.Config\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.Block\n\
+    | \n\
+    | An inductive type. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | Type\n\
+    | ```\n\
+    | \n\
+    | Of the arguments its type takes, the first 0 are parameters and the other 0 indices. Its recursor is the one Lean's kernel derives from this declaration. Its constructors, in order, each with its type:\n\
+    | \n\
+    | #### AcornVerif.Intent.R2A2Cap.Block.linear\n\
+    | \n\
+    | ```lean\n\
+    | AcornVerif.Intent.R2A2Cap.Block\n\
+    | ```\n\
+    | \n\
+    | #### AcornVerif.Intent.R2A2Cap.Block.nonlinear\n\
+    | \n\
+    | ```lean\n\
+    | AcornVerif.Intent.R2A2Cap.Block\n\
+    | ```\n\
+    | \n\
+    | #### AcornVerif.Intent.R2A2Cap.Block.bias\n\
+    | \n\
+    | ```lean\n\
+    | AcornVerif.Intent.R2A2Cap.Block\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.UnitKind\n\
+    | \n\
+    | An inductive type. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | Type\n\
+    | ```\n\
+    | \n\
+    | Of the arguments its type takes, the first 0 are parameters and the other 0 indices. Its recursor is the one Lean's kernel derives from this declaration. Its constructors, in order, each with its type:\n\
+    | \n\
+    | #### AcornVerif.Intent.R2A2Cap.UnitKind.bilinear\n\
+    | \n\
+    | ```lean\n\
+    | AcornVerif.Intent.R2A2Cap.UnitKind\n\
+    | ```\n\
+    | \n\
+    | #### AcornVerif.Intent.R2A2Cap.UnitKind.tanhGlu\n\
+    | \n\
+    | ```lean\n\
+    | AcornVerif.Intent.R2A2Cap.UnitKind\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.GtQuery\n\
+    | \n\
+    | A structure: an inductive type with one constructor, whose arguments after its parameters are the structure's fields, in order. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | Type\n\
+    | ```\n\
+    | \n\
+    | Of the arguments its type takes, the first 0 are parameters and the other 0 indices. Its recursor is the one Lean's kernel derives from this declaration. Its constructors, in order, each with its type:\n\
+    | \n\
+    | #### AcornVerif.Intent.R2A2Cap.GtQuery.mk\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (age : Nat), ∀ (meanAlpha : Rat), ∀ (medAlpha : Rat), ∀ (rankUtil : Rat), ∀ (medUtil : Rat), ∀ (accrualReady : Bool), AcornVerif.Intent.R2A2Cap.GtQuery\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.Model.cfg\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 1, counted after the parameters in the type of AcornVerif.Intent.R2A2Cap.Model's constructor, of its argument number 1, a value of AcornVerif.Intent.R2A2Cap.Model. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.R2A2Cap.Model), AcornVerif.Intent.R2A2Cap.Config\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.mStepSize\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | LeanIntent.Member.{0} AcornVerif.Intent.R2A2Cap.Model\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | @LeanIntent.Member.mk.{0} AcornVerif.Intent.R2A2Cap.Model \"stepSize\" Rat Rat (fun (w : AcornVerif.Intent.R2A2Cap.Model) => AcornVerif.Intent.R2A2Cap.Model.stepSize w)\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.Model.stepSize\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 2, counted after the parameters in the type of AcornVerif.Intent.R2A2Cap.Model's constructor, of its argument number 1, a value of AcornVerif.Intent.R2A2Cap.Model. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.R2A2Cap.Model), Rat → Rat\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.mUpdateBeta\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | LeanIntent.Member.{0} AcornVerif.Intent.R2A2Cap.Model\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | @LeanIntent.Member.mk.{0} AcornVerif.Intent.R2A2Cap.Model \"updateBeta\" (Prod.{0, 0} AcornVerif.Intent.R2A2Cap.Block (Prod.{0, 0} Rat Rat)) Rat (fun (w : AcornVerif.Intent.R2A2Cap.Model) => AcornVerif.Intent.R2A2Cap.Model.updateBeta w)\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.Model.updateBeta\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 3, counted after the parameters in the type of AcornVerif.Intent.R2A2Cap.Model's constructor, of its argument number 1, a value of AcornVerif.Intent.R2A2Cap.Model. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.R2A2Cap.Model), Prod.{0, 0} AcornVerif.Intent.R2A2Cap.Block (Prod.{0, 0} Rat Rat) → Rat\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.mSparseUnit\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | LeanIntent.Member.{0} AcornVerif.Intent.R2A2Cap.Model\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | @LeanIntent.Member.mk.{0} AcornVerif.Intent.R2A2Cap.Model \"sparseUnit\" (Prod.{0, 0} AcornVerif.Intent.R2A2Cap.UnitKind (Prod.{0, 0} Rat Rat)) Rat (fun (w : AcornVerif.Intent.R2A2Cap.Model) => AcornVerif.Intent.R2A2Cap.Model.sparseUnit w)\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.Model.sparseUnit\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 4, counted after the parameters in the type of AcornVerif.Intent.R2A2Cap.Model's constructor, of its argument number 1, a value of AcornVerif.Intent.R2A2Cap.Model. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.R2A2Cap.Model), Prod.{0, 0} AcornVerif.Intent.R2A2Cap.UnitKind (Prod.{0, 0} Rat Rat) → Rat\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.mPerturbationUtil\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | LeanIntent.Member.{0} AcornVerif.Intent.R2A2Cap.Model\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | @LeanIntent.Member.mk.{0} AcornVerif.Intent.R2A2Cap.Model \"perturbationUtil\" (Prod.{0, 0} Rat Rat) Rat (fun (w : AcornVerif.Intent.R2A2Cap.Model) => AcornVerif.Intent.R2A2Cap.Model.perturbationUtil w)\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.Model.perturbationUtil\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 5, counted after the parameters in the type of AcornVerif.Intent.R2A2Cap.Model's constructor, of its argument number 1, a value of AcornVerif.Intent.R2A2Cap.Model. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.R2A2Cap.Model), Prod.{0, 0} Rat Rat → Rat\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.mGtEligible\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | LeanIntent.Member.{0} AcornVerif.Intent.R2A2Cap.Model\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | @LeanIntent.Member.mk.{0} AcornVerif.Intent.R2A2Cap.Model \"gtEligible\" AcornVerif.Intent.R2A2Cap.GtQuery Bool (fun (w : AcornVerif.Intent.R2A2Cap.Model) => AcornVerif.Intent.R2A2Cap.Model.gtEligible w)\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.Model.gtEligible\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 6, counted after the parameters in the type of AcornVerif.Intent.R2A2Cap.Model's constructor, of its argument number 1, a value of AcornVerif.Intent.R2A2Cap.Model. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.R2A2Cap.Model), AcornVerif.Intent.R2A2Cap.GtQuery → Bool\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.mBiasTransfer\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | LeanIntent.Member.{0} AcornVerif.Intent.R2A2Cap.Model\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | @LeanIntent.Member.mk.{0} AcornVerif.Intent.R2A2Cap.Model \"biasTransfer\" (Prod.{0, 0} Rat (Prod.{0, 0} Rat Rat)) Rat (fun (w : AcornVerif.Intent.R2A2Cap.Model) => AcornVerif.Intent.R2A2Cap.Model.biasTransfer w)\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.Model.biasTransfer\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 7, counted after the parameters in the type of AcornVerif.Intent.R2A2Cap.Model's constructor, of its argument number 1, a value of AcornVerif.Intent.R2A2Cap.Model. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.R2A2Cap.Model), Prod.{0, 0} Rat (Prod.{0, 0} Rat Rat) → Rat\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.mAdmitWord32\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | LeanIntent.Member.{0} AcornVerif.Intent.R2A2Cap.Model\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | @LeanIntent.Member.mk.{0} AcornVerif.Intent.R2A2Cap.Model \"admitWord32\" UInt32 UInt32 (fun (w : AcornVerif.Intent.R2A2Cap.Model) => AcornVerif.Intent.R2A2Cap.Model.admitWord32 w)\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.Model.admitWord32\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 8, counted after the parameters in the type of AcornVerif.Intent.R2A2Cap.Model's constructor, of its argument number 1, a value of AcornVerif.Intent.R2A2Cap.Model. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.R2A2Cap.Model), UInt32 → UInt32\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.mSelectTie\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | LeanIntent.Member.{0} AcornVerif.Intent.R2A2Cap.Model\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | @LeanIntent.Member.mk.{0} AcornVerif.Intent.R2A2Cap.Model \"selectTie\" (Prod.{0, 0} Rat Rat) Bool (fun (w : AcornVerif.Intent.R2A2Cap.Model) => AcornVerif.Intent.R2A2Cap.Model.selectTie w)\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.Model.selectTie\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 9, counted after the parameters in the type of AcornVerif.Intent.R2A2Cap.Model's constructor, of its argument number 1, a value of AcornVerif.Intent.R2A2Cap.Model. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.R2A2Cap.Model), Prod.{0, 0} Rat Rat → Bool\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.Config.obsDim\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 1, counted after the parameters in the type of AcornVerif.Intent.R2A2Cap.Config's constructor, of its argument number 1, a value of AcornVerif.Intent.R2A2Cap.Config. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.R2A2Cap.Config), Nat\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.Config.bankSize\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 2, counted after the parameters in the type of AcornVerif.Intent.R2A2Cap.Config's constructor, of its argument number 1, a value of AcornVerif.Intent.R2A2Cap.Config. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.R2A2Cap.Config), Nat\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.Config.fanIn\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 3, counted after the parameters in the type of AcornVerif.Intent.R2A2Cap.Config's constructor, of its argument number 1, a value of AcornVerif.Intent.R2A2Cap.Config. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.R2A2Cap.Config), Nat\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.Config.actCount\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 4, counted after the parameters in the type of AcornVerif.Intent.R2A2Cap.Config's constructor, of its argument number 1, a value of AcornVerif.Intent.R2A2Cap.Config. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.R2A2Cap.Config), Nat\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.Config.workPerStep\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 21, counted after the parameters in the type of AcornVerif.Intent.R2A2Cap.Config's constructor, of its argument number 1, a value of AcornVerif.Intent.R2A2Cap.Config. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.R2A2Cap.Config), Nat\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.Config.fanInIndices\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 5, counted after the parameters in the type of AcornVerif.Intent.R2A2Cap.Config's constructor, of its argument number 1, a value of AcornVerif.Intent.R2A2Cap.Config. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.R2A2Cap.Config), List.{0} (List.{0} Nat)\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.Config.etaLin\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 6, counted after the parameters in the type of AcornVerif.Intent.R2A2Cap.Config's constructor, of its argument number 1, a value of AcornVerif.Intent.R2A2Cap.Config. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.R2A2Cap.Config), Rat\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.Config.etaNl\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 7, counted after the parameters in the type of AcornVerif.Intent.R2A2Cap.Config's constructor, of its argument number 1, a value of AcornVerif.Intent.R2A2Cap.Config. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.R2A2Cap.Config), Rat\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.Config.etaBias\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 8, counted after the parameters in the type of AcornVerif.Intent.R2A2Cap.Config's constructor, of its argument number 1, a value of AcornVerif.Intent.R2A2Cap.Config. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.R2A2Cap.Config), Rat\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.Config.etaSparse\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 9, counted after the parameters in the type of AcornVerif.Intent.R2A2Cap.Config's constructor, of its argument number 1, a value of AcornVerif.Intent.R2A2Cap.Config. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.R2A2Cap.Config), Rat\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.Config.alphaInitLin\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 14, counted after the parameters in the type of AcornVerif.Intent.R2A2Cap.Config's constructor, of its argument number 1, a value of AcornVerif.Intent.R2A2Cap.Config. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.R2A2Cap.Config), Rat\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.Config.alphaInitNl\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 15, counted after the parameters in the type of AcornVerif.Intent.R2A2Cap.Config's constructor, of its argument number 1, a value of AcornVerif.Intent.R2A2Cap.Config. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.R2A2Cap.Config), Rat\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.Config.alphaInitBias\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 16, counted after the parameters in the type of AcornVerif.Intent.R2A2Cap.Config's constructor, of its argument number 1, a value of AcornVerif.Intent.R2A2Cap.Config. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.R2A2Cap.Config), Rat\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.Config.betaMin\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 10, counted after the parameters in the type of AcornVerif.Intent.R2A2Cap.Config's constructor, of its argument number 1, a value of AcornVerif.Intent.R2A2Cap.Config. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.R2A2Cap.Config), Rat\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.Config.betaMaxOf\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (c : AcornVerif.Intent.R2A2Cap.Config), AcornVerif.Intent.R2A2Cap.Block → Rat\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun (c : AcornVerif.Intent.R2A2Cap.Config) => fun (x : AcornVerif.Intent.R2A2Cap.Block) => AcornVerif.Intent.R2A2Cap.Config.etaOf.match_1.{1} (fun (x_1 : AcornVerif.Intent.R2A2Cap.Block) => Rat) x (fun («_» : Unit) => AcornVerif.Intent.R2A2Cap.Config.betaMaxLin c) (fun («_» : Unit) => AcornVerif.Intent.R2A2Cap.Config.betaMaxNl c) (fun («_» : Unit) => AcornVerif.Intent.R2A2Cap.Config.betaMaxBias c)\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.Config.etaOf.match_1\n\
+    | \n\
+    | A definition. It has the universe parameter u_1. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (motive : AcornVerif.Intent.R2A2Cap.Block → Sort u_1), ∀ (x : AcornVerif.Intent.R2A2Cap.Block), ∀ (h_1 : ∀ («_» : Unit), motive AcornVerif.Intent.R2A2Cap.Block.linear), ∀ (h_2 : ∀ («_» : Unit), motive AcornVerif.Intent.R2A2Cap.Block.nonlinear), ∀ (h_3 : ∀ («_» : Unit), motive AcornVerif.Intent.R2A2Cap.Block.bias), motive x\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun (motive : AcornVerif.Intent.R2A2Cap.Block → Sort u_1) => fun (x : AcornVerif.Intent.R2A2Cap.Block) => fun (h_1 : ∀ («_» : Unit), motive AcornVerif.Intent.R2A2Cap.Block.linear) => fun (h_2 : ∀ («_» : Unit), motive AcornVerif.Intent.R2A2Cap.Block.nonlinear) => fun (h_3 : ∀ («_» : Unit), motive AcornVerif.Intent.R2A2Cap.Block.bias) => @AcornVerif.Intent.R2A2Cap.Block.casesOn.{u_1} (fun (x_1 : AcornVerif.Intent.R2A2Cap.Block) => motive x_1) x (h_1 Unit.unit) (h_2 Unit.unit) (h_3 Unit.unit)\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.Block.casesOn\n\
+    | \n\
+    | A definition. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {motive : ∀ (t : AcornVerif.Intent.R2A2Cap.Block), Sort u}, ∀ (t : AcornVerif.Intent.R2A2Cap.Block), ∀ (linear : motive AcornVerif.Intent.R2A2Cap.Block.linear), ∀ (nonlinear : motive AcornVerif.Intent.R2A2Cap.Block.nonlinear), ∀ (bias : motive AcornVerif.Intent.R2A2Cap.Block.bias), motive t\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun {motive : ∀ (t : AcornVerif.Intent.R2A2Cap.Block), Sort u} => fun (t : AcornVerif.Intent.R2A2Cap.Block) => fun (linear : motive AcornVerif.Intent.R2A2Cap.Block.linear) => fun (nonlinear : motive AcornVerif.Intent.R2A2Cap.Block.nonlinear) => fun (bias : motive AcornVerif.Intent.R2A2Cap.Block.bias) => @AcornVerif.Intent.R2A2Cap.Block.rec.{u} motive linear nonlinear bias t\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.Config.betaMaxLin\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 11, counted after the parameters in the type of AcornVerif.Intent.R2A2Cap.Config's constructor, of its argument number 1, a value of AcornVerif.Intent.R2A2Cap.Config. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.R2A2Cap.Config), Rat\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.Config.betaMaxNl\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 12, counted after the parameters in the type of AcornVerif.Intent.R2A2Cap.Config's constructor, of its argument number 1, a value of AcornVerif.Intent.R2A2Cap.Config. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.R2A2Cap.Config), Rat\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.Config.betaMaxBias\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 13, counted after the parameters in the type of AcornVerif.Intent.R2A2Cap.Config's constructor, of its argument number 1, a value of AcornVerif.Intent.R2A2Cap.Config. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.R2A2Cap.Config), Rat\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.Config.etaOf\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (c : AcornVerif.Intent.R2A2Cap.Config), AcornVerif.Intent.R2A2Cap.Block → Rat\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun (c : AcornVerif.Intent.R2A2Cap.Config) => fun (x : AcornVerif.Intent.R2A2Cap.Block) => AcornVerif.Intent.R2A2Cap.Config.etaOf.match_1.{1} (fun (x_1 : AcornVerif.Intent.R2A2Cap.Block) => Rat) x (fun («_» : Unit) => AcornVerif.Intent.R2A2Cap.Config.etaLin c) (fun («_» : Unit) => AcornVerif.Intent.R2A2Cap.Config.etaNl c) (fun («_» : Unit) => AcornVerif.Intent.R2A2Cap.Config.etaBias c)\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.Config.maturity\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 18, counted after the parameters in the type of AcornVerif.Intent.R2A2Cap.Config's constructor, of its argument number 1, a value of AcornVerif.Intent.R2A2Cap.Config. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.R2A2Cap.Config), Nat\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.Config.confFactor\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 19, counted after the parameters in the type of AcornVerif.Intent.R2A2Cap.Config's constructor, of its argument number 1, a value of AcornVerif.Intent.R2A2Cap.Config. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.R2A2Cap.Config), Rat\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.GtQuery.accrualReady\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 6, counted after the parameters in the type of AcornVerif.Intent.R2A2Cap.GtQuery's constructor, of its argument number 1, a value of AcornVerif.Intent.R2A2Cap.GtQuery. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.R2A2Cap.GtQuery), Bool\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.GtQuery.age\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 1, counted after the parameters in the type of AcornVerif.Intent.R2A2Cap.GtQuery's constructor, of its argument number 1, a value of AcornVerif.Intent.R2A2Cap.GtQuery. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.R2A2Cap.GtQuery), Nat\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.GtQuery.meanAlpha\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 2, counted after the parameters in the type of AcornVerif.Intent.R2A2Cap.GtQuery's constructor, of its argument number 1, a value of AcornVerif.Intent.R2A2Cap.GtQuery. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.R2A2Cap.GtQuery), Rat\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.GtQuery.medAlpha\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 3, counted after the parameters in the type of AcornVerif.Intent.R2A2Cap.GtQuery's constructor, of its argument number 1, a value of AcornVerif.Intent.R2A2Cap.GtQuery. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.R2A2Cap.GtQuery), Rat\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.GtQuery.rankUtil\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 4, counted after the parameters in the type of AcornVerif.Intent.R2A2Cap.GtQuery's constructor, of its argument number 1, a value of AcornVerif.Intent.R2A2Cap.GtQuery. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.R2A2Cap.GtQuery), Rat\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.GtQuery.medUtil\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 5, counted after the parameters in the type of AcornVerif.Intent.R2A2Cap.GtQuery's constructor, of its argument number 1, a value of AcornVerif.Intent.R2A2Cap.GtQuery. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.R2A2Cap.GtQuery), Rat\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.Config.weightBound\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 17, counted after the parameters in the type of AcornVerif.Intent.R2A2Cap.Config's constructor, of its argument number 1, a value of AcornVerif.Intent.R2A2Cap.Config. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.R2A2Cap.Config), Rat\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.isFiniteBits32\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (bits : UInt32), Bool\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun (bits : UInt32) => @bne.{0} UInt32 (@Std.PreorderPackage.toBEq.{0} UInt32 (@Std.LinearPreorderPackage.toPreorderPackage.{0} UInt32 (@Std.LinearOrderPackage.toLinearPreorderPackage.{0} UInt32 instLinearOrderPackageUInt32))) (@HAnd.hAnd.{0, 0, 0} UInt32 UInt32 UInt32 (@instHAndOfAndOp.{0} UInt32 instAndOpUInt32) (@HShiftRight.hShiftRight.{0, 0, 0} UInt32 UInt32 UInt32 (@instHShiftRightOfShiftRight.{0} UInt32 instShiftRightUInt32) bits (@OfNat.ofNat.{0} UInt32 (nat_lit 23) (@UInt32.instOfNat (nat_lit 23)))) (@OfNat.ofNat.{0} UInt32 (nat_lit 255) (@UInt32.instOfNat (nat_lit 255)))) (@OfNat.ofNat.{0} UInt32 (nat_lit 255) (@UInt32.instOfNat (nat_lit 255)))\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.Config.tieWindow\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 20, counted after the parameters in the type of AcornVerif.Intent.R2A2Cap.Config's constructor, of its argument number 1, a value of AcornVerif.Intent.R2A2Cap.Config. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.R2A2Cap.Config), Rat\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.withinWindow\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (q : Rat), ∀ (qMax : Rat), ∀ (win : Rat), Prop\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun (q : Rat) => fun (qMax : Rat) => fun (win : Rat) => And (@LE.le.{0} Rat Rat.instLE (@Neg.neg.{0} Rat Rat.instNeg win) (@HSub.hSub.{0, 0, 0} Rat Rat Rat (@instHSub.{0} Rat Rat.instSub) qMax q)) (@LE.le.{0} Rat Rat.instLE (@HSub.hSub.{0, 0, 0} Rat Rat Rat (@instHSub.{0} Rat Rat.instSub) qMax q) win)\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.uncappedBetaModel\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | AcornVerif.Intent.R2A2Cap.Model\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | have __src : AcornVerif.Intent.R2A2Cap.Model := AcornVerif.Intent.R2A2Cap.baseModel; AcornVerif.Intent.R2A2Cap.Model.mk (have x : AcornVerif.Intent.R2A2Cap.Config := AcornVerif.Intent.R2A2Cap.baseConfig; AcornVerif.Intent.R2A2Cap.Config.mk (AcornVerif.Intent.R2A2Cap.Config.obsDim x) (AcornVerif.Intent.R2A2Cap.Config.bankSize x) (AcornVerif.Intent.R2A2Cap.Config.fanIn x) (AcornVerif.Intent.R2A2Cap.Config.actCount x) (AcornVerif.Intent.R2A2Cap.Config.fanInIndices x) (AcornVerif.Intent.R2A2Cap.Config.etaLin x) (AcornVerif.Intent.R2A2Cap.Config.etaNl x) (AcornVerif.Intent.R2A2Cap.Config.etaBias x) (AcornVerif.Intent.R2A2Cap.Config.etaSparse x) (AcornVerif.Intent.R2A2Cap.Config.betaMin x) (@OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0))) (AcornVerif.Intent.R2A2Cap.Config.betaMaxNl x) (AcornVerif.Intent.R2A2Cap.Config.betaMaxBias x) (AcornVerif.Intent.R2A2Cap.Config.alphaInitLin x) (AcornVerif.Intent.R2A2Cap.Config.alphaInitNl x) (AcornVerif.Intent.R2A2Cap.Config.alphaInitBias x) (AcornVerif.Intent.R2A2Cap.Config.weightBound x) (AcornVerif.Intent.R2A2Cap.Config.maturity x) (AcornVerif.Intent.R2A2Cap.Config.confFactor x) (AcornVerif.Intent.R2A2Cap.Config.tieWindow x) (AcornVerif.Intent.R2A2Cap.Config.workPerStep x)) (AcornVerif.Intent.R2A2Cap.Model.stepSize __src) (AcornVerif.Intent.R2A2Cap.Model.updateBeta __src) (AcornVerif.Intent.R2A2Cap.Model.sparseUnit __src) (AcornVerif.Intent.R2A2Cap.Model.perturbationUtil __src) (AcornVerif.Intent.R2A2Cap.Model.gtEligible __src) (AcornVerif.Intent.R2A2Cap.Model.biasTransfer __src) (AcornVerif.Intent.R2A2Cap.Model.admitWord32 __src) (AcornVerif.Intent.R2A2Cap.Model.selectTie __src)\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.baseModel\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | AcornVerif.Intent.R2A2Cap.Model\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | AcornVerif.Intent.R2A2Cap.Model.mk AcornVerif.Intent.R2A2Cap.baseConfig (fun (β : Rat) => @HDiv.hDiv.{0, 0, 0} Rat Rat Rat (@instHDiv.{0} Rat Rat.instDiv) (@HAdd.hAdd.{0, 0, 0} Rat Rat Rat (@instHAdd.{0} Rat Rat.instAdd) β (@OfNat.ofNat.{0} Rat (nat_lit 17) (@Rat.instOfNat (nat_lit 17)))) (@OfNat.ofNat.{0} Rat (nat_lit 100) (@Rat.instOfNat (nat_lit 100)))) (fun (x : Prod.{0, 0} AcornVerif.Intent.R2A2Cap.Block (Prod.{0, 0} Rat Rat)) => AcornVerif.Intent.R2A2Cap.baseModel.match_1.{1} (fun (x_1 : Prod.{0, 0} AcornVerif.Intent.R2A2Cap.Block (Prod.{0, 0} Rat Rat)) => Rat) x (fun (b : AcornVerif.Intent.R2A2Cap.Block) => fun (β : Rat) => fun (dβ : Rat) => AcornVerif.Intent.R2A2Cap.clampRat (AcornVerif.Intent.R2A2Cap.Config.betaMin AcornVerif.Intent.R2A2Cap.baseConfig) (AcornVerif.Intent.R2A2Cap.Config.betaMaxOf AcornVerif.Intent.R2A2Cap.baseConfig b) (@HAdd.hAdd.{0, 0, 0} Rat Rat Rat (@instHAdd.{0} Rat Rat.instAdd) β dβ))) (fun (x : Prod.{0, 0} AcornVerif.Intent.R2A2Cap.UnitKind (Prod.{0, 0} Rat Rat)) => AcornVerif.Intent.R2A2Cap.baseModel.match_5.{1} (fun (x_1 : Prod.{0, 0} AcornVerif.Intent.R2A2Cap.UnitKind (Prod.{0, 0} Rat Rat)) => Rat) x (fun (k : AcornVerif.Intent.R2A2Cap.UnitKind) => fun (p : Rat) => fun (q : Rat) => AcornVerif.Intent.R2A2Cap.baseModel.match_3.{1} (fun (x_1 : AcornVerif.Intent.R2A2Cap.UnitKind) => Rat) k (fun («_» : Unit) => @HMul.hMul.{0, 0, 0} Rat Rat Rat (@instHMul.{0} Rat Rat.instMul) (AcornVerif.Intent.R2A2Cap.clampRat (@Neg.neg.{0} Rat Rat.instNeg (@OfNat.ofNat.{0} Rat (nat_lit 1) (@Rat.instOfNat (nat_lit 1)))) (@OfNat.ofNat.{0} Rat (nat_lit 1) (@Rat.instOfNat (nat_lit 1))) p) (AcornVerif.Intent.R2A2Cap.clampRat (@Neg.neg.{0} Rat Rat.instNeg (@OfNat.ofNat.{0} Rat (nat_lit 1) (@Rat.instOfNat (nat_lit 1)))) (@OfNat.ofNat.{0} Rat (nat_lit 1) (@Rat.instOfNat (nat_lit 1))) q)) (fun («_» : Unit) => @HMul.hMul.{0, 0, 0} Rat Rat Rat (@instHMul.{0} Rat Rat.instMul) (AcornVerif.Intent.R2A2Cap.clampRat (@Neg.neg.{0} Rat Rat.instNeg (@OfNat.ofNat.{0} Rat (nat_lit 1) (@Rat.instOfNat (nat_lit 1)))) (@OfNat.ofNat.{0} Rat (nat_lit 1) (@Rat.instOfNat (nat_lit 1))) p) (@HDiv.hDiv.{0, 0, 0} Rat Rat Rat (@instHDiv.{0} Rat Rat.instDiv) (@HAdd.hAdd.{0, 0, 0} Rat Rat Rat (@instHAdd.{0} Rat Rat.instAdd) (@OfNat.ofNat.{0} Rat (nat_lit 1) (@Rat.instOfNat (nat_lit 1))) (AcornVerif.Intent.R2A2Cap.clampRat (@Neg.neg.{0} Rat Rat.instNeg (@OfNat.ofNat.{0} Rat (nat_lit 1) (@Rat.instOfNat (nat_lit 1)))) (@OfNat.ofNat.{0} Rat (nat_lit 1) (@Rat.instOfNat (nat_lit 1))) q)) (@OfNat.ofNat.{0} Rat (nat_lit 2) (@Rat.instOfNat (nat_lit 2))))))) (fun (x : Prod.{0, 0} Rat Rat) => AcornVerif.Intent.R2A2Cap.baseModel.match_7.{1} (fun (x_1 : Prod.{0, 0} Rat Rat) => Rat) x (fun (σ : Rat) => fun (ws : Rat) => @HMul.hMul.{0, 0, 0} Rat Rat Rat (@instHMul.{0} Rat Rat.instMul) (AcornVerif.Intent.R2A2Cap.maxZero σ) (AcornVerif.Intent.R2A2Cap.maxZero ws))) (fun (q : AcornVerif.Intent.R2A2Cap.GtQuery) => Bool.and (Bool.and (Bool.and (AcornVerif.Intent.R2A2Cap.GtQuery.accrualReady q) (@Decidable.decide (@LE.le.{0} Nat instLENat (AcornVerif.Intent.R2A2Cap.Config.maturity AcornVerif.Intent.R2A2Cap.baseConfig) (AcornVerif.Intent.R2A2Cap.GtQuery.age q)) (Nat.decLe (AcornVerif.Intent.R2A2Cap.Config.maturity AcornVerif.Intent.R2A2Cap.baseConfig) (AcornVerif.Intent.R2A2Cap.GtQuery.age q)))) (@Decidable.decide (@LE.le.{0} Rat Rat.instLE (AcornVerif.Intent.R2A2Cap.GtQuery.meanAlpha q) (@HMul.hMul.{0, 0, 0} Rat Rat Rat (@instHMul.{0} Rat Rat.instMul) (AcornVerif.Intent.R2A2Cap.Config.confFactor AcornVerif.Intent.R2A2Cap.baseConfig) (AcornVerif.Intent.R2A2Cap.GtQuery.medAlpha q))) (Rat.instDecidableLe (AcornVerif.Intent.R2A2Cap.GtQuery.meanAlpha q) (@HMul.hMul.{0, 0, 0} Rat Rat Rat (@instHMul.{0} Rat Rat.instMul) (AcornVerif.Intent.R2A2Cap.Config.confFactor AcornVerif.Intent.R2A2Cap.baseConfig) (AcornVerif.Intent.R2A2Cap.GtQuery.medAlpha q))))) (@Decidable.decide (@LE.le.{0} Rat Rat.instLE (AcornVerif.Intent.R2A2Cap.GtQuery.rankUtil q) (AcornVerif.Intent.R2A2Cap.GtQuery.medUtil q)) (Rat.instDecidableLe (AcornVerif.Intent.R2A2Cap.GtQuery.rankUtil q) (AcornVerif.Intent.R2A2Cap.GtQuery.medUtil q)))) (fun (x : Prod.{0, 0} Rat (Prod.{0, 0} Rat Rat)) => AcornVerif.Intent.R2A2Cap.baseModel.match_9.{1} (fun (x_1 : Prod.{0, 0} Rat (Prod.{0, 0} Rat Rat)) => Rat) x (fun (wb : Rat) => fun (fm : Rat) => fun (wu : Rat) => AcornVerif.Intent.R2A2Cap.clampRat (@Neg.neg.{0} Rat Rat.instNeg (AcornVerif.Intent.R2A2Cap.Config.weightBound AcornVerif.Intent.R2A2Cap.baseConfig)) (AcornVerif.Intent.R2A2Cap.Config.weightBound AcornVerif.Intent.R2A2Cap.baseConfig) (@HAdd.hAdd.{0, 0, 0} Rat Rat Rat (@instHAdd.{0} Rat Rat.instAdd) wb (@HMul.hMul.{0, 0, 0} Rat Rat Rat (@instHMul.{0} Rat Rat.instMul) fm wu)))) (fun (b : UInt32) => @ite.{1} UInt32 (@Eq.{1} Bool (AcornVerif.Intent.R2A2Cap.isFiniteBits32 b) Bool.true) (instDecidableEqBool (AcornVerif.Intent.R2A2Cap.isFiniteBits32 b) Bool.true) b (@OfNat.ofNat.{0} UInt32 (nat_lit 0) (@UInt32.instOfNat (nat_lit 0)))) (fun (x : Prod.{0, 0} Rat Rat) => AcornVerif.Intent.R2A2Cap.baseModel.match_7.{1} (fun (x_1 : Prod.{0, 0} Rat Rat) => Bool) x (fun (q : Rat) => fun (qMax : Rat) => @Decidable.decide (And (@LE.le.{0} Rat Rat.instLE (@Neg.neg.{0} Rat Rat.instNeg (AcornVerif.Intent.R2A2Cap.Config.tieWindow AcornVerif.Intent.R2A2Cap.baseConfig)) (@HSub.hSub.{0, 0, 0} Rat Rat Rat (@instHSub.{0} Rat Rat.instSub) qMax q)) (@LE.le.{0} Rat Rat.instLE (@HSub.hSub.{0, 0, 0} Rat Rat Rat (@instHSub.{0} Rat Rat.instSub) qMax q) (AcornVerif.Intent.R2A2Cap.Config.tieWindow AcornVerif.Intent.R2A2Cap.baseConfig))) (@instDecidableAnd (@LE.le.{0} Rat Rat.instLE (@Neg.neg.{0} Rat Rat.instNeg (AcornVerif.Intent.R2A2Cap.Config.tieWindow AcornVerif.Intent.R2A2Cap.baseConfig)) (@HSub.hSub.{0, 0, 0} Rat Rat Rat (@instHSub.{0} Rat Rat.instSub) qMax q)) (@LE.le.{0} Rat Rat.instLE (@HSub.hSub.{0, 0, 0} Rat Rat Rat (@instHSub.{0} Rat Rat.instSub) qMax q) (AcornVerif.Intent.R2A2Cap.Config.tieWindow AcornVerif.Intent.R2A2Cap.baseConfig)) (Rat.instDecidableLe (@Neg.neg.{0} Rat Rat.instNeg (AcornVerif.Intent.R2A2Cap.Config.tieWindow AcornVerif.Intent.R2A2Cap.baseConfig)) (@HSub.hSub.{0, 0, 0} Rat Rat Rat (@instHSub.{0} Rat Rat.instSub) qMax q)) (Rat.instDecidableLe (@HSub.hSub.{0, 0, 0} Rat Rat Rat (@instHSub.{0} Rat Rat.instSub) qMax q) (AcornVerif.Intent.R2A2Cap.Config.tieWindow AcornVerif.Intent.R2A2Cap.baseConfig)))))\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.baseConfig\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | AcornVerif.Intent.R2A2Cap.Config\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | AcornVerif.Intent.R2A2Cap.Config.mk (@OfNat.ofNat.{0} Nat (nat_lit 4) (instOfNatNat (nat_lit 4))) (@OfNat.ofNat.{0} Nat (nat_lit 2) (instOfNatNat (nat_lit 2))) (@OfNat.ofNat.{0} Nat (nat_lit 2) (instOfNatNat (nat_lit 2))) (@OfNat.ofNat.{0} Nat (nat_lit 2) (instOfNatNat (nat_lit 2))) (@List.cons.{0} (List.{0} Nat) (@List.cons.{0} Nat (@OfNat.ofNat.{0} Nat (nat_lit 0) (instOfNatNat (nat_lit 0))) (@List.cons.{0} Nat (@OfNat.ofNat.{0} Nat (nat_lit 1) (instOfNatNat (nat_lit 1))) (@List.nil.{0} Nat))) (@List.cons.{0} (List.{0} Nat) (@List.cons.{0} Nat (@OfNat.ofNat.{0} Nat (nat_lit 2) (instOfNatNat (nat_lit 2))) (@List.cons.{0} Nat (@OfNat.ofNat.{0} Nat (nat_lit 3) (instOfNatNat (nat_lit 3))) (@List.nil.{0} Nat))) (@List.nil.{0} (List.{0} Nat)))) (@HDiv.hDiv.{0, 0, 0} Rat Rat Rat (@instHDiv.{0} Rat Rat.instDiv) (@OfNat.ofNat.{0} Rat (nat_lit 3) (@Rat.instOfNat (nat_lit 3))) (@OfNat.ofNat.{0} Rat (nat_lit 20) (@Rat.instOfNat (nat_lit 20)))) (@HDiv.hDiv.{0, 0, 0} Rat Rat Rat (@instHDiv.{0} Rat Rat.instDiv) (@OfNat.ofNat.{0} Rat (nat_lit 3) (@Rat.instOfNat (nat_lit 3))) (@OfNat.ofNat.{0} Rat (nat_lit 20) (@Rat.instOfNat (nat_lit 20)))) (@HDiv.hDiv.{0, 0, 0} Rat Rat Rat (@instHDiv.{0} Rat Rat.instDiv) (@OfNat.ofNat.{0} Rat (nat_lit 2) (@Rat.instOfNat (nat_lit 2))) (@OfNat.ofNat.{0} Rat (nat_lit 25) (@Rat.instOfNat (nat_lit 25)))) (@HDiv.hDiv.{0, 0, 0} Rat Rat Rat (@instHDiv.{0} Rat Rat.instDiv) (@OfNat.ofNat.{0} Rat (nat_lit 3) (@Rat.instOfNat (nat_lit 3))) (@OfNat.ofNat.{0} Rat (nat_lit 20) (@Rat.instOfNat (nat_lit 20)))) (@Neg.neg.{0} Rat Rat.instNeg (@OfNat.ofNat.{0} Rat (nat_lit 16) (@Rat.instOfNat (nat_lit 16)))) (@Neg.neg.{0} Rat Rat.instNeg (@OfNat.ofNat.{0} Rat (nat_lit 2) (@Rat.instOfNat (nat_lit 2)))) (@Neg.neg.{0} Rat Rat.instNeg (@OfNat.ofNat.{0} Rat (nat_lit 2) (@Rat.instOfNat (nat_lit 2)))) (@Neg.neg.{0} Rat Rat.instNeg (@OfNat.ofNat.{0} Rat (nat_lit 9) (@Rat.instOfNat (nat_lit 9)))) (@HDiv.hDiv.{0, 0, 0} Rat Rat Rat (@instHDiv.{0} Rat Rat.instDiv) (@OfNat.ofNat.{0} Rat (nat_lit 1) (@Rat.instOfNat (nat_lit 1))) (@OfNat.ofNat.{0} Rat (nat_lit 40) (@Rat.instOfNat (nat_lit 40)))) (@HDiv.hDiv.{0, 0, 0} Rat Rat Rat (@instHDiv.{0} Rat Rat.instDiv) (@OfNat.ofNat.{0} Rat (nat_lit 1) (@Rat.instOfNat (nat_lit 1))) (@OfNat.ofNat.{0} Rat (nat_lit 20) (@Rat.instOfNat (nat_lit 20)))) (@HDiv.hDiv.{0, 0, 0} Rat Rat Rat (@instHDiv.{0} Rat Rat.instDiv) (@OfNat.ofNat.{0} Rat (nat_lit 1) (@Rat.instOfNat (nat_lit 1))) (@OfNat.ofNat.{0} Rat (nat_lit 25) (@Rat.instOfNat (nat_lit 25)))) (@OfNat.ofNat.{0} Rat (nat_lit 512) (@Rat.instOfNat (nat_lit 512))) (@OfNat.ofNat.{0} Nat (nat_lit 400) (instOfNatNat (nat_lit 400))) (@HDiv.hDiv.{0, 0, 0} Rat Rat Rat (@instHDiv.{0} Rat Rat.instDiv) (@OfNat.ofNat.{0} Rat (nat_lit 21) (@Rat.instOfNat (nat_lit 21))) (@OfNat.ofNat.{0} Rat (nat_lit 20) (@Rat.instOfNat (nat_lit 20)))) (@HDiv.hDiv.{0, 0, 0} Rat Rat Rat (@instHDiv.{0} Rat Rat.instDiv) (@OfNat.ofNat.{0} Rat (nat_lit 1) (@Rat.instOfNat (nat_lit 1))) (@OfNat.ofNat.{0} Rat (nat_lit 1000000) (@Rat.instOfNat (nat_lit 1000000)))) (@OfNat.ofNat.{0} Nat (nat_lit 16) (instOfNatNat (nat_lit 16)))\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.baseModel.match_1\n\
+    | \n\
+    | A definition. It has the universe parameter u_1. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (motive : Prod.{0, 0} AcornVerif.Intent.R2A2Cap.Block (Prod.{0, 0} Rat Rat) → Sort u_1), ∀ (x : Prod.{0, 0} AcornVerif.Intent.R2A2Cap.Block (Prod.{0, 0} Rat Rat)), ∀ (h_1 : ∀ (b : AcornVerif.Intent.R2A2Cap.Block), ∀ (β : Rat), ∀ (dβ : Rat), motive (@Prod.mk.{0, 0} AcornVerif.Intent.R2A2Cap.Block (Prod.{0, 0} Rat Rat) b (@Prod.mk.{0, 0} Rat Rat β dβ))), motive x\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun (motive : Prod.{0, 0} AcornVerif.Intent.R2A2Cap.Block (Prod.{0, 0} Rat Rat) → Sort u_1) => fun (x : Prod.{0, 0} AcornVerif.Intent.R2A2Cap.Block (Prod.{0, 0} Rat Rat)) => fun (h_1 : ∀ (b : AcornVerif.Intent.R2A2Cap.Block), ∀ (β : Rat), ∀ (dβ : Rat), motive (@Prod.mk.{0, 0} AcornVerif.Intent.R2A2Cap.Block (Prod.{0, 0} Rat Rat) b (@Prod.mk.{0, 0} Rat Rat β dβ))) => @Prod.casesOn.{u_1, 0, 0} AcornVerif.Intent.R2A2Cap.Block (Prod.{0, 0} Rat Rat) (fun (x_1 : Prod.{0, 0} AcornVerif.Intent.R2A2Cap.Block (Prod.{0, 0} Rat Rat)) => motive x_1) x (fun (fst : AcornVerif.Intent.R2A2Cap.Block) => fun (snd : Prod.{0, 0} Rat Rat) => @Prod.casesOn.{u_1, 0, 0} Rat Rat (fun (x_1 : Prod.{0, 0} Rat Rat) => motive (@Prod.mk.{0, 0} AcornVerif.Intent.R2A2Cap.Block (Prod.{0, 0} Rat Rat) fst x_1)) snd (fun (x_1 : Rat) => fun (x_2 : Rat) => h_1 fst x_1 x_2))\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.clampRat\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (lo : Rat), ∀ (hi : Rat), ∀ (x : Rat), Rat\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun (lo : Rat) => fun (hi : Rat) => fun (x : Rat) => @ite.{1} Rat (@LT.lt.{0} Rat Rat.instLT x lo) (Rat.instDecidableLt x lo) lo (@ite.{1} Rat (@LT.lt.{0} Rat Rat.instLT hi x) (Rat.instDecidableLt hi x) hi x)\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.baseModel.match_5\n\
+    | \n\
+    | A definition. It has the universe parameter u_1. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (motive : Prod.{0, 0} AcornVerif.Intent.R2A2Cap.UnitKind (Prod.{0, 0} Rat Rat) → Sort u_1), ∀ (x : Prod.{0, 0} AcornVerif.Intent.R2A2Cap.UnitKind (Prod.{0, 0} Rat Rat)), ∀ (h_1 : ∀ (k : AcornVerif.Intent.R2A2Cap.UnitKind), ∀ (p : Rat), ∀ (q : Rat), motive (@Prod.mk.{0, 0} AcornVerif.Intent.R2A2Cap.UnitKind (Prod.{0, 0} Rat Rat) k (@Prod.mk.{0, 0} Rat Rat p q))), motive x\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun (motive : Prod.{0, 0} AcornVerif.Intent.R2A2Cap.UnitKind (Prod.{0, 0} Rat Rat) → Sort u_1) => fun (x : Prod.{0, 0} AcornVerif.Intent.R2A2Cap.UnitKind (Prod.{0, 0} Rat Rat)) => fun (h_1 : ∀ (k : AcornVerif.Intent.R2A2Cap.UnitKind), ∀ (p : Rat), ∀ (q : Rat), motive (@Prod.mk.{0, 0} AcornVerif.Intent.R2A2Cap.UnitKind (Prod.{0, 0} Rat Rat) k (@Prod.mk.{0, 0} Rat Rat p q))) => @Prod.casesOn.{u_1, 0, 0} AcornVerif.Intent.R2A2Cap.UnitKind (Prod.{0, 0} Rat Rat) (fun (x_1 : Prod.{0, 0} AcornVerif.Intent.R2A2Cap.UnitKind (Prod.{0, 0} Rat Rat)) => motive x_1) x (fun (fst : AcornVerif.Intent.R2A2Cap.UnitKind) => fun (snd : Prod.{0, 0} Rat Rat) => @Prod.casesOn.{u_1, 0, 0} Rat Rat (fun (x_1 : Prod.{0, 0} Rat Rat) => motive (@Prod.mk.{0, 0} AcornVerif.Intent.R2A2Cap.UnitKind (Prod.{0, 0} Rat Rat) fst x_1)) snd (fun (x_1 : Rat) => fun (x_2 : Rat) => h_1 fst x_1 x_2))\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.baseModel.match_3\n\
+    | \n\
+    | A definition. It has the universe parameter u_1. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (motive : AcornVerif.Intent.R2A2Cap.UnitKind → Sort u_1), ∀ (k : AcornVerif.Intent.R2A2Cap.UnitKind), ∀ (h_1 : ∀ («_» : Unit), motive AcornVerif.Intent.R2A2Cap.UnitKind.bilinear), ∀ (h_2 : ∀ («_» : Unit), motive AcornVerif.Intent.R2A2Cap.UnitKind.tanhGlu), motive k\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun (motive : AcornVerif.Intent.R2A2Cap.UnitKind → Sort u_1) => fun (k : AcornVerif.Intent.R2A2Cap.UnitKind) => fun (h_1 : ∀ («_» : Unit), motive AcornVerif.Intent.R2A2Cap.UnitKind.bilinear) => fun (h_2 : ∀ («_» : Unit), motive AcornVerif.Intent.R2A2Cap.UnitKind.tanhGlu) => @AcornVerif.Intent.R2A2Cap.UnitKind.casesOn.{u_1} (fun (x : AcornVerif.Intent.R2A2Cap.UnitKind) => motive x) k (h_1 Unit.unit) (h_2 Unit.unit)\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.UnitKind.casesOn\n\
+    | \n\
+    | A definition. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {motive : ∀ (t : AcornVerif.Intent.R2A2Cap.UnitKind), Sort u}, ∀ (t : AcornVerif.Intent.R2A2Cap.UnitKind), ∀ (bilinear : motive AcornVerif.Intent.R2A2Cap.UnitKind.bilinear), ∀ (tanhGlu : motive AcornVerif.Intent.R2A2Cap.UnitKind.tanhGlu), motive t\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun {motive : ∀ (t : AcornVerif.Intent.R2A2Cap.UnitKind), Sort u} => fun (t : AcornVerif.Intent.R2A2Cap.UnitKind) => fun (bilinear : motive AcornVerif.Intent.R2A2Cap.UnitKind.bilinear) => fun (tanhGlu : motive AcornVerif.Intent.R2A2Cap.UnitKind.tanhGlu) => @AcornVerif.Intent.R2A2Cap.UnitKind.rec.{u} motive bilinear tanhGlu t\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.baseModel.match_7\n\
+    | \n\
+    | A definition. It has the universe parameter u_1. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (motive : Prod.{0, 0} Rat Rat → Sort u_1), ∀ (x : Prod.{0, 0} Rat Rat), ∀ (h_1 : ∀ (σ : Rat), ∀ (ws : Rat), motive (@Prod.mk.{0, 0} Rat Rat σ ws)), motive x\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun (motive : Prod.{0, 0} Rat Rat → Sort u_1) => fun (x : Prod.{0, 0} Rat Rat) => fun (h_1 : ∀ (σ : Rat), ∀ (ws : Rat), motive (@Prod.mk.{0, 0} Rat Rat σ ws)) => @Prod.casesOn.{u_1, 0, 0} Rat Rat (fun (x_1 : Prod.{0, 0} Rat Rat) => motive x_1) x (fun (fst : Rat) => fun (snd : Rat) => h_1 fst snd)\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.maxZero\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (x : Rat), Rat\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun (x : Rat) => @ite.{1} Rat (@LE.le.{0} Rat Rat.instLE (@OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0))) x) (Rat.instDecidableLe (@OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0))) x) x (@OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0)))\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.baseModel.match_9\n\
+    | \n\
+    | A definition. It has the universe parameter u_1. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (motive : Prod.{0, 0} Rat (Prod.{0, 0} Rat Rat) → Sort u_1), ∀ (x : Prod.{0, 0} Rat (Prod.{0, 0} Rat Rat)), ∀ (h_1 : ∀ (wb : Rat), ∀ (fm : Rat), ∀ (wu : Rat), motive (@Prod.mk.{0, 0} Rat (Prod.{0, 0} Rat Rat) wb (@Prod.mk.{0, 0} Rat Rat fm wu))), motive x\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun (motive : Prod.{0, 0} Rat (Prod.{0, 0} Rat Rat) → Sort u_1) => fun (x : Prod.{0, 0} Rat (Prod.{0, 0} Rat Rat)) => fun (h_1 : ∀ (wb : Rat), ∀ (fm : Rat), ∀ (wu : Rat), motive (@Prod.mk.{0, 0} Rat (Prod.{0, 0} Rat Rat) wb (@Prod.mk.{0, 0} Rat Rat fm wu))) => @Prod.casesOn.{u_1, 0, 0} Rat (Prod.{0, 0} Rat Rat) (fun (x_1 : Prod.{0, 0} Rat (Prod.{0, 0} Rat Rat)) => motive x_1) x (fun (fst : Rat) => fun (snd : Prod.{0, 0} Rat Rat) => @Prod.casesOn.{u_1, 0, 0} Rat Rat (fun (x_1 : Prod.{0, 0} Rat Rat) => motive (@Prod.mk.{0, 0} Rat (Prod.{0, 0} Rat Rat) fst x_1)) snd (fun (x_1 : Rat) => fun (x_2 : Rat) => h_1 fst x_1 x_2))\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.meanUtilModel\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | AcornVerif.Intent.R2A2Cap.Model\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | have __src : AcornVerif.Intent.R2A2Cap.Model := AcornVerif.Intent.R2A2Cap.baseModel; AcornVerif.Intent.R2A2Cap.Model.mk (AcornVerif.Intent.R2A2Cap.Model.cfg __src) (AcornVerif.Intent.R2A2Cap.Model.stepSize __src) (AcornVerif.Intent.R2A2Cap.Model.updateBeta __src) (AcornVerif.Intent.R2A2Cap.Model.sparseUnit __src) (fun (x : Prod.{0, 0} Rat Rat) => AcornVerif.Intent.R2A2Cap.baseModel.match_7.{1} (fun (x_1 : Prod.{0, 0} Rat Rat) => Rat) x (fun (fst : Rat) => fun (ws : Rat) => AcornVerif.Intent.R2A2Cap.maxZero ws)) (AcornVerif.Intent.R2A2Cap.Model.gtEligible __src) (AcornVerif.Intent.R2A2Cap.Model.biasTransfer __src) (AcornVerif.Intent.R2A2Cap.Model.admitWord32 __src) (AcornVerif.Intent.R2A2Cap.Model.selectTie __src)\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.thresholdGtModel\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | AcornVerif.Intent.R2A2Cap.Model\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | have __src : AcornVerif.Intent.R2A2Cap.Model := AcornVerif.Intent.R2A2Cap.baseModel; AcornVerif.Intent.R2A2Cap.Model.mk (AcornVerif.Intent.R2A2Cap.Model.cfg __src) (AcornVerif.Intent.R2A2Cap.Model.stepSize __src) (AcornVerif.Intent.R2A2Cap.Model.updateBeta __src) (AcornVerif.Intent.R2A2Cap.Model.sparseUnit __src) (AcornVerif.Intent.R2A2Cap.Model.perturbationUtil __src) (fun (x : AcornVerif.Intent.R2A2Cap.GtQuery) => Bool.true) (AcornVerif.Intent.R2A2Cap.Model.biasTransfer __src) (AcornVerif.Intent.R2A2Cap.Model.admitWord32 __src) (AcornVerif.Intent.R2A2Cap.Model.selectTie __src)\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.nanPassModel\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | AcornVerif.Intent.R2A2Cap.Model\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | have __src : AcornVerif.Intent.R2A2Cap.Model := AcornVerif.Intent.R2A2Cap.baseModel; AcornVerif.Intent.R2A2Cap.Model.mk (AcornVerif.Intent.R2A2Cap.Model.cfg __src) (AcornVerif.Intent.R2A2Cap.Model.stepSize __src) (AcornVerif.Intent.R2A2Cap.Model.updateBeta __src) (AcornVerif.Intent.R2A2Cap.Model.sparseUnit __src) (AcornVerif.Intent.R2A2Cap.Model.perturbationUtil __src) (AcornVerif.Intent.R2A2Cap.Model.gtEligible __src) (AcornVerif.Intent.R2A2Cap.Model.biasTransfer __src) (@id.{1} UInt32) (AcornVerif.Intent.R2A2Cap.Model.selectTie __src)\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.frozenBetaModel\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | AcornVerif.Intent.R2A2Cap.Model\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | have __src : AcornVerif.Intent.R2A2Cap.Model := AcornVerif.Intent.R2A2Cap.baseModel; AcornVerif.Intent.R2A2Cap.Model.mk (AcornVerif.Intent.R2A2Cap.Model.cfg __src) (AcornVerif.Intent.R2A2Cap.Model.stepSize __src) (fun (x : Prod.{0, 0} AcornVerif.Intent.R2A2Cap.Block (Prod.{0, 0} Rat Rat)) => AcornVerif.Intent.R2A2Cap.frozenBetaModel.match_1.{1} (fun (x_1 : Prod.{0, 0} AcornVerif.Intent.R2A2Cap.Block (Prod.{0, 0} Rat Rat)) => Rat) x (fun (fst : AcornVerif.Intent.R2A2Cap.Block) => fun (β : Rat) => fun (snd : Rat) => β)) (AcornVerif.Intent.R2A2Cap.Model.sparseUnit __src) (AcornVerif.Intent.R2A2Cap.Model.perturbationUtil __src) (AcornVerif.Intent.R2A2Cap.Model.gtEligible __src) (AcornVerif.Intent.R2A2Cap.Model.biasTransfer __src) (AcornVerif.Intent.R2A2Cap.Model.admitWord32 __src) (AcornVerif.Intent.R2A2Cap.Model.selectTie __src)\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.frozenBetaModel.match_1\n\
+    | \n\
+    | A definition. It has the universe parameter u_1. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (motive : Prod.{0, 0} AcornVerif.Intent.R2A2Cap.Block (Prod.{0, 0} Rat Rat) → Sort u_1), ∀ (x : Prod.{0, 0} AcornVerif.Intent.R2A2Cap.Block (Prod.{0, 0} Rat Rat)), ∀ (h_1 : ∀ (fst : AcornVerif.Intent.R2A2Cap.Block), ∀ (β : Rat), ∀ (snd : Rat), motive (@Prod.mk.{0, 0} AcornVerif.Intent.R2A2Cap.Block (Prod.{0, 0} Rat Rat) fst (@Prod.mk.{0, 0} Rat Rat β snd))), motive x\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun (motive : Prod.{0, 0} AcornVerif.Intent.R2A2Cap.Block (Prod.{0, 0} Rat Rat) → Sort u_1) => fun (x : Prod.{0, 0} AcornVerif.Intent.R2A2Cap.Block (Prod.{0, 0} Rat Rat)) => fun (h_1 : ∀ (fst : AcornVerif.Intent.R2A2Cap.Block), ∀ (β : Rat), ∀ (snd : Rat), motive (@Prod.mk.{0, 0} AcornVerif.Intent.R2A2Cap.Block (Prod.{0, 0} Rat Rat) fst (@Prod.mk.{0, 0} Rat Rat β snd))) => @Prod.casesOn.{u_1, 0, 0} AcornVerif.Intent.R2A2Cap.Block (Prod.{0, 0} Rat Rat) (fun (x_1 : Prod.{0, 0} AcornVerif.Intent.R2A2Cap.Block (Prod.{0, 0} Rat Rat)) => motive x_1) x (fun (fst : AcornVerif.Intent.R2A2Cap.Block) => fun (snd : Prod.{0, 0} Rat Rat) => @Prod.casesOn.{u_1, 0, 0} Rat Rat (fun (x_1 : Prod.{0, 0} Rat Rat) => motive (@Prod.mk.{0, 0} AcornVerif.Intent.R2A2Cap.Block (Prod.{0, 0} Rat Rat) fst x_1)) snd (fun (x_1 : Rat) => fun (x_2 : Rat) => h_1 fst x_1 x_2))\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.frozenGtModel\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | AcornVerif.Intent.R2A2Cap.Model\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | have __src : AcornVerif.Intent.R2A2Cap.Model := AcornVerif.Intent.R2A2Cap.baseModel; AcornVerif.Intent.R2A2Cap.Model.mk (AcornVerif.Intent.R2A2Cap.Model.cfg __src) (AcornVerif.Intent.R2A2Cap.Model.stepSize __src) (AcornVerif.Intent.R2A2Cap.Model.updateBeta __src) (AcornVerif.Intent.R2A2Cap.Model.sparseUnit __src) (AcornVerif.Intent.R2A2Cap.Model.perturbationUtil __src) (fun (x : AcornVerif.Intent.R2A2Cap.GtQuery) => Bool.false) (AcornVerif.Intent.R2A2Cap.Model.biasTransfer __src) (AcornVerif.Intent.R2A2Cap.Model.admitWord32 __src) (AcornVerif.Intent.R2A2Cap.Model.selectTie __src)\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.IntentRecord.Meets\n\
+    | \n\
+    | A definition. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {W : Type u}, ∀ (r : LeanIntent.IntentRecord.{u} W), ∀ (w : W), Prop\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun {W : Type u} => fun (r : LeanIntent.IntentRecord.{u} W) => fun (w : W) => And (@LeanIntent.IntentRecord.Dom.{u} W r w) (@LeanIntent.IntentRecord.Props.{u} W r w)\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.IntentRecord\n\
+    | \n\
+    | A structure: an inductive type with one constructor, whose arguments after its parameters are the structure's fields, in order. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (W : Type u), Type (u + 1)\n\
+    | ```\n\
+    | \n\
+    | Of the arguments its type takes, the first 1 are parameters and the other 0 indices. Its recursor is the one Lean's kernel derives from this declaration. Its constructors, in order, each with its type:\n\
+    | \n\
+    | #### LeanIntent.IntentRecord.mk\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {W : Type u}, ∀ (shape : LeanIntent.Shape.{u} W), ∀ (dom : List.{u} (LeanIntent.Clause.{u} W)), ∀ (props : List.{u} (LeanIntent.Clause.{u} W)), ∀ (vocab : List.{u + 1} LeanIntent.Pred.{u}), LeanIntent.IntentRecord.{u} W\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.Clause\n\
+    | \n\
+    | A structure: an inductive type with one constructor, whose arguments after its parameters are the structure's fields, in order. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (W : Type u), Type u\n\
+    | ```\n\
+    | \n\
+    | Of the arguments its type takes, the first 1 are parameters and the other 0 indices. Its recursor is the one Lean's kernel derives from this declaration. Its constructors, in order, each with its type:\n\
+    | \n\
+    | #### LeanIntent.Clause.mk\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {W : Type u}, ∀ (name : String), ∀ (holds : W → Prop), LeanIntent.Clause.{u} W\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.Pred\n\
+    | \n\
+    | A structure: an inductive type with one constructor, whose arguments after its parameters are the structure's fields, in order. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | Type (u + 1)\n\
+    | ```\n\
+    | \n\
+    | Of the arguments its type takes, the first 0 are parameters and the other 0 indices. Its recursor is the one Lean's kernel derives from this declaration. Its constructors, in order, each with its type:\n\
+    | \n\
+    | #### LeanIntent.Pred.mk\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (name : String), ∀ (Arg : Type u), ∀ (holds : Arg → Prop), LeanIntent.Pred.{u}\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.IntentRecord.Dom\n\
+    | \n\
+    | A definition. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {W : Type u}, ∀ (r : LeanIntent.IntentRecord.{u} W), ∀ (w : W), Prop\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun {W : Type u} => fun (r : LeanIntent.IntentRecord.{u} W) => fun (w : W) => ∀ (d : LeanIntent.Clause.{u} W), @Membership.mem.{u, u} (LeanIntent.Clause.{u} W) (List.{u} (LeanIntent.Clause.{u} W)) (@List.instMembership.{u} (LeanIntent.Clause.{u} W)) (@LeanIntent.IntentRecord.dom.{u} W r) d → @LeanIntent.Clause.holds.{u} W d w\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.IntentRecord.dom\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 2 arguments and returns field number 2, counted after the parameters in the type of LeanIntent.IntentRecord's constructor, of its argument number 2, a value of LeanIntent.IntentRecord. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {W : Type u}, ∀ (self : LeanIntent.IntentRecord.{u} W), List.{u} (LeanIntent.Clause.{u} W)\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.Clause.holds\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 2 arguments and returns field number 2, counted after the parameters in the type of LeanIntent.Clause's constructor, of its argument number 2, a value of LeanIntent.Clause. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {W : Type u}, ∀ (self : LeanIntent.Clause.{u} W), W → Prop\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.IntentRecord.Props\n\
+    | \n\
+    | A definition. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {W : Type u}, ∀ (r : LeanIntent.IntentRecord.{u} W), ∀ (w : W), Prop\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun {W : Type u} => fun (r : LeanIntent.IntentRecord.{u} W) => fun (w : W) => ∀ (p : LeanIntent.Clause.{u} W), @Membership.mem.{u, u} (LeanIntent.Clause.{u} W) (List.{u} (LeanIntent.Clause.{u} W)) (@List.instMembership.{u} (LeanIntent.Clause.{u} W)) (@LeanIntent.IntentRecord.props.{u} W r) p → @LeanIntent.Clause.holds.{u} W p w\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.IntentRecord.props\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 2 arguments and returns field number 3, counted after the parameters in the type of LeanIntent.IntentRecord's constructor, of its argument number 2, a value of LeanIntent.IntentRecord. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {W : Type u}, ∀ (self : LeanIntent.IntentRecord.{u} W), List.{u} (LeanIntent.Clause.{u} W)\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.Consequence.HoldsOf\n\
+    | \n\
+    | A definition. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {W : Type u}, ∀ (c : LeanIntent.Consequence.{u} W), ∀ (r : LeanIntent.IntentRecord.{u} W), Prop\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun {W : Type u} => fun (c : LeanIntent.Consequence.{u} W) => fun (r : LeanIntent.IntentRecord.{u} W) => LeanIntent.Consequence.HoldsOf.match_1.{1} (fun (x : LeanIntent.Consequence.Kind) => Prop) (@LeanIntent.Consequence.kind.{u} W c) (fun («_» : Unit) => ∀ (w : W), @LeanIntent.IntentRecord.Meets.{u} W r w → @LeanIntent.Consequence.holds.{u} W c w) (fun («_» : Unit) => @LeanIntent.HasInstance.{u + 1} W (fun (w : W) => And (@LeanIntent.IntentRecord.Meets.{u} W r w) (@LeanIntent.Consequence.holds.{u} W c w)))\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.Consequence\n\
+    | \n\
+    | A structure: an inductive type with one constructor, whose arguments after its parameters are the structure's fields, in order. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (W : Type u), Type u\n\
+    | ```\n\
+    | \n\
+    | Of the arguments its type takes, the first 1 are parameters and the other 0 indices. Its recursor is the one Lean's kernel derives from this declaration. Its constructors, in order, each with its type:\n\
+    | \n\
+    | #### LeanIntent.Consequence.mk\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {W : Type u}, ∀ (name : String), ∀ (kind : LeanIntent.Consequence.Kind), ∀ (holds : W → Prop), LeanIntent.Consequence.{u} W\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.Consequence.Kind\n\
+    | \n\
+    | An inductive type. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | Type\n\
+    | ```\n\
+    | \n\
+    | Of the arguments its type takes, the first 0 are parameters and the other 0 indices. Its recursor is the one Lean's kernel derives from this declaration. Its constructors, in order, each with its type:\n\
+    | \n\
+    | #### LeanIntent.Consequence.Kind.entailment\n\
+    | \n\
+    | ```lean\n\
+    | LeanIntent.Consequence.Kind\n\
+    | ```\n\
+    | \n\
+    | #### LeanIntent.Consequence.Kind.possibility\n\
+    | \n\
+    | ```lean\n\
+    | LeanIntent.Consequence.Kind\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.Consequence.HoldsOf.match_1\n\
+    | \n\
+    | A definition. It has the universe parameter u_1. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (motive : LeanIntent.Consequence.Kind → Sort u_1), ∀ (x : LeanIntent.Consequence.Kind), ∀ (h_1 : ∀ («_» : Unit), motive LeanIntent.Consequence.Kind.entailment), ∀ (h_2 : ∀ («_» : Unit), motive LeanIntent.Consequence.Kind.possibility), motive x\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun (motive : LeanIntent.Consequence.Kind → Sort u_1) => fun (x : LeanIntent.Consequence.Kind) => fun (h_1 : ∀ («_» : Unit), motive LeanIntent.Consequence.Kind.entailment) => fun (h_2 : ∀ («_» : Unit), motive LeanIntent.Consequence.Kind.possibility) => @LeanIntent.Consequence.Kind.casesOn.{u_1} (fun (x_1 : LeanIntent.Consequence.Kind) => motive x_1) x (h_1 Unit.unit) (h_2 Unit.unit)\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.Consequence.Kind.casesOn\n\
+    | \n\
+    | A definition. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {motive : ∀ (t : LeanIntent.Consequence.Kind), Sort u}, ∀ (t : LeanIntent.Consequence.Kind), ∀ (entailment : motive LeanIntent.Consequence.Kind.entailment), ∀ (possibility : motive LeanIntent.Consequence.Kind.possibility), motive t\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun {motive : ∀ (t : LeanIntent.Consequence.Kind), Sort u} => fun (t : LeanIntent.Consequence.Kind) => fun (entailment : motive LeanIntent.Consequence.Kind.entailment) => fun (possibility : motive LeanIntent.Consequence.Kind.possibility) => @LeanIntent.Consequence.Kind.rec.{u} motive entailment possibility t\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.Consequence.kind\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 2 arguments and returns field number 2, counted after the parameters in the type of LeanIntent.Consequence's constructor, of its argument number 2, a value of LeanIntent.Consequence. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {W : Type u}, ∀ (self : LeanIntent.Consequence.{u} W), LeanIntent.Consequence.Kind\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.Consequence.holds\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 2 arguments and returns field number 3, counted after the parameters in the type of LeanIntent.Consequence's constructor, of its argument number 2, a value of LeanIntent.Consequence. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {W : Type u}, ∀ (self : LeanIntent.Consequence.{u} W), W → Prop\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.HasInstance\n\
+    | \n\
+    | A definition. It has the universe parameter u_1. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {α : Sort u_1}, ∀ (P : α → Prop), Prop\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun {α : Sort u_1} => fun (P : α → Prop) => @Exists.{u_1} α (fun (a : α) => P a)\n\
+    | ```\n\
+    | \n\
+    | ## Lean's own libraries\n\
+    | \n\
+    | The declarations of Lean's own libraries (Init, Std, Lean and Lake) are not printed: they are those of Lean 4.36.0, commit 611c117bfaf7b7ae1cfcf246ce6fba31e8f509e9, which made this text. A declaration is counted as Lean's own when Lean found the module that declares it in that release's library directory.\n\
+    | \n\
+    consequence requires both local sparse GD (0 < etaSparse < 1) and a positive residual linear skip\n\
+    shown as entailment\n\
+    predicate 506\n\
+    | # A consequence's predicate\n\
+    | \n\
+    | Printed exactly: as Lean syntax that Lean elaborates back to the term its kernel checks, binder names and metadata aside, from the root namespace with nothing opened.\n\
+    | \n\
+    | ```lean\n\
+    | fun (w : AcornVerif.Intent.R2A2Cap.Model) => And (@LT.lt.{0} Rat Rat.instLT (@OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0))) (AcornVerif.Intent.R2A2Cap.Config.etaSparse (AcornVerif.Intent.R2A2Cap.Model.cfg w))) (And (@LT.lt.{0} Rat Rat.instLT (AcornVerif.Intent.R2A2Cap.Config.etaSparse (AcornVerif.Intent.R2A2Cap.Model.cfg w)) (@OfNat.ofNat.{0} Rat (nat_lit 1) (@Rat.instOfNat (nat_lit 1)))) (And (@LT.lt.{0} Rat Rat.instLT (@OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0))) (AcornVerif.Intent.R2A2Cap.Config.etaLin (AcornVerif.Intent.R2A2Cap.Model.cfg w))) (@LT.lt.{0} Rat Rat.instLT (@OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0))) (AcornVerif.Intent.R2A2Cap.Config.alphaInitLin (AcornVerif.Intent.R2A2Cap.Model.cfg w)))))\n\
+    | ```\n\
+    | \n\
+    | ## Definitions the predicate reaches\n\
+    | \n\
+    | Each is printed in full, as in the rendering of a record, with what an answer to it asks of every later revision (`LeanIntent.Answer.KeptBy`).\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.Model\n\
+    | \n\
+    | A structure: an inductive type with one constructor, whose arguments after its parameters are the structure's fields, in order. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | Type\n\
+    | ```\n\
+    | \n\
+    | Of the arguments its type takes, the first 0 are parameters and the other 0 indices. Its recursor is the one Lean's kernel derives from this declaration. Its constructors, in order, each with its type:\n\
+    | \n\
+    | #### AcornVerif.Intent.R2A2Cap.Model.mk\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (cfg : AcornVerif.Intent.R2A2Cap.Config), ∀ (stepSize : Rat → Rat), ∀ (updateBeta : Prod.{0, 0} AcornVerif.Intent.R2A2Cap.Block (Prod.{0, 0} Rat Rat) → Rat), ∀ (sparseUnit : Prod.{0, 0} AcornVerif.Intent.R2A2Cap.UnitKind (Prod.{0, 0} Rat Rat) → Rat), ∀ (perturbationUtil : Prod.{0, 0} Rat Rat → Rat), ∀ (gtEligible : AcornVerif.Intent.R2A2Cap.GtQuery → Bool), ∀ (biasTransfer : Prod.{0, 0} Rat (Prod.{0, 0} Rat Rat) → Rat), ∀ (admitWord32 : UInt32 → UInt32), ∀ (selectTie : Prod.{0, 0} Rat Rat → Bool), AcornVerif.Intent.R2A2Cap.Model\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.Config\n\
+    | \n\
+    | A structure: an inductive type with one constructor, whose arguments after its parameters are the structure's fields, in order. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | Type\n\
+    | ```\n\
+    | \n\
+    | Of the arguments its type takes, the first 0 are parameters and the other 0 indices. Its recursor is the one Lean's kernel derives from this declaration. Its constructors, in order, each with its type:\n\
+    | \n\
+    | #### AcornVerif.Intent.R2A2Cap.Config.mk\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (obsDim : Nat), ∀ (bankSize : Nat), ∀ (fanIn : Nat), ∀ (actCount : Nat), ∀ (fanInIndices : List.{0} (List.{0} Nat)), ∀ (etaLin : Rat), ∀ (etaNl : Rat), ∀ (etaBias : Rat), ∀ (etaSparse : Rat), ∀ (betaMin : Rat), ∀ (betaMaxLin : Rat), ∀ (betaMaxNl : Rat), ∀ (betaMaxBias : Rat), ∀ (alphaInitLin : Rat), ∀ (alphaInitNl : Rat), ∀ (alphaInitBias : Rat), ∀ (weightBound : Rat), ∀ (maturity : Nat), ∀ (confFactor : Rat), ∀ (tieWindow : Rat), ∀ (workPerStep : Nat), AcornVerif.Intent.R2A2Cap.Config\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.Block\n\
+    | \n\
+    | An inductive type. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | Type\n\
+    | ```\n\
+    | \n\
+    | Of the arguments its type takes, the first 0 are parameters and the other 0 indices. Its recursor is the one Lean's kernel derives from this declaration. Its constructors, in order, each with its type:\n\
+    | \n\
+    | #### AcornVerif.Intent.R2A2Cap.Block.linear\n\
+    | \n\
+    | ```lean\n\
+    | AcornVerif.Intent.R2A2Cap.Block\n\
+    | ```\n\
+    | \n\
+    | #### AcornVerif.Intent.R2A2Cap.Block.nonlinear\n\
+    | \n\
+    | ```lean\n\
+    | AcornVerif.Intent.R2A2Cap.Block\n\
+    | ```\n\
+    | \n\
+    | #### AcornVerif.Intent.R2A2Cap.Block.bias\n\
+    | \n\
+    | ```lean\n\
+    | AcornVerif.Intent.R2A2Cap.Block\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.UnitKind\n\
+    | \n\
+    | An inductive type. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | Type\n\
+    | ```\n\
+    | \n\
+    | Of the arguments its type takes, the first 0 are parameters and the other 0 indices. Its recursor is the one Lean's kernel derives from this declaration. Its constructors, in order, each with its type:\n\
+    | \n\
+    | #### AcornVerif.Intent.R2A2Cap.UnitKind.bilinear\n\
+    | \n\
+    | ```lean\n\
+    | AcornVerif.Intent.R2A2Cap.UnitKind\n\
+    | ```\n\
+    | \n\
+    | #### AcornVerif.Intent.R2A2Cap.UnitKind.tanhGlu\n\
+    | \n\
+    | ```lean\n\
+    | AcornVerif.Intent.R2A2Cap.UnitKind\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.GtQuery\n\
+    | \n\
+    | A structure: an inductive type with one constructor, whose arguments after its parameters are the structure's fields, in order. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | Type\n\
+    | ```\n\
+    | \n\
+    | Of the arguments its type takes, the first 0 are parameters and the other 0 indices. Its recursor is the one Lean's kernel derives from this declaration. Its constructors, in order, each with its type:\n\
+    | \n\
+    | #### AcornVerif.Intent.R2A2Cap.GtQuery.mk\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (age : Nat), ∀ (meanAlpha : Rat), ∀ (medAlpha : Rat), ∀ (rankUtil : Rat), ∀ (medUtil : Rat), ∀ (accrualReady : Bool), AcornVerif.Intent.R2A2Cap.GtQuery\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.Config.etaSparse\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 9, counted after the parameters in the type of AcornVerif.Intent.R2A2Cap.Config's constructor, of its argument number 1, a value of AcornVerif.Intent.R2A2Cap.Config. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.R2A2Cap.Config), Rat\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.Model.cfg\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 1, counted after the parameters in the type of AcornVerif.Intent.R2A2Cap.Model's constructor, of its argument number 1, a value of AcornVerif.Intent.R2A2Cap.Model. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.R2A2Cap.Model), AcornVerif.Intent.R2A2Cap.Config\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.Config.etaLin\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 6, counted after the parameters in the type of AcornVerif.Intent.R2A2Cap.Config's constructor, of its argument number 1, a value of AcornVerif.Intent.R2A2Cap.Config. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.R2A2Cap.Config), Rat\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.Config.alphaInitLin\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 14, counted after the parameters in the type of AcornVerif.Intent.R2A2Cap.Config's constructor, of its argument number 1, a value of AcornVerif.Intent.R2A2Cap.Config. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.R2A2Cap.Config), Rat\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.Answer.KeptBy\n\
+    | \n\
+    | A definition. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {W : Type u}, ∀ (a : LeanIntent.Answer.{u} W), ∀ (r : LeanIntent.IntentRecord.{u} W), Prop\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun {W : Type u} => fun (a : LeanIntent.Answer.{u} W) => fun (r : LeanIntent.IntentRecord.{u} W) => LeanIntent.Answer.KeptBy.match_1.{1} (fun (x : LeanIntent.Consequence.Kind) => fun (x_1 : LeanIntent.Verdict) => Prop) (@LeanIntent.Consequence.kind.{u} W (@LeanIntent.Answer.consequence.{u} W a)) (@LeanIntent.Answer.verdict.{u} W a) (fun («_» : Unit) => ∀ (w : W), @LeanIntent.IntentRecord.Meets.{u} W r w → @LeanIntent.Consequence.holds.{u} W (@LeanIntent.Answer.consequence.{u} W a) w) (fun («_» : Unit) => @LeanIntent.HasInstance.{u + 1} W (fun (w : W) => And (@LeanIntent.IntentRecord.Meets.{u} W r w) (Not (@LeanIntent.Consequence.holds.{u} W (@LeanIntent.Answer.consequence.{u} W a) w)))) (fun («_» : Unit) => @LeanIntent.HasInstance.{u + 1} W (fun (w : W) => And (@LeanIntent.IntentRecord.Meets.{u} W r w) (@LeanIntent.Consequence.holds.{u} W (@LeanIntent.Answer.consequence.{u} W a) w))) (fun («_» : Unit) => ∀ (w : W), @LeanIntent.IntentRecord.Meets.{u} W r w → Not (@LeanIntent.Consequence.holds.{u} W (@LeanIntent.Answer.consequence.{u} W a) w))\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.Answer\n\
+    | \n\
+    | A structure: an inductive type with one constructor, whose arguments after its parameters are the structure's fields, in order. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (W : Type u), Type u\n\
+    | ```\n\
+    | \n\
+    | Of the arguments its type takes, the first 1 are parameters and the other 0 indices. Its recursor is the one Lean's kernel derives from this declaration. Its constructors, in order, each with its type:\n\
+    | \n\
+    | #### LeanIntent.Answer.mk\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {W : Type u}, ∀ (consequence : LeanIntent.Consequence.{u} W), ∀ (verdict : LeanIntent.Verdict), LeanIntent.Answer.{u} W\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.Consequence\n\
+    | \n\
+    | A structure: an inductive type with one constructor, whose arguments after its parameters are the structure's fields, in order. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (W : Type u), Type u\n\
+    | ```\n\
+    | \n\
+    | Of the arguments its type takes, the first 1 are parameters and the other 0 indices. Its recursor is the one Lean's kernel derives from this declaration. Its constructors, in order, each with its type:\n\
+    | \n\
+    | #### LeanIntent.Consequence.mk\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {W : Type u}, ∀ (name : String), ∀ (kind : LeanIntent.Consequence.Kind), ∀ (holds : W → Prop), LeanIntent.Consequence.{u} W\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.Consequence.Kind\n\
+    | \n\
+    | An inductive type. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | Type\n\
+    | ```\n\
+    | \n\
+    | Of the arguments its type takes, the first 0 are parameters and the other 0 indices. Its recursor is the one Lean's kernel derives from this declaration. Its constructors, in order, each with its type:\n\
+    | \n\
+    | #### LeanIntent.Consequence.Kind.entailment\n\
+    | \n\
+    | ```lean\n\
+    | LeanIntent.Consequence.Kind\n\
+    | ```\n\
+    | \n\
+    | #### LeanIntent.Consequence.Kind.possibility\n\
+    | \n\
+    | ```lean\n\
+    | LeanIntent.Consequence.Kind\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.Verdict\n\
+    | \n\
+    | An inductive type. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | Type\n\
+    | ```\n\
+    | \n\
+    | Of the arguments its type takes, the first 0 are parameters and the other 0 indices. Its recursor is the one Lean's kernel derives from this declaration. Its constructors, in order, each with its type:\n\
+    | \n\
+    | #### LeanIntent.Verdict.confirmed\n\
+    | \n\
+    | ```lean\n\
+    | LeanIntent.Verdict\n\
+    | ```\n\
+    | \n\
+    | #### LeanIntent.Verdict.declined\n\
+    | \n\
+    | ```lean\n\
+    | LeanIntent.Verdict\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.IntentRecord\n\
+    | \n\
+    | A structure: an inductive type with one constructor, whose arguments after its parameters are the structure's fields, in order. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (W : Type u), Type (u + 1)\n\
+    | ```\n\
+    | \n\
+    | Of the arguments its type takes, the first 1 are parameters and the other 0 indices. Its recursor is the one Lean's kernel derives from this declaration. Its constructors, in order, each with its type:\n\
+    | \n\
+    | #### LeanIntent.IntentRecord.mk\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {W : Type u}, ∀ (shape : LeanIntent.Shape.{u} W), ∀ (dom : List.{u} (LeanIntent.Clause.{u} W)), ∀ (props : List.{u} (LeanIntent.Clause.{u} W)), ∀ (vocab : List.{u + 1} LeanIntent.Pred.{u}), LeanIntent.IntentRecord.{u} W\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.Shape\n\
+    | \n\
+    | An inductive type. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | Type u → Type (u + 1)\n\
+    | ```\n\
+    | \n\
+    | Of the arguments its type takes, the first 0 are parameters and the other 1 indices. Its recursor is the one Lean's kernel derives from this declaration. Its constructors, in order, each with its type:\n\
+    | \n\
+    | #### LeanIntent.Shape.value\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (W : Type u), LeanIntent.Shape.{u} W\n\
+    | ```\n\
+    | \n\
+    | #### LeanIntent.Shape.function\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (A : Type u), ∀ (B : A → Type u), LeanIntent.Shape.{u} (∀ (x : A), B x)\n\
+    | ```\n\
+    | \n\
+    | #### LeanIntent.Shape.step\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (S : Type u), LeanIntent.Shape.{u} (S → S)\n\
+    | ```\n\
+    | \n\
+    | #### LeanIntent.Shape.stepOn\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (S : Type u), ∀ (I : Type u), LeanIntent.Shape.{u} (S → I → S)\n\
+    | ```\n\
+    | \n\
+    | #### LeanIntent.Shape.action\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (S : Type u), ∀ (O : Type u), LeanIntent.Shape.{u} (S → Prod.{u, u} O S)\n\
+    | ```\n\
+    | \n\
+    | #### LeanIntent.Shape.actionOn\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (S : Type u), ∀ (I : Type u), ∀ (O : Type u), LeanIntent.Shape.{u} (S → I → Prod.{u, u} O S)\n\
+    | ```\n\
+    | \n\
+    | #### LeanIntent.Shape.bundle\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {W : Type u}, ∀ {D : Type u}, ∀ (data : W → D), ∀ (first : LeanIntent.Member.{u} W), ∀ (rest : List.{u + 1} (LeanIntent.Member.{u} W)), LeanIntent.Shape.{u} W\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.Member\n\
+    | \n\
+    | A structure: an inductive type with one constructor, whose arguments after its parameters are the structure's fields, in order. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (W : Type u), Type (u + 1)\n\
+    | ```\n\
+    | \n\
+    | Of the arguments its type takes, the first 1 are parameters and the other 0 indices. Its recursor is the one Lean's kernel derives from this declaration. Its constructors, in order, each with its type:\n\
+    | \n\
+    | #### LeanIntent.Member.mk\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {W : Type u}, ∀ (name : String), ∀ (In : Type u), ∀ (Out : Type u), ∀ (get : W → In → Out), LeanIntent.Member.{u} W\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.Clause\n\
+    | \n\
+    | A structure: an inductive type with one constructor, whose arguments after its parameters are the structure's fields, in order. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (W : Type u), Type u\n\
+    | ```\n\
+    | \n\
+    | Of the arguments its type takes, the first 1 are parameters and the other 0 indices. Its recursor is the one Lean's kernel derives from this declaration. Its constructors, in order, each with its type:\n\
+    | \n\
+    | #### LeanIntent.Clause.mk\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {W : Type u}, ∀ (name : String), ∀ (holds : W → Prop), LeanIntent.Clause.{u} W\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.Pred\n\
+    | \n\
+    | A structure: an inductive type with one constructor, whose arguments after its parameters are the structure's fields, in order. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | Type (u + 1)\n\
+    | ```\n\
+    | \n\
+    | Of the arguments its type takes, the first 0 are parameters and the other 0 indices. Its recursor is the one Lean's kernel derives from this declaration. Its constructors, in order, each with its type:\n\
+    | \n\
+    | #### LeanIntent.Pred.mk\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (name : String), ∀ (Arg : Type u), ∀ (holds : Arg → Prop), LeanIntent.Pred.{u}\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.Answer.KeptBy.match_1\n\
+    | \n\
+    | A definition. It has the universe parameter u_1. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (motive : LeanIntent.Consequence.Kind → LeanIntent.Verdict → Sort u_1), ∀ (x : LeanIntent.Consequence.Kind), ∀ (x_1 : LeanIntent.Verdict), ∀ (h_1 : ∀ («_» : Unit), motive LeanIntent.Consequence.Kind.entailment LeanIntent.Verdict.confirmed), ∀ (h_2 : ∀ («_» : Unit), motive LeanIntent.Consequence.Kind.entailment LeanIntent.Verdict.declined), ∀ (h_3 : ∀ («_» : Unit), motive LeanIntent.Consequence.Kind.possibility LeanIntent.Verdict.confirmed), ∀ (h_4 : ∀ («_» : Unit), motive LeanIntent.Consequence.Kind.possibility LeanIntent.Verdict.declined), motive x x_1\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun (motive : LeanIntent.Consequence.Kind → LeanIntent.Verdict → Sort u_1) => fun (x : LeanIntent.Consequence.Kind) => fun (x_1 : LeanIntent.Verdict) => fun (h_1 : ∀ («_» : Unit), motive LeanIntent.Consequence.Kind.entailment LeanIntent.Verdict.confirmed) => fun (h_2 : ∀ («_» : Unit), motive LeanIntent.Consequence.Kind.entailment LeanIntent.Verdict.declined) => fun (h_3 : ∀ («_» : Unit), motive LeanIntent.Consequence.Kind.possibility LeanIntent.Verdict.confirmed) => fun (h_4 : ∀ («_» : Unit), motive LeanIntent.Consequence.Kind.possibility LeanIntent.Verdict.declined) => @LeanIntent.Consequence.Kind.casesOn.{u_1} (fun (x_2 : LeanIntent.Consequence.Kind) => motive x_2 x_1) x (@LeanIntent.Verdict.casesOn.{u_1} (fun (x_2 : LeanIntent.Verdict) => motive LeanIntent.Consequence.Kind.entailment x_2) x_1 (h_1 Unit.unit) (h_2 Unit.unit)) (@LeanIntent.Verdict.casesOn.{u_1} (fun (x_2 : LeanIntent.Verdict) => motive LeanIntent.Consequence.Kind.possibility x_2) x_1 (h_3 Unit.unit) (h_4 Unit.unit))\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.Consequence.Kind.casesOn\n\
+    | \n\
+    | A definition. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {motive : ∀ (t : LeanIntent.Consequence.Kind), Sort u}, ∀ (t : LeanIntent.Consequence.Kind), ∀ (entailment : motive LeanIntent.Consequence.Kind.entailment), ∀ (possibility : motive LeanIntent.Consequence.Kind.possibility), motive t\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun {motive : ∀ (t : LeanIntent.Consequence.Kind), Sort u} => fun (t : LeanIntent.Consequence.Kind) => fun (entailment : motive LeanIntent.Consequence.Kind.entailment) => fun (possibility : motive LeanIntent.Consequence.Kind.possibility) => @LeanIntent.Consequence.Kind.rec.{u} motive entailment possibility t\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.Verdict.casesOn\n\
+    | \n\
+    | A definition. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {motive : ∀ (t : LeanIntent.Verdict), Sort u}, ∀ (t : LeanIntent.Verdict), ∀ (confirmed : motive LeanIntent.Verdict.confirmed), ∀ (declined : motive LeanIntent.Verdict.declined), motive t\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun {motive : ∀ (t : LeanIntent.Verdict), Sort u} => fun (t : LeanIntent.Verdict) => fun (confirmed : motive LeanIntent.Verdict.confirmed) => fun (declined : motive LeanIntent.Verdict.declined) => @LeanIntent.Verdict.rec.{u} motive confirmed declined t\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.Consequence.kind\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 2 arguments and returns field number 2, counted after the parameters in the type of LeanIntent.Consequence's constructor, of its argument number 2, a value of LeanIntent.Consequence. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {W : Type u}, ∀ (self : LeanIntent.Consequence.{u} W), LeanIntent.Consequence.Kind\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.Answer.consequence\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 2 arguments and returns field number 1, counted after the parameters in the type of LeanIntent.Answer's constructor, of its argument number 2, a value of LeanIntent.Answer. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {W : Type u}, ∀ (self : LeanIntent.Answer.{u} W), LeanIntent.Consequence.{u} W\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.Answer.verdict\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 2 arguments and returns field number 2, counted after the parameters in the type of LeanIntent.Answer's constructor, of its argument number 2, a value of LeanIntent.Answer. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {W : Type u}, ∀ (self : LeanIntent.Answer.{u} W), LeanIntent.Verdict\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.IntentRecord.Meets\n\
+    | \n\
+    | A definition. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {W : Type u}, ∀ (r : LeanIntent.IntentRecord.{u} W), ∀ (w : W), Prop\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun {W : Type u} => fun (r : LeanIntent.IntentRecord.{u} W) => fun (w : W) => And (@LeanIntent.IntentRecord.Dom.{u} W r w) (@LeanIntent.IntentRecord.Props.{u} W r w)\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.IntentRecord.Dom\n\
+    | \n\
+    | A definition. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {W : Type u}, ∀ (r : LeanIntent.IntentRecord.{u} W), ∀ (w : W), Prop\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun {W : Type u} => fun (r : LeanIntent.IntentRecord.{u} W) => fun (w : W) => ∀ (d : LeanIntent.Clause.{u} W), @Membership.mem.{u, u} (LeanIntent.Clause.{u} W) (List.{u} (LeanIntent.Clause.{u} W)) (@List.instMembership.{u} (LeanIntent.Clause.{u} W)) (@LeanIntent.IntentRecord.dom.{u} W r) d → @LeanIntent.Clause.holds.{u} W d w\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.IntentRecord.dom\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 2 arguments and returns field number 2, counted after the parameters in the type of LeanIntent.IntentRecord's constructor, of its argument number 2, a value of LeanIntent.IntentRecord. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {W : Type u}, ∀ (self : LeanIntent.IntentRecord.{u} W), List.{u} (LeanIntent.Clause.{u} W)\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.Clause.holds\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 2 arguments and returns field number 2, counted after the parameters in the type of LeanIntent.Clause's constructor, of its argument number 2, a value of LeanIntent.Clause. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {W : Type u}, ∀ (self : LeanIntent.Clause.{u} W), W → Prop\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.IntentRecord.Props\n\
+    | \n\
+    | A definition. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {W : Type u}, ∀ (r : LeanIntent.IntentRecord.{u} W), ∀ (w : W), Prop\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun {W : Type u} => fun (r : LeanIntent.IntentRecord.{u} W) => fun (w : W) => ∀ (p : LeanIntent.Clause.{u} W), @Membership.mem.{u, u} (LeanIntent.Clause.{u} W) (List.{u} (LeanIntent.Clause.{u} W)) (@List.instMembership.{u} (LeanIntent.Clause.{u} W)) (@LeanIntent.IntentRecord.props.{u} W r) p → @LeanIntent.Clause.holds.{u} W p w\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.IntentRecord.props\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 2 arguments and returns field number 3, counted after the parameters in the type of LeanIntent.IntentRecord's constructor, of its argument number 2, a value of LeanIntent.IntentRecord. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {W : Type u}, ∀ (self : LeanIntent.IntentRecord.{u} W), List.{u} (LeanIntent.Clause.{u} W)\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.Consequence.holds\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 2 arguments and returns field number 3, counted after the parameters in the type of LeanIntent.Consequence's constructor, of its argument number 2, a value of LeanIntent.Consequence. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {W : Type u}, ∀ (self : LeanIntent.Consequence.{u} W), W → Prop\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.HasInstance\n\
+    | \n\
+    | A definition. It has the universe parameter u_1. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {α : Sort u_1}, ∀ (P : α → Prop), Prop\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun {α : Sort u_1} => fun (P : α → Prop) => @Exists.{u_1} α (fun (a : α) => P a)\n\
+    | ```\n\
+    | \n\
+    | ## Lean's own libraries\n\
+    | \n\
+    | The declarations of Lean's own libraries (Init, Std, Lean and Lake) are not printed: they are those of Lean 4.36.0, commit 611c117bfaf7b7ae1cfcf246ce6fba31e8f509e9, which made this text. A declaration is counted as Lean's own when Lean found the module that declares it in that release's library directory.\n\
+    | \n\
+    verdict confirmed\n\
+    ",
+  "lean-intent statement 1\n\
+    kind answer\n\
+    project acorn\n\
+    id r2a2Cap-fork-1a-tie-window-freedom\n\
+    date 2026-12-08\n\
+    reference lean/AcornVerif/Intent/R2A2Cap.md, Internal architecture forks decided on the owner's behalf\n\
+    by agents\n\
+    under agents-below-r2a2cap\n\
+    record AcornVerif.Intent.R2A2Cap.r2a2Cap\n\
+    revision 1312\n\
+    | # The intent record AcornVerif.Intent.R2A2Cap.r2a2Cap\n\
+    | \n\
+    | Each statement is printed exactly: as Lean syntax that Lean elaborates back to the term its kernel checks, binder names and metadata aside, from the root namespace with nothing opened. The plain words after it are written by a model and are trusted, not proved.\n\
+    | \n\
+    | ## Shape\n\
+    | \n\
+    | ### The subject\n\
+    | \n\
+    | ```lean\n\
+    | @LeanIntent.Shape.bundle.{0} AcornVerif.Intent.R2A2Cap.Model AcornVerif.Intent.R2A2Cap.Config (fun (w : AcornVerif.Intent.R2A2Cap.Model) => AcornVerif.Intent.R2A2Cap.Model.cfg w) AcornVerif.Intent.R2A2Cap.mStepSize (@List.cons.{1} (LeanIntent.Member.{0} AcornVerif.Intent.R2A2Cap.Model) AcornVerif.Intent.R2A2Cap.mUpdateBeta (@List.cons.{1} (LeanIntent.Member.{0} AcornVerif.Intent.R2A2Cap.Model) AcornVerif.Intent.R2A2Cap.mSparseUnit (@List.cons.{1} (LeanIntent.Member.{0} AcornVerif.Intent.R2A2Cap.Model) AcornVerif.Intent.R2A2Cap.mPerturbationUtil (@List.cons.{1} (LeanIntent.Member.{0} AcornVerif.Intent.R2A2Cap.Model) AcornVerif.Intent.R2A2Cap.mGtEligible (@List.cons.{1} (LeanIntent.Member.{0} AcornVerif.Intent.R2A2Cap.Model) AcornVerif.Intent.R2A2Cap.mBiasTransfer (@List.cons.{1} (LeanIntent.Member.{0} AcornVerif.Intent.R2A2Cap.Model) AcornVerif.Intent.R2A2Cap.mAdmitWord32 (@List.cons.{1} (LeanIntent.Member.{0} AcornVerif.Intent.R2A2Cap.Model) AcornVerif.Intent.R2A2Cap.mSelectTie (@List.nil.{1} (LeanIntent.Member.{0} AcornVerif.Intent.R2A2Cap.Model)))))))))\n\
+    | ```\n\
+    | \n\
+    | - **Requires:** A Config plus eight pure R2-A2-Cap operator functions.\n\
+    | - **Rules out:** Any idle operator ignoring its inputs (O4).\n\
+    | - **Still allows:** Any concrete implementation of the bundle.\n\
+    | - **Freedom O5 leaves:** Internal layouts, scheduling, and exact Phase-0 defaults.\n\
+    | \n\
+    | ## Domain hypotheses\n\
+    | \n\
+    | None.\n\
+    | \n\
+    | ## Properties\n\
+    | \n\
+    | ### sparse bilinear/TanhGLU bank has positive dims, even bounded fan-in, distinct wiring, positive work, and bounded responsive activations in [-1, 1]\n\
+    | \n\
+    | ```lean\n\
+    | fun (w : AcornVerif.Intent.R2A2Cap.Model) => And (And (@LT.lt.{0} Nat instLTNat (@OfNat.ofNat.{0} Nat (nat_lit 0) (instOfNatNat (nat_lit 0))) (AcornVerif.Intent.R2A2Cap.Config.obsDim (AcornVerif.Intent.R2A2Cap.Model.cfg w))) (And (@LT.lt.{0} Nat instLTNat (@OfNat.ofNat.{0} Nat (nat_lit 0) (instOfNatNat (nat_lit 0))) (AcornVerif.Intent.R2A2Cap.Config.bankSize (AcornVerif.Intent.R2A2Cap.Model.cfg w))) (And (@LE.le.{0} Nat instLENat (@OfNat.ofNat.{0} Nat (nat_lit 2) (instOfNatNat (nat_lit 2))) (AcornVerif.Intent.R2A2Cap.Config.fanIn (AcornVerif.Intent.R2A2Cap.Model.cfg w))) (And (@LE.le.{0} Nat instLENat (AcornVerif.Intent.R2A2Cap.Config.fanIn (AcornVerif.Intent.R2A2Cap.Model.cfg w)) (AcornVerif.Intent.R2A2Cap.Config.obsDim (AcornVerif.Intent.R2A2Cap.Model.cfg w))) (And (@Eq.{1} Nat (@HMod.hMod.{0, 0, 0} Nat Nat Nat (@instHMod.{0} Nat Nat.instMod) (AcornVerif.Intent.R2A2Cap.Config.fanIn (AcornVerif.Intent.R2A2Cap.Model.cfg w)) (@OfNat.ofNat.{0} Nat (nat_lit 2) (instOfNatNat (nat_lit 2)))) (@OfNat.ofNat.{0} Nat (nat_lit 0) (instOfNatNat (nat_lit 0)))) (And (@LT.lt.{0} Nat instLTNat (@OfNat.ofNat.{0} Nat (nat_lit 0) (instOfNatNat (nat_lit 0))) (AcornVerif.Intent.R2A2Cap.Config.actCount (AcornVerif.Intent.R2A2Cap.Model.cfg w))) (And (@LT.lt.{0} Nat instLTNat (@OfNat.ofNat.{0} Nat (nat_lit 0) (instOfNatNat (nat_lit 0))) (AcornVerif.Intent.R2A2Cap.Config.workPerStep (AcornVerif.Intent.R2A2Cap.Model.cfg w))) (And (@Eq.{1} Nat (@List.length.{0} (List.{0} Nat) (AcornVerif.Intent.R2A2Cap.Config.fanInIndices (AcornVerif.Intent.R2A2Cap.Model.cfg w))) (AcornVerif.Intent.R2A2Cap.Config.bankSize (AcornVerif.Intent.R2A2Cap.Model.cfg w))) (∀ (idxs : List.{0} Nat), @Membership.mem.{0, 0} (List.{0} Nat) (List.{0} (List.{0} Nat)) (@List.instMembership.{0} (List.{0} Nat)) (AcornVerif.Intent.R2A2Cap.Config.fanInIndices (AcornVerif.Intent.R2A2Cap.Model.cfg w)) idxs → And (@Eq.{1} Nat (@List.length.{0} Nat idxs) (AcornVerif.Intent.R2A2Cap.Config.fanIn (AcornVerif.Intent.R2A2Cap.Model.cfg w))) (And (@List.Nodup.{0} Nat idxs) (∀ (j : Nat), @Membership.mem.{0, 0} Nat (List.{0} Nat) (@List.instMembership.{0} Nat) idxs j → @LT.lt.{0} Nat instLTNat j (AcornVerif.Intent.R2A2Cap.Config.obsDim (AcornVerif.Intent.R2A2Cap.Model.cfg w))))))))))))) (And (∀ (k : AcornVerif.Intent.R2A2Cap.UnitKind), ∀ (p : Rat), ∀ (q : Rat), And (@LE.le.{0} Rat Rat.instLE (@Neg.neg.{0} Rat Rat.instNeg (@OfNat.ofNat.{0} Rat (nat_lit 1) (@Rat.instOfNat (nat_lit 1)))) (AcornVerif.Intent.R2A2Cap.Model.sparseUnit w (@Prod.mk.{0, 0} AcornVerif.Intent.R2A2Cap.UnitKind (Prod.{0, 0} Rat Rat) k (@Prod.mk.{0, 0} Rat Rat p q)))) (@LE.le.{0} Rat Rat.instLE (AcornVerif.Intent.R2A2Cap.Model.sparseUnit w (@Prod.mk.{0, 0} AcornVerif.Intent.R2A2Cap.UnitKind (Prod.{0, 0} Rat Rat) k (@Prod.mk.{0, 0} Rat Rat p q))) (@OfNat.ofNat.{0} Rat (nat_lit 1) (@Rat.instOfNat (nat_lit 1))))) (And (∀ (k : AcornVerif.Intent.R2A2Cap.UnitKind), ∀ (q : Rat), @Eq.{1} Rat (AcornVerif.Intent.R2A2Cap.Model.sparseUnit w (@Prod.mk.{0, 0} AcornVerif.Intent.R2A2Cap.UnitKind (Prod.{0, 0} Rat Rat) k (@Prod.mk.{0, 0} Rat Rat (@OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0))) q))) (@OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0)))) (And (∀ (p : Rat), @Eq.{1} Rat (AcornVerif.Intent.R2A2Cap.Model.sparseUnit w (@Prod.mk.{0, 0} AcornVerif.Intent.R2A2Cap.UnitKind (Prod.{0, 0} Rat Rat) AcornVerif.Intent.R2A2Cap.UnitKind.bilinear (@Prod.mk.{0, 0} Rat Rat p (@OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0)))))) (@OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0)))) (And (∀ (p : Rat), @Ne.{1} Rat p (@OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0))) → @Ne.{1} Rat (AcornVerif.Intent.R2A2Cap.Model.sparseUnit w (@Prod.mk.{0, 0} AcornVerif.Intent.R2A2Cap.UnitKind (Prod.{0, 0} Rat Rat) AcornVerif.Intent.R2A2Cap.UnitKind.tanhGlu (@Prod.mk.{0, 0} Rat Rat p (@OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0)))))) (@OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0)))) (∀ (p : Rat), @Ne.{1} Rat p (@OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0))) → @Exists.{1} Rat (fun (q : Rat) => @Ne.{1} Rat (AcornVerif.Intent.R2A2Cap.Model.sparseUnit w (@Prod.mk.{0, 0} AcornVerif.Intent.R2A2Cap.UnitKind (Prod.{0, 0} Rat Rat) AcornVerif.Intent.R2A2Cap.UnitKind.bilinear (@Prod.mk.{0, 0} Rat Rat p q))) (@OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0)))))))))\n\
+    | ```\n\
+    | \n\
+    | - **Requires:** Positive dims, even bounded fan-in, distinct wiring, positive work, bounded activations.\n\
+    | - **Rules out:** Duplicate wiring, unbounded outputs, or dead TanhGLU at zero gate.\n\
+    | - **Still allows:** Phase-0 K=64, k_fan=16 or small models with bilinear and TanhGLU units.\n\
+    | - **Freedom O5 leaves:** Bank size K, fan-in k_fan, squashing curves in [-1, 1], and unit mix.\n\
+    | \n\
+    | ### sub-unity block overshoot budgets, sparse GD in (0, 1), scale-symmetric cold start, monotone positive stepSize capped at eta per block, and exact clamped updateBeta on [betaMin, betaMax]\n\
+    | \n\
+    | ```lean\n\
+    | fun (w : AcornVerif.Intent.R2A2Cap.Model) => And (And (@LT.lt.{0} Rat Rat.instLT (@OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0))) (AcornVerif.Intent.R2A2Cap.Config.etaLin (AcornVerif.Intent.R2A2Cap.Model.cfg w))) (And (@LT.lt.{0} Rat Rat.instLT (@OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0))) (AcornVerif.Intent.R2A2Cap.Config.etaNl (AcornVerif.Intent.R2A2Cap.Model.cfg w))) (And (@LT.lt.{0} Rat Rat.instLT (@OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0))) (AcornVerif.Intent.R2A2Cap.Config.etaBias (AcornVerif.Intent.R2A2Cap.Model.cfg w))) (And (@LT.lt.{0} Rat Rat.instLT (@HAdd.hAdd.{0, 0, 0} Rat Rat Rat (@instHAdd.{0} Rat Rat.instAdd) (@HAdd.hAdd.{0, 0, 0} Rat Rat Rat (@instHAdd.{0} Rat Rat.instAdd) (AcornVerif.Intent.R2A2Cap.Config.etaLin (AcornVerif.Intent.R2A2Cap.Model.cfg w)) (AcornVerif.Intent.R2A2Cap.Config.etaNl (AcornVerif.Intent.R2A2Cap.Model.cfg w))) (AcornVerif.Intent.R2A2Cap.Config.etaBias (AcornVerif.Intent.R2A2Cap.Model.cfg w))) (@OfNat.ofNat.{0} Rat (nat_lit 1) (@Rat.instOfNat (nat_lit 1)))) (And (@LT.lt.{0} Rat Rat.instLT (@OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0))) (AcornVerif.Intent.R2A2Cap.Config.etaSparse (AcornVerif.Intent.R2A2Cap.Model.cfg w))) (And (@LT.lt.{0} Rat Rat.instLT (AcornVerif.Intent.R2A2Cap.Config.etaSparse (AcornVerif.Intent.R2A2Cap.Model.cfg w)) (@OfNat.ofNat.{0} Rat (nat_lit 1) (@Rat.instOfNat (nat_lit 1)))) (And (@LT.lt.{0} Rat Rat.instLT (@OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0))) (AcornVerif.Intent.R2A2Cap.Config.alphaInitLin (AcornVerif.Intent.R2A2Cap.Model.cfg w))) (And (@LE.le.{0} Rat Rat.instLE (@HMul.hMul.{0, 0, 0} Rat Rat Rat (@instHMul.{0} Rat Rat.instMul) (AcornVerif.Intent.R2A2Cap.Config.alphaInitLin (AcornVerif.Intent.R2A2Cap.Model.cfg w)) (@Nat.cast.{0} Rat Rat.instNatCast (AcornVerif.Intent.R2A2Cap.Config.obsDim (AcornVerif.Intent.R2A2Cap.Model.cfg w)))) (AcornVerif.Intent.R2A2Cap.Config.etaLin (AcornVerif.Intent.R2A2Cap.Model.cfg w))) (And (@LT.lt.{0} Rat Rat.instLT (@OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0))) (AcornVerif.Intent.R2A2Cap.Config.alphaInitNl (AcornVerif.Intent.R2A2Cap.Model.cfg w))) (And (@LE.le.{0} Rat Rat.instLE (@HMul.hMul.{0, 0, 0} Rat Rat Rat (@instHMul.{0} Rat Rat.instMul) (AcornVerif.Intent.R2A2Cap.Config.alphaInitNl (AcornVerif.Intent.R2A2Cap.Model.cfg w)) (@Nat.cast.{0} Rat Rat.instNatCast (AcornVerif.Intent.R2A2Cap.Config.bankSize (AcornVerif.Intent.R2A2Cap.Model.cfg w)))) (AcornVerif.Intent.R2A2Cap.Config.etaNl (AcornVerif.Intent.R2A2Cap.Model.cfg w))) (And (@LT.lt.{0} Rat Rat.instLT (@OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0))) (AcornVerif.Intent.R2A2Cap.Config.alphaInitBias (AcornVerif.Intent.R2A2Cap.Model.cfg w))) (@LE.le.{0} Rat Rat.instLE (AcornVerif.Intent.R2A2Cap.Config.alphaInitBias (AcornVerif.Intent.R2A2Cap.Model.cfg w)) (AcornVerif.Intent.R2A2Cap.Config.etaBias (AcornVerif.Intent.R2A2Cap.Model.cfg w)))))))))))))) (And (∀ (b : AcornVerif.Intent.R2A2Cap.Block), @LT.lt.{0} Rat Rat.instLT (AcornVerif.Intent.R2A2Cap.Config.betaMin (AcornVerif.Intent.R2A2Cap.Model.cfg w)) (AcornVerif.Intent.R2A2Cap.Config.betaMaxOf (AcornVerif.Intent.R2A2Cap.Model.cfg w) b)) (And (∀ (β : Rat), @LE.le.{0} Rat Rat.instLE (AcornVerif.Intent.R2A2Cap.Config.betaMin (AcornVerif.Intent.R2A2Cap.Model.cfg w)) β → @LT.lt.{0} Rat Rat.instLT (@OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0))) (AcornVerif.Intent.R2A2Cap.Model.stepSize w β)) (And (∀ (β₁ : Rat), ∀ (β₂ : Rat), @LE.le.{0} Rat Rat.instLE (AcornVerif.Intent.R2A2Cap.Config.betaMin (AcornVerif.Intent.R2A2Cap.Model.cfg w)) β₁ → @LT.lt.{0} Rat Rat.instLT β₁ β₂ → @LT.lt.{0} Rat Rat.instLT (AcornVerif.Intent.R2A2Cap.Model.stepSize w β₁) (AcornVerif.Intent.R2A2Cap.Model.stepSize w β₂)) (And (∀ (b : AcornVerif.Intent.R2A2Cap.Block), @LE.le.{0} Rat Rat.instLE (AcornVerif.Intent.R2A2Cap.Model.stepSize w (AcornVerif.Intent.R2A2Cap.Config.betaMaxOf (AcornVerif.Intent.R2A2Cap.Model.cfg w) b)) (AcornVerif.Intent.R2A2Cap.Config.etaOf (AcornVerif.Intent.R2A2Cap.Model.cfg w) b)) (∀ (b : AcornVerif.Intent.R2A2Cap.Block), ∀ (β : Rat), ∀ (dβ : Rat), And (@LT.lt.{0} Rat Rat.instLT (@HAdd.hAdd.{0, 0, 0} Rat Rat Rat (@instHAdd.{0} Rat Rat.instAdd) β dβ) (AcornVerif.Intent.R2A2Cap.Config.betaMin (AcornVerif.Intent.R2A2Cap.Model.cfg w)) → @Eq.{1} Rat (AcornVerif.Intent.R2A2Cap.Model.updateBeta w (@Prod.mk.{0, 0} AcornVerif.Intent.R2A2Cap.Block (Prod.{0, 0} Rat Rat) b (@Prod.mk.{0, 0} Rat Rat β dβ))) (AcornVerif.Intent.R2A2Cap.Config.betaMin (AcornVerif.Intent.R2A2Cap.Model.cfg w))) (And (@LT.lt.{0} Rat Rat.instLT (AcornVerif.Intent.R2A2Cap.Config.betaMaxOf (AcornVerif.Intent.R2A2Cap.Model.cfg w) b) (@HAdd.hAdd.{0, 0, 0} Rat Rat Rat (@instHAdd.{0} Rat Rat.instAdd) β dβ) → @Eq.{1} Rat (AcornVerif.Intent.R2A2Cap.Model.updateBeta w (@Prod.mk.{0, 0} AcornVerif.Intent.R2A2Cap.Block (Prod.{0, 0} Rat Rat) b (@Prod.mk.{0, 0} Rat Rat β dβ))) (AcornVerif.Intent.R2A2Cap.Config.betaMaxOf (AcornVerif.Intent.R2A2Cap.Model.cfg w) b)) (@LE.le.{0} Rat Rat.instLE (AcornVerif.Intent.R2A2Cap.Config.betaMin (AcornVerif.Intent.R2A2Cap.Model.cfg w)) (@HAdd.hAdd.{0, 0, 0} Rat Rat Rat (@instHAdd.{0} Rat Rat.instAdd) β dβ) → @LE.le.{0} Rat Rat.instLE (@HAdd.hAdd.{0, 0, 0} Rat Rat Rat (@instHAdd.{0} Rat Rat.instAdd) β dβ) (AcornVerif.Intent.R2A2Cap.Config.betaMaxOf (AcornVerif.Intent.R2A2Cap.Model.cfg w) b) → @Eq.{1} Rat (AcornVerif.Intent.R2A2Cap.Model.updateBeta w (@Prod.mk.{0, 0} AcornVerif.Intent.R2A2Cap.Block (Prod.{0, 0} Rat Rat) b (@Prod.mk.{0, 0} Rat Rat β dβ))) (@HAdd.hAdd.{0, 0, 0} Rat Rat Rat (@instHAdd.{0} Rat Rat.instAdd) β dβ))))))))\n\
+    | ```\n\
+    | \n\
+    | - **Requires:** Sub-unity budgets, sparse GD in (0, 1), scale-symmetric init, clamped updateBeta <= eta.\n\
+    | - **Rules out:** Uncapped beta, budgets >= 1, wraparound updateBeta, zero sparse GD, or frozen updateBeta.\n\
+    | - **Still allows:** exp(beta) with betaMax = log(eta) or any monotone bounded stepSize map.\n\
+    | - **Freedom O5 leaves:** Budget split, stepSize functional form, and update delta rule inside bounds.\n\
+    | \n\
+    | ### Bellman-perturbation utility is nonnegative, vanishes at zero variance or zero weight, and strictly increases in std dev under positive weight\n\
+    | \n\
+    | ```lean\n\
+    | fun (w : AcornVerif.Intent.R2A2Cap.Model) => And (∀ (σ : Rat), ∀ (ws : Rat), @LE.le.{0} Rat Rat.instLE (@OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0))) (AcornVerif.Intent.R2A2Cap.Model.perturbationUtil w (@Prod.mk.{0, 0} Rat Rat σ ws))) (And (∀ (ws : Rat), @Eq.{1} Rat (AcornVerif.Intent.R2A2Cap.Model.perturbationUtil w (@Prod.mk.{0, 0} Rat Rat (@OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0))) ws)) (@OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0)))) (And (∀ (σ : Rat), @Eq.{1} Rat (AcornVerif.Intent.R2A2Cap.Model.perturbationUtil w (@Prod.mk.{0, 0} Rat Rat σ (@OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0))))) (@OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0)))) (∀ (σ₁ : Rat), ∀ (σ₂ : Rat), ∀ (ws : Rat), @LE.le.{0} Rat Rat.instLE (@OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0))) σ₁ → @LT.lt.{0} Rat Rat.instLT σ₁ σ₂ → @LT.lt.{0} Rat Rat.instLT (@OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0))) ws → @LT.lt.{0} Rat Rat.instLT (AcornVerif.Intent.R2A2Cap.Model.perturbationUtil w (@Prod.mk.{0, 0} Rat Rat σ₁ ws)) (AcornVerif.Intent.R2A2Cap.Model.perturbationUtil w (@Prod.mk.{0, 0} Rat Rat σ₂ ws)))))\n\
+    | ```\n\
+    | \n\
+    | - **Requires:** Nonnegative Bellman-perturbation utility, zero at zero variance/weight, rising in std.\n\
+    | - **Rules out:** Mean-magnitude utility masking I-7 zero-variance saturated units.\n\
+    | - **Still allows:** Exact sigma * sum|w| or any strictly increasing variance-weighted utility.\n\
+    | - **Freedom O5 leaves:** Outgoing weight norm and EMA variance smoothing constants.\n\
+    | \n\
+    | ### G&T eligibility requires accrual, positive maturity, confidence, and below-median utility, and bias transfer clamps wBias + fMean * wUnit onto [-weightBound, weightBound]\n\
+    | \n\
+    | ```lean\n\
+    | fun (w : AcornVerif.Intent.R2A2Cap.Model) => And (And (@LT.lt.{0} Nat instLTNat (@OfNat.ofNat.{0} Nat (nat_lit 0) (instOfNatNat (nat_lit 0))) (AcornVerif.Intent.R2A2Cap.Config.maturity (AcornVerif.Intent.R2A2Cap.Model.cfg w))) (And (@LE.le.{0} Rat Rat.instLE (@OfNat.ofNat.{0} Rat (nat_lit 1) (@Rat.instOfNat (nat_lit 1))) (AcornVerif.Intent.R2A2Cap.Config.confFactor (AcornVerif.Intent.R2A2Cap.Model.cfg w))) (∀ (q : AcornVerif.Intent.R2A2Cap.GtQuery), Iff (@Eq.{1} Bool (AcornVerif.Intent.R2A2Cap.Model.gtEligible w q) Bool.true) (And (@Eq.{1} Bool (AcornVerif.Intent.R2A2Cap.GtQuery.accrualReady q) Bool.true) (And (@LE.le.{0} Nat instLENat (AcornVerif.Intent.R2A2Cap.Config.maturity (AcornVerif.Intent.R2A2Cap.Model.cfg w)) (AcornVerif.Intent.R2A2Cap.GtQuery.age q)) (And (@LE.le.{0} Rat Rat.instLE (AcornVerif.Intent.R2A2Cap.GtQuery.meanAlpha q) (@HMul.hMul.{0, 0, 0} Rat Rat Rat (@instHMul.{0} Rat Rat.instMul) (AcornVerif.Intent.R2A2Cap.Config.confFactor (AcornVerif.Intent.R2A2Cap.Model.cfg w)) (AcornVerif.Intent.R2A2Cap.GtQuery.medAlpha q))) (@LE.le.{0} Rat Rat.instLE (AcornVerif.Intent.R2A2Cap.GtQuery.rankUtil q) (AcornVerif.Intent.R2A2Cap.GtQuery.medUtil q)))))))) (And (@LT.lt.{0} Rat Rat.instLT (@OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0))) (AcornVerif.Intent.R2A2Cap.Config.weightBound (AcornVerif.Intent.R2A2Cap.Model.cfg w))) (∀ (wb : Rat), ∀ (fm : Rat), ∀ (wu : Rat), And (@LT.lt.{0} Rat Rat.instLT (@HAdd.hAdd.{0, 0, 0} Rat Rat Rat (@instHAdd.{0} Rat Rat.instAdd) wb (@HMul.hMul.{0, 0, 0} Rat Rat Rat (@instHMul.{0} Rat Rat.instMul) fm wu)) (@Neg.neg.{0} Rat Rat.instNeg (AcornVerif.Intent.R2A2Cap.Config.weightBound (AcornVerif.Intent.R2A2Cap.Model.cfg w))) → @Eq.{1} Rat (AcornVerif.Intent.R2A2Cap.Model.biasTransfer w (@Prod.mk.{0, 0} Rat (Prod.{0, 0} Rat Rat) wb (@Prod.mk.{0, 0} Rat Rat fm wu))) (@Neg.neg.{0} Rat Rat.instNeg (AcornVerif.Intent.R2A2Cap.Config.weightBound (AcornVerif.Intent.R2A2Cap.Model.cfg w)))) (And (@LT.lt.{0} Rat Rat.instLT (AcornVerif.Intent.R2A2Cap.Config.weightBound (AcornVerif.Intent.R2A2Cap.Model.cfg w)) (@HAdd.hAdd.{0, 0, 0} Rat Rat Rat (@instHAdd.{0} Rat Rat.instAdd) wb (@HMul.hMul.{0, 0, 0} Rat Rat Rat (@instHMul.{0} Rat Rat.instMul) fm wu)) → @Eq.{1} Rat (AcornVerif.Intent.R2A2Cap.Model.biasTransfer w (@Prod.mk.{0, 0} Rat (Prod.{0, 0} Rat Rat) wb (@Prod.mk.{0, 0} Rat Rat fm wu))) (AcornVerif.Intent.R2A2Cap.Config.weightBound (AcornVerif.Intent.R2A2Cap.Model.cfg w))) (@LE.le.{0} Rat Rat.instLE (@Neg.neg.{0} Rat Rat.instNeg (AcornVerif.Intent.R2A2Cap.Config.weightBound (AcornVerif.Intent.R2A2Cap.Model.cfg w))) (@HAdd.hAdd.{0, 0, 0} Rat Rat Rat (@instHAdd.{0} Rat Rat.instAdd) wb (@HMul.hMul.{0, 0, 0} Rat Rat Rat (@instHMul.{0} Rat Rat.instMul) fm wu)) → @LE.le.{0} Rat Rat.instLE (@HAdd.hAdd.{0, 0, 0} Rat Rat Rat (@instHAdd.{0} Rat Rat.instAdd) wb (@HMul.hMul.{0, 0, 0} Rat Rat Rat (@instHMul.{0} Rat Rat.instMul) fm wu)) (AcornVerif.Intent.R2A2Cap.Config.weightBound (AcornVerif.Intent.R2A2Cap.Model.cfg w)) → @Eq.{1} Rat (AcornVerif.Intent.R2A2Cap.Model.biasTransfer w (@Prod.mk.{0, 0} Rat (Prod.{0, 0} Rat Rat) wb (@Prod.mk.{0, 0} Rat Rat fm wu))) (@HAdd.hAdd.{0, 0, 0} Rat Rat Rat (@instHAdd.{0} Rat Rat.instAdd) wb (@HMul.hMul.{0, 0, 0} Rat Rat Rat (@instHMul.{0} Rat Rat.instMul) fm wu))))))\n\
+    | ```\n\
+    | \n\
+    | - **Requires:** G&T iff accrued, mature, confident, below-median util; clamped output-preserving bias.\n\
+    | - **Rules out:** Unguarded pruning, frozen G&T, or wraparound/dropped bias transfer.\n\
+    | - **Still allows:** Any maturity > 0, confFactor >= 1, weightBound > 0 with exact clamped transfer.\n\
+    | - **Freedom O5 leaves:** Maturity horizon, confidence factor, tie-breaking, and weightBound.\n\
+    | \n\
+    | ### Binary32 admission preserves every finite word unchanged and maps non-finite words to zero, and tie-window selection matches withinWindow\n\
+    | \n\
+    | ```lean\n\
+    | fun (w : AcornVerif.Intent.R2A2Cap.Model) => And (∀ (b : UInt32), @Eq.{1} Bool (AcornVerif.Intent.R2A2Cap.isFiniteBits32 b) Bool.true → @Eq.{1} UInt32 (AcornVerif.Intent.R2A2Cap.Model.admitWord32 w b) b) (And (∀ (b : UInt32), @Eq.{1} Bool (AcornVerif.Intent.R2A2Cap.isFiniteBits32 b) Bool.false → @Eq.{1} UInt32 (AcornVerif.Intent.R2A2Cap.Model.admitWord32 w b) (@OfNat.ofNat.{0} UInt32 (nat_lit 0) (@UInt32.instOfNat (nat_lit 0)))) (And (@LE.le.{0} Rat Rat.instLE (@OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0))) (AcornVerif.Intent.R2A2Cap.Config.tieWindow (AcornVerif.Intent.R2A2Cap.Model.cfg w))) (∀ (q : Rat), ∀ (qMax : Rat), Iff (@Eq.{1} Bool (AcornVerif.Intent.R2A2Cap.Model.selectTie w (@Prod.mk.{0, 0} Rat Rat q qMax)) Bool.true) (AcornVerif.Intent.R2A2Cap.withinWindow q qMax (AcornVerif.Intent.R2A2Cap.Config.tieWindow (AcornVerif.Intent.R2A2Cap.Model.cfg w))))))\n\
+    | ```\n\
+    | \n\
+    | - **Requires:** Binary32 admission preserves finite words unchanged and zeros non-finite; exact tieWindow.\n\
+    | - **Rules out:** NaN/Inf passthrough, finite-word corruption, or off-window tie selection.\n\
+    | - **Still allows:** Any nonnegative tieWindow with exact finite-preserving Binary32 sanitizer.\n\
+    | - **Freedom O5 leaves:** Choice of tieWindow and deterministic vs stochastic tie-break.\n\
+    | \n\
+    | ## Vocabulary\n\
+    | \n\
+    | ### finite Binary32 word, a predicate over `UInt32`\n\
+    | \n\
+    | ```lean\n\
+    | fun (b : UInt32) => @Eq.{1} Bool (AcornVerif.Intent.R2A2Cap.isFiniteBits32 b) Bool.true\n\
+    | ```\n\
+    | \n\
+    | - **Requires:** Binary32 exponent bits not all ones.\n\
+    | - **Rules out:** NaN and ±Inf.\n\
+    | - **Still allows:** All finite words.\n\
+    | - **Freedom O5 leaves:** Payload.\n\
+    | \n\
+    | ### updated step size stays within block overshoot budget, a predicate over `Prod.{0, 0} AcornVerif.Intent.R2A2Cap.Model (Prod.{0, 0} AcornVerif.Intent.R2A2Cap.Block (Prod.{0, 0} Rat Rat))`\n\
+    | \n\
+    | ```lean\n\
+    | fun (x : Prod.{0, 0} AcornVerif.Intent.R2A2Cap.Model (Prod.{0, 0} AcornVerif.Intent.R2A2Cap.Block (Prod.{0, 0} Rat Rat))) => @LE.le.{0} Rat Rat.instLE (AcornVerif.Intent.R2A2Cap.Model.stepSize (@Prod.fst.{0, 0} AcornVerif.Intent.R2A2Cap.Model (Prod.{0, 0} AcornVerif.Intent.R2A2Cap.Block (Prod.{0, 0} Rat Rat)) x) (AcornVerif.Intent.R2A2Cap.Model.updateBeta (@Prod.fst.{0, 0} AcornVerif.Intent.R2A2Cap.Model (Prod.{0, 0} AcornVerif.Intent.R2A2Cap.Block (Prod.{0, 0} Rat Rat)) x) (@Prod.mk.{0, 0} AcornVerif.Intent.R2A2Cap.Block (Prod.{0, 0} Rat Rat) (@Prod.fst.{0, 0} AcornVerif.Intent.R2A2Cap.Block (Prod.{0, 0} Rat Rat) (@Prod.snd.{0, 0} AcornVerif.Intent.R2A2Cap.Model (Prod.{0, 0} AcornVerif.Intent.R2A2Cap.Block (Prod.{0, 0} Rat Rat)) x)) (@Prod.mk.{0, 0} Rat Rat (@Prod.fst.{0, 0} Rat Rat (@Prod.snd.{0, 0} AcornVerif.Intent.R2A2Cap.Block (Prod.{0, 0} Rat Rat) (@Prod.snd.{0, 0} AcornVerif.Intent.R2A2Cap.Model (Prod.{0, 0} AcornVerif.Intent.R2A2Cap.Block (Prod.{0, 0} Rat Rat)) x))) (@Prod.snd.{0, 0} Rat Rat (@Prod.snd.{0, 0} AcornVerif.Intent.R2A2Cap.Block (Prod.{0, 0} Rat Rat) (@Prod.snd.{0, 0} AcornVerif.Intent.R2A2Cap.Model (Prod.{0, 0} AcornVerif.Intent.R2A2Cap.Block (Prod.{0, 0} Rat Rat)) x))))))) (AcornVerif.Intent.R2A2Cap.Config.etaOf (AcornVerif.Intent.R2A2Cap.Model.cfg (@Prod.fst.{0, 0} AcornVerif.Intent.R2A2Cap.Model (Prod.{0, 0} AcornVerif.Intent.R2A2Cap.Block (Prod.{0, 0} Rat Rat)) x)) (@Prod.fst.{0, 0} AcornVerif.Intent.R2A2Cap.Block (Prod.{0, 0} Rat Rat) (@Prod.snd.{0, 0} AcornVerif.Intent.R2A2Cap.Model (Prod.{0, 0} AcornVerif.Intent.R2A2Cap.Block (Prod.{0, 0} Rat Rat)) x)))\n\
+    | ```\n\
+    | \n\
+    | - **Requires:** Updated stepSize <= etaOf b.\n\
+    | - **Rules out:** stepSize > eta.\n\
+    | - **Still allows:** Bounded step sizes.\n\
+    | - **Freedom O5 leaves:** Exact value.\n\
+    | \n\
+    | ### unit is eligible for continual G&T replacement, a predicate over `Prod.{0, 0} AcornVerif.Intent.R2A2Cap.Model AcornVerif.Intent.R2A2Cap.GtQuery`\n\
+    | \n\
+    | ```lean\n\
+    | fun (x : Prod.{0, 0} AcornVerif.Intent.R2A2Cap.Model AcornVerif.Intent.R2A2Cap.GtQuery) => @Eq.{1} Bool (AcornVerif.Intent.R2A2Cap.Model.gtEligible (@Prod.fst.{0, 0} AcornVerif.Intent.R2A2Cap.Model AcornVerif.Intent.R2A2Cap.GtQuery x) (@Prod.snd.{0, 0} AcornVerif.Intent.R2A2Cap.Model AcornVerif.Intent.R2A2Cap.GtQuery x)) Bool.true\n\
+    | ```\n\
+    | \n\
+    | - **Requires:** gtEligible returns true.\n\
+    | - **Rules out:** Unqualified units.\n\
+    | - **Still allows:** All-4-guard units.\n\
+    | - **Freedom O5 leaves:** Tie order.\n\
+    | \n\
+    | ## Consequences\n\
+    | \n\
+    | ### every log-step-size update keeps stepSize within its block overshoot budget eta, an entailment: every subject that meets the record satisfies it\n\
+    | \n\
+    | ```lean\n\
+    | fun (w : AcornVerif.Intent.R2A2Cap.Model) => ∀ (b : AcornVerif.Intent.R2A2Cap.Block), ∀ (β : Rat), ∀ (dβ : Rat), @LE.le.{0} Rat Rat.instLE (AcornVerif.Intent.R2A2Cap.Model.stepSize w (AcornVerif.Intent.R2A2Cap.Model.updateBeta w (@Prod.mk.{0, 0} AcornVerif.Intent.R2A2Cap.Block (Prod.{0, 0} Rat Rat) b (@Prod.mk.{0, 0} Rat Rat β dβ)))) (AcornVerif.Intent.R2A2Cap.Config.etaOf (AcornVerif.Intent.R2A2Cap.Model.cfg w) b)\n\
+    | ```\n\
+    | \n\
+    | - **Requires:** Every block update keeps stepSize <= eta.\n\
+    | - **Rules out:** Weight-blowup step sizes > eta.\n\
+    | - **Still allows:** Any monotone adaptation below eta.\n\
+    | - **Freedom O5 leaves:** Adaptation rate inside bounds.\n\
+    | \n\
+    | ### any zero-variance saturated unit ranks strictly below every active positive-weight unit, an entailment: every subject that meets the record satisfies it\n\
+    | \n\
+    | ```lean\n\
+    | fun (w : AcornVerif.Intent.R2A2Cap.Model) => ∀ (σ : Rat), ∀ (ws : Rat), @LT.lt.{0} Rat Rat.instLT (@OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0))) σ → @LT.lt.{0} Rat Rat.instLT (@OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0))) ws → @LT.lt.{0} Rat Rat.instLT (AcornVerif.Intent.R2A2Cap.Model.perturbationUtil w (@Prod.mk.{0, 0} Rat Rat (@OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0))) ws)) (AcornVerif.Intent.R2A2Cap.Model.perturbationUtil w (@Prod.mk.{0, 0} Rat Rat σ ws))\n\
+    | ```\n\
+    | \n\
+    | - **Requires:** Zero-variance saturated units rank strictly below active units.\n\
+    | - **Rules out:** I-7 stuck features hiding behind high mean magnitude.\n\
+    | - **Still allows:** Any variance-weighted utility.\n\
+    | - **Freedom O5 leaves:** Exact utility scaling.\n\
+    | \n\
+    | ### any positive perturbation straddling tieWindow flips greedy tie membership, an entailment: every subject that meets the record satisfies it\n\
+    | \n\
+    | ```lean\n\
+    | fun (w : AcornVerif.Intent.R2A2Cap.Model) => ∀ (ε : Rat), @LT.lt.{0} Rat Rat.instLT (@OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0))) ε → And (@Eq.{1} Bool (AcornVerif.Intent.R2A2Cap.Model.selectTie w (@Prod.mk.{0, 0} Rat Rat (@Neg.neg.{0} Rat Rat.instNeg (AcornVerif.Intent.R2A2Cap.Config.tieWindow (AcornVerif.Intent.R2A2Cap.Model.cfg w))) (@OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0))))) Bool.true) (@Eq.{1} Bool (AcornVerif.Intent.R2A2Cap.Model.selectTie w (@Prod.mk.{0, 0} Rat Rat (@Neg.neg.{0} Rat Rat.instNeg (@HAdd.hAdd.{0, 0, 0} Rat Rat Rat (@instHAdd.{0} Rat Rat.instAdd) (AcornVerif.Intent.R2A2Cap.Config.tieWindow (AcornVerif.Intent.R2A2Cap.Model.cfg w)) ε)) (@OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0))))) Bool.false)\n\
+    | ```\n\
+    | \n\
+    | - **Requires:** Any epsilon > 0 rounding difference across tieWindow flips tie membership.\n\
+    | - **Rules out:** Exact tie-set invariance across f32 and f64 trajectories.\n\
+    | - **Still allows:** Explains S1_4096 2.35% argmax-fork divergence.\n\
+    | - **Freedom O5 leaves:** Decided on owner's behalf (1A): accept tie-fork sensitivity under Binary32 finiteness.\n\
+    | \n\
+    | ### rules out uncapped beta, mean utility, unguarded G&T, NaN passthrough, and frozen beta or frozen G&T degeneracies, an entailment: every subject that meets the record satisfies it\n\
+    | \n\
+    | ```lean\n\
+    | fun (w : AcornVerif.Intent.R2A2Cap.Model) => And (@Ne.{1} AcornVerif.Intent.R2A2Cap.Model w AcornVerif.Intent.R2A2Cap.uncappedBetaModel) (And (@Ne.{1} AcornVerif.Intent.R2A2Cap.Model w AcornVerif.Intent.R2A2Cap.meanUtilModel) (And (@Ne.{1} AcornVerif.Intent.R2A2Cap.Model w AcornVerif.Intent.R2A2Cap.thresholdGtModel) (And (@Ne.{1} AcornVerif.Intent.R2A2Cap.Model w AcornVerif.Intent.R2A2Cap.nanPassModel) (And (@Ne.{1} AcornVerif.Intent.R2A2Cap.Model w AcornVerif.Intent.R2A2Cap.frozenBetaModel) (@Ne.{1} AcornVerif.Intent.R2A2Cap.Model w AcornVerif.Intent.R2A2Cap.frozenGtModel)))))\n\
+    | ```\n\
+    | \n\
+    | - **Requires:** Refutes uncapped beta, mean util, unguarded G&T, NaN pass, frozen beta/G&T.\n\
+    | - **Rules out:** All six single-defect neighbours of baseModel.\n\
+    | - **Still allows:** Non-degenerate models.\n\
+    | - **Freedom O5 leaves:** None.\n\
+    | \n\
+    | ### requires both local sparse GD (0 < etaSparse < 1) and a positive residual linear skip, an entailment: every subject that meets the record satisfies it\n\
+    | \n\
+    | ```lean\n\
+    | fun (w : AcornVerif.Intent.R2A2Cap.Model) => And (@LT.lt.{0} Rat Rat.instLT (@OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0))) (AcornVerif.Intent.R2A2Cap.Config.etaSparse (AcornVerif.Intent.R2A2Cap.Model.cfg w))) (And (@LT.lt.{0} Rat Rat.instLT (AcornVerif.Intent.R2A2Cap.Config.etaSparse (AcornVerif.Intent.R2A2Cap.Model.cfg w)) (@OfNat.ofNat.{0} Rat (nat_lit 1) (@Rat.instOfNat (nat_lit 1)))) (And (@LT.lt.{0} Rat Rat.instLT (@OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0))) (AcornVerif.Intent.R2A2Cap.Config.etaLin (AcornVerif.Intent.R2A2Cap.Model.cfg w))) (@LT.lt.{0} Rat Rat.instLT (@OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0))) (AcornVerif.Intent.R2A2Cap.Config.alphaInitLin (AcornVerif.Intent.R2A2Cap.Model.cfg w)))))\n\
+    | ```\n\
+    | \n\
+    | - **Requires:** Mandates local sparse GD in (0, 1) and positive residual linear skip.\n\
+    | - **Rules out:** Pure G&T without sparse GD or dropping linear skip.\n\
+    | - **Still allows:** Any positive sparse GD and linear skip.\n\
+    | - **Freedom O5 leaves:** Decided on owner's behalf (3A/4A): keep sparse GD and linear skip mandatory.\n\
+    | \n\
+    | ### wider greedy tieWindow values meet the record alongside 1e-6, a possibility: some subject that meets the record satisfies it\n\
+    | \n\
+    | ```lean\n\
+    | fun (w : AcornVerif.Intent.R2A2Cap.Model) => @Ne.{1} Rat (AcornVerif.Intent.R2A2Cap.Config.tieWindow (AcornVerif.Intent.R2A2Cap.Model.cfg w)) (AcornVerif.Intent.R2A2Cap.Config.tieWindow AcornVerif.Intent.R2A2Cap.baseConfig)\n\
+    | ```\n\
+    | \n\
+    | - **Requires:** Record admits tieWindow values other than 1e-6 (e.g. 1e-3).\n\
+    | - **Rules out:** Nothing.\n\
+    | - **Still allows:** Tightening or widening tieWindow for S1_4096 parity.\n\
+    | - **Freedom O5 leaves:** Decided on owner's behalf (1A): keep tieWindow parametric (default 1e-6).\n\
+    | \n\
+    | ### different work-budget and scale configurations meet the parametric contract, a possibility: some subject that meets the record satisfies it\n\
+    | \n\
+    | ```lean\n\
+    | fun (w : AcornVerif.Intent.R2A2Cap.Model) => @Ne.{1} Nat (AcornVerif.Intent.R2A2Cap.Config.workPerStep (AcornVerif.Intent.R2A2Cap.Model.cfg w)) (AcornVerif.Intent.R2A2Cap.Config.workPerStep AcornVerif.Intent.R2A2Cap.baseConfig)\n\
+    | ```\n\
+    | \n\
+    | - **Requires:** Record admits parametric scale/work budgets rather than fixed Phase-0 literals.\n\
+    | - **Rules out:** Nothing.\n\
+    | - **Still allows:** Small formal models alongside Phase-0 defaults (K=64, k_fan=16).\n\
+    | - **Freedom O5 leaves:** Decided on owner's behalf (2A): keep parametric stability inequalities.\n\
+    | \n\
+    | ## Definitions the record's meaning reaches\n\
+    | \n\
+    | These are not statements of the record: each is a declaration that a statement above depends on, or that says what it is for a subject to meet the record and for a consequence to hold of it as shown, with everything those depend on in turn. Each is printed in full: its type, a definition's value, or for a definition by structural or well-founded recursion the equation that determines it, and an inductive type's constructors, which for a structure are its fields; a theorem's proof and an opaque constant's value are not, since no term that uses them depends on more than their types. Their plain words are those of the statements that use them.\n\
+    | \n\
+    | ### LeanIntent.Member\n\
+    | \n\
+    | A structure: an inductive type with one constructor, whose arguments after its parameters are the structure's fields, in order. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (W : Type u), Type (u + 1)\n\
+    | ```\n\
+    | \n\
+    | Of the arguments its type takes, the first 1 are parameters and the other 0 indices. Its recursor is the one Lean's kernel derives from this declaration. Its constructors, in order, each with its type:\n\
+    | \n\
+    | #### LeanIntent.Member.mk\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {W : Type u}, ∀ (name : String), ∀ (In : Type u), ∀ (Out : Type u), ∀ (get : W → In → Out), LeanIntent.Member.{u} W\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.Shape\n\
+    | \n\
+    | An inductive type. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | Type u → Type (u + 1)\n\
+    | ```\n\
+    | \n\
+    | Of the arguments its type takes, the first 0 are parameters and the other 1 indices. Its recursor is the one Lean's kernel derives from this declaration. Its constructors, in order, each with its type:\n\
+    | \n\
+    | #### LeanIntent.Shape.value\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (W : Type u), LeanIntent.Shape.{u} W\n\
+    | ```\n\
+    | \n\
+    | #### LeanIntent.Shape.function\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (A : Type u), ∀ (B : A → Type u), LeanIntent.Shape.{u} (∀ (x : A), B x)\n\
+    | ```\n\
+    | \n\
+    | #### LeanIntent.Shape.step\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (S : Type u), LeanIntent.Shape.{u} (S → S)\n\
+    | ```\n\
+    | \n\
+    | #### LeanIntent.Shape.stepOn\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (S : Type u), ∀ (I : Type u), LeanIntent.Shape.{u} (S → I → S)\n\
+    | ```\n\
+    | \n\
+    | #### LeanIntent.Shape.action\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (S : Type u), ∀ (O : Type u), LeanIntent.Shape.{u} (S → Prod.{u, u} O S)\n\
+    | ```\n\
+    | \n\
+    | #### LeanIntent.Shape.actionOn\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (S : Type u), ∀ (I : Type u), ∀ (O : Type u), LeanIntent.Shape.{u} (S → I → Prod.{u, u} O S)\n\
+    | ```\n\
+    | \n\
+    | #### LeanIntent.Shape.bundle\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {W : Type u}, ∀ {D : Type u}, ∀ (data : W → D), ∀ (first : LeanIntent.Member.{u} W), ∀ (rest : List.{u + 1} (LeanIntent.Member.{u} W)), LeanIntent.Shape.{u} W\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.Model\n\
+    | \n\
+    | A structure: an inductive type with one constructor, whose arguments after its parameters are the structure's fields, in order. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | Type\n\
+    | ```\n\
+    | \n\
+    | Of the arguments its type takes, the first 0 are parameters and the other 0 indices. Its recursor is the one Lean's kernel derives from this declaration. Its constructors, in order, each with its type:\n\
+    | \n\
+    | #### AcornVerif.Intent.R2A2Cap.Model.mk\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (cfg : AcornVerif.Intent.R2A2Cap.Config), ∀ (stepSize : Rat → Rat), ∀ (updateBeta : Prod.{0, 0} AcornVerif.Intent.R2A2Cap.Block (Prod.{0, 0} Rat Rat) → Rat), ∀ (sparseUnit : Prod.{0, 0} AcornVerif.Intent.R2A2Cap.UnitKind (Prod.{0, 0} Rat Rat) → Rat), ∀ (perturbationUtil : Prod.{0, 0} Rat Rat → Rat), ∀ (gtEligible : AcornVerif.Intent.R2A2Cap.GtQuery → Bool), ∀ (biasTransfer : Prod.{0, 0} Rat (Prod.{0, 0} Rat Rat) → Rat), ∀ (admitWord32 : UInt32 → UInt32), ∀ (selectTie : Prod.{0, 0} Rat Rat → Bool), AcornVerif.Intent.R2A2Cap.Model\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.Config\n\
+    | \n\
+    | A structure: an inductive type with one constructor, whose arguments after its parameters are the structure's fields, in order. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | Type\n\
+    | ```\n\
+    | \n\
+    | Of the arguments its type takes, the first 0 are parameters and the other 0 indices. Its recursor is the one Lean's kernel derives from this declaration. Its constructors, in order, each with its type:\n\
+    | \n\
+    | #### AcornVerif.Intent.R2A2Cap.Config.mk\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (obsDim : Nat), ∀ (bankSize : Nat), ∀ (fanIn : Nat), ∀ (actCount : Nat), ∀ (fanInIndices : List.{0} (List.{0} Nat)), ∀ (etaLin : Rat), ∀ (etaNl : Rat), ∀ (etaBias : Rat), ∀ (etaSparse : Rat), ∀ (betaMin : Rat), ∀ (betaMaxLin : Rat), ∀ (betaMaxNl : Rat), ∀ (betaMaxBias : Rat), ∀ (alphaInitLin : Rat), ∀ (alphaInitNl : Rat), ∀ (alphaInitBias : Rat), ∀ (weightBound : Rat), ∀ (maturity : Nat), ∀ (confFactor : Rat), ∀ (tieWindow : Rat), ∀ (workPerStep : Nat), AcornVerif.Intent.R2A2Cap.Config\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.Block\n\
+    | \n\
+    | An inductive type. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | Type\n\
+    | ```\n\
+    | \n\
+    | Of the arguments its type takes, the first 0 are parameters and the other 0 indices. Its recursor is the one Lean's kernel derives from this declaration. Its constructors, in order, each with its type:\n\
+    | \n\
+    | #### AcornVerif.Intent.R2A2Cap.Block.linear\n\
+    | \n\
+    | ```lean\n\
+    | AcornVerif.Intent.R2A2Cap.Block\n\
+    | ```\n\
+    | \n\
+    | #### AcornVerif.Intent.R2A2Cap.Block.nonlinear\n\
+    | \n\
+    | ```lean\n\
+    | AcornVerif.Intent.R2A2Cap.Block\n\
+    | ```\n\
+    | \n\
+    | #### AcornVerif.Intent.R2A2Cap.Block.bias\n\
+    | \n\
+    | ```lean\n\
+    | AcornVerif.Intent.R2A2Cap.Block\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.UnitKind\n\
+    | \n\
+    | An inductive type. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | Type\n\
+    | ```\n\
+    | \n\
+    | Of the arguments its type takes, the first 0 are parameters and the other 0 indices. Its recursor is the one Lean's kernel derives from this declaration. Its constructors, in order, each with its type:\n\
+    | \n\
+    | #### AcornVerif.Intent.R2A2Cap.UnitKind.bilinear\n\
+    | \n\
+    | ```lean\n\
+    | AcornVerif.Intent.R2A2Cap.UnitKind\n\
+    | ```\n\
+    | \n\
+    | #### AcornVerif.Intent.R2A2Cap.UnitKind.tanhGlu\n\
+    | \n\
+    | ```lean\n\
+    | AcornVerif.Intent.R2A2Cap.UnitKind\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.GtQuery\n\
+    | \n\
+    | A structure: an inductive type with one constructor, whose arguments after its parameters are the structure's fields, in order. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | Type\n\
+    | ```\n\
+    | \n\
+    | Of the arguments its type takes, the first 0 are parameters and the other 0 indices. Its recursor is the one Lean's kernel derives from this declaration. Its constructors, in order, each with its type:\n\
+    | \n\
+    | #### AcornVerif.Intent.R2A2Cap.GtQuery.mk\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (age : Nat), ∀ (meanAlpha : Rat), ∀ (medAlpha : Rat), ∀ (rankUtil : Rat), ∀ (medUtil : Rat), ∀ (accrualReady : Bool), AcornVerif.Intent.R2A2Cap.GtQuery\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.Model.cfg\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 1, counted after the parameters in the type of AcornVerif.Intent.R2A2Cap.Model's constructor, of its argument number 1, a value of AcornVerif.Intent.R2A2Cap.Model. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.R2A2Cap.Model), AcornVerif.Intent.R2A2Cap.Config\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.mStepSize\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | LeanIntent.Member.{0} AcornVerif.Intent.R2A2Cap.Model\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | @LeanIntent.Member.mk.{0} AcornVerif.Intent.R2A2Cap.Model \"stepSize\" Rat Rat (fun (w : AcornVerif.Intent.R2A2Cap.Model) => AcornVerif.Intent.R2A2Cap.Model.stepSize w)\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.Model.stepSize\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 2, counted after the parameters in the type of AcornVerif.Intent.R2A2Cap.Model's constructor, of its argument number 1, a value of AcornVerif.Intent.R2A2Cap.Model. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.R2A2Cap.Model), Rat → Rat\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.mUpdateBeta\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | LeanIntent.Member.{0} AcornVerif.Intent.R2A2Cap.Model\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | @LeanIntent.Member.mk.{0} AcornVerif.Intent.R2A2Cap.Model \"updateBeta\" (Prod.{0, 0} AcornVerif.Intent.R2A2Cap.Block (Prod.{0, 0} Rat Rat)) Rat (fun (w : AcornVerif.Intent.R2A2Cap.Model) => AcornVerif.Intent.R2A2Cap.Model.updateBeta w)\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.Model.updateBeta\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 3, counted after the parameters in the type of AcornVerif.Intent.R2A2Cap.Model's constructor, of its argument number 1, a value of AcornVerif.Intent.R2A2Cap.Model. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.R2A2Cap.Model), Prod.{0, 0} AcornVerif.Intent.R2A2Cap.Block (Prod.{0, 0} Rat Rat) → Rat\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.mSparseUnit\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | LeanIntent.Member.{0} AcornVerif.Intent.R2A2Cap.Model\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | @LeanIntent.Member.mk.{0} AcornVerif.Intent.R2A2Cap.Model \"sparseUnit\" (Prod.{0, 0} AcornVerif.Intent.R2A2Cap.UnitKind (Prod.{0, 0} Rat Rat)) Rat (fun (w : AcornVerif.Intent.R2A2Cap.Model) => AcornVerif.Intent.R2A2Cap.Model.sparseUnit w)\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.Model.sparseUnit\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 4, counted after the parameters in the type of AcornVerif.Intent.R2A2Cap.Model's constructor, of its argument number 1, a value of AcornVerif.Intent.R2A2Cap.Model. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.R2A2Cap.Model), Prod.{0, 0} AcornVerif.Intent.R2A2Cap.UnitKind (Prod.{0, 0} Rat Rat) → Rat\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.mPerturbationUtil\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | LeanIntent.Member.{0} AcornVerif.Intent.R2A2Cap.Model\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | @LeanIntent.Member.mk.{0} AcornVerif.Intent.R2A2Cap.Model \"perturbationUtil\" (Prod.{0, 0} Rat Rat) Rat (fun (w : AcornVerif.Intent.R2A2Cap.Model) => AcornVerif.Intent.R2A2Cap.Model.perturbationUtil w)\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.Model.perturbationUtil\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 5, counted after the parameters in the type of AcornVerif.Intent.R2A2Cap.Model's constructor, of its argument number 1, a value of AcornVerif.Intent.R2A2Cap.Model. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.R2A2Cap.Model), Prod.{0, 0} Rat Rat → Rat\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.mGtEligible\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | LeanIntent.Member.{0} AcornVerif.Intent.R2A2Cap.Model\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | @LeanIntent.Member.mk.{0} AcornVerif.Intent.R2A2Cap.Model \"gtEligible\" AcornVerif.Intent.R2A2Cap.GtQuery Bool (fun (w : AcornVerif.Intent.R2A2Cap.Model) => AcornVerif.Intent.R2A2Cap.Model.gtEligible w)\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.Model.gtEligible\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 6, counted after the parameters in the type of AcornVerif.Intent.R2A2Cap.Model's constructor, of its argument number 1, a value of AcornVerif.Intent.R2A2Cap.Model. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.R2A2Cap.Model), AcornVerif.Intent.R2A2Cap.GtQuery → Bool\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.mBiasTransfer\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | LeanIntent.Member.{0} AcornVerif.Intent.R2A2Cap.Model\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | @LeanIntent.Member.mk.{0} AcornVerif.Intent.R2A2Cap.Model \"biasTransfer\" (Prod.{0, 0} Rat (Prod.{0, 0} Rat Rat)) Rat (fun (w : AcornVerif.Intent.R2A2Cap.Model) => AcornVerif.Intent.R2A2Cap.Model.biasTransfer w)\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.Model.biasTransfer\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 7, counted after the parameters in the type of AcornVerif.Intent.R2A2Cap.Model's constructor, of its argument number 1, a value of AcornVerif.Intent.R2A2Cap.Model. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.R2A2Cap.Model), Prod.{0, 0} Rat (Prod.{0, 0} Rat Rat) → Rat\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.mAdmitWord32\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | LeanIntent.Member.{0} AcornVerif.Intent.R2A2Cap.Model\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | @LeanIntent.Member.mk.{0} AcornVerif.Intent.R2A2Cap.Model \"admitWord32\" UInt32 UInt32 (fun (w : AcornVerif.Intent.R2A2Cap.Model) => AcornVerif.Intent.R2A2Cap.Model.admitWord32 w)\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.Model.admitWord32\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 8, counted after the parameters in the type of AcornVerif.Intent.R2A2Cap.Model's constructor, of its argument number 1, a value of AcornVerif.Intent.R2A2Cap.Model. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.R2A2Cap.Model), UInt32 → UInt32\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.mSelectTie\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | LeanIntent.Member.{0} AcornVerif.Intent.R2A2Cap.Model\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | @LeanIntent.Member.mk.{0} AcornVerif.Intent.R2A2Cap.Model \"selectTie\" (Prod.{0, 0} Rat Rat) Bool (fun (w : AcornVerif.Intent.R2A2Cap.Model) => AcornVerif.Intent.R2A2Cap.Model.selectTie w)\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.Model.selectTie\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 9, counted after the parameters in the type of AcornVerif.Intent.R2A2Cap.Model's constructor, of its argument number 1, a value of AcornVerif.Intent.R2A2Cap.Model. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.R2A2Cap.Model), Prod.{0, 0} Rat Rat → Bool\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.Config.obsDim\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 1, counted after the parameters in the type of AcornVerif.Intent.R2A2Cap.Config's constructor, of its argument number 1, a value of AcornVerif.Intent.R2A2Cap.Config. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.R2A2Cap.Config), Nat\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.Config.bankSize\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 2, counted after the parameters in the type of AcornVerif.Intent.R2A2Cap.Config's constructor, of its argument number 1, a value of AcornVerif.Intent.R2A2Cap.Config. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.R2A2Cap.Config), Nat\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.Config.fanIn\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 3, counted after the parameters in the type of AcornVerif.Intent.R2A2Cap.Config's constructor, of its argument number 1, a value of AcornVerif.Intent.R2A2Cap.Config. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.R2A2Cap.Config), Nat\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.Config.actCount\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 4, counted after the parameters in the type of AcornVerif.Intent.R2A2Cap.Config's constructor, of its argument number 1, a value of AcornVerif.Intent.R2A2Cap.Config. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.R2A2Cap.Config), Nat\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.Config.workPerStep\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 21, counted after the parameters in the type of AcornVerif.Intent.R2A2Cap.Config's constructor, of its argument number 1, a value of AcornVerif.Intent.R2A2Cap.Config. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.R2A2Cap.Config), Nat\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.Config.fanInIndices\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 5, counted after the parameters in the type of AcornVerif.Intent.R2A2Cap.Config's constructor, of its argument number 1, a value of AcornVerif.Intent.R2A2Cap.Config. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.R2A2Cap.Config), List.{0} (List.{0} Nat)\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.Config.etaLin\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 6, counted after the parameters in the type of AcornVerif.Intent.R2A2Cap.Config's constructor, of its argument number 1, a value of AcornVerif.Intent.R2A2Cap.Config. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.R2A2Cap.Config), Rat\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.Config.etaNl\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 7, counted after the parameters in the type of AcornVerif.Intent.R2A2Cap.Config's constructor, of its argument number 1, a value of AcornVerif.Intent.R2A2Cap.Config. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.R2A2Cap.Config), Rat\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.Config.etaBias\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 8, counted after the parameters in the type of AcornVerif.Intent.R2A2Cap.Config's constructor, of its argument number 1, a value of AcornVerif.Intent.R2A2Cap.Config. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.R2A2Cap.Config), Rat\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.Config.etaSparse\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 9, counted after the parameters in the type of AcornVerif.Intent.R2A2Cap.Config's constructor, of its argument number 1, a value of AcornVerif.Intent.R2A2Cap.Config. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.R2A2Cap.Config), Rat\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.Config.alphaInitLin\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 14, counted after the parameters in the type of AcornVerif.Intent.R2A2Cap.Config's constructor, of its argument number 1, a value of AcornVerif.Intent.R2A2Cap.Config. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.R2A2Cap.Config), Rat\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.Config.alphaInitNl\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 15, counted after the parameters in the type of AcornVerif.Intent.R2A2Cap.Config's constructor, of its argument number 1, a value of AcornVerif.Intent.R2A2Cap.Config. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.R2A2Cap.Config), Rat\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.Config.alphaInitBias\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 16, counted after the parameters in the type of AcornVerif.Intent.R2A2Cap.Config's constructor, of its argument number 1, a value of AcornVerif.Intent.R2A2Cap.Config. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.R2A2Cap.Config), Rat\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.Config.betaMin\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 10, counted after the parameters in the type of AcornVerif.Intent.R2A2Cap.Config's constructor, of its argument number 1, a value of AcornVerif.Intent.R2A2Cap.Config. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.R2A2Cap.Config), Rat\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.Config.betaMaxOf\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (c : AcornVerif.Intent.R2A2Cap.Config), AcornVerif.Intent.R2A2Cap.Block → Rat\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun (c : AcornVerif.Intent.R2A2Cap.Config) => fun (x : AcornVerif.Intent.R2A2Cap.Block) => AcornVerif.Intent.R2A2Cap.Config.etaOf.match_1.{1} (fun (x_1 : AcornVerif.Intent.R2A2Cap.Block) => Rat) x (fun («_» : Unit) => AcornVerif.Intent.R2A2Cap.Config.betaMaxLin c) (fun («_» : Unit) => AcornVerif.Intent.R2A2Cap.Config.betaMaxNl c) (fun («_» : Unit) => AcornVerif.Intent.R2A2Cap.Config.betaMaxBias c)\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.Config.etaOf.match_1\n\
+    | \n\
+    | A definition. It has the universe parameter u_1. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (motive : AcornVerif.Intent.R2A2Cap.Block → Sort u_1), ∀ (x : AcornVerif.Intent.R2A2Cap.Block), ∀ (h_1 : ∀ («_» : Unit), motive AcornVerif.Intent.R2A2Cap.Block.linear), ∀ (h_2 : ∀ («_» : Unit), motive AcornVerif.Intent.R2A2Cap.Block.nonlinear), ∀ (h_3 : ∀ («_» : Unit), motive AcornVerif.Intent.R2A2Cap.Block.bias), motive x\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun (motive : AcornVerif.Intent.R2A2Cap.Block → Sort u_1) => fun (x : AcornVerif.Intent.R2A2Cap.Block) => fun (h_1 : ∀ («_» : Unit), motive AcornVerif.Intent.R2A2Cap.Block.linear) => fun (h_2 : ∀ («_» : Unit), motive AcornVerif.Intent.R2A2Cap.Block.nonlinear) => fun (h_3 : ∀ («_» : Unit), motive AcornVerif.Intent.R2A2Cap.Block.bias) => @AcornVerif.Intent.R2A2Cap.Block.casesOn.{u_1} (fun (x_1 : AcornVerif.Intent.R2A2Cap.Block) => motive x_1) x (h_1 Unit.unit) (h_2 Unit.unit) (h_3 Unit.unit)\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.Block.casesOn\n\
+    | \n\
+    | A definition. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {motive : ∀ (t : AcornVerif.Intent.R2A2Cap.Block), Sort u}, ∀ (t : AcornVerif.Intent.R2A2Cap.Block), ∀ (linear : motive AcornVerif.Intent.R2A2Cap.Block.linear), ∀ (nonlinear : motive AcornVerif.Intent.R2A2Cap.Block.nonlinear), ∀ (bias : motive AcornVerif.Intent.R2A2Cap.Block.bias), motive t\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun {motive : ∀ (t : AcornVerif.Intent.R2A2Cap.Block), Sort u} => fun (t : AcornVerif.Intent.R2A2Cap.Block) => fun (linear : motive AcornVerif.Intent.R2A2Cap.Block.linear) => fun (nonlinear : motive AcornVerif.Intent.R2A2Cap.Block.nonlinear) => fun (bias : motive AcornVerif.Intent.R2A2Cap.Block.bias) => @AcornVerif.Intent.R2A2Cap.Block.rec.{u} motive linear nonlinear bias t\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.Config.betaMaxLin\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 11, counted after the parameters in the type of AcornVerif.Intent.R2A2Cap.Config's constructor, of its argument number 1, a value of AcornVerif.Intent.R2A2Cap.Config. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.R2A2Cap.Config), Rat\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.Config.betaMaxNl\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 12, counted after the parameters in the type of AcornVerif.Intent.R2A2Cap.Config's constructor, of its argument number 1, a value of AcornVerif.Intent.R2A2Cap.Config. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.R2A2Cap.Config), Rat\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.Config.betaMaxBias\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 13, counted after the parameters in the type of AcornVerif.Intent.R2A2Cap.Config's constructor, of its argument number 1, a value of AcornVerif.Intent.R2A2Cap.Config. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.R2A2Cap.Config), Rat\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.Config.etaOf\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (c : AcornVerif.Intent.R2A2Cap.Config), AcornVerif.Intent.R2A2Cap.Block → Rat\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun (c : AcornVerif.Intent.R2A2Cap.Config) => fun (x : AcornVerif.Intent.R2A2Cap.Block) => AcornVerif.Intent.R2A2Cap.Config.etaOf.match_1.{1} (fun (x_1 : AcornVerif.Intent.R2A2Cap.Block) => Rat) x (fun («_» : Unit) => AcornVerif.Intent.R2A2Cap.Config.etaLin c) (fun («_» : Unit) => AcornVerif.Intent.R2A2Cap.Config.etaNl c) (fun («_» : Unit) => AcornVerif.Intent.R2A2Cap.Config.etaBias c)\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.Config.maturity\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 18, counted after the parameters in the type of AcornVerif.Intent.R2A2Cap.Config's constructor, of its argument number 1, a value of AcornVerif.Intent.R2A2Cap.Config. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.R2A2Cap.Config), Nat\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.Config.confFactor\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 19, counted after the parameters in the type of AcornVerif.Intent.R2A2Cap.Config's constructor, of its argument number 1, a value of AcornVerif.Intent.R2A2Cap.Config. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.R2A2Cap.Config), Rat\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.GtQuery.accrualReady\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 6, counted after the parameters in the type of AcornVerif.Intent.R2A2Cap.GtQuery's constructor, of its argument number 1, a value of AcornVerif.Intent.R2A2Cap.GtQuery. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.R2A2Cap.GtQuery), Bool\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.GtQuery.age\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 1, counted after the parameters in the type of AcornVerif.Intent.R2A2Cap.GtQuery's constructor, of its argument number 1, a value of AcornVerif.Intent.R2A2Cap.GtQuery. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.R2A2Cap.GtQuery), Nat\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.GtQuery.meanAlpha\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 2, counted after the parameters in the type of AcornVerif.Intent.R2A2Cap.GtQuery's constructor, of its argument number 1, a value of AcornVerif.Intent.R2A2Cap.GtQuery. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.R2A2Cap.GtQuery), Rat\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.GtQuery.medAlpha\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 3, counted after the parameters in the type of AcornVerif.Intent.R2A2Cap.GtQuery's constructor, of its argument number 1, a value of AcornVerif.Intent.R2A2Cap.GtQuery. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.R2A2Cap.GtQuery), Rat\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.GtQuery.rankUtil\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 4, counted after the parameters in the type of AcornVerif.Intent.R2A2Cap.GtQuery's constructor, of its argument number 1, a value of AcornVerif.Intent.R2A2Cap.GtQuery. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.R2A2Cap.GtQuery), Rat\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.GtQuery.medUtil\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 5, counted after the parameters in the type of AcornVerif.Intent.R2A2Cap.GtQuery's constructor, of its argument number 1, a value of AcornVerif.Intent.R2A2Cap.GtQuery. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.R2A2Cap.GtQuery), Rat\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.Config.weightBound\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 17, counted after the parameters in the type of AcornVerif.Intent.R2A2Cap.Config's constructor, of its argument number 1, a value of AcornVerif.Intent.R2A2Cap.Config. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.R2A2Cap.Config), Rat\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.isFiniteBits32\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (bits : UInt32), Bool\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun (bits : UInt32) => @bne.{0} UInt32 (@Std.PreorderPackage.toBEq.{0} UInt32 (@Std.LinearPreorderPackage.toPreorderPackage.{0} UInt32 (@Std.LinearOrderPackage.toLinearPreorderPackage.{0} UInt32 instLinearOrderPackageUInt32))) (@HAnd.hAnd.{0, 0, 0} UInt32 UInt32 UInt32 (@instHAndOfAndOp.{0} UInt32 instAndOpUInt32) (@HShiftRight.hShiftRight.{0, 0, 0} UInt32 UInt32 UInt32 (@instHShiftRightOfShiftRight.{0} UInt32 instShiftRightUInt32) bits (@OfNat.ofNat.{0} UInt32 (nat_lit 23) (@UInt32.instOfNat (nat_lit 23)))) (@OfNat.ofNat.{0} UInt32 (nat_lit 255) (@UInt32.instOfNat (nat_lit 255)))) (@OfNat.ofNat.{0} UInt32 (nat_lit 255) (@UInt32.instOfNat (nat_lit 255)))\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.Config.tieWindow\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 20, counted after the parameters in the type of AcornVerif.Intent.R2A2Cap.Config's constructor, of its argument number 1, a value of AcornVerif.Intent.R2A2Cap.Config. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.R2A2Cap.Config), Rat\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.withinWindow\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (q : Rat), ∀ (qMax : Rat), ∀ (win : Rat), Prop\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun (q : Rat) => fun (qMax : Rat) => fun (win : Rat) => And (@LE.le.{0} Rat Rat.instLE (@Neg.neg.{0} Rat Rat.instNeg win) (@HSub.hSub.{0, 0, 0} Rat Rat Rat (@instHSub.{0} Rat Rat.instSub) qMax q)) (@LE.le.{0} Rat Rat.instLE (@HSub.hSub.{0, 0, 0} Rat Rat Rat (@instHSub.{0} Rat Rat.instSub) qMax q) win)\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.uncappedBetaModel\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | AcornVerif.Intent.R2A2Cap.Model\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | have __src : AcornVerif.Intent.R2A2Cap.Model := AcornVerif.Intent.R2A2Cap.baseModel; AcornVerif.Intent.R2A2Cap.Model.mk (have x : AcornVerif.Intent.R2A2Cap.Config := AcornVerif.Intent.R2A2Cap.baseConfig; AcornVerif.Intent.R2A2Cap.Config.mk (AcornVerif.Intent.R2A2Cap.Config.obsDim x) (AcornVerif.Intent.R2A2Cap.Config.bankSize x) (AcornVerif.Intent.R2A2Cap.Config.fanIn x) (AcornVerif.Intent.R2A2Cap.Config.actCount x) (AcornVerif.Intent.R2A2Cap.Config.fanInIndices x) (AcornVerif.Intent.R2A2Cap.Config.etaLin x) (AcornVerif.Intent.R2A2Cap.Config.etaNl x) (AcornVerif.Intent.R2A2Cap.Config.etaBias x) (AcornVerif.Intent.R2A2Cap.Config.etaSparse x) (AcornVerif.Intent.R2A2Cap.Config.betaMin x) (@OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0))) (AcornVerif.Intent.R2A2Cap.Config.betaMaxNl x) (AcornVerif.Intent.R2A2Cap.Config.betaMaxBias x) (AcornVerif.Intent.R2A2Cap.Config.alphaInitLin x) (AcornVerif.Intent.R2A2Cap.Config.alphaInitNl x) (AcornVerif.Intent.R2A2Cap.Config.alphaInitBias x) (AcornVerif.Intent.R2A2Cap.Config.weightBound x) (AcornVerif.Intent.R2A2Cap.Config.maturity x) (AcornVerif.Intent.R2A2Cap.Config.confFactor x) (AcornVerif.Intent.R2A2Cap.Config.tieWindow x) (AcornVerif.Intent.R2A2Cap.Config.workPerStep x)) (AcornVerif.Intent.R2A2Cap.Model.stepSize __src) (AcornVerif.Intent.R2A2Cap.Model.updateBeta __src) (AcornVerif.Intent.R2A2Cap.Model.sparseUnit __src) (AcornVerif.Intent.R2A2Cap.Model.perturbationUtil __src) (AcornVerif.Intent.R2A2Cap.Model.gtEligible __src) (AcornVerif.Intent.R2A2Cap.Model.biasTransfer __src) (AcornVerif.Intent.R2A2Cap.Model.admitWord32 __src) (AcornVerif.Intent.R2A2Cap.Model.selectTie __src)\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.baseModel\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | AcornVerif.Intent.R2A2Cap.Model\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | AcornVerif.Intent.R2A2Cap.Model.mk AcornVerif.Intent.R2A2Cap.baseConfig (fun (β : Rat) => @HDiv.hDiv.{0, 0, 0} Rat Rat Rat (@instHDiv.{0} Rat Rat.instDiv) (@HAdd.hAdd.{0, 0, 0} Rat Rat Rat (@instHAdd.{0} Rat Rat.instAdd) β (@OfNat.ofNat.{0} Rat (nat_lit 17) (@Rat.instOfNat (nat_lit 17)))) (@OfNat.ofNat.{0} Rat (nat_lit 100) (@Rat.instOfNat (nat_lit 100)))) (fun (x : Prod.{0, 0} AcornVerif.Intent.R2A2Cap.Block (Prod.{0, 0} Rat Rat)) => AcornVerif.Intent.R2A2Cap.baseModel.match_1.{1} (fun (x_1 : Prod.{0, 0} AcornVerif.Intent.R2A2Cap.Block (Prod.{0, 0} Rat Rat)) => Rat) x (fun (b : AcornVerif.Intent.R2A2Cap.Block) => fun (β : Rat) => fun (dβ : Rat) => AcornVerif.Intent.R2A2Cap.clampRat (AcornVerif.Intent.R2A2Cap.Config.betaMin AcornVerif.Intent.R2A2Cap.baseConfig) (AcornVerif.Intent.R2A2Cap.Config.betaMaxOf AcornVerif.Intent.R2A2Cap.baseConfig b) (@HAdd.hAdd.{0, 0, 0} Rat Rat Rat (@instHAdd.{0} Rat Rat.instAdd) β dβ))) (fun (x : Prod.{0, 0} AcornVerif.Intent.R2A2Cap.UnitKind (Prod.{0, 0} Rat Rat)) => AcornVerif.Intent.R2A2Cap.baseModel.match_5.{1} (fun (x_1 : Prod.{0, 0} AcornVerif.Intent.R2A2Cap.UnitKind (Prod.{0, 0} Rat Rat)) => Rat) x (fun (k : AcornVerif.Intent.R2A2Cap.UnitKind) => fun (p : Rat) => fun (q : Rat) => AcornVerif.Intent.R2A2Cap.baseModel.match_3.{1} (fun (x_1 : AcornVerif.Intent.R2A2Cap.UnitKind) => Rat) k (fun («_» : Unit) => @HMul.hMul.{0, 0, 0} Rat Rat Rat (@instHMul.{0} Rat Rat.instMul) (AcornVerif.Intent.R2A2Cap.clampRat (@Neg.neg.{0} Rat Rat.instNeg (@OfNat.ofNat.{0} Rat (nat_lit 1) (@Rat.instOfNat (nat_lit 1)))) (@OfNat.ofNat.{0} Rat (nat_lit 1) (@Rat.instOfNat (nat_lit 1))) p) (AcornVerif.Intent.R2A2Cap.clampRat (@Neg.neg.{0} Rat Rat.instNeg (@OfNat.ofNat.{0} Rat (nat_lit 1) (@Rat.instOfNat (nat_lit 1)))) (@OfNat.ofNat.{0} Rat (nat_lit 1) (@Rat.instOfNat (nat_lit 1))) q)) (fun («_» : Unit) => @HMul.hMul.{0, 0, 0} Rat Rat Rat (@instHMul.{0} Rat Rat.instMul) (AcornVerif.Intent.R2A2Cap.clampRat (@Neg.neg.{0} Rat Rat.instNeg (@OfNat.ofNat.{0} Rat (nat_lit 1) (@Rat.instOfNat (nat_lit 1)))) (@OfNat.ofNat.{0} Rat (nat_lit 1) (@Rat.instOfNat (nat_lit 1))) p) (@HDiv.hDiv.{0, 0, 0} Rat Rat Rat (@instHDiv.{0} Rat Rat.instDiv) (@HAdd.hAdd.{0, 0, 0} Rat Rat Rat (@instHAdd.{0} Rat Rat.instAdd) (@OfNat.ofNat.{0} Rat (nat_lit 1) (@Rat.instOfNat (nat_lit 1))) (AcornVerif.Intent.R2A2Cap.clampRat (@Neg.neg.{0} Rat Rat.instNeg (@OfNat.ofNat.{0} Rat (nat_lit 1) (@Rat.instOfNat (nat_lit 1)))) (@OfNat.ofNat.{0} Rat (nat_lit 1) (@Rat.instOfNat (nat_lit 1))) q)) (@OfNat.ofNat.{0} Rat (nat_lit 2) (@Rat.instOfNat (nat_lit 2))))))) (fun (x : Prod.{0, 0} Rat Rat) => AcornVerif.Intent.R2A2Cap.baseModel.match_7.{1} (fun (x_1 : Prod.{0, 0} Rat Rat) => Rat) x (fun (σ : Rat) => fun (ws : Rat) => @HMul.hMul.{0, 0, 0} Rat Rat Rat (@instHMul.{0} Rat Rat.instMul) (AcornVerif.Intent.R2A2Cap.maxZero σ) (AcornVerif.Intent.R2A2Cap.maxZero ws))) (fun (q : AcornVerif.Intent.R2A2Cap.GtQuery) => Bool.and (Bool.and (Bool.and (AcornVerif.Intent.R2A2Cap.GtQuery.accrualReady q) (@Decidable.decide (@LE.le.{0} Nat instLENat (AcornVerif.Intent.R2A2Cap.Config.maturity AcornVerif.Intent.R2A2Cap.baseConfig) (AcornVerif.Intent.R2A2Cap.GtQuery.age q)) (Nat.decLe (AcornVerif.Intent.R2A2Cap.Config.maturity AcornVerif.Intent.R2A2Cap.baseConfig) (AcornVerif.Intent.R2A2Cap.GtQuery.age q)))) (@Decidable.decide (@LE.le.{0} Rat Rat.instLE (AcornVerif.Intent.R2A2Cap.GtQuery.meanAlpha q) (@HMul.hMul.{0, 0, 0} Rat Rat Rat (@instHMul.{0} Rat Rat.instMul) (AcornVerif.Intent.R2A2Cap.Config.confFactor AcornVerif.Intent.R2A2Cap.baseConfig) (AcornVerif.Intent.R2A2Cap.GtQuery.medAlpha q))) (Rat.instDecidableLe (AcornVerif.Intent.R2A2Cap.GtQuery.meanAlpha q) (@HMul.hMul.{0, 0, 0} Rat Rat Rat (@instHMul.{0} Rat Rat.instMul) (AcornVerif.Intent.R2A2Cap.Config.confFactor AcornVerif.Intent.R2A2Cap.baseConfig) (AcornVerif.Intent.R2A2Cap.GtQuery.medAlpha q))))) (@Decidable.decide (@LE.le.{0} Rat Rat.instLE (AcornVerif.Intent.R2A2Cap.GtQuery.rankUtil q) (AcornVerif.Intent.R2A2Cap.GtQuery.medUtil q)) (Rat.instDecidableLe (AcornVerif.Intent.R2A2Cap.GtQuery.rankUtil q) (AcornVerif.Intent.R2A2Cap.GtQuery.medUtil q)))) (fun (x : Prod.{0, 0} Rat (Prod.{0, 0} Rat Rat)) => AcornVerif.Intent.R2A2Cap.baseModel.match_9.{1} (fun (x_1 : Prod.{0, 0} Rat (Prod.{0, 0} Rat Rat)) => Rat) x (fun (wb : Rat) => fun (fm : Rat) => fun (wu : Rat) => AcornVerif.Intent.R2A2Cap.clampRat (@Neg.neg.{0} Rat Rat.instNeg (AcornVerif.Intent.R2A2Cap.Config.weightBound AcornVerif.Intent.R2A2Cap.baseConfig)) (AcornVerif.Intent.R2A2Cap.Config.weightBound AcornVerif.Intent.R2A2Cap.baseConfig) (@HAdd.hAdd.{0, 0, 0} Rat Rat Rat (@instHAdd.{0} Rat Rat.instAdd) wb (@HMul.hMul.{0, 0, 0} Rat Rat Rat (@instHMul.{0} Rat Rat.instMul) fm wu)))) (fun (b : UInt32) => @ite.{1} UInt32 (@Eq.{1} Bool (AcornVerif.Intent.R2A2Cap.isFiniteBits32 b) Bool.true) (instDecidableEqBool (AcornVerif.Intent.R2A2Cap.isFiniteBits32 b) Bool.true) b (@OfNat.ofNat.{0} UInt32 (nat_lit 0) (@UInt32.instOfNat (nat_lit 0)))) (fun (x : Prod.{0, 0} Rat Rat) => AcornVerif.Intent.R2A2Cap.baseModel.match_7.{1} (fun (x_1 : Prod.{0, 0} Rat Rat) => Bool) x (fun (q : Rat) => fun (qMax : Rat) => @Decidable.decide (And (@LE.le.{0} Rat Rat.instLE (@Neg.neg.{0} Rat Rat.instNeg (AcornVerif.Intent.R2A2Cap.Config.tieWindow AcornVerif.Intent.R2A2Cap.baseConfig)) (@HSub.hSub.{0, 0, 0} Rat Rat Rat (@instHSub.{0} Rat Rat.instSub) qMax q)) (@LE.le.{0} Rat Rat.instLE (@HSub.hSub.{0, 0, 0} Rat Rat Rat (@instHSub.{0} Rat Rat.instSub) qMax q) (AcornVerif.Intent.R2A2Cap.Config.tieWindow AcornVerif.Intent.R2A2Cap.baseConfig))) (@instDecidableAnd (@LE.le.{0} Rat Rat.instLE (@Neg.neg.{0} Rat Rat.instNeg (AcornVerif.Intent.R2A2Cap.Config.tieWindow AcornVerif.Intent.R2A2Cap.baseConfig)) (@HSub.hSub.{0, 0, 0} Rat Rat Rat (@instHSub.{0} Rat Rat.instSub) qMax q)) (@LE.le.{0} Rat Rat.instLE (@HSub.hSub.{0, 0, 0} Rat Rat Rat (@instHSub.{0} Rat Rat.instSub) qMax q) (AcornVerif.Intent.R2A2Cap.Config.tieWindow AcornVerif.Intent.R2A2Cap.baseConfig)) (Rat.instDecidableLe (@Neg.neg.{0} Rat Rat.instNeg (AcornVerif.Intent.R2A2Cap.Config.tieWindow AcornVerif.Intent.R2A2Cap.baseConfig)) (@HSub.hSub.{0, 0, 0} Rat Rat Rat (@instHSub.{0} Rat Rat.instSub) qMax q)) (Rat.instDecidableLe (@HSub.hSub.{0, 0, 0} Rat Rat Rat (@instHSub.{0} Rat Rat.instSub) qMax q) (AcornVerif.Intent.R2A2Cap.Config.tieWindow AcornVerif.Intent.R2A2Cap.baseConfig)))))\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.baseConfig\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | AcornVerif.Intent.R2A2Cap.Config\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | AcornVerif.Intent.R2A2Cap.Config.mk (@OfNat.ofNat.{0} Nat (nat_lit 4) (instOfNatNat (nat_lit 4))) (@OfNat.ofNat.{0} Nat (nat_lit 2) (instOfNatNat (nat_lit 2))) (@OfNat.ofNat.{0} Nat (nat_lit 2) (instOfNatNat (nat_lit 2))) (@OfNat.ofNat.{0} Nat (nat_lit 2) (instOfNatNat (nat_lit 2))) (@List.cons.{0} (List.{0} Nat) (@List.cons.{0} Nat (@OfNat.ofNat.{0} Nat (nat_lit 0) (instOfNatNat (nat_lit 0))) (@List.cons.{0} Nat (@OfNat.ofNat.{0} Nat (nat_lit 1) (instOfNatNat (nat_lit 1))) (@List.nil.{0} Nat))) (@List.cons.{0} (List.{0} Nat) (@List.cons.{0} Nat (@OfNat.ofNat.{0} Nat (nat_lit 2) (instOfNatNat (nat_lit 2))) (@List.cons.{0} Nat (@OfNat.ofNat.{0} Nat (nat_lit 3) (instOfNatNat (nat_lit 3))) (@List.nil.{0} Nat))) (@List.nil.{0} (List.{0} Nat)))) (@HDiv.hDiv.{0, 0, 0} Rat Rat Rat (@instHDiv.{0} Rat Rat.instDiv) (@OfNat.ofNat.{0} Rat (nat_lit 3) (@Rat.instOfNat (nat_lit 3))) (@OfNat.ofNat.{0} Rat (nat_lit 20) (@Rat.instOfNat (nat_lit 20)))) (@HDiv.hDiv.{0, 0, 0} Rat Rat Rat (@instHDiv.{0} Rat Rat.instDiv) (@OfNat.ofNat.{0} Rat (nat_lit 3) (@Rat.instOfNat (nat_lit 3))) (@OfNat.ofNat.{0} Rat (nat_lit 20) (@Rat.instOfNat (nat_lit 20)))) (@HDiv.hDiv.{0, 0, 0} Rat Rat Rat (@instHDiv.{0} Rat Rat.instDiv) (@OfNat.ofNat.{0} Rat (nat_lit 2) (@Rat.instOfNat (nat_lit 2))) (@OfNat.ofNat.{0} Rat (nat_lit 25) (@Rat.instOfNat (nat_lit 25)))) (@HDiv.hDiv.{0, 0, 0} Rat Rat Rat (@instHDiv.{0} Rat Rat.instDiv) (@OfNat.ofNat.{0} Rat (nat_lit 3) (@Rat.instOfNat (nat_lit 3))) (@OfNat.ofNat.{0} Rat (nat_lit 20) (@Rat.instOfNat (nat_lit 20)))) (@Neg.neg.{0} Rat Rat.instNeg (@OfNat.ofNat.{0} Rat (nat_lit 16) (@Rat.instOfNat (nat_lit 16)))) (@Neg.neg.{0} Rat Rat.instNeg (@OfNat.ofNat.{0} Rat (nat_lit 2) (@Rat.instOfNat (nat_lit 2)))) (@Neg.neg.{0} Rat Rat.instNeg (@OfNat.ofNat.{0} Rat (nat_lit 2) (@Rat.instOfNat (nat_lit 2)))) (@Neg.neg.{0} Rat Rat.instNeg (@OfNat.ofNat.{0} Rat (nat_lit 9) (@Rat.instOfNat (nat_lit 9)))) (@HDiv.hDiv.{0, 0, 0} Rat Rat Rat (@instHDiv.{0} Rat Rat.instDiv) (@OfNat.ofNat.{0} Rat (nat_lit 1) (@Rat.instOfNat (nat_lit 1))) (@OfNat.ofNat.{0} Rat (nat_lit 40) (@Rat.instOfNat (nat_lit 40)))) (@HDiv.hDiv.{0, 0, 0} Rat Rat Rat (@instHDiv.{0} Rat Rat.instDiv) (@OfNat.ofNat.{0} Rat (nat_lit 1) (@Rat.instOfNat (nat_lit 1))) (@OfNat.ofNat.{0} Rat (nat_lit 20) (@Rat.instOfNat (nat_lit 20)))) (@HDiv.hDiv.{0, 0, 0} Rat Rat Rat (@instHDiv.{0} Rat Rat.instDiv) (@OfNat.ofNat.{0} Rat (nat_lit 1) (@Rat.instOfNat (nat_lit 1))) (@OfNat.ofNat.{0} Rat (nat_lit 25) (@Rat.instOfNat (nat_lit 25)))) (@OfNat.ofNat.{0} Rat (nat_lit 512) (@Rat.instOfNat (nat_lit 512))) (@OfNat.ofNat.{0} Nat (nat_lit 400) (instOfNatNat (nat_lit 400))) (@HDiv.hDiv.{0, 0, 0} Rat Rat Rat (@instHDiv.{0} Rat Rat.instDiv) (@OfNat.ofNat.{0} Rat (nat_lit 21) (@Rat.instOfNat (nat_lit 21))) (@OfNat.ofNat.{0} Rat (nat_lit 20) (@Rat.instOfNat (nat_lit 20)))) (@HDiv.hDiv.{0, 0, 0} Rat Rat Rat (@instHDiv.{0} Rat Rat.instDiv) (@OfNat.ofNat.{0} Rat (nat_lit 1) (@Rat.instOfNat (nat_lit 1))) (@OfNat.ofNat.{0} Rat (nat_lit 1000000) (@Rat.instOfNat (nat_lit 1000000)))) (@OfNat.ofNat.{0} Nat (nat_lit 16) (instOfNatNat (nat_lit 16)))\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.baseModel.match_1\n\
+    | \n\
+    | A definition. It has the universe parameter u_1. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (motive : Prod.{0, 0} AcornVerif.Intent.R2A2Cap.Block (Prod.{0, 0} Rat Rat) → Sort u_1), ∀ (x : Prod.{0, 0} AcornVerif.Intent.R2A2Cap.Block (Prod.{0, 0} Rat Rat)), ∀ (h_1 : ∀ (b : AcornVerif.Intent.R2A2Cap.Block), ∀ (β : Rat), ∀ (dβ : Rat), motive (@Prod.mk.{0, 0} AcornVerif.Intent.R2A2Cap.Block (Prod.{0, 0} Rat Rat) b (@Prod.mk.{0, 0} Rat Rat β dβ))), motive x\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun (motive : Prod.{0, 0} AcornVerif.Intent.R2A2Cap.Block (Prod.{0, 0} Rat Rat) → Sort u_1) => fun (x : Prod.{0, 0} AcornVerif.Intent.R2A2Cap.Block (Prod.{0, 0} Rat Rat)) => fun (h_1 : ∀ (b : AcornVerif.Intent.R2A2Cap.Block), ∀ (β : Rat), ∀ (dβ : Rat), motive (@Prod.mk.{0, 0} AcornVerif.Intent.R2A2Cap.Block (Prod.{0, 0} Rat Rat) b (@Prod.mk.{0, 0} Rat Rat β dβ))) => @Prod.casesOn.{u_1, 0, 0} AcornVerif.Intent.R2A2Cap.Block (Prod.{0, 0} Rat Rat) (fun (x_1 : Prod.{0, 0} AcornVerif.Intent.R2A2Cap.Block (Prod.{0, 0} Rat Rat)) => motive x_1) x (fun (fst : AcornVerif.Intent.R2A2Cap.Block) => fun (snd : Prod.{0, 0} Rat Rat) => @Prod.casesOn.{u_1, 0, 0} Rat Rat (fun (x_1 : Prod.{0, 0} Rat Rat) => motive (@Prod.mk.{0, 0} AcornVerif.Intent.R2A2Cap.Block (Prod.{0, 0} Rat Rat) fst x_1)) snd (fun (x_1 : Rat) => fun (x_2 : Rat) => h_1 fst x_1 x_2))\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.clampRat\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (lo : Rat), ∀ (hi : Rat), ∀ (x : Rat), Rat\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun (lo : Rat) => fun (hi : Rat) => fun (x : Rat) => @ite.{1} Rat (@LT.lt.{0} Rat Rat.instLT x lo) (Rat.instDecidableLt x lo) lo (@ite.{1} Rat (@LT.lt.{0} Rat Rat.instLT hi x) (Rat.instDecidableLt hi x) hi x)\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.baseModel.match_5\n\
+    | \n\
+    | A definition. It has the universe parameter u_1. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (motive : Prod.{0, 0} AcornVerif.Intent.R2A2Cap.UnitKind (Prod.{0, 0} Rat Rat) → Sort u_1), ∀ (x : Prod.{0, 0} AcornVerif.Intent.R2A2Cap.UnitKind (Prod.{0, 0} Rat Rat)), ∀ (h_1 : ∀ (k : AcornVerif.Intent.R2A2Cap.UnitKind), ∀ (p : Rat), ∀ (q : Rat), motive (@Prod.mk.{0, 0} AcornVerif.Intent.R2A2Cap.UnitKind (Prod.{0, 0} Rat Rat) k (@Prod.mk.{0, 0} Rat Rat p q))), motive x\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun (motive : Prod.{0, 0} AcornVerif.Intent.R2A2Cap.UnitKind (Prod.{0, 0} Rat Rat) → Sort u_1) => fun (x : Prod.{0, 0} AcornVerif.Intent.R2A2Cap.UnitKind (Prod.{0, 0} Rat Rat)) => fun (h_1 : ∀ (k : AcornVerif.Intent.R2A2Cap.UnitKind), ∀ (p : Rat), ∀ (q : Rat), motive (@Prod.mk.{0, 0} AcornVerif.Intent.R2A2Cap.UnitKind (Prod.{0, 0} Rat Rat) k (@Prod.mk.{0, 0} Rat Rat p q))) => @Prod.casesOn.{u_1, 0, 0} AcornVerif.Intent.R2A2Cap.UnitKind (Prod.{0, 0} Rat Rat) (fun (x_1 : Prod.{0, 0} AcornVerif.Intent.R2A2Cap.UnitKind (Prod.{0, 0} Rat Rat)) => motive x_1) x (fun (fst : AcornVerif.Intent.R2A2Cap.UnitKind) => fun (snd : Prod.{0, 0} Rat Rat) => @Prod.casesOn.{u_1, 0, 0} Rat Rat (fun (x_1 : Prod.{0, 0} Rat Rat) => motive (@Prod.mk.{0, 0} AcornVerif.Intent.R2A2Cap.UnitKind (Prod.{0, 0} Rat Rat) fst x_1)) snd (fun (x_1 : Rat) => fun (x_2 : Rat) => h_1 fst x_1 x_2))\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.baseModel.match_3\n\
+    | \n\
+    | A definition. It has the universe parameter u_1. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (motive : AcornVerif.Intent.R2A2Cap.UnitKind → Sort u_1), ∀ (k : AcornVerif.Intent.R2A2Cap.UnitKind), ∀ (h_1 : ∀ («_» : Unit), motive AcornVerif.Intent.R2A2Cap.UnitKind.bilinear), ∀ (h_2 : ∀ («_» : Unit), motive AcornVerif.Intent.R2A2Cap.UnitKind.tanhGlu), motive k\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun (motive : AcornVerif.Intent.R2A2Cap.UnitKind → Sort u_1) => fun (k : AcornVerif.Intent.R2A2Cap.UnitKind) => fun (h_1 : ∀ («_» : Unit), motive AcornVerif.Intent.R2A2Cap.UnitKind.bilinear) => fun (h_2 : ∀ («_» : Unit), motive AcornVerif.Intent.R2A2Cap.UnitKind.tanhGlu) => @AcornVerif.Intent.R2A2Cap.UnitKind.casesOn.{u_1} (fun (x : AcornVerif.Intent.R2A2Cap.UnitKind) => motive x) k (h_1 Unit.unit) (h_2 Unit.unit)\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.UnitKind.casesOn\n\
+    | \n\
+    | A definition. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {motive : ∀ (t : AcornVerif.Intent.R2A2Cap.UnitKind), Sort u}, ∀ (t : AcornVerif.Intent.R2A2Cap.UnitKind), ∀ (bilinear : motive AcornVerif.Intent.R2A2Cap.UnitKind.bilinear), ∀ (tanhGlu : motive AcornVerif.Intent.R2A2Cap.UnitKind.tanhGlu), motive t\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun {motive : ∀ (t : AcornVerif.Intent.R2A2Cap.UnitKind), Sort u} => fun (t : AcornVerif.Intent.R2A2Cap.UnitKind) => fun (bilinear : motive AcornVerif.Intent.R2A2Cap.UnitKind.bilinear) => fun (tanhGlu : motive AcornVerif.Intent.R2A2Cap.UnitKind.tanhGlu) => @AcornVerif.Intent.R2A2Cap.UnitKind.rec.{u} motive bilinear tanhGlu t\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.baseModel.match_7\n\
+    | \n\
+    | A definition. It has the universe parameter u_1. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (motive : Prod.{0, 0} Rat Rat → Sort u_1), ∀ (x : Prod.{0, 0} Rat Rat), ∀ (h_1 : ∀ (σ : Rat), ∀ (ws : Rat), motive (@Prod.mk.{0, 0} Rat Rat σ ws)), motive x\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun (motive : Prod.{0, 0} Rat Rat → Sort u_1) => fun (x : Prod.{0, 0} Rat Rat) => fun (h_1 : ∀ (σ : Rat), ∀ (ws : Rat), motive (@Prod.mk.{0, 0} Rat Rat σ ws)) => @Prod.casesOn.{u_1, 0, 0} Rat Rat (fun (x_1 : Prod.{0, 0} Rat Rat) => motive x_1) x (fun (fst : Rat) => fun (snd : Rat) => h_1 fst snd)\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.maxZero\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (x : Rat), Rat\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun (x : Rat) => @ite.{1} Rat (@LE.le.{0} Rat Rat.instLE (@OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0))) x) (Rat.instDecidableLe (@OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0))) x) x (@OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0)))\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.baseModel.match_9\n\
+    | \n\
+    | A definition. It has the universe parameter u_1. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (motive : Prod.{0, 0} Rat (Prod.{0, 0} Rat Rat) → Sort u_1), ∀ (x : Prod.{0, 0} Rat (Prod.{0, 0} Rat Rat)), ∀ (h_1 : ∀ (wb : Rat), ∀ (fm : Rat), ∀ (wu : Rat), motive (@Prod.mk.{0, 0} Rat (Prod.{0, 0} Rat Rat) wb (@Prod.mk.{0, 0} Rat Rat fm wu))), motive x\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun (motive : Prod.{0, 0} Rat (Prod.{0, 0} Rat Rat) → Sort u_1) => fun (x : Prod.{0, 0} Rat (Prod.{0, 0} Rat Rat)) => fun (h_1 : ∀ (wb : Rat), ∀ (fm : Rat), ∀ (wu : Rat), motive (@Prod.mk.{0, 0} Rat (Prod.{0, 0} Rat Rat) wb (@Prod.mk.{0, 0} Rat Rat fm wu))) => @Prod.casesOn.{u_1, 0, 0} Rat (Prod.{0, 0} Rat Rat) (fun (x_1 : Prod.{0, 0} Rat (Prod.{0, 0} Rat Rat)) => motive x_1) x (fun (fst : Rat) => fun (snd : Prod.{0, 0} Rat Rat) => @Prod.casesOn.{u_1, 0, 0} Rat Rat (fun (x_1 : Prod.{0, 0} Rat Rat) => motive (@Prod.mk.{0, 0} Rat (Prod.{0, 0} Rat Rat) fst x_1)) snd (fun (x_1 : Rat) => fun (x_2 : Rat) => h_1 fst x_1 x_2))\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.meanUtilModel\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | AcornVerif.Intent.R2A2Cap.Model\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | have __src : AcornVerif.Intent.R2A2Cap.Model := AcornVerif.Intent.R2A2Cap.baseModel; AcornVerif.Intent.R2A2Cap.Model.mk (AcornVerif.Intent.R2A2Cap.Model.cfg __src) (AcornVerif.Intent.R2A2Cap.Model.stepSize __src) (AcornVerif.Intent.R2A2Cap.Model.updateBeta __src) (AcornVerif.Intent.R2A2Cap.Model.sparseUnit __src) (fun (x : Prod.{0, 0} Rat Rat) => AcornVerif.Intent.R2A2Cap.baseModel.match_7.{1} (fun (x_1 : Prod.{0, 0} Rat Rat) => Rat) x (fun (fst : Rat) => fun (ws : Rat) => AcornVerif.Intent.R2A2Cap.maxZero ws)) (AcornVerif.Intent.R2A2Cap.Model.gtEligible __src) (AcornVerif.Intent.R2A2Cap.Model.biasTransfer __src) (AcornVerif.Intent.R2A2Cap.Model.admitWord32 __src) (AcornVerif.Intent.R2A2Cap.Model.selectTie __src)\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.thresholdGtModel\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | AcornVerif.Intent.R2A2Cap.Model\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | have __src : AcornVerif.Intent.R2A2Cap.Model := AcornVerif.Intent.R2A2Cap.baseModel; AcornVerif.Intent.R2A2Cap.Model.mk (AcornVerif.Intent.R2A2Cap.Model.cfg __src) (AcornVerif.Intent.R2A2Cap.Model.stepSize __src) (AcornVerif.Intent.R2A2Cap.Model.updateBeta __src) (AcornVerif.Intent.R2A2Cap.Model.sparseUnit __src) (AcornVerif.Intent.R2A2Cap.Model.perturbationUtil __src) (fun (x : AcornVerif.Intent.R2A2Cap.GtQuery) => Bool.true) (AcornVerif.Intent.R2A2Cap.Model.biasTransfer __src) (AcornVerif.Intent.R2A2Cap.Model.admitWord32 __src) (AcornVerif.Intent.R2A2Cap.Model.selectTie __src)\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.nanPassModel\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | AcornVerif.Intent.R2A2Cap.Model\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | have __src : AcornVerif.Intent.R2A2Cap.Model := AcornVerif.Intent.R2A2Cap.baseModel; AcornVerif.Intent.R2A2Cap.Model.mk (AcornVerif.Intent.R2A2Cap.Model.cfg __src) (AcornVerif.Intent.R2A2Cap.Model.stepSize __src) (AcornVerif.Intent.R2A2Cap.Model.updateBeta __src) (AcornVerif.Intent.R2A2Cap.Model.sparseUnit __src) (AcornVerif.Intent.R2A2Cap.Model.perturbationUtil __src) (AcornVerif.Intent.R2A2Cap.Model.gtEligible __src) (AcornVerif.Intent.R2A2Cap.Model.biasTransfer __src) (@id.{1} UInt32) (AcornVerif.Intent.R2A2Cap.Model.selectTie __src)\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.frozenBetaModel\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | AcornVerif.Intent.R2A2Cap.Model\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | have __src : AcornVerif.Intent.R2A2Cap.Model := AcornVerif.Intent.R2A2Cap.baseModel; AcornVerif.Intent.R2A2Cap.Model.mk (AcornVerif.Intent.R2A2Cap.Model.cfg __src) (AcornVerif.Intent.R2A2Cap.Model.stepSize __src) (fun (x : Prod.{0, 0} AcornVerif.Intent.R2A2Cap.Block (Prod.{0, 0} Rat Rat)) => AcornVerif.Intent.R2A2Cap.frozenBetaModel.match_1.{1} (fun (x_1 : Prod.{0, 0} AcornVerif.Intent.R2A2Cap.Block (Prod.{0, 0} Rat Rat)) => Rat) x (fun (fst : AcornVerif.Intent.R2A2Cap.Block) => fun (β : Rat) => fun (snd : Rat) => β)) (AcornVerif.Intent.R2A2Cap.Model.sparseUnit __src) (AcornVerif.Intent.R2A2Cap.Model.perturbationUtil __src) (AcornVerif.Intent.R2A2Cap.Model.gtEligible __src) (AcornVerif.Intent.R2A2Cap.Model.biasTransfer __src) (AcornVerif.Intent.R2A2Cap.Model.admitWord32 __src) (AcornVerif.Intent.R2A2Cap.Model.selectTie __src)\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.frozenBetaModel.match_1\n\
+    | \n\
+    | A definition. It has the universe parameter u_1. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (motive : Prod.{0, 0} AcornVerif.Intent.R2A2Cap.Block (Prod.{0, 0} Rat Rat) → Sort u_1), ∀ (x : Prod.{0, 0} AcornVerif.Intent.R2A2Cap.Block (Prod.{0, 0} Rat Rat)), ∀ (h_1 : ∀ (fst : AcornVerif.Intent.R2A2Cap.Block), ∀ (β : Rat), ∀ (snd : Rat), motive (@Prod.mk.{0, 0} AcornVerif.Intent.R2A2Cap.Block (Prod.{0, 0} Rat Rat) fst (@Prod.mk.{0, 0} Rat Rat β snd))), motive x\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun (motive : Prod.{0, 0} AcornVerif.Intent.R2A2Cap.Block (Prod.{0, 0} Rat Rat) → Sort u_1) => fun (x : Prod.{0, 0} AcornVerif.Intent.R2A2Cap.Block (Prod.{0, 0} Rat Rat)) => fun (h_1 : ∀ (fst : AcornVerif.Intent.R2A2Cap.Block), ∀ (β : Rat), ∀ (snd : Rat), motive (@Prod.mk.{0, 0} AcornVerif.Intent.R2A2Cap.Block (Prod.{0, 0} Rat Rat) fst (@Prod.mk.{0, 0} Rat Rat β snd))) => @Prod.casesOn.{u_1, 0, 0} AcornVerif.Intent.R2A2Cap.Block (Prod.{0, 0} Rat Rat) (fun (x_1 : Prod.{0, 0} AcornVerif.Intent.R2A2Cap.Block (Prod.{0, 0} Rat Rat)) => motive x_1) x (fun (fst : AcornVerif.Intent.R2A2Cap.Block) => fun (snd : Prod.{0, 0} Rat Rat) => @Prod.casesOn.{u_1, 0, 0} Rat Rat (fun (x_1 : Prod.{0, 0} Rat Rat) => motive (@Prod.mk.{0, 0} AcornVerif.Intent.R2A2Cap.Block (Prod.{0, 0} Rat Rat) fst x_1)) snd (fun (x_1 : Rat) => fun (x_2 : Rat) => h_1 fst x_1 x_2))\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.frozenGtModel\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | AcornVerif.Intent.R2A2Cap.Model\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | have __src : AcornVerif.Intent.R2A2Cap.Model := AcornVerif.Intent.R2A2Cap.baseModel; AcornVerif.Intent.R2A2Cap.Model.mk (AcornVerif.Intent.R2A2Cap.Model.cfg __src) (AcornVerif.Intent.R2A2Cap.Model.stepSize __src) (AcornVerif.Intent.R2A2Cap.Model.updateBeta __src) (AcornVerif.Intent.R2A2Cap.Model.sparseUnit __src) (AcornVerif.Intent.R2A2Cap.Model.perturbationUtil __src) (fun (x : AcornVerif.Intent.R2A2Cap.GtQuery) => Bool.false) (AcornVerif.Intent.R2A2Cap.Model.biasTransfer __src) (AcornVerif.Intent.R2A2Cap.Model.admitWord32 __src) (AcornVerif.Intent.R2A2Cap.Model.selectTie __src)\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.IntentRecord.Meets\n\
+    | \n\
+    | A definition. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {W : Type u}, ∀ (r : LeanIntent.IntentRecord.{u} W), ∀ (w : W), Prop\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun {W : Type u} => fun (r : LeanIntent.IntentRecord.{u} W) => fun (w : W) => And (@LeanIntent.IntentRecord.Dom.{u} W r w) (@LeanIntent.IntentRecord.Props.{u} W r w)\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.IntentRecord\n\
+    | \n\
+    | A structure: an inductive type with one constructor, whose arguments after its parameters are the structure's fields, in order. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (W : Type u), Type (u + 1)\n\
+    | ```\n\
+    | \n\
+    | Of the arguments its type takes, the first 1 are parameters and the other 0 indices. Its recursor is the one Lean's kernel derives from this declaration. Its constructors, in order, each with its type:\n\
+    | \n\
+    | #### LeanIntent.IntentRecord.mk\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {W : Type u}, ∀ (shape : LeanIntent.Shape.{u} W), ∀ (dom : List.{u} (LeanIntent.Clause.{u} W)), ∀ (props : List.{u} (LeanIntent.Clause.{u} W)), ∀ (vocab : List.{u + 1} LeanIntent.Pred.{u}), LeanIntent.IntentRecord.{u} W\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.Clause\n\
+    | \n\
+    | A structure: an inductive type with one constructor, whose arguments after its parameters are the structure's fields, in order. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (W : Type u), Type u\n\
+    | ```\n\
+    | \n\
+    | Of the arguments its type takes, the first 1 are parameters and the other 0 indices. Its recursor is the one Lean's kernel derives from this declaration. Its constructors, in order, each with its type:\n\
+    | \n\
+    | #### LeanIntent.Clause.mk\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {W : Type u}, ∀ (name : String), ∀ (holds : W → Prop), LeanIntent.Clause.{u} W\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.Pred\n\
+    | \n\
+    | A structure: an inductive type with one constructor, whose arguments after its parameters are the structure's fields, in order. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | Type (u + 1)\n\
+    | ```\n\
+    | \n\
+    | Of the arguments its type takes, the first 0 are parameters and the other 0 indices. Its recursor is the one Lean's kernel derives from this declaration. Its constructors, in order, each with its type:\n\
+    | \n\
+    | #### LeanIntent.Pred.mk\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (name : String), ∀ (Arg : Type u), ∀ (holds : Arg → Prop), LeanIntent.Pred.{u}\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.IntentRecord.Dom\n\
+    | \n\
+    | A definition. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {W : Type u}, ∀ (r : LeanIntent.IntentRecord.{u} W), ∀ (w : W), Prop\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun {W : Type u} => fun (r : LeanIntent.IntentRecord.{u} W) => fun (w : W) => ∀ (d : LeanIntent.Clause.{u} W), @Membership.mem.{u, u} (LeanIntent.Clause.{u} W) (List.{u} (LeanIntent.Clause.{u} W)) (@List.instMembership.{u} (LeanIntent.Clause.{u} W)) (@LeanIntent.IntentRecord.dom.{u} W r) d → @LeanIntent.Clause.holds.{u} W d w\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.IntentRecord.dom\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 2 arguments and returns field number 2, counted after the parameters in the type of LeanIntent.IntentRecord's constructor, of its argument number 2, a value of LeanIntent.IntentRecord. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {W : Type u}, ∀ (self : LeanIntent.IntentRecord.{u} W), List.{u} (LeanIntent.Clause.{u} W)\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.Clause.holds\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 2 arguments and returns field number 2, counted after the parameters in the type of LeanIntent.Clause's constructor, of its argument number 2, a value of LeanIntent.Clause. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {W : Type u}, ∀ (self : LeanIntent.Clause.{u} W), W → Prop\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.IntentRecord.Props\n\
+    | \n\
+    | A definition. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {W : Type u}, ∀ (r : LeanIntent.IntentRecord.{u} W), ∀ (w : W), Prop\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun {W : Type u} => fun (r : LeanIntent.IntentRecord.{u} W) => fun (w : W) => ∀ (p : LeanIntent.Clause.{u} W), @Membership.mem.{u, u} (LeanIntent.Clause.{u} W) (List.{u} (LeanIntent.Clause.{u} W)) (@List.instMembership.{u} (LeanIntent.Clause.{u} W)) (@LeanIntent.IntentRecord.props.{u} W r) p → @LeanIntent.Clause.holds.{u} W p w\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.IntentRecord.props\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 2 arguments and returns field number 3, counted after the parameters in the type of LeanIntent.IntentRecord's constructor, of its argument number 2, a value of LeanIntent.IntentRecord. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {W : Type u}, ∀ (self : LeanIntent.IntentRecord.{u} W), List.{u} (LeanIntent.Clause.{u} W)\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.Consequence.HoldsOf\n\
+    | \n\
+    | A definition. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {W : Type u}, ∀ (c : LeanIntent.Consequence.{u} W), ∀ (r : LeanIntent.IntentRecord.{u} W), Prop\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun {W : Type u} => fun (c : LeanIntent.Consequence.{u} W) => fun (r : LeanIntent.IntentRecord.{u} W) => LeanIntent.Consequence.HoldsOf.match_1.{1} (fun (x : LeanIntent.Consequence.Kind) => Prop) (@LeanIntent.Consequence.kind.{u} W c) (fun («_» : Unit) => ∀ (w : W), @LeanIntent.IntentRecord.Meets.{u} W r w → @LeanIntent.Consequence.holds.{u} W c w) (fun («_» : Unit) => @LeanIntent.HasInstance.{u + 1} W (fun (w : W) => And (@LeanIntent.IntentRecord.Meets.{u} W r w) (@LeanIntent.Consequence.holds.{u} W c w)))\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.Consequence\n\
+    | \n\
+    | A structure: an inductive type with one constructor, whose arguments after its parameters are the structure's fields, in order. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (W : Type u), Type u\n\
+    | ```\n\
+    | \n\
+    | Of the arguments its type takes, the first 1 are parameters and the other 0 indices. Its recursor is the one Lean's kernel derives from this declaration. Its constructors, in order, each with its type:\n\
+    | \n\
+    | #### LeanIntent.Consequence.mk\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {W : Type u}, ∀ (name : String), ∀ (kind : LeanIntent.Consequence.Kind), ∀ (holds : W → Prop), LeanIntent.Consequence.{u} W\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.Consequence.Kind\n\
+    | \n\
+    | An inductive type. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | Type\n\
+    | ```\n\
+    | \n\
+    | Of the arguments its type takes, the first 0 are parameters and the other 0 indices. Its recursor is the one Lean's kernel derives from this declaration. Its constructors, in order, each with its type:\n\
+    | \n\
+    | #### LeanIntent.Consequence.Kind.entailment\n\
+    | \n\
+    | ```lean\n\
+    | LeanIntent.Consequence.Kind\n\
+    | ```\n\
+    | \n\
+    | #### LeanIntent.Consequence.Kind.possibility\n\
+    | \n\
+    | ```lean\n\
+    | LeanIntent.Consequence.Kind\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.Consequence.HoldsOf.match_1\n\
+    | \n\
+    | A definition. It has the universe parameter u_1. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (motive : LeanIntent.Consequence.Kind → Sort u_1), ∀ (x : LeanIntent.Consequence.Kind), ∀ (h_1 : ∀ («_» : Unit), motive LeanIntent.Consequence.Kind.entailment), ∀ (h_2 : ∀ («_» : Unit), motive LeanIntent.Consequence.Kind.possibility), motive x\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun (motive : LeanIntent.Consequence.Kind → Sort u_1) => fun (x : LeanIntent.Consequence.Kind) => fun (h_1 : ∀ («_» : Unit), motive LeanIntent.Consequence.Kind.entailment) => fun (h_2 : ∀ («_» : Unit), motive LeanIntent.Consequence.Kind.possibility) => @LeanIntent.Consequence.Kind.casesOn.{u_1} (fun (x_1 : LeanIntent.Consequence.Kind) => motive x_1) x (h_1 Unit.unit) (h_2 Unit.unit)\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.Consequence.Kind.casesOn\n\
+    | \n\
+    | A definition. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {motive : ∀ (t : LeanIntent.Consequence.Kind), Sort u}, ∀ (t : LeanIntent.Consequence.Kind), ∀ (entailment : motive LeanIntent.Consequence.Kind.entailment), ∀ (possibility : motive LeanIntent.Consequence.Kind.possibility), motive t\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun {motive : ∀ (t : LeanIntent.Consequence.Kind), Sort u} => fun (t : LeanIntent.Consequence.Kind) => fun (entailment : motive LeanIntent.Consequence.Kind.entailment) => fun (possibility : motive LeanIntent.Consequence.Kind.possibility) => @LeanIntent.Consequence.Kind.rec.{u} motive entailment possibility t\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.Consequence.kind\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 2 arguments and returns field number 2, counted after the parameters in the type of LeanIntent.Consequence's constructor, of its argument number 2, a value of LeanIntent.Consequence. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {W : Type u}, ∀ (self : LeanIntent.Consequence.{u} W), LeanIntent.Consequence.Kind\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.Consequence.holds\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 2 arguments and returns field number 3, counted after the parameters in the type of LeanIntent.Consequence's constructor, of its argument number 2, a value of LeanIntent.Consequence. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {W : Type u}, ∀ (self : LeanIntent.Consequence.{u} W), W → Prop\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.HasInstance\n\
+    | \n\
+    | A definition. It has the universe parameter u_1. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {α : Sort u_1}, ∀ (P : α → Prop), Prop\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun {α : Sort u_1} => fun (P : α → Prop) => @Exists.{u_1} α (fun (a : α) => P a)\n\
+    | ```\n\
+    | \n\
+    | ## Lean's own libraries\n\
+    | \n\
+    | The declarations of Lean's own libraries (Init, Std, Lean and Lake) are not printed: they are those of Lean 4.36.0, commit 611c117bfaf7b7ae1cfcf246ce6fba31e8f509e9, which made this text. A declaration is counted as Lean's own when Lean found the module that declares it in that release's library directory.\n\
+    | \n\
+    consequence wider greedy tieWindow values meet the record alongside 1e-6\n\
+    shown as possibility\n\
+    predicate 504\n\
+    | # A consequence's predicate\n\
+    | \n\
+    | Printed exactly: as Lean syntax that Lean elaborates back to the term its kernel checks, binder names and metadata aside, from the root namespace with nothing opened.\n\
+    | \n\
+    | ```lean\n\
+    | fun (w : AcornVerif.Intent.R2A2Cap.Model) => @Ne.{1} Rat (AcornVerif.Intent.R2A2Cap.Config.tieWindow (AcornVerif.Intent.R2A2Cap.Model.cfg w)) (AcornVerif.Intent.R2A2Cap.Config.tieWindow AcornVerif.Intent.R2A2Cap.baseConfig)\n\
+    | ```\n\
+    | \n\
+    | ## Definitions the predicate reaches\n\
+    | \n\
+    | Each is printed in full, as in the rendering of a record, with what an answer to it asks of every later revision (`LeanIntent.Answer.KeptBy`).\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.Model\n\
+    | \n\
+    | A structure: an inductive type with one constructor, whose arguments after its parameters are the structure's fields, in order. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | Type\n\
+    | ```\n\
+    | \n\
+    | Of the arguments its type takes, the first 0 are parameters and the other 0 indices. Its recursor is the one Lean's kernel derives from this declaration. Its constructors, in order, each with its type:\n\
+    | \n\
+    | #### AcornVerif.Intent.R2A2Cap.Model.mk\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (cfg : AcornVerif.Intent.R2A2Cap.Config), ∀ (stepSize : Rat → Rat), ∀ (updateBeta : Prod.{0, 0} AcornVerif.Intent.R2A2Cap.Block (Prod.{0, 0} Rat Rat) → Rat), ∀ (sparseUnit : Prod.{0, 0} AcornVerif.Intent.R2A2Cap.UnitKind (Prod.{0, 0} Rat Rat) → Rat), ∀ (perturbationUtil : Prod.{0, 0} Rat Rat → Rat), ∀ (gtEligible : AcornVerif.Intent.R2A2Cap.GtQuery → Bool), ∀ (biasTransfer : Prod.{0, 0} Rat (Prod.{0, 0} Rat Rat) → Rat), ∀ (admitWord32 : UInt32 → UInt32), ∀ (selectTie : Prod.{0, 0} Rat Rat → Bool), AcornVerif.Intent.R2A2Cap.Model\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.Config\n\
+    | \n\
+    | A structure: an inductive type with one constructor, whose arguments after its parameters are the structure's fields, in order. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | Type\n\
+    | ```\n\
+    | \n\
+    | Of the arguments its type takes, the first 0 are parameters and the other 0 indices. Its recursor is the one Lean's kernel derives from this declaration. Its constructors, in order, each with its type:\n\
+    | \n\
+    | #### AcornVerif.Intent.R2A2Cap.Config.mk\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (obsDim : Nat), ∀ (bankSize : Nat), ∀ (fanIn : Nat), ∀ (actCount : Nat), ∀ (fanInIndices : List.{0} (List.{0} Nat)), ∀ (etaLin : Rat), ∀ (etaNl : Rat), ∀ (etaBias : Rat), ∀ (etaSparse : Rat), ∀ (betaMin : Rat), ∀ (betaMaxLin : Rat), ∀ (betaMaxNl : Rat), ∀ (betaMaxBias : Rat), ∀ (alphaInitLin : Rat), ∀ (alphaInitNl : Rat), ∀ (alphaInitBias : Rat), ∀ (weightBound : Rat), ∀ (maturity : Nat), ∀ (confFactor : Rat), ∀ (tieWindow : Rat), ∀ (workPerStep : Nat), AcornVerif.Intent.R2A2Cap.Config\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.Block\n\
+    | \n\
+    | An inductive type. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | Type\n\
+    | ```\n\
+    | \n\
+    | Of the arguments its type takes, the first 0 are parameters and the other 0 indices. Its recursor is the one Lean's kernel derives from this declaration. Its constructors, in order, each with its type:\n\
+    | \n\
+    | #### AcornVerif.Intent.R2A2Cap.Block.linear\n\
+    | \n\
+    | ```lean\n\
+    | AcornVerif.Intent.R2A2Cap.Block\n\
+    | ```\n\
+    | \n\
+    | #### AcornVerif.Intent.R2A2Cap.Block.nonlinear\n\
+    | \n\
+    | ```lean\n\
+    | AcornVerif.Intent.R2A2Cap.Block\n\
+    | ```\n\
+    | \n\
+    | #### AcornVerif.Intent.R2A2Cap.Block.bias\n\
+    | \n\
+    | ```lean\n\
+    | AcornVerif.Intent.R2A2Cap.Block\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.UnitKind\n\
+    | \n\
+    | An inductive type. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | Type\n\
+    | ```\n\
+    | \n\
+    | Of the arguments its type takes, the first 0 are parameters and the other 0 indices. Its recursor is the one Lean's kernel derives from this declaration. Its constructors, in order, each with its type:\n\
+    | \n\
+    | #### AcornVerif.Intent.R2A2Cap.UnitKind.bilinear\n\
+    | \n\
+    | ```lean\n\
+    | AcornVerif.Intent.R2A2Cap.UnitKind\n\
+    | ```\n\
+    | \n\
+    | #### AcornVerif.Intent.R2A2Cap.UnitKind.tanhGlu\n\
+    | \n\
+    | ```lean\n\
+    | AcornVerif.Intent.R2A2Cap.UnitKind\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.GtQuery\n\
+    | \n\
+    | A structure: an inductive type with one constructor, whose arguments after its parameters are the structure's fields, in order. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | Type\n\
+    | ```\n\
+    | \n\
+    | Of the arguments its type takes, the first 0 are parameters and the other 0 indices. Its recursor is the one Lean's kernel derives from this declaration. Its constructors, in order, each with its type:\n\
+    | \n\
+    | #### AcornVerif.Intent.R2A2Cap.GtQuery.mk\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (age : Nat), ∀ (meanAlpha : Rat), ∀ (medAlpha : Rat), ∀ (rankUtil : Rat), ∀ (medUtil : Rat), ∀ (accrualReady : Bool), AcornVerif.Intent.R2A2Cap.GtQuery\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.Config.tieWindow\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 20, counted after the parameters in the type of AcornVerif.Intent.R2A2Cap.Config's constructor, of its argument number 1, a value of AcornVerif.Intent.R2A2Cap.Config. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.R2A2Cap.Config), Rat\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.Model.cfg\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 1, counted after the parameters in the type of AcornVerif.Intent.R2A2Cap.Model's constructor, of its argument number 1, a value of AcornVerif.Intent.R2A2Cap.Model. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.R2A2Cap.Model), AcornVerif.Intent.R2A2Cap.Config\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.baseConfig\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | AcornVerif.Intent.R2A2Cap.Config\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | AcornVerif.Intent.R2A2Cap.Config.mk (@OfNat.ofNat.{0} Nat (nat_lit 4) (instOfNatNat (nat_lit 4))) (@OfNat.ofNat.{0} Nat (nat_lit 2) (instOfNatNat (nat_lit 2))) (@OfNat.ofNat.{0} Nat (nat_lit 2) (instOfNatNat (nat_lit 2))) (@OfNat.ofNat.{0} Nat (nat_lit 2) (instOfNatNat (nat_lit 2))) (@List.cons.{0} (List.{0} Nat) (@List.cons.{0} Nat (@OfNat.ofNat.{0} Nat (nat_lit 0) (instOfNatNat (nat_lit 0))) (@List.cons.{0} Nat (@OfNat.ofNat.{0} Nat (nat_lit 1) (instOfNatNat (nat_lit 1))) (@List.nil.{0} Nat))) (@List.cons.{0} (List.{0} Nat) (@List.cons.{0} Nat (@OfNat.ofNat.{0} Nat (nat_lit 2) (instOfNatNat (nat_lit 2))) (@List.cons.{0} Nat (@OfNat.ofNat.{0} Nat (nat_lit 3) (instOfNatNat (nat_lit 3))) (@List.nil.{0} Nat))) (@List.nil.{0} (List.{0} Nat)))) (@HDiv.hDiv.{0, 0, 0} Rat Rat Rat (@instHDiv.{0} Rat Rat.instDiv) (@OfNat.ofNat.{0} Rat (nat_lit 3) (@Rat.instOfNat (nat_lit 3))) (@OfNat.ofNat.{0} Rat (nat_lit 20) (@Rat.instOfNat (nat_lit 20)))) (@HDiv.hDiv.{0, 0, 0} Rat Rat Rat (@instHDiv.{0} Rat Rat.instDiv) (@OfNat.ofNat.{0} Rat (nat_lit 3) (@Rat.instOfNat (nat_lit 3))) (@OfNat.ofNat.{0} Rat (nat_lit 20) (@Rat.instOfNat (nat_lit 20)))) (@HDiv.hDiv.{0, 0, 0} Rat Rat Rat (@instHDiv.{0} Rat Rat.instDiv) (@OfNat.ofNat.{0} Rat (nat_lit 2) (@Rat.instOfNat (nat_lit 2))) (@OfNat.ofNat.{0} Rat (nat_lit 25) (@Rat.instOfNat (nat_lit 25)))) (@HDiv.hDiv.{0, 0, 0} Rat Rat Rat (@instHDiv.{0} Rat Rat.instDiv) (@OfNat.ofNat.{0} Rat (nat_lit 3) (@Rat.instOfNat (nat_lit 3))) (@OfNat.ofNat.{0} Rat (nat_lit 20) (@Rat.instOfNat (nat_lit 20)))) (@Neg.neg.{0} Rat Rat.instNeg (@OfNat.ofNat.{0} Rat (nat_lit 16) (@Rat.instOfNat (nat_lit 16)))) (@Neg.neg.{0} Rat Rat.instNeg (@OfNat.ofNat.{0} Rat (nat_lit 2) (@Rat.instOfNat (nat_lit 2)))) (@Neg.neg.{0} Rat Rat.instNeg (@OfNat.ofNat.{0} Rat (nat_lit 2) (@Rat.instOfNat (nat_lit 2)))) (@Neg.neg.{0} Rat Rat.instNeg (@OfNat.ofNat.{0} Rat (nat_lit 9) (@Rat.instOfNat (nat_lit 9)))) (@HDiv.hDiv.{0, 0, 0} Rat Rat Rat (@instHDiv.{0} Rat Rat.instDiv) (@OfNat.ofNat.{0} Rat (nat_lit 1) (@Rat.instOfNat (nat_lit 1))) (@OfNat.ofNat.{0} Rat (nat_lit 40) (@Rat.instOfNat (nat_lit 40)))) (@HDiv.hDiv.{0, 0, 0} Rat Rat Rat (@instHDiv.{0} Rat Rat.instDiv) (@OfNat.ofNat.{0} Rat (nat_lit 1) (@Rat.instOfNat (nat_lit 1))) (@OfNat.ofNat.{0} Rat (nat_lit 20) (@Rat.instOfNat (nat_lit 20)))) (@HDiv.hDiv.{0, 0, 0} Rat Rat Rat (@instHDiv.{0} Rat Rat.instDiv) (@OfNat.ofNat.{0} Rat (nat_lit 1) (@Rat.instOfNat (nat_lit 1))) (@OfNat.ofNat.{0} Rat (nat_lit 25) (@Rat.instOfNat (nat_lit 25)))) (@OfNat.ofNat.{0} Rat (nat_lit 512) (@Rat.instOfNat (nat_lit 512))) (@OfNat.ofNat.{0} Nat (nat_lit 400) (instOfNatNat (nat_lit 400))) (@HDiv.hDiv.{0, 0, 0} Rat Rat Rat (@instHDiv.{0} Rat Rat.instDiv) (@OfNat.ofNat.{0} Rat (nat_lit 21) (@Rat.instOfNat (nat_lit 21))) (@OfNat.ofNat.{0} Rat (nat_lit 20) (@Rat.instOfNat (nat_lit 20)))) (@HDiv.hDiv.{0, 0, 0} Rat Rat Rat (@instHDiv.{0} Rat Rat.instDiv) (@OfNat.ofNat.{0} Rat (nat_lit 1) (@Rat.instOfNat (nat_lit 1))) (@OfNat.ofNat.{0} Rat (nat_lit 1000000) (@Rat.instOfNat (nat_lit 1000000)))) (@OfNat.ofNat.{0} Nat (nat_lit 16) (instOfNatNat (nat_lit 16)))\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.Answer.KeptBy\n\
+    | \n\
+    | A definition. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {W : Type u}, ∀ (a : LeanIntent.Answer.{u} W), ∀ (r : LeanIntent.IntentRecord.{u} W), Prop\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun {W : Type u} => fun (a : LeanIntent.Answer.{u} W) => fun (r : LeanIntent.IntentRecord.{u} W) => LeanIntent.Answer.KeptBy.match_1.{1} (fun (x : LeanIntent.Consequence.Kind) => fun (x_1 : LeanIntent.Verdict) => Prop) (@LeanIntent.Consequence.kind.{u} W (@LeanIntent.Answer.consequence.{u} W a)) (@LeanIntent.Answer.verdict.{u} W a) (fun («_» : Unit) => ∀ (w : W), @LeanIntent.IntentRecord.Meets.{u} W r w → @LeanIntent.Consequence.holds.{u} W (@LeanIntent.Answer.consequence.{u} W a) w) (fun («_» : Unit) => @LeanIntent.HasInstance.{u + 1} W (fun (w : W) => And (@LeanIntent.IntentRecord.Meets.{u} W r w) (Not (@LeanIntent.Consequence.holds.{u} W (@LeanIntent.Answer.consequence.{u} W a) w)))) (fun («_» : Unit) => @LeanIntent.HasInstance.{u + 1} W (fun (w : W) => And (@LeanIntent.IntentRecord.Meets.{u} W r w) (@LeanIntent.Consequence.holds.{u} W (@LeanIntent.Answer.consequence.{u} W a) w))) (fun («_» : Unit) => ∀ (w : W), @LeanIntent.IntentRecord.Meets.{u} W r w → Not (@LeanIntent.Consequence.holds.{u} W (@LeanIntent.Answer.consequence.{u} W a) w))\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.Answer\n\
+    | \n\
+    | A structure: an inductive type with one constructor, whose arguments after its parameters are the structure's fields, in order. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (W : Type u), Type u\n\
+    | ```\n\
+    | \n\
+    | Of the arguments its type takes, the first 1 are parameters and the other 0 indices. Its recursor is the one Lean's kernel derives from this declaration. Its constructors, in order, each with its type:\n\
+    | \n\
+    | #### LeanIntent.Answer.mk\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {W : Type u}, ∀ (consequence : LeanIntent.Consequence.{u} W), ∀ (verdict : LeanIntent.Verdict), LeanIntent.Answer.{u} W\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.Consequence\n\
+    | \n\
+    | A structure: an inductive type with one constructor, whose arguments after its parameters are the structure's fields, in order. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (W : Type u), Type u\n\
+    | ```\n\
+    | \n\
+    | Of the arguments its type takes, the first 1 are parameters and the other 0 indices. Its recursor is the one Lean's kernel derives from this declaration. Its constructors, in order, each with its type:\n\
+    | \n\
+    | #### LeanIntent.Consequence.mk\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {W : Type u}, ∀ (name : String), ∀ (kind : LeanIntent.Consequence.Kind), ∀ (holds : W → Prop), LeanIntent.Consequence.{u} W\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.Consequence.Kind\n\
+    | \n\
+    | An inductive type. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | Type\n\
+    | ```\n\
+    | \n\
+    | Of the arguments its type takes, the first 0 are parameters and the other 0 indices. Its recursor is the one Lean's kernel derives from this declaration. Its constructors, in order, each with its type:\n\
+    | \n\
+    | #### LeanIntent.Consequence.Kind.entailment\n\
+    | \n\
+    | ```lean\n\
+    | LeanIntent.Consequence.Kind\n\
+    | ```\n\
+    | \n\
+    | #### LeanIntent.Consequence.Kind.possibility\n\
+    | \n\
+    | ```lean\n\
+    | LeanIntent.Consequence.Kind\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.Verdict\n\
+    | \n\
+    | An inductive type. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | Type\n\
+    | ```\n\
+    | \n\
+    | Of the arguments its type takes, the first 0 are parameters and the other 0 indices. Its recursor is the one Lean's kernel derives from this declaration. Its constructors, in order, each with its type:\n\
+    | \n\
+    | #### LeanIntent.Verdict.confirmed\n\
+    | \n\
+    | ```lean\n\
+    | LeanIntent.Verdict\n\
+    | ```\n\
+    | \n\
+    | #### LeanIntent.Verdict.declined\n\
+    | \n\
+    | ```lean\n\
+    | LeanIntent.Verdict\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.IntentRecord\n\
+    | \n\
+    | A structure: an inductive type with one constructor, whose arguments after its parameters are the structure's fields, in order. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (W : Type u), Type (u + 1)\n\
+    | ```\n\
+    | \n\
+    | Of the arguments its type takes, the first 1 are parameters and the other 0 indices. Its recursor is the one Lean's kernel derives from this declaration. Its constructors, in order, each with its type:\n\
+    | \n\
+    | #### LeanIntent.IntentRecord.mk\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {W : Type u}, ∀ (shape : LeanIntent.Shape.{u} W), ∀ (dom : List.{u} (LeanIntent.Clause.{u} W)), ∀ (props : List.{u} (LeanIntent.Clause.{u} W)), ∀ (vocab : List.{u + 1} LeanIntent.Pred.{u}), LeanIntent.IntentRecord.{u} W\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.Shape\n\
+    | \n\
+    | An inductive type. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | Type u → Type (u + 1)\n\
+    | ```\n\
+    | \n\
+    | Of the arguments its type takes, the first 0 are parameters and the other 1 indices. Its recursor is the one Lean's kernel derives from this declaration. Its constructors, in order, each with its type:\n\
+    | \n\
+    | #### LeanIntent.Shape.value\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (W : Type u), LeanIntent.Shape.{u} W\n\
+    | ```\n\
+    | \n\
+    | #### LeanIntent.Shape.function\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (A : Type u), ∀ (B : A → Type u), LeanIntent.Shape.{u} (∀ (x : A), B x)\n\
+    | ```\n\
+    | \n\
+    | #### LeanIntent.Shape.step\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (S : Type u), LeanIntent.Shape.{u} (S → S)\n\
+    | ```\n\
+    | \n\
+    | #### LeanIntent.Shape.stepOn\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (S : Type u), ∀ (I : Type u), LeanIntent.Shape.{u} (S → I → S)\n\
+    | ```\n\
+    | \n\
+    | #### LeanIntent.Shape.action\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (S : Type u), ∀ (O : Type u), LeanIntent.Shape.{u} (S → Prod.{u, u} O S)\n\
+    | ```\n\
+    | \n\
+    | #### LeanIntent.Shape.actionOn\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (S : Type u), ∀ (I : Type u), ∀ (O : Type u), LeanIntent.Shape.{u} (S → I → Prod.{u, u} O S)\n\
+    | ```\n\
+    | \n\
+    | #### LeanIntent.Shape.bundle\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {W : Type u}, ∀ {D : Type u}, ∀ (data : W → D), ∀ (first : LeanIntent.Member.{u} W), ∀ (rest : List.{u + 1} (LeanIntent.Member.{u} W)), LeanIntent.Shape.{u} W\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.Member\n\
+    | \n\
+    | A structure: an inductive type with one constructor, whose arguments after its parameters are the structure's fields, in order. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (W : Type u), Type (u + 1)\n\
+    | ```\n\
+    | \n\
+    | Of the arguments its type takes, the first 1 are parameters and the other 0 indices. Its recursor is the one Lean's kernel derives from this declaration. Its constructors, in order, each with its type:\n\
+    | \n\
+    | #### LeanIntent.Member.mk\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {W : Type u}, ∀ (name : String), ∀ (In : Type u), ∀ (Out : Type u), ∀ (get : W → In → Out), LeanIntent.Member.{u} W\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.Clause\n\
+    | \n\
+    | A structure: an inductive type with one constructor, whose arguments after its parameters are the structure's fields, in order. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (W : Type u), Type u\n\
+    | ```\n\
+    | \n\
+    | Of the arguments its type takes, the first 1 are parameters and the other 0 indices. Its recursor is the one Lean's kernel derives from this declaration. Its constructors, in order, each with its type:\n\
+    | \n\
+    | #### LeanIntent.Clause.mk\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {W : Type u}, ∀ (name : String), ∀ (holds : W → Prop), LeanIntent.Clause.{u} W\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.Pred\n\
+    | \n\
+    | A structure: an inductive type with one constructor, whose arguments after its parameters are the structure's fields, in order. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | Type (u + 1)\n\
+    | ```\n\
+    | \n\
+    | Of the arguments its type takes, the first 0 are parameters and the other 0 indices. Its recursor is the one Lean's kernel derives from this declaration. Its constructors, in order, each with its type:\n\
+    | \n\
+    | #### LeanIntent.Pred.mk\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (name : String), ∀ (Arg : Type u), ∀ (holds : Arg → Prop), LeanIntent.Pred.{u}\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.Answer.KeptBy.match_1\n\
+    | \n\
+    | A definition. It has the universe parameter u_1. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (motive : LeanIntent.Consequence.Kind → LeanIntent.Verdict → Sort u_1), ∀ (x : LeanIntent.Consequence.Kind), ∀ (x_1 : LeanIntent.Verdict), ∀ (h_1 : ∀ («_» : Unit), motive LeanIntent.Consequence.Kind.entailment LeanIntent.Verdict.confirmed), ∀ (h_2 : ∀ («_» : Unit), motive LeanIntent.Consequence.Kind.entailment LeanIntent.Verdict.declined), ∀ (h_3 : ∀ («_» : Unit), motive LeanIntent.Consequence.Kind.possibility LeanIntent.Verdict.confirmed), ∀ (h_4 : ∀ («_» : Unit), motive LeanIntent.Consequence.Kind.possibility LeanIntent.Verdict.declined), motive x x_1\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun (motive : LeanIntent.Consequence.Kind → LeanIntent.Verdict → Sort u_1) => fun (x : LeanIntent.Consequence.Kind) => fun (x_1 : LeanIntent.Verdict) => fun (h_1 : ∀ («_» : Unit), motive LeanIntent.Consequence.Kind.entailment LeanIntent.Verdict.confirmed) => fun (h_2 : ∀ («_» : Unit), motive LeanIntent.Consequence.Kind.entailment LeanIntent.Verdict.declined) => fun (h_3 : ∀ («_» : Unit), motive LeanIntent.Consequence.Kind.possibility LeanIntent.Verdict.confirmed) => fun (h_4 : ∀ («_» : Unit), motive LeanIntent.Consequence.Kind.possibility LeanIntent.Verdict.declined) => @LeanIntent.Consequence.Kind.casesOn.{u_1} (fun (x_2 : LeanIntent.Consequence.Kind) => motive x_2 x_1) x (@LeanIntent.Verdict.casesOn.{u_1} (fun (x_2 : LeanIntent.Verdict) => motive LeanIntent.Consequence.Kind.entailment x_2) x_1 (h_1 Unit.unit) (h_2 Unit.unit)) (@LeanIntent.Verdict.casesOn.{u_1} (fun (x_2 : LeanIntent.Verdict) => motive LeanIntent.Consequence.Kind.possibility x_2) x_1 (h_3 Unit.unit) (h_4 Unit.unit))\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.Consequence.Kind.casesOn\n\
+    | \n\
+    | A definition. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {motive : ∀ (t : LeanIntent.Consequence.Kind), Sort u}, ∀ (t : LeanIntent.Consequence.Kind), ∀ (entailment : motive LeanIntent.Consequence.Kind.entailment), ∀ (possibility : motive LeanIntent.Consequence.Kind.possibility), motive t\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun {motive : ∀ (t : LeanIntent.Consequence.Kind), Sort u} => fun (t : LeanIntent.Consequence.Kind) => fun (entailment : motive LeanIntent.Consequence.Kind.entailment) => fun (possibility : motive LeanIntent.Consequence.Kind.possibility) => @LeanIntent.Consequence.Kind.rec.{u} motive entailment possibility t\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.Verdict.casesOn\n\
+    | \n\
+    | A definition. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {motive : ∀ (t : LeanIntent.Verdict), Sort u}, ∀ (t : LeanIntent.Verdict), ∀ (confirmed : motive LeanIntent.Verdict.confirmed), ∀ (declined : motive LeanIntent.Verdict.declined), motive t\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun {motive : ∀ (t : LeanIntent.Verdict), Sort u} => fun (t : LeanIntent.Verdict) => fun (confirmed : motive LeanIntent.Verdict.confirmed) => fun (declined : motive LeanIntent.Verdict.declined) => @LeanIntent.Verdict.rec.{u} motive confirmed declined t\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.Consequence.kind\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 2 arguments and returns field number 2, counted after the parameters in the type of LeanIntent.Consequence's constructor, of its argument number 2, a value of LeanIntent.Consequence. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {W : Type u}, ∀ (self : LeanIntent.Consequence.{u} W), LeanIntent.Consequence.Kind\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.Answer.consequence\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 2 arguments and returns field number 1, counted after the parameters in the type of LeanIntent.Answer's constructor, of its argument number 2, a value of LeanIntent.Answer. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {W : Type u}, ∀ (self : LeanIntent.Answer.{u} W), LeanIntent.Consequence.{u} W\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.Answer.verdict\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 2 arguments and returns field number 2, counted after the parameters in the type of LeanIntent.Answer's constructor, of its argument number 2, a value of LeanIntent.Answer. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {W : Type u}, ∀ (self : LeanIntent.Answer.{u} W), LeanIntent.Verdict\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.IntentRecord.Meets\n\
+    | \n\
+    | A definition. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {W : Type u}, ∀ (r : LeanIntent.IntentRecord.{u} W), ∀ (w : W), Prop\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun {W : Type u} => fun (r : LeanIntent.IntentRecord.{u} W) => fun (w : W) => And (@LeanIntent.IntentRecord.Dom.{u} W r w) (@LeanIntent.IntentRecord.Props.{u} W r w)\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.IntentRecord.Dom\n\
+    | \n\
+    | A definition. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {W : Type u}, ∀ (r : LeanIntent.IntentRecord.{u} W), ∀ (w : W), Prop\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun {W : Type u} => fun (r : LeanIntent.IntentRecord.{u} W) => fun (w : W) => ∀ (d : LeanIntent.Clause.{u} W), @Membership.mem.{u, u} (LeanIntent.Clause.{u} W) (List.{u} (LeanIntent.Clause.{u} W)) (@List.instMembership.{u} (LeanIntent.Clause.{u} W)) (@LeanIntent.IntentRecord.dom.{u} W r) d → @LeanIntent.Clause.holds.{u} W d w\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.IntentRecord.dom\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 2 arguments and returns field number 2, counted after the parameters in the type of LeanIntent.IntentRecord's constructor, of its argument number 2, a value of LeanIntent.IntentRecord. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {W : Type u}, ∀ (self : LeanIntent.IntentRecord.{u} W), List.{u} (LeanIntent.Clause.{u} W)\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.Clause.holds\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 2 arguments and returns field number 2, counted after the parameters in the type of LeanIntent.Clause's constructor, of its argument number 2, a value of LeanIntent.Clause. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {W : Type u}, ∀ (self : LeanIntent.Clause.{u} W), W → Prop\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.IntentRecord.Props\n\
+    | \n\
+    | A definition. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {W : Type u}, ∀ (r : LeanIntent.IntentRecord.{u} W), ∀ (w : W), Prop\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun {W : Type u} => fun (r : LeanIntent.IntentRecord.{u} W) => fun (w : W) => ∀ (p : LeanIntent.Clause.{u} W), @Membership.mem.{u, u} (LeanIntent.Clause.{u} W) (List.{u} (LeanIntent.Clause.{u} W)) (@List.instMembership.{u} (LeanIntent.Clause.{u} W)) (@LeanIntent.IntentRecord.props.{u} W r) p → @LeanIntent.Clause.holds.{u} W p w\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.IntentRecord.props\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 2 arguments and returns field number 3, counted after the parameters in the type of LeanIntent.IntentRecord's constructor, of its argument number 2, a value of LeanIntent.IntentRecord. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {W : Type u}, ∀ (self : LeanIntent.IntentRecord.{u} W), List.{u} (LeanIntent.Clause.{u} W)\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.Consequence.holds\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 2 arguments and returns field number 3, counted after the parameters in the type of LeanIntent.Consequence's constructor, of its argument number 2, a value of LeanIntent.Consequence. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {W : Type u}, ∀ (self : LeanIntent.Consequence.{u} W), W → Prop\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.HasInstance\n\
+    | \n\
+    | A definition. It has the universe parameter u_1. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {α : Sort u_1}, ∀ (P : α → Prop), Prop\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun {α : Sort u_1} => fun (P : α → Prop) => @Exists.{u_1} α (fun (a : α) => P a)\n\
+    | ```\n\
+    | \n\
+    | ## Lean's own libraries\n\
+    | \n\
+    | The declarations of Lean's own libraries (Init, Std, Lean and Lake) are not printed: they are those of Lean 4.36.0, commit 611c117bfaf7b7ae1cfcf246ce6fba31e8f509e9, which made this text. A declaration is counted as Lean's own when Lean found the module that declares it in that release's library directory.\n\
+    | \n\
+    verdict confirmed\n\
+    ",
+  "lean-intent statement 1\n\
+    kind answer\n\
+    project acorn\n\
+    id r2a2Cap-fork-2a-param-scale-freedom\n\
+    date 2026-12-08\n\
+    reference lean/AcornVerif/Intent/R2A2Cap.md, Internal architecture forks decided on the owner's behalf\n\
+    by agents\n\
+    under agents-below-r2a2cap\n\
+    record AcornVerif.Intent.R2A2Cap.r2a2Cap\n\
+    revision 1312\n\
+    | # The intent record AcornVerif.Intent.R2A2Cap.r2a2Cap\n\
+    | \n\
+    | Each statement is printed exactly: as Lean syntax that Lean elaborates back to the term its kernel checks, binder names and metadata aside, from the root namespace with nothing opened. The plain words after it are written by a model and are trusted, not proved.\n\
+    | \n\
+    | ## Shape\n\
+    | \n\
+    | ### The subject\n\
+    | \n\
+    | ```lean\n\
+    | @LeanIntent.Shape.bundle.{0} AcornVerif.Intent.R2A2Cap.Model AcornVerif.Intent.R2A2Cap.Config (fun (w : AcornVerif.Intent.R2A2Cap.Model) => AcornVerif.Intent.R2A2Cap.Model.cfg w) AcornVerif.Intent.R2A2Cap.mStepSize (@List.cons.{1} (LeanIntent.Member.{0} AcornVerif.Intent.R2A2Cap.Model) AcornVerif.Intent.R2A2Cap.mUpdateBeta (@List.cons.{1} (LeanIntent.Member.{0} AcornVerif.Intent.R2A2Cap.Model) AcornVerif.Intent.R2A2Cap.mSparseUnit (@List.cons.{1} (LeanIntent.Member.{0} AcornVerif.Intent.R2A2Cap.Model) AcornVerif.Intent.R2A2Cap.mPerturbationUtil (@List.cons.{1} (LeanIntent.Member.{0} AcornVerif.Intent.R2A2Cap.Model) AcornVerif.Intent.R2A2Cap.mGtEligible (@List.cons.{1} (LeanIntent.Member.{0} AcornVerif.Intent.R2A2Cap.Model) AcornVerif.Intent.R2A2Cap.mBiasTransfer (@List.cons.{1} (LeanIntent.Member.{0} AcornVerif.Intent.R2A2Cap.Model) AcornVerif.Intent.R2A2Cap.mAdmitWord32 (@List.cons.{1} (LeanIntent.Member.{0} AcornVerif.Intent.R2A2Cap.Model) AcornVerif.Intent.R2A2Cap.mSelectTie (@List.nil.{1} (LeanIntent.Member.{0} AcornVerif.Intent.R2A2Cap.Model)))))))))\n\
+    | ```\n\
+    | \n\
+    | - **Requires:** A Config plus eight pure R2-A2-Cap operator functions.\n\
+    | - **Rules out:** Any idle operator ignoring its inputs (O4).\n\
+    | - **Still allows:** Any concrete implementation of the bundle.\n\
+    | - **Freedom O5 leaves:** Internal layouts, scheduling, and exact Phase-0 defaults.\n\
+    | \n\
+    | ## Domain hypotheses\n\
+    | \n\
+    | None.\n\
+    | \n\
+    | ## Properties\n\
+    | \n\
+    | ### sparse bilinear/TanhGLU bank has positive dims, even bounded fan-in, distinct wiring, positive work, and bounded responsive activations in [-1, 1]\n\
+    | \n\
+    | ```lean\n\
+    | fun (w : AcornVerif.Intent.R2A2Cap.Model) => And (And (@LT.lt.{0} Nat instLTNat (@OfNat.ofNat.{0} Nat (nat_lit 0) (instOfNatNat (nat_lit 0))) (AcornVerif.Intent.R2A2Cap.Config.obsDim (AcornVerif.Intent.R2A2Cap.Model.cfg w))) (And (@LT.lt.{0} Nat instLTNat (@OfNat.ofNat.{0} Nat (nat_lit 0) (instOfNatNat (nat_lit 0))) (AcornVerif.Intent.R2A2Cap.Config.bankSize (AcornVerif.Intent.R2A2Cap.Model.cfg w))) (And (@LE.le.{0} Nat instLENat (@OfNat.ofNat.{0} Nat (nat_lit 2) (instOfNatNat (nat_lit 2))) (AcornVerif.Intent.R2A2Cap.Config.fanIn (AcornVerif.Intent.R2A2Cap.Model.cfg w))) (And (@LE.le.{0} Nat instLENat (AcornVerif.Intent.R2A2Cap.Config.fanIn (AcornVerif.Intent.R2A2Cap.Model.cfg w)) (AcornVerif.Intent.R2A2Cap.Config.obsDim (AcornVerif.Intent.R2A2Cap.Model.cfg w))) (And (@Eq.{1} Nat (@HMod.hMod.{0, 0, 0} Nat Nat Nat (@instHMod.{0} Nat Nat.instMod) (AcornVerif.Intent.R2A2Cap.Config.fanIn (AcornVerif.Intent.R2A2Cap.Model.cfg w)) (@OfNat.ofNat.{0} Nat (nat_lit 2) (instOfNatNat (nat_lit 2)))) (@OfNat.ofNat.{0} Nat (nat_lit 0) (instOfNatNat (nat_lit 0)))) (And (@LT.lt.{0} Nat instLTNat (@OfNat.ofNat.{0} Nat (nat_lit 0) (instOfNatNat (nat_lit 0))) (AcornVerif.Intent.R2A2Cap.Config.actCount (AcornVerif.Intent.R2A2Cap.Model.cfg w))) (And (@LT.lt.{0} Nat instLTNat (@OfNat.ofNat.{0} Nat (nat_lit 0) (instOfNatNat (nat_lit 0))) (AcornVerif.Intent.R2A2Cap.Config.workPerStep (AcornVerif.Intent.R2A2Cap.Model.cfg w))) (And (@Eq.{1} Nat (@List.length.{0} (List.{0} Nat) (AcornVerif.Intent.R2A2Cap.Config.fanInIndices (AcornVerif.Intent.R2A2Cap.Model.cfg w))) (AcornVerif.Intent.R2A2Cap.Config.bankSize (AcornVerif.Intent.R2A2Cap.Model.cfg w))) (∀ (idxs : List.{0} Nat), @Membership.mem.{0, 0} (List.{0} Nat) (List.{0} (List.{0} Nat)) (@List.instMembership.{0} (List.{0} Nat)) (AcornVerif.Intent.R2A2Cap.Config.fanInIndices (AcornVerif.Intent.R2A2Cap.Model.cfg w)) idxs → And (@Eq.{1} Nat (@List.length.{0} Nat idxs) (AcornVerif.Intent.R2A2Cap.Config.fanIn (AcornVerif.Intent.R2A2Cap.Model.cfg w))) (And (@List.Nodup.{0} Nat idxs) (∀ (j : Nat), @Membership.mem.{0, 0} Nat (List.{0} Nat) (@List.instMembership.{0} Nat) idxs j → @LT.lt.{0} Nat instLTNat j (AcornVerif.Intent.R2A2Cap.Config.obsDim (AcornVerif.Intent.R2A2Cap.Model.cfg w))))))))))))) (And (∀ (k : AcornVerif.Intent.R2A2Cap.UnitKind), ∀ (p : Rat), ∀ (q : Rat), And (@LE.le.{0} Rat Rat.instLE (@Neg.neg.{0} Rat Rat.instNeg (@OfNat.ofNat.{0} Rat (nat_lit 1) (@Rat.instOfNat (nat_lit 1)))) (AcornVerif.Intent.R2A2Cap.Model.sparseUnit w (@Prod.mk.{0, 0} AcornVerif.Intent.R2A2Cap.UnitKind (Prod.{0, 0} Rat Rat) k (@Prod.mk.{0, 0} Rat Rat p q)))) (@LE.le.{0} Rat Rat.instLE (AcornVerif.Intent.R2A2Cap.Model.sparseUnit w (@Prod.mk.{0, 0} AcornVerif.Intent.R2A2Cap.UnitKind (Prod.{0, 0} Rat Rat) k (@Prod.mk.{0, 0} Rat Rat p q))) (@OfNat.ofNat.{0} Rat (nat_lit 1) (@Rat.instOfNat (nat_lit 1))))) (And (∀ (k : AcornVerif.Intent.R2A2Cap.UnitKind), ∀ (q : Rat), @Eq.{1} Rat (AcornVerif.Intent.R2A2Cap.Model.sparseUnit w (@Prod.mk.{0, 0} AcornVerif.Intent.R2A2Cap.UnitKind (Prod.{0, 0} Rat Rat) k (@Prod.mk.{0, 0} Rat Rat (@OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0))) q))) (@OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0)))) (And (∀ (p : Rat), @Eq.{1} Rat (AcornVerif.Intent.R2A2Cap.Model.sparseUnit w (@Prod.mk.{0, 0} AcornVerif.Intent.R2A2Cap.UnitKind (Prod.{0, 0} Rat Rat) AcornVerif.Intent.R2A2Cap.UnitKind.bilinear (@Prod.mk.{0, 0} Rat Rat p (@OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0)))))) (@OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0)))) (And (∀ (p : Rat), @Ne.{1} Rat p (@OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0))) → @Ne.{1} Rat (AcornVerif.Intent.R2A2Cap.Model.sparseUnit w (@Prod.mk.{0, 0} AcornVerif.Intent.R2A2Cap.UnitKind (Prod.{0, 0} Rat Rat) AcornVerif.Intent.R2A2Cap.UnitKind.tanhGlu (@Prod.mk.{0, 0} Rat Rat p (@OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0)))))) (@OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0)))) (∀ (p : Rat), @Ne.{1} Rat p (@OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0))) → @Exists.{1} Rat (fun (q : Rat) => @Ne.{1} Rat (AcornVerif.Intent.R2A2Cap.Model.sparseUnit w (@Prod.mk.{0, 0} AcornVerif.Intent.R2A2Cap.UnitKind (Prod.{0, 0} Rat Rat) AcornVerif.Intent.R2A2Cap.UnitKind.bilinear (@Prod.mk.{0, 0} Rat Rat p q))) (@OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0)))))))))\n\
+    | ```\n\
+    | \n\
+    | - **Requires:** Positive dims, even bounded fan-in, distinct wiring, positive work, bounded activations.\n\
+    | - **Rules out:** Duplicate wiring, unbounded outputs, or dead TanhGLU at zero gate.\n\
+    | - **Still allows:** Phase-0 K=64, k_fan=16 or small models with bilinear and TanhGLU units.\n\
+    | - **Freedom O5 leaves:** Bank size K, fan-in k_fan, squashing curves in [-1, 1], and unit mix.\n\
+    | \n\
+    | ### sub-unity block overshoot budgets, sparse GD in (0, 1), scale-symmetric cold start, monotone positive stepSize capped at eta per block, and exact clamped updateBeta on [betaMin, betaMax]\n\
+    | \n\
+    | ```lean\n\
+    | fun (w : AcornVerif.Intent.R2A2Cap.Model) => And (And (@LT.lt.{0} Rat Rat.instLT (@OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0))) (AcornVerif.Intent.R2A2Cap.Config.etaLin (AcornVerif.Intent.R2A2Cap.Model.cfg w))) (And (@LT.lt.{0} Rat Rat.instLT (@OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0))) (AcornVerif.Intent.R2A2Cap.Config.etaNl (AcornVerif.Intent.R2A2Cap.Model.cfg w))) (And (@LT.lt.{0} Rat Rat.instLT (@OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0))) (AcornVerif.Intent.R2A2Cap.Config.etaBias (AcornVerif.Intent.R2A2Cap.Model.cfg w))) (And (@LT.lt.{0} Rat Rat.instLT (@HAdd.hAdd.{0, 0, 0} Rat Rat Rat (@instHAdd.{0} Rat Rat.instAdd) (@HAdd.hAdd.{0, 0, 0} Rat Rat Rat (@instHAdd.{0} Rat Rat.instAdd) (AcornVerif.Intent.R2A2Cap.Config.etaLin (AcornVerif.Intent.R2A2Cap.Model.cfg w)) (AcornVerif.Intent.R2A2Cap.Config.etaNl (AcornVerif.Intent.R2A2Cap.Model.cfg w))) (AcornVerif.Intent.R2A2Cap.Config.etaBias (AcornVerif.Intent.R2A2Cap.Model.cfg w))) (@OfNat.ofNat.{0} Rat (nat_lit 1) (@Rat.instOfNat (nat_lit 1)))) (And (@LT.lt.{0} Rat Rat.instLT (@OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0))) (AcornVerif.Intent.R2A2Cap.Config.etaSparse (AcornVerif.Intent.R2A2Cap.Model.cfg w))) (And (@LT.lt.{0} Rat Rat.instLT (AcornVerif.Intent.R2A2Cap.Config.etaSparse (AcornVerif.Intent.R2A2Cap.Model.cfg w)) (@OfNat.ofNat.{0} Rat (nat_lit 1) (@Rat.instOfNat (nat_lit 1)))) (And (@LT.lt.{0} Rat Rat.instLT (@OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0))) (AcornVerif.Intent.R2A2Cap.Config.alphaInitLin (AcornVerif.Intent.R2A2Cap.Model.cfg w))) (And (@LE.le.{0} Rat Rat.instLE (@HMul.hMul.{0, 0, 0} Rat Rat Rat (@instHMul.{0} Rat Rat.instMul) (AcornVerif.Intent.R2A2Cap.Config.alphaInitLin (AcornVerif.Intent.R2A2Cap.Model.cfg w)) (@Nat.cast.{0} Rat Rat.instNatCast (AcornVerif.Intent.R2A2Cap.Config.obsDim (AcornVerif.Intent.R2A2Cap.Model.cfg w)))) (AcornVerif.Intent.R2A2Cap.Config.etaLin (AcornVerif.Intent.R2A2Cap.Model.cfg w))) (And (@LT.lt.{0} Rat Rat.instLT (@OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0))) (AcornVerif.Intent.R2A2Cap.Config.alphaInitNl (AcornVerif.Intent.R2A2Cap.Model.cfg w))) (And (@LE.le.{0} Rat Rat.instLE (@HMul.hMul.{0, 0, 0} Rat Rat Rat (@instHMul.{0} Rat Rat.instMul) (AcornVerif.Intent.R2A2Cap.Config.alphaInitNl (AcornVerif.Intent.R2A2Cap.Model.cfg w)) (@Nat.cast.{0} Rat Rat.instNatCast (AcornVerif.Intent.R2A2Cap.Config.bankSize (AcornVerif.Intent.R2A2Cap.Model.cfg w)))) (AcornVerif.Intent.R2A2Cap.Config.etaNl (AcornVerif.Intent.R2A2Cap.Model.cfg w))) (And (@LT.lt.{0} Rat Rat.instLT (@OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0))) (AcornVerif.Intent.R2A2Cap.Config.alphaInitBias (AcornVerif.Intent.R2A2Cap.Model.cfg w))) (@LE.le.{0} Rat Rat.instLE (AcornVerif.Intent.R2A2Cap.Config.alphaInitBias (AcornVerif.Intent.R2A2Cap.Model.cfg w)) (AcornVerif.Intent.R2A2Cap.Config.etaBias (AcornVerif.Intent.R2A2Cap.Model.cfg w)))))))))))))) (And (∀ (b : AcornVerif.Intent.R2A2Cap.Block), @LT.lt.{0} Rat Rat.instLT (AcornVerif.Intent.R2A2Cap.Config.betaMin (AcornVerif.Intent.R2A2Cap.Model.cfg w)) (AcornVerif.Intent.R2A2Cap.Config.betaMaxOf (AcornVerif.Intent.R2A2Cap.Model.cfg w) b)) (And (∀ (β : Rat), @LE.le.{0} Rat Rat.instLE (AcornVerif.Intent.R2A2Cap.Config.betaMin (AcornVerif.Intent.R2A2Cap.Model.cfg w)) β → @LT.lt.{0} Rat Rat.instLT (@OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0))) (AcornVerif.Intent.R2A2Cap.Model.stepSize w β)) (And (∀ (β₁ : Rat), ∀ (β₂ : Rat), @LE.le.{0} Rat Rat.instLE (AcornVerif.Intent.R2A2Cap.Config.betaMin (AcornVerif.Intent.R2A2Cap.Model.cfg w)) β₁ → @LT.lt.{0} Rat Rat.instLT β₁ β₂ → @LT.lt.{0} Rat Rat.instLT (AcornVerif.Intent.R2A2Cap.Model.stepSize w β₁) (AcornVerif.Intent.R2A2Cap.Model.stepSize w β₂)) (And (∀ (b : AcornVerif.Intent.R2A2Cap.Block), @LE.le.{0} Rat Rat.instLE (AcornVerif.Intent.R2A2Cap.Model.stepSize w (AcornVerif.Intent.R2A2Cap.Config.betaMaxOf (AcornVerif.Intent.R2A2Cap.Model.cfg w) b)) (AcornVerif.Intent.R2A2Cap.Config.etaOf (AcornVerif.Intent.R2A2Cap.Model.cfg w) b)) (∀ (b : AcornVerif.Intent.R2A2Cap.Block), ∀ (β : Rat), ∀ (dβ : Rat), And (@LT.lt.{0} Rat Rat.instLT (@HAdd.hAdd.{0, 0, 0} Rat Rat Rat (@instHAdd.{0} Rat Rat.instAdd) β dβ) (AcornVerif.Intent.R2A2Cap.Config.betaMin (AcornVerif.Intent.R2A2Cap.Model.cfg w)) → @Eq.{1} Rat (AcornVerif.Intent.R2A2Cap.Model.updateBeta w (@Prod.mk.{0, 0} AcornVerif.Intent.R2A2Cap.Block (Prod.{0, 0} Rat Rat) b (@Prod.mk.{0, 0} Rat Rat β dβ))) (AcornVerif.Intent.R2A2Cap.Config.betaMin (AcornVerif.Intent.R2A2Cap.Model.cfg w))) (And (@LT.lt.{0} Rat Rat.instLT (AcornVerif.Intent.R2A2Cap.Config.betaMaxOf (AcornVerif.Intent.R2A2Cap.Model.cfg w) b) (@HAdd.hAdd.{0, 0, 0} Rat Rat Rat (@instHAdd.{0} Rat Rat.instAdd) β dβ) → @Eq.{1} Rat (AcornVerif.Intent.R2A2Cap.Model.updateBeta w (@Prod.mk.{0, 0} AcornVerif.Intent.R2A2Cap.Block (Prod.{0, 0} Rat Rat) b (@Prod.mk.{0, 0} Rat Rat β dβ))) (AcornVerif.Intent.R2A2Cap.Config.betaMaxOf (AcornVerif.Intent.R2A2Cap.Model.cfg w) b)) (@LE.le.{0} Rat Rat.instLE (AcornVerif.Intent.R2A2Cap.Config.betaMin (AcornVerif.Intent.R2A2Cap.Model.cfg w)) (@HAdd.hAdd.{0, 0, 0} Rat Rat Rat (@instHAdd.{0} Rat Rat.instAdd) β dβ) → @LE.le.{0} Rat Rat.instLE (@HAdd.hAdd.{0, 0, 0} Rat Rat Rat (@instHAdd.{0} Rat Rat.instAdd) β dβ) (AcornVerif.Intent.R2A2Cap.Config.betaMaxOf (AcornVerif.Intent.R2A2Cap.Model.cfg w) b) → @Eq.{1} Rat (AcornVerif.Intent.R2A2Cap.Model.updateBeta w (@Prod.mk.{0, 0} AcornVerif.Intent.R2A2Cap.Block (Prod.{0, 0} Rat Rat) b (@Prod.mk.{0, 0} Rat Rat β dβ))) (@HAdd.hAdd.{0, 0, 0} Rat Rat Rat (@instHAdd.{0} Rat Rat.instAdd) β dβ))))))))\n\
+    | ```\n\
+    | \n\
+    | - **Requires:** Sub-unity budgets, sparse GD in (0, 1), scale-symmetric init, clamped updateBeta <= eta.\n\
+    | - **Rules out:** Uncapped beta, budgets >= 1, wraparound updateBeta, zero sparse GD, or frozen updateBeta.\n\
+    | - **Still allows:** exp(beta) with betaMax = log(eta) or any monotone bounded stepSize map.\n\
+    | - **Freedom O5 leaves:** Budget split, stepSize functional form, and update delta rule inside bounds.\n\
+    | \n\
+    | ### Bellman-perturbation utility is nonnegative, vanishes at zero variance or zero weight, and strictly increases in std dev under positive weight\n\
+    | \n\
+    | ```lean\n\
+    | fun (w : AcornVerif.Intent.R2A2Cap.Model) => And (∀ (σ : Rat), ∀ (ws : Rat), @LE.le.{0} Rat Rat.instLE (@OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0))) (AcornVerif.Intent.R2A2Cap.Model.perturbationUtil w (@Prod.mk.{0, 0} Rat Rat σ ws))) (And (∀ (ws : Rat), @Eq.{1} Rat (AcornVerif.Intent.R2A2Cap.Model.perturbationUtil w (@Prod.mk.{0, 0} Rat Rat (@OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0))) ws)) (@OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0)))) (And (∀ (σ : Rat), @Eq.{1} Rat (AcornVerif.Intent.R2A2Cap.Model.perturbationUtil w (@Prod.mk.{0, 0} Rat Rat σ (@OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0))))) (@OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0)))) (∀ (σ₁ : Rat), ∀ (σ₂ : Rat), ∀ (ws : Rat), @LE.le.{0} Rat Rat.instLE (@OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0))) σ₁ → @LT.lt.{0} Rat Rat.instLT σ₁ σ₂ → @LT.lt.{0} Rat Rat.instLT (@OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0))) ws → @LT.lt.{0} Rat Rat.instLT (AcornVerif.Intent.R2A2Cap.Model.perturbationUtil w (@Prod.mk.{0, 0} Rat Rat σ₁ ws)) (AcornVerif.Intent.R2A2Cap.Model.perturbationUtil w (@Prod.mk.{0, 0} Rat Rat σ₂ ws)))))\n\
+    | ```\n\
+    | \n\
+    | - **Requires:** Nonnegative Bellman-perturbation utility, zero at zero variance/weight, rising in std.\n\
+    | - **Rules out:** Mean-magnitude utility masking I-7 zero-variance saturated units.\n\
+    | - **Still allows:** Exact sigma * sum|w| or any strictly increasing variance-weighted utility.\n\
+    | - **Freedom O5 leaves:** Outgoing weight norm and EMA variance smoothing constants.\n\
+    | \n\
+    | ### G&T eligibility requires accrual, positive maturity, confidence, and below-median utility, and bias transfer clamps wBias + fMean * wUnit onto [-weightBound, weightBound]\n\
+    | \n\
+    | ```lean\n\
+    | fun (w : AcornVerif.Intent.R2A2Cap.Model) => And (And (@LT.lt.{0} Nat instLTNat (@OfNat.ofNat.{0} Nat (nat_lit 0) (instOfNatNat (nat_lit 0))) (AcornVerif.Intent.R2A2Cap.Config.maturity (AcornVerif.Intent.R2A2Cap.Model.cfg w))) (And (@LE.le.{0} Rat Rat.instLE (@OfNat.ofNat.{0} Rat (nat_lit 1) (@Rat.instOfNat (nat_lit 1))) (AcornVerif.Intent.R2A2Cap.Config.confFactor (AcornVerif.Intent.R2A2Cap.Model.cfg w))) (∀ (q : AcornVerif.Intent.R2A2Cap.GtQuery), Iff (@Eq.{1} Bool (AcornVerif.Intent.R2A2Cap.Model.gtEligible w q) Bool.true) (And (@Eq.{1} Bool (AcornVerif.Intent.R2A2Cap.GtQuery.accrualReady q) Bool.true) (And (@LE.le.{0} Nat instLENat (AcornVerif.Intent.R2A2Cap.Config.maturity (AcornVerif.Intent.R2A2Cap.Model.cfg w)) (AcornVerif.Intent.R2A2Cap.GtQuery.age q)) (And (@LE.le.{0} Rat Rat.instLE (AcornVerif.Intent.R2A2Cap.GtQuery.meanAlpha q) (@HMul.hMul.{0, 0, 0} Rat Rat Rat (@instHMul.{0} Rat Rat.instMul) (AcornVerif.Intent.R2A2Cap.Config.confFactor (AcornVerif.Intent.R2A2Cap.Model.cfg w)) (AcornVerif.Intent.R2A2Cap.GtQuery.medAlpha q))) (@LE.le.{0} Rat Rat.instLE (AcornVerif.Intent.R2A2Cap.GtQuery.rankUtil q) (AcornVerif.Intent.R2A2Cap.GtQuery.medUtil q)))))))) (And (@LT.lt.{0} Rat Rat.instLT (@OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0))) (AcornVerif.Intent.R2A2Cap.Config.weightBound (AcornVerif.Intent.R2A2Cap.Model.cfg w))) (∀ (wb : Rat), ∀ (fm : Rat), ∀ (wu : Rat), And (@LT.lt.{0} Rat Rat.instLT (@HAdd.hAdd.{0, 0, 0} Rat Rat Rat (@instHAdd.{0} Rat Rat.instAdd) wb (@HMul.hMul.{0, 0, 0} Rat Rat Rat (@instHMul.{0} Rat Rat.instMul) fm wu)) (@Neg.neg.{0} Rat Rat.instNeg (AcornVerif.Intent.R2A2Cap.Config.weightBound (AcornVerif.Intent.R2A2Cap.Model.cfg w))) → @Eq.{1} Rat (AcornVerif.Intent.R2A2Cap.Model.biasTransfer w (@Prod.mk.{0, 0} Rat (Prod.{0, 0} Rat Rat) wb (@Prod.mk.{0, 0} Rat Rat fm wu))) (@Neg.neg.{0} Rat Rat.instNeg (AcornVerif.Intent.R2A2Cap.Config.weightBound (AcornVerif.Intent.R2A2Cap.Model.cfg w)))) (And (@LT.lt.{0} Rat Rat.instLT (AcornVerif.Intent.R2A2Cap.Config.weightBound (AcornVerif.Intent.R2A2Cap.Model.cfg w)) (@HAdd.hAdd.{0, 0, 0} Rat Rat Rat (@instHAdd.{0} Rat Rat.instAdd) wb (@HMul.hMul.{0, 0, 0} Rat Rat Rat (@instHMul.{0} Rat Rat.instMul) fm wu)) → @Eq.{1} Rat (AcornVerif.Intent.R2A2Cap.Model.biasTransfer w (@Prod.mk.{0, 0} Rat (Prod.{0, 0} Rat Rat) wb (@Prod.mk.{0, 0} Rat Rat fm wu))) (AcornVerif.Intent.R2A2Cap.Config.weightBound (AcornVerif.Intent.R2A2Cap.Model.cfg w))) (@LE.le.{0} Rat Rat.instLE (@Neg.neg.{0} Rat Rat.instNeg (AcornVerif.Intent.R2A2Cap.Config.weightBound (AcornVerif.Intent.R2A2Cap.Model.cfg w))) (@HAdd.hAdd.{0, 0, 0} Rat Rat Rat (@instHAdd.{0} Rat Rat.instAdd) wb (@HMul.hMul.{0, 0, 0} Rat Rat Rat (@instHMul.{0} Rat Rat.instMul) fm wu)) → @LE.le.{0} Rat Rat.instLE (@HAdd.hAdd.{0, 0, 0} Rat Rat Rat (@instHAdd.{0} Rat Rat.instAdd) wb (@HMul.hMul.{0, 0, 0} Rat Rat Rat (@instHMul.{0} Rat Rat.instMul) fm wu)) (AcornVerif.Intent.R2A2Cap.Config.weightBound (AcornVerif.Intent.R2A2Cap.Model.cfg w)) → @Eq.{1} Rat (AcornVerif.Intent.R2A2Cap.Model.biasTransfer w (@Prod.mk.{0, 0} Rat (Prod.{0, 0} Rat Rat) wb (@Prod.mk.{0, 0} Rat Rat fm wu))) (@HAdd.hAdd.{0, 0, 0} Rat Rat Rat (@instHAdd.{0} Rat Rat.instAdd) wb (@HMul.hMul.{0, 0, 0} Rat Rat Rat (@instHMul.{0} Rat Rat.instMul) fm wu))))))\n\
+    | ```\n\
+    | \n\
+    | - **Requires:** G&T iff accrued, mature, confident, below-median util; clamped output-preserving bias.\n\
+    | - **Rules out:** Unguarded pruning, frozen G&T, or wraparound/dropped bias transfer.\n\
+    | - **Still allows:** Any maturity > 0, confFactor >= 1, weightBound > 0 with exact clamped transfer.\n\
+    | - **Freedom O5 leaves:** Maturity horizon, confidence factor, tie-breaking, and weightBound.\n\
+    | \n\
+    | ### Binary32 admission preserves every finite word unchanged and maps non-finite words to zero, and tie-window selection matches withinWindow\n\
+    | \n\
+    | ```lean\n\
+    | fun (w : AcornVerif.Intent.R2A2Cap.Model) => And (∀ (b : UInt32), @Eq.{1} Bool (AcornVerif.Intent.R2A2Cap.isFiniteBits32 b) Bool.true → @Eq.{1} UInt32 (AcornVerif.Intent.R2A2Cap.Model.admitWord32 w b) b) (And (∀ (b : UInt32), @Eq.{1} Bool (AcornVerif.Intent.R2A2Cap.isFiniteBits32 b) Bool.false → @Eq.{1} UInt32 (AcornVerif.Intent.R2A2Cap.Model.admitWord32 w b) (@OfNat.ofNat.{0} UInt32 (nat_lit 0) (@UInt32.instOfNat (nat_lit 0)))) (And (@LE.le.{0} Rat Rat.instLE (@OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0))) (AcornVerif.Intent.R2A2Cap.Config.tieWindow (AcornVerif.Intent.R2A2Cap.Model.cfg w))) (∀ (q : Rat), ∀ (qMax : Rat), Iff (@Eq.{1} Bool (AcornVerif.Intent.R2A2Cap.Model.selectTie w (@Prod.mk.{0, 0} Rat Rat q qMax)) Bool.true) (AcornVerif.Intent.R2A2Cap.withinWindow q qMax (AcornVerif.Intent.R2A2Cap.Config.tieWindow (AcornVerif.Intent.R2A2Cap.Model.cfg w))))))\n\
+    | ```\n\
+    | \n\
+    | - **Requires:** Binary32 admission preserves finite words unchanged and zeros non-finite; exact tieWindow.\n\
+    | - **Rules out:** NaN/Inf passthrough, finite-word corruption, or off-window tie selection.\n\
+    | - **Still allows:** Any nonnegative tieWindow with exact finite-preserving Binary32 sanitizer.\n\
+    | - **Freedom O5 leaves:** Choice of tieWindow and deterministic vs stochastic tie-break.\n\
+    | \n\
+    | ## Vocabulary\n\
+    | \n\
+    | ### finite Binary32 word, a predicate over `UInt32`\n\
+    | \n\
+    | ```lean\n\
+    | fun (b : UInt32) => @Eq.{1} Bool (AcornVerif.Intent.R2A2Cap.isFiniteBits32 b) Bool.true\n\
+    | ```\n\
+    | \n\
+    | - **Requires:** Binary32 exponent bits not all ones.\n\
+    | - **Rules out:** NaN and ±Inf.\n\
+    | - **Still allows:** All finite words.\n\
+    | - **Freedom O5 leaves:** Payload.\n\
+    | \n\
+    | ### updated step size stays within block overshoot budget, a predicate over `Prod.{0, 0} AcornVerif.Intent.R2A2Cap.Model (Prod.{0, 0} AcornVerif.Intent.R2A2Cap.Block (Prod.{0, 0} Rat Rat))`\n\
+    | \n\
+    | ```lean\n\
+    | fun (x : Prod.{0, 0} AcornVerif.Intent.R2A2Cap.Model (Prod.{0, 0} AcornVerif.Intent.R2A2Cap.Block (Prod.{0, 0} Rat Rat))) => @LE.le.{0} Rat Rat.instLE (AcornVerif.Intent.R2A2Cap.Model.stepSize (@Prod.fst.{0, 0} AcornVerif.Intent.R2A2Cap.Model (Prod.{0, 0} AcornVerif.Intent.R2A2Cap.Block (Prod.{0, 0} Rat Rat)) x) (AcornVerif.Intent.R2A2Cap.Model.updateBeta (@Prod.fst.{0, 0} AcornVerif.Intent.R2A2Cap.Model (Prod.{0, 0} AcornVerif.Intent.R2A2Cap.Block (Prod.{0, 0} Rat Rat)) x) (@Prod.mk.{0, 0} AcornVerif.Intent.R2A2Cap.Block (Prod.{0, 0} Rat Rat) (@Prod.fst.{0, 0} AcornVerif.Intent.R2A2Cap.Block (Prod.{0, 0} Rat Rat) (@Prod.snd.{0, 0} AcornVerif.Intent.R2A2Cap.Model (Prod.{0, 0} AcornVerif.Intent.R2A2Cap.Block (Prod.{0, 0} Rat Rat)) x)) (@Prod.mk.{0, 0} Rat Rat (@Prod.fst.{0, 0} Rat Rat (@Prod.snd.{0, 0} AcornVerif.Intent.R2A2Cap.Block (Prod.{0, 0} Rat Rat) (@Prod.snd.{0, 0} AcornVerif.Intent.R2A2Cap.Model (Prod.{0, 0} AcornVerif.Intent.R2A2Cap.Block (Prod.{0, 0} Rat Rat)) x))) (@Prod.snd.{0, 0} Rat Rat (@Prod.snd.{0, 0} AcornVerif.Intent.R2A2Cap.Block (Prod.{0, 0} Rat Rat) (@Prod.snd.{0, 0} AcornVerif.Intent.R2A2Cap.Model (Prod.{0, 0} AcornVerif.Intent.R2A2Cap.Block (Prod.{0, 0} Rat Rat)) x))))))) (AcornVerif.Intent.R2A2Cap.Config.etaOf (AcornVerif.Intent.R2A2Cap.Model.cfg (@Prod.fst.{0, 0} AcornVerif.Intent.R2A2Cap.Model (Prod.{0, 0} AcornVerif.Intent.R2A2Cap.Block (Prod.{0, 0} Rat Rat)) x)) (@Prod.fst.{0, 0} AcornVerif.Intent.R2A2Cap.Block (Prod.{0, 0} Rat Rat) (@Prod.snd.{0, 0} AcornVerif.Intent.R2A2Cap.Model (Prod.{0, 0} AcornVerif.Intent.R2A2Cap.Block (Prod.{0, 0} Rat Rat)) x)))\n\
+    | ```\n\
+    | \n\
+    | - **Requires:** Updated stepSize <= etaOf b.\n\
+    | - **Rules out:** stepSize > eta.\n\
+    | - **Still allows:** Bounded step sizes.\n\
+    | - **Freedom O5 leaves:** Exact value.\n\
+    | \n\
+    | ### unit is eligible for continual G&T replacement, a predicate over `Prod.{0, 0} AcornVerif.Intent.R2A2Cap.Model AcornVerif.Intent.R2A2Cap.GtQuery`\n\
+    | \n\
+    | ```lean\n\
+    | fun (x : Prod.{0, 0} AcornVerif.Intent.R2A2Cap.Model AcornVerif.Intent.R2A2Cap.GtQuery) => @Eq.{1} Bool (AcornVerif.Intent.R2A2Cap.Model.gtEligible (@Prod.fst.{0, 0} AcornVerif.Intent.R2A2Cap.Model AcornVerif.Intent.R2A2Cap.GtQuery x) (@Prod.snd.{0, 0} AcornVerif.Intent.R2A2Cap.Model AcornVerif.Intent.R2A2Cap.GtQuery x)) Bool.true\n\
+    | ```\n\
+    | \n\
+    | - **Requires:** gtEligible returns true.\n\
+    | - **Rules out:** Unqualified units.\n\
+    | - **Still allows:** All-4-guard units.\n\
+    | - **Freedom O5 leaves:** Tie order.\n\
+    | \n\
+    | ## Consequences\n\
+    | \n\
+    | ### every log-step-size update keeps stepSize within its block overshoot budget eta, an entailment: every subject that meets the record satisfies it\n\
+    | \n\
+    | ```lean\n\
+    | fun (w : AcornVerif.Intent.R2A2Cap.Model) => ∀ (b : AcornVerif.Intent.R2A2Cap.Block), ∀ (β : Rat), ∀ (dβ : Rat), @LE.le.{0} Rat Rat.instLE (AcornVerif.Intent.R2A2Cap.Model.stepSize w (AcornVerif.Intent.R2A2Cap.Model.updateBeta w (@Prod.mk.{0, 0} AcornVerif.Intent.R2A2Cap.Block (Prod.{0, 0} Rat Rat) b (@Prod.mk.{0, 0} Rat Rat β dβ)))) (AcornVerif.Intent.R2A2Cap.Config.etaOf (AcornVerif.Intent.R2A2Cap.Model.cfg w) b)\n\
+    | ```\n\
+    | \n\
+    | - **Requires:** Every block update keeps stepSize <= eta.\n\
+    | - **Rules out:** Weight-blowup step sizes > eta.\n\
+    | - **Still allows:** Any monotone adaptation below eta.\n\
+    | - **Freedom O5 leaves:** Adaptation rate inside bounds.\n\
+    | \n\
+    | ### any zero-variance saturated unit ranks strictly below every active positive-weight unit, an entailment: every subject that meets the record satisfies it\n\
+    | \n\
+    | ```lean\n\
+    | fun (w : AcornVerif.Intent.R2A2Cap.Model) => ∀ (σ : Rat), ∀ (ws : Rat), @LT.lt.{0} Rat Rat.instLT (@OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0))) σ → @LT.lt.{0} Rat Rat.instLT (@OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0))) ws → @LT.lt.{0} Rat Rat.instLT (AcornVerif.Intent.R2A2Cap.Model.perturbationUtil w (@Prod.mk.{0, 0} Rat Rat (@OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0))) ws)) (AcornVerif.Intent.R2A2Cap.Model.perturbationUtil w (@Prod.mk.{0, 0} Rat Rat σ ws))\n\
+    | ```\n\
+    | \n\
+    | - **Requires:** Zero-variance saturated units rank strictly below active units.\n\
+    | - **Rules out:** I-7 stuck features hiding behind high mean magnitude.\n\
+    | - **Still allows:** Any variance-weighted utility.\n\
+    | - **Freedom O5 leaves:** Exact utility scaling.\n\
+    | \n\
+    | ### any positive perturbation straddling tieWindow flips greedy tie membership, an entailment: every subject that meets the record satisfies it\n\
+    | \n\
+    | ```lean\n\
+    | fun (w : AcornVerif.Intent.R2A2Cap.Model) => ∀ (ε : Rat), @LT.lt.{0} Rat Rat.instLT (@OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0))) ε → And (@Eq.{1} Bool (AcornVerif.Intent.R2A2Cap.Model.selectTie w (@Prod.mk.{0, 0} Rat Rat (@Neg.neg.{0} Rat Rat.instNeg (AcornVerif.Intent.R2A2Cap.Config.tieWindow (AcornVerif.Intent.R2A2Cap.Model.cfg w))) (@OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0))))) Bool.true) (@Eq.{1} Bool (AcornVerif.Intent.R2A2Cap.Model.selectTie w (@Prod.mk.{0, 0} Rat Rat (@Neg.neg.{0} Rat Rat.instNeg (@HAdd.hAdd.{0, 0, 0} Rat Rat Rat (@instHAdd.{0} Rat Rat.instAdd) (AcornVerif.Intent.R2A2Cap.Config.tieWindow (AcornVerif.Intent.R2A2Cap.Model.cfg w)) ε)) (@OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0))))) Bool.false)\n\
+    | ```\n\
+    | \n\
+    | - **Requires:** Any epsilon > 0 rounding difference across tieWindow flips tie membership.\n\
+    | - **Rules out:** Exact tie-set invariance across f32 and f64 trajectories.\n\
+    | - **Still allows:** Explains S1_4096 2.35% argmax-fork divergence.\n\
+    | - **Freedom O5 leaves:** Decided on owner's behalf (1A): accept tie-fork sensitivity under Binary32 finiteness.\n\
+    | \n\
+    | ### rules out uncapped beta, mean utility, unguarded G&T, NaN passthrough, and frozen beta or frozen G&T degeneracies, an entailment: every subject that meets the record satisfies it\n\
+    | \n\
+    | ```lean\n\
+    | fun (w : AcornVerif.Intent.R2A2Cap.Model) => And (@Ne.{1} AcornVerif.Intent.R2A2Cap.Model w AcornVerif.Intent.R2A2Cap.uncappedBetaModel) (And (@Ne.{1} AcornVerif.Intent.R2A2Cap.Model w AcornVerif.Intent.R2A2Cap.meanUtilModel) (And (@Ne.{1} AcornVerif.Intent.R2A2Cap.Model w AcornVerif.Intent.R2A2Cap.thresholdGtModel) (And (@Ne.{1} AcornVerif.Intent.R2A2Cap.Model w AcornVerif.Intent.R2A2Cap.nanPassModel) (And (@Ne.{1} AcornVerif.Intent.R2A2Cap.Model w AcornVerif.Intent.R2A2Cap.frozenBetaModel) (@Ne.{1} AcornVerif.Intent.R2A2Cap.Model w AcornVerif.Intent.R2A2Cap.frozenGtModel)))))\n\
+    | ```\n\
+    | \n\
+    | - **Requires:** Refutes uncapped beta, mean util, unguarded G&T, NaN pass, frozen beta/G&T.\n\
+    | - **Rules out:** All six single-defect neighbours of baseModel.\n\
+    | - **Still allows:** Non-degenerate models.\n\
+    | - **Freedom O5 leaves:** None.\n\
+    | \n\
+    | ### requires both local sparse GD (0 < etaSparse < 1) and a positive residual linear skip, an entailment: every subject that meets the record satisfies it\n\
+    | \n\
+    | ```lean\n\
+    | fun (w : AcornVerif.Intent.R2A2Cap.Model) => And (@LT.lt.{0} Rat Rat.instLT (@OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0))) (AcornVerif.Intent.R2A2Cap.Config.etaSparse (AcornVerif.Intent.R2A2Cap.Model.cfg w))) (And (@LT.lt.{0} Rat Rat.instLT (AcornVerif.Intent.R2A2Cap.Config.etaSparse (AcornVerif.Intent.R2A2Cap.Model.cfg w)) (@OfNat.ofNat.{0} Rat (nat_lit 1) (@Rat.instOfNat (nat_lit 1)))) (And (@LT.lt.{0} Rat Rat.instLT (@OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0))) (AcornVerif.Intent.R2A2Cap.Config.etaLin (AcornVerif.Intent.R2A2Cap.Model.cfg w))) (@LT.lt.{0} Rat Rat.instLT (@OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0))) (AcornVerif.Intent.R2A2Cap.Config.alphaInitLin (AcornVerif.Intent.R2A2Cap.Model.cfg w)))))\n\
+    | ```\n\
+    | \n\
+    | - **Requires:** Mandates local sparse GD in (0, 1) and positive residual linear skip.\n\
+    | - **Rules out:** Pure G&T without sparse GD or dropping linear skip.\n\
+    | - **Still allows:** Any positive sparse GD and linear skip.\n\
+    | - **Freedom O5 leaves:** Decided on owner's behalf (3A/4A): keep sparse GD and linear skip mandatory.\n\
+    | \n\
+    | ### wider greedy tieWindow values meet the record alongside 1e-6, a possibility: some subject that meets the record satisfies it\n\
+    | \n\
+    | ```lean\n\
+    | fun (w : AcornVerif.Intent.R2A2Cap.Model) => @Ne.{1} Rat (AcornVerif.Intent.R2A2Cap.Config.tieWindow (AcornVerif.Intent.R2A2Cap.Model.cfg w)) (AcornVerif.Intent.R2A2Cap.Config.tieWindow AcornVerif.Intent.R2A2Cap.baseConfig)\n\
+    | ```\n\
+    | \n\
+    | - **Requires:** Record admits tieWindow values other than 1e-6 (e.g. 1e-3).\n\
+    | - **Rules out:** Nothing.\n\
+    | - **Still allows:** Tightening or widening tieWindow for S1_4096 parity.\n\
+    | - **Freedom O5 leaves:** Decided on owner's behalf (1A): keep tieWindow parametric (default 1e-6).\n\
+    | \n\
+    | ### different work-budget and scale configurations meet the parametric contract, a possibility: some subject that meets the record satisfies it\n\
+    | \n\
+    | ```lean\n\
+    | fun (w : AcornVerif.Intent.R2A2Cap.Model) => @Ne.{1} Nat (AcornVerif.Intent.R2A2Cap.Config.workPerStep (AcornVerif.Intent.R2A2Cap.Model.cfg w)) (AcornVerif.Intent.R2A2Cap.Config.workPerStep AcornVerif.Intent.R2A2Cap.baseConfig)\n\
+    | ```\n\
+    | \n\
+    | - **Requires:** Record admits parametric scale/work budgets rather than fixed Phase-0 literals.\n\
+    | - **Rules out:** Nothing.\n\
+    | - **Still allows:** Small formal models alongside Phase-0 defaults (K=64, k_fan=16).\n\
+    | - **Freedom O5 leaves:** Decided on owner's behalf (2A): keep parametric stability inequalities.\n\
+    | \n\
+    | ## Definitions the record's meaning reaches\n\
+    | \n\
+    | These are not statements of the record: each is a declaration that a statement above depends on, or that says what it is for a subject to meet the record and for a consequence to hold of it as shown, with everything those depend on in turn. Each is printed in full: its type, a definition's value, or for a definition by structural or well-founded recursion the equation that determines it, and an inductive type's constructors, which for a structure are its fields; a theorem's proof and an opaque constant's value are not, since no term that uses them depends on more than their types. Their plain words are those of the statements that use them.\n\
+    | \n\
+    | ### LeanIntent.Member\n\
+    | \n\
+    | A structure: an inductive type with one constructor, whose arguments after its parameters are the structure's fields, in order. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (W : Type u), Type (u + 1)\n\
+    | ```\n\
+    | \n\
+    | Of the arguments its type takes, the first 1 are parameters and the other 0 indices. Its recursor is the one Lean's kernel derives from this declaration. Its constructors, in order, each with its type:\n\
+    | \n\
+    | #### LeanIntent.Member.mk\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {W : Type u}, ∀ (name : String), ∀ (In : Type u), ∀ (Out : Type u), ∀ (get : W → In → Out), LeanIntent.Member.{u} W\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.Shape\n\
+    | \n\
+    | An inductive type. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | Type u → Type (u + 1)\n\
+    | ```\n\
+    | \n\
+    | Of the arguments its type takes, the first 0 are parameters and the other 1 indices. Its recursor is the one Lean's kernel derives from this declaration. Its constructors, in order, each with its type:\n\
+    | \n\
+    | #### LeanIntent.Shape.value\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (W : Type u), LeanIntent.Shape.{u} W\n\
+    | ```\n\
+    | \n\
+    | #### LeanIntent.Shape.function\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (A : Type u), ∀ (B : A → Type u), LeanIntent.Shape.{u} (∀ (x : A), B x)\n\
+    | ```\n\
+    | \n\
+    | #### LeanIntent.Shape.step\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (S : Type u), LeanIntent.Shape.{u} (S → S)\n\
+    | ```\n\
+    | \n\
+    | #### LeanIntent.Shape.stepOn\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (S : Type u), ∀ (I : Type u), LeanIntent.Shape.{u} (S → I → S)\n\
+    | ```\n\
+    | \n\
+    | #### LeanIntent.Shape.action\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (S : Type u), ∀ (O : Type u), LeanIntent.Shape.{u} (S → Prod.{u, u} O S)\n\
+    | ```\n\
+    | \n\
+    | #### LeanIntent.Shape.actionOn\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (S : Type u), ∀ (I : Type u), ∀ (O : Type u), LeanIntent.Shape.{u} (S → I → Prod.{u, u} O S)\n\
+    | ```\n\
+    | \n\
+    | #### LeanIntent.Shape.bundle\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {W : Type u}, ∀ {D : Type u}, ∀ (data : W → D), ∀ (first : LeanIntent.Member.{u} W), ∀ (rest : List.{u + 1} (LeanIntent.Member.{u} W)), LeanIntent.Shape.{u} W\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.Model\n\
+    | \n\
+    | A structure: an inductive type with one constructor, whose arguments after its parameters are the structure's fields, in order. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | Type\n\
+    | ```\n\
+    | \n\
+    | Of the arguments its type takes, the first 0 are parameters and the other 0 indices. Its recursor is the one Lean's kernel derives from this declaration. Its constructors, in order, each with its type:\n\
+    | \n\
+    | #### AcornVerif.Intent.R2A2Cap.Model.mk\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (cfg : AcornVerif.Intent.R2A2Cap.Config), ∀ (stepSize : Rat → Rat), ∀ (updateBeta : Prod.{0, 0} AcornVerif.Intent.R2A2Cap.Block (Prod.{0, 0} Rat Rat) → Rat), ∀ (sparseUnit : Prod.{0, 0} AcornVerif.Intent.R2A2Cap.UnitKind (Prod.{0, 0} Rat Rat) → Rat), ∀ (perturbationUtil : Prod.{0, 0} Rat Rat → Rat), ∀ (gtEligible : AcornVerif.Intent.R2A2Cap.GtQuery → Bool), ∀ (biasTransfer : Prod.{0, 0} Rat (Prod.{0, 0} Rat Rat) → Rat), ∀ (admitWord32 : UInt32 → UInt32), ∀ (selectTie : Prod.{0, 0} Rat Rat → Bool), AcornVerif.Intent.R2A2Cap.Model\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.Config\n\
+    | \n\
+    | A structure: an inductive type with one constructor, whose arguments after its parameters are the structure's fields, in order. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | Type\n\
+    | ```\n\
+    | \n\
+    | Of the arguments its type takes, the first 0 are parameters and the other 0 indices. Its recursor is the one Lean's kernel derives from this declaration. Its constructors, in order, each with its type:\n\
+    | \n\
+    | #### AcornVerif.Intent.R2A2Cap.Config.mk\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (obsDim : Nat), ∀ (bankSize : Nat), ∀ (fanIn : Nat), ∀ (actCount : Nat), ∀ (fanInIndices : List.{0} (List.{0} Nat)), ∀ (etaLin : Rat), ∀ (etaNl : Rat), ∀ (etaBias : Rat), ∀ (etaSparse : Rat), ∀ (betaMin : Rat), ∀ (betaMaxLin : Rat), ∀ (betaMaxNl : Rat), ∀ (betaMaxBias : Rat), ∀ (alphaInitLin : Rat), ∀ (alphaInitNl : Rat), ∀ (alphaInitBias : Rat), ∀ (weightBound : Rat), ∀ (maturity : Nat), ∀ (confFactor : Rat), ∀ (tieWindow : Rat), ∀ (workPerStep : Nat), AcornVerif.Intent.R2A2Cap.Config\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.Block\n\
+    | \n\
+    | An inductive type. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | Type\n\
+    | ```\n\
+    | \n\
+    | Of the arguments its type takes, the first 0 are parameters and the other 0 indices. Its recursor is the one Lean's kernel derives from this declaration. Its constructors, in order, each with its type:\n\
+    | \n\
+    | #### AcornVerif.Intent.R2A2Cap.Block.linear\n\
+    | \n\
+    | ```lean\n\
+    | AcornVerif.Intent.R2A2Cap.Block\n\
+    | ```\n\
+    | \n\
+    | #### AcornVerif.Intent.R2A2Cap.Block.nonlinear\n\
+    | \n\
+    | ```lean\n\
+    | AcornVerif.Intent.R2A2Cap.Block\n\
+    | ```\n\
+    | \n\
+    | #### AcornVerif.Intent.R2A2Cap.Block.bias\n\
+    | \n\
+    | ```lean\n\
+    | AcornVerif.Intent.R2A2Cap.Block\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.UnitKind\n\
+    | \n\
+    | An inductive type. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | Type\n\
+    | ```\n\
+    | \n\
+    | Of the arguments its type takes, the first 0 are parameters and the other 0 indices. Its recursor is the one Lean's kernel derives from this declaration. Its constructors, in order, each with its type:\n\
+    | \n\
+    | #### AcornVerif.Intent.R2A2Cap.UnitKind.bilinear\n\
+    | \n\
+    | ```lean\n\
+    | AcornVerif.Intent.R2A2Cap.UnitKind\n\
+    | ```\n\
+    | \n\
+    | #### AcornVerif.Intent.R2A2Cap.UnitKind.tanhGlu\n\
+    | \n\
+    | ```lean\n\
+    | AcornVerif.Intent.R2A2Cap.UnitKind\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.GtQuery\n\
+    | \n\
+    | A structure: an inductive type with one constructor, whose arguments after its parameters are the structure's fields, in order. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | Type\n\
+    | ```\n\
+    | \n\
+    | Of the arguments its type takes, the first 0 are parameters and the other 0 indices. Its recursor is the one Lean's kernel derives from this declaration. Its constructors, in order, each with its type:\n\
+    | \n\
+    | #### AcornVerif.Intent.R2A2Cap.GtQuery.mk\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (age : Nat), ∀ (meanAlpha : Rat), ∀ (medAlpha : Rat), ∀ (rankUtil : Rat), ∀ (medUtil : Rat), ∀ (accrualReady : Bool), AcornVerif.Intent.R2A2Cap.GtQuery\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.Model.cfg\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 1, counted after the parameters in the type of AcornVerif.Intent.R2A2Cap.Model's constructor, of its argument number 1, a value of AcornVerif.Intent.R2A2Cap.Model. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.R2A2Cap.Model), AcornVerif.Intent.R2A2Cap.Config\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.mStepSize\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | LeanIntent.Member.{0} AcornVerif.Intent.R2A2Cap.Model\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | @LeanIntent.Member.mk.{0} AcornVerif.Intent.R2A2Cap.Model \"stepSize\" Rat Rat (fun (w : AcornVerif.Intent.R2A2Cap.Model) => AcornVerif.Intent.R2A2Cap.Model.stepSize w)\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.Model.stepSize\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 2, counted after the parameters in the type of AcornVerif.Intent.R2A2Cap.Model's constructor, of its argument number 1, a value of AcornVerif.Intent.R2A2Cap.Model. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.R2A2Cap.Model), Rat → Rat\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.mUpdateBeta\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | LeanIntent.Member.{0} AcornVerif.Intent.R2A2Cap.Model\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | @LeanIntent.Member.mk.{0} AcornVerif.Intent.R2A2Cap.Model \"updateBeta\" (Prod.{0, 0} AcornVerif.Intent.R2A2Cap.Block (Prod.{0, 0} Rat Rat)) Rat (fun (w : AcornVerif.Intent.R2A2Cap.Model) => AcornVerif.Intent.R2A2Cap.Model.updateBeta w)\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.Model.updateBeta\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 3, counted after the parameters in the type of AcornVerif.Intent.R2A2Cap.Model's constructor, of its argument number 1, a value of AcornVerif.Intent.R2A2Cap.Model. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.R2A2Cap.Model), Prod.{0, 0} AcornVerif.Intent.R2A2Cap.Block (Prod.{0, 0} Rat Rat) → Rat\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.mSparseUnit\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | LeanIntent.Member.{0} AcornVerif.Intent.R2A2Cap.Model\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | @LeanIntent.Member.mk.{0} AcornVerif.Intent.R2A2Cap.Model \"sparseUnit\" (Prod.{0, 0} AcornVerif.Intent.R2A2Cap.UnitKind (Prod.{0, 0} Rat Rat)) Rat (fun (w : AcornVerif.Intent.R2A2Cap.Model) => AcornVerif.Intent.R2A2Cap.Model.sparseUnit w)\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.Model.sparseUnit\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 4, counted after the parameters in the type of AcornVerif.Intent.R2A2Cap.Model's constructor, of its argument number 1, a value of AcornVerif.Intent.R2A2Cap.Model. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.R2A2Cap.Model), Prod.{0, 0} AcornVerif.Intent.R2A2Cap.UnitKind (Prod.{0, 0} Rat Rat) → Rat\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.mPerturbationUtil\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | LeanIntent.Member.{0} AcornVerif.Intent.R2A2Cap.Model\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | @LeanIntent.Member.mk.{0} AcornVerif.Intent.R2A2Cap.Model \"perturbationUtil\" (Prod.{0, 0} Rat Rat) Rat (fun (w : AcornVerif.Intent.R2A2Cap.Model) => AcornVerif.Intent.R2A2Cap.Model.perturbationUtil w)\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.Model.perturbationUtil\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 5, counted after the parameters in the type of AcornVerif.Intent.R2A2Cap.Model's constructor, of its argument number 1, a value of AcornVerif.Intent.R2A2Cap.Model. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.R2A2Cap.Model), Prod.{0, 0} Rat Rat → Rat\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.mGtEligible\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | LeanIntent.Member.{0} AcornVerif.Intent.R2A2Cap.Model\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | @LeanIntent.Member.mk.{0} AcornVerif.Intent.R2A2Cap.Model \"gtEligible\" AcornVerif.Intent.R2A2Cap.GtQuery Bool (fun (w : AcornVerif.Intent.R2A2Cap.Model) => AcornVerif.Intent.R2A2Cap.Model.gtEligible w)\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.Model.gtEligible\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 6, counted after the parameters in the type of AcornVerif.Intent.R2A2Cap.Model's constructor, of its argument number 1, a value of AcornVerif.Intent.R2A2Cap.Model. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.R2A2Cap.Model), AcornVerif.Intent.R2A2Cap.GtQuery → Bool\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.mBiasTransfer\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | LeanIntent.Member.{0} AcornVerif.Intent.R2A2Cap.Model\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | @LeanIntent.Member.mk.{0} AcornVerif.Intent.R2A2Cap.Model \"biasTransfer\" (Prod.{0, 0} Rat (Prod.{0, 0} Rat Rat)) Rat (fun (w : AcornVerif.Intent.R2A2Cap.Model) => AcornVerif.Intent.R2A2Cap.Model.biasTransfer w)\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.Model.biasTransfer\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 7, counted after the parameters in the type of AcornVerif.Intent.R2A2Cap.Model's constructor, of its argument number 1, a value of AcornVerif.Intent.R2A2Cap.Model. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.R2A2Cap.Model), Prod.{0, 0} Rat (Prod.{0, 0} Rat Rat) → Rat\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.mAdmitWord32\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | LeanIntent.Member.{0} AcornVerif.Intent.R2A2Cap.Model\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | @LeanIntent.Member.mk.{0} AcornVerif.Intent.R2A2Cap.Model \"admitWord32\" UInt32 UInt32 (fun (w : AcornVerif.Intent.R2A2Cap.Model) => AcornVerif.Intent.R2A2Cap.Model.admitWord32 w)\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.Model.admitWord32\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 8, counted after the parameters in the type of AcornVerif.Intent.R2A2Cap.Model's constructor, of its argument number 1, a value of AcornVerif.Intent.R2A2Cap.Model. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.R2A2Cap.Model), UInt32 → UInt32\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.mSelectTie\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | LeanIntent.Member.{0} AcornVerif.Intent.R2A2Cap.Model\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | @LeanIntent.Member.mk.{0} AcornVerif.Intent.R2A2Cap.Model \"selectTie\" (Prod.{0, 0} Rat Rat) Bool (fun (w : AcornVerif.Intent.R2A2Cap.Model) => AcornVerif.Intent.R2A2Cap.Model.selectTie w)\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.Model.selectTie\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 9, counted after the parameters in the type of AcornVerif.Intent.R2A2Cap.Model's constructor, of its argument number 1, a value of AcornVerif.Intent.R2A2Cap.Model. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.R2A2Cap.Model), Prod.{0, 0} Rat Rat → Bool\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.Config.obsDim\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 1, counted after the parameters in the type of AcornVerif.Intent.R2A2Cap.Config's constructor, of its argument number 1, a value of AcornVerif.Intent.R2A2Cap.Config. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.R2A2Cap.Config), Nat\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.Config.bankSize\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 2, counted after the parameters in the type of AcornVerif.Intent.R2A2Cap.Config's constructor, of its argument number 1, a value of AcornVerif.Intent.R2A2Cap.Config. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.R2A2Cap.Config), Nat\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.Config.fanIn\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 3, counted after the parameters in the type of AcornVerif.Intent.R2A2Cap.Config's constructor, of its argument number 1, a value of AcornVerif.Intent.R2A2Cap.Config. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.R2A2Cap.Config), Nat\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.Config.actCount\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 4, counted after the parameters in the type of AcornVerif.Intent.R2A2Cap.Config's constructor, of its argument number 1, a value of AcornVerif.Intent.R2A2Cap.Config. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.R2A2Cap.Config), Nat\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.Config.workPerStep\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 21, counted after the parameters in the type of AcornVerif.Intent.R2A2Cap.Config's constructor, of its argument number 1, a value of AcornVerif.Intent.R2A2Cap.Config. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.R2A2Cap.Config), Nat\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.Config.fanInIndices\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 5, counted after the parameters in the type of AcornVerif.Intent.R2A2Cap.Config's constructor, of its argument number 1, a value of AcornVerif.Intent.R2A2Cap.Config. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.R2A2Cap.Config), List.{0} (List.{0} Nat)\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.Config.etaLin\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 6, counted after the parameters in the type of AcornVerif.Intent.R2A2Cap.Config's constructor, of its argument number 1, a value of AcornVerif.Intent.R2A2Cap.Config. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.R2A2Cap.Config), Rat\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.Config.etaNl\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 7, counted after the parameters in the type of AcornVerif.Intent.R2A2Cap.Config's constructor, of its argument number 1, a value of AcornVerif.Intent.R2A2Cap.Config. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.R2A2Cap.Config), Rat\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.Config.etaBias\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 8, counted after the parameters in the type of AcornVerif.Intent.R2A2Cap.Config's constructor, of its argument number 1, a value of AcornVerif.Intent.R2A2Cap.Config. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.R2A2Cap.Config), Rat\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.Config.etaSparse\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 9, counted after the parameters in the type of AcornVerif.Intent.R2A2Cap.Config's constructor, of its argument number 1, a value of AcornVerif.Intent.R2A2Cap.Config. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.R2A2Cap.Config), Rat\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.Config.alphaInitLin\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 14, counted after the parameters in the type of AcornVerif.Intent.R2A2Cap.Config's constructor, of its argument number 1, a value of AcornVerif.Intent.R2A2Cap.Config. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.R2A2Cap.Config), Rat\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.Config.alphaInitNl\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 15, counted after the parameters in the type of AcornVerif.Intent.R2A2Cap.Config's constructor, of its argument number 1, a value of AcornVerif.Intent.R2A2Cap.Config. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.R2A2Cap.Config), Rat\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.Config.alphaInitBias\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 16, counted after the parameters in the type of AcornVerif.Intent.R2A2Cap.Config's constructor, of its argument number 1, a value of AcornVerif.Intent.R2A2Cap.Config. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.R2A2Cap.Config), Rat\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.Config.betaMin\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 10, counted after the parameters in the type of AcornVerif.Intent.R2A2Cap.Config's constructor, of its argument number 1, a value of AcornVerif.Intent.R2A2Cap.Config. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.R2A2Cap.Config), Rat\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.Config.betaMaxOf\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (c : AcornVerif.Intent.R2A2Cap.Config), AcornVerif.Intent.R2A2Cap.Block → Rat\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun (c : AcornVerif.Intent.R2A2Cap.Config) => fun (x : AcornVerif.Intent.R2A2Cap.Block) => AcornVerif.Intent.R2A2Cap.Config.etaOf.match_1.{1} (fun (x_1 : AcornVerif.Intent.R2A2Cap.Block) => Rat) x (fun («_» : Unit) => AcornVerif.Intent.R2A2Cap.Config.betaMaxLin c) (fun («_» : Unit) => AcornVerif.Intent.R2A2Cap.Config.betaMaxNl c) (fun («_» : Unit) => AcornVerif.Intent.R2A2Cap.Config.betaMaxBias c)\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.Config.etaOf.match_1\n\
+    | \n\
+    | A definition. It has the universe parameter u_1. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (motive : AcornVerif.Intent.R2A2Cap.Block → Sort u_1), ∀ (x : AcornVerif.Intent.R2A2Cap.Block), ∀ (h_1 : ∀ («_» : Unit), motive AcornVerif.Intent.R2A2Cap.Block.linear), ∀ (h_2 : ∀ («_» : Unit), motive AcornVerif.Intent.R2A2Cap.Block.nonlinear), ∀ (h_3 : ∀ («_» : Unit), motive AcornVerif.Intent.R2A2Cap.Block.bias), motive x\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun (motive : AcornVerif.Intent.R2A2Cap.Block → Sort u_1) => fun (x : AcornVerif.Intent.R2A2Cap.Block) => fun (h_1 : ∀ («_» : Unit), motive AcornVerif.Intent.R2A2Cap.Block.linear) => fun (h_2 : ∀ («_» : Unit), motive AcornVerif.Intent.R2A2Cap.Block.nonlinear) => fun (h_3 : ∀ («_» : Unit), motive AcornVerif.Intent.R2A2Cap.Block.bias) => @AcornVerif.Intent.R2A2Cap.Block.casesOn.{u_1} (fun (x_1 : AcornVerif.Intent.R2A2Cap.Block) => motive x_1) x (h_1 Unit.unit) (h_2 Unit.unit) (h_3 Unit.unit)\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.Block.casesOn\n\
+    | \n\
+    | A definition. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {motive : ∀ (t : AcornVerif.Intent.R2A2Cap.Block), Sort u}, ∀ (t : AcornVerif.Intent.R2A2Cap.Block), ∀ (linear : motive AcornVerif.Intent.R2A2Cap.Block.linear), ∀ (nonlinear : motive AcornVerif.Intent.R2A2Cap.Block.nonlinear), ∀ (bias : motive AcornVerif.Intent.R2A2Cap.Block.bias), motive t\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun {motive : ∀ (t : AcornVerif.Intent.R2A2Cap.Block), Sort u} => fun (t : AcornVerif.Intent.R2A2Cap.Block) => fun (linear : motive AcornVerif.Intent.R2A2Cap.Block.linear) => fun (nonlinear : motive AcornVerif.Intent.R2A2Cap.Block.nonlinear) => fun (bias : motive AcornVerif.Intent.R2A2Cap.Block.bias) => @AcornVerif.Intent.R2A2Cap.Block.rec.{u} motive linear nonlinear bias t\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.Config.betaMaxLin\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 11, counted after the parameters in the type of AcornVerif.Intent.R2A2Cap.Config's constructor, of its argument number 1, a value of AcornVerif.Intent.R2A2Cap.Config. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.R2A2Cap.Config), Rat\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.Config.betaMaxNl\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 12, counted after the parameters in the type of AcornVerif.Intent.R2A2Cap.Config's constructor, of its argument number 1, a value of AcornVerif.Intent.R2A2Cap.Config. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.R2A2Cap.Config), Rat\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.Config.betaMaxBias\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 13, counted after the parameters in the type of AcornVerif.Intent.R2A2Cap.Config's constructor, of its argument number 1, a value of AcornVerif.Intent.R2A2Cap.Config. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.R2A2Cap.Config), Rat\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.Config.etaOf\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (c : AcornVerif.Intent.R2A2Cap.Config), AcornVerif.Intent.R2A2Cap.Block → Rat\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun (c : AcornVerif.Intent.R2A2Cap.Config) => fun (x : AcornVerif.Intent.R2A2Cap.Block) => AcornVerif.Intent.R2A2Cap.Config.etaOf.match_1.{1} (fun (x_1 : AcornVerif.Intent.R2A2Cap.Block) => Rat) x (fun («_» : Unit) => AcornVerif.Intent.R2A2Cap.Config.etaLin c) (fun («_» : Unit) => AcornVerif.Intent.R2A2Cap.Config.etaNl c) (fun («_» : Unit) => AcornVerif.Intent.R2A2Cap.Config.etaBias c)\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.Config.maturity\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 18, counted after the parameters in the type of AcornVerif.Intent.R2A2Cap.Config's constructor, of its argument number 1, a value of AcornVerif.Intent.R2A2Cap.Config. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.R2A2Cap.Config), Nat\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.Config.confFactor\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 19, counted after the parameters in the type of AcornVerif.Intent.R2A2Cap.Config's constructor, of its argument number 1, a value of AcornVerif.Intent.R2A2Cap.Config. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.R2A2Cap.Config), Rat\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.GtQuery.accrualReady\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 6, counted after the parameters in the type of AcornVerif.Intent.R2A2Cap.GtQuery's constructor, of its argument number 1, a value of AcornVerif.Intent.R2A2Cap.GtQuery. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.R2A2Cap.GtQuery), Bool\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.GtQuery.age\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 1, counted after the parameters in the type of AcornVerif.Intent.R2A2Cap.GtQuery's constructor, of its argument number 1, a value of AcornVerif.Intent.R2A2Cap.GtQuery. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.R2A2Cap.GtQuery), Nat\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.GtQuery.meanAlpha\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 2, counted after the parameters in the type of AcornVerif.Intent.R2A2Cap.GtQuery's constructor, of its argument number 1, a value of AcornVerif.Intent.R2A2Cap.GtQuery. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.R2A2Cap.GtQuery), Rat\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.GtQuery.medAlpha\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 3, counted after the parameters in the type of AcornVerif.Intent.R2A2Cap.GtQuery's constructor, of its argument number 1, a value of AcornVerif.Intent.R2A2Cap.GtQuery. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.R2A2Cap.GtQuery), Rat\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.GtQuery.rankUtil\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 4, counted after the parameters in the type of AcornVerif.Intent.R2A2Cap.GtQuery's constructor, of its argument number 1, a value of AcornVerif.Intent.R2A2Cap.GtQuery. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.R2A2Cap.GtQuery), Rat\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.GtQuery.medUtil\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 5, counted after the parameters in the type of AcornVerif.Intent.R2A2Cap.GtQuery's constructor, of its argument number 1, a value of AcornVerif.Intent.R2A2Cap.GtQuery. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.R2A2Cap.GtQuery), Rat\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.Config.weightBound\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 17, counted after the parameters in the type of AcornVerif.Intent.R2A2Cap.Config's constructor, of its argument number 1, a value of AcornVerif.Intent.R2A2Cap.Config. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.R2A2Cap.Config), Rat\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.isFiniteBits32\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (bits : UInt32), Bool\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun (bits : UInt32) => @bne.{0} UInt32 (@Std.PreorderPackage.toBEq.{0} UInt32 (@Std.LinearPreorderPackage.toPreorderPackage.{0} UInt32 (@Std.LinearOrderPackage.toLinearPreorderPackage.{0} UInt32 instLinearOrderPackageUInt32))) (@HAnd.hAnd.{0, 0, 0} UInt32 UInt32 UInt32 (@instHAndOfAndOp.{0} UInt32 instAndOpUInt32) (@HShiftRight.hShiftRight.{0, 0, 0} UInt32 UInt32 UInt32 (@instHShiftRightOfShiftRight.{0} UInt32 instShiftRightUInt32) bits (@OfNat.ofNat.{0} UInt32 (nat_lit 23) (@UInt32.instOfNat (nat_lit 23)))) (@OfNat.ofNat.{0} UInt32 (nat_lit 255) (@UInt32.instOfNat (nat_lit 255)))) (@OfNat.ofNat.{0} UInt32 (nat_lit 255) (@UInt32.instOfNat (nat_lit 255)))\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.Config.tieWindow\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 20, counted after the parameters in the type of AcornVerif.Intent.R2A2Cap.Config's constructor, of its argument number 1, a value of AcornVerif.Intent.R2A2Cap.Config. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.R2A2Cap.Config), Rat\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.withinWindow\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (q : Rat), ∀ (qMax : Rat), ∀ (win : Rat), Prop\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun (q : Rat) => fun (qMax : Rat) => fun (win : Rat) => And (@LE.le.{0} Rat Rat.instLE (@Neg.neg.{0} Rat Rat.instNeg win) (@HSub.hSub.{0, 0, 0} Rat Rat Rat (@instHSub.{0} Rat Rat.instSub) qMax q)) (@LE.le.{0} Rat Rat.instLE (@HSub.hSub.{0, 0, 0} Rat Rat Rat (@instHSub.{0} Rat Rat.instSub) qMax q) win)\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.uncappedBetaModel\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | AcornVerif.Intent.R2A2Cap.Model\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | have __src : AcornVerif.Intent.R2A2Cap.Model := AcornVerif.Intent.R2A2Cap.baseModel; AcornVerif.Intent.R2A2Cap.Model.mk (have x : AcornVerif.Intent.R2A2Cap.Config := AcornVerif.Intent.R2A2Cap.baseConfig; AcornVerif.Intent.R2A2Cap.Config.mk (AcornVerif.Intent.R2A2Cap.Config.obsDim x) (AcornVerif.Intent.R2A2Cap.Config.bankSize x) (AcornVerif.Intent.R2A2Cap.Config.fanIn x) (AcornVerif.Intent.R2A2Cap.Config.actCount x) (AcornVerif.Intent.R2A2Cap.Config.fanInIndices x) (AcornVerif.Intent.R2A2Cap.Config.etaLin x) (AcornVerif.Intent.R2A2Cap.Config.etaNl x) (AcornVerif.Intent.R2A2Cap.Config.etaBias x) (AcornVerif.Intent.R2A2Cap.Config.etaSparse x) (AcornVerif.Intent.R2A2Cap.Config.betaMin x) (@OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0))) (AcornVerif.Intent.R2A2Cap.Config.betaMaxNl x) (AcornVerif.Intent.R2A2Cap.Config.betaMaxBias x) (AcornVerif.Intent.R2A2Cap.Config.alphaInitLin x) (AcornVerif.Intent.R2A2Cap.Config.alphaInitNl x) (AcornVerif.Intent.R2A2Cap.Config.alphaInitBias x) (AcornVerif.Intent.R2A2Cap.Config.weightBound x) (AcornVerif.Intent.R2A2Cap.Config.maturity x) (AcornVerif.Intent.R2A2Cap.Config.confFactor x) (AcornVerif.Intent.R2A2Cap.Config.tieWindow x) (AcornVerif.Intent.R2A2Cap.Config.workPerStep x)) (AcornVerif.Intent.R2A2Cap.Model.stepSize __src) (AcornVerif.Intent.R2A2Cap.Model.updateBeta __src) (AcornVerif.Intent.R2A2Cap.Model.sparseUnit __src) (AcornVerif.Intent.R2A2Cap.Model.perturbationUtil __src) (AcornVerif.Intent.R2A2Cap.Model.gtEligible __src) (AcornVerif.Intent.R2A2Cap.Model.biasTransfer __src) (AcornVerif.Intent.R2A2Cap.Model.admitWord32 __src) (AcornVerif.Intent.R2A2Cap.Model.selectTie __src)\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.baseModel\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | AcornVerif.Intent.R2A2Cap.Model\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | AcornVerif.Intent.R2A2Cap.Model.mk AcornVerif.Intent.R2A2Cap.baseConfig (fun (β : Rat) => @HDiv.hDiv.{0, 0, 0} Rat Rat Rat (@instHDiv.{0} Rat Rat.instDiv) (@HAdd.hAdd.{0, 0, 0} Rat Rat Rat (@instHAdd.{0} Rat Rat.instAdd) β (@OfNat.ofNat.{0} Rat (nat_lit 17) (@Rat.instOfNat (nat_lit 17)))) (@OfNat.ofNat.{0} Rat (nat_lit 100) (@Rat.instOfNat (nat_lit 100)))) (fun (x : Prod.{0, 0} AcornVerif.Intent.R2A2Cap.Block (Prod.{0, 0} Rat Rat)) => AcornVerif.Intent.R2A2Cap.baseModel.match_1.{1} (fun (x_1 : Prod.{0, 0} AcornVerif.Intent.R2A2Cap.Block (Prod.{0, 0} Rat Rat)) => Rat) x (fun (b : AcornVerif.Intent.R2A2Cap.Block) => fun (β : Rat) => fun (dβ : Rat) => AcornVerif.Intent.R2A2Cap.clampRat (AcornVerif.Intent.R2A2Cap.Config.betaMin AcornVerif.Intent.R2A2Cap.baseConfig) (AcornVerif.Intent.R2A2Cap.Config.betaMaxOf AcornVerif.Intent.R2A2Cap.baseConfig b) (@HAdd.hAdd.{0, 0, 0} Rat Rat Rat (@instHAdd.{0} Rat Rat.instAdd) β dβ))) (fun (x : Prod.{0, 0} AcornVerif.Intent.R2A2Cap.UnitKind (Prod.{0, 0} Rat Rat)) => AcornVerif.Intent.R2A2Cap.baseModel.match_5.{1} (fun (x_1 : Prod.{0, 0} AcornVerif.Intent.R2A2Cap.UnitKind (Prod.{0, 0} Rat Rat)) => Rat) x (fun (k : AcornVerif.Intent.R2A2Cap.UnitKind) => fun (p : Rat) => fun (q : Rat) => AcornVerif.Intent.R2A2Cap.baseModel.match_3.{1} (fun (x_1 : AcornVerif.Intent.R2A2Cap.UnitKind) => Rat) k (fun («_» : Unit) => @HMul.hMul.{0, 0, 0} Rat Rat Rat (@instHMul.{0} Rat Rat.instMul) (AcornVerif.Intent.R2A2Cap.clampRat (@Neg.neg.{0} Rat Rat.instNeg (@OfNat.ofNat.{0} Rat (nat_lit 1) (@Rat.instOfNat (nat_lit 1)))) (@OfNat.ofNat.{0} Rat (nat_lit 1) (@Rat.instOfNat (nat_lit 1))) p) (AcornVerif.Intent.R2A2Cap.clampRat (@Neg.neg.{0} Rat Rat.instNeg (@OfNat.ofNat.{0} Rat (nat_lit 1) (@Rat.instOfNat (nat_lit 1)))) (@OfNat.ofNat.{0} Rat (nat_lit 1) (@Rat.instOfNat (nat_lit 1))) q)) (fun («_» : Unit) => @HMul.hMul.{0, 0, 0} Rat Rat Rat (@instHMul.{0} Rat Rat.instMul) (AcornVerif.Intent.R2A2Cap.clampRat (@Neg.neg.{0} Rat Rat.instNeg (@OfNat.ofNat.{0} Rat (nat_lit 1) (@Rat.instOfNat (nat_lit 1)))) (@OfNat.ofNat.{0} Rat (nat_lit 1) (@Rat.instOfNat (nat_lit 1))) p) (@HDiv.hDiv.{0, 0, 0} Rat Rat Rat (@instHDiv.{0} Rat Rat.instDiv) (@HAdd.hAdd.{0, 0, 0} Rat Rat Rat (@instHAdd.{0} Rat Rat.instAdd) (@OfNat.ofNat.{0} Rat (nat_lit 1) (@Rat.instOfNat (nat_lit 1))) (AcornVerif.Intent.R2A2Cap.clampRat (@Neg.neg.{0} Rat Rat.instNeg (@OfNat.ofNat.{0} Rat (nat_lit 1) (@Rat.instOfNat (nat_lit 1)))) (@OfNat.ofNat.{0} Rat (nat_lit 1) (@Rat.instOfNat (nat_lit 1))) q)) (@OfNat.ofNat.{0} Rat (nat_lit 2) (@Rat.instOfNat (nat_lit 2))))))) (fun (x : Prod.{0, 0} Rat Rat) => AcornVerif.Intent.R2A2Cap.baseModel.match_7.{1} (fun (x_1 : Prod.{0, 0} Rat Rat) => Rat) x (fun (σ : Rat) => fun (ws : Rat) => @HMul.hMul.{0, 0, 0} Rat Rat Rat (@instHMul.{0} Rat Rat.instMul) (AcornVerif.Intent.R2A2Cap.maxZero σ) (AcornVerif.Intent.R2A2Cap.maxZero ws))) (fun (q : AcornVerif.Intent.R2A2Cap.GtQuery) => Bool.and (Bool.and (Bool.and (AcornVerif.Intent.R2A2Cap.GtQuery.accrualReady q) (@Decidable.decide (@LE.le.{0} Nat instLENat (AcornVerif.Intent.R2A2Cap.Config.maturity AcornVerif.Intent.R2A2Cap.baseConfig) (AcornVerif.Intent.R2A2Cap.GtQuery.age q)) (Nat.decLe (AcornVerif.Intent.R2A2Cap.Config.maturity AcornVerif.Intent.R2A2Cap.baseConfig) (AcornVerif.Intent.R2A2Cap.GtQuery.age q)))) (@Decidable.decide (@LE.le.{0} Rat Rat.instLE (AcornVerif.Intent.R2A2Cap.GtQuery.meanAlpha q) (@HMul.hMul.{0, 0, 0} Rat Rat Rat (@instHMul.{0} Rat Rat.instMul) (AcornVerif.Intent.R2A2Cap.Config.confFactor AcornVerif.Intent.R2A2Cap.baseConfig) (AcornVerif.Intent.R2A2Cap.GtQuery.medAlpha q))) (Rat.instDecidableLe (AcornVerif.Intent.R2A2Cap.GtQuery.meanAlpha q) (@HMul.hMul.{0, 0, 0} Rat Rat Rat (@instHMul.{0} Rat Rat.instMul) (AcornVerif.Intent.R2A2Cap.Config.confFactor AcornVerif.Intent.R2A2Cap.baseConfig) (AcornVerif.Intent.R2A2Cap.GtQuery.medAlpha q))))) (@Decidable.decide (@LE.le.{0} Rat Rat.instLE (AcornVerif.Intent.R2A2Cap.GtQuery.rankUtil q) (AcornVerif.Intent.R2A2Cap.GtQuery.medUtil q)) (Rat.instDecidableLe (AcornVerif.Intent.R2A2Cap.GtQuery.rankUtil q) (AcornVerif.Intent.R2A2Cap.GtQuery.medUtil q)))) (fun (x : Prod.{0, 0} Rat (Prod.{0, 0} Rat Rat)) => AcornVerif.Intent.R2A2Cap.baseModel.match_9.{1} (fun (x_1 : Prod.{0, 0} Rat (Prod.{0, 0} Rat Rat)) => Rat) x (fun (wb : Rat) => fun (fm : Rat) => fun (wu : Rat) => AcornVerif.Intent.R2A2Cap.clampRat (@Neg.neg.{0} Rat Rat.instNeg (AcornVerif.Intent.R2A2Cap.Config.weightBound AcornVerif.Intent.R2A2Cap.baseConfig)) (AcornVerif.Intent.R2A2Cap.Config.weightBound AcornVerif.Intent.R2A2Cap.baseConfig) (@HAdd.hAdd.{0, 0, 0} Rat Rat Rat (@instHAdd.{0} Rat Rat.instAdd) wb (@HMul.hMul.{0, 0, 0} Rat Rat Rat (@instHMul.{0} Rat Rat.instMul) fm wu)))) (fun (b : UInt32) => @ite.{1} UInt32 (@Eq.{1} Bool (AcornVerif.Intent.R2A2Cap.isFiniteBits32 b) Bool.true) (instDecidableEqBool (AcornVerif.Intent.R2A2Cap.isFiniteBits32 b) Bool.true) b (@OfNat.ofNat.{0} UInt32 (nat_lit 0) (@UInt32.instOfNat (nat_lit 0)))) (fun (x : Prod.{0, 0} Rat Rat) => AcornVerif.Intent.R2A2Cap.baseModel.match_7.{1} (fun (x_1 : Prod.{0, 0} Rat Rat) => Bool) x (fun (q : Rat) => fun (qMax : Rat) => @Decidable.decide (And (@LE.le.{0} Rat Rat.instLE (@Neg.neg.{0} Rat Rat.instNeg (AcornVerif.Intent.R2A2Cap.Config.tieWindow AcornVerif.Intent.R2A2Cap.baseConfig)) (@HSub.hSub.{0, 0, 0} Rat Rat Rat (@instHSub.{0} Rat Rat.instSub) qMax q)) (@LE.le.{0} Rat Rat.instLE (@HSub.hSub.{0, 0, 0} Rat Rat Rat (@instHSub.{0} Rat Rat.instSub) qMax q) (AcornVerif.Intent.R2A2Cap.Config.tieWindow AcornVerif.Intent.R2A2Cap.baseConfig))) (@instDecidableAnd (@LE.le.{0} Rat Rat.instLE (@Neg.neg.{0} Rat Rat.instNeg (AcornVerif.Intent.R2A2Cap.Config.tieWindow AcornVerif.Intent.R2A2Cap.baseConfig)) (@HSub.hSub.{0, 0, 0} Rat Rat Rat (@instHSub.{0} Rat Rat.instSub) qMax q)) (@LE.le.{0} Rat Rat.instLE (@HSub.hSub.{0, 0, 0} Rat Rat Rat (@instHSub.{0} Rat Rat.instSub) qMax q) (AcornVerif.Intent.R2A2Cap.Config.tieWindow AcornVerif.Intent.R2A2Cap.baseConfig)) (Rat.instDecidableLe (@Neg.neg.{0} Rat Rat.instNeg (AcornVerif.Intent.R2A2Cap.Config.tieWindow AcornVerif.Intent.R2A2Cap.baseConfig)) (@HSub.hSub.{0, 0, 0} Rat Rat Rat (@instHSub.{0} Rat Rat.instSub) qMax q)) (Rat.instDecidableLe (@HSub.hSub.{0, 0, 0} Rat Rat Rat (@instHSub.{0} Rat Rat.instSub) qMax q) (AcornVerif.Intent.R2A2Cap.Config.tieWindow AcornVerif.Intent.R2A2Cap.baseConfig)))))\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.baseConfig\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | AcornVerif.Intent.R2A2Cap.Config\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | AcornVerif.Intent.R2A2Cap.Config.mk (@OfNat.ofNat.{0} Nat (nat_lit 4) (instOfNatNat (nat_lit 4))) (@OfNat.ofNat.{0} Nat (nat_lit 2) (instOfNatNat (nat_lit 2))) (@OfNat.ofNat.{0} Nat (nat_lit 2) (instOfNatNat (nat_lit 2))) (@OfNat.ofNat.{0} Nat (nat_lit 2) (instOfNatNat (nat_lit 2))) (@List.cons.{0} (List.{0} Nat) (@List.cons.{0} Nat (@OfNat.ofNat.{0} Nat (nat_lit 0) (instOfNatNat (nat_lit 0))) (@List.cons.{0} Nat (@OfNat.ofNat.{0} Nat (nat_lit 1) (instOfNatNat (nat_lit 1))) (@List.nil.{0} Nat))) (@List.cons.{0} (List.{0} Nat) (@List.cons.{0} Nat (@OfNat.ofNat.{0} Nat (nat_lit 2) (instOfNatNat (nat_lit 2))) (@List.cons.{0} Nat (@OfNat.ofNat.{0} Nat (nat_lit 3) (instOfNatNat (nat_lit 3))) (@List.nil.{0} Nat))) (@List.nil.{0} (List.{0} Nat)))) (@HDiv.hDiv.{0, 0, 0} Rat Rat Rat (@instHDiv.{0} Rat Rat.instDiv) (@OfNat.ofNat.{0} Rat (nat_lit 3) (@Rat.instOfNat (nat_lit 3))) (@OfNat.ofNat.{0} Rat (nat_lit 20) (@Rat.instOfNat (nat_lit 20)))) (@HDiv.hDiv.{0, 0, 0} Rat Rat Rat (@instHDiv.{0} Rat Rat.instDiv) (@OfNat.ofNat.{0} Rat (nat_lit 3) (@Rat.instOfNat (nat_lit 3))) (@OfNat.ofNat.{0} Rat (nat_lit 20) (@Rat.instOfNat (nat_lit 20)))) (@HDiv.hDiv.{0, 0, 0} Rat Rat Rat (@instHDiv.{0} Rat Rat.instDiv) (@OfNat.ofNat.{0} Rat (nat_lit 2) (@Rat.instOfNat (nat_lit 2))) (@OfNat.ofNat.{0} Rat (nat_lit 25) (@Rat.instOfNat (nat_lit 25)))) (@HDiv.hDiv.{0, 0, 0} Rat Rat Rat (@instHDiv.{0} Rat Rat.instDiv) (@OfNat.ofNat.{0} Rat (nat_lit 3) (@Rat.instOfNat (nat_lit 3))) (@OfNat.ofNat.{0} Rat (nat_lit 20) (@Rat.instOfNat (nat_lit 20)))) (@Neg.neg.{0} Rat Rat.instNeg (@OfNat.ofNat.{0} Rat (nat_lit 16) (@Rat.instOfNat (nat_lit 16)))) (@Neg.neg.{0} Rat Rat.instNeg (@OfNat.ofNat.{0} Rat (nat_lit 2) (@Rat.instOfNat (nat_lit 2)))) (@Neg.neg.{0} Rat Rat.instNeg (@OfNat.ofNat.{0} Rat (nat_lit 2) (@Rat.instOfNat (nat_lit 2)))) (@Neg.neg.{0} Rat Rat.instNeg (@OfNat.ofNat.{0} Rat (nat_lit 9) (@Rat.instOfNat (nat_lit 9)))) (@HDiv.hDiv.{0, 0, 0} Rat Rat Rat (@instHDiv.{0} Rat Rat.instDiv) (@OfNat.ofNat.{0} Rat (nat_lit 1) (@Rat.instOfNat (nat_lit 1))) (@OfNat.ofNat.{0} Rat (nat_lit 40) (@Rat.instOfNat (nat_lit 40)))) (@HDiv.hDiv.{0, 0, 0} Rat Rat Rat (@instHDiv.{0} Rat Rat.instDiv) (@OfNat.ofNat.{0} Rat (nat_lit 1) (@Rat.instOfNat (nat_lit 1))) (@OfNat.ofNat.{0} Rat (nat_lit 20) (@Rat.instOfNat (nat_lit 20)))) (@HDiv.hDiv.{0, 0, 0} Rat Rat Rat (@instHDiv.{0} Rat Rat.instDiv) (@OfNat.ofNat.{0} Rat (nat_lit 1) (@Rat.instOfNat (nat_lit 1))) (@OfNat.ofNat.{0} Rat (nat_lit 25) (@Rat.instOfNat (nat_lit 25)))) (@OfNat.ofNat.{0} Rat (nat_lit 512) (@Rat.instOfNat (nat_lit 512))) (@OfNat.ofNat.{0} Nat (nat_lit 400) (instOfNatNat (nat_lit 400))) (@HDiv.hDiv.{0, 0, 0} Rat Rat Rat (@instHDiv.{0} Rat Rat.instDiv) (@OfNat.ofNat.{0} Rat (nat_lit 21) (@Rat.instOfNat (nat_lit 21))) (@OfNat.ofNat.{0} Rat (nat_lit 20) (@Rat.instOfNat (nat_lit 20)))) (@HDiv.hDiv.{0, 0, 0} Rat Rat Rat (@instHDiv.{0} Rat Rat.instDiv) (@OfNat.ofNat.{0} Rat (nat_lit 1) (@Rat.instOfNat (nat_lit 1))) (@OfNat.ofNat.{0} Rat (nat_lit 1000000) (@Rat.instOfNat (nat_lit 1000000)))) (@OfNat.ofNat.{0} Nat (nat_lit 16) (instOfNatNat (nat_lit 16)))\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.baseModel.match_1\n\
+    | \n\
+    | A definition. It has the universe parameter u_1. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (motive : Prod.{0, 0} AcornVerif.Intent.R2A2Cap.Block (Prod.{0, 0} Rat Rat) → Sort u_1), ∀ (x : Prod.{0, 0} AcornVerif.Intent.R2A2Cap.Block (Prod.{0, 0} Rat Rat)), ∀ (h_1 : ∀ (b : AcornVerif.Intent.R2A2Cap.Block), ∀ (β : Rat), ∀ (dβ : Rat), motive (@Prod.mk.{0, 0} AcornVerif.Intent.R2A2Cap.Block (Prod.{0, 0} Rat Rat) b (@Prod.mk.{0, 0} Rat Rat β dβ))), motive x\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun (motive : Prod.{0, 0} AcornVerif.Intent.R2A2Cap.Block (Prod.{0, 0} Rat Rat) → Sort u_1) => fun (x : Prod.{0, 0} AcornVerif.Intent.R2A2Cap.Block (Prod.{0, 0} Rat Rat)) => fun (h_1 : ∀ (b : AcornVerif.Intent.R2A2Cap.Block), ∀ (β : Rat), ∀ (dβ : Rat), motive (@Prod.mk.{0, 0} AcornVerif.Intent.R2A2Cap.Block (Prod.{0, 0} Rat Rat) b (@Prod.mk.{0, 0} Rat Rat β dβ))) => @Prod.casesOn.{u_1, 0, 0} AcornVerif.Intent.R2A2Cap.Block (Prod.{0, 0} Rat Rat) (fun (x_1 : Prod.{0, 0} AcornVerif.Intent.R2A2Cap.Block (Prod.{0, 0} Rat Rat)) => motive x_1) x (fun (fst : AcornVerif.Intent.R2A2Cap.Block) => fun (snd : Prod.{0, 0} Rat Rat) => @Prod.casesOn.{u_1, 0, 0} Rat Rat (fun (x_1 : Prod.{0, 0} Rat Rat) => motive (@Prod.mk.{0, 0} AcornVerif.Intent.R2A2Cap.Block (Prod.{0, 0} Rat Rat) fst x_1)) snd (fun (x_1 : Rat) => fun (x_2 : Rat) => h_1 fst x_1 x_2))\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.clampRat\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (lo : Rat), ∀ (hi : Rat), ∀ (x : Rat), Rat\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun (lo : Rat) => fun (hi : Rat) => fun (x : Rat) => @ite.{1} Rat (@LT.lt.{0} Rat Rat.instLT x lo) (Rat.instDecidableLt x lo) lo (@ite.{1} Rat (@LT.lt.{0} Rat Rat.instLT hi x) (Rat.instDecidableLt hi x) hi x)\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.baseModel.match_5\n\
+    | \n\
+    | A definition. It has the universe parameter u_1. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (motive : Prod.{0, 0} AcornVerif.Intent.R2A2Cap.UnitKind (Prod.{0, 0} Rat Rat) → Sort u_1), ∀ (x : Prod.{0, 0} AcornVerif.Intent.R2A2Cap.UnitKind (Prod.{0, 0} Rat Rat)), ∀ (h_1 : ∀ (k : AcornVerif.Intent.R2A2Cap.UnitKind), ∀ (p : Rat), ∀ (q : Rat), motive (@Prod.mk.{0, 0} AcornVerif.Intent.R2A2Cap.UnitKind (Prod.{0, 0} Rat Rat) k (@Prod.mk.{0, 0} Rat Rat p q))), motive x\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun (motive : Prod.{0, 0} AcornVerif.Intent.R2A2Cap.UnitKind (Prod.{0, 0} Rat Rat) → Sort u_1) => fun (x : Prod.{0, 0} AcornVerif.Intent.R2A2Cap.UnitKind (Prod.{0, 0} Rat Rat)) => fun (h_1 : ∀ (k : AcornVerif.Intent.R2A2Cap.UnitKind), ∀ (p : Rat), ∀ (q : Rat), motive (@Prod.mk.{0, 0} AcornVerif.Intent.R2A2Cap.UnitKind (Prod.{0, 0} Rat Rat) k (@Prod.mk.{0, 0} Rat Rat p q))) => @Prod.casesOn.{u_1, 0, 0} AcornVerif.Intent.R2A2Cap.UnitKind (Prod.{0, 0} Rat Rat) (fun (x_1 : Prod.{0, 0} AcornVerif.Intent.R2A2Cap.UnitKind (Prod.{0, 0} Rat Rat)) => motive x_1) x (fun (fst : AcornVerif.Intent.R2A2Cap.UnitKind) => fun (snd : Prod.{0, 0} Rat Rat) => @Prod.casesOn.{u_1, 0, 0} Rat Rat (fun (x_1 : Prod.{0, 0} Rat Rat) => motive (@Prod.mk.{0, 0} AcornVerif.Intent.R2A2Cap.UnitKind (Prod.{0, 0} Rat Rat) fst x_1)) snd (fun (x_1 : Rat) => fun (x_2 : Rat) => h_1 fst x_1 x_2))\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.baseModel.match_3\n\
+    | \n\
+    | A definition. It has the universe parameter u_1. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (motive : AcornVerif.Intent.R2A2Cap.UnitKind → Sort u_1), ∀ (k : AcornVerif.Intent.R2A2Cap.UnitKind), ∀ (h_1 : ∀ («_» : Unit), motive AcornVerif.Intent.R2A2Cap.UnitKind.bilinear), ∀ (h_2 : ∀ («_» : Unit), motive AcornVerif.Intent.R2A2Cap.UnitKind.tanhGlu), motive k\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun (motive : AcornVerif.Intent.R2A2Cap.UnitKind → Sort u_1) => fun (k : AcornVerif.Intent.R2A2Cap.UnitKind) => fun (h_1 : ∀ («_» : Unit), motive AcornVerif.Intent.R2A2Cap.UnitKind.bilinear) => fun (h_2 : ∀ («_» : Unit), motive AcornVerif.Intent.R2A2Cap.UnitKind.tanhGlu) => @AcornVerif.Intent.R2A2Cap.UnitKind.casesOn.{u_1} (fun (x : AcornVerif.Intent.R2A2Cap.UnitKind) => motive x) k (h_1 Unit.unit) (h_2 Unit.unit)\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.UnitKind.casesOn\n\
+    | \n\
+    | A definition. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {motive : ∀ (t : AcornVerif.Intent.R2A2Cap.UnitKind), Sort u}, ∀ (t : AcornVerif.Intent.R2A2Cap.UnitKind), ∀ (bilinear : motive AcornVerif.Intent.R2A2Cap.UnitKind.bilinear), ∀ (tanhGlu : motive AcornVerif.Intent.R2A2Cap.UnitKind.tanhGlu), motive t\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun {motive : ∀ (t : AcornVerif.Intent.R2A2Cap.UnitKind), Sort u} => fun (t : AcornVerif.Intent.R2A2Cap.UnitKind) => fun (bilinear : motive AcornVerif.Intent.R2A2Cap.UnitKind.bilinear) => fun (tanhGlu : motive AcornVerif.Intent.R2A2Cap.UnitKind.tanhGlu) => @AcornVerif.Intent.R2A2Cap.UnitKind.rec.{u} motive bilinear tanhGlu t\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.baseModel.match_7\n\
+    | \n\
+    | A definition. It has the universe parameter u_1. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (motive : Prod.{0, 0} Rat Rat → Sort u_1), ∀ (x : Prod.{0, 0} Rat Rat), ∀ (h_1 : ∀ (σ : Rat), ∀ (ws : Rat), motive (@Prod.mk.{0, 0} Rat Rat σ ws)), motive x\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun (motive : Prod.{0, 0} Rat Rat → Sort u_1) => fun (x : Prod.{0, 0} Rat Rat) => fun (h_1 : ∀ (σ : Rat), ∀ (ws : Rat), motive (@Prod.mk.{0, 0} Rat Rat σ ws)) => @Prod.casesOn.{u_1, 0, 0} Rat Rat (fun (x_1 : Prod.{0, 0} Rat Rat) => motive x_1) x (fun (fst : Rat) => fun (snd : Rat) => h_1 fst snd)\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.maxZero\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (x : Rat), Rat\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun (x : Rat) => @ite.{1} Rat (@LE.le.{0} Rat Rat.instLE (@OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0))) x) (Rat.instDecidableLe (@OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0))) x) x (@OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0)))\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.baseModel.match_9\n\
+    | \n\
+    | A definition. It has the universe parameter u_1. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (motive : Prod.{0, 0} Rat (Prod.{0, 0} Rat Rat) → Sort u_1), ∀ (x : Prod.{0, 0} Rat (Prod.{0, 0} Rat Rat)), ∀ (h_1 : ∀ (wb : Rat), ∀ (fm : Rat), ∀ (wu : Rat), motive (@Prod.mk.{0, 0} Rat (Prod.{0, 0} Rat Rat) wb (@Prod.mk.{0, 0} Rat Rat fm wu))), motive x\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun (motive : Prod.{0, 0} Rat (Prod.{0, 0} Rat Rat) → Sort u_1) => fun (x : Prod.{0, 0} Rat (Prod.{0, 0} Rat Rat)) => fun (h_1 : ∀ (wb : Rat), ∀ (fm : Rat), ∀ (wu : Rat), motive (@Prod.mk.{0, 0} Rat (Prod.{0, 0} Rat Rat) wb (@Prod.mk.{0, 0} Rat Rat fm wu))) => @Prod.casesOn.{u_1, 0, 0} Rat (Prod.{0, 0} Rat Rat) (fun (x_1 : Prod.{0, 0} Rat (Prod.{0, 0} Rat Rat)) => motive x_1) x (fun (fst : Rat) => fun (snd : Prod.{0, 0} Rat Rat) => @Prod.casesOn.{u_1, 0, 0} Rat Rat (fun (x_1 : Prod.{0, 0} Rat Rat) => motive (@Prod.mk.{0, 0} Rat (Prod.{0, 0} Rat Rat) fst x_1)) snd (fun (x_1 : Rat) => fun (x_2 : Rat) => h_1 fst x_1 x_2))\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.meanUtilModel\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | AcornVerif.Intent.R2A2Cap.Model\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | have __src : AcornVerif.Intent.R2A2Cap.Model := AcornVerif.Intent.R2A2Cap.baseModel; AcornVerif.Intent.R2A2Cap.Model.mk (AcornVerif.Intent.R2A2Cap.Model.cfg __src) (AcornVerif.Intent.R2A2Cap.Model.stepSize __src) (AcornVerif.Intent.R2A2Cap.Model.updateBeta __src) (AcornVerif.Intent.R2A2Cap.Model.sparseUnit __src) (fun (x : Prod.{0, 0} Rat Rat) => AcornVerif.Intent.R2A2Cap.baseModel.match_7.{1} (fun (x_1 : Prod.{0, 0} Rat Rat) => Rat) x (fun (fst : Rat) => fun (ws : Rat) => AcornVerif.Intent.R2A2Cap.maxZero ws)) (AcornVerif.Intent.R2A2Cap.Model.gtEligible __src) (AcornVerif.Intent.R2A2Cap.Model.biasTransfer __src) (AcornVerif.Intent.R2A2Cap.Model.admitWord32 __src) (AcornVerif.Intent.R2A2Cap.Model.selectTie __src)\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.thresholdGtModel\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | AcornVerif.Intent.R2A2Cap.Model\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | have __src : AcornVerif.Intent.R2A2Cap.Model := AcornVerif.Intent.R2A2Cap.baseModel; AcornVerif.Intent.R2A2Cap.Model.mk (AcornVerif.Intent.R2A2Cap.Model.cfg __src) (AcornVerif.Intent.R2A2Cap.Model.stepSize __src) (AcornVerif.Intent.R2A2Cap.Model.updateBeta __src) (AcornVerif.Intent.R2A2Cap.Model.sparseUnit __src) (AcornVerif.Intent.R2A2Cap.Model.perturbationUtil __src) (fun (x : AcornVerif.Intent.R2A2Cap.GtQuery) => Bool.true) (AcornVerif.Intent.R2A2Cap.Model.biasTransfer __src) (AcornVerif.Intent.R2A2Cap.Model.admitWord32 __src) (AcornVerif.Intent.R2A2Cap.Model.selectTie __src)\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.nanPassModel\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | AcornVerif.Intent.R2A2Cap.Model\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | have __src : AcornVerif.Intent.R2A2Cap.Model := AcornVerif.Intent.R2A2Cap.baseModel; AcornVerif.Intent.R2A2Cap.Model.mk (AcornVerif.Intent.R2A2Cap.Model.cfg __src) (AcornVerif.Intent.R2A2Cap.Model.stepSize __src) (AcornVerif.Intent.R2A2Cap.Model.updateBeta __src) (AcornVerif.Intent.R2A2Cap.Model.sparseUnit __src) (AcornVerif.Intent.R2A2Cap.Model.perturbationUtil __src) (AcornVerif.Intent.R2A2Cap.Model.gtEligible __src) (AcornVerif.Intent.R2A2Cap.Model.biasTransfer __src) (@id.{1} UInt32) (AcornVerif.Intent.R2A2Cap.Model.selectTie __src)\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.frozenBetaModel\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | AcornVerif.Intent.R2A2Cap.Model\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | have __src : AcornVerif.Intent.R2A2Cap.Model := AcornVerif.Intent.R2A2Cap.baseModel; AcornVerif.Intent.R2A2Cap.Model.mk (AcornVerif.Intent.R2A2Cap.Model.cfg __src) (AcornVerif.Intent.R2A2Cap.Model.stepSize __src) (fun (x : Prod.{0, 0} AcornVerif.Intent.R2A2Cap.Block (Prod.{0, 0} Rat Rat)) => AcornVerif.Intent.R2A2Cap.frozenBetaModel.match_1.{1} (fun (x_1 : Prod.{0, 0} AcornVerif.Intent.R2A2Cap.Block (Prod.{0, 0} Rat Rat)) => Rat) x (fun (fst : AcornVerif.Intent.R2A2Cap.Block) => fun (β : Rat) => fun (snd : Rat) => β)) (AcornVerif.Intent.R2A2Cap.Model.sparseUnit __src) (AcornVerif.Intent.R2A2Cap.Model.perturbationUtil __src) (AcornVerif.Intent.R2A2Cap.Model.gtEligible __src) (AcornVerif.Intent.R2A2Cap.Model.biasTransfer __src) (AcornVerif.Intent.R2A2Cap.Model.admitWord32 __src) (AcornVerif.Intent.R2A2Cap.Model.selectTie __src)\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.frozenBetaModel.match_1\n\
+    | \n\
+    | A definition. It has the universe parameter u_1. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (motive : Prod.{0, 0} AcornVerif.Intent.R2A2Cap.Block (Prod.{0, 0} Rat Rat) → Sort u_1), ∀ (x : Prod.{0, 0} AcornVerif.Intent.R2A2Cap.Block (Prod.{0, 0} Rat Rat)), ∀ (h_1 : ∀ (fst : AcornVerif.Intent.R2A2Cap.Block), ∀ (β : Rat), ∀ (snd : Rat), motive (@Prod.mk.{0, 0} AcornVerif.Intent.R2A2Cap.Block (Prod.{0, 0} Rat Rat) fst (@Prod.mk.{0, 0} Rat Rat β snd))), motive x\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun (motive : Prod.{0, 0} AcornVerif.Intent.R2A2Cap.Block (Prod.{0, 0} Rat Rat) → Sort u_1) => fun (x : Prod.{0, 0} AcornVerif.Intent.R2A2Cap.Block (Prod.{0, 0} Rat Rat)) => fun (h_1 : ∀ (fst : AcornVerif.Intent.R2A2Cap.Block), ∀ (β : Rat), ∀ (snd : Rat), motive (@Prod.mk.{0, 0} AcornVerif.Intent.R2A2Cap.Block (Prod.{0, 0} Rat Rat) fst (@Prod.mk.{0, 0} Rat Rat β snd))) => @Prod.casesOn.{u_1, 0, 0} AcornVerif.Intent.R2A2Cap.Block (Prod.{0, 0} Rat Rat) (fun (x_1 : Prod.{0, 0} AcornVerif.Intent.R2A2Cap.Block (Prod.{0, 0} Rat Rat)) => motive x_1) x (fun (fst : AcornVerif.Intent.R2A2Cap.Block) => fun (snd : Prod.{0, 0} Rat Rat) => @Prod.casesOn.{u_1, 0, 0} Rat Rat (fun (x_1 : Prod.{0, 0} Rat Rat) => motive (@Prod.mk.{0, 0} AcornVerif.Intent.R2A2Cap.Block (Prod.{0, 0} Rat Rat) fst x_1)) snd (fun (x_1 : Rat) => fun (x_2 : Rat) => h_1 fst x_1 x_2))\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.frozenGtModel\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | AcornVerif.Intent.R2A2Cap.Model\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | have __src : AcornVerif.Intent.R2A2Cap.Model := AcornVerif.Intent.R2A2Cap.baseModel; AcornVerif.Intent.R2A2Cap.Model.mk (AcornVerif.Intent.R2A2Cap.Model.cfg __src) (AcornVerif.Intent.R2A2Cap.Model.stepSize __src) (AcornVerif.Intent.R2A2Cap.Model.updateBeta __src) (AcornVerif.Intent.R2A2Cap.Model.sparseUnit __src) (AcornVerif.Intent.R2A2Cap.Model.perturbationUtil __src) (fun (x : AcornVerif.Intent.R2A2Cap.GtQuery) => Bool.false) (AcornVerif.Intent.R2A2Cap.Model.biasTransfer __src) (AcornVerif.Intent.R2A2Cap.Model.admitWord32 __src) (AcornVerif.Intent.R2A2Cap.Model.selectTie __src)\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.IntentRecord.Meets\n\
+    | \n\
+    | A definition. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {W : Type u}, ∀ (r : LeanIntent.IntentRecord.{u} W), ∀ (w : W), Prop\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun {W : Type u} => fun (r : LeanIntent.IntentRecord.{u} W) => fun (w : W) => And (@LeanIntent.IntentRecord.Dom.{u} W r w) (@LeanIntent.IntentRecord.Props.{u} W r w)\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.IntentRecord\n\
+    | \n\
+    | A structure: an inductive type with one constructor, whose arguments after its parameters are the structure's fields, in order. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (W : Type u), Type (u + 1)\n\
+    | ```\n\
+    | \n\
+    | Of the arguments its type takes, the first 1 are parameters and the other 0 indices. Its recursor is the one Lean's kernel derives from this declaration. Its constructors, in order, each with its type:\n\
+    | \n\
+    | #### LeanIntent.IntentRecord.mk\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {W : Type u}, ∀ (shape : LeanIntent.Shape.{u} W), ∀ (dom : List.{u} (LeanIntent.Clause.{u} W)), ∀ (props : List.{u} (LeanIntent.Clause.{u} W)), ∀ (vocab : List.{u + 1} LeanIntent.Pred.{u}), LeanIntent.IntentRecord.{u} W\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.Clause\n\
+    | \n\
+    | A structure: an inductive type with one constructor, whose arguments after its parameters are the structure's fields, in order. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (W : Type u), Type u\n\
+    | ```\n\
+    | \n\
+    | Of the arguments its type takes, the first 1 are parameters and the other 0 indices. Its recursor is the one Lean's kernel derives from this declaration. Its constructors, in order, each with its type:\n\
+    | \n\
+    | #### LeanIntent.Clause.mk\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {W : Type u}, ∀ (name : String), ∀ (holds : W → Prop), LeanIntent.Clause.{u} W\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.Pred\n\
+    | \n\
+    | A structure: an inductive type with one constructor, whose arguments after its parameters are the structure's fields, in order. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | Type (u + 1)\n\
+    | ```\n\
+    | \n\
+    | Of the arguments its type takes, the first 0 are parameters and the other 0 indices. Its recursor is the one Lean's kernel derives from this declaration. Its constructors, in order, each with its type:\n\
+    | \n\
+    | #### LeanIntent.Pred.mk\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (name : String), ∀ (Arg : Type u), ∀ (holds : Arg → Prop), LeanIntent.Pred.{u}\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.IntentRecord.Dom\n\
+    | \n\
+    | A definition. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {W : Type u}, ∀ (r : LeanIntent.IntentRecord.{u} W), ∀ (w : W), Prop\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun {W : Type u} => fun (r : LeanIntent.IntentRecord.{u} W) => fun (w : W) => ∀ (d : LeanIntent.Clause.{u} W), @Membership.mem.{u, u} (LeanIntent.Clause.{u} W) (List.{u} (LeanIntent.Clause.{u} W)) (@List.instMembership.{u} (LeanIntent.Clause.{u} W)) (@LeanIntent.IntentRecord.dom.{u} W r) d → @LeanIntent.Clause.holds.{u} W d w\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.IntentRecord.dom\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 2 arguments and returns field number 2, counted after the parameters in the type of LeanIntent.IntentRecord's constructor, of its argument number 2, a value of LeanIntent.IntentRecord. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {W : Type u}, ∀ (self : LeanIntent.IntentRecord.{u} W), List.{u} (LeanIntent.Clause.{u} W)\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.Clause.holds\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 2 arguments and returns field number 2, counted after the parameters in the type of LeanIntent.Clause's constructor, of its argument number 2, a value of LeanIntent.Clause. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {W : Type u}, ∀ (self : LeanIntent.Clause.{u} W), W → Prop\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.IntentRecord.Props\n\
+    | \n\
+    | A definition. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {W : Type u}, ∀ (r : LeanIntent.IntentRecord.{u} W), ∀ (w : W), Prop\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun {W : Type u} => fun (r : LeanIntent.IntentRecord.{u} W) => fun (w : W) => ∀ (p : LeanIntent.Clause.{u} W), @Membership.mem.{u, u} (LeanIntent.Clause.{u} W) (List.{u} (LeanIntent.Clause.{u} W)) (@List.instMembership.{u} (LeanIntent.Clause.{u} W)) (@LeanIntent.IntentRecord.props.{u} W r) p → @LeanIntent.Clause.holds.{u} W p w\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.IntentRecord.props\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 2 arguments and returns field number 3, counted after the parameters in the type of LeanIntent.IntentRecord's constructor, of its argument number 2, a value of LeanIntent.IntentRecord. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {W : Type u}, ∀ (self : LeanIntent.IntentRecord.{u} W), List.{u} (LeanIntent.Clause.{u} W)\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.Consequence.HoldsOf\n\
+    | \n\
+    | A definition. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {W : Type u}, ∀ (c : LeanIntent.Consequence.{u} W), ∀ (r : LeanIntent.IntentRecord.{u} W), Prop\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun {W : Type u} => fun (c : LeanIntent.Consequence.{u} W) => fun (r : LeanIntent.IntentRecord.{u} W) => LeanIntent.Consequence.HoldsOf.match_1.{1} (fun (x : LeanIntent.Consequence.Kind) => Prop) (@LeanIntent.Consequence.kind.{u} W c) (fun («_» : Unit) => ∀ (w : W), @LeanIntent.IntentRecord.Meets.{u} W r w → @LeanIntent.Consequence.holds.{u} W c w) (fun («_» : Unit) => @LeanIntent.HasInstance.{u + 1} W (fun (w : W) => And (@LeanIntent.IntentRecord.Meets.{u} W r w) (@LeanIntent.Consequence.holds.{u} W c w)))\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.Consequence\n\
+    | \n\
+    | A structure: an inductive type with one constructor, whose arguments after its parameters are the structure's fields, in order. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (W : Type u), Type u\n\
+    | ```\n\
+    | \n\
+    | Of the arguments its type takes, the first 1 are parameters and the other 0 indices. Its recursor is the one Lean's kernel derives from this declaration. Its constructors, in order, each with its type:\n\
+    | \n\
+    | #### LeanIntent.Consequence.mk\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {W : Type u}, ∀ (name : String), ∀ (kind : LeanIntent.Consequence.Kind), ∀ (holds : W → Prop), LeanIntent.Consequence.{u} W\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.Consequence.Kind\n\
+    | \n\
+    | An inductive type. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | Type\n\
+    | ```\n\
+    | \n\
+    | Of the arguments its type takes, the first 0 are parameters and the other 0 indices. Its recursor is the one Lean's kernel derives from this declaration. Its constructors, in order, each with its type:\n\
+    | \n\
+    | #### LeanIntent.Consequence.Kind.entailment\n\
+    | \n\
+    | ```lean\n\
+    | LeanIntent.Consequence.Kind\n\
+    | ```\n\
+    | \n\
+    | #### LeanIntent.Consequence.Kind.possibility\n\
+    | \n\
+    | ```lean\n\
+    | LeanIntent.Consequence.Kind\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.Consequence.HoldsOf.match_1\n\
+    | \n\
+    | A definition. It has the universe parameter u_1. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (motive : LeanIntent.Consequence.Kind → Sort u_1), ∀ (x : LeanIntent.Consequence.Kind), ∀ (h_1 : ∀ («_» : Unit), motive LeanIntent.Consequence.Kind.entailment), ∀ (h_2 : ∀ («_» : Unit), motive LeanIntent.Consequence.Kind.possibility), motive x\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun (motive : LeanIntent.Consequence.Kind → Sort u_1) => fun (x : LeanIntent.Consequence.Kind) => fun (h_1 : ∀ («_» : Unit), motive LeanIntent.Consequence.Kind.entailment) => fun (h_2 : ∀ («_» : Unit), motive LeanIntent.Consequence.Kind.possibility) => @LeanIntent.Consequence.Kind.casesOn.{u_1} (fun (x_1 : LeanIntent.Consequence.Kind) => motive x_1) x (h_1 Unit.unit) (h_2 Unit.unit)\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.Consequence.Kind.casesOn\n\
+    | \n\
+    | A definition. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {motive : ∀ (t : LeanIntent.Consequence.Kind), Sort u}, ∀ (t : LeanIntent.Consequence.Kind), ∀ (entailment : motive LeanIntent.Consequence.Kind.entailment), ∀ (possibility : motive LeanIntent.Consequence.Kind.possibility), motive t\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun {motive : ∀ (t : LeanIntent.Consequence.Kind), Sort u} => fun (t : LeanIntent.Consequence.Kind) => fun (entailment : motive LeanIntent.Consequence.Kind.entailment) => fun (possibility : motive LeanIntent.Consequence.Kind.possibility) => @LeanIntent.Consequence.Kind.rec.{u} motive entailment possibility t\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.Consequence.kind\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 2 arguments and returns field number 2, counted after the parameters in the type of LeanIntent.Consequence's constructor, of its argument number 2, a value of LeanIntent.Consequence. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {W : Type u}, ∀ (self : LeanIntent.Consequence.{u} W), LeanIntent.Consequence.Kind\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.Consequence.holds\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 2 arguments and returns field number 3, counted after the parameters in the type of LeanIntent.Consequence's constructor, of its argument number 2, a value of LeanIntent.Consequence. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {W : Type u}, ∀ (self : LeanIntent.Consequence.{u} W), W → Prop\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.HasInstance\n\
+    | \n\
+    | A definition. It has the universe parameter u_1. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {α : Sort u_1}, ∀ (P : α → Prop), Prop\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun {α : Sort u_1} => fun (P : α → Prop) => @Exists.{u_1} α (fun (a : α) => P a)\n\
+    | ```\n\
+    | \n\
+    | ## Lean's own libraries\n\
+    | \n\
+    | The declarations of Lean's own libraries (Init, Std, Lean and Lake) are not printed: they are those of Lean 4.36.0, commit 611c117bfaf7b7ae1cfcf246ce6fba31e8f509e9, which made this text. A declaration is counted as Lean's own when Lean found the module that declares it in that release's library directory.\n\
+    | \n\
+    consequence different work-budget and scale configurations meet the parametric contract\n\
+    shown as possibility\n\
+    predicate 504\n\
+    | # A consequence's predicate\n\
+    | \n\
+    | Printed exactly: as Lean syntax that Lean elaborates back to the term its kernel checks, binder names and metadata aside, from the root namespace with nothing opened.\n\
+    | \n\
+    | ```lean\n\
+    | fun (w : AcornVerif.Intent.R2A2Cap.Model) => @Ne.{1} Nat (AcornVerif.Intent.R2A2Cap.Config.workPerStep (AcornVerif.Intent.R2A2Cap.Model.cfg w)) (AcornVerif.Intent.R2A2Cap.Config.workPerStep AcornVerif.Intent.R2A2Cap.baseConfig)\n\
+    | ```\n\
+    | \n\
+    | ## Definitions the predicate reaches\n\
+    | \n\
+    | Each is printed in full, as in the rendering of a record, with what an answer to it asks of every later revision (`LeanIntent.Answer.KeptBy`).\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.Model\n\
+    | \n\
+    | A structure: an inductive type with one constructor, whose arguments after its parameters are the structure's fields, in order. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | Type\n\
+    | ```\n\
+    | \n\
+    | Of the arguments its type takes, the first 0 are parameters and the other 0 indices. Its recursor is the one Lean's kernel derives from this declaration. Its constructors, in order, each with its type:\n\
+    | \n\
+    | #### AcornVerif.Intent.R2A2Cap.Model.mk\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (cfg : AcornVerif.Intent.R2A2Cap.Config), ∀ (stepSize : Rat → Rat), ∀ (updateBeta : Prod.{0, 0} AcornVerif.Intent.R2A2Cap.Block (Prod.{0, 0} Rat Rat) → Rat), ∀ (sparseUnit : Prod.{0, 0} AcornVerif.Intent.R2A2Cap.UnitKind (Prod.{0, 0} Rat Rat) → Rat), ∀ (perturbationUtil : Prod.{0, 0} Rat Rat → Rat), ∀ (gtEligible : AcornVerif.Intent.R2A2Cap.GtQuery → Bool), ∀ (biasTransfer : Prod.{0, 0} Rat (Prod.{0, 0} Rat Rat) → Rat), ∀ (admitWord32 : UInt32 → UInt32), ∀ (selectTie : Prod.{0, 0} Rat Rat → Bool), AcornVerif.Intent.R2A2Cap.Model\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.Config\n\
+    | \n\
+    | A structure: an inductive type with one constructor, whose arguments after its parameters are the structure's fields, in order. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | Type\n\
+    | ```\n\
+    | \n\
+    | Of the arguments its type takes, the first 0 are parameters and the other 0 indices. Its recursor is the one Lean's kernel derives from this declaration. Its constructors, in order, each with its type:\n\
+    | \n\
+    | #### AcornVerif.Intent.R2A2Cap.Config.mk\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (obsDim : Nat), ∀ (bankSize : Nat), ∀ (fanIn : Nat), ∀ (actCount : Nat), ∀ (fanInIndices : List.{0} (List.{0} Nat)), ∀ (etaLin : Rat), ∀ (etaNl : Rat), ∀ (etaBias : Rat), ∀ (etaSparse : Rat), ∀ (betaMin : Rat), ∀ (betaMaxLin : Rat), ∀ (betaMaxNl : Rat), ∀ (betaMaxBias : Rat), ∀ (alphaInitLin : Rat), ∀ (alphaInitNl : Rat), ∀ (alphaInitBias : Rat), ∀ (weightBound : Rat), ∀ (maturity : Nat), ∀ (confFactor : Rat), ∀ (tieWindow : Rat), ∀ (workPerStep : Nat), AcornVerif.Intent.R2A2Cap.Config\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.Block\n\
+    | \n\
+    | An inductive type. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | Type\n\
+    | ```\n\
+    | \n\
+    | Of the arguments its type takes, the first 0 are parameters and the other 0 indices. Its recursor is the one Lean's kernel derives from this declaration. Its constructors, in order, each with its type:\n\
+    | \n\
+    | #### AcornVerif.Intent.R2A2Cap.Block.linear\n\
+    | \n\
+    | ```lean\n\
+    | AcornVerif.Intent.R2A2Cap.Block\n\
+    | ```\n\
+    | \n\
+    | #### AcornVerif.Intent.R2A2Cap.Block.nonlinear\n\
+    | \n\
+    | ```lean\n\
+    | AcornVerif.Intent.R2A2Cap.Block\n\
+    | ```\n\
+    | \n\
+    | #### AcornVerif.Intent.R2A2Cap.Block.bias\n\
+    | \n\
+    | ```lean\n\
+    | AcornVerif.Intent.R2A2Cap.Block\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.UnitKind\n\
+    | \n\
+    | An inductive type. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | Type\n\
+    | ```\n\
+    | \n\
+    | Of the arguments its type takes, the first 0 are parameters and the other 0 indices. Its recursor is the one Lean's kernel derives from this declaration. Its constructors, in order, each with its type:\n\
+    | \n\
+    | #### AcornVerif.Intent.R2A2Cap.UnitKind.bilinear\n\
+    | \n\
+    | ```lean\n\
+    | AcornVerif.Intent.R2A2Cap.UnitKind\n\
+    | ```\n\
+    | \n\
+    | #### AcornVerif.Intent.R2A2Cap.UnitKind.tanhGlu\n\
+    | \n\
+    | ```lean\n\
+    | AcornVerif.Intent.R2A2Cap.UnitKind\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.GtQuery\n\
+    | \n\
+    | A structure: an inductive type with one constructor, whose arguments after its parameters are the structure's fields, in order. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | Type\n\
+    | ```\n\
+    | \n\
+    | Of the arguments its type takes, the first 0 are parameters and the other 0 indices. Its recursor is the one Lean's kernel derives from this declaration. Its constructors, in order, each with its type:\n\
+    | \n\
+    | #### AcornVerif.Intent.R2A2Cap.GtQuery.mk\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (age : Nat), ∀ (meanAlpha : Rat), ∀ (medAlpha : Rat), ∀ (rankUtil : Rat), ∀ (medUtil : Rat), ∀ (accrualReady : Bool), AcornVerif.Intent.R2A2Cap.GtQuery\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.Config.workPerStep\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 21, counted after the parameters in the type of AcornVerif.Intent.R2A2Cap.Config's constructor, of its argument number 1, a value of AcornVerif.Intent.R2A2Cap.Config. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.R2A2Cap.Config), Nat\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.Model.cfg\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 1, counted after the parameters in the type of AcornVerif.Intent.R2A2Cap.Model's constructor, of its argument number 1, a value of AcornVerif.Intent.R2A2Cap.Model. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.R2A2Cap.Model), AcornVerif.Intent.R2A2Cap.Config\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.R2A2Cap.baseConfig\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | AcornVerif.Intent.R2A2Cap.Config\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | AcornVerif.Intent.R2A2Cap.Config.mk (@OfNat.ofNat.{0} Nat (nat_lit 4) (instOfNatNat (nat_lit 4))) (@OfNat.ofNat.{0} Nat (nat_lit 2) (instOfNatNat (nat_lit 2))) (@OfNat.ofNat.{0} Nat (nat_lit 2) (instOfNatNat (nat_lit 2))) (@OfNat.ofNat.{0} Nat (nat_lit 2) (instOfNatNat (nat_lit 2))) (@List.cons.{0} (List.{0} Nat) (@List.cons.{0} Nat (@OfNat.ofNat.{0} Nat (nat_lit 0) (instOfNatNat (nat_lit 0))) (@List.cons.{0} Nat (@OfNat.ofNat.{0} Nat (nat_lit 1) (instOfNatNat (nat_lit 1))) (@List.nil.{0} Nat))) (@List.cons.{0} (List.{0} Nat) (@List.cons.{0} Nat (@OfNat.ofNat.{0} Nat (nat_lit 2) (instOfNatNat (nat_lit 2))) (@List.cons.{0} Nat (@OfNat.ofNat.{0} Nat (nat_lit 3) (instOfNatNat (nat_lit 3))) (@List.nil.{0} Nat))) (@List.nil.{0} (List.{0} Nat)))) (@HDiv.hDiv.{0, 0, 0} Rat Rat Rat (@instHDiv.{0} Rat Rat.instDiv) (@OfNat.ofNat.{0} Rat (nat_lit 3) (@Rat.instOfNat (nat_lit 3))) (@OfNat.ofNat.{0} Rat (nat_lit 20) (@Rat.instOfNat (nat_lit 20)))) (@HDiv.hDiv.{0, 0, 0} Rat Rat Rat (@instHDiv.{0} Rat Rat.instDiv) (@OfNat.ofNat.{0} Rat (nat_lit 3) (@Rat.instOfNat (nat_lit 3))) (@OfNat.ofNat.{0} Rat (nat_lit 20) (@Rat.instOfNat (nat_lit 20)))) (@HDiv.hDiv.{0, 0, 0} Rat Rat Rat (@instHDiv.{0} Rat Rat.instDiv) (@OfNat.ofNat.{0} Rat (nat_lit 2) (@Rat.instOfNat (nat_lit 2))) (@OfNat.ofNat.{0} Rat (nat_lit 25) (@Rat.instOfNat (nat_lit 25)))) (@HDiv.hDiv.{0, 0, 0} Rat Rat Rat (@instHDiv.{0} Rat Rat.instDiv) (@OfNat.ofNat.{0} Rat (nat_lit 3) (@Rat.instOfNat (nat_lit 3))) (@OfNat.ofNat.{0} Rat (nat_lit 20) (@Rat.instOfNat (nat_lit 20)))) (@Neg.neg.{0} Rat Rat.instNeg (@OfNat.ofNat.{0} Rat (nat_lit 16) (@Rat.instOfNat (nat_lit 16)))) (@Neg.neg.{0} Rat Rat.instNeg (@OfNat.ofNat.{0} Rat (nat_lit 2) (@Rat.instOfNat (nat_lit 2)))) (@Neg.neg.{0} Rat Rat.instNeg (@OfNat.ofNat.{0} Rat (nat_lit 2) (@Rat.instOfNat (nat_lit 2)))) (@Neg.neg.{0} Rat Rat.instNeg (@OfNat.ofNat.{0} Rat (nat_lit 9) (@Rat.instOfNat (nat_lit 9)))) (@HDiv.hDiv.{0, 0, 0} Rat Rat Rat (@instHDiv.{0} Rat Rat.instDiv) (@OfNat.ofNat.{0} Rat (nat_lit 1) (@Rat.instOfNat (nat_lit 1))) (@OfNat.ofNat.{0} Rat (nat_lit 40) (@Rat.instOfNat (nat_lit 40)))) (@HDiv.hDiv.{0, 0, 0} Rat Rat Rat (@instHDiv.{0} Rat Rat.instDiv) (@OfNat.ofNat.{0} Rat (nat_lit 1) (@Rat.instOfNat (nat_lit 1))) (@OfNat.ofNat.{0} Rat (nat_lit 20) (@Rat.instOfNat (nat_lit 20)))) (@HDiv.hDiv.{0, 0, 0} Rat Rat Rat (@instHDiv.{0} Rat Rat.instDiv) (@OfNat.ofNat.{0} Rat (nat_lit 1) (@Rat.instOfNat (nat_lit 1))) (@OfNat.ofNat.{0} Rat (nat_lit 25) (@Rat.instOfNat (nat_lit 25)))) (@OfNat.ofNat.{0} Rat (nat_lit 512) (@Rat.instOfNat (nat_lit 512))) (@OfNat.ofNat.{0} Nat (nat_lit 400) (instOfNatNat (nat_lit 400))) (@HDiv.hDiv.{0, 0, 0} Rat Rat Rat (@instHDiv.{0} Rat Rat.instDiv) (@OfNat.ofNat.{0} Rat (nat_lit 21) (@Rat.instOfNat (nat_lit 21))) (@OfNat.ofNat.{0} Rat (nat_lit 20) (@Rat.instOfNat (nat_lit 20)))) (@HDiv.hDiv.{0, 0, 0} Rat Rat Rat (@instHDiv.{0} Rat Rat.instDiv) (@OfNat.ofNat.{0} Rat (nat_lit 1) (@Rat.instOfNat (nat_lit 1))) (@OfNat.ofNat.{0} Rat (nat_lit 1000000) (@Rat.instOfNat (nat_lit 1000000)))) (@OfNat.ofNat.{0} Nat (nat_lit 16) (instOfNatNat (nat_lit 16)))\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.Answer.KeptBy\n\
+    | \n\
+    | A definition. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {W : Type u}, ∀ (a : LeanIntent.Answer.{u} W), ∀ (r : LeanIntent.IntentRecord.{u} W), Prop\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun {W : Type u} => fun (a : LeanIntent.Answer.{u} W) => fun (r : LeanIntent.IntentRecord.{u} W) => LeanIntent.Answer.KeptBy.match_1.{1} (fun (x : LeanIntent.Consequence.Kind) => fun (x_1 : LeanIntent.Verdict) => Prop) (@LeanIntent.Consequence.kind.{u} W (@LeanIntent.Answer.consequence.{u} W a)) (@LeanIntent.Answer.verdict.{u} W a) (fun («_» : Unit) => ∀ (w : W), @LeanIntent.IntentRecord.Meets.{u} W r w → @LeanIntent.Consequence.holds.{u} W (@LeanIntent.Answer.consequence.{u} W a) w) (fun («_» : Unit) => @LeanIntent.HasInstance.{u + 1} W (fun (w : W) => And (@LeanIntent.IntentRecord.Meets.{u} W r w) (Not (@LeanIntent.Consequence.holds.{u} W (@LeanIntent.Answer.consequence.{u} W a) w)))) (fun («_» : Unit) => @LeanIntent.HasInstance.{u + 1} W (fun (w : W) => And (@LeanIntent.IntentRecord.Meets.{u} W r w) (@LeanIntent.Consequence.holds.{u} W (@LeanIntent.Answer.consequence.{u} W a) w))) (fun («_» : Unit) => ∀ (w : W), @LeanIntent.IntentRecord.Meets.{u} W r w → Not (@LeanIntent.Consequence.holds.{u} W (@LeanIntent.Answer.consequence.{u} W a) w))\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.Answer\n\
+    | \n\
+    | A structure: an inductive type with one constructor, whose arguments after its parameters are the structure's fields, in order. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (W : Type u), Type u\n\
+    | ```\n\
+    | \n\
+    | Of the arguments its type takes, the first 1 are parameters and the other 0 indices. Its recursor is the one Lean's kernel derives from this declaration. Its constructors, in order, each with its type:\n\
+    | \n\
+    | #### LeanIntent.Answer.mk\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {W : Type u}, ∀ (consequence : LeanIntent.Consequence.{u} W), ∀ (verdict : LeanIntent.Verdict), LeanIntent.Answer.{u} W\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.Consequence\n\
+    | \n\
+    | A structure: an inductive type with one constructor, whose arguments after its parameters are the structure's fields, in order. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (W : Type u), Type u\n\
+    | ```\n\
+    | \n\
+    | Of the arguments its type takes, the first 1 are parameters and the other 0 indices. Its recursor is the one Lean's kernel derives from this declaration. Its constructors, in order, each with its type:\n\
+    | \n\
+    | #### LeanIntent.Consequence.mk\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {W : Type u}, ∀ (name : String), ∀ (kind : LeanIntent.Consequence.Kind), ∀ (holds : W → Prop), LeanIntent.Consequence.{u} W\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.Consequence.Kind\n\
+    | \n\
+    | An inductive type. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | Type\n\
+    | ```\n\
+    | \n\
+    | Of the arguments its type takes, the first 0 are parameters and the other 0 indices. Its recursor is the one Lean's kernel derives from this declaration. Its constructors, in order, each with its type:\n\
+    | \n\
+    | #### LeanIntent.Consequence.Kind.entailment\n\
+    | \n\
+    | ```lean\n\
+    | LeanIntent.Consequence.Kind\n\
+    | ```\n\
+    | \n\
+    | #### LeanIntent.Consequence.Kind.possibility\n\
+    | \n\
+    | ```lean\n\
+    | LeanIntent.Consequence.Kind\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.Verdict\n\
+    | \n\
+    | An inductive type. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | Type\n\
+    | ```\n\
+    | \n\
+    | Of the arguments its type takes, the first 0 are parameters and the other 0 indices. Its recursor is the one Lean's kernel derives from this declaration. Its constructors, in order, each with its type:\n\
+    | \n\
+    | #### LeanIntent.Verdict.confirmed\n\
+    | \n\
+    | ```lean\n\
+    | LeanIntent.Verdict\n\
+    | ```\n\
+    | \n\
+    | #### LeanIntent.Verdict.declined\n\
+    | \n\
+    | ```lean\n\
+    | LeanIntent.Verdict\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.IntentRecord\n\
+    | \n\
+    | A structure: an inductive type with one constructor, whose arguments after its parameters are the structure's fields, in order. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (W : Type u), Type (u + 1)\n\
+    | ```\n\
+    | \n\
+    | Of the arguments its type takes, the first 1 are parameters and the other 0 indices. Its recursor is the one Lean's kernel derives from this declaration. Its constructors, in order, each with its type:\n\
+    | \n\
+    | #### LeanIntent.IntentRecord.mk\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {W : Type u}, ∀ (shape : LeanIntent.Shape.{u} W), ∀ (dom : List.{u} (LeanIntent.Clause.{u} W)), ∀ (props : List.{u} (LeanIntent.Clause.{u} W)), ∀ (vocab : List.{u + 1} LeanIntent.Pred.{u}), LeanIntent.IntentRecord.{u} W\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.Shape\n\
+    | \n\
+    | An inductive type. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | Type u → Type (u + 1)\n\
+    | ```\n\
+    | \n\
+    | Of the arguments its type takes, the first 0 are parameters and the other 1 indices. Its recursor is the one Lean's kernel derives from this declaration. Its constructors, in order, each with its type:\n\
+    | \n\
+    | #### LeanIntent.Shape.value\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (W : Type u), LeanIntent.Shape.{u} W\n\
+    | ```\n\
+    | \n\
+    | #### LeanIntent.Shape.function\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (A : Type u), ∀ (B : A → Type u), LeanIntent.Shape.{u} (∀ (x : A), B x)\n\
+    | ```\n\
+    | \n\
+    | #### LeanIntent.Shape.step\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (S : Type u), LeanIntent.Shape.{u} (S → S)\n\
+    | ```\n\
+    | \n\
+    | #### LeanIntent.Shape.stepOn\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (S : Type u), ∀ (I : Type u), LeanIntent.Shape.{u} (S → I → S)\n\
+    | ```\n\
+    | \n\
+    | #### LeanIntent.Shape.action\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (S : Type u), ∀ (O : Type u), LeanIntent.Shape.{u} (S → Prod.{u, u} O S)\n\
+    | ```\n\
+    | \n\
+    | #### LeanIntent.Shape.actionOn\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (S : Type u), ∀ (I : Type u), ∀ (O : Type u), LeanIntent.Shape.{u} (S → I → Prod.{u, u} O S)\n\
+    | ```\n\
+    | \n\
+    | #### LeanIntent.Shape.bundle\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {W : Type u}, ∀ {D : Type u}, ∀ (data : W → D), ∀ (first : LeanIntent.Member.{u} W), ∀ (rest : List.{u + 1} (LeanIntent.Member.{u} W)), LeanIntent.Shape.{u} W\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.Member\n\
+    | \n\
+    | A structure: an inductive type with one constructor, whose arguments after its parameters are the structure's fields, in order. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (W : Type u), Type (u + 1)\n\
+    | ```\n\
+    | \n\
+    | Of the arguments its type takes, the first 1 are parameters and the other 0 indices. Its recursor is the one Lean's kernel derives from this declaration. Its constructors, in order, each with its type:\n\
+    | \n\
+    | #### LeanIntent.Member.mk\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {W : Type u}, ∀ (name : String), ∀ (In : Type u), ∀ (Out : Type u), ∀ (get : W → In → Out), LeanIntent.Member.{u} W\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.Clause\n\
+    | \n\
+    | A structure: an inductive type with one constructor, whose arguments after its parameters are the structure's fields, in order. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (W : Type u), Type u\n\
+    | ```\n\
+    | \n\
+    | Of the arguments its type takes, the first 1 are parameters and the other 0 indices. Its recursor is the one Lean's kernel derives from this declaration. Its constructors, in order, each with its type:\n\
+    | \n\
+    | #### LeanIntent.Clause.mk\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {W : Type u}, ∀ (name : String), ∀ (holds : W → Prop), LeanIntent.Clause.{u} W\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.Pred\n\
+    | \n\
+    | A structure: an inductive type with one constructor, whose arguments after its parameters are the structure's fields, in order. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | Type (u + 1)\n\
+    | ```\n\
+    | \n\
+    | Of the arguments its type takes, the first 0 are parameters and the other 0 indices. Its recursor is the one Lean's kernel derives from this declaration. Its constructors, in order, each with its type:\n\
+    | \n\
+    | #### LeanIntent.Pred.mk\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (name : String), ∀ (Arg : Type u), ∀ (holds : Arg → Prop), LeanIntent.Pred.{u}\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.Answer.KeptBy.match_1\n\
+    | \n\
+    | A definition. It has the universe parameter u_1. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (motive : LeanIntent.Consequence.Kind → LeanIntent.Verdict → Sort u_1), ∀ (x : LeanIntent.Consequence.Kind), ∀ (x_1 : LeanIntent.Verdict), ∀ (h_1 : ∀ («_» : Unit), motive LeanIntent.Consequence.Kind.entailment LeanIntent.Verdict.confirmed), ∀ (h_2 : ∀ («_» : Unit), motive LeanIntent.Consequence.Kind.entailment LeanIntent.Verdict.declined), ∀ (h_3 : ∀ («_» : Unit), motive LeanIntent.Consequence.Kind.possibility LeanIntent.Verdict.confirmed), ∀ (h_4 : ∀ («_» : Unit), motive LeanIntent.Consequence.Kind.possibility LeanIntent.Verdict.declined), motive x x_1\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun (motive : LeanIntent.Consequence.Kind → LeanIntent.Verdict → Sort u_1) => fun (x : LeanIntent.Consequence.Kind) => fun (x_1 : LeanIntent.Verdict) => fun (h_1 : ∀ («_» : Unit), motive LeanIntent.Consequence.Kind.entailment LeanIntent.Verdict.confirmed) => fun (h_2 : ∀ («_» : Unit), motive LeanIntent.Consequence.Kind.entailment LeanIntent.Verdict.declined) => fun (h_3 : ∀ («_» : Unit), motive LeanIntent.Consequence.Kind.possibility LeanIntent.Verdict.confirmed) => fun (h_4 : ∀ («_» : Unit), motive LeanIntent.Consequence.Kind.possibility LeanIntent.Verdict.declined) => @LeanIntent.Consequence.Kind.casesOn.{u_1} (fun (x_2 : LeanIntent.Consequence.Kind) => motive x_2 x_1) x (@LeanIntent.Verdict.casesOn.{u_1} (fun (x_2 : LeanIntent.Verdict) => motive LeanIntent.Consequence.Kind.entailment x_2) x_1 (h_1 Unit.unit) (h_2 Unit.unit)) (@LeanIntent.Verdict.casesOn.{u_1} (fun (x_2 : LeanIntent.Verdict) => motive LeanIntent.Consequence.Kind.possibility x_2) x_1 (h_3 Unit.unit) (h_4 Unit.unit))\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.Consequence.Kind.casesOn\n\
+    | \n\
+    | A definition. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {motive : ∀ (t : LeanIntent.Consequence.Kind), Sort u}, ∀ (t : LeanIntent.Consequence.Kind), ∀ (entailment : motive LeanIntent.Consequence.Kind.entailment), ∀ (possibility : motive LeanIntent.Consequence.Kind.possibility), motive t\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun {motive : ∀ (t : LeanIntent.Consequence.Kind), Sort u} => fun (t : LeanIntent.Consequence.Kind) => fun (entailment : motive LeanIntent.Consequence.Kind.entailment) => fun (possibility : motive LeanIntent.Consequence.Kind.possibility) => @LeanIntent.Consequence.Kind.rec.{u} motive entailment possibility t\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.Verdict.casesOn\n\
+    | \n\
+    | A definition. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {motive : ∀ (t : LeanIntent.Verdict), Sort u}, ∀ (t : LeanIntent.Verdict), ∀ (confirmed : motive LeanIntent.Verdict.confirmed), ∀ (declined : motive LeanIntent.Verdict.declined), motive t\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun {motive : ∀ (t : LeanIntent.Verdict), Sort u} => fun (t : LeanIntent.Verdict) => fun (confirmed : motive LeanIntent.Verdict.confirmed) => fun (declined : motive LeanIntent.Verdict.declined) => @LeanIntent.Verdict.rec.{u} motive confirmed declined t\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.Consequence.kind\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 2 arguments and returns field number 2, counted after the parameters in the type of LeanIntent.Consequence's constructor, of its argument number 2, a value of LeanIntent.Consequence. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {W : Type u}, ∀ (self : LeanIntent.Consequence.{u} W), LeanIntent.Consequence.Kind\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.Answer.consequence\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 2 arguments and returns field number 1, counted after the parameters in the type of LeanIntent.Answer's constructor, of its argument number 2, a value of LeanIntent.Answer. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {W : Type u}, ∀ (self : LeanIntent.Answer.{u} W), LeanIntent.Consequence.{u} W\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.Answer.verdict\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 2 arguments and returns field number 2, counted after the parameters in the type of LeanIntent.Answer's constructor, of its argument number 2, a value of LeanIntent.Answer. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {W : Type u}, ∀ (self : LeanIntent.Answer.{u} W), LeanIntent.Verdict\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.IntentRecord.Meets\n\
+    | \n\
+    | A definition. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {W : Type u}, ∀ (r : LeanIntent.IntentRecord.{u} W), ∀ (w : W), Prop\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun {W : Type u} => fun (r : LeanIntent.IntentRecord.{u} W) => fun (w : W) => And (@LeanIntent.IntentRecord.Dom.{u} W r w) (@LeanIntent.IntentRecord.Props.{u} W r w)\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.IntentRecord.Dom\n\
+    | \n\
+    | A definition. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {W : Type u}, ∀ (r : LeanIntent.IntentRecord.{u} W), ∀ (w : W), Prop\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun {W : Type u} => fun (r : LeanIntent.IntentRecord.{u} W) => fun (w : W) => ∀ (d : LeanIntent.Clause.{u} W), @Membership.mem.{u, u} (LeanIntent.Clause.{u} W) (List.{u} (LeanIntent.Clause.{u} W)) (@List.instMembership.{u} (LeanIntent.Clause.{u} W)) (@LeanIntent.IntentRecord.dom.{u} W r) d → @LeanIntent.Clause.holds.{u} W d w\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.IntentRecord.dom\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 2 arguments and returns field number 2, counted after the parameters in the type of LeanIntent.IntentRecord's constructor, of its argument number 2, a value of LeanIntent.IntentRecord. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {W : Type u}, ∀ (self : LeanIntent.IntentRecord.{u} W), List.{u} (LeanIntent.Clause.{u} W)\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.Clause.holds\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 2 arguments and returns field number 2, counted after the parameters in the type of LeanIntent.Clause's constructor, of its argument number 2, a value of LeanIntent.Clause. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {W : Type u}, ∀ (self : LeanIntent.Clause.{u} W), W → Prop\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.IntentRecord.Props\n\
+    | \n\
+    | A definition. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {W : Type u}, ∀ (r : LeanIntent.IntentRecord.{u} W), ∀ (w : W), Prop\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun {W : Type u} => fun (r : LeanIntent.IntentRecord.{u} W) => fun (w : W) => ∀ (p : LeanIntent.Clause.{u} W), @Membership.mem.{u, u} (LeanIntent.Clause.{u} W) (List.{u} (LeanIntent.Clause.{u} W)) (@List.instMembership.{u} (LeanIntent.Clause.{u} W)) (@LeanIntent.IntentRecord.props.{u} W r) p → @LeanIntent.Clause.holds.{u} W p w\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.IntentRecord.props\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 2 arguments and returns field number 3, counted after the parameters in the type of LeanIntent.IntentRecord's constructor, of its argument number 2, a value of LeanIntent.IntentRecord. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {W : Type u}, ∀ (self : LeanIntent.IntentRecord.{u} W), List.{u} (LeanIntent.Clause.{u} W)\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.Consequence.holds\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 2 arguments and returns field number 3, counted after the parameters in the type of LeanIntent.Consequence's constructor, of its argument number 2, a value of LeanIntent.Consequence. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {W : Type u}, ∀ (self : LeanIntent.Consequence.{u} W), W → Prop\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.HasInstance\n\
+    | \n\
+    | A definition. It has the universe parameter u_1. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {α : Sort u_1}, ∀ (P : α → Prop), Prop\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun {α : Sort u_1} => fun (P : α → Prop) => @Exists.{u_1} α (fun (a : α) => P a)\n\
+    | ```\n\
+    | \n\
+    | ## Lean's own libraries\n\
+    | \n\
+    | The declarations of Lean's own libraries (Init, Std, Lean and Lake) are not printed: they are those of Lean 4.36.0, commit 611c117bfaf7b7ae1cfcf246ce6fba31e8f509e9, which made this text. A declaration is counted as Lean's own when Lean found the module that declares it in that release's library directory.\n\
+    | \n\
+    verdict confirmed\n\
     "]⟩
 
 end AcornVerif.Intent.Decisions
