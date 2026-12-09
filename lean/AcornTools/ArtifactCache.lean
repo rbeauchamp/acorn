@@ -1,7 +1,7 @@
 module
 
 public import AcornTools.ModuleInventory
-import AcornTools.Artifacts
+public import AcornTools.Artifacts
 import AcornTools.TrackedFiles
 
 public section
@@ -158,21 +158,6 @@ inductive CacheScope where
   | .all =>
     ["acorn-contracts-exec", "acorn-contracts-verif", "acorn-worlds", "acorn-primitives",
       "acorn-agent-v2", "acorn"]
-
-@[expose] def isHex40 (value : String) : Bool :=
-  value.length == 40 && value.toList.all (fun c => c.isDigit || ('a' ≤ c && c ≤ 'f'))
-
-@[expose] def isSafeManifestComponent (value : String) : Bool :=
-  !value.isEmpty && value != "." && value != ".." &&
-    value.toList.all (fun c => c.isAlphanum || c == '-' || c == '_' || c == '.')
-
-@[expose] def unescapeManifestPkgName (raw : String) : String :=
-  match raw.toList with
-  | '«' :: rest =>
-    match rest.reverse with
-    | '»' :: innerRev => String.ofList innerRev.reverse
-    | _ => raw
-  | _ => raw
 
 @[expose] def isSha256Hex (value : String) : Bool :=
   value.length == 64 && value.toList.all (fun c => c.isDigit || ('a' ≤ c && c ≤ 'f'))
@@ -605,66 +590,34 @@ def CacheManifest.parse (text : String) : Except String CacheManifest :=
     throw s!"cache bundle content_key {actualKey} differs from workspace {expectedKey}"
 
 @[expose] def validateTargetLocalPathDep (target : CacheTarget) (dirName relDir : String) :
-    Except String AcornModuleInventory.WorkspacePackage := do
-  let some depPkg := AcornModuleInventory.localWorkspacePackageByDir? dirName
-    | throw s!"unlisted local workspace dependency: {dirName}"
-  let expected := target.expectedDepRelDir depPkg
-  unless relDir == expected do
-    throw s!"local workspace dependency {dirName} path {relDir} differs from expected {expected}"
-  if depPkg.dirName == target.name then
-    throw s!"local workspace package {target.name} cannot depend on itself"
-  return depPkg
-
-structure SubpkgManifestEntry where
-  rawName : String
-  entryType : String
-  rev? : Option String := none
-  dir? : Option String := none
-  copy? : Option Bool := none
-  configFile : String
-  manifestFile : String
-  subDirIsNull : Bool
-  deriving BEq, DecidableEq, Repr
+    Except String AcornModuleInventory.WorkspacePackage :=
+  match AcornModuleInventory.localWorkspacePackageByDir? dirName with
+  | none => .error s!"unlisted local workspace dependency: {dirName}"
+  | some depPkg =>
+    let expected := target.expectedDepRelDir depPkg
+    if relDir != expected then
+      .error s!"local workspace dependency {dirName} path {relDir} differs from expected {expected}"
+    else if depPkg.dirName == target.name then
+      .error s!"local workspace package {target.name} cannot depend on itself"
+    else
+      .ok depPkg
 
 @[expose] def validateSubpackageManifestLayout (target : CacheTarget)
     (version rawPkgName packagesDir lakeDir : String)
-    (rawEntries : List SubpkgManifestEntry) :
-    Except String (List AcornModuleInventory.WorkspacePackage) := do
-  unless version == "1.3.0" do
-    throw s!"unsupported lake-manifest.json version {version} in {target.name}"
-  unless lakeDir == ".lake" do
-    throw s!"unsupported lakeDir {lakeDir} in {target.name}"
-  unless packagesDir == target.expectedPackagesDir do
-    throw s!"unexpected packagesDir {packagesDir} in {target.name} (expected {target.expectedPackagesDir})"
-  unless unescapeManifestPkgName rawPkgName == target.name do
-    throw s!"manifest package name {rawPkgName} disagrees with target {target.name}"
-  let mut seenDirs : List String := []
-  let mut localDeps : List AcornModuleInventory.WorkspacePackage := []
-  for entry in rawEntries do
-    let dirName := unescapeManifestPkgName entry.rawName
-    unless isSafeManifestComponent dirName && !seenDirs.contains dirName do
-      throw s!"duplicate or unsupported dependency {entry.rawName} in {target.name}"
-    unless isSafeManifestComponent entry.configFile &&
-        isSafeManifestComponent entry.manifestFile do
-      throw s!"unsafe config/manifest filename for dependency {entry.rawName} in {target.name}"
-    unless entry.subDirIsNull do
-      throw s!"unsupported non-null subDir for dependency {entry.rawName} in {target.name}"
-    seenDirs := dirName :: seenDirs
-    if entry.entryType == "path" then
-      if entry.copy? == some true then
-        throw s!"unsupported copy=true path dependency {entry.rawName} in {target.name}"
-      let some relDir := entry.dir?
-        | throw s!"path dependency {entry.rawName} lacks dir in {target.name}"
-      let depPkg ← validateTargetLocalPathDep target dirName relDir
-      localDeps := depPkg :: localDeps
-    else if entry.entryType == "git" then
-      let some rev := entry.rev?
-        | throw s!"git dependency {entry.rawName} lacks rev in {target.name}"
-      unless isHex40 rev do
-        throw s!"git dependency {entry.rawName} has non-40-hex rev {rev} in {target.name}"
-    else
-      throw s!"unsupported dependency type {entry.entryType} for {entry.rawName} in {target.name}"
-  return localDeps.reverse
+    (rawEntries : List AcornArtifacts.RawManifestEntry) :
+    Except String (List AcornModuleInventory.WorkspacePackage) :=
+  if version != "1.3.0" then
+    .error s!"unsupported lake-manifest.json version {version} in {target.name}"
+  else if lakeDir != ".lake" then
+    .error s!"unsupported lakeDir {lakeDir} in {target.name}"
+  else if packagesDir != target.expectedPackagesDir then
+    .error s!"unexpected packagesDir {packagesDir} in {target.name} (expected {target.expectedPackagesDir})"
+  else if AcornArtifacts.unescapePkgName rawPkgName != target.name then
+    .error s!"manifest package name {rawPkgName} disagrees with target {target.name}"
+  else
+    match AcornArtifacts.validateManifestEntries (validateTargetLocalPathDep target) rawEntries with
+    | .error err => .error s!"{err} in {target.name}"
+    | .ok pairs => .ok (pairs.filterMap Prod.snd)
 
 structure WorkspaceMemberKey where
   package : String
@@ -958,19 +911,10 @@ private def discoverTargetLocalPathDeps (target : CacheTarget) (manifestText : S
   let packagesDir ← IO.ofExcept (lock.getObjValAs? String "packagesDir")
   let lakeDir ← IO.ofExcept (lock.getObjValAs? String "lakeDir")
   let packages ← IO.ofExcept (lock.getObjValAs? (Array Json) "packages")
-  let mut rawEntriesRev : List SubpkgManifestEntry := []
+  let mut rawEntriesRev : List AcornArtifacts.RawManifestEntry := []
   for entry in packages do
     let parsed ← IO.ofExcept (AcornArtifacts.parseRawManifestEntry entry)
-    rawEntriesRev := {
-      rawName := parsed.rawName
-      entryType := parsed.entryType
-      rev? := parsed.rev?
-      dir? := parsed.dir?
-      copy? := parsed.copy?
-      configFile := parsed.configFile
-      manifestFile := parsed.manifestFile
-      subDirIsNull := parsed.subDirIsNull
-    } :: rawEntriesRev
+    rawEntriesRev := parsed :: rawEntriesRev
   let localDeps ← IO.ofExcept ((validateSubpackageManifestLayout target version rawPkgName
     packagesDir lakeDir rawEntriesRev.reverse).mapError
       fun err => IO.userError s!"artifact-cache: {err}")
@@ -2021,7 +1965,7 @@ private theorem selfCheck_manifestCompleteness_llvm :
 
 private theorem selfCheck_subpackageManifestLayout :
     let rev40 := "8e4ca6a38246fffc122cbfeabb409945ddd23959"
-    let goodExecPath : SubpkgManifestEntry := {
+    let goodExecPath : AcornArtifacts.RawManifestEntry := {
       rawName := "«acorn-contracts-exec»"
       entryType := "path"
       dir? := some "../acorn-contracts-exec"
@@ -2030,7 +1974,7 @@ private theorem selfCheck_subpackageManifestLayout :
       manifestFile := "lake-manifest.json"
       subDirIsNull := true
     }
-    let goodGit : SubpkgManifestEntry := {
+    let goodGit : AcornArtifacts.RawManifestEntry := {
       rawName := "regula"
       entryType := "git"
       rev? := some rev40
@@ -2085,27 +2029,204 @@ private theorem selfCheck_subpackageManifestLayout :
       | none => false) = false := by
   decide
 
-private theorem validateSubpackageManifestLayout_ok_invariants (target : CacheTarget)
+private theorem localWorkspacePackageByDir_some_spec (dirName : String)
+    (depPkg : AcornModuleInventory.WorkspacePackage)
+    (h : AcornModuleInventory.localWorkspacePackageByDir? dirName = some depPkg) :
+    depPkg ∈ AcornModuleInventory.localWorkspacePackages ∧ depPkg.dirName = dirName := by
+  unfold AcornModuleInventory.localWorkspacePackageByDir? at h
+  have hBeq := List.find?_some h
+  exact ⟨List.mem_of_find?_eq_some h, beq_iff_eq.mp hBeq⟩
+
+theorem validateTargetLocalPathDep_iff (target : CacheTarget)
+    (dirName relDir : String) (depPkg : AcornModuleInventory.WorkspacePackage) :
+    validateTargetLocalPathDep target dirName relDir = .ok depPkg ↔
+      AcornModuleInventory.localWorkspacePackageByDir? dirName = some depPkg ∧
+      relDir = target.expectedDepRelDir depPkg ∧
+      depPkg.dirName ≠ target.name := by
+  unfold validateTargetLocalPathDep
+  constructor
+  · intro h
+    cases hwp : AcornModuleInventory.localWorkspacePackageByDir? dirName with
+    | none => simp [hwp] at h
+    | some found =>
+      simp only [hwp] at h
+      by_cases hrel : (relDir != target.expectedDepRelDir found) = true
+      · simp [hrel] at h
+      · by_cases hself : (found.dirName == target.name) = true
+        · simp [hrel, hself] at h
+        · simp only [hrel, hself, Bool.false_eq_true, ↓reduceIte, Except.ok.injEq] at h
+          subst h
+          have hRelEq : relDir = target.expectedDepRelDir found := by
+            cases heq : (relDir == target.expectedDepRelDir found) with
+            | true => exact beq_iff_eq.mp heq
+            | false => simp [bne, heq] at hrel
+          have hSelfNe : found.dirName ≠ target.name := by
+            intro hEq
+            simp [hEq] at hself
+          exact ⟨rfl, hRelEq, hSelfNe⟩
+  · rintro ⟨hwp, hrel, hself⟩
+    have hSelfFalse : (depPkg.dirName == target.name) = false := by
+      cases hc : (depPkg.dirName == target.name) with
+      | false => rfl
+      | true => exact False.elim (hself (beq_iff_eq.mp hc))
+    simp [hwp, hrel, hSelfFalse]
+
+private theorem filterMap_snd_dirName_sublist
+    (pairs : List (AcornArtifacts.LockedPackageSpec × Option AcornModuleInventory.WorkspacePackage))
+    (hMatch : ∀ p ∈ pairs, ∀ dep, p.2 = some dep → dep.dirName = p.1.dirName) :
+    ((pairs.filterMap Prod.snd).map (·.dirName)).Sublist (pairs.map (fun p => p.1.dirName)) := by
+  induction pairs with
+  | nil => exact List.Sublist.slnil
+  | cons p rest ih =>
+    have ih' := ih (fun q hq => hMatch q (List.mem_cons_of_mem p hq))
+    cases h2 : p.2 with
+    | none =>
+      simpa [List.filterMap, h2] using List.Sublist.cons p.1.dirName ih'
+    | some dep =>
+      have hEq : dep.dirName = p.1.dirName := hMatch p List.mem_cons_self dep h2
+      simpa [List.filterMap, h2, hEq] using List.Sublist.cons_cons p.1.dirName ih'
+
+theorem validateSubpackageManifestLayout_ok_invariants (target : CacheTarget)
     (version rawPkgName packagesDir lakeDir : String)
-    (rawEntries : List SubpkgManifestEntry)
+    (rawEntries : List AcornArtifacts.RawManifestEntry)
     (deps : List AcornModuleInventory.WorkspacePackage) :
     validateSubpackageManifestLayout target version rawPkgName packagesDir lakeDir rawEntries =
         .ok deps →
       version = "1.3.0" ∧
       lakeDir = ".lake" ∧
       packagesDir = target.expectedPackagesDir ∧
-      unescapeManifestPkgName rawPkgName = target.name := by
+      AcornArtifacts.unescapePkgName rawPkgName = target.name ∧
+      (rawEntries.map (fun e => AcornArtifacts.unescapePkgName e.rawName)).Nodup ∧
+      (deps.map (·.dirName)).Nodup ∧
+      (∀ entry ∈ rawEntries,
+        AcornArtifacts.isSafeComponent (AcornArtifacts.unescapePkgName entry.rawName) = true ∧
+        AcornArtifacts.isSafeComponent entry.configFile = true ∧
+        AcornArtifacts.isSafeComponent entry.manifestFile = true ∧
+        entry.subDirIsNull = true ∧
+        ((entry.entryType = "git" ∧
+            entry.dir? = none ∧
+            entry.copy? = none ∧
+            ∃ rev, entry.rev? = some rev ∧ AcornArtifacts.isHex40 rev = true) ∨
+         (entry.entryType = "path" ∧
+            entry.rev? = none ∧
+            entry.configFile = "lakefile.toml" ∧
+            entry.manifestFile = "lake-manifest.json" ∧
+            entry.copy? ≠ some true ∧
+            ∃ relDir depPkg,
+              entry.dir? = some relDir ∧
+              AcornModuleInventory.localWorkspacePackageByDir?
+                (AcornArtifacts.unescapePkgName entry.rawName) = some depPkg ∧
+              relDir = target.expectedDepRelDir depPkg ∧
+              depPkg.dirName ≠ target.name ∧
+              depPkg ∈ deps))) ∧
+      (∀ depPkg ∈ deps,
+        depPkg ∈ AcornModuleInventory.localWorkspacePackages ∧
+        AcornModuleInventory.localWorkspacePackageByDir? depPkg.dirName = some depPkg ∧
+        depPkg.dirName ≠ target.name ∧
+        ∃ entry ∈ rawEntries,
+          AcornArtifacts.unescapePkgName entry.rawName = depPkg.dirName ∧
+          entry.entryType = "path" ∧
+          entry.dir? = some (target.expectedDepRelDir depPkg) ∧
+          entry.rev? = none ∧
+          entry.configFile = "lakefile.toml" ∧
+          entry.manifestFile = "lake-manifest.json" ∧
+          entry.copy? ≠ some true ∧
+          entry.subDirIsNull = true) := by
   unfold validateSubpackageManifestLayout
   intro h
-  by_cases hv : (version == "1.3.0") = true
-  · by_cases hl : (lakeDir == ".lake") = true
-    · by_cases hp : (packagesDir == target.expectedPackagesDir) = true
-      · by_cases hn : (unescapeManifestPkgName rawPkgName == target.name) = true
-        · exact ⟨beq_iff_eq.mp hv, beq_iff_eq.mp hl, beq_iff_eq.mp hp, beq_iff_eq.mp hn⟩
-        · simp [hv, hl, hp, hn, bind, Except.bind, throw, throwThe, MonadExceptOf.throw] at h
-      · simp [hv, hl, hp, bind, Except.bind, throw, throwThe, MonadExceptOf.throw] at h
-    · simp [hv, hl, bind, Except.bind, throw, throwThe, MonadExceptOf.throw] at h
-  · simp [hv, bind, Except.bind, throw, throwThe, MonadExceptOf.throw] at h
+  by_cases hv : (version != "1.3.0") = true
+  · simp [hv] at h
+  · by_cases hl : (lakeDir != ".lake") = true
+    · simp [hv, hl] at h
+    · by_cases hp : (packagesDir != target.expectedPackagesDir) = true
+      · simp [hv, hl, hp] at h
+      · by_cases hn : (AcornArtifacts.unescapePkgName rawPkgName != target.name) = true
+        · simp [hv, hl, hp, hn] at h
+        · simp only [hv, hl, hp, hn, Bool.false_eq_true, ↓reduceIte] at h
+          have hvEq : version = "1.3.0" := by
+            cases heq : (version == "1.3.0") with
+            | true => exact beq_iff_eq.mp heq
+            | false => simp [bne, heq] at hv
+          have hlEq : lakeDir = ".lake" := by
+            cases heq : (lakeDir == ".lake") with
+            | true => exact beq_iff_eq.mp heq
+            | false => simp [bne, heq] at hl
+          have hpEq : packagesDir = target.expectedPackagesDir := by
+            cases heq : (packagesDir == target.expectedPackagesDir) with
+            | true => exact beq_iff_eq.mp heq
+            | false => simp [bne, heq] at hp
+          have hnEq : AcornArtifacts.unescapePkgName rawPkgName = target.name := by
+            cases heq : (AcornArtifacts.unescapePkgName rawPkgName == target.name) with
+            | true => exact beq_iff_eq.mp heq
+            | false => simp [bne, heq] at hn
+          cases hEnt : AcornArtifacts.validateManifestEntries (validateTargetLocalPathDep target) rawEntries with
+          | error err => simp [hEnt] at h
+          | ok pairs =>
+            simp only [hEnt, Except.ok.injEq] at h
+            rcases (AcornArtifacts.validateManifestEntries_iff
+              (validateTargetLocalPathDep target) rawEntries pairs).mp hEnt with ⟨hForall, hNodup⟩
+            have hMapDir :=
+              AcornArtifacts.validateManifestEntries_map_dirName (validateTargetLocalPathDep target) hForall
+            have hPairMatch : ∀ p ∈ pairs, ∀ dep, p.2 = some dep → dep.dirName = p.1.dirName := by
+              intro p hpMem dep hpSnd
+              rcases hForall.forall_mem_right p hpMem with ⟨entry, _, hAdmit⟩
+              rcases hAdmit with ⟨_, _, _, _, _, hDn, _, _, hKind⟩
+              rcases hKind with ⟨_, _, _, hNone, _⟩ | ⟨_, _, _, _, _, relDir, localVal, _, hVal, _, hSome⟩
+              · rw [hNone] at hpSnd
+                cases hpSnd
+              · rw [hSome] at hpSnd
+                injection hpSnd with hDepEq
+                subst hDepEq
+                rcases (validateTargetLocalPathDep_iff target _ relDir localVal).mp hVal with ⟨hWp, _, _⟩
+                have hSpec := localWorkspacePackageByDir_some_spec _ localVal hWp
+                rw [hDn]
+                exact hSpec.2
+            have hDepsDirNodup : (deps.map (·.dirName)).Nodup := by
+              rw [← h]
+              have hSub := filterMap_snd_dirName_sublist pairs hPairMatch
+              have hPairsNodup : (pairs.map (fun p => p.1.dirName)).Nodup := by
+                rw [hMapDir]
+                exact hNodup
+              exact hPairsNodup.sublist hSub
+            refine ⟨hvEq, hlEq, hpEq, hnEq, hNodup, hDepsDirNodup, ?_, ?_⟩
+            · intro entry hMem
+              rcases hForall.forall_mem_left entry hMem with ⟨pair, hPairMem, hAdmit⟩
+              rcases hAdmit with ⟨hDirS, hCfgS, hManS, hSub, _, _, _, _, hKind⟩
+              refine ⟨hDirS, hCfgS, hManS, hSub, ?_⟩
+              rcases hKind with
+                ⟨hGit, hDirN, hCopyN, _, rev, hRev, hHex, _⟩ |
+                ⟨hPath, hRevN, hCfgEq, hManEq, hCopyNe, relDir, depPkg, hDirSome, hVal, _, hLocSome⟩
+              · exact Or.inl ⟨hGit, hDirN, hCopyN, rev, hRev, hHex⟩
+              · rcases (validateTargetLocalPathDep_iff target _ relDir depPkg).mp hVal with
+                  ⟨hWp, hRel, hSelf⟩
+                have hDepIn : depPkg ∈ deps := by
+                  rw [← h]
+                  exact List.mem_filterMap.mpr ⟨pair, hPairMem, hLocSome⟩
+                exact Or.inr ⟨hPath, hRevN, hCfgEq, hManEq, hCopyNe, relDir, depPkg,
+                  hDirSome, hWp, hRel, hSelf, hDepIn⟩
+            · intro depPkg hDepMem
+              rw [← h] at hDepMem
+              rcases List.mem_filterMap.mp hDepMem with ⟨pair, hPairMem, hPairSnd⟩
+              rcases hForall.forall_mem_right pair hPairMem with
+                ⟨entry, hEntryMem, hAdmit⟩
+              rcases hAdmit with ⟨_, _, _, hSub, _, _, _, _, hKind⟩
+              rcases hKind with
+                ⟨_, _, _, hNone, _⟩ |
+                ⟨hPath, hRevN, hCfgEq, hManEq, hCopyNe, relDir, localVal, hDirSome, hVal, _, hLocSome⟩
+              · rw [hNone] at hPairSnd
+                cases hPairSnd
+              · rw [hLocSome] at hPairSnd
+                injection hPairSnd with hEq
+                subst hEq
+                rcases (validateTargetLocalPathDep_iff target _ relDir localVal).mp hVal with
+                  ⟨hWp, hRel, hSelf⟩
+                have hSpec := localWorkspacePackageByDir_some_spec _ localVal hWp
+                refine ⟨hSpec.1, ?_, hSelf, entry, hEntryMem, hSpec.2.symm, hPath, ?_,
+                  hRevN, hCfgEq, hManEq, hCopyNe, hSub⟩
+                · rw [hSpec.2]
+                  exact hWp
+                · rw [← hRel]
+                  exact hDirSome
 
 private theorem selfCheck_workspaceIndexRoundTrip :
     let h0 := "a0"
