@@ -1559,11 +1559,13 @@ definitions:
   `PortableExpError.exp_error` correspondence on `[betaMin, betaMaxOf b]` with
   `1e-6` `exp(ln(eta))` cap proximity and the `-5 < -4` strict monotonicity
   witness `stepSize32_strictMono_witness`, universal `sparseUnit32` `1e-6`
-  `realTanh`/`realSigmoid` product correspondence, universal `perturbationUtil32`
-  round-to-nearest-even product correspondence and monotonicity, exact 4-gate
+  `realTanh`/`realSigmoid` product correspondence, `perturbationUtil32`
+  round-to-nearest-even product correspondence and monotonicity on finite
+  nonnegative non-overflowing inputs, exact 4-gate
   `gtEligible32` equivalence under its five finiteness/non-overflow hypotheses,
   overflow-safe tie-window semantics, universal non-finite reward sanitization,
-  and live two-step `wBias` learning updates rather than multi-step whole-world
+  and live two-step `wBias` learning updates under unit reward (`Binary32.one`)
+  rather than multi-step whole-world
   continual-learning performance).
 All six non-pilot contracts—Contracts 1, 2 (`bigClass10`), 3, the Mode-B postcondition (`streamPostcondition`), Frame 2, and R2-A2-Cap (`AcornVerif.Intent.Required.r2a2CapRequired`, comparing `AcornVerif.Intent.R2A2Cap.r2a2Cap` against `AcornVerif.Intent.R2A2Cap.r2a2CapBlind`)—compare against their
 committed blind records in both directions in `lean/AcornVerif/Intent/Required.lean`, while the two earlier pilot records
@@ -2600,21 +2602,24 @@ in `packages/acorn-worlds/AcornWorlds/` — including `AcornWorlds.GridAdapter`,
 modules Action, Bridge, Decimal, Sensing, and Wire under
 `packages/acorn-worlds/AcornWorlds/Microduck/` — are verified by
 `packages/acorn-worlds/`'s own `lake lint` proof verdict and reached transitively
-in `lean/`'s claim cone, `packages/acorn-primitives/`, whose 30 continual-learning
+in `lean/`'s claim cone, `packages/acorn-primitives/`, whose 31 continual-learning
 primitive modules in `packages/acorn-primitives/AcornPrimitives/` — 24 extracted
 baseline modules (`425` of `626` `def`s / `425` of `645` `def`+`abbrev`s opaque,
 including all `109` baseline `*Costed` kernels unexposed behind in-package
 `*_within` contract lemmas, with `201` `@[expose] def`s and `19` transparent
 `abbrev`s retained for type/config/range/work-bound specs, Regula decision
 subjects, and proof-unfolded
-math kernels) plus 6 V2 modules (`AcornPrimitives.RealSwiftTd`,
+math kernels), 6 V2 modules (`AcornPrimitives.RealSwiftTd`,
 `AcornPrimitives.CompactTrunk`, `AcornPrimitives.DiagonalRtu`,
 `AcornPrimitives.LatentActionModel`, `AcornPrimitives.AmortizedPlanner`, and
 `AcornPrimitives.SmdpOptionPlanner`, `222` of `615` `def`s / `222` of `638`
 `def`+`abbrev`s opaque, with `393` `@[expose] def`s and `23` transparent
-`abbrev`s retained for V2 Jacobian, chain-rule, and continual-learning proofs,
-totaling `647` of `1,241` `def`s / `647` of `1,283` `def`+`abbrev`s opaque across
-all 30 modules), all
+`abbrev`s retained for V2 Jacobian, chain-rule, and continual-learning proofs),
+and 1 candidate `R2-A2-Cap` module (`AcornPrimitives.R2A2Cap`, `54` of `96`
+`def`s / `54` of `97` `def`+`abbrev`s opaque, with `42` `@[expose] def`s and `1`
+transparent `abbrev` retained for config, operator, and Step-5 `Binary32`
+execution-linkage proofs, totaling `701` of `1,337` `def`s / `701` of `1,380`
+`def`+`abbrev`s opaque across all 31 modules), all
 depending only on Init and `packages/acorn-contracts-exec/` with strict
 `-ffp-contract=off` and `-fno-fast-math`, an empty root module, explicit Lake
 globs, zero compatibility shims, a 1,500-line per-module cap (max 1,498), and
@@ -3190,9 +3195,11 @@ releases exclusively over Acorn's public binary wire protocol:
   standard error binary streams using the total `Acorn.Host.Forever`
   (`lean/Acorn/Host/Forever.lean`) loop capability supplied by
   `Entry.Forever.unbounded` (`lean/Entry/Forever.lean`), with all four paths
-  protected in `.github/CODEOWNERS`. `wire-agent` accepts either no command-line
-  arguments (serving the frozen `Acorn.Handcrafted` baseline) or `--agent v2`
-  (serving `Acorn.V2.Agent.v2WireFactory`), exiting `2` on any other arguments,
+  protected in `.github/CODEOWNERS`. `wire-agent` accepts no command-line
+  arguments (serving the frozen `Acorn.Handcrafted` baseline), `--agent v2`
+  (serving `Acorn.V2.Agent.v2WireFactory`), or `--agent r2a2cap` (serving
+  `R2A2CapKernel.factory` on `Acorn.R2A2Cap.r2a2CapKernel`, i.e.,
+  `Acorn.R2A2Cap.r2a2CapWireFactory`), exiting `2` on any other arguments,
   `0` on a clean `Acorn.Wire.SessionClose`, and `1` on unexpected EOF or, after
   attempting a protocol-error `Acorn.Wire.SessionClose` frame, on frame or
   protocol errors. `AcornBoundaryAudit.capabilityAllowed`,
@@ -3216,7 +3223,10 @@ releases exclusively over Acorn's public binary wire protocol:
   while `AcornOwnership.entryUses` verifies compiled IR execution closure from
   `Entry.WireAgent` through `Acorn.Wire.Session.step`,
   `Acorn.Handcrafted.Agent.act`, `Acorn.V2.Agent.v2WireFactory`,
-  `Acorn.V2.Agent.v2WireInit`, and `Acorn.V2.Agent.v2WireStep`.
+  `Acorn.V2.Agent.v2WireInit`, `Acorn.V2.Agent.v2WireStep`,
+  `Acorn.R2A2Cap.r2a2CapKernel`, `Acorn.R2A2Cap.defaultR2A2CapOps`,
+  `Acorn.R2A2Cap.mkR2A2CapFactory`, `Acorn.R2A2Cap.r2a2CapWireFactory`,
+  `Acorn.R2A2Cap.r2a2CapWireInitWith`, and `Acorn.R2A2Cap.r2a2CapStepWith`.
 
 ### What Regula checks in place of Acorn's tools
 
