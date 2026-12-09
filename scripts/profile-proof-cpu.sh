@@ -123,6 +123,7 @@ while (( $# > 0 )); do
     --max-module-secs)
       (( $# >= 2 )) || usage_error "--max-module-secs requires a positive numeric argument"
       max_module_secs="$2"
+      [[ -n "$max_module_secs" ]] || usage_error "--max-module-secs requires a positive numeric argument"
       shift 2
       ;;
     --max-module-secs=*)
