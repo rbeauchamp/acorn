@@ -8,13 +8,11 @@ public import AcornVerif.Intent.OneStream
 
 namespace AcornVerif.R2A2CapOnceOnly
 
-open Acorn Acorn.Poly Acorn.Wire Acorn.R2A2Cap
+open Acorn Acorn.Checkpoint Acorn.Poly Acorn.Wire Acorn.R2A2Cap
 open AcornVerif.PolyKernel AcornVerif.OnceOnly AcornVerif.Intent
 
 inductive R2A2CapSite where
   | tdSparseAndStats
-  | idbdMetaTraces
-  | sparseBankGt
   deriving DecidableEq, Repr
 
 def toOneStreamDatum : StreamDataSource → OneStream.Datum
@@ -130,6 +128,160 @@ theorem not_mem_learn_nonDirectOneStreamUpdates {Site : Type} (d : OneStream.Dat
       · cases hEq
       · exact not_mem_learn_nonDirectOneStreamUpdates d rest hTail
 
+theorem not_mem_reset_nonDirectOneStreamUpdates {Site : Type} :
+    ∀ {events : List (ConsumptionEvent Site)}, NoAgentReset events →
+      OneStream.Update.reset ∉ nonDirectOneStreamUpdates events
+  | [], _ => fun h => nomatch h
+  | ev :: rest, hNo => by
+    have hRest : NoAgentReset rest := fun h => hNo (List.mem_cons_of_mem _ h)
+    cases ev with
+    | direct _ _ => exact not_mem_reset_nonDirectOneStreamUpdates (events := rest) hRest
+    | creditTrace _ =>
+      intro h
+      rcases List.mem_cons.mp h with hEq | hTail
+      · cases hEq
+      · exact not_mem_reset_nonDirectOneStreamUpdates hRest hTail
+    | modelPlan _ _ =>
+      intro h
+      rcases List.mem_cons.mp h with hEq | hTail
+      · cases hEq
+      · exact not_mem_reset_nonDirectOneStreamUpdates hRest hTail
+    | stateMaintenance _ =>
+      intro h
+      rcases List.mem_cons.mp h with hEq | hTail
+      · cases hEq
+      · exact not_mem_reset_nonDirectOneStreamUpdates hRest hTail
+    | unitTurnover _ =>
+      intro h
+      rcases List.mem_cons.mp h with hEq | hTail
+      · cases hEq
+      · exact not_mem_reset_nonDirectOneStreamUpdates hRest hTail
+    | reset => exact absurd (List.mem_cons_self ..) hNo
+
+def allArrivingBool {Site : Type} (events : List (ConsumptionEvent Site)) : Bool :=
+  events.all fun
+    | .direct _ source => source == .arriving
+    | _ => true
+
+theorem allArrivingBool_eq_true_of_onArrival {Site : Type}
+    {events : List (ConsumptionEvent Site)} (hArr : OnArrival events) :
+    allArrivingBool events = true := by
+  unfold allArrivingBool
+  rw [List.all_eq_true]
+  intro ev hMem
+  cases ev with
+  | direct s src =>
+    rw [hArr s src hMem]
+    rfl
+  | creditTrace _ => rfl
+  | modelPlan _ _ => rfl
+  | stateMaintenance _ => rfl
+  | unitTurnover _ => rfl
+  | reset => rfl
+
+def eventsToOneStreamUpdates {Site : Type} [DecidableEq Site]
+    (events : List (ConsumptionEvent Site)) : List OneStream.Update :=
+  if allArrivingBool events && decide (directSites events).Nodup then
+    if (directSites events).isEmpty then
+      nonDirectOneStreamUpdates events
+    else
+      .learn (.stream 0) :: nonDirectOneStreamUpdates events
+  else
+    events.map toOneStreamUpdate
+
+theorem eventsToOneStreamUpdates_onceOnly {Site : Type} [DecidableEq Site]
+    {events : List (ConsumptionEvent Site)} (hOnce : OnceOnlyEvents events) :
+    OneStream.learnCount (eventsToOneStreamUpdates events) ≤ 1 ∧
+      ∀ d, OneStream.Update.learn d ∈ eventsToOneStreamUpdates events → d = .stream 0 := by
+  have hNodup : (directSites events).Nodup := hOnce.2
+  have hCond : (allArrivingBool events && decide (directSites events).Nodup) = true := by
+    rw [allArrivingBool_eq_true_of_onArrival hOnce.1, decide_eq_true hNodup]
+    rfl
+  unfold eventsToOneStreamUpdates
+  rw [hCond, ite_eq_left rfl]
+  cases (directSites events).isEmpty with
+  | true =>
+    simp only [↓reduceIte, learnCount_nonDirectOneStreamUpdates]
+    exact ⟨Nat.zero_le 1, fun d hMem =>
+      absurd hMem (not_mem_learn_nonDirectOneStreamUpdates d events)⟩
+  | false =>
+    simp only [Bool.false_eq_true, ↓reduceIte, OneStream.learnCount_cons_learn,
+      learnCount_nonDirectOneStreamUpdates]
+    refine ⟨Nat.le_refl 1, fun d hMem => ?_⟩
+    rcases List.mem_cons.mp hMem with hEq | hTail
+    · exact OneStream.Update.learn.inj hEq
+    · exact absurd hTail (not_mem_learn_nonDirectOneStreamUpdates d events)
+
+theorem eventsToOneStreamUpdates_noReset {Site : Type} [DecidableEq Site]
+    {events : List (ConsumptionEvent Site)} (hOnce : OnceOnlyEvents events)
+    (hNoReset : NoAgentReset events) :
+    OneStream.Update.reset ∉ eventsToOneStreamUpdates events := by
+  have hNodup : (directSites events).Nodup := hOnce.2
+  have hCond : (allArrivingBool events && decide (directSites events).Nodup) = true := by
+    rw [allArrivingBool_eq_true_of_onArrival hOnce.1, decide_eq_true hNodup]
+    rfl
+  unfold eventsToOneStreamUpdates
+  rw [hCond, ite_eq_left rfl]
+  cases (directSites events).isEmpty with
+  | true =>
+    simp only [↓reduceIte]
+    exact not_mem_reset_nonDirectOneStreamUpdates hNoReset
+  | false =>
+    simp only [Bool.false_eq_true, ↓reduceIte]
+    intro hMem
+    rcases List.mem_cons.mp hMem with hEq | hTail
+    · cases hEq
+    · exact not_mem_reset_nonDirectOneStreamUpdates hNoReset hTail
+
+def onceOnlyOneStreamAgent {iface : PolyInterface} (agent : PolyAgent iface)
+    (W : WorldInterface.World) (perceptOf : W.Obs × Rat → PolyPercept iface)
+    (decodeAct : PolyAction iface → W.Act) :
+    WorldInterface.Agent W.Obs W.Act where
+  Memory := agent.Memory
+  initial := agent.initial
+  act m pair :=
+    let out := agent.act m (perceptOf pair)
+    (decodeAct out.1, out.2)
+
+def onceOnlyNoReplayOneStreamLearner {iface : PolyInterface}
+    {agent : PolyAgent iface} {part : MemoryPartition agent.Memory}
+    {Site : Type} [DecidableEq Site]
+    (cert : OnceOnlyNoReplay agent part Site)
+    (W : WorldInterface.World) (perceptOf : W.Obs × Rat → PolyPercept iface)
+    (decodeAct : PolyAction iface → W.Act)
+    (cost : agent.Memory → W.Obs × Rat → Nat)
+    (back : agent.Memory → agent.Memory) : OneStream.Learner :=
+  OneStream.learner W
+    (onceOnlyOneStreamAgent agent W perceptOf decodeAct)
+    (fun _ _ => eventsToOneStreamUpdates (stageEvents cert.stages))
+    cost
+    back
+
+theorem onceOnlyNoReplay_toOneStreamClauses {iface : PolyInterface}
+    {agent : PolyAgent iface} {part : MemoryPartition agent.Memory}
+    {Site : Type} [DecidableEq Site]
+    (cert : OnceOnlyNoReplay agent part Site)
+    (W : WorldInterface.World) (perceptOf : W.Obs × Rat → PolyPercept iface)
+    (decodeAct : PolyAction iface → W.Act)
+    (cost : agent.Memory → W.Obs × Rat → Nat)
+    (back : agent.Memory → agent.Memory) (hBack : ∀ m, back m = m) :
+    let L := onceOnlyNoReplayOneStreamLearner cert W perceptOf decodeAct cost back
+    OneStream.learnsOnArrival.holds L ∧
+      OneStream.learnsEveryStep.holds L ∧
+      OneStream.plansEveryStep.holds L ∧
+      OneStream.neverResetsItself.holds L ∧
+      OneStream.keepsItsMemory.holds L ∧
+      OneStream.resumesWhereStopped.holds L := by
+  intro L
+  have hOnce := eventsToOneStreamUpdates_onceOnly cert.onceOnly
+  have hNoReset := eventsToOneStreamUpdates_noReset cert.onceOnly cert.noReset
+  refine ⟨fun _ _ _ _ _ => hOnce, ?_, ?_, fun _ _ _ _ _ => hNoReset, fun _ _ _ _ _ => rfl,
+    fun _ _ _ m _ => hBack m⟩
+  · rintro ⟨_, _, _, _, d, _, hd⟩ _ _ _ _ _
+    exact ⟨d, hd⟩
+  · rintro ⟨_, _, _, _, _, hp⟩ _ _ _ _ _
+    exact hp
+
 def r2a2CapPolyAgent (w : WireInterface) (seed : UInt64) : PolyAgent w.iface :=
   wireFactoryToPolyAgent r2a2CapWireFactory w seed (r2a2CapWireFactory_legal w)
 
@@ -218,75 +370,6 @@ theorem r2a2CapInv_step (w : WireInterface) (s : WireState w) (p : PolyPercept w
   have hObs := r2a2CapStep_prev_obs_size w s p
   refine ⟨hCfg.trans hInv.1, fun hZero => by omega, fun _ => ⟨hPrev, by rw [hCfg]; exact hObs⟩⟩
 
-def r2a2CapStepStages (w : WireInterface) :
-    List (StepStage (WireState w) w.iface R2A2CapSite) :=
-  [⟨.direct .tdSparseAndStats .arriving, fun m p => (r2a2CapWireFactory.step w m p).2⟩]
-
-theorem r2a2CapStepStages_sound (w : WireInterface) :
-    ∀ st ∈ r2a2CapStepStages w, StageSound (r2a2CapMemoryPartition w) st := by
-  intro st hMem
-  unfold r2a2CapStepStages at hMem
-  rw [List.mem_singleton] at hMem
-  subst hMem
-  trivial
-
-theorem r2a2CapStepStages_onceOnly (w : WireInterface) :
-    OnceOnlyEvents (stageEvents (r2a2CapStepStages w)) := by
-  refine ⟨?_, List.nodup_singleton R2A2CapSite.tdSparseAndStats⟩
-  intro s src hMem
-  simp only [stageEvents, r2a2CapStepStages, List.map_singleton, List.mem_singleton] at hMem
-  exact (ConsumptionEvent.direct.inj hMem).2
-
-theorem r2a2CapStepStages_noReset (w : WireInterface) :
-    NoAgentReset (stageEvents (r2a2CapStepStages w)) := by
-  intro hMem
-  simp only [stageEvents, r2a2CapStepStages, List.map_singleton, List.mem_singleton] at hMem
-  cases hMem
-
-def r2a2Cap_stepTraceOnceOnly (w : WireInterface) (seed : UInt64) :
-    StepTraceOnceOnly (r2a2CapPolyAgent w seed) R2A2CapSite where
-  part := r2a2CapMemoryPartition w
-  Inv := R2A2CapInv w
-  inv_init := r2a2CapInv_init w seed
-  inv_step m p hm := r2a2CapInv_step w m p hm
-  stages := r2a2CapStepStages w
-  exec_sound _ _ _ := rfl
-  stages_sound := r2a2CapStepStages_sound w
-  onceOnly := r2a2CapStepStages_onceOnly w
-  noReset := r2a2CapStepStages_noReset w
-
-def r2a2CapWireFactory_stepTraceOnceOnly :
-    PolyWireFactoryStepTraceOnceOnly r2a2CapWireFactory (fun _ => R2A2CapSite) where
-  legal w _ := r2a2CapWireFactory_legal w
-  contract w _ seed := r2a2Cap_stepTraceOnceOnly w seed
-
-theorem r2a2Cap_directCountUpTo_le_one (w : WireInterface) (seed : UInt64)
-    (horizon : Nat) (site : R2A2CapSite) (experience : Nat) :
-    directCountUpTo (r2a2Cap_stepTraceOnceOnly w seed).trace horizon site experience ≤ 1 :=
-  (r2a2Cap_stepTraceOnceOnly w seed).directCountUpTo_le_one horizon site experience
-
-theorem r2a2Cap_directCountUpTo_eq_one (w : WireInterface) (seed : UInt64)
-    (horizon : Nat) {experience : Nat} (hlt : experience < horizon) :
-    directCountUpTo (r2a2Cap_stepTraceOnceOnly w seed).trace horizon .tdSparseAndStats experience =
-      1 :=
-  (r2a2Cap_stepTraceOnceOnly w seed).directCountUpTo_eq_one_of_mem horizon .tdSparseAndStats hlt
-    (List.mem_map.mpr
-      ⟨⟨.direct .tdSparseAndStats .arriving, fun m p => (r2a2CapWireFactory.step w m p).2⟩,
-        List.mem_cons_self .., rfl⟩)
-
-theorem r2a2Cap_directCountUpTo_eq_zero_of_ge (w : WireInterface) (seed : UInt64)
-    (horizon : Nat) (site : R2A2CapSite) {experience : Nat} (hle : horizon ≤ experience) :
-    directCountUpTo (r2a2Cap_stepTraceOnceOnly w seed).trace horizon site experience = 0 :=
-  (r2a2Cap_stepTraceOnceOnly w seed).directCountUpTo_eq_zero_of_ge horizon site hle
-
-def r2a2Cap_stepTraceOnceOnly_resume (w : WireInterface) (seed : UInt64)
-    (world : PolyWorld w.iface) (start : world.State) (checkpoint : Nat) :
-    StepTraceOnceOnly
-      ((r2a2CapPolyAgent w seed).resume (memoryAt world (r2a2CapPolyAgent w seed) start checkpoint))
-      R2A2CapSite :=
-  (r2a2Cap_stepTraceOnceOnly w seed).resume _
-    ((r2a2Cap_stepTraceOnceOnly w seed).inv_memoryAt world start checkpoint)
-
 theorem r2a2Cap_session_step_preserves (w : WireInterface) (m : WireState w) (n : Nat)
     (sp : StepPercept w.iface) (hIdx : sp.stepIndex.toNat = n) (hInv : R2A2CapInv w m) :
     let out := r2a2CapWireFactory.step w m sp.percept
@@ -297,124 +380,25 @@ theorem r2a2Cap_session_step_preserves (w : WireInterface) (m : WireState w) (n 
       (r2a2CapWireFactory_legal w) m n sp hIdx,
     r2a2CapInv_step w m sp.percept hInv⟩
 
-def r2a2CapObservedEvents (w : WireInterface) (m : WireState w) (p : PolyPercept w.iface) :
-    List (ConsumptionEvent R2A2CapSite) :=
-  let next := (r2a2CapWireFactory.step w m p).2
-  let isReset := decide (next.stepCount < m.stepCount) || (m.prev.isSome && next.prev.isNone)
-  let stepDelta := next.stepCount - m.stepCount
-  List.replicate stepDelta (.direct .tdSparseAndStats .arriving) ++
-    [.creditTrace .idbdMetaTraces, .unitTurnover .sparseBankGt,
-     .stateMaintenance .pendingTransition] ++
-    if isReset then [.reset] else []
-
-theorem r2a2CapObservedEvents_eq (w : WireInterface) (m : WireState w) (p : PolyPercept w.iface) :
-    r2a2CapObservedEvents w m p =
-      [.direct .tdSparseAndStats .arriving,
-       .creditTrace .idbdMetaTraces,
-       .unitTurnover .sparseBankGt,
-       .stateMaintenance .pendingTransition] := by
-  have hStep := r2a2CapWireFactory_step_eq w m p
-  have hCount : (r2a2CapWireFactory.step w m p).2.stepCount = m.stepCount + 1 := by
-    rw [hStep]
-    exact r2a2CapStep_stepCount w m p
-  have hPrevSome : (r2a2CapWireFactory.step w m p).2.prev.isSome = true := by
-    rw [hStep]
-    exact r2a2CapStep_prev_isSome w m p
-  have hPrevNone : (r2a2CapWireFactory.step w m p).2.prev.isNone = false := by
-    cases h : (r2a2CapWireFactory.step w m p).2.prev with
-    | none => simp [h] at hPrevSome
-    | some _ => rfl
-  have hNotLt : ¬ (m.stepCount + 1 < m.stepCount) := by omega
-  have hDelta : m.stepCount + 1 - m.stepCount = 1 := by omega
-  unfold r2a2CapObservedEvents
-  dsimp only
-  rw [hCount, hPrevNone, hDelta, decide_eq_false hNotLt]
-  simp
-
-theorem r2a2CapObservedEvents_onceOnly (w : WireInterface) (m : WireState w)
-    (p : PolyPercept w.iface) :
-    OnceOnlyEvents (r2a2CapObservedEvents w m p) ∧ NoAgentReset (r2a2CapObservedEvents w m p) := by
-  rw [r2a2CapObservedEvents_eq]
-  refine ⟨⟨?_, List.nodup_singleton R2A2CapSite.tdSparseAndStats⟩, ?_⟩
-  · intro s src hMem
-    simp only [List.mem_cons, List.not_mem_nil, or_false] at hMem
-    rcases hMem with hEq | hEq | hEq | hEq
-    · exact (ConsumptionEvent.direct.inj hEq).2
-    · cases hEq
-    · cases hEq
-    · cases hEq
-  · intro hMem
-    simp only [List.mem_cons, List.not_mem_nil, or_false] at hMem
-    rcases hMem with hEq | hEq | hEq | hEq <;> cases hEq
-
-def r2a2CapOneStreamAgent (w : WireInterface) (seed : UInt64)
-    (W : WorldInterface.World) (perceptOf : W.Obs × Rat → PolyPercept w.iface)
-    (decodeAct : PolyAction w.iface → W.Act) :
-    WorldInterface.Agent W.Obs W.Act where
-  Memory := WireState w
-  initial := r2a2CapWireFactory.init w seed
-  act m pair :=
-    let out := r2a2CapWireFactory.step w m (perceptOf pair)
-    (decodeAct out.1, out.2)
-
-def r2a2CapOneStreamLearner (w : WireInterface) (seed : UInt64)
-    (W : WorldInterface.World) (perceptOf : W.Obs × Rat → PolyPercept w.iface)
-    (decodeAct : PolyAction w.iface → W.Act)
-    (cost : WireState w → W.Obs × Rat → Nat)
-    (back : WireState w → WireState w) : OneStream.Learner :=
-  OneStream.learner W
-    (r2a2CapOneStreamAgent w seed W perceptOf decodeAct)
-    (fun m pair => (r2a2CapObservedEvents w m (perceptOf pair)).map toOneStreamUpdate)
-    cost
-    back
-
-theorem r2a2Cap_oneStream_clauses (w : WireInterface) (seed : UInt64)
-    (W : WorldInterface.World) (perceptOf : W.Obs × Rat → PolyPercept w.iface)
-    (decodeAct : PolyAction w.iface → W.Act)
-    (cost : WireState w → W.Obs × Rat → Nat)
-    (back : WireState w → WireState w) :
-    let L := r2a2CapOneStreamLearner w seed W perceptOf decodeAct cost back
-    OneStream.learnsOnArrival.holds L ∧
-      OneStream.learnsEveryStep.holds L ∧
-      OneStream.plansEveryStep.holds L ∧
-      OneStream.neverResetsItself.holds L ∧
-      OneStream.keepsItsMemory.holds L := by
-  intro L
-  have hUpd : ∀ (m : L.Memory) (pair : L.Obs × Rat),
-      L.updates m pair = [.learn (.stream 0), .other, .other, .other] := by
-    intro m pair
-    have hEq := r2a2CapObservedEvents_eq w m (perceptOf pair)
-    change (r2a2CapObservedEvents w m (perceptOf pair)).map toOneStreamUpdate = _
-    rw [hEq]
-    rfl
-  refine ⟨?_, ?_, ?_, ?_, ?_⟩
-  · intro ins t s m _
-    change OneStream.learnCount (L.updates m (L.given s m (ins t))) ≤ 1 ∧
-      ∀ d, OneStream.Update.learn d ∈ L.updates m (L.given s m (ins t)) → d = .stream 0
-    rw [hUpd]
-    refine ⟨by decide, fun d hMem => ?_⟩
-    simp only [List.mem_cons, List.not_mem_nil, or_false] at hMem
-    rcases hMem with hEq | hEq | hEq | hEq
-    · exact OneStream.Update.learn.inj hEq
-    · cases hEq
-    · cases hEq
-    · cases hEq
-  · intro _ ins t s m _
-    change ∃ d, OneStream.Update.learn d ∈ L.updates m (L.given s m (ins t))
-    rw [hUpd]
-    exact ⟨.stream 0, List.mem_cons_self ..⟩
-  · rintro ⟨ins, t, s, m, _, hPlan⟩
-    change OneStream.Update.plan ∈ L.updates m (L.given s m (ins t)) at hPlan
-    rw [hUpd] at hPlan
-    simp only [List.mem_cons, List.not_mem_nil, or_false] at hPlan
-    rcases hPlan with hEq | hEq | hEq | hEq <;> cases hEq
-  · intro ins t s m _ hReset
-    change OneStream.Update.reset ∈ L.updates m (L.given s m (ins t)) at hReset
-    rw [hUpd] at hReset
-    simp only [List.mem_cons, List.not_mem_nil, or_false] at hReset
-    rcases hReset with hEq | hEq | hEq | hEq <;> cases hEq
-  · intro ins t s m _
-    rfl
+private theorem learned_wBias_of_wireFactory_step_entry
+    (factory : PolyWireFactory WireState)
+    (hLegal : ∀ w m p, PolyAction.Legal p.available (factory.step w m p).1)
+    (w : WireInterface) (seed : UInt64) (p0 p1 : PolyPercept w.iface)
+    (hEntry :
+      let s0 := factory.init w seed
+      let s1 := (factory.step w s0 p0).2
+      let s2 := (factory.step w s1 p1).2
+      ∃ pa : Fin w.iface.maxActions.word.toNat,
+        s1.head.wBias[pa.val]? = some .zero ∧
+        s2.head.wBias[pa.val]? = some twoStepBiasNewConst) :
+    let agent := wireFactoryToPolyAgent factory w seed (hLegal w)
+    let s0 := agent.initial
+    let s1 := (agent.act s0 p0).2
+    let s2 := (agent.act s1 p1).2
+    ∃ pa : Fin w.iface.maxActions.word.toNat,
+      ((r2a2CapMemoryPartition w).learned s1).wBias[pa.val]? = some .zero ∧
+      ((r2a2CapMemoryPartition w).learned s2).wBias[pa.val]? = some twoStepBiasNewConst :=
+  hEntry
 
 theorem r2a2Cap_twoStep_learned_entry (w : WireInterface) (seed : UInt64)
     (p0 p1 : PolyPercept w.iface) (hRew : p1.reward = Binary32.one) :
@@ -424,21 +408,194 @@ theorem r2a2Cap_twoStep_learned_entry (w : WireInterface) (seed : UInt64)
     ∃ pa : Fin w.iface.maxActions.word.toNat,
       ((r2a2CapMemoryPartition w).learned s1).wBias[pa.val]? = some .zero ∧
       ((r2a2CapMemoryPartition w).learned s2).wBias[pa.val]? = some twoStepBiasNewConst :=
-  r2a2CapStep_twoStep_wBias_entry w seed p0 p1 hRew
+  learned_wBias_of_wireFactory_step_entry r2a2CapWireFactory r2a2CapWireFactory_legal
+    w seed p0 p1 (r2a2CapStep_twoStep_wBias_entry w seed p0 p1 hRew)
+
+private theorem pending_eq_prev (w : WireInterface) (s : WireState w) :
+    (r2a2CapMemoryPartition w).pending s = s.prev :=
+  rfl
+
+def wireFactoryPendingOverwrite
+    {State : WireInterface → Type}
+    (factory : PolyWireFactory State)
+    (w : WireInterface)
+    (part : MemoryPartition (State w))
+    (Inv : State w → Prop) : Prop :=
+  ∃ nextPending : part.Learned → part.Learned → part.Auxiliary → PolyPercept w.iface →
+      PolyAction w.iface → part.Pending,
+    ∀ m p, Inv m →
+      part.pending (factory.step w m p).2 =
+        nextPending (part.learned m) (part.learned (factory.step w m p).2)
+          (part.auxiliary m) p (factory.step w m p).1
+
+def wireFactoryOnceOnlyOfSingleStage
+    {State : WireInterface → Type} {Site : Type}
+    (factory : PolyWireFactory State)
+    (hLegal : ∀ w m p, PolyAction.Legal p.available (factory.step w m p).1)
+    (w : WireInterface) (seed : UInt64)
+    (part : MemoryPartition (State w))
+    (Inv : State w → Prop)
+    (hInit : Inv (factory.init w seed))
+    (hStep : ∀ m p, Inv m → Inv (factory.step w m p).2)
+    (site : Site)
+    (hPrev : wireFactoryPendingOverwrite factory w part Inv) :
+    OnceOnlyNoReplay (wireFactoryToPolyAgent factory w seed (hLegal w)) part Site where
+  Inv := Inv
+  inv_init := hInit
+  inv_step := hStep
+  stages := [⟨.direct site .arriving, fun m p => (factory.step w m p).2⟩]
+  exec_sound _ _ _ := rfl
+  stages_sound st hMem := by
+    rw [List.mem_singleton] at hMem
+    subst hMem
+    trivial
+  onceOnly := by
+    refine ⟨?_, List.nodup_singleton site⟩
+    intro s src hMem
+    simp only [stageEvents, List.map_singleton, List.mem_singleton] at hMem
+    exact (ConsumptionEvent.direct.inj hMem).2
+  noReset := by
+    intro hMem
+    simp only [stageEvents, List.map_singleton, List.mem_singleton] at hMem
+    cases hMem
+  pending_overwrite := hPrev
+
+private theorem wireFactoryOnceOnlyOfSingleStage_mem_stageEvents
+    {State : WireInterface → Type} {Site : Type}
+    (factory : PolyWireFactory State)
+    (hLegal : ∀ w m p, PolyAction.Legal p.available (factory.step w m p).1)
+    (w : WireInterface) (seed : UInt64)
+    (part : MemoryPartition (State w))
+    (Inv : State w → Prop)
+    (hInit : Inv (factory.init w seed))
+    (hStep : ∀ m p, Inv m → Inv (factory.step w m p).2)
+    (site : Site)
+    (hPrev : wireFactoryPendingOverwrite factory w part Inv) :
+    ConsumptionEvent.direct site .arriving ∈
+      stageEvents (wireFactoryOnceOnlyOfSingleStage factory hLegal w seed part Inv
+        hInit hStep site hPrev).stages :=
+  List.mem_map.mpr ⟨_, List.mem_cons_self .., rfl⟩
+
+private theorem wireFactoryPendingOverwrite_iff
+    {State : WireInterface → Type}
+    (factory : PolyWireFactory State)
+    (hLegal : ∀ w m p, PolyAction.Legal p.available (factory.step w m p).1)
+    (w : WireInterface) (seed : UInt64)
+    (part : MemoryPartition (State w))
+    (Inv : State w → Prop) :
+    wireFactoryPendingOverwrite factory w part Inv ↔
+      PendingMarkovOverwrite (wireFactoryToPolyAgent factory w seed (hLegal w)) part Inv :=
+  Iff.rfl
 
 def R2A2CapPrevOverwriteLaw (w : WireInterface) : Prop :=
-  PendingMarkovOverwrite (r2a2CapPolyAgent w 0) (r2a2CapMemoryPartition w) (R2A2CapInv w)
+  wireFactoryPendingOverwrite r2a2CapWireFactory w (r2a2CapMemoryPartition w) (R2A2CapInv w)
+
+theorem r2a2CapPrevOverwriteLaw_iff_pendingMarkovOverwrite (w : WireInterface) (seed : UInt64) :
+    R2A2CapPrevOverwriteLaw w ↔
+      PendingMarkovOverwrite (r2a2CapPolyAgent w seed) (r2a2CapMemoryPartition w) (R2A2CapInv w) :=
+  wireFactoryPendingOverwrite_iff r2a2CapWireFactory r2a2CapWireFactory_legal w seed
+    (r2a2CapMemoryPartition w) (R2A2CapInv w)
+
+theorem r2a2CapPrevOverwriteLaw_of_step_prev_eq (w : WireInterface) (Inv : WireState w → Prop)
+    (nextPending : R2A2CapLearned → R2A2CapLearned → R2A2CapAuxiliary → PolyPercept w.iface →
+      PolyAction w.iface → Option (PrevRecord w.iface.maxActions.word.toNat))
+    (hEq : ∀ m p, Inv m →
+      (r2a2CapStep w m p).2.prev =
+        nextPending ((r2a2CapMemoryPartition w).learned m)
+          ((r2a2CapMemoryPartition w).learned (r2a2CapStep w m p).2)
+          ((r2a2CapMemoryPartition w).auxiliary m) p (r2a2CapStep w m p).1) :
+    wireFactoryPendingOverwrite r2a2CapWireFactory w (r2a2CapMemoryPartition w) Inv := by
+  refine ⟨nextPending, fun m p hInv => ?_⟩
+  rw [pending_eq_prev, r2a2CapWireFactory_step_eq]
+  exact hEq m p hInv
+
+def r2a2Cap_onceOnlyNoReplay_of_inv_prevOverwrite (w : WireInterface) (seed : UInt64)
+    (Inv : WireState w → Prop)
+    (hInit : Inv (r2a2CapWireFactory.init w seed))
+    (hStep : ∀ m p, Inv m → Inv (r2a2CapWireFactory.step w m p).2)
+    (hPrev : wireFactoryPendingOverwrite r2a2CapWireFactory w (r2a2CapMemoryPartition w) Inv) :
+    OnceOnlyNoReplay (r2a2CapPolyAgent w seed) (r2a2CapMemoryPartition w) R2A2CapSite :=
+  wireFactoryOnceOnlyOfSingleStage r2a2CapWireFactory r2a2CapWireFactory_legal w seed
+    (r2a2CapMemoryPartition w) Inv hInit hStep R2A2CapSite.tdSparseAndStats hPrev
 
 def r2a2Cap_onceOnlyNoReplay_of_prevOverwrite (w : WireInterface) (seed : UInt64)
     (hPrev : R2A2CapPrevOverwriteLaw w) :
-    OnceOnlyNoReplay (r2a2CapPolyAgent w seed) R2A2CapSite where
-  toStepTraceOnceOnly := r2a2Cap_stepTraceOnceOnly w seed
-  pending_overwrite := hPrev
+    OnceOnlyNoReplay (r2a2CapPolyAgent w seed) (r2a2CapMemoryPartition w) R2A2CapSite :=
+  r2a2Cap_onceOnlyNoReplay_of_inv_prevOverwrite w seed (R2A2CapInv w)
+    (r2a2CapInv_init w seed) (fun m p hm => r2a2CapInv_step w m p hm) hPrev
 
 def r2a2CapWireFactory_onceOnly_of_prevOverwrite
     (hPrev : ∀ w, R2A2CapPrevOverwriteLaw w) :
-    PolyWireFactoryOnceOnly r2a2CapWireFactory (fun _ => R2A2CapSite) where
+    PolyWireFactoryOnceOnly r2a2CapWireFactory r2a2CapMemoryPartition (fun _ => R2A2CapSite) where
   legal w _ := r2a2CapWireFactory_legal w
   contract w _ seed := r2a2Cap_onceOnlyNoReplay_of_prevOverwrite w seed (hPrev w)
+
+theorem r2a2Cap_directCountUpTo_le_one_of_prevOverwrite (w : WireInterface) (seed : UInt64)
+    (hPrev : R2A2CapPrevOverwriteLaw w)
+    (horizon : Nat) (site : R2A2CapSite) (experience : Nat) :
+    directCountUpTo (r2a2Cap_onceOnlyNoReplay_of_prevOverwrite w seed hPrev).trace
+      horizon site experience ≤ 1 :=
+  (r2a2Cap_onceOnlyNoReplay_of_prevOverwrite w seed hPrev).directCountUpTo_le_one
+    horizon site experience
+
+theorem r2a2Cap_directCountUpTo_eq_one_of_prevOverwrite (w : WireInterface) (seed : UInt64)
+    (hPrev : R2A2CapPrevOverwriteLaw w)
+    (horizon : Nat) {experience : Nat} (hlt : experience < horizon) :
+    directCountUpTo (r2a2Cap_onceOnlyNoReplay_of_prevOverwrite w seed hPrev).trace
+      horizon .tdSparseAndStats experience = 1 :=
+  (r2a2Cap_onceOnlyNoReplay_of_prevOverwrite w seed hPrev).directCountUpTo_eq_one_of_mem
+    horizon .tdSparseAndStats hlt
+    (wireFactoryOnceOnlyOfSingleStage_mem_stageEvents r2a2CapWireFactory r2a2CapWireFactory_legal
+      w seed (r2a2CapMemoryPartition w) (R2A2CapInv w)
+      (r2a2CapInv_init w seed) (fun m p hm => r2a2CapInv_step w m p hm)
+      R2A2CapSite.tdSparseAndStats hPrev)
+
+def r2a2Cap_onceOnlyNoReplay_resume_of_prevOverwrite (w : WireInterface) (seed : UInt64)
+    (hPrev : R2A2CapPrevOverwriteLaw w)
+    (world : PolyWorld w.iface) (start : world.State) (checkpoint : Nat) :
+    OnceOnlyNoReplay
+      ((r2a2CapPolyAgent w seed).resume (memoryAt world (r2a2CapPolyAgent w seed) start checkpoint))
+      (r2a2CapMemoryPartition w) R2A2CapSite :=
+  (r2a2Cap_onceOnlyNoReplay_of_prevOverwrite w seed hPrev).resume _
+    ((r2a2Cap_onceOnlyNoReplay_of_prevOverwrite w seed hPrev).inv_memoryAt world start checkpoint)
+
+theorem r2a2Cap_checkpointRoundtrip_of_prevOverwrite (w : WireInterface) (seed : UInt64)
+    (hPrev : R2A2CapPrevOverwriteLaw w)
+    (fmt : Format (WireState w)) (hLawful : fmt.Lawful)
+    (world : PolyWorld w.iface) (start : world.State) (checkpoint : Nat) :
+    let cert := r2a2Cap_onceOnlyNoReplay_of_prevOverwrite w seed hPrev
+    let saved := memoryAt world (r2a2CapPolyAgent w seed) start checkpoint
+    ∃ restored,
+      fmt.decode (fmt.encode saved) = some (restored, []) ∧
+      restored = saved ∧
+      Nonempty (OnceOnlyNoReplay ((r2a2CapPolyAgent w seed).resume restored)
+        (r2a2CapMemoryPartition w) R2A2CapSite) ∧
+      (∀ k, loop world ((r2a2CapPolyAgent w seed).resume restored)
+          (stateAt world (r2a2CapPolyAgent w seed) start checkpoint) k =
+        loop world (r2a2CapPolyAgent w seed) start (checkpoint + k)) ∧
+      (∀ k site e, e < checkpoint →
+        directCountInStep (cert.trace (checkpoint + k)) (checkpoint + k) site e = 0 ∧
+        directCountUpTo cert.trace (checkpoint + k) site e =
+          directCountUpTo cert.trace checkpoint site e ∧
+        directCountUpTo cert.trace (checkpoint + k) site e ≤ 1) :=
+  (r2a2Cap_onceOnlyNoReplay_of_prevOverwrite w seed hPrev).checkpointRoundtrip_resume
+    fmt hLawful world start checkpoint
+
+theorem r2a2Cap_oneStream_clauses_of_prevOverwrite (w : WireInterface) (seed : UInt64)
+    (hPrev : R2A2CapPrevOverwriteLaw w)
+    (W : WorldInterface.World) (perceptOf : W.Obs × Rat → PolyPercept w.iface)
+    (decodeAct : PolyAction w.iface → W.Act)
+    (cost : WireState w → W.Obs × Rat → Nat)
+    (back : WireState w → WireState w) (hBack : ∀ m, back m = m) :
+    let L := onceOnlyNoReplayOneStreamLearner
+      (r2a2Cap_onceOnlyNoReplay_of_prevOverwrite w seed hPrev) W perceptOf decodeAct cost back
+    OneStream.learnsOnArrival.holds L ∧
+      OneStream.learnsEveryStep.holds L ∧
+      OneStream.plansEveryStep.holds L ∧
+      OneStream.neverResetsItself.holds L ∧
+      OneStream.keepsItsMemory.holds L ∧
+      OneStream.resumesWhereStopped.holds L :=
+  onceOnlyNoReplay_toOneStreamClauses
+    (r2a2Cap_onceOnlyNoReplay_of_prevOverwrite w seed hPrev) W perceptOf decodeAct cost back hBack
 
 end AcornVerif.R2A2CapOnceOnly

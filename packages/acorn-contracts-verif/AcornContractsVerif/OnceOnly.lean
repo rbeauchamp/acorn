@@ -602,7 +602,7 @@ def StageSound {M : Type} {iface : PolyInterface} {Site : Type}
       part.learned (st.apply m₁ p) = part.learned (st.apply m₂ p))
   | .reset => True
 
-def PendingMarkovOverwrite {iface : PolyInterface} (agent : PolyAgent iface)
+def PendingPreStepOverwrite {iface : PolyInterface} (agent : PolyAgent iface)
     (part : MemoryPartition agent.Memory) (Inv : agent.Memory → Prop) : Prop :=
   ∃ nextPending : part.Learned → part.Auxiliary → PolyPercept iface → PolyAction iface →
       part.Pending,
@@ -610,8 +610,24 @@ def PendingMarkovOverwrite {iface : PolyInterface} (agent : PolyAgent iface)
       part.pending (agent.act m p).2 =
         nextPending (part.learned m) (part.auxiliary m) p (agent.act m p).1
 
-structure StepTraceOnceOnly {iface : PolyInterface} (agent : PolyAgent iface) (Site : Type) where
-  part : MemoryPartition agent.Memory
+def PendingMarkovOverwrite {iface : PolyInterface} (agent : PolyAgent iface)
+    (part : MemoryPartition agent.Memory) (Inv : agent.Memory → Prop) : Prop :=
+  ∃ nextPending : part.Learned → part.Learned → part.Auxiliary → PolyPercept iface →
+      PolyAction iface → part.Pending,
+    ∀ m p, Inv m →
+      part.pending (agent.act m p).2 =
+        nextPending (part.learned m) (part.learned (agent.act m p).2)
+          (part.auxiliary m) p (agent.act m p).1
+
+theorem PendingPreStepOverwrite.toMarkov {iface : PolyInterface} {agent : PolyAgent iface}
+    {part : MemoryPartition agent.Memory} {Inv : agent.Memory → Prop}
+    (h : PendingPreStepOverwrite agent part Inv) :
+    PendingMarkovOverwrite agent part Inv := by
+  obtain ⟨nextPending, hLaw⟩ := h
+  exact ⟨fun preL _ aux p a => nextPending preL aux p a, hLaw⟩
+
+structure StepTraceOnceOnly {iface : PolyInterface} (agent : PolyAgent iface)
+    (part : MemoryPartition agent.Memory) (Site : Type) where
   Inv : agent.Memory → Prop
   inv_init : Inv agent.initial
   inv_step : ∀ m p, Inv m → Inv (agent.act m p).2
@@ -621,47 +637,48 @@ structure StepTraceOnceOnly {iface : PolyInterface} (agent : PolyAgent iface) (S
   onceOnly : OnceOnlyEvents (stageEvents stages)
   noReset : NoAgentReset (stageEvents stages)
 
-structure OnceOnlyNoReplay {iface : PolyInterface} (agent : PolyAgent iface) (Site : Type) extends
-    StepTraceOnceOnly agent Site where
+structure OnceOnlyNoReplay {iface : PolyInterface} (agent : PolyAgent iface)
+    (part : MemoryPartition agent.Memory) (Site : Type) extends
+    StepTraceOnceOnly agent part Site where
   pending_overwrite : PendingMarkovOverwrite agent part Inv
 
 namespace StepTraceOnceOnly
 
-variable {iface : PolyInterface} {agent : PolyAgent iface} {Site : Type}
+variable {iface : PolyInterface} {agent : PolyAgent iface}
+  {part : MemoryPartition agent.Memory} {Site : Type}
 
-def trace (c : StepTraceOnceOnly agent Site) : Nat → List (ConsumptionEvent Site) :=
+def trace (c : StepTraceOnceOnly agent part Site) : Nat → List (ConsumptionEvent Site) :=
   fun _ => stageEvents c.stages
 
-theorem inv_driven (c : StepTraceOnceOnly agent Site) (percepts : Nat → PolyPercept iface)
+theorem inv_driven (c : StepTraceOnceOnly agent part Site) (percepts : Nat → PolyPercept iface)
     (time : Nat) : c.Inv (driven agent percepts time) := by
   induction time with
   | zero => exact c.inv_init
   | succ time ih => exact c.inv_step _ _ ih
 
-theorem inv_memoryAt (c : StepTraceOnceOnly agent Site) (world : PolyWorld iface)
+theorem inv_memoryAt (c : StepTraceOnceOnly agent part Site) (world : PolyWorld iface)
     (start : world.State) (time : Nat) : c.Inv (memoryAt world agent start time) := by
   rw [memoryAt_driven]
   exact c.inv_driven (perceptAt world agent start) time
 
-theorem directCountUpTo_le_one [DecidableEq Site] (c : StepTraceOnceOnly agent Site)
+theorem directCountUpTo_le_one [DecidableEq Site] (c : StepTraceOnceOnly agent part Site)
     (horizon : Nat) (site : Site) (experience : Nat) :
     directCountUpTo c.trace horizon site experience ≤ 1 :=
   onceOnlyEvents_directCountUpTo_le_one (fun _ => c.onceOnly) horizon site experience
 
-theorem directCountUpTo_eq_zero_of_ge [DecidableEq Site] (c : StepTraceOnceOnly agent Site)
+theorem directCountUpTo_eq_zero_of_ge [DecidableEq Site] (c : StepTraceOnceOnly agent part Site)
     (horizon : Nat) (site : Site) {experience : Nat} (hle : horizon ≤ experience) :
     directCountUpTo c.trace horizon site experience = 0 :=
   onceOnlyEvents_directCountUpTo_eq_zero_of_ge (fun _ => c.onceOnly) horizon site hle
 
-theorem directCountUpTo_eq_one_of_mem [DecidableEq Site] (c : StepTraceOnceOnly agent Site)
+theorem directCountUpTo_eq_one_of_mem [DecidableEq Site] (c : StepTraceOnceOnly agent part Site)
     (horizon : Nat) (site : Site) {experience : Nat} (hlt : experience < horizon)
     (hMem : ConsumptionEvent.direct site .arriving ∈ stageEvents c.stages) :
     directCountUpTo c.trace horizon site experience = 1 :=
   onceOnlyEvents_directCountUpTo_eq_one_of_mem (fun _ => c.onceOnly) horizon site hlt hMem
 
-def resume (c : StepTraceOnceOnly agent Site) (m : agent.Memory) (hm : c.Inv m) :
-    StepTraceOnceOnly (agent.resume m) Site where
-  part := c.part
+def resume (c : StepTraceOnceOnly agent part Site) (m : agent.Memory) (hm : c.Inv m) :
+    StepTraceOnceOnly (agent.resume m) part Site where
   Inv := c.Inv
   inv_init := hm
   inv_step := c.inv_step
@@ -675,21 +692,22 @@ end StepTraceOnceOnly
 
 namespace OnceOnlyNoReplay
 
-variable {iface : PolyInterface} {agent : PolyAgent iface} {Site : Type}
+variable {iface : PolyInterface} {agent : PolyAgent iface}
+  {part : MemoryPartition agent.Memory} {Site : Type}
 
-def resume (c : OnceOnlyNoReplay agent Site) (m : agent.Memory) (hm : c.Inv m) :
-    OnceOnlyNoReplay (agent.resume m) Site where
+def resume (c : OnceOnlyNoReplay agent part Site) (m : agent.Memory) (hm : c.Inv m) :
+    OnceOnlyNoReplay (agent.resume m) part Site where
   toStepTraceOnceOnly := c.toStepTraceOnceOnly.resume m hm
   pending_overwrite := c.pending_overwrite
 
-theorem checkpointRoundtrip_resume [DecidableEq Site] (c : OnceOnlyNoReplay agent Site)
+theorem checkpointRoundtrip_resume [DecidableEq Site] (c : OnceOnlyNoReplay agent part Site)
     (fmt : Format agent.Memory) (hLawful : fmt.Lawful)
     (world : PolyWorld iface) (start : world.State) (checkpoint : Nat) :
     let saved := memoryAt world agent start checkpoint
     ∃ restored,
       fmt.decode (fmt.encode saved) = some (restored, []) ∧
       restored = saved ∧
-      Nonempty (OnceOnlyNoReplay (agent.resume restored) Site) ∧
+      Nonempty (OnceOnlyNoReplay (agent.resume restored) part Site) ∧
       (∀ k, loop world (agent.resume restored) (stateAt world agent start checkpoint) k =
         loop world agent start (checkpoint + k)) ∧
       (∀ k site e, e < checkpoint →
@@ -723,13 +741,21 @@ theorem checkpointRoundtrip_resume [DecidableEq Site] (c : OnceOnlyNoReplay agen
     (res.1, extra.apply res.2 p)
   legal m p := agent.legal m p
 
-def composeModelPlan (c : OnceOnlyNoReplay agent Site)
+def composeModelPlan {Key : Type} (c : OnceOnlyNoReplay agent part Site)
     (planSite : Site) (origin : QueryOrigin)
     (planApply : agent.Memory → PolyPercept iface → agent.Memory)
-    (hSound : StageSound c.part ⟨.modelPlan planSite origin, planApply⟩)
-    (hInv : ∀ m p, c.Inv m → c.Inv (planApply m p)) :
-    OnceOnlyNoReplay (appendStageAgent agent ⟨.modelPlan planSite origin, planApply⟩) Site where
-  part := c.part
+    (hSound : StageSound part ⟨.modelPlan planSite origin, planApply⟩)
+    (hInv : ∀ m p, c.Inv m → c.Inv (planApply m p))
+    (key : part.Learned → Key)
+    (hKeyPlan : ∀ m p, key (part.learned (planApply m p)) = key (part.learned m))
+    (hKeyOver : ∃ nextPending : part.Learned → Key → part.Auxiliary → PolyPercept iface →
+        PolyAction iface → part.Pending,
+      ∀ m p, c.Inv m →
+        part.pending (agent.act m p).2 =
+          nextPending (part.learned m) (key (part.learned (agent.act m p).2))
+            (part.auxiliary m) p (agent.act m p).1) :
+    OnceOnlyNoReplay (appendStageAgent agent ⟨.modelPlan planSite origin, planApply⟩)
+      part Site where
   Inv := c.Inv
   inv_init := c.inv_init
   inv_step m p hm := hInv _ p (c.inv_step m p hm)
@@ -769,34 +795,53 @@ def composeModelPlan (c : OnceOnlyNoReplay agent Site)
     rw [List.map_append, List.map_singleton]
     exact hBoth.2
   pending_overwrite := by
-    obtain ⟨nextPending, hLaw⟩ := c.pending_overwrite
-    refine ⟨nextPending, fun m p hm => ?_⟩
-    change c.part.pending (planApply (agent.act m p).2 p) =
-      nextPending (c.part.learned m) (c.part.auxiliary m) p (agent.act m p).1
-    rw [hSound.2.1 (agent.act m p).2 p]
+    obtain ⟨nextPending, hLaw⟩ := hKeyOver
+    refine ⟨fun preL postL aux p a => nextPending preL (key postL) aux p a, fun m p hm => ?_⟩
+    change part.pending (planApply (agent.act m p).2 p) =
+      nextPending (part.learned m) (key (part.learned (planApply (agent.act m p).2 p)))
+        (part.auxiliary m) p (agent.act m p).1
+    rw [hSound.2.1 (agent.act m p).2 p, hKeyPlan (agent.act m p).2 p]
     exact hLaw m p hm
+
+def composeModelPlanOfPreStep (c : OnceOnlyNoReplay agent part Site)
+    (planSite : Site) (origin : QueryOrigin)
+    (planApply : agent.Memory → PolyPercept iface → agent.Memory)
+    (hSound : StageSound part ⟨.modelPlan planSite origin, planApply⟩)
+    (hInv : ∀ m p, c.Inv m → c.Inv (planApply m p))
+    (hPre : PendingPreStepOverwrite agent part c.Inv) :
+    OnceOnlyNoReplay (appendStageAgent agent ⟨.modelPlan planSite origin, planApply⟩)
+      part Site :=
+  c.composeModelPlan planSite origin planApply hSound hInv (fun _ => ()) (fun _ _ => rfl) (by
+    obtain ⟨nextPending, hLaw⟩ := hPre
+    exact ⟨fun preL _ aux p a => nextPending preL aux p a, hLaw⟩)
 
 end OnceOnlyNoReplay
 
 structure PolyWireFactoryStepTraceOnceOnly {AgentState : WireInterface → Type}
-    (factory : PolyWireFactory AgentState) (Site : WireInterface → Type) where
+    (factory : PolyWireFactory AgentState)
+    (part : (w : WireInterface) → MemoryPartition (AgentState w))
+    (Site : WireInterface → Type) where
   legal : ∀ w, factory.admitInterface w = true →
     ∀ (m : AgentState w) (p : PolyPercept w.iface),
       PolyAction.Legal p.available (factory.step w m p).1
   contract : ∀ w (hAdmit : factory.admitInterface w = true) (seed : UInt64),
-    StepTraceOnceOnly (wireFactoryToPolyAgent factory w seed (legal w hAdmit)) (Site w)
+    StepTraceOnceOnly (wireFactoryToPolyAgent factory w seed (legal w hAdmit)) (part w) (Site w)
 
 structure PolyWireFactoryOnceOnly {AgentState : WireInterface → Type}
-    (factory : PolyWireFactory AgentState) (Site : WireInterface → Type) where
+    (factory : PolyWireFactory AgentState)
+    (part : (w : WireInterface) → MemoryPartition (AgentState w))
+    (Site : WireInterface → Type) where
   legal : ∀ w, factory.admitInterface w = true →
     ∀ (m : AgentState w) (p : PolyPercept w.iface),
       PolyAction.Legal p.available (factory.step w m p).1
   contract : ∀ w (hAdmit : factory.admitInterface w = true) (seed : UInt64),
-    OnceOnlyNoReplay (wireFactoryToPolyAgent factory w seed (legal w hAdmit)) (Site w)
+    OnceOnlyNoReplay (wireFactoryToPolyAgent factory w seed (legal w hAdmit)) (part w) (Site w)
 
 theorem PolyWireFactoryOnceOnly.session_step_preserves {AgentState : WireInterface → Type}
-    {factory : PolyWireFactory AgentState} {Site : WireInterface → Type}
-    (cert : PolyWireFactoryOnceOnly factory Site) (w : WireInterface)
+    {factory : PolyWireFactory AgentState}
+    {part : (w : WireInterface) → MemoryPartition (AgentState w)}
+    {Site : WireInterface → Type}
+    (cert : PolyWireFactoryOnceOnly factory part Site) (w : WireInterface)
     (hAdmit : factory.admitInterface w = true) (seed : UInt64)
     (m : AgentState w) (n : Nat) (sp : StepPercept w.iface)
     (hIdx : sp.stepIndex.toNat = n)
@@ -809,12 +854,47 @@ theorem PolyWireFactoryOnceOnly.session_step_preserves {AgentState : WireInterfa
       (cert.legal w hAdmit) m n sp hIdx,
     (cert.contract w hAdmit seed).inv_step m sp.percept hInv⟩
 
+def trivialAllLearnedPartition (M : Type) : MemoryPartition M where
+  Learned := M
+  Credit := Unit
+  Pending := Unit
+  Auxiliary := Unit
+  learned := id
+  credit _ := ()
+  pending _ := ()
+  auxiliary _ := ()
+  sealed _ _ hL _ _ _ := hL
+
+def trivialAllLearnedPartition_admits_any {iface : PolyInterface} (agent : PolyAgent iface) :
+    OnceOnlyNoReplay agent (trivialAllLearnedPartition agent.Memory) Unit where
+  Inv _ := True
+  inv_init := trivial
+  inv_step _ _ _ := trivial
+  stages := [⟨.direct () .arriving, fun m p => (agent.act m p).2⟩]
+  exec_sound _ _ _ := rfl
+  stages_sound st hMem := by
+    rw [List.mem_singleton] at hMem
+    subst hMem
+    trivial
+  onceOnly := by
+    refine ⟨?_, List.nodup_singleton ()⟩
+    intro s src hMem
+    simp only [stageEvents, List.map_singleton, List.mem_singleton] at hMem
+    exact (ConsumptionEvent.direct.inj hMem).2
+  noReset := by
+    intro hMem
+    simp only [stageEvents, List.map_singleton, List.mem_singleton] at hMem
+    cases hMem
+  pending_overwrite := ⟨fun _ _ _ _ _ => (), fun _ _ _ => rfl⟩
+
 def rewardBit (r : Binary32) : Nat :=
   if r == Binary32.zero then 0 else 1
 
 theorem rewardBit_zero : rewardBit Binary32.zero = 0 := by decide
 
 theorem rewardBit_one : rewardBit Binary32.one = 1 := by decide
+
+theorem rewardBit_two : rewardBit ⟨2⟩ = 1 := by decide
 
 def zeroUnitScalar : UnitScalar :=
   Bounded32.project unitSigned Binary32.zero
@@ -831,11 +911,71 @@ def rewardPercept (iface : PolyInterface) (rew : Binary32) : PolyPercept iface w
   reward := rew
   signals := Vector.replicate iface.signalCount Binary32.zero
 
+def onlyFirstActionMask (maxActions : Word.Count) : ActionMask maxActions where
+  allowed := Vector.ofFn fun i : Fin maxActions.word.toNat => decide (i.val = 0)
+  nonempty := ⟨⟨0, maxActions.positive⟩, by simp⟩
+
+theorem onlyFirstActionMask_unique {maxActions : Word.Count}
+    (a : Fin maxActions.word.toNat)
+    (hLeg : (onlyFirstActionMask maxActions).allowed[a] = true) :
+    a = ⟨0, maxActions.positive⟩ := by
+  simp only [onlyFirstActionMask, Fin.getElem_fin, Vector.getElem_ofFn, decide_eq_true_eq] at hLeg
+  exact Fin.ext hLeg
+
+def forcedActionPercept (iface : PolyInterface) (rew : Binary32) : PolyPercept iface where
+  obs := blankObs iface.maxTokens iface.maxScalars
+  available := onlyFirstActionMask iface.maxActions
+  reward := rew
+  signals := Vector.replicate iface.signalCount Binary32.zero
+
 theorem rewardPercept_zero_ne_one (iface : PolyInterface) :
     rewardPercept iface Binary32.zero ≠ rewardPercept iface Binary32.one := by
   intro hEq
   have hRew : Binary32.zero = Binary32.one := congrArg PolyPercept.reward hEq
   exact absurd hRew (by decide)
+
+def polyHistorianAsPendingPart {iface : PolyInterface} (agent : PolyAgent iface) :
+    MemoryPartition (polyHistorian agent).Memory where
+  Learned := Unit
+  Credit := Unit
+  Pending := List (PolyPercept iface)
+  Auxiliary := Unit
+  learned _ := ()
+  credit _ := ()
+  pending record := record
+  auxiliary _ := ()
+  sealed _ _ _ _ hP _ := hP
+
+theorem polyHistorian_not_pendingOverwrite {iface : PolyInterface} (agent : PolyAgent iface)
+    (Inv : (polyHistorian agent).Memory → Prop)
+    (hInit : Inv (polyHistorian agent).initial)
+    (hStep : ∀ m p, Inv m → Inv ((polyHistorian agent).act m p).2) :
+    ¬ PendingMarkovOverwrite (polyHistorian agent) (polyHistorianAsPendingPart agent) Inv := by
+  rintro ⟨nextPending, hLaw⟩
+  let p := forcedActionPercept iface Binary32.zero
+  let m0 : (polyHistorian agent).Memory := (polyHistorian agent).initial
+  let m1 : (polyHistorian agent).Memory := ((polyHistorian agent).act m0 p).2
+  have hAct0 : ((polyHistorian agent).act m0 p).1 = ⟨0, iface.maxActions.positive⟩ :=
+    onlyFirstActionMask_unique _ ((polyHistorian agent).legal m0 p)
+  have hAct1 : ((polyHistorian agent).act m1 p).1 = ⟨0, iface.maxActions.positive⟩ :=
+    onlyFirstActionMask_unique _ ((polyHistorian agent).legal m1 p)
+  have h1 := hLaw m0 p hInit
+  have h2 := hLaw m1 p (hStep m0 p hInit)
+  change [p] = nextPending () () () p ((polyHistorian agent).act m0 p).1 at h1
+  change [p, p] = nextPending () () () p ((polyHistorian agent).act m1 p).1 at h2
+  rw [hAct0] at h1
+  rw [hAct1] at h2
+  have hEq : [p] = [p, p] := h1.trans h2.symm
+  have hLen := congrArg List.length hEq
+  simp only [List.length_cons, List.length_nil] at hLen
+  omega
+
+theorem polyHistorian_refuted_by_onceOnlyNoReplay {iface : PolyInterface}
+    (agent : PolyAgent iface) (Site : Type) :
+    ¬ Nonempty (OnceOnlyNoReplay (polyHistorian agent)
+      (polyHistorianAsPendingPart agent) Site) := by
+  rintro ⟨c⟩
+  exact polyHistorian_not_pendingOverwrite agent c.Inv c.inv_init c.inv_step c.pending_overwrite
 
 inductive DemoSite where
   | valueHead
@@ -929,40 +1069,50 @@ theorem replayBufferAgent_not_pendingOverwrite (iface : PolyInterface)
     ¬ PendingMarkovOverwrite (replayBufferAgent iface) (replayBufferAsPendingPart iface) Inv := by
   rintro ⟨nextPending, hLaw⟩
   let p0 := rewardPercept iface Binary32.zero
-  let p1 := rewardPercept iface Binary32.one
   let m0 := (replayBufferAgent iface).initial
   let sA1 := ((replayBufferAgent iface).act m0 p0).2
-  let sB1 := ((replayBufferAgent iface).act m0 p1).2
   have hA1 : sA1 = ⟨0, [⟨p0, p0.available.firstLegal, Binary32.zero⟩]⟩ := by
     simp [sA1, m0, replayBufferAgent, execStages, replayBufferStages, replayBufferDirectApply,
       replayBufferReplayApply, replayBufferAppendApply, p0, rewardPercept, rewardBit_zero]
-  have hB1 : sB1 = ⟨1, [⟨p1, p1.available.firstLegal, Binary32.one⟩]⟩ := by
-    simp [sB1, m0, replayBufferAgent, execStages, replayBufferStages, replayBufferDirectApply,
-      replayBufferReplayApply, replayBufferAppendApply, p1, rewardPercept, rewardBit_one]
-  let mC1 := ((replayBufferAgent iface).act sA1 p1).2
-  have hInvC1 : Inv mC1 := hStep _ _ (hStep _ _ hInit)
-  have hB1W : sB1.learnedWeight = 1 := by rw [hB1]
-  have hC1W : mC1.learnedWeight = 1 := by
-    simp [mC1, hA1, replayBufferAgent, execStages, replayBufferStages, replayBufferDirectApply,
-      replayBufferReplayApply, replayBufferAppendApply, p1, rewardPercept, rewardBit_zero,
-      rewardBit_one]
-  have hSame : ((replayBufferAgent iface).act sB1 p0).2.buffer =
-      ((replayBufferAgent iface).act mC1 p0).2.buffer := by
-    have h1 := hLaw sB1 p0 (hStep _ _ hInit)
-    have h2 := hLaw mC1 p0 hInvC1
-    change ((replayBufferAgent iface).act sB1 p0).2.buffer =
-      nextPending sB1.learnedWeight () p0 p0.available.firstLegal at h1
-    change ((replayBufferAgent iface).act mC1 p0).2.buffer =
-      nextPending mC1.learnedWeight () p0 p0.available.firstLegal at h2
-    rw [h1, h2, hB1W, hC1W]
-  have hLen1 : ((replayBufferAgent iface).act sB1 p0).2.buffer.length = 2 := by
-    simp [hB1, replayBufferAgent, execStages, replayBufferStages, replayBufferDirectApply,
+  have hInvA1 : Inv sA1 := hStep m0 p0 hInit
+  have hPost0 : ((replayBufferAgent iface).act m0 p0).2.learnedWeight = 0 := by
+    simp [m0, replayBufferAgent, execStages, replayBufferStages, replayBufferDirectApply,
+      replayBufferReplayApply, replayBufferAppendApply, p0, rewardPercept, rewardBit_zero]
+  have hPost1 : ((replayBufferAgent iface).act sA1 p0).2.learnedWeight = 0 := by
+    simp [hA1, replayBufferAgent, execStages, replayBufferStages, replayBufferDirectApply,
+      replayBufferReplayApply, replayBufferAppendApply, p0, rewardPercept, rewardBit_zero]
+  have hSame : ((replayBufferAgent iface).act m0 p0).2.buffer =
+      ((replayBufferAgent iface).act sA1 p0).2.buffer := by
+    have h1 := hLaw m0 p0 hInit
+    have h2 := hLaw sA1 p0 hInvA1
+    change ((replayBufferAgent iface).act m0 p0).2.buffer =
+      nextPending m0.learnedWeight ((replayBufferAgent iface).act m0 p0).2.learnedWeight ()
+        p0 p0.available.firstLegal at h1
+    change ((replayBufferAgent iface).act sA1 p0).2.buffer =
+      nextPending sA1.learnedWeight ((replayBufferAgent iface).act sA1 p0).2.learnedWeight ()
+        p0 p0.available.firstLegal at h2
+    have hPre0 : m0.learnedWeight = 0 := rfl
+    have hPre1 : sA1.learnedWeight = 0 := by rw [hA1]
+    rw [hPost0] at h1
+    rw [hPost1] at h2
+    rw [hPre0] at h1
+    rw [hPre1] at h2
+    exact h1.trans h2.symm
+  have hLen1 : ((replayBufferAgent iface).act m0 p0).2.buffer.length = 1 := by
+    simp [m0, replayBufferAgent, execStages, replayBufferStages, replayBufferDirectApply,
       replayBufferReplayApply, replayBufferAppendApply]
-  have hLen2 : ((replayBufferAgent iface).act mC1 p0).2.buffer.length = 3 := by
-    simp [mC1, hA1, replayBufferAgent, execStages, replayBufferStages, replayBufferDirectApply,
+  have hLen2 : ((replayBufferAgent iface).act sA1 p0).2.buffer.length = 2 := by
+    simp [hA1, replayBufferAgent, execStages, replayBufferStages, replayBufferDirectApply,
       replayBufferReplayApply, replayBufferAppendApply]
   have hLenEq := congrArg List.length hSame
   omega
+
+theorem replayBufferAgent_refuted_by_onceOnlyNoReplay (iface : PolyInterface) (Site : Type) :
+    ¬ Nonempty (OnceOnlyNoReplay (replayBufferAgent iface)
+      (replayBufferAsPendingPart iface) Site) := by
+  rintro ⟨c⟩
+  exact replayBufferAgent_not_pendingOverwrite iface c.Inv c.inv_init c.inv_step
+    c.pending_overwrite
 
 theorem replayBufferAgent_reachable_replays_lag1 (iface : PolyInterface) :
     let stream : Nat → PolyPercept iface := fun t =>
@@ -985,29 +1135,29 @@ theorem replayBufferAgent_reachable_replays_lag1 (iface : PolyInterface) :
     replayBufferReplayApply, replayBufferAppendApply, h1, rewardPercept, rewardBit_zero,
     rewardBit_one]
 
-structure StickySlotState where
+structure StickySlotState (iface : PolyInterface) where
   learnedWeight : Nat
-  slot : Option Nat
+  slot : Option (PolyPercept iface)
   deriving DecidableEq
 
 def stickySlotReplayAgent (iface : PolyInterface) : PolyAgent iface where
-  Memory := StickySlotState
+  Memory := StickySlotState iface
   initial := ⟨0, none⟩
   act st p :=
     let r := rewardBit p.reward
     let nextW := match st.slot with
       | none => st.learnedWeight
-      | some old => st.learnedWeight + old + r
+      | some old => st.learnedWeight + rewardBit old.reward + r
     let nextSlot := match st.slot with
-      | none => some r
+      | none => some p
       | some old => some old
     (p.available.firstLegal, ⟨nextW, nextSlot⟩)
   legal _ p := p.available.firstLegal_allowed
 
-def stickySlotPartition : MemoryPartition StickySlotState where
+def stickySlotPartition (iface : PolyInterface) : MemoryPartition (StickySlotState iface) where
   Learned := Nat
   Credit := Unit
-  Pending := Option Nat
+  Pending := Option (PolyPercept iface)
   Auxiliary := Unit
   learned st := st.learnedWeight
   credit _ := ()
@@ -1022,32 +1172,48 @@ def stickySlotPartition : MemoryPartition StickySlotState where
     rfl
 
 theorem stickySlotReplay_not_pendingOverwrite (iface : PolyInterface)
-    (Inv : StickySlotState → Prop)
+    (Inv : StickySlotState iface → Prop)
     (hInit : Inv (stickySlotReplayAgent iface).initial)
     (hStep : ∀ m p, Inv m → Inv ((stickySlotReplayAgent iface).act m p).2) :
-    ¬ PendingMarkovOverwrite (stickySlotReplayAgent iface) stickySlotPartition Inv := by
+    ¬ PendingMarkovOverwrite (stickySlotReplayAgent iface) (stickySlotPartition iface) Inv := by
   rintro ⟨nextPending, hLaw⟩
   let p0 := rewardPercept iface Binary32.zero
   let p1 := rewardPercept iface Binary32.one
+  let p2 := rewardPercept iface ⟨2⟩
   let m0 := (stickySlotReplayAgent iface).initial
-  let mA := ((stickySlotReplayAgent iface).act m0 p0).2
-  let mB := ((stickySlotReplayAgent iface).act m0 p1).2
+  let mA := ((stickySlotReplayAgent iface).act m0 p1).2
+  let mB := ((stickySlotReplayAgent iface).act m0 p2).2
   have hInvA : Inv mA := hStep _ _ hInit
   have hInvB : Inv mB := hStep _ _ hInit
-  have hA : mA = ⟨0, some 0⟩ := by
-    simp [mA, m0, stickySlotReplayAgent, p0, rewardPercept, rewardBit_zero]
-  have hB : mB = ⟨0, some 1⟩ := by
-    simp [mB, m0, stickySlotReplayAgent, p1, rewardPercept, rewardBit_one]
+  have hA : mA = ⟨0, some p1⟩ := rfl
+  have hB : mB = ⟨0, some p2⟩ := rfl
+  have hPostA : ((stickySlotReplayAgent iface).act mA p0).2.learnedWeight = 1 := by
+    simp [hA, stickySlotReplayAgent, p0, p1, rewardPercept, rewardBit_zero, rewardBit_one]
+  have hPostB : ((stickySlotReplayAgent iface).act mB p0).2.learnedWeight = 1 := by
+    simp [hB, stickySlotReplayAgent, p0, p2, rewardPercept, rewardBit_zero, rewardBit_two]
   have h1 := hLaw mA p0 hInvA
   have h2 := hLaw mB p0 hInvB
   change ((stickySlotReplayAgent iface).act mA p0).2.slot =
-    nextPending mA.learnedWeight () p0 p0.available.firstLegal at h1
+    nextPending mA.learnedWeight ((stickySlotReplayAgent iface).act mA p0).2.learnedWeight ()
+      p0 p0.available.firstLegal at h1
   change ((stickySlotReplayAgent iface).act mB p0).2.slot =
-    nextPending mB.learnedWeight () p0 p0.available.firstLegal at h2
+    nextPending mB.learnedWeight ((stickySlotReplayAgent iface).act mB p0).2.learnedWeight ()
+      p0 p0.available.firstLegal at h2
+  rw [hPostA] at h1
+  rw [hPostB] at h2
   rw [hA] at h1
   rw [hB] at h2
-  have hEq : (some 0 : Option Nat) = some 1 := h1.trans h2.symm
-  cases hEq
+  have hEq : (some p1 : Option (PolyPercept iface)) = some p2 := h1.trans h2.symm
+  have hRew : p1.reward = p2.reward := congrArg PolyPercept.reward (Option.some.inj hEq)
+  have hNe : (Binary32.one : Binary32) ≠ ⟨2⟩ := by decide
+  exact hNe hRew
+
+theorem stickySlotReplay_refuted_by_onceOnlyNoReplay (iface : PolyInterface) (Site : Type) :
+    ¬ Nonempty (OnceOnlyNoReplay (stickySlotReplayAgent iface)
+      (stickySlotPartition iface) Site) := by
+  rintro ⟨c⟩
+  exact stickySlotReplay_not_pendingOverwrite iface c.Inv c.inv_init c.inv_step
+    c.pending_overwrite
 
 def externalInjectAct (iface : PolyInterface) (w : Nat) (p : PolyPercept iface)
     (extDatum : Binary32) : PolyAction iface × Nat :=
@@ -1070,6 +1236,20 @@ theorem externalInjectAct_not_streamDetermined (iface : PolyInterface) :
   simp only [externalInjectAct, p0, rewardPercept, rewardBit_zero, rewardBit_one] at hEq
   omega
 
+theorem externalInjectAct_no_onceOnlyNoReplay (iface : PolyInterface) (Site : Type) :
+    ¬ ∃ (agent : PolyAgent iface) (part : MemoryPartition agent.Memory)
+        (_ : OnceOnlyNoReplay agent part Site)
+        (embed : Nat → agent.Memory) (proj : agent.Memory → Nat),
+        ∀ m p ext, proj (agent.act (embed m) p).2 = (externalInjectAct iface m p ext).2 := by
+  rintro ⟨agent, _, _, embed, proj, hSim⟩
+  let p0 := rewardPercept iface Binary32.zero
+  have h0 := hSim 0 p0 Binary32.zero
+  have h1 := hSim 0 p0 Binary32.one
+  have hEq : (externalInjectAct iface 0 p0 Binary32.zero).2 =
+      (externalInjectAct iface 0 p0 Binary32.one).2 := h0.symm.trans h1
+  simp only [externalInjectAct, p0, rewardPercept, rewardBit_zero, rewardBit_one] at hEq
+  omega
+
 structure ExternalDatasetState where
   learnedWeight : Nat
   externalDataset : List Binary32
@@ -1083,7 +1263,7 @@ def externalDatasetInjectApply (st : ExternalDatasetState) {iface : PolyInterfac
     (_p : PolyPercept iface) : ExternalDatasetState :=
   match st.externalDataset with
   | [] => st
-  | ext :: _ => { st with learnedWeight := st.learnedWeight + rewardBit ext }
+  | ext :: rest => { learnedWeight := st.learnedWeight + rewardBit ext, externalDataset := rest }
 
 def externalDatasetStages (iface : PolyInterface) :
     List (StepStage ExternalDatasetState iface DemoSite) :=
@@ -1136,17 +1316,64 @@ def externalDatasetAsPendingPart : MemoryPartition ExternalDatasetState where
     subst hP
     rfl
 
+def sampleExternalBatch : List Binary32 :=
+  [Binary32.zero, Binary32.zero, Binary32.one]
+
 theorem externalDatasetAgent_not_pendingOverwrite (iface : PolyInterface)
-    (dataset : List Binary32) :
-    ¬ PendingMarkovOverwrite (externalDatasetAgent iface dataset)
-        externalDatasetAsPendingPart (fun _ => True) := by
+    (Inv : ExternalDatasetState → Prop)
+    (hInit : Inv (externalDatasetAgent iface sampleExternalBatch).initial)
+    (hStep : ∀ m p, Inv m → Inv ((externalDatasetAgent iface sampleExternalBatch).act m p).2) :
+    ¬ PendingMarkovOverwrite (externalDatasetAgent iface sampleExternalBatch)
+        externalDatasetAsPendingPart Inv := by
   rintro ⟨nextPending, hLaw⟩
   let p0 := rewardPercept iface Binary32.zero
-  have h1 := hLaw ⟨0, [Binary32.zero]⟩ p0 trivial
-  have h2 := hLaw ⟨0, [Binary32.one]⟩ p0 trivial
-  have hEq : [Binary32.zero] = [Binary32.one] := h1.trans h2.symm
-  have hHead := List.cons.inj hEq
-  exact absurd hHead.1 (by decide)
+  let m0 := (externalDatasetAgent iface sampleExternalBatch).initial
+  let m1 := ((externalDatasetAgent iface sampleExternalBatch).act m0 p0).2
+  have hm1 : m1 = ⟨0, [Binary32.zero, Binary32.one]⟩ := by
+    simp [m1, m0, sampleExternalBatch, externalDatasetAgent, execStages, externalDatasetStages,
+      externalDatasetDirectApply, externalDatasetInjectApply, p0, rewardPercept, rewardBit_zero]
+  have hPost0 : ((externalDatasetAgent iface sampleExternalBatch).act m0 p0).2.learnedWeight = 0 :=
+    congrArg ExternalDatasetState.learnedWeight hm1
+  have hPost1 : ((externalDatasetAgent iface sampleExternalBatch).act m1 p0).2.learnedWeight = 0 :=
+    by
+      simp [hm1, externalDatasetAgent, execStages, externalDatasetStages,
+        externalDatasetDirectApply, externalDatasetInjectApply, p0, rewardPercept, rewardBit_zero]
+  have h1 := hLaw m0 p0 hInit
+  have h2 := hLaw m1 p0 (hStep _ _ hInit)
+  change ((externalDatasetAgent iface sampleExternalBatch).act m0 p0).2.externalDataset =
+    nextPending m0.learnedWeight
+      ((externalDatasetAgent iface sampleExternalBatch).act m0 p0).2.learnedWeight ()
+      p0 p0.available.firstLegal at h1
+  change ((externalDatasetAgent iface sampleExternalBatch).act m1 p0).2.externalDataset =
+    nextPending m1.learnedWeight
+      ((externalDatasetAgent iface sampleExternalBatch).act m1 p0).2.learnedWeight ()
+      p0 p0.available.firstLegal at h2
+  rw [hPost0] at h1
+  rw [hPost1] at h2
+  have hPre0 : m0.learnedWeight = 0 := rfl
+  have hPre1 : m1.learnedWeight = 0 := by rw [hm1]
+  rw [hPre0] at h1
+  rw [hPre1] at h2
+  have hEq :
+      ((externalDatasetAgent iface sampleExternalBatch).act m0 p0).2.externalDataset =
+      ((externalDatasetAgent iface sampleExternalBatch).act m1 p0).2.externalDataset :=
+    h1.trans h2.symm
+  have hD0 : ((externalDatasetAgent iface sampleExternalBatch).act m0 p0).2.externalDataset =
+      [Binary32.zero, Binary32.one] := by
+    exact congrArg ExternalDatasetState.externalDataset hm1
+  have hD1 : ((externalDatasetAgent iface sampleExternalBatch).act m1 p0).2.externalDataset =
+      [Binary32.one] := by
+    simp [hm1, externalDatasetAgent, execStages, externalDatasetStages,
+      externalDatasetDirectApply, externalDatasetInjectApply]
+  rw [hD0, hD1] at hEq
+  cases hEq
+
+theorem externalDatasetAgent_refuted_by_onceOnlyNoReplay (iface : PolyInterface) (Site : Type) :
+    ¬ Nonempty (OnceOnlyNoReplay (externalDatasetAgent iface sampleExternalBatch)
+      externalDatasetAsPendingPart Site) := by
+  rintro ⟨c⟩
+  exact externalDatasetAgent_not_pendingOverwrite iface c.Inv c.inv_init c.inv_step
+    c.pending_overwrite
 
 def doubleLearnStages (iface : PolyInterface) :
     List (StepStage Nat iface DemoSite) :=
@@ -1303,8 +1530,8 @@ theorem onlinePlannerStages_noReset (iface : PolyInterface) (planSteps : Nat) :
     cases hPlan.2
 
 def onlineModelPlanner_onceOnlyNoReplay (iface : PolyInterface) (planSteps : Nat) :
-    OnceOnlyNoReplay (onlineModelPlannerAgent iface planSteps) DemoSite where
-  part := onlinePlannerPartition
+    OnceOnlyNoReplay (onlineModelPlannerAgent iface planSteps)
+      onlinePlannerPartition DemoSite where
   Inv _ := True
   inv_init := trivial
   inv_step _ _ _ := trivial
@@ -1313,7 +1540,7 @@ def onlineModelPlanner_onceOnlyNoReplay (iface : PolyInterface) (planSteps : Nat
   stages_sound := onlinePlannerStages_sound iface planSteps
   onceOnly := onlinePlannerStages_onceOnly iface planSteps
   noReset := onlinePlannerStages_noReset iface planSteps
-  pending_overwrite := ⟨fun _ _ _ _ => (), fun _ _ _ => rfl⟩
+  pending_overwrite := ⟨fun _ _ _ _ _ => (), fun _ _ _ => rfl⟩
 
 theorem onlineModelPlanner_directCountUpTo_le_one (iface : PolyInterface) (planSteps : Nat)
     (horizon : Nat) (site : DemoSite) (experience : Nat) :
@@ -1345,7 +1572,8 @@ def onlineModelPlannerFactory (planSteps : Nat) :
   step w st p := (onlineModelPlannerAgent w.iface planSteps).act st p
 
 def onlineModelPlannerFactory_onceOnly (planSteps : Nat) :
-    PolyWireFactoryOnceOnly (onlineModelPlannerFactory planSteps) (fun _ => DemoSite) where
+    PolyWireFactoryOnceOnly (onlineModelPlannerFactory planSteps)
+      (fun _ => onlinePlannerPartition) (fun _ => DemoSite) where
   legal w _ st p := (onlineModelPlannerAgent w.iface planSteps).legal st p
   contract w _ _ := onlineModelPlanner_onceOnlyNoReplay w.iface planSteps
 
@@ -1438,8 +1666,8 @@ theorem onlineOneStepTdStages_noReset (iface : PolyInterface) :
   cases hMem
 
 def onlineOneStepTd_onceOnlyNoReplay (iface : PolyInterface) :
-    OnceOnlyNoReplay (onlineOneStepTdAgent iface) DemoSite where
-  part := onlineOneStepTdPartition iface
+    OnceOnlyNoReplay (onlineOneStepTdAgent iface)
+      (onlineOneStepTdPartition iface) DemoSite where
   Inv _ := True
   inv_init := trivial
   inv_step _ _ _ := trivial
@@ -1448,6 +1676,6 @@ def onlineOneStepTd_onceOnlyNoReplay (iface : PolyInterface) :
   stages_sound := onlineOneStepTdStages_sound iface
   onceOnly := onlineOneStepTdStages_onceOnly iface
   noReset := onlineOneStepTdStages_noReset iface
-  pending_overwrite := ⟨fun _ _ p a => some (p.obs.tokens.length, a), fun _ _ _ => rfl⟩
+  pending_overwrite := ⟨fun _ _ _ p a => some (p.obs.tokens.length, a), fun _ _ _ => rfl⟩
 
 end AcornVerif.OnceOnly
