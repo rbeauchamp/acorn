@@ -1396,7 +1396,7 @@ deliverables. Any other finding, an unreviewed awaiting-implementation declarati
 or altered reason, a listed awaiting name that is no declared deliverable or lacks
 its awaiting declaration, and a listed deliverable that gains an implementation
 each fail it, and the checks refuse a project that declares no
-deliverable. The awaiting list matches the two declared awaiting records in
+deliverable. The awaiting list matches the single declared awaiting record in
 `lean/AcornVerif/Intent/Implementations.lean`:
 `AcornVerif.Intent.Implementations.hashAwaiting` for the hash record's
 deliverable (`AcornVerif.Intent.Decisions.hashDeliverable`), whose implementation
@@ -1405,21 +1405,13 @@ proof for `Rng.hash2` and `Rng.hash3` parked rbeauchamp/acorn#184 tracks
 synthetic witness `AcornVerif.Intent.Hash.o2Model` in
 `AcornVerif.Intent.Hash.hashes_o2Run`, which shows only that the record has a
 model and is not `Rng.hash2` or `Rng.hash3`; decided on the owner's behalf by
-the agent supervising Acorn's research on 2026-11-03), and
-`AcornVerif.Intent.Implementations.r2a2CapAwaiting` for the R2-A2-Cap candidate
-subsystem deliverable (`AcornVerif.Intent.Decisions.r2a2CapDeliverable`,
-`lean/AcornVerif/Intent/R2A2Cap.md`), whose Step 1–4 formal specification awaits
-Step-5 implementation tracked by rbeauchamp/acorn#19
-(`AcornVerif.Intent.Required.r2a2CapRequired` proves O2 before running via the
-synthetic witness `AcornVerif.Intent.R2A2Cap.baseModel` in
-`AcornVerif.Intent.R2A2Cap.r2a2Cap_o2Run`, O5 under
-`AcornVerif.Intent.R2A2Cap.R2A2CapFreedom`, and bidirectional comparison against
-`AcornVerif.Intent.R2A2Cap.r2a2CapBlind`), since the intent-first method
-confirms a record before its implementation exists; both stay closed and
-reviewed in `lean/AcornTools/Intent.lean` until their implementation proofs land.
-Six of the eight declared deliverables—including all four top-level mission
-contracts (#213, #214, #215, and #219, closing umbrella #178)—are now
-implemented directly on executing definitions:
+the agent supervising Acorn's research on 2026-11-03), since the intent-first
+method confirms a record before its implementation exists; it stays closed and
+reviewed in `lean/AcornTools/Intent.lean` until its implementation proof lands.
+Seven of the eight declared deliverables—including all four top-level mission
+contracts (#213, #214, #215, and #219, closing umbrella #178) and the candidate
+`R2-A2-Cap` feature subsystem (#19)—are now implemented directly on executing
+definitions:
 - `AcornVerif.Intent.Decisions.dayDeliverable`, discharged by
   `AcornVerif.Intent.Implementations.dayImplementation` recording executing
   `Acorn.Host.World.dayPhase` of `AcornWorlds.WorldState` through
@@ -1529,6 +1521,52 @@ implemented directly on executing definitions:
   `tenDoorCapacityArch` rather than compiled binary size, and
   `codeDoors_frozen_beats_experienceFree` proves `FreezesOnClass` at `w + 1` without
   claiming `oneSlotLearner` fits in 3 static bits).
+- `AcornVerif.Intent.Decisions.r2a2CapDeliverable` (candidate `R2-A2-Cap`
+  continual-learning feature subsystem, rbeauchamp/acorn#19, checked by
+  `AcornVerif.Intent.Required.r2a2CapRequired`), discharged on executing
+  `Acorn.R2A2Cap.r2a2CapKernel` of `AcornPrimitives.R2A2Cap` (coupling
+  `defaultR2A2CapOps` directly to `mkR2A2CapFactory defaultR2A2CapOps = r2a2CapWireFactory`
+  executed behind `wire-agent --agent r2a2cap`) by
+  `AcornVerif.Intent.Implementations.r2a2CapImplementation` through the
+  `kernelValid`-gated projection `AcornVerif.Intent.R2A2CapImplementation.r2a2CapView`
+  (backed by `r2a2CapKernel_meets_r2a2Cap`, `r2a2CapKernel_valid`,
+  `r2a2CapView_refutes_of_not_valid`, fourteen distinct non-constancy refutation
+  families `r2a2CapView_refutes_lobotomizedStub`,
+  `r2a2CapView_refutes_noOpFactory`, `r2a2CapView_refutes_mismatchedFactory`,
+  `r2a2CapView_refutes_constStepSize`, `r2a2CapView_refutes_nanPass`,
+  `r2a2CapView_refutes_uncappedBeta`, `r2a2CapView_refutes_frozenBeta`,
+  `r2a2CapView_refutes_meanUtil`, `r2a2CapView_refutes_thresholdGt`,
+  `r2a2CapView_refutes_frozenGt`, `r2a2CapView_refutes_badBiasTransfer`,
+  `r2a2CapView_refutes_badTieWindow`, `r2a2CapView_refutes_zeroWork`, and
+  `r2a2CapView_refutes_dupFanIn`, plus direct `Binary32` and live-factory
+  execution-linkage theorems `admitWord32_exact_linkage`,
+  `admitWord32_binary32_exact`, `buildFanInIndices_valid`,
+  `forWire_betaMax_eq_ln_eta`, `stepSize32_exp_error`,
+  `updateBeta32_and_stepSize32_bounds`, `stepSize32_strictMono_witness`,
+  `updateBeta32_exact`, `sparseUnit32_bounds`, `sparseUnit32_approx`,
+  `sparseUnit32_responsive`, `perturbationUtil32_props`, `perturbationUtil32_mono`,
+  `gtEligible32_iff`, `biasTransfer32_bounds`, `selectTie32_iff`,
+  `selectTie32_nonfinite_false`, `selectTie32_overflow_false`,
+  `r2a2CapWireFactory_session_handshake_and_step`, and
+  `r2a2CapWireFactory_twoStep_wBias_changes`; scope boundaries: `r2a2CapView`
+  projects live `Config`, `ResourceEnvelope`, and `admitWord` alongside pure-rational
+  formulas including strictly monotone `ratExp` for dense-`Rat` `stepSize`
+  monotonicity gated by `kernelValid` enforcing `mkR2A2CapFactory` factory-to-ops
+  coupling, live `factory` behavior, and universal semantic laws over all eight
+  executing `Binary32` operators, while the direct `Binary32` and live-factory
+  theorems prove universal `updateBeta32` and `biasTransfer32` 3-branch exact
+  clamping (including overflow/NaN handling), universal `stepSize32`
+  `PortableExpError.exp_error` correspondence on `[betaMin, betaMaxOf b]` with
+  `1e-6` `exp(ln(eta))` cap proximity and the `-5 < -4` strict monotonicity
+  witness `stepSize32_strictMono_witness`, universal `sparseUnit32` `1e-6`
+  `realTanh`/`realSigmoid` product correspondence, `perturbationUtil32`
+  round-to-nearest-even product correspondence and monotonicity on finite
+  nonnegative non-overflowing inputs, exact 4-gate
+  `gtEligible32` equivalence under its five finiteness/non-overflow hypotheses,
+  overflow-safe tie-window semantics, universal non-finite reward sanitization,
+  and live two-step `wBias` learning updates under unit reward (`Binary32.one`)
+  rather than multi-step whole-world
+  continual-learning performance).
 All six non-pilot contracts—Contracts 1, 2 (`bigClass10`), 3, the Mode-B postcondition (`streamPostcondition`), Frame 2, and R2-A2-Cap (`AcornVerif.Intent.Required.r2a2CapRequired`, comparing `AcornVerif.Intent.R2A2Cap.r2a2Cap` against `AcornVerif.Intent.R2A2Cap.r2a2CapBlind`)—compare against their
 committed blind records in both directions in `lean/AcornVerif/Intent/Required.lean`, while the two earlier pilot records
 (`AcornVerif.Intent.Required.dayRequired` and `AcornVerif.Intent.Required.hashRequired`)
@@ -1539,7 +1577,7 @@ of executing modules and leaving `lean/AcornVerif/Intent/OwnersLog.lean` untouch
 `hashDeliverable`, and `bigClass10Deliverable`,
 `world-native` to `dayDeliverable` and `hashDeliverable`, and `wire-agent` to
 `frame2Deliverable`, `worldInterfaceDeliverable`, `oneStreamDeliverable`,
-`streamPostconditionDeliverable`, and awaiting `r2a2CapDeliverable`
+`streamPostconditionDeliverable`, and `r2a2CapDeliverable`
 (`AcornVerif.Intent.Executions.wireAgentRunsFrame2`,
 `AcornVerif.Intent.Executions.wireAgentRunsWorldInterface`,
 `AcornVerif.Intent.Executions.wireAgentRunsOneStream`,
@@ -1548,9 +1586,10 @@ of executing modules and leaving `lean/AcornVerif/Intent/OwnersLog.lean` untouch
 execution check verifies compiled-IR reachability of `Acorn.Host.World.dayPhase`
 from `main` in both `acorn-core` and `world-native`, of `Acorn.Host.World.step`
 from `main` in `acorn-core` (`AcornVerif.Intent.Executions.acornCoreRunsBigClass10`),
-and of `Acorn.V2.Agent.v2WireFactory`
-from `main` in `wire-agent` across the four implemented V2 deliverables (while
-tracking `r2a2CapDeliverable` as awaiting on `wire-agent`), while the remaining selected
+of `Acorn.V2.Agent.v2WireFactory` from `main` in `wire-agent` across the four
+implemented V2 deliverables, and of `Acorn.R2A2Cap.r2a2CapKernel` from
+`main` in `wire-agent` for `r2a2CapDeliverable` (`--agent r2a2cap` running
+`R2A2CapKernel.factory` on `r2a2CapKernel`), while the remaining selected
 executables—15 of the 18 non-deferred executables in hot `./scripts/gate.sh` (the
 eight non-deferred gate tools derived via `AcornModuleInventory.isToolingModule`
 plus seven reviewed non-deliverable core drivers) and 19 of all 22 Lake
@@ -1563,11 +1602,11 @@ those of the package, and that `AcornVerif.Intent.Implementations.dayView`,
 `AcornVerif.Intent.Implementations.frame2View`,
 `AcornVerif.Intent.WorldInterfaceImplementation.worldInterfaceView`,
 `AcornVerif.Intent.OneStreamImplementation.oneStreamView`,
-`AcornVerif.Intent.Implementations.streamPostconditionView`, and the
+`AcornVerif.Intent.Implementations.streamPostconditionView`,
+`AcornVerif.Intent.R2A2CapImplementation.r2a2CapView`, and the
 compiler faithfully reflect executing behaviour, are trusted; implementation
-correspondence and compiled-IR reachability for the two awaiting deliverables
-(`hashDeliverable`, #184, and `r2a2CapDeliverable`, #19) remain unchecked until
-their proofs land. Each check runs under a
+correspondence and compiled-IR reachability for the one awaiting deliverable
+(`hashDeliverable`, #184) remain unchecked until its proof lands. Each check runs under a
 `2,000,000` heartbeat budget in Lean's unit
 of a thousand (ten times Lean's `200,000` per-declaration default) because
 confirmation renders each record and every definition its answers' predicates
@@ -2563,21 +2602,24 @@ in `packages/acorn-worlds/AcornWorlds/` — including `AcornWorlds.GridAdapter`,
 modules Action, Bridge, Decimal, Sensing, and Wire under
 `packages/acorn-worlds/AcornWorlds/Microduck/` — are verified by
 `packages/acorn-worlds/`'s own `lake lint` proof verdict and reached transitively
-in `lean/`'s claim cone, `packages/acorn-primitives/`, whose 30 continual-learning
+in `lean/`'s claim cone, `packages/acorn-primitives/`, whose 31 continual-learning
 primitive modules in `packages/acorn-primitives/AcornPrimitives/` — 24 extracted
 baseline modules (`425` of `626` `def`s / `425` of `645` `def`+`abbrev`s opaque,
 including all `109` baseline `*Costed` kernels unexposed behind in-package
 `*_within` contract lemmas, with `201` `@[expose] def`s and `19` transparent
 `abbrev`s retained for type/config/range/work-bound specs, Regula decision
 subjects, and proof-unfolded
-math kernels) plus 6 V2 modules (`AcornPrimitives.RealSwiftTd`,
+math kernels), 6 V2 modules (`AcornPrimitives.RealSwiftTd`,
 `AcornPrimitives.CompactTrunk`, `AcornPrimitives.DiagonalRtu`,
 `AcornPrimitives.LatentActionModel`, `AcornPrimitives.AmortizedPlanner`, and
 `AcornPrimitives.SmdpOptionPlanner`, `222` of `615` `def`s / `222` of `638`
 `def`+`abbrev`s opaque, with `393` `@[expose] def`s and `23` transparent
-`abbrev`s retained for V2 Jacobian, chain-rule, and continual-learning proofs,
-totaling `647` of `1,241` `def`s / `647` of `1,283` `def`+`abbrev`s opaque across
-all 30 modules), all
+`abbrev`s retained for V2 Jacobian, chain-rule, and continual-learning proofs),
+and 1 candidate `R2-A2-Cap` module (`AcornPrimitives.R2A2Cap`, `54` of `96`
+`def`s / `54` of `97` `def`+`abbrev`s opaque, with `42` `@[expose] def`s and `1`
+transparent `abbrev` retained for config, operator, and Step-5 `Binary32`
+execution-linkage proofs, totaling `701` of `1,337` `def`s / `701` of `1,380`
+`def`+`abbrev`s opaque across all 31 modules), all
 depending only on Init and `packages/acorn-contracts-exec/` with strict
 `-ffp-contract=off` and `-fno-fast-math`, an empty root module, explicit Lake
 globs, zero compatibility shims, a 1,500-line per-module cap (max 1,498), and
@@ -3153,9 +3195,11 @@ releases exclusively over Acorn's public binary wire protocol:
   standard error binary streams using the total `Acorn.Host.Forever`
   (`lean/Acorn/Host/Forever.lean`) loop capability supplied by
   `Entry.Forever.unbounded` (`lean/Entry/Forever.lean`), with all four paths
-  protected in `.github/CODEOWNERS`. `wire-agent` accepts either no command-line
-  arguments (serving the frozen `Acorn.Handcrafted` baseline) or `--agent v2`
-  (serving `Acorn.V2.Agent.v2WireFactory`), exiting `2` on any other arguments,
+  protected in `.github/CODEOWNERS`. `wire-agent` accepts no command-line
+  arguments (serving the frozen `Acorn.Handcrafted` baseline), `--agent v2`
+  (serving `Acorn.V2.Agent.v2WireFactory`), or `--agent r2a2cap` (serving
+  `R2A2CapKernel.factory` on `Acorn.R2A2Cap.r2a2CapKernel`, i.e.,
+  `Acorn.R2A2Cap.r2a2CapWireFactory`), exiting `2` on any other arguments,
   `0` on a clean `Acorn.Wire.SessionClose`, and `1` on unexpected EOF or, after
   attempting a protocol-error `Acorn.Wire.SessionClose` frame, on frame or
   protocol errors. `AcornBoundaryAudit.capabilityAllowed`,
@@ -3179,7 +3223,10 @@ releases exclusively over Acorn's public binary wire protocol:
   while `AcornOwnership.entryUses` verifies compiled IR execution closure from
   `Entry.WireAgent` through `Acorn.Wire.Session.step`,
   `Acorn.Handcrafted.Agent.act`, `Acorn.V2.Agent.v2WireFactory`,
-  `Acorn.V2.Agent.v2WireInit`, and `Acorn.V2.Agent.v2WireStep`.
+  `Acorn.V2.Agent.v2WireInit`, `Acorn.V2.Agent.v2WireStep`,
+  `Acorn.R2A2Cap.r2a2CapKernel`, `Acorn.R2A2Cap.defaultR2A2CapOps`,
+  `Acorn.R2A2Cap.mkR2A2CapFactory`, `Acorn.R2A2Cap.r2a2CapWireFactory`,
+  `Acorn.R2A2Cap.r2a2CapWireInitWith`, and `Acorn.R2A2Cap.r2a2CapStepWith`.
 
 ### What Regula checks in place of Acorn's tools
 
