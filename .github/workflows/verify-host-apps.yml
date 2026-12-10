@@ -33,6 +33,7 @@ on:
       - 'packages/acorn-agent-v2/**'
       - 'lean/Acorn/Host/Viewer/**'
       - 'lean/Acorn/Host/Microduck/**'
+      - 'lean/AcornVerif/Decimal.lean'
       - 'lean/Acorn/Host/Telemetry/**'
       - 'lean/Acorn/Host/ZeroJs.lean'
       - 'lean/Acorn/Handcrafted/Microduck.lean'

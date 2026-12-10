@@ -419,9 +419,134 @@ theorem header_codec : Regula.ExecutableContract Checkpoint.headerCodec (fun cod
         encodeNat_littleEndian, List.append_assoc],
     Checkpoint.headerCodec_canonical⟩⟩
 
+private theorem load_resumable (construction : AgentConstruction) (receiver : construction.State)
+    (bytes : List UInt8) (accepted : (Checkpoint.load construction receiver bytes).isOk = true) :
+    Resumable construction.profile := by
+  cases supported : construction.profile.checkpointSupported with
+  | true => exact (FeatureProfile.checkpoint_iff _).mp supported
+  | false =>
+    have refused : (Checkpoint.load construction receiver bytes).isOk = false := by
+      unfold Checkpoint.load
+      split
+      · rfl
+      · rename_i image admitted
+        rw [AgentConstruction.State.restore_refuses receiver image ⟨_, admitted⟩ supported]
+        rfl
+    rw [refused] at accepted
+    exact absurd accepted Bool.false_ne_true
+
+structure Load where
+  construction : AgentConstruction
+  receiver : construction.State
+  bytes : List UInt8
+
+private theorem load_isOk_iff (construction : AgentConstruction) (receiver : construction.State)
+    (bytes : List UInt8) :
+    (Checkpoint.load construction receiver bytes).isOk = true ↔
+      Resumable construction.profile ∧
+        (Checkpoint.loadCandidate construction bytes).isOk = true := by
+  constructor
+  · intro accepted
+    refine ⟨load_resumable construction receiver bytes accepted, ?_⟩
+    unfold Checkpoint.load at accepted
+    split at accepted
+    · exact absurd accepted (by simp [Except.isOk, Except.toBool])
+    · rename_i image admitted
+      rw [admitted]
+      rfl
+  · rintro ⟨resumable, candOk⟩
+    have supported : construction.profile.checkpointSupported = true :=
+      (FeatureProfile.checkpoint_iff _).mpr resumable
+    cases h : Checkpoint.loadCandidate construction bytes with
+    | error e =>
+      rw [h] at candOk
+      exact absurd candOk (by simp [Except.isOk, Except.toBool])
+    | ok image =>
+      obtain ⟨restored, hrest, _⟩ :=
+        AgentConstruction.State.restore_exact receiver image ⟨bytes, h⟩ supported
+      unfold Checkpoint.load
+      split
+      · rename_i e he
+        rw [h] at he
+        cases he
+      · rename_i img himg
+        have hsame : image = img := Except.ok.inj (h.symm.trans himg)
+        subst hsame
+        rw [hrest]
+        rfl
+
+private theorem load_empty_isOk_false :
+    (Checkpoint.load (construction resumable) (AgentConstruction.initial _) []).isOk = false := by
+  have hcand : Checkpoint.loadCandidate (construction resumable) [] = .error .notACheckpoint := by
+    simp [Checkpoint.loadCandidate, Checkpoint.magic, Acorn.FeatureConstants.checkpointMagic,
+      bind, Except.bind, throw, throwThe, MonadExceptOf.throw]
+  unfold Checkpoint.load
+  split
+  · rfl
+  · rename_i img himg
+    rw [hcand] at himg
+    cases himg
+
+theorem checkpoint_load : Regula.ExecutableContract Checkpoint.load (fun load =>
+    Regula.DecidesSoundly (· = false)
+      (fun input : Load =>
+        ¬ (Resumable input.construction.profile ∧
+          (Checkpoint.loadCandidate input.construction input.bytes).isOk = true))
+      (Regula.Dependent.isOk fun input : Load =>
+        load input.construction input.receiver input.bytes)) :=
+  ⟨⟨fun input refused h => by
+      have ok := (load_isOk_iff input.construction input.receiver input.bytes).mpr h
+      change (Checkpoint.load input.construction input.receiver input.bytes).isOk = false at refused
+      rw [ok] at refused
+      exact Bool.noConfusion refused,
+    ⟨⟨construction resumable, AgentConstruction.initial _, []⟩, load_empty_isOk_false⟩⟩⟩
+
 theorem Checkpoint_load_registered : Regula.RegisteredDecision @Checkpoint.load := ⟨⟩
 
+theorem sum_admit : Regula.ExecutableContract Checkpoint.admitSum (fun admit =>
+    Regula.Decides (· = true)
+      (fun input : Lifetime.Quantity × Checkpoint.SumWords =>
+        Lifetime.LegalSum input.1 input.2.1 input.2.2)
+      (Regula.Dependent.isSome fun input : Lifetime.Quantity × Checkpoint.SumWords =>
+        admit input.1 input.2)) :=
+  ⟨decides
+    (fun input => by
+      change (Checkpoint.admitSum input.1 input.2).isSome = true ↔ _
+      unfold Checkpoint.admitSum
+      rw [Lifetime.SumCount.admit_def]
+      exact dite_isSome _)
+    ⟨(.reward, (0, ⟨0⟩)), by decide⟩
+    ⟨(.reward, (1, ⟨0x4000000000000000⟩)), by decide⟩⟩
+
 theorem Checkpoint_admitSum_registered : Regula.RegisteredDecision @Checkpoint.admitSum := ⟨⟩
+
+theorem checkpoint_resume : Regula.ExecutableContract Checkpoint.resume (fun resume =>
+    Regula.DecidesSoundly (· = false)
+      (fun input : Load =>
+        ¬ (Resumable input.construction.profile ∧
+          (Checkpoint.loadCandidate input.construction input.bytes).isOk = true))
+      (Regula.Dependent.isOk fun input : Load =>
+        resume input.construction input.receiver input.bytes)) :=
+  ⟨⟨fun input refused h => by
+      have ok := (load_isOk_iff input.construction input.receiver input.bytes).mpr h
+      change ((Checkpoint.load input.construction input.receiver input.bytes).map _).isOk = false
+        at refused
+      cases hload : Checkpoint.load input.construction input.receiver input.bytes with
+      | error e =>
+        rw [hload] at ok
+        exact absurd ok (by simp [Except.isOk, Except.toBool])
+      | ok s =>
+        rw [hload] at refused
+        exact absurd refused (by simp [Except.map, Except.isOk, Except.toBool]),
+    ⟨⟨construction resumable, AgentConstruction.initial _, []⟩, by
+      change ((Checkpoint.load (construction resumable) (AgentConstruction.initial _) []).map
+        (·.beginSession)).isOk = false
+      have h := load_empty_isOk_false
+      cases hload : Checkpoint.load (construction resumable) (AgentConstruction.initial _) [] with
+      | error e => rfl
+      | ok s =>
+        rw [hload] at h
+        exact absurd h (by simp [Except.isOk, Except.toBool])⟩⟩⟩
 
 theorem Checkpoint_resume_registered : Regula.RegisteredDecision @Checkpoint.resume := ⟨⟩
 

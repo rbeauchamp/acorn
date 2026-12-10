@@ -2,7 +2,6 @@ module
 
 import AcornTools.AxiomPins.Core
 import AcornContractsVerif.CurrentArithmetic
-import AcornVerif.CurrentConstants
 import AcornContractsVerif.CurrentDivision
 import AcornVerif.CurrentExponential
 import AcornContractsVerif.CurrentFloat
@@ -627,12 +626,6 @@ private def pins06 : Array (Lean.Name × Array Lean.Name) := #[
 private def pins07 : Array (Lean.Name × Array Lean.Name) := #[
   (`AcornVerif.CurrentLogarithm.ln_total_contract,
     #[`propext, `Classical.choice, `Quot.sound]),
-  (`AcornVerif.CurrentConstants.discount_values,
-    #[`propext, `Classical.choice, `Quot.sound]),
-  (`AcornVerif.CurrentConstants.numeric_values,
-    #[`propext, `Classical.choice, `Quot.sound]),
-  (`AcornVerif.CurrentConstants.dimensions,
-    #[]),
   (`AcornVerif.PortableErrorBase.roundNearestEven_dyadic_exact,
     #[`propext, `Classical.choice, `Quot.sound]),
   (`AcornVerif.PortableErrorBase.abs_le_two_pow_mantissaBits_mul_ulp,

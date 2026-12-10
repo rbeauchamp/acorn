@@ -1693,7 +1693,7 @@ private theorem selfCheck_orphanModules :
     (AcornModuleInventory.checkShardsCoveredPure `AcornTools.AxiomPins
       (AcornModuleInventory.registeredAxiomPinShards.drop 1)
       AcornModuleInventory.registeredAxiomPinShards).isOk = false ∧
-    AcornModuleInventory.registeredAxiomPinShards.length = 10 ∧
+    AcornModuleInventory.registeredAxiomPinShards.length = 9 ∧
     (checkDecisionRegistryCoveragePure
       [`Acorn.Core.Decisions, `AcornVerif.Core.Decisions, `Acorn.State]
       [`Acorn.Core.Decisions] [`AcornVerif.Core.Decisions]).isOk = true ∧

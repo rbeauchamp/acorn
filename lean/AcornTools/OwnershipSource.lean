@@ -331,21 +331,58 @@ def checkSourceReachability (rootModules : Array Name) (requireClean : Bool := t
   IO.println (s!"ownership: active-root source reachability admitted " ++
     s!"({checkedCount} hot non-barrel modules, 0 orphans, {elapsed} ms)")
 
+inductive TrackedSourceClass where
+  | library
+  | tooling
+  | retiredArchive
+  | unowned
+  | ambiguous
+  deriving BEq, DecidableEq
+
+@[expose] def classifyTrackedSourceModule (name : Name) : TrackedSourceClass :=
+  let isLib := AcornModuleInventory.libraryModule name
+  let isTool := AcornModuleInventory.isToolingModule name
+  if AcornModuleInventory.isArchiveModule name then
+    .retiredArchive
+  else if isLib && isTool then
+    .ambiguous
+  else if isLib then
+    .library
+  else if isTool then
+    .tooling
+  else
+    .unowned
+
+theorem classifyTrackedSourceModule_rejects_archive (name : Name)
+    (h : AcornModuleInventory.isArchiveModule name = true) :
+    classifyTrackedSourceModule name = .retiredArchive := by
+  simp [classifyTrackedSourceModule, h]
+
+private theorem selfCheck_classifyTrackedSourceModule :
+    classifyTrackedSourceModule `AcornRung1Archive = .retiredArchive ∧
+    classifyTrackedSourceModule `AcornRung1Archive.CurrentMultiStep = .retiredArchive ∧
+    classifyTrackedSourceModule `Unowned.Module = .unowned ∧
+    classifyTrackedSourceModule `AcornVerif.Endurance = .library ∧
+    classifyTrackedSourceModule `AcornVerif.Decimal = .library ∧
+    classifyTrackedSourceModule `AcornTools.OwnershipSource = .tooling := by
+  decide
+
 def sources : IO (Array Name) := do
   let tracked ← AcornModuleInventory.allTrackedModules
   require (tracked.toList.eraseDups.length == tracked.size) "duplicate discovered module"
   let mut toolCount := 0
   for name in tracked do
-    let isLib := AcornModuleInventory.libraryModule name
-    let isTool := AcornModuleInventory.isToolingModule name
-    let isArchive := AcornModuleInventory.isArchiveModule name
-    require (isLib || isTool || isArchive)
-      s!"unowned maintained module {name}"
-    require (!(isLib && isTool) && !(isLib && isArchive) && !(isTool && isArchive))
-      s!"module owned by multiple classes {name}"
-    if isTool then toolCount := toolCount + 1
+    match classifyTrackedSourceModule name with
+    | .library => pure ()
+    | .tooling => toolCount := toolCount + 1
+    | .retiredArchive =>
+      require false s!"retired archive module {name} is no longer owned"
+    | .unowned =>
+      require false s!"unowned maintained module {name}"
+    | .ambiguous =>
+      require false s!"module owned by multiple classes {name}"
   require (toolCount > 0) "no tooling modules discovered"
-  return tracked.filter (!AcornModuleInventory.isArchiveModule ·)
+  return tracked
 
 def inventory (modules : Array Name) : IO (Array (String × Name) × Array String) := do
   let output ← IO.Process.output (← AcornTrackedFiles.bootstrapProcess

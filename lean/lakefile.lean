@@ -112,7 +112,8 @@ private def isMicroduckLibPath (rel : String) : Bool :=
     "Acorn/Host/Microduck/Loop.lean",
     "Acorn/Host/Microduck/Transport.lean",
     "Acorn/Host/Microduck/Driver.lean",
-    "Acorn/Host/Microduck/Decisions.lean"
+    "Acorn/Host/Microduck/Decisions.lean",
+    "AcornVerif/Decimal.lean"
   ].contains rel
 
 private def trackedPackageEntries : Array String :=
@@ -190,11 +191,9 @@ package acorn where
 @[default_target]
 lean_lib «AcornVerif» where
   roots := #[]
-  globs := trackedLibGlobs trackedPackageEntries `AcornVerif
-
-lean_lib «AcornRung1Archive» where
-  roots := #[]
-  globs := trackedLibGlobs trackedPackageEntries `AcornRung1Archive
+  globs := trackedLibGlobsWhere trackedPackageEntries fun rel =>
+    (rel == "AcornVerif.lean" || rel.startsWith "AcornVerif/") &&
+      !isMicroduckLibPath rel
 
 @[default_target]
 lean_lib «Acorn» where

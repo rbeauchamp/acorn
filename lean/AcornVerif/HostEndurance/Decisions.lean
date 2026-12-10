@@ -7,7 +7,6 @@ public import AcornVerif.CurrentActions
 public import AcornVerif.CurrentCertificates
 public import AcornVerif.CurrentRunner
 public import AcornVerif.CurrentTerrain
-public import AcornVerif.Decimal
 public import AcornVerif.Endurance
 
 @[expose] public section
@@ -883,27 +882,6 @@ theorem random_baseline_finishes : Regula.ExecutableContract Host.runRandomBasel
         ↓reduceIte],
     fun config seed spec plan admitted bounded =>
       CurrentRunner.baseline_finishes config seed spec plan admitted bounded⟩⟩
-
-theorem digits_spelled : Regula.ExecutableContract Host.Microduck.spelled (fun spell =>
-    (∀ digits : List Char, (∀ c ∈ digits, Json.Numeral.Digit c) →
-      spell digits = Decimal.numberOf digits) ∧ spell ['4', '2'] = 42) :=
-  ⟨⟨Decimal.spelled_numberOf, rfl⟩⟩
-
-theorem decimal_of_numeral : Regula.ExecutableContract Host.Microduck.Decimal.ofNumeral
-    (fun read =>
-      (∀ numeral : Json.Numeral, numeral.Formed →
-        Decimal.value (read numeral) = Decimal.written numeral) ∧
-        read ⟨true, ['1'], some ['5'], none⟩ = ⟨true, 15, -1⟩) :=
-  ⟨⟨Decimal.ofNumeral_value, rfl⟩⟩
-
-def tens : Host.Microduck.Scale := ⟨0, -10, 10, by decide⟩
-
-theorem decimal_fixed : Regula.ExecutableContract @Host.Microduck.Decimal.fixed (fun fixed =>
-    (∀ (scale : Host.Microduck.Scale) (decimal : Host.Microduck.Decimal) (nearest : Int),
-      Decimal.Nearest (Decimal.value decimal * (10 : ℚ) ^ scale.places) nearest →
-        (fixed scale decimal).val = max scale.low (min scale.high nearest)) ∧
-      (fixed tens ⟨true, 15, -1⟩).val = -2 ∧ (fixed tens ⟨false, 0, 0⟩).val = 0) :=
-  ⟨⟨Decimal.fixed_nearest, by decide +kernel, by decide +kernel⟩⟩
 
 theorem facing_position : Regula.ExecutableContract @Host.BoxPosition.facingPosition
     (fun facing =>

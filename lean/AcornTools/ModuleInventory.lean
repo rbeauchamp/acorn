@@ -51,7 +51,7 @@ open Lean
   nameEq name `Entry.MicroduckHost ||
     [`Acorn.Host.Microduck.Session, `Acorn.Host.Microduck.Loop,
       `Acorn.Host.Microduck.Transport, `Acorn.Host.Microduck.Driver,
-      `Acorn.Host.Microduck.Decisions].any (nameEq · name)
+      `Acorn.Host.Microduck.Decisions, `AcornVerif.Decimal].any (nameEq · name)
 
 @[expose] def isHostAppProjectModule (name : Name) : Bool :=
   isViewerProjectModule name || isMicroduckProjectModule name
@@ -86,7 +86,6 @@ open Lean
 
 @[expose] def hotReflectionPinModules : List Name := [
   `AcornTools.AxiomPins.AcornCore,
-  `AcornTools.AxiomPins.CurrentLearner,
   `AcornTools.AxiomPins.CurrentNumerics,
   `AcornTools.AxiomPins.CurrentWorld,
   `AcornTools.AxiomPins.Host,
