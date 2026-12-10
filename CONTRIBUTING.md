@@ -287,9 +287,8 @@ proposed in [#132](https://github.com/rbeauchamp/acorn/issues/132)).
   until marked ready, and not on a pull request opened under the owner's own
   account), and only the owner's account, the one with write access, merges
   outside pull requests; do not touch them unless the challenge contract
-  explicitly requires it. Two documents under `docs/`—the
-  [review protocol](docs/review-protocol.md) and
-  [how a submission on learned agent state is checked](docs/learned-state-check.md)—and
+  explicitly requires it. One document under `docs/`—the
+  [review protocol](docs/review-protocol.md)—and
   two Lean records—the append-only owners' log
   (`lean/AcornVerif/Intent/OwnersLog.lean`, enforced append-only by
   `./scripts/gate.sh`) and the tracked challenge findings record
@@ -309,9 +308,10 @@ A result on learned agent state
 ([#295](https://github.com/rbeauchamp/acorn/issues/295), closed as superseded on
 2026-12-05) was stated in a fixed
 frame (**Frame 1**, pinned-baseline single-seam Mode B).
-[The frame of a learned-state result](docs/learned-state-frame.md) is
-its plain-word account (its head records the owner's confirmation and
-revisions). Frame 1 is retired from the active build and preserved in Git history (former
+[ADR-0005](docs/adr/0005-rung-1-withdrawal-and-frame-1-retirement.md) records
+its durable negative-knowledge lessons, why Frame 1 was retired, and the referee
+criteria carried forward into Frame 2 (verbatim historical Frame-1 guides remain
+in Git history). Frame 1 is retired from the active build and preserved in Git history (former
 *lean/AcornRung1Archive/Targets/LearnedState.lean* and
 *lean/AcornRung1Archive/Targets/LearnedStateAcorn.lean*), and its former Frame-1
 pin *lean/AcornVerif/Targets/LearnedStateAcorn.frame* was retired off the hot
@@ -383,9 +383,9 @@ gate in favor of the active Frame-2 pin
   states what a complete result is and nobody can produce one for the program
   as it runs. It is also not known whether any complete result exists for the
   agent as it stands. [#296](https://github.com/rbeauchamp/acorn/issues/296)
-  and [#297](https://github.com/rbeauchamp/acorn/issues/297) bear on it and
-  come ahead of #295 in the
-  [roadmap's order](docs/roadmap.md#learned-agent-state-beside-the-active-rung);
+  and [#297](https://github.com/rbeauchamp/acorn/issues/297) bore on it and
+  came ahead of #295 in the
+  [roadmap](docs/roadmap.md#learned-agent-state-frame-1-retired-superseded-by-frame-2-and-or-1);
   neither is a logical prerequisite of a complete result. #296 asks whether the
   standard agent's learners can make quick use of one added state feature
   within a stated horizon: a proved case in which they do need not meet all

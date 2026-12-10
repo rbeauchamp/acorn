@@ -55,10 +55,6 @@
 /lean/Acorn/Host/Forever.lean @rbeauchamp
 /lean/Entry/Forever.lean @rbeauchamp
 
-# The check by which a submission on learned agent state (issue #295) is read, which
-# is the referee's instrument. A change to it is the owner's to review.
-/docs/learned-state-check.md @rbeauchamp
-
 # Acorn's review protocol, which decides which review a pull request gets and when work
 # is complete. A change to what the protocol requires, allows, or rules out merges only
 # once the owner has confirmed it.

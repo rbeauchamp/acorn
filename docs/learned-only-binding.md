@@ -43,7 +43,7 @@ register: the action path ends at an action of the declared interface.
 with its limits.
 
 By the owner's decision of 2026-11-20, a state mechanism submitted under
-[the frame of a learned-state result](learned-state-frame.md) is not a departure
+retired Frame 1 ([ADR-0005](adr/0005-rung-1-withdrawal-and-frame-1-retirement.md)) is not a departure
 of this register: it reaches the agent only as sensor words through the frame's
 interface, it earns no credit as learning, whether what it holds is learned is
 the question that frame leaves to its referee, and nothing changes for code
