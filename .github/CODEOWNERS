@@ -55,14 +55,15 @@
 /lean/Acorn/Host/Forever.lean @rbeauchamp
 /lean/Entry/Forever.lean @rbeauchamp
 
-# The check by which a submission on learned agent state (issue #295) is read, which
-# is the referee's instrument. A change to it is the owner's to review.
-/docs/learned-state-check.md @rbeauchamp
-
 # Acorn's review protocol, which decides which review a pull request gets and when work
 # is complete. A change to what the protocol requires, allows, or rules out merges only
 # once the owner has confirmed it.
 /docs/review-protocol.md @rbeauchamp
+
+# ADR-0005 carries the normative D2 stream-purpose test, self-grading goal criterion,
+# and C4 rule referenced by Discovery Gates U2, U3, and U5 of /docs/review-protocol.md.
+# A change to it is the owner's to review.
+/docs/adr/0005-rung-1-withdrawal-and-frame-1-retirement.md @rbeauchamp
 
 # The owners' log of declarations, delegations, and confirmations read by intent-check.
 # It is append-only: existing recorded statements must never be edited, reordered, or deleted.
