@@ -82,7 +82,10 @@ def rmsNormBackwardSplitCosted (cfg : AgentConfig)
     (prevRtu32 xNorm : Vector Binary32 cfg.rtuFeatureDim)
     (dXNorm : Vector Binary64 cfg.rtuFeatureDim) (dotNorm : Binary64) (tdError : Binary32) :
     AgentCosted (Vector Binary32 cfg.rtuUnits × Vector Binary32 cfg.rtuUnits) := do
-  let denom64 := Acorn.CompactTrunk.rmsDenom64 prevRtu32 cfg.rtuFeatureDimPos cfg.trunkCfg.rmsEps
+  let sumSq ← (Acorn.CompactTrunk.rmsSumSq64Costed prevRtu32).mapSite AgentSite.trunk
+  let meanSq := sumSq.div (Binary64.ofUInt64 cfg.rtuFeatureDim.toUInt64)
+  let rad64 := meanSq.add (Conversion.widen cfg.trunkCfg.rmsEps.value)
+  let denom64 ← CostedWith.op .bridgeStep (Acorn.CompactTrunk.rmsDenomOfRad64 rad64)
   let meanDot := dotNorm.div (Binary64.ofUInt64 cfg.rtuFeatureDim.toUInt64)
   let negDelta64 := if decide tdError.Finite then Conversion.widen tdError.negate else PortableTrig.zero64
   let dy1 ← CostedWith.ofFn fun u : Fin cfg.rtuUnits =>
@@ -155,8 +158,11 @@ def updateTrunkAndRtuCosted (cfg : AgentConfig) (state : State cfg)
             Library.foldl.work (κ .visit) cfg.trunkHidden (κ .bridgeStep)) +
         ((Library.finRange.control (κ .visit) cfg.rtuFeatureDim +
             Library.foldl.work (κ .visit) cfg.rtuFeatureDim (κ .bridgeStep)) +
-          (Library.ofFn.work (κ .visit) cfg.rtuUnits (κ .bridgeStep) +
-            (Library.ofFn.work (κ .visit) cfg.rtuUnits (κ .bridgeStep) + κ .bridgeStep)))))
+          ((Library.finRange.control (κ (.trunk .visit)) cfg.rtuFeatureDim +
+              Library.foldl.work (κ (.trunk .visit)) cfg.rtuFeatureDim (κ (.trunk .rmsTerm))) +
+            (κ .bridgeStep +
+              (Library.ofFn.work (κ .visit) cfg.rtuUnits (κ .bridgeStep) +
+                (Library.ofFn.work (κ .visit) cfg.rtuUnits (κ .bridgeStep) + κ .bridgeStep)))))))
 
 @[expose] def applyRtuParamUpdateWork (units inputDim : Nat) (κ : CostsOf AgentSite) : Nat :=
   Library.ofFn.work (κ .visit) units (κ .bridgeStep) +
@@ -221,6 +227,9 @@ theorem trunkInputGradCosted_within (cfg : AgentConfig)
         (fun _ _ _ => CostedWith.op_within .bridgeStep _ κ)
       rw [List.length_finRange] at hF
       exact hF)) fun _ => ?_
+  refine CostedWith.bind_mapSite_within_all
+    (Acorn.CompactTrunk.rmsSumSq64Costed_within prevRtu32 (fun s => κ (.trunk s))) fun _ => ?_
+  refine CostedWith.bind_within_all (CostedWith.op_within .bridgeStep _ κ) fun _ => ?_
   refine CostedWith.bind_within_all
     (CostedWith.ofFn_within fun _ => CostedWith.op_within .bridgeStep _ κ) fun _ => ?_
   exact CostedWith.bind_within_all
@@ -367,7 +376,8 @@ theorem trunkInputGrad_val_eq (cfg : AgentConfig)
   unfold trunkInputGradCosted trunkHiddenPreGradCosted trunkXNormGradCosted
     rmsNormBackwardDotCosted rmsNormBackwardSplitCosted
   simp only [CostedWith.bind_val, CostedWith.mapSite_val,
-    CostedWith.ofFn_val, CostedWith.finRange_val, CostedWith.foldl_val, CostedWith.op_val]
+    CostedWith.ofFn_val, CostedWith.finRange_val, CostedWith.foldl_val, CostedWith.op_val,
+    Acorn.CompactTrunk.rmsSumSq64Costed_val]
   have hCache : (Acorn.CompactTrunk.forwardWithCacheCosted cfg.trunkCfg trunk prevRtu32).val =
       Acorn.CompactTrunk.forwardWithCache cfg.trunkCfg trunk prevRtu32 :=
     Acorn.CompactTrunk.forwardWithCacheCosted_val cfg.trunkCfg trunk prevRtu32
