@@ -45,8 +45,11 @@ The hazard here is specific: much of this repository's apparent complexity is
   gate-suite check is not redundant because it has never fired.
 - **Private fields** restrict direct writes. Trace accessors and restoration
   before crediting them with a state invariant; preserve the actual boundary.
-- Non-tautological *why* and decision rationale belong in `docs/` (`docs/design.md`,
-  `docs/prior-art-review.md`, or `docs/verification.md`), never in scoped Lean
+- Non-tautological *why* and current semantics belong in their single owning guide
+  under `docs/` ([documentation map](../../../../README.md#documentation-map):
+  `docs/design.md`, `docs/prior-art-review.md`, `docs/verification.md`, or
+  `docs/viewer-ux.md`), while durable architectural and contract decision records
+  belong in [docs/adr/](../../../../docs/adr/README.md)—never in scoped Lean
   comments (see `.no-comments.json`; `comment-ratchet.json` is empty `[]`). Apply
   lens 3's rationale-yes / changelog-no rule to anything you write in docs.
 
