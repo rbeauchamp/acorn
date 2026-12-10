@@ -20,6 +20,10 @@ import AcornContractsVerif.WireCodec
 import AcornContractsVerif.WorldClass
 import AcornContractsVerif.OnceOnly
 import AcornVerif.R2A2CapOnceOnly
+import AcornVerif.SituatedBigClass
+import AcornVerif.GridPerceivingVisits
+import AcornVerif.SemanticsRefutations
+import AcornVerif.Intent.MissionTheorem
 
 public meta section
 
@@ -409,7 +413,85 @@ private def pinsOnceOnly : Array (Lean.Name × Array Lean.Name) := #[
     #[`propext, `Classical.choice, `Quot.sound])
 ]
 
-def pins : Array (Lean.Name × Array Lean.Name) := pins01 ++ pinsOnceOnly
+private def pinsSemantics286 : Array (Lean.Name × Array Lean.Name) := #[
+  (`AcornVerif.SituatedBigClass.situated_visits_frozen_bound,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.SituatedBigClass.smallShareSituated_visits_frozenShareAtMost,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.SituatedBigClass.situated_visits_goalsConcealed_situation,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.SituatedBigClass.smallShareSituated_visits_four_clauses_and_situated_concealed,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.SituatedBigClass.smallShareSituated_visits_meets_bigClassWithShare_of_subsingleton,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.SituatedBigClass.situated_not_goalsConcealed_of_distinguishable_unmet,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.SituatedBigClass.situated_not_goalsConcealed_of_distinguishable_zero,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.SituatedBigClass.situated_not_bigClassWithShare_of_distinguishable_zero,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.GridPerceivingVisits.gridWorldWith_worldStep_eq,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.GridPerceivingVisits.gridPerceiving_runsAsDriven_iff,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.GridPerceivingVisits.gridPerceiving_perceivingNeeded_separates,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.GridPerceivingVisits.gridPerceiving_perceivingDecidesReward,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.GridPerceivingVisits.gridPerceiving_perceivingDecides,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.GridPerceivingVisits.gridPerceiving_actions_differ,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.GridPerceivingVisits.gridPerceiving_beats_experienceFree,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.GridPerceivingVisits.gridPerceiving_separates_and_retains,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.GridPerceivingVisits.gridPerceiving_not_concealed,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.GridPerceivingVisits.gridPerceiving_not_bigClass10,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.SemanticsRefutations.bigClass10_admits_duplicate_padding,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.SemanticsRefutations.aliasedWorld_injective,
+    #[`propext, `Quot.sound]),
+  (`AcornVerif.SemanticsRefutations.aliasedClass_meets_smallShare10_and_beyondCapacity,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.SemanticsRefutations.hiddenReplayAgent_admits_onceOnly_and_pendingMarkovOverwrite,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.SemanticsRefutations.trivialWithinBound_admitted_by_streamPostcondition,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.SemanticsRefutations.stopStepZero_freezes_eq_keepsNothing,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.SemanticsRefutations.stopStepZero_beatsExperienceFree_implies_beatsBoundedStopping,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.SemanticsRefutations.zeroStopStep_admitted_by_streamPostcondition,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.SemanticsRefutations.rivalHostileReward_admitted_by_streamPostcondition,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.SemanticsRefutations.lapsesZero_forces_immediate_solve,
+    #[`propext, `Quot.sound]),
+  (`AcornVerif.SemanticsRefutations.forgettingRelearnTrial_witness,
+    #[`propext, `Quot.sound]),
+  (`AcornVerif.Intent.MissionTheorem.StreamRung.interface_of_available,
+    #[`propext]),
+  (`AcornVerif.Intent.MissionTheorem.ModeBMission.bigClass_met,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.Intent.MissionTheorem.streamBase_modeB_mission,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.Intent.MissionTheorem.twoRivalsBase_modeB_mission,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.Intent.MissionTheorem.legacyTwoPhaseRung_not_modeBMission,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.Intent.MissionTheorem.illegalActionRung_not_modeBMission,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.Intent.MissionTheorem.modeB_twoRivals_vs_threeRivals_separation,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.Intent.MissionTheorem.modeA_vs_modeB_separation,
+    #[`propext, `Classical.choice, `Quot.sound])
+]
+
+def pins : Array (Lean.Name × Array Lean.Name) :=
+  pins01 ++ pinsOnceOnly ++ pinsSemantics286
 
 run_cmd AcornTools.AxiomPins.verifyPins pins
 

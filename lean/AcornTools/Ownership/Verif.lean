@@ -392,7 +392,28 @@ def anchors : Array (Name × Name × Name) := #[
     `Acorn.R2A2Cap.r2a2CapWireFactory),
   (`AcornVerif.R2A2CapOnceOnly,
     `AcornVerif.R2A2CapOnceOnly.r2a2Cap_session_step_preserves,
-    `Acorn.R2A2Cap.r2a2CapWireFactory)
+    `Acorn.R2A2Cap.r2a2CapWireFactory),
+  (`AcornVerif.GridPerceivingVisits,
+    `AcornVerif.GridPerceivingVisits.gridWorldWith_worldStep_eq,
+    `Acorn.Host.World.step),
+  (`AcornVerif.GridPerceivingVisits,
+    `AcornVerif.GridPerceivingVisits.gridPerceiving_perceivingDecidesReward,
+    `Acorn.Host.World.step),
+  (`AcornVerif.GridPerceivingVisits,
+    `AcornVerif.GridPerceivingVisits.gridPerceiving_perceivingDecides,
+    `Acorn.Host.World.step),
+  (`AcornVerif.GridPerceivingVisits,
+    `AcornVerif.GridPerceivingVisits.gridPerceiving_actions_differ,
+    `Acorn.Host.World.step),
+  (`AcornVerif.GridPerceivingVisits,
+    `AcornVerif.GridPerceivingVisits.gridPerceiving_beats_experienceFree,
+    `Acorn.Host.World.step),
+  (`AcornVerif.GridPerceivingVisits,
+    `AcornVerif.GridPerceivingVisits.gridPerceiving_separates_and_retains,
+    `Acorn.Host.World.step),
+  (`AcornVerif.GridPerceivingVisits,
+    `AcornVerif.GridPerceivingVisits.gridPerceiving_not_bigClass10,
+    `Acorn.Host.World.step)
 ]
 
 end AcornOwnership.Verif
