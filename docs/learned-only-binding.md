@@ -1,10 +1,14 @@
 # Learned-only binding
 
-The aim is for domain-specific choices on the action-selection path to be
-learned from experience. This register makes the remaining authored choices
-explicit. A **departure** is one such declared choice; it identifies a research
-limitation and the code that owns it. See [the design](design.md#the-learning-loop)
-for an introduction to the agent.
+## Plain-English overview
+
+Imagine teaching a young navigator to cross unfamiliar country on their own. Packing a temporary trail map or a timer at the start of the expedition is reasonable—so long as every single shortcut is written openly on the gear manifest, nothing is smuggled into the compass housing, and each temporary crutch carries a clear plan for replacing it with genuine skill learned from experience.
+
+That honesty rule sits at the heart of [Acorn's mission](../MISSION.md), guided by Rich Sutton's Options and Knowledge architecture and the Alberta Plan for artificial intelligence research. Acorn wants an agent whose decisions come from continual learning rather than clever human tricks tailored to one game or robot. Building in temporary design-time scaffolding is permitted, provided none of it becomes secretly essential: every hand-authored choice that still touches how actions are chosen must be declared openly in this register, quarantined inside clearly marked code boundaries enforced by automated audits, and paired with explicit conditions for replacing it with learned state or a sound derivation.
+
+## Policy and register overview
+
+The aim is for domain-specific choices on the action-selection path to be learned from experience. This register makes the remaining authored choices explicit. A **departure** is one such declared choice; it identifies a research limitation and the code that owns it. See [the design](design.md#the-learning-loop) for an introduction to the agent.
 
 The aim follows Sutton's statement of OaK, which allows knowledge built in at
 design time but makes none of it essential. In his Dertouzos Distinguished
@@ -42,16 +46,7 @@ register: the action path ends at an action of the declared interface.
 [The design](design.md#an-embodied-world-the-microduck) states this classification
 with its limits.
 
-By the owner's decision of 2026-11-20, a state mechanism submitted under
-retired Frame 1 ([ADR-0005](adr/0005-rung-1-withdrawal-and-frame-1-retirement.md)) is not a departure
-of this register: it reaches the agent only as sensor words through the frame's
-interface, it earns no credit as learning, whether what it holds is learned is
-the question that frame leaves to its referee, and nothing changes for code
-outside that interface, where a hand-authored bias on the action path still
-needs its declared departure and the owner's admission. Historical Frame 1
-(`#295`) is retired from the active build and preserved in Git history (former
-*lean/AcornRung1Archive/Targets/*); active Frame-2 submissions follow full
-`Acorn.Departure` rules across the entire action path.
+Under retired Frame 1 ([ADR-0005](adr/0005-rung-1-withdrawal-and-frame-1-retirement.md)), a state mechanism submitted through that frame's sensor-word interface was exempt from this departure register (earning no learning credit, with learnedness left to its referee, while leaving full departure rules intact everywhere outside that interface). Frame 1 (`#295`) is retired from the active build and preserved only in Git history; active Frame-2 submissions follow full `Acorn.Departure` rules across the entire action path.
 
 Source and compiled gates enforce quarantine and composition roots. Every
 constructor, restore and update must retain the indexed state predicate.
@@ -266,7 +261,7 @@ reviewed contract; usefulness requires separate prospective qualification.
 
 A frame carries whether the preceding transition achieved the goal of its world (`Frame.achieved`). In the grid world the host installs a goal and the adapter sets the event from the host's step result, so the event is that world's judgment of its own goal. In the Microduck world nothing outside the adapter judges a goal: the adapter authors the test (an upright trunk, a fresh depth frame and a valid return under 300 mm in its two top rows), its thresholds and a latch that a clear reading arms, and the event is a near reading while the latch is armed. In neither world is the event computed from the agent's features, so it is an arrow outside the [OaK picture](design.md#the-oak-picture-and-the-executed-agent).
 
-Inside an option's stopping decision the event does one thing: it forces the ending with the reason `goal`, before the duration and estimate checks (`Skill.decideOption`, `Skill.goal_ends`, and formerly *decideOption_event* in retired *AcornVerif.CurrentOak*). The executing option takes that decision. Seven operations take the event for an option that is not executing and consult that same decision: the settling and the off-policy learning of a stored trajectory, the value an interrupted option's span closes toward, and the dispatch of the selected option. For each, where the outcomes of the stopping decisions agree under two events, the results agree (formerly proved by retired *AcornVerif.CurrentOak* lemmas *settleFollowing_event*, *settleTemporal_event*, *followTemporal_event*, *followSlot_event*, *followOptions_event*, *takeoverValue_event*, and *dispatchMeta_event*). Those historical theorems were about results and did not exclude every read of the event: a read where a decision continues sees a clear event and changes no result. A profile without a hierarchy has no option, and its local transition does not read the event (formerly *step_event_primitive*). No theorem follows the event through selection as one statement; [the design](design.md#the-oak-picture-and-the-executed-agent) gives the open statement. Under the step order `act-then-learn` the draw-first dispatch (`TemporalControl.drawFirst`) takes the event as selection does, to consult the executing option's stopping decision in the first part of the step, and no theorem follows the event through it either. The owed writes of that order (`TemporalControl.settle`) hand the event to the start of the selected option and read it nowhere else (`TemporalControl.settle_started`, and formerly *settle_unstarted*); for that start, for one option and for the option table, where the outcome of the stored trajectory's stopping decision agrees under two events the results agree (formerly *startTemporal_event*, *startOption_event*). In the grid world the reward word is a function of the event (`StepResult.reward_completion`), so the first part of that order, which takes no reward word, still reads what the reward is computed from. The coder does not read the event (formerly *frame_congr*). The completion boundary, which credits the primitive action values and the prediction learners, is handed the frame and reads it through its signal values only (formerly *finish_signals*), so it does not read the event either. It leaves every option slot unchanged (`TemporalControl.finish_skills`). Formerly *CurrentOak.achievement* named this departure in the field *departure*, which every extra arrow must have; the event itself is a bare flag of the frame, so that declaration is checked by review and not by a type.
+Inside an option's stopping decision the event does one thing: it forces the ending with the reason `goal`, before the duration and estimate checks (`Skill.decideOption`, `Skill.goal_ends`). The executing option takes that decision, and seven operations consult the same stopping decision for non-executing options—settling and off-policy learning of stored trajectories, closing an interrupted option's meta span, and dispatching a selected option—so whenever two events yield the same stopping-decision outcomes, those operations yield identical results (noting that reads where a decision continues still inspect a clear event without altering the result; historical frozen-v0 proofs of these event-congruence lemmas and primitive-only non-reading live in Git history). No single theorem traces the event end to end through selection; [the design](design.md#the-oak-picture-and-the-executed-agent) states the open obligation. Under `act-then-learn`, draw-first dispatch (`TemporalControl.drawFirst`) consults the event for the executing option's stopping decision in part 1 (also without an end-to-end trace theorem), while owed writes (`TemporalControl.settle`) pass the event only to starting a selected option (`TemporalControl.settle_started`). In the grid world the reward word is a function of the event (`StepResult.reward_completion`), so part 1 still reads the signal from which reward is derived. The encoder and the completion boundary (which updates primitive action values and prediction learners from signal values alone while leaving every option slot unchanged via `TemporalControl.finish_skills`) do not read the event. Because the event itself is a bare flag on the frame, its departure status is enforced by review and boundary audit rather than a linear type.
 
 Loci: `Acorn.Handcrafted.GridWorld`, `Acorn.Handcrafted.Microduck`, `Acorn.Handcrafted.TemporalControl`, `Acorn.Handcrafted.DrawFirst`, `Acorn.Handcrafted.AgentAlignment`, `Acorn.Handcrafted.AgentEpisodes`, `Acorn.Handcrafted.Agent`, `Acorn.Handcrafted.StepParts`.
 
@@ -281,6 +276,5 @@ Preserve all eight declarations until an explicit replacement retires their actu
 use. Adding a provenance constructor requires updating the closed register and
 compiled quarantine inventory. Technical admission must satisfy the
 [prior-art standard](prior-art-review.md#admission-standard), including material
-adaptations and composition. Default promotion follows the separate
-[qualification decision](prior-art-review.md#current-default-qualification):
-PAR-9/10/12 are research-only; PAR-15 remains demoted and ineligible for default use.
+adaptations and composition. Default promotion and current mechanism statuses are governed by the single
+[qualification register](prior-art-review.md#current-default-qualification).
