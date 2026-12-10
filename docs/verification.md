@@ -1446,8 +1446,10 @@ definitions:
   `oneStreamView_refutes_zeroWorkEnvelope`, and `oneStreamView_refutes_fakePlanDecrement`;
   scope boundaries: `oneStreamImplementation` links `v2WireFactory` to `StepReceipt`,
   `CostedWith`, `encodeState`/`decodeState`, and bounded per-step work over minimal
-  witness `oneStreamWorld`, while V2 once-only non-replay (historically formulated on v0 as *ExperienceConsumption.OnceOnlyNoReplay*) remains an
-  open Obligation 7 item and Wire Protocol v1.0 carries no live save/resume opcode yet,
+  witness `oneStreamWorld`, while V2 once-only non-replay on `Acorn.V2.Agent.v2WireFactory` remains an
+  open [obligation 7](mission-contract.md#open-obligations) item (polymorphic `AcornVerif.OnceOnly.OnceOnlyNoReplay`
+  is now formalized in `AcornContractsVerif.OnceOnly` and discharged on executing `Acorn.R2A2Cap.r2a2CapWireFactory`)
+  and Wire Protocol v1.0 carries no live save/resume opcode yet,
   so resumption is proved directly on `encodeState`/`decodeState`).
 - `AcornVerif.Intent.Decisions.streamPostconditionDeliverable` (Mode-B stream-reward
   postcondition, rbeauchamp/acorn#219, checked by
@@ -1500,7 +1502,9 @@ definitions:
 - `AcornVerif.Intent.Decisions.r2a2CapDeliverable` (candidate `R2-A2-Cap`
   continual-learning feature subsystem, rbeauchamp/acorn#19, checked by
   `AcornVerif.Intent.Required.r2a2CapRequired`), discharged on executing
-  `Acorn.R2A2Cap.r2a2CapKernel` of `AcornPrimitives.R2A2Cap` (coupling
+  `Acorn.R2A2Cap.r2a2CapKernel` of `AcornPrimitives.R2A2Cap` (factored across
+  `AcornPrimitives.R2A2CapCore`, `AcornPrimitives.R2A2Cap`, and
+  `AcornPrimitives.R2A2CapCodec`, coupling
   `defaultR2A2CapOps` directly to `mkR2A2CapFactory defaultR2A2CapOps = r2a2CapWireFactory`
   executed behind `wire-agent --agent r2a2cap`) by
   `AcornVerif.Intent.Implementations.r2a2CapImplementation` through the
@@ -1542,7 +1546,39 @@ definitions:
   overflow-safe tie-window semantics, universal non-finite reward sanitization,
   and live two-step `wBias` learning updates under unit reward (`Binary32.one`)
   rather than multi-step whole-world
-  continual-learning performance).
+  continual-learning performance). Companion verification modules
+  `AcornVerif.R2A2CapWork`, `AcornVerif.R2A2CapEquiv`, `AcornVerif.R2A2CapContracts`,
+  and `AcornVerif.R2A2CapOnceOnly` (pinned in `lean/AcornTools/AxiomPins/V2Primitives.lean`
+  and `lean/AcornTools/AxiomPins/Kernel.lean`, and anchored in
+  `lean/AcornTools/Ownership/Core.lean` and `lean/AcornTools/Ownership/Verif.lean`)
+  further prove `CostedWith` per-step work bounds (`Acorn.R2A2Cap.stepCosted`,
+  `Acorn.R2A2Cap.r2a2CapStepWork_unit_poly`, `Acorn.R2A2Cap.r2a2CapStepCosted_wire_linear`
+  within `Acorn.R2A2Cap.r2a2CapWireStepUnitWorkBound`, and
+  `AcornVerif.R2A2CapContracts.r2a2Cap_wireStepUnitWorkBound_envelope_ratio` proving
+  the wire step bound stays within 14 times `Acorn.R2A2Cap.defaultUnitWork`, with
+  aligning `Acorn.R2A2Cap.defaultUnitWork` deferred under rbeauchamp/acorn#19),
+  `WellFormedState` preservation (`Acorn.R2A2Cap.r2a2CapWireInit_wellFormed`,
+  `Acorn.R2A2Cap.r2a2CapStep_preserves_wellFormed`), `StateEquiv` bisimulation and
+  tagged-envelope checkpoint resumption (`Acorn.R2A2Cap.r2a2CapStep_respects_stateEquiv`,
+  `AcornVerif.R2A2CapContracts.r2a2CapState_checkpoint_roundtrip_equiv`,
+  `AcornVerif.R2A2CapContracts.r2a2Cap_checkpoint_resume_trace_eq`, noting that
+  `R2A2CapSnapshot.stepCount` saturates post-maturity at 400 while preserving
+  `StateEquiv`), standalone executable `WorldInterface.worldInterface` and transition-observing
+  `OneStream.oneStream` contract proofs (`AcornVerif.R2A2CapContracts.r2a2CapWireFactory_meets_worldInterface_for_all`,
+  `AcornVerif.R2A2CapContracts.r2a2CapWireFactory_meets_oneStream_for_all`,
+  `AcornVerif.R2A2CapContracts.r2a2CapOneStream_refutes_badEnvelope`,
+  `AcornVerif.R2A2CapContracts.r2a2CapOneStream_refutes_resetting`,
+  `AcornVerif.R2A2CapContracts.r2a2CapOneStream_refutes_learnsOnce`,
+  `AcornVerif.R2A2CapContracts.r2a2CapOneStream_refutes_doubleLearning`, and
+  `AcornVerif.R2A2CapContracts.r2a2CapOneStream_refutes_zeroWorkEnvelope`, with
+  post-maturity snapshot-observer saturation at 400 an explicit scope boundary),
+  and unconditional [obligation 7](mission-contract.md#open-obligations)
+  `OnceOnlyNoReplay` / `PendingMarkovOverwrite` certification across all
+  `WireInterface`, seeds, and live step counts (`AcornVerif.R2A2CapOnceOnly.r2a2CapStep_prev_eq_nextPending`,
+  `AcornVerif.R2A2CapOnceOnly.r2a2Cap_pendingMarkovOverwrite`,
+  `AcornVerif.R2A2CapOnceOnly.r2a2CapWireFactory_onceOnly_certified`, and parametric
+  `AcornVerif.R2A2CapOnceOnly.r2a2Cap_checkpointRoundtrip_onceOnly`, scoped to
+  unconditional `PendingMarkovOverwrite` plus declared single-stage accounting).
 All six non-pilot contracts—Contracts 1, 2 (`bigClass10`), 3, the Mode-B postcondition (`streamPostcondition`), Frame 2, and R2-A2-Cap (`AcornVerif.Intent.Required.r2a2CapRequired`, comparing `AcornVerif.Intent.R2A2Cap.r2a2Cap` against `AcornVerif.Intent.R2A2Cap.r2a2CapBlind`)—compare against their
 committed blind records in both directions in `lean/AcornVerif/Intent/Required.lean`, while the two earlier pilot records
 (`AcornVerif.Intent.Required.dayRequired` and `AcornVerif.Intent.Required.hashRequired`)
@@ -2602,8 +2638,9 @@ The default targets are the libraries Acorn, AcornVerif, NativeApp, Bootstrap
 and AcornDocument. Together with the extracted local packages under `packages/`
 (`packages/acorn-contracts-exec/`, whose 29 Init-only modules in
 `packages/acorn-contracts-exec/AcornContracts/` — including `AcornContracts.PortableTrig` — are verified by `REGULA_FULL`,
-`packages/acorn-contracts-verif/`, whose 32 Layer-0B proof, bridge, Frame-2,
-comparator, composition, wire-codec, and IEEE-754 rounding modules in
+`packages/acorn-contracts-verif/`, whose 34 Layer-0B proof, bridge, Frame-2,
+comparator, composition, polymorphic per-step work (`AcornContractsVerif.PolyWork`),
+polymorphic once-only no-replay (`AcornContractsVerif.OnceOnly`), wire-codec, and IEEE-754 rounding modules in
 `packages/acorn-contracts-verif/AcornContractsVerif/` are verified by
 `packages/acorn-contracts-verif/`'s own `lake lint` proof verdict and reached
 transitively in `lean/`'s claim cone, `packages/acorn-worlds/`, whose 23 pure
@@ -2613,7 +2650,7 @@ in `packages/acorn-worlds/AcornWorlds/` — including `AcornWorlds.GridAdapter`,
 modules Action, Bridge, Decimal, Sensing, and Wire under
 `packages/acorn-worlds/AcornWorlds/Microduck/` — are verified by
 `packages/acorn-worlds/`'s own `lake lint` proof verdict and reached transitively
-in `lean/`'s claim cone, `packages/acorn-primitives/`, whose 31 continual-learning
+in `lean/`'s claim cone, `packages/acorn-primitives/`, whose 33 continual-learning
 primitive modules in `packages/acorn-primitives/AcornPrimitives/` — 24 extracted
 baseline modules (`425` of `626` `def`s / `425` of `645` `def`+`abbrev`s opaque,
 including all `109` baseline `*Costed` kernels unexposed behind in-package
@@ -2623,14 +2660,17 @@ subjects, and proof-unfolded
 math kernels), 6 V2 modules (`AcornPrimitives.RealSwiftTd`,
 `AcornPrimitives.CompactTrunk`, `AcornPrimitives.DiagonalRtu`,
 `AcornPrimitives.LatentActionModel`, `AcornPrimitives.AmortizedPlanner`, and
-`AcornPrimitives.SmdpOptionPlanner`, `222` of `615` `def`s / `222` of `638`
-`def`+`abbrev`s opaque, with `393` `@[expose] def`s and `23` transparent
-`abbrev`s retained for V2 Jacobian, chain-rule, and continual-learning proofs),
-and 1 candidate `R2-A2-Cap` module (`AcornPrimitives.R2A2Cap`, `54` of `96`
-`def`s / `54` of `97` `def`+`abbrev`s opaque, with `42` `@[expose] def`s and `1`
-transparent `abbrev` retained for config, operator, and Step-5 `Binary32`
-execution-linkage proofs, totaling `701` of `1,337` `def`s / `701` of `1,380`
-`def`+`abbrev`s opaque across all 31 modules), all
+`AcornPrimitives.SmdpOptionPlanner`, `220` of `615` `def`s / `220` of `638`
+`def`+`abbrev`s opaque, with `395` `@[expose] def`s and `23` transparent
+`abbrev`s retained for V2 Jacobian, chain-rule, continual-learning, and shared
+checkpoint-codec proofs),
+and 3 candidate `R2-A2-Cap` modules (`AcornPrimitives.R2A2CapCore`,
+`AcornPrimitives.R2A2Cap`, and `AcornPrimitives.R2A2CapCodec`, `13` of `170`
+`def`s / `13` of `179` `def`+`abbrev`s opaque, with `157` `@[expose] def`s and `9`
+transparent `abbrev`s retained for config, operator, `CostedWith` step-work,
+`Format.BoundedExact` checkpoint-envelope, and Step-5 `Binary32`
+execution-linkage proofs, totaling `658` of `1,411` `def`s / `658` of `1,462`
+`def`+`abbrev`s opaque across all 33 modules), all
 depending only on Init and `packages/acorn-contracts-exec/` with strict
 `-ffp-contract=off` and `-fno-fast-math`, an empty root module, explicit Lake
 globs, zero compatibility shims, a 1,500-line per-module cap (max 1,498), and
@@ -3141,7 +3181,15 @@ releases exclusively over Acorn's public binary wire protocol:
   audited under `native-audit` (calibrated `acorn-primitives` and `acorn-candidate`
   `PackageBudget` ceilings in `lean/AcornTools/Native/RuntimeResources/Policy.lean`,
   re-exported by `lean/AcornTools/Native/RuntimeResources.lean`). Note that
-  `AcornPrimitives.CompactTrunk` and `AcornAgentV2.State` (`v2Envelope_roundtrip`,
+  `AcornPrimitives.CompactTrunk`, `AcornPrimitives.R2A2CapCodec`
+  (`r2a2CapEnvelopeSpec`, version `1`, `r2a2CapSchemaTag = 0xc12b68683c7751eb`,
+  reusing `Acorn.CompactTrunk.xoshiroFormat`, `Acorn.CompactTrunk.bounded32Format`,
+  and `Acorn.DiagonalRtu.finite32Format`, registered in `AcornOwnership.envelopeSpecs`
+  with `r2a2CapEnvelopeFormat_boundedExact`, `r2a2CapEnvelope_roundtrip`,
+  `r2a2CapEnvelope_canonical`, `r2a2CapEnvelope_exact`, `r2a2CapMaxEnvelopeBytes_eq`,
+  `r2a2CapMaxEnvelopeBytes_le_wireEnvelope`, and
+  `r2a2CapSchemaTag_distinct_from_active_v2_and_family` against
+  `Acorn.V2.Agent.allActiveSchemaTags`), and `AcornAgentV2.State` (`v2Envelope_roundtrip`,
   `v2Envelope_exact`) certify tagged `Acorn.Checkpoint.EnvelopeSpec` checkpoints
   unconditionally (fitting below 2³² bytes across all legal configurations),
   `AcornPrimitives.RealSwiftTd`, `AcornPrimitives.DiagonalRtu`, and

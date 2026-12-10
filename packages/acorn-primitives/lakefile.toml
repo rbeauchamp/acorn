@@ -50,6 +50,8 @@ globs = [
   "AcornPrimitives.Planning",
   "AcornPrimitives.Policy",
   "AcornPrimitives.R2A2Cap",
+  "AcornPrimitives.R2A2CapCodec",
+  "AcornPrimitives.R2A2CapCore",
   "AcornPrimitives.RankedFeatures",
   "AcornPrimitives.RealSwiftTd",
   "AcornPrimitives.Sarsa",
