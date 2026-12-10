@@ -159,8 +159,9 @@ proposed in [#132](https://github.com/rbeauchamp/acorn/issues/132)).
   pinned definition, among the declarations of the project's own modules that
   the frozen statement reaches, until the owner pins again
   (`lean/AcornTools/Frame.lean`). A theorem's proof is not part of the pin, so
-  a change to a proof alone is not refused. The frame of a learned-state
-  result, below, is pinned in this way.
+  a change to a proof alone is not refused. Frame 2
+  (`packages/acorn-contracts-verif/AcornContractsVerif/Targets/TrackBRung.frame`),
+  below, is pinned in this way (as historical Frame 1 was before retirement).
   `AcornVerif.Targets.registry` ([challenges](docs/challenges.md#step-2-choose-a-challenge-whose-contract-is-frozen))
   lists the registered targets under each challenge's issue number. A part of a contract that is not a statement
   to prove, such as a change to a decision's kind or the list of files a pull
@@ -359,44 +360,41 @@ gate in favor of the active Frame-2 pin
   contract-owned external agents evaluated through the outer `Kernel.World` /
   `Kernel.Agent` loop with full `Acorn.Departure` rules across the entire action
   path and zero internal store-overwrite hooks in author-editable step code.
-- **What a complete Frame-1 result is:** a proof of
+- **What a complete Frame-1 result was (historical):** a proof of
   *AcornVerif.LearnedState.Acorn.Complete* for the submitted configuration,
-  mechanism and task: the seven statements the account lists, from the agent's
-  cold start, at every seed. It is necessary and not sufficient for a
-  learned-state result. It certifies that the goal the contributor wrote holds
-  of the run of the agent with the mechanism in every world of the family, at
-  every seed, and that for each agent it is compared with, whichever rule or
-  schedule that agent is given, and for each seed, there is a world of the
-  family in which the goal fails of that agent's run. It does not certify that
-  the agent's run differs from a compared run in every world of the family.
-  Nor does it certify that the goal is a task anyone would pose: a complete
-  result gives, of each compared agent, a world in which that agent's run,
-  exploratory flags included, is the agent's own run at no seed
-  (*AcornVerif.LearnedState.Result.separated*), and the frame admits the goal
-  whose condition asks only that the run, apart from its flags, be the agent's
-  own at some seed (*AcornVerif.LearnedState.recognizer*). It goes to a
-  referee with the eight questions the account lists. A submission that does
-  not prove all seven is partial, and is recorded by which of them it proved,
-  with any assumption stated.
-- **What is not there yet:** Acorn's program does not yet run its agent with a
-  mechanism. The grid interface keeps room for a mechanism's words: every
-  observation its adapter builds leaves room for at least 32 of them
-  (`Acorn.Handcrafted.Grid.frame_room`). The place where a mechanism plugs into
-  the host is a separate change and the owner's. Until it lands, the frame
-  states what a complete result is and nobody can produce one for the program
-  as it runs. It is also not known whether any complete result exists for the
-  agent as it stands. [#296](https://github.com/rbeauchamp/acorn/issues/296)
-  and [#297](https://github.com/rbeauchamp/acorn/issues/297) bore on it and
-  came ahead of #295 in the
-  [roadmap](docs/roadmap.md#learned-agent-state-frame-1-retired-superseded-by-frame-2-and-or-1);
-  neither is a logical prerequisite of a complete result. #296 asks whether the
-  standard agent's learners can make quick use of one added state feature
-  within a stated horizon: a proved case in which they do need not meet all
-  seven statements, an obstruction for one feature says nothing of several,
-  and so its answer may leave part of this open. #297 asks for a reusable
-  theorem about what the learners acquire after a first reward and for one
-  designed place where a state feature enters the default agent; the seven
-  statements name neither.
+  mechanism and task: the seven statements (a)–(g) listed in the retired
+  Frame-1 guide (preserved in Git history; lessons summarized in
+  [ADR-0005](docs/adr/0005-rung-1-withdrawal-and-frame-1-retirement.md)),
+  from the agent's cold start, at every seed. It was necessary and not
+  sufficient for a learned-state result. It certified that the goal the
+  contributor wrote held of the run of the agent with the mechanism in every
+  world of the family, at every seed, and that for each agent it was compared
+  with, whichever rule or schedule that agent was given, and for each seed,
+  there was a world of the family in which the goal failed of that agent's
+  run. It did not certify that the agent's run differed from a compared run in
+  every world of the family. Nor did it certify that the goal was a task
+  anyone would pose: a complete result gave, of each compared agent, a world
+  in which that agent's run, exploratory flags included, was the agent's own
+  run at no seed (*AcornVerif.LearnedState.Result.separated*), and the frame
+  admitted the goal whose condition asked only that the run, apart from its
+  flags, be the agent's own at some seed (*AcornVerif.LearnedState.recognizer*).
+  It went to a referee with the eight qualitative questions (C1–C8) from the
+  retired Frame-1 check, and any submission proving fewer than all seven
+  statements was recorded as partial with its assumptions stated.
+- **What never landed under Frame 1 (historical):** the monolithic host plug-in
+  plumbing tracked under [#320](https://github.com/rbeauchamp/acorn/issues/320)
+  never landed before Frame 1 was retired, leaving zero complete Frame-1
+  submissions ever achieved (the grid interface itself still leaves room for
+  at least 32 mechanism words in every observation frame,
+  `Acorn.Handcrafted.Grid.frame_room`). [#296](https://github.com/rbeauchamp/acorn/issues/296)
+  and [#297](https://github.com/rbeauchamp/acorn/issues/297) bore on Frame 1
+  and came ahead of #295 in the
+  [roadmap](docs/roadmap.md#learned-agent-state-frame-1-retired-superseded-by-frame-2-and-or-1),
+  and all four Frame-1 issues (#295, #296, #297, #320) are now closed
+  ([ADR-0005](docs/adr/0005-rung-1-withdrawal-and-frame-1-retirement.md)): #296
+  settled single-feature obstruction and causal-flip theorems for frozen *v0*,
+  and #297 was closed with Rung 1. New learned-state work proceeds under
+  Frame 2 and `Acorn.Wire` rather than retired Frame 1.
 - **That the frame is not empty** was proved of a small agent of its own, not
   of Acorn's (these Frame-1 small-agent witness and refusal proofs were
   retired off the hot verification gate): formerly

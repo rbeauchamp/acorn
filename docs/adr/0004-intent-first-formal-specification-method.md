@@ -8,7 +8,7 @@ To serve [Acorn's mission](../../MISSION.md) alongside Rich Sutton's Options and
 
 ## Status
 
-Accepted. The permanent historical pointer stub at [spec-first-pilot.md](../spec-first-pilot.md) remains tracked solely to preserve immutable string citations in `lean/AcornVerif/Intent/OwnersLog.lean` and `lean/AcornVerif/Intent/Delegation.lean`. All four mission-contract deliverables (`#213`, `#214`, `#215`, `#219`), `dayDeliverable`, `frame2Deliverable`, and `r2a2CapDeliverable` follow this method under `./scripts/gate.sh`.
+Accepted. The permanent historical pointer stub at [spec-first-pilot.md](../spec-first-pilot.md) remains tracked solely to preserve immutable string citations in `lean/AcornVerif/Intent/OwnersLog.lean`, `lean/AcornVerif/Intent/Delegation.lean`, and `lean/AcornVerif/Intent/Required.lean`. All four mission-contract deliverables (`#213`, `#214`, `#215`, `#219`), `dayDeliverable`, `hashDeliverable` (awaiting executing-code implementation under `#184`), `frame2Deliverable`, and `r2a2CapDeliverable` follow this method under `./scripts/gate.sh`.
 
 ## Context
 
