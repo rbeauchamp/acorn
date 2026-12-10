@@ -145,7 +145,7 @@ Verdicts:
 | Swift-Sarsa [[3]](#r3) | Step 4 (algorithm substitution admitted through [PAR-2](prior-art-review.md#par-2--swift-sarsa)) | Primitive, meta and option policies | **Faithful** | **Argued**; transcription **assumed** | `Controller.valuesStep`: per-action value vectors sharing one error (argued from `Controller.valuesStep` and `Ensemble`; transcription fidelity assumed). Swift-Sarsa is an algorithm choice admitted through [PAR-2](prior-art-review.md#par-2--swift-sarsa), not an `Acorn.Departure` entry; its implied action-path departures are [D3](learned-only-binding.md#d3--exploration-duration--step-9) (`Acorn.Departure.explorationDuration`) and [D6](learned-only-binding.md#d6--exploration-rate--step-9) (`Acorn.Departure.explorationRate`) (argued). |
 | Horde / GVFs [[4]](#r4) | Step 3 | Fixed on-policy GVFs sized by each interface's `Interface.layout` (11 for the grid instance: Demon 0 plus ten grid signals; 5 for the Microduck instance: Demon 0 plus four additional signals) whose bucketed predictions are re-encoded as features | **Adapted, partial** | **Argued** (`Agent.grid_inputs` **machine-checked** for the grid instance) | Horde learns each prediction from the snippets of experience relevant to it, which "requires off-policy learning", and uses GQ(λ) ([[4]](#r4) §4). Acorn's questions are fixed per interface and on-policy ([D5](learned-only-binding.md#d5--prediction-targets--step-2); 11 in `Grid.interface` and 5 in `Microduck.interface`, argued from `Interface.layout`, `DemonBank.reader_count`, `Grid.interface_layout` and `Microduck.signals`). [#16](https://github.com/rbeauchamp/acorn/issues/16) added the same questions about each option's policy, learned off-policy; no decision read them, and [#169](https://github.com/rbeauchamp/acorn/issues/169) retired them ([PAR-18](prior-art-review.md#par-18--off-policy-questions)) (argued). Feeding bucketed predictions back is a genuine, limited predictive state across interfaces (argued from `Agent.words_def`, `feedbackWords` and `Agent.frame_def`, with `observationWords` and machine-checked `Agent.grid_inputs` for the grid instance). |
 | Generate and test: generator [[5]](#r5) | Step 2 | 512 random projections over the 11 × 11 tile-kind patch and the task words | **Adapted** (after U3) | **Argued** | Before U3 the generator read only the kind patch; it now also reads the task words (`observationPatch`, `taskContext`), so units can conjoin task and layout (argued). Inventory and energy are still excluded (BA-D; argued). |
-| Generate and test: tester [[5]](#r5) [[6]](#r6) | Step 2: evaluate features and discard the less promising | Contribution utility over every stored reader, a maturity age and a declared replacement rate | **Adapted** (after U3) | **Argued**; accrual and turnover **machine-checked** | U3 replaced the absolute, conjunctive guard with the published relative tester ([PAR-11](prior-art-review.md#par-11--generate-and-test-tester), [D7](learned-only-binding.md#d7--feature-tester-schedule--step-2)) (argued); single-step accrual (`Lifecycle.test_accrual`) and turnover over eligible or mature cycles (`run_turnover`, `run_mature_turnover`, BA-E) are machine-checked. Adaptations: eq. (2) without the mean correction, and the rate accrued per eligible unit as in the authors' released code (argued). |
+| Generate and test: tester [[5]](#r5) [[6]](#r6) | Step 2: evaluate features and discard the less promising | Contribution utility over every stored reader, a maturity age and a declared replacement rate | **Adapted** (after U3) | **Argued**; accrual and turnover **machine-checked** | U3 replaced the absolute, conjunctive guard with the published relative tester ([PAR-11](prior-art-review.md#par-11--generate-and-test-tester), [D7](learned-only-binding.md#d7--feature-tester-schedule--step-2)) (argued); single-step accrual (`Lifecycle.test_accrual`) and turnover over eligible or mature cycles (*run_turnover*, *run_mature_turnover*, BA-E) are machine-checked. Adaptations: eq. (2) without the mean correction, and the rate accrued per eligible unit as in the authors' released code (argued). |
 | Reward-respecting subtasks [[7]](#r7) | Step 10: highest-ranked features become subtasks | Three slots from the positive Demon-0 weights of imprint units, with held bonuses | **Adapted** (after U1) | **Argued** from **machine-checked** U1 theorems | U1 made candidates sign-correct, the bonus held, and identity the unit alone (argued from the executed definitions and machine-checked U1 theorems `Bonus.finite_positive`, `FreeDispatch.refresh_retains`, `FreeDispatch.refresh_distinct`). One deviation remains: subtasks are not restricted to features whose weight is sometimes high and sometimes low ([PAR-12](prior-art-review.md#par-12--ranked-learned-subtasks)) (argued). |
 | Potential-based shaping [[8]](#r8) | Option learning aid | Present | **Faithful** | **Argued** (from PAR-6 identities) | [PAR-6](prior-art-review.md#par-6--potential-based-shaping), with limits declared (argued from the executed definitions and the machine-checked identities cited in PAR-6). |
 | Options and interruption [[9]](#r9) | Step 10: option learning off-policy | Three options, 128-step cap, interruption, SMDP meta-credit | **Adapted** (after U4) | **Argued** from **machine-checked** U4 theorems | Before U4 only the executing option learned (BA-F; argued). Every option that is not executing now learns from the action taken ([PAR-17](prior-art-review.md#par-17--off-policy-option-learning)) (argued from the machine-checked U4 theorems). The meta-controller's option values still learn by SMDP credit alone (argued). |
@@ -153,7 +153,7 @@ Verdicts:
 | Option models [[7]](#r7) [[10]](#r10) | Step 10; the model predicts the state at option termination | A reward part, a transition part over at most 63 ranked feature slots, and a shared residual with one deviation per meta action for the value the ranked slots do not carry (plus a duration learner under differential control) | **Adapted** (after U5) | **Argued** from **machine-checked** U5 theorems | Before U5 there was no transition part, and the continuation was a value estimator (BA-B; argued). Each row of the transition part is now the source's TD update ([[7]](#r7) eq. (17)) with the terminal target γ·x_j that eq. (15) requires; the ranked subset, the residual with its per-action deviations and the action-value nominal are declared adaptations ([PAR-13](prior-art-review.md#par-13--option-expectation-models)) (argued from `Model`, `Transition`, and the machine-checked U5 storage, ranking and rounding theorems). |
 | Planning [[7]](#r7) | Steps 7 to 10: imagined outcomes evaluated by the value functions | Backups of every option's value toward r̂ plus the nominal value of each action's v̂(n̂, w) + residual, with the current weights, at free boundaries | **Adapted** (after U5) | **Argued** from **machine-checked** U5 theorems | Before U5 the backup had no look-ahead with the current value function (BA-B; argued). `PlanningResult.lookAhead` now applies the meta-controller's current weights to the predicted slots; each option's action value is backed up and the maximum (or tie-window mean under differential control) is the nominal target ([PAR-14](prior-art-review.md#par-14--background-planning)) (argued from `PlanningResult.lookAhead` and the machine-checked U5 backup-rounding and propagation theorems). |
 | Search control [[11]](#r11) | Step 9 | A sweep over the 128 most recent earlier feature vectors, one per decision boundary, against the order they were written in | **Adapted, minimal** (after U5) | **Argued**; priorities **open** | Before U5 planning happened only at the current state (argued). The store holds feature vectors only (argued from `RecentFeatures` and `planningBoundary`). Priorities and other strategies are open ([#15](https://github.com/rbeauchamp/acorn/issues/15)). |
-| εz-greedy [[12]](#r12) | Step 9 exploration | Capped 1/n-tail duration ([D3](learned-only-binding.md#d3--exploration-duration--step-9)) and, since U2, a declared rate ε = 0.01 ([D6](learned-only-binding.md#d6--exploration-rate--step-9)); a persistent run may start at every decision, whichever layer acts | **Adapted** (after U2) | **Argued** from **machine-checked** U2 and `#58` theorems | The duration law is a tail-equivalent surrogate for the published zeta law (argued). At 86ce779 the rate was a local derivation with no published source, starting near 0.63 (BA-C; argued); U2 ([#23](https://github.com/rbeauchamp/acorn/pull/23)) replaced it with a declared 0.01 (argued from machine-checked `TemporalControl.declared_rates`). That is the source's CartPole setting (Appendix A, p. 14). Its Rainbow-based Atari agents reach 0.01 only at the end of a schedule: ε "follows a linear decay schedule 1.0 to 0.01 over the course of the first 4M frames" (Appendix B.3, p. 15; Table 2, p. 16). D6 keeps the constant and removes the decay (argued). Counting one step as one frame, ε on that schedule is still about 0.99 after the 34 000 steps a first pass can take, so a whole first pass lies inside the phase D6 removed (argued). The source's Algorithm 1 (p. 14) applies the persistent draw to the agent's one behaviour policy. Acorn's primitive control and executing options both make that draw, and a run an option begins interrupts it (argued from machine-checked `CurrentTemporal.select_persistent`); until [#58](https://github.com/rbeauchamp/acorn/issues/58) only primitive control did, so while the meta-controller held options the mechanism rarely ran ([first-pass consequences](#ba-c--the-derived-exploration-rate-started-near-063)) (argued). |
+| εz-greedy [[12]](#r12) | Step 9 exploration | Capped 1/n-tail duration ([D3](learned-only-binding.md#d3--exploration-duration--step-9)) and, since U2, a declared rate ε = 0.01 ([D6](learned-only-binding.md#d6--exploration-rate--step-9)); a persistent run may start at every decision, whichever layer acts | **Adapted** (after U2) | **Argued** from **machine-checked** U2 and `#58` theorems | The duration law is a tail-equivalent surrogate for the published zeta law (argued). At 86ce779 the rate was a local derivation with no published source, starting near 0.63 (BA-C; argued); U2 ([#23](https://github.com/rbeauchamp/acorn/pull/23)) replaced it with a declared 0.01 (argued from machine-checked `TemporalControl.declared_rates`). That is the source's CartPole setting (Appendix A, p. 14). Its Rainbow-based Atari agents reach 0.01 only at the end of a schedule: ε "follows a linear decay schedule 1.0 to 0.01 over the course of the first 4M frames" (Appendix B.3, p. 15; Table 2, p. 16). D6 keeps the constant and removes the decay (argued). Counting one step as one frame, ε on that schedule is still about 0.99 after the 34 000 steps a first pass can take, so a whole first pass lies inside the phase D6 removed (argued). The source's Algorithm 1 (p. 14) applies the persistent draw to the agent's one behaviour policy. Acorn's primitive control and executing options both make that draw, and a run an option begins interrupts it (argued from machine-checked *CurrentTemporal.select_persistent*); until [#58](https://github.com/rbeauchamp/acorn/issues/58) only primitive control did, so while the meta-controller held options the mechanism rarely ran ([first-pass consequences](#ba-c--the-derived-exploration-rate-started-near-063)) (argued). |
 | Average reward [[13]](#r13) | Steps 5 to 7 | Selectable differential control, demoted; gain updated from the reward residual | **Adapted, partial** | **Argued** | Differential Q-learning updates the average-reward estimate with the TD error ([PAR-15](prior-art-review.md#par-15--differential-control)); average-reward GVFs are absent (argued from the executed definitions). |
 | Reward centering [[14]](#r14) | Steps 5 and 6 | — | **Missing** | **Argued** | A cheap, general fix for discounted methods with discount near 1. Under the discounted criterion Acorn uses γ = 0.99 for control and options, whereas under differential control the shared criterion maps control and options to γ = 1; Demon 0 uses γ = 0.99 across interfaces, and in the grid instance Demons 1 to 10 use γ = 0.95 or 0.90 (argued from `Criterion.rule`, `ValueRule.gamma`, `Ensemble`, `Interface.layout`, and `demonDiscount`). |
 | Learned agent state [[15]](#r15) | Perception | Only the fed-back GVF buckets | **Missing** | **Argued** | Severe partial observability (an 11 × 11 view of a 1024 × 1024 world) with no learned memory (argued from `observationWords` and `Acorn.Host.WorldConfig.standard`). |
@@ -333,22 +333,22 @@ PAR-10's derived rate remains a research-only selection through the native rate
 words, and the mutation-audit pins for the declared-rate and differential arms
 were re-recorded (argued). `TemporalControl.declared_rates` proves
 (machine-checked) that, under the declared rate policy, every consumer reads the
-declared word at every state, `TemporalSupport.branch_exact` proves
+declared word at every state, *TemporalSupport.branch_exact* proves
 (machine-checked) that each exploration branch comparison is an exact rational
-comparison with its rate word, and `TemporalSupport.declared_branch` proves
+comparison with its rate word, and *TemporalSupport.declared_branch* proves
 (machine-checked) that at `Handcrafted.declaredRate` the executed comparison
 equals the arithmetic threshold `(rng.next.1 >>> 11).toNat < 10737418 * 2 ^ 23`
-(which machine-checked `TemporalSupport.select_declared` carries to every
+(which machine-checked *TemporalSupport.select_declared* carries to every
 unserved decision of `TemporalControl.selectWithOperations` under the declared
-rate policy). Separately, `TemporalSupport.declared_branch_card` is a
+rate policy). Separately, *TemporalSupport.declared_branch_card* is a
 Lean-proved arithmetic count showing that exactly `10737418 * 2 ^ 34` 64-bit
 words in `Finset.range (2 ^ 64)` satisfy
 `(word.toUInt64 >>> 11).toNat < 10737418 * 2 ^ 23`; combining it with
-`TemporalSupport.declared_branch` and `TemporalSupport.select_declared` to count
+*TemporalSupport.declared_branch* and *TemporalSupport.select_declared* to count
 the source words on which the executed exploration branch explores is argued.
 Under an assumed uniform, independent
-draw, which the deterministic generator does not supply, `ez_duration_mean`
-gives a mean run length of H₁₂₈, and `declared_share_gt` and `declared_share_lt`
+draw, which the deterministic generator does not supply, *ez_duration_mean*
+gives a mean run length of H₁₂₈, and *declared_share_gt* and *declared_share_lt*
 bound the expected exploratory share of the behaviour's cycles between 4.6% and
 6%. These distributional statements are Lean-proved results over a
 real-arithmetic model; their application to the behaviour is argued under the
@@ -384,8 +384,8 @@ conformance with the source; the second was repaired:
   interrupts it
   ([D3](learned-only-binding.md#d3--exploration-duration--step-9),
   [PAR-8](prior-art-review.md#par-8--temporally-extended-exploration)) (argued
-  from the executed definitions and machine-checked `CurrentTemporal.select_persistent`).
-  `CurrentTemporal.select_persistent` proves (machine-checked) every decision is
+  from the executed definitions and machine-checked *CurrentTemporal.select_persistent*).
+  *CurrentTemporal.select_persistent* proves (machine-checked) every decision is
   a served step of a run or one persistent draw, whichever layer selects the
   action. The exploratory share a run of the repaired agent shows has not been
   observed and is UNKNOWN, as is any effect on achievement.
@@ -476,13 +476,13 @@ unit enters with zero outgoing weight in every reader
 the executed definitions and machine-checked turnover and retirement theorems).
 
 Turnover by construction is proved over eligible units (machine-checked,
-`run_turnover`): a replacement occurs within ⌈period/k⌉ tests whenever at least
+*run_turnover*): a replacement occurs within ⌈period/k⌉ tests whenever at least
 k units are eligible at each. Issue 9's wording over mature units does not hold
 (argued), because a unit held as an option objective is mature but not eligible
 away from a free boundary and accrues no credit (U1's hold rule; argued). The
 three slots hold at most three units, so a replacement occurs within
 ⌈period/(k − 3)⌉ tests whenever at least k > 3 units are mature at each
-(machine-checked, `run_mature_turnover`).
+(machine-checked, *run_mature_turnover*).
 
 ### BA-F · Options learn from almost none of the experience
 
@@ -537,19 +537,19 @@ BA-E left its feature-construction end inert until U3.
   facing, energy, day phase and craft flags would need at least 140,000 times
   the agent's parameters. The agent senses the world through an 11 × 11 window
   (argued from `observationWords` and `observationPatch`).
-  The [parameter-budget proofs](../lean/AcornVerif/ParameterBudget.lean) own
-  the parameter count (`agentParameters = 1,867,777`, `agent_parameters_value`;
-  `agentBits = 1,867,777 × 32 = 59,768,864`, `agent_bits_value`), that tabular
+  The parameter-budget proofs own
+  the parameter count (`agentParameters = 1,867,777`, *agent_parameters_value*;
+  `agentBits = 1,867,777 × 32 = 59,768,864`, *agent_bits_value*), that tabular
   margin (`state_quotient_value = 143,791`, `minStateMargin = 140,000`,
-  `state_margin_largest`, asserting neither reachability nor generalization),
+  *state_margin_largest*, asserting neither reachability nor generalization),
   the packed-terrain ratio (`minTerrainRatio = 19`,
-  `agent_exceeds_terrain_description`, `terrain_ratio_largest`), and the sum
+  *agent_exceeds_terrain_description*, *terrain_ratio_largest*), and the sum
   check for the unchanged Lean model constant (`worldStateBits = 67,646,087`,
-  `world_state_bits_value`, `world_state_exceeds_agent_bits`, which retains the
+  *world_state_bits_value*, *world_state_exceeds_agent_bits*, which retains the
   earlier `129`-bit four-constructor goal term). Counting the live fields of
   `Acorn.Host.World` under `Acorn.Host.WorldConfig.standard` at side `1024`,
   where a field with at most `2^b` values counts as `b` bits (individual field
-  counts are argued while `world_state_bits_value` checks only the unchanged
+  counts are argued while *world_state_bits_value* checks only the unchanged
   model sum; terrain is a deterministic function of seed and scale, so it is
   configuration rather than state, and native object overhead and complete
   checkpoint size sit outside the model), yields: `time` (`64`), `goalStart`
@@ -566,7 +566,7 @@ BA-E left its feature-construction end inert until U3.
   `2^(128 * 2048 + 1)`), `food` (`12,001`: at most `600` 20-bit in-box
   positions), and `rng` (`256`), summing to `67,646,088` bits (one bit above
   the unchanged `worldStateBits = 67,646,087` model sum in
-  `AcornVerif.ParameterBudget`).
+  *AcornVerif.ParameterBudget*).
 - **The agent and its world (argued from the executed definitions, with cited
   theorems machine-checked).** The composed agent is written against an
   interface, not against the grid world
@@ -589,7 +589,7 @@ BA-E left its feature-construction end inert until U3.
   Three bindings to the grid world remain (argued). One binding to its way of
   running remains, carried by the frame (below); the checkpoint binds none
   (argued), since a saved image is the exact image of the agent, and loading it
-  returns the agent that was saved (`CurrentCheckpoint.load_saved`,
+  returns the agent that was saved (*CurrentCheckpoint.load_saved*,
   machine-checked). Its timing is not one either:
   the grid world declares that it waits for the agent (`Grid.interface_timing`,
   machine-checked),
@@ -616,9 +616,9 @@ BA-E left its feature-construction end inert until U3.
   the boundary audit): the lifetime accounting records reward and attempts under
   the grid curriculum's four task families and attempt cycles
   (`Agent.recordEnvironment`, `Agent.recordAttempt`; argued), where
-  `act_learners` proves (machine-checked, archived in
-  `lean/AcornRung1Archive/CurrentAccounting.lean`) that two `Agent` states with equal
-  learner state (`AcornVerif.CurrentAccounting.learners`) given the same percept
+  *act_learners* proves (machine-checked, archived in
+  *lean/AcornRung1Archive/CurrentAccounting.lean*) that two `Agent` states with equal
+  learner state (*AcornVerif.CurrentAccounting.learners*) given the same percept
   produce equal `Agent.act` decisions and equal resulting learner state, from
   which it is argued that no decision reads lifetime accounting, and the
   evaluation mode
@@ -654,7 +654,7 @@ BA-E left its feature-construction end inert until U3.
   was not shown to replace (BA-E; argued); U3's tester ranks by contribution
   utility and replaces at a declared rate (argued from the executed U3
   definitions, with accrual and turnover machine-checked by
-  `Lifecycle.test_accrual`, `run_turnover`, and `run_mature_turnover`).
+  `Lifecycle.test_accrual`, *run_turnover*, and *run_mature_turnover*).
 - **Temporal uniformity (argued at 86ce779; post-`#57` boundary theorems
   machine-checked).** The plan's meta-algorithms for constructing
   representations or subtasks "operate on every time step" ([[20]](#r20) p. 2). At
@@ -759,8 +759,8 @@ executed definitions and labelled inline.
 
 U3 supersedes issue 3's reachability program: replacing the local tester with a
 published one makes turnover reachable by construction (argued from the
-machine-checked `Lifecycle.test_accrual`, `run_turnover` and
-`run_mature_turnover` theorems), which removes the
+machine-checked `Lifecycle.test_accrual`, *run_turnover* and
+*run_mature_turnover* theorems), which removes the
 question rather than answering it. Issue 3 was closed as superseded when U3
 started, and its branch and in-progress evidence are kept.
 
@@ -884,7 +884,7 @@ machine-checked theorems listed at the end of this subsection.
   held bonus word and refused earlier generations (argued; current format is 21).
 
 Machine-checked: `FreeDispatch.refresh_retains`, `FreeDispatch.refresh_distinct`,
-`Bonus.finite_positive`, `CurrentTemporal.attained_stopping` (the executed attained
+`Bonus.finite_positive`, *CurrentTemporal.attained_stopping* (the executed attained
 stopping value is at least the estimate for finite estimates within the
 prediction cap), `Assignment.words_roundtrip`, `Lifecycle.test_unheld`,
 `FeatureRuntime.retire_releases`, `FeatureRuntime.retire_occupied`,
@@ -928,15 +928,15 @@ machine-checked theorems listed at the end of this subsection.
   changed, because option policies and models now change on every step.
 
 Machine-checked: `Controller.valuesStep_eq_creditStep`,
-`CurrentTemporal.follow_executing` and `CurrentTemporal.step_executing` (the
+*CurrentTemporal.follow_executing* and *CurrentTemporal.step_executing* (the
 executing option's update is unchanged), `PolicySnapshot.mass_bounded` (the trace
-correction lies in [0, 1]), `CurrentTemporal.follow_inactive`,
-`CurrentTemporal.follow_frame`, `CurrentControl.stop_step_empty`,
-`CurrentModels.stop_trajectory_empty` and `CurrentLearner.release_idle` (work),
-`PolicySnapshot.consistent_mass`, `CurrentTemporal.follow_age`,
-`CurrentTemporal.follow_cap`, `CurrentTemporal.follow_live_model` and
-`CurrentTemporal.follow_idle_model` (consistency and age),
-`CurrentTemporal.settle_continuing` and `CurrentTemporal.settle_ending` (starts), and
+correction lies in [0, 1]), *CurrentTemporal.follow_inactive*,
+*CurrentTemporal.follow_frame*, *CurrentControl.stop_step_empty*,
+*CurrentModels.stop_trajectory_empty* and *CurrentLearner.release_idle* (work),
+`PolicySnapshot.consistent_mass`, *CurrentTemporal.follow_age*,
+*CurrentTemporal.follow_cap*, *CurrentTemporal.follow_live_model* and
+*CurrentTemporal.follow_idle_model* (consistency and age),
+*CurrentTemporal.settle_continuing* and *CurrentTemporal.settle_ending* (starts), and
 `FreeDispatch.install_unlinked` and `Ensemble.release_unlinked` (ownership). U4 does
 not establish convergence of tree backup under linear function approximation with
 adaptive step sizes (open), the meaning of the step-size adaptation under the
@@ -958,19 +958,19 @@ machine-checked theorems listed at the end of this subsection.
   update, TD with cumulant zero ([[7]](#r7) §4, eq. (17)), as an ordinary SwiftTD
   learner (`Transition.step`, `Transition.terminal`). Its terminal target is
   γ·x_j, which eq. (15) requires; eq. (17) as printed passes x_j
-  (`option_model_terminal_discount_correction`, a Lean-proved real-arithmetic
+  (*option_model_terminal_discount_correction*, a Lean-proved real-arithmetic
   identity applied to the executed update by hand: argued).
 - **Ranked subset.** The slots are those of the ranked score blocks of positive
   Demon-0 weight, the subtask ranking continued from 3 entries to 63
   ([[20]](#r20) Step 8(d), p. 9). At the standard capacity of 16,384 slots, the
-  width is 64 positions (`CurrentPlanning.default_width`, machine-checked,
-  archived in `lean/AcornRung1Archive/CurrentPlanning.lean`). That
+  width is 64 positions (*CurrentPlanning.default_width*, machine-checked,
+  archived in *lean/AcornRung1Archive/CurrentPlanning.lean*). That
   width follows from the memory budget: whenever the dimension's capacity is at
   least `Acorn.FeatureConstants.skillCount`, `rankWidth` is the largest power of
   two whose squared count across all three skills fits within that capacity
   (`rankWidth_budget`, `rankWidth_maximal`, machine-checked), and
-  `CurrentPlanning.transition_storage` and `CurrentPlanning.transition_budget`
-  (machine-checked, archived in `lean/AcornRung1Archive/CurrentPlanning.lean`) tie transition-part storage to that budget (with the
+  *CurrentPlanning.transition_storage* and *CurrentPlanning.transition_budget*
+  (machine-checked, archived in *lean/AcornRung1Archive/CurrentPlanning.lean*) tie transition-part storage to that budget (with the
   one-weight-vector framing argued from those bounds). The last position is the
   constant input.
 - **Residual.** The value function reads every active feature, so for each meta
@@ -1013,52 +1013,52 @@ machine-checked theorems listed at the end of this subsection.
   audit pins changed, because the model targets and the planning backups
   changed.
 
-Machine-checked (with the `CurrentPlanning` and `CurrentPolicyMean` theorems
-below archived off-gate in `lean/AcornRung1Archive/CurrentPlanning.lean` and
-`lean/AcornRung1Archive/CurrentPolicyMean.lean`, compiled via
+Machine-checked (with the *CurrentPlanning* and *CurrentPolicyMean* theorems
+below archived off-gate in *lean/AcornRung1Archive/CurrentPlanning.lean* and
+*lean/AcornRung1Archive/CurrentPolicyMean.lean*, compiled via
 `./scripts/lean.sh build AcornRung1Archive --wfail`, and the remaining active
-theorems compiled by `./scripts/verify.sh`): `CurrentPlanning.outcome_value_rounding`,
-`CurrentPlanning.discounted_backup_rounding` and
-`CurrentPlanning.differential_backup_rounding` (the executed backed-up value
+theorems compiled by `./scripts/verify.sh`): *CurrentPlanning.outcome_value_rounding*,
+*CurrentPlanning.discounted_backup_rounding* and
+*CurrentPlanning.differential_backup_rounding* (the executed backed-up value
 against the exact expression, with its rounding bound, for at most 64 ranked
 positions; the discounted bound holds for every model state with no further
 hypothesis, and the differential bound scales with the magnitude of the values
-the backup returns, which `CurrentPlanning.differential_backup_relative` states
+the backup returns, which *CurrentPlanning.differential_backup_relative* states
 for every model state),
-`CurrentPolicyMean.expected_sandwich` (the executed tie-window mean of
+*CurrentPolicyMean.expected_sandwich* (the executed tie-window mean of
 differential control against the convex combination it approximates),
-`CurrentPlanning.expected_expectation` (the expectation inequality for the
+*CurrentPlanning.expected_expectation* (the expectation inequality for the
 executed tie-window mean, under its finite-word bounds and exact-mixture
-hypothesis), `CurrentPlanning.outcome_value_propagation` (the dependence of
+hypothesis), *CurrentPlanning.outcome_value_propagation* (the dependence of
 every exact per-action value on the value weights, before rounding),
-`rankWidth_budget`, `rankWidth_maximal`, `CurrentPlanning.transition_storage`,
-`CurrentPlanning.transition_table`, `CurrentPlanning.transition_budget`,
-`CurrentPlanning.complete_budget`, `CurrentPlanning.default_budget` and
-`CurrentPlanning.default_width` (storage),
-`CurrentPlanning.ranked_input_work`, `CurrentPlanning.row_work`,
-`CurrentPlanning.deviation_work`, `CurrentPlanning.changed_work` and
-`CurrentPlanning.boundary_work` (work),
-`CurrentPlanning.differential_target_bound` (the differential backed-up value
+`rankWidth_budget`, `rankWidth_maximal`, *CurrentPlanning.transition_storage*,
+*CurrentPlanning.transition_table*, *CurrentPlanning.transition_budget*,
+*CurrentPlanning.complete_budget*, *CurrentPlanning.default_budget* and
+*CurrentPlanning.default_width* (storage),
+*CurrentPlanning.ranked_input_work*, *CurrentPlanning.row_work*,
+*CurrentPlanning.deviation_work*, *CurrentPlanning.changed_work* and
+*CurrentPlanning.boundary_work* (work),
+*CurrentPlanning.differential_target_bound* (the differential backed-up value
 stays finite for every state), `RankedFeatures.slot_unique`,
-`CurrentPlanning.indicator_exact`, `CurrentPlanning.rerank_retained`,
-`CurrentPlanning.rerank_weights`, `CurrentPlanning.rerank_deviations`,
-`CurrentPlanning.retire_vacated` and `FreeDispatch.refreshModels_retains` (the
+*CurrentPlanning.indicator_exact*, *CurrentPlanning.rerank_retained*,
+*CurrentPlanning.rerank_weights*, *CurrentPlanning.rerank_deviations*,
+*CurrentPlanning.retire_vacated* and `FreeDispatch.refreshModels_retains` (the
 ranking and a change of subset),
 `FeatureRuntime.retire_recent` (stored frames after retirement),
 `RankedFeatures.input_membership` (a row reads exactly the active ranked slots
 and the constant input), and
-`CurrentModels.planning_primitive`, `CurrentModels.planning_traces` and
-`CurrentModels.planning_lags` (what planning leaves alone).
+*CurrentModels.planning_primitive*, *CurrentModels.planning_traces* and
+*CurrentModels.planning_lags* (what planning leaves alone).
 
 Argued from Lean-proved results over rational inputs (archived off-gate in
-`lean/AcornRung1Archive/CurrentPlanning.lean`, compiled via
+*lean/AcornRung1Archive/CurrentPlanning.lean*, compiled via
 `./scripts/lean.sh build AcornRung1Archive --wfail`): what an expectation
 model keeps under a maximum or a tie-window mean over action values
-(`CurrentPlanning.expectation_linear`, `CurrentPlanning.expectation_maximum_le`,
-`CurrentPlanning.expectation_maximum_eq` and
-`CurrentPlanning.expectation_sandwiched`), and that the shared residual and
-the deviations lose nothing of a share (`CurrentPlanning.outcome_decomposition`
-and `CurrentPlanning.deterministic_outcome`). These theorems concern abstract
+(*CurrentPlanning.expectation_linear*, *CurrentPlanning.expectation_maximum_le*,
+*CurrentPlanning.expectation_maximum_eq* and
+*CurrentPlanning.expectation_sandwiched*), and that the shared residual and
+the deviations lose nothing of a share (*CurrentPlanning.outcome_decomposition*
+and *CurrentPlanning.deterministic_outcome*). These theorems concern abstract
 rational inputs; their application to the model's design is argued, distinct
 from the execution-linked rounding and propagation results above. U5 does not
 establish what share of an outcome's value the ranked slots carry (UNKNOWN),
@@ -1103,20 +1103,20 @@ All implementation characterizations in the alternatives below are argued.
   entries), the execution-linked U1, U2, U3, U4 and U5 theorems cited above,
   and the other execution-linked interface, host, hash and dispatch theorems
   labelled machine-checked above (`Agent.grid_inputs`,
-  `CurrentCheckpoint.load_saved`,
+  *CurrentCheckpoint.load_saved*,
   `Grid.interface_timing`, `Microduck.interface_timing`, `runAttempt_complete`,
   `tiledFeatures_def`, `Rng.hash3_eq_iff`,
   `CurrentHashes.wood_not_stone`, `TemporalControl.finish_credit`,
   `TemporalControl.select_drawn`, `TemporalControl.atBoundary_interest`,
   `TemporalControl.select_assigns`, `TemporalControl.select_occupancy`,
-  `TemporalControl.primitive_undrawn`, `CurrentTemporal.select_persistent`,
-  `Lifecycle.test_accrual`, `Lifecycle.test_unheld`, `run_turnover`,
-  `run_mature_turnover`, `rankWidth_budget` and `rankWidth_maximal`; off-gate
-  archived frozen-v0 theorems `act_learners`
-  (`lean/AcornRung1Archive/CurrentAccounting.lean`) and U5
-  `CurrentPlanning` / `CurrentPolicyMean`
-  (`lean/AcornRung1Archive/CurrentPlanning.lean`,
-  `lean/AcornRung1Archive/CurrentPolicyMean.lean`) are compiled via
+  `TemporalControl.primitive_undrawn`, *CurrentTemporal.select_persistent*,
+  `Lifecycle.test_accrual`, `Lifecycle.test_unheld`, *run_turnover*,
+  *run_mature_turnover*, `rankWidth_budget` and `rankWidth_maximal`; off-gate
+  archived frozen-v0 theorems *act_learners*
+  (*lean/AcornRung1Archive/CurrentAccounting.lean*) and U5
+  *CurrentPlanning* / *CurrentPolicyMean*
+  (*lean/AcornRung1Archive/CurrentPlanning.lean*,
+  *lean/AcornRung1Archive/CurrentPolicyMean.lean*) are compiled via
   `./scripts/lean.sh build AcornRung1Archive --wfail`, while historical frozen-v0
   lemmas *GridCorrespondence.initial_eq*, *GridCorrespondence.act_eq*,
   *GridCorrespondence.callback_eq*, and *frame_congr* were pruned off the hot
@@ -1129,9 +1129,9 @@ All implementation characterizations in the alternatives below are argued.
   about 0.90, and BA-D's lemma (conditional on equal prediction buckets and no
   layout collision). None is machine-checked as stated. The repairs of BA-A, BA-B,
   BA-C, BA-E and BA-F are argued from the machine-checked theorems above.
-  Applications of `option_model_terminal_discount_correction`, the declared
+  Applications of *option_model_terminal_discount_correction*, the declared
   parameter-budget model, U2's arithmetic word-count
-  (`TemporalSupport.declared_branch_card`) and distributional model, and the
+  (*TemporalSupport.declared_branch_card*) and distributional model, and the
   abstract U5 theorems are argued from Lean-proved model results, as
   distinguished above. U2's distributional results hold under the assumed
   uniform, independent draw listed below.

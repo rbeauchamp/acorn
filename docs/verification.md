@@ -368,7 +368,7 @@ non-default host-app libraries AcornViewer and AcornMicroduck — all seven
 assigned only from tracked modules in [the Lake configuration](../lean/lakefile.lean) —
 a tool module admitted by `AcornModuleInventory.isToolingModule` (Bootstrap or
 under `AcornTools`), or a frozen archive module admitted by
-`AcornModuleInventory.isArchiveModule` (`AcornRung1Archive`, non-default and
+`AcornModuleInventory.isArchiveModule` (*AcornRung1Archive*, non-default and
 excluded from hot builds). The hot [Regula audit](#regula-audit) claims the
 first four with Bootstrap, while `regula-host-apps` in
 `./scripts/verify-host-apps.sh` claims AcornViewer and AcornMicroduck; Entry
@@ -393,7 +393,7 @@ owners, artifact origins and native routes. The Regula audit, not ordinary
 verification, checks the axioms that each declaration of the claimed libraries
 depends on. The theorem inventory counts the theorem declarations of the active,
 non-deferred libraries in ordinary verification (excluding frozen
-`AcornRung1Archive` and the deferred host-app libraries AcornViewer and
+*AcornRung1Archive* and the deferred host-app libraries AcornViewer and
 AcornMicroduck, which `ownership-audit host-apps` in
 `./scripts/verify-host-apps.sh` includes) and refuses a native
 replacement other than a verified compiler-generated constructor-index pair.
@@ -696,9 +696,9 @@ AcornVerif (`lean/AcornVerif/` and
 `packages/acorn-contracts-verif/AcornContractsVerif/`) contains contracts
 importing those definitions and supporting mathematics with explicit
 hypotheses. `Acorn.Constants` owns the shared machine
-words; `AcornVerif.CurrentConstants` checks the stated correspondence with rational and
+words; *AcornVerif.CurrentConstants* checks the stated correspondence with rational and
 dimensional inputs used by the mathematical proofs. For example,
-`AcornVerif.CurrentConstants.explore_rate_value` states that the binary32 word of the
+*AcornVerif.CurrentConstants.explore_rate_value* states that the binary32 word of the
 declared exploration rate denotes the rational those proofs use:
 
 ```lean
@@ -715,8 +715,8 @@ rounding equivalence. Across the executing floating-point proof modules,
 `AcornContractsVerif.CurrentFloat`, `AcornContractsVerif.CurrentOperations`,
 `AcornContractsVerif.CurrentDivision`, `AcornContractsVerif.CurrentRounding`,
 `AcornVerif.CurrentCoordinateRounding`, `AcornContractsVerif.CurrentPower`,
-`AcornVerif.CurrentBackupBounds`, `AcornVerif.CurrentModelArithmetic`,
-`AcornVerif.CurrentRetirementRounding`, and `AcornVerif.CurrentLifetimeArithmetic`
+*AcornVerif.CurrentBackupBounds*, *AcornVerif.CurrentModelArithmetic*,
+*AcornVerif.CurrentRetirementRounding*, and *AcornVerif.CurrentLifetimeArithmetic*
 (preserving their AcornVerif namespaces across the extracted Layer-0B modules)
 unfold Lean v4.36.0's logical floating-point model
 (`Init/Data/Float/Model/{Float,Unpacked/Round,Unpacked/Pack/Basic}.lean` and
@@ -727,7 +727,7 @@ require separate classification), excluding 1-bit exponent formats in
 algebraically in binary64-subnormal units without native reflection, input enumeration, or a
 trusted floor primitive (preserving zero signs, with exceptional words handled separately),
 preserving negative normal representable upper bounds even across packing exponent overflow in
-`AcornVerif.CurrentRetirementRounding.normalize_negative_bound`, establishing a finite result
+*AcornVerif.CurrentRetirementRounding.normalize_negative_bound*, establishing a finite result
 and conservative `2^-35` enclosing-quotient error bound for binary64 division on finite operands
 with a nonzero divisor and exact quotient magnitude `|left / right| ≤ 2^16` in
 `AcornVerif.CurrentDivision.binary64_div_finite_error` (without claiming the tight half-unit
@@ -739,15 +739,15 @@ establishing a finite result and subtraction error `≤ 2^-37` on finite operand
 quantifying unit-interval power and negative-zero parity over every natural and 32-bit unsigned exponent
 in `AcornContractsVerif.CurrentPower` (`powLoop_unit`, `pow_unit`, `pow_negative_zero`), and handling full
 64-bit unsigned lifetime counts beyond exact `2^53` integer conversion in
-`AcornVerif.CurrentLifetimeArithmetic` (`count_model`, `count_relative`, `mul_positive_relative`,
-`add_nonnegative`). For portable functions and state rails, `AcornVerif.CurrentReduction`
+*AcornVerif.CurrentLifetimeArithmetic* (*count_model*, *count_relative*, *mul_positive_relative*,
+*add_nonnegative*). For portable functions and state rails, `AcornVerif.CurrentReduction`
 (`expReduce_contract` mapping `[-104, 89]` into exponents `[-151, 129]` and remainder
 `|r| ≤ 0.349`, `expReduce_zero_remainder` preserving finite inputs' numerical values including
 `-0.0` at exponent 0,
 and `exp_admitted_reduction`), `AcornVerif.CurrentExponential`, `AcornVerif.CurrentSeries`,
 `AcornVerif.CurrentIntervals`, `AcornVerif.CurrentPortable`, `AcornVerif.CurrentLogarithm`
 (`ln_total_contract` returning exact exceptional words `0x7fc00000`, `0xff800000`, and `0x7f800000`),
-`AcornVerif.CurrentPrediction`, and `AcornVerif.CurrentState` establish machine-domain range,
+*AcornVerif.CurrentPrediction*, and *AcornVerif.CurrentState* establish machine-domain range,
 monotonicity, and exception contracts rather than ideal transcendental approximation accuracy
 (ideal-function ULP error bounds for finite `Portable.exp`, positive finite `Portable.ln`,
 nonnegative finite `Portable.sqrt`, and finite `Portable.sigmoid` and `Portable.tanh`, plus
@@ -759,7 +759,7 @@ proved separately over Lean core's floating-point model in `AcornVerif.PortableE
 `AcornVerif.PortableActivationError`, and `AcornVerif.V2.DiagonalRtu`; see
 [PAR-16](prior-art-review.md#par-16--floatlib-rounding-theory), with cross-platform NaN payload
 equivalence and native primitive/compiler correspondence remaining outside),
-and `AcornVerif.CurrentState`'s projected-state contracts give no bound on raw transient
+and *AcornVerif.CurrentState*'s projected-state contracts give no bound on raw transient
 registers. Universal program properties are limited to their checked
 implementation linkage. Compiler/native runtime, filesystem stability, the
 reviewed build/gate tools, cryptographic tools and OS remain trusted boundaries,
@@ -1185,7 +1185,7 @@ ordinary verification; warm GitHub Phase 1 runs with at most 60 excluded
 modules run the complete command directly in one 360-second deadline, as
 detailed below). The first, `./scripts/verify.sh build-executing`, admits the
 tracked sources as the complete command does (including ownership, module-header
-and parse-time zero-comment admission of frozen `AcornRung1Archive` and the 63
+and parse-time zero-comment admission of frozen *AcornRung1Archive* and the 63
 deferred host-app files), then selects every active (non-archive), non-deferred
 module outside the proof libraries `AcornVerif` and *AcornContractsVerif* except
 the `AcornTools.AxiomPins` modules (`lean/AcornTools/AxiomPins/*.lean`), every
@@ -1201,7 +1201,7 @@ after the build. The axiom pins import the proof library, so they remain in the
 second stage despite belonging to the tools. The second is the identical
 complete command, which selects every active (non-archive), non-deferred tracked
 module and executable (`AcornOwnershipAudit.sources` filtered to non-deferred
-modules, excluding non-default `AcornRung1Archive`, which stays buildable
+modules, excluding non-default *AcornRung1Archive*, which stays buildable
 standalone via `./scripts/lean.sh build AcornRung1Archive --wfail`, and deferred
 host-app targets) together with all modules of every declared local workspace
 package across all tiers (including `acorn-contracts-verif` and decision
@@ -1252,7 +1252,7 @@ closed if an allowlisted package exists on disk under `packages/` while absent
 from `.no-comments.json`),
 Lake flags (refusing reconfiguring/rehashing flags such as `-R`,
 `--reconfigure`, `--rehash` and `--old`), empty tool/workspace-exclude prefixes,
-the admitted frozen-archive (`lean/AcornRung1Archive/`) exclude prefix, the
+the admitted frozen-archive (*lean/AcornRung1Archive/*) exclude prefix, the
 standalone Layer-2 candidate templates (`templates/`) exclude prefix (enforcing
 zero comments fail-closed across every tracked `.lean` file under `templates/`
 via Lean's `Init`-only parser), and the closed set of 14 deferred host-app
@@ -1288,7 +1288,7 @@ without executing the binary.
 When executed in the hot merge gate, `no-comments` checks all active
 (non-archive), non-deferred `.lean` files across `lean/` (including
 `lean/lakefile.lean`, excluding frozen archive sources under
-`lean/AcornRung1Archive/`, whose zero-comment invariant is enforced at parse
+*lean/AcornRung1Archive/*, whose zero-comment invariant is enforced at parse
 time by `AcornBoundaryAudit.inspectArchiveNoComments` during
 `lean-boundary-audit proof-source`, standalone Layer-2 candidate templates
 under `templates/`, whose zero-comment invariant is enforced at parse time by
@@ -1300,7 +1300,7 @@ covered by the 14 closed exclude prefixes in `.no-comments.json`),
 `lean-boundary-audit` enforces zero comments at parse time across all 63
 deferred host-app files and `./scripts/verify-host-apps.sh` runs pinned
 `no-comments` across all active and host-app `lean/` files (excluding only
-`lean/AcornRung1Archive/` and `templates/`), `packages/acorn-contracts-exec/`,
+*lean/AcornRung1Archive/* and `templates/`), `packages/acorn-contracts-exec/`,
 `packages/acorn-contracts-verif/`, `packages/acorn-worlds/`,
 `packages/acorn-primitives/`, and `packages/acorn-agent-v2/`, using the explicit `-f lakefile.lean` (for `lean/`)
 and `-f lakefile.toml` (for each local workspace package) configuration flags in
@@ -2372,7 +2372,7 @@ at its default (false), so the build kernel-checks every proof term alongside
 Regula's `lake lint` replay; every tracked `.lean` source under `lean/`
 (all hot claimed libraries Acorn, AcornVerif, NativeApp, Bootstrap and
 AcornDocument, the non-default host-app libraries AcornViewer and
-AcornMicroduck claimed by `regula-host-apps`, plus Entry, `AcornRung1Archive`
+AcornMicroduck claimed by `regula-host-apps`, plus Entry, *AcornRung1Archive*
 and all `AcornTools` modules, excluding `lean/lakefile.lean`) and every tracked
 source of declared local workspace packages under `packages/` consists of Lean 4
 `module` files without allowNonModules overrides, enforced repo-wide over
@@ -2715,8 +2715,8 @@ application, the build launcher, and the names that the document audit admits
 from outside the project with the theorem that states what an admitted name is.
 The non-default host-app libraries AcornViewer and AcornMicroduck live outside
 the hot default targets and hold the viewer and deferred Microduck theorems
-(the five deferred Microduck modules Session, Loop, Transport, Driver and
-Decisions); `regula-host-apps` in `./scripts/verify-host-apps.sh` claims them
+(the six deferred Microduck modules Session, Loop, Transport, Driver,
+Decisions and `AcornVerif.Decimal`); `regula-host-apps` in `./scripts/verify-host-apps.sh` claims them
 through Regula v0.17.4 under the same standard-logical profile after enforcing
 clean-HEAD admission, shadow-config refusal and manifest admission, and
 `acorn-gates` passes only when `regula-host-apps` exits 0 with Regula's exact
@@ -2740,12 +2740,12 @@ executable roots plus `Entry.Forever` among 18 non-deferred executables in hot
 `Entry.AcornViewer` and `Entry.MicroduckHost` plus `Entry.Forever` among 22
 executables in `ownership-audit host-apps`). AcornTools, the reviewed
 tooling trust boundary with the ten tool executables, is also outside the claim
-and holds no claimed theorem. The frozen archive library `AcornRung1Archive`
-(`lean/AcornRung1Archive/`, non-default in `lean/lakefile.lean`) is likewise
+and holds no claimed theorem. The frozen archive library *AcornRung1Archive*
+(*lean/AcornRung1Archive/*, non-default in `lean/lakefile.lean`) is likewise
 outside the Regula claim and excluded from hot verification builds; unlike
 Entry and AcornTools, it holds archived Rung-1 and retired Frame-1 theorems
 (including the archived withdrawn challenge #283 target statement, the retired
-Frame-1 learned-state target definitions under `lean/AcornRung1Archive/Targets/`,
+Frame-1 learned-state target definitions under *lean/AcornRung1Archive/Targets/*,
 and their archive-only frozen-v0 supporting proofs), remains buildable
 standalone via `./scripts/lean.sh build AcornRung1Archive --wfail`, and is kept
 isolated from Acorn, NativeApp, Entry and AcornVerif imports by
@@ -3397,7 +3397,7 @@ pinned declaration is missing from the environment, any pinned declaration or
 expected axiom is duplicated, or a declaration's sorted transitive axiom set
 differs in either direction (extra unexpected axiom or missing expected axiom)
 from its pinned set. Ordinary verification builds every active (non-archive),
-non-deferred discovered module (excluding non-default `AcornRung1Archive` and
+non-deferred discovered module (excluding non-default *AcornRung1Archive* and
 deferred host-app modules), all non-deferred `lean/AcornTools/AxiomPins/*.lean`
 shards included, while `./scripts/verify-host-apps.sh` builds the deferred
 `lean/AcornTools/AxiomPins/Viewer.lean` shard, so any drift in a pinned
@@ -3440,7 +3440,7 @@ whose file Lean did not elaborate as a Lean 4 `module` file. In addition,
 `lean-boundary-audit source` (`AcornBoundaryAudit.inspectModuleHeaderAt`, also
 wrapped for root modules by `AcornBoundaryAudit.inspectModuleHeaders`)
 enforces Lean 4 `module` headers across every tracked `.lean` source in
-AcornModuleInventory.allTrackedModules (covering Entry, `AcornRung1Archive` and
+AcornModuleInventory.allTrackedModules (covering Entry, *AcornRung1Archive* and
 all `AcornTools` modules outside Regula's claim as well as all claimed
 libraries, excluding `lean/lakefile.lean`) and across every tracked module of
 declared local workspace packages under `packages/` without allowNonModules
@@ -3522,8 +3522,8 @@ refused fail-closed), untracked files on disk are neither assigned to
 libraries nor buildable as library modules or executable roots. The tools keep no written
 list of those application modules. A new tracked source below
 `lean/AcornTools` is a module of a tool library outside the claim, and a tracked
-source below `lean/AcornRung1Archive/` is a frozen archive module of the
-non-default `AcornRung1Archive` library outside the claim and excluded from hot
+source below *lean/AcornRung1Archive/* is a frozen archive module of the
+non-default *AcornRung1Archive* library outside the claim and excluded from hot
 builds: ownership admission (`AcornOwnershipAudit.sources`) enumerates tracked
 regular `.lean` files from Git (`AcornModuleInventory.allTrackedModules`) and
 requires each tracked source outside the seven non-tool libraries assigned from
@@ -3531,7 +3531,7 @@ tracked modules (Acorn, AcornVerif, NativeApp, AcornDocument, Entry, AcornViewer
 and AcornMicroduck, admitted by `AcornModuleInventory.libraryModule`) to be
 admitted either by `AcornModuleInventory.isToolingModule` (Bootstrap or a module
 under `AcornTools`) or by `AcornModuleInventory.isArchiveModule`
-(`AcornRung1Archive`), with all three classes pairwise disjoint and at least one
+(*AcornRung1Archive*), with all three classes pairwise disjoint and at least one
 tooling module discovered, before returning only the active (non-archive)
 modules for ordinary verification. A tracked
 source below `lean/` that no library has is outside the claim unless a claimed
@@ -3737,7 +3737,7 @@ packages in `AcornCorpus.check`, resolving both `"git"` and allowlisted local
 `AcornArtifacts.validateManifestLayout`, plus parsed deferred host-app sources in
 hot `corpus-audit`, while `viewer-audit` checks compiled host-app modules over
 `lean/`),
-tracked `lean/AcornRung1Archive/` source declarations, and
+tracked *lean/AcornRung1Archive/* source declarations, and
 `AcornDocument.externalSymbols`, and the pinned mutation-audit digests and
 checksums in this guide and `docs/frontier.md` are checked against
 `NativeApp.AuditArm` by `AcornPinAudit.check`
@@ -3784,7 +3784,7 @@ authorization for that run: they are not on the closed list that
 Format 21 holds the exact image of the agent:
 every field of its temporal state, the option models, primitive credit, the rate schedule
 and every process-local reference included. Every earlier format is refused
-(`AcornVerif.CurrentCheckpoint.previous_generation_unloaded`). Format 20 stores, after
+(*AcornVerif.CurrentCheckpoint.previous_generation_unloaded*). Format 20 stores, after
 each option slot's trajectory, that option's off-policy questions, which the agent no longer
 holds (PAR-18, retired). Format 19 has the layout of format 20, but its weights were placed by
 the hashes that read their first two words only through their XOR, so a saved weight can sit
@@ -3794,7 +3794,7 @@ in the header, then reads the image with every stored word in its own domain, ev
 learner through the check of its invariant and the agent's two invariants. An incompatible
 image is refused and writes to that file are disabled. Loading the bytes that a save of a
 state writes returns that state, for every state of the resumable construction
-(`AcornVerif.CurrentCheckpoint.load_saved`). The world restarts, and the host begins a
+(*AcornVerif.CurrentCheckpoint.load_saved*). The world restarts, and the host begins a
 new session of the predictive-agreement evaluator. Filesystem persistence relies on the narrow C file-sync helper (`lean/os/checkpoint-sync.c`), native IO, and the operating system (`Acorn.Checkpoint.Store.save` in `lean/Acorn/Host/Checkpoint/IO.lean`). `Store.save` admits only supported profiles within `maximumBytes`, reserves an exclusive temporary file `.oak-{pid}-{seq}.tmp` up to 64 retries via mutex-serialized sequence numbers (applying owner-only `0600` rights via `Acorn.Checkpoint.checkpointFileRights` before writing bytes, and assuming stable parent directories and temporary names against external mutation, with concurrent writers resolving last-rename-wins and no compare-and-swap guarantee), writes and flushes the buffer, and reports success only after three steps in order: invoking `checkpoint-sync file` (with `stdin := .null` and O_NONBLOCK alongside `O_NOFOLLOW | O_CLOEXEC` in `lean/os/checkpoint-sync.c` so readerless FIFOs fail before fstat) on the complete temporary file, renaming it onto the destination (failures before or during rename trigger best-effort removal of the reserved temporary file without replacing the original error and rethrow without inspecting or restoring the destination: failures before rename never touch the destination under the stable-path assumption, whereas a rename error leaves the destination untouched only where the filesystem guarantees that the failed rename did not take effect, because a filesystem can report an error after performing the rename; cleanup ends once rename succeeds, after which the temporary path no longer names this writer's file, so directory-sync failure attempts no temporary removal), and invoking `checkpoint-sync directory` on `destination.parent.getD "."` (since `Acorn.Checkpoint.temporaryPath` extends the destination filename, the rename's entry lies in the destination's parent, or in the inherited working directory when the destination has no separator). Where each sync reaches permanent storage, ordering temporary-file sync before rename keeps an image whose bytes are not yet there from being named by the destination and ordering directory sync before the report keeps the report from preceding the entry, so a power loss at any earlier point leaves no report and leaves the destination naming either the previous image or the new complete one.
 
 Each sync establishes what the platform's own documentation says of the call `checkpoint-sync` makes, and only that. On Apple platforms, the build requires F\_FULLFSYNC in `<fcntl.h>`. macOS fsync(2) states that fsync moves data from the host to the drive, which may hold it and lose it on power loss, whereas fcntl(2) states that F\_FULLFSYNC does the same as fsync and "then asks the drive to flush all buffered data to the permanent storage device" (naming HFS, MS-DOS (FAT), UDF, and APFS as implementing it and listing no error for it). A successful save establishes only that those flush requests succeeded when F\_FULLFSYNC actually succeeded for both the file and the directory, not proof that the drive persisted the bytes to permanent storage; moreover, because `checkpoint-sync` ignores warning-write failures and requestSync suppresses stderr-forwarding errors, a silent fallback to fsync can succeed without a visible warning, so absence of stderr output does not identify which sync path ran. Moreover, the macOS manuals do not discuss directories apart from files; that a directory sync covers its entries is inferred from fsync(2)'s "all modified data and attributes". On a macOS filesystem lacking F\_FULLFSYNC, `lean/os/checkpoint-sync.c` falls back to fsync on ENOTTY, ENOTSUP, or EINVAL and prints a stderr warning forwarded by requestSync (failing to print the warning does not change that success); in XNU (`bsd/kern/kern_descrip.c`, `xnu-12377.121.6`, lines 3978–3987, error-code check at lines 3982–3983), that same error-code triple promotes F\_BARRIERFSYNC to F\_FULLFSYNC rather than failing unsupported filesystems directly. A success then establishes only what fsync(2) states—that the data reached the drive, which can lose it or write it out of order on power loss—and losing both this save and the replaced image is accepted risk on such a filesystem in exchange for keeping a save that a refusal would discard; every other F\_FULLFSYNC error, EIO included, fails the save. On every other platform, `checkpoint-sync` invokes fsync directly and fails on any error. Linux fsync(2) states that the transfer "includes writing through or flushing a disk cache if present", that the directory entry requires an explicit fsync of the directory, and that older kernels and lesser-used filesystems do not know how to flush disk caches. POSIX leaves the nature of the fsync transfer implementation-defined, so elsewhere a successful fsync establishes only what that operating system documents, and a filesystem whose fsync does not flush the disk cache stops at the drive as below.

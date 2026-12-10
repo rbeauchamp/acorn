@@ -1,13 +1,13 @@
 module
 
 public import Mathlib.Tactic.NormNum
-public import AcornVerif.ModelConstants
+public import AcornContracts.FeatureConstants
 
 @[expose] public section
 
 namespace AcornVerif
 
-open AcornVerif.ModelConstants
+open Acorn.FeatureConstants (reachRadius)
 
 def reachRemaining (dx dy : ℤ) : ℕ :=
   (max dx.natAbs dy.natAbs).sub reachRadius

@@ -14,13 +14,7 @@ import AcornWorlds.MicroduckAdapter
 import Acorn.Host.Runner
 import AcornWorlds.Terrain
 import Acorn.Host.Telemetry.GoalAchievement
-import AcornVerif.AgreementLifecycle
-import AcornVerif.AgreementPrecision
-import AcornVerif.AgreementTelemetryPrecision
 import AcornVerif.Checkpoint
-import AcornVerif.CurrentAgreement
-import AcornVerif.CurrentCheckpoint
-import AcornVerif.CurrentImage
 import AcornVerif.FilesystemSecurity
 import AcornVerif.IpcJsonSecurity
 
@@ -33,16 +27,6 @@ private def pins01 : Array (Lean.Name × Array Lean.Name) := #[
     #[`propext, `Classical.choice, `Quot.sound]),
   (`Acorn.Host.Viewer.GoalAchievement.Pass.permille_precision,
     #[`propext]),
-  (`AcornVerif.AgreementLifecycle.observe_invariant,
-    #[`propext, `Classical.choice, `Quot.sound]),
-  (`AcornVerif.AgreementLifecycle.settlement_available,
-    #[`propext, `Classical.choice, `Quot.sound]),
-  (`AcornVerif.CurrentAgreement.aggregateAll_value,
-    #[`propext, `Classical.choice, `Quot.sound]),
-  (`AcornVerif.AgreementPrecision.agreement_precision,
-    #[`propext, `Classical.choice, `Quot.sound]),
-  (`AcornVerif.AgreementTelemetryPrecision.precision_available,
-    #[`propext, `Classical.choice, `Quot.sound]),
   (`AcornVerif.Checkpoint.identity_accepted_iff,
     #[`propext]),
   (`AcornVerif.Checkpoint.identity_mismatch_refused,
@@ -73,22 +57,8 @@ private def pins01 : Array (Lean.Name × Array Lean.Name) := #[
     #[`propext, `Classical.choice, `Quot.sound]),
   (`Acorn.Checkpoint.load_nonmutation,
     #[`propext, `Classical.choice, `Quot.sound]),
-  (`AcornVerif.CurrentCheckpoint.candidate_roundtrip,
-    #[`propext, `Classical.choice, `Quot.sound]),
-  (`AcornVerif.CurrentCheckpoint.load_saved,
-    #[`propext, `Classical.choice, `Quot.sound]),
-  (`AcornVerif.CurrentCheckpoint.loader_reaches,
-    #[`propext, `Classical.choice, `Quot.sound]),
-  (`AcornVerif.CurrentCheckpoint.unresumable_unloaded,
-    #[`propext, `Classical.choice, `Quot.sound]),
-  (`AcornVerif.CurrentCheckpoint.previous_generation_unloaded,
-    #[`propext, `Classical.choice, `Quot.sound]),
-  (`AcornVerif.CurrentImage.imageFormat_exact,
-    #[`propext, `Classical.choice, `Quot.sound]),
   (`Acorn.Checkpoint.Format.natural_exact,
     #[`propext, `Quot.sound]),
-  (`AcornVerif.CurrentCheckpoint.save_load,
-    #[`propext, `Classical.choice, `Quot.sound]),
   (`Acorn.Host.floor32_eq_spec,
     #[`propext, `Classical.choice, `Quot.sound]),
   (`Acorn.Handcrafted.Agent.grid_inputs,
@@ -101,33 +71,17 @@ private def pins01 : Array (Lean.Name × Array Lean.Name) := #[
     #[`propext, `Classical.choice, `Quot.sound]),
   (`Acorn.Host.Attempt.complete_learned,
     #[`propext, `Classical.choice, `Quot.sound]),
-  (`AcornVerif.CurrentCheckpoint.order_edit_refused,
-    #[`propext, `Classical.choice, `Quot.sound]),
-  (`AcornVerif.CurrentCheckpoint.order_edit_unloaded,
-    #[`propext, `Classical.choice, `Quot.sound]),
-  (`AcornVerif.CurrentCheckpoint.relabeled_unloaded,
-    #[`propext, `Classical.choice, `Quot.sound]),
   (`Acorn.Checkpoint.admitHeader_order,
     #[`propext, `Classical.choice, `Quot.sound]),
   (`Acorn.Checkpoint.loadCandidate_header,
     #[`propext, `Classical.choice, `Quot.sound]),
   (`Acorn.Checkpoint.load_candidate,
     #[`propext, `Classical.choice, `Quot.sound]),
-  (`AcornVerif.CurrentCheckpoint.saved_header,
-    #[`propext, `Classical.choice, `Quot.sound]),
-  (`AcornVerif.CurrentCheckpoint.saved_admitted_order,
-    #[`propext, `Classical.choice, `Quot.sound]),
   (`Acorn.Host.campaignStep_attempt,
     #[`propext, `Classical.choice, `Quot.sound])
 ]
 
 private def pins02 : Array (Lean.Name × Array Lean.Name) := #[
-  (`AcornVerif.CurrentCheckpoint.relabeled_payload,
-    #[`propext, `Classical.choice, `Quot.sound]),
-  (`AcornVerif.CurrentCheckpoint.relabeled_admitted,
-    #[`propext, `Classical.choice, `Quot.sound]),
-  (`AcornVerif.CurrentCheckpoint.relabeled_loaded,
-    #[`propext, `Classical.choice, `Quot.sound]),
   (`Acorn.Handcrafted.AgentConstruction.callbacks_act,
     #[`propext, `Classical.choice, `Quot.sound]),
   (`Acorn.Handcrafted.DefaultConstruction.runPrefix_agent,

@@ -2803,12 +2803,231 @@ theorem draw_boundary : Regula.ExecutableContract @TemporalControl.drawBoundary 
         rw [hint, Interest.potential_def]
         rfl⟩⟩⟩
 
+private theorem ratio_admit_isSome (n d : Nat) :
+    (Agreement.Ratio.admit n d).isSome = true ↔ 0 < d ∧ n ≤ d := by
+  unfold Agreement.Ratio.admit
+  split
+  · split <;> simp_all
+  · simp_all
+
+theorem agreement_precision : Regula.ExecutableContract Agreement.precision (fun precision =>
+    Regula.Decides (·.isSome = true)
+      (fun input : (Discount × Nat) × Binary32 =>
+        input.2.Finite ∧ input.1.2 ≤ FeatureConstants.maxSettlement ∧
+          0 < (2 ^ Agreement.unitExponent - Agreement.magnitudeUnits input.1.1.gamma) *
+            Agreement.envelopeUnits input.1.1 ∧
+          (Agreement.magnitudeUnits input.2 + Agreement.powerRoundingUnits input.1.2) *
+            2 ^ Agreement.unitExponent ≤
+            (2 ^ Agreement.unitExponent - Agreement.magnitudeUnits input.1.1.gamma) *
+              Agreement.envelopeUnits input.1.1 ∧
+          0 < Agreement.envelopeUnits input.1.1 ∧
+          Agreement.returnRoundingUnits input.1.2 ≤ Agreement.envelopeUnits input.1.1)
+      (Function.uncurry (Function.uncurry precision))) :=
+  ⟨decides
+    (fun ⟨⟨discount, steps⟩, power⟩ => by
+      change (Agreement.precision discount steps power).isSome = true ↔ _
+      unfold Agreement.precision
+      by_cases hf : power.Finite
+      · by_cases hs : steps ≤ FeatureConstants.maxSettlement
+        · have hcond : (!decide power.Finite || decide (steps > FeatureConstants.maxSettlement)) = false := by
+            simp [hf, Nat.not_lt.mpr hs]
+          simp only [hcond, Bool.false_eq_true, ↓reduceIte, bind, Option.bind, pure]
+          cases htail : Agreement.Ratio.admit
+              ((Agreement.magnitudeUnits power + Agreement.powerRoundingUnits steps) *
+                2 ^ Agreement.unitExponent)
+              ((2 ^ Agreement.unitExponent - Agreement.magnitudeUnits discount.gamma) *
+                Agreement.envelopeUnits discount) with
+          | none =>
+            have hnot : ¬ (0 < (2 ^ Agreement.unitExponent - Agreement.magnitudeUnits discount.gamma) *
+                Agreement.envelopeUnits discount ∧
+              (Agreement.magnitudeUnits power + Agreement.powerRoundingUnits steps) *
+                2 ^ Agreement.unitExponent ≤
+                (2 ^ Agreement.unitExponent - Agreement.magnitudeUnits discount.gamma) *
+                  Agreement.envelopeUnits discount) := by
+              intro h; have := (ratio_admit_isSome _ _).mpr h; rw [htail] at this; cases this
+            simp only [Option.isSome_none, Bool.false_eq_true, false_iff]
+            intro ⟨_, _, h1, h2, _, _⟩
+            exact hnot ⟨h1, h2⟩
+          | some tail =>
+            have hok : 0 < (2 ^ Agreement.unitExponent - Agreement.magnitudeUnits discount.gamma) *
+                Agreement.envelopeUnits discount ∧
+              (Agreement.magnitudeUnits power + Agreement.powerRoundingUnits steps) *
+                2 ^ Agreement.unitExponent ≤
+                (2 ^ Agreement.unitExponent - Agreement.magnitudeUnits discount.gamma) *
+                  Agreement.envelopeUnits discount :=
+              (ratio_admit_isSome _ _).mp (by rw [htail]; rfl)
+            cases hround : Agreement.Ratio.admit (Agreement.returnRoundingUnits steps)
+                (Agreement.envelopeUnits discount) with
+            | none =>
+              have hnot : ¬ (0 < Agreement.envelopeUnits discount ∧
+                  Agreement.returnRoundingUnits steps ≤ Agreement.envelopeUnits discount) := by
+                intro h; have := (ratio_admit_isSome _ _).mpr h; rw [hround] at this; cases this
+              simp only [Option.isSome_none, Bool.false_eq_true, false_iff]
+              intro ⟨_, _, _, _, h3, h4⟩
+              exact hnot ⟨h3, h4⟩
+            | some rounding =>
+              have hrok : 0 < Agreement.envelopeUnits discount ∧
+                  Agreement.returnRoundingUnits steps ≤ Agreement.envelopeUnits discount :=
+                (ratio_admit_isSome _ _).mp (by rw [hround]; rfl)
+              exact ⟨fun _ => ⟨hf, hs, hok.1, hok.2, hrok.1, hrok.2⟩, fun _ => rfl⟩
+        · have hcond : (!decide power.Finite || decide (steps > FeatureConstants.maxSettlement)) = true := by
+            simp [Nat.lt_of_not_ge hs]
+          simp only [hcond, ↓reduceIte, Option.isSome_none, Bool.false_eq_true, false_iff]
+          intro ⟨_, hle, _⟩
+          exact hs hle
+      · have hcond : (!decide power.Finite || decide (steps > FeatureConstants.maxSettlement)) = true := by
+          simp [hf]
+        simp only [hcond, ↓reduceIte, Option.isSome_none, Bool.false_eq_true, false_iff]
+        intro ⟨hfin, _⟩
+        exact hf hfin)
+    ⟨((.g99, 0), .zero), by decide⟩
+    ⟨((.g99, 0), ⟨0x7fc00000⟩), by decide⟩⟩
+
 theorem Agreement_precision_registered : Regula.RegisteredDecision @Agreement.precision := ⟨⟩
+
+private theorem expSaturation_ends (value : Binary32) :
+    match Portable.expSaturation value with
+    | some result =>
+      if value.isNaN then result = value
+      else if !value.less ⟨Acorn.Constants.expOverflowBits⟩ then result = ⟨0x7f800000⟩
+      else !(Binary32.mk Acorn.Constants.expUnderflowBits).less value ∧ result = .zero
+    | none => value.Finite ∧
+        (Binary32.mk Acorn.Constants.expUnderflowBits).less value = true ∧
+        value.less ⟨Acorn.Constants.expOverflowBits⟩ = true := by
+  by_cases nan : value.isNaN = true
+  · simp [Portable.expSaturation, nan]
+  · by_cases high : (!value.less ⟨Acorn.Constants.expOverflowBits⟩) = true
+    · simp [Portable.expSaturation, nan, high]
+    · by_cases low : (!(Binary32.mk Acorn.Constants.expUnderflowBits).less value) = true
+      · simp [Portable.expSaturation, nan, high, low]
+      · simp only [Portable.expSaturation, nan, high, low]
+        have hn : value.isNaN = false := by simpa using nan
+        have hh : value.less ⟨Acorn.Constants.expOverflowBits⟩ = true := by simpa using high
+        have hl : (Binary32.mk Acorn.Constants.expUnderflowBits).less value = true := by simpa using low
+        refine ⟨?_, hl, hh⟩
+        have hhn : (Binary32.mk Acorn.Constants.expOverflowBits).isNaN = false := rfl
+        have hln : (Binary32.mk Acorn.Constants.expUnderflowBits).isNaN = false := rfl
+        have hhk : (Binary32.mk Acorn.Constants.expOverflowBits).key = 0x42b20000 := rfl
+        have hlk : (Binary32.mk Acorn.Constants.expUnderflowBits).key = -0x42d00000 := rfl
+        simp only [Binary32.less_eq_key, hn, hhn, Bool.not_false, Bool.true_and, decide_eq_true_eq] at hh
+        simp only [Binary32.less_eq_key, hn, hln, Bool.not_false, Bool.true_and, decide_eq_true_eq] at hl
+        rw [hhk] at hh
+        rw [hlk] at hl
+        change value.magnitude < 0x7f800000
+        by_cases hs : value.negative = true
+        · simp only [Binary32.key_eq_negative, hs, ↓reduceIte] at hh hl
+          omega
+        · simp only [Binary32.key_eq_negative, hs] at hh hl
+          omega
+
+theorem exp_saturation : Regula.ExecutableContract Portable.expSaturation
+    (Regula.Decides (· = none)
+      (fun value : Binary32 => value.Finite ∧
+        (Binary32.mk Acorn.Constants.expUnderflowBits).Less value ∧
+          value.Less ⟨Acorn.Constants.expOverflowBits⟩)) :=
+  ⟨{ sound := fun value admitted => by
+       have ends := expSaturation_ends value
+       rw [admitted] at ends
+       exact ⟨ends.1, (Binary32.less_iff _ _).mp ends.2.1, (Binary32.less_iff _ _).mp ends.2.2⟩
+     accepted := ⟨.zero, by decide⟩
+     complete := fun value ⟨finite, above, below⟩ => by
+       have above := (Binary32.less_iff _ _).mpr above
+       have below := (Binary32.less_iff _ _).mpr below
+       have ends := expSaturation_ends value
+       cases saturated : Portable.expSaturation value with
+       | none => rfl
+       | some result =>
+         rw [saturated] at ends
+         have number : value.isNaN = false := by
+           cases nan : value.isNaN with
+           | false => rfl
+           | true =>
+             rw [Binary32.isNaN_eq_magnitude] at nan
+             have high := of_decide_eq_true nan
+             unfold Binary32.Finite at finite
+             omega
+         simp [number, above, below] at ends
+     refused := ⟨⟨0x7fc00000⟩, by decide⟩ }⟩
 
 theorem Portable_expSaturation_registered : Regula.RegisteredDecision @Portable.expSaturation := ⟨⟩
 
+structure InterestPotential where
+  config : Features.Config
+  dimension : Dimension
+  interest : Interest config
+  features : SwiftTd.ActiveSet dimension
+  declared : DeclaredPotentials
+
+theorem interest_potential : Regula.ExecutableContract @Interest.potential (fun potential =>
+    Regula.Decides (·.isSome = true)
+      (fun input : InterestPotential => (∃ assignment, input.interest = .learned assignment) ∨
+        ∃ origin tag, input.interest = .declared origin tag ∧ origin = input.declared.origin)
+      (fun input : InterestPotential =>
+        @potential input.config input.dimension input.interest input.features
+          input.declared)) :=
+  ⟨decides
+    (fun ⟨config, _, interest, features, declared⟩ => by
+      change (interest.potential features declared).isSome = true ↔
+        (∃ assignment, interest = .learned assignment) ∨
+          ∃ origin tag, interest = .declared origin tag ∧ origin = declared.origin
+      cases interest with
+      | learned assignment =>
+        exact ⟨fun _ => .inl ⟨assignment, rfl⟩, fun _ => by rw [Interest.potential_def]; rfl⟩
+      | declared origin tag =>
+        by_cases same : origin = declared.origin
+        · rw [show (Interest.declared (config := config) origin tag).potential features
+            declared = some (declared.values.get tag) from by
+              rw [Interest.potential_def]; exact ite_eq_left same]
+          exact ⟨fun _ => .inr ⟨origin, tag, rfl, same⟩, fun _ => rfl⟩
+        · have hnone : (Interest.declared (config := config) origin tag).potential features
+              declared = none := by
+            simp only [Interest.potential_def, same, ↓reduceIte]
+          rw [hnone]
+          refine ⟨fun accepted => absurd accepted (by decide), ?_⟩
+          rintro (⟨_, ⟨⟩⟩ | ⟨_, _, ⟨⟩, matched⟩)
+          exact absurd matched same)
+    ⟨⟨bank, narrow, .declared .cumulants ⟨0, by decide⟩, .empty narrow,
+      ⟨.cumulants, .replicate _ false⟩⟩, .inr ⟨.cumulants, ⟨0, by decide⟩, rfl, rfl⟩⟩
+    ⟨⟨bank, narrow, .declared .spatialPotentials ⟨0, by decide⟩, .empty narrow,
+      ⟨.cumulants, .replicate _ false⟩⟩, by rintro (⟨_, ⟨⟩⟩ | ⟨_, _, ⟨⟩, ⟨⟩⟩)⟩⟩
+
 theorem Features_Interest_potential_registered :
     Regula.RegisteredDecision @Features.Interest.potential := ⟨⟩
+
+structure ClearAt where
+  config : Acorn.Config
+  dimension : Dimension
+  state : NumericState config dimension
+  index : FeatIdx dimension
+
+private def clearAtControl : Acorn.Config := ⟨.control, .differential⟩
+
+private def clearAtFirst : FeatIdx narrow := ⟨0, by decide⟩
+
+private def clearAtTraced : NumericState clearAtControl narrow :=
+  let fresh := NumericState.initial clearAtControl narrow
+  { fresh with transient := { fresh.transient with z := #v[⟨⟨0x3f800000⟩⟩] } }
+
+theorem learner_clear : Regula.ExecutableContract @NumericState.clearAt (fun clearAt =>
+    Regula.Decides (· = true)
+      (fun input : ClearAt =>
+        (input.state.transient.z.get input.index).value = .zero ∧
+          (input.state.transient.zDelta.get input.index).value = .zero ∧
+          (input.state.transient.zBar.get input.index).value = .zero ∧
+          (input.state.transient.lastAlpha.get input.index).value = .zero ∧
+          (input.state.transient.deltaWeight.get input.index).value = .zero ∧
+          (input.state.transient.h.get input.index).value = .zero ∧
+          (input.state.transient.hOld.get input.index).value = .zero ∧
+          (input.state.transient.hTemp.get input.index).value = .zero ∧
+          (input.state.transient.p.get input.index).value = .zero)
+      (fun input : ClearAt => @clearAt input.config input.dimension input.state input.index)) :=
+  ⟨decides
+    (fun input => by
+      simp only [NumericState.clearAt, Bool.and_eq_true, beq_iff_eq, and_assoc])
+    ⟨⟨clearAtControl, narrow, NumericState.initial _ _, clearAtFirst⟩,
+      by simp only [NumericState.initial, TransientState.zero_def]; decide⟩
+    ⟨⟨clearAtControl, narrow, clearAtTraced, clearAtFirst⟩,
+      by simp only [clearAtTraced, NumericState.initial, TransientState.zero_def]; decide⟩⟩
 
 theorem NumericState_clearAt_registered : Regula.RegisteredDecision @NumericState.clearAt := ⟨⟩
 

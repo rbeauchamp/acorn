@@ -1012,14 +1012,15 @@ def validateConfig (text : String) : Except String (String × Array String × Ar
         "lean/Acorn/Host/Microduck/Transport.lean",
         "lean/Acorn/Host/Microduck/Driver.lean",
         "lean/Acorn/Host/Microduck/Decisions.lean",
+        "lean/AcornVerif/Decimal.lean",
         "lean/AcornTools/AxiomPins/Viewer.lean",
         "lean/AcornTools/Corpus/Browser.lean",
         "lean/AcornTools/ViewerAudit.lean",
         "lean/AcornTools/RegulaHostApps.lean"
       ]
-      unless pfx == "lean/AcornRung1Archive/" || pfx == "templates/" ||
+      unless pfx == "templates/" ||
           deferredHostAppExcludes.contains pfx do
-        throw s!"unadmitted exclude prefix '{pfx}' outside frozen archive, deferred host-app, and templates scope"
+        throw s!"unadmitted exclude prefix '{pfx}' outside deferred host-app and templates scope"
       excludes := excludes.push pfx
   let ratchet ← normalizeRelFile "config.ratchet"
     (← (← getRequiredField "config" obj "ratchet").getStr?)

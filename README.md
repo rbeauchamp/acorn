@@ -20,7 +20,7 @@ Options and Knowledge (OaK) architecture.
 </p>
 <figcaption>
 
-*The Options and Knowledge (OaK) interaction loop between the Big World and the resource-bounded Agent formalized in Lean 4 ([`Oak`](packages/acorn-contracts-verif/AcornContractsVerif/Oak.lean); [the OaK picture](docs/design.md#the-oak-picture-and-the-executed-agent)). Solid arrows depict the formalized interface steps (`perceive` -> `pose` -> `solve` -> `model` -> `plan` -> `act`); the dashed utility-feedback arc marks the open continual feature-curation frontier ([frontier](docs/frontier.md)).*
+*The Options and Knowledge (OaK) interaction loop between the Big World and the resource-bounded Agent formalized in Lean 4 (Oak; [the OaK picture](docs/design.md#the-oak-picture-and-the-executed-agent)). Solid arrows depict the formalized interface steps (perceive -> pose -> solve -> `model` -> `plan` -> `act`); the dashed utility-feedback arc marks the open continual feature-curation frontier ([frontier](docs/frontier.md)).*
 
 </figcaption>
 </figure>
@@ -39,8 +39,8 @@ Options and Knowledge (OaK) architecture.
   repo ([design](docs/design.md#an-embodied-world-the-microduck)), and world-class
   formalization stays open ([open obligations](docs/mission-contract.md#open-obligations)).
 - **Where proofs stand:** Lean 4 proves host–kernel correspondence
-  (`executed_visits_closed_loop`), exact checkpoint round-trips (`load_saved`), and
-  initial grid-world lemmas (`rung_memory_bounded`, `rung_finds`, `rung_credit`),
+  (*executed_visits_closed_loop*), exact checkpoint round-trips (*load_saved*), and
+  initial grid-world lemmas (*rung_memory_bounded*, *rung_finds*, *rung_credit*),
   while the mission theorem remains open on every rung
   ([roadmap](docs/roadmap.md#where-the-mission-stands)). Active work prioritizes
   [Milestone 4](docs/roadmap.md#architectural-foundation-active-priority-ahead-of-scaling-external-challenges)
@@ -172,7 +172,7 @@ You can read the design, contracts, and research reviews without installing Lean
   `Content-Security-Policy` `script-src 'none'`), and `lean/Acorn/Host/Microduck/`
   holds Microduck host bindings.
 - `lean/AcornVerif/` — active implementation contracts, registered targets, and
-  supporting mathematics; `lean/AcornRung1Archive/` holds frozen Rung-1 and
+  supporting mathematics; *lean/AcornRung1Archive/* holds frozen Rung-1 and
   retired Frame-1 proofs.
 - `lean/AcornTools/` — build, boundary, corpus, intent, frame, and gate tools.
 - `lean/NativeApp/`, `lean/Entry/`, and `lean/Bootstrap.lean` — native runtime

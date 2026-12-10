@@ -126,10 +126,6 @@ verify_host_apps_no_comments() {
   ],
   "exclude": [
     {
-      "prefix": "lean/AcornRung1Archive/",
-      "reason": "Frozen non-default Rung-1 archive library (unbuilt in host-apps verification; zero-comment enforced by AcornBoundaryAudit)"
-    },
-    {
       "prefix": "templates/",
       "reason": "Standalone Layer-2 external candidate templates (zero-comment enforced by tracked-files.sh admit-no-comments during gate.sh and by verify-candidate.sh)"
     }

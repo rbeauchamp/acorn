@@ -308,7 +308,7 @@ Rules that apply to every number, label and colour on the page.
   The viewer retains this map from telemetry. The agent receives egocentric
   features: the 11×11 window, proprioception, task relation, inventory and demon
   predictions (`Acorn.Handcrafted.Observation`). The panel explains that scope
-  directly. The [parameter-budget proofs](../lean/AcornVerif/ParameterBudget.lean)
+  directly. The parameter-budget proofs
   separately compare the agent's declared parameter count with a declared state
   product, and its parameter bits with a packed terrain description.
 - **UX-14 · Describe the observed quantity.** Captions name the reported
@@ -1280,7 +1280,7 @@ What each panel must show. How it draws it is the code's.
   the stretch lasts at the current pin is unmeasured.
 - The skills' action values may be far flatter than the primitive
   controller's. A potential-difference shaping term alone does not establish policy
-  uniformity. `AcornVerif.finite_activation_bootstrap_correction` owns the finite
+  uniformity. *AcornVerif.finite_activation_bootstrap_correction* owns the finite
   bootstrapped-return identity, including initial potential and stopping value.
   Sparse task rewards or small plotted values do not establish a learning
   outcome; any such claim requires separately qualified evidence.
