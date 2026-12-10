@@ -3,6 +3,7 @@ module
 public import AcornContractsVerif.OnceOnly
 public import AcornPrimitives.R2A2Cap
 public import AcornVerif.Intent.OneStream
+public import AcornVerif.R2A2CapWork
 
 @[expose] public section
 
@@ -597,5 +598,453 @@ theorem r2a2Cap_oneStream_clauses_of_prevOverwrite (w : WireInterface) (seed : U
       OneStream.resumesWhereStopped.holds L :=
   onceOnlyNoReplay_toOneStreamClauses
     (r2a2Cap_onceOnlyNoReplay_of_prevOverwrite w seed hPrev) W perceptOf decodeAct cost back hBack
+
+private theorem foldNatRec_indexed {α : Type} (P : Nat → α → Prop) (rem i : Nat) (acc : α)
+    (f : α → Nat → α) (hInit : P i acc) (hStep : ∀ k a, P k a → P (k + 1) (f a k)) :
+    P (i + rem) (foldNatRec rem i acc f) := by
+  induction rem generalizing i acc with
+  | zero =>
+    unfold foldNatRec
+    simpa only [Nat.add_zero] using hInit
+  | succ rem ih =>
+    unfold foldNatRec
+    have hNext := ih (i + 1) (f acc i) (hStep i acc hInit)
+    have hEq : i + 1 + rem = i + (rem + 1) := by omega
+    rwa [hEq] at hNext
+
+private theorem foldNatCosted_indexed {α : Type} (P : Nat → α → Prop) (n : Nat) (init : α)
+    (f : α → Nat → CostedWith Acorn.R2A2Cap.R2A2CapSite α) (hInit : P 0 init)
+    (hStep : ∀ k a, P k a → P (k + 1) (f a k).val) :
+    P n (foldNatCosted n init f).val := by
+  rw [foldNatCosted_val]
+  unfold foldNat
+  simpa only [Nat.zero_add] using
+    foldNatRec_indexed P n 0 init (fun a k => (f a k).val) hInit hStep
+
+private theorem learnFromPrev_stats_cfg {w : WireInterface} (ops : R2A2CapOps)
+    (state : AgentState w) (pr : PrevRecord w.iface.maxActions.word.toNat) (rew qAct : Binary32) :
+    (learnFromPrevCosted ops state pr rew qAct).val.stats = state.stats ∧
+      (learnFromPrevCosted ops state pr rew qAct).val.cfg = state.cfg := by
+  unfold learnFromPrevCosted
+  simp only [costedBind_val, CostedWith.op_val]
+  exact ⟨trivial, trivial⟩
+
+private theorem updateUtilities_unitAge_pos {w : WireInterface} (ops : R2A2CapOps)
+    (state : AgentState w) (feats : Array Binary32)
+    (hSz : state.stats.unitAge.size = state.cfg.bankSize) :
+    let u := (updateUtilitiesCosted ops state feats).val.stats.unitAge
+    (updateUtilitiesCosted ops state feats).val.cfg = state.cfg ∧
+      u.size = state.cfg.bankSize ∧
+      ∀ j (hj : j < u.size), u[j]'hj ≠ 0 := by
+  unfold updateUtilitiesCosted
+  simp only [costedBind_val, CostedWith.op_val]
+  refine ⟨trivial, ?_⟩
+  have hFold := foldNatCosted_indexed
+    (fun k (t : Array Binary32 × Array Binary32 × Array Binary32 × Array Nat) =>
+      t.2.2.2.size = state.cfg.bankSize ∧
+      ∀ j (hj : j < t.2.2.2.size), j < k → t.2.2.2[j]'hj ≠ 0)
+    state.cfg.bankSize
+    (state.stats.fMean, state.stats.fVar, state.stats.rankUtil, state.stats.unitAge)
+    (fun (fmArr, fvArr, ruArr, ageArr) u =>
+      let fu := admitOp ops (getB32 feats u)
+      let oldM := getB32 fmArr u
+      let diff := admitOp ops (fu.sub oldM)
+      let newM := admitOp ops (oldM.add (state.cfg.oneMinusUtilDecay.mul diff))
+      let diff2 := admitOp ops (fu.sub newM)
+      let oldV := getB32 fvArr u
+      let newV := clampNonnegOp ops
+        ((state.cfg.utilDecay.mul oldV).add (state.cfg.oneMinusUtilDecay.mul (diff.mul diff2)))
+      let sigma := admitOp ops (Portable.sqrt newV)
+      CostedWith.bind
+        (foldNatCosted w.iface.maxActions.word.toNat .zero fun s a =>
+          CostedWith.op .utilUpdate
+            (admitOp ops (s.add (abs32 (getB32 state.head.wNl (a * state.cfg.bankSize + u))))))
+        fun ws =>
+          let instUtil := perturbationUtilOp ops sigma ws
+          let newRu := admitOp ops ((state.cfg.utilDecay.mul (getB32 ruArr u)).add
+            (state.cfg.oneMinusUtilDecay.mul instUtil))
+          CostedWith.op .utilUpdate
+            (setB32 fmArr u newM, setB32 fvArr u newV, setB32 ruArr u newRu,
+              setNat ageArr u (getNat ageArr u + 1)))
+    ⟨hSz, fun _ _ hLt => absurd hLt (Nat.not_lt_zero _)⟩
+    (fun k a ⟨hSize, hPos⟩ => by
+      simp only [costedBind_val, CostedWith.op_val]
+      refine ⟨(setNat_size _ _ _).trans hSize, fun j hj hLt => ?_⟩
+      unfold setNat
+      split
+      · rename_i hK
+        by_cases hEq : j = k
+        · subst hEq
+          rw [Array.getElem_set_self]
+          exact Nat.succ_ne_zero _
+        · have hjOld : j < a.2.2.2.size := by rwa [setNat_size] at hj
+          rw [Array.getElem_set_ne hK hjOld (Ne.symm hEq)]
+          exact hPos j hjOld (by omega)
+      · rename_i hNotK
+        have hjOld : j < a.2.2.2.size := by rwa [setNat_size] at hj
+        exact hPos j hjOld (Nat.lt_of_lt_of_le hjOld (Nat.le_of_not_lt hNotK)))
+  exact ⟨hFold.1, fun j hj => hFold.2 j hj (hFold.1 ▸ hj)⟩
+
+private theorem findGtVictim_lt {w : WireInterface} (ops : R2A2CapOps)
+    (state : AgentState w) (accrualReady : Bool) (u : Nat)
+    (hSome : (findGtVictimCosted ops state accrualReady).val = some u) :
+    u < state.cfg.bankSize := by
+  unfold findGtVictimCosted at hSome
+  simp only [costedBind_val, CostedWith.op_val] at hSome
+  rcases Option.map_eq_some_iff.mp hSome with ⟨v, hV, rfl⟩
+  have hInv :
+      ∀ (f : Option (Nat × Binary32) → Nat →
+          CostedWith Acorn.R2A2Cap.R2A2CapSite (Option (Nat × Binary32))),
+      (∀ k best? v', (f best? k).val = some v' → v'.1 = k ∨ best? = some v') →
+      ∀ v', (foldNatCosted state.cfg.bankSize (none : Option (Nat × Binary32)) f).val = some v' →
+        v'.1 < state.cfg.bankSize := by
+    intro f hf
+    exact foldNatCosted_indexed
+      (fun k (best? : Option (Nat × Binary32)) => ∀ v', best? = some v' → v'.1 < k)
+      state.cfg.bankSize none f (fun _ h => by cases h)
+      (fun k best? hPrev v' hNext => by
+        rcases hf k best? v' hNext with hEq | hOld
+        · omega
+        · exact Nat.lt_trans (hPrev v' hOld) (Nat.lt_succ_self k))
+  refine hInv _ (fun k best? v' hNext => ?_) v hV
+  simp only [CostedWith.op_val] at hNext
+  split at hNext
+  · cases hBest : best? with
+    | none =>
+      rw [hBest] at hNext
+      cases hNext
+      exact Or.inl rfl
+    | some p =>
+      rw [hBest] at hNext
+      dsimp only at hNext
+      split at hNext
+      · cases hNext
+        exact Or.inl rfl
+      · exact Or.inr hNext
+  · exact Or.inr hNext
+
+private theorem array_findIdx?_zero_none (arr : Array Nat)
+    (hPos : ∀ j (hj : j < arr.size), arr[j]'hj ≠ 0) :
+    arr.findIdx? (· == 0) = none := by
+  rw [Array.findIdx?_eq_none_iff]
+  intro x hMem
+  rcases Array.mem_iff_getElem.mp hMem with ⟨j, hj, rfl⟩
+  exact beq_false_of_ne (hPos j hj)
+
+private theorem array_findIdx?_zero_setNat (arr : Array Nat) (u : Nat)
+    (hu : u < arr.size) (hPos : ∀ j (hj : j < arr.size), arr[j]'hj ≠ 0) :
+    (setNat arr u 0).findIdx? (· == 0) = some u := by
+  unfold setNat
+  simp only [hu, ↓reduceDIte]
+  rw [Array.findIdx?_eq_some_iff_getElem]
+  refine ⟨by rw [Array.size_set]; exact hu, by rw [Array.getElem_set_self]; rfl, fun j hj => ?_⟩
+  have hjOld : j < arr.size := Nat.lt_trans hj hu
+  rw [Array.getElem_set_ne hu hjOld (Nat.ne_of_gt hj)]
+  intro hEq
+  exact hPos j hjOld (eq_of_beq hEq)
+
+private theorem applyGtReplacement_findIdx?_unitAge {w : WireInterface} (ops : R2A2CapOps)
+    (state : AgentState w)
+    (hSz : state.stats.unitAge.size = state.cfg.bankSize)
+    (hPos : ∀ j (hj : j < state.stats.unitAge.size), state.stats.unitAge[j]'hj ≠ 0) :
+    let res := (applyGtReplacementCosted ops state).val
+    res.1.stats.unitAge.findIdx? (· == 0) = res.2 := by
+  unfold applyGtReplacementCosted
+  simp only [CostedWith.ite_val, costedBind_val, CostedWith.op_val]
+  generalize (if state.cfg.maturity ≤ state.stepCount then
+      ((admitOp ops state.gtAccrual).add
+        (admitOp ops
+          (state.cfg.replaceRate.mul (Binary32.ofUInt64 state.cfg.bankSize.toUInt64)))).saturate
+        .zero Binary32.one
+    else admitOp ops state.gtAccrual) = gtA
+  cases hLt : gtA.less Binary32.one with
+  | true =>
+    simp only [↓reduceIte]
+    exact array_findIdx?_zero_none state.stats.unitAge hPos
+  | false =>
+    simp only [Bool.false_eq_true, ↓reduceIte]
+    cases hVic : (findGtVictimCosted ops state true).val with
+    | none =>
+      simp only [CostedWith.op_val]
+      exact array_findIdx?_zero_none state.stats.unitAge hPos
+    | some u =>
+      simp only [costedBind_val, CostedWith.op_val]
+      unfold resetGtStats
+      exact array_findIdx?_zero_setNat state.stats.unitAge u
+        (hSz ▸ findGtVictim_lt ops state true u hVic) hPos
+
+def r2a2CapDummyState (w : WireInterface) (preL : R2A2CapLearned)
+    (aux : R2A2CapAuxiliary) : WireState w :=
+  { cfg := aux.cfg
+    rng := aux.rng
+    stepCount := aux.stepCount
+    gtAccrual := aux.gtAccrual
+    sparse := preL.sparse
+    head :=
+      { wLin := preL.wLin
+        betaLin := preL.betaLin
+        hLin := #[]
+        wNl := preL.wNl
+        betaNl := preL.betaNl
+        hNl := #[]
+        wBias := preL.wBias
+        betaBias := preL.betaBias
+        hBias := #[] }
+    stats := preL.stats
+    prev := none }
+
+def r2a2CapNextPending (w : WireInterface)
+    (preL postL : R2A2CapLearned) (aux : R2A2CapAuxiliary)
+    (p : PolyPercept w.iface) (act : PolyAction w.iface) :
+    Option (PrevRecord w.iface.maxActions.word.toNat) :=
+  let dummy := r2a2CapDummyState w preL aux
+  let obs := (encodeObsCosted defaultR2A2CapOps aux.cfg p.obs).val
+  let fwd := (forwardBankCosted defaultR2A2CapOps dummy obs).val
+  let qVals := (evalQValuesCosted defaultR2A2CapOps dummy obs fwd.1).val
+  let qAct := getB32 qVals act.val
+  let (featsPrev, pPrev, qPrev) :=
+    match postL.stats.unitAge.findIdx? (· == 0) with
+    | none => (fwd.1, fwd.2.1, fwd.2.2)
+    | some u => (setB32 fwd.1 u .zero, setB32 fwd.2.1 u .zero, setB32 fwd.2.2 u .zero)
+  some
+    { obs := obs
+      feats := featsPrev
+      pPre := pPrev
+      qPre := qPrev
+      action := act
+      qVal := qAct }
+
+private theorem legalAct_eq_of_allowed {w : WireInterface}
+    (mask : ActionMask w.iface.maxActions) (a b : Fin w.iface.maxActions.word.toNat)
+    (hEq : a = b) (hAllow : mask.allowed[b] = true) :
+    (if mask.allowed[a] = true then a else mask.firstLegal) = b := by
+  subst hEq
+  simp only [hAllow, ↓reduceIte]
+
+private theorem forwardBankCosted_eq_dummy (w : WireInterface) (m : WireState w)
+    (obs : Array Binary32) :
+    forwardBankCosted defaultR2A2CapOps
+        (r2a2CapDummyState w ((r2a2CapMemoryPartition w).learned m)
+          ((r2a2CapMemoryPartition w).auxiliary m)) obs =
+      forwardBankCosted defaultR2A2CapOps m obs := by
+  unfold forwardBankCosted r2a2CapDummyState r2a2CapMemoryPartition
+  rfl
+
+private theorem evalQValuesCosted_eq_dummy (w : WireInterface) (m : WireState w)
+    (obs feats : Array Binary32) :
+    evalQValuesCosted defaultR2A2CapOps
+        (r2a2CapDummyState w ((r2a2CapMemoryPartition w).learned m)
+          ((r2a2CapMemoryPartition w).auxiliary m)) obs feats =
+      evalQValuesCosted defaultR2A2CapOps m obs feats := by
+  unfold evalQValuesCosted r2a2CapDummyState r2a2CapMemoryPartition
+  rfl
+
+private theorem stepCoreUpdate_prev_eq_findIdx? (w : WireInterface) (m : WireState w)
+    (obs feats pPre qPre : Array Binary32) (act : Fin w.iface.maxActions.word.toNat)
+    (qAct : Binary32) (rng1 : Acorn.Rng.Xoshiro256) (rew : Binary32)
+    (hAgeSz : m.stats.unitAge.size = m.cfg.bankSize) :
+    let res := (stepCoreUpdateCosted defaultR2A2CapOps w m obs feats pPre qPre
+      act qAct rng1 rew).val
+    let (featsPrev, pPrev, qPrev) :=
+      match res.2.stats.unitAge.findIdx? (· == 0) with
+      | none => (feats, pPre, qPre)
+      | some u => (setB32 feats u .zero, setB32 pPre u .zero, setB32 qPre u .zero)
+    res.2.prev = some
+      { obs := obs
+        feats := featsPrev
+        pPre := pPrev
+        qPre := qPrev
+        action := act
+        qVal := qAct } := by
+  unfold stepCoreUpdateCosted
+  simp only [costedBind_val, CostedWith.op_val]
+  let st1 : AgentState w := { m with rng := rng1 }
+  let st2 := (match st1.prev with
+    | none => CostedWith.pure (σ := Acorn.R2A2Cap.R2A2CapSite) st1
+    | some pr => learnFromPrevCosted defaultR2A2CapOps st1 pr rew qAct).val
+  have hSt2 : st2.stats = m.stats ∧ st2.cfg = m.cfg := by
+    dsimp only [st2]
+    cases hP : st1.prev with
+    | none =>
+      simp only [CostedWith.pure_val]
+      exact ⟨rfl, rfl⟩
+    | some pr =>
+      exact learnFromPrev_stats_cfg defaultR2A2CapOps st1 pr rew qAct
+  have hSt3 := updateUtilities_unitAge_pos defaultR2A2CapOps st2 feats
+    (by rw [hSt2.1, hSt2.2]; exact hAgeSz)
+  let st3 := (updateUtilitiesCosted defaultR2A2CapOps st2 feats).val
+  have hRep := applyGtReplacement_findIdx?_unitAge defaultR2A2CapOps
+    { st3 with stepCount := st3.stepCount + 1 }
+    (hSt3.2.1.trans (congrArg Config.bankSize hSt3.1.symm))
+    hSt3.2.2
+  exact congrArg (fun r? : Option Nat =>
+    let (featsPrev, pPrev, qPrev) :=
+      match r? with
+      | none => (feats, pPre, qPre)
+      | some u => (setB32 feats u .zero, setB32 pPre u .zero, setB32 qPre u .zero)
+    some (PrevRecord.mk obs featsPrev pPrev qPrev act qAct)) hRep.symm
+
+theorem r2a2CapStep_prev_eq_nextPending (w : WireInterface) (m : WireState w)
+    (p : PolyPercept w.iface) (hWf : WellFormedState w m) :
+    (r2a2CapStep w m p).2.prev =
+      r2a2CapNextPending w
+        ((r2a2CapMemoryPartition w).learned m)
+        ((r2a2CapMemoryPartition w).learned (r2a2CapStep w m p).2)
+        ((r2a2CapMemoryPartition w).auxiliary m)
+        p
+        (r2a2CapStep w m p).1 := by
+  have hAgeSz : m.stats.unitAge.size = m.cfg.bankSize := by
+    rw [hWf.1]
+    exact hWf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+  let obs := (encodeObsCosted defaultR2A2CapOps m.cfg p.obs).val
+  let fwd := (forwardBankCosted defaultR2A2CapOps m obs).val
+  let qVals := (evalQValuesCosted defaultR2A2CapOps m obs fwd.1).val
+  let sel := (selectActionRawCosted defaultR2A2CapOps m.cfg qVals p.available m.rng).val
+  let act := if p.available.allowed[sel.1] = true then sel.1 else p.available.firstLegal
+  let qAct := getB32 qVals act.val
+  let rew := admitOp defaultR2A2CapOps p.reward
+  let res := (stepCoreUpdateCosted defaultR2A2CapOps w m obs fwd.1 fwd.2.1 fwd.2.2
+    act qAct sel.2 rew).val
+  have hCore : (stepCoreCosted defaultR2A2CapOps w m p.obs p.available rew).val = res := by
+    unfold stepCoreCosted
+    simp only [costedBind_val]
+    rfl
+  have hResFst : res.1 = act := by
+    dsimp only [res]
+    unfold stepCoreUpdateCosted
+    simp only [costedBind_val, CostedWith.op_val]
+  have hActAllow : p.available.allowed[act] = true := by
+    dsimp only [act]
+    split
+    · assumption
+    · exact p.available.firstLegal_allowed
+  have hActEq : (r2a2CapStep w m p).1 = act := by
+    rw [r2a2CapStep_eq_with, r2a2CapStepWith_eq_costed_val]
+    exact legalAct_eq_of_allowed p.available _ act ((congrArg Prod.fst hCore).trans hResFst)
+      hActAllow
+  have hStateEq : (r2a2CapStep w m p).2 = { res.2 with cfg := m.cfg } := by
+    rw [r2a2CapStep_eq_with, r2a2CapStepWith_eq_costed_val]
+    exact congrArg (fun x => { x.2 with cfg := m.cfg }) hCore
+  rw [hActEq, hStateEq]
+  dsimp only [r2a2CapNextPending]
+  rw [forwardBankCosted_eq_dummy, evalQValuesCosted_eq_dummy]
+  dsimp only [r2a2CapMemoryPartition]
+  exact stepCoreUpdate_prev_eq_findIdx? w m obs fwd.1 fwd.2.1 fwd.2.2 act qAct sel.2 rew hAgeSz
+
+theorem r2a2Cap_pendingMarkovOverwrite (w : WireInterface) :
+    wireFactoryPendingOverwrite r2a2CapWireFactory w
+      (r2a2CapMemoryPartition w) (WellFormedState w) :=
+  r2a2CapPrevOverwriteLaw_of_step_prev_eq w (WellFormedState w) (r2a2CapNextPending w)
+    (r2a2CapStep_prev_eq_nextPending w)
+
+def r2a2Cap_onceOnlyNoReplay (w : WireInterface) (seed : UInt64) :
+    OnceOnlyNoReplay (r2a2CapPolyAgent w seed) (r2a2CapMemoryPartition w) R2A2CapSite :=
+  r2a2Cap_onceOnlyNoReplay_of_inv_prevOverwrite w seed (WellFormedState w)
+    (r2a2CapWireInit_wellFormed w seed)
+    (fun m p hm => by
+      rw [r2a2CapWireFactory_step_eq]
+      exact r2a2CapStep_preserves_wellFormed w m p hm)
+    (r2a2Cap_pendingMarkovOverwrite w)
+
+def r2a2CapWireFactory_onceOnly :
+    PolyWireFactoryOnceOnly r2a2CapWireFactory r2a2CapMemoryPartition (fun _ => R2A2CapSite) where
+  legal w _ := r2a2CapWireFactory_legal w
+  contract w _ seed := r2a2Cap_onceOnlyNoReplay w seed
+
+theorem r2a2Cap_directCountUpTo_le_one (w : WireInterface) (seed : UInt64)
+    (horizon : Nat) (site : R2A2CapSite) (experience : Nat) :
+    directCountUpTo (r2a2Cap_onceOnlyNoReplay w seed).trace horizon site experience ≤ 1 :=
+  (r2a2Cap_onceOnlyNoReplay w seed).directCountUpTo_le_one horizon site experience
+
+theorem r2a2Cap_directCountUpTo_eq_one (w : WireInterface) (seed : UInt64)
+    (horizon : Nat) {experience : Nat} (hlt : experience < horizon) :
+    directCountUpTo (r2a2Cap_onceOnlyNoReplay w seed).trace
+      horizon .tdSparseAndStats experience = 1 :=
+  (r2a2Cap_onceOnlyNoReplay w seed).directCountUpTo_eq_one_of_mem horizon .tdSparseAndStats hlt
+    (wireFactoryOnceOnlyOfSingleStage_mem_stageEvents r2a2CapWireFactory r2a2CapWireFactory_legal
+      w seed (r2a2CapMemoryPartition w) (WellFormedState w)
+      (r2a2CapWireInit_wellFormed w seed)
+      (fun m p hm => by
+        rw [r2a2CapWireFactory_step_eq]
+        exact r2a2CapStep_preserves_wellFormed w m p hm)
+      R2A2CapSite.tdSparseAndStats (r2a2Cap_pendingMarkovOverwrite w))
+
+def r2a2Cap_onceOnlyNoReplay_resume (w : WireInterface) (seed : UInt64)
+    (world : PolyWorld w.iface) (start : world.State) (checkpoint : Nat) :
+    OnceOnlyNoReplay
+      ((r2a2CapPolyAgent w seed).resume (memoryAt world (r2a2CapPolyAgent w seed) start checkpoint))
+      (r2a2CapMemoryPartition w) R2A2CapSite :=
+  (r2a2Cap_onceOnlyNoReplay w seed).resume _
+    ((r2a2Cap_onceOnlyNoReplay w seed).inv_memoryAt world start checkpoint)
+
+theorem r2a2Cap_checkpointRoundtrip_onceOnly (w : WireInterface) (seed : UInt64)
+    (fmt : Format (WireState w)) (hLawful : fmt.Lawful)
+    (world : PolyWorld w.iface) (start : world.State) (checkpoint : Nat) :
+    let cert := r2a2Cap_onceOnlyNoReplay w seed
+    let saved := memoryAt world (r2a2CapPolyAgent w seed) start checkpoint
+    ∃ restored,
+      fmt.decode (fmt.encode saved) = some (restored, []) ∧
+      restored = saved ∧
+      Nonempty (OnceOnlyNoReplay ((r2a2CapPolyAgent w seed).resume restored)
+        (r2a2CapMemoryPartition w) R2A2CapSite) ∧
+      (∀ k, loop world ((r2a2CapPolyAgent w seed).resume restored)
+          (stateAt world (r2a2CapPolyAgent w seed) start checkpoint) k =
+        loop world (r2a2CapPolyAgent w seed) start (checkpoint + k)) ∧
+      (∀ k site e, e < checkpoint →
+        directCountInStep (cert.trace (checkpoint + k)) (checkpoint + k) site e = 0 ∧
+        directCountUpTo cert.trace (checkpoint + k) site e =
+          directCountUpTo cert.trace checkpoint site e ∧
+        directCountUpTo cert.trace (checkpoint + k) site e ≤ 1) :=
+  (r2a2Cap_onceOnlyNoReplay w seed).checkpointRoundtrip_resume fmt hLawful world start checkpoint
+
+theorem r2a2Cap_oneStream_clauses (w : WireInterface) (seed : UInt64)
+    (W : WorldInterface.World) (perceptOf : W.Obs × Rat → PolyPercept w.iface)
+    (decodeAct : PolyAction w.iface → W.Act)
+    (cost : WireState w → W.Obs × Rat → Nat)
+    (back : WireState w → WireState w) (hBack : ∀ m, back m = m) :
+    let L := onceOnlyNoReplayOneStreamLearner
+      (r2a2Cap_onceOnlyNoReplay w seed) W perceptOf decodeAct cost back
+    OneStream.learnsOnArrival.holds L ∧
+      OneStream.learnsEveryStep.holds L ∧
+      OneStream.plansEveryStep.holds L ∧
+      OneStream.neverResetsItself.holds L ∧
+      OneStream.keepsItsMemory.holds L ∧
+      OneStream.resumesWhereStopped.holds L :=
+  onceOnlyNoReplay_toOneStreamClauses
+    (r2a2Cap_onceOnlyNoReplay w seed) W perceptOf decodeAct cost back hBack
+
+theorem r2a2CapWireFactory_onceOnly_certified :
+    ∃ cert : PolyWireFactoryOnceOnly r2a2CapWireFactory r2a2CapMemoryPartition
+        (fun _ => R2A2CapSite),
+      (∀ w seed horizon site experience,
+        directCountUpTo (cert.contract w (r2a2CapWireFactory_admitInterface_eq w) seed).trace
+          horizon site experience ≤ 1) ∧
+      (∀ w seed horizon experience, experience < horizon →
+        directCountUpTo (cert.contract w (r2a2CapWireFactory_admitInterface_eq w) seed).trace
+          horizon .tdSparseAndStats experience = 1) :=
+  ⟨r2a2CapWireFactory_onceOnly,
+    fun w seed horizon site experience =>
+      r2a2Cap_directCountUpTo_le_one w seed horizon site experience,
+    fun w seed horizon _ hlt =>
+      r2a2Cap_directCountUpTo_eq_one w seed horizon hlt⟩
+
+theorem r2a2CapWireFactory_oneStream_clauses (w : WireInterface) (seed : UInt64)
+    (W : WorldInterface.World) (perceptOf : W.Obs × Rat → PolyPercept w.iface)
+    (decodeAct : PolyAction w.iface → W.Act)
+    (cost : WireState w → W.Obs × Rat → Nat)
+    (back : WireState w → WireState w) (hBack : ∀ m, back m = m) :
+    ∃ cert : PolyWireFactoryOnceOnly r2a2CapWireFactory r2a2CapMemoryPartition
+        (fun _ => R2A2CapSite),
+      let L := onceOnlyNoReplayOneStreamLearner
+        (cert.contract w (r2a2CapWireFactory_admitInterface_eq w) seed)
+        W perceptOf decodeAct cost back
+      OneStream.learnsOnArrival.holds L ∧
+        OneStream.learnsEveryStep.holds L ∧
+        OneStream.plansEveryStep.holds L ∧
+        OneStream.neverResetsItself.holds L ∧
+        OneStream.keepsItsMemory.holds L ∧
+        OneStream.resumesWhereStopped.holds L :=
+  ⟨r2a2CapWireFactory_onceOnly,
+    r2a2Cap_oneStream_clauses w seed W perceptOf decodeAct cost back hBack⟩
 
 end AcornVerif.R2A2CapOnceOnly

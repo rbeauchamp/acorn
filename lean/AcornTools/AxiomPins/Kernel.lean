@@ -406,6 +406,22 @@ private def pinsOnceOnly : Array (Lean.Name × Array Lean.Name) := #[
   (`AcornVerif.R2A2CapOnceOnly.r2a2Cap_checkpointRoundtrip_of_prevOverwrite,
     #[`propext, `Classical.choice, `Quot.sound]),
   (`AcornVerif.R2A2CapOnceOnly.r2a2Cap_oneStream_clauses_of_prevOverwrite,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.R2A2CapOnceOnly.r2a2CapStep_prev_eq_nextPending,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.R2A2CapOnceOnly.r2a2Cap_pendingMarkovOverwrite,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.R2A2CapOnceOnly.r2a2Cap_directCountUpTo_le_one,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.R2A2CapOnceOnly.r2a2Cap_directCountUpTo_eq_one,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.R2A2CapOnceOnly.r2a2Cap_checkpointRoundtrip_onceOnly,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.R2A2CapOnceOnly.r2a2Cap_oneStream_clauses,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.R2A2CapOnceOnly.r2a2CapWireFactory_onceOnly_certified,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.R2A2CapOnceOnly.r2a2CapWireFactory_oneStream_clauses,
     #[`propext, `Classical.choice, `Quot.sound])
 ]
 

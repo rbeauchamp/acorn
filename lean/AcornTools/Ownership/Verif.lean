@@ -407,7 +407,22 @@ def anchors : Array (Name × Name × Name) := #[
     `Acorn.R2A2Cap.r2a2CapWireFactory),
   (`AcornVerif.R2A2CapContracts,
     `AcornVerif.R2A2CapContracts.r2a2CapOneStreamView_stepCosted_within_work,
-    `Acorn.R2A2Cap.stepCosted)
+    `Acorn.R2A2Cap.stepCosted),
+  (`AcornVerif.R2A2CapOnceOnly,
+    `AcornVerif.R2A2CapOnceOnly.r2a2CapStep_prev_eq_nextPending,
+    `Acorn.R2A2Cap.r2a2CapStep),
+  (`AcornVerif.R2A2CapOnceOnly,
+    `AcornVerif.R2A2CapOnceOnly.r2a2Cap_pendingMarkovOverwrite,
+    `Acorn.R2A2Cap.r2a2CapWireFactory),
+  (`AcornVerif.R2A2CapOnceOnly,
+    `AcornVerif.R2A2CapOnceOnly.r2a2CapWireFactory_onceOnly_certified,
+    `Acorn.R2A2Cap.r2a2CapWireFactory),
+  (`AcornVerif.R2A2CapOnceOnly,
+    `AcornVerif.R2A2CapOnceOnly.r2a2CapWireFactory_oneStream_clauses,
+    `Acorn.R2A2Cap.r2a2CapWireFactory),
+  (`AcornVerif.R2A2CapOnceOnly,
+    `AcornVerif.R2A2CapOnceOnly.r2a2Cap_session_step_preserves,
+    `Acorn.R2A2Cap.r2a2CapWireFactory)
 ]
 
 end AcornOwnership.Verif
