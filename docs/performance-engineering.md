@@ -1,6 +1,14 @@
 # Performance engineering in service of the mission
 
-This is the durable policy for balancing execution efficiency with algorithmic
+## Plain-English overview
+
+Imagine packing an expedition kit for a long solo crossing. Extra weight slows every step and burns limited energy, yet tossing away safety ropes just to shave ounces off the pack would be reckless—and spending weeks hand-polishing a tent peg nobody needs wastes time better spent plotting the route. Good field engineering keeps the pack light enough for real-time travel while leaving every safety guarantee intact.
+
+Continual-learning agents live under the same balance. Guided by [Acorn's mission](../MISSION.md), Rich Sutton's Options and Knowledge architecture, the Big World Hypothesis, and the Alberta Plan for artificial intelligence research, Acorn aims for real-time, single-step learning and planning with modest memory and compute. This policy governs when optimization work is worth doing, how to bound its effort before writing code, how to write fast native code in Lean without weakening mathematical guarantees or floating-point precision, and how to keep contributor verification economical without skipping a single checked property.
+
+---
+
+**Policy scope.** This is the durable policy for balancing execution efficiency with algorithmic
 progress, correctness and scientific qualification. Apply it when selecting
 work, designing shared abstractions and reviewing changes. The scoped work item
 owns priorities and budgets.

@@ -1,14 +1,14 @@
 # Research frontier and limitations
 
-These are the main open questions in Acorn, with the implementation constraints
-and next steps for investigating them.
+## Plain-English overview
 
-Start with [the learning loop](design.md#the-learning-loop) for terminology.
-The RQ labels identify research questions, D labels identify authored departures,
-and PAR labels identify mechanism contracts. The
-[baseline assessment](baseline-assessment.md) compares the implementation with
-the published OaK and Alberta Plan designs and orders the conformance work that
-the [roadmap](roadmap.md) places.
+Imagine a team of oceanographers charting a deep trench. On one wall hangs a comparison board ranking every submarine they have built—how deep each hull dives, how much battery it uses, and how much gear it carries. On the facing wall hangs a much shorter list: the four unsolved scientific mysteries about the currents below that no submarine design has settled yet. Mixing those two walls together would blur engineering trade-offs with genuine scientific unknowns.
+
+This page is Acorn's wall of unsolved scientific questions for [Acorn's mission](../MISSION.md), guided by Rich Sutton's Options and Knowledge architecture, the Big World Hypothesis, and the Alberta Plan for artificial intelligence research. It stays deliberately separate from [the multi-axis Pareto frontier](pareto-frontier.md): that ledger compares verified executing agents side by side across memory, work, handcrafted shortcuts, and proved guarantees, whereas this page tracks the four open continual-learning research questions—how well learned action-sequence models predict real outcomes, whether model-based planning pays for its compute, whether continual feature turnover improves representations, and which continual control and exploration mechanisms work best over an unbroken lifetime—together with the remaining limits of what is verified today.
+
+---
+
+**Scope and navigation.** This document is the standalone single source of truth for Acorn's open research questions (RQ1–RQ4) and verified-boundary limits, kept distinct from the multi-axis agent comparison ledger in [the Pareto frontier](pareto-frontier.md). Start with [the learning loop](design.md#the-learning-loop) for terminology. **RQ** labels identify open research questions, **D** labels identify authored departures ([learned-only binding](learned-only-binding.md)), and **PAR** labels identify mechanism contracts ([prior-art review](prior-art-review.md)). The [baseline assessment](baseline-assessment.md) compares the implementation with published OaK and Alberta Plan designs and orders conformance work tracked in the [roadmap](roadmap.md).
 
 ## RQ1 · Option-model quality
 
@@ -94,7 +94,7 @@ the scoped protocol described in [Contributing](../CONTRIBUTING.md#scientific-ev
 The core requires an explicit research profile. The
 [qualification register](prior-art-review.md#current-default-qualification) records
 the current decisions: discounted control awaits qualification; differential
-control remains **demoted** and ineligible for default use.
+control remains **demoted** and ineligible for default use. For side-by-side verified agent metrics (memory, step work, departures, proved target scope, and Stage-2 empirical placeholders), see [the multi-axis Pareto frontier](pareto-frontier.md).
 
 | Property | Executed/checked boundary | Remaining limit |
 |---|---|---|
