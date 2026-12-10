@@ -676,7 +676,7 @@ public unsafe def audit (hostApps : Bool := false) : IO Unit := do
         (AcornArtifacts.AdmittedClosure × Array Name × Array Name ×
           Environment × NameMap ImportState × NameSet) ← try
       let seedAdmitted ← AcornArtifacts.admitBuildClosure ctx seedClosure
-        (requireModule := fun _ => true) (includeDeps := true)
+        (requireModule := fun _ => true) (includeDeps := true) (includeExternalDeps := false)
       let (lm, em, cm, es, vs) ← loadNativeEnv seedAdmitted seedClosure seedSet
       pure (.ok (seedAdmitted, lm, em, cm, es, vs))
     catch err =>

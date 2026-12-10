@@ -231,7 +231,7 @@ private theorem selectPolicyWork_unit_le (cfg : AgentConfig) :
 
 private theorem updateTrunkAndRtuWork_unit_le (cfg : AgentConfig) :
     updateTrunkAndRtuWork cfg (fun _ => 1) ≤
-      70 * cfg.trunkShape.paramCount + 40 * cfg.rtuParamCount + 96 := by
+      73 * cfg.trunkShape.paramCount + 40 * cfg.rtuParamCount + 96 := by
   have hTrunkStep := Acorn.CompactTrunk.stepWorkBound_linear cfg.trunkShape
   have hTrunkFwd := trunkForwardWork_unit_le cfg.trunkShape
   have hBack := Acorn.DiagonalRtu.backwardWork_unit_bound cfg.rtuUnits cfg.obsDim

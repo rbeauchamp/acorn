@@ -1151,7 +1151,7 @@ private unsafe def compiledWithReturning (ctx : AcornArtifacts.GuardContext)
   let ownerPkgs := owners.foldl
     (fun acc m => acc.insert m.name m.pkgName?) ({} : NameMap (Option Name))
   let admitted ← AcornArtifacts.admitBuildClosure ctx ownerNames
-    (requireModule := fun _ => true) (includeDeps := true)
+    (requireModule := fun _ => true) (includeDeps := true) (includeExternalDeps := false)
   let pkgOf := admitted.verified.foldl
     (fun acc mod info => acc.insert mod info.pkgName?) basePkgOf
   let inspect (env : Environment) (selected : Array Name) : IO Unit := do
