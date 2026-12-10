@@ -1,10 +1,16 @@
 # Multi-axis Pareto frontier
 
-Imagine choosing a rescue robot for a town that faces floods, narrow rubble, and long power outages. Ranking robots by top sprint speed on a flat track would pick the wrong machine—you care at once about how much terrain it handles, how little battery and memory it needs, how fast it reacts on each step, and how few fragile hand-coded shortcuts are hidden inside it.
+## Plain-English overview
 
-Continual-learning agents face the exact same trade-off. Under [Acorn's mission](../MISSION.md), guided by Rich Sutton's Alberta Plan (*the dilemma of the parts and the whole*) and Options and Knowledge (OaK) architecture, no single scalar benchmark score can tell whether an agent is genuinely closer to achieving goals in big worlds. One verified agent may prove stronger formal guarantees with a tiny memory footprint and zero handcrafted domain departures, while an older frozen baseline still anchors existing world adapters and historical proofs.
+Imagine choosing a rescue robot for a town that faces floods, narrow rubble, and long power outages. Picking the robot with the highest sprint speed on a flat track would choose the wrong machine—you care at the same time about how many kinds of terrain it can handle, how little memory and battery it needs, how quickly it reacts on every step, and how few fragile hand-written shortcuts are hidden inside it.
 
-This registry tracks verified executing agents across **multiple independent axes at once**—a **Pareto frontier**. An agent belongs on the frontier whenever no other verified agent matches or beats it on every axis while strictly improving at least one. Keeping a public multi-axis frontier prevents competing Layer-2 architectures from fragmenting into isolated islands:
+Building a lifelong learner under [Acorn's mission](../MISSION.md), guided by Rich Sutton's Alberta Plan and Options and Knowledge architecture, faces that exact same balancing act. No single grade or scoreboard number can tell whether an agent is genuinely closer to learning and achieving goals in complex, ever-changing worlds. One verified agent may fit inside a tiny memory budget with zero hand-coded domain shortcuts and stronger mathematical guarantees, while an older frozen baseline still anchors earlier world connections and historical records.
+
+This page compares Acorn's verified agents side by side across all of those strengths at once. Whenever no other verified agent matches or beats an agent on every strength while clearly improving at least one, that agent earns a place on the frontier. Keeping this side-by-side map lets contributors test fresh whole-agent designs freely, pull out the cleanest reusable learning ideas into shared building blocks, and later combine the strongest pieces into one simpler successor without losing any proved guarantee.
+
+## How the frontier guides exploration and consolidation
+
+Tracking verified executing agents across multiple independent axes prevents competing Layer-2 architectures from fragmenting into isolated islands while honoring the Alberta Plan's *dilemma of the parts and the whole*:
 
 1. **Explore freely in Layer 2:** Competing whole-agent designs (Track B campaigns) and surgical seam upgrades (Track A) can win on *any* axis—stronger proved targets, smaller checkpoint bytes, lower per-step work, or fewer handcrafted departures—without forcing premature rewrites of the baseline.
 2. **Distill what works (`challenge:distill`):** Once a frontier entry proves a reusable learning, representation, option, or planning advance, a [distillation challenge](../.github/ISSUE_TEMPLATE/challenge_distill.md) extracts that core into Layer 1 (`packages/acorn-primitives/`) behind an implementation-independent Layer 0 contract.
