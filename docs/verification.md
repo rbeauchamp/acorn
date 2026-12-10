@@ -1038,7 +1038,7 @@ closed exact-set allowlist, audits a 51-entry Layer 0A codec, wire, checkpoint,
 and transport IR+C root inventory (`codecRoots`), and runs
 `auditCostedClosedSubset` across every executing declaration (including every
 individually loaded *Entry* and *Entry.Candidate* module, excluding only
-`AcornContracts.Cost`): globally banning `CostedWith.mk`/`Costed.mk`,
+`AcornContracts.Cost`): globally banning `CostedWith.mk` (and the legacy *Costed.mk* name),
 `Pure.mk` targeting `CostedWith`/`Costed` or any non-allowlisted functor, and
 escaping `Acorn.CostedWith.instPure` references outside direct `Pure.pure`, and
 outright banning `CostedWith.pure`/`Costed.pure`/`Acorn.CostedWith.instPure`
@@ -2602,7 +2602,7 @@ The default targets are the libraries Acorn, AcornVerif, NativeApp, Bootstrap
 and AcornDocument. Together with the extracted local packages under `packages/`
 (`packages/acorn-contracts-exec/`, whose 29 Init-only modules in
 `packages/acorn-contracts-exec/AcornContracts/` — including `AcornContracts.PortableTrig` — are verified by `REGULA_FULL`,
-`packages/acorn-contracts-verif/`, whose 33 Layer-0B proof, bridge, Frame-2,
+`packages/acorn-contracts-verif/`, whose 32 Layer-0B proof, bridge, Frame-2,
 comparator, composition, wire-codec, and IEEE-754 rounding modules in
 `packages/acorn-contracts-verif/AcornContractsVerif/` are verified by
 `packages/acorn-contracts-verif/`'s own `lake lint` proof verdict and reached
@@ -3473,6 +3473,35 @@ merging root and declared local executing workspace packages
 `executables` list is also the Lean owner of the executable names that the build
 order and `corpus-audit` read.
 
+**Active-root orphan-module gate.** Every hot Lean file in Acorn must be reachable from a real
+executable, specification, target, decision registry, or axiom-pin root—never dead weight sitting
+unwired on disk or hidden behind an umbrella re-export barrel—so pull requests cannot silently grow
+compile and verification cost without serving the mission. In Stage 1 (before builds start, inside
+both `ownership-audit source` and *admitAndBuild* in `lean/AcornTools/Gate.lean`),
+`AcornOwnershipAudit.checkSourceReachability` (`lean/AcornTools/OwnershipSource.lean`) validates
+`packages/` and `lean/lake-manifest.json`, parses the direct imports of every hot workspace module
+with Lean's own header parser, verifies `AcornTools.AxiomPins` shard completeness against
+`AcornModuleInventory.registeredAxiomPinShards` via `AcornModuleInventory.checkShardsCoveredPure`,
+and runs the pure reachability check `AcornOwnershipAudit.checkActiveRootReachabilityPure` with zero
+per-module allowlist exceptions. In Stage 2 (`ownership-audit compiled`, `ownership-audit complete`,
+and `ownership-audit host-apps` in `lean/AcornTools/OwnershipAudit.lean`), `AcornTools.AxiomPins`
+shard completeness is re-checked and the exact same pure reachability check re-runs over verified
+compiled imports for all hot modules (excluding archive and deferred host-app modules so
+`scripts/verify-host-apps.sh` raises no false positives on deferred Viewer or Microduck files).
+Twelve umbrella and pure re-export barrels—defined in `AcornModuleInventory.umbrellaBarrels`
+(`AcornModuleInventory.hotBarrelRoots`, shared with `lean/AcornTools/UnusedImports.lean`, plus the
+five local package roots in `AcornModuleInventory.packageRootBarrels`)—are excluded from both active
+roots and graph traversal so importing an orphan through a barrel never hides it. Active roots
+(`AcornOwnershipAudit.isActiveRoot`) are strictly closed: non-deferred executable roots (`Bootstrap`
+and `AcornOwnership.executables`), the closed six-module `AcornOwnershipAudit.activeIntentRoots`
+list, modules under `lean/AcornVerif/Targets/`, `AcornVerif.ChallengeBoard`,
+`AcornModuleInventory.hotReflectionPinModules` (also shared with
+`lean/AcornTools/UnusedImports.lean`), and non-deferred Regula decision registries
+(`AcornModuleInventory.isDecisionRegistry` and `AcornModuleInventory.isProofDecisionRegistry`), with
+Stage-2 *checkDecisionRegistryCoveragePure* in `lean/AcornTools/OwnershipAudit.lean` refusing any active
+decision registry that registers zero admitted *Regula.RegisteredDecision* theorems or any active
+proof decision registry that declares zero admitted *Regula.ExecutableContract* theorems.
+
 **Decision registrations.** The ownership audit requires a contract with a kind for
 each registered decision function whose result is not `Decidable`, as stated
 above, and counts only a contract about the whole function whose condition
@@ -3490,8 +3519,8 @@ registration.
 Regula has no rule for the import layers of the learned-only boundary, the
 capability owners, source syntax admission, the departures register, native
 admission, cross-package declaration-name collision checking, unused/duplicate
-direct-import checking, the corpus checks or the required proof links. Those
-checks are Acorn's own.
+direct-import checking, active-root orphan-module checking, the corpus checks or
+the required proof links. Those checks are Acorn's own.
 
 ## Review protocol and the rule on runs
 
