@@ -3473,6 +3473,34 @@ merging root and declared local executing workspace packages
 `executables` list is also the Lean owner of the executable names that the build
 order and `corpus-audit` read.
 
+**Active-root orphan-module gate.** Every hot Lean file in Acorn must be reachable from a real
+executable, specification, target, decision registry, or axiom-pin root—never dead weight sitting
+unwired on disk or hidden behind an umbrella re-export barrel—so pull requests cannot silently grow
+compile and verification cost without serving the mission. In Stage 1 (before builds start, inside
+both `ownership-audit source` and *admitAndBuild* in `lean/AcornTools/Gate.lean`),
+`AcornOwnershipAudit.checkSourceReachability` (`lean/AcornTools/OwnershipSource.lean`) validates
+`packages/` and `lean/lake-manifest.json`, parses the direct imports of every hot workspace module
+with Lean's own header parser, verifies `AcornTools.AxiomPins` shard completeness against
+`AcornModuleInventory.registeredAxiomPinShards` via `AcornModuleInventory.checkShardsCoveredPure`,
+and runs the pure reachability check `AcornOwnershipAudit.checkActiveRootReachabilityPure` with zero
+per-module allowlist exceptions. In Stage 2 (`ownership-audit compiled`, `ownership-audit complete`,
+and `ownership-audit host-apps` in `lean/AcornTools/OwnershipAudit.lean`), the exact same pure
+reachability check re-runs over verified compiled imports for all hot modules (excluding archive and
+deferred host-app modules so `scripts/verify-host-apps.sh` raises no false positives on deferred
+Viewer or Microduck files). Twelve umbrella and pure re-export barrels—shared as one source of truth
+in `AcornModuleInventory.umbrellaBarrels` (`AcornModuleInventory.hotBarrelRoots` plus
+`AcornModuleInventory.packageRootBarrels`, also consumed by `lean/AcornTools/UnusedImports.lean`)—are
+excluded from both active roots and graph traversal so importing an orphan through a barrel never
+hides it. Active roots (`AcornOwnershipAudit.isActiveRoot`) are strictly closed: non-deferred
+executable roots (`Bootstrap` and `AcornOwnership.executables`), the closed six-module
+`AcornOwnershipAudit.activeIntentRoots` list, modules under `lean/AcornVerif/Targets/`,
+`AcornVerif.ChallengeBoard`, `AcornModuleInventory.hotReflectionPinModules`, and non-deferred Regula
+decision registries (`AcornModuleInventory.isDecisionRegistry` and
+`AcornModuleInventory.isProofDecisionRegistry`), with Stage-2
+*checkDecisionRegistryCoveragePure* in `lean/AcornTools/OwnershipAudit.lean` refusing any active
+decision registry that registers zero admitted *Regula.RegisteredDecision* theorems or any active
+proof decision registry that declares zero admitted *Regula.ExecutableContract* theorems.
+
 **Decision registrations.** The ownership audit requires a contract with a kind for
 each registered decision function whose result is not `Decidable`, as stated
 above, and counts only a contract about the whole function whose condition
