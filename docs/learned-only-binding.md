@@ -49,8 +49,8 @@ interface, it earns no credit as learning, whether what it holds is learned is
 the question that frame leaves to its referee, and nothing changes for code
 outside that interface, where a hand-authored bias on the action path still
 needs its declared departure and the owner's admission. Historical Frame 1
-(`#295`) is now retired off the hot gate and archived under
-`lean/AcornRung1Archive/Targets/`; active Frame-2 submissions follow full
+(`#295`) is retired from the active build and preserved in Git history (former
+*lean/AcornRung1Archive/Targets/*); active Frame-2 submissions follow full
 `Acorn.Departure` rules across the entire action path.
 
 Source and compiled gates enforce quarantine and composition roots. Every
@@ -94,7 +94,7 @@ persistent draw (`PolicySnapshot.drawPersistent`), as Algorithm 1 of Dabney,
 Ostrovski & Barreto, *Temporally-Extended ε-Greedy Exploration*, ICLR 2021
 ([arXiv:2006.01782v1](https://arxiv.org/abs/2006.01782v1), PDF p. 14), applies
 it to the agent's one behaviour policy
-(`CurrentTemporal.select_persistent`). The meta-controller's draw selects the
+(*CurrentTemporal.select_persistent*). The meta-controller's draw selects the
 acting layer and stays a single step over meta actions.
 
 A hierarchy is Acorn's composition, so one choice is declared here: a run that
@@ -114,7 +114,7 @@ an executing option's draw begins interrupts the option.
   reports.
 - **Reason, from Acorn's options.** Dispatch executes one occupancy at a time,
   and a served step consults no value function and no stopping decision
-  (`CurrentTemporal.served_preempts`). An option kept executing through a run
+  (*CurrentTemporal.served_preempts*). An option kept executing through a run
   could not take its on-policy update, stopping decision or duration cap on
   those steps. An option suspended and resumed after the run would need its
   on-policy trace to span steps it did not select, and its invocation and the
@@ -127,15 +127,15 @@ an executing option's draw begins interrupts the option.
   ([PAR-17](prior-art-review.md#par-17--off-policy-option-learning)), under its
   own stopping decision. Where that decision continues at the first served
   step, its model takes the credit the executing option would have taken
-  (`CurrentTemporal.handoff_model`) and its policy takes tree-backup credit
-  (`CurrentTemporal.handoff_policy`). Where it ends, the option is stopped as
-  any followed option is (`CurrentTemporal.handoff_stop`).
+  (*CurrentTemporal.handoff_model*) and its policy takes tree-backup credit
+  (*CurrentTemporal.handoff_policy*). Where it ends, the option is stopped as
+  any followed option is (*CurrentTemporal.handoff_stop*).
 - **Meta credit.** The meta-controller's span for the option closes at the first
   served step, and the rewards of the served steps are credited to no meta
   action. The span covers the option's own actions and is credited toward the
   option's own continuing return: its meta value at that frame where its
   stopping decision continues, and the frame's nominal meta value where that
-  decision ends (`CurrentTemporal.takeover_value`). That is the return the
+  decision ends (*CurrentTemporal.takeover_value*). That is the return the
   option's model predicts and planning backs the same value toward, so sampled
   credit and planning keep one contract: the option run to its own stop.
   Closing toward the meta value of the state alone would credit the option with
@@ -187,14 +187,14 @@ One rate for all three consumers is Acorn's composition choice.
 
 The primitive controller and every option read the rate in the persistent draw
 (D3): at every decision that serves no run, the layer selecting the primitive
-action starts a run on the rate's branch (`TemporalSupport.select_declared`).
+action starts a run on the rate's branch (*TemporalSupport.select_declared*).
 The meta-controller reads it in a single-step draw over meta actions. Under an
 assumed uniform, independent draw, which the deterministic generator does not
 supply, the expected exploratory share of the behaviour's cycles is between 4.6%
-and 6% (`declared_share_gt` and `declared_share_lt` in `AcornVerif.Exploration`),
-against exactly ε for a single-step draw (`explorationShare_single`). Persistence
+and 6% (*declared_share_gt* and *declared_share_lt* in *AcornVerif.Exploration*),
+against exactly ε for a single-step draw (*explorationShare_single*). Persistence
 never lowers the share below ε, for every rate in [0, 1] and every mean run length
-of at least one step (`explorationShare_ge`). The effect on achievement is not
+of at least one step (*explorationShare_ge*). The effect on achievement is not
 derivable, and no achievement claim is made.
 
 One consequence follows, and it is not conformance with the source.
@@ -207,7 +207,7 @@ One consequence follows, and it is not conformance with the source.
   step.
 
 `TemporalControl.declared_rates` proves every consumer reads this word at every
-state; `TemporalSupport.declared_branch_card` counts the source words that
+state; *TemporalSupport.declared_branch_card* counts the source words that
 explore. The annealed comparison's schedule and fixed option rate are also
 declared here. Its option rate of 0.1 feeds the same persistent draw. On the
 frames an option itself selects, the exploring branch is taken at 0.1 under the
@@ -243,16 +243,16 @@ released implementation (PAR-11). Mahmood & Sutton,
 *Representation Search through Generate and Test*, AAAI 2013 workshop, call the
 rate and the maturity threshold tunable (p. 3) and use ρ = 1/200 in their
 experiment (p. 4). The values are the source's workload settings, not derived
-for Acorn. With m = 1000, `AcornVerif.Retirement.maturity_bias` proves
+for Acorn. With m = 1000, *AcornVerif.Retirement.maturity_bias* proves
 η^(m+1) < 5·10⁻⁵ for the stored decay word, so omitting the source's bias
 correction (eq. (8), p. 21) changes no eligible unit's utility by more than that
-fraction. `AcornVerif.Retirement.run_young` bounds the units younger than L steps
+fraction. *AcornVerif.Retirement.run_young* bounds the units younger than L steps
 by ⌊(10⁴ − 1 + N·L)/10⁴⌋; for the 512-unit bank and L = m + 1 that is 52.
-`AcornVerif.Retirement.run_turnover` gives a replacement within ⌈10⁴/k⌉ steps
+*AcornVerif.Retirement.run_turnover* gives a replacement within ⌈10⁴/k⌉ steps
 whenever at least k units are eligible at each step. The same bound over mature
 units does not hold, because a unit held as an option objective is not eligible
 away from a free boundary and accrues no credit; the three slots hold at most
-three units, so `run_mature_turnover` gives ⌈10⁴/(k − 3)⌉ steps whenever at least
+three units, so *run_mature_turnover* gives ⌈10⁴/(k − 3)⌉ steps whenever at least
 k > 3 units are mature at each step.
 
 Loci: `Acorn.Handcrafted.FeatureProfile`, `Acorn.Handcrafted.Agent`, `Acorn.Handcrafted.StepParts`.
@@ -266,7 +266,7 @@ reviewed contract; usefulness requires separate prospective qualification.
 
 A frame carries whether the preceding transition achieved the goal of its world (`Frame.achieved`). In the grid world the host installs a goal and the adapter sets the event from the host's step result, so the event is that world's judgment of its own goal. In the Microduck world nothing outside the adapter judges a goal: the adapter authors the test (an upright trunk, a fresh depth frame and a valid return under 300 mm in its two top rows), its thresholds and a latch that a clear reading arms, and the event is a near reading while the latch is armed. In neither world is the event computed from the agent's features, so it is an arrow outside the [OaK picture](design.md#the-oak-picture-and-the-executed-agent).
 
-Inside an option's stopping decision the event does one thing: it forces the ending with the reason `goal`, before the duration and estimate checks (`Skill.decideOption`, `Skill.goal_ends`, and formerly *decideOption_event* in retired *AcornVerif.CurrentOak*). The executing option takes that decision. Seven operations take the event for an option that is not executing and consult that same decision: the settling and the off-policy learning of a stored trajectory, the value an interrupted option's span closes toward, and the dispatch of the selected option. For each, where the outcomes of the stopping decisions agree under two events, the results agree (formerly proved by retired *AcornVerif.CurrentOak* lemmas *settleFollowing_event*, *settleTemporal_event*, *followTemporal_event*, *followSlot_event*, *followOptions_event*, *takeoverValue_event*, and *dispatchMeta_event*). Those historical theorems were about results and did not exclude every read of the event: a read where a decision continues sees a clear event and changes no result. A profile without a hierarchy has no option, and its local transition does not read the event (formerly *step_event_primitive*). No theorem follows the event through selection as one statement; [the design](design.md#the-oak-picture-and-the-executed-agent) gives the open statement. Under the step order `act-then-learn` the draw-first dispatch (`TemporalControl.drawFirst`) takes the event as selection does, to consult the executing option's stopping decision in the first part of the step, and no theorem follows the event through it either. The owed writes of that order (`TemporalControl.settle`) hand the event to the start of the selected option and read it nowhere else (`TemporalControl.settle_started`, and formerly *settle_unstarted*); for that start, for one option and for the option table, where the outcome of the stored trajectory's stopping decision agrees under two events the results agree (formerly *startTemporal_event*, *startOption_event*). In the grid world the reward word is a function of the event (`StepResult.reward_completion`), so the first part of that order, which takes no reward word, still reads what the reward is computed from. The coder does not read the event (formerly *frame_congr*). The completion boundary, which credits the primitive action values and the prediction learners, is handed the frame and reads it through its signal values only (formerly *finish_signals*), so it does not read the event either. It leaves every option slot unchanged (`TemporalControl.finish_skills`). Formerly *CurrentOak.achievement* named this departure in the field `departure`, which every extra arrow must have; the event itself is a bare flag of the frame, so that declaration is checked by review and not by a type.
+Inside an option's stopping decision the event does one thing: it forces the ending with the reason `goal`, before the duration and estimate checks (`Skill.decideOption`, `Skill.goal_ends`, and formerly *decideOption_event* in retired *AcornVerif.CurrentOak*). The executing option takes that decision. Seven operations take the event for an option that is not executing and consult that same decision: the settling and the off-policy learning of a stored trajectory, the value an interrupted option's span closes toward, and the dispatch of the selected option. For each, where the outcomes of the stopping decisions agree under two events, the results agree (formerly proved by retired *AcornVerif.CurrentOak* lemmas *settleFollowing_event*, *settleTemporal_event*, *followTemporal_event*, *followSlot_event*, *followOptions_event*, *takeoverValue_event*, and *dispatchMeta_event*). Those historical theorems were about results and did not exclude every read of the event: a read where a decision continues sees a clear event and changes no result. A profile without a hierarchy has no option, and its local transition does not read the event (formerly *step_event_primitive*). No theorem follows the event through selection as one statement; [the design](design.md#the-oak-picture-and-the-executed-agent) gives the open statement. Under the step order `act-then-learn` the draw-first dispatch (`TemporalControl.drawFirst`) takes the event as selection does, to consult the executing option's stopping decision in the first part of the step, and no theorem follows the event through it either. The owed writes of that order (`TemporalControl.settle`) hand the event to the start of the selected option and read it nowhere else (`TemporalControl.settle_started`, and formerly *settle_unstarted*); for that start, for one option and for the option table, where the outcome of the stored trajectory's stopping decision agrees under two events the results agree (formerly *startTemporal_event*, *startOption_event*). In the grid world the reward word is a function of the event (`StepResult.reward_completion`), so the first part of that order, which takes no reward word, still reads what the reward is computed from. The coder does not read the event (formerly *frame_congr*). The completion boundary, which credits the primitive action values and the prediction learners, is handed the frame and reads it through its signal values only (formerly *finish_signals*), so it does not read the event either. It leaves every option slot unchanged (`TemporalControl.finish_skills`). Formerly *CurrentOak.achievement* named this departure in the field *departure*, which every extra arrow must have; the event itself is a bare flag of the frame, so that declaration is checked by review and not by a type.
 
 Loci: `Acorn.Handcrafted.GridWorld`, `Acorn.Handcrafted.Microduck`, `Acorn.Handcrafted.TemporalControl`, `Acorn.Handcrafted.DrawFirst`, `Acorn.Handcrafted.AgentAlignment`, `Acorn.Handcrafted.AgentEpisodes`, `Acorn.Handcrafted.Agent`, `Acorn.Handcrafted.StepParts`.
 

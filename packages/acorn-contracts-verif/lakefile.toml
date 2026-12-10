@@ -61,7 +61,6 @@ globs = [
   "AcornContractsVerif.KernelPersistence",
   "AcornContractsVerif.LeanIntentBridge",
   "AcornContractsVerif.NonInterference",
-  "AcornContractsVerif.Oak",
   "AcornContractsVerif.OnceOnly",
   "AcornContractsVerif.Perceiving",
   "AcornContractsVerif.PolyKernel",

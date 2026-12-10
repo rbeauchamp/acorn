@@ -207,7 +207,7 @@ targets build in `./scripts/verify-host-apps.sh`; see
 [verification](verification.md#build-and-source-inventory)). It builds these
 targets and their dependencies, with native objects where applicable. The
 complete command selects every active (non-archive), non-deferred tracked module
-and executable (excluding frozen `AcornRung1Archive` and deferred host-app
+and executable (excluding frozen *AcornRung1Archive* and deferred host-app
 targets), including the active proof library and non-deferred axiom pins, and
 reuses outputs only where Lake's traces match. So in the gate
 the cold build and the checks no longer share one deadline. Reuse Lake's

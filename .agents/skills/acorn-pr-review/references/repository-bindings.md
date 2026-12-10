@@ -10,7 +10,7 @@ audit mutations. In this repository those categories have concrete owners:
 | Typed invariant / compiler refinement | current proof-bearing Lean state, private construction and typed admission | `./scripts/lean.sh build acorn-core acorn-viewer`; `./scripts/verify.sh` checks active non-deferred modules and `./scripts/verify-host-apps.sh` checks deferred host-app modules |
 | Deterministic audit mutation | `Acorn.Host.AuditPins` and printed pin/checksum pairs | explicit `./scripts/verify.sh diagnostics` runs the declared, annealed and differential arms; it is not on the closed list of the Test instructions, so it is run only on the owner's authorization for that run, stated in the change's intent ([running a program](../../../../CONTRIBUTING.md#running-a-program)); a moved digest on a semantics-preserving change is a finding, not a re-pin |
 | Gate tamper-sensitivity | actual changed Lean gate owner | use a disposable missing-owner, bypass or stale-dependency mutation where it bears on the changed admission contract; restore before the final pass |
-| Constant identity | direct imports of owning constants; `AcornVerif.CurrentConstants` for the stated rational and dimensional interface | the complete Lean compiler and axiom checks; current constants have no cross-language emitter |
+| Constant identity | direct imports of owning constants (`Acorn.Constants`, `Acorn.FeatureConstants`) | the complete Lean compiler and axiom checks; current constants have no cross-language emitter |
 
 Prospective scientific evidence follows
 [CONTRIBUTING](../../../../CONTRIBUTING.md#scientific-evidence), including protocol

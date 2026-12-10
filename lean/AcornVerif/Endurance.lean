@@ -1,7 +1,7 @@
 module
 
 public import Acorn.Host.Endurance
-public import AcornVerif.CurrentState
+public import AcornContractsVerif.CurrentArithmetic
 
 @[expose] public section
 
@@ -30,9 +30,9 @@ theorem block_power (gamma bound : ℚ) (block repetitions : Nat)
 theorem horizon_tail (discount : Discount) :
     numerical32 discount.gamma ^ horizon discount / (1 - numerical32 discount.gamma) <
       (2 / 10000000 : ℚ) := by
-  have positive := (AcornVerif.CurrentState.discount_numeric_contract discount).2.1
-  have contract := (AcornVerif.CurrentState.discount_numeric_contract discount).2.2.1
-  apply (div_lt_iff₀ (by linarith : 0 < 1 - numerical32 discount.gamma)).mpr
+  have contract : 0 < 1 - numerical32 discount.gamma := by
+    cases discount <;> rw [gamma_values] <;> norm_num
+  apply (div_lt_iff₀ contract).mpr
   cases discount
   · rw [gamma_values]
     rw [show horizon Discount.g90 = 100 * 2 from rfl]

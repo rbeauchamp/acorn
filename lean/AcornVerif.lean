@@ -1,8 +1,5 @@
 module
 
-public import AcornVerif.CurrentBackupBounds
-public import AcornVerif.CurrentConstants
-public import AcornVerif.CurrentRetirementRounding
 public import Acorn
 public import AcornVerif.CurrentRng
 public import AcornContractsVerif.CurrentFloat
@@ -23,12 +20,6 @@ public import AcornVerif.PortableErrorBase
 public import AcornVerif.PortableExpError
 public import AcornVerif.PortableLnError
 public import AcornVerif.PortableActivationError
-public import AcornVerif.CurrentPrediction
-public import AcornVerif.CurrentState
-public import AcornVerif.CurrentLearnerArithmetic
-public import AcornVerif.CurrentLearner
-public import AcornVerif.CurrentLearnerCheck
-public import AcornVerif.CurrentImage
 public import AcornVerif.CurrentFloor
 public import AcornVerif.CurrentTerrain
 public import AcornVerif.CurrentActions
@@ -52,24 +43,7 @@ public import AcornVerif.Retrace
 public import AcornVerif.VisitsClass
 public import AcornContractsVerif.Separation
 public import AcornVerif.MissionVisits
-public import AcornContractsVerif.Oak
-public import AcornVerif.CurrentFeatureConsumers
-public import AcornVerif.CurrentControl
-public import AcornVerif.CurrentAgent
-public import AcornVerif.CurrentCheckpoint
-public import AcornVerif.CurrentModels
 public import AcornVerif.Checkpoint
-public import AcornVerif.AverageReward
-public import AcornVerif.ModelConstants
-public import AcornVerif.Projection
-public import AcornVerif.StepSize
-public import AcornVerif.MetaGradient
-public import AcornVerif.Options
-public import AcornVerif.Energy
-public import AcornVerif.Exploration
-public import AcornVerif.Traces
-public import AcornVerif.Retirement
-public import AcornVerif.ParameterBudget
 public import AcornVerif.Rng
 public import AcornVerif.WorldGoals
 public import AcornVerif.ChallengeFindings

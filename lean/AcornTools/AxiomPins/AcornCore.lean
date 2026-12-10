@@ -3,28 +3,16 @@ module
 import AcornTools.AxiomPins.Core
 import AcornContracts.Admission
 import AcornContracts.Arithmetic
-import AcornPrimitives.Average
 import AcornContracts.Conversion
 import AcornContractsVerif.ConversionWiden
 import AcornContracts.Encoding
-import AcornContracts.Format
 import AcornContracts.Envelope
-import AcornPrimitives.FeatureLifecycle
-import AcornPrimitives.FeatureReferences
-import Acorn.Handcrafted.Agent
-import Acorn.Handcrafted.AgentAlignment
-import Acorn.Handcrafted.AgentEpisodes
-import Acorn.Handcrafted.DrawFirst
-import Acorn.Handcrafted.StepParts
-import AcornPrimitives.Options
 import AcornContracts.Poly
 import AcornContracts.Portable
 import AcornContracts.PortableTrig
 import AcornContracts.Rng
 import AcornContracts.Rounding
 import AcornPrimitives.Shuffle
-import AcornPrimitives.State
-import AcornPrimitives.Temporal
 import AcornContracts.Timing
 import AcornContracts.Wire.Protocol
 import AcornContracts.Word
@@ -65,10 +53,6 @@ private def pins01 : Array (Lean.Name × Array Lean.Name) := #[
   (`Acorn.Binary64.hornerFrom_append,
     #[`propext, `Classical.choice, `Quot.sound]),
   (`Acorn.Bounded32.addProjected_legal,
-    #[`propext, `Classical.choice, `Quot.sound]),
-  (`Acorn.average_observe_legal,
-    #[`propext, `Classical.choice, `Quot.sound]),
-  (`Acorn.average_observe_append,
     #[`propext, `Classical.choice, `Quot.sound]),
   (`Acorn.Conversion.clampInt_bounds,
     #[`propext, `Classical.choice, `Quot.sound]),
@@ -151,10 +135,6 @@ private def pins02 : Array (Lean.Name × Array Lean.Name) := #[
     #[`propext, `Classical.choice, `Quot.sound]),
   (`Acorn.Rng.shuffleLoop_permutation,
     #[`propext, `Classical.choice, `Quot.sound]),
-  (`Acorn.rails_admission_total,
-    #[`propext, `Classical.choice, `Quot.sound]),
-  (`Acorn.feature_index_word_exact,
-    #[`propext]),
   (`Acorn.Word.multiplier_injective,
     #[`propext]),
   (`Acorn.Word.xor_word_injective,
@@ -294,16 +274,6 @@ private def pins03 : Array (Lean.Name × Array Lean.Name) := #[
     #[`propext, `Classical.choice, `Quot.sound]),
   (`Acorn.Rounding.nearestEven_scaled_distance,
     #[`propext, `Classical.choice, `Quot.sound]),
-  (`Acorn.weight_legal,
-    #[`propext, `Classical.choice, `Quot.sound]),
-  (`Acorn.weight_admit_exact,
-    #[`propext, `Classical.choice, `Quot.sound]),
-  (`Acorn.weight_admit_refuses,
-    #[`propext, `Classical.choice, `Quot.sound]),
-  (`Acorn.feature_index_admit_exact,
-    #[]),
-  (`Acorn.feature_index_admit_refuses,
-    #[`propext]),
   (`Acorn.Conversion.widen_magnitude_unit,
     #[`propext, `Classical.choice, `Quot.sound]),
   (`Acorn.Conversion.normalFraction_carry_zero,
@@ -355,24 +325,6 @@ private def pins04 : Array (Lean.Name × Array Lean.Name) := #[
     #[`propext, `Quot.sound]),
   (`Acorn.Conversion.normalMagnitude_components,
     #[`propext, `Classical.choice, `Quot.sound]),
-  (`Acorn.Features.Skill.step_age,
-    #[`propext, `Classical.choice, `Quot.sound]),
-  (`Acorn.Features.Skill.step_frozen,
-    #[`propext, `Classical.choice, `Quot.sound]),
-  (`Acorn.Handcrafted.TemporalControl.step_episodes,
-    #[`propext, `Classical.choice, `Quot.sound]),
-  (`Acorn.Handcrafted.TemporalControl.step_total,
-    #[`propext, `Classical.choice, `Quot.sound]),
-  (`Acorn.Handcrafted.Agent.restore_exact,
-    #[`propext, `Classical.choice, `Quot.sound]),
-  (`Acorn.Features.Lifecycle.test_accrual,
-    #[`propext, `Classical.choice, `Quot.sound]),
-  (`Acorn.Features.Lifecycle.candidate_least,
-    #[`propext, `Classical.choice, `Quot.sound]),
-  (`Acorn.Features.Lifecycle.test_unheld,
-    #[`propext, `Classical.choice, `Quot.sound]),
-  (`Acorn.Features.FeatureRuntime.retire_occupied,
-    #[`propext, `Classical.choice, `Quot.sound]),
   (`Acorn.Binary64.less_eq_key,
     #[`propext, `Classical.choice, `Quot.sound]),
   (`Acorn.Conversion.toI32_eq_signedCast,
@@ -384,40 +336,6 @@ private def pins04 : Array (Lean.Name × Array Lean.Name) := #[
   (`Acorn.Conversion.narrow_def,
     #[`propext, `Classical.choice, `Quot.sound]),
   (`Acorn.Conversion.toI64_eq_signedCast,
-    #[`propext, `Classical.choice, `Quot.sound]),
-  (`Acorn.Handcrafted.Agent.words_disjoint,
-    #[`propext, `Classical.choice, `Quot.sound]),
-  (`Acorn.Handcrafted.Agent.frame_length,
-    #[`propext, `Classical.choice, `Quot.sound]),
-  (`Acorn.Handcrafted.Agent.act_parts,
-    #[`propext, `Classical.choice, `Quot.sound]),
-  (`Acorn.Handcrafted.Agent.choose_keeps,
-    #[`propext, `Classical.choice, `Quot.sound]),
-  (`Acorn.Handcrafted.Chosen.learn_rng,
-    #[`propext, `Classical.choice, `Quot.sound]),
-  (`Acorn.Handcrafted.TemporalControl.atBoundary_unplanned,
-    #[`propext, `Classical.choice, `Quot.sound]),
-  (`Acorn.Handcrafted.Agent.actOrdered_undrawn,
-    #[`propext, `Classical.choice, `Quot.sound]),
-  (`Acorn.Handcrafted.Agent.actOrdered_unplanned,
-    #[`propext, `Classical.choice, `Quot.sound]),
-  (`Acorn.Features.Skill.optionStep_credit,
-    #[`propext, `Classical.choice, `Quot.sound]),
-  (`Acorn.Features.Skill.stepTemporal_credit,
-    #[`propext, `Classical.choice, `Quot.sound]),
-  (`Acorn.Features.Skill.startTemporal_step,
-    #[`propext, `Classical.choice, `Quot.sound]),
-  (`Acorn.Handcrafted.TemporalControl.settle_framed,
-    #[`propext, `Classical.choice, `Quot.sound]),
-  (`Acorn.Handcrafted.TemporalControl.drawFirst_total,
-    #[`propext, `Classical.choice, `Quot.sound]),
-  (`Acorn.Handcrafted.TemporalControl.drawFirst_keeps,
-    #[`propext, `Classical.choice, `Quot.sound]),
-  (`Acorn.Handcrafted.Agent.choose_reward,
-    #[`propext, `Classical.choice, `Quot.sound]),
-  (`Acorn.Handcrafted.Agent.choose_drawn,
-    #[`propext, `Classical.choice, `Quot.sound]),
-  (`Acorn.Handcrafted.TemporalControl.settle_started,
     #[`propext, `Classical.choice, `Quot.sound]),
   (`Acorn.Rng.fnv_byte,
     #[`propext, `Quot.sound]),

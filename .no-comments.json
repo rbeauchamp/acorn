@@ -27,10 +27,6 @@
   ],
   "exclude": [
     {
-      "prefix": "lean/AcornRung1Archive/",
-      "reason": "Frozen non-default Rung-1 archive library (unbuilt in hot stage2; zero-comment enforced by AcornBoundaryAudit)"
-    },
-    {
       "prefix": "lean/Acorn/Host/Viewer/",
       "reason": "Deferred AcornViewer host app (zero-comment checked in hot lean-boundary-audit source and by no-comments in verify-host-apps.sh)"
     },
@@ -69,6 +65,10 @@
     {
       "prefix": "lean/Acorn/Host/Microduck/Decisions.lean",
       "reason": "Deferred AcornMicroduck decision registry (zero-comment checked in hot lean-boundary-audit proof-source and by no-comments in verify-host-apps.sh)"
+    },
+    {
+      "prefix": "lean/AcornVerif/Decimal.lean",
+      "reason": "Deferred AcornMicroduck decimal formatting proof (zero-comment checked in hot lean-boundary-audit proof-source and by no-comments in verify-host-apps.sh)"
     },
     {
       "prefix": "lean/AcornTools/AxiomPins/Viewer.lean",
