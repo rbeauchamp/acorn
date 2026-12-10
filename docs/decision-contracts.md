@@ -60,9 +60,8 @@ alone. Five groups are covered:
 - A function with a kind can carry a second statement beside it for what its kind
   does not state: the value or postcondition of an accepted result (for example
   `cli_value_found`, `world_initial`, `world_observe`, `world_step`,
-  `spawn_select`, and statements ending in a value suffix; *payload_admit_value*
-  and *candidate_load_value* in `AcornVerif.Decisions` stand in the same way
-  beside kindless requirements), the exact verdict on a part of the inputs
+  `spawn_select`, and statements ending in a value suffix), the exact verdict on
+  a part of the inputs
   (`capture_follows`, and `task_observed` in `AcornVerif.Decisions`), a set of
   accepted inputs beside a sound kind (`schema_covers_empty`,
   `predicate_eval_programs`), a set of refused inputs beside a one-way kind
@@ -188,18 +187,10 @@ two-way Regula Decides contracts with independent numeric specifications
 (`raw_world_config_admissible`), `Host.WorldConfig.admit` (`world_config_admit`),
 and `Host.WorldConfig.standard` (`world_config_standard`).
 
-Kindless requirements in `AcornVerif.Decisions` fall into five reasons (each
-required by name in `AcornOwnership.anchors`, alongside non-decisions
-`Agent.input`, `AgentConstruction.execute`, `Checkpoint.managedWords`, and
-definitions shared by specifications):
+Kindless requirements in `AcornVerif.Decisions` fall into two reasons (each
+required by name in `AcornOwnership.anchors`, alongside companion value/refusal
+statements and definitions shared by specifications):
 
-- **Round-trip payload specifications that reach reader tests:**
-  `Checkpoint.admitPayload` and `Checkpoint.loadCandidate` (*payload_admit*,
-  *candidate_load*, with *payload_admit_value* and *candidate_load_value* beside
-  them; kinds are excluded because `imagePayload` and agent-image invariants
-  reach ten tests run by admission, including `NumericState.resumable`,
-  `Binary32.isNaN`, and `Binary32.less`, remaining work of
-  [#105](https://github.com/rbeauchamp/acorn/issues/105)).
 - **Witness acceptance statements beside kindless attempt transitions:**
   `Host.Attempt.finish` (`attempt_finish_accepts`) and `Host.Attempt.complete`
   (`attempt_complete_accepts`).
@@ -210,28 +201,6 @@ definitions shared by specifications):
   initialization and world steps never refuse (`initial_isOk_iff`,
   `admissible_step_isOk`), while these statements quantify over arbitrary
   `WorldConfig` values and bound unfinished termination on admitted plans.
-- **Input invariant reaching tests:** `NumericState.resumable`
-  (*learner_resumable*, checking *CurrentLearner.ScheduleInv*: zero
-  non-eligible registers, finite `[0, 5]` pruning references, duplicate-free
-  eligible indices, and nonzero eligible traces when a standalone second loop
-  is permitted; excluded from a kind because `NumericState`'s type invariant
-  reaches `Binary32.isNaN` and `Binary32.less` via `Portable.ln`, remaining
-  work of [#105](https://github.com/rbeauchamp/acorn/issues/105)).
-- **Dependent pair results whose verdict component is not an optional or error
-  result:** `Features.beginExploration` (*exploration_begins*, specifying the
-  53-bit top fraction of xoshiro256** directly in bit-vector operations after
-  David Blackman and Sebastiano Vigna, xoshiro256** reference implementation,
-  2018, *next*, `https://prng.di.unimi.it/xoshiro256starstar.c`, without
-  claiming the resulting run or post-draw generator state),
-  `Lifetime.DemonStats.advanceSlot` (*slot_settles*, where the
-  `FeatureConstants.maxSettlement` age cap leaves settlement verdicts unchanged
-  because `settleAfter ≤ maxSettlement`, without claiming the reported
-  settlement or post-visit slot state owned by
-  *AgreementLifecycle.advanceSlot_selected*), `NumericState.firstLoopElement`
-  (*first_loop_prune*, where zero decay prunes any finite trace via
-  *CurrentControl.stop_prunes*, without claiming updated weight, log-step-size,
-  or register values owned by `NumericState.firstLoopElement_eq`), and
-  `Checkpoint.loadKeeping` (*load_keeping*).
 
 Notable scope notes for registered and helper statements in
 `AcornVerif.Decisions`: `AcornVerif.Decisions.fresh` duplicates
@@ -239,15 +208,8 @@ Notable scope notes for registered and helper statements in
 decision registry;
 `spawn_count` (`Host.countKindNear`) has no early exit and reads every tile of
 its `(2r + 1)²` square (`SquareAdmits`); `task_satisfied` (DecidesCompletely)
-claims no soundness outside observations produced by `Goal.observe`;
-`rank_index` (DecidesSoundly) claims no completeness; *precision_admit*
-(DecidesCompletely) claims no soundness (*AgreementTelemetryPrecision.precision_fields*
-states accepted fields); *squared_admit_exact* checks exact rational discrepancy
-in least positive binary32 subnormal units (`2^-149`); *maximum_sum* applies
-Lean core's 64-bit unsigned-to-float conversion, which is exact for counts
-below `2^53` (`CurrentOrder.numerical64_ofUInt64`); *discount_gamma* relies on
-binary32 spacing `2^-24` on `[1/2, 1)` making `≤ 2^-25` nearest; and
-*discount_horizon* bounds `horizon * (1 - 2^-23) ≤ 1/(1 - γ) ≤ horizon`.
+claims no soundness outside observations produced by `Goal.observe`; and
+`rank_index` (DecidesSoundly) claims no completeness.
 
 ## Tests that a specification does not share
 
@@ -307,12 +269,8 @@ eighteen shared-definition statements (`rotate_left`, `unit_feature`,
 `world_side`, `box_position`, and `box_center`, where `box_center` stands beside
 `spawn_select` and `snapshot_masses` also covers the value of
 `PolicySnapshot.probabilitiesCosted`). The independent statements in
-`AcornVerif.Decisions` cover `Agreement.squaredUnits`, `Lifetime.maximumSum`,
-`Host.Microduck.spelled`, `Host.Microduck.Decimal.ofNumeral`,
-`Host.Microduck.Decimal.fixed`, `Host.BoxPosition.facingPosition`,
-`Host.Direction.delta`, `Discount.gamma`, `Discount.horizon`,
-`ValueRule.domain`, `Discount.predictionRange`, `Lifetime.Quantity.bound`, and
-`Agreement.envelopeUnits`. Shared readers without independent statements of
+`AcornVerif.Decisions` cover `Host.BoxPosition.facingPosition` and
+`Host.Direction.delta`. Shared readers without independent statements of
 their own (`Binary32.key`, `Binary32.magnitude`, `Binary32.negate`,
 `Binary64.key`, `Binary64.magnitude`, `Conversion.widen`, `Host.World.step`,
 `Host.World.setGoal`, `Host.terrain`, plus helpers applied by kindless

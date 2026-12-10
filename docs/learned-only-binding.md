@@ -49,8 +49,8 @@ interface, it earns no credit as learning, whether what it holds is learned is
 the question that frame leaves to its referee, and nothing changes for code
 outside that interface, where a hand-authored bias on the action path still
 needs its declared departure and the owner's admission. Historical Frame 1
-(`#295`) is now retired off the hot gate and archived under
-*lean/AcornRung1Archive/Targets/*; active Frame-2 submissions follow full
+(`#295`) is retired from the active build and preserved in Git history (former
+*lean/AcornRung1Archive/Targets/*); active Frame-2 submissions follow full
 `Acorn.Departure` rules across the entire action path.
 
 Source and compiled gates enforce quarantine and composition roots. Every

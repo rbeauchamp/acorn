@@ -311,9 +311,9 @@ A result on learned agent state
 frame (**Frame 1**, pinned-baseline single-seam Mode B).
 [The frame of a learned-state result](docs/learned-state-frame.md) is
 its plain-word account (its head records the owner's confirmation and
-revisions). Frame 1 is retired off the hot verification gate: its Lean is archived in
+revisions). Frame 1 is retired from the active build and preserved in Git history (former
 *lean/AcornRung1Archive/Targets/LearnedState.lean* and
-*lean/AcornRung1Archive/Targets/LearnedStateAcorn.lean*, and its former Frame-1
+*lean/AcornRung1Archive/Targets/LearnedStateAcorn.lean*), and its former Frame-1
 pin *lean/AcornVerif/Targets/LearnedStateAcorn.frame* was retired off the hot
 gate in favor of the active Frame-2 pin
 `packages/acorn-contracts-verif/AcornContractsVerif/Targets/TrackBRung.frame`.

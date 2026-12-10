@@ -2715,8 +2715,8 @@ application, the build launcher, and the names that the document audit admits
 from outside the project with the theorem that states what an admitted name is.
 The non-default host-app libraries AcornViewer and AcornMicroduck live outside
 the hot default targets and hold the viewer and deferred Microduck theorems
-(the five deferred Microduck modules Session, Loop, Transport, Driver and
-Decisions); `regula-host-apps` in `./scripts/verify-host-apps.sh` claims them
+(the six deferred Microduck modules Session, Loop, Transport, Driver,
+Decisions and `AcornVerif.Decimal`); `regula-host-apps` in `./scripts/verify-host-apps.sh` claims them
 through Regula v0.17.4 under the same standard-logical profile after enforcing
 clean-HEAD admission, shadow-config refusal and manifest admission, and
 `acorn-gates` passes only when `regula-host-apps` exits 0 with Regula's exact
