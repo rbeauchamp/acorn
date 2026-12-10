@@ -1255,7 +1255,8 @@ nothing about a host loop; (4) its contract-2 field (`Mission.big : bigClass.Mee
 ([obligation 22](mission-contract.md#open-obligations)). The four Contract 3 premises in
 `AcornVerif.Intent.MissionTheorem` map directly to their owners: `MemoryBounded` to
 [obligation 6](mission-contract.md#open-obligations) (proved for grid visits in
-`AcornVerif.CurrentKernelMemory.visits_memory_bounded` and `projected_memory_bounded`),
+`AcornVerif.CurrentKernelMemory.visits_memory_bounded` and `projected_memory_bounded`,
+archived in `lean/AcornRung1Archive/CurrentKernelMemory.lean`),
 `WorkBounded` to [obligation 7](mission-contract.md#open-obligations) and
 [#90](https://github.com/rbeauchamp/acorn/issues/90), `LearnsOnArrival` to
 [obligation 7](mission-contract.md#open-obligations) and
@@ -2361,7 +2362,8 @@ A host begins a new session of the predictive-agreement evaluator after it loads
 (`Agent.beginSession` starts a new session of the predictive-agreement evaluator at the
 agent's clock: durable observations stay while the evaluator's pending futures and session
 statistics start empty as at a cold start, and no learner, reference or decision reads the
-evaluator, leaving the learned state unchanged, `CurrentAccounting.act_accounting` and
+evaluator, leaving the learned state unchanged, `CurrentAccounting.act_accounting`
+(archived in `lean/AcornRung1Archive/CurrentAccounting.lean`) and
 `actOrdered_learners`). The evaluator measures the forecasts of one process, as the [viewer](viewer-ux.md) labels it, and a
 session that ended at a process's exit records no forecast; a resumed state records forecasts
 again, including one saved after that exit (`CurrentCheckpoint.resume_records`). Every learned
@@ -2374,13 +2376,14 @@ rounding ratios) or the two of each agreement point's ratio; the sum of each cha
 is bounded by its type, at most its count times the square of the channel's envelope
 (`Agreement.Total.bounded`), and the limit allows `naturalAllowance` bytes for it as for the
 other four. The save of every state whose evaluator naturals each fit that allowance fits the
-limit (`CurrentCheckpointSize.snapshot_size_bound`), and the naturals of every state a host
+limit (`CurrentCheckpointSize.snapshot_size_bound`, archived in
+`lean/AcornRung1Archive/CurrentCheckpointSize.lean`), and the naturals of every state a host
 runs do. `Running` defines those states: the cold state, a state that `Checkpoint.resume`
 returns, and every state one host operation later. The evaluator's naturals stay below bounds
 that do not depend on the number of steps: a sum is bounded by its type, each ratio of the
 precision a settlement writes is the derived one or the one the channel held, and an agreement
 point's ratio is bounded over the eleven channels. So each natural fits the allowance
-(`running_naturals_allowed`), and the image of every running state fits the limit
+(`running_naturals_allowed`, archived in `lean/AcornRung1Archive/CurrentRunningMemory.lean`), and the image of every running state fits the limit
 (`running_snapshot_size`). A state is a function of the bytes of its image under every
 profile: the frame returns the payload it wrote, the image format reads its own encoding and
 an agent is the agent of its image (`agentCode_injective`). So the running states embed in the

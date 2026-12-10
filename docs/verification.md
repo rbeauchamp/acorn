@@ -674,7 +674,7 @@ White\_Space for manifest `Acorn.Json.Value.text` admission rather than RFC 8259
 whitespace characters (`Acorn.Json.Grammar.Space`). So a line of a daemon that the parser accepts
 is read as a value that the grammar gives its text. No theorem states that the parser accepts
 every text of the grammar (and grammar-value uniqueness follows from the completeness theorem
-tracked in [issue 163](https://github.com/rbeauchamp/acorn/issues/163)), and none is about what a
+formerly tracked in closed [issue 163](https://github.com/rbeauchamp/acorn/issues/163)), and none is about what a
 daemon sends or accepts.
 
 Acorn's executable definitions and their state invariants live under `lean/Acorn/`,
@@ -2621,8 +2621,10 @@ tooling trust boundary with the ten tool executables, is also outside the claim
 and holds no claimed theorem. The frozen archive library `AcornRung1Archive`
 (`lean/AcornRung1Archive/`, non-default in `lean/lakefile.lean`) is likewise
 outside the Regula claim and excluded from hot verification builds; unlike
-Entry and AcornTools, it holds archived Rung-1 theorems
-(and the archived withdrawn challenge #283 target statement), remains buildable
+Entry and AcornTools, it holds archived Rung-1 and retired Frame-1 theorems
+(including the archived withdrawn challenge #283 target statement, the retired
+Frame-1 learned-state target definitions under `lean/AcornRung1Archive/Targets/`,
+and their archive-only frozen-v0 supporting proofs), remains buildable
 standalone via `./scripts/lean.sh build AcornRung1Archive --wfail`, and is kept
 isolated from Acorn, NativeApp, Entry and AcornVerif imports by
 `AcornBoundaryAudit.importAllowed` and executing artifact audits

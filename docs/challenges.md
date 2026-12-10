@@ -135,7 +135,7 @@ Read [AGENTS](../AGENTS.md), the repository's rules for proofs and code, and [Co
 
 Change only the files the contract names. Establish the statement as written, with Lean checking the proof.
 
-To prove a registered target, write a theorem whose statement is the registered target, in a file the contract names. When the proof file may import the registered target's module, import it and use the definitions the contract introduces there rather than defining them again. The theorem's statement can be written in two ways. The first writes the registered target's statement out, as an ordinary theorem (required when the proof file cannot import the target's module, as in `packages/acorn-contracts-exec/AcornContracts/Json.lean` for challenge #163):
+To prove a registered target, write a theorem whose statement is the registered target, in a file the contract names. When the proof file may import the registered target's module, import it and use the definitions the contract introduces there rather than defining them again. The theorem's statement can be written in two ways. The first writes the registered target's statement out, as an ordinary theorem (required when the proof file cannot import the target's module, as in `packages/acorn-contracts-exec/AcornContracts/Json.lean` for historical challenge #163):
 
 ```lean
 namespace Acorn.Json
