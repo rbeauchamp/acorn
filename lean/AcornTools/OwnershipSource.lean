@@ -13,17 +13,8 @@ open Lean
 def require (condition : Bool) (message : String) : IO Unit :=
   unless condition do throw (IO.userError s!"ownership: {message}")
 
-@[expose] def umbrellaBarrels : List Name := [
-  `Acorn,
-  `AcornVerif,
-  `AcornTools,
-  `NativeApp,
-  `AcornContracts,
-  `AcornContractsVerif,
-  `AcornWorlds,
-  `AcornPrimitives,
-  `AcornAgentV2
-]
+@[expose] def umbrellaBarrels : List Name :=
+  AcornModuleInventory.umbrellaBarrels
 
 @[expose] def isUmbrellaBarrel (mod : Name) : Bool :=
   umbrellaBarrels.any (AcornModuleInventory.nameEq · mod)
@@ -32,6 +23,15 @@ def require (condition : Bool) (message : String) : IO Unit :=
   !AcornModuleInventory.isArchiveModule mod &&
     !AcornModuleInventory.isDeferredHostAppModule mod
 
+@[expose] def activeIntentRoots : List Name := [
+  `AcornVerif.Intent.OwnersLog,
+  `AcornVerif.Intent.Executions,
+  `AcornVerif.Intent.Required,
+  `AcornVerif.Intent.HashImplementation,
+  `AcornVerif.Intent.OneStreamBlindCompare,
+  `AcornVerif.Intent.WorldInterfaceBlindCases
+]
+
 @[expose] def isActiveRoot (mod : Name) : Bool :=
   if !isHotModule mod || isUmbrellaBarrel mod then
     false
@@ -39,15 +39,13 @@ def require (condition : Bool) (message : String) : IO Unit :=
     AcornModuleInventory.nameEq mod `Bootstrap ||
       AcornOwnership.executables.toList.any
         (fun entry => AcornModuleInventory.nameEq entry.2 mod) ||
-      AcornModuleInventory.isShardUnder `AcornVerif.Intent mod ||
+      activeIntentRoots.any (AcornModuleInventory.nameEq · mod) ||
       AcornModuleInventory.isShardUnder `AcornVerif.Targets mod ||
       AcornModuleInventory.nameEq mod `AcornVerif.ChallengeBoard ||
-      AcornModuleInventory.nameEq mod `AcornVerif.ChallengeFindings ||
-      AcornModuleInventory.nameEq mod `AcornVerif.Landings ||
       AcornModuleInventory.isDecisionRegistry mod ||
       AcornModuleInventory.isProofDecisionRegistry mod ||
-      AcornModuleInventory.isShardUnder `AcornTools mod ||
-      AcornModuleInventory.nameEq mod `AcornDocument
+      AcornModuleInventory.hotReflectionPinModules.any
+        (AcornModuleInventory.nameEq · mod)
 
 @[expose] def byteArrayCmpAux (a b : Array UInt8) : Nat → Nat → Ordering
   | 0, _ =>
@@ -185,10 +183,13 @@ def require (condition : Bool) (message : String) : IO Unit :=
         | none => acc
     collectUnvisitedAux nodes visited i acc'
 
+@[expose] def hotNonBarrelNodes (modules : List Name) : Array Name :=
+  let hotNonBarrels := modules.filter fun mod => isHotModule mod && !isUmbrellaBarrel mod
+  (sortDedupNames hotNonBarrels).toArray
+
 @[expose] def unreachableHotModulesPure (modules : List Name)
     (edges : List (Name × List Name)) : List Name :=
-  let hotNonBarrels := modules.filter fun mod => isHotModule mod && !isUmbrellaBarrel mod
-  let nodes := (sortDedupNames hotNonBarrels).toArray
+  let nodes := hotNonBarrelNodes modules
   let adj := buildAdj nodes edges
   let (initWork, initVisited) :=
     seedRootsAux nodes nodes.size [] (List.replicate nodes.size false).toArray
@@ -197,8 +198,8 @@ def require (condition : Bool) (message : String) : IO Unit :=
 
 @[expose] def checkActiveRootReachabilityPure (modules : List Name)
     (edges : List (Name × List Name)) : Except String Unit := do
-  let hotNonBarrels := modules.filter fun mod => isHotModule mod && !isUmbrellaBarrel mod
-  if hotNonBarrels.isEmpty then
+  let nodes := hotNonBarrelNodes modules
+  if nodes.isEmpty then
     throw "orphan-module audit: no hot non-barrel modules discovered"
   let orphans := unreachableHotModulesPure modules edges
   unless orphans.isEmpty do
@@ -292,6 +293,8 @@ private def discoverLocalWorkspaceSourceTargets (rootModules : Array Name)
 
 def checkSourceReachability (rootModules : Array Name) (requireClean : Bool := true) : IO Unit := do
   let started ← IO.monoMsNow
+  IO.ofExcept (AcornModuleInventory.checkShardsCoveredPure `AcornTools.AxiomPins
+    rootModules.toList AcornModuleInventory.registeredAxiomPinShards)
   let localTargets ← discoverLocalWorkspaceSourceTargets rootModules requireClean
   let mut hotTargets : Array (Name × System.FilePath) := #[]
   for mod in rootModules do
@@ -323,9 +326,10 @@ def checkSourceReachability (rootModules : Array Name) (requireClean : Bool := t
   let hotNames := (hotTargets.map Prod.fst).toList
   IO.ofExcept ((checkActiveRootReachabilityPure hotNames sortedEdges.toList).mapError
     fun msg => s!"ownership: {msg}")
+  let checkedCount := (hotNonBarrelNodes hotNames).size
   let elapsed := (← IO.monoMsNow) - started
   IO.println (s!"ownership: active-root source reachability admitted " ++
-    s!"({hotTargets.size} hot modules, 0 orphans, {elapsed} ms)")
+    s!"({checkedCount} hot non-barrel modules, 0 orphans, {elapsed} ms)")
 
 def sources : IO (Array Name) := do
   let tracked ← AcornModuleInventory.allTrackedModules

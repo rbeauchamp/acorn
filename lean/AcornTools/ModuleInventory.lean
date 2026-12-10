@@ -63,6 +63,48 @@ open Lean
 @[expose] def isDeferredHostAppModule (name : Name) : Bool :=
   isHostAppProjectModule name || isHostAppToolingModule name
 
+@[expose] def hotBarrelRoots : List Name := [
+  `Acorn,
+  `AcornVerif,
+  `AcornTools,
+  `NativeApp,
+  `Acorn.Host.Checkpoint.Codec,
+  `Acorn.Host.Checkpoint.Format,
+  `AcornContractsVerif.LeanIntentBridge
+]
+
+@[expose] def packageRootBarrels : List Name := [
+  `AcornContracts,
+  `AcornContractsVerif,
+  `AcornWorlds,
+  `AcornPrimitives,
+  `AcornAgentV2
+]
+
+@[expose] def umbrellaBarrels : List Name :=
+  hotBarrelRoots ++ packageRootBarrels
+
+@[expose] def hotReflectionPinModules : List Name := [
+  `AcornTools.AxiomPins.AcornCore,
+  `AcornTools.AxiomPins.CurrentLearner,
+  `AcornTools.AxiomPins.CurrentNumerics,
+  `AcornTools.AxiomPins.CurrentWorld,
+  `AcornTools.AxiomPins.Host,
+  `AcornTools.AxiomPins.Kernel,
+  `AcornTools.AxiomPins.V2Primitives,
+  `AcornTools.AxiomPins.VerifCore
+]
+
+@[expose] def deferredHostAppReflectionPinModules : List Name := [
+  `AcornTools.AxiomPins.Viewer
+]
+
+@[expose] def allReflectionPinModules : List Name :=
+  hotReflectionPinModules ++ deferredHostAppReflectionPinModules
+
+@[expose] def registeredAxiomPinShards : List Name :=
+  `AcornTools.AxiomPins.Core :: allReflectionPinModules
+
 inductive WorkspacePackageTier where
   | contractsExec
   | contractsVerif

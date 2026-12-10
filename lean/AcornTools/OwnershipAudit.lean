@@ -357,16 +357,30 @@ def wholeFunction (env : Environment) (subject : Expr) : Option Name := do
     type := body
   return function
 
-private def registrationsSet (env : Environment) (maintainedExecSet workspaceModSet : NameSet) :
+@[expose] def checkDecisionRegistryCoveragePure
+    (workspaceModules regOwners contractOwners : List Name) : Except String Unit := do
+  for owner in workspaceModules do
+    if AcornModuleInventory.isDecisionRegistry owner then
+      unless regOwners.any (AcornModuleInventory.nameEq · owner) do
+        throw s!"decision registry {owner} registers no admitted Regula.RegisteredDecision"
+    else if AcornModuleInventory.isProofDecisionRegistry owner then
+      unless contractOwners.any (AcornModuleInventory.nameEq · owner) do
+        throw s!"proof decision registry {owner} declares no admitted Regula.ExecutableContract"
+
+private def registrationsSet (env : Environment) (maintainedExecSet : NameSet)
+    (workspaceModules : Array Name) (workspaceModSet : NameSet) :
     IO Nat := do
   let numMods := env.header.moduleData.size
   let workers := min 8 (max 1 numMods)
   let mut tasks : Array (Task (Except IO.Error
-      (Array (Nat × Nat × Name) × Array Name × Option (Nat × Nat × IO.Error)))) := #[]
+      (Array (Nat × Nat × Name) × Array Name × Array Name × Array Name ×
+        Option (Nat × Nat × IO.Error)))) := #[]
   for w in [:workers] do
     tasks := tasks.push <| ← IO.asTask do
       let mut localReg : Array (Nat × Nat × Name) := #[]
       let mut localContracted : Array Name := #[]
+      let mut localRegOwners : Array Name := #[]
+      let mut localContractOwners : Array Name := #[]
       let mut firstErr? : Option (Nat × Nat × IO.Error) := none
       let mut modIdx := w
       while modIdx < numMods && firstErr?.isNone do
@@ -418,6 +432,7 @@ private def registrationsSet (env : Environment) (maintainedExecSet workspaceMod
                   s!"from {functionOwner} ({dlFn})"
               require (dlOwner == dlFn) libMsg
               localReg := localReg.push (modIdx, j, function)
+              localRegOwners := localRegOwners.push owner
             else if isContractOwner owner && workspaceModSet.contains owner &&
                 appliesKind env (type.getArgD 2 default) then
               if let some function := wholeFunction env (type.getArgD 1 default) then
@@ -433,28 +448,39 @@ private def registrationsSet (env : Environment) (maintainedExecSet workspaceMod
                     s!"from {functionOwner} ({dlFn})"
                 require (dlOwner == dlFn) libMsg
                 localContracted := localContracted.push function
+                localContractOwners := localContractOwners.push owner
           catch err =>
             firstErr? := some (modIdx, j, err)
             break
         modIdx := modIdx + workers
-      return (localReg, localContracted, firstErr?)
+      return (localReg, localContracted, localRegOwners, localContractOwners, firstErr?)
   let results := tasks.map Task.get
   let mut bestErr? : Option (Nat × Nat × IO.Error) := none
   let mut rawReg : Array (Nat × Nat × Name) := #[]
   let mut contracted : NameSet := {}
+  let mut regOwners : NameSet := {}
+  let mut contractOwners : NameSet := {}
   for r in results do
     match r with
     | .error err => bestErr? := pickEarlierErr bestErr? (numMods, 0, err)
-    | .ok (locReg, locCont, locErr?) =>
+    | .ok (locReg, locCont, locRegOwn, locContOwn, locErr?) =>
       if let some e := locErr? then
         bestErr? := pickEarlierErr bestErr? e
       rawReg := rawReg ++ locReg
       for fn in locCont do
         contracted := contracted.insert fn
+      for own in locRegOwn do
+        regOwners := regOwners.insert own
+      for own in locContOwn do
+        contractOwners := contractOwners.insert own
   if let some (_, _, err) := bestErr? then throw err
   let sortedReg := rawReg.qsort fun a b => errKeyLt (a.1, a.2.1) (b.1, b.2.1)
   let registered := sortedReg.map fun (_, _, fn) => fn
   require (!registered.isEmpty) "the decision registry registers no function"
+  let regOwnersList := regOwners.foldl (fun acc n => n :: acc) []
+  let contractOwnersList := contractOwners.foldl (fun acc n => n :: acc) []
+  IO.ofExcept ((checkDecisionRegistryCoveragePure workspaceModules.toList
+    regOwnersList contractOwnersList).mapError fun msg => s!"ownership: {msg}")
   for function in registered do
     let some info := env.find? function
       | throw (IO.userError s!"{function}: registered, and absent from the environment")
@@ -465,7 +491,8 @@ private def registrationsSet (env : Environment) (maintainedExecSet workspaceMod
 
 def registrations (env : Environment) (maintainedExecuting : Array Name)
     (workspaceModules : Array Name) : IO Nat :=
-  registrationsSet env (toNameSet maintainedExecuting) (toNameSet workspaceModules)
+  registrationsSet env (toNameSet maintainedExecuting) workspaceModules
+    (toNameSet workspaceModules)
 
 def discoverLocalWorkspaceGroups (ctx : AcornArtifacts.GuardContext) :
     IO (List (Name × List Name)) := do
@@ -554,6 +581,8 @@ unsafe def compiled (complete : Bool := false) (hostApps : Bool := false) : IO U
   let allModules ← sources
   IO.ofExcept (AcornModuleInventory.checkShardsCoveredPure `AcornTools.Ownership
     allModules.toList AcornOwnership.registeredShards)
+  IO.ofExcept (AcornModuleInventory.checkShardsCoveredPure `AcornTools.AxiomPins
+    allModules.toList AcornModuleInventory.registeredAxiomPinShards)
   let targetsTask ← IO.asTask (prio := .dedicated) (targets allModules)
   let corpusPrepTask? ← if complete then
     some <$> IO.asTask (prio := .dedicated) (AcornCorpus.prepare false "..")
@@ -669,16 +698,17 @@ unsafe def compiled (complete : Bool := false) (hostApps : Bool := false) : IO U
         compiledEdges := compiledEdges.push (owner, (imps.map (·.module)).toList)
       IO.ofExcept ((checkActiveRootReachabilityPure hotModules.toList compiledEdges.toList).mapError
         fun msg => s!"ownership: {msg}")
+      let checkedCount := (hotNonBarrelNodes hotModules.toList).size
       let reachElapsed := (← IO.monoMsNow) - reachStarted
       IO.println (s!"ownership: active-root compiled reachability admitted " ++
-        s!"({hotModules.size} hot modules, 0 orphans, {reachElapsed} ms)")
+        s!"({checkedCount} hot non-barrel modules, 0 orphans, {reachElapsed} ms)")
       let verifiedSnap ← verifiedCache.get
       pure (common, entryStates, verifiedSnap)
     catch error =>
       finishOnError error
       throw error
     let regTask ← IO.asTask (prio := .dedicated)
-      (registrationsSet common maintainedExecSet modulesSet)
+      (registrationsSet common maintainedExecSet modules modulesSet)
     let envSpecTask ← IO.asTask (prio := .dedicated)
       (auditEnvelopeSpecsSet common maintainedExecSet)
     let corpusDocTask? ← match corpusPrepTask? with
@@ -920,14 +950,28 @@ private theorem selfCheck_orphanModules :
       [(`Entry.AcornCore, [`AcornVerif]), (`AcornVerif, [`AcornVerif.Orphan]),
         (`AcornVerif.Orphan, [])]).isOk = false ∧
     (checkActiveRootReachabilityPure
+      [`Entry.AcornCore, `Acorn.Host.Checkpoint.Codec, `AcornVerif.Orphan]
+      [(`Entry.AcornCore, [`Acorn.Host.Checkpoint.Codec]),
+        (`Acorn.Host.Checkpoint.Codec, [`AcornVerif.Orphan]),
+        (`AcornVerif.Orphan, [])]).isOk = false ∧
+    (checkActiveRootReachabilityPure
+      [`Entry.AcornCore, `Acorn.Host.Checkpoint.Format, `AcornVerif.Orphan]
+      [(`Entry.AcornCore, [`Acorn.Host.Checkpoint.Format]),
+        (`Acorn.Host.Checkpoint.Format, [`AcornVerif.Orphan]),
+        (`AcornVerif.Orphan, [])]).isOk = false ∧
+    (checkActiveRootReachabilityPure
+      [`AcornVerif.Intent.OwnersLog, `AcornContractsVerif.LeanIntentBridge, `AcornVerif.Orphan]
+      [(`AcornVerif.Intent.OwnersLog, [`AcornContractsVerif.LeanIntentBridge]),
+        (`AcornContractsVerif.LeanIntentBridge, [`AcornVerif.Orphan]),
+        (`AcornVerif.Orphan, [])]).isOk = false ∧
+    (checkActiveRootReachabilityPure
       [`Entry.AcornCore, `AcornVerif.CycleA, `AcornVerif.CycleB]
       [(`Entry.AcornCore, []), (`AcornVerif.CycleA, [`AcornVerif.CycleB]),
         (`AcornVerif.CycleB, [`AcornVerif.CycleA])]).isOk = false ∧
     (checkActiveRootReachabilityPure
-      [`Bootstrap, `Entry.AcornCore, `AcornVerif.Intent.Frame2, `AcornVerif.Targets.Registry,
-        `AcornVerif.ChallengeBoard, `AcornVerif.ChallengeFindings, `AcornVerif.Landings,
-        `Acorn.Core.Decisions, `AcornVerif.Core.Decisions, `AcornTools.AxiomPins.AcornCore,
-        `AcornDocument]
+      [`Bootstrap, `Entry.AcornCore, `AcornVerif.Intent.OwnersLog, `AcornVerif.Intent.Executions,
+        `AcornVerif.Targets.Registry, `AcornVerif.ChallengeBoard, `Acorn.Core.Decisions,
+        `AcornVerif.Core.Decisions, `AcornTools.AxiomPins.AcornCore]
       []).isOk = true ∧
     (checkActiveRootReachabilityPure
       [`Entry.AcornCore, `Acorn.Mid1, `Acorn.Mid2, `AcornContracts.Leaf]
@@ -943,6 +987,9 @@ private theorem selfCheck_orphanModules :
     isUmbrellaBarrel `AcornVerif = true ∧
     isUmbrellaBarrel `AcornTools = true ∧
     isUmbrellaBarrel `NativeApp = true ∧
+    isUmbrellaBarrel `Acorn.Host.Checkpoint.Codec = true ∧
+    isUmbrellaBarrel `Acorn.Host.Checkpoint.Format = true ∧
+    isUmbrellaBarrel `AcornContractsVerif.LeanIntentBridge = true ∧
     isUmbrellaBarrel `AcornContracts = true ∧
     isUmbrellaBarrel `AcornContractsVerif = true ∧
     isUmbrellaBarrel `AcornWorlds = true ∧
@@ -950,12 +997,40 @@ private theorem selfCheck_orphanModules :
     isUmbrellaBarrel `AcornAgentV2 = true ∧
     isActiveRoot `AcornVerif = false ∧
     isActiveRoot `AcornTools = false ∧
+    isActiveRoot `Acorn.Host.Checkpoint.Codec = false ∧
+    isActiveRoot `Acorn.Host.Checkpoint.Format = false ∧
+    isActiveRoot `AcornContractsVerif.LeanIntentBridge = false ∧
+    isActiveRoot `AcornTools.OrphanHelper = false ∧
+    isActiveRoot `AcornTools.AxiomPins.Core = false ∧
     isActiveRoot `AcornVerif.Intent = false ∧
+    isActiveRoot `AcornVerif.Intent.Orphan = false ∧
     isActiveRoot `AcornVerif.Targets = false ∧
+    isActiveRoot `AcornDocument = false ∧
+    isActiveRoot `AcornVerif.ChallengeFindings = false ∧
+    isActiveRoot `AcornVerif.Landings = false ∧
     isActiveRoot `Entry.AcornViewer = false ∧
     isActiveRoot `Acorn.Host.Viewer.Decisions = false ∧
     isActiveRoot `AcornTools.AxiomPins.Viewer = false ∧
-    isActiveRoot `AcornRung1Archive.Targets.LearnedState = false := by
+    isActiveRoot `AcornRung1Archive.Targets.LearnedState = false ∧
+    (AcornModuleInventory.checkShardsCoveredPure `AcornTools.AxiomPins
+      ([`Acorn.State] ++ AcornModuleInventory.registeredAxiomPinShards)
+      AcornModuleInventory.registeredAxiomPinShards).isOk = true ∧
+    (AcornModuleInventory.checkShardsCoveredPure `AcornTools.AxiomPins
+      (AcornModuleInventory.registeredAxiomPinShards ++ [`AcornTools.AxiomPins.Extra])
+      AcornModuleInventory.registeredAxiomPinShards).isOk = false ∧
+    (AcornModuleInventory.checkShardsCoveredPure `AcornTools.AxiomPins
+      (AcornModuleInventory.registeredAxiomPinShards.drop 1)
+      AcornModuleInventory.registeredAxiomPinShards).isOk = false ∧
+    AcornModuleInventory.registeredAxiomPinShards.length = 10 ∧
+    (checkDecisionRegistryCoveragePure
+      [`Acorn.Core.Decisions, `AcornVerif.Core.Decisions, `Acorn.State]
+      [`Acorn.Core.Decisions] [`AcornVerif.Core.Decisions]).isOk = true ∧
+    (checkDecisionRegistryCoveragePure
+      [`Acorn.Core.Decisions, `Acorn.Fake.Decisions]
+      [`Acorn.Core.Decisions] []).isOk = false ∧
+    (checkDecisionRegistryCoveragePure
+      [`AcornVerif.Core.Decisions, `AcornVerif.Fake.Decisions]
+      [] [`AcornVerif.Core.Decisions]).isOk = false := by
   decide
 
 end AcornOwnershipAudit
@@ -967,6 +1042,8 @@ unsafe def main (args : List String) : IO UInt32 := do
       let modules ← AcornOwnershipAudit.sources
       IO.ofExcept (AcornModuleInventory.checkShardsCoveredPure `AcornTools.Ownership
         modules.toList AcornOwnership.registeredShards)
+      IO.ofExcept (AcornModuleInventory.checkShardsCoveredPure `AcornTools.AxiomPins
+        modules.toList AcornModuleInventory.registeredAxiomPinShards)
       let reachTask ← IO.asTask (prio := .dedicated)
         (AcornOwnershipAudit.checkSourceReachability modules)
       let targetsRes ← try
