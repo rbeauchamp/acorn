@@ -7,14 +7,14 @@ Imagine an aerospace workshop building a long-range glider for weather far rough
 This register keeps those distinctions honest for [Acorn's mission](../MISSION.md), guided by Rich Sutton's Options and Knowledge architecture, the Big World Hypothesis, and the Alberta Plan for artificial intelligence research. It answers three everyday questions before any learning mechanism enters Acorn or becomes a default:
 
 1. **Where did this idea come from, and what counts as a true discovery?** Published algorithms—even when repaired, adapted, or formally proved in Lean—stay credited as prior art. Only a genuinely unpublished, runnable continual-learning advance that overcomes a documented or proved failure of prior art and clears two independent blind referees earns formal discovery status, and only separate unseen real-world trials validate it.
-2. **Is the mechanism mathematically sound and fit for one unbroken stream?** Every candidate must fit continual single-step learning without replay buffers, target networks, or agent resets, stay within bounded memory and per-step work, compose cleanly with the rest of the agent, and survive an adversarial attempt to break its claims.
+2. **Is the mechanism mathematically sound and fit for one unbroken stream?** Every candidate must fit continual single-step learning without replaying recorded history, freezing separate target copies, or resetting the agent, stay within bounded memory and per-step work, compose cleanly with the rest of the agent, and survive an adversarial attempt to break its claims.
 3. **Should it become part of the default agent?** Technical admission only makes a mechanism selectable for research. Promoting a mechanism to default use—or demoting or retiring it—requires a separate, evidence-backed qualification decision so unverified prototypes never silently replace a working baseline.
 
 Researchers reviewing specific algorithms should start with [the design](design.md#the-learning-loop) for how the learning loop fits together, then use the qualification table and numbered entries below.
 
----
+## How this register is organized
 
-**How this register is organized.** **PAR** means prior-art review; each entry connects an admitted mechanism to its primary source, Acorn's adaptations, implementation and proof owners, and remaining limits. Assessments that were not admitted stay apart under [Assessments not admitted](#assessments-not-admitted). Equation-level citations and derivations live in `docs/` (`docs/prior-art-review.md`, `docs/design.md`, and `docs/verification.md`) rather than in scoped Lean source comments (`comment-ratchet.json` is empty `[]`).
+**PAR** means prior-art review; each entry connects an admitted mechanism to its primary source, Acorn's adaptations, implementation and proof owners, and remaining limits. Assessments that were not admitted stay apart under [Assessments not admitted](#assessments-not-admitted). Equation-level citations and derivations live in `docs/` (`docs/prior-art-review.md`, `docs/design.md`, and `docs/verification.md`) rather than in scoped Lean source comments (`comment-ratchet.json` is empty `[]`).
 
 ## Prior art and discovery
 

@@ -4,7 +4,7 @@
 
 Imagine preparing a compact field rover for an unexplored continent. Every watt of battery and every hour of engineering matters: spend too long polishing dashboard trim and the rover never leaves the lab; skip structural stress proofs and the frame snaps on the first ridge; spend months proving million-step navigation guarantees for an unmeasured prototype controller and you risk locking engineering effort into a design that a ten-minute practice course would immediately expose.
 
-This document defines Acorn's **Mission Value-Stream Admission Gate**, keeping engineering, formal verification, and diagnostic grounding aligned with [Acorn's mission](../MISSION.md)—building a running, formally verified continual-learning agent in big worlds guided by Rich Sutton's *Big World Hypothesis*, *Options and Knowledge (OaK)* architecture, and *Alberta Plan for AI Research*. Every issue, branch, and pull request in this repository must justify how it advances that mission before engineering, review, or verification capacity is spent on it.
+This document defines Acorn's **Mission Value-Stream Admission Gate**, keeping engineering, formal verification, and diagnostic grounding aligned with [Acorn's mission](../MISSION.md)—building a running, formally verified continual-learning agent in big worlds guided by Rich Sutton's *Big World Hypothesis*, *Options and Knowledge* architecture, and *Alberta Plan for AI Research*. Every issue, branch, and pull request in this repository must justify how it advances that mission before engineering, review, or verification capacity is spent on it.
 
 ## 1. Value-stream work tiers
 

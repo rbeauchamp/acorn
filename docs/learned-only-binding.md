@@ -6,9 +6,9 @@ Imagine teaching a young navigator to cross unfamiliar country on their own. Pac
 
 That honesty rule sits at the heart of [Acorn's mission](../MISSION.md), guided by Rich Sutton's Options and Knowledge architecture and the Alberta Plan for artificial intelligence research. Acorn wants an agent whose decisions come from continual learning rather than clever human tricks tailored to one game or robot. Building in temporary design-time scaffolding is permitted, provided none of it becomes secretly essential: every hand-authored choice that still touches how actions are chosen must be declared openly in this register, quarantined inside clearly marked code boundaries enforced by automated audits, and paired with explicit conditions for replacing it with learned state or a sound derivation.
 
----
+## Policy and register overview
 
-**Policy and register overview.** The aim is for domain-specific choices on the action-selection path to be learned from experience. This register makes the remaining authored choices explicit. A **departure** is one such declared choice; it identifies a research limitation and the code that owns it. See [the design](design.md#the-learning-loop) for an introduction to the agent.
+The aim is for domain-specific choices on the action-selection path to be learned from experience. This register makes the remaining authored choices explicit. A **departure** is one such declared choice; it identifies a research limitation and the code that owns it. See [the design](design.md#the-learning-loop) for an introduction to the agent.
 
 The aim follows Sutton's statement of OaK, which allows knowledge built in at
 design time but makes none of it essential. In his Dertouzos Distinguished
@@ -276,6 +276,5 @@ Preserve all eight declarations until an explicit replacement retires their actu
 use. Adding a provenance constructor requires updating the closed register and
 compiled quarantine inventory. Technical admission must satisfy the
 [prior-art standard](prior-art-review.md#admission-standard), including material
-adaptations and composition. Default promotion follows the separate
-[qualification decision](prior-art-review.md#current-default-qualification):
-PAR-9/10/12 are research-only; PAR-15 remains demoted and ineligible for default use.
+adaptations and composition. Default promotion and current mechanism statuses are governed by the single
+[qualification register](prior-art-review.md#current-default-qualification).
