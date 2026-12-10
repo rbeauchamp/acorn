@@ -530,33 +530,25 @@ private def checkDepRawDiff (depDir : System.FilePath) (configFile manifestFile 
 
 private def verifyLockedDepGit (depDir realDep : System.FilePath)
     (rev configFile manifestFile : String) : IO (Std.HashSet String) := do
-  let topOut ← runDepGit depDir #["rev-parse", "--show-toplevel"]
-  unless topOut.exitCode == 0 do
-    throw (IO.userError s!"git rev-parse --show-toplevel failed in {depDir}: {topOut.stderr}")
-  let prefixOut ← runDepGit depDir #["rev-parse", "--show-prefix"]
-  unless prefixOut.exitCode == 0 && (stripNewline prefixOut.stdout).isEmpty do
+  let rpOut ← runDepGit depDir #["rev-parse", "--show-toplevel", "--show-prefix", "HEAD",
+    rev ++ "^{commit}"]
+  unless rpOut.exitCode == 0 do
+    throw (IO.userError s!"git rev-parse failed in {depDir}: {rpOut.stderr}")
+  let rpLines := (stripNewline rpOut.stdout).splitOn "\n"
+  let [topLine, prefixLine, headLine, commitLine] := rpLines
+    | throw (IO.userError s!"unexpected git rev-parse output in {depDir}")
+  unless prefixLine.isEmpty do
     throw (IO.userError s!"dependency checkout {depDir} is not a Git repository root")
-  unless (← IO.FS.realPath (stripNewline topOut.stdout)) == realDep do
+  unless (← IO.FS.realPath topLine) == realDep do
     throw (IO.userError s!"dependency checkout {depDir} Git root mismatch")
-  let revOut ← runDepGit depDir #["rev-parse", "--verify", "-q", "HEAD"]
-  unless revOut.exitCode == 0 && stripNewline revOut.stdout == rev do
+  unless headLine == rev do
     throw (IO.userError s!"dependency checkout {depDir} HEAD does not match locked revision {rev}")
-  let commitOut ← runDepGit depDir #["rev-parse", "--verify", "-q", rev ++ "^{commit}"]
-  unless commitOut.exitCode == 0 && stripNewline commitOut.stdout == rev do
+  unless commitLine == rev do
     throw (IO.userError s!"dependency checkout {depDir} literal commit {rev} is unavailable")
   let cachedOut ← runDepGit depDir
     #["diff-index", "--cached", "--quiet", "--ignore-submodules=none", rev, "--"]
   unless cachedOut.exitCode == 0 do
     throw (IO.userError s!"dependency checkout {depDir} has staged changes differing from locked revision {rev}")
-  let flagOut ← runDepGit depDir #["-c", "core.quotePath=false", "ls-files", "-v", "-z"]
-  unless flagOut.exitCode == 0 do
-    throw (IO.userError s!"git ls-files -v failed in {depDir}: {flagOut.stderr}")
-  let flagRecords := (flagOut.stdout.splitOn (String.singleton (Char.ofNat 0))).filter (!·.isEmpty)
-  if flagRecords.isEmpty then
-    throw (IO.userError s!"git ls-files -v returned no tracked files in {depDir}")
-  for record in flagRecords do
-    unless record.startsWith "H " do
-      throw (IO.userError s!"dependency checkout {depDir} has non-clean Git index flag: {record}")
   let untrackedOut ← runDepGit depDir
     #["-c", "core.quotePath=false", "ls-files", "--others", "--exclude-standard", "-z"]
   unless untrackedOut.exitCode == 0 && untrackedOut.stdout.isEmpty do
@@ -572,9 +564,9 @@ private def verifyLockedDepGit (depDir realDep : System.FilePath)
     unless tokens.getLast? == some "" do
       throw (IO.userError s!"unterminated git diff output in {depDir}")
     checkDepRawDiff depDir configFile manifestFile tokens.dropLast
-  let stageOut ← runDepGit depDir #["-c", "core.quotePath=false", "ls-files", "--stage", "-z"]
+  let stageOut ← runDepGit depDir #["-c", "core.quotePath=false", "ls-files", "-v", "--stage", "-z"]
   unless stageOut.exitCode == 0 do
-    throw (IO.userError s!"git ls-files --stage failed in {depDir}: {stageOut.stderr}")
+    throw (IO.userError s!"git ls-files -v --stage failed in {depDir}: {stageOut.stderr}")
   let stageRecords := (stageOut.stdout.splitOn (String.singleton (Char.ofNat 0))).filter (!·.isEmpty)
   if stageRecords.isEmpty then
     throw (IO.userError s!"git ls-files --stage returned no tracked files in {depDir}")
@@ -582,8 +574,10 @@ private def verifyLockedDepGit (depDir realDep : System.FilePath)
   for record in stageRecords do
     let [metaPart, path] := record.splitOn "\t"
       | throw (IO.userError s!"malformed git ls-files record in {depDir}: {record}")
-    let [mode, oid, stage] := metaPart.splitOn " "
+    let [flag, mode, oid, stage] := metaPart.splitOn " "
       | throw (IO.userError s!"malformed git ls-files metadata in {depDir}: {metaPart}")
+    unless flag == "H" do
+      throw (IO.userError s!"dependency checkout {depDir} has non-clean Git index flag: {flag} {path}")
     unless stage == "0" && isHexOid oid do
       throw (IO.userError s!"unsupported tracked entry stage or oid in {depDir}: {path}")
     if mode == "100644" || mode == "100755" then
@@ -1283,9 +1277,14 @@ public def verifyClosure (ctx : GuardContext) (module : Name) : IO (NameMap Veri
       }
   return verified
 
+private def isArtifactFileName (name : String) : Bool :=
+  name.endsWith ".olean" || name.endsWith ".olean.server" || name.endsWith ".olean.private" ||
+    name.endsWith ".ir" || name.endsWith ".ir.sig"
+
 private def admitArtifactInDir (allowUnexpectedNonModuleIR : Bool)
     (dir realDir : System.FilePath) (regFiles : Std.HashSet String) (mod : Name) (stem : String)
-    (requireModule : Bool := false) : IO AdmittedArtifacts := do
+    (requireModule : Bool := false) (subDirSet? : Option (Std.HashSet String) := none) :
+    IO AdmittedArtifacts := do
   if (moduleComponents? mod).isNone then
     throw (IO.userError s!"module {mod}: invalid module path components")
   let oleanName := s!"{stem}.olean"
@@ -1307,11 +1306,19 @@ private def admitArtifactInDir (allowUnexpectedNonModuleIR : Bool)
         throw (IO.userError s!"module {mod}: missing required module companion {dir / serverName}")
       for kind in companionKinds do
         let cname := s!"{stem}.{kind.ext}"
-        if let some cm ← symlinkMetadata? (dir / cname) then
-          unless cm.type == .file do
+        match subDirSet? with
+        | some subDirSet =>
+          if subDirSet.contains cname then
             throw (IO.userError s!"module {mod}: non-regular companion {dir / cname}")
-          unless kind.isIR && allowUnexpectedNonModuleIR do
-            throw (IO.userError s!"module {mod}: unexpected companion {dir / cname}")
+          if regFiles.contains cname then
+            unless kind.isIR && allowUnexpectedNonModuleIR do
+              throw (IO.userError s!"module {mod}: unexpected companion {dir / cname}")
+        | none =>
+          if let some cm ← symlinkMetadata? (dir / cname) then
+            unless cm.type == .file do
+              throw (IO.userError s!"module {mod}: non-regular companion {dir / cname}")
+            unless kind.isIR && allowUnexpectedNonModuleIR do
+              throw (IO.userError s!"module {mod}: unexpected companion {dir / cname}")
       let sigName := s!"{stem}.{CompanionKind.irSig.ext}"
       let irName := s!"{stem}.{CompanionKind.ir.ext}"
       let hasSig := regFiles.contains sigName
@@ -1324,32 +1331,38 @@ private def admitArtifactInDir (allowUnexpectedNonModuleIR : Bool)
         pure (none, none)
   return { oleanPath, companions?, irPair? }
 
-private def admitCoreFile (ctx : GuardContext) (verified : NameMap VerifiedMod)
-    (dir realDir : System.FilePath) (regFiles : Std.HashSet String) (mod : Name) (stem : String) :
+private def admitCoreFile (allRootSet : NameSet) (verified : NameMap VerifiedMod)
+    (dir realDir : System.FilePath) (regFiles : Std.HashSet String) (mod : Name) (stem : String)
+    (subDirSet? : Option (Std.HashSet String) := none) :
     IO AdmittedArtifacts := do
-  if ctx.allModules.contains mod || verified.contains mod then
+  if allRootSet.contains mod || verified.contains mod then
     throw (IO.userError s!"core module {mod} collides with workspace module")
-  admitArtifactInDir true dir realDir regFiles mod stem false
+  admitArtifactInDir true dir realDir regFiles mod stem false subDirSet?
 
-private partial def walkCoreDir (ctx : GuardContext) (verified : NameMap VerifiedMod)
+private partial def walkCoreDir (allRootSet : NameSet) (verified : NameMap VerifiedMod)
     (dir realDir : System.FilePath) (prefixMod : Name) (acc : NameMap AdmittedArtifacts) :
     IO (NameMap AdmittedArtifacts) := do
   let entries ← dir.readDir
   let mut regFiles : Std.HashSet String := {}
   let mut subDirs : Array String := #[]
+  let mut subDirSet : Std.HashSet String := {}
   for entry in entries do
     let name := entry.fileName
     let metaData ← (dir / name).symlinkMetadata
     match metaData.type with
-    | .file => regFiles := regFiles.insert name
-    | .dir => subDirs := subDirs.push name
+    | .file =>
+      if isArtifactFileName name then
+        regFiles := regFiles.insert name
+    | .dir =>
+      subDirs := subDirs.push name
+      subDirSet := subDirSet.insert name
     | _ => throw (IO.userError s!"non-regular entry in sysroot library: {dir / name}")
   let mut out := acc
   for name in regFiles do
     if name.endsWith ".olean" then
       let stem := (name.dropEnd 6).toString
       let mod := prefixMod.str stem
-      let art ← admitCoreFile ctx verified dir realDir regFiles mod stem
+      let art ← admitCoreFile allRootSet verified dir realDir regFiles mod stem (some subDirSet)
       out := out.insert mod art
   for subName in subDirs do
     let subMod := prefixMod.str subName
@@ -1359,11 +1372,12 @@ private partial def walkCoreDir (ctx : GuardContext) (verified : NameMap Verifie
     let realSub ← IO.FS.realPath subDir
     unless realSub == realDir / subName do
       throw (IO.userError s!"sysroot library directory {subDir} resolves outside {realDir}")
-    out ← walkCoreDir ctx verified subDir realSub subMod out
+    out ← walkCoreDir allRootSet verified subDir realSub subMod out
   return out
 
 public def admitCoreModules (ctx : GuardContext) (verified : NameMap VerifiedMod) :
     IO (NameMap AdmittedArtifacts) := do
+  let allRootSet : NameSet := ctx.allModules.foldl (fun acc m => acc.insert m) {}
   for pfx in toolchainPrefixes do
     let pfxStr := pfx.toString (escape := false)
     if (← symlinkMetadata? (System.FilePath.mk ".lake/build/lib/lean" / pfxStr)).isSome then
@@ -1387,7 +1401,7 @@ public def admitCoreModules (ctx : GuardContext) (verified : NameMap VerifiedMod
           throw (IO.userError s!"non-regular or case-mismatched sysroot artifact: {ctx.sysrootLib / cname}")
         pfxRegFiles := pfxRegFiles.insert cname
     if pfxRegFiles.contains s!"{pfxStr}.olean" then
-      let art ← admitCoreFile ctx verified ctx.sysrootLib realSysrootLib pfxRegFiles pfx pfxStr
+      let art ← admitCoreFile allRootSet verified ctx.sysrootLib realSysrootLib pfxRegFiles pfx pfxStr
       out := out.insert pfx art
     let pfxDir := ctx.sysrootLib / pfxStr
     if let some dm ← symlinkMetadata? pfxDir then
@@ -1396,7 +1410,7 @@ public def admitCoreModules (ctx : GuardContext) (verified : NameMap VerifiedMod
       let realPfxDir ← IO.FS.realPath pfxDir
       unless realPfxDir == realSysrootLib / pfxStr do
         throw (IO.userError s!"sysroot library directory {pfxDir} resolves outside {realSysrootLib}")
-      out ← walkCoreDir ctx verified pfxDir realPfxDir pfx out
+      out ← walkCoreDir allRootSet verified pfxDir realPfxDir pfx out
   if out.isEmpty then
     throw (IO.userError s!"no admitted core toolchain modules found under {ctx.sysrootLib}")
   return out
@@ -1410,19 +1424,24 @@ private def trackedContainsModule (tracked : Std.HashSet String) (mod : Name) : 
       tracked.fold (init := false) fun acc p => acc || p.endsWith ("/" ++ rel)
 
 private partial def walkPkgLibDir (pkgDir : System.FilePath) (pkgName? : Option Name)
-    (allRootModules : Array Name) (requireModule : Name → Bool)
+    (allRootSet : NameSet) (requireModule : Name → Bool)
     (trackedSourceSet? : Option (Std.HashSet String))
     (dir realDir : System.FilePath) (prefixMod : Name) (acc : NameMap VerifiedMod) :
     IO (NameMap VerifiedMod) := do
   let entries ← dir.readDir
   let mut regFiles : Std.HashSet String := {}
   let mut subDirs : Array String := #[]
+  let mut subDirSet : Std.HashSet String := {}
   for entry in entries do
     let name := entry.fileName
     let metaData ← (dir / name).symlinkMetadata
     match metaData.type with
-    | .file => regFiles := regFiles.insert name
-    | .dir => subDirs := subDirs.push name
+    | .file =>
+      if isArtifactFileName name then
+        regFiles := regFiles.insert name
+    | .dir =>
+      subDirs := subDirs.push name
+      subDirSet := subDirSet.insert name
     | _ => throw (IO.userError s!"non-regular entry in build library: {dir / name}")
   let mut out := acc
   for name in regFiles do
@@ -1433,10 +1452,10 @@ private partial def walkPkgLibDir (pkgDir : System.FilePath) (pkgName? : Option 
         throw (IO.userError s!"package {pkgDir} build artifact shadows core module {mod}")
       match pkgName? with
       | none =>
-        unless allRootModules.contains mod do
+        unless allRootSet.contains mod do
           throw (IO.userError s!"uninventoried root build artifact: {mod} in {dir}")
       | some depName =>
-        if allRootModules.contains mod then
+        if allRootSet.contains mod then
           throw (IO.userError s!"dependency {depName} module {mod} collides with root module")
         if out.contains mod then
           throw (IO.userError s!"duplicate module {mod} across locked dependencies ({depName})")
@@ -1445,6 +1464,7 @@ private partial def walkPkgLibDir (pkgDir : System.FilePath) (pkgName? : Option 
             throw (IO.userError
               s!"untracked local workspace build artifact: {mod} in {depName}")
       let art ← admitArtifactInDir true dir realDir regFiles mod stem (requireModule mod)
+        (some subDirSet)
       out := out.insert mod { pkgDir, pkgName?, artifacts := art }
   for subName in subDirs do
     let subMod := prefixMod.str subName
@@ -1454,12 +1474,12 @@ private partial def walkPkgLibDir (pkgDir : System.FilePath) (pkgName? : Option 
     let realSub ← IO.FS.realPath subDir
     unless realSub == realDir / subName do
       throw (IO.userError s!"build library directory {subDir} resolves outside {realDir}")
-    out ← walkPkgLibDir pkgDir pkgName? allRootModules requireModule trackedSourceSet?
+    out ← walkPkgLibDir pkgDir pkgName? allRootSet requireModule trackedSourceSet?
       subDir realSub subMod out
   return out
 
 private def admitPkgLibTree (pkgDir : System.FilePath) (pkgName? : Option Name)
-    (allRootModules : Array Name) (requireModule : Name → Bool) (allowMissingDir : Bool)
+    (allRootSet : NameSet) (requireModule : Name → Bool) (allowMissingDir : Bool)
     (trackedSourceSet? : Option (Std.HashSet String))
     (acc : NameMap VerifiedMod) : IO (NameMap VerifiedMod) := do
   let libDir := pkgDir / ".lake" / "build" / "lib" / "lean"
@@ -1473,28 +1493,31 @@ private def admitPkgLibTree (pkgDir : System.FilePath) (pkgName? : Option Name)
     let realLib ← IO.FS.realPath checkedLib
     unless realLib == realPkg / ".lake" / "build" / "lib" / "lean" do
       throw (IO.userError s!"build library {checkedLib} resolves outside {pkgDir}")
-    walkPkgLibDir pkgDir pkgName? allRootModules requireModule trackedSourceSet?
+    walkPkgLibDir pkgDir pkgName? allRootSet requireModule trackedSourceSet?
       checkedLib realLib .anonymous acc
 
 public def admitBuildClosure (ctx : GuardContext) (requiredRoots : Array Name)
     (requireModule : Name → Bool := fun _ => false)
-    (includeDeps : Bool := true) : IO AdmittedClosure := do
+    (includeDeps : Bool := true)
+    (includeExternalDeps : Bool := true) : IO AdmittedClosure := do
+  let allRootSet : NameSet := ctx.allModules.foldl (fun acc m => acc.insert m) {}
   let mut verified : NameMap VerifiedMod := {}
   if (← symlinkMetadata? ".lake/build/lib/lean").isSome || !requiredRoots.isEmpty then
     let allowMissingRoot := requiredRoots.isEmpty ||
-      requiredRoots.all (fun m => isToolchainPrefix m || !ctx.allModules.contains m)
-    verified ← admitPkgLibTree "." none ctx.allModules requireModule allowMissingRoot none verified
+      requiredRoots.all (fun m => isToolchainPrefix m || !allRootSet.contains m)
+    verified ← admitPkgLibTree "." none allRootSet requireModule allowMissingRoot none verified
   if includeDeps then
     for dep in ctx.deps do
-      let depRequireModule : Name → Bool :=
-        if dep.isLocalWorkspace then (fun _ => true) else (fun _ => false)
-      let depTracked? : Option (Std.HashSet String) :=
-        if dep.isLocalWorkspace then dep.trackedFiles else none
-      if dep.isLocalWorkspace && depTracked?.isNone then
-        throw (IO.userError
-          s!"local workspace package {dep.dirName} lacks tracked file inventory")
-      verified ← admitPkgLibTree dep.pkgDir (some dep.name) ctx.allModules
-        depRequireModule true depTracked? verified
+      if includeExternalDeps || dep.isLocalWorkspace then
+        let depRequireModule : Name → Bool :=
+          if dep.isLocalWorkspace then (fun _ => true) else (fun _ => false)
+        let depTracked? : Option (Std.HashSet String) :=
+          if dep.isLocalWorkspace then dep.trackedFiles else none
+        if dep.isLocalWorkspace && depTracked?.isNone then
+          throw (IO.userError
+            s!"local workspace package {dep.dirName} lacks tracked file inventory")
+        verified ← admitPkgLibTree dep.pkgDir (some dep.name) allRootSet
+          depRequireModule true depTracked? verified
   let coreArtifacts ← admitCoreModules ctx verified
   for root in requiredRoots do
     unless verified.contains root || coreArtifacts.contains root do

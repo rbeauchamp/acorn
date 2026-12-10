@@ -404,18 +404,22 @@ def r2a2CapStateFormat_boundedExact (w : Acorn.Wire.WireInterface) :
 theorem r2a2CapStateFormat_maxBytes_eq (w : Acorn.Wire.WireInterface) :
     (r2a2CapStateFormat_boundedExact w).bounds.maxBytes =
       r2a2CapMaxPayloadBytes w.iface.maxActions.word.toNat := by
-  simp only [r2a2CapStateFormat_boundedExact,
-    Acorn.CompactTrunk.bounded32Format_boundedExact,
-    Checkpoint.Format.BoundedExact.named, Checkpoint.Format.map_boundedExact,
-    Checkpoint.Format.pair_boundedExact, Checkpoint.Format.vector_boundedExact,
-    Checkpoint.Format.option_boundedExact, Checkpoint.Format.fin_boundedExact,
-    Checkpoint.Format.filterMapRange32_boundedExact, Checkpoint.Format.ofCodecBounded,
-    Checkpoint.binary32Codec_boundedCanonical,
-    Checkpoint.CodecResourceBounds.wrap, Checkpoint.CodecResourceBounds.pair,
-    Checkpoint.CodecResourceBounds.repeatCount, Checkpoint.CodecResourceBounds.taggedOption,
-    Checkpoint.CodecResourceBounds.fixedBytes,
-    Acorn.CompactTrunk.xoshiroFormat_maxBytes, Acorn.DiagonalRtu.finite32Format_maxBytes,
-    r2a2CapObsDim, r2a2CapBankSize, r2a2CapSparseCount, r2a2CapMaxPayloadBytes]
+  let a := w.iface.maxActions.word.toNat
+  let xf := Acorn.CompactTrunk.xoshiroFormat_boundedExact.bounds.maxBytes
+  let f32 := Acorn.DiagonalRtu.finite32Format_boundedExact.bounds.maxBytes
+  have hDef :
+      (r2a2CapStateFormat_boundedExact w).bounds.maxBytes =
+        (xf + (2 + f32)) +
+        (((512 * f32 + (64 * f32 + (512 * f32 + 64 * f32))) +
+          ((a * 64 * f32 + (a * 64 * 4 + a * 64 * f32)) +
+            ((a * 64 * f32 + (a * 64 * 4 + a * 64 * f32)) +
+              (a * f32 + (a * 4 + a * f32))))) +
+          ((64 * f32 + (64 * f32 + (64 * f32 + 64 * 2))) +
+            (1 + (64 * f32 + (64 * f32 + (64 * f32 + (64 * f32 + (4 + f32)))))))) := rfl
+  rw [hDef]
+  dsimp only [xf, f32]
+  rw [Acorn.CompactTrunk.xoshiroFormat_maxBytes, Acorn.DiagonalRtu.finite32Format_maxBytes]
+  unfold r2a2CapMaxPayloadBytes
   omega
 
 theorem r2a2CapMaxPayloadBytes_lt_pow32 (w : Acorn.Wire.WireInterface) :

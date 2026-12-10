@@ -228,7 +228,7 @@ def audit (includeHostApps : Bool := false) (requireClean : Bool := true) : IO U
     throw (IO.userError "collision-audit: no workspace modules discovered")
   let requiredMods := tagged.map Prod.fst
   let admitted ← AcornArtifacts.admitBuildClosure ctx requiredMods
-    (requireModule := fun _ => true) (includeDeps := true)
+    (requireModule := fun _ => true) (includeDeps := true) (includeExternalDeps := false)
   let mut seenDecls : Std.HashMap Name (DeclEntry TheoremSig) := {}
   let mut collisions : Array Collision := #[]
   let mut declCount := 0
