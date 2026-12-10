@@ -1,7 +1,7 @@
 module
 
 public import Acorn.Handcrafted.StepParts
-public import AcornVerif.CurrentPreReward
+public import AcornRung1Archive.CurrentPreReward
 public import AcornVerif.CurrentControl
 
 @[expose] public section

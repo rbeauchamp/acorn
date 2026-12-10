@@ -306,44 +306,52 @@ proposed in [#132](https://github.com/rbeauchamp/acorn/issues/132)).
 ### Learned-state results and changes to the agent's learners
 
 A result on learned agent state
-([#295](https://github.com/rbeauchamp/acorn/issues/295)) is stated in a fixed
+([#295](https://github.com/rbeauchamp/acorn/issues/295), closed as superseded on
+2026-12-05) was stated in a fixed
 frame (**Frame 1**, pinned-baseline single-seam Mode B).
 [The frame of a learned-state result](docs/learned-state-frame.md) is
 its plain-word account (its head records the owner's confirmation and
-revisions). The Lean is
-`lean/AcornVerif/Targets/LearnedState.lean` and
-`lean/AcornVerif/Targets/LearnedStateAcorn.lean`, and the agent it names is
-pinned by `lean/AcornVerif/Targets/LearnedStateAcorn.frame`.
+revisions). Frame 1 is retired off the hot verification gate: its Lean is archived in
+`lean/AcornRung1Archive/Targets/LearnedState.lean` and
+`lean/AcornRung1Archive/Targets/LearnedStateAcorn.lean`, and its former Frame-1
+pin *lean/AcornVerif/Targets/LearnedStateAcorn.frame* was retired off the hot
+gate in favor of the active Frame-2 pin
+`packages/acorn-contracts-verif/AcornContractsVerif/Targets/TrackBRung.frame`.
 
-- **What a Frame-1 submission adds:** a state mechanism, a family of worlds and a goal,
+- **What a Frame-1 submission added (historical):** a state mechanism, a family of worlds and a goal,
   and the choice of a standard configuration apart from the seed and the
-  research profile, which is the primitive profile. It does not change the
+  research profile, which is the primitive profile. It did not change the
   agent's learners, the way the agent chooses actions or the way it explores.
   A goal is two conditions on the run without its exploratory flags, one on the
   whole run and one on each step. The frame's verdict asks the first, and from
   some time on the second at every step at which the agent did not explore.
-- **How a learner change lands under Frame 1:** separately, and first. It is its own pull
-  request to the agent, which states and proves what the change is for on its
-  own terms and passes the same review and the same gate as any other
-  contribution. A change to the agent alters the type or value of definitions
-  the frame pins, so the frame check fails until the pin file is made again;
-  a change to a pinned theorem's proof alone does not. The pin file is in
-  the owner's directory, so the new pin comes under the owner's review with the
-  change, and the pull request merges only on the owner's word. Only then does
+- **How a learner change landed under Frame 1 (historical):** separately, and first. It was its own pull
+  request to the agent, which stated and proved what the change was for on its
+  own terms and passed the same review and the same gate as any other
+  contribution. Under the former Frame-1 pin, a change to the agent altered the
+  type or value of definitions the frame pinned, so the frame check failed until
+  the pin file was made again; a change to a pinned theorem's proof alone did
+  not. Because the pin file lived in the owner's directory, the new pin came
+  under the owner's review with the change, and the pull request merged only on
+  the owner's word. Only then could
   a learned-state submission build its mechanism on the changed agent.
-  Theorems already proved about the earlier agent have to be proved again for
-  the new one, and a later result is compared against the changed agent, not
+  Theorems already proved about the earlier agent had to be proved again for
+  the new one, and a later result was compared against the changed agent, not
   against the agent as it stood before. Per
   [A claim of discovery](docs/review-protocol.md#a-claim-of-discovery), staging
   a prerequisite baseline-learner pull request specifically to supply a
   co-designed coupling interface for a subsequent submission still triggers the
   compositional anti-inflation gates (**C1–C4**).
-- **Frame 2 (co-designed compositional and whole-agent discovery):** submissions
-  that co-design two or more coupled subsystems or introduce a competing
-  whole-agent `Kernel.Agent` architecture do not reopen Frame 1 (`#295`). They
+- **Frame 2 (active co-designed compositional and whole-agent discovery):** submissions
+  that introduce learned state, co-design two or more coupled subsystems, or introduce a competing
+  whole-agent `Kernel.Agent` architecture do not reopen retired Frame 1 (`#295`). They
   use **Frame 2** (Track B / Mode A per
   [architectural intent](docs/architectural-intent.md) and
-  [architectural foundation](docs/architecture-foundation.md)), where all world
+  [architectural foundation](docs/architecture-foundation.md)), whose Track-B
+  target definitions are pinned on the hot gate by
+  `packages/acorn-contracts-verif/AcornContractsVerif/Targets/TrackBRung.frame`
+  (under owner-guarded `packages/acorn-contracts-verif/` in `.github/CODEOWNERS`,
+  checked by `frame-check`), where all world
   classes, goals, resource contracts, and ablation comparators are
   contract-owned external agents evaluated through the outer `Kernel.World` /
   `Kernel.Agent` loop with full `Acorn.Departure` rules across the entire action
@@ -361,9 +369,9 @@ pinned by `lean/AcornVerif/Targets/LearnedStateAcorn.frame`.
   Nor does it certify that the goal is a task anyone would pose: a complete
   result gives, of each compared agent, a world in which that agent's run,
   exploratory flags included, is the agent's own run at no seed
-  (`AcornVerif.LearnedState.Result.separated`), and the frame admits the goal
+  (*AcornVerif.LearnedState.Result.separated*), and the frame admits the goal
   whose condition asks only that the run, apart from its flags, be the agent's
-  own at some seed (`AcornVerif.LearnedState.recognizer`). It goes to a
+  own at some seed (*AcornVerif.LearnedState.recognizer*). It goes to a
   referee with the eight questions the account lists. A submission that does
   not prove all seven is partial, and is recorded by which of them it proved,
   with any assumption stated.
@@ -386,25 +394,25 @@ pinned by `lean/AcornVerif/Targets/LearnedStateAcorn.frame`.
   theorem about what the learners acquire after a first reward and for one
   designed place where a state feature enters the default agent; the seven
   statements name neither.
-- **That the frame is not empty** is proved of a small agent of its own, not
-  of Acorn's: `lean/AcornVerif/LearnedStateSmall.lean` proves all seven
-  statements of it with one mechanism and one task
-  (`AcornVerif.LearnedState.Small.inhabited`).
-  `lean/AcornVerif/LearnedStateRefusals.lean` proves that the same small agent
-  with the same mechanism has no complete result on two variants of that task:
-  one whose goal gains an alternative that a constant answer satisfies
-  (`AcornVerif.LearnedState.Small.alternative_refused`), and one over the
+- **That the frame is not empty** was proved of a small agent of its own, not
+  of Acorn's (these Frame-1 small-agent witness and refusal proofs were
+  retired off the hot verification gate): formerly
+  *lean/AcornVerif/LearnedStateSmall.lean* proved all seven statements of it
+  with one mechanism and one task (*AcornVerif.LearnedState.Small.inhabited*),
+  and *lean/AcornVerif/LearnedStateRefusals.lean* proved that the same small
+  agent with the same mechanism has no complete result on two variants of that
+  task: one whose goal gains an alternative that a constant answer satisfies
+  (*AcornVerif.LearnedState.Small.alternative_refused*), and one over the
   worlds in which the cue the mechanism holds is itself the answer
-  (`AcornVerif.LearnedState.Small.remembered_refused`). Both are statements
-  about that agent with that mechanism. Two general theorems refuse a kind of
-  result only under their hypotheses. No mechanism has a complete result on a
+  (*AcornVerif.LearnedState.Small.remembered_refused*). Both are statements
+  about that agent with that mechanism. Two general theorems refused a kind of
+  result only under their hypotheses: no mechanism has a complete result on a
   task whose goal some agent that never explores, and whose output is a
   function of the current percept, meets at some seed in every world of the
-  family
-  (`AcornVerif.LearnedState.Result.history_free_refused`). A mechanism has
-  none on a task where, with that mechanism kept, stores fixed in advance meet
-  the goal at some seed in every world of the family
-  (`AcornVerif.LearnedState.fixed_stores_refused`).
+  family (*AcornVerif.LearnedState.Result.history_free_refused*), and a
+  mechanism has none on a task where, with that mechanism kept, stores fixed
+  in advance meet the goal at some seed in every world of the family
+  (*AcornVerif.LearnedState.fixed_stores_refused*).
 
 ### AI-generated contributions
 

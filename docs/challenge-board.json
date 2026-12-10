@@ -1,9 +1,5 @@
 {"untrusted_fields": ["title", "contract"],
- "targets":
- [{"proved_by": null,
-   "name": "AcornVerif.Targets.Json.parse_complete",
-   "file": "lean/AcornVerif/Targets/Json.lean",
-   "challenge": 163}],
+ "targets": [],
  "regenerate":
  "https://github.com/rbeauchamp/acorn/blob/main/docs/challenges.md#regenerating-the-board",
  "partial_or_negative": [],

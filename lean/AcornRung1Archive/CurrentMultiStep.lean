@@ -1,8 +1,8 @@
 module
 
-public import AcornVerif.CurrentLearnerStep
+public import AcornRung1Archive.CurrentLearnerStep
 public import AcornVerif.CurrentPortable
-public import AcornVerif.CurrentFirstChoice
+public import AcornRung1Archive.CurrentFirstChoice
 public import AcornRung1Archive.CurrentFrameSize
 public import AcornRung1Archive.CurrentOnePlace
 public import Mathlib.Tactic.Linarith

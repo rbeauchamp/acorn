@@ -1,7 +1,6 @@
 module
 
 import AcornTools.AxiomPins.Core
-import AcornVerif.CurrentAccounting
 import AcornVerif.CurrentAgent
 import AcornVerif.CurrentBackupBounds
 import AcornVerif.CurrentControl
@@ -10,9 +9,7 @@ import AcornVerif.CurrentLearner
 import AcornVerif.CurrentLearnerArithmetic
 import AcornVerif.CurrentLearnerCheck
 import AcornVerif.CurrentLifetime
-import AcornVerif.CurrentOak
 import AcornVerif.CurrentPrediction
-import AcornVerif.CurrentRetirement
 import AcornVerif.CurrentRetirementRounding
 import AcornVerif.CurrentState
 import AcornVerif.CurrentTemporal
@@ -308,30 +305,10 @@ private def pins03 : Array (Lean.Name × Array Lean.Name) := #[
   (`AcornVerif.CurrentLearnerCheck.resumable_iff,
     #[`propext, `Classical.choice, `Quot.sound]),
   (`AcornVerif.CurrentFeatureConsumers.managed_resumable,
-    #[`propext, `Classical.choice, `Quot.sound]),
-  (`AcornVerif.CurrentRetirement.add_zero_numeric,
-    #[`propext, `Classical.choice, `Quot.sound]),
-  (`AcornVerif.CurrentRetirement.retireIndex_predict,
-    #[`propext, `Classical.choice, `Quot.sound]),
-  (`AcornVerif.CurrentRetirement.retire_step_error,
-    #[`propext, `Classical.choice, `Quot.sound]),
-  (`AcornVerif.CurrentRetirement.retire_step_error_absent,
     #[`propext, `Classical.choice, `Quot.sound])
 ]
 
 private def pins04 : Array (Lean.Name × Array Lean.Name) := #[
-  (`AcornVerif.CurrentRetirement.controller_retire_values,
-    #[`propext, `Classical.choice, `Quot.sound]),
-  (`AcornVerif.CurrentRetirement.replace_zero,
-    #[`propext, `Classical.choice, `Quot.sound]),
-  (`AcornVerif.CurrentRetirement.replace_predictions,
-    #[`propext, `Classical.choice, `Quot.sound]),
-  (`AcornVerif.CurrentRetirement.replace_aggregates,
-    #[`propext, `Classical.choice, `Quot.sound]),
-  (`AcornVerif.CurrentRetirement.replace_neutral,
-    #[`propext, `Classical.choice, `Quot.sound]),
-  (`AcornVerif.CurrentRetirement.zero_add_numeric,
-    #[`propext, `Classical.choice, `Quot.sound]),
   (`AcornVerif.CurrentRetirementRounding.nearest_lower,
     #[`propext, `Classical.choice, `Quot.sound]),
   (`AcornVerif.CurrentRetirementRounding.rounded_grid_lower,
@@ -422,60 +399,6 @@ private def pins05 : Array (Lean.Name × Array Lean.Name) := #[
   (`AcornVerif.CurrentBackupBounds.prediction_numeric_bounds,
     #[`propext, `Classical.choice, `Quot.sound]),
   (`AcornVerif.CurrentBackupBounds.option_td_error_termination_conditional,
-    #[`propext, `Classical.choice, `Quot.sound]),
-  (`AcornVerif.CurrentOak.planningBoundary_models,
-    #[`propext, `Classical.choice, `Quot.sound]),
-  (`AcornVerif.CurrentOak.planningBoundary_values,
-    #[`propext, `Classical.choice, `Quot.sound]),
-  (`AcornVerif.CurrentOak.planFree_realizes,
-    #[`propext, `Classical.choice, `Quot.sound]),
-  (`AcornVerif.CurrentOak.planFree_writes,
-    #[`propext, `Classical.choice, `Quot.sound]),
-  (`AcornVerif.CurrentOak.frame_congr,
-    #[`propext, `Classical.choice, `Quot.sound]),
-  (`AcornVerif.CurrentOak.step_frame,
-    #[`propext, `Classical.choice, `Quot.sound]),
-  (`AcornVerif.CurrentOak.act_extras,
-    #[`propext, `Classical.choice, `Quot.sound]),
-  (`AcornVerif.CurrentOak.extras_departures,
-    #[`propext, `Classical.choice, `Quot.sound]),
-  (`AcornVerif.CurrentOak.followTemporal_event,
-    #[`propext, `Classical.choice, `Quot.sound]),
-  (`AcornVerif.CurrentOak.step_event_primitive,
-    #[`propext, `Classical.choice, `Quot.sound]),
-  (`AcornVerif.CurrentAccounting.select_relabel,
-    #[`propext, `Classical.choice, `Quot.sound]),
-  (`AcornVerif.CurrentAccounting.step_learners,
-    #[`propext, `Classical.choice, `Quot.sound]),
-  (`AcornVerif.CurrentAccounting.act_learners,
-    #[`propext, `Classical.choice, `Quot.sound]),
-  (`AcornVerif.CurrentAccounting.act_accounting,
-    #[`propext, `Classical.choice, `Quot.sound]),
-  (`AcornVerif.CurrentAccounting.executed_actions,
-    #[`propext, `Classical.choice, `Quot.sound]),
-  (`AcornVerif.CurrentOak.planFree_planned,
-    #[`propext, `Classical.choice, `Quot.sound]),
-  (`AcornVerif.CurrentOak.decideOption_event,
-    #[`propext, `Classical.choice, `Quot.sound]),
-  (`AcornVerif.CurrentOak.continuation_cap,
-    #[`propext, `Classical.choice, `Quot.sound]),
-  (`AcornVerif.CurrentOak.settleFollowing_event,
-    #[`propext, `Classical.choice, `Quot.sound]),
-  (`AcornVerif.CurrentOak.followOptions_event,
-    #[`propext, `Classical.choice, `Quot.sound]),
-  (`AcornVerif.CurrentOak.takeoverValue_event,
-    #[`propext, `Classical.choice, `Quot.sound]),
-  (`AcornVerif.CurrentOak.dispatchMeta_event,
-    #[`propext, `Classical.choice, `Quot.sound]),
-  (`AcornVerif.CurrentOak.step_event,
-    #[`propext, `Classical.choice, `Quot.sound]),
-  (`AcornVerif.CurrentOak.closeOption_reason,
-    #[`propext, `Classical.choice, `Quot.sound]),
-  (`AcornVerif.CurrentOak.startTemporal_event,
-    #[`propext, `Classical.choice, `Quot.sound]),
-  (`AcornVerif.CurrentOak.startOption_event,
-    #[`propext, `Classical.choice, `Quot.sound]),
-  (`AcornVerif.CurrentOak.settle_unstarted,
     #[`propext, `Classical.choice, `Quot.sound])
 ]
 
