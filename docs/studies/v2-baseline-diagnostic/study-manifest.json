@@ -5,7 +5,7 @@
   "band": "band2_diagnostic",
   "status": "completed",
   "agent_package": "acorn-agent-v2",
-  "evaluated_commit": "a0cfefb822a421f73c56022985bb7e1e3a2235bf",
+  "evaluated_commit": "022d18328af8f340063d33fa93d4b3e9ec751322",
   "acceptance_standing": "none",
   "owner_run_authorization": "authorized_2026-12-07",
   "protocol_file": "docs/studies/v2-baseline-diagnostic/protocol.md",
