@@ -10,6 +10,7 @@ import AcornContractsVerif.Frame2Witnesses
 import AcornContractsVerif.Frame2PolyWitnesses
 import AcornContractsVerif.NonInterference
 import AcornContractsVerif.PolyKernel
+import AcornContractsVerif.PolyWork
 import AcornContractsVerif.Replay
 import AcornVerif.Resource.WordKernel
 import AcornContractsVerif.Targets.TrackBRung
@@ -17,6 +18,8 @@ import AcornContractsVerif.Targets.TrackBRungWitnesses
 import AcornContractsVerif.Visits
 import AcornContractsVerif.WireCodec
 import AcornContractsVerif.WorldClass
+import AcornContractsVerif.OnceOnly
+import AcornVerif.R2A2CapOnceOnly
 
 public meta section
 
@@ -286,10 +289,127 @@ private def pins01 : Array (Lean.Name × Array Lean.Name) := #[
   (`AcornVerif.Targets.TrackBRung.TrackBHighProbStatement.refuses_uncoupledRouter,
     #[`propext, `Classical.choice, `Quot.sound]),
   (`AcornVerif.Targets.TrackBRung.TrackBPacHighProbStatement.refuses_uncoupledRouter,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.PolyWork.CostedKernelAgent.ofKernelWith_workWithin_iff,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.PolyWork.CostedKernelAgent.ofKernelWithCosted_workWithin,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.PolyWork.polyCodecWithin_memoryBitsWithin,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.PolyWork.ResourceBoundedPolyAgent.mono,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.PolyWork.ResourceBoundedPolyAgent.resume,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.PolyWork.trackBRungStatement_resourceBounded,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.PolyWork.beyondCapacity_unsolved_polyResourceBounded,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.PolyWork.inhabited_resourceBoundedPolyAgent,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.PolyWork.unboundedClockWorkAgent_refused_all_work,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.PolyWork.heavyZeroByteAgent_codec_admitted_work_refused,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.PolyWork.rewardLoopZeroByteAgent_codec_admitted_work_refused,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.PolyWork.workOnly_classResourceGap_inhabited,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.PolyWork.workOnly_workDependent,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.PolyWork.foldl_not_within_of_le,
+    #[`propext, `Quot.sound])
+]
+
+private def pinsOnceOnly : Array (Lean.Name × Array Lean.Name) := #[
+  (`AcornVerif.OnceOnly.session_step_matches_wireFactoryToPolyAgent,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.OnceOnly.polyHistorian_actions,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.OnceOnly.polyHistorian_unbounded,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.OnceOnly.polyHistorian_refuted_by_onceOnlyNoReplay,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.OnceOnly.onceOnlyEvents_no_stored_or_external,
+    #[`propext]),
+  (`AcornVerif.OnceOnly.onceOnlyEvents_directCountUpTo_le_one,
+    #[`propext, `Quot.sound]),
+  (`AcornVerif.OnceOnly.onceOnlyEvents_directCountUpTo_eq_one_of_mem,
+    #[`propext, `Quot.sound]),
+  (`AcornVerif.OnceOnly.onceOnlyEvents_postCheckpoint_preserves_preCheckpoint_count,
+    #[`propext, `Quot.sound]),
+  (`AcornVerif.OnceOnly.onceOnlyEvents_append_nonDirect,
+    #[`propext]),
+  (`AcornVerif.OnceOnly.OnceOnlyNoReplay.checkpointRoundtrip_resume,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.OnceOnly.PolyWireFactoryOnceOnly.session_step_preserves,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.OnceOnly.replayBufferAgent_trace_refutes_onceOnly,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.OnceOnly.replayBufferAgent_violates_bufferNonInterference,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.OnceOnly.replayBufferAgent_not_pendingOverwrite,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.OnceOnly.replayBufferAgent_refuted_by_onceOnlyNoReplay,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.OnceOnly.replayBufferAgent_reachable_replays_lag1,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.OnceOnly.stickySlotReplay_not_pendingOverwrite,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.OnceOnly.stickySlotReplay_refuted_by_onceOnlyNoReplay,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.OnceOnly.externalInjectAct_not_streamDetermined,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.OnceOnly.externalInjectAct_no_onceOnlyNoReplay,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.OnceOnly.externalDatasetAgent_trace_refutes_onceOnly,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.OnceOnly.externalDatasetAgent_violates_nonInterference,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.OnceOnly.externalDatasetAgent_not_pendingOverwrite,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.OnceOnly.externalDatasetAgent_refuted_by_onceOnlyNoReplay,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.OnceOnly.doubleLearn_refutes_onceOnly,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.OnceOnly.onlineModelPlanner_directCountUpTo_le_one,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.OnceOnly.onlineModelPlanner_directCountUpTo_eq_one,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.OnceOnly.onlineModelPlanner_executes_planBackups,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.R2A2CapOnceOnly.onArrival_iff_toOneStreamUpdate,
+    #[`propext, `Quot.sound]),
+  (`AcornVerif.R2A2CapOnceOnly.noAgentReset_iff_toOneStreamUpdate,
+    #[`propext, `Quot.sound]),
+  (`AcornVerif.R2A2CapOnceOnly.eventsToOneStreamUpdates_onceOnly,
+    #[`propext, `Quot.sound]),
+  (`AcornVerif.R2A2CapOnceOnly.eventsToOneStreamUpdates_noReset,
+    #[`propext, `Quot.sound]),
+  (`AcornVerif.R2A2CapOnceOnly.r2a2CapInv_init,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.R2A2CapOnceOnly.r2a2CapInv_step,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.R2A2CapOnceOnly.r2a2Cap_session_step_preserves,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.R2A2CapOnceOnly.r2a2Cap_twoStep_learned_entry,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.R2A2CapOnceOnly.r2a2CapPrevOverwriteLaw_of_step_prev_eq,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.R2A2CapOnceOnly.r2a2CapStep_prev_eq_nextPending,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.R2A2CapOnceOnly.r2a2Cap_pendingMarkovOverwrite,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.R2A2CapOnceOnly.r2a2Cap_directCountUpTo_le_one,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.R2A2CapOnceOnly.r2a2Cap_directCountUpTo_eq_one,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.R2A2CapOnceOnly.r2a2Cap_checkpointRoundtrip_onceOnly,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.R2A2CapOnceOnly.r2a2CapWireFactory_onceOnly_certified,
     #[`propext, `Classical.choice, `Quot.sound])
 ]
 
-def pins : Array (Lean.Name × Array Lean.Name) := pins01
+def pins : Array (Lean.Name × Array Lean.Name) := pins01 ++ pinsOnceOnly
 
 run_cmd AcornTools.AxiomPins.verifyPins pins
 

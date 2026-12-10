@@ -21,6 +21,12 @@ import AcornVerif.Intent.WorldInterfaceImplementation
 import AcornVerif.Intent.OneStreamImplementation
 import AcornVerif.Intent.StreamPostconditionImplementation
 import AcornVerif.Intent.R2A2CapImplementation
+import AcornPrimitives.R2A2CapCore
+import AcornPrimitives.R2A2Cap
+import AcornPrimitives.R2A2CapCodec
+import AcornVerif.R2A2CapWork
+import AcornVerif.R2A2CapEquiv
+import AcornVerif.R2A2CapContracts
 import AcornVerif.V2.AgentV2CapacityMemory
 import AcornVerif.V2.AgentV2CapacityCampaign
 import AcornVerif.V2.AgentV2CapacityPerceivingStream
@@ -824,6 +830,101 @@ private def pins07 : Array (Lean.Name × Array Lean.Name) := #[
     #[`propext, `Classical.choice, `Quot.sound])
 ]
 
+private def pins08 : Array (Lean.Name × Array Lean.Name) := #[
+  (`Acorn.R2A2Cap.stepCosted_val_eq_factory,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`Acorn.R2A2Cap.r2a2CapStepWork_unit_poly,
+    #[`propext, `Quot.sound]),
+  (`Acorn.R2A2Cap.r2a2CapStepCosted_wire_linear,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`Acorn.R2A2Cap.r2a2CapWireInit_wellFormed,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`Acorn.R2A2Cap.r2a2CapStep_preserves_wellFormed,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`Acorn.R2A2Cap.r2a2CapStep_respects_stateEquiv,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`Acorn.R2A2Cap.r2a2CapStep_prev_eq,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`Acorn.R2A2Cap.r2a2CapEnvelope_roundtrip,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`Acorn.R2A2Cap.r2a2CapEnvelope_canonical,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`Acorn.R2A2Cap.r2a2CapMaxEnvelopeBytes_le_wireEnvelope,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`Acorn.R2A2Cap.r2a2CapEncodeSnapshot_length_le_wireEnvelope,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`Acorn.R2A2Cap.r2a2CapStateLayout_has_prev_ctx,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.R2A2CapContracts.r2a2CapEnvelope_exact,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.R2A2CapContracts.r2a2CapState_checkpoint_roundtrip_equiv,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.R2A2CapContracts.r2a2CapEnvelope_rejects_badMagic,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.R2A2CapContracts.r2a2CapEnvelope_rejects_badVersion,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.R2A2CapContracts.r2a2CapEnvelope_rejects_badSchemaTag,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.R2A2CapContracts.r2a2CapEnvelope_rejects_legacyFamilyTag,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.R2A2CapContracts.r2a2CapEnvelope_rejects_oversizedPayload,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.R2A2CapContracts.r2a2CapEnvelope_rejects_truncatedPayload,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.R2A2CapContracts.r2a2CapEnvelope_rejects_trailingBytes,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.R2A2CapContracts.r2a2CapEnvelope_rejects_stale_spec,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.R2A2CapContracts.r2a2CapEnvelope_rejects_mutated_prev,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.R2A2CapContracts.r2a2CapSchemaTag_distinct_from_active_v2_and_family,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.R2A2CapContracts.r2a2Cap_checkpoint_resume_trace_eq,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.R2A2CapContracts.r2a2Cap_stepCosted_exact_and_poly,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.R2A2CapContracts.r2a2Cap_wireStepUnitWorkBound_envelope_ratio,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.R2A2CapContracts.r2a2Cap_reachable_wellFormed_and_linear_work,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.R2A2CapContracts.r2a2CapWireFactory_meets_worldInterface_for_all,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.R2A2CapContracts.r2a2CapWireFactory_session_openPayload_ok,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.R2A2CapContracts.r2a2CapWireFactory_session_handshake_ok,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.R2A2CapContracts.r2a2CapWireFactory_session_step_matches,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.R2A2CapContracts.r2a2CapWireFactory_session_close_ok,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.R2A2CapContracts.r2a2CapWireFactory_meets_worldInterface_maskCycle,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.R2A2CapContracts.r2a2CapWireFactory_changesActions_maskCycle,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.R2A2CapContracts.r2a2CapWorldView_refutes_constAct0,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.R2A2CapContracts.r2a2CapSnapshot_finite,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.R2A2CapContracts.r2a2CapWireFactory_meets_oneStream_for_all,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.R2A2CapContracts.r2a2CapOneStreamView_stepCosted_within_work,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.R2A2CapContracts.r2a2CapOneStreamView_step_bisimulates_raw,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.R2A2CapContracts.r2a2CapStdOneStreamView_meets,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.R2A2CapContracts.r2a2CapOneStream_refutes_badEnvelope,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.R2A2CapContracts.r2a2CapOneStream_refutes_resetting,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.R2A2CapContracts.r2a2CapOneStream_refutes_learnsOnce,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.R2A2CapContracts.r2a2CapOneStream_refutes_doubleLearning,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.R2A2CapContracts.r2a2CapOneStream_refutes_zeroWorkEnvelope,
+    #[`propext, `Classical.choice, `Quot.sound])
+]
+
 def pins : Array (Lean.Name × Array Lean.Name) := #[
   pins01,
   pins02,
@@ -831,7 +932,8 @@ def pins : Array (Lean.Name × Array Lean.Name) := #[
   pins04,
   pins05,
   pins06,
-  pins07
+  pins07,
+  pins08
 ].flatten
 
 run_cmd AcornTools.AxiomPins.verifyPins pins

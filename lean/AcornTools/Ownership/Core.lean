@@ -73,6 +73,14 @@ def anchors : Array (Name × Name × Name) := #[
     `Acorn.PortableTrig.sinTailSeries),
   (`AcornContracts.PortableTrig, `Acorn.PortableTrig.quadrantMod4_exact,
     `Acorn.PortableTrig.quadrantMod4),
+  (`AcornPrimitives.R2A2Cap, `Acorn.R2A2Cap.stepCosted_val_eq_factory,
+    `Acorn.R2A2Cap.stepCosted),
+  (`AcornPrimitives.R2A2CapCodec, `Acorn.R2A2Cap.r2a2CapEnvelope_roundtrip,
+    `Acorn.R2A2Cap.r2a2CapEncodeSnapshot),
+  (`AcornPrimitives.R2A2CapCodec, `Acorn.R2A2Cap.r2a2CapEnvelope_canonical,
+    `Acorn.R2A2Cap.r2a2CapDecodeSnapshot),
+  (`AcornPrimitives.R2A2CapCodec, `Acorn.R2A2Cap.r2a2CapEnvelopeSpec_bounds,
+    `Acorn.R2A2Cap.r2a2CapEnvelopeSpec),
   (`AcornDocument, `AcornDocument.external_listed, `AcornDocument.external)
 ]
 
@@ -100,7 +108,10 @@ def envelopeSpecs : Array (Name × Name × Name) := #[
     `Acorn.V2.SmdpOptionPlanner.smdpPlannerEnvelopeFormat_boundedExact),
   (`AcornAgentV2.State,
     `Acorn.V2.Agent.v2EnvelopeSpec,
-    `Acorn.V2.Agent.v2EnvelopeFormat_boundedExact)
+    `Acorn.V2.Agent.v2EnvelopeFormat_boundedExact),
+  (`AcornPrimitives.R2A2CapCodec,
+    `Acorn.R2A2Cap.r2a2CapEnvelopeSpec,
+    `Acorn.R2A2Cap.r2a2CapEnvelopeFormat_boundedExact)
 ]
 
 end AcornOwnership.Core
