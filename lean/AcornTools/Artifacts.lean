@@ -99,11 +99,11 @@ public def requestText (module : Name) : Option String :=
 private def stripNewline (text : String) : String :=
   (text.dropEndWhile fun c => c == '\n' || c == '\r').toString
 
-public def isSafeComponent (value : String) : Bool :=
+@[expose] public def isSafeComponent (value : String) : Bool :=
   !value.isEmpty && value != "." && value != ".." &&
     value.toList.all (fun c => c.isAlphanum || c == '-' || c == '_' || c == '.')
 
-public def isHex40 (value : String) : Bool :=
+@[expose] public def isHex40 (value : String) : Bool :=
   value.length == 40 && value.toList.all (fun c => c.isDigit || ('a' ≤ c && c ≤ 'f'))
 
 public def isHexOid (value : String) : Bool :=
@@ -634,7 +634,7 @@ private def verifyLocalWorkspaceDep (realRepoRoot : System.FilePath)
   discard (ensureNoSymlinkChain depDir [manifestFile] false)
   return (realDep, tracked)
 
-public def unescapePkgName (raw : String) : String :=
+@[expose] public def unescapePkgName (raw : String) : String :=
   match raw.toList with
   | '«' :: rest =>
     match rest.reverse with
@@ -642,11 +642,12 @@ public def unescapePkgName (raw : String) : String :=
     | _ => raw
   | _ => raw
 
-public def parseManifestPkgName (raw : String) : Except String Name := do
+@[expose] public def parseManifestPkgName (raw : String) : Except String Name :=
   let clean := unescapePkgName raw
   if !isSafeComponent clean then
-    throw s!"unsupported package name in lake-manifest.json: {raw}"
-  return Name.str .anonymous clean
+    .error s!"unsupported package name in lake-manifest.json: {raw}"
+  else
+    .ok (Name.str .anonymous clean)
 
 public structure RawManifestEntry where
   rawName : String
@@ -668,12 +669,14 @@ public structure LockedPackageSpec where
   deriving BEq, DecidableEq
 
 @[expose] public def validateLocalWorkspaceDir (dirName relDir : String) :
-    Except String String := do
-  let some wp := AcornModuleInventory.localWorkspacePackageByDir? dirName
-    | throw s!"unlisted local workspace dependency: {dirName}"
-  unless relDir == wp.relFromLean do
-    throw s!"local workspace dependency {dirName} path {relDir} differs from expected {wp.relFromLean}"
-  return wp.relFromLean
+    Except String String :=
+  match AcornModuleInventory.localWorkspacePackageByDir? dirName with
+  | none => .error s!"unlisted local workspace dependency: {dirName}"
+  | some wp =>
+    if relDir == wp.relFromLean then
+      .ok wp.relFromLean
+    else
+      .error s!"local workspace dependency {dirName} path {relDir} differs from expected {wp.relFromLean}"
 
 public def parseRawManifestEntry (entry : Json) : Except String RawManifestEntry := do
   let obj ← entry.getObj?
@@ -697,54 +700,89 @@ public def parseRawManifestEntry (entry : Json) : Except String RawManifestEntry
     | some j => pure (j == Json.null)
   return { rawName := name, entryType, rev?, dir?, copy?, configFile, manifestFile, subDirIsNull }
 
-public def validateManifestLayout (version rawPkgName packagesDir lakeDir : String)
+@[expose] public def validateManifestEntry {α : Type}
+    (validateLocalPath : String → String → Except String α)
+    (entry : RawManifestEntry) : Except String (LockedPackageSpec × Option α) :=
+  let dirName := unescapePkgName entry.rawName
+  if !isSafeComponent dirName then
+    .error s!"duplicate or unsupported locked dependency: {entry.rawName}"
+  else if !(isSafeComponent entry.configFile && isSafeComponent entry.manifestFile) then
+    .error s!"unsafe manifest filename for locked dependency {entry.rawName}"
+  else if !entry.subDirIsNull then
+    .error s!"unsupported subDir for locked dependency {entry.rawName}"
+  else if entry.entryType == "git" then
+    if !(entry.dir?.isNone && entry.copy?.isNone) then
+      .error s!"unexpected path field for git dependency {entry.rawName}"
+    else
+      match entry.rev? with
+      | none => .error s!"missing locked revision for {entry.rawName}"
+      | some rev =>
+        if !isHex40 rev then
+          .error s!"invalid locked revision for {entry.rawName}"
+        else
+          .ok ({
+            rawName := entry.rawName, dirName, source := .git rev,
+            configFile := entry.configFile, manifestFile := entry.manifestFile
+          }, none)
+  else if entry.entryType == "path" then
+    if !entry.rev?.isNone then
+      .error s!"unexpected revision field for local workspace dependency {entry.rawName}"
+    else if entry.configFile != "lakefile.toml" then
+      .error s!"local workspace dependency {entry.rawName} configFile {entry.configFile} must be lakefile.toml"
+    else if entry.manifestFile != "lake-manifest.json" then
+      .error s!"local workspace dependency {entry.rawName} manifestFile {entry.manifestFile} must be lake-manifest.json"
+    else if entry.copy? == some true then
+      .error s!"copy=true is forbidden for local workspace dependency {entry.rawName}"
+    else
+      match entry.dir? with
+      | none => .error s!"missing dir for local workspace dependency {entry.rawName}"
+      | some relDir =>
+        match validateLocalPath dirName relDir with
+        | .error err => .error err
+        | .ok localVal =>
+          .ok ({
+            rawName := entry.rawName, dirName, source := .localPath relDir,
+            configFile := entry.configFile, manifestFile := entry.manifestFile
+          }, some localVal)
+  else
+    .error s!"duplicate or unsupported locked dependency: {entry.rawName}"
+
+@[expose] public def validateManifestEntriesLoop {α : Type}
+    (validateLocalPath : String → String → Except String α) :
+    List String → List (LockedPackageSpec × Option α) → List RawManifestEntry →
+    Except String (List (LockedPackageSpec × Option α))
+  | _, acc, [] => .ok acc.reverse
+  | seenDirs, acc, entry :: rest =>
+    match validateManifestEntry validateLocalPath entry with
+    | .error err => .error err
+    | .ok validated =>
+      if seenDirs.contains validated.1.dirName then
+        .error s!"duplicate or unsupported locked dependency: {entry.rawName}"
+      else
+        validateManifestEntriesLoop validateLocalPath
+          (validated.1.dirName :: seenDirs) (validated :: acc) rest
+
+@[expose] public def validateManifestEntries {α : Type}
+    (validateLocalPath : String → String → Except String α)
     (rawEntries : List RawManifestEntry) :
-    Except String (List LockedPackageSpec) := do
-  unless version == "1.3.0" && packagesDir == ".lake/packages" && lakeDir == ".lake" do
-    throw "unsupported Lake lock layout in lake-manifest.json"
-  let _ ← parseManifestPkgName rawPkgName
-  if rawEntries.isEmpty then
-    throw "empty locked dependency inventory in lake-manifest.json"
-  let mut seenDirs : List String := []
-  let mut specs : List LockedPackageSpec := []
-  for entry in rawEntries do
-    let dirName := unescapePkgName entry.rawName
-    unless isSafeComponent dirName && !seenDirs.contains dirName do
-      throw s!"duplicate or unsupported locked dependency: {entry.rawName}"
-    unless isSafeComponent entry.configFile && isSafeComponent entry.manifestFile do
-      throw s!"unsafe manifest filename for locked dependency {entry.rawName}"
-    unless entry.subDirIsNull do
-      throw s!"unsupported subDir for locked dependency {entry.rawName}"
-    let source ← match entry.entryType with
-      | "git" =>
-        unless entry.dir?.isNone && entry.copy?.isNone do
-          throw s!"unexpected path field for git dependency {entry.rawName}"
-        let some rev := entry.rev?
-          | throw s!"missing locked revision for {entry.rawName}"
-        unless isHex40 rev do
-          throw s!"invalid locked revision for {entry.rawName}"
-        pure (.git rev)
-      | "path" =>
-        unless entry.rev?.isNone do
-          throw s!"unexpected revision field for local workspace dependency {entry.rawName}"
-        unless entry.configFile == "lakefile.toml" do
-          throw s!"local workspace dependency {entry.rawName} configFile {entry.configFile} must be lakefile.toml"
-        unless entry.manifestFile == "lake-manifest.json" do
-          throw s!"local workspace dependency {entry.rawName} manifestFile {entry.manifestFile} must be lake-manifest.json"
-        if entry.copy? == some true then
-          throw s!"copy=true is forbidden for local workspace dependency {entry.rawName}"
-        let some relDir := entry.dir?
-          | throw s!"missing dir for local workspace dependency {entry.rawName}"
-        let checkedRel ← validateLocalWorkspaceDir dirName relDir
-        pure (.localPath checkedRel)
-      | _ =>
-        throw s!"duplicate or unsupported locked dependency: {entry.rawName}"
-    seenDirs := dirName :: seenDirs
-    specs := {
-      rawName := entry.rawName, dirName, source,
-      configFile := entry.configFile, manifestFile := entry.manifestFile
-    } :: specs
-  return specs.reverse
+    Except String (List (LockedPackageSpec × Option α)) :=
+  validateManifestEntriesLoop validateLocalPath [] [] rawEntries
+
+@[expose] public def validateManifestLayout (version rawPkgName packagesDir lakeDir : String)
+    (rawEntries : List RawManifestEntry) :
+    Except String (List LockedPackageSpec) :=
+  if !(version == "1.3.0" && packagesDir == ".lake/packages" && lakeDir == ".lake") then
+    .error "unsupported Lake lock layout in lake-manifest.json"
+  else
+    match parseManifestPkgName rawPkgName with
+    | .error err => .error err
+    | .ok _ =>
+      if rawEntries.isEmpty then
+        .error "empty locked dependency inventory in lake-manifest.json"
+      else
+        match validateManifestEntries validateLocalWorkspaceDir rawEntries with
+        | .error err => .error err
+        | .ok pairs => .ok (pairs.map Prod.fst)
 
 public def admitManifest (requireClean : Bool := true)
     (expectedPkgName? : Option String := none) : IO ManifestInfo := do
@@ -1797,5 +1835,420 @@ private theorem selfCheck_proofOnly_packages_and_modules :
     execPackageImportAllowed none `Acorn.State = true ∧
     execPackageImportAllowed none `AcornRung1Archive.CurrentMultiStep = false := by
   decide
+
+@[expose] public def AdmittedManifestEntry {α : Type}
+    (validateLocalPath : String → String → Except String α)
+    (entry : RawManifestEntry) (spec : LockedPackageSpec) (localOpt : Option α) : Prop :=
+  let dirName := unescapePkgName entry.rawName
+  isSafeComponent dirName = true ∧
+  isSafeComponent entry.configFile = true ∧
+  isSafeComponent entry.manifestFile = true ∧
+  entry.subDirIsNull = true ∧
+  spec.rawName = entry.rawName ∧
+  spec.dirName = dirName ∧
+  spec.configFile = entry.configFile ∧
+  spec.manifestFile = entry.manifestFile ∧
+  ((entry.entryType = "git" ∧
+      entry.dir? = none ∧
+      entry.copy? = none ∧
+      localOpt = none ∧
+      ∃ rev, entry.rev? = some rev ∧ isHex40 rev = true ∧ spec.source = .git rev) ∨
+   (entry.entryType = "path" ∧
+      entry.rev? = none ∧
+      entry.configFile = "lakefile.toml" ∧
+      entry.manifestFile = "lake-manifest.json" ∧
+      entry.copy? ≠ some true ∧
+      ∃ relDir localVal,
+        entry.dir? = some relDir ∧
+        validateLocalPath dirName relDir = .ok localVal ∧
+        spec.source = .localPath relDir ∧
+        localOpt = some localVal))
+
+public inductive AdmittedManifestEntries {α : Type}
+    (validateLocalPath : String → String → Except String α) :
+    List RawManifestEntry → List (LockedPackageSpec × Option α) → Prop where
+  | nil : AdmittedManifestEntries validateLocalPath [] []
+  | cons {entry : RawManifestEntry} {pair : LockedPackageSpec × Option α}
+      {rest : List RawManifestEntry} {tail : List (LockedPackageSpec × Option α)} :
+      AdmittedManifestEntry validateLocalPath entry pair.1 pair.2 →
+      AdmittedManifestEntries validateLocalPath rest tail →
+      AdmittedManifestEntries validateLocalPath (entry :: rest) (pair :: tail)
+
+public theorem AdmittedManifestEntries.forall_mem_left {α : Type}
+    {validateLocalPath : String → String → Except String α}
+    {rawEntries : List RawManifestEntry} {pairs : List (LockedPackageSpec × Option α)}
+    (h : AdmittedManifestEntries validateLocalPath rawEntries pairs) :
+    ∀ entry ∈ rawEntries, ∃ pair ∈ pairs,
+      AdmittedManifestEntry validateLocalPath entry pair.1 pair.2 := by
+  induction h with
+  | nil =>
+    intro _ hm
+    cases hm
+  | @cons entry pair rest tail hAdmit _ ih =>
+    intro e he
+    rcases List.mem_cons.mp he with rfl | heRest
+    · exact ⟨pair, List.mem_cons_self, hAdmit⟩
+    · rcases ih e heRest with ⟨p, hpMem, hpAdmit⟩
+      exact ⟨p, List.mem_cons_of_mem pair hpMem, hpAdmit⟩
+
+public theorem AdmittedManifestEntries.forall_mem_right {α : Type}
+    {validateLocalPath : String → String → Except String α}
+    {rawEntries : List RawManifestEntry} {pairs : List (LockedPackageSpec × Option α)}
+    (h : AdmittedManifestEntries validateLocalPath rawEntries pairs) :
+    ∀ pair ∈ pairs, ∃ entry ∈ rawEntries,
+      AdmittedManifestEntry validateLocalPath entry pair.1 pair.2 := by
+  induction h with
+  | nil =>
+    intro _ hm
+    cases hm
+  | @cons entry pair rest tail hAdmit _ ih =>
+    intro p hp
+    rcases List.mem_cons.mp hp with rfl | hpRest
+    · exact ⟨entry, List.mem_cons_self, hAdmit⟩
+    · rcases ih p hpRest with ⟨e, heMem, heAdmit⟩
+      exact ⟨e, List.mem_cons_of_mem entry heMem, heAdmit⟩
+
+public theorem validateLocalWorkspaceDir_iff (dirName relDir checkedRel : String) :
+    validateLocalWorkspaceDir dirName relDir = .ok checkedRel ↔
+      ∃ wp,
+        AcornModuleInventory.localWorkspacePackageByDir? dirName = some wp ∧
+        relDir = wp.relFromLean ∧
+        checkedRel = wp.relFromLean := by
+  unfold validateLocalWorkspaceDir
+  constructor
+  · intro h
+    cases hwp : AcornModuleInventory.localWorkspacePackageByDir? dirName with
+    | none => simp [hwp] at h
+    | some wp =>
+      simp only [hwp] at h
+      by_cases hrel : (relDir == wp.relFromLean) = true
+      · simp only [hrel, ↓reduceIte, Except.ok.injEq] at h
+        exact ⟨wp, rfl, beq_iff_eq.mp hrel, h.symm⟩
+      · simp [hrel] at h
+  · rintro ⟨wp, hwp, hrel, hchk⟩
+    simp [hwp, hrel, hchk]
+
+public theorem validateManifestEntry_iff {α : Type}
+    (validateLocalPath : String → String → Except String α)
+    (entry : RawManifestEntry) (spec : LockedPackageSpec) (localOpt : Option α) :
+    validateManifestEntry validateLocalPath entry = .ok (spec, localOpt) ↔
+      AdmittedManifestEntry validateLocalPath entry spec localOpt := by
+  unfold validateManifestEntry AdmittedManifestEntry
+  constructor
+  · intro h
+    by_cases hdir : isSafeComponent (unescapePkgName entry.rawName) = true
+    · by_cases hcfg : (isSafeComponent entry.configFile && isSafeComponent entry.manifestFile) = true
+      · by_cases hsub : entry.subDirIsNull = true
+        · have hcfg' : isSafeComponent entry.configFile = true ∧ isSafeComponent entry.manifestFile = true :=
+            Bool.and_eq_true_iff.mp hcfg
+          simp only [hdir, hcfg, hsub, Bool.not_true, Bool.false_eq_true, ↓reduceIte] at h
+          by_cases hgit : (entry.entryType == "git") = true
+          · simp only [hgit, ↓reduceIte] at h
+            by_cases hgp : (entry.dir?.isNone && entry.copy?.isNone) = true
+            · have hgp' := Bool.and_eq_true_iff.mp hgp
+              have hdirNone : entry.dir? = none := Option.isNone_iff_eq_none.mp hgp'.1
+              have hcopyNone : entry.copy? = none := Option.isNone_iff_eq_none.mp hgp'.2
+              simp only [hgp, Bool.not_true, Bool.false_eq_true, ↓reduceIte] at h
+              cases hrev : entry.rev? with
+              | none => simp [hrev] at h
+              | some rev =>
+                simp only [hrev] at h
+                by_cases hhex : isHex40 rev = true
+                · simp only [hhex, Bool.not_true, Bool.false_eq_true, ↓reduceIte,
+                    Except.ok.injEq, Prod.mk.injEq] at h
+                  rcases h with ⟨hspec, hloc⟩
+                  cases hspec
+                  exact ⟨hdir, hcfg'.1, hcfg'.2, hsub, rfl, rfl, rfl, rfl,
+                    Or.inl ⟨beq_iff_eq.mp hgit, hdirNone, hcopyNone, hloc.symm, rev, rfl, hhex, rfl⟩⟩
+                · simp [hhex] at h
+            · simp [hgp] at h
+          · simp only [hgit, Bool.false_eq_true, ↓reduceIte] at h
+            by_cases hpath : (entry.entryType == "path") = true
+            · simp only [hpath, ↓reduceIte] at h
+              by_cases hrevNone : entry.rev?.isNone = true
+              · by_cases hcf : (entry.configFile != "lakefile.toml") = true
+                · simp [hrevNone, hcf] at h
+                · by_cases hmf : (entry.manifestFile != "lake-manifest.json") = true
+                  · simp [hrevNone, hcf, hmf] at h
+                  · by_cases hcp : (entry.copy? == some true) = true
+                    · simp [hrevNone, hcf, hmf, hcp] at h
+                    · simp only [hrevNone, hcf, hmf, hcp, Bool.not_true, Bool.false_eq_true,
+                        ↓reduceIte] at h
+                      cases hdirVal : entry.dir? with
+                      | none => simp [hdirVal] at h
+                      | some relDir =>
+                        simp only [hdirVal] at h
+                        cases hval : validateLocalPath (unescapePkgName entry.rawName) relDir with
+                        | error err => simp [hval] at h
+                        | ok localVal =>
+                          simp only [hval, Except.ok.injEq, Prod.mk.injEq] at h
+                          rcases h with ⟨hspec, hloc⟩
+                          cases hspec
+                          have hcfEq : entry.configFile = "lakefile.toml" := by
+                            cases heq : (entry.configFile == "lakefile.toml") with
+                            | true => exact beq_iff_eq.mp heq
+                            | false => simp [bne, heq] at hcf
+                          have hmfEq : entry.manifestFile = "lake-manifest.json" := by
+                            cases heq : (entry.manifestFile == "lake-manifest.json") with
+                            | true => exact beq_iff_eq.mp heq
+                            | false => simp [bne, heq] at hmf
+                          have hcpNe : entry.copy? ≠ some true := by
+                            intro hEq
+                            simp [hEq] at hcp
+                          exact ⟨hdir, hcfg'.1, hcfg'.2, hsub, rfl, rfl, rfl, rfl,
+                            Or.inr ⟨beq_iff_eq.mp hpath, Option.isNone_iff_eq_none.mp hrevNone,
+                              hcfEq, hmfEq, hcpNe, relDir, localVal, rfl, hval, rfl, hloc.symm⟩⟩
+              · simp [hrevNone] at h
+            · simp [hpath] at h
+        · simp [hdir, hcfg, hsub] at h
+      · simp [hdir, hcfg] at h
+    · simp [hdir] at h
+  · rintro ⟨hdir, hcfg, hman, hsub, hraw, hdn, hcf, hmf, hkind⟩
+    cases spec with
+    | mk sRaw sDir sSrc sCfg sMan =>
+      simp only at hraw hdn hcf hmf
+      rcases hkind with
+        ⟨hgit, hdirNone, hcopyNone, hloc, rev, hrev, hhex, hsrc⟩ |
+        ⟨hpath, hrevNone, hcfEq, hmfEq, hcpNe, relDir, localVal, hdirSome, hval, hsrc, hloc⟩
+      · simp only at hsrc
+        subst hraw hdn hcf hmf hsrc hloc
+        simp [hdir, hcfg, hman, hsub, hgit, hdirNone, hcopyNone, hrev, hhex]
+      · simp only at hsrc
+        subst hraw hdn hcf hmf hsrc hloc
+        have hcpFalse : (entry.copy? == some true) = false := by
+          cases hc : entry.copy? with
+          | none => rfl
+          | some b =>
+            cases b with
+            | false => rfl
+            | true => exact False.elim (hcpNe hc)
+        simp only [hdir, hcfg, hman, hsub, Bool.and_self, Bool.not_true, Bool.false_eq_true, ↓reduceIte]
+        simp [hpath, hrevNone, hcfEq, hmfEq, hcpFalse, hdirSome, hval]
+
+private theorem validateManifestEntriesLoop_ok {α : Type}
+    (validateLocalPath : String → String → Except String α)
+    (rawEntries : List RawManifestEntry) :
+    ∀ (seenDirs : List String) (acc pairs : List (LockedPackageSpec × Option α)),
+      validateManifestEntriesLoop validateLocalPath seenDirs acc rawEntries = .ok pairs →
+      ∃ tail,
+        pairs = acc.reverse ++ tail ∧
+        AdmittedManifestEntries validateLocalPath rawEntries tail ∧
+        (rawEntries.map (fun e => unescapePkgName e.rawName)).Nodup ∧
+        ∀ entry ∈ rawEntries, unescapePkgName entry.rawName ∉ seenDirs := by
+  induction rawEntries with
+  | nil =>
+    intro seenDirs acc pairs h
+    simp only [validateManifestEntriesLoop, Except.ok.injEq] at h
+    exact ⟨[], by simpa using h.symm, AdmittedManifestEntries.nil, List.nodup_nil,
+      by intro _ hm; cases hm⟩
+  | cons entry rest ih =>
+    intro seenDirs acc pairs h
+    unfold validateManifestEntriesLoop at h
+    cases hv : validateManifestEntry validateLocalPath entry with
+    | error err => simp [hv] at h
+    | ok validated =>
+      rw [hv] at h
+      dsimp only at h
+      have hAdmit : AdmittedManifestEntry validateLocalPath entry validated.1 validated.2 :=
+        (validateManifestEntry_iff validateLocalPath entry validated.1 validated.2).mp hv
+      have hDir : validated.1.dirName = unescapePkgName entry.rawName := hAdmit.2.2.2.2.2.1
+      cases hSeen : seenDirs.contains validated.1.dirName with
+      | true =>
+        rw [hSeen] at h
+        simp at h
+      | false =>
+        rw [hSeen] at h
+        simp only [Bool.false_eq_true, ↓reduceIte] at h
+        rcases ih (validated.1.dirName :: seenDirs) (validated :: acc) pairs h with
+          ⟨tail', hPairs, hForall, hNodupRest, hDisjRest⟩
+        refine ⟨validated :: tail', ?_, AdmittedManifestEntries.cons hAdmit hForall, ?_, ?_⟩
+        · simpa [List.reverse_cons, List.append_assoc] using hPairs
+        · rw [List.map_cons, List.nodup_cons]
+          refine ⟨?_, hNodupRest⟩
+          intro hMem
+          rcases List.mem_map.mp hMem with ⟨e, heRest, heEq⟩
+          have hNotIn := hDisjRest e heRest
+          apply hNotIn
+          rw [heEq, ← hDir]
+          exact List.mem_cons_self
+        · intro e he
+          rcases List.mem_cons.mp he with rfl | heRest
+          · intro hIn
+            have hCont : seenDirs.contains validated.1.dirName = true := by
+              rw [hDir]
+              exact List.contains_iff_mem.mpr hIn
+            rw [hSeen] at hCont
+            cases hCont
+          · intro hIn
+            exact hDisjRest e heRest (List.mem_cons_of_mem validated.1.dirName hIn)
+
+private theorem validateManifestEntriesLoop_of_spec {α : Type}
+    (validateLocalPath : String → String → Except String α)
+    {rawEntries : List RawManifestEntry} {tail : List (LockedPackageSpec × Option α)}
+    (hForall : AdmittedManifestEntries validateLocalPath rawEntries tail) :
+    ∀ (seenDirs : List String) (acc : List (LockedPackageSpec × Option α)),
+      (rawEntries.map (fun e => unescapePkgName e.rawName)).Nodup →
+      (∀ entry ∈ rawEntries, unescapePkgName entry.rawName ∉ seenDirs) →
+      validateManifestEntriesLoop validateLocalPath seenDirs acc rawEntries = .ok (acc.reverse ++ tail) := by
+  induction hForall with
+  | nil =>
+    intro seenDirs acc _ _
+    simp [validateManifestEntriesLoop]
+  | @cons entry pair rest tail' hAdmit hRest ih =>
+    intro seenDirs acc hNodup hDisj
+    rw [List.map_cons, List.nodup_cons] at hNodup
+    rcases hNodup with ⟨hNotMemRest, hNodupRest⟩
+    have hv : validateManifestEntry validateLocalPath entry = .ok pair :=
+      (validateManifestEntry_iff validateLocalPath entry pair.1 pair.2).mpr hAdmit
+    have hDir : pair.1.dirName = unescapePkgName entry.rawName := hAdmit.2.2.2.2.2.1
+    have hNotSeen : seenDirs.contains pair.1.dirName = false := by
+      cases hc : seenDirs.contains pair.1.dirName with
+      | false => rfl
+      | true =>
+        have hIn : pair.1.dirName ∈ seenDirs := List.contains_iff_mem.mp hc
+        rw [hDir] at hIn
+        exact False.elim (hDisj entry List.mem_cons_self hIn)
+    have hDisjRest : ∀ e ∈ rest, unescapePkgName e.rawName ∉ pair.1.dirName :: seenDirs := by
+      intro e he hIn
+      rcases List.mem_cons.mp hIn with hEq | hInSeen
+      · rw [hDir] at hEq
+        exact hNotMemRest (List.mem_map.mpr ⟨e, he, hEq⟩)
+      · exact hDisj e (List.mem_cons_of_mem entry he) hInSeen
+    have hStep := ih (pair.1.dirName :: seenDirs) (pair :: acc) hNodupRest hDisjRest
+    unfold validateManifestEntriesLoop
+    rw [hv]
+    dsimp only
+    rw [hNotSeen]
+    simpa [List.reverse_cons, List.append_assoc] using hStep
+
+public theorem validateManifestEntries_iff {α : Type}
+    (validateLocalPath : String → String → Except String α)
+    (rawEntries : List RawManifestEntry)
+    (pairs : List (LockedPackageSpec × Option α)) :
+    validateManifestEntries validateLocalPath rawEntries = .ok pairs ↔
+      AdmittedManifestEntries validateLocalPath rawEntries pairs ∧
+      (rawEntries.map (fun e => unescapePkgName e.rawName)).Nodup := by
+  unfold validateManifestEntries
+  constructor
+  · intro h
+    rcases validateManifestEntriesLoop_ok validateLocalPath rawEntries [] [] pairs h with
+      ⟨tail, hPairs, hForall, hNodup, _⟩
+    simp only [List.reverse_nil, List.nil_append] at hPairs
+    subst hPairs
+    exact ⟨hForall, hNodup⟩
+  · rintro ⟨hForall, hNodup⟩
+    have h := validateManifestEntriesLoop_of_spec validateLocalPath hForall [] [] hNodup
+      (by intro _ _ hm; cases hm)
+    simpa using h
+
+public theorem validateManifestEntries_map_dirName {α : Type}
+    (validateLocalPath : String → String → Except String α)
+    {rawEntries : List RawManifestEntry}
+    {pairs : List (LockedPackageSpec × Option α)}
+    (hForall : AdmittedManifestEntries validateLocalPath rawEntries pairs) :
+    pairs.map (fun p => p.1.dirName) = rawEntries.map (fun e => unescapePkgName e.rawName) := by
+  induction hForall with
+  | nil => rfl
+  | cons hAdmit _ ih =>
+    simp [hAdmit.2.2.2.2.2.1, ih]
+
+public theorem validateManifestLayout_ok_invariants
+    (version rawPkgName packagesDir lakeDir : String)
+    (rawEntries : List RawManifestEntry) (specs : List LockedPackageSpec) :
+    validateManifestLayout version rawPkgName packagesDir lakeDir rawEntries = .ok specs →
+      version = "1.3.0" ∧
+      packagesDir = ".lake/packages" ∧
+      lakeDir = ".lake" ∧
+      isSafeComponent (unescapePkgName rawPkgName) = true ∧
+      rawEntries ≠ [] ∧
+      (rawEntries.map (fun e => unescapePkgName e.rawName)).Nodup ∧
+      (specs.map (·.dirName)).Nodup ∧
+      (∀ entry ∈ rawEntries,
+        isSafeComponent (unescapePkgName entry.rawName) = true ∧
+        isSafeComponent entry.configFile = true ∧
+        isSafeComponent entry.manifestFile = true ∧
+        entry.subDirIsNull = true ∧
+        ((entry.entryType = "git" ∧
+            entry.dir? = none ∧
+            entry.copy? = none ∧
+            ∃ rev, entry.rev? = some rev ∧ isHex40 rev = true) ∨
+         (entry.entryType = "path" ∧
+            entry.rev? = none ∧
+            entry.configFile = "lakefile.toml" ∧
+            entry.manifestFile = "lake-manifest.json" ∧
+            entry.copy? ≠ some true ∧
+            ∃ relDir wp,
+              entry.dir? = some relDir ∧
+              AcornModuleInventory.localWorkspacePackageByDir?
+                (unescapePkgName entry.rawName) = some wp ∧
+              relDir = wp.relFromLean))) ∧
+      (∀ spec ∈ specs,
+        isSafeComponent spec.dirName = true ∧
+        isSafeComponent spec.configFile = true ∧
+        isSafeComponent spec.manifestFile = true ∧
+        ((∃ rev, spec.source = .git rev ∧ isHex40 rev = true) ∨
+         (∃ relDir wp,
+            spec.source = .localPath relDir ∧
+            spec.configFile = "lakefile.toml" ∧
+            spec.manifestFile = "lake-manifest.json" ∧
+            AcornModuleInventory.localWorkspacePackageByDir? spec.dirName = some wp ∧
+            relDir = wp.relFromLean))) := by
+  unfold validateManifestLayout
+  intro h
+  by_cases hhdr : (version == "1.3.0" && packagesDir == ".lake/packages" && lakeDir == ".lake") = true
+  · simp only [hhdr, Bool.not_true, Bool.false_eq_true, ↓reduceIte] at h
+    have hhdr1 := Bool.and_eq_true_iff.mp hhdr
+    have hhdr2 := Bool.and_eq_true_iff.mp hhdr1.1
+    cases hpkg : parseManifestPkgName rawPkgName with
+    | error err => simp [hpkg] at h
+    | ok pkgName =>
+      simp only [hpkg] at h
+      have hPkgSafe : isSafeComponent (unescapePkgName rawPkgName) = true := by
+        unfold parseManifestPkgName at hpkg
+        by_cases hs : isSafeComponent (unescapePkgName rawPkgName) = true
+        · exact hs
+        · simp [hs] at hpkg
+      by_cases hemp : rawEntries.isEmpty = true
+      · simp [hemp] at h
+      · simp only [hemp, Bool.false_eq_true, ↓reduceIte] at h
+        have hNonEmpty : rawEntries ≠ [] := by
+          intro hNil
+          simp [hNil] at hemp
+        cases hEnt : validateManifestEntries validateLocalWorkspaceDir rawEntries with
+        | error err => simp [hEnt] at h
+        | ok pairs =>
+          simp only [hEnt, Except.ok.injEq] at h
+          rcases (validateManifestEntries_iff validateLocalWorkspaceDir rawEntries pairs).mp hEnt with
+            ⟨hForall, hNodup⟩
+          have hMapDir := validateManifestEntries_map_dirName validateLocalWorkspaceDir hForall
+          have hSpecsDir : specs.map (·.dirName) = rawEntries.map (fun e => unescapePkgName e.rawName) := by
+            rw [← h, List.map_map]
+            exact hMapDir
+          refine ⟨beq_iff_eq.mp hhdr2.1, beq_iff_eq.mp hhdr2.2, beq_iff_eq.mp hhdr1.2,
+            hPkgSafe, hNonEmpty, hNodup, by rw [hSpecsDir]; exact hNodup, ?_, ?_⟩
+          · intro entry hMem
+            rcases hForall.forall_mem_left entry hMem with ⟨pair, _, hAdmit⟩
+            rcases hAdmit with ⟨hDirS, hCfgS, hManS, hSub, _, _, _, _, hKind⟩
+            refine ⟨hDirS, hCfgS, hManS, hSub, ?_⟩
+            rcases hKind with
+              ⟨hGit, hDirN, hCopyN, _, rev, hRev, hHex, _⟩ |
+              ⟨hPath, hRevN, hCfgEq, hManEq, hCopyNe, relDir, checkedRel, hDirS', hVal, _, _⟩
+            · exact Or.inl ⟨hGit, hDirN, hCopyN, rev, hRev, hHex⟩
+            · rcases (validateLocalWorkspaceDir_iff _ _ _).mp hVal with ⟨wp, hWp, hRel, _⟩
+              exact Or.inr ⟨hPath, hRevN, hCfgEq, hManEq, hCopyNe, relDir, wp, hDirS', hWp, hRel⟩
+          · intro spec hMem
+            rw [← h] at hMem
+            rcases List.mem_map.mp hMem with ⟨pair, hPairMem, rfl⟩
+            rcases hForall.forall_mem_right pair hPairMem with ⟨entry, _, hAdmit⟩
+            rcases hAdmit with ⟨hDirS, hCfgS, hManS, _, _, hDn, hCf, hMf, hKind⟩
+            rw [hDn, hCf, hMf]
+            refine ⟨hDirS, hCfgS, hManS, ?_⟩
+            rcases hKind with
+              ⟨_, _, _, _, rev, _, hHex, hSrc⟩ |
+              ⟨_, _, hCfgEq, hManEq, _, relDir, checkedRel, _, hVal, hSrc, _⟩
+            · exact Or.inl ⟨rev, hSrc, hHex⟩
+            · rcases (validateLocalWorkspaceDir_iff _ _ _).mp hVal with ⟨wp, hWp, hRel, _⟩
+              exact Or.inr ⟨relDir, wp, hSrc, hCfgEq, hManEq, hWp, hRel⟩
+  · simp [hhdr] at h
 
 end AcornArtifacts

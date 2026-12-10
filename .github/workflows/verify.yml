@@ -17,7 +17,14 @@ name: Verify
 #   modules (single source of truth: `WARM_SINGLE_STAGE_MAX_EXCLUDED_MODULES` in
 #   `scripts/ci-packages.sh`) it runs complete `./scripts/verify.sh` in a single unloosened
 #   360-second process-group SIGKILL window (a strict superset of `build-executing`); on cold
-#   builds, `DIRTY=ALL`, or > 60 excluded modules it runs both stages (360 s each). Whenever a PR whose
+#   builds, `DIRTY=ALL`, or > 60 excluded modules it runs both stages (360 s each). Phase 1
+#   captures Stage-1 (when run) and Stage-2 build logs, parses Lake per-module elaboration
+#   timings, publishes slowest built Stage-2 (and Stage-1, when run) modules in
+#   `$GITHUB_STEP_SUMMARY`, and enforces a fail-closed per-module elaboration budget on hosted
+#   4-vCPU runners (`::warning::` > 20 s, hard `::error::` >= 30 s on PR-touched/added modules
+#   in `merge-base..HEAD`, and hard `::error::` >= 45 s on any built module, failing closed on
+#   missing/corrupted logs, unrecognized Lake duration formats, or zero parsed timings on a
+#   passing run). Whenever a PR whose
 #   Mathlib cone matches the base branch hits `mathlib_cone_hit == 0`, Phase 1 emits an explicit
 #   `::warning title=Stale lean/ci-packages.pin::` notice so pin drift surfaces immediately.
 #   It then packs `acorn-phase1-build` (`lean/.lake/build/{lib/lean,ir}`, present local
@@ -70,7 +77,8 @@ name: Verify
 #   <= 540 s warm two-stage when `acorn-main-base` hits with `excluded_modules > 60`, decoupled
 #   from `mathlib_cone_hit`, and <= 900 s cold/`DIRTY=ALL`, sharing the 60-module ceiling from
 #   `scripts/ci-packages.sh`, excluding pure GitHub runner-setup/unzip provisioning time while
-#   keeping `scripts/verify.sh`'s hard 360 s per-stage deadline untouched); guards partial rerun
+#   keeping `scripts/verify.sh`'s hard 360 s per-stage deadline untouched); cross-checks Phase 1's
+#   single-module elaboration budget verdict fail-closed; guards partial rerun
 #   attempts so wall clock is never computed from an earlier attempt's Phase 1 timestamp; and
 #   emits a complete phase compute + provisioning/setup timing table to `$GITHUB_STEP_SUMMARY`.
 #
@@ -114,6 +122,8 @@ jobs:
       main_base_seconds: ${{ steps.provision.outputs.main_base_seconds }}
       stage1_seconds: ${{ steps.verify.outputs.stage1_seconds }}
       stage2_seconds: ${{ steps.verify.outputs.stage2_seconds }}
+      module_budget_status: ${{ steps.module_budget.outputs.status }}
+      module_budget_detail: ${{ steps.module_budget.outputs.detail }}
       pack_seconds: ${{ steps.pack_build.outputs.pack_seconds }}
       done_epoch: ${{ steps.build_done.outputs.done_epoch }}
     steps:
@@ -569,6 +579,7 @@ jobs:
           ACORN_WARM_BUILD: ${{ steps.provision.outputs.warm_build }}
           ACORN_EXCLUDED_MODULES: ${{ steps.provision.outputs.main_base_excluded_modules }}
         run: |
+          set -euo pipefail
           # Each stage invokes scripts/verify.sh with its exact unloosened 360-second
           # process-group SIGKILL deadline and isolated TMPDIR. On warm builds with a
           # small dirty cone (<= warm_single_stage_max excluded modules from
@@ -576,32 +587,565 @@ jobs:
           # is a strict superset of `build-executing` plus every compiled audit.
           tmp_s1=$(mktemp -d "$RUNNER_TEMP/stage1.XXXXXX")
           tmp_s2=$(mktemp -d "$RUNNER_TEMP/stage2.XXXXXX")
+          log_dir=$(mktemp -d "$RUNNER_TEMP/verify-logs.XXXXXX")
+          s1_log="$log_dir/stage1.log"
+          s2_log="$log_dir/stage2.log"
           trap 'rm -rf "$tmp_s1" "$tmp_s2"' EXIT
           warm_single_stage_max=$(./scripts/ci-packages.sh warm-single-stage-max-excluded)
           if [[ ! "$warm_single_stage_max" =~ ^[1-9][0-9]*$ ]]; then
             echo "::error::Invalid warm single-stage excluded-module threshold from scripts/ci-packages.sh: ${warm_single_stage_max}"
             exit 1
           fi
-          echo "warm_single_stage_max=$warm_single_stage_max" >> "$GITHUB_OUTPUT"
-          if [[ "$ACORN_WARM_BUILD" == 'true' && "$ACORN_EXCLUDED_MODULES" =~ ^[0-9]+$ ]] &&
-             (( 10#$ACORN_EXCLUDED_MODULES <= 10#$warm_single_stage_max )); then
+          {
+            echo "warm_single_stage_max=$warm_single_stage_max"
+            echo "log_dir=$log_dir"
+          } >> "$GITHUB_OUTPUT"
+          s1_ran=false
+          s1_dur=0
+          s1_rc=0
+          if [[ "${ACORN_WARM_BUILD:-}" == 'true' && "${ACORN_EXCLUDED_MODULES:-}" =~ ^[0-9]+$ ]] &&
+             (( 10#${ACORN_EXCLUDED_MODULES} <= 10#$warm_single_stage_max )); then
             echo "verify: warm build with ${ACORN_EXCLUDED_MODULES} excluded modules (<= ${warm_single_stage_max}); running complete single-stage ./scripts/verify.sh (360s hard limit)"
-            s1_dur=0
-            echo "stage1_seconds=$s1_dur" >> "$GITHUB_OUTPUT"
           else
+            s1_ran=true
+            : > "$s1_log"
             t1=$(date +%s)
-            TMPDIR="$tmp_s1" ./scripts/verify.sh build-executing
+            if TMPDIR="$tmp_s1" ./scripts/verify.sh build-executing 2>&1 | tee "$s1_log"; then
+              s1_rc=0
+            else
+              pipe_rc=("${PIPESTATUS[@]}")
+              s1_rc="${pipe_rc[0]:-1}"
+              s1_tee_rc="${pipe_rc[1]:-0}"
+              if [[ "$s1_rc" == 0 ]]; then
+                s1_rc="${s1_tee_rc:-1}"
+                if [[ "$s1_rc" == 0 ]]; then
+                  s1_rc=1
+                fi
+              fi
+            fi
             s1_dur=$(( $(date +%s) - t1 ))
-            echo "stage1_seconds=$s1_dur" >> "$GITHUB_OUTPUT"
+            if [[ "$s1_rc" != 0 ]]; then
+              {
+                echo "stage1_ran=$s1_ran"
+                echo "stage1_seconds=$s1_dur"
+                echo "stage1_rc=$s1_rc"
+                echo "stage2_ran=false"
+                echo "stage2_seconds=0"
+                echo "stage2_rc=0"
+              } >> "$GITHUB_OUTPUT"
+              exit "$s1_rc"
+            fi
           fi
+          : > "$s2_log"
+          s2_rc=0
           t2=$(date +%s)
-          TMPDIR="$tmp_s2" ./scripts/verify.sh
+          if TMPDIR="$tmp_s2" ./scripts/verify.sh 2>&1 | tee "$s2_log"; then
+            s2_rc=0
+          else
+            pipe_rc=("${PIPESTATUS[@]}")
+            s2_rc="${pipe_rc[0]:-1}"
+            s2_tee_rc="${pipe_rc[1]:-0}"
+            if [[ "$s2_rc" == 0 ]]; then
+              s2_rc="${s2_tee_rc:-1}"
+              if [[ "$s2_rc" == 0 ]]; then
+                s2_rc=1
+              fi
+            fi
+          fi
           s2_dur=$(( $(date +%s) - t2 ))
-          echo "stage2_seconds=$s2_dur" >> "$GITHUB_OUTPUT"
+          {
+            echo "stage1_ran=$s1_ran"
+            echo "stage1_seconds=$s1_dur"
+            echo "stage1_rc=$s1_rc"
+            echo "stage2_ran=true"
+            echo "stage2_seconds=$s2_dur"
+            echo "stage2_rc=$s2_rc"
+          } >> "$GITHUB_OUTPUT"
+          if [[ "$s2_rc" != 0 ]]; then
+            exit "$s2_rc"
+          fi
           if (( s1_dur + s2_dur > 360 )); then
             printf '::warning title=Verify / build budget::Verification stages 1+2 took %d s (target <= 360 s).\n' \
               $((s1_dur + s2_dur))
           fi
+      - name: Check single-module elaboration budgets and publish timing summary
+        id: module_budget
+        if: always() && steps.provision.outcome == 'success' && (steps.verify.outcome == 'success' || steps.verify.outcome == 'failure')
+        timeout-minutes: 2
+        env:
+          ACORN_BASE_BRANCH: ${{ github.base_ref }}
+          ACORN_VERIFY_OUTCOME: ${{ steps.verify.outcome }}
+          ACORN_WARM_BUILD: ${{ steps.provision.outputs.warm_build }}
+          ACORN_EXCLUDED_MODULES: ${{ steps.provision.outputs.main_base_excluded_modules }}
+          ACORN_S1_RAN: ${{ steps.verify.outputs.stage1_ran }}
+          ACORN_S1_S: ${{ steps.verify.outputs.stage1_seconds }}
+          ACORN_S1_RC: ${{ steps.verify.outputs.stage1_rc }}
+          ACORN_S2_RAN: ${{ steps.verify.outputs.stage2_ran }}
+          ACORN_S2_S: ${{ steps.verify.outputs.stage2_seconds }}
+          ACORN_S2_RC: ${{ steps.verify.outputs.stage2_rc }}
+          ACORN_LOG_DIR: ${{ steps.verify.outputs.log_dir }}
+        run: |
+          set -euo pipefail
+          LC_ALL=C
+          export LC_ALL
+          work=$(mktemp -d "$RUNNER_TEMP/module-budget.XXXXXX")
+          valid_log_dir=''
+          real_runner_temp=$(cd -- "$RUNNER_TEMP" && pwd -P)
+          if [[ -n "$ACORN_LOG_DIR" && -d "$ACORN_LOG_DIR" && ! -L "$ACORN_LOG_DIR" ]]; then
+            real_log_dir=$(cd -- "$ACORN_LOG_DIR" && pwd -P) || real_log_dir=''
+            case "$real_log_dir" in
+              "${real_runner_temp}/verify-logs."*)
+                valid_log_dir="$real_log_dir" ;;
+            esac
+          fi
+          # shellcheck disable=SC2317,SC2329
+          cleanup_module_budget() {
+            rm -rf -- "$work"
+            if [[ -n "$valid_log_dir" && -d "$valid_log_dir" && ! -L "$valid_log_dir" ]]; then
+              rm -rf -- "$valid_log_dir"
+            fi
+          }
+          trap cleanup_module_budget EXIT
+
+          # Hosted 4-vCPU per-module elaboration thresholds.
+          # Lake formats build times > 10s via integer truncation `floor(ms / 1000)s`, so:
+          #   - warn_ms = 20000 with strict `>` warns at >= 21s;
+          #   - touched_fail_ms = 30000 with `>=` fails closed on every PR-touched/added
+          #     module taking >= 30.0s (zero floor-truncation escape);
+          #   - universal_fail_ms = 45000 with `>=` fails closed on any built module taking
+          #     >= 45.0s while preserving headroom above untouched heavy modules across
+          #     1.6x Azure/AWS 4-vCPU runner variance.
+          warn_ms=20000
+          touched_fail_ms=30000
+          universal_fail_ms=45000
+
+          verify_passed=0
+          verify_meta_error=''
+          if [[ "$ACORN_VERIFY_OUTCOME" == 'success' ]]; then
+            verify_passed=1
+            if [[ "$ACORN_S2_RAN" != 'true' || "$ACORN_S2_RC" != '0' ]]; then
+              verify_meta_error="verify step succeeded with invalid Stage 2 metadata (stage2_ran='${ACORN_S2_RAN}', stage2_rc='${ACORN_S2_RC}')"
+            elif [[ "$ACORN_S1_RAN" != 'false' && ! ( "$ACORN_S1_RAN" == 'true' && "$ACORN_S1_RC" == '0' ) ]]; then
+              verify_meta_error="verify step succeeded with invalid Stage 1 metadata (stage1_ran='${ACORN_S1_RAN}', stage1_rc='${ACORN_S1_RC}')"
+            fi
+          fi
+
+          has_valid_mod_rel() {
+            local sub="$1" rest="$1" seg=''
+            [[ "$sub" == *.lean ]] || return 1
+            [[ "$sub" != 'lakefile.lean' ]] || return 1
+            [[ "$sub" != .lake/* && "$sub" != lake-packages/* ]] || return 1
+            while [[ "$rest" == */* ]]; do
+              seg="${rest%%/*}"
+              rest="${rest#*/}"
+              [[ -n "$seg" && "$seg" != .* ]] || return 1
+            done
+            [[ -n "$rest" && "$rest" != .* ]] || return 1
+            return 0
+          }
+
+          touched_file="$work/touched_mods.txt"
+          : > "$touched_file"
+          git_error=''
+          merge_base=''
+          if [[ -z "$ACORN_BASE_BRANCH" ]]; then
+            git_error='missing base branch for PR-touched module discovery'
+          elif ! base_commit=$(git --no-optional-locks rev-parse --verify "refs/remotes/origin/${ACORN_BASE_BRANCH}^{commit}" 2>/dev/null) ||
+               [[ ! "$base_commit" =~ ^[0-9a-f]{40}$ ]]; then
+            git_error="failed to resolve origin/${ACORN_BASE_BRANCH} base commit"
+          elif ! merge_base=$(git --no-optional-locks merge-base "$base_commit" HEAD 2>/dev/null) ||
+               [[ ! "$merge_base" =~ ^[0-9a-f]{40}$ ]]; then
+            git_error="failed to resolve merge-base for origin/${ACORN_BASE_BRANCH}..HEAD"
+          else
+            diff_nul="$work/diff.nul"
+            if ! git --no-optional-locks -c core.quotePath=false -c diff.renames=false \
+                diff --name-status --no-renames -z "${merge_base}..HEAD" > "$diff_nul"; then
+              git_error="git diff failed for ${merge_base}..HEAD"
+            else
+              touched_raw="$work/touched_raw.txt"
+              : > "$touched_raw"
+              while IFS= read -r -d '' st && IFS= read -r -d '' rel_path; do
+                [[ "$st" != 'D' ]] || continue
+                mod_name=''
+                case "$rel_path" in
+                  lean/lakefile.lean|lean/Bootstrap.lean)
+                    continue ;;
+                  lean/*.lean)
+                    sub="${rel_path#lean/}"
+                    if has_valid_mod_rel "$sub"; then
+                      stem="${sub%.lean}"
+                      mod_name="${stem//\//.}"
+                    fi ;;
+                  packages/acorn-contracts-exec/*.lean|packages/acorn-contracts-verif/*.lean|\
+                  packages/acorn-worlds/*.lean|packages/acorn-primitives/*.lean|packages/acorn-agent-v2/*.lean)
+                    rest="${rel_path#packages/}"
+                    sub="${rest#*/}"
+                    if has_valid_mod_rel "$sub"; then
+                      stem="${sub%.lean}"
+                      mod_name="${stem//\//.}"
+                    fi ;;
+                esac
+                if [[ -n "$mod_name" ]]; then
+                  if [[ ! "$mod_name" =~ ^[A-Z][A-Za-z0-9_.]*$ ]]; then
+                    git_error="unexpected workspace Lean module name from diff path: ${rel_path} -> ${mod_name}"
+                    break
+                  fi
+                  printf '%s\n' "$mod_name" >> "$touched_raw"
+                fi
+              done < "$diff_nul"
+              LC_ALL=C sort -u "$touched_raw" > "$touched_file"
+            fi
+          fi
+
+          log_error=''
+          validate_log_file() {
+            local stage_label="$1" log_path="$2" require_strict="$3"
+            if [[ -z "$valid_log_dir" ]]; then
+              log_error="missing or unsafe verify log directory ('${ACORN_LOG_DIR}')"
+              return 1
+            fi
+            if [[ -L "$log_path" || ! -f "$log_path" ]]; then
+              log_error="missing or symlinked ${stage_label} verification log"
+              return 1
+            fi
+            if [[ "$require_strict" == 1 ]]; then
+              if [[ ! -s "$log_path" ]]; then
+                log_error="empty ${stage_label} verification log on passing run"
+                return 1
+              fi
+              local orig_bytes='' clean_bytes=''
+              orig_bytes=$(wc -c < "$log_path" | awk '{print $1}')
+              clean_bytes=$(LC_ALL=C tr -d '\0' < "$log_path" | wc -c | awk '{print $1}')
+              if [[ "$orig_bytes" != "$clean_bytes" ]]; then
+                log_error="${stage_label} verification log contains NUL byte(s)"
+                return 1
+              fi
+              if ! command -v iconv >/dev/null 2>&1; then
+                log_error="iconv unavailable for UTF-8 validation of ${stage_label} verification log"
+                return 1
+              fi
+              if ! iconv -f UTF-8 -t UTF-8 "$log_path" >/dev/null 2>&1; then
+                log_error="${stage_label} verification log is not valid UTF-8"
+                return 1
+              fi
+            fi
+            return 0
+          }
+
+          parse_stage_log() {
+            local stage_label="$1" log_path="$2" out_file="$3"
+            LC_ALL=C tr -d '\0' < "$log_path" | LC_ALL=C awk -v stage="$stage_label" '
+              BEGIN { bad_count = 0 }
+              {
+                line = $0
+                sub(/\r+$/, "", line)
+                if (index(line, "\r") > 0) {
+                  sub(/^.*\r/, "", line)
+                }
+                gsub(/\033\[[0-9;]*[A-Za-z]/, "", line)
+                sub(/[ \t]+$/, "", line)
+                if (match(line, /\[[0-9]+\/[0-9]+\]( \(Optional\))? Built [A-Z][A-Za-z0-9_.]*( \([0-9]+(\.[0-9]+)?(ms|s)\))?$/)) {
+                  seg = substr(line, RSTART, RLENGTH)
+                  bpos = index(seg, " Built ")
+                  rest = substr(seg, bpos + 7)
+                  sp = index(rest, " ")
+                  if (sp == 0) {
+                    mod = rest
+                    dur = "0ms"
+                    ms = 0
+                  } else {
+                    mod = substr(rest, 1, sp - 1)
+                    dur = substr(rest, sp + 2, length(rest) - sp - 2)
+                    if (substr(dur, length(dur) - 1) == "ms") {
+                      ms = substr(dur, 1, length(dur) - 2) + 0
+                    } else {
+                      ms = int((substr(dur, 1, length(dur) - 1) + 0) * 1000 + 0.5)
+                    }
+                  }
+                  if (!(mod in max_ms) || ms > max_ms[mod]) {
+                    max_ms[mod] = ms
+                    raw[mod] = dur
+                  }
+                } else if (match(line, /\[[0-9]+\/[0-9]+\]( \(Optional\))? Built [A-Z][A-Za-z0-9_.]* \(/)) {
+                  bad_count++
+                  if (bad_count <= 5) {
+                    printf "UNPARSEABLE\t%s\t%s\n", stage, line
+                  }
+                }
+              }
+              END {
+                for (m in max_ms) {
+                  printf "MOD\t%d\t%s\t%s\t%s\n", max_ms[m], m, raw[m], stage
+                }
+              }
+            ' > "$out_file"
+          }
+
+          s1_parsed="$work/s1_parsed.tsv"
+          s2_parsed="$work/s2_parsed.tsv"
+          : > "$s1_parsed"
+          : > "$s2_parsed"
+
+          if [[ "$ACORN_S1_RAN" == 'true' ]]; then
+            s1_log_path="${valid_log_dir}/stage1.log"
+            if validate_log_file 'Stage 1' "$s1_log_path" "$verify_passed"; then
+              parse_stage_log 's1' "$s1_log_path" "$s1_parsed"
+            fi
+          fi
+          if [[ "$ACORN_S2_RAN" == 'true' ]]; then
+            s2_log_path="${valid_log_dir}/stage2.log"
+            if [[ -z "$log_error" ]] && validate_log_file 'Stage 2' "$s2_log_path" "$verify_passed"; then
+              parse_stage_log 's2' "$s2_log_path" "$s2_parsed"
+            fi
+          elif [[ "$verify_passed" == 1 && -z "$log_error" ]]; then
+            log_error='Stage 2 did not record stage2_ran=true on passing run'
+          fi
+
+          unparseable_file="$work/unparseable.tsv"
+          LC_ALL=C awk -F '\t' '$1 == "UNPARSEABLE" { print }' "$s1_parsed" "$s2_parsed" > "$unparseable_file"
+          parse_error=''
+          if [[ -s "$unparseable_file" ]]; then
+            first_bad=$(LC_ALL=C awk -F '\t' 'NR == 1 { printf "%s: %s", $2, $3 }' "$unparseable_file")
+            parse_error="unrecognized Lake module build duration format (${first_bad})"
+          fi
+
+          s1_mods="$work/s1_mods.tsv"
+          s2_mods="$work/s2_mods.tsv"
+          all_mods="$work/all_mods.tsv"
+          LC_ALL=C awk -F '\t' '$1 == "MOD" { printf "%s\t%s\t%s\t%s\n", $2, $3, $4, $5 }' "$s1_parsed" \
+            | LC_ALL=C sort -t $'\t' -k1,1nr -k2,2 > "$s1_mods"
+          LC_ALL=C awk -F '\t' '$1 == "MOD" { printf "%s\t%s\t%s\t%s\n", $2, $3, $4, $5 }' "$s2_parsed" \
+            | LC_ALL=C sort -t $'\t' -k1,1nr -k2,2 > "$s2_mods"
+          LC_ALL=C awk -F '\t' '
+            $1 == "MOD" {
+              ms = $2 + 0
+              mod = $3
+              dur = $4
+              st = $5
+              if (!(mod in best_ms) || ms > best_ms[mod]) {
+                best_ms[mod] = ms
+                best_dur[mod] = dur
+                best_st[mod] = st
+              }
+            }
+            END {
+              for (m in best_ms) {
+                printf "%d\t%s\t%s\t%s\n", best_ms[m], m, best_dur[m], best_st[m]
+              }
+            }
+          ' "$s1_parsed" "$s2_parsed" | LC_ALL=C sort -t $'\t' -k1,1nr -k2,2 > "$all_mods"
+
+          classified="$work/classified.tsv"
+          LC_ALL=C awk -F '\t' -v warn_ms="$warn_ms" -v t_fail="$touched_fail_ms" -v u_fail="$universal_fail_ms" '
+            FILENAME == ARGV[1] { if (NF > 0) touched[$0] = 1; next }
+            {
+              ms = $1 + 0
+              mod = $2
+              dur = $3
+              st = $4
+              scope = (mod in touched) ? "PR-touched" : "untouched"
+              verdict = "OK"
+              if (scope == "PR-touched" && ms >= t_fail) {
+                verdict = (ms >= u_fail) ? "FAIL_BOTH" : "FAIL_TOUCHED"
+              } else if (ms >= u_fail) {
+                verdict = "FAIL_UNIVERSAL"
+              } else if (ms > warn_ms) {
+                verdict = "WARN"
+              }
+              printf "%d\t%s\t%s\t%s\t%s\t%s\n", ms, mod, dur, st, scope, verdict
+            }
+          ' "$touched_file" "$all_mods" > "$classified"
+
+          s1_count=$(LC_ALL=C awk 'END { print NR + 0 }' "$s1_mods")
+          s2_count=$(LC_ALL=C awk 'END { print NR + 0 }' "$s2_mods")
+          built_total=$(LC_ALL=C awk 'END { print NR + 0 }' "$all_mods")
+          touched_total=$(LC_ALL=C awk 'END { print NR + 0 }' "$touched_file")
+
+          fail_touched_count=0
+          fail_universal_count=0
+          warn_count=0
+          warn_emitted=0
+          violations_file="$work/violations.tsv"
+          : > "$violations_file"
+          slowest_all='none'
+          slowest_touched='none'
+
+          while IFS=$'\t' read -r _ms mod dur st scope verdict; do
+            [[ -n "$mod" ]] || continue
+            if [[ "$slowest_all" == 'none' ]]; then
+              slowest_all="${mod}(${dur},${st})"
+            fi
+            if [[ "$scope" == 'PR-touched' && "$slowest_touched" == 'none' ]]; then
+              slowest_touched="${mod}(${dur},${st})"
+            fi
+            case "$verdict" in
+              FAIL_TOUCHED)
+                fail_touched_count=$((fail_touched_count + 1))
+                printf '%s\t%s\t%s\t%s\t%s\n' "$mod" "$dur" "$st" "$scope" 'FAIL (>=30s PR-touched)' >> "$violations_file"
+                echo "::error title=Verify / single-module elaboration budget::PR-touched module ${mod} took ${dur} in ${st} (hard ceiling < 30 s for PR-touched/added modules; warn > 20 s; universal ceiling < 45 s). Profile locally with ./scripts/profile-proof-cpu.sh --max-module-secs 20 and split or optimize slow tactics."
+                ;;
+              FAIL_BOTH)
+                fail_touched_count=$((fail_touched_count + 1))
+                printf '%s\t%s\t%s\t%s\t%s\n' "$mod" "$dur" "$st" "$scope" 'FAIL (>=30s PR-touched, >=45s universal)' >> "$violations_file"
+                echo "::error title=Verify / single-module elaboration budget::PR-touched module ${mod} took ${dur} in ${st} (exceeded both < 30 s PR-touched ceiling and < 45 s universal ceiling; warn > 20 s). Profile locally with ./scripts/profile-proof-cpu.sh --max-module-secs 20 and split or optimize slow tactics."
+                ;;
+              FAIL_UNIVERSAL)
+                fail_universal_count=$((fail_universal_count + 1))
+                printf '%s\t%s\t%s\t%s\t%s\n' "$mod" "$dur" "$st" "$scope" 'FAIL (>=45s universal)' >> "$violations_file"
+                echo "::error title=Verify / single-module elaboration budget::Built module ${mod} (${scope}) took ${dur} in ${st} (universal hard ceiling < 45 s on 4-vCPU runners; PR-touched ceiling < 30 s; warn > 20 s)."
+                ;;
+              WARN)
+                warn_count=$((warn_count + 1))
+                if (( warn_emitted < 20 )); then
+                  warn_emitted=$((warn_emitted + 1))
+                  echo "::warning title=Verify / single-module elaboration budget::Built module ${mod} (${scope}) took ${dur} in ${st} (warning threshold > 20 s; PR-touched ceiling < 30 s; universal ceiling < 45 s)."
+                fi
+                ;;
+            esac
+          done < "$classified"
+
+          budget_error=''
+          if [[ "$verify_passed" == 1 ]]; then
+            if [[ -n "$verify_meta_error" ]]; then
+              budget_error="Fail-closed single-module budget check: ${verify_meta_error}."
+            elif [[ -n "$git_error" ]]; then
+              budget_error="Fail-closed single-module budget check: ${git_error}."
+            elif [[ -n "$log_error" ]]; then
+              budget_error="Fail-closed single-module budget check: ${log_error}."
+            elif [[ -n "$parse_error" ]]; then
+              budget_error="Fail-closed single-module budget check: ${parse_error}."
+            elif (( built_total == 0 )); then
+              budget_error='Fail-closed single-module budget check: parsed 0 Lake Built module timings from passing verification logs.'
+            elif (( fail_touched_count > 0 || fail_universal_count > 0 )); then
+              budget_error="Single-module elaboration budget exceeded (${fail_touched_count} PR-touched >= 30 s, ${fail_universal_count} untouched >= 45 s)."
+            fi
+          fi
+
+          out_status='PASS'
+          display_status='PASS'
+          step_exit=0
+          if [[ "$verify_passed" == 0 ]]; then
+            out_status='FAIL'
+            display_status='FAIL (verify failed)'
+            if (( fail_touched_count > 0 || fail_universal_count > 0 )); then
+              display_status='FAIL (verify failed + module budget breached)'
+              step_exit=1
+            fi
+          elif [[ -n "$budget_error" ]]; then
+            out_status='FAIL'
+            display_status='FAIL'
+            step_exit=1
+            if (( fail_touched_count == 0 && fail_universal_count == 0 )); then
+              echo "::error title=Verify / single-module elaboration budget::${budget_error}"
+            fi
+          elif (( warn_count > 0 )); then
+            out_status='PASS_WARN'
+            display_status="PASS (${warn_count} warn > 20 s)"
+          fi
+
+          # Format per-stage top tables annotated with scope and status.
+          format_stage_table() {
+            local stage_tsv="$1" limit="$2"
+            LC_ALL=C awk -F '\t' -v lim="$limit" -v warn_ms="$warn_ms" -v t_fail="$touched_fail_ms" -v u_fail="$universal_fail_ms" '
+              FILENAME == ARGV[1] { if (NF > 0) touched[$0] = 1; next }
+              NR_S < lim {
+                NR_S++
+                ms = $1 + 0
+                mod = $2
+                dur = $3
+                scope = (mod in touched) ? "PR-touched" : "untouched"
+                st_label = "OK"
+                if (scope == "PR-touched" && ms >= t_fail) {
+                  st_label = (ms >= u_fail) ? "FAIL (>=30s PR-touched, >=45s universal)" : "FAIL (>=30s PR-touched)"
+                } else if (ms >= u_fail) {
+                  st_label = "FAIL (>=45s universal)"
+                } else if (ms > warn_ms) {
+                  st_label = "WARN (>20s)"
+                }
+                printf "| %d | `%s` | `%s` | `%s` | `%s` |\n", NR_S, mod, dur, scope, st_label
+              }
+            ' "$touched_file" "$stage_tsv"
+          }
+
+          summary_fail=0
+          if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]]; then
+            if [[ -L "$GITHUB_STEP_SUMMARY" || ( -e "$GITHUB_STEP_SUMMARY" && ! -f "$GITHUB_STEP_SUMMARY" ) ]]; then
+              echo "::error::Refusing to write single-module timing summary to unsuitable destination: $GITHUB_STEP_SUMMARY"
+              summary_fail=1
+            elif ! {
+              echo "## Verify / build single-module elaboration timings"
+              echo ""
+              echo "| Metric | Value |"
+              echo "| --- | --- |"
+              echo "| Verdict | \`${display_status}\` |"
+              echo "| Warm build / excluded modules | \`warm_build=${ACORN_WARM_BUILD:-unknown}\`, \`excluded_modules=${ACORN_EXCLUDED_MODULES:-n/a}\` |"
+              if [[ "$ACORN_S1_RAN" == 'true' ]]; then
+                echo "| Stage 1 (\`build-executing\`) | \`${ACORN_S1_S:-n/a} s\` (exit \`${ACORN_S1_RC:-n/a}\`, \`${s1_count}\` modules built) |"
+              else
+                echo "| Stage 1 (\`build-executing\`) | skipped (warm single-stage) |"
+              fi
+              echo "| Stage 2 (full \`verify.sh\`) | \`${ACORN_S2_S:-n/a} s\` (exit \`${ACORN_S2_RC:-n/a}\`, \`${s2_count}\` modules built) |"
+              echo "| PR-touched/added Lean modules (\`merge-base..HEAD\`) | \`${touched_total}\` |"
+              echo "| Hosted 4-vCPU single-module budgets | warn \`> 20 s\`, PR-touched fail \`>= 30 s\`, universal fail \`>= 45 s\` |"
+              echo "| Slowest built module | \`${slowest_all}\` |"
+              echo "| Slowest PR-touched built module | \`${slowest_touched}\` |"
+              if [[ -n "$budget_error" ]]; then
+                echo ""
+                echo "**Budget verdict:** ${budget_error}"
+              fi
+              if [[ -s "$violations_file" ]]; then
+                echo ""
+                echo "### Single-Module Budget Violations"
+                echo ""
+                echo "| Module | Build Time | Stage | Scope | Status |"
+                echo "| --- | ---: | --- | --- | --- |"
+                while IFS=$'\t' read -r v_mod v_dur v_st v_scope v_label; do
+                  [[ -n "$v_mod" ]] || continue
+                  echo "| \`${v_mod}\` | \`${v_dur}\` | \`${v_st}\` | \`${v_scope}\` | \`${v_label}\` |"
+                done < "$violations_file"
+              fi
+              echo ""
+              echo "### Slowest Built Stage-2 Modules (Top 15)"
+              echo ""
+              if (( s2_count > 0 )); then
+                echo "| Rank | Module | Build Time | Scope | Status |"
+                echo "| ---: | --- | ---: | --- | --- |"
+                format_stage_table "$s2_mods" 15
+              else
+                echo "_No Stage-2 module build timings recorded._"
+              fi
+              if [[ "$ACORN_S1_RAN" == 'true' ]]; then
+                echo ""
+                echo "### Slowest Built Stage-1 Modules (Top 10)"
+                echo ""
+                if (( s1_count > 0 )); then
+                  echo "| Rank | Module | Build Time | Scope | Status |"
+                  echo "| ---: | --- | ---: | --- | --- |"
+                  format_stage_table "$s1_mods" 10
+                else
+                  echo "_No Stage-1 module build timings recorded._"
+                fi
+              fi
+              echo ""
+            } >> "$GITHUB_STEP_SUMMARY"; then
+              echo "::error::Failed to write single-module timing summary to $GITHUB_STEP_SUMMARY"
+              summary_fail=1
+            fi
+          fi
+
+          if [[ "$summary_fail" != 0 ]]; then
+            out_status='FAIL'
+            step_exit=1
+          fi
+
+          detail="built=${built_total} (s1=${s1_count},s2=${s2_count}), touched=${touched_total}, max=${slowest_all}, touched_max=${slowest_touched}, warn=${warn_count}, fail_touched=${fail_touched_count}, fail_univ=${fail_universal_count}"
+          {
+            echo "status=$out_status"
+            echo "detail=$detail"
+          } >> "$GITHUB_OUTPUT"
+
+          echo "verify: single-module budget status=${out_status} ${detail}"
+          exit "$step_exit"
       - name: Pack Phase 1 Lean build and tool artifacts
         id: pack_build
         timeout-minutes: 3
@@ -2004,6 +2548,8 @@ jobs:
           ACORN_MAIN_BASE_S: ${{ needs.build.outputs.main_base_seconds }}
           ACORN_S1_S: ${{ needs.build.outputs.stage1_seconds }}
           ACORN_S2_S: ${{ needs.build.outputs.stage2_seconds }}
+          ACORN_MODULE_BUDGET_STATUS: ${{ needs.build.outputs.module_budget_status }}
+          ACORN_MODULE_BUDGET_DETAIL: ${{ needs.build.outputs.module_budget_detail }}
           ACORN_CHECKS_PROV_S: ${{ needs.checks.outputs.provision_seconds }}
           ACORN_CHECKS_COMPUTE_S: ${{ needs.checks.outputs.compute_seconds }}
           ACORN_INTENT_S: ${{ needs.checks.outputs.intent_seconds }}
@@ -2167,6 +2713,8 @@ jobs:
             budget_error="Fail-closed CI compute budget check: ${budget_mode_error:-invalid warm budget mode} [mode=${budget_mode}, compute_s=$(fmt_opt_s "$compute_s")]."
           elif [[ -n "$compute_error" ]]; then
             budget_error="Fail-closed CI compute budget check: ${compute_error} [mode=${budget_mode}]."
+          elif [[ "$ACORN_UPSTREAM_OK" == 'true' && "$ACORN_MODULE_BUDGET_STATUS" != 'PASS' && "$ACORN_MODULE_BUDGET_STATUS" != 'PASS_WARN' ]]; then
+            budget_error="Fail-closed single-module elaboration budget check: Phase 1 status='${ACORN_MODULE_BUDGET_STATUS:-missing}' (${ACORN_MODULE_BUDGET_DETAIL:-no detail})."
           elif (( compute_s > budget_ceiling_s )); then
             budget_error="CI Acorn compute bloat budget exceeded: compute=$(fmt_s "$compute_s") > ceiling=$(fmt_s "$budget_ceiling_s") [mode=${budget_mode}, p1_compute=$(fmt_opt_s "$phase1_compute_s"), p2_compute=$(fmt_opt_s "$phase2_compute_s"), p3_compute=$(fmt_opt_s "$phase3_compute_s"), wall=$(fmt_opt_s "$workflow_wall_s")]."
           else
@@ -2202,6 +2750,11 @@ jobs:
               printf '| Phase 1: restore main-base (setup) | %s | Sigstore-attested clean cone (overlapped) | %s |\n' "$(fmt_s "$ACORN_MAIN_BASE_S")" "$ACORN_BUILD_RESULT"
               printf '| Phase 1: verify.sh stage 1 (compute) | %s | Hard limit 360 s (0 s on warm single-stage) | %s |\n' "$(fmt_s "$ACORN_S1_S")" "$ACORN_BUILD_RESULT"
               printf '| Phase 1: verify.sh stage 2 (compute) | %s | Hard limit 360 s | %s |\n' "$(fmt_s "$ACORN_S2_S")" "$ACORN_BUILD_RESULT"
+              mod_budget_detail="${ACORN_MODULE_BUDGET_DETAIL:-no timing summary}"
+              mod_budget_detail="${mod_budget_detail//|//}"
+              mod_budget_status="${ACORN_MODULE_BUDGET_STATUS:-$ACORN_BUILD_RESULT}"
+              printf '| Phase 1: single-module budget | - | %s (warn > 20 s, PR-touched < 30 s, universal < 45 s) | %s |\n' \
+                "$mod_budget_detail" "$mod_budget_status"
               printf '| Phase 1: pack build, tools & dep-libs (setup) | %s | Concurrent Phase 1 artifact archives | %s |\n' \
                 "$(fmt_s "$ACORN_PACK_S")" "$ACORN_BUILD_RESULT"
               printf '| Phase 2a: checks provision (setup) | %s | Role-scoped restore + dep-libs + Lake warmup | %s |\n' \
@@ -2267,8 +2820,8 @@ jobs:
           if [[ "$partial_rerun" == 1 ]]; then
             wall_log='n/a'
           fi
-          printf 'gate: 3-phase verdict=%s compute=%s mode=%s ceiling=%s budget=%s compute_breakdown=(p1=%s p2_max=%s p3=%s) wall=%s attempt=%s/%s wall_breakdown=(build=%s phase2=%s gate=%s) build=%s (mathlib_cone=%s excluded=%s prov=%s base=%s s1=%s s2=%s pack=%s) checks=%s (prov=%s compute=%s intent=%s frame=%s owners=%s) regula-4/4=%s (prov_max=%s max=%s env=%s) no-comments-4/4=%s (prov_max=%s max=%s files=%s) gate-prov=%s gate-verify=%s\n' \
-            "$verdict_label" "$(fmt_opt_s "$compute_s")" "$budget_mode" "$(fmt_opt_s "$budget_ceiling_s")" "$budget_status" \
+          printf 'gate: 3-phase verdict=%s compute=%s mode=%s ceiling=%s budget=%s mod_budget=%s compute_breakdown=(p1=%s p2_max=%s p3=%s) wall=%s attempt=%s/%s wall_breakdown=(build=%s phase2=%s gate=%s) build=%s (mathlib_cone=%s excluded=%s prov=%s base=%s s1=%s s2=%s pack=%s) checks=%s (prov=%s compute=%s intent=%s frame=%s owners=%s) regula-4/4=%s (prov_max=%s max=%s env=%s) no-comments-4/4=%s (prov_max=%s max=%s files=%s) gate-prov=%s gate-verify=%s\n' \
+            "$verdict_label" "$(fmt_opt_s "$compute_s")" "$budget_mode" "$(fmt_opt_s "$budget_ceiling_s")" "$budget_status" "${ACORN_MODULE_BUDGET_STATUS:--}" \
             "$(fmt_opt_s "$phase1_compute_s")" "$(fmt_opt_s "$phase2_compute_s")" "$(fmt_opt_s "$phase3_compute_s")" \
             "$wall_log" "${ACORN_BUILD_RUN_ATTEMPT:--}" "${ACORN_GATE_RUN_ATTEMPT:--}" \
             "$(fmt_opt_s "$build_s")" "$(fmt_opt_s "$phase2_s")" "$(fmt_opt_s "$gate_s")" \
