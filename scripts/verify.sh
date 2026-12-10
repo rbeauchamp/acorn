@@ -81,9 +81,44 @@ acorn_verify_checks() {
   git diff --check
   git diff --cached --check
   ./scripts/shellcheck.sh check \
-    scripts/tracked-files.sh scripts/verify.sh scripts/lean.sh scripts/start.sh scripts/gate.sh scripts/regula.sh scripts/shellcheck.sh scripts/ci-packages.sh scripts/verify-candidate.sh scripts/artifact-cache.sh scripts/profile-proof-cpu.sh
+    scripts/tracked-files.sh scripts/verify.sh scripts/lean.sh scripts/shellcheck.sh
+  local sc_bg_rc=0 lean_rc=0
+  sc_bg_tmp=''
+  sc_bg_pid=''
+  # shellcheck disable=SC2317,SC2329
+  cleanup_verify_sc() {
+    if [[ -n "${sc_bg_pid:-}" ]]; then
+      kill -TERM "$sc_bg_pid" 2>/dev/null || true
+      wait "$sc_bg_pid" 2>/dev/null || true
+      sc_bg_pid=''
+    fi
+    if [[ -n "${sc_bg_tmp:-}" ]]; then
+      rm -rf -- "$sc_bg_tmp"
+      sc_bg_tmp=''
+    fi
+  }
+  trap cleanup_verify_sc EXIT
+  trap 'exit 130' INT
+  trap 'exit 143' TERM
+  sc_bg_tmp=$(mktemp -d)
+  ./scripts/shellcheck.sh check \
+    scripts/start.sh scripts/gate.sh scripts/regula.sh scripts/ci-packages.sh scripts/verify-candidate.sh scripts/artifact-cache.sh scripts/profile-proof-cpu.sh \
+    > "$sc_bg_tmp/out" 2> "$sc_bg_tmp/err" &
+  sc_bg_pid=$!
   shift 2
-  ./scripts/lean.sh exe acorn-gates "$@"
+  ./scripts/lean.sh exe acorn-gates "$@" || lean_rc=$?
+  wait "$sc_bg_pid" || sc_bg_rc=$?
+  sc_bg_pid=''
+  if [[ -s "$sc_bg_tmp/out" ]]; then
+    cat "$sc_bg_tmp/out"
+  fi
+  if [[ -s "$sc_bg_tmp/err" ]]; then
+    cat "$sc_bg_tmp/err" >&2
+  fi
+  if [[ "$lean_rc" != 0 ]]; then
+    return "$lean_rc"
+  fi
+  return "$sc_bg_rc"
 }
 export -f acorn_verify_checks
 

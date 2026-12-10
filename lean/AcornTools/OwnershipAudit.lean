@@ -1179,10 +1179,9 @@ unsafe def compiled (complete : Bool := false) (hostApps : Bool := false) : IO U
     if let some t := corpusPrepTask? then
       let _ := t.get
   let (allWorkspaceModules, activeTagged, ctx) ← try
-    let (sysroot, _) ← AcornArtifacts.admitSysroot true
-    initSearchPath sysroot
     let allTracked ← AcornModuleInventory.allTrackedModules
     let ctx ← AcornArtifacts.newGuardContext allTracked true (some "acorn")
+    initSearchPath ctx.sysroot
     let localGroups ← discoverLocalWorkspaceGroups ctx
     let allTrackedTagged ← IO.ofExcept
       ((mergeWorkspaceModules allTracked.toList localGroups).mapError

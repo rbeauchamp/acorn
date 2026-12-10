@@ -298,13 +298,28 @@ structure RealSwiftTdConfig where
   symmetricOfBound ⟨0x44800000⟩ (by decide) (by decide)
 
 set_option maxRecDepth 8192 in
+private theorem ln_etaMin1e10_eq :
+    Portable.ln ⟨Acorn.Constants.etaMin1e10Bits⟩ = ⟨0xc1b834f1⟩ := by decide
+
+set_option maxRecDepth 8192 in
+private theorem ln_eta01_eq :
+    Portable.ln ⟨Acorn.Constants.eta01Bits⟩ = ⟨0xc0135d8e⟩ := by decide
+
+set_option maxRecDepth 8192 in
+private theorem ln_eta025_eq :
+    Portable.ln ⟨Acorn.Constants.eta025Bits⟩ = ⟨0xbfb17218⟩ := by decide
+
+set_option maxRecDepth 8192 in
+private theorem ln_decay0999_eq :
+    Portable.ln ⟨Acorn.Constants.decay0999Bits⟩ = ⟨3129156298⟩ := by decide
+
 @[expose] def defaultControlConfig : RealSwiftTdConfig :=
   let betaRange : Interval32 :=
     { lower := Portable.ln ⟨Acorn.Constants.etaMin1e10Bits⟩
       upper := Portable.ln ⟨Acorn.Constants.eta01Bits⟩
-      lowerFinite := by decide
-      upperFinite := by decide
-      ordered := by decide }
+      lowerFinite := by rw [ln_etaMin1e10_eq]; decide
+      upperFinite := by rw [ln_eta01_eq]; decide
+      ordered := by rw [ln_etaMin1e10_eq, ln_eta01_eq]; decide }
   let betaInit := Bounded32.project betaRange (Portable.ln ⟨Acorn.Constants.alphaInit5e5Bits⟩)
   { gamma := Bounded32.project Acorn.Poly.unitInterval ⟨Acorn.Constants.gamma99Bits⟩
     lambda := Bounded32.project Acorn.Poly.unitInterval ⟨Acorn.Constants.gamma90Bits⟩
@@ -314,24 +329,23 @@ set_option maxRecDepth 8192 in
     etaLeOne := by decide
     metaStep := Bounded32.project Acorn.Poly.unitInterval ⟨Acorn.Constants.meta1e3Bits⟩
     betaRange := betaRange
-    betaUpperNonpos := by decide
+    betaUpperNonpos := by dsimp only [betaRange]; rw [ln_eta01_eq]; decide
     betaInitial := betaInit
     betaInitialAlpha := Portable.exp betaInit.value
     betaInitialAlpha_eq := rfl
     betaDecay := Portable.ln ⟨Acorn.Constants.decay0999Bits⟩
-    betaDecayFinite := by decide
+    betaDecayFinite := by rw [ln_decay0999_eq]; decide
     weightBound := horizon100Bound
     traceBound := trace1024Bound
     valueBound := value1024Bound }
 
-set_option maxRecDepth 8192 in
 def defaultDemonConfig : RealSwiftTdConfig :=
   let betaRange : Interval32 :=
     { lower := Portable.ln ⟨Acorn.Constants.etaMin1e10Bits⟩
       upper := Portable.ln ⟨Acorn.Constants.eta01Bits⟩
-      lowerFinite := by decide
-      upperFinite := by decide
-      ordered := by decide }
+      lowerFinite := by rw [ln_etaMin1e10_eq]; decide
+      upperFinite := by rw [ln_eta01_eq]; decide
+      ordered := by rw [ln_etaMin1e10_eq, ln_eta01_eq]; decide }
   let betaInit := Bounded32.project betaRange (Portable.ln ⟨Acorn.Constants.alphaInit5e5Bits⟩)
   { gamma := Bounded32.project Acorn.Poly.unitInterval ⟨Acorn.Constants.gamma95Bits⟩
     lambda := Bounded32.project Acorn.Poly.unitInterval ⟨Acorn.Constants.gamma95Bits⟩
@@ -341,24 +355,23 @@ def defaultDemonConfig : RealSwiftTdConfig :=
     etaLeOne := by decide
     metaStep := Bounded32.project Acorn.Poly.unitInterval ⟨Acorn.Constants.meta1e3Bits⟩
     betaRange := betaRange
-    betaUpperNonpos := by decide
+    betaUpperNonpos := by dsimp only [betaRange]; rw [ln_eta01_eq]; decide
     betaInitial := betaInit
     betaInitialAlpha := Portable.exp betaInit.value
     betaInitialAlpha_eq := rfl
     betaDecay := Portable.ln ⟨Acorn.Constants.decay0999Bits⟩
-    betaDecayFinite := by decide
+    betaDecayFinite := by rw [ln_decay0999_eq]; decide
     weightBound := horizon100Bound
     traceBound := trace1024Bound
     valueBound := value1024Bound }
 
-set_option maxRecDepth 8192 in
 def defaultOptionConfig : RealSwiftTdConfig :=
   let betaRange : Interval32 :=
     { lower := Portable.ln ⟨Acorn.Constants.etaMin1e10Bits⟩
       upper := Portable.ln ⟨Acorn.Constants.eta025Bits⟩
-      lowerFinite := by decide
-      upperFinite := by decide
-      ordered := by decide }
+      lowerFinite := by rw [ln_etaMin1e10_eq]; decide
+      upperFinite := by rw [ln_eta025_eq]; decide
+      ordered := by rw [ln_etaMin1e10_eq, ln_eta025_eq]; decide }
   let betaInit := Bounded32.project betaRange (Portable.ln ⟨Acorn.Constants.alphaInit1e4Bits⟩)
   { gamma := Bounded32.project Acorn.Poly.unitInterval ⟨Acorn.Constants.gamma90Bits⟩
     lambda := Bounded32.project Acorn.Poly.unitInterval ⟨Acorn.Constants.gamma90Bits⟩
@@ -368,12 +381,12 @@ def defaultOptionConfig : RealSwiftTdConfig :=
     etaLeOne := by decide
     metaStep := Bounded32.project Acorn.Poly.unitInterval ⟨Acorn.Constants.meta3e2Bits⟩
     betaRange := betaRange
-    betaUpperNonpos := by decide
+    betaUpperNonpos := by dsimp only [betaRange]; rw [ln_eta025_eq]; decide
     betaInitial := betaInit
     betaInitialAlpha := Portable.exp betaInit.value
     betaInitialAlpha_eq := rfl
     betaDecay := Portable.ln ⟨Acorn.Constants.decay0999Bits⟩
-    betaDecayFinite := by decide
+    betaDecayFinite := by rw [ln_decay0999_eq]; decide
     weightBound := horizon100Bound
     traceBound := trace1024Bound
     valueBound := value1024Bound }
