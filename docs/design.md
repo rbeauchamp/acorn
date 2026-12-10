@@ -350,7 +350,10 @@ space, for every agent state and every percept, under the two orders whose first
 is selection, `learn-then-act` and `plan-after-act`
 (formerly in retired *lean/AcornVerif/Resource/StepWork.lean*,
 *AcornVerif.Resource.Twin.chooseSelected_work*, and *choose_work* for the default
-order; those unwired frozen-v0 work twins were retired off the hot verification gate while the executing `Costed` definitions and Layer-0 `AcornContractsVerif.Resource.Work` remain live). Those historical theorems bounded the accounting of the first part's twin; none of them was a
+order; those unwired frozen-v0 work twins and the orphaned *AcornContractsVerif.Resource.Work*
+helper module were pruned off the hot verification gate while the executing `Acorn.Costed` and
+site-polymorphic `Acorn.CostedWith` definitions and laws in `AcornContracts.Cost` remain live).
+Those historical theorems bounded the accounting of the first part's twin; none of them was a
 bound of the executed first part's work. The first part runs from the step's entry
 until `Agent.choose` returns, including the construction of its `Chosen` value; the
 world receives the action after the second part under `learn-then-act`, and between the
@@ -592,8 +595,11 @@ The 92 constructors of `Acorn.Site` partition every charged constant stretch in 
 - **Demon bank (2):** `Site.demonOutput` (demon learner record and projected prediction prepended to bank, plus absolute error), `Site.demonClose` (demon bank output record of learners, predictions, errors, cumulants).
 - **Temporal selection, skill lifecycle & top-level step (24):** `Site.decide` (option termination tests: goal, duration, stopping comparison), `Site.beginOption` (started invocation activation and continuation records), `Site.optionStep` (step/credit learning test, shaped cumulant, activation advance, skill record), `Site.terminateOption` (terminal cumulant and stopping value), `Site.stopFollowing` (stopped trajectory stopping error and skill record), `Site.settleFollowing` (settled trajectory shaped cumulant and skill record), `Site.startFollowing` (followed trajectory restart test, link, skill record), `Site.followStep` (followed frame restart test, age advance, link, skill record), `Site.unlinkSlot` (slot executing test and unlinked skill record, or sourceless slot unlinking), `Site.followTable` (followed table learn test and executing slot with state record), `Site.planBoundary` (planning boundary work count, search-control advance, result), `Site.prepare` (rate schedule advance and credit gap discounted reward), `Site.serve` (served step run, interruption, decision record), `Site.choosePrimitive` (primitive draw occupancy and decision record), `Site.refreshFree` (free dispatch records around refresh), `Site.planFree` (free boundary planning state and write-back), `Site.drawMeta` (meta draw generator write), `Site.closeOption` (ending option slot and event record), `Site.learnMeta` (owed meta span and write-back), `Site.dispatchMeta` (meta action mapped to option, value function, records), `Site.stepOption` (stepped option occupancy and decision record), `Site.atBoundary` (free boundary closing record and event), `Site.select` (selection branch tests and phase write), `Site.choose` (agent clock advance and chosen value record).
 
-The other definitions of the first part are not costed yet. Each has a twin that
-carries its work beside its value ([twins](../packages/acorn-contracts-verif/AcornContractsVerif/Resource/Work.lean)):
+The other definitions of the first part are not costed yet. Each formerly had a twin that
+carried its work beside its value (retired off the hot verification gate alongside
+*packages/acorn-contracts-verif/AcornContractsVerif/Resource/Work.lean*, while modern Layer-0
+cost accounting uses `Acorn.CostedWith` in
+[`AcornContracts.Cost`](../packages/acorn-contracts-exec/AcornContracts/Cost.lean)):
 the twin's value is the executed definition's, by definitional unfolding, by
 induction on the same recursion (formerly *rankedRun_val*), or, where the definition builds
 its result through a private constructor and proofs, by reading. A value theorem

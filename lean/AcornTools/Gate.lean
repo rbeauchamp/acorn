@@ -106,6 +106,7 @@ def admitAndBuild (keep : Lean.Name → Bool)
   together [
     do waiting.set (← AcornOwnershipAudit.inventory modules).2,
     do localRef.set (← localWorkspaceModules keep includeVerification true),
+    AcornOwnershipAudit.checkSourceReachability modules,
     run ".lake/build/bin/lean-boundary-audit" #["source"] (whole := true),
     run ".lake/build/bin/lean-boundary-audit" #["proof-source"] (whole := true)]
   IO.println "ownership: source modules and Lake entries admitted"

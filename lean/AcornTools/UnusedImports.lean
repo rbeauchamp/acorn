@@ -24,15 +24,8 @@ open Lean
 @[expose] def entryModules : List Name :=
   `Bootstrap :: AcornOwnership.executables.toList.map Prod.snd
 
-@[expose] def hotBarrelRoots : List Name := [
-  `Acorn,
-  `AcornVerif,
-  `AcornTools,
-  `NativeApp,
-  `Acorn.Host.Checkpoint.Codec,
-  `Acorn.Host.Checkpoint.Format,
-  `AcornContractsVerif.LeanIntentBridge
-]
+@[expose] def hotBarrelRoots : List Name :=
+  AcornModuleInventory.hotBarrelRoots
 
 @[expose] def deferredHostAppBarrelRoots : List Name := [
   `Acorn.Host.Viewer.AgentTelemetry,
@@ -54,23 +47,14 @@ open Lean
 @[expose] def allBarrelRoots : List Name :=
   hotBarrelRoots ++ deferredHostAppBarrelRoots
 
-@[expose] def hotReflectionPinModules : List Name := [
-  `AcornTools.AxiomPins.AcornCore,
-  `AcornTools.AxiomPins.CurrentLearner,
-  `AcornTools.AxiomPins.CurrentNumerics,
-  `AcornTools.AxiomPins.CurrentWorld,
-  `AcornTools.AxiomPins.Host,
-  `AcornTools.AxiomPins.Kernel,
-  `AcornTools.AxiomPins.V2Primitives,
-  `AcornTools.AxiomPins.VerifCore
-]
+@[expose] def hotReflectionPinModules : List Name :=
+  AcornModuleInventory.hotReflectionPinModules
 
-@[expose] def deferredHostAppReflectionPinModules : List Name := [
-  `AcornTools.AxiomPins.Viewer
-]
+@[expose] def deferredHostAppReflectionPinModules : List Name :=
+  AcornModuleInventory.deferredHostAppReflectionPinModules
 
 @[expose] def allReflectionPinModules : List Name :=
-  hotReflectionPinModules ++ deferredHostAppReflectionPinModules
+  AcornModuleInventory.allReflectionPinModules
 
 structure AllowedUnusedImport where
   module : Name
