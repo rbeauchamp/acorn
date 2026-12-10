@@ -67,20 +67,18 @@ namespace Acorn.R2A2Cap
   let halfFan := cfg.fanIn / 2
   let init : Array Binary32 × Array Binary32 × Array Binary32 :=
     (Array.mkEmpty cfg.bankSize, Array.mkEmpty cfg.bankSize, Array.mkEmpty cfg.bankSize)
-  foldNatCosted cfg.bankSize init fun acc u =>
+  foldRowsRecCosted cfg.bankSize 0 cfg.fanInIndices init fun acc u row =>
     let base := u * halfFan
     CostedWith.bind
-      (foldNatCosted halfFan (getB32 sp.valB u) fun s k =>
-        let idx := getFanInIdx cfg u k
+      (foldFanInHalfRecCosted cfg.obsDim u 0 halfFan 0 row (getB32 sp.valB u) fun s k idx =>
         CostedWith.op .sparseForward
           (admitOp ops (s.add ((getB32 sp.valW (base + k)).mul (getB32 obs idx)))))
-      fun pSum =>
+      fun (pSum, qRow) =>
         CostedWith.bind
-          (foldNatCosted halfFan (getB32 sp.gateB u) fun s k =>
-            let idx := getFanInIdx cfg u (halfFan + k)
+          (foldFanInHalfRecCosted cfg.obsDim u halfFan halfFan 0 qRow (getB32 sp.gateB u) fun s k idx =>
             CostedWith.op .sparseForward
               (admitOp ops (s.add ((getB32 sp.gateW (base + k)).mul (getB32 obs idx)))))
-          fun qSum =>
+          fun (qSum, _) =>
             let act := sparseUnitOp ops (unitKindOf u) pSum qSum
             CostedWith.op .sparseForward (acc.1.push act, acc.2.1.push pSum, acc.2.2.push qSum)
 
@@ -126,38 +124,38 @@ namespace Acorn.R2A2Cap
     (rng : Acorn.Rng.Xoshiro256) :
     CostedWith R2A2CapSite (Fin w.iface.maxActions.word.toNat × Acorn.Rng.Xoshiro256) :=
   let n := w.iface.maxActions.word.toNat
-  let firstLegal := mask.firstLegal
-  CostedWith.bind
-    (foldNatCosted n (getB32 qVals firstLegal.val) fun best i =>
-      let next :=
-        if h : i < n then
-          let a : Fin n := ⟨i, h⟩
-          if mask.allowed[a] = true then
-            let q := getB32 qVals i
-            if best.less q then q else best
+  CostedWith.bind (firstLegalCosted mask) fun firstLegal =>
+    CostedWith.bind
+      (foldNatCosted n (getB32 qVals firstLegal.val) fun best i =>
+        let next :=
+          if h : i < n then
+            let a : Fin n := ⟨i, h⟩
+            if mask.allowed[a] = true then
+              let q := getB32 qVals i
+              if best.less q then q else best
+            else best
           else best
-        else best
-      CostedWith.op .actionSelect next)
-    fun qMax =>
-      CostedWith.bind
-        (foldNatCosted n (#[], #[]) fun (tAcc, lAcc) i =>
-          let next :=
-            if h : i < n then
-              let a : Fin n := ⟨i, h⟩
-              if mask.allowed[a] = true then
-                let tAcc' := if selectTieOp ops cfg (getB32 qVals i) qMax then tAcc.push a else tAcc
-                (tAcc', lAcc.push a)
+        CostedWith.op .actionSelect next)
+      fun qMax =>
+        CostedWith.bind
+          (foldNatCosted n (#[], #[]) fun (tAcc, lAcc) i =>
+            let next :=
+              if h : i < n then
+                let a : Fin n := ⟨i, h⟩
+                if mask.allowed[a] = true then
+                  let tAcc' := if selectTieOp ops cfg (getB32 qVals i) qMax then tAcc.push a else tAcc
+                  (tAcc', lAcc.push a)
+                else (tAcc, lAcc)
               else (tAcc, lAcc)
-            else (tAcc, lAcc)
-          CostedWith.op .actionSelect next)
-        fun (tied, legals) =>
-          let (u, rng1) := rng.nextF64
-          let picked :=
-            if u.less (Conversion.widen (admitOp ops cfg.epsilon)) then
-              pickFromArray legals firstLegal rng1
-            else
-              pickFromArray tied firstLegal rng1
-          CostedWith.op .actionSelect picked
+            CostedWith.op .actionSelect next)
+          fun (tied, legals) =>
+            let (u, rng1) := rng.nextF64
+            let picked :=
+              if u.less (Conversion.widen (admitOp ops cfg.epsilon)) then
+                pickFromArray legals firstLegal rng1
+              else
+                pickFromArray tied firstLegal rng1
+            CostedWith.op .actionSelect picked
 
 @[expose] def insertSorted32Costed (x : Binary32) :
     List Binary32 → CostedWith R2A2CapSite (List Binary32)
@@ -475,26 +473,28 @@ structure HeadBetaUpdates where
   let spDiv := Binary32.ofUInt64 (max 1 cfg.fanIn).toUInt64
   let spLr := admitOp ops (cfg.etaSparse.div spDiv)
   CostedWith.bind
-    (foldNatCosted cfg.bankSize sp
-      fun cur u =>
+    (foldRowsRecCosted cfg.bankSize 0 cfg.fanInIndices sp
+      fun cur u row =>
         let wOut := getB32 oldWNl (nlBase + u)
         let (stepP, stepQ) := sparseUnitSteps ops td wOut (getB32 pr.pPre u) (getB32 pr.qPre u) spLr u
         let base := u * halfFan
         CostedWith.bind
-          (foldNatCosted halfFan (cur.valW, cur.gateW) fun (vAcc, gAcc) k =>
-            let idxP := getFanInIdx cfg u k
-            let idxQ := getFanInIdx cfg u (halfFan + k)
+          (foldFanInHalfRecCosted cfg.obsDim u 0 halfFan 0 row cur.valW fun vAcc k idxP =>
             let vNew :=
               ((getB32 vAcc (base + k)).add (stepP.mul (getB32 pr.obs idxP))).saturate wLo wHi
-            let gNew :=
-              ((getB32 gAcc (base + k)).add (stepQ.mul (getB32 pr.obs idxQ))).saturate wLo wHi
-            CostedWith.op .sparseBackprop (setB32 vAcc (base + k) vNew, setB32 gAcc (base + k) gNew))
-          fun (vw1, gw1) =>
-            let vbNew := ((getB32 cur.valB u).add stepP).saturate wLo wHi
-            let gbNew := ((getB32 cur.gateB u).add stepQ).saturate wLo wHi
-            CostedWith.op .sparseBackprop
-              { valW := vw1, valB := setB32 cur.valB u vbNew,
-                gateW := gw1, gateB := setB32 cur.gateB u gbNew })
+            CostedWith.op .sparseBackprop (setB32 vAcc (base + k) vNew))
+          fun (vw1, qRow) =>
+            CostedWith.bind
+              (foldFanInHalfRecCosted cfg.obsDim u halfFan halfFan 0 qRow cur.gateW fun gAcc k idxQ =>
+                let gNew :=
+                  ((getB32 gAcc (base + k)).add (stepQ.mul (getB32 pr.obs idxQ))).saturate wLo wHi
+                CostedWith.op .sparseBackprop (setB32 gAcc (base + k) gNew))
+              fun (gw1, _) =>
+                let vbNew := ((getB32 cur.valB u).add stepP).saturate wLo wHi
+                let gbNew := ((getB32 cur.gateB u).add stepQ).saturate wLo wHi
+                CostedWith.op .sparseBackprop
+                  { valW := vw1, valB := setB32 cur.valB u vbNew,
+                    gateW := gw1, gateB := setB32 cur.gateB u gbNew })
     fun sp' =>
       CostedWith.op .sparseBackprop sp'
 
@@ -554,10 +554,13 @@ structure HeadBetaUpdates where
       CostedWith.bind (evalQValuesCosted ops state obs feats) fun qVals =>
         CostedWith.bind (selectActionRawCosted ops state.cfg qVals available state.rng)
           fun (rawAct, rng1) =>
-            let action := if available.allowed[rawAct] = true then rawAct
-              else available.firstLegal
-            let qAct := getB32 qVals action.val
-            stepCoreUpdateCosted ops w state obs feats pPre qPre action qAct rng1 admittedReward
+            CostedWith.bind
+              (CostedWith.ite (available.allowed[rawAct] = true)
+                (fun _ => CostedWith.pure rawAct)
+                (fun _ => firstLegalCosted available))
+              fun action =>
+                let qAct := getB32 qVals action.val
+                stepCoreUpdateCosted ops w state obs feats pPre qPre action qAct rng1 admittedReward
 
 
 @[noinline] private def stepCore (ops : R2A2CapOps) (w : Acorn.Wire.WireInterface)
@@ -587,8 +590,12 @@ structure HeadBetaUpdates where
     CostedWith R2A2CapSite (Acorn.Poly.PolyAction w.iface × WireState w) :=
   CostedWith.bind (CostedWith.op .scalarOp (admitOp ops percept.reward)) fun admittedReward =>
     CostedWith.bind (stepCoreCosted ops w state percept.obs percept.available admittedReward) fun res =>
-      let act := if percept.available.allowed[res.1] = true then res.1 else percept.available.firstLegal
-      CostedWith.op .stepClose (act, { res.2 with cfg := state.cfg })
+      CostedWith.bind
+        (CostedWith.ite (percept.available.allowed[res.1] = true)
+          (fun _ => CostedWith.pure res.1)
+          (fun _ => firstLegalCosted percept.available))
+        fun act =>
+          CostedWith.op .stepClose (act, { res.2 with cfg := state.cfg })
 
 @[noinline] def r2a2CapStepCosted (w : Acorn.Wire.WireInterface) (state : WireState w)
     (percept : Acorn.Poly.PolyPercept w.iface) :
@@ -640,8 +647,12 @@ theorem r2a2CapStepCostedWith_eq (ops : R2A2CapOps) (w : Acorn.Wire.WireInterfac
     r2a2CapStepCostedWith ops w state percept =
       CostedWith.bind (CostedWith.op .scalarOp (admitOp ops percept.reward)) fun admittedReward =>
         CostedWith.bind (stepCoreCosted ops w state percept.obs percept.available admittedReward) fun res =>
-          let act := if percept.available.allowed[res.1] = true then res.1 else percept.available.firstLegal
-          CostedWith.op .stepClose (act, { res.2 with cfg := state.cfg }) := by rfl
+          CostedWith.bind
+            (CostedWith.ite (percept.available.allowed[res.1] = true)
+              (fun _ => CostedWith.pure res.1)
+              (fun _ => firstLegalCosted percept.available))
+            fun act =>
+              CostedWith.op .stepClose (act, { res.2 with cfg := state.cfg }) := by rfl
 
 theorem r2a2CapStepCosted_eq_with (w : Acorn.Wire.WireInterface) (state : WireState w)
     (percept : Acorn.Poly.PolyPercept w.iface) :
@@ -949,21 +960,23 @@ theorem r2a2CapStep_stepCount (w : Acorn.Wire.WireInterface) (state : WireState 
     | some pr =>
       exact congrArg (· + 1) (learnFromPrev_stepCount defaultR2A2CapOps _ pr _ _)
   unfold r2a2CapStep r2a2CapStepWith stepCore stepCoreCosted
-  simp only [costedBind_val]
+  simp only [costedBind_val, CostedWith.ite_val, CostedWith.pure_val, firstLegalCosted_val]
   exact hUpd _ _ _ _ _ _ _ _
 
 theorem r2a2CapStep_prev_isSome (w : Acorn.Wire.WireInterface) (state : WireState w)
     (percept : Acorn.Poly.PolyPercept w.iface) :
     (r2a2CapStep w state percept).2.prev.isSome = true := by
   unfold r2a2CapStep r2a2CapStepWith stepCore stepCoreCosted stepCoreUpdateCosted
-  simp only [costedBind_val, CostedWith.op_val]
+  simp only [costedBind_val, CostedWith.op_val, CostedWith.ite_val, CostedWith.pure_val,
+    firstLegalCosted_val]
   rfl
 
 theorem r2a2CapStep_prev_obs_size (w : Acorn.Wire.WireInterface) (state : WireState w)
     (percept : Acorn.Poly.PolyPercept w.iface) :
     (r2a2CapStep w state percept).2.prev.map (·.obs.size) = some state.cfg.obsDim := by
   unfold r2a2CapStep r2a2CapStepWith stepCore stepCoreCosted stepCoreUpdateCosted
-  simp only [costedBind_val, CostedWith.op_val]
+  simp only [costedBind_val, CostedWith.op_val, CostedWith.ite_val, CostedWith.pure_val,
+    firstLegalCosted_val]
   exact congrArg some (encodeObs_size defaultR2A2CapOps state.cfg percept.obs)
 
 private theorem stepCore_congr_reward (ops : R2A2CapOps) (w : Acorn.Wire.WireInterface)
@@ -1115,7 +1128,7 @@ private theorem r2a2CapStep_none_early {w : Acorn.Wire.WireInterface} (state : A
       out.gtAccrual = .zero ∧ ∃ pr1, out.prev = some pr1 ∧ pr1.qVal = .zero := by
   unfold evalQValues at hQ
   unfold r2a2CapStep r2a2CapStepWith stepCore stepCoreCosted
-  simp only [costedBind_val]
+  simp only [costedBind_val, CostedWith.ite_val, CostedWith.pure_val, firstLegalCosted_val]
   let obs := (encodeObsCosted defaultR2A2CapOps state.cfg percept.obs).val
   let fwd := (forwardBankCosted defaultR2A2CapOps state obs).val
   let qVals := (evalQValuesCosted defaultR2A2CapOps state obs fwd.1).val
@@ -1144,7 +1157,7 @@ private theorem r2a2CapStep_some_early_wBias {w : Acorn.Wire.WireInterface} (sta
     exact stepCoreUpdate_some_early_wBias state obs feats pPre qPre act .zero rng1
       (admit32 percept.reward) pr hPrev hLt hAcc
   unfold r2a2CapStep r2a2CapStepWith stepCore stepCoreCosted
-  simp only [costedBind_val]
+  simp only [costedBind_val, CostedWith.ite_val, CostedWith.pure_val, firstLegalCosted_val]
   exact hGen _ _ _ _ _ _ _ (hQ _ _ _)
 
 theorem r2a2CapStep_twoStep_wBias_entry (w : Acorn.Wire.WireInterface) (seed : UInt64)
@@ -1212,7 +1225,8 @@ theorem r2a2CapStepCostedWith_val (ops : R2A2CapOps) (w : Acorn.Wire.WireInterfa
     (state : WireState w) (percept : Acorn.Poly.PolyPercept w.iface) :
     (r2a2CapStepCostedWith ops w state percept).val = r2a2CapStepWith ops w state percept := by
   unfold r2a2CapStepCostedWith r2a2CapStepWith stepCore
-  simp only [costedBind_val, CostedWith.op_val]
+  simp only [costedBind_val, CostedWith.op_val, CostedWith.ite_val, CostedWith.pure_val,
+    firstLegalCosted_val]
   rfl
 
 theorem r2a2CapStepCosted_val (w : Acorn.Wire.WireInterface) (state : WireState w)

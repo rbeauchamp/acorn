@@ -588,10 +588,19 @@ def StageSound {M : Type} {iface : PolyInterface} {Site : Type}
       part.learned m₁ = part.learned m₂ →
       part.credit m₁ = part.credit m₂ →
       part.auxiliary m₁ = part.auxiliary m₂ →
-      part.learned (st.apply m₁ p) = part.learned (st.apply m₂ p))
+      part.learned (st.apply m₁ p) = part.learned (st.apply m₂ p) ∧
+      part.credit (st.apply m₁ p) = part.credit (st.apply m₂ p) ∧
+      part.auxiliary (st.apply m₁ p) = part.auxiliary (st.apply m₂ p))
   | .stateMaintenance _ =>
     (∀ m p, part.learned (st.apply m p) = part.learned m) ∧
-    (∀ m p, part.credit (st.apply m p) = part.credit m)
+    (∀ m p, part.credit (st.apply m p) = part.credit m) ∧
+    (∀ m p, part.pending (st.apply m p) = part.pending m) ∧
+    (∀ m₁ m₂ p,
+      part.learned m₁ = part.learned m₂ →
+      part.credit m₁ = part.credit m₂ →
+      part.auxiliary m₁ = part.auxiliary m₂ →
+      part.credit (st.apply m₁ p) = part.credit (st.apply m₂ p) ∧
+      part.auxiliary (st.apply m₁ p) = part.auxiliary (st.apply m₂ p))
   | .unitTurnover _ =>
     (∀ m p₁ p₂, st.apply m p₁ = st.apply m p₂) ∧
     (∀ m p, part.pending (st.apply m p) = part.pending m) ∧
@@ -599,7 +608,9 @@ def StageSound {M : Type} {iface : PolyInterface} {Site : Type}
       part.learned m₁ = part.learned m₂ →
       part.credit m₁ = part.credit m₂ →
       part.auxiliary m₁ = part.auxiliary m₂ →
-      part.learned (st.apply m₁ p) = part.learned (st.apply m₂ p))
+      part.learned (st.apply m₁ p) = part.learned (st.apply m₂ p) ∧
+      part.credit (st.apply m₁ p) = part.credit (st.apply m₂ p) ∧
+      part.auxiliary (st.apply m₁ p) = part.auxiliary (st.apply m₂ p))
   | .reset => True
 
 def PendingPreStepOverwrite {iface : PolyInterface} (agent : PolyAgent iface)
@@ -1474,17 +1485,21 @@ theorem onlinePlannerStages_sound (iface : PolyInterface) (planSteps : Nat) :
   · simp only [List.mem_cons, List.not_mem_nil, or_false] at hHead
     rcases hHead with rfl | rfl
     · trivial
-    · exact ⟨fun _ _ => rfl, fun _ _ => rfl⟩
+    · refine ⟨fun _ _ => rfl, fun _ _ => rfl, fun _ _ => rfl, fun m₁ m₂ _ _ _ hA => ?_⟩
+      simp only [onlinePlannerPartition, Prod.mk.injEq] at hA ⊢
+      obtain ⟨_, hB⟩ := hA
+      unfold onlinePlannerQueryUpdate
+      exact ⟨trivial, rfl, hB⟩
   · rw [List.mem_replicate] at hPlan
     rw [hPlan.2]
     refine ⟨fun _ _ _ => rfl, fun _ _ => rfl, fun m₁ m₂ _ hL _ hA => ?_⟩
     simp only [onlinePlannerPartition, Prod.mk.injEq] at hL hA ⊢
     obtain ⟨hV, hM⟩ := hL
-    obtain ⟨hQ, _⟩ := hA
+    obtain ⟨hQ, hB⟩ := hA
     unfold onlinePlannerBackupApply compactModelBackup LearnedModelBackup.step
     dsimp only
-    rw [hV, hM, hQ]
-    exact ⟨rfl, rfl⟩
+    rw [hV, hM, hQ, hB]
+    exact ⟨⟨rfl, rfl⟩, trivial, rfl, rfl⟩
 
 theorem onlinePlannerStages_onceOnly (iface : PolyInterface) (planSteps : Nat) :
     OnceOnlyEvents (stageEvents (onlinePlannerStages iface planSteps)) := by
@@ -1602,80 +1617,5 @@ theorem onlineModelPlanner_executes_planBackups (iface : PolyInterface) (planSte
   rw [List.foldl_append, List.foldl_cons, List.foldl_cons, List.foldl_nil]
   exact onlinePlanner_foldl_backups iface planSteps
     (onlinePlannerQueryUpdate (onlinePlannerDirectApply st p) p) p
-
-structure OnlineOneStepTdState (iface : PolyInterface) where
-  learnedWeight : Nat
-  prev : Option (Nat × PolyAction iface)
-  deriving DecidableEq
-
-def onlineOneStepTdApply {iface : PolyInterface} (st : OnlineOneStepTdState iface)
-    (p : PolyPercept iface) : OnlineOneStepTdState iface :=
-  let a := p.available.firstLegal
-  let nextW := match st.prev with
-    | none => st.learnedWeight
-    | some (prevObs, _) => st.learnedWeight + prevObs + rewardBit p.reward
-  ⟨nextW, some (p.obs.tokens.length, a)⟩
-
-def onlineOneStepTdStages (iface : PolyInterface) :
-    List (StepStage (OnlineOneStepTdState iface) iface DemoSite) :=
-  [⟨.direct .valueHead .arriving, onlineOneStepTdApply⟩]
-
-def onlineOneStepTdAgent (iface : PolyInterface) : PolyAgent iface where
-  Memory := OnlineOneStepTdState iface
-  initial := ⟨0, none⟩
-  act st p := (p.available.firstLegal, execStages (onlineOneStepTdStages iface) st p)
-  legal _ p := p.available.firstLegal_allowed
-
-def onlineOneStepTdPartition (iface : PolyInterface) :
-    MemoryPartition (OnlineOneStepTdState iface) where
-  Learned := Nat
-  Credit := Unit
-  Pending := Option (Nat × PolyAction iface)
-  Auxiliary := Unit
-  learned st := st.learnedWeight
-  credit _ := ()
-  pending st := st.prev
-  auxiliary _ := ()
-  sealed m₁ m₂ hL _ hP _ := by
-    cases m₁
-    cases m₂
-    simp only at hL hP
-    subst hL
-    subst hP
-    rfl
-
-theorem onlineOneStepTdStages_sound (iface : PolyInterface) :
-    ∀ st ∈ onlineOneStepTdStages iface, StageSound (onlineOneStepTdPartition iface) st := by
-  intro st hMem
-  unfold onlineOneStepTdStages at hMem
-  rw [List.mem_singleton] at hMem
-  subst hMem
-  trivial
-
-theorem onlineOneStepTdStages_onceOnly (iface : PolyInterface) :
-    OnceOnlyEvents (stageEvents (onlineOneStepTdStages iface)) := by
-  refine ⟨?_, List.nodup_singleton DemoSite.valueHead⟩
-  intro s src hMem
-  simp only [stageEvents, onlineOneStepTdStages, List.map_singleton, List.mem_singleton] at hMem
-  exact (ConsumptionEvent.direct.inj hMem).2
-
-theorem onlineOneStepTdStages_noReset (iface : PolyInterface) :
-    NoAgentReset (stageEvents (onlineOneStepTdStages iface)) := by
-  intro hMem
-  simp only [stageEvents, onlineOneStepTdStages, List.map_singleton, List.mem_singleton] at hMem
-  cases hMem
-
-def onlineOneStepTd_onceOnlyNoReplay (iface : PolyInterface) :
-    OnceOnlyNoReplay (onlineOneStepTdAgent iface)
-      (onlineOneStepTdPartition iface) DemoSite where
-  Inv _ := True
-  inv_init := trivial
-  inv_step _ _ _ := trivial
-  stages := onlineOneStepTdStages iface
-  exec_sound _ _ _ := rfl
-  stages_sound := onlineOneStepTdStages_sound iface
-  onceOnly := onlineOneStepTdStages_onceOnly iface
-  noReset := onlineOneStepTdStages_noReset iface
-  pending_overwrite := ⟨fun _ _ _ p a => some (p.obs.tokens.length, a), fun _ _ _ => rfl⟩
 
 end AcornVerif.OnceOnly

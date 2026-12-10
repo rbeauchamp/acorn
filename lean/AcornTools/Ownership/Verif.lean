@@ -418,9 +418,6 @@ def anchors : Array (Name × Name × Name) := #[
     `AcornVerif.R2A2CapOnceOnly.r2a2CapWireFactory_onceOnly_certified,
     `Acorn.R2A2Cap.r2a2CapWireFactory),
   (`AcornVerif.R2A2CapOnceOnly,
-    `AcornVerif.R2A2CapOnceOnly.r2a2CapWireFactory_oneStream_clauses,
-    `Acorn.R2A2Cap.r2a2CapWireFactory),
-  (`AcornVerif.R2A2CapOnceOnly,
     `AcornVerif.R2A2CapOnceOnly.r2a2Cap_session_step_preserves,
     `Acorn.R2A2Cap.r2a2CapWireFactory)
 ]

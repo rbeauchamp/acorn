@@ -1,5 +1,6 @@
 module
 
+public import AcornAgentV2.State
 public import AcornPrimitives.R2A2CapCodec
 public import AcornVerif.R2A2CapEquiv
 public import AcornVerif.Intent.WorldInterface
@@ -142,15 +143,11 @@ theorem r2a2CapEnvelope_rejects_mutated_prev (w : WireInterface) :
   exact decodeEnvelopeExact_rejects_badSchemaTag (r2a2CapEnvelopeSpec w) (r2a2CapStateFormat w)
     (schemaTagOf r2a2CapFamilyId r2a2CapEnvelopeVersion (ctx.fill altPrev)) rest hNe
 
-def v2PinnedSchemaTags : List UInt64 :=
-  [0xf12316316f3e6577, 0x57730d0b21148a6f, 0x18a18ab94420fd9b, 0x50bf7fc37ae3361e,
-   0xfd583d2f7e91e273, 0xfae19c0e9996349f, 0x802c54adedb9a162, 0xaef20b90cdbf9221]
-
 theorem r2a2CapSchemaTag_distinct_from_active_v2_and_family :
-    r2a2CapSchemaTag = 0x596cd4734f2a969b ∧
+    r2a2CapSchemaTag = 0xc12b68683c7751eb ∧
     r2a2CapSchemaTag ≠ r2a2CapFamilyId ∧
-    r2a2CapSchemaTag ∉ v2PinnedSchemaTags ∧
-    (r2a2CapSchemaTag :: v2PinnedSchemaTags).Nodup := by
+    r2a2CapSchemaTag ∉ Acorn.V2.Agent.allActiveSchemaTags ∧
+    (r2a2CapSchemaTag :: Acorn.V2.Agent.allActiveSchemaTags).Nodup := by
   refine ⟨rfl, by decide, by decide, by decide⟩
 
 def runRawTrace (w : WireInterface) :
@@ -233,6 +230,7 @@ theorem r2a2Cap_wireStepUnitWorkBound_envelope_ratio (w : WireInterface) :
   have h1 : w.iface.maxTokens ≤ Acorn.Wire.maxWireTokens := w.tokensBounded
   have h2 : w.iface.maxScalars ≤ Acorn.Wire.maxWireScalars := w.scalarsBounded
   have h3 : w.iface.maxActions.word.toNat ≤ Acorn.Wire.maxWireActions := w.actionsBounded
+  have hActPos : 0 < w.iface.maxActions.word.toNat := w.iface.maxActions.positive
   unfold Acorn.Wire.maxWireTokens at h1
   unfold Acorn.Wire.maxWireScalars at h2
   unfold Acorn.Wire.maxWireActions at h3
@@ -662,28 +660,19 @@ def r2a2CapSnapshotFactory : SnapshotWireFactory where
   step := r2a2CapSnapshotStep
 
 def resumeFallbackSnapshot {w : WireInterface} (m : R2A2CapSnapshot w) : R2A2CapSnapshot w :=
-  { m with rng := { m.rng with s0 := m.rng.s0 + 1 } }
-
-private theorem uint64_add_one_ne (x : UInt64) : x + 1 ≠ x := by
-  intro hEq
-  have hNat := congrArg UInt64.toNat hEq
-  rw [UInt64.toNat_add] at hNat
-  have h1 : (1 : UInt64).toNat = 1 := rfl
-  rw [h1] at hNat
-  have hLt := x.toNat_lt
-  have hSz : UInt64.size = 2 ^ 64 := rfl
-  by_cases hTop : x.toNat + 1 < 2 ^ 64
-  · rw [Nat.mod_eq_of_lt hTop] at hNat
-    omega
-  · have hEqTop : x.toNat + 1 = 2 ^ 64 := by omega
-    rw [hEqTop, Nat.mod_self] at hNat
-    omega
+  { m with stepCount := if m.stepCount.val = 0 then ⟨1, by decide⟩ else ⟨0, by decide⟩ }
 
 theorem resumeFallbackSnapshot_ne {w : WireInterface} (m : R2A2CapSnapshot w) :
     resumeFallbackSnapshot m ≠ m := by
   intro hEq
-  have hS0 := congrArg (fun s : R2A2CapSnapshot w => s.rng.s0) hEq
-  exact uint64_add_one_ne m.rng.s0 hS0
+  have hSc := congrArg (fun s : R2A2CapSnapshot w => s.stepCount.val) hEq
+  unfold resumeFallbackSnapshot at hSc
+  dsimp only at hSc
+  by_cases h0 : m.stepCount.val = 0
+  · simp only [h0, ↓reduceIte] at hSc
+    omega
+  · simp only [h0, ↓reduceIte] at hSc
+    omega
 
 def r2a2CapWireResume (w : WireInterface) (factory : SnapshotWireFactory)
     (m : R2A2CapSnapshot w) : R2A2CapSnapshot w :=
@@ -938,25 +927,30 @@ def zeroWorkEnvelopeR2A2CapFactory : SnapshotWireFactory where
   init := r2a2CapSnapshotInit
   step := r2a2CapSnapshotStep
 
-theorem r2a2CapOneStream_refutes_badEnvelope :
+private theorem r2a2CapOneStream_refutes_badEnvelope_aux
+    (m0 : R2A2CapSnapshot r2a2CapOneStreamWireInterface)
+    (hInit : badEnvelopeR2A2CapFactory.init r2a2CapOneStreamWireInterface 0 = m0) :
     ¬ oneStream.Meets (r2a2CapStdOneStreamView badEnvelopeR2A2CapFactory) := by
   intro hMeets
   have hResume := (oneStream_meets.mp hMeets).2.2.2.2.2.2.2
   have hStop : (r2a2CapStdOneStreamView badEnvelopeR2A2CapFactory).Stops stopAtOnce 0
-      r2a2CapOneStreamWorld.start (r2a2CapSnapshotInit r2a2CapOneStreamWireInterface 0) :=
-    ⟨.start, rfl⟩
-  have hEq := hResume stopAtOnce 0 r2a2CapOneStreamWorld.start _ hStop
-  have hPos := r2a2CapEncodeSnapshot_length_pos r2a2CapOneStreamWireInterface
-    (r2a2CapSnapshotInit r2a2CapOneStreamWireInterface 0)
-  have hNotLe : ¬ (r2a2CapEncodeSnapshot r2a2CapOneStreamWireInterface
-      (r2a2CapSnapshotInit r2a2CapOneStreamWireInterface 0)).length ≤ 0 := by omega
-  change r2a2CapWireResume r2a2CapOneStreamWireInterface badEnvelopeR2A2CapFactory _ = _ at hEq
+      r2a2CapOneStreamWorld.start m0 := by
+    refine ⟨?_, rfl⟩
+    rw [← hInit]
+    exact .start
+  have hEq := hResume stopAtOnce 0 r2a2CapOneStreamWorld.start m0 hStop
+  have hPos := r2a2CapEncodeSnapshot_length_pos r2a2CapOneStreamWireInterface m0
+  have hNotLe : ¬ (r2a2CapEncodeSnapshot r2a2CapOneStreamWireInterface m0).length ≤ 0 := by omega
+  change r2a2CapWireResume r2a2CapOneStreamWireInterface badEnvelopeR2A2CapFactory m0 = m0 at hEq
   unfold r2a2CapWireResume badEnvelopeR2A2CapFactory at hEq
   dsimp only at hEq
-  change (if (r2a2CapEncodeSnapshot r2a2CapOneStreamWireInterface
-      (r2a2CapSnapshotInit r2a2CapOneStreamWireInterface 0)).length ≤ 0 then _ else _) = _ at hEq
+  change (if (r2a2CapEncodeSnapshot r2a2CapOneStreamWireInterface m0).length ≤ 0 then _ else _) = m0 at hEq
   simp only [hNotLe, ↓reduceIte] at hEq
-  exact resumeFallbackSnapshot_ne _ hEq
+  exact resumeFallbackSnapshot_ne m0 hEq
+
+theorem r2a2CapOneStream_refutes_badEnvelope :
+    ¬ oneStream.Meets (r2a2CapStdOneStreamView badEnvelopeR2A2CapFactory) :=
+  r2a2CapOneStream_refutes_badEnvelope_aux (r2a2CapSnapshotInit r2a2CapOneStreamWireInterface 0) rfl
 
 private theorem step1_reaches_of_agree_step0 (factory : SnapshotWireFactory)
     (m0 : R2A2CapSnapshot r2a2CapOneStreamWireInterface)

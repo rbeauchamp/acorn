@@ -287,6 +287,48 @@ instance : CostSite R2A2CapSite where
   | x :: _, 0 => CostedWith.op .read (some x)
   | _ :: xs, n + 1 => CostedWith.charge .visit (listGetCosted xs n)
 
+@[expose] def foldRowsRecCosted {α : Type} :
+    Nat → Nat → List (List Nat) → α →
+    (α → Nat → List Nat → CostedWith R2A2CapSite α) → CostedWith R2A2CapSite α
+  | 0, _, _, acc, _ => CostedWith.op .visit acc
+  | rem + 1, u, rows, acc, f =>
+    let (row, restRows) := match rows with
+      | r :: rs => (r, rs)
+      | [] => ([], [])
+    CostedWith.charge .visit <|
+      CostedWith.bind (f acc u row) fun next =>
+        foldRowsRecCosted rem (u + 1) restRows next f
+
+@[expose] def foldFanInHalfRecCosted {α : Type} (obsDim u kOff : Nat) :
+    Nat → Nat → List Nat → α → (α → Nat → Nat → CostedWith R2A2CapSite α) →
+    CostedWith R2A2CapSite (α × List Nat)
+  | 0, _, row, acc, _ => CostedWith.op .visit (acc, row)
+  | rem + 1, k, row, acc, f =>
+    let (idx, rest) := match row with
+      | i :: rs => (i, rs)
+      | [] => ((u * 17 + (kOff + k) * 5) % (max 1 obsDim), [])
+    CostedWith.charge .visit <|
+      CostedWith.bind (f acc k idx) fun next =>
+        foldFanInHalfRecCosted obsDim u kOff rem (k + 1) rest next f
+
+@[expose] def findLegalRecCosted {n : Nat} (allowed : Vector Bool n) :
+    Nat → Nat → CostedWith R2A2CapSite (Option (Fin n))
+  | 0, _ => CostedWith.op .read none
+  | rem + 1, i =>
+    CostedWith.charge .visit <|
+      if h : i < n then
+        if allowed[i] = true then CostedWith.op .read (some ⟨i, h⟩)
+        else findLegalRecCosted allowed rem (i + 1)
+      else CostedWith.op .read none
+
+@[expose, noinline] def firstLegalCosted {maxActions : Word.Count}
+    (mask : Acorn.Poly.ActionMask maxActions) :
+    CostedWith R2A2CapSite (Fin maxActions.word.toNat) :=
+  CostedWith.bind (findLegalRecCosted mask.allowed maxActions.word.toNat 0) fun found =>
+    match found with
+    | some a => CostedWith.op .actionSelect a
+    | none => CostedWith.op .actionSelect ⟨0, maxActions.positive⟩
+
 @[expose] def getB32 (arr : Array Binary32) (idx : Nat) : Binary32 :=
   if h : idx < arr.size then arr[idx] else .zero
 
@@ -298,14 +340,6 @@ instance : CostSite R2A2CapSite where
 
 @[expose] def setNat (arr : Array Nat) (idx : Nat) (val : Nat) : Array Nat :=
   if h : idx < arr.size then arr.set idx val h else arr
-
-@[expose] def getFanInIdx (cfg : Config) (u k : Nat) : Nat :=
-  match cfg.fanInIndices[u]? with
-  | some row =>
-    match row[k]? with
-    | some idx => idx
-    | none => (u * 17 + k * 5) % (max 1 cfg.obsDim)
-  | none => (u * 17 + k * 5) % (max 1 cfg.obsDim)
 
 @[expose] def tokenHash (word : Features.SensorWord) : UInt64 :=
   Acorn.Rng.mix64 (word.channel ^^^ Acorn.Rng.mix64 (word.value + 0x517cc1b727220a95))
@@ -605,5 +639,26 @@ theorem foldNatCosted_preserves {α : Type} (P : α → Prop) (n : Nat) (init : 
   unfold foldNat
   exact foldNatRec_preserves P n 0 init (fun a k => (f a k).val) hInit hStep
 
+theorem findLegalRecCosted_val {n : Nat} (allowed : Vector Bool n) :
+    ∀ (rem i : Nat), i + rem = n →
+      (findLegalRecCosted allowed rem i).val = Acorn.Poly.findLegalFrom allowed i
+  | 0, i, h => by
+    unfold findLegalRecCosted Acorn.Poly.findLegalFrom
+    have hGe : ¬ i < n := by omega
+    simp only [CostedWith.op_val, hGe, ↓reduceDIte]
+  | rem + 1, i, h => by
+    have hi : i < n := by omega
+    unfold findLegalRecCosted Acorn.Poly.findLegalFrom
+    simp only [CostedWith.charge_val, hi, ↓reduceDIte]
+    split
+    · exact CostedWith.op_val R2A2CapSite.read _
+    · exact findLegalRecCosted_val allowed rem (i + 1) (by omega)
+
+theorem firstLegalCosted_val {maxActions : Word.Count}
+    (mask : Acorn.Poly.ActionMask maxActions) :
+    (firstLegalCosted mask).val = mask.firstLegal := by
+  unfold firstLegalCosted Acorn.Poly.ActionMask.firstLegal Acorn.Poly.findLegal
+  rw [costedBind_val, findLegalRecCosted_val mask.allowed maxActions.word.toNat 0 (Nat.zero_add _)]
+  cases Acorn.Poly.findLegalFrom mask.allowed 0 <;> exact CostedWith.op_val R2A2CapSite.actionSelect _
 
 end Acorn.R2A2Cap

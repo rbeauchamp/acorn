@@ -323,17 +323,6 @@ theorem CostedPolyAgent.mapSite_workWithin_iff {iface : PolyInterface} {τ : Typ
     WorkWithin (costed.mapSite f) maxWorkPerStep ↔ WorkWithin costed maxWorkPerStep :=
   CostedPolyAgent.mapSite_workWithinAt_iff costed f (fun _ => 1) maxWorkPerStep
 
-def CostedPolyAgent.pureOf {iface : PolyInterface} (agent : PolyAgent iface) :
-    CostedPolyAgent iface where
-  agent := agent
-  costSite := Unit
-  stepCosted memory percept := CostedWith.pure (agent.act memory percept)
-  stepMatches _ _ := CostedWith.pure_val _
-
-theorem CostedPolyAgent.pureOf_workWithin_zero {iface : PolyInterface} (agent : PolyAgent iface) :
-    WorkWithin (CostedPolyAgent.pureOf agent) 0 :=
-  fun memory percept => CostedWith.pure_within (agent.act memory percept) (fun _ => 1)
-
 def CostedPolyAgent.toKernel {fixed : Features.Interface}
     (costed : CostedPolyAgent (PolyInterface.ofFixed fixed)) : CostedKernelAgent fixed where
   agent := costed.agent.toKernel

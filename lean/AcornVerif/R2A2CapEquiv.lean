@@ -415,7 +415,7 @@ private theorem stepCore_eq_parts (ops : R2A2CapOps) (w : Acorn.Wire.WireInterfa
     (stepCoreCosted ops w state rawObs available rew).val =
       stepCoreUpdate ops w state obs fwd.1 fwd.2.1 fwd.2.2 act (getB32 qVals act.val) sel.2 rew := by
   unfold stepCoreCosted stepCoreUpdate
-  simp only [costedBind_val]
+  simp only [costedBind_val, CostedWith.ite_val, CostedWith.pure_val, firstLegalCosted_val]
 
 private theorem stepCoreUpdate_fst (ops : R2A2CapOps) (w : Acorn.Wire.WireInterface)
     (state : AgentState w) (obs feats pPre qPre : Array Binary32)
@@ -743,83 +743,375 @@ theorem r2a2CapStep_prev_eq (w : Acorn.Wire.WireInterface) (s1 s2 : WireState w)
     hSz.1 hSz.2.1 hSz.2.2⟩
 
 
+private theorem admitArrayRec?_eq_of_all {α : Type} (admit : Binary32 → Option α)
+    (arr : Array Binary32) (f : ∀ i, i < arr.size → α)
+    (hAdmit : ∀ i (hi : i < arr.size), admit (arr[i]'hi) = some (f i hi)) :
+    ∀ (rem i : Nat) (acc : Array α) (hSum : i + rem = arr.size) (hAccSz : acc.size = i),
+      (∀ j (hj : j < i), acc[j]'(hAccSz.symm ▸ hj) = f j (by omega)) →
+      ∃ out, admitArrayRec? admit arr rem i acc = some out ∧
+        ∃ hOutSz : out.size = arr.size,
+          ∀ j (hj : j < arr.size), out[j]'(hOutSz.symm ▸ hj) = f j hj := by
+  intro rem
+  induction rem with
+  | zero =>
+    intro i acc hSum hAccSz hAcc
+    have hOutSz : acc.size = arr.size := by omega
+    refine ⟨acc, rfl, hOutSz, fun j hj => ?_⟩
+    exact hAcc j (by omega)
+  | succ rem ih =>
+    intro i acc hSum hAccSz hAcc
+    have hi : i < arr.size := by omega
+    unfold admitArrayRec?
+    simp only [hi, ↓reduceDIte, hAdmit i hi]
+    refine ih (i + 1) (acc.push (f i hi)) (by omega) (by rw [Array.size_push]; omega) ?_
+    intro j hj
+    by_cases hlt : j < i
+    · have hjAcc : j < acc.size := by omega
+      rw [Array.getElem_push_lt hjAcc]
+      exact hAcc j hlt
+    · have hjEq : j = i := by omega
+      subst hjEq
+      have hEqSz : acc.size = j := hAccSz
+      simp [Array.getElem_push, hEqSz]
+
+theorem admitArrayToVector?_of_all {α : Type} (admit : Binary32 → Option α)
+    (n : Nat) (arr : Array Binary32) (hSz : arr.size = n) (f : ∀ i, i < n → α)
+    (hAdmit : ∀ i (hi : i < n), admit (arr[i]'(hSz.symm ▸ hi)) = some (f i hi)) :
+    admitArrayToVector? admit n arr = some (Vector.ofFn fun i : Fin n => f i.val i.isLt) := by
+  obtain ⟨out, hRec, hOutSz, hGet⟩ :=
+    admitArrayRec?_eq_of_all admit arr (fun i hi => f i (hSz ▸ hi))
+      (fun i hi => hAdmit i (hSz ▸ hi)) n 0 (Array.mkEmpty n)
+      (by omega) rfl (fun j hj => by omega)
+  have hOutN : out.size = n := hOutSz.trans hSz
+  unfold admitArrayToVector?
+  simp only [hSz, ↓reduceDIte, hRec, hOutN, Option.some.injEq]
+  apply Vector.ext
+  intro i hi
+  simp only [Vector.getElem_mk, Vector.getElem_ofFn]
+  exact hGet i (hSz.symm ▸ hi)
+
+theorem finiteVectorToArray_size {n : Nat} (v : Vector Acorn.DiagonalRtu.Finite32 n) :
+    (finiteVectorToArray v).size = n := by
+  unfold finiteVectorToArray mapVectorToArray
+  rw [Array.size_map, v.size_toArray]
+
+theorem boundedVectorToArray_size {range : Interval32} {n : Nat} (v : Vector (Bounded32 range) n) :
+    (boundedVectorToArray v).size = n := by
+  unfold boundedVectorToArray mapVectorToArray
+  rw [Array.size_map, v.size_toArray]
+
+theorem finiteVectorToArray_getElem {n : Nat} (v : Vector Acorn.DiagonalRtu.Finite32 n)
+    (i : Nat) (hi : i < (finiteVectorToArray v).size) :
+    (finiteVectorToArray v)[i]'hi = (v[i]'(finiteVectorToArray_size v ▸ hi)).value := by
+  unfold finiteVectorToArray mapVectorToArray at hi ⊢
+  rw [Array.getElem_map]
+  rfl
+
+theorem boundedVectorToArray_getElem {range : Interval32} {n : Nat}
+    (v : Vector (Bounded32 range) n) (i : Nat) (hi : i < (boundedVectorToArray v).size) :
+    (boundedVectorToArray v)[i]'hi = (v[i]'(boundedVectorToArray_size v ▸ hi)).value := by
+  unfold boundedVectorToArray mapVectorToArray at hi ⊢
+  rw [Array.getElem_map]
+  rfl
+
+theorem finiteArrayToVector?_of_all (n : Nat) (arr : Array Binary32) (hSz : arr.size = n)
+    (hFin : ∀ i (hi : i < n), (arr[i]'(hSz.symm ▸ hi)).Finite) :
+    finiteArrayToVector? n arr =
+      some (Vector.ofFn fun i : Fin n => ⟨arr[i.val]'(hSz.symm ▸ i.isLt), hFin i.val i.isLt⟩) := by
+  unfold finiteArrayToVector?
+  exact admitArrayToVector?_of_all Acorn.DiagonalRtu.Finite32.admit n arr hSz
+    (fun i hi => ⟨arr[i]'(hSz.symm ▸ hi), hFin i hi⟩)
+    (fun i hi => by
+      unfold Acorn.DiagonalRtu.Finite32.admit
+      simp only [hFin i hi, ↓reduceDIte])
+
+theorem boundedArrayToVector?_of_all (range : Interval32) (n : Nat) (arr : Array Binary32)
+    (hSz : arr.size = n)
+    (hBnd : ∀ i (hi : i < n), range.Contains (arr[i]'(hSz.symm ▸ hi))) :
+    boundedArrayToVector? range n arr =
+      some (Vector.ofFn fun i : Fin n => ⟨arr[i.val]'(hSz.symm ▸ i.isLt), hBnd i.val i.isLt⟩) := by
+  unfold boundedArrayToVector?
+  exact admitArrayToVector?_of_all (Bounded32.admit range) n arr hSz
+    (fun i hi => ⟨arr[i]'(hSz.symm ▸ hi), hBnd i hi⟩)
+    (fun i hi => by
+      unfold Bounded32.admit
+      simp only [hBnd i hi, ↓reduceDIte])
+
+theorem finiteVectorToArray_ofFn (n : Nat) (arr : Array Binary32) (hSz : arr.size = n)
+    (hFin : ∀ i (hi : i < n), (arr[i]'(hSz.symm ▸ hi)).Finite) :
+    finiteVectorToArray
+      (Vector.ofFn fun i : Fin n =>
+        (⟨arr[i.val]'(hSz.symm ▸ i.isLt), hFin i.val i.isLt⟩ : Acorn.DiagonalRtu.Finite32)) =
+      arr := by
+  apply Array.ext
+  · rw [finiteVectorToArray_size, hSz]
+  · intro i hi1 hi2
+    rw [finiteVectorToArray_getElem, Vector.getElem_ofFn]
+
+theorem boundedVectorToArray_ofFn (range : Interval32) (n : Nat) (arr : Array Binary32)
+    (hSz : arr.size = n)
+    (hBnd : ∀ i (hi : i < n), range.Contains (arr[i]'(hSz.symm ▸ hi))) :
+    boundedVectorToArray
+      (Vector.ofFn fun i : Fin n =>
+        (⟨arr[i.val]'(hSz.symm ▸ i.isLt), hBnd i.val i.isLt⟩ : Bounded32 range)) =
+      arr := by
+  apply Array.ext
+  · rw [boundedVectorToArray_size, hSz]
+  · intro i hi1 hi2
+    rw [boundedVectorToArray_getElem, Vector.getElem_ofFn]
+
+private theorem finite32_ext {a b : Acorn.DiagonalRtu.Finite32}
+    (h : a.value = b.value) : a = b := by
+  cases a; cases b; cases h; rfl
+
+private theorem bounded32_ext {range : Interval32} {a b : Bounded32 range}
+    (h : a.value = b.value) : a = b := by
+  cases a; cases b; cases h; rfl
+
+private theorem finiteArrayToVector?_toArray {n : Nat}
+    (v : Vector Acorn.DiagonalRtu.Finite32 n) :
+    finiteArrayToVector? n (finiteVectorToArray v) = some v := by
+  have hOf := finiteArrayToVector?_of_all n (finiteVectorToArray v) (finiteVectorToArray_size v)
+    (fun i hi => by
+      rw [finiteVectorToArray_getElem]
+      exact v[i].finite)
+  rw [hOf]
+  apply congrArg some
+  apply Vector.ext
+  intro i hi
+  simp only [Vector.getElem_ofFn]
+  exact finite32_ext (finiteVectorToArray_getElem v i ((finiteVectorToArray_size v).symm ▸ hi))
+
+private theorem boundedArrayToVector?_toArray {range : Interval32} {n : Nat}
+    (v : Vector (Bounded32 range) n) :
+    boundedArrayToVector? range n (boundedVectorToArray v) = some v := by
+  have hOf := boundedArrayToVector?_of_all range n (boundedVectorToArray v)
+    (boundedVectorToArray_size v)
+    (fun i hi => by
+      rw [boundedVectorToArray_getElem]
+      exact v[i].legal)
+  rw [hOf]
+  apply congrArg some
+  apply Vector.ext
+  intro i hi
+  simp only [Vector.getElem_ofFn]
+  exact bounded32_ext (boundedVectorToArray_getElem v i ((boundedVectorToArray_size v).symm ▸ hi))
+
+theorem admitNonZeroXoshiro_self (rng : Acorn.CompactTrunk.NonZeroXoshiro) :
+    Acorn.CompactTrunk.admitNonZeroXoshiro rng.val = some rng := by
+  unfold Acorn.CompactTrunk.admitNonZeroXoshiro
+  simp [(Acorn.CompactTrunk.xoshiroNonZero_iff rng.val).mpr rng.property]
+
+theorem agesToArray_size (v : Vector (Fin r2a2CapMaturityCap) r2a2CapBankSize) :
+    (agesToArray v).size = r2a2CapBankSize := by
+  unfold agesToArray mapVectorToArray
+  rw [Array.size_map, v.size_toArray]
+
+private theorem agesToVector?_agesToArray (v : Vector (Fin r2a2CapMaturityCap) r2a2CapBankSize) :
+    agesToVector? (agesToArray v) = some v := by
+  unfold agesToVector?
+  have hSz := agesToArray_size v
+  simp only [hSz, ↓reduceDIte, Option.some.injEq]
+  apply Vector.ext
+  intro i hi
+  simp only [Vector.getElem_ofFn, agesToArray, mapVectorToArray, Array.getElem_map]
+  exact satMaturity_self v[i]
+
+theorem R2A2CapSnapshot.ofState_toState (w : Acorn.Wire.WireInterface)
+    (snap : R2A2CapSnapshot w) :
+    R2A2CapSnapshot.ofState w (snap.toState w) = some snap := by
+  cases snap with
+  | mk rng stepCount gtAccrual sparse head stats prev =>
+    unfold R2A2CapSnapshot.ofState R2A2CapSnapshot.toState
+    unfold sparseOfParams? sparseToParams readoutOfParams?
+      readoutToParams statsOfUnitStats? statsToUnitStats
+    dsimp only
+    simp only [admitNonZeroXoshiro_self, Acorn.DiagonalRtu.Finite32.admit_self,
+      finiteArrayToVector?_toArray, boundedArrayToVector?_toArray,
+      agesToVector?_agesToArray, satMaturity_self, bind, Option.bind]
+    cases prev with
+    | none => rfl
+    | some p =>
+      cases p
+      unfold optionPrevOfRecord? prevOfRecord? prevToRecord
+      simp only [Option.map_some, finiteArrayToVector?_toArray,
+        Acorn.DiagonalRtu.Finite32.admit_self, bind, Option.bind]
+
+@[expose] def mkFiniteVec (n : Nat) (arr : Array Binary32) (hSz : arr.size = n)
+    (hFin : ArrayAll Binary32.Finite arr) : Vector Acorn.DiagonalRtu.Finite32 n :=
+  Vector.ofFn fun i : Fin n => ⟨arr[i.val]'(hSz.symm ▸ i.isLt), hFin i.val (hSz.symm ▸ i.isLt)⟩
+
+@[expose] def mkBoundedVec (range : Interval32) (n : Nat) (arr : Array Binary32)
+    (hSz : arr.size = n) (hBnd : ArrayAll range.Contains arr) : Vector (Bounded32 range) n :=
+  Vector.ofFn fun i : Fin n => ⟨arr[i.val]'(hSz.symm ▸ i.isLt), hBnd i.val (hSz.symm ▸ i.isLt)⟩
+
+private theorem mkFiniteVec_toArray (n : Nat) (arr : Array Binary32) (hSz : arr.size = n)
+    (hFin : ArrayAll Binary32.Finite arr) :
+    finiteVectorToArray (mkFiniteVec n arr hSz hFin) = arr :=
+  finiteVectorToArray_ofFn n arr hSz (fun i hi => hFin i (hSz.symm ▸ hi))
+
+private theorem mkBoundedVec_toArray (range : Interval32) (n : Nat) (arr : Array Binary32)
+    (hSz : arr.size = n) (hBnd : ArrayAll range.Contains arr) :
+    boundedVectorToArray (mkBoundedVec range n arr hSz hBnd) = arr :=
+  boundedVectorToArray_ofFn range n arr hSz (fun i hi => hBnd i (hSz.symm ▸ hi))
+
+private theorem finiteArrayToVector?_mkFiniteVec (n : Nat) (arr : Array Binary32)
+    (hSz : arr.size = n) (hFin : ArrayAll Binary32.Finite arr) :
+    finiteArrayToVector? n arr = some (mkFiniteVec n arr hSz hFin) :=
+  finiteArrayToVector?_of_all n arr hSz (fun i hi => hFin i (hSz.symm ▸ hi))
+
+private theorem boundedArrayToVector?_mkBoundedVec (range : Interval32) (n : Nat)
+    (arr : Array Binary32) (hSz : arr.size = n) (hBnd : ArrayAll range.Contains arr) :
+    boundedArrayToVector? range n arr = some (mkBoundedVec range n arr hSz hBnd) :=
+  boundedArrayToVector?_of_all range n arr hSz (fun i hi => hBnd i (hSz.symm ▸ hi))
+
+private theorem finiteVectorToArray_all {n : Nat} (v : Vector Acorn.DiagonalRtu.Finite32 n) :
+    ArrayAll Binary32.Finite (finiteVectorToArray v) := by
+  intro i hi
+  rw [finiteVectorToArray_getElem]
+  exact (v[i]'(finiteVectorToArray_size v ▸ hi)).finite
+
+private theorem boundedVectorToArray_all {range : Interval32} {n : Nat}
+    (v : Vector (Bounded32 range) n) :
+    ArrayAll range.Contains (boundedVectorToArray v) := by
+  intro i hi
+  rw [boundedVectorToArray_getElem]
+  exact (v[i]'(boundedVectorToArray_size v ▸ hi)).legal
+
 @[expose] def prevOfWellFormedOpt (w : Acorn.Wire.WireInterface)
     (opt : Option (PrevRecord w.iface.maxActions.word.toNat))
     (hPrev : match opt with
       | none => True
       | some pr =>
         pr.obs.size = (Config.forWire w).obsDim ∧
+        ArrayAll Binary32.Finite pr.obs ∧
         pr.feats.size = (Config.forWire w).bankSize ∧
+        ArrayAll Binary32.Finite pr.feats ∧
         pr.pPre.size = (Config.forWire w).bankSize ∧
-        pr.qPre.size = (Config.forWire w).bankSize) :
+        ArrayAll Binary32.Finite pr.pPre ∧
+        pr.qPre.size = (Config.forWire w).bankSize ∧
+        ArrayAll Binary32.Finite pr.qPre ∧
+        pr.qVal.Finite) :
     Option (PrevSnapshot w.iface.maxActions.word.toNat) :=
   match opt, hPrev with
   | none, _ => none
   | some p, hPr =>
-    some ⟨⟨p.obs, hPr.1⟩, ⟨p.feats, hPr.2.1⟩, ⟨p.pPre, hPr.2.2.1⟩, ⟨p.qPre, hPr.2.2.2⟩,
-      p.action, p.qVal⟩
+    have h1 : p.obs.size = r2a2CapObsDim := hPr.1
+    have h2 : p.feats.size = r2a2CapBankSize := hPr.2.2.1
+    have h3 : p.pPre.size = r2a2CapBankSize := hPr.2.2.2.2.1
+    have h4 : p.qPre.size = r2a2CapBankSize := hPr.2.2.2.2.2.2.1
+    some
+      ⟨mkFiniteVec r2a2CapObsDim p.obs h1 hPr.2.1,
+       mkFiniteVec r2a2CapBankSize p.feats h2 hPr.2.2.2.1,
+       mkFiniteVec r2a2CapBankSize p.pPre h3 hPr.2.2.2.2.2.1,
+       mkFiniteVec r2a2CapBankSize p.qPre h4 hPr.2.2.2.2.2.2.2.1,
+       p.action,
+       ⟨p.qVal, hPr.2.2.2.2.2.2.2.2⟩⟩
 
 @[expose, noinline] def R2A2CapSnapshot.ofWellFormed (w : Acorn.Wire.WireInterface)
     (s : WireState w) (hWf : WellFormedState w s) : R2A2CapSnapshot w :=
-  let hVW : s.sparse.valW.size = r2a2CapSparseCount := by
-    simpa [Config.forWire, r2a2CapSparseCount] using hWf.2.1
-  let hVB : s.sparse.valB.size = r2a2CapBankSize := hWf.2.2.1
-  let hGW : s.sparse.gateW.size = r2a2CapSparseCount := by
-    simpa [Config.forWire, r2a2CapSparseCount] using hWf.2.2.2.1
-  let hGB : s.sparse.gateB.size = r2a2CapBankSize := hWf.2.2.2.2.1
-  let hWL : s.head.wLin.size = w.iface.maxActions.word.toNat * r2a2CapObsDim := hWf.2.2.2.2.2.1
-  let hBL : s.head.betaLin.size = w.iface.maxActions.word.toNat * r2a2CapObsDim :=
-    hWf.2.2.2.2.2.2.1
-  let hHL : s.head.hLin.size = w.iface.maxActions.word.toNat * r2a2CapObsDim :=
-    hWf.2.2.2.2.2.2.2.1
-  let hWN : s.head.wNl.size = w.iface.maxActions.word.toNat * r2a2CapBankSize :=
-    hWf.2.2.2.2.2.2.2.2.1
-  let hBN : s.head.betaNl.size = w.iface.maxActions.word.toNat * r2a2CapBankSize :=
-    hWf.2.2.2.2.2.2.2.2.2.1
-  let hHN : s.head.hNl.size = w.iface.maxActions.word.toNat * r2a2CapBankSize :=
-    hWf.2.2.2.2.2.2.2.2.2.2.1
-  let hWB : s.head.wBias.size = w.iface.maxActions.word.toNat :=
-    hWf.2.2.2.2.2.2.2.2.2.2.2.1
-  let hBB : s.head.betaBias.size = w.iface.maxActions.word.toNat :=
-    hWf.2.2.2.2.2.2.2.2.2.2.2.2.1
-  let hHB : s.head.hBias.size = w.iface.maxActions.word.toNat :=
-    hWf.2.2.2.2.2.2.2.2.2.2.2.2.2.1
-  let hFM : s.stats.fMean.size = r2a2CapBankSize := hWf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
-  let hFV : s.stats.fVar.size = r2a2CapBankSize := hWf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
-  let hRU : s.stats.rankUtil.size = r2a2CapBankSize := hWf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
-  let hUA : s.stats.unitAge.size = r2a2CapBankSize := hWf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+  have hVW : s.sparse.valW.size = r2a2CapSparseCount := by
+    simpa [Config.forWire, r2a2CapSparseCount] using hWf.valWSize
+  have hVB : s.sparse.valB.size = r2a2CapBankSize := hWf.valBSize
+  have hGW : s.sparse.gateW.size = r2a2CapSparseCount := by
+    simpa [Config.forWire, r2a2CapSparseCount] using hWf.gateWSize
+  have hGB : s.sparse.gateB.size = r2a2CapBankSize := hWf.gateBSize
+  have hWL : s.head.wLin.size = w.iface.maxActions.word.toNat * r2a2CapObsDim := hWf.wLinSize
+  have hBL : s.head.betaLin.size = w.iface.maxActions.word.toNat * r2a2CapObsDim := hWf.betaLinSize
+  have hHL : s.head.hLin.size = w.iface.maxActions.word.toNat * r2a2CapObsDim := hWf.hLinSize
+  have hWN : s.head.wNl.size = w.iface.maxActions.word.toNat * r2a2CapBankSize := hWf.wNlSize
+  have hBN : s.head.betaNl.size = w.iface.maxActions.word.toNat * r2a2CapBankSize := hWf.betaNlSize
+  have hHN : s.head.hNl.size = w.iface.maxActions.word.toNat * r2a2CapBankSize := hWf.hNlSize
+  have hWB : s.head.wBias.size = w.iface.maxActions.word.toNat := hWf.wBiasSize
+  have hBB : s.head.betaBias.size = w.iface.maxActions.word.toNat := hWf.betaBiasSize
+  have hHB : s.head.hBias.size = w.iface.maxActions.word.toNat := hWf.hBiasSize
+  have hFM : s.stats.fMean.size = r2a2CapBankSize := hWf.fMeanSize
+  have hFV : s.stats.fVar.size = r2a2CapBankSize := hWf.fVarSize
+  have hRU : s.stats.rankUtil.size = r2a2CapBankSize := hWf.rankUtilSize
+  have hUA : s.stats.unitAge.size = r2a2CapBankSize := hWf.unitAgeSize
   let sp : SparseSnapshot :=
-    ⟨⟨s.sparse.valW, hVW⟩, ⟨s.sparse.valB, hVB⟩, ⟨s.sparse.gateW, hGW⟩, ⟨s.sparse.gateB, hGB⟩⟩
+    ⟨mkFiniteVec r2a2CapSparseCount s.sparse.valW hVW hWf.valWFinite,
+     mkFiniteVec r2a2CapBankSize s.sparse.valB hVB hWf.valBFinite,
+     mkFiniteVec r2a2CapSparseCount s.sparse.gateW hGW hWf.gateWFinite,
+     mkFiniteVec r2a2CapBankSize s.sparse.gateB hGB hWf.gateBFinite⟩
   let hd : ReadoutSnapshot w.iface.maxActions.word.toNat :=
-    ⟨⟨s.head.wLin, hWL⟩, ⟨s.head.betaLin, hBL⟩, ⟨s.head.hLin, hHL⟩,
-     ⟨s.head.wNl, hWN⟩, ⟨s.head.betaNl, hBN⟩, ⟨s.head.hNl, hHN⟩,
-     ⟨s.head.wBias, hWB⟩, ⟨s.head.betaBias, hBB⟩, ⟨s.head.hBias, hHB⟩⟩
+    ⟨mkFiniteVec (w.iface.maxActions.word.toNat * r2a2CapObsDim) s.head.wLin hWL hWf.wLinFinite,
+     mkBoundedVec r2a2CapBetaLinRange (w.iface.maxActions.word.toNat * r2a2CapObsDim)
+       s.head.betaLin hBL hWf.betaLinBounded,
+     mkFiniteVec (w.iface.maxActions.word.toNat * r2a2CapObsDim) s.head.hLin hHL hWf.hLinFinite,
+     mkFiniteVec (w.iface.maxActions.word.toNat * r2a2CapBankSize) s.head.wNl hWN hWf.wNlFinite,
+     mkBoundedVec r2a2CapBetaNlRange (w.iface.maxActions.word.toNat * r2a2CapBankSize)
+       s.head.betaNl hBN hWf.betaNlBounded,
+     mkFiniteVec (w.iface.maxActions.word.toNat * r2a2CapBankSize) s.head.hNl hHN hWf.hNlFinite,
+     mkFiniteVec w.iface.maxActions.word.toNat s.head.wBias hWB hWf.wBiasFinite,
+     mkBoundedVec r2a2CapBetaBiasRange w.iface.maxActions.word.toNat
+       s.head.betaBias hBB hWf.betaBiasBounded,
+     mkFiniteVec w.iface.maxActions.word.toNat s.head.hBias hHB hWf.hBiasFinite⟩
   let st : UnitStatsSnapshot :=
-    ⟨⟨s.stats.fMean, hFM⟩, ⟨s.stats.fVar, hFV⟩, ⟨s.stats.rankUtil, hRU⟩,
-     Vector.ofFn fun i : Fin r2a2CapBankSize => satMaturity (s.stats.unitAge[i.val]'(hUA.symm ▸ i.isLt))⟩
+    ⟨mkFiniteVec r2a2CapBankSize s.stats.fMean hFM hWf.fMeanFinite,
+     mkFiniteVec r2a2CapBankSize s.stats.fVar hFV hWf.fVarFinite,
+     mkFiniteVec r2a2CapBankSize s.stats.rankUtil hRU hWf.rankUtilFinite,
+     Vector.ofFn fun i : Fin r2a2CapBankSize =>
+       satMaturity (s.stats.unitAge[i.val]'(hUA.symm ▸ i.isLt))⟩
   let pr : Option (PrevSnapshot w.iface.maxActions.word.toNat) :=
-    prevOfWellFormedOpt w s.prev hWf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2
-  ⟨s.rng, satMaturity s.stepCount, s.gtAccrual, sp, hd, st, pr⟩
-
+    prevOfWellFormedOpt w s.prev hWf.prevWf
+  ⟨⟨s.rng, hWf.rngNonzero⟩, satMaturity s.stepCount, ⟨s.gtAccrual, hWf.gtAccrualFinite⟩,
+    sp, hd, st, pr⟩
 
 theorem R2A2CapSnapshot.toState_wellFormed (w : Acorn.Wire.WireInterface)
     (snap : R2A2CapSnapshot w) : WellFormedState w (snap.toState w) := by
-  refine ⟨rfl,
-    by unfold R2A2CapSnapshot.toState sparseToParams; simp [Config.forWire, r2a2CapSparseCount],
-    snap.sparse.valB.size_toArray,
-    by unfold R2A2CapSnapshot.toState sparseToParams; simp [Config.forWire, r2a2CapSparseCount],
-    snap.sparse.gateB.size_toArray,
-    snap.head.wLin.size_toArray, snap.head.betaLin.size_toArray, snap.head.hLin.size_toArray,
-    snap.head.wNl.size_toArray, snap.head.betaNl.size_toArray, snap.head.hNl.size_toArray,
-    snap.head.wBias.size_toArray, snap.head.betaBias.size_toArray, snap.head.hBias.size_toArray,
-    snap.stats.fMean.size_toArray, snap.stats.fVar.size_toArray,
-    snap.stats.rankUtil.size_toArray, agesToArray_size snap.stats.unitAge, ?_⟩
+  refine
+    { cfgEq := rfl
+      rngNonzero := snap.rng.property
+      gtAccrualFinite := snap.gtAccrual.finite
+      valWSize := by
+        unfold R2A2CapSnapshot.toState sparseToParams
+        simpa [Config.forWire, r2a2CapSparseCount] using finiteVectorToArray_size snap.sparse.valW
+      valWFinite := finiteVectorToArray_all snap.sparse.valW
+      valBSize := finiteVectorToArray_size snap.sparse.valB
+      valBFinite := finiteVectorToArray_all snap.sparse.valB
+      gateWSize := by
+        unfold R2A2CapSnapshot.toState sparseToParams
+        simpa [Config.forWire, r2a2CapSparseCount] using finiteVectorToArray_size snap.sparse.gateW
+      gateWFinite := finiteVectorToArray_all snap.sparse.gateW
+      gateBSize := finiteVectorToArray_size snap.sparse.gateB
+      gateBFinite := finiteVectorToArray_all snap.sparse.gateB
+      wLinSize := finiteVectorToArray_size snap.head.wLin
+      wLinFinite := finiteVectorToArray_all snap.head.wLin
+      betaLinSize := boundedVectorToArray_size snap.head.betaLin
+      betaLinBounded := boundedVectorToArray_all snap.head.betaLin
+      hLinSize := finiteVectorToArray_size snap.head.hLin
+      hLinFinite := finiteVectorToArray_all snap.head.hLin
+      wNlSize := finiteVectorToArray_size snap.head.wNl
+      wNlFinite := finiteVectorToArray_all snap.head.wNl
+      betaNlSize := boundedVectorToArray_size snap.head.betaNl
+      betaNlBounded := boundedVectorToArray_all snap.head.betaNl
+      hNlSize := finiteVectorToArray_size snap.head.hNl
+      hNlFinite := finiteVectorToArray_all snap.head.hNl
+      wBiasSize := finiteVectorToArray_size snap.head.wBias
+      wBiasFinite := finiteVectorToArray_all snap.head.wBias
+      betaBiasSize := boundedVectorToArray_size snap.head.betaBias
+      betaBiasBounded := boundedVectorToArray_all snap.head.betaBias
+      hBiasSize := finiteVectorToArray_size snap.head.hBias
+      hBiasFinite := finiteVectorToArray_all snap.head.hBias
+      fMeanSize := finiteVectorToArray_size snap.stats.fMean
+      fMeanFinite := finiteVectorToArray_all snap.stats.fMean
+      fVarSize := finiteVectorToArray_size snap.stats.fVar
+      fVarFinite := finiteVectorToArray_all snap.stats.fVar
+      rankUtilSize := finiteVectorToArray_size snap.stats.rankUtil
+      rankUtilFinite := finiteVectorToArray_all snap.stats.rankUtil
+      unitAgeSize := agesToArray_size snap.stats.unitAge
+      prevWf := ?_ }
   unfold R2A2CapSnapshot.toState
   dsimp only
   cases hP : snap.prev with
   | none => trivial
   | some p =>
-    exact ⟨p.obs.size_toArray, p.feats.size_toArray, p.pPre.size_toArray, p.qPre.size_toArray⟩
+    exact ⟨finiteVectorToArray_size p.obs, finiteVectorToArray_all p.obs,
+      finiteVectorToArray_size p.feats, finiteVectorToArray_all p.feats,
+      finiteVectorToArray_size p.pPre, finiteVectorToArray_all p.pPre,
+      finiteVectorToArray_size p.qPre, finiteVectorToArray_all p.qPre,
+      p.qVal.finite⟩
 
 
 private theorem optionPrev_eq (w : Acorn.Wire.WireInterface)
@@ -828,20 +1120,52 @@ private theorem optionPrev_eq (w : Acorn.Wire.WireInterface)
       | none => True
       | some pr =>
         pr.obs.size = (Config.forWire w).obsDim ∧
+        ArrayAll Binary32.Finite pr.obs ∧
         pr.feats.size = (Config.forWire w).bankSize ∧
+        ArrayAll Binary32.Finite pr.feats ∧
         pr.pPre.size = (Config.forWire w).bankSize ∧
-        pr.qPre.size = (Config.forWire w).bankSize) :
+        ArrayAll Binary32.Finite pr.pPre ∧
+        pr.qPre.size = (Config.forWire w).bankSize ∧
+        ArrayAll Binary32.Finite pr.qPre ∧
+        pr.qVal.Finite) :
     optionPrevOfRecord? opt = some (prevOfWellFormedOpt w opt hPrev) := by
   cases opt with
   | none => rfl
   | some p =>
     dsimp only [optionPrevOfRecord?, prevOfWellFormedOpt]
+    unfold prevOfRecord?
     have h1 : p.obs.size = r2a2CapObsDim := hPrev.1
-    have h2 : p.feats.size = r2a2CapBankSize := hPrev.2.1
-    have h3 : p.pPre.size = r2a2CapBankSize := hPrev.2.2.1
-    have h4 : p.qPre.size = r2a2CapBankSize := hPrev.2.2.2
-    unfold prevOfRecord? arrayToVector?
-    simp only [h1, h2, h3, h4, ↓reduceDIte, bind, Option.bind, Option.map_some]
+    have h2 : p.feats.size = r2a2CapBankSize := hPrev.2.2.1
+    have h3 : p.pPre.size = r2a2CapBankSize := hPrev.2.2.2.2.1
+    have h4 : p.qPre.size = r2a2CapBankSize := hPrev.2.2.2.2.2.2.1
+    have hQ : Acorn.DiagonalRtu.Finite32.admit p.qVal = some ⟨p.qVal, hPrev.2.2.2.2.2.2.2.2⟩ := by
+      unfold Acorn.DiagonalRtu.Finite32.admit
+      simp only [hPrev.2.2.2.2.2.2.2.2, ↓reduceDIte]
+    rw [finiteArrayToVector?_mkFiniteVec r2a2CapObsDim p.obs h1 hPrev.2.1,
+      finiteArrayToVector?_mkFiniteVec r2a2CapBankSize p.feats h2 hPrev.2.2.2.1,
+      finiteArrayToVector?_mkFiniteVec r2a2CapBankSize p.pPre h3 hPrev.2.2.2.2.2.1,
+      finiteArrayToVector?_mkFiniteVec r2a2CapBankSize p.qPre h4 hPrev.2.2.2.2.2.2.2.1, hQ]
+    rfl
+
+private theorem prevRecord_mk_eq {n : Nat} (p : PrevRecord n) {o f pp qp : Array Binary32}
+    (ho : o = p.obs) (hf : f = p.feats) (hp : pp = p.pPre) (hq : qp = p.qPre) :
+    PrevRecord.mk o f pp qp p.action p.qVal = p := by
+  cases p; subst ho; subst hf; subst hp; subst hq; rfl
+
+private theorem sparseParams_mk_eq (sp : SparseParams) {vw vb gw gb : Array Binary32}
+    (h1 : vw = sp.valW) (h2 : vb = sp.valB) (h3 : gw = sp.gateW) (h4 : gb = sp.gateB) :
+    SparseParams.mk vw vb gw gb = sp := by
+  cases sp; subst h1; subst h2; subst h3; subst h4; rfl
+
+private theorem readoutParams_mk_eq (hd : ReadoutParams)
+    {wl bl hl wn bn hn wb bb hb : Array Binary32}
+    (h1 : wl = hd.wLin) (h2 : bl = hd.betaLin) (h3 : hl = hd.hLin)
+    (h4 : wn = hd.wNl) (h5 : bn = hd.betaNl) (h6 : hn = hd.hNl)
+    (h7 : wb = hd.wBias) (h8 : bb = hd.betaBias) (h9 : hb = hd.hBias) :
+    ReadoutParams.mk wl bl hl wn bn hn wb bb hb = hd := by
+  cases hd
+  subst h1; subst h2; subst h3; subst h4; subst h5; subst h6; subst h7; subst h8; subst h9
+  rfl
 
 private theorem optionPrev_map_toRecord (w : Acorn.Wire.WireInterface)
     (opt : Option (PrevRecord w.iface.maxActions.word.toNat))
@@ -849,15 +1173,21 @@ private theorem optionPrev_map_toRecord (w : Acorn.Wire.WireInterface)
       | none => True
       | some pr =>
         pr.obs.size = (Config.forWire w).obsDim ∧
+        ArrayAll Binary32.Finite pr.obs ∧
         pr.feats.size = (Config.forWire w).bankSize ∧
+        ArrayAll Binary32.Finite pr.feats ∧
         pr.pPre.size = (Config.forWire w).bankSize ∧
-        pr.qPre.size = (Config.forWire w).bankSize) :
+        ArrayAll Binary32.Finite pr.pPre ∧
+        pr.qPre.size = (Config.forWire w).bankSize ∧
+        ArrayAll Binary32.Finite pr.qPre ∧
+        pr.qVal.Finite) :
     (prevOfWellFormedOpt w opt hPrev).map prevToRecord = opt := by
   cases opt with
   | none => rfl
   | some p =>
-    cases p
-    rfl
+    dsimp only [prevOfWellFormedOpt, prevToRecord, Option.map_some]
+    exact congrArg some (prevRecord_mk_eq p (mkFiniteVec_toArray _ _ _ _)
+      (mkFiniteVec_toArray _ _ _ _) (mkFiniteVec_toArray _ _ _ _) (mkFiniteVec_toArray _ _ _ _))
 
 private theorem optionPrev_isSome (w : Acorn.Wire.WireInterface)
     (opt : Option (PrevRecord w.iface.maxActions.word.toNat))
@@ -865,9 +1195,14 @@ private theorem optionPrev_isSome (w : Acorn.Wire.WireInterface)
       | none => True
       | some pr =>
         pr.obs.size = (Config.forWire w).obsDim ∧
+        ArrayAll Binary32.Finite pr.obs ∧
         pr.feats.size = (Config.forWire w).bankSize ∧
+        ArrayAll Binary32.Finite pr.feats ∧
         pr.pPre.size = (Config.forWire w).bankSize ∧
-        pr.qPre.size = (Config.forWire w).bankSize) :
+        ArrayAll Binary32.Finite pr.pPre ∧
+        pr.qPre.size = (Config.forWire w).bankSize ∧
+        ArrayAll Binary32.Finite pr.qPre ∧
+        pr.qVal.Finite) :
     (prevOfWellFormedOpt w opt hPrev).isSome = opt.isSome := by
   cases opt <;> rfl
 
@@ -875,64 +1210,108 @@ theorem R2A2CapSnapshot.ofState_ofWellFormed (w : Acorn.Wire.WireInterface)
     (s : WireState w) (hWf : WellFormedState w s) :
     R2A2CapSnapshot.ofState w s = some (R2A2CapSnapshot.ofWellFormed w s hWf) := by
   have hVW : s.sparse.valW.size = r2a2CapSparseCount := by
-    simpa [Config.forWire, r2a2CapSparseCount] using hWf.2.1
-  have hVB : s.sparse.valB.size = r2a2CapBankSize := hWf.2.2.1
+    simpa [Config.forWire, r2a2CapSparseCount] using hWf.valWSize
+  have hVB : s.sparse.valB.size = r2a2CapBankSize := hWf.valBSize
   have hGW : s.sparse.gateW.size = r2a2CapSparseCount := by
-    simpa [Config.forWire, r2a2CapSparseCount] using hWf.2.2.2.1
-  have hGB : s.sparse.gateB.size = r2a2CapBankSize := hWf.2.2.2.2.1
-  have hWL : s.head.wLin.size = w.iface.maxActions.word.toNat * r2a2CapObsDim := hWf.2.2.2.2.2.1
-  have hBL : s.head.betaLin.size = w.iface.maxActions.word.toNat * r2a2CapObsDim :=
-    hWf.2.2.2.2.2.2.1
-  have hHL : s.head.hLin.size = w.iface.maxActions.word.toNat * r2a2CapObsDim :=
-    hWf.2.2.2.2.2.2.2.1
-  have hWN : s.head.wNl.size = w.iface.maxActions.word.toNat * r2a2CapBankSize :=
-    hWf.2.2.2.2.2.2.2.2.1
-  have hBN : s.head.betaNl.size = w.iface.maxActions.word.toNat * r2a2CapBankSize :=
-    hWf.2.2.2.2.2.2.2.2.2.1
-  have hHN : s.head.hNl.size = w.iface.maxActions.word.toNat * r2a2CapBankSize :=
-    hWf.2.2.2.2.2.2.2.2.2.2.1
-  have hWB : s.head.wBias.size = w.iface.maxActions.word.toNat :=
-    hWf.2.2.2.2.2.2.2.2.2.2.2.1
-  have hBB : s.head.betaBias.size = w.iface.maxActions.word.toNat :=
-    hWf.2.2.2.2.2.2.2.2.2.2.2.2.1
-  have hHB : s.head.hBias.size = w.iface.maxActions.word.toNat :=
-    hWf.2.2.2.2.2.2.2.2.2.2.2.2.2.1
-  have hFM : s.stats.fMean.size = r2a2CapBankSize := hWf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
-  have hFV : s.stats.fVar.size = r2a2CapBankSize := hWf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
-  have hRU : s.stats.rankUtil.size = r2a2CapBankSize := hWf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
-  have hUA : s.stats.unitAge.size = r2a2CapBankSize := hWf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+    simpa [Config.forWire, r2a2CapSparseCount] using hWf.gateWSize
+  have hGB : s.sparse.gateB.size = r2a2CapBankSize := hWf.gateBSize
+  have hWL : s.head.wLin.size = w.iface.maxActions.word.toNat * r2a2CapObsDim := hWf.wLinSize
+  have hBL : s.head.betaLin.size = w.iface.maxActions.word.toNat * r2a2CapObsDim := hWf.betaLinSize
+  have hHL : s.head.hLin.size = w.iface.maxActions.word.toNat * r2a2CapObsDim := hWf.hLinSize
+  have hWN : s.head.wNl.size = w.iface.maxActions.word.toNat * r2a2CapBankSize := hWf.wNlSize
+  have hBN : s.head.betaNl.size = w.iface.maxActions.word.toNat * r2a2CapBankSize := hWf.betaNlSize
+  have hHN : s.head.hNl.size = w.iface.maxActions.word.toNat * r2a2CapBankSize := hWf.hNlSize
+  have hWB : s.head.wBias.size = w.iface.maxActions.word.toNat := hWf.wBiasSize
+  have hBB : s.head.betaBias.size = w.iface.maxActions.word.toNat := hWf.betaBiasSize
+  have hHB : s.head.hBias.size = w.iface.maxActions.word.toNat := hWf.hBiasSize
+  have hFM : s.stats.fMean.size = r2a2CapBankSize := hWf.fMeanSize
+  have hFV : s.stats.fVar.size = r2a2CapBankSize := hWf.fVarSize
+  have hRU : s.stats.rankUtil.size = r2a2CapBankSize := hWf.rankUtilSize
+  have hUA : s.stats.unitAge.size = r2a2CapBankSize := hWf.unitAgeSize
+  have hRng : Acorn.CompactTrunk.admitNonZeroXoshiro s.rng = some ⟨s.rng, hWf.rngNonzero⟩ :=
+    admitNonZeroXoshiro_self ⟨s.rng, hWf.rngNonzero⟩
+  have hGt : Acorn.DiagonalRtu.Finite32.admit s.gtAccrual = some ⟨s.gtAccrual, hWf.gtAccrualFinite⟩ := by
+    unfold Acorn.DiagonalRtu.Finite32.admit
+    simp only [hWf.gtAccrualFinite, ↓reduceDIte]
   have hSp : sparseOfParams? s.sparse =
-      some ⟨⟨s.sparse.valW, hVW⟩, ⟨s.sparse.valB, hVB⟩,
-            ⟨s.sparse.gateW, hGW⟩, ⟨s.sparse.gateB, hGB⟩⟩ := by
-    unfold sparseOfParams? arrayToVector?
-    simp only [hVW, hVB, hGW, hGB, ↓reduceDIte, bind, Option.bind]
+      some ⟨mkFiniteVec r2a2CapSparseCount s.sparse.valW hVW hWf.valWFinite,
+            mkFiniteVec r2a2CapBankSize s.sparse.valB hVB hWf.valBFinite,
+            mkFiniteVec r2a2CapSparseCount s.sparse.gateW hGW hWf.gateWFinite,
+            mkFiniteVec r2a2CapBankSize s.sparse.gateB hGB hWf.gateBFinite⟩ := by
+    unfold sparseOfParams?
+    rw [finiteArrayToVector?_mkFiniteVec r2a2CapSparseCount s.sparse.valW hVW hWf.valWFinite,
+      finiteArrayToVector?_mkFiniteVec r2a2CapBankSize s.sparse.valB hVB hWf.valBFinite,
+      finiteArrayToVector?_mkFiniteVec r2a2CapSparseCount s.sparse.gateW hGW hWf.gateWFinite,
+      finiteArrayToVector?_mkFiniteVec r2a2CapBankSize s.sparse.gateB hGB hWf.gateBFinite]
+    rfl
   have hHd : readoutOfParams? w.iface.maxActions.word.toNat s.head =
-      some ⟨⟨s.head.wLin, hWL⟩, ⟨s.head.betaLin, hBL⟩, ⟨s.head.hLin, hHL⟩,
-            ⟨s.head.wNl, hWN⟩, ⟨s.head.betaNl, hBN⟩, ⟨s.head.hNl, hHN⟩,
-            ⟨s.head.wBias, hWB⟩, ⟨s.head.betaBias, hBB⟩, ⟨s.head.hBias, hHB⟩⟩ := by
-    unfold readoutOfParams? arrayToVector?
-    simp only [hWL, hBL, hHL, hWN, hBN, hHN, hWB, hBB, hHB, ↓reduceDIte, bind, Option.bind]
+      some ⟨mkFiniteVec (w.iface.maxActions.word.toNat * r2a2CapObsDim) s.head.wLin hWL hWf.wLinFinite,
+            mkBoundedVec r2a2CapBetaLinRange (w.iface.maxActions.word.toNat * r2a2CapObsDim)
+              s.head.betaLin hBL hWf.betaLinBounded,
+            mkFiniteVec (w.iface.maxActions.word.toNat * r2a2CapObsDim) s.head.hLin hHL hWf.hLinFinite,
+            mkFiniteVec (w.iface.maxActions.word.toNat * r2a2CapBankSize) s.head.wNl hWN hWf.wNlFinite,
+            mkBoundedVec r2a2CapBetaNlRange (w.iface.maxActions.word.toNat * r2a2CapBankSize)
+              s.head.betaNl hBN hWf.betaNlBounded,
+            mkFiniteVec (w.iface.maxActions.word.toNat * r2a2CapBankSize) s.head.hNl hHN hWf.hNlFinite,
+            mkFiniteVec w.iface.maxActions.word.toNat s.head.wBias hWB hWf.wBiasFinite,
+            mkBoundedVec r2a2CapBetaBiasRange w.iface.maxActions.word.toNat
+              s.head.betaBias hBB hWf.betaBiasBounded,
+            mkFiniteVec w.iface.maxActions.word.toNat s.head.hBias hHB hWf.hBiasFinite⟩ := by
+    unfold readoutOfParams?
+    rw [finiteArrayToVector?_mkFiniteVec _ s.head.wLin hWL hWf.wLinFinite,
+      boundedArrayToVector?_mkBoundedVec r2a2CapBetaLinRange _ s.head.betaLin hBL hWf.betaLinBounded,
+      finiteArrayToVector?_mkFiniteVec _ s.head.hLin hHL hWf.hLinFinite,
+      finiteArrayToVector?_mkFiniteVec _ s.head.wNl hWN hWf.wNlFinite,
+      boundedArrayToVector?_mkBoundedVec r2a2CapBetaNlRange _ s.head.betaNl hBN hWf.betaNlBounded,
+      finiteArrayToVector?_mkFiniteVec _ s.head.hNl hHN hWf.hNlFinite,
+      finiteArrayToVector?_mkFiniteVec _ s.head.wBias hWB hWf.wBiasFinite,
+      boundedArrayToVector?_mkBoundedVec r2a2CapBetaBiasRange _ s.head.betaBias hBB hWf.betaBiasBounded,
+      finiteArrayToVector?_mkFiniteVec _ s.head.hBias hHB hWf.hBiasFinite]
+    rfl
   have hSt : statsOfUnitStats? s.stats =
-      some ⟨⟨s.stats.fMean, hFM⟩, ⟨s.stats.fVar, hFV⟩, ⟨s.stats.rankUtil, hRU⟩,
+      some ⟨mkFiniteVec r2a2CapBankSize s.stats.fMean hFM hWf.fMeanFinite,
+            mkFiniteVec r2a2CapBankSize s.stats.fVar hFV hWf.fVarFinite,
+            mkFiniteVec r2a2CapBankSize s.stats.rankUtil hRU hWf.rankUtilFinite,
             Vector.ofFn fun i : Fin r2a2CapBankSize =>
               satMaturity (s.stats.unitAge[i.val]'(hUA.symm ▸ i.isLt))⟩ := by
-    unfold statsOfUnitStats? arrayToVector? agesToVector?
-    simp only [hFM, hFV, hRU, hUA, ↓reduceDIte, bind, Option.bind]
-  have hPr := optionPrev_eq w s.prev hWf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2
-  unfold R2A2CapSnapshot.ofState
-  rw [hSp, hHd, hSt, hPr]
+    unfold statsOfUnitStats? agesToVector?
+    rw [finiteArrayToVector?_mkFiniteVec r2a2CapBankSize s.stats.fMean hFM hWf.fMeanFinite,
+      finiteArrayToVector?_mkFiniteVec r2a2CapBankSize s.stats.fVar hFV hWf.fVarFinite,
+      finiteArrayToVector?_mkFiniteVec r2a2CapBankSize s.stats.rankUtil hRU hWf.rankUtilFinite]
+    simp only [hUA, ↓reduceDIte, bind, Option.bind]
+  have hPr := optionPrev_eq w s.prev hWf.prevWf
+  unfold R2A2CapSnapshot.ofState R2A2CapSnapshot.ofWellFormed
+  rw [hRng, hGt, hSp, hHd, hSt, hPr]
   rfl
 
 theorem R2A2CapSnapshot.toState_ofWellFormed_equiv (w : Acorn.Wire.WireInterface)
     (s : WireState w) (hWf : WellFormedState w s) :
     StateEquiv w ((R2A2CapSnapshot.ofWellFormed w s hWf).toState w) s := by
-  have hCfg : s.cfg = Config.forWire w := hWf.1
-  have hUA : s.stats.unitAge.size = r2a2CapBankSize :=
-    hWf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
-  refine ⟨rfl, hCfg, rfl, min_400_satMaturity s.stepCount, rfl, rfl, rfl, rfl, rfl, rfl,
+  have hUA : s.stats.unitAge.size = r2a2CapBankSize := hWf.unitAgeSize
+  refine ⟨rfl, hWf.cfgEq, rfl, min_400_satMaturity s.stepCount, rfl, ?_, ?_, ?_, ?_, ?_,
     agesToArray_size _, hUA, ?_, ?_⟩
+  · unfold R2A2CapSnapshot.toState R2A2CapSnapshot.ofWellFormed sparseToParams
+    dsimp only
+    exact sparseParams_mk_eq s.sparse (mkFiniteVec_toArray _ _ _ _)
+      (mkFiniteVec_toArray _ _ _ _) (mkFiniteVec_toArray _ _ _ _) (mkFiniteVec_toArray _ _ _ _)
+  · unfold R2A2CapSnapshot.toState R2A2CapSnapshot.ofWellFormed readoutToParams
+    dsimp only
+    exact readoutParams_mk_eq s.head (mkFiniteVec_toArray _ _ _ _)
+      (mkBoundedVec_toArray _ _ _ _ _) (mkFiniteVec_toArray _ _ _ _)
+      (mkFiniteVec_toArray _ _ _ _) (mkBoundedVec_toArray _ _ _ _ _)
+      (mkFiniteVec_toArray _ _ _ _) (mkFiniteVec_toArray _ _ _ _)
+      (mkBoundedVec_toArray _ _ _ _ _) (mkFiniteVec_toArray _ _ _ _)
+  · unfold R2A2CapSnapshot.toState R2A2CapSnapshot.ofWellFormed statsToUnitStats
+    dsimp only
+    exact mkFiniteVec_toArray _ _ _ _
+  · unfold R2A2CapSnapshot.toState R2A2CapSnapshot.ofWellFormed statsToUnitStats
+    dsimp only
+    exact mkFiniteVec_toArray _ _ _ _
+  · unfold R2A2CapSnapshot.toState R2A2CapSnapshot.ofWellFormed statsToUnitStats
+    dsimp only
+    exact mkFiniteVec_toArray _ _ _ _
   · intro i
-    unfold R2A2CapSnapshot.toState R2A2CapSnapshot.ofWellFormed statsToUnitStats agesToArray
+    unfold R2A2CapSnapshot.toState R2A2CapSnapshot.ofWellFormed statsToUnitStats agesToArray mapVectorToArray
     dsimp only
     by_cases hi : i < r2a2CapBankSize
     · have hiArr : i < (Vector.ofFn (fun j : Fin r2a2CapBankSize =>
@@ -953,7 +1332,7 @@ theorem R2A2CapSnapshot.toState_ofWellFormed_equiv (w : Acorn.Wire.WireInterface
         rw [Array.size_map, Vector.size_toArray]; omega
       have hGe2 : s.stats.unitAge.size ≤ i := by omega
       rw [Array.getElem?_eq_none hGe1, Array.getElem?_eq_none hGe2]
-  · exact optionPrev_map_toRecord w s.prev hWf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2
+  · exact optionPrev_map_toRecord w s.prev hWf.prevWf
 
 theorem R2A2CapSnapshot.ofState_wellFormed_some (w : Acorn.Wire.WireInterface)
     (s : WireState w) (hWf : WellFormedState w s) :
@@ -967,22 +1346,24 @@ theorem R2A2CapSnapshot.ofWellFormed_stateEquiv (w : Acorn.Wire.WireInterface)
     (hEq : StateEquiv w s1 s2) :
     R2A2CapSnapshot.ofWellFormed w s1 hWf1 = R2A2CapSnapshot.ofWellFormed w s2 hWf2 := by
   rcases hEq with ⟨_, _, hRng, hStep, hAcc, hSp, hHead, hFM, hFV, hRU, hSz1, hSz2, hAge, hPrev⟩
+  have hUA1 : s1.stats.unitAge.size = r2a2CapBankSize := hWf1.unitAgeSize
+  have hUA2 : s2.stats.unitAge.size = r2a2CapBankSize := hWf2.unitAgeSize
   have hStepSat : satMaturity s1.stepCount = satMaturity s2.stepCount := Fin.ext hStep
   have hAgeVec :
       (Vector.ofFn fun i : Fin r2a2CapBankSize =>
-          satMaturity (s1.stats.unitAge[i.val]'(hWf1.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1.symm ▸ i.isLt))) =
+          satMaturity (s1.stats.unitAge[i.val]'(hUA1.symm ▸ i.isLt))) =
       (Vector.ofFn fun i : Fin r2a2CapBankSize =>
-          satMaturity (s2.stats.unitAge[i.val]'(hWf2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1.symm ▸ i.isLt))) := by
+          satMaturity (s2.stats.unitAge[i.val]'(hUA2.symm ▸ i.isLt))) := by
     apply Vector.ext
     intro i hi
     simp only [Vector.getElem_ofFn]
     have hAi := hAge i
     have h1 : s1.stats.unitAge[i]?.getD 0 =
-        s1.stats.unitAge[i]'(hWf1.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1.symm ▸ hi) := by
-      rw [Array.getElem?_eq_getElem (hWf1.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1.symm ▸ hi)]; rfl
+        s1.stats.unitAge[i]'(hUA1.symm ▸ hi) := by
+      rw [Array.getElem?_eq_getElem (hUA1.symm ▸ hi)]; rfl
     have h2 : s2.stats.unitAge[i]?.getD 0 =
-        s2.stats.unitAge[i]'(hWf2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1.symm ▸ hi) := by
-      rw [Array.getElem?_eq_getElem (hWf2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1.symm ▸ hi)]; rfl
+        s2.stats.unitAge[i]'(hUA2.symm ▸ hi) := by
+      rw [Array.getElem?_eq_getElem (hUA2.symm ▸ hi)]; rfl
     rw [h1, h2] at hAi
     exact Fin.ext hAi
   have hOf1 := R2A2CapSnapshot.ofState_ofWellFormed w s1 hWf1
@@ -994,8 +1375,7 @@ theorem R2A2CapSnapshot.ofWellFormed_stateEquiv (w : Acorn.Wire.WireInterface)
   have hStEq : statsOfUnitStats? s1.stats = statsOfUnitStats? s2.stats := by
     unfold statsOfUnitStats? agesToVector?
     rw [hFM, hFV, hRU]
-    simp only [hWf1.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-      hWf2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, hAgeVec]
+    simp only [hUA1, hUA2, ↓reduceDIte, hAgeVec]
   rw [hStEq]
 
 @[expose, noinline] def r2a2CapSnapshotInit (w : Acorn.Wire.WireInterface) (seed : UInt64) :
@@ -1022,7 +1402,7 @@ theorem r2a2CapSnapshotInit_prev_none (w : Acorn.Wire.WireInterface) (seed : UIn
     exact (AgentState.initial_sizes w (Config.forWire w) seed).2.1
   have hIso : (r2a2CapSnapshotInit w seed).prev.isSome = false :=
     (optionPrev_isSome w (r2a2CapWireFactory.init w seed).prev
-      (r2a2CapWireInit_wellFormed w seed).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2).trans
+      (r2a2CapWireInit_wellFormed w seed).prevWf).trans
       (congrArg Option.isSome hP)
   cases hV : (r2a2CapSnapshotInit w seed).prev with
   | none => rfl
@@ -1049,7 +1429,7 @@ theorem r2a2CapSnapshotStep_prev_isSome (w : Acorn.Wire.WireInterface) (snap : R
     (r2a2CapSnapshotStep w snap percept).2.prev.isSome = true := by
   have hS := r2a2CapStep_prev_isSome w (snap.toState w) percept
   have hIso := optionPrev_isSome w (r2a2CapStep w (snap.toState w) percept).2.prev
-    (r2a2CapStep_preserves_wellFormed w (snap.toState w) percept (snap.toState_wellFormed w)).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2
+    (r2a2CapStep_preserves_wellFormed w (snap.toState w) percept (snap.toState_wellFormed w)).prevWf
   exact hIso.trans hS
 
 theorem r2a2CapSnapshotStep_stepCount (w : Acorn.Wire.WireInterface) (snap : R2A2CapSnapshot w)

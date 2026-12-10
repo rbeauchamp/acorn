@@ -1295,9 +1295,9 @@ theorem stepWorkBound_linear (shape : Shape) :
     Library.work Library.control Library.passes Shape.paramCount at *
   simp only [Nat.mul_add, Nat.one_mul, Nat.mul_one, Nat.add_zero, hComm]
   omega
-def bounded32Format (range : Interval32) : Checkpoint.Format (Bounded32 range) :=
+@[expose] def bounded32Format (range : Interval32) : Checkpoint.Format (Bounded32 range) :=
   Checkpoint.binary32Codec.format.filterMap (Bounded32.admit range) Bounded32.value
-def bounded32Format_boundedExact (range : Interval32) :
+@[expose] def bounded32Format_boundedExact (range : Interval32) :
     (bounded32Format range).BoundedExact :=
   Checkpoint.Format.filterMapRange32_boundedExact
     (Checkpoint.Format.ofCodecBounded Checkpoint.binary32Codec_boundedCanonical)
