@@ -435,6 +435,20 @@ inductive FormatEnv where
     AcornModuleInventory.nameEq c `ULift ||
     AcornModuleInventory.nameEq c `PLift
 
+@[expose] def isEliminatorTypeHead (c : Name) : Bool :=
+  AcornModuleInventory.nameEq c `ite ||
+    AcornModuleInventory.nameEq c `dite ||
+    AcornModuleInventory.nameEq c `cond ||
+    match c with
+    | .str _ "casesOn" => true
+    | .str _ "rec" => true
+    | .str _ "recOn" => true
+    | .str _ "noConfusion" => true
+    | .str _ "brecOn" => true
+    | .str _ "ndrec" => true
+    | .str _ "ndrecOn" => true
+    | _ => false
+
 @[expose] def evalTypeHeadAux (lookupDef? : Name → Option Expr) :
     Nat → List Name → Expr → FormatEnv → List (Expr × FormatEnv) →
     Option (Name × List (Expr × FormatEnv))
@@ -455,7 +469,7 @@ inductive FormatEnv where
       | some (some (val, valEnv)) => evalTypeHeadAux lookupDef? fuel visited val valEnv pending
       | _ => none
     | .const c _ =>
-      if isRawLeafTypeName c || isContainerTypeName c then
+      if isRawLeafTypeName c || isContainerTypeName c || isEliminatorTypeHead c then
         some (c, pending)
       else if visited.any (AcornModuleInventory.nameEq · c) then
         none
@@ -471,7 +485,8 @@ inductive FormatEnv where
   | some (c, []) => if isRawLeafTypeName c then some c else none
   | _ => none
 
-@[expose] def typeCheckNoRawUnrefinedAux (lookupDef? : Name → Option Expr) :
+@[expose] def typeCheckNoRawUnrefinedAux (lookupDef? : Name → Option Expr)
+    (isTerminalTypeAllowed : Name → Bool := fun _ => true) :
     Nat → Expr → FormatEnv → Except String Unit
   | 0, _, _ => throw "type inspection depth exhausted in Checkpoint.Format"
   | fuel + 1, ty, env =>
@@ -480,13 +495,15 @@ inductive FormatEnv where
     | some (c, args) =>
       if isRawLeafTypeName c then
         throw s!"unrefined Format {c} leaf not directly gated by Format.filterMap"
+      else if isEliminatorTypeHead c then
+        throw s!"computed eliminator type head {c} in Checkpoint.Format"
       else if AcornModuleInventory.nameEq c `Prod ||
           AcornModuleInventory.nameEq c `PProd ||
           AcornModuleInventory.nameEq c `Sum then
         match args with
         | [(a, aEnv), (b, bEnv)] => do
-          typeCheckNoRawUnrefinedAux lookupDef? fuel a aEnv
-          typeCheckNoRawUnrefinedAux lookupDef? fuel b bEnv
+          typeCheckNoRawUnrefinedAux lookupDef? isTerminalTypeAllowed fuel a aEnv
+          typeCheckNoRawUnrefinedAux lookupDef? isTerminalTypeAllowed fuel b bEnv
         | _ => throw s!"unexpected container type arity for {c}"
       else if AcornModuleInventory.nameEq c `Option ||
           AcornModuleInventory.nameEq c `List ||
@@ -494,55 +511,94 @@ inductive FormatEnv where
           AcornModuleInventory.nameEq c `ULift ||
           AcornModuleInventory.nameEq c `PLift then
         match args with
-        | [(a, aEnv)] => typeCheckNoRawUnrefinedAux lookupDef? fuel a aEnv
+        | [(a, aEnv)] =>
+          typeCheckNoRawUnrefinedAux lookupDef? isTerminalTypeAllowed fuel a aEnv
         | _ => throw s!"unexpected container type arity for {c}"
       else if AcornModuleInventory.nameEq c `Vector then
         match args with
-        | [(a, aEnv), _] => typeCheckNoRawUnrefinedAux lookupDef? fuel a aEnv
+        | [(a, aEnv), _] =>
+          typeCheckNoRawUnrefinedAux lookupDef? isTerminalTypeAllowed fuel a aEnv
         | _ => throw s!"unexpected container type arity for {c}"
-      else
+      else if isTerminalTypeAllowed c then
         .ok ()
+      else
+        throw s!"non-inductive terminal type head {c} in Checkpoint.Format"
 
-@[expose] def isKnownFilterHead (c : Name) : Bool :=
-  AcornModuleInventory.nameEq c `ite ||
-    AcornModuleInventory.nameEq c `dite ||
-    AcornModuleInventory.nameEq c `Option.none ||
-    AcornModuleInventory.nameEq c `Decidable.casesOn ||
-    match c with
-    | .str _ "casesOn" => true
-    | .str _ "rec" => true
-    | _ => false
-
-@[expose] def packCanFilterAux (lookupDef? : Name → Option Expr) :
-    Nat → List Name → Expr → FormatEnv → List (Expr × FormatEnv) → Bool
+@[expose] def packCanFilterAux (lookupDef? : Name → Option Expr)
+    (recMinorRange? : Name → Option (Nat × Nat) := fun _ => none) :
+    Nat → List Name → Expr → FormatEnv → List (Option (Expr × FormatEnv)) → Bool
   | 0, _, _, _, _ => false
   | fuel + 1, visited, e, env, pending =>
     match e with
-    | .mdata _ inner => packCanFilterAux lookupDef? fuel visited inner env pending
-    | .app fn arg => packCanFilterAux lookupDef? fuel visited fn env ((arg, env) :: pending)
+    | .mdata _ inner => packCanFilterAux lookupDef? recMinorRange? fuel visited inner env pending
+    | .app fn arg =>
+      packCanFilterAux lookupDef? recMinorRange? fuel visited fn env (some (arg, env) :: pending)
     | .letE _ _ val body _ =>
-      packCanFilterAux lookupDef? fuel visited body (.cons (some (val, env)) env) pending
+      packCanFilterAux lookupDef? recMinorRange? fuel visited body (.cons (some (val, env)) env) pending
     | .lam _ _ body _ =>
       match pending with
-      | argClo :: rest =>
-        packCanFilterAux lookupDef? fuel visited body (.cons (some argClo) env) rest
+      | argClo? :: rest =>
+        packCanFilterAux lookupDef? recMinorRange? fuel visited body (.cons argClo? env) rest
       | [] =>
-        packCanFilterAux lookupDef? fuel visited body (.cons none env) []
+        packCanFilterAux lookupDef? recMinorRange? fuel visited body (.cons none env) []
     | .bvar idx =>
       match env.get? idx with
-      | some (some (val, valEnv)) => packCanFilterAux lookupDef? fuel visited val valEnv pending
+      | some (some (val, valEnv)) =>
+        packCanFilterAux lookupDef? recMinorRange? fuel visited val valEnv pending
       | _ => false
     | .const c _ =>
-      if AcornModuleInventory.nameEq c `Option.some then
+      if AcornModuleInventory.nameEq c `Option.none then
+        pending.length ≤ 1
+      else if AcornModuleInventory.nameEq c `Option.some then
         false
-      else if isKnownFilterHead c then
-        true
-      else if visited.any (AcornModuleInventory.nameEq · c) then
-        false
+      else if AcornModuleInventory.nameEq c `ite then
+        match pending with
+        | _ :: _ :: _ :: some (thenBr, thenEnv) :: some (elseBr, elseEnv) :: rest =>
+          packCanFilterAux lookupDef? recMinorRange? fuel visited thenBr thenEnv rest ||
+            packCanFilterAux lookupDef? recMinorRange? fuel visited elseBr elseEnv rest
+        | _ => false
+      else if AcornModuleInventory.nameEq c `dite then
+        match pending with
+        | _ :: _ :: _ :: some (thenBr, thenEnv) :: some (elseBr, elseEnv) :: rest =>
+          packCanFilterAux lookupDef? recMinorRange? fuel visited thenBr thenEnv (none :: rest) ||
+            packCanFilterAux lookupDef? recMinorRange? fuel visited elseBr elseEnv (none :: rest)
+        | _ => false
+      else if AcornModuleInventory.nameEq c `Option.bind then
+        match pending with
+        | _ :: _ :: some (optExpr, optEnv) :: some (fnExpr, fnEnv) :: rest =>
+          if rest.isEmpty then
+            packCanFilterAux lookupDef? recMinorRange? fuel visited optExpr optEnv [] ||
+              packCanFilterAux lookupDef? recMinorRange? fuel visited fnExpr fnEnv [none]
+          else
+            false
+        | _ => false
+      else if AcornModuleInventory.nameEq c `Option.map then
+        match pending with
+        | _ :: _ :: _ :: some (optExpr, optEnv) :: rest =>
+          if rest.isEmpty then
+            packCanFilterAux lookupDef? recMinorRange? fuel visited optExpr optEnv []
+          else
+            false
+        | _ => false
       else
-        match lookupDef? c with
-        | some body => packCanFilterAux lookupDef? fuel (c :: visited) body .nil pending
-        | none => false
+        match recMinorRange? c with
+        | some (firstMinor, numMinors) =>
+          if firstMinor + numMinors ≤ pending.length then
+            let minors := (pending.drop firstMinor).take numMinors
+            minors.any fun
+              | some (mExpr, mEnv) =>
+                packCanFilterAux lookupDef? recMinorRange? fuel visited mExpr mEnv []
+              | none => false
+          else
+            false
+        | none =>
+          if visited.any (AcornModuleInventory.nameEq · c) then
+            false
+          else
+            match lookupDef? c with
+            | some body =>
+              packCanFilterAux lookupDef? recMinorRange? fuel (c :: visited) body .nil pending
+            | none => false
     | _ => false
 
 @[expose] def isSafeBaseCodecName (c : Name) : Bool :=
@@ -608,29 +664,34 @@ inductive FormatEnv where
         | none => throw s!"unrecognized or opaque codec {c} in Codec.format"
     | _ => throw "unrecognized expression in Codec.format"
 
-@[expose] def checkFormatAux (lookupDef? : Name → Option Expr) (allowDirectRaw : Bool) :
+@[expose] def checkFormatAux (lookupDef? : Name → Option Expr) (allowDirectRaw : Bool)
+    (isTerminalTypeAllowed : Name → Bool := fun _ => true)
+    (recMinorRange? : Name → Option (Nat × Nat) := fun _ => none) :
     Nat → Nat → List Name → Expr → FormatEnv → List (Expr × FormatEnv) → Except String Nat
   | 0, _, _, _, _, _ => throw "Checkpoint.Format combinator walk depth exhausted"
   | _, 0, _, _, _, _ => throw "Checkpoint.Format combinator walk step budget exhausted"
   | depth + 1, budget + 1, visited, e, env, pending =>
     match e with
     | .mdata _ inner =>
-      checkFormatAux lookupDef? allowDirectRaw depth budget visited inner env pending
+      checkFormatAux lookupDef? allowDirectRaw isTerminalTypeAllowed recMinorRange?
+        depth budget visited inner env pending
     | .app fn arg =>
-      checkFormatAux lookupDef? allowDirectRaw depth budget visited fn env ((arg, env) :: pending)
+      checkFormatAux lookupDef? allowDirectRaw isTerminalTypeAllowed recMinorRange?
+        depth budget visited fn env ((arg, env) :: pending)
     | .letE _ _ val body _ =>
-      checkFormatAux lookupDef? allowDirectRaw depth budget visited body
-        (.cons (some (val, env)) env) pending
+      checkFormatAux lookupDef? allowDirectRaw isTerminalTypeAllowed recMinorRange?
+        depth budget visited body (.cons (some (val, env)) env) pending
     | .lam _ _ body _ =>
       match pending with
       | argClo :: rest =>
-        checkFormatAux lookupDef? allowDirectRaw depth budget visited body
-          (.cons (some argClo) env) rest
+        checkFormatAux lookupDef? allowDirectRaw isTerminalTypeAllowed recMinorRange?
+          depth budget visited body (.cons (some argClo) env) rest
       | [] => throw "unapplied lambda in Checkpoint.Format"
     | .bvar idx =>
       match env.get? idx with
       | some (some (val, valEnv)) =>
-        checkFormatAux lookupDef? allowDirectRaw depth budget visited val valEnv pending
+        checkFormatAux lookupDef? allowDirectRaw isTerminalTypeAllowed recMinorRange?
+          depth budget visited val valEnv pending
       | _ => throw "unresolved bound variable in Checkpoint.Format"
     | .const c _ =>
       if AcornModuleInventory.nameEq c `Acorn.Checkpoint.Codec.format then
@@ -638,7 +699,7 @@ inductive FormatEnv where
         | [(ty, tyEnv), (codec, codecEnv)] => do
           checkCodecAux lookupDef? allowDirectRaw 32 [] codec codecEnv []
           if !(allowDirectRaw && (exactRawLeafType? lookupDef? ty tyEnv).isSome) then
-            typeCheckNoRawUnrefinedAux lookupDef? 16 ty tyEnv
+            typeCheckNoRawUnrefinedAux lookupDef? isTerminalTypeAllowed 16 ty tyEnv
           return budget
         | _ => throw "unexpected Acorn.Checkpoint.Codec.format arity"
       else if AcornModuleInventory.nameEq c `Acorn.Checkpoint.Format.unit ||
@@ -655,41 +716,47 @@ inductive FormatEnv where
       else if AcornModuleInventory.nameEq c `Acorn.Checkpoint.Format.enum then
         match pending with
         | [(ty, tyEnv), _, _] => do
-          typeCheckNoRawUnrefinedAux lookupDef? 16 ty tyEnv
+          typeCheckNoRawUnrefinedAux lookupDef? isTerminalTypeAllowed 16 ty tyEnv
           return budget
         | _ => throw "unexpected Acorn.Checkpoint.Format.enum arity"
       else if AcornModuleInventory.nameEq c `Acorn.Checkpoint.Format.pair ||
           AcornModuleInventory.nameEq c `Acorn.Checkpoint.Format.sum then
         match pending with
         | [_, _, (l, lEnv), (r, rEnv)] => do
-          let b1 ← checkFormatAux lookupDef? false depth budget visited l lEnv []
-          checkFormatAux lookupDef? false depth b1 visited r rEnv []
+          let b1 ← checkFormatAux lookupDef? false isTerminalTypeAllowed recMinorRange?
+            depth budget visited l lEnv []
+          checkFormatAux lookupDef? false isTerminalTypeAllowed recMinorRange?
+            depth b1 visited r rEnv []
         | _ => throw s!"unexpected arity for {c}"
       else if AcornModuleInventory.nameEq c `Acorn.Checkpoint.Format.option then
         match pending with
         | [_, (inner, innerEnv)] =>
-          checkFormatAux lookupDef? false depth budget visited inner innerEnv []
+          checkFormatAux lookupDef? false isTerminalTypeAllowed recMinorRange?
+            depth budget visited inner innerEnv []
         | _ => throw "unexpected Acorn.Checkpoint.Format.option arity"
       else if AcornModuleInventory.nameEq c `Acorn.Checkpoint.Format.vector ||
           AcornModuleInventory.nameEq c `Acorn.Checkpoint.Format.list ||
           AcornModuleInventory.nameEq c `Acorn.Checkpoint.Format.boundedList then
         match pending with
         | [_, (inner, innerEnv), _] =>
-          checkFormatAux lookupDef? false depth budget visited inner innerEnv []
+          checkFormatAux lookupDef? false isTerminalTypeAllowed recMinorRange?
+            depth budget visited inner innerEnv []
         | _ => throw s!"unexpected arity for {c}"
       else if AcornModuleInventory.nameEq c `Acorn.Checkpoint.Format.map then
         match pending with
         | [_, (beta, betaEnv), (inner, innerEnv), _, _] => do
           if !(allowDirectRaw && (exactRawLeafType? lookupDef? beta betaEnv).isSome) then
-            typeCheckNoRawUnrefinedAux lookupDef? 16 beta betaEnv
-          checkFormatAux lookupDef? false depth budget visited inner innerEnv []
+            typeCheckNoRawUnrefinedAux lookupDef? isTerminalTypeAllowed 16 beta betaEnv
+          checkFormatAux lookupDef? false isTerminalTypeAllowed recMinorRange?
+            depth budget visited inner innerEnv []
         | _ => throw "unexpected Acorn.Checkpoint.Format.map arity"
       else if AcornModuleInventory.nameEq c `Acorn.Checkpoint.Format.filterMap then
         match pending with
         | [_, (beta, betaEnv), (inner, innerEnv), (pack, packEnv), _] => do
-          typeCheckNoRawUnrefinedAux lookupDef? 16 beta betaEnv
-          let canFilter := packCanFilterAux lookupDef? 32 [] pack packEnv []
-          checkFormatAux lookupDef? canFilter depth budget visited inner innerEnv []
+          typeCheckNoRawUnrefinedAux lookupDef? isTerminalTypeAllowed 16 beta betaEnv
+          let canFilter := packCanFilterAux lookupDef? recMinorRange? 64 [] pack packEnv []
+          checkFormatAux lookupDef? canFilter isTerminalTypeAllowed recMinorRange?
+            depth budget visited inner innerEnv []
         | _ => throw "unexpected Acorn.Checkpoint.Format.filterMap arity"
       else if AcornModuleInventory.nameEq c `Acorn.Checkpoint.Format.mk then
         throw "forbidden direct Acorn.Checkpoint.Format.mk outside closed combinators"
@@ -698,19 +765,25 @@ inductive FormatEnv where
       else
         match lookupDef? c with
         | some body =>
-          checkFormatAux lookupDef? allowDirectRaw depth budget (c :: visited) body .nil pending
+          checkFormatAux lookupDef? allowDirectRaw isTerminalTypeAllowed recMinorRange?
+            depth budget (c :: visited) body .nil pending
         | none => throw s!"unrecognized or opaque Checkpoint.Format combinator {c}"
     | _ => throw "unrecognized expression in Checkpoint.Format combinator walk"
 
 @[expose] def checkFormatRefinedLeavesPure (lookupDef? : Name → Option Expr)
     (e : Expr) (env : FormatEnv := .nil)
-    (maxDepth : Nat := 1024) (maxSteps : Nat := 32768) : Except String Unit :=
-  match checkFormatAux lookupDef? false maxDepth maxSteps [] e env [] with
+    (maxDepth : Nat := 1024) (maxSteps : Nat := 32768)
+    (isTerminalTypeAllowed : Name → Bool := fun _ => true)
+    (recMinorRange? : Name → Option (Nat × Nat) := fun _ => none) : Except String Unit :=
+  match checkFormatAux lookupDef? false isTerminalTypeAllowed recMinorRange?
+      maxDepth maxSteps [] e env [] with
   | .ok _ => .ok ()
   | .error msg => .error msg
 
 @[expose] def auditTaggedWitnessPure (lookupDef? : Name → Option Expr)
-    (specDecl boundedDecl : Name) (boundedValue : Expr) : Except String Unit := do
+    (specDecl boundedDecl : Name) (boundedValue : Expr)
+    (isTerminalTypeAllowed : Name → Bool := fun _ => true)
+    (recMinorRange? : Name → Option (Nat × Nat) := fun _ => none) : Except String Unit := do
   let (env, body) := stripBindersEnvAux .nil boundedValue
   let some (body', env') := resolveLetClosureAux 64 body env
     | throw s!"envelope-spec audit: {boundedDecl} failed to resolve witness body"
@@ -729,7 +802,9 @@ inductive FormatEnv where
         throw s!"envelope-spec audit: {boundedDecl} binds wrong EnvelopeSpec (expected {specDecl})"
     | none =>
       throw s!"envelope-spec audit: {boundedDecl} binds unresolved EnvelopeSpec (expected {specDecl})"
-    (checkFormatRefinedLeavesPure lookupDef? innerArg env').mapError fun msg =>
+    (checkFormatRefinedLeavesPure lookupDef? innerArg env'
+      (isTerminalTypeAllowed := isTerminalTypeAllowed)
+      (recMinorRange? := recMinorRange?)).mapError fun msg =>
       s!"envelope-spec audit: {boundedDecl} ({specDecl}): {msg}"
   | _ =>
     throw s!"envelope-spec audit: {boundedDecl} unexpected taggedFormat_boundedExact arity {args.length}"
@@ -744,6 +819,16 @@ def allowedBoundedCtorModules : Array Name := #[
 private def safeDefLookup (env : Environment) (name : Name) : Option Expr :=
   match env.find? name with
   | some (.defnInfo di) => if di.safety == .safe then some di.value else none
+  | _ => none
+
+private def isInductiveType (env : Environment) (name : Name) : Bool :=
+  match env.find? name with
+  | some (.inductInfo _) => true
+  | _ => false
+
+private def recursorMinorRange (env : Environment) (name : Name) : Option (Nat × Nat) :=
+  match env.find? name with
+  | some (.recInfo r) => some (r.getFirstMinorIdx, r.numMinors)
   | _ => none
 
 private def scanValueFlags (e : Expr) : UInt8 :=
@@ -898,7 +983,8 @@ private def auditEnvelopeSpecsSet (env : Environment) (maintainedExecSet : NameS
     require (returnHeadNameResolved lookupDef? boundedInfo.type ==
         some `Acorn.Checkpoint.Format.BoundedExact)
       s!"envelope-spec audit: {boundedDecl} does not return Format.BoundedExact"
-    IO.ofExcept (auditTaggedWitnessPure lookupDef? specDecl boundedDecl boundedInfo.value)
+    IO.ofExcept (auditTaggedWitnessPure lookupDef? specDecl boundedDecl boundedInfo.value
+      (isInductiveType env) (recursorMinorRange env))
   IO.ofExcept (checkEnvelopeSpecTagsPure tagEntries.toList)
   return AcornOwnership.envelopeSpecs.size
 
@@ -1767,7 +1853,11 @@ theorem checkEnvelopeSpecTagsPure_sound (entries : List (Name × UInt64 × UInt6
     mkSynthPairFormat u64Ty u64Ty u64Fmt
       (mkSynthPairFormat u64Ty u64Ty u64Fmt
         (mkSynthPairFormat u64Ty u64Ty u64Fmt u64Fmt))
-  let ditePack := Expr.lam `x b32Ty (.const `dite []) .default
+  let ditePack := Expr.lam `x b32Ty
+    (Expr.app (Expr.app (Expr.app (Expr.app (Expr.app (.const `dite [])
+      (.const `Unit [])) (.const `Unit [])) (.const `Unit []))
+      (Expr.lam `h (.const `Unit []) (Expr.app (.const `Option.some []) (.bvar 1)) .default))
+      (Expr.lam `h (.const `Unit []) (.const `Option.none []) .default)) .default
   let somePack := Expr.lam `x b32Ty (Expr.app (.const `Option.some []) (.bvar 0)) .default
   if AcornModuleInventory.nameEq n `Synth.FamA then some (mkSynthU64Lit 0x1111)
   else if AcornModuleInventory.nameEq n `Synth.TagA then some (mkSynthU64Lit 0x2222)

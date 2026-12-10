@@ -419,7 +419,7 @@ private def reduceHeadAppAux (declName : Name) :
         | (argExpr, argEnv) :: restArgs =>
           let sideExprs' := if fromBVar then sideExprs else (ty, env) :: sideExprs
           reduceHeadAppAux declName fuel body (.bound nextId argExpr argEnv :: env) restArgs
-            sideExprs' (nextId + 1) true fromBVar
+            sideExprs' (nextId + 1) true false
         | [] =>
           if reduced then
             .ok (some {
