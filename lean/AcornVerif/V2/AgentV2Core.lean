@@ -851,18 +851,7 @@ private theorem narrowTanh64_ne_zero_of_abs_ge_half (x : Binary64) (hFin : x.Fin
     unitSigned.saturate_identity (Conversion.narrow y) hCont
   rw [hProj] at hValEq
   rw [hValEq, AcornVerif.V2.RealSwiftTd.binary32_zero_numerical, abs_zero] at hnAbs
-  have hPos : (0 : ℚ) < (3 / 8 : ℚ) - 3 / 100000000 - 1 / 1048576 := by
-    rw [sub_sub, sub_pos]
-    change ((3 : Nat) : ℚ) / ((100000000 : Nat) : ℚ) +
-      ((1 : Nat) : ℚ) / ((1048576 : Nat) : ℚ) < ((3 : Nat) : ℚ) / ((8 : Nat) : ℚ)
-    have hPosNat (n : Nat) (h : Nat.ble 1 n = true) : (0 : ℚ) < (n : ℚ) :=
-      Nat.cast_pos.mpr (Nat.le_of_ble_eq_true h)
-    have hb0 := hPosNat 100000000 rfl
-    have hd0 := hPosNat 1048576 rfl
-    rw [div_add_div _ _ hb0.ne' hd0.ne', div_lt_div_iff₀ (mul_pos hb0 hd0) (hPosNat 8 rfl),
-      ← Nat.cast_mul, ← Nat.cast_mul, ← Nat.cast_add, ← Nat.cast_mul,
-      ← Nat.cast_mul, ← Nat.cast_mul]
-    exact Nat.cast_lt.mpr (Nat.succ_le_iff.mp (Nat.le_of_ble_eq_true rfl))
+  have hPos : (0 : ℚ) < (3 / 8 : ℚ) - 3 / 100000000 - 1 / 1048576 := by decide +kernel
   exact not_lt_of_ge hnAbs hPos
 
 private theorem narrowTanh64_tokenContrib_ne_zero (word : Features.SensorWord) :
@@ -1276,6 +1265,24 @@ theorem v2WireStep_coldStart_sixAction_no_hijack_witness (reward : Binary32) :
       (v2WireFactory.step sixActionWireInterface sIdleNeg pQuery).1 :=
   coldStart_sixAction_no_hijack_witness reward
 
+private def v2InitialNuLogTarget (k : Nat) : ℚ :=
+  match k with
+  | 0 => 3 / 2
+  | 1 => 1
+  | 2 => 1 / 2
+  | 3 => 1 / 4
+  | 4 => -(1 / 2)
+  | 5 => -1
+  | 6 => -(3 / 2)
+  | _ => -(5 / 2)
+
+private theorem v2InitialNuLog_facts :
+    (∀ k : Fin 8, numerical32 (v2InitialNuLog k.val).value = v2InitialNuLogTarget k.val) ∧
+    (∀ k : Fin 8, v2InitialNuLogTarget k.val ≠ 0) ∧
+    (∀ k1 k2 : Fin 8, k1.val < k2.val →
+      v2InitialNuLogTarget k2.val < v2InitialNuLogTarget k1.val) := by
+  decide +kernel
+
 private theorem v2InitialNuLog_num_eq (u : Fin 8) :
     numerical32 (v2InitialNuLog u.val).value =
       match u.val with
@@ -1286,27 +1293,19 @@ private theorem v2InitialNuLog_num_eq (u : Fin 8) :
       | 4 => -(1 / 2)
       | 5 => -1
       | 6 => -(3 / 2)
-      | _ => -(5 / 2) := by
-  fin_cases u
-  · change (1 : ℚ) * 12582912 * (2 : ℚ) ^ (-23 : Int) = 3 / 2; norm_num
-  · change (1 : ℚ) * 8388608 * (2 : ℚ) ^ (-23 : Int) = 1; norm_num
-  · change (1 : ℚ) * 8388608 * (2 : ℚ) ^ (-24 : Int) = 1 / 2; norm_num
-  · change (1 : ℚ) * 8388608 * (2 : ℚ) ^ (-25 : Int) = 1 / 4; norm_num
-  · change (-1 : ℚ) * 8388608 * (2 : ℚ) ^ (-24 : Int) = -(1 / 2); norm_num
-  · change (-1 : ℚ) * 8388608 * (2 : ℚ) ^ (-23 : Int) = -1; norm_num
-  · change (-1 : ℚ) * 12582912 * (2 : ℚ) ^ (-23 : Int) = -(3 / 2); norm_num
-  · change (-1 : ℚ) * 10485760 * (2 : ℚ) ^ (-22 : Int) = -(5 / 2); norm_num
+      | _ => -(5 / 2) :=
+  v2InitialNuLog_facts.1 u
 
 private theorem v2InitialNuLog_ne_zero (u : Fin 8) :
     numerical32 (v2InitialNuLog u.val).value ≠ 0 := by
-  rw [v2InitialNuLog_num_eq u]
-  fin_cases u <;> norm_num
+  rw [v2InitialNuLog_facts.1 u]
+  exact v2InitialNuLog_facts.2.1 u
 
 private theorem v2InitialNuLog_strictAnti (u1 u2 : Fin 8) (hLt : u1.val < u2.val) :
     numerical32 (v2InitialNuLog u2.val).value <
       numerical32 (v2InitialNuLog u1.val).value := by
-  rw [v2InitialNuLog_num_eq u1, v2InitialNuLog_num_eq u2]
-  fin_cases u1 <;> fin_cases u2 <;> dsimp only at hLt ⊢ <;> first | omega | norm_num
+  rw [v2InitialNuLog_facts.1 u1, v2InitialNuLog_facts.1 u2]
+  exact v2InitialNuLog_facts.2.2 u1 u2 hLt
 
 theorem v2InitialRtu_multiTimescale (cfg : AgentConfig) (seed : UInt64)
     (h8 : cfg.rtuUnits = 8) :
@@ -1336,6 +1335,32 @@ private theorem defaultControl_betaMax_eq :
       Portable.ln Acorn.RealSwiftTd.defaultControlConfig.eta := by
   dsimp only [Acorn.RealSwiftTd.defaultControlConfig]
 
+private theorem q_le_r_core {a b : ℚ} (h : a ≤ b) : (a : ℝ) ≤ (b : ℝ) :=
+  (Rat.cast_le (K := ℝ)).mpr h
+
+private theorem r_zpow2_core (k : Int) : (((2 : ℚ) ^ k : ℚ) : ℝ) = (2 : ℝ) ^ k :=
+  (Rat.cast_zpow (2 : ℚ) k).trans (congrArg (· ^ k) (Rat.cast_ofNat (α := ℝ) 2))
+
+private theorem core_capAlpha_rat_facts :
+    numerical32 (⟨Acorn.Constants.eta01Bits⟩ : Binary32) = 13421773 / 134217728 ∧
+    (0 : ℚ) < 13421773 / 134217728 ∧
+    (2 : ℚ) ^ (-4 : Int) ≤ 13421773 / 134217728 ∧
+    (13421773 / 134217728 : ℚ) ≤ (2 : ℚ) ^ (-3 : Int) ∧
+    (1 / 2 : ℚ) ≤ 6931471805 / 10000000000 ∧
+    (6931471806 / 10000000000 : ℚ) ≤ 1 ∧
+    (2 : ℚ) ^ (2 : Int) = 4 ∧
+    (1 / 2 : ℚ) + (2 : ℚ) ^ (-15 : Int) ≤ 1 ∧
+    (2 : ℚ) ^ (-21 : Int) ≤ 3 / 2 ∧
+    (2 : ℚ) ^ (-21 : Int) ≤ 1 / 2 ∧
+    (2 : ℚ) ^ (-3 : Int) * (2 * (2 : ℚ) ^ (-21 : Int)) ≤ (2 : ℚ) ^ (-23 : Int) ∧
+    (2 : ℚ) ^ (-3 : Int) + (2 : ℚ) ^ (-23 : Int) ≤ (2 : ℚ) ^ (-2 : Int) ∧
+    (2 : ℚ) ^ (-25 : Int) + (2 : ℚ) ^ (-23 : Int) ≤ 1 / 1000000 ∧
+    |(13421773 / 134217728 : ℚ)| ≤ 1 / 8 ∧
+    (1 / 1000000 : ℚ) + 1 / 8 ≤ 1 ∧
+    (1 : ℚ) ≤ 8 ∧
+    |(1 : ℚ)| ≤ 8 := by
+  decide +kernel
+
 private theorem defaultControl_capAlpha_spec :
     let e : Binary32 := ⟨Acorn.Constants.eta01Bits⟩
     let capAlpha := Portable.exp (Portable.ln e)
@@ -1347,84 +1372,114 @@ private theorem defaultControl_capAlpha_spec :
       numerical32 capAlpha ∧
     |numerical32 capAlpha - numerical32 e| ≤ 1 / 1000000 := by
   intro e capAlpha
+  obtain ⟨heVal, hQPos, hQLo, hQHi, hQL2Lo, hQL2Hi, hQ4, hQC15, hQ21_32, hQ21_12,
+    hQMul23, hQAdd2, hQTot, hQEAbs, hQCap1, hQ1Le8, hQAbs1Le8⟩ := core_capAlpha_rat_facts
   have heF : e.Finite := by decide
-  have heVal : numerical32 e = 13421773 / 134217728 := by
-    dsimp only [e]
-    change (1 : ℚ) * 13421773 * (2 : ℚ) ^ (-27 : Int) = 13421773 / 134217728
-    norm_num
-  have hePos : (0 : ℚ) < numerical32 e := by rw [heVal]; norm_num
+  have hePos : (0 : ℚ) < numerical32 e := by rw [heVal]; exact hQPos
   have hLn := AcornVerif.PortableLnError.ln_error e heF hePos
   have hL2 := AcornVerif.PortableExpError.log2_bounds
   have heLoR : (2 : ℝ) ^ (-4 : Int) ≤ (numerical32 e : ℝ) := by
-    rw [heVal]; norm_num
+    rw [heVal, ← r_zpow2_core (-4)]; exact q_le_r_core hQLo
   have heHiR : (numerical32 e : ℝ) ≤ (2 : ℝ) ^ (-3 : Int) := by
-    rw [heVal]; norm_num
+    rw [heVal, ← r_zpow2_core (-3)]; exact q_le_r_core hQHi
   have hLogLo : -4 * Real.log 2 ≤ Real.log (numerical32 e : ℝ) := by
-    have h := Real.log_le_log (by positivity) heLoR
-    rw [Real.log_zpow] at h
-    simpa using h
+    have h := Real.log_le_log (zpow_pos zero_lt_two (-4)) heLoR
+    rwa [Real.log_zpow, Int.cast_neg, Int.cast_ofNat] at h
   have hLogHi : Real.log (numerical32 e : ℝ) ≤ -3 * Real.log 2 := by
-    have h := Real.log_le_log (by positivity) heHiR
-    rw [Real.log_zpow] at h
-    simpa using h
+    have h := Real.log_le_log (Rat.cast_pos.mpr hePos) heHiR
+    rwa [Real.log_zpow, Int.cast_neg, Int.cast_ofNat] at h
+  have hLog2Lo : (1 / 2 : ℝ) ≤ Real.log 2 := by
+    have h := q_le_r_core hQL2Lo
+    rw [Rat.cast_div, Rat.cast_div, Rat.cast_one, Rat.cast_ofNat, Rat.cast_ofNat,
+      Rat.cast_ofNat] at h
+    exact h.trans hL2.1.le
+  have hLog2Hi : Real.log 2 ≤ 1 := by
+    have h := q_le_r_core hQL2Hi
+    rw [Rat.cast_div, Rat.cast_ofNat, Rat.cast_ofNat, Rat.cast_one] at h
+    exact hL2.2.le.trans h
   have hLogAbs : |Real.log (numerical32 e : ℝ)| ≤ (2 : ℝ) ^ (2 : Int) := by
-    rw [abs_le]
-    constructor <;> linarith [hL2.1, hL2.2, hLogLo, hLogHi]
+    have h4 : (2 : ℝ) ^ (2 : Int) = 4 := by rw [← r_zpow2_core 2, hQ4, Rat.cast_ofNat]
+    rw [abs_le, h4]
+    exact ⟨by
+        have hM := mul_le_mul_of_nonpos_left hLog2Hi (neg_nonpos.mpr (Nat.cast_nonneg 4))
+        rw [mul_one] at hM; exact hM.trans hLogLo,
+      hLogHi.trans ((mul_nonpos_of_nonpos_of_nonneg (neg_nonpos.mpr (Nat.cast_nonneg 3))
+        ((div_nonneg zero_le_one zero_le_two).trans hLog2Lo)).trans (Nat.cast_nonneg 4))⟩
   have hUlpLog : ulp Format.binary32 (Real.log (numerical32 e : ℝ)) ≤ (2 : ℝ) ^ (-21 : Int) := by
     have h1 := ulp_mono Format.binary32 (abs_nonneg _) hLogAbs
     rw [ulp_abs, ulp_zpow] at h1
     have hT : Format.binary32.targetExponent ((2 : Int) + 1) = (-21 : Int) := by decide
     rwa [hT] at h1
+  have hC15 : (1 / 2 + (2 : ℝ) ^ (-15 : Int)) ≤ 1 := by
+    have h := q_le_r_core hQC15
+    rwa [Rat.cast_add, Rat.cast_div, Rat.cast_one, Rat.cast_ofNat, r_zpow2_core] at h
   have hLnErr : |(numerical32 (Portable.ln e) : ℝ) - Real.log (numerical32 e : ℝ)| ≤
-      (2 : ℝ) ^ (-21 : Int) := by
-    have hC : (1 / 2 + (2 : ℝ) ^ (-15 : Int)) ≤ 1 := by norm_num
-    have hU := ulp_pos Format.binary32 (Real.log (numerical32 e : ℝ))
-    exact hLn.2.1.trans ((mul_le_mul_of_nonneg_right hC hU.le).trans (by simpa using hUlpLog))
+      (2 : ℝ) ^ (-21 : Int) :=
+    hLn.2.1.trans ((mul_le_mul_of_nonneg_right hC15
+      (ulp_pos Format.binary32 _).le).trans (by rw [one_mul]; exact hUlpLog))
   have hLnNonpos : numerical32 (Portable.ln e) ≤ 0 := by
     apply Rat.cast_le (K := ℝ).mp
     rw [Rat.cast_zero]
-    have h1 := (abs_le.mp hLnErr).2
-    have h21 : (2 : ℝ) ^ (-21 : Int) ≤ 1 := by norm_num
-    linarith [hL2.1, hLogHi, h1, h21]
+    have h1 := sub_le_iff_le_add'.mp (abs_le.mp hLnErr).2
+    have h3 : Real.log (numerical32 e : ℝ) ≤ -(3 / 2 : ℝ) := by
+      have hM : (-3 : ℝ) * Real.log 2 ≤ (-3 : ℝ) * (1 / 2) :=
+        mul_le_mul_of_nonpos_left hLog2Lo (neg_nonpos.mpr (show (0 : ℝ) ≤ 3 from Nat.cast_nonneg 3))
+      rw [neg_mul 3 (1 / 2), mul_one_div] at hM; exact hLogHi.trans hM
+    have h21 : (2 : ℝ) ^ (-21 : Int) ≤ 3 / 2 := by
+      have h := q_le_r_core hQ21_32
+      rwa [r_zpow2_core, Rat.cast_div, Rat.cast_ofNat, Rat.cast_ofNat] at h
+    exact h1.trans ((add_le_add h3 h21).trans (le_of_eq (neg_add_cancel (3 / 2 : ℝ))))
   have hExp := AcornVerif.PortableExpError.exp_admitted_error (Portable.ln e) hLn.1 hLnNonpos
   set δ : ℝ := (numerical32 (Portable.ln e) : ℝ) - Real.log (numerical32 e : ℝ)
   have hδAbs : |δ| ≤ (2 : ℝ) ^ (-21 : Int) := hLnErr
   have hExpSplit : Real.exp (numerical32 (Portable.ln e) : ℝ) =
       (numerical32 e : ℝ) * Real.exp δ := by
-    have hAdd : (numerical32 (Portable.ln e) : ℝ) = Real.log (numerical32 e : ℝ) + δ := by
-      dsimp only [δ]; ring
-    rw [hAdd, Real.exp_add, Real.exp_log (Rat.cast_pos.mpr hePos)]
+    rw [← add_sub_cancel (Real.log (numerical32 e : ℝ)) (numerical32 (Portable.ln e) : ℝ),
+      Real.exp_add, Real.exp_log (Rat.cast_pos.mpr hePos)]
   have hExpδ : |Real.exp δ - 1| ≤ 2 * |δ| := by
-    have hδHalf : |δ| ≤ 1 / 2 := hδAbs.trans (by norm_num)
-    have hLo : -(2 * |δ|) ≤ Real.exp δ - 1 := by
-      have h1 := Real.add_one_le_exp δ
-      have h2 := (abs_le.mp (le_refl |δ|)).1
-      linarith [abs_nonneg δ]
-    have hHi : Real.exp δ - 1 ≤ 2 * |δ| := by
-      have h1 := Real.add_one_le_exp (-δ)
-      have h1mPos : 0 < 1 - δ := by linarith [(abs_le.mp hδHalf).2]
-      have hInv : Real.exp δ ≤ (1 - δ)⁻¹ := by
-        rw [show Real.exp δ = (Real.exp (-δ))⁻¹ by rw [Real.exp_neg, inv_inv]]
-        exact (inv_le_inv₀ (Real.exp_pos (-δ)) h1mPos).mpr (by linarith)
-      have hProd : 1 ≤ (1 - δ) * (1 + 2 * |δ|) := by
-        have hGe : δ ≤ |δ| := le_abs_self δ
-        nlinarith [abs_nonneg δ]
-      have hInvLe : (1 - δ)⁻¹ ≤ 1 + 2 * |δ| := (inv_le_iff_one_le_mul₀' h1mPos).mpr hProd
-      linarith
-    exact abs_le.mpr ⟨hLo, hHi⟩
+    have hδHalf : |δ| ≤ 1 / 2 := by
+      have h := q_le_r_core hQ21_12
+      rw [r_zpow2_core, Rat.cast_div, Rat.cast_one, Rat.cast_ofNat] at h
+      exact hδAbs.trans h
+    refine abs_le.mpr ⟨(neg_le_neg (le_mul_of_one_le_left (abs_nonneg δ) one_le_two)).trans
+        ((neg_abs_le δ).trans (le_sub_iff_add_le.mpr (Real.add_one_le_exp δ))), ?_⟩
+    have h1mPos : 0 < 1 - δ :=
+      sub_pos.mpr (lt_of_le_of_lt ((le_abs_self δ).trans hδHalf) one_half_lt_one)
+    have hInv : Real.exp δ ≤ (1 - δ)⁻¹ := by
+      rw [show Real.exp δ = (Real.exp (-δ))⁻¹ by rw [Real.exp_neg, inv_inv]]
+      exact (inv_le_inv₀ (Real.exp_pos (-δ)) h1mPos).mpr
+        (by rw [sub_eq_add_neg, add_comm]; exact Real.add_one_le_exp (-δ))
+    have hProd : 1 ≤ (1 - δ) * (1 + 2 * |δ|) := by
+      have hStep1 := mul_le_mul_of_nonneg_right (sub_le_sub_left (le_abs_self δ) 1)
+        (add_nonneg zero_le_one (mul_nonneg zero_le_two (abs_nonneg δ)))
+      have hEq : (1 - |δ|) * (1 + 2 * |δ|) = 1 + |δ| * (1 - 2 * |δ|) := by
+        rw [sub_mul, one_mul, mul_add, mul_one, mul_sub, mul_one, ← sub_sub, add_sub_assoc,
+          two_mul |δ|, add_sub_cancel_right, add_sub_assoc]
+      have h2Le1 : 2 * |δ| ≤ 1 := by
+        have h := mul_le_mul_of_nonneg_left hδHalf zero_le_two
+        rwa [mul_one_div_cancel two_ne_zero] at h
+      exact (le_add_of_nonneg_right (mul_nonneg (abs_nonneg δ) (sub_nonneg.mpr h2Le1))).trans
+        (hEq ▸ hStep1)
+    exact sub_le_iff_le_add'.mpr (hInv.trans ((inv_le_iff_one_le_mul₀' h1mPos).mpr hProd))
   have hExpRealDiff : |Real.exp (numerical32 (Portable.ln e) : ℝ) - (numerical32 e : ℝ)| ≤
       (2 : ℝ) ^ (-23 : Int) := by
     rw [hExpSplit, show (numerical32 e : ℝ) * Real.exp δ - (numerical32 e : ℝ) =
-      (numerical32 e : ℝ) * (Real.exp δ - 1) by ring, abs_mul,
-      abs_of_pos (Rat.cast_pos.mpr hePos)]
-    have h1 := mul_le_mul heHiR (hExpδ.trans (mul_le_mul_of_nonneg_left hδAbs (by norm_num)))
-      (abs_nonneg _) (by norm_num)
-    exact h1.trans (by norm_num)
+      (numerical32 e : ℝ) * (Real.exp δ - 1) by rw [mul_sub, mul_one],
+      abs_mul, abs_of_pos (Rat.cast_pos.mpr hePos)]
+    have h1 := mul_le_mul heHiR (hExpδ.trans (mul_le_mul_of_nonneg_left hδAbs zero_le_two))
+      (abs_nonneg _) (zpow_nonneg zero_le_two _)
+    have hC : (2 : ℝ) ^ (-3 : Int) * (2 * (2 : ℝ) ^ (-21 : Int)) ≤ (2 : ℝ) ^ (-23 : Int) := by
+      have h := q_le_r_core hQMul23
+      rwa [Rat.cast_mul, Rat.cast_mul, Rat.cast_ofNat,
+        r_zpow2_core, r_zpow2_core, r_zpow2_core] at h
+    exact h1.trans hC
   have hExpAbs : |Real.exp (numerical32 (Portable.ln e) : ℝ)| ≤ (2 : ℝ) ^ (-2 : Int) := by
     rw [abs_of_pos (Real.exp_pos _)]
-    have h2 := (abs_le.mp hExpRealDiff).2
-    have hP2 : (2 : ℝ) ^ (-3 : Int) + (2 : ℝ) ^ (-23 : Int) ≤ (2 : ℝ) ^ (-2 : Int) := by norm_num
-    linarith [heHiR, h2, hP2]
+    have hP2 : (2 : ℝ) ^ (-3 : Int) + (2 : ℝ) ^ (-23 : Int) ≤ (2 : ℝ) ^ (-2 : Int) := by
+      have h := q_le_r_core hQAdd2
+      rwa [Rat.cast_add, r_zpow2_core, r_zpow2_core, r_zpow2_core] at h
+    exact (sub_le_iff_le_add'.mp (abs_le.mp hExpRealDiff).2).trans
+      ((add_le_add heHiR le_rfl).trans hP2)
   have hUlpExp : ulp Format.binary32 (Real.exp (numerical32 (Portable.ln e) : ℝ)) ≤
       (2 : ℝ) ^ (-25 : Int) := by
     have h1 := ulp_mono Format.binary32 (abs_nonneg _) hExpAbs
@@ -1432,37 +1487,39 @@ private theorem defaultControl_capAlpha_spec :
     have hT : Format.binary32.targetExponent ((-2 : Int) + 1) = (-25 : Int) := by decide
     rwa [hT] at h1
   have hExpErr : |(numerical32 capAlpha : ℝ) - Real.exp (numerical32 (Portable.ln e) : ℝ)| ≤
-      (2 : ℝ) ^ (-25 : Int) := by
-    have hC : (1 / 2 + (2 : ℝ) ^ (-15 : Int)) ≤ 1 := by norm_num
-    have hU := ulp_pos Format.binary32 (Real.exp (numerical32 (Portable.ln e) : ℝ))
-    exact hExp.2.1.trans ((mul_le_mul_of_nonneg_right hC hU.le).trans (by simpa using hUlpExp))
+      (2 : ℝ) ^ (-25 : Int) :=
+    hExp.2.1.trans ((mul_le_mul_of_nonneg_right hC15
+      (ulp_pos Format.binary32 _).le).trans (by rw [one_mul]; exact hUlpExp))
   have hTot : |numerical32 capAlpha - numerical32 e| ≤ 1 / 1000000 := by
     apply Rat.cast_le (K := ℝ).mp
-    push_cast
+    rw [Rat.cast_abs, Rat.cast_sub, Rat.cast_div, Rat.cast_one, Rat.cast_ofNat]
     have hTri := abs_add_le
       ((numerical32 capAlpha : ℝ) - Real.exp (numerical32 (Portable.ln e) : ℝ))
       (Real.exp (numerical32 (Portable.ln e) : ℝ) - (numerical32 e : ℝ))
     rw [sub_add_sub_cancel] at hTri
-    exact hTri.trans ((add_le_add hExpErr hExpRealDiff).trans (by norm_num))
+    have hC : (2 : ℝ) ^ (-25 : Int) + (2 : ℝ) ^ (-23 : Int) ≤ 1 / 1000000 := by
+      have h := q_le_r_core hQTot
+      rwa [Rat.cast_add, r_zpow2_core, r_zpow2_core,
+        Rat.cast_div, Rat.cast_one, Rat.cast_ofNat] at h
+    exact hTri.trans ((add_le_add hExpErr hExpRealDiff).trans hC)
   have hOneMul : (Conversion.widen Binary32.one).mul (Conversion.widen Binary32.one) =
-      Conversion.widen Binary32.one := by decide +kernel
-  have hOneF : (Conversion.widen Binary32.one).Finite := by decide +kernel
+      Conversion.widen Binary32.one := by decide
+  have hOneF : (Conversion.widen Binary32.one).Finite := by decide
   have hOneN : numerical64 (Conversion.widen Binary32.one) = 1 := by
-    rw [numerical_widen_exact Binary32.one (by decide)]
-    change (1 : ℚ) * 8388608 * (2 : ℚ) ^ (-23 : Int) = 1
-    norm_num
+    rw [numerical_widen_exact Binary32.one AcornVerif.V2.RealSwiftTd.binary32_one_finite,
+      AcornVerif.V2.RealSwiftTd.binary32_one_numerical]
   have hCapW := Conversion.widen_finite capAlpha hExp.1
   have hCapWN := numerical_widen_exact capAlpha hExp.1
   have hCapAbs : |numerical32 capAlpha| ≤ 1 := by
-    have hEAbs : |numerical32 e| ≤ 1 / 8 := by rw [heVal]; norm_num
+    have hEAbs : |numerical32 e| ≤ 1 / 8 := by rw [heVal]; exact hQEAbs
     have hTri := abs_add_le (numerical32 capAlpha - numerical32 e) (numerical32 e)
     rw [sub_add_cancel] at hTri
-    exact hTri.trans ((add_le_add hTot hEAbs).trans (by norm_num))
+    exact hTri.trans ((add_le_add hTot hEAbs).trans hQCap1)
   have hMulF : ((Conversion.widen capAlpha).mul (Conversion.widen Binary32.one)).Finite :=
     (AcornVerif.V2.AgentV2SensitivityColdFloat.b64_mul_err_8
       (Conversion.widen capAlpha) (Conversion.widen Binary32.one) hCapW hOneF
-      (by rw [hCapWN]; exact hCapAbs.trans (by norm_num))
-      (by rw [hOneN]; norm_num)).1
+      (by rw [hCapWN]; exact hCapAbs.trans hQ1Le8)
+      (by rw [hOneN]; exact hQAbs1Le8)).1
   have hMulN : numerical64 ((Conversion.widen capAlpha).mul (Conversion.widen Binary32.one)) =
       numerical32 capAlpha := by
     apply Rat.cast_injective (α := ℝ)

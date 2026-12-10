@@ -1,7 +1,8 @@
 #!/bin/bash
 # Read-only local shift-left diagnostic for touched Acorn Lean modules:
 # measures per-file cold Lean elaboration user/wall CPU time into a
-# disposable temp directory (>= 10s warn / >= 20s alert by default),
+# disposable temp directory (>= 10s warn / >= 20s alert by default, with
+# optional fail-closed --max-module-secs <N> enforcement),
 # flags unused or duplicate direct imports across lean/ and packages/*,
 # optionally runs bounded per-module kernel replay (--replay) using Regula's
 # finite replayMaxHeartbeats / replayMaxRecDepth limits and IO.CancelToken,
@@ -29,6 +30,8 @@ Options:
   --base <ref>               Base Git ref for diff discovery (default: origin/main)
   --threshold-s <num>        Advisory per-file local user CPU warning threshold in seconds (default: 10)
   --alert-threshold-s <num>  Advisory per-file local user CPU alert threshold in seconds (default: 20)
+  --max-module-secs <num>    Fail closed (exit 1) when any profiled module exceeds <num> seconds of
+                             local user CPU (cannot be combined with --no-cpu; omitted = advisory only)
   --no-cpu                   Skip cold Lean elaboration; run fast static/cached import checks only
   --replay                   Run bounded per-module kernel replay via acorn-gates replay-preflight
                              using Regula's finite replayMaxHeartbeats / replayMaxRecDepth and
@@ -45,9 +48,9 @@ Arguments:
                              to --base plus working-tree edits.
 
 Exit codes:
-  0  Completed (advisory warnings and alerts never fail the exit code)
-  1  Missing Git/toolchain prerequisite, build/elaboration error, or --replay kernel failure
-  2  Invalid CLI option, invalid numeric value, or out-of-scope file/module argument
+  0  Completed (advisory warnings and alerts never fail the exit code unless --max-module-secs is exceeded)
+  1  Missing Git/toolchain prerequisite, build/elaboration error, --replay kernel failure, or --max-module-secs breach
+  2  Invalid CLI option, invalid numeric value, incompatible options, or out-of-scope file/module argument
 EOF
 }
 
@@ -74,6 +77,7 @@ base_ref='origin/main'
 base_explicit=0
 threshold_s='10'
 alert_threshold_s='20'
+max_module_secs=''
 no_cpu=0
 run_replay=0
 replay_slow_ms='1000'
@@ -114,6 +118,17 @@ while (( $# > 0 )); do
       ;;
     --alert-threshold-s=*)
       alert_threshold_s="${1#--alert-threshold-s=}"
+      shift
+      ;;
+    --max-module-secs)
+      (( $# >= 2 )) || usage_error "--max-module-secs requires a positive numeric argument"
+      max_module_secs="$2"
+      [[ -n "$max_module_secs" ]] || usage_error "--max-module-secs requires a positive numeric argument"
+      shift 2
+      ;;
+    --max-module-secs=*)
+      max_module_secs="${1#--max-module-secs=}"
+      [[ -n "$max_module_secs" ]] || usage_error "--max-module-secs requires a positive numeric argument"
       shift
       ;;
     --no-cpu)
@@ -163,10 +178,23 @@ is_nonneg_number "$threshold_s" || usage_error "invalid --threshold-s value: $th
 is_nonneg_number "$alert_threshold_s" || usage_error "invalid --alert-threshold-s value: $alert_threshold_s (expected non-negative number)"
 is_nonneg_int "$replay_slow_ms" || usage_error "invalid --replay-slow-ms value: $replay_slow_ms (expected non-negative integer)"
 is_nonneg_int "$replay_top" || usage_error "invalid --replay-top value: $replay_top (expected non-negative integer)"
+if [[ -n "$max_module_secs" ]]; then
+  is_nonneg_number "$max_module_secs" || usage_error "invalid --max-module-secs value: $max_module_secs (expected positive number)"
+fi
 
 for tool in git awk sort mktemp; do
   command -v "$tool" >/dev/null 2>&1 || fail "required tool not found on PATH: $tool"
 done
+
+if [[ -n "$max_module_secs" ]]; then
+  max_secs_pos=$(awk -v m="$max_module_secs" 'BEGIN { print (m + 0 > 0) ? 1 : 0 }')
+  if [[ "$max_secs_pos" != 1 ]]; then
+    usage_error "invalid --max-module-secs value: $max_module_secs (expected positive number > 0)"
+  fi
+  if [[ "$no_cpu" == 1 ]]; then
+    usage_error "--max-module-secs cannot be combined with --no-cpu (CPU elaboration timing is skipped)"
+  fi
+fi
 
 threshold_order_ok=$(awk -v w="$threshold_s" -v a="$alert_threshold_s" 'BEGIN { print (a + 0 >= w + 0) ? 1 : 0 }')
 if [[ "$threshold_order_ok" != 1 ]]; then
@@ -508,8 +536,13 @@ if [[ -n "$merge_base" ]]; then
 else
   printf '  Base: %s (merge-base unavailable; explicit targets only)\n' "$resolved_base_label"
 fi
-printf '  Thresholds: >= %ss warn | >= %ss alert (local user CPU per file)\n' \
-  "$threshold_s" "$alert_threshold_s"
+if [[ -n "$max_module_secs" ]]; then
+  printf '  Thresholds: >= %ss warn | >= %ss alert | > %ss fail-closed (local user CPU per file)\n' \
+    "$threshold_s" "$alert_threshold_s" "$max_module_secs"
+else
+  printf '  Thresholds: >= %ss warn | >= %ss alert (local user CPU per file)\n' \
+    "$threshold_s" "$alert_threshold_s"
+fi
 
 warnings_file="$scratch_dir/warnings.txt"
 : > "$warnings_file"
@@ -1008,6 +1041,9 @@ if [[ "$no_cpu" == 0 ]]; then
     fi
 
     read -r real_s user_s _sys_s < "$timing_file" || fail "failed to parse timing output for $rel"
+    if ! is_nonneg_number "$real_s" || ! is_nonneg_number "$user_s"; then
+      fail "malformed timing output for $rel (real='${real_s:-}', user='${user_s:-}')"
+    fi
     target_wall_s+=("$real_s")
     target_user_s+=("$user_s")
     target_import_mode+=("olean")
@@ -1205,7 +1241,10 @@ fi
 
 # Assemble rows, compute warnings/alerts, and sort descending by user CPU (or LOC under --no-cpu).
 rows_file="$scratch_dir/rows.tsv"
+budget_failures_file="$scratch_dir/budget_failures.txt"
 : > "$rows_file"
+: > "$budget_failures_file"
+budget_failed=0
 
 max_mod_len=6
 static_only_count=0
@@ -1229,6 +1268,10 @@ for idx in "${!targets[@]}"; do
   if [[ "$no_cpu" == 0 ]]; then
     total_user_s=$(awk -v a="$total_user_s" -v b="$user_s" 'BEGIN { printf "%.3f", a + b }')
     total_wall_s=$(awk -v a="$total_wall_s" -v b="$wall_s" 'BEGIN { printf "%.3f", a + b }')
+    budget_breached=0
+    if [[ -n "$max_module_secs" ]]; then
+      budget_breached=$(awk -v u="$user_s" -v m="$max_module_secs" 'BEGIN { print (u + 0 > m + 0) ? 1 : 0 }')
+    fi
     cpu_tier=$(awk -v u="$user_s" -v w="$threshold_s" -v a="$alert_threshold_s" '
       BEGIN {
         if (u + 0 >= a + 0) print "alert"
@@ -1236,7 +1279,13 @@ for idx in "${!targets[@]}"; do
         else print "ok"
       }
     ')
-    if [[ "$cpu_tier" == "alert" ]]; then
+    if [[ "$budget_breached" == 1 ]]; then
+      has_fail=1
+      budget_failed=1
+      flags+=("cpu-budget")
+      printf '  - [CPU-BUDGET-FAIL] %s: observed %.2fs local user CPU (wall %.2fs) exceeds --max-module-secs %ss. Profile tactics (set_option profiler true) and split or simplify heavy proof steps.\n' \
+        "$rel" "$user_s" "$wall_s" "$max_module_secs" >> "$budget_failures_file"
+    elif [[ "$cpu_tier" == "alert" ]]; then
       has_alert=1
       flags+=("cpu")
       printf '  - [CPU-ALERT] %s: observed %.2fs local user CPU (>= %ss alert threshold). Profile tactics (set_option profiler true) and split or simplify heavy proof steps.\n' \
@@ -1399,19 +1448,24 @@ fi
 
 run_ci_warm_cone_preflight
 
+if [[ -s "$budget_failures_file" ]]; then
+  printf '\nPer-module CPU budget failures (exit 1; exceeded --max-module-secs %ss):\n' "$max_module_secs"
+  cat "$budget_failures_file"
+fi
+
 if [[ -s "$replay_failures_file" ]]; then
   printf '\nKernel-replay failures (exit 1; bounded Regula kernel replay limit or kernel error):\n'
   cat "$replay_failures_file"
 fi
 
 if [[ -s "$warnings_file" ]]; then
-  printf '\nAdvisory warnings/alerts (exit 0 unless --replay failed; non-gating):\n'
+  printf '\nAdvisory warnings/alerts (exit 0 unless --replay or --max-module-secs failed; non-gating):\n'
   cat "$warnings_file"
 else
   printf '\nNo advisory warnings or alerts.\n'
 fi
 
-if [[ "$replay_failed" == 1 ]]; then
+if [[ "$replay_failed" == 1 || "$budget_failed" == 1 ]]; then
   exit 1
 fi
 

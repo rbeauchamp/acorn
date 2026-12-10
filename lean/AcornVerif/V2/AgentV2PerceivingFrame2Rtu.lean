@@ -31,12 +31,57 @@ private theorem qabsAdd (a b : ℚ) : |a + b| ≤ |a| + |b| := abs_add_le a b
 private theorem qabsSub (a b : ℚ) : |a - b| ≤ |a| + |b| := abs_sub a b
 private theorem qabsNN (a : ℚ) : 0 ≤ |a| := abs_nonneg a
 private theorem qmulNN {a b : ℚ} (ha : 0 ≤ a) (hb : 0 ≤ b) : 0 ≤ a * b := mul_nonneg ha hb
-private theorem q_eps10 : (1 / 137438953472 : ℚ) ≤ 1 / 10000000000 := by norm_num
+private theorem kM :
+    (((1 / 137438953472 : ℚ) ≤ 1 / 10000000000 ∧ (2 : ℚ) ≤ 65536) ∧
+      ((2 : ℚ) + 1 / 10000000000 ≤ 3 ∧ (7 : ℚ) + 1 ≤ 8)) ∧
+    (((8 : ℚ) ≤ 65536 ∧ (8 : ℚ) + 1 / 10000000000 ≤ 9) ∧
+      ((9 : ℚ) ≤ 12 ∧ (1 / 1048576 : ℚ) + 1 / 10000000000 + 3 / 10000000000 ≤ 1 / 1000000)) := by
+  decide +kernel
+
+private theorem kM2 :
+    (((3 : ℚ) + 3 ≤ 6 ∧ (6 : ℚ) ≤ 65536) ∧
+      ((6 : ℚ) + 1 / 10000000000 ≤ 7 ∧ 3 * (1 / 10000000000 : ℚ) ≤ 3 / 10000000000)) ∧
+    (((1 : ℚ) ≤ 12 ∧ (1 / 1048576 : ℚ) ≤ 96 / 100000000) ∧
+      ((96 / 100000000 : ℚ) + 3 / 100000000 ≤ 1 / 1000000 ∧ (1 : ℚ) + (1 + 1) = 3)) := by
+  decide +kernel
+
+private theorem kG :
+    ((((0 : ℚ) < 3749 / 10000 ∧ (0 : ℚ) ≤ 1 / 1000000) ∧
+      ((0 : ℚ) ≤ 1 / 1000000000 ∧ (0 : ℚ) < 3 / 10)) ∧
+     (((0 : ℚ) ≤ 1 / 2 ∧ (0 : ℚ) ≤ 3 / 4) ∧ ((77 / 100 : ℚ) ≤ 1 ∧ (1 : ℚ) ≤ 65536))) ∧
+    ((((77 / 100 : ℚ) + 1 / 137438953472 ≤ 1 ∧ (0 : ℚ) ≤ 1 / 137438953472) ∧
+      ((1 : ℚ) * (1 / 137438953472) ≤ 1 / 10000000000 ∧
+        (1 / 10000000000 : ℚ) + 1 / 137438953472 ≤ 1 / 1000000000)) ∧
+     (((0 : ℚ) ≤ 92 / 100 ∧ (0 : ℚ) ≤ 13 / 100) ∧
+      ((0 : ℚ) ≤ 14 / 1000000 ∧
+        (14 / 1000000 : ℚ) * (15 / 10) + 49 / 1000000000000 ≤ 1 / 10000))) := by
+  decide +kernel
+
+private theorem kS :
+    ((((2 : ℚ) * (7 / 1000000) = 14 / 1000000 ∧
+        (7 / 1000000 : ℚ) ^ 2 = 49 / 1000000000000) ∧
+      ((6 / 1000000 : ℚ) + 1 / 1000000 ≤ 7 / 1000000 ∧
+        (1 / 10000 : ℚ) + 1 / 10000 = 2 / 10000)) ∧
+     (((1 : ℚ) + 92 / 100 ≤ 192 / 100 ∧ (0 : ℚ) ≤ 192 / 100) ∧
+      ((192 / 100 : ℚ) * (78 / 100) + (13 / 100) * (78 / 100) ≤ 17 / 10 ∧
+        (17 / 10 : ℚ) + 3 / 1000000 ≤ 2))) ∧
+    ((((92 / 100 : ℚ) * (1 / 1000000) + (13 / 100) * (1 / 1000000) + 1 / 1000000 ≤ 3 / 1000000 ∧
+        (92 / 100 : ℚ) * (3 / 1000000) + (13 / 100) * (3 / 1000000) + 1 / 1000000 ≤ 6 / 1000000) ∧
+      ((-1 : ℚ) ≤ 0 ∧ (92 / 100 : ℚ) ≤ 1)) ∧
+     (((13 / 100 : ℚ) ≤ 1 ∧ (78 / 100 : ℚ) ≤ 1) ∧
+      ((78 / 100 : ℚ) + 1 / 1000000 ≤ 2 ∧ (0 : ℚ) ≤ 1 / 1000000000 + 1 / 1000000))) := by
+  decide +kernel
+
+private theorem kC :
+    ((2 : ℚ) * (1 / 2) = 1 ∧ (2 : ℚ) * (1 / 1000000000) = 2 / 1000000000) ∧
+    (((4 / 3 : ℚ) * (3 / 4) = 1 ∧ (0 : ℚ) ≤ 4 / 3) ∧ ((0 : ℚ) ≤ 6 / 1000000 ∧ (0 : ℚ) ≤ 2)) := by
+  decide +kernel
 
 private theorem q_cast_le {a b : ℚ} (h : a ≤ b) : (a : ℝ) ≤ (b : ℝ) :=
   (Rat.cast_le (K := ℝ)).mpr h
 
-private theorem q_cast_1e6 : ((1 / 1000000 : ℚ) : ℝ) = 1 / 1000000 := by norm_num
+private theorem q_cast_1e6 : ((1 / 1000000 : ℚ) : ℝ) = 1 / 1000000 := by
+  rw [Rat.cast_div, Rat.cast_one, Rat.cast_ofNat]
 
 private theorem q_le_of_rtanh_lo {x y lo mid : ℚ}
     (hy : |(y : ℝ) - realTanh (x : ℝ)| ≤ 1 / 1000000)
@@ -85,14 +130,14 @@ private theorem rtu_mulB (a : Binary64) (x : Binary32) (ha : a.Finite) (hx : x.F
     |numerical64 (a.mul (Conversion.widen x))| ≤ 3 := by
   have hP : |numerical64 a * numerical32 x| ≤ 2 := by
     rw [abs_mul]
-    exact qle (qmul haB hxB (qabsNN _) zero_le_one) (by norm_num)
+    exact qle (qmul haB hxB (qabsNN _) zero_le_one) (le_of_eq (one_mul 2))
   have hM := binary64_mul_finite_error a (Conversion.widen x) ha (Conversion.widen_finite _ hx)
-    (by rw [numerical_widen_exact _ hx]; exact qle hP (by norm_num))
+    (by rw [numerical_widen_exact _ hx]; exact qle hP kM.1.1.2)
   have hE : |numerical64 (a.mul (Conversion.widen x)) - numerical64 a * numerical32 x| ≤
       1 / 10000000000 := by
     have h0 := hM.2; rw [numerical_widen_exact _ hx] at h0
-    exact qle h0 q_eps10
-  exact ⟨hM.1, hE, qle (q_abs_le_of_sub hE hP) (by norm_num)⟩
+    exact qle h0 kM.1.1.1
+  exact ⟨hM.1, hE, qle (q_abs_le_of_sub hE hP) kM.1.2.1⟩
 
 private theorem rtu_add_narrow_err (fb : Acorn.DiagonalRtu.Finite32) (s w : Binary64) (exS : ℚ)
     (hsF : s.Finite) (hsB : |numerical64 s| ≤ 7) (hsE : |numerical64 s - exS| ≤ 3 / 10000000000)
@@ -100,12 +145,12 @@ private theorem rtu_add_narrow_err (fb : Acorn.DiagonalRtu.Finite32) (s w : Bina
     |numerical32 (Acorn.DiagonalRtu.Finite32.orFallback fb (Conversion.narrow (s.add w))).value -
       (exS + numerical64 w)| ≤ 1 / 1000000 := by
   have hPre : |numerical64 s + numerical64 w| ≤ 8 :=
-    qle (qabsAdd _ _) (qle (qadd hsB hwB) (by norm_num))
-  have hA := binary64_add_finite_error s w hsF hwF (qle hPre (by norm_num))
+    qle (qabsAdd _ _) (qle (qadd hsB hwB) kM.1.2.2)
+  have hA := binary64_add_finite_error s w hsF hwF (qle hPre kM.2.1.1)
   have hAE : |numerical64 (s.add w) - (numerical64 s + numerical64 w)| ≤ 1 / 10000000000 :=
-    qle hA.2 q_eps10
-  have hAB : |numerical64 (s.add w)| ≤ 9 := qle (q_abs_le_of_sub hAE hPre) (by norm_num)
-  have hN := narrow_error_of_abs_le (s.add w) hA.1 (qle hAB (by norm_num))
+    qle hA.2 kM.1.1.1
+  have hAB : |numerical64 (s.add w)| ≤ 9 := qle (q_abs_le_of_sub hAE hPre) kM.2.1.2
+  have hN := narrow_error_of_abs_le (s.add w) hA.1 (qle hAB kM.2.2.1)
   have hFb : (Acorn.DiagonalRtu.Finite32.orFallback fb (Conversion.narrow (s.add w))).value =
       Conversion.narrow (s.add w) := by
     unfold Acorn.DiagonalRtu.Finite32.orFallback; simp only [hN.1, ↓reduceDIte]
@@ -121,25 +166,28 @@ private theorem rtu_add_narrow_err (fb : Acorn.DiagonalRtu.Finite32) (s w : Bina
       numerical32 (Conversion.narrow (s.add w)) - (exS + numerical64 w) := by
     rw [add_comm (numerical64 s), ← sub_sub, sub_add_sub_cancel, sub_sub, add_comm (numerical64 w)]
   rw [hCancel] at h123
-  exact qle h123 (qle (qadd (qle h12 (qadd hN.2 hAE)) hsE) (by norm_num))
+  exact qle h123 (qle (qadd (qle h12 (qadd hN.2 hAE)) hsE) kM.2.2.2)
+
+private theorem q_three_mul_eq (e : ℚ) : e + (e + e) = 3 * e := by
+  have h : (1 : ℚ) * e + ((1 : ℚ) * e + (1 : ℚ) * e) = (1 + (1 + 1)) * e := by
+    rw [← add_mul, ← add_mul]
+  rw [one_mul, kM2.2.2.2] at h; exact h
 
 private theorem q_err3_sub {s a b x y e : ℚ}
     (hs : |s - (a - b)| ≤ e) (ha : |a - x| ≤ e) (hb : |b - y| ≤ e) :
     |s - (x - y)| ≤ 3 * e := by
-  have hId : s - (x - y) = (s - (a - b)) + (a - x) - (b - y) := by ring
-  rw [hId]
-  have h1 := qle (qabsSub _ _) (qadd (qle (qabsAdd _ _) (qadd hs ha)) hb)
-  have h3 : e + e + e = 3 * e := by ring
-  rwa [h3] at h1
+  have hTri := qabsAdd (s - (a - b)) ((a - b) - (x - y))
+  rw [sub_add_sub_cancel, sub_sub_sub_comm] at hTri
+  have h1 := qle hTri (qadd hs (qle (qabsSub _ _) (qadd ha hb)))
+  rwa [q_three_mul_eq] at h1
 
 private theorem q_err3_add {s a b x y e : ℚ}
     (hs : |s - (a + b)| ≤ e) (ha : |a - x| ≤ e) (hb : |b - y| ≤ e) :
     |s - (x + y)| ≤ 3 * e := by
-  have hId : s - (x + y) = (s - (a + b)) + (a - x) + (b - y) := by ring
-  rw [hId]
-  have h1 := qle (qabsAdd _ _) (qadd (qle (qabsAdd _ _) (qadd hs ha)) hb)
-  have h3 : e + e + e = 3 * e := by ring
-  rwa [h3] at h1
+  have hTri := qabsAdd (s - (a + b)) ((a + b) - (x + y))
+  rw [sub_add_sub_cancel, add_sub_add_comm] at hTri
+  have h1 := qle hTri (qadd hs (qle (qabsAdd _ _) (qadd ha hb)))
+  rwa [q_three_mul_eq] at h1
 
 private theorem rtu_linStep_err (dyn : UnitDynamics) (u1 u2 : Binary64)
     (hgF : dyn.g.Finite) (hgB : |numerical64 dyn.g| ≤ 1)
@@ -163,32 +211,32 @@ private theorem rtu_linStep_err (dyn : UnitDynamics) (u1 u2 : Binary64)
   have m12 := rtu_mulB dyn.phi h2.value hpF h2.finite hpB hh2
   have s1Pre : |numerical64 (dyn.g.mul (Conversion.widen h1.value)) -
       numerical64 (dyn.phi.mul (Conversion.widen h2.value))| ≤ 6 :=
-    qle (qabsSub _ _) (qle (qadd m11.2.2 m12.2.2) (by norm_num))
-  have s1 := binary64_sub_finite_error _ _ m11.1 m12.1 (qle s1Pre (by norm_num))
-  have s1E := qle s1.2 q_eps10
+    qle (qabsSub _ _) (qle (qadd m11.2.2 m12.2.2) kM2.1.1.1)
+  have s1 := binary64_sub_finite_error _ _ m11.1 m12.1 (qle s1Pre kM2.1.1.2)
+  have s1E := qle s1.2 kM.1.1.1
   have s1B : |numerical64 ((dyn.g.mul (Conversion.widen h1.value)).sub
       (dyn.phi.mul (Conversion.widen h2.value)))| ≤ 7 :=
-    qle (q_abs_le_of_sub s1E s1Pre) (by norm_num)
+    qle (q_abs_le_of_sub s1E s1Pre) kM2.1.2.1
   have s1Tot : |numerical64 ((dyn.g.mul (Conversion.widen h1.value)).sub
         (dyn.phi.mul (Conversion.widen h2.value))) -
       (numerical64 dyn.g * numerical32 h1.value - numerical64 dyn.phi * numerical32 h2.value)| ≤
       3 / 10000000000 :=
-    qle (q_err3_sub s1E m11.2.1 m12.2.1) (by norm_num)
+    qle (q_err3_sub s1E m11.2.1 m12.2.1) kM2.1.2.2
   have m21 := rtu_mulB dyn.g h2.value hgF h2.finite hgB hh2
   have m22 := rtu_mulB dyn.phi h1.value hpF h1.finite hpB hh1
   have s2Pre : |numerical64 (dyn.g.mul (Conversion.widen h2.value)) +
       numerical64 (dyn.phi.mul (Conversion.widen h1.value))| ≤ 6 :=
-    qle (qabsAdd _ _) (qle (qadd m21.2.2 m22.2.2) (by norm_num))
-  have s2 := binary64_add_finite_error _ _ m21.1 m22.1 (qle s2Pre (by norm_num))
-  have s2E := qle s2.2 q_eps10
+    qle (qabsAdd _ _) (qle (qadd m21.2.2 m22.2.2) kM2.1.1.1)
+  have s2 := binary64_add_finite_error _ _ m21.1 m22.1 (qle s2Pre kM2.1.1.2)
+  have s2E := qle s2.2 kM.1.1.1
   have s2B : |numerical64 ((dyn.g.mul (Conversion.widen h2.value)).add
       (dyn.phi.mul (Conversion.widen h1.value)))| ≤ 7 :=
-    qle (q_abs_le_of_sub s2E s2Pre) (by norm_num)
+    qle (q_abs_le_of_sub s2E s2Pre) kM2.1.2.1
   have s2Tot : |numerical64 ((dyn.g.mul (Conversion.widen h2.value)).add
         (dyn.phi.mul (Conversion.widen h1.value))) -
       (numerical64 dyn.g * numerical32 h2.value + numerical64 dyn.phi * numerical32 h1.value)| ≤
       3 / 10000000000 :=
-    qle (q_err3_add s2E m21.2.1 m22.2.1) (by norm_num)
+    qle (q_err3_add s2E m21.2.1 m22.2.1) kM2.1.2.2
   exact ⟨rtu_add_narrow_err h1 _ (dyn.gamma.mul u1) _ s1.1 s1B s1Tot hgu1F hw1Le,
     rtu_add_narrow_err h2 _ (dyn.gamma.mul u2) _ s2.1 s2B s2Tot hgu2F hw2Le⟩
 
@@ -201,13 +249,12 @@ private theorem rtu_tanhNarrow_err (h : Acorn.DiagonalRtu.Finite32) :
   have hWN := numerical_widen_exact h.value h.finite
   obtain ⟨hyF, hyLo, hyHi, hyErr⟩ :=
     tanhWide64_finite_bounds_and_error (Conversion.widen h.value) hW
-  have hN := narrow_error_of_abs_le _ hyF (qle (abs_le.mpr ⟨hyLo, hyHi⟩) (by norm_num))
+  have hN := narrow_error_of_abs_le _ hyF (qle (abs_le.mpr ⟨hyLo, hyHi⟩) kM2.2.1.1)
   have hNR : |(numerical32 o : ℝ) -
       (numerical64 (PortableTrig.tanhWide64 (Conversion.widen h.value)) : ℝ)| ≤
       96 / 100000000 := by
-    have h := q_cast_le hN.2
-    rw [Rat.cast_abs, Rat.cast_sub] at h
-    exact le_trans h (by norm_num)
+    have h := q_cast_le (qle hN.2 kM2.2.1.2)
+    rwa [Rat.cast_abs, Rat.cast_sub, Rat.cast_div, Rat.cast_ofNat, Rat.cast_ofNat] at h
   rw [hWN] at hyErr
   have hTri := abs_add_le
     ((numerical32 o : ℝ) -
@@ -215,7 +262,11 @@ private theorem rtu_tanhNarrow_err (h : Acorn.DiagonalRtu.Finite32) :
     ((numerical64 (PortableTrig.tanhWide64 (Conversion.widen h.value)) : ℝ) -
       realTanh (numerical32 h.value : ℝ))
   rw [sub_add_sub_cancel] at hTri
-  exact ⟨hN.1, le_trans hTri (le_trans (add_le_add hNR hyErr) (by norm_num))⟩
+  have hSum : (96 / 100000000 : ℝ) + 3 / 100000000 ≤ 1 / 1000000 := by
+    have h := q_cast_le kM2.2.2.1
+    rwa [Rat.cast_add, Rat.cast_div, Rat.cast_div, Rat.cast_div, Rat.cast_one,
+      Rat.cast_ofNat, Rat.cast_ofNat, Rat.cast_ofNat, Rat.cast_ofNat] at h
+  exact ⟨hN.1, le_trans hTri (le_trans (add_le_add hNR hyErr) hSum)⟩
 
 private theorem realTanh_lin_lower_of_cert {x v k b tLo : ℚ}
     (hv0 : 0 ≤ v) (hvx : v ≤ x) (hvb : v ≤ b) (hbPos : 0 < b)
@@ -235,10 +286,10 @@ private theorem realTanh_lin_lower_of_cert {x v k b tLo : ℚ}
       le_trans (by simpa only [Rat.cast_mul] using q_cast_le hkb) (le_trans hTLo hMul)
     have hScaled : (k : ℝ) * (v : ℝ) * (b : ℝ) ≤ realTanh (v : ℝ) * (b : ℝ) := by
       have h1 := mul_le_mul_of_nonneg_right hKB hv0R
-      have hL : (k : ℝ) * (b : ℝ) * (v : ℝ) = (k : ℝ) * (v : ℝ) * (b : ℝ) := by ring
-      have hR : (b : ℝ) / (v : ℝ) * realTanh (v : ℝ) * (v : ℝ) = realTanh (v : ℝ) * (b : ℝ) := by
-        field_simp [ne_of_gt hvPosR]
-      rwa [hL, hR] at h1
+      rw [mul_right_comm (k : ℝ) (b : ℝ) (v : ℝ),
+        mul_right_comm ((b : ℝ) / (v : ℝ)) (realTanh (v : ℝ)) (v : ℝ),
+        div_mul_cancel₀ _ (ne_of_gt hvPosR), mul_comm (b : ℝ)] at h1
+      exact h1
     rw [Rat.cast_mul]
     exact le_trans (le_of_mul_le_mul_right hScaled hbPosR) hM
 
@@ -250,7 +301,7 @@ private theorem realTanh_lin_upper_of_cert {x y obsAbs gEff xMin tHi hi : ℚ}
     (hHiChk : tHi + 1 / 1000000 ≤ hi * (3749 / 10000))
     (hy : |(y : ℝ) - realTanh (x : ℝ)| ≤ 1 / 1000000) :
     y ≤ hi * obsAbs := by
-  have hObsLoPos : (0 : ℝ) < ((3749 / 10000 : ℚ) : ℝ) := Rat.cast_pos.mpr (by decide +kernel)
+  have hObsLoPos : (0 : ℝ) < ((3749 / 10000 : ℚ) : ℝ) := Rat.cast_pos.mpr kG.1.1.1.1
   have hObsR : ((3749 / 10000 : ℚ) : ℝ) ≤ (obsAbs : ℝ) := q_cast_le hObsLo
   have hc1 : (1 : ℝ) ≤ (obsAbs : ℝ) / ((3749 / 10000 : ℚ) : ℝ) :=
     (one_le_div hObsLoPos).mpr hObsR
@@ -258,7 +309,7 @@ private theorem realTanh_lin_upper_of_cert {x y obsAbs gEff xMin tHi hi : ℚ}
     mul_nonneg (by simpa only [Rat.cast_zero] using q_cast_le hgEffNN) (le_of_lt hObsLoPos)
   have hEq : (obsAbs : ℝ) / ((3749 / 10000 : ℚ) : ℝ) *
       ((gEff : ℝ) * ((3749 / 10000 : ℚ) : ℝ)) = (gEff : ℝ) * (obsAbs : ℝ) := by
-    field_simp [ne_of_gt hObsLoPos]
+    rw [mul_comm (gEff : ℝ), ← mul_assoc, div_mul_cancel₀ _ (ne_of_gt hObsLoPos), mul_comm]
   have hT1 : realTanh (x : ℝ) ≤ realTanh ((gEff : ℝ) * (obsAbs : ℝ)) :=
     realTanh_mono (by simpa only [Rat.cast_mul] using q_cast_le hxLe)
   have hT2 : realTanh ((gEff : ℝ) * (obsAbs : ℝ)) ≤
@@ -274,7 +325,9 @@ private theorem realTanh_lin_upper_of_cert {x y obsAbs gEff xMin tHi hi : ℚ}
     sub_le_iff_le_add'.mp (abs_le.mp hy).2
   have hEpsScale : (1 / 1000000 : ℝ) ≤
       (obsAbs : ℝ) / ((3749 / 10000 : ℚ) : ℝ) * (1 / 1000000 : ℝ) := by
-    have h := mul_le_mul_of_nonneg_right hc1 (by norm_num : (0 : ℝ) ≤ 1 / 1000000)
+    have hE6NN : (0 : ℝ) ≤ 1 / 1000000 := by
+      have h := q_cast_le kG.1.1.1.2; rwa [Rat.cast_zero, q_cast_1e6] at h
+    have h := mul_le_mul_of_nonneg_right hc1 hE6NN
     rwa [one_mul] at h
   have hSum : (y : ℝ) ≤
       (obsAbs : ℝ) / ((3749 / 10000 : ℚ) : ℝ) * ((tHi : ℝ) + 1 / 1000000) := by
@@ -287,7 +340,7 @@ private theorem realTanh_lin_upper_of_cert {x y obsAbs gEff xMin tHi hi : ℚ}
     have hM := mul_le_mul_of_nonneg_left hChkR (le_trans zero_le_one hc1)
     have hEq2 : (obsAbs : ℝ) / ((3749 / 10000 : ℚ) : ℝ) *
         ((hi : ℝ) * ((3749 / 10000 : ℚ) : ℝ)) = (hi : ℝ) * (obsAbs : ℝ) := by
-      field_simp [ne_of_gt hObsLoPos]
+      rw [mul_comm (hi : ℝ), ← mul_assoc, div_mul_cancel₀ _ (ne_of_gt hObsLoPos), mul_comm]
     exact le_trans hSum (hEq2 ▸ hM)
   exact (Rat.cast_le (K := ℝ)).mp (by rwa [Rat.cast_mul])
 
@@ -313,9 +366,7 @@ private theorem realTanh_ratio_lower_of_cert {x1 x3 c xMax tCLo tXHi rat : ℚ}
     exact le_trans (mul_le_mul_of_nonneg_right hA hT1NN)
       (le_trans hAnti (mul_le_mul_of_nonneg_left htXHi hTCxNN))
   have h2 : (rat : ℝ) * realTanh (x1 : ℝ) ≤ realTanh ((c : ℝ) * (x1 : ℝ)) := by
-    have hSwap : (rat : ℝ) * (tXHi : ℝ) * realTanh (x1 : ℝ) =
-        ((rat : ℝ) * realTanh (x1 : ℝ)) * (tXHi : ℝ) := by ring
-    rw [hSwap] at h1
+    rw [mul_right_comm (rat : ℝ) (tXHi : ℝ) (realTanh (x1 : ℝ))] at h1
     exact le_of_mul_le_mul_right h1 hTxMaxPos
   exact le_trans h2 (realTanh_mono (by simpa only [Rat.cast_mul] using q_cast_le hx3Ge))
 
@@ -484,98 +535,165 @@ def v2RtuUnitSpec : Fin 8 → RtuUnitSpec
        19263 / 20000, 43027 / 50000, 18513 / 25000, 2917 / 10000, 20137 / 10000,
        19097 / 10000, 361 / 5000, 1909 / 1000, 21 / 2000, 1 / 50, 203 / 25⟩
 
-private def tanhLoCertOk (u p1 lo : ℚ) : Bool :=
-  decide (0 ≤ u ∧ 1 ≤ p1 ∧
-    p1 ≤ 1 + u + u ^ 2 / 2 + u ^ 3 / 6 + u ^ 4 / 24 ∧
-    1 + lo ≤ p1 ^ 2 * (1 - lo))
+private abbrev tanhLoP (u p1 lo : ℚ) : Prop :=
+  (0 ≤ u ∧ 1 ≤ p1) ∧
+  (p1 ≤ 1 + u + u ^ 2 / 2 + u ^ 3 / 6 + u ^ 4 / 24 ∧ 1 + lo ≤ p1 ^ 2 * (1 - lo))
 
-private def tanhHiCertOk (u q1 q4 q8 hi : ℚ) : Bool :=
-  decide (0 ≤ u ∧ 0 ≤ q1 ∧ 0 ≤ q4 ∧ 0 ≤ q8 ∧
-    q1 ≤ 1 - u / 8 + (u / 8) ^ 2 / 2 - (u / 8) ^ 3 / 6 ∧
-    q4 ≤ q1 ^ 4 ∧ q8 ≤ q4 ^ 2 ∧
-    1 - q8 ^ 2 ≤ hi * (1 + q8 ^ 2))
+private abbrev tanhHiP (u q1 q4 q8 hi : ℚ) : Prop :=
+  ((0 ≤ u ∧ 0 ≤ q1) ∧ (0 ≤ q4 ∧ 0 ≤ q8)) ∧
+  ((q1 ≤ 1 - u / 8 + (u / 8) ^ 2 / 2 - (u / 8) ^ 3 / 6 ∧ q4 ≤ q1 ^ 4) ∧
+   (q8 ≤ q4 ^ 2 ∧ 1 - q8 ^ 2 ≤ hi * (1 + q8 ^ 2)))
 
-private theorem tanhLoCert_sound {u p1 lo : ℚ} (h : tanhLoCertOk u p1 lo = true) :
-    (lo : ℝ) ≤ realTanh (u : ℝ) := by
-  have hD := of_decide_eq_true h
-  exact realTanh_val_ge_cert hD.1 hD.2.1 hD.2.2.1 hD.2.2.2
+private theorem tanhLoP_sound {u p1 lo : ℚ} (h : tanhLoP u p1 lo) :
+    (lo : ℝ) ≤ realTanh (u : ℝ) :=
+  realTanh_val_ge_cert h.1.1 h.1.2 h.2.1 h.2.2
 
-private theorem tanhHiCert_sound {u q1 q4 q8 hi : ℚ} (h : tanhHiCertOk u q1 q4 q8 hi = true) :
-    realTanh (u : ℝ) ≤ (hi : ℝ) := by
-  have hD := of_decide_eq_true h
-  exact realTanh_val_le_cert hD.1 hD.2.1 hD.2.2.1 hD.2.2.2.1
-    hD.2.2.2.2.1 hD.2.2.2.2.2.1 hD.2.2.2.2.2.2.1 hD.2.2.2.2.2.2.2
+private theorem tanhHiP_sound {u q1 q4 q8 hi : ℚ} (h : tanhHiP u q1 q4 q8 hi) :
+    realTanh (u : ℝ) ≤ (hi : ℝ) :=
+  realTanh_val_le_cert h.1.1.1 h.1.1.2 h.1.2.1 h.1.2.2 h.2.1.1 h.2.1.2 h.2.2.1 h.2.2.2
 
-private def rtuUnitSpecValidA (c : UnitDynCert) (sp : RtuUnitSpec) : Bool :=
-  let obsLo : ℚ := 3749 / 10000
-  let obsHi : ℚ := 77 / 100
-  decide (
-    0 ≤ c.gLo ∧ c.gHi ≤ 92 / 100 ∧
-    0 ≤ c.phiLo ∧ c.phiHi ≤ 13 / 100 ∧
-    3 / 10 ≤ c.gamLo ∧ c.gamHi ≤ 1 ∧
-    sp.aLo ≤ 1 + c.gLo + c.gLo ^ 2 - c.phiHi ^ 2 ∧
-    1 + c.gHi + c.gHi ^ 2 - c.phiLo ^ 2 ≤ sp.aHi ∧
-    0 ≤ sp.aLo ∧ sp.aHi ≤ 3 ∧
-    sp.bLo ≤ c.phiLo + 2 * c.gLo * c.phiLo ∧
-    c.phiHi + 2 * c.gHi * c.phiHi ≤ sp.bHi ∧
-    0 ≤ sp.bLo ∧ sp.bHi ≤ 4 / 10 ∧
-    sp.aHi ^ 2 + sp.bHi ^ 2 ≤ sp.ab2Hi ∧
-    sp.cLo ≤ c.gamLo * obsLo ∧ c.gamHi * obsHi ≤ sp.cHi ∧
-    sp.cHi + 1 / 1000000000 ≤ 78 / 100 ∧
-    0 < sp.wMin ∧ sp.wMin ≤ (1 / 2) * sp.cLo - 1 / 1000000000 ∧
-    0 < sp.x1Min ∧ sp.x1Min + 1 / 1000000 ≤ sp.wMin ∧
-    sp.cHi + 1 / 1000000000 + 1 / 1000000 ≤ sp.xMax ∧
-    0 < sp.xMax ∧ sp.kLo * sp.xMax ≤ sp.tXMaxLo ∧ 0 ≤ sp.kLo ∧
-    0 < sp.kwLo ∧ sp.kwLo ≤ sp.kLo ∧
-    sp.kLo * (1 / 1000000) + 1 / 1000000 ≤ (sp.kLo - sp.kwLo) * sp.wMin ∧
-    (1 / 2) * c.gamLo * obsHi ≤ sp.xLoMax ∧ 0 < sp.xLoMax ∧
-    sp.kLo2 * sp.xLoMax ≤ sp.tXLoMaxLo ∧ 0 ≤ sp.kLo2 ∧
-    sp.lo2 * obsLo + sp.kLo2 * (1 / 1000000000 + 1 / 1000000) + 1 / 1000000 ≤
-      sp.kLo2 * ((1 / 2) * c.gamLo) * obsLo ∧
-    0 < sp.lo2 ∧
-    c.gamHi * obsLo + 1 / 1000000000 + 1 / 1000000 ≤ sp.gamEff * obsLo ∧
-    0 ≤ sp.gamEff ∧ sp.gamEff * obsLo ≤ sp.xHiMin ∧
-    sp.tXHiMinHi + 1 / 1000000 ≤ sp.hi2 * obsLo)
+private abbrev rtuSpec1 (c : UnitDynCert) (sp : RtuUnitSpec) : Prop :=
+  (((0 ≤ c.gLo ∧ c.gHi ≤ 92 / 100) ∧ (0 ≤ c.phiLo ∧ c.phiHi ≤ 13 / 100)) ∧
+   ((3 / 10 ≤ c.gamLo ∧ c.gamHi ≤ 1) ∧
+    (sp.aLo ≤ 1 + c.gLo + c.gLo ^ 2 - c.phiHi ^ 2 ∧
+     1 + c.gHi + c.gHi ^ 2 - c.phiLo ^ 2 ≤ sp.aHi))) ∧
+  (((0 ≤ sp.aLo ∧ sp.bLo ≤ c.phiLo + 2 * c.gLo * c.phiLo) ∧
+    (c.phiHi + 2 * c.gHi * c.phiHi ≤ sp.bHi ∧ 0 ≤ sp.bLo)) ∧
+   ((sp.aHi ^ 2 + sp.bHi ^ 2 ≤ sp.ab2Hi ∧ sp.cLo ≤ c.gamLo * (3749 / 10000)) ∧
+    (c.gamHi * (77 / 100) ≤ sp.cHi ∧ sp.cHi + 1 / 1000000000 ≤ 78 / 100)))
 
-private def rtuUnitSpecValidB (c : UnitDynCert) (sp : RtuUnitSpec) : Bool :=
-  let obsLo : ℚ := 3749 / 10000
-  decide (
-    (sp.aHi + sp.bHi) * (sp.cHi + 1 / 1000000000) ≤ 15 / 10 ∧
-    (sp.aHi + sp.bHi) * c.gamHi * obsLo + (sp.aHi + sp.bHi) * (1 / 1000000000) + 6 / 1000000 ≤
-      sp.gam4Eff * obsLo ∧
-    0 ≤ sp.gam4Eff ∧ sp.gam4Eff * obsLo ≤ sp.x4Min ∧
-    sp.tX4MinHi + 1 / 1000000 ≤ sp.hi4 * obsLo ∧
-    1 ≤ sp.c1 ∧ sp.c1 ≤ sp.aLo - 2 * sp.bHi ∧
-    (sp.aLo - 2 * sp.bHi) * (1 / 1000000) + sp.bHi * (2 / 1000000000) +
-      sp.bHi * (1 / 1000000000) + 6 / 1000000 ≤ (sp.aLo - 2 * sp.bHi - sp.c1) * sp.x1Min ∧
-    (3 / 4) * sp.cHi + 1 / 1000000 ≤ sp.x1Max1 ∧ 0 < sp.x1Max1 ∧
-    sp.rat1 * sp.tX1Hi ≤ sp.tC1Lo ∧ 0 < sp.tX1Hi ∧
-    1 ≤ sp.c2 ∧ sp.c2 ≤ sp.aLo - (4 / 3) * sp.bHi ∧
-    (sp.aLo - (4 / 3) * sp.bHi) * (1 / 1000000) + sp.bHi * (1 / 1000000000) + 6 / 1000000 ≤
-      (sp.aLo - (4 / 3) * sp.bHi - sp.c2) * sp.x1Min ∧
-    sp.cHi + 1 / 1000000000 + 1 / 1000000 ≤ sp.x1Max2 ∧ 0 < sp.x1Max2 ∧
-    sp.rat2 * sp.tX2Hi ≤ sp.tC2Lo ∧ 0 < sp.tX2Hi ∧
-    sp.ratMin ≤ sp.rat1 ∧ sp.ratMin ≤ sp.rat2 ∧ 0 ≤ sp.ratMin ∧
-    sp.y2Min ≤ sp.lo2 * obsLo ∧ 0 < sp.y2Min ∧
-    0 < sp.mr ∧ sp.mr ≤ sp.ratMin ∧
-    (sp.ratMin + 1) * (1 / 1000000) ≤ (sp.ratMin - sp.mr) * sp.y2Min ∧
-    0 < sp.wSqLo ∧ sp.wSqLo ≤ 2 * sp.wMin ^ 2 ∧
-    2 / 10000 ≤ sp.epsRot * sp.wSqLo ∧ 0 ≤ sp.epsRot ∧
-    sp.ab2Hi + sp.epsRot ≤ sp.rot * sp.kwLo ^ 2)
+private abbrev rtuSpec2 (c : UnitDynCert) (sp : RtuUnitSpec) : Prop :=
+  (((0 < sp.wMin ∧ sp.wMin ≤ (1 / 2) * sp.cLo - 1 / 1000000000) ∧
+    (0 < sp.x1Min ∧ sp.x1Min + 1 / 1000000 ≤ sp.wMin)) ∧
+   ((sp.cHi + 1 / 1000000000 + 1 / 1000000 ≤ sp.xMax ∧ 0 < sp.xMax) ∧
+    (sp.kLo * sp.xMax ≤ sp.tXMaxLo ∧ 0 ≤ sp.kLo))) ∧
+  (((0 < sp.kwLo ∧ sp.kwLo ≤ sp.kLo) ∧
+    (sp.kLo * (1 / 1000000) + 1 / 1000000 ≤ (sp.kLo - sp.kwLo) * sp.wMin ∧
+     (1 / 2) * c.gamLo * (77 / 100) ≤ sp.xLoMax)) ∧
+   ((0 < sp.xLoMax ∧ sp.kLo2 * sp.xLoMax ≤ sp.tXLoMaxLo) ∧
+    (0 ≤ sp.kLo2 ∧
+     sp.lo2 * (3749 / 10000) + sp.kLo2 * (1 / 1000000000 + 1 / 1000000) + 1 / 1000000 ≤
+       sp.kLo2 * ((1 / 2) * c.gamLo) * (3749 / 10000))))
 
-private def rtuUnitSpecValidTanh (sp : RtuUnitSpec) : Bool :=
-  tanhLoCertOk sp.xMax sp.pXMax sp.tXMaxLo &&
-  tanhLoCertOk sp.xLoMax sp.pXLoMax sp.tXLoMaxLo &&
-  tanhHiCertOk sp.xHiMin sp.q1Hi sp.q4Hi sp.q8Hi sp.tXHiMinHi &&
-  tanhHiCertOk sp.x4Min sp.q1X4 sp.q4X4 sp.q8X4 sp.tX4MinHi &&
-  tanhLoCertOk (sp.c1 * sp.x1Max1) sp.pC1 sp.tC1Lo &&
-  tanhHiCertOk sp.x1Max1 sp.q1X1 sp.q4X1 sp.q8X1 sp.tX1Hi &&
-  tanhLoCertOk (sp.c2 * sp.x1Max2) sp.pC2 sp.tC2Lo &&
-  tanhHiCertOk sp.x1Max2 sp.q1X2 sp.q4X2 sp.q8X2 sp.tX2Hi
+private abbrev rtuSpec3 (c : UnitDynCert) (sp : RtuUnitSpec) : Prop :=
+  (((0 < sp.lo2 ∧
+     c.gamHi * (3749 / 10000) + 1 / 1000000000 + 1 / 1000000 ≤ sp.gamEff * (3749 / 10000)) ∧
+    (0 ≤ sp.gamEff ∧ sp.gamEff * (3749 / 10000) ≤ sp.xHiMin)) ∧
+   ((sp.tXHiMinHi + 1 / 1000000 ≤ sp.hi2 * (3749 / 10000) ∧
+     (sp.aHi + sp.bHi) * (sp.cHi + 1 / 1000000000) ≤ 15 / 10) ∧
+    ((sp.aHi + sp.bHi) * c.gamHi * (3749 / 10000) + (sp.aHi + sp.bHi) * (1 / 1000000000) +
+       6 / 1000000 ≤ sp.gam4Eff * (3749 / 10000) ∧
+     0 ≤ sp.gam4Eff))) ∧
+  (((sp.gam4Eff * (3749 / 10000) ≤ sp.x4Min ∧
+     sp.tX4MinHi + 1 / 1000000 ≤ sp.hi4 * (3749 / 10000)) ∧
+    (1 ≤ sp.c1 ∧ sp.c1 ≤ sp.aLo - 2 * sp.bHi)) ∧
+   (((sp.aLo - 2 * sp.bHi) * (1 / 1000000) + sp.bHi * (2 / 1000000000) +
+       sp.bHi * (1 / 1000000000) + 6 / 1000000 ≤ (sp.aLo - 2 * sp.bHi - sp.c1) * sp.x1Min ∧
+     (3 / 4) * sp.cHi + 1 / 1000000 ≤ sp.x1Max1) ∧
+    (sp.rat1 * sp.tX1Hi ≤ sp.tC1Lo ∧ 0 < sp.tX1Hi)))
+
+private abbrev rtuSpec4 (sp : RtuUnitSpec) : Prop :=
+  ((((1 ≤ sp.c2 ∧ sp.c2 ≤ sp.aLo - (4 / 3) * sp.bHi) ∧
+     ((sp.aLo - (4 / 3) * sp.bHi) * (1 / 1000000) + sp.bHi * (1 / 1000000000) + 6 / 1000000 ≤
+        (sp.aLo - (4 / 3) * sp.bHi - sp.c2) * sp.x1Min ∧
+      sp.cHi + 1 / 1000000000 + 1 / 1000000 ≤ sp.x1Max2)) ∧
+    ((sp.rat2 * sp.tX2Hi ≤ sp.tC2Lo ∧ 0 < sp.tX2Hi) ∧
+     (sp.ratMin ≤ sp.rat1 ∧ sp.ratMin ≤ sp.rat2))) ∧
+   (((0 ≤ sp.ratMin ∧ sp.y2Min ≤ sp.lo2 * (3749 / 10000)) ∧
+     (0 < sp.y2Min ∧ 0 < sp.mr)) ∧
+    ((sp.mr ≤ sp.ratMin ∧
+      (sp.ratMin + 1) * (1 / 1000000) ≤ (sp.ratMin - sp.mr) * sp.y2Min) ∧
+     (0 < sp.wSqLo ∧ sp.wSqLo ≤ 2 * sp.wMin ^ 2)))) ∧
+  (2 / 10000 ≤ sp.epsRot * sp.wSqLo ∧ (0 ≤ sp.epsRot ∧ sp.ab2Hi + sp.epsRot ≤ sp.rot * sp.kwLo ^ 2))
+
+private abbrev rtuSpecT (sp : RtuUnitSpec) : Prop :=
+  ((tanhLoP sp.xMax sp.pXMax sp.tXMaxLo ∧ tanhLoP sp.xLoMax sp.pXLoMax sp.tXLoMaxLo) ∧
+   (tanhHiP sp.xHiMin sp.q1Hi sp.q4Hi sp.q8Hi sp.tXHiMinHi ∧
+    tanhHiP sp.x4Min sp.q1X4 sp.q4X4 sp.q8X4 sp.tX4MinHi)) ∧
+  ((tanhLoP (sp.c1 * sp.x1Max1) sp.pC1 sp.tC1Lo ∧
+    tanhHiP sp.x1Max1 sp.q1X1 sp.q4X1 sp.q8X1 sp.tX1Hi) ∧
+   (tanhLoP (sp.c2 * sp.x1Max2) sp.pC2 sp.tC2Lo ∧
+    tanhHiP sp.x1Max2 sp.q1X2 sp.q4X2 sp.q8X2 sp.tX2Hi))
+
+private theorem v2RtuSpec1_ok : ∀ u : Fin 8, rtuSpec1 (v2UnitDynCert u) (v2RtuUnitSpec u) := by
+  decide +kernel
+
+private theorem v2RtuSpec2_ok : ∀ u : Fin 8, rtuSpec2 (v2UnitDynCert u) (v2RtuUnitSpec u) := by
+  decide +kernel
+
+private theorem v2RtuSpec3_ok : ∀ u : Fin 8, rtuSpec3 (v2UnitDynCert u) (v2RtuUnitSpec u) := by
+  decide +kernel
+
+private theorem v2RtuSpec4_ok : ∀ u : Fin 8, rtuSpec4 (v2RtuUnitSpec u) := by
+  decide +kernel
+
+private theorem v2RtuSpecT_ok : ∀ u : Fin 8, rtuSpecT (v2RtuUnitSpec u) := by
+  decide +kernel
+
+private theorem q_scale_add_le {a b x0 x e : ℚ}
+    (hx0Pos : 0 < x0) (hx : x0 ≤ x) (he : 0 ≤ e)
+    (hChk : a * x0 + e ≤ b * x0) : a * x + e ≤ b * x := by
+  have hDiff : 0 ≤ b - a :=
+    nonneg_of_mul_nonneg_left
+      (by rw [sub_mul, sub_nonneg]; exact qle (le_add_of_nonneg_right he) hChk) hx0Pos
+  have hM : b * x0 - a * x0 ≤ b * x - a * x := by
+    rw [← sub_mul, ← sub_mul]; exact qmull hx hDiff
+  exact le_sub_iff_add_le'.mp (qle (le_sub_iff_add_le'.mpr hChk) hM)
+
+private theorem q_lin_margin {a b x0 x e : ℚ}
+    (hx : x0 ≤ x) (hab : b ≤ a) (hChk : e ≤ (a - b) * x0) :
+    b * x + e ≤ a * x := by
+  have h1 : e ≤ a * x - b * x := by
+    rw [← sub_mul]; exact qle hChk (qmull hx (sub_nonneg.mpr hab))
+  exact le_sub_iff_add_le'.mp h1
+
+private theorem q_x3_ratio_step {aLo bHi cCoef x1Min x1 wAbs cAbs x3 k errC : ℚ}
+    (hBHiNN : 0 ≤ bHi) (hcGe1 : 1 ≤ cCoef) (hcLe : cCoef ≤ aLo - k * bHi)
+    (hx1MinLe : x1Min ≤ x1) (hx1LeW : x1 ≤ wAbs + 1 / 1000000)
+    (hcLeW : cAbs ≤ k * wAbs + errC)
+    (hCore : aLo * wAbs - bHi * (cAbs + 1 / 1000000000) - 6 / 1000000 ≤ x3)
+    (hErrChk : (aLo - k * bHi) * (1 / 1000000) + bHi * errC +
+      bHi * (1 / 1000000000) + 6 / 1000000 ≤ (aLo - k * bHi - cCoef) * x1Min) :
+    cCoef * x1 ≤ x3 := by
+  have h1 : bHi * (cAbs + 1 / 1000000000) ≤
+      bHi * (k * wAbs) + bHi * errC + bHi * (1 / 1000000000) := by
+    have h := qmull (qaddR hcLeW (1 / 1000000000)) hBHiNN
+    rw [mul_add bHi (k * wAbs + errC), mul_add bHi (k * wAbs)] at h
+    exact h
+  have h2 : (aLo - k * bHi) * wAbs -
+      (bHi * errC + bHi * (1 / 1000000000) + 6 / 1000000) ≤ x3 := by
+    have hSub := qsubR (qsubL h1 (aLo * wAbs)) (6 / 1000000)
+    have hEq : aLo * wAbs - (bHi * (k * wAbs) + bHi * errC + bHi * (1 / 1000000000)) -
+        6 / 1000000 =
+        (aLo - k * bHi) * wAbs - (bHi * errC + bHi * (1 / 1000000000) + 6 / 1000000) := by
+      rw [sub_mul, ← mul_assoc bHi k wAbs, mul_comm bHi k, sub_add_eq_sub_sub, sub_add_eq_sub_sub,
+        sub_sub, sub_sub, add_assoc]
+    exact qle (hEq ▸ hSub) hCore
+  have hPos : 0 ≤ aLo - k * bHi := qle (qle zero_le_one hcGe1) hcLe
+  have h3 : (aLo - k * bHi) * x1 - (aLo - k * bHi) * (1 / 1000000) ≤
+      (aLo - k * bHi) * wAbs := by
+    have h := qmull (sub_le_iff_le_add.mpr hx1LeW) hPos
+    rwa [mul_sub] at h
+  have h4 := q_lin_margin hx1MinLe hcLe hErrChk
+  have hComb : cCoef * x1 ≤ (aLo - k * bHi) * wAbs -
+      (bHi * errC + bHi * (1 / 1000000000) + 6 / 1000000) := by
+    refine le_sub_iff_add_le.mpr ?_
+    have hStep : cCoef * x1 + (bHi * errC + bHi * (1 / 1000000000) + 6 / 1000000) +
+        (aLo - k * bHi) * (1 / 1000000) ≤ (aLo - k * bHi) * x1 := by
+      have hEq : cCoef * x1 + (bHi * errC + bHi * (1 / 1000000000) + 6 / 1000000) +
+          (aLo - k * bHi) * (1 / 1000000) =
+          cCoef * x1 + ((aLo - k * bHi) * (1 / 1000000) + bHi * errC +
+            bHi * (1 / 1000000000) + 6 / 1000000) := by
+        rw [add_assoc (cCoef * x1),
+          add_comm (bHi * errC + bHi * (1 / 1000000000) + 6 / 1000000),
+          ← add_assoc ((aLo - k * bHi) * _), ← add_assoc ((aLo - k * bHi) * _)]
+      exact hEq ▸ h4
+    exact qle (le_sub_iff_add_le.mpr hStep) h3
+  exact qle hComb h2
 
 private theorem rtu_core_bounds_spec (c : UnitDynCert) (sp : RtuUnitSpec)
-    (hVA : rtuUnitSpecValidA c sp = true) (hVB : rtuUnitSpecValidB c sp = true)
-    (hVT : rtuUnitSpecValidTanh sp = true)
+    (h1 : rtuSpec1 c sp) (h2 : rtuSpec2 c sp) (h3 : rtuSpec3 c sp)
+    (h4 : rtuSpec4 sp) (qT : rtuSpecT sp)
     (obsAbs cAbs A B wAbs x1 x3 y2 y4 : ℚ)
     (hObsLo : (3749 / 10000 : ℚ) ≤ obsAbs) (hObsHi : obsAbs ≤ 77 / 100)
     (hcGamLo : c.gamLo * obsAbs ≤ cAbs) (hcGamHi : cAbs ≤ c.gamHi * obsAbs)
@@ -590,101 +708,85 @@ private theorem rtu_core_bounds_spec (c : UnitDynCert) (sp : RtuUnitSpec)
     sp.lo2 * obsAbs ≤ y2 ∧ y2 ≤ sp.hi2 * obsAbs ∧
     sp.kwLo * wAbs ≤ y2 ∧ 0 ≤ y2 ∧ 0 ≤ y4 ∧
     sp.mr * y2 ≤ y4 ∧ y4 ≤ sp.hi4 * obsAbs := by
-  have hDA := of_decide_eq_true hVA
-  have hDB := of_decide_eq_true hVB
-  unfold rtuUnitSpecValidTanh at hVT
-  simp only [Bool.and_eq_true] at hVT
-  obtain ⟨⟨⟨⟨⟨⟨⟨hTXMax, hTXLoMax⟩, hTXHiMin⟩, hTX4Min⟩, hTC1⟩, hTX1⟩, hTC2⟩, hTX2⟩ := hVT
-  obtain ⟨_, _, _, _, hGamLo3, _, _, _, hALo0, _, _, _, hBLo0, _, _,
-    hcLoChk, hcHiChk, _, hwMinPos, hwMinChk, hx1MinPos, hx1MinChk,
-    hxMaxChk, hxMaxPos, hkLoChk, hkLoNN, hkwLoPos, hkwLeK, hkwChk,
-    hxLoMaxChk, hxLoMaxPos, hkLo2Chk, hkLo2NN, hlo2Chk, hlo2Pos,
-    hgamEffChk, hgamEffNN, hxHiMinChk, hhi2Chk⟩ := hDA
-  obtain ⟨_, hgam4EffChk, hgam4EffNN, hx4MinChk, hhi4Chk,
-    hc1Ge1, hc1Le, hc1ErrChk, hx1Max1Chk, _, hrat1Chk, htX1Pos,
-    hc2Ge1, hc2Le, hc2ErrChk, hx1Max2Chk, _, hrat2Chk, htX2Pos,
-    hratMin1, hratMin2, hratMinNN, hy2MinChk, hy2MinPos, hmrPos, hmrLe, hmrChk, _⟩ := hDB
-  have hObsPos : (0 : ℚ) < obsAbs := lt_of_lt_of_le (by decide +kernel) hObsLo
+  have q1 := h1.1; have q2 := h1.2; have q3 := h2.1; have q4 := h2.2
+  have q5 := h3.1; have q6 := h3.2; have q7 := h4.1.1; have q8 := h4.1.2
+  have hObsPos : (0 : ℚ) < obsAbs := lt_of_lt_of_le kG.1.1.1.1 hObsLo
   have hObsNN : 0 ≤ obsAbs := le_of_lt hObsPos
-  have hGamLoNN : 0 ≤ c.gamLo := qle (by decide +kernel) hGamLo3
+  have hGamLoNN : 0 ≤ c.gamLo := qle (le_of_lt kG.1.1.2.2) q1.2.1.1
   have hGamHiNN : 0 ≤ c.gamHi :=
     nonneg_of_mul_nonneg_left (qle (qmulNN hGamLoNN hObsNN) (qle hcGamLo hcGamHi)) hObsPos
-  have hBHiNN : 0 ≤ sp.bHi := qle hBLo0 (qle hBLo hBHi)
-  have hcLo : sp.cLo ≤ cAbs := qle hcLoChk (qle (qmull hObsLo hGamLoNN) hcGamLo)
-  have hcHi : cAbs ≤ sp.cHi := qle hcGamHi (qle (qmull hObsHi hGamHiNN) hcHiChk)
+  have hBHiNN : 0 ≤ sp.bHi := qle q2.1.2.2 (qle hBLo hBHi)
+  have hcLo : sp.cLo ≤ cAbs := qle q2.2.1.2 (qle (qmull hObsLo hGamLoNN) hcGamLo)
+  have hcHi : cAbs ≤ sp.cHi := qle hcGamHi (qle (qmull hObsHi hGamHiNN) q2.2.2.1)
   have hcNN : 0 ≤ cAbs := qle (qmulNN hGamLoNN hObsNN) hcGamLo
   have hwMinLe : sp.wMin ≤ wAbs :=
-    qle hwMinChk (qle (qsubR (qmull hcLo (by decide +kernel)) _) hwLo)
-  have hwNN : 0 ≤ wAbs := qle (le_of_lt hwMinPos) hwMinLe
+    qle q3.1.1.2 (qle (qsubR (qmull hcLo kG.1.2.1.1) _) hwLo)
+  have hwNN : 0 ≤ wAbs := qle (le_of_lt q3.1.1.1) hwMinLe
   have hx1MinLe : sp.x1Min ≤ x1 := by
     have h1 : wAbs - 1 / 1000000 ≤ x1 := by
       rw [← neg_add_eq_sub]; exact le_sub_iff_add_le.mp (abs_le.mp hX1W).1
-    exact qle (le_sub_iff_add_le.mpr (qle hx1MinChk hwMinLe)) h1
-  have hx1NN : 0 ≤ x1 := qle (le_of_lt hx1MinPos) hx1MinLe
+    exact qle (le_sub_iff_add_le.mpr (qle q3.1.2.2 hwMinLe)) h1
+  have hx1NN : 0 ≤ x1 := qle (le_of_lt q3.1.2.1) hx1MinLe
   have hWLeX1 : wAbs ≤ x1 + 1 / 1000000 :=
     neg_add_le_iff_le_add'.mp (le_sub_iff_add_le.mp (abs_le.mp hX1W).1)
-  have hx1LeW : x1 ≤ wAbs + 1 / 1000000 :=
-    sub_le_iff_le_add'.mp (abs_le.mp hX1W).2
+  have hx1LeW : x1 ≤ wAbs + 1 / 1000000 := sub_le_iff_le_add'.mp (abs_le.mp hX1W).2
   have hx1LeMax : x1 ≤ sp.xMax :=
-    qle hx1LeW (qle (qaddR (qle hwHi (qaddR hcHi _)) _) hxMaxChk)
+    qle hx1LeW (qle (qaddR (qle hwHi (qaddR hcHi _)) _) q3.2.1.1)
   have hT2LoK : ((sp.kLo * x1 : ℚ) : ℝ) ≤ realTanh (x1 : ℝ) :=
-    realTanh_lin_lower_of_cert hx1NN le_rfl hx1LeMax hxMaxPos hkLoChk
-      (tanhLoCert_sound hTXMax)
+    realTanh_lin_lower_of_cert hx1NN le_rfl hx1LeMax q3.2.1.2 q3.2.2.1
+      (tanhLoP_sound qT.1.1.1)
   have hy2LoW : sp.kwLo * wAbs ≤ y2 := by
     refine q_le_of_rtanh_lo hy2 hT2LoK ?_
     have h1 : sp.kLo * wAbs ≤ sp.kLo * x1 + sp.kLo * (1 / 1000000) := by
-      have h := qmull hWLeX1 hkLoNN; rwa [mul_add] at h
-    have h2 := qle hkwChk (qmull hwMinLe (sub_nonneg.mpr hkwLeK))
-    linarith only [h1, h2]
+      have h := qmull hWLeX1 q3.2.2.2; rwa [mul_add] at h
+    have h2 := q_lin_margin hwMinLe q4.1.1.2 q4.1.2.1
+    have h3 : sp.kwLo * wAbs + 1 / 1000000 + sp.kLo * (1 / 1000000) ≤
+        sp.kLo * x1 + sp.kLo * (1 / 1000000) := by
+      rw [add_right_comm, add_assoc]; exact qle h2 h1
+    exact le_of_add_le_add_right h3
   have hy2LoObs : sp.lo2 * obsAbs ≤ y2 := by
     let v : ℚ := (1 / 2) * c.gamLo * obsAbs - (1 / 1000000000 + 1 / 1000000)
     have hvLeX1 : v ≤ x1 := by
       have h1 : (1 / 2 : ℚ) * c.gamLo * obsAbs - 1 / 1000000000 ≤ wAbs := by
-        have h := qmull hcGamLo (by decide +kernel : (0 : ℚ) ≤ 1 / 2)
-        rw [← mul_assoc] at h
+        have h := qmull hcGamLo kG.1.2.1.1; rw [← mul_assoc] at h
         exact qle (qsubR h _) hwLo
       have h2 : wAbs - 1 / 1000000 ≤ x1 := by
         rw [← neg_add_eq_sub]; exact le_sub_iff_add_le.mp (abs_le.mp hX1W).1
-      dsimp only [v]; linarith only [h1, h2]
-    have hDiffLo2 : 0 ≤ sp.kLo2 * ((1 / 2) * c.gamLo) - sp.lo2 := by
-      have hPosTerm : (0 : ℚ) ≤ sp.kLo2 * (1 / 1000000000 + 1 / 1000000) + 1 / 1000000 :=
-        add_nonneg (mul_nonneg hkLo2NN (by decide +kernel)) (by decide +kernel)
-      have h : 0 ≤ (sp.kLo2 * ((1 / 2) * c.gamLo) - sp.lo2) * (3749 / 10000) := by
-        linarith only [hlo2Chk, hPosTerm]
-      exact nonneg_of_mul_nonneg_left h (by decide +kernel)
-    have hMLo2 := qmull hObsLo hDiffLo2
-    have h1 : sp.lo2 * obsAbs + sp.kLo2 * (1 / 1000000000 + 1 / 1000000) + 1 / 1000000 ≤
+      dsimp only [v]; rw [← sub_sub]; exact qle (qsubR h1 _) h2
+    have hPosTerm : (0 : ℚ) ≤ sp.kLo2 * (1 / 1000000000 + 1 / 1000000) + 1 / 1000000 :=
+      add_nonneg (mul_nonneg q4.2.2.1 kS.2.2.2.2) kG.1.1.1.2
+    have h1 : sp.lo2 * obsAbs + (sp.kLo2 * (1 / 1000000000 + 1 / 1000000) + 1 / 1000000) ≤
         sp.kLo2 * ((1 / 2) * c.gamLo) * obsAbs := by
-      linarith only [hlo2Chk, hMLo2]
+      have hChk : sp.lo2 * (3749 / 10000) +
+          (sp.kLo2 * (1 / 1000000000 + 1 / 1000000) + 1 / 1000000) ≤
+          sp.kLo2 * ((1 / 2) * c.gamLo) * (3749 / 10000) := by rw [← add_assoc]; exact q4.2.2.2
+      exact q_scale_add_le kG.1.1.1.1 hObsLo hPosTerm hChk
+    have h1V : sp.lo2 * obsAbs + 1 / 1000000 ≤ sp.kLo2 * v := by
+      dsimp only [v]
+      rw [mul_sub, ← mul_assoc, le_sub_iff_add_le, add_right_comm, add_assoc]; exact h1
     have hvNN : 0 ≤ v := by
-      have hLoObs : 0 ≤ sp.lo2 * obsAbs := mul_nonneg (le_of_lt hlo2Pos) hObsNN
-      have hv0 : 0 ≤ sp.kLo2 * v := by dsimp only [v]; linarith only [h1, hLoObs]
+      have hv0 : 0 < sp.kLo2 * v :=
+        lt_of_lt_of_le (add_pos_of_pos_of_nonneg (mul_pos q5.1.1.1 hObsPos) kG.1.1.1.2) h1V
       by_cases hk2 : sp.kLo2 = 0
-      · rw [hk2] at h1
-        have hPosP : 0 < sp.lo2 * obsAbs := mul_pos hlo2Pos hObsPos
-        linarith only [h1, hPosP]
-      · exact nonneg_of_mul_nonneg_right hv0 (lt_of_le_of_ne hkLo2NN (Ne.symm hk2))
+      · rw [hk2, zero_mul] at hv0; exact absurd hv0 (lt_irrefl 0)
+      · exact nonneg_of_mul_nonneg_right (le_of_lt hv0) (lt_of_le_of_ne q4.2.2.1 (Ne.symm hk2))
     have hvLeMax : v ≤ sp.xLoMax := by
       have h1' : (1 / 2 : ℚ) * c.gamLo * obsAbs ≤ (1 / 2) * c.gamLo * (77 / 100) :=
-        qmull hObsHi (qmulNN (by decide +kernel) hGamLoNN)
-      dsimp only [v]; linarith only [h1', hxLoMaxChk]
-    have hTV : ((sp.kLo2 * v : ℚ) : ℝ) ≤ realTanh (x1 : ℝ) :=
-      realTanh_lin_lower_of_cert hvNN hvLeX1 hvLeMax hxLoMaxPos hkLo2Chk
-        (tanhLoCert_sound hTXLoMax)
-    refine q_le_of_rtanh_lo hy2 hTV ?_
-    dsimp only [v]; linarith only [h1]
+        qmull hObsHi (qmulNN kG.1.2.1.1 hGamLoNN)
+      exact qle (sub_le_self _ kS.2.2.2.2) (qle h1' q4.1.2.2)
+    exact q_le_of_rtanh_lo hy2
+      (realTanh_lin_lower_of_cert hvNN hvLeX1 hvLeMax q4.2.1.1 q4.2.1.2
+        (tanhLoP_sound qT.1.1.2)) h1V
   have hy2HiObs : y2 ≤ sp.hi2 * obsAbs := by
     have hx1LeEff : x1 ≤ sp.gamEff * obsAbs := by
       have h1 : x1 ≤ c.gamHi * obsAbs + (1 / 1000000000 + 1 / 1000000) := by
-        linarith only [hx1LeW, hwHi, hcGamHi]
-      have hDiff : 0 ≤ sp.gamEff - c.gamHi := by
-        have h : 0 ≤ (sp.gamEff - c.gamHi) * (3749 / 10000) := by linarith only [hgamEffChk]
-        exact nonneg_of_mul_nonneg_left h (by decide +kernel)
-      have hM := qmull hObsLo hDiff
-      linarith only [h1, hgamEffChk, hM]
-    exact realTanh_lin_upper_of_cert hObsLo hx1LeEff hgamEffNN hxHiMinChk
-      (tanhHiCert_sound hTXHiMin) hhi2Chk hy2
-  have hcPlusNN : 0 ≤ cAbs + 1 / 1000000000 := add_nonneg hcNN (by decide +kernel)
+        rw [← add_assoc]; exact qle hx1LeW (qaddR (qle hwHi (qaddR hcGamHi _)) _)
+      have hChk : c.gamHi * (3749 / 10000) + (1 / 1000000000 + 1 / 1000000) ≤
+          sp.gamEff * (3749 / 10000) := by rw [← add_assoc]; exact q5.1.1.2
+      exact qle h1 (q_scale_add_le kG.1.1.1.1 hObsLo kS.2.2.2.2 hChk)
+    exact realTanh_lin_upper_of_cert hObsLo hx1LeEff q5.1.2.1 q5.1.2.2
+      (tanhHiP_sound qT.1.2.1) q5.2.1.1 hy2
+  have hcPlusNN : 0 ≤ cAbs + 1 / 1000000000 := add_nonneg hcNN kG.1.1.2.1
   have hAWLo : sp.aLo * wAbs ≤ A * wAbs := qmulr hALo hwNN
   have hAWHi : A * wAbs ≤ sp.aHi * wAbs := qmulr hAHi hwNN
   have hBCHi : B * (cAbs + 1 / 1000000000) ≤ sp.bHi * (cAbs + 1 / 1000000000) :=
@@ -692,96 +794,74 @@ private theorem rtu_core_bounds_spec (c : UnitDynCert) (sp : RtuUnitSpec)
   have hX3CoreLo : sp.aLo * wAbs - sp.bHi * (cAbs + 1 / 1000000000) - 6 / 1000000 ≤ x3 :=
     qle (qsubR (qsub hAWLo hBCHi) _) hX3Lo
   have hX3CoreHi : x3 ≤ (sp.aHi + sp.bHi) * (cAbs + 1 / 1000000000) + 6 / 1000000 := by
-    have h1 := qle hX3Hi (qaddR (qadd (qle hAWHi (qmull hwHi (qle hALo0 (qle hALo hAHi)))) hBCHi) _)
-    linarith only [h1]
+    have h1 := qle hX3Hi
+      (qaddR (qadd (qle hAWHi (qmull hwHi (qle q2.1.1.1 (qle hALo hAHi)))) hBCHi) _)
+    rwa [← add_mul] at h1
   have hTanhRatio : (sp.ratMin : ℝ) * realTanh (x1 : ℝ) ≤ realTanh (x3 : ℝ) := by
+    have hx1R0 : (0 : ℝ) ≤ (x1 : ℝ) := Rat.cast_nonneg.mpr hx1NN
+    have hTx1NN : 0 ≤ realTanh (x1 : ℝ) := realTanh_nonneg hx1R0
     by_cases hSplit : wAbs ≤ (3 / 4 : ℚ) * cAbs
-    · have hcLe2W : cAbs ≤ 2 * wAbs + 2 / 1000000000 := by linarith only [hwLo]
-      have hx3Ge : sp.c1 * x1 ≤ x3 := by
-        have h1 : sp.bHi * cAbs ≤ sp.bHi * (2 * wAbs + 2 / 1000000000) := qmull hcLe2W hBHiNN
-        have h2 : (sp.aLo - 2 * sp.bHi) * wAbs - sp.bHi * (2 / 1000000000) -
-            sp.bHi * (1 / 1000000000) - 6 / 1000000 ≤ x3 := by
-          linarith only [h1, hX3CoreLo]
-        have h3 : (sp.aLo - 2 * sp.bHi) * x1 - (sp.aLo - 2 * sp.bHi) * (1 / 1000000) ≤
-            (sp.aLo - 2 * sp.bHi) * wAbs := by
-          have hPos : 0 ≤ sp.aLo - 2 * sp.bHi := by linarith only [hc1Ge1, hc1Le]
-          have hW : x1 - 1 / 1000000 ≤ wAbs := by linarith only [hx1LeW]
-          have hM := qmull hW hPos; linarith only [hM]
-        have h4 : (sp.aLo - 2 * sp.bHi - sp.c1) * sp.x1Min ≤
-            (sp.aLo - 2 * sp.bHi - sp.c1) * x1 :=
-          qmull hx1MinLe (sub_nonneg.mpr hc1Le)
-        linarith only [h2, h3, h4, hc1ErrChk]
-      have hx1Le1 : x1 ≤ sp.x1Max1 := by
-        have h1 : (3 / 4 : ℚ) * cAbs ≤ (3 / 4) * sp.cHi := qmull hcHi (by decide +kernel)
-        linarith only [hx1LeW, hSplit, h1, hx1Max1Chk]
-      have hR1 := realTanh_ratio_lower_of_cert hx1NN hx1Le1 hc1Ge1 hx3Ge
-        (tanhLoCert_sound hTC1) (tanhHiCert_sound hTX1) htX1Pos hrat1Chk
-      exact le_trans (mul_le_mul_of_nonneg_right (q_cast_le hratMin1)
-        (realTanh_nonneg (by simpa only [Rat.cast_zero] using q_cast_le hx1NN))) hR1
-    · have hBig : (3 / 4 : ℚ) * cAbs ≤ wAbs := le_of_not_ge hSplit
-      have hcLe43W : cAbs ≤ (4 / 3 : ℚ) * wAbs := by linarith only [hBig]
-      have hx3Ge : sp.c2 * x1 ≤ x3 := by
-        have h1 : sp.bHi * cAbs ≤ sp.bHi * ((4 / 3) * wAbs) := qmull hcLe43W hBHiNN
-        have h2 : (sp.aLo - (4 / 3) * sp.bHi) * wAbs - sp.bHi * (1 / 1000000000) - 6 / 1000000 ≤
-            x3 := by linarith only [h1, hX3CoreLo]
-        have h3 : (sp.aLo - (4 / 3) * sp.bHi) * x1 -
-            (sp.aLo - (4 / 3) * sp.bHi) * (1 / 1000000) ≤
-            (sp.aLo - (4 / 3) * sp.bHi) * wAbs := by
-          have hPos : 0 ≤ sp.aLo - (4 / 3) * sp.bHi := by linarith only [hc2Ge1, hc2Le]
-          have hW : x1 - 1 / 1000000 ≤ wAbs := by linarith only [hx1LeW]
-          have hM := qmull hW hPos; linarith only [hM]
-        have h4 : (sp.aLo - (4 / 3) * sp.bHi - sp.c2) * sp.x1Min ≤
-            (sp.aLo - (4 / 3) * sp.bHi - sp.c2) * x1 :=
-          qmull hx1MinLe (sub_nonneg.mpr hc2Le)
-        linarith only [h2, h3, h4, hc2ErrChk]
+    · have hcLe2W : cAbs ≤ 2 * wAbs + 2 / 1000000000 := by
+        have h := qmull (sub_le_iff_le_add.mp hwLo) kC.2.2.2
+        rwa [← mul_assoc, kC.1.1, one_mul, mul_add, kC.1.2] at h
+      have hx3Ge :=
+        q_x3_ratio_step hBHiNN q6.1.2.1 q6.1.2.2 hx1MinLe hx1LeW hcLe2W hX3CoreLo q6.2.1.1
+      have hx1Le1 : x1 ≤ sp.x1Max1 :=
+        qle hx1LeW (qle (qaddR (qle hSplit (qmull hcHi kG.1.2.1.2)) _) q6.2.1.2)
+      exact le_trans (mul_le_mul_of_nonneg_right (q_cast_le q7.2.2.1) hTx1NN)
+        (realTanh_ratio_lower_of_cert hx1NN hx1Le1 q6.1.2.1 hx3Ge
+          (tanhLoP_sound qT.2.1.1) (tanhHiP_sound qT.2.1.2) q6.2.2.2 q6.2.2.1)
+    · have hcLe43W : cAbs ≤ (4 / 3 : ℚ) * wAbs + 0 := by
+        have h := qmull (le_of_not_ge hSplit) kC.2.1.2
+        rwa [← mul_assoc, kC.2.1.1, one_mul, ← add_zero ((4 / 3 : ℚ) * wAbs)] at h
+      have hx3Ge := q_x3_ratio_step hBHiNN q7.1.1.1 q7.1.1.2 hx1MinLe hx1LeW hcLe43W hX3CoreLo
+        (by rw [mul_zero, add_zero]; exact q7.1.2.1)
       have hx1Le2 : x1 ≤ sp.x1Max2 :=
-        qle hx1LeW (qle (qaddR (qle hwHi (qaddR hcHi _)) _) hx1Max2Chk)
-      have hR2 := realTanh_ratio_lower_of_cert hx1NN hx1Le2 hc2Ge1 hx3Ge
-        (tanhLoCert_sound hTC2) (tanhHiCert_sound hTX2) htX2Pos hrat2Chk
-      exact le_trans (mul_le_mul_of_nonneg_right (q_cast_le hratMin2)
-        (realTanh_nonneg (by simpa only [Rat.cast_zero] using q_cast_le hx1NN))) hR2
+        qle hx1LeW (qle (qaddR (qle hwHi (qaddR hcHi _)) _) q7.1.2.2)
+      exact le_trans (mul_le_mul_of_nonneg_right (q_cast_le q7.2.2.2) hTx1NN)
+        (realTanh_ratio_lower_of_cert hx1NN hx1Le2 q7.1.1.1 hx3Ge
+          (tanhLoP_sound qT.2.2.1) (tanhHiP_sound qT.2.2.2) q7.2.1.2 q7.2.1.1)
   have hy4HiObs : y4 ≤ sp.hi4 * obsAbs := by
     have hx3LeEff : x3 ≤ sp.gam4Eff * obsAbs := by
-      have hABNN : 0 ≤ sp.aHi + sp.bHi := add_nonneg (qle hALo0 (qle hALo hAHi)) hBHiNN
-      have h1 : (sp.aHi + sp.bHi) * cAbs ≤ (sp.aHi + sp.bHi) * c.gamHi * obsAbs := by
-        rw [mul_assoc]; exact qmull hcGamHi hABNN
+      have hABNN : 0 ≤ sp.aHi + sp.bHi := add_nonneg (qle q2.1.1.1 (qle hALo hAHi)) hBHiNN
+      have h1 : x3 ≤ (sp.aHi + sp.bHi) * c.gamHi * obsAbs +
+          ((sp.aHi + sp.bHi) * (1 / 1000000000) + 6 / 1000000) := by
+        have hM : (sp.aHi + sp.bHi) * cAbs ≤ (sp.aHi + sp.bHi) * c.gamHi * obsAbs := by
+          rw [mul_assoc]; exact qmull hcGamHi hABNN
+        rw [mul_add, add_assoc] at hX3CoreHi; exact qle hX3CoreHi (qaddR hM _)
       have hPosTerm : (0 : ℚ) ≤ (sp.aHi + sp.bHi) * (1 / 1000000000) + 6 / 1000000 :=
-        add_nonneg (mul_nonneg hABNN (by decide +kernel)) (by decide +kernel)
-      have hDiff : 0 ≤ sp.gam4Eff - (sp.aHi + sp.bHi) * c.gamHi := by
-        have h : 0 ≤ (sp.gam4Eff - (sp.aHi + sp.bHi) * c.gamHi) * (3749 / 10000) := by
-          linarith only [hgam4EffChk, hPosTerm]
-        exact nonneg_of_mul_nonneg_left h (by decide +kernel)
-      have hM := qmull hObsLo hDiff
-      linarith only [hX3CoreHi, h1, hgam4EffChk, hM]
-    exact realTanh_lin_upper_of_cert hObsLo hx3LeEff hgam4EffNN hx4MinChk
-      (tanhHiCert_sound hTX4Min) hhi4Chk hy4
+        add_nonneg (mul_nonneg hABNN kG.1.1.2.1) kC.2.2.1
+      have hChk : (sp.aHi + sp.bHi) * c.gamHi * (3749 / 10000) +
+          ((sp.aHi + sp.bHi) * (1 / 1000000000) + 6 / 1000000) ≤
+          sp.gam4Eff * (3749 / 10000) := by rw [← add_assoc]; exact q5.2.2.1
+      exact qle h1 (q_scale_add_le kG.1.1.1.1 hObsLo hPosTerm hChk)
+    exact realTanh_lin_upper_of_cert hObsLo hx3LeEff q5.2.2.2 q6.1.1.1
+      (tanhHiP_sound qT.1.2.2) q6.1.1.2 hy4
   have hy2MinLe : sp.y2Min ≤ y2 :=
-    qle hy2MinChk (qle (qmull hObsLo (le_of_lt hlo2Pos)) hy2LoObs)
-  have hy2NN : 0 ≤ y2 := qle (le_of_lt hy2MinPos) hy2MinLe
+    qle q8.1.1.2 (qle (qmull hObsLo (le_of_lt q5.1.1.1)) hy2LoObs)
+  have hy2NN : 0 ≤ y2 := qle (le_of_lt q8.1.2.1) hy2MinLe
   have hy4Ge : sp.mr * y2 ≤ y4 := by
-    have hY2Sub : (y2 : ℝ) - 1 / 1000000 ≤ realTanh (x1 : ℝ) := by
-      have h := (abs_le.mp hy2).2; linarith only [h]
+    have hY2Sub : (y2 : ℝ) - 1 / 1000000 ≤ realTanh (x1 : ℝ) :=
+      sub_le_comm.mp (abs_le.mp hy2).2
     have hY4Sub : realTanh (x3 : ℝ) - 1 / 1000000 ≤ (y4 : ℝ) := by
-      have h := (abs_le.mp hy4).1; linarith only [h]
-    have hR : (sp.ratMin : ℝ) * ((y2 : ℝ) - 1 / 1000000) - 1 / 1000000 ≤ (y4 : ℝ) := by
-      have hM := mul_le_mul_of_nonneg_left hY2Sub
-        (by simpa only [Rat.cast_zero] using q_cast_le hratMinNN)
-      linarith only [hM, hTanhRatio, hY4Sub]
+      rw [← neg_add_eq_sub]; exact le_sub_iff_add_le.mp (abs_le.mp hy4).1
+    have hR : (sp.ratMin : ℝ) * ((y2 : ℝ) - 1 / 1000000) - 1 / 1000000 ≤ (y4 : ℝ) :=
+      le_trans (sub_le_sub_right (le_trans (mul_le_mul_of_nonneg_left hY2Sub
+        (Rat.cast_nonneg.mpr q8.1.1.1)) hTanhRatio) _) hY4Sub
     have hQ : sp.mr * y2 ≤ sp.ratMin * (y2 - 1 / 1000000) - 1 / 1000000 := by
-      have hM := qmull hy2MinLe (sub_nonneg.mpr hmrLe)
-      linarith only [hM, hmrChk]
+      have hM := q_lin_margin hy2MinLe q8.2.1.1 q8.2.1.2
+      rw [mul_sub, sub_sub, ← add_one_mul]; exact le_sub_iff_add_le.mpr hM
     exact (Rat.cast_le (K := ℝ)).mp (by
       have hQR := q_cast_le hQ
       rw [Rat.cast_mul, Rat.cast_sub, Rat.cast_mul, Rat.cast_sub, q_cast_1e6] at hQR
-      rw [Rat.cast_mul]
-      exact le_trans hQR hR)
-  exact ⟨hy2LoObs, hy2HiObs, hy2LoW, hy2NN, qmulNN (le_of_lt hmrPos) hy2NN |>.trans hy4Ge,
+      rw [Rat.cast_mul]; exact le_trans hQR hR)
+  exact ⟨hy2LoObs, hy2HiObs, hy2LoW, hy2NN, qmulNN (le_of_lt q8.1.2.2) hy2NN |>.trans hy4Ge,
     hy4Ge, hy4HiObs⟩
 
 private theorem rtu_out_bounds_spec (c : UnitDynCert) (sp : RtuUnitSpec)
-    (hVA : rtuUnitSpecValidA c sp = true) (hVB : rtuUnitSpecValidB c sp = true)
-    (hVT : rtuUnitSpecValidTanh sp = true)
-    (obsAbs cAbs A B w wOther : ℚ) (h1 h3 : Acorn.DiagonalRtu.Finite32)
+    (h1 : rtuSpec1 c sp) (h2 : rtuSpec2 c sp) (h3 : rtuSpec3 c sp)
+    (h4 : rtuSpec4 sp) (qT : rtuSpecT sp)
+    (obsAbs cAbs A B w wOther : ℚ) (hf1 hf3 : Acorn.DiagonalRtu.Finite32)
     (sgnB : ℚ) (hSgn : sgnB = 1 ∨ sgnB = -1)
     (hObsLo : (3749 / 10000 : ℚ) ≤ obsAbs) (hObsHi : obsAbs ≤ 77 / 100)
     (hcGamLo : c.gamLo * obsAbs ≤ cAbs) (hcGamHi : cAbs ≤ c.gamHi * obsAbs)
@@ -789,10 +869,10 @@ private theorem rtu_out_bounds_spec (c : UnitDynCert) (sp : RtuUnitSpec)
     (hBLo : sp.bLo ≤ B) (hBHi : B ≤ sp.bHi)
     (hwLo : (1 / 2 : ℚ) * cAbs - 1 / 1000000000 ≤ |w|)
     (hwHi : |w| ≤ cAbs + 1 / 1000000000) (hwOLe : |wOther| ≤ cAbs + 1 / 1000000000)
-    (hh1E : |numerical32 h1.value - w| ≤ 1 / 1000000)
-    (hh3E : |numerical32 h3.value - (A * w + sgnB * B * wOther)| ≤ 6 / 1000000) :
-    let o2 := Conversion.narrow (PortableTrig.tanhWide64 (Conversion.widen h1.value))
-    let o4 := Conversion.narrow (PortableTrig.tanhWide64 (Conversion.widen h3.value))
+    (hh1E : |numerical32 hf1.value - w| ≤ 1 / 1000000)
+    (hh3E : |numerical32 hf3.value - (A * w + sgnB * B * wOther)| ≤ 6 / 1000000) :
+    let o2 := Conversion.narrow (PortableTrig.tanhWide64 (Conversion.widen hf1.value))
+    let o4 := Conversion.narrow (PortableTrig.tanhWide64 (Conversion.widen hf3.value))
     sp.lo2 * obsAbs ≤ |numerical32 o2| ∧
     |numerical32 o2| ≤ sp.hi2 * obsAbs ∧
     sp.kwLo * |w| ≤ |numerical32 o2| ∧
@@ -800,62 +880,49 @@ private theorem rtu_out_bounds_spec (c : UnitDynCert) (sp : RtuUnitSpec)
     sp.mr * |numerical32 o2| ≤ |numerical32 o4| ∧
     |numerical32 o4| ≤ sp.hi4 * obsAbs := by
   intro o2 o4
-  have hDA := of_decide_eq_true hVA
-  have hT2 := rtu_tanhNarrow_err h1; have hT4 := rtu_tanhNarrow_err h3
-  have hB0 : (0 : ℚ) ≤ B := qle hDA.2.2.2.2.2.2.2.2.2.2.2.2.1 hBLo
+  have hT2 := rtu_tanhNarrow_err hf1; have hT4 := rtu_tanhNarrow_err hf3
+  have hB0 : (0 : ℚ) ≤ B := qle h1.2.1.2.2 hBLo
   have hSgnAbs : |sgnB * B * wOther| ≤ B * (cAbs + 1 / 1000000000) := by
     rcases hSgn with rfl | rfl
     · rw [one_mul, abs_mul, abs_of_nonneg hB0]; exact qmull hwOLe hB0
     · rw [neg_mul, one_mul, neg_mul, abs_neg, abs_mul, abs_of_nonneg hB0]; exact qmull hwOLe hB0
-  have hGamLoNN : 0 ≤ c.gamLo := qle (by decide +kernel) hDA.2.2.2.2.1
-  have hcLo : sp.cLo ≤ cAbs :=
-    qle hDA.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 (qle (qmull hObsLo hGamLoNN) hcGamLo)
-  have hwGe2 : (1 / 1000000 : ℚ) ≤ |w| := by
-    have h1 := hDA.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
-    have h2 := hDA.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
-    have h3 := hDA.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
-    have hwMinLe : sp.wMin ≤ |w| :=
-      qle h1 (qle (qsubR (qmull hcLo (by decide +kernel)) _) hwLo)
-    linarith
   rcases le_or_gt 0 w with hwNN | hwNeg
   · have hwAbs : |w| = w := abs_of_nonneg hwNN
-    have hh3Lo : A * |w| - B * (cAbs + 1 / 1000000000) - 6 / 1000000 ≤ numerical32 h3.value := by
-      have h1 : A * w + sgnB * B * wOther - 6 / 1000000 ≤ numerical32 h3.value := by
+    have hh3Lo : A * |w| - B * (cAbs + 1 / 1000000000) - 6 / 1000000 ≤ numerical32 hf3.value := by
+      have ha : A * w + sgnB * B * wOther - 6 / 1000000 ≤ numerical32 hf3.value := by
         rw [← neg_add_eq_sub]; exact le_sub_iff_add_le.mp (abs_le.mp hh3E).1
       rw [hwAbs]
-      have h2 := qsubR (qaddL (abs_le.mp hSgnAbs).1 (A * w)) (6 / 1000000)
-      rw [← sub_eq_add_neg] at h2; exact qle h2 h1
-    have hh3Hi : numerical32 h3.value ≤ A * |w| + B * (cAbs + 1 / 1000000000) + 6 / 1000000 := by
+      have hb := qsubR (qaddL (abs_le.mp hSgnAbs).1 (A * w)) (6 / 1000000)
+      rw [← sub_eq_add_neg] at hb; exact qle hb ha
+    have hh3Hi : numerical32 hf3.value ≤ A * |w| + B * (cAbs + 1 / 1000000000) + 6 / 1000000 := by
       rw [hwAbs]
       exact qle (sub_le_iff_le_add'.mp (abs_le.mp hh3E).2)
         (qaddR (qaddL (abs_le.mp hSgnAbs).2 _) _)
-    have hC := rtu_core_bounds_spec c sp hVA hVB hVT obsAbs cAbs A B |w|
-      (numerical32 h1.value) (numerical32 h3.value) (numerical32 o2) (numerical32 o4)
+    have hC := rtu_core_bounds_spec c sp h1 h2 h3 h4 qT obsAbs cAbs A B |w|
+      (numerical32 hf1.value) (numerical32 hf3.value) (numerical32 o2) (numerical32 o4)
       hObsLo hObsHi hcGamLo hcGamHi hALo hAHi hBLo hBHi hwLo hwHi
       (by rw [hwAbs]; exact hh1E) hh3Lo hh3Hi hT2.2 hT4.2
     rw [abs_of_nonneg hC.2.2.2.1, abs_of_nonneg hC.2.2.2.2.1]
     exact ⟨hC.1, hC.2.1, hC.2.2.1, qmulNN hC.2.2.2.1 hC.2.2.2.2.1,
       hC.2.2.2.2.2.1, hC.2.2.2.2.2.2⟩
   · have hwAbs : |w| = -w := abs_of_neg hwNeg
-    have hh3Lo : A * |w| - B * (cAbs + 1 / 1000000000) - 6 / 1000000 ≤ -numerical32 h3.value := by
-      have h1 := neg_le_neg (sub_le_iff_le_add'.mp (abs_le.mp hh3E).2)
-      rw [neg_add, neg_add, ← mul_neg, ← hwAbs, ← sub_eq_add_neg, ← sub_eq_add_neg] at h1
-      exact qle (qsubR (qsubL (abs_le.mp hSgnAbs).2 (A * |w|)) (6 / 1000000)) h1
-    have hh3Hi : -numerical32 h3.value ≤ A * |w| + B * (cAbs + 1 / 1000000000) + 6 / 1000000 := by
-      have h1 : A * w + sgnB * B * wOther - 6 / 1000000 ≤ numerical32 h3.value := by
+    have hh3Lo : A * |w| - B * (cAbs + 1 / 1000000000) - 6 / 1000000 ≤ -numerical32 hf3.value := by
+      have ha := neg_le_neg (sub_le_iff_le_add'.mp (abs_le.mp hh3E).2)
+      rw [neg_add, neg_add, ← mul_neg, ← hwAbs, ← sub_eq_add_neg, ← sub_eq_add_neg] at ha
+      exact qle (qsubR (qsubL (abs_le.mp hSgnAbs).2 (A * |w|)) (6 / 1000000)) ha
+    have hh3Hi : -numerical32 hf3.value ≤ A * |w| + B * (cAbs + 1 / 1000000000) + 6 / 1000000 := by
+      have ha : A * w + sgnB * B * wOther - 6 / 1000000 ≤ numerical32 hf3.value := by
         rw [← neg_add_eq_sub]; exact le_sub_iff_add_le.mp (abs_le.mp hh3E).1
-      have h2 := neg_le_neg h1
-      rw [neg_sub, sub_eq_add_neg, neg_add, ← mul_neg, ← hwAbs, add_comm (6 / 1000000)] at h2
-      have h3 : -(sgnB * B * wOther) ≤ B * (cAbs + 1 / 1000000000) :=
+      have hb := neg_le_neg ha
+      rw [neg_sub, sub_eq_add_neg, neg_add, ← mul_neg, ← hwAbs, add_comm (6 / 1000000)] at hb
+      have hc : -(sgnB * B * wOther) ≤ B * (cAbs + 1 / 1000000000) :=
         neg_le.mp (abs_le.mp hSgnAbs).1
-      exact qle h2 (qaddR (qaddL h3 _) _)
-    have hT2' := rtanh_neg_err hT2.2
-    have hT4' := rtanh_neg_err hT4.2
-    have hC := rtu_core_bounds_spec c sp hVA hVB hVT obsAbs cAbs A B |w|
-      (-numerical32 h1.value) (-numerical32 h3.value) (-numerical32 o2) (-numerical32 o4)
+      exact qle hb (qaddR (qaddL hc _) _)
+    have hC := rtu_core_bounds_spec c sp h1 h2 h3 h4 qT obsAbs cAbs A B |w|
+      (-numerical32 hf1.value) (-numerical32 hf3.value) (-numerical32 o2) (-numerical32 o4)
       hObsLo hObsHi hcGamLo hcGamHi hALo hAHi hBLo hBHi hwLo hwHi
       (by rw [hwAbs, sub_neg_eq_add, neg_add_eq_sub, abs_sub_comm]; exact hh1E)
-      hh3Lo hh3Hi hT2' hT4'
+      hh3Lo hh3Hi (rtanh_neg_err hT2.2) (rtanh_neg_err hT4.2)
     have ho2NP : numerical32 o2 ≤ 0 := neg_nonneg.mp hC.2.2.2.1
     have ho4NP : numerical32 o4 ≤ 0 := neg_nonneg.mp hC.2.2.2.2.1
     rw [abs_of_nonpos ho2NP, abs_of_nonpos ho4NP]
@@ -882,12 +949,11 @@ private theorem rtu_gamma_u_bounds_gen {d : Nat} (dyn : UnitDynamics)
   dsimp only at hDot
   have hRowObsLe : |numerical32 (row.get b).value * numerical32 (obs32.get b)| ≤ 1 := by
     rw [abs_mul]
-    exact qle (qmul hwB.2 (qle hObsB.2.2 (by decide +kernel : (77 / 100 : ℚ) ≤ 1))
-      (qabsNN _) zero_le_one) (by rw [mul_one])
+    exact qle (qmul hwB.2 (qle hObsB.2.2 kG.1.2.2.1) (qabsNN _) zero_le_one) (by rw [mul_one])
   have hProd := binary64_mul_finite_error _ _ (Conversion.widen_finite _ (row.get b).finite)
     (Conversion.widen_finite _ hObsB.1) (by
       rw [numerical_widen_exact _ (row.get b).finite, numerical_widen_exact _ hObsB.1]
-      exact qle hRowObsLe (by decide +kernel))
+      exact qle hRowObsLe kG.1.2.2.2)
   have huErr : |numerical64 (Acorn.DiagonalRtu.dotProduct64 row obs32) -
       numerical32 (row.get b).value * numerical32 (obs32.get b)| ≤ 1 / 137438953472 := by
     have h := hProd.2
@@ -895,23 +961,22 @@ private theorem rtu_gamma_u_bounds_gen {d : Nat} (dyn : UnitDynamics)
     rw [hDot.2.2]; exact h
   have huLo : (1 / 2 : ℚ) * |numerical32 (obs32.get b)| - 1 / 137438953472 ≤
       |numerical64 (Acorn.DiagonalRtu.dotProduct64 row obs32)| :=
-    q_abs_ge_of_sub huErr
-      (by rw [abs_mul]; exact qmulr hwB.1 (qabsNN _))
+    q_abs_ge_of_sub huErr (by rw [abs_mul]; exact qmulr hwB.1 (qabsNN _))
   have huHi : |numerical64 (Acorn.DiagonalRtu.dotProduct64 row obs32)| ≤
       |numerical32 (obs32.get b)| + 1 / 137438953472 :=
     q_abs_le_of_sub huErr
       (by rw [abs_mul]; exact qle (qmulr hwB.2 (qabsNN _)) (by rw [one_mul]))
-  have hGamPos : 0 < numerical64 dyn.gamma := lt_of_lt_of_le (by decide +kernel) hGamLo
+  have hGamPos : 0 < numerical64 dyn.gamma := lt_of_lt_of_le kG.1.1.2.2 hGamLo
   have hGamNN : 0 ≤ numerical64 dyn.gamma := le_of_lt hGamPos
   have hGamULe : |numerical64 dyn.gamma *
       numerical64 (Acorn.DiagonalRtu.dotProduct64 row obs32)| ≤ 1 := by
     rw [abs_mul, abs_of_pos hGamPos]
     have huHi1 : |numerical64 (Acorn.DiagonalRtu.dotProduct64 row obs32)| ≤ 1 :=
-      qle huHi (qle (qaddR hObsB.2.2 _) (by decide +kernel))
+      qle huHi (qle (qaddR hObsB.2.2 _) kG.2.1.1.1)
     exact qle (qmul hGamHi huHi1 (qabsNN _) zero_le_one) (by rw [mul_one])
-  have hGM := binary64_mul_finite_error dyn.gamma _ hGamF hDot.1 (qle hGamULe (by decide +kernel))
+  have hGM := binary64_mul_finite_error dyn.gamma _ hGamF hDot.1 (qle hGamULe kG.1.2.2.2)
   have hS : numerical64 dyn.gamma * (1 / 137438953472 : ℚ) ≤ 1 / 10000000000 :=
-    qle (qmulr hGamHi (by decide +kernel)) (by decide +kernel)
+    qle (qmulr hGamHi kG.2.1.1.2) kG.2.1.2.1
   refine ⟨hGM.1, ?_, ?_⟩
   · have hM := qmull huLo hGamNN
     rw [mul_sub, ← mul_assoc, mul_comm (numerical64 dyn.gamma) (1 / 2 : ℚ), mul_assoc] at hM
@@ -919,44 +984,42 @@ private theorem rtu_gamma_u_bounds_gen {d : Nat} (dyn : UnitDynamics)
         |numerical64 dyn.gamma * numerical64 (Acorn.DiagonalRtu.dotProduct64 row obs32)| := by
       rw [abs_mul, abs_of_pos hGamPos]; exact qle (qsubL hS _) hM
     have h2 := q_abs_ge_of_sub hGM.2 h1; rw [sub_sub] at h2
-    exact qle (qsubL (by decide +kernel) _) h2
+    exact qle (qsubL kG.2.1.2.2 _) h2
   · have hM := qmull huHi hGamNN
     rw [mul_add] at hM
     have h1 : |numerical64 dyn.gamma * numerical64 (Acorn.DiagonalRtu.dotProduct64 row obs32)| ≤
         cAbs + 1 / 10000000000 := by
       rw [abs_mul, abs_of_pos hGamPos]; exact qle hM (qaddL hS _)
     have h2 := q_abs_le_of_sub hGM.2 h1; rw [add_assoc] at h2
-    exact qle h2 (qaddL (by decide +kernel) _)
+    exact qle h2 (qaddL kG.2.1.2.2 _)
 
 private theorem rtu_AB_bounds_spec (c : UnitDynCert) (sp : RtuUnitSpec)
-    (hVA : rtuUnitSpecValidA c sp = true) (g phi : ℚ)
+    (h1 : rtuSpec1 c sp) (g phi : ℚ)
     (hgLo : c.gLo ≤ g) (hgHi : g ≤ c.gHi)
     (hpLo : c.phiLo ≤ phi) (hpHi : phi ≤ c.phiHi) :
     let A : ℚ := 1 + g + g ^ 2 - phi ^ 2
     let B : ℚ := phi + 2 * g * phi
     sp.aLo ≤ A ∧ A ≤ sp.aHi ∧ sp.bLo ≤ B ∧ B ≤ sp.bHi ∧ A ^ 2 + B ^ 2 ≤ sp.ab2Hi := by
   intro A B
-  have hD := of_decide_eq_true hVA
-  obtain ⟨hgLo0, _, hpLo0, _, _, _, haLoC, haHiC, haLo0, _, hbLoC, hbHiC, hbLo0, _, hab2C, _⟩ := hD
-  have hg0 : 0 ≤ g := qle hgLo0 hgLo
-  have hp0 : 0 ≤ phi := qle hpLo0 hpLo
-  have hgSqLo : c.gLo ^ 2 ≤ g ^ 2 := qsq hgLo0 hgLo
-  have hgSqHi : g ^ 2 ≤ c.gHi ^ 2 := qsq hg0 hgHi
-  have hpSqLo : c.phiLo ^ 2 ≤ phi ^ 2 := qsq hpLo0 hpLo
-  have hpSqHi : phi ^ 2 ≤ c.phiHi ^ 2 := qsq hp0 hpHi
-  have hgpLo : c.gLo * c.phiLo ≤ g * phi := qmul hgLo hpLo hpLo0 hg0
+  have q1 := h1.1; have q2 := h1.2
+  have hg0 : 0 ≤ g := qle q1.1.1.1 hgLo
+  have hp0 : 0 ≤ phi := qle q1.1.2.1 hpLo
+  have hgpLo : c.gLo * c.phiLo ≤ g * phi := qmul hgLo hpLo q1.1.2.1 hg0
   have hgpHi : g * phi ≤ c.gHi * c.phiHi := qmul hgHi hpHi hp0 (qle hg0 hgHi)
-  have hALo : sp.aLo ≤ A := qle haLoC (qsub (qadd (qaddL hgLo 1) hgSqLo) hpSqHi)
-  have hAHi : A ≤ sp.aHi := qle (qsub (qadd (qaddL hgHi 1) hgSqHi) hpSqLo) haHiC
+  have hALo : sp.aLo ≤ A :=
+    qle q1.2.2.1 (qsub (qadd (qaddL hgLo 1) (qsq q1.1.1.1 hgLo)) (qsq hp0 hpHi))
+  have hAHi : A ≤ sp.aHi :=
+    qle (qsub (qadd (qaddL hgHi 1) (qsq hg0 hgHi)) (qsq q1.1.2.1 hpLo)) q1.2.2.2
   have hBLo : sp.bLo ≤ B := by
-    change sp.bLo ≤ phi + 2 * g * phi; rw [mul_assoc]; rw [mul_assoc] at hbLoC
-    exact qle hbLoC (qadd hpLo (qmull hgpLo (by decide +kernel : (0 : ℚ) ≤ 2)))
+    change sp.bLo ≤ phi + 2 * g * phi; rw [mul_assoc]
+    have hC := q2.1.1.2; rw [mul_assoc] at hC
+    exact qle hC (qadd hpLo (qmull hgpLo kC.2.2.2))
   have hBHi : B ≤ sp.bHi := by
-    change phi + 2 * g * phi ≤ sp.bHi; rw [mul_assoc]; rw [mul_assoc] at hbHiC
-    exact qle (qadd hpHi (qmull hgpHi (by decide +kernel : (0 : ℚ) ≤ 2))) hbHiC
-  have hASq := qsq (qle haLo0 hALo) hAHi
-  have hBSq := qsq (qle hbLo0 hBLo) hBHi
-  exact ⟨hALo, hAHi, hBLo, hBHi, qle (qadd hASq hBSq) hab2C⟩
+    change phi + 2 * g * phi ≤ sp.bHi; rw [mul_assoc]
+    have hC := q2.1.2.1; rw [mul_assoc] at hC
+    exact qle (qadd hpHi (qmull hgpHi kC.2.2.2)) hC
+  exact ⟨hALo, hAHi, hBLo, hBHi,
+    qle (qadd (qsq (qle q2.1.1.1 hALo) hAHi) (qsq (qle q2.1.2.2 hBLo) hBHi)) q2.2.1.1⟩
 
 private theorem rtu_linProp_gen (gQ x y a b c d e1 e2 e3 : ℚ)
     (hgLo : (0 : ℚ) ≤ gQ) (hgHi : gQ ≤ 92 / 100)
@@ -964,15 +1027,18 @@ private theorem rtu_linProp_gen (gQ x y a b c d e1 e2 e3 : ℚ)
     (h3 : |c - (gQ * x + d * y + e3)| ≤ 1 / 1000000) (hd : |d| ≤ 13 / 100) :
     |c - (gQ * a + d * b + e3)| ≤ 92 / 100 * e1 + 13 / 100 * e2 + 1 / 1000000 := by
   have hDiff : c - (gQ * a + d * b + e3) =
-      (c - (gQ * x + d * y + e3)) + gQ * (x - a) + d * (y - b) := by ring
+      (c - (gQ * x + d * y + e3)) + gQ * (x - a) + d * (y - b) := by
+    have h1 : gQ * (x - a) + d * (y - b) =
+        (gQ * x + d * y + e3) - (gQ * a + d * b + e3) := by
+      rw [add_sub_add_right_eq_sub, add_sub_add_comm, mul_sub, mul_sub]
+    rw [add_assoc (c - (gQ * x + d * y + e3)), h1, sub_add_sub_cancel]
   rw [hDiff]
   have t1 := qabsAdd ((c - (gQ * x + d * y + e3)) + gQ * (x - a)) (d * (y - b))
   have t2 := qabsAdd (c - (gQ * x + d * y + e3)) (gQ * (x - a))
   rw [abs_mul] at t1
   rw [abs_mul, abs_of_nonneg hgLo] at t2
-  have m1 := qmul hgHi h1 (qabsNN _) (by decide +kernel)
-  have m2 := qmul hd h2 (qabsNN _) (by decide +kernel)
-  have hSum := qle t1 (qadd (qle t2 (qadd h3 m1)) m2)
+  have hSum := qle t1 (qadd (qle t2 (qadd h3 (qmul hgHi h1 (qabsNN _) kG.2.2.1.1)))
+    (qmul hd h2 (qabsNN _) kG.2.2.1.2))
   rw [add_assoc (1 / 1000000 : ℚ), add_comm (1 / 1000000 : ℚ)] at hSum
   exact hSum
 
@@ -982,12 +1048,12 @@ private theorem rtu_sq_of_approx (o u : ℚ) (hU : |u| ≤ 15 / 10)
   rw [sq_abs] at hSq
   have hExp : (|u| + 7 / 1000000) ^ 2 =
       u ^ 2 + ((14 / 1000000) * |u| + 49 / 1000000000000) := by
-    rw [add_sq, sq_abs]; ring
+    rw [add_sq, sq_abs, add_assoc, mul_right_comm 2 |u| (7 / 1000000), kS.1.1.1.1, kS.1.1.1.2]
   rw [hExp] at hSq
-  exact qle hSq (qaddL (qle (qaddR (qmull hU (by decide +kernel)) _) (by decide +kernel)) _)
+  exact qle hSq (qaddL (qle (qaddR (qmull hU kG.2.2.2.1) _) kG.2.2.2.2) _)
 
 private theorem rtu_rotSq_bound_spec (c : UnitDynCert) (sp : RtuUnitSpec)
-    (hVA : rtuUnitSpecValidA c sp = true) (hVB : rtuUnitSpecValidB c sp = true)
+    (h1 : rtuSpec1 c sp) (h2 : rtuSpec2 c sp) (h3 : rtuSpec3 c sp) (h4 : rtuSpec4 sp)
     (A B w1 w2 h31 h32 o1_2 o2_2 o1_4 o2_4 : ℚ)
     (hALo : sp.aLo ≤ A) (hAHi : A ≤ sp.aHi)
     (hBLo : sp.bLo ≤ B) (hBHi : B ≤ sp.bHi)
@@ -1000,82 +1066,59 @@ private theorem rtu_rotSq_bound_spec (c : UnitDynCert) (sp : RtuUnitSpec)
     (hT2_4 : |(o2_4 : ℝ) - realTanh (h32 : ℝ)| ≤ 1 / 1000000)
     (hO1Lo : sp.kwLo * |w1| ≤ |o1_2|) (hO2Lo : sp.kwLo * |w2| ≤ |o2_2|) :
     o1_4 ^ 2 + o2_4 ^ 2 ≤ sp.rot * (o1_2 ^ 2 + o2_2 ^ 2) := by
-  have hDA := of_decide_eq_true hVA
-  have hDB := of_decide_eq_true hVB
-  have hA0 : 0 ≤ A := qle hDA.2.2.2.2.2.2.2.2.1 hALo
-  have hB0 : 0 ≤ B := qle hDA.2.2.2.2.2.2.2.2.2.2.2.2.1 hBLo
-  have hwMinNN : 0 ≤ sp.wMin := le_of_lt hDA.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
-  have hkwNN : 0 ≤ sp.kwLo := le_of_lt
-    hDA.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
-  have hU15 : (sp.aHi + sp.bHi) * (sp.cHi + 1 / 1000000000) ≤ 15 / 10 := hDB.1
-  have hwSqLoPos : 0 < sp.wSqLo :=
-    hDB.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
-  have hwSqLoChk : sp.wSqLo ≤ 2 * sp.wMin ^ 2 :=
-    hDB.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
-  have hEpsRotChk : 2 / 10000 ≤ sp.epsRot * sp.wSqLo :=
-    hDB.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
-  have hEpsRotNN : 0 ≤ sp.epsRot :=
-    hDB.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
-  have hRotChk : sp.ab2Hi + sp.epsRot ≤ sp.rot * sp.kwLo ^ 2 :=
-    hDB.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2
-  have hO1LeH := q_abs_le_of_rtanh_err hT1_4
-  have hO2LeH := q_abs_le_of_rtanh_err hT2_4
+  have q2 := h1.2; have q8 := h4.1.2; have q9 := h4.2
+  have hA0 : 0 ≤ A := qle q2.1.1.1 hALo
+  have hB0 : 0 ≤ B := qle q2.1.2.2 hBLo
+  have hwMinNN : 0 ≤ sp.wMin := le_of_lt h2.1.1.1.1
+  have hkwPos : 0 < sp.kwLo := h2.2.1.1.1
+  have hkwNN : 0 ≤ sp.kwLo := le_of_lt hkwPos
+  have hU15 := h3.1.2.1.2
   have hB1 : |A * w1 - B * w2| ≤ 15 / 10 := by
     have t := qabsSub (A * w1) (B * w2)
     rw [abs_mul, abs_mul, abs_of_nonneg hA0, abs_of_nonneg hB0] at t
-    have h1 := qmul hAHi hw1Hi (qabsNN _) (qle hA0 hAHi)
-    have h2 := qmul hBHi hw2Hi (qabsNN _) (qle hB0 hBHi)
-    linarith
+    exact qle t (qle (qadd (qmul hAHi hw1Hi (qabsNN _) (qle hA0 hAHi))
+      (qmul hBHi hw2Hi (qabsNN _) (qle hB0 hBHi))) (add_mul sp.aHi sp.bHi _ ▸ hU15))
   have hB2 : |A * w2 + B * w1| ≤ 15 / 10 := by
     have t := qabsAdd (A * w2) (B * w1)
     rw [abs_mul, abs_mul, abs_of_nonneg hA0, abs_of_nonneg hB0] at t
-    have h1 := qmul hAHi hw2Hi (qabsNN _) (qle hA0 hAHi)
-    have h2 := qmul hBHi hw1Hi (qabsNN _) (qle hB0 hBHi)
-    linarith
+    exact qle t (qle (qadd (qmul hAHi hw2Hi (qabsNN _) (qle hA0 hAHi))
+      (qmul hBHi hw1Hi (qabsNN _) (qle hB0 hBHi))) (add_mul sp.aHi sp.bHi _ ▸ hU15))
   have hH1Sq : o1_4 ^ 2 ≤ (A * w1 - B * w2) ^ 2 + 1 / 10000 :=
     rtu_sq_of_approx o1_4 (A * w1 - B * w2) hB1
-      (qle hO1LeH (qle (qaddR (q_abs_le_of_sub h1_3Err le_rfl) _)
-        (by rw [add_assoc]; exact qaddL (by decide +kernel) _)))
+      (qle (q_abs_le_of_rtanh_err hT1_4) (qle (qaddR (q_abs_le_of_sub h1_3Err le_rfl) _)
+        (by rw [add_assoc]; exact qaddL kS.1.1.2.1 _)))
   have hH2Sq : o2_4 ^ 2 ≤ (A * w2 + B * w1) ^ 2 + 1 / 10000 :=
     rtu_sq_of_approx o2_4 (A * w2 + B * w1) hB2
-      (qle hO2LeH (qle (qaddR (q_abs_le_of_sub h2_3Err le_rfl) _)
-        (by rw [add_assoc]; exact qaddL (by decide +kernel) _)))
+      (qle (q_abs_le_of_rtanh_err hT2_4) (qle (qaddR (q_abs_le_of_sub h2_3Err le_rfl) _)
+        (by rw [add_assoc]; exact qaddL kS.1.1.2.1 _)))
   have hRotId : (A * w1 - B * w2) ^ 2 + (A * w2 + B * w1) ^ 2 =
-      (A ^ 2 + B ^ 2) * (w1 ^ 2 + w2 ^ 2) := by ring
+      (A ^ 2 + B ^ 2) * (w1 ^ 2 + w2 ^ 2) := by
+    have hCross : 2 * (A * w1) * (B * w2) = 2 * (A * w2) * (B * w1) := by
+      rw [mul_assoc 2, mul_assoc 2, mul_mul_mul_comm A w1 B w2,
+        mul_mul_mul_comm A w2 B w1, mul_comm w2 w1]
+    rw [sub_sq, add_sq, hCross, add_add_add_comm, sub_add_add_cancel,
+      mul_pow, mul_pow, mul_pow, mul_pow, ← mul_add, ← mul_add, add_comm (w2 ^ 2), ← add_mul]
   have hwSqLo : sp.wSqLo ≤ w1 ^ 2 + w2 ^ 2 := by
-    have hs1 := qsq hwMinNN hw1Lo
-    have hs2 := qsq hwMinNN hw2Lo
+    have hs1 := qsq hwMinNN hw1Lo; have hs2 := qsq hwMinNN hw2Lo
     rw [sq_abs] at hs1 hs2
-    linarith
-  have hProd : (A ^ 2 + B ^ 2) * (w1 ^ 2 + w2 ^ 2) ≤ sp.ab2Hi * (w1 ^ 2 + w2 ^ 2) :=
-    qmulr hAB2 (add_nonneg (sq_nonneg w1) (sq_nonneg w2))
-  have hO2Sq1 : sp.kwLo ^ 2 * w1 ^ 2 ≤ o1_2 ^ 2 := by
-    have h := qsq (qmulNN hkwNN (qabsNN _)) hO1Lo
-    rw [mul_pow, sq_abs, sq_abs] at h; exact h
-  have hO2Sq2 : sp.kwLo ^ 2 * w2 ^ 2 ≤ o2_2 ^ 2 := by
-    have h := qsq (qmulNN hkwNN (qabsNN _)) hO2Lo
-    rw [mul_pow, sq_abs, sq_abs] at h; exact h
+    exact qle q8.2.2.2 (two_mul (sp.wMin ^ 2) ▸ qadd hs1 hs2)
   have hO2Sum : sp.kwLo ^ 2 * (w1 ^ 2 + w2 ^ 2) ≤ o1_2 ^ 2 + o2_2 ^ 2 := by
-    rw [mul_add]; exact qadd hO2Sq1 hO2Sq2
+    have h1 := qsq (qmulNN hkwNN (qabsNN _)) hO1Lo
+    have h2 := qsq (qmulNN hkwNN (qabsNN _)) hO2Lo
+    rw [mul_pow, sq_abs, sq_abs] at h1 h2; rw [mul_add]; exact qadd h1 h2
   have hSum4 : o1_4 ^ 2 + o2_4 ^ 2 ≤ sp.ab2Hi * (w1 ^ 2 + w2 ^ 2) + 2 / 10000 := by
     have h := qadd hH1Sq hH2Sq
-    rw [add_add_add_comm, hRotId, show (1 / 10000 : ℚ) + 1 / 10000 = 2 / 10000 by decide +kernel]
-      at h
-    exact qle h (qaddR hProd _)
-  have h2e4 : (2 / 10000 : ℚ) ≤ sp.epsRot * (w1 ^ 2 + w2 ^ 2) :=
-    qle hEpsRotChk (qmull hwSqLo hEpsRotNN)
+    rw [add_add_add_comm, hRotId, kS.1.1.2.2] at h
+    exact qle h (qaddR (qmulr hAB2 (add_nonneg (sq_nonneg w1) (sq_nonneg w2))) _)
   have hTot : o1_4 ^ 2 + o2_4 ^ 2 ≤ (sp.ab2Hi + sp.epsRot) * (w1 ^ 2 + w2 ^ 2) := by
-    rw [add_mul]; exact qle hSum4 (qaddL h2e4 _)
-  have hRotNN : 0 ≤ sp.rot := by
-    have hABNN : 0 ≤ sp.ab2Hi + sp.epsRot :=
-      add_nonneg (qle (add_nonneg (sq_nonneg A) (sq_nonneg B)) hAB2) hEpsRotNN
-    have hKwSqPos : 0 < sp.kwLo ^ 2 :=
-      pow_pos hDA.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 2
-    exact nonneg_of_mul_nonneg_left (qle hABNN hRotChk) hKwSqPos
+    rw [add_mul]; exact qle hSum4 (qaddL (qle q9.1 (qmull hwSqLo q9.2.1)) _)
+  have hRotNN : 0 ≤ sp.rot :=
+    nonneg_of_mul_nonneg_left
+      (qle (add_nonneg (qle (add_nonneg (sq_nonneg A) (sq_nonneg B)) hAB2) q9.2.1) q9.2.2)
+      (pow_pos hkwPos 2)
   have hCoef : (sp.ab2Hi + sp.epsRot) * (w1 ^ 2 + w2 ^ 2) ≤
       sp.rot * (sp.kwLo ^ 2 * (w1 ^ 2 + w2 ^ 2)) := by
-    rw [← mul_assoc]
-    exact qmulr hRotChk (qle (le_of_lt hwSqLoPos) hwSqLo)
+    rw [← mul_assoc]; exact qmulr q9.2.2 (qle (le_of_lt q8.2.2.1) hwSqLo)
   exact qle hTot (qle hCoef (qmull hO2Sum hRotNN))
 
 private theorem rtu_step2_abs_le_gen (gQ phiQ w1 w2 h : ℚ)
@@ -1084,23 +1127,19 @@ private theorem rtu_step2_abs_le_gen (gQ phiQ w1 w2 h : ℚ)
     (hw1 : |w1| ≤ 78 / 100) (hw2 : |w2| ≤ 78 / 100)
     (hErr : |h - ((1 + gQ) * w1 + phiQ * w2)| ≤ 3 / 1000000 ∨
       |h - ((1 + gQ) * w1 - phiQ * w2)| ≤ 3 / 1000000) : |h| ≤ 2 := by
-  have m1 := qmul (qle (qaddL hgHi 1) (by decide +kernel) : 1 + gQ ≤ 192 / 100) hw1
-    (qabsNN _) (by decide +kernel)
-  have m2 := qmul hpHi hw2 (qabsNN _) (by decide +kernel)
+  have m1 := qmul (qle (qaddL hgHi 1) kS.1.2.1.1 : 1 + gQ ≤ 192 / 100) hw1 (qabsNN _) kS.1.2.1.2
+  have m2 := qmul hpHi hw2 (qabsNN _) kG.2.2.1.2
   have h01 : 0 ≤ 1 + gQ := add_nonneg zero_le_one hgLo
-  have hSum1 : (1 + gQ) * |w1| + phiQ * |w2| ≤ 17 / 10 :=
-    qle (qadd m1 m2) (by decide +kernel)
+  have hSum1 : (1 + gQ) * |w1| + phiQ * |w2| ≤ 17 / 10 := qle (qadd m1 m2) kS.1.2.2.1
   rcases hErr with hE | hE
   · have hA : |(1 + gQ) * w1 + phiQ * w2| ≤ 17 / 10 := by
       have t := qabsAdd ((1 + gQ) * w1) (phiQ * w2)
-      rw [abs_mul, abs_mul, abs_of_nonneg h01, abs_of_nonneg hpLo] at t
-      exact qle t hSum1
-    exact qle (q_abs_le_of_sub hE hA) (by decide +kernel)
+      rw [abs_mul, abs_mul, abs_of_nonneg h01, abs_of_nonneg hpLo] at t; exact qle t hSum1
+    exact qle (q_abs_le_of_sub hE hA) kS.1.2.2.2
   · have hA : |(1 + gQ) * w1 - phiQ * w2| ≤ 17 / 10 := by
       have t := qabsSub ((1 + gQ) * w1) (phiQ * w2)
-      rw [abs_mul, abs_mul, abs_of_nonneg h01, abs_of_nonneg hpLo] at t
-      exact qle t hSum1
-    exact qle (q_abs_le_of_sub hE hA) (by decide +kernel)
+      rw [abs_mul, abs_mul, abs_of_nonneg h01, abs_of_nonneg hpLo] at t; exact qle t hSum1
+    exact qle (q_abs_le_of_sub hE hA) kS.1.2.2.2
 
 private theorem rtu_step2_sub_err_gen {gQ phiQ x y w1 w2 z : ℚ}
     (hgLo : (0 : ℚ) ≤ gQ) (hgHi : gQ ≤ 92 / 100) (hPhi : |-phiQ| ≤ 13 / 100)
@@ -1109,8 +1148,9 @@ private theorem rtu_step2_sub_err_gen {gQ phiQ x y w1 w2 z : ℚ}
     |z - ((1 + gQ) * w1 - phiQ * w2)| ≤ 3 / 1000000 := by
   have h := rtu_linProp_gen gQ x y w1 w2 z (-phiQ) (1 / 1000000) (1 / 1000000) w1 hgLo hgHi hx hy
     (by rw [neg_mul, ← sub_eq_add_neg]; exact hz) hPhi
-  have hId : gQ * w1 + -phiQ * w2 + w1 = (1 + gQ) * w1 - phiQ * w2 := by ring
-  rw [hId] at h; exact qle h (by decide +kernel)
+  have hId : gQ * w1 + -phiQ * w2 + w1 = (1 + gQ) * w1 - phiQ * w2 := by
+    rw [add_right_comm, add_comm (gQ * w1), ← one_add_mul, neg_mul, ← sub_eq_add_neg]
+  rw [hId] at h; exact qle h kS.2.1.1.1
 
 private theorem rtu_step2_add_err_gen {gQ phiQ x y w1 w2 z : ℚ}
     (hgLo : (0 : ℚ) ≤ gQ) (hgHi : gQ ≤ 92 / 100) (hPhi : |phiQ| ≤ 13 / 100)
@@ -1119,8 +1159,20 @@ private theorem rtu_step2_add_err_gen {gQ phiQ x y w1 w2 z : ℚ}
     |z - ((1 + gQ) * w2 + phiQ * w1)| ≤ 3 / 1000000 := by
   have h := rtu_linProp_gen gQ x y w2 w1 z phiQ (1 / 1000000) (1 / 1000000) w2 hgLo hgHi hx hy
     hz hPhi
-  have hId : gQ * w2 + phiQ * w1 + w2 = (1 + gQ) * w2 + phiQ * w1 := by ring
-  rw [hId] at h; exact qle h (by decide +kernel)
+  have hId : gQ * w2 + phiQ * w1 + w2 = (1 + gQ) * w2 + phiQ * w1 := by
+    rw [add_right_comm, add_comm (gQ * w2), ← one_add_mul]
+  rw [hId] at h; exact qle h kS.2.1.1.1
+
+private theorem rtu_step3_id (g p x y : ℚ) :
+    g * ((1 + g) * x + p * y) + p * ((1 + g) * y - p * x) + x =
+      (1 + g + g ^ 2 - p ^ 2) * x + (p + 2 * g * p) * y := by
+  rw [mul_add, mul_sub, ← mul_assoc, ← mul_assoc, ← mul_assoc, ← mul_assoc,
+    mul_add g 1 g, mul_one, ← sq, mul_add p 1 g, mul_one, ← sq,
+    sub_eq_add_neg ((p + p * g) * y), add_comm ((p + p * g) * y), add_add_add_comm,
+    add_right_comm _ (g * p * y + (p + p * g) * y) x, add_right_comm ((g + g ^ 2) * x) _ x,
+    add_comm ((g + g ^ 2) * x) x, ← one_add_mul, ← add_assoc 1 g (g ^ 2), ← neg_mul, ← add_mul,
+    ← sub_eq_add_neg, add_comm (g * p * y), ← add_mul, mul_comm p g,
+    add_assoc p (g * p) (g * p), ← two_mul, mul_assoc]
 
 private theorem rtu_step3_sub_err_gen {gQ phiQ x y w1 w2 z : ℚ}
     (hgLo : (0 : ℚ) ≤ gQ) (hgHi : gQ ≤ 92 / 100) (hPhi : |-phiQ| ≤ 13 / 100)
@@ -1132,8 +1184,12 @@ private theorem rtu_step3_sub_err_gen {gQ phiQ x y w1 w2 z : ℚ}
     (-phiQ) (3 / 1000000) (3 / 1000000) w1 hgLo hgHi hx hy
     (by rw [neg_mul, ← sub_eq_add_neg]; exact hz) hPhi
   have hId : gQ * ((1 + gQ) * w1 - phiQ * w2) + -phiQ * ((1 + gQ) * w2 + phiQ * w1) + w1 =
-      (1 + gQ + gQ ^ 2 - phiQ ^ 2) * w1 - (phiQ + 2 * gQ * phiQ) * w2 := by ring
-  rw [hId] at h; exact qle h (by decide +kernel)
+      (1 + gQ + gQ ^ 2 - phiQ ^ 2) * w1 - (phiQ + 2 * gQ * phiQ) * w2 := by
+    have h0 := rtu_step3_id gQ (-phiQ) w1 w2
+    rw [neg_mul phiQ w2, ← sub_eq_add_neg ((1 + gQ) * w1), neg_mul phiQ w1, sub_neg_eq_add,
+      neg_sq, mul_neg, ← neg_add, neg_mul (phiQ + 2 * gQ * phiQ) w2, ← sub_eq_add_neg] at h0
+    exact h0
+  rw [hId] at h; exact qle h kS.2.1.1.2
 
 private theorem rtu_step3_add_err_gen {gQ phiQ x y w1 w2 z : ℚ}
     (hgLo : (0 : ℚ) ≤ gQ) (hgHi : gQ ≤ 92 / 100) (hPhi : |phiQ| ≤ 13 / 100)
@@ -1143,9 +1199,7 @@ private theorem rtu_step3_add_err_gen {gQ phiQ x y w1 w2 z : ℚ}
     |z - ((1 + gQ + gQ ^ 2 - phiQ ^ 2) * w2 + (phiQ + 2 * gQ * phiQ) * w1)| ≤ 6 / 1000000 := by
   have h := rtu_linProp_gen gQ x y ((1 + gQ) * w2 + phiQ * w1) ((1 + gQ) * w1 - phiQ * w2) z
     phiQ (3 / 1000000) (3 / 1000000) w2 hgLo hgHi hx hy hz hPhi
-  have hId : gQ * ((1 + gQ) * w2 + phiQ * w1) + phiQ * ((1 + gQ) * w1 - phiQ * w2) + w2 =
-      (1 + gQ + gQ ^ 2 - phiQ ^ 2) * w2 + (phiQ + 2 * gQ * phiQ) * w1 := by ring
-  rw [hId] at h; exact qle h (by decide +kernel)
+  rw [rtu_step3_id gQ phiQ w2 w1] at h; exact qle h kS.2.1.1.2
 
 theorem rtu_3step_unit_v2 {d : Nat} (u : Fin 8) (obs32 : Vector Binary32 d) (b : Fin d)
     (hObsB : (obs32.get b).Finite ∧
@@ -1187,59 +1241,52 @@ theorem rtu_3step_unit_v2 {d : Nat} (u : Fin 8) (obs32 : Vector Binary32 d) (b :
       sp.rot * (numerical32 o1_2 ^ 2 + numerical32 o2_2 ^ 2) := by
   intro dyn obsAbs sp u1 u2 stepPair r1 r2 r3 o1_2 o2_2 o1_4 o2_4
   let c := v2UnitDynCert u
-  have hVA : rtuUnitSpecValidA c sp = true := by fin_cases u <;> decide +kernel
-  have hVB : rtuUnitSpecValidB c sp = true := by fin_cases u <;> decide +kernel
-  have hVT : rtuUnitSpecValidTanh sp = true := by fin_cases u <;> decide +kernel
-  have hDA := of_decide_eq_true hVA
+  have h1 := v2RtuSpec1_ok u; have h2 := v2RtuSpec2_ok u; have h3 := v2RtuSpec3_ok u
+  have h4 := v2RtuSpec4_ok u; have qT := v2RtuSpecT_ok u
+  have q1 := h1.1; have q2 := h1.2
   obtain ⟨hgF, hgLo, hgHi, hpF, hpLo, hpHi, hGamF, hGamLo, hGamHi⟩ :=
     v2InitialRtuDyn_tight_bounds u
   let cAbs : ℚ := numerical64 dyn.gamma * obsAbs
   have hObsNN : 0 ≤ obsAbs := qabsNN _
   have hcGamLo : c.gamLo * obsAbs ≤ cAbs := qmulr hGamLo hObsNN
   have hcGamHi : cAbs ≤ c.gamHi * obsAbs := qmulr hGamHi hObsNN
-  have hGamLo3 : (3 / 10 : ℚ) ≤ numerical64 dyn.gamma := qle hDA.2.2.2.2.1 hGamLo
-  have hGamHi1 : numerical64 dyn.gamma ≤ 1 := qle hGamHi hDA.2.2.2.2.2.1
+  have hGamLo3 : (3 / 10 : ℚ) ≤ numerical64 dyn.gamma := qle q1.2.1.1 hGamLo
+  have hGamHi1 : numerical64 dyn.gamma ≤ 1 := qle hGamHi q1.2.1.2
   have hcLo : sp.cLo ≤ cAbs :=
-    qle hDA.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
-      (qle (qmull hObsB.2.1 (qle (by decide +kernel) hDA.2.2.2.2.1)) hcGamLo)
+    qle q2.2.1.2 (qle (qmull hObsB.2.1 (qle (le_of_lt kG.1.1.2.2) q1.2.1.1)) hcGamLo)
   have hcHi : cAbs ≤ sp.cHi :=
-    qle hcGamHi (qle (qmull hObsB.2.2 (qle (by decide +kernel)
-      (qle hDA.2.2.2.2.1 (qle hGamLo hGamHi)))) hDA.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1)
+    qle hcGamHi (qle (qmull hObsB.2.2
+      (qle (le_of_lt kG.1.1.2.2) (qle q1.2.1.1 (qle hGamLo hGamHi)))) q2.2.2.1)
   rcases hRow1 with ⟨w1s, hw1s⟩; rcases hRow2 with ⟨w2s, hw2s⟩
   have hw1B := v2NonZeroRtuWeight_bounds w1s; rw [← hw1s] at hw1B
   have hw2B := v2NonZeroRtuWeight_bounds w2s; rw [← hw2s] at hw2B
   have hDot1 := dotProduct64_single_nonzero row1 obs32 b
-    ⟨hObsB.1, qle hObsB.2.2 (by decide +kernel)⟩ hw1B.2 hObsZ
+    ⟨hObsB.1, qle hObsB.2.2 kG.1.2.2.1⟩ hw1B.2 hObsZ
   have hDot2 := dotProduct64_single_nonzero row2 obs32 b
-    ⟨hObsB.1, qle hObsB.2.2 (by decide +kernel)⟩ hw2B.2 hObsZ
+    ⟨hObsB.1, qle hObsB.2.2 kG.1.2.2.1⟩ hw2B.2 hObsZ
   have hGU1 := rtu_gamma_u_bounds_gen dyn hGamF hGamLo3 hGamHi1 obs32 b hObsB row1 hw1B hDot1
   have hGU2 := rtu_gamma_u_bounds_gen dyn hGamF hGamLo3 hGamHi1 obs32 b hObsB row2 hw2B hDot2
   let w1 : ℚ := numerical64 (dyn.gamma.mul u1)
   let w2 : ℚ := numerical64 (dyn.gamma.mul u2)
-  have hg0 : (0 : ℚ) ≤ numerical64 dyn.g := qle hDA.1 hgLo
-  have hg92 : numerical64 dyn.g ≤ 92 / 100 := qle hgHi hDA.2.1
-  have hp0 : (0 : ℚ) ≤ numerical64 dyn.phi := qle hDA.2.2.1 hpLo
-  have hp13 : numerical64 dyn.phi ≤ 13 / 100 := qle hpHi hDA.2.2.2.1
-  have hgB : |numerical64 dyn.g| ≤ 1 :=
-    abs_le.mpr ⟨qle (by decide +kernel) hg0, qle hg92 (by decide +kernel)⟩
-  have hpB : |numerical64 dyn.phi| ≤ 1 :=
-    abs_le.mpr ⟨qle (by decide +kernel) hp0, qle hp13 (by decide +kernel)⟩
-  have hcPlusLe : sp.cHi + 1 / 1000000000 ≤ 78 / 100 :=
-    hDA.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+  have hg0 : (0 : ℚ) ≤ numerical64 dyn.g := qle q1.1.1.1 hgLo
+  have hg92 : numerical64 dyn.g ≤ 92 / 100 := qle hgHi q1.1.1.2
+  have hp0 : (0 : ℚ) ≤ numerical64 dyn.phi := qle q1.1.2.1 hpLo
+  have hp13 : numerical64 dyn.phi ≤ 13 / 100 := qle hpHi q1.1.2.2
+  have hgB : |numerical64 dyn.g| ≤ 1 := abs_le.mpr ⟨qle kS.2.1.2.1 hg0, qle hg92 kS.2.1.2.2⟩
+  have hpB : |numerical64 dyn.phi| ≤ 1 := abs_le.mpr ⟨qle kS.2.1.2.1 hp0, qle hp13 kS.2.2.1.1⟩
   have hw1AbsLe : |w1| ≤ sp.cHi + 1 / 1000000000 := qle hGU1.2.2 (qaddR hcHi _)
   have hw2AbsLe : |w2| ≤ sp.cHi + 1 / 1000000000 := qle hGU2.2.2 (qaddR hcHi _)
   have hLinStep := rtu_linStep_err dyn u1 u2 hgF hgB hpF hpB hGU1.1
-    (qle hw1AbsLe (qle hcPlusLe (by decide +kernel))) hGU2.1
-    (qle hw2AbsLe (qle hcPlusLe (by decide +kernel)))
+    (qle hw1AbsLe (qle q2.2.2.2 kS.2.2.1.2)) hGU2.1 (qle hw2AbsLe (qle q2.2.2.2 kS.2.2.1.2))
   have h0_1 : numerical32 h1_0.value = 0 := b32_zero_or_neg_num hh1_0
-  have h0_2 : numerical32 h2_0.value = 0 := b32_zero_or_neg_num hh2_0
-  have hS1 := hLinStep h1_0 h2_0
-    (by rw [h0_1, abs_zero]; decide +kernel) (by rw [h0_2, abs_zero]; decide +kernel)
-  rw [h0_1, h0_2, mul_zero, mul_zero, sub_self, zero_add, add_zero, zero_add] at hS1
+  have h0_2v : numerical32 h2_0.value = 0 := b32_zero_or_neg_num hh2_0
+  have hS1 := hLinStep h1_0 h2_0 (by rw [h0_1, abs_zero]; exact kC.2.2.2)
+    (by rw [h0_2v, abs_zero]; exact kC.2.2.2)
+  rw [h0_1, h0_2v, mul_zero, mul_zero, sub_self, zero_add, add_zero, zero_add] at hS1
   have h1_1Le : |numerical32 r1.1.1.value| ≤ 2 :=
-    qle (q_abs_le_of_sub hS1.1 (qle hw1AbsLe hcPlusLe)) (by decide +kernel)
+    qle (q_abs_le_of_sub hS1.1 (qle hw1AbsLe q2.2.2.2)) kS.2.2.2.1
   have h2_1Le : |numerical32 r1.1.2.value| ≤ 2 :=
-    qle (q_abs_le_of_sub hS1.2 (qle hw2AbsLe hcPlusLe)) (by decide +kernel)
+    qle (q_abs_le_of_sub hS1.2 (qle hw2AbsLe q2.2.2.2)) kS.2.2.2.1
   have hS2 := hLinStep r1.1.1 r1.1.2 h1_1Le h2_1Le
   let gQ : ℚ := numerical64 dyn.g
   let phiQ : ℚ := numerical64 dyn.phi
@@ -1249,35 +1296,33 @@ theorem rtu_3step_unit_v2 {d : Nat} (u : Fin 8) (obs32 : Vector Binary32 d) (b :
   have h2_2Err := rtu_step2_add_err_gen hg0 hg92 hPhiAbs hS1.2 hS1.1 hS2.2
   have h1_2Le : |numerical32 r2.1.1.value| ≤ 2 :=
     rtu_step2_abs_le_gen gQ phiQ w1 w2 (numerical32 r2.1.1.value) hg0 hg92 hp0 hp13
-      (qle hw1AbsLe hcPlusLe) (qle hw2AbsLe hcPlusLe) (Or.inr h1_2Err)
+      (qle hw1AbsLe q2.2.2.2) (qle hw2AbsLe q2.2.2.2) (Or.inr h1_2Err)
   have h2_2Le : |numerical32 r2.1.2.value| ≤ 2 :=
     rtu_step2_abs_le_gen gQ phiQ w2 w1 (numerical32 r2.1.2.value) hg0 hg92 hp0 hp13
-      (qle hw2AbsLe hcPlusLe) (qle hw1AbsLe hcPlusLe) (Or.inl h2_2Err)
+      (qle hw2AbsLe q2.2.2.2) (qle hw1AbsLe q2.2.2.2) (Or.inl h2_2Err)
   have hS3 := hLinStep r2.1.1 r2.1.2 h1_2Le h2_2Le
-  have hAB := rtu_AB_bounds_spec c sp hVA gQ phiQ hgLo hgHi hpLo hpHi
+  have hAB := rtu_AB_bounds_spec c sp h1 gQ phiQ hgLo hgHi hpLo hpHi
   let A : ℚ := 1 + gQ + gQ ^ 2 - phiQ ^ 2
   let B : ℚ := phiQ + 2 * gQ * phiQ
   have h1_3Err : |numerical32 r3.1.1.value - (A * w1 - B * w2)| ≤ 6 / 1000000 :=
     rtu_step3_sub_err_gen hg0 hg92 hNegPhiAbs h1_2Err h2_2Err hS3.1
   have h2_3Err : |numerical32 r3.1.2.value - (A * w2 + B * w1)| ≤ 6 / 1000000 :=
     rtu_step3_add_err_gen hg0 hg92 hPhiAbs h2_2Err h1_2Err hS3.2
-  have hT1_2 := rtu_tanhNarrow_err r1.1.1
-  have hT2_2 := rtu_tanhNarrow_err r1.1.2
-  have hT1_4 := rtu_tanhNarrow_err r3.1.1
-  have hT2_4 := rtu_tanhNarrow_err r3.1.2
-  have hO1 := rtu_out_bounds_spec c sp hVA hVB hVT obsAbs cAbs A B w1 w2 r1.1.1 r3.1.1
+  have hT1_2 := rtu_tanhNarrow_err r1.1.1; have hT2_2 := rtu_tanhNarrow_err r1.1.2
+  have hT1_4 := rtu_tanhNarrow_err r3.1.1; have hT2_4 := rtu_tanhNarrow_err r3.1.2
+  have hO1 := rtu_out_bounds_spec c sp h1 h2 h3 h4 qT obsAbs cAbs A B w1 w2 r1.1.1 r3.1.1
     (-1) (Or.inr rfl) hObsB.2.1 hObsB.2.2 hcGamLo hcGamHi
     hAB.1 hAB.2.1 hAB.2.2.1 hAB.2.2.2.1 hGU1.2.1 hGU1.2.2 hGU2.2.2 hS1.1
     (by rw [neg_one_mul, neg_mul, ← sub_eq_add_neg]; exact h1_3Err)
-  have hO2 := rtu_out_bounds_spec c sp hVA hVB hVT obsAbs cAbs A B w2 w1 r1.1.2 r3.1.2
+  have hO2 := rtu_out_bounds_spec c sp h1 h2 h3 h4 qT obsAbs cAbs A B w2 w1 r1.1.2 r3.1.2
     1 (Or.inl rfl) hObsB.2.1 hObsB.2.2 hcGamLo hcGamHi
     hAB.1 hAB.2.1 hAB.2.2.1 hAB.2.2.2.1 hGU2.2.1 hGU2.2.2 hGU1.2.2 hS1.2
     (by rw [one_mul]; exact h2_3Err)
   have hwMinLe : sp.wMin ≤ (1 / 2 : ℚ) * cAbs - 1 / 1000000000 :=
-    qle hDA.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 (qsubR (qmull hcLo (by decide +kernel)) _)
+    qle h2.1.1.1.2 (qsubR (qmull hcLo kG.1.2.1.1) _)
   have hRotSq : numerical32 o1_4 ^ 2 + numerical32 o2_4 ^ 2 ≤
       sp.rot * (numerical32 o1_2 ^ 2 + numerical32 o2_2 ^ 2) :=
-    rtu_rotSq_bound_spec c sp hVA hVB A B w1 w2 (numerical32 r3.1.1.value)
+    rtu_rotSq_bound_spec c sp h1 h2 h3 h4 A B w1 w2 (numerical32 r3.1.1.value)
       (numerical32 r3.1.2.value) (numerical32 o1_2) (numerical32 o2_2)
       (numerical32 o1_4) (numerical32 o2_4)
       hAB.1 hAB.2.1 hAB.2.2.1 hAB.2.2.2.1 hAB.2.2.2.2
