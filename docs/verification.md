@@ -3259,20 +3259,20 @@ releases exclusively over Acorn's public binary wire protocol:
   witness whose return head is `Format.BoundedExact` and whose binder-stripped body returns
   `Acorn.Checkpoint.taggedFormat_boundedExact` applied directly to that `EnvelopeSpec`, extracts each
   registered spec's literal `UInt64` `familyId` and `schemaTag` from direct
-  `Acorn.Checkpoint.EnvelopeSpec.mk` construction (`AcornOwnershipAudit.extractEnvelopeSpecTagsPure`)
+  `Acorn.Checkpoint.EnvelopeSpec.mk` construction (*AcornOwnershipAudit.extractEnvelopeSpecTagsPure*)
   and verifies across all registered `AcornOwnership.envelopeSpecs` via
-  `AcornOwnershipAudit.checkEnvelopeSpecTagsPure` (proved sound by
-  `AcornOwnershipAudit.checkEnvelopeSpecTagsPure_sound`) that no tag or family ID is unresolved, no
+  *AcornOwnershipAudit.checkEnvelopeSpecTagsPure* (proved sound by
+  *AcornOwnershipAudit.checkEnvelopeSpecTagsPure_sound*) that no tag or family ID is unresolved, no
   registration or `schemaTag` is duplicated, no `schemaTag` equals its own `familyId`, and no
   `schemaTag` collides with any registered spec's `familyId`, inspects every registered witness's
-  inner `Format` expression (`AcornOwnershipAudit.auditTaggedWitnessPure` and
-  `AcornOwnershipAudit.checkFormatRefinedLeavesPure`) over the closed `Acorn.Checkpoint.Format` and
+  inner `Format` expression (*AcornOwnershipAudit.auditTaggedWitnessPure* and
+  *AcornOwnershipAudit.checkFormatRefinedLeavesPure*) over the closed `Acorn.Checkpoint.Format` and
   `Acorn.Checkpoint.Codec` combinator subset—banning direct `Acorn.Checkpoint.Format.mk`,
   non-closed-subset codec combinators, computed eliminator type heads, and non-inductive terminal
   type heads, and refusing any unrefined `Acorn.Binary32` or `Acorn.Rng.Xoshiro256` leaf (or raw
   `Acorn.Checkpoint.binary32Codec`) unless directly gated by `Acorn.Checkpoint.Format.filterMap`
   whose filtering function reaches `Option.none` on at least one branch
-  (`AcornOwnershipAudit.packCanFilterAux`, backed by `decide` self-checks
+  (*AcornOwnershipAudit.packCanFilterAux*, backed by `decide` self-checks
   *selfCheck_envelopeSpec_closedSubset*)—and rejects direct
   `Acorn.Checkpoint.Format.BoundedExact.mk` / `Acorn.Checkpoint.Codec.BoundedCanonical.mk`
   construction outside `AcornContracts.Codec`, `AcornContracts.Format`, `AcornContracts.Envelope`,
@@ -3289,7 +3289,7 @@ releases exclusively over Acorn's public binary wire protocol:
   remains a persistence-header responsibility for `#464` W4 / `#269`; (3) swapping two
   identically-typed, identically-ranged fields inside an unchanged `Format.map` bijection without
   changing `.named` or `iso` tags is a semantic permutation not detectable from combinator
-  structure alone; and (4) `AcornOwnershipAudit.checkFormatRefinedLeavesPure` gates raw
+  structure alone; and (4) *AcornOwnershipAudit.checkFormatRefinedLeavesPure* gates raw
   `Acorn.Binary32` and `Acorn.Rng.Xoshiro256` leaves and raw `Acorn.Checkpoint.binary32Codec`
   directly at the `Format` leaf level, whereas nominal structures carrying unrefined `Acorn.Binary32`
   fields decoded from `Acorn.Checkpoint.u32Codec` via `Acorn.Checkpoint.Format.map` without
