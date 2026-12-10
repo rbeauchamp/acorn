@@ -147,7 +147,7 @@ def returnHeadName : Expr → Option Name
   | .forallE _ _ body _ => returnHeadName body
   | type => type.getAppFn.constName?
 
-def stripBindersAux (stack : List (Option Expr)) : Expr → List (Option Expr) × Expr
+@[expose] def stripBindersAux (stack : List (Option Expr)) : Expr → List (Option Expr) × Expr
   | .mdata _ body => stripBindersAux stack body
   | .lam _ _ body _ => stripBindersAux (none :: stack) body
   | .letE _ _ val body _ => stripBindersAux (some val :: stack) body
@@ -164,12 +164,587 @@ def resolveLetHead : Nat → List (Option Expr) → Expr → Option Name
       | _ => none
     | _ => none
 
+inductive FormatEnv where
+  | nil
+  | cons (val? : Option (Expr × FormatEnv)) (tail : FormatEnv)
+
+@[expose] def FormatEnv.get? : FormatEnv → Nat → Option (Option (Expr × FormatEnv))
+  | .nil, _ => none
+  | .cons v _, 0 => some v
+  | .cons _ t, n + 1 => t.get? n
+
+@[expose] def stripMData : Expr → Expr
+  | .mdata _ inner => stripMData inner
+  | e => e
+
+@[expose] def appHeadAndArgsAux : Expr → List Expr → Expr × List Expr
+  | .mdata _ inner, acc => appHeadAndArgsAux inner acc
+  | .app fn arg, acc => appHeadAndArgsAux fn (arg :: acc)
+  | head, acc => (head, acc)
+
+@[expose] def appHeadAndArgs (e : Expr) : Expr × List Expr :=
+  appHeadAndArgsAux e []
+
+@[expose] def stripBindersEnvAux (env : FormatEnv) : Expr → FormatEnv × Expr
+  | .mdata _ body => stripBindersEnvAux env body
+  | .lam _ _ body _ => stripBindersEnvAux (.cons none env) body
+  | .letE _ _ val body _ => stripBindersEnvAux (.cons (some (val, env)) env) body
+  | e => (env, e)
+
+@[expose] def resolveLetClosureAux : Nat → Expr → FormatEnv → Option (Expr × FormatEnv)
+  | 0, _, _ => none
+  | fuel + 1, e, env =>
+    match e with
+    | .mdata _ inner => resolveLetClosureAux fuel inner env
+    | .letE _ _ val body _ => resolveLetClosureAux fuel body (.cons (some (val, env)) env)
+    | .bvar idx =>
+      match env.get? idx with
+      | some (some (val, valEnv)) => resolveLetClosureAux fuel val valEnv
+      | _ => none
+    | other => some (other, env)
+
+@[expose] def resolveLetHeadEnvAux : Nat → Expr → FormatEnv → Option Name
+  | 0, _, _ => none
+  | fuel + 1, e, env =>
+    match e with
+    | .mdata _ inner => resolveLetHeadEnvAux fuel inner env
+    | .letE _ _ val body _ => resolveLetHeadEnvAux fuel body (.cons (some (val, env)) env)
+    | other =>
+      match (appHeadAndArgs other).1 with
+      | .const n _ => some n
+      | .bvar idx =>
+        match env.get? idx with
+        | some (some (val, valEnv)) => resolveLetHeadEnvAux fuel val valEnv
+        | _ => none
+      | _ => none
+
+@[expose] def isEnvelopeTargetHead (c : Name) : Bool :=
+  AcornModuleInventory.nameEq c `Acorn.Checkpoint.EnvelopeSpec ||
+    AcornModuleInventory.nameEq c `Acorn.Checkpoint.Format.BoundedExact ||
+    AcornModuleInventory.nameEq c `Acorn.Checkpoint.Codec.BoundedCanonical
+
+@[expose] def returnHeadNameResolvedAux (lookupDef? : Name → Option Expr) :
+    Nat → List Name → Expr → FormatEnv → List (Expr × FormatEnv) → Option Name
+  | 0, _, _, _, _ => none
+  | fuel + 1, visited, e, env, pending =>
+    match e with
+    | .mdata _ inner => returnHeadNameResolvedAux lookupDef? fuel visited inner env pending
+    | .forallE _ _ body _ =>
+      if pending.isEmpty then
+        returnHeadNameResolvedAux lookupDef? fuel visited body (.cons none env) []
+      else
+        none
+    | .letE _ _ val body _ =>
+      returnHeadNameResolvedAux lookupDef? fuel visited body (.cons (some (val, env)) env) pending
+    | .app fn arg =>
+      returnHeadNameResolvedAux lookupDef? fuel visited fn env ((arg, env) :: pending)
+    | .lam _ _ body _ =>
+      match pending with
+      | argClo :: rest =>
+        returnHeadNameResolvedAux lookupDef? fuel visited body (.cons (some argClo) env) rest
+      | [] => none
+    | .bvar idx =>
+      match env.get? idx with
+      | some (some (val, valEnv)) =>
+        returnHeadNameResolvedAux lookupDef? fuel visited val valEnv pending
+      | _ => none
+    | .const c _ =>
+      if isEnvelopeTargetHead c then
+        some c
+      else if visited.any (AcornModuleInventory.nameEq · c) then
+        some c
+      else
+        match lookupDef? c with
+        | some body =>
+          returnHeadNameResolvedAux lookupDef? fuel (c :: visited) body .nil pending
+        | none => some c
+    | _ => none
+
+@[expose] def returnHeadNameResolved (lookupDef? : Name → Option Expr) (type : Expr) : Option Name :=
+  returnHeadNameResolvedAux lookupDef? 24 [] type .nil []
+
+@[expose] def extractRawNatLitAux : Nat → Expr → Option Nat
+  | 0, _ => none
+  | fuel + 1, e =>
+    match stripMData e with
+    | .lit (.natVal n) => some n
+    | other =>
+      match appHeadAndArgs other with
+      | (.const c _, []) =>
+        if AcornModuleInventory.nameEq c `Nat.zero then some 0 else none
+      | (.const c _, [ty, rawN, inst]) =>
+        if AcornModuleInventory.nameEq c `OfNat.ofNat then
+          match stripMData ty with
+          | .const tyC _ =>
+            if AcornModuleInventory.nameEq tyC `Nat then
+              match extractRawNatLitAux fuel rawN, appHeadAndArgs inst with
+              | some n, (.const instC _, [rawM]) =>
+                if AcornModuleInventory.nameEq instC `instOfNatNat &&
+                    extractRawNatLitAux fuel rawM == some n then
+                  some n
+                else
+                  none
+              | _, _ => none
+            else
+              none
+          | _ => none
+        else
+          none
+      | _ => none
+
+@[expose] def extractUInt64LitAux (lookupDef? : Name → Option Expr) :
+    Nat → List Name → Expr → FormatEnv → Option UInt64
+  | 0, _, _, _ => none
+  | fuel + 1, visited, e, env =>
+    match e with
+    | .mdata _ inner => extractUInt64LitAux lookupDef? fuel visited inner env
+    | .letE _ _ val body _ =>
+      extractUInt64LitAux lookupDef? fuel visited body (.cons (some (val, env)) env)
+    | .bvar idx =>
+      match env.get? idx with
+      | some (some (val, valEnv)) => extractUInt64LitAux lookupDef? fuel visited val valEnv
+      | _ => none
+    | other =>
+      match appHeadAndArgs other with
+      | (.const c _, args) =>
+        if AcornModuleInventory.nameEq c `OfNat.ofNat then
+          match args with
+          | [ty, rawN, inst] =>
+            match stripMData ty with
+            | .const tyC _ =>
+              if AcornModuleInventory.nameEq tyC `UInt64 then
+                match extractRawNatLitAux 8 rawN, appHeadAndArgs inst with
+                | some n, (.const instC _, [rawM]) =>
+                  if AcornModuleInventory.nameEq instC `UInt64.instOfNat &&
+                      extractRawNatLitAux 8 rawM == some n then
+                    some (UInt64.ofNat n)
+                  else
+                    none
+                | _, _ => none
+              else
+                none
+            | _ => none
+          | _ => none
+        else if AcornModuleInventory.nameEq c `UInt64.ofNat ||
+            AcornModuleInventory.nameEq c `Nat.toUInt64 then
+          match args with
+          | [rawN] => (extractRawNatLitAux 8 rawN).map UInt64.ofNat
+          | _ => none
+        else if AcornModuleInventory.nameEq c `UInt64.ofNatLT then
+          match args with
+          | [rawN, _] =>
+            match extractRawNatLitAux 8 rawN with
+            | some n => if n < UInt64.size then some (UInt64.ofNat n) else none
+            | none => none
+          | _ => none
+        else if AcornModuleInventory.nameEq c `UInt64.ofBitVec then
+          match args with
+          | [bvExpr] =>
+            match appHeadAndArgs bvExpr with
+            | (.const bvC _, [wExpr, rawN]) =>
+              if AcornModuleInventory.nameEq bvC `BitVec.ofNat &&
+                  extractRawNatLitAux 8 wExpr == some 64 then
+                (extractRawNatLitAux 8 rawN).map UInt64.ofNat
+              else
+                none
+            | _ => none
+          | _ => none
+        else if args.isEmpty then
+          if visited.any (AcornModuleInventory.nameEq · c) then
+            none
+          else
+            match lookupDef? c with
+            | some body => extractUInt64LitAux lookupDef? fuel (c :: visited) body .nil
+            | none => none
+        else
+          none
+      | _ => none
+
+@[expose] def extractEnvelopeSpecTagsPure (lookupDef? : Name → Option Expr)
+    (specDecl : Name) (specValue : Expr) : Except String (UInt64 × UInt64) := do
+  let (env, body) := stripBindersEnvAux .nil specValue
+  let some (body', env') := resolveLetClosureAux 64 body env
+    | throw s!"envelope-spec audit: {specDecl} failed to resolve EnvelopeSpec body"
+  let (head, args) := appHeadAndArgs body'
+  match head with
+  | .const c _ =>
+    unless AcornModuleInventory.nameEq c `Acorn.Checkpoint.EnvelopeSpec.mk do
+      throw s!"envelope-spec audit: {specDecl} does not construct EnvelopeSpec.mk directly"
+  | _ =>
+    throw s!"envelope-spec audit: {specDecl} does not construct EnvelopeSpec.mk directly"
+  match args with
+  | [famExpr, _, tagExpr, _, _, _, _] =>
+    let some fam := extractUInt64LitAux lookupDef? 32 [] famExpr env'
+      | throw s!"envelope-spec audit: {specDecl} has unresolved non-literal familyId"
+    let some tag := extractUInt64LitAux lookupDef? 32 [] tagExpr env'
+      | throw s!"envelope-spec audit: {specDecl} has unresolved non-literal schemaTag"
+    return (fam, tag)
+  | _ =>
+    throw s!"envelope-spec audit: {specDecl} unexpected EnvelopeSpec.mk arity {args.length}"
+
+@[expose] def findDeclEntry (entries : List (Name × UInt64 × UInt64)) (target : Name) :
+    Option (Name × UInt64 × UInt64) :=
+  entries.find? fun (decl, _, _) => AcornModuleInventory.nameEq decl target
+
+@[expose] def findTagEntry (entries : List (Name × UInt64 × UInt64)) (target : UInt64) :
+    Option (Name × UInt64 × UInt64) :=
+  entries.find? fun (_, _, tag) => tag == target
+
+@[expose] def findFamilyEntry (entries : List (Name × UInt64 × UInt64)) (target : UInt64) :
+    Option (Name × UInt64 × UInt64) :=
+  entries.find? fun (_, fam, _) => fam == target
+
+@[expose] def checkEnvelopeSpecTagsAux (allEntries : List (Name × UInt64 × UInt64)) :
+    List (Name × UInt64 × UInt64) → Except String Unit
+  | [] => .ok ()
+  | (decl, fam, tag) :: rest =>
+    if (findDeclEntry rest decl).isSome then
+      .error s!"envelope-spec audit: duplicate EnvelopeSpec registration {decl}"
+    else if tag == fam then
+      .error s!"envelope-spec audit: {decl} schemaTag collides with its own familyId"
+    else
+      match findTagEntry rest tag with
+      | some (other, _, _) =>
+        .error s!"envelope-spec audit: duplicate schemaTag between {decl} and {other}"
+      | none =>
+        match findFamilyEntry allEntries tag with
+        | some (famOwner, _, _) =>
+          .error s!"envelope-spec audit: {decl} schemaTag collides with familyId of {famOwner}"
+        | none =>
+          checkEnvelopeSpecTagsAux allEntries rest
+
+@[expose] def checkEnvelopeSpecTagsPure
+    (entries : List (Name × UInt64 × UInt64)) : Except String Unit :=
+  if entries.isEmpty then
+    .error "envelope-spec audit: no EnvelopeSpec tag entries to check"
+  else
+    checkEnvelopeSpecTagsAux entries entries
+
+@[expose] def isRawLeafTypeName (c : Name) : Bool :=
+  AcornModuleInventory.nameEq c `Acorn.Binary32 ||
+    AcornModuleInventory.nameEq c `Acorn.Rng.Xoshiro256
+
+@[expose] def isContainerTypeName (c : Name) : Bool :=
+  AcornModuleInventory.nameEq c `Prod ||
+    AcornModuleInventory.nameEq c `PProd ||
+    AcornModuleInventory.nameEq c `Option ||
+    AcornModuleInventory.nameEq c `Sum ||
+    AcornModuleInventory.nameEq c `Vector ||
+    AcornModuleInventory.nameEq c `List ||
+    AcornModuleInventory.nameEq c `Array ||
+    AcornModuleInventory.nameEq c `ULift ||
+    AcornModuleInventory.nameEq c `PLift
+
+@[expose] def evalTypeHeadAux (lookupDef? : Name → Option Expr) :
+    Nat → List Name → Expr → FormatEnv → List (Expr × FormatEnv) →
+    Option (Name × List (Expr × FormatEnv))
+  | 0, _, _, _, _ => none
+  | fuel + 1, visited, e, env, pending =>
+    match e with
+    | .mdata _ inner => evalTypeHeadAux lookupDef? fuel visited inner env pending
+    | .app fn arg => evalTypeHeadAux lookupDef? fuel visited fn env ((arg, env) :: pending)
+    | .letE _ _ val body _ =>
+      evalTypeHeadAux lookupDef? fuel visited body (.cons (some (val, env)) env) pending
+    | .lam _ _ body _ =>
+      match pending with
+      | argClo :: rest =>
+        evalTypeHeadAux lookupDef? fuel visited body (.cons (some argClo) env) rest
+      | [] => none
+    | .bvar idx =>
+      match env.get? idx with
+      | some (some (val, valEnv)) => evalTypeHeadAux lookupDef? fuel visited val valEnv pending
+      | _ => none
+    | .const c _ =>
+      if isRawLeafTypeName c || isContainerTypeName c then
+        some (c, pending)
+      else if visited.any (AcornModuleInventory.nameEq · c) then
+        none
+      else
+        match lookupDef? c with
+        | some body => evalTypeHeadAux lookupDef? fuel (c :: visited) body .nil pending
+        | none => some (c, pending)
+    | _ => none
+
+@[expose] def exactRawLeafType? (lookupDef? : Name → Option Expr) (ty : Expr) (env : FormatEnv) :
+    Option Name :=
+  match evalTypeHeadAux lookupDef? 32 [] ty env [] with
+  | some (c, []) => if isRawLeafTypeName c then some c else none
+  | _ => none
+
+@[expose] def typeCheckNoRawUnrefinedAux (lookupDef? : Name → Option Expr) :
+    Nat → Expr → FormatEnv → Except String Unit
+  | 0, _, _ => throw "type inspection depth exhausted in Checkpoint.Format"
+  | fuel + 1, ty, env =>
+    match evalTypeHeadAux lookupDef? 32 [] ty env [] with
+    | none => throw "unresolved or cyclic type in Checkpoint.Format"
+    | some (c, args) =>
+      if isRawLeafTypeName c then
+        throw s!"unrefined Format {c} leaf not directly gated by Format.filterMap"
+      else if AcornModuleInventory.nameEq c `Prod ||
+          AcornModuleInventory.nameEq c `PProd ||
+          AcornModuleInventory.nameEq c `Sum then
+        match args with
+        | [(a, aEnv), (b, bEnv)] => do
+          typeCheckNoRawUnrefinedAux lookupDef? fuel a aEnv
+          typeCheckNoRawUnrefinedAux lookupDef? fuel b bEnv
+        | _ => throw s!"unexpected container type arity for {c}"
+      else if AcornModuleInventory.nameEq c `Option ||
+          AcornModuleInventory.nameEq c `List ||
+          AcornModuleInventory.nameEq c `Array ||
+          AcornModuleInventory.nameEq c `ULift ||
+          AcornModuleInventory.nameEq c `PLift then
+        match args with
+        | [(a, aEnv)] => typeCheckNoRawUnrefinedAux lookupDef? fuel a aEnv
+        | _ => throw s!"unexpected container type arity for {c}"
+      else if AcornModuleInventory.nameEq c `Vector then
+        match args with
+        | [(a, aEnv), _] => typeCheckNoRawUnrefinedAux lookupDef? fuel a aEnv
+        | _ => throw s!"unexpected container type arity for {c}"
+      else
+        .ok ()
+
+@[expose] def isKnownFilterHead (c : Name) : Bool :=
+  AcornModuleInventory.nameEq c `ite ||
+    AcornModuleInventory.nameEq c `dite ||
+    AcornModuleInventory.nameEq c `Option.none ||
+    AcornModuleInventory.nameEq c `Decidable.casesOn ||
+    match c with
+    | .str _ "casesOn" => true
+    | .str _ "rec" => true
+    | _ => false
+
+@[expose] def packCanFilterAux (lookupDef? : Name → Option Expr) :
+    Nat → List Name → Expr → FormatEnv → List (Expr × FormatEnv) → Bool
+  | 0, _, _, _, _ => false
+  | fuel + 1, visited, e, env, pending =>
+    match e with
+    | .mdata _ inner => packCanFilterAux lookupDef? fuel visited inner env pending
+    | .app fn arg => packCanFilterAux lookupDef? fuel visited fn env ((arg, env) :: pending)
+    | .letE _ _ val body _ =>
+      packCanFilterAux lookupDef? fuel visited body (.cons (some (val, env)) env) pending
+    | .lam _ _ body _ =>
+      match pending with
+      | argClo :: rest =>
+        packCanFilterAux lookupDef? fuel visited body (.cons (some argClo) env) rest
+      | [] =>
+        packCanFilterAux lookupDef? fuel visited body (.cons none env) []
+    | .bvar idx =>
+      match env.get? idx with
+      | some (some (val, valEnv)) => packCanFilterAux lookupDef? fuel visited val valEnv pending
+      | _ => false
+    | .const c _ =>
+      if AcornModuleInventory.nameEq c `Option.some then
+        false
+      else if isKnownFilterHead c then
+        true
+      else if visited.any (AcornModuleInventory.nameEq · c) then
+        false
+      else
+        match lookupDef? c with
+        | some body => packCanFilterAux lookupDef? fuel (c :: visited) body .nil pending
+        | none => false
+    | _ => false
+
+@[expose] def isSafeBaseCodecName (c : Name) : Bool :=
+  AcornModuleInventory.nameEq c `Acorn.Checkpoint.unitCodec ||
+    AcornModuleInventory.nameEq c `Acorn.Checkpoint.byteCodec ||
+    AcornModuleInventory.nameEq c `Acorn.Checkpoint.u16Codec ||
+    AcornModuleInventory.nameEq c `Acorn.Checkpoint.u32Codec ||
+    AcornModuleInventory.nameEq c `Acorn.Checkpoint.u64Codec
+
+@[expose] def isRawCodecName (c : Name) : Bool :=
+  AcornModuleInventory.nameEq c `Acorn.Checkpoint.binary32Codec
+
+@[expose] def isForbiddenCodecName (c : Name) : Bool :=
+  AcornModuleInventory.nameEq c `Acorn.Checkpoint.Codec.mk ||
+    AcornModuleInventory.nameEq c `Acorn.Checkpoint.Codec.pair ||
+    AcornModuleInventory.nameEq c `Acorn.Checkpoint.Codec.iso ||
+    AcornModuleInventory.nameEq c `Acorn.Checkpoint.Codec.refine ||
+    AcornModuleInventory.nameEq c `Acorn.Checkpoint.vectorCodec ||
+    AcornModuleInventory.nameEq c `Acorn.Checkpoint.binary64Codec
+
+@[expose] def checkCodecAux (lookupDef? : Name → Option Expr) (allowDirectRaw : Bool) :
+    Nat → List Name → Expr → FormatEnv → List (Expr × FormatEnv) → Except String Unit
+  | 0, _, _, _, _ => throw "codec unfolding depth exhausted in Codec.format"
+  | fuel + 1, visited, e, env, pending =>
+    match e with
+    | .mdata _ inner => checkCodecAux lookupDef? allowDirectRaw fuel visited inner env pending
+    | .app fn arg =>
+      checkCodecAux lookupDef? allowDirectRaw fuel visited fn env ((arg, env) :: pending)
+    | .letE _ _ val body _ =>
+      checkCodecAux lookupDef? allowDirectRaw fuel visited body (.cons (some (val, env)) env) pending
+    | .lam _ _ body _ =>
+      match pending with
+      | argClo :: rest =>
+        checkCodecAux lookupDef? allowDirectRaw fuel visited body (.cons (some argClo) env) rest
+      | [] => throw "unapplied lambda in Codec.format"
+    | .bvar idx =>
+      match env.get? idx with
+      | some (some (val, valEnv)) =>
+        checkCodecAux lookupDef? allowDirectRaw fuel visited val valEnv pending
+      | _ => throw "unresolved bound variable in Codec.format"
+    | .const c _ =>
+      if AcornModuleInventory.nameEq c `Acorn.Checkpoint.wordCodec then
+        if pending.length == 1 then .ok ()
+        else throw "unexpected Acorn.Checkpoint.wordCodec arity"
+      else if isSafeBaseCodecName c then
+        if pending.isEmpty then .ok ()
+        else throw s!"unexpected arity for base codec {c}"
+      else if isRawCodecName c then
+        if !pending.isEmpty then
+          throw s!"unexpected arity for raw codec {c}"
+        else if allowDirectRaw then
+          .ok ()
+        else
+          throw s!"unrefined {c} leaf not directly gated by Format.filterMap"
+      else if isForbiddenCodecName c then
+        throw s!"non-closed-subset codec combinator {c} in Codec.format"
+      else if visited.any (AcornModuleInventory.nameEq · c) then
+        throw s!"cyclic codec definition {c}"
+      else
+        match lookupDef? c with
+        | some body =>
+          checkCodecAux lookupDef? allowDirectRaw fuel (c :: visited) body .nil pending
+        | none => throw s!"unrecognized or opaque codec {c} in Codec.format"
+    | _ => throw "unrecognized expression in Codec.format"
+
+@[expose] def checkFormatAux (lookupDef? : Name → Option Expr) (allowDirectRaw : Bool) :
+    Nat → Nat → List Name → Expr → FormatEnv → List (Expr × FormatEnv) → Except String Nat
+  | 0, _, _, _, _, _ => throw "Checkpoint.Format combinator walk depth exhausted"
+  | _, 0, _, _, _, _ => throw "Checkpoint.Format combinator walk step budget exhausted"
+  | depth + 1, budget + 1, visited, e, env, pending =>
+    match e with
+    | .mdata _ inner =>
+      checkFormatAux lookupDef? allowDirectRaw depth budget visited inner env pending
+    | .app fn arg =>
+      checkFormatAux lookupDef? allowDirectRaw depth budget visited fn env ((arg, env) :: pending)
+    | .letE _ _ val body _ =>
+      checkFormatAux lookupDef? allowDirectRaw depth budget visited body
+        (.cons (some (val, env)) env) pending
+    | .lam _ _ body _ =>
+      match pending with
+      | argClo :: rest =>
+        checkFormatAux lookupDef? allowDirectRaw depth budget visited body
+          (.cons (some argClo) env) rest
+      | [] => throw "unapplied lambda in Checkpoint.Format"
+    | .bvar idx =>
+      match env.get? idx with
+      | some (some (val, valEnv)) =>
+        checkFormatAux lookupDef? allowDirectRaw depth budget visited val valEnv pending
+      | _ => throw "unresolved bound variable in Checkpoint.Format"
+    | .const c _ =>
+      if AcornModuleInventory.nameEq c `Acorn.Checkpoint.Codec.format then
+        match pending with
+        | [(ty, tyEnv), (codec, codecEnv)] => do
+          checkCodecAux lookupDef? allowDirectRaw 32 [] codec codecEnv []
+          if !(allowDirectRaw && (exactRawLeafType? lookupDef? ty tyEnv).isSome) then
+            typeCheckNoRawUnrefinedAux lookupDef? 16 ty tyEnv
+          return budget
+        | _ => throw "unexpected Acorn.Checkpoint.Codec.format arity"
+      else if AcornModuleInventory.nameEq c `Acorn.Checkpoint.Format.unit ||
+          AcornModuleInventory.nameEq c `Acorn.Checkpoint.Format.byte ||
+          AcornModuleInventory.nameEq c `Acorn.Checkpoint.Format.bool then
+        if pending.isEmpty then return budget
+        else throw s!"unexpected arity for {c}"
+      else if AcornModuleInventory.nameEq c `Acorn.Checkpoint.Format.fin then
+        if pending.length == 2 then return budget
+        else throw "unexpected Acorn.Checkpoint.Format.fin arity"
+      else if AcornModuleInventory.nameEq c `Acorn.Checkpoint.Format.naturalBounded then
+        if pending.length == 1 then return budget
+        else throw "unexpected Acorn.Checkpoint.Format.naturalBounded arity"
+      else if AcornModuleInventory.nameEq c `Acorn.Checkpoint.Format.enum then
+        match pending with
+        | [(ty, tyEnv), _, _] => do
+          typeCheckNoRawUnrefinedAux lookupDef? 16 ty tyEnv
+          return budget
+        | _ => throw "unexpected Acorn.Checkpoint.Format.enum arity"
+      else if AcornModuleInventory.nameEq c `Acorn.Checkpoint.Format.pair ||
+          AcornModuleInventory.nameEq c `Acorn.Checkpoint.Format.sum then
+        match pending with
+        | [_, _, (l, lEnv), (r, rEnv)] => do
+          let b1 ← checkFormatAux lookupDef? false depth budget visited l lEnv []
+          checkFormatAux lookupDef? false depth b1 visited r rEnv []
+        | _ => throw s!"unexpected arity for {c}"
+      else if AcornModuleInventory.nameEq c `Acorn.Checkpoint.Format.option then
+        match pending with
+        | [_, (inner, innerEnv)] =>
+          checkFormatAux lookupDef? false depth budget visited inner innerEnv []
+        | _ => throw "unexpected Acorn.Checkpoint.Format.option arity"
+      else if AcornModuleInventory.nameEq c `Acorn.Checkpoint.Format.vector ||
+          AcornModuleInventory.nameEq c `Acorn.Checkpoint.Format.list ||
+          AcornModuleInventory.nameEq c `Acorn.Checkpoint.Format.boundedList then
+        match pending with
+        | [_, (inner, innerEnv), _] =>
+          checkFormatAux lookupDef? false depth budget visited inner innerEnv []
+        | _ => throw s!"unexpected arity for {c}"
+      else if AcornModuleInventory.nameEq c `Acorn.Checkpoint.Format.map then
+        match pending with
+        | [_, (beta, betaEnv), (inner, innerEnv), _, _] => do
+          if !(allowDirectRaw && (exactRawLeafType? lookupDef? beta betaEnv).isSome) then
+            typeCheckNoRawUnrefinedAux lookupDef? 16 beta betaEnv
+          checkFormatAux lookupDef? false depth budget visited inner innerEnv []
+        | _ => throw "unexpected Acorn.Checkpoint.Format.map arity"
+      else if AcornModuleInventory.nameEq c `Acorn.Checkpoint.Format.filterMap then
+        match pending with
+        | [_, (beta, betaEnv), (inner, innerEnv), (pack, packEnv), _] => do
+          typeCheckNoRawUnrefinedAux lookupDef? 16 beta betaEnv
+          let canFilter := packCanFilterAux lookupDef? 32 [] pack packEnv []
+          checkFormatAux lookupDef? canFilter depth budget visited inner innerEnv []
+        | _ => throw "unexpected Acorn.Checkpoint.Format.filterMap arity"
+      else if AcornModuleInventory.nameEq c `Acorn.Checkpoint.Format.mk then
+        throw "forbidden direct Acorn.Checkpoint.Format.mk outside closed combinators"
+      else if visited.any (AcornModuleInventory.nameEq · c) then
+        throw s!"cyclic Checkpoint.Format definition {c}"
+      else
+        match lookupDef? c with
+        | some body =>
+          checkFormatAux lookupDef? allowDirectRaw depth budget (c :: visited) body .nil pending
+        | none => throw s!"unrecognized or opaque Checkpoint.Format combinator {c}"
+    | _ => throw "unrecognized expression in Checkpoint.Format combinator walk"
+
+@[expose] def checkFormatRefinedLeavesPure (lookupDef? : Name → Option Expr)
+    (e : Expr) (env : FormatEnv := .nil)
+    (maxDepth : Nat := 1024) (maxSteps : Nat := 32768) : Except String Unit :=
+  match checkFormatAux lookupDef? false maxDepth maxSteps [] e env [] with
+  | .ok _ => .ok ()
+  | .error msg => .error msg
+
+@[expose] def auditTaggedWitnessPure (lookupDef? : Name → Option Expr)
+    (specDecl boundedDecl : Name) (boundedValue : Expr) : Except String Unit := do
+  let (env, body) := stripBindersEnvAux .nil boundedValue
+  let some (body', env') := resolveLetClosureAux 64 body env
+    | throw s!"envelope-spec audit: {boundedDecl} failed to resolve witness body"
+  let (head, args) := appHeadAndArgs body'
+  match head with
+  | .const c _ =>
+    unless AcornModuleInventory.nameEq c `Acorn.Checkpoint.taggedFormat_boundedExact do
+      throw s!"envelope-spec audit: {boundedDecl} body does not return taggedFormat_boundedExact"
+  | _ =>
+    throw s!"envelope-spec audit: {boundedDecl} body does not return taggedFormat_boundedExact"
+  match args with
+  | [_, specArg, innerArg, _, _, _] =>
+    match resolveLetHeadEnvAux 64 specArg env' with
+    | some resolvedSpec =>
+      unless AcornModuleInventory.nameEq resolvedSpec specDecl do
+        throw s!"envelope-spec audit: {boundedDecl} binds wrong EnvelopeSpec (expected {specDecl})"
+    | none =>
+      throw s!"envelope-spec audit: {boundedDecl} binds unresolved EnvelopeSpec (expected {specDecl})"
+    (checkFormatRefinedLeavesPure lookupDef? innerArg env').mapError fun msg =>
+      s!"envelope-spec audit: {boundedDecl} ({specDecl}): {msg}"
+  | _ =>
+    throw s!"envelope-spec audit: {boundedDecl} unexpected taggedFormat_boundedExact arity {args.length}"
+
 def allowedBoundedCtorModules : Array Name := #[
   `AcornContracts.Codec,
   `AcornContracts.Format,
   `AcornContracts.Envelope,
   `AcornContracts.Wire.Codec
 ]
+
+private def safeDefLookup (env : Environment) (name : Name) : Option Expr :=
+  match env.find? name with
+  | some (.defnInfo di) => if di.safety == .safe then some di.value else none
+  | _ => none
 
 private def scanValueFlags (e : Expr) : UInt8 :=
   e.foldConsts (0 : UInt8) fun c mask =>
@@ -178,11 +753,13 @@ private def scanValueFlags (e : Expr) : UInt8 :=
     else if c == `Acorn.Checkpoint.Codec.BoundedCanonical.mk then mask ||| 4
     else mask
 
-private def scanEnvelopeFlags (info : ConstantInfo) : Bool × Option Name :=
+private def scanEnvelopeFlagsResolved (lookupDef? : Name → Option Expr)
+    (info : ConstantInfo) : Bool × Option Name :=
   match info with
   | .defnInfo v =>
     let mask := scanValueFlags v.value
-    let isProducer := returnHeadName v.type == some `Acorn.Checkpoint.EnvelopeSpec ||
+    let isProducer :=
+      returnHeadNameResolved lookupDef? v.type == some `Acorn.Checkpoint.EnvelopeSpec ||
       (mask &&& 1) != 0
     let forged? :=
       if (mask &&& 2) != 0 then some `Acorn.Checkpoint.Format.BoundedExact.mk
@@ -191,7 +768,8 @@ private def scanEnvelopeFlags (info : ConstantInfo) : Bool × Option Name :=
     (isProducer, forged?)
   | .opaqueInfo v =>
     let mask := scanValueFlags v.value
-    let isProducer := returnHeadName v.type == some `Acorn.Checkpoint.EnvelopeSpec ||
+    let isProducer :=
+      returnHeadNameResolved lookupDef? v.type == some `Acorn.Checkpoint.EnvelopeSpec ||
       (mask &&& 1) != 0
     let forged? :=
       if (mask &&& 2) != 0 then some `Acorn.Checkpoint.Format.BoundedExact.mk
@@ -199,7 +777,7 @@ private def scanEnvelopeFlags (info : ConstantInfo) : Bool × Option Name :=
       else none
     (isProducer, forged?)
   | .axiomInfo v =>
-    let head := returnHeadName v.type
+    let head := returnHeadNameResolved lookupDef? v.type
     let isProducer := head == some `Acorn.Checkpoint.EnvelopeSpec
     let forged? :=
       match head with
@@ -210,6 +788,9 @@ private def scanEnvelopeFlags (info : ConstantInfo) : Bool × Option Name :=
       | _ => none
     (isProducer, forged?)
   | _ => (false, none)
+
+private def scanEnvelopeFlags (info : ConstantInfo) : Bool × Option Name :=
+  scanEnvelopeFlagsResolved (fun _ => none) info
 
 def isEnvelopeSpecProducer (info : ConstantInfo) : Bool :=
   (scanEnvelopeFlags info).1
@@ -227,6 +808,7 @@ private def pickEarlierErr (best? : Option (Nat × Nat × IO.Error))
   | some (bm, bj, _) => if errKeyLt (cand.1, cand.2.1) (bm, bj) then some cand else best?
 
 private def auditEnvelopeSpecsSet (env : Environment) (maintainedExecSet : NameSet) : IO Nat := do
+  let lookupDef? := safeDefLookup env
   let numMods := env.header.moduleData.size
   let workers := min 8 (max 1 numMods)
   let mut tasks : Array (Task (Except IO.Error
@@ -265,7 +847,7 @@ private def auditEnvelopeSpecsSet (env : Environment) (maintainedExecSet : NameS
             break
           let some owner := owner? | continue
           let some info := env.find? name | continue
-          let (isProd, forged?) := scanEnvelopeFlags info
+          let (isProd, forged?) := scanEnvelopeFlagsResolved lookupDef? info
           if owner != `AcornContracts.Envelope && isProd then
             localDisc := localDisc.push (modIdx, j, owner, name)
           if !allowedBoundedCtorModules.contains owner then
@@ -293,9 +875,19 @@ private def auditEnvelopeSpecsSet (env : Environment) (maintainedExecSet : NameS
   for (owner, name) in discovered do
     require (AcornOwnership.envelopeSpecs.any fun (o, s, _) => o == owner && s == name)
       s!"envelope-spec audit: unregistered EnvelopeSpec declaration {name} in {owner}"
+  let mut tagEntries : Array (Name × UInt64 × UInt64) :=
+    Array.mkEmpty AcornOwnership.envelopeSpecs.size
   for (owner, specDecl, boundedDecl) in AcornOwnership.envelopeSpecs do
     require (discovered.any fun (o, s) => o == owner && s == specDecl)
       s!"envelope-spec audit: missing or stale EnvelopeSpec registration {specDecl} in {owner}"
+    let some (.defnInfo specInfo) := env.find? specDecl
+      | throw (IO.userError
+          s!"envelope-spec audit: missing or non-definition EnvelopeSpec {specDecl} in {owner}")
+    require (specInfo.safety == .safe)
+      s!"envelope-spec audit: non-safe EnvelopeSpec {specDecl} in {owner}"
+    let (famId, schemaTag) ← IO.ofExcept
+      (extractEnvelopeSpecTagsPure lookupDef? specDecl specInfo.value)
+    tagEntries := tagEntries.push (specDecl, famId, schemaTag)
     let some (.defnInfo boundedInfo) := env.find? boundedDecl
       | throw (IO.userError
           s!"envelope-spec audit: missing layout-bound witness {boundedDecl} for {specDecl}")
@@ -303,26 +895,21 @@ private def auditEnvelopeSpecsSet (env : Environment) (maintainedExecSet : NameS
       s!"envelope-spec audit: {boundedDecl} owner mismatch (expected {owner})"
     require (boundedInfo.safety == .safe)
       s!"envelope-spec audit: non-safe witness {boundedDecl} for {specDecl}"
-    require (returnHeadName boundedInfo.type == some `Acorn.Checkpoint.Format.BoundedExact)
+    require (returnHeadNameResolved lookupDef? boundedInfo.type ==
+        some `Acorn.Checkpoint.Format.BoundedExact)
       s!"envelope-spec audit: {boundedDecl} does not return Format.BoundedExact"
-    let (stack, body) := stripBindersAux [] boundedInfo.value
-    let body := body.consumeMData
-    require (body.getAppFn.constName? == some `Acorn.Checkpoint.taggedFormat_boundedExact)
-      s!"envelope-spec audit: {boundedDecl} body does not return taggedFormat_boundedExact"
-    let args := body.getAppArgs
-    require (args.size == 6)
-      s!"envelope-spec audit: {boundedDecl} unexpected taggedFormat_boundedExact arity {args.size}"
-    require (resolveLetHead (stack.length + 1) stack (args[1]!) == some specDecl)
-      s!"envelope-spec audit: {boundedDecl} binds wrong EnvelopeSpec (expected {specDecl})"
+    IO.ofExcept (auditTaggedWitnessPure lookupDef? specDecl boundedDecl boundedInfo.value)
+  IO.ofExcept (checkEnvelopeSpecTagsPure tagEntries.toList)
   return AcornOwnership.envelopeSpecs.size
 
 def auditEnvelopeSpecs (env : Environment) (maintainedExecuting : Array Name) : IO Nat :=
   auditEnvelopeSpecsSet env (toNameSet maintainedExecuting)
 
 def auditEntryEnvelopeSpecs (env : Environment) (owner : Name) : IO Unit := do
+  let lookupDef? := safeDefLookup env
   let checkBounded := !allowedBoundedCtorModules.contains owner
   let checkDecl (name : Name) (info : ConstantInfo) : IO Unit := do
-    let (isProd, forged?) := scanEnvelopeFlags info
+    let (isProd, forged?) := scanEnvelopeFlagsResolved lookupDef? info
     if isProd then
       throw (IO.userError
         s!"envelope-spec audit: EnvelopeSpec declaration {name} is forbidden in entry {owner}")
@@ -1031,6 +1618,333 @@ private theorem selfCheck_orphanModules :
     (checkDecisionRegistryCoveragePure
       [`AcornVerif.Core.Decisions, `AcornVerif.Fake.Decisions]
       [] [`AcornVerif.Core.Decisions]).isOk = false := by
+  decide
+
+private theorem checkEnvelopeSpecTagsAux_sound
+    (allEntries entries : List (Name × UInt64 × UInt64))
+    (hOk : (checkEnvelopeSpecTagsAux allEntries entries).isOk = true) :
+    (entries.map fun e => e.2.2).Nodup ∧
+    (∀ e ∈ entries, e.2.2 ≠ e.2.1) ∧
+    (∀ e1 ∈ entries, ∀ e2 ∈ allEntries, e1.2.2 ≠ e2.2.1) := by
+  induction entries with
+  | nil =>
+    refine ⟨List.Pairwise.nil, ?_, ?_⟩
+    · intro _ hMem
+      cases hMem
+    · intro _ hMem
+      cases hMem
+  | cons head tail ih =>
+    rcases head with ⟨decl, fam, tag⟩
+    unfold checkEnvelopeSpecTagsAux at hOk
+    by_cases hDecl : (findDeclEntry tail decl).isSome = true
+    · simp [hDecl, Except.isOk, Except.toBool] at hOk
+    · simp only [hDecl] at hOk
+      by_cases hSelf : (tag == fam) = true
+      · simp [hSelf, Except.isOk, Except.toBool] at hOk
+      · simp only [hSelf] at hOk
+        cases hTag : findTagEntry tail tag with
+        | some found =>
+          simp [hTag, Except.isOk, Except.toBool] at hOk
+        | none =>
+          simp only [hTag] at hOk
+          cases hFam : findFamilyEntry allEntries tag with
+          | some found =>
+            simp [hFam, Except.isOk, Except.toBool] at hOk
+          | none =>
+            simp only [hFam] at hOk
+            obtain ⟨hNodup, hSelfTail, hDisjTail⟩ := ih hOk
+            have hSelfNe : tag ≠ fam := fun hEq => hSelf (beq_iff_eq.mpr hEq)
+            have hTagNone : ∀ e ∈ tail, tag ≠ e.2.2 := by
+              intro e hMem hEq
+              have hFalse := List.find?_eq_none.mp hTag e hMem
+              exact hFalse (beq_iff_eq.mpr hEq.symm)
+            have hFamNone : ∀ e ∈ allEntries, tag ≠ e.2.1 := by
+              intro e hMem hEq
+              have hFalse := List.find?_eq_none.mp hFam e hMem
+              exact hFalse (beq_iff_eq.mpr hEq.symm)
+            refine ⟨?_, ?_, ?_⟩
+            · rw [List.map_cons]
+              refine List.pairwise_cons.mpr ⟨?_, hNodup⟩
+              intro t hMem
+              obtain ⟨e, hIn, rfl⟩ := List.mem_map.mp hMem
+              exact hTagNone e hIn
+            · intro e hMem
+              rcases List.mem_cons.mp hMem with rfl | hIn
+              · exact hSelfNe
+              · exact hSelfTail e hIn
+            · intro e1 hMem1 e2 hMem2
+              rcases List.mem_cons.mp hMem1 with rfl | hIn
+              · exact hFamNone e2 hMem2
+              · exact hDisjTail e1 hIn e2 hMem2
+
+theorem checkEnvelopeSpecTagsPure_sound (entries : List (Name × UInt64 × UInt64))
+    (hOk : (checkEnvelopeSpecTagsPure entries).isOk = true) :
+    entries ≠ [] ∧
+    (entries.map fun e => e.2.2).Nodup ∧
+    (∀ e ∈ entries, e.2.2 ≠ e.2.1) ∧
+    (∀ e1 ∈ entries, ∀ e2 ∈ entries, e1.2.2 ≠ e2.2.1) := by
+  unfold checkEnvelopeSpecTagsPure at hOk
+  cases entries with
+  | nil => simp [Except.isOk, Except.toBool] at hOk
+  | cons head tail =>
+    simp only [List.isEmpty_cons, Bool.false_eq_true, ↓reduceIte] at hOk
+    obtain ⟨hNodup, hSelf, hDisj⟩ := checkEnvelopeSpecTagsAux_sound (head :: tail) (head :: tail) hOk
+    exact ⟨List.cons_ne_nil head tail, hNodup, hSelf, hDisj⟩
+
+@[expose] def mkSynthU64Lit (n : Nat) : Expr :=
+  let nl := Expr.lit (.natVal n)
+  Expr.app (Expr.app (Expr.app (.const `OfNat.ofNat []) (.const `UInt64 [])) nl)
+    (Expr.app (.const `UInt64.instOfNat []) nl)
+
+@[expose] def mkSynthEnvelopeSpec (famExpr tagExpr : Expr) : Expr :=
+  let dummy := Expr.const `Unit.unit []
+  Expr.app
+    (Expr.app
+      (Expr.app
+        (Expr.app
+          (Expr.app
+            (Expr.app
+              (Expr.app (.const `Acorn.Checkpoint.EnvelopeSpec.mk []) famExpr)
+              dummy)
+            tagExpr)
+          dummy)
+        dummy)
+      dummy)
+    dummy
+
+@[expose] def mkSynthTaggedWitness (specExpr innerExpr : Expr) : Expr :=
+  let dummy := Expr.const `Unit.unit []
+  Expr.app
+    (Expr.app
+      (Expr.app
+        (Expr.app
+          (Expr.app
+            (Expr.app (.const `Acorn.Checkpoint.taggedFormat_boundedExact []) dummy)
+            specExpr)
+          innerExpr)
+        dummy)
+      dummy)
+    dummy
+
+@[expose] def mkSynthCodecFormat (ty codec : Expr) : Expr :=
+  Expr.app (Expr.app (.const `Acorn.Checkpoint.Codec.format []) ty) codec
+
+@[expose] def mkSynthPairFormat (a b l r : Expr) : Expr :=
+  Expr.app (Expr.app (Expr.app (Expr.app (.const `Acorn.Checkpoint.Format.pair []) a) b) l) r
+
+@[expose] def mkSynthVectorFormat (a inner count : Expr) : Expr :=
+  Expr.app (Expr.app (Expr.app (.const `Acorn.Checkpoint.Format.vector []) a) inner) count
+
+@[expose] def mkSynthOptionFormat (a inner : Expr) : Expr :=
+  Expr.app (Expr.app (.const `Acorn.Checkpoint.Format.option []) a) inner
+
+@[expose] def mkSynthMapFormat (a b inner : Expr) : Expr :=
+  let dummy := Expr.const `Unit.unit []
+  Expr.app
+    (Expr.app
+      (Expr.app (Expr.app (Expr.app (.const `Acorn.Checkpoint.Format.map []) a) b) inner)
+      dummy)
+    dummy
+
+@[expose] def mkSynthFilterMapFormat (a b inner pack : Expr) : Expr :=
+  let dummy := Expr.const `Unit.unit []
+  Expr.app
+    (Expr.app
+      (Expr.app (Expr.app (Expr.app (.const `Acorn.Checkpoint.Format.filterMap []) a) b) inner)
+      pack)
+    dummy
+
+@[expose] def syntheticEnvelopeLookup (n : Name) : Option Expr :=
+  let type0 := Expr.sort (.succ .zero)
+  let u64Ty := Expr.const `UInt64 []
+  let b32Ty := Expr.const `Acorn.Binary32 []
+  let rngTy := Expr.const `Acorn.Rng.Xoshiro256 []
+  let fin32Ty := Expr.const `Acorn.DiagonalRtu.Finite32 []
+  let nzRngTy := Expr.app (Expr.app (.const `Subtype []) rngTy) (.const `Unit.unit [])
+  let u64Fmt := mkSynthCodecFormat u64Ty (.const `Acorn.Checkpoint.u64Codec [])
+  let u32Fmt := mkSynthCodecFormat (.const `UInt32 []) (.const `Acorn.Checkpoint.u32Codec [])
+  let rawB32Fmt := mkSynthCodecFormat b32Ty (.const `Acorn.Checkpoint.binary32Codec [])
+  let rawRngInner :=
+    mkSynthPairFormat u64Ty u64Ty u64Fmt
+      (mkSynthPairFormat u64Ty u64Ty u64Fmt
+        (mkSynthPairFormat u64Ty u64Ty u64Fmt u64Fmt))
+  let ditePack := Expr.lam `x b32Ty (.const `dite []) .default
+  let somePack := Expr.lam `x b32Ty (Expr.app (.const `Option.some []) (.bvar 0)) .default
+  if AcornModuleInventory.nameEq n `Synth.FamA then some (mkSynthU64Lit 0x1111)
+  else if AcornModuleInventory.nameEq n `Synth.TagA then some (mkSynthU64Lit 0x2222)
+  else if AcornModuleInventory.nameEq n `Synth.TagAAlias then some (.const `Synth.TagA [])
+  else if AcornModuleInventory.nameEq n `Synth.CycleTag then some (.const `Synth.CycleTag [])
+  else if AcornModuleInventory.nameEq n `Synth.Raw32Alias then some b32Ty
+  else if AcornModuleInventory.nameEq n `Synth.NonZeroAlias then some nzRngTy
+  else if AcornModuleInventory.nameEq n `Synth.SpecAlias then
+    some (.const `Acorn.Checkpoint.EnvelopeSpec [])
+  else if AcornModuleInventory.nameEq n `Synth.SpecParamAlias then
+    some (.lam `n (.const `Nat []) (.const `Acorn.Checkpoint.EnvelopeSpec []) .default)
+  else if AcornModuleInventory.nameEq n `Synth.BEAlias then
+    some (.lam `f type0 (.app (.const `Acorn.Checkpoint.Format.BoundedExact []) (.bvar 0)) .default)
+  else if AcornModuleInventory.nameEq n `Synth.RawB32Alias then some rawB32Fmt
+  else if AcornModuleInventory.nameEq n `Synth.GoodAdmit then some ditePack
+  else if AcornModuleInventory.nameEq n `Synth.AlwaysSomeAdmit then some somePack
+  else if AcornModuleInventory.nameEq n `Synth.Finite32Fmt then
+    some (mkSynthFilterMapFormat b32Ty fin32Ty (.const `Synth.RawB32Alias []) (.const `Synth.GoodAdmit []))
+  else if AcornModuleInventory.nameEq n `Synth.XoshiroRawFmt then
+    some (mkSynthMapFormat u64Ty rngTy rawRngInner)
+  else if AcornModuleInventory.nameEq n `Synth.XoshiroFmt then
+    some (mkSynthFilterMapFormat rngTy (.const `Synth.NonZeroAlias [])
+      (.const `Synth.XoshiroRawFmt []) (.const `Synth.GoodAdmit []))
+  else if AcornModuleInventory.nameEq n `Synth.MatrixFmt then
+    some (.lam `α type0
+      (.lam `elem type0
+        (.lam `r (.const `Nat [])
+          (.lam `c (.const `Nat [])
+            (mkSynthVectorFormat (.bvar 3)
+              (mkSynthVectorFormat (.bvar 3) (.bvar 2) (.bvar 0))
+              (.bvar 1)) .default) .default) .default) .default)
+  else if AcornModuleInventory.nameEq n `Synth.CycleFmt then some (.const `Synth.CycleFmt [])
+  else if AcornModuleInventory.nameEq n `Synth.ForgedB32Map then
+    some (mkSynthMapFormat (.const `UInt32 []) (.const `Synth.Raw32Alias []) u32Fmt)
+  else none
+
+private theorem selfCheck_envelopeSpec_closedSubset :
+    let u64Ty := Expr.const `UInt64 []
+    let b32Ty := Expr.const `Acorn.Binary32 []
+    let rngTy := Expr.const `Acorn.Rng.Xoshiro256 []
+    let fin32Ty := Expr.const `Acorn.DiagonalRtu.Finite32 []
+    let fakeTy := Expr.const `Synth.FakeFloat []
+    let u64Fmt := mkSynthCodecFormat u64Ty (.const `Acorn.Checkpoint.u64Codec [])
+    let u32Fmt := mkSynthCodecFormat (.const `UInt32 []) (.const `Acorn.Checkpoint.u32Codec [])
+    let rawB32Fmt := mkSynthCodecFormat b32Ty (.const `Acorn.Checkpoint.binary32Codec [])
+    let goodSpec := mkSynthEnvelopeSpec (.const `Synth.FamA []) (.const `Synth.TagAAlias [])
+    let letSpec := Expr.letE `t u64Ty (mkSynthU64Lit 0x3333)
+      (mkSynthEnvelopeSpec (.const `Synth.FamA []) (.bvar 0)) false
+    let ofNatSpec := mkSynthEnvelopeSpec
+      (Expr.app (.const `UInt64.ofNat []) (.lit (.natVal 0x4444)))
+      (Expr.app (.const `UInt64.ofBitVec [])
+        (Expr.app (Expr.app (.const `BitVec.ofNat []) (.lit (.natVal 64))) (.lit (.natVal 0x5555))))
+    let paramSpec := Expr.lam `tag u64Ty
+      (mkSynthEnvelopeSpec (.const `Synth.FamA []) (.bvar 0)) .default
+    let computedSpec := mkSynthEnvelopeSpec (.const `Synth.FamA [])
+      (Expr.app (.const `Acorn.Rng.hash3 []) (mkSynthU64Lit 1))
+    let fakeOfNatTag :=
+      Expr.app (Expr.app (Expr.app (.const `OfNat.ofNat []) u64Ty) (.lit (.natVal 7)))
+        (Expr.app (.const `Synth.FakeInst []) (.lit (.natVal 7)))
+    let fakeInstSpec := mkSynthEnvelopeSpec (.const `Synth.FamA []) fakeOfNatTag
+    let cycleSpec := mkSynthEnvelopeSpec (.const `Synth.FamA []) (.const `Synth.CycleTag [])
+    let opaqueSpec := mkSynthEnvelopeSpec (.const `Synth.FamA []) (.const `Synth.OpaqueTag [])
+    let wrappedSpec := Expr.lam `w u64Ty (Expr.app (.const `Synth.HelperSpec []) (.bvar 0)) .default
+    let overflowTag := mkSynthU64Lit (UInt64.size + 1)
+    let overflowSpec := mkSynthEnvelopeSpec (.const `Synth.FamA []) overflowTag
+    let goodComposite :=
+      mkSynthMapFormat u64Ty fakeTy
+        (mkSynthPairFormat u64Ty u64Ty
+          (Expr.app (Expr.app (Expr.app (Expr.app (.const `Synth.MatrixFmt []) fin32Ty)
+            (.const `Synth.Finite32Fmt [])) (.lit (.natVal 4))) (.lit (.natVal 4)))
+          (mkSynthPairFormat u64Ty u64Ty
+            (.const `Synth.XoshiroFmt [])
+            (mkSynthOptionFormat u64Ty u64Fmt)))
+    let outerFilterGood :=
+      mkSynthFilterMapFormat fakeTy fakeTy goodComposite (.const `Synth.GoodAdmit [])
+    let outerFilterSneakyB32 :=
+      mkSynthFilterMapFormat u64Ty fakeTy
+        (mkSynthPairFormat u64Ty b32Ty u64Fmt rawB32Fmt)
+        (.const `Synth.GoodAdmit [])
+    let outerFilterSneakyRng :=
+      mkSynthFilterMapFormat u64Ty fakeTy
+        (mkSynthPairFormat u64Ty rngTy u64Fmt (.const `Synth.XoshiroRawFmt []))
+        (.const `Synth.GoodAdmit [])
+    let badPairB32 := mkSynthPairFormat u64Ty b32Ty u64Fmt rawB32Fmt
+    let badVecB32 := mkSynthVectorFormat b32Ty (.const `Synth.RawB32Alias []) (.lit (.natVal 8))
+    let badOptRng := mkSynthOptionFormat rngTy (.const `Synth.XoshiroRawFmt [])
+    let badMatrixB32 :=
+      Expr.app (Expr.app (Expr.app (Expr.app (.const `Synth.MatrixFmt []) b32Ty)
+        rawB32Fmt) (.lit (.natVal 4))) (.lit (.natVal 4))
+    let badLetAlias := Expr.letE `f (.sort .zero) rawB32Fmt
+      (mkSynthPairFormat u64Ty b32Ty u64Fmt (.bvar 0)) false
+    let badFilterOutputRaw :=
+      mkSynthFilterMapFormat b32Ty b32Ty rawB32Fmt (.const `Synth.GoodAdmit [])
+    let badFilterAlwaysSome :=
+      mkSynthFilterMapFormat b32Ty fakeTy rawB32Fmt (.const `Synth.AlwaysSomeAdmit [])
+    let badFilterBareSome :=
+      mkSynthFilterMapFormat b32Ty fakeTy rawB32Fmt (Expr.app (.const `Option.some []) b32Ty)
+    let badFilterOpaquePack :=
+      mkSynthFilterMapFormat b32Ty fakeTy rawB32Fmt (.const `Synth.OpaqueAdmit [])
+    let badMapContainerRaw :=
+      mkSynthMapFormat u64Ty (Expr.app (Expr.app (.const `Prod []) b32Ty) u64Ty)
+        (mkSynthPairFormat (.const `UInt32 []) u64Ty u32Fmt u64Fmt)
+    let badCodecPair :=
+      mkSynthCodecFormat fakeTy
+        (Expr.app (Expr.app (.const `Acorn.Checkpoint.Codec.pair [])
+          (.const `Acorn.Checkpoint.binary32Codec []))
+          (.const `Acorn.Checkpoint.u64Codec []))
+    let badDirectMk := Expr.app (.const `Acorn.Checkpoint.Format.mk []) (.const `Unit.unit [])
+    let goodWitness := mkSynthTaggedWitness (.const `Synth.SpecA []) outerFilterGood
+    let badWitnessRaw := mkSynthTaggedWitness (.const `Synth.SpecA []) badPairB32
+    let badWitnessWrongSpec := mkSynthTaggedWitness (.const `Synth.SpecB []) outerFilterGood
+    let isTagPair (r : Except String (UInt64 × UInt64)) (fam tag : UInt64) : Bool :=
+      match r with
+      | .ok (f, t) => f == fam && t == tag
+      | .error _ => false
+    let isSomeName (r : Option Name) (expected : Name) : Bool :=
+      match r with
+      | some n => AcornModuleInventory.nameEq n expected
+      | none => false
+    isTagPair (extractEnvelopeSpecTagsPure syntheticEnvelopeLookup `Synth.SpecA goodSpec)
+      0x1111 0x2222 = true ∧
+    isTagPair (extractEnvelopeSpecTagsPure syntheticEnvelopeLookup `Synth.SpecLet letSpec)
+      0x1111 0x3333 = true ∧
+    isTagPair (extractEnvelopeSpecTagsPure syntheticEnvelopeLookup `Synth.SpecOfNat ofNatSpec)
+      0x4444 0x5555 = true ∧
+    isTagPair (extractEnvelopeSpecTagsPure syntheticEnvelopeLookup `Synth.SpecOverflow overflowSpec)
+      0x1111 1 = true ∧
+    (extractEnvelopeSpecTagsPure syntheticEnvelopeLookup `Synth.SpecParam paramSpec).isOk = false ∧
+    (extractEnvelopeSpecTagsPure syntheticEnvelopeLookup `Synth.SpecComp computedSpec).isOk = false ∧
+    (extractEnvelopeSpecTagsPure syntheticEnvelopeLookup `Synth.SpecFake fakeInstSpec).isOk = false ∧
+    (extractEnvelopeSpecTagsPure syntheticEnvelopeLookup `Synth.SpecCycle cycleSpec).isOk = false ∧
+    (extractEnvelopeSpecTagsPure syntheticEnvelopeLookup `Synth.SpecOpaque opaqueSpec).isOk = false ∧
+    (extractEnvelopeSpecTagsPure syntheticEnvelopeLookup `Synth.SpecWrap wrappedSpec).isOk = false ∧
+    (checkEnvelopeSpecTagsPure [(`Synth.A, 1, 10), (`Synth.B, 2, 20)]).isOk = true ∧
+    (checkEnvelopeSpecTagsPure [(`Synth.A, 1, 10), (`Synth.B, 1, 20)]).isOk = true ∧
+    (checkEnvelopeSpecTagsPure []).isOk = false ∧
+    (checkEnvelopeSpecTagsPure [(`Synth.A, 1, 1)]).isOk = false ∧
+    (checkEnvelopeSpecTagsPure [(`Synth.A, 1, 10), (`Synth.B, 2, 10)]).isOk = false ∧
+    (checkEnvelopeSpecTagsPure [(`Synth.A, 1, 2), (`Synth.B, 2, 20)]).isOk = false ∧
+    (checkEnvelopeSpecTagsPure [(`Synth.B, 2, 20), (`Synth.A, 1, 2)]).isOk = false ∧
+    (checkEnvelopeSpecTagsPure [(`Synth.A, 1, 10), (`Synth.A, 2, 20)]).isOk = false ∧
+    isSomeName (returnHeadNameResolved syntheticEnvelopeLookup (.const `Synth.SpecAlias []))
+      `Acorn.Checkpoint.EnvelopeSpec = true ∧
+    isSomeName (returnHeadNameResolved syntheticEnvelopeLookup
+      (Expr.app (.const `Synth.SpecParamAlias []) (.lit (.natVal 0))))
+      `Acorn.Checkpoint.EnvelopeSpec = true ∧
+    isSomeName (returnHeadNameResolved syntheticEnvelopeLookup
+      (Expr.app (.const `Synth.BEAlias []) (.const `Unit.unit [])))
+      `Acorn.Checkpoint.Format.BoundedExact = true ∧
+    (checkFormatRefinedLeavesPure syntheticEnvelopeLookup (.const `Synth.Finite32Fmt [])).isOk = true ∧
+    (checkFormatRefinedLeavesPure syntheticEnvelopeLookup (.const `Synth.XoshiroFmt [])).isOk = true ∧
+    (checkFormatRefinedLeavesPure syntheticEnvelopeLookup goodComposite).isOk = true ∧
+    (checkFormatRefinedLeavesPure syntheticEnvelopeLookup outerFilterGood).isOk = true ∧
+    (checkFormatRefinedLeavesPure syntheticEnvelopeLookup rawB32Fmt).isOk = false ∧
+    (checkFormatRefinedLeavesPure syntheticEnvelopeLookup (.const `Synth.RawB32Alias [])).isOk = false ∧
+    (checkFormatRefinedLeavesPure syntheticEnvelopeLookup (.const `Synth.XoshiroRawFmt [])).isOk = false ∧
+    (checkFormatRefinedLeavesPure syntheticEnvelopeLookup badPairB32).isOk = false ∧
+    (checkFormatRefinedLeavesPure syntheticEnvelopeLookup badVecB32).isOk = false ∧
+    (checkFormatRefinedLeavesPure syntheticEnvelopeLookup badOptRng).isOk = false ∧
+    (checkFormatRefinedLeavesPure syntheticEnvelopeLookup badMatrixB32).isOk = false ∧
+    (checkFormatRefinedLeavesPure syntheticEnvelopeLookup badLetAlias).isOk = false ∧
+    (checkFormatRefinedLeavesPure syntheticEnvelopeLookup outerFilterSneakyB32).isOk = false ∧
+    (checkFormatRefinedLeavesPure syntheticEnvelopeLookup outerFilterSneakyRng).isOk = false ∧
+    (checkFormatRefinedLeavesPure syntheticEnvelopeLookup (.const `Synth.ForgedB32Map [])).isOk = false ∧
+    (checkFormatRefinedLeavesPure syntheticEnvelopeLookup badFilterOutputRaw).isOk = false ∧
+    (checkFormatRefinedLeavesPure syntheticEnvelopeLookup badFilterAlwaysSome).isOk = false ∧
+    (checkFormatRefinedLeavesPure syntheticEnvelopeLookup badFilterBareSome).isOk = false ∧
+    (checkFormatRefinedLeavesPure syntheticEnvelopeLookup badFilterOpaquePack).isOk = false ∧
+    (checkFormatRefinedLeavesPure syntheticEnvelopeLookup badMapContainerRaw).isOk = false ∧
+    (checkFormatRefinedLeavesPure syntheticEnvelopeLookup badCodecPair).isOk = false ∧
+    (checkFormatRefinedLeavesPure syntheticEnvelopeLookup badDirectMk).isOk = false ∧
+    (checkFormatRefinedLeavesPure syntheticEnvelopeLookup (.const `Synth.CycleFmt [])).isOk = false ∧
+    (checkFormatRefinedLeavesPure syntheticEnvelopeLookup (.const `Synth.OpaqueFmt [])).isOk = false ∧
+    (auditTaggedWitnessPure syntheticEnvelopeLookup `Synth.SpecA `Synth.WitA goodWitness).isOk = true ∧
+    (auditTaggedWitnessPure syntheticEnvelopeLookup `Synth.SpecA `Synth.WitA badWitnessRaw).isOk = false ∧
+    (auditTaggedWitnessPure syntheticEnvelopeLookup `Synth.SpecA `Synth.WitA badWitnessWrongSpec).isOk = false := by
   decide
 
 end AcornOwnershipAudit
