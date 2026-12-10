@@ -1,7 +1,6 @@
 module
 
 public import AcornVerif.Intent.R2A2CapImplOps
-import AcornVerif.CurrentBackupBounds
 public import AcornVerif.PortableExpError
 import AcornVerif.PortableLnError
 
@@ -530,7 +529,7 @@ private theorem twoStepBiasNewConst_ne_zero : twoStepBiasNewConst ≠ .zero := b
     intro x hxFin hxLo hxHi
     have hAbs : |numerical32 x + numerical32 Binary32.zero| ≤ 8589934592 := by
       rw [hZVal, add_zero, abs_le]; exact ⟨by linarith only [hxLo], by linarith only [hxHi]⟩
-    have hFin := (AcornVerif.CurrentBackupBounds.binary32_rounded_add x .zero hxFin hZFin hAbs).1
+    have hFin := (AcornVerif.CurrentRounding.binary32_rounded_add x .zero hxFin hZFin hAbs).1
     have hRne := binary32_add_roundNearestEven x .zero hxFin hZFin hFin
     rw [hZVal, Rat.cast_zero, add_zero, roundNearestEven_exact32 x hxFin] at hRne
     exact ⟨hFin, Rat.cast_injective hRne⟩
@@ -611,7 +610,7 @@ private theorem twoStepBiasNewConst_ne_zero : twoStepBiasNewConst ≠ .zero := b
   have hMul1Abs : |numerical32 eff * numerical32 Binary32.one| ≤ 512 := by
     rw [hOneVal, mul_one, abs_le]
     exact ⟨by linarith only [hEffPos.2.1], by linarith only [hEffPos.2.2]⟩
-  have hMul1 := AcornVerif.CurrentBackupBounds.binary32_rounded_mul
+  have hMul1 := AcornVerif.CurrentRounding.binary32_rounded_mul
     eff .one hEffPos.1 hOneFin hMul1Abs
   have hMul1Eq : numerical32 (eff.mul .one) = numerical32 eff := by
     have hRne := binary32_mul_roundNearestEven eff .one hEffPos.1 hOneFin hMul1.1
@@ -620,7 +619,7 @@ private theorem twoStepBiasNewConst_ne_zero : twoStepBiasNewConst ≠ .zero := b
   have hAdd0Abs : |numerical32 Binary32.zero + numerical32 (eff.mul .one)| ≤ 8589934592 := by
     rw [hZVal, zero_add, hMul1Eq, abs_le]
     exact ⟨by linarith only [hEffPos.2.1], by linarith only [hEffPos.2.2]⟩
-  have hAdd0 := AcornVerif.CurrentBackupBounds.binary32_rounded_add
+  have hAdd0 := AcornVerif.CurrentRounding.binary32_rounded_add
     .zero (eff.mul .one) hZFin hMul1.1 hAdd0Abs
   have hAdd0Eq : numerical32 (Binary32.zero.add (eff.mul .one)) = numerical32 eff := by
     have hRne := binary32_add_roundNearestEven .zero (eff.mul .one) hZFin hMul1.1 hAdd0.1

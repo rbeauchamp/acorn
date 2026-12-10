@@ -5,7 +5,6 @@ public import AcornVerif.Intent.R2A2CapTypes
 public import AcornContractsVerif.CurrentArithmetic
 public import AcornContractsVerif.CurrentOrder
 public import AcornContractsVerif.CurrentRounding
-import AcornVerif.CurrentBackupBounds
 
 @[expose] public section
 
@@ -301,7 +300,7 @@ theorem mul32_in_unit (a b : Binary32) (ha : a.Finite) (hb : b.Finite)
   have hProd : -1 ≤ numerical32 a * numerical32 b ∧ numerical32 a * numerical32 b ≤ 1 :=
     abs_le.mp hAbsProd
   have hAbs : |numerical32 a * numerical32 b| ≤ 512 := hAbsProd.trans (by norm_num)
-  have hFin := (AcornVerif.CurrentBackupBounds.binary32_rounded_mul a b ha hb hAbs).1
+  have hFin := (AcornVerif.CurrentRounding.binary32_rounded_mul a b ha hb hAbs).1
   have hRne := binary32_mul_roundNearestEven a b ha hb hFin
   have hOneFin : Binary32.one.Finite := by decide
   have hNegOneFin : Binary32.one.negate.Finite := by decide
@@ -330,7 +329,7 @@ theorem mul32_zero_left (b : Binary32) (hb : b.Finite) :
   have hzVal : numerical32 Binary32.zero = 0 := by decide
   have hAbs : |numerical32 Binary32.zero * numerical32 b| ≤ 512 := by
     rw [hzVal, zero_mul, abs_zero]; norm_num
-  have hFin := (AcornVerif.CurrentBackupBounds.binary32_rounded_mul .zero b hzFin hb hAbs).1
+  have hFin := (AcornVerif.CurrentRounding.binary32_rounded_mul .zero b hzFin hb hAbs).1
   have hRne := binary32_mul_roundNearestEven .zero b hzFin hb hFin
   rw [hzVal, Rat.cast_zero, zero_mul, roundNearestEven_zero] at hRne
   exact ⟨hFin, Rat.cast_eq_zero.mp hRne⟩
@@ -341,7 +340,7 @@ theorem mul32_zero_right (a : Binary32) (ha : a.Finite) :
   have hzVal : numerical32 Binary32.zero = 0 := by decide
   have hAbs : |numerical32 a * numerical32 Binary32.zero| ≤ 512 := by
     rw [hzVal, mul_zero, abs_zero]; norm_num
-  have hFin := (AcornVerif.CurrentBackupBounds.binary32_rounded_mul a .zero ha hzFin hAbs).1
+  have hFin := (AcornVerif.CurrentRounding.binary32_rounded_mul a .zero ha hzFin hAbs).1
   have hRne := binary32_mul_roundNearestEven a .zero ha hzFin hFin
   rw [hzVal, Rat.cast_zero, mul_zero, roundNearestEven_zero] at hRne
   exact ⟨hFin, Rat.cast_eq_zero.mp hRne⟩
@@ -351,7 +350,7 @@ theorem mul32_zero_val_left (a b : Binary32) (ha : a.Finite) (hb : b.Finite)
     (a.mul b).Finite ∧ numerical32 (a.mul b) = 0 := by
   have hAbs : |numerical32 a * numerical32 b| ≤ 512 := by
     rw [hz, zero_mul, abs_zero]; norm_num
-  have hFin := (AcornVerif.CurrentBackupBounds.binary32_rounded_mul a b ha hb hAbs).1
+  have hFin := (AcornVerif.CurrentRounding.binary32_rounded_mul a b ha hb hAbs).1
   have hRne := binary32_mul_roundNearestEven a b ha hb hFin
   rw [hz, Rat.cast_zero, zero_mul, roundNearestEven_zero] at hRne
   exact ⟨hFin, Rat.cast_eq_zero.mp hRne⟩
@@ -361,7 +360,7 @@ theorem mul32_zero_val_right (a b : Binary32) (ha : a.Finite) (hb : b.Finite)
     (a.mul b).Finite ∧ numerical32 (a.mul b) = 0 := by
   have hAbs : |numerical32 a * numerical32 b| ≤ 512 := by
     rw [hz, mul_zero, abs_zero]; norm_num
-  have hFin := (AcornVerif.CurrentBackupBounds.binary32_rounded_mul a b ha hb hAbs).1
+  have hFin := (AcornVerif.CurrentRounding.binary32_rounded_mul a b ha hb hAbs).1
   have hRne := binary32_mul_roundNearestEven a b ha hb hFin
   rw [hz, Rat.cast_zero, mul_zero, roundNearestEven_zero] at hRne
   exact ⟨hFin, Rat.cast_eq_zero.mp hRne⟩
@@ -446,6 +445,20 @@ theorem admitWord32_binary32_exact (x : Binary32) :
     (admit32 x).Finite ∧ (x.Finite → admit32 x = x) ∧ (¬ x.Finite → admit32 x = .zero) :=
   ⟨admit32_finite x, admit32_of_finite x, admit32_of_not_finite x⟩
 
+private theorem nodup_map_of_inj_on {α β : Type} {f : α → β} {l : List α}
+    (hnd : l.Nodup) (hinj : ∀ x ∈ l, ∀ y ∈ l, f x = f y → x = y) :
+    (l.map f).Nodup := by
+  induction l with
+  | nil => exact List.nodup_nil
+  | cons a t ih =>
+    rw [List.nodup_cons] at hnd
+    rw [List.map_cons, List.nodup_cons]
+    refine ⟨?_, ih hnd.2 (fun x hx y hy =>
+      hinj x (List.mem_cons_of_mem a hx) y (List.mem_cons_of_mem a hy))⟩
+    intro hMem
+    rcases List.mem_map.mp hMem with ⟨b, hb, hEq⟩
+    exact hnd.1 (hinj b (List.mem_cons_of_mem a hb) a List.mem_cons_self hEq ▸ hb)
+
 theorem buildFanInIndices_valid (obsDim bankSize fanIn : Nat)
     (hObs : 0 < obsDim) (hLe : fanIn ≤ obsDim) (hCop : Nat.Coprime 5 obsDim) :
     (buildFanInIndices obsDim bankSize fanIn).length = bankSize ∧
@@ -457,7 +470,7 @@ theorem buildFanInIndices_valid (obsDim bankSize fanIn : Nat)
   rcases hMem with ⟨u, _, rfl⟩
   refine ⟨by simp [fanInRow], ?_, ?_⟩
   · unfold fanInRow
-    rw [List.nodup_map_iff_inj_on List.nodup_range]
+    refine nodup_map_of_inj_on List.nodup_range ?_
     intro k1 hk1 k2 hk2 hEq
     simp only [List.mem_range] at hk1 hk2
     have hOrd : ∀ a b, a < obsDim → b < obsDim → a ≤ b →

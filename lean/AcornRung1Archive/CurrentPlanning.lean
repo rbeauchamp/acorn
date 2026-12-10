@@ -1,8 +1,8 @@
 module
 
 public import AcornContractsVerif.CurrentRounding
-public import AcornVerif.CurrentPolicyMean
-public import AcornVerif.CurrentRetirement
+public import AcornRung1Archive.CurrentPolicyMean
+public import AcornRung1Archive.CurrentRetirement
 public import Mathlib.Algebra.BigOperators.Field
 public import Mathlib.Algebra.BigOperators.Fin
 public import Mathlib.Algebra.Order.BigOperators.Group.Finset
@@ -309,7 +309,7 @@ theorem term_bound {rule : ValueRule} (weight : Weight rule) (expected : Expecta
     rw [abs_mul, abs_of_nonneg n.2.1]
     have hM := mul_le_mul w.2 n.2.2 n.2.1 (Nat.cast_nonneg 101)
     rwa [mul_one] at hM
-  have rounded := binary32_rounded_mul weight.value expected.value w.1 n.1
+  have rounded := CurrentRounding.binary32_rounded_mul weight.value expected.value w.1 n.1
     (product.trans (q_nat_le 101 8589934592 rfl))
   have cap := binary32_rounded_exact (Binary32.mk 0x42ca0000)
     (Nat.lt_of_succ_le (Nat.le_of_ble_eq_true rfl))
@@ -351,7 +351,7 @@ theorem sum_rounding (terms : List (Binary32 × ℚ)) (initial : Binary32)
     have exactBound : |numerical32 initial + numerical32 term.1| ≤ 8192 :=
       ((abs_add_le _ _).trans (add_le_add le_rfl (termBound.trans (q_nat_le 101 102 rfl)))).trans
         initRoom
-    have sum := binary32_rounded_add initial term.1 finite termFinite
+    have sum := CurrentRounding.binary32_rounded_add initial term.1 finite termFinite
       (exactBound.trans (q_nat_le 8192 8589934592 rfl))
     have error := binary32_add_sum_error initial term.1 finite termFinite sum.1 exactBound
     have magnitude : |numerical32 (initial.add term.1)| ≤ |numerical32 initial| + 102 := by
@@ -943,7 +943,7 @@ theorem clamped_add (left right : Binary32) (leftFinite : left.Finite)
     (left.add right).Finite ∧
       |clamp (numerical32 (left.add right)) - clamp (numerical32 left + numerical32 right)| ≤
         1 / 131072 := by
-  have sum := binary32_rounded_add left right leftFinite rightFinite bound
+  have sum := CurrentRounding.binary32_rounded_add left right leftFinite rightFinite bound
   have top := binary32_rounded_exact Discount.g99.horizon
     Discount.g99.predictionRange.upperFinite
   have bounds := horizon_bounds
@@ -1413,7 +1413,8 @@ theorem differential_backup_rounding
   have productBound : |numerical32 gain.value * numerical32 prediction.duration.value| ≤ 128 := by
     rw [abs_of_nonneg (mul_nonneg gb.1 dNonneg)]
     exact (mul_le_mul gb.2 db.2 dNonneg zero_le_one).trans_eq (one_mul 128)
-  have product := binary32_rounded_mul gain.value prediction.duration.value gain.legal.1
+  have product :=
+    CurrentRounding.binary32_rounded_mul gain.value prediction.duration.value gain.legal.1
     prediction.duration.legal.1 (productBound.trans (q_nat_le 128 8589934592 rfl))
   have productError := binary32_mul_unit_error gain.value prediction.duration.value
     gain.legal.1 prediction.duration.legal.1 product.1 productBound

@@ -1,6 +1,6 @@
 module
 
-public import AcornVerif.CurrentLearnerStep
+public import AcornRung1Archive.CurrentLearnerStep
 public import AcornRung1Archive.CurrentOnePlace
 
 @[expose] public section

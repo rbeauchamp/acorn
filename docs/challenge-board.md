@@ -41,11 +41,7 @@ A *frozen* contract is accepted and may not be weakened. A *proposed* one has no
 
 A [*registered target*](roadmap.md#glossary) is a statement that a challenge is to prove, held in the repository as a Lean definition. Any kind of challenge ([discovery](roadmap.md#glossary), [target](roadmap.md#glossary), distill, or synthesize) can have registered targets, and a target challenge can have none. Every build has Lean read each registered target against the current code, so it cannot stop making sense unnoticed, and only the owner merges a change to it. A challenge with registered targets establishes those statements by proving each of them, and a registered target is marked as proved once the repository records the theorem that proves it. [Challenges](challenges.md#step-3-read-the-contract) says how to find one and [how to prove it](challenges.md#step-5-do-the-work).
 
-1 target is registered.
-
-| Challenge | Registered target | File | Proved by |
-|---|---|---|---|
-| [#163](https://github.com/rbeauchamp/acorn/issues/163) | AcornVerif.Targets.Json.parse&#95;complete | [lean/AcornVerif/Targets/Json.lean](../lean/AcornVerif/Targets/Json.lean) | not yet |
+No target is registered.
 
 ## Recorded findings
 

@@ -1,7 +1,7 @@
 module
 
 public import AcornRung1Archive.CurrentConcealedTargetRungFinds
-public import AcornVerif.CurrentFirstCredit
+public import AcornRung1Archive.CurrentFirstCredit
 
 @[expose] public section
 

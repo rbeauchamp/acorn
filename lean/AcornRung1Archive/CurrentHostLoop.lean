@@ -2,7 +2,7 @@ module
 
 public import Acorn.Host.AgentAdmission
 public import Acorn.Host.Runner
-public import AcornVerif.CurrentAccounting
+public import AcornRung1Archive.CurrentAccounting
 public import AcornVerif.CurrentGridWorld
 public import AcornContractsVerif.Visits
 

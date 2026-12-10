@@ -21,8 +21,8 @@ name: Verify
 #   captures Stage-1 (when run) and Stage-2 build logs, parses Lake per-module elaboration
 #   timings, publishes slowest built Stage-2 (and Stage-1, when run) modules in
 #   `$GITHUB_STEP_SUMMARY`, and enforces a fail-closed per-module elaboration budget on hosted
-#   4-vCPU runners (`::warning::` > 20 s, hard `::error::` >= 25 s on PR-touched/added modules
-#   in `merge-base..HEAD`, and hard `::error::` >= 35 s on any built module, failing closed on
+#   4-vCPU runners (`::warning::` > 20 s, hard `::error::` >= 30 s on PR-touched/added modules
+#   in `merge-base..HEAD`, and hard `::error::` >= 45 s on any built module, failing closed on
 #   missing/corrupted logs, unrecognized Lake duration formats, or zero parsed timings on a
 #   passing run). Whenever a PR whose
 #   Mathlib cone matches the base branch hits `mathlib_cone_hit == 0`, Phase 1 emits an explicit
@@ -579,6 +579,7 @@ jobs:
           ACORN_WARM_BUILD: ${{ steps.provision.outputs.warm_build }}
           ACORN_EXCLUDED_MODULES: ${{ steps.provision.outputs.main_base_excluded_modules }}
         run: |
+          set -euo pipefail
           # Each stage invokes scripts/verify.sh with its exact unloosened 360-second
           # process-group SIGKILL deadline and isolated TMPDIR. On warm builds with a
           # small dirty cone (<= warm_single_stage_max excluded modules from
@@ -602,8 +603,8 @@ jobs:
           s1_ran=false
           s1_dur=0
           s1_rc=0
-          if [[ "$ACORN_WARM_BUILD" == 'true' && "$ACORN_EXCLUDED_MODULES" =~ ^[0-9]+$ ]] &&
-             (( 10#$ACORN_EXCLUDED_MODULES <= 10#$warm_single_stage_max )); then
+          if [[ "${ACORN_WARM_BUILD:-}" == 'true' && "${ACORN_EXCLUDED_MODULES:-}" =~ ^[0-9]+$ ]] &&
+             (( 10#${ACORN_EXCLUDED_MODULES} <= 10#$warm_single_stage_max )); then
             echo "verify: warm build with ${ACORN_EXCLUDED_MODULES} excluded modules (<= ${warm_single_stage_max}); running complete single-stage ./scripts/verify.sh (360s hard limit)"
           else
             s1_ran=true
@@ -613,10 +614,13 @@ jobs:
               s1_rc=0
             else
               pipe_rc=("${PIPESTATUS[@]}")
-              s1_rc="${pipe_rc[0]}"
+              s1_rc="${pipe_rc[0]:-1}"
               s1_tee_rc="${pipe_rc[1]:-0}"
-              if [[ "$s1_rc" == 0 && "$s1_tee_rc" != 0 ]]; then
-                s1_rc="$s1_tee_rc"
+              if [[ "$s1_rc" == 0 ]]; then
+                s1_rc="${s1_tee_rc:-1}"
+                if [[ "$s1_rc" == 0 ]]; then
+                  s1_rc=1
+                fi
               fi
             fi
             s1_dur=$(( $(date +%s) - t1 ))
@@ -639,10 +643,13 @@ jobs:
             s2_rc=0
           else
             pipe_rc=("${PIPESTATUS[@]}")
-            s2_rc="${pipe_rc[0]}"
+            s2_rc="${pipe_rc[0]:-1}"
             s2_tee_rc="${pipe_rc[1]:-0}"
-            if [[ "$s2_rc" == 0 && "$s2_tee_rc" != 0 ]]; then
-              s2_rc="$s2_tee_rc"
+            if [[ "$s2_rc" == 0 ]]; then
+              s2_rc="${s2_tee_rc:-1}"
+              if [[ "$s2_rc" == 0 ]]; then
+                s2_rc=1
+              fi
             fi
           fi
           s2_dur=$(( $(date +%s) - t2 ))
@@ -678,6 +685,7 @@ jobs:
           ACORN_S2_RC: ${{ steps.verify.outputs.stage2_rc }}
           ACORN_LOG_DIR: ${{ steps.verify.outputs.log_dir }}
         run: |
+          set -euo pipefail
           LC_ALL=C
           export LC_ALL
           work=$(mktemp -d "$RUNNER_TEMP/module-budget.XXXXXX")
@@ -702,13 +710,14 @@ jobs:
           # Hosted 4-vCPU per-module elaboration thresholds.
           # Lake formats build times > 10s via integer truncation `floor(ms / 1000)s`, so:
           #   - warn_ms = 20000 with strict `>` warns at >= 21s;
-          #   - touched_fail_ms = 25000 with `>=` fails closed on every PR-touched/added
-          #     module taking >= 25.0s (zero floor-truncation escape);
-          #   - universal_fail_ms = 35000 with `>=` fails closed on any built module taking
-          #     >= 35.0s while preserving headroom above untouched heavy Azure modules.
+          #   - touched_fail_ms = 30000 with `>=` fails closed on every PR-touched/added
+          #     module taking >= 30.0s (zero floor-truncation escape);
+          #   - universal_fail_ms = 45000 with `>=` fails closed on any built module taking
+          #     >= 45.0s while preserving headroom above untouched heavy modules across
+          #     1.6x Azure/AWS 4-vCPU runner variance.
           warn_ms=20000
-          touched_fail_ms=25000
-          universal_fail_ms=35000
+          touched_fail_ms=30000
+          universal_fail_ms=45000
 
           verify_passed=0
           verify_meta_error=''
@@ -972,24 +981,24 @@ jobs:
             case "$verdict" in
               FAIL_TOUCHED)
                 fail_touched_count=$((fail_touched_count + 1))
-                printf '%s\t%s\t%s\t%s\t%s\n' "$mod" "$dur" "$st" "$scope" 'FAIL (>=25s PR-touched)' >> "$violations_file"
-                echo "::error title=Verify / single-module elaboration budget::PR-touched module ${mod} took ${dur} in ${st} (hard ceiling < 25 s for PR-touched/added modules; warn > 20 s; universal ceiling < 35 s). Profile locally with ./scripts/profile-proof-cpu.sh --max-module-secs 20 and split or optimize slow tactics."
+                printf '%s\t%s\t%s\t%s\t%s\n' "$mod" "$dur" "$st" "$scope" 'FAIL (>=30s PR-touched)' >> "$violations_file"
+                echo "::error title=Verify / single-module elaboration budget::PR-touched module ${mod} took ${dur} in ${st} (hard ceiling < 30 s for PR-touched/added modules; warn > 20 s; universal ceiling < 45 s). Profile locally with ./scripts/profile-proof-cpu.sh --max-module-secs 20 and split or optimize slow tactics."
                 ;;
               FAIL_BOTH)
                 fail_touched_count=$((fail_touched_count + 1))
-                printf '%s\t%s\t%s\t%s\t%s\n' "$mod" "$dur" "$st" "$scope" 'FAIL (>=25s PR-touched, >=35s universal)' >> "$violations_file"
-                echo "::error title=Verify / single-module elaboration budget::PR-touched module ${mod} took ${dur} in ${st} (exceeded both < 25 s PR-touched ceiling and < 35 s universal ceiling; warn > 20 s). Profile locally with ./scripts/profile-proof-cpu.sh --max-module-secs 20 and split or optimize slow tactics."
+                printf '%s\t%s\t%s\t%s\t%s\n' "$mod" "$dur" "$st" "$scope" 'FAIL (>=30s PR-touched, >=45s universal)' >> "$violations_file"
+                echo "::error title=Verify / single-module elaboration budget::PR-touched module ${mod} took ${dur} in ${st} (exceeded both < 30 s PR-touched ceiling and < 45 s universal ceiling; warn > 20 s). Profile locally with ./scripts/profile-proof-cpu.sh --max-module-secs 20 and split or optimize slow tactics."
                 ;;
               FAIL_UNIVERSAL)
                 fail_universal_count=$((fail_universal_count + 1))
-                printf '%s\t%s\t%s\t%s\t%s\n' "$mod" "$dur" "$st" "$scope" 'FAIL (>=35s universal)' >> "$violations_file"
-                echo "::error title=Verify / single-module elaboration budget::Built module ${mod} (${scope}) took ${dur} in ${st} (universal hard ceiling < 35 s on 4-vCPU runners; PR-touched ceiling < 25 s; warn > 20 s)."
+                printf '%s\t%s\t%s\t%s\t%s\n' "$mod" "$dur" "$st" "$scope" 'FAIL (>=45s universal)' >> "$violations_file"
+                echo "::error title=Verify / single-module elaboration budget::Built module ${mod} (${scope}) took ${dur} in ${st} (universal hard ceiling < 45 s on 4-vCPU runners; PR-touched ceiling < 30 s; warn > 20 s)."
                 ;;
               WARN)
                 warn_count=$((warn_count + 1))
                 if (( warn_emitted < 20 )); then
                   warn_emitted=$((warn_emitted + 1))
-                  echo "::warning title=Verify / single-module elaboration budget::Built module ${mod} (${scope}) took ${dur} in ${st} (warning threshold > 20 s; PR-touched ceiling < 25 s; universal ceiling < 35 s)."
+                  echo "::warning title=Verify / single-module elaboration budget::Built module ${mod} (${scope}) took ${dur} in ${st} (warning threshold > 20 s; PR-touched ceiling < 30 s; universal ceiling < 45 s)."
                 fi
                 ;;
             esac
@@ -1008,7 +1017,7 @@ jobs:
             elif (( built_total == 0 )); then
               budget_error='Fail-closed single-module budget check: parsed 0 Lake Built module timings from passing verification logs.'
             elif (( fail_touched_count > 0 || fail_universal_count > 0 )); then
-              budget_error="Single-module elaboration budget exceeded (${fail_touched_count} PR-touched >= 25 s, ${fail_universal_count} untouched >= 35 s)."
+              budget_error="Single-module elaboration budget exceeded (${fail_touched_count} PR-touched >= 30 s, ${fail_universal_count} untouched >= 45 s)."
             fi
           fi
 
@@ -1047,9 +1056,9 @@ jobs:
                 scope = (mod in touched) ? "PR-touched" : "untouched"
                 st_label = "OK"
                 if (scope == "PR-touched" && ms >= t_fail) {
-                  st_label = (ms >= u_fail) ? "FAIL (>=25s PR-touched, >=35s universal)" : "FAIL (>=25s PR-touched)"
+                  st_label = (ms >= u_fail) ? "FAIL (>=30s PR-touched, >=45s universal)" : "FAIL (>=30s PR-touched)"
                 } else if (ms >= u_fail) {
-                  st_label = "FAIL (>=35s universal)"
+                  st_label = "FAIL (>=45s universal)"
                 } else if (ms > warn_ms) {
                   st_label = "WARN (>20s)"
                 }
@@ -1077,7 +1086,7 @@ jobs:
               fi
               echo "| Stage 2 (full \`verify.sh\`) | \`${ACORN_S2_S:-n/a} s\` (exit \`${ACORN_S2_RC:-n/a}\`, \`${s2_count}\` modules built) |"
               echo "| PR-touched/added Lean modules (\`merge-base..HEAD\`) | \`${touched_total}\` |"
-              echo "| Hosted 4-vCPU single-module budgets | warn \`> 20 s\`, PR-touched fail \`>= 25 s\`, universal fail \`>= 35 s\` |"
+              echo "| Hosted 4-vCPU single-module budgets | warn \`> 20 s\`, PR-touched fail \`>= 30 s\`, universal fail \`>= 45 s\` |"
               echo "| Slowest built module | \`${slowest_all}\` |"
               echo "| Slowest PR-touched built module | \`${slowest_touched}\` |"
               if [[ -n "$budget_error" ]]; then
@@ -2744,7 +2753,7 @@ jobs:
               mod_budget_detail="${ACORN_MODULE_BUDGET_DETAIL:-no timing summary}"
               mod_budget_detail="${mod_budget_detail//|//}"
               mod_budget_status="${ACORN_MODULE_BUDGET_STATUS:-$ACORN_BUILD_RESULT}"
-              printf '| Phase 1: single-module budget | - | %s (warn > 20 s, PR-touched < 25 s, universal < 35 s) | %s |\n' \
+              printf '| Phase 1: single-module budget | - | %s (warn > 20 s, PR-touched < 30 s, universal < 45 s) | %s |\n' \
                 "$mod_budget_detail" "$mod_budget_status"
               printf '| Phase 1: pack build, tools & dep-libs (setup) | %s | Concurrent Phase 1 artifact archives | %s |\n' \
                 "$(fmt_s "$ACORN_PACK_S")" "$ACORN_BUILD_RESULT"

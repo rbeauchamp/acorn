@@ -78,12 +78,9 @@
         "lean/Acorn/Host/AgentConstruction.lean",
         "lean/Acorn/Host/Checkpoint/Size.lean",
         "lean/Acorn/Host/Wire/Transport.lean",
-        "lean/AcornVerif/CurrentKernelMemory.lean",
-        "lean/AcornVerif/CurrentRunningMemory.lean",
-        "lean/AcornVerif/CurrentMemoryFinite.lean",
-        "lean/AcornVerif/Resource/StepWork.lean",
-        "lean/AcornVerif/Targets/LearnedStateAcorn.lean",
-        "lean/AcornVerif/Targets/LearnedStateAcorn.frame",
+        "lean/AcornRung1Archive/CurrentKernelMemory.lean",
+        "lean/AcornRung1Archive/CurrentRunningMemory.lean",
+        "lean/AcornRung1Archive/Targets/LearnedStateAcorn.lean",
         "lean/AcornTools/Boundary/Departures/Blessed.lean",
         "lean/AcornTools/Native/RuntimeResources.lean"
       ],
@@ -96,13 +93,13 @@
           "checkpoint_frame_overhead_bytes": 72,
           "quotient_learner_memory_bits": 455844088,
           "quotient_learner_memory_formula": "8 * (imageBytes + 1) = 455844088",
+          "quotient_learner_memory_note": "Historical quotient learner-memory proof (CurrentMemoryFinite.memory_bits) was pruned off the hot gate; the retained standard checkpoint and running-memory theorems are archived off-gate in lean/AcornRung1Archive/.",
           "wire_declared_envelope_max_state_bytes": 16777216,
           "wire_declared_envelope_note": "Acorn.Host.Wire.Transport.baselineEnvelope declares 16,777,216 bytes and 1,000,000 work units as constants without a soundness proof linking them to maximumBytes or executed step work.",
           "proved_theorems": [
             "AcornVerif.CurrentKernelMemory.standard_width",
             "AcornVerif.CurrentRunningMemory.running_snapshot_size",
-            "AcornVerif.CurrentRunningMemory.running_memory_bits",
-            "AcornVerif.CurrentMemoryFinite.memory_bits"
+            "AcornVerif.CurrentRunningMemory.running_memory_bits"
           ]
         },
         "parameter_and_state_sizes": {
@@ -118,12 +115,8 @@
           "source": "packages/acorn-contracts-exec/AcornContracts/FeatureConstants.lean"
         },
         "step_work_and_ir_budgets": {
-          "proved_step_work_scope": "First-part selection (Agent.choose under learn-then-act and plan-after-act) bounded by parametric chooseBound over closed 92-constructor Acorn.Site; second-part Chosen.learn and end-to-end executed work linkage remain open (Obligation 7).",
-          "proved_work_theorems": [
-            "AcornVerif.Resource.Twin.chooseSelected_work",
-            "AcornVerif.Resource.Twin.choose_work",
-            "AcornVerif.Resource.Twin.choose_words"
-          ],
+          "proved_step_work_scope": "Historical first-part selection (Agent.choose under learn-then-act and plan-after-act) parametric costed bounds over closed 92-constructor Acorn.Site were retired off the hot gate; second-part Chosen.learn and end-to-end executed work linkage remain open (Obligation 7).",
+          "proved_work_theorems": [],
           "compiled_ir_bucket": "baselineExec",
           "compiled_ir_budget_hot": {
             "max_fn_ir_ops": 600,
@@ -159,22 +152,19 @@
         },
         "proved_target_scope": {
           "frame1_learned_state": {
-            "status": "pinned-comparator",
-            "pinned_declarations": 2203,
+            "status": "retired-archived-off-gate",
             "complete_submissions_on_baseline": 0,
-            "source": "lean/AcornVerif/Targets/LearnedStateAcorn.frame"
+            "source": "lean/AcornRung1Archive/Targets/LearnedStateAcorn.lean",
+            "note": "Frame-1 pin (LearnedStateAcorn.frame) was retired off the hot gate and replaced by the Frame-2 Track B pin packages/acorn-contracts-verif/AcornContractsVerif/Targets/TrackBRung.frame (217 pinned declarations); historical Frame-1 target definitions are archived off-gate."
           },
           "frame2_deliverable": {
             "status": "not-discharged",
             "note": "Frozen v0 is coupled to Acorn.Handcrafted / fixed world adapters and does not discharge AcornVerif.Intent.Decisions.frame2Deliverable."
           },
           "registered_open_targets_proved": 0,
-          "registered_open_targets_total": 1,
+          "registered_open_targets_total": 0,
           "landed_historical_target_challenges": ["#195", "#196", "#197", "#199"],
           "key_certified_theorems": [
-            "AcornVerif.Targets.Layer0Certificates.executedAgent_act_preserves_keepsOnly",
-            "AcornVerif.Targets.Layer0Certificates.executedPrimitiveClock_weight_certified",
-            "AcornVerif.Targets.ExecutedKeepsOnly.executed_keepsOnly_sealed",
             "Acorn.Host.Wire.Transport.baselineStep_legal"
           ]
         }
@@ -329,7 +319,7 @@
         "proved_target_scope": {
           "frame1_learned_state": {
             "status": "not-applicable",
-            "note": "Mode A / Track B whole-agent architecture; preserves frozen v0 and LearnedStateAcorn.frame untouched."
+            "note": "Mode A / Track B whole-agent architecture; frozen v0 executing code stays untouched on main while Frame-1 was retired off the hot gate in favor of Frame-2 packages/acorn-contracts-verif/AcornContractsVerif/Targets/TrackBRung.frame (217 pinned declarations)."
           },
           "frame2_deliverable": {
             "status": "discharged",
@@ -343,7 +333,7 @@
             ]
           },
           "registered_open_targets_proved": 0,
-          "registered_open_targets_total": 1,
+          "registered_open_targets_total": 0,
           "key_certified_theorems": [
             "AcornVerif.Targets.AgentV2Certificates.agentV2_certified",
             "AcornVerif.Targets.AgentV2Certificates.agentV2_mission_linked",

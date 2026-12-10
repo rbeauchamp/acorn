@@ -2,7 +2,7 @@ module
 
 public import AcornContractsVerif.Campaign
 public import AcornVerif.CurrentGridWorld
-public import AcornVerif.CurrentRunningMemory
+public import AcornRung1Archive.CurrentRunningMemory
 public import AcornVerif.MissionVisits
 public import Mathlib.Data.Fintype.Card
 

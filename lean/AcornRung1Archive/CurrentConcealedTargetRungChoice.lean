@@ -1,7 +1,7 @@
 module
 
 public import AcornRung1Archive.CurrentConcealedTargetRungCredit
-public import AcornVerif.CurrentTraceCounts
+public import AcornRung1Archive.CurrentTraceCounts
 
 @[expose] public section
 

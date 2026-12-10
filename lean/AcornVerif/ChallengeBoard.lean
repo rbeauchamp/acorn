@@ -1078,11 +1078,10 @@ private theorem credits_eq_of_same_holder {α : Type} [DecidableEq α] {names : 
   subst sameH
   rfl
 
-private theorem nodup_length_le_of_subset {α : Type} :
+private theorem nodup_length_le_of_subset {α : Type} [DecidableEq α] :
     ∀ {xs ys : List α}, xs.Nodup → (∀ x, x ∈ xs → x ∈ ys) → xs.length ≤ ys.length
   | [], _, _, _ => Nat.zero_le _
   | x :: xs, ys, hNodup, hSub => by
-    let : DecidableEq α := Classical.decEq α
     simp only [List.nodup_cons] at hNodup
     obtain ⟨hxNotIn, hxsNodup⟩ := hNodup
     have hxIn : x ∈ ys := hSub x (List.mem_cons_self ..)
