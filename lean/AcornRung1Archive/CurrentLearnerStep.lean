@@ -1,6 +1,6 @@
 module
 
-public import AcornVerif.CurrentCreditHorizon
+public import AcornRung1Archive.CurrentCreditHorizon
 public import AcornVerif.CurrentLearnerArithmetic
 
 @[expose] public section

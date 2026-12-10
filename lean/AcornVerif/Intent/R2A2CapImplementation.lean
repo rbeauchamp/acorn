@@ -5,7 +5,6 @@ public import AcornVerif.Intent.Decisions
 public import AcornContractsVerif.CurrentArithmetic
 public import AcornContractsVerif.CurrentOrder
 public import AcornContractsVerif.CurrentRounding
-import AcornVerif.CurrentBackupBounds
 public import AcornVerif.PortableActivationError
 public import AcornVerif.PortableExpError
 import AcornVerif.PortableLnError
@@ -1048,7 +1047,7 @@ private theorem mul32_in_unit (a b : Binary32) (ha : a.Finite) (hb : b.Finite)
     constructor <;> nlinarith
   have hAbs : |numerical32 a * numerical32 b| ≤ 512 := by
     rw [abs_le]; constructor <;> linarith
-  have hFin := (AcornVerif.CurrentBackupBounds.binary32_rounded_mul a b ha hb hAbs).1
+  have hFin := (AcornVerif.CurrentRounding.binary32_rounded_mul a b ha hb hAbs).1
   have hRne := binary32_mul_roundNearestEven a b ha hb hFin
   have hOneFin : Binary32.one.Finite := by decide
   have hNegOneFin : Binary32.one.negate.Finite := by decide
@@ -1077,7 +1076,7 @@ private theorem mul32_zero_left (b : Binary32) (hb : b.Finite) :
   have hzVal : numerical32 Binary32.zero = 0 := by decide
   have hAbs : |numerical32 Binary32.zero * numerical32 b| ≤ 512 := by
     rw [hzVal, zero_mul, abs_zero]; norm_num
-  have hFin := (AcornVerif.CurrentBackupBounds.binary32_rounded_mul .zero b hzFin hb hAbs).1
+  have hFin := (AcornVerif.CurrentRounding.binary32_rounded_mul .zero b hzFin hb hAbs).1
   have hRne := binary32_mul_roundNearestEven .zero b hzFin hb hFin
   rw [hzVal, Rat.cast_zero, zero_mul, roundNearestEven_zero] at hRne
   exact ⟨hFin, Rat.cast_eq_zero.mp hRne⟩
@@ -1088,7 +1087,7 @@ private theorem mul32_zero_right (a : Binary32) (ha : a.Finite) :
   have hzVal : numerical32 Binary32.zero = 0 := by decide
   have hAbs : |numerical32 a * numerical32 Binary32.zero| ≤ 512 := by
     rw [hzVal, mul_zero, abs_zero]; norm_num
-  have hFin := (AcornVerif.CurrentBackupBounds.binary32_rounded_mul a .zero ha hzFin hAbs).1
+  have hFin := (AcornVerif.CurrentRounding.binary32_rounded_mul a .zero ha hzFin hAbs).1
   have hRne := binary32_mul_roundNearestEven a .zero ha hzFin hFin
   rw [hzVal, Rat.cast_zero, mul_zero, roundNearestEven_zero] at hRne
   exact ⟨hFin, Rat.cast_eq_zero.mp hRne⟩
@@ -1288,7 +1287,7 @@ private theorem mul32_zero_val_left (a b : Binary32) (ha : a.Finite) (hb : b.Fin
     (a.mul b).Finite ∧ numerical32 (a.mul b) = 0 := by
   have hAbs : |numerical32 a * numerical32 b| ≤ 512 := by
     rw [hz, zero_mul, abs_zero]; norm_num
-  have hFin := (AcornVerif.CurrentBackupBounds.binary32_rounded_mul a b ha hb hAbs).1
+  have hFin := (AcornVerif.CurrentRounding.binary32_rounded_mul a b ha hb hAbs).1
   have hRne := binary32_mul_roundNearestEven a b ha hb hFin
   rw [hz, Rat.cast_zero, zero_mul, roundNearestEven_zero] at hRne
   exact ⟨hFin, Rat.cast_eq_zero.mp hRne⟩
@@ -1298,7 +1297,7 @@ private theorem mul32_zero_val_right (a b : Binary32) (ha : a.Finite) (hb : b.Fi
     (a.mul b).Finite ∧ numerical32 (a.mul b) = 0 := by
   have hAbs : |numerical32 a * numerical32 b| ≤ 512 := by
     rw [hz, mul_zero, abs_zero]; norm_num
-  have hFin := (AcornVerif.CurrentBackupBounds.binary32_rounded_mul a b ha hb hAbs).1
+  have hFin := (AcornVerif.CurrentRounding.binary32_rounded_mul a b ha hb hAbs).1
   have hRne := binary32_mul_roundNearestEven a b ha hb hFin
   rw [hz, Rat.cast_zero, mul_zero, roundNearestEven_zero] at hRne
   exact ⟨hFin, Rat.cast_eq_zero.mp hRne⟩
@@ -1592,7 +1591,7 @@ private theorem twoStepBiasNewConst_ne_zero : twoStepBiasNewConst ≠ .zero := b
       admit32_of_finite _ hAlphaSpec.1
     have hAd0 : admit32 Binary32.zero = .zero := admit32_of_finite .zero hZFin
     have hAdd0Fin : ((Portable.ln defaultAlphaInitBias).add .zero).Finite :=
-      (AcornVerif.CurrentBackupBounds.binary32_rounded_add _ _ hAlphaSpec.1 hZFin
+      (AcornVerif.CurrentRounding.binary32_rounded_add _ _ hAlphaSpec.1 hZFin
         (by
           rw [hZVal, add_zero, abs_le]
           constructor <;> linarith [hAlphaSpec.2.2.1, hAlphaSpec.2.2.2.1])).1
@@ -1626,7 +1625,7 @@ private theorem twoStepBiasNewConst_ne_zero : twoStepBiasNewConst ≠ .zero := b
       change numerical32 defaultBetaMin ≤ numerical32 bInit at h
       rwa [defaultBetaMin_val] at h
     have hAdd0Fin2 : (bInit.add .zero).Finite :=
-      (AcornVerif.CurrentBackupBounds.binary32_rounded_add _ _ hbInitFin hZFin
+      (AcornVerif.CurrentRounding.binary32_rounded_add _ _ hbInitFin hZFin
         (by rw [hZVal, add_zero, abs_le]; constructor <;> linarith)).1
     have hAdd0Val2 : numerical32 (bInit.add .zero) = numerical32 bInit := by
       have hRne := binary32_add_roundNearestEven _ _ hbInitFin hZFin hAdd0Fin2
@@ -1708,7 +1707,7 @@ private theorem twoStepBiasNewConst_ne_zero : twoStepBiasNewConst ≠ .zero := b
     else stepSize32 b0
   have hMul1Abs : |numerical32 eff * numerical32 Binary32.one| ≤ 512 := by
     rw [hOneVal, mul_one, abs_le]; constructor <;> linarith [hEffPos.2.1, hEffPos.2.2]
-  have hMul1 := AcornVerif.CurrentBackupBounds.binary32_rounded_mul
+  have hMul1 := AcornVerif.CurrentRounding.binary32_rounded_mul
     eff .one hEffPos.1 hOneFin hMul1Abs
   have hMul1Eq : numerical32 (eff.mul .one) = numerical32 eff := by
     have hRne := binary32_mul_roundNearestEven eff .one hEffPos.1 hOneFin hMul1.1
@@ -1716,7 +1715,7 @@ private theorem twoStepBiasNewConst_ne_zero : twoStepBiasNewConst ≠ .zero := b
     exact Rat.cast_injective hRne
   have hAdd0Abs : |numerical32 Binary32.zero + numerical32 (eff.mul .one)| ≤ 8589934592 := by
     rw [hZeroVal, zero_add, hMul1Eq, abs_le]; constructor <;> linarith [hEffPos.2.1, hEffPos.2.2]
-  have hAdd0 := AcornVerif.CurrentBackupBounds.binary32_rounded_add
+  have hAdd0 := AcornVerif.CurrentRounding.binary32_rounded_add
     .zero (eff.mul .one) hZeroFin hMul1.1 hAdd0Abs
   have hAdd0Eq : numerical32 (Binary32.zero.add (eff.mul .one)) = numerical32 eff := by
     have hRne := binary32_add_roundNearestEven .zero (eff.mul .one) hZeroFin hMul1.1 hAdd0.1

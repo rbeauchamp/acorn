@@ -1,5 +1,6 @@
 module
 
+public import AcornContractsVerif.CurrentRounding
 public import AcornVerif.CurrentModelArithmetic
 public import AcornVerif.CurrentModels
 public import AcornVerif.CurrentRetirementRounding
@@ -420,9 +421,8 @@ theorem round_normalized_value (sign : Sign) (mantissa : Nat) (exponent : Int)
   have hFalse : ¬ (1 < 0 ∨ 1 = 0 ∧ mantissa % 2 = 1) := by omega
   rw [ite_eq_right hFalse]
 
-def Rounded (source result : ℚ) : Prop :=
-  ∃ mantissa exponent : Int, source = (mantissa : ℚ) * 2 ^ exponent ∧
-    result = unpackedValue (normalize Format.binary32 mantissa exponent .positive)
+abbrev Rounded (source result : ℚ) : Prop :=
+  AcornVerif.CurrentRounding.Rounded source result
 
 theorem Rounded.mono {left right lresult rresult : ℚ}
     (l : Rounded left lresult) (r : Rounded right rresult) (ordered : left ≤ right) :
@@ -536,52 +536,14 @@ theorem binary32_rounded_exact (value : Binary32) (finite : value.Finite) :
 theorem binary32_rounded_add (left right : Binary32) (hl : left.Finite) (hr : right.Finite)
     (bound : |numerical32 left + numerical32 right| ≤ 8589934592) :
     (left.add right).Finite ∧
-      Rounded (numerical32 left + numerical32 right) (numerical32 (left.add right)) := by
-  have ln := (model_unpack_format Format.binary32 fmt32_exp left.bits.toBitVec
-    ((model_decoded32_finite left).mpr hl)).1
-  have rn := (model_unpack_format Format.binary32 fmt32_exp right.bits.toBitVec
-    ((model_decoded32_finite right).mpr hr)).1
-  have operation := model_add_dyadic_local Format.binary32 (decoded32 left) (decoded32 right)
-    ln rn 33 bound
-  have error : |unpackedValue (UnpackedFloat.add Format.binary32
-      (decoded32 left) (decoded32 right)) -
-      (numerical32 left + numerical32 right)| ≤ 512 :=
-    le_trans operation.2 (q_zpow_div2_le 10 512 rfl)
-  have fits : ModelFits Format.binary32
-      (UnpackedFloat.add Format.binary32 (decoded32 left) (decoded32 right)) := by
-    apply model_fits_of_value_bound Format.binary32 _
-      (model_normalized_finite _ _ operation.1) 34 fits34_bound
-    have triangle := abs_add_le
-      (unpackedValue (UnpackedFloat.add Format.binary32 (decoded32 left) (decoded32 right)) -
-        (numerical32 left + numerical32 right)) (numerical32 left + numerical32 right)
-    rw [sub_add_cancel] at triangle
-    rw [q_pow2_34]
-    exact le_trans (le_trans triangle (add_le_add error bound))
-      (q_nat_add_le 512 8589934592 17179869184 rfl)
-  have decoded := model_add32_decoded left right hl hr operation.1 fits
-  constructor
-  · apply (model_decoded32_finite _).mp
-    rw [decoded]
-    exact model_normalized_finite _ _ operation.1
-  · simpa only [numerical32, decoded] using rounded_add (decoded32 left) (decoded32 right) ln rn
+      Rounded (numerical32 left + numerical32 right) (numerical32 (left.add right)) :=
+  AcornVerif.CurrentRounding.binary32_rounded_add left right hl hr bound
 
 theorem binary32_rounded_mul (left right : Binary32) (hl : left.Finite) (hr : right.Finite)
     (bound : |numerical32 left * numerical32 right| ≤ 512) :
     (left.mul right).Finite ∧
-      Rounded (numerical32 left * numerical32 right) (numerical32 (left.mul right)) := by
-  have ln := (model_unpack_format Format.binary32 fmt32_exp left.bits.toBitVec
-    ((model_decoded32_finite left).mpr hl)).1
-  have rn := (model_unpack_format Format.binary32 fmt32_exp right.bits.toBitVec
-    ((model_decoded32_finite right).mpr hr)).1
-  have operation := model_mul_dyadic_local Format.binary32 (decoded32 left) (decoded32 right)
-    ln rn 9 bound
-  have error : |unpackedValue (UnpackedFloat.mul Format.binary32
-      (decoded32 left) (decoded32 right)) - numerical32 left * numerical32 right| ≤ 1 :=
-    le_trans operation.2 (q_zpow_neg_div2_le_one 14)
-  have decoded := mul32_decoded left right hl hr operation.1
-    (small_fits _ _ operation.1 bound error)
-  refine ⟨(small_mul left right hl hr bound).1, ?_⟩
-  simpa only [numerical32, decoded] using rounded_mul (decoded32 left) (decoded32 right) ln rn
+      Rounded (numerical32 left * numerical32 right) (numerical32 (left.mul right)) :=
+  AcornVerif.CurrentRounding.binary32_rounded_mul left right hl hr bound
 
 theorem binary32_rounded_sub (left right : Binary32) (hl : left.Finite) (hr : right.Finite)
     (bound : |numerical32 left - numerical32 right| ≤ 512) :

@@ -5,7 +5,6 @@ import AcornContractsVerif.Comparators
 import AcornContractsVerif.CompositionLaws
 import AcornContractsVerif.Concealment
 import AcornVerif.Coverage
-import AcornVerif.DrawFirst
 import AcornContractsVerif.Frame2
 import AcornContractsVerif.Frame2Witnesses
 import AcornContractsVerif.Frame2PolyWitnesses
@@ -13,7 +12,6 @@ import AcornContractsVerif.NonInterference
 import AcornContractsVerif.PolyKernel
 import AcornContractsVerif.Replay
 import AcornVerif.Resource.WordKernel
-import AcornVerif.StepParts
 import AcornContractsVerif.Targets.TrackBRung
 import AcornContractsVerif.Targets.TrackBRungWitnesses
 import AcornContractsVerif.Visits
@@ -61,42 +59,6 @@ private def pins01 : Array (Lean.Name × Array Lean.Name) := #[
     #[`propext, `Classical.choice, `Quot.sound]),
   (`AcornVerif.Kernel.replay_not_experienceFree,
     #[`propext]),
-  (`AcornVerif.StepParts.loop_unplanned,
-    #[`propext, `Classical.choice, `Quot.sound]),
-  (`AcornVerif.DrawFirst.selectWithOperations_settle,
-    #[`propext, `Classical.choice, `Quot.sound]),
-  (`AcornVerif.DrawFirst.actThenLearn_planAfterAct,
-    #[`propext, `Classical.choice, `Quot.sound]),
-  (`AcornVerif.DrawFirst.drawBoundary_start,
-    #[`propext, `Classical.choice, `Quot.sound]),
-  (`AcornVerif.DrawFirst.dispatchMeta_start,
-    #[`propext, `Classical.choice, `Quot.sound]),
-  (`AcornVerif.DrawFirst.atBoundary_form,
-    #[`propext, `Classical.choice, `Quot.sound]),
-  (`AcornVerif.DrawFirst.drawBoundary_form,
-    #[`propext, `Classical.choice, `Quot.sound]),
-  (`AcornVerif.DrawFirst.selectWithOperations_form,
-    #[`propext, `Classical.choice, `Quot.sound]),
-  (`AcornVerif.DrawFirst.drawFirst_form,
-    #[`propext, `Classical.choice, `Quot.sound]),
-  (`AcornVerif.DrawFirst.boundaryForm_frozen,
-    #[`propext, `Classical.choice, `Quot.sound]),
-  (`AcornVerif.DrawFirst.drawBoundary_meta,
-    #[`propext, `Classical.choice, `Quot.sound]),
-  (`AcornVerif.DrawFirst.drawBoundary_unplanned,
-    #[`propext, `Classical.choice, `Quot.sound]),
-  (`AcornVerif.DrawFirst.drawFirst_assigns,
-    #[`propext, `Classical.choice, `Quot.sound]),
-  (`AcornVerif.Kernel.memory_parts,
-    #[`propext, `Quot.sound]),
-  (`AcornVerif.Kernel.Moving.loop_memory,
-    #[`propext, `Quot.sound]),
-  (`AcornVerif.Kernel.Moving.loop_waits,
-    #[]),
-  (`AcornVerif.Kernel.Moving.interact_commutes,
-    #[`propext]),
-  (`AcornVerif.StepParts.executedParts_agent,
-    #[`propext, `Classical.choice, `Quot.sound]),
   (`AcornVerif.PolyKernel.loop_ofKernel_toKernel,
     #[`propext, `Classical.choice, `Quot.sound]),
   (`AcornVerif.PolyKernel.loop_ofKernel_ofKernelWith,

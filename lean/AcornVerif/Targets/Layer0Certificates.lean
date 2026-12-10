@@ -3,7 +3,6 @@ module
 public import AcornContracts.Envelope
 public import AcornWorlds.GridAdapter
 public import AcornVerif.PortableActivationError
-public import AcornVerif.Targets.ExecutedKeepsOnly
 public import AcornVerif.Targets.RLComparators
 public import AcornVerif.Targets.TrackBPacTargets
 public import AcornVerif.Targets.TrackBTargets
@@ -11,8 +10,8 @@ public import AcornVerif.Targets.TrackBTargets
 @[expose] public section
 
 namespace AcornVerif.Targets.Layer0Certificates
-open Acorn Acorn.Features Acorn.Handcrafted Acorn.Checkpoint
-open AcornVerif.Kernel AcornVerif.Comparators AcornVerif.Targets.TrackBRung
+open Acorn Acorn.Checkpoint
+open AcornVerif.Targets.TrackBRung
 
 def Layer0Mission325Certified : Prop :=
   (TrackBTargets.trackB_polyBandit_witness ∧
@@ -44,8 +43,7 @@ def Layer0Mission325Certified : Prop :=
   TrackBPacTargets.trackB_pacHighProb_certified ∧
   RLComparators.rl_gridReach_openLoop_bound ∧
   RLComparators.polyCuedDoors_perceiving_separation ∧
-  RLComparators.polyTwoPhase_neverFinished ∧
-  ExecutedKeepsOnly.executed_keepsOnly_sealed
+  RLComparators.polyTwoPhase_neverFinished
 
 theorem layer0_mission325_certified : Layer0Mission325Certified :=
   ⟨⟨TrackBTargets.trackB_polyBandit_witness_inhabited,
@@ -64,32 +62,7 @@ theorem layer0_mission325_certified : Layer0Mission325Certified :=
     TrackBPacTargets.trackB_pacHighProb_certified_holds,
     RLComparators.rl_gridReach_openLoop_bound_holds,
     RLComparators.polyCuedDoors_perceiving_separation_holds,
-    RLComparators.polyTwoPhase_neverFinished_holds,
-    ExecutedKeepsOnly.executed_keepsOnly_sealed_holds⟩
-
-theorem executedAgent_act_preserves_keepsOnly
-    {interface : Interface} {profile : FeatureProfile}
-    {config : Features.Config} {criterion : Criterion}
-    {dimension : Dimension} {planning : PlanningSelection}
-    (order : StepOrder)
-    (state : Agent interface profile config criterion dimension planning)
-    (percept : Percept interface) :
-    (Agent.actOrdered state order percept).1.control.lifetime =
-      ExecutedKeepsOnly.orderedLifetimeLaw order planning state.control.lifetime
-        (ExecutedKeepsOnly.executedLearnedOf state) percept :=
-  (ExecutedKeepsOnly.orderedAgent_keepsOnly order state).lawful state percept
-
-theorem executedPrimitiveClock_weight_certified
-    (profile : FeatureProfile) (config : Features.Config)
-    (dimension : Dimension) (planning : PlanningSelection)
-    (primitive : profile.usesHierarchy = false)
-    (perStep : profile.credit = .perStep) (mature : 2 ≤ config.tester.maturity)
-    (smallDim : dimension.capacity ≤ 1900) :
-    let init := Agent.initial Grid.interface profile config .discounted dimension planning
-    ¬ CounterfactuallyFrozen
-        (ExecutedKeepsOnly.executedPrimitiveClock_keepsOnly init primitive) init :=
-  ExecutedKeepsOnly.executedGrid_primitive_not_counterfactuallyFrozen
-    profile config dimension planning primitive perStep mature smallDim
+    RLComparators.polyTwoPhase_neverFinished_holds⟩
 
 theorem polyGridComparator_budget_certified (stream : Rng.Xoshiro256) :
     CodecResourceBounds.maxBytes RLComparators.xoshiro256Bounds = 32 ∧

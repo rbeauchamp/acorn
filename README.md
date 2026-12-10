@@ -172,7 +172,8 @@ You can read the design, contracts, and research reviews without installing Lean
   `Content-Security-Policy` `script-src 'none'`), and `lean/Acorn/Host/Microduck/`
   holds Microduck host bindings.
 - `lean/AcornVerif/` — active implementation contracts, registered targets, and
-  supporting mathematics; `lean/AcornRung1Archive/` holds frozen Rung-1 proofs.
+  supporting mathematics; `lean/AcornRung1Archive/` holds frozen Rung-1 and
+  retired Frame-1 proofs.
 - `lean/AcornTools/` — build, boundary, corpus, intent, frame, and gate tools.
 - `lean/NativeApp/`, `lean/Entry/`, and `lean/Bootstrap.lean` — native runtime
   (`Viewer.lean` starts the viewer), entry points, and build bootstrap

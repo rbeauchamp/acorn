@@ -1794,4 +1794,241 @@ theorem exploreRate1e2_nearest :
       roundNearestEven Format.binary32 0.01 :=
   nearest32_sci Constants.exploreRate1e2Bits 1 100 2 rfl rfl rfl rfl rfl rfl rfl
 
+def Rounded (source result : ℚ) : Prop :=
+  ∃ mantissa exponent : Int, source = (mantissa : ℚ) * 2 ^ exponent ∧
+    result = unpackedValue (normalize Format.binary32 mantissa exponent .positive)
+
+private theorem q_round_negative_value (mantissa : Nat) (exponent : Int) :
+    unpackedValue (UnpackedFloat.round Format.binary32 .negative mantissa exponent) =
+      -unpackedValue (UnpackedFloat.round Format.binary32 .positive mantissa exponent) := by
+  simp only [UnpackedFloat.round, model_round_exact_value, signCoefficient, one_mul, neg_one_mul]
+  exact neg_mul _ _
+
+private theorem q_normalize_positive (mantissa exponent : Int) (sign : Sign)
+    (positive : 0 < mantissa) :
+    unpackedValue (normalize Format.binary32 mantissa exponent sign) =
+      unpackedValue (UnpackedFloat.round Format.binary32 .positive mantissa.toNat exponent) := by
+  rw [UnpackedFloat.normalize, Int.compare_eq_gt.mpr positive]
+
+private theorem q_normalize_negative (mantissa exponent : Int) (sign : Sign)
+    (negative : mantissa < 0) :
+    unpackedValue (normalize Format.binary32 mantissa exponent sign) =
+      -unpackedValue (UnpackedFloat.round Format.binary32 .positive
+        (-mantissa).toNat exponent) := by
+  rw [UnpackedFloat.normalize, Int.compare_eq_lt.mpr negative]
+  exact q_round_negative_value _ _
+
+private theorem q_normalize_sign_value (sign : Sign) (mantissa : Nat) (exponent : Int)
+    (positive : 0 < mantissa) :
+    unpackedValue (normalize Format.binary32 (sign.apply mantissa) exponent .positive) =
+      unpackedValue (UnpackedFloat.round Format.binary32 sign mantissa exponent) := by
+  cases sign
+  · rw [q_normalize_negative _ _ _ (by change -(mantissa : Int) < 0; omega)]
+    change -unpackedValue (UnpackedFloat.round Format.binary32 .positive
+      (-(-(mantissa : Int))).toNat exponent) = _
+    rw [neg_neg, Int.toNat_natCast]
+    exact (q_round_negative_value _ _).symm
+  · rw [q_normalize_positive _ _ _ (by change (0 : Int) < mantissa; omega)]
+    rfl
+
+private theorem q_round_normalized_value (sign : Sign) (mantissa : Nat) (exponent : Int)
+    (positive : 0 < mantissa)
+    (normal : ModelNormalized Format.binary32 (.finite sign mantissa exponent positive)) :
+    unpackedValue (UnpackedFloat.round Format.binary32 sign mantissa exponent) =
+      signCoefficient sign * mantissa * (2 : ℚ) ^ exponent := by
+  have target := model_normalized_target Format.binary32 sign mantissa exponent positive normal
+  simp only [UnpackedFloat.round, decreaseExponent, target, sub_self, Int.toNat_zero,
+    Nat.shiftLeft_zero]
+  rw [model_round_exact_value]
+  simp only [Nat.cast_zero, sub_zero, target, sub_self, Int.toNat_zero, Nat.pow_zero, add_zero,
+    Rounding.nearestEven, Nat.mod_one, Nat.mul_zero, Nat.div_one]
+  have hFalse : ¬ (1 < 0 ∨ 1 = 0 ∧ mantissa % 2 = 1) := by omega
+  rw [ite_eq_right hFalse]
+
+private theorem q_rounded_normalized (value : UnpackedFloat)
+    (normal : ModelNormalized Format.binary32 value) :
+    Rounded (unpackedValue value) (unpackedValue value) := by
+  cases value with
+  | notANumber => contradiction
+  | infinity sign => contradiction
+  | zero sign => exact ⟨0, 0, by simp only [unpackedValue, Int.cast_zero, zero_mul], rfl⟩
+  | finite sign mantissa exponent positive =>
+    refine ⟨sign.apply mantissa, exponent, ?_, ?_⟩
+    · simp only [unpackedValue, model_sign_apply_value]
+    · rw [q_normalize_sign_value _ _ _ positive, q_round_normalized_value _ _ _ positive normal]
+      rfl
+
+private theorem q_rounded_add (left right : UnpackedFloat)
+    (leftNormal : ModelNormalized Format.binary32 left)
+    (rightNormal : ModelNormalized Format.binary32 right) :
+    Rounded (unpackedValue left + unpackedValue right)
+      (unpackedValue (UnpackedFloat.add Format.binary32 left right)) := by
+  cases left with
+  | notANumber => contradiction
+  | infinity sign => contradiction
+  | zero sign =>
+    cases right with
+    | notANumber => contradiction
+    | infinity s => contradiction
+    | zero s =>
+      cases sign <;> cases s <;>
+        exact ⟨0, 0, by simp only [unpackedValue, add_zero, Int.cast_zero, zero_mul], rfl⟩
+    | finite s m e hp =>
+      simpa only [UnpackedFloat.add, unpackedValue, zero_add] using
+        (q_rounded_normalized (.finite s m e hp) rightNormal)
+  | finite leftSign lm le lp =>
+    cases right with
+    | notANumber => contradiction
+    | infinity sign => contradiction
+    | zero rightSign =>
+      simpa only [UnpackedFloat.add, unpackedValue, add_zero] using
+        (q_rounded_normalized (.finite leftSign lm le lp) leftNormal)
+    | finite rightSign rm re rp =>
+      let target := min le re
+      let lmantissa := (decreaseExponent lm le target).1
+      let rmantissa := (decreaseExponent rm re target).1
+      let sum := leftSign.apply lmantissa + rightSign.apply rmantissa
+      have hl := model_decrease_dyadic_value leftSign lm le target (Int.min_le_left _ _)
+      have hr := model_decrease_dyadic_value rightSign rm re target (Int.min_le_right _ _)
+      refine ⟨sum, target, ?_, rfl⟩
+      change _ = ((leftSign.apply lmantissa + rightSign.apply rmantissa : Int) : ℚ) *
+        (2 : ℚ) ^ target
+      rw [Int.cast_add, add_mul, hl, hr]
+      rfl
+
+private theorem q_rounded_mul (left right : UnpackedFloat)
+    (leftNormal : ModelNormalized Format.binary32 left)
+    (rightNormal : ModelNormalized Format.binary32 right) :
+    Rounded (unpackedValue left * unpackedValue right)
+      (unpackedValue (UnpackedFloat.mul Format.binary32 left right)) := by
+  cases left with
+  | notANumber => contradiction
+  | infinity sign => contradiction
+  | zero sign =>
+    cases right <;> first | contradiction |
+      exact ⟨0, 0, by simp only [unpackedValue, zero_mul, Int.cast_zero], rfl⟩
+  | finite leftSign lm le lp =>
+    cases right with
+    | notANumber => contradiction
+    | infinity sign => contradiction
+    | zero rightSign =>
+      exact ⟨0, 0, by simp only [unpackedValue, mul_zero, Int.cast_zero, zero_mul], rfl⟩
+    | finite rightSign rm re rp =>
+      have ready := model_product_exponent_ready Format.binary32 lm rm le re leftSign
+        rightSign lp rp leftNormal rightNormal
+      refine ⟨(leftSign * rightSign).apply ((lm * rm : Nat) : Int), le + re, ?_, ?_⟩
+      · rw [model_sign_apply_value, model_sign_product_value, zpow_add₀ two_ne_zero]
+        simp only [unpackedValue, Nat.cast_mul]
+        ac_rfl
+      · rw [q_normalize_sign_value _ _ _ (Nat.mul_pos lp rp)]
+        simp only [UnpackedFloat.mul]
+        rw [← model_round_without_padding Format.binary32 _ _ _ ready]
+
+private theorem q_nat_add_le (a b c : Nat) (h : Nat.ble (a + b) c = true) :
+    (a : ℚ) + (b : ℚ) ≤ (c : ℚ) := by
+  rw [← Nat.cast_add]
+  exact Nat.cast_le.mpr (Nat.le_of_ble_eq_true h)
+
+private theorem q_pow2_10 : (2 : ℚ) ^ (10 : Int) = 1024 := by
+  change (2 : ℚ) ^ ((10 : Nat) : Int) = ((1024 : Nat) : ℚ)
+  rw [zpow_natCast, ← Nat.cast_ofNat, ← Nat.cast_pow]; rfl
+
+private theorem q_pow2_34 : (2 : ℚ) ^ (34 : Int) = 17179869184 := by
+  change (2 : ℚ) ^ ((34 : Nat) : Int) = ((17179869184 : Nat) : ℚ)
+  rw [zpow_natCast, ← Nat.cast_ofNat, ← Nat.cast_pow]; rfl
+
+private theorem q_zpow_div2_le (n v : Nat) (h : Nat.ble (2 ^ n) (2 * v) = true) :
+    (2 : ℚ) ^ (n : Int) / 2 ≤ (v : ℚ) := by
+  rw [div_le_iff₀ zero_lt_two, zpow_natCast, mul_comm (v : ℚ) 2,
+    ← Nat.cast_ofNat, ← Nat.cast_pow, ← Nat.cast_mul]
+  exact Nat.cast_le.mpr (Nat.le_of_ble_eq_true h)
+
+private theorem q_zpow_neg_div2_le_one (k : Nat) : (2 : ℚ) ^ (-(k : Int)) / 2 ≤ 1 := by
+  refine (div_le_iff₀ zero_lt_two).mpr ?_
+  rw [one_mul]
+  have h1 := zpow_le_one_of_nonpos₀ (one_le_two : (1 : ℚ) ≤ 2)
+    (Int.neg_nonpos_of_nonneg (Int.natCast_nonneg k))
+  exact le_trans h1 one_le_two
+
+private theorem fits10_bound :
+    ((10 : Int) + Format.binary32.exponentBias +
+      Format.binary32.mantissaBitsWithoutImplicit).toNat + 1 <
+      2 ^ Format.binary32.exponentBits :=
+  Nat.lt_of_succ_le (Nat.le_of_ble_eq_true rfl)
+
+private theorem fits34_bound :
+    ((34 : Int) + Format.binary32.exponentBias +
+      Format.binary32.mantissaBitsWithoutImplicit).toNat + 1 <
+      2 ^ Format.binary32.exponentBits :=
+  Nat.lt_of_succ_le (Nat.le_of_ble_eq_true rfl)
+
+theorem binary32_rounded_add (left right : Binary32) (hl : left.Finite) (hr : right.Finite)
+    (bound : |numerical32 left + numerical32 right| ≤ 8589934592) :
+    (left.add right).Finite ∧
+      Rounded (numerical32 left + numerical32 right) (numerical32 (left.add right)) := by
+  have ln := (model_unpack_format Format.binary32 fmt32_exp left.bits.toBitVec
+    ((model_decoded32_finite left).mpr hl)).1
+  have rn := (model_unpack_format Format.binary32 fmt32_exp right.bits.toBitVec
+    ((model_decoded32_finite right).mpr hr)).1
+  have operation := model_add_dyadic_local Format.binary32 (decoded32 left) (decoded32 right)
+    ln rn 33 bound
+  have error : |unpackedValue (UnpackedFloat.add Format.binary32
+      (decoded32 left) (decoded32 right)) -
+      (numerical32 left + numerical32 right)| ≤ 512 :=
+    le_trans operation.2 (q_zpow_div2_le 10 512 rfl)
+  have fits : ModelFits Format.binary32
+      (UnpackedFloat.add Format.binary32 (decoded32 left) (decoded32 right)) := by
+    apply model_fits_of_value_bound Format.binary32 _
+      (model_normalized_finite _ _ operation.1) 34 fits34_bound
+    have triangle := abs_add_le
+      (unpackedValue (UnpackedFloat.add Format.binary32 (decoded32 left) (decoded32 right)) -
+        (numerical32 left + numerical32 right)) (numerical32 left + numerical32 right)
+    rw [sub_add_cancel] at triangle
+    rw [q_pow2_34]
+    exact le_trans (le_trans triangle (add_le_add error bound))
+      (q_nat_add_le 512 8589934592 17179869184 rfl)
+  have decoded := model_add32_decoded left right hl hr operation.1 fits
+  constructor
+  · apply (model_decoded32_finite _).mp
+    rw [decoded]
+    exact model_normalized_finite _ _ operation.1
+  · simpa only [numerical32, decoded] using q_rounded_add (decoded32 left) (decoded32 right) ln rn
+
+theorem binary32_rounded_mul (left right : Binary32) (hl : left.Finite) (hr : right.Finite)
+    (bound : |numerical32 left * numerical32 right| ≤ 512) :
+    (left.mul right).Finite ∧
+      Rounded (numerical32 left * numerical32 right) (numerical32 (left.mul right)) := by
+  have ln := (model_unpack_format Format.binary32 fmt32_exp left.bits.toBitVec
+    ((model_decoded32_finite left).mpr hl)).1
+  have rn := (model_unpack_format Format.binary32 fmt32_exp right.bits.toBitVec
+    ((model_decoded32_finite right).mpr hr)).1
+  have operation := model_mul_dyadic_local Format.binary32 (decoded32 left) (decoded32 right)
+    ln rn 9 bound
+  have error : |unpackedValue (UnpackedFloat.mul Format.binary32
+      (decoded32 left) (decoded32 right)) - numerical32 left * numerical32 right| ≤ 1 :=
+    le_trans operation.2 (q_zpow_neg_div2_le_one 14)
+  have fits : ModelFits Format.binary32
+      (UnpackedFloat.mul Format.binary32 (decoded32 left) (decoded32 right)) := by
+    apply model_fits_of_value_bound Format.binary32 _
+      (model_normalized_finite _ _ operation.1) 10 fits10_bound
+    have triangle := abs_add_le
+      (unpackedValue (UnpackedFloat.mul Format.binary32 (decoded32 left) (decoded32 right)) -
+        numerical32 left * numerical32 right) (numerical32 left * numerical32 right)
+    rw [sub_add_cancel] at triangle
+    rw [q_pow2_10]
+    exact le_trans (le_trans triangle (add_le_add error bound))
+      (q_nat_add_le 1 512 1024 rfl)
+  have decoded : decoded32 (left.mul right) =
+      UnpackedFloat.mul Format.binary32 (decoded32 left) (decoded32 right) := by
+    change unpack Format.binary32 (pack Format.binary32
+      (UnpackedFloat.mul Format.binary32 (Float32.Model.ofBits left.bits).unpack
+        (Float32.Model.ofBits right.bits).unpack)) = _
+    rw [model_ofBits32_decoded left hl, model_ofBits32_decoded right hr]
+    exact model_unpack_pack_normalized _ _ operation.1 fits
+  constructor
+  · apply (model_decoded32_finite _).mp
+    rw [decoded]
+    exact model_normalized_finite _ _ operation.1
+  · simpa only [numerical32, decoded] using q_rounded_mul (decoded32 left) (decoded32 right) ln rn
+
 end AcornVerif.CurrentRounding

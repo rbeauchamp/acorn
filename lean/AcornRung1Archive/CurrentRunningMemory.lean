@@ -1,6 +1,6 @@
 module
 
-public import AcornVerif.CurrentCheckpointSize
+public import AcornRung1Archive.CurrentCheckpointSize
 
 @[expose] public section
 

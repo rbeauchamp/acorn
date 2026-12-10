@@ -425,29 +425,12 @@ theorem Acorn.Handcrafted.Agent.grid_inputs {profile : Acorn.Handcrafted.Feature
             (Acorn.Handcrafted.Grid.frame profile.taskMode obs achieved).achieved = achieved
 ```
 
-`AcornVerif.GridCorrespondence` keeps the agent's composition over host
-observations, as it was before the interface, as a frozen reference that no executing
-module imports. `AcornVerif.GridCorrespondence.act_eq` states that the
-interface agent's decision on the grid percept returns the same next state and
-decision as that reference:
-
-```lean
-theorem AcornVerif.GridCorrespondence.act_eq {profile : Acorn.Handcrafted.FeatureProfile}
-  {config : Acorn.Features.Config} {criterion : Acorn.Features.Criterion}
-  {dimension : Acorn.Dimension} {planning : Acorn.Features.PlanningSelection}
-  (state :
-    Acorn.Handcrafted.Agent Acorn.Handcrafted.Grid.interface profile config criterion dimension
-      planning)
-  (obs : Acorn.Host.Observation) (reward : Acorn.Binary32) (goal : Bool) :
-  AcornVerif.GridCorrespondence.Direct.act state obs reward goal =
-    state.act (Acorn.Handcrafted.Grid.percept profile.taskMode obs reward goal)
-```
-
-`AcornVerif.GridCorrespondence.callback_eq` and
-`AcornVerif.GridCorrespondence.initial_eq` state the same for the host's step and
-construction. Restoration has no frozen reference, since restoration is exact
-(`Acorn.Handcrafted.Agent.restore_exact`). The reference covers the composition; the
-storage types beneath it are the executed ones at the grid's action count.
+The historical frozen-v0 correspondence module (*AcornVerif.GridCorrespondence*,
+retired off the hot verification gate) previously kept the agent's pre-interface
+composition over host observations and proved *act_eq*, *callback_eq*, and
+*initial_eq*. Restoration has no frozen reference, since restoration is exact
+(`Acorn.Handcrafted.Agent.restore_exact`). The interface storage types remain
+the executed ones at the grid's action count.
 
 The executed step is two functions under a declared step order:
 `Acorn.Handcrafted.Agent.choose` selects, and
@@ -473,51 +456,21 @@ and `Acorn.Handcrafted.Agent.actOrdered_undrawn` that a step whose decision
 records no meta decision is the executed step under that order and the default one.
 With no planning selected, `Acorn.Handcrafted.Agent.actOrdered_unplanned` states that
 the two orders are one step: the same next agent and the same decision for every agent
-state and percept. `AcornVerif.StepParts.loop_unplanned` states that they then have
-one closed loop in every world that waits for the agent.
+state and percept (the historical closed-loop lifting *AcornVerif.StepParts.loop_unplanned*
+was pruned off the hot verification gate).
 
 Under the order that acts before it learns, the first part makes every draw and takes
 no reward word. `Acorn.Handcrafted.Agent.choose_reward` states that two percepts
 with one frame give the same temporal state, decision and record of owed writes,
 whatever their reward words. The frame carries the achievement event, which the first
 part reads, so the statement does not make the action independent of that event.
-`AcornVerif.DrawFirst.actThenLearn_planAfterAct` states that
-this step is the step that plans after the action wherever the decision starts no
-option and no option closes at a free dispatch under the discounted criterion:
-
-```lean
-theorem AcornVerif.DrawFirst.actThenLearn_planAfterAct {interface : Acorn.Features.Interface}
-  {profile : Acorn.Handcrafted.FeatureProfile} {config : Acorn.Features.Config}
-  {criterion : Acorn.Features.Criterion} {dimension : Acorn.Dimension}
-  {planning : Acorn.Features.PlanningSelection}
-  (state : Acorn.Handcrafted.Agent interface profile config criterion dimension planning)
-  (percept : Acorn.Features.Percept interface)
-  (unstarted : (state.choose Acorn.StepOrder.actThenLearn percept).decision.started = none)
-  (uncrossed :
-    criterion = Acorn.Features.Criterion.discounted →
-      (state.choose Acorn.StepOrder.actThenLearn percept).decision.metaDecision.isSome = true →
-        (state.choose Acorn.StepOrder.actThenLearn percept).decision.ended = none) :
-  state.actOrdered Acorn.StepOrder.actThenLearn percept =
-    state.actOrdered Acorn.StepOrder.planAfterAct percept
-```
-
-`AcornVerif.DrawFirst.drawBoundary_start` and
-`AcornVerif.DrawFirst.dispatchMeta_start` state what the first action of an
-option that starts reads in each case. The second also states that selection makes the
-writes of the start with `Acorn.Handcrafted.TemporalControl.startOption`, and
-`Acorn.Handcrafted.TemporalControl.settle_started` that the owed writes make them
-with the same function. `AcornVerif.DrawFirst.drawBoundary_unplanned` states what
-the meta draw of this order reads, and `AcornVerif.DrawFirst.drawFirst_assigns`
-that the assignment refresh precedes its draws.
-`AcornVerif.DrawFirst.selectWithOperations_form` and
-`AcornVerif.DrawFirst.drawFirst_form` state, for every state, frame and reward word
-and on every branch, that selection and the draw-first dispatch followed by its owed
-writes are one specification, `AcornVerif.DrawFirst.dispatchForm`, in two modes.
-That specification reads its mode in two places, so those are the places where the two
-orders can differ. The first is the free dispatch, and
-`AcornVerif.DrawFirst.boundaryForm_frozen` states that in a frozen profile it gives
-one result in both modes, also when its meta draw starts an option. The other place is
-an option that closes under the discounted criterion.
+`Acorn.Handcrafted.TemporalControl.startOption` makes the writes of starting an option,
+and `Acorn.Handcrafted.TemporalControl.settle_started` states that the owed writes make
+them with the same function (the additional frozen-v0 step-order equivalence proofs
+formerly in retired *AcornVerif.DrawFirst* — *actThenLearn_planAfterAct*,
+*drawBoundary_start*, *dispatchMeta_start*, *drawBoundary_unplanned*,
+*drawFirst_assigns*, *selectWithOperations_form*, *drawFirst_form*, *dispatchForm*,
+and *boundaryForm_frozen* — were pruned off the hot verification gate).
 
 Under every order `Acorn.Handcrafted.Agent.choose_keeps` states that the first
 part writes neither the primitive controller nor a prediction demon, and
@@ -721,7 +674,7 @@ White\_Space for manifest `Acorn.Json.Value.text` admission rather than RFC 8259
 whitespace characters (`Acorn.Json.Grammar.Space`). So a line of a daemon that the parser accepts
 is read as a value that the grammar gives its text. No theorem states that the parser accepts
 every text of the grammar (and grammar-value uniqueness follows from the completeness theorem
-tracked in [issue 163](https://github.com/rbeauchamp/acorn/issues/163)), and none is about what a
+formerly tracked in closed [issue 163](https://github.com/rbeauchamp/acorn/issues/163)), and none is about what a
 daemon sends or accepts.
 
 Acorn's executable definitions and their state invariants live under `lean/Acorn/`,
@@ -1470,7 +1423,7 @@ definitions:
   `oneStreamView_refutes_zeroWorkEnvelope`, and `oneStreamView_refutes_fakePlanDecrement`;
   scope boundaries: `oneStreamImplementation` links `v2WireFactory` to `StepReceipt`,
   `CostedWith`, `encodeState`/`decodeState`, and bounded per-step work over minimal
-  witness `oneStreamWorld`, while V2 `ExperienceConsumption.OnceOnlyNoReplay` remains an
+  witness `oneStreamWorld`, while V2 once-only non-replay (historically formulated on v0 as *ExperienceConsumption.OnceOnlyNoReplay*) remains an
   open Obligation 7 item and Wire Protocol v1.0 carries no live save/resume opcode yet,
   so resumption is proved directly on `encodeState`/`decodeState`).
 - `AcornVerif.Intent.Decisions.streamPostconditionDeliverable` (Mode-B stream-reward
@@ -2668,8 +2621,10 @@ tooling trust boundary with the ten tool executables, is also outside the claim
 and holds no claimed theorem. The frozen archive library `AcornRung1Archive`
 (`lean/AcornRung1Archive/`, non-default in `lean/lakefile.lean`) is likewise
 outside the Regula claim and excluded from hot verification builds; unlike
-Entry and AcornTools, it holds archived Rung-1 theorems
-(and the archived withdrawn challenge #283 target statement), remains buildable
+Entry and AcornTools, it holds archived Rung-1 and retired Frame-1 theorems
+(including the archived withdrawn challenge #283 target statement, the retired
+Frame-1 learned-state target definitions under `lean/AcornRung1Archive/Targets/`,
+and their archive-only frozen-v0 supporting proofs), remains buildable
 standalone via `./scripts/lean.sh build AcornRung1Archive --wfail`, and is kept
 isolated from Acorn, NativeApp, Entry and AcornVerif imports by
 `AcornBoundaryAudit.importAllowed` and executing artifact audits

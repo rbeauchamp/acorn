@@ -1,8 +1,5 @@
 module
 
-public import AcornVerif.Targets.Json
-public import Mathlib.Basic.Logic.Basic
-
 @[expose] public section
 
 namespace AcornVerif.Targets
@@ -15,9 +12,7 @@ structure Target where
 def ofMission (mission : Nat) (statements : List (Lean.Name × Prop)) : List Target :=
   statements.map fun entry => ⟨mission, entry.1, entry.2⟩
 
-def polymorphicRegistry : List Target :=
-  ofMission 163 [
-    (``Json.parse_complete, Json.parse_complete)]
+def polymorphicRegistry : List Target := []
 
 def statementOfIn (targets : List Target) (name : Lean.Name) : Prop :=
   match targets.find? (·.name == name) with
@@ -30,16 +25,18 @@ theorem find_named {targets : List Target} (distinct : (targets.map (·.name)).N
   induction targets with
   | nil => cases member
   | cons head tail step =>
-    obtain ⟨fresh, rest⟩ := List.nodup_cons.mp distinct
-    rcases List.mem_cons.mp member with same | later
-    · subst same
+    let ⟨fresh, rest⟩ := List.nodup_cons.mp distinct
+    cases List.mem_cons.mp member with
+    | inl same =>
+      subst same
       simp
-    · have differs : head.name ≠ target.name := fun same =>
+    | inr later =>
+      have differs : head.name ≠ target.name := fun same =>
         fresh (List.mem_map.mpr ⟨target, later, same.symm⟩)
       simp [differs, step rest later]
 
 theorem polymorphicRegistry_distinct : (polymorphicRegistry.map (·.name)).Nodup := by
-  simp [polymorphicRegistry, ofMission]
+  simp [polymorphicRegistry]
 
 theorem statementOfIn_name {targets : List Target} (distinct : (targets.map (·.name)).Nodup) :
     ∀ target ∈ targets, statementOfIn targets target.name = target.statement := by

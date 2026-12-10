@@ -1,7 +1,7 @@
 module
 
 public import AcornVerif.CurrentGridWorld
-public import AcornVerif.CurrentPreReward
+public import AcornRung1Archive.CurrentPreReward
 public import AcornVerif.TemporalSupport
 
 @[expose] public section

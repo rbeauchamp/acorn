@@ -9,7 +9,6 @@ import AcornVerif.CurrentHashes
 import AcornVerif.CurrentRunner
 import AcornVerif.CurrentSpawn
 import AcornVerif.CurrentStep
-import AcornVerif.GridCorrespondence
 import AcornVerif.Intent.BigClassGridTerrain
 import AcornVerif.Intent.BigClassImplementation
 import AcornVerif.WorldGoals
@@ -76,12 +75,6 @@ private def pins01 : Array (Lean.Name × Array Lean.Name) := #[
   (`AcornVerif.CurrentGridWorld.far_window_unsolved,
     #[`propext, `Classical.choice, `Quot.sound]),
   (`AcornVerif.CurrentGoals.find_satisfied_iff,
-    #[`propext, `Classical.choice, `Quot.sound]),
-  (`AcornVerif.GridCorrespondence.initial_eq,
-    #[`propext, `Classical.choice, `Quot.sound]),
-  (`AcornVerif.GridCorrespondence.act_eq,
-    #[`propext, `Classical.choice, `Quot.sound]),
-  (`AcornVerif.GridCorrespondence.callback_eq,
     #[`propext, `Classical.choice, `Quot.sound]),
   (`AcornVerif.CurrentStep.step_adjacent,
     #[`propext, `Classical.choice, `Quot.sound]),

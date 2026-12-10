@@ -15,7 +15,7 @@ def statementOf (name : Lean.Name) : Prop :=
   statementOfIn registry name
 
 theorem registry_distinct : (registry.map (·.name)).Nodup := by
-  simp [registry, polymorphicRegistry, baselineRegistry, ofMission]
+  simp [registry, polymorphicRegistry, baselineRegistry]
 
 theorem statementOf_name : ∀ target ∈ registry, statementOf target.name = target.statement :=
   statementOfIn_name registry_distinct

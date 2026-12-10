@@ -106,14 +106,14 @@ Read the issue, `https://api.github.com/repos/rbeauchamp/acorn/issues/<number>`,
 - whether the audit pins must stay unchanged;
 - the gate, which is the same for every challenge.
 
-A registered target is a Lean definition whose value is a statement. Challenge [#163](https://github.com/rbeauchamp/acorn/issues/163) has one, `AcornVerif.Targets.Json.parse_complete`, in [its file](../lean/AcornVerif/Targets/Json.lean):
+A registered target is a Lean definition whose value is a statement. For example, historical starter challenge [#163](https://github.com/rbeauchamp/acorn/issues/163) (since closed and retired from the registry) used a Prop definition of the form:
 
 ```lean
 def parse_complete : Prop :=
   ∀ text v, Grammar.Text text.toList v → Json.parse text = .ok v
 ```
 
-A registered target's name is the name of its file's module followed by the name of the theorem that is to prove it, so the name tells you the file: `AcornVerif.Targets.Json.parse_complete` is in `lean/AcornVerif/Targets/Json.lean`. The definitions a contract introduces are in the same file. Many registered targets write leading arrows, `(name : type) → …` (such as `(positive : 0 ≤ range) → …`), rather than `∀` because Lean's unused-variable linter rejects a named hypothesis under `∀` that the statement does not mention; the two say the same as listing hypotheses before a theorem's colon.
+A registered target's name is the name of its file's module followed by the name of the theorem that is to prove it, so the name tells you the file (for instance, a target named *AcornVerif.Targets.\<Module\>.\<name\>* lives in `lean/AcornVerif/Targets/`). The definitions a contract introduces are in the same file. Many registered targets write leading arrows, `(name : type) → …` (such as `(positive : 0 ≤ range) → …`), rather than `∀` because Lean's unused-variable linter rejects a named hypothesis under `∀` that the statement does not mention; the two say the same as listing hypotheses before a theorem's colon.
 
 If a statement is false, say so on the issue with the counterexample rather than changing it; a kernel-checked refutation that passes the gate and review protocol is admitted and credited once in Challenges completed once recorded in `lean/AcornVerif/ChallengeFindings.lean`. To propose a new challenge statement, open an ordinary issue (formal decomposition sub-challenges are not admitted at this time).
 
@@ -135,7 +135,7 @@ Read [AGENTS](../AGENTS.md), the repository's rules for proofs and code, and [Co
 
 Change only the files the contract names. Establish the statement as written, with Lean checking the proof.
 
-To prove a registered target, write a theorem whose statement is the registered target, in a file the contract names. When the proof file may import the registered target's module, import it and use the definitions the contract introduces there rather than defining them again. The theorem's statement can be written in two ways. The first writes the registered target's statement out, as an ordinary theorem (required when the proof file cannot import the target's module, as in `packages/acorn-contracts-exec/AcornContracts/Json.lean` for challenge #163):
+To prove a registered target, write a theorem whose statement is the registered target, in a file the contract names. When the proof file may import the registered target's module, import it and use the definitions the contract introduces there rather than defining them again. The theorem's statement can be written in two ways. The first writes the registered target's statement out, as an ordinary theorem (required when the proof file cannot import the target's module, as in `packages/acorn-contracts-exec/AcornContracts/Json.lean` for historical challenge #163):
 
 ```lean
 namespace Acorn.Json
@@ -153,7 +153,7 @@ theorem <name> : Targets.<Module>.<name> := by
   -- the proof
 ```
 
-A theorem stated the second way is not read as an equation by Lean's rewriting and simplifying tactics until its statement is unfolded, so write out a theorem that later proofs will rewrite with. A theorem must be written out where its file cannot import the registered target's module: `packages/acorn-contracts-exec/AcornContracts/Json.lean`, where challenge #163's theorem belongs, is itself imported by `lean/AcornVerif/Targets/Json.lean`.
+A theorem stated the second way is not read as an equation by Lean's rewriting and simplifying tactics until its statement is unfolded, so write out a theorem that later proofs will rewrite with. A theorem must be written out where its file cannot import the registered target's module (for example, `packages/acorn-contracts-exec/AcornContracts/Json.lean` sits in Layer 0A below `lean/AcornVerif/Targets/` and cannot import verification modules).
 
 Then record each registered target you proved in [the record of proved targets](../lean/AcornVerif/Landings.lean), which a challenge with registered targets may always change. Add a `public import` of your module there and add one entry for each registered target to its list: the registered target's name, your theorem's name, and your theorem written with `@`.
 

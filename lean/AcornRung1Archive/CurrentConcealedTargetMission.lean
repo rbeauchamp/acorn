@@ -2,7 +2,7 @@ module
 
 public import AcornContractsVerif.CurrentArithmetic
 public import AcornRung1Archive.CurrentConcealedTarget
-public import AcornVerif.CurrentKernelMemory
+public import AcornRung1Archive.CurrentKernelMemory
 public import AcornVerif.MissionVisits
 
 @[expose] public section

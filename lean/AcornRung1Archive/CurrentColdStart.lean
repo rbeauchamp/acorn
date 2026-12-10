@@ -1,7 +1,7 @@
 module
 
 public import Acorn.Handcrafted.StepParts
-public import AcornVerif.CurrentPlanning
+public import AcornRung1Archive.CurrentPlanning
 
 @[expose] public section
 

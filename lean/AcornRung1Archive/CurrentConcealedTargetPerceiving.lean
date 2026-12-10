@@ -1,7 +1,7 @@
 module
 
 public import AcornRung1Archive.CurrentConcealedTargetFlag
-public import AcornVerif.StoredExperience
+public import AcornRung1Archive.StoredExperience
 
 @[expose] public section
 

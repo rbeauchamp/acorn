@@ -4,7 +4,7 @@ public import Acorn.Host.AgentAdmission
 public import AcornRung1Archive.CurrentConcealedTargetFinding
 public import AcornRung1Archive.CurrentConcealedTargetMission
 public import AcornRung1Archive.CurrentFrameSlots
-public import AcornVerif.CurrentKernelMemory
+public import AcornRung1Archive.CurrentKernelMemory
 
 @[expose] public section
 
