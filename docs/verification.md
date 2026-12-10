@@ -1038,7 +1038,7 @@ closed exact-set allowlist, audits a 51-entry Layer 0A codec, wire, checkpoint,
 and transport IR+C root inventory (`codecRoots`), and runs
 `auditCostedClosedSubset` across every executing declaration (including every
 individually loaded *Entry* and *Entry.Candidate* module, excluding only
-`AcornContracts.Cost`): globally banning `CostedWith.mk`/`Costed.mk`,
+`AcornContracts.Cost`): globally banning `CostedWith.mk` (and the legacy *Costed.mk* name),
 `Pure.mk` targeting `CostedWith`/`Costed` or any non-allowlisted functor, and
 escaping `Acorn.CostedWith.instPure` references outside direct `Pure.pure`, and
 outright banning `CostedWith.pure`/`Costed.pure`/`Acorn.CostedWith.instPure`

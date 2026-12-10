@@ -536,16 +536,19 @@ private def groupAnchorsByOwner (anchors : Array (Name × Name × Name)) :
     m.insert proofOwner (prev.push (thmName, implName))
 
 private def collectDedupDeps (admitted : AcornArtifacts.AdmittedClosure) (owners : Array Name)
-    (alreadySeen : NameSet := {}) : IO (Array Import × NameSet) := do
+    (alreadySeen : NameSet := {}) (entryImports : NameMap (Array Import) := {}) :
+    IO (Array Import × NameSet × NameMap (Array Import)) := do
   let mut seen := alreadySeen
   let mut out : Array Import := #[]
+  let mut byOwner := entryImports
   for owner in owners do
-    let entryImports ← AcornArtifacts.readVerifiedImports admitted owner
-    for imp in entryImports do
+    let imps ← AcornArtifacts.readVerifiedImports admitted owner
+    byOwner := byOwner.insert owner imps
+    for imp in imps do
       unless seen.contains imp.module do
         seen := seen.insert imp.module
         out := out.push { imp with importAll := true, isMeta := true }
-  return (out, seen)
+  return (out, seen, byOwner)
 
 unsafe def compiled (complete : Bool := false) (hostApps : Bool := false) : IO Unit := do
   let allModules ← sources
@@ -606,11 +609,12 @@ unsafe def compiled (complete : Bool := false) (hostApps : Bool := false) : IO U
       for (owner, _) in AcornOwnership.entryUses do
         require (allEntries.any (·.2 == owner)) s!"stale entry contract {owner}"
       throw err
-  let (admitted, execDeps, toolDeps) ← try
+  let (admitted, execDeps, toolDeps, entryImportMap) ← try
     let admitted ← AcornArtifacts.admitBuildClosure ctx modules (fun _ => true) true
-    let (execDeps, seenExec) ← collectDedupDeps admitted execEntryOwners
-    let (toolDeps, _) ← collectDedupDeps admitted toolEntryOwners seenExec
-    pure (admitted, execDeps, toolDeps)
+    let (execDeps, seenExec, entryImportMap) ← collectDedupDeps admitted execEntryOwners
+    let (toolDeps, _, entryImportMap) ←
+      collectDedupDeps admitted toolEntryOwners seenExec entryImportMap
+    pure (admitted, execDeps, toolDeps, entryImportMap)
   catch error =>
     finishOnError error
     throw error
@@ -644,6 +648,30 @@ unsafe def compiled (complete : Bool := false) (hostApps : Bool := false) : IO U
       let common ← finalizeImport commonState commonImports {} (leakEnv := true)
         (loadExts := countTheorems)
       AcornArtifacts.verifyLoadedEnvAll admitted shared common true requireObj (some verifiedCache)
+      let reachStarted ← IO.monoMsNow
+      let hotModules := modules.filter isHotModule
+      let mut compiledEdges : Array (Name × List Name) := Array.mkEmpty hotModules.size
+      for owner in hotModules do
+        let imps ←
+          if expectedEntrySet.contains owner then
+            match entryImportMap.find? owner with
+            | some imps => pure imps
+            | none => throw (IO.userError s!"ownership: {owner}: missing verified entry imports")
+          else
+            match common.getModuleIdx? owner with
+            | some idx =>
+              match common.header.moduleData[idx.toNat]? with
+              | some data => pure data.imports
+              | none =>
+                throw (IO.userError s!"ownership: {owner}: missing compiled module import data")
+            | none =>
+              throw (IO.userError s!"ownership: {owner}: module absent from compiled environment")
+        compiledEdges := compiledEdges.push (owner, (imps.map (·.module)).toList)
+      IO.ofExcept ((checkActiveRootReachabilityPure hotModules.toList compiledEdges.toList).mapError
+        fun msg => s!"ownership: {msg}")
+      let reachElapsed := (← IO.monoMsNow) - reachStarted
+      IO.println (s!"ownership: active-root compiled reachability admitted " ++
+        s!"({hotModules.size} hot modules, 0 orphans, {reachElapsed} ms)")
       let verifiedSnap ← verifiedCache.get
       pure (common, entryStates, verifiedSnap)
     catch error =>
@@ -873,6 +901,63 @@ private theorem selfCheck_multiPackage_ownership :
       [(`«acorn-contracts-exec», [`Acorn.Interface])]).isOk = false := by
   decide
 
+private theorem selfCheck_orphanModules :
+    (checkActiveRootReachabilityPure
+      [`Entry.AcornCore, `Acorn.State]
+      [(`Entry.AcornCore, [`Acorn.State]), (`Acorn.State, [])]).isOk = true ∧
+    (checkActiveRootReachabilityPure
+      [`Entry.AcornCore, `AcornVerif.Orphan]
+      [(`Entry.AcornCore, []), (`AcornVerif.Orphan, [])]).isOk = false ∧
+    (checkActiveRootReachabilityPure
+      [`AcornVerif.Orphan]
+      [(`AcornVerif.Orphan, [])]).isOk = false ∧
+    (checkActiveRootReachabilityPure
+      [`Entry.AcornCore, `AcornVerif, `AcornVerif.Orphan]
+      [(`Entry.AcornCore, []), (`AcornVerif, [`AcornVerif.Orphan]),
+        (`AcornVerif.Orphan, [])]).isOk = false ∧
+    (checkActiveRootReachabilityPure
+      [`Entry.AcornCore, `AcornVerif, `AcornVerif.Orphan]
+      [(`Entry.AcornCore, [`AcornVerif]), (`AcornVerif, [`AcornVerif.Orphan]),
+        (`AcornVerif.Orphan, [])]).isOk = false ∧
+    (checkActiveRootReachabilityPure
+      [`Entry.AcornCore, `AcornVerif.CycleA, `AcornVerif.CycleB]
+      [(`Entry.AcornCore, []), (`AcornVerif.CycleA, [`AcornVerif.CycleB]),
+        (`AcornVerif.CycleB, [`AcornVerif.CycleA])]).isOk = false ∧
+    (checkActiveRootReachabilityPure
+      [`Bootstrap, `Entry.AcornCore, `AcornVerif.Intent.Frame2, `AcornVerif.Targets.Registry,
+        `AcornVerif.ChallengeBoard, `AcornVerif.ChallengeFindings, `AcornVerif.Landings,
+        `Acorn.Core.Decisions, `AcornVerif.Core.Decisions, `AcornTools.AxiomPins.AcornCore,
+        `AcornDocument]
+      []).isOk = true ∧
+    (checkActiveRootReachabilityPure
+      [`Entry.AcornCore, `Acorn.Mid1, `Acorn.Mid2, `AcornContracts.Leaf]
+      [(`Entry.AcornCore, [`Acorn.Mid1]), (`Acorn.Mid1, [`Acorn.Mid2]),
+        (`Acorn.Mid2, [`AcornContracts.Leaf, `Acorn.Mid1]), (`AcornContracts.Leaf, [])]).isOk =
+      true ∧
+    (checkActiveRootReachabilityPure
+      [`Entry.AcornViewer, `AcornVerif.Orphan]
+      [(`Entry.AcornViewer, [`AcornVerif.Orphan]), (`AcornVerif.Orphan, [])]).isOk = false ∧
+    (checkActiveRootReachabilityPure [] []).isOk = false ∧
+    (checkActiveRootReachabilityPure [`AcornVerif] []).isOk = false ∧
+    isUmbrellaBarrel `Acorn = true ∧
+    isUmbrellaBarrel `AcornVerif = true ∧
+    isUmbrellaBarrel `AcornTools = true ∧
+    isUmbrellaBarrel `NativeApp = true ∧
+    isUmbrellaBarrel `AcornContracts = true ∧
+    isUmbrellaBarrel `AcornContractsVerif = true ∧
+    isUmbrellaBarrel `AcornWorlds = true ∧
+    isUmbrellaBarrel `AcornPrimitives = true ∧
+    isUmbrellaBarrel `AcornAgentV2 = true ∧
+    isActiveRoot `AcornVerif = false ∧
+    isActiveRoot `AcornTools = false ∧
+    isActiveRoot `AcornVerif.Intent = false ∧
+    isActiveRoot `AcornVerif.Targets = false ∧
+    isActiveRoot `Entry.AcornViewer = false ∧
+    isActiveRoot `Acorn.Host.Viewer.Decisions = false ∧
+    isActiveRoot `AcornTools.AxiomPins.Viewer = false ∧
+    isActiveRoot `AcornRung1Archive.Targets.LearnedState = false := by
+  decide
+
 end AcornOwnershipAudit
 
 unsafe def main (args : List String) : IO UInt32 := do
@@ -882,7 +967,18 @@ unsafe def main (args : List String) : IO UInt32 := do
       let modules ← AcornOwnershipAudit.sources
       IO.ofExcept (AcornModuleInventory.checkShardsCoveredPure `AcornTools.Ownership
         modules.toList AcornOwnership.registeredShards)
-      discard (AcornOwnershipAudit.targets modules)
+      let reachTask ← IO.asTask (prio := .dedicated)
+        (AcornOwnershipAudit.checkSourceReachability modules)
+      let targetsRes ← try
+        discard (AcornOwnershipAudit.targets modules)
+        pure (Except.ok ())
+      catch e => pure (Except.error e)
+      match reachTask.get with
+      | .ok () => pure ()
+      | .error e => throw e
+      match targetsRes with
+      | .ok () => pure ()
+      | .error e => throw e
       IO.println "ownership: source modules and Lake entries admitted"
     | ["compiled"] => AcornOwnershipAudit.compiled
     | ["complete"] => AcornOwnershipAudit.compiled true
