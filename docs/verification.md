@@ -838,7 +838,13 @@ writes its override file the same way) before invoking Lake
 (`-f lakefile.lean` through `Bootstrap.lean`,
 and default workspace resolution after shadow-config refusal and manifest admission for
 `scripts/regula.sh` and `regula-host-apps`), while `scripts/verify.sh` admits `scripts/shellcheck.sh` and `scripts/shellcheck.pin`
-and delegates script linting to `./scripts/shellcheck.sh check`, which resolves only the dedicated
+and delegates script linting to `./scripts/shellcheck.sh check`—checking the four scripts invoked during
+verification (`scripts/tracked-files.sh`, `scripts/verify.sh`, `scripts/lean.sh`, and
+`scripts/shellcheck.sh`) synchronously before starting `scripts/lean.sh`, and overlapping the seven
+non-executed scripts checked by `scripts/verify.sh` (`scripts/start.sh`, `scripts/gate.sh`, `scripts/regula.sh`, `scripts/ci-packages.sh`,
+`scripts/verify-candidate.sh`, `scripts/artifact-cache.sh`, and `scripts/profile-proof-cpu.sh`)
+concurrently with `./scripts/lean.sh exe acorn-gates` under the unchanged 360-second SIGKILL deadline with
+fail-closed exit waiting and signal-trap cleanup—where `./scripts/shellcheck.sh check` resolves only the dedicated
 pinned binary inside `lean/.lake/packages` (never searching the shell's executable path), verifies real-directory workspace
 containment, the platform binary's SHA-256 digest and a successful `--version` match against the
 pinned `0.11.0` release (failing closed on any absence, symlink, digest mismatch, or version failure),
@@ -1039,8 +1045,21 @@ and transport IR+C root inventory (`codecRoots`), and runs
 `auditCostedClosedSubset` across every executing declaration (including every
 individually loaded *Entry* and *Entry.Candidate* module, excluding only
 `AcornContracts.Cost`): globally banning `CostedWith.mk` (and the legacy *Costed.mk* name),
-`Pure.mk` targeting `CostedWith`/`Costed` or any non-allowlisted functor, and
-escaping `Acorn.CostedWith.instPure` references outside direct `Pure.pure`, and
+`Pure.mk` targeting `CostedWith`/`Costed` or any non-allowlisted functor,
+escaping `Acorn.CostedWith.instPure` references outside direct `Pure.pure`,
+and bare or partially applied `CostedWith.op`/`Costed.op` references;
+inspecting both site and value arguments of every fully applied
+`CostedWith.op`/`Costed.op` via
+`AcornNativeRuntimeResources.checkCostedExprClosedSubsetWithPropMask` (with
+scope-safe helper unfolding up to depth 8, head beta-reduction over lambdas,
+lets, and bound variables, and erased Prop/type-former argument masking) against
+the closed forbidden set `AcornNativeRuntimeResources.forbiddenCostedOpLinearNames`
+(linear-time `List`/`Array`/`Vector` and `Acorn.Poly.ActionMask.firstLegal`,
+`Acorn.Poly.findLegal`, and `Acorn.Poly.findLegalFrom` primitives) and banning
+bare or non-allowlisted `GetElem.getElem`/`GetElem?.getElem?`/`GetElem?.getElem!`
+indexing outside `AcornNativeRuntimeResources.safeCostedOpGetElemContainers`
+(array, vector, byte-array, subarray, and bit-vector containers), backed by
+`AcornNativeRuntimeResources.selfCheck_costed_op_closedSubset`; and
 outright banning `CostedWith.pure`/`Costed.pure`/`Acorn.CostedWith.instPure`
 and non-allowlisted `Pure.pure` in `.candidateExec` modules (leaving frozen
 baseline `Costed.pure` uses such as `RateState.skillCosted` untouched). Paired
@@ -1057,14 +1076,19 @@ checkpoint envelope `BoundedExact` proofs (`envelopeFormat_boundedExact`,
 `taggedFormat_boundedExact`).
 As explicit TCB boundaries, `IRMetrics` bounds static per-invocation IR
 operations and 64-bit *lean.h* object/byte allocations rather than physical
-hardware wall-clock or RSS, compiled work/heap bounds for `CostedWith.op` value
-arguments and executing declarations rest on the universal per-package IR/C
-`PackageBudget`, `codecRoots`, and direct-call acyclic SCC checks alongside
-independent referee review, dynamic `List`/`Array` allocations inside `Init`
-helpers remain proportional to proved `Format.BoundedExact` bounds specifically
-for the bounded Layer 0A codecs rather than being separately instrumented
-inside the `Init` C runtime, and arbitrary `.candidateExec` or general
-executing self-loops and `Init` primitive calls are governed by static
+hardware wall-clock or RSS; while `auditCostedClosedSubset` rejects the finite
+`AcornNativeRuntimeResources.forbiddenCostedOpLinearNames` denylist and
+non-allowlisted container indexing inside `CostedWith.op`/`Costed.op` up to
+helper-unfolding depth 8 and lambda/let/bound-variable head reduction,
+uncharged linear work via top-level wrappers, helper chains deeper than 8, or
+unblocked `Init`/`Std` linear primitives outside that denylist—together with
+compiled work/heap bounds for executing declarations—rests on the universal
+per-package IR/C `PackageBudget`, `codecRoots`, and direct-call acyclic SCC
+checks alongside independent referee review; dynamic `List`/`Array` allocations
+inside `Init` helpers remain proportional to proved `Format.BoundedExact` bounds
+specifically for the bounded Layer 0A codecs rather than being separately
+instrumented inside the `Init` C runtime; and arbitrary `.candidateExec` or
+general executing self-loops and `Init` primitive calls are governed by static
 per-invocation `PackageBudget`, `selfLoops` accounting, acyclic SCC checks,
 pure-C allowlisting, and independent referee review rather than dynamic
 runtime `Init` allocation instrumentation.
@@ -3233,8 +3257,24 @@ releases exclusively over Acorn's public binary wire protocol:
   producer (including `opaque` and `axiom` declarations, forbidding `EnvelopeSpec` producers
   unconditionally in entry modules), requires registration in `AcornOwnership.envelopeSpecs` with a
   witness whose return head is `Format.BoundedExact` and whose binder-stripped body returns
-  `Acorn.Checkpoint.taggedFormat_boundedExact` applied directly to that `EnvelopeSpec`, and rejects
-  direct `Acorn.Checkpoint.Format.BoundedExact.mk` / `Acorn.Checkpoint.Codec.BoundedCanonical.mk`
+  `Acorn.Checkpoint.taggedFormat_boundedExact` applied directly to that `EnvelopeSpec`, extracts each
+  registered spec's literal `UInt64` `familyId` and `schemaTag` from direct
+  `Acorn.Checkpoint.EnvelopeSpec.mk` construction (`AcornOwnershipAudit.extractEnvelopeSpecTagsPure`)
+  and verifies across all registered `AcornOwnership.envelopeSpecs` via
+  `AcornOwnershipAudit.checkEnvelopeSpecTagsPure` (proved sound by
+  `AcornOwnershipAudit.checkEnvelopeSpecTagsPure_sound`) that no tag or family ID is unresolved, no
+  registration or `schemaTag` is duplicated, no `schemaTag` equals its own `familyId`, and no
+  `schemaTag` collides with any registered spec's `familyId`, inspects every registered witness's
+  inner `Format` expression (`AcornOwnershipAudit.auditTaggedWitnessPure` and
+  `AcornOwnershipAudit.checkFormatRefinedLeavesPure`) over the closed `Acorn.Checkpoint.Format` and
+  `Acorn.Checkpoint.Codec` combinator subset—banning direct `Acorn.Checkpoint.Format.mk`,
+  non-closed-subset codec combinators, computed eliminator type heads, and non-inductive terminal
+  type heads, and refusing any unrefined `Acorn.Binary32` or `Acorn.Rng.Xoshiro256` leaf (or raw
+  `Acorn.Checkpoint.binary32Codec`) unless directly gated by `Acorn.Checkpoint.Format.filterMap`
+  whose filtering function reaches `Option.none` on at least one branch
+  (`AcornOwnershipAudit.packCanFilterAux`, backed by `decide` self-checks
+  *selfCheck_envelopeSpec_closedSubset*)—and rejects direct
+  `Acorn.Checkpoint.Format.BoundedExact.mk` / `Acorn.Checkpoint.Codec.BoundedCanonical.mk`
   construction outside `AcornContracts.Codec`, `AcornContracts.Format`, `AcornContracts.Envelope`,
   and `AcornContracts.Wire.Codec`.
   Honest scope boundaries: (1) `Acorn.Checkpoint.WireLayout.hash` and `Acorn.Checkpoint.schemaTagOf`
@@ -3246,10 +3286,15 @@ releases exclusively over Acorn's public binary wire protocol:
   64-bit tags); (2) parametric `schemaTag` binds schema and codec evolution across all
   configurations (closing `#535` before disk persistence), while distinguishing two different
   `AgentConfig` instances on the same code version whose encoded payload lengths happen to match
-  remains a persistence-header responsibility for `#464` W4 / `#269`; and (3) swapping two
+  remains a persistence-header responsibility for `#464` W4 / `#269`; (3) swapping two
   identically-typed, identically-ranged fields inside an unchanged `Format.map` bijection without
   changing `.named` or `iso` tags is a semantic permutation not detectable from combinator
-  structure alone.
+  structure alone; and (4) `AcornOwnershipAudit.checkFormatRefinedLeavesPure` gates raw
+  `Acorn.Binary32` and `Acorn.Rng.Xoshiro256` leaves and raw `Acorn.Checkpoint.binary32Codec`
+  directly at the `Format` leaf level, whereas nominal structures carrying unrefined `Acorn.Binary32`
+  fields decoded from `Acorn.Checkpoint.u32Codec` via `Acorn.Checkpoint.Format.map` without
+  mentioning `Acorn.Binary32` as a `Format` leaf remain outside this leaf-level check and rely on
+  type-level refinement and independent review.
 - **Compile-time capability-locked binary pipe transport and entry point:**
   `Acorn.Host.Wire.Transport` (`lean/Acorn/Host/Wire/Transport.lean`) and
   `Entry.WireAgent` (`lean/Entry/WireAgent.lean`, executable `wire-agent`)
