@@ -300,13 +300,10 @@ proposed in [#132](https://github.com/rbeauchamp/acorn/issues/132)).
   until marked ready, and not on a pull request opened under the owner's own
   account), and only the owner's account, the one with write access, merges
   outside pull requests; do not touch them unless the challenge contract
-  explicitly requires it. Two documents under `docs/`—the
-  [review protocol](docs/review-protocol.md) and
-  [ADR-0005](docs/adr/0005-rung-1-withdrawal-and-frame-1-retirement.md)
-  (which carries the normative D2 stream-purpose test, self-grading goal
-  criterion, and C4 rule referenced by the review protocol)—and
-  two Lean records—the append-only owners' log
-  (`lean/AcornVerif/Intent/OwnersLog.lean`, enforced append-only by
+  explicitly requires it. Governance documents under `docs/` (the
+  [review protocol](docs/review-protocol.md) and the normative ADRs listed in
+  [CODEOWNERS](.github/CODEOWNERS)) and two Lean records—the append-only
+  owners' log (`lean/AcornVerif/Intent/OwnersLog.lean`, enforced append-only by
   `./scripts/gate.sh`) and the tracked challenge findings record
   (`lean/AcornVerif/ChallengeFindings.lean`)—are also the owner's:
   [CODEOWNERS](.github/CODEOWNERS) is the list of every such path, and a

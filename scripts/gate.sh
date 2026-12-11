@@ -16,7 +16,7 @@ esac
 cd "$(dirname "$0")/.."
 export PATH="${ELAN_HOME:-$HOME/.elan}/bin:/opt/homebrew/bin:/usr/local/bin:$PATH"
 # The local merge gate always runs the complete unsharded in-tree Regula proof verdict.
-unset REGULA_FULL REGULA_PROOF REGULA_SHARD REGULA_RECEIPT_OUT
+unset REGULA_FULL REGULA_PROOF REGULA_SHARD REGULA_RECEIPT_OUT ACORN_NATIVE_AUDIT_METRICS_DIR
 
 step() { printf 'gate: %s at %s (%d s)\n' "$1" "$(date -u +%H:%M:%SZ)" "$SECONDS"; }
 
@@ -147,6 +147,7 @@ ensure_nc_cache_dirs() {
 
 gate_scratch=''
 post_logs=''
+native_audit_metrics=''
 post_checks_pid=''
 fg_child_pid=''
 fg_reap_open=0
@@ -167,6 +168,7 @@ owners_log_timeout_s=60
 nc_timeout_s=300
 provision_budget_s=480
 verify_budget_s=360
+native_audit_budget_s=45
 regula_budget_s=240
 nc_budget_s=180
 gate_budget_s=600
@@ -181,6 +183,8 @@ stage1_state='not reached'
 stage2_dur=''
 stage2_start=''
 stage2_state='not reached'
+native_audit_dur=''
+native_audit_state='not reached'
 nc_admit_dur=''
 nc_admit_start=''
 nc_admit_state='not reached'
@@ -356,6 +360,40 @@ compute_gate_verdict() {
   fi
 }
 
+# Inspect Stage-2 native-audit timing/status marker files written by acorn-gates so
+# core native-audit wall-time regressions surface deterministically without altering
+# verify.sh's hard 360-second SIGKILL deadline.
+# shellcheck disable=SC2317,SC2329
+sync_stage2_native_audit_state() {
+  local early_abort="$1"
+  local ms_raw='' status_raw=''
+  [[ -n "$native_audit_metrics" ]] || return 0
+  if [[ -f "$native_audit_metrics/native-audit.ms" && ! -L "$native_audit_metrics/native-audit.ms" ]]; then
+    ms_raw=$(cat "$native_audit_metrics/native-audit.ms" 2>/dev/null || true)
+    if [[ "$ms_raw" =~ ^[0-9]+$ ]]; then
+      native_audit_dur=$(((10#$ms_raw + 999) / 1000))
+    fi
+  fi
+  if [[ -f "$native_audit_metrics/native-audit.status" && ! -L "$native_audit_metrics/native-audit.status" ]]; then
+    status_raw=$(cat "$native_audit_metrics/native-audit.status" 2>/dev/null || true)
+    if [[ "$status_raw" =~ ^[0-9]+$ ]]; then
+      native_audit_state="$status_raw"
+    elif [[ "$early_abort" == 1 ]]; then
+      native_audit_state='interrupted / unfinished'
+    else
+      native_audit_state='status unavailable'
+    fi
+  elif [[ -f "$native_audit_metrics/native-audit.started" && ! -L "$native_audit_metrics/native-audit.started" ]]; then
+    if [[ "$early_abort" == 1 ]]; then
+      native_audit_state='interrupted / unfinished'
+    elif [[ "$stage2_state" == '137' ]]; then
+      native_audit_state='137'
+    else
+      native_audit_state='status unavailable'
+    fi
+  fi
+}
+
 # Inspect actual start/completion marker files written by the background subshell so
 # completed checks stay observed even on early cancellation or later supervisor failure,
 # and unstarted checks report `not reached` rather than `interrupted`.
@@ -495,14 +533,15 @@ emit_gate_summary() {
   local now="$SECONDS"
   local gate_total_dur="$now"
   local workflow_elapsed_dur='' now_epoch=''
-  local s1_over=0 s2_over=0 regula_over=0 nc_over=0 gate_over=0 job_over=0 prov_over=0
-  local e_s1='' e_s2='' verify_elapsed='' e_reg='' e_nc=''
-  local s_prov='' s_s1='' s_s2='' s_nca='' s_reg='' s_int='' s_frm='' s_olog='' s_nc='' s_post='' nc_label=''
-  local t_prov='' t_s1='' t_s2='' t_nca='' t_reg='' t_int='' t_frm='' t_olog='' t_nc='' t_post=''
+  local s1_over=0 s2_over=0 na_over=0 regula_over=0 nc_over=0 gate_over=0 job_over=0 prov_over=0
+  local e_s1='' e_s2='' e_na='' verify_elapsed='' e_reg='' e_nc=''
+  local s_prov='' s_s1='' s_s2='' s_na='' s_nca='' s_reg='' s_int='' s_frm='' s_olog='' s_nc='' s_post='' nc_label=''
+  local t_prov='' t_s1='' t_s2='' t_na='' t_nca='' t_reg='' t_int='' t_frm='' t_olog='' t_nc='' t_post=''
   local f_dur='' f_bud='' f_lim='' f_st=''
   local summary_body='' warnings_body='' timings_line='' row='' summary_suitable=0 summary_fail=0
 
   if [[ "$early_abort" == 1 ]]; then
+    sync_stage2_native_audit_state 1
     sync_bg_phase_state 1
   fi
   if [[ "${ACORN_JOB_START_EPOCH:-}" =~ ^[0-9]+$ ]]; then
@@ -515,6 +554,7 @@ emit_gate_summary() {
   summary_phase_state s_prov "$provision_state" "$early_abort"
   summary_phase_state s_s1 "$stage1_state" "$early_abort"
   summary_phase_state s_s2 "$stage2_state" "$early_abort"
+  summary_phase_state s_na "$native_audit_state" "$early_abort"
   summary_phase_state s_nca "$nc_admit_state" "$early_abort"
   summary_phase_state s_reg "$regula_state" "$early_abort"
   summary_phase_state s_int "$intent_state" "$early_abort"
@@ -525,6 +565,7 @@ emit_gate_summary() {
 
   phase_elapsed_secs e_s1 "$s_s1" "$stage1_dur" "$stage1_start" "$now"
   phase_elapsed_secs e_s2 "$s_s2" "$stage2_dur" "$stage2_start" "$now"
+  phase_elapsed_secs e_na "$s_na" "$native_audit_dur" '' "$now"
   phase_elapsed_secs e_reg "$s_reg" "$regula_dur" "$regula_start" "$now"
   phase_elapsed_secs e_nc "$s_nc" "$nc_exec_dur" "$nc_start" "$now"
 
@@ -538,6 +579,10 @@ emit_gate_summary() {
       fi
       append_budget_warning warnings_body 'Verification stages 1+2' "$verify_elapsed" "$verify_budget_s"
     fi
+  fi
+  if [[ -n "$e_na" ]] && (( e_na > native_audit_budget_s )); then
+    na_over=1
+    append_budget_warning warnings_body 'Stage-2 native-audit' "$e_na" "$native_audit_budget_s"
   fi
   if [[ -n "$e_reg" ]] && (( e_reg > regula_budget_s )); then
     regula_over=1
@@ -591,6 +636,11 @@ emit_gate_summary() {
       format_duration f_bud "$verify_budget_s"
       status_label f_st "$s_s2" "$s2_over"
       printf -v row '| Verification stage 2 (verify.sh) | %s | <= %s (stages 1+2) | %s | %s |\n' "$f_dur" "$f_bud" "$f_lim" "$f_st"
+      summary_body+="$row"
+      summary_phase_dur f_dur "$s_na" "$native_audit_dur" '' "$now"
+      format_duration f_bud "$native_audit_budget_s"
+      status_label f_st "$s_na" "$na_over"
+      printf -v row '| Stage-2 native-audit (core) | %s | <= %s | %s (stage 2) | %s |\n' "$f_dur" "$f_bud" "$f_lim" "$f_st"
       summary_body+="$row"
       summary_phase_dur f_dur "$s_nca" "$nc_admit_dur" "$nc_admit_start" "$now"
       format_duration f_lim "$nc_admit_timeout_s"
@@ -647,6 +697,7 @@ emit_gate_summary() {
     summary_phase_secs t_prov "$s_prov" "$provision_dur" "$provision_start" "$now"
     summary_phase_secs t_s1 "$s_s1" "$stage1_dur" "$stage1_start" "$now"
     summary_phase_secs t_s2 "$s_s2" "$stage2_dur" "$stage2_start" "$now"
+    summary_phase_secs t_na "$s_na" "$native_audit_dur" '' "$now"
     summary_phase_secs t_nca "$s_nca" "$nc_admit_dur" "$nc_admit_start" "$now"
     summary_phase_secs t_reg "$s_reg" "$regula_dur" "$regula_start" "$now"
     summary_phase_secs t_int "$s_int" "$intent_dur" "$intent_start" "$now"
@@ -654,8 +705,8 @@ emit_gate_summary() {
     summary_phase_secs t_olog "$s_olog" "$owners_log_dur" "$owners_log_start" "$now"
     summary_phase_secs t_nc "$s_nc" "$nc_exec_dur" "$nc_start" "$now"
     summary_phase_secs t_post "$s_post" "$post_wall_dur" "$post_start" "$now"
-    printf -v timings_line 'gate: phase timings (s): provision=%s stage1=%s stage2=%s nc-admit=%s regula=%s intent=%s frame=%s owners-log=%s no-comments=%s post-wall=%s (%s, nc-jobs=%s) total=%d\n' \
-      "$t_prov" "$t_s1" "$t_s2" "$t_nca" "$t_reg" "$t_int" "$t_frm" "$t_olog" "$t_nc" "$t_post" \
+    printf -v timings_line 'gate: phase timings (s): provision=%s stage1=%s stage2=%s native-audit=%s nc-admit=%s regula=%s intent=%s frame=%s owners-log=%s no-comments=%s post-wall=%s (%s, nc-jobs=%s) total=%d\n' \
+      "$t_prov" "$t_s1" "$t_s2" "$t_na" "$t_nca" "$t_reg" "$t_int" "$t_frm" "$t_olog" "$t_nc" "$t_post" \
       "$post_mode" "${nc_jobs:-none}" "$gate_total_dur"
   fi
 
@@ -803,6 +854,7 @@ cleanup_post_checks() {
     rm -rf "$gate_scratch"
     gate_scratch=''
     post_logs=''
+    native_audit_metrics=''
   fi
 }
 trap cleanup_post_checks EXIT
@@ -811,7 +863,8 @@ trap 'cleanup_post_checks; exit 143' TERM
 
 gate_scratch=$(mktemp -d)
 post_logs="$gate_scratch/logs"
-mkdir -p "$post_logs" "$gate_scratch/prov-tmp" "$gate_scratch/stage1-tmp" \
+native_audit_metrics="$gate_scratch/native-audit-metrics"
+mkdir -p "$post_logs" "$native_audit_metrics" "$gate_scratch/prov-tmp" "$gate_scratch/stage1-tmp" \
   "$gate_scratch/stage2-tmp" "$gate_scratch/admit-tmp" \
   "$gate_scratch/regula-tmp" "$gate_scratch/intent-tmp" \
   "$gate_scratch/frame-tmp" "$gate_scratch/owners-log-tmp" "$gate_scratch/nc-tmp"
@@ -1157,12 +1210,22 @@ if [[ "$stage1_rc" == 0 ]]; then
   stage2_start="$SECONDS"
   step 'verification, stage two'
   stage2_rc=0
-  run_fg_exec "$gate_scratch/stage2-tmp" ./scripts/verify.sh || stage2_rc=$?
+  run_fg_exec "$gate_scratch/stage2-tmp" \
+    "ACORN_NATIVE_AUDIT_METRICS_DIR=$native_audit_metrics" \
+    ./scripts/verify.sh || stage2_rc=$?
   stage2_dur=$((SECONDS - stage2_start))
   stage2_state="$stage2_rc"
-  verified="$stage2_rc"
+  sync_stage2_native_audit_state 0
+  if [[ "$stage2_rc" == 0 && ( "$native_audit_state" != '0' || ! "$native_audit_dur" =~ ^[0-9]+$ ) ]]; then
+    echo 'gate: Stage-2 verification succeeded without valid native-audit timing metrics' >&2
+    native_audit_state='metrics unavailable'
+    verified=1
+  else
+    verified="$stage2_rc"
+  fi
 else
   stage2_state='skipped'
+  native_audit_state='skipped'
   verified="$stage1_rc"
 fi
 
