@@ -22,7 +22,7 @@ Three failure modes threaten a formally verified continual-learning research pro
 
 1. **Strict zero-run Band-1 proof gate (`test_policy: forbid`).**
    - Every pull request, merge gate (`./scripts/gate.sh`), and proof claim is settled exclusively by Lean 4 proofs over executing code, Regula kernel replay, `lean-intent` strict execution linkage, and independent review.
-   - Stepping the agent or any learner over percepts by any means (compiled binary, Lean evaluation without a kept theorem checking the result, or re-implementation in another language) is a *run* requiring explicit owner authorization; work on changes drives executables solely from the closed list in `.no-mistakes.yaml`.
+   - Stepping the agent or any learner over percepts by any means (compiled binary, Lean evaluation without a kept theorem checking the result, or re-implementation in another language) is a *run* requiring explicit owner authorization (subject to the narrow off-repository read-only unmodified Phase-0 comparator and pre-bundled Band-2 autopsy scopes defined in [ADR-0009](0009-band-2-autopsy-and-read-only-phase-0-comparators.md)); work on changes drives executables solely from the closed list in `.no-mistakes.yaml`.
    - Evaluation habits that try to return through specifications (success rates, picked thresholds, held-out splits) are rejected and restated as proof-shaped specifications (invariants, mistake measures, or symbolic regret/high-probability bounds).
 2. **Unified executable-advance Discovery boundary and structural scope triggers.**
    - *Prior Art:* implementing, adapting, repairing, proving theorems about, or routinely wiring published algorithms.

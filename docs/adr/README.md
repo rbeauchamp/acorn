@@ -13,6 +13,7 @@ Each record in this folder follows a strict scope boundary:
   - Append-only owner intent confirmations live strictly in `lean/AcornVerif/Intent/OwnersLog.lean` and the confirmation records under `lean/AcornVerif/Intent/`—ADRs link those records rather than duplicating confirmations.
   - Immutable preregistered empirical studies and raw manifests live strictly under `docs/studies/`.
   - Routine edit-by-edit history and line-level review logs belong in Git commit history, not inside ADRs or normative guides.
+- **Cross-ADR consistency audit:** Whenever creating or amending an ADR, audit every existing record in `docs/adr/` for refinements, partial overlaps, or supersessions and land the corresponding maintenance in the same pull request—updating earlier ADRs' status lines (for example "Accepted (refined by ADR-0009)" or "Superseded by ADR-0010"), reconciling any conflicting clauses with cross-links, and updating the Decision index below while retaining accepted ADRs as an append-only historical record rather than deleting them.
 - **Verification hygiene:** `AcornDocument.check` audits every Markdown file in `docs/adr/`. Always italicize retired or deleted Lean symbols and paths (for example *LearnedStateAcorn.frame*) rather than backticking nonexistent declarations.
 
 ## Decision index
@@ -25,6 +26,6 @@ Each record in this folder follows a strict scope boundary:
 | [ADR-0004](0004-intent-first-formal-specification-method.md) | Intent-first formal specification at system contracts | Accepted | [Mission contract](../mission-contract.md) |
 | [ADR-0005](0005-rung-1-withdrawal-and-frame-1-retirement.md) | Rung-1 withdrawal, Frame-1 retirement, and negative knowledge | Accepted | [Review protocol](../review-protocol.md) |
 | [ADR-0006](0006-four-layer-federated-architecture-and-frozen-v0-comparator.md) | Four-layer federated architecture and frozen v0 reference comparator | Accepted | [Architectural foundation](../architecture-foundation.md) |
-| [ADR-0007](0007-two-stage-discovery-and-zero-run-policy.md) | Two-stage discovery certification, strict zero-run proofs, and three-band balance | Accepted | [Prior-art review](../prior-art-review.md#prior-art-and-discovery) |
+| [ADR-0007](0007-two-stage-discovery-and-zero-run-policy.md) | Two-stage discovery certification, strict zero-run proofs, and three-band balance | Accepted (refined by ADR-0009) | [Prior-art review](../prior-art-review.md#prior-art-and-discovery) |
 | [ADR-0008](0008-band-2-v2-plasticity-falsification-and-or4-pivot.md) | Band-2 v2 plasticity falsification and causal pivot to OR-4 | Accepted | [Roadmap](../roadmap.md) |
 | [ADR-0009](0009-band-2-autopsy-and-read-only-phase-0-comparators.md) | Pre-bundled Band-2 autopsies, read-only unmodified Phase-0 comparators, and the no-parameter-promotion guard | Accepted | [CONTRIBUTING.md](../../CONTRIBUTING.md#phase-0-exploratory-falsification-sandbox) |
