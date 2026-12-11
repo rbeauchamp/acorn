@@ -379,7 +379,7 @@ def typeUsesBVarAux (lookupTypeDef? : Name → List Level → Option Lean.Expr)
           | none =>
             match lookupInductInfo? c us with
             | some .propHead => false
-            | some (.induct isProp _ numParams ctorFields) =>
+            | some (.induct isProp _ numParams _ ctorFields) =>
               if isProp || visited.any (AcornArtifacts.nameEq · c) then false
               else
                 let paramArgs := args.take numParams
@@ -508,7 +508,7 @@ def collectTypeParamIdxsAux
             | none =>
               match lookupInductInfo? c us with
               | some .propHead => acc
-              | some (.induct isProp _ numParams ctorFields) =>
+              | some (.induct isProp _ numParams _ ctorFields) =>
                 if isProp || visited.any (AcornArtifacts.nameEq · c) then acc
                 else
                   let paramArgs := args.take numParams
@@ -627,7 +627,7 @@ def witnessTypeMayReturnCostedAux (lookupTypeDef? : Name → List Level → Opti
           | none =>
             match lookupInductInfo? c us with
             | some .propHead => false
-            | some (.induct _ _ _ _) =>
+            | some (.induct _ _ _ _ _) =>
               typeReturnsCostedAux lookupTypeDef? lookupInductInfo? true true 32 2048 [] existVars
                 core lookupCtorArity?
             | _ => true
@@ -1789,7 +1789,7 @@ def exprMentionsSortEnvAux (requireGeTwo : Bool)
             | none =>
               match lookupInductInfo? c us with
               | some .propHead => false
-              | some (.induct isProp isRec numParams ctorFields) =>
+              | some (.induct isProp isRec numParams _ ctorFields) =>
                 if isProp then false
                 else if args.any
                     (exprMentionsSortEnvAux requireGeTwo lookupEnvDef? lookupInductInfo?
