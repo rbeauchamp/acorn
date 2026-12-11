@@ -27,3 +27,4 @@ Each record in this folder follows a strict scope boundary:
 | [ADR-0006](0006-four-layer-federated-architecture-and-frozen-v0-comparator.md) | Four-layer federated architecture and frozen v0 reference comparator | Accepted | [Architectural foundation](../architecture-foundation.md) |
 | [ADR-0007](0007-two-stage-discovery-and-zero-run-policy.md) | Two-stage discovery certification, strict zero-run proofs, and three-band balance | Accepted | [Prior-art review](../prior-art-review.md#prior-art-and-discovery) |
 | [ADR-0008](0008-band-2-v2-plasticity-falsification-and-or4-pivot.md) | Band-2 v2 plasticity falsification and causal pivot to OR-4 | Accepted | [Roadmap](../roadmap.md) |
+| [ADR-0009](0009-band-2-autopsy-and-read-only-phase-0-comparators.md) | Pre-bundled Band-2 autopsies, read-only unmodified Phase-0 comparators, and the no-parameter-promotion guard | Accepted | [CONTRIBUTING.md](../../CONTRIBUTING.md#phase-0-exploratory-falsification-sandbox) |

@@ -633,7 +633,14 @@ agent's intent or instruction creates or widens one. Where it states none, a cla
 reported open with that reason, and that drive is not made.
 
 The rule is an instruction, which the people and agents who work on Acorn
-follow. No program refuses the run.
+follow. No program refuses the run. For the narrow off-repository standing
+read-only comparator rule (unmodified `main` `wire-agent` inside Phase-0
+sandboxes for unlanded candidates) and pre-bundled Band-2 autopsy scopes, see
+[Phase-0 exploratory falsification sandbox](#phase-0-exploratory-falsification-sandbox)
+and [ADR-0009](docs/adr/0009-band-2-autopsy-and-read-only-phase-0-comparators.md);
+neither grant ever applies to Band-1 proof authoring, pull-request preparation,
+`.no-mistakes.yaml`'s closed drive list, or any `no-mistakes` review,
+verification, or repair step.
 
 ### Proof-shaped specifications
 
@@ -730,14 +737,33 @@ maintainer triage to record clearance before blind referee assignment).
   repository or run in Acorn's merge gate), is disposable, and is explicitly
   labeled as an exploratory falsification diagnostic—never as correctness
   evidence, acceptance evidence, a source of theorem thresholds or bounds, or a
-  substitute for formal proofs or Stage-2 blind certification. Where a
-  candidate builds on or compares against an existing Acorn learner (such as
-  `AcornPrimitives.SwiftTd`), either obtain explicit owner authorization on the tracking
-  issue before running that comparator in Phase-0
-  ([What counts as a run](#what-counts-as-a-run),
-  [Running a program](#running-a-program)) or run the pre-registered comparator
-  against the published paper's reference equations with that substitution
-  recorded explicitly in the pre-registration.
+  substitute for formal proofs or Stage-2 blind certification. Under
+  [ADR-0009](docs/adr/0009-band-2-autopsy-and-read-only-phase-0-comparators.md),
+  a disposable off-repository Phase-0 sandbox evaluating a *new unlanded*
+  candidate (`OR-1`–`OR-5`) has standing owner authorization to invoke
+  **unmodified** `main` `wire-agent` built from an exact immutable commit SHA
+  strictly as a read-only comparator alongside the unlanded candidate (closing
+  mirror-drift incentives from hand-rewritten paper equations), provided the
+  exact pre-registered batch manifest (hypotheses, immutable commit SHA, seed
+  formula, stream family, and run count) is posted on the tracking GitHub issue
+  before execution and every outcome—including negative, inconclusive, or
+  abandoned batches—is logged verbatim on that issue. Stepping *patched* copies
+  or modified re-implementations of already-landed Acorn learners outside a
+  pre-bundled Band-2 autopsy budget still requires explicit owner run
+  authorization on the tracking issue ([What counts as a run](#what-counts-as-a-run),
+  [Running a program](#running-a-program)). This standing read-only comparator
+  grant never covers `acorn-viewer`, `acorn-core`, or `microduck-host`, never
+  permits in-checkout runs, never expands `.no-mistakes.yaml`'s closed drive
+  list, and never applies during Band-1 proof authoring, pull-request
+  preparation, or any `no-mistakes` review, verification, or repair step.
+- **Closed positive stream allowlist:** off-repository Phase-0 sandboxes and
+  Band-2 autopsies may draw streams strictly from this closed positive list:
+  Band-2 Suite B generators and structurally perturbed out-of-family synthetic
+  continual-RL streams, cited synthetic continual-RL prior-art benchmarks, and
+  Suite A GridWorld on disjoint seeds outside any locked `seeds.txt` when
+  explicitly declared in the pre-registration. Public or private ARC-AGI-3
+  games, Microduck environments, and `#71` Stage-2 blind certification assets
+  are strictly excluded.
 - **Pre-registration and falsification criteria:** exact equations, seeds, equal
   comparator sweep budgets, compute cap, and blunt PASS/FALSIFIED criteria are
   fixed before viewing outcomes. The sandbox checks a candidate before spending
@@ -775,14 +801,29 @@ maintainer triage to record clearance before blind referee assignment).
   Stage-2 validation against unseen target worlds runs strictly under Acorn's
   public-protocol / blind-worlds certification boundary described in
   [prior art and discovery](docs/prior-art-review.md#prior-art-and-discovery).
-- **Structured explanation vetting (`hard-to-vary`, recommended):** for
+- **Structured explanation vetting (`hard-to-vary`), pre-bundled Band-2 autopsies, and no-parameter-promotion rule:** for
   post-diagnostic Band-2 autopsies and pre-formalization discovery explanations,
   use [`rbeauchamp/hard-to-vary`](https://github.com/rbeauchamp/hard-to-vary) in
-  EMPIRICAL mode (via `/verify-explanation` and `hard-to-vary check`) to lock
+  empirical mode (via `/verify-explanation` and `hard-to-vary check`) to lock
   code premises, counterfactual minimality, local rigidity, and pre-registered
   novel predictions before committing formalization budget; like any Phase-0
   sandbox artifact, those reports stay outside `acorn/` and carry zero formal
-  correctness or acceptance standing.
+  correctness or acceptance standing. Per
+  [ADR-0009](docs/adr/0009-band-2-autopsy-and-read-only-phase-0-comparators.md),
+  every Band-2 `protocol.md` pre-registration pre-bundles one bounded post-run
+  `hard-to-vary` autopsy budget inside the same owner sign-off (at most `120`
+  runs across at most `2` pre-registered batches and `4` CPU-hours, strictly
+  disjoint fresh SHA-256 seeds outside `seeds.txt`, off-repository clones only,
+  `acceptance_standing: "none"`, pre-execution manifest registration and
+  unconditional verbatim logging on the tracking issue). **Hard
+  no-parameter-promotion rule:** no scalar hyperparameter or tuning constant
+  selected from off-repository autopsy or perturbation sweeps (such as
+  exploration rates, initial log step sizes, meta step sizes, overshoot budgets,
+  discount factors, or pole schedules) may be promoted into `acorn/` without
+  explicit owner confirmation—even on non-discovery, prior-art, or repair pull
+  requests where Discovery Gate U8 does not apply. Autonomous post-autopsy pull
+  requests are restricted strictly to zero-hyperparameter structural defect
+  fixes verified under Band-1 zero-run proofs.
 
 ### Deliverable placement
 
