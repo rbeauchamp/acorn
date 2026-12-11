@@ -1,5 +1,7 @@
 module
 
+import AcornTools.Corpus.Codeowners
+
 public section
 
 namespace AcornDocHygiene
@@ -32,15 +34,6 @@ namespace AcornDocHygiene
 @[expose] def activeNormativeDocs : List String :=
   registeredTopLevelDocs.filter fun name => !permanentStubDocs.contains name
 
-private def toAsciiLower (c : Char) : Char :=
-  if 'A' ≤ c && c ≤ 'Z' then Char.ofNat (c.toNat + 32) else c
-
-private def isAsciiDigit (c : Char) : Bool :=
-  '0' ≤ c && c ≤ '9'
-
-private def isAsciiSpace (c : Char) : Bool :=
-  c == ' ' || c == '\t' || c == '\n' || c == '\r'
-
 private def isAsciiWordChar (c : Char) : Bool :=
   ('a' ≤ c && c ≤ 'z') || ('A' ≤ c && c ≤ 'Z') || isAsciiDigit c || c == '_'
 
@@ -49,39 +42,7 @@ private def isWordBoundary (prev? : Option Char) : Bool :=
   | none => true
   | some c => !isAsciiWordChar c
 
-private def splitOnCharAux (sep : Char) :
-    List Char → List Char → List (List Char) → List (List Char)
-  | [], cur, acc => (cur.reverse :: acc).reverse
-  | c :: rest, cur, acc =>
-    if c == sep then
-      splitOnCharAux sep rest [] (cur.reverse :: acc)
-    else
-      splitOnCharAux sep rest (c :: cur) acc
-
-private def splitOnChar (sep : Char) (cs : List Char) : List (List Char) :=
-  splitOnCharAux sep cs [] []
-
-private def startsWithChars : List Char → List Char → Bool
-  | [], _ => true
-  | _, [] => false
-  | p :: ps, c :: cs => p == c && startsWithChars ps cs
-
-private def endsWithChars (sfx cs : List Char) : Bool :=
-  startsWithChars sfx.reverse cs.reverse
-
-private def docsDirChars : List Char := "docs".toList
-
-private def adrDirChars : List Char := "adr".toList
-
 private def studiesDirChars : List Char := "studies".toList
-
-private def mdExtChars : List Char := ".md".toList
-
-private def markdownExtChars : List Char := ".markdown".toList
-
-private def isMarkdownFileChars (name : List Char) : Bool :=
-  let lower := name.map toAsciiLower
-  endsWithChars mdExtChars lower || endsWithChars markdownExtChars lower
 
 private def startsWithUnderscoreChars : List Char → Bool
   | '_' :: _ => true
@@ -136,106 +97,6 @@ private def checkTrackedRegistryWith (registry : List String) (tracked : List St
 
 private def checkTrackedRegistryCore (tracked : List String) : Except String Unit :=
   checkTrackedRegistryWith registeredTopLevelDocs tracked
-
-private inductive ScannedLine where
-  | fenceOpen (lineNo : Nat) (kind : Char)
-  | fenceClose (lineNo : Nat)
-  | visible (lineNo : Nat) (chars : List Char)
-  deriving DecidableEq
-
-private def stripTrailingCR (cs : List Char) : List Char :=
-  (cs.reverse.dropWhile (· == '\r')).reverse
-
-private def trimAsciiChars (cs : List Char) : List Char :=
-  let noLead := cs.dropWhile isAsciiSpace
-  (noLead.reverse.dropWhile isAsciiSpace).reverse
-
-private def stripUpTo3Spaces : Nat → List Char → Option (List Char)
-  | n, ' ' :: rest => if n < 3 then stripUpTo3Spaces (n + 1) rest else none
-  | _, rest => some rest
-
-private def countChar (c : Char) : List Char → Nat × List Char
-  | x :: rest =>
-    if x == c then
-      let (n, tail) := countChar c rest
-      (n + 1, tail)
-    else
-      (0, x :: rest)
-  | [] => (0, [])
-
-private def parseFenceOpen (cs : List Char) : Option (Char × Nat) :=
-  match stripUpTo3Spaces 0 cs with
-  | some (ch :: rest) =>
-    if ch == '`' || ch == '~' then
-      let (extra, tail) := countChar ch rest
-      let width := extra + 1
-      if width ≥ 3 && (ch == '~' || !tail.contains '`') then
-        some (ch, width)
-      else
-        none
-    else
-      none
-  | _ => none
-
-private def isFenceClose (kind : Char) (minWidth : Nat) (cs : List Char) : Bool :=
-  match stripUpTo3Spaces 0 cs with
-  | some (ch :: rest) =>
-    if ch == kind then
-      let (extra, tail) := countChar ch rest
-      let width := extra + 1
-      width ≥ minWidth && tail.all (fun c => c == ' ' || c == '\t')
-    else
-      false
-  | _ => false
-
-private def stripHtmlCommentsAux : Bool → List Char → List Char → Bool × List Char
-  | false, [], acc => (false, acc.reverse)
-  | true, [], acc => (true, acc.reverse)
-  | false, '<' :: '!' :: '-' :: '-' :: rest, acc =>
-    stripHtmlCommentsAux true rest acc
-  | false, c :: rest, acc =>
-    stripHtmlCommentsAux false rest (c :: acc)
-  | true, '-' :: '-' :: '>' :: rest, acc =>
-    stripHtmlCommentsAux false rest acc
-  | true, _ :: rest, acc =>
-    stripHtmlCommentsAux true rest acc
-
-private def scanMarkdownLoop (path : String) :
-    List (List Char) → Nat → Option (Char × Nat) → Bool → List ScannedLine →
-      Except String (List ScannedLine)
-  | [], _, fence, inComment, acc =>
-    if inComment then
-      .error s!"{path}: unterminated HTML comment"
-    else if fence.isSome then
-      .error s!"{path}: unterminated fenced code block"
-    else
-      .ok acc.reverse
-  | rawLine :: rest, lineNo, fence, inComment, acc =>
-    let line := stripTrailingCR rawLine
-    match fence with
-    | some (kind, minWidth) =>
-      if isFenceClose kind minWidth line then
-        scanMarkdownLoop path rest (lineNo + 1) none inComment (.fenceClose lineNo :: acc)
-      else
-        scanMarkdownLoop path rest (lineNo + 1) (some (kind, minWidth)) inComment acc
-    | none =>
-      if !inComment then
-        match parseFenceOpen line with
-        | some (kind, width) =>
-          scanMarkdownLoop path rest (lineNo + 1) (some (kind, width)) false
-            (.fenceOpen lineNo kind :: acc)
-        | none =>
-          let (nextComment, cleanChars) := stripHtmlCommentsAux false line []
-          scanMarkdownLoop path rest (lineNo + 1) none nextComment
-            (.visible lineNo cleanChars :: acc)
-      else
-        let (nextComment, cleanChars) := stripHtmlCommentsAux true line []
-        scanMarkdownLoop path rest (lineNo + 1) none nextComment
-          (.visible lineNo cleanChars :: acc)
-
-private def scanMarkdownLines (path : String) (text : String) :
-    Except String (List ScannedLine) :=
-  scanMarkdownLoop path (splitOnChar '\n' text.toList) 1 none false []
 
 private def dropTrailingSpacesTabs (cs : List Char) : List Char :=
   (cs.reverse.dropWhile fun c => c == ' ' || c == '\t').reverse
@@ -454,18 +315,24 @@ private def checkNormativeDocCore (path : String) (text : String) : Except Strin
     | .error msg => .error msg
     | .ok () => checkCourtReporterScanned path scanned
 
+private def lookupSingleDocument (documents : List (String × String)) (path : String) :
+    Except String String :=
+  match documents.filter fun pair => pair.1 == path with
+  | [(_, text)] => .ok text
+  | [] => .error s!"doc-hygiene: missing document content for normative doc: {path}"
+  | _ => .error s!"doc-hygiene: duplicate document content for normative doc: {path}"
+
 private def checkNormativeDocsLoop (documents : List (String × String)) :
     List String → Except String Unit
   | [] => .ok ()
   | name :: rest =>
     let path := "docs/" ++ name
-    match documents.filter fun pair => pair.1 == path with
-    | [(_, text)] =>
+    match lookupSingleDocument documents path with
+    | .error msg => .error msg
+    | .ok text =>
       match checkNormativeDocCore path text with
       | .error msg => .error msg
       | .ok () => checkNormativeDocsLoop documents rest
-    | [] => .error s!"doc-hygiene: missing document content for normative doc: {path}"
-    | _ => .error s!"doc-hygiene: duplicate document content for normative doc: {path}"
 
 private def checkPureWith (registry stubs : List String) (tracked : List String)
     (documents : List (String × String)) : Except String Unit :=
@@ -475,9 +342,14 @@ private def checkPureWith (registry stubs : List String) (tracked : List String)
     let active := registry.filter fun name => !stubs.contains name
     checkNormativeDocsLoop documents active
 
-private def checkPureCore (tracked : List String) (documents : List (String × String)) :
-    Except String Unit :=
-  checkPureWith registeredTopLevelDocs permanentStubDocs tracked documents
+private def checkPureCore (tracked : List String) (documents : List (String × String))
+    (codeowners : String) : Except String Unit :=
+  match checkPureWith registeredTopLevelDocs permanentStubDocs tracked documents with
+  | .error msg => .error msg
+  | .ok () =>
+    match lookupSingleDocument documents "docs/review-protocol.md" with
+    | .error msg => .error msg
+    | .ok reviewProtocol => checkCodeownersCore tracked codeowners reviewProtocol
 
 def checkTrackedRegistry (tracked : List String) : Except String Unit :=
   checkTrackedRegistryCore tracked
@@ -491,11 +363,17 @@ def checkCourtReporterAndScars (path : String) (text : String) : Except String U
 def checkNormativeDoc (path : String) (text : String) : Except String Unit :=
   checkNormativeDocCore path text
 
-def checkPure (tracked : List String) (documents : List (String × String)) : Except String Unit :=
-  checkPureCore tracked documents
+def checkCodeowners (tracked : List String) (codeowners : String) (reviewProtocol : String) :
+    Except String Unit :=
+  checkCodeownersCore tracked codeowners reviewProtocol
 
-def check (tracked : Array String) (documents : Array (String × String)) : IO Unit :=
-  IO.ofExcept (checkPureCore tracked.toList documents.toList)
+def checkPure (tracked : List String) (documents : List (String × String))
+    (codeowners : String) : Except String Unit :=
+  checkPureCore tracked documents codeowners
+
+def check (tracked : Array String) (documents : Array (String × String))
+    (codeowners : String) : IO Unit :=
+  IO.ofExcept (checkPureCore tracked.toList documents.toList codeowners)
 
 private def validTrackedFixture : List String := [
   "README.md",

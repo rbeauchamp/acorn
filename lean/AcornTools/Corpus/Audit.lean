@@ -258,7 +258,7 @@ def prepare (documentsOnly : Bool := false) (repoRoot : System.FilePath := ".") 
   else
     pure none
   let documents ← try
-    for fixed in #["docs/prior-art-review.md", "docs/design.md", "docs/frontier.md"] do
+    for fixed in #["docs/prior-art-review.md", "docs/design.md", "docs/frontier.md", ".github/CODEOWNERS"] do
       unless tracked.contains fixed do
         throw (IO.userError s!"missing tracked corpus file: {fixed}")
     priorArtTexts (← IO.FS.readFile (repoRoot / "docs/prior-art-review.md"))
@@ -276,7 +276,8 @@ def prepare (documentsOnly : Bool := false) (repoRoot : System.FilePath := ".") 
       | .error err => if firstReadErr?.isNone then firstReadErr? := some err
     if let some err := firstReadErr? then throw err
     AcornPinAudit.check documents repoRoot
-    AcornDocHygiene.check tracked documents
+    let codeowners ← IO.FS.readFile (repoRoot / ".github/CODEOWNERS")
+    AcornDocHygiene.check tracked documents codeowners
     pure documents
   catch err =>
     if let some t := langTask? then
