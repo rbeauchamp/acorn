@@ -514,6 +514,22 @@ public theorem selfCheck_costed_591_sort_and_containers :
     let eSortBoxVal := Lean.Expr.app (.const `Test.SortBox.mk []) tyProdTypeNat
     let tyPlainPoly :=
       Lean.Expr.forallE `α type0 (.forallE `x (.bvar 0) (.bvar 1) .default) .default
+    let lvlMaxU1 := Level.succ (.max (.param `u) (.succ .zero))
+    let tyULiftSort := Lean.Expr.sort lvlMaxU1
+    let tyULiftProdTypeNat := Lean.Expr.app (.const `ULift []) tyProdTypeNat
+    let tySneakULift :=
+      Lean.Expr.forallE `α tyULiftSort
+        (.forallE `h (.app (.app (.app (.const `Eq []) tyULiftSort) (.bvar 0)) tyULiftProdTypeNat)
+          (.bvar 1) .default) .default
+    let eEqNdrecULiftHidden :=
+      Lean.Expr.lam `α tyULiftSort
+        (.lam `h (.const `True [])
+          (.app (.app (.const `Eq.ndrec []) (.app (.const `ULift.up []) eHiddenPairVal)) (.bvar 0))
+          .default) .default
+    let eLamHighSort :=
+      Lean.Expr.lam `α type1 (.lam `h (.const `True []) (.bvar 1) .default) .default
+    let eLamType0 :=
+      Lean.Expr.lam `α type0 (.lam `x (.bvar 0) (.bvar 1) .default) .default
     let envDef (n : Name) : Option (Lean.Expr × Lean.Expr) :=
       match n with
       | .num (.str .anonymous "SortHop") 0 => some (type1, type0)
@@ -530,6 +546,8 @@ public theorem selfCheck_costed_591_sort_and_containers :
         some (.const `Test.Carrier [], eHiddenCarrierVal)
       | .str (.str .anonymous "Test") "SneakHighSort" =>
         some (tySneakHighSort, eHiddenPairVal)
+      | .str (.str .anonymous "Test") "SneakULift" =>
+        some (tySneakULift, eEqNdrecULiftHidden)
       | .str (.str .anonymous "Test") "HiddenSortBox" => some (tyProdType1Nat, eHiddenSortBoxVal)
       | .str (.str .anonymous "Test") "HiddenMakerPair" =>
         some (tyHiddenMakerPair, eEqNdrecHidden)
@@ -553,13 +571,17 @@ public theorem selfCheck_costed_591_sort_and_containers :
     let ctorArity (n : Name) : Option (Nat × Nat) :=
       match n with
       | .str (.str .anonymous "Prod") "mk" => some (2, 2)
+      | .str (.str .anonymous "ULift") "up" => some (1, 1)
       | .str (.str (.str .anonymous "Test") "Carrier") "mk" => some (0, 2)
       | .str (.str (.str .anonymous "Test") "SortBox") "mk" => some (0, 1)
       | _ => none
     let inductInfo (n : Name) : Option InductLookup :=
       match n with
       | .str .anonymous "Nat" => some (.induct false 0 [[], [.const `Nat []]])
+      | .str .anonymous "Option" => some (.induct false 1 [[], [.bvar 0]])
       | .str .anonymous "Prod" => some (.induct false 2 [[.bvar 1, .bvar 0]])
+      | .str .anonymous "Sigma" => some (.induct false 2 [[.bvar 1, .app (.bvar 1) (.bvar 0)]])
+      | .str .anonymous "ULift" => some (.induct false 1 [[.bvar 0]])
       | .str (.str .anonymous "Eq") "ndrec" => some .nonInduct
       | .str (.str .anonymous "Test") "Carrier" =>
         some (.induct false 0 [[type0, .const `Nat []]])
@@ -584,7 +606,38 @@ public theorem selfCheck_costed_591_sort_and_containers :
             (.const `Eq.refl []))]])
       | .str (.str .anonymous "Test") "SneakyExist" =>
         some (.induct false 0 [[.proj `Prod 0 (.const `Test.HiddenSortPair []), .bvar 0]])
+      | .str (.str .anonymous "Test") "SneakExistHighSort" =>
+        some (.induct false 0 [[tySneakHighSort, .app (.app (.bvar 0) type0) (.const `Eq.refl [])]])
+      | .str (.str .anonymous "Test") "SneakExistPair" =>
+        some (.induct false 0 [[tyHiddenMakerPair,
+          .proj `Prod 0 (.app (.app (.bvar 0) (.const `Test.HiddenSortBox []))
+            (.const `Eq.refl []))]])
+      | .str (.str .anonymous "Test") "SneakExistBox" =>
+        some (.induct false 0 [[tyHiddenMakerBox,
+          .proj `Prod 0 (.app (.app (.bvar 0) (.const `Test.SortBoxVal []))
+            (.const `Eq.refl []))]])
+      | .str (.str .anonymous "Test") "BenignPolyField" =>
+        some (.induct false 0 [[tyPlainPoly,
+          .app (.app (.bvar 0) (.const `Nat [])) (.lit (.natVal 0))]])
+      | .str (.str .anonymous "Test") "WrapSneakULift" =>
+        some (.induct false 0 [[.proj `Prod 0 (.proj `ULift 0
+          (.app (.app (.const `Test.SneakULift []) tyULiftProdTypeNat) (.const `Eq.refl [])))]])
       | _ => none
+    let ctorInfoEx (n : Name) : Option (Nat × Nat × List Lean.Expr) :=
+      match n with
+      | .str (.str .anonymous "Sigma") "mk" =>
+        some (2, 2, [.bvar 1, .app (.bvar 1) (.bvar 0)])
+      | .str (.str (.str .anonymous "Test") "SneakExistHighSort") "mk" =>
+        some (0, 2, [tySneakHighSort, .app (.app (.bvar 0) type0) (.const `Eq.refl [])])
+      | _ => none
+    let ePackSneakExist :=
+      Lean.Expr.lam `f tySneakHighSort
+        (.app (.app (.const `Test.SneakExistHighSort.mk []) (.bvar 0)) (.lit (.natVal 0))) .default
+    let ePackSigmaFromHighSortParam :=
+      Lean.Expr.lam `f tySneakHighSort
+        (.app (.app (.app (.app (.const `Sigma.mk []) type0) (.lam `α type0 (.bvar 0) .default))
+          (.app (.const `Option []) (.app (.app (.bvar 0) type0) (.const `Eq.refl []))))
+          (.lit (.natVal 0))) .default
     let lookupTD (n : Name) : Option Lean.Expr :=
       lookupTypeDefWith envDef inductInfo ctorArity isProjFn n
     let deepForall20 : Lean.Expr :=
@@ -633,11 +686,44 @@ public theorem selfCheck_costed_591_sort_and_containers :
     typeReturnsCostedFailClosed lookupTD inductInfo
       (.const `Test.SneakyExist []) ctorArity = true ∧
     typeReturnsCostedFailClosed lookupTD inductInfo
-      (.proj `Prod 0 (.proj `Prod 0 (.const `Test.HiddenPair2 []))) ctorArity = true := by
+      (.proj `Prod 0 (.proj `Prod 0 (.const `Test.HiddenPair2 []))) ctorArity = true ∧
+    levelGeTwo lvlMaxU1 = true ∧
+    exprMentionsSortGeTwoAux envDef inductInfo ctorArity isProjFn 16 [] tyULiftSort = true ∧
+    (lookupTD `Test.SneakULift).isSome = true ∧
+    typeReturnsCostedFailClosed lookupTD inductInfo
+      (.const `Test.WrapSneakULift []) ctorArity = true ∧
+    exprMentionsNonPropSortAux lookupTD inductInfo 16 [] tySneakULift ctorArity = true ∧
+    exprMentionsNonPropSortAux lookupTD inductInfo 16 [] tySneakHighSort ctorArity = true ∧
+    exprMentionsNonPropSortAux lookupTD inductInfo 16 [] tyHiddenMakerPair ctorArity = true ∧
+    exprMentionsNonPropSortAux lookupTD inductInfo 16 [] tyHiddenMakerBox ctorArity = true ∧
+    exprMentionsNonPropSortAux lookupTD inductInfo 16 [] tyPlainPoly ctorArity = false ∧
+    exprMentionsNonPropSortAux lookupTD inductInfo 16 [] eLamHighSort ctorArity = true ∧
+    exprMentionsNonPropSortAux lookupTD inductInfo 16 [] eLamType0 ctorArity = false ∧
+    exprMentionsSortGeTwoAux envDef inductInfo ctorArity isProjFn 16 [] tySneakHighSort = true ∧
+    exprMentionsSortGeTwoAux envDef inductInfo ctorArity isProjFn 16 [] tyHiddenMakerPair = true ∧
+    exprMentionsSortGeTwoAux envDef inductInfo ctorArity isProjFn 16 [] tyHiddenMakerBox = true ∧
+    exprMentionsSortGeTwoAux envDef inductInfo ctorArity isProjFn 16 [] tyPlainPoly = false ∧
+    isTypeOrContainerTypeAux envDef inductInfo ctorArity isProjFn 16 [] [] eLamHighSort = true ∧
+    isTypeOrContainerTypeAux envDef inductInfo ctorArity isProjFn 16 [] [] eLamType0 = false ∧
+    typeReturnsCostedFailClosed lookupTD inductInfo
+      (.const `Test.SneakExistHighSort []) ctorArity = true ∧
+    typeReturnsCostedFailClosed lookupTD inductInfo
+      (.const `Test.SneakExistPair []) ctorArity = true ∧
+    typeReturnsCostedFailClosed lookupTD inductInfo
+      (.const `Test.SneakExistBox []) ctorArity = true ∧
+    typeReturnsCostedFailClosed lookupTD inductInfo
+      (.const `Test.BenignPolyField []) ctorArity = false ∧
+    existentialBodyMayPackCosted lookupTD inductInfo ctorInfoEx (fun _ => none) (fun _ => none)
+      ePackSneakExist = true ∧
+    existentialBodyMayPackCosted lookupTD inductInfo ctorInfoEx (fun _ => none) (fun _ => none)
+      ePackSigmaFromHighSortParam = true := by
   refine ⟨by decide, by decide, by decide, by decide, by decide, by decide, by decide, by decide,
     by decide, by decide, by decide, by decide, by decide, by decide, by decide, by decide,
     by decide, by decide, by decide, by decide, by decide, by decide, by decide, by decide,
-    by decide, by decide⟩
+    by decide, by decide, by decide, by decide, by decide, by decide, by decide, by decide,
+    by decide, by decide, by decide, by decide, by decide, by decide, by decide, by decide,
+    by decide, by decide, by decide, by decide, by decide, by decide, by decide, by decide,
+    by decide⟩
 
 public theorem selfCheck_costed_591_allowlist_and_poly :
     let type0 := Lean.Expr.sort (.succ .zero)

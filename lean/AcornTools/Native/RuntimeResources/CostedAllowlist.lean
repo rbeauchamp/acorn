@@ -631,6 +631,9 @@ def exprHasLooseBVar (idx : Nat) : Lean.Expr → Bool
     exprHasLooseBVar idx ty || exprHasLooseBVar idx val || exprHasLooseBVar (idx + 1) body
   | _ => false
 
+def exprHasAnyBVar (vars : List Nat) (e : Lean.Expr) : Bool :=
+  vars.any (exprHasLooseBVar · e)
+
 def peelEtaFunctor? (e : Lean.Expr) : Option Lean.Expr :=
   match stripMData e with
   | .lam _ _ body _ =>
@@ -763,19 +766,33 @@ def peelMaxLams : Nat → Lean.Expr → Nat × Lean.Expr
       (k + 1, inner)
     | other => (0, other)
 
-def levelLeOne : Level → Bool
+def levelIsZero : Level → Bool
   | .zero => true
-  | .succ .zero => true
-  | .max l1 l2 => levelLeOne l1 && levelLeOne l2
-  | .imax l1 l2 => l2 == .zero || (levelLeOne l1 && levelLeOne l2)
+  | .max l1 l2 => levelIsZero l1 && levelIsZero l2
+  | .imax _ l2 => levelIsZero l2
   | _ => false
 
-def levelGeTwo : Level → Bool
-  | .succ (.succ _) => true
-  | .max l1 l2 => levelGeTwo l1 || levelGeTwo l2
-  | .imax l1 l2 =>
-    (match l2 with | .zero => false | _ => true) && (levelGeTwo l1 || levelGeTwo l2)
-  | _ => false
+def levelLe : Nat → Level → Bool
+  | _, .zero => true
+  | 0, .succ _ => false
+  | k + 1, .succ l => levelLe k l
+  | k, .max l1 l2 => levelLe k l1 && levelLe k l2
+  | k, .imax l1 l2 => levelIsZero l2 || (levelLe k l1 && levelLe k l2)
+  | _, _ => false
+
+def levelLeOne (l : Level) : Bool :=
+  levelLe 1 l
+
+def levelGe : Nat → Level → Bool
+  | 0, _ => true
+  | k + 1, .succ l => levelGe k l
+  | k + 1, .max l1 l2 => levelGe (k + 1) l1 || levelGe (k + 1) l2
+  | k + 1, .imax l1 l2 =>
+    !levelIsZero l2 && (levelGe (k + 1) l1 || levelGe (k + 1) l2)
+  | _ + 1, _ => false
+
+def levelGeTwo (l : Level) : Bool :=
+  levelGe 2 l
 
 def namePrefix : Name → Name
   | .str p _ => p
@@ -883,35 +900,43 @@ def reduceProjFieldAux (lookupTypeDef? : Name → Option Lean.Expr)
     else [ProjStackFrame.proj structName idx, ProjStackFrame.app extraArgs]
   reduceProjStackAux lookupTypeDef? lookupCtorArity? fuel visited initStack s
 
-def subtypeValSortResult? (c : Name) (args : List Lean.Expr) : Option Bool :=
+def subtypeValSortResultAt? (requireGeTwo : Bool) (c : Name) (args : List Lean.Expr) :
+    Option Bool :=
   if AcornArtifacts.nameEq c `Subtype.val then
     match args with
     | [tyArg, _, _] =>
       match stripMData tyArg with
-      | .sort l => some (!levelLeOne l.normalize)
+      | .sort l => some (if requireGeTwo then levelGe 3 l else !levelLeOne l)
       | _ => none
     | _ => none
   else none
 
-def stripForallAndLam : Lean.Expr → Lean.Expr
-  | .mdata _ inner => stripForallAndLam inner
-  | .forallE _ _ body _ => stripForallAndLam body
-  | .lam _ _ body _ => stripForallAndLam body
-  | other => other
+def peelForallsAndLamsHighSortWith (domIsHighSort : Lean.Expr → Bool)
+    (highSortVars : List Nat) : Lean.Expr → List Nat × Lean.Expr
+  | .mdata _ inner => peelForallsAndLamsHighSortWith domIsHighSort highSortVars inner
+  | .forallE _ dom body _ | .lam _ dom body _ =>
+    let domIsHigh := exprHasAnyBVar highSortVars dom || domIsHighSort dom
+    let shifted := if highSortVars.isEmpty then [] else highSortVars.map (· + 1)
+    let nextHigh := if domIsHigh then 0 :: shifted else shifted
+    peelForallsAndLamsHighSortWith domIsHighSort nextHigh body
+  | other => (highSortVars, other)
 
-def exprMentionsNonPropSortAux (lookupTypeDef? : Name → Option Lean.Expr)
+def exprMentionsSortAux (requireGeTwo : Bool)
+    (lookupTypeDef? : Name → Option Lean.Expr)
     (lookupInductInfo? : Name → Option InductLookup)
-    (fuel : Nat) (visited : List Name) (e : Lean.Expr)
-    (lookupCtorArity? : Name → Option (Nat × Nat) := fun _ => none) : Bool :=
-  match fuel with
-  | 0 => true
-  | fuel + 1 =>
-    match stripForallAndLam e with
-    | .sort .zero => false
-    | .sort _ => true
+    (lookupCtorArity? : Name → Option (Nat × Nat)) :
+    Nat → List Name → List Nat → Lean.Expr → Bool
+  | 0, _, _, _ => true
+  | fuel + 1, visited, highSortVars, e =>
+    let (highSortVars, stripped) :=
+      peelForallsAndLamsHighSortWith
+        (exprMentionsSortAux true lookupTypeDef? lookupInductInfo? lookupCtorArity? fuel [] [])
+        highSortVars e
+    match stripped with
+    | .sort l => if requireGeTwo then levelGeTwo l else !levelIsZero l
     | .letE _ _ val body _ =>
-      exprMentionsNonPropSortAux lookupTypeDef? lookupInductInfo? fuel visited
-        (substBVarsAt 1 [val] true 0 body) lookupCtorArity?
+      exprMentionsSortAux requireGeTwo lookupTypeDef? lookupInductInfo? lookupCtorArity?
+        fuel visited highSortVars (substBVarsAt 1 [val] true 0 body)
     | core =>
       let (head, args) := appHeadAndArgs core
       match head with
@@ -920,11 +945,11 @@ def exprMentionsNonPropSortAux (lookupTypeDef? : Name → Option Lean.Expr)
         else if AcornArtifacts.nameEq c `Subtype || AcornArtifacts.nameEq c `Vector then
           match args with
           | a :: _ =>
-            exprMentionsNonPropSortAux lookupTypeDef? lookupInductInfo? fuel visited a
-              lookupCtorArity?
+            exprMentionsSortAux requireGeTwo lookupTypeDef? lookupInductInfo? lookupCtorArity?
+              fuel visited highSortVars a
           | [] => false
         else
-          match subtypeValSortResult? c args with
+          match subtypeValSortResultAt? requireGeTwo c args with
           | some b => b
           | none =>
             match lookupTypeDef? c with
@@ -936,16 +961,17 @@ def exprMentionsNonPropSortAux (lookupTypeDef? : Name → Option Lean.Expr)
                 let inst := if k == 0 then inner else substBVarsAt k (args.take k) true 0 inner
                 let reduced := (args.drop k).foldl Lean.Expr.app inst
                 let visited' := if isProjBVar then visited else c :: visited
-                exprMentionsNonPropSortAux lookupTypeDef? lookupInductInfo? fuel visited' reduced
-                  lookupCtorArity?
+                let nextHigh := if args.isEmpty then [] else highSortVars
+                exprMentionsSortAux requireGeTwo lookupTypeDef? lookupInductInfo? lookupCtorArity?
+                  fuel visited' nextHigh reduced
             | none =>
               match lookupInductInfo? c with
               | some .propHead => false
               | some (.induct isProp numParams ctorFields) =>
                 if isProp then false
-                else if args.any (fun a =>
-                    exprMentionsNonPropSortAux lookupTypeDef? lookupInductInfo? fuel visited a
-                      lookupCtorArity?) then
+                else if args.any
+                    (exprMentionsSortAux requireGeTwo lookupTypeDef? lookupInductInfo?
+                      lookupCtorArity? fuel visited highSortVars) then
                   true
                 else if visited.any (AcornArtifacts.nameEq · c) then false
                 else
@@ -955,41 +981,56 @@ def exprMentionsNonPropSortAux (lookupTypeDef? : Name → Option Lean.Expr)
                       let instTy :=
                         if numParams == 0 || paramArgs.isEmpty then fTy
                         else substBVarsAt numParams paramArgs false j fTy
-                      exprMentionsNonPropSortAux lookupTypeDef? lookupInductInfo? fuel
-                        (c :: visited) instTy lookupCtorArity?
+                      let nextHigh :=
+                        if numParams == 0 || paramArgs.length < numParams then []
+                        else if j == 0 then highSortVars
+                        else highSortVars.map (· + j)
+                      exprMentionsSortAux requireGeTwo lookupTypeDef? lookupInductInfo?
+                        lookupCtorArity? fuel (c :: visited) nextHigh instTy
               | _ =>
-                args.any (fun a =>
-                  exprMentionsNonPropSortAux lookupTypeDef? lookupInductInfo? fuel visited a
-                    lookupCtorArity?)
+                args.any
+                  (exprMentionsSortAux requireGeTwo lookupTypeDef? lookupInductInfo?
+                    lookupCtorArity? fuel visited highSortVars)
       | .lam _ _ _ _ =>
         if args.isEmpty then false
         else
           let (k, inner) := peelMaxLams args.length head
           let inst := substBVarsAt k (args.take k) true 0 inner
           let reduced := (args.drop k).foldl Lean.Expr.app inst
-          exprMentionsNonPropSortAux lookupTypeDef? lookupInductInfo? fuel visited reduced
-            lookupCtorArity?
+          exprMentionsSortAux requireGeTwo lookupTypeDef? lookupInductInfo? lookupCtorArity?
+            fuel visited highSortVars reduced
       | .letE _ _ val body _ =>
         let inst := substBVarsAt 1 [val] true 0 body
-        exprMentionsNonPropSortAux lookupTypeDef? lookupInductInfo? fuel visited
-          (args.foldl Lean.Expr.app inst) lookupCtorArity?
+        exprMentionsSortAux requireGeTwo lookupTypeDef? lookupInductInfo? lookupCtorArity?
+          fuel visited highSortVars (args.foldl Lean.Expr.app inst)
       | .proj structName idx s =>
         match reduceProjFieldAux lookupTypeDef? lookupCtorArity? fuel visited structName idx s
             args with
         | some fieldExpr =>
-          exprMentionsNonPropSortAux lookupTypeDef? lookupInductInfo? fuel visited
-            fieldExpr lookupCtorArity?
+          exprMentionsSortAux requireGeTwo lookupTypeDef? lookupInductInfo? lookupCtorArity?
+            fuel visited highSortVars fieldExpr
         | none =>
-          exprMentionsNonPropSortAux lookupTypeDef? lookupInductInfo? fuel visited s
-              lookupCtorArity? ||
-            args.any (fun a =>
-              exprMentionsNonPropSortAux lookupTypeDef? lookupInductInfo? fuel visited a
-                lookupCtorArity?)
-      | .bvar _ | .fvar _ =>
-        args.any (fun a =>
-          exprMentionsNonPropSortAux lookupTypeDef? lookupInductInfo? fuel visited a
-            lookupCtorArity?)
+          exprMentionsSortAux requireGeTwo lookupTypeDef? lookupInductInfo? lookupCtorArity?
+            fuel visited highSortVars s ||
+            args.any
+              (exprMentionsSortAux requireGeTwo lookupTypeDef? lookupInductInfo? lookupCtorArity?
+                fuel visited highSortVars)
+      | .bvar i =>
+        highSortVars.any (· == i) ||
+          args.any
+            (exprMentionsSortAux requireGeTwo lookupTypeDef? lookupInductInfo? lookupCtorArity?
+              fuel visited highSortVars)
+      | .fvar _ =>
+        args.any
+          (exprMentionsSortAux requireGeTwo lookupTypeDef? lookupInductInfo? lookupCtorArity?
+            fuel visited highSortVars)
       | _ => false
+
+def exprMentionsNonPropSortAux (lookupTypeDef? : Name → Option Lean.Expr)
+    (lookupInductInfo? : Name → Option InductLookup)
+    (fuel : Nat) (visited : List Name) (e : Lean.Expr)
+    (lookupCtorArity? : Name → Option (Nat × Nat) := fun _ => none) : Bool :=
+  exprMentionsSortAux false lookupTypeDef? lookupInductInfo? lookupCtorArity? fuel visited [] e
 
 def typeReturnsCostedAux (lookupTypeDef? : Name → Option Lean.Expr)
     (lookupInductInfo? : Name → Option InductLookup) (fuelDefault checkExistential : Bool)

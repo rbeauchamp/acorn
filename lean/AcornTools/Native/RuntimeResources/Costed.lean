@@ -34,6 +34,7 @@ private structure WorkerCache where
   whnfDeep : Std.HashMap (Nat × Lean.Expr) Lean.Expr := {}
   typeCosted : Std.HashMap (UInt8 × Lean.Expr) Bool := {}
   nonPropSort : Std.HashMap Lean.Expr Bool := {}
+  sortGeTwoTypeDef : Std.HashMap Lean.Expr Bool := {}
   declRetMeta : Std.HashMap Lean.Expr (Bool × Bool) := {}
   isTypeOrCont : Std.HashMap Lean.Expr Bool := {}
   isTypeDefTy : Std.HashMap Lean.Expr Bool := {}
@@ -348,20 +349,60 @@ private def reduceProjFieldM (ctx : WorkerCtx) (cacheRef : IO.Ref WorkerCache)
     else [ProjStackFrame.proj structName idx, ProjStackFrame.app extraArgs]
   reduceProjStackM ctx cacheRef fuel visited initStack s
 
-private def exprMentionsNonPropSortM (ctx : WorkerCtx) (cacheRef : IO.Ref WorkerCache) :
-    Nat → List (Name × Nat) → Lean.Expr → IO (Bool × Nat × Bool)
-  | 0, _, _ => pure (true, infDepth, true)
-  | fuel + 1, visited, e => do
-    let isClosed := !e.hasLooseBVars && !e.hasFVar && !e.hasMVar
-    if isClosed then
-      if let some b := (← cacheRef.get).nonPropSort.get? e then
+private def stripLeadingBindersFast : Lean.Expr → Lean.Expr
+  | .mdata _ inner => stripLeadingBindersFast inner
+  | .forallE _ _ body _ | .lam _ _ body _ => stripLeadingBindersFast body
+  | other => other
+
+private def peelForallsAndLamsHighSortWithM
+    (domIsHighSortM : Lean.Expr → IO (Bool × Bool))
+    (highSortVars : List Nat) (fuelCap : Bool) :
+    Lean.Expr → IO (List Nat × Lean.Expr × Bool)
+  | .mdata _ inner =>
+    peelForallsAndLamsHighSortWithM domIsHighSortM highSortVars fuelCap inner
+  | .forallE _ dom body _ | .lam _ dom body _ => do
+    let (domIsHigh, domFc) ←
+      if exprHasAnyBVar highSortVars dom then pure (true, false)
+      else domIsHighSortM dom
+    let shifted := if highSortVars.isEmpty then [] else highSortVars.map (· + 1)
+    let nextHigh := if domIsHigh then 0 :: shifted else shifted
+    peelForallsAndLamsHighSortWithM domIsHighSortM nextHigh (fuelCap || domFc) body
+  | other => pure (highSortVars, other, fuelCap)
+
+private def exprMentionsSortM (ctx : WorkerCtx) (cacheRef : IO.Ref WorkerCache)
+    (requireGeTwo : Bool) :
+    Nat → List (Name × Nat) → List Nat → Lean.Expr → IO (Bool × Nat × Bool)
+  | 0, _, _, _ => pure (true, infDepth, true)
+  | fuel + 1, visited, highSortVars, e => do
+    let canMemo := !e.hasLooseBVars && !e.hasFVar && !e.hasMVar && highSortVars.isEmpty
+    if canMemo then
+      let cache ← cacheRef.get
+      let cached? :=
+        if requireGeTwo then cache.sortGeTwoTypeDef.get? e
+        else cache.nonPropSort.get? e
+      if let some b := cached? then
         return (b, infDepth, false)
     let myDepth := visited.length
-    let (res, minD, fuelCap) ← match stripForallAndLam e with
-      | .sort .zero => pure (false, infDepth, false)
-      | .sort _ => pure (true, infDepth, false)
+    let (highSortVars', stripped, peelFc) ←
+      match stripMData e with
+      | .forallE _ _ _ _ | .lam _ _ _ _ =>
+        let fastInner := stripLeadingBindersFast e
+        if !fastInner.hasLooseBVars then
+          pure ([], fastInner, false)
+        else
+          peelForallsAndLamsHighSortWithM
+            (fun dom => do
+              let (r, _, f) ← exprMentionsSortM ctx cacheRef true fuel [] [] dom
+              pure (r, f))
+            highSortVars false e
+      | other => pure (highSortVars, other, false)
+    let (res, minD, bodyFc) ← match stripped with
+      | .sort l =>
+        if requireGeTwo then pure (levelGeTwo l, infDepth, false)
+        else pure (!levelIsZero l, infDepth, false)
       | .letE _ _ val body _ =>
-        exprMentionsNonPropSortM ctx cacheRef fuel visited (substBVarsAt 1 [val] true 0 body)
+        exprMentionsSortM ctx cacheRef requireGeTwo fuel visited highSortVars'
+          (substBVarsAt 1 [val] true 0 body)
       | core =>
         let (head, args) := appHeadAndArgs core
         match head with
@@ -370,10 +411,10 @@ private def exprMentionsNonPropSortM (ctx : WorkerCtx) (cacheRef : IO.Ref Worker
             pure (false, infDepth, false)
           else if AcornArtifacts.nameEq c `Subtype || AcornArtifacts.nameEq c `Vector then
             match args with
-            | a :: _ => exprMentionsNonPropSortM ctx cacheRef fuel visited a
+            | a :: _ => exprMentionsSortM ctx cacheRef requireGeTwo fuel visited highSortVars' a
             | [] => pure (false, infDepth, false)
           else
-            match subtypeValSortResult? c args with
+            match subtypeValSortResultAt? requireGeTwo c args with
             | some b => pure (b, infDepth, false)
             | none =>
               match ← lookupTypeDefM ctx cacheRef c with
@@ -387,7 +428,8 @@ private def exprMentionsNonPropSortM (ctx : WorkerCtx) (cacheRef : IO.Ref Worker
                   let inst := if k == 0 then inner else substBVarsAt k (args.take k) true 0 inner
                   let reduced := (args.drop k).foldl Lean.Expr.app inst
                   let visited' := if isProjBVar then visited else (c, myDepth) :: visited
-                  exprMentionsNonPropSortM ctx cacheRef fuel visited' reduced
+                  let nextHigh := if args.isEmpty then [] else highSortVars'
+                  exprMentionsSortM ctx cacheRef requireGeTwo fuel visited' nextHigh reduced
               | none =>
                 match ← lookupInductInfoM ctx cacheRef c with
                 | some .propHead => pure (false, infDepth, false)
@@ -400,7 +442,8 @@ private def exprMentionsNonPropSortM (ctx : WorkerCtx) (cacheRef : IO.Ref Worker
                     let mut minD := infDepth
                     let mut fc := false
                     for a in args do
-                      let (r, d, f) ← exprMentionsNonPropSortM ctx cacheRef fuel visited a
+                      let (r, d, f) ←
+                        exprMentionsSortM ctx cacheRef requireGeTwo fuel visited highSortVars' a
                       if r then hit := true; hitFc := f; break
                       if d < minD then minD := d
                       if f then fc := true
@@ -418,8 +461,13 @@ private def exprMentionsNonPropSortM (ctx : WorkerCtx) (cacheRef : IO.Ref Worker
                             let instTy :=
                               if numParams == 0 || paramArgs.isEmpty then fTy
                               else substBVarsAt numParams paramArgs false j fTy
+                            let nextHigh :=
+                              if numParams == 0 || paramArgs.length < numParams then []
+                              else if j == 0 then highSortVars'
+                              else highSortVars'.map (· + j)
                             let (r, d, f) ←
-                              exprMentionsNonPropSortM ctx cacheRef fuel visited' instTy
+                              exprMentionsSortM ctx cacheRef requireGeTwo fuel visited' nextHigh
+                                instTy
                             if r then hit := true; hitFc := f; break
                             if d < minD then minD := d
                             if f then fc := true
@@ -433,7 +481,8 @@ private def exprMentionsNonPropSortM (ctx : WorkerCtx) (cacheRef : IO.Ref Worker
                   let mut minD := infDepth
                   let mut fc := false
                   for a in args do
-                    let (r, d, f) ← exprMentionsNonPropSortM ctx cacheRef fuel visited a
+                    let (r, d, f) ←
+                      exprMentionsSortM ctx cacheRef requireGeTwo fuel visited highSortVars' a
                     if r then hit := true; hitFc := f; break
                     if d < minD then minD := d
                     if f then fc := true
@@ -444,17 +493,19 @@ private def exprMentionsNonPropSortM (ctx : WorkerCtx) (cacheRef : IO.Ref Worker
             let (k, inner) := peelMaxLams args.length head
             let inst := substBVarsAt k (args.take k) true 0 inner
             let reduced := (args.drop k).foldl Lean.Expr.app inst
-            exprMentionsNonPropSortM ctx cacheRef fuel visited reduced
+            exprMentionsSortM ctx cacheRef requireGeTwo fuel visited highSortVars' reduced
         | .letE _ _ val body _ =>
           let inst := substBVarsAt 1 [val] true 0 body
-          exprMentionsNonPropSortM ctx cacheRef fuel visited (args.foldl Lean.Expr.app inst)
+          exprMentionsSortM ctx cacheRef requireGeTwo fuel visited highSortVars'
+            (args.foldl Lean.Expr.app inst)
         | .proj structName idx s => do
           let projVisited := visited.map Prod.fst
           match ← reduceProjFieldM ctx cacheRef fuel projVisited structName idx s args with
           | some fieldExpr =>
-            exprMentionsNonPropSortM ctx cacheRef fuel visited fieldExpr
+            exprMentionsSortM ctx cacheRef requireGeTwo fuel visited highSortVars' fieldExpr
           | none =>
-            let (r0, d0, f0) ← exprMentionsNonPropSortM ctx cacheRef fuel visited s
+            let (r0, d0, f0) ←
+              exprMentionsSortM ctx cacheRef requireGeTwo fuel visited highSortVars' s
             if r0 then pure (true, infDepth, f0)
             else
               let mut hit := false
@@ -462,32 +513,60 @@ private def exprMentionsNonPropSortM (ctx : WorkerCtx) (cacheRef : IO.Ref Worker
               let mut minD := d0
               let mut fc := f0
               for a in args do
-                let (r, d, f) ← exprMentionsNonPropSortM ctx cacheRef fuel visited a
+                let (r, d, f) ←
+                  exprMentionsSortM ctx cacheRef requireGeTwo fuel visited highSortVars' a
                 if r then hit := true; hitFc := f; break
                 if d < minD then minD := d
                 if f then fc := true
               if hit then pure (true, infDepth, hitFc) else pure (false, minD, fc)
-        | .bvar _ | .fvar _ => do
+        | .bvar i =>
+          if highSortVars'.any (· == i) then
+            pure (true, infDepth, false)
+          else do
+            let mut hit := false
+            let mut hitFc := false
+            let mut minD := infDepth
+            let mut fc := false
+            for a in args do
+              let (r, d, f) ←
+                exprMentionsSortM ctx cacheRef requireGeTwo fuel visited highSortVars' a
+              if r then hit := true; hitFc := f; break
+              if d < minD then minD := d
+              if f then fc := true
+            if hit then pure (true, infDepth, hitFc) else pure (false, minD, fc)
+        | .fvar _ => do
           let mut hit := false
           let mut hitFc := false
           let mut minD := infDepth
           let mut fc := false
           for a in args do
-            let (r, d, f) ← exprMentionsNonPropSortM ctx cacheRef fuel visited a
+            let (r, d, f) ←
+              exprMentionsSortM ctx cacheRef requireGeTwo fuel visited highSortVars' a
             if r then hit := true; hitFc := f; break
             if d < minD then minD := d
             if f then fc := true
           if hit then pure (true, infDepth, hitFc) else pure (false, minD, fc)
         | _ => pure (false, infDepth, false)
+    let fuelCap := bodyFc || peelFc
     if res then
-      if isClosed && !fuelCap then
-        cacheRef.modify fun c => { c with nonPropSort := c.nonPropSort.insert e true }
+      if canMemo && !fuelCap then
+        if requireGeTwo then
+          cacheRef.modify fun c => { c with sortGeTwoTypeDef := c.sortGeTwoTypeDef.insert e true }
+        else
+          cacheRef.modify fun c => { c with nonPropSort := c.nonPropSort.insert e true }
       return (true, infDepth, fuelCap)
-    else if isClosed && !fuelCap && myDepth ≤ minD then
-      cacheRef.modify fun c => { c with nonPropSort := c.nonPropSort.insert e false }
+    else if canMemo && !fuelCap && myDepth ≤ minD then
+      if requireGeTwo then
+        cacheRef.modify fun c => { c with sortGeTwoTypeDef := c.sortGeTwoTypeDef.insert e false }
+      else
+        cacheRef.modify fun c => { c with nonPropSort := c.nonPropSort.insert e false }
       return (false, infDepth, false)
     else
       return (false, minD, fuelCap)
+
+private def exprMentionsNonPropSortM (ctx : WorkerCtx) (cacheRef : IO.Ref WorkerCache)
+    (fuel : Nat) (visited : List (Name × Nat)) (e : Lean.Expr) : IO (Bool × Nat × Bool) :=
+  exprMentionsSortM ctx cacheRef false fuel visited [] e
 
 private def isTypeOrTypeContainerM (cacheRef : IO.Ref WorkerCache) (aTy : Lean.Expr) :
     Meta.MetaM Bool := do
@@ -500,7 +579,7 @@ private def isTypeOrTypeContainerM (cacheRef : IO.Ref WorkerCache) (aTy : Lean.E
       return true
     let sort ← try Meta.whnf (← Meta.inferType aTy) catch _ => pure (.sort .zero)
     match sort with
-    | .sort l => return levelGeTwo l.normalize
+    | .sort l => return levelGeTwo l
     | _ => return false
   if isClosed then
     cacheRef.modify fun c => { c with isTypeOrCont := c.isTypeOrCont.insert aTy res }
