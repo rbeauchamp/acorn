@@ -24,6 +24,7 @@ import AcornVerif.SituatedBigClass
 import AcornVerif.GridPerceivingVisits
 import AcornVerif.SemanticsRefutations
 import AcornVerif.Intent.MissionTheorem
+import AcornVerif.R2A2CapPolyWork
 
 public meta section
 
@@ -490,8 +491,69 @@ private def pinsSemantics286 : Array (Lean.Name × Array Lean.Name) := #[
     #[`propext, `Classical.choice, `Quot.sound])
 ]
 
+private def pinsR2A2CapPolyWork : Array (Lean.Name × Array Lean.Name) := #[
+  (`AcornVerif.R2A2CapPolyWork.r2a2CapKernel_factory_legal,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.R2A2CapPolyWork.r2a2CapStateBounds_maxBytes_eq,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.R2A2CapPolyWork.r2a2CapStateBits_eq,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.R2A2CapPolyWork.r2a2CapWfStepCosted_work_iff,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.R2A2CapPolyWork.r2a2CapWfStepCosted_val_eq_stepCosted,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.R2A2CapPolyWork.r2a2CapWfCostedPolyAgent_loop_eq,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.R2A2CapPolyWork.r2a2CapWfCostedPolyAgent_parametricWorkWithin,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.R2A2CapPolyWork.r2a2CapWfCostedPolyAgent_workWithin_envelope,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.R2A2CapPolyWork.r2a2CapSnapshotStepCosted_work_iff,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.R2A2CapPolyWork.r2a2CapSnapshotCostedPolyAgent_loop_bisim,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.R2A2CapPolyWork.r2a2CapSnapshotCostedPolyAgent_parametricWorkWithin,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.R2A2CapPolyWork.r2a2CapSnapshotCostedPolyAgent_workWithin_envelope,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.R2A2CapPolyWork.r2a2CapSnapshotCostedPolyAgent_codecWithin,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.R2A2CapPolyWork.r2a2CapSnapshotCostedPolyAgent_resourceBounded,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.R2A2CapPolyWork.r2a2CapSnapshotCostedPolyAgent_memoryBitsWithin,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.R2A2CapPolyWork.forwardBankCosted_unit_work_ge,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.R2A2CapPolyWork.r2a2CapStepCosted_unit_work_ge,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.R2A2CapPolyWork.r2a2CapSnapshotCostedPolyAgent_not_workWithin_of_lt,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.R2A2CapPolyWork.r2a2CapSnapshotCostedPolyAgent_codec_admitted_work_refused,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.R2A2CapPolyWork.r2a2CapTenDoor_resourceBoundedKernel,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.R2A2CapPolyWork.r2a2CapSnapshot_tenDoor_beyondCapacity_unsolved,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.R2A2CapPolyWork.r2a2CapSnapshot_tenDoor_beyondCapacity_solved_bound,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.R2A2CapPolyWork.r2a2CapKernel_toKernel_loop_bisim,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.R2A2CapPolyWork.r2a2CapKernel_tenDoor_beyondCapacity_unsolved,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.R2A2CapPolyWork.r2a2CapWireFactory_twoStep_reward_adapts,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.R2A2CapPolyWork.r2a2CapSnapshotCostedPolyAgent_twoStepRewardAdaptScore,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.R2A2CapPolyWork.r2a2CapWorkClass_tight_inhabited,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.R2A2CapPolyWork.r2a2Cap_workOnly_classResourceGap,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.R2A2CapPolyWork.r2a2Cap_workOnly_workDependent,
+    #[`propext, `Classical.choice, `Quot.sound])
+]
+
 def pins : Array (Lean.Name × Array Lean.Name) :=
-  pins01 ++ pinsOnceOnly ++ pinsSemantics286
+  pins01 ++ pinsOnceOnly ++ pinsSemantics286 ++ pinsR2A2CapPolyWork
 
 run_cmd AcornTools.AxiomPins.verifyPins pins
 
