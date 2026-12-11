@@ -691,7 +691,7 @@ def peelLeadingLams : Nat → Lean.Expr → Option Lean.Expr
 inductive InductLookup where
   | nonInduct
   | propHead
-  | induct (isProp : Bool) (numParams : Nat) (ctorFields : List (List Lean.Expr))
+  | induct (isProp : Bool) (isRec : Bool) (numParams : Nat) (ctorFields : List (List Lean.Expr))
 
 def liftBVars (minDepth delta : Nat) : Lean.Expr → Lean.Expr
   | .bvar i => if minDepth ≤ i then .bvar (i + delta) else .bvar i
@@ -864,18 +864,18 @@ def finishProjStack? (e : Lean.Expr) : List ProjStackFrame → Option Lean.Expr
 
 def reduceProjStackAux (lookupTypeDef? : Name → List Level → Option Lean.Expr)
     (lookupCtorArity? : Name → Option (Nat × Nat)) :
-    Nat → List Name → List ProjStackFrame → Lean.Expr → Option Lean.Expr
-  | 0, _, _, _ => none
-  | fuel + 1, visited, stack, e =>
+    Nat → List ProjStackFrame → Lean.Expr → Option Lean.Expr
+  | 0, _, _ => none
+  | fuel + 1, stack, e =>
     match finishProjStack? e stack with
     | some doneExpr => some doneExpr
     | none =>
       match stripMData e with
       | .letE _ _ val body _ =>
-        reduceProjStackAux lookupTypeDef? lookupCtorArity? fuel visited stack
+        reduceProjStackAux lookupTypeDef? lookupCtorArity? fuel stack
           (substBVarsAt 1 [val] true 0 body)
       | .proj structName idx s =>
-        reduceProjStackAux lookupTypeDef? lookupCtorArity? fuel visited
+        reduceProjStackAux lookupTypeDef? lookupCtorArity? fuel
           (.proj structName idx :: stack) s
       | core =>
         let (head, args) := appHeadAndArgs core
@@ -894,8 +894,7 @@ def reduceProjStackAux (lookupTypeDef? : Name → List Level → Option Lean.Exp
                   idx < numFields && ctorArgs.length == numParams + numFields then
                 match ctorArgs[numParams + idx]? with
                 | some fieldExpr =>
-                  reduceProjStackAux lookupTypeDef? lookupCtorArity? fuel visited restStack
-                    fieldExpr
+                  reduceProjStackAux lookupTypeDef? lookupCtorArity? fuel restStack fieldExpr
                 | none => none
               else none
             | _ => none
@@ -907,13 +906,9 @@ def reduceProjStackAux (lookupTypeDef? : Name → List Level → Option Lean.Exp
                 | .app a :: rest => (a, rest)
                 | other => ([], other)
               let (k, inner) := peelMaxLams callArgs.length body
-              let isProjBVar := match inner with | .bvar _ => true | _ => false
-              if !isProjBVar && visited.any (AcornArtifacts.nameEq · c) then none
-              else
-                let inst := if k == 0 then inner else substBVarsAt k (callArgs.take k) true 0 inner
-                let nextStack := pushProjApp (callArgs.drop k) restStack
-                let visited' := if isProjBVar then visited else c :: visited
-                reduceProjStackAux lookupTypeDef? lookupCtorArity? fuel visited' nextStack inst
+              let inst := if k == 0 then inner else substBVarsAt k (callArgs.take k) true 0 inner
+              let nextStack := pushProjApp (callArgs.drop k) restStack
+              reduceProjStackAux lookupTypeDef? lookupCtorArity? fuel nextStack inst
             | none => none
         | .lam _ _ _ _ =>
           match stack' with
@@ -923,24 +918,24 @@ def reduceProjStackAux (lookupTypeDef? : Name → List Level → Option Lean.Exp
               let (k, inner) := peelMaxLams callArgs.length head
               let inst := substBVarsAt k (callArgs.take k) true 0 inner
               let nextStack := pushProjApp (callArgs.drop k) restStack
-              reduceProjStackAux lookupTypeDef? lookupCtorArity? fuel visited nextStack inst
+              reduceProjStackAux lookupTypeDef? lookupCtorArity? fuel nextStack inst
           | _ => none
         | .letE _ _ val body _ =>
           let inst := substBVarsAt 1 [val] true 0 body
-          reduceProjStackAux lookupTypeDef? lookupCtorArity? fuel visited stack' inst
+          reduceProjStackAux lookupTypeDef? lookupCtorArity? fuel stack' inst
         | .proj structName idx s =>
-          reduceProjStackAux lookupTypeDef? lookupCtorArity? fuel visited
+          reduceProjStackAux lookupTypeDef? lookupCtorArity? fuel
             (.proj structName idx :: stack') s
         | _ => none
 
 def reduceProjFieldAux (lookupTypeDef? : Name → List Level → Option Lean.Expr)
     (lookupCtorArity? : Name → Option (Nat × Nat))
-    (fuel : Nat) (visited : List Name) (structName : Name) (idx : Nat)
+    (fuel : Nat) (structName : Name) (idx : Nat)
     (s : Lean.Expr) (extraArgs : List Lean.Expr := []) : Option Lean.Expr :=
   let initStack :=
     if extraArgs.isEmpty then [ProjStackFrame.proj structName idx]
     else [ProjStackFrame.proj structName idx, ProjStackFrame.app extraArgs]
-  reduceProjStackAux lookupTypeDef? lookupCtorArity? fuel visited initStack s
+  reduceProjStackAux lookupTypeDef? lookupCtorArity? fuel initStack s
 
 def subtypeValSortResultAt? (requireGeTwo : Bool) (c : Name) (args : List Lean.Expr) :
     Option Bool :=
@@ -997,27 +992,24 @@ def exprMentionsSortAux (requireGeTwo : Bool)
             match lookupTypeDef? c us with
             | some body =>
               let (k, inner) := peelMaxLams args.length body
-              let isProjBVar := match inner with | .bvar _ => true | _ => false
-              if !isProjBVar && visited.any (AcornArtifacts.nameEq · c) then false
-              else
-                let inst := if k == 0 then inner else substBVarsAt k (args.take k) true 0 inner
-                let reduced := (args.drop k).foldl Lean.Expr.app inst
-                let visited' := if isProjBVar then visited else c :: visited
-                let nextHigh := if args.isEmpty then [] else highSortVars
-                exprMentionsSortAux requireGeTwo lookupTypeDef? lookupInductInfo? lookupCtorArity?
-                  fuel visited' nextHigh reduced
+              let inst := if k == 0 then inner else substBVarsAt k (args.take k) true 0 inner
+              let reduced := (args.drop k).foldl Lean.Expr.app inst
+              let nextHigh := if args.isEmpty then [] else highSortVars
+              exprMentionsSortAux requireGeTwo lookupTypeDef? lookupInductInfo? lookupCtorArity?
+                fuel visited nextHigh reduced
             | none =>
               match lookupInductInfo? c us with
               | some .propHead => false
-              | some (.induct isProp numParams ctorFields) =>
+              | some (.induct isProp isRec numParams ctorFields) =>
                 if isProp then false
                 else if args.any
                     (exprMentionsSortAux requireGeTwo lookupTypeDef? lookupInductInfo?
                       lookupCtorArity? fuel visited highSortVars) then
                   true
-                else if visited.any (AcornArtifacts.nameEq · c) then false
+                else if isRec && visited.any (AcornArtifacts.nameEq · c) then false
                 else
                   let paramArgs := args.take numParams
+                  let visited' := if isRec then c :: visited else visited
                   ctorFields.any fun fields =>
                     (fields.zipIdx).any fun (fTy, j) =>
                       let instTy :=
@@ -1028,7 +1020,7 @@ def exprMentionsSortAux (requireGeTwo : Bool)
                         else if j == 0 then highSortVars
                         else highSortVars.map (· + j)
                       exprMentionsSortAux requireGeTwo lookupTypeDef? lookupInductInfo?
-                        lookupCtorArity? fuel (c :: visited) nextHigh instTy
+                        lookupCtorArity? fuel visited' nextHigh instTy
               | _ =>
                 args.any
                   (exprMentionsSortAux requireGeTwo lookupTypeDef? lookupInductInfo?
@@ -1046,7 +1038,7 @@ def exprMentionsSortAux (requireGeTwo : Bool)
         exprMentionsSortAux requireGeTwo lookupTypeDef? lookupInductInfo? lookupCtorArity?
           fuel visited highSortVars (args.foldl Lean.Expr.app inst)
       | .proj structName idx s =>
-        match reduceProjFieldAux lookupTypeDef? lookupCtorArity? fuel visited structName idx s
+        match reduceProjFieldAux lookupTypeDef? lookupCtorArity? fuel structName idx s
             args with
         | some fieldExpr =>
           exprMentionsSortAux requireGeTwo lookupTypeDef? lookupInductInfo? lookupCtorArity?
@@ -1111,16 +1103,13 @@ def typeReturnsCostedAux (lookupTypeDef? : Name → List Level → Option Lean.E
         else
           match lookupTypeDef? c us with
           | some body =>
-            let (k, inner) := peelMaxLams args.length body
-            let isProjBVar := match inner with | .bvar _ => true | _ => false
-            if !isProjBVar && visited.any (fun (n, _) => AcornArtifacts.nameEq n c) then false
-            else if unfoldFuel == 0 then fuelDefault
+            if unfoldFuel == 0 then fuelDefault
             else
+              let (k, inner) := peelMaxLams args.length body
               let inst := if k == 0 then inner else substBVarsAt k (args.take k) true 0 inner
               let reduced := (args.drop k).foldl Lean.Expr.app inst
-              let visited' := if isProjBVar then visited else (c, []) :: visited
               typeReturnsCostedAux lookupTypeDef? lookupInductInfo? fuelDefault checkExistential
-                (unfoldFuel - 1) walkFuel visited' existTypeVars reduced lookupCtorArity?
+                (unfoldFuel - 1) walkFuel visited existTypeVars reduced lookupCtorArity?
           | none =>
             match lookupInductInfo? c us with
             | some .propHead => false
@@ -1150,7 +1139,7 @@ def typeReturnsCostedAux (lookupTypeDef? : Name → List Level → Option Lean.E
                     lookupCtorArity?
                 | _, _ => false
               else false
-            | some (.induct isProp numParams ctorFields) =>
+            | some (.induct isProp isRec numParams ctorFields) =>
               if isProp then false
               else
                 let paramArgs := args.take numParams
@@ -1169,11 +1158,17 @@ def typeReturnsCostedAux (lookupTypeDef? : Name → List Level → Option Lean.E
                         typeReturnsCostedAux lookupTypeDef? lookupInductInfo? fuelDefault
                           checkExistential unfoldFuel walkFuel visited existTypeVars pa
                           lookupCtorArity?)
-                  if visited.any (fun (n, m) => AcornArtifacts.nameEq n c && m == paramMask) then
+                  if isRec &&
+                      visited.any (fun (n, m) => AcornArtifacts.nameEq n c && m == paramMask) then
                     false
                   else if unfoldFuel == 0 then fuelDefault
                   else
-                    let visited' := (c, paramMask) :: visited
+                    let visited' := if isRec then (c, paramMask) :: visited else visited
+                    let effectiveParamArgs : List Lean.Expr :=
+                      if numParams == 0 || paramArgs.isEmpty then []
+                      else
+                        (paramArgs.zip paramMask).map fun (pa, pr) =>
+                          if pr then .const `Acorn.Costed [] else pa
                     ctorFields.any fun fields =>
                       let totalFields := fields.length
                       (fields.foldl (fun (acc : Nat × List Nat × Bool) fTy =>
@@ -1181,8 +1176,8 @@ def typeReturnsCostedAux (lookupTypeDef? : Name → List Level → Option Lean.E
                         if hit then (j + 1, ctorTypeIdxs, true)
                         else
                           let instTy :=
-                            if numParams == 0 || paramArgs.isEmpty then fTy
-                            else substBVarsAt numParams paramArgs false j fTy
+                            if numParams == 0 || effectiveParamArgs.isEmpty then fTy
+                            else substBVarsAt numParams effectiveParamArgs false j fTy
                           let fieldExistVars :=
                             if fuelDefault then
                               let localExist :=
@@ -1197,10 +1192,14 @@ def typeReturnsCostedAux (lookupTypeDef? : Name → List Level → Option Lean.E
                             (j + 1, ctorTypeIdxs, true)
                           else
                             let ctorTypeIdxs' :=
-                              if fuelDefault && checkExistential && j + 1 < totalFields &&
-                                  exprMentionsNonPropSortAux lookupTypeDef? lookupInductInfo? 32
-                                    [] instTy lookupCtorArity? then
-                                j :: ctorTypeIdxs
+                              if fuelDefault && checkExistential && j + 1 < totalFields then
+                                let sortInstTy :=
+                                  if numParams == 0 || paramArgs.isEmpty then fTy
+                                  else substBVarsAt numParams paramArgs false j fTy
+                                if exprMentionsNonPropSortAux lookupTypeDef? lookupInductInfo? 32
+                                    [] sortInstTy lookupCtorArity? then
+                                  j :: ctorTypeIdxs
+                                else ctorTypeIdxs
                               else ctorTypeIdxs
                             (j + 1, ctorTypeIdxs', false)) (0, [], false)).2.2
             | none =>
@@ -1224,8 +1223,7 @@ def typeReturnsCostedAux (lookupTypeDef? : Name → List Level → Option Lean.E
           typeReturnsCostedAux lookupTypeDef? lookupInductInfo? fuelDefault checkExistential
             (unfoldFuel - 1) walkFuel visited existTypeVars reduced lookupCtorArity?
       | .proj structName idx s =>
-        let projVisited := visited.map Prod.fst
-        match reduceProjFieldAux lookupTypeDef? lookupCtorArity? unfoldFuel projVisited
+        match reduceProjFieldAux lookupTypeDef? lookupCtorArity? unfoldFuel
             structName idx s args with
         | some fieldExpr =>
           if unfoldFuel == 0 then fuelDefault
@@ -1271,18 +1269,18 @@ def typeReturnsCostedFailClosed (lookupTypeDef? : Name → List Level → Option
     lookupCtorArity?
 
 def motiveDirectlyReturnsCostedAux (lookupTypeDef? : Name → List Level → Option Lean.Expr) :
-    Nat → Nat → List Name → Lean.Expr → Bool
-  | _, 0, _, _ => false
-  | unfoldFuel, walkFuel + 1, visited, e =>
+    Nat → Nat → Lean.Expr → Bool
+  | _, 0, _ => false
+  | unfoldFuel, walkFuel + 1, e =>
     match stripMData e with
     | .forallE _ _ body _ =>
-      motiveDirectlyReturnsCostedAux lookupTypeDef? unfoldFuel walkFuel visited body
+      motiveDirectlyReturnsCostedAux lookupTypeDef? unfoldFuel walkFuel body
     | .lam _ _ body _ =>
-      motiveDirectlyReturnsCostedAux lookupTypeDef? unfoldFuel walkFuel visited body
+      motiveDirectlyReturnsCostedAux lookupTypeDef? unfoldFuel walkFuel body
     | .letE _ _ val body _ =>
       if unfoldFuel == 0 then false
       else
-        motiveDirectlyReturnsCostedAux lookupTypeDef? (unfoldFuel - 1) walkFuel visited
+        motiveDirectlyReturnsCostedAux lookupTypeDef? (unfoldFuel - 1) walkFuel
           (substBVarsAt 1 [val] true 0 body)
     | core =>
       let (head, args) := appHeadAndArgs core
@@ -1295,27 +1293,23 @@ def motiveDirectlyReturnsCostedAux (lookupTypeDef? : Name → List Level → Opt
             AcornArtifacts.nameEq c `PProd.casesOn then
           match args[4]? with
           | some branch =>
-            motiveDirectlyReturnsCostedAux lookupTypeDef? unfoldFuel walkFuel visited branch
+            motiveDirectlyReturnsCostedAux lookupTypeDef? unfoldFuel walkFuel branch
           | none => false
         else if AcornArtifacts.nameEq c `ite || AcornArtifacts.nameEq c `dite then
           match args[3]?, args[4]? with
           | some tBranch, some fBranch =>
-            motiveDirectlyReturnsCostedAux lookupTypeDef? unfoldFuel walkFuel visited tBranch &&
-            motiveDirectlyReturnsCostedAux lookupTypeDef? unfoldFuel walkFuel visited fBranch
+            motiveDirectlyReturnsCostedAux lookupTypeDef? unfoldFuel walkFuel tBranch &&
+            motiveDirectlyReturnsCostedAux lookupTypeDef? unfoldFuel walkFuel fBranch
           | _, _ => false
         else
           match lookupTypeDef? c us with
           | some body =>
-            let (k, inner) := peelMaxLams args.length body
-            let isProjBVar := match inner with | .bvar _ => true | _ => false
-            if !isProjBVar && visited.any (AcornArtifacts.nameEq · c) then false
-            else if unfoldFuel == 0 then false
+            if unfoldFuel == 0 then false
             else
+              let (k, inner) := peelMaxLams args.length body
               let inst := if k == 0 then inner else substBVarsAt k (args.take k) true 0 inner
               let reduced := (args.drop k).foldl Lean.Expr.app inst
-              let visited' := if isProjBVar then visited else c :: visited
-              motiveDirectlyReturnsCostedAux lookupTypeDef? (unfoldFuel - 1) walkFuel visited'
-                reduced
+              motiveDirectlyReturnsCostedAux lookupTypeDef? (unfoldFuel - 1) walkFuel reduced
           | none => false
       | .lam _ _ _ _ =>
         if args.isEmpty || unfoldFuel == 0 then false
@@ -1323,18 +1317,18 @@ def motiveDirectlyReturnsCostedAux (lookupTypeDef? : Name → List Level → Opt
           let (k, inner) := peelMaxLams args.length head
           let inst := substBVarsAt k (args.take k) true 0 inner
           let reduced := (args.drop k).foldl Lean.Expr.app inst
-          motiveDirectlyReturnsCostedAux lookupTypeDef? (unfoldFuel - 1) walkFuel visited reduced
+          motiveDirectlyReturnsCostedAux lookupTypeDef? (unfoldFuel - 1) walkFuel reduced
       | .letE _ _ val body _ =>
         if unfoldFuel == 0 then false
         else
           let inst := substBVarsAt 1 [val] true 0 body
           let reduced := args.foldl Lean.Expr.app inst
-          motiveDirectlyReturnsCostedAux lookupTypeDef? (unfoldFuel - 1) walkFuel visited reduced
+          motiveDirectlyReturnsCostedAux lookupTypeDef? (unfoldFuel - 1) walkFuel reduced
       | _ => false
 
 def motiveDirectlyReturnsCosted (lookupTypeDef? : Name → List Level → Option Lean.Expr)
     (e : Lean.Expr) : Bool :=
-  motiveDirectlyReturnsCostedAux lookupTypeDef? 32 2048 [] e
+  motiveDirectlyReturnsCostedAux lookupTypeDef? 32 2048 e
 
 def functorIsSafeNonCostedAux (lookupDef? : Name → List Level → Option Lean.Expr) :
     Nat → List Name → Lean.Expr → Bool

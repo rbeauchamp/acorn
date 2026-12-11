@@ -107,8 +107,9 @@ private def lookupInductInfoUncached (env : Environment) (n : Name) (us : List L
   match env.find? n with
   | some (.inductInfo iv) =>
     let ivType := substLevelParams iv.levelParams us iv.type
+    let isRec := iv.isRec || iv.isNested || iv.all.length > 1
     if exprIsProp (forallReturnType ivType) then
-      some (.induct true iv.numParams [])
+      some (.induct true isRec iv.numParams [])
     else
       let ctorFields := iv.ctors.foldl (fun acc ctorName =>
         match env.find? ctorName with
@@ -116,7 +117,7 @@ private def lookupInductInfoUncached (env : Environment) (n : Name) (us : List L
           let ciType := substLevelParams ci.levelParams us ci.type
           extractCtorFields iv.numParams ciType :: acc
         | _ => acc) []
-      some (.induct false iv.numParams ctorFields)
+      some (.induct false isRec iv.numParams ctorFields)
   | some info =>
     let infoType := substLevelParams info.levelParams us info.type
     if exprIsProp (forallReturnType infoType) then some .propHead else some .nonInduct
@@ -332,17 +333,17 @@ private def lookupOpHelperM (ctx : WorkerCtx) (cacheRef : IO.Ref WorkerCache)
   return v
 
 private def reduceProjStackM (ctx : WorkerCtx) (cacheRef : IO.Ref WorkerCache) :
-    Nat → List Name → List ProjStackFrame → Lean.Expr → IO (Option Lean.Expr)
-  | 0, _, _, _ => pure none
-  | fuel + 1, visited, stack, e => do
+    Nat → List ProjStackFrame → Lean.Expr → IO (Option Lean.Expr)
+  | 0, _, _ => pure none
+  | fuel + 1, stack, e => do
     match finishProjStack? e stack with
     | some doneExpr => pure (some doneExpr)
     | none =>
       match stripMData e with
       | .letE _ _ val body _ =>
-        reduceProjStackM ctx cacheRef fuel visited stack (substBVarsAt 1 [val] true 0 body)
+        reduceProjStackM ctx cacheRef fuel stack (substBVarsAt 1 [val] true 0 body)
       | .proj structName idx s =>
-        reduceProjStackM ctx cacheRef fuel visited (.proj structName idx :: stack) s
+        reduceProjStackM ctx cacheRef fuel (.proj structName idx :: stack) s
       | core =>
         let (head, args) := appHeadAndArgs core
         let stack' := pushProjApp args stack
@@ -360,7 +361,7 @@ private def reduceProjStackM (ctx : WorkerCtx) (cacheRef : IO.Ref WorkerCache) :
                   idx < numFields && ctorArgs.length == numParams + numFields then
                 match ctorArgs[numParams + idx]? with
                 | some fieldExpr =>
-                  reduceProjStackM ctx cacheRef fuel visited restStack fieldExpr
+                  reduceProjStackM ctx cacheRef fuel restStack fieldExpr
                 | none => pure none
               else pure none
             | _ => pure none
@@ -372,13 +373,9 @@ private def reduceProjStackM (ctx : WorkerCtx) (cacheRef : IO.Ref WorkerCache) :
                 | .app a :: rest => (a, rest)
                 | other => ([], other)
               let (k, inner) := peelMaxLams callArgs.length body
-              let isProjBVar := match inner with | .bvar _ => true | _ => false
-              if !isProjBVar && visited.any (AcornArtifacts.nameEq · c) then pure none
-              else
-                let inst := if k == 0 then inner else substBVarsAt k (callArgs.take k) true 0 inner
-                let nextStack := pushProjApp (callArgs.drop k) restStack
-                let visited' := if isProjBVar then visited else c :: visited
-                reduceProjStackM ctx cacheRef fuel visited' nextStack inst
+              let inst := if k == 0 then inner else substBVarsAt k (callArgs.take k) true 0 inner
+              let nextStack := pushProjApp (callArgs.drop k) restStack
+              reduceProjStackM ctx cacheRef fuel nextStack inst
             | none => pure none
         | .lam _ _ _ _ =>
           match stack' with
@@ -388,22 +385,22 @@ private def reduceProjStackM (ctx : WorkerCtx) (cacheRef : IO.Ref WorkerCache) :
               let (k, inner) := peelMaxLams callArgs.length head
               let inst := substBVarsAt k (callArgs.take k) true 0 inner
               let nextStack := pushProjApp (callArgs.drop k) restStack
-              reduceProjStackM ctx cacheRef fuel visited nextStack inst
+              reduceProjStackM ctx cacheRef fuel nextStack inst
           | _ => pure none
         | .letE _ _ val body _ =>
           let inst := substBVarsAt 1 [val] true 0 body
-          reduceProjStackM ctx cacheRef fuel visited stack' inst
+          reduceProjStackM ctx cacheRef fuel stack' inst
         | .proj structName idx s =>
-          reduceProjStackM ctx cacheRef fuel visited (.proj structName idx :: stack') s
+          reduceProjStackM ctx cacheRef fuel (.proj structName idx :: stack') s
         | _ => pure none
 
 private def reduceProjFieldM (ctx : WorkerCtx) (cacheRef : IO.Ref WorkerCache)
-    (fuel : Nat) (visited : List Name) (structName : Name) (idx : Nat)
+    (fuel : Nat) (structName : Name) (idx : Nat)
     (s : Lean.Expr) (extraArgs : List Lean.Expr := []) : IO (Option Lean.Expr) :=
   let initStack :=
     if extraArgs.isEmpty then [ProjStackFrame.proj structName idx]
     else [ProjStackFrame.proj structName idx, ProjStackFrame.app extraArgs]
-  reduceProjStackM ctx cacheRef fuel visited initStack s
+  reduceProjStackM ctx cacheRef fuel initStack s
 
 private def stripLeadingBindersFast : Lean.Expr → Lean.Expr
   | .mdata _ inner => stripLeadingBindersFast inner
@@ -476,20 +473,14 @@ private def exprMentionsSortM (ctx : WorkerCtx) (cacheRef : IO.Ref WorkerCache)
               match ← lookupTypeDefM ctx cacheRef c us with
               | some body =>
                 let (k, inner) := peelMaxLams args.length body
-                let isProjBVar := match inner with | .bvar _ => true | _ => false
-                match if isProjBVar then none
-                    else (visited.find? fun (n, _) => AcornArtifacts.nameEq n c).map Prod.snd with
-                | some d => pure (false, d, false)
-                | none =>
-                  let inst := if k == 0 then inner else substBVarsAt k (args.take k) true 0 inner
-                  let reduced := (args.drop k).foldl Lean.Expr.app inst
-                  let visited' := if isProjBVar then visited else (c, myDepth) :: visited
-                  let nextHigh := if args.isEmpty then [] else highSortVars'
-                  exprMentionsSortM ctx cacheRef requireGeTwo fuel visited' nextHigh reduced
+                let inst := if k == 0 then inner else substBVarsAt k (args.take k) true 0 inner
+                let reduced := (args.drop k).foldl Lean.Expr.app inst
+                let nextHigh := if args.isEmpty then [] else highSortVars'
+                exprMentionsSortM ctx cacheRef requireGeTwo fuel visited nextHigh reduced
               | none =>
                 match ← lookupInductInfoM ctx cacheRef c us with
                 | some .propHead => pure (false, infDepth, false)
-                | some (.induct isProp numParams ctorFields) =>
+                | some (.induct isProp isRec numParams ctorFields) =>
                   if isProp then
                     pure (false, infDepth, false)
                   else do
@@ -506,11 +497,13 @@ private def exprMentionsSortM (ctx : WorkerCtx) (cacheRef : IO.Ref WorkerCache)
                     if hit then
                       pure (true, infDepth, hitFc)
                     else
-                      match (visited.find? fun (n, _) => AcornArtifacts.nameEq n c).map Prod.snd with
+                      match (if isRec then
+                          (visited.find? fun (n, _) => AcornArtifacts.nameEq n c).map Prod.snd
+                        else none) with
                       | some d => pure (false, min minD d, fc)
                       | none =>
                         let paramArgs := args.take numParams
-                        let visited' := (c, myDepth) :: visited
+                        let visited' := if isRec then (c, myDepth) :: visited else visited
                         for fields in ctorFields do
                           let mut j := 0
                           for fTy in fields do
@@ -555,8 +548,7 @@ private def exprMentionsSortM (ctx : WorkerCtx) (cacheRef : IO.Ref WorkerCache)
           exprMentionsSortM ctx cacheRef requireGeTwo fuel visited highSortVars'
             (args.foldl Lean.Expr.app inst)
         | .proj structName idx s => do
-          let projVisited := visited.map Prod.fst
-          match ← reduceProjFieldM ctx cacheRef fuel projVisited structName idx s args with
+          match ← reduceProjFieldM ctx cacheRef fuel structName idx s args with
           | some fieldExpr =>
             exprMentionsSortM ctx cacheRef requireGeTwo fuel visited highSortVars' fieldExpr
           | none =>
@@ -742,19 +734,13 @@ private def typeReturnsCostedM (ctx : WorkerCtx) (cacheRef : IO.Ref WorkerCache)
           else
             match ← lookupTypeDefM ctx cacheRef c us with
             | some body =>
-              let (k, inner) := peelMaxLams args.length body
-              let isProjBVar := match inner with | .bvar _ => true | _ => false
-              match if isProjBVar then none
-                  else (visited.find? fun (n, _, _) => AcornArtifacts.nameEq n c).map (·.2.2) with
-              | some d => pure (false, d, false)
-              | none =>
-                if unfoldFuel == 0 then pure (fuelDefault, infDepth, true)
-                else
-                  let inst := if k == 0 then inner else substBVarsAt k (args.take k) true 0 inner
-                  let reduced := (args.drop k).foldl Lean.Expr.app inst
-                  let visited' := if isProjBVar then visited else (c, [], myDepth) :: visited
-                  typeReturnsCostedM ctx cacheRef fuelDefault checkExistential (unfoldFuel - 1)
-                    walkFuel visited' existTypeVars reduced
+              if unfoldFuel == 0 then pure (fuelDefault, infDepth, true)
+              else
+                let (k, inner) := peelMaxLams args.length body
+                let inst := if k == 0 then inner else substBVarsAt k (args.take k) true 0 inner
+                let reduced := (args.drop k).foldl Lean.Expr.app inst
+                typeReturnsCostedM ctx cacheRef fuelDefault checkExistential (unfoldFuel - 1)
+                  walkFuel visited existTypeVars reduced
             | none =>
               match ← lookupInductInfoM ctx cacheRef c us with
               | some .propHead => pure (false, infDepth, false)
@@ -783,7 +769,7 @@ private def typeReturnsCostedM (ctx : WorkerCtx) (cacheRef : IO.Ref WorkerCache)
                       else pure (false, df, ft || ff)
                   | _, _ => pure (false, infDepth, false)
                 else pure (false, infDepth, false)
-              | some (.induct isProp numParams ctorFields) =>
+              | some (.induct isProp isRec numParams ctorFields) =>
                 if isProp then pure (false, infDepth, false)
                 else do
                   let paramArgs := args.take numParams
@@ -797,6 +783,7 @@ private def typeReturnsCostedM (ctx : WorkerCtx) (cacheRef : IO.Ref WorkerCache)
                   else
                     let mut minD := idxMinD
                     let mut fc := idxFc
+                    let mut paramFc := false
                     let mut maskRev : List Bool := []
                     if numParams != 0 && !paramArgs.isEmpty then
                       for pa in paramArgs do
@@ -804,15 +791,24 @@ private def typeReturnsCostedM (ctx : WorkerCtx) (cacheRef : IO.Ref WorkerCache)
                           checkExistential unfoldFuel walkFuel visited existTypeVars pa
                         maskRev := pr :: maskRev
                         if !pr && pd < minD then minD := pd
-                        if pf then fc := true
+                        if pf then
+                          fc := true
+                          paramFc := true
                     let paramMask := maskRev.reverse
-                    match (visited.find? fun (n, m, _) =>
-                        AcornArtifacts.nameEq n c && m == paramMask).map (·.2.2) with
+                    match (if isRec then
+                        (visited.find? fun (n, m, _) =>
+                          AcornArtifacts.nameEq n c && m == paramMask).map (·.2.2)
+                      else none) with
                     | some d => pure (false, min minD d, fc)
                     | none =>
                       if unfoldFuel == 0 then pure (fuelDefault, infDepth, true)
                       else
-                        let visited' := (c, paramMask, myDepth) :: visited
+                        let visited' := if isRec then (c, paramMask, myDepth) :: visited else visited
+                        let effectiveParamArgs : List Lean.Expr :=
+                          if numParams == 0 || paramArgs.isEmpty then []
+                          else
+                            (paramArgs.zip paramMask).map fun (pa, pr) =>
+                              if pr then .const `Acorn.Costed [] else pa
                         let mut hit := false
                         let mut hitFc := false
                         for fields in ctorFields do
@@ -822,8 +818,8 @@ private def typeReturnsCostedM (ctx : WorkerCtx) (cacheRef : IO.Ref WorkerCache)
                           let mut j := 0
                           for fTy in fields do
                             let instTy :=
-                              if numParams == 0 || paramArgs.isEmpty then fTy
-                              else substBVarsAt numParams paramArgs false j fTy
+                              if numParams == 0 || effectiveParamArgs.isEmpty then fTy
+                              else substBVarsAt numParams effectiveParamArgs false j fTy
                             let fieldExistVars :=
                               if fuelDefault then
                                 let localExist :=
@@ -837,13 +833,16 @@ private def typeReturnsCostedM (ctx : WorkerCtx) (cacheRef : IO.Ref WorkerCache)
                               instTy
                             if fr then
                               hit := true
-                              hitFc := ff || sortFcAny
+                              hitFc := ff || sortFcAny || paramFc
                               break
                             if fd < minD then minD := fd
                             if ff then fc := true
                             if fuelDefault && checkExistential && j + 1 < totalFields then
+                              let sortInstTy :=
+                                if numParams == 0 || paramArgs.isEmpty then fTy
+                                else substBVarsAt numParams paramArgs false j fTy
                               let (hasSort, _, sortFc) ←
-                                exprMentionsNonPropSortM ctx cacheRef 32 [] instTy
+                                exprMentionsNonPropSortM ctx cacheRef 32 [] sortInstTy
                               if hasSort then ctorTypeIdxs := j :: ctorTypeIdxs
                               if sortFc then
                                 fc := true
@@ -871,8 +870,7 @@ private def typeReturnsCostedM (ctx : WorkerCtx) (cacheRef : IO.Ref WorkerCache)
             typeReturnsCostedM ctx cacheRef fuelDefault checkExistential (unfoldFuel - 1) walkFuel
               visited existTypeVars reduced
         | .proj structName idx s => do
-          let projVisited := visited.map Prod.fst
-          match ← reduceProjFieldM ctx cacheRef unfoldFuel projVisited structName idx s args with
+          match ← reduceProjFieldM ctx cacheRef unfoldFuel structName idx s args with
           | some fieldExpr =>
             if unfoldFuel == 0 then pure (fuelDefault, infDepth, true)
             else
@@ -904,15 +902,15 @@ private def typeReturnsCostedM (ctx : WorkerCtx) (cacheRef : IO.Ref WorkerCache)
       return (false, minD, fuelCap)
 
 private def isNonPropSortExprM (ctx : WorkerCtx) (cacheRef : IO.Ref WorkerCache) :
-    Nat → List Name → Lean.Expr → IO Bool
-  | 0, _, _ => pure false
-  | fuel + 1, visited, e => do
+    Nat → Lean.Expr → IO Bool
+  | 0, _ => pure false
+  | fuel + 1, e => do
     let core := stripMData (forallReturnType e)
     match core with
     | .sort l => pure (!levelIsZero l)
-    | .lam _ _ body _ => isNonPropSortExprM ctx cacheRef fuel visited body
+    | .lam _ _ body _ => isNonPropSortExprM ctx cacheRef fuel body
     | .letE _ _ val body _ =>
-      isNonPropSortExprM ctx cacheRef fuel visited (substBVarsAt 1 [val] true 0 body)
+      isNonPropSortExprM ctx cacheRef fuel (substBVarsAt 1 [val] true 0 body)
     | _ =>
       let (head, args) := appHeadAndArgs core
       match head with
@@ -922,25 +920,21 @@ private def isNonPropSortExprM (ctx : WorkerCtx) (cacheRef : IO.Ref WorkerCache)
           let (k, inner) := peelMaxLams args.length head
           let inst := substBVarsAt k (args.take k) true 0 inner
           let reduced := (args.drop k).foldl Lean.Expr.app inst
-          isNonPropSortExprM ctx cacheRef fuel visited reduced
+          isNonPropSortExprM ctx cacheRef fuel reduced
       | .const c us =>
         match ← lookupTypeDefM ctx cacheRef c us with
         | some body =>
           let (k, inner) := peelMaxLams args.length body
-          let isProjBVar := match inner with | .bvar _ => true | _ => false
-          if !isProjBVar && visited.any (AcornArtifacts.nameEq · c) then pure false
-          else
-            let inst := if k == 0 then inner else substBVarsAt k (args.take k) true 0 inner
-            let reduced := (args.drop k).foldl Lean.Expr.app inst
-            let visited' := if isProjBVar then visited else c :: visited
-            isNonPropSortExprM ctx cacheRef fuel visited' reduced
+          let inst := if k == 0 then inner else substBVarsAt k (args.take k) true 0 inner
+          let reduced := (args.drop k).foldl Lean.Expr.app inst
+          isNonPropSortExprM ctx cacheRef fuel reduced
         | none => pure false
       | _ => pure false
 
 private def witnessTypeMayReturnCostedM (ctx : WorkerCtx) (cacheRef : IO.Ref WorkerCache) :
-    Nat → List Name → List Nat → Lean.Expr → IO Bool
-  | 0, _, _, _ => pure true
-  | fuel + 1, visited, existVars, e => do
+    Nat → List Nat → Lean.Expr → IO Bool
+  | 0, _, _ => pure true
+  | fuel + 1, existVars, e => do
     match stripMData e with
     | .sort l => pure (!levelIsZero l)
     | .forallE _ dom body _ =>
@@ -949,16 +943,16 @@ private def witnessTypeMayReturnCostedM (ctx : WorkerCtx) (cacheRef : IO.Ref Wor
         else do pure (← exprMentionsNonPropSortM ctx cacheRef 32 [] dom).1
       let shifted := if existVars.isEmpty then [] else existVars.map (· + 1)
       let exist' := if domHasSort then 0 :: shifted else shifted
-      witnessTypeMayReturnCostedM ctx cacheRef fuel visited exist' body
+      witnessTypeMayReturnCostedM ctx cacheRef fuel exist' body
     | .lam _ dom body _ =>
       let domHasSort ←
         if exprHasAnyBVar existVars dom then pure true
         else do pure (← exprMentionsNonPropSortM ctx cacheRef 32 [] dom).1
       let shifted := if existVars.isEmpty then [] else existVars.map (· + 1)
       let exist' := if domHasSort then 0 :: shifted else shifted
-      witnessTypeMayReturnCostedM ctx cacheRef fuel visited exist' body
+      witnessTypeMayReturnCostedM ctx cacheRef fuel exist' body
     | .letE _ _ val body _ =>
-      witnessTypeMayReturnCostedM ctx cacheRef fuel visited existVars
+      witnessTypeMayReturnCostedM ctx cacheRef fuel existVars
         (substBVarsAt 1 [val] true 0 body)
     | core =>
       let (head, args) := appHeadAndArgs core
@@ -970,17 +964,13 @@ private def witnessTypeMayReturnCostedM (ctx : WorkerCtx) (cacheRef : IO.Ref Wor
           match ← lookupTypeDefM ctx cacheRef c us with
           | some body =>
             let (k, inner) := peelMaxLams args.length body
-            let isProjBVar := match inner with | .bvar _ => true | _ => false
-            if !isProjBVar && visited.any (AcornArtifacts.nameEq · c) then pure true
-            else
-              let inst := if k == 0 then inner else substBVarsAt k (args.take k) true 0 inner
-              let reduced := (args.drop k).foldl Lean.Expr.app inst
-              let visited' := if isProjBVar then visited else c :: visited
-              witnessTypeMayReturnCostedM ctx cacheRef fuel visited' existVars reduced
+            let inst := if k == 0 then inner else substBVarsAt k (args.take k) true 0 inner
+            let reduced := (args.drop k).foldl Lean.Expr.app inst
+            witnessTypeMayReturnCostedM ctx cacheRef fuel existVars reduced
           | none =>
             match ← lookupInductInfoM ctx cacheRef c us with
             | some .propHead => pure false
-            | some (.induct _ _ _) =>
+            | some (.induct _ _ _ _) =>
               pure (← typeReturnsCostedM ctx cacheRef true true 32 2048 [] existVars core).1
             | _ => pure true
       | .lam _ _ _ _ =>
@@ -989,10 +979,10 @@ private def witnessTypeMayReturnCostedM (ctx : WorkerCtx) (cacheRef : IO.Ref Wor
           let (k, inner) := peelMaxLams args.length head
           let inst := substBVarsAt k (args.take k) true 0 inner
           let reduced := (args.drop k).foldl Lean.Expr.app inst
-          witnessTypeMayReturnCostedM ctx cacheRef fuel visited existVars reduced
+          witnessTypeMayReturnCostedM ctx cacheRef fuel existVars reduced
       | .letE _ _ val body _ =>
         let inst := substBVarsAt 1 [val] true 0 body
-        witnessTypeMayReturnCostedM ctx cacheRef fuel visited existVars
+        witnessTypeMayReturnCostedM ctx cacheRef fuel existVars
           (args.foldl Lean.Expr.app inst)
       | _ => pure true
 
@@ -1038,8 +1028,8 @@ private def existentialBodyMayPackCostedM (ctx : WorkerCtx) (cacheRef : IO.Ref W
               let instTy :=
                 if envArgs.isEmpty then fTy
                 else substBVarsAt envArgs.length envArgs false 0 fTy
-              if ← isNonPropSortExprM ctx cacheRef 16 [] instTy then
-                if ← witnessTypeMayReturnCostedM ctx cacheRef 32 [] existVars fArg then
+              if ← isNonPropSortExprM ctx cacheRef 16 instTy then
+                if ← witnessTypeMayReturnCostedM ctx cacheRef 32 existVars fArg then
                   return true
               else if (← typeReturnsCostedM ctx cacheRef true false 32 2048 [] existVars instTy).1 then
                 return true
