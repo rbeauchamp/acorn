@@ -8,11 +8,11 @@ To serve [Acorn's mission](../../MISSION.md) in the spirit of Rich Sutton's Opti
 
 ## Status
 
-Accepted (owner-confirmed 2026-12-11, Option A). Refines [ADR-0004](0004-intent-first-formal-specification-method.md) by retiring *lean/AcornVerif/Intent/OwnersLog.lean*, *LeanIntent.Confirmation.Read.check*, and *check-owners-log* while keeping all three formal `lean-intent` checks active in `lean/AcornTools/Intent.lean` (`intent-check`) and recording the owner's mission-level escalation boundary in [AGENTS.md](../../AGENTS.md), [CONTRIBUTING.md](../../CONTRIBUTING.md), [review protocol](../review-protocol.md), and [verification](../verification.md).
+Accepted (owner-confirmed 2026-12-11, Option A). Refines [ADR-0004](0004-intent-first-formal-specification-method.md) by retiring *lean/AcornVerif/Intent/OwnersLog.lean*, *LeanIntent.Confirmation.Read.check*, and *check-owners-log* while keeping all three formal `lean-intent` checks active in `lean/AcornTools/Intent.lean` (`intent-check`), recording the owner's mission-level escalation boundary in [AGENTS.md](../../AGENTS.md), and updating [CONTRIBUTING.md](../../CONTRIBUTING.md), [review protocol](../review-protocol.md), and [verification](../verification.md).
 
 ## Context
 
-Under [ADR-0004](0004-intent-first-formal-specification-method.md), Acorn ran `lean-intent`'s full five-step workflow, including an append-only Lean confirmation log (*lean/AcornVerif/Intent/OwnersLog.lean*) verified by *LeanIntent.Confirmation.Read.check* inside `intent-check` and by a ~390-line Lean AST parser (*check-owners-log*) inside `scripts/tracked-files.sh`, `scripts/gate.sh`, and `.github/workflows/verify.yml`.
+Under [ADR-0004](0004-intent-first-formal-specification-method.md), Acorn ran `lean-intent`'s full five-step workflow, including an append-only Lean confirmation log (*lean/AcornVerif/Intent/OwnersLog.lean*) verified by *LeanIntent.Confirmation.Read.check* inside `intent-check` and by a ~390-line Lean AST parser (*check-owners-log*) in `scripts/tracked-files.sh`, invoked by `scripts/gate.sh` and `.github/workflows/verify.yml`.
 
 Over time, operational experience exposed a clear structural split between the formal value of `lean-intent` and the clerical overhead of the owners' log:
 
