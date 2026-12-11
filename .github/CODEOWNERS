@@ -70,6 +70,10 @@
 # referenced by /docs/review-protocol.md. A change to it is the owner's to review.
 /docs/adr/0007-two-stage-discovery-and-zero-run-policy.md @rbeauchamp
 
+# ADR-0009 refines ADR-0007's Band-2 autopsy, read-only unmodified Phase-0 comparator,
+# and hard no-parameter-promotion governance rules. A change to it is the owner's to review.
+/docs/adr/0009-band-2-autopsy-and-read-only-phase-0-comparators.md @rbeauchamp
+
 # The owners' log of declarations, delegations, and confirmations read by intent-check.
 # It is append-only: existing recorded statements must never be edited, reordered, or deleted.
 /lean/AcornVerif/Intent/OwnersLog.lean @rbeauchamp
