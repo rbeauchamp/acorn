@@ -97,7 +97,7 @@ structure Config where
 @[expose] def defaultEpsilon : Binary32 := ⟨0x3d4ccccd⟩
 
 @[expose] def defaultUnitWork (maxTokens maxScalars actCount : Nat) : Nat :=
-  1 + maxTokens + maxScalars + 64 * 16 + actCount * (64 + 64 + 1) * 4
+  2 * maxTokens + 2 * maxScalars + 523 * actCount + 14864
 
 @[expose] def Config.forWire (w : Acorn.Wire.WireInterface) : Config where
   tokenBuckets := 32

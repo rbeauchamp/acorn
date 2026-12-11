@@ -221,27 +221,35 @@ theorem r2a2Cap_stepCosted_exact_and_poly (w : WireInterface) (state : WireState
     fun κ => r2a2CapStepCosted_within w state percept κ,
     fun hWf => r2a2CapStepCosted_wire_linear w state percept hWf⟩
 
-theorem r2a2Cap_wireStepUnitWorkBound_envelope_ratio (w : WireInterface) :
-    (r2a2CapWireFactory.envelope w).maxStepWorkUnits.toNat < r2a2CapWireStepUnitWorkBound w ∧
-    r2a2CapWireStepUnitWorkBound w ≤
-      14 * (r2a2CapWireFactory.envelope w).maxStepWorkUnits.toNat := by
+theorem r2a2CapWireFactory_envelope_maxStepWorkUnits_eq (w : WireInterface) :
+    (r2a2CapWireFactory.envelope w).maxStepWorkUnits.toNat = r2a2CapWireStepUnitWorkBound w := by
   rw [r2a2CapWireFactory_envelope_eq]
   unfold r2a2CapEnvelope Config.forWire defaultUnitWork r2a2CapWireStepUnitWorkBound
   have h1 : w.iface.maxTokens ≤ Acorn.Wire.maxWireTokens := w.tokensBounded
   have h2 : w.iface.maxScalars ≤ Acorn.Wire.maxWireScalars := w.scalarsBounded
   have h3 : w.iface.maxActions.word.toNat ≤ Acorn.Wire.maxWireActions := w.actionsBounded
-  have hActPos : 0 < w.iface.maxActions.word.toNat := w.iface.maxActions.positive
   unfold Acorn.Wire.maxWireTokens at h1
   unfold Acorn.Wire.maxWireScalars at h2
   unfold Acorn.Wire.maxWireActions at h3
-  have hFits : 1 + w.iface.maxTokens + w.iface.maxScalars + 64 * 16 +
-      w.iface.maxActions.word.toNat * (64 + 64 + 1) * 4 < 2 ^ 64 := by omega
-  change (UInt64.ofNat (1 + w.iface.maxTokens + w.iface.maxScalars + 64 * 16 +
-      w.iface.maxActions.word.toNat * (64 + 64 + 1) * 4)).toNat < _ ∧
-    _ ≤ 14 * (UInt64.ofNat (1 + w.iface.maxTokens + w.iface.maxScalars + 64 * 16 +
-      w.iface.maxActions.word.toNat * (64 + 64 + 1) * 4)).toNat
+  have hFits : 2 * w.iface.maxTokens + 2 * w.iface.maxScalars +
+      523 * w.iface.maxActions.word.toNat + 14864 < 2 ^ 64 := by omega
+  change (UInt64.ofNat (2 * w.iface.maxTokens + 2 * w.iface.maxScalars +
+      523 * w.iface.maxActions.word.toNat + 14864)).toNat = _
   rw [UInt64.toNat_ofNat', Nat.mod_eq_of_lt hFits]
-  omega
+
+theorem r2a2CapWireFactory_envelope_stepWork_sound (w : WireInterface) (state : WireState w)
+    (percept : PolyPercept w.iface) (hWf : WellFormedState w state) :
+    (stepCosted w state percept).Within (fun _ => 1)
+      (r2a2CapWireFactory.envelope w).maxStepWorkUnits.toNat := by
+  rw [r2a2CapWireFactory_envelope_maxStepWorkUnits_eq w]
+  exact r2a2CapStepCosted_wire_linear w state percept hWf
+
+theorem r2a2Cap_wireStepUnitWorkBound_envelope_ratio (w : WireInterface) :
+    (r2a2CapWireFactory.envelope w).maxStepWorkUnits.toNat = r2a2CapWireStepUnitWorkBound w ∧
+    r2a2CapWireStepUnitWorkBound w ≤
+      14 * (r2a2CapWireFactory.envelope w).maxStepWorkUnits.toNat := by
+  have hEq := r2a2CapWireFactory_envelope_maxStepWorkUnits_eq w
+  exact ⟨hEq, by rw [hEq]; omega⟩
 
 theorem r2a2Cap_runRawTrace_preserves_wellFormed (w : WireInterface)
     (ps : List (PolyPercept w.iface)) :
@@ -747,19 +755,8 @@ theorem r2a2CapWireWork_eq (w : WireInterface) {W : WorldInterface.World}
     r2a2CapWireWork w perceptOf overflowPenalty r2a2CapSnapshotFactory m pair =
       r2a2CapWireStepUnitWorkBound w := by
   have hEnvPos : 1 ≤ (r2a2CapWireFactory.envelope w).maxStepWorkUnits.toNat := by
-    rw [r2a2CapWireFactory_envelope_eq]
-    unfold r2a2CapEnvelope Config.forWire defaultUnitWork
-    have h1 : w.iface.maxTokens ≤ Acorn.Wire.maxWireTokens := w.tokensBounded
-    have h2 : w.iface.maxScalars ≤ Acorn.Wire.maxWireScalars := w.scalarsBounded
-    have h3 : w.iface.maxActions.word.toNat ≤ Acorn.Wire.maxWireActions := w.actionsBounded
-    unfold Acorn.Wire.maxWireTokens at h1
-    unfold Acorn.Wire.maxWireScalars at h2
-    unfold Acorn.Wire.maxWireActions at h3
-    have hFits : 1 + w.iface.maxTokens + w.iface.maxScalars + 64 * 16 +
-        w.iface.maxActions.word.toNat * (64 + 64 + 1) * 4 < 2 ^ 64 := by omega
-    change 1 ≤ (UInt64.ofNat (1 + w.iface.maxTokens + w.iface.maxScalars + 64 * 16 +
-      w.iface.maxActions.word.toNat * (64 + 64 + 1) * 4)).toNat
-    rw [UInt64.toNat_ofNat', Nat.mod_eq_of_lt hFits]
+    rw [r2a2CapWireFactory_envelope_maxStepWorkUnits_eq w]
+    unfold r2a2CapWireStepUnitWorkBound
     omega
   unfold r2a2CapWireWork
   dsimp only
