@@ -5,7 +5,12 @@ name: Publish CI Packages
 # pull_request_target so pull requests can never write, overwrite, or poison any
 # GHCR package digest.
 #
-# Published packages (both strictly write-once by tag):
+# Published packages (both strictly write-once by tag; existing tags are
+# admitted only when scripts/ci-packages.sh verify-tag verifies their Sigstore
+# SLSA Provenance v1 attestation and single-layer OCI manifest fail-closed,
+# failing the run on any existing unattested tag, and new publishes retry
+# SLSA Provenance v1 attestation up to 3 bounded attempts on transient Sigstore
+# errors followed by post-publish verify-tag confirmation):
 #   1. ghcr.io/rbeauchamp/acorn-mathlib-cone:cone-<sha256>
 #      Built and pushed only when the content-addressed tag for
 #      (lean/lean-toolchain, the Mathlib-cone package subset of
@@ -18,17 +23,18 @@ name: Publish CI Packages
 #   2. ghcr.io/rbeauchamp/acorn-main-base:sha-<40hex>
 #      Built and pushed only when sha-<40hex> is absent from GHCR, after
 #      two-stage verify.sh passes on main. When acorn-mathlib-cone is unchanged
-#      and HEAD^1's Sigstore-attested acorn-main-base is available for a
-#      non-DIRTY=ALL diff, restores that verified parent base under a 300-second
-#      hard limit (failing closed on non-zero exit, and excluding the commit's
-#      dirty cone and NativeApp.Build's reverse-import closure) before running
-#      both unloosened verify.sh stages; falls back to a full cold build when
-#      acorn-mathlib-cone changed, no verified parent base is available, or the
-#      diff is DIRTY=ALL. Contains strictly
+#      and a Sigstore-attested acorn-main-base exists within the bounded
+#      first-parent ancestor window (up to 5 commits starting at HEAD^1) for a
+#      non-DIRTY=ALL diff, restores that nearest verified ancestor under a
+#      300-second hard limit (failing closed on non-zero exit, and excluding
+#      the diff's dirty cone and NativeApp.Build's reverse-import closure)
+#      before running both unloosened verify.sh stages; falls back to a full
+#      cold build when acorn-mathlib-cone changed, no verified ancestor base is
+#      available, or the diff is DIRTY=ALL. Contains strictly
 #      lean/.lake/build/{lib/lean,ir} and present packages/*/.lake/build/{lib/lean,ir}
-#      compressed with zstd -3 (no bin/, no
-#      *.rsp, no native-provenance.txt, no native-build-identity.txt, no
-#      native-source-inventory.txt) and attested with SLSA Provenance v1.
+#      compressed with zstd -3 (no bin/, no *.rsp, no native-provenance.txt,
+#      no native-build-identity.txt, no native-source-inventory.txt) and
+#      attested with SLSA Provenance v1.
 #      Attestations keep the default GitHub Attestations API storage record
 #      alongside push-to-registry: true so fork PRs verify via
 #      `gh attestation verify <manifest> --repo rbeauchamp/acorn` without
@@ -110,10 +116,11 @@ jobs:
           echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
           exit "$status"
 
-      - name: Check existing GHCR tags (write-once guard)
+      - name: Check existing GHCR tags (write-once + attestation guard)
         id: ghcr_check
-        timeout-minutes: 2
+        timeout-minutes: 3
         env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GHCR_USER: ${{ github.actor }}
           ACORN_PUBLISH_SHA: ${{ steps.commit.outputs.sha }}
@@ -145,34 +152,40 @@ jobs:
 
           existing_mathlib=''
           mathlib_rc=0
-          existing_mathlib=$(./scripts/ci-packages.sh check-tag acorn-mathlib-cone "$cone_tag") || mathlib_rc=$?
+          existing_mathlib=$(./scripts/ci-packages.sh verify-tag acorn-mathlib-cone "$cone_tag") || mathlib_rc=$?
           if [[ "$mathlib_rc" == 0 && "$existing_mathlib" =~ ^sha256:[0-9a-f]{64}$ ]]; then
             echo 'publish_mathlib=false' >> "$GITHUB_OUTPUT"
             echo "existing_mathlib_digest=$existing_mathlib" >> "$GITHUB_OUTPUT"
-            echo "acorn-mathlib-cone:${cone_tag} already exists (${existing_mathlib}); skipping publish"
+            echo "acorn-mathlib-cone:${cone_tag} already exists and is Sigstore-attested (${existing_mathlib}); skipping publish"
           elif [[ "$mathlib_rc" == 3 ]]; then
             echo 'publish_mathlib=true' >> "$GITHUB_OUTPUT"
             echo 'existing_mathlib_digest=' >> "$GITHUB_OUTPUT"
             echo "acorn-mathlib-cone:${cone_tag} not found in GHCR; will pack and publish"
+          elif [[ "$mathlib_rc" == 4 ]]; then
+            echo "::error::acorn-mathlib-cone:${cone_tag} exists in GHCR without valid Sigstore SLSA Provenance v1 attestation; refusing to skip or falsely report success."
+            exit 1
           else
-            echo "::error::Failed to query GHCR for acorn-mathlib-cone:${cone_tag} (exit $mathlib_rc)"
+            echo "::error::Failed to verify GHCR tag acorn-mathlib-cone:${cone_tag} (exit $mathlib_rc)"
             exit 1
           fi
 
           main_base_tag="sha-${ACORN_PUBLISH_SHA}"
           existing_main_base=''
           main_base_rc=0
-          existing_main_base=$(./scripts/ci-packages.sh check-tag acorn-main-base "$main_base_tag") || main_base_rc=$?
+          existing_main_base=$(./scripts/ci-packages.sh verify-tag acorn-main-base "$main_base_tag" "$ACORN_PUBLISH_SHA") || main_base_rc=$?
           if [[ "$main_base_rc" == 0 && "$existing_main_base" =~ ^sha256:[0-9a-f]{64}$ ]]; then
             echo 'publish_main_base=false' >> "$GITHUB_OUTPUT"
             echo "existing_main_base_digest=$existing_main_base" >> "$GITHUB_OUTPUT"
-            echo "acorn-main-base:${main_base_tag} already exists (${existing_main_base}); skipping publish"
+            echo "acorn-main-base:${main_base_tag} already exists and is Sigstore-attested (${existing_main_base}); skipping publish"
           elif [[ "$main_base_rc" == 3 ]]; then
             echo 'publish_main_base=true' >> "$GITHUB_OUTPUT"
             echo 'existing_main_base_digest=' >> "$GITHUB_OUTPUT"
             echo "acorn-main-base:${main_base_tag} not found in GHCR; will build, pack, and publish"
+          elif [[ "$main_base_rc" == 4 ]]; then
+            echo "::error::acorn-main-base:${main_base_tag} exists in GHCR without valid Sigstore SLSA Provenance v1 attestation; refusing to skip or falsely report success."
+            exit 1
           else
-            echo "::error::Failed to query GHCR for acorn-main-base:${main_base_tag} (exit $main_base_rc)"
+            echo "::error::Failed to verify GHCR tag acorn-main-base:${main_base_tag} (exit $main_base_rc)"
             exit 1
           fi
 
@@ -226,8 +239,45 @@ jobs:
           auth_b64=$(printf '%s:%s' "$GHCR_USER" "$GHCR_TOKEN" | base64 | tr -d '\r\n')
           (umask 077 && jq -nc --arg auth "$auth_b64" '{auths:{"ghcr.io":{auth:$auth}}}' > "${HOME}/.docker/config.json")
 
-      - name: Attest acorn-mathlib-cone provenance
+      - name: Attest acorn-mathlib-cone provenance (attempt 1/3)
+        id: attest_mathlib_1
         if: steps.ghcr_check.outputs.publish_mathlib == 'true'
+        continue-on-error: true
+        timeout-minutes: 3
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-name: ghcr.io/rbeauchamp/acorn-mathlib-cone
+          subject-digest: ${{ steps.push_mathlib_cone.outputs.digest }}
+          push-to-registry: true
+
+      - name: Back off before acorn-mathlib-cone attestation attempt 2/3
+        if: steps.ghcr_check.outputs.publish_mathlib == 'true' && steps.attest_mathlib_1.outcome != 'success'
+        timeout-minutes: 1
+        run: |
+          echo 'publish-ci-packages: acorn-mathlib-cone attestation attempt 1/3 failed; retrying in 15s'
+          sleep 15
+
+      - name: Attest acorn-mathlib-cone provenance (attempt 2/3)
+        id: attest_mathlib_2
+        if: steps.ghcr_check.outputs.publish_mathlib == 'true' && steps.attest_mathlib_1.outcome != 'success'
+        continue-on-error: true
+        timeout-minutes: 3
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-name: ghcr.io/rbeauchamp/acorn-mathlib-cone
+          subject-digest: ${{ steps.push_mathlib_cone.outputs.digest }}
+          push-to-registry: true
+
+      - name: Back off before acorn-mathlib-cone attestation attempt 3/3
+        if: steps.ghcr_check.outputs.publish_mathlib == 'true' && steps.attest_mathlib_1.outcome != 'success' && steps.attest_mathlib_2.outcome != 'success'
+        timeout-minutes: 1
+        run: |
+          echo 'publish-ci-packages: acorn-mathlib-cone attestation attempt 2/3 failed; retrying in 30s'
+          sleep 30
+
+      - name: Attest acorn-mathlib-cone provenance (attempt 3/3)
+        id: attest_mathlib_3
+        if: steps.ghcr_check.outputs.publish_mathlib == 'true' && steps.attest_mathlib_1.outcome != 'success' && steps.attest_mathlib_2.outcome != 'success'
         timeout-minutes: 3
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
@@ -240,7 +290,34 @@ jobs:
         timeout-minutes: 1
         run: rm -f -- "${HOME}/.docker/config.json"
 
-      - name: Restore verified parent acorn-main-base
+      - name: Verify published acorn-mathlib-cone provenance
+        if: steps.ghcr_check.outputs.publish_mathlib == 'true'
+        timeout-minutes: 2
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GHCR_USER: ${{ github.actor }}
+          ACORN_CONE_TAG: ${{ steps.ghcr_check.outputs.mathlib_tag }}
+          ACORN_PUBLISH_SHA: ${{ steps.commit.outputs.sha }}
+          ACORN_EXPECTED_DIGEST: ${{ steps.push_mathlib_cone.outputs.digest }}
+        run: |
+          verified=''
+          rc=1
+          for wait_s in 0 5 10; do
+            if (( wait_s > 0 )); then
+              sleep "$wait_s"
+            fi
+            rc=0
+            verified=$(./scripts/ci-packages.sh verify-tag acorn-mathlib-cone "$ACORN_CONE_TAG" "$ACORN_PUBLISH_SHA") || rc=$?
+            if [[ "$rc" == 0 && "$verified" == "$ACORN_EXPECTED_DIGEST" ]]; then
+              echo "publish-ci-packages: verified published acorn-mathlib-cone:${ACORN_CONE_TAG} (${verified})"
+              exit 0
+            fi
+          done
+          echo "::error::Published acorn-mathlib-cone:${ACORN_CONE_TAG} failed post-attest verification (exit ${rc}, got '${verified}', expected '${ACORN_EXPECTED_DIGEST}')."
+          exit 1
+
+      - name: Restore verified ancestor acorn-main-base
         id: restore_parent_base
         if: steps.ghcr_check.outputs.publish_main_base == 'true' && steps.ghcr_check.outputs.publish_mathlib != 'true'
         timeout-minutes: 6
@@ -254,6 +331,12 @@ jobs:
             echo 'parent_restored=false' >> "$GITHUB_OUTPUT"
             exit 0
           fi
+          max_ancestors=$(./scripts/ci-packages.sh main-base-max-ancestors)
+          if [[ ! "$max_ancestors" =~ ^[1-9][0-9]*$ ]]; then
+            echo "::error::Invalid main-base-max-ancestors from scripts/ci-packages.sh: ${max_ancestors}"
+            exit 1
+          fi
+          allowed_parents=$(git --no-optional-locks rev-list --first-parent --max-count="$max_ancestors" "$parent_sha" 2>/dev/null || true)
           log_file=$(mktemp "$RUNNER_TEMP/restore-parent-main-base.XXXXXX")
           trap 'rm -f -- "$log_file"' EXIT
           rc=0
@@ -267,13 +350,22 @@ jobs:
             echo "::error::restore-main-base for parent ${parent_sha} failed (exit ${rc})."
             exit "$rc"
           fi
+          restored_line=''
+          restored_sha=''
           if ! grep -Fq 'DIRTY=ALL' "$log_file" &&
              ! grep -Fq 'dirty cone is ALL' "$log_file" &&
-             grep -Eq "^ci-packages: restored acorn-main-base@sha256:[0-9a-f]{64} for base ${parent_sha} \(restored [1-9][0-9]* files, excluded [0-9]+ modules / [0-9]+ staged files, mtime UTC [0-9]{12}\.[0-9]{2}\)$" "$log_file"; then
-            {
-              echo 'parent_restored=true'
-              echo "parent_sha=$parent_sha"
-            } >> "$GITHUB_OUTPUT"
+             restored_line=$(grep -Em1 '^ci-packages: restored acorn-main-base@sha256:[0-9a-f]{64} for base [0-9a-f]{40} \(restored [1-9][0-9]* files, excluded [0-9]+ modules / [0-9]+ staged files, mtime UTC [0-9]{12}\.[0-9]{2}\)$' "$log_file"); then
+            if [[ "$restored_line" =~ for\ base\ ([0-9a-f]{40}) ]] &&
+               grep -Fxq "${BASH_REMATCH[1]}" <<< "$allowed_parents"; then
+              restored_sha="${BASH_REMATCH[1]}"
+              {
+                echo 'parent_restored=true'
+                echo "parent_sha=$restored_sha"
+              } >> "$GITHUB_OUTPUT"
+            else
+              echo "::error::restore-main-base restored commit outside bounded first-parent window of ${parent_sha}: ${restored_line}"
+              exit 1
+            fi
           else
             echo 'parent_restored=false' >> "$GITHUB_OUTPUT"
           fi
@@ -310,8 +402,45 @@ jobs:
           auth_b64=$(printf '%s:%s' "$GHCR_USER" "$GHCR_TOKEN" | base64 | tr -d '\r\n')
           (umask 077 && jq -nc --arg auth "$auth_b64" '{auths:{"ghcr.io":{auth:$auth}}}' > "${HOME}/.docker/config.json")
 
-      - name: Attest acorn-main-base provenance
+      - name: Attest acorn-main-base provenance (attempt 1/3)
+        id: attest_main_base_1
         if: steps.ghcr_check.outputs.publish_main_base == 'true'
+        continue-on-error: true
+        timeout-minutes: 3
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-name: ghcr.io/rbeauchamp/acorn-main-base
+          subject-digest: ${{ steps.push_main_base.outputs.digest }}
+          push-to-registry: true
+
+      - name: Back off before acorn-main-base attestation attempt 2/3
+        if: steps.ghcr_check.outputs.publish_main_base == 'true' && steps.attest_main_base_1.outcome != 'success'
+        timeout-minutes: 1
+        run: |
+          echo 'publish-ci-packages: acorn-main-base attestation attempt 1/3 failed; retrying in 15s'
+          sleep 15
+
+      - name: Attest acorn-main-base provenance (attempt 2/3)
+        id: attest_main_base_2
+        if: steps.ghcr_check.outputs.publish_main_base == 'true' && steps.attest_main_base_1.outcome != 'success'
+        continue-on-error: true
+        timeout-minutes: 3
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-name: ghcr.io/rbeauchamp/acorn-main-base
+          subject-digest: ${{ steps.push_main_base.outputs.digest }}
+          push-to-registry: true
+
+      - name: Back off before acorn-main-base attestation attempt 3/3
+        if: steps.ghcr_check.outputs.publish_main_base == 'true' && steps.attest_main_base_1.outcome != 'success' && steps.attest_main_base_2.outcome != 'success'
+        timeout-minutes: 1
+        run: |
+          echo 'publish-ci-packages: acorn-main-base attestation attempt 2/3 failed; retrying in 30s'
+          sleep 30
+
+      - name: Attest acorn-main-base provenance (attempt 3/3)
+        id: attest_main_base_3
+        if: steps.ghcr_check.outputs.publish_main_base == 'true' && steps.attest_main_base_1.outcome != 'success' && steps.attest_main_base_2.outcome != 'success'
         timeout-minutes: 3
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
@@ -323,6 +452,32 @@ jobs:
         if: always()
         timeout-minutes: 1
         run: rm -f -- "${HOME}/.docker/config.json"
+
+      - name: Verify published acorn-main-base provenance
+        if: steps.ghcr_check.outputs.publish_main_base == 'true'
+        timeout-minutes: 2
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GHCR_USER: ${{ github.actor }}
+          ACORN_PUBLISH_SHA: ${{ steps.commit.outputs.sha }}
+          ACORN_EXPECTED_DIGEST: ${{ steps.push_main_base.outputs.digest }}
+        run: |
+          verified=''
+          rc=1
+          for wait_s in 0 5 10; do
+            if (( wait_s > 0 )); then
+              sleep "$wait_s"
+            fi
+            rc=0
+            verified=$(./scripts/ci-packages.sh verify-tag acorn-main-base "sha-${ACORN_PUBLISH_SHA}" "$ACORN_PUBLISH_SHA") || rc=$?
+            if [[ "$rc" == 0 && "$verified" == "$ACORN_EXPECTED_DIGEST" ]]; then
+              echo "publish-ci-packages: verified published acorn-main-base:sha-${ACORN_PUBLISH_SHA} (${verified})"
+              exit 0
+            fi
+          done
+          echo "::error::Published acorn-main-base:sha-${ACORN_PUBLISH_SHA} failed post-attest verification (exit ${rc}, got '${verified}', expected '${ACORN_EXPECTED_DIGEST}')."
+          exit 1
 
       - name: Write CI package summary
         timeout-minutes: 1
@@ -346,13 +501,13 @@ jobs:
             exit 1
           fi
           mathlib_digest="$ACORN_MATHLIB_EXISTING_DIGEST"
-          mathlib_status='unchanged (already present in GHCR)'
+          mathlib_status='unchanged (already present and attested in GHCR)'
           if [[ "$ACORN_MATHLIB_PUBLISHED" == 'true' ]]; then
             mathlib_digest="$ACORN_MATHLIB_NEW_DIGEST"
             mathlib_status='published and attested'
           fi
           main_base_digest="$ACORN_MAIN_BASE_EXISTING_DIGEST"
-          main_base_status='unchanged (already present in GHCR)'
+          main_base_status='unchanged (already present and attested in GHCR)'
           if [[ "$ACORN_MAIN_BASE_PUBLISHED" == 'true' ]]; then
             main_base_digest="$ACORN_MAIN_BASE_NEW_DIGEST"
             if [[ "$ACORN_PARENT_RESTORED" == 'true' && "$ACORN_PARENT_SHA" =~ ^[0-9a-f]{40}$ ]]; then

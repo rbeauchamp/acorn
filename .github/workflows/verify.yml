@@ -8,8 +8,9 @@ name: Verify
 #   installation + bounded-timeout toolchain download with anonymous read-only restoration of
 #   SHA-256-pinned GHCR dependency packages (`acorn-mathlib-cone`, `regula-build`,
 #   `lean-intent-build` from `lean/ci-packages.pin` via `restore-ci-deps --role build`),
-#   Sigstore-verified read-only restoration of `acorn-main-base` for the merge-base commit
-#   (excluding dirty_cone(PR)—including targeted module globs for globs-only
+#   Sigstore-verified read-only restoration of `acorn-main-base` via `restore-main-base`
+#   (walking up to `main-base-max-ancestors` first-parent ancestors from merge-base and
+#   excluding the selected base's dirty cone—including targeted module globs for globs-only
 #   `packages/<pkg>/lakefile.toml` diffs—and NativeApp.Build's reverse-import closure, falling
 #   back cleanly to a cold build on any miss or DIRTY=ALL), and SHA-256-verified `no-comments`
 #   and ShellCheck provisioning, then runs `./scripts/gate.sh provision`.
