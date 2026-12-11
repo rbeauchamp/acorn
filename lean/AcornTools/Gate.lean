@@ -14,22 +14,97 @@ public section
 
 namespace AcornGate
 
-def run (cmd : String) (args : Array String := #[]) (cwd : Option System.FilePath := none)
-    (env : Array (String × Option String) := #[]) (whole : Bool := false) : IO Unit := do
+def nativeAuditBudgetSeconds : Nat := 45
+
+def nativeAuditBudgetMs : Nat := nativeAuditBudgetSeconds * 1000
+
+def ceilSeconds (elapsedMs : Nat) : Nat :=
+  (elapsedMs + 999) / 1000
+
+def nativeAuditOverBudget (elapsedMs : Nat) : Bool :=
+  elapsedMs > nativeAuditBudgetMs
+
+private def natDecimalAux : Nat → Nat → List Char → List Char
+  | 0, _, acc => acc
+  | fuel + 1, n, acc =>
+    let d := Char.ofNat ('0'.toNat + n % 10)
+    if n < 10 then d :: acc else natDecimalAux fuel (n / 10) (d :: acc)
+
+private def natDecimal (n : Nat) : String :=
+  String.ofList (natDecimalAux (n + 1) n [])
+
+def formatDurationSecs (secs : Nat) : String :=
+  let mins := secs / 60
+  let rem := secs % 60
+  let pad := if rem < 10 then "0" ++ natDecimal rem else natDecimal rem
+  natDecimal mins ++ "m " ++ pad ++ "s (" ++ natDecimal secs ++ " s)"
+
+def nativeAuditBudgetWarningLine (githubActions : Bool) (elapsedMs : Nat) : Option String :=
+  if nativeAuditOverBudget elapsedMs then
+    let actual := formatDurationSecs (ceilSeconds elapsedMs)
+    let budget := formatDurationSecs nativeAuditBudgetSeconds
+    if githubActions then
+      some ("::warning title=Verify / gate budget::Stage-2 native-audit took " ++
+        actual ++ " (target <= " ++ budget ++ ").")
+    else
+      some ("acorn-gates: budget warning: Stage-2 native-audit took " ++
+        actual ++ " (target <= " ++ budget ++ ")")
+  else
+    none
+
+private def nativeAuditMetricsDirEnv : String :=
+  "ACORN_NATIVE_AUDIT_METRICS_DIR"
+
+private def resolveMetricsDir? : IO (Option System.FilePath) := do
+  match ← IO.getEnv nativeAuditMetricsDirEnv with
+  | none => return none
+  | some raw =>
+    if raw.isEmpty then
+      return none
+    let dir : System.FilePath := raw
+    let dirMeta ← dir.symlinkMetadata
+    unless dirMeta.type == .dir do
+      throw (IO.userError s!"{nativeAuditMetricsDirEnv} is not a real directory: {raw}")
+    return some dir
+
+private def writeMetricFileNew (path : System.FilePath) (content : String) : IO Unit := do
+  let h ← IO.FS.Handle.mk path .writeNew
+  h.putStr content
+  h.flush
+
+private def writeMetricFileAtomic (dir : System.FilePath) (name content : String) : IO Unit := do
+  let pid ← IO.Process.getPID
+  let tmp := dir / s!".{name}.{pid}.tmp"
+  let dst := dir / name
+  try
+    writeMetricFileNew tmp content
+    IO.FS.rename tmp dst
+  catch err =>
+    try IO.FS.removeFile tmp catch _ => pure ()
+    throw err
+
+private def runMeasured (cmd : String) (args : Array String := #[])
+    (cwd : Option System.FilePath := none)
+    (env : Array (String × Option String) := #[]) (whole : Bool := false) : IO (Nat × UInt32) := do
   let started ← IO.monoMsNow
-  let report (status : UInt32) : IO String :=
-    return s!"check {cmd}: {(← IO.monoMsNow) - started} ms; status {status}\n"
-  let status ← if whole then
+  let (elapsed, status) ← if whole then
       let output ← IO.Process.output { cmd, args, cwd, env, stdin := .null }
+      let elapsed := (← IO.monoMsNow) - started
       IO.eprint output.stderr
-      IO.print (output.stdout ++ (← report output.exitCode))
-      pure output.exitCode
+      IO.print (output.stdout ++ s!"check {cmd}: {elapsed} ms; status {output.exitCode}\n")
+      pure (elapsed, output.exitCode)
     else
       let child ← IO.Process.spawn { cmd, args, cwd, env, stdin := .null }
       let status ← child.wait
-      IO.print (← report status)
-      pure status
+      let elapsed := (← IO.monoMsNow) - started
+      IO.print s!"check {cmd}: {elapsed} ms; status {status}\n"
+      pure (elapsed, status)
   (← IO.getStdout).flush
+  return (elapsed, status)
+
+def run (cmd : String) (args : Array String := #[]) (cwd : Option System.FilePath := none)
+    (env : Array (String × Option String) := #[]) (whole : Bool := false) : IO Unit := do
+  let (_, status) ← runMeasured cmd args cwd env whole
   unless status == 0 do throw (IO.userError s!"{cmd} {args} exited {status}")
 
 def together (checks : List (IO Unit)) : IO Unit := do
@@ -140,11 +215,28 @@ def runRegulaHostApps : IO Unit := do
   unless output.exitCode == 0 && verdict == expected do
     throw (IO.userError s!"regula-host-apps exited {output.exitCode} with last line: {verdict}")
 
+private def runStage2NativeAudit : IO Unit := do
+  let metricsDir? ← resolveMetricsDir?
+  if let some dir := metricsDir? then
+    writeMetricFileAtomic dir "native-audit.started" "1\n"
+  let (elapsedMs, status) ← runMeasured ".lake/build/bin/native-audit" (whole := true)
+  match metricsDir? with
+  | some dir =>
+    writeMetricFileAtomic dir "native-audit.ms" s!"{elapsedMs}\n"
+    writeMetricFileAtomic dir "native-audit.status" s!"{status}\n"
+  | none =>
+    let gha := (← IO.getEnv "GITHUB_ACTIONS") == some "true"
+    if let some warning := nativeAuditBudgetWarningLine gha elapsedMs then
+      IO.println warning
+      (← IO.getStdout).flush
+  unless status == 0 do
+    throw (IO.userError s!".lake/build/bin/native-audit #[] exited {status}")
+
 def verify : IO Unit := do
   admitAndBuild (!AcornModuleInventory.isDeferredHostAppModule ·)
   together [
     run ".lake/build/bin/lean-boundary-audit" #["compiled"] (whole := true),
-    run ".lake/build/bin/native-audit" (whole := true),
+    runStage2NativeAudit,
     run ".lake/build/bin/ownership-audit" #["complete"] (whole := true),
     run ".lake/build/bin/acorn-gates" #["collision-check"] (whole := true),
     run ".lake/build/bin/acorn-gates" #["unused-imports"] (whole := true)]
@@ -163,6 +255,41 @@ def verifyHostApps : IO Unit := do
   runRegulaHostApps
   IO.println ("All host-app checks passed, including " ++
     "viewer/microduck boundaries, ownership, docs and Regula.")
+
+private theorem ceilSeconds_gt_iff (elapsedMs budgetSeconds : Nat) :
+    ceilSeconds elapsedMs > budgetSeconds ↔ elapsedMs > budgetSeconds * 1000 := by
+  unfold ceilSeconds
+  omega
+
+private theorem nativeAuditOverBudget_iff_ceilSeconds (elapsedMs : Nat) :
+    nativeAuditOverBudget elapsedMs = true ↔
+      ceilSeconds elapsedMs > nativeAuditBudgetSeconds := by
+  unfold nativeAuditOverBudget nativeAuditBudgetMs
+  rw [decide_eq_true_eq]
+  exact (ceilSeconds_gt_iff elapsedMs nativeAuditBudgetSeconds).symm
+
+private theorem selfCheck_nativeAuditBudget :
+    ceilSeconds 0 = 0 ∧
+    ceilSeconds 19100 = 20 ∧
+    ceilSeconds 45000 = 45 ∧
+    ceilSeconds 45001 = 46 ∧
+    ceilSeconds 127200 = 128 ∧
+    nativeAuditOverBudget 0 = false ∧
+    nativeAuditOverBudget 19100 = false ∧
+    nativeAuditOverBudget 45000 = false ∧
+    nativeAuditOverBudget 45001 = true ∧
+    nativeAuditOverBudget 127200 = true ∧
+    formatDurationSecs 45 = "0m 45s (45 s)" ∧
+    formatDurationSecs 46 = "0m 46s (46 s)" ∧
+    formatDurationSecs 60 = "1m 00s (60 s)" ∧
+    formatDurationSecs 128 = "2m 08s (128 s)" ∧
+    nativeAuditBudgetWarningLine false 45000 = none ∧
+    nativeAuditBudgetWarningLine true 45000 = none ∧
+    nativeAuditBudgetWarningLine false 45001 =
+      some "acorn-gates: budget warning: Stage-2 native-audit took 0m 46s (46 s) (target <= 0m 45s (45 s))" ∧
+    nativeAuditBudgetWarningLine true 127200 =
+      some "::warning title=Verify / gate budget::Stage-2 native-audit took 2m 08s (128 s) (target <= 0m 45s (45 s))." := by
+  decide
 
 private theorem selfCheck_moduleBuildRequests :
     moduleBuildRequestList [`Acorn.State, `Acorn.Decisions, `AcornVerif.Kernel] =
