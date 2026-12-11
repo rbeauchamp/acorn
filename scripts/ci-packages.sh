@@ -1454,7 +1454,7 @@ cmd_mathlib_cone_key() {
 # mode:
 #   pull      - anonymous read-only pull token (used by restore-* commands)
 #   pull-auth - read-only pull token authenticated with GHCR_TOKEN/GITHUB_TOKEN
-#               when set, falling back to anonymous (used by check-tag)
+#               when set, falling back to anonymous (used by check-tag and verify-tag)
 #   pull,push - write-scoped token requiring GHCR_TOKEN/GITHUB_TOKEN (push-oci only)
 ghcr_fetch_auth_config() {
   local pkg="$1" mode="$2" out_cfg="$3"
@@ -3656,7 +3656,7 @@ cmd_restore_main_base() {
   fi
 
   # Compute a UTC timestamp strictly older than every checked-out excluded source
-  # file (dirty_cone(PR) plus NativeApp.Build's reverse-import closure) and any
+  # file (dirty_cone(base_sha..HEAD) plus NativeApp.Build's reverse-import closure) and any
   # globs-only edited packages/<pkg>/lakefile.toml manifest (falling back to all
   # tracked Lean sources if none exist on disk) so Lake cold-compiles 100% of
   # excluded modules and re-evaluates changed manifests.

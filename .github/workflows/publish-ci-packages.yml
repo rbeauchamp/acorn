@@ -5,7 +5,12 @@ name: Publish CI Packages
 # pull_request_target so pull requests can never write, overwrite, or poison any
 # GHCR package digest.
 #
-# Published packages (both strictly write-once by tag):
+# Published packages (both strictly write-once by tag; existing tags are
+# admitted only when scripts/ci-packages.sh verify-tag verifies their Sigstore
+# SLSA Provenance v1 attestation and single-layer OCI manifest fail-closed,
+# failing the run on any existing unattested tag, and new publishes retry
+# SLSA Provenance v1 attestation up to 3 bounded attempts on transient Sigstore
+# errors followed by post-publish verify-tag confirmation):
 #   1. ghcr.io/rbeauchamp/acorn-mathlib-cone:cone-<sha256>
 #      Built and pushed only when the content-addressed tag for
 #      (lean/lean-toolchain, the Mathlib-cone package subset of
@@ -17,23 +22,19 @@ name: Publish CI Packages
 #      zstd -3 and attested with SLSA Provenance v1.
 #   2. ghcr.io/rbeauchamp/acorn-main-base:sha-<40hex>
 #      Built and pushed only when sha-<40hex> is absent from GHCR, after
-#      two-stage verify.sh passes on main. Existing tags are admitted only when
-#      their Sigstore SLSA Provenance v1 attestation and single-layer OCI
-#      manifest verify fail-closed; an existing unattested tag fails the run.
-#      When acorn-mathlib-cone is unchanged and a Sigstore-attested
-#      acorn-main-base exists within the bounded first-parent ancestor window
-#      (up to 5 commits starting at HEAD^1) for a non-DIRTY=ALL diff, restores
-#      that nearest verified ancestor under a 300-second hard limit (failing
-#      closed on non-zero exit, and excluding the diff's dirty cone and
-#      NativeApp.Build's reverse-import closure) before running both unloosened
-#      verify.sh stages; falls back to a full cold build when acorn-mathlib-cone
-#      changed, no verified ancestor base is available, or the diff is
-#      DIRTY=ALL. Contains strictly lean/.lake/build/{lib/lean,ir} and present
-#      packages/*/.lake/build/{lib/lean,ir} compressed with zstd -3 (no bin/, no
-#      *.rsp, no native-provenance.txt, no native-build-identity.txt, no
-#      native-source-inventory.txt) and attested with SLSA Provenance v1
-#      (retried up to 3 bounded attempts on transient Sigstore errors and
-#      post-verified via scripts/ci-packages.sh verify-tag).
+#      two-stage verify.sh passes on main. When acorn-mathlib-cone is unchanged
+#      and a Sigstore-attested acorn-main-base exists within the bounded
+#      first-parent ancestor window (up to 5 commits starting at HEAD^1) for a
+#      non-DIRTY=ALL diff, restores that nearest verified ancestor under a
+#      300-second hard limit (failing closed on non-zero exit, and excluding
+#      the diff's dirty cone and NativeApp.Build's reverse-import closure)
+#      before running both unloosened verify.sh stages; falls back to a full
+#      cold build when acorn-mathlib-cone changed, no verified ancestor base is
+#      available, or the diff is DIRTY=ALL. Contains strictly
+#      lean/.lake/build/{lib/lean,ir} and present packages/*/.lake/build/{lib/lean,ir}
+#      compressed with zstd -3 (no bin/, no *.rsp, no native-provenance.txt,
+#      no native-build-identity.txt, no native-source-inventory.txt) and
+#      attested with SLSA Provenance v1.
 #      Attestations keep the default GitHub Attestations API storage record
 #      alongside push-to-registry: true so fork PRs verify via
 #      `gh attestation verify <manifest> --repo rbeauchamp/acorn` without
