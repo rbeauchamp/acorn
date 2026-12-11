@@ -39,31 +39,6 @@ private theorem r2a2CapKernel_factory_step_eq_wire (w : WireInterface) (state : 
     r2a2CapKernel.factory.step w state percept = r2a2CapWireFactory.step w state percept := by
   rw [r2a2CapKernel_fields.2.1]
 
-def chargeWorkSite {site α : Type} (s : site) : Nat → α → CostedWith site α
-  | 0, a => CostedWith.pure a
-  | 1, a => CostedWith.op s a
-  | n + 2, a => CostedWith.charge s (chargeWorkSite s (n + 1) a)
-
-theorem chargeWorkSite_val {site α : Type} (s : site) :
-    ∀ (n : Nat) (a : α), (chargeWorkSite s n a).val = a
-  | 0, a => CostedWith.pure_val a
-  | 1, a => CostedWith.op_val s a
-  | n + 2, a => (CostedWith.charge_val s _).trans (chargeWorkSite_val s (n + 1) a)
-
-theorem chargeWorkSite_within {site α : Type} (s : site) :
-    ∀ (n : Nat) (a : α) (κ : CostsOf site), (chargeWorkSite s n a).Within κ (n * κ s)
-  | 0, a, κ => by
-    simp only [chargeWorkSite, Nat.zero_mul]
-    exact CostedWith.pure_within a κ
-  | 1, a, κ => by
-    simp only [chargeWorkSite, Nat.one_mul]
-    exact CostedWith.op_within s a κ
-  | n + 2, a, κ => by
-    simp only [chargeWorkSite]
-    refine (CostedWith.charge_within (site := s) (chargeWorkSite_within s (n + 1) a κ)).mono ?_
-    show κ s + (n + 1) * κ s ≤ (n + 2) * κ s
-    rw [Nat.add_mul, Nat.add_mul, Nat.one_mul, Nat.two_mul, Nat.add_comm (κ s), Nat.add_assoc]
-
 def r2a2CapStateBounds (w : WireInterface) : CodecResourceBounds :=
   (r2a2CapStateFormat_boundedExact w).bounds
 
@@ -77,21 +52,25 @@ def r2a2CapExactCodec (w : WireInterface) : ExactCodec (R2A2CapSnapshot w) R2A2C
       memoryBoundBytes := (r2a2CapStateBounds w).maxHeapBytes }
   encodedBounded := (r2a2CapStateFormat_boundedExact w).encodedBounded
   encodeCosted v :=
-    chargeWorkSite R2A2CapSite.visit (r2a2CapStateBounds w).maxEncodeSteps
-      ((r2a2CapStateFormat w).encode v)
+    repeatCharge (r2a2CapStateBounds w).maxEncodeSteps R2A2CapSite.visit
+      (CostedWith.pure ((r2a2CapStateFormat w).encode v))
   decodeCosted bytes :=
-    chargeWorkSite R2A2CapSite.visit (r2a2CapStateBounds w).maxDecodeSteps
-      ((r2a2CapStateFormat w).decode bytes)
+    repeatCharge (r2a2CapStateBounds w).maxDecodeSteps R2A2CapSite.visit
+      (CostedWith.pure ((r2a2CapStateFormat w).decode bytes))
   encodeMatches _ :=
-    chargeWorkSite_val R2A2CapSite.visit (r2a2CapStateBounds w).maxEncodeSteps _
+    (repeatCharge_val _ R2A2CapSite.visit _).trans (CostedWith.pure_val _)
   decodeMatches _ :=
-    chargeWorkSite_val R2A2CapSite.visit (r2a2CapStateBounds w).maxDecodeSteps _
+    (repeatCharge_val _ R2A2CapSite.visit _).trans (CostedWith.pure_val _)
   encodeWork κ := (r2a2CapStateBounds w).maxEncodeSteps * κ .visit
   decodeWork κ := (r2a2CapStateBounds w).maxDecodeSteps * κ .visit
-  encodeWithin κ _ :=
-    chargeWorkSite_within R2A2CapSite.visit (r2a2CapStateBounds w).maxEncodeSteps _ κ
-  decodeWithin κ _ :=
-    chargeWorkSite_within R2A2CapSite.visit (r2a2CapStateBounds w).maxDecodeSteps _ κ
+  encodeWithin κ _ := by
+    simpa [Nat.add_zero] using
+      repeatCharge_within (r2a2CapStateBounds w).maxEncodeSteps R2A2CapSite.visit
+        (CostedWith.pure_within _ κ)
+  decodeWithin κ _ := by
+    simpa [Nat.add_zero] using
+      repeatCharge_within (r2a2CapStateBounds w).maxDecodeSteps R2A2CapSite.visit
+        (CostedWith.pure_within _ κ)
   encodeUnitBound := Nat.le_of_eq (Nat.mul_one _)
   decodeUnitBound := Nat.le_of_eq (Nat.mul_one _)
 
