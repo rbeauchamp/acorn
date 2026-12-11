@@ -2118,13 +2118,23 @@ theorem legacyTwoPhaseRung_not_modeBMission : ¬ ModeBMission legacyTwoPhaseRung
   omega
 
 def illegalActionRung : StreamRung :=
-  { twoRivalsBaseRung with available := fun _ s a => s ≠ .ask ∧ blindTenAvailable s a }
+  { twoRivalsBaseRung with
+    available := fun _ s a => (s = .ask → a ≠ .pick ⟨0, by decide⟩) ∧ blindTenAvailable s a }
+
+theorem illegalActionRung_someActionAvailable (i : illegalActionRung.Index) (s : Door) :
+    ∃ a : BlindTenAct, illegalActionRung.available i s a := by
+  cases s with
+  | ask =>
+    exact ⟨.pick ⟨1, by decide⟩,
+      ⟨fun _ h => Nat.noConfusion (Fin.mk.inj (BlindTenAct.pick.inj h)), trivial⟩⟩
+  | hit => exact ⟨.wait, ⟨fun h => Door.noConfusion h, trivial⟩⟩
+  | miss => exact ⟨.wait, ⟨fun h => Door.noConfusion h, trivial⟩⟩
 
 theorem illegalActionRung_not_modeBMission : ¬ ModeBMission illegalActionRung := by
   intro hm
   have hI := (worldInterface_meets.mp (hm.interface ⟨0, by decide⟩)).2.2.1
   have hbad := hI neverStop 0 .ask blindTenLearner.initial ⟨.start, rfl⟩
-  exact hbad.1 rfl
+  exact hbad.1 rfl rfl
 
 theorem modeB_twoRivals_vs_threeRivals_separation :
     ModeBMission twoRivalsBaseRung ∧

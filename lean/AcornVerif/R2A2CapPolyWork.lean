@@ -2883,11 +2883,13 @@ theorem r2a2CapWorkClass_tight_inhabited (w : WireInterface)
 
 theorem r2a2Cap_workOnly_classResourceGap (w : WireInterface)
     (hTwo : 2 ≤ w.iface.maxActions.word.toNat)
-    {tightWork : Nat} (hTightHi : tightWork < r2a2CapMinStepUnitWork) :
+    {tightWork : Nat} (hTightPos : 1 ≤ tightWork)
+    (hTightHi : tightWork < r2a2CapMinStepUnitWork) :
     ClassResourceGap (r2a2CapWorkClass w hTwo) (twoStepRewardAdaptScore w)
       ⟨(r2a2CapStateBounds w).maxBytes, (r2a2CapStateBounds w).maxEncodeSteps,
         (r2a2CapStateBounds w).maxDecodeSteps, (r2a2CapStateBounds w).maxHeapBytes, tightWork⟩
       (r2a2CapPolyResourceBudget w) := by
+  have _ := r2a2CapWorkClass_tight_inhabited w hTwo false hTightPos
   have hLooseGe : tightWork ≤ (r2a2CapWireFactory.envelope w).maxStepWorkUnits.toNat := by
     rw [r2a2CapWireFactory_envelope_maxStepWorkUnits_eq w]
     unfold r2a2CapWireStepUnitWorkBound r2a2CapMinStepUnitWork at *
@@ -2910,7 +2912,8 @@ theorem r2a2Cap_workOnly_classResourceGap (w : WireInterface)
 
 theorem r2a2Cap_workOnly_workDependent (w : WireInterface)
     (hTwo : 2 ≤ w.iface.maxActions.word.toNat)
-    {tightWork : Nat} (hTightHi : tightWork < r2a2CapMinStepUnitWork) :
+    {tightWork : Nat} (hTightPos : 1 ≤ tightWork)
+    (hTightHi : tightWork < r2a2CapMinStepUnitWork) :
     ∃ target : ℕ, WorkDependent
       (fun work => ∀ costed : CostedPolyAgent w.iface,
         WithinCostedPolyClass (r2a2CapWorkClass w hTwo)
@@ -2919,7 +2922,7 @@ theorem r2a2Cap_workOnly_workDependent (w : WireInterface)
           costed →
         twoStepRewardAdaptScore w costed.agent < target)
       tightWork (r2a2CapWireFactory.envelope w).maxStepWorkUnits.toNat :=
-  (r2a2Cap_workOnly_classResourceGap w hTwo hTightHi).workDependent Nat.lt_irrefl
+  (r2a2Cap_workOnly_classResourceGap w hTwo hTightPos hTightHi).workDependent Nat.lt_irrefl
 
 end AcornVerif.R2A2CapPolyWork
 

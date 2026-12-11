@@ -483,6 +483,8 @@ private def pinsSemantics286 : Array (Lean.Name × Array Lean.Name) := #[
     #[`propext, `Classical.choice, `Quot.sound]),
   (`AcornVerif.Intent.MissionTheorem.legacyTwoPhaseRung_not_modeBMission,
     #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.Intent.MissionTheorem.illegalActionRung_someActionAvailable,
+    #[`propext, `Classical.choice, `Quot.sound]),
   (`AcornVerif.Intent.MissionTheorem.illegalActionRung_not_modeBMission,
     #[`propext, `Classical.choice, `Quot.sound]),
   (`AcornVerif.Intent.MissionTheorem.modeB_twoRivals_vs_threeRivals_separation,
