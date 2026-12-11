@@ -8,7 +8,7 @@ In pursuit of [Acorn's mission](../../MISSION.md), guided by Rich Sutton's Optio
 
 ## Status
 
-Accepted. Authoritative owner confirmations and delegation entries live in append-only `lean/AcornVerif/Intent/OwnersLog.lean` and the companion confirmation records `lean/AcornVerif/Intent/WorldInterface.md`, `lean/AcornVerif/Intent/BigClass.md`, `lean/AcornVerif/Intent/OneStream.md`, and `lean/AcornVerif/Intent/StreamPostcondition.md`. Current normative text lives in [the mission contract](../mission-contract.md).
+Accepted. Historical owner confirmation entries from the retired *lean/AcornVerif/Intent/OwnersLog.lean* are preserved in Git history ([ADR-0010](0010-retire-owners-log-and-keep-formal-intent-checks.md)) alongside the companion confirmation records `lean/AcornVerif/Intent/WorldInterface.md`, `lean/AcornVerif/Intent/BigClass.md`, `lean/AcornVerif/Intent/OneStream.md`, and `lean/AcornVerif/Intent/StreamPostcondition.md`. Current normative text lives in [the mission contract](../mission-contract.md).
 
 ## Context
 
@@ -52,6 +52,6 @@ Acorn's mission couples discovering, implementing, and coherently composing cont
 ## References
 
 - [Mission contract](../mission-contract.md)
-- [Owners' log](../../lean/AcornVerif/Intent/OwnersLog.lean)
+- [ADR-0010: Retire the owners' log while keeping formal lean-intent checks](0010-retire-owners-log-and-keep-formal-intent-checks.md) (historical *lean/AcornVerif/Intent/OwnersLog.lean* preserved in Git history)
 - [Mission statement](../../MISSION.md)
 - [ADR-0002](0002-world-restart-vs-continuous-agent.md), [ADR-0003](0003-exploring-agent-guarantees.md), [ADR-0004](0004-intent-first-formal-specification-method.md), [ADR-0005](0005-rung-1-withdrawal-and-frame-1-retirement.md)

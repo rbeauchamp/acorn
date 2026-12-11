@@ -233,8 +233,8 @@ Within one verification process, reuse imported compiler data across consumers
 and isolated entry environments. Retain compiler ownership, duplicate-declaration
 refusals and each entry's actual import closure. Shared memory must outlive every
 consumer; never free one environment's regions while a sibling still uses them.
-After ordinary verification passes in `scripts/gate.sh`, run `lean-intent`,
-`frame-check` and `check-owners-log` concurrently followed by the
+After ordinary verification passes in `scripts/gate.sh`, run `lean-intent` and
+`frame-check` concurrently followed by the
 SHA-256-verified `no-comments` check (after bounded upfront admission refusing
 Lake reconfiguring flags) in a background subshell beside the Regula audit,
 sizing

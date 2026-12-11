@@ -24,7 +24,6 @@ def require (condition : Bool) (message : String) : IO Unit :=
     !AcornModuleInventory.isDeferredHostAppModule mod
 
 @[expose] def activeIntentRoots : List Name := [
-  `AcornVerif.Intent.OwnersLog,
   `AcornVerif.Intent.Executions,
   `AcornVerif.Intent.Required,
   `AcornVerif.Intent.HashImplementation,

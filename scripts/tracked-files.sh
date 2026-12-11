@@ -1093,398 +1093,8 @@ EOF
   fi
 }
 
-try_resolve_tree_blob() {
-  local root="$1" rev="$2" rel="$3" found_var="$4" out_var="$5" tmp rec='' line meta path mode obj_type oid extra count=0
-  tmp=$(mktemp "${TMPDIR:-/tmp}/acorn-lstree.XXXXXX")
-  cleanup_paths+=("$tmp")
-  git --no-optional-locks --literal-pathspecs -C "$root" -c core.quotePath=false ls-tree -z "$rev" -- "$rel" > "$tmp" ||
-    fail "git ls-tree failed for $rel at $rev"
-  while IFS= read -r -d '' line; do
-    rec="$line"
-    count=$((count + 1))
-  done < "$tmp"
-  rm -f "$tmp"
-  if (( count == 0 )); then
-    printf -v "$found_var" '%s' '0'
-    printf -v "$out_var" '%s' ''
-    return 0
-  fi
-  (( count == 1 )) || fail "owners-log: ambiguous git ls-tree entries for $rel at commit $rev"
-  meta="${rec%%$'\t'*}"
-  path="${rec#*$'\t'}"
-  [[ "$meta" != "$rec" && "$path" == "$rel" ]] || fail "owners-log: malformed git ls-tree record for $rel at $rev"
-  IFS=' ' read -r mode obj_type oid extra <<< "$meta"
-  [[ -z "${extra:-}" && "$obj_type" == "blob" && ( "$mode" == "100644" || "$mode" == "100755" ) &&
-    "$oid" =~ ^[0-9a-f]{40}([0-9a-f]{24})?$ ]] ||
-    fail "owners-log: $rel is not a regular file blob at commit $rev (mode=${mode:-unknown}, type=${obj_type:-unknown})"
-  printf -v "$found_var" '%s' '1'
-  printf -v "$out_var" '%s' "$oid"
-}
-
-resolve_owners_log_blob() {
-  local root="$1" rev="$2" rel_var="$3" oid_var="$4"
-  local old_rel='lean/AcornVerif/Intent/OwnersLog.lean'
-  local new_rel='packages/acorn-contracts-verif/AcornContractsVerif/Intent/OwnersLog.lean'
-  local old_found=0 new_found=0 old_oid='' new_oid=''
-  try_resolve_tree_blob "$root" "$rev" "$old_rel" old_found old_oid
-  try_resolve_tree_blob "$root" "$rev" "$new_rel" new_found new_oid
-  if [[ "$old_found" == 1 && "$new_found" == 1 ]]; then
-    fail "owners-log: duplicate OwnersLog.lean present at both $old_rel and $new_rel at commit $rev"
-  elif [[ "$old_found" == 1 ]]; then
-    printf -v "$rel_var" '%s' "$old_rel"
-    printf -v "$oid_var" '%s' "$old_oid"
-  elif [[ "$new_found" == 1 ]]; then
-    printf -v "$rel_var" '%s' "$new_rel"
-    printf -v "$oid_var" '%s' "$new_oid"
-  else
-    fail "owners-log: OwnersLog.lean is missing at both $old_rel and $new_rel at commit $rev"
-  fi
-}
-
-check_owners_log() {
-  local root="$1" require_clean="$2" base_ref="${3:-}" real_root base_commit='' merge_base=''
-  local base_rel='' head_rel='' other_rel='' base_oid='' head_oid='' work status=0 base_short=''
-  local old_rel='lean/AcornVerif/Intent/OwnersLog.lean'
-  local new_rel='packages/acorn-contracts-verif/AcornContractsVerif/Intent/OwnersLog.lean'
-  verify_repo_root "$root" "$require_clean"
-  real_root=$(cd "$root" && pwd -P) || fail "failed to resolve repository root: $root"
-  admit_one_file "$real_root" lean/lean-toolchain
-  if [[ -n "$base_ref" ]]; then
-    [[ "$base_ref" != -* && "$base_ref" != *$'\n'* && "$base_ref" != *$'\r'* ]] ||
-      fail "owners-log: unsupported base ref syntax: $base_ref"
-    if ! base_commit=$(git --no-optional-locks -C "$real_root" rev-parse --verify -q "${base_ref}^{commit}"); then
-      fail "owners-log: base ref does not resolve to a commit: $base_ref"
-    fi
-  elif [[ "${GITHUB_ACTIONS:-}" == 'true' ]]; then
-    fail "owners-log: --base-ref / ACORN_BASE_REF is required in GitHub Actions CI"
-  elif base_commit=$(git --no-optional-locks -C "$real_root" rev-parse --verify -q 'refs/remotes/origin/main^{commit}'); then
-    base_ref='refs/remotes/origin/main'
-  elif base_commit=$(git --no-optional-locks -C "$real_root" rev-parse --verify -q 'refs/heads/main^{commit}'); then
-    base_ref='refs/heads/main'
-  else
-    fail "owners-log: unable to resolve base ref (set ACORN_BASE_REF or fetch origin/main)"
-  fi
-  if ! merge_base=$(git --no-optional-locks -C "$real_root" merge-base "$base_commit" HEAD) ||
-      [[ ! "$merge_base" =~ ^[0-9a-f]{40}([0-9a-f]{24})?$ ]]; then
-    fail "owners-log: failed to compute merge-base between $base_ref ($base_commit) and HEAD"
-  fi
-  resolve_owners_log_blob "$real_root" "$merge_base" base_rel base_oid
-  resolve_owners_log_blob "$real_root" HEAD head_rel head_oid
-  admit_one_file "$real_root" "$head_rel"
-  if [[ "$head_rel" == "$old_rel" ]]; then
-    other_rel="$new_rel"
-  else
-    other_rel="$old_rel"
-  fi
-  if [[ -e "$real_root/$other_rel" || -L "$real_root/$other_rel" ]]; then
-    fail "owners-log: unexpected duplicate path on disk alongside $head_rel: $other_rel"
-  fi
-  base_short="${merge_base:0:8}"
-
-  work=$(mktemp -d "${TMPDIR:-/tmp}/acorn-owners-log.XXXXXX")
-  cleanup_paths+=("$work")
-  work=$(cd "$work" && pwd -P)
-  git --no-optional-locks -C "$real_root" cat-file blob "$head_oid" > "$work/head.lean" ||
-    fail "owners-log: failed to read HEAD blob for $head_rel"
-  if [[ "$base_oid" != "$head_oid" ]]; then
-    git --no-optional-locks -C "$real_root" cat-file blob "$base_oid" > "$work/base.lean" ||
-      fail "owners-log: failed to read base blob for $base_rel at $merge_base"
-  fi
-
-  cat > "$work/check_owners_log.lean" <<'EOF'
-import Lean.Parser.Module
-import Lean.Parser.Command
-import Lean.Parser.Term
-import Lean.Elab.Import
-
-open Lean Parser Elab
-
-inductive ScopeEntry where
-  | ns (name : Name)
-  | sec (name? : Option Name)
-
-def scopeNamespace (stack : Array ScopeEntry) : Name :=
-  stack.foldl (init := Name.anonymous) fun acc entry =>
-    match entry with
-    | .ns n => acc ++ n
-    | .sec _ => acc
-
-def checkExposeOnlyAttrs (attrsNode : Syntax) (whereLabel : String) : Except String Unit := do
-  unless attrsNode.isOfKind ``Term.attributes do
-    throw s!"unexpected attributes node on {whereLabel}: {attrsNode.getKind}"
-  for attrInst in attrsNode[1].getSepArgs do
-    let attrKind := attrInst[0]
-    let attr := attrInst[1]
-    unless attrKind.isNone do
-      throw s!"scoped/local attribute modifiers are not allowed on {whereLabel}"
-    let isExpose :=
-      (attr.isOfKind ``Attr.simple && attr[0].isIdent && attr[0].getId == `expose && attr[1].getNumArgs == 0) ||
-      attr.isOfKind `Lean.Parser.Attr.expose
-    unless isExpose do
-      throw s!"disallowed attribute on {whereLabel}: {attr}"
-
-def checkDeclModifiers (stx : Syntax) (allowDoc : Bool) : Except String Unit := do
-  unless stx.isOfKind ``Command.declModifiers && stx.getNumArgs == 7 do
-    throw s!"unexpected declaration modifiers syntax: {stx.getKind}"
-  if !allowDoc && !stx[0].isNone then
-    throw "unexpected doc comment on ownersLog declaration"
-  if !stx[1].isNone then
-    checkExposeOnlyAttrs stx[1][0] "ownersLog declaration"
-  if !stx[2].isNone then
-    let vis := stx[2][0]
-    if vis.isOfKind ``Command.private then
-      throw "private visibility is disallowed on ownersLog declaration"
-  unless stx[4].isNone do
-    throw "meta/noncomputable modifier is disallowed on ownersLog declaration"
-  unless stx[5].isNone do
-    throw "unsafe modifier is disallowed on ownersLog declaration"
-  unless stx[6].isNone do
-    throw "partial/nonrec modifier is disallowed on ownersLog declaration"
-
-partial def unwrapParens (stx : Syntax) : Syntax :=
-  if stx.isOfKind ``Term.paren && stx.getNumArgs == 3 then
-    let body := stx[1]
-    if body.isOfKind nullKind && body.getNumArgs == 2 && body[1].isNone then
-      unwrapParens body[0]
-    else if body.isOfKind nullKind && body.getNumArgs == 1 then
-      unwrapParens body[0]
-    else
-      stx
-  else
-    stx
-
-def parseStringList (stx : Syntax) : Except String (Array String) := do
-  let stx := unwrapParens stx
-  unless stx.getKind == `«term[_]» && stx.getNumArgs == 3 do
-    throw s!"ownersLog statements must be a literal list `[...]`, got {stx.getKind}"
-  let elems := stx[1].getSepArgs
-  let mut out : Array String := #[]
-  for h : idx in [:elems.size] do
-    let e := unwrapParens elems[idx]
-    match e.isStrLit? with
-    | some s => out := out.push s
-    | none => throw s!"ownersLog statement at index {idx} is not a string literal (got {e.getKind})"
-  return out
-
-def extractStatementsRhs (rhs : Syntax) (allowLegacyCtor : Bool) : Except String (Array String) := do
-  let rhs := unwrapParens rhs
-  if rhs.isOfKind ``Term.anonymousCtor && rhs.getNumArgs == 3 then
-    let args := rhs[1].getSepArgs
-    unless args.size == 1 do
-      throw s!"ownersLog anonymous constructor must take 1 argument, got {args.size}"
-    parseStringList args[0]!
-  else if rhs.isOfKind ``Term.app && rhs.getNumArgs == 2 then
-    let fn := rhs[0]
-    let args := rhs[1].getArgs
-    let validCtor := fn.isIdent && (
-      fn.getId == `_root_.LeanIntent.OwnersLog.mk ||
-      (allowLegacyCtor && (fn.getId == `OwnersLog.mk || fn.getId == `LeanIntent.OwnersLog.mk)))
-    unless validCtor do
-      throw s!"unsupported ownersLog constructor application: {fn} (use `⟨[...]⟩`, `\{ statements := [...] }`, or `_root_.LeanIntent.OwnersLog.mk [...]`)"
-    unless args.size == 1 do
-      throw s!"OwnersLog.mk must take 1 argument, got {args.size}"
-    parseStringList args[0]!
-  else if rhs.isOfKind ``Term.structInst && rhs.getNumArgs == 6 then
-    unless rhs[1].isNone &&
-        rhs[3].isOfKind ``Term.optEllipsis && rhs[3].getNumArgs == 1 && rhs[3][0].isNone &&
-        rhs[4].isNone do
-      throw "unsupported struct update, ellipsis, or type ascription in ownersLog"
-    let fieldsNode := rhs[2]
-    unless fieldsNode.isOfKind ``Term.structInstFields && fieldsNode.getNumArgs == 1 do
-      throw s!"unexpected struct fields node: {fieldsNode.getKind}"
-    let fields := fieldsNode[0].getSepArgs
-    unless fields.size == 1 do
-      throw s!"ownersLog structure literal must have exactly 1 field, got {fields.size}"
-    let field := fields[0]!
-    unless field.isOfKind ``Term.structInstField && field.getNumArgs == 2 do
-      throw s!"unsupported field syntax in ownersLog structure literal: {field.getKind}"
-    let lval := field[0]
-    let fieldDeclOpt := field[1]
-    unless lval.isOfKind ``Term.structInstLVal && lval.getNumArgs == 2 &&
-        lval[0].isIdent && lval[0].getId == `statements && lval[1].getNumArgs == 0 do
-      throw s!"ownersLog structure literal field must be `statements`, got {lval}"
-    unless fieldDeclOpt.isOfKind nullKind && fieldDeclOpt.getNumArgs == 3 &&
-        fieldDeclOpt[0].isNone && fieldDeclOpt[1].isNone do
-      throw s!"unsupported field signature syntax in ownersLog: {fieldDeclOpt.getKind}"
-    let fieldDef := fieldDeclOpt[2]
-    unless fieldDef.isOfKind ``Term.structInstFieldDef && fieldDef.getNumArgs == 3 &&
-        fieldDef[1].isNone do
-      throw s!"unsupported field definition syntax in ownersLog: {fieldDef.getKind}"
-    parseStringList fieldDef[2]
-  else
-    throw s!"unsupported ownersLog value expression (expected anonymous constructor, OwnersLog.mk, or struct literal, got {rhs.getKind})"
-
-def checkSectionCmd (cmd : Syntax) (stack : Array ScopeEntry) : Except String (Array ScopeEntry) := do
-  unless cmd.getNumArgs == 3 && cmd[0].isOfKind `Lean.Parser.Command.sectionHeader &&
-      cmd[0].getNumArgs == 4 do
-    throw s!"unexpected section syntax in OwnersLog.lean: {cmd.getKind}"
-  unless cmd[0][2].isNone && cmd[0][3].isNone do
-    throw "noncomputable/meta section is disallowed in OwnersLog.lean"
-  let secName? := if !cmd[2].isNone && cmd[2][0].isIdent then some cmd[2][0].getId else none
-  return stack.push (.sec secName?)
-
-def resolveDeclName (stack : Array ScopeEntry) (raw : Name) : Name :=
-  if raw.getRoot == `_root_ then raw.replacePrefix `_root_ .anonymous
-  else scopeNamespace stack ++ raw
-
-def parseOwnersLog (env : Environment) (label : String) (text : String) (allowDoc : Bool) :
-    IO (Array String) := do
-  let ictx := mkInputContext text label
-  let (header, pstate, messages) ← parseHeader ictx
-  if messages.hasErrors then
-    for m in messages.toList do IO.eprintln (← m.toString)
-    throw (IO.userError s!"{label}: failed to parse Lean module header")
-  let imps := headerToImports header (includeInit := false)
-  for imp in imps do
-    if imp.isMeta || imp.importAll then
-      throw (IO.userError s!"{label}: meta/import-all import is disallowed: {imp.module}")
-  if !allowDoc then
-    unless imps.size == 1 && imps[0]!.module == `AcornContractsVerif.LeanIntentBridge do
-      throw (IO.userError s!"{label}: HEAD OwnersLog.lean must import only `AcornContractsVerif.LeanIntentBridge` (got {imps.map (·.module)})")
-  let pmctx : ParserModuleContext := { env, options := {} }
-  let mut st := pstate
-  let mut msgs := messages
-  let mut stack : Array ScopeEntry := #[]
-  let mut found? : Option (Array String) := none
-  repeat
-    let (cmd, st', msgs') := parseCommand ictx pmctx st msgs
-    st := st'
-    msgs := msgs'
-    if msgs.hasErrors then
-      for m in msgs.toList do IO.eprintln (← m.toString)
-      throw (IO.userError s!"{label}: failed to parse Lean command")
-    if isTerminalCommand cmd then
-      break
-    let kind := cmd.getKind
-    if kind == ``Command.moduleDoc && allowDoc then
-      pure ()
-    else if kind == ``Command.section then
-      stack ← IO.ofExcept (checkSectionCmd cmd stack)
-    else if kind == ``Command.namespace then
-      unless cmd.getNumArgs == 2 && cmd[1].isIdent do
-        throw (IO.userError s!"{label}: malformed namespace command")
-      stack := stack.push (.ns cmd[1].getId)
-    else if kind == ``Command.end then
-      let endName? := if cmd.getNumArgs >= 2 && !cmd[1].isNone && cmd[1][0].isIdent then
-        some cmd[1][0].getId else none
-      let some top := stack.back?
-        | throw (IO.userError s!"{label}: unmatched `end` command")
-      match top, endName? with
-      | .ns n, some en =>
-        unless n == en do
-          throw (IO.userError s!"{label}: `end {en}` does not match `namespace {n}`")
-      | .sec (some n), some en =>
-        unless n == en do
-          throw (IO.userError s!"{label}: `end {en}` does not match `section {n}`")
-      | .sec none, some en =>
-        throw (IO.userError s!"{label}: named `end {en}` closes anonymous section")
-      | _, none => pure ()
-      stack := stack.pop
-    else if kind == ``Command.open then
-      unless cmd.getNumArgs == 2 && cmd[1].isOfKind ``Command.openSimple &&
-          cmd[1][0].getArgs.size > 0 &&
-          cmd[1][0].getArgs.all (fun id => id.isIdent && id.getId == `LeanIntent) do
-        throw (IO.userError s!"{label}: only `open LeanIntent` is admitted in OwnersLog.lean")
-    else if kind == ``Command.declaration then
-      if found?.isSome then
-        throw (IO.userError s!"{label}: multiple declarations in OwnersLog.lean (only `ownersLog` is admitted)")
-      unless cmd.getNumArgs == 2 && cmd[1].isOfKind ``Command.definition do
-        throw (IO.userError s!"{label}: only `def ownersLog` is admitted in OwnersLog.lean (got {cmd[1].getKind})")
-      IO.ofExcept (checkDeclModifiers cmd[0] allowDoc)
-      let defStx := cmd[1]
-      unless defStx.getNumArgs == 5 do
-        throw (IO.userError s!"{label}: unexpected definition syntax")
-      let declId := defStx[1]
-      unless declId.isOfKind ``Command.declId && declId.getNumArgs == 2 &&
-          declId[0].isIdent && declId[1].isNone do
-        throw (IO.userError s!"{label}: ownersLog must have a plain identifier with no universe parameters")
-      let fullName := resolveDeclName stack declId[0].getId
-      unless fullName == `AcornVerif.Intent.Decisions.ownersLog do
-        throw (IO.userError s!"{label}: expected `AcornVerif.Intent.Decisions.ownersLog`, got `{fullName}`")
-      let optSig := defStx[2]
-      unless optSig.isOfKind ``Command.optDeclSig && optSig.getNumArgs == 2 &&
-          optSig[0].getNumArgs == 0 do
-        throw (IO.userError s!"{label}: ownersLog must take no parameters")
-      if !optSig[1].isNone then
-        let tySpec := optSig[1][0]
-        unless tySpec.isOfKind ``Term.typeSpec && tySpec.getNumArgs == 2 &&
-            tySpec[1].isIdent &&
-            (tySpec[1].getId == `OwnersLog || tySpec[1].getId == `LeanIntent.OwnersLog ||
-              tySpec[1].getId == `_root_.LeanIntent.OwnersLog) do
-          throw (IO.userError s!"{label}: ownersLog type annotation must be `OwnersLog`, `LeanIntent.OwnersLog`, or `_root_.LeanIntent.OwnersLog`")
-      let valStx := defStx[3]
-      unless valStx.isOfKind ``Command.declValSimple && valStx.getNumArgs == 4 &&
-          valStx[2].isOfKind `Lean.Parser.Termination.suffix &&
-          valStx[2].getArgs.all Syntax.isNone && valStx[3].isNone do
-        throw (IO.userError s!"{label}: ownersLog must have a simple `:=` body with no termination suffix or `where` clause")
-      unless defStx[4].getNumArgs == 0 do
-        throw (IO.userError s!"{label}: ownersLog must not carry a `deriving` clause")
-      let stmts ← IO.ofExcept (extractStatementsRhs valStx[1] allowDoc)
-      found? := some stmts
-    else
-      throw (IO.userError s!"{label}: unadmitted command `{kind}` in OwnersLog.lean")
-  let some stmts := found?
-    | throw (IO.userError s!"{label}: missing `AcornVerif.Intent.Decisions.ownersLog` declaration")
-  if stmts.isEmpty then
-    throw (IO.userError s!"{label}: ownersLog contains no statements")
-  return stmts
-
-def statementId (stmt : String) : String :=
-  match (stmt.splitOn "\n").find? (·.startsWith "id ") with
-  | some line => (line.drop 3).trimAscii.toString
-  | none => "<no-id>"
-
-unsafe def main (args : List String) : IO UInt32 := do
-  try
-    initSearchPath (← findSysroot)
-    enableInitializersExecution
-    let env ← importModules #[{ module := `Init }] {} (loadExts := true)
-    match args with
-    | ["same", headPath, baseShort, baseRel, headRel] =>
-      let headText ← IO.FS.readFile headPath
-      let headStmts ← parseOwnersLog env s!"HEAD:{headRel}" headText false
-      if baseRel == headRel then
-        IO.println s!"owners-log: ok (base {baseShort} and HEAD identical; {headStmts.size} statements admitted)"
-      else
-        IO.println s!"owners-log: ok (base {baseShort} {baseRel} moved identically to HEAD {headRel}; {headStmts.size} statements admitted)"
-      return 0
-    | ["compare", basePath, headPath, baseShort, baseRel, headRel] =>
-      let baseText ← IO.FS.readFile basePath
-      let headText ← IO.FS.readFile headPath
-      let baseStmts ← parseOwnersLog env s!"{baseShort}:{baseRel}" baseText true
-      let headStmts ← parseOwnersLog env s!"HEAD:{headRel}" headText false
-      if headStmts.size < baseStmts.size then
-        throw (IO.userError
-          s!"owners-log: statement count shrank from {baseStmts.size} at base {baseShort} ({baseRel}) to {headStmts.size} at HEAD ({headRel}) (deletions are forbidden)")
-      for h : idx in [:baseStmts.size] do
-        let b := baseStmts[idx]
-        let hd := headStmts[idx]!
-        if b != hd then
-          throw (IO.userError
-            s!"owners-log: statement {idx} changed between base {baseShort} ({baseRel}, id={statementId b}) and HEAD ({headRel}, id={statementId hd}); existing statements are append-only and may not be edited, reordered, or deleted")
-      let appended := headStmts.size - baseStmts.size
-      if baseRel == headRel then
-        IO.println s!"owners-log: ok ({baseStmts.size} base statements from {baseShort} preserved as exact prefix of {headStmts.size} HEAD statements; +{appended} appended)"
-      else
-        IO.println s!"owners-log: ok ({baseStmts.size} base statements from {baseShort} {baseRel} preserved as exact prefix of {headStmts.size} HEAD {headRel} statements; +{appended} appended)"
-      return 0
-    | _ => return 2
-  catch err =>
-    IO.eprintln s!"tracked-files: {err}"
-    return 1
-EOF
-
-  if [[ "$base_oid" == "$head_oid" ]]; then
-    (cd "$real_root/lean" && lean -DwarningAsError=true -DautoImplicit=false --run "$work/check_owners_log.lean" same "$work/head.lean" "$base_short" "$base_rel" "$head_rel") || status=$?
-  else
-    (cd "$real_root/lean" && lean -DwarningAsError=true -DautoImplicit=false --run "$work/check_owners_log.lean" compare "$work/base.lean" "$work/head.lean" "$base_short" "$base_rel" "$head_rel") || status=$?
-  fi
-  rm -rf "$work"
-  return "$status"
-}
-
 cmd="${1:-}"
-[[ -n "$cmd" ]] || fail "usage: tracked-files.sh (admit-file|list-tracked|admit-lake-dirs|sync-config|admit-no-comments|check-owners-log) [options] <root> [paths...]"
+[[ -n "$cmd" ]] || fail "usage: tracked-files.sh (admit-file|list-tracked|admit-lake-dirs|sync-config|admit-no-comments) [options] <root> [paths...]"
 shift
 
 require_clean=0
@@ -1494,7 +1104,6 @@ require_lean=0
 has_prefix=0
 expected_prefix=''
 workspace=''
-base_ref=''
 while (( $# > 0 )); do
   case "$1" in
     --clean) require_clean=1; shift ;;
@@ -1510,10 +1119,6 @@ while (( $# > 0 )); do
       (( $# >= 2 )) || fail "--workspace requires an argument"
       workspace="$2"
       shift 2 ;;
-    --base-ref)
-      (( $# >= 2 )) || fail "--base-ref requires an argument"
-      base_ref="$2"
-      shift 2 ;;
     *) break ;;
   esac
 done
@@ -1524,7 +1129,7 @@ shift
 
 case "$cmd" in
   admit-file)
-    [[ "$for_regula" == 0 && "$admit_manifest" == 0 && "$require_lean" == 0 && "$has_prefix" == 0 && -z "$workspace" && -z "$base_ref" ]] ||
+    [[ "$for_regula" == 0 && "$admit_manifest" == 0 && "$require_lean" == 0 && "$has_prefix" == 0 && -z "$workspace" ]] ||
       fail "unsupported option for admit-file"
     (( $# > 0 )) || fail "missing file path(s)"
     verify_repo_root "$root" "$require_clean"
@@ -1533,35 +1138,29 @@ case "$cmd" in
     done
     ;;
   list-tracked)
-    [[ "$for_regula" == 0 && "$admit_manifest" == 0 && "$has_prefix" == 1 && -z "$workspace" && -z "$base_ref" ]] ||
-      fail "list-tracked requires --prefix and rejects --for-regula/--admit-manifest/--workspace/--base-ref"
+    [[ "$for_regula" == 0 && "$admit_manifest" == 0 && "$has_prefix" == 1 && -z "$workspace" ]] ||
+      fail "list-tracked requires --prefix and rejects --for-regula/--admit-manifest/--workspace"
     (( $# == 0 )) || fail "unexpected extra arguments"
     verify_git_dir "$root" "$expected_prefix" "$require_clean"
     validate_tracked_subtree "$root" "${expected_prefix:-repo}" "" "$require_lean" 1
     ;;
   admit-lake-dirs)
-    [[ "$for_regula" == 0 && "$admit_manifest" == 0 && "$require_lean" == 0 && "$has_prefix" == 0 && -n "$workspace" && -z "$base_ref" ]] ||
+    [[ "$for_regula" == 0 && "$admit_manifest" == 0 && "$require_lean" == 0 && "$has_prefix" == 0 && -n "$workspace" ]] ||
       fail "admit-lake-dirs requires --workspace and rejects unsupported options"
     (( $# == 0 )) || fail "unexpected extra arguments"
     admit_lake_dirs "$root" "$require_clean" "$workspace"
     ;;
   sync-config)
-    [[ "$require_lean" == 0 && "$has_prefix" == 0 && -z "$workspace" && -z "$base_ref" ]] ||
+    [[ "$require_lean" == 0 && "$has_prefix" == 0 && -z "$workspace" ]] ||
       fail "unsupported option for sync-config"
     (( $# == 0 )) || fail "unexpected extra arguments"
     sync_config "$root" "$require_clean" "$for_regula" "$admit_manifest"
     ;;
   admit-no-comments)
-    [[ "$for_regula" == 0 && "$admit_manifest" == 0 && "$require_lean" == 0 && "$has_prefix" == 0 && -z "$workspace" && -z "$base_ref" ]] ||
+    [[ "$for_regula" == 0 && "$admit_manifest" == 0 && "$require_lean" == 0 && "$has_prefix" == 0 && -z "$workspace" ]] ||
       fail "unsupported option for admit-no-comments"
     (( $# == 0 )) || fail "unexpected extra arguments"
     admit_no_comments "$root" "$require_clean"
-    ;;
-  check-owners-log)
-    [[ "$for_regula" == 0 && "$admit_manifest" == 0 && "$require_lean" == 0 && "$has_prefix" == 0 && -z "$workspace" ]] ||
-      fail "unsupported option for check-owners-log"
-    (( $# == 0 )) || fail "unexpected extra arguments"
-    check_owners_log "$root" "$require_clean" "$base_ref"
     ;;
   *)
     fail "unknown subcommand: $cmd"
