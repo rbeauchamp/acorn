@@ -3,7 +3,7 @@
   "study_id": "r2a2cap-v2-band2-diagnostic",
   "protocol_revision": 1,
   "band": "band2_diagnostic",
-  "status": "pre_registered",
+  "status": "completed",
   "agent_package": "acorn-agent-v2",
   "subject_packages": [
     "acorn-primitives",
@@ -11,9 +11,27 @@
   ],
   "evaluated_commit": "8150a5325ef32c6636ba2d955a8985260c56946a",
   "acceptance_standing": "none",
-  "owner_run_authorization": "pending",
+  "owner_run_authorization": "authorized_2026-12-10",
   "protocol_file": "docs/studies/r2a2cap-v2-band2-diagnostic/protocol.md",
   "seeds_file": "docs/studies/r2a2cap-v2-band2-diagnostic/seeds.txt",
+  "results_file": "docs/studies/r2a2cap-v2-band2-diagnostic/results.md",
+  "raw_manifest_file": "docs/studies/r2a2cap-v2-band2-diagnostic/raw-manifest.sha256",
+  "r2a2cap_primary_verdict": "FALSIFIED-OR4-PLASTICITY",
+  "r2a2cap_secondary_flags": [
+    "EXPECTED-MEMORY-ABSENT",
+    "FALSIFIED-ENCODER",
+    "FALSIFIED-MULTI-STEP-CONTROL"
+  ],
+  "v2_primary_verdict": "FALSIFIED-PLASTICITY",
+  "v2_triggered_verdicts_causal_order": [
+    "FALSIFIED-PLASTICITY",
+    "FALSIFIED-MEMORY",
+    "FALSIFIED-ENCODER",
+    "FALSIFIED-OPTIONS-PLANNING",
+    "FALSIFIED-CAPACITY-EXPLORATION"
+  ],
+  "joint_integration_disposition": "Rule 5 (Hard hold)",
+  "or1_sequencing_disposition": "OR-1 (#17) remains unparked for off-repo Phase-0 exploration",
   "seed_count": 20,
   "comparators": [
     {
