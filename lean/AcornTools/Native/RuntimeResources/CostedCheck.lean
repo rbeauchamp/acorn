@@ -315,40 +315,241 @@ def resolveArgRole (typeReturnsCostedFn : Lean.Expr → Bool)
   | some .value => .value
   | none => .value
 
-def typeUsesBVarAux (lookupTypeDef? : Name → Option Lean.Expr) :
-    Nat → List Name → Nat → Lean.Expr → Bool
-  | 0, _, idx, e => exprHasLooseBVar idx e
-  | fuel + 1, visited, idx, e =>
+def typeUsesBVarAux (lookupTypeDef? : Name → Option Lean.Expr)
+    (fuel : Nat) (visited : List Name) (idx : Nat) (e : Lean.Expr)
+    (lookupInductInfo? : Name → Option InductLookup := fun _ => none)
+    (lookupCtorArity? : Name → Option (Nat × Nat) := fun _ => none) : Bool :=
+  match fuel with
+  | 0 => false
+  | fuel + 1 =>
     match stripMData e with
     | .bvar i => i == idx
-    | .forallE _ _ body _ => typeUsesBVarAux lookupTypeDef? fuel visited (idx + 1) body
-    | .lam _ _ body _ => typeUsesBVarAux lookupTypeDef? fuel visited (idx + 1) body
+    | .forallE _ _ body _ =>
+      typeUsesBVarAux lookupTypeDef? fuel visited (idx + 1) body lookupInductInfo? lookupCtorArity?
+    | .lam _ _ body _ =>
+      typeUsesBVarAux lookupTypeDef? fuel visited (idx + 1) body lookupInductInfo? lookupCtorArity?
     | .letE _ _ val body _ =>
       typeUsesBVarAux lookupTypeDef? fuel visited idx (substBVarsAt 1 [val] true 0 body)
+        lookupInductInfo? lookupCtorArity?
     | core =>
       let (head, args) := appHeadAndArgs core
       match head with
       | .const c _ =>
-        match lookupTypeDef? c with
-        | some body =>
-          if visited.any (AcornArtifacts.nameEq · c) then false
-          else
+        if isKnownNonCostedPropOrBoolHead c || isKnownSmallScalarTypeName c then false
+        else if AcornArtifacts.nameEq c `Subtype || AcornArtifacts.nameEq c `Vector then
+          match args with
+          | a :: _ =>
+            typeUsesBVarAux lookupTypeDef? fuel visited idx a lookupInductInfo? lookupCtorArity?
+          | [] => false
+        else if AcornArtifacts.nameEq c `ite || AcornArtifacts.nameEq c `dite then
+          let tHit := match args[3]? with
+            | some t =>
+              typeUsesBVarAux lookupTypeDef? fuel visited idx t lookupInductInfo? lookupCtorArity?
+            | none => false
+          tHit || match args[4]? with
+            | some f =>
+              typeUsesBVarAux lookupTypeDef? fuel visited idx f lookupInductInfo? lookupCtorArity?
+            | none => false
+        else if AcornArtifacts.nameEq c `cond then
+          let tHit := match args[2]? with
+            | some t =>
+              typeUsesBVarAux lookupTypeDef? fuel visited idx t lookupInductInfo? lookupCtorArity?
+            | none => false
+          tHit || match args[3]? with
+            | some f =>
+              typeUsesBVarAux lookupTypeDef? fuel visited idx f lookupInductInfo? lookupCtorArity?
+            | none => false
+        else if AcornArtifacts.nameEq c `PSigma.casesOn ||
+            AcornArtifacts.nameEq c `Sigma.casesOn ||
+            AcornArtifacts.nameEq c `Prod.casesOn ||
+            AcornArtifacts.nameEq c `PProd.casesOn then
+          match args[4]? with
+          | some branch =>
+            typeUsesBVarAux lookupTypeDef? fuel visited idx branch lookupInductInfo?
+              lookupCtorArity?
+          | none => false
+        else
+          match lookupTypeDef? c with
+          | some body =>
             let (k, inner) := peelMaxLams args.length body
-            (args.zipIdx).any fun (a, j) =>
-              let isUsed := if j < k then exprHasLooseBVar (k - 1 - j) inner else true
-              isUsed && typeUsesBVarAux lookupTypeDef? fuel (c :: visited) idx a
-        | none =>
-          args.any (typeUsesBVarAux lookupTypeDef? fuel visited idx)
+            let isProjBVar := match inner with | .bvar _ => true | _ => false
+            if !isProjBVar && visited.any (AcornArtifacts.nameEq · c) then false
+            else
+              let inst := if k == 0 then inner else substBVarsAt k (args.take k) true 0 inner
+              let reduced := (args.drop k).foldl Lean.Expr.app inst
+              let visited' := if isProjBVar then visited else c :: visited
+              typeUsesBVarAux lookupTypeDef? fuel visited' idx reduced lookupInductInfo?
+                lookupCtorArity?
+          | none =>
+            match lookupInductInfo? c with
+            | some .propHead => false
+            | some (.induct isProp numParams ctorFields) =>
+              if isProp || visited.any (AcornArtifacts.nameEq · c) then false
+              else
+                let paramArgs := args.take numParams
+                let visited' := c :: visited
+                ctorFields.any fun fields =>
+                  (fields.zipIdx).any fun (fTy, j) =>
+                    let instTy :=
+                      if numParams == 0 || paramArgs.isEmpty then fTy
+                      else substBVarsAt numParams paramArgs false j fTy
+                    typeUsesBVarAux lookupTypeDef? fuel visited' (idx + j) instTy
+                      lookupInductInfo? lookupCtorArity?
+            | some .nonInduct => false
+            | none =>
+              args.any (fun a =>
+                typeUsesBVarAux lookupTypeDef? fuel visited idx a lookupInductInfo?
+                  lookupCtorArity?)
       | .lam _ _ _ _ =>
         if args.isEmpty then false
         else
           let (k, inner) := peelMaxLams args.length head
           let inst := substBVarsAt k (args.take k) true 0 inner
           let reduced := (args.drop k).foldl Lean.Expr.app inst
-          typeUsesBVarAux lookupTypeDef? fuel visited idx reduced
-      | .bvar i => i == idx || args.any (typeUsesBVarAux lookupTypeDef? fuel visited idx)
-      | other =>
-        exprHasLooseBVar idx other || args.any (typeUsesBVarAux lookupTypeDef? fuel visited idx)
+          typeUsesBVarAux lookupTypeDef? fuel visited idx reduced lookupInductInfo? lookupCtorArity?
+      | .letE _ _ val body _ =>
+        let inst := substBVarsAt 1 [val] true 0 body
+        typeUsesBVarAux lookupTypeDef? fuel visited idx (args.foldl Lean.Expr.app inst)
+          lookupInductInfo? lookupCtorArity?
+      | .proj structName projIdx s =>
+        match reduceProjFieldAux lookupTypeDef? lookupCtorArity? fuel visited structName projIdx s
+            args with
+        | some fieldExpr =>
+          typeUsesBVarAux lookupTypeDef? fuel visited idx fieldExpr lookupInductInfo?
+            lookupCtorArity?
+        | none => false
+      | .bvar i =>
+        i == idx || args.any (fun a =>
+          typeUsesBVarAux lookupTypeDef? fuel visited idx a lookupInductInfo? lookupCtorArity?)
+      | _ => false
+
+def lookupFVarIdx? (typeFormerFVars : List (FVarId × Nat)) (fid : FVarId) : Option Nat :=
+  match typeFormerFVars with
+  | [] => none
+  | (id, idx) :: rest =>
+    if AcornArtifacts.nameEq id.name fid.name then some idx
+    else lookupFVarIdx? rest fid
+
+def collectTypeParamIdxsAux
+    (lookupTypeDef? : Name → Option Lean.Expr)
+    (lookupInductInfo? : Name → Option InductLookup)
+    (lookupCtorArity? : Name → Option (Nat × Nat))
+    (lookupCasesOnInfo? : Name → Option (Nat × Nat))
+    (typeFormerFVars : List (FVarId × Nat)) :
+    Nat → List Name → Lean.Expr → List Nat → List Nat
+  | 0, _, _, acc => acc
+  | fuel + 1, visited, e, acc =>
+    match stripMData e with
+    | .fvar fid =>
+      match lookupFVarIdx? typeFormerFVars fid with
+      | some idx => if acc.contains idx then acc else idx :: acc
+      | none => acc
+    | .forallE _ _ body _ =>
+      collectTypeParamIdxsAux lookupTypeDef? lookupInductInfo? lookupCtorArity?
+        lookupCasesOnInfo? typeFormerFVars fuel visited body acc
+    | .lam _ _ body _ =>
+      collectTypeParamIdxsAux lookupTypeDef? lookupInductInfo? lookupCtorArity?
+        lookupCasesOnInfo? typeFormerFVars fuel visited body acc
+    | .letE _ _ val body _ =>
+      collectTypeParamIdxsAux lookupTypeDef? lookupInductInfo? lookupCtorArity?
+        lookupCasesOnInfo? typeFormerFVars fuel visited
+        (substBVarsAt 1 [val] true 0 body) acc
+    | core =>
+      let (head, args) := appHeadAndArgs core
+      match head with
+      | .fvar fid =>
+        match lookupFVarIdx? typeFormerFVars fid with
+        | some idx =>
+          let acc1 := if acc.contains idx then acc else idx :: acc
+          args.foldl (fun a arg =>
+            collectTypeParamIdxsAux lookupTypeDef? lookupInductInfo? lookupCtorArity?
+              lookupCasesOnInfo? typeFormerFVars fuel visited arg a) acc1
+        | none => acc
+      | .const c _ =>
+        if isKnownNonCostedPropOrBoolHead c || isKnownSmallScalarTypeName c then acc
+        else if AcornArtifacts.nameEq c `Subtype || AcornArtifacts.nameEq c `Vector then
+          match args with
+          | a :: _ =>
+            collectTypeParamIdxsAux lookupTypeDef? lookupInductInfo? lookupCtorArity?
+              lookupCasesOnInfo? typeFormerFVars fuel visited a acc
+          | [] => acc
+        else if AcornArtifacts.nameEq c `ite || AcornArtifacts.nameEq c `dite then
+          let acc1 := match args[3]? with
+            | some t =>
+              collectTypeParamIdxsAux lookupTypeDef? lookupInductInfo? lookupCtorArity?
+                lookupCasesOnInfo? typeFormerFVars fuel visited t acc
+            | none => acc
+          match args[4]? with
+          | some f =>
+            collectTypeParamIdxsAux lookupTypeDef? lookupInductInfo? lookupCtorArity?
+              lookupCasesOnInfo? typeFormerFVars fuel visited f acc1
+          | none => acc1
+        else if AcornArtifacts.nameEq c `cond then
+          let acc1 := match args[2]? with
+            | some t =>
+              collectTypeParamIdxsAux lookupTypeDef? lookupInductInfo? lookupCtorArity?
+                lookupCasesOnInfo? typeFormerFVars fuel visited t acc
+            | none => acc
+          match args[3]? with
+          | some f =>
+            collectTypeParamIdxsAux lookupTypeDef? lookupInductInfo? lookupCtorArity?
+              lookupCasesOnInfo? typeFormerFVars fuel visited f acc1
+          | none => acc1
+        else
+          match lookupCasesOnInfo? c with
+          | some (minorStart, numMinors) =>
+            ((args.drop minorStart).take numMinors).foldl (fun a br =>
+              collectTypeParamIdxsAux lookupTypeDef? lookupInductInfo? lookupCtorArity?
+                lookupCasesOnInfo? typeFormerFVars fuel visited br a) acc
+          | none =>
+            match lookupTypeDef? c with
+            | some body =>
+              let (k, inner) := peelMaxLams args.length body
+              let isProjBVar := match inner with | .bvar _ => true | _ => false
+              if !isProjBVar && visited.any (AcornArtifacts.nameEq · c) then acc
+              else
+                let inst := if k == 0 then inner else substBVarsAt k (args.take k) true 0 inner
+                let reduced := (args.drop k).foldl Lean.Expr.app inst
+                let visited' := if isProjBVar then visited else c :: visited
+                collectTypeParamIdxsAux lookupTypeDef? lookupInductInfo? lookupCtorArity?
+                  lookupCasesOnInfo? typeFormerFVars fuel visited' reduced acc
+            | none =>
+              match lookupInductInfo? c with
+              | some .propHead => acc
+              | some (.induct isProp numParams ctorFields) =>
+                if isProp || visited.any (AcornArtifacts.nameEq · c) then acc
+                else
+                  let paramArgs := args.take numParams
+                  let visited' := c :: visited
+                  ctorFields.foldl (fun accF fields =>
+                    (fields.zipIdx).foldl (fun a (fTy, j) =>
+                      let instTy :=
+                        if numParams == 0 || paramArgs.isEmpty then fTy
+                        else substBVarsAt numParams paramArgs false j fTy
+                      collectTypeParamIdxsAux lookupTypeDef? lookupInductInfo? lookupCtorArity?
+                        lookupCasesOnInfo? typeFormerFVars fuel visited' instTy a) accF) acc
+              | some .nonInduct => acc
+              | none => acc
+      | .lam _ _ _ _ =>
+        if args.isEmpty then acc
+        else
+          let (k, inner) := peelMaxLams args.length head
+          let inst := substBVarsAt k (args.take k) true 0 inner
+          let reduced := (args.drop k).foldl Lean.Expr.app inst
+          collectTypeParamIdxsAux lookupTypeDef? lookupInductInfo? lookupCtorArity?
+            lookupCasesOnInfo? typeFormerFVars fuel visited reduced acc
+      | .letE _ _ val body _ =>
+        let inst := substBVarsAt 1 [val] true 0 body
+        collectTypeParamIdxsAux lookupTypeDef? lookupInductInfo? lookupCtorArity?
+          lookupCasesOnInfo? typeFormerFVars fuel visited (args.foldl Lean.Expr.app inst) acc
+      | .proj structName idx s =>
+        match reduceProjFieldAux lookupTypeDef? lookupCtorArity? fuel visited structName idx s
+            args with
+        | some fieldExpr =>
+          collectTypeParamIdxsAux lookupTypeDef? lookupInductInfo? lookupCtorArity?
+            lookupCasesOnInfo? typeFormerFVars fuel visited fieldExpr acc
+        | none => acc
+      | _ => acc
 
 def isNonPropSortExprAux (lookupTypeDef? : Name → Option Lean.Expr) :
     Nat → List Name → Lean.Expr → Bool
@@ -400,34 +601,38 @@ def exprHasAnyBVar (vars : List Nat) (e : Lean.Expr) : Bool :=
   vars.any (exprHasLooseBVar · e)
 
 def witnessTypeMayReturnCostedAux (lookupTypeDef? : Name → Option Lean.Expr)
-    (lookupInductInfo? : Name → Option InductLookup) :
-    Nat → List Name → List Nat → Lean.Expr → Bool
-  | 0, _, _, _ => true
-  | fuel + 1, visited, existVars, e =>
+    (lookupInductInfo? : Name → Option InductLookup)
+    (fuel : Nat) (visited : List Name) (existVars : List Nat) (e : Lean.Expr)
+    (lookupCtorArity? : Name → Option (Nat × Nat) := fun _ => none) : Bool :=
+  match fuel with
+  | 0 => true
+  | fuel + 1 =>
     match stripMData e with
     | .sort .zero => false
     | .sort _ => true
     | .forallE _ dom body _ =>
       let domHasSort := exprHasAnyBVar existVars dom ||
-        exprMentionsNonPropSortAux lookupTypeDef? lookupInductInfo? 16 [] dom
+        exprMentionsNonPropSortAux lookupTypeDef? lookupInductInfo? 32 [] dom lookupCtorArity?
       let shifted := if existVars.isEmpty then [] else existVars.map (· + 1)
       let exist' := if domHasSort then 0 :: shifted else shifted
       witnessTypeMayReturnCostedAux lookupTypeDef? lookupInductInfo? fuel visited exist' body
+        lookupCtorArity?
     | .lam _ dom body _ =>
       let domHasSort := exprHasAnyBVar existVars dom ||
-        exprMentionsNonPropSortAux lookupTypeDef? lookupInductInfo? 16 [] dom
+        exprMentionsNonPropSortAux lookupTypeDef? lookupInductInfo? 32 [] dom lookupCtorArity?
       let shifted := if existVars.isEmpty then [] else existVars.map (· + 1)
       let exist' := if domHasSort then 0 :: shifted else shifted
       witnessTypeMayReturnCostedAux lookupTypeDef? lookupInductInfo? fuel visited exist' body
+        lookupCtorArity?
     | .letE _ _ val body _ =>
       witnessTypeMayReturnCostedAux lookupTypeDef? lookupInductInfo? fuel visited existVars
-        (substBVarsAt 1 [val] true 0 body)
+        (substBVarsAt 1 [val] true 0 body) lookupCtorArity?
     | core =>
       let (head, args) := appHeadAndArgs core
       match head with
       | .const c _ =>
         if isCostedTypeName c then true
-        else if isKnownNonCostedPropOrBoolHead c then false
+        else if isKnownNonCostedPropOrBoolHead c || isKnownSmallScalarTypeName c then false
         else
           match lookupTypeDef? c with
           | some body =>
@@ -439,13 +644,13 @@ def witnessTypeMayReturnCostedAux (lookupTypeDef? : Name → Option Lean.Expr)
               let reduced := (args.drop k).foldl Lean.Expr.app inst
               let visited' := if isProjBVar then visited else c :: visited
               witnessTypeMayReturnCostedAux lookupTypeDef? lookupInductInfo? fuel visited'
-                existVars reduced
+                existVars reduced lookupCtorArity?
           | none =>
             match lookupInductInfo? c with
             | some .propHead => false
             | some (.induct _ _ _) =>
               typeReturnsCostedAux lookupTypeDef? lookupInductInfo? true true 32 2048 [] existVars
-                core
+                core lookupCtorArity?
             | _ => true
       | .lam _ _ _ _ =>
         if args.isEmpty then true
@@ -454,11 +659,11 @@ def witnessTypeMayReturnCostedAux (lookupTypeDef? : Name → Option Lean.Expr)
           let inst := substBVarsAt k (args.take k) true 0 inner
           let reduced := (args.drop k).foldl Lean.Expr.app inst
           witnessTypeMayReturnCostedAux lookupTypeDef? lookupInductInfo? fuel visited existVars
-            reduced
+            reduced lookupCtorArity?
       | .letE _ _ val body _ =>
         let inst := substBVarsAt 1 [val] true 0 body
         witnessTypeMayReturnCostedAux lookupTypeDef? lookupInductInfo? fuel visited existVars
-          (args.foldl Lean.Expr.app inst)
+          (args.foldl Lean.Expr.app inst) lookupCtorArity?
       | _ => true
 
 def existentialBodyMayPackCostedAux (lookupTypeDef? : Name → Option Lean.Expr)
@@ -469,17 +674,19 @@ def existentialBodyMayPackCostedAux (lookupTypeDef? : Name → Option Lean.Expr)
     Nat → List Name → List ExistLocal → Lean.Expr → Bool
   | 0, _, _, _ => true
   | fuel + 1, visited, localEnv, e =>
+    let lookupCtorArity? (n : Name) : Option (Nat × Nat) :=
+      (lookupCtorInfo? n).map fun (np, nf, _) => (np, nf)
     match stripMData e with
     | .lam _ dom body _ =>
       let existVars := existVarsOfLocalEnv localEnv
       let domHasSort := exprHasAnyBVar existVars dom ||
-        exprMentionsNonPropSortAux lookupTypeDef? lookupInductInfo? 16 [] dom
+        exprMentionsNonPropSortAux lookupTypeDef? lookupInductInfo? 32 [] dom lookupCtorArity?
       existentialBodyMayPackCostedAux lookupTypeDef? lookupInductInfo? lookupCtorInfo?
         lookupCasesOnInfo? lookupOpHelper? fuel visited (.param domHasSort :: localEnv) body
     | .letE _ ty val body _ =>
       let existVars := existVarsOfLocalEnv localEnv
       let tyHasSort := exprHasAnyBVar existVars ty ||
-        exprMentionsNonPropSortAux lookupTypeDef? lookupInductInfo? 16 [] ty
+        exprMentionsNonPropSortAux lookupTypeDef? lookupInductInfo? 32 [] ty lookupCtorArity?
       existentialBodyMayPackCostedAux lookupTypeDef? lookupInductInfo? lookupCtorInfo?
         lookupCasesOnInfo? lookupOpHelper? fuel visited
         (.bound tyHasSort val localEnv :: localEnv) body
@@ -511,15 +718,16 @@ def existentialBodyMayPackCostedAux (lookupTypeDef? : Name → Option Lean.Expr)
                   else substBVarsAt envArgs.length envArgs false 0 fTy
                 if isNonPropSortExprAux lookupTypeDef? 16 [] instTy then
                   witnessTypeMayReturnCostedAux lookupTypeDef? lookupInductInfo? 32 []
-                    existVars fArg
+                    existVars fArg lookupCtorArity?
                 else if typeReturnsCostedAux lookupTypeDef? lookupInductInfo? true false 32 2048
-                    [] existVars instTy then
+                    [] existVars instTy lookupCtorArity? then
                   true
                 else if typeReturnsCostedAux lookupTypeDef? lookupInductInfo? true true 32 2048
-                    [] existVars instTy then
+                    [] existVars instTy lookupCtorArity? then
                   existentialBodyMayPackCostedAux lookupTypeDef? lookupInductInfo? lookupCtorInfo?
                     lookupCasesOnInfo? lookupOpHelper? fuel visited localEnv fArg
-                else if exprMentionsNonPropSortAux lookupTypeDef? lookupInductInfo? 16 [] instTy then
+                else if exprMentionsNonPropSortAux lookupTypeDef? lookupInductInfo? 32 [] instTy
+                    lookupCtorArity? then
                   true
                 else
                   false
@@ -574,10 +782,13 @@ def existentialBodyMayPackCosted (lookupTypeDef? : Name → Option Lean.Expr)
 
 def rolesFromFnTypeAux (lookupTypeDef? : Name → Option Lean.Expr)
     (typeReturnsCostedFn : Lean.Expr → Bool)
-    (argSpec? : Name → Option DeclArgSpec) :
-    Nat → Nat → List Nat → Lean.Expr → List ArgRole
-  | 0, _, _, _ => []
-  | n + 1, depth, tfDepths, ty =>
+    (argSpec? : Name → Option DeclArgSpec)
+    (n depth : Nat) (tfDepths : List Nat) (ty : Lean.Expr)
+    (lookupInductInfo? : Name → Option InductLookup := fun _ => none)
+    (lookupCtorArity? : Name → Option (Nat × Nat) := fun _ => none) : List ArgRole :=
+  match n with
+  | 0 => []
+  | n + 1 =>
     match stripMData ty with
     | .forallE _ dom body _ =>
       let isEr := isErasedTypeTerm argSpec? dom
@@ -589,23 +800,28 @@ def rolesFromFnTypeAux (lookupTypeDef? : Name → Option Lean.Expr)
         else if typeReturnsCostedFn dom then ArgRole.costed
         else
           let polyIdxs := tfDepths.filter fun d =>
-            typeUsesBVarAux lookupTypeDef? 16 [] (depth - 1 - d) dom
+            typeUsesBVarAux lookupTypeDef? 16 [] (depth - 1 - d) dom lookupInductInfo?
+              lookupCtorArity?
           if polyIdxs.isEmpty then ArgRole.value else ArgRole.polyParams polyIdxs
       role :: rolesFromFnTypeAux lookupTypeDef? typeReturnsCostedFn argSpec? n (depth + 1)
-        tfDepths' body
+        tfDepths' body lookupInductInfo? lookupCtorArity?
     | core =>
       match (appHeadAndArgs core).1 with
       | .const c _ =>
         match lookupTypeDef? c with
         | some unfolded =>
           rolesFromFnTypeAux lookupTypeDef? typeReturnsCostedFn argSpec? n depth tfDepths unfolded
+            lookupInductInfo? lookupCtorArity?
         | none => []
       | _ => []
 
 def rolesFromFnType (lookupTypeDef? : Name → Option Lean.Expr)
     (typeReturnsCostedFn : Lean.Expr → Bool)
-    (argSpec? : Name → Option DeclArgSpec) (arity : Nat) (ty : Lean.Expr) : List ArgRole :=
-  rolesFromFnTypeAux lookupTypeDef? typeReturnsCostedFn argSpec? arity 0 [] ty
+    (argSpec? : Name → Option DeclArgSpec) (arity : Nat) (ty : Lean.Expr)
+    (lookupInductInfo? : Name → Option InductLookup := fun _ => none)
+    (lookupCtorArity? : Name → Option (Nat × Nat) := fun _ => none) : List ArgRole :=
+  rolesFromFnTypeAux lookupTypeDef? typeReturnsCostedFn argSpec? arity 0 [] ty lookupInductInfo?
+    lookupCtorArity?
 
 def checkCostedOpValueAux (lookupTypeDef? lookupOpHelper? : Name → Option Lean.Expr)
     (argSpec? : Name → Option DeclArgSpec) (isRecElim isAllowedExternal : Name → Bool)
@@ -821,6 +1037,16 @@ def checkCostedOpValue (lookupTypeDef? lookupOpHelper? : Name → Option Lean.Ex
     isNonRecRecApp declName 16 4096 [] localEnv false false false { nextLetId := nextLetId } e
   return ()
 
+def isAllowedCostedCombinatorSeg (s : String) : Bool :=
+  match s with
+  | "pure" | "op" | "charge" | "bind" | "ite" | "dite" | "attach" |
+    "foldl" | "foldlArray" | "map" | "replicate" | "findIdx?" |
+    "filter" | "filterMap" | "flatMap" | "mapVector" | "mapFinIdx" |
+    "ofFn" | "toList" | "arrayToList" | "drop" | "finRange" | "length" |
+    "mem" | "vectorEq" | "range" | "zipIdx" | "append" | "prepend" |
+    "reverse" | "sum" => true
+  | _ => false
+
 def isCostedLibraryHead (c : Name) : Bool :=
   if AcornArtifacts.nameEq c `Bind.bind || AcornArtifacts.nameEq c `Pure.pure ||
       AcornArtifacts.nameEq c `Pure.mk || AcornArtifacts.nameEq c `Functor.map ||
@@ -829,9 +1055,10 @@ def isCostedLibraryHead (c : Name) : Bool :=
     true
   else
     match c with
-    | .str (.str (.str .anonymous "Acorn") cls) s =>
-      (cls == "CostedWith" || cls == "Costed") &&
-      (s != "mk" && s != "val" && s != "instPure" && !isCostedElimName c)
+    | .str (.str (.str .anonymous "Acorn") "CostedWith") s =>
+      isAllowedCostedCombinatorSeg s || s == "mapSite" || s == "instBind"
+    | .str (.str (.str .anonymous "Acorn") "Costed") s =>
+      isAllowedCostedCombinatorSeg s
     | _ => false
 
 def isDirectCostedInstPureApp (e : Lean.Expr) : Bool :=
@@ -907,6 +1134,8 @@ def reduceHeadAppAux (declName : Name) :
         else .ok none
 
 def checkCostedExprAux (lookupTypeDef? : Name → Option Lean.Expr)
+    (lookupInductInfo? : Name → Option InductLookup)
+    (lookupCtorArity? : Name → Option (Nat × Nat))
     (typeReturnsCostedFn functorSafeFn : Lean.Expr → Bool)
     (lookupOpHelper? : Name → Option Lean.Expr)
     (argSpec? : Name → Option DeclArgSpec) (isRecElim isAllowedExternal : Name → Bool)
@@ -922,7 +1151,7 @@ def checkCostedExprAux (lookupTypeDef? : Name → Option Lean.Expr)
     match e with
     | .bvar _ | .fvar _ | .mvar _ | .sort _ | .lit _ => .ok ()
     | .mdata _ inner =>
-      checkCostedExprAux lookupTypeDef? typeReturnsCostedFn functorSafeFn lookupOpHelper? argSpec?
+      checkCostedExprAux lookupTypeDef? lookupInductInfo? lookupCtorArity? typeReturnsCostedFn functorSafeFn lookupOpHelper? argSpec?
         isRecElim isAllowedExternal isNonRecRecApp recMotiveIdxs? bucket declName exprFuel
         inCostedDecl inCostedPos allowBarePureHead allowDirectInstPure allowPureInstSpine
         allowCostedOpHead localEnv nextLetId inner
@@ -930,25 +1159,25 @@ def checkCostedExprAux (lookupTypeDef? : Name → Option Lean.Expr)
       if inCostedDecl && isCostedTypeName c then
         throw (formatName declName ++
           ": forbidden CostedWith/Costed projection inside CostedWith declaration")
-      checkCostedExprAux lookupTypeDef? typeReturnsCostedFn functorSafeFn lookupOpHelper? argSpec?
+      checkCostedExprAux lookupTypeDef? lookupInductInfo? lookupCtorArity? typeReturnsCostedFn functorSafeFn lookupOpHelper? argSpec?
         isRecElim isAllowedExternal isNonRecRecApp recMotiveIdxs? bucket declName exprFuel
         inCostedDecl inCostedPos false false false false localEnv nextLetId s
     | .lam _ ty body _ => do
-      checkCostedExprAux lookupTypeDef? typeReturnsCostedFn functorSafeFn lookupOpHelper? argSpec?
+      checkCostedExprAux lookupTypeDef? lookupInductInfo? lookupCtorArity? typeReturnsCostedFn functorSafeFn lookupOpHelper? argSpec?
         isRecElim isAllowedExternal isNonRecRecApp recMotiveIdxs? bucket declName exprFuel false
         false false false false false localEnv nextLetId ty
-      checkCostedExprAux lookupTypeDef? typeReturnsCostedFn functorSafeFn lookupOpHelper? argSpec?
+      checkCostedExprAux lookupTypeDef? lookupInductInfo? lookupCtorArity? typeReturnsCostedFn functorSafeFn lookupOpHelper? argSpec?
         isRecElim isAllowedExternal isNonRecRecApp recMotiveIdxs? bucket declName exprFuel
         inCostedDecl inCostedPos false false false false (.param ty :: localEnv) nextLetId body
     | .forallE _ ty body _ => do
-      checkCostedExprAux lookupTypeDef? typeReturnsCostedFn functorSafeFn lookupOpHelper? argSpec?
+      checkCostedExprAux lookupTypeDef? lookupInductInfo? lookupCtorArity? typeReturnsCostedFn functorSafeFn lookupOpHelper? argSpec?
         isRecElim isAllowedExternal isNonRecRecApp recMotiveIdxs? bucket declName exprFuel false
         false false false false false localEnv nextLetId ty
-      checkCostedExprAux lookupTypeDef? typeReturnsCostedFn functorSafeFn lookupOpHelper? argSpec?
+      checkCostedExprAux lookupTypeDef? lookupInductInfo? lookupCtorArity? typeReturnsCostedFn functorSafeFn lookupOpHelper? argSpec?
         isRecElim isAllowedExternal isNonRecRecApp recMotiveIdxs? bucket declName exprFuel false
         false false false false false (.param ty :: localEnv) nextLetId body
     | .letE _ ty val body _ => do
-      checkCostedExprAux lookupTypeDef? typeReturnsCostedFn functorSafeFn lookupOpHelper? argSpec?
+      checkCostedExprAux lookupTypeDef? lookupInductInfo? lookupCtorArity? typeReturnsCostedFn functorSafeFn lookupOpHelper? argSpec?
         isRecElim isAllowedExternal isNonRecRecApp recMotiveIdxs? bucket declName exprFuel false
         false false false false false localEnv nextLetId ty
       let valMentionsCosted :=
@@ -956,11 +1185,11 @@ def checkCostedExprAux (lookupTypeDef? : Name → Option Lean.Expr)
       if inCostedDecl && !valMentionsCosted && !isErasedTypeTerm argSpec? ty then
         checkCostedOpValue lookupTypeDef? lookupOpHelper? argSpec? isRecElim isAllowedExternal
           isNonRecRecApp declName localEnv nextLetId val
-      checkCostedExprAux lookupTypeDef? typeReturnsCostedFn functorSafeFn lookupOpHelper? argSpec?
+      checkCostedExprAux lookupTypeDef? lookupInductInfo? lookupCtorArity? typeReturnsCostedFn functorSafeFn lookupOpHelper? argSpec?
         isRecElim isAllowedExternal isNonRecRecApp recMotiveIdxs? bucket declName exprFuel
         inCostedDecl (inCostedDecl && valMentionsCosted) false false false false localEnv nextLetId
         val
-      checkCostedExprAux lookupTypeDef? typeReturnsCostedFn functorSafeFn lookupOpHelper? argSpec?
+      checkCostedExprAux lookupTypeDef? lookupInductInfo? lookupCtorArity? typeReturnsCostedFn functorSafeFn lookupOpHelper? argSpec?
         isRecElim isAllowedExternal isNonRecRecApp recMotiveIdxs? bucket declName exprFuel
         inCostedDecl inCostedPos false false false false
         (.bound nextLetId ty val localEnv :: localEnv) (nextLetId + 1) body
@@ -1032,25 +1261,25 @@ def checkCostedExprAux (lookupTypeDef? : Name → Option Lean.Expr)
             if isErasedTypeTerm argSpec? vTy then
               pure ()
             else if inCostedDecl && typeReturnsCostedFn vTy then
-              checkCostedExprAux lookupTypeDef? typeReturnsCostedFn functorSafeFn lookupOpHelper?
+              checkCostedExprAux lookupTypeDef? lookupInductInfo? lookupCtorArity? typeReturnsCostedFn functorSafeFn lookupOpHelper?
                 argSpec? isRecElim isAllowedExternal isNonRecRecApp recMotiveIdxs? bucket declName
                 exprFuel inCostedDecl inCostedDecl false false false false vEnv res.nextLetId vE
             else
               if inCostedDecl then
                 checkCostedOpValue lookupTypeDef? lookupOpHelper? argSpec? isRecElim
                   isAllowedExternal isNonRecRecApp declName vEnv res.nextLetId vE
-              checkCostedExprAux lookupTypeDef? typeReturnsCostedFn functorSafeFn lookupOpHelper?
+              checkCostedExprAux lookupTypeDef? lookupInductInfo? lookupCtorArity? typeReturnsCostedFn functorSafeFn lookupOpHelper?
                 argSpec? isRecElim isAllowedExternal isNonRecRecApp recMotiveIdxs? bucket declName
                 exprFuel inCostedDecl false false false false false vEnv res.nextLetId vE
           for (te, teEnv) in res.typeExprs do
-            checkCostedExprAux lookupTypeDef? typeReturnsCostedFn functorSafeFn lookupOpHelper?
+            checkCostedExprAux lookupTypeDef? lookupInductInfo? lookupCtorArity? typeReturnsCostedFn functorSafeFn lookupOpHelper?
               argSpec? isRecElim isAllowedExternal isNonRecRecApp recMotiveIdxs? bucket declName
               exprFuel false false false false false false teEnv res.nextLetId te
           let (rHead, rArgs) := appHeadAndArgs (stripMData res.expr)
           let combinedArgs := (rArgs.map (·, res.env)) ++ res.remainingArgs
           if inCostedDecl && inCostedPos then
             if combinedArgs.isEmpty then
-              checkCostedExprAux lookupTypeDef? typeReturnsCostedFn functorSafeFn lookupOpHelper?
+              checkCostedExprAux lookupTypeDef? lookupInductInfo? lookupCtorArity? typeReturnsCostedFn functorSafeFn lookupOpHelper?
                 argSpec? isRecElim isAllowedExternal isNonRecRecApp recMotiveIdxs? bucket declName
                 exprFuel inCostedDecl inCostedPos false false false false res.env res.nextLetId
                 res.expr
@@ -1059,7 +1288,7 @@ def checkCostedExprAux (lookupTypeDef? : Name → Option Lean.Expr)
               pure (some (rHead, res.env, combinedArgs, res.nextLetId))
           else
             for (ra, raEnv) in res.remainingArgs do
-              checkCostedExprAux lookupTypeDef? typeReturnsCostedFn functorSafeFn lookupOpHelper?
+              checkCostedExprAux lookupTypeDef? lookupInductInfo? lookupCtorArity? typeReturnsCostedFn functorSafeFn lookupOpHelper?
                 argSpec? isRecElim isAllowedExternal isNonRecRecApp recMotiveIdxs? bucket declName
                 exprFuel inCostedDecl false false false false false raEnv res.nextLetId ra
             match rHead with
@@ -1123,7 +1352,7 @@ def checkCostedExprAux (lookupTypeDef? : Name → Option Lean.Expr)
                 | .const c _ =>
                   (costedCombinatorSpec? c).isSome || isCostedPureName c
                 | _ => false)
-            checkCostedExprAux lookupTypeDef? typeReturnsCostedFn functorSafeFn lookupOpHelper?
+            checkCostedExprAux lookupTypeDef? lookupInductInfo? lookupCtorArity? typeReturnsCostedFn functorSafeFn lookupOpHelper?
               argSpec? isRecElim isAllowedExternal isNonRecRecApp recMotiveIdxs? bucket declName
               exprFuel inCostedDecl false false false false allowHeadInRes res.env res.nextLetId
               res.expr
@@ -1254,7 +1483,7 @@ def checkCostedExprAux (lookupTypeDef? : Name → Option Lean.Expr)
                 if !directInst then
                   checkCostedOpValue lookupTypeDef? lookupOpHelper? argSpec? isRecElim
                     isAllowedExternal isNonRecRecApp declName argEnv curNextLetId argE
-                checkCostedExprAux lookupTypeDef? typeReturnsCostedFn functorSafeFn lookupOpHelper?
+                checkCostedExprAux lookupTypeDef? lookupInductInfo? lookupCtorArity? typeReturnsCostedFn functorSafeFn lookupOpHelper?
                   argSpec? isRecElim isAllowedExternal isNonRecRecApp recMotiveIdxs? bucket
                   declName exprFuel inCostedDecl false false directInst false false argEnv
                   curNextLetId argE
@@ -1263,14 +1492,14 @@ def checkCostedExprAux (lookupTypeDef? : Name → Option Lean.Expr)
                   | some aTy => typeReturnsCostedFn aTy
                   | none => false
                 if valIsCosted then
-                  checkCostedExprAux lookupTypeDef? typeReturnsCostedFn functorSafeFn
+                  checkCostedExprAux lookupTypeDef? lookupInductInfo? lookupCtorArity? typeReturnsCostedFn functorSafeFn
                     lookupOpHelper? argSpec? isRecElim isAllowedExternal isNonRecRecApp
                     recMotiveIdxs? bucket declName exprFuel inCostedDecl true false false false
                     false argEnv curNextLetId argE
                 else
                   checkCostedOpValue lookupTypeDef? lookupOpHelper? argSpec? isRecElim
                     isAllowedExternal isNonRecRecApp declName argEnv curNextLetId argE
-                  checkCostedExprAux lookupTypeDef? typeReturnsCostedFn functorSafeFn
+                  checkCostedExprAux lookupTypeDef? lookupInductInfo? lookupCtorArity? typeReturnsCostedFn functorSafeFn
                     lookupOpHelper? argSpec? isRecElim isAllowedExternal isNonRecRecApp
                     recMotiveIdxs? bucket declName exprFuel inCostedDecl false false false false
                     false argEnv curNextLetId argE
@@ -1278,7 +1507,7 @@ def checkCostedExprAux (lookupTypeDef? : Name → Option Lean.Expr)
                 if idx != 3 then
                   checkCostedOpValue lookupTypeDef? lookupOpHelper? argSpec? isRecElim
                     isAllowedExternal isNonRecRecApp declName argEnv curNextLetId argE
-                checkCostedExprAux lookupTypeDef? typeReturnsCostedFn functorSafeFn lookupOpHelper?
+                checkCostedExprAux lookupTypeDef? lookupInductInfo? lookupCtorArity? typeReturnsCostedFn functorSafeFn lookupOpHelper?
                   argSpec? isRecElim isAllowedExternal isNonRecRecApp recMotiveIdxs? bucket
                   declName exprFuel inCostedDecl false false false false false argEnv curNextLetId
                   argE
@@ -1290,14 +1519,14 @@ def checkCostedExprAux (lookupTypeDef? : Name → Option Lean.Expr)
               match resolveArgRole typeReturnsCostedFn roles rawArgs idx with
               | .erased => pure ()
               | .costed =>
-                checkCostedExprAux lookupTypeDef? typeReturnsCostedFn functorSafeFn lookupOpHelper?
+                checkCostedExprAux lookupTypeDef? lookupInductInfo? lookupCtorArity? typeReturnsCostedFn functorSafeFn lookupOpHelper?
                   argSpec? isRecElim isAllowedExternal isNonRecRecApp recMotiveIdxs? bucket
                   declName exprFuel inCostedDecl true false false false false argEnv curNextLetId
                   argE
               | _ =>
                 checkCostedOpValue lookupTypeDef? lookupOpHelper? argSpec? isRecElim
                   isAllowedExternal isNonRecRecApp declName argEnv curNextLetId argE
-                checkCostedExprAux lookupTypeDef? typeReturnsCostedFn functorSafeFn lookupOpHelper?
+                checkCostedExprAux lookupTypeDef? lookupInductInfo? lookupCtorArity? typeReturnsCostedFn functorSafeFn lookupOpHelper?
                   argSpec? isRecElim isAllowedExternal isNonRecRecApp recMotiveIdxs? bucket
                   declName exprFuel inCostedDecl false false false false false argEnv curNextLetId
                   argE
@@ -1305,28 +1534,29 @@ def checkCostedExprAux (lookupTypeDef? : Name → Option Lean.Expr)
           let roles := match localBindingType? headEnv bIdx with
             | some bTy =>
               rolesFromFnType lookupTypeDef? typeReturnsCostedFn argSpec? pairedArgs.length bTy
+                lookupInductInfo? lookupCtorArity?
             | none => []
           for ((argE, argEnv), idx) in pairedArgs.zipIdx do
             match resolveArgRole typeReturnsCostedFn roles rawArgs idx with
             | .erased => pure ()
             | .costed =>
-              checkCostedExprAux lookupTypeDef? typeReturnsCostedFn functorSafeFn lookupOpHelper?
+              checkCostedExprAux lookupTypeDef? lookupInductInfo? lookupCtorArity? typeReturnsCostedFn functorSafeFn lookupOpHelper?
                 argSpec? isRecElim isAllowedExternal isNonRecRecApp recMotiveIdxs? bucket declName
                 exprFuel inCostedDecl true false false false false argEnv curNextLetId argE
             | _ =>
               checkCostedOpValue lookupTypeDef? lookupOpHelper? argSpec? isRecElim
                 isAllowedExternal isNonRecRecApp declName argEnv curNextLetId argE
-              checkCostedExprAux lookupTypeDef? typeReturnsCostedFn functorSafeFn lookupOpHelper?
+              checkCostedExprAux lookupTypeDef? lookupInductInfo? lookupCtorArity? typeReturnsCostedFn functorSafeFn lookupOpHelper?
                 argSpec? isRecElim isAllowedExternal isNonRecRecApp recMotiveIdxs? bucket declName
                 exprFuel inCostedDecl false false false false false argEnv curNextLetId argE
         | _ =>
-          checkCostedExprAux lookupTypeDef? typeReturnsCostedFn functorSafeFn lookupOpHelper?
+          checkCostedExprAux lookupTypeDef? lookupInductInfo? lookupCtorArity? typeReturnsCostedFn functorSafeFn lookupOpHelper?
             argSpec? isRecElim isAllowedExternal isNonRecRecApp recMotiveIdxs? bucket declName
             exprFuel inCostedDecl true false false false false headEnv curNextLetId rHead
           for (argE, argEnv) in pairedArgs do
             checkCostedOpValue lookupTypeDef? lookupOpHelper? argSpec? isRecElim
               isAllowedExternal isNonRecRecApp declName argEnv curNextLetId argE
-            checkCostedExprAux lookupTypeDef? typeReturnsCostedFn functorSafeFn lookupOpHelper?
+            checkCostedExprAux lookupTypeDef? lookupInductInfo? lookupCtorArity? typeReturnsCostedFn functorSafeFn lookupOpHelper?
               argSpec? isRecElim isAllowedExternal isNonRecRecApp recMotiveIdxs? bucket declName
               exprFuel inCostedDecl false false false false false argEnv curNextLetId argE
       | none =>
@@ -1432,11 +1662,11 @@ def checkCostedExprAux (lookupTypeDef? : Name → Option Lean.Expr)
           isDirectCostedInstPureApp arg
         let fnAllowInst := allowDirectInstPure &&
           (match head with | .const c _ => isCostedInstPureName c | _ => false)
-        checkCostedExprAux lookupTypeDef? typeReturnsCostedFn functorSafeFn lookupOpHelper?
+        checkCostedExprAux lookupTypeDef? lookupInductInfo? lookupCtorArity? typeReturnsCostedFn functorSafeFn lookupOpHelper?
           argSpec? isRecElim isAllowedExternal isNonRecRecApp recMotiveIdxs? bucket declName
           exprFuel inCostedDecl false headIsPureOrMk fnAllowInst fnAllowPureInstSpine
           fnAllowCostedOp localEnv nextLetId fn
-        checkCostedExprAux lookupTypeDef? typeReturnsCostedFn functorSafeFn lookupOpHelper?
+        checkCostedExprAux lookupTypeDef? lookupInductInfo? lookupCtorArity? typeReturnsCostedFn functorSafeFn lookupOpHelper?
           argSpec? isRecElim isAllowedExternal isNonRecRecApp recMotiveIdxs? bucket declName
           exprFuel (if argIsErased then false else inCostedDecl) false false argIsDirectInstPure
           false false localEnv nextLetId arg
@@ -1445,7 +1675,8 @@ def checkCostedDeclClosedSubset (lookupDef? : Name → Option Lean.Expr)
     (argSpec? : Name → Option DeclArgSpec) (isAllowedExternal : Name → Bool)
     (inCostedDecl : Bool) (bucket : ExecPackageBucket) (declName : Name)
     (e : Lean.Expr) : Except String Unit :=
-  checkCostedExprAux lookupDef? (typeReturnsCosted lookupDef? (fun _ => none))
+  checkCostedExprAux lookupDef? (fun _ => none) (fun _ => none)
+    (typeReturnsCosted lookupDef? (fun _ => none))
     (functorIsSafeNonCosted lookupDef?) lookupDef? argSpec?
     isKernelRecursionEliminator isAllowedExternal (fun _ _ => false) syntheticRecMotiveIdxs?
     bucket declName 2048 inCostedDecl inCostedDecl false false false false [] 0 e
@@ -1455,7 +1686,8 @@ def checkCostedDeclClosedSubsetWithInducts (lookupDef? : Name → Option Lean.Ex
     (argSpec? : Name → Option DeclArgSpec) (isAllowedExternal : Name → Bool)
     (inCostedDecl : Bool) (bucket : ExecPackageBucket) (declName : Name)
     (e : Lean.Expr) : Except String Unit :=
-  checkCostedExprAux lookupDef? (typeReturnsCosted lookupDef? lookupInductInfo?)
+  checkCostedExprAux lookupDef? lookupInductInfo? (fun _ => none)
+    (typeReturnsCosted lookupDef? lookupInductInfo?)
     (functorIsSafeNonCosted lookupDef?) lookupDef? argSpec?
     isKernelRecursionEliminator isAllowedExternal (fun _ _ => false) syntheticRecMotiveIdxs?
     bucket declName 2048 inCostedDecl inCostedDecl false false false false [] 0 e
@@ -1464,7 +1696,8 @@ def checkCostedDeclClosedSubsetWithRec
     (lookupTypeDef? lookupOpHelper? : Name → Option Lean.Expr)
     (isNonRecRecApp : Name → List Lean.Expr → Bool) (bucket : ExecPackageBucket)
     (declName : Name) (e : Lean.Expr) : Except String Unit :=
-  checkCostedExprAux lookupTypeDef? (typeReturnsCosted lookupTypeDef? (fun _ => none))
+  checkCostedExprAux lookupTypeDef? (fun _ => none) (fun _ => none)
+    (typeReturnsCosted lookupTypeDef? (fun _ => none))
     (functorIsSafeNonCosted lookupTypeDef?) lookupOpHelper? (fun _ => none)
     isKernelRecursionEliminator isAllowedSyntheticExternal isNonRecRecApp syntheticRecMotiveIdxs?
     bucket declName 2048 true true false false false false [] 0 e
@@ -1472,7 +1705,8 @@ def checkCostedDeclClosedSubsetWithRec
 def checkCostedExprClosedSubsetWithPropMask (lookupDef? : Name → Option Lean.Expr)
     (propArgMask? : Name → Option (Bool × List Bool))
     (bucket : ExecPackageBucket) (declName : Name) (e : Lean.Expr) : Except String Unit :=
-  checkCostedExprAux lookupDef? (typeReturnsCosted lookupDef? (fun _ => none))
+  checkCostedExprAux lookupDef? (fun _ => none) (fun _ => none)
+    (typeReturnsCosted lookupDef? (fun _ => none))
     (functorIsSafeNonCosted lookupDef?) lookupDef? (argSpecFromPropMask propArgMask?)
     isKernelRecursionEliminator isAllowedSyntheticExternal (fun _ _ => false)
     syntheticRecMotiveIdxs? bucket declName 2048 true true false false false false [] 0 e
@@ -1521,6 +1755,272 @@ def exprReducesToSortAux (lookupDef? : Name → Option Lean.Expr) :
 
 def exprReducesToSort (lookupDef? : Name → Option Lean.Expr) (e : Lean.Expr) : Bool :=
   exprReducesToSortAux lookupDef? 16 [] e
+
+def exprMentionsSortGeTwoAux
+    (lookupEnvDef? : Name → Option (Lean.Expr × Lean.Expr))
+    (lookupInductInfo? : Name → Option InductLookup)
+    (lookupCtorArity? : Name → Option (Nat × Nat))
+    (isProjFn : Name → Bool) :
+    Nat → List Name → Lean.Expr → Bool
+  | 0, _, _ => true
+  | fuel + 1, visited, e =>
+    match stripForallAndLam e with
+    | .sort l => levelGeTwo l
+    | .letE _ _ val body _ =>
+      exprMentionsSortGeTwoAux lookupEnvDef? lookupInductInfo? lookupCtorArity? isProjFn
+        fuel visited (substBVarsAt 1 [val] true 0 body)
+    | core =>
+      let (head, args) := appHeadAndArgs core
+      match head with
+      | .lam _ _ _ _ =>
+        if args.isEmpty then false
+        else
+          let (k, inner) := peelMaxLams args.length head
+          let inst := substBVarsAt k (args.take k) true 0 inner
+          let reduced := (args.drop k).foldl Lean.Expr.app inst
+          exprMentionsSortGeTwoAux lookupEnvDef? lookupInductInfo? lookupCtorArity? isProjFn
+            fuel visited reduced
+      | .letE _ _ val body _ =>
+        let inst := substBVarsAt 1 [val] true 0 body
+        exprMentionsSortGeTwoAux lookupEnvDef? lookupInductInfo? lookupCtorArity? isProjFn
+          fuel visited (args.foldl Lean.Expr.app inst)
+      | .const c _ =>
+        if isKnownNonCostedPropOrBoolHead c || isKnownSmallScalarTypeName c then false
+        else if AcornArtifacts.nameEq c `Subtype || AcornArtifacts.nameEq c `Vector then
+          match args with
+          | a :: _ =>
+            exprMentionsSortGeTwoAux lookupEnvDef? lookupInductInfo? lookupCtorArity? isProjFn
+              fuel visited a
+          | [] => false
+        else
+          match lookupEnvDef? c with
+          | some (cTy, body) =>
+            if exprIsProp (forallReturnType cTy) then false
+            else if (isProjFn c && !isCostedValName c) ||
+                exprMentionsSortGeTwoAux lookupEnvDef? lookupInductInfo? lookupCtorArity?
+                  isProjFn fuel visited cTy then
+              let (k, inner) := peelMaxLams args.length body
+              let isProjBVar := match inner with | .bvar _ => true | _ => false
+              if !isProjBVar && visited.any (AcornArtifacts.nameEq · c) then false
+              else
+                let inst := if k == 0 then inner else substBVarsAt k (args.take k) true 0 inner
+                let reduced := (args.drop k).foldl Lean.Expr.app inst
+                let visited' := if isProjBVar then visited else c :: visited
+                exprMentionsSortGeTwoAux lookupEnvDef? lookupInductInfo? lookupCtorArity?
+                  isProjFn fuel visited' reduced
+            else
+              args.any
+                (exprMentionsSortGeTwoAux lookupEnvDef? lookupInductInfo? lookupCtorArity?
+                  isProjFn fuel visited)
+          | none =>
+            match lookupInductInfo? c with
+            | some .propHead => false
+            | some (.induct isProp numParams ctorFields) =>
+              if isProp then false
+              else if args.any
+                  (exprMentionsSortGeTwoAux lookupEnvDef? lookupInductInfo? lookupCtorArity?
+                    isProjFn fuel visited) then
+                true
+              else if visited.any (AcornArtifacts.nameEq · c) then false
+              else
+                let paramArgs := args.take numParams
+                ctorFields.any fun fields =>
+                  (fields.zipIdx).any fun (fTy, j) =>
+                    let instTy :=
+                      if numParams == 0 || paramArgs.isEmpty then fTy
+                      else substBVarsAt numParams paramArgs false j fTy
+                    exprMentionsSortGeTwoAux lookupEnvDef? lookupInductInfo? lookupCtorArity?
+                      isProjFn fuel (c :: visited) instTy
+            | _ =>
+              args.any
+                (exprMentionsSortGeTwoAux lookupEnvDef? lookupInductInfo? lookupCtorArity?
+                  isProjFn fuel visited)
+      | .proj structName idx s =>
+        let projLookup (n : Name) : Option Lean.Expr :=
+          match lookupEnvDef? n with
+          | some (nTy, nVal) => if exprIsProp (forallReturnType nTy) then none else some nVal
+          | none => none
+        match reduceProjFieldAux projLookup lookupCtorArity? fuel visited structName idx s
+            args with
+        | some fieldExpr =>
+          exprMentionsSortGeTwoAux lookupEnvDef? lookupInductInfo? lookupCtorArity? isProjFn
+            fuel visited fieldExpr
+        | none =>
+          exprMentionsSortGeTwoAux lookupEnvDef? lookupInductInfo? lookupCtorArity? isProjFn
+            fuel visited s ||
+            args.any
+              (exprMentionsSortGeTwoAux lookupEnvDef? lookupInductInfo? lookupCtorArity? isProjFn
+                fuel visited)
+      | .bvar _ | .fvar _ =>
+        args.any
+          (exprMentionsSortGeTwoAux lookupEnvDef? lookupInductInfo? lookupCtorArity? isProjFn
+            fuel visited)
+      | _ => false
+
+def peelForallsAndLamsHighSort
+    (lookupEnvDef? : Name → Option (Lean.Expr × Lean.Expr))
+    (lookupInductInfo? : Name → Option InductLookup)
+    (lookupCtorArity? : Name → Option (Nat × Nat))
+    (isProjFn : Name → Bool)
+    (domFuel : Nat) (highSortVars : List Nat) : Lean.Expr → List Nat × Lean.Expr
+  | .mdata _ inner =>
+    peelForallsAndLamsHighSort lookupEnvDef? lookupInductInfo? lookupCtorArity? isProjFn
+      domFuel highSortVars inner
+  | .forallE _ dom body _ =>
+    let domIsHigh :=
+      exprHasAnyBVar highSortVars dom ||
+      exprMentionsSortGeTwoAux lookupEnvDef? lookupInductInfo? lookupCtorArity? isProjFn
+        domFuel [] dom
+    let shifted := if highSortVars.isEmpty then [] else highSortVars.map (· + 1)
+    let nextHigh := if domIsHigh then 0 :: shifted else shifted
+    peelForallsAndLamsHighSort lookupEnvDef? lookupInductInfo? lookupCtorArity? isProjFn
+      domFuel nextHigh body
+  | .lam _ _ body _ =>
+    let shifted := if highSortVars.isEmpty then [] else highSortVars.map (· + 1)
+    peelForallsAndLamsHighSort lookupEnvDef? lookupInductInfo? lookupCtorArity? isProjFn
+      domFuel shifted body
+  | other => (highSortVars, other)
+
+def isTypeOrContainerTypeAux
+    (lookupEnvDef? : Name → Option (Lean.Expr × Lean.Expr))
+    (lookupInductInfo? : Name → Option InductLookup)
+    (lookupCtorArity? : Name → Option (Nat × Nat))
+    (isProjFn : Name → Bool) :
+    Nat → List Name → List Nat → Lean.Expr → Bool
+  | 0, _, _, _ => true
+  | fuel + 1, visited, highSortVars, e =>
+    let (highSortVars, stripped) :=
+      peelForallsAndLamsHighSort lookupEnvDef? lookupInductInfo? lookupCtorArity? isProjFn
+        fuel highSortVars e
+    match stripped with
+    | .sort .zero => false
+    | .sort _ => true
+    | .letE _ _ val body _ =>
+      isTypeOrContainerTypeAux lookupEnvDef? lookupInductInfo? lookupCtorArity? isProjFn
+        fuel visited highSortVars (substBVarsAt 1 [val] true 0 body)
+    | core =>
+      let (head, args) := appHeadAndArgs core
+      match head with
+      | .const c _ =>
+        if isKnownNonCostedPropOrBoolHead c || isKnownSmallScalarTypeName c then false
+        else if AcornArtifacts.nameEq c `Subtype || AcornArtifacts.nameEq c `Vector then
+          match args with
+          | a :: _ =>
+            isTypeOrContainerTypeAux lookupEnvDef? lookupInductInfo? lookupCtorArity? isProjFn
+              fuel visited highSortVars a
+          | [] => false
+        else
+          match subtypeValSortResult? c args with
+          | some b => b
+          | none =>
+            match lookupEnvDef? c with
+            | some (cTy, body) =>
+              if exprIsProp (forallReturnType cTy) then false
+              else if (isProjFn c && !isCostedValName c) ||
+                  isTypeOrContainerTypeAux lookupEnvDef? lookupInductInfo? lookupCtorArity?
+                    isProjFn fuel visited [] cTy then
+                let (k, inner) := peelMaxLams args.length body
+                let isProjBVar := match inner with | .bvar _ => true | _ => false
+                if !isProjBVar && visited.any (AcornArtifacts.nameEq · c) then false
+                else
+                  let inst := if k == 0 then inner else substBVarsAt k (args.take k) true 0 inner
+                  let reduced := (args.drop k).foldl Lean.Expr.app inst
+                  let visited' := if isProjBVar then visited else c :: visited
+                  isTypeOrContainerTypeAux lookupEnvDef? lookupInductInfo? lookupCtorArity?
+                    isProjFn fuel visited' highSortVars reduced
+              else
+                args.any
+                  (isTypeOrContainerTypeAux lookupEnvDef? lookupInductInfo? lookupCtorArity?
+                    isProjFn fuel visited highSortVars)
+            | none =>
+              match lookupInductInfo? c with
+              | some .propHead => false
+              | some (.induct isProp numParams ctorFields) =>
+                if isProp then false
+                else if args.any
+                    (isTypeOrContainerTypeAux lookupEnvDef? lookupInductInfo? lookupCtorArity?
+                      isProjFn fuel visited highSortVars) then
+                  true
+                else if visited.any (AcornArtifacts.nameEq · c) then false
+                else
+                  let paramArgs := args.take numParams
+                  ctorFields.any fun fields =>
+                    (fields.zipIdx).any fun (fTy, j) =>
+                      let instTy :=
+                        if numParams == 0 || paramArgs.isEmpty then fTy
+                        else substBVarsAt numParams paramArgs false j fTy
+                      isTypeOrContainerTypeAux lookupEnvDef? lookupInductInfo? lookupCtorArity?
+                        isProjFn fuel (c :: visited)
+                        (if j == 0 then highSortVars else highSortVars.map (· + j)) instTy
+              | _ =>
+                args.any
+                  (isTypeOrContainerTypeAux lookupEnvDef? lookupInductInfo? lookupCtorArity?
+                    isProjFn fuel visited highSortVars)
+      | .lam _ _ _ _ =>
+        if args.isEmpty then false
+        else
+          let (k, inner) := peelMaxLams args.length head
+          let inst := substBVarsAt k (args.take k) true 0 inner
+          let reduced := (args.drop k).foldl Lean.Expr.app inst
+          isTypeOrContainerTypeAux lookupEnvDef? lookupInductInfo? lookupCtorArity? isProjFn
+            fuel visited highSortVars reduced
+      | .letE _ _ val body _ =>
+        let inst := substBVarsAt 1 [val] true 0 body
+        isTypeOrContainerTypeAux lookupEnvDef? lookupInductInfo? lookupCtorArity? isProjFn
+          fuel visited highSortVars (args.foldl Lean.Expr.app inst)
+      | .proj structName idx s =>
+        let projLookup (n : Name) : Option Lean.Expr :=
+          match lookupEnvDef? n with
+          | some (nTy, nVal) => if exprIsProp (forallReturnType nTy) then none else some nVal
+          | none => none
+        match reduceProjFieldAux projLookup lookupCtorArity? fuel visited structName idx s
+            args with
+        | some fieldExpr =>
+          isTypeOrContainerTypeAux lookupEnvDef? lookupInductInfo? lookupCtorArity? isProjFn
+            fuel visited highSortVars fieldExpr
+        | none =>
+          isTypeOrContainerTypeAux lookupEnvDef? lookupInductInfo? lookupCtorArity? isProjFn
+            fuel visited highSortVars s ||
+            args.any
+              (isTypeOrContainerTypeAux lookupEnvDef? lookupInductInfo? lookupCtorArity? isProjFn
+                fuel visited highSortVars)
+      | .bvar i =>
+        highSortVars.any (· == i) ||
+          args.any
+            (isTypeOrContainerTypeAux lookupEnvDef? lookupInductInfo? lookupCtorArity? isProjFn
+              fuel visited highSortVars)
+      | .fvar _ =>
+        args.any
+          (isTypeOrContainerTypeAux lookupEnvDef? lookupInductInfo? lookupCtorArity? isProjFn
+            fuel visited highSortVars)
+      | _ => false
+
+def isTypeOrContainerDefType
+    (lookupEnvDef? : Name → Option (Lean.Expr × Lean.Expr))
+    (lookupInductInfo? : Name → Option InductLookup)
+    (lookupCtorArity? : Name → Option (Nat × Nat) := fun _ => none)
+    (isProjFn : Name → Bool := fun _ => false)
+    (ty : Lean.Expr) : Bool :=
+  if exprIsProp (forallReturnType ty) then false
+  else
+    exprReducesToSort (fun n => (lookupEnvDef? n).map Prod.snd) ty ||
+    isTypeOrContainerTypeAux lookupEnvDef? lookupInductInfo? lookupCtorArity? isProjFn 16 [] [] ty
+
+def lookupTypeDefWith
+    (lookupEnvDef? : Name → Option (Lean.Expr × Lean.Expr))
+    (lookupInductInfo? : Name → Option InductLookup)
+    (lookupCtorArity? : Name → Option (Nat × Nat) := fun _ => none)
+    (isProjFn : Name → Bool := fun _ => false)
+    (n : Name) : Option Lean.Expr :=
+  match lookupEnvDef? n with
+  | some (ty, val) =>
+    if exprIsProp (forallReturnType ty) then none
+    else if isProjFn n && !isCostedValName n then some val
+    else if isTypeOrContainerDefType lookupEnvDef? lookupInductInfo? lookupCtorArity? isProjFn ty
+        then
+      some val
+    else none
+  | none => none
 
 
 
