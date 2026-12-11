@@ -564,9 +564,14 @@ not anything of it was kept: what was computed, by what means and what it
 showed. An entry for a computation that stepped the agent or a learner over
 one or more percepts, by any means, also names the theorem of the pull
 request that checks its value, or says that it was a run and under what
-authorization. Where none was made, it says so. No check can see an
-evaluation made on a contributor's machine, so this is a written rule and the
-list is its trace
+authorization. Additionally, per
+[ADR-0009](docs/adr/0009-band-2-autopsy-and-read-only-phase-0-comparators.md),
+any downstream pull request informed by an off-repository Band-2 autopsy or
+Phase-0 comparator run must link the pre-registered tracking-issue batch
+manifest(s) and verbatim logged outcomes on its `Computations on the agent:`
+line. Where none was made and no such off-repository run informed the change,
+it says so. No check can see an evaluation made on a contributor's machine, so
+this is a written rule and the list is its trace
 ([verification](docs/verification.md#review-protocol-and-the-rule-on-runs)).
 
 ### Running a program
@@ -743,27 +748,33 @@ maintainer triage to record clearance before blind referee assignment).
   candidate (`OR-1`–`OR-5`) has standing owner authorization to invoke
   **unmodified** `main` `wire-agent` built from an exact immutable commit SHA
   strictly as a read-only comparator alongside the unlanded candidate (closing
-  mirror-drift incentives from hand-rewritten paper equations), provided the
-  exact pre-registered batch manifest (hypotheses, immutable commit SHA, seed
-  formula, stream family, and run count) is posted on the tracking GitHub issue
-  before execution and every outcome—including negative, inconclusive, or
-  abandoned batches—is logged verbatim on that issue. Stepping *patched* copies
-  or modified re-implementations of already-landed Acorn learners outside a
-  pre-bundled Band-2 autopsy budget still requires explicit owner run
-  authorization on the tracking issue ([What counts as a run](#what-counts-as-a-run),
+  mirror-drift incentives from hand-rewritten paper equations), using fresh
+  seeds strictly disjoint from every tracked `docs/studies/*/seeds.txt`,
+  provided the exact pre-registered batch manifest (hypotheses, immutable
+  commit SHA, seed formula, stream family, and run count) is posted on the
+  tracking GitHub issue before execution, every outcome—including negative,
+  inconclusive, or abandoned batches—is logged verbatim on that issue, and any
+  downstream pull request informed by the run links those tracking-issue
+  manifests and outcomes on its `Computations on the agent:` line. Stepping
+  *patched* copies or modified re-implementations of already-landed Acorn
+  learners outside a prospectively declared pre-bundled Band-2 autopsy budget
+  still requires explicit owner run authorization on the tracking issue
+  ([What counts as a run](#what-counts-as-a-run),
   [Running a program](#running-a-program)). This standing read-only comparator
   grant never covers `acorn-viewer`, `acorn-core`, or `microduck-host`, never
-  permits in-checkout runs, never expands `.no-mistakes.yaml`'s closed drive
-  list, and never applies during Band-1 proof authoring, pull-request
-  preparation, or any `no-mistakes` review, verification, or repair step.
+  permits in-checkout builds or runs, never expands `.no-mistakes.yaml`'s
+  closed drive list, and never applies during Band-1 proof authoring,
+  pull-request preparation, or any `no-mistakes` review, verification, or
+  repair step.
 - **Closed positive stream allowlist:** off-repository Phase-0 sandboxes and
-  Band-2 autopsies may draw streams strictly from this closed positive list:
-  Band-2 Suite B generators and structurally perturbed out-of-family synthetic
-  continual-RL streams, cited synthetic continual-RL prior-art benchmarks, and
-  Suite A GridWorld on disjoint seeds outside any locked `seeds.txt` when
-  explicitly declared in the pre-registration. Public or private ARC-AGI-3
-  games, Microduck environments, and `#71` Stage-2 blind certification assets
-  are strictly excluded.
+  Band-2 autopsies may draw streams strictly from this closed positive list,
+  always on fresh seeds strictly disjoint from every tracked
+  `docs/studies/*/seeds.txt`: (a) Band-2 Suite B generators and structurally
+  perturbed out-of-family synthetic continual-RL streams, (b) cited synthetic
+  continual-RL prior-art benchmarks, and (c) Suite A GridWorld when explicitly
+  declared in the pre-registration. Public or private ARC-AGI-3 games,
+  Microduck environments, and `#71` Stage-2 blind certification assets are
+  strictly excluded.
 - **Pre-registration and falsification criteria:** exact equations, seeds, equal
   comparator sweep budgets, compute cap, and blunt PASS/FALSIFIED criteria are
   fixed before viewing outcomes. The sandbox checks a candidate before spending
@@ -810,20 +821,33 @@ maintainer triage to record clearance before blind referee assignment).
   sandbox artifact, those reports stay outside `acorn/` and carry zero formal
   correctness or acceptance standing. Per
   [ADR-0009](docs/adr/0009-band-2-autopsy-and-read-only-phase-0-comparators.md),
-  every Band-2 `protocol.md` pre-registration pre-bundles one bounded post-run
-  `hard-to-vary` autopsy budget inside the same owner sign-off (at most `120`
-  runs across at most `2` pre-registered batches and `4` CPU-hours, strictly
-  disjoint fresh SHA-256 seeds outside `seeds.txt`, off-repository clones only,
+  prospectively every new Band-2 `protocol.md` pre-registration that explicitly
+  declares this clause pre-bundles one bounded post-run `hard-to-vary` autopsy
+  budget inside the same owner sign-off (at most `120` runs across at most `2`
+  pre-registered batches and `4` CPU-hours, fresh SHA-256 seeds strictly
+  disjoint from every tracked `docs/studies/*/seeds.txt`, strictly
+  off-repository disposable clones with zero in-checkout builds or runs and
+  never `acorn-viewer`, `acorn-core`, or `microduck-host`,
   `acceptance_standing: "none"`, pre-execution manifest registration and
-  unconditional verbatim logging on the tracking issue). **Hard
-  no-parameter-promotion rule:** no scalar hyperparameter or tuning constant
-  selected from off-repository autopsy or perturbation sweeps (such as
-  exploration rates, initial log step sizes, meta step sizes, overshoot budgets,
-  discount factors, or pole schedules) may be promoted into `acorn/` without
-  explicit owner confirmation—even on non-discovery, prior-art, or repair pull
-  requests where Discovery Gate U8 does not apply. Autonomous post-autopsy pull
-  requests are restricted strictly to zero-hyperparameter structural defect
-  fixes verified under Band-1 zero-run proofs.
+  unconditional verbatim logging—including negative, inconclusive, or abandoned
+  batches—on the tracking issue); pre-`ADR-0009` completed studies whose
+  immutable `protocol.md` excluded autopsy runs (including
+  `docs/studies/r2a2cap-v2-band2-diagnostic/protocol.md`) still require
+  separate explicit owner run authorization naming that autopsy scope unless
+  recorded separately by the owner. **Hard no-parameter-promotion rule:** no
+  hyperparameter, tuning constant, schedule, or discrete capacity, width, or
+  threshold parameter selected from any off-repository sweep (Band-2 autopsy,
+  perturbation sweep, or Phase-0 sandbox—such as exploration rates, initial log
+  step sizes, meta step sizes, overshoot budgets, discount factors, pole
+  schedules, bank widths, bucket counts, fan-in, or maturity thresholds) may be
+  promoted into `acorn/` without explicit owner confirmation—even on
+  non-discovery, prior-art, or repair pull requests where Discovery Gate U8
+  does not apply. Autonomous post-autopsy pull requests are restricted strictly
+  to zero-parameter-promotion structural defect fixes verified under Band-1
+  zero-run proofs, and any downstream pull request informed by an
+  off-repository Band-2 autopsy or Phase-0 comparator run must link the
+  pre-registered tracking-issue batch manifest(s) and verbatim logged outcomes
+  on its `Computations on the agent:` line.
 
 ### Deliverable placement
 

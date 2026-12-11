@@ -87,14 +87,20 @@ and never used as correctness or acceptance evidence. Per
 [ADR-0009](docs/adr/0009-band-2-autopsy-and-read-only-phase-0-comparators.md),
 off-repository Phase-0 sandboxes for unlanded candidates have standing
 authorization strictly to invoke unmodified `main` `wire-agent` (exact immutable
-commit SHA) as a read-only comparator under the closed positive stream allowlist,
-Band-2 protocols pre-bundle one bounded post-run `hard-to-vary` autopsy budget
-(`<= 120` runs, disjoint seeds, unconditional tracking-issue logging), and no
-scalar hyperparameter selected from off-repository sweeps may enter `acorn/`
-without explicit owner confirmation (even on non-discovery or repair pull
-requests); Band-1 proof authoring, pull-request preparation, and all
-`no-mistakes` review, verification, and repair steps remain strictly bound by
-zero-run and `.no-mistakes.yaml`'s closed drive list.
+commit SHA) as a read-only comparator under the closed positive stream allowlist
+on fresh seeds strictly disjoint from every tracked `docs/studies/*/seeds.txt`,
+prospective Band-2 protocols declaring the clause pre-bundle one bounded
+post-run `hard-to-vary` autopsy budget (`<= 120` runs, disjoint seeds,
+unconditional tracking-issue logging; pre-`ADR-0009` completed studies still
+require explicit owner autopsy authorization), no hyperparameter, tuning
+constant, schedule, or discrete capacity/width/threshold parameter selected from
+any off-repository sweep may enter `acorn/` without explicit owner confirmation
+(even on non-discovery, prior-art, or repair pull requests), and any downstream
+pull request informed by such off-repository runs must link the tracking-issue
+batch manifest(s) on `Computations on the agent:`; Band-1 proof authoring,
+pull-request preparation, and all `no-mistakes` review, verification, and repair
+steps remain strictly bound by zero-run and `.no-mistakes.yaml`'s closed drive
+list.
 
 The habit of evaluation returns through specifications. When a specification
 seems to need a run to check it, treat that first as a defect in the
