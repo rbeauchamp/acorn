@@ -123,7 +123,7 @@ public theorem selfCheck_costed_r2_b1_b4_hardening :
       (checkCostedDeclClosedSubsetWithInducts lookupR2 inductR2 specR2
         isAllowedSyntheticExternal true .primitivesExec n e).isOk
     let isCostedTy (t : Lean.Expr) : Bool :=
-      typeReturnsCosted lookupR2 inductR2 t
+      typeReturnsCosted (fun n _ => lookupR2 n) (fun n _ => inductR2 n) t
     isAllowedO1ExternalOp `Fin.foldlTR = false ∧
     isAllowedO1ExternalOp `Fin.hIterate = false ∧
     isAllowedO1ExternalOp `Fin.induction = false ∧
@@ -191,7 +191,7 @@ public theorem selfCheck_costed_r3_b1_b2_hardening :
       | _ => none
     let lookupTypeDef (n : Name) : Option Lean.Expr :=
       match envDefTy n, envDefVal n with
-      | some ty, some val => if exprReducesToSort envDefVal ty then some val else none
+      | some ty, some val => if exprReducesToSort (fun m _ => envDefVal m) ty then some val else none
       | _, _ => none
     let natRecTy :=
       Lean.Expr.forallE `motive (.forallE `_ (.const `Nat []) type0 .default)
@@ -258,14 +258,15 @@ public theorem selfCheck_costed_r3_b1_b2_hardening :
     let chkWithRec (n : Name) (e : Lean.Expr) : Bool :=
       (checkCostedDeclClosedSubsetWithRec lookupTypeDef syntheticCostedLookup
         (isNonRecursiveRecAppWith recLookup) .primitivesExec n e).isOk
-    exprReducesToSort envDefVal (.const `Test.MyType []) = true ∧
-    exprReducesToSort envDefVal (.const `Test.MyType2 []) = true ∧
-    exprReducesToSort envDefVal (.const `Nat []) = false ∧
-    typeReturnsCostedFailClosed lookupTypeDef (fun _ => none)
+    exprReducesToSort (fun n _ => envDefVal n) (.const `Test.MyType []) = true ∧
+    exprReducesToSort (fun n _ => envDefVal n) (.const `Test.MyType2 []) = true ∧
+    exprReducesToSort (fun n _ => envDefVal n) (.const `Nat []) = false ∧
+    typeReturnsCostedFailClosed (fun n _ => lookupTypeDef n) (fun _ _ => none)
       (.const `Test.AliasCosted []) = true ∧
-    typeReturnsCostedFailClosed lookupTypeDef (fun _ => none)
+    typeReturnsCostedFailClosed (fun n _ => lookupTypeDef n) (fun _ _ => none)
       (.app (.const `Option []) (.const `Test.AliasCosted [])) = true ∧
-    typeReturnsCostedFailClosed lookupTypeDef (fun _ => none) (.const `Test.ValueDef []) = false ∧
+    typeReturnsCostedFailClosed (fun n _ => lookupTypeDef n) (fun _ _ => none)
+      (.const `Test.ValueDef []) = false ∧
     isNonRecursiveRecAppWith recLookup `Nat.rec natArgsUnusedIH = false ∧
     isNonRecursiveRecAppWith recLookup `List.rec listArgsUnusedIH = true ∧
     isNonRecursiveRecAppWith recLookup `List.rec listArgsUsedIH = false ∧
@@ -414,34 +415,38 @@ public theorem selfCheck_costed_v1_functor_and_existential :
       | .str (.str .anonymous "Test") "HelperSafeCB" => some eSafeCB
       | .str (.str .anonymous "Test") "HelperCycle" => some (.const `Test.HelperCycle [])
       | _ => none
+    let lookupFL (n : Name) (_ : List Level) : Option Lean.Expr := lookupF n
+    let inductExL (n : Name) (_ : List Level) : Option InductLookup := inductEx n
+    let ctorExL (n : Name) (_ : List Level) : Option (Nat × Nat × List Lean.Expr) := ctorEx n
+    let helperExL (n : Name) (_ : List Level) : Option Lean.Expr := helperEx n
     let chkExist (val : Lean.Expr) : Bool :=
-      existentialBodyMayPackCosted (fun _ => none) inductEx ctorEx casesOnEx helperEx val
-    functorIsSafeNonCosted lookupF fStateRefSafe = true ∧
-    functorIsSafeNonCosted lookupF fStateRefCosted = false ∧
-    functorIsSafeNonCosted lookupF fStateRefCustom = false ∧
-    functorIsSafeNonCosted lookupF fStateRefShort = false ∧
-    functorIsSafeNonCosted lookupF fEarlySafe = true ∧
-    functorIsSafeNonCosted lookupF fAtomicSafe = true ∧
-    functorIsSafeNonCosted lookupF fNestedEarly = true ∧
-    functorIsSafeNonCosted lookupF fEarlyCosted = false ∧
-    functorIsSafeNonCosted lookupF fEarlyCustom = false ∧
-    functorIsSafeNonCosted lookupF fAtomicCustom = false ∧
-    functorIsSafeNonCosted lookupF fEarlyPolyErr = true ∧
-    functorIsSafeNonCosted lookupF fEarlyPolyM = false ∧
-    functorIsSafeNonCosted lookupF fBreakSafe = true ∧
-    functorIsSafeNonCosted lookupF (.app (.const `Test.Wrap []) (.const `Acorn.Costed [])) = false ∧
-    functorIsSafeNonCosted lookupF (.app (.const `Test.WrapOpt []) (.const `Acorn.Costed [])) = false ∧
-    functorIsSafeNonCosted lookupF (.app (.const `Test.Wrap []) (.const `Test.Custom [])) = false ∧
+      existentialBodyMayPackCosted (fun _ _ => none) inductExL ctorExL casesOnEx helperExL val
+    functorIsSafeNonCosted lookupFL fStateRefSafe = true ∧
+    functorIsSafeNonCosted lookupFL fStateRefCosted = false ∧
+    functorIsSafeNonCosted lookupFL fStateRefCustom = false ∧
+    functorIsSafeNonCosted lookupFL fStateRefShort = false ∧
+    functorIsSafeNonCosted lookupFL fEarlySafe = true ∧
+    functorIsSafeNonCosted lookupFL fAtomicSafe = true ∧
+    functorIsSafeNonCosted lookupFL fNestedEarly = true ∧
+    functorIsSafeNonCosted lookupFL fEarlyCosted = false ∧
+    functorIsSafeNonCosted lookupFL fEarlyCustom = false ∧
+    functorIsSafeNonCosted lookupFL fAtomicCustom = false ∧
+    functorIsSafeNonCosted lookupFL fEarlyPolyErr = true ∧
+    functorIsSafeNonCosted lookupFL fEarlyPolyM = false ∧
+    functorIsSafeNonCosted lookupFL fBreakSafe = true ∧
+    functorIsSafeNonCosted lookupFL (.app (.const `Test.Wrap []) (.const `Acorn.Costed [])) = false ∧
+    functorIsSafeNonCosted lookupFL (.app (.const `Test.WrapOpt []) (.const `Acorn.Costed [])) = false ∧
+    functorIsSafeNonCosted lookupFL (.app (.const `Test.Wrap []) (.const `Test.Custom [])) = false ∧
     chkNonCosted `Test.v1_pureEarlySafe ePureEarlySafe = true ∧
     chkNonCosted `Test.v1_pureAtomicSafe ePureAtomicSafe = true ∧
     chkNonCosted `Test.v1_pureAtomicCustom ePureAtomicCustom = false ∧
-    typeReturnsCostedConcreteFailClosed (fun _ => none) inductEx
+    typeReturnsCostedConcreteFailClosed (fun _ _ => none) inductExL
       (.app (.app (.const `Test.AgentCB []) (.const `Nat [])) (.const `Nat [])) = false ∧
-    typeReturnsCostedFailClosed (fun _ => none) inductEx
+    typeReturnsCostedFailClosed (fun _ _ => none) inductExL
       (.app (.app (.const `Test.AgentCB []) (.const `Nat [])) (.const `Nat [])) = true ∧
-    typeReturnsCostedConcreteFailClosed (fun _ => none) inductEx
+    typeReturnsCostedConcreteFailClosed (fun _ _ => none) inductExL
       (.app (.app (.const `Test.AgentCB []) tyCostedNat) (.const `Nat [])) = true ∧
-    typeReturnsCostedConcreteFailClosed (fun _ => none) inductEx
+    typeReturnsCostedConcreteFailClosed (fun _ _ => none) inductExL
       (.app (.const `Test.HiddenBox []) tyCostedNat) = true ∧
     chkExist eSafeCB = false ∧
     chkExist eLetSafeCB = false ∧
@@ -530,7 +535,39 @@ public theorem selfCheck_costed_591_sort_and_containers :
       Lean.Expr.lam `α type1 (.lam `h (.const `True []) (.bvar 1) .default) .default
     let eLamType0 :=
       Lean.Expr.lam `α type0 (.lam `x (.bvar 0) (.bvar 1) .default) .default
-    let envDef (n : Name) : Option (Lean.Expr × Lean.Expr) :=
+    let lvlU := Level.param `u
+    let typeU := Lean.Expr.sort (.succ lvlU)
+    let tyPolyMaker := Lean.Expr.forallE `β typeU (.sort (.succ (.succ lvlU))) .default
+    let valPolyMaker :=
+      Lean.Expr.lam `β typeU
+        (.forallE `α typeU
+          (.forallE `h (.app (.app (.app (.const `Eq [lvlU]) typeU) (.bvar 0)) (.bvar 1))
+            (.bvar 1) .default) .default) .default
+    let tyUsePolyMaker1 := Lean.Expr.app (.const `Test.PolyMaker [.succ .zero]) tyProdTypeNat
+    let tyUsePolyMaker0 := Lean.Expr.app (.const `Test.PolyMaker [.zero]) (.const `Nat [])
+    let tySneakExistPolyField0 :=
+      Lean.Expr.forallE `α typeU
+        (.forallE `h (.app (.app (.app (.const `Eq [lvlU]) typeU) (.bvar 0)) (.bvar 2))
+          (.bvar 1) .default) .default
+    let tySneakExistPolyField1 :=
+      Lean.Expr.app (.bvar 1) (.app (.app (.bvar 0) (.bvar 2)) (.const `Eq.refl []))
+    let tySneakExistPoly1 :=
+      Lean.Expr.app (.app (.const `Test.SneakExistPoly [.succ .zero]) type0)
+        (.lam `T type0 (.bvar 0) .default)
+    let tySneakExistPoly0 :=
+      Lean.Expr.app (.app (.const `Test.SneakExistPoly [.zero]) (.const `Nat []))
+        (.lam `_ (.const `Nat []) (.const `Nat []) .default)
+    let ePackSneakExistPoly1 :=
+      Lean.Expr.app (.app (.app (.app (.const `Test.SneakExistPoly.mk [.succ .zero]) type0)
+        (.lam `T type0 (.bvar 0) .default))
+        (.lam `α type1 (.lam `h (.const `True []) tyCostedNat .default) .default))
+        (.lit (.natVal 0))
+    let ePackSneakExistPoly0 :=
+      Lean.Expr.app (.app (.app (.app (.const `Test.SneakExistPoly.mk [.zero]) (.const `Nat []))
+        (.lam `_ (.const `Nat []) (.const `Nat []) .default))
+        (.lam `α type0 (.lam `h (.const `True []) (.lit (.natVal 0)) .default) .default))
+        (.lit (.natVal 0))
+    let envDef (n : Name) (us : List Level) : Option (Lean.Expr × Lean.Expr) :=
       match n with
       | .num (.str .anonymous "SortHop") 0 => some (type1, type0)
       | .num (.str .anonymous "SortHop") (k + 1) =>
@@ -548,6 +585,13 @@ public theorem selfCheck_costed_591_sort_and_containers :
         some (tySneakHighSort, eHiddenPairVal)
       | .str (.str .anonymous "Test") "SneakULift" =>
         some (tySneakULift, eEqNdrecULiftHidden)
+      | .str (.str .anonymous "Test") "PolyMaker" =>
+        some (substLevelParams [`u] us tyPolyMaker, substLevelParams [`u] us valPolyMaker)
+      | .str (.str .anonymous "Test") "UsePolyMaker" =>
+        some (tyUsePolyMaker1, eEqNdrecHidden)
+      | .str (.str .anonymous "Test") "UsePolyMakerBenign" =>
+        some (tyUsePolyMaker0,
+          .lam `α type0 (.lam `h (.const `True []) (.lit (.natVal 0)) .default) .default)
       | .str (.str .anonymous "Test") "HiddenSortBox" => some (tyProdType1Nat, eHiddenSortBoxVal)
       | .str (.str .anonymous "Test") "HiddenMakerPair" =>
         some (tyHiddenMakerPair, eEqNdrecHidden)
@@ -575,7 +619,7 @@ public theorem selfCheck_costed_591_sort_and_containers :
       | .str (.str (.str .anonymous "Test") "Carrier") "mk" => some (0, 2)
       | .str (.str (.str .anonymous "Test") "SortBox") "mk" => some (0, 1)
       | _ => none
-    let inductInfo (n : Name) : Option InductLookup :=
+    let inductInfo (n : Name) (us : List Level) : Option InductLookup :=
       match n with
       | .str .anonymous "Nat" => some (.induct false 0 [[], [.const `Nat []]])
       | .str .anonymous "Option" => some (.induct false 1 [[], [.bvar 0]])
@@ -622,13 +666,24 @@ public theorem selfCheck_costed_591_sort_and_containers :
       | .str (.str .anonymous "Test") "WrapSneakULift" =>
         some (.induct false 0 [[.proj `Prod 0 (.proj `ULift 0
           (.app (.app (.const `Test.SneakULift []) tyULiftProdTypeNat) (.const `Eq.refl [])))]])
+      | .str (.str .anonymous "Test") "WrapPolyMaker" =>
+        some (.induct false 0 [[.proj `Prod 0
+          (.app (.app (.const `Test.UsePolyMaker []) tyProdTypeNat) (.const `Eq.refl []))]])
+      | .str (.str .anonymous "Test") "SneakExistPolyMaker" =>
+        some (.induct false 0 [[tyUsePolyMaker1,
+          .proj `Prod 0 (.app (.app (.bvar 0) tyProdTypeNat) (.const `Eq.refl []))]])
+      | .str (.str .anonymous "Test") "SneakExistPoly" =>
+        some (.induct false 2
+          [substLevelParamsList [`u] us [tySneakExistPolyField0, tySneakExistPolyField1]])
       | _ => none
-    let ctorInfoEx (n : Name) : Option (Nat × Nat × List Lean.Expr) :=
+    let ctorInfoEx (n : Name) (us : List Level) : Option (Nat × Nat × List Lean.Expr) :=
       match n with
       | .str (.str .anonymous "Sigma") "mk" =>
         some (2, 2, [.bvar 1, .app (.bvar 1) (.bvar 0)])
       | .str (.str (.str .anonymous "Test") "SneakExistHighSort") "mk" =>
         some (0, 2, [tySneakHighSort, .app (.app (.bvar 0) type0) (.const `Eq.refl [])])
+      | .str (.str (.str .anonymous "Test") "SneakExistPoly") "mk" =>
+        some (2, 2, substLevelParamsList [`u] us [tySneakExistPolyField0, tySneakExistPolyField1])
       | _ => none
     let ePackSneakExist :=
       Lean.Expr.lam `f tySneakHighSort
@@ -638,8 +693,8 @@ public theorem selfCheck_costed_591_sort_and_containers :
         (.app (.app (.app (.app (.const `Sigma.mk []) type0) (.lam `α type0 (.bvar 0) .default))
           (.app (.const `Option []) (.app (.app (.bvar 0) type0) (.const `Eq.refl []))))
           (.lit (.natVal 0))) .default
-    let lookupTD (n : Name) : Option Lean.Expr :=
-      lookupTypeDefWith envDef inductInfo ctorArity isProjFn n
+    let lookupTD (n : Name) (us : List Level) : Option Lean.Expr :=
+      lookupTypeDefWith envDef inductInfo ctorArity isProjFn n us
     let deepForall20 : Lean.Expr :=
       (List.range 20).foldl
         (fun acc _ => Lean.Expr.forallE `_ (.const `Nat []) acc .default)
@@ -660,15 +715,15 @@ public theorem selfCheck_costed_591_sort_and_containers :
       (.app (.bvar 0) (.const `Nat [])) ctorArity = false ∧
     exprMentionsNonPropSortAux lookupTD inductInfo 16 []
       deepForall20 ctorArity = false ∧
-    (lookupTD `Test.HiddenPair).isSome = true ∧
-    (lookupTD `Test.HiddenCarrier).isSome = true ∧
-    (lookupTD `Test.SneakHighSort).isSome = true ∧
-    (lookupTD `Test.HiddenMakerPair).isSome = true ∧
-    (lookupTD `Test.HiddenMakerBox).isSome = true ∧
-    (lookupTD `Test.PlainVal).isNone = true ∧
-    (lookupTD `Test.PlainPoly).isNone = true ∧
-    (lookupTD `Test.PropDef).isNone = true ∧
-    (lookupTD `Acorn.CostedWith.val).isNone = true ∧
+    (lookupTD `Test.HiddenPair []).isSome = true ∧
+    (lookupTD `Test.HiddenCarrier []).isSome = true ∧
+    (lookupTD `Test.SneakHighSort []).isSome = true ∧
+    (lookupTD `Test.HiddenMakerPair []).isSome = true ∧
+    (lookupTD `Test.HiddenMakerBox []).isSome = true ∧
+    (lookupTD `Test.PlainVal []).isNone = true ∧
+    (lookupTD `Test.PlainPoly []).isNone = true ∧
+    (lookupTD `Test.PropDef []).isNone = true ∧
+    (lookupTD `Acorn.CostedWith.val []).isNone = true ∧
     typeReturnsCostedFailClosed lookupTD inductInfo
       (.const `Test.WrapHiddenPair []) ctorArity = true ∧
     typeReturnsCostedFailClosed lookupTD inductInfo
@@ -689,7 +744,7 @@ public theorem selfCheck_costed_591_sort_and_containers :
       (.proj `Prod 0 (.proj `Prod 0 (.const `Test.HiddenPair2 []))) ctorArity = true ∧
     levelGeTwo lvlMaxU1 = true ∧
     exprMentionsSortGeTwoAux envDef inductInfo ctorArity isProjFn 16 [] tyULiftSort = true ∧
-    (lookupTD `Test.SneakULift).isSome = true ∧
+    (lookupTD `Test.SneakULift []).isSome = true ∧
     typeReturnsCostedFailClosed lookupTD inductInfo
       (.const `Test.WrapSneakULift []) ctorArity = true ∧
     exprMentionsNonPropSortAux lookupTD inductInfo 16 [] tySneakULift ctorArity = true ∧
@@ -713,30 +768,49 @@ public theorem selfCheck_costed_591_sort_and_containers :
       (.const `Test.SneakExistBox []) ctorArity = true ∧
     typeReturnsCostedFailClosed lookupTD inductInfo
       (.const `Test.BenignPolyField []) ctorArity = false ∧
-    existentialBodyMayPackCosted lookupTD inductInfo ctorInfoEx (fun _ => none) (fun _ => none)
+    existentialBodyMayPackCosted lookupTD inductInfo ctorInfoEx (fun _ => none) (fun _ _ => none)
       ePackSneakExist = true ∧
-    existentialBodyMayPackCosted lookupTD inductInfo ctorInfoEx (fun _ => none) (fun _ => none)
-      ePackSigmaFromHighSortParam = true := by
+    existentialBodyMayPackCosted lookupTD inductInfo ctorInfoEx (fun _ => none) (fun _ _ => none)
+      ePackSigmaFromHighSortParam = true ∧
+    levelGeTwo (substLevelParamsLevel [`u] [.succ .zero] (.succ (.param `u))) = true ∧
+    levelGeTwo (substLevelParamsLevel [`u] [.zero] (.succ (.param `u))) = false ∧
+    exprMentionsSortGeTwoAux envDef inductInfo ctorArity isProjFn 16 [] tyUsePolyMaker1 = true ∧
+    exprMentionsSortGeTwoAux envDef inductInfo ctorArity isProjFn 16 [] tyUsePolyMaker0 = false ∧
+    exprMentionsNonPropSortAux lookupTD inductInfo 16 [] tyUsePolyMaker1 ctorArity = true ∧
+    exprMentionsNonPropSortAux lookupTD inductInfo 16 [] tyUsePolyMaker0 ctorArity = false ∧
+    (lookupTD `Test.UsePolyMaker []).isSome = true ∧
+    (lookupTD `Test.UsePolyMakerBenign []).isNone = true ∧
+    typeReturnsCostedFailClosed lookupTD inductInfo
+      (.const `Test.WrapPolyMaker []) ctorArity = true ∧
+    typeReturnsCostedFailClosed lookupTD inductInfo
+      (.const `Test.SneakExistPolyMaker []) ctorArity = true ∧
+    typeReturnsCostedFailClosed lookupTD inductInfo tySneakExistPoly1 ctorArity = true ∧
+    typeReturnsCostedFailClosed lookupTD inductInfo tySneakExistPoly0 ctorArity = false ∧
+    existentialBodyMayPackCosted lookupTD inductInfo ctorInfoEx (fun _ => none) (fun _ _ => none)
+      ePackSneakExistPoly1 = true ∧
+    existentialBodyMayPackCosted lookupTD inductInfo ctorInfoEx (fun _ => none) (fun _ _ => none)
+      ePackSneakExistPoly0 = false := by
   refine ⟨by decide, by decide, by decide, by decide, by decide, by decide, by decide, by decide,
     by decide, by decide, by decide, by decide, by decide, by decide, by decide, by decide,
     by decide, by decide, by decide, by decide, by decide, by decide, by decide, by decide,
     by decide, by decide, by decide, by decide, by decide, by decide, by decide, by decide,
     by decide, by decide, by decide, by decide, by decide, by decide, by decide, by decide,
     by decide, by decide, by decide, by decide, by decide, by decide, by decide, by decide,
-    by decide⟩
+    by decide, by decide, by decide, by decide, by decide, by decide, by decide, by decide,
+    by decide, by decide, by decide, by decide, by decide, by decide, by decide⟩
 
 public theorem selfCheck_costed_591_allowlist_and_poly :
     let type0 := Lean.Expr.sort (.succ .zero)
     let fvarA : FVarId := ⟨`α⟩
     let typeFormerFVars : List (FVarId × Nat) := [(fvarA, 0)]
-    let inductInfo (n : Name) : Option InductLookup :=
+    let inductInfo (n : Name) (_ : List Level) : Option InductLookup :=
       match n with
       | .str .anonymous "Option" => some (.induct false 1 [[], [.bvar 0]])
       | .str (.str .anonymous "Test") "PhantomBox" => some (.induct false 1 [[.const `Nat []]])
       | .str (.str .anonymous "Test") "StuckOpaque" => some .nonInduct
       | _ => none
     let collect (e : Lean.Expr) : List Nat :=
-      collectTypeParamIdxsAux (fun _ => none) inductInfo (fun _ => none) (fun _ => none)
+      collectTypeParamIdxsAux (fun _ _ => none) inductInfo (fun _ => none) (fun _ => none)
         typeFormerFVars 16 [] e []
     let chkCosted (n : Name) (e : Lean.Expr) : Bool :=
       (checkCostedDeclClosedSubset syntheticCostedLookup (fun _ => none)
@@ -804,12 +878,12 @@ public theorem selfCheck_costed_591_allowlist_and_poly :
     collect (.app (.const `Option []) (.fvar fvarA)) = [0] ∧
     collect eSubtypeCarrier = [0] ∧
     collect eOptCov = [0] ∧
-    typeUsesBVarAux (fun _ => none) 16 [] 0 eBVarSubtypeErased inductInfo = false ∧
-    typeUsesBVarAux (fun _ => none) 16 [] 0
+    typeUsesBVarAux (fun _ _ => none) 16 [] 0 eBVarSubtypeErased inductInfo = false ∧
+    typeUsesBVarAux (fun _ _ => none) 16 [] 0
       (.app (.const `Test.PhantomBox []) (.bvar 0)) inductInfo = false ∧
-    typeUsesBVarAux (fun _ => none) 16 [] 0
+    typeUsesBVarAux (fun _ _ => none) 16 [] 0
       (.app (.const `Option []) (.bvar 0)) inductInfo = true ∧
-    typeUsesBVarAux (fun _ => none) 0 [] 0 (.bvar 0) inductInfo = false := by
+    typeUsesBVarAux (fun _ _ => none) 0 [] 0 (.bvar 0) inductInfo = false := by
   refine ⟨by decide, by decide, by decide, by decide, by decide, by decide, by decide, by decide,
     by decide, by decide, by decide, by decide, by decide, by decide, by decide, by decide,
     by decide, by decide, by decide, by decide, by decide, by decide, by decide, by decide,
