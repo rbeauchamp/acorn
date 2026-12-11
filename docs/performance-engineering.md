@@ -209,9 +209,10 @@ deadline. Local `./scripts/gate.sh` (and cold or large-cone hosted runs) runs
 the command twice, each run under its own
 deadline: `./scripts/verify.sh build-executing` selects every active
 (non-archive), non-deferred module outside `AcornVerif` except the
-`AcornTools.AxiomPins` modules (`lean/AcornTools/AxiomPins/*.lean`), and every
-non-deferred executable (deferred AcornViewer and AcornMicroduck host-app
-targets build in `./scripts/verify-host-apps.sh`; see
+`AcornTools.AxiomPins` modules (`lean/AcornTools/AxiomPins/*.lean`), every
+local workspace package (`packages/*`, including `acorn-contracts-verif`),
+and every non-deferred executable (deferred AcornViewer and AcornMicroduck
+host-app targets build in `./scripts/verify-host-apps.sh`; see
 [verification](verification.md#build-and-source-inventory)). It builds these
 targets and their dependencies, with native objects where applicable. The
 complete command selects every active (non-archive), non-deferred tracked module

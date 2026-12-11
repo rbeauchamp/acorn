@@ -9,6 +9,8 @@ public import AcornTools.Native.RuntimeResources.StaticConsts
 public import AcornTools.Native.RuntimeResources.CRuntime
 public import AcornTools.Native.RuntimeResources.Policy
 public import AcornTools.Native.RuntimeResources.Costed
+import AcornTools.Native.RuntimeResources.CostedSelfCheckCore
+import AcornTools.Native.RuntimeResources.CostedSelfCheckHardening
 import AcornTools.Artifacts
 
 namespace AcornNativeRuntimeResources
@@ -523,5 +525,8 @@ private theorem selfCheck_costedPure_and_scc_refusal :
     hS1, hS2, hS3, hS4, hS5,
     hB1, hB2, hB3, isPureCRuntimeModule_candidate_entry,
     hB4, hB5, hB6, hB7, hB8, hB9, hB10, hB11, hB12⟩
+
+private theorem selfCheck_costed_hardening_wired : True :=
+  (fun _ => trivial) selfCheck_costed_v1_functor_and_existential
 
 end AcornNativeRuntimeResources

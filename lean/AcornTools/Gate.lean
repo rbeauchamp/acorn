@@ -184,12 +184,11 @@ def main (args : List String) : IO UInt32 := do
     | ["build-executing"] =>
       AcornGate.admitAndBuild (fun name =>
         !(`AcornVerif).isPrefixOf name &&
-          !(`AcornContractsVerif).isPrefixOf name &&
           !(`AcornTools.AxiomPins).isPrefixOf name &&
           !AcornModuleInventory.isDeferredHostAppModule name)
-        (includeVerification := false)
+        (includeVerification := true)
       IO.println ("build-executing: sources admitted; " ++
-        "core modules outside AcornVerif except axiom pins and entries built")
+        "core modules outside AcornVerif and local packages except axiom pins and entries built")
     | ["host-apps"] => AcornGate.verifyHostApps
     | "collision-check" :: rest => AcornCollisionAudit.run rest
     | "unused-imports" :: rest => AcornUnusedImports.run rest

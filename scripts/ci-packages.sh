@@ -5,6 +5,7 @@
 #   compute-dirty-cone <base_sha>
 #   compute-provenance-exclusions
 #   warm-single-stage-max-excluded
+#   main-base-max-ancestors
 #   mathlib-cone-key [commit_ref]
 #   materialize-deps
 #   restore-mathlib-cone
@@ -27,6 +28,7 @@
 #   verify-no-comments-shards <K> <sha> <merge_base> <nc_ver> <run_id> <receipt_dir> [--summary-out <file>]
 #   download-run-artifact --repo <owner/repo> --run-id <run_id> --dest <dir> --attempt-timeout <sec> [--attempts <1..5>] --name <artifact> [--name <artifact> ...]
 #   check-tag <package_name> <tag>
+#   verify-tag <package_name> <tag> [expected_rev]
 #
 # Publish commands (used only by .github/workflows/publish-ci-packages.yml on main):
 #   pack-mathlib-cone <output_tar_zst>
@@ -40,6 +42,7 @@ usage: ./scripts/ci-packages.sh <command> [args...]
   compute-dirty-cone <base_sha>
   compute-provenance-exclusions
   warm-single-stage-max-excluded
+  main-base-max-ancestors
   mathlib-cone-key [commit_ref]
   materialize-deps
   restore-mathlib-cone
@@ -62,6 +65,7 @@ usage: ./scripts/ci-packages.sh <command> [args...]
   verify-no-comments-shards <K> <sha> <merge_base> <nc_ver> <run_id> <receipt_dir> [--summary-out <file>]
   download-run-artifact --repo <owner/repo> --run-id <run_id> --dest <dir> --attempt-timeout <sec> [--attempts <1..5>] --name <artifact> [--name <artifact> ...]
   check-tag <acorn-mathlib-cone|acorn-main-base> <tag>
+  verify-tag <acorn-mathlib-cone|acorn-main-base> <tag> [expected_rev]
   pack-mathlib-cone <output_tar_zst>
   pack-main-base <output_tar_zst>
   push-oci <acorn-mathlib-cone|acorn-main-base> <tag> <tar_zst_file> <revision_sha>
@@ -98,6 +102,7 @@ MONOLITHIC_MAX_BYTES=2147483648
 CHUNK_BYTES=67108864
 CHUNK_MIB=64
 WARM_SINGLE_STAGE_MAX_EXCLUDED_MODULES=60
+MAIN_BASE_MAX_ANCESTORS=5
 
 MATHLIB_EXTRA_PKGS=(batteries aesop Qq plausible proofwidgets importGraph LeanSearchClient Cli)
 LOCAL_WORKSPACE_PACKAGES=(acorn-contracts-exec acorn-contracts-verif acorn-worlds acorn-primitives acorn-agent-v2)
@@ -1224,6 +1229,18 @@ cmd_warm_single_stage_max_excluded() {
     exit 1
   fi
   printf '%s\n' "$WARM_SINGLE_STAGE_MAX_EXCLUDED_MODULES"
+}
+
+cmd_main_base_max_ancestors() {
+  if (( $# != 0 )); then
+    usage
+    exit 2
+  fi
+  if [[ ! "$MAIN_BASE_MAX_ANCESTORS" =~ ^[1-9][0-9]*$ ]]; then
+    echo "ci-packages: invalid MAIN_BASE_MAX_ANCESTORS: ${MAIN_BASE_MAX_ANCESTORS}" >&2
+    exit 1
+  fi
+  printf '%s\n' "$MAIN_BASE_MAX_ANCESTORS"
 }
 
 finalize_mathlib_cone_metadata() {
@@ -3338,12 +3355,16 @@ verify_main_base_attestation() {
   local manifest_file="$1" manifest_digest="$2" base_sha="$3"
   local manifest_hex="${manifest_digest#sha256:}"
   local att_json="$scratch_dir/attestation.main-base.json"
+  local gh_cache="$scratch_dir/gh-cache.main-base"
+  local gh_state="$scratch_dir/gh-state.main-base"
 
   if ! command -v gh >/dev/null 2>&1; then
     echo 'ci-packages: gh CLI unavailable for Sigstore attestation verification' >&2
     return 1
   fi
-  if ! gh attestation verify "$manifest_file" \
+  mkdir -p "$gh_cache" "$gh_state"
+  if ! XDG_CACHE_HOME="$gh_cache" XDG_STATE_HOME="$gh_state" \
+    gh attestation verify "$manifest_file" \
     --repo "$GHCR_SOURCE_REPO" \
     --signer-workflow "$SIGNER_WORKFLOW" \
     --source-ref "$SIGNER_REF" \
@@ -3527,21 +3548,79 @@ cmd_restore_main_base() {
   ensure_scratch
   local dirty_file="$scratch_dir/main-base.dirty"
   local globs_pkgs_file="$scratch_dir/main-base.globs-pkgs"
-  if ! compute_dirty_cone_internal "$base_sha" "$globs_pkgs_file" > "$dirty_file"; then
-    echo 'ci-packages: dirty-cone computation failed; falling back to cold build'
+  local auth_cfg="$scratch_dir/auth.main-base.cfg"
+  local manifest_digest='' manifest_file="$scratch_dir/manifest.main-base.json"
+  local blob_file="$scratch_dir/main-base.tar.zst"
+  local stage_dir="$scratch_dir/stage-main-base"
+  local layer_digest='' layer_size='' head_rc=0 first_line=''
+
+  local -a candidate_shas=()
+  local cand_sha='' selected_base_sha=''
+  while IFS= read -r cand_sha; do
+    [[ "$cand_sha" =~ ^[0-9a-f]{40}$ ]] || continue
+    candidate_shas+=("$cand_sha")
+  done < <(git --no-optional-locks rev-list --first-parent --max-count="$MAIN_BASE_MAX_ANCESTORS" "$base_sha" 2>/dev/null || true)
+  if (( ${#candidate_shas[@]} == 0 )); then
+    candidate_shas=("$base_sha")
+  fi
+
+  if ! ghcr_fetch_auth_config "$PKG_MAIN_BASE" pull "$auth_cfg"; then
+    echo 'ci-packages: failed to obtain read-only GHCR pull token for acorn-main-base; falling back to cold build'
     return 0
   fi
 
-  local first_line=''
-  IFS= read -r first_line < "$dirty_file" || true
-  if [[ "$first_line" == 'DIRTY=ALL' ]]; then
-    echo 'ci-packages: dirty cone is ALL; skipping acorn-main-base restore (cold build)'
+  for cand_sha in "${candidate_shas[@]}"; do
+    if ! compute_dirty_cone_internal "$cand_sha" "$globs_pkgs_file" > "$dirty_file"; then
+      echo "ci-packages: dirty-cone computation failed for base ${cand_sha}; falling back to cold build"
+      return 0
+    fi
+
+    first_line=''
+    IFS= read -r first_line < "$dirty_file" || true
+    if [[ "$first_line" == 'DIRTY=ALL' ]]; then
+      echo "ci-packages: dirty cone is ALL (at base ${cand_sha}); skipping acorn-main-base restore (cold build)"
+      return 0
+    fi
+
+    manifest_digest=''
+    layer_digest=''
+    layer_size=''
+    head_rc=0
+    ghcr_head_manifest "$PKG_MAIN_BASE" "sha-${cand_sha}" "$auth_cfg" manifest_digest || head_rc=$?
+    if [[ "$head_rc" == 3 ]]; then
+      echo "ci-packages: acorn-main-base:sha-${cand_sha} not yet published in GHCR; checking earlier verified ancestor"
+      continue
+    elif [[ "$head_rc" != 0 || ! "$manifest_digest" =~ ^sha256:[0-9a-f]{64}$ ]]; then
+      echo "ci-packages: failed to resolve immutable digest for acorn-main-base:sha-${cand_sha}; checking earlier verified ancestor"
+      continue
+    fi
+
+    if ! ghcr_get_manifest_by_digest "$PKG_MAIN_BASE" "$manifest_digest" "$auth_cfg" "$manifest_file"; then
+      echo "ci-packages: failed to fetch verified manifest acorn-main-base@${manifest_digest}; checking earlier verified ancestor"
+      continue
+    fi
+    if ! verify_main_base_attestation "$manifest_file" "$manifest_digest" "$cand_sha"; then
+      echo "ci-packages: Sigstore provenance verification failed for acorn-main-base@${manifest_digest} (expected commit ${cand_sha}); checking earlier verified ancestor"
+      continue
+    fi
+    if ! parse_single_layer_manifest "$manifest_file" "$PKG_MAIN_BASE" "sha-${cand_sha}" "$cand_sha" layer_digest layer_size; then
+      echo "ci-packages: invalid or mismatched acorn-main-base manifest (expected sha-${cand_sha}); checking earlier verified ancestor"
+      continue
+    fi
+    selected_base_sha="$cand_sha"
+    break
+  done
+
+  if [[ -z "$selected_base_sha" ]]; then
+    echo "ci-packages: no Sigstore-attested acorn-main-base found within ${#candidate_shas[@]} first-parent ancestor(s) of ${base_sha}; falling back to cold build"
     return 0
   fi
+  base_sha="$selected_base_sha"
 
-  # Always exclude dirty_cone(PR) AND NativeApp.Build's reverse-import closure
-  # because NativeApp.Build embeds native-provenance.txt / native-build-identity.txt
-  # / native-source-inventory.txt at compile time via include_str.
+  # Always exclude dirty_cone(base_sha..HEAD) AND NativeApp.Build's reverse-import
+  # closure because NativeApp.Build embeds native-provenance.txt /
+  # native-build-identity.txt / native-source-inventory.txt at compile time via
+  # include_str.
   local mod_list="$scratch_dir/main-base.mods"
   local prov_closure="$scratch_dir/main-base.prov.closure"
   local exclude_mods="$scratch_dir/main-base.exclude"
@@ -3557,37 +3636,6 @@ cmd_restore_main_base() {
     cat "$prov_closure"
   } | awk 'NF > 0' | LC_ALL=C sort -u > "$exclude_mods"
 
-  local auth_cfg="$scratch_dir/auth.main-base.cfg"
-  local manifest_digest='' manifest_file="$scratch_dir/manifest.main-base.json"
-  local blob_file="$scratch_dir/main-base.tar.zst"
-  local stage_dir="$scratch_dir/stage-main-base"
-  local layer_digest='' layer_size='' head_rc=0
-
-  if ! ghcr_fetch_auth_config "$PKG_MAIN_BASE" pull "$auth_cfg"; then
-    echo 'ci-packages: failed to obtain read-only GHCR pull token for acorn-main-base; falling back to cold build'
-    return 0
-  fi
-  ghcr_head_manifest "$PKG_MAIN_BASE" "sha-${base_sha}" "$auth_cfg" manifest_digest || head_rc=$?
-  if [[ "$head_rc" == 3 ]]; then
-    echo "ci-packages: acorn-main-base:sha-${base_sha} not yet published in GHCR; falling back to cold build"
-    return 0
-  elif [[ "$head_rc" != 0 || ! "$manifest_digest" =~ ^sha256:[0-9a-f]{64}$ ]]; then
-    echo "ci-packages: failed to resolve immutable digest for acorn-main-base:sha-${base_sha}; falling back to cold build"
-    return 0
-  fi
-
-  if ! ghcr_get_manifest_by_digest "$PKG_MAIN_BASE" "$manifest_digest" "$auth_cfg" "$manifest_file"; then
-    echo "ci-packages: failed to fetch verified manifest acorn-main-base@${manifest_digest}; falling back to cold build"
-    return 0
-  fi
-  if ! verify_main_base_attestation "$manifest_file" "$manifest_digest" "$base_sha"; then
-    echo "ci-packages: Sigstore provenance verification failed for acorn-main-base@${manifest_digest} (expected commit ${base_sha}); falling back to cold build"
-    return 0
-  fi
-  if ! parse_single_layer_manifest "$manifest_file" "$PKG_MAIN_BASE" "sha-${base_sha}" "$base_sha" layer_digest layer_size; then
-    echo "ci-packages: invalid or mismatched acorn-main-base manifest (expected sha-${base_sha}); falling back to cold build"
-    return 0
-  fi
   if ! ghcr_get_blob_by_digest "$PKG_MAIN_BASE" "$layer_digest" "$layer_size" "$auth_cfg" "$blob_file"; then
     echo "ci-packages: failed to fetch verified blob ${layer_digest}; falling back to cold build"
     return 0
@@ -3796,6 +3844,82 @@ cmd_check_tag() {
     return 0
   fi
   return "$rc"
+}
+
+# Verify GHCR tag existence AND Sigstore SLSA Provenance v1 + OCI single-layer
+# manifest validity fail-closed.
+# Exit codes:
+#   0: tag exists and passes full Sigstore provenance + manifest verification (prints digest)
+#   3: tag or package does not exist in GHCR
+#   4: tag exists in GHCR but failed Sigstore provenance or manifest verification
+#   1: transport, tool, or registry error
+#   2: invalid usage/arguments
+cmd_verify_tag() {
+  if (( $# < 2 || $# > 3 )); then
+    usage
+    exit 2
+  fi
+  require_tools curl jq awk openssl gh || exit 1
+  local pkg="$1" tag="$2" expected_rev="${3:-}"
+  validate_package_tag "$pkg" "$tag" || exit 2
+  if [[ "$pkg" == "$PKG_MAIN_BASE" ]]; then
+    if [[ -z "$expected_rev" || ! "$expected_rev" =~ ^[0-9a-f]{40}$ || "$tag" != "sha-${expected_rev}" ]]; then
+      echo "ci-packages: verify-tag for ${pkg} requires 40-hex expected_rev matching ${tag}" >&2
+      exit 2
+    fi
+  elif [[ -n "$expected_rev" && ! "$expected_rev" =~ ^[0-9a-f]{40}$ ]]; then
+    echo "ci-packages: invalid expected_rev for verify-tag: ${expected_rev}" >&2
+    exit 2
+  fi
+
+  ensure_scratch
+  local auth_cfg="$scratch_dir/auth.verify-tag.cfg"
+  local manifest_file="$scratch_dir/manifest.verify-tag.json"
+  local digest='' rc=0 layer_digest='' layer_size='' attested_rev=''
+
+  ghcr_fetch_auth_config "$pkg" pull-auth "$auth_cfg" || rc=$?
+  if [[ "$rc" != 0 ]]; then
+    return "$rc"
+  fi
+  ghcr_head_manifest "$pkg" "$tag" "$auth_cfg" digest || rc=$?
+  if [[ "$rc" != 0 ]]; then
+    return "$rc"
+  fi
+  if [[ ! "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]; then
+    echo "ci-packages: invalid manifest digest returned for ${pkg}:${tag}: ${digest}" >&2
+    return 1
+  fi
+  if ! ghcr_get_manifest_by_digest "$pkg" "$digest" "$auth_cfg" "$manifest_file"; then
+    echo "ci-packages: failed to fetch verified manifest ${pkg}@${digest}" >&2
+    return 1
+  fi
+
+  if [[ "$pkg" == "$PKG_MAIN_BASE" ]]; then
+    if ! verify_main_base_attestation "$manifest_file" "$digest" "$expected_rev"; then
+      echo "ci-packages: ${pkg}:${tag} (${digest}) failed Sigstore SLSA Provenance v1 verification for ${expected_rev}" >&2
+      return 4
+    fi
+    if ! parse_single_layer_manifest "$manifest_file" "$PKG_MAIN_BASE" "$tag" "$expected_rev" layer_digest layer_size; then
+      echo "ci-packages: ${pkg}:${tag} (${digest}) failed single-layer OCI manifest validation" >&2
+      return 4
+    fi
+  else
+    if ! verify_mathlib_cone_attestation "$manifest_file" "$digest" "$auth_cfg" attested_rev; then
+      echo "ci-packages: ${pkg}:${tag} (${digest}) failed Sigstore SLSA Provenance v1 verification" >&2
+      return 4
+    fi
+    if [[ -n "$expected_rev" && "$attested_rev" != "$expected_rev" ]]; then
+      echo "ci-packages: ${pkg}:${tag} (${digest}) attested revision ${attested_rev} does not match expected ${expected_rev}" >&2
+      return 4
+    fi
+    if ! parse_single_layer_manifest "$manifest_file" "$PKG_MATHLIB_CONE" "$tag" "$attested_rev" layer_digest layer_size; then
+      echo "ci-packages: ${pkg}:${tag} (${digest}) failed single-layer OCI manifest validation" >&2
+      return 4
+    fi
+  fi
+
+  printf '%s\n' "$digest"
+  return 0
 }
 
 cmd_pack_mathlib_cone() {
@@ -6232,6 +6356,7 @@ case "$cmd" in
   compute-dirty-cone) cmd_compute_dirty_cone "$@" ;;
   compute-provenance-exclusions) cmd_compute_provenance_exclusions "$@" ;;
   warm-single-stage-max-excluded) cmd_warm_single_stage_max_excluded "$@" ;;
+  main-base-max-ancestors) cmd_main_base_max_ancestors "$@" ;;
   mathlib-cone-key) cmd_mathlib_cone_key "$@" ;;
   materialize-deps) cmd_materialize_deps "$@" ;;
   restore-mathlib-cone) cmd_restore_mathlib_cone "$@" ;;
@@ -6255,6 +6380,7 @@ case "$cmd" in
   download-run-artifact) cmd_download_run_artifact "$@" ;;
   _download-run-artifact-once) cmd_download_run_artifact_once "$@" ;;
   check-tag) cmd_check_tag "$@" ;;
+  verify-tag) cmd_verify_tag "$@" ;;
   pack-mathlib-cone) cmd_pack_mathlib_cone "$@" ;;
   pack-main-base) cmd_pack_main_base "$@" ;;
   push-oci) cmd_push_oci "$@" ;;
