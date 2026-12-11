@@ -1,5 +1,13 @@
 # Challenge board
 
+## Plain-English overview
+
+Picture a community workshop chalkboard where every open design puzzle, every finished build, and every person or assistant who helped solve it is tracked in plain sight—and where a puzzle only moves to the finished column after independent inspectors check every bolt and calculation from scratch.
+
+That is what this challenge board does for [Acorn's mission](../MISSION.md), supporting Rich Sutton's Alberta Plan and Options and Knowledge architecture. Acorn builds a continual-learning agent step by step through concrete challenges, each with a fixed promise about what a learning piece or composed agent must do. A challenge counts as finished only when Lean checks the proof, the full build gate passes, and independent reviewers confirm the work—never from a quick trial run or a single test score. Keeping open puzzles, proved results, and contributor credit clearly separated on one public board lets newcomers find where to help and keeps genuine new discoveries separate from faithful rebuilds of published methods or early dead-end lessons.
+
+## Board snapshot
+
 This page is a copy of what GitHub records about Acorn's [challenges](roadmap.md#glossary), derived at 2026-12-05T17:14:01Z. GitHub is the record: this copy may lag it and never overrides it. For the current state, see the [open challenges on GitHub](https://github.com/rbeauchamp/acorn/issues?q=is%3Aopen+label%3Achallenge). [Regenerating the board](challenges.md#regenerating-the-board) says how this page is made. New to challenges? [Start here](challenges.md).
 
 ## Open challenges

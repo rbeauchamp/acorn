@@ -2,22 +2,32 @@
 
 [MISSION.md](MISSION.md) states Acorn's mission. The Alberta Plan and the Options
 and Knowledge (OaK) architecture guide its work on continual learning and
-planning in Lean. [Design](docs/design.md) owns implementation coverage;
+planning in Lean. Every guide under `docs/` owns one clear topic, indexed in the
+single-source [documentation map](README.md#documentation-map):
+[design](docs/design.md) owns implementation coverage;
 [prior-art review](docs/prior-art-review.md) owns technical admission and default
 qualification; [learned-only binding](docs/learned-only-binding.md) owns departures;
+[verification](docs/verification.md) owns gates, Regula, and
+[decision contracts](docs/verification.md#decision-contracts);
+[viewer specification](docs/viewer-ux.md) owns live-viewer UX and
+[viewer ownership boundaries](docs/viewer-ux.md#viewer-ownership-boundaries);
 [architectural intent](docs/architectural-intent.md) and
 [architectural foundation](docs/architecture-foundation.md) own the modular 4-layer
 federated and always-on live-upgrade target architecture;
 [mission admission](docs/mission-admission.md) owns value-stream work tiers and
-the five mission-solvency red lines.
+the five mission-solvency red lines; and [docs/adr/](docs/adr/README.md) owns
+durable architectural and contract decision records.
 Core calls select an explicit research profile. The prior-art register records
 current qualification decisions.
 
 Describe implemented behavior, proof hypotheses and research questions directly;
 use citations for attribution and concrete results for claims. Omit affiliation
 disclaimers and repeated assurances about what the project is not. Write the
-README and public docs for a first-time reader: define project terms such as
-research profile in plain English before relying on them.
+README and public docs for a first-time reader: open every guide and ADR with a
+warm, jargon-free plain-English overview connected to [MISSION.md](MISSION.md),
+OaK, and the Alberta Plan before layering into technical specifications, and
+define project terms such as research profile in plain English before relying on
+them.
 
 ## Correct by construction
 
@@ -195,10 +205,21 @@ Scoped Lean source files across `lean/` (including `lean/lakefile.lean`) and
 local packages under `packages/` are governed by the `no-comments` ban
 (`.no-comments.json`, `comment-ratchet.json` empty at `[]`, pinned in
 `lean/no-comments.pin`): do not add `--`, `/- -/`, `/-- -/`, or `/-! -/`
-comments to scoped `.lean` files. Record semantics, decision records, and rationale in `docs/`
-(`docs/design.md`, `docs/prior-art-review.md`, and `docs/verification.md`,
-automatically checked by `corpus-audit` via `AcornCorpus.prose`) rather
-than in Lean source comments; Git records chronology.
+comments to scoped `.lean` files. Follow the single-source
+[documentation map](README.md#documentation-map) rather than adding Lean source
+comments or duplicating content across guides:
+- Route durable architectural and contract forks, rejected alternatives, and
+  retired negative-knowledge lessons to [docs/adr/](docs/adr/README.md) instead
+  of appending decision histories, date logs, or retired scars to
+  `docs/design.md`, `docs/verification.md`, or `docs/prior-art-review.md`.
+- Record current executing semantics, equations, and verification contracts in
+  their single owning guide (`docs/design.md`, `docs/prior-art-review.md`,
+  `docs/verification.md`, or `docs/viewer-ux.md`, automatically checked by
+  `corpus-audit` via `AcornCorpus.prose`, and `viewer-audit` for
+  `docs/viewer-ux.md`).
+- Keep append-only owner confirmations solely in
+  `lean/AcornVerif/Intent/OwnersLog.lean`, immutable empirical studies under
+  `docs/studies/`, and routine edit-by-edit chronology in Git commit history.
 Name files and modules for their current role; rename or remove artifacts named
 for a retired implementation.
 Fix authorized concrete defects, preserve unrelated work and ask before materially

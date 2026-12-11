@@ -151,19 +151,32 @@ Two distinct questions are asked of Acorn's agent, each with its own evidence:
 
 ## Documentation map
 
-You can read the design, contracts, and research reviews without installing Lean.
+You can read every design, contract, verification, and research guide without installing Lean. Each topic below has one single-source owner under `docs/` so guides stay current and non-duplicative; durable architectural or contract forks, rejected alternatives, and retired negative-knowledge lessons belong in [docs/adr/](docs/adr/README.md) rather than inside living guides.
 
-| Area | Covers | Read |
-|---|---|---|
-| Mission | Single-source mission statement, algorithmic and composition coupling, and OaK / Alberta Plan grounding | [Mission](MISSION.md) |
-| Viewer & CLI | Panels, bounded terminal runs, profiles, and learning criteria | [Reading the viewer](docs/design.md#reading-the-viewer), [Run controls](docs/design.md#run-controls), and [Profiles and criteria](docs/design.md#agent-configurations) |
-| Setup & verification | Manual/headless setup, Lean/Regula checks, compiler boundaries, and documentation verification | [Verification](docs/verification.md) and [Platform setup](docs/verification.md#platform-setup) |
-| Learning mechanisms | OaK background, learning loop, Alberta Plan scope, and Lean module owners | [Oak Lab's archived mission](https://web.archive.org/web/20260909143403/https://oaklab.ai/mission) (no longer published by Oak Lab), [The learning loop](docs/design.md#the-learning-loop), [Scope map](docs/design.md#implementation-scope), and [Mechanism owners](docs/design.md#mechanism-owners) |
-| Prior art & departures | Admitted mechanism equations, adaptations, qualification register, and hand-authored departures | [Prior-art review](docs/prior-art-review.md) and [Learned-only binding](docs/learned-only-binding.md) |
-| Contracts & research status | Formal mission contracts, open obligations, unresolved research questions, baseline assessment, and roadmap | [Mission contract](docs/mission-contract.md), [Research frontier](docs/frontier.md), [Baseline assessment](docs/baseline-assessment.md), and [Roadmap](docs/roadmap.md) |
-| Architecture decisions | Durable architectural/contract forks, rejected alternatives, and retired Frame-1/Rung-1 negative knowledge | [ADR index](docs/adr/README.md) (including [ADR-0005](docs/adr/0005-rung-1-withdrawal-and-frame-1-retirement.md)) |
-| Architecture & live upgrades | Modular 4-layer federation and always-on operational lifecycle | [Architectural intent](docs/architectural-intent.md) and [Architectural foundation](docs/architecture-foundation.md) |
-| Contributing & governance | Pull request workflow, governance, mission admission, and review protocol | [Contributing](CONTRIBUTING.md), [Governance](GOVERNANCE.md), [Mission admission](docs/mission-admission.md), and [Review protocol](docs/review-protocol.md) |
+| Document | Single-source topic ownership |
+|---|---|
+| [MISSION.md](MISSION.md) | Top-level mission statement, algorithmic and composition coupling, and OaK / Alberta Plan grounding |
+| [docs/mission-contract.md](docs/mission-contract.md) | Four formal mission contracts (world interface, big-world class, single stream, stream-reward postcondition) and open obligations |
+| [docs/roadmap.md](docs/roadmap.md) | World-class ladder, current proved mission status, active work order, and project glossary |
+| [docs/architectural-intent.md](docs/architectural-intent.md) | Modular 4-layer federation vision, uniform verified plugin protocol, and always-on live-upgrade operational lifecycle |
+| [docs/architecture-foundation.md](docs/architecture-foundation.md) | Technical blueprint for the 4-layer package split, Track A/B seams, epochal promotion clock, and live-upgrade runtime |
+| [docs/design.md](docs/design.md) | Executing agent design, OaK learning loop, Alberta Plan implementation scope, profiles, CLI controls, and Lean module owners ([Oak Lab archived mission](https://web.archive.org/web/20260909143403/https://oaklab.ai/mission)) |
+| [docs/prior-art-review.md](docs/prior-art-review.md) | Prior-art technical admission, equations, adaptations and repairs, default qualification register, and discovery vs. prior-art boundary |
+| [docs/learned-only-binding.md](docs/learned-only-binding.md) | Registered hand-authored action-path departures (D1–D8) and learned-only boundary policy |
+| [docs/frontier.md](docs/frontier.md) | Open research questions, capability and evidence limits, and mutation-audit readiness (`C-AC5`) |
+| [docs/baseline-assessment.md](docs/baseline-assessment.md) | Baseline capability audit, bottleneck analysis, and gap assessment against the mission |
+| [docs/pareto-frontier.md](docs/pareto-frontier.md) | Multi-axis zero-run comparison of non-dominated verified agents and Stage-2 empirical placeholders ([data](docs/pareto-frontier.json)) |
+| [docs/verification.md](docs/verification.md) | [Platform setup](docs/verification.md#platform-setup), merge gate, CI workflows, build/native/collision/unused-import audits, [Regula audit](docs/verification.md#regula-audit), [decision contracts](docs/verification.md#decision-contracts), Trusted Verifier Inversion, binary wire protocol, [documentation checks](docs/verification.md#documentation-checks), mutation diagnostics, and [checkpoint admission](docs/verification.md#checkpoint-admission) |
+| [docs/viewer-ux.md](docs/viewer-ux.md) | Normative zero-JS live viewer requirements, telemetry schema, algorithm citations, [viewer ownership boundaries](docs/viewer-ux.md#viewer-ownership-boundaries), and Lean-checked Appendix A constants |
+| [docs/performance-engineering.md](docs/performance-engineering.md) | Proof-CPU, compile-time, and per-step runtime performance budgeting and engineering rules |
+| [docs/challenges.md](docs/challenges.md) | Step-by-step contributor and AI-agent guide for choosing, proving, and submitting challenges |
+| [docs/challenge-board.md](docs/challenge-board.md) | Generated snapshot of open challenges, registered targets, recorded findings, landed challenges, and Stage-1 credit ([data](docs/challenge-board.json)) |
+| [docs/mission-admission.md](docs/mission-admission.md) | Value-stream work tiers and the five hard mission-solvency red lines |
+| [docs/review-protocol.md](docs/review-protocol.md) | CODEOWNERS-governed independent review, two-blind-referee discovery rubric, and 3-round convergence rules |
+| [docs/spec-first-pilot.md](docs/spec-first-pilot.md) | Historical pointer to the intent-first specification pilot (`lean/AcornVerif/Intent/`) |
+| [docs/adr/README.md](docs/adr/README.md) | Architecture decision records: durable architectural/contract forks, rejected alternatives, and retired negative-knowledge lessons (including [ADR-0005](docs/adr/0005-rung-1-withdrawal-and-frame-1-retirement.md)) |
+| [docs/studies/](docs/studies) | Immutable pre-registered empirical diagnostic and evaluation studies, protocols, seeds, raw observations, and manifests |
+| [AGENTS.md](AGENTS.md), [CONTRIBUTING.md](CONTRIBUTING.md), [GOVERNANCE.md](GOVERNANCE.md) | Proof-first engineering rules, pull request workflow, zero-run discipline, and repository governance |
 
 ## Lean package layout
 

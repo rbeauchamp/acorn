@@ -5,6 +5,7 @@ import AcornTools.Artifacts
 import AcornTools.ModuleInventory
 import AcornTools.TrackedFiles
 public import AcornTools.Corpus.Documents
+import AcornTools.Corpus.Hygiene
 import AcornTools.Corpus.Pins
 
 public section
@@ -275,6 +276,7 @@ def prepare (documentsOnly : Bool := false) (repoRoot : System.FilePath := ".") 
       | .error err => if firstReadErr?.isNone then firstReadErr? := some err
     if let some err := firstReadErr? then throw err
     AcornPinAudit.check documents repoRoot
+    AcornDocHygiene.check tracked documents
     pure documents
   catch err =>
     if let some t := langTask? then

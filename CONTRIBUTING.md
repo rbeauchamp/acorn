@@ -25,7 +25,19 @@ signed commits and the review an author runs; the
 [review protocol](docs/review-protocol.md) says which review decides when work
 is complete. The shipped skills under .agents/skills
 provide the review workflow, proof-specific questions and how the
-[Regula audit](docs/verification.md#regula-audit) applies to writing Lean.
+[Regula audit](docs/verification.md#regula-audit) and its sharded
+[decision contracts](docs/verification.md#decision-contracts) apply to writing Lean.
+
+Follow the single-source [documentation map](README.md#documentation-map) when
+updating documentation: keep each topic in its one owning guide under `docs/`,
+open every guide and decision record with a warm, jargon-free plain-English
+overview connected to [MISSION.md](MISSION.md), OaK, and the Alberta Plan, and
+route durable architectural or contract forks, rejected alternatives, and
+retired negative-knowledge lessons to [docs/adr/](docs/adr/README.md) rather
+than stuffing decision histories or date logs into `docs/design.md`,
+`docs/verification.md`, or `docs/prior-art-review.md` (append-only owner
+confirmations stay in `lean/AcornVerif/Intent/OwnersLog.lean`, immutable studies
+stay under `docs/studies/`, and routine edit history stays in Git).
 
 For each change, explain the intended behavior, its implementation and proof
 owners, and any assumptions in the PR, whose description keeps the sections of
@@ -309,8 +321,8 @@ proposed in [#132](https://github.com/rbeauchamp/acorn/issues/132)).
 ### Learned-state results and changes to the agent's learners
 
 A result on learned agent state
-([#295](https://github.com/rbeauchamp/acorn/issues/295), closed as superseded on
-2026-12-05) was stated in a fixed
+([#295](https://github.com/rbeauchamp/acorn/issues/295), closed as superseded)
+was stated in a fixed
 frame (**Frame 1**, pinned-baseline single-seam Mode B).
 [ADR-0005](docs/adr/0005-rung-1-withdrawal-and-frame-1-retirement.md) records
 its durable negative-knowledge lessons, why Frame 1 was retired, and the referee
@@ -397,7 +409,7 @@ gate in favor of the active Frame-2 pin
   Frame 2 and `Acorn.Wire` rather than retired Frame 1.
 - **That the frame is not empty** was proved of a small agent of its own, not
   of Acorn's (these Frame-1 small-agent witness and refusal proofs were
-  retired off the hot verification gate): formerly
+  retired off the hot verification gate): retired
   *lean/AcornVerif/LearnedStateSmall.lean* proved all seven statements of it
   with one mechanism and one task (*AcornVerif.LearnedState.Small.inhabited*),
   and *lean/AcornVerif/LearnedStateRefusals.lean* proved that the same small
