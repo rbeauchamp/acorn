@@ -120,9 +120,9 @@ private theorem selfCheck_localVerificationAggregation :
     (mergeIntentPackageModules [("AcornVerif", [`AcornVerif.Kernel]),
       ("acorn-contracts-verif", [`AcornVerif.Kernel])]).isOk = false ∧
     ((mergeIntentPackageModules [("AcornVerif", [`AcornVerif.Kernel]),
-      ("acorn-contracts-verif", [`AcornVerif.Intent.OwnersLog])]).map
+      ("acorn-contracts-verif", [`AcornVerif.Intent.Decisions])]).map
         (fun p => (p.1, p.2.length, memName `AcornVerif.Kernel p.2,
-          memName `AcornVerif.Intent.OwnersLog p.2))).toOption =
+          memName `AcornVerif.Intent.Decisions p.2))).toOption =
         some (["AcornVerif", "acorn-contracts-verif"], 2, true, true) := by
   decide
 
@@ -201,38 +201,6 @@ def projectExecutables (allExecutables : Bool := false) : IO (Array (Name × Nam
   unless executables.toList.eraseDups.length == executables.size do
     throw (IO.userError "Lake lists an executable twice")
   return executables
-
-def describeQuestion : LeanIntent.Confirmation.Asked → String
-  | .restatement => LeanIntent.Confirmation.restatementConsequence
-  | .consequence name => s!"consequence '{name}'"
-
-def describe : LeanIntent.Confirmation.Finding → String
-  | .noLog => "the project has no owners' log"
-  | .severalLogs names => s!"several owners' logs: {names}"
-  | .unreadable index => s!"statement {index} of the log is not a printed statement"
-  | .noOwners => "the log declares no owner"
-  | .severalOwners ids => s!"several owners declarations: {ids.map (·.toString)}"
-  | .foreign id => s!"statement {id.toString} belongs to another project"
-  | .repeated id => s!"the id {id.toString} is repeated"
-  | .noDeliverable => "the project declares no deliverable"
-  | .sourceless id => s!"answer {id.toString} records no source"
-  | .unanswered record question older refused =>
-    s!"{record}: {describeQuestion question} is not answered at the current revision (older: \
-      {older.map (·.toString)}, refused: {refused.map (·.toString)})"
-  | .declined record question ids =>
-    s!"{record}: {describeQuestion question} is declined by {ids.map (·.toString)}"
-  | .ownerUnrecorded record ids =>
-    s!"{record}: the owner's confirmations {ids.map (·.toString)} are not recorded"
-  | .statusDisagrees record consequence ids =>
-    s!"{record}: the status of '{consequence}' disagrees with {ids.map (·.toString)}"
-  | .fork record consequence => s!"{record}: '{consequence}' is a fork for the owner"
-  | .unbacked record consequence stale =>
-    s!"{record}: no answer backs the kept answer to '{consequence}' (stale: \
-      {stale.map (·.toString)})"
-  | .unkept record id => s!"{record}: answer {id.toString} counts and is not kept"
-  | .keptDisagrees record consequence =>
-    s!"{record}: the status of '{consequence}' disagrees with the answers kept"
-  | .undeclared name => s!"{name} says who settled something and no deliverable holds it"
 
 def describeExecution : LeanIntent.Execution.Finding → String
   | .noDeliverable => "the project declares no deliverable"
@@ -354,11 +322,9 @@ unsafe def runModulesWorker : IO Unit := do
     (inEnvironment env (LeanIntent.Required.Read.check modules))
   let claimsTask ← IO.asTask (prio := .dedicated)
     (inEnvironment env (LeanIntent.Execution.Read.claims modules))
-  let ((deliverables, _), (confirmed, confirming)) ← try
-    let d ← inEnvironment env
+  let (deliverables, _) ← try
+    inEnvironment env
       (LeanIntent.Confirmation.Read.declaredIn modules ``LeanIntent.Deliverable)
-    let c ← inEnvironment env (LeanIntent.Confirmation.Read.check modules)
-    pure (d, c)
   catch error =>
     let _ := implTask.get
     let _ := reqTask.get
@@ -377,18 +343,14 @@ unsafe def runModulesWorker : IO Unit := do
     throw error
   let (claims, claiming) ← IO.ofExcept claimsTask.get
   let summaryLines : Array String := #[
-    s!"intent: all four checks read the same {modules.size} modules, those Lake lists for \
+    s!"intent: all three checks read the same {modules.size} modules, those Lake lists for \
       the default libraries {libraries.toList}",
     s!"intent: deliverables declared: {deliverables.toList}",
-    s!"intent: confirmation check: {confirmed.counted.length} answers count, \
-      {confirmed.findings.length} findings, {confirming} of {heartbeats} thousand heartbeats",
     s!"intent: implementation check: {implemented.findings.length} findings, \
       {implementing} of {heartbeats} thousand heartbeats",
     s!"intent: required check: {required.theorems.length} theorems, \
       {required.findings.length} findings, {requiring} of {heartbeats} thousand heartbeats"]
   let mut detailLines : Array String := #[]
-  for finding in confirmed.findings do
-    detailLines := detailLines.push s!"intent: confirmation finding: {describe finding}"
   for (deliverable, value, constant) in implemented.implementations do
     detailLines := detailLines.push
       s!"intent: implementation check: {deliverable} is implemented by {value}, which \
@@ -424,7 +386,7 @@ unsafe def runModulesWorker : IO Unit := do
   let ncs := (is.map (·.2)).eraseDups.filter fun c => Lean.isNoncomputable env c.name
   let inputs : LeanIntent.Execution.Inputs :=
     ⟨deliverables.toList, is, as, claims.toList, ncs⟩
-  let ok := confirmed.findings.isEmpty && !deliverables.isEmpty &&
+  let ok := !deliverables.isEmpty &&
     implemented.findings.isEmpty &&
     AcornVerif.Intent.expectedAwaiting awaiting implemented.awaiting &&
     required.findings.isEmpty && !required.theorems.isEmpty
@@ -523,7 +485,7 @@ unsafe def main (args : List String) : IO UInt32 := do
   | [] =>
     try
       if ← AcornIntentCheck.run then
-        IO.println "intent: all four lean-intent checks pass"
+        IO.println "intent: all three lean-intent checks pass"
         return 0
       IO.println "intent: the lean-intent checks do not pass"
       return 1
@@ -533,7 +495,7 @@ unsafe def main (args : List String) : IO UInt32 := do
   | ["--all-executables"] =>
     try
       if ← AcornIntentCheck.run true then
-        IO.println "intent: all four lean-intent checks pass"
+        IO.println "intent: all three lean-intent checks pass"
         return 0
       IO.println "intent: the lean-intent checks do not pass"
       return 1

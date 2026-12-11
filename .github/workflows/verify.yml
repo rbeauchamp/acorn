@@ -42,8 +42,8 @@ name: Verify
 #     skipping GHCR `regula-build` / `lean-intent-build`), and SHA-256-verified artifact unpacks,
 #     installs `acorn-phase1-dep-libs` (`regula` + `lean-intent` `lib/lean` + `ir`, zero `bin/`)
 #     after materialization, warms `.lake/lakefile.olean` once via `./scripts/lean.sh env true`,
-#     then runs `intent-check` (180 s), `frame-check` (120 s), and `check-owners-log --clean`
-#     (60 s) concurrently with isolated `TMPDIR`s and clean-head admission.
+#     then runs `intent-check` (180 s) and `frame-check` (120 s) concurrently with
+#     isolated `TMPDIR`s and clean-head admission.
 #   - `regula-shard` (shards 0/4..3/4): downloads `acorn-phase1-build` via bounded-timeout,
 #     SHA-256-verified clean-directory retries, overlaps pinned elan + bounded-timeout toolchain
 #     install, role-scoped dependency restore (`restore-ci-deps --role regula`, restoring pinned
@@ -1301,7 +1301,6 @@ jobs:
       compute_seconds: ${{ steps.run_checks.outputs.compute_seconds }}
       intent_seconds: ${{ steps.run_checks.outputs.intent_seconds }}
       frame_seconds: ${{ steps.run_checks.outputs.frame_seconds }}
-      owners_log_seconds: ${{ steps.run_checks.outputs.owners_log_seconds }}
     steps:
       - name: Identify and bind commit
         id: commit
@@ -1565,11 +1564,9 @@ jobs:
           ./scripts/lean.sh env true
           prov_dur=$(( $(date +%s) - prov_t0 ))
           echo "provision_seconds=$prov_dur" >> "$GITHUB_OUTPUT"
-      - name: Run lean-intent, frame, and owners-log checks
+      - name: Run lean-intent and frame checks
         id: run_checks
         timeout-minutes: 6
-        env:
-          ACORN_BASE_BRANCH: ${{ github.base_ref }}
         run: |
           checks_t0=$(date +%s)
           for tool_bin in lean/.lake/build/bin/intent-check lean/.lake/build/bin/frame-check; do
@@ -1581,14 +1578,13 @@ jobs:
           work=$(mktemp -d "$RUNNER_TEMP/checks-run.XXXXXX")
           pid_intent=''
           pid_frame=''
-          pid_owners=''
           # shellcheck disable=SC2317,SC2329
           cleanup_checks() {
             local pid
-            for pid in "$pid_intent" "$pid_frame" "$pid_owners"; do
+            for pid in "$pid_intent" "$pid_frame"; do
               [[ -n "$pid" ]] && kill -TERM "$pid" 2>/dev/null || true
             done
-            for pid in "$pid_intent" "$pid_frame" "$pid_owners"; do
+            for pid in "$pid_intent" "$pid_frame"; do
               [[ -n "$pid" ]] && wait "$pid" 2>/dev/null || true
             done
             rm -rf "$work"
@@ -1596,7 +1592,7 @@ jobs:
           trap cleanup_checks EXIT
           trap 'exit 130' INT
           trap 'exit 143' TERM
-          mkdir -p "$work/intent-tmp" "$work/frame-tmp" "$work/owners-tmp"
+          mkdir -p "$work/intent-tmp" "$work/frame-tmp"
           export GIT_CONFIG_COUNT=1
           export GIT_CONFIG_KEY_0=core.symlinks
           export GIT_CONFIG_VALUE_0=false
@@ -1621,47 +1617,30 @@ jobs:
           ) &
           pid_frame=$!
 
-          (
-            t0=$(date +%s)
-            rc=0
-            TMPDIR="$work/owners-tmp" timeout --signal=KILL 60s ./scripts/tracked-files.sh check-owners-log --clean \
-              --base-ref "refs/remotes/origin/${ACORN_BASE_BRANCH}" . > "$work/owners.log" 2>&1 || rc=$?
-            printf '%d\n' $(( $(date +%s) - t0 )) > "$work/owners.dur"
-            printf '%d\n' "$rc" > "$work/owners.rc"
-          ) &
-          pid_owners=$!
-
           wait "$pid_intent" || true
           pid_intent=''
           wait "$pid_frame" || true
           pid_frame=''
-          wait "$pid_owners" || true
-          pid_owners=''
           checks_dur=$(( $(date +%s) - checks_t0 ))
 
           echo '--- lean-intent checks ---'
           cat "$work/intent.log"
           echo '--- frame check ---'
           cat "$work/frame.log"
-          echo '--- owners-log check ---'
-          cat "$work/owners.log"
 
           intent_rc=$(cat "$work/intent.rc" 2>/dev/null || echo 1)
           frame_rc=$(cat "$work/frame.rc" 2>/dev/null || echo 1)
-          owners_rc=$(cat "$work/owners.rc" 2>/dev/null || echo 1)
           intent_dur=$(cat "$work/intent.dur" 2>/dev/null || echo 0)
           frame_dur=$(cat "$work/frame.dur" 2>/dev/null || echo 0)
-          owners_dur=$(cat "$work/owners.dur" 2>/dev/null || echo 0)
 
           {
             echo "compute_seconds=$checks_dur"
             echo "intent_seconds=$intent_dur"
             echo "frame_seconds=$frame_dur"
-            echo "owners_log_seconds=$owners_dur"
           } >> "$GITHUB_OUTPUT"
 
-          if [[ "$intent_rc" != 0 || "$frame_rc" != 0 || "$owners_rc" != 0 ]]; then
-            echo "::error::Phase 2 checks failed (intent=$intent_rc, frame=$frame_rc, owners-log=$owners_rc)."
+          if [[ "$intent_rc" != 0 || "$frame_rc" != 0 ]]; then
+            echo "::error::Phase 2 checks failed (intent=$intent_rc, frame=$frame_rc)."
             exit 1
           fi
 
@@ -2555,7 +2534,6 @@ jobs:
           ACORN_CHECKS_COMPUTE_S: ${{ needs.checks.outputs.compute_seconds }}
           ACORN_INTENT_S: ${{ needs.checks.outputs.intent_seconds }}
           ACORN_FRAME_S: ${{ needs.checks.outputs.frame_seconds }}
-          ACORN_OWNERS_S: ${{ needs.checks.outputs.owners_log_seconds }}
           ACORN_PACK_S: ${{ needs.build.outputs.pack_seconds }}
           ACORN_REGULA_MAX_S: ${{ steps.verify_shards.outputs.regula_max_s }}
           ACORN_REGULA_MAX_PROV_S: ${{ steps.verify_shards.outputs.regula_max_prov_s }}
@@ -2624,10 +2602,10 @@ jobs:
           compute_error=''
           if [[ ! "$ACORN_S1_S" =~ ^[0-9]+$ || ! "$ACORN_S2_S" =~ ^[0-9]+$ ]]; then
             compute_error="missing or non-integer Phase 1 verify timings (s1='${ACORN_S1_S}', s2='${ACORN_S2_S}')"
-          elif [[ ! "$ACORN_CHECKS_COMPUTE_S" =~ ^[0-9]+$ || ! "$ACORN_INTENT_S" =~ ^[0-9]+$ || ! "$ACORN_FRAME_S" =~ ^[0-9]+$ || ! "$ACORN_OWNERS_S" =~ ^[0-9]+$ ]]; then
-            compute_error="missing or non-integer Phase 2 checks timings (checks='${ACORN_CHECKS_COMPUTE_S}', intent='${ACORN_INTENT_S}', frame='${ACORN_FRAME_S}', owners='${ACORN_OWNERS_S}')"
-          elif (( 10#$ACORN_CHECKS_COMPUTE_S < 10#$ACORN_INTENT_S || 10#$ACORN_CHECKS_COMPUTE_S < 10#$ACORN_FRAME_S || 10#$ACORN_CHECKS_COMPUTE_S < 10#$ACORN_OWNERS_S )); then
-            compute_error="inconsistent Phase 2 checks compute duration (${ACORN_CHECKS_COMPUTE_S}s < child intent=${ACORN_INTENT_S}s frame=${ACORN_FRAME_S}s owners=${ACORN_OWNERS_S}s)"
+          elif [[ ! "$ACORN_CHECKS_COMPUTE_S" =~ ^[0-9]+$ || ! "$ACORN_INTENT_S" =~ ^[0-9]+$ || ! "$ACORN_FRAME_S" =~ ^[0-9]+$ ]]; then
+            compute_error="missing or non-integer Phase 2 checks timings (checks='${ACORN_CHECKS_COMPUTE_S}', intent='${ACORN_INTENT_S}', frame='${ACORN_FRAME_S}')"
+          elif (( 10#$ACORN_CHECKS_COMPUTE_S < 10#$ACORN_INTENT_S || 10#$ACORN_CHECKS_COMPUTE_S < 10#$ACORN_FRAME_S )); then
+            compute_error="inconsistent Phase 2 checks compute duration (${ACORN_CHECKS_COMPUTE_S}s < child intent=${ACORN_INTENT_S}s frame=${ACORN_FRAME_S}s)"
           elif [[ ! "$ACORN_REGULA_MAX_S" =~ ^[0-9]+$ || ! "$ACORN_NC_MAX_S" =~ ^[0-9]+$ ]]; then
             compute_error="missing or non-integer Phase 2 shard timings (regula_max='${ACORN_REGULA_MAX_S}', nc_max='${ACORN_NC_MAX_S}')"
           elif [[ ! "$ACORN_GATE_VERIFY_S" =~ ^[0-9]+$ ]]; then
@@ -2760,8 +2738,8 @@ jobs:
                 "$(fmt_s "$ACORN_PACK_S")" "$ACORN_BUILD_RESULT"
               printf '| Phase 2a: checks provision (setup) | %s | Role-scoped restore + dep-libs + Lake warmup | %s |\n' \
                 "$(fmt_s "$ACORN_CHECKS_PROV_S")" "$ACORN_CHECKS_RESULT"
-              printf '| Phase 2a: intent / frame / owners-log (compute) | %s | intent=%s, frame=%s, owners-log=%s | %s |\n' \
-                "$(fmt_s "$ACORN_CHECKS_COMPUTE_S")" "$(fmt_opt_s "$ACORN_INTENT_S")" "$(fmt_opt_s "$ACORN_FRAME_S")" "$(fmt_opt_s "$ACORN_OWNERS_S")" "$ACORN_CHECKS_RESULT"
+              printf '| Phase 2a: intent / frame (compute) | %s | intent=%s, frame=%s | %s |\n' \
+                "$(fmt_s "$ACORN_CHECKS_COMPUTE_S")" "$(fmt_opt_s "$ACORN_INTENT_S")" "$(fmt_opt_s "$ACORN_FRAME_S")" "$ACORN_CHECKS_RESULT"
               printf '| Phase 2b: Regula 4/4 shards provision (setup) | max %s | Role-scoped GHCR restore + elan + build unpack | %s |\n' \
                 "$(fmt_s "$ACORN_REGULA_MAX_PROV_S")" "$ACORN_REGULA_RESULT"
               if [[ "$ACORN_REGULA_OK" == 'true' ]]; then
@@ -2821,7 +2799,7 @@ jobs:
           if [[ "$partial_rerun" == 1 ]]; then
             wall_log='n/a'
           fi
-          printf 'gate: 3-phase verdict=%s compute=%s mode=%s ceiling=%s budget=%s mod_budget=%s compute_breakdown=(p1=%s p2_max=%s p3=%s) wall=%s attempt=%s/%s wall_breakdown=(build=%s phase2=%s gate=%s) build=%s (mathlib_cone=%s excluded=%s prov=%s base=%s s1=%s s2=%s pack=%s) checks=%s (prov=%s compute=%s intent=%s frame=%s owners=%s) regula-4/4=%s (prov_max=%s max=%s env=%s) no-comments-4/4=%s (prov_max=%s max=%s files=%s) gate-prov=%s gate-verify=%s\n' \
+          printf 'gate: 3-phase verdict=%s compute=%s mode=%s ceiling=%s budget=%s mod_budget=%s compute_breakdown=(p1=%s p2_max=%s p3=%s) wall=%s attempt=%s/%s wall_breakdown=(build=%s phase2=%s gate=%s) build=%s (mathlib_cone=%s excluded=%s prov=%s base=%s s1=%s s2=%s pack=%s) checks=%s (prov=%s compute=%s intent=%s frame=%s) regula-4/4=%s (prov_max=%s max=%s env=%s) no-comments-4/4=%s (prov_max=%s max=%s files=%s) gate-prov=%s gate-verify=%s\n' \
             "$verdict_label" "$(fmt_opt_s "$compute_s")" "$budget_mode" "$(fmt_opt_s "$budget_ceiling_s")" "$budget_status" "${ACORN_MODULE_BUDGET_STATUS:--}" \
             "$(fmt_opt_s "$phase1_compute_s")" "$(fmt_opt_s "$phase2_compute_s")" "$(fmt_opt_s "$phase3_compute_s")" \
             "$wall_log" "${ACORN_BUILD_RUN_ATTEMPT:--}" "${ACORN_GATE_RUN_ATTEMPT:--}" \
@@ -2830,7 +2808,7 @@ jobs:
             "$(fmt_opt_s "$ACORN_PROV_S")" "$(fmt_opt_s "$ACORN_MAIN_BASE_S")" "$(fmt_opt_s "$ACORN_S1_S")" "$(fmt_opt_s "$ACORN_S2_S")" \
             "$(fmt_opt_s "$ACORN_PACK_S")" "$ACORN_CHECKS_RESULT" \
             "$(fmt_opt_s "$ACORN_CHECKS_PROV_S")" "$(fmt_opt_s "$ACORN_CHECKS_COMPUTE_S")" \
-            "$(fmt_opt_s "$ACORN_INTENT_S")" "$(fmt_opt_s "$ACORN_FRAME_S")" "$(fmt_opt_s "$ACORN_OWNERS_S")" \
+            "$(fmt_opt_s "$ACORN_INTENT_S")" "$(fmt_opt_s "$ACORN_FRAME_S")" \
             "${ACORN_REGULA_OK:-false}" "$(fmt_opt_s "$ACORN_REGULA_MAX_PROV_S")" "$(fmt_opt_s "$ACORN_REGULA_MAX_S")" "${ACORN_ENV_DIGEST16:--}" \
             "${ACORN_NC_OK:-false}" "$(fmt_opt_s "$ACORN_NC_MAX_PROV_S")" "$(fmt_opt_s "$ACORN_NC_MAX_S")" "${ACORN_NC_CHECKED:--}" \
             "$(fmt_opt_s "$ACORN_GATE_PROV_S")" "$(fmt_opt_s "$ACORN_GATE_VERIFY_S")"

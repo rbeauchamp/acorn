@@ -35,9 +35,11 @@ overview connected to [MISSION.md](MISSION.md), OaK, and the Alberta Plan, and
 route durable architectural or contract forks, rejected alternatives, and
 retired negative-knowledge lessons to [docs/adr/](docs/adr/README.md) rather
 than stuffing decision histories or date logs into `docs/design.md`,
-`docs/verification.md`, or `docs/prior-art-review.md` (append-only owner
-confirmations stay in `lean/AcornVerif/Intent/OwnersLog.lean`, immutable studies
-stay under `docs/studies/`, and routine edit history stays in Git).
+`docs/verification.md`, or `docs/prior-art-review.md` (durable owner-level
+governance decisions stay in [docs/adr/](docs/adr/README.md), immutable studies
+stay under `docs/studies/`, and routine edit and confirmation history stay in
+Git; retired *lean/AcornVerif/Intent/OwnersLog.lean* is preserved in Git history
+per [ADR-0010](docs/adr/0010-retire-owners-log-and-keep-formal-intent-checks.md)).
 
 For each change, explain the intended behavior, its implementation and proof
 owners, and any assumptions in the PR, whose description keeps the sections of
@@ -49,7 +51,7 @@ hosts), then run `./scripts/verify.sh` from the checkout and report its actual
 result and material limits. The merge gate,
 `./scripts/gate.sh`, which the no-mistakes pipeline runs before a pull request
 opens, also requires the [Regula audit](docs/verification.md#regula-audit),
-lean-intent's four checks (confirmation, implementation, required-theorems, and
+lean-intent's three checks (implementation, required-theorems, and
 strict execution) of Acorn's intent records,
 the check that the declarations a pinned [registered target](docs/roadmap.md#glossary) reads are unchanged, and the
 pinned `no-comments` ratchet check. When a pull
@@ -302,10 +304,8 @@ proposed in [#132](https://github.com/rbeauchamp/acorn/issues/132)).
   outside pull requests; do not touch them unless the challenge contract
   explicitly requires it. Governance documents under `docs/` (the
   [review protocol](docs/review-protocol.md) and the normative ADRs listed in
-  [CODEOWNERS](.github/CODEOWNERS)) and two Lean records—the append-only
-  owners' log (`lean/AcornVerif/Intent/OwnersLog.lean`, enforced append-only by
-  `./scripts/gate.sh`) and the tracked challenge findings record
-  (`lean/AcornVerif/ChallengeFindings.lean`)—are also the owner's:
+  [CODEOWNERS](.github/CODEOWNERS)) and the tracked challenge findings record
+  (`lean/AcornVerif/ChallengeFindings.lean`) are also the owner's:
   [CODEOWNERS](.github/CODEOWNERS) is the list of every such path, and a
   challenge does not touch a path it names unless its contract explicitly
   requires it.
@@ -727,8 +727,7 @@ discovery pull request may pass **U8** under
 [A claim of discovery](docs/review-protocol.md#a-claim-of-discovery)—it must
 clear a pre-registered, disposable **Phase-0 exploratory falsification sandbox**
 executed strictly outside the repository and receive an **owner-recorded Phase-0
-clearance** (recorded on the tracking issue—or via an admitted lean-intent
-statement in `lean/AcornVerif/Intent/OwnersLog.lean`—referencing the external
+clearance** (recorded on the tracking issue referencing the external
 pre-registered protocol digest; the 500-line / multi-round rule governs when work
 must pause, never an exemption for smaller discovery pull requests, and
 unsolicited external fork pull requests arriving without prior clearance pause at

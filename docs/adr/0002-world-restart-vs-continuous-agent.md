@@ -8,7 +8,7 @@ To serve [Acorn's mission](../../MISSION.md) and Rich Sutton's Options and Knowl
 
 ## Status
 
-Accepted (Fork F3, reaffirmed and refined under Fork F-C). Encoded in Contract 1 sentence 7 (`keepsOwnMemory`), Contract 3 sentence 4 (`neverResetsItself`, `keepsItsMemory`, `resumesWhereStopped`), and [the mission contract](../mission-contract.md#fork-f3-the-world-may-restart-the-agent-never-does). Authoritative owner confirmations live in `lean/AcornVerif/Intent/OwnersLog.lean`.
+Accepted (Fork F3, reaffirmed and refined under Fork F-C). Encoded in Contract 1 sentence 7 (`keepsOwnMemory`), Contract 3 sentence 4 (`neverResetsItself`, `keepsItsMemory`, `resumesWhereStopped`), and [the mission contract](../mission-contract.md#fork-f3-the-world-may-restart-the-agent-never-does). Historical owner confirmation entries from the retired *lean/AcornVerif/Intent/OwnersLog.lean* are preserved in Git history ([ADR-0010](0010-retire-owners-log-and-keep-formal-intent-checks.md)).
 
 ## Context
 
@@ -37,5 +37,5 @@ The Alberta Plan's preferred setting is strictly continuing ("no episodes, no di
 ## References
 
 - [Mission contract — Fork F3](../mission-contract.md#fork-f3-the-world-may-restart-the-agent-never-does)
-- [Owners' log](../../lean/AcornVerif/Intent/OwnersLog.lean)
+- [ADR-0010: Retire the owners' log while keeping formal lean-intent checks](0010-retire-owners-log-and-keep-formal-intent-checks.md) (historical *lean/AcornVerif/Intent/OwnersLog.lean* preserved in Git history)
 - [ADR-0001](0001-four-mission-contracts-and-postcondition.md)

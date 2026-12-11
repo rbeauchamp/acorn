@@ -1632,8 +1632,8 @@ private theorem selfCheck_orphanModules :
         (`Acorn.Host.Checkpoint.Format, [`AcornVerif.Orphan]),
         (`AcornVerif.Orphan, [])]).isOk = false ∧
     (checkActiveRootReachabilityPure
-      [`AcornVerif.Intent.OwnersLog, `AcornContractsVerif.LeanIntentBridge, `AcornVerif.Orphan]
-      [(`AcornVerif.Intent.OwnersLog, [`AcornContractsVerif.LeanIntentBridge]),
+      [`AcornVerif.Intent.Required, `AcornContractsVerif.LeanIntentBridge, `AcornVerif.Orphan]
+      [(`AcornVerif.Intent.Required, [`AcornContractsVerif.LeanIntentBridge]),
         (`AcornContractsVerif.LeanIntentBridge, [`AcornVerif.Orphan]),
         (`AcornVerif.Orphan, [])]).isOk = false ∧
     (checkActiveRootReachabilityPure
@@ -1641,7 +1641,7 @@ private theorem selfCheck_orphanModules :
       [(`Entry.AcornCore, []), (`AcornVerif.CycleA, [`AcornVerif.CycleB]),
         (`AcornVerif.CycleB, [`AcornVerif.CycleA])]).isOk = false ∧
     (checkActiveRootReachabilityPure
-      [`Bootstrap, `Entry.AcornCore, `AcornVerif.Intent.OwnersLog, `AcornVerif.Intent.Executions,
+      [`Bootstrap, `Entry.AcornCore, `AcornVerif.Intent.Required, `AcornVerif.Intent.Executions,
         `AcornVerif.Targets.Registry, `AcornVerif.ChallengeBoard, `Acorn.Core.Decisions,
         `AcornVerif.Core.Decisions, `AcornTools.AxiomPins.AcornCore]
       []).isOk = true ∧

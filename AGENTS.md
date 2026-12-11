@@ -234,9 +234,23 @@ comments or duplicating content across guides:
   `docs/verification.md`, or `docs/viewer-ux.md`, automatically checked by
   `corpus-audit` via `AcornCorpus.prose`, and `viewer-audit` for
   `docs/viewer-ux.md`).
-- Keep append-only owner confirmations solely in
-  `lean/AcornVerif/Intent/OwnersLog.lean`, immutable empirical studies under
-  `docs/studies/`, and routine edit-by-edit chronology in Git commit history.
+- Keep durable owner-level governance decisions in
+  [docs/adr/](docs/adr/README.md) (and mission-level intent in
+  [MISSION.md](MISSION.md) and [the mission contract](docs/mission-contract.md)),
+  immutable empirical studies under `docs/studies/`, and routine edit-by-edit
+  chronology and confirmation history in Git commit history (retired
+  *lean/AcornVerif/Intent/OwnersLog.lean* is preserved in Git history; see
+  [ADR-0010](docs/adr/0010-retire-owners-log-and-keep-formal-intent-checks.md)).
+- **Owner confirmation and escalation boundary ([ADR-0010](docs/adr/0010-retire-owners-log-and-keep-formal-intent-checks.md)):**
+  Confirm and escalate strictly at the owner's true level—**mission alignment
+  ([MISSION.md](MISSION.md)), Rich Sutton and Khurram Javed scientific validity,
+  formal rigor, and genuine one-way doors** (such as protection weakenings,
+  target registrations, off-repository parameter promotion under
+  [ADR-0009](docs/adr/0009-band-2-autopsy-and-read-only-phase-0-comparators.md),
+  Band-2/Band-3 run authorizations, or external releases). Never drag the owner
+  into low-level Lean predicate mechanics, fine-grained consequence wording, or
+  court-reporter decision logs when Git history, [MISSION.md](MISSION.md), and
+  [docs/adr/](docs/adr/README.md) carry human intent.
 Name files and modules for their current role; rename or remove artifacts named
 for a retired implementation.
 Fix authorized concrete defects, preserve unrelated work and ask before materially
@@ -274,7 +288,7 @@ existing non-Lean notices such as `lean/os/checkpoint-sync.c` stay). The merge
 gate, `./scripts/gate.sh`, which the no-mistakes pipeline runs on the exact
 proposed head before a pull request opens, runs the same command and, outside
 `verify.sh`'s deadline under individual hard deadlines, the Regula audit
-`./scripts/regula.sh`, lean-intent's four checks (confirmation, implementation,
+`./scripts/regula.sh`, lean-intent's three checks (implementation,
 required-theorems, and strict execution; `lean/AcornTools/Intent.lean`), the
 check of each [registered target](docs/roadmap.md#glossary)'s pinned frame
 (`lean/AcornTools/Frame.lean`), and the pinned `no-comments` ratchet check
