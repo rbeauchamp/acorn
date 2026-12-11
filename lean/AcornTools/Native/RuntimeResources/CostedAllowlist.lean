@@ -1095,118 +1095,142 @@ def exprMentionsNonPropSortAux (lookupTypeDef? : Name → List Level → Option 
     (lookupCtorArity? : Name → Option (Nat × Nat) := fun _ => none) : Bool :=
   exprMentionsSortAux false lookupTypeDef? lookupInductInfo? lookupCtorArity? fuel visited [] e
 
-def reduceParamHeadAux (lookupTypeDef? : Name → List Level → Option Lean.Expr)
-    (lookupCtorArity? : Name → Option (Nat × Nat)) :
-    Nat → Lean.Expr → Option Lean.Expr
-  | 0, _ => none
-  | fuel + 1, e =>
+@[specialize] def reduceParamHeadCore {m : Type → Type} [Monad m]
+    (lookupTypeDef : Name → List Level → m (Option Lean.Expr))
+    (reduceProjField : Nat → Name → Nat → Lean.Expr → List Lean.Expr → m (Option Lean.Expr)) :
+    Nat → Lean.Expr → m (Option Lean.Expr)
+  | 0, _ => pure none
+  | fuel + 1, e => do
     match stripMData e with
     | .letE _ _ val body _ =>
-      reduceParamHeadAux lookupTypeDef? lookupCtorArity? fuel (substBVarsAt 1 [val] true 0 body)
+      reduceParamHeadCore lookupTypeDef reduceProjField fuel (substBVarsAt 1 [val] true 0 body)
     | core =>
       let (head, args) := appHeadAndArgs core
       match head with
       | .const c us =>
-        match lookupTypeDef? c us with
+        match ← lookupTypeDef c us with
         | some body =>
           let (k, inner) := peelMaxLams args.length body
           let inst := if k == 0 then inner else substBVarsAt k (args.take k) true 0 inner
           let reduced := (args.drop k).foldl Lean.Expr.app inst
-          reduceParamHeadAux lookupTypeDef? lookupCtorArity? fuel reduced
-        | none => some core
+          reduceParamHeadCore lookupTypeDef reduceProjField fuel reduced
+        | none => pure (some core)
       | .lam _ _ _ _ =>
-        if args.isEmpty then some core
+        if args.isEmpty then pure (some core)
         else
           let (k, inner) := peelMaxLams args.length head
           let inst := substBVarsAt k (args.take k) true 0 inner
           let reduced := (args.drop k).foldl Lean.Expr.app inst
-          reduceParamHeadAux lookupTypeDef? lookupCtorArity? fuel reduced
+          reduceParamHeadCore lookupTypeDef reduceProjField fuel reduced
       | .letE _ _ val body _ =>
         let inst := substBVarsAt 1 [val] true 0 body
-        reduceParamHeadAux lookupTypeDef? lookupCtorArity? fuel (args.foldl Lean.Expr.app inst)
+        reduceParamHeadCore lookupTypeDef reduceProjField fuel (args.foldl Lean.Expr.app inst)
       | .proj structName idx s =>
-        match reduceProjFieldAux lookupTypeDef? lookupCtorArity? fuel structName idx s args with
+        match ← reduceProjField fuel structName idx s args with
         | some fieldExpr =>
-          reduceParamHeadAux lookupTypeDef? lookupCtorArity? fuel fieldExpr
-        | none => some core
-      | _ => some core
+          reduceParamHeadCore lookupTypeDef reduceProjField fuel fieldExpr
+        | none => pure (some core)
+      | _ => pure (some core)
 
-def peelForallDomainsAndCodomainAux (lookupTypeDef? : Name → List Level → Option Lean.Expr)
-    (lookupCtorArity? : Name → Option (Nat × Nat)) :
-    Nat → List Lean.Expr → Lean.Expr → Option (List Lean.Expr × Lean.Expr)
-  | 0, _, _ => none
-  | fuel + 1, domsRev, e =>
-    match reduceParamHeadAux lookupTypeDef? lookupCtorArity? 32 e with
-    | none => none
+@[specialize] def peelForallDomainsAndCodomainCore {m : Type → Type} [Monad m]
+    (lookupTypeDef : Name → List Level → m (Option Lean.Expr))
+    (reduceProjField : Nat → Name → Nat → Lean.Expr → List Lean.Expr → m (Option Lean.Expr)) :
+    Nat → List Lean.Expr → Lean.Expr → m (Option (List Lean.Expr × Lean.Expr))
+  | 0, _, _ => pure none
+  | fuel + 1, domsRev, e => do
+    match ← reduceParamHeadCore lookupTypeDef reduceProjField 32 e with
+    | none => pure none
     | some (.forallE _ dom body _) =>
-      peelForallDomainsAndCodomainAux lookupTypeDef? lookupCtorArity? fuel (dom :: domsRev) body
-    | some core => some (domsRev.reverse, core)
+      peelForallDomainsAndCodomainCore lookupTypeDef reduceProjField fuel (dom :: domsRev) body
+    | some core => pure (some (domsRev.reverse, core))
 
-def isConstLamChainAux (lookupTypeDef? : Name → List Level → Option Lean.Expr)
-    (lookupCtorArity? : Name → Option (Nat × Nat)) :
-    Nat → Lean.Expr → Bool
-  | 0, e =>
-    match reduceParamHeadAux lookupTypeDef? lookupCtorArity? 32 e with
-    | some (.lam _ _ _ _) => false
-    | some _ => true
-    | none => false
-  | k + 1, e =>
-    match reduceParamHeadAux lookupTypeDef? lookupCtorArity? 32 e with
+@[specialize] def isConstLamChainCore {m : Type → Type} [Monad m]
+    (lookupTypeDef : Name → List Level → m (Option Lean.Expr))
+    (reduceProjField : Nat → Name → Nat → Lean.Expr → List Lean.Expr → m (Option Lean.Expr)) :
+    Nat → Lean.Expr → m (Bool × Bool)
+  | 0, e => do
+    match ← reduceParamHeadCore lookupTypeDef reduceProjField 32 e with
+    | some (.lam _ _ _ _) => pure (false, false)
+    | some _ => pure (true, false)
+    | none => pure (false, true)
+  | k + 1, e => do
+    match ← reduceParamHeadCore lookupTypeDef reduceProjField 32 e with
+    | none => pure (false, true)
     | some (.lam _ _ body _) =>
-      if exprHasLooseBVar 0 body then false
-      else isConstLamChainAux lookupTypeDef? lookupCtorArity? k body
-    | _ => false
+      if exprHasLooseBVar 0 body then pure (false, false)
+      else isConstLamChainCore lookupTypeDef reduceProjField k body
+    | some _ => pure (false, false)
 
-def isFirstOrderRecParamAux (lookupTypeDef? : Name → List Level → Option Lean.Expr)
-    (lookupInductInfo? : Name → List Level → Option InductLookup)
-    (lookupCtorArity? : Name → Option (Nat × Nat))
-    (paramArgs : List Lean.Expr) (idx : Nat) (pTy : Lean.Expr) : Bool :=
+@[specialize] def isFirstOrderRecParamCore {m : Type → Type} [Monad m]
+    (lookupTypeDef : Name → List Level → m (Option Lean.Expr))
+    (reduceProjField : Nat → Name → Nat → Lean.Expr → List Lean.Expr → m (Option Lean.Expr))
+    (exprMentionsNonPropSort : Nat → Lean.Expr → m (Bool × Nat × Bool))
+    (paramArgs : List Lean.Expr) (idx : Nat) (pTy : Lean.Expr) : m (Bool × Bool) := do
   let prevArgs := paramArgs.take idx
   if prevArgs.length < idx && exprHasAnyLooseBVar 0 pTy then
-    false
+    pure (false, false)
   else
     let instTy :=
       if idx == 0 then pTy
       else substBVarsAt idx prevArgs false 0 pTy
-    match reduceParamHeadAux lookupTypeDef? lookupCtorArity? 32 instTy with
-    | none => false
+    match ← reduceParamHeadCore lookupTypeDef reduceProjField 32 instTy with
+    | none => pure (false, true)
     | some (.sort l) =>
-      if levelGeTwo l then false
+      if levelGeTwo l then pure (false, false)
       else
         match paramArgs[idx]? with
-        | none => true
+        | none => pure (true, false)
         | some pa =>
-          match reduceParamHeadAux lookupTypeDef? lookupCtorArity? 32 pa with
-          | none => false
-          | some (.lam _ _ _ _) => false
-          | some _ => true
+          match ← reduceParamHeadCore lookupTypeDef reduceProjField 32 pa with
+          | none => pure (false, true)
+          | some (.lam _ _ _ _) => pure (false, false)
+          | some _ => pure (true, false)
     | some redTy =>
-      if !exprMentionsNonPropSortAux lookupTypeDef? lookupInductInfo? 32 [] redTy
-          lookupCtorArity? then
-        true
+      let (hasSort, _, sortFc) ← exprMentionsNonPropSort 32 redTy
+      if !hasSort then
+        pure (true, sortFc)
       else
-        match peelForallDomainsAndCodomainAux lookupTypeDef? lookupCtorArity? 32 [] redTy with
+        match ← peelForallDomainsAndCodomainCore lookupTypeDef reduceProjField 32 [] redTy with
+        | none => pure (false, true)
         | some (doms, .sort l) =>
-          if doms.isEmpty || levelIsZero l || levelGeTwo l then false
-          else if doms.any (fun d =>
-              exprMentionsNonPropSortAux lookupTypeDef? lookupInductInfo? 32 [] d
-                lookupCtorArity?) then
-            false
+          if doms.isEmpty || levelIsZero l || levelGeTwo l then
+            pure (false, sortFc)
           else
-            match paramArgs[idx]? with
-            | some pa => isConstLamChainAux lookupTypeDef? lookupCtorArity? doms.length pa
-            | none => false
-        | _ => false
+            let rec checkDoms (fc : Bool) : List Lean.Expr → m (Bool × Bool)
+              | [] => pure (false, fc)
+              | d :: ds => do
+                let (dh, _, df) ← exprMentionsNonPropSort 32 d
+                let fc' := fc || df
+                if dh then pure (true, fc')
+                else checkDoms fc' ds
+            let (domHit, domFc) ← checkDoms sortFc doms
+            if domHit then
+              pure (false, domFc)
+            else
+              match paramArgs[idx]? with
+              | some pa =>
+                let (ok, lamFc) ← isConstLamChainCore lookupTypeDef reduceProjField doms.length pa
+                pure (ok, domFc || lamFc)
+              | none => pure (false, domFc)
+        | some _ => pure (false, sortFc)
 
-def recInductParamsFirstOrderAux (lookupTypeDef? : Name → List Level → Option Lean.Expr)
-    (lookupInductInfo? : Name → List Level → Option InductLookup)
-    (lookupCtorArity? : Name → Option (Nat × Nat))
-    (numParams : Nat) (paramTypes paramArgs : List Lean.Expr) : Bool :=
+@[specialize] def recInductParamsFirstOrderCore {m : Type → Type} [Monad m]
+    (lookupTypeDef : Name → List Level → m (Option Lean.Expr))
+    (reduceProjField : Nat → Name → Nat → Lean.Expr → List Lean.Expr → m (Option Lean.Expr))
+    (exprMentionsNonPropSort : Nat → Lean.Expr → m (Bool × Nat × Bool))
+    (numParams : Nat) (paramTypes paramArgs : List Lean.Expr) : m (Bool × Bool) :=
   if paramTypes.length != numParams then
-    false
+    pure (false, false)
   else
-    (paramTypes.zipIdx).all fun (pTy, idx) =>
-      isFirstOrderRecParamAux lookupTypeDef? lookupInductInfo? lookupCtorArity? paramArgs idx pTy
+    let rec checkParams (idx : Nat) (fc : Bool) : List Lean.Expr → m (Bool × Bool)
+      | [] => pure (true, fc)
+      | pTy :: rest => do
+        let (ok, pFc) ← isFirstOrderRecParamCore lookupTypeDef reduceProjField
+          exprMentionsNonPropSort paramArgs idx pTy
+        let fc' := fc || pFc
+        if !ok then pure (false, fc')
+        else checkParams (idx + 1) fc' rest
+    checkParams 0 false paramTypes
 
 def typeReturnsCostedAux (lookupTypeDef? : Name → List Level → Option Lean.Expr)
     (lookupInductInfo? : Name → List Level → Option InductLookup) (fuelDefault checkExistential : Bool)
@@ -1287,8 +1311,15 @@ def typeReturnsCostedAux (lookupTypeDef? : Name → List Level → Option Lean.E
                 let paramArgs := args.take numParams
                 let indexArgs := args.drop numParams
                 if isRec &&
-                    !recInductParamsFirstOrderAux lookupTypeDef? lookupInductInfo? lookupCtorArity?
-                      numParams paramTypes paramArgs then
+                    !(Id.run (recInductParamsFirstOrderCore
+                      (fun n us => pure (lookupTypeDef? n us))
+                      (fun fuel sName idx s extra =>
+                        pure (reduceProjFieldAux lookupTypeDef? lookupCtorArity? fuel sName idx s
+                          extra))
+                      (fun fuel x =>
+                        pure (exprMentionsNonPropSortAux lookupTypeDef? lookupInductInfo? fuel [] x
+                          lookupCtorArity?, 0, false))
+                      numParams paramTypes paramArgs)).1 then
                   true
                 else if fuelDefault &&
                     indexArgs.any (fun a =>
