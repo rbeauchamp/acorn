@@ -640,7 +640,7 @@ reported open with that reason, and that drive is not made.
 The rule is an instruction, which the people and agents who work on Acorn
 follow. No program refuses the run. For the narrow off-repository standing
 read-only comparator rule (unmodified `main` `wire-agent` inside Phase-0
-sandboxes for unlanded candidates) and pre-bundled Band-2 autopsy scopes, see
+sandboxes for unlanded candidates) and prospective pre-bundled Band-2 autopsy scopes, see
 [Phase-0 exploratory falsification sandbox](#phase-0-exploratory-falsification-sandbox)
 and [ADR-0009](docs/adr/0009-band-2-autopsy-and-read-only-phase-0-comparators.md);
 neither grant ever applies to Band-1 proof authoring, pull-request preparation,
