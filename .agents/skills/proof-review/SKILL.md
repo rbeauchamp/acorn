@@ -53,15 +53,35 @@ question. Successful scratch output is disposable.
 
 A referee whom the maintainers assign under the
 [review protocol](../../../docs/review-protocol.md) applies this
-standard report-only and adversarially. For each claim of the pull request,
-look for the cheapest way it could be false, or weaker than the pull request
-says, while every check passes. Read the Lean statements themselves, with
-their binders, hypotheses and the definitions they unfold, not their names or
-the description. Read the claims against the issue's contract. Ask the
-questions on [credit to learning](references/proof-standard.md#credit-to-learning)
-of every claim that the agent learned something. Read the pull request's list
+standard report-only and adversarially, invoked in a fresh uninvolved
+session via [the canonical referee prompt](../../../docs/referee-prompt.md).
+For each claim of the pull request, look for the cheapest way it could be
+false, or weaker than the pull request says, while every check passes. Read
+the Lean statements themselves, with their binders, hypotheses and the
+definitions they unfold, not their names or the description. Read the claims
+against the issue's contract. Ask the questions on
+[credit to learning](references/proof-standard.md#credit-to-learning) of
+every claim that the agent learned something. Read the pull request's list
 of computations against
-[what counts as a run](../../../CONTRIBUTING.md#what-counts-as-a-run). Do not
+[what counts as a run](../../../CONTRIBUTING.md#what-counts-as-a-run).
+Under [ADR-0011](../../../docs/adr/0011-mechanism-backed-autonomy-and-provenance-budget.md)
+and [the canonical referee prompt](../../../docs/referee-prompt.md), also
+run the applicable provenance, Band-2, and Tier-4 checks whenever in scope:
+classify every introduced or modified runtime, learner, or agent numerical
+default or structural constant under `packages/**`, `lean/Acorn/**`,
+`lean/Entry/**`, or `lean/NativeApp/**` (Class-A verification, 7-gate
+Class-B audit, or mandatory `"reject"` for Class C regardless of author
+framing or discovery status); audit `"standing_refereed_adr0011"` Band-2
+pre-registrations against `docs/studies/autonomous-budget.json` and the
+orphan-study lock; verify edits to `.github/CODEOWNERS` Tier-4 paths—every
+`.github/CODEOWNERS` path outside `ADR-0011`'s narrow Tier-2
+emergency-freeze and paired standing Band-2 or Class-B additions under
+`docs/studies/` (never mutating completed studies, editing caps, resetting
+counters, or unfreezing)—carry explicit human-owner confirmation recorded at
+a public GitHub URL (with zero autonomous "strictly tightening" carve-out);
+and emit Verdict `"reject"` directing an immediate
+`"status": "active"` -> `"status": "frozen"` freeze in
+`docs/studies/autonomous-budget.json` on any governance breach. Do not
 repair the work. Report a finding that discloses a security vulnerability
 through the private route `SECURITY.md` names, and say in the report only
 that a finding of that kind is open; the report is not clean until it is
@@ -71,11 +91,20 @@ and whether a finding is of that kind is the maintainers' call. The report
 counts for the head commit and for the pull request's title and description
 as you read them.
 
-Write the report in the form the protocol gives: the head commit read; what
-is claimed; what is established, claim by claim, with the statement read; what
-must change, each finding with its place, its reason and the correction it
-needs; and a verdict of accept, revise or reject. A report that restates the
-gate's result is no report. For any pull request claiming discovery—or if you
+Write the report in the form the protocol and
+[the canonical referee prompt](../../../docs/referee-prompt.md) give: the
+head commit, title, and description read; what is claimed; what is
+established, claim by claim, with the statement read; the applicable
+`ADR-0011` parameter provenance, Band-2 pre-registration, Tier-4
+non-self-modification, and governance-breach checks; what must change, each
+finding with its place, its reason and the correction it needs; and a
+verdict of accept, revise or reject (plus a freeze directive if any
+governance breach is detected). Every verdict—including `"reject"`—must post
+directly and unedited to GitHub (withholding only security disclosures and
+marked private material, and filing with the maintainers for paired unedited
+posting on discovery claims as below; never discarded for referee shopping).
+A report that restates the gate's result is no report. For any pull request
+claiming discovery—or if you
 intend to propose discovery placement on a non-claim pull request, in which case
 file privately with the maintainers without posting so a second blind referee is
 assigned—apply [A claim of discovery](../../../docs/review-protocol.md#a-claim-of-discovery):
@@ -91,8 +120,10 @@ there: post it there, except for a pull request that claims a discovery (or
 where you propose discovery placement), where each of the two referees files its
 report with the maintainers, who post both unedited once they hold both.
 
-A reviewer assigned to an ordinary change that did not pass the maintainers'
-validation pipeline gives the protocol's short review with the same standard.
+A reviewer assigned to an ordinary change—one triggering none of the
+[review protocol](../../../docs/review-protocol.md#which-review-a-pull-request-gets)
+referee conditions—that did not pass the maintainers' validation pipeline
+gives the protocol's short review with the same standard.
 Read the change at its head commit, adversarially, against what its
 description says and against `AGENTS.md`, asking the
 protocol's three things: does the change do what it says and nothing else,
