@@ -400,74 +400,6 @@ def unvisitedGoalTrial : StreamTrial where
   WithinBound := smallMemoryBound
   agent := streamLearner
 
-theorem unvisitedGoalDoor_run_eq (cue secret : Bool)
-    (A : Agent (Option Bool) (Bool × Bool)) :
-    ∀ t, (unvisitedGoalDoor cue secret).run A t = (twoPhaseDoor 1 cue secret).run A t
-  | 0 => rfl
-  | t + 1 => by
-    have ih := unvisitedGoalDoor_run_eq cue secret A t
-    change (twoPhaseDoor 1 cue secret).next A ((unvisitedGoalDoor cue secret).run A t) =
-      (twoPhaseDoor 1 cue secret).next A ((twoPhaseDoor 1 cue secret).run A t)
-    rw [ih]
-
-theorem unvisitedGoalTrial_totalStreamReward (A : Agent (Option Bool) (Bool × Bool)) :
-    unvisitedGoalTrial.totalStreamReward A = streamBase.totalStreamReward A := by
-  unfold StreamTrial.totalStreamReward StreamTrial.streamEarned StreamTrial.horizonSteps
-    StreamTrial.stateAt
-  refine congrArg List.sum (List.map_congr_left fun p _ => congrArg List.sum
-    (List.map_congr_left fun t _ => ?_))
-  change (twoPhaseDoor 1 p.1 p.2).reward ((unvisitedGoalDoor p.1 p.2).run A t).1 =
-    (twoPhaseDoor 1 p.1 p.2).reward ((twoPhaseDoor 1 p.1 p.2).run A t).1
-  rw [unvisitedGoalDoor_run_eq]
-
-theorem streamLearner_never_miss0 (cue secret : Bool) (t : Nat) :
-    ((twoPhaseDoor 1 cue secret).run streamLearner t).1 ≠ PhaseDoor.miss0 := by
-  cases t with
-  | zero => exact fun h => PhaseDoor.noConfusion h
-  | succ t =>
-    cases t with
-    | zero =>
-      cases cue <;> simp [Postcondition.Member.run, Postcondition.Member.next,
-        twoPhaseDoor, streamLearner]
-    | succ t =>
-      rcases Nat.even_or_odd t with ⟨k, hk⟩ | ⟨k, hk⟩
-      · have he : t + 1 + 1 = 2 * (k + 1) := by omega
-        rw [he, twoPhaseDoor_even_step]
-        exact fun h => PhaseDoor.noConfusion h
-      · have ho : t + 1 + 1 = 2 * (k + 1) + 1 := by omega
-        rw [ho]
-        change (twoPhaseDoor 1 cue secret).step
-          ((twoPhaseDoor 1 cue secret).run streamLearner (2 * (k + 1))).1 _ ≠ PhaseDoor.miss0
-        rw [twoPhaseDoor_even_step]
-        change (bif _ then PhaseDoor.hit1 else PhaseDoor.miss1) ≠ PhaseDoor.miss0
-        cases ((streamLearner.act ((twoPhaseDoor 1 cue secret).run streamLearner (2 * (k + 1))).2
-            ((twoPhaseDoor 1 cue secret).observe PhaseDoor.ask1,
-              (twoPhaseDoor 1 cue secret).reward PhaseDoor.ask1)).1.1 == cue &&
-          (streamLearner.act ((twoPhaseDoor 1 cue secret).run streamLearner (2 * (k + 1))).2
-            ((twoPhaseDoor 1 cue secret).observe PhaseDoor.ask1,
-              (twoPhaseDoor 1 cue secret).reward PhaseDoor.ask1)).1.2 == secret) <;>
-          exact fun h => PhaseDoor.noConfusion h
-
-theorem unvisitedGoalDoor_goal_eq_of_ne_miss0 (cue secret : Bool) {s : PhaseDoor}
-    (hne : s ≠ PhaseDoor.miss0) :
-    (unvisitedGoalDoor cue secret).goal s = (twoPhaseDoor 1 cue secret).goal s := by
-  cases s with
-  | miss0 => exact absurd rfl hne
-  | ask0 => rfl
-  | hit0 => rfl
-  | ask1 => rfl
-  | hit1 => rfl
-  | miss1 => rfl
-
-theorem unvisitedGoalTrial_solves_eq (p : Bool × Bool) (n : Nat) :
-    unvisitedGoalTrial.solves streamLearner p n = streamBase.solves streamLearner p n := by
-  unfold StreamTrial.solves StreamTrial.stateAt
-  refine List.any_congr rfl fun t => ?_
-  change (unvisitedGoalDoor p.1 p.2).goal ((unvisitedGoalDoor p.1 p.2).run streamLearner t).1 =
-    (twoPhaseDoor 1 p.1 p.2).goal ((twoPhaseDoor 1 p.1 p.2).run streamLearner t).1
-  rw [unvisitedGoalDoor_run_eq]
-  exact unvisitedGoalDoor_goal_eq_of_ne_miss0 p.1 p.2 (streamLearner_never_miss0 p.1 p.2 t)
-
 theorem unvisitedGoalTrial_fails_mine : ¬ streamPostcondition.Meets unvisitedGoalTrial := by
   intro h
   have hReach : ReachableIn (unvisitedGoalDoor false false) 1 PhaseDoor.miss0 :=
@@ -1070,19 +1002,6 @@ theorem uncountedForgetTrial_separates_keepsSolving :
       · rfl
       · rfl) (by decide) (by rw [hNil]; exact List.not_mem_nil)
     exact absurd hHit (by decide)
-
-def driftReturnMember : Postcondition.Member Unit Bool where
-  State := Fin 4
-  start := 0
-  observe := fun _ => ()
-  reward := fun s => if s == 1 then 1 else 0
-  step := fun s a =>
-    match s.val with
-    | 0 => if a then 1 else 3
-    | 1 => 2
-    | 2 => 3
-    | _ => 0
-  goal := fun s => s == 1
 
 def driftForgetTrial : StreamTrial :=
   streamDriftForgetful
