@@ -1,5 +1,6 @@
 module
 
+public import AcornContractsVerif.OnceOnly
 public import AcornVerif.Intent.Decisions
 public import AcornVerif.V2.AgentV2Core
 
@@ -8,6 +9,7 @@ public import AcornVerif.V2.AgentV2Core
 namespace AcornVerif.Intent.OneStreamImplementation
 
 open LeanIntent Acorn Acorn.Checkpoint Acorn.Poly Acorn.Wire Acorn.V2.Agent
+open AcornVerif.PolyKernel AcornVerif.OnceOnly
 open AcornVerif.Intent AcornVerif.Intent.Decisions AcornVerif.Intent.OneStream
 open AcornVerif.Intent.WorldInterface AcornVerif.V2.AgentV2Core
 
@@ -110,26 +112,79 @@ def wireFactoryResume (w : WireInterface) (factory : PolyWireFactory WireState)
   else
     resumeFallbackState m
 
+def wireFactoryArrivingTransition (w : WireInterface)
+    (m next : WireState w) (act : PolyAction w.iface) (p : PolyPercept w.iface) : Bool :=
+  let cfg := AgentConfig.forWire w
+  let fwd := (encodeAndForwardCosted cfg m p.obs).val
+  let rtuMatchesArrival : Bool :=
+    decide
+      (next.rtuState.h1.toList.map Acorn.DiagonalRtu.Finite32.value =
+          fwd.nextRtuState.h1.toList.map Acorn.DiagonalRtu.Finite32.value ∧
+        next.rtuState.h2.toList.map Acorn.DiagonalRtu.Finite32.value =
+          fwd.nextRtuState.h2.toList.map Acorn.DiagonalRtu.Finite32.value)
+  let prevMatchesArrival : Bool :=
+    match next.prevStep with
+    | none => false
+    | some prev =>
+      decide (prev.rtuFeats = fwd.rtuFeatsFinite) &&
+      decide (prev.latent = fwd.zLatent) &&
+      (prev.action.val == act.val)
+  let controlMatchesArrival : Bool :=
+    match next.prevStep with
+    | none => false
+    | some prev =>
+      let expectedCtrl := (m.control.step
+        { features := fwd.controlFeats
+          mask := p.available
+          action := act
+          reward := p.reward
+          gamma := cfg.sarsaCfg.td.gamma.value
+          targetProb := prev.targetProb.value
+          behaviorProb := prev.behaviorProb.value }).1
+      decide (next.control = expectedCtrl)
+  rtuMatchesArrival && prevMatchesArrival && controlMatchesArrival
+
+def wireFactoryIsReset (w : WireInterface) (init0 m next : WireState w)
+    (arrivingTransition : Bool) : Bool :=
+  (m.prevStep.isSome && next.prevStep.isNone) ||
+  (decide (0 < m.planner.queries.populatedCount) &&
+    next.planner.queries.populatedCount == 0) ||
+  (m.planner.stepsApplied != 0 && next.planner.stepsApplied == 0 &&
+    m.planner.stepsApplied + 1 != 0) ||
+  (m.prevStep.isSome && !arrivingTransition &&
+    ((decide (next.control = init0.control) && !decide (m.control = init0.control)) ||
+     (decide (next.trunk = init0.trunk) && !decide (m.trunk = init0.trunk)) ||
+     (decide (next.rtuParams.nuLog.toList.map Bounded32.value =
+          init0.rtuParams.nuLog.toList.map Bounded32.value) &&
+      !decide (m.rtuParams.nuLog.toList.map Bounded32.value =
+          init0.rtuParams.nuLog.toList.map Bounded32.value))))
+
 def wireFactoryObservedUpdates (w : WireInterface) {W : WorldInterface.World}
     (perceptOf : W.Obs × Rat → PolyPercept w.iface)
     (factory : PolyWireFactory WireState) (m : WireState w) (pair : W.Obs × Rat) :
     List OneStream.Update :=
-  let next := (factory.step w m (perceptOf pair)).2
-  let isReset := m.prevStep.isSome && next.prevStep.isNone
+  let p := perceptOf pair
+  let out := factory.step w m p
+  let act := out.1
+  let next := out.2
+  let arrivingTransition : Bool := wireFactoryArrivingTransition w m next act p
+  let isReset : Bool := wireFactoryIsReset w (factory.init w 0) m next arrivingTransition
   let resetUpdates : List OneStream.Update :=
     if isReset then [.reset] else []
   let stepDelta : Nat := (next.planner.stepsApplied - m.planner.stepsApplied).toNat
   let learnedCount : Nat :=
-    if m.prevStep.isNone then
-      (if next.prevStep.isSome then 1 else 0) + stepDelta
-    else if next.prevStep.isNone then
+    if isReset then
       0
+    else if m.prevStep.isNone then
+      (if arrivingTransition then 1 else 0) + stepDelta
     else
       stepDelta
+  let learnedDatum : OneStream.Datum :=
+    if arrivingTransition then .stream 0 else .stream 1
   let backupCount : Nat :=
     if isReset then 0
     else (next.planner.totalBackups - m.planner.totalBackups).toNat
-  List.replicate learnedCount (.learn (.stream 0)) ++
+  List.replicate learnedCount (.learn learnedDatum) ++
     List.replicate backupCount .plan ++
     resetUpdates
 
@@ -303,6 +358,190 @@ theorem v2WireFactory_step_totalBackups (w : WireInterface) (state : WireState w
   exact v2Step_totalBackups (AgentConfig.forWire w) state percept.obs percept.reward
     percept.available percept.signals
 
+private theorem runSmdpBackups_queries_populatedCount
+    {cfg : Acorn.V2.AmortizedPlanner.PlannerConfig}
+    (budget : Nat)
+    (s : Acorn.V2.SmdpOptionPlanner.SmdpPlannerState cfg)
+    (optPol : Acorn.V2.SmdpOptionPlanner.OptionPolicyFn cfg.model)
+    (hPop : 0 < s.queries.populatedCount) :
+    (Acorn.V2.SmdpOptionPlanner.runSmdpBackups budget s optPol).1.queries.populatedCount =
+      s.queries.populatedCount := by
+  unfold Acorn.V2.SmdpOptionPlanner.runSmdpBackups
+    Acorn.V2.SmdpOptionPlanner.runSmdpBackupsCosted
+  rw [CostedWith.bind_val, CostedWith.range_val, CostedWith.foldl_val]
+  simp only [CostedWith.dite_val, CostedWith.bind_val, CostedWith.pure_val]
+  have hFold :
+      ∀ (steps : List Nat) (st : Acorn.V2.SmdpOptionPlanner.SmdpPlannerState cfg) (done : Nat),
+        0 < st.queries.populatedCount →
+        (steps.foldl
+          (fun (acc : Acorn.V2.SmdpOptionPlanner.SmdpPlannerState cfg × Nat) (_ : Nat) =>
+            if 0 < acc.1.queries.populatedCount then
+              ((Acorn.V2.SmdpOptionPlanner.smdpDynaBackupStepCosted acc.1 optPol).val, acc.2 + 1)
+            else acc)
+          (st, done)).1.queries.populatedCount = st.queries.populatedCount := by
+    intro steps
+    induction steps with
+    | nil =>
+      intro st _ _
+      rfl
+    | cons _ rest ih =>
+      intro st done hP
+      have hStep := smdpDynaBackupStep_totalBackups st optPol hP
+      rw [List.foldl_cons]
+      simp only [hP, ↓reduceIte]
+      have hRec := ih (Acorn.V2.SmdpOptionPlanner.smdpDynaBackupStep st optPol) (done + 1)
+        (hStep.1.symm ▸ hP)
+      dsimp only [Acorn.V2.SmdpOptionPlanner.smdpDynaBackupStep] at hRec hStep
+      exact hRec.trans hStep.1
+  exact hFold (List.range budget) s 0 hPop
+
+private theorem smdpLearnAndPlan_queries_populatedCount_pos
+    {cfg : Acorn.V2.AmortizedPlanner.PlannerConfig}
+    (s : Acorn.V2.SmdpOptionPlanner.SmdpPlannerState cfg)
+    (optPol : Acorn.V2.SmdpOptionPlanner.OptionPolicyFn cfg.model)
+    (inp : Acorn.V2.SmdpOptionPlanner.SmdpTransitionInput cfg.model) :
+    0 < (Acorn.V2.SmdpOptionPlanner.smdpLearnAndPlan s optPol inp).1.queries.populatedCount := by
+  unfold Acorn.V2.SmdpOptionPlanner.smdpLearnAndPlan
+    Acorn.V2.SmdpOptionPlanner.smdpLearnAndPlanCosted
+  simp only [CostedWith.bind_val, CostedWith.mapSite_val, CostedWith.op_val]
+  let learned := (Acorn.V2.SmdpOptionPlanner.smdpModelLearnCosted s inp).val
+  have hPop :
+      0 < (learned.queries.push cfg.queryCapacityPos
+        ⟨inp.prevLatent, inp.action⟩).populatedCount :=
+    Acorn.V2.AmortizedPlanner.QuerySet.push_populatedCount_pos learned.queries
+      cfg.queryCapacityPos ⟨inp.prevLatent, inp.action⟩
+  let vNextReal := (learned.stateValue.evalCosted inp.nextLatent).val
+  let realTarget := Acorn.V2.AmortizedPlanner.bellmanTarget cfg.gamma inp.reward vNextReal
+  let realRho := Acorn.V2.SmdpOptionPlanner.realTransitionWeight
+    cfg.model.traceMode inp.targetProb inp.behaviorProb
+  let realTraceCoeff := Acorn.V2.LatentActionModel.offPolicyTraceWeight
+    cfg.model.traceMode cfg.model.lambda inp.targetProb inp.behaviorProb
+  let qRes := (Acorn.V2.SmdpOptionPlanner.updateRealActionValuesCosted cfg.gamma
+    cfg.planStepSize realTraceCoeff learned.actionValues learned.actionValueTraces
+    inp.prevLatent inp.action realTarget).val
+  let vRes := (Acorn.V2.SmdpOptionPlanner.updateRealStateValueCosted cfg.gamma
+    cfg.planStepSize realTraceCoeff realRho learned.stateValue
+    learned.stateValueTrace inp.prevLatent realTarget).val
+  have hRun := runSmdpBackups_queries_populatedCount cfg.planBudget
+    { learned with
+      queries := learned.queries.push cfg.queryCapacityPos ⟨inp.prevLatent, inp.action⟩
+      stateValue := vRes.1
+      stateValueTrace := vRes.2
+      actionValues := qRes.1
+      actionValueTraces := qRes.2 }
+    optPol hPop
+  dsimp only [Acorn.V2.SmdpOptionPlanner.runSmdpBackups] at hRun
+  rw [hRun]
+  exact hPop
+
+theorem v2Step_queries_populatedCount_pos {maxTokens maxScalars signalCount : Nat}
+    (cfg : AgentConfig) (state : State cfg)
+    (obs : StructuredObs maxTokens maxScalars) (reward : Binary32)
+    (mask : ActionMask cfg.maxActions) (signals : Vector Binary32 signalCount) :
+    0 < (Acorn.V2.Agent.step cfg state obs reward mask
+      signals).2.1.planner.queries.populatedCount := by
+  cases hPrev : state.prevStep with
+  | none =>
+    obtain ⟨tr, hTr, hEq⟩ := step_planner_none cfg state hPrev obs reward mask signals
+    rw [hEq]
+    let seeded : Acorn.V2.SmdpOptionPlanner.SmdpPlannerState cfg.plannerConfig :=
+      { state.planner with
+        queries := state.planner.queries.push cfg.queryCapacityPos
+          ⟨(encodeAndForwardCosted cfg state obs).val.zLatent,
+            (Acorn.V2.Agent.step cfg state obs reward mask signals).1⟩
+        track := tr
+        trackValid := hTr }
+    have hPop : 0 < seeded.queries.populatedCount :=
+      Acorn.V2.AmortizedPlanner.QuerySet.push_populatedCount_pos state.planner.queries
+        cfg.queryCapacityPos _
+    have hRun := runSmdpBackups_queries_populatedCount cfg.planBudget seeded
+      (v2OptionPolicy cfg mask) hPop
+    rw [hRun]
+    exact hPop
+  | some prev =>
+    obtain ⟨_, _, hEq⟩ := step_some_transitions cfg state prev hPrev obs reward mask signals
+    rw [hEq]
+    exact smdpLearnAndPlan_queries_populatedCount_pos state.planner (v2OptionPolicy cfg mask) _
+
+theorem v2WireFactory_step_queries_populatedCount_pos (w : WireInterface) (state : WireState w)
+    (percept : PolyPercept w.iface) :
+    0 < (v2WireFactory.step w state percept).2.planner.queries.populatedCount := by
+  rw [v2WireFactory_step_eq, v2WireStep_eq_step]
+  exact v2Step_queries_populatedCount_pos (AgentConfig.forWire w) state percept.obs percept.reward
+    percept.available percept.signals
+
+theorem v2WireFactory_step_rtuState (w : WireInterface) (state : WireState w)
+    (percept : PolyPercept w.iface) :
+    (v2WireFactory.step w state percept).2.rtuState =
+      (encodeAndForwardCosted (AgentConfig.forWire w) state percept.obs).val.nextRtuState := by
+  rw [v2WireFactory_step_eq, v2WireStep_eq_step]
+  exact step_rtuState_eq (AgentConfig.forWire w) state percept.obs percept.reward
+    percept.available percept.signals
+
+private theorem uint64_self_reset_false (x : UInt64) :
+    (x != 0 && x == 0 && x + 1 != 0) = false := by
+  cases h : (x == 0) <;> simp [bne, h]
+
+private theorem uint64_succ_reset_false (x : UInt64) :
+    (x != 0 && x + 1 == 0 && x + 1 != 0) = false := by
+  cases h : (x + 1 == 0) <;> simp [bne, h]
+
+private theorem bool_and_not_self (b : Bool) : (b && !b) = false := by
+  cases b <;> rfl
+
+private theorem wireFactoryObservedUpdates_v2_transition (w : WireInterface)
+    (m : WireState w) (p : PolyPercept w.iface) :
+    let out := v2WireFactory.step w m p
+    let cfg := AgentConfig.forWire w
+    let fwd := (encodeAndForwardCosted cfg m p.obs).val
+    out.2.rtuState = fwd.nextRtuState ∧
+    (∃ prev : PrevStep cfg,
+      out.2.prevStep = some prev ∧
+      prev.rtuFeats = fwd.rtuFeatsFinite ∧
+      prev.latent = fwd.zLatent ∧
+      prev.action = out.1 ∧
+      out.2.control = (m.control.step
+        { features := fwd.controlFeats
+          mask := p.available
+          action := out.1
+          reward := p.reward
+          gamma := cfg.sarsaCfg.td.gamma.value
+          targetProb := prev.targetProb.value
+          behaviorProb := prev.behaviorProb.value }).1) := by
+  have hStepEq : v2WireFactory.step w m p = v2WireStep w m p := v2WireFactory_step_eq w m p
+  have hProj := v2WireStep_uniform_projection w m p
+  refine ⟨v2WireFactory_step_rtuState w m p, ?_⟩
+  refine ⟨_, by rw [hStepEq]; exact hProj.2.2.2.2.2.1, rfl, rfl,
+    by rw [hStepEq]; exact hProj.2.2.1.symm, ?_⟩
+  rw [hStepEq, hProj.2.2.1]
+  exact hProj.2.2.2.1
+
+private theorem wireFactoryArrivingTransition_eq_true_of (w : WireInterface)
+    (m next : WireState w) (act : PolyAction w.iface) (p : PolyPercept w.iface)
+    (hRtu : next.rtuState =
+      (encodeAndForwardCosted (AgentConfig.forWire w) m p.obs).val.nextRtuState)
+    (prev : PrevStep (AgentConfig.forWire w))
+    (hPrevEq : next.prevStep = some prev)
+    (hRtuF : prev.rtuFeats =
+      (encodeAndForwardCosted (AgentConfig.forWire w) m p.obs).val.rtuFeatsFinite)
+    (hLat : prev.latent = (encodeAndForwardCosted (AgentConfig.forWire w) m p.obs).val.zLatent)
+    (hAct : prev.action = act)
+    (hCtrl : next.control = (m.control.step
+      { features := (encodeAndForwardCosted (AgentConfig.forWire w) m p.obs).val.controlFeats
+        mask := p.available
+        action := act
+        reward := p.reward
+        gamma := (AgentConfig.forWire w).sarsaCfg.td.gamma.value
+        targetProb := prev.targetProb.value
+        behaviorProb := prev.behaviorProb.value }).1) :
+    wireFactoryArrivingTransition w m next act p = true := by
+  unfold wireFactoryArrivingTransition
+  dsimp only
+  rw [hRtu, hPrevEq]
+  dsimp only
+  rw [hRtuF, hLat, hAct, hCtrl]
+  simp only [and_self, decide_true, beq_self_eq_true, Bool.true_and]
+
 theorem wireFactoryObservedUpdates_v2_eq (w : WireInterface) {W : WorldInterface.World}
     (perceptOf : W.Obs × Rat → PolyPercept w.iface)
     (m : WireState w) (pair : W.Obs × Rat) :
@@ -313,13 +552,15 @@ theorem wireFactoryObservedUpdates_v2_eq (w : WireInterface) {W : WorldInterface
   let cfg := AgentConfig.forWire w
   have hProj := v2WireStep_uniform_projection w m p
   have hStepEq : v2WireFactory.step w m p = v2WireStep w m p := v2WireFactory_step_eq w m p
-  have hPrevSome : (v2WireFactory.step w m p).2.prevStep.isSome = true := by
-    rw [hStepEq, hProj.2.2.2.2.2.1]; rfl
-  have hPrevNone : (v2WireFactory.step w m p).2.prevStep.isNone = false := by
-    rw [hStepEq, hProj.2.2.2.2.2.1]; rfl
+  obtain ⟨hRtu, prev, hPrevEq, hRtuF, hLat, hAct, hCtrl⟩ :=
+    wireFactoryObservedUpdates_v2_transition w m p
   have hSteps : (v2WireFactory.step w m p).2.planner.stepsApplied =
       if m.prevStep.isSome then m.planner.stepsApplied + 1 else m.planner.stepsApplied := by
     rw [hStepEq]; exact hProj.2.2.2.2.2.2.1
+  have hPopPos : 0 < (v2WireFactory.step w m p).2.planner.queries.populatedCount :=
+    v2WireFactory_step_queries_populatedCount_pos w m p
+  have hPopNeZero : ((v2WireFactory.step w m p).2.planner.queries.populatedCount == 0) = false :=
+    beq_false_of_ne (Nat.ne_of_gt hPopPos)
   have hBack := v2WireFactory_step_totalBackups w m p
   have hBudgetLt : cfg.planBudget < 2 ^ 64 := by
     have hB := cfg.planBudgetBound
@@ -329,20 +570,27 @@ theorem wireFactoryObservedUpdates_v2_eq (w : WireInterface) {W : WorldInterface
       m.planner.totalBackups).toNat = cfg.planBudget := by
     rw [hBack, uint64_add_sub_cancel]
     exact uint64_toNat_ofNat_lt hBudgetLt
+  have hArrTrue : wireFactoryArrivingTransition w m (v2WireFactory.step w m p).2
+      (v2WireFactory.step w m p).1 p = true :=
+    wireFactoryArrivingTransition_eq_true_of w m _ _ p hRtu prev hPrevEq hRtuF hLat hAct hCtrl
   have h1 : (1 : UInt64).toNat = 1 := rfl
   unfold wireFactoryObservedUpdates
   dsimp only [p]
-  rw [hPrevNone, hPrevSome, hSteps, hBackDelta]
+  rw [hArrTrue]
+  unfold wireFactoryIsReset
+  rw [hPrevEq, hSteps, hPopNeZero, hBackDelta]
   cases hm : m.prevStep with
   | none =>
-    simp only [Option.isSome_none, Option.isNone_none, Bool.false_and, Bool.false_eq_true,
-      ↓reduceIte, uint64_sub_self, UInt64.toNat_zero, Nat.add_zero, List.replicate_one,
+    simp only [Option.isSome_none, Option.isNone_none, Option.isNone_some, Bool.false_and,
+      Bool.and_false, Bool.or_false, Bool.not_true,
+      Bool.false_eq_true, ↓reduceIte, uint64_self_reset_false,
+      uint64_sub_self, UInt64.toNat_zero, Nat.add_zero, List.replicate_one,
       List.singleton_append, List.append_nil]
     rfl
-  | some prev =>
-    simp only [Option.isSome_some, Option.isNone_some, Bool.true_and, Bool.false_eq_true,
-      ↓reduceIte, uint64_add_sub_cancel, h1, List.replicate_one, List.singleton_append,
-      List.append_nil]
+  | some prev0 =>
+    simp only [Option.isSome_some, Option.isNone_some, Bool.and_false,
+      Bool.false_or, Bool.or_false, Bool.not_true, Bool.false_eq_true,
+      ↓reduceIte, uint64_succ_reset_false, uint64_add_sub_cancel, h1]
     rfl
 
 theorem wireFactoryObservedUpdates_v2_eq_stepReceipt (w : WireInterface)
@@ -656,14 +904,6 @@ private theorem v2_step_prevStep_isSome (m : WireState oneStreamWireInterface)
   rw [hStepEq, hProj.2.2.2.2.2.1]
   rfl
 
-private theorem v2_step_prevStep_isNone (m : WireState oneStreamWireInterface)
-    (p : PolyPercept oneStreamPolyInterface) :
-    (v2WireFactory.step oneStreamWireInterface m p).2.prevStep.isNone = false := by
-  have hStepEq := v2WireFactory_step_eq oneStreamWireInterface m p
-  have hProj := v2WireStep_uniform_projection oneStreamWireInterface m p
-  rw [hStepEq, hProj.2.2.2.2.2.1]
-  rfl
-
 private theorem step1_reaches_of_agree_step0 (factory : PolyWireFactory WireState)
     (m0 : WireState oneStreamWireInterface)
     (out0 : PolyAction oneStreamPolyInterface × WireState oneStreamWireInterface)
@@ -702,6 +942,7 @@ private theorem step1_reaches_of_agree_step0 (factory : PolyWireFactory WireStat
 private theorem stepUpdates_eq_of_step_eq (factory : PolyWireFactory WireState)
     (s : oneStreamWorld.State) (m : WireState oneStreamWireInterface)
     (ins : Bool)
+    (hInit : factory.init oneStreamWireInterface 0 = v2WireFactory.init oneStreamWireInterface 0)
     (hStep : factory.step oneStreamWireInterface m
         (oneStreamPerceptOf (oneStreamWorld.observe s, oneStreamWorld.reward s)) =
       v2WireFactory.step oneStreamWireInterface m
@@ -712,7 +953,7 @@ private theorem stepUpdates_eq_of_step_eq (factory : PolyWireFactory WireState)
   unfold OneStream.Learner.stepUpdates oneStreamView wireFactoryOneStreamView
     OneStream.learner WorldInterface.couple wireFactoryObservedUpdates
   dsimp only
-  rw [hStep]
+  rw [hStep, hInit]
 
 private theorem wireFactoryObservedUpdates_eq_reset_of
     (factory : PolyWireFactory WireState) (m next : WireState oneStreamWireInterface)
@@ -721,12 +962,27 @@ private theorem wireFactoryObservedUpdates_eq_reset_of
     (hMSome : m.prevStep.isSome = true) (hNextNone : next.prevStep = none) :
     wireFactoryObservedUpdates oneStreamWireInterface oneStreamPerceptOf factory m pair =
       [OneStream.Update.reset] := by
-  have hMNone : m.prevStep.isNone = false := by
-    cases h : m.prevStep <;> simp [h] at hMSome ⊢
-  unfold wireFactoryObservedUpdates
+  unfold wireFactoryObservedUpdates wireFactoryIsReset
   dsimp only
-  rw [hStep, hMSome, hMNone, hNextNone]
+  rw [hStep, hMSome, hNextNone]
   simp
+
+private theorem wireFactoryObservedUpdates_eq_reset_of_queries
+    (factory : PolyWireFactory WireState) (m next : WireState oneStreamWireInterface)
+    (pair : oneStreamWorld.Obs × Rat)
+    (hStep : (factory.step oneStreamWireInterface m (oneStreamPerceptOf pair)).2 = next)
+    (hMPos : 0 < m.planner.queries.populatedCount)
+    (hNextZero : next.planner.queries.populatedCount = 0) :
+    wireFactoryObservedUpdates oneStreamWireInterface oneStreamPerceptOf factory m pair =
+      [OneStream.Update.reset] := by
+  unfold wireFactoryObservedUpdates wireFactoryIsReset
+  dsimp only
+  rw [hStep, hNextZero, decide_eq_true hMPos]
+  simp
+
+private theorem nat_pos_and_zero_false (n : Nat) :
+    (decide (0 < n) && (n == 0)) = false := by
+  cases n <;> rfl
 
 private theorem wireFactoryObservedUpdates_eq_nil_of
     (factory : PolyWireFactory WireState) (m : WireState oneStreamWireInterface)
@@ -736,28 +992,35 @@ private theorem wireFactoryObservedUpdates_eq_nil_of
     wireFactoryObservedUpdates oneStreamWireInterface oneStreamPerceptOf factory m pair = [] := by
   have hMNone : m.prevStep.isNone = false := by
     cases h : m.prevStep <;> simp [h] at hMSome ⊢
-  unfold wireFactoryObservedUpdates
+  unfold wireFactoryObservedUpdates wireFactoryIsReset
   dsimp only
-  rw [hStep, hMSome, hMNone, uint64_sub_self, uint64_sub_self]
+  rw [hStep, hMSome, hMNone, nat_pos_and_zero_false, uint64_self_reset_false,
+    bool_and_not_self, bool_and_not_self, bool_and_not_self, uint64_sub_self, uint64_sub_self]
   simp
 
 private theorem wireFactoryObservedUpdates_not_mem_plan_of
     (factory : PolyWireFactory WireState) (m next : WireState oneStreamWireInterface)
     (pair : oneStreamWorld.Obs × Rat)
     (hStep : (factory.step oneStreamWireInterface m (oneStreamPerceptOf pair)).2 = next)
-    (hMSome : m.prevStep.isSome = true) (hNextNone : next.prevStep.isNone = false)
     (hBack : next.planner.totalBackups = m.planner.totalBackups) :
     OneStream.Update.plan ∉
       wireFactoryObservedUpdates oneStreamWireInterface oneStreamPerceptOf factory m pair := by
   intro hMem
-  have hMNone : m.prevStep.isNone = false := by
-    cases h : m.prevStep <;> simp [h] at hMSome ⊢
   unfold wireFactoryObservedUpdates at hMem
   dsimp only at hMem
-  rw [hStep, hMSome, hMNone, hNextNone, hBack, uint64_sub_self] at hMem
-  simp only [Bool.true_and, Bool.false_eq_true, ↓reduceIte, UInt64.toNat_zero,
-    List.replicate_zero, List.append_nil, List.mem_replicate] at hMem
-  exact nomatch hMem.2
+  rw [hStep, hBack, uint64_sub_self] at hMem
+  cases hR : wireFactoryIsReset oneStreamWireInterface
+      (factory.init oneStreamWireInterface 0) m next
+      (wireFactoryArrivingTransition oneStreamWireInterface m next
+        (factory.step oneStreamWireInterface m (oneStreamPerceptOf pair)).1
+        (oneStreamPerceptOf pair))
+  · rw [hR] at hMem
+    simp only [Bool.false_eq_true, ↓reduceIte, UInt64.toNat_zero, List.replicate_zero,
+      List.append_nil, List.mem_replicate] at hMem
+    exact nomatch hMem.2
+  · rw [hR] at hMem
+    simp only [↓reduceIte, List.replicate_zero, List.nil_append, List.mem_singleton] at hMem
+    exact nomatch hMem
 
 private theorem learnCount_replicate_learn (d : Datum) (n : Nat) :
     learnCount (List.replicate n (OneStream.Update.learn d)) = n := by
@@ -767,21 +1030,54 @@ private theorem learnCount_replicate_learn (d : Datum) (n : Nat) :
     rw [List.replicate_succ, learnCount_cons_learn, ih]
 
 private theorem wireFactoryObservedUpdates_learnCount_two_of
-    (factory : PolyWireFactory WireState) (m next : WireState oneStreamWireInterface)
+    (factory : PolyWireFactory WireState) (m : WireState oneStreamWireInterface)
     (pair : oneStreamWorld.Obs × Rat)
-    (hStep : (factory.step oneStreamWireInterface m (oneStreamPerceptOf pair)).2 = next)
-    (hMSome : m.prevStep.isSome = true) (hNextNone : next.prevStep.isNone = false)
-    (hSteps : next.planner.stepsApplied = m.planner.stepsApplied + 2) :
+    (hMSome : m.prevStep.isSome = true)
+    (hMSteps : m.planner.stepsApplied = 0)
+    (hStep : factory.step oneStreamWireInterface m (oneStreamPerceptOf pair) =
+      let out := v2WireFactory.step oneStreamWireInterface m (oneStreamPerceptOf pair)
+      (out.1, { out.2 with planner := { out.2.planner with
+        stepsApplied := m.planner.stepsApplied + 2 } })) :
     learnCount
         (wireFactoryObservedUpdates oneStreamWireInterface oneStreamPerceptOf factory m pair) =
       2 := by
+  let p := oneStreamPerceptOf pair
   have hMNone : m.prevStep.isNone = false := by
     cases h : m.prevStep <;> simp [h] at hMSome ⊢
+  obtain ⟨hRtu, prev, hPrevEq, hRtuF, hLat, hAct, hCtrl⟩ :=
+    wireFactoryObservedUpdates_v2_transition oneStreamWireInterface m p
+  have hPopPos :
+      0 < (v2WireFactory.step oneStreamWireInterface m p).2.planner.queries.populatedCount :=
+    v2WireFactory_step_queries_populatedCount_pos oneStreamWireInterface m p
+  have hPopNeZero :
+      ((v2WireFactory.step oneStreamWireInterface m p).2.planner.queries.populatedCount == 0) =
+        false :=
+    beq_false_of_ne (Nat.ne_of_gt hPopPos)
+  have hArrTrue : wireFactoryArrivingTransition oneStreamWireInterface m
+      { (v2WireFactory.step oneStreamWireInterface m p).2 with
+        planner := { (v2WireFactory.step oneStreamWireInterface m p).2.planner with
+          stepsApplied := m.planner.stepsApplied + 2 } }
+      (v2WireFactory.step oneStreamWireInterface m p).1 p = true :=
+    wireFactoryArrivingTransition_eq_true_of oneStreamWireInterface m _ _ p
+      hRtu prev hPrevEq hRtuF hLat hAct hCtrl
+  have hResetFalse : wireFactoryIsReset oneStreamWireInterface
+      (factory.init oneStreamWireInterface 0) m
+      { (v2WireFactory.step oneStreamWireInterface m p).2 with
+        planner := { (v2WireFactory.step oneStreamWireInterface m p).2.planner with
+          stepsApplied := m.planner.stepsApplied + 2 } } true = false := by
+    unfold wireFactoryIsReset
+    dsimp only
+    rw [hPrevEq, hPopNeZero, hMSteps]
+    simp only [Option.isNone_some, Bool.and_false, Bool.false_and, Bool.or_false,
+      Bool.not_true, bne_self_eq_false]
   unfold wireFactoryObservedUpdates
   dsimp only
-  rw [hStep, hMSome, hMNone, hNextNone, hSteps, uint64_add_sub_cancel]
+  rw [hStep]
+  dsimp only
+  rw [hArrTrue, hResetFalse]
+  rw [hMNone, uint64_add_sub_cancel]
   have h2 : (2 : UInt64).toNat = 2 := rfl
-  simp only [Bool.true_and, Bool.false_eq_true, ↓reduceIte, h2, List.append_nil,
+  simp only [Bool.false_eq_true, ↓reduceIte, h2, List.append_nil,
     learnCount_append, learnCount_replicate_learn, learnCount_replicate_plan, Nat.add_zero]
 
 private theorem resetting_step_of_none (m : WireState oneStreamWireInterface)
@@ -827,12 +1123,12 @@ private theorem doubleLearning_step_of_none (m : WireState oneStreamWireInterfac
       v2WireFactory.step oneStreamWireInterface m p := by
   simp [doubleLearningV2WireFactory, h]
 
-private theorem doubleLearning_step_snd_of_some (m : WireState oneStreamWireInterface)
+private theorem doubleLearning_step_of_some (m : WireState oneStreamWireInterface)
     (p : PolyPercept oneStreamPolyInterface) (h : m.prevStep.isSome = true) :
-    (doubleLearningV2WireFactory.step oneStreamWireInterface m p).2 =
-      { (v2WireFactory.step oneStreamWireInterface m p).2 with
-        planner := { (v2WireFactory.step oneStreamWireInterface m p).2.planner with
-          stepsApplied := m.planner.stepsApplied + 2 } } := by
+    doubleLearningV2WireFactory.step oneStreamWireInterface m p =
+      let out := v2WireFactory.step oneStreamWireInterface m p
+      (out.1, { out.2 with
+        planner := { out.2.planner with stepsApplied := m.planner.stepsApplied + 2 } }) := by
   simp [doubleLearningV2WireFactory, h]
 
 private theorem fakePlanDecrement_step_of_none (m : WireState oneStreamWireInterface)
@@ -950,7 +1246,7 @@ private theorem oneStreamView_refutes_learnsOnce_aux
       (oneStreamView learnsOnceV2WireFactory).stepUpdates oneStreamWorld.start m0
         (neverStop 0) := by
     rw [stepUpdates_eq_of_step_eq learnsOnceV2WireFactory oneStreamWorld.start m0 (neverStop 0)
-      hStep0Eq, wireFactoryObservedUpdates_v2_eq]
+      rfl hStep0Eq, wireFactoryObservedUpdates_v2_eq]
     exact List.mem_cons_self
   have hTakes1 := step1_reaches_of_agree_step0 learnsOnceV2WireFactory m0 out0 hInit hStep0
   obtain ⟨d, hd⟩ := hEvery
@@ -1005,7 +1301,7 @@ private theorem oneStreamView_refutes_plansOnce_aux
       (oneStreamView plansOnceV2WireFactory).stepUpdates oneStreamWorld.start m0
         (neverStop 0) := by
     rw [stepUpdates_eq_of_step_eq plansOnceV2WireFactory oneStreamWorld.start m0 (neverStop 0)
-      hStep0Eq, wireFactoryObservedUpdates_v2_eq_stepReceipt]
+      rfl hStep0Eq, wireFactoryObservedUpdates_v2_eq_stepReceipt]
     exact v2Step_updates_plansEveryStep (AgentConfig.forWire oneStreamWireInterface) m0 _ _ _ _
   have hTakes1 := step1_reaches_of_agree_step0 plansOnceV2WireFactory m0 out0 hInit hStep0
   let s1 := oneStreamWorld.step oneStreamWorld.start out0.1
@@ -1017,8 +1313,7 @@ private theorem oneStreamView_refutes_plansOnce_aux
       out0.2 (oneStreamWorld.observe s1, oneStreamWorld.reward s1) at hPlans1
   exact wireFactoryObservedUpdates_not_mem_plan_of plansOnceV2WireFactory out0.2 _
     (oneStreamWorld.observe s1, oneStreamWorld.reward s1)
-    (plansOnce_step_snd_of_some out0.2 _ hM1Some)
-    hM1Some (v2_step_prevStep_isNone out0.2 _) rfl hPlans1
+    (plansOnce_step_snd_of_some out0.2 _ hM1Some) rfl hPlans1
 
 theorem oneStreamView_refutes_plansOnce :
     ¬ oneStreamDeliverable.record.Meets (oneStreamView plansOnceV2WireFactory) :=
@@ -1042,7 +1337,8 @@ private theorem oneStreamView_refutes_doubleLearning_aux
     (hOut0 : v2WireFactory.step oneStreamWireInterface m0
         (oneStreamPerceptOf (oneStreamWorld.observe oneStreamWorld.start,
           oneStreamWorld.reward oneStreamWorld.start)) = out0)
-    (hM1Some : out0.2.prevStep.isSome = true) :
+    (hM1Some : out0.2.prevStep.isSome = true)
+    (hM1Steps : out0.2.planner.stepsApplied = 0) :
     ¬ oneStreamDeliverable.record.Meets (oneStreamView doubleLearningV2WireFactory) := by
   intro hMeets
   have hArr := (oneStream_meets.mp hMeets).1
@@ -1057,20 +1353,39 @@ private theorem oneStreamView_refutes_doubleLearning_aux
       (wireFactoryObservedUpdates oneStreamWireInterface oneStreamPerceptOf
         doubleLearningV2WireFactory out0.2
         (oneStreamWorld.observe s1, oneStreamWorld.reward s1)) ≤ 1 at hLe1
-  rw [wireFactoryObservedUpdates_learnCount_two_of doubleLearningV2WireFactory out0.2 _
+  rw [wireFactoryObservedUpdates_learnCount_two_of doubleLearningV2WireFactory out0.2
     (oneStreamWorld.observe s1, oneStreamWorld.reward s1)
-    (doubleLearning_step_snd_of_some out0.2 _ hM1Some)
-    hM1Some (v2_step_prevStep_isNone out0.2 _) rfl] at hLe1
+    hM1Some hM1Steps (doubleLearning_step_of_some out0.2 _ hM1Some)] at hLe1
   omega
 
+private theorem init_stepsApplied_zero (w : WireInterface) (seed : UInt64) :
+    (v2WireFactory.init w seed).planner.stepsApplied = 0 := by
+  rw [v2WireFactory_init_eq]
+  exact State.initial_stepsApplied (AgentConfig.forWire w) seed
+
+private theorem init_queries_populatedCount_zero (w : WireInterface) (seed : UInt64) :
+    (v2WireFactory.init w seed).planner.queries.populatedCount = 0 := by
+  rw [v2WireFactory_init_eq, State.initial_planner]
+  exact (Acorn.V2.AmortizedPlanner.QuerySet.initial_fields _ _ _ _ _).2.2
+
 theorem oneStreamView_refutes_doubleLearning :
-    ¬ oneStreamDeliverable.record.Meets (oneStreamView doubleLearningV2WireFactory) :=
-  oneStreamView_refutes_doubleLearning_aux
+    ¬ oneStreamDeliverable.record.Meets (oneStreamView doubleLearningV2WireFactory) := by
+  have hM1Steps :
+      (v2WireFactory.step oneStreamWireInterface (v2WireFactory.init oneStreamWireInterface 0)
+        (oneStreamPerceptOf (oneStreamWorld.observe oneStreamWorld.start,
+          oneStreamWorld.reward oneStreamWorld.start))).2.planner.stepsApplied = 0 := by
+    have hProj := v2WireStep_uniform_projection oneStreamWireInterface
+      (v2WireFactory.init oneStreamWireInterface 0)
+      (oneStreamPerceptOf (oneStreamWorld.observe oneStreamWorld.start,
+        oneStreamWorld.reward oneStreamWorld.start))
+    rw [v2WireFactory_step_eq, hProj.2.2.2.2.2.2.1, init_prevStep_none]
+    exact init_stepsApplied_zero oneStreamWireInterface 0
+  exact oneStreamView_refutes_doubleLearning_aux
     (v2WireFactory.init oneStreamWireInterface 0)
     (v2WireFactory.step oneStreamWireInterface (v2WireFactory.init oneStreamWireInterface 0)
       (oneStreamPerceptOf (oneStreamWorld.observe oneStreamWorld.start,
         oneStreamWorld.reward oneStreamWorld.start)))
-    rfl init_prevStep_none rfl (v2_step_prevStep_isSome _ _)
+    rfl init_prevStep_none rfl (v2_step_prevStep_isSome _ _) hM1Steps
 
 theorem oneStreamView_no_doubleLearning_impl :
     ¬ ∃ v : ImplementationVia oneStreamDeliverable oneStreamView,
@@ -1185,16 +1500,36 @@ theorem oneStreamView_refutes_fakePlanDecrement :
   have hLe := (hBound neverStop (W + 1) s m hTakes).1
   let p := oneStreamPerceptOf (s, oneStreamWorld.reward s)
   let out := v2WireFactory.step oneStreamWireInterface m p
-  have hOutNone : out.2.prevStep.isNone = false := by
-    have hStepEq : out = v2WireStep oneStreamWireInterface m p :=
-      v2WireFactory_step_eq oneStreamWireInterface m p
-    have hProj := v2WireStep_uniform_projection oneStreamWireInterface m p
-    rw [hStepEq, hProj.2.2.2.2.2.1]
-    rfl
-  have hStep : (fakePlanDecrementV2WireFactory.step oneStreamWireInterface m p).2 =
-      { out.2 with
-        planner := { out.2.planner with totalBackups := m.planner.totalBackups - 1 } } := by
+  have hStep : fakePlanDecrementV2WireFactory.step oneStreamWireInterface m p =
+      (out.1, { out.2 with
+        planner := { out.2.planner with totalBackups := m.planner.totalBackups - 1 } }) := by
     simp [fakePlanDecrementV2WireFactory, hMSome, out]
+  obtain ⟨hRtu, prev, hPrevEq, hRtuF, hLat, hAct, hCtrl⟩ :=
+    wireFactoryObservedUpdates_v2_transition oneStreamWireInterface m p
+  have hPopPos : 0 < out.2.planner.queries.populatedCount :=
+    v2WireFactory_step_queries_populatedCount_pos oneStreamWireInterface m p
+  have hPopNeZero : (out.2.planner.queries.populatedCount == 0) = false :=
+    beq_false_of_ne (Nat.ne_of_gt hPopPos)
+  have hStepsEq : out.2.planner.stepsApplied = m.planner.stepsApplied + 1 := by
+    have hProj := v2WireStep_uniform_projection oneStreamWireInterface m p
+    have hEq := v2WireFactory_step_eq oneStreamWireInterface m p
+    dsimp only [out]
+    rw [hEq, hProj.2.2.2.2.2.2.1, hMSome]
+    rfl
+  have hArrTrue : wireFactoryArrivingTransition oneStreamWireInterface m
+      { out.2 with planner := { out.2.planner with
+        totalBackups := m.planner.totalBackups - 1 } } out.1 p = true :=
+    wireFactoryArrivingTransition_eq_true_of oneStreamWireInterface m _ _ p
+      hRtu prev hPrevEq hRtuF hLat hAct hCtrl
+  have hResetFalse : wireFactoryIsReset oneStreamWireInterface
+      (fakePlanDecrementV2WireFactory.init oneStreamWireInterface 0) m
+      { out.2 with planner := { out.2.planner with
+        totalBackups := m.planner.totalBackups - 1 } } true = false := by
+    unfold wireFactoryIsReset
+    dsimp only
+    rw [hPrevEq, hPopNeZero, hStepsEq, uint64_succ_reset_false]
+    simp only [Option.isNone_some, Bool.and_false, Bool.false_and, Bool.or_false,
+      Bool.not_true]
   have hUpsGe : 2 ^ 64 - 1 ≤
       (wireFactoryObservedUpdates oneStreamWireInterface oneStreamPerceptOf
         fakePlanDecrementV2WireFactory m (s, oneStreamWorld.reward s)).length := by
@@ -1202,7 +1537,8 @@ theorem oneStreamView_refutes_fakePlanDecrement :
     dsimp only
     rw [hStep]
     dsimp only
-    rw [hOutNone, Bool.and_false, uint64_sub_one_sub_self]
+    rw [hArrTrue, hResetFalse]
+    rw [uint64_sub_one_sub_self]
     simp only [Bool.false_eq_true, ↓reduceIte, List.length_append, List.length_replicate,
       List.length_nil]
     omega
@@ -1239,5 +1575,812 @@ theorem oneStreamView_nonConstant_fakePlanDecrement :
     oneStreamView fakePlanDecrementV2WireFactory ≠ oneStreamView v2WireFactory := by
   intro hEq
   exact oneStreamView_refutes_fakePlanDecrement (hEq.symm ▸ v2WireFactory_meets_oneStream)
+
+def stubDummyPrev (cfg : AgentConfig) : PrevStep cfg where
+  rtuFeats := Vector.replicate cfg.rtuFeatureDim ⟨Binary32.zero, by decide⟩
+  latent := Vector.replicate cfg.latentDim Acorn.V2.LatentActionModel.zeroLatent
+  action :=
+    if h : 1 < cfg.maxActions.word.toNat then ⟨1, h⟩
+    else ⟨0, cfg.maxActions.positive⟩
+  behaviorProb := Acorn.V2.LatentActionModel.zeroUnit
+  targetProb := Acorn.V2.LatentActionModel.zeroUnit
+  optionTargetProbs := Vector.replicate cfg.optionCount Acorn.V2.LatentActionModel.zeroUnit
+
+def counterStubV2WireFactory : PolyWireFactory WireState where
+  agentId := v2WireFactory.agentId
+  buildId := v2WireFactory.buildId
+  envelope := v2WireFactory.envelope
+  admitInterface := v2WireFactory.admitInterface
+  init := v2WireFactory.init
+  step w m p :=
+    let cfg := AgentConfig.forWire w
+    let act := p.available.firstLegal
+    let wrongAct : Fin cfg.maxActions.word.toNat :=
+      ⟨(act.val + 1) % cfg.maxActions.word.toNat, Nat.mod_lt _ cfg.maxActions.positive⟩
+    (act,
+      { m with
+        planner :=
+          { m.planner with
+            stepsApplied :=
+              if m.prevStep.isSome then m.planner.stepsApplied + 1 else m.planner.stepsApplied
+            totalBackups := m.planner.totalBackups + cfg.planBudget.toUInt64 }
+        prevStep := some { stubDummyPrev cfg with action := wrongAct } })
+
+private theorem counterStub_arriving_false (m : WireState oneStreamWireInterface)
+    (p : PolyPercept oneStreamWireInterface.iface) :
+    let out := counterStubV2WireFactory.step oneStreamWireInterface m p
+    wireFactoryArrivingTransition oneStreamWireInterface m out.2 out.1 p = false := by
+  unfold wireFactoryArrivingTransition counterStubV2WireFactory
+  dsimp only
+  have hNe : (p.available.firstLegal.val + 1) %
+      (AgentConfig.forWire oneStreamWireInterface).maxActions.word.toNat ≠
+      p.available.firstLegal.val := by
+    have hLt : p.available.firstLegal.val < 2 := p.available.firstLegal.isLt
+    change (p.available.firstLegal.val + 1) % 2 ≠ p.available.firstLegal.val
+    omega
+  rw [beq_false_of_ne hNe]
+  simp only [Bool.and_false, Bool.false_and]
+
+theorem counterStub_step0_no_fabricated_learn :
+    learnCount
+        ((oneStreamView counterStubV2WireFactory).stepUpdates oneStreamWorld.start
+          (counterStubV2WireFactory.init oneStreamWireInterface 0) (neverStop 0)) = 0 := by
+  let m0 := v2WireFactory.init oneStreamWireInterface 0
+  let pair0 : oneStreamWorld.Obs × Rat :=
+    (oneStreamWorld.observe oneStreamWorld.start, oneStreamWorld.reward oneStreamWorld.start)
+  let p0 := oneStreamPerceptOf pair0
+  have hM0Some : m0.prevStep.isSome = false := by rw [init_prevStep_none]; rfl
+  have hM0IsNone : m0.prevStep.isNone = true := by rw [init_prevStep_none]; rfl
+  have hM0PopDec : decide (0 < m0.planner.queries.populatedCount) = false := by
+    rw [init_queries_populatedCount_zero oneStreamWireInterface 0]; rfl
+  have hM0Steps : m0.planner.stepsApplied = 0 :=
+    init_stepsApplied_zero oneStreamWireInterface 0
+  have hArrFalse := counterStub_arriving_false m0 p0
+  have hResetFalse : wireFactoryIsReset oneStreamWireInterface
+      (counterStubV2WireFactory.init oneStreamWireInterface 0) m0
+      (counterStubV2WireFactory.step oneStreamWireInterface m0 p0).2 false = false := by
+    unfold wireFactoryIsReset counterStubV2WireFactory
+    dsimp only
+    rw [hM0Some, hM0PopDec, hM0Steps]
+    simp only [Bool.false_and, Bool.false_or, bne_self_eq_false]
+  change learnCount (wireFactoryObservedUpdates oneStreamWireInterface oneStreamPerceptOf
+    counterStubV2WireFactory m0 pair0) = 0
+  unfold wireFactoryObservedUpdates
+  dsimp only
+  rw [hArrFalse, hResetFalse]
+  dsimp only [counterStubV2WireFactory]
+  rw [hM0Some, hM0IsNone]
+  simp only [Bool.false_eq_true, ↓reduceIte, uint64_sub_self, UInt64.toNat_zero, Nat.add_zero,
+    List.replicate_zero, List.nil_append, List.append_nil, learnCount_replicate_plan]
+
+theorem oneStreamView_refutes_counterStub :
+    ¬ oneStreamDeliverable.record.Meets (oneStreamView counterStubV2WireFactory) := by
+  intro hMeets
+  have hArr := (oneStream_meets.mp hMeets).1
+  let m0 := v2WireFactory.init oneStreamWireInterface 0
+  let pair0 : oneStreamWorld.Obs × Rat :=
+    (oneStreamWorld.observe oneStreamWorld.start, oneStreamWorld.reward oneStreamWorld.start)
+  let out0 := counterStubV2WireFactory.step oneStreamWireInterface m0 (oneStreamPerceptOf pair0)
+  have hTakes1 := step1_reaches_of_agree_step0 counterStubV2WireFactory m0 out0 rfl rfl
+  let s1 := oneStreamWorld.step oneStreamWorld.start out0.1
+  let pair1 : oneStreamWorld.Obs × Rat := (oneStreamWorld.observe s1, oneStreamWorld.reward s1)
+  let p1 := oneStreamPerceptOf pair1
+  have hStream0 := (hArr neverStop 1 s1 out0.2 hTakes1).2 (.stream 1)
+  have hM1Some : out0.2.prevStep.isSome = true := rfl
+  have hM1None : out0.2.prevStep.isNone = false := rfl
+  have hM1PopDec : decide (0 < out0.2.planner.queries.populatedCount) = false := by
+    rw [show out0.2.planner.queries.populatedCount = 0 from
+      init_queries_populatedCount_zero oneStreamWireInterface 0]
+    rfl
+  have hM1Steps : out0.2.planner.stepsApplied = 0 := by
+    change (if m0.prevStep.isSome then m0.planner.stepsApplied + 1 else m0.planner.stepsApplied) = 0
+    rw [init_prevStep_none]
+    exact init_stepsApplied_zero oneStreamWireInterface 0
+  have hArrFalse := counterStub_arriving_false out0.2 p1
+  have hResetFalse : wireFactoryIsReset oneStreamWireInterface
+      (counterStubV2WireFactory.init oneStreamWireInterface 0) out0.2
+      (counterStubV2WireFactory.step oneStreamWireInterface out0.2 p1).2 false = false := by
+    unfold wireFactoryIsReset counterStubV2WireFactory
+    dsimp only
+    rw [hM1PopDec, hM1Steps, bool_and_not_self, bool_and_not_self, bool_and_not_self]
+    simp only [Option.isNone_some, Bool.and_false, Bool.false_and, Bool.or_false,
+      bne_self_eq_false]
+  have hMem : OneStream.Update.learn (.stream 1) ∈
+      (oneStreamView counterStubV2WireFactory).stepUpdates s1 out0.2 (neverStop 1) := by
+    change OneStream.Update.learn (.stream 1) ∈
+      wireFactoryObservedUpdates oneStreamWireInterface oneStreamPerceptOf
+        counterStubV2WireFactory out0.2 pair1
+    unfold wireFactoryObservedUpdates
+    dsimp only
+    rw [hArrFalse, hResetFalse]
+    dsimp only [counterStubV2WireFactory]
+    rw [hM1Some, hM1None]
+    have h1 : (1 : UInt64).toNat = 1 := rfl
+    simp only [Bool.false_eq_true, ↓reduceIte, uint64_add_sub_cancel, h1, List.replicate_one,
+      List.singleton_append, List.append_nil, List.mem_cons]
+    exact Or.inl trivial
+  exact absurd (hStream0 hMem) (by decide)
+
+theorem oneStreamView_no_counterStub_impl :
+    ¬ ∃ v : ImplementationVia oneStreamDeliverable oneStreamView,
+      @Eq (PolyWireFactory WireState) v.subject counterStubV2WireFactory :=
+  ImplementationVia.refutes oneStreamView_refutes_counterStub
+
+theorem oneStreamView_nonConstant_counterStub :
+    oneStreamView counterStubV2WireFactory ≠ oneStreamView v2WireFactory := by
+  intro hEq
+  exact oneStreamView_refutes_counterStub (hEq.symm ▸ v2WireFactory_meets_oneStream)
+
+def hiddenResetKeepPrevV2WireFactory : PolyWireFactory WireState where
+  agentId := v2WireFactory.agentId
+  buildId := v2WireFactory.buildId
+  envelope := v2WireFactory.envelope
+  admitInterface := v2WireFactory.admitInterface
+  init := v2WireFactory.init
+  step w m p :=
+    if m.prevStep.isSome then
+      (p.available.firstLegal, { v2WireFactory.init w 0 with prevStep := m.prevStep })
+    else
+      v2WireFactory.step w m p
+
+private theorem hiddenResetKeepPrev_step_of_none (m : WireState oneStreamWireInterface)
+    (p : PolyPercept oneStreamPolyInterface) (h : m.prevStep = none) :
+    hiddenResetKeepPrevV2WireFactory.step oneStreamWireInterface m p =
+      v2WireFactory.step oneStreamWireInterface m p := by
+  simp [hiddenResetKeepPrevV2WireFactory, h]
+
+private theorem hiddenResetKeepPrev_step_snd_of_some (m : WireState oneStreamWireInterface)
+    (p : PolyPercept oneStreamPolyInterface) (h : m.prevStep.isSome = true) :
+    (hiddenResetKeepPrevV2WireFactory.step oneStreamWireInterface m p).2 =
+      { v2WireFactory.init oneStreamWireInterface 0 with prevStep := m.prevStep } := by
+  simp [hiddenResetKeepPrevV2WireFactory, h]
+
+private theorem oneStreamView_refutes_hiddenResetKeepPrev_aux
+    (m0 : WireState oneStreamWireInterface)
+    (out0 : PolyAction oneStreamPolyInterface × WireState oneStreamWireInterface)
+    (hInit : hiddenResetKeepPrevV2WireFactory.init oneStreamWireInterface 0 = m0)
+    (hM0None : m0.prevStep = none)
+    (hOut0 : v2WireFactory.step oneStreamWireInterface m0
+        (oneStreamPerceptOf (oneStreamWorld.observe oneStreamWorld.start,
+          oneStreamWorld.reward oneStreamWorld.start)) = out0)
+    (hM1Some : out0.2.prevStep.isSome = true)
+    (hM1Pop : 0 < out0.2.planner.queries.populatedCount) :
+    ¬ oneStreamDeliverable.record.Meets (oneStreamView hiddenResetKeepPrevV2WireFactory) := by
+  intro hMeets
+  have hNoReset := (oneStream_meets.mp hMeets).2.2.2.2.2.1
+  have hStep0 : hiddenResetKeepPrevV2WireFactory.step oneStreamWireInterface m0
+      (oneStreamPerceptOf (oneStreamWorld.observe oneStreamWorld.start,
+        oneStreamWorld.reward oneStreamWorld.start)) = out0 :=
+    (hiddenResetKeepPrev_step_of_none m0 _ hM0None).trans hOut0
+  have hTakes1 := step1_reaches_of_agree_step0 hiddenResetKeepPrevV2WireFactory m0 out0 hInit hStep0
+  have hNotMem := hNoReset neverStop 1 (oneStreamWorld.step oneStreamWorld.start out0.1)
+    out0.2 hTakes1
+  apply hNotMem
+  change OneStream.Update.reset ∈
+    wireFactoryObservedUpdates oneStreamWireInterface oneStreamPerceptOf
+      hiddenResetKeepPrevV2WireFactory out0.2
+      (oneStreamWorld.observe (oneStreamWorld.step oneStreamWorld.start out0.1),
+        oneStreamWorld.reward (oneStreamWorld.step oneStreamWorld.start out0.1))
+  rw [wireFactoryObservedUpdates_eq_reset_of_queries hiddenResetKeepPrevV2WireFactory out0.2
+    { v2WireFactory.init oneStreamWireInterface 0 with prevStep := out0.2.prevStep } _
+    (hiddenResetKeepPrev_step_snd_of_some out0.2 _ hM1Some) hM1Pop
+    (init_queries_populatedCount_zero oneStreamWireInterface 0)]
+  exact List.mem_singleton_self _
+
+theorem oneStreamView_refutes_hiddenResetKeepPrev :
+    ¬ oneStreamDeliverable.record.Meets (oneStreamView hiddenResetKeepPrevV2WireFactory) :=
+  oneStreamView_refutes_hiddenResetKeepPrev_aux
+    (v2WireFactory.init oneStreamWireInterface 0)
+    (v2WireFactory.step oneStreamWireInterface (v2WireFactory.init oneStreamWireInterface 0)
+      (oneStreamPerceptOf (oneStreamWorld.observe oneStreamWorld.start,
+        oneStreamWorld.reward oneStreamWorld.start)))
+    rfl init_prevStep_none rfl (v2_step_prevStep_isSome _ _)
+    (v2WireFactory_step_queries_populatedCount_pos _ _ _)
+
+theorem oneStreamView_no_hiddenResetKeepPrev_impl :
+    ¬ ∃ v : ImplementationVia oneStreamDeliverable oneStreamView,
+      @Eq (PolyWireFactory WireState) v.subject hiddenResetKeepPrevV2WireFactory :=
+  ImplementationVia.refutes oneStreamView_refutes_hiddenResetKeepPrev
+
+theorem oneStreamView_nonConstant_hiddenResetKeepPrev :
+    oneStreamView hiddenResetKeepPrevV2WireFactory ≠ oneStreamView v2WireFactory := by
+  intro hEq
+  exact oneStreamView_refutes_hiddenResetKeepPrev (hEq.symm ▸ v2WireFactory_meets_oneStream)
+
+def stalePrevReplayV2WireFactory : PolyWireFactory WireState where
+  agentId := v2WireFactory.agentId
+  buildId := v2WireFactory.buildId
+  envelope := v2WireFactory.envelope
+  admitInterface := v2WireFactory.admitInterface
+  init := v2WireFactory.init
+  step w m p :=
+    match m.prevStep with
+    | none => v2WireFactory.step w m p
+    | some prev =>
+      let out := v2WireFactory.step w m p
+      let altAct : PolyAction w.iface :=
+        if 1 < w.iface.maxActions.word.toNat then
+          ⟨(prev.action.val + 1) % w.iface.maxActions.word.toNat,
+            Nat.mod_lt _ w.iface.maxActions.positive⟩
+        else
+          out.1
+      let act := legalOrFallback p.available altAct
+      (act, { out.2 with
+        control := m.control
+        trunk := m.trunk
+        rtuParams := m.rtuParams
+        prevStep := some prev })
+
+private theorem stalePrevReplay_step_of_none (m : WireState oneStreamWireInterface)
+    (p : PolyPercept oneStreamPolyInterface) (h : m.prevStep = none) :
+    stalePrevReplayV2WireFactory.step oneStreamWireInterface m p =
+      v2WireFactory.step oneStreamWireInterface m p := by
+  simp [stalePrevReplayV2WireFactory, h]
+
+private theorem oneStreamView_refutes_stalePrevReplay_aux
+    (m0 : WireState oneStreamWireInterface)
+    (out0 : PolyAction oneStreamPolyInterface × WireState oneStreamWireInterface)
+    (prev0 : PrevStep (AgentConfig.forWire oneStreamWireInterface))
+    (hInit : stalePrevReplayV2WireFactory.init oneStreamWireInterface 0 = m0)
+    (hM0None : m0.prevStep = none)
+    (hOut0 : v2WireFactory.step oneStreamWireInterface m0
+        (oneStreamPerceptOf (oneStreamWorld.observe oneStreamWorld.start,
+          oneStreamWorld.reward oneStreamWorld.start)) = out0)
+    (hM1Prev : out0.2.prevStep = some prev0)
+    (hM1Steps : out0.2.planner.stepsApplied = 0) :
+    ¬ oneStreamDeliverable.record.Meets (oneStreamView stalePrevReplayV2WireFactory) := by
+  intro hMeets
+  have hArr := (oneStream_meets.mp hMeets).1
+  have hStep0 : stalePrevReplayV2WireFactory.step oneStreamWireInterface m0
+      (oneStreamPerceptOf (oneStreamWorld.observe oneStreamWorld.start,
+        oneStreamWorld.reward oneStreamWorld.start)) = out0 :=
+    (stalePrevReplay_step_of_none m0 _ hM0None).trans hOut0
+  have hTakes1 := step1_reaches_of_agree_step0 stalePrevReplayV2WireFactory m0 out0 hInit hStep0
+  let s1 := oneStreamWorld.step oneStreamWorld.start out0.1
+  let pair1 := (oneStreamWorld.observe s1, oneStreamWorld.reward s1)
+  let p1 := oneStreamPerceptOf pair1
+  have hStream0 := (hArr neverStop 1 s1 out0.2 hTakes1).2 (.stream 1)
+  let out1 := v2WireFactory.step oneStreamWireInterface out0.2 p1
+  have hPopPos : 0 < out1.2.planner.queries.populatedCount :=
+    v2WireFactory_step_queries_populatedCount_pos oneStreamWireInterface out0.2 p1
+  have hPopNeZero : (out1.2.planner.queries.populatedCount == 0) = false :=
+    beq_false_of_ne (Nat.ne_of_gt hPopPos)
+  have hSteps1 : out1.2.planner.stepsApplied = out0.2.planner.stepsApplied + 1 := by
+    have hProj := v2WireStep_uniform_projection oneStreamWireInterface out0.2 p1
+    have hEq := v2WireFactory_step_eq oneStreamWireInterface out0.2 p1
+    dsimp only [out1]
+    rw [hEq, hProj.2.2.2.2.2.2.1, hM1Prev]
+    rfl
+  let altAct : PolyAction oneStreamWireInterface.iface :=
+    ⟨(prev0.action.val + 1) % 2, Nat.mod_lt _ (by decide)⟩
+  have hStep1 : stalePrevReplayV2WireFactory.step oneStreamWireInterface out0.2 p1 =
+      (altAct, { out1.2 with
+        control := out0.2.control
+        trunk := out0.2.trunk
+        rtuParams := out0.2.rtuParams
+        prevStep := some prev0 }) := by
+    unfold stalePrevReplayV2WireFactory
+    dsimp only
+    rw [hM1Prev]
+    have hAllow : p1.available.allowed[altAct] = true := by
+      change (Vector.replicate oneStreamWireInterface.iface.maxActions.word.toNat
+        true)[altAct.val]'altAct.isLt = true
+      exact Vector.getElem_replicate altAct.isLt
+    change (legalOrFallback p1.available altAct, _) = (altAct, _)
+    unfold legalOrFallback
+    simp only [hAllow, ↓reduceIte]
+    rfl
+  have hActNe : prev0.action.val ≠ altAct.val := by
+    have hLt : prev0.action.val < 2 := prev0.action.isLt
+    dsimp only [altAct]
+    omega
+  have hArrFalse : wireFactoryArrivingTransition oneStreamWireInterface out0.2
+      { out1.2 with
+        control := out0.2.control
+        trunk := out0.2.trunk
+        rtuParams := out0.2.rtuParams
+        prevStep := some prev0 } altAct p1 = false := by
+    unfold wireFactoryArrivingTransition
+    dsimp only
+    rw [beq_false_of_ne hActNe]
+    simp only [Bool.and_false, Bool.false_and]
+  have hMem : OneStream.Update.learn (.stream 1) ∈
+      (oneStreamView stalePrevReplayV2WireFactory).stepUpdates s1 out0.2 (neverStop 1) := by
+    change OneStream.Update.learn (.stream 1) ∈
+      wireFactoryObservedUpdates oneStreamWireInterface oneStreamPerceptOf
+        stalePrevReplayV2WireFactory out0.2 pair1
+    unfold wireFactoryObservedUpdates
+    dsimp only
+    rw [hStep1]
+    dsimp only
+    rw [hArrFalse]
+    unfold wireFactoryIsReset
+    dsimp only
+    rw [hM1Prev, hPopNeZero, hSteps1, hM1Steps, uint64_add_sub_cancel,
+      bool_and_not_self, bool_and_not_self, bool_and_not_self]
+    have h1 : (1 : UInt64).toNat = 1 := rfl
+    simp only [Option.isSome_some, Option.isNone_some, Bool.and_false, Bool.false_and,
+      Bool.or_false, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte,
+      h1, List.replicate_one, List.singleton_append, List.append_nil, List.mem_cons]
+    exact Or.inl trivial
+  exact absurd (hStream0 hMem) (by decide)
+
+theorem oneStreamView_refutes_stalePrevReplay :
+    ¬ oneStreamDeliverable.record.Meets (oneStreamView stalePrevReplayV2WireFactory) := by
+  let m0 := v2WireFactory.init oneStreamWireInterface 0
+  let p0 := oneStreamPerceptOf (oneStreamWorld.observe oneStreamWorld.start,
+    oneStreamWorld.reward oneStreamWorld.start)
+  let out0 := v2WireFactory.step oneStreamWireInterface m0 p0
+  have hProj := v2WireStep_uniform_projection oneStreamWireInterface m0 p0
+  have hEq := v2WireFactory_step_eq oneStreamWireInterface m0 p0
+  have hPrev : ∃ prev0, out0.2.prevStep = some prev0 :=
+    ⟨_, by dsimp only [out0]; rw [hEq]; exact hProj.2.2.2.2.2.1⟩
+  obtain ⟨prev0, hPrev0⟩ := hPrev
+  have hSteps : out0.2.planner.stepsApplied = 0 := by
+    dsimp only [out0]
+    rw [hEq, hProj.2.2.2.2.2.2.1, init_prevStep_none]
+    exact init_stepsApplied_zero oneStreamWireInterface 0
+  exact oneStreamView_refutes_stalePrevReplay_aux m0 out0 prev0 rfl init_prevStep_none rfl
+    hPrev0 hSteps
+
+theorem oneStreamView_no_stalePrevReplay_impl :
+    ¬ ∃ v : ImplementationVia oneStreamDeliverable oneStreamView,
+      @Eq (PolyWireFactory WireState) v.subject stalePrevReplayV2WireFactory :=
+  ImplementationVia.refutes oneStreamView_refutes_stalePrevReplay
+
+theorem oneStreamView_nonConstant_stalePrevReplay :
+    oneStreamView stalePrevReplayV2WireFactory ≠ oneStreamView v2WireFactory := by
+  intro hEq
+  exact oneStreamView_refutes_stalePrevReplay (hEq.symm ▸ v2WireFactory_meets_oneStream)
+
+inductive V2Site where
+  | controlTrunkRtuAndPlanner
+  deriving DecidableEq, Repr
+
+structure V2Learned (cfg : AgentConfig) where
+  rtuParams : Acorn.DiagonalRtu.Params cfg.rtuUnits cfg.obsDim
+  trunk : Acorn.CompactTrunk.TrunkState cfg.trunkShape
+  control : Acorn.RealSwiftTd.RealSwiftSarsaState cfg.sarsaCfg cfg.controlDim cfg.maxActions
+  planner : Acorn.V2.SmdpOptionPlanner.SmdpPlannerState cfg.plannerConfig
+
+structure V2Auxiliary (cfg : AgentConfig) where
+  rtuState : Acorn.DiagonalRtu.LinearState cfg.rtuUnits cfg.obsDim
+  controlRng : Acorn.CompactTrunk.NonZeroXoshiro
+
+def v2PolyAgent (w : WireInterface) (seed : UInt64) : PolyAgent w.iface :=
+  wireFactoryToPolyAgent v2WireFactory w seed (v2WireFactory_legal w)
+
+def v2MemoryPartition (w : WireInterface) : MemoryPartition (WireState w) where
+  Learned := V2Learned (AgentConfig.forWire w)
+  Credit := Unit
+  Pending := Option (PrevStep (AgentConfig.forWire w))
+  Auxiliary := V2Auxiliary (AgentConfig.forWire w)
+  learned s := ⟨s.rtuParams, s.trunk, s.control, s.planner⟩
+  credit _ := ()
+  pending s := s.prevStep
+  auxiliary s := ⟨s.rtuState, s.controlRng⟩
+  sealed m₁ m₂ hL _ hP hA := by
+    cases m₁; cases m₂
+    simp only [V2Learned.mk.injEq, V2Auxiliary.mk.injEq] at hL hP hA
+    obtain ⟨rfl, rfl, rfl, rfl⟩ := hL
+    obtain ⟨rfl, rfl⟩ := hA
+    subst hP
+    rfl
+
+def v2DeclaredPartition (w : WireInterface) : OneStream.DeclaredPartition (WireState w) where
+  Learned := V2Learned (AgentConfig.forWire w)
+  Auxiliary := Option (PrevStep (AgentConfig.forWire w)) × V2Auxiliary (AgentConfig.forWire w)
+  learned s := (v2MemoryPartition w).learned s
+  auxiliary s := (s.prevStep, (v2MemoryPartition w).auxiliary s)
+  sealed m₁ m₂ hL hA := by
+    have hPair := Prod.mk.inj hA
+    exact (v2MemoryPartition w).sealed m₁ m₂ hL rfl hPair.1 hPair.2
+
+def v2NextPending (w : WireInterface)
+    (preL : V2Learned (AgentConfig.forWire w))
+    (aux : V2Auxiliary (AgentConfig.forWire w))
+    (p : PolyPercept w.iface) (_act : PolyAction w.iface) :
+    Option (PrevStep (AgentConfig.forWire w)) :=
+  let cfg := AgentConfig.forWire w
+  let dummy : WireState w :=
+    { rtuParams := preL.rtuParams
+      rtuState := aux.rtuState
+      trunk := preL.trunk
+      control := preL.control
+      planner := preL.planner
+      controlRng := aux.controlRng
+      prevStep := none }
+  let fwd := (encodeAndForwardCosted cfg dummy p.obs).val
+  let φ := fwd.controlFeats
+  let z := fwd.zLatent
+  let hookVals := (defaultActionBonusCosted cfg dummy.planner z p.available).val
+  let sarsaVals := (dummy.control.predictAllCosted φ).val
+  let planVals := (plannerActionValuesCosted cfg dummy.planner z).val
+  let blendedVals := (blendActionValuesCosted sarsaVals planVals hookVals).val
+  let sel := Acorn.RealSwiftTd.selectMaskedAction blendedVals p.available
+    dummy.control.epsilon cfg.sarsaCfg.targetEpsilon dummy.controlRng.val
+  let tgt := (sarsaTargetProbRawCosted sarsaVals p.available cfg.sarsaCfg.targetEpsilon
+    sel.1.action).val
+  some ⟨fwd.rtuFeatsFinite, z, sel.1.action, sel.1.behaviorProb, tgt,
+    v2OptionTargetProbs cfg p.available sel.1.action⟩
+
+theorem v2_pendingPreStepOverwrite (w : WireInterface) (seed : UInt64) :
+    PendingPreStepOverwrite (v2PolyAgent w seed) (v2MemoryPartition w) (fun _ => True) := by
+  refine ⟨v2NextPending w, fun m p _ => ?_⟩
+  change WireState w at m
+  let cfg := AgentConfig.forWire w
+  let dummy : WireState w :=
+    { rtuParams := m.rtuParams
+      rtuState := m.rtuState
+      trunk := m.trunk
+      control := m.control
+      planner := m.planner
+      controlRng := m.controlRng
+      prevStep := none }
+  have hFeats : (encodeAndRtuCosted cfg m p.obs).val.1 =
+      (encodeAndRtuCosted cfg dummy p.obs).val.1 := by
+    apply Vector.ext
+    intro i hi
+    change ((encodeAndRtuCosted cfg m p.obs).val.1).get ⟨i, hi⟩ =
+      ((encodeAndRtuCosted cfg dummy p.obs).val.1).get ⟨i, hi⟩
+    rw [encodeAndRtu_feats_get cfg m p.obs ⟨i, hi⟩,
+      encodeAndRtu_feats_get cfg dummy p.obs ⟨i, hi⟩]
+  have hRtuF : (encodeAndForwardCosted cfg m p.obs).val.rtuFeatsFinite =
+      (encodeAndForwardCosted cfg dummy p.obs).val.rtuFeatsFinite := by
+    apply Vector.ext
+    intro i hi
+    change (encodeAndForwardCosted cfg m p.obs).val.rtuFeatsFinite.get ⟨i, hi⟩ =
+      (encodeAndForwardCosted cfg dummy p.obs).val.rtuFeatsFinite.get ⟨i, hi⟩
+    rw [encodeAndForward_rtuFeatsFinite_get cfg m p.obs ⟨i, hi⟩,
+      encodeAndForward_rtuFeatsFinite_get cfg dummy p.obs ⟨i, hi⟩, hFeats]
+  have hZ : (encodeAndForwardCosted cfg m p.obs).val.zLatent =
+      (encodeAndForwardCosted cfg dummy p.obs).val.zLatent := by
+    apply Vector.ext
+    intro k hk
+    change (encodeAndForwardCosted cfg m p.obs).val.zLatent.get ⟨k, hk⟩ =
+      (encodeAndForwardCosted cfg dummy p.obs).val.zLatent.get ⟨k, hk⟩
+    rw [encodeAndForward_zLatent_get cfg m p.obs ⟨k, hk⟩,
+      encodeAndForward_zLatent_get cfg dummy p.obs ⟨k, hk⟩, hFeats]
+  have hPhi : (encodeAndForwardCosted cfg m p.obs).val.controlFeats =
+      (encodeAndForwardCosted cfg dummy p.obs).val.controlFeats := by
+    rw [encodeAndForward_controlFeats_eq cfg m p.obs,
+      encodeAndForward_controlFeats_eq cfg dummy p.obs, hZ]
+  have hProj := v2WireStep_uniform_projection w m p
+  change (v2WireFactory.step w m p).2.prevStep =
+    v2NextPending w ((v2MemoryPartition w).learned m) ((v2MemoryPartition w).auxiliary m) p _
+  rw [v2WireFactory_step_eq, hProj.2.2.2.2.2.1]
+  unfold v2NextPending
+  dsimp only [v2MemoryPartition]
+  have hDummyEq :
+      (encodeAndForwardCosted cfg m p.obs).val.rtuFeatsFinite =
+        (encodeAndForwardCosted cfg dummy p.obs).val.rtuFeatsFinite ∧
+      (encodeAndForwardCosted cfg m p.obs).val.zLatent =
+        (encodeAndForwardCosted cfg dummy p.obs).val.zLatent ∧
+      (encodeAndForwardCosted cfg m p.obs).val.controlFeats =
+        (encodeAndForwardCosted cfg dummy p.obs).val.controlFeats :=
+    ⟨hRtuF, hZ, hPhi⟩
+  dsimp only [dummy] at hDummyEq
+  rw [hDummyEq.1, hDummyEq.2.1, hDummyEq.2.2]
+
+theorem v2_finiteBehavioralQuotient (w : WireInterface) (seed : UInt64) :
+    FiniteBehavioralQuotient (v2PolyAgent w seed) (v2MemoryPartition w) (fun _ => True) := by
+  obtain ⟨L, hL⟩ := v2State_finite_enumeration (AgentConfig.forWire w)
+  exact ⟨WireState w, id, L, fun m _ => hL m,
+    fun _ _ _ _ _ hEq => by subst hEq; exact ⟨rfl, rfl⟩,
+    fun _ _ _ _ hEq => by subst hEq; exact ⟨rfl, rfl, rfl⟩⟩
+
+def v2_onceOnlyNoReplay (w : WireInterface) (seed : UInt64) :
+    OnceOnlyNoReplay (v2PolyAgent w seed) (v2MemoryPartition w) V2Site where
+  Inv _ := True
+  inv_init := trivial
+  inv_step _ _ _ := trivial
+  stages := [⟨.direct .controlTrunkRtuAndPlanner .arriving,
+    fun m p => (v2WireFactory.step w m p).2⟩]
+  exec_sound _ _ _ := rfl
+  stages_sound st hMem := by
+    rw [List.mem_singleton] at hMem
+    subst hMem
+    have hQ := v2_finiteBehavioralQuotient w seed
+    obtain ⟨L, hL⟩ := hQ.learned_finite
+    obtain ⟨C, hC⟩ := hQ.credit_finite
+    obtain ⟨P, hP⟩ := hQ.pending_finite
+    exact ⟨fun _ _ _ => trivial, ⟨L, C, P, fun m p _ =>
+      ⟨hL _ trivial, hC _ trivial, hP _ trivial⟩⟩⟩
+  onceOnly := by
+    refine ⟨?_, List.nodup_singleton V2Site.controlTrunkRtuAndPlanner⟩
+    intro s src hMem
+    simp only [stageEvents, List.map_singleton, List.mem_singleton] at hMem
+    exact (ConsumptionEvent.direct.inj hMem).2
+  noReset := by
+    intro hMem
+    simp only [stageEvents, List.map_singleton, List.mem_singleton] at hMem
+    cases hMem
+  pending_overwrite := (v2_pendingPreStepOverwrite w seed).toMarkov
+  finite_quotient := v2_finiteBehavioralQuotient w seed
+
+def v2WireFactory_onceOnly :
+    PolyWireFactoryOnceOnly v2WireFactory v2MemoryPartition (fun _ => V2Site) where
+  legal w _ := v2WireFactory_legal w
+  contract w _ seed := v2_onceOnlyNoReplay w seed
+
+theorem v2_directCountUpTo_le_one (w : WireInterface) (seed : UInt64)
+    (horizon : Nat) (site : V2Site) (experience : Nat) :
+    directCountUpTo (v2_onceOnlyNoReplay w seed).trace horizon site experience ≤ 1 :=
+  (v2_onceOnlyNoReplay w seed).directCountUpTo_le_one horizon site experience
+
+theorem v2_directCountUpTo_eq_one (w : WireInterface) (seed : UInt64)
+    (horizon : Nat) {experience : Nat} (hlt : experience < horizon) :
+    directCountUpTo (v2_onceOnlyNoReplay w seed).trace
+      horizon .controlTrunkRtuAndPlanner experience = 1 :=
+  (v2_onceOnlyNoReplay w seed).directCountUpTo_eq_one_of_mem horizon
+    .controlTrunkRtuAndPlanner hlt (List.mem_map.mpr ⟨_, List.mem_cons_self .., rfl⟩)
+
+theorem v2WireFactory_onceOnly_certified :
+    ∃ cert : PolyWireFactoryOnceOnly v2WireFactory v2MemoryPartition (fun _ => V2Site),
+      (∀ w (hAdmit : v2WireFactory.admitInterface w = true) seed horizon site experience,
+        directCountUpTo (cert.contract w hAdmit seed).trace horizon site experience ≤ 1) ∧
+      (∀ w (hAdmit : v2WireFactory.admitInterface w = true) seed horizon experience,
+        experience < horizon →
+        directCountUpTo (cert.contract w hAdmit seed).trace
+          horizon .controlTrunkRtuAndPlanner experience = 1) :=
+  ⟨v2WireFactory_onceOnly,
+    fun w _ seed horizon site experience =>
+      v2_directCountUpTo_le_one w seed horizon site experience,
+    fun w _ seed horizon _ hlt =>
+      v2_directCountUpTo_eq_one w seed horizon hlt⟩
+
+theorem v2_exists_history_collision (w : WireInterface) (seed : UInt64) :
+    ∃ horizon : Nat, ∀ m : WireState w,
+      ∃ (s₁ s₂ : Nat → PolyPercept w.iface),
+        (∃ j, j < horizon ∧ s₁ j ≠ s₂ j) ∧
+        (v2MemoryPartition w).learned (driven ((v2PolyAgent w seed).resume m) s₁ horizon) =
+          (v2MemoryPartition w).learned (driven ((v2PolyAgent w seed).resume m) s₂ horizon) ∧
+        (v2MemoryPartition w).credit (driven ((v2PolyAgent w seed).resume m) s₁ horizon) =
+          (v2MemoryPartition w).credit (driven ((v2PolyAgent w seed).resume m) s₂ horizon) ∧
+        (v2MemoryPartition w).pending (driven ((v2PolyAgent w seed).resume m) s₁ horizon) =
+          (v2MemoryPartition w).pending (driven ((v2PolyAgent w seed).resume m) s₂ horizon) ∧
+        (∀ tail k,
+          response ((v2PolyAgent w seed).resume
+              (driven ((v2PolyAgent w seed).resume m) s₁ horizon)) tail k =
+            response ((v2PolyAgent w seed).resume
+              (driven ((v2PolyAgent w seed).resume m) s₂ horizon)) tail k) := by
+  obtain ⟨h, hCol⟩ := (v2_onceOnlyNoReplay w seed).exists_history_collision
+  exact ⟨h, fun m => hCol m trivial⟩
+
+private def collidingTokenA : Features.SensorWord :=
+  ⟨splitMix64 (0 + 0x517cc1b727220a95), 0⟩
+
+private def collidingTokenB : Features.SensorWord :=
+  ⟨splitMix64 (1 + 0x517cc1b727220a95), 1⟩
+
+private theorem collidingTokens_ne : collidingTokenA ≠ collidingTokenB := by
+  intro hEq
+  exact absurd (congrArg Features.SensorWord.value hEq) (by decide)
+
+private theorem collidingTokens_hash_eq :
+    tokenHash collidingTokenA = tokenHash collidingTokenB := by
+  unfold tokenHash collidingTokenA collidingTokenB
+  simp only [UInt64.xor_self]
+
+private theorem v2_obs_eq_of_encodeObs_parts (w : WireInterface)
+    (obs₁ obs₂ : StructuredObs w.iface.maxTokens w.iface.maxScalars)
+    (hTok : accumTokensVal (AgentConfig.forWire w).tokenBuckets
+        (AgentConfig.forWire w).tokenBucketsPos obs₁.tokens =
+      accumTokensVal (AgentConfig.forWire w).tokenBuckets
+        (AgentConfig.forWire w).tokenBucketsPos obs₂.tokens)
+    (hSc : accumScalarsVal (AgentConfig.forWire w).scalarBuckets
+        (AgentConfig.forWire w).scalarBucketsPos obs₁.scalars obs₁.scalarMask =
+      accumScalarsVal (AgentConfig.forWire w).scalarBuckets
+        (AgentConfig.forWire w).scalarBucketsPos obs₂.scalars obs₂.scalarMask) :
+    encodeObs (AgentConfig.forWire w) obs₁ = encodeObs (AgentConfig.forWire w) obs₂ := by
+  apply Vector.ext
+  intro idx hIdx
+  change (encodeObs (AgentConfig.forWire w) obs₁).get ⟨idx, hIdx⟩ =
+    (encodeObs (AgentConfig.forWire w) obs₂).get ⟨idx, hIdx⟩
+  by_cases hT : idx < (AgentConfig.forWire w).tokenBuckets
+  · have h1 := encodeObs_get_token (AgentConfig.forWire w) obs₁ ⟨idx, hT⟩
+    have h2 := encodeObs_get_token (AgentConfig.forWire w) obs₂ ⟨idx, hT⟩
+    rw [h1, h2, hTok]
+  · by_cases hV : idx < (AgentConfig.forWire w).tokenBuckets + (AgentConfig.forWire w).scalarBuckets
+    · let j : Fin (AgentConfig.forWire w).scalarBuckets :=
+        ⟨idx - (AgentConfig.forWire w).tokenBuckets, by omega⟩
+      have hJ :
+          (⟨(AgentConfig.forWire w).tokenBuckets + j.val,
+            by unfold AgentConfig.obsDim; omega⟩ : Fin (AgentConfig.forWire w).obsDim) =
+          ⟨idx, hIdx⟩ := Fin.ext (by dsimp only [j]; omega)
+      rw [← hJ, encodeObs_get_scalarVal (AgentConfig.forWire w) obs₁ j,
+        encodeObs_get_scalarVal (AgentConfig.forWire w) obs₂ j, hSc]
+    · let j : Fin (AgentConfig.forWire w).scalarBuckets :=
+        ⟨idx - ((AgentConfig.forWire w).tokenBuckets + (AgentConfig.forWire w).scalarBuckets), by
+          unfold AgentConfig.obsDim at hIdx; omega⟩
+      have hJ :
+          (⟨(AgentConfig.forWire w).tokenBuckets + (AgentConfig.forWire w).scalarBuckets + j.val,
+            by unfold AgentConfig.obsDim; omega⟩ : Fin (AgentConfig.forWire w).obsDim) =
+          ⟨idx, hIdx⟩ := Fin.ext (by dsimp only [j]; omega)
+      rw [← hJ, encodeObs_get_scalarMask (AgentConfig.forWire w) obs₁ j,
+        encodeObs_get_scalarMask (AgentConfig.forWire w) obs₂ j, hSc]
+
+theorem v2_encodeObs_token_collision (w : WireInterface) (hTok : 0 < w.iface.maxTokens)
+    (m : WireState w) :
+    ∃ p₁ p₂ : PolyPercept w.iface, p₁ ≠ p₂ ∧
+      encodeObs (AgentConfig.forWire w) p₁.obs = encodeObs (AgentConfig.forWire w) p₂.obs ∧
+      v2WireFactory.step w m p₁ = v2WireFactory.step w m p₂ := by
+  let obs₁ : StructuredObs w.iface.maxTokens w.iface.maxScalars :=
+    { tokens := [collidingTokenA]
+      tokensBounded := hTok
+      scalars := Vector.replicate w.iface.maxScalars zeroUnitScalar
+      scalarMask := Vector.replicate w.iface.maxScalars false }
+  let obs₂ : StructuredObs w.iface.maxTokens w.iface.maxScalars :=
+    { tokens := [collidingTokenB]
+      tokensBounded := hTok
+      scalars := Vector.replicate w.iface.maxScalars zeroUnitScalar
+      scalarMask := Vector.replicate w.iface.maxScalars false }
+  let p₁ : PolyPercept w.iface :=
+    ⟨obs₁, ActionMask.all w.iface.maxActions, Binary32.zero,
+      Vector.replicate w.iface.signalCount Binary32.zero⟩
+  let p₂ : PolyPercept w.iface :=
+    ⟨obs₂, ActionMask.all w.iface.maxActions, Binary32.zero,
+      Vector.replicate w.iface.signalCount Binary32.zero⟩
+  have hTokEq :
+      accumTokensVal (AgentConfig.forWire w).tokenBuckets
+          (AgentConfig.forWire w).tokenBucketsPos obs₁.tokens =
+        accumTokensVal (AgentConfig.forWire w).tokenBuckets
+          (AgentConfig.forWire w).tokenBucketsPos obs₂.tokens := by
+    unfold accumTokensVal tokenBucket tokenContribution64
+    simp only [obs₁, obs₂, List.foldl_cons, List.foldl_nil, collidingTokens_hash_eq]
+  have hEnc := v2_obs_eq_of_encodeObs_parts w obs₁ obs₂ hTokEq rfl
+  have hStep : v2WireFactory.step w m p₁ = v2WireFactory.step w m p₂ := by
+    rw [v2WireFactory_step_eq, v2WireFactory_step_eq]
+    exact v2WireStep_eq_of_encodeObs_eq w m obs₁ obs₂
+      (ActionMask.all w.iface.maxActions) Binary32.zero
+      (Vector.replicate w.iface.signalCount Binary32.zero) hEnc
+  refine ⟨p₁, p₂, ?_, hEnc, hStep⟩
+  intro hEq
+  have hT := congrArg (fun p : PolyPercept w.iface => p.obs.tokens) hEq
+  exact collidingTokens_ne (List.cons.inj hT).1
+
+private def oneUnitScalar : UnitScalar :=
+  ⟨Binary32.one, by decide⟩
+
+private theorem zeroUnitScalar_ne_oneUnitScalar : zeroUnitScalar ≠ oneUnitScalar := by
+  intro hEq
+  exact absurd (congrArg Bounded32.value hEq) (by decide)
+
+private theorem accumScalarsVal_allFalse {maxScalars : Nat} (scalarBuckets : Nat)
+    (hPos : 0 < scalarBuckets) (scalars : Vector UnitScalar maxScalars) :
+    accumScalarsVal scalarBuckets hPos scalars (Vector.replicate maxScalars false) =
+      (Vector.replicate scalarBuckets PortableTrig.zero64,
+        Vector.replicate scalarBuckets PortableTrig.zero64) := by
+  unfold accumScalarsVal
+  generalize (Vector.replicate scalarBuckets PortableTrig.zero64,
+    Vector.replicate scalarBuckets PortableTrig.zero64) = init
+  have hFold : ∀ (xs : List (Fin maxScalars))
+      (acc : Vector Binary64 scalarBuckets × Vector Binary64 scalarBuckets),
+      xs.foldl (fun acc idx =>
+        if (Vector.replicate maxScalars false).get idx = true then
+          let b : Fin scalarBuckets := ⟨idx.val % scalarBuckets, Nat.mod_lt _ hPos⟩
+          let valSum := (acc.1.get b).add (Conversion.widen (scalars.get idx).value)
+          let maskSum := (acc.2.get b).add PortableTrig.one64
+          (acc.1.set b.val valSum b.isLt, acc.2.set b.val maskSum b.isLt)
+        else acc) acc = acc := by
+    intro xs
+    induction xs with
+    | nil => intro acc; rfl
+    | cons x rest ih =>
+      intro acc
+      have hFalse : (Vector.replicate maxScalars false).get x = false := by
+        simp [Vector.get]
+      simp only [List.foldl_cons, hFalse, Bool.false_eq_true, ↓reduceIte]
+      exact ih acc
+  exact hFold (List.finRange maxScalars) init
+
+theorem v2_encodeObs_maskedScalar_collision (w : WireInterface) (hSc : 0 < w.iface.maxScalars)
+    (m : WireState w) :
+    ∃ p₁ p₂ : PolyPercept w.iface, p₁ ≠ p₂ ∧
+      encodeObs (AgentConfig.forWire w) p₁.obs = encodeObs (AgentConfig.forWire w) p₂.obs ∧
+      v2WireFactory.step w m p₁ = v2WireFactory.step w m p₂ := by
+  let obs₁ : StructuredObs w.iface.maxTokens w.iface.maxScalars :=
+    { tokens := []
+      tokensBounded := Nat.zero_le _
+      scalars := Vector.replicate w.iface.maxScalars zeroUnitScalar
+      scalarMask := Vector.replicate w.iface.maxScalars false }
+  let obs₂ : StructuredObs w.iface.maxTokens w.iface.maxScalars :=
+    { tokens := []
+      tokensBounded := Nat.zero_le _
+      scalars := Vector.replicate w.iface.maxScalars oneUnitScalar
+      scalarMask := Vector.replicate w.iface.maxScalars false }
+  let p₁ : PolyPercept w.iface :=
+    ⟨obs₁, ActionMask.all w.iface.maxActions, Binary32.zero,
+      Vector.replicate w.iface.signalCount Binary32.zero⟩
+  let p₂ : PolyPercept w.iface :=
+    ⟨obs₂, ActionMask.all w.iface.maxActions, Binary32.zero,
+      Vector.replicate w.iface.signalCount Binary32.zero⟩
+  have hScEq :
+      accumScalarsVal (AgentConfig.forWire w).scalarBuckets
+          (AgentConfig.forWire w).scalarBucketsPos obs₁.scalars obs₁.scalarMask =
+        accumScalarsVal (AgentConfig.forWire w).scalarBuckets
+          (AgentConfig.forWire w).scalarBucketsPos obs₂.scalars obs₂.scalarMask :=
+    (accumScalarsVal_allFalse _ _ _).trans (accumScalarsVal_allFalse _ _ _).symm
+  have hEnc := v2_obs_eq_of_encodeObs_parts w obs₁ obs₂ rfl hScEq
+  have hStep : v2WireFactory.step w m p₁ = v2WireFactory.step w m p₂ := by
+    rw [v2WireFactory_step_eq, v2WireFactory_step_eq]
+    exact v2WireStep_eq_of_encodeObs_eq w m obs₁ obs₂
+      (ActionMask.all w.iface.maxActions) Binary32.zero
+      (Vector.replicate w.iface.signalCount Binary32.zero) hEnc
+  refine ⟨p₁, p₂, ?_, hEnc, hStep⟩
+  intro hEq
+  have hS := congrArg (fun p : PolyPercept w.iface => p.obs.scalars[0]'hSc) hEq
+  simp only [p₁, p₂, obs₁, obs₂, Vector.getElem_replicate] at hS
+  exact zeroUnitScalar_ne_oneUnitScalar hS
+
+def v2_strictOnceOnlyNoReplay_of_observing (w : WireInterface) (seed : UInt64)
+    (hObs : 0 < w.iface.maxTokens ∨ 0 < w.iface.maxScalars) :
+    StrictOnceOnlyNoReplay (v2PolyAgent w seed) (v2MemoryPartition w) V2Site where
+  toOnceOnlyNoReplay := v2_onceOnlyNoReplay w seed
+  no_raw_recall := by
+    apply noRawPerceptRecall_of_step_collision (v2PolyAgent w seed) (v2MemoryPartition w)
+      (fun _ => True)
+    intro m _
+    cases hObs with
+    | inl hTok =>
+      obtain ⟨p₁, p₂, hNe, _, hStep⟩ := v2_encodeObs_token_collision w hTok m
+      exact ⟨p₁, p₂, hNe, congrArg Prod.snd hStep⟩
+    | inr hSc =>
+      obtain ⟨p₁, p₂, hNe, _, hStep⟩ := v2_encodeObs_maskedScalar_collision w hSc m
+      exact ⟨p₁, p₂, hNe, congrArg Prod.snd hStep⟩
+
+def v2_oneStream_strictOnceOnlyNoReplay (seed : UInt64) :
+    StrictOnceOnlyNoReplay (v2PolyAgent oneStreamWireInterface seed)
+      (v2MemoryPartition oneStreamWireInterface) V2Site :=
+  v2_strictOnceOnlyNoReplay_of_observing oneStreamWireInterface seed (Or.inl (by decide))
+
+private theorem v2_step1_learned_ne (w : WireInterface) (seed : UInt64)
+    (p : PolyPercept w.iface) :
+    let s0 : WireState w := v2WireFactory.init w seed
+    let s1 : WireState w := (v2WireFactory.step w s0 p).2
+    (v2MemoryPartition w).learned s1 ≠ (v2MemoryPartition w).learned s0 := by
+  intro s0 s1 hEq
+  have hPopEq := congrArg (fun l : V2Learned (AgentConfig.forWire w) =>
+    l.planner.queries.populatedCount) hEq
+  have hPos := v2WireFactory_step_queries_populatedCount_pos w s0 p
+  have hZero := init_queries_populatedCount_zero w seed
+  dsimp only [v2MemoryPartition, s1, s0] at hPopEq hPos hZero
+  omega
+
+theorem v2MemoryPartition_nonVacuous (w : WireInterface) (seed : UInt64) :
+    NonVacuousLearnedPartition (v2MemoryPartition w) :=
+  let p0 := rewardPercept w.iface Binary32.zero
+  let s0 : WireState w := v2WireFactory.init w seed
+  let s1 : WireState w := (v2WireFactory.step w s0 p0).2
+  ⟨(v2MemoryPartition w).learned s1, (v2MemoryPartition w).learned s0,
+    v2_step1_learned_ne w seed p0⟩
+
+theorem v2DeclaredPartition_nonVacuous (w : WireInterface) (seed : UInt64) :
+    (v2DeclaredPartition w).NonVacuous := by
+  unfold DeclaredPartition.NonVacuous
+  exact v2MemoryPartition_nonVacuous w seed
+
+theorem v2_not_counterfactuallyFrozen (w : WireInterface) (seed : UInt64) :
+    ¬ PolyCounterfactuallyFrozen (v2PolyAgent w seed) (v2MemoryPartition w)
+      (v2PolyAgent w seed).initial := by
+  intro hFrozen
+  let p0 := rewardPercept w.iface Binary32.zero
+  exact v2_step1_learned_ne w seed p0 (hFrozen (fun _ => p0) 1)
+
+theorem v2_oneStreamWireAgent_not_counterfactuallyFrozen :
+    ¬ OneStream.CounterfactuallyFrozen
+      (oneStreamWireAgent oneStreamWireInterface 0 oneStreamWorld oneStreamPerceptOf id
+        v2WireFactory)
+      (v2DeclaredPartition oneStreamWireInterface)
+      (v2WireFactory.init oneStreamWireInterface 0) := by
+  intro hFrozen
+  let pair0 : oneStreamWorld.Obs × Rat := ((0 : Nat), (0 : Rat))
+  have h1 := hFrozen (fun _ => pair0) 1
+  change (v2MemoryPartition oneStreamWireInterface).learned
+      (v2WireFactory.step oneStreamWireInterface (v2WireFactory.init oneStreamWireInterface 0)
+        (oneStreamPerceptOf pair0)).2 =
+    (v2MemoryPartition oneStreamWireInterface).learned
+      (v2WireFactory.init oneStreamWireInterface 0) at h1
+  exact v2_step1_learned_ne oneStreamWireInterface 0 (oneStreamPerceptOf pair0) h1
 
 end AcornVerif.Intent.OneStreamImplementation

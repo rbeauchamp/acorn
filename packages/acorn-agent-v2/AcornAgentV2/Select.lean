@@ -334,6 +334,21 @@ theorem encodeAndForward_nextRtuState_eq {maxTokens maxScalars : Nat} (cfg : Age
       (encodeAndRtuCosted cfg state obs).val.2.2 := by
   simp only [encodeAndForwardCosted, CostedWith.bind_val, CostedWith.mapSite_val, CostedWith.op_val]
 
+theorem encodeAndForward_rtuFeatsFinite_get {maxTokens maxScalars : Nat} (cfg : AgentConfig)
+    (state : State cfg) (obs : Acorn.Poly.StructuredObs maxTokens maxScalars)
+    (j : Fin cfg.rtuFeatureDim) :
+    (encodeAndForwardCosted cfg state obs).val.rtuFeatsFinite.get j =
+      Acorn.DiagonalRtu.Finite32.orFallback .zero
+        ((encodeAndRtuCosted cfg state obs).val.1.get j) := by
+  have hEq : (encodeAndForwardCosted cfg state obs).val.rtuFeatsFinite =
+      (toFiniteRtuFeatsCosted (encodeAndRtuCosted cfg state obs).val.1).val := by
+    simp only [encodeAndForwardCosted, encodeAndRtuCosted,
+      CostedWith.bind_val, CostedWith.mapSite_val, CostedWith.op_val]
+  rw [hEq]
+  simp only [toFiniteRtuFeatsCosted, CostedWith.ofFn_val, CostedWith.op_val]
+  change (Vector.ofFn _)[j.val]'j.isLt = _
+  rw [Vector.getElem_ofFn]
+
 def plannerActionValuesCosted (cfg : AgentConfig)
     (planner : Acorn.V2.SmdpOptionPlanner.SmdpPlannerState cfg.plannerConfig)
     (zLatent : Acorn.V2.LatentActionModel.LatentVec cfg.latentDim) :
