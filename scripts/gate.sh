@@ -4,7 +4,9 @@
 # untracked working-copy entries subject to the fail-closed refusals and local-checkout
 # hypotheses documented in docs/verification.md). no-mistakes runs it as the Test step's
 # command (.no-mistakes.yaml); `./scripts/gate.sh provision` stops after provisioning,
-# as the build that no-mistakes stores for later runs does.
+# as the build that no-mistakes stores for later runs does. Optional local-only env
+# ACORN_LOCAL_MAX_MODULE_SECS (0 < N <= 30) strictly tightens the per-module PR-touched
+# elaboration ceiling without ever loosening CI's 30 s PR-touched or 45 s universal caps.
 set -euo pipefail
 
 usage='usage: ./scripts/gate.sh [provision]'
@@ -17,6 +19,44 @@ cd "$(dirname "$0")/.."
 export PATH="${ELAN_HOME:-$HOME/.elan}/bin:/opt/homebrew/bin:/usr/local/bin:$PATH"
 # The local merge gate always runs the complete unsharded in-tree Regula proof verdict.
 unset REGULA_FULL REGULA_PROOF REGULA_SHARD REGULA_RECEIPT_OUT ACORN_NATIVE_AUDIT_METRICS_DIR
+
+is_ci=0
+if [[ "${CI:-}" == 'true' || "${CI:-}" == '1' || "${GITHUB_ACTIONS:-}" == 'true' ]]; then
+  is_ci=1
+fi
+
+module_local_strict_fail_ms=0
+module_local_strict_label=''
+if [[ -n "${ACORN_LOCAL_MAX_MODULE_SECS:-}" ]]; then
+  if [[ "$is_ci" == 1 ]]; then
+    echo 'gate: ACORN_LOCAL_MAX_MODULE_SECS is local-only and cannot be set when CI=true, CI=1, or GITHUB_ACTIONS=true' >&2
+    exit 2
+  fi
+  if [[ ! "$ACORN_LOCAL_MAX_MODULE_SECS" =~ ^[0-9]+(\.[0-9]+)?$ ]]; then
+    echo "gate: invalid ACORN_LOCAL_MAX_MODULE_SECS='$ACORN_LOCAL_MAX_MODULE_SECS' (expected positive number <= 30)" >&2
+    exit 2
+  fi
+  module_local_strict_fail_ms=$(LC_ALL=C awk -v v="$ACORN_LOCAL_MAX_MODULE_SECS" '
+    BEGIN {
+      val = v + 0
+      if (val <= 0 || val > 30) {
+        print "INVALID"
+      } else {
+        ms = int(val * 1000 + 0.5)
+        if (ms < 1 || ms > 30000) {
+          print "INVALID"
+        } else {
+          print ms
+        }
+      }
+    }
+  ')
+  if [[ ! "$module_local_strict_fail_ms" =~ ^[1-9][0-9]*$ ]] || (( module_local_strict_fail_ms > 30000 )); then
+    echo "gate: invalid ACORN_LOCAL_MAX_MODULE_SECS='$ACORN_LOCAL_MAX_MODULE_SECS' (must satisfy 0 < value <= 30; cannot loosen 30s CI ceiling)" >&2
+    exit 2
+  fi
+  module_local_strict_label="${ACORN_LOCAL_MAX_MODULE_SECS}s"
+fi
 
 step() { printf 'gate: %s at %s (%d s)\n' "$1" "$(date -u +%H:%M:%SZ)" "$SECONDS"; }
 
@@ -148,8 +188,13 @@ ensure_nc_cache_dirs() {
 gate_scratch=''
 post_logs=''
 native_audit_metrics=''
+stage1_log=''
+stage2_log=''
 post_checks_pid=''
 fg_child_pid=''
+fg_tee_pid=''
+fg_tee_rd_open=0
+fg_tee_wr_open=0
 fg_reap_open=0
 sup_ctrl_open=0
 summary_written=0
@@ -160,11 +205,22 @@ bg_supervisor_launched=0
 
 # Per-check hard process-group SIGKILL deadlines (matching verify.sh's 360-second
 # no-grace-period discipline) and early-warning target budgets in seconds.
-nc_admit_timeout_s=60
-regula_timeout_s=600
-intent_timeout_s=180
-frame_timeout_s=120
-nc_timeout_s=300
+# Hosted CI (CI=true / GITHUB_ACTIONS=true) keeps dedicated-runner deadlines unchanged;
+# local non-CI runs apply finite shared-host headroom while preserving every early-warning
+# budget target and verify.sh's 360-second per-stage cap unchanged.
+if [[ "$is_ci" == 1 ]]; then
+  nc_admit_timeout_s=60
+  regula_timeout_s=600
+  intent_timeout_s=180
+  frame_timeout_s=120
+  nc_timeout_s=300
+else
+  nc_admit_timeout_s=120
+  regula_timeout_s=900
+  intent_timeout_s=360
+  frame_timeout_s=300
+  nc_timeout_s=600
+fi
 provision_budget_s=480
 verify_budget_s=360
 native_audit_budget_s=45
@@ -172,6 +228,21 @@ regula_budget_s=240
 nc_budget_s=180
 gate_budget_s=600
 job_budget_s=900
+
+# Single-module elaboration budget thresholds (zero extra Lean invocations):
+# matches Verify / build hard ceilings (>= 30s PR-touched, >= 45s universal, > 20s warn),
+# plus calibrated local fast-workstation warnings/alerts (>= 8s warn, >= 10s alert)
+# and optional ACORN_LOCAL_MAX_MODULE_SECS strict local cap (0 < N <= 30).
+module_warn_ms=20000
+module_touched_fail_ms=30000
+module_universal_fail_ms=45000
+if [[ "$is_ci" == 1 ]]; then
+  module_local_touched_warn_ms=0
+  module_local_touched_alert_ms=0
+else
+  module_local_touched_warn_ms=8000
+  module_local_touched_alert_ms=10000
+fi
 
 provision_dur=''
 provision_start=''
@@ -182,8 +253,15 @@ stage1_state='not reached'
 stage2_dur=''
 stage2_start=''
 stage2_state='not reached'
+stage2_ran=0
 native_audit_dur=''
 native_audit_state='not reached'
+module_budget_dur=''
+module_budget_start=''
+module_budget_state='not reached'
+module_budget_status='NOT_REACHED'
+module_budget_over=0
+module_budget_top_md=''
 nc_admit_dur=''
 nc_admit_start=''
 nc_admit_state='not reached'
@@ -209,6 +287,7 @@ nc_refusal=''
 gate_passed=0
 gate_verdict_state='1'
 verified=1
+module_budget_rc=1
 audited=1
 intended=1
 framed=1
@@ -229,11 +308,20 @@ detect_nc_jobs() {
   if [[ ! "$cpus" =~ ^[0-9]+$ ]] || (( cpus < 1 )); then
     cpus=4
   fi
-  jobs=$((cpus - 1))
-  if (( jobs < 1 )); then
-    jobs=1
-  elif (( jobs > 6 )); then
-    jobs=6
+  if [[ "$is_ci" == 1 ]]; then
+    jobs=$((cpus - 1))
+    if (( jobs < 1 )); then
+      jobs=1
+    elif (( jobs > 6 )); then
+      jobs=6
+    fi
+  else
+    jobs=$((cpus / 2))
+    if (( jobs < 1 )); then
+      jobs=1
+    elif (( jobs > 4 )); then
+      jobs=4
+    fi
   fi
   printf '%d\n' "$jobs"
 }
@@ -343,7 +431,7 @@ compute_gate_verdict() {
   gate_passed=0
   if [[ "$early_abort" == 1 ]]; then
     gate_verdict_state='interrupted / failed early'
-  elif [[ "$verified" == 0 && "$audited" == 0 && "$intended" == 0 && "$framed" == 0 && "$commented" == 0 ]]; then
+  elif [[ "$verified" == 0 && "$module_budget_rc" == 0 && "$audited" == 0 && "$intended" == 0 && "$framed" == 0 && "$commented" == 0 ]]; then
     if [[ "$post_checks_status" == 0 ]]; then
       gate_passed=1
       gate_verdict_state='0'
@@ -500,9 +588,9 @@ emit_gate_summary() {
   local workflow_elapsed_dur='' now_epoch=''
   local s1_over=0 s2_over=0 na_over=0 regula_over=0 nc_over=0 gate_over=0 job_over=0 prov_over=0
   local e_s1='' e_s2='' e_na='' verify_elapsed='' e_reg='' e_nc=''
-  local s_prov='' s_s1='' s_s2='' s_na='' s_nca='' s_reg='' s_int='' s_frm='' s_nc='' s_post='' nc_label=''
-  local t_prov='' t_s1='' t_s2='' t_na='' t_nca='' t_reg='' t_int='' t_frm='' t_nc='' t_post=''
-  local f_dur='' f_bud='' f_lim='' f_st=''
+  local s_prov='' s_s1='' s_s2='' s_na='' s_mb='' s_nca='' s_reg='' s_int='' s_frm='' s_nc='' s_post='' nc_label=''
+  local t_prov='' t_s1='' t_s2='' t_na='' t_mb='' t_nca='' t_reg='' t_int='' t_frm='' t_nc='' t_post=''
+  local f_dur='' f_bud='' f_lim='' f_st='' mb_bud_col='' mb_lim_col=''
   local summary_body='' warnings_body='' timings_line='' row='' summary_suitable=0 summary_fail=0
 
   if [[ "$early_abort" == 1 ]]; then
@@ -520,6 +608,7 @@ emit_gate_summary() {
   summary_phase_state s_s1 "$stage1_state" "$early_abort"
   summary_phase_state s_s2 "$stage2_state" "$early_abort"
   summary_phase_state s_na "$native_audit_state" "$early_abort"
+  summary_phase_state s_mb "$module_budget_state" "$early_abort"
   summary_phase_state s_nca "$nc_admit_state" "$early_abort"
   summary_phase_state s_reg "$regula_state" "$early_abort"
   summary_phase_state s_int "$intent_state" "$early_abort"
@@ -606,6 +695,21 @@ emit_gate_summary() {
       status_label f_st "$s_na" "$na_over"
       printf -v row '| Stage-2 native-audit (core) | %s | <= %s | %s (stage 2) | %s |\n' "$f_dur" "$f_bud" "$f_lim" "$f_st"
       summary_body+="$row"
+      summary_phase_dur f_dur "$s_mb" "$module_budget_dur" "$module_budget_start" "$now"
+      if [[ "$is_ci" == 1 ]]; then
+        mb_bud_col='<= 20s (warn)'
+        mb_lim_col='< 30s touched / < 45s any'
+      else
+        mb_bud_col='< 8s warn / < 10s alert'
+        if [[ -n "$module_local_strict_label" ]]; then
+          mb_lim_col="< ${module_local_strict_label} local / < 30s touched / < 45s any"
+        else
+          mb_lim_col='< 30s touched / < 45s any'
+        fi
+      fi
+      status_label f_st "$s_mb" "$module_budget_over"
+      printf -v row '| Single-module elaboration budget | %s | %s | %s | %s |\n' "$f_dur" "$mb_bud_col" "$mb_lim_col" "$f_st"
+      summary_body+="$row"
       summary_phase_dur f_dur "$s_nca" "$nc_admit_dur" "$nc_admit_start" "$now"
       format_duration f_lim "$nc_admit_timeout_s"
       status_label f_st "$s_nca" 0
@@ -649,6 +753,9 @@ emit_gate_summary() {
         summary_body+="$row"
       fi
       summary_body+=$'\n'
+      if [[ -n "$module_budget_top_md" ]]; then
+        summary_body+="$module_budget_top_md"
+      fi
     fi
   fi
 
@@ -657,14 +764,15 @@ emit_gate_summary() {
     summary_phase_secs t_s1 "$s_s1" "$stage1_dur" "$stage1_start" "$now"
     summary_phase_secs t_s2 "$s_s2" "$stage2_dur" "$stage2_start" "$now"
     summary_phase_secs t_na "$s_na" "$native_audit_dur" '' "$now"
+    summary_phase_secs t_mb "$s_mb" "$module_budget_dur" "$module_budget_start" "$now"
     summary_phase_secs t_nca "$s_nca" "$nc_admit_dur" "$nc_admit_start" "$now"
     summary_phase_secs t_reg "$s_reg" "$regula_dur" "$regula_start" "$now"
     summary_phase_secs t_int "$s_int" "$intent_dur" "$intent_start" "$now"
     summary_phase_secs t_frm "$s_frm" "$frame_dur" "$frame_start" "$now"
     summary_phase_secs t_nc "$s_nc" "$nc_exec_dur" "$nc_start" "$now"
     summary_phase_secs t_post "$s_post" "$post_wall_dur" "$post_start" "$now"
-    printf -v timings_line 'gate: phase timings (s): provision=%s stage1=%s stage2=%s native-audit=%s nc-admit=%s regula=%s intent=%s frame=%s no-comments=%s post-wall=%s (%s, nc-jobs=%s) total=%d\n' \
-      "$t_prov" "$t_s1" "$t_s2" "$t_na" "$t_nca" "$t_reg" "$t_int" "$t_frm" "$t_nc" "$t_post" \
+    printf -v timings_line 'gate: phase timings (s): provision=%s stage1=%s stage2=%s native-audit=%s module-budget=%s nc-admit=%s regula=%s intent=%s frame=%s no-comments=%s post-wall=%s (%s, nc-jobs=%s) total=%d\n' \
+      "$t_prov" "$t_s1" "$t_s2" "$t_na" "$t_mb" "$t_nca" "$t_reg" "$t_int" "$t_frm" "$t_nc" "$t_post" \
       "$post_mode" "${nc_jobs:-none}" "$gate_total_dur"
   fi
 
@@ -778,17 +886,46 @@ open_fg_reap_fifos() {
   fg_reap_open=1
 }
 
+# shellcheck disable=SC2317,SC2329
+close_fg_tee_fds() {
+  if [[ "$fg_tee_rd_open" == 1 ]]; then
+    exec 3<&-
+    fg_tee_rd_open=0
+  fi
+  if [[ "$fg_tee_wr_open" == 1 ]]; then
+    exec 4>&-
+    fg_tee_wr_open=0
+  fi
+}
+
 # Invoked by the EXIT/INT/TERM traps; older ShellCheck does not trace trap callbacks.
 # shellcheck disable=SC2317,SC2329
 cleanup_post_checks() {
   trap '' INT TERM
   local fg_pid="$fg_child_pid"
+  local tee_pid="$fg_tee_pid"
   local pid="$post_checks_pid"
   fg_child_pid=''
+  fg_tee_pid=''
   post_checks_pid=''
+  close_fg_tee_fds
   reap_fg_group
   if [[ -n "$fg_pid" ]]; then
     wait "$fg_pid" 2>/dev/null || true
+  fi
+  if [[ -n "$tee_pid" ]]; then
+    if [[ -n "$gate_scratch" ]] && job_is_running "$tee_pid" "$gate_scratch/tee-jobs.tmp"; then
+      for _ in 1 2 3 4 5 6 7 8 9 10; do
+        if ! job_is_running "$tee_pid" "$gate_scratch/tee-jobs.tmp"; then
+          break
+        fi
+        sleep 0.1
+      done
+      if job_is_running "$tee_pid" "$gate_scratch/tee-jobs.tmp"; then
+        kill -TERM "$tee_pid" 2>/dev/null || true
+      fi
+    fi
+    wait "$tee_pid" 2>/dev/null || true
   fi
   if [[ "$sup_ctrl_open" == 1 ]]; then
     if [[ -n "$pid" && -n "$gate_scratch" ]] && job_is_running "$pid" "$gate_scratch/jobs.tmp"; then
@@ -813,6 +950,8 @@ cleanup_post_checks() {
     gate_scratch=''
     post_logs=''
     native_audit_metrics=''
+    stage1_log=''
+    stage2_log=''
   fi
 }
 trap cleanup_post_checks EXIT
@@ -822,10 +961,12 @@ trap 'cleanup_post_checks; exit 143' TERM
 gate_scratch=$(mktemp -d)
 post_logs="$gate_scratch/logs"
 native_audit_metrics="$gate_scratch/native-audit-metrics"
+stage1_log="$gate_scratch/stage1.log"
+stage2_log="$gate_scratch/stage2.log"
 mkdir -p "$post_logs" "$native_audit_metrics" "$gate_scratch/prov-tmp" "$gate_scratch/stage1-tmp" \
   "$gate_scratch/stage2-tmp" "$gate_scratch/admit-tmp" \
   "$gate_scratch/regula-tmp" "$gate_scratch/intent-tmp" \
-  "$gate_scratch/frame-tmp" "$gate_scratch/nc-tmp"
+  "$gate_scratch/frame-tmp" "$gate_scratch/nc-tmp" "$gate_scratch/module-budget"
 
 # Run a foreground bash function in its own process group with an interruptible wait so
 # INT/TERM traps reach and reap the active child group; always reap any surviving
@@ -884,6 +1025,561 @@ run_fg_exec() {
   fg_child_pid=''
   reap_fg_group
   return "$rc"
+}
+
+# Same process-group and SIGKILL reaping discipline as run_fg_exec, while streaming
+# combined stdout/stderr live through an unlinked FIFO into a parent-owned log file
+# so Stage-1/Stage-2 Lake per-module build timings are captured in zero extra compiles.
+run_fg_exec_logged() {
+  local log_path="$1" custom_tmpdir="$2"
+  shift 2
+  [[ -n "$log_path" && ! -L "$log_path" ]] || {
+    echo 'gate: invalid log destination for logged external phase' >&2
+    return 1
+  }
+  [[ -n "$custom_tmpdir" && ! -L "$custom_tmpdir" && -d "$custom_tmpdir" ]] || {
+    echo 'gate: isolated TMPDIR missing for logged external phase' >&2
+    return 1
+  }
+  [[ "$sup_ctrl_open" == 0 ]] || {
+    echo 'gate: internal FD conflict while launching logged external phase' >&2
+    return 1
+  }
+  local rc=0 tee_rc=0 tee_fifo="$gate_scratch/fg.tee.fifo"
+  rm -f "$tee_fifo" || return 1
+  mkfifo "$tee_fifo" || return 1
+  : > "$log_path" || {
+    rm -f "$tee_fifo"
+    return 1
+  }
+  exec 4<>"$tee_fifo" || {
+    rm -f "$tee_fifo"
+    return 1
+  }
+  fg_tee_wr_open=1
+  exec 3<"$tee_fifo" || {
+    close_fg_tee_fds
+    rm -f "$tee_fifo"
+    return 1
+  }
+  fg_tee_rd_open=1
+  rm -f "$tee_fifo"
+  tee "$log_path" <&3 3<&- 4>&- &
+  fg_tee_pid=$!
+  exec 3<&-
+  fg_tee_rd_open=0
+  if ! open_fg_reap_fifos; then
+    close_fg_tee_fds
+    wait "$fg_tee_pid" 2>/dev/null || true
+    fg_tee_pid=''
+    return 1
+  fi
+  set -m
+  (
+    set +m
+    exec 7<&- 8>&-
+    spawn_pgid_reap_anchor "$gate_scratch/fg.pgid" 9 4>&-
+    exec >&4 2>&1 4>&- 6>&- 9<&-
+    exec env TMPDIR="$custom_tmpdir" "$@"
+  ) &
+  fg_child_pid=$!
+  set +m
+  exec 4>&- 6>&- 9<&-
+  fg_tee_wr_open=0
+  wait "$fg_child_pid" 2>/dev/null || rc=$?
+  fg_child_pid=''
+  reap_fg_group
+  wait "$fg_tee_pid" 2>/dev/null || tee_rc=$?
+  fg_tee_pid=''
+  if [[ "$rc" == 0 && "$tee_rc" != 0 ]]; then
+    rc="$tee_rc"
+  fi
+  return "$rc"
+}
+
+has_valid_mod_rel() {
+  local sub="$1" rest="$1" seg=''
+  [[ "$sub" == *.lean ]] || return 1
+  [[ "$sub" != 'lakefile.lean' ]] || return 1
+  [[ "$sub" != .lake/* && "$sub" != lake-packages/* ]] || return 1
+  while [[ "$rest" == */* ]]; do
+    seg="${rest%%/*}"
+    rest="${rest#*/}"
+    [[ -n "$seg" && "$seg" != .* ]] || return 1
+  done
+  [[ -n "$rest" && "$rest" != .* ]] || return 1
+  return 0
+}
+
+validate_verify_log_file() {
+  local stage_label="$1" log_path="$2" require_strict="$3" out_err_var="$4"
+  local orig_bytes='' clean_bytes=''
+  if [[ -L "$log_path" || ! -f "$log_path" ]]; then
+    printf -v "$out_err_var" 'missing or symlinked %s verification log' "$stage_label"
+    return 1
+  fi
+  if [[ "$require_strict" == 1 ]]; then
+    if [[ ! -s "$log_path" ]]; then
+      printf -v "$out_err_var" 'empty %s verification log on passing run' "$stage_label"
+      return 1
+    fi
+    orig_bytes=$(wc -c < "$log_path" | LC_ALL=C awk '{print $1}')
+    clean_bytes=$(LC_ALL=C tr -d '\0' < "$log_path" | wc -c | LC_ALL=C awk '{print $1}')
+    if [[ "$orig_bytes" != "$clean_bytes" ]]; then
+      printf -v "$out_err_var" '%s verification log contains NUL byte(s)' "$stage_label"
+      return 1
+    fi
+    if ! command -v iconv >/dev/null 2>&1; then
+      printf -v "$out_err_var" 'iconv unavailable for UTF-8 validation of %s verification log' "$stage_label"
+      return 1
+    fi
+    if ! iconv -f UTF-8 -t UTF-8 "$log_path" >/dev/null 2>&1; then
+      printf -v "$out_err_var" '%s verification log is not valid UTF-8' "$stage_label"
+      return 1
+    fi
+  fi
+  return 0
+}
+
+parse_stage_verify_log() {
+  local stage_label="$1" log_path="$2" out_file="$3"
+  LC_ALL=C tr -d '\0' < "$log_path" | LC_ALL=C awk -v stage="$stage_label" '
+    BEGIN { bad_count = 0; saw_completed = 0; saw_verify_ok = 0 }
+    {
+      line = $0
+      sub(/\r+$/, "", line)
+      if (index(line, "\r") > 0) {
+        sub(/^.*\r/, "", line)
+      }
+      gsub(/\033\[[0-9;]*[A-Za-z]/, "", line)
+      sub(/[ \t]+$/, "", line)
+      if (line ~ /^Build completed successfully/) {
+        saw_completed = 1
+      }
+      if (line == "All required Lean checks passed, including proof, execution and corpus admission.") {
+        saw_verify_ok = 1
+      }
+      if (match(line, /\[[0-9]+\/[0-9]+\]( \(Optional\))? Built [A-Z][A-Za-z0-9_.]*( \([0-9]+(\.[0-9]+)?(ms|s)\))?$/)) {
+        seg = substr(line, RSTART, RLENGTH)
+        bpos = index(seg, " Built ")
+        rest = substr(seg, bpos + 7)
+        sp = index(rest, " ")
+        if (sp == 0) {
+          mod = rest
+          dur = "0ms"
+          ms = 0
+        } else {
+          mod = substr(rest, 1, sp - 1)
+          dur = substr(rest, sp + 2, length(rest) - sp - 2)
+          if (substr(dur, length(dur) - 1) == "ms") {
+            ms = substr(dur, 1, length(dur) - 2) + 0
+          } else {
+            ms = int((substr(dur, 1, length(dur) - 1) + 0) * 1000 + 0.5)
+          }
+        }
+        if (!(mod in max_ms) || ms > max_ms[mod]) {
+          max_ms[mod] = ms
+          raw[mod] = dur
+        }
+      } else if (match(line, /\[[0-9]+\/[0-9]+\]( \(Optional\))? Built [A-Z][A-Za-z0-9_.]* \(/)) {
+        bad_count++
+        if (bad_count <= 5) {
+          printf "UNPARSEABLE\t%s\t%s\n", stage, line
+        }
+      }
+    }
+    END {
+      if (saw_completed) {
+        printf "COMPLETED\t%s\n", stage
+      }
+      if (saw_verify_ok) {
+        printf "VERIFY_OK\t%s\n", stage
+      }
+      for (m in max_ms) {
+        printf "MOD\t%d\t%s\t%s\t%s\n", max_ms[m], m, raw[m], stage
+      }
+    }
+  ' > "$out_file"
+}
+
+check_single_module_budget() {
+  local work="$gate_scratch/module-budget"
+  local verify_passed=0
+  local touched_file="$work/touched_mods.txt"
+  local touched_raw="$work/touched_raw.txt"
+  local diff_nul="$work/diff.nul"
+  local s1_parsed="$work/s1_parsed.tsv"
+  local s2_parsed="$work/s2_parsed.tsv"
+  local unparseable_file="$work/unparseable.tsv"
+  local all_mods="$work/all_mods.tsv"
+  local classified="$work/classified.tsv"
+  local base_commit='' merge_base='' base_label='' base_note=''
+  local git_error='' log_error='' parse_error='' first_bad='' budget_error=''
+  local st='' rel_path='' sub='' rest='' stem='' mod_name=''
+  local s1_count=0 s2_count=0 built_total=0 touched_total=0 touched_built=0 touched_uncovered=0
+  local s1_completed=0 s2_completed=0 s2_verify_ok=0
+  local fail_touched_count=0 fail_local_strict_count=0 fail_universal_count=0
+  local local_alert_count=0 local_warn_count=0 warn_count=0
+  local local_alert_emitted=0 local_warn_emitted=0 warn_emitted=0
+  local slowest_all='none' slowest_touched='none'
+  local _ms='' mod='' dur='' m_stage='' scope='' verdict=''
+  local top_line='' top_rank=0 top_md=''
+
+  module_budget_start="$SECONDS"
+  module_budget_state='running'
+  module_budget_over=0
+  module_budget_top_md=''
+
+  if [[ "$verified" == 0 ]]; then
+    verify_passed=1
+  fi
+
+  : > "$touched_file"
+  : > "$s1_parsed"
+  : > "$s2_parsed"
+
+  # Discover PR-touched/added workspace Lean modules in merge-base..HEAD (matching
+  # .github/workflows/verify.yml's exact path rules and local workspace package list).
+  if [[ -n "${ACORN_BASE_REF:-}" ]]; then
+    base_label="$ACORN_BASE_REF"
+    if ! base_commit=$(git --no-optional-locks rev-parse --verify -q "${ACORN_BASE_REF}^{commit}" 2>/dev/null) ||
+       [[ ! "$base_commit" =~ ^[0-9a-f]{40}$ ]]; then
+      git_error="failed to resolve ACORN_BASE_REF '${ACORN_BASE_REF}'"
+    elif ! merge_base=$(git --no-optional-locks merge-base "$base_commit" HEAD 2>/dev/null) ||
+         [[ ! "$merge_base" =~ ^[0-9a-f]{40}$ ]]; then
+      git_error="failed to resolve merge-base for ${ACORN_BASE_REF}..HEAD"
+    fi
+  else
+    if base_commit=$(git --no-optional-locks rev-parse --verify -q 'refs/remotes/origin/main^{commit}' 2>/dev/null) &&
+       [[ "$base_commit" =~ ^[0-9a-f]{40}$ ]]; then
+      base_label='origin/main'
+    elif base_commit=$(git --no-optional-locks rev-parse --verify -q 'refs/heads/main^{commit}' 2>/dev/null) &&
+         [[ "$base_commit" =~ ^[0-9a-f]{40}$ ]]; then
+      base_label='main'
+    else
+      base_commit=''
+    fi
+    if [[ -n "$base_commit" ]]; then
+      if ! merge_base=$(git --no-optional-locks merge-base "$base_commit" HEAD 2>/dev/null) ||
+         [[ ! "$merge_base" =~ ^[0-9a-f]{40}$ ]]; then
+        merge_base=''
+        if [[ "$is_ci" == 1 ]] || (( module_local_strict_fail_ms > 0 )); then
+          git_error="failed to resolve merge-base for ${base_label}..HEAD (set ACORN_BASE_REF for PR-touched enforcement)"
+        else
+          base_note="unable to resolve merge-base against ${base_label}; checking universal ceiling only (set ACORN_BASE_REF for PR-touched parity)"
+        fi
+      fi
+    elif [[ "$is_ci" == 1 ]] || (( module_local_strict_fail_ms > 0 )); then
+      git_error='failed to resolve origin/main or main base ref for PR-touched module discovery (set ACORN_BASE_REF for PR-touched enforcement)'
+    else
+      base_note='unable to resolve origin/main or main; checking universal ceiling only (set ACORN_BASE_REF for PR-touched parity)'
+    fi
+  fi
+
+  if [[ -z "$git_error" && -n "$merge_base" ]]; then
+    if ! git --no-optional-locks -c core.quotePath=false -c diff.renames=false \
+        diff --name-status --no-renames -z "${merge_base}..HEAD" > "$diff_nul"; then
+      git_error="git diff failed for ${merge_base}..HEAD"
+    else
+      : > "$touched_raw"
+      while IFS= read -r -d '' st && IFS= read -r -d '' rel_path; do
+        [[ "$st" != 'D' ]] || continue
+        mod_name=''
+        case "$rel_path" in
+          lean/lakefile.lean|lean/Bootstrap.lean)
+            continue ;;
+          lean/*.lean)
+            sub="${rel_path#lean/}"
+            if has_valid_mod_rel "$sub"; then
+              stem="${sub%.lean}"
+              mod_name="${stem//\//.}"
+            fi ;;
+          packages/acorn-contracts-exec/*.lean|packages/acorn-contracts-verif/*.lean|\
+          packages/acorn-worlds/*.lean|packages/acorn-primitives/*.lean|packages/acorn-agent-v2/*.lean)
+            rest="${rel_path#packages/}"
+            sub="${rest#*/}"
+            if has_valid_mod_rel "$sub"; then
+              stem="${sub%.lean}"
+              mod_name="${stem//\//.}"
+            fi ;;
+        esac
+        if [[ -n "$mod_name" ]]; then
+          if [[ ! "$mod_name" =~ ^[A-Z][A-Za-z0-9_.]*$ ]]; then
+            git_error="unexpected workspace Lean module name from diff path: ${rel_path} -> ${mod_name}"
+            break
+          fi
+          printf '%s\n' "$mod_name" >> "$touched_raw"
+        fi
+      done < "$diff_nul"
+      LC_ALL=C sort -u "$touched_raw" > "$touched_file"
+    fi
+  fi
+
+  if validate_verify_log_file 'Stage 1' "$stage1_log" "$verify_passed" log_error; then
+    parse_stage_verify_log 's1' "$stage1_log" "$s1_parsed"
+  fi
+  if [[ "$stage2_ran" == 1 ]]; then
+    if [[ -z "$log_error" ]] && validate_verify_log_file 'Stage 2' "$stage2_log" "$verify_passed" log_error; then
+      parse_stage_verify_log 's2' "$stage2_log" "$s2_parsed"
+    fi
+  elif [[ "$verify_passed" == 1 && -z "$log_error" ]]; then
+    log_error='Stage 2 did not run on passing verification'
+  fi
+
+  LC_ALL=C awk -F '\t' '$1 == "UNPARSEABLE" { print }' "$s1_parsed" "$s2_parsed" > "$unparseable_file"
+  if [[ -s "$unparseable_file" ]]; then
+    first_bad=$(LC_ALL=C awk -F '\t' 'NR == 1 { printf "%s: %s", $2, $3 }' "$unparseable_file")
+    parse_error="unrecognized Lake module build duration format (${first_bad})"
+  fi
+
+  s1_count=$(LC_ALL=C awk -F '\t' '$1 == "MOD" { c++ } END { print c + 0 }' "$s1_parsed")
+  s2_count=$(LC_ALL=C awk -F '\t' '$1 == "MOD" { c++ } END { print c + 0 }' "$s2_parsed")
+  s1_completed=$(LC_ALL=C awk -F '\t' '$1 == "COMPLETED" && $2 == "s1" { c = 1 } END { print c + 0 }' "$s1_parsed")
+  s2_completed=$(LC_ALL=C awk -F '\t' '$1 == "COMPLETED" && $2 == "s2" { c = 1 } END { print c + 0 }' "$s2_parsed")
+  s2_verify_ok=$(LC_ALL=C awk -F '\t' '$1 == "VERIFY_OK" && $2 == "s2" { c = 1 } END { print c + 0 }' "$s2_parsed")
+
+  LC_ALL=C awk -F '\t' '
+    $1 == "MOD" {
+      ms = $2 + 0
+      mod = $3
+      dur = $4
+      st = $5
+      if (!(mod in best_ms) || ms > best_ms[mod]) {
+        best_ms[mod] = ms
+        best_dur[mod] = dur
+        best_st[mod] = st
+      }
+    }
+    END {
+      for (m in best_ms) {
+        printf "%d\t%s\t%s\t%s\n", best_ms[m], m, best_dur[m], best_st[m]
+      }
+    }
+  ' "$s1_parsed" "$s2_parsed" | LC_ALL=C sort -t $'\t' -k1,1nr -k2,2 > "$all_mods"
+
+  LC_ALL=C awk -F '\t' \
+    -v warn_ms="$module_warn_ms" \
+    -v t_fail="$module_touched_fail_ms" \
+    -v u_fail="$module_universal_fail_ms" \
+    -v l_strict="$module_local_strict_fail_ms" \
+    -v l_alert="$module_local_touched_alert_ms" \
+    -v l_warn="$module_local_touched_warn_ms" '
+    FILENAME == ARGV[1] { if (NF > 0) touched[$0] = 1; next }
+    {
+      ms = $1 + 0
+      mod = $2
+      dur = $3
+      st = $4
+      scope = (mod in touched) ? "PR-touched" : "untouched"
+      verdict = "OK"
+      if (scope == "PR-touched" && ms >= t_fail) {
+        verdict = (ms >= u_fail) ? "FAIL_BOTH" : "FAIL_TOUCHED"
+      } else if (ms >= u_fail) {
+        verdict = "FAIL_UNIVERSAL"
+      } else if (l_strict > 0 && scope == "PR-touched" && ms >= l_strict) {
+        verdict = "FAIL_LOCAL_STRICT"
+      } else if (l_alert > 0 && scope == "PR-touched" && ms >= l_alert) {
+        verdict = "LOCAL_ALERT"
+      } else if (l_warn > 0 && scope == "PR-touched" && ms >= l_warn) {
+        verdict = "LOCAL_WARN"
+      } else if (ms > warn_ms) {
+        verdict = "WARN"
+      }
+      printf "%d\t%s\t%s\t%s\t%s\t%s\n", ms, mod, dur, st, scope, verdict
+    }
+  ' "$touched_file" "$all_mods" > "$classified"
+
+  built_total=$(LC_ALL=C awk 'END { print NR + 0 }' "$all_mods")
+  touched_total=$(LC_ALL=C awk 'END { print NR + 0 }' "$touched_file")
+
+  while IFS=$'\t' read -r _ms mod dur m_stage scope verdict; do
+    [[ -n "$mod" ]] || continue
+    if [[ "$slowest_all" == 'none' ]]; then
+      slowest_all="${mod}(${dur},${m_stage})"
+    fi
+    if [[ "$scope" == 'PR-touched' ]]; then
+      touched_built=$((touched_built + 1))
+      if [[ "$slowest_touched" == 'none' ]]; then
+        slowest_touched="${mod}(${dur},${m_stage})"
+      fi
+    fi
+    if (( top_rank < 5 )); then
+      top_rank=$((top_rank + 1))
+      if [[ -z "$top_line" ]]; then
+        top_line="${top_rank}. ${mod} (${dur}, ${m_stage}, ${scope})"
+      else
+        top_line="${top_line}; ${top_rank}. ${mod} (${dur}, ${m_stage}, ${scope})"
+      fi
+      printf -v top_md '%s| %d | \140%s\140 | \140%s\140 | \140%s\140 | \140%s\140 | \140%s\140 |\n' \
+        "$top_md" "$top_rank" "$mod" "$dur" "$m_stage" "$scope" "$verdict"
+    fi
+    case "$verdict" in
+      FAIL_TOUCHED)
+        fail_touched_count=$((fail_touched_count + 1))
+        if [[ "${GITHUB_ACTIONS:-}" == 'true' ]]; then
+          echo "::error title=Verify / single-module elaboration budget::PR-touched module ${mod} took ${dur} in ${m_stage} (hard ceiling < 30 s for PR-touched/added modules; warn > 20 s; universal ceiling < 45 s). Profile locally with ./scripts/profile-proof-cpu.sh --max-module-secs 20 and split or optimize slow tactics."
+        else
+          echo "gate: single-module budget ERROR: PR-touched module ${mod} took ${dur} in ${m_stage} (hard ceiling < 30 s matching Verify / build CI; universal ceiling < 45 s). Profile with ./scripts/profile-proof-cpu.sh --max-module-secs 10 ${mod} and split or optimize slow tactics." >&2
+        fi
+        ;;
+      FAIL_BOTH)
+        fail_touched_count=$((fail_touched_count + 1))
+        if [[ "${GITHUB_ACTIONS:-}" == 'true' ]]; then
+          echo "::error title=Verify / single-module elaboration budget::PR-touched module ${mod} took ${dur} in ${m_stage} (exceeded both < 30 s PR-touched ceiling and < 45 s universal ceiling; warn > 20 s). Profile locally with ./scripts/profile-proof-cpu.sh --max-module-secs 20 and split or optimize slow tactics."
+        else
+          echo "gate: single-module budget ERROR: PR-touched module ${mod} took ${dur} in ${m_stage} (exceeded both < 30 s PR-touched ceiling and < 45 s universal ceiling matching Verify / build CI). Profile with ./scripts/profile-proof-cpu.sh --max-module-secs 10 ${mod} and split or optimize slow tactics." >&2
+        fi
+        ;;
+      FAIL_UNIVERSAL)
+        fail_universal_count=$((fail_universal_count + 1))
+        if [[ "${GITHUB_ACTIONS:-}" == 'true' ]]; then
+          echo "::error title=Verify / single-module elaboration budget::Built module ${mod} (${scope}) took ${dur} in ${m_stage} (universal hard ceiling < 45 s on 4-vCPU runners; PR-touched ceiling < 30 s; warn > 20 s)."
+        else
+          echo "gate: single-module budget ERROR: Built module ${mod} (${scope}) took ${dur} in ${m_stage} (universal hard ceiling < 45 s matching Verify / build CI; PR-touched ceiling < 30 s)." >&2
+        fi
+        ;;
+      FAIL_LOCAL_STRICT)
+        fail_local_strict_count=$((fail_local_strict_count + 1))
+        echo "gate: single-module budget ERROR: PR-touched module ${mod} took ${dur} in ${m_stage} (exceeded strict local ACORN_LOCAL_MAX_MODULE_SECS=${module_local_strict_label}; CI hard ceiling < 30 s). Profile with ./scripts/profile-proof-cpu.sh --max-module-secs ${ACORN_LOCAL_MAX_MODULE_SECS} ${mod}." >&2
+        ;;
+      LOCAL_ALERT)
+        local_alert_count=$((local_alert_count + 1))
+        if (( local_alert_emitted < 20 )); then
+          local_alert_emitted=$((local_alert_emitted + 1))
+          echo "gate: single-module budget ALERT: PR-touched module ${mod} took ${dur} in ${m_stage} (local alert >= 10 s threatens hosted 4-vCPU CI's hard < 30 s ceiling; profile with ./scripts/profile-proof-cpu.sh --max-module-secs 10 ${mod})."
+        fi
+        ;;
+      LOCAL_WARN)
+        local_warn_count=$((local_warn_count + 1))
+        if (( local_warn_emitted < 20 )); then
+          local_warn_emitted=$((local_warn_emitted + 1))
+          echo "gate: single-module budget warning: PR-touched module ${mod} took ${dur} in ${m_stage} (local warn >= 8 s; local alert >= 10 s; hosted CI hard ceiling < 30 s; profile with ./scripts/profile-proof-cpu.sh ${mod})."
+        fi
+        ;;
+      WARN)
+        warn_count=$((warn_count + 1))
+        if (( warn_emitted < 20 )); then
+          warn_emitted=$((warn_emitted + 1))
+          if [[ "${GITHUB_ACTIONS:-}" == 'true' ]]; then
+            echo "::warning title=Verify / single-module elaboration budget::Built module ${mod} (${scope}) took ${dur} in ${m_stage} (warning threshold > 20 s; PR-touched ceiling < 30 s; universal ceiling < 45 s)."
+          else
+            echo "gate: single-module budget warning: Built module ${mod} (${scope}) took ${dur} in ${m_stage} (warning threshold > 20 s; universal hard ceiling < 45 s)."
+          fi
+        fi
+        ;;
+    esac
+  done < "$classified"
+
+  if [[ -n "$top_md" ]]; then
+    module_budget_top_md=$'### Slowest Built Modules (Top 5)\n\n| Rank | Module | Build Time | Stage | Scope | Status |\n| ---: | --- | ---: | --- | --- | --- |\n'"${top_md}"$'\n'
+  fi
+
+  if [[ -n "$base_note" ]]; then
+    echo "gate: single-module budget warning: ${base_note}"
+  fi
+
+  local cached_noop=0
+  if [[ "$verify_passed" == 1 ]]; then
+    if [[ -n "$git_error" ]]; then
+      budget_error="Fail-closed single-module budget check: ${git_error}."
+    elif [[ -n "$log_error" ]]; then
+      budget_error="Fail-closed single-module budget check: ${log_error}."
+    elif [[ -n "$parse_error" ]]; then
+      budget_error="Fail-closed single-module budget check: ${parse_error}."
+    elif (( built_total == 0 )); then
+      if [[ "$is_ci" == 0 && "$s1_completed" == 1 && "$s2_completed" == 1 && "$s2_verify_ok" == 1 ]]; then
+        cached_noop=1
+      else
+        budget_error='Fail-closed single-module budget check: parsed 0 Lake Built module timings from passing verification logs.'
+      fi
+    elif (( fail_touched_count > 0 || fail_local_strict_count > 0 || fail_universal_count > 0 )); then
+      budget_error="Single-module elaboration budget exceeded (${fail_touched_count} PR-touched >= 30 s, ${fail_local_strict_count} strict local, ${fail_universal_count} untouched >= 45 s)."
+    fi
+  fi
+
+  if [[ "$verify_passed" == 0 ]]; then
+    if (( fail_touched_count > 0 || fail_local_strict_count > 0 || fail_universal_count > 0 )); then
+      module_budget_status='FAIL_WITH_VERIFY'
+      module_budget_rc=1
+      module_budget_state='1'
+    else
+      module_budget_status='VERIFY_FAILED'
+      module_budget_rc=0
+      module_budget_state='skipped (verify failed)'
+    fi
+  elif [[ -n "$budget_error" ]]; then
+    module_budget_status='FAIL'
+    module_budget_rc=1
+    module_budget_state='1'
+    if (( fail_touched_count == 0 && fail_local_strict_count == 0 && fail_universal_count == 0 )); then
+      if [[ "${GITHUB_ACTIONS:-}" == 'true' ]]; then
+        echo "::error title=Verify / single-module elaboration budget::${budget_error}"
+      else
+        echo "gate: single-module budget ERROR: ${budget_error}" >&2
+      fi
+    fi
+  else
+    module_budget_rc=0
+    module_budget_state='0'
+    if [[ "$cached_noop" == 1 ]]; then
+      module_budget_status='PASS_CACHED'
+      echo 'gate: single-module budget note: 0 modules rebuilt (local .lake/build cache already up to date); run ./scripts/profile-proof-cpu.sh for cold per-module elaboration timings.'
+    elif (( local_alert_count > 0 )); then
+      module_budget_status='PASS_ALERT'
+      module_budget_over=1
+    elif (( local_warn_count > 0 || warn_count > 0 )); then
+      module_budget_status='PASS_WARN'
+      module_budget_over=1
+    else
+      module_budget_status='PASS'
+    fi
+  fi
+
+  if (( built_total > 0 && touched_total > 0 && touched_built < touched_total )); then
+    touched_uncovered=$((touched_total - touched_built))
+    echo "gate: single-module budget note: ${touched_uncovered}/${touched_total} PR-touched module(s) were not rebuilt in Stages 1-2 (up-to-date local .lake/build cache or deferred host-app module); run ./scripts/profile-proof-cpu.sh for cold timings."
+  fi
+
+  echo "gate: single-module budget status=${module_budget_status} built=${built_total} (s1=${s1_count},s2=${s2_count}), touched=${touched_total} (built=${touched_built}), max=${slowest_all}, touched_max=${slowest_touched}, local_warn=${local_warn_count}, local_alert=${local_alert_count}, warn=${warn_count}, fail_local=${fail_local_strict_count}, fail_touched=${fail_touched_count}, fail_univ=${fail_universal_count}"
+  if [[ -n "$top_line" ]]; then
+    echo "gate: slowest built modules (top ${top_rank}): ${top_line}"
+  fi
+
+  module_budget_dur=$((SECONDS - module_budget_start))
+  if [[ "$verify_passed" == 1 || "$module_budget_rc" != 0 ]]; then
+    step "single-module elaboration budget exited ${module_budget_rc} (${module_budget_status})"
+  else
+    step "single-module elaboration budget partial (${module_budget_status}; verification exited ${verified})"
+  fi
+}
+
+admit_no_comments_for_post() {
+  if ! check_nc_cache_dirs require-present; then
+    nc_refusal='integrity'
+    nc_admit_state='skipped (integrity failed)'
+    nc_state='refused (integrity)'
+    commented=1
+  elif ! verify_sha256 "$nc_sha256" "$nc_bin"; then
+    echo "gate: offline SHA-256 verification failed for $nc_bin" >&2
+    nc_refusal='integrity'
+    nc_admit_state='skipped (integrity failed)'
+    nc_state='refused (integrity)'
+    commented=1
+  else
+    nc_admit_state='running'
+    nc_admit_start="$SECONDS"
+    nc_admit_rc=0
+    run_fg_dep_bounded "$nc_admit_timeout_s" "$gate_scratch/admit-tmp" ./scripts/tracked-files.sh admit-no-comments --clean . || nc_admit_rc=$?
+    nc_admit_dur=$((SECONDS - nc_admit_start))
+    nc_admit_state="$nc_admit_rc"
+    if [[ "$nc_admit_rc" != 0 ]]; then
+      nc_refusal='admit'
+      nc_state="refused (admission, exit $nc_admit_rc)"
+      commented=1
+    else
+      nc_admitted=1
+    fi
+  fi
 }
 
 run_fg_dep_bounded() {
@@ -1124,49 +1820,45 @@ if [[ $("$timeout_command" --version) != *"GNU coreutils"* ]]; then
   exit 127
 fi
 
-# The two stages of ordinary verification, each under its own 360-second deadline, then
-# the Regula audit (scripts/regula.sh: Regula's proof verdict, by the two commands its release
-# publishes) under its own 600-second deadline, lean-intent's three checks (180-second deadline):
-# intent-check (lean/AcornTools/Intent.lean) runs the implementation, required-theorems,
-# and strict execution checks on one list of modules (those Lake lists for the default libraries)
-# and the package's Lake executables, passing only when deliverables are non-empty, implementation
-# finds nothing and its awaiting declarations match the checker's closed reviewed awaiting list,
-# required-theorems finds nothing over a non-empty theorem set, and strict execution (with the
-# closed exemption allowlist) finds nothing, zero idle executables, and zero unrun deliverables. Next, frame-check (lean/AcornTools/Frame.lean, 120-second deadline) compares
-# each target's pin file, if it has one (requiring at least one pin file), with the declarations
-# the target reads in the finished build. Last, because the pinned no-comments binary (lean/no-comments.pin) elaborates scoped Lean
-# files, it runs (under its 300-second deadline) only when ordinary verification succeeded
-# (guaranteeing source admission passed first), after cache-containment, offline SHA-256 and
-# bounded tracked-file admission (60-second deadline: .no-comments.json, comment-ratchet.json,
-# lean/no-comments.pin); when verification failed, no-comments is refused without elaborating
-# un-admitted sources. The Regula audit and the intent and frame checks run even when an earlier
-# step fails. When ordinary verification passed, compiled build outputs, Lake configuration
-# caches, lean/.lake/acorn-path-packages.json and lean/.lake/acorn-tracked-modules.z are already
-# current (scripts/tracked-files.sh sync-config writes its comparison file in TMPDIR and creates
-# no files under lean/.lake/ on a stamp hit, scripts/tracked-files.sh refuses Lake reconfiguring
-# flags in .no-comments.json, and gate.sh isolates every bounded phase's TMPDIR under a
-# parent-owned scratch directory removed on exit or cancellation), so after admitting
-# no-comments upfront, the Regula audit runs in the foreground while the background
-# subshell runs lean-intent and frame-check concurrently and then
-# (when admitted) runs no-comments, capping no-comments workers to leave headroom for
-# Regula's parallelized kernel replay and limit concurrent worker parallelism; when
-# verification failed, Regula, lean-intent, and frame-check run one
-# after another.
+# The two stages of ordinary verification, each under its own 360-second deadline (capturing
+# Lake's existing `Built <Module> (<duration>)` lines via FIFO+tee in zero extra compiles to
+# enforce Verify / build's per-module elaboration budget locally), then the Regula audit
+# (scripts/regula.sh: Regula's proof verdict, by the two commands its release publishes),
+# lean-intent's three checks (intent-check, lean/AcornTools/Intent.lean: implementation,
+# required-theorems, and strict execution on Lake's default libraries and executables),
+# frame-check (lean/AcornTools/Frame.lean), and the pinned no-comments binary
+# (lean/no-comments.pin). Because no-comments elaborates scoped Lean files, it runs only
+# when ordinary verification succeeded (guaranteeing source admission passed first), after
+# cache-containment, offline SHA-256, and bounded tracked-file admission; when verification
+# failed, no-comments is refused without elaborating un-admitted sources. The Regula audit
+# and the intent and frame checks run even when an earlier step fails.
+#
+# Execution topology & deadlines:
+# - Hosted CI (CI=true / GITHUB_ACTIONS=true) keeps exact dedicated-runner deadlines
+#   (60s/600s/180s/120s/300s) and overlaps Regula in the foreground against a background
+#   subshell running lean-intent and frame-check concurrently and then no-comments (--jobs
+#   clamped to 1..6) when verification passed.
+# - Local non-CI workstations run post-verify checks serially (Regula -> intent-check ->
+#   frame-check -> no-comments with --jobs conservatively capped to 1..4) under finite
+#   shared-host SIGKILL ceilings (120s/900s/360s/300s/600s) while keeping early-warning
+#   target budgets (360s/45s/240s/180s/600s/900s) and verify.sh's 360s caps unchanged,
+#   eliminating self-contention SIGKILLs under parallel workstation load.
 
 verified=0
 stage1_state='running'
 stage1_start="$SECONDS"
 step 'verification, stage one'
 stage1_rc=0
-run_fg_exec "$gate_scratch/stage1-tmp" ./scripts/verify.sh build-executing || stage1_rc=$?
+run_fg_exec_logged "$stage1_log" "$gate_scratch/stage1-tmp" ./scripts/verify.sh build-executing || stage1_rc=$?
 stage1_dur=$((SECONDS - stage1_start))
 stage1_state="$stage1_rc"
 if [[ "$stage1_rc" == 0 ]]; then
+  stage2_ran=1
   stage2_state='running'
   stage2_start="$SECONDS"
   step 'verification, stage two'
   stage2_rc=0
-  run_fg_exec "$gate_scratch/stage2-tmp" \
+  run_fg_exec_logged "$stage2_log" "$gate_scratch/stage2-tmp" \
     "ACORN_NATIVE_AUDIT_METRICS_DIR=$native_audit_metrics" \
     ./scripts/verify.sh || stage2_rc=$?
   stage2_dur=$((SECONDS - stage2_start))
@@ -1185,6 +1877,8 @@ else
   verified="$stage1_rc"
 fi
 
+check_single_module_budget
+
 audited=0
 intended=0
 framed=0
@@ -1197,34 +1891,9 @@ post_mode='serial'
 post_wall_state='running'
 post_start="$SECONDS"
 
-if [[ "$verified" == 0 ]]; then
+if [[ "$verified" == 0 && "$is_ci" == 1 ]]; then
   post_mode='overlapped'
-  if ! check_nc_cache_dirs require-present; then
-    nc_refusal='integrity'
-    nc_admit_state='skipped (integrity failed)'
-    nc_state='refused (integrity)'
-    commented=1
-  elif ! verify_sha256 "$nc_sha256" "$nc_bin"; then
-    echo "gate: offline SHA-256 verification failed for $nc_bin" >&2
-    nc_refusal='integrity'
-    nc_admit_state='skipped (integrity failed)'
-    nc_state='refused (integrity)'
-    commented=1
-  else
-    nc_admit_state='running'
-    nc_admit_start="$SECONDS"
-    nc_admit_rc=0
-    run_fg_dep_bounded "$nc_admit_timeout_s" "$gate_scratch/admit-tmp" ./scripts/tracked-files.sh admit-no-comments --clean . || nc_admit_rc=$?
-    nc_admit_dur=$((SECONDS - nc_admit_start))
-    nc_admit_state="$nc_admit_rc"
-    if [[ "$nc_admit_rc" != 0 ]]; then
-      nc_refusal='admit'
-      nc_state="refused (admission, exit $nc_admit_rc)"
-      commented=1
-    else
-      nc_admitted=1
-    fi
-  fi
+  admit_no_comments_for_post
 
   nc_args=(check --jobs "$nc_jobs")
   if [[ -n "${ACORN_BASE_REF:-}" ]]; then
@@ -1440,6 +2109,55 @@ if [[ "$verified" == 0 ]]; then
     else
       step "no-comments check status unavailable (background supervisor exited $post_checks_status)"
     fi
+  fi
+elif [[ "$verified" == 0 ]]; then
+  post_mode='serial'
+  admit_no_comments_for_post
+
+  nc_args=(check --jobs "$nc_jobs")
+  if [[ -n "${ACORN_BASE_REF:-}" ]]; then
+    nc_args+=(--base-ref "$ACORN_BASE_REF")
+  fi
+
+  step "verification exited $verified; Regula audit (serial local post-checks)"
+  regula_state='running'
+  regula_start="$SECONDS"
+  audited=0
+  run_fg_dep_bounded "$regula_timeout_s" "$gate_scratch/regula-tmp" ./scripts/regula.sh || audited=$?
+  regula_dur=$((SECONDS - regula_start))
+  regula_state="$audited"
+
+  step "Regula audit exited $audited; lean-intent checks"
+  intent_state='running'
+  intent_start="$SECONDS"
+  intended=0
+  run_fg_dep_bounded "$intent_timeout_s" "$gate_scratch/intent-tmp" ./scripts/lean.sh exe intent-check || intended=$?
+  intent_dur=$((SECONDS - intent_start))
+  intent_state="$intended"
+
+  step "lean-intent checks exited $intended; frame check"
+  frame_state='running'
+  frame_start="$SECONDS"
+  framed=0
+  run_fg_dep_bounded "$frame_timeout_s" "$gate_scratch/frame-tmp" ./scripts/lean.sh exe frame-check || framed=$?
+  frame_dur=$((SECONDS - frame_start))
+  frame_state="$framed"
+
+  step "frame check exited $framed; no-comments check"
+  if [[ "$nc_refusal" == 'integrity' ]]; then
+    commented=1
+    step 'no-comments check refused (integrity check failed)'
+  elif [[ "$nc_refusal" == 'admit' ]]; then
+    commented=1
+    step "no-comments check refused (admission check failed, exit $nc_admit_rc)"
+  else
+    nc_state='running'
+    nc_start="$SECONDS"
+    commented=0
+    run_fg_dep_bounded "$nc_timeout_s" "$gate_scratch/nc-tmp" "$nc_bin" "${nc_args[@]}" || commented=$?
+    nc_exec_dur=$((SECONDS - nc_start))
+    nc_state="$commented"
+    step "no-comments check exited $commented"
   fi
 else
   nc_admit_state='skipped'
