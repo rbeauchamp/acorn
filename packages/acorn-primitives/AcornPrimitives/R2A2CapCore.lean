@@ -58,6 +58,10 @@ structure Config where
   utilDecay : Binary32
   oneMinusUtilDecay : Binary32
   metaStep : Binary32
+  lambdaV : Binary32
+  oneMinusLambdaV : Binary32
+  itoKappa : Binary32
+  normMin : Binary32
   gamma : Binary32
   epsilon : Binary32
   workPerStep : Nat
@@ -92,12 +96,16 @@ structure Config where
 @[expose] def defaultTieWindow : Binary32 := ⟨0x358637bd⟩
 @[expose] def defaultUtilDecay : Binary32 := ⟨0x3f7d70a4⟩
 @[expose] def defaultOneMinusUtilDecay : Binary32 := ⟨0x3c23d70a⟩
-@[expose] def defaultMetaStep : Binary32 := ⟨0x3a83126f⟩
+@[expose] def defaultMetaStep : Binary32 := ⟨0x3da3d70a⟩
+@[expose] def defaultLambdaV : Binary32 := ⟨0x3c23d70a⟩
+@[expose] def defaultOneMinusLambdaV : Binary32 := ⟨0x3f7d70a4⟩
+@[expose] def defaultItoKappa : Binary32 := ⟨0x3f000000⟩
+@[expose] def defaultNormMin : Binary32 := ⟨0x00800000⟩
 @[expose] def defaultGamma : Binary32 := ⟨0x3f733333⟩
 @[expose] def defaultEpsilon : Binary32 := ⟨0x3d4ccccd⟩
 
 @[expose] def defaultUnitWork (maxTokens maxScalars actCount : Nat) : Nat :=
-  2 * maxTokens + 2 * maxScalars + 523 * actCount + 14864
+  2 * (maxTokens + maxScalars) + 523 * actCount + 14865
 
 @[expose] def Config.forWire (w : Acorn.Wire.WireInterface) : Config where
   tokenBuckets := 32
@@ -126,9 +134,14 @@ structure Config where
   utilDecay := defaultUtilDecay
   oneMinusUtilDecay := defaultOneMinusUtilDecay
   metaStep := defaultMetaStep
+  lambdaV := defaultLambdaV
+  oneMinusLambdaV := defaultOneMinusLambdaV
+  itoKappa := defaultItoKappa
+  normMin := defaultNormMin
   gamma := defaultGamma
   epsilon := defaultEpsilon
-  workPerStep := defaultUnitWork w.iface.maxTokens w.iface.maxScalars w.iface.maxActions.word.toNat
+  workPerStep :=
+    defaultUnitWork w.iface.maxTokens w.iface.maxScalars w.iface.maxActions.word.toNat
 
 @[expose] def isFiniteBits32 (bits : UInt32) : Bool :=
   ((bits >>> 23) &&& 0xff) != 0xff
@@ -230,6 +243,35 @@ structure R2A2CapOps where
 @[expose, noinline] def selectTieOp (ops : R2A2CapOps) (cfg : Config)
     (q qMax : Binary32) : Bool :=
   ops.selectTie cfg q qMax
+
+@[expose, noinline] def maxEmaUpdate (ops : R2A2CapOps)
+    (lv oneMinusLv vOld mag : Binary32) : Binary32 :=
+  let m := abs32 (admitOp ops mag)
+  let vDec := admitOp ops ((oneMinusLv.mul (admitOp ops vOld)).add (lv.mul m))
+  if vDec.less m then m else vDec
+
+@[expose, noinline] def maxEmaNorm (ops : R2A2CapOps) (normMin g vNew : Binary32) : Binary32 :=
+  if vNew.less normMin then .zero
+  else (admitOp ops (g.div vNew)).saturate Binary32.one.negate Binary32.one
+
+@[expose, noinline] def applyRewNorm (ops : R2A2CapOps)
+    (cfg : Config) (sigmaR rewAdmitted : Binary32) : Binary32 × Binary32 :=
+  let ar := abs32 rewAdmitted
+  if ar == .zero then (sigmaR, .zero)
+  else
+    let sigmaR' := maxEmaUpdate ops cfg.lambdaV cfg.oneMinusLambdaV sigmaR ar
+    (sigmaR', maxEmaNorm ops cfg.normMin rewAdmitted sigmaR')
+
+@[expose, noinline] def computeDb (ops : R2A2CapOps)
+    (cfg : Config) (td xi hi vOld : Binary32) : Binary32 × Binary32 :=
+  if abs32 xi == .zero then (vOld, .zero)
+  else
+    let g := admitOp ops ((td.mul xi).mul hi)
+    let vNew := maxEmaUpdate ops cfg.lambdaV cfg.oneMinusLambdaV vOld (abs32 g)
+    let u := maxEmaNorm ops cfg.normMin g vNew
+    let lin := admitOp ops (cfg.metaStep.mul u)
+    let dB := admitOp ops (lin.sub (admitOp ops (cfg.itoKappa.mul (lin.mul lin))))
+    (vNew, dB)
 
 
 inductive R2A2CapSite where
@@ -372,17 +414,21 @@ structure SparseParams where
   valB : Array Binary32
   gateW : Array Binary32
   gateB : Array Binary32
+  vSp : Array Binary32
 
 structure ReadoutParams where
   wLin : Array Binary32
   betaLin : Array Binary32
   hLin : Array Binary32
+  vLin : Array Binary32
   wNl : Array Binary32
   betaNl : Array Binary32
   hNl : Array Binary32
+  vNl : Array Binary32
   wBias : Array Binary32
   betaBias : Array Binary32
   hBias : Array Binary32
+  vBias : Array Binary32
 
 structure UnitStats where
   fMean : Array Binary32
@@ -403,6 +449,7 @@ structure AgentState (w : Acorn.Wire.WireInterface) where
   rng : Acorn.Rng.Xoshiro256
   stepCount : Nat
   gtAccrual : Binary32
+  sigmaR : Binary32
   sparse : SparseParams
   head : ReadoutParams
   stats : UnitStats
@@ -435,29 +482,40 @@ structure R2A2CapKernel where
   let bLin0 := updateBetaOp ops cfg .linear (Portable.ln cfg.alphaInitLin) .zero
   let bNl0 := updateBetaOp ops cfg .nonlinear (Portable.ln cfg.alphaInitNl) .zero
   let bBias0 := updateBetaOp ops cfg .bias (Portable.ln cfg.alphaInitBias) .zero
+  let zBank := Array.replicate cfg.bankSize .zero
+  let nLin := actCount * cfg.obsDim
+  let zLin := Array.replicate nLin .zero
+  let nNl := actCount * cfg.bankSize
+  let zNl := Array.replicate nNl .zero
+  let zAct := Array.replicate actCount .zero
   { cfg := cfg
     rng := rng2
     stepCount := 0
     gtAccrual := .zero
+    sigmaR := .zero
     sparse :=
       { valW := valW
-        valB := Array.replicate cfg.bankSize .zero
+        valB := zBank
         gateW := gateW
-        gateB := Array.replicate cfg.bankSize .zero }
+        gateB := zBank
+        vSp := zBank }
     head :=
-      { wLin := Array.replicate (actCount * cfg.obsDim) .zero
-        betaLin := Array.replicate (actCount * cfg.obsDim) bLin0
-        hLin := Array.replicate (actCount * cfg.obsDim) .zero
-        wNl := Array.replicate (actCount * cfg.bankSize) .zero
-        betaNl := Array.replicate (actCount * cfg.bankSize) bNl0
-        hNl := Array.replicate (actCount * cfg.bankSize) .zero
-        wBias := Array.replicate actCount .zero
+      { wLin := zLin
+        betaLin := Array.replicate nLin bLin0
+        hLin := zLin
+        vLin := zLin
+        wNl := zNl
+        betaNl := Array.replicate nNl bNl0
+        hNl := zNl
+        vNl := zNl
+        wBias := zAct
         betaBias := Array.replicate actCount bBias0
-        hBias := Array.replicate actCount .zero }
+        hBias := zAct
+        vBias := zAct }
     stats :=
-      { fMean := Array.replicate cfg.bankSize .zero
-        fVar := Array.replicate cfg.bankSize .zero
-        rankUtil := Array.replicate cfg.bankSize .zero
+      { fMean := zBank
+        fVar := zBank
+        rankUtil := zBank
         unitAge := Array.replicate cfg.bankSize 0 }
     prev := none }
 
@@ -606,6 +664,16 @@ theorem AgentState.initial_sizes (w : Acorn.Wire.WireInterface) (cfg : Config) (
   · exact Array.size_replicate
   · exact Array.size_replicate
   · exact Array.size_replicate
+
+theorem AgentState.initial_selfScale_sizes (w : Acorn.Wire.WireInterface) (cfg : Config)
+    (seed : UInt64) :
+    let s0 := AgentState.initial w cfg seed
+    s0.sigmaR = .zero ∧
+    s0.sparse.vSp.size = cfg.bankSize ∧
+    s0.head.vLin.size = w.iface.maxActions.word.toNat * cfg.obsDim ∧
+    s0.head.vNl.size = w.iface.maxActions.word.toNat * cfg.bankSize ∧
+    s0.head.vBias.size = w.iface.maxActions.word.toNat :=
+  ⟨rfl, Array.size_replicate, Array.size_replicate, Array.size_replicate, Array.size_replicate⟩
 
 
 theorem setB32_size (arr : Array Binary32) (idx : Nat) (val : Binary32) :

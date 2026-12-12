@@ -367,8 +367,8 @@ theorem r2a2CapKernel_valid : kernelValid r2a2CapKernel := by
         intro w
         rw [hF, r2a2CapWireFactory_envelope_eq]
         unfold r2a2CapEnvelope Config.forWire defaultUnitWork
-        have hBound : 2 * w.iface.maxTokens + 2 * w.iface.maxScalars +
-            523 * w.iface.maxActions.word.toNat + 14864 < 2 ^ 64 := by
+        have hBound : 2 * (w.iface.maxTokens + w.iface.maxScalars) +
+            523 * w.iface.maxActions.word.toNat + 14865 < 2 ^ 64 := by
           have h1 : w.iface.maxTokens ≤ Acorn.Wire.maxWireTokens := w.tokensBounded
           have h2 : w.iface.maxScalars ≤ Acorn.Wire.maxWireScalars := w.scalarsBounded
           have h3 : w.iface.maxActions.word.toNat ≤ Acorn.Wire.maxWireActions := w.actionsBounded
@@ -376,8 +376,8 @@ theorem r2a2CapKernel_valid : kernelValid r2a2CapKernel := by
           unfold Acorn.Wire.maxWireScalars at h2
           unfold Acorn.Wire.maxWireActions at h3
           omega
-        change 0 < (UInt64.ofNat (2 * w.iface.maxTokens + 2 * w.iface.maxScalars +
-          523 * w.iface.maxActions.word.toNat + 14864)).toNat
+        change 0 < (UInt64.ofNat (2 * (w.iface.maxTokens + w.iface.maxScalars) +
+          523 * w.iface.maxActions.word.toNat + 14865)).toNat
         rw [UInt64.toNat_ofNat', Nat.mod_eq_of_lt hBound]
         omega
       stepLegal := by rw [hF]; exact r2a2CapWireFactory_legal
@@ -615,11 +615,12 @@ def lobotomizedStubFactory : PolyWireFactory WireState where
       rng := Acorn.Rng.Xoshiro256.seed seed
       stepCount := 0
       gtAccrual := .zero
-      sparse := { valW := #[], valB := #[], gateW := #[], gateB := #[] }
+      sigmaR := .zero
+      sparse := { valW := #[], valB := #[], gateW := #[], gateB := #[], vSp := #[] }
       head :=
-        { wLin := #[], betaLin := #[], hLin := #[],
-          wNl := #[], betaNl := #[], hNl := #[],
-          wBias := #[], betaBias := #[], hBias := #[] }
+        { wLin := #[], betaLin := #[], hLin := #[], vLin := #[],
+          wNl := #[], betaNl := #[], hNl := #[], vNl := #[],
+          wBias := #[], betaBias := #[], hBias := #[], vBias := #[] }
       stats := { fMean := #[], fVar := #[], rankUtil := #[], unitAge := #[] }
       prev := none }
   step w s _ := (⟨0, w.iface.maxActions.positive⟩, s)

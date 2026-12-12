@@ -323,6 +323,18 @@ def r2a2CapRequired : LeanIntent.Required r2a2CapDeliverable where
     ⟨R2A2CapImplementation.selectTie32_overflow_false⟩,
     ⟨R2A2CapImplementation.r2a2CapWireFactory_session_handshake_and_step⟩,
     ⟨R2A2CapImplementation.r2a2CapWireFactory_twoStep_wBias_changes⟩,
+    ⟨R2A2CapImplementation.abs32_finite_and_val⟩,
+    ⟨R2A2CapImplementation.maxEmaUpdate_props⟩,
+    ⟨R2A2CapImplementation.maxEmaNorm_props⟩,
+    ⟨R2A2CapImplementation.applyRewNorm_props⟩,
+    ⟨R2A2CapImplementation.applyRewNorm_unit_from_zero⟩,
+    ⟨R2A2CapImplementation.computeDb_props⟩,
+    ⟨R2A2CapImplementation.computeDb_default_ito_bounded⟩,
+    ⟨R2A2CapImplementation.sparseUnitSteps_props⟩,
+    ⟨R2A2CapImplementation.updateBlockBetas_h1f_inactive_preserved⟩,
+    ⟨R2A2CapImplementation.replaceGtSparse_zeros_vSp⟩,
+    ⟨R2A2CapImplementation.replaceGtHead_zeros_vNl⟩,
+    ⟨R2A2CapImplementation.applyGtReplacement_zeros_selfScale⟩,
     ⟨R2A2CapImplementation.r2a2CapKernel_valid⟩,
     ⟨R2A2CapImplementation.r2a2CapView_refutes_of_not_valid⟩]
 

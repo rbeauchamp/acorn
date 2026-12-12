@@ -240,13 +240,17 @@ def r2a2CapPolyAgent (w : WireInterface) (seed : UInt64) : PolyAgent w.iface :=
   wireFactoryToPolyAgent r2a2CapWireFactory w seed (r2a2CapWireFactory_legal w)
 
 structure R2A2CapLearned where
+  sigmaR : Binary32
   sparse : SparseParams
   wLin : Array Binary32
   betaLin : Array Binary32
+  vLin : Array Binary32
   wNl : Array Binary32
   betaNl : Array Binary32
+  vNl : Array Binary32
   wBias : Array Binary32
   betaBias : Array Binary32
+  vBias : Array Binary32
   fMean : Array Binary32
   fVar : Array Binary32
   rankUtil : Array Binary32
@@ -270,13 +274,17 @@ def r2a2CapMemoryPartition (w : WireInterface) : MemoryPartition (WireState w) w
   Pending := Option (PrevRecord w.iface.maxActions.word.toNat)
   Auxiliary := R2A2CapAuxiliary
   learned s :=
-    { sparse := s.sparse
+    { sigmaR := s.sigmaR
+      sparse := s.sparse
       wLin := s.head.wLin
       betaLin := s.head.betaLin
+      vLin := s.head.vLin
       wNl := s.head.wNl
       betaNl := s.head.betaNl
+      vNl := s.head.vNl
       wBias := s.head.wBias
       betaBias := s.head.betaBias
+      vBias := s.head.vBias
       fMean := s.stats.fMean
       fVar := s.stats.fVar
       rankUtil := s.stats.rankUtil
@@ -294,16 +302,16 @@ def r2a2CapMemoryPartition (w : WireInterface) : MemoryPartition (WireState w) w
       unitAge := s.stats.unitAge }
   sealed m₁ m₂ hL hC hP hA := by
     cases m₁ with
-    | mk cfg₁ rng₁ sc₁ gt₁ sp₁ hd₁ st₁ pr₁ =>
+    | mk cfg₁ rng₁ sc₁ gt₁ sig₁ sp₁ hd₁ st₁ pr₁ =>
       cases m₂ with
-      | mk cfg₂ rng₂ sc₂ gt₂ sp₂ hd₂ st₂ pr₂ =>
+      | mk cfg₂ rng₂ sc₂ gt₂ sig₂ sp₂ hd₂ st₂ pr₂ =>
         cases hd₁
         cases hd₂
         cases st₁
         cases st₂
         simp only [R2A2CapLearned.mk.injEq, R2A2CapCredit.mk.injEq,
           R2A2CapAuxiliary.mk.injEq] at hL hC hP hA
-        obtain ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, _⟩ := hL
+        obtain ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, _⟩ := hL
         obtain ⟨rfl, rfl, rfl⟩ := hC
         obtain ⟨rfl, rfl, rfl, rfl, rfl⟩ := hA
         subst hP
@@ -678,17 +686,21 @@ def r2a2CapDummyState (w : WireInterface) (preL : R2A2CapLearned)
     rng := aux.rng
     stepCount := aux.stepCount
     gtAccrual := aux.gtAccrual
+    sigmaR := preL.sigmaR
     sparse := preL.sparse
     head :=
       { wLin := preL.wLin
         betaLin := preL.betaLin
         hLin := #[]
+        vLin := preL.vLin
         wNl := preL.wNl
         betaNl := preL.betaNl
         hNl := #[]
+        vNl := preL.vNl
         wBias := preL.wBias
         betaBias := preL.betaBias
-        hBias := #[] }
+        hBias := #[]
+        vBias := preL.vBias }
     stats :=
       { fMean := preL.fMean
         fVar := preL.fVar
@@ -764,7 +776,11 @@ private theorem stepCoreUpdate_prev_eq_findIdx? (w : WireInterface) (m : WireSta
   let st1 : AgentState w := { m with rng := rng1 }
   let st2 := (match st1.prev with
     | none => CostedWith.pure (σ := Acorn.R2A2Cap.R2A2CapSite) st1
-    | some pr => learnFromPrevCosted defaultR2A2CapOps st1 pr rew qAct).val
+    | some pr =>
+      CostedWith.bind
+        (CostedWith.op .scalarOp (applyRewNorm defaultR2A2CapOps st1.cfg st1.sigmaR rew))
+        fun rn =>
+          learnFromPrevCosted defaultR2A2CapOps { st1 with sigmaR := rn.1 } pr rn.2 qAct).val
   have hSt2 : st2.stats = m.stats ∧ st2.cfg = m.cfg := by
     dsimp only [st2]
     cases hP : st1.prev with
@@ -772,7 +788,8 @@ private theorem stepCoreUpdate_prev_eq_findIdx? (w : WireInterface) (m : WireSta
       simp only [CostedWith.pure_val]
       exact ⟨rfl, rfl⟩
     | some pr =>
-      exact learnFromPrev_stats_cfg defaultR2A2CapOps st1 pr rew qAct
+      simp only [costedBind_val, CostedWith.op_val]
+      exact learnFromPrev_stats_cfg defaultR2A2CapOps _ pr _ qAct
   have hSt3 := updateUtilities_unitAge_pos defaultR2A2CapOps st2 feats
     (by rw [hSt2.1, hSt2.2]; exact hAgeSz)
   let st3 := (updateUtilitiesCosted defaultR2A2CapOps st2 feats).val
@@ -843,15 +860,15 @@ theorem r2a2Cap_pendingMarkovOverwrite (w : WireInterface) :
 
 private theorem stateEquiv_symm {w : WireInterface} {s1 s2 : WireState w}
     (h : StateEquiv w s1 s2) : StateEquiv w s2 s1 := by
-  rcases h with ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14⟩
-  exact ⟨h2, h1, h3.symm, h4.symm, h5.symm, h6.symm, h7.symm, h8.symm, h9.symm, h10.symm,
+  rcases h with ⟨h1, h2, h3, h4, h5, h5s, h6, h7, h8, h9, h10, h11, h12, h13, h14⟩
+  exact ⟨h2, h1, h3.symm, h4.symm, h5.symm, h5s.symm, h6.symm, h7.symm, h8.symm, h9.symm, h10.symm,
     h12, h11, fun i => (h13 i).symm, h14.symm⟩
 
 private theorem stateEquiv_trans {w : WireInterface} {s1 s2 s3 : WireState w}
     (h12 : StateEquiv w s1 s2) (h23 : StateEquiv w s2 s3) : StateEquiv w s1 s3 := by
-  rcases h12 with ⟨a1, _, a3, a4, a5, a6, a7, a8, a9, a10, a11, _, a13, a14⟩
-  rcases h23 with ⟨_, b2, b3, b4, b5, b6, b7, b8, b9, b10, _, b12, b13, b14⟩
-  exact ⟨a1, b2, a3.trans b3, a4.trans b4, a5.trans b5, a6.trans b6, a7.trans b7,
+  rcases h12 with ⟨a1, _, a3, a4, a5, a5s, a6, a7, a8, a9, a10, a11, _, a13, a14⟩
+  rcases h23 with ⟨_, b2, b3, b4, b5, b5s, b6, b7, b8, b9, b10, _, b12, b13, b14⟩
+  exact ⟨a1, b2, a3.trans b3, a4.trans b4, a5.trans b5, a5s.trans b5s, a6.trans b6, a7.trans b7,
     a8.trans b8, a9.trans b9, a10.trans b10, a11, b12, fun i => (a13 i).trans (b13 i),
     a14.trans b14⟩
 
@@ -860,7 +877,7 @@ private theorem r2a2Cap_parts_eq_of_stateEquiv {w : WireInterface} {s1 s2 : Wire
     (r2a2CapMemoryPartition w).learned s1 = (r2a2CapMemoryPartition w).learned s2 ∧
     (r2a2CapMemoryPartition w).credit s1 = (r2a2CapMemoryPartition w).credit s2 ∧
     (r2a2CapMemoryPartition w).pending s1 = (r2a2CapMemoryPartition w).pending s2 := by
-  rcases h with ⟨_, _, _, _, _, hSp, hHd, hFM, hFV, hRU, hSz1, hSz2, hAge, hPr⟩
+  rcases h with ⟨_, _, _, _, _, hSig, hSp, hHd, hFM, hFV, hRU, hSz1, hSz2, hAge, hPr⟩
   have hAgeMap : s1.stats.unitAge.map satMaturity = s2.stats.unitAge.map satMaturity := by
     apply Array.ext
     · rw [Array.size_map, Array.size_map, hSz1, hSz2]
@@ -877,7 +894,7 @@ private theorem r2a2Cap_parts_eq_of_stateEquiv {w : WireInterface} {s1 s2 : Wire
   refine ⟨?_, ?_, hPr⟩
   · unfold r2a2CapMemoryPartition
     dsimp only
-    rw [hSp, hHd, hFM, hFV, hRU, hAgeMap]
+    rw [hSig, hSp, hHd, hFM, hFV, hRU, hAgeMap]
   · unfold r2a2CapMemoryPartition
     dsimp only
     rw [hHd]

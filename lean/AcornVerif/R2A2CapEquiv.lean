@@ -14,6 +14,7 @@ namespace Acorn.R2A2Cap
   s1.rng = s2.rng ∧
   min c.maturity s1.stepCount = min c.maturity s2.stepCount ∧
   s1.gtAccrual = s2.gtAccrual ∧
+  s1.sigmaR = s2.sigmaR ∧
   s1.sparse = s2.sparse ∧
   s1.head = s2.head ∧
   s1.stats.fMean = s2.stats.fMean ∧
@@ -77,7 +78,7 @@ private theorem findGtVictim_stateEquiv {w : Acorn.Wire.WireInterface}
     (s1 s2 : AgentState w) (accrualReady : Bool) (hEq : StateEquiv w s1 s2) :
     (findGtVictimCosted defaultR2A2CapOps s1 accrualReady).val =
       (findGtVictimCosted defaultR2A2CapOps s2 accrualReady).val := by
-  rcases hEq with ⟨hC1, hC2, _, _, _, _, hHead, _, _, hRu, _, _, hAge, _⟩
+  rcases hEq with ⟨hC1, hC2, _, _, _, _, _, hHead, _, _, hRu, _, _, hAge, _⟩
   unfold findGtVictimCosted
   simp only [costedBind_val, CostedWith.op_val, CostedWith.arrayToList_val]
   have hMeanEq :
@@ -147,7 +148,8 @@ private theorem updateUtilities_stateEquiv {w : Acorn.Wire.WireInterface}
     (s1 s2 : AgentState w) (feats : Array Binary32) (hEq : StateEquiv w s1 s2) :
     StateEquiv w (updateUtilities defaultR2A2CapOps s1 feats)
       (updateUtilities defaultR2A2CapOps s2 feats) := by
-  rcases hEq with ⟨hC1, hC2, hRng, hStep, hAcc, hSp, hHead, hFM, hFV, hRu, hSz1, hSz2, hAge, hPrev⟩
+  rcases hEq with
+    ⟨hC1, hC2, hRng, hStep, hAcc, hSig, hSp, hHead, hFM, hFV, hRu, hSz1, hSz2, hAge, hPrev⟩
   unfold updateUtilities updateUtilitiesCosted
   simp only [costedBind_val, CostedWith.op_val]
   rw [foldNatCosted_val, foldNatCosted_val]
@@ -330,7 +332,7 @@ private theorem updateUtilities_stateEquiv {w : Acorn.Wire.WireInterface}
     simp only [costedBind_val, CostedWith.op_val]
   have _ := hStepFnEq
   rw [hLhsEq]
-  exact ⟨rfl, rfl, hRng, hStep, hAcc, hSp, rfl, hMain.1, hMain.2.1, hMain.2.2.1,
+  exact ⟨rfl, rfl, hRng, hStep, hAcc, hSig, hSp, rfl, hMain.1, hMain.2.1, hMain.2.2.1,
     hMain.2.2.2.1, hMain.2.2.2.2.1, hMain.2.2.2.2.2, hPrev⟩
 
 private theorem applyGtReplacement_stateEquiv {w : Acorn.Wire.WireInterface}
@@ -339,7 +341,8 @@ private theorem applyGtReplacement_stateEquiv {w : Acorn.Wire.WireInterface}
     let r2 := applyGtReplacement defaultR2A2CapOps s2
     r1.2 = r2.2 ∧ StateEquiv w r1.1 r2.1 := by
   have hEq0 := hEq
-  rcases hEq with ⟨hC1, hC2, hRng, hStep, hAcc, hSp, hHead, hFM, hFV, hRu, hSz1, hSz2, hAge, hPrev⟩
+  rcases hEq with
+    ⟨hC1, hC2, hRng, hStep, hAcc, hSig, hSp, hHead, hFM, hFV, hRu, hSz1, hSz2, hAge, hPrev⟩
   have hMat : (s1.cfg.maturity ≤ s1.stepCount) ↔ (s2.cfg.maturity ≤ s2.stepCount) := by
     rw [hC1, hC2]
     exact min_le_iff _ _ _ hStep
@@ -376,17 +379,19 @@ private theorem applyGtReplacement_stateEquiv {w : Acorn.Wire.WireInterface}
   cases h1 : gtA.less Binary32.one with
   | true =>
     simp only [↓reduceIte]
-    exact ⟨trivial, hC1, hC2, hRng, hStep, rfl, hSp, hHead, hFM, hFV, hRu, hSz1, hSz2, hAge, hPrev⟩
+    exact ⟨trivial, hC1, hC2, hRng, hStep, rfl, hSig, hSp, hHead, hFM, hFV, hRu, hSz1, hSz2,
+      hAge, hPrev⟩
   | false =>
     simp only [Bool.false_eq_true, ↓reduceIte]
     rw [hVic]
     cases (findGtVictimCosted defaultR2A2CapOps s2 true).val with
     | none =>
       simp only [CostedWith.op_val]
-      exact ⟨trivial, hC1, hC2, hRng, hStep, rfl, hSp, hHead, hFM, hFV, hRu, hSz1, hSz2, hAge, hPrev⟩
+      exact ⟨trivial, hC1, hC2, hRng, hStep, rfl, hSig, hSp, hHead, hFM, hFV, hRu, hSz1, hSz2,
+        hAge, hPrev⟩
     | some u =>
       simp only [costedBind_val, CostedWith.op_val]
-      refine ⟨trivial, hC1, hC2, ?_, hStep, rfl, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, hPrev⟩
+      refine ⟨trivial, hC1, hC2, ?_, hStep, rfl, hSig, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, hPrev⟩
       · rw [hC1, hC2, hSp, hRng]
       · rw [hC1, hC2, hSp, hRng]
       · rw [hC1, hC2, hFM, hHead]
@@ -461,75 +466,116 @@ private theorem stepCoreUpdate_respects_stateEquiv (w : Acorn.Wire.WireInterface
     StateEquiv w
       { (stepCoreUpdate defaultR2A2CapOps w s1 obs feats pPre qPre act qAct rng1 rew).2 with cfg := s1.cfg }
       { (stepCoreUpdate defaultR2A2CapOps w s2 obs feats pPre qPre act qAct rng1 rew).2 with cfg := s2.cfg } := by
-  rcases hEq with ⟨hC1, hC2, hRng, hStep, hAcc, hSp, hHead, hFM, hFV, hRu, hSz1, hSz2, hAge, hPrev⟩
+  rcases hEq with
+    ⟨hC1, hC2, hRng, hStep, hAcc, hSig, hSp, hHead, hFM, hFV, hRu, hSz1, hSz2, hAge, hPrev⟩
   unfold stepCoreUpdate stepCoreUpdateCosted
   simp only [costedBind_val, CostedWith.op_val]
   let st2_1 := (match ({ s1 with rng := rng1 } : AgentState w).prev with
     | none => CostedWith.pure (σ := R2A2CapSite) { s1 with rng := rng1 }
-    | some pr => learnFromPrevCosted defaultR2A2CapOps { s1 with rng := rng1 } pr rew qAct).val
+    | some pr =>
+      CostedWith.bind
+        (CostedWith.op .scalarOp (applyRewNorm defaultR2A2CapOps s1.cfg s1.sigmaR rew))
+        fun rn =>
+          learnFromPrevCosted defaultR2A2CapOps
+            { s1 with rng := rng1, sigmaR := rn.1 } pr rn.2 qAct).val
   let st2_2 := (match ({ s2 with rng := rng1 } : AgentState w).prev with
     | none => CostedWith.pure (σ := R2A2CapSite) { s2 with rng := rng1 }
-    | some pr => learnFromPrevCosted defaultR2A2CapOps { s2 with rng := rng1 } pr rew qAct).val
+    | some pr =>
+      CostedWith.bind
+        (CostedWith.op .scalarOp (applyRewNorm defaultR2A2CapOps s2.cfg s2.sigmaR rew))
+        fun rn =>
+          learnFromPrevCosted defaultR2A2CapOps
+            { s2 with rng := rng1, sigmaR := rn.1 } pr rn.2 qAct).val
   have hSt2 : StateEquiv w st2_1 st2_2 := by
     change StateEquiv w
       (match s1.prev with
        | none => CostedWith.pure (σ := R2A2CapSite) { s1 with rng := rng1 }
-       | some pr => learnFromPrevCosted defaultR2A2CapOps { s1 with rng := rng1 } pr rew qAct).val
+       | some pr =>
+         CostedWith.bind
+           (CostedWith.op .scalarOp (applyRewNorm defaultR2A2CapOps s1.cfg s1.sigmaR rew))
+           fun rn =>
+             learnFromPrevCosted defaultR2A2CapOps
+               { s1 with rng := rng1, sigmaR := rn.1 } pr rn.2 qAct).val
       (match s2.prev with
        | none => CostedWith.pure (σ := R2A2CapSite) { s2 with rng := rng1 }
-       | some pr => learnFromPrevCosted defaultR2A2CapOps { s2 with rng := rng1 } pr rew qAct).val
+       | some pr =>
+         CostedWith.bind
+           (CostedWith.op .scalarOp (applyRewNorm defaultR2A2CapOps s2.cfg s2.sigmaR rew))
+           fun rn =>
+             learnFromPrevCosted defaultR2A2CapOps
+               { s2 with rng := rng1, sigmaR := rn.1 } pr rn.2 qAct).val
     rw [hPrev]
     cases hP : s2.prev with
     | none =>
       simp only [CostedWith.pure_val]
-      exact ⟨hC1, hC2, rfl, hStep, hAcc, hSp, hHead, hFM, hFV, hRu, hSz1, hSz2, hAge, hP.symm ▸ rfl⟩
+      exact ⟨hC1, hC2, rfl, hStep, hAcc, hSig, hSp, hHead, hFM, hFV, hRu, hSz1, hSz2, hAge,
+        hP.symm ▸ rfl⟩
     | some pr =>
-      dsimp only
+      simp only [costedBind_val, CostedWith.op_val]
+      have hRnEq : applyRewNorm defaultR2A2CapOps s1.cfg s1.sigmaR rew =
+          applyRewNorm defaultR2A2CapOps s2.cfg s2.sigmaR rew := by
+        rw [hC1, hC2, hSig]
+      let rn := applyRewNorm defaultR2A2CapOps s2.cfg s2.sigmaR rew
+      rw [hRnEq]
       let x1 : AgentState w :=
-        AgentState.mk s1.cfg rng1 s1.stepCount s1.gtAccrual s1.sparse s1.head s1.stats (some pr)
+        AgentState.mk s1.cfg rng1 s1.stepCount s1.gtAccrual rn.1
+          s1.sparse s1.head s1.stats (some pr)
       let x2 : AgentState w :=
-        AgentState.mk s2.cfg rng1 s2.stepCount s2.gtAccrual s2.sparse s2.head s2.stats (some pr)
+        AgentState.mk s2.cfg rng1 s2.stepCount s2.gtAccrual rn.1
+          s2.sparse s2.head s2.stats (some pr)
       have hLSp :
-          (learnFromPrevCosted defaultR2A2CapOps x1 pr rew qAct).val.sparse =
-          (learnFromPrevCosted defaultR2A2CapOps x2 pr rew qAct).val.sparse := by
+          (learnFromPrevCosted defaultR2A2CapOps x1 pr rn.2 qAct).val.sparse =
+          (learnFromPrevCosted defaultR2A2CapOps x2 pr rn.2 qAct).val.sparse := by
         unfold learnFromPrevCosted
         simp only [costedBind_val, CostedWith.op_val, x1, x2]
         rw [hC1, hC2, hSp, hHead]
       have hLHd :
-          (learnFromPrevCosted defaultR2A2CapOps x1 pr rew qAct).val.head =
-          (learnFromPrevCosted defaultR2A2CapOps x2 pr rew qAct).val.head := by
+          (learnFromPrevCosted defaultR2A2CapOps x1 pr rn.2 qAct).val.head =
+          (learnFromPrevCosted defaultR2A2CapOps x2 pr rn.2 qAct).val.head := by
         unfold learnFromPrevCosted updateReadoutWeightsCosted updateHeadBetasCosted
         simp only [costedBind_val, CostedWith.op_val, x1, x2]
         rw [hC1, hC2, hHead]
-      have hLCfg1 : (learnFromPrevCosted defaultR2A2CapOps x1 pr rew qAct).val.cfg =
-          Config.forWire w := (learnFromPrev_cfg defaultR2A2CapOps x1 pr rew qAct).trans hC1
-      have hLCfg2 : (learnFromPrevCosted defaultR2A2CapOps x2 pr rew qAct).val.cfg =
-          Config.forWire w := (learnFromPrev_cfg defaultR2A2CapOps x2 pr rew qAct).trans hC2
-      have hLRng1 : (learnFromPrevCosted defaultR2A2CapOps x1 pr rew qAct).val.rng = rng1 := by
+      have hLCfg1 : (learnFromPrevCosted defaultR2A2CapOps x1 pr rn.2 qAct).val.cfg =
+          Config.forWire w := (learnFromPrev_cfg defaultR2A2CapOps x1 pr rn.2 qAct).trans hC1
+      have hLCfg2 : (learnFromPrevCosted defaultR2A2CapOps x2 pr rn.2 qAct).val.cfg =
+          Config.forWire w := (learnFromPrev_cfg defaultR2A2CapOps x2 pr rn.2 qAct).trans hC2
+      have hLRng1 : (learnFromPrevCosted defaultR2A2CapOps x1 pr rn.2 qAct).val.rng = rng1 := by
         unfold learnFromPrevCosted; simp only [costedBind_val, CostedWith.op_val, x1]
-      have hLRng2 : (learnFromPrevCosted defaultR2A2CapOps x2 pr rew qAct).val.rng = rng1 := by
+      have hLRng2 : (learnFromPrevCosted defaultR2A2CapOps x2 pr rn.2 qAct).val.rng = rng1 := by
         unfold learnFromPrevCosted; simp only [costedBind_val, CostedWith.op_val, x2]
-      have hLSt1 : (learnFromPrevCosted defaultR2A2CapOps x1 pr rew qAct).val.stepCount = s1.stepCount := by
+      have hLSt1 :
+          (learnFromPrevCosted defaultR2A2CapOps x1 pr rn.2 qAct).val.stepCount = s1.stepCount := by
         unfold learnFromPrevCosted; simp only [costedBind_val, CostedWith.op_val, x1]
-      have hLSt2 : (learnFromPrevCosted defaultR2A2CapOps x2 pr rew qAct).val.stepCount = s2.stepCount := by
+      have hLSt2 :
+          (learnFromPrevCosted defaultR2A2CapOps x2 pr rn.2 qAct).val.stepCount = s2.stepCount := by
         unfold learnFromPrevCosted; simp only [costedBind_val, CostedWith.op_val, x2]
-      have hLAcc1 : (learnFromPrevCosted defaultR2A2CapOps x1 pr rew qAct).val.gtAccrual = s1.gtAccrual := by
+      have hLAcc1 :
+          (learnFromPrevCosted defaultR2A2CapOps x1 pr rn.2 qAct).val.gtAccrual = s1.gtAccrual := by
         unfold learnFromPrevCosted; simp only [costedBind_val, CostedWith.op_val, x1]
-      have hLAcc2 : (learnFromPrevCosted defaultR2A2CapOps x2 pr rew qAct).val.gtAccrual = s2.gtAccrual := by
+      have hLAcc2 :
+          (learnFromPrevCosted defaultR2A2CapOps x2 pr rn.2 qAct).val.gtAccrual = s2.gtAccrual := by
         unfold learnFromPrevCosted; simp only [costedBind_val, CostedWith.op_val, x2]
-      have hLStat1 : (learnFromPrevCosted defaultR2A2CapOps x1 pr rew qAct).val.stats = s1.stats := by
+      have hLSig1 : (learnFromPrevCosted defaultR2A2CapOps x1 pr rn.2 qAct).val.sigmaR = rn.1 := by
         unfold learnFromPrevCosted; simp only [costedBind_val, CostedWith.op_val, x1]
-      have hLStat2 : (learnFromPrevCosted defaultR2A2CapOps x2 pr rew qAct).val.stats = s2.stats := by
+      have hLSig2 : (learnFromPrevCosted defaultR2A2CapOps x2 pr rn.2 qAct).val.sigmaR = rn.1 := by
         unfold learnFromPrevCosted; simp only [costedBind_val, CostedWith.op_val, x2]
-      have hLPrev1 : (learnFromPrevCosted defaultR2A2CapOps x1 pr rew qAct).val.prev = some pr := by
+      have hLStat1 :
+          (learnFromPrevCosted defaultR2A2CapOps x1 pr rn.2 qAct).val.stats = s1.stats := by
         unfold learnFromPrevCosted; simp only [costedBind_val, CostedWith.op_val, x1]
-      have hLPrev2 : (learnFromPrevCosted defaultR2A2CapOps x2 pr rew qAct).val.prev = some pr := by
+      have hLStat2 :
+          (learnFromPrevCosted defaultR2A2CapOps x2 pr rn.2 qAct).val.stats = s2.stats := by
+        unfold learnFromPrevCosted; simp only [costedBind_val, CostedWith.op_val, x2]
+      have hLPrev1 :
+          (learnFromPrevCosted defaultR2A2CapOps x1 pr rn.2 qAct).val.prev = some pr := by
+        unfold learnFromPrevCosted; simp only [costedBind_val, CostedWith.op_val, x1]
+      have hLPrev2 :
+          (learnFromPrevCosted defaultR2A2CapOps x2 pr rn.2 qAct).val.prev = some pr := by
         unfold learnFromPrevCosted; simp only [costedBind_val, CostedWith.op_val, x2]
       change StateEquiv w
-        (learnFromPrevCosted defaultR2A2CapOps x1 pr rew qAct).val
-        (learnFromPrevCosted defaultR2A2CapOps x2 pr rew qAct).val
-      refine ⟨hLCfg1, hLCfg2, hLRng1.trans hLRng2.symm, ?_, ?_, hLSp, hLHd, ?_, ?_, ?_,
-        ?_, ?_, ?_, ?_⟩
+        (learnFromPrevCosted defaultR2A2CapOps x1 pr rn.2 qAct).val
+        (learnFromPrevCosted defaultR2A2CapOps x2 pr rn.2 qAct).val
+      refine ⟨hLCfg1, hLCfg2, hLRng1.trans hLRng2.symm, ?_, ?_, hLSig1.trans hLSig2.symm,
+        hLSp, hLHd, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
       · rw [hLSt1, hLSt2]; exact hStep
       · rw [hLAcc1, hLAcc2]; exact hAcc
       · rw [hLStat1, hLStat2]; exact hFM
@@ -545,12 +591,12 @@ private theorem stepCoreUpdate_respects_stateEquiv (w : Acorn.Wire.WireInterface
   have hSt3Inc : StateEquiv w
       { st3_1 with stepCount := st3_1.stepCount + 1 }
       { st3_2 with stepCount := st3_2.stepCount + 1 } := by
-    rcases hSt3 with ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14⟩
-    exact ⟨a1, a2, a3, min_succ_eq _ _ _ a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14⟩
+    rcases hSt3 with ⟨a1, a2, a3, a4, a5, a5s, a6, a7, a8, a9, a10, a11, a12, a13, a14⟩
+    exact ⟨a1, a2, a3, min_succ_eq _ _ _ a4, a5, a5s, a6, a7, a8, a9, a10, a11, a12, a13, a14⟩
   have hSt4 := applyGtReplacement_stateEquiv _ _ hSt3Inc
   rcases hSt4 with ⟨hRepEq, hS4⟩
-  rcases hS4 with ⟨_, _, b3, b4, b5, b6, b7, b8, b9, b10, b11, b12, b13, _⟩
-  refine ⟨hC1, hC2, b3, b4, b5, b6, b7, b8, b9, b10, b11, b12, b13, ?_⟩
+  rcases hS4 with ⟨_, _, b3, b4, b5, b5s, b6, b7, b8, b9, b10, b11, b12, b13, _⟩
+  refine ⟨hC1, hC2, b3, b4, b5, b5s, b6, b7, b8, b9, b10, b11, b12, b13, ?_⟩
   have hWrap : ∀ r1 r2 : Option Nat, r1 = r2 →
       (let p1 := match r1 with
         | none => (feats, pPre, qPre)
@@ -608,8 +654,8 @@ theorem r2a2CapStep_respects_stateEquiv (w : Acorn.Wire.WireInterface) (s1 s2 : 
     StateEquiv w (r2a2CapStep w s1 percept).2 (r2a2CapStep w s2 percept).2 := by
   have hCfg : s1.cfg = s2.cfg := hEq.1.trans hEq.2.1.symm
   have hRng : s1.rng = s2.rng := hEq.2.2.1
-  have hSp : s1.sparse = s2.sparse := hEq.2.2.2.2.2.1
-  have hHead : s1.head = s2.head := hEq.2.2.2.2.2.2.1
+  have hSp : s1.sparse = s2.sparse := hEq.2.2.2.2.2.2.1
+  have hHead : s1.head = s2.head := hEq.2.2.2.2.2.2.2.1
   let obs := (encodeObsCosted defaultR2A2CapOps s2.cfg percept.obs).val
   let fwd := (forwardBankCosted defaultR2A2CapOps s2 obs).val
   let qVals := (evalQValuesCosted defaultR2A2CapOps s2 obs fwd.1).val
@@ -917,17 +963,28 @@ private theorem agesToVector?_agesToArray (v : Vector (Fin r2a2CapMaturityCap) r
   simp only [Vector.getElem_ofFn, agesToArray, mapVectorToArray, Array.getElem_map]
   exact satMaturity_self v[i]
 
+private theorem finiteArrayToVector?_toArray_nl (a : Nat)
+    (v : Vector Acorn.DiagonalRtu.Finite32 (a * r2a2CapBankSize)) :
+    finiteArrayToVector? (a * r2a2CapObsDim) (finiteVectorToArray v) = some v :=
+  finiteArrayToVector?_toArray v
+
+private theorem boundedArrayToVector?_toArray_nl (range : Interval32) (a : Nat)
+    (v : Vector (Bounded32 range) (a * r2a2CapBankSize)) :
+    boundedArrayToVector? range (a * r2a2CapObsDim) (boundedVectorToArray v) = some v :=
+  boundedArrayToVector?_toArray v
+
 theorem R2A2CapSnapshot.ofState_toState (w : Acorn.Wire.WireInterface)
     (snap : R2A2CapSnapshot w) :
     R2A2CapSnapshot.ofState w (snap.toState w) = some snap := by
   cases snap with
-  | mk rng stepCount gtAccrual sparse head stats prev =>
+  | mk rng stepCount gtAccrual sigmaR sparse head stats prev =>
     unfold R2A2CapSnapshot.ofState R2A2CapSnapshot.toState
     unfold sparseOfParams? sparseToParams readoutOfParams?
       readoutToParams statsOfUnitStats? statsToUnitStats
     dsimp only
     simp only [admitNonZeroXoshiro_self, Acorn.DiagonalRtu.Finite32.admit_self,
       finiteArrayToVector?_toArray, boundedArrayToVector?_toArray,
+      finiteArrayToVector?_toArray_nl, boundedArrayToVector?_toArray_nl,
       agesToVector?_agesToArray, satMaturity_self, bind, Option.bind]
     cases prev with
     | none => rfl
@@ -1016,15 +1073,19 @@ private theorem boundedVectorToArray_all {range : Interval32} {n : Nat}
   have hGW : s.sparse.gateW.size = r2a2CapSparseCount := by
     simpa [Config.forWire, r2a2CapSparseCount] using hWf.gateWSize
   have hGB : s.sparse.gateB.size = r2a2CapBankSize := hWf.gateBSize
+  have hVS : s.sparse.vSp.size = r2a2CapBankSize := hWf.vSpSize
   have hWL : s.head.wLin.size = w.iface.maxActions.word.toNat * r2a2CapObsDim := hWf.wLinSize
   have hBL : s.head.betaLin.size = w.iface.maxActions.word.toNat * r2a2CapObsDim := hWf.betaLinSize
   have hHL : s.head.hLin.size = w.iface.maxActions.word.toNat * r2a2CapObsDim := hWf.hLinSize
+  have hVL : s.head.vLin.size = w.iface.maxActions.word.toNat * r2a2CapObsDim := hWf.vLinSize
   have hWN : s.head.wNl.size = w.iface.maxActions.word.toNat * r2a2CapBankSize := hWf.wNlSize
   have hBN : s.head.betaNl.size = w.iface.maxActions.word.toNat * r2a2CapBankSize := hWf.betaNlSize
   have hHN : s.head.hNl.size = w.iface.maxActions.word.toNat * r2a2CapBankSize := hWf.hNlSize
+  have hVN : s.head.vNl.size = w.iface.maxActions.word.toNat * r2a2CapBankSize := hWf.vNlSize
   have hWB : s.head.wBias.size = w.iface.maxActions.word.toNat := hWf.wBiasSize
   have hBB : s.head.betaBias.size = w.iface.maxActions.word.toNat := hWf.betaBiasSize
   have hHB : s.head.hBias.size = w.iface.maxActions.word.toNat := hWf.hBiasSize
+  have hVBias : s.head.vBias.size = w.iface.maxActions.word.toNat := hWf.vBiasSize
   have hFM : s.stats.fMean.size = r2a2CapBankSize := hWf.fMeanSize
   have hFV : s.stats.fVar.size = r2a2CapBankSize := hWf.fVarSize
   have hRU : s.stats.rankUtil.size = r2a2CapBankSize := hWf.rankUtilSize
@@ -1033,20 +1094,24 @@ private theorem boundedVectorToArray_all {range : Interval32} {n : Nat}
     ⟨mkFiniteVec r2a2CapSparseCount s.sparse.valW hVW hWf.valWFinite,
      mkFiniteVec r2a2CapBankSize s.sparse.valB hVB hWf.valBFinite,
      mkFiniteVec r2a2CapSparseCount s.sparse.gateW hGW hWf.gateWFinite,
-     mkFiniteVec r2a2CapBankSize s.sparse.gateB hGB hWf.gateBFinite⟩
+     mkFiniteVec r2a2CapBankSize s.sparse.gateB hGB hWf.gateBFinite,
+     mkFiniteVec r2a2CapBankSize s.sparse.vSp hVS hWf.vSpFinite⟩
   let hd : ReadoutSnapshot w.iface.maxActions.word.toNat :=
     ⟨mkFiniteVec (w.iface.maxActions.word.toNat * r2a2CapObsDim) s.head.wLin hWL hWf.wLinFinite,
      mkBoundedVec r2a2CapBetaLinRange (w.iface.maxActions.word.toNat * r2a2CapObsDim)
        s.head.betaLin hBL hWf.betaLinBounded,
      mkFiniteVec (w.iface.maxActions.word.toNat * r2a2CapObsDim) s.head.hLin hHL hWf.hLinFinite,
+     mkFiniteVec (w.iface.maxActions.word.toNat * r2a2CapObsDim) s.head.vLin hVL hWf.vLinFinite,
      mkFiniteVec (w.iface.maxActions.word.toNat * r2a2CapBankSize) s.head.wNl hWN hWf.wNlFinite,
      mkBoundedVec r2a2CapBetaNlRange (w.iface.maxActions.word.toNat * r2a2CapBankSize)
        s.head.betaNl hBN hWf.betaNlBounded,
      mkFiniteVec (w.iface.maxActions.word.toNat * r2a2CapBankSize) s.head.hNl hHN hWf.hNlFinite,
+     mkFiniteVec (w.iface.maxActions.word.toNat * r2a2CapBankSize) s.head.vNl hVN hWf.vNlFinite,
      mkFiniteVec w.iface.maxActions.word.toNat s.head.wBias hWB hWf.wBiasFinite,
      mkBoundedVec r2a2CapBetaBiasRange w.iface.maxActions.word.toNat
        s.head.betaBias hBB hWf.betaBiasBounded,
-     mkFiniteVec w.iface.maxActions.word.toNat s.head.hBias hHB hWf.hBiasFinite⟩
+     mkFiniteVec w.iface.maxActions.word.toNat s.head.hBias hHB hWf.hBiasFinite,
+     mkFiniteVec w.iface.maxActions.word.toNat s.head.vBias hVBias hWf.vBiasFinite⟩
   let st : UnitStatsSnapshot :=
     ⟨mkFiniteVec r2a2CapBankSize s.stats.fMean hFM hWf.fMeanFinite,
      mkFiniteVec r2a2CapBankSize s.stats.fVar hFV hWf.fVarFinite,
@@ -1056,7 +1121,7 @@ private theorem boundedVectorToArray_all {range : Interval32} {n : Nat}
   let pr : Option (PrevSnapshot w.iface.maxActions.word.toNat) :=
     prevOfWellFormedOpt w s.prev hWf.prevWf
   ⟨⟨s.rng, hWf.rngNonzero⟩, satMaturity s.stepCount, ⟨s.gtAccrual, hWf.gtAccrualFinite⟩,
-    sp, hd, st, pr⟩
+    ⟨s.sigmaR, hWf.sigmaRFinite⟩, sp, hd, st, pr⟩
 
 theorem R2A2CapSnapshot.toState_wellFormed (w : Acorn.Wire.WireInterface)
     (snap : R2A2CapSnapshot w) : WellFormedState w (snap.toState w) := by
@@ -1064,6 +1129,7 @@ theorem R2A2CapSnapshot.toState_wellFormed (w : Acorn.Wire.WireInterface)
     { cfgEq := rfl
       rngNonzero := snap.rng.property
       gtAccrualFinite := snap.gtAccrual.finite
+      sigmaRFinite := snap.sigmaR.finite
       valWSize := by
         unfold R2A2CapSnapshot.toState sparseToParams
         simpa [Config.forWire, r2a2CapSparseCount] using finiteVectorToArray_size snap.sparse.valW
@@ -1076,24 +1142,32 @@ theorem R2A2CapSnapshot.toState_wellFormed (w : Acorn.Wire.WireInterface)
       gateWFinite := finiteVectorToArray_all snap.sparse.gateW
       gateBSize := finiteVectorToArray_size snap.sparse.gateB
       gateBFinite := finiteVectorToArray_all snap.sparse.gateB
+      vSpSize := finiteVectorToArray_size snap.sparse.vSp
+      vSpFinite := finiteVectorToArray_all snap.sparse.vSp
       wLinSize := finiteVectorToArray_size snap.head.wLin
       wLinFinite := finiteVectorToArray_all snap.head.wLin
       betaLinSize := boundedVectorToArray_size snap.head.betaLin
       betaLinBounded := boundedVectorToArray_all snap.head.betaLin
       hLinSize := finiteVectorToArray_size snap.head.hLin
       hLinFinite := finiteVectorToArray_all snap.head.hLin
+      vLinSize := finiteVectorToArray_size snap.head.vLin
+      vLinFinite := finiteVectorToArray_all snap.head.vLin
       wNlSize := finiteVectorToArray_size snap.head.wNl
       wNlFinite := finiteVectorToArray_all snap.head.wNl
       betaNlSize := boundedVectorToArray_size snap.head.betaNl
       betaNlBounded := boundedVectorToArray_all snap.head.betaNl
       hNlSize := finiteVectorToArray_size snap.head.hNl
       hNlFinite := finiteVectorToArray_all snap.head.hNl
+      vNlSize := finiteVectorToArray_size snap.head.vNl
+      vNlFinite := finiteVectorToArray_all snap.head.vNl
       wBiasSize := finiteVectorToArray_size snap.head.wBias
       wBiasFinite := finiteVectorToArray_all snap.head.wBias
       betaBiasSize := boundedVectorToArray_size snap.head.betaBias
       betaBiasBounded := boundedVectorToArray_all snap.head.betaBias
       hBiasSize := finiteVectorToArray_size snap.head.hBias
       hBiasFinite := finiteVectorToArray_all snap.head.hBias
+      vBiasSize := finiteVectorToArray_size snap.head.vBias
+      vBiasFinite := finiteVectorToArray_all snap.head.vBias
       fMeanSize := finiteVectorToArray_size snap.stats.fMean
       fMeanFinite := finiteVectorToArray_all snap.stats.fMean
       fVarSize := finiteVectorToArray_size snap.stats.fVar
@@ -1152,19 +1226,21 @@ private theorem prevRecord_mk_eq {n : Nat} (p : PrevRecord n) {o f pp qp : Array
     PrevRecord.mk o f pp qp p.action p.qVal = p := by
   cases p; subst ho; subst hf; subst hp; subst hq; rfl
 
-private theorem sparseParams_mk_eq (sp : SparseParams) {vw vb gw gb : Array Binary32}
-    (h1 : vw = sp.valW) (h2 : vb = sp.valB) (h3 : gw = sp.gateW) (h4 : gb = sp.gateB) :
-    SparseParams.mk vw vb gw gb = sp := by
-  cases sp; subst h1; subst h2; subst h3; subst h4; rfl
+private theorem sparseParams_mk_eq (sp : SparseParams) {vw vb gw gb vs : Array Binary32}
+    (h1 : vw = sp.valW) (h2 : vb = sp.valB) (h3 : gw = sp.gateW) (h4 : gb = sp.gateB)
+    (h5 : vs = sp.vSp) :
+    SparseParams.mk vw vb gw gb vs = sp := by
+  cases sp; subst h1; subst h2; subst h3; subst h4; subst h5; rfl
 
 private theorem readoutParams_mk_eq (hd : ReadoutParams)
-    {wl bl hl wn bn hn wb bb hb : Array Binary32}
-    (h1 : wl = hd.wLin) (h2 : bl = hd.betaLin) (h3 : hl = hd.hLin)
-    (h4 : wn = hd.wNl) (h5 : bn = hd.betaNl) (h6 : hn = hd.hNl)
-    (h7 : wb = hd.wBias) (h8 : bb = hd.betaBias) (h9 : hb = hd.hBias) :
-    ReadoutParams.mk wl bl hl wn bn hn wb bb hb = hd := by
+    {wl bl hl vl wn bn hn vn wb bb hb vb : Array Binary32}
+    (h1 : wl = hd.wLin) (h2 : bl = hd.betaLin) (h3 : hl = hd.hLin) (h4 : vl = hd.vLin)
+    (h5 : wn = hd.wNl) (h6 : bn = hd.betaNl) (h7 : hn = hd.hNl) (h8 : vn = hd.vNl)
+    (h9 : wb = hd.wBias) (h10 : bb = hd.betaBias) (h11 : hb = hd.hBias) (h12 : vb = hd.vBias) :
+    ReadoutParams.mk wl bl hl vl wn bn hn vn wb bb hb vb = hd := by
   cases hd
-  subst h1; subst h2; subst h3; subst h4; subst h5; subst h6; subst h7; subst h8; subst h9
+  subst h1; subst h2; subst h3; subst h4; subst h5; subst h6
+  subst h7; subst h8; subst h9; subst h10; subst h11; subst h12
   rfl
 
 private theorem optionPrev_map_toRecord (w : Acorn.Wire.WireInterface)
@@ -1215,15 +1291,19 @@ theorem R2A2CapSnapshot.ofState_ofWellFormed (w : Acorn.Wire.WireInterface)
   have hGW : s.sparse.gateW.size = r2a2CapSparseCount := by
     simpa [Config.forWire, r2a2CapSparseCount] using hWf.gateWSize
   have hGB : s.sparse.gateB.size = r2a2CapBankSize := hWf.gateBSize
+  have hVS : s.sparse.vSp.size = r2a2CapBankSize := hWf.vSpSize
   have hWL : s.head.wLin.size = w.iface.maxActions.word.toNat * r2a2CapObsDim := hWf.wLinSize
   have hBL : s.head.betaLin.size = w.iface.maxActions.word.toNat * r2a2CapObsDim := hWf.betaLinSize
   have hHL : s.head.hLin.size = w.iface.maxActions.word.toNat * r2a2CapObsDim := hWf.hLinSize
+  have hVL : s.head.vLin.size = w.iface.maxActions.word.toNat * r2a2CapObsDim := hWf.vLinSize
   have hWN : s.head.wNl.size = w.iface.maxActions.word.toNat * r2a2CapBankSize := hWf.wNlSize
   have hBN : s.head.betaNl.size = w.iface.maxActions.word.toNat * r2a2CapBankSize := hWf.betaNlSize
   have hHN : s.head.hNl.size = w.iface.maxActions.word.toNat * r2a2CapBankSize := hWf.hNlSize
+  have hVN : s.head.vNl.size = w.iface.maxActions.word.toNat * r2a2CapBankSize := hWf.vNlSize
   have hWB : s.head.wBias.size = w.iface.maxActions.word.toNat := hWf.wBiasSize
   have hBB : s.head.betaBias.size = w.iface.maxActions.word.toNat := hWf.betaBiasSize
   have hHB : s.head.hBias.size = w.iface.maxActions.word.toNat := hWf.hBiasSize
+  have hVBias : s.head.vBias.size = w.iface.maxActions.word.toNat := hWf.vBiasSize
   have hFM : s.stats.fMean.size = r2a2CapBankSize := hWf.fMeanSize
   have hFV : s.stats.fVar.size = r2a2CapBankSize := hWf.fVarSize
   have hRU : s.stats.rankUtil.size = r2a2CapBankSize := hWf.rankUtilSize
@@ -1233,40 +1313,58 @@ theorem R2A2CapSnapshot.ofState_ofWellFormed (w : Acorn.Wire.WireInterface)
   have hGt : Acorn.DiagonalRtu.Finite32.admit s.gtAccrual = some ⟨s.gtAccrual, hWf.gtAccrualFinite⟩ := by
     unfold Acorn.DiagonalRtu.Finite32.admit
     simp only [hWf.gtAccrualFinite, ↓reduceDIte]
+  have hSig : Acorn.DiagonalRtu.Finite32.admit s.sigmaR = some ⟨s.sigmaR, hWf.sigmaRFinite⟩ := by
+    unfold Acorn.DiagonalRtu.Finite32.admit
+    simp only [hWf.sigmaRFinite, ↓reduceDIte]
   have hSp : sparseOfParams? s.sparse =
       some ⟨mkFiniteVec r2a2CapSparseCount s.sparse.valW hVW hWf.valWFinite,
             mkFiniteVec r2a2CapBankSize s.sparse.valB hVB hWf.valBFinite,
             mkFiniteVec r2a2CapSparseCount s.sparse.gateW hGW hWf.gateWFinite,
-            mkFiniteVec r2a2CapBankSize s.sparse.gateB hGB hWf.gateBFinite⟩ := by
+            mkFiniteVec r2a2CapBankSize s.sparse.gateB hGB hWf.gateBFinite,
+            mkFiniteVec r2a2CapBankSize s.sparse.vSp hVS hWf.vSpFinite⟩ := by
     unfold sparseOfParams?
     rw [finiteArrayToVector?_mkFiniteVec r2a2CapSparseCount s.sparse.valW hVW hWf.valWFinite,
       finiteArrayToVector?_mkFiniteVec r2a2CapBankSize s.sparse.valB hVB hWf.valBFinite,
       finiteArrayToVector?_mkFiniteVec r2a2CapSparseCount s.sparse.gateW hGW hWf.gateWFinite,
-      finiteArrayToVector?_mkFiniteVec r2a2CapBankSize s.sparse.gateB hGB hWf.gateBFinite]
+      finiteArrayToVector?_mkFiniteVec r2a2CapBankSize s.sparse.gateB hGB hWf.gateBFinite,
+      finiteArrayToVector?_mkFiniteVec r2a2CapBankSize s.sparse.vSp hVS hWf.vSpFinite]
     rfl
   have hHd : readoutOfParams? w.iface.maxActions.word.toNat s.head =
       some ⟨mkFiniteVec (w.iface.maxActions.word.toNat * r2a2CapObsDim) s.head.wLin hWL hWf.wLinFinite,
             mkBoundedVec r2a2CapBetaLinRange (w.iface.maxActions.word.toNat * r2a2CapObsDim)
               s.head.betaLin hBL hWf.betaLinBounded,
             mkFiniteVec (w.iface.maxActions.word.toNat * r2a2CapObsDim) s.head.hLin hHL hWf.hLinFinite,
+            mkFiniteVec (w.iface.maxActions.word.toNat * r2a2CapObsDim)
+              s.head.vLin hVL hWf.vLinFinite,
             mkFiniteVec (w.iface.maxActions.word.toNat * r2a2CapBankSize) s.head.wNl hWN hWf.wNlFinite,
             mkBoundedVec r2a2CapBetaNlRange (w.iface.maxActions.word.toNat * r2a2CapBankSize)
               s.head.betaNl hBN hWf.betaNlBounded,
             mkFiniteVec (w.iface.maxActions.word.toNat * r2a2CapBankSize) s.head.hNl hHN hWf.hNlFinite,
+            mkFiniteVec (w.iface.maxActions.word.toNat * r2a2CapBankSize)
+              s.head.vNl hVN hWf.vNlFinite,
             mkFiniteVec w.iface.maxActions.word.toNat s.head.wBias hWB hWf.wBiasFinite,
             mkBoundedVec r2a2CapBetaBiasRange w.iface.maxActions.word.toNat
               s.head.betaBias hBB hWf.betaBiasBounded,
-            mkFiniteVec w.iface.maxActions.word.toNat s.head.hBias hHB hWf.hBiasFinite⟩ := by
+            mkFiniteVec w.iface.maxActions.word.toNat s.head.hBias hHB hWf.hBiasFinite,
+            mkFiniteVec w.iface.maxActions.word.toNat s.head.vBias hVBias hWf.vBiasFinite⟩ := by
     unfold readoutOfParams?
+    dsimp only
+    have hWN' : s.head.wNl.size = w.iface.maxActions.word.toNat * r2a2CapObsDim := hWN
+    have hBN' : s.head.betaNl.size = w.iface.maxActions.word.toNat * r2a2CapObsDim := hBN
+    have hHN' : s.head.hNl.size = w.iface.maxActions.word.toNat * r2a2CapObsDim := hHN
+    have hVN' : s.head.vNl.size = w.iface.maxActions.word.toNat * r2a2CapObsDim := hVN
     rw [finiteArrayToVector?_mkFiniteVec _ s.head.wLin hWL hWf.wLinFinite,
       boundedArrayToVector?_mkBoundedVec r2a2CapBetaLinRange _ s.head.betaLin hBL hWf.betaLinBounded,
       finiteArrayToVector?_mkFiniteVec _ s.head.hLin hHL hWf.hLinFinite,
-      finiteArrayToVector?_mkFiniteVec _ s.head.wNl hWN hWf.wNlFinite,
-      boundedArrayToVector?_mkBoundedVec r2a2CapBetaNlRange _ s.head.betaNl hBN hWf.betaNlBounded,
-      finiteArrayToVector?_mkFiniteVec _ s.head.hNl hHN hWf.hNlFinite,
+      finiteArrayToVector?_mkFiniteVec _ s.head.vLin hVL hWf.vLinFinite,
+      finiteArrayToVector?_mkFiniteVec _ s.head.wNl hWN' hWf.wNlFinite,
+      boundedArrayToVector?_mkBoundedVec r2a2CapBetaNlRange _ s.head.betaNl hBN' hWf.betaNlBounded,
+      finiteArrayToVector?_mkFiniteVec _ s.head.hNl hHN' hWf.hNlFinite,
+      finiteArrayToVector?_mkFiniteVec _ s.head.vNl hVN' hWf.vNlFinite,
       finiteArrayToVector?_mkFiniteVec _ s.head.wBias hWB hWf.wBiasFinite,
       boundedArrayToVector?_mkBoundedVec r2a2CapBetaBiasRange _ s.head.betaBias hBB hWf.betaBiasBounded,
-      finiteArrayToVector?_mkFiniteVec _ s.head.hBias hHB hWf.hBiasFinite]
+      finiteArrayToVector?_mkFiniteVec _ s.head.hBias hHB hWf.hBiasFinite,
+      finiteArrayToVector?_mkFiniteVec _ s.head.vBias hVBias hWf.vBiasFinite]
     rfl
   have hSt : statsOfUnitStats? s.stats =
       some ⟨mkFiniteVec r2a2CapBankSize s.stats.fMean hFM hWf.fMeanFinite,
@@ -1281,26 +1379,28 @@ theorem R2A2CapSnapshot.ofState_ofWellFormed (w : Acorn.Wire.WireInterface)
     simp only [hUA, ↓reduceDIte, bind, Option.bind]
   have hPr := optionPrev_eq w s.prev hWf.prevWf
   unfold R2A2CapSnapshot.ofState R2A2CapSnapshot.ofWellFormed
-  rw [hRng, hGt, hSp, hHd, hSt, hPr]
+  rw [hRng, hGt, hSig, hSp, hHd, hSt, hPr]
   rfl
 
 theorem R2A2CapSnapshot.toState_ofWellFormed_equiv (w : Acorn.Wire.WireInterface)
     (s : WireState w) (hWf : WellFormedState w s) :
     StateEquiv w ((R2A2CapSnapshot.ofWellFormed w s hWf).toState w) s := by
   have hUA : s.stats.unitAge.size = r2a2CapBankSize := hWf.unitAgeSize
-  refine ⟨rfl, hWf.cfgEq, rfl, min_400_satMaturity s.stepCount, rfl, ?_, ?_, ?_, ?_, ?_,
+  refine ⟨rfl, hWf.cfgEq, rfl, min_400_satMaturity s.stepCount, rfl, rfl, ?_, ?_, ?_, ?_, ?_,
     agesToArray_size _, hUA, ?_, ?_⟩
   · unfold R2A2CapSnapshot.toState R2A2CapSnapshot.ofWellFormed sparseToParams
     dsimp only
     exact sparseParams_mk_eq s.sparse (mkFiniteVec_toArray _ _ _ _)
       (mkFiniteVec_toArray _ _ _ _) (mkFiniteVec_toArray _ _ _ _) (mkFiniteVec_toArray _ _ _ _)
+      (mkFiniteVec_toArray _ _ _ _)
   · unfold R2A2CapSnapshot.toState R2A2CapSnapshot.ofWellFormed readoutToParams
     dsimp only
     exact readoutParams_mk_eq s.head (mkFiniteVec_toArray _ _ _ _)
-      (mkBoundedVec_toArray _ _ _ _ _) (mkFiniteVec_toArray _ _ _ _)
+      (mkBoundedVec_toArray _ _ _ _ _) (mkFiniteVec_toArray _ _ _ _) (mkFiniteVec_toArray _ _ _ _)
       (mkFiniteVec_toArray _ _ _ _) (mkBoundedVec_toArray _ _ _ _ _)
       (mkFiniteVec_toArray _ _ _ _) (mkFiniteVec_toArray _ _ _ _)
-      (mkBoundedVec_toArray _ _ _ _ _) (mkFiniteVec_toArray _ _ _ _)
+      (mkFiniteVec_toArray _ _ _ _) (mkBoundedVec_toArray _ _ _ _ _)
+      (mkFiniteVec_toArray _ _ _ _) (mkFiniteVec_toArray _ _ _ _)
   · unfold R2A2CapSnapshot.toState R2A2CapSnapshot.ofWellFormed statsToUnitStats
     dsimp only
     exact mkFiniteVec_toArray _ _ _ _
@@ -1345,7 +1445,8 @@ theorem R2A2CapSnapshot.ofWellFormed_stateEquiv (w : Acorn.Wire.WireInterface)
     (s1 s2 : WireState w) (hWf1 : WellFormedState w s1) (hWf2 : WellFormedState w s2)
     (hEq : StateEquiv w s1 s2) :
     R2A2CapSnapshot.ofWellFormed w s1 hWf1 = R2A2CapSnapshot.ofWellFormed w s2 hWf2 := by
-  rcases hEq with ⟨_, _, hRng, hStep, hAcc, hSp, hHead, hFM, hFV, hRU, hSz1, hSz2, hAge, hPrev⟩
+  rcases hEq with
+    ⟨_, _, hRng, hStep, hAcc, hSig, hSp, hHead, hFM, hFV, hRU, hSz1, hSz2, hAge, hPrev⟩
   have hUA1 : s1.stats.unitAge.size = r2a2CapBankSize := hWf1.unitAgeSize
   have hUA2 : s2.stats.unitAge.size = r2a2CapBankSize := hWf2.unitAgeSize
   have hStepSat : satMaturity s1.stepCount = satMaturity s2.stepCount := Fin.ext hStep
@@ -1371,7 +1472,7 @@ theorem R2A2CapSnapshot.ofWellFormed_stateEquiv (w : Acorn.Wire.WireInterface)
   apply Option.some.inj
   rw [← hOf1, ← hOf2]
   unfold R2A2CapSnapshot.ofState
-  rw [hRng, hStepSat, hAcc, hSp, hHead, hPrev]
+  rw [hRng, hStepSat, hAcc, hSig, hSp, hHead, hPrev]
   have hStEq : statsOfUnitStats? s1.stats = statsOfUnitStats? s2.stats := by
     unfold statsOfUnitStats? agesToVector?
     rw [hFM, hFV, hRU]
@@ -1455,9 +1556,9 @@ theorem r2a2CapSnapshotStep_equiv (w : Acorn.Wire.WireInterface) (snap : R2A2Cap
     (r2a2CapStep w (snap.toState w) percept).2
     (r2a2CapStep_preserves_wellFormed w (snap.toState w) percept (snap.toState_wellFormed w))
   refine ⟨hStep.1, ?_⟩
-  rcases hSnapEq with ⟨a1, _, a3, a4, a5, a6, a7, a8, a9, a10, a11, _, a13, a14⟩
-  rcases hStep.2 with ⟨_, b2, b3, b4, b5, b6, b7, b8, b9, b10, _, b12, b13, b14⟩
-  exact ⟨a1, b2, a3.trans b3, a4.trans b4, a5.trans b5, a6.trans b6, a7.trans b7,
+  rcases hSnapEq with ⟨a1, _, a3, a4, a5, a5s, a6, a7, a8, a9, a10, a11, _, a13, a14⟩
+  rcases hStep.2 with ⟨_, b2, b3, b4, b5, b5s, b6, b7, b8, b9, b10, _, b12, b13, b14⟩
+  exact ⟨a1, b2, a3.trans b3, a4.trans b4, a5.trans b5, a5s.trans b5s, a6.trans b6, a7.trans b7,
     a8.trans b8, a9.trans b9, a10.trans b10, a11, b12, fun i => (a13 i).trans (b13 i),
     a14.trans b14⟩
 
