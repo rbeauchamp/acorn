@@ -85,12 +85,12 @@ def r2a2CapStateBits (w : WireInterface) : Nat :=
   8 * ((r2a2CapStateBounds w).maxBytes + 1)
 
 theorem r2a2CapStateBounds_maxBytes_eq (w : WireInterface) :
-    (r2a2CapStateBounds w).maxBytes = 6575 + 1548 * w.iface.maxActions.word.toNat := by
+    (r2a2CapStateBounds w).maxBytes = 6835 + 2064 * w.iface.maxActions.word.toNat := by
   unfold r2a2CapStateBounds
   exact r2a2CapStateFormat_maxBytes_eq w
 
 theorem r2a2CapStateBits_eq (w : WireInterface) :
-    r2a2CapStateBits w = 8 * (6576 + 1548 * w.iface.maxActions.word.toNat) := by
+    r2a2CapStateBits w = 8 * (6836 + 2064 * w.iface.maxActions.word.toNat) := by
   unfold r2a2CapStateBits
   rw [r2a2CapStateBounds_maxBytes_eq w]
   omega
@@ -1061,31 +1061,31 @@ private theorem updateWeightSlice_zero_of_signedZero (wLo wHi td scale : Binary3
   exact hInv count 0 (ws, hs) (Nat.zero_add count) hWsZero
 
 private theorem updateBlockBetas_zero_const (cfg : Config) (block : Block)
-    (count base : Nat) (td b0 : Binary32) (xs betas hs : Array Binary32)
+    (count base : Nat) (td b0 : Binary32) (xs betas hs vs : Array Binary32)
     (hRange : base + count ≤ betas.size)
-    (hMetaTdFin : (cfg.metaStep.mul td).Finite)
     (hStepB0 : ∀ z, IsSignedZero z → updateBeta32 cfg block b0 z = b0)
     (hEtaZero : (cfg.etaOf block).less .zero = false)
     (hStepB0Fin : (stepSize32 b0).Finite)
     (hBetas : ArrayAll (· = b0) betas)
-    (hHsZero : ∀ idx, getB32 hs idx = .zero)
     (hXsZero : ∀ i, IsSignedZero (getB32 xs i)) :
-    let res := (updateBlockBetasCosted defaultR2A2CapOps cfg block count base td xs betas hs).val
-    res.1.size = betas.size ∧ ArrayAll (· = b0) res.1 ∧ res.2.2 = Binary32.one := by
-  have hInv : ∀ (rem i : Nat) (acc : Array Binary32 × Binary32),
+    let res := (updateBlockBetasCosted defaultR2A2CapOps cfg block count base td xs betas hs vs).val
+    res.1.size = betas.size ∧ ArrayAll (· = b0) res.1 ∧ res.2.2.1 = Binary32.one := by
+  have hInv : ∀ (rem i : Nat) (acc : Array Binary32 × Binary32 × Array Binary32),
       i + rem = count →
       acc.1.size = betas.size →
       ArrayAll (· = b0) acc.1 →
-      acc.2 = .zero →
-      let out := (foldNatRecCosted rem i acc fun (bArr, s) k =>
+      acc.2.1 = .zero →
+      let out := (foldNatRecCosted rem i acc fun (bArr, s, vArr) k =>
         let idx := base + k
         let xi := getB32 xs k
-        let dB := admitOp defaultR2A2CapOps (((cfg.metaStep.mul td).mul xi).mul (getB32 hs idx))
+        let (vNew, dB) := computeDb defaultR2A2CapOps cfg td xi (getB32 hs idx) (getB32 vArr idx)
         let bNew := updateBetaOp defaultR2A2CapOps cfg block (getB32 bArr idx) dB
         let term := admitOp defaultR2A2CapOps
           ((stepSizeOp defaultR2A2CapOps bNew).mul (xi.mul xi))
-        CostedWith.op .metaBeta (setB32 bArr idx bNew, admitOp defaultR2A2CapOps (s.add term))).val
-      out.1.size = betas.size ∧ ArrayAll (· = b0) out.1 ∧ out.2 = .zero := by
+        CostedWith.op .metaBeta
+          (setB32 bArr idx bNew, admitOp defaultR2A2CapOps (s.add term),
+            setB32 vArr idx vNew)).val
+      out.1.size = betas.size ∧ ArrayAll (· = b0) out.1 ∧ out.2.1 = .zero := by
     intro rem
     induction rem with
     | zero =>
@@ -1095,73 +1095,81 @@ private theorem updateBlockBetas_zero_const (cfg : Config) (block : Block)
       exact ⟨hSz, hB, hS⟩
     | succ rem ih =>
       intro i acc hSum hSz hB hS
+      rcases acc with ⟨bArr, s, vArr⟩
+      dsimp only at hSz hB hS
       unfold foldNatRecCosted
       rw [CostedWith.charge_val, costedBind_val]
       let idx := base + i
       let xi := getB32 xs i
-      have hIdxLt : idx < acc.1.size := by rw [hSz]; omega
-      have hGetB0 : getB32 acc.1 idx = b0 := by
+      have hIdxLt : idx < bArr.size := by rw [hSz]; omega
+      have hGetB0 : getB32 bArr idx = b0 := by
         unfold getB32
         simp only [hIdxLt, ↓reduceDIte]
         exact hB idx hIdxLt
-      have hMxZ : IsSignedZero ((cfg.metaStep.mul td).mul xi) :=
-        mul_isSignedZero_right hMetaTdFin (hXsZero i)
-      have hDBZ : IsSignedZero
-          (admit32 (((cfg.metaStep.mul td).mul xi).mul (getB32 hs idx))) := by
-        rw [hHsZero idx]
-        exact admit32_isSignedZero (mul_isSignedZero_right (isSignedZero_finite hMxZ) (Or.inl rfl))
-      have hBNewEq : updateBetaOp defaultR2A2CapOps cfg block (getB32 acc.1 idx)
-          (admitOp defaultR2A2CapOps
-            (((cfg.metaStep.mul td).mul xi).mul (getB32 hs idx))) = b0 := by
-        change updateBeta32 cfg block (getB32 acc.1 idx)
-          (admit32 (((cfg.metaStep.mul td).mul xi).mul (getB32 hs idx))) = b0
+      have hAbsXi : (abs32 xi == .zero) = true := by
+        dsimp only [xi]
+        rcases hXsZero i with h1 | h1 <;> rw [h1] <;> decide
+      have hDbEq : computeDb defaultR2A2CapOps cfg td xi (getB32 hs idx) (getB32 vArr idx) =
+          (getB32 vArr idx, .zero) := by
+        unfold computeDb
+        simp only [hAbsXi, ↓reduceIte]
+      have hBNewEq : updateBetaOp defaultR2A2CapOps cfg block (getB32 bArr idx) .zero = b0 := by
+        change updateBeta32 cfg block (getB32 bArr idx) .zero = b0
         rw [hGetB0]
-        exact hStepB0 _ hDBZ
+        exact hStepB0 .zero (Or.inl rfl)
       have hXiSq : xi.mul xi = .zero := by
         dsimp only [xi]
         rcases hXsZero i with h1 | h1 <;> rw [h1] <;> decide
       have hTermZ : IsSignedZero (admitOp defaultR2A2CapOps
-          ((stepSizeOp defaultR2A2CapOps
-            (updateBetaOp defaultR2A2CapOps cfg block (getB32 acc.1 idx)
-              (admitOp defaultR2A2CapOps
-                (((cfg.metaStep.mul td).mul xi).mul (getB32 hs idx))))).mul
-            (xi.mul xi))) := by
-        rw [hBNewEq, hXiSq]
+          ((stepSizeOp defaultR2A2CapOps b0).mul (xi.mul xi))) := by
+        rw [hXiSq]
         exact admit32_isSignedZero (mul_isSignedZero_right hStepB0Fin (Or.inl rfl))
-      have hNextAcc2 : admitOp defaultR2A2CapOps (acc.2.add
-          (admitOp defaultR2A2CapOps ((stepSizeOp defaultR2A2CapOps
-            (updateBetaOp defaultR2A2CapOps cfg block (getB32 acc.1 idx)
-              (admitOp defaultR2A2CapOps
-                (((cfg.metaStep.mul td).mul xi).mul (getB32 hs idx))))).mul
-            (xi.mul xi)))) = .zero := by
+      have hNextAcc2 : admitOp defaultR2A2CapOps (s.add
+          (admitOp defaultR2A2CapOps
+            ((stepSizeOp defaultR2A2CapOps b0).mul (xi.mul xi)))) = .zero := by
         rw [hS, zero_add_isSignedZero hTermZ]
         unfold admitOp defaultR2A2CapOps
         decide
-      refine ih (i + 1) _ (by omega) ?_ ?_ ?_
-      · rw [CostedWith.op_val]
+      have hStepVal :
+          (let (vNew, dB) := computeDb defaultR2A2CapOps cfg td xi (getB32 hs idx) (getB32 vArr idx)
+           let bNew := updateBetaOp defaultR2A2CapOps cfg block (getB32 bArr idx) dB
+           let term := admitOp defaultR2A2CapOps
+             ((stepSizeOp defaultR2A2CapOps bNew).mul (xi.mul xi))
+           CostedWith.op R2A2CapSite.metaBeta
+             (setB32 bArr idx bNew, admitOp defaultR2A2CapOps (s.add term),
+               setB32 vArr idx vNew)).val =
+          (setB32 bArr idx b0, .zero, setB32 vArr idx (getB32 vArr idx)) := by
+        rw [hDbEq]
         dsimp only
+        rw [CostedWith.op_val, hBNewEq, hNextAcc2]
+      change let out := (foldNatRecCosted rem (i + 1)
+          (let (vNew, dB) := computeDb defaultR2A2CapOps cfg td xi (getB32 hs idx) (getB32 vArr idx)
+           let bNew := updateBetaOp defaultR2A2CapOps cfg block (getB32 bArr idx) dB
+           let term := admitOp defaultR2A2CapOps
+             ((stepSizeOp defaultR2A2CapOps bNew).mul (xi.mul xi))
+           CostedWith.op R2A2CapSite.metaBeta
+             (setB32 bArr idx bNew, admitOp defaultR2A2CapOps (s.add term),
+               setB32 vArr idx vNew)).val _).val
+        out.1.size = betas.size ∧ ArrayAll (· = b0) out.1 ∧ out.2.1 = .zero
+      rw [hStepVal]
+      refine ih (i + 1) _ (by omega) ?_ ?_ rfl
+      · dsimp only
         unfold setB32
-        have hIdxLt' : base + i < acc.1.size := hIdxLt
-        simp only [hIdxLt', ↓reduceDIte, Array.size_set]
+        simp only [hIdxLt, ↓reduceDIte, Array.size_set]
         exact hSz
-      · rw [CostedWith.op_val]
-        dsimp only
-        rw [hBNewEq]
+      · dsimp only
         unfold setB32
-        have hIdxLt' : base + i < acc.1.size := hIdxLt
-        simp only [hIdxLt', ↓reduceDIte]
+        simp only [hIdxLt, ↓reduceDIte]
         intro j hj
         by_cases hEq : j = idx
         · subst hEq
-          exact Array.getElem_set_self hIdxLt'
-        · have hJLt : j < acc.1.size := by simpa [Array.size_set] using hj
-          rw [Array.getElem_set_ne hIdxLt' hJLt (Ne.symm hEq)]
+          exact Array.getElem_set_self hIdxLt
+        · have hJLt : j < bArr.size := by simpa [Array.size_set] using hj
+          rw [Array.getElem_set_ne hIdxLt hJLt (Ne.symm hEq)]
           exact hB j hJLt
-      · rw [CostedWith.op_val]
-        exact hNextAcc2
   unfold updateBlockBetasCosted foldNatCosted
   simp only [costedBind_val]
-  have hLoop := hInv count 0 (betas, .zero) (Nat.zero_add count) rfl hBetas rfl
+  have hLoop := hInv count 0 (betas, .zero, vs) (Nat.zero_add count) rfl hBetas rfl
   rcases hLoop with ⟨hSz1, hB1, hEff⟩
   rw [hEff, CostedWith.ite_val]
   simp only [hEtaZero, Bool.false_eq_true, ↓reduceIte]
@@ -1268,12 +1276,37 @@ private theorem evalQValues_eq_wBias_of_zero_lin_nl (w : WireInterface) (state :
   rw [Array.getElem?_eq_getElem hLt] at hOpt
   exact Option.some.inj hOpt
 
+def biasStepFormula (bInit hInit vInit wInit rew qAct qPrev : Binary32) : Binary32 :=
+  let betaMaxBias := Portable.ln defaultEtaBias
+  let tdRaw := rew.add ((defaultGamma.mul qAct).sub qPrev)
+  let td := tdRaw.project ⟨0x43800000⟩
+  let g := admit32 ((td.mul Binary32.one).mul hInit)
+  let vNew := maxEmaUpdate defaultR2A2CapOps defaultLambdaV defaultOneMinusLambdaV vInit (abs32 g)
+  let u := maxEmaNorm defaultR2A2CapOps defaultNormMin g vNew
+  let lin := admit32 (defaultMetaStep.mul u)
+  let dB := admit32 (lin.sub (admit32 (defaultItoKappa.mul (lin.mul lin))))
+  let bBias0 := ((admit32 bInit).add (admit32 dB)).saturate defaultBetaMin betaMaxBias
+  let aBias0 := stepSize32 bBias0
+  let effABias :=
+    if defaultEtaBias.less aBias0 then
+      admit32 (aBias0.mul (admit32 (defaultEtaBias.div aBias0)))
+    else aBias0
+  (wInit.add (effABias.mul td)).saturate defaultWeightBound.negate defaultWeightBound
+
+set_option maxRecDepth 8192 in
+private theorem twoStepBiasNewConst_eq_biasStepFormula :
+    twoStepBiasNewConst =
+      biasStepFormula
+        (((admit32 (Portable.ln defaultAlphaInitBias)).add (admit32 .zero)).saturate
+          defaultBetaMin (Portable.ln defaultEtaBias))
+        .zero .zero .zero Binary32.one .zero .zero := by
+  decide
+
 def twoStepBiasNegConst : Binary32 :=
-  biasStepFormula defaultBetaMin (Portable.ln defaultEtaBias) defaultEtaBias defaultMetaStep
-    defaultGamma defaultWeightBound
+  biasStepFormula
     (((admit32 (Portable.ln defaultAlphaInitBias)).add (admit32 .zero)).saturate
       defaultBetaMin (Portable.ln defaultEtaBias))
-    .zero .zero Binary32.one.negate .zero .zero
+    .zero .zero .zero Binary32.one.negate .zero .zero
 
 private theorem binary32_eq_of_finite_numerical_ne_zero {x y : Binary32}
     (hx : x.Finite) (hy : y.Finite) (hVal : numerical32 x = numerical32 y)
@@ -1517,29 +1550,28 @@ private theorem twoStepBias_bounds :
       ⟨0x43800000⟩ = Binary32.one := by decide
   have hTdNeg : (Binary32.one.negate.add ((defaultGamma.mul Binary32.zero).sub
       Binary32.zero)).project ⟨0x43800000⟩ = Binary32.one.negate := by decide
-  have hZeroStepPos : admit32 ((defaultMetaStep.mul Binary32.one).mul Binary32.zero) =
+  have hG0Pos : admit32 ((Binary32.one.mul Binary32.one).mul Binary32.zero) =
       Binary32.zero := by decide
-  have hZeroStepNeg : admit32 ((defaultMetaStep.mul Binary32.one.negate).mul Binary32.zero) =
+  have hG0Neg : admit32 ((Binary32.one.negate.mul Binary32.one).mul Binary32.zero) =
       ⟨0x80000000⟩ := by decide
+  have hV0Pos : maxEmaUpdate defaultR2A2CapOps defaultLambdaV defaultOneMinusLambdaV
+      Binary32.zero (abs32 Binary32.zero) = Binary32.zero := by decide
+  have hV0Neg : maxEmaUpdate defaultR2A2CapOps defaultLambdaV defaultOneMinusLambdaV
+      Binary32.zero (abs32 ⟨0x80000000⟩) = Binary32.zero := by decide
+  have hU0Pos : maxEmaNorm defaultR2A2CapOps defaultNormMin Binary32.zero Binary32.zero =
+      Binary32.zero := by decide
+  have hU0Neg : maxEmaNorm defaultR2A2CapOps defaultNormMin ⟨0x80000000⟩ Binary32.zero =
+      Binary32.zero := by decide
+  have hLin0 : admit32 (defaultMetaStep.mul Binary32.zero) = Binary32.zero := by decide
+  have hDb0 : admit32 (Binary32.zero.sub
+      (admit32 (defaultItoKappa.mul (Binary32.zero.mul Binary32.zero)))) = Binary32.zero := by
+    decide
   have hb0Form :
       ((admit32 (((admit32 lnA).add (admit32 .zero)).saturate defaultBetaMin
         (Portable.ln defaultEtaBias))).add (admit32 .zero)).saturate
         defaultBetaMin (Portable.ln defaultEtaBias) = b0 := by
     dsimp only [b0, bInit, updateBeta32]
     rw [forWire_betaMin, forWire_betaMaxOf_bias]
-  have hb0NegForm :
-      ((admit32 (((admit32 lnA).add (admit32 .zero)).saturate defaultBetaMin
-        (Portable.ln defaultEtaBias))).add (admit32 ⟨0x80000000⟩)).saturate
-        defaultBetaMin (Portable.ln defaultEtaBias) = b0 := by
-    have hNegEqB : updateBeta32 cfg .bias bInit ⟨0x80000000⟩ = lnA := by
-      rw [hbInitEq]
-      exact updateBeta32_add_signedZero_eq probeWire .bias lnA ⟨0x80000000⟩ hLn.1
-        (by rw [forWire_betaMin, defaultBetaMin_val]; exact hLnLoQ)
-        (by rw [forWire_betaMaxOf_bias]; exact hLnLeMax) (Or.inr rfl)
-    rw [hb0Eq]
-    have hEq := hNegEqB
-    dsimp only [bInit, updateBeta32] at hEq
-    rwa [forWire_betaMin, forWire_betaMaxOf_bias] at hEq
   have hMul1 := binary32_rounded_mul eff .one hEffFin hOneFin
     (by rw [hOneVal, mul_one, abs_le]; exact ⟨by linarith only [hStLo], by linarith only [hStHi]⟩)
   have hMul1Eq : numerical32 (eff.mul .one) = numerical32 eff := by
@@ -1555,8 +1587,9 @@ private theorem twoStepBias_bounds :
     rw [hZVal, Rat.cast_zero, zero_add, roundNearestEven_exact32 (eff.mul .one) hMul1.1] at hRne
     exact (Rat.cast_injective hRne).trans hMul1Eq
   have hPosEq : twoStepBiasNewConst = Binary32.zero.add (eff.mul .one) := by
-    dsimp only [twoStepBiasNewConst, biasStepFormula]
-    rw [hTdPos, hZeroStepPos, hb0Form, hNotOver]
+    rw [twoStepBiasNewConst_eq_biasStepFormula]
+    dsimp only [biasStepFormula]
+    rw [hTdPos, hG0Pos, hV0Pos, hU0Pos, hLin0, hDb0, hb0Form, hNotOver]
     simp only [Bool.false_eq_true, ↓reduceIte]
     rw [hb0Eq]
     exact (saturate32_exact defaultWeightBound.negate defaultWeightBound _ hLoFin hHiFin
@@ -1592,7 +1625,7 @@ private theorem twoStepBias_bounds :
     exact Rat.cast_injective hRne
   have hNegEq : twoStepBiasNegConst = Binary32.zero.add (eff.mul Binary32.one.negate) := by
     dsimp only [twoStepBiasNegConst, biasStepFormula]
-    rw [hTdNeg, hZeroStepNeg, hb0NegForm, hNotOver]
+    rw [hTdNeg, hG0Neg, hV0Neg, hU0Neg, hLin0, hDb0, hb0Form, hNotOver]
     simp only [Bool.false_eq_true, ↓reduceIte]
     rw [hb0Eq]
     exact (saturate32_exact defaultWeightBound.negate defaultWeightBound _ hLoFin hHiFin
@@ -1734,8 +1767,13 @@ private theorem r2a2CapStep_early_rng (w : WireInterface) (state : WireState w)
   let st1 : AgentState w := { state with rng := sel.2 }
   let st2 := (match st1.prev with
     | none => CostedWith.pure (σ := R2A2CapSite) st1
-    | some pr => learnFromPrevCosted defaultR2A2CapOps st1 pr
-        (admitOp defaultR2A2CapOps percept.reward) qAct).val
+    | some pr =>
+      CostedWith.bind
+        (CostedWith.op .scalarOp
+          (applyRewNorm defaultR2A2CapOps st1.cfg st1.sigmaR
+            (admitOp defaultR2A2CapOps percept.reward)))
+        fun rn =>
+          learnFromPrevCosted defaultR2A2CapOps { st1 with sigmaR := rn.1 } pr rn.2 qAct).val
   let st3 := (updateUtilitiesCosted defaultR2A2CapOps st2 fwd.1).val
   have hSt2Props : st2.rng = sel.2 ∧ st2.cfg = state.cfg ∧ st2.stepCount = state.stepCount ∧
       st2.gtAccrual = .zero := by
@@ -2205,15 +2243,16 @@ private theorem stepCoreUpdate_none_noGt (w : WireInterface) (state : AgentState
     let out := (stepCoreUpdateCosted defaultR2A2CapOps w state obs feats pPre qPre
       action qAct rng1 rew).val.2
     out.head = state.head ∧ out.stepCount = state.stepCount + 1 ∧ out.gtAccrual = .zero ∧
+    out.sigmaR = state.sigmaR ∧
     out.prev = some (PrevRecord.mk obs feats pPre qPre action qAct) := by
   cases state with
-  | mk cfg rng stepCount gtAccrual sparse head stats prev =>
+  | mk cfg rng stepCount gtAccrual sigmaR sparse head stats prev =>
     dsimp only at hPrev hAcc hNotLe ⊢
     subst hPrev
     unfold stepCoreUpdateCosted
     simp only [costedBind_val, CostedWith.op_val, CostedWith.pure_val]
     let st1 : AgentState w :=
-      AgentState.mk cfg rng1 stepCount gtAccrual sparse head stats none
+      AgentState.mk cfg rng1 stepCount gtAccrual sigmaR sparse head stats none
     let st3 := (updateUtilitiesCosted defaultR2A2CapOps st1 feats).val
     have hSt3Head : st3.head = head := by
       dsimp only [st3]; unfold updateUtilitiesCosted
@@ -2228,6 +2267,9 @@ private theorem stepCoreUpdate_none_noGt (w : WireInterface) (state : AgentState
       dsimp only [st3]; unfold updateUtilitiesCosted
       simp only [costedBind_val, CostedWith.op_val]
       exact hAcc
+    have hSt3Sig : st3.sigmaR = sigmaR := by
+      dsimp only [st3]; unfold updateUtilitiesCosted
+      simp only [costedBind_val, CostedWith.op_val]; rfl
     have hNotLe3 : ¬ st3.cfg.maturity ≤ st3.stepCount + 1 := by
       rw [hSt3Cfg, hSt3Step]; exact hNotLe
     have hAdmitZero : (⟨admitWord32 Binary32.zero.bits⟩ : Binary32) = .zero := by decide
@@ -2244,11 +2286,12 @@ private theorem stepCoreUpdate_none_noGt (w : WireInterface) (state : AgentState
         | none => (feats, pPre, qPre)
         | some u => (setB32 feats u .zero, setB32 pPre u .zero, setB32 qPre u .zero)
       res.1.head = head ∧ res.1.stepCount = stepCount + 1 ∧ res.1.gtAccrual = .zero ∧
+      res.1.sigmaR = sigmaR ∧
       some (PrevRecord.mk obs prevTrip.1 prevTrip.2.1 prevTrip.2.2 action qAct) =
         some (PrevRecord.mk obs feats pPre qPre action qAct)
     dsimp only
     rw [hGtEq]
-    exact ⟨hSt3Head, by rw [hSt3Step], rfl, rfl⟩
+    exact ⟨hSt3Head, by rw [hSt3Step], rfl, hSt3Sig, rfl⟩
 
 private theorem stepCoreUpdate_some_noGt (w : WireInterface) (state : AgentState w)
     (pr : PrevRecord w.iface.maxActions.word.toNat)
@@ -2256,18 +2299,21 @@ private theorem stepCoreUpdate_some_noGt (w : WireInterface) (state : AgentState
     (qAct : Binary32) (rng1 : Rng.Xoshiro256) (rew : Binary32)
     (hPrev : state.prev = some pr) (hAcc : state.gtAccrual = .zero)
     (hNotLe : ¬ state.cfg.maturity ≤ state.stepCount + 1) :
+    let rn := applyRewNorm defaultR2A2CapOps state.cfg state.sigmaR rew
     (stepCoreUpdateCosted defaultR2A2CapOps w state obs feats pPre qPre
       action qAct rng1 rew).val.2.head =
-    (learnFromPrevCosted defaultR2A2CapOps { state with rng := rng1 } pr rew qAct).val.head := by
+    (learnFromPrevCosted defaultR2A2CapOps { state with rng := rng1, sigmaR := rn.1 }
+      pr rn.2 qAct).val.head := by
   cases state with
-  | mk cfg rng stepCount gtAccrual sparse head stats prev =>
+  | mk cfg rng stepCount gtAccrual sigmaR sparse head stats prev =>
     dsimp only at hPrev hAcc hNotLe ⊢
     subst hPrev
     unfold stepCoreUpdateCosted
     simp only [costedBind_val, CostedWith.op_val]
+    let rn := applyRewNorm defaultR2A2CapOps cfg sigmaR rew
     let st1 : AgentState w :=
-      AgentState.mk cfg rng1 stepCount gtAccrual sparse head stats (some pr)
-    let st2 := (learnFromPrevCosted defaultR2A2CapOps st1 pr rew qAct).val
+      AgentState.mk cfg rng1 stepCount gtAccrual rn.1 sparse head stats (some pr)
+    let st2 := (learnFromPrevCosted defaultR2A2CapOps st1 pr rn.2 qAct).val
     let st3 := (updateUtilitiesCosted defaultR2A2CapOps st2 feats).val
     have hSt3Head : st3.head = st2.head := by
       dsimp only [st3]; unfold updateUtilitiesCosted; simp only [costedBind_val, CostedWith.op_val]
@@ -2322,10 +2368,11 @@ private theorem agentState_initial_beta (w : WireInterface) (seed : UInt64) :
   rw [hLinA, hNlA, hBiasA] at h
   exact h
 
-private theorem biasUpdate_eq_biasStepFormula (cfg : Config) (bInit td : Binary32)
-    (hTd : (td.add ((cfg.gamma.mul .zero).sub .zero)).project ⟨0x43800000⟩ = td) :
-    (let bBias0 := updateBetaOp defaultR2A2CapOps cfg .bias bInit
-       (admitOp defaultR2A2CapOps ((cfg.metaStep.mul td).mul .zero))
+private theorem biasUpdate_eq_biasStepFormula (w : WireInterface) (bInit td : Binary32)
+    (hTd : (td.add (((Config.forWire w).gamma.mul .zero).sub .zero)).project ⟨0x43800000⟩ = td) :
+    let cfg := Config.forWire w
+    (let dBBias := (computeDb defaultR2A2CapOps cfg td Binary32.one .zero .zero).2
+     let bBias0 := updateBetaOp defaultR2A2CapOps cfg .bias bInit dBBias
      let aBias0 := stepSizeOp defaultR2A2CapOps bBias0
      let pair :=
        if cfg.etaBias.less aBias0 then
@@ -2336,10 +2383,16 @@ private theorem biasUpdate_eq_biasStepFormula (cfg : Config) (bInit td : Binary3
        else
          (bBias0, aBias0)
      (Binary32.zero.add (pair.2.mul td)).saturate cfg.weightBound.negate cfg.weightBound) =
-    biasStepFormula cfg.betaMin (cfg.betaMaxOf .bias) cfg.etaBias cfg.metaStep
-      cfg.gamma cfg.weightBound bInit .zero .zero td .zero .zero := by
-  unfold biasStepFormula updateBetaOp stepSizeOp admitOp defaultR2A2CapOps updateBeta32 admit32
+    biasStepFormula bInit .zero .zero .zero td .zero .zero := by
+  have hOneAbs : (abs32 Binary32.one == Binary32.zero) = false := by decide
   dsimp only
+  unfold biasStepFormula computeDb
+  simp only [hOneAbs, Bool.false_eq_true, ↓reduceIte,
+    admitBy_default, stepSizeBy_default, updateBetaBy_default]
+  unfold updateBeta32 Config.betaMaxOf
+  unfold Config.forWire at hTd ⊢
+  dsimp only at hTd ⊢
+  generalize Portable.ln defaultEtaBias = bMax
   rw [hTd]
   split <;> rfl
 
@@ -2351,10 +2404,11 @@ private theorem agentState_initial_fields (w : WireInterface) (cfg : Config) (se
     s0.head.hLin = Array.replicate (w.iface.maxActions.word.toNat * cfg.obsDim) Binary32.zero ∧
     s0.head.hNl = Array.replicate (w.iface.maxActions.word.toNat * cfg.bankSize) Binary32.zero ∧
     s0.head.hBias = Array.replicate w.iface.maxActions.word.toNat Binary32.zero ∧
+    s0.head.vBias = Array.replicate w.iface.maxActions.word.toNat Binary32.zero ∧
     s0.sparse.valB = Array.replicate cfg.bankSize Binary32.zero ∧
     s0.sparse.gateB = Array.replicate cfg.bankSize Binary32.zero ∧
-    s0.stepCount = 0 ∧ s0.gtAccrual = .zero ∧ s0.prev = none :=
-  ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+    s0.stepCount = 0 ∧ s0.gtAccrual = .zero ∧ s0.sigmaR = .zero ∧ s0.prev = none :=
+  ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 private theorem getB32_replicate_zero (n i : Nat) :
     getB32 (Array.replicate n Binary32.zero) i = .zero := by
@@ -2365,7 +2419,6 @@ private theorem learnFromPrev_zero_obs_head (w : WireInterface) (state : AgentSt
     (pr1 : PrevRecord w.iface.maxActions.word.toNat) (rew bLin0 bNl0 bBias0 : Binary32)
     (hCfg : state.cfg = Config.forWire w)
     (hTdEq : (rew.add (((Config.forWire w).gamma.mul .zero).sub .zero)).project ⟨0x43800000⟩ = rew)
-    (hMetaTdFin : ((Config.forWire w).metaStep.mul rew).Finite)
     (hPr1Q : pr1.qVal = .zero)
     (hPr1Obs : ∀ i, getB32 pr1.obs i = .zero)
     (hPr1Feats : ∀ u, IsSignedZero (getB32 pr1.feats u))
@@ -2376,9 +2429,8 @@ private theorem learnFromPrev_zero_obs_head (w : WireInterface) (state : AgentSt
     (hBetaBiasPa : getB32 state.head.betaBias pr1.action.val = bBias0)
     (hZeroLin : ∀ i, getB32 state.head.wLin i = .zero)
     (hZeroNl : ∀ i, getB32 state.head.wNl i = .zero)
-    (hZeroHLin : ∀ i, getB32 state.head.hLin i = .zero)
-    (hZeroHNl : ∀ i, getB32 state.head.hNl i = .zero)
     (hZeroHBiasPa : getB32 state.head.hBias pr1.action.val = .zero)
+    (hZeroVBiasPa : getB32 state.head.vBias pr1.action.val = .zero)
     (hZeroWBiasPa : getB32 state.head.wBias pr1.action.val = .zero)
     (hStepBLin0 : ∀ z, IsSignedZero z → updateBeta32 (Config.forWire w) .linear bLin0 z = bLin0)
     (hStepBNl0 : ∀ z, IsSignedZero z → updateBeta32 (Config.forWire w) .nonlinear bNl0 z = bNl0)
@@ -2392,9 +2444,7 @@ private theorem learnFromPrev_zero_obs_head (w : WireInterface) (state : AgentSt
     (∀ i, getB32 hd2.wLin i = .zero) ∧
     (∀ i, getB32 hd2.wNl i = .zero) ∧
     hd2.wBias = setB32 state.head.wBias pr1.action.val
-      (biasStepFormula (Config.forWire w).betaMin ((Config.forWire w).betaMaxOf .bias)
-        (Config.forWire w).etaBias (Config.forWire w).metaStep (Config.forWire w).gamma
-        (Config.forWire w).weightBound bBias0 .zero .zero rew .zero .zero) := by
+      (biasStepFormula bBias0 .zero .zero .zero rew .zero .zero) := by
   have hEtaLinZ : ((Config.forWire w).etaOf .linear).less .zero = false := by
     unfold Config.etaOf Config.forWire; dsimp only; decide
   have hEtaNlZ : ((Config.forWire w).etaOf .nonlinear).less .zero = false := by
@@ -2423,12 +2473,12 @@ private theorem learnFromPrev_zero_obs_head (w : WireInterface) (state : AgentSt
     rw [hBetaNlEq]; intro i hi; simp [Array.getElem_replicate]
   have hUpdLin := updateBlockBetas_zero_const (Config.forWire w) .linear
     (Config.forWire w).obsDim (pr1.action.val * (Config.forWire w).obsDim) rew bLin0
-    pr1.obs state.head.betaLin state.head.hLin hLinRange hMetaTdFin hStepBLin0 hEtaLinZ
-    hStepBLin0Fin hBetaLinAll hZeroHLin (fun i => Or.inl (hPr1Obs i))
+    pr1.obs state.head.betaLin state.head.hLin state.head.vLin hLinRange hStepBLin0 hEtaLinZ
+    hStepBLin0Fin hBetaLinAll (fun i => Or.inl (hPr1Obs i))
   have hUpdNl := updateBlockBetas_zero_const (Config.forWire w) .nonlinear
     (Config.forWire w).bankSize (pr1.action.val * (Config.forWire w).bankSize) rew bNl0
-    pr1.feats state.head.betaNl state.head.hNl hNlRange hMetaTdFin hStepBNl0 hEtaNlZ
-    hStepBNl0Fin hBetaNlAll hZeroHNl hPr1Feats
+    pr1.feats state.head.betaNl state.head.hNl state.head.vNl hNlRange hStepBNl0 hEtaNlZ
+    hStepBNl0Fin hBetaNlAll hPr1Feats
   rw [hTd1, hCfg]
   refine ⟨?_, ?_, ?_⟩
   · refine updateWeightSlice_zero_of_signedZero _ _ rew _
@@ -2438,7 +2488,7 @@ private theorem learnFromPrev_zero_obs_head (w : WireInterface) (state : AgentSt
     rw [hUpdLin.2.2]
     let bLinArr := (updateBlockBetasCosted defaultR2A2CapOps (Config.forWire w) .linear
       (Config.forWire w).obsDim (pr1.action.val * (Config.forWire w).obsDim) rew pr1.obs
-      state.head.betaLin state.head.hLin).val.1
+      state.head.betaLin state.head.hLin state.head.vLin).val.1
     have hKLt : pr1.action.val * (Config.forWire w).obsDim + k < bLinArr.size := by
       dsimp only [bLinArr]; rw [hUpdLin.1]; omega
     have hEqB0 : getB32 bLinArr (pr1.action.val * (Config.forWire w).obsDim + k) = bLin0 := by
@@ -2455,7 +2505,7 @@ private theorem learnFromPrev_zero_obs_head (w : WireInterface) (state : AgentSt
     rw [hUpdNl.2.2]
     let bNlArr := (updateBlockBetasCosted defaultR2A2CapOps (Config.forWire w) .nonlinear
       (Config.forWire w).bankSize (pr1.action.val * (Config.forWire w).bankSize) rew
-      pr1.feats state.head.betaNl state.head.hNl).val.1
+      pr1.feats state.head.betaNl state.head.hNl state.head.vNl).val.1
     have hKLt : pr1.action.val * (Config.forWire w).bankSize + k < bNlArr.size := by
       dsimp only [bNlArr]; rw [hUpdNl.1]; omega
     have hEqB0 : getB32 bNlArr (pr1.action.val * (Config.forWire w).bankSize + k) = bNl0 := by
@@ -2465,9 +2515,9 @@ private theorem learnFromPrev_zero_obs_head (w : WireInterface) (state : AgentSt
       Binary32.one)).mul rew).Finite
     rw [hEqB0]
     exact hAiTdNlFin
-  · rw [hBetaBiasPa, hZeroHBiasPa, hZeroWBiasPa]
+  · rw [hBetaBiasPa, hZeroHBiasPa, hZeroVBiasPa, hZeroWBiasPa]
     exact congrArg (setB32 state.head.wBias pr1.action.val)
-      (biasUpdate_eq_biasStepFormula (Config.forWire w) bBias0 rew hTdEq)
+      (biasUpdate_eq_biasStepFormula w bBias0 rew hTdEq)
 
 private theorem step1_zero_obs_s1_of (w : WireInterface) (s0 : AgentState w)
     (hs0Wf : WellFormedState w s0) (hs0Cfg : s0.cfg = Config.forWire w)
@@ -2477,10 +2527,10 @@ private theorem step1_zero_obs_s1_of (w : WireInterface) (s0 : AgentState w)
     (hs0ValB : ∀ u, getB32 s0.sparse.valB u = .zero)
     (hs0GateB : ∀ u, getB32 s0.sparse.gateB u = .zero)
     (hs0Step0 : s0.stepCount = 0) (hs0Acc0 : s0.gtAccrual = .zero)
-    (hs0PrevNone : s0.prev = none) :
+    (hs0Sig0 : s0.sigmaR = .zero) (hs0PrevNone : s0.prev = none) :
     let s1 := (r2a2CapStep w s0 (r2a2CapEmptyPercept w .zero)).2
     s1.head = s0.head ∧ s1.cfg = Config.forWire w ∧ s1.stepCount = 1 ∧
-    s1.gtAccrual = .zero ∧
+    s1.gtAccrual = .zero ∧ s1.sigmaR = .zero ∧
     ∃ pr1, s1.prev = some pr1 ∧ pr1.qVal = .zero ∧
       (∀ i, getB32 pr1.obs i = .zero) ∧ (∀ u, IsSignedZero (getB32 pr1.feats u)) := by
   have hMat : (Config.forWire w).maturity = 400 := by unfold Config.forWire; dsimp only
@@ -2511,19 +2561,22 @@ private theorem step1_zero_obs_s1_of (w : WireInterface) (s0 : AgentState w)
     (getB32 qVals0 act0.val) sel0.2
     (admitOp defaultR2A2CapOps (r2a2CapEmptyPercept w .zero).reward)
     hs0PrevNone hs0Acc0 hNotLe0
-  refine ⟨hUpd.1, hs0Cfg, by rw [hUpd.2.1, hs0Step0], hUpd.2.2.1, _, hUpd.2.2.2,
-    hQ0 obs0 fwd0.1 act0, hObs0Z, hFwd0Z⟩
+  refine ⟨hUpd.1, hs0Cfg, by rw [hUpd.2.1, hs0Step0], hUpd.2.2.1, hUpd.2.2.2.1.trans hs0Sig0,
+    _, hUpd.2.2.2.2, hQ0 obs0 fwd0.1 act0, hObs0Z, hFwd0Z⟩
 
 private theorem step1_zero_obs_s2_head_of (w : WireInterface) (s1 : AgentState w)
     (pr1 : PrevRecord w.iface.maxActions.word.toNat) (rew : Binary32)
     (hs1Cfg : s1.cfg = Config.forWire w) (hs1Step : s1.stepCount = 1)
-    (hs1Acc : s1.gtAccrual = .zero) (hs1Prev : s1.prev = some pr1)
+    (hs1Acc : s1.gtAccrual = .zero) (hs1Sig : s1.sigmaR = .zero) (hs1Prev : s1.prev = some pr1)
     (hs1ZeroBias : ∀ a, getB32 s1.head.wBias a = .zero)
     (hs1ZeroLin : ∀ i, getB32 s1.head.wLin i = .zero)
     (hs1ZeroNl : ∀ i, getB32 s1.head.wNl i = .zero)
-    (hAdmitRew : admitOp defaultR2A2CapOps rew = rew) :
+    (hAdmitRew : admitOp defaultR2A2CapOps rew = rew)
+    (hRewNorm : applyRewNorm defaultR2A2CapOps (Config.forWire w) .zero rew =
+      (Binary32.one, rew)) :
     ∃ rng2, (r2a2CapStep w s1 (r2a2CapEmptyPercept w rew)).2.head =
-      (learnFromPrevCosted defaultR2A2CapOps { s1 with rng := rng2 } pr1 rew .zero).val.head := by
+      (learnFromPrevCosted defaultR2A2CapOps
+        { s1 with rng := rng2, sigmaR := Binary32.one } pr1 rew .zero).val.head := by
   have hMat : (Config.forWire w).maturity = 400 := by unfold Config.forWire; dsimp only
   have hQ1 : ∀ obs feats (a : Fin w.iface.maxActions.word.toNat),
       getB32 (evalQValuesCosted defaultR2A2CapOps s1 obs feats).val a.val = .zero :=
@@ -2546,14 +2599,20 @@ private theorem step1_zero_obs_s2_head_of (w : WireInterface) (s1 : AgentState w
   have hUpd := stepCoreUpdate_some_noGt w s1 pr1 obs1 fwd1.1 fwd1.2.1 fwd1.2.2 act1
     (getB32 qVals1 act1.val) sel1.2 (admitOp defaultR2A2CapOps (r2a2CapEmptyPercept w rew).reward)
     hs1Prev hs1Acc hNotLe1
+  dsimp only at hUpd
   refine ⟨sel1.2, ?_⟩
   change (stepCoreUpdateCosted defaultR2A2CapOps w s1 obs1 fwd1.1 fwd1.2.1 fwd1.2.2 act1
     (getB32 qVals1 act1.val) sel1.2
     (admitOp defaultR2A2CapOps (r2a2CapEmptyPercept w rew).reward)).val.2.head = _
   rw [hUpd, hQAct0]
-  change (learnFromPrevCosted defaultR2A2CapOps { s1 with rng := sel1.2 } pr1
-    (admitOp defaultR2A2CapOps rew) .zero).val.head = _
-  rw [hAdmitRew]
+  have hRnEq : applyRewNorm defaultR2A2CapOps s1.cfg s1.sigmaR
+      (admitOp defaultR2A2CapOps (r2a2CapEmptyPercept w rew).reward) = (Binary32.one, rew) := by
+    rw [hs1Cfg, hs1Sig]
+    change applyRewNorm defaultR2A2CapOps (Config.forWire w) .zero
+      (admitOp defaultR2A2CapOps rew) = (Binary32.one, rew)
+    rw [hAdmitRew]
+    exact hRewNorm
+  rw [hRnEq]
 
 private theorem mul_one_rew_finite (rew : Binary32)
     (hRewEq : rew = Binary32.one ∨ rew = Binary32.one.negate)
@@ -2609,19 +2668,18 @@ private theorem step1_zero_obs_head_and_rng_aux (w : WireInterface) (rew : Binar
     rw [hs0F.2.1]; exact getB32_replicate_zero _ i
   have hs0ZeroNl : ∀ i, getB32 s0.head.wNl i = .zero := fun i => by
     rw [hs0F.2.2.1]; exact getB32_replicate_zero _ i
-  have hs0ZeroHLin : ∀ i, getB32 s0.head.hLin i = .zero := fun i => by
-    rw [hs0F.2.2.2.1]; exact getB32_replicate_zero _ i
-  have hs0ZeroHNl : ∀ i, getB32 s0.head.hNl i = .zero := fun i => by
-    rw [hs0F.2.2.2.2.1]; exact getB32_replicate_zero _ i
   have hs0ZeroHBias : ∀ i, getB32 s0.head.hBias i = .zero := fun i => by
     rw [hs0F.2.2.2.2.2.1]; exact getB32_replicate_zero _ i
+  have hs0ZeroVBias : ∀ i, getB32 s0.head.vBias i = .zero := fun i => by
+    rw [hs0F.2.2.2.2.2.2.1]; exact getB32_replicate_zero _ i
   have hs0ValB : ∀ u, getB32 s0.sparse.valB u = .zero := fun u => by
-    rw [hs0F.2.2.2.2.2.2.1]; exact getB32_replicate_zero _ u
-  have hs0GateB : ∀ u, getB32 s0.sparse.gateB u = .zero := fun u => by
     rw [hs0F.2.2.2.2.2.2.2.1]; exact getB32_replicate_zero _ u
-  have hs0Step0 : s0.stepCount = 0 := hs0F.2.2.2.2.2.2.2.2.1
-  have hs0Acc0 : s0.gtAccrual = .zero := hs0F.2.2.2.2.2.2.2.2.2.1
-  have hs0PrevNone : s0.prev = none := hs0F.2.2.2.2.2.2.2.2.2.2
+  have hs0GateB : ∀ u, getB32 s0.sparse.gateB u = .zero := fun u => by
+    rw [hs0F.2.2.2.2.2.2.2.2.1]; exact getB32_replicate_zero _ u
+  have hs0Step0 : s0.stepCount = 0 := hs0F.2.2.2.2.2.2.2.2.2.1
+  have hs0Acc0 : s0.gtAccrual = .zero := hs0F.2.2.2.2.2.2.2.2.2.2.1
+  have hs0Sig0 : s0.sigmaR = .zero := hs0F.2.2.2.2.2.2.2.2.2.2.2.1
+  have hs0PrevNone : s0.prev = none := hs0F.2.2.2.2.2.2.2.2.2.2.2.2
   have hS1Rng : s1.rng = Rng.advance 1026 (Rng.Xoshiro256.seed r2a2CapGreedySeed) := by
     have hE := r2a2CapStep_early_rng w s0 (r2a2CapEmptyPercept w .zero)
       (by rw [hs0Step0, hs0Cfg, hMat]; decide) hs0Acc0
@@ -2630,11 +2688,11 @@ private theorem step1_zero_obs_head_and_rng_aux (w : WireInterface) (rew : Binar
       (congrArg (fun n => Rng.advance n (Rng.Xoshiro256.seed r2a2CapGreedySeed))
         (by decide : 1024 + 2 = 1026))
   have hS1Struct := step1_zero_obs_s1_of w s0 hs0Wf hs0Cfg hs0ZeroBias hs0ZeroLin hs0ZeroNl
-    hs0ValB hs0GateB hs0Step0 hs0Acc0 hs0PrevNone
+    hs0ValB hs0GateB hs0Step0 hs0Acc0 hs0Sig0 hs0PrevNone
   dsimp only at hS1Struct
   rw [← hS1Step] at hS1Struct
   rcases hS1Struct with
-    ⟨hs1Head, hs1Cfg, hs1Step, hs1Acc, pr1, hs1Prev, hpr1Q, hpr1Obs, hpr1Feats⟩
+    ⟨hs1Head, hs1Cfg, hs1Step, hs1Acc, hs1Sig, pr1, hs1Prev, hpr1Q, hpr1Obs, hpr1Feats⟩
   have hS2Rng : s2.rng = Rng.advance 1028 (Rng.Xoshiro256.seed r2a2CapGreedySeed) := by
     have hE := r2a2CapStep_early_rng w s1 (r2a2CapEmptyPercept w rew)
       (by rw [hs1Step, hs1Cfg, hMat]; decide) hs1Acc
@@ -2645,21 +2703,35 @@ private theorem step1_zero_obs_head_and_rng_aux (w : WireInterface) (rew : Binar
   have hs1ZeroBias : ∀ a, getB32 s1.head.wBias a = .zero := by rw [hs1Head]; exact hs0ZeroBias
   have hs1ZeroLin : ∀ i, getB32 s1.head.wLin i = .zero := by rw [hs1Head]; exact hs0ZeroLin
   have hs1ZeroNl : ∀ i, getB32 s1.head.wNl i = .zero := by rw [hs1Head]; exact hs0ZeroNl
-  have hs1ZeroHLin : ∀ i, getB32 s1.head.hLin i = .zero := by rw [hs1Head]; exact hs0ZeroHLin
-  have hs1ZeroHNl : ∀ i, getB32 s1.head.hNl i = .zero := by rw [hs1Head]; exact hs0ZeroHNl
   have hAdmitRew : admitOp defaultR2A2CapOps rew = rew := by
     unfold admitOp defaultR2A2CapOps
     rcases hRewEq with rfl | rfl <;> decide
+  have hRewNorm : applyRewNorm defaultR2A2CapOps (Config.forWire w) .zero rew =
+      (Binary32.one, rew) := by
+    have hPos :
+        (let ar := abs32 Binary32.one
+         if ar == .zero then (Binary32.zero, Binary32.zero)
+         else
+           let s' := maxEmaUpdate defaultR2A2CapOps defaultLambdaV defaultOneMinusLambdaV .zero ar
+           (s', maxEmaNorm defaultR2A2CapOps defaultNormMin Binary32.one s')) =
+        (Binary32.one, Binary32.one) := by decide
+    have hNeg :
+        (let ar := abs32 Binary32.one.negate
+         if ar == .zero then (Binary32.zero, Binary32.zero)
+         else
+           let s' := maxEmaUpdate defaultR2A2CapOps defaultLambdaV defaultOneMinusLambdaV .zero ar
+           (s', maxEmaNorm defaultR2A2CapOps defaultNormMin Binary32.one.negate s')) =
+        (Binary32.one, Binary32.one.negate) := by decide
+    rcases hRewEq with rfl | rfl
+    · exact hPos
+    · exact hNeg
   have hTdEq : (rew.add (((Config.forWire w).gamma.mul .zero).sub .zero)).project ⟨0x43800000⟩ =
       rew := by
     unfold Config.forWire
     dsimp only
     rcases hRewEq with rfl | rfl <;> decide
-  have hMetaTdFin : ((Config.forWire w).metaStep.mul rew).Finite := by
-    unfold Config.forWire; dsimp only
-    rcases hRewEq with rfl | rfl <;> decide
-  have hS2HeadEq := step1_zero_obs_s2_head_of w s1 pr1 rew hs1Cfg hs1Step hs1Acc hs1Prev
-    hs1ZeroBias hs1ZeroLin hs1ZeroNl hAdmitRew
+  have hS2HeadEq := step1_zero_obs_s2_head_of w s1 pr1 rew hs1Cfg hs1Step hs1Acc hs1Sig hs1Prev
+    hs1ZeroBias hs1ZeroLin hs1ZeroNl hAdmitRew hRewNorm
   rw [← hS2Step] at hS2HeadEq
   rcases hS2HeadEq with ⟨rng2, hHeadEq⟩
   let bLin0 := updateBeta32 (Config.forWire w) .linear (Portable.ln defaultAlphaInitLin) .zero
@@ -2687,54 +2759,44 @@ private theorem step1_zero_obs_head_and_rng_aux (w : WireInterface) (rew : Binar
       (by have h := hbNlB.2.2.2.2.2
           rw [forWire_etaOf_nonlinear, defaultEtaNl_val] at h
           linarith only [h])
-  have hBetaLinEq : ({ s1 with rng := rng2 } : AgentState w).head.betaLin =
+  let s1' : AgentState w := { s1 with rng := rng2, sigmaR := Binary32.one }
+  have hBetaLinEq : s1'.head.betaLin =
       Array.replicate (w.iface.maxActions.word.toNat * (Config.forWire w).obsDim) bLin0 := by
     change s1.head.betaLin = _; rw [hs1Head, hs0Eq]
     exact (agentState_initial_beta w r2a2CapGreedySeed).1
-  have hBetaNlEq : ({ s1 with rng := rng2 } : AgentState w).head.betaNl =
+  have hBetaNlEq : s1'.head.betaNl =
       Array.replicate (w.iface.maxActions.word.toNat * (Config.forWire w).bankSize) bNl0 := by
     change s1.head.betaNl = _; rw [hs1Head, hs0Eq]
     exact (agentState_initial_beta w r2a2CapGreedySeed).2.1
-  have hBetaBiasPa : getB32 ({ s1 with rng := rng2 } : AgentState w).head.betaBias pr1.action.val =
-      bBias0 := by
+  have hBetaBiasPa : getB32 s1'.head.betaBias pr1.action.val = bBias0 := by
     change getB32 s1.head.betaBias pr1.action.val = _
     rw [hs1Head, hs0Eq, (agentState_initial_beta w r2a2CapGreedySeed).2.2]
     unfold getB32
     simp only [Array.size_replicate, pr1.action.isLt, ↓reduceDIte, Array.getElem_replicate]
     rfl
-  have hLearn := learnFromPrev_zero_obs_head w { s1 with rng := rng2 } pr1 rew bLin0 bNl0 bBias0
-    hs1Cfg hTdEq hMetaTdFin hpr1Q hpr1Obs hpr1Feats hBetaLinEq hBetaNlEq hBetaBiasPa
-    hs1ZeroLin hs1ZeroNl hs1ZeroHLin hs1ZeroHNl
+  have hLearn := learnFromPrev_zero_obs_head w s1' pr1 rew bLin0 bNl0 bBias0
+    hs1Cfg hTdEq hpr1Q hpr1Obs hpr1Feats hBetaLinEq hBetaNlEq hBetaBiasPa
+    hs1ZeroLin hs1ZeroNl
     (by change getB32 s1.head.hBias pr1.action.val = .zero; rw [hs1Head]; exact hs0ZeroHBias _)
+    (by change getB32 s1.head.vBias pr1.action.val = .zero; rw [hs1Head]; exact hs0ZeroVBias _)
     (by change getB32 s1.head.wBias pr1.action.val = .zero; rw [hs1Head]; exact hs0ZeroBias _)
     hStepBLin0 hStepBNl0 hbLinB.2.2.2.1 hbNlB.2.2.2.1 hAiTdLinFin hAiTdNlFin
   rcases hLearn with ⟨hLin0, hNl0, hBiasRaw⟩
-  have hCfgFields :
-      (Config.forWire w).betaMin = defaultBetaMin ∧
-      (Config.forWire w).betaMaxOf .bias = Portable.ln defaultEtaBias ∧
-      (Config.forWire w).etaBias = defaultEtaBias ∧
-      (Config.forWire w).metaStep = defaultMetaStep ∧
-      (Config.forWire w).gamma = defaultGamma ∧
-      (Config.forWire w).weightBound = defaultWeightBound :=
-    ⟨forWire_betaMin w, forWire_betaMaxOf_bias w, by unfold Config.forWire; dsimp only,
-      by unfold Config.forWire; dsimp only, by unfold Config.forWire; dsimp only,
-      by unfold Config.forWire; dsimp only⟩
   have hInitBiasEq :
       bBias0 = ((admit32 (Portable.ln defaultAlphaInitBias)).add (admit32 .zero)).saturate
         defaultBetaMin (Portable.ln defaultEtaBias) := by
-    dsimp only [bBias0]; unfold updateBeta32; rw [hCfgFields.1, hCfgFields.2.1]
+    dsimp only [bBias0]; unfold updateBeta32; rw [forWire_betaMin w, forWire_betaMaxOf_bias w]
   have hBiasEq :
-      (learnFromPrevCosted defaultR2A2CapOps { s1 with rng := rng2 } pr1 rew .zero).val.head.wBias =
+      (learnFromPrevCosted defaultR2A2CapOps s1' pr1 rew .zero).val.head.wBias =
         setB32 s0.head.wBias pr1.action.val
           (if rew = Binary32.one then twoStepBiasNewConst else twoStepBiasNegConst) := by
     rw [hBiasRaw]
     change setB32 s1.head.wBias pr1.action.val _ = _
     rw [hs1Head]
     refine congrArg (setB32 s0.head.wBias pr1.action.val) ?_
-    rw [hInitBiasEq, hCfgFields.1, hCfgFields.2.1, hCfgFields.2.2.1, hCfgFields.2.2.2.1,
-      hCfgFields.2.2.2.2.1, hCfgFields.2.2.2.2.2]
+    rw [hInitBiasEq]
     rcases hRewEq with rfl | rfl
-    · simp only [↓reduceIte]; rfl
+    · simp only [↓reduceIte]; exact twoStepBiasNewConst_eq_biasStepFormula.symm
     · have hNe : Binary32.one.negate ≠ Binary32.one := by decide
       simp only [hNe, ↓reduceIte]; rfl
   refine ⟨by rw [hS2Step, r2a2CapStep_cfg_eq]; exact hs1Cfg, hS2Rng,

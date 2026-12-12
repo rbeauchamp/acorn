@@ -597,8 +597,8 @@ private theorem updateUtilitiesCosted_within {w : Acorn.Wire.WireInterface} (ops
   foldNatWork κ count (κ .metaBeta) + foldNatWork κ count (κ .metaBeta) + κ .scalarOp
 
 private theorem updateBlockBetasCosted_within (ops : R2A2CapOps) (cfg : Config) (block : Block)
-    (count base : Nat) (td : Binary32) (xs betas hs : Array Binary32) (κ : CostsOf R2A2CapSite) :
-    (updateBlockBetasCosted ops cfg block count base td xs betas hs).Within κ
+    (count base : Nat) (td : Binary32) (xs betas hs vs : Array Binary32) (κ : CostsOf R2A2CapSite) :
+    (updateBlockBetasCosted ops cfg block count base td xs betas hs vs).Within κ
       (updateBlockBetasWork κ count) := by
   unfold updateBlockBetasCosted updateBlockBetasWork
   apply CostedWith.Within.mono
@@ -625,9 +625,10 @@ private theorem updateHeadBetasCosted_within {w : Acorn.Wire.WireInterface} (ops
   dsimp only
   apply CostedWith.Within.mono
   · apply bind_within'
-    · exact updateBlockBetasCosted_within ops state.cfg .linear state.cfg.obsDim _ td _ _ _ κ
+    · exact updateBlockBetasCosted_within ops state.cfg .linear state.cfg.obsDim _ td _ _ _ _ κ
     · apply bind_within'
-      · exact updateBlockBetasCosted_within ops state.cfg .nonlinear state.cfg.bankSize _ td _ _ _ κ
+      · exact updateBlockBetasCosted_within ops state.cfg .nonlinear
+          state.cfg.bankSize _ td _ _ _ _ κ
       · exact CostedWith.op_within .metaBeta _ κ
   · omega
 
@@ -723,7 +724,7 @@ private theorem updateUtilities_stats_sizes {w : Acorn.Wire.WireInterface} (ops 
 
 @[expose] def stepCoreUpdateWork (κ : CostsOf R2A2CapSite) (cfg : Config)
     (actCount rankUtilLen : Nat) : Nat :=
-  learnFromPrevWork κ cfg +
+  κ .scalarOp + learnFromPrevWork κ cfg +
     updateUtilitiesWork κ cfg actCount +
     applyGtReplacementWork κ cfg actCount rankUtilLen +
     κ .stepClose
@@ -739,22 +740,41 @@ private theorem stepCoreUpdateCosted_within (ops : R2A2CapOps) (w : Acorn.Wire.W
   let state1 : AgentState w := { state with rng := rng1 }
   have h1 : (match state1.prev with
       | none => CostedWith.pure state1
-      | some pr => learnFromPrevCosted ops state1 pr admittedReward qAct).Within κ
-      (learnFromPrevWork κ state.cfg) := by
+      | some pr =>
+        CostedWith.bind
+          (CostedWith.op R2A2CapSite.scalarOp
+            (applyRewNorm ops state1.cfg state1.sigmaR admittedReward))
+          fun rn =>
+            learnFromPrevCosted ops { state1 with sigmaR := rn.1 } pr rn.2 qAct).Within κ
+      (κ .scalarOp + learnFromPrevWork κ state.cfg) := by
     cases hP : state1.prev with
     | none => exact (CostedWith.pure_within _ κ).mono (Nat.zero_le _)
-    | some pr => exact learnFromPrevCosted_within ops state1 pr admittedReward qAct κ
+    | some pr =>
+      exact bind_within' (CostedWith.op_within .scalarOp _ κ)
+        (learnFromPrevCosted_within ops _ pr _ qAct κ)
   have hSt2Cfg :
       (match state1.prev with
        | none => CostedWith.pure (σ := R2A2CapSite) state1
-       | some pr => learnFromPrevCosted ops state1 pr admittedReward qAct).val.cfg = state.cfg := by
+       | some pr =>
+         CostedWith.bind
+           (CostedWith.op .scalarOp (applyRewNorm ops state1.cfg state1.sigmaR admittedReward))
+           fun rn =>
+             learnFromPrevCosted ops { state1 with sigmaR := rn.1 } pr rn.2 qAct).val.cfg =
+      state.cfg := by
     cases state1.prev with
     | none => simp only [CostedWith.pure_val]; rfl
-    | some pr => exact learnFromPrev_cfg ops state1 pr admittedReward qAct
+    | some pr =>
+      simp only [costedBind_val, CostedWith.op_val]
+      exact learnFromPrev_cfg ops _ pr _ qAct
   have hSt2Ru :
       (match state1.prev with
        | none => CostedWith.pure (σ := R2A2CapSite) state1
-       | some pr => learnFromPrevCosted ops state1 pr admittedReward qAct).val.stats.rankUtil.size =
+       | some pr =>
+         CostedWith.bind
+           (CostedWith.op .scalarOp (applyRewNorm ops state1.cfg state1.sigmaR admittedReward))
+           fun rn =>
+             learnFromPrevCosted ops { state1 with sigmaR := rn.1 } pr rn.2 qAct
+        ).val.stats.rankUtil.size =
         state.stats.rankUtil.size := by
     cases state1.prev with
     | none => simp only [CostedWith.pure_val]; rfl
@@ -764,7 +784,11 @@ private theorem stepCoreUpdateCosted_within (ops : R2A2CapOps) (w : Acorn.Wire.W
       rfl
   let st2 := (match state1.prev with
       | none => CostedWith.pure (σ := R2A2CapSite) state1
-      | some pr => learnFromPrevCosted ops state1 pr admittedReward qAct).val
+      | some pr =>
+        CostedWith.bind
+          (CostedWith.op .scalarOp (applyRewNorm ops state1.cfg state1.sigmaR admittedReward))
+          fun rn =>
+            learnFromPrevCosted ops { state1 with sigmaR := rn.1 } pr rn.2 qAct).val
   have h2 : (updateUtilitiesCosted ops st2 feats).Within κ
       (updateUtilitiesWork κ state.cfg w.iface.maxActions.word.toNat) := by
     rw [← hSt2Cfg]
@@ -861,7 +885,7 @@ theorem r2a2CapStepCosted_within (w : Acorn.Wire.WireInterface)
   2 * maxTokens + 2 * maxScalars + max 1 tokBuckets + 2 * max 1 scalBuckets +
     8 * obsDim + 30 * bankSize + fanIn + 11 * actCount +
     4 * (bankSize * fanIn) + 2 * (actCount * obsDim) + 6 * (actCount * bankSize) +
-    2 * (bankSize * bankSize) + 64
+    2 * (bankSize * bankSize) + 65
 
 theorem r2a2CapStepWork_unit_poly (cfg : Config) (maxTokens maxScalars actCount : Nat) :
     r2a2CapStepWork (fun _ => 1) cfg maxTokens maxScalars actCount cfg.bankSize ≤
@@ -888,7 +912,7 @@ theorem r2a2CapStepWork_unit_poly (cfg : Config) (maxTokens maxScalars actCount 
   omega
 
 @[expose] def r2a2CapWireStepUnitWorkBound (w : Acorn.Wire.WireInterface) : Nat :=
-  2 * w.iface.maxTokens + 2 * w.iface.maxScalars + 523 * w.iface.maxActions.word.toNat + 14864
+  2 * w.iface.maxTokens + 2 * w.iface.maxScalars + 523 * w.iface.maxActions.word.toNat + 14865
 
 theorem r2a2CapStepPolyBound_forWire (w : Acorn.Wire.WireInterface) :
     let cfg := Config.forWire w
@@ -934,6 +958,47 @@ private theorem admit32_finite (x : Binary32) : (admit32 x).Finite := by
 private theorem admitOp_default_finite (x : Binary32) :
     (admitOp defaultR2A2CapOps x).Finite :=
   admit32_finite x
+
+private theorem abs32_finite (x : Binary32) (hx : x.Finite) : (abs32 x).Finite := by
+  have hMag : (abs32 x).magnitude = x.magnitude := by
+    unfold abs32 Binary32.magnitude
+    have hAnd : (x.bits &&& 0x7fffffff) &&& 0x7fffffff = x.bits &&& 0x7fffffff := by
+      apply UInt32.eq_of_toBitVec_eq
+      simp [UInt32.toBitVec_and, BitVec.and_assoc]
+    rw [hAnd]
+  unfold Binary32.Finite at hx ⊢
+  rwa [hMag]
+
+private theorem maxEmaUpdate_default_finite (lv oneMinusLv vOld mag : Binary32) :
+    (maxEmaUpdate defaultR2A2CapOps lv oneMinusLv vOld mag).Finite := by
+  unfold maxEmaUpdate
+  dsimp only
+  split
+  · exact abs32_finite _ (admitOp_default_finite mag)
+  · exact admitOp_default_finite _
+
+private theorem applyRewNorm_default_finite (cfg : Config) (sigmaR rew : Binary32)
+    (hSig : sigmaR.Finite) :
+    (applyRewNorm defaultR2A2CapOps cfg sigmaR rew).1.Finite := by
+  unfold applyRewNorm
+  dsimp only
+  split
+  · exact hSig
+  · exact maxEmaUpdate_default_finite _ _ _ _
+
+private theorem computeDb_default_fst_finite (cfg : Config) (td xi hi vOld : Binary32)
+    (hv : vOld.Finite) :
+    (computeDb defaultR2A2CapOps cfg td xi hi vOld).1.Finite := by
+  unfold computeDb
+  split
+  · exact hv
+  · exact maxEmaUpdate_default_finite _ _ _ _
+
+private theorem sparseUnitSteps_default_vSp_finite (cfg : Config)
+    (td wOut pPre qPre spLr vSpOld : Binary32) (u : Nat) :
+    (sparseUnitSteps defaultR2A2CapOps cfg td wOut pPre qPre spLr vSpOld u).2.2.Finite := by
+  unfold sparseUnitSteps
+  cases unitKindOf u <;> exact maxEmaUpdate_default_finite _ _ _ _
 
 private theorem clampNonnegOp_default_finite (x : Binary32) :
     (clampNonnegOp defaultR2A2CapOps x).Finite := by
@@ -1096,6 +1161,7 @@ structure WellFormedState (w : Acorn.Wire.WireInterface) (s : AgentState w) : Pr
   cfgEq : s.cfg = Config.forWire w
   rngNonzero : s.rng ≠ Acorn.Rng.Xoshiro256.zero
   gtAccrualFinite : s.gtAccrual.Finite
+  sigmaRFinite : s.sigmaR.Finite
   valWSize : s.sparse.valW.size = (Config.forWire w).bankSize * ((Config.forWire w).fanIn / 2)
   valWFinite : ArrayAll Binary32.Finite s.sparse.valW
   valBSize : s.sparse.valB.size = (Config.forWire w).bankSize
@@ -1104,24 +1170,32 @@ structure WellFormedState (w : Acorn.Wire.WireInterface) (s : AgentState w) : Pr
   gateWFinite : ArrayAll Binary32.Finite s.sparse.gateW
   gateBSize : s.sparse.gateB.size = (Config.forWire w).bankSize
   gateBFinite : ArrayAll Binary32.Finite s.sparse.gateB
+  vSpSize : s.sparse.vSp.size = (Config.forWire w).bankSize
+  vSpFinite : ArrayAll Binary32.Finite s.sparse.vSp
   wLinSize : s.head.wLin.size = w.iface.maxActions.word.toNat * (Config.forWire w).obsDim
   wLinFinite : ArrayAll Binary32.Finite s.head.wLin
   betaLinSize : s.head.betaLin.size = w.iface.maxActions.word.toNat * (Config.forWire w).obsDim
   betaLinBounded : ArrayAll r2a2CapBetaLinRange.Contains s.head.betaLin
   hLinSize : s.head.hLin.size = w.iface.maxActions.word.toNat * (Config.forWire w).obsDim
   hLinFinite : ArrayAll Binary32.Finite s.head.hLin
+  vLinSize : s.head.vLin.size = w.iface.maxActions.word.toNat * (Config.forWire w).obsDim
+  vLinFinite : ArrayAll Binary32.Finite s.head.vLin
   wNlSize : s.head.wNl.size = w.iface.maxActions.word.toNat * (Config.forWire w).bankSize
   wNlFinite : ArrayAll Binary32.Finite s.head.wNl
   betaNlSize : s.head.betaNl.size = w.iface.maxActions.word.toNat * (Config.forWire w).bankSize
   betaNlBounded : ArrayAll r2a2CapBetaNlRange.Contains s.head.betaNl
   hNlSize : s.head.hNl.size = w.iface.maxActions.word.toNat * (Config.forWire w).bankSize
   hNlFinite : ArrayAll Binary32.Finite s.head.hNl
+  vNlSize : s.head.vNl.size = w.iface.maxActions.word.toNat * (Config.forWire w).bankSize
+  vNlFinite : ArrayAll Binary32.Finite s.head.vNl
   wBiasSize : s.head.wBias.size = w.iface.maxActions.word.toNat
   wBiasFinite : ArrayAll Binary32.Finite s.head.wBias
   betaBiasSize : s.head.betaBias.size = w.iface.maxActions.word.toNat
   betaBiasBounded : ArrayAll r2a2CapBetaBiasRange.Contains s.head.betaBias
   hBiasSize : s.head.hBias.size = w.iface.maxActions.word.toNat
   hBiasFinite : ArrayAll Binary32.Finite s.head.hBias
+  vBiasSize : s.head.vBias.size = w.iface.maxActions.word.toNat
+  vBiasFinite : ArrayAll Binary32.Finite s.head.vBias
   fMeanSize : s.stats.fMean.size = (Config.forWire w).bankSize
   fMeanFinite : ArrayAll Binary32.Finite s.stats.fMean
   fVarSize : s.stats.fVar.size = (Config.forWire w).bankSize
@@ -1157,6 +1231,7 @@ theorem r2a2CapWireInit_wellFormed (w : Acorn.Wire.WireInterface) (seed : UInt64
     { cfgEq := rfl
       rngNonzero := hW2.2
       gtAccrualFinite := binary32_zero_finite
+      sigmaRFinite := binary32_zero_finite
       valWSize := initRandomWeights_size _ _ _
       valWFinite := hW1.1
       valBSize := Array.size_replicate
@@ -1165,24 +1240,32 @@ theorem r2a2CapWireInit_wellFormed (w : Acorn.Wire.WireInterface) (seed : UInt64
       gateWFinite := hW2.1
       gateBSize := Array.size_replicate
       gateBFinite := arrayAll_replicate _ _ binary32_zero_finite
+      vSpSize := Array.size_replicate
+      vSpFinite := arrayAll_replicate _ _ binary32_zero_finite
       wLinSize := Array.size_replicate
       wLinFinite := arrayAll_replicate _ _ binary32_zero_finite
       betaLinSize := Array.size_replicate
       betaLinBounded := arrayAll_replicate _ _ (updateBetaOp_default_contains w .linear _ _)
       hLinSize := Array.size_replicate
       hLinFinite := arrayAll_replicate _ _ binary32_zero_finite
+      vLinSize := Array.size_replicate
+      vLinFinite := arrayAll_replicate _ _ binary32_zero_finite
       wNlSize := Array.size_replicate
       wNlFinite := arrayAll_replicate _ _ binary32_zero_finite
       betaNlSize := Array.size_replicate
       betaNlBounded := arrayAll_replicate _ _ (updateBetaOp_default_contains w .nonlinear _ _)
       hNlSize := Array.size_replicate
       hNlFinite := arrayAll_replicate _ _ binary32_zero_finite
+      vNlSize := Array.size_replicate
+      vNlFinite := arrayAll_replicate _ _ binary32_zero_finite
       wBiasSize := Array.size_replicate
       wBiasFinite := arrayAll_replicate _ _ binary32_zero_finite
       betaBiasSize := Array.size_replicate
       betaBiasBounded := arrayAll_replicate _ _ (updateBetaOp_default_contains w .bias _ _)
       hBiasSize := Array.size_replicate
       hBiasFinite := arrayAll_replicate _ _ binary32_zero_finite
+      vBiasSize := Array.size_replicate
+      vBiasFinite := arrayAll_replicate _ _ binary32_zero_finite
       fMeanSize := Array.size_replicate
       fMeanFinite := arrayAll_replicate _ _ binary32_zero_finite
       fVarSize := Array.size_replicate
@@ -1295,41 +1378,83 @@ private theorem evalQValues_finite {w : Acorn.Wire.WireInterface} (state : Agent
       exact arrayAll_push hOut hQ2
 
 private theorem updateBlockBetas_props (w : Acorn.Wire.WireInterface) (block : Block)
-    (count base : Nat) (td : Binary32) (xs betas hs : Array Binary32)
-    (hB : ArrayAll (r2a2CapBetaRangeOf block).Contains betas) :
+    (count base : Nat) (td : Binary32) (xs betas hs vs : Array Binary32)
+    (hB : ArrayAll (r2a2CapBetaRangeOf block).Contains betas)
+    (hV : ArrayAll Binary32.Finite vs) :
     let r := (updateBlockBetasCosted defaultR2A2CapOps (Config.forWire w) block count base td xs
-      betas hs).val
+      betas hs vs).val
     r.1.size = betas.size ∧ r.2.1.size = betas.size ∧
-      ArrayAll (r2a2CapBetaRangeOf block).Contains r.2.1 := by
+      ArrayAll (r2a2CapBetaRangeOf block).Contains r.2.1 ∧
+      r.2.2.2.size = vs.size ∧ ArrayAll Binary32.Finite r.2.2.2 := by
   unfold updateBlockBetasCosted
   simp only [costedBind_val, CostedWith.ite_val, CostedWith.op_val]
   have h1 :
-      let p1 := (foldNatCosted count (betas, .zero) fun (bArr, acc) i =>
+      let p1 := (foldNatCosted count (betas, .zero, vs) fun (bArr, acc, vArr) i =>
         let idx := base + i
         let xi := getB32 xs i
-        let dB := admitOp defaultR2A2CapOps
-          ((((Config.forWire w).metaStep.mul td).mul xi).mul (getB32 hs idx))
+        let (vNew, dB) := computeDb defaultR2A2CapOps (Config.forWire w) td xi
+          (getB32 hs idx) (getB32 vArr idx)
         let bNew := updateBetaOp defaultR2A2CapOps (Config.forWire w) block (getB32 bArr idx) dB
         let term := admitOp defaultR2A2CapOps ((stepSizeOp defaultR2A2CapOps bNew).mul (xi.mul xi))
-        CostedWith.op .metaBeta (setB32 bArr idx bNew, admitOp defaultR2A2CapOps (acc.add term))).val
-      p1.1.size = betas.size ∧ ArrayAll (r2a2CapBetaRangeOf block).Contains p1.1 :=
+        CostedWith.op .metaBeta
+          (setB32 bArr idx bNew, admitOp defaultR2A2CapOps (acc.add term),
+            setB32 vArr idx vNew)).val
+      p1.1.size = betas.size ∧ ArrayAll (r2a2CapBetaRangeOf block).Contains p1.1 ∧
+        p1.2.2.size = vs.size ∧ ArrayAll Binary32.Finite p1.2.2 :=
     foldNatCosted_preserves
-      (fun p : Array Binary32 × Binary32 =>
-        p.1.size = betas.size ∧ ArrayAll (r2a2CapBetaRangeOf block).Contains p.1)
-      count _ _ ⟨rfl, hB⟩ fun ⟨bArr, acc⟩ k ⟨hSz, hAll⟩ => by
+      (fun p : Array Binary32 × Binary32 × Array Binary32 =>
+        p.1.size = betas.size ∧ ArrayAll (r2a2CapBetaRangeOf block).Contains p.1 ∧
+          p.2.2.size = vs.size ∧ ArrayAll Binary32.Finite p.2.2)
+      count _ _ ⟨rfl, hB, rfl, hV⟩ fun ⟨bArr, acc, vArr⟩ k ⟨hSz, hAll, hVSz, hVAll⟩ => by
         simp only [CostedWith.op_val]
         exact ⟨(setB32_size _ _ _).trans hSz,
-          arrayAll_setB32 hAll _ (updateBetaOp_default_contains w block _ _)⟩
+          arrayAll_setB32 hAll _ (updateBetaOp_default_contains w block _ _),
+          (setB32_size _ _ _).trans hVSz,
+          arrayAll_setB32 hVAll _ (computeDb_default_fst_finite _ _ _ _ _ (getB32_finite hVAll _))⟩
   split
-  · refine ⟨h1.1, ?_⟩
-    exact foldNatCosted_preserves
+  · have h2 := foldNatCosted_preserves
       (fun b : Array Binary32 =>
         b.size = betas.size ∧ ArrayAll (r2a2CapBetaRangeOf block).Contains b)
-      count _ _ h1 fun a k ⟨hSz, hAll⟩ => by
+      count
+      (foldNatCosted count (betas, .zero, vs) fun (bArr, acc, vArr) i =>
+        let idx := base + i
+        let xi := getB32 xs i
+        let (vNew, dB) := computeDb defaultR2A2CapOps (Config.forWire w) td xi
+          (getB32 hs idx) (getB32 vArr idx)
+        let bNew := updateBetaOp defaultR2A2CapOps (Config.forWire w) block (getB32 bArr idx) dB
+        let term := admitOp defaultR2A2CapOps ((stepSizeOp defaultR2A2CapOps bNew).mul (xi.mul xi))
+        CostedWith.op .metaBeta
+          (setB32 bArr idx bNew, admitOp defaultR2A2CapOps (acc.add term),
+            setB32 vArr idx vNew)).val.1
+      (fun bArr i =>
+        let idx := base + i
+        let next :=
+          if abs32 (getB32 xs i) != .zero then
+            setB32 bArr idx (updateBetaOp defaultR2A2CapOps (Config.forWire w) block
+              (getB32 bArr idx) (admitOp defaultR2A2CapOps (Portable.ln
+                (admitOp defaultR2A2CapOps ((Config.forWire w).etaOf block |>.div
+                  (foldNatCosted count (betas, .zero, vs) fun (bArr, acc, vArr) i =>
+                    let idx := base + i
+                    let xi := getB32 xs i
+                    let (vNew, dB) := computeDb defaultR2A2CapOps (Config.forWire w) td xi
+                      (getB32 hs idx) (getB32 vArr idx)
+                    let bNew := updateBetaOp defaultR2A2CapOps (Config.forWire w) block
+                      (getB32 bArr idx) dB
+                    let term := admitOp defaultR2A2CapOps
+                      ((stepSizeOp defaultR2A2CapOps bNew).mul (xi.mul xi))
+                    CostedWith.op .metaBeta
+                      (setB32 bArr idx bNew, admitOp defaultR2A2CapOps (acc.add term),
+                        setB32 vArr idx vNew)).val.2.1)))))
+          else bArr
+        CostedWith.op .metaBeta next)
+      ⟨h1.1, h1.2.1⟩ fun a k ⟨hSz, hAll⟩ => by
         simp only [CostedWith.op_val]
-        exact ⟨(setB32_size _ _ _).trans hSz,
-          arrayAll_setB32 hAll _ (updateBetaOp_default_contains w block _ _)⟩
-  · exact ⟨h1.1, h1.1, h1.2⟩
+        split
+        · exact ⟨(setB32_size _ _ _).trans hSz,
+            arrayAll_setB32 hAll _ (updateBetaOp_default_contains w block _ _)⟩
+        · exact ⟨hSz, hAll⟩
+    exact ⟨h1.1, h2.1, h2.2, h1.2.2.1, h1.2.2.2⟩
+  · exact ⟨h1.1, h1.1, h1.2.1, h1.2.2.1, h1.2.2.2⟩
 
 private theorem updateWeightSlice_props (td scale : Binary32)
     (count base : Nat) (xs ws betas hs : Array Binary32)
@@ -1353,12 +1478,14 @@ private theorem updateSparseBankWeights_props {w : Acorn.Wire.WireInterface}
     (sp : SparseParams) (oldWNl : Array Binary32)
     (pr : PrevRecord w.iface.maxActions.word.toNat) (td : Binary32)
     (hVW : ArrayAll Binary32.Finite sp.valW) (hVB : ArrayAll Binary32.Finite sp.valB)
-    (hGW : ArrayAll Binary32.Finite sp.gateW) (hGB : ArrayAll Binary32.Finite sp.gateB) :
+    (hGW : ArrayAll Binary32.Finite sp.gateW) (hGB : ArrayAll Binary32.Finite sp.gateB)
+    (hVS : ArrayAll Binary32.Finite sp.vSp) :
     let s := (updateSparseBankWeightsCosted defaultR2A2CapOps (Config.forWire w) sp oldWNl pr td).val
     s.valW.size = sp.valW.size ∧ ArrayAll Binary32.Finite s.valW ∧
     s.valB.size = sp.valB.size ∧ ArrayAll Binary32.Finite s.valB ∧
     s.gateW.size = sp.gateW.size ∧ ArrayAll Binary32.Finite s.gateW ∧
-    s.gateB.size = sp.gateB.size ∧ ArrayAll Binary32.Finite s.gateB := by
+    s.gateB.size = sp.gateB.size ∧ ArrayAll Binary32.Finite s.gateB ∧
+    s.vSp.size = sp.vSp.size ∧ ArrayAll Binary32.Finite s.vSp := by
   unfold updateSparseBankWeightsCosted
   simp only [costedBind_val, CostedWith.op_val]
   refine foldRowsRecCosted_preserves
@@ -1366,21 +1493,25 @@ private theorem updateSparseBankWeights_props {w : Acorn.Wire.WireInterface}
       cur.valW.size = sp.valW.size ∧ ArrayAll Binary32.Finite cur.valW ∧
       cur.valB.size = sp.valB.size ∧ ArrayAll Binary32.Finite cur.valB ∧
       cur.gateW.size = sp.gateW.size ∧ ArrayAll Binary32.Finite cur.gateW ∧
-      cur.gateB.size = sp.gateB.size ∧ ArrayAll Binary32.Finite cur.gateB)
+      cur.gateB.size = sp.gateB.size ∧ ArrayAll Binary32.Finite cur.gateB ∧
+      cur.vSp.size = sp.vSp.size ∧ ArrayAll Binary32.Finite cur.vSp)
     (Config.forWire w).bankSize 0 (Config.forWire w).fanInIndices sp _
-    ⟨rfl, hVW, rfl, hVB, rfl, hGW, rfl, hGB⟩
-    fun cur u row ⟨h1, h2, h3, h4, h5, h6, h7, h8⟩ => by
+    ⟨rfl, hVW, rfl, hVB, rfl, hGW, rfl, hGB, rfl, hVS⟩
+    fun cur u row ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10⟩ => by
       simp only [costedBind_val, CostedWith.op_val]
+      let steps := sparseUnitSteps defaultR2A2CapOps (Config.forWire w) td
+        (getB32 oldWNl (pr.action.val * (Config.forWire w).bankSize + u))
+        (getB32 pr.pPre u) (getB32 pr.qPre u)
+        (admitOp defaultR2A2CapOps ((Config.forWire w).etaSparse.div
+          (Binary32.ofUInt64 (max 1 (Config.forWire w).fanIn).toUInt64)))
+        (getB32 cur.vSp u) u
       have hVW1 :
           let pRes := foldFanInHalfRecCosted (Config.forWire w).obsDim u 0
             ((Config.forWire w).fanIn / 2) 0 row cur.valW
             (fun vAcc k idxP =>
               let vNew := ((getB32 vAcc (u * ((Config.forWire w).fanIn / 2) + k)).add
-                ((sparseUnitSteps defaultR2A2CapOps td (getB32 oldWNl (pr.action.val * (Config.forWire w).bankSize + u))
-                  (getB32 pr.pPre u) (getB32 pr.qPre u)
-                  (admitOp defaultR2A2CapOps ((Config.forWire w).etaSparse.div
-                    (Binary32.ofUInt64 (max 1 (Config.forWire w).fanIn).toUInt64))) u).1.mul
-                  (getB32 pr.obs idxP))).saturate (Config.forWire w).weightBound.negate (Config.forWire w).weightBound
+                (steps.1.mul (getB32 pr.obs idxP))).saturate
+                (Config.forWire w).weightBound.negate (Config.forWire w).weightBound
               CostedWith.op .sparseBackprop (setB32 vAcc (u * ((Config.forWire w).fanIn / 2) + k) vNew))
           pRes.val.1.size = sp.valW.size ∧ ArrayAll Binary32.Finite pRes.val.1 := by
         exact foldFanInHalfRecCosted_preserves
@@ -1395,21 +1526,15 @@ private theorem updateSparseBankWeights_props {w : Acorn.Wire.WireInterface}
             ((Config.forWire w).fanIn / 2) 0 row cur.valW
             (fun vAcc k idxP =>
               let vNew := ((getB32 vAcc (u * ((Config.forWire w).fanIn / 2) + k)).add
-                ((sparseUnitSteps defaultR2A2CapOps td (getB32 oldWNl (pr.action.val * (Config.forWire w).bankSize + u))
-                  (getB32 pr.pPre u) (getB32 pr.qPre u)
-                  (admitOp defaultR2A2CapOps ((Config.forWire w).etaSparse.div
-                    (Binary32.ofUInt64 (max 1 (Config.forWire w).fanIn).toUInt64))) u).1.mul
-                  (getB32 pr.obs idxP))).saturate (Config.forWire w).weightBound.negate (Config.forWire w).weightBound
+                (steps.1.mul (getB32 pr.obs idxP))).saturate
+                (Config.forWire w).weightBound.negate (Config.forWire w).weightBound
               CostedWith.op .sparseBackprop (setB32 vAcc (u * ((Config.forWire w).fanIn / 2) + k) vNew))
           let gRes := foldFanInHalfRecCosted (Config.forWire w).obsDim u ((Config.forWire w).fanIn / 2)
             ((Config.forWire w).fanIn / 2) 0 pRes.val.2 cur.gateW
             (fun gAcc k idxQ =>
               let gNew := ((getB32 gAcc (u * ((Config.forWire w).fanIn / 2) + k)).add
-                ((sparseUnitSteps defaultR2A2CapOps td (getB32 oldWNl (pr.action.val * (Config.forWire w).bankSize + u))
-                  (getB32 pr.pPre u) (getB32 pr.qPre u)
-                  (admitOp defaultR2A2CapOps ((Config.forWire w).etaSparse.div
-                    (Binary32.ofUInt64 (max 1 (Config.forWire w).fanIn).toUInt64))) u).2.mul
-                  (getB32 pr.obs idxQ))).saturate (Config.forWire w).weightBound.negate (Config.forWire w).weightBound
+                (steps.2.1.mul (getB32 pr.obs idxQ))).saturate
+                (Config.forWire w).weightBound.negate (Config.forWire w).weightBound
               CostedWith.op .sparseBackprop (setB32 gAcc (u * ((Config.forWire w).fanIn / 2) + k) gNew))
           gRes.val.1.size = sp.gateW.size ∧ ArrayAll Binary32.Finite gRes.val.1 := by
         exact foldFanInHalfRecCosted_preserves
@@ -1423,42 +1548,47 @@ private theorem updateSparseBankWeights_props {w : Acorn.Wire.WireInterface}
       exact ⟨hVW1.1, hVW1.2,
         (setB32_size _ _ _).trans h3, arrayAll_setB32 h4 _ (saturate_weight_finite _),
         hGW1.1, hGW1.2,
-        (setB32_size _ _ _).trans h7, arrayAll_setB32 h8 _ (saturate_weight_finite _)⟩
+        (setB32_size _ _ _).trans h7, arrayAll_setB32 h8 _ (saturate_weight_finite _),
+        (setB32_size _ _ _).trans h9,
+        arrayAll_setB32 h10 _ (sparseUnitSteps_default_vSp_finite _ _ _ _ _ _ _ _)⟩
 
 private theorem learnFromPrev_wellFormed (w : Acorn.Wire.WireInterface)
     (state : AgentState w) (pr : PrevRecord w.iface.maxActions.word.toNat) (rew qAct : Binary32)
     (hWf : WellFormedState w state) :
     WellFormedState w (learnFromPrevCosted defaultR2A2CapOps state pr rew qAct).val := by
-  rcases state with ⟨cfg, rng, sc, gt, sp, hd, st, pr0⟩
+  rcases state with ⟨cfg, rng, sc, gt, sig, sp, hd, st, pr0⟩
   have hCfg : cfg = Config.forWire w := hWf.cfgEq
   subst hCfg
   unfold learnFromPrevCosted updateHeadBetasCosted updateReadoutWeightsCosted
   simp only [costedBind_val, CostedWith.op_val]
   let td := (rew.add (((Config.forWire w).gamma.mul qAct).sub pr.qVal)).project ⟨0x43800000⟩
   have hBL := updateBlockBetas_props w .linear (Config.forWire w).obsDim
-    (pr.action.val * (Config.forWire w).obsDim) td pr.obs hd.betaLin hd.hLin hWf.betaLinBounded
+    (pr.action.val * (Config.forWire w).obsDim) td pr.obs hd.betaLin hd.hLin hd.vLin
+    hWf.betaLinBounded hWf.vLinFinite
   have hBN := updateBlockBetas_props w .nonlinear (Config.forWire w).bankSize
-    (pr.action.val * (Config.forWire w).bankSize) td pr.feats hd.betaNl hd.hNl hWf.betaNlBounded
+    (pr.action.val * (Config.forWire w).bankSize) td pr.feats hd.betaNl hd.hNl hd.vNl
+    hWf.betaNlBounded hWf.vNlFinite
   have hWL := updateWeightSlice_props td
     (updateBlockBetasCosted defaultR2A2CapOps (Config.forWire w) .linear (Config.forWire w).obsDim
-      (pr.action.val * (Config.forWire w).obsDim) td pr.obs hd.betaLin hd.hLin).val.2.2
+      (pr.action.val * (Config.forWire w).obsDim) td pr.obs hd.betaLin hd.hLin hd.vLin).val.2.2.1
     (Config.forWire w).obsDim (pr.action.val * (Config.forWire w).obsDim) pr.obs hd.wLin
     (updateBlockBetasCosted defaultR2A2CapOps (Config.forWire w) .linear (Config.forWire w).obsDim
-      (pr.action.val * (Config.forWire w).obsDim) td pr.obs hd.betaLin hd.hLin).val.1
+      (pr.action.val * (Config.forWire w).obsDim) td pr.obs hd.betaLin hd.hLin hd.vLin).val.1
     hd.hLin hWf.wLinFinite hWf.hLinFinite
   have hWN := updateWeightSlice_props td
     (updateBlockBetasCosted defaultR2A2CapOps (Config.forWire w) .nonlinear (Config.forWire w).bankSize
-      (pr.action.val * (Config.forWire w).bankSize) td pr.feats hd.betaNl hd.hNl).val.2.2
+      (pr.action.val * (Config.forWire w).bankSize) td pr.feats hd.betaNl hd.hNl hd.vNl).val.2.2.1
     (Config.forWire w).bankSize (pr.action.val * (Config.forWire w).bankSize) pr.feats hd.wNl
     (updateBlockBetasCosted defaultR2A2CapOps (Config.forWire w) .nonlinear (Config.forWire w).bankSize
-      (pr.action.val * (Config.forWire w).bankSize) td pr.feats hd.betaNl hd.hNl).val.1
+      (pr.action.val * (Config.forWire w).bankSize) td pr.feats hd.betaNl hd.hNl hd.vNl).val.1
     hd.hNl hWf.wNlFinite hWf.hNlFinite
   have hSp := updateSparseBankWeights_props sp hd.wNl pr td
-    hWf.valWFinite hWf.valBFinite hWf.gateWFinite hWf.gateBFinite
+    hWf.valWFinite hWf.valBFinite hWf.gateWFinite hWf.gateBFinite hWf.vSpFinite
   refine
     { cfgEq := rfl
       rngNonzero := hWf.rngNonzero
       gtAccrualFinite := hWf.gtAccrualFinite
+      sigmaRFinite := hWf.sigmaRFinite
       valWSize := hSp.1.trans hWf.valWSize
       valWFinite := hSp.2.1
       valBSize := hSp.2.2.1.trans hWf.valBSize
@@ -1466,19 +1596,25 @@ private theorem learnFromPrev_wellFormed (w : Acorn.Wire.WireInterface)
       gateWSize := hSp.2.2.2.2.1.trans hWf.gateWSize
       gateWFinite := hSp.2.2.2.2.2.1
       gateBSize := hSp.2.2.2.2.2.2.1.trans hWf.gateBSize
-      gateBFinite := hSp.2.2.2.2.2.2.2
+      gateBFinite := hSp.2.2.2.2.2.2.2.1
+      vSpSize := hSp.2.2.2.2.2.2.2.2.1.trans hWf.vSpSize
+      vSpFinite := hSp.2.2.2.2.2.2.2.2.2
       wLinSize := hWL.1.trans hWf.wLinSize
       wLinFinite := hWL.2.1
       betaLinSize := hBL.2.1.trans hWf.betaLinSize
-      betaLinBounded := hBL.2.2
+      betaLinBounded := hBL.2.2.1
       hLinSize := hWL.2.2.1.trans hWf.hLinSize
       hLinFinite := hWL.2.2.2
+      vLinSize := hBL.2.2.2.1.trans hWf.vLinSize
+      vLinFinite := hBL.2.2.2.2
       wNlSize := hWN.1.trans hWf.wNlSize
       wNlFinite := hWN.2.1
       betaNlSize := hBN.2.1.trans hWf.betaNlSize
-      betaNlBounded := hBN.2.2
+      betaNlBounded := hBN.2.2.1
       hNlSize := hWN.2.2.1.trans hWf.hNlSize
       hNlFinite := hWN.2.2.2
+      vNlSize := hBN.2.2.2.1.trans hWf.vNlSize
+      vNlFinite := hBN.2.2.2.2
       wBiasSize := (setB32_size _ _ _).trans hWf.wBiasSize
       wBiasFinite := arrayAll_setB32 hWf.wBiasFinite _ (saturate_weight_finite _)
       betaBiasSize := (setB32_size _ _ _).trans hWf.betaBiasSize
@@ -1488,6 +1624,9 @@ private theorem learnFromPrev_wellFormed (w : Acorn.Wire.WireInterface)
         · exact updateBetaOp_default_contains w .bias _ _)
       hBiasSize := (setB32_size _ _ _).trans hWf.hBiasSize
       hBiasFinite := arrayAll_setB32 hWf.hBiasFinite _ (saturate_weight_finite _)
+      vBiasSize := (setB32_size _ _ _).trans hWf.vBiasSize
+      vBiasFinite := arrayAll_setB32 hWf.vBiasFinite _
+        (computeDb_default_fst_finite _ _ _ _ _ (getB32_finite hWf.vBiasFinite _))
       fMeanSize := hWf.fMeanSize
       fMeanFinite := hWf.fMeanFinite
       fVarSize := hWf.fVarSize
@@ -1500,7 +1639,7 @@ private theorem learnFromPrev_wellFormed (w : Acorn.Wire.WireInterface)
 private theorem updateUtilities_wellFormed (w : Acorn.Wire.WireInterface)
     (state : AgentState w) (feats : Array Binary32) (hWf : WellFormedState w state) :
     WellFormedState w (updateUtilitiesCosted defaultR2A2CapOps state feats).val := by
-  rcases state with ⟨cfg, rng, sc, gt, sp, hd, st, pr0⟩
+  rcases state with ⟨cfg, rng, sc, gt, sig, sp, hd, st, pr0⟩
   have hCfg : cfg = Config.forWire w := hWf.cfgEq
   subst hCfg
   unfold updateUtilitiesCosted
@@ -1511,7 +1650,7 @@ private theorem updateUtilities_wellFormed (w : Acorn.Wire.WireInterface)
         t.2.2.1.size = (Config.forWire w).bankSize ∧ ArrayAll Binary32.Finite t.2.2.1 ∧
         t.2.2.2.size = (Config.forWire w).bankSize) →
       WellFormedState w
-        { cfg := Config.forWire w, rng := rng, stepCount := sc, gtAccrual := gt,
+        { cfg := Config.forWire w, rng := rng, stepCount := sc, gtAccrual := gt, sigmaR := sig,
           sparse := sp, head := hd,
           stats := { fMean := t.1, fVar := t.2.1, rankUtil := t.2.2.1, unitAge := t.2.2.2 },
           prev := pr0 } by
@@ -1547,44 +1686,51 @@ private theorem replaceGtHead_props (w : Acorn.Wire.WireInterface) (actCount u :
     (hWN : ArrayAll Binary32.Finite hd.wNl)
     (hBN : ArrayAll r2a2CapBetaNlRange.Contains hd.betaNl)
     (hHN : ArrayAll Binary32.Finite hd.hNl)
+    (hVN : ArrayAll Binary32.Finite hd.vNl)
     (hWB : ArrayAll Binary32.Finite hd.wBias) :
     let h := (replaceGtHeadCosted defaultR2A2CapOps (Config.forWire w) actCount u fm hd).val
-    h.wLin = hd.wLin ∧ h.betaLin = hd.betaLin ∧ h.hLin = hd.hLin ∧
+    h.wLin = hd.wLin ∧ h.betaLin = hd.betaLin ∧ h.hLin = hd.hLin ∧ h.vLin = hd.vLin ∧
     h.wNl.size = hd.wNl.size ∧ ArrayAll Binary32.Finite h.wNl ∧
     h.betaNl.size = hd.betaNl.size ∧ ArrayAll r2a2CapBetaNlRange.Contains h.betaNl ∧
     h.hNl.size = hd.hNl.size ∧ ArrayAll Binary32.Finite h.hNl ∧
+    h.vNl.size = hd.vNl.size ∧ ArrayAll Binary32.Finite h.vNl ∧
     h.wBias.size = hd.wBias.size ∧ ArrayAll Binary32.Finite h.wBias ∧
-    h.betaBias = hd.betaBias ∧ h.hBias = hd.hBias := by
+    h.betaBias = hd.betaBias ∧ h.hBias = hd.hBias ∧ h.vBias = hd.vBias := by
   unfold replaceGtHeadCosted
   simp only [costedBind_val, CostedWith.op_val]
   exact foldNatCosted_preserves
     (fun cur : ReadoutParams =>
-      cur.wLin = hd.wLin ∧ cur.betaLin = hd.betaLin ∧ cur.hLin = hd.hLin ∧
+      cur.wLin = hd.wLin ∧ cur.betaLin = hd.betaLin ∧ cur.hLin = hd.hLin ∧ cur.vLin = hd.vLin ∧
       cur.wNl.size = hd.wNl.size ∧ ArrayAll Binary32.Finite cur.wNl ∧
       cur.betaNl.size = hd.betaNl.size ∧ ArrayAll r2a2CapBetaNlRange.Contains cur.betaNl ∧
       cur.hNl.size = hd.hNl.size ∧ ArrayAll Binary32.Finite cur.hNl ∧
+      cur.vNl.size = hd.vNl.size ∧ ArrayAll Binary32.Finite cur.vNl ∧
       cur.wBias.size = hd.wBias.size ∧ ArrayAll Binary32.Finite cur.wBias ∧
-      cur.betaBias = hd.betaBias ∧ cur.hBias = hd.hBias)
-    actCount _ _ ⟨rfl, rfl, rfl, rfl, hWN, rfl, hBN, rfl, hHN, rfl, hWB, rfl, rfl⟩
-    fun cur a ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13⟩ => by
+      cur.betaBias = hd.betaBias ∧ cur.hBias = hd.hBias ∧ cur.vBias = hd.vBias)
+    actCount _ _
+      ⟨rfl, rfl, rfl, rfl, rfl, hWN, rfl, hBN, rfl, hHN, rfl, hVN, rfl, hWB, rfl, rfl, rfl⟩
+    fun cur a ⟨h1, h2, h3, h3v, h4, h5, h6, h7, h8, h9, h9a, h9b, h10, h11, h12, h13, h14⟩ => by
       simp only [CostedWith.op_val]
-      exact ⟨h1, h2, h3,
+      exact ⟨h1, h2, h3, h3v,
         (setB32_size _ _ _).trans h4, arrayAll_setB32 h5 _ binary32_zero_finite,
         (setB32_size _ _ _).trans h6, arrayAll_setB32 h7 _ (updateBetaOp_default_contains w .nonlinear _ _),
         (setB32_size _ _ _).trans h8, arrayAll_setB32 h9 _ binary32_zero_finite,
+        (setB32_size _ _ _).trans h9a, arrayAll_setB32 h9b _ binary32_zero_finite,
         (setB32_size _ _ _).trans h10, arrayAll_setB32 h11 _ (biasTransferOp_default_finite w _ _ _),
-        h12, h13⟩
+        h12, h13, h14⟩
 
 private theorem replaceGtSparse_props (cfg : Config) (u : Nat)
     (sp : SparseParams) (rng : Acorn.Rng.Xoshiro256)
     (hVW : ArrayAll Binary32.Finite sp.valW) (hVB : ArrayAll Binary32.Finite sp.valB)
     (hGW : ArrayAll Binary32.Finite sp.gateW) (hGB : ArrayAll Binary32.Finite sp.gateB)
+    (hVS : ArrayAll Binary32.Finite sp.vSp)
     (hRng : rng ≠ .zero) :
     let res := (replaceGtSparseCosted defaultR2A2CapOps cfg u sp rng).val
     res.1.valW.size = sp.valW.size ∧ ArrayAll Binary32.Finite res.1.valW ∧
     res.1.valB.size = sp.valB.size ∧ ArrayAll Binary32.Finite res.1.valB ∧
     res.1.gateW.size = sp.gateW.size ∧ ArrayAll Binary32.Finite res.1.gateW ∧
     res.1.gateB.size = sp.gateB.size ∧ ArrayAll Binary32.Finite res.1.gateB ∧
+    res.1.vSp.size = sp.vSp.size ∧ ArrayAll Binary32.Finite res.1.vSp ∧
     res.2 ≠ .zero := by
   unfold replaceGtSparseCosted
   simp only [costedBind_val, CostedWith.op_val]
@@ -1596,6 +1742,8 @@ private theorem replaceGtSparse_props (cfg : Config) (u : Nat)
       (setB32 sp.valB u .zero).size = sp.valB.size ∧ ArrayAll Binary32.Finite (setB32 sp.valB u .zero) ∧
       t.2.1.size = sp.gateW.size ∧ ArrayAll Binary32.Finite t.2.1 ∧
       (setB32 sp.gateB u .zero).size = sp.gateB.size ∧ ArrayAll Binary32.Finite (setB32 sp.gateB u .zero) ∧
+      (setB32 sp.vSp u .zero).size = sp.vSp.size ∧
+      ArrayAll Binary32.Finite (setB32 sp.vSp u .zero) ∧
       t.2.2 ≠ .zero by
     apply hGoal
     exact foldNatCosted_preserves
@@ -1615,12 +1763,13 @@ private theorem replaceGtSparse_props (cfg : Config) (u : Nat)
     setB32_size _ _ _, arrayAll_setB32 hVB _ binary32_zero_finite,
     hFold.2.2.1, hFold.2.2.2.1,
     setB32_size _ _ _, arrayAll_setB32 hGB _ binary32_zero_finite,
+    setB32_size _ _ _, arrayAll_setB32 hVS _ binary32_zero_finite,
     hFold.2.2.2.2⟩
 
 private theorem applyGtReplacement_wellFormed (w : Acorn.Wire.WireInterface)
     (state : AgentState w) (hWf : WellFormedState w state) :
     WellFormedState w (applyGtReplacementCosted defaultR2A2CapOps state).val.1 := by
-  rcases state with ⟨cfg, rng, sc, gt, sp, hd, st, pr0⟩
+  rcases state with ⟨cfg, rng, sc, gt, sig, sp, hd, st, pr0⟩
   have hCfg : cfg = Config.forWire w := hWf.cfgEq
   subst hCfg
   unfold applyGtReplacementCosted
@@ -1650,47 +1799,59 @@ private theorem applyGtReplacement_wellFormed (w : Acorn.Wire.WireInterface)
   | false =>
     simp only [Bool.false_eq_true, ↓reduceIte]
     cases (findGtVictimCosted defaultR2A2CapOps
-        (AgentState.mk (Config.forWire w) rng sc gt sp hd st pr0) true).val with
+        (AgentState.mk (Config.forWire w) rng sc gt sig sp hd st pr0) true).val with
     | none =>
       simp only [CostedWith.op_val]
       exact { hWf with gtAccrualFinite := hGtFin }
     | some u =>
       simp only [costedBind_val, CostedWith.op_val]
       have hH := replaceGtHead_props w w.iface.maxActions.word.toNat u (getB32 st.fMean u) hd
-        hWf.wNlFinite hWf.betaNlBounded hWf.hNlFinite hWf.wBiasFinite
+        hWf.wNlFinite hWf.betaNlBounded hWf.hNlFinite hWf.vNlFinite hWf.wBiasFinite
       have hS := replaceGtSparse_props (Config.forWire w) u sp rng
-        hWf.valWFinite hWf.valBFinite hWf.gateWFinite hWf.gateBFinite hWf.rngNonzero
+        hWf.valWFinite hWf.valBFinite hWf.gateWFinite hWf.gateBFinite hWf.vSpFinite hWf.rngNonzero
+      rcases hH with ⟨hh1, hh2, hh3, hh3v, hh4, hh5, hh6, hh7, hh8, hh9, hh9a, hh9b, hh10, hh11,
+        hh12, hh13, hh14⟩
+      rcases hS with ⟨hs1, hs2, hs3, hs4, hs5, hs6, hs7, hs8, hs9, hs10, hs11⟩
       unfold resetGtStats
       exact
         { cfgEq := rfl
-          rngNonzero := hS.2.2.2.2.2.2.2.2
+          rngNonzero := hs11
           gtAccrualFinite := clampNonnegOp_default_finite _
-          valWSize := hS.1.trans hWf.valWSize
-          valWFinite := hS.2.1
-          valBSize := hS.2.2.1.trans hWf.valBSize
-          valBFinite := hS.2.2.2.1
-          gateWSize := hS.2.2.2.2.1.trans hWf.gateWSize
-          gateWFinite := hS.2.2.2.2.2.1
-          gateBSize := hS.2.2.2.2.2.2.1.trans hWf.gateBSize
-          gateBFinite := hS.2.2.2.2.2.2.2.1
-          wLinSize := hH.1.symm ▸ hWf.wLinSize
-          wLinFinite := hH.1.symm ▸ hWf.wLinFinite
-          betaLinSize := hH.2.1.symm ▸ hWf.betaLinSize
-          betaLinBounded := hH.2.1.symm ▸ hWf.betaLinBounded
-          hLinSize := hH.2.2.1.symm ▸ hWf.hLinSize
-          hLinFinite := hH.2.2.1.symm ▸ hWf.hLinFinite
-          wNlSize := hH.2.2.2.1.trans hWf.wNlSize
-          wNlFinite := hH.2.2.2.2.1
-          betaNlSize := hH.2.2.2.2.2.1.trans hWf.betaNlSize
-          betaNlBounded := hH.2.2.2.2.2.2.1
-          hNlSize := hH.2.2.2.2.2.2.2.1.trans hWf.hNlSize
-          hNlFinite := hH.2.2.2.2.2.2.2.2.1
-          wBiasSize := hH.2.2.2.2.2.2.2.2.2.1.trans hWf.wBiasSize
-          wBiasFinite := hH.2.2.2.2.2.2.2.2.2.2.1
-          betaBiasSize := hH.2.2.2.2.2.2.2.2.2.2.2.1.symm ▸ hWf.betaBiasSize
-          betaBiasBounded := hH.2.2.2.2.2.2.2.2.2.2.2.1.symm ▸ hWf.betaBiasBounded
-          hBiasSize := hH.2.2.2.2.2.2.2.2.2.2.2.2.symm ▸ hWf.hBiasSize
-          hBiasFinite := hH.2.2.2.2.2.2.2.2.2.2.2.2.symm ▸ hWf.hBiasFinite
+          sigmaRFinite := hWf.sigmaRFinite
+          valWSize := hs1.trans hWf.valWSize
+          valWFinite := hs2
+          valBSize := hs3.trans hWf.valBSize
+          valBFinite := hs4
+          gateWSize := hs5.trans hWf.gateWSize
+          gateWFinite := hs6
+          gateBSize := hs7.trans hWf.gateBSize
+          gateBFinite := hs8
+          vSpSize := hs9.trans hWf.vSpSize
+          vSpFinite := hs10
+          wLinSize := hh1.symm ▸ hWf.wLinSize
+          wLinFinite := hh1.symm ▸ hWf.wLinFinite
+          betaLinSize := hh2.symm ▸ hWf.betaLinSize
+          betaLinBounded := hh2.symm ▸ hWf.betaLinBounded
+          hLinSize := hh3.symm ▸ hWf.hLinSize
+          hLinFinite := hh3.symm ▸ hWf.hLinFinite
+          vLinSize := hh3v.symm ▸ hWf.vLinSize
+          vLinFinite := hh3v.symm ▸ hWf.vLinFinite
+          wNlSize := hh4.trans hWf.wNlSize
+          wNlFinite := hh5
+          betaNlSize := hh6.trans hWf.betaNlSize
+          betaNlBounded := hh7
+          hNlSize := hh8.trans hWf.hNlSize
+          hNlFinite := hh9
+          vNlSize := hh9a.trans hWf.vNlSize
+          vNlFinite := hh9b
+          wBiasSize := hh10.trans hWf.wBiasSize
+          wBiasFinite := hh11
+          betaBiasSize := hh12.symm ▸ hWf.betaBiasSize
+          betaBiasBounded := hh12.symm ▸ hWf.betaBiasBounded
+          hBiasSize := hh13.symm ▸ hWf.hBiasSize
+          hBiasFinite := hh13.symm ▸ hWf.hBiasFinite
+          vBiasSize := hh14.symm ▸ hWf.vBiasSize
+          vBiasFinite := hh14.symm ▸ hWf.vBiasFinite
           fMeanSize := (setB32_size _ _ _).trans hWf.fMeanSize
           fMeanFinite := arrayAll_setB32 hWf.fMeanFinite _ binary32_zero_finite
           fVarSize := (setB32_size _ _ _).trans hWf.fVarSize
@@ -1733,8 +1894,13 @@ theorem r2a2CapStep_preserves_wellFormed (w : Acorn.Wire.WireInterface) (state :
         percept.available state.rng hWf.rngNonzero }
   let st2 := (match st1.prev with
     | none => CostedWith.pure (σ := R2A2CapSite) st1
-    | some pr => learnFromPrevCosted defaultR2A2CapOps st1 pr
-        (admitOp defaultR2A2CapOps percept.reward) qAct).val
+    | some pr =>
+      CostedWith.bind
+        (CostedWith.op .scalarOp
+          (applyRewNorm defaultR2A2CapOps st1.cfg st1.sigmaR
+            (admitOp defaultR2A2CapOps percept.reward)))
+        fun rn =>
+          learnFromPrevCosted defaultR2A2CapOps { st1 with sigmaR := rn.1 } pr rn.2 qAct).val
   have hWf2 : WellFormedState w st2 := by
     dsimp only [st2]
     cases hP : st1.prev with
@@ -1742,7 +1908,17 @@ theorem r2a2CapStep_preserves_wellFormed (w : Acorn.Wire.WireInterface) (state :
       simp only [CostedWith.pure_val]
       exact hWf1
     | some pr =>
-      exact learnFromPrev_wellFormed w st1 pr (admitOp defaultR2A2CapOps percept.reward) qAct hWf1
+      simp only [costedBind_val, CostedWith.op_val]
+      have hWf1' : WellFormedState w
+          { st1 with
+            sigmaR := (applyRewNorm defaultR2A2CapOps st1.cfg st1.sigmaR
+              (admitOp defaultR2A2CapOps percept.reward)).1,
+            prev := some pr } :=
+        { hWf1 with
+          sigmaRFinite := applyRewNorm_default_finite st1.cfg st1.sigmaR
+            (admitOp defaultR2A2CapOps percept.reward) hWf1.sigmaRFinite
+          prevWf := hP ▸ hWf1.prevWf }
+      exact learnFromPrev_wellFormed w _ pr _ qAct hWf1'
   let st3 := (updateUtilitiesCosted defaultR2A2CapOps st2 fwd.1).val
   have hWf3 : WellFormedState w st3 := updateUtilities_wellFormed w st2 fwd.1 hWf2
   let st3Inc : AgentState w := { st3 with stepCount := st3.stepCount + 1 }

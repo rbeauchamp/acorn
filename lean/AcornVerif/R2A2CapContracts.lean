@@ -144,11 +144,18 @@ theorem r2a2CapEnvelope_rejects_mutated_prev (w : WireInterface) :
     (schemaTagOf r2a2CapFamilyId r2a2CapEnvelopeVersion (ctx.fill altPrev)) rest hNe
 
 theorem r2a2CapSchemaTag_distinct_from_active_v2_and_family :
-    r2a2CapSchemaTag = 0xc12b68683c7751eb ∧
+    r2a2CapSchemaTag = 0xa567645b9b4d61cd ∧
     r2a2CapSchemaTag ≠ r2a2CapFamilyId ∧
     r2a2CapSchemaTag ∉ Acorn.V2.Agent.allActiveSchemaTags ∧
     (r2a2CapSchemaTag :: Acorn.V2.Agent.allActiveSchemaTags).Nodup := by
   refine ⟨rfl, by decide, by decide, by decide⟩
+
+theorem r2a2CapEnvelope_rejects_preOr4SchemaTag (w : WireInterface) (rest : List UInt8) :
+    r2a2CapDecodeSnapshot w
+      (u64Codec.encode envelopeMagicWord ++ u32Codec.encode r2a2CapEnvelopeVersion ++
+        u64Codec.encode 0xc12b68683c7751eb ++ rest) =
+      .error .schemaMismatch :=
+  r2a2CapEnvelope_rejects_badSchemaTag w 0xc12b68683c7751eb rest (by decide)
 
 def runRawTrace (w : WireInterface) :
     WireState w → List (PolyPercept w.iface) → List (PolyAction w.iface) × WireState w
@@ -231,11 +238,12 @@ theorem r2a2CapWireFactory_envelope_maxStepWorkUnits_eq (w : WireInterface) :
   unfold Acorn.Wire.maxWireTokens at h1
   unfold Acorn.Wire.maxWireScalars at h2
   unfold Acorn.Wire.maxWireActions at h3
-  have hFits : 2 * w.iface.maxTokens + 2 * w.iface.maxScalars +
-      523 * w.iface.maxActions.word.toNat + 14864 < 2 ^ 64 := by omega
-  change (UInt64.ofNat (2 * w.iface.maxTokens + 2 * w.iface.maxScalars +
-      523 * w.iface.maxActions.word.toNat + 14864)).toNat = _
+  have hFits : 2 * (w.iface.maxTokens + w.iface.maxScalars) +
+      523 * w.iface.maxActions.word.toNat + 14865 < 2 ^ 64 := by omega
+  change (UInt64.ofNat (2 * (w.iface.maxTokens + w.iface.maxScalars) +
+      523 * w.iface.maxActions.word.toNat + 14865)).toNat = _
   rw [UInt64.toNat_ofNat', Nat.mod_eq_of_lt hFits]
+  omega
 
 theorem r2a2CapWireFactory_envelope_stepWork_sound (w : WireInterface) (state : WireState w)
     (percept : PolyPercept w.iface) (hWf : WellFormedState w state) :

@@ -69,15 +69,15 @@ namespace Acorn.R2A2Cap
     (Array.mkEmpty cfg.bankSize, Array.mkEmpty cfg.bankSize, Array.mkEmpty cfg.bankSize)
   foldRowsRecCosted cfg.bankSize 0 cfg.fanInIndices init fun acc u row =>
     let base := u * halfFan
+    let dotStep (ws : Array Binary32) := fun s k idx =>
+      CostedWith.op .sparseForward
+        (admitOp ops (s.add ((getB32 ws (base + k)).mul (getB32 obs idx))))
     CostedWith.bind
-      (foldFanInHalfRecCosted cfg.obsDim u 0 halfFan 0 row (getB32 sp.valB u) fun s k idx =>
-        CostedWith.op .sparseForward
-          (admitOp ops (s.add ((getB32 sp.valW (base + k)).mul (getB32 obs idx)))))
+      (foldFanInHalfRecCosted cfg.obsDim u 0 halfFan 0 row (getB32 sp.valB u) (dotStep sp.valW))
       fun (pSum, qRow) =>
         CostedWith.bind
-          (foldFanInHalfRecCosted cfg.obsDim u halfFan halfFan 0 qRow (getB32 sp.gateB u) fun s k idx =>
-            CostedWith.op .sparseForward
-              (admitOp ops (s.add ((getB32 sp.gateW (base + k)).mul (getB32 obs idx)))))
+          (foldFanInHalfRecCosted cfg.obsDim u halfFan halfFan 0 qRow (getB32 sp.gateB u)
+            (dotStep sp.gateW))
           fun (qSum, _) =>
             let act := sparseUnitOp ops (unitKindOf u) pSum qSum
             CostedWith.op .sparseForward (acc.1.push act, acc.2.1.push pSum, acc.2.2.push qSum)
@@ -88,27 +88,19 @@ namespace Acorn.R2A2Cap
   let cfg := state.cfg
   let hd := state.head
   let actCount := w.iface.maxActions.word.toNat
+  let dotRow (ws xs : Array Binary32) (base : Nat) := fun s i =>
+    let wi := getB32 ws (base + i)
+    CostedWith.op .readoutDot
+      (if wi == .zero then s else admitOp ops (s.add (wi.mul (getB32 xs i))))
   foldNatCosted actCount (Array.mkEmpty actCount) fun out a =>
-    let linBase := a * cfg.obsDim
-    let nlBase := a * cfg.bankSize
     let q0 := getB32 hd.wBias a
     CostedWith.bind
-      (foldNatCosted cfg.obsDim q0 fun s i =>
-        let wi := getB32 hd.wLin (linBase + i)
-        CostedWith.op .readoutDot
-          (if wi == .zero then s else admitOp ops (s.add (wi.mul (getB32 obs i)))))
+      (foldNatCosted cfg.obsDim q0 (dotRow hd.wLin obs (a * cfg.obsDim)))
       fun q1 =>
         CostedWith.bind
-          (foldNatCosted cfg.bankSize q1 fun s u =>
-            let wu := getB32 hd.wNl (nlBase + u)
-            CostedWith.op .readoutDot
-              (if wu == .zero then s else admitOp ops (s.add (wu.mul (getB32 feats u)))))
+          (foldNatCosted cfg.bankSize q1 (dotRow hd.wNl feats (a * cfg.bankSize)))
           fun q2 =>
             CostedWith.op .readoutDot (out.push q2)
-
-@[expose, inline] def evalQValues {w : Acorn.Wire.WireInterface} (ops : R2A2CapOps)
-    (state : AgentState w) (obs feats : Array Binary32) : Array Binary32 :=
-  (evalQValuesCosted ops state obs feats).val
 
 @[expose] def pickFromArray {n : Nat} (items : Array (Fin n)) (fallback : Fin n)
     (rng : Acorn.Rng.Xoshiro256) : Fin n × Acorn.Rng.Xoshiro256 :=
@@ -236,7 +228,8 @@ namespace Acorn.R2A2Cap
             wBias := setB32 cur.wBias a wbNew
             wNl := setB32 cur.wNl idx .zero
             betaNl := setB32 cur.betaNl idx bNl0
-            hNl := setB32 cur.hNl idx .zero })
+            hNl := setB32 cur.hNl idx .zero
+            vNl := setB32 cur.vNl idx .zero })
     fun hd' =>
       CostedWith.op .gtReplace hd'
 
@@ -253,7 +246,8 @@ namespace Acorn.R2A2Cap
     fun (valW', gateW', rng') =>
       CostedWith.op .gtReplace
         ({ valW := valW', valB := setB32 sp.valB u .zero,
-           gateW := gateW', gateB := setB32 sp.gateB u .zero }, rng')
+           gateW := gateW', gateB := setB32 sp.gateB u .zero,
+           vSp := setB32 sp.vSp u .zero }, rng')
 
 @[expose, noinline] def resetGtStats (u : Nat) (st : UnitStats) : UnitStats :=
   { fMean := setB32 st.fMean u .zero
@@ -335,26 +329,24 @@ namespace Acorn.R2A2Cap
 
 structure HeadBetaUpdates where
   bBiasNew : Binary32
+  vBiasNew : Binary32
   effABias : Binary32
-  betaLinPre : Array Binary32
-  betaLinPost : Array Binary32
-  scaleLin : Binary32
-  betaNlPre : Array Binary32
-  betaNlPost : Array Binary32
-  scaleNl : Binary32
+  lin : Array Binary32 × Array Binary32 × Binary32 × Array Binary32
+  nl : Array Binary32 × Array Binary32 × Binary32 × Array Binary32
 
 @[expose, noinline] def updateBlockBetasCosted (ops : R2A2CapOps) (cfg : Config) (block : Block)
-    (count base : Nat) (td : Binary32) (xs betas hs : Array Binary32) :
-    CostedWith R2A2CapSite (Array Binary32 × Array Binary32 × Binary32) :=
+    (count base : Nat) (td : Binary32) (xs betas hs vs : Array Binary32) :
+    CostedWith R2A2CapSite (Array Binary32 × Array Binary32 × Binary32 × Array Binary32) :=
   CostedWith.bind
-    (foldNatCosted count (betas, .zero) fun (bArr, acc) i =>
+    (foldNatCosted count (betas, .zero, vs) fun (bArr, acc, vArr) i =>
       let idx := base + i
       let xi := getB32 xs i
-      let dB := admitOp ops (((cfg.metaStep.mul td).mul xi).mul (getB32 hs idx))
+      let (vNew, dB) := computeDb ops cfg td xi (getB32 hs idx) (getB32 vArr idx)
       let bNew := updateBetaOp ops cfg block (getB32 bArr idx) dB
       let term := admitOp ops ((stepSizeOp ops bNew).mul (xi.mul xi))
-      CostedWith.op .metaBeta (setB32 bArr idx bNew, admitOp ops (acc.add term)))
-    fun (betas1, eff) =>
+      CostedWith.op .metaBeta
+        (setB32 bArr idx bNew, admitOp ops (acc.add term), setB32 vArr idx vNew))
+    fun (betas1, eff, vs1) =>
       let eta := cfg.etaOf block
       CostedWith.ite (eta.less eff = true)
         (fun _ =>
@@ -363,11 +355,14 @@ structure HeadBetaUpdates where
           CostedWith.bind
             (foldNatCosted count betas1 fun bArr i =>
               let idx := base + i
-              CostedWith.op .metaBeta
-                (setB32 bArr idx (updateBetaOp ops cfg block (getB32 bArr idx) dDecay)))
+              let next :=
+                if abs32 (getB32 xs i) != .zero then
+                  setB32 bArr idx (updateBetaOp ops cfg block (getB32 bArr idx) dDecay)
+                else bArr
+              CostedWith.op .metaBeta next)
             fun betas2 =>
-              CostedWith.op .scalarOp (betas1, betas2, scale))
-        (fun _ => CostedWith.op .scalarOp (betas1, betas1, Binary32.one))
+              CostedWith.op .scalarOp (betas1, betas2, scale, vs1))
+        (fun _ => CostedWith.op .scalarOp (betas1, betas1, Binary32.one, vs1))
 
 @[expose, noinline] def updateHeadBetasCosted {w : Acorn.Wire.WireInterface} (ops : R2A2CapOps)
     (state : AgentState w) (pr : PrevRecord w.iface.maxActions.word.toNat) (td : Binary32) :
@@ -375,8 +370,9 @@ structure HeadBetaUpdates where
   let cfg := state.cfg
   let hd := state.head
   let pa := pr.action.val
-  let bBias0 := updateBetaOp ops cfg .bias (getB32 hd.betaBias pa)
-    (admitOp ops ((cfg.metaStep.mul td).mul (getB32 hd.hBias pa)))
+  let (vBiasNew, dBBias) :=
+    computeDb ops cfg td Binary32.one (getB32 hd.hBias pa) (getB32 hd.vBias pa)
+  let bBias0 := updateBetaOp ops cfg .bias (getB32 hd.betaBias pa) dBBias
   let aBias0 := stepSizeOp ops bBias0
   let (bBiasNew, effABias) :=
     if cfg.etaBias.less aBias0 then
@@ -386,21 +382,19 @@ structure HeadBetaUpdates where
     else
       (bBias0, aBias0)
   CostedWith.bind
-    (updateBlockBetasCosted ops cfg .linear cfg.obsDim (pa * cfg.obsDim) td pr.obs hd.betaLin hd.hLin)
-    fun (betaLinPre, betaLinPost, scaleLin) =>
+    (updateBlockBetasCosted ops cfg .linear cfg.obsDim (pa * cfg.obsDim) td pr.obs
+      hd.betaLin hd.hLin hd.vLin)
+    fun linUpd =>
       CostedWith.bind
         (updateBlockBetasCosted ops cfg .nonlinear cfg.bankSize (pa * cfg.bankSize) td pr.feats
-          hd.betaNl hd.hNl)
-        fun (betaNlPre, betaNlPost, scaleNl) =>
+          hd.betaNl hd.hNl hd.vNl)
+        fun nlUpd =>
           CostedWith.op .metaBeta
             { bBiasNew := bBiasNew
+              vBiasNew := vBiasNew
               effABias := effABias
-              betaLinPre := betaLinPre
-              betaLinPost := betaLinPost
-              scaleLin := scaleLin
-              betaNlPre := betaNlPre
-              betaNlPost := betaNlPost
-              scaleNl := scaleNl }
+              lin := linUpd
+              nl := nlUpd }
 
 @[expose, noinline] def updateWeightSliceCosted (ops : R2A2CapOps) (wLo wHi td scale : Binary32)
     (count base : Nat) (xs ws betas hs : Array Binary32) :
@@ -409,9 +403,10 @@ structure HeadBetaUpdates where
     let idx := base + i
     let xi := getB32 xs i
     let ai := admitOp ops ((stepSizeOp ops (getB32 betas idx)).mul scale)
-    let wNew := ((getB32 wArr idx).add ((ai.mul td).mul xi)).saturate wLo wHi
+    let step := (ai.mul td).mul xi
+    let wNew := ((getB32 wArr idx).add step).saturate wLo wHi
     let decay := clampNonnegOp ops (Binary32.one.sub (ai.mul (xi.mul xi)))
-    let hNew := (((getB32 hArr idx).mul decay).add ((ai.mul td).mul xi)).saturate wLo wHi
+    let hNew := (((getB32 hArr idx).mul decay).add step).saturate wLo wHi
     CostedWith.op .weightUpdate (setB32 wArr idx wNew, setB32 hArr idx hNew)
 
 @[expose, noinline] def updateReadoutWeightsCosted {w : Acorn.Wire.WireInterface} (ops : R2A2CapOps)
@@ -422,45 +417,55 @@ structure HeadBetaUpdates where
   let pa := pr.action.val
   let wLo := cfg.weightBound.negate
   let wHi := cfg.weightBound
-  let wBiasNew := ((getB32 hd.wBias pa).add (upd.effABias.mul td)).saturate wLo wHi
+  let stepBias := upd.effABias.mul td
+  let wBiasNew := ((getB32 hd.wBias pa).add stepBias).saturate wLo wHi
   let hBiasNew :=
     (((getB32 hd.hBias pa).mul (clampNonnegOp ops (Binary32.one.sub upd.effABias))).add
-      (upd.effABias.mul td)).saturate wLo wHi
+      stepBias).saturate wLo wHi
   CostedWith.bind
-    (updateWeightSliceCosted ops wLo wHi td upd.scaleLin cfg.obsDim (pa * cfg.obsDim)
-      pr.obs hd.wLin upd.betaLinPre hd.hLin)
+    (updateWeightSliceCosted ops wLo wHi td upd.lin.2.2.1 cfg.obsDim (pa * cfg.obsDim)
+      pr.obs hd.wLin upd.lin.1 hd.hLin)
     fun (wLin', hLin') =>
       CostedWith.bind
-        (updateWeightSliceCosted ops wLo wHi td upd.scaleNl cfg.bankSize (pa * cfg.bankSize)
-          pr.feats hd.wNl upd.betaNlPre hd.hNl)
+        (updateWeightSliceCosted ops wLo wHi td upd.nl.2.2.1 cfg.bankSize (pa * cfg.bankSize)
+          pr.feats hd.wNl upd.nl.1 hd.hNl)
         fun (wNl', hNl') =>
           CostedWith.op .weightUpdate
             { wLin := wLin'
-              betaLin := upd.betaLinPost
+              betaLin := upd.lin.2.1
               hLin := hLin'
+              vLin := upd.lin.2.2.2
               wNl := wNl'
-              betaNl := upd.betaNlPost
+              betaNl := upd.nl.2.1
               hNl := hNl'
+              vNl := upd.nl.2.2.2
               wBias := setB32 hd.wBias pa wBiasNew
               betaBias := setB32 hd.betaBias pa upd.bBiasNew
-              hBias := setB32 hd.hBias pa hBiasNew }
+              hBias := setB32 hd.hBias pa hBiasNew
+              vBias := setB32 hd.vBias pa upd.vBiasNew }
 
-@[expose, noinline] def sparseUnitSteps (ops : R2A2CapOps) (td wOut pPre qPre spLr : Binary32)
-    (u : Nat) : Binary32 × Binary32 :=
+@[expose, noinline] def sparseUnitSteps (ops : R2A2CapOps) (cfg : Config)
+    (td wOut pPre qPre spLr vSpOld : Binary32) (u : Nat) : Binary32 × Binary32 × Binary32 :=
   let tp := admitOp ops (Portable.tanh pPre)
   let dTp := admitOp ops (Binary32.one.sub (tp.mul tp))
-  let (gP, gQ) := match unitKindOf u with
-    | .bilinear =>
-      let tq := admitOp ops (Portable.tanh qPre)
-      let dTq := admitOp ops (Binary32.one.sub (tq.mul tq))
-      (admitOp ops (((td.mul wOut).mul tq).mul dTp),
-        admitOp ops (((td.mul wOut).mul tp).mul dTq))
-    | .tanhGlu =>
-      let sq := admitOp ops (Portable.sigmoid qPre)
-      let dSq := admitOp ops (sq.mul (Binary32.one.sub sq))
-      (admitOp ops (((td.mul wOut).mul sq).mul dTp),
-        admitOp ops (((td.mul wOut).mul tp).mul dSq))
-  (admitOp ops (spLr.mul gP), admitOp ops (spLr.mul gQ))
+  let baseG := td.mul wOut
+  let finish (gP gQ : Binary32) : Binary32 × Binary32 × Binary32 :=
+    let ap := abs32 gP
+    let aq := abs32 gQ
+    let gMag := if ap.less aq then aq else ap
+    let vSp' := maxEmaUpdate ops cfg.lambdaV cfg.oneMinusLambdaV vSpOld gMag
+    let stepP := admitOp ops (spLr.mul (maxEmaNorm ops cfg.normMin gP vSp'))
+    let stepQ := admitOp ops (spLr.mul (maxEmaNorm ops cfg.normMin gQ vSp'))
+    (stepP, stepQ, vSp')
+  match unitKindOf u with
+  | .bilinear =>
+    let tq := admitOp ops (Portable.tanh qPre)
+    let dTq := admitOp ops (Binary32.one.sub (tq.mul tq))
+    finish (admitOp ops ((baseG.mul tq).mul dTp)) (admitOp ops ((baseG.mul tp).mul dTq))
+  | .tanhGlu =>
+    let sq := admitOp ops (Portable.sigmoid qPre)
+    let dSq := admitOp ops (sq.mul (Binary32.one.sub sq))
+    finish (admitOp ops ((baseG.mul sq).mul dTp)) (admitOp ops ((baseG.mul tp).mul dSq))
 
 @[expose, noinline] def updateSparseBankWeightsCosted {w : Acorn.Wire.WireInterface}
     (ops : R2A2CapOps) (cfg : Config) (sp : SparseParams) (oldWNl : Array Binary32)
@@ -476,25 +481,26 @@ structure HeadBetaUpdates where
     (foldRowsRecCosted cfg.bankSize 0 cfg.fanInIndices sp
       fun cur u row =>
         let wOut := getB32 oldWNl (nlBase + u)
-        let (stepP, stepQ) := sparseUnitSteps ops td wOut (getB32 pr.pPre u) (getB32 pr.qPre u) spLr u
+        let (stepP, stepQ, vSp') :=
+          sparseUnitSteps ops cfg td wOut (getB32 pr.pPre u) (getB32 pr.qPre u)
+            spLr (getB32 cur.vSp u) u
         let base := u * halfFan
+        let stepHalf (step : Binary32) := fun acc k idx =>
+          let wNew := ((getB32 acc (base + k)).add (step.mul (getB32 pr.obs idx))).saturate wLo wHi
+          CostedWith.op .sparseBackprop (setB32 acc (base + k) wNew)
         CostedWith.bind
-          (foldFanInHalfRecCosted cfg.obsDim u 0 halfFan 0 row cur.valW fun vAcc k idxP =>
-            let vNew :=
-              ((getB32 vAcc (base + k)).add (stepP.mul (getB32 pr.obs idxP))).saturate wLo wHi
-            CostedWith.op .sparseBackprop (setB32 vAcc (base + k) vNew))
+          (foldFanInHalfRecCosted cfg.obsDim u 0 halfFan 0 row cur.valW (stepHalf stepP))
           fun (vw1, qRow) =>
             CostedWith.bind
-              (foldFanInHalfRecCosted cfg.obsDim u halfFan halfFan 0 qRow cur.gateW fun gAcc k idxQ =>
-                let gNew :=
-                  ((getB32 gAcc (base + k)).add (stepQ.mul (getB32 pr.obs idxQ))).saturate wLo wHi
-                CostedWith.op .sparseBackprop (setB32 gAcc (base + k) gNew))
+              (foldFanInHalfRecCosted cfg.obsDim u halfFan halfFan 0 qRow cur.gateW
+                (stepHalf stepQ))
               fun (gw1, _) =>
                 let vbNew := ((getB32 cur.valB u).add stepP).saturate wLo wHi
                 let gbNew := ((getB32 cur.gateB u).add stepQ).saturate wLo wHi
                 CostedWith.op .sparseBackprop
                   { valW := vw1, valB := setB32 cur.valB u vbNew,
-                    gateW := gw1, gateB := setB32 cur.gateB u gbNew })
+                    gateW := gw1, gateB := setB32 cur.gateB u gbNew,
+                    vSp := setB32 cur.vSp u vSp' })
     fun sp' =>
       CostedWith.op .sparseBackprop sp'
 
@@ -510,21 +516,19 @@ structure HeadBetaUpdates where
       CostedWith.bind (updateSparseBankWeightsCosted ops cfg state.sparse oldWNl pr td) fun sp' =>
         CostedWith.op .scalarOp { state with sparse := sp', head := hd' }
 
-@[expose, inline] def learnFromPrev {w : Acorn.Wire.WireInterface} (ops : R2A2CapOps)
-    (state : AgentState w) (pr : PrevRecord w.iface.maxActions.word.toNat)
-    (rewardAdmitted qAction : Binary32) : AgentState w :=
-  (learnFromPrevCosted ops state pr rewardAdmitted qAction).val
-
 @[expose, noinline] def stepCoreUpdateCosted (ops : R2A2CapOps) (w : Acorn.Wire.WireInterface)
     (state : AgentState w) (obs feats pPre qPre : Array Binary32)
     (action : Fin w.iface.maxActions.word.toNat) (qAct : Binary32)
     (rng1 : Acorn.Rng.Xoshiro256) (admittedReward : Binary32) :
     CostedWith R2A2CapSite (Fin w.iface.maxActions.word.toNat × AgentState w) :=
-  let state1 := { state with rng := rng1 }
   CostedWith.bind
-    (match state1.prev with
-     | none => CostedWith.pure state1
-     | some pr => learnFromPrevCosted ops state1 pr admittedReward qAct)
+    (match state.prev with
+     | none => CostedWith.pure { state with rng := rng1 }
+     | some pr =>
+       CostedWith.bind
+         (CostedWith.op .scalarOp (applyRewNorm ops state.cfg state.sigmaR admittedReward))
+         fun rn =>
+           learnFromPrevCosted ops { state with rng := rng1, sigmaR := rn.1 } pr rn.2 qAct)
     fun state2 =>
       CostedWith.bind (updateUtilitiesCosted ops state2 feats) fun state3 =>
         CostedWith.bind (applyGtReplacementCosted ops { state3 with stepCount := state3.stepCount + 1 })
@@ -572,14 +576,14 @@ structure HeadBetaUpdates where
 
 
 @[expose] def r2a2CapMaxStateBytes (cfg : Config) : Nat :=
-  256 + 4 * (cfg.bankSize * cfg.fanIn + 2 * cfg.bankSize +
-    cfg.actCount * (3 * cfg.obsDim + 3 * cfg.bankSize + 3) + cfg.obsDim + 8 * cfg.bankSize)
+  256 + 4 * (cfg.bankSize * (cfg.fanIn + 11) +
+    4 * cfg.actCount * (cfg.obsDim + cfg.bankSize + 1) + cfg.obsDim + 1)
 
 @[expose] def r2a2CapAgentId : Acorn.Wire.BoundedBytes Acorn.Wire.maxAgentIdBytes :=
-  ⟨[97, 99, 111, 114, 110, 45, 114, 50, 97, 50, 99, 97, 112], by decide⟩
+  ⟨"acorn-r2a2cap".toUTF8.data.toList, by decide⟩
 
 @[expose] def r2a2CapBuildId : Acorn.Wire.BoundedBytes Acorn.Wire.maxAgentIdBytes :=
-  ⟨[114, 50, 97, 50, 99, 97, 112, 45, 118, 49], by decide⟩
+  ⟨"r2a2cap-v1".toUTF8.data.toList, by decide⟩
 
 @[expose] def r2a2CapEnvelope (w : Acorn.Wire.WireInterface) : Acorn.Wire.ResourceEnvelope :=
   let cfg := Config.forWire w
@@ -686,7 +690,7 @@ private theorem evalQValues_zero_weights {w : Acorn.Wire.WireInterface} (ops : R
     (hBias : ∀ a, getB32 state.head.wBias a = .zero)
     (hLin : ∀ i, getB32 state.head.wLin i = .zero)
     (hNl : ∀ i, getB32 state.head.wNl i = .zero) :
-    ∀ idx, getB32 (evalQValues ops state obs feats) idx = .zero := by
+    ∀ idx, getB32 (evalQValuesCosted ops state obs feats).val idx = .zero := by
   have hStep : ∀ a : Nat,
       (let linBase := a * state.cfg.obsDim
        let nlBase := a * state.cfg.bankSize
@@ -712,7 +716,7 @@ private theorem evalQValues_zero_weights {w : Acorn.Wire.WireInterface} (ops : R
     exact foldNatRec_const state.cfg.bankSize 0 Binary32.zero _
       (fun k => by rw [hNl]; simp)
   intro idx
-  unfold evalQValues evalQValuesCosted
+  unfold evalQValuesCosted
   rw [foldNatCosted_val]
   unfold foldNat
   let actCount := w.iface.maxActions.word.toNat
@@ -793,51 +797,75 @@ private theorem updateUtilities_gtAccrual {w : Acorn.Wire.WireInterface} (ops : 
   unfold updateUtilities updateUtilitiesCosted
   simp only [costedBind_val, CostedWith.op_val]
 
+private theorem updateUtilities_sigmaR {w : Acorn.Wire.WireInterface} (ops : R2A2CapOps)
+    (state : AgentState w) (feats : Array Binary32) :
+    (updateUtilities ops state feats).sigmaR = state.sigmaR := by
+  unfold updateUtilities updateUtilitiesCosted
+  simp only [costedBind_val, CostedWith.op_val]
+
 theorem learnFromPrev_cfg {w : Acorn.Wire.WireInterface} (ops : R2A2CapOps)
     (state : AgentState w) (pr : PrevRecord w.iface.maxActions.word.toNat) (rew qAct : Binary32) :
-    (learnFromPrev ops state pr rew qAct).cfg = state.cfg := by
-  unfold learnFromPrev learnFromPrevCosted
+    (learnFromPrevCosted ops state pr rew qAct).val.cfg = state.cfg := by
+  unfold learnFromPrevCosted
   simp only [costedBind_val, CostedWith.op_val]
 
 private theorem learnFromPrev_stepCount {w : Acorn.Wire.WireInterface} (ops : R2A2CapOps)
     (state : AgentState w) (pr : PrevRecord w.iface.maxActions.word.toNat) (rew qAct : Binary32) :
-    (learnFromPrev ops state pr rew qAct).stepCount = state.stepCount := by
-  unfold learnFromPrev learnFromPrevCosted
+    (learnFromPrevCosted ops state pr rew qAct).val.stepCount = state.stepCount := by
+  unfold learnFromPrevCosted
   simp only [costedBind_val, CostedWith.op_val]
 
 private theorem learnFromPrev_gtAccrual {w : Acorn.Wire.WireInterface} (ops : R2A2CapOps)
     (state : AgentState w) (pr : PrevRecord w.iface.maxActions.word.toNat) (rew qAct : Binary32) :
-    (learnFromPrev ops state pr rew qAct).gtAccrual = state.gtAccrual := by
-  unfold learnFromPrev learnFromPrevCosted
+    (learnFromPrevCosted ops state pr rew qAct).val.gtAccrual = state.gtAccrual := by
+  unfold learnFromPrevCosted
   simp only [costedBind_val, CostedWith.op_val]
 
-@[expose] def biasStepFormula (betaMin betaMaxBias etaBias metaStep gamma weightBound
-    bInit hInit wInit rew qAct qPrev : Binary32) : Binary32 :=
-  let tdRaw := rew.add ((gamma.mul qAct).sub qPrev)
-  let td := tdRaw.project ⟨0x43800000⟩
-  let bBias0 := ((admit32 bInit).add (admit32 (admit32 ((metaStep.mul td).mul hInit)))).saturate
-    betaMin betaMaxBias
-  let aBias0 := stepSize32 bBias0
-  let effABias :=
-    if etaBias.less aBias0 then
-      admit32 (aBias0.mul (admit32 (etaBias.div aBias0)))
-    else aBias0
-  (wInit.add (effABias.mul td)).saturate weightBound.negate weightBound
+@[expose] def twoStepBiasNewConst : Binary32 := ⟨0x3d800000⟩
 
-private theorem learnFromPrev_head_wBias {w : Acorn.Wire.WireInterface} (state : AgentState w)
-    (pr : PrevRecord w.iface.maxActions.word.toNat) (rew qAct : Binary32) :
-    (learnFromPrev defaultR2A2CapOps state pr rew qAct).head.wBias =
-      setB32 state.head.wBias pr.action.val
-        (biasStepFormula state.cfg.betaMin (state.cfg.betaMaxOf .bias) state.cfg.etaBias
-          state.cfg.metaStep state.cfg.gamma state.cfg.weightBound
-          (getB32 state.head.betaBias pr.action.val)
-          (getB32 state.head.hBias pr.action.val)
-          (getB32 state.head.wBias pr.action.val) rew qAct pr.qVal) := by
-  unfold learnFromPrev learnFromPrevCosted updateReadoutWeightsCosted updateHeadBetasCosted
-    biasStepFormula
-  simp only [costedBind_val, CostedWith.op_val, admitBy_default, stepSizeBy_default,
-    updateBetaBy_default, updateBeta32]
-  split <;> simp
+set_option maxRecDepth 8192 in
+private theorem learnFromPrev_head_wBias_twoStep {w : Acorn.Wire.WireInterface}
+    (state : AgentState w) (pr : PrevRecord w.iface.maxActions.word.toNat)
+    (hCfg : state.cfg = Config.forWire w)
+    (hBeta : getB32 state.head.betaBias pr.action.val =
+      updateBeta32 (Config.forWire w) .bias (Portable.ln defaultAlphaInitBias) .zero)
+    (hH : getB32 state.head.hBias pr.action.val = .zero)
+    (hV : getB32 state.head.vBias pr.action.val = .zero)
+    (hW : getB32 state.head.wBias pr.action.val = .zero)
+    (hQ : pr.qVal = .zero) :
+    (learnFromPrevCosted defaultR2A2CapOps state pr Binary32.one .zero).val.head.wBias =
+      setB32 state.head.wBias pr.action.val twoStepBiasNewConst := by
+  have hOneAbs : (abs32 Binary32.one == Binary32.zero) = false := by decide
+  unfold learnFromPrevCosted updateReadoutWeightsCosted updateHeadBetasCosted
+    computeDb
+  simp only [costedBind_val, CostedWith.op_val, hOneAbs, Bool.false_eq_true, ↓reduceIte,
+    admitBy_default, stepSizeBy_default, updateBetaBy_default, hCfg, hBeta, hH, hV, hW, hQ]
+  unfold updateBeta32 Config.betaMaxOf Config.forWire
+  dsimp only
+  have hVal :
+      let td := (Binary32.one.add ((defaultGamma.mul .zero).sub .zero)).project ⟨0x43800000⟩
+      let g := admit32 ((td.mul Binary32.one).mul .zero)
+      let vNew :=
+        maxEmaUpdate defaultR2A2CapOps defaultLambdaV defaultOneMinusLambdaV .zero (abs32 g)
+      let u := maxEmaNorm defaultR2A2CapOps defaultNormMin g vNew
+      let lin := admit32 (defaultMetaStep.mul u)
+      let dB := admit32 (lin.sub (admit32 (defaultItoKappa.mul (lin.mul lin))))
+      let bInit := ((admit32 (Portable.ln defaultAlphaInitBias)).add (admit32 .zero)).saturate
+        defaultBetaMin (Portable.ln defaultEtaBias)
+      let b0 := ((admit32 bInit).add (admit32 dB)).saturate
+        defaultBetaMin (Portable.ln defaultEtaBias)
+      let a0 := stepSize32 b0
+      let eff :=
+        if defaultEtaBias.less a0 then
+          admit32 (a0.mul (admit32 (defaultEtaBias.div a0)))
+        else a0
+      (Binary32.zero.add (eff.mul td)).saturate defaultWeightBound.negate defaultWeightBound =
+        twoStepBiasNewConst := by
+    decide
+  simpa only [← hVal] using
+    congrArg (setB32 state.head.wBias pr.action.val)
+      (by
+        split <;> simp)
 
 private theorem applyGtReplacement_stepCount {w : Acorn.Wire.WireInterface} (ops : R2A2CapOps)
     (state : AgentState w) :
@@ -866,12 +894,6 @@ private theorem applyGtReplacement_early {w : Acorn.Wire.WireInterface} (state :
   have hZeroLess : Binary32.zero.less Binary32.one = true := by decide
   simp only [CostedWith.ite_val, CostedWith.op_val, hNotLe, hAcc, hAdmitZero, hZeroLess, ↓reduceIte]
 
-@[expose] def twoStepBiasNewConst : Binary32 :=
-  biasStepFormula defaultBetaMin (Portable.ln defaultEtaBias) defaultEtaBias defaultMetaStep
-    defaultGamma defaultWeightBound
-    (((admit32 (Portable.ln defaultAlphaInitBias)).add (admit32 .zero)).saturate
-      defaultBetaMin (Portable.ln defaultEtaBias))
-    .zero .zero Binary32.one .zero .zero
 
 
 theorem mkR2A2CapFactory_init_cfg (ops : R2A2CapOps) (w : Acorn.Wire.WireInterface)
@@ -933,31 +955,28 @@ theorem r2a2CapStep_stepCount (w : Acorn.Wire.WireInterface) (state : WireState 
     intro obs feats pPre qPre act qAct rng1 rew
     unfold stepCoreUpdate stepCoreUpdateCosted
     simp only [costedBind_val, CostedWith.op_val]
+    let st1 : AgentState w := { state with rng := rng1 }
+    let st2 := (match st1.prev with
+      | none => CostedWith.pure (σ := R2A2CapSite) st1
+      | some pr =>
+        CostedWith.bind
+          (CostedWith.op .scalarOp (applyRewNorm defaultR2A2CapOps st1.cfg st1.sigmaR rew))
+          fun rn =>
+            learnFromPrevCosted defaultR2A2CapOps { st1 with sigmaR := rn.1 } pr rn.2 qAct).val
     have hGt := applyGtReplacement_stepCount defaultR2A2CapOps
-      { (updateUtilitiesCosted defaultR2A2CapOps
-          (match ({ state with rng := rng1 } : AgentState w).prev with
-           | none => CostedWith.pure { state with rng := rng1 }
-           | some pr => learnFromPrevCosted defaultR2A2CapOps { state with rng := rng1 } pr rew qAct).val
-          feats).val with
-        stepCount :=
-          (updateUtilitiesCosted defaultR2A2CapOps
-            (match ({ state with rng := rng1 } : AgentState w).prev with
-             | none => CostedWith.pure { state with rng := rng1 }
-             | some pr => learnFromPrevCosted defaultR2A2CapOps { state with rng := rng1 } pr rew qAct).val
-            feats).val.stepCount + 1 }
+      { (updateUtilitiesCosted defaultR2A2CapOps st2 feats).val with
+        stepCount := (updateUtilitiesCosted defaultR2A2CapOps st2 feats).val.stepCount + 1 }
     unfold applyGtReplacement at hGt
     rw [hGt]
     dsimp only
-    have hU := updateUtilities_stepCount defaultR2A2CapOps
-      (match ({ state with rng := rng1 } : AgentState w).prev with
-       | none => CostedWith.pure { state with rng := rng1 }
-       | some pr => learnFromPrevCosted defaultR2A2CapOps { state with rng := rng1 } pr rew qAct).val
-      feats
+    have hU := updateUtilities_stepCount defaultR2A2CapOps st2 feats
     unfold updateUtilities at hU
     rw [hU]
+    dsimp only [st2, st1]
     cases state.prev with
     | none => simp only [CostedWith.pure_val]
     | some pr =>
+      simp only [costedBind_val, CostedWith.op_val]
       exact congrArg (· + 1) (learnFromPrev_stepCount defaultR2A2CapOps _ pr _ _)
   unfold r2a2CapStep r2a2CapStepWith stepCore stepCoreCosted
   simp only [costedBind_val, CostedWith.ite_val, CostedWith.pure_val, firstLegalCosted_val]
@@ -1032,7 +1051,8 @@ private theorem stepCoreUpdate_none_early {w : Acorn.Wire.WireInterface} (state 
     (hAcc : state.gtAccrual = .zero) :
     let out := (stepCoreUpdate defaultR2A2CapOps w state obs feats pPre qPre act qAct rng1 rew).2
     out.head = state.head ∧ out.cfg = state.cfg ∧ out.stepCount = state.stepCount + 1 ∧
-      out.gtAccrual = .zero ∧ ∃ pr1, out.prev = some pr1 ∧ pr1.qVal = qAct := by
+      out.gtAccrual = .zero ∧ out.sigmaR = state.sigmaR ∧
+      ∃ pr1, out.prev = some pr1 ∧ pr1.qVal = qAct := by
   unfold stepCoreUpdate stepCoreUpdateCosted
   simp only [costedBind_val, CostedWith.op_val]
   let st1 : AgentState w := { state with rng := rng1 }
@@ -1050,7 +1070,7 @@ private theorem stepCoreUpdate_none_early {w : Acorn.Wire.WireInterface} (state 
   unfold applyGtReplacement updateUtilities at hEarly
   rw [hPrev]
   simp only [CostedWith.pure_val]
-  have hSt1Eq : AgentState.mk state.cfg rng1 state.stepCount state.gtAccrual
+  have hSt1Eq : AgentState.mk state.cfg rng1 state.stepCount state.gtAccrual state.sigmaR
       state.sparse state.head state.stats none = st1 := by
     cases state
     simp only [st1] at hPrev ⊢
@@ -1059,7 +1079,8 @@ private theorem stepCoreUpdate_none_early {w : Acorn.Wire.WireInterface} (state 
   rw [hSt1Eq, hEarly]
   exact ⟨updateUtilities_head defaultR2A2CapOps st1 feats,
     updateUtilities_cfg defaultR2A2CapOps st1 feats,
-    congrArg (· + 1) (updateUtilities_stepCount defaultR2A2CapOps st1 feats), rfl, _, rfl, rfl⟩
+    congrArg (· + 1) (updateUtilities_stepCount defaultR2A2CapOps st1 feats), rfl,
+    updateUtilities_sigmaR defaultR2A2CapOps st1 feats, _, rfl, rfl⟩
 
 private theorem stepCoreUpdate_some_early_wBias_aux {w : Acorn.Wire.WireInterface}
     (state st2 st3 : AgentState w)
@@ -1067,25 +1088,39 @@ private theorem stepCoreUpdate_some_early_wBias_aux {w : Acorn.Wire.WireInterfac
     (qAct : Binary32) (rng1 : Acorn.Rng.Xoshiro256) (rew : Binary32)
     (pr : PrevRecord w.iface.maxActions.word.toNat)
     (hPrev : state.prev = some pr)
-    (hSt2 : (learnFromPrevCosted defaultR2A2CapOps { state with rng := rng1 } pr rew qAct).val = st2)
+    (hSt2 :
+      let rn := applyRewNorm defaultR2A2CapOps state.cfg state.sigmaR rew
+      (learnFromPrevCosted defaultR2A2CapOps
+        { state with rng := rng1, sigmaR := rn.1 } pr rn.2 qAct).val = st2)
     (hSt3 : (updateUtilitiesCosted defaultR2A2CapOps st2 feats).val = st3)
     (hLt : st3.stepCount + 1 < st3.cfg.maturity) (hAcc : st3.gtAccrual = .zero)
     (hHead3 : st3.head = st2.head)
-    (hWBias2 : st2.head.wBias = (learnFromPrev defaultR2A2CapOps state pr rew qAct).head.wBias) :
+    (hWBias2 : st2.head.wBias =
+      (learnFromPrevCosted defaultR2A2CapOps state pr
+        (applyRewNorm defaultR2A2CapOps state.cfg state.sigmaR rew).2 qAct).val.head.wBias) :
     (stepCoreUpdate defaultR2A2CapOps w state obs feats pPre qPre act qAct rng1 rew).2.head.wBias =
-      (learnFromPrev defaultR2A2CapOps state pr rew qAct).head.wBias := by
+      (learnFromPrevCosted defaultR2A2CapOps state pr
+        (applyRewNorm defaultR2A2CapOps state.cfg state.sigmaR rew).2 qAct).val.head.wBias := by
   unfold stepCoreUpdate stepCoreUpdateCosted
   simp only [costedBind_val, CostedWith.op_val]
   have hMatch : (match ({ state with rng := rng1 } : AgentState w).prev with
       | none => CostedWith.pure (σ := R2A2CapSite) { state with rng := rng1 }
-      | some pr => learnFromPrevCosted defaultR2A2CapOps { state with rng := rng1 } pr rew qAct).val =
-      st2 := by
+      | some pr =>
+        CostedWith.bind
+          (CostedWith.op .scalarOp (applyRewNorm defaultR2A2CapOps state.cfg state.sigmaR rew))
+          fun rn =>
+            learnFromPrevCosted defaultR2A2CapOps
+              { state with rng := rng1, sigmaR := rn.1 } pr rn.2 qAct).val = st2 := by
     change (match state.prev with
       | none => CostedWith.pure (σ := R2A2CapSite) { state with rng := rng1 }
-      | some pr => learnFromPrevCosted defaultR2A2CapOps { state with rng := rng1 } pr rew qAct).val =
-      st2
+      | some pr =>
+        CostedWith.bind
+          (CostedWith.op .scalarOp (applyRewNorm defaultR2A2CapOps state.cfg state.sigmaR rew))
+          fun rn =>
+            learnFromPrevCosted defaultR2A2CapOps
+              { state with rng := rng1, sigmaR := rn.1 } pr rn.2 qAct).val = st2
     rw [hPrev]
-    dsimp only
+    simp only [costedBind_val, CostedWith.op_val]
     rw [← hPrev]
     exact hSt2
   rw [hMatch, hSt3]
@@ -1101,9 +1136,11 @@ private theorem stepCoreUpdate_some_early_wBias {w : Acorn.Wire.WireInterface} (
     (hPrev : state.prev = some pr) (hLt : state.stepCount + 1 < state.cfg.maturity)
     (hAcc : state.gtAccrual = .zero) :
     (stepCoreUpdate defaultR2A2CapOps w state obs feats pPre qPre act qAct rng1 rew).2.head.wBias =
-      (learnFromPrev defaultR2A2CapOps state pr rew qAct).head.wBias := by
-  let st1 : AgentState w := { state with rng := rng1 }
-  let st2 := learnFromPrev defaultR2A2CapOps st1 pr rew qAct
+      (learnFromPrevCosted defaultR2A2CapOps state pr
+        (applyRewNorm defaultR2A2CapOps state.cfg state.sigmaR rew).2 qAct).val.head.wBias := by
+  let rn := applyRewNorm defaultR2A2CapOps state.cfg state.sigmaR rew
+  let st1 : AgentState w := { state with rng := rng1, sigmaR := rn.1 }
+  let st2 := (learnFromPrevCosted defaultR2A2CapOps st1 pr rn.2 qAct).val
   let st3 := updateUtilities defaultR2A2CapOps st2 feats
   exact stepCoreUpdate_some_early_wBias_aux state st2 st3 obs feats pPre qPre act qAct rng1 rew pr
     hPrev rfl rfl
@@ -1116,17 +1153,22 @@ private theorem stepCoreUpdate_some_early_wBias {w : Acorn.Wire.WireInterface} (
       rw [updateUtilities_gtAccrual, learnFromPrev_gtAccrual]
       exact hAcc)
     (updateUtilities_head defaultR2A2CapOps st2 feats)
-    ((learnFromPrev_head_wBias st1 pr rew qAct).trans (learnFromPrev_head_wBias state pr rew qAct).symm)
+    (by
+      dsimp only [st2, st1]
+      unfold learnFromPrevCosted updateReadoutWeightsCosted updateHeadBetasCosted
+      simp only [costedBind_val, CostedWith.op_val]
+      rfl)
 
 private theorem r2a2CapStep_none_early {w : Acorn.Wire.WireInterface} (state : AgentState w)
     (percept : Acorn.Poly.PolyPercept w.iface)
     (hPrev : state.prev = none) (hLt : state.stepCount + 1 < state.cfg.maturity)
     (hAcc : state.gtAccrual = .zero)
-    (hQ : ∀ obs feats idx, getB32 (evalQValues defaultR2A2CapOps state obs feats) idx = .zero) :
+    (hQ : ∀ obs feats idx,
+      getB32 (evalQValuesCosted defaultR2A2CapOps state obs feats).val idx = .zero) :
     let out := (r2a2CapStep w state percept).2
     out.head = state.head ∧ out.cfg = state.cfg ∧ out.stepCount = state.stepCount + 1 ∧
-      out.gtAccrual = .zero ∧ ∃ pr1, out.prev = some pr1 ∧ pr1.qVal = .zero := by
-  unfold evalQValues at hQ
+      out.gtAccrual = .zero ∧ out.sigmaR = state.sigmaR ∧
+      ∃ pr1, out.prev = some pr1 ∧ pr1.qVal = .zero := by
   unfold r2a2CapStep r2a2CapStepWith stepCore stepCoreCosted
   simp only [costedBind_val, CostedWith.ite_val, CostedWith.pure_val, firstLegalCosted_val]
   let obs := (encodeObsCosted defaultR2A2CapOps state.cfg percept.obs).val
@@ -1136,22 +1178,27 @@ private theorem r2a2CapStep_none_early {w : Acorn.Wire.WireInterface} (state : A
   let act := if percept.available.allowed[sel.1] = true then sel.1 else percept.available.firstLegal
   have hCore := stepCoreUpdate_none_early state obs fwd.1 fwd.2.1 fwd.2.2 act
     (getB32 qVals act.val) sel.2 (admitOp defaultR2A2CapOps percept.reward) hPrev hLt hAcc
-  rcases hCore with ⟨hH, _, hSt, hA, pr1, hPr, hQVal⟩
-  exact ⟨hH, trivial, hSt, hA, pr1, hPr, hQVal.trans (hQ obs fwd.1 act.val)⟩
+  rcases hCore with ⟨hH, _, hSt, hA, hSig, pr1, hPr, hQVal⟩
+  exact ⟨hH, trivial, hSt, hA, hSig, pr1, hPr, hQVal.trans (hQ obs fwd.1 act.val)⟩
 
 private theorem r2a2CapStep_some_early_wBias {w : Acorn.Wire.WireInterface} (state : AgentState w)
     (percept : Acorn.Poly.PolyPercept w.iface)
     (pr : PrevRecord w.iface.maxActions.word.toNat)
     (hPrev : state.prev = some pr) (hLt : state.stepCount + 1 < state.cfg.maturity)
     (hAcc : state.gtAccrual = .zero)
-    (hQ : ∀ obs feats idx, getB32 (evalQValues defaultR2A2CapOps state obs feats) idx = .zero) :
+    (hQ : ∀ obs feats idx,
+      getB32 (evalQValuesCosted defaultR2A2CapOps state obs feats).val idx = .zero) :
     (r2a2CapStep w state percept).2.head.wBias =
-      (learnFromPrev defaultR2A2CapOps state pr (admit32 percept.reward) .zero).head.wBias := by
+      (learnFromPrevCosted defaultR2A2CapOps state pr
+        (applyRewNorm defaultR2A2CapOps state.cfg state.sigmaR (admit32 percept.reward)).2
+        .zero).val.head.wBias := by
   have hGen : ∀ obs feats pPre qPre act qAct rng1,
       qAct = .zero →
       (stepCoreUpdate defaultR2A2CapOps w state obs feats pPre qPre act qAct rng1
         (admitOp defaultR2A2CapOps percept.reward)).2.head.wBias =
-        (learnFromPrev defaultR2A2CapOps state pr (admit32 percept.reward) .zero).head.wBias := by
+        (learnFromPrevCosted defaultR2A2CapOps state pr
+          (applyRewNorm defaultR2A2CapOps state.cfg state.sigmaR (admit32 percept.reward)).2
+          .zero).val.head.wBias := by
     intro obs feats pPre qPre act qAct rng1 hq
     rw [hq]
     exact stepCoreUpdate_some_early_wBias state obs feats pPre qPre act .zero rng1
@@ -1173,41 +1220,56 @@ theorem r2a2CapStep_twoStep_wBias_entry (w : Acorn.Wire.WireInterface) (seed : U
   have hs0ZeroBias : ∀ a, getB32 s0.head.wBias a = .zero := fun a => getB32_replicate_zero _ a
   have hs0ZeroLin : ∀ i, getB32 s0.head.wLin i = .zero := fun i => getB32_replicate_zero _ i
   have hs0ZeroNl : ∀ i, getB32 s0.head.wNl i = .zero := fun i => getB32_replicate_zero _ i
-  have hQ0 : ∀ obs feats idx, getB32 (evalQValues defaultR2A2CapOps s0 obs feats) idx = .zero :=
+  have hQ0 : ∀ obs feats idx,
+      getB32 (evalQValuesCosted defaultR2A2CapOps s0 obs feats).val idx = .zero :=
     fun obs feats idx =>
       evalQValues_zero_weights defaultR2A2CapOps s0 obs feats hs0ZeroBias hs0ZeroLin hs0ZeroNl idx
   have hs1Eq : s1 = (r2a2CapStep w s0 p0).2 := rfl
   have hs2Eq : s2 = (r2a2CapStep w s1 p1).2 := rfl
   have hs1Info := r2a2CapStep_none_early s0 p0 rfl (by change 1 < 400; decide) rfl hQ0
-  rcases hs1Info with ⟨hs1Head0, hs1Cfg0, hs1Step0, hs1Acc0, pr1, hs1Prev0, hpr1Q⟩
+  rcases hs1Info with ⟨hs1Head0, hs1Cfg0, hs1Step0, hs1Acc0, hs1Sig0, pr1, hs1Prev0, hpr1Q⟩
   have hs1Head : s1.head = s0.head := by rw [hs1Eq]; exact hs1Head0
   have hs1Cfg : s1.cfg = Config.forWire w := by rw [hs1Eq]; exact hs1Cfg0.trans hs0Cfg
   have hs1Step : s1.stepCount = 1 := by rw [hs1Eq]; exact hs1Step0
   have hs1Acc : s1.gtAccrual = .zero := by rw [hs1Eq]; exact hs1Acc0
+  have hs1Sig : s1.sigmaR = .zero := by rw [hs1Eq]; exact hs1Sig0
   have hs1Prev : s1.prev = some pr1 := by rw [hs1Eq]; exact hs1Prev0
   have hs1ZeroBias : ∀ a, getB32 s1.head.wBias a = .zero := by rw [hs1Head]; exact hs0ZeroBias
   have hs1ZeroLin : ∀ i, getB32 s1.head.wLin i = .zero := by rw [hs1Head]; exact hs0ZeroLin
   have hs1ZeroNl : ∀ i, getB32 s1.head.wNl i = .zero := by rw [hs1Head]; exact hs0ZeroNl
-  have hQ1 : ∀ obs feats idx, getB32 (evalQValues defaultR2A2CapOps s1 obs feats) idx = .zero :=
+  have hQ1 : ∀ obs feats idx,
+      getB32 (evalQValuesCosted defaultR2A2CapOps s1 obs feats).val idx = .zero :=
     fun obs feats idx =>
       evalQValues_zero_weights defaultR2A2CapOps s1 obs feats hs1ZeroBias hs1ZeroLin hs1ZeroNl idx
   have hAdmitOne : admit32 p1.reward = Binary32.one := by rw [hRew]; decide
+  have hRewNormOne :
+      (applyRewNorm defaultR2A2CapOps (Config.forWire w) .zero Binary32.one).2 = Binary32.one := by
+    have hClosed :
+        (if abs32 Binary32.one == .zero then (Binary32.zero, Binary32.zero)
+         else
+           let s' := maxEmaUpdate defaultR2A2CapOps defaultLambdaV defaultOneMinusLambdaV
+             .zero (abs32 Binary32.one)
+           (s', maxEmaNorm defaultR2A2CapOps defaultNormMin Binary32.one s')).2 = Binary32.one := by
+      decide
+    exact hClosed
   have hs2Bias : s2.head.wBias = setB32 s1.head.wBias pr1.action.val twoStepBiasNewConst := by
     rw [hs2Eq]
     have hCore := r2a2CapStep_some_early_wBias s1 p1 pr1 hs1Prev
       (by rw [hs1Step, hs1Cfg]; change 2 < 400; decide) hs1Acc hQ1
-    rw [hCore, hAdmitOne, learnFromPrev_head_wBias, hpr1Q, hs1Cfg, hs1Head]
+    rw [hCore, hAdmitOne, hs1Cfg, hs1Sig, hRewNormOne]
     have hBetaEq : s0.head.betaBias = Array.replicate w.iface.maxActions.word.toNat
         (updateBetaOp defaultR2A2CapOps (Config.forWire w) .bias
           (Portable.ln defaultAlphaInitBias) .zero) := rfl
-    have hBetaPa : getB32 s0.head.betaBias pr1.action.val =
+    have hBetaPa : getB32 s1.head.betaBias pr1.action.val =
         updateBeta32 (Config.forWire w) .bias (Portable.ln defaultAlphaInitBias) .zero := by
-      rw [hBetaEq, getB32_replicate_val _ _ _ pr1.action.isLt, updateBetaBy_default]
-    have hHPa : getB32 s0.head.hBias pr1.action.val = .zero := getB32_replicate_zero _ _
-    have hWPa : getB32 s0.head.wBias pr1.action.val = .zero := getB32_replicate_zero _ _
-    rw [hBetaPa, hHPa, hWPa, ← hs1Head]
-    unfold twoStepBiasNewConst updateBeta32 Config.betaMaxOf Config.forWire
-    dsimp only
+      rw [hs1Head, hBetaEq, getB32_replicate_val _ _ _ pr1.action.isLt, updateBetaBy_default]
+    have hHPa : getB32 s1.head.hBias pr1.action.val = .zero := by
+      rw [hs1Head]; exact getB32_replicate_zero _ _
+    have hVPa : getB32 s1.head.vBias pr1.action.val = .zero := by
+      rw [hs1Head]; exact getB32_replicate_zero _ _
+    have hWPa : getB32 s1.head.wBias pr1.action.val = .zero := by
+      rw [hs1Head]; exact getB32_replicate_zero _ _
+    exact learnFromPrev_head_wBias_twoStep s1 pr1 hs1Cfg hBetaPa hHPa hVPa hWPa hpr1Q
   have hPaLt : pr1.action.val < s1.head.wBias.size := by
     rw [hs1Head]
     change pr1.action.val < (Array.replicate w.iface.maxActions.word.toNat Binary32.zero).size
