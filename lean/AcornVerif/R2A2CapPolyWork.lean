@@ -579,6 +579,11 @@ def r2a2CapTenDoorBeyondCapacity (margin : Nat) :
     subst hT₁; subst hT₂
     exact hC₁.symm.trans hC₂
   members := (Finset.univ : Finset (Fin 10))
+  distinct := fun i _ j _ hne => by
+    refine ⟨fun _ => i, 1, .inl ⟨Nat.le_refl 1, Nat.le_refl 1, fun hiff => hne ?_⟩⟩
+    have hi : (r2a2CapTenDoorGoals i).satisfied
+        (Kernel.path (tenDoorMemberWorld i) tenDoorOrigin (fun _ => i) 1) := ⟨rfl, rfl⟩
+    exact (hiff.mp hi).2
   beyond := by
     rw [Finset.card_univ, Fintype.card_fin, Nat.one_pow, Nat.mul_one]
     calc 2 ^ (r2a2CapStateBits r2a2CapTenDoorWire + margin)

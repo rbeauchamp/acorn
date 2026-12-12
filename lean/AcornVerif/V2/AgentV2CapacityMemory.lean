@@ -308,6 +308,21 @@ theorem feasible (target : Fin N) :
   rw [spec.path_member_eq_ref]
   exact ⟨spec.path_timeOf _ length, spec.codeAct_hits target⟩
 
+theorem distinct : DistinctMembers spec.worldClass spec.goals length Finset.univ := by
+  intro i _ j _ hne
+  refine ⟨spec.codeAct i, length, .inl ⟨spec.lengthPos, le_rfl, fun hiff => hne ?_⟩⟩
+  have hi : (spec.goals i).satisfied
+      (path (spec.memberWorld i) spec.start (spec.codeAct i) length) := by
+    change spec.timeOf (path (spec.memberWorld i) spec.start (spec.codeAct i) length) = length ∧
+      spec.codeOf (path (spec.memberWorld i) spec.start (spec.codeAct i) length) = i
+    rw [spec.path_member_eq_ref]
+    exact ⟨spec.path_timeOf _ length, spec.codeAct_hits i⟩
+  have hj := hiff.mp hi
+  change spec.timeOf (path (spec.memberWorld j) spec.start (spec.codeAct i) length) = length ∧
+    spec.codeOf (path (spec.memberWorld j) spec.start (spec.codeAct i) length) = j at hj
+  rw [spec.path_member_eq_ref] at hj
+  exact (spec.codeAct_hits i).symm.trans hj.2
+
 def smallShareConcealed (denom : Nat) (hDen : 2 ≤ denom) (hWide : denom ≤ N) :
     SmallShareConcealedClass spec.worldClass spec.goals length 1 denom where
   reference := spec.refWorld
@@ -316,6 +331,7 @@ def smallShareConcealed (denom : Nat) (hDen : 2 ≤ denom) (hWide : denom ≤ N)
   covered := spec.covered
   feasible := spec.feasible
   members := Finset.univ
+  distinct := spec.distinct
   large := by rw [Finset.card_univ, Fintype.card_fin]; omega
   smallShare := by
     refine ⟨hDen, ?_, ?_⟩
@@ -330,6 +346,7 @@ def feasibleBeyondCapacity (bits margin : Nat) :
   cover := 1
   covered := spec.covered
   members := Finset.univ
+  distinct := spec.distinct
   beyond := by
     rw [Finset.card_univ, Fintype.card_fin, Nat.one_pow, Nat.mul_one]
     calc 2 ^ (bits + margin)

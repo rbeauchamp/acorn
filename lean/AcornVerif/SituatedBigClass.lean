@@ -122,6 +122,214 @@ theorem smallShareSituated_visits_four_clauses_and_situated_concealed
     visits_successShows family goals length horizon lapses pay met counted agent stated,
     visits_attemptsRecur family length horizon lapses pay met counted agent⟩
 
+private theorem list_sum_eq_finset_sum {α : Type} [DecidableEq α] (f : α → ℕ) :
+    ∀ (l : List α), l.Nodup → (l.map f).sum = ∑ x ∈ l.toFinset, f x
+  | [], _ => rfl
+  | a :: rest, hnd => by
+    obtain ⟨hnm, hr⟩ := List.nodup_cons.mp hnd
+    rw [List.map_cons, List.sum_cons, List.toFinset_cons,
+      Finset.sum_insert (mt List.mem_toFinset.mp hnm), list_sum_eq_finset_sum f rest hr]
+
+private theorem situated_visits_frozen_bound_at
+    {family : WorldClass interface} {goals : family.Goals}
+    {length horizon lapses : ℕ} {Situation : Type} [Fintype Situation] [DecidableEq Situation]
+    {pay : Percept interface → ℚ}
+    {met : (index : family.Index) → (family.world index).State → Bool}
+    {counted : List family.Index} {agent : Agent interface}
+    (situated : SituatedClass family goals length Situation)
+    (stated : PaysAtGoals family goals pay met) (distinct : counted.Nodup)
+    (here : Situation) (other : WorldInterface.Agent (Percept interface) (Act interface))
+    (frozen : Postcondition.KeepsNothing other) (attempt : ℕ) :
+    (counted.filter fun index =>
+        decide (situated.situation index = here) &&
+          (visitsTrial family length horizon lapses pay met counted agent).solves other index
+            attempt).length ≤
+      situated.cover here := by
+  classical
+  let filt := counted.filter fun index =>
+    decide (situated.situation index = here) &&
+      (visitsTrial family length horizon lapses pay met counted agent).solves other index attempt
+  have hCard : filt.toFinset.card = filt.length :=
+    List.toFinset_card_of_nodup (distinct.filter _)
+  have hSub : filt.toFinset.card =
+      (filt.toFinset.subtype fun index => situated.situation index = here).card := by
+    rw [Finset.card_subtype]
+    congr 1
+    ext index
+    simp only [Finset.mem_filter, List.mem_toFinset, filt, List.mem_filter, Bool.and_eq_true,
+      decide_eq_true_eq]
+    exact ⟨fun h => ⟨h, h.2.1⟩, fun h => h.1⟩
+  have hNeed := visits_need (situated.conceals here) (situated.covered here)
+    (keepsNothing_experienceFree pay other frozen) attempt
+    (filt.toFinset.subtype fun index => situated.situation index = here)
+    (fun index member => by
+      have hMem := (List.mem_filter.mp (List.mem_toFinset.mp (Finset.mem_subtype.mp member))).2
+      rw [Bool.and_eq_true] at hMem
+      exact (solves_iff family goals length horizon lapses pay met counted agent stated other
+        index.1 attempt).mp hMem.2)
+  change filt.length ≤ situated.cover here
+  omega
+
+private theorem situated_visits_partition
+    {family : WorldClass interface} {goals : family.Goals}
+    {length horizon lapses : ℕ} {Situation : Type} [Fintype Situation]
+    {pay : Percept interface → ℚ}
+    {met : (index : family.Index) → (family.world index).State → Bool}
+    {counted : List family.Index} {agent : Agent interface}
+    (situated : SituatedClass family goals length Situation)
+    (stated : PaysAtGoals family goals pay met) (distinct : counted.Nodup)
+    (hSub : ∀ i ∈ counted, i ∈ situated.members)
+    (enough : situated.members.card ≤ counted.length) :
+    ∃ (m : ℕ)
+      (sit : (visitsTrial family length horizon lapses pay met counted agent).Index → Fin m)
+      (R : Fin m → Postcondition.Member (Percept interface) (Act interface))
+      (cover : Fin m → ℕ),
+      BigClass.SituatedConcealed
+          (visitsTrial family length horizon lapses pay met counted agent) m sit R ∧
+        (∀ s : Fin m, (∃ i ∈ counted, sit i = s) →
+          cover s < (counted.filter fun i => sit i == s).length) ∧
+        ((List.finRange m).map cover).sum = ∑ here, situated.cover here ∧
+        ∀ (s : Fin m) (B : WorldInterface.Agent (Percept interface) (Act interface)),
+          Postcondition.KeepsNothing B → ∀ n,
+            (counted.filter fun i =>
+              (sit i == s) &&
+                (visitsTrial family length horizon lapses pay met counted agent).solves B i
+                  n).length ≤
+              cover s := by
+  classical
+  have hEqSet : counted.toFinset = situated.members :=
+    Finset.eq_of_subset_of_card_le (fun i hi => hSub i (List.mem_toFinset.mp hi))
+      (by rw [List.toFinset_card_of_nodup distinct]; exact enough)
+  let e : Situation ≃ Fin (Fintype.card Situation) := Fintype.equivFin Situation
+  let sit : family.Index → Fin (Fintype.card Situation) := fun i => e (situated.situation i)
+  let R : Fin (Fintype.card Situation) →
+      Postcondition.Member (Percept interface) (Act interface) :=
+    fun s => Classical.choose
+      (situated_visits_goalsConcealed_situation (horizon := horizon) (lapses := lapses)
+        (counted := counted) (agent := agent) situated stated (e.symm s))
+  let cover : Fin (Fintype.card Situation) → ℕ := fun s => situated.cover (e.symm s)
+  refine ⟨Fintype.card Situation, sit, R, cover, ?_, ?_, ?_, ?_⟩
+  · intro other index time unmet
+    have hR := Classical.choose_spec
+      (situated_visits_goalsConcealed_situation (horizon := horizon) (lapses := lapses)
+        (counted := counted) (agent := agent) situated stated (e.symm (sit index)))
+    exact hR other index time (by simp [sit]) unmet
+  · rintro s ⟨i, hi, hsi⟩
+    have hiSit : situated.situation i = e.symm s := e.eq_symm_apply.mpr hsi
+    obtain ⟨sub, hSubM, hSitSub, hCardLt⟩ :=
+      situated.eachConcealed (e.symm s) ⟨i, hSub i hi, hiSit⟩
+    have hSubFilt : sub ⊆ (counted.filter fun j => sit j == s).toFinset := by
+      intro j hj
+      rw [List.mem_toFinset, List.mem_filter]
+      refine ⟨List.mem_toFinset.mp (hEqSet ▸ hSubM hj), ?_⟩
+      simp [sit, hSitSub j hj]
+    have hLe := Finset.card_le_card hSubFilt
+    rw [List.toFinset_card_of_nodup (distinct.filter _)] at hLe
+    exact lt_of_lt_of_le hCardLt hLe
+  · rw [list_sum_eq_finset_sum cover (List.finRange (Fintype.card Situation))
+      (List.nodup_finRange _)]
+    have hUniv : (List.finRange (Fintype.card Situation)).toFinset = Finset.univ := by
+      ext s; simp
+    rw [hUniv]
+    exact Fintype.sum_equiv e.symm cover situated.cover (fun _ => rfl)
+  · intro s B hB n
+    have hFiltEq :
+        (counted.filter fun i =>
+            (sit i == s) &&
+              (visitsTrial family length horizon lapses pay met counted agent).solves B i n) =
+          (counted.filter fun i =>
+            decide (situated.situation i = e.symm s) &&
+              (visitsTrial family length horizon lapses pay met counted agent).solves B i n) := by
+      apply List.filter_congr
+      intro i _
+      have hBiff : (sit i == s) = decide (situated.situation i = e.symm s) := by
+        rw [Bool.eq_iff_iff, beq_iff_eq, decide_eq_true_eq]
+        exact e.eq_symm_apply.symm
+      rw [hBiff]
+    change (counted.filter fun i : family.Index =>
+        (sit i == s) &&
+          (visitsTrial family length horizon lapses pay met counted agent).solves B i n).length ≤
+      cover s
+    rw [hFiltEq]
+    exact situated_visits_frozen_bound_at situated stated distinct (e.symm s) B hB n
+
+theorem situated_visits_situatedConcealedSmall
+    {family : WorldClass interface} {goals : family.Goals}
+    {length horizon lapses : ℕ} {Situation : Type} [Fintype Situation]
+    {pay : Percept interface → ℚ}
+    {met : (index : family.Index) → (family.world index).State → Bool}
+    {counted : List family.Index} {agent : Agent interface}
+    (situated : SituatedClass family goals length Situation)
+    (stated : PaysAtGoals family goals pay met) (distinct : counted.Nodup)
+    (hSub : ∀ i ∈ counted, i ∈ situated.members)
+    (enough : situated.members.card ≤ counted.length) :
+    BigClass.situatedConcealedSmall.holds
+      (visitsTrial family length horizon lapses pay met counted agent) := by
+  obtain ⟨m, sit, R, cover, hConc, hEach, hSum, hBound⟩ :=
+    situated_visits_partition situated stated distinct hSub enough
+  exact ⟨m, sit, R, cover, hConc, hEach, hSum.symm ▸ lt_of_lt_of_le situated.large enough, hBound⟩
+
+theorem situated_visits_meets_bigClass
+    {family : WorldClass interface} {goals : family.Goals}
+    {length horizon lapses : ℕ} {Situation : Type} [Fintype Situation]
+    {pay : Percept interface → ℚ}
+    {met : (index : family.Index) → (family.world index).State → Bool}
+    {counted : List family.Index} {agent : Agent interface}
+    (situated : SituatedClass family goals length Situation)
+    (stated : PaysAtGoals family goals pay met)
+    (allFeasible : ∀ index, Feasible (visitGoals goals length index) (family.start index))
+    (distinct : counted.Nodup)
+    (hSub : ∀ i ∈ counted, i ∈ situated.members)
+    (enough : situated.members.card ≤ counted.length) :
+    BigClass.bigClass.Meets
+      (visitsTrial family length horizon lapses pay met counted agent) :=
+  BigClass.bigClass_meets.mpr
+    ⟨visits_goalsReachable family goals length horizon lapses pay met counted agent stated
+        allFeasible,
+      situated_visits_situatedConcealedSmall situated stated distinct hSub enough,
+      visits_successShows family goals length horizon lapses pay met counted agent stated,
+      visits_attemptsRecur family length horizon lapses pay met counted agent⟩
+
+theorem smallShareSituated_visits_situatedConcealedSmallShare
+    {family : WorldClass interface} {goals : family.Goals}
+    {length horizon lapses denom : ℕ} {Situation : Type} [Fintype Situation]
+    {pay : Percept interface → ℚ}
+    {met : (index : family.Index) → (family.world index).State → Bool}
+    {counted : List family.Index} {agent : Agent interface}
+    (situated : SmallShareSituatedClass family goals length denom Situation)
+    (stated : PaysAtGoals family goals pay met) (distinct : counted.Nodup)
+    (hSub : ∀ i ∈ counted, i ∈ situated.members)
+    (enough : situated.members.card ≤ counted.length) :
+    (BigClass.situatedConcealedSmallShare denom).holds
+      (visitsTrial family length horizon lapses pay met counted agent) := by
+  obtain ⟨m, sit, R, cover, hConc, hEach, hSum, hBound⟩ :=
+    situated_visits_partition situated.toSituatedClass stated distinct hSub enough
+  exact ⟨situated.smallShare.1, Nat.lt_of_lt_of_le situated.smallShare.2.1 enough,
+    m, sit, R, cover, hConc, hEach, hSum.symm ▸ le_trans situated.smallShare.2.2 enough, hBound⟩
+
+theorem smallShareSituated_visits_meets_bigClassWithShare
+    {family : WorldClass interface} {goals : family.Goals}
+    {length horizon lapses denom : ℕ} {Situation : Type} [Fintype Situation]
+    {pay : Percept interface → ℚ}
+    {met : (index : family.Index) → (family.world index).State → Bool}
+    {counted : List family.Index} {agent : Agent interface}
+    (situated : SmallShareSituatedClass family goals length denom Situation)
+    (stated : PaysAtGoals family goals pay met)
+    (allFeasible : ∀ index, Feasible (visitGoals goals length index) (family.start index))
+    (distinct : counted.Nodup)
+    (hSub : ∀ i ∈ counted, i ∈ situated.members)
+    (enough : situated.members.card ≤ counted.length) :
+    (BigClass.bigClassWithShare denom).Meets
+      (visitsTrial family length horizon lapses pay met counted agent) :=
+  BigClass.bigClassWithShare_meets.mpr
+    ⟨visits_goalsReachable family goals length horizon lapses pay met counted agent stated
+        allFeasible,
+      visits_countedDistinctMembers family goals length horizon lapses pay met counted agent
+        stated distinct situated.members hSub situated.distinct,
+      smallShareSituated_visits_situatedConcealedSmallShare situated stated distinct hSub enough,
+      visits_successShows family goals length horizon lapses pay met counted agent stated,
+      visits_attemptsRecur family length horizon lapses pay met counted agent⟩
+
 theorem smallShareSituated_visits_meets_bigClassWithShare_of_subsingleton
     {family : WorldClass interface} {goals : family.Goals}
     {length horizon lapses denom : ℕ} {Situation : Type} [Fintype Situation]
@@ -132,17 +340,12 @@ theorem smallShareSituated_visits_meets_bigClassWithShare_of_subsingleton
     (situated : SmallShareSituatedClass family goals length denom Situation)
     (stated : PaysAtGoals family goals pay met)
     (allFeasible : ∀ index, Feasible (visitGoals goals length index) (family.start index))
-    (distinct : counted.Nodup) (enough : situated.members.card ≤ counted.length) :
+    (distinct : counted.Nodup)
+    (hSub : ∀ i ∈ counted, i ∈ situated.members)
+    (enough : situated.members.card ≤ counted.length) :
     (BigClass.bigClassWithShare denom).Meets
-      (visitsTrial family length horizon lapses pay met counted agent) := by
-  obtain ⟨hReach, hSitConc, hShare, hShows, hRecur⟩ :=
-    smallShareSituated_visits_four_clauses_and_situated_concealed situated stated allFeasible
-      distinct enough
-  obtain ⟨only⟩ := ‹Nonempty Situation›
-  obtain ⟨R, hR⟩ := hSitConc only
-  refine BigClass.bigClassWithShare_meets.mpr ⟨hReach, ⟨R, ?_⟩, hShare, hShows, hRecur⟩
-  intro other index time unmet
-  exact hR other index time (Subsingleton.elim (situated.situation index) only) unmet
+      (visitsTrial family length horizon lapses pay met counted agent) :=
+  smallShareSituated_visits_meets_bigClassWithShare situated stated allFeasible distinct hSub enough
 
 private theorem visits_visitScript_state (world : World interface) (start : world.State)
     (length : ℕ) (actions : ℕ → Act interface) (time : ℕ) (within : time ≤ length) :
@@ -250,14 +453,18 @@ theorem situated_not_goalsConcealed_of_distinguishable_zero
     (fun earlier low high => absurd (Nat.le_trans low high) (by decide))
     (fun earlier low high => absurd (Nat.le_trans low high) (by decide))
 
-theorem situated_not_bigClassWithShare_of_distinguishable_zero
+theorem smallShareSituated_meets_bigClassWithShare_not_goalsConcealed
     {family : WorldClass interface} {goals : family.Goals}
     {length horizon lapses denom : ℕ} {Situation : Type} [Fintype Situation]
     {pay : Percept interface → ℚ}
     {met : (index : family.Index) → (family.world index).State → Bool}
     {counted : List family.Index} {agent : Agent interface}
-    (situated : SituatedClass family goals length Situation)
+    (situated : SmallShareSituatedClass family goals length denom Situation)
     (stated : PaysAtGoals family goals pay met)
+    (allFeasible : ∀ index, Feasible (visitGoals goals length index) (family.start index))
+    (distinct : counted.Nodup)
+    (hSub : ∀ i ∈ counted, i ∈ situated.members)
+    (enough : situated.members.card ≤ counted.length)
     {first second : Situation} {indexFirst indexSecond : family.Index}
     (inFirst : situated.situation indexFirst = first)
     (inSecond : situated.situation indexSecond = second)
@@ -265,10 +472,13 @@ theorem situated_not_bigClassWithShare_of_distinguishable_zero
     (apart :
       (situated.reference first).percept (situated.origin first) ≠
         (situated.reference second).percept (situated.origin second)) :
-    ¬ (BigClass.bigClassWithShare denom).Meets
-      (visitsTrial family length horizon lapses pay met counted agent) :=
-  fun hMeets =>
-    situated_not_goalsConcealed_of_distinguishable_zero situated stated inFirst inSecond action0
-      apart (BigClass.bigClassWithShare_meets.mp hMeets).2.1
+    (BigClass.bigClassWithShare denom).Meets
+        (visitsTrial family length horizon lapses pay met counted agent) ∧
+      ¬ BigClass.goalsConcealed.holds
+        (visitsTrial family length horizon lapses pay met counted agent) :=
+  ⟨smallShareSituated_visits_meets_bigClassWithShare situated stated allFeasible distinct hSub
+      enough,
+    situated_not_goalsConcealed_of_distinguishable_zero situated.toSituatedClass stated inFirst
+      inSecond action0 apart⟩
 
 end AcornVerif.SituatedBigClass

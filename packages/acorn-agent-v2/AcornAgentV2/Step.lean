@@ -973,6 +973,50 @@ theorem v2WireStep_uniform_projection (w : Acorn.Wire.WireInterface)
   exact step_uniform_projection_of cfg state percept.obs percept.reward mask percept.signals
     fwd rfl hookVals rfl sarsaVals rfl planVals rfl blendedVals rfl sel rfl tgt rfl
 
+theorem v2WireStep_eq_of_encodeObs_eq (w : Acorn.Wire.WireInterface) (state : WireState w)
+    (obs₁ obs₂ : Acorn.Poly.StructuredObs w.iface.maxTokens w.iface.maxScalars)
+    (mask : Acorn.Poly.ActionMask w.iface.maxActions) (reward : Binary32)
+    (signals : Vector Binary32 w.iface.signalCount)
+    (hEnc : encodeObs (AgentConfig.forWire w) obs₁ = encodeObs (AgentConfig.forWire w) obs₂) :
+    v2WireStep w state ⟨obs₁, mask, reward, signals⟩ =
+      v2WireStep w state ⟨obs₂, mask, reward, signals⟩ := by
+  let cfg := AgentConfig.forWire w
+  have hFeats : (encodeAndRtuCosted cfg state obs₁).val.1 =
+      (encodeAndRtuCosted cfg state obs₂).val.1 := by
+    apply Vector.ext
+    intro i hi
+    change ((encodeAndRtuCosted cfg state obs₁).val.1).get ⟨i, hi⟩ =
+      ((encodeAndRtuCosted cfg state obs₂).val.1).get ⟨i, hi⟩
+    rw [encodeAndRtu_feats_get, encodeAndRtu_feats_get, hEnc]
+  have hRtuF : (encodeAndForwardCosted cfg state obs₁).val.rtuFeatsFinite =
+      (encodeAndForwardCosted cfg state obs₂).val.rtuFeatsFinite := by
+    apply Vector.ext
+    intro i hi
+    change (encodeAndForwardCosted cfg state obs₁).val.rtuFeatsFinite.get ⟨i, hi⟩ =
+      (encodeAndForwardCosted cfg state obs₂).val.rtuFeatsFinite.get ⟨i, hi⟩
+    rw [encodeAndForward_rtuFeatsFinite_get, encodeAndForward_rtuFeatsFinite_get, hFeats]
+  have hNextRtu : (encodeAndForwardCosted cfg state obs₁).val.nextRtuState =
+      (encodeAndForwardCosted cfg state obs₂).val.nextRtuState := by
+    rw [encodeAndForward_nextRtuState_eq, encodeAndForward_nextRtuState_eq,
+      encodeAndRtu_nextRtuState_eq, encodeAndRtu_nextRtuState_eq, hEnc]
+  have hZ : (encodeAndForwardCosted cfg state obs₁).val.zLatent =
+      (encodeAndForwardCosted cfg state obs₂).val.zLatent := by
+    apply Vector.ext
+    intro k hk
+    change (encodeAndForwardCosted cfg state obs₁).val.zLatent.get ⟨k, hk⟩ =
+      (encodeAndForwardCosted cfg state obs₂).val.zLatent.get ⟨k, hk⟩
+    rw [encodeAndForward_zLatent_get, encodeAndForward_zLatent_get, hFeats]
+  have hPhi : (encodeAndForwardCosted cfg state obs₁).val.controlFeats =
+      (encodeAndForwardCosted cfg state obs₂).val.controlFeats := by
+    rw [encodeAndForward_controlFeats_eq, encodeAndForward_controlFeats_eq, hZ]
+  have hChoice : (chooseWithHookCosted cfg (defaultSmdpHook cfg) state () obs₁ mask).val =
+      (chooseWithHookCosted cfg (defaultSmdpHook cfg) state () obs₂ mask).val := by
+    simp only [chooseWithHookCosted, CostedWith.bind_val, CostedWith.op_val]
+    rw [hRtuF, hNextRtu, hZ, hPhi]
+  simp only [v2WireStep, step, stepCosted, stepWithHookCosted, CostedWith.bind_val,
+    CostedWith.op_val]
+  rw [hChoice]
+
 @[expose] def stepPlannerWork (cfg : AgentConfig) (κ : CostsOf AgentSite) : Nat :=
   firstLegalActionWork cfg.maxActions.word.toNat κ +
     (Library.ofFn.work (κ .visit) cfg.gvfCount (κ .bridgeStep) +

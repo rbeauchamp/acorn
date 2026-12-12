@@ -762,6 +762,47 @@ def gridPerceiving_observableSituated (mode : TaskFeatureMode) :
     obtain ⟨sub, hsub, rfl⟩ := Finset.mem_image.mp hmem
     exact each sub hsub
   members := gridPerceivingAll.toFinset
+  distinct := fun i _ j _ hne => by
+    by_cases h1 : i.1 = j.1
+    · have h2 : i.2 ≠ j.2 := fun h => hne (Prod.ext h1 h)
+      refine ⟨fun _ => code (directionAction (targetDirection i.1 i.2)), 4,
+        .inl ⟨by decide, Nat.le_refl 4, ?_⟩⟩
+      obtain ⟨l₁, hp1, hpos1, _, hg1, _⟩ := walk_four_steps mode i.1 i.2 i.2 4 (Nat.le_refl 4)
+      have hjEq : j = (i.1, j.2) := Prod.ext h1.symm rfl
+      obtain ⟨l₂, hp2, hpos2, _, hg2, _⟩ := walk_four_steps mode i.1 j.2 i.2 4 (Nat.le_refl 4)
+      have hsat1 : l₁.world.goalSatisfied = true := by
+        rw [landing_goalSatisfied_iff i.1 i.2 i.2 l₁.world hpos1 hg1]; simp
+      have hsat2 : l₂.world.goalSatisfied = false := by
+        rw [landing_goalSatisfied_iff i.1 j.2 i.2 l₂.world hpos2 hg2]
+        exact decide_eq_false h2
+      change ¬ ((∃ live, path (gridWorldWith (@Acorn.Host.World.step) bigClassConfig mode)
+            (gridPerceivingStart i) _ 4 = some live ∧ live.world.goalSatisfied = true) ↔
+          (∃ live, path (gridWorldWith (@Acorn.Host.World.step) bigClassConfig mode)
+            (gridPerceivingStart j) _ 4 = some live ∧ live.world.goalSatisfied = true))
+      rw [hjEq]
+      have hiEq : i = (i.1, i.2) := rfl
+      rw [hiEq, hp1, hp2]
+      intro hiff
+      obtain ⟨l₂', heq, ht⟩ := hiff.mp ⟨l₁, rfl, hsat1⟩
+      cases Option.some.inj heq
+      exact Bool.noConfusion (hsat2.symm.trans ht)
+    · refine ⟨fun _ => code .wait, 0, .inr ⟨Nat.zero_le 4,
+        fun earlier low high => absurd (Nat.le_trans low high) (by decide), ?_⟩⟩
+      intro heq
+      have hnight := congrArg isNightPercept heq
+      change isNightPercept (CurrentGridWorld.percept mode (gridPerceivingStart i)) =
+        isNightPercept (CurrentGridWorld.percept mode (gridPerceivingStart j)) at hnight
+      rw [gridPerceivingStart, gridPerceivingStart, isNightPercept_start, isNightPercept_start]
+        at hnight
+      exact h1 hnight
+  eachConcealed := fun here _ =>
+    ⟨{(here, false), (here, true)},
+      by change ({(here, false), (here, true)} : Finset (Bool × Bool)) ⊆ gridPerceivingAll.toFinset
+         cases here <;> decide,
+      by change ∀ i ∈ ({(here, false), (here, true)} : Finset (Bool × Bool)), i.1 = here
+         cases here <;> decide,
+      by change 1 < ({(here, false), (here, true)} : Finset (Bool × Bool)).card
+         cases here <;> decide⟩
   large := by
     change ∑ _ : Bool, 1 < gridPerceivingAll.toFinset.card
     decide
@@ -1530,11 +1571,20 @@ theorem gridPerceiving_not_concealed (mode : TaskFeatureMode) (reference : World
   rw [gridPerceivingStart, gridPerceivingStart, isNightPercept_start, isNightPercept_start] at heq
   exact Bool.noConfusion heq
 
-theorem gridPerceiving_not_bigClass10 (mode : TaskFeatureMode) :
-    ¬ BigClass.bigClass10.Meets
+def gridPerceiving_smallShare2 (mode : TaskFeatureMode) :
+    SmallShareSituatedClass (gridPerceivingFamily (@Acorn.Host.World.step) mode)
+      (gridPerceivingGoals (@Acorn.Host.World.step) mode) gridPerceivingLength 2 Bool where
+  toObservableSituatedClass := gridPerceiving_observableSituated mode
+  smallShare := by
+    change 2 ≤ 2 ∧ 0 < gridPerceivingAll.toFinset.card ∧
+      2 * (∑ _ : Bool, 1) ≤ gridPerceivingAll.toFinset.card
+    decide
+
+theorem gridPerceiving_not_goalsConcealed (mode : TaskFeatureMode) :
+    ¬ BigClass.goalsConcealed.holds
       (visitsTrial (gridPerceivingFamily (@Acorn.Host.World.step) mode) gridPerceivingLength 3 0
         gridPerceivingPay (fun _ => gridPerceivingMet) gridPerceivingAll gridPerceivingAgent) :=
-  situated_not_bigClassWithShare_of_distinguishable_zero
+  situated_not_goalsConcealed_of_distinguishable_zero
     (gridPerceiving_observableSituated mode).toSituatedClass
     (gridPerceiving_paysAtGoals mode)
     (first := false) (second := true) (indexFirst := (false, false)) (indexSecond := (true, false))
@@ -1546,5 +1596,78 @@ theorem gridPerceiving_not_bigClass10 (mode : TaskFeatureMode) :
       rw [situationRefOrigin, situationRefOrigin, isNightPercept_start,
         isNightPercept_start] at hnight
       exact Bool.noConfusion hnight)
+
+theorem gridPerceiving_meets_bigClass (mode : TaskFeatureMode) :
+    BigClass.bigClass.Meets
+      (visitsTrial (gridPerceivingFamily (@Acorn.Host.World.step) mode) gridPerceivingLength 3 0
+        gridPerceivingPay (fun _ => gridPerceivingMet) gridPerceivingAll gridPerceivingAgent) :=
+  situated_visits_meets_bigClass (gridPerceiving_observableSituated mode).toSituatedClass
+    (gridPerceiving_paysAtGoals mode) (gridPerceiving_feasible mode) gridPerceivingAll_nodup
+    (fun _ hi => List.mem_toFinset.mpr hi)
+    (by change gridPerceivingAll.toFinset.card ≤ gridPerceivingAll.length; decide)
+
+theorem gridPerceiving_meets_bigClassWithShare2 (mode : TaskFeatureMode) :
+    (BigClass.bigClassWithShare 2).Meets
+      (visitsTrial (gridPerceivingFamily (@Acorn.Host.World.step) mode) gridPerceivingLength 3 0
+        gridPerceivingPay (fun _ => gridPerceivingMet) gridPerceivingAll gridPerceivingAgent) :=
+  smallShareSituated_visits_meets_bigClassWithShare (gridPerceiving_smallShare2 mode)
+    (gridPerceiving_paysAtGoals mode) (gridPerceiving_feasible mode) gridPerceivingAll_nodup
+    (fun _ hi => List.mem_toFinset.mpr hi)
+    (by change gridPerceivingAll.toFinset.card ≤ gridPerceivingAll.length; decide)
+
+private theorem always_path_eq (world : World Grid.interface) (start : world.State)
+    (action : Act Grid.interface) :
+    ∀ t, stateAt world (kernelAgent gridPerceivingPay (WorldInterface.always action)) start t =
+      path world start (fun _ => action) t
+  | 0 => rfl
+  | t + 1 => congrArg (fun st => world.step st action) (always_path_eq world start action t)
+
+private theorem visits_always_path (world : World Grid.interface) (start : world.State)
+    (len : ℕ) (action : Act Grid.interface) (t : ℕ) (ht : t ≤ len) :
+    (stateAt (visits world start len)
+        (kernelAgent gridPerceivingPay (WorldInterface.always action))
+        (visitStart world start len) t).1 =
+      path world start (fun _ => action) t :=
+  (congrArg Prod.fst (congrArg Prod.fst
+    (visits_loop world start len
+      (kernelAgent gridPerceivingPay (WorldInterface.always action)) t ht))).trans
+    (always_path_eq world start action t)
+
+theorem gridPerceiving_not_bigClass10 (mode : TaskFeatureMode) :
+    ¬ BigClass.bigClass10.Meets
+      (visitsTrial (gridPerceivingFamily (@Acorn.Host.World.step) mode) gridPerceivingLength 3 0
+        gridPerceivingPay (fun _ => gridPerceivingMet) gridPerceivingAll gridPerceivingAgent) := by
+  intro hMeets
+  let eastAct := code (directionAction (targetDirection false false))
+  let eastAgent : WorldInterface.Agent (Percept Grid.interface) (Act Grid.interface) :=
+    WorldInterface.always eastAct
+  have hBound := BigClass.noFrozenSolvesMoreThanTenth_holds _ hMeets eastAgent
+    (Postcondition.always_keepsNothing eastAct) 0
+  have hSol : (visitsTrial (gridPerceivingFamily (@Acorn.Host.World.step) mode)
+      gridPerceivingLength 3 0 gridPerceivingPay (fun _ => gridPerceivingMet) gridPerceivingAll
+      gridPerceivingAgent).solves eastAgent (false, false) 0 = true := by
+    rw [solves_iff _ _ _ _ _ _ _ _ _ (gridPerceiving_paysAtGoals mode)]
+    refine ⟨4, by decide, Nat.le_refl 4, ?_⟩
+    have hst := visits_always_path (gridWorldWith (@Acorn.Host.World.step) bigClassConfig mode)
+      (gridPerceivingStart (false, false)) 4 eastAct 4 (Nat.le_refl 4)
+    obtain ⟨live, hpath, hpos, _, hgoal, _⟩ :=
+      walk_four_steps mode false false false 4 (Nat.le_refl 4)
+    have hsat : live.world.goalSatisfied = true := by
+      rw [landing_goalSatisfied_iff false false false live.world hpos hgoal]; simp
+    exact ⟨live, hst.trans hpath, hsat⟩
+  have hMem : (false, false) ∈
+      (gridPerceivingAll.filter fun i =>
+        (visitsTrial (gridPerceivingFamily (@Acorn.Host.World.step) mode) gridPerceivingLength 3 0
+          gridPerceivingPay (fun _ => gridPerceivingMet) gridPerceivingAll
+          gridPerceivingAgent).solves eastAgent i 0) :=
+    List.mem_filter.mpr ⟨gridPerceivingAll_mem (false, false), hSol⟩
+  have hPos : 1 ≤ (visitsTrial (gridPerceivingFamily (@Acorn.Host.World.step) mode)
+      gridPerceivingLength 3 0 gridPerceivingPay (fun _ => gridPerceivingMet) gridPerceivingAll
+      gridPerceivingAgent).solvedCount eastAgent 0 :=
+    List.length_pos_of_mem hMem
+  change 10 * (visitsTrial (gridPerceivingFamily (@Acorn.Host.World.step) mode)
+      gridPerceivingLength 3 0 gridPerceivingPay (fun _ => gridPerceivingMet) gridPerceivingAll
+      gridPerceivingAgent).solvedCount eastAgent 0 ≤ 4 at hBound
+  omega
 
 end AcornVerif.GridPerceivingVisits

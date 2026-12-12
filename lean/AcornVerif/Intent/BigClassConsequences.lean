@@ -37,7 +37,7 @@ def noFrozenAgentSolvesAll : Consequence Trial :=
 
 theorem noFrozenAgentSolvesAll_holds : noFrozenAgentSolvesAll.HoldsOf bigClass :=
   fun _ hw B hB n =>
-    let ⟨_, hk, h⟩ := (bigClass_meets.mp hw).2.2.1
+    let ⟨_, hk, h⟩ := situatedConcealedSmall_implies_frozenShareSmall (bigClass_meets.mp hw).2.1
     Nat.lt_of_le_of_lt (h B hB n) hk
 
 def hasCountedMember : Consequence Trial :=
@@ -45,7 +45,7 @@ def hasCountedMember : Consequence Trial :=
 
 theorem hasCountedMember_holds : hasCountedMember.HoldsOf bigClass := by
   intro w hw he
-  obtain ⟨k, hk, _⟩ := (bigClass_meets.mp hw).2.2.1
+  obtain ⟨k, hk, _⟩ := situatedConcealedSmall_implies_frozenShareSmall (bigClass_meets.mp hw).2.1
   rw [he] at hk
   exact Nat.not_lt_zero k hk
 
@@ -126,6 +126,31 @@ theorem filter_length_mono {α : Type} (p q : α → Bool) (h : ∀ x, p x = tru
       simp only [List.filter, hp, hq, List.length_cons]
       omega
 
+private theorem situated_first_attempt_bound {w : Trial} {m : Nat} {sit : w.Index → Fin m}
+    {R : Fin m → Member w.Obs w.Act} {cover : Fin m → Nat}
+    (hConc : SituatedConcealed w m sit R)
+    (hBound : ∀ (s : Fin m) (B : Agent w.Obs w.Act), KeepsNothing B → ∀ n,
+      (w.counted.filter fun i => (sit i == s) && w.solves B i n).length ≤ cover s)
+    (A : Agent w.Obs w.Act) :
+    w.solvedCount A 0 ≤ ((List.finRange m).map cover).sum := by
+  unfold Trial.solvedCount
+  rw [← finRange_filter_sum m sit (fun i => w.solves A i 0) w.counted]
+  refine list_sum_le_sum (List.finRange m) _ cover fun s _ => ?_
+  refine Nat.le_trans ?_ (hBound s (script (R s) A) (script_keepsNothing (R s) A) 0)
+  apply filter_length_mono
+  intro i hi
+  simp only [Bool.and_eq_true, beq_iff_eq] at hi ⊢
+  obtain ⟨hsi, hsol⟩ := hi
+  refine ⟨hsi, ?_⟩
+  obtain ⟨t, ht, hg⟩ := (solves_first_iff w A i).mp hsol
+  have hM : ∀ u, (∀ v, v ≤ u → (w.member i).goal ((w.member i).run A v).1 = false) →
+      given (w.member i) A u = given (R s) A u := by
+    intro u hun
+    rw [← hsi]
+    exact hConc A i u hun
+  obtain ⟨t', ht', hg'⟩ := script_meets (R s) (w.member i) A hM t hg
+  exact (solves_first_iff w (script (R s) A) i).mpr ⟨t', Nat.lt_of_le_of_lt ht' ht, hg'⟩
+
 def firstAttemptSmall : Consequence Trial :=
   ⟨"on its first attempt, every agent solves at most a number of the counted members that is \
     smaller than their count", .entailment, fun w =>
@@ -133,15 +158,9 @@ def firstAttemptSmall : Consequence Trial :=
 
 theorem firstAttemptSmall_holds : firstAttemptSmall.HoldsOf bigClass := by
   intro w hw
-  obtain ⟨_, ⟨R, hR⟩, ⟨k, hk, hfrozen⟩, _, _⟩ := bigClass_meets.mp hw
-  refine ⟨k, hk, fun A => Nat.le_trans ?_ (hfrozen (script R A) (script_keepsNothing R A) 0)⟩
-  show (w.counted.filter fun i => w.solves A i 0).length ≤
-    (w.counted.filter fun i => w.solves (script R A) i 0).length
-  apply filter_length_mono
-  intro i hi
-  obtain ⟨t, ht, hg⟩ := (solves_first_iff w A i).mp hi
-  obtain ⟨t', ht', hg'⟩ := script_meets R (w.member i) A (fun t h => hR A i t h) t hg
-  exact (solves_first_iff w (script R A) i).mpr ⟨t', Nat.lt_of_le_of_lt ht' ht, hg'⟩
+  obtain ⟨_, ⟨m, sit, R, cover, hConc, _, hLt, hBound⟩, _, _⟩ := bigClass_meets.mp hw
+  exact ⟨((List.finRange m).map cover).sum, hLt,
+    fun A => situated_first_attempt_bound hConc hBound A⟩
 
 theorem unreachable_fails : ¬ bigClass.Meets unreachable := fun h => by
   obtain ⟨acts, _, hg⟩ := (bigClass_meets.mp h).1 finder true 0
@@ -155,12 +174,8 @@ def rulesOutUnreachableGoals : Consequence Trial :=
 theorem rulesOutUnreachableGoals_holds : rulesOutUnreachableGoals.HoldsOf bigClass :=
   fun _ hw he => unreachable_fails (he ▸ hw)
 
-theorem revealing_fails : ¬ bigClass.Meets revealing := fun h => by
-  obtain ⟨R, hR⟩ := (bigClass_meets.mp h).2.1
-  have e := (hR finder true 0 (fun u hu => by cases Nat.le_zero.mp hu; rfl)).trans
-    (hR finder false 0 (fun u hu => by cases Nat.le_zero.mp hu; rfl)).symm
-  have e' : some true = some false := congrArg Prod.fst e
-  exact absurd e' (by decide)
+theorem revealing_fails : ¬ bigClass.Meets revealing := fun h =>
+  revealing_not_situatedConcealedSmall (bigClass_meets.mp h).2.1
 
 def rulesOutShownGoals : Consequence Trial :=
   ⟨"the trial revealing, whose members show their door before it is tried, is ruled out",
@@ -170,7 +185,7 @@ theorem rulesOutShownGoals_holds : rulesOutShownGoals.HoldsOf bigClass :=
   fun _ hw he => revealing_fails (he ▸ hw)
 
 theorem sameDoor_fails : ¬ bigClass.Meets sameDoor := fun h => by
-  obtain ⟨k, hk, hf⟩ := (bigClass_meets.mp h).2.2.1
+  obtain ⟨k, hk, hf⟩ := situatedConcealedSmall_implies_frozenShareSmall (bigClass_meets.mp h).2.1
   have h2 : sameDoor.solvedCount (always true) 0 ≤ k :=
     hf (always true) (always_keepsNothing true) 0
   have hk' : k < 2 := hk
@@ -185,7 +200,7 @@ theorem rulesOutOneAnswer_holds : rulesOutOneAnswer.HoldsOf bigClass :=
   fun _ hw he => sameDoor_fails (he ▸ hw)
 
 theorem hidden_fails : ¬ bigClass.Meets hidden := fun h => by
-  obtain ⟨signal, hs⟩ := (bigClass_meets.mp h).2.2.2.1
+  obtain ⟨signal, hs⟩ := (bigClass_meets.mp h).2.2.1
   have h1 : signal (some false, 0) = true := hs (always true) true 1
   have h2 : signal (some false, 0) = false := hs (always true) false 1
   exact Bool.noConfusion (h1.symm.trans h2)
@@ -198,7 +213,7 @@ theorem rulesOutHiddenSuccess_holds : rulesOutHiddenSuccess.HoldsOf bigClass :=
   fun _ hw he => hidden_fails (he ▸ hw)
 
 theorem stuck_fails : ¬ bigClass.Meets stuck := fun h => by
-  have e : Door.miss = Door.ask := (bigClass_meets.mp h).2.2.2.2 finder true 1
+  have e : Door.miss = Door.ask := (bigClass_meets.mp h).2.2.2 finder true 1
   exact absurd e (by decide)
 
 def rulesOutNoRecurrence : Consequence Trial :=
@@ -226,8 +241,8 @@ theorem frozenShareSmall_of_postcondition {w : Trial} (h : postcondition.Meets w
 
 theorem sameProblem_of_big {w : Trial} (hb : bigClass.Meets w) (i : w.Index) (n k : Nat) :
     w.SameProblem i n k :=
-  ((bigClass_meets.mp hb).2.2.2.2 w.agent i k).trans
-    ((bigClass_meets.mp hb).2.2.2.2 w.agent i n).symm
+  ((bigClass_meets.mp hb).2.2.2 w.agent i k).trans
+    ((bigClass_meets.mp hb).2.2.2 w.agent i n).symm
 
 theorem retention_unconditional {w : Trial} (hb : bigClass.Meets w) (hk : keepsSolving.holds w)
     (i : w.Index) :
@@ -256,7 +271,8 @@ theorem doors_fails_bigClass10 (total : List Rat → Rat) (pay : Rat)
     (X : Agent (Option Bool) Bool) :
     ¬ bigClass10.Meets (doors total pay X) := by
   intro h
-  obtain ⟨_, _, ⟨_, _, k, hMul, hBound⟩, _, _⟩ := bigClassWithShare_meets.mp h
+  obtain ⟨_, _, hSit, _, _⟩ := bigClassWithShare_meets.mp h
+  obtain ⟨_, _, k, hMul, hBound⟩ := situatedConcealedSmallShare_implies_frozenShareAtMost hSit
   have hLen : (doors total pay X).counted.length = 2 := rfl
   rw [hLen] at hMul
   have hOne : (doors total pay X).solvedCount (always (Obs := Option Bool) true) 0 = 1 :=
@@ -273,7 +289,8 @@ def noFrozenSolvesMoreThanTenth : Consequence Trial :=
 theorem noFrozenSolvesMoreThanTenth_holds :
     noFrozenSolvesMoreThanTenth.HoldsOf bigClass10 := by
   intro w hw B hB n
-  obtain ⟨_, _, k, hMul, hBound⟩ := (bigClassWithShare_meets.mp hw).2.2.1
+  obtain ⟨_, _, k, hMul, hBound⟩ :=
+    situatedConcealedSmallShare_implies_frozenShareAtMost (bigClassWithShare_meets.mp hw).2.2.1
   exact Nat.le_trans (Nat.mul_le_mul_left 10 (hBound B hB n)) hMul
 
 def firstAttemptAtMostTenth : Consequence Trial :=
@@ -283,17 +300,106 @@ def firstAttemptAtMostTenth : Consequence Trial :=
 theorem firstAttemptAtMostTenth_holds :
     firstAttemptAtMostTenth.HoldsOf bigClass10 := by
   intro w hw A
-  obtain ⟨_, ⟨R, hR⟩, ⟨_, _, k, hMul, hfrozen⟩, _, _⟩ := bigClassWithShare_meets.mp hw
-  have hLe : w.solvedCount A 0 ≤ w.solvedCount (script R A) 0 := by
-    show (w.counted.filter fun i => w.solves A i 0).length ≤
-      (w.counted.filter fun i => w.solves (script R A) i 0).length
-    apply filter_length_mono
-    intro i hi
-    obtain ⟨t, ht, hg⟩ := (solves_first_iff w A i).mp hi
-    obtain ⟨t', ht', hg'⟩ := script_meets R (w.member i) A (fun t h => hR A i t h) t hg
-    exact (solves_first_iff w (script R A) i).mpr ⟨t', Nat.lt_of_le_of_lt ht' ht, hg'⟩
-  exact Nat.le_trans (Nat.mul_le_mul_left 10 (Nat.le_trans hLe
-    (hfrozen (script R A) (script_keepsNothing R A) 0))) hMul
+  obtain ⟨_, _, ⟨_, _, m, sit, R, cover, hConc, _, hMul, hBound⟩, _, _⟩ :=
+    bigClassWithShare_meets.mp hw
+  exact Nat.le_trans (Nat.mul_le_mul_left 10 (situated_first_attempt_bound hConc hBound A)) hMul
+
+private def openLoopActs {Obs Act : Type} (a₀ : Act) (acts : List Act) : Agent Obs Act where
+  Memory := Nat
+  initial := 0
+  act := fun t _ => (acts.getD t a₀, t + 1)
+
+private theorem openLoopActs_keepsNothing {Obs Act : Type} (a₀ : Act) (acts : List Act) :
+    KeepsNothing (openLoopActs (Obs := Obs) a₀ acts) :=
+  fun _ _ _ => rfl
+
+private theorem openLoopActs_mem {Obs Act : Type} (M : Member Obs Act) (a₀ : Act)
+    (acts : List Act) :
+    ∀ t, (M.run (openLoopActs a₀ acts) t).2 = t
+  | 0 => rfl
+  | t + 1 => congrArg (· + 1) (openLoopActs_mem M a₀ acts t)
+
+private theorem openLoopActs_state {Obs Act : Type} (M : Member Obs Act) (a₀ : Act)
+    (acts : List Act) :
+    ∀ k, k ≤ acts.length →
+      (M.run (openLoopActs a₀ acts) k).1 = afterActions M M.start (acts.take k)
+  | 0, _ => rfl
+  | k + 1, hk => by
+    have hkLt : k < acts.length := Nat.lt_of_succ_le hk
+    have ih := openLoopActs_state M a₀ acts k (Nat.le_of_lt hkLt)
+    have hMem := openLoopActs_mem M a₀ acts k
+    have hTake : acts.take (k + 1) = acts.take k ++ [acts[k]'hkLt] :=
+      List.take_succ_eq_append_getElem hkLt
+    have hGetD : acts.getD k a₀ = acts[k]'hkLt := by
+      simp [List.getD, List.getElem?_eq_getElem hkLt]
+    rw [hTake, afterActions, List.foldl_append]
+    change M.step (M.run (openLoopActs a₀ acts) k).1
+        ((openLoopActs a₀ acts).act (M.run (openLoopActs a₀ acts) k).2 _).1 =
+      M.step (afterActions M M.start (acts.take k)) (acts[k]'hkLt)
+    rw [ih, hMem]
+    change M.step (afterActions M M.start (acts.take k)) (acts.getD k a₀) = _
+    rw [hGetD]
+
+theorem not_bigClassWithShare_of_isolated_member {denom : Nat} {w : Trial}
+    (a₀ : w.Act) (i₀ : w.Index) (hMem : i₀ ∈ w.counted) (A : Agent w.Obs w.Act) (t : Nat)
+    (hUnmet0 : ∀ u, u ≤ t → (w.member i₀).goal (w.stateAt A i₀ u) = false)
+    (hOther : ∀ j ∈ w.counted, j ≠ i₀ →
+      (∀ u, u ≤ t → (w.member j).goal (w.stateAt A j u) = false) ∧
+      given (w.member i₀) A t ≠ given (w.member j) A t) :
+    ¬ (bigClassWithShare denom).Meets w := by
+  intro hw
+  obtain ⟨hReach, ⟨hNodup, _⟩, ⟨_, _, m, sit, R, cover, hConc, hEach, _, hBound⟩, _, _⟩ :=
+    bigClassWithShare_meets.mp hw
+  have hNeSit : ∀ j ∈ w.counted, j ≠ i₀ → sit j ≠ sit i₀ := by
+    intro j hj hne hEq
+    obtain ⟨hUnmetJ, hDiff⟩ := hOther j hj hne
+    have h1 := hConc A i₀ t hUnmet0
+    have h2 := hConc A j t hUnmetJ
+    rw [hEq] at h2
+    exact hDiff (h1.trans h2.symm)
+  have hCountLe : (w.counted.filter fun j => sit j == sit i₀).length ≤ 1 := by
+    have hSub : ∀ l : List w.Index, l.Nodup →
+        (∀ j ∈ l, j ≠ i₀ → sit j ≠ sit i₀) →
+        (l.filter fun j => sit j == sit i₀).length ≤ 1 := by
+      intro l
+      induction l with
+      | nil => intro _ _; exact Nat.zero_le 1
+      | cons x rest ih =>
+        intro hnd hneS
+        obtain ⟨hnm, hrest⟩ := List.nodup_cons.mp hnd
+        by_cases hx : x = i₀
+        · subst hx
+          have hNil : rest.filter (fun j => sit j == sit x) = [] := by
+            rw [List.filter_eq_nil_iff]
+            intro j hj
+            have hne : j ≠ x := fun h => hnm (h ▸ hj)
+            exact Bool.eq_false_iff.mp (beq_false_of_ne (hneS j (.tail _ hj) hne))
+          simp only [List.filter_cons, beq_self_eq_true, hNil]
+          exact Nat.le_refl 1
+        · have hF : (sit x == sit i₀) = false := beq_false_of_ne (hneS x (.head _) hx)
+          simp only [List.filter_cons, hF]
+          exact ih hrest fun j hj => hneS j (.tail _ hj)
+    exact hSub w.counted hNodup hNeSit
+  obtain ⟨acts, hLen, hGoal⟩ := hReach w.agent i₀ 0
+  have hStart0 : w.stateAt w.agent i₀ (w.length * 0) = (w.member i₀).start := by
+    rw [Nat.mul_zero]
+    rfl
+  rw [hStart0] at hGoal
+  let B := openLoopActs (Obs := w.Obs) a₀ acts
+  have hSol0 : w.solves B i₀ 0 = true := by
+    refine (solves_first_iff w B i₀).mpr ⟨acts.length, hLen, ?_⟩
+    change (w.member i₀).goal ((w.member i₀).run B acts.length).1 = true
+    rw [openLoopActs_state (w.member i₀) a₀ acts acts.length (Nat.le_refl _), List.take_length]
+    exact hGoal
+  have hIn : i₀ ∈ w.counted.filter fun j => (sit j == sit i₀) && w.solves B j 0 := by
+    refine List.mem_filter.mpr ⟨hMem, ?_⟩
+    simp [hSol0]
+  have hCovGe : 1 ≤ cover (sit i₀) :=
+    Nat.le_trans (List.length_pos_of_mem hIn)
+      (hBound (sit i₀) B (openLoopActs_keepsNothing a₀ acts) 0)
+  have hCovLt : cover (sit i₀) < (w.counted.filter fun j => sit j == sit i₀).length :=
+    hEach (sit i₀) ⟨i₀, hMem, rfl⟩
+  omega
 
 theorem noFrozenAgentSolvesAll_holds10 : noFrozenAgentSolvesAll.HoldsOf bigClass10 :=
   fun w hw => noFrozenAgentSolvesAll_holds w (bigClassWithShare_implies_bigClass hw)
@@ -325,6 +431,135 @@ theorem rulesOutTwoDoors_holds10 : rulesOutTwoDoors.HoldsOf bigClass10 := by
   subst he
   exact doors_fails_bigClass10 List.sum 1 finder hw
 
+def countedNoDuplicates : Consequence Trial :=
+  ⟨"the counted members list contains no duplicates", .entailment, fun w => w.counted.Nodup⟩
+
+theorem countedNoDuplicates_holds10 : countedNoDuplicates.HoldsOf bigClass10 :=
+  fun _ hw => (bigClassWithShare_meets.mp hw).2.1.1
+
+def countedDistinctSemantics : Consequence Trial :=
+  ⟨"every two distinct counted indices denote semantically distinct members within an attempt",
+    .entailment, fun w =>
+    ∀ i ∈ w.counted, ∀ j ∈ w.counted, i ≠ j → MembersDistinct w i j⟩
+
+theorem countedDistinctSemantics_holds10 : countedDistinctSemantics.HoldsOf bigClass10 :=
+  fun _ hw => (bigClassWithShare_meets.mp hw).2.1.2
+
+theorem duplicateTenDoors_fails_bigClass10 : ¬ bigClass10.Meets duplicateTenDoors := by
+  intro hw
+  have hNd : (tenZero :: List.finRange 10).Nodup := (bigClassWithShare_meets.mp hw).2.1.1
+  rw [List.nodup_cons] at hNd
+  exact hNd.1 (List.mem_finRange tenZero)
+
+def rulesOutDuplicateTenDoors : Consequence Trial :=
+  ⟨"the trial duplicateTenDoors, which repeats a counted index to inflate the counted list, is \
+    ruled out", .entailment, fun w => w ≠ duplicateTenDoors⟩
+
+theorem rulesOutDuplicateTenDoors_holds10 : rulesOutDuplicateTenDoors.HoldsOf bigClass10 :=
+  fun _ hw he => duplicateTenDoors_fails_bigClass10 (he ▸ hw)
+
+theorem aliasedTenDoors_fails_bigClass10 : ¬ bigClass10.Meets aliasedTenDoors := by
+  intro hw
+  have hDist := (bigClassWithShare_meets.mp hw).2.1.2
+  have h01 := hDist (⟨0, by decide⟩ : Fin 10) (List.mem_finRange _)
+    (⟨1, by decide⟩ : Fin 10) (List.mem_finRange _)
+    (show (⟨0, by decide⟩ : Fin 10) ≠ ⟨1, by decide⟩ by decide)
+  exact not_membersDistinct_of_indistinguishable aliasedTenDoors (fun _ _ => rfl)
+    (fun _ _ _ => rfl) h01
+
+def rulesOutAliasedTenDoors : Consequence Trial :=
+  ⟨"the trial aliasedTenDoors, whose distinct counted indices alias the same door member, is \
+    ruled out", .entailment, fun w => w ≠ aliasedTenDoors⟩
+
+theorem rulesOutAliasedTenDoors_holds10 : rulesOutAliasedTenDoors.HoldsOf bigClass10 :=
+  fun _ hw he => aliasedTenDoors_fails_bigClass10 (he ▸ hw)
+
+inductive DelayedDoor where
+  | cue
+  | ask
+  | hit
+  | miss
+  deriving DecidableEq
+
+def delayedDoor (target : Fin 10) : Member (Option (Fin 10)) (Fin 10) where
+  State := DelayedDoor
+  start := .cue
+  observe := fun
+    | .cue => some target
+    | _ => none
+  reward := fun
+    | .hit => 1
+    | _ => 0
+  step := fun
+    | .cue, _ => .ask
+    | .ask, a => bif a == target then .hit else .miss
+    | _, _ => .cue
+  goal := fun
+    | .hit => true
+    | _ => false
+
+def delayedRevealing : Trial where
+  Obs := Option (Fin 10)
+  Act := Fin 10
+  Index := Fin 10
+  member := delayedDoor
+  counted := List.finRange 10
+  length := 3
+  total := List.sum
+  horizon := 4
+  lapses := 0
+  agent := always tenZero
+
+def delayedCueMemo : Agent (Option (Fin 10)) (Fin 10) where
+  Memory := Fin 10
+  initial := tenZero
+  act := fun m g =>
+    match g.1 with
+    | some target => (tenZero, target)
+    | none => (m, m)
+
+theorem delayedRevealing_solved_first_attempt :
+    delayedRevealing.solvedCount delayedCueMemo 0 = 10 := by
+  have hAll : ∀ i : Fin 10, delayedRevealing.solves delayedCueMemo i 0 = true := by
+    intro i
+    change ((delayedDoor i).goal ((delayedDoor i).run delayedCueMemo 0).1 ||
+      ((delayedDoor i).goal ((delayedDoor i).run delayedCueMemo 1).1 ||
+        ((delayedDoor i).goal ((delayedDoor i).run delayedCueMemo 2).1 || false))) = true
+    have h2 : ((delayedDoor i).run delayedCueMemo 2).1 = .hit := by
+      change (delayedDoor i).step .ask i = .hit
+      simp [delayedDoor]
+    rw [h2]
+    simp [delayedDoor]
+  have hFilt :
+      ((List.finRange 10).filter fun i : Fin 10 => delayedRevealing.solves delayedCueMemo i 0) =
+        List.finRange 10 :=
+    List.filter_eq_self.mpr fun i _ => hAll i
+  exact (congrArg List.length hFilt).trans (List.length_finRange)
+
+theorem delayedRevealing_fails_bigClass10 : ¬ bigClass10.Meets delayedRevealing := by
+  intro hw
+  have hFirst := firstAttemptAtMostTenth_holds delayedRevealing hw delayedCueMemo
+  rw [delayedRevealing_solved_first_attempt] at hFirst
+  change 10 * 10 ≤ (List.finRange 10).length at hFirst
+  rw [List.length_finRange] at hFirst
+  omega
+
+def rulesOutDelayedRevealing : Consequence Trial :=
+  ⟨"the trial delayedRevealing, whose members reveal their secret door on step 0 for step 1 so a \
+    1-step-memory agent solves all 10 on attempt 0 despite every experience-free agent solving at \
+    most 1, is ruled out", .entailment, fun w => w ≠ delayedRevealing⟩
+
+theorem rulesOutDelayedRevealing_holds10 : rulesOutDelayedRevealing.HoldsOf bigClass10 :=
+  fun _ hw he => delayedRevealing_fails_bigClass10 (he ▸ hw)
+
+def allowsMultiSituation : Consequence Trial :=
+  ⟨"a class may have multiple distinguishable situations with distinct pre-goal percepts while \
+    still meeting bigClass10", .possibility, fun w => ¬ goalsConcealed.holds w⟩
+
+theorem allowsMultiSituation_holds10 : allowsMultiSituation.HoldsOf bigClass10 :=
+  ⟨twoSitTenDoors List.sum 1, twoSitTenDoors_meets_bigClass10 List.sum 1,
+    twoSitTenDoors_not_goalsConcealed List.sum 1⟩
+
 theorem agentMayKeepNothing_holds10 : agentMayKeepNothing.HoldsOf bigClass10 :=
   ⟨tenDoors List.sum 1, tenDoors_meets_bigClass10 List.sum 1, always_keepsNothing tenZero⟩
 
@@ -349,26 +584,29 @@ def bigClass10Explained : Explanation bigClass10 where
         trajectories within the attempt length."
       freedom := "Which action sequence reaches each goal and how many steps under the attempt \
         length it takes." },
-    { requires := "There is one reference world over the class's observation and action types such \
-        that, for every agent, member, and time up to which that member's goal has not yet been \
-        met, the member gives the agent the exact same observation and reward as that reference \
-        world."
-      rulesOut := "A class whose members leak which member the agent is in before the goal is \
-        first met."
-      allows := "Any shared pre-goal observation and reward dynamics, and arbitrary divergence \
-        between members once a goal has been met."
-      freedom := "What the shared reference world shows and what happens after a member's goal is \
-        reached." },
-    { requires := "The denominator is at least two, the counted member list is nonempty, and there \
-        is an integer bound k with 10 * k at most the counted member count such that on every \
-        attempt every agent that keeps nothing of its experience solves at most k counted \
-        members."
-      rulesOut := "Empty counted lists and classes where an experience-free agent can solve more \
-        than a tenth (10%) of the counted members on some attempt, including two-door (50%) and \
-        cued-door classes."
-      allows := "Any concealed class with at least ten counted members where no experience-free \
-        agent solves more than one-tenth of them on any attempt."
-      freedom := "How small the share is below 10% and how many counted members the class holds." },
+    { requires := "The counted member list contains no duplicate indices, and every two distinct \
+        counted indices denote members separated within one attempt either by their goal \
+        predicate or by pre-goal observation/reward."
+      rulesOut := "Duplicate-padded counted lists and aliased or behaviorally cloned members \
+        that inflate the counted size without adding distinct tasks or situations."
+      allows := "Any duplicate-free collection of semantically distinct members, including \
+        multi-situation classes whose situations share goal actions when pre-goal percepts \
+        distinguish those situations."
+      freedom := "How distinct members differ in goals or pre-goal percepts." },
+    { requires := "The denominator is at least two, the counted list is nonempty, and there is a \
+        finite partition of members into situations with one reference world per situation \
+        concealing unmet goals, every inhabited situation hiding more counted members than its \
+        experience-free bound, and per-situation experience-free bounds whose sum is at most \
+        one-tenth (10%) of the counted member count."
+      rulesOut := "Empty counted lists, single-situation leaks (revealing), isolated leaking \
+        members, delayed-cue leaks (delayedRevealing), and classes where experience-free or \
+        first-attempt agents solve more than 10% of the counted members (such as two-door or \
+        4-member cued-door classes)."
+      allows := "Single-situation concealed classes (m = 1, logically equivalent to single-\
+        reference goalsConcealed plus frozenShareAtMost 10) and multi-situation percept-bearing \
+        classes whose summed per-situation covering bounds stay at most 10%."
+      freedom := "The number of situations, what each situation's reference world shows, and how \
+        far below 10% the summed covering share falls." },
     { requires := "There is one fixed boolean reading of observation-and-reward pairs that equals \
         every member's goal predicate at every step of every agent's run."
       rulesOut := "A class whose members hide whether their goal was met behind identical \
@@ -404,13 +642,24 @@ def bigClass10Explained : Explanation bigClass10 where
         freedom := "How far below 10% the experience-free solved count falls." }, .derived⟩,
     ⟨firstAttemptAtMostTenth, firstAttemptAtMostTenth_holds,
       { requires := "On its first attempt, every agent—even a learning agent—solves at most a \
-          tenth of the counted members, because concealment forces first-attempt runs before a \
-          goal hit to follow the reference-world script."
+          tenth of the counted members, because situation-scoped concealment forces first-attempt \
+          runs before a goal hit to follow each situation's reference-world script."
         rulesOut := "Any class where a learning agent can solve more than 10% of the counted \
           members on attempt zero before seeing any goal."
         allows := "Nothing more."
         freedom := "How well a learning agent performs on later attempts after learning." },
       .derived⟩,
+    ⟨countedNoDuplicates, countedNoDuplicates_holds10,
+      { requires := "The counted member list contains no duplicate indices."
+        rulesOut := "Duplicate-padded counted lists."
+        allows := "Nothing more."
+        freedom := "Nothing of its own." }, .derived⟩,
+    ⟨countedDistinctSemantics, countedDistinctSemantics_holds10,
+      { requires := "Every two distinct counted indices denote members distinguishable within an \
+          attempt by goal behavior or pre-goal percepts."
+        rulesOut := "Aliased indices or behaviorally cloned copies masquerading as extra members."
+        allows := "Nothing more."
+        freedom := "Nothing of its own." }, .derived⟩,
     ⟨noFrozenAgentSolvesAll, noFrozenAgentSolvesAll_holds10,
       { requires := "On every attempt, no experience-free agent solves every counted member."
         rulesOut := "Classes solvable in one attempt by a fixed or experience-free policy."
@@ -431,6 +680,13 @@ def bigClass10Explained : Explanation bigClass10 where
       { requires := "The trial revealing, whose members show their secret door at start before it \
           is tried, does not meet the record."
         rulesOut := "That trial; tenDoors meets the record (tenDoors_meets_bigClass10)."
+        allows := "Nothing more."
+        freedom := "Everything except being that trial." }, .derived⟩,
+    ⟨rulesOutDelayedRevealing, rulesOutDelayedRevealing_holds10,
+      { requires := "The trial delayedRevealing, whose 10 members leak their secret door on step \
+          0 for step 1 so a 1-step-memory agent solves all 10 on attempt 0, does not meet the \
+          record."
+        rulesOut := "That trial; tenDoors and twoSitTenDoors meet the record."
         allows := "Nothing more."
         freedom := "Everything except being that trial." }, .derived⟩,
     ⟨rulesOutOneAnswer, rulesOutOneAnswer_holds10,
@@ -458,6 +714,24 @@ def bigClass10Explained : Explanation bigClass10 where
           (tenDoors_meets_bigClass10)."
         allows := "Nothing more."
         freedom := "Everything except being that trial." }, .derived⟩,
+    ⟨rulesOutDuplicateTenDoors, rulesOutDuplicateTenDoors_holds10,
+      { requires := "The trial duplicateTenDoors, which repeats an index in counted, does not \
+          meet bigClass10."
+        rulesOut := "Duplicate-padded counted lists."
+        allows := "Nothing more."
+        freedom := "Everything except being that trial." }, .derived⟩,
+    ⟨rulesOutAliasedTenDoors, rulesOutAliasedTenDoors_holds10,
+      { requires := "The trial aliasedTenDoors, whose distinct counted indices alias one door \
+          member, does not meet bigClass10."
+        rulesOut := "Aliased world classes."
+        allows := "Nothing more."
+        freedom := "Everything except being that trial." }, .derived⟩,
+    ⟨allowsMultiSituation, allowsMultiSituation_holds10,
+      { requires := "Nothing more: some trial meeting bigClass10 has multiple distinguishable \
+          situations (twoSitTenDoors_meets_bigClass10, twoSitTenDoors_not_goalsConcealed)."
+        rulesOut := "Nothing."
+        allows := "Multi-situation percept-bearing classes alongside single-situation classes."
+        freedom := "How many distinguishable situations the class contains." }, .derived⟩,
     ⟨agentMayKeepNothing, agentMayKeepNothing_holds10,
       { requires := "Nothing more: some trial meeting bigClass10 has an experience-free agent \
           (tenDoors_meets_bigClass10)."

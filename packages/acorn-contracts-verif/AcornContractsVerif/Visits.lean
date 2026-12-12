@@ -402,6 +402,41 @@ theorem visits_ever (hidden : Conceals family goals reference origin) {length bo
         exact Nat.find_spec once
     _ = count * bound := by rw [Finset.card_range]
 
+def DistinctMembers (family : WorldClass interface) (goals : family.Goals) (len : ℕ)
+    (members : Finset family.Index) : Prop :=
+  ∀ i ∈ members, ∀ j ∈ members, i ≠ j →
+    ∃ (actions : ℕ → Act interface) (time : ℕ),
+      (1 ≤ time ∧ time ≤ len ∧
+        ¬ ((goals i).satisfied (path (family.world i) (family.start i) actions time) ↔
+          (goals j).satisfied (path (family.world j) (family.start j) actions time))) ∨
+      (time ≤ len ∧
+        (∀ earlier, 1 ≤ earlier → earlier ≤ time →
+          ¬ (goals i).satisfied (path (family.world i) (family.start i) actions earlier) ∧
+          ¬ (goals j).satisfied (path (family.world j) (family.start j) actions earlier)) ∧
+        (family.world i).percept (path (family.world i) (family.start i) actions time) ≠
+          (family.world j).percept (path (family.world j) (family.start j) actions time))
+
+theorem DistinctMembers.mono {family : WorldClass interface} {goals : family.Goals} {len : ℕ}
+    {sub members : Finset family.Index} (hSub : sub ⊆ members)
+    (hDist : DistinctMembers family goals len members) :
+    DistinctMembers family goals len sub :=
+  fun i hi j hj hne => hDist i (hSub hi) j (hSub hj) hne
+
+theorem not_distinctMembers_of_indistinguishable {family : WorldClass interface}
+    {goals : family.Goals} {len : ℕ} {members : Finset family.Index}
+    {i j : family.Index} (hi : i ∈ members) (hj : j ∈ members) (hne : i ≠ j)
+    (sameGoal : ∀ (actions : ℕ → Act interface) (time : ℕ), time ≤ len →
+      ((goals i).satisfied (path (family.world i) (family.start i) actions time) ↔
+        (goals j).satisfied (path (family.world j) (family.start j) actions time)))
+    (samePercept : ∀ (actions : ℕ → Act interface) (time : ℕ), time ≤ len →
+      (family.world i).percept (path (family.world i) (family.start i) actions time) =
+        (family.world j).percept (path (family.world j) (family.start j) actions time)) :
+    ¬ DistinctMembers family goals len members := by
+  intro hDist
+  obtain ⟨actions, time, ⟨_, hle, hDiff⟩ | ⟨hle, _, hDiff⟩⟩ := hDist i hi j hj hne
+  · exact hDiff (sameGoal actions time hle)
+  · exact hDiff (samePercept actions time hle)
+
 structure ConcealedClass (family : WorldClass interface) (goals : family.Goals) (len k : ℕ) where
   reference : World interface
   origin : reference.State
@@ -409,6 +444,7 @@ structure ConcealedClass (family : WorldClass interface) (goals : family.Goals) 
   covered : Covered family (visitGoals goals len) k
   feasible : ∀ i, Feasible (visitGoals goals len i) (family.start i)
   members : Finset family.Index
+  distinct : DistinctMembers family goals len members
   large : k < members.card
 
 def visitScript (interface : Interface) (length : ℕ) (actions : ℕ → Act interface) :
@@ -640,6 +676,21 @@ theorem codeDoors_feasible (two : 2 ≤ interface.actions.word.toNat) (shown : P
   change path (codeWorld interface shown) (0, 0) (bitActions two code.val) width = (width, code.val)
   rw [codeWorld_path, encodeBits_bitActions, Nat.mod_eq_of_lt code.isLt]
 
+theorem codeDoors_distinct (two : 2 ≤ interface.actions.word.toNat) (shown : Percept interface)
+    {width : ℕ} (pos : 1 ≤ width) :
+    DistinctMembers (codeDoors interface shown width) (codeDoorsGoals shown width) width
+      Finset.univ := by
+  intro i _ j _ hne
+  refine ⟨bitActions two i.val, width, .inl ⟨pos, Nat.le_refl width, fun hiff => hne ?_⟩⟩
+  have hi : (codeDoorsGoals shown width i).satisfied
+      (path (codeWorld interface shown) (0, 0) (bitActions two i.val) width) := by
+    change path (codeWorld interface shown) (0, 0) (bitActions two i.val) width = (width, i.val)
+    rw [codeWorld_path, encodeBits_bitActions, Nat.mod_eq_of_lt i.isLt]
+  have hj := hiff.mp hi
+  change path (codeWorld interface shown) (0, 0) (bitActions two i.val) width = (width, j.val) at hj
+  rw [codeWorld_path, encodeBits_bitActions, Nat.mod_eq_of_lt i.isLt] at hj
+  exact Fin.ext (Prod.mk.inj hj).2
+
 def codeDoors_smallShareConcealed (two : 2 ≤ interface.actions.word.toNat)
     (shown : Percept interface) (width denom : ℕ) (pos : 1 ≤ width) (twoDenom : 2 ≤ denom)
     (enough : denom ≤ 2 ^ width) :
@@ -651,6 +702,7 @@ def codeDoors_smallShareConcealed (two : 2 ≤ interface.actions.word.toNat)
   covered := codeDoors_covered shown width
   feasible := codeDoors_feasible two shown pos
   members := Finset.univ
+  distinct := codeDoors_distinct two shown pos
   large := by
     rw [Finset.card_univ, Fintype.card_fin]
     omega

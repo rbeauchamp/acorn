@@ -170,6 +170,16 @@ noncomputable def frame2Required : LeanIntent.Required frame2Deliverable where
   additional := [⟨frame2_not_o5_eq_ready⟩, ⟨Frame2.frame2_pairs⟩,
     ⟨Frame2.selectedOnlyRouterEval_clocked_fail⟩, ⟨Frame2.rulesOutSelectedOnlyRouter_holds⟩]
 
+theorem bigClass10_separates_blind :
+    BigClass.bigClass10.Meets (BigClass.twoSitTenDoors List.sum 1) ∧
+      ¬ BigClass.BlindReading.bigClass10Blind.Meets (BigClass.twoSitTenDoors List.sum 1) :=
+  BigClass.Compare.twoSitTenDoors_separates
+
+theorem blind_separates_bigClass10 :
+    BigClass.BlindReading.bigClass10Blind.Meets BigClass.Compare.duplicatedTenDoors ∧
+      ¬ BigClass.bigClass10.Meets BigClass.Compare.duplicatedTenDoors :=
+  BigClass.Compare.duplicatedTenDoors_separates
+
 def bigClass10Required : LeanIntent.Required bigClass10Deliverable where
   o2 := BigClass.bigClass10_o2
   o2Run := .proved BigClass.bigClass10_o2Run
@@ -178,18 +188,25 @@ def bigClass10Required : LeanIntent.Required bigClass10Deliverable where
   freedom := .widest
   o5 := BigClass.bigClass10_o5_widest
   comparison := .records BigClass.BlindReading.bigClass10Blind
-    (.implies BigClass.Compare.mine_implies_theirs)
-    (.implies BigClass.Compare.theirs_implies_mine)
+    (.separates (BigClass.twoSitTenDoors List.sum 1) bigClass10_separates_blind)
+    (.separates BigClass.Compare.duplicatedTenDoors blind_separates_bigClass10)
   additional := [⟨BigClass.bigClass10_not_o5_eq⟩, ⟨BigClass.bigClass10_pairs⟩,
     ⟨BigClass.noFrozenSolvesMoreThanTenth_holds⟩, ⟨BigClass.firstAttemptAtMostTenth_holds⟩,
-    ⟨BigClass.rulesOutTwoDoors_holds10⟩]
+    ⟨BigClass.rulesOutTwoDoors_holds10⟩, ⟨BigClass.countedNoDuplicates_holds10⟩,
+    ⟨BigClass.countedDistinctSemantics_holds10⟩,
+    ⟨BigClass.rulesOutDuplicateTenDoors_holds10⟩,
+    ⟨BigClass.rulesOutAliasedTenDoors_holds10⟩,
+    ⟨BigClass.rulesOutDelayedRevealing_holds10⟩,
+    ⟨BigClass.allowsMultiSituation_holds10⟩,
+    ⟨BigClass.Compare.aliasedTwentyDoors_separates⟩,
+    ⟨BigClass.Compare.meets_iff_of_single_and_distinct⟩]
 
 theorem streamPostcondition_separates_blind :
     StreamPostcondition.streamPostcondition.Meets
-        StreamPostcondition.Compare.unvisitedGoalTrial ∧
+        StreamPostcondition.Compare.postHorizonUnpaidGoalTrial ∧
       ¬ StreamPostcondition.BlindReading.streamPostconditionBlind.Meets
-        StreamPostcondition.Compare.unvisitedGoalTrial :=
-  StreamPostcondition.Compare.unvisitedGoalTrial_separates
+        StreamPostcondition.Compare.postHorizonUnpaidGoalTrial :=
+  StreamPostcondition.Compare.postHorizonUnpaidGoalTrial_separates
 
 theorem blind_separates_streamPostcondition :
     StreamPostcondition.BlindReading.streamPostconditionBlind.Meets
@@ -206,14 +223,21 @@ def streamPostconditionRequired : LeanIntent.Required streamPostconditionDeliver
   freedom := .widest
   o5 := StreamPostcondition.streamPostcondition_o5_widest
   comparison := .records StreamPostcondition.BlindReading.streamPostconditionBlind
-    (.separates StreamPostcondition.Compare.unvisitedGoalTrial streamPostcondition_separates_blind)
+    (.separates StreamPostcondition.Compare.postHorizonUnpaidGoalTrial
+      streamPostcondition_separates_blind)
     (.separates StreamPostcondition.Compare.shapingRewardTrial blind_separates_streamPostcondition)
   additional := [⟨StreamPostcondition.streamPostcondition_not_o5_eq⟩,
     ⟨StreamPostcondition.streamPostcondition_pairs⟩,
     ⟨StreamPostcondition.streamRulesOutUnpaidGoal_holds⟩,
     ⟨StreamPostcondition.streamRulesOutShapingReward_holds⟩,
     ⟨StreamPostcondition.streamNegativeNonGoalAllowed_holds⟩,
-    ⟨StreamPostcondition.Compare.unpaidGoalTrial_fails_both⟩]
+    ⟨StreamPostcondition.Compare.unpaidGoalTrial_fails_both⟩,
+    ⟨StreamPostcondition.Compare.unvisitedGoalTrial_fails_both⟩,
+    ⟨StreamPostcondition.streamRulesOutZeroCutoff_holds⟩,
+    ⟨StreamPostcondition.streamRulesOutSingletonBound_holds⟩,
+    ⟨StreamPostcondition.streamRulesOutRivalHostile_holds⟩,
+    ⟨StreamPostcondition.streamForgettingRelearnAtZeroLapses_holds⟩,
+    ⟨StreamPostcondition.streamRulesOutDriftForgetful_holds⟩]
 
 def r2a2CapRequired : LeanIntent.Required r2a2CapDeliverable where
   o2 := R2A2Cap.r2a2Cap_o2

@@ -671,83 +671,102 @@ private theorem cueStreamTrial_bigClass10 : bigClass10.Meets streamBaseRung.toBi
       ((cueRevealDoor p.1 p.2).step ((cueRevealDoor p.1 p.2).run A (3 * n)).1 (.pick p.1)) = true
     rw [cueRevealDoor_start_3n p.1 p.2 A n]
     simp [cueRevealDoor]
-  · refine ⟨cueRefWorld, fun A p t hun => ?_⟩
-    unfold BigClass.given
-    have hr := cueRevealDoor_run_ref p.1 p.2 A t hun
-    have hgt : (cueRevealDoor p.1 p.2).goal ((cueRevealDoor p.1 p.2).run A t).1 = false :=
-      hun t (Nat.le_refl t)
-    rw [hr] at hgt ⊢
-    cases hs : (cueRefWorld.run A t).1 with
-    | hit1 => rw [hs] at hgt; exact Bool.noConfusion hgt
-    | hit2 => rw [hs] at hgt; exact Bool.noConfusion hgt
-    | ask => simp [cueRevealDoor, cueRefWorld, cueRewardRat]
-    | miss1 => simp [cueRevealDoor, cueRefWorld, cueRewardRat]
-    | miss2 => simp [cueRevealDoor, cueRefWorld, cueRewardRat]
-  · refine ⟨by decide, by decide, 2, by decide, fun B hK n => ?_⟩
-    let m0 := StreamPostcondition.advanceIter (fun m => (B.act m (none, 0)).2) B.initial (3 * n)
-    have hsol : ∀ p : Fin 10 × Bool,
-        streamBaseRung.toBigClassTrial.solves B p n = true →
-          (B.act m0 (none, 0)).1 = .pick p.1 := by
-      intro p hs
-      apply Classical.byContradiction
-      intro hne
-      have hm : ((cueRevealDoor p.1 p.2).run B (3 * n)).2 = m0 :=
-        cueRevealDoor_keepsNothing_mem p.1 p.2 B hK (3 * n)
-      obtain ⟨h1, h2⟩ := cueRevealDoor_attempt_zero_of_ne p.1 p.2 B n (hm.symm ▸ hne)
-      have h0 := cueRevealDoor_start_3n p.1 p.2 B n
-      unfold Trial.solves Trial.attemptTimes Trial.stateAt at hs
-      change ((cueRevealDoor p.1 p.2).goal ((cueRevealDoor p.1 p.2).run B (3 * n + 0)).1 ||
-        ((cueRevealDoor p.1 p.2).goal ((cueRevealDoor p.1 p.2).run B (3 * n + 1)).1 ||
-          ((cueRevealDoor p.1 p.2).goal ((cueRevealDoor p.1 p.2).run B (3 * n + 2)).1 ||
-            false))) = true at hs
-      simp only [Nat.add_zero] at hs
-      rw [h0, h1, h2] at hs
-      exact Bool.noConfusion hs
-    change (cueCounted.filter fun p => streamBaseRung.toBigClassTrial.solves B p n).length ≤ 2
-    cases ha : (B.act m0 (none, 0)).1 with
-    | pick d0 =>
-      have hle := list_filter_le_of_imp cueCounted
-        (fun p => streamBaseRung.toBigClassTrial.solves B p n)
-        (fun p => decide (p.1 = d0))
-        (fun p _ hs => by
+  · refine ⟨by decide, fun (p : Fin 10 × Bool) _ (q : Fin 10 × Bool) _ hne => ?_⟩
+    by_cases hd : p.1 = q.1
+    · have hb : p.2 ≠ q.2 := fun h => hne (Prod.ext hd h)
+      refine ⟨[.pick p.1, .follow p.2], show 2 < 3 by decide, .inl ?_⟩
+      change (cueRevealDoor p.1 p.2).goal
+          ((cueRevealDoor p.1 p.2).step
+            ((cueRevealDoor p.1 p.2).step .ask (.pick p.1)) (.follow p.2)) ≠
+        (cueRevealDoor q.1 q.2).goal
+          ((cueRevealDoor q.1 q.2).step
+            ((cueRevealDoor q.1 q.2).step .ask (.pick p.1)) (.follow p.2))
+      rw [← hd]
+      simp [cueRevealDoor, beq_false_of_ne hb]
+    · refine ⟨[.pick p.1], show 1 < 3 by decide, .inl ?_⟩
+      change (cueRevealDoor p.1 p.2).goal ((cueRevealDoor p.1 p.2).step .ask (.pick p.1)) ≠
+        (cueRevealDoor q.1 q.2).goal ((cueRevealDoor q.1 q.2).step .ask (.pick p.1))
+      simp [cueRevealDoor, beq_false_of_ne hd]
+  · refine single_situation_implies_situatedConcealedSmallShare ?_ ?_
+    · refine ⟨cueRefWorld, fun A p t hun => ?_⟩
+      unfold BigClass.given
+      have hr := cueRevealDoor_run_ref p.1 p.2 A t hun
+      have hgt : (cueRevealDoor p.1 p.2).goal ((cueRevealDoor p.1 p.2).run A t).1 = false :=
+        hun t (Nat.le_refl t)
+      rw [hr] at hgt ⊢
+      cases hs : (cueRefWorld.run A t).1 with
+      | hit1 => rw [hs] at hgt; exact Bool.noConfusion hgt
+      | hit2 => rw [hs] at hgt; exact Bool.noConfusion hgt
+      | ask => simp [cueRevealDoor, cueRefWorld, cueRewardRat]
+      | miss1 => simp [cueRevealDoor, cueRefWorld, cueRewardRat]
+      | miss2 => simp [cueRevealDoor, cueRefWorld, cueRewardRat]
+    · refine ⟨by decide, by decide, 2, by decide, fun B hK n => ?_⟩
+      let m0 := StreamPostcondition.advanceIter (fun m => (B.act m (none, 0)).2) B.initial (3 * n)
+      have hsol : ∀ p : Fin 10 × Bool,
+          streamBaseRung.toBigClassTrial.solves B p n = true →
+            (B.act m0 (none, 0)).1 = .pick p.1 := by
+        intro p hs
+        apply Classical.byContradiction
+        intro hne
+        have hm : ((cueRevealDoor p.1 p.2).run B (3 * n)).2 = m0 :=
+          cueRevealDoor_keepsNothing_mem p.1 p.2 B hK (3 * n)
+        obtain ⟨h1, h2⟩ := cueRevealDoor_attempt_zero_of_ne p.1 p.2 B n (hm.symm ▸ hne)
+        have h0 := cueRevealDoor_start_3n p.1 p.2 B n
+        unfold Trial.solves Trial.attemptTimes Trial.stateAt at hs
+        change ((cueRevealDoor p.1 p.2).goal ((cueRevealDoor p.1 p.2).run B (3 * n + 0)).1 ||
+          ((cueRevealDoor p.1 p.2).goal ((cueRevealDoor p.1 p.2).run B (3 * n + 1)).1 ||
+            ((cueRevealDoor p.1 p.2).goal ((cueRevealDoor p.1 p.2).run B (3 * n + 2)).1 ||
+              false))) = true at hs
+        simp only [Nat.add_zero] at hs
+        rw [h0, h1, h2] at hs
+        exact Bool.noConfusion hs
+      change (cueCounted.filter fun p => streamBaseRung.toBigClassTrial.solves B p n).length ≤ 2
+      cases ha : (B.act m0 (none, 0)).1 with
+      | pick d0 =>
+        have hle := list_filter_le_of_imp cueCounted
+          (fun p => streamBaseRung.toBigClassTrial.solves B p n)
+          (fun p => decide (p.1 = d0))
+          (fun p _ hs => by
+            have hp := hsol p hs
+            rw [ha] at hp
+            exact decide_eq_true (CueAct.pick.inj hp).symm)
+        have hcard : (cueCounted.filter fun p => decide (p.1 = d0)).length ≤ 2 := by
+          have hflat : ∀ ds : List (Fin 10),
+              ((ds.flatMap fun d => [(d, false), (d, true)]).filter fun p =>
+                  decide (p.1 = d0)).length =
+                2 * (ds.filter fun d => decide (d = d0)).length := by
+            intro ds
+            induction ds with
+            | nil => rfl
+            | cons d rest ih =>
+              simp only [List.flatMap_cons, List.cons_append, List.nil_append, List.filter_cons]
+              by_cases hd : d = d0
+              · subst hd
+                simp [ih]
+                omega
+              · simp [hd, ih]
+          rw [cueCounted, hflat]
+          have h1 := list_filter_eq_le_one (List.finRange 10) (List.nodup_finRange 10) d0
+          omega
+        exact Nat.le_trans hle hcard
+      | follow _ =>
+        have h0 :
+            (cueCounted.filter fun p => streamBaseRung.toBigClassTrial.solves B p n) = [] := by
+          rw [List.filter_eq_nil_iff]
+          intro p _ hs
           have hp := hsol p hs
           rw [ha] at hp
-          exact decide_eq_true (CueAct.pick.inj hp).symm)
-      have hcard : (cueCounted.filter fun p => decide (p.1 = d0)).length ≤ 2 := by
-        have hflat : ∀ ds : List (Fin 10),
-            ((ds.flatMap fun d => [(d, false), (d, true)]).filter fun p =>
-                decide (p.1 = d0)).length =
-              2 * (ds.filter fun d => decide (d = d0)).length := by
-          intro ds
-          induction ds with
-          | nil => rfl
-          | cons d rest ih =>
-            simp only [List.flatMap_cons, List.cons_append, List.nil_append, List.filter_cons]
-            by_cases hd : d = d0
-            · subst hd
-              simp [ih]
-              omega
-            · simp [hd, ih]
-        rw [cueCounted, hflat]
-        have h1 := list_filter_eq_le_one (List.finRange 10) (List.nodup_finRange 10) d0
-        omega
-      exact Nat.le_trans hle hcard
-    | follow _ =>
-      have h0 : (cueCounted.filter fun p => streamBaseRung.toBigClassTrial.solves B p n) = [] := by
-        rw [List.filter_eq_nil_iff]
-        intro p _ hs
-        have hp := hsol p hs
-        rw [ha] at hp
-        cases hp
-      rw [h0]; exact Nat.zero_le 2
-    | illegal =>
-      have h0 : (cueCounted.filter fun p => streamBaseRung.toBigClassTrial.solves B p n) = [] := by
-        rw [List.filter_eq_nil_iff]
-        intro p _ hs
-        have hp := hsol p hs
-        rw [ha] at hp
-        cases hp
-      rw [h0]; exact Nat.zero_le 2
+          cases hp
+        rw [h0]; exact Nat.zero_le 2
+      | illegal =>
+        have h0 :
+            (cueCounted.filter fun p => streamBaseRung.toBigClassTrial.solves B p n) = [] := by
+          rw [List.filter_eq_nil_iff]
+          intro p _ hs
+          have hp := hsol p hs
+          rw [ha] at hp
+          cases hp
+        rw [h0]; exact Nat.zero_le 2
   · refine ⟨fun g => decide (0 < g.2), fun A p t => ?_⟩
     unfold BigClass.given Trial.stateAt
     generalize ((cueRevealDoor p.1 p.2).run A t).1 = s
@@ -1345,18 +1364,20 @@ private theorem cueRevealDoor_freezes_bound (B : Agent (Option Bool) CueAct)
 private theorem cueStreamTrial_meets :
     StreamPostcondition.streamPostcondition.Meets cueStreamTrial := by
   refine StreamPostcondition.streamPostcondition_meets.mpr
-    ⟨show cueCounted.Nodup by decide, show 3 < 3 * 11 by decide, show 0 + 1 < 11 by decide,
-      ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-  · intro p _ t _
-    change (0 : Rat) < cueRewardRat ((cueRevealDoor p.1 p.2).run cueRevealLearner t).1 ↔
-      (cueRevealDoor p.1 p.2).goal ((cueRevealDoor p.1 p.2).run cueRevealLearner t).1 = true
-    generalize ((cueRevealDoor p.1 p.2).run cueRevealLearner t).1 = s
-    cases s with
-    | hit1 => exact ⟨fun _ => rfl, fun _ => by decide⟩
-    | hit2 => exact ⟨fun _ => rfl, fun _ => by decide⟩
-    | ask => exact ⟨fun h => False.elim (Rat.lt_irrefl h), fun h => Bool.noConfusion h⟩
-    | miss1 => exact ⟨fun h => False.elim (Rat.lt_irrefl h), fun h => Bool.noConfusion h⟩
-    | miss2 => exact ⟨fun h => False.elim (Rat.lt_irrefl h), fun h => Bool.noConfusion h⟩
+    ⟨show cueCounted.Nodup by decide, ⟨by decide, show 3 < 3 * 11 by decide⟩,
+      show 0 + 1 < 11 by decide, ?_, ?_, ?_,
+      StreamPostcondition.finiteMemoryBound_closed 60, ?_, ?_, ?_, ?_, ?_⟩
+  · intro p _ t _ s _
+    refine ⟨?_, fun hlt => ?_⟩
+    · change (0 : Rat) < cueRewardRat s ↔ (cueRevealDoor p.1 p.2).goal s = true
+      cases s with
+      | hit1 => exact ⟨fun _ => rfl, fun _ => by decide⟩
+      | hit2 => exact ⟨fun _ => rfl, fun _ => by decide⟩
+      | ask => exact ⟨fun h => False.elim (Rat.lt_irrefl h), fun h => Bool.noConfusion h⟩
+      | miss1 => exact ⟨fun h => False.elim (Rat.lt_irrefl h), fun h => Bool.noConfusion h⟩
+      | miss2 => exact ⟨fun h => False.elim (Rat.lt_irrefl h), fun h => Bool.noConfusion h⟩
+    · change cueRewardRat s < 0 at hlt
+      cases s <;> exact False.elim ((show ¬ _ from by decide) hlt)
   · refine ⟨(⟨0, by decide⟩, false),
       show (⟨0, by decide⟩, false) ∈ cueCounted by decide, 0, by decide, ?_⟩
     rw [cueRevealLearner_solves_iff]
@@ -1393,7 +1414,7 @@ private theorem cueStreamTrial_meets :
     exact decide_eq_true (Nat.le_trans (of_decide_eq_true hs) hle)
   · intro p n n' hle _ _ hs
     rw [cueRevealLearner_solves_iff] at hs
-    refine ⟨n', Nat.le_refl _, Nat.le_add_right _ _, ?_⟩
+    refine ⟨n', Nat.le_refl _, by omega, ?_⟩
     rw [cueRevealLearner_solves_iff]
     exact decide_eq_true (Nat.le_trans (of_decide_eq_true hs) hle)
 
@@ -1686,59 +1707,65 @@ private theorem blindTenStreamTrial_bigClass10 :
         ((blindTenDoor d).step ((blindTenDoor d).run A (2 * n)).1 (.pick d)) = true
     rw [blindTenDoor_start_2n d A n]
     simp [blindTenDoor]
-  · refine ⟨blindTenRefWorld, fun A d t hun => ?_⟩
-    unfold BigClass.given
-    have hr := blindTenDoor_run_ref d A t hun
-    have hgt : (blindTenDoor d).goal ((blindTenDoor d).run A t).1 = false := hun t (Nat.le_refl t)
-    rw [hr] at hgt ⊢
-    cases hs : (blindTenRefWorld.run A t).1 with
-    | hit => rw [hs] at hgt; exact Bool.noConfusion hgt
-    | ask => simp [blindTenDoor, blindTenRefWorld, blindTenRewardRat]
-    | miss => simp [blindTenDoor, blindTenRefWorld, blindTenRewardRat]
-  · refine ⟨by decide, by decide, 1, by decide, fun B hK n => ?_⟩
-    let m0 := StreamPostcondition.advanceIter (fun m => (B.act m ((), 0)).2) B.initial (2 * n)
-    have hsol : ∀ d : Fin 10,
-        twoRivalsBaseRung.toBigClassTrial.solves B d n = true →
-          (B.act m0 ((), 0)).1 = .pick d := by
-      intro d hs
-      apply Classical.byContradiction
-      intro hne
-      have hm := blindTenDoor_keepsNothing_mem d B hK (2 * n)
-      have h1 := blindTenDoor_miss_of_ne d B n (hm.symm ▸ hne)
-      have h0 := blindTenDoor_start_2n d B n
-      unfold Trial.solves Trial.attemptTimes Trial.stateAt at hs
-      change ((blindTenDoor d).goal ((blindTenDoor d).run B (2 * n + 0)).1 ||
-        ((blindTenDoor d).goal ((blindTenDoor d).run B (2 * n + 1)).1 || false)) = true at hs
-      simp only [Nat.add_zero] at hs
-      rw [h0, h1] at hs
-      exact Bool.noConfusion hs
-    change ((List.finRange 10).filter fun d =>
-      twoRivalsBaseRung.toBigClassTrial.solves B d n).length ≤ 1
-    cases ha : (B.act m0 ((), 0)).1 with
-    | pick d0 =>
-      have hle := list_filter_le_of_imp (List.finRange 10)
-        (fun d => twoRivalsBaseRung.toBigClassTrial.solves B d n)
-        (fun d => decide (d = d0))
-        (fun d _ hs => by
-          have hp := hsol d hs
-          rw [ha] at hp
-          exact decide_eq_true (BlindTenAct.pick.inj hp).symm)
-      have hcard := list_filter_eq_le_one (List.finRange 10) (List.nodup_finRange 10) d0
-      exact Nat.le_trans hle hcard
-    | wait =>
-      have h0 : ((List.finRange 10).filter fun d =>
-          twoRivalsBaseRung.toBigClassTrial.solves B d n) = [] := by
-        rw [List.filter_eq_nil_iff]
-        intro d _ hs
-        have hp := hsol d hs; rw [ha] at hp; cases hp
-      rw [h0]; exact Nat.zero_le 1
-    | illegal =>
-      have h0 : ((List.finRange 10).filter fun d =>
-          twoRivalsBaseRung.toBigClassTrial.solves B d n) = [] := by
-        rw [List.filter_eq_nil_iff]
-        intro d _ hs
-        have hp := hsol d hs; rw [ha] at hp; cases hp
-      rw [h0]; exact Nat.zero_le 1
+  · refine ⟨List.nodup_finRange 10, fun (d₁ : Fin 10) _ (d₂ : Fin 10) _ hne => ?_⟩
+    refine ⟨[.pick d₁], show 1 < 2 by decide, .inl ?_⟩
+    change (blindTenDoor d₁).goal ((blindTenDoor d₁).step .ask (.pick d₁)) ≠
+      (blindTenDoor d₂).goal ((blindTenDoor d₂).step .ask (.pick d₁))
+    simp [blindTenDoor, beq_false_of_ne hne]
+  · refine single_situation_implies_situatedConcealedSmallShare ?_ ?_
+    · refine ⟨blindTenRefWorld, fun A d t hun => ?_⟩
+      unfold BigClass.given
+      have hr := blindTenDoor_run_ref d A t hun
+      have hgt : (blindTenDoor d).goal ((blindTenDoor d).run A t).1 = false := hun t (Nat.le_refl t)
+      rw [hr] at hgt ⊢
+      cases hs : (blindTenRefWorld.run A t).1 with
+      | hit => rw [hs] at hgt; exact Bool.noConfusion hgt
+      | ask => simp [blindTenDoor, blindTenRefWorld, blindTenRewardRat]
+      | miss => simp [blindTenDoor, blindTenRefWorld, blindTenRewardRat]
+    · refine ⟨by decide, by decide, 1, by decide, fun B hK n => ?_⟩
+      let m0 := StreamPostcondition.advanceIter (fun m => (B.act m ((), 0)).2) B.initial (2 * n)
+      have hsol : ∀ d : Fin 10,
+          twoRivalsBaseRung.toBigClassTrial.solves B d n = true →
+            (B.act m0 ((), 0)).1 = .pick d := by
+        intro d hs
+        apply Classical.byContradiction
+        intro hne
+        have hm := blindTenDoor_keepsNothing_mem d B hK (2 * n)
+        have h1 := blindTenDoor_miss_of_ne d B n (hm.symm ▸ hne)
+        have h0 := blindTenDoor_start_2n d B n
+        unfold Trial.solves Trial.attemptTimes Trial.stateAt at hs
+        change ((blindTenDoor d).goal ((blindTenDoor d).run B (2 * n + 0)).1 ||
+          ((blindTenDoor d).goal ((blindTenDoor d).run B (2 * n + 1)).1 || false)) = true at hs
+        simp only [Nat.add_zero] at hs
+        rw [h0, h1] at hs
+        exact Bool.noConfusion hs
+      change ((List.finRange 10).filter fun d =>
+        twoRivalsBaseRung.toBigClassTrial.solves B d n).length ≤ 1
+      cases ha : (B.act m0 ((), 0)).1 with
+      | pick d0 =>
+        have hle := list_filter_le_of_imp (List.finRange 10)
+          (fun d => twoRivalsBaseRung.toBigClassTrial.solves B d n)
+          (fun d => decide (d = d0))
+          (fun d _ hs => by
+            have hp := hsol d hs
+            rw [ha] at hp
+            exact decide_eq_true (BlindTenAct.pick.inj hp).symm)
+        have hcard := list_filter_eq_le_one (List.finRange 10) (List.nodup_finRange 10) d0
+        exact Nat.le_trans hle hcard
+      | wait =>
+        have h0 : ((List.finRange 10).filter fun d =>
+            twoRivalsBaseRung.toBigClassTrial.solves B d n) = [] := by
+          rw [List.filter_eq_nil_iff]
+          intro d _ hs
+          have hp := hsol d hs; rw [ha] at hp; cases hp
+        rw [h0]; exact Nat.zero_le 1
+      | illegal =>
+        have h0 : ((List.finRange 10).filter fun d =>
+            twoRivalsBaseRung.toBigClassTrial.solves B d n) = [] := by
+          rw [List.filter_eq_nil_iff]
+          intro d _ hs
+          have hp := hsol d hs; rw [ha] at hp; cases hp
+        rw [h0]; exact Nat.zero_le 1
   · refine ⟨fun g => decide (0 < g.2), fun A d t => ?_⟩
     unfold BigClass.given Trial.stateAt
     generalize ((blindTenDoor d).run A t).1 = s
@@ -1983,16 +2010,18 @@ private theorem blindTen_freezes_bound (B : Agent Unit BlindTenAct)
 private theorem blindTenStreamTrial_meets :
     StreamPostcondition.streamPostcondition.Meets blindTenStreamTrial := by
   refine StreamPostcondition.streamPostcondition_meets.mpr
-    ⟨show (List.finRange 10).Nodup by decide, show 2 < 2 * 11 by decide,
-      show 0 + 1 < 11 by decide, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-  · intro d _ t _
-    change (0 : Rat) < blindTenRewardRat ((blindTenDoor d).run blindTenLearner t).1 ↔
-      (blindTenDoor d).goal ((blindTenDoor d).run blindTenLearner t).1 = true
-    generalize ((blindTenDoor d).run blindTenLearner t).1 = s
-    cases s with
-    | hit => exact ⟨fun _ => rfl, fun _ => by decide⟩
-    | ask => exact ⟨fun h => False.elim (Rat.lt_irrefl h), fun h => Bool.noConfusion h⟩
-    | miss => exact ⟨fun h => False.elim (Rat.lt_irrefl h), fun h => Bool.noConfusion h⟩
+    ⟨show (List.finRange 10).Nodup by decide, ⟨by decide, show 2 < 2 * 11 by decide⟩,
+      show 0 + 1 < 11 by decide, ?_, ?_, ?_,
+      StreamPostcondition.finiteMemoryBound_closed 20, ?_, ?_, ?_, ?_, ?_⟩
+  · intro d _ t _ s _
+    refine ⟨?_, fun hlt => ?_⟩
+    · change (0 : Rat) < blindTenRewardRat s ↔ (blindTenDoor d).goal s = true
+      cases s with
+      | hit => exact ⟨fun _ => rfl, fun _ => by decide⟩
+      | ask => exact ⟨fun h => False.elim (Rat.lt_irrefl h), fun h => Bool.noConfusion h⟩
+      | miss => exact ⟨fun h => False.elim (Rat.lt_irrefl h), fun h => Bool.noConfusion h⟩
+    · change blindTenRewardRat s < 0 at hlt
+      cases s <;> exact False.elim ((show ¬ _ from by decide) hlt)
   · refine ⟨⟨0, by decide⟩,
       show (⟨0, by decide⟩ : Fin 10) ∈ List.finRange 10 by decide, 0, by decide, ?_⟩
     rw [blindTenLearner_solves_iff]
@@ -2021,7 +2050,7 @@ private theorem blindTenStreamTrial_meets :
     exact decide_eq_true (Nat.le_trans (of_decide_eq_true hs) hle)
   · intro d n n' hle _ _ hs
     rw [blindTenLearner_solves_iff] at hs
-    refine ⟨n', Nat.le_refl _, Nat.le_add_right _ _, ?_⟩
+    refine ⟨n', Nat.le_refl _, by omega, ?_⟩
     rw [blindTenLearner_solves_iff]
     exact decide_eq_true (Nat.le_trans (of_decide_eq_true hs) hle)
 
@@ -2110,7 +2139,8 @@ def legacyTwoPhaseRung : StreamRung where
 
 theorem legacyTwoPhaseRung_not_modeBMission : ¬ ModeBMission legacyTwoPhaseRung := by
   intro hm
-  obtain ⟨_, _, ⟨_, _, k, hmul, hbound⟩, _, _⟩ := bigClassWithShare_meets.mp hm.big
+  obtain ⟨_, _, k, hmul, hbound⟩ :=
+    situatedConcealedSmallShare_implies_frozenShareAtMost (bigClassWithShare_meets.mp hm.big).2.2.1
   have h1 := hbound (always (false, false)) (always_keepsNothing (false, false)) 0
   have hsol : legacyTwoPhaseRung.toBigClassTrial.solvedCount (always (false, false)) 0 = 2 := by
     decide

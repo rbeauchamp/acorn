@@ -3,6 +3,8 @@ module
 public import AcornContractsVerif.OnceOnly
 public import AcornPrimitives.R2A2Cap
 public import AcornVerif.Intent.OneStream
+public import AcornVerif.Intent.R2A2CapImplBeta
+public import AcornVerif.R2A2CapContracts
 public import AcornVerif.R2A2CapWork
 
 @[expose] public section
@@ -245,7 +247,10 @@ structure R2A2CapLearned where
   betaNl : Array Binary32
   wBias : Array Binary32
   betaBias : Array Binary32
-  stats : UnitStats
+  fMean : Array Binary32
+  fVar : Array Binary32
+  rankUtil : Array Binary32
+  unitAgeCap : Array (Fin r2a2CapMaturityCap)
 
 structure R2A2CapCredit where
   hLin : Array Binary32
@@ -257,6 +262,7 @@ structure R2A2CapAuxiliary where
   rng : Acorn.Rng.Xoshiro256
   stepCount : Nat
   gtAccrual : Binary32
+  unitAge : Array Nat
 
 def r2a2CapMemoryPartition (w : WireInterface) : MemoryPartition (WireState w) where
   Learned := R2A2CapLearned
@@ -271,7 +277,10 @@ def r2a2CapMemoryPartition (w : WireInterface) : MemoryPartition (WireState w) w
       betaNl := s.head.betaNl
       wBias := s.head.wBias
       betaBias := s.head.betaBias
-      stats := s.stats }
+      fMean := s.stats.fMean
+      fVar := s.stats.fVar
+      rankUtil := s.stats.rankUtil
+      unitAgeCap := s.stats.unitAge.map satMaturity }
   credit s :=
     { hLin := s.head.hLin
       hNl := s.head.hNl
@@ -281,7 +290,8 @@ def r2a2CapMemoryPartition (w : WireInterface) : MemoryPartition (WireState w) w
     { cfg := s.cfg
       rng := s.rng
       stepCount := s.stepCount
-      gtAccrual := s.gtAccrual }
+      gtAccrual := s.gtAccrual
+      unitAge := s.stats.unitAge }
   sealed m₁ m₂ hL hC hP hA := by
     cases m₁ with
     | mk cfg₁ rng₁ sc₁ gt₁ sp₁ hd₁ st₁ pr₁ =>
@@ -289,11 +299,13 @@ def r2a2CapMemoryPartition (w : WireInterface) : MemoryPartition (WireState w) w
       | mk cfg₂ rng₂ sc₂ gt₂ sp₂ hd₂ st₂ pr₂ =>
         cases hd₁
         cases hd₂
+        cases st₁
+        cases st₂
         simp only [R2A2CapLearned.mk.injEq, R2A2CapCredit.mk.injEq,
           R2A2CapAuxiliary.mk.injEq] at hL hC hP hA
-        obtain ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩ := hL
+        obtain ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, _⟩ := hL
         obtain ⟨rfl, rfl, rfl⟩ := hC
-        obtain ⟨rfl, rfl, rfl, rfl⟩ := hA
+        obtain ⟨rfl, rfl, rfl, rfl, rfl⟩ := hA
         subst hP
         rfl
 
@@ -390,7 +402,8 @@ def wireFactoryOnceOnlyOfSingleStage
     (hInit : Inv (factory.init w seed))
     (hStep : ∀ m p, Inv m → Inv (factory.step w m p).2)
     (site : Site)
-    (hPrev : wireFactoryPendingOverwrite factory w part Inv) :
+    (hPrev : wireFactoryPendingOverwrite factory w part Inv)
+    (hQuot : FiniteBehavioralQuotient (wireFactoryToPolyAgent factory w seed (hLegal w)) part Inv) :
     OnceOnlyNoReplay (wireFactoryToPolyAgent factory w seed (hLegal w)) part Site where
   Inv := Inv
   inv_init := hInit
@@ -400,7 +413,11 @@ def wireFactoryOnceOnlyOfSingleStage
   stages_sound st hMem := by
     rw [List.mem_singleton] at hMem
     subst hMem
-    trivial
+    obtain ⟨L, hL⟩ := hQuot.learned_finite
+    obtain ⟨C, hC⟩ := hQuot.credit_finite
+    obtain ⟨P, hP⟩ := hQuot.pending_finite
+    exact ⟨hStep, ⟨L, C, P, fun m p hm =>
+      ⟨hL _ (hStep m p hm), hC _ (hStep m p hm), hP _ (hStep m p hm)⟩⟩⟩
   onceOnly := by
     refine ⟨?_, List.nodup_singleton site⟩
     intro s src hMem
@@ -411,6 +428,7 @@ def wireFactoryOnceOnlyOfSingleStage
     simp only [stageEvents, List.map_singleton, List.mem_singleton] at hMem
     cases hMem
   pending_overwrite := hPrev
+  finite_quotient := hQuot
 
 private theorem wireFactoryOnceOnlyOfSingleStage_mem_stageEvents
     {State : WireInterface → Type} {Site : Type}
@@ -422,10 +440,11 @@ private theorem wireFactoryOnceOnlyOfSingleStage_mem_stageEvents
     (hInit : Inv (factory.init w seed))
     (hStep : ∀ m p, Inv m → Inv (factory.step w m p).2)
     (site : Site)
-    (hPrev : wireFactoryPendingOverwrite factory w part Inv) :
+    (hPrev : wireFactoryPendingOverwrite factory w part Inv)
+    (hQuot : FiniteBehavioralQuotient (wireFactoryToPolyAgent factory w seed (hLegal w)) part Inv) :
     ConsumptionEvent.direct site .arriving ∈
       stageEvents (wireFactoryOnceOnlyOfSingleStage factory hLegal w seed part Inv
-        hInit hStep site hPrev).stages :=
+        hInit hStep site hPrev hQuot).stages :=
   List.mem_map.mpr ⟨_, List.mem_cons_self .., rfl⟩
 
 theorem r2a2CapPrevOverwriteLaw_of_step_prev_eq (w : WireInterface) (Inv : WireState w → Prop)
@@ -445,10 +464,11 @@ def r2a2Cap_onceOnlyNoReplay_of_inv_prevOverwrite (w : WireInterface) (seed : UI
     (Inv : WireState w → Prop)
     (hInit : Inv (r2a2CapWireFactory.init w seed))
     (hStep : ∀ m p, Inv m → Inv (r2a2CapWireFactory.step w m p).2)
-    (hPrev : wireFactoryPendingOverwrite r2a2CapWireFactory w (r2a2CapMemoryPartition w) Inv) :
+    (hPrev : wireFactoryPendingOverwrite r2a2CapWireFactory w (r2a2CapMemoryPartition w) Inv)
+    (hQuot : FiniteBehavioralQuotient (r2a2CapPolyAgent w seed) (r2a2CapMemoryPartition w) Inv) :
     OnceOnlyNoReplay (r2a2CapPolyAgent w seed) (r2a2CapMemoryPartition w) R2A2CapSite :=
   wireFactoryOnceOnlyOfSingleStage r2a2CapWireFactory r2a2CapWireFactory_legal w seed
-    (r2a2CapMemoryPartition w) Inv hInit hStep R2A2CapSite.tdSparseAndStats hPrev
+    (r2a2CapMemoryPartition w) Inv hInit hStep R2A2CapSite.tdSparseAndStats hPrev hQuot
 
 private theorem foldNatRec_indexed {α : Type} (P : Nat → α → Prop) (rem i : Nat) (acc : α)
     (f : α → Nat → α) (hInit : P i acc) (hStep : ∀ k a, P k a → P (k + 1) (f a k)) :
@@ -624,6 +644,34 @@ private theorem applyGtReplacement_findIdx?_unitAge {w : WireInterface} (ops : R
       exact array_findIdx?_zero_setNat state.stats.unitAge u
         (hSz ▸ findGtVictim_lt ops state true u hVic) hPos
 
+private theorem satMaturity_val_beq_zero (n : Nat) :
+    ((satMaturity n).val == 0) = (n == 0) := by
+  unfold satMaturity
+  dsimp only
+  cases n with
+  | zero => rfl
+  | succ k =>
+    have hPos : min 400 (k + 1) ≠ 0 := by omega
+    simp [beq_false_of_ne hPos]
+
+private theorem array_map_satMaturity_findIdx?_zero (arr : Array Nat) :
+    (arr.map satMaturity).findIdx? (fun x => x.val == 0) = arr.findIdx? (· == 0) := by
+  cases h : arr.findIdx? (· == 0) with
+  | none =>
+    rw [Array.findIdx?_eq_none_iff] at h ⊢
+    intro x hMem
+    rcases Array.mem_map.mp hMem with ⟨n, hn, rfl⟩
+    rw [satMaturity_val_beq_zero]
+    exact h n hn
+  | some idx =>
+    rw [Array.findIdx?_eq_some_iff_getElem] at h ⊢
+    obtain ⟨hLt, hHit, hPrev⟩ := h
+    refine ⟨by rw [Array.size_map]; exact hLt, ?_, fun j hj => ?_⟩
+    · rw [Array.getElem_map, satMaturity_val_beq_zero]
+      exact hHit
+    · rw [Array.getElem_map, satMaturity_val_beq_zero]
+      exact hPrev j hj
+
 def r2a2CapDummyState (w : WireInterface) (preL : R2A2CapLearned)
     (aux : R2A2CapAuxiliary) : WireState w :=
   { cfg := aux.cfg
@@ -641,7 +689,11 @@ def r2a2CapDummyState (w : WireInterface) (preL : R2A2CapLearned)
         wBias := preL.wBias
         betaBias := preL.betaBias
         hBias := #[] }
-    stats := preL.stats
+    stats :=
+      { fMean := preL.fMean
+        fVar := preL.fVar
+        rankUtil := preL.rankUtil
+        unitAge := aux.unitAge }
     prev := none }
 
 def r2a2CapNextPending (w : WireInterface)
@@ -654,7 +706,7 @@ def r2a2CapNextPending (w : WireInterface)
   let qVals := (evalQValuesCosted defaultR2A2CapOps dummy obs fwd.1).val
   let qAct := getB32 qVals act.val
   let (featsPrev, pPrev, qPrev) :=
-    match postL.stats.unitAge.findIdx? (· == 0) with
+    match postL.unitAgeCap.findIdx? (fun x => x.val == 0) with
     | none => (fwd.1, fwd.2.1, fwd.2.2)
     | some u => (setB32 fwd.1 u .zero, setB32 fwd.2.1 u .zero, setB32 fwd.2.2 u .zero)
   some
@@ -780,6 +832,7 @@ theorem r2a2CapStep_prev_eq_nextPending (w : WireInterface) (m : WireState w)
   dsimp only [r2a2CapNextPending]
   rw [forwardBankCosted_eq_dummy, evalQValuesCosted_eq_dummy]
   dsimp only [r2a2CapMemoryPartition]
+  rw [array_map_satMaturity_findIdx?_zero]
   exact stepCoreUpdate_prev_eq_findIdx? w m obs fwd.1 fwd.2.1 fwd.2.2 act qAct sel.2 rew hAgeSz
 
 theorem r2a2Cap_pendingMarkovOverwrite (w : WireInterface) :
@@ -787,6 +840,99 @@ theorem r2a2Cap_pendingMarkovOverwrite (w : WireInterface) :
       (r2a2CapMemoryPartition w) (WellFormedState w) :=
   r2a2CapPrevOverwriteLaw_of_step_prev_eq w (WellFormedState w) (r2a2CapNextPending w)
     (r2a2CapStep_prev_eq_nextPending w)
+
+private theorem stateEquiv_symm {w : WireInterface} {s1 s2 : WireState w}
+    (h : StateEquiv w s1 s2) : StateEquiv w s2 s1 := by
+  rcases h with ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14⟩
+  exact ⟨h2, h1, h3.symm, h4.symm, h5.symm, h6.symm, h7.symm, h8.symm, h9.symm, h10.symm,
+    h12, h11, fun i => (h13 i).symm, h14.symm⟩
+
+private theorem stateEquiv_trans {w : WireInterface} {s1 s2 s3 : WireState w}
+    (h12 : StateEquiv w s1 s2) (h23 : StateEquiv w s2 s3) : StateEquiv w s1 s3 := by
+  rcases h12 with ⟨a1, _, a3, a4, a5, a6, a7, a8, a9, a10, a11, _, a13, a14⟩
+  rcases h23 with ⟨_, b2, b3, b4, b5, b6, b7, b8, b9, b10, _, b12, b13, b14⟩
+  exact ⟨a1, b2, a3.trans b3, a4.trans b4, a5.trans b5, a6.trans b6, a7.trans b7,
+    a8.trans b8, a9.trans b9, a10.trans b10, a11, b12, fun i => (a13 i).trans (b13 i),
+    a14.trans b14⟩
+
+private theorem r2a2Cap_parts_eq_of_stateEquiv {w : WireInterface} {s1 s2 : WireState w}
+    (h : StateEquiv w s1 s2) :
+    (r2a2CapMemoryPartition w).learned s1 = (r2a2CapMemoryPartition w).learned s2 ∧
+    (r2a2CapMemoryPartition w).credit s1 = (r2a2CapMemoryPartition w).credit s2 ∧
+    (r2a2CapMemoryPartition w).pending s1 = (r2a2CapMemoryPartition w).pending s2 := by
+  rcases h with ⟨_, _, _, _, _, hSp, hHd, hFM, hFV, hRU, hSz1, hSz2, hAge, hPr⟩
+  have hAgeMap : s1.stats.unitAge.map satMaturity = s2.stats.unitAge.map satMaturity := by
+    apply Array.ext
+    · rw [Array.size_map, Array.size_map, hSz1, hSz2]
+    · intro i hi1 hi2
+      rw [Array.size_map] at hi1 hi2
+      rw [Array.getElem_map, Array.getElem_map]
+      have hAi := hAge i
+      have hG1 : s1.stats.unitAge[i]?.getD 0 = s1.stats.unitAge[i]'hi1 := by
+        rw [Array.getElem?_eq_getElem hi1]; rfl
+      have hG2 : s2.stats.unitAge[i]?.getD 0 = s2.stats.unitAge[i]'hi2 := by
+        rw [Array.getElem?_eq_getElem hi2]; rfl
+      rw [hG1, hG2] at hAi
+      exact Fin.ext hAi
+  refine ⟨?_, ?_, hPr⟩
+  · unfold r2a2CapMemoryPartition
+    dsimp only
+    rw [hSp, hHd, hFM, hFV, hRU, hAgeMap]
+  · unfold r2a2CapMemoryPartition
+    dsimp only
+    rw [hHd]
+
+theorem r2a2Cap_finiteBehavioralQuotient (w : WireInterface) (seed : UInt64) :
+    FiniteBehavioralQuotient (r2a2CapPolyAgent w seed)
+      (r2a2CapMemoryPartition w) (WellFormedState w) := by
+  obtain ⟨L, hL⟩ := AcornVerif.R2A2CapContracts.r2a2CapSnapshot_finite w
+  let quot : WireState w → R2A2CapSnapshot w :=
+    fun s => (R2A2CapSnapshot.ofState w s).getD (r2a2CapSnapshotInit w seed)
+  have hQuotWf : ∀ s (hWf : WellFormedState w s),
+      quot s = R2A2CapSnapshot.ofWellFormed w s hWf := by
+    intro s hWf
+    dsimp only [quot]
+    rw [R2A2CapSnapshot.ofState_ofWellFormed w s hWf]
+    rfl
+  have hEqOfQuot : ∀ m₁ m₂, WellFormedState w m₁ → WellFormedState w m₂ →
+      quot m₁ = quot m₂ → StateEquiv w m₁ m₂ := by
+    intro m₁ m₂ hw1 hw2 hq
+    rw [hQuotWf m₁ hw1, hQuotWf m₂ hw2] at hq
+    have h1 := R2A2CapSnapshot.toState_ofWellFormed_equiv w m₁ hw1
+    have h2 := R2A2CapSnapshot.toState_ofWellFormed_equiv w m₂ hw2
+    rw [hq] at h1
+    exact stateEquiv_trans (stateEquiv_symm h1) h2
+  refine ⟨R2A2CapSnapshot w, quot, L, fun m _ => hL (quot m), ?_, ?_⟩
+  · intro m₁ m₂ p hw1 hw2 hq
+    change WireState w at m₁ m₂
+    have hEq := hEqOfQuot m₁ m₂ hw1 hw2 hq
+    have hStep := r2a2CapStep_respects_stateEquiv w m₁ m₂ p hEq
+    change (r2a2CapWireFactory.step w m₁ p).1 = (r2a2CapWireFactory.step w m₂ p).1 ∧
+      quot (r2a2CapWireFactory.step w m₁ p).2 = quot (r2a2CapWireFactory.step w m₂ p).2
+    rw [r2a2CapWireFactory_step_eq, r2a2CapWireFactory_step_eq]
+    have hw1' := r2a2CapStep_preserves_wellFormed w m₁ p hw1
+    have hw2' := r2a2CapStep_preserves_wellFormed w m₂ p hw2
+    refine ⟨hStep.1, ?_⟩
+    rw [hQuotWf _ hw1', hQuotWf _ hw2']
+    exact R2A2CapSnapshot.ofWellFormed_stateEquiv w _ _ hw1' hw2' hStep.2
+  · intro m₁ m₂ hw1 hw2 hq
+    exact r2a2Cap_parts_eq_of_stateEquiv (hEqOfQuot m₁ m₂ hw1 hw2 hq)
+
+theorem r2a2CapStep_nan_collision (w : WireInterface) (m : WireState w) :
+    let p₁ := rewardPercept w.iface ⟨0x7fc00001⟩
+    let p₂ := rewardPercept w.iface ⟨0x7fc00002⟩
+    p₁ ≠ p₂ ∧ (r2a2CapStep w m p₁).2 = (r2a2CapStep w m p₂).2 := by
+  refine ⟨fun hEq => ?_, ?_⟩
+  · have hRew : (⟨0x7fc00001⟩ : Binary32) = ⟨0x7fc00002⟩ := congrArg PolyPercept.reward hEq
+    exact absurd hRew (by decide)
+  · have hAdm :
+        admitOp defaultR2A2CapOps ⟨0x7fc00001⟩ =
+          admitOp defaultR2A2CapOps ⟨0x7fc00002⟩ := by
+      decide
+    rw [r2a2CapStep_eq_with, r2a2CapStep_eq_with, r2a2CapStepWith_eq_costed_val,
+      r2a2CapStepWith_eq_costed_val]
+    dsimp only [rewardPercept]
+    rw [hAdm]
 
 def r2a2Cap_onceOnlyNoReplay (w : WireInterface) (seed : UInt64) :
     OnceOnlyNoReplay (r2a2CapPolyAgent w seed) (r2a2CapMemoryPartition w) R2A2CapSite :=
@@ -796,6 +942,62 @@ def r2a2Cap_onceOnlyNoReplay (w : WireInterface) (seed : UInt64) :
       rw [r2a2CapWireFactory_step_eq]
       exact r2a2CapStep_preserves_wellFormed w m p hm)
     (r2a2Cap_pendingMarkovOverwrite w)
+    (r2a2Cap_finiteBehavioralQuotient w seed)
+
+def r2a2Cap_strictOnceOnlyNoReplay (w : WireInterface) (seed : UInt64) :
+    StrictOnceOnlyNoReplay (r2a2CapPolyAgent w seed) (r2a2CapMemoryPartition w) R2A2CapSite where
+  toOnceOnlyNoReplay := r2a2Cap_onceOnlyNoReplay w seed
+  no_raw_recall := noRawPerceptRecall_of_step_collision (r2a2CapPolyAgent w seed)
+    (r2a2CapMemoryPartition w) (WellFormedState w) fun m _ => by
+      change WireState w at m
+      refine ⟨rewardPercept w.iface ⟨0x7fc00001⟩, rewardPercept w.iface ⟨0x7fc00002⟩,
+        (r2a2CapStep_nan_collision w m).1, ?_⟩
+      change (r2a2CapWireFactory.step w m _).2 = (r2a2CapWireFactory.step w m _).2
+      rw [r2a2CapWireFactory_step_eq, r2a2CapWireFactory_step_eq]
+      exact (r2a2CapStep_nan_collision w m).2
+
+private theorem r2a2Cap_learned_wBias (w : WireInterface) (s : WireState w) :
+    ((r2a2CapMemoryPartition w).learned s).wBias = s.head.wBias := rfl
+
+private theorem r2a2Cap_learned_ne_of_wBias_ne (w : WireInterface) {s₁ s₂ : WireState w}
+    (hNe : s₁.head.wBias ≠ s₂.head.wBias) :
+    (r2a2CapMemoryPartition w).learned s₁ ≠ (r2a2CapMemoryPartition w).learned s₂ :=
+  fun hEq => hNe (by
+    have hW := congrArg R2A2CapLearned.wBias hEq
+    rwa [r2a2Cap_learned_wBias, r2a2Cap_learned_wBias] at hW)
+
+private theorem r2a2Cap_twoStep_wBias_learned_ne (w : WireInterface) (seed : UInt64) :
+    let p := rewardPercept w.iface Binary32.one
+    let s0 : WireState w := r2a2CapWireFactory.init w seed
+    let s1 : WireState w := (r2a2CapWireFactory.step w s0 p).2
+    let s2 : WireState w := (r2a2CapWireFactory.step w s1 p).2
+    (r2a2CapMemoryPartition w).learned s2 ≠ (r2a2CapMemoryPartition w).learned s1 :=
+  r2a2Cap_learned_ne_of_wBias_ne w
+    (AcornVerif.Intent.R2A2CapImplementation.r2a2CapWireFactory_twoStep_wBias_changes
+      w seed (rewardPercept w.iface Binary32.one) (rewardPercept w.iface Binary32.one) rfl)
+
+theorem r2a2CapMemoryPartition_nonVacuous (w : WireInterface) (seed : UInt64) :
+    NonVacuousLearnedPartition (r2a2CapMemoryPartition w) :=
+  let p := rewardPercept w.iface Binary32.one
+  let s0 : WireState w := r2a2CapWireFactory.init w seed
+  let s1 : WireState w := (r2a2CapWireFactory.step w s0 p).2
+  let s2 : WireState w := (r2a2CapWireFactory.step w s1 p).2
+  ⟨s2, s1, r2a2Cap_twoStep_wBias_learned_ne w seed⟩
+
+theorem r2a2Cap_not_counterfactuallyFrozen (w : WireInterface) (seed : UInt64) :
+    ¬ PolyCounterfactuallyFrozen (r2a2CapPolyAgent w seed) (r2a2CapMemoryPartition w)
+      (r2a2CapPolyAgent w seed).initial := by
+  intro hFrozen
+  let p := rewardPercept w.iface Binary32.one
+  have h1 := hFrozen (fun _ => p) 1
+  have h2 := hFrozen (fun _ => p) 2
+  have hEq : (r2a2CapMemoryPartition w).learned
+      (r2a2CapWireFactory.step w
+        (r2a2CapWireFactory.step w (r2a2CapWireFactory.init w seed) p).2 p).2 =
+      (r2a2CapMemoryPartition w).learned
+      (r2a2CapWireFactory.step w (r2a2CapWireFactory.init w seed) p).2 :=
+    h2.trans h1.symm
+  exact r2a2Cap_twoStep_wBias_learned_ne w seed hEq
 
 def r2a2CapWireFactory_onceOnly :
     PolyWireFactoryOnceOnly r2a2CapWireFactory r2a2CapMemoryPartition (fun _ => R2A2CapSite) where
@@ -818,7 +1020,8 @@ theorem r2a2Cap_directCountUpTo_eq_one (w : WireInterface) (seed : UInt64)
       (fun m p hm => by
         rw [r2a2CapWireFactory_step_eq]
         exact r2a2CapStep_preserves_wellFormed w m p hm)
-      R2A2CapSite.tdSparseAndStats (r2a2Cap_pendingMarkovOverwrite w))
+      R2A2CapSite.tdSparseAndStats (r2a2Cap_pendingMarkovOverwrite w)
+      (r2a2Cap_finiteBehavioralQuotient w seed))
 
 def r2a2Cap_onceOnlyNoReplay_resume (w : WireInterface) (seed : UInt64)
     (world : PolyWorld w.iface) (start : world.State) (checkpoint : Nat) :

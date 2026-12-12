@@ -1,6 +1,7 @@
 module
 
 public import AcornContracts.Wire.Session
+public import AcornContractsVerif.Comparators
 public import AcornContractsVerif.PolyKernel
 
 @[expose] public section
@@ -576,15 +577,26 @@ def stageEvents {M : Type} {iface : PolyInterface} {Site : Type}
   stages.map StepStage.event
 
 def StageSound {M : Type} {iface : PolyInterface} {Site : Type}
-    (part : MemoryPartition M) (st : StepStage M iface Site) : Prop :=
+    (part : MemoryPartition M) (Inv : M → Prop) (st : StepStage M iface Site) : Prop :=
   match st.event with
-  | .direct _ _ => True
+  | .direct _ .arriving =>
+    (∀ m p, Inv m → Inv (st.apply m p)) ∧
+    (∃ (L : List part.Learned) (C : List part.Credit) (P : List part.Pending),
+      ∀ m p, Inv m →
+        part.learned (st.apply m p) ∈ L ∧
+        part.credit (st.apply m p) ∈ C ∧
+        part.pending (st.apply m p) ∈ P)
+  | .direct _ (.stored _) => False
+  | .direct _ .external => False
   | .creditTrace _ =>
-    ∀ m p, part.learned (st.apply m p) = part.learned m
+    (∀ m p, Inv m → Inv (st.apply m p)) ∧
+    (∀ m p, Inv m → part.learned (st.apply m p) = part.learned m) ∧
+    (∀ m p, Inv m → part.pending (st.apply m p) = part.pending m)
   | .modelPlan _ _ =>
-    (∀ m p₁ p₂, st.apply m p₁ = st.apply m p₂) ∧
-    (∀ m p, part.pending (st.apply m p) = part.pending m) ∧
-    (∀ m₁ m₂ p,
+    (∀ m p, Inv m → Inv (st.apply m p)) ∧
+    (∀ m p₁ p₂, Inv m → st.apply m p₁ = st.apply m p₂) ∧
+    (∀ m p, Inv m → part.pending (st.apply m p) = part.pending m) ∧
+    (∀ m₁ m₂ p, Inv m₁ → Inv m₂ →
       part.learned m₁ = part.learned m₂ →
       part.credit m₁ = part.credit m₂ →
       part.auxiliary m₁ = part.auxiliary m₂ →
@@ -592,26 +604,95 @@ def StageSound {M : Type} {iface : PolyInterface} {Site : Type}
       part.credit (st.apply m₁ p) = part.credit (st.apply m₂ p) ∧
       part.auxiliary (st.apply m₁ p) = part.auxiliary (st.apply m₂ p))
   | .stateMaintenance _ =>
-    (∀ m p, part.learned (st.apply m p) = part.learned m) ∧
-    (∀ m p, part.credit (st.apply m p) = part.credit m) ∧
-    (∀ m p, part.pending (st.apply m p) = part.pending m) ∧
-    (∀ m₁ m₂ p,
+    (∀ m p, Inv m → Inv (st.apply m p)) ∧
+    (∀ m p, Inv m → part.learned (st.apply m p) = part.learned m) ∧
+    (∀ m p, Inv m → part.credit (st.apply m p) = part.credit m) ∧
+    (∀ m p, Inv m → part.pending (st.apply m p) = part.pending m) ∧
+    (∀ m₁ m₂ p, Inv m₁ → Inv m₂ →
       part.learned m₁ = part.learned m₂ →
       part.credit m₁ = part.credit m₂ →
       part.auxiliary m₁ = part.auxiliary m₂ →
       part.credit (st.apply m₁ p) = part.credit (st.apply m₂ p) ∧
       part.auxiliary (st.apply m₁ p) = part.auxiliary (st.apply m₂ p))
   | .unitTurnover _ =>
-    (∀ m p₁ p₂, st.apply m p₁ = st.apply m p₂) ∧
-    (∀ m p, part.pending (st.apply m p) = part.pending m) ∧
-    (∀ m₁ m₂ p,
+    (∀ m p, Inv m → Inv (st.apply m p)) ∧
+    (∀ m p₁ p₂, Inv m → st.apply m p₁ = st.apply m p₂) ∧
+    (∀ m p, Inv m → part.pending (st.apply m p) = part.pending m) ∧
+    (∀ m₁ m₂ p, Inv m₁ → Inv m₂ →
       part.learned m₁ = part.learned m₂ →
       part.credit m₁ = part.credit m₂ →
       part.auxiliary m₁ = part.auxiliary m₂ →
       part.learned (st.apply m₁ p) = part.learned (st.apply m₂ p) ∧
       part.credit (st.apply m₁ p) = part.credit (st.apply m₂ p) ∧
       part.auxiliary (st.apply m₁ p) = part.auxiliary (st.apply m₂ p))
-  | .reset => True
+  | .reset => False
+
+def FiniteBehavioralQuotient {iface : PolyInterface} (agent : PolyAgent iface)
+    (part : MemoryPartition agent.Memory) (Inv : agent.Memory → Prop) : Prop :=
+  ∃ (Q : Type) (quot : agent.Memory → Q) (states : List Q),
+    (∀ m, Inv m → quot m ∈ states) ∧
+    (∀ m₁ m₂ p, Inv m₁ → Inv m₂ → quot m₁ = quot m₂ →
+      (agent.act m₁ p).1 = (agent.act m₂ p).1 ∧
+      quot (agent.act m₁ p).2 = quot (agent.act m₂ p).2) ∧
+    (∀ m₁ m₂, Inv m₁ → Inv m₂ → quot m₁ = quot m₂ →
+      part.learned m₁ = part.learned m₂ ∧
+      part.credit m₁ = part.credit m₂ ∧
+      part.pending m₁ = part.pending m₂)
+
+def prependPercept {iface : PolyInterface} (p : PolyPercept iface)
+    (tail : Nat → PolyPercept iface) : Nat → PolyPercept iface
+  | 0 => p
+  | t + 1 => tail t
+
+def NoRawPerceptRecall {iface : PolyInterface} (agent : PolyAgent iface)
+    (part : MemoryPartition agent.Memory) (Inv : agent.Memory → Prop) : Prop :=
+  ∀ (m : agent.Memory), Inv m → ∀ (lag : Nat) (tail : Nat → PolyPercept iface),
+    ∃ p₁ p₂ : PolyPercept iface, p₁ ≠ p₂ ∧
+      part.learned (driven (agent.resume m) (prependPercept p₁ tail) (lag + 1)) =
+        part.learned (driven (agent.resume m) (prependPercept p₂ tail) (lag + 1)) ∧
+      part.credit (driven (agent.resume m) (prependPercept p₁ tail) (lag + 1)) =
+        part.credit (driven (agent.resume m) (prependPercept p₂ tail) (lag + 1)) ∧
+      part.auxiliary (driven (agent.resume m) (prependPercept p₁ tail) (lag + 1)) =
+        part.auxiliary (driven (agent.resume m) (prependPercept p₂ tail) (lag + 1))
+
+theorem driven_prependPercept_eq_of_step_eq {iface : PolyInterface}
+    (agent : PolyAgent iface) (m : agent.Memory)
+    (p₁ p₂ : PolyPercept iface) (tail : Nat → PolyPercept iface)
+    (hStep : (agent.act m p₁).2 = (agent.act m p₂).2) :
+    ∀ lag : Nat,
+      driven (agent.resume m) (prependPercept p₁ tail) (lag + 1) =
+        driven (agent.resume m) (prependPercept p₂ tail) (lag + 1)
+  | 0 => hStep
+  | lag + 1 => by
+    change (agent.act (driven (agent.resume m) (prependPercept p₁ tail) (lag + 1)) (tail lag)).2 =
+      (agent.act (driven (agent.resume m) (prependPercept p₂ tail) (lag + 1)) (tail lag)).2
+    rw [driven_prependPercept_eq_of_step_eq agent m p₁ p₂ tail hStep lag]
+
+theorem noRawPerceptRecall_of_step_collision {iface : PolyInterface}
+    (agent : PolyAgent iface) (part : MemoryPartition agent.Memory)
+    (Inv : agent.Memory → Prop)
+    (hCol : ∀ m, Inv m → ∃ p₁ p₂ : PolyPercept iface, p₁ ≠ p₂ ∧
+      (agent.act m p₁).2 = (agent.act m p₂).2) :
+    NoRawPerceptRecall agent part Inv := by
+  intro m hm lag tail
+  obtain ⟨p₁, p₂, hNe, hStep⟩ := hCol m hm
+  have hEq := driven_prependPercept_eq_of_step_eq agent m p₁ p₂ tail hStep lag
+  exact ⟨p₁, p₂, hNe, congrArg part.learned hEq, congrArg part.credit hEq,
+    congrArg part.auxiliary hEq⟩
+
+theorem not_noRawPerceptRecall_of_decoder {iface : PolyInterface}
+    (agent : PolyAgent iface) (part : MemoryPartition agent.Memory)
+    (Inv : agent.Memory → Prop)
+    (m : agent.Memory) (hm : Inv m) (lag : Nat) (tail : Nat → PolyPercept iface)
+    (decode : part.Learned → Option (PolyPercept iface))
+    (hDec : ∀ p : PolyPercept iface,
+      decode (part.learned (driven (agent.resume m) (prependPercept p tail) (lag + 1))) = some p) :
+    ¬ NoRawPerceptRecall agent part Inv := by
+  intro hNo
+  obtain ⟨p₁, p₂, hNe, hL, _, _⟩ := hNo m hm lag tail
+  have hEq : (some p₁ : Option (PolyPercept iface)) = some p₂ :=
+    (hDec p₁).symm.trans ((congrArg decode hL).trans (hDec p₂))
+  exact hNe (Option.some.inj hEq)
 
 def PendingPreStepOverwrite {iface : PolyInterface} (agent : PolyAgent iface)
     (part : MemoryPartition agent.Memory) (Inv : agent.Memory → Prop) : Prop :=
@@ -644,7 +725,7 @@ structure StepTraceOnceOnly {iface : PolyInterface} (agent : PolyAgent iface)
   inv_step : ∀ m p, Inv m → Inv (agent.act m p).2
   stages : List (StepStage agent.Memory iface Site)
   exec_sound : ∀ m p, Inv m → execStages stages m p = (agent.act m p).2
-  stages_sound : ∀ st ∈ stages, StageSound part st
+  stages_sound : ∀ st ∈ stages, StageSound part Inv st
   onceOnly : OnceOnlyEvents (stageEvents stages)
   noReset : NoAgentReset (stageEvents stages)
 
@@ -652,6 +733,12 @@ structure OnceOnlyNoReplay {iface : PolyInterface} (agent : PolyAgent iface)
     (part : MemoryPartition agent.Memory) (Site : Type) extends
     StepTraceOnceOnly agent part Site where
   pending_overwrite : PendingMarkovOverwrite agent part Inv
+  finite_quotient : FiniteBehavioralQuotient agent part Inv
+
+structure StrictOnceOnlyNoReplay {iface : PolyInterface} (agent : PolyAgent iface)
+    (part : MemoryPartition agent.Memory) (Site : Type) extends
+    OnceOnlyNoReplay agent part Site where
+  no_raw_recall : NoRawPerceptRecall agent part Inv
 
 namespace StepTraceOnceOnly
 
@@ -710,6 +797,7 @@ def resume (c : OnceOnlyNoReplay agent part Site) (m : agent.Memory) (hm : c.Inv
     OnceOnlyNoReplay (agent.resume m) part Site where
   toStepTraceOnceOnly := c.toStepTraceOnceOnly.resume m hm
   pending_overwrite := c.pending_overwrite
+  finite_quotient := c.finite_quotient
 
 theorem checkpointRoundtrip_resume [DecidableEq Site] (c : OnceOnlyNoReplay agent part Site)
     (fmt : Format agent.Memory) (hLawful : fmt.Lawful)
@@ -755,7 +843,7 @@ theorem checkpointRoundtrip_resume [DecidableEq Site] (c : OnceOnlyNoReplay agen
 def composeModelPlan {Key : Type} (c : OnceOnlyNoReplay agent part Site)
     (planSite : Site) (origin : QueryOrigin)
     (planApply : agent.Memory → PolyPercept iface → agent.Memory)
-    (hSound : StageSound part ⟨.modelPlan planSite origin, planApply⟩)
+    (hSound : StageSound part c.Inv ⟨.modelPlan planSite origin, planApply⟩)
     (hInv : ∀ m p, c.Inv m → c.Inv (planApply m p))
     (key : part.Learned → Key)
     (hKeyPlan : ∀ m p, key (part.learned (planApply m p)) = key (part.learned m))
@@ -764,7 +852,9 @@ def composeModelPlan {Key : Type} (c : OnceOnlyNoReplay agent part Site)
       ∀ m p, c.Inv m →
         part.pending (agent.act m p).2 =
           nextPending (part.learned m) (key (part.learned (agent.act m p).2))
-            (part.auxiliary m) p (agent.act m p).1) :
+            (part.auxiliary m) p (agent.act m p).1)
+    (hQuot : FiniteBehavioralQuotient
+      (appendStageAgent agent ⟨.modelPlan planSite origin, planApply⟩) part c.Inv) :
     OnceOnlyNoReplay (appendStageAgent agent ⟨.modelPlan planSite origin, planApply⟩)
       part Site where
   Inv := c.Inv
@@ -811,22 +901,37 @@ def composeModelPlan {Key : Type} (c : OnceOnlyNoReplay agent part Site)
     change part.pending (planApply (agent.act m p).2 p) =
       nextPending (part.learned m) (key (part.learned (planApply (agent.act m p).2 p)))
         (part.auxiliary m) p (agent.act m p).1
-    rw [hSound.2.1 (agent.act m p).2 p, hKeyPlan (agent.act m p).2 p]
+    rw [hSound.2.2.1 (agent.act m p).2 p (c.inv_step m p hm), hKeyPlan (agent.act m p).2 p]
     exact hLaw m p hm
+  finite_quotient := hQuot
 
 def composeModelPlanOfPreStep (c : OnceOnlyNoReplay agent part Site)
     (planSite : Site) (origin : QueryOrigin)
     (planApply : agent.Memory → PolyPercept iface → agent.Memory)
-    (hSound : StageSound part ⟨.modelPlan planSite origin, planApply⟩)
+    (hSound : StageSound part c.Inv ⟨.modelPlan planSite origin, planApply⟩)
     (hInv : ∀ m p, c.Inv m → c.Inv (planApply m p))
-    (hPre : PendingPreStepOverwrite agent part c.Inv) :
+    (hPre : PendingPreStepOverwrite agent part c.Inv)
+    (hQuot : FiniteBehavioralQuotient
+      (appendStageAgent agent ⟨.modelPlan planSite origin, planApply⟩) part c.Inv) :
     OnceOnlyNoReplay (appendStageAgent agent ⟨.modelPlan planSite origin, planApply⟩)
       part Site :=
   c.composeModelPlan planSite origin planApply hSound hInv (fun _ => ()) (fun _ _ => rfl) (by
     obtain ⟨nextPending, hLaw⟩ := hPre
-    exact ⟨fun preL _ aux p a => nextPending preL aux p a, hLaw⟩)
+    exact ⟨fun preL _ aux p a => nextPending preL aux p a, hLaw⟩) hQuot
 
 end OnceOnlyNoReplay
+
+namespace StrictOnceOnlyNoReplay
+
+variable {iface : PolyInterface} {agent : PolyAgent iface}
+  {part : MemoryPartition agent.Memory} {Site : Type}
+
+def resume (c : StrictOnceOnlyNoReplay agent part Site) (m : agent.Memory) (hm : c.Inv m) :
+    StrictOnceOnlyNoReplay (agent.resume m) part Site where
+  toOnceOnlyNoReplay := c.toOnceOnlyNoReplay.resume m hm
+  no_raw_recall := c.no_raw_recall
+
+end StrictOnceOnlyNoReplay
 
 structure PolyWireFactoryStepTraceOnceOnly {AgentState : WireInterface → Type}
     (factory : PolyWireFactory AgentState)
@@ -876,27 +981,268 @@ def trivialAllLearnedPartition (M : Type) : MemoryPartition M where
   auxiliary _ := ()
   sealed _ _ hL _ _ _ := hL
 
-def trivialAllLearnedPartition_admits_any {iface : PolyInterface} (agent : PolyAgent iface) :
-    OnceOnlyNoReplay agent (trivialAllLearnedPartition agent.Memory) Unit where
-  Inv _ := True
-  inv_init := trivial
-  inv_step _ _ _ := trivial
-  stages := [⟨.direct () .arriving, fun m p => (agent.act m p).2⟩]
-  exec_sound _ _ _ := rfl
-  stages_sound st hMem := by
-    rw [List.mem_singleton] at hMem
-    subst hMem
-    trivial
-  onceOnly := by
-    refine ⟨?_, List.nodup_singleton ()⟩
-    intro s src hMem
-    simp only [stageEvents, List.map_singleton, List.mem_singleton] at hMem
-    exact (ConsumptionEvent.direct.inj hMem).2
-  noReset := by
-    intro hMem
-    simp only [stageEvents, List.map_singleton, List.mem_singleton] at hMem
-    cases hMem
-  pending_overwrite := ⟨fun _ _ _ _ _ => (), fun _ _ _ => rfl⟩
+def declaresNothingPartition (M : Type) : MemoryPartition M where
+  Learned := Unit
+  Credit := Unit
+  Pending := Unit
+  Auxiliary := M
+  learned _ := ()
+  credit _ := ()
+  pending _ := ()
+  auxiliary := id
+  sealed _ _ _ _ _ hA := hA
+
+def NonVacuousLearnedPartition {M : Type} (part : MemoryPartition M) : Prop :=
+  ∃ m₁ m₂ : M, part.learned m₁ ≠ part.learned m₂
+
+theorem constantLearned_not_nonVacuous {M : Type} (part : MemoryPartition M)
+    (c : part.Learned) (hConst : ∀ m, part.learned m = c) :
+    ¬ NonVacuousLearnedPartition part := by
+  rintro ⟨m₁, m₂, hNe⟩
+  exact hNe ((hConst m₁).trans (hConst m₂).symm)
+
+theorem declaresNothingPartition_not_nonVacuous (M : Type) :
+    ¬ NonVacuousLearnedPartition (declaresNothingPartition M) :=
+  constantLearned_not_nonVacuous (declaresNothingPartition M) () fun _ => rfl
+
+def constBoolPartition (M : Type) : MemoryPartition M where
+  Learned := Bool
+  Credit := Unit
+  Pending := Unit
+  Auxiliary := M
+  learned _ := false
+  credit _ := ()
+  pending _ := ()
+  auxiliary := id
+  sealed _ _ _ _ _ hA := hA
+
+theorem constBoolPartition_not_nonVacuous (M : Type) :
+    ¬ NonVacuousLearnedPartition (constBoolPartition M) :=
+  constantLearned_not_nonVacuous (constBoolPartition M) false fun _ => rfl
+
+def PolyCounterfactuallyFrozen {iface : PolyInterface} (agent : PolyAgent iface)
+    (part : MemoryPartition agent.Memory) (frozen : agent.Memory) : Prop :=
+  ∀ (percepts : Nat → PolyPercept iface) (later : Nat),
+    part.learned (driven (agent.resume frozen) percepts later) = part.learned frozen
+
+def PolyCounterfactuallyFrozenAt {iface : PolyInterface} (agent : PolyAgent iface)
+    (part : MemoryPartition agent.Memory) (world : PolyWorld iface)
+    (start : world.State) (time : Nat) : Prop :=
+  PolyCounterfactuallyFrozen agent part (memoryAt world agent start time)
+
+def PolyStopsLearningAt {iface : PolyInterface} (agent : PolyAgent iface)
+    (part : MemoryPartition agent.Memory) (world : PolyWorld iface)
+    (start : world.State) (time : Nat) : Prop :=
+  ∀ later, time ≤ later →
+    part.learned (memoryAt world agent start later) =
+      part.learned (memoryAt world agent start time)
+
+theorem PolyCounterfactuallyFrozenAt.stopsLearningAt {iface : PolyInterface}
+    {agent : PolyAgent iface} {part : MemoryPartition agent.Memory}
+    {world : PolyWorld iface} {start : world.State} {time : Nat}
+    (hFrozen : PolyCounterfactuallyFrozenAt agent part world start time) :
+    PolyStopsLearningAt agent part world start time := by
+  intro later hLe
+  have hSplit : later = time + (later - time) := (Nat.add_sub_of_le hLe).symm
+  rw [hSplit, memoryAt_add, memoryAt_driven]
+  exact hFrozen _ (later - time)
+
+theorem declaresNothingPartition_vacuously_frozen {iface : PolyInterface}
+    (agent : PolyAgent iface) (m : agent.Memory) :
+    PolyCounterfactuallyFrozen agent (declaresNothingPartition agent.Memory) m :=
+  fun _ _ => rfl
+
+private theorem nat_le_sum_of_mem : ∀ {L : List Nat} {n : Nat}, n ∈ L → n ≤ L.sum
+  | _ :: _, _, .head _ => by simp only [List.sum_cons]; omega
+  | _ :: _, _, .tail _ h => by have := nat_le_sum_of_mem h; simp only [List.sum_cons]; omega
+
+private theorem pigeonhole_list {α : Type} :
+    ∀ (L : List α) (n : Nat) (f : Fin n → α),
+      L.length < n → (∀ i, f i ∈ L) → ∃ i j : Fin n, i ≠ j ∧ f i = f j
+  | [], n, f, hLt, hMem => by
+    exact absurd (hMem ⟨0, hLt⟩) (by simp)
+  | a :: rest, n, f, hLt, hMem => by
+    classical
+    by_cases hTwo : ∃ i j : Fin n, i ≠ j ∧ f i = a ∧ f j = a
+    · obtain ⟨i, j, hNe, hi, hj⟩ := hTwo
+      exact ⟨i, j, hNe, hi.trans hj.symm⟩
+    · by_cases hOne : ∃ k : Fin n, f k = a
+      · obtain ⟨k, hk⟩ := hOne
+        have hNPos : 1 ≤ n := Nat.lt_of_le_of_lt (Nat.zero_le _) k.isLt
+        let m := n - 1
+        have hRestLt : rest.length < m := by
+          simp only [List.length_cons] at hLt
+          omega
+        let liftIdx : Fin m → Fin n := fun i =>
+          if h : i.val < k.val then ⟨i.val, by omega⟩ else ⟨i.val + 1, by omega⟩
+        have hLiftNe : ∀ i : Fin m, liftIdx i ≠ k := by
+          intro i hEq
+          have hVal := congrArg Fin.val hEq
+          dsimp only [liftIdx] at hVal
+          by_cases hi : i.val < k.val
+          · simp only [hi, ↓reduceDIte] at hVal
+            omega
+          · simp only [hi, ↓reduceDIte] at hVal
+            omega
+        have hLiftInj : ∀ i j : Fin m, liftIdx i = liftIdx j → i = j := by
+          intro i j hEq
+          have hVal := congrArg Fin.val hEq
+          dsimp only [liftIdx] at hVal
+          apply Fin.ext
+          by_cases hi : i.val < k.val <;> by_cases hj : j.val < k.val
+          · simp only [hi, hj, ↓reduceDIte] at hVal; omega
+          · simp only [hi, hj, ↓reduceDIte] at hVal; omega
+          · simp only [hi, hj, ↓reduceDIte] at hVal; omega
+          · simp only [hi, hj, ↓reduceDIte] at hVal; omega
+        have hMemRest : ∀ i : Fin m, f (liftIdx i) ∈ rest := by
+          intro i
+          rcases List.mem_cons.mp (hMem (liftIdx i)) with hEq | hIn
+          · exact False.elim (hTwo ⟨liftIdx i, k, hLiftNe i, hEq, hk⟩)
+          · exact hIn
+        obtain ⟨i, j, hNe, hEq⟩ :=
+          pigeonhole_list rest m (fun i => f (liftIdx i)) hRestLt hMemRest
+        exact ⟨liftIdx i, liftIdx j, fun h => hNe (hLiftInj i j h), hEq⟩
+      · have hMemRest : ∀ i : Fin n, f i ∈ rest := by
+          intro i
+          rcases List.mem_cons.mp (hMem i) with hEq | hIn
+          · exact False.elim (hOne ⟨i, hEq⟩)
+          · exact hIn
+        exact pigeonhole_list rest n f (by simp only [List.length_cons] at hLt; omega) hMemRest
+
+theorem FiniteBehavioralQuotient.image_finite {iface : PolyInterface}
+    {agent : PolyAgent iface} {part : MemoryPartition agent.Memory}
+    {Inv : agent.Memory → Prop} {β : Type}
+    (hQ : FiniteBehavioralQuotient agent part Inv)
+    (proj : agent.Memory → β)
+    (hCongr : ∀ m₁ m₂, Inv m₁ → Inv m₂ →
+      part.learned m₁ = part.learned m₂ →
+      part.credit m₁ = part.credit m₂ →
+      part.pending m₁ = part.pending m₂ →
+      proj m₁ = proj m₂) :
+    ∃ L : List β, ∀ m, Inv m → proj m ∈ L := by
+  classical
+  obtain ⟨Q, quot, states, hMem, _, hParts⟩ := hQ
+  let pick : Q → Option β := fun q =>
+    if h : ∃ m, Inv m ∧ quot m = q then some (proj (Classical.choose h)) else none
+  refine ⟨states.filterMap pick, fun m hm => ?_⟩
+  refine List.mem_filterMap.mpr ⟨quot m, hMem m hm, ?_⟩
+  have hEx : ∃ m', Inv m' ∧ quot m' = quot m := ⟨m, hm, rfl⟩
+  dsimp only [pick]
+  rw [dite_eq_left hEx]
+  have hSpec := Classical.choose_spec hEx
+  have hP := hParts (Classical.choose hEx) m hSpec.1 hm hSpec.2
+  exact congrArg some (hCongr _ _ hSpec.1 hm hP.1 hP.2.1 hP.2.2)
+
+theorem FiniteBehavioralQuotient.learned_finite {iface : PolyInterface}
+    {agent : PolyAgent iface} {part : MemoryPartition agent.Memory}
+    {Inv : agent.Memory → Prop}
+    (hQ : FiniteBehavioralQuotient agent part Inv) :
+    ∃ L : List part.Learned, ∀ m, Inv m → part.learned m ∈ L :=
+  hQ.image_finite part.learned fun _ _ _ _ hL _ _ => hL
+
+theorem FiniteBehavioralQuotient.credit_finite {iface : PolyInterface}
+    {agent : PolyAgent iface} {part : MemoryPartition agent.Memory}
+    {Inv : agent.Memory → Prop}
+    (hQ : FiniteBehavioralQuotient agent part Inv) :
+    ∃ C : List part.Credit, ∀ m, Inv m → part.credit m ∈ C :=
+  hQ.image_finite part.credit fun _ _ _ _ _ hC _ => hC
+
+theorem FiniteBehavioralQuotient.pending_finite {iface : PolyInterface}
+    {agent : PolyAgent iface} {part : MemoryPartition agent.Memory}
+    {Inv : agent.Memory → Prop}
+    (hQ : FiniteBehavioralQuotient agent part Inv) :
+    ∃ P : List part.Pending, ∀ m, Inv m → part.pending m ∈ P :=
+  hQ.image_finite part.pending fun _ _ _ _ _ _ hP => hP
+
+theorem FiniteBehavioralQuotient.not_of_unbounded_measure {iface : PolyInterface}
+    {agent : PolyAgent iface} {part : MemoryPartition agent.Memory}
+    {Inv : agent.Memory → Prop}
+    (hInit : Inv agent.initial)
+    (hStep : ∀ m p, Inv m → Inv (agent.act m p).2)
+    (proj : agent.Memory → Nat)
+    (hCongr : ∀ m₁ m₂, Inv m₁ → Inv m₂ →
+      part.learned m₁ = part.learned m₂ →
+      part.credit m₁ = part.credit m₂ →
+      part.pending m₁ = part.pending m₂ →
+      proj m₁ = proj m₂)
+    (percepts : Nat → PolyPercept iface)
+    (hGrow : ∀ n : Nat, ∃ t : Nat, n ≤ proj (driven agent percepts t)) :
+    ¬ FiniteBehavioralQuotient agent part Inv := by
+  intro hQ
+  obtain ⟨L, hL⟩ := hQ.image_finite proj hCongr
+  obtain ⟨t, ht⟩ := hGrow (L.sum + 1)
+  have hInv : ∀ k, Inv (driven agent percepts k) := by
+    intro k
+    induction k with
+    | zero => exact hInit
+    | succ k ih => exact hStep _ _ ih
+  have hLe := nat_le_sum_of_mem (hL _ (hInv t))
+  omega
+
+theorem FiniteBehavioralQuotient.not_of_unbounded_learned {iface : PolyInterface}
+    {agent : PolyAgent iface} {part : MemoryPartition agent.Memory}
+    {Inv : agent.Memory → Prop}
+    (hInit : Inv agent.initial)
+    (hStep : ∀ m p, Inv m → Inv (agent.act m p).2)
+    (measure : part.Learned → Nat)
+    (percepts : Nat → PolyPercept iface)
+    (hGrow : ∀ n : Nat, ∃ t : Nat, n ≤ measure (part.learned (driven agent percepts t))) :
+    ¬ FiniteBehavioralQuotient agent part Inv :=
+  FiniteBehavioralQuotient.not_of_unbounded_measure hInit hStep
+    (fun m => measure (part.learned m))
+    (fun _ _ _ _ hL _ _ => congrArg measure hL)
+    percepts hGrow
+
+theorem OnceOnlyNoReplay.not_of_unbounded_learned {iface : PolyInterface}
+    {agent : PolyAgent iface} {part : MemoryPartition agent.Memory} {Site : Type}
+    (measure : part.Learned → Nat)
+    (percepts : Nat → PolyPercept iface)
+    (hGrow : ∀ n : Nat, ∃ t : Nat, n ≤ measure (part.learned (driven agent percepts t))) :
+    ¬ Nonempty (OnceOnlyNoReplay agent part Site) := by
+  rintro ⟨c⟩
+  exact FiniteBehavioralQuotient.not_of_unbounded_learned c.inv_init c.inv_step measure
+    percepts hGrow c.finite_quotient
+
+theorem driven_quot_congr {iface : PolyInterface} {Q : Type}
+    (agent : PolyAgent iface) (Inv : agent.Memory → Prop) (quot : agent.Memory → Q)
+    (hStep : ∀ m p, Inv m → Inv (agent.act m p).2)
+    (hCongr : ∀ m₁ m₂ p, Inv m₁ → Inv m₂ → quot m₁ = quot m₂ →
+      (agent.act m₁ p).1 = (agent.act m₂ p).1 ∧
+      quot (agent.act m₁ p).2 = quot (agent.act m₂ p).2)
+    (m₁ m₂ : agent.Memory) (hm₁ : Inv m₁) (hm₂ : Inv m₂) (hq : quot m₁ = quot m₂)
+    (percepts : Nat → PolyPercept iface) :
+    ∀ k : Nat,
+      Inv (driven (agent.resume m₁) percepts k) ∧
+      Inv (driven (agent.resume m₂) percepts k) ∧
+      quot (driven (agent.resume m₁) percepts k) =
+        quot (driven (agent.resume m₂) percepts k) ∧
+      response (agent.resume m₁) percepts k = response (agent.resume m₂) percepts k
+  | 0 => ⟨hm₁, hm₂, hq, (hCongr m₁ m₂ (percepts 0) hm₁ hm₂ hq).1⟩
+  | k + 1 => by
+    obtain ⟨hi₁, hi₂, hqk, _⟩ :=
+      driven_quot_congr agent Inv quot hStep hCongr m₁ m₂ hm₁ hm₂ hq percepts k
+    have hNext := hCongr _ _ (percepts k) hi₁ hi₂ hqk
+    have hi₁' := hStep _ (percepts k) hi₁
+    have hi₂' := hStep _ (percepts k) hi₂
+    exact ⟨hi₁', hi₂', hNext.2, (hCongr _ _ (percepts (k + 1)) hi₁' hi₂' hNext.2).1⟩
+
+theorem OnceOnlyNoReplay.learned_finite {iface : PolyInterface} {agent : PolyAgent iface}
+    {part : MemoryPartition agent.Memory} {Site : Type}
+    (c : OnceOnlyNoReplay agent part Site) :
+    ∃ L : List part.Learned, ∀ m, c.Inv m → part.learned m ∈ L :=
+  c.finite_quotient.learned_finite
+
+theorem OnceOnlyNoReplay.credit_finite {iface : PolyInterface} {agent : PolyAgent iface}
+    {part : MemoryPartition agent.Memory} {Site : Type}
+    (c : OnceOnlyNoReplay agent part Site) :
+    ∃ C : List part.Credit, ∀ m, c.Inv m → part.credit m ∈ C :=
+  c.finite_quotient.credit_finite
+
+theorem OnceOnlyNoReplay.pending_finite {iface : PolyInterface} {agent : PolyAgent iface}
+    {part : MemoryPartition agent.Memory} {Site : Type}
+    (c : OnceOnlyNoReplay agent part Site) :
+    ∃ P : List part.Pending, ∀ m, c.Inv m → part.pending m ∈ P :=
+  c.finite_quotient.pending_finite
 
 def rewardBit (r : Binary32) : Nat :=
   if r == Binary32.zero then 0 else 1
@@ -945,6 +1291,76 @@ theorem rewardPercept_zero_ne_one (iface : PolyInterface) :
   have hRew : Binary32.zero = Binary32.one := congrArg PolyPercept.reward hEq
   exact absurd hRew (by decide)
 
+theorem rewardPercept_one_ne_two (iface : PolyInterface) :
+    rewardPercept iface Binary32.one ≠ rewardPercept iface ⟨2⟩ := by
+  intro hEq
+  have hRew : Binary32.one = ⟨2⟩ := congrArg PolyPercept.reward hEq
+  exact absurd hRew (by decide)
+
+def oneHotRewardStream (iface : PolyInterface) (spike : Nat) : Nat → PolyPercept iface :=
+  fun t => if t = spike then rewardPercept iface Binary32.one else rewardPercept iface Binary32.zero
+
+theorem FiniteBehavioralQuotient.exists_history_collision {iface : PolyInterface}
+    {agent : PolyAgent iface} {part : MemoryPartition agent.Memory}
+    {Inv : agent.Memory → Prop}
+    (hStep : ∀ m p, Inv m → Inv (agent.act m p).2)
+    (hQ : FiniteBehavioralQuotient agent part Inv) :
+    ∃ horizon : Nat, ∀ m, Inv m →
+      ∃ (s₁ s₂ : Nat → PolyPercept iface),
+        (∃ j, j < horizon ∧ s₁ j ≠ s₂ j) ∧
+        part.learned (driven (agent.resume m) s₁ horizon) =
+          part.learned (driven (agent.resume m) s₂ horizon) ∧
+        part.credit (driven (agent.resume m) s₁ horizon) =
+          part.credit (driven (agent.resume m) s₂ horizon) ∧
+        part.pending (driven (agent.resume m) s₁ horizon) =
+          part.pending (driven (agent.resume m) s₂ horizon) ∧
+        (∀ tail k,
+          response (agent.resume (driven (agent.resume m) s₁ horizon)) tail k =
+            response (agent.resume (driven (agent.resume m) s₂ horizon)) tail k) := by
+  obtain ⟨Q, quot, states, hMem, hCongr, hParts⟩ := hQ
+  let n := states.length + 1
+  refine ⟨n, fun m hm => ?_⟩
+  have hInvDriven : ∀ (s : Nat → PolyPercept iface) (k : Nat),
+      Inv (driven (agent.resume m) s k) := by
+    intro s k
+    induction k with
+    | zero => exact hm
+    | succ k ih => exact hStep _ _ ih
+  let f : Fin n → Q := fun i => quot (driven (agent.resume m) (oneHotRewardStream iface i.val) n)
+  obtain ⟨i, j, hNe, hEq⟩ := pigeonhole_list states n f (Nat.lt_succ_self _)
+    (fun i => hMem _ (hInvDriven _ n))
+  let m₁ := driven (agent.resume m) (oneHotRewardStream iface i.val) n
+  let m₂ := driven (agent.resume m) (oneHotRewardStream iface j.val) n
+  have hm₁ : Inv m₁ := hInvDriven _ n
+  have hm₂ : Inv m₂ := hInvDriven _ n
+  have hP := hParts m₁ m₂ hm₁ hm₂ hEq
+  refine ⟨oneHotRewardStream iface i.val, oneHotRewardStream iface j.val, ?_,
+    hP.1, hP.2.1, hP.2.2, ?_⟩
+  · refine ⟨i.val, i.isLt, ?_⟩
+    unfold oneHotRewardStream
+    have hValNe : i.val ≠ j.val := fun h => hNe (Fin.ext h)
+    simp only [↓reduceIte, hValNe]
+    exact (rewardPercept_zero_ne_one iface).symm
+  · intro tail k
+    exact (driven_quot_congr agent Inv quot hStep hCongr m₁ m₂ hm₁ hm₂ hEq tail k).2.2.2
+
+theorem OnceOnlyNoReplay.exists_history_collision {iface : PolyInterface}
+    {agent : PolyAgent iface} {part : MemoryPartition agent.Memory} {Site : Type}
+    (c : OnceOnlyNoReplay agent part Site) :
+    ∃ horizon : Nat, ∀ m, c.Inv m →
+      ∃ (s₁ s₂ : Nat → PolyPercept iface),
+        (∃ j, j < horizon ∧ s₁ j ≠ s₂ j) ∧
+        part.learned (driven (agent.resume m) s₁ horizon) =
+          part.learned (driven (agent.resume m) s₂ horizon) ∧
+        part.credit (driven (agent.resume m) s₁ horizon) =
+          part.credit (driven (agent.resume m) s₂ horizon) ∧
+        part.pending (driven (agent.resume m) s₁ horizon) =
+          part.pending (driven (agent.resume m) s₂ horizon) ∧
+        (∀ tail k,
+          response (agent.resume (driven (agent.resume m) s₁ horizon)) tail k =
+            response (agent.resume (driven (agent.resume m) s₂ horizon)) tail k) :=
+  c.finite_quotient.exists_history_collision c.inv_step
+
 def polyHistorianAsPendingPart {iface : PolyInterface} (agent : PolyAgent iface) :
     MemoryPartition (polyHistorian agent).Memory where
   Learned := Unit
@@ -987,6 +1403,27 @@ theorem polyHistorian_refuted_by_onceOnlyNoReplay {iface : PolyInterface}
       (polyHistorianAsPendingPart agent) Site) := by
   rintro ⟨c⟩
   exact polyHistorian_not_pendingOverwrite agent c.Inv c.inv_init c.inv_step c.pending_overwrite
+
+theorem polyHistorian_refuted_under_trivialPartition {iface : PolyInterface}
+    (agent : PolyAgent iface) (Site : Type) :
+    ¬ Nonempty (OnceOnlyNoReplay (polyHistorian agent)
+      (trivialAllLearnedPartition (polyHistorian agent).Memory) Site) := by
+  refine OnceOnlyNoReplay.not_of_unbounded_learned List.length
+    (fun _ => rewardPercept iface Binary32.zero) (fun n => ⟨n, ?_⟩)
+  have hLen : ∀ k,
+      (driven (polyHistorian agent) (fun _ => rewardPercept iface Binary32.zero) k).length = k := by
+    intro k
+    induction k with
+    | zero => rfl
+    | succ k ih =>
+      let prev : List (PolyPercept iface) :=
+        driven (polyHistorian agent) (fun _ => rewardPercept iface Binary32.zero) k
+      change (rewardPercept iface Binary32.zero :: prev).length = k + 1
+      rw [List.length_cons]
+      exact congrArg Nat.succ ih
+  change n ≤ (driven (polyHistorian agent)
+    (fun _ => rewardPercept iface Binary32.zero) n).length
+  rw [hLen n]
 
 inductive DemoSite where
   | valueHead
@@ -1125,6 +1562,30 @@ theorem replayBufferAgent_refuted_by_onceOnlyNoReplay (iface : PolyInterface) (S
   exact replayBufferAgent_not_pendingOverwrite iface c.Inv c.inv_init c.inv_step
     c.pending_overwrite
 
+theorem replayBufferAgent_refuted_under_trivialPartition (iface : PolyInterface) (Site : Type) :
+    ¬ Nonempty (OnceOnlyNoReplay (replayBufferAgent iface)
+      (trivialAllLearnedPartition (ReplayBufferState iface)) Site) := by
+  refine OnceOnlyNoReplay.not_of_unbounded_learned (fun st => st.buffer.length)
+    (fun _ => rewardPercept iface Binary32.zero) (fun n => ⟨n, ?_⟩)
+  have hStepLen : ∀ (st : ReplayBufferState iface) (p : PolyPercept iface),
+      ((replayBufferAgent iface).act st p).2.buffer.length = st.buffer.length + 1 := by
+    intro st p
+    cases st with
+    | mk w buf =>
+      cases buf <;>
+        simp [replayBufferAgent, execStages, replayBufferStages, replayBufferDirectApply,
+          replayBufferReplayApply, replayBufferAppendApply]
+  have hLen : ∀ k, (driven (replayBufferAgent iface)
+      (fun _ => rewardPercept iface Binary32.zero) k).buffer.length = k := by
+    intro k
+    induction k with
+    | zero => rfl
+    | succ k ih =>
+      exact (hStepLen _ _).trans (congrArg Nat.succ ih)
+  change n ≤ (driven (replayBufferAgent iface)
+    (fun _ => rewardPercept iface Binary32.zero) n).buffer.length
+  rw [hLen n]
+
 theorem replayBufferAgent_reachable_replays_lag1 (iface : PolyInterface) :
     let stream : Nat → PolyPercept iface := fun t =>
       if t = 0 then rewardPercept iface Binary32.one else rewardPercept iface Binary32.zero
@@ -1225,6 +1686,442 @@ theorem stickySlotReplay_refuted_by_onceOnlyNoReplay (iface : PolyInterface) (Si
   rintro ⟨c⟩
   exact stickySlotReplay_not_pendingOverwrite iface c.Inv c.inv_init c.inv_step
     c.pending_overwrite
+
+theorem stickySlotReplay_refuted_under_trivialPartition (iface : PolyInterface) (Site : Type) :
+    ¬ Nonempty (OnceOnlyNoReplay (stickySlotReplayAgent iface)
+      (trivialAllLearnedPartition (StickySlotState iface)) Site) := by
+  refine OnceOnlyNoReplay.not_of_unbounded_learned (fun st => st.learnedWeight)
+    (fun _ => rewardPercept iface Binary32.one) (fun n => ⟨n + 1, ?_⟩)
+  have hStep : ∀ (st : StickySlotState iface),
+      st.slot = some (rewardPercept iface Binary32.one) →
+      ((stickySlotReplayAgent iface).act st (rewardPercept iface Binary32.one)).2.slot =
+        some (rewardPercept iface Binary32.one) ∧
+      st.learnedWeight + 1 ≤
+        ((stickySlotReplayAgent iface).act st
+          (rewardPercept iface Binary32.one)).2.learnedWeight := by
+    intro st hSlot
+    cases st with
+    | mk w slot =>
+      dsimp only at hSlot
+      subst hSlot
+      simp only [stickySlotReplayAgent, rewardPercept, rewardBit_one]
+      exact ⟨trivial, by omega⟩
+  have hGrow : ∀ k,
+      (driven (stickySlotReplayAgent iface)
+        (fun _ => rewardPercept iface Binary32.one) (k + 1)).slot =
+        some (rewardPercept iface Binary32.one) ∧
+      k ≤ (driven (stickySlotReplayAgent iface)
+        (fun _ => rewardPercept iface Binary32.one) (k + 1)).learnedWeight := by
+    intro k
+    induction k with
+    | zero =>
+      refine ⟨rfl, Nat.zero_le _⟩
+    | succ k ih =>
+      obtain ⟨hSlot, hLe⟩ := ih
+      have hNext := hStep _ hSlot
+      exact ⟨hNext.1, Nat.le_trans (Nat.succ_le_succ hLe) hNext.2⟩
+  change n ≤ (driven (stickySlotReplayAgent iface)
+    (fun _ => rewardPercept iface Binary32.one) (n + 1)).learnedWeight
+  exact (hGrow n).2
+
+structure AuxHiddenReplayState (iface : PolyInterface) where
+  pending : Option (PolyPercept iface)
+  hiddenLog : List (PolyPercept iface)
+
+def legalOrFallback {maxActions : Word.Count} (mask : ActionMask maxActions)
+    (a : Fin maxActions.word.toNat) : Fin maxActions.word.toNat :=
+  if mask.allowed[a] = true then a else mask.firstLegal
+
+theorem legalOrFallback_allowed {maxActions : Word.Count} (mask : ActionMask maxActions)
+    (a : Fin maxActions.word.toNat) :
+    mask.allowed[legalOrFallback mask a] = true := by
+  unfold legalOrFallback
+  split
+  · assumption
+  · exact mask.firstLegal_allowed
+
+def auxHiddenReplayAgent (iface : PolyInterface) (hTwo : 2 ≤ iface.maxActions.word.toNat) :
+    PolyAgent iface where
+  Memory := AuxHiddenReplayState iface
+  initial := ⟨none, []⟩
+  act st p :=
+    if rewardBit p.reward = 1 then
+      (legalOrFallback p.available ⟨0, iface.maxActions.positive⟩,
+        ⟨some p, p :: st.hiddenLog⟩)
+    else
+      match st.hiddenLog with
+      | [] =>
+        (legalOrFallback p.available ⟨0, iface.maxActions.positive⟩, ⟨some p, []⟩)
+      | _ :: rest =>
+        (legalOrFallback p.available ⟨1, by omega⟩, ⟨some p, rest⟩)
+  legal st p := by
+    dsimp only [PolyAction.Legal]
+    split
+    · exact legalOrFallback_allowed p.available _
+    · cases st.hiddenLog with
+      | nil => exact legalOrFallback_allowed p.available _
+      | cons _ _ => exact legalOrFallback_allowed p.available _
+
+def auxHiddenReplayPartition (iface : PolyInterface) :
+    MemoryPartition (AuxHiddenReplayState iface) where
+  Learned := Unit
+  Credit := Unit
+  Pending := Option (PolyPercept iface)
+  Auxiliary := List (PolyPercept iface)
+  learned _ := ()
+  credit _ := ()
+  pending st := st.pending
+  auxiliary st := st.hiddenLog
+  sealed m₁ m₂ _ _ hP hA := by
+    cases m₁; cases m₂
+    cases hP; cases hA
+    rfl
+
+private theorem auxHiddenReplay_push_len (iface : PolyInterface)
+    (hTwo : 2 ≤ iface.maxActions.word.toNat) :
+    ∀ k : Nat,
+      (driven (auxHiddenReplayAgent iface hTwo)
+        (fun _ => rewardPercept iface Binary32.one) k).hiddenLog.length = k
+  | 0 => rfl
+  | k + 1 => by
+    change ((auxHiddenReplayAgent iface hTwo).act _
+      (rewardPercept iface Binary32.one)).2.hiddenLog.length = k + 1
+    simp only [auxHiddenReplayAgent, rewardPercept, rewardBit_one, ↓reduceIte, List.length_cons]
+    exact congrArg Nat.succ (auxHiddenReplay_push_len iface hTwo k)
+
+private theorem auxHiddenReplay_pop_len (iface : PolyInterface)
+    (hTwo : 2 ≤ iface.maxActions.word.toNat) (m : AuxHiddenReplayState iface) :
+    ∀ k : Nat,
+      (driven ((auxHiddenReplayAgent iface hTwo).resume m)
+        (fun _ => rewardPercept iface Binary32.zero) k).hiddenLog.length =
+        m.hiddenLog.length - k
+  | 0 => rfl
+  | k + 1 => by
+    have ih := auxHiddenReplay_pop_len iface hTwo m k
+    let st := driven ((auxHiddenReplayAgent iface hTwo).resume m)
+      (fun _ => rewardPercept iface Binary32.zero) k
+    change ((auxHiddenReplayAgent iface hTwo).act st
+      (rewardPercept iface Binary32.zero)).2.hiddenLog.length = _
+    simp only [auxHiddenReplayAgent, rewardPercept, rewardBit_zero, Nat.zero_ne_one, ↓reduceIte]
+    cases hL : st.hiddenLog with
+    | nil =>
+      rw [hL] at ih
+      simp only [List.length_nil] at ih ⊢
+      omega
+    | cons hd tl =>
+      rw [hL] at ih
+      simp only [List.length_cons] at ih ⊢
+      omega
+
+private theorem auxHiddenReplay_pop_response (iface : PolyInterface)
+    (hTwo : 2 ≤ iface.maxActions.word.toNat) (m : AuxHiddenReplayState iface) (k : Nat) :
+    (response ((auxHiddenReplayAgent iface hTwo).resume m)
+      (fun _ => rewardPercept iface Binary32.zero) k).val =
+      if k < m.hiddenLog.length then 1 else 0 := by
+  have hLen := auxHiddenReplay_pop_len iface hTwo m k
+  let st := driven ((auxHiddenReplayAgent iface hTwo).resume m)
+    (fun _ => rewardPercept iface Binary32.zero) k
+  change ((auxHiddenReplayAgent iface hTwo).act st (rewardPercept iface Binary32.zero)).1.val = _
+  simp only [auxHiddenReplayAgent, rewardPercept, rewardBit_zero, Nat.zero_ne_one, ↓reduceIte]
+  cases hL : st.hiddenLog with
+  | nil =>
+    rw [hL] at hLen
+    simp only [List.length_nil] at hLen
+    have hGe : ¬ k < m.hiddenLog.length := by omega
+    simp only [legalOrFallback, ActionMask.all, Fin.getElem_fin,
+      Vector.getElem_replicate, ↓reduceIte, hGe]
+  | cons hd tl =>
+    rw [hL] at hLen
+    simp only [List.length_cons] at hLen
+    have hLt : k < m.hiddenLog.length := by omega
+    simp only [legalOrFallback, ActionMask.all, Fin.getElem_fin,
+      Vector.getElem_replicate, ↓reduceIte, hLt]
+
+theorem auxHiddenReplayAgent_refuted_by_onceOnlyNoReplay (iface : PolyInterface)
+    (hTwo : 2 ≤ iface.maxActions.word.toNat) (Site : Type) :
+    ¬ Nonempty (OnceOnlyNoReplay (auxHiddenReplayAgent iface hTwo)
+      (auxHiddenReplayPartition iface) Site) := by
+  rintro ⟨c⟩
+  obtain ⟨Q, quot, states, hMem, hCongr, _⟩ := c.finite_quotient
+  let n := states.length + 1
+  let stateAtPush : Fin n → AuxHiddenReplayState iface := fun k =>
+    driven (auxHiddenReplayAgent iface hTwo) (fun _ => rewardPercept iface Binary32.one) k.val
+  have hInvPush : ∀ k : Fin n, c.Inv (stateAtPush k) := fun k =>
+    c.inv_driven (fun _ => rewardPercept iface Binary32.one) k.val
+  obtain ⟨i, j, hNe, hQEq⟩ := pigeonhole_list states n (fun k => quot (stateAtPush k))
+    (Nat.lt_succ_self _) (fun k => hMem _ (hInvPush k))
+  have hValNe : i.val ≠ j.val := fun h => hNe (Fin.ext h)
+  have hLi : (stateAtPush i).hiddenLog.length = i.val := auxHiddenReplay_push_len iface hTwo i.val
+  have hLj : (stateAtPush j).hiddenLog.length = j.val := auxHiddenReplay_push_len iface hTwo j.val
+  let probe := min i.val j.val
+  have hResp := (driven_quot_congr (auxHiddenReplayAgent iface hTwo) c.Inv quot c.inv_step hCongr
+    (stateAtPush i) (stateAtPush j) (hInvPush i) (hInvPush j) hQEq
+    (fun _ => rewardPercept iface Binary32.zero) probe).2.2.2
+  have hValEq := congrArg Fin.val hResp
+  rw [auxHiddenReplay_pop_response iface hTwo (stateAtPush i) probe,
+    auxHiddenReplay_pop_response iface hTwo (stateAtPush j) probe, hLi, hLj] at hValEq
+  by_cases hLt : i.val < j.val
+  · have hP : probe = i.val := Nat.min_eq_left (Nat.le_of_lt hLt)
+    rw [hP] at hValEq
+    simp only [Nat.lt_irrefl, hLt, ↓reduceIte] at hValEq
+    exact Nat.zero_ne_one hValEq
+  · have hGt : j.val < i.val := by omega
+    have hP : probe = j.val := Nat.min_eq_right (Nat.le_of_lt hGt)
+    rw [hP] at hValEq
+    simp only [Nat.lt_irrefl, hGt, ↓reduceIte] at hValEq
+    exact Nat.one_ne_zero hValEq
+
+structure BoundedRingReplayState (iface : PolyInterface) where
+  slot0 : Option (PolyPercept iface)
+  slot1 : Option (PolyPercept iface)
+
+def boundedRingReplayAgent (iface : PolyInterface) : PolyAgent iface where
+  Memory := BoundedRingReplayState iface
+  initial := ⟨none, none⟩
+  act st p := (p.available.firstLegal, ⟨some p, st.slot0⟩)
+  legal _ p := p.available.firstLegal_allowed
+
+def boundedRingReplayPartition (iface : PolyInterface) :
+    MemoryPartition (BoundedRingReplayState iface) where
+  Learned := Option (PolyPercept iface)
+  Credit := Unit
+  Pending := Option (PolyPercept iface)
+  Auxiliary := Unit
+  learned st := st.slot1
+  credit _ := ()
+  pending st := st.slot0
+  auxiliary _ := ()
+  sealed m₁ m₂ hL _ hP _ := by
+    cases m₁; cases m₂
+    cases hL; cases hP
+    rfl
+
+theorem boundedRingReplayAgent_refuted_by_strictOnceOnly (iface : PolyInterface) (Site : Type) :
+    ¬ Nonempty (StrictOnceOnlyNoReplay (boundedRingReplayAgent iface)
+      (boundedRingReplayPartition iface) Site) := by
+  rintro ⟨c⟩
+  exact not_noRawPerceptRecall_of_decoder (boundedRingReplayAgent iface)
+    (boundedRingReplayPartition iface) c.Inv (boundedRingReplayAgent iface).initial c.inv_init
+    1 (fun _ => rewardPercept iface Binary32.zero) id (fun _ => rfl) c.no_raw_recall
+
+structure SmuggledPendingState (iface : PolyInterface) where
+  pending : Option (PolyPercept iface)
+  smuggled : Option (PolyPercept iface)
+
+def smuggledPendingAgent (iface : PolyInterface) : PolyAgent iface where
+  Memory := SmuggledPendingState iface
+  initial := ⟨none, none⟩
+  act st p := (p.available.firstLegal, ⟨some p, st.pending⟩)
+  legal _ p := p.available.firstLegal_allowed
+
+def smuggledPendingPartition (iface : PolyInterface) :
+    MemoryPartition (SmuggledPendingState iface) where
+  Learned := Option (PolyPercept iface)
+  Credit := Unit
+  Pending := Option (PolyPercept iface)
+  Auxiliary := Unit
+  learned st := st.smuggled
+  credit _ := ()
+  pending st := st.pending
+  auxiliary _ := ()
+  sealed m₁ m₂ hL _ hP _ := by
+    cases m₁; cases m₂
+    cases hL; cases hP
+    rfl
+
+theorem smuggledPendingAgent_pendingOverwrite (iface : PolyInterface) :
+    PendingPreStepOverwrite (smuggledPendingAgent iface) (smuggledPendingPartition iface)
+      (fun _ => True) :=
+  ⟨fun _ _ p _ => some p, fun _ _ _ => rfl⟩
+
+theorem smuggledPendingAgent_refuted_by_strictOnceOnly (iface : PolyInterface) (Site : Type) :
+    ¬ Nonempty (StrictOnceOnlyNoReplay (smuggledPendingAgent iface)
+      (smuggledPendingPartition iface) Site) := by
+  rintro ⟨c⟩
+  exact not_noRawPerceptRecall_of_decoder (smuggledPendingAgent iface)
+    (smuggledPendingPartition iface) c.Inv (smuggledPendingAgent iface).initial c.inv_init
+    1 (fun _ => rewardPercept iface Binary32.zero) id (fun _ => rfl) c.no_raw_recall
+
+structure SanitizedHiddenLogState where
+  pending : Option Binary32
+  sanitizedLog : List Binary32
+
+def sanitizedHiddenLogAgent (iface : PolyInterface) : PolyAgent iface where
+  Memory := SanitizedHiddenLogState
+  initial := ⟨none, []⟩
+  act st p :=
+    let r := if p.reward.isNaN then Binary32.zero else p.reward
+    (p.available.firstLegal, ⟨some r, r :: st.sanitizedLog⟩)
+  legal _ p := p.available.firstLegal_allowed
+
+def sanitizedHiddenLogPartition : MemoryPartition SanitizedHiddenLogState where
+  Learned := List Binary32
+  Credit := Unit
+  Pending := Option Binary32
+  Auxiliary := Unit
+  learned st := st.sanitizedLog
+  credit _ := ()
+  pending st := st.pending
+  auxiliary _ := ()
+  sealed m₁ m₂ hL _ hP _ := by
+    cases m₁; cases m₂
+    cases hL; cases hP
+    rfl
+
+theorem sanitizedHiddenLogAgent_refuted_by_onceOnlyNoReplay (iface : PolyInterface) (Site : Type) :
+    ¬ Nonempty (OnceOnlyNoReplay (sanitizedHiddenLogAgent iface)
+      sanitizedHiddenLogPartition Site) := by
+  refine OnceOnlyNoReplay.not_of_unbounded_learned List.length
+    (fun _ => rewardPercept iface Binary32.zero) (fun n => ⟨n, ?_⟩)
+  have hLen : ∀ k, (driven (sanitizedHiddenLogAgent iface)
+      (fun _ => rewardPercept iface Binary32.zero) k).sanitizedLog.length = k := by
+    intro k
+    induction k with
+    | zero => rfl
+    | succ k ih =>
+      let prev : SanitizedHiddenLogState :=
+        driven (sanitizedHiddenLogAgent iface) (fun _ => rewardPercept iface Binary32.zero) k
+      change ((sanitizedHiddenLogAgent iface).act prev
+        (rewardPercept iface Binary32.zero)).2.sanitizedLog.length = k + 1
+      simp only [sanitizedHiddenLogAgent, List.length_cons]
+      exact congrArg Nat.succ ih
+  change n ≤ (driven (sanitizedHiddenLogAgent iface)
+    (fun _ => rewardPercept iface Binary32.zero) n).sanitizedLog.length
+  rw [hLen n]
+
+theorem sanitizedHiddenLogAgent_refuted_under_trivialPartition (iface : PolyInterface)
+    (Site : Type) :
+    ¬ Nonempty (OnceOnlyNoReplay (sanitizedHiddenLogAgent iface)
+      (trivialAllLearnedPartition SanitizedHiddenLogState) Site) := by
+  refine OnceOnlyNoReplay.not_of_unbounded_learned (fun st => st.sanitizedLog.length)
+    (fun _ => rewardPercept iface Binary32.zero) (fun n => ⟨n, ?_⟩)
+  have hLen : ∀ k, (driven (sanitizedHiddenLogAgent iface)
+      (fun _ => rewardPercept iface Binary32.zero) k).sanitizedLog.length = k := by
+    intro k
+    induction k with
+    | zero => rfl
+    | succ k ih =>
+      let prev : SanitizedHiddenLogState :=
+        driven (sanitizedHiddenLogAgent iface) (fun _ => rewardPercept iface Binary32.zero) k
+      change ((sanitizedHiddenLogAgent iface).act prev
+        (rewardPercept iface Binary32.zero)).2.sanitizedLog.length = k + 1
+      simp only [sanitizedHiddenLogAgent, List.length_cons]
+      exact congrArg Nat.succ ih
+  change n ≤ (driven (sanitizedHiddenLogAgent iface)
+    (fun _ => rewardPercept iface Binary32.zero) n).sanitizedLog.length
+  rw [hLen n]
+
+structure FixedWindowState where
+  frozenWeight : Bool
+  recentBit : Bool
+  deriving DecidableEq, Repr
+
+def fixedWeightWindowAgent (iface : PolyInterface) : PolyAgent iface where
+  Memory := FixedWindowState
+  initial := ⟨false, false⟩
+  act st p :=
+    let desired : PolyAction iface :=
+      if h : 2 ≤ iface.maxActions.word.toNat then
+        if st.recentBit then ⟨1, by omega⟩ else ⟨0, iface.maxActions.positive⟩
+      else
+        ⟨0, iface.maxActions.positive⟩
+    (legalOrFallback p.available desired, ⟨st.frozenWeight, decide (rewardBit p.reward = 1)⟩)
+  legal _ p := legalOrFallback_allowed p.available _
+
+def fixedWeightWindowPartition : MemoryPartition FixedWindowState where
+  Learned := Bool
+  Credit := Unit
+  Pending := Unit
+  Auxiliary := Bool
+  learned st := st.frozenWeight
+  credit _ := ()
+  pending _ := ()
+  auxiliary st := st.recentBit
+  sealed m₁ m₂ hL _ _ hA := by
+    cases m₁; cases m₂
+    simp only at hL hA
+    subst hL; subst hA
+    rfl
+
+theorem fixedWeightWindowPartition_nonVacuous :
+    NonVacuousLearnedPartition fixedWeightWindowPartition :=
+  ⟨⟨false, false⟩, ⟨true, false⟩, Bool.false_ne_true⟩
+
+theorem fixedWeightWindowAgent_counterfactuallyFrozen (iface : PolyInterface)
+    (m : FixedWindowState) :
+    PolyCounterfactuallyFrozen (fixedWeightWindowAgent iface) fixedWeightWindowPartition m := by
+  intro percepts later
+  induction later with
+  | zero => rfl
+  | succ later ih => exact ih
+
+theorem fixedWeightWindowAgent_not_allMemoryFrozen (iface : PolyInterface)
+    (m : FixedWindowState) :
+    ¬ AcornVerif.Comparators.PolyFreezesFrom (fixedWeightWindowAgent iface) m := by
+  rintro ⟨advance, hAdv⟩
+  have h0 := hAdv 0 (rewardPercept iface Binary32.zero)
+  have h1 := hAdv 0 (rewardPercept iface Binary32.one)
+  have hEq : ((fixedWeightWindowAgent iface).act m
+      (rewardPercept iface Binary32.zero)).2.recentBit =
+    ((fixedWeightWindowAgent iface).act m
+      (rewardPercept iface Binary32.one)).2.recentBit :=
+    congrArg FixedWindowState.recentBit (h0.trans h1.symm)
+  simp only [fixedWeightWindowAgent, rewardPercept, rewardBit_zero, rewardBit_one,
+    Nat.zero_ne_one, decide_false, decide_true] at hEq
+  exact Bool.false_ne_true hEq
+
+theorem fixedWeightWindowAgent_not_experienceFree (iface : PolyInterface) :
+    ¬ AcornVerif.Comparators.PolyExperienceFree (fixedWeightWindowAgent iface) := by
+  rintro ⟨advance, hAdv⟩
+  have h0 := hAdv ⟨false, false⟩ (rewardPercept iface Binary32.zero)
+  have h1 := hAdv ⟨false, false⟩ (rewardPercept iface Binary32.one)
+  have hEq : ((fixedWeightWindowAgent iface).act ⟨false, false⟩
+      (rewardPercept iface Binary32.zero)).2.recentBit =
+    ((fixedWeightWindowAgent iface).act ⟨false, false⟩
+      (rewardPercept iface Binary32.one)).2.recentBit :=
+    congrArg FixedWindowState.recentBit (h0.trans h1.symm)
+  simp only [fixedWeightWindowAgent, rewardPercept, rewardBit_zero, rewardBit_one,
+    Nat.zero_ne_one, decide_false, decide_true] at hEq
+  exact Bool.false_ne_true hEq
+
+private def allFixedWindowStates : List FixedWindowState :=
+  [⟨false, false⟩, ⟨false, true⟩, ⟨true, false⟩, ⟨true, true⟩]
+
+private theorem mem_allFixedWindowStates (st : FixedWindowState) : st ∈ allFixedWindowStates := by
+  cases st with
+  | mk b1 b2 => cases b1 <;> cases b2 <;> decide
+
+theorem fixedWeightWindowAgent_finiteQuotient (iface : PolyInterface) :
+    FiniteBehavioralQuotient (fixedWeightWindowAgent iface)
+      fixedWeightWindowPartition (fun _ => True) :=
+  ⟨FixedWindowState, id, allFixedWindowStates, fun m _ => mem_allFixedWindowStates m,
+    fun _ _ _ _ _ hEq => by subst hEq; exact ⟨rfl, rfl⟩,
+    fun _ _ _ _ hEq => by subst hEq; exact ⟨rfl, rfl, rfl⟩⟩
+
+def fixedWeightWindowAgent_strictOnceOnly (iface : PolyInterface) :
+    StrictOnceOnlyNoReplay (fixedWeightWindowAgent iface) fixedWeightWindowPartition DemoSite where
+  Inv _ := True
+  inv_init := trivial
+  inv_step _ _ _ := trivial
+  stages :=
+    [⟨.stateMaintenance .accounting, fun st p => ((fixedWeightWindowAgent iface).act st p).2⟩]
+  exec_sound _ _ _ := rfl
+  stages_sound st hMem := by
+    rw [List.mem_singleton] at hMem
+    subst hMem
+    refine ⟨fun _ _ _ => trivial, fun _ _ _ => rfl, fun _ _ _ => rfl, fun _ _ _ => rfl,
+      fun _ _ _ _ _ _ _ _ => ⟨rfl, rfl⟩⟩
+  onceOnly := by
+    refine ⟨fun _ _ hM => by simp [stageEvents] at hM, ?_⟩
+    exact List.nodup_nil
+  noReset := by simp [NoAgentReset, stageEvents]
+  pending_overwrite := ⟨fun _ _ _ _ _ => (), fun _ _ _ => rfl⟩
+  finite_quotient := fixedWeightWindowAgent_finiteQuotient iface
+  no_raw_recall := noRawPerceptRecall_of_step_collision (fixedWeightWindowAgent iface)
+    fixedWeightWindowPartition (fun _ => True) fun m _ =>
+      ⟨rewardPercept iface Binary32.one, rewardPercept iface ⟨2⟩,
+        rewardPercept_one_ne_two iface, by
+        simp [fixedWeightWindowAgent, rewardPercept, rewardBit_one, rewardBit_two]⟩
 
 def externalInjectAct (iface : PolyInterface) (w : Nat) (p : PolyPercept iface)
     (extDatum : Binary32) : PolyAction iface × Nat :=
@@ -1404,36 +2301,40 @@ def LearnedModelBackup.step {Learned Query Outcome : Type}
   b.backup l q (b.predict l q)
 
 structure CompactModel where
-  predictedReward : Nat
-  predictedNextBucket : Nat
-  updatesSeen : Nat
+  predictedReward : Fin 2
+  predictedNextBucket : Fin 256
+  updatesSeen : Fin 256
   deriving DecidableEq, Repr
 
 structure OnlinePlannerState where
-  valueEstimate : Nat
+  valueEstimate : Fin 256
   model : CompactModel
-  lastQueryBucket : Nat
+  lastQueryBucket : Fin 256
   backupsExecuted : Nat
   deriving DecidableEq, Repr
 
-def compactModelBackup : LearnedModelBackup (Nat × CompactModel) Nat (Nat × Nat) where
-  predict l q := (l.2.predictedReward, l.2.predictedNextBucket + q)
-  backup l _ outcome := (l.1 + outcome.1 + outcome.2, l.2)
+def compactModelBackup :
+    LearnedModelBackup (Fin 256 × CompactModel) (Fin 256) (Fin 2 × Fin 256) where
+  predict l q :=
+    (l.2.predictedReward,
+      ⟨(l.2.predictedNextBucket.val + q.val) % 256, Nat.mod_lt _ (by decide)⟩)
+  backup l _ outcome :=
+    (⟨(l.1.val + outcome.1.val + outcome.2.val) % 256, Nat.mod_lt _ (by decide)⟩, l.2)
 
 def onlinePlannerDirectApply {iface : PolyInterface} (st : OnlinePlannerState)
     (p : PolyPercept iface) : OnlinePlannerState :=
-  let r := rewardBit p.reward
-  let bucket := p.obs.tokens.length
+  let r : Fin 2 := ⟨rewardBit p.reward, by unfold rewardBit; split <;> decide⟩
+  let bucket : Fin 256 := ⟨p.obs.tokens.length % 256, Nat.mod_lt _ (by decide)⟩
   { st with
-    valueEstimate := st.valueEstimate + r
+    valueEstimate := ⟨(st.valueEstimate.val + r.val) % 256, Nat.mod_lt _ (by decide)⟩
     model :=
       { predictedReward := r
         predictedNextBucket := bucket
-        updatesSeen := st.model.updatesSeen + 1 } }
+        updatesSeen := ⟨(st.model.updatesSeen.val + 1) % 256, Nat.mod_lt _ (by decide)⟩ } }
 
 def onlinePlannerQueryUpdate {iface : PolyInterface} (st : OnlinePlannerState)
     (p : PolyPercept iface) : OnlinePlannerState :=
-  { st with lastQueryBucket := p.obs.tokens.length }
+  { st with lastQueryBucket := ⟨p.obs.tokens.length % 256, Nat.mod_lt _ (by decide)⟩ }
 
 def onlinePlannerBackupApply {iface : PolyInterface} (st : OnlinePlannerState)
     (_p : PolyPercept iface) : OnlinePlannerState :=
@@ -1455,15 +2356,18 @@ def onlinePlannerStages (iface : PolyInterface) (planSteps : Nat) :
 
 def onlineModelPlannerAgent (iface : PolyInterface) (planSteps : Nat) : PolyAgent iface where
   Memory := OnlinePlannerState
-  initial := ⟨0, ⟨0, 0, 0⟩, 0, 0⟩
+  initial :=
+    ⟨⟨0, by decide⟩,
+      ⟨⟨0, by decide⟩, ⟨0, by decide⟩, ⟨0, by decide⟩⟩,
+      ⟨0, by decide⟩, 0⟩
   act st p := (p.available.firstLegal, execStages (onlinePlannerStages iface planSteps) st p)
   legal _ p := p.available.firstLegal_allowed
 
 def onlinePlannerPartition : MemoryPartition OnlinePlannerState where
-  Learned := Nat × CompactModel
+  Learned := Fin 256 × CompactModel
   Credit := Unit
   Pending := Unit
-  Auxiliary := Nat × Nat
+  Auxiliary := Fin 256 × Nat
   learned st := (st.valueEstimate, st.model)
   credit _ := ()
   pending _ := ()
@@ -1476,23 +2380,83 @@ def onlinePlannerPartition : MemoryPartition OnlinePlannerState where
     obtain ⟨rfl, rfl⟩ := hA
     rfl
 
+private def listProd {α β : Type} (xs : List α) (ys : List β) : List (α × β) :=
+  xs.flatMap fun x => ys.map fun y => (x, y)
+
+private theorem mem_listProd {α β : Type} {xs : List α} {ys : List β} {a : α} {b : β}
+    (ha : a ∈ xs) (hb : b ∈ ys) : (a, b) ∈ listProd xs ys := by
+  unfold listProd
+  exact List.mem_flatMap.mpr ⟨a, ha, List.mem_map.mpr ⟨b, hb, rfl⟩⟩
+
+private def allCompactModels : List CompactModel :=
+  (listProd (List.finRange 2) (listProd (List.finRange 256) (List.finRange 256))).map fun t =>
+    ⟨t.1, t.2.1, t.2.2⟩
+
+private theorem mem_allCompactModels (m : CompactModel) : m ∈ allCompactModels := by
+  cases m with
+  | mk r b u =>
+    exact List.mem_map.mpr ⟨(r, (b, u)),
+      mem_listProd (List.mem_finRange r)
+        (mem_listProd (List.mem_finRange b) (List.mem_finRange u)), rfl⟩
+
+private def allOnlinePlannerLearned : List (Fin 256 × CompactModel) :=
+  listProd (List.finRange 256) allCompactModels
+
+private theorem mem_allOnlinePlannerLearned (x : Fin 256 × CompactModel) :
+    x ∈ allOnlinePlannerLearned :=
+  mem_listProd (List.mem_finRange x.1) (mem_allCompactModels x.2)
+
+private abbrev OnlinePlannerQuot := (Fin 256 × CompactModel) × Fin 256
+
+private def onlinePlannerQuot (st : OnlinePlannerState) : OnlinePlannerQuot :=
+  ((st.valueEstimate, st.model), st.lastQueryBucket)
+
+private def allOnlinePlannerQuots : List OnlinePlannerQuot :=
+  listProd allOnlinePlannerLearned (List.finRange 256)
+
+private theorem mem_allOnlinePlannerQuots (q : OnlinePlannerQuot) : q ∈ allOnlinePlannerQuots :=
+  mem_listProd (mem_allOnlinePlannerLearned q.1) (List.mem_finRange q.2)
+
+private theorem onlinePlannerPlanStages_quot_congr (iface : PolyInterface) (k : Nat)
+    (st₁ st₂ : OnlinePlannerState) (p : PolyPercept iface)
+    (hEq : onlinePlannerQuot st₁ = onlinePlannerQuot st₂) :
+    onlinePlannerQuot (execStages (onlinePlannerPlanStages iface k) st₁ p) =
+      onlinePlannerQuot (execStages (onlinePlannerPlanStages iface k) st₂ p) := by
+  induction k generalizing st₁ st₂ with
+  | zero => exact hEq
+  | succ k ih =>
+    unfold execStages onlinePlannerPlanStages
+    rw [List.replicate_succ, List.foldl_cons, List.foldl_cons]
+    apply ih
+    unfold onlinePlannerQuot onlinePlannerBackupApply compactModelBackup LearnedModelBackup.step
+    simp only [onlinePlannerQuot, Prod.mk.injEq] at hEq ⊢
+    obtain ⟨⟨hV, hM⟩, hQ⟩ := hEq
+    rw [hV, hM, hQ]
+    exact ⟨⟨rfl, rfl⟩, rfl⟩
+
 theorem onlinePlannerStages_sound (iface : PolyInterface) (planSteps : Nat) :
-    ∀ st ∈ onlinePlannerStages iface planSteps, StageSound onlinePlannerPartition st := by
+    ∀ st ∈ onlinePlannerStages iface planSteps,
+      StageSound onlinePlannerPartition (fun _ => True) st := by
   intro st hMem
   unfold onlinePlannerStages onlinePlannerPlanStages at hMem
   rw [List.mem_append] at hMem
   rcases hMem with hHead | hPlan
   · simp only [List.mem_cons, List.not_mem_nil, or_false] at hHead
     rcases hHead with rfl | rfl
-    · trivial
-    · refine ⟨fun _ _ => rfl, fun _ _ => rfl, fun _ _ => rfl, fun m₁ m₂ _ _ _ hA => ?_⟩
+    · refine ⟨fun _ _ _ => trivial,
+        ⟨allOnlinePlannerLearned, [()], [()], fun m p _ =>
+          ⟨mem_allOnlinePlannerLearned _,
+            List.mem_singleton_self (), List.mem_singleton_self ()⟩⟩⟩
+    · refine ⟨fun _ _ _ => trivial, fun _ _ _ => rfl, fun _ _ _ => rfl, fun _ _ _ => rfl,
+        fun m₁ m₂ _ _ _ _ _ hA => ?_⟩
       simp only [onlinePlannerPartition, Prod.mk.injEq] at hA ⊢
       obtain ⟨_, hB⟩ := hA
       unfold onlinePlannerQueryUpdate
       exact ⟨trivial, rfl, hB⟩
   · rw [List.mem_replicate] at hPlan
     rw [hPlan.2]
-    refine ⟨fun _ _ _ => rfl, fun _ _ => rfl, fun m₁ m₂ _ hL _ hA => ?_⟩
+    refine ⟨fun _ _ _ => trivial, fun _ _ _ _ => rfl, fun _ _ _ => rfl,
+      fun m₁ m₂ _ _ _ hL _ hA => ?_⟩
     simp only [onlinePlannerPartition, Prod.mk.injEq] at hL hA ⊢
     obtain ⟨hV, hM⟩ := hL
     obtain ⟨hQ, hB⟩ := hA
@@ -1544,6 +2508,31 @@ theorem onlinePlannerStages_noReset (iface : PolyInterface) (planSteps : Nat) :
   · rw [List.map_replicate, List.mem_replicate] at hPlan
     cases hPlan.2
 
+theorem onlineModelPlanner_finiteQuotient (iface : PolyInterface) (planSteps : Nat) :
+    FiniteBehavioralQuotient (onlineModelPlannerAgent iface planSteps)
+      onlinePlannerPartition (fun _ => True) :=
+  ⟨OnlinePlannerQuot, onlinePlannerQuot, allOnlinePlannerQuots,
+    fun m _ => mem_allOnlinePlannerQuots _,
+    fun m₁ m₂ p _ _ hEq => by
+      refine ⟨rfl, ?_⟩
+      change OnlinePlannerState at m₁ m₂
+      cases m₁ with
+      | mk v₁ mod₁ q₁ b₁ =>
+        cases m₂ with
+        | mk v₂ mod₂ q₂ b₂ =>
+          simp only [onlinePlannerQuot, Prod.mk.injEq] at hEq
+          rcases hEq with ⟨⟨rfl, rfl⟩, rfl⟩
+          change onlinePlannerQuot (execStages (onlinePlannerStages iface planSteps) _ p) =
+            onlinePlannerQuot (execStages (onlinePlannerStages iface planSteps) _ p)
+          unfold execStages onlinePlannerStages
+          rw [List.foldl_append, List.foldl_append, List.foldl_cons, List.foldl_cons,
+            List.foldl_nil, List.foldl_cons, List.foldl_cons, List.foldl_nil]
+          exact onlinePlannerPlanStages_quot_congr iface planSteps _ _ p rfl,
+    fun m₁ m₂ _ _ hEq => by
+      change OnlinePlannerState at m₁ m₂
+      simp only [onlinePlannerQuot, onlinePlannerPartition, Prod.mk.injEq] at hEq ⊢
+      exact ⟨hEq.1, trivial, trivial⟩⟩
+
 def onlineModelPlanner_onceOnlyNoReplay (iface : PolyInterface) (planSteps : Nat) :
     OnceOnlyNoReplay (onlineModelPlannerAgent iface planSteps)
       onlinePlannerPartition DemoSite where
@@ -1556,6 +2545,84 @@ def onlineModelPlanner_onceOnlyNoReplay (iface : PolyInterface) (planSteps : Nat
   onceOnly := onlinePlannerStages_onceOnly iface planSteps
   noReset := onlinePlannerStages_noReset iface planSteps
   pending_overwrite := ⟨fun _ _ _ _ _ => (), fun _ _ _ => rfl⟩
+  finite_quotient := onlineModelPlanner_finiteQuotient iface planSteps
+
+theorem onlineModelPlanner_noRawRecall (iface : PolyInterface) (planSteps : Nat) :
+    NoRawPerceptRecall (onlineModelPlannerAgent iface planSteps)
+      onlinePlannerPartition (fun _ => True) :=
+  noRawPerceptRecall_of_step_collision (onlineModelPlannerAgent iface planSteps)
+    onlinePlannerPartition (fun _ => True) fun m _ =>
+      ⟨rewardPercept iface Binary32.one, rewardPercept iface ⟨2⟩,
+        rewardPercept_one_ne_two iface, by
+        change OnlinePlannerState at m
+        have hDirect :
+            onlinePlannerDirectApply m (rewardPercept iface Binary32.one) =
+              onlinePlannerDirectApply m (rewardPercept iface ⟨2⟩) := by
+          simp [onlinePlannerDirectApply, rewardPercept, rewardBit_one, rewardBit_two]
+        have hQuery :
+            onlinePlannerQueryUpdate (onlinePlannerDirectApply m (rewardPercept iface Binary32.one))
+                (rewardPercept iface Binary32.one) =
+              onlinePlannerQueryUpdate (onlinePlannerDirectApply m (rewardPercept iface ⟨2⟩))
+                (rewardPercept iface ⟨2⟩) := by
+          rw [hDirect]
+          rfl
+        have hPlan : ∀ k (st : OnlinePlannerState),
+            execStages (onlinePlannerPlanStages iface k) st (rewardPercept iface Binary32.one) =
+              execStages (onlinePlannerPlanStages iface k) st (rewardPercept iface ⟨2⟩) := by
+          intro k
+          induction k with
+          | zero => intro _; rfl
+          | succ k ih =>
+            intro st
+            unfold execStages onlinePlannerPlanStages
+            rw [List.replicate_succ, List.foldl_cons, List.foldl_cons]
+            exact ih _
+        change execStages (onlinePlannerStages iface planSteps) m
+            (rewardPercept iface Binary32.one) =
+          execStages (onlinePlannerStages iface planSteps) m (rewardPercept iface ⟨2⟩)
+        unfold execStages onlinePlannerStages
+        rw [List.foldl_append, List.foldl_append, List.foldl_cons, List.foldl_cons,
+          List.foldl_nil, List.foldl_cons, List.foldl_cons, List.foldl_nil]
+        dsimp only
+        rw [hQuery]
+        exact hPlan planSteps _⟩
+
+def onlineModelPlanner_strictOnceOnlyNoReplay (iface : PolyInterface) (planSteps : Nat) :
+    StrictOnceOnlyNoReplay (onlineModelPlannerAgent iface planSteps)
+      onlinePlannerPartition DemoSite where
+  toOnceOnlyNoReplay := onlineModelPlanner_onceOnlyNoReplay iface planSteps
+  no_raw_recall := onlineModelPlanner_noRawRecall iface planSteps
+
+private theorem onlinePlanner_plan_predictedReward (iface : PolyInterface) (k : Nat)
+    (st : OnlinePlannerState) (p : PolyPercept iface) :
+    (execStages (onlinePlannerPlanStages iface k) st p).model.predictedReward =
+      st.model.predictedReward := by
+  induction k generalizing st with
+  | zero => rfl
+  | succ k ih =>
+    unfold execStages onlinePlannerPlanStages
+    rw [List.replicate_succ, List.foldl_cons]
+    exact ih (onlinePlannerBackupApply st p)
+
+theorem onlineModelPlanner_not_counterfactuallyFrozen (iface : PolyInterface) (planSteps : Nat) :
+    ¬ PolyCounterfactuallyFrozen (onlineModelPlannerAgent iface planSteps)
+      onlinePlannerPartition (onlineModelPlannerAgent iface planSteps).initial := by
+  intro hFrozen
+  let initSt : OnlinePlannerState :=
+    ⟨⟨0, by decide⟩,
+      ⟨⟨0, by decide⟩, ⟨0, by decide⟩, ⟨0, by decide⟩⟩,
+      ⟨0, by decide⟩, 0⟩
+  have h1 := hFrozen (fun _ => rewardPercept iface Binary32.one) 1
+  have hPred := congrArg (fun x : Fin 256 × CompactModel => x.2.predictedReward.val) h1
+  change (execStages (onlinePlannerStages iface planSteps) initSt
+    (rewardPercept iface Binary32.one)).model.predictedReward.val = 0 at hPred
+  unfold execStages onlinePlannerStages at hPred
+  rw [List.foldl_append, List.foldl_cons, List.foldl_cons, List.foldl_nil] at hPred
+  change (execStages (onlinePlannerPlanStages iface planSteps) _ _).model.predictedReward.val = 0
+    at hPred
+  rw [onlinePlanner_plan_predictedReward] at hPred
+  simp [onlinePlannerQueryUpdate, onlinePlannerDirectApply, rewardPercept, rewardBit_one,
+    initSt] at hPred
 
 theorem onlineModelPlanner_directCountUpTo_le_one (iface : PolyInterface) (planSteps : Nat)
     (horizon : Nat) (site : DemoSite) (experience : Nat) :
@@ -1583,7 +2650,10 @@ def onlineModelPlannerFactory (planSteps : Nat) :
   buildId := onlinePlannerWireId
   envelope _ := ⟨64, (2 + planSteps).toUInt64⟩
   admitInterface _ := true
-  init _ _ := ⟨0, ⟨0, 0, 0⟩, 0, 0⟩
+  init _ _ :=
+    ⟨⟨0, by decide⟩,
+      ⟨⟨0, by decide⟩, ⟨0, by decide⟩, ⟨0, by decide⟩⟩,
+      ⟨0, by decide⟩, 0⟩
   step w st p := (onlineModelPlannerAgent w.iface planSteps).act st p
 
 def onlineModelPlannerFactory_onceOnly (planSteps : Nat) :

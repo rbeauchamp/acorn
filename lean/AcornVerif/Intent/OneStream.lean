@@ -340,4 +340,110 @@ theorem every_world_served (W : World) (a₀ : W.Act) :
       ⟨[()], fun _ => .head _⟩ (.inr fun _ _ _ h => nomatch h) (.inr fun _ _ h => nomatch h)
       (fun _ _ h => nomatch h) fun _ => rfl⟩
 
+structure DeclaredPartition (M : Type) where
+  Learned : Type
+  Auxiliary : Type
+  learned : M → Learned
+  auxiliary : M → Auxiliary
+  sealed : ∀ m₁ m₂,
+    learned m₁ = learned m₂ → auxiliary m₁ = auxiliary m₂ → m₁ = m₂
+
+def DeclaredPartition.NonVacuous {M : Type} (part : DeclaredPartition M) : Prop :=
+  ∃ m₁ m₂ : M, part.learned m₁ ≠ part.learned m₂
+
+theorem constantDeclaredLearned_not_nonVacuous {M : Type} (part : DeclaredPartition M)
+    (c : part.Learned) (hConst : ∀ m, part.learned m = c) :
+    ¬ part.NonVacuous := by
+  rintro ⟨m₁, m₂, hNe⟩
+  exact hNe ((hConst m₁).trans (hConst m₂).symm)
+
+def declaresNothingDeclaredPartition (M : Type) : DeclaredPartition M where
+  Learned := Unit
+  Auxiliary := M
+  learned _ := ()
+  auxiliary := id
+  sealed _ _ _ hA := hA
+
+theorem declaresNothingDeclaredPartition_not_nonVacuous (M : Type) :
+    ¬ (declaresNothingDeclaredPartition M).NonVacuous :=
+  constantDeclaredLearned_not_nonVacuous (declaresNothingDeclaredPartition M) () fun _ => rfl
+
+def constBoolDeclaredPartition (M : Type) : DeclaredPartition M where
+  Learned := Bool
+  Auxiliary := M
+  learned _ := false
+  auxiliary := id
+  sealed _ _ _ hA := hA
+
+theorem constBoolDeclaredPartition_not_nonVacuous (M : Type) :
+    ¬ (constBoolDeclaredPartition M).NonVacuous :=
+  constantDeclaredLearned_not_nonVacuous (constBoolDeclaredPartition M) false fun _ => rfl
+
+def agentDriven {Obs Act : Type} (A : Agent Obs Act) (start : A.Memory)
+    (stream : Nat → Obs × Rat) : Nat → A.Memory
+  | 0 => start
+  | t + 1 => (A.act (agentDriven A start stream t) (stream t)).2
+
+def CounterfactuallyFrozen {Obs Act : Type} (A : Agent Obs Act)
+    (part : DeclaredPartition A.Memory) (frozen : A.Memory) : Prop :=
+  ∀ (stream : Nat → Obs × Rat) (later : Nat),
+    part.learned (agentDriven A frozen stream later) = part.learned frozen
+
+def AllMemoryFrozen {Obs Act : Type} (A : Agent Obs Act) (frozen : A.Memory) : Prop :=
+  ∃ advance : A.Memory → A.Memory,
+    ∀ (stream : Nat → Obs × Rat) (later : Nat),
+      agentDriven A frozen stream later = Nat.repeat advance later frozen
+
+theorem declaresNothingDeclaredPartition_vacuously_frozen {Obs Act : Type}
+    (A : Agent Obs Act) (m : A.Memory) :
+    CounterfactuallyFrozen A (declaresNothingDeclaredPartition A.Memory) m :=
+  fun _ _ => rfl
+
+theorem allMemoryFrozen_implies_counterfactuallyFrozen {Obs Act : Type}
+    (A : Agent Obs Act) (part : DeclaredPartition A.Memory) (frozen : A.Memory)
+    (advance : A.Memory → A.Memory)
+    (hAdv : ∀ (stream : Nat → Obs × Rat) (later : Nat),
+      agentDriven A frozen stream later = Nat.repeat advance later frozen)
+    (hKeep : ∀ m, part.learned (advance m) = part.learned m) :
+    CounterfactuallyFrozen A part frozen := by
+  intro stream later
+  rw [hAdv stream later]
+  induction later with
+  | zero => rfl
+  | succ k ih => exact (hKeep _).trans ih
+
+def frozenWindowAgent : Agent Bool Bool where
+  Memory := Bool × Bool
+  initial := (false, false)
+  act m o := (m.2, (m.1, o.1))
+
+def frozenWindowPartition : DeclaredPartition frozenWindowAgent.Memory where
+  Learned := Bool
+  Auxiliary := Bool
+  learned := Prod.fst
+  auxiliary := Prod.snd
+  sealed m₁ m₂ hL hA := by
+    cases m₁; cases m₂
+    simp only at hL hA
+    subst hL; subst hA
+    rfl
+
+theorem frozenWindowPartition_nonVacuous : frozenWindowPartition.NonVacuous :=
+  ⟨(false, false), (true, false), Bool.false_ne_true⟩
+
+theorem frozenWindowAgent_counterfactuallyFrozen (m : frozenWindowAgent.Memory) :
+    CounterfactuallyFrozen frozenWindowAgent frozenWindowPartition m := by
+  intro stream later
+  induction later with
+  | zero => rfl
+  | succ k ih => exact ih
+
+theorem frozenWindowAgent_not_allMemoryFrozen (m : frozenWindowAgent.Memory) :
+    ¬ AllMemoryFrozen frozenWindowAgent m := by
+  rintro ⟨advance, hAdv⟩
+  have h0 := hAdv (fun _ => (false, 0)) 1
+  have h1 := hAdv (fun _ => (true, 0)) 1
+  have hEq := congrArg Prod.snd (h0.trans h1.symm)
+  exact Bool.false_ne_true hEq
+
 end AcornVerif.Intent.OneStream

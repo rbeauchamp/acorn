@@ -789,6 +789,76 @@ private theorem nat_lt4_le_cases : ∀ {n n' : Nat}, n ≤ n' → n' < 4 →
       (Nat.succ_lt_succ (Nat.succ_lt_succ (Nat.succ_lt_succ (Nat.succ_pos n)))))
   | _, _ + 4, _, hlt => absurd hlt (Nat.not_lt.mpr (Nat.le_add_left 4 _))
 
+private theorem regimeShiftStream_reward_ge_neg16 (idx : RegimeShiftStreamIdx)
+    (s : RegimeShiftStreamState) :
+    -(16 : Rat) ≤ (regimeShiftStreamMember idx).reward s := by
+  have hInv : -(16 : Rat) ≤ -(1 / 128) :=
+    neg_le_neg (le_trans (le_of_lt (div_lt_one (by decide : (0 : Rat) < 128) |>.mpr (by decide)))
+      (by decide : (1 : Rat) ≤ 16))
+  cases s with
+  | probeHit1 _ | probeMiss1 _ | probeHit2 | probeMiss2 =>
+    dsimp only [regimeShiftStreamMember]; decide
+  | holdHit2 =>
+    dsimp only [regimeShiftStreamMember]
+    exact le_trans (by decide : -(16 : Rat) ≤ 0) (le_of_lt rat_pos_inv128)
+  | holdMiss2 => dsimp only [regimeShiftStreamMember]; exact hInv
+  | ask0 | ask1 | ask2 | done0 | done1 | done2 | done3 =>
+    dsimp only [regimeShiftStreamMember]; decide
+
+private theorem regimeShiftStream_reach_hit2 (idx : RegimeShiftStreamIdx) :
+    ReachableIn (regimeShiftStreamMember idx) 3 .probeHit2 := by
+  cases idx with
+  | inl t1 =>
+    have h1 : (regimeShiftStreamMember (.inl t1)).step
+        (regimeShiftStreamMember (.inl t1)).start t1 = .probeHit1 t1 := by
+      simp [regimeShiftStreamMember]
+    have h2 : (regimeShiftStreamMember (.inl t1)).step (.probeHit1 t1) f0 = .ask1 := rfl
+    have h3 : (regimeShiftStreamMember (.inl t1)).step .ask1 t1 = .probeHit2 := by
+      simp [regimeShiftStreamMember]
+    exact h3 ▸ .succ t1 (h2 ▸ .succ f0 (h1 ▸ .succ t1 .zero))
+  | inr p =>
+    rcases p with ⟨t1, t2⟩
+    have h1 : (regimeShiftStreamMember (.inr (t1, t2))).step
+        (regimeShiftStreamMember (.inr (t1, t2))).start t1 = .probeHit1 t1 := by
+      simp [regimeShiftStreamMember]
+    have h2 : (regimeShiftStreamMember (.inr (t1, t2))).step (.probeHit1 t1) f0 = .ask1 := rfl
+    have h3 : (regimeShiftStreamMember (.inr (t1, t2))).step .ask1 t2 = .probeHit2 := by
+      simp [regimeShiftStreamMember]
+    exact h3 ▸ .succ t2 (h2 ▸ .succ f0 (h1 ▸ .succ t1 .zero))
+
+private theorem regimeShiftStream_sol1_inl_reward3 {AgentState : WireInterface → Type}
+    (factory : PolyWireFactory AgentState)
+    (hSol1 : (regimeShiftStreamTrial factory).solves
+      (regimeShiftStreamTrial factory).agent (.inl f0) 1 = true) :
+    (regimeShiftStreamMember (.inl f0)).reward
+      ((regimeShiftStreamTrial factory).stateAt
+        (regimeShiftStreamTrial factory).agent (.inl f0) 3) = 16 := by
+  rw [rs_solves_eq] at hSol1
+  obtain ⟨_, _, h2, h3, _, _, _, _⟩ :=
+    regimeShiftStream_run_shape_inl f0 (regimeShiftStreamTrial factory).agent
+  have hGoal3 : (regimeShiftStreamMember (.inl f0)).goal
+      ((regimeShiftStreamMember (.inl f0)).run
+        (regimeShiftStreamTrial factory).agent 3).1 = true := by
+    change (regimeShiftStreamMember (.inl f0)).goal
+          ((regimeShiftStreamMember (.inl f0)).run
+            (regimeShiftStreamTrial factory).agent 2).1 ||
+        (regimeShiftStreamMember (.inl f0)).goal
+          ((regimeShiftStreamMember (.inl f0)).run
+            (regimeShiftStreamTrial factory).agent 3).1 = true at hSol1
+    rw [h2] at hSol1
+    exact hSol1
+  have hStep : ∀ {c : Bool} {x : RegimeShiftStreamState},
+      x = (if c = true then .probeHit2 else .probeMiss2) →
+      (regimeShiftStreamMember (.inl f0)).goal x = true →
+      (regimeShiftStreamMember (.inl f0)).reward x = 16 := by
+    intro c x hx hg
+    cases c
+    · simp only [Bool.false_eq_true, ↓reduceIte] at hx
+      rw [hx] at hg; exact Bool.noConfusion hg
+    · simp only [↓reduceIte] at hx
+      rw [hx]; rfl
+  exact hStep h3 hGoal3
+
 private theorem regimeShiftStream_meets_of {AgentState : WireInterface → Type}
     (factory : PolyWireFactory AgentState)
     (hTot : (regimeShiftStreamTrial factory).totalStreamReward
@@ -802,15 +872,28 @@ private theorem regimeShiftStream_meets_of {AgentState : WireInterface → Type}
     (hSol3Inr : ∀ idx, (regimeShiftStreamTrial factory).solves
       (regimeShiftStreamTrial factory).agent (.inr idx) 3 = true) :
     streamPostcondition.Meets (regimeShiftStreamTrial factory) := by
+  have hAgentRew16 := regimeShiftStream_sol1_inl_reward3 factory hSol1Inl
   refine streamPostcondition_meets.mpr
     ⟨regimeShiftCounted_nodup,
-      show 3 < 2 * 4 by decide,
+      ⟨show 0 < 3 by decide, show 3 < 2 * 4 by decide⟩,
       show 0 + 1 < 4 by decide,
-      fun idx _ t _ => regimeShiftStreamMember_rewardMatchesGoal idx _,
+      ?_,
       ⟨.inl f0, show Sum.inl f0 ∈ regimeShiftCounted by decide,
         1, show 1 + 0 + 1 < 4 by decide, hSol1Inl⟩,
-      hWithin,
+      hWithin, streamMemoryWithin_closed _,
       ?_, (fun hMode => by cases hMode), ?_, ?_, ?_⟩
+  · intro idx _ t _ s _
+    refine ⟨regimeShiftStreamMember_rewardMatchesGoal idx s, fun _ => ?_⟩
+    refine ⟨⟨3, show 3 < 2 * 4 by decide, .probeHit2, regimeShiftStream_reach_hit2 idx, rfl,
+        regimeShiftStream_reward_ge_neg16 idx s⟩,
+      ⟨.inl f0, show Sum.inl f0 ∈ regimeShiftCounted by decide,
+        3, show 3 < 2 * 4 by decide, ?_⟩⟩
+    change -((regimeShiftStreamMember (.inl f0)).reward
+        ((regimeShiftStreamTrial factory).stateAt
+          (regimeShiftStreamTrial factory).agent (.inl f0) 3)) ≤
+      (regimeShiftStreamMember idx).reward s
+    rw [hAgentRew16]
+    exact regimeShiftStream_reward_ge_neg16 idx s
   · intro B hB
     have hEq := regimeShiftStream_keepsNothing_total factory B hB
     change (regimeShiftStreamTrial factory).totalStreamReward B <
@@ -873,12 +956,12 @@ private theorem regimeShiftStream_meets_of {AgentState : WireInterface → Type}
       · exact hSol3Inr (t1, t2)
       · exact hSol3Inr (t1, t2)
   · rintro (t1 | ⟨t1, t2⟩) n n' hle hlt hSame hs
-    · change n' + 0 < 4 at hlt
+    · have hlt4 : n' < 4 := by change n' + 0 + 1 < 4 at hlt; omega
       obtain ⟨h0, _, h2, _, h4, _, h6, _⟩ := regimeShiftStream_run_shape_inl t1
         (regimeShiftStreamTrial factory).agent
-      rcases nat_lt4_le_cases hle hlt with
+      rcases nat_lt4_le_cases hle hlt4 with
         rfl | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
-      · exact ⟨_, le_rfl, Nat.le_add_right _ _, hs⟩
+      · exact ⟨_, le_rfl, by omega, hs⟩
       · have hDiff := hSame 1 le_rfl (by decide : 1 < 4)
         change ((regimeShiftStreamMember (.inl t1)).run _ 2).1 =
           ((regimeShiftStreamMember (.inl t1)).run _ 0).1 at hDiff
@@ -903,21 +986,21 @@ private theorem regimeShiftStream_meets_of {AgentState : WireInterface → Type}
         change ((regimeShiftStreamMember (.inl t1)).run _ 6).1 =
           ((regimeShiftStreamMember (.inl t1)).run _ 4).1 at hDiff
         rw [h6, h4] at hDiff; cases hDiff
-    · change n' + 0 < 4 at hlt
+    · have hlt4 : n' < 4 := by change n' + 0 + 1 < 4 at hlt; omega
       obtain ⟨h0, _, h2, _, _, _, _, _⟩ := regimeShiftStream_run_shape_inr (t1, t2)
         (regimeShiftStreamTrial factory).agent
-      rcases nat_lt4_le_cases hle hlt with
+      rcases nat_lt4_le_cases hle hlt4 with
         rfl | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
-      · exact ⟨_, le_rfl, Nat.le_add_right _ _, hs⟩
+      · exact ⟨_, le_rfl, by omega, hs⟩
       · have hDiff := hSame 1 le_rfl (by decide : 1 < 4)
         change ((regimeShiftStreamMember (.inr (t1, t2))).run _ 2).1 =
           ((regimeShiftStreamMember (.inr (t1, t2))).run _ 0).1 at hDiff
         rw [h2, h0] at hDiff; cases hDiff
-      · exact ⟨2, le_rfl, Nat.le_add_right _ _, hSol2Inr (t1, t2)⟩
-      · exact ⟨3, le_rfl, Nat.le_add_right _ _, hSol3Inr (t1, t2)⟩
-      · exact ⟨2, le_rfl, Nat.le_add_right _ _, hSol2Inr (t1, t2)⟩
-      · exact ⟨3, le_rfl, Nat.le_add_right _ _, hSol3Inr (t1, t2)⟩
-      · exact ⟨3, le_rfl, Nat.le_add_right _ _, hSol3Inr (t1, t2)⟩
+      · exact ⟨2, le_rfl, by omega, hSol2Inr (t1, t2)⟩
+      · exact ⟨3, le_rfl, by omega, hSol3Inr (t1, t2)⟩
+      · exact ⟨2, le_rfl, by omega, hSol2Inr (t1, t2)⟩
+      · exact ⟨3, le_rfl, by omega, hSol3Inr (t1, t2)⟩
+      · exact ⟨3, le_rfl, by omega, hSol3Inr (t1, t2)⟩
 
 theorem v2WireFactory_regimeShift_meets_streamPostcondition :
     streamPostcondition.Meets (regimeShiftStreamTrial v2WireFactory) :=
@@ -934,7 +1017,7 @@ theorem regimeShiftStreamTrial_refutes_const {AgentState : WireInterface → Typ
     ¬ streamPostcondition.Meets
       (regimeShiftStreamTrial (constWireFactory AgentState init wireEnv)) := by
   intro hMeets
-  have hBeats := (streamPostcondition_meets.mp hMeets).2.2.2.2.2.2.1
+  have hBeats := (streamPostcondition_meets.mp hMeets).2.2.2.2.2.2.2.1
   have hKeeps := constWireFactory_streamAgent_keepsNothing init wireEnv
     binaryProbeWireInterface rfl 0
   exact Rat.lt_irrefl (hBeats _ hKeeps)

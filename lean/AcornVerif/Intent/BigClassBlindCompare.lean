@@ -239,7 +239,8 @@ theorem concealed_implies_goalsConcealed {w : Trial} (hPos : 0 < w.counted.lengt
       obtain ⟨ihS, ihM, ihG⟩ := ih (fun s hs => hu s (Nat.le_succ_of_le hs))
       have hStep1 : (R.run A (u + 1)).1 = actionTrace (w.member i) A (u + 1) := by
         change (R.run A u).1 ++ [(A.act (R.run A u).2 (given R A u)).1] =
-          actionTrace (w.member i) A u ++ [(A.act ((w.member i).run A u).2 (given (w.member i) A u)).1]
+          actionTrace (w.member i) A u ++
+            [(A.act ((w.member i).run A u).2 (given (w.member i) A u)).1]
         rw [ihS, ihM, ihG]
       have hStep2 : (R.run A (u + 1)).2 = ((w.member i).run A (u + 1)).2 := by
         change (A.act (R.run A u).2 (given R A u)).2 =
@@ -298,36 +299,173 @@ theorem attemptsRecur_iff {w : Trial} :
   · intro h A i n
     exact h i A n
 
-theorem mine_implies_theirs (w : Trial) (h : bigClass10.Meets w) :
-    bigClass10Blind.Meets w := by
-  obtain ⟨h1, h2, h3, h4, h5⟩ := bigClassWithShare_meets.mp h
+theorem mine_single_implies_theirs (w : Trial) (h : bigClass10.Meets w)
+    (hSingle : goalsConcealed.holds w) : bigClass10Blind.Meets w := by
+  obtain ⟨h1, _, h3, h4, h5⟩ := bigClassWithShare_meets.mp h
   exact bigClass10Blind_meets.mpr
     ⟨goalsReachable_implies_feasible h1,
-      goalsConcealed_implies_concealed h2,
-      frozenShareSmall10_iff_smallShare10.mp h3,
+      goalsConcealed_implies_concealed hSingle,
+      frozenShareSmall10_iff_smallShare10.mp
+        (situatedConcealedSmallShare_implies_frozenShareAtMost h3),
       successShows_iff.mp h4,
       attemptsRecur_iff.mp h5⟩
 
-theorem theirs_implies_mine (w : Trial) (h : bigClass10Blind.Meets w) :
-    bigClass10.Meets w := by
+theorem theirs_distinct_implies_mine (w : Trial) (h : bigClass10Blind.Meets w)
+    (hDist : countedDistinctMembers.holds w) : bigClass10.Meets w := by
   obtain ⟨h1, h2, h3, h4, h5⟩ := bigClass10Blind_meets.mp h
   exact bigClassWithShare_meets.mpr
     ⟨feasible_and_recurring_implies_goalsReachable h1 h5,
-      concealed_implies_goalsConcealed h3.1 h2,
-      frozenShareSmall10_iff_smallShare10.mpr h3,
+      hDist,
+      single_situation_implies_situatedConcealedSmallShare
+        (concealed_implies_goalsConcealed h3.1 h2)
+        (frozenShareSmall10_iff_smallShare10.mpr h3),
       successShows_iff.mpr h4,
       attemptsRecur_iff.mpr h5⟩
 
-theorem meets_iff (w : Trial) :
+theorem meets_iff_of_single_and_distinct (w : Trial) (hSingle : goalsConcealed.holds w)
+    (hDist : countedDistinctMembers.holds w) :
     bigClass10.Meets w ↔ bigClass10Blind.Meets w :=
-  ⟨mine_implies_theirs w, theirs_implies_mine w⟩
+  ⟨fun h => mine_single_implies_theirs w h hSingle,
+    fun h => theirs_distinct_implies_mine w h hDist⟩
 
-theorem fulfilled_iff (w : Trial) :
-    bigClass10.Fulfilled w ↔ bigClass10Blind.Fulfilled w := by
+theorem twoSitTenDoors_separates :
+    bigClass10.Meets (twoSitTenDoors List.sum 1) ∧
+      ¬ bigClass10Blind.Meets (twoSitTenDoors List.sum 1) := by
+  refine ⟨twoSitTenDoors_meets_bigClass10 List.sum 1, fun hB => ?_⟩
+  obtain ⟨_, hConc, _, _, _⟩ := bigClass10Blind_meets.mp hB
+  have hEq := hConc (false, tenZero) (true, tenZero) (always tenZero) 0
+    (fun s hs => by cases Nat.le_zero.mp hs; rfl)
+    (fun s hs => by cases Nat.le_zero.mp hs; rfl)
+  have hObs : (false, (none : Option Bool)) = (true, none) := congrArg Prod.fst hEq
+  cases (Prod.mk.inj hObs).1
+
+def duplicatedTenDoors : Trial :=
+  { tenDoors List.sum 1 with counted := List.finRange 10 ++ List.finRange 10 }
+
+theorem duplicatedTenDoors_separates :
+    bigClass10Blind.Meets duplicatedTenDoors ∧ ¬ bigClass10.Meets duplicatedTenDoors := by
   constructor
-  · intro h _
-    exact (mine_implies_theirs w ⟨(fun _ hd => nomatch hd), h (fun _ hd => nomatch hd)⟩).2
-  · intro h _
-    exact (theirs_implies_mine w ⟨(fun _ hd => nomatch hd), h (fun _ hd => nomatch hd)⟩).2
+  · have hBase := bigClassWithShare_meets.mp (tenDoors_meets_bigClass10 List.sum 1)
+    have hSingle : goalsConcealed.holds (tenDoors List.sum 1) := by
+      refine ⟨finWall 10, fun (A : Agent (Option Bool) (Fin 10)) (target : Fin 10) t h => ?_⟩
+      have hs : (finDoor 10 1 target).goal ((finDoor 10 1 target).run A t).1 = false :=
+        h t (Nat.le_refl t)
+      change ((finDoor 10 1 target).observe ((finDoor 10 1 target).run A t).1,
+          (finDoor 10 1 target).reward ((finDoor 10 1 target).run A t).1) =
+        ((finWall 10).observe ((finWall 10).run A t).1,
+          (finWall 10).reward ((finWall 10).run A t).1)
+      rw [← finDoor_run_wall 10 1 target A t h]
+      generalize ((finDoor 10 1 target).run A t).1 = s at hs
+      cases s with
+      | ask => rfl
+      | hit => exact Bool.noConfusion hs
+      | miss => rfl
+    refine bigClass10Blind_meets.mpr ⟨goalsReachable_implies_feasible hBase.1,
+      goalsConcealed_implies_concealed hSingle, ?_,
+      successShows_iff.mp hBase.2.2.2.1, attemptsRecur_iff.mp hBase.2.2.2.2⟩
+    refine ⟨by change 0 < (List.finRange 10 ++ List.finRange 10).length; simp,
+      2, by change 10 * 2 ≤ (List.finRange 10 ++ List.finRange 10).length; simp, ?_⟩
+    intro (B : Agent (Option Bool) (Fin 10)) hB n
+    have hBound := (situatedConcealedSmallShare_implies_frozenShareAtMost hBase.2.2.1)
+    obtain ⟨_, _, k, hk, hBk⟩ := hBound
+    have hkLe : k ≤ 1 := by
+      change 10 * k ≤ (List.finRange 10).length at hk
+      rw [List.length_finRange] at hk
+      omega
+    have hOne : (tenDoors List.sum 1).solvedCount B n ≤ 1 := Nat.le_trans (hBk B hB n) hkLe
+    have hApp :
+        ((List.finRange 10 ++ List.finRange 10).filter fun i : Fin 10 =>
+            (tenDoors List.sum 1).solves B i n).length =
+          ((List.finRange 10).filter fun i : Fin 10 =>
+              (tenDoors List.sum 1).solves B i n).length +
+            ((List.finRange 10).filter fun i : Fin 10 =>
+              (tenDoors List.sum 1).solves B i n).length := by
+      rw [List.filter_append, List.length_append]
+    change ((List.finRange 10 ++ List.finRange 10).filter fun i : Fin 10 =>
+      (tenDoors List.sum 1).solves B i n).length ≤ 2
+    rw [hApp]
+    change (tenDoors List.sum 1).solvedCount B n + (tenDoors List.sum 1).solvedCount B n ≤ 2
+    omega
+  · intro hM
+    have hNd : (List.finRange 10 ++ List.finRange 10).Nodup := (bigClassWithShare_meets.mp hM).2.1.1
+    have hDisj := (List.nodup_append.mp hNd).2.2
+    exact hDisj tenZero (List.mem_finRange tenZero) tenZero (List.mem_finRange tenZero) rfl
+
+def aliasedTwentyDoors : Trial where
+  Obs := Option Bool
+  Act := Fin 10
+  Index := Fin 20
+  member := fun i => finDoor 10 1 ⟨i.val % 10, Nat.mod_lt i.val (by decide)⟩
+  counted := List.finRange 20
+  length := 2
+  total := List.sum
+  horizon := 12
+  lapses := 0
+  agent := always tenZero
+
+theorem aliasedTwentyDoors_separates :
+    bigClass10Blind.Meets aliasedTwentyDoors ∧ ¬ bigClass10.Meets aliasedTwentyDoors := by
+  constructor
+  · refine bigClass10Blind_meets.mpr ⟨?_, ?_, ?_, ?_, ?_⟩
+    · intro (i : Fin 20)
+      let t : Fin 10 := ⟨i.val % 10, Nat.mod_lt i.val (by decide)⟩
+      refine ⟨[t], Nat.lt_succ_self 1, ?_⟩
+      change (finDoor 10 1 t).goal (bif t == t then Door.hit else Door.miss) = true
+      simp [finDoor]
+    · refine goalsConcealed_implies_concealed
+        ⟨finWall 10, fun (A : Agent (Option Bool) (Fin 10)) (i : Fin 20) t h => ?_⟩
+      let target : Fin 10 := ⟨i.val % 10, Nat.mod_lt i.val (by decide)⟩
+      have hs : (finDoor 10 1 target).goal ((finDoor 10 1 target).run A t).1 = false :=
+        h t (Nat.le_refl t)
+      change ((finDoor 10 1 target).observe ((finDoor 10 1 target).run A t).1,
+          (finDoor 10 1 target).reward ((finDoor 10 1 target).run A t).1) =
+        ((finWall 10).observe ((finWall 10).run A t).1,
+          (finWall 10).reward ((finWall 10).run A t).1)
+      rw [← finDoor_run_wall 10 1 target A t h]
+      generalize ((finDoor 10 1 target).run A t).1 = s at hs
+      cases s with
+      | ask => rfl
+      | hit => exact Bool.noConfusion hs
+      | miss => rfl
+    · refine ⟨by change 0 < (List.finRange 20).length; simp,
+        2, by change 10 * 2 ≤ (List.finRange 20).length; simp, ?_⟩
+      intro (B : Agent (Option Bool) (Fin 10)) hB n
+      have hSol : ∀ i : Fin 20, aliasedTwentyDoors.solves B i n =
+          (finGuess B n == ⟨i.val % 10, Nat.mod_lt i.val (by decide)⟩) := by
+        intro i
+        let target : Fin 10 := ⟨i.val % 10, Nat.mod_lt i.val (by decide)⟩
+        change (tenDoors List.sum 1).solves B target n = (finGuess B n == target)
+        exact (finDoors_solves 10 List.sum 1 (always tenZero) B target n).trans
+          (congrArg (· == target) (finKeepsNothing_tried 1 hB target n))
+      have hEq : aliasedTwentyDoors.solvedCount B n =
+          ((List.finRange 20).filter fun i : Fin 20 =>
+            finGuess B n == ⟨i.val % 10, Nat.mod_lt i.val (by decide)⟩).length := by
+        unfold Trial.solvedCount
+        congr 1
+        apply List.filter_congr
+        intro i _
+        exact hSol i
+      rw [hEq]
+      have hAll : ∀ g : Fin 10,
+          ((List.finRange 20).filter fun i : Fin 20 =>
+            g == ⟨i.val % 10, Nat.mod_lt i.val (by decide)⟩).length ≤ 2 := by
+        decide
+      exact hAll (finGuess B n)
+    · refine ⟨fun (o : Option Bool × Rat) => o.1 == some true,
+        fun (i : Fin 20) (A : Agent (Option Bool) (Fin 10)) t => ?_⟩
+      let target : Fin 10 := ⟨i.val % 10, Nat.mod_lt i.val (by decide)⟩
+      change ((finDoor 10 1 target).observe ((finDoor 10 1 target).run A t).1 == some true) =
+        (finDoor 10 1 target).goal ((finDoor 10 1 target).run A t).1
+      generalize ((finDoor 10 1 target).run A t).1 = s
+      cases s <;> rfl
+    · exact fun (i : Fin 20) (A : Agent (Option Bool) (Fin 10)) n =>
+        finDoor_ask 10 1 ⟨i.val % 10, Nat.mod_lt i.val (by decide)⟩ A n
+  · intro hM
+    have hDist := (bigClassWithShare_meets.mp hM).2.1.2
+    have h010 := hDist (⟨0, by decide⟩ : Fin 20) (List.mem_finRange _)
+      (⟨10, by decide⟩ : Fin 20) (List.mem_finRange _)
+      (show (⟨0, by decide⟩ : Fin 20) ≠ ⟨10, by decide⟩ by decide)
+    exact not_membersDistinct_of_indistinguishable aliasedTwentyDoors (fun _ _ => rfl)
+      (fun _ _ _ => rfl) h010
 
 end AcornVerif.Intent.BigClass.Compare
