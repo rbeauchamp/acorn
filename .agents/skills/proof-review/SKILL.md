@@ -73,11 +73,15 @@ default or structural constant under `packages/**`, `lean/Acorn/**`,
 Class-B audit, or mandatory `"reject"` for Class C regardless of author
 framing or discovery status); audit `"standing_refereed_adr0011"` Band-2
 pre-registrations against `docs/studies/autonomous-budget.json` and the
-orphan-study lock; verify `.github/CODEOWNERS` Tier-4 paths carry explicit
-human-owner confirmation recorded at a public GitHub URL (with zero
-autonomous "strictly tightening" carve-out); and emit Verdict `"reject"`
-directing an immediate `"status": "active"` -> `"status": "frozen"` freeze
-in `docs/studies/autonomous-budget.json` on any governance breach. Do not
+orphan-study lock; verify edits to `.github/CODEOWNERS` Tier-4 paths—every
+`.github/CODEOWNERS` path outside `ADR-0011`'s narrow Tier-2
+emergency-freeze and paired standing Band-2 or Class-B additions under
+`docs/studies/` (never mutating completed studies, editing caps, resetting
+counters, or unfreezing)—carry explicit human-owner confirmation recorded at
+a public GitHub URL (with zero autonomous "strictly tightening" carve-out);
+and emit Verdict `"reject"` directing an immediate
+`"status": "active"` -> `"status": "frozen"` freeze in
+`docs/studies/autonomous-budget.json` on any governance breach. Do not
 repair the work. Report a finding that discloses a security vulnerability
 through the private route `SECURITY.md` names, and say in the report only
 that a finding of that kind is open; the report is not clean until it is
@@ -89,13 +93,18 @@ as you read them.
 
 Write the report in the form the protocol and
 [the canonical referee prompt](../../../docs/referee-prompt.md) give: the
-head commit read; what is claimed; what is established, claim by claim, with
-the statement read; the applicable `ADR-0011` parameter provenance, Band-2
-pre-registration, Tier-4 non-self-modification, and governance-breach checks;
-what must change, each finding with its place, its reason and the correction
-it needs; and a verdict of accept, revise or reject. Every verdict—including
-`"reject"`—must post directly and unedited to GitHub (never discarded for
-referee shopping). A report that restates the gate's result is no report. For any pull request claiming discovery—or if you
+head commit, title, and description read; what is claimed; what is
+established, claim by claim, with the statement read; the applicable
+`ADR-0011` parameter provenance, Band-2 pre-registration, Tier-4
+non-self-modification, and governance-breach checks; what must change, each
+finding with its place, its reason and the correction it needs; and a
+verdict of accept, revise or reject (plus a freeze directive if any
+governance breach is detected). Every verdict—including `"reject"`—must post
+directly and unedited to GitHub (withholding only security disclosures and
+marked private material, and filing with the maintainers for paired unedited
+posting on discovery claims as below; never discarded for referee shopping).
+A report that restates the gate's result is no report. For any pull request
+claiming discovery—or if you
 intend to propose discovery placement on a non-claim pull request, in which case
 file privately with the maintainers without posting so a second blind referee is
 assigned—apply [A claim of discovery](../../../docs/review-protocol.md#a-claim-of-discovery):

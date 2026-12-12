@@ -22,11 +22,13 @@ runtime, learner, or agent numerical default or structural constant under
 requiring provenance audit under
 [ADR-0011](../../../docs/adr/0011-mechanism-backed-autonomy-and-provenance-budget.md),
 Tier-2 `"standing_refereed_adr0011"` Band-2 pre-registration, or Tier-4
-`.github/CODEOWNERS` edit), the short review from a reviewer assigned under
-the protocol's rule of assignment (with that rule governing when an
-uninvolved person is eligible and how the single-maintainer standing
-designation applies), or the maintainers' validation pipeline's review for
-an ordinary change that triggers none of those referee conditions. Any
+`.github/CODEOWNERS` path edit) or the short review (for an ordinary change
+triggering none of those referee conditions that did not pass the validation
+pipeline), each from a reviewer assigned under the protocol's rule of
+assignment (with that rule governing when an uninvolved person is eligible
+and how the single-maintainer standing designation applies), or the
+maintainers' validation pipeline's review for a pipeline-passed ordinary
+change that triggers none of those referee conditions. Any
 model reviewer must run in an independent fresh session that took no part
 in writing, fixing, or advising on the work (no same-session self-review).
 That review—a referee's report or short review comment on the pull request,
