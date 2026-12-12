@@ -588,6 +588,54 @@ private theorem bigClass_feasible :
 private def shrink3 (z : Int) : Int :=
   if 3 ≤ z then z - 3 else if z ≤ -3 then z + 3 else 0
 
+private theorem shrink3_natAbs (z : Int) : (shrink3 z).natAbs = z.natAbs - 3 := by
+  unfold shrink3
+  split <;> [omega; (split <;> omega)]
+
+private theorem shrink3_dist (z : Int) : (shrink3 z - z).natAbs ≤ 3 := by
+  unfold shrink3
+  split <;> [omega; (split <;> omega)]
+
+private theorem sep_shift_left (x y : Int) (hlo : 7 ≤ x.natAbs + y.natAbs)
+    (hhi : x.natAbs + y.natAbs ≤ 45) (hx : -42 ≤ x) :
+    1 ≤ (x - 3).natAbs + (shrink3 y).natAbs ∧ (x - 3).natAbs + (shrink3 y).natAbs ≤ 45 := by
+  rw [shrink3_natAbs]
+  generalize y.natAbs = yn at hlo hhi ⊢
+  omega
+
+private theorem sep_shift_right (x y : Int) (hlo : 7 ≤ x.natAbs + y.natAbs)
+    (hhi : x.natAbs + y.natAbs ≤ 45) (hx : x ≤ 42) :
+    1 ≤ (x + 3).natAbs + (shrink3 y).natAbs ∧ (x + 3).natAbs + (shrink3 y).natAbs ≤ 45 := by
+  rw [shrink3_natAbs]
+  generalize y.natAbs = yn at hlo hhi ⊢
+  omega
+
+private theorem natAbs_sub_neg_shift (a b : Int) (hlt : a < b) :
+    (a - 3 - a).natAbs ≤ 3 ∧ ¬ (a - 3 - b).natAbs ≤ 3 :=
+  ⟨by omega, by omega⟩
+
+private theorem natAbs_sub_pos_shift (a b : Int) (hlt : a < b) :
+    (b + 3 - b).natAbs ≤ 3 ∧ ¬ (b + 3 - a).natAbs ≤ 3 :=
+  ⟨by omega, by omega⟩
+
+private theorem natAbs_sub_wide (a b : Int) (ha : ¬ -42 ≤ a) (hb : ¬ b ≤ 42) :
+    ¬ (a - b).natAbs ≤ 3 := by
+  omega
+
+private theorem natAbs_toNat_512 (p : Int) (hp : p.natAbs ≤ 45) :
+    (512 + p).toNat < 1024 ∧
+      ((512 + p).toNat : Int) = 512 + p ∧
+      (((512 + p).toNat : Int) - 512).natAbs = p.natAbs := by
+  have hlt : (512 + p).toNat < 1024 := by omega
+  have heq : ((512 + p).toNat : Int) = 512 + p := by omega
+  refine ⟨hlt, heq, ?_⟩
+  rw [heq, Int.add_comm, Int.add_sub_cancel]
+
+private theorem natAbs_sub_512 (c p : Int) :
+    (c - (512 + p)).natAbs = (p - (c - 512)).natAbs := by
+  have h : c - (512 + p) = -(p - (c - 512)) := by omega
+  rw [h, Int.natAbs_neg]
+
 private theorem sep_offsets (x₁ y₁ x₂ y₂ : Int)
     (h1lo : 7 ≤ x₁.natAbs + y₁.natAbs) (h1hi : x₁.natAbs + y₁.natAbs ≤ 45)
     (h2lo : 7 ≤ x₂.natAbs + y₂.natAbs) (h2hi : x₂.natAbs + y₂.natAbs ≤ 45)
@@ -597,27 +645,19 @@ private theorem sep_offsets (x₁ y₁ x₂ y₂ : Int)
       ¬ ((px - x₁).natAbs ≤ 3 ∧ (py - y₁).natAbs ≤ 3 ↔
           (px - x₂).natAbs ≤ 3 ∧ (py - y₂).natAbs ≤ 3) := by
   by_cases h1 : -42 ≤ x₁
-  · refine ⟨x₁ - 3, shrink3 y₁, ?_, ?_, ?_⟩
-    · unfold shrink3; split <;> [omega; (split <;> omega)]
-    · unfold shrink3; split <;> [omega; (split <;> omega)]
-    · intro hiff
-      have hy : (shrink3 y₁ - y₁).natAbs ≤ 3 := by
-        unfold shrink3; split <;> [omega; (split <;> omega)]
-      have h2 := hiff.mp ⟨by omega, hy⟩
-      omega
+  · obtain ⟨hlo, hhi⟩ := sep_shift_left x₁ y₁ h1lo h1hi h1
+    obtain ⟨hself, hother⟩ := natAbs_sub_neg_shift x₁ x₂ hlt
+    exact ⟨x₁ - 3, shrink3 y₁, hlo, hhi,
+      fun hiff => hother (hiff.mp ⟨hself, shrink3_dist y₁⟩).1⟩
   · by_cases h2 : x₂ ≤ 42
-    · refine ⟨x₂ + 3, shrink3 y₂, ?_, ?_, ?_⟩
-      · unfold shrink3; split <;> [omega; (split <;> omega)]
-      · unfold shrink3; split <;> [omega; (split <;> omega)]
-      · intro hiff
-        have hy : (shrink3 y₂ - y₂).natAbs ≤ 3 := by
-          unfold shrink3; split <;> [omega; (split <;> omega)]
-        have h1' := hiff.mpr ⟨by omega, hy⟩
-        omega
-    · refine ⟨x₁, y₁, by omega, by omega, ?_⟩
-      intro hiff
-      have h2' := hiff.mp ⟨by omega, by omega⟩
-      omega
+    · obtain ⟨hlo, hhi⟩ := sep_shift_right x₂ y₂ h2lo h2hi h2
+      obtain ⟨hself, hother⟩ := natAbs_sub_pos_shift x₁ x₂ hlt
+      exact ⟨x₂ + 3, shrink3 y₂, hlo, hhi,
+        fun hiff => hother (hiff.mpr ⟨hself, shrink3_dist y₂⟩).1⟩
+    · refine ⟨x₁, y₁, Nat.le_trans (by decide) h1lo, h1hi, fun hiff => ?_⟩
+      have hx0 : (x₁ - x₁).natAbs ≤ 3 := by rw [Int.sub_self]; exact Nat.zero_le 3
+      have hy0 : (y₁ - y₁).natAbs ≤ 3 := by rw [Int.sub_self]; exact Nat.zero_le 3
+      exact natAbs_sub_wide x₁ x₂ h1 h2 (hiff.mp ⟨hx0, hy0⟩).1
 
 private theorem sep_boxPosition (t₁ t₂ : BigClassTarget) (hne : t₁ ≠ t₂) :
     ∃ sep : Host.BoxPosition bigClassConfig,
@@ -636,11 +676,15 @@ private theorem sep_boxPosition (t₁ t₂ : BigClassTarget) (hne : t₁ ≠ t�
     by_contra hBoth
     apply hne
     have hx : t₁.val.x.val = t₂.val.x.val := by
-      have : x₁ = x₂ := Classical.byContradiction fun h => hBoth (.inl h)
-      dsimp only [x₁, x₂] at this; omega
+      have hsub : t₁.val.x.val - 512 = t₂.val.x.val - 512 :=
+        Classical.byContradiction fun h => hBoth (.inl h)
+      exact (Int.sub_add_cancel t₁.val.x.val 512).symm.trans
+        ((congrArg (· + 512) hsub).trans (Int.sub_add_cancel t₂.val.x.val 512))
     have hy : t₁.val.y.val = t₂.val.y.val := by
-      have : y₁ = y₂ := Classical.byContradiction fun h => hBoth (.inr h)
-      dsimp only [y₁, y₂] at this; omega
+      have hsub : t₁.val.y.val - 512 = t₂.val.y.val - 512 :=
+        Classical.byContradiction fun h => hBoth (.inr h)
+      exact (Int.sub_add_cancel t₁.val.y.val 512).symm.trans
+        ((congrArg (· + 512) hsub).trans (Int.sub_add_cancel t₂.val.y.val 512))
     apply Subtype.ext
     cases h1 : t₁.val with
     | mk ax ay =>
@@ -659,35 +703,51 @@ private theorem sep_boxPosition (t₁ t₂ : BigClassTarget) (hne : t₁ ≠ t�
       · obtain ⟨px, py, hlo, hhi, hnot⟩ := sep_offsets x₂ y₂ x₁ y₁ h2lo h2hi h1lo h1hi hgt
         exact ⟨px, py, hlo, hhi, fun hiff => hnot hiff.symm⟩
     · rcases lt_or_gt_of_ne hyne with hlt | hgt
-      · obtain ⟨py, px, hlo, hhi, hnot⟩ :=
-          sep_offsets y₁ x₁ y₂ x₂ (by omega) (by omega) (by omega) (by omega) hlt
-        exact ⟨px, py, by omega, by omega, fun hiff => hnot ⟨fun ⟨a, b⟩ => (hiff.mp ⟨b, a⟩).symm,
-          fun ⟨a, b⟩ => (hiff.mpr ⟨b, a⟩).symm⟩⟩
-      · obtain ⟨py, px, hlo, hhi, hnot⟩ :=
-          sep_offsets y₂ x₂ y₁ x₁ (by omega) (by omega) (by omega) (by omega) hgt
-        exact ⟨px, py, by omega, by omega, fun hiff => hnot ⟨fun ⟨a, b⟩ => (hiff.mpr ⟨b, a⟩).symm,
-          fun ⟨a, b⟩ => (hiff.mp ⟨b, a⟩).symm⟩⟩
+      · obtain ⟨py, px, hlo, hhi, hnot⟩ := sep_offsets y₁ x₁ y₂ x₂
+          (Nat.add_comm x₁.natAbs y₁.natAbs ▸ h1lo)
+          (Nat.add_comm x₁.natAbs y₁.natAbs ▸ h1hi)
+          (Nat.add_comm x₂.natAbs y₂.natAbs ▸ h2lo)
+          (Nat.add_comm x₂.natAbs y₂.natAbs ▸ h2hi) hlt
+        exact ⟨px, py, Nat.add_comm py.natAbs px.natAbs ▸ hlo,
+          Nat.add_comm py.natAbs px.natAbs ▸ hhi, fun hiff =>
+            hnot ⟨fun ⟨a, b⟩ => (hiff.mp ⟨b, a⟩).symm,
+              fun ⟨a, b⟩ => (hiff.mpr ⟨b, a⟩).symm⟩⟩
+      · obtain ⟨py, px, hlo, hhi, hnot⟩ := sep_offsets y₂ x₂ y₁ x₁
+          (Nat.add_comm x₂.natAbs y₂.natAbs ▸ h2lo)
+          (Nat.add_comm x₂.natAbs y₂.natAbs ▸ h2hi)
+          (Nat.add_comm x₁.natAbs y₁.natAbs ▸ h1lo)
+          (Nat.add_comm x₁.natAbs y₁.natAbs ▸ h1hi) hgt
+        exact ⟨px, py, Nat.add_comm py.natAbs px.natAbs ▸ hlo,
+          Nat.add_comm py.natAbs px.natAbs ▸ hhi, fun hiff =>
+            hnot ⟨fun ⟨a, b⟩ => (hiff.mpr ⟨b, a⟩).symm,
+              fun ⟨a, b⟩ => (hiff.mp ⟨b, a⟩).symm⟩⟩
   obtain ⟨px, py, hlo, hhi, hnot⟩ := hXY
+  obtain ⟨hpxLt, hpxEq, hpxDist⟩ :=
+    natAbs_toNat_512 px (Nat.le_trans (Nat.le_add_right _ _) hhi)
+  obtain ⟨hpyLt, hpyEq, hpyDist⟩ :=
+    natAbs_toNat_512 py (Nat.le_trans (Nat.le_add_left _ _) hhi)
   let sep : Host.BoxPosition bigClassConfig :=
-    ⟨⟨(512 + px).toNat, by rw [bigClassConfig_side]; omega⟩,
-     ⟨(512 + py).toNat, by rw [bigClassConfig_side]; omega⟩⟩
+    ⟨⟨(512 + px).toNat, by rw [bigClassConfig_side]; exact hpxLt⟩,
+     ⟨(512 + py).toNat, by rw [bigClassConfig_side]; exact hpyLt⟩⟩
   refine ⟨sep, ?_, ?_, ?_⟩
-  · unfold boxDist; rw [bigClassConfig_center_x, bigClassConfig_center_y]; dsimp only [sep]; omega
+  · unfold boxDist
+    rw [bigClassConfig_center_x, bigClassConfig_center_y]
+    change 1 ≤ (((512 + px).toNat : Int) - 512).natAbs + (((512 + py).toNat : Int) - 512).natAbs
+    rw [hpxDist, hpyDist]
+    exact hlo
   · unfold boxDist bigClassCap
-    rw [bigClassConfig_center_x, bigClassConfig_center_y]; dsimp only [sep]; omega
+    rw [bigClassConfig_center_x, bigClassConfig_center_y]
+    change (((512 + px).toNat : Int) - 512).natAbs + (((512 + py).toNat : Int) - 512).natAbs ≤ 45
+    rw [hpxDist, hpyDist]
+    exact hhi
   · intro hiff
     apply hnot
-    have hpx : sep.position.x.val = 512 + px := by
-      change ((512 + px).toNat : Int) = 512 + px; omega
-    have hpy : sep.position.y.val = 512 + py := by
-      change ((512 + py).toNat : Int) = 512 + py; omega
+    have hpx : sep.position.x.val = 512 + px := hpxEq
+    have hpy : sep.position.y.val = 512 + py := hpyEq
     unfold InGoalBox FeatureConstants.reachRadius at hiff
     rw [hpx, hpy] at hiff
-    have hx1 : (t₁.val.x.val - (512 + px)).natAbs = (px - x₁).natAbs := by dsimp only [x₁]; omega
-    have hy1 : (t₁.val.y.val - (512 + py)).natAbs = (py - y₁).natAbs := by dsimp only [y₁]; omega
-    have hx2 : (t₂.val.x.val - (512 + px)).natAbs = (px - x₂).natAbs := by dsimp only [x₂]; omega
-    have hy2 : (t₂.val.y.val - (512 + py)).natAbs = (py - y₂).natAbs := by dsimp only [y₂]; omega
-    rw [hx1, hy1, hx2, hy2] at hiff
+    rw [natAbs_sub_512 t₁.val.x.val px, natAbs_sub_512 t₁.val.y.val py,
+      natAbs_sub_512 t₂.val.x.val px, natAbs_sub_512 t₂.val.y.val py] at hiff
     exact hiff
 
 private theorem path_succ_shift (w : Kernel.World Grid.interface) (s : w.State)
