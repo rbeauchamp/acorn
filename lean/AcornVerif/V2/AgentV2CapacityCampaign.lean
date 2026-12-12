@@ -878,6 +878,7 @@ noncomputable def SlotCodeSpec.stationaryBigCampaign
       cover := 1
       covered := spec.covered
       members := Finset.univ
+      distinct := spec.distinct
       beyond := by
         rw [Finset.card_univ, Fintype.card_fin, Nat.one_pow, Nat.mul_one]
         calc 2 ^ (budget.mutableBits + margin)

@@ -460,41 +460,28 @@ def hiddenReplayPartition (iface : PolyInterface) :
     cases hL; cases hP
     rfl
 
-def hiddenReplay_onceOnly (iface : PolyInterface) :
-    OnceOnlyNoReplay (hiddenReplayAgent iface) (hiddenReplayPartition iface) Unit where
-  Inv _ := True
-  inv_init := trivial
-  inv_step _ _ _ := trivial
-  stages := [⟨.direct () .arriving, fun st p => ((hiddenReplayAgent iface).act st p).2⟩]
-  exec_sound _ _ _ := rfl
-  stages_sound st hMem := by
-    rw [List.mem_singleton] at hMem
-    subst hMem
-    trivial
-  onceOnly := by
-    refine ⟨?_, List.nodup_singleton ()⟩
-    intro s src hMem
-    simp only [stageEvents, List.map_singleton, List.mem_singleton] at hMem
-    exact (ConsumptionEvent.direct.inj hMem).2
-  noReset := by
-    intro hMem
-    simp only [stageEvents, List.map_singleton, List.mem_singleton] at hMem
-    cases hMem
-  pending_overwrite := ⟨fun _ _ _ p _ => some p, fun _ _ _ => rfl⟩
-
-theorem hiddenReplayAgent_admits_onceOnly_and_pendingMarkovOverwrite (iface : PolyInterface) :
-    Nonempty (OnceOnlyNoReplay (hiddenReplayAgent iface) (hiddenReplayPartition iface) Unit) ∧
+theorem hiddenReplayAgent_refuted_by_onceOnlyNoReplay (iface : PolyInterface) :
+    (∀ (Site : Type), IsEmpty (OnceOnlyNoReplay (hiddenReplayAgent iface)
+      (hiddenReplayPartition iface) Site)) ∧
       PendingMarkovOverwrite (hiddenReplayAgent iface) (hiddenReplayPartition iface)
         (fun _ => True) ∧
       ∀ percepts t, (driven (hiddenReplayAgent iface) percepts t).replayLog.length = t := by
-  refine ⟨⟨hiddenReplay_onceOnly iface⟩,
-    ⟨fun _ _ _ p _ => some p, fun _ _ _ => rfl⟩, ?_⟩
-  intro percepts t
-  induction t with
-  | zero => rfl
-  | succ t ih =>
-    change (percepts t :: (driven (hiddenReplayAgent iface) percepts t).replayLog).length = t + 1
-    simp [ih]
+  have hLen : ∀ percepts t,
+      (driven (hiddenReplayAgent iface) percepts t).replayLog.length = t := by
+    intro percepts t
+    induction t with
+    | zero => rfl
+    | succ t ih =>
+      change (percepts t :: (driven (hiddenReplayAgent iface) percepts t).replayLog).length = t + 1
+      simp [ih]
+  refine ⟨fun Site => ⟨fun c => OnceOnlyNoReplay.not_of_unbounded_learned
+      (agent := hiddenReplayAgent iface) (part := hiddenReplayPartition iface) (Site := Site)
+      List.length (fun _ => rewardPercept iface Binary32.zero)
+      (fun n => ⟨n, by
+        change n ≤ (driven (hiddenReplayAgent iface) _ n).replayLog.length
+        rw [hLen]⟩) ⟨c⟩⟩,
+    ⟨fun _ _ _ p _ => some p, fun _ _ _ => rfl⟩,
+    hLen⟩
 
 def trivialWithinBoundTrial : StreamTrial :=
   { streamBase with WithinBound := (· = streamLearner) }

@@ -415,6 +415,42 @@ theorem oneStreamView_nonConstant_fakePlanDecrement :
       OneStreamImplementation.oneStreamView oneStreamImplementation.subject :=
   oneStreamImplementation.nonConstant_of_refuted oneStreamView_refutes_fakePlanDecrement
 
+theorem oneStreamView_refutes_counterStub :
+    ¬ oneStreamDeliverable.record.Meets
+      (OneStreamImplementation.oneStreamView
+        OneStreamImplementation.counterStubV2WireFactory) :=
+  OneStreamImplementation.oneStreamView_refutes_counterStub
+
+theorem oneStreamView_nonConstant_counterStub :
+    OneStreamImplementation.oneStreamView
+        OneStreamImplementation.counterStubV2WireFactory ≠
+      OneStreamImplementation.oneStreamView oneStreamImplementation.subject :=
+  oneStreamImplementation.nonConstant_of_refuted oneStreamView_refutes_counterStub
+
+theorem oneStreamView_refutes_hiddenResetKeepPrev :
+    ¬ oneStreamDeliverable.record.Meets
+      (OneStreamImplementation.oneStreamView
+        OneStreamImplementation.hiddenResetKeepPrevV2WireFactory) :=
+  OneStreamImplementation.oneStreamView_refutes_hiddenResetKeepPrev
+
+theorem oneStreamView_nonConstant_hiddenResetKeepPrev :
+    OneStreamImplementation.oneStreamView
+        OneStreamImplementation.hiddenResetKeepPrevV2WireFactory ≠
+      OneStreamImplementation.oneStreamView oneStreamImplementation.subject :=
+  oneStreamImplementation.nonConstant_of_refuted oneStreamView_refutes_hiddenResetKeepPrev
+
+theorem oneStreamView_refutes_stalePrevReplay :
+    ¬ oneStreamDeliverable.record.Meets
+      (OneStreamImplementation.oneStreamView
+        OneStreamImplementation.stalePrevReplayV2WireFactory) :=
+  OneStreamImplementation.oneStreamView_refutes_stalePrevReplay
+
+theorem oneStreamView_nonConstant_stalePrevReplay :
+    OneStreamImplementation.oneStreamView
+        OneStreamImplementation.stalePrevReplayV2WireFactory ≠
+      OneStreamImplementation.oneStreamView oneStreamImplementation.subject :=
+  oneStreamImplementation.nonConstant_of_refuted oneStreamView_refutes_stalePrevReplay
+
 def streamPostconditionView (factory : WireFactoryFn) :
     AcornVerif.Intent.StreamPostcondition.StreamTrial :=
   StreamPostconditionImplementation.wireFactoryStreamPerceivingView
