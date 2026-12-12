@@ -64,14 +64,37 @@ structure AutonomousBudget where
 structure Band2StudyRecord where
   studyId : String
   protocolRevision : Nat
+  seedCount : Nat
   status : StudyStatus
   evaluatedCommit : String
   acceptanceStanding : String
   ownerRunAuthorization : String
   stage2IsolationOk : Bool
+  seedsSha256 : String
   hasResultsFile : Bool
   hasValidRawManifest : Bool
   rawManifestSha256 : Option String
+  deriving BEq, DecidableEq
+
+structure CompletedBand2Pin where
+  studyId : String
+  protocolRevision : Nat
+  seedCount : Nat
+  evaluatedCommit : String
+  seedsSha256 : String
+  rawManifestSha256 : String
+  deriving BEq, DecidableEq
+
+structure LegacySeedPin where
+  studyId : String
+  seedCount : Nat
+  seedsSha256 : String
+  deriving BEq, DecidableEq
+
+structure LegacySeedRecord where
+  studyId : String
+  seedCount : Nat
+  seedsSha256 : String
   deriving BEq, DecidableEq
 
 @[expose] def legacyPreManifestStudySlugs : List String := [
@@ -80,13 +103,28 @@ structure Band2StudyRecord where
   "repeated-visits-vs-chance"
 ]
 
-@[expose] def immutableCompletedBand2Pins : List (String × String × String) := [
-  ("v2-baseline-diagnostic",
-    "022d18328af8f340063d33fa93d4b3e9ec751322",
-    "f9536964d760158947531bde7e93dcb156aac7d747a79c571987130f12c1deb5"),
-  ("r2a2cap-v2-band2-diagnostic",
-    "8150a5325ef32c6636ba2d955a8985260c56946a",
-    "72cc4c8497ff4f1b308d9bbbff7c18cadfe8f529f80b663cb8529675bd5b3f83")
+@[expose] def immutableCompletedBand2Pins : List CompletedBand2Pin := [
+  { studyId := "v2-baseline-diagnostic"
+    protocolRevision := 1
+    seedCount := 20
+    evaluatedCommit := "022d18328af8f340063d33fa93d4b3e9ec751322"
+    seedsSha256 := "199a7482f123e4989a64ea1ef169f4386f9c1bc09bddea7fda89ef626336fda6"
+    rawManifestSha256 := "f9536964d760158947531bde7e93dcb156aac7d747a79c571987130f12c1deb5" },
+  { studyId := "r2a2cap-v2-band2-diagnostic"
+    protocolRevision := 1
+    seedCount := 20
+    evaluatedCommit := "8150a5325ef32c6636ba2d955a8985260c56946a"
+    seedsSha256 := "e2e0e75c39ddc0ecf5d41ea64e7a1bf88002e79646d7a683a5bb23894378c2ad"
+    rawManifestSha256 := "72cc4c8497ff4f1b308d9bbbff7c18cadfe8f529f80b663cb8529675bd5b3f83" }
+]
+
+@[expose] def immutableLegacySeedPins : List LegacySeedPin := [
+  { studyId := "first-pass-vs-chance"
+    seedCount := 20
+    seedsSha256 := "2bb577cc5e7ad9813de9215cd4c7d160b77782540a6c2bcffe73d78257c976df" },
+  { studyId := "repeated-visits-vs-chance"
+    seedCount := 20
+    seedsSha256 := "c7cc8452dfd50dc95924b718aba2f44a5568a7f3d17f608d3044c5ddca048c85" }
 ]
 
 @[expose] def isAsciiDigit (c : Char) : Bool :=
@@ -477,7 +515,9 @@ def expectedBand2Seed (slug : String) (protocolRevision idx : Nat) : Except Stri
 
 @[expose] def checkStudiesAndBudgetPure (budget : AutonomousBudget)
     (band2Studies : List Band2StudyRecord) (classBSlugs : List String)
-    (pins : List (String × String × String) := immutableCompletedBand2Pins) :
+    (pins : List CompletedBand2Pin := immutableCompletedBand2Pins)
+    (legacySeeds : List LegacySeedRecord := [])
+    (legacyPins : List LegacySeedPin := immutableLegacySeedPins) :
     Except String Unit :=
   match checkBudgetPure budget with
   | .error msg => .error msg
@@ -536,22 +576,43 @@ def expectedBand2Seed (slug : String) (protocolRevision idx : Nat) : Except Stri
                 | some orphanRef =>
                   .error s!"study-audit: history class_b_promotion '{orphanRef}' has no matching dossier under docs/studies/class-b/{orphanRef}/"
                 | none =>
-                  let rec checkPins : List (String × String × String) → Except String Unit
+                  let rec checkPins : List CompletedBand2Pin → Except String Unit
                     | [] => .ok ()
-                    | (pinSlug, pinCommit, pinRawSha) :: rest =>
-                      match band2Studies.find? (fun s => s.studyId == pinSlug) with
+                    | pin :: rest =>
+                      match band2Studies.find? (fun s => s.studyId == pin.studyId) with
                       | none =>
-                        .error s!"study-audit: immutable completed Band-2 study '{pinSlug}' is missing"
+                        .error s!"study-audit: immutable completed Band-2 study '{pin.studyId}' is missing"
                       | some s =>
                         if s.status != .completed then
-                          .error s!"study-audit: immutable completed Band-2 study '{pinSlug}' must remain completed"
-                        else if s.evaluatedCommit != pinCommit then
-                          .error s!"study-audit: immutable Band-2 study '{pinSlug}' evaluated_commit was modified"
-                        else if s.rawManifestSha256 != some pinRawSha then
-                          .error s!"study-audit: immutable Band-2 study '{pinSlug}' raw-manifest.sha256 digest was modified"
+                          .error s!"study-audit: immutable completed Band-2 study '{pin.studyId}' must remain completed"
+                        else if s.protocolRevision != pin.protocolRevision then
+                          .error s!"study-audit: immutable Band-2 study '{pin.studyId}' protocol_revision was modified"
+                        else if s.seedCount != pin.seedCount then
+                          .error s!"study-audit: immutable Band-2 study '{pin.studyId}' seed_count was modified"
+                        else if s.evaluatedCommit != pin.evaluatedCommit then
+                          .error s!"study-audit: immutable Band-2 study '{pin.studyId}' evaluated_commit was modified"
+                        else if s.seedsSha256 != pin.seedsSha256 then
+                          .error s!"study-audit: immutable Band-2 study '{pin.studyId}' seeds.txt digest was modified"
+                        else if s.rawManifestSha256 != some pin.rawManifestSha256 then
+                          .error s!"study-audit: immutable Band-2 study '{pin.studyId}' raw-manifest.sha256 digest was modified"
                         else
                           checkPins rest
-                  checkPins pins
+                  let rec checkLegacyPins : List LegacySeedPin → Except String Unit
+                    | [] => .ok ()
+                    | pin :: rest =>
+                      match legacySeeds.find? (fun r => r.studyId == pin.studyId) with
+                      | none =>
+                        .error s!"study-audit: immutable legacy study '{pin.studyId}' requires tracked seeds.txt"
+                      | some r =>
+                        if r.seedCount != pin.seedCount then
+                          .error s!"study-audit: immutable legacy study '{pin.studyId}' seeds.txt count was modified"
+                        else if r.seedsSha256 != pin.seedsSha256 then
+                          .error s!"study-audit: immutable legacy study '{pin.studyId}' seeds.txt digest was modified"
+                        else
+                          checkLegacyPins rest
+                  match checkPins pins with
+                  | .error msg => .error msg
+                  | .ok () => checkLegacyPins legacyPins
 
 private def checkAllowedKeys (context : String) (obj : Std.TreeMap.Raw String Json compare)
     (allowed : List String) : Except String Unit := do
@@ -735,6 +796,7 @@ def check (tracked : Array String) (repoRoot : System.FilePath := ".") : IO Unit
         | _ =>
           throw (IO.userError s!"study-audit: stray top-level file under docs/studies/: {path}")
   let mut band2Studies : List Band2StudyRecord := []
+  let mut legacySeeds : List LegacySeedRecord := []
   let mut allSeedSources : List (String × List String) := []
   for slug in studySlugs.qsort (· < ·) do
     let manifestRel := s!"docs/studies/{slug}/study-manifest.json"
@@ -780,6 +842,7 @@ def check (tracked : Array String) (repoRoot : System.FilePath := ".") : IO Unit
         let stage2IsoOk ← IO.ofExcept (checkStage2Isolation manifestRel mObj)
         let seedsText ← IO.FS.readFile (repoRoot / seedsRel)
         let actualSeeds := splitContentLines seedsText
+        let seedsSha256 := AcornArtifactCache.sha256String seedsText
         let mut expectedSeeds : List String := []
         for idx in [:seedCount] do
           expectedSeeds := (← IO.ofExcept (expectedBand2Seed slug protocolRev idx)) :: expectedSeeds
@@ -807,11 +870,13 @@ def check (tracked : Array String) (repoRoot : System.FilePath := ".") : IO Unit
         band2Studies := {
           studyId
           protocolRevision := protocolRev
+          seedCount
           status
           evaluatedCommit
           acceptanceStanding
           ownerRunAuthorization := ownerRunAuth
           stage2IsolationOk := stage2IsoOk
+          seedsSha256
           hasResultsFile := hasResults
           hasValidRawManifest := hasValidRaw
           rawManifestSha256 := rawSha?
@@ -827,7 +892,13 @@ def check (tracked : Array String) (repoRoot : System.FilePath := ".") : IO Unit
     else if legacyPreManifestStudySlugs.contains slug then
       if trackedSet.contains seedsRel then
         let seedsText ← IO.FS.readFile (repoRoot / seedsRel)
-        allSeedSources := (seedsRel, splitContentLines seedsText) :: allSeedSources
+        let actualSeeds := splitContentLines seedsText
+        allSeedSources := (seedsRel, actualSeeds) :: allSeedSources
+        legacySeeds := {
+          studyId := slug
+          seedCount := actualSeeds.length
+          seedsSha256 := AcornArtifactCache.sha256String seedsText
+        } :: legacySeeds
     else
       throw (IO.userError s!"study-audit: study directory docs/studies/{slug}/ lacks required study-manifest.json")
   IO.ofExcept (checkGlobalSeedDisjointness allSeedSources.reverse)
@@ -841,7 +912,8 @@ def check (tracked : Array String) (repoRoot : System.FilePath := ".") : IO Unit
     let files := ((classBFilesBySlug.get? slug).getD #[]).toList
     unless files.any (·.endsWith ".md") do
       throw (IO.userError s!"study-audit: Class-B dossier docs/studies/class-b/{slug}/ requires a tracked Markdown dossier")
-  IO.ofExcept (checkStudiesAndBudgetPure budget band2Studies.reverse sortedClassB)
+  IO.ofExcept (checkStudiesAndBudgetPure budget band2Studies.reverse sortedClassB
+    immutableCompletedBand2Pins legacySeeds.reverse immutableLegacySeedPins)
 
 private def sampleCaps : BudgetCaps := {
   maxBand2Cycles := 2
@@ -869,14 +941,18 @@ private def sampleCommit : String := "692dd2aa4084062199c637b54edb64b71843e839"
 
 private def sampleSha : String := "f9536964d760158947531bde7e93dcb156aac7d747a79c571987130f12c1deb5"
 
+private def sampleSeedsSha : String := "199a7482f123e4989a64ea1ef169f4386f9c1bc09bddea7fda89ef626336fda6"
+
 private def samplePreRegStudy (slug auth : String) : Band2StudyRecord := {
   studyId := slug
   protocolRevision := 1
+  seedCount := 20
   status := .preRegistered
   evaluatedCommit := sampleCommit
   acceptanceStanding := "none"
   ownerRunAuthorization := auth
   stage2IsolationOk := true
+  seedsSha256 := sampleSeedsSha
   hasResultsFile := false
   hasValidRawManifest := false
   rawManifestSha256 := none
@@ -885,11 +961,13 @@ private def samplePreRegStudy (slug auth : String) : Band2StudyRecord := {
 private def sampleCompletedStudy (slug auth : String) : Band2StudyRecord := {
   studyId := slug
   protocolRevision := 1
+  seedCount := 20
   status := .completed
   evaluatedCommit := sampleCommit
   acceptanceStanding := "none"
   ownerRunAuthorization := auth
   stage2IsolationOk := true
+  seedsSha256 := sampleSeedsSha
   hasResultsFile := true
   hasValidRawManifest := true
   rawManifestSha256 := some sampleSha
@@ -937,13 +1015,13 @@ private theorem selfCheck_studyAudit_primitives :
 
 private theorem selfCheck_studyAudit_budget_and_orphan_lock :
     let okOnePre := checkStudiesAndBudgetPure sampleCleanBudget
-      [sampleCompletedStudy "s0" "authorized_2026-12-10", samplePreRegStudy "s1" "pending"] [] []
+      [sampleCompletedStudy "s0" "authorized_2026-12-10", samplePreRegStudy "s1" "pending"] [] [] [] []
     let twoPre := checkStudiesAndBudgetPure sampleCleanBudget
-      [samplePreRegStudy "s1" "pending", samplePreRegStudy "s2" "pending"] [] []
+      [samplePreRegStudy "s1" "pending", samplePreRegStudy "s2" "pending"] [] [] [] []
     let completedPending := checkStudiesAndBudgetPure sampleCleanBudget
-      [sampleCompletedStudy "s0" "pending"] [] []
+      [sampleCompletedStudy "s0" "pending"] [] [] [] []
     let completedDelegated := checkStudiesAndBudgetPure sampleCleanBudget
-      [sampleCompletedStudy "s0" "delegated_overnight_2026-12-11"] [] []
+      [sampleCompletedStudy "s0" "delegated_overnight_2026-12-11"] [] [] [] []
     let standingOkBudget : AutonomousBudget := {
       sampleCleanBudget with
       counters := { band2Cycles := 1, classBPrs := 1, classBConstants := 2, classBByOr := [("OR-4", 1)] }
@@ -990,36 +1068,67 @@ private theorem selfCheck_studyAudit_budget_and_orphan_lock :
       { sampleCleanBudget with
         status := .frozen
         history := [{ event := .freeze, ref := "breach-0", url := "https://github.com/rbeauchamp/acorn/issues/620", orId := none, constants := none }] }
-      [] ["sneaky-class-b"] []
-    let pinCheckOk := checkStudiesAndBudgetPure sampleCleanBudget
-      [sampleCompletedStudy "s0" "authorized_2026-12-10"] [] [("s0", sampleCommit, sampleSha)]
-    let pinCheckMutated := checkStudiesAndBudgetPure sampleCleanBudget
-      [{ sampleCompletedStudy "s0" "authorized_2026-12-10" with rawManifestSha256 := some "0000000000000000000000000000000000000000000000000000000000000000" }]
-      [] [("s0", sampleCommit, sampleSha)]
+      [] ["sneaky-class-b"] [] [] []
     okOnePre.isOk = true ∧
     twoPre.isOk = false ∧
     completedPending.isOk = false ∧
     completedDelegated.isOk = true ∧
     (checkStudiesAndBudgetPure standingOkBudget
-      [samplePreRegStudy "s1" "standing_refereed_adr0011"] ["or4-fix"] []).isOk = true ∧
+      [samplePreRegStudy "s1" "standing_refereed_adr0011"] ["or4-fix"] [] [] []).isOk = true ∧
     (checkStudiesAndBudgetPure sampleCleanBudget
-      [samplePreRegStudy "s1" "standing_refereed_adr0011"] [] []).isOk = false ∧
-    (checkStudiesAndBudgetPure overCapBudget [] [] []).isOk = false ∧
+      [samplePreRegStudy "s1" "standing_refereed_adr0011"] [] [] [] []).isOk = false ∧
+    (checkStudiesAndBudgetPure overCapBudget [] [] [] [] []).isOk = false ∧
     (checkStudiesAndBudgetPure frozenWithPrior
-      [samplePreRegStudy "s1" "standing_refereed_adr0011"] ["or4-fix"] []).isOk = true ∧
+      [samplePreRegStudy "s1" "standing_refereed_adr0011"] ["or4-fix"] [] [] []).isOk = true ∧
     (checkStudiesAndBudgetPure frozenPostAlloc
       [sampleCompletedStudy "s1" "standing_refereed_adr0011",
-        samplePreRegStudy "s2" "standing_refereed_adr0011"] ["or4-fix"] []).isOk = false ∧
+        samplePreRegStudy "s2" "standing_refereed_adr0011"] ["or4-fix"] [] [] []).isOk = false ∧
     (checkStudiesAndBudgetPure frozenPostAllocRefreeze
       [sampleCompletedStudy "s1" "standing_refereed_adr0011",
-        samplePreRegStudy "s2" "standing_refereed_adr0011"] ["or4-fix"] []).isOk = false ∧
+        samplePreRegStudy "s2" "standing_refereed_adr0011"] ["or4-fix"] [] [] []).isOk = false ∧
     (checkStudiesAndBudgetPure unfreezeWithoutReset
-      [samplePreRegStudy "s1" "standing_refereed_adr0011"] ["or4-fix"] []).isOk = false ∧
+      [samplePreRegStudy "s1" "standing_refereed_adr0011"] ["or4-fix"] [] [] []).isOk = false ∧
     (checkStudiesAndBudgetPure resetAfterFreeze
-      [sampleCompletedStudy "s1" "standing_refereed_adr0011"] ["or4-fix"] []).isOk = true ∧
-    frozenUnrecordedClassB.isOk = false ∧
-    pinCheckOk.isOk = true ∧
-    pinCheckMutated.isOk = false := by
+      [sampleCompletedStudy "s1" "standing_refereed_adr0011"] ["or4-fix"] [] [] []).isOk = true ∧
+    frozenUnrecordedClassB.isOk = false := by
+  decide
+
+private theorem selfCheck_studyAudit_historical_seed_pins :
+    let baseStudy := sampleCompletedStudy "s0" "authorized_2026-12-10"
+    let band2Pin : CompletedBand2Pin := {
+      studyId := "s0"
+      protocolRevision := 1
+      seedCount := 20
+      evaluatedCommit := sampleCommit
+      seedsSha256 := sampleSeedsSha
+      rawManifestSha256 := sampleSha
+    }
+    let badSha := "0000000000000000000000000000000000000000000000000000000000000000"
+    let legacyPin : LegacySeedPin := {
+      studyId := "first-pass-vs-chance"
+      seedCount := 20
+      seedsSha256 := sampleSeedsSha
+    }
+    let legacyOk : LegacySeedRecord := {
+      studyId := "first-pass-vs-chance"
+      seedCount := 20
+      seedsSha256 := sampleSeedsSha
+    }
+    (checkStudiesAndBudgetPure sampleCleanBudget [baseStudy] [] [band2Pin] [legacyOk] [legacyPin]).isOk = true ∧
+    (checkStudiesAndBudgetPure sampleCleanBudget
+      [{ baseStudy with rawManifestSha256 := some badSha }] [] [band2Pin] [legacyOk] [legacyPin]).isOk = false ∧
+    (checkStudiesAndBudgetPure sampleCleanBudget
+      [{ baseStudy with protocolRevision := 2 }] [] [band2Pin] [legacyOk] [legacyPin]).isOk = false ∧
+    (checkStudiesAndBudgetPure sampleCleanBudget
+      [{ baseStudy with seedCount := 1 }] [] [band2Pin] [legacyOk] [legacyPin]).isOk = false ∧
+    (checkStudiesAndBudgetPure sampleCleanBudget
+      [{ baseStudy with seedsSha256 := badSha }] [] [band2Pin] [legacyOk] [legacyPin]).isOk = false ∧
+    (checkStudiesAndBudgetPure sampleCleanBudget
+      [baseStudy] [] [band2Pin] [] [legacyPin]).isOk = false ∧
+    (checkStudiesAndBudgetPure sampleCleanBudget
+      [baseStudy] [] [band2Pin] [{ legacyOk with seedCount := 19 }] [legacyPin]).isOk = false ∧
+    (checkStudiesAndBudgetPure sampleCleanBudget
+      [baseStudy] [] [band2Pin] [{ legacyOk with seedsSha256 := badSha }] [legacyPin]).isOk = false := by
   decide
 
 end AcornStudyAudit

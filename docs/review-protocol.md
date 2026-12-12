@@ -43,23 +43,29 @@ a pull request gets is decided by what it claims or changes and by whether it
 passed the maintainers' validation pipeline, never by who wrote it or by how
 its author describes it:
 
-- a pull request that claims a result, is a specification change, introduces a
-  Tier-2 standing Band-2 pre-registration (`"standing_refereed_adr0011"`),
-  promotes a Class-B structural default, or edits a Tier-4 `.github/CODEOWNERS`
-  path under [ADR-0011](adr/0011-mechanism-backed-autonomy-and-provenance-budget.md)
-  gets the referee's review (one concise, strictly adversarial independent
-  referee report invoked via [the canonical referee prompt](referee-prompt.md)
-  on the exact final head, title, and description—or two independent blind
-  referees for a claim of discovery), whatever else holds of it, whether it
-  passed the validation pipeline or not;
-- an ordinary change that claims no scientific, challenge, or
-  specification-contract result and passed the maintainers' validation pipeline
-  directly discharges
+- a pull request that claims a result, is a specification change, introduces or
+  modifies any runtime, learner, or agent numerical default or structural
+  constant under `packages/**`, `lean/Acorn/**`, `lean/Entry/**`, or
+  `lean/NativeApp/**` (requiring fresh-session Referee provenance classification
+  under [ADR-0011](adr/0011-mechanism-backed-autonomy-and-provenance-budget.md)—covering
+  Class-A verification, 7-gate Class-B audit, and Class-C refusal regardless of
+  author framing or discovery status), introduces a Tier-2 standing Band-2
+  pre-registration (`"standing_refereed_adr0011"`), or edits a Tier-4
+  `.github/CODEOWNERS` path under
+  [ADR-0011](adr/0011-mechanism-backed-autonomy-and-provenance-budget.md) gets
+  the referee's review (one concise, strictly adversarial independent referee
+  report invoked via [the canonical referee prompt](referee-prompt.md) on the
+  exact final head, title, and description—or two independent blind referees
+  for a claim of discovery), whatever else holds of it, whether it passed the
+  validation pipeline or not;
+- an ordinary change—one that triggers none of the referee's review conditions
+  above—that passed the maintainers' validation pipeline directly discharges
   [the validation pipeline's review](#the-validation-pipelines-review), and no
   short review, separate independent referee session, or redundant manual
   assignment or essay comment is required;
-- an ordinary change that claims no result and did not pass the validation
-  pipeline gets [the short review](#the-short-review).
+- an ordinary change—one that triggers none of the referee's review conditions
+  above—that did not pass the validation pipeline gets
+  [the short review](#the-short-review).
 
 A pull request claims a result when it claims to complete or advance a
 [challenge](roadmap.md#glossary), or an issue that asks for a proof or a
@@ -72,8 +78,12 @@ frame, an intent record, a decision contract, the
 [mission contract](mission-contract.md), an issue's contract or the
 [viewer specification](viewer-ux.md). Every other pull request (such as
 infrastructure, performance, chore, tooling, refactor, or documentation changes
-claiming no scientific, challenge, or specification-contract result) is an
-ordinary change.
+that claim no scientific, challenge, or specification-contract result, introduce
+or modify no runtime, learner, or agent numerical default or structural
+constant under `packages/**`, `lean/Acorn/**`, `lean/Entry/**`, or
+`lean/NativeApp/**`, introduce no `"standing_refereed_adr0011"` Band-2
+pre-registration, and edit no Tier-4 `.github/CODEOWNERS` path) is an ordinary
+change.
 
 A pull request passed the maintainers' validation pipeline only when a run of
 it that the maintainers started reached its successful final outcome for the
@@ -97,7 +107,7 @@ wrote the pull request is no part of this condition.
 The maintainers decide which review a pull request gets at triage, from the
 pull request's head, title and description, and decide it again at every push
 and at every edit of its title or description. In doubt whether a pull request
-claims a result or is a specification change, it gets the referee's review.
+triggers the referee's review, it gets the referee's review.
 
 An author may run a review of their own on any pull request, with a reviewer
 of their choice, as [AGENTS](../AGENTS.md#review-and-delivery) and the review
@@ -388,8 +398,8 @@ is open.
 
 ## The validation pipeline's review
 
-For an ordinary change claiming no scientific, challenge, or
-specification-contract result,
+For an ordinary change (one that triggers none of the referee's review
+conditions in [which review a pull request gets](#which-review-a-pull-request-gets)),
 passing the maintainers' validation pipeline (`no-mistakes`: review, verify,
 document, lint, and pull request steps) directly discharges this protocol's
 review without a separate independent referee session, short review, or
@@ -417,9 +427,10 @@ Minor wording inaccuracies in pipeline-generated pull request descriptions on
 ordinary non-claim pull requests are an accepted risk covered by the pipeline's
 pull request step and automated draft-hygiene verification rather than a
 separate standalone fresh-session reading. If a post-pipeline edit materially
-alters the pull request's claims—or turns it into a claim of a result or a
-specification change—the pull request no longer discharges review under this
-section and is reclassified under
+alters the pull request's claims—or turns it into a claim of a result, a
+specification change, or any other referee-review trigger under
+[which review a pull request gets](#which-review-a-pull-request-gets)—the pull
+request no longer discharges review under this section and is reclassified under
 [which review a pull request gets](#which-review-a-pull-request-gets).
 
 **Patch-equivalent clean rebase.** A clean, conflict-free rebase onto main
