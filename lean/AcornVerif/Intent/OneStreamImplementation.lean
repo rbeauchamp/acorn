@@ -1966,22 +1966,151 @@ inductive V2Site where
   | controlTrunkRtuAndPlanner
   deriving DecidableEq, Repr
 
+structure V2TrunkLearned (shape : Acorn.CompactTrunk.Shape) where
+  wIn : Vector (Vector Acorn.CompactTrunk.Weight32 shape.inputDim) shape.hiddenDim
+  bHidden : Vector Acorn.CompactTrunk.Weight32 shape.hiddenDim
+  wOut : Vector (Vector Acorn.CompactTrunk.Weight32 shape.hiddenDim) shape.outputDim
+  bOut : Vector Acorn.CompactTrunk.Weight32 shape.outputDim
+  utility : Vector Acorn.CompactTrunk.Utility32 shape.hiddenDim
+
+structure V2TrunkCredit (shape : Acorn.CompactTrunk.Shape) where
+  eIn : Vector (Vector Acorn.CompactTrunk.Weight32 shape.inputDim) shape.hiddenDim
+  eBias : Vector Acorn.CompactTrunk.Weight32 shape.hiddenDim
+  eOut : Vector (Vector Acorn.CompactTrunk.Weight32 shape.hiddenDim) shape.outputDim
+  eOutBias : Vector Acorn.CompactTrunk.Weight32 shape.outputDim
+
+structure V2TrunkAuxiliary (shape : Acorn.CompactTrunk.Shape) where
+  age : Vector UInt64 shape.hiddenDim
+  replacementAcc : Acorn.CompactTrunk.UnitRate32
+  rng : Acorn.Rng.Xoshiro256
+  rngNonzero : rng ≠ .zero
+
+structure V2ControlSlotLearned (cfg : Acorn.RealSwiftTd.RealSwiftTdConfig) where
+  weight : Bounded32 cfg.weightBound.range
+  beta : Bounded32 cfg.betaRange
+
+structure V2ControlSlotCredit (cfg : Acorn.RealSwiftTd.RealSwiftTdConfig) where
+  z : Bounded32 cfg.traceBound.range
+  zDelta : Bounded32 cfg.traceBound.range
+  zBar : Bounded32 cfg.traceBound.range
+  p : Bounded32 cfg.traceBound.range
+  h : Bounded32 cfg.traceBound.range
+  hOld : Bounded32 cfg.traceBound.range
+  hTemp : Bounded32 cfg.traceBound.range
+  deltaWeight : Bounded32 cfg.traceBound.range
+
+structure V2ControlHeadCredit (cfg : Acorn.RealSwiftTd.RealSwiftTdConfig) (dim : Nat) where
+  slots : Vector (V2ControlSlotCredit cfg) dim
+  vOld : Bounded32 cfg.valueBound.range
+  vDelta : Bounded32 cfg.valueBound.range
+
+structure V2SmdpOptionSliceLearned (d : Nat) where
+  rewardWeights : Vector Acorn.V2.LatentActionModel.ModelWeight d
+  rewardBias : Acorn.V2.LatentActionModel.ModelWeight
+  gammaTauWeights : Vector Acorn.V2.LatentActionModel.ModelWeight d
+  gammaTauBias : Acorn.V2.LatentActionModel.ModelWeight
+  outcomeDiag : Vector Acorn.V2.LatentActionModel.ModelWeight d
+  outcomeBias : Vector Acorn.V2.LatentActionModel.ModelWeight d
+
+structure V2SmdpOptionSliceCredit (d : Nat) where
+  trace : Vector Acorn.V2.LatentActionModel.ModelTrace d
+  biasTrace : Acorn.V2.LatentActionModel.ModelTrace
+  gammaTauTrace : Vector Acorn.V2.LatentActionModel.ModelTrace d
+  gammaTauBiasTrace : Acorn.V2.LatentActionModel.ModelTrace
+  outcomeDiagTrace : Vector Acorn.V2.LatentActionModel.ModelTrace d
+  outcomeBiasTrace : Vector Acorn.V2.LatentActionModel.ModelTrace d
+
+structure V2SmdpOptionAuxiliary where
+  gamma : Acorn.V2.LatentActionModel.StrictDiscount
+  lastTraceCoeff : Acorn.V2.LatentActionModel.UnitProb
+  lastGammaTau : Acorn.V2.LatentActionModel.StrictDiscount
+  lastGammaTauLe : lastGammaTau.value.key ≤ gamma.value.key
+
+structure V2GvfHeadLearned (d : Nat) where
+  weights : Vector Acorn.V2.LatentActionModel.ModelWeight d
+  bias : Acorn.V2.LatentActionModel.ModelWeight
+
+def projectTrunkLearned {shape : Acorn.CompactTrunk.Shape}
+    (t : Acorn.CompactTrunk.TrunkState shape) : V2TrunkLearned shape where
+  wIn := t.wIn
+  bHidden := t.bHidden
+  wOut := t.wOut
+  bOut := t.bOut
+  utility := t.utility
+
+def projectTrunkCredit {shape : Acorn.CompactTrunk.Shape}
+    (t : Acorn.CompactTrunk.TrunkState shape) : V2TrunkCredit shape where
+  eIn := t.eIn
+  eBias := t.eBias
+  eOut := t.eOut
+  eOutBias := t.eOutBias
+
+def projectTrunkAuxiliary {shape : Acorn.CompactTrunk.Shape}
+    (t : Acorn.CompactTrunk.TrunkState shape) : V2TrunkAuxiliary shape where
+  age := t.age
+  replacementAcc := t.replacementAcc
+  rng := t.rng
+  rngNonzero := t.rngNonzero
+
+def projectControlLearned {cfg : Acorn.RealSwiftTd.RealSwiftSarsaConfig} {dim : Nat}
+    {maxActions : Word.Count}
+    (c : Acorn.RealSwiftTd.RealSwiftSarsaState cfg dim maxActions) :
+    Vector (Vector (V2ControlSlotLearned cfg.td) dim) maxActions.word.toNat :=
+  c.heads.map fun hd => hd.slots.map fun sl => ⟨sl.weight, sl.beta⟩
+
+def projectControlHeadCredit {cfg : Acorn.RealSwiftTd.RealSwiftTdConfig} {dim : Nat}
+    (hd : Acorn.RealSwiftTd.RealSwiftTdState cfg dim) : V2ControlHeadCredit cfg dim where
+  slots := hd.slots.map fun sl =>
+    ⟨sl.z, sl.zDelta, sl.zBar, sl.p, sl.h, sl.hOld, sl.hTemp, sl.deltaWeight⟩
+  vOld := hd.vOld
+  vDelta := hd.vDelta
+
+def projectSmdpOptionSliceLearned {d : Nat}
+    (s : Acorn.V2.SmdpOptionPlanner.SmdpOptionSlice d) : V2SmdpOptionSliceLearned d where
+  rewardWeights := s.rewardWeights
+  rewardBias := s.rewardBias
+  gammaTauWeights := s.gammaTauWeights
+  gammaTauBias := s.gammaTauBias
+  outcomeDiag := s.outcomeDiag
+  outcomeBias := s.outcomeBias
+
+def projectSmdpOptionSliceCredit {d : Nat}
+    (s : Acorn.V2.SmdpOptionPlanner.SmdpOptionSlice d) : V2SmdpOptionSliceCredit d where
+  trace := s.trace
+  biasTrace := s.biasTrace
+  gammaTauTrace := s.gammaTauTrace
+  gammaTauBiasTrace := s.gammaTauBiasTrace
+  outcomeDiagTrace := s.outcomeDiagTrace
+  outcomeBiasTrace := s.outcomeBiasTrace
+
+def projectSmdpOptionAux {d actionCount : Nat}
+    (m : Acorn.V2.SmdpOptionPlanner.SmdpOptionModel d actionCount) : V2SmdpOptionAuxiliary where
+  gamma := m.gamma
+  lastTraceCoeff := m.lastTraceCoeff
+  lastGammaTau := m.lastGammaTau
+  lastGammaTauLe := m.lastGammaTauLe
+
+def projectGvfHeadLearned {d : Nat}
+    (g : Acorn.V2.LatentActionModel.GvfHeadState d) : V2GvfHeadLearned d where
+  weights := g.weights
+  bias := g.bias
+
 structure V2Learned (cfg : AgentConfig) where
   rtuParams : Acorn.DiagonalRtu.Params cfg.rtuUnits cfg.obsDim
-  trunk : Acorn.CompactTrunk.TrunkState cfg.trunkShape
-  control : Acorn.RealSwiftTd.RealSwiftSarsaState cfg.sarsaCfg cfg.controlDim cfg.maxActions
+  trunk : V2TrunkLearned cfg.trunkShape
+  control :
+    Vector (Vector (V2ControlSlotLearned cfg.sarsaCfg.td) cfg.controlDim)
+      cfg.maxActions.word.toNat
   transitions :
     Vector (Acorn.V2.LatentActionModel.TransitionSlice cfg.plannerConfig.model.latentDim)
       cfg.plannerConfig.model.actionCount
   smdpOptions :
     Vector
-      (Acorn.V2.SmdpOptionPlanner.SmdpOptionModel cfg.plannerConfig.model.latentDim
+      (Vector (V2SmdpOptionSliceLearned cfg.plannerConfig.model.latentDim)
         cfg.plannerConfig.model.actionCount)
       cfg.plannerConfig.model.optionCount
-  optionsGammaAligned : ∀ opt : Fin cfg.plannerConfig.model.optionCount,
-    (smdpOptions.get opt).gamma = cfg.plannerConfig.gamma
   gvfs :
-    Vector (Acorn.V2.LatentActionModel.GvfHeadState cfg.plannerConfig.model.latentDim)
+    Vector (V2GvfHeadLearned cfg.plannerConfig.model.latentDim)
       cfg.plannerConfig.model.gvfCount
   stateValue : Acorn.V2.AmortizedPlanner.LinearHead cfg.plannerConfig.model.latentDim
   actionValues :
@@ -1992,6 +2121,20 @@ structure V2Learned (cfg : AgentConfig) where
       cfg.plannerConfig.model.optionCount
 
 structure V2Credit (cfg : AgentConfig) where
+  trunk : V2TrunkCredit cfg.trunkShape
+  controlHeads :
+    Vector (V2ControlHeadCredit cfg.sarsaCfg.td cfg.controlDim)
+      cfg.maxActions.word.toNat
+  controlVOld : Bounded32 cfg.sarsaCfg.td.valueBound.range
+  controlVDelta : Bounded32 cfg.sarsaCfg.td.valueBound.range
+  smdpOptionTraces :
+    Vector
+      (Vector (V2SmdpOptionSliceCredit cfg.plannerConfig.model.latentDim)
+        cfg.plannerConfig.model.actionCount)
+      cfg.plannerConfig.model.optionCount
+  gvfTraces :
+    Vector (Vector Acorn.V2.LatentActionModel.ModelTrace cfg.plannerConfig.model.latentDim)
+      cfg.plannerConfig.model.gvfCount
   stateValueTrace : Acorn.V2.SmdpOptionPlanner.LinearTrace cfg.plannerConfig.model.latentDim
   actionValueTraces :
     Vector (Acorn.V2.SmdpOptionPlanner.LinearTrace cfg.plannerConfig.model.latentDim)
@@ -1999,7 +2142,14 @@ structure V2Credit (cfg : AgentConfig) where
 
 structure V2Auxiliary (cfg : AgentConfig) where
   rtuState : Acorn.DiagonalRtu.LinearState cfg.rtuUnits cfg.obsDim
+  trunk : V2TrunkAuxiliary cfg.trunkShape
+  controlEpsilon : Bounded32 Acorn.Poly.unitInterval
   controlRng : Acorn.CompactTrunk.NonZeroXoshiro
+  smdpOptionAux : Vector V2SmdpOptionAuxiliary cfg.plannerConfig.model.optionCount
+  optionsGammaAligned : ∀ opt : Fin cfg.plannerConfig.model.optionCount,
+    (smdpOptionAux.get opt).gamma = cfg.plannerConfig.gamma
+  gvfPredictions :
+    Vector Acorn.V2.LatentActionModel.LatentScalar cfg.plannerConfig.model.gvfCount
   queries :
     Acorn.V2.AmortizedPlanner.QuerySet cfg.plannerConfig.model.latentDim
       cfg.plannerConfig.model.actionCount cfg.plannerConfig.queryCapacity
@@ -2007,6 +2157,110 @@ structure V2Auxiliary (cfg : AgentConfig) where
   trackValid : track.Valid cfg.plannerConfig.model.optionCount
   stepsApplied : UInt64
   totalBackups : UInt64
+
+private theorem trunkState_eq_of_parts {shape : Acorn.CompactTrunk.Shape}
+    {t₁ t₂ : Acorn.CompactTrunk.TrunkState shape}
+    (hL : projectTrunkLearned t₁ = projectTrunkLearned t₂)
+    (hC : projectTrunkCredit t₁ = projectTrunkCredit t₂)
+    (hA : projectTrunkAuxiliary t₁ = projectTrunkAuxiliary t₂) : t₁ = t₂ := by
+  rcases t₁ with ⟨wI1, bH1, wO1, bO1, eI1, eB1, eO1, eOB1, u1, ag1, ra1, r1, rn1⟩
+  rcases t₂ with ⟨wI2, bH2, wO2, bO2, eI2, eB2, eO2, eOB2, u2, ag2, ra2, r2, rn2⟩
+  simp only [projectTrunkLearned, projectTrunkCredit, projectTrunkAuxiliary,
+    V2TrunkLearned.mk.injEq, V2TrunkCredit.mk.injEq, V2TrunkAuxiliary.mk.injEq] at hL hC hA
+  obtain ⟨rfl, rfl, rfl, rfl, rfl⟩ := hL
+  obtain ⟨rfl, rfl, rfl, rfl⟩ := hC
+  obtain ⟨rfl, rfl, rfl⟩ := hA
+  rfl
+
+private theorem controlState_eq_of_parts
+    {cfg : Acorn.RealSwiftTd.RealSwiftSarsaConfig} {dim : Nat} {maxActions : Word.Count}
+    {c₁ c₂ : Acorn.RealSwiftTd.RealSwiftSarsaState cfg dim maxActions}
+    (hL : projectControlLearned c₁ = projectControlLearned c₂)
+    (hH : c₁.heads.map projectControlHeadCredit = c₂.heads.map projectControlHeadCredit)
+    (hVO : c₁.vOld = c₂.vOld) (hVD : c₁.vDelta = c₂.vDelta)
+    (hE : c₁.epsilon = c₂.epsilon) : c₁ = c₂ := by
+  rcases c₁ with ⟨hds1, vo1, vd1, ep1⟩
+  rcases c₂ with ⟨hds2, vo2, vd2, ep2⟩
+  simp only at hVO hVD hE
+  subst hVO hVD hE
+  congr 1
+  apply Vector.ext
+  intro a ha
+  have hLa := congrArg (fun v => v[a]'ha) hL
+  have hHa := congrArg (fun v => v[a]'ha) hH
+  simp only [projectControlLearned, Vector.getElem_map] at hLa hHa
+  rcases h1 : hds1[a]'ha with ⟨sls1, hvo1, hvd1⟩
+  rcases h2 : hds2[a]'ha with ⟨sls2, hvo2, hvd2⟩
+  rw [h1, h2] at hLa hHa
+  simp only [projectControlHeadCredit, V2ControlHeadCredit.mk.injEq] at hHa
+  obtain ⟨hSlsC, rfl, rfl⟩ := hHa
+  congr 1
+  apply Vector.ext
+  intro i hi
+  have hSiL := congrArg (fun v => v[i]'hi) hLa
+  have hSiC := congrArg (fun v => v[i]'hi) hSlsC
+  simp only [Vector.getElem_map, V2ControlSlotLearned.mk.injEq,
+    V2ControlSlotCredit.mk.injEq] at hSiL hSiC
+  obtain ⟨hw, hb⟩ := hSiL
+  obtain ⟨hz, hzd, hzb, hp, hh, hho, hht, hdw⟩ := hSiC
+  exact Acorn.RealSwiftTd.Slot.ext hw hb hz hzd hzb hp hh hho hht hdw
+
+private theorem smdpOptionSlice_eq_of_parts {d : Nat}
+    {s₁ s₂ : Acorn.V2.SmdpOptionPlanner.SmdpOptionSlice d}
+    (hL : projectSmdpOptionSliceLearned s₁ = projectSmdpOptionSliceLearned s₂)
+    (hC : projectSmdpOptionSliceCredit s₁ = projectSmdpOptionSliceCredit s₂) : s₁ = s₂ := by
+  rcases s₁ with ⟨rw1, rb1, gw1, gb1, od1, ob1, t1, bt1, gt1, gbt1, odt1, obt1⟩
+  rcases s₂ with ⟨rw2, rb2, gw2, gb2, od2, ob2, t2, bt2, gt2, gbt2, odt2, obt2⟩
+  simp only [projectSmdpOptionSliceLearned, projectSmdpOptionSliceCredit,
+    V2SmdpOptionSliceLearned.mk.injEq, V2SmdpOptionSliceCredit.mk.injEq] at hL hC
+  obtain ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩ := hL
+  obtain ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩ := hC
+  rfl
+
+private theorem smdpOptions_eq_of_parts {d actionCount optionCount : Nat}
+    {o₁ o₂ : Vector (Acorn.V2.SmdpOptionPlanner.SmdpOptionModel d actionCount) optionCount}
+    (hL : (o₁.map fun m => m.slices.map projectSmdpOptionSliceLearned) =
+      (o₂.map fun m => m.slices.map projectSmdpOptionSliceLearned))
+    (hC : (o₁.map fun m => m.slices.map projectSmdpOptionSliceCredit) =
+      (o₂.map fun m => m.slices.map projectSmdpOptionSliceCredit))
+    (hA : o₁.map projectSmdpOptionAux = o₂.map projectSmdpOptionAux) : o₁ = o₂ := by
+  apply Vector.ext
+  intro k hk
+  have hLk := congrArg (fun v => v[k]'hk) hL
+  have hCk := congrArg (fun v => v[k]'hk) hC
+  have hAk := congrArg (fun v => v[k]'hk) hA
+  simp only [Vector.getElem_map] at hLk hCk hAk
+  rcases h1 : o₁[k]'hk with ⟨g1, sl1, lt1, lg1, lgl1⟩
+  rcases h2 : o₂[k]'hk with ⟨g2, sl2, lt2, lg2, lgl2⟩
+  rw [h1, h2] at hLk hCk hAk
+  simp only [projectSmdpOptionAux, V2SmdpOptionAuxiliary.mk.injEq] at hAk
+  obtain ⟨rfl, rfl, rfl⟩ := hAk
+  congr 1
+  apply Vector.ext
+  intro a ha
+  have hLa := congrArg (fun v => v[a]'ha) hLk
+  have hCa := congrArg (fun v => v[a]'ha) hCk
+  simp only [Vector.getElem_map] at hLa hCa
+  exact smdpOptionSlice_eq_of_parts hLa hCa
+
+private theorem gvfs_eq_of_parts {d gvfCount : Nat}
+    {g₁ g₂ : Vector (Acorn.V2.LatentActionModel.GvfHeadState d) gvfCount}
+    (hL : g₁.map projectGvfHeadLearned = g₂.map projectGvfHeadLearned)
+    (hC : (g₁.map fun h => h.trace) = (g₂.map fun h => h.trace))
+    (hA : (g₁.map fun h => h.prediction) = (g₂.map fun h => h.prediction)) : g₁ = g₂ := by
+  apply Vector.ext
+  intro k hk
+  have hLk := congrArg (fun v => v[k]'hk) hL
+  have hCk := congrArg (fun v => v[k]'hk) hC
+  have hAk := congrArg (fun v => v[k]'hk) hA
+  simp only [Vector.getElem_map] at hLk hCk hAk
+  rcases h1 : g₁[k]'hk with ⟨w1, b1, t1, p1⟩
+  rcases h2 : g₂[k]'hk with ⟨w2, b2, t2, p2⟩
+  rw [h1, h2] at hLk hCk hAk
+  simp only [projectGvfHeadLearned, V2GvfHeadLearned.mk.injEq] at hLk hCk hAk
+  obtain ⟨rfl, rfl⟩ := hLk
+  subst hCk hAk
+  rfl
 
 def v2PolyAgent (w : WireInterface) (seed : UInt64) : PolyAgent w.iface :=
   wireFactoryToPolyAgent v2WireFactory w seed (v2WireFactory_legal w)
@@ -2018,22 +2272,36 @@ def v2MemoryPartition (w : WireInterface) : MemoryPartition (WireState w) where
   Auxiliary := V2Auxiliary (AgentConfig.forWire w)
   learned s :=
     { rtuParams := s.rtuParams
-      trunk := s.trunk
-      control := s.control
+      trunk := projectTrunkLearned s.trunk
+      control := projectControlLearned s.control
       transitions := s.planner.transitions
-      smdpOptions := s.planner.smdpOptions
-      optionsGammaAligned := s.planner.optionsGammaAligned
-      gvfs := s.planner.gvfs
+      smdpOptions := s.planner.smdpOptions.map fun m =>
+        m.slices.map projectSmdpOptionSliceLearned
+      gvfs := s.planner.gvfs.map projectGvfHeadLearned
       stateValue := s.planner.stateValue
       actionValues := s.planner.actionValues
       optionValues := s.planner.optionValues }
   credit s :=
-    { stateValueTrace := s.planner.stateValueTrace
+    { trunk := projectTrunkCredit s.trunk
+      controlHeads := s.control.heads.map projectControlHeadCredit
+      controlVOld := s.control.vOld
+      controlVDelta := s.control.vDelta
+      smdpOptionTraces := s.planner.smdpOptions.map fun m =>
+        m.slices.map projectSmdpOptionSliceCredit
+      gvfTraces := s.planner.gvfs.map fun h => h.trace
+      stateValueTrace := s.planner.stateValueTrace
       actionValueTraces := s.planner.actionValueTraces }
   pending s := s.prevStep
   auxiliary s :=
     { rtuState := s.rtuState
+      trunk := projectTrunkAuxiliary s.trunk
+      controlEpsilon := s.control.epsilon
       controlRng := s.controlRng
+      smdpOptionAux := s.planner.smdpOptions.map projectSmdpOptionAux
+      optionsGammaAligned := fun opt => by
+        rw [AcornVerif.V2.AgentV2Frame2Float.vec_get_map]
+        exact s.planner.optionsGammaAligned opt
+      gvfPredictions := s.planner.gvfs.map fun h => h.prediction
       queries := s.planner.queries
       track := s.planner.track
       trackValid := s.planner.trackValid
@@ -2045,10 +2313,14 @@ def v2MemoryPartition (w : WireInterface) : MemoryPartition (WireState w) where
     rcases pl1 with ⟨t1, o1, og1, g1, q1, sv1, svt1, av1, avt1, ov1, tk1, tkv1, sa1, tb1⟩
     rcases pl2 with ⟨t2, o2, og2, g2, q2, sv2, svt2, av2, avt2, ov2, tk2, tkv2, sa2, tb2⟩
     simp only [V2Learned.mk.injEq, V2Credit.mk.injEq, V2Auxiliary.mk.injEq] at hL hC hP hA
-    obtain ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩ := hL
-    obtain ⟨rfl, rfl⟩ := hC
-    obtain ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩ := hA
-    subst hP
+    obtain ⟨rfl, hTrL, hCtL, rfl, hOpL, hGvL, rfl, rfl, rfl⟩ := hL
+    obtain ⟨hTrC, hCtH, hCtVO, hCtVD, hOpC, hGvC, rfl, rfl⟩ := hC
+    obtain ⟨rfl, hTrA, hCtE, rfl, hOpA, hGvA, rfl, rfl, rfl, rfl⟩ := hA
+    have hTr := trunkState_eq_of_parts hTrL hTrC hTrA
+    have hCt := controlState_eq_of_parts hCtL hCtH hCtVO hCtVD hCtE
+    have hOp := smdpOptions_eq_of_parts hOpL hOpC hOpA
+    have hGv := gvfs_eq_of_parts hGvL hGvC hGvA
+    subst hTr hCt hOp hGv hP
     rfl
 
 def v2DeclaredPartition (w : WireInterface) : OneStream.DeclaredPartition (WireState w) where
@@ -2065,36 +2337,144 @@ def v2DeclaredPartition (w : WireInterface) : OneStream.DeclaredPartition (WireS
     have hPair2 := Prod.mk.inj hPair.2
     exact (v2MemoryPartition w).sealed m₁ m₂ hL hPair.1 hPair2.1 hPair2.2
 
+private theorem trunk_forwardWithCache_eq_of_learned {shape : Acorn.CompactTrunk.Shape}
+    (config : Acorn.CompactTrunk.Config)
+    (t₁ t₂ : Acorn.CompactTrunk.TrunkState shape)
+    (hL : projectTrunkLearned t₁ = projectTrunkLearned t₂)
+    (x : Vector Binary32 shape.inputDim) :
+    Acorn.CompactTrunk.forwardWithCache config t₁ x =
+      Acorn.CompactTrunk.forwardWithCache config t₂ x := by
+  have hIn : t₁.wIn = t₂.wIn := congrArg V2TrunkLearned.wIn hL
+  have hBH : t₁.bHidden = t₂.bHidden := congrArg V2TrunkLearned.bHidden hL
+  have hOut : t₁.wOut = t₂.wOut := congrArg V2TrunkLearned.wOut hL
+  have hBO : t₁.bOut = t₂.bOut := congrArg V2TrunkLearned.bOut hL
+  unfold Acorn.CompactTrunk.forwardWithCache
+  rw [hIn, hBH, hOut, hBO]
+
+private theorem control_predictAll_eq_of_learned
+    {cfg : Acorn.RealSwiftTd.RealSwiftSarsaConfig} {dim : Nat} {maxActions : Word.Count}
+    (c₁ c₂ : Acorn.RealSwiftTd.RealSwiftSarsaState cfg dim maxActions)
+    (hL : projectControlLearned c₁ = projectControlLearned c₂)
+    (φ : Vector Binary32 dim) :
+    (c₁.predictAllCosted φ).val = (c₂.predictAllCosted φ).val := by
+  apply Vector.ext
+  intro a ha
+  have hHead := congrArg (fun v => v[a]'ha) hL
+  simp only [projectControlLearned, Vector.getElem_map] at hHead
+  simp only [Acorn.RealSwiftTd.RealSwiftSarsaState.predictAllCosted,
+    CostedWith.mapVector_val, Vector.getElem_map]
+  change (c₁.heads[a]'ha).predict φ = (c₂.heads[a]'ha).predict φ
+  rw [Acorn.RealSwiftTd.RealSwiftTdState.predict_eq_dotProduct32,
+    Acorn.RealSwiftTd.RealSwiftTdState.predict_eq_dotProduct32]
+  congr 1
+  apply Vector.ext
+  intro i hi
+  have hSlot := congrArg (fun v => v[i]'hi) hHead
+  simp only [Vector.getElem_map] at hSlot ⊢
+  exact congrArg (fun s : V2ControlSlotLearned cfg.td => s.weight.value) hSlot
+
+def v2DummyTrunk {shape : Acorn.CompactTrunk.Shape}
+    (trL : V2TrunkLearned shape) (trA : V2TrunkAuxiliary shape) :
+    Acorn.CompactTrunk.TrunkState shape where
+  wIn := trL.wIn
+  bHidden := trL.bHidden
+  wOut := trL.wOut
+  bOut := trL.bOut
+  eIn := Vector.replicate shape.hiddenDim
+    (Vector.replicate shape.inputDim Acorn.CompactTrunk.zeroWeight)
+  eBias := Vector.replicate shape.hiddenDim Acorn.CompactTrunk.zeroWeight
+  eOut := Vector.replicate shape.outputDim
+    (Vector.replicate shape.hiddenDim Acorn.CompactTrunk.zeroWeight)
+  eOutBias := Vector.replicate shape.outputDim Acorn.CompactTrunk.zeroWeight
+  utility := trL.utility
+  age := trA.age
+  replacementAcc := trA.replacementAcc
+  rng := trA.rng
+  rngNonzero := trA.rngNonzero
+
+def v2DummyControl {cfg : Acorn.RealSwiftTd.RealSwiftSarsaConfig} {dim : Nat}
+    {maxActions : Word.Count}
+    (ctrlL : Vector (Vector (V2ControlSlotLearned cfg.td) dim) maxActions.word.toNat)
+    (eps : Bounded32 Acorn.Poly.unitInterval) :
+    Acorn.RealSwiftTd.RealSwiftSarsaState cfg dim maxActions :=
+  let z0 : Bounded32 cfg.td.traceBound.range := ⟨.zero, cfg.td.traceBound.zeroLegal⟩
+  let v0 : Bounded32 cfg.td.valueBound.range := ⟨.zero, cfg.td.valueBound.zeroLegal⟩
+  { heads := ctrlL.map fun slots =>
+      { slots := slots.map fun sl =>
+          { weight := sl.weight
+            beta := sl.beta
+            alpha := Portable.exp sl.beta.value
+            alphaEq := rfl
+            z := z0
+            zDelta := z0
+            zBar := z0
+            p := z0
+            h := z0
+            hOld := z0
+            hTemp := z0
+            deltaWeight := z0 }
+        vOld := v0
+        vDelta := v0 }
+    vOld := v0
+    vDelta := v0
+    epsilon := eps }
+
+def v2DummyPlanner (cfg : AgentConfig) (preL : V2Learned cfg) (aux : V2Auxiliary cfg) :
+    Acorn.V2.SmdpOptionPlanner.SmdpPlannerState cfg.plannerConfig :=
+  let d := cfg.plannerConfig.model.latentDim
+  let zT := Vector.replicate d Acorn.V2.LatentActionModel.zeroTrace
+  { transitions := preL.transitions
+    smdpOptions := Vector.ofFn fun opt =>
+      let optAux := aux.smdpOptionAux.get opt
+      { gamma := optAux.gamma
+        slices := (preL.smdpOptions.get opt).map fun sl =>
+          { rewardWeights := sl.rewardWeights
+            rewardBias := sl.rewardBias
+            gammaTauWeights := sl.gammaTauWeights
+            gammaTauBias := sl.gammaTauBias
+            outcomeDiag := sl.outcomeDiag
+            outcomeBias := sl.outcomeBias
+            trace := zT
+            biasTrace := Acorn.V2.LatentActionModel.zeroTrace
+            gammaTauTrace := zT
+            gammaTauBiasTrace := Acorn.V2.LatentActionModel.zeroTrace
+            outcomeDiagTrace := zT
+            outcomeBiasTrace := zT }
+        lastTraceCoeff := optAux.lastTraceCoeff
+        lastGammaTau := optAux.lastGammaTau
+        lastGammaTauLe := optAux.lastGammaTauLe }
+    optionsGammaAligned := fun opt => by
+      rw [AcornVerif.V2.AgentV2Frame2Float.vec_get_ofFn]
+      exact aux.optionsGammaAligned opt
+    gvfs := Vector.ofFn fun g =>
+      { weights := (preL.gvfs.get g).weights
+        bias := (preL.gvfs.get g).bias
+        trace := zT
+        prediction := aux.gvfPredictions.get g }
+    queries := aux.queries
+    stateValue := preL.stateValue
+    stateValueTrace := Acorn.V2.SmdpOptionPlanner.LinearTrace.zero d
+    actionValues := preL.actionValues
+    actionValueTraces := Vector.replicate cfg.plannerConfig.model.actionCount
+      (Acorn.V2.SmdpOptionPlanner.LinearTrace.zero d)
+    optionValues := preL.optionValues
+    track := aux.track
+    trackValid := aux.trackValid
+    stepsApplied := aux.stepsApplied
+    totalBackups := aux.totalBackups }
+
 def v2NextPending (w : WireInterface)
     (preL : V2Learned (AgentConfig.forWire w))
     (aux : V2Auxiliary (AgentConfig.forWire w))
     (p : PolyPercept w.iface) (_act : PolyAction w.iface) :
     Option (PrevStep (AgentConfig.forWire w)) :=
   let cfg := AgentConfig.forWire w
-  let dummyPlanner : Acorn.V2.SmdpOptionPlanner.SmdpPlannerState cfg.plannerConfig :=
-    { transitions := preL.transitions
-      smdpOptions := preL.smdpOptions
-      optionsGammaAligned := preL.optionsGammaAligned
-      gvfs := preL.gvfs
-      queries := aux.queries
-      stateValue := preL.stateValue
-      stateValueTrace :=
-        Acorn.V2.SmdpOptionPlanner.LinearTrace.zero cfg.plannerConfig.model.latentDim
-      actionValues := preL.actionValues
-      actionValueTraces :=
-        Vector.replicate cfg.plannerConfig.model.actionCount
-          (Acorn.V2.SmdpOptionPlanner.LinearTrace.zero cfg.plannerConfig.model.latentDim)
-      optionValues := preL.optionValues
-      track := aux.track
-      trackValid := aux.trackValid
-      stepsApplied := aux.stepsApplied
-      totalBackups := aux.totalBackups }
   let dummy : WireState w :=
     { rtuParams := preL.rtuParams
       rtuState := aux.rtuState
-      trunk := preL.trunk
-      control := preL.control
-      planner := dummyPlanner
+      trunk := v2DummyTrunk preL.trunk aux.trunk
+      control := v2DummyControl preL.control aux.controlEpsilon
+      planner := v2DummyPlanner cfg preL aux
       controlRng := aux.controlRng
       prevStep := none }
   let fwd := (encodeAndForwardCosted cfg dummy p.obs).val
@@ -2116,32 +2496,24 @@ theorem v2_pendingPreStepOverwrite (w : WireInterface) (seed : UInt64) :
   refine ⟨v2NextPending w, fun m p _ => ?_⟩
   change WireState w at m
   let cfg := AgentConfig.forWire w
-  let dummyPlanner : Acorn.V2.SmdpOptionPlanner.SmdpPlannerState cfg.plannerConfig :=
-    { transitions := m.planner.transitions
-      smdpOptions := m.planner.smdpOptions
-      optionsGammaAligned := m.planner.optionsGammaAligned
-      gvfs := m.planner.gvfs
-      queries := m.planner.queries
-      stateValue := m.planner.stateValue
-      stateValueTrace :=
-        Acorn.V2.SmdpOptionPlanner.LinearTrace.zero cfg.plannerConfig.model.latentDim
-      actionValues := m.planner.actionValues
-      actionValueTraces :=
-        Vector.replicate cfg.plannerConfig.model.actionCount
-          (Acorn.V2.SmdpOptionPlanner.LinearTrace.zero cfg.plannerConfig.model.latentDim)
-      optionValues := m.planner.optionValues
-      track := m.planner.track
-      trackValid := m.planner.trackValid
-      stepsApplied := m.planner.stepsApplied
-      totalBackups := m.planner.totalBackups }
+  let preL := (v2MemoryPartition w).learned m
+  let aux := (v2MemoryPartition w).auxiliary m
   let dummy : WireState w :=
-    { rtuParams := m.rtuParams
-      rtuState := m.rtuState
-      trunk := m.trunk
-      control := m.control
-      planner := dummyPlanner
-      controlRng := m.controlRng
+    { rtuParams := preL.rtuParams
+      rtuState := aux.rtuState
+      trunk := v2DummyTrunk preL.trunk aux.trunk
+      control := v2DummyControl preL.control aux.controlEpsilon
+      planner := v2DummyPlanner cfg preL aux
+      controlRng := aux.controlRng
       prevStep := none }
+  have hTrunkL : projectTrunkLearned m.trunk = projectTrunkLearned dummy.trunk := rfl
+  have hCtrlL : projectControlLearned m.control = projectControlLearned dummy.control := by
+    apply Vector.ext
+    intro a ha
+    apply Vector.ext
+    intro i hi
+    simp only [dummy, preL, v2DummyControl, projectControlLearned, v2MemoryPartition,
+      Vector.getElem_map]
   have hFeats : (encodeAndRtuCosted cfg m p.obs).val.1 =
       (encodeAndRtuCosted cfg dummy p.obs).val.1 := by
     apply Vector.ext
@@ -2150,6 +2522,7 @@ theorem v2_pendingPreStepOverwrite (w : WireInterface) (seed : UInt64) :
       ((encodeAndRtuCosted cfg dummy p.obs).val.1).get ⟨i, hi⟩
     rw [encodeAndRtu_feats_get cfg m p.obs ⟨i, hi⟩,
       encodeAndRtu_feats_get cfg dummy p.obs ⟨i, hi⟩]
+    rfl
   have hRtuF : (encodeAndForwardCosted cfg m p.obs).val.rtuFeatsFinite =
       (encodeAndForwardCosted cfg dummy p.obs).val.rtuFeatsFinite := by
     apply Vector.ext
@@ -2166,33 +2539,47 @@ theorem v2_pendingPreStepOverwrite (w : WireInterface) (seed : UInt64) :
       (encodeAndForwardCosted cfg dummy p.obs).val.zLatent.get ⟨k, hk⟩
     rw [encodeAndForward_zLatent_get cfg m p.obs ⟨k, hk⟩,
       encodeAndForward_zLatent_get cfg dummy p.obs ⟨k, hk⟩, hFeats]
+    have hOut :
+        (Acorn.CompactTrunk.forwardWithCache cfg.trunkCfg m.trunk
+          (encodeAndRtuCosted cfg dummy p.obs).val.1).output =
+        (Acorn.CompactTrunk.forwardWithCache cfg.trunkCfg dummy.trunk
+          (encodeAndRtuCosted cfg dummy p.obs).val.1).output :=
+      congrArg Acorn.CompactTrunk.ForwardCache.output
+        (trunk_forwardWithCache_eq_of_learned cfg.trunkCfg m.trunk dummy.trunk hTrunkL
+          (encodeAndRtuCosted cfg dummy p.obs).val.1)
+    rw [hOut]
   have hPhi : (encodeAndForwardCosted cfg m p.obs).val.controlFeats =
       (encodeAndForwardCosted cfg dummy p.obs).val.controlFeats := by
     rw [encodeAndForward_controlFeats_eq cfg m p.obs,
       encodeAndForward_controlFeats_eq cfg dummy p.obs, hZ]
+  have hSarsaVals :
+      (m.control.predictAllCosted (encodeAndForwardCosted cfg dummy p.obs).val.controlFeats).val =
+      (dummy.control.predictAllCosted
+        (encodeAndForwardCosted cfg dummy p.obs).val.controlFeats).val :=
+    control_predictAll_eq_of_learned m.control dummy.control hCtrlL _
   have hPlanVals :
       (plannerActionValuesCosted cfg m.planner
         (encodeAndForwardCosted cfg dummy p.obs).val.zLatent).val =
-      (plannerActionValuesCosted cfg dummyPlanner
+      (plannerActionValuesCosted cfg dummy.planner
         (encodeAndForwardCosted cfg dummy p.obs).val.zLatent).val := by
     apply Vector.ext
     intro a ha
     change (plannerActionValuesCosted cfg m.planner _).val.get ⟨a, ha⟩ =
-      (plannerActionValuesCosted cfg dummyPlanner _).val.get ⟨a, ha⟩
+      (plannerActionValuesCosted cfg dummy.planner _).val.get ⟨a, ha⟩
     rw [plannerActionValues_get, plannerActionValues_get]
+    rfl
   have hHookVals :
       (defaultActionBonusCosted cfg m.planner
         (encodeAndForwardCosted cfg dummy p.obs).val.zLatent p.available).val =
-      (defaultActionBonusCosted cfg dummyPlanner
+      (defaultActionBonusCosted cfg dummy.planner
         (encodeAndForwardCosted cfg dummy p.obs).val.zLatent p.available).val :=
     (v2DefaultActionBonus_eq_none cfg m.planner _ _).trans
-      (v2DefaultActionBonus_eq_none cfg dummyPlanner _ _).symm
+      (v2DefaultActionBonus_eq_none cfg dummy.planner _ _).symm
   have hProj := v2WireStep_uniform_projection w m p
   change (v2WireFactory.step w m p).2.prevStep =
     v2NextPending w ((v2MemoryPartition w).learned m) ((v2MemoryPartition w).auxiliary m) p _
   rw [v2WireFactory_step_eq, hProj.2.2.2.2.2.1]
   unfold v2NextPending
-  dsimp only [v2MemoryPartition]
   have hDummyEq :
       (encodeAndForwardCosted cfg m p.obs).val.rtuFeatsFinite =
         (encodeAndForwardCosted cfg dummy p.obs).val.rtuFeatsFinite ∧
@@ -2201,8 +2588,9 @@ theorem v2_pendingPreStepOverwrite (w : WireInterface) (seed : UInt64) :
       (encodeAndForwardCosted cfg m p.obs).val.controlFeats =
         (encodeAndForwardCosted cfg dummy p.obs).val.controlFeats :=
     ⟨hRtuF, hZ, hPhi⟩
-  dsimp only [dummy, dummyPlanner] at hDummyEq hPlanVals hHookVals
-  rw [hDummyEq.1, hDummyEq.2.1, hDummyEq.2.2, hPlanVals, hHookVals]
+  dsimp only [dummy, preL, aux, v2MemoryPartition, v2DummyControl, v2DummyPlanner]
+    at hDummyEq hSarsaVals hPlanVals hHookVals ⊢
+  rw [hDummyEq.1, hDummyEq.2.1, hDummyEq.2.2, hSarsaVals, hPlanVals, hHookVals]
 
 theorem v2_finiteBehavioralQuotient (w : WireInterface) (seed : UInt64) :
     FiniteBehavioralQuotient (v2PolyAgent w seed) (v2MemoryPartition w) (fun _ => True) := by
@@ -2477,45 +2865,257 @@ def v2_oneStream_strictOnceOnlyNoReplay (seed : UInt64) :
       (v2MemoryPartition oneStreamWireInterface) V2Site :=
   v2_strictOnceOnlyNoReplay_of_observing oneStreamWireInterface seed (Or.inl (by decide))
 
+private theorem v2Learned_ne_of_stateValue_bias_ne (w : WireInterface)
+    (s₁ s₂ : WireState w)
+    (hNe : s₁.planner.stateValue.bias ≠ s₂.planner.stateValue.bias) :
+    (v2MemoryPartition w).learned s₁ ≠ (v2MemoryPartition w).learned s₂ :=
+  fun hEq => hNe (congrArg (fun l => l.stateValue.bias) hEq)
+
+private theorem v2Learned_ne_of_transitions_ne (w : WireInterface)
+    (s₁ s₂ : WireState w)
+    (hNe : s₁.planner.transitions ≠ s₂.planner.transitions) :
+    (v2MemoryPartition w).learned s₁ ≠ (v2MemoryPartition w).learned s₂ :=
+  fun hEq => hNe (congrArg V2Learned.transitions hEq)
+
+private theorem smdpDynaBackupStep_transitions
+    {cfg : Acorn.V2.AmortizedPlanner.PlannerConfig}
+    (s : Acorn.V2.SmdpOptionPlanner.SmdpPlannerState cfg)
+    (optPol : Acorn.V2.SmdpOptionPlanner.OptionPolicyFn cfg.model) :
+    (Acorn.V2.SmdpOptionPlanner.smdpDynaBackupStepCosted s optPol).val.transitions =
+      s.transitions := by
+  unfold Acorn.V2.SmdpOptionPlanner.smdpDynaBackupStepCosted
+  rw [CostedWith.dite_val]
+  split
+  · simp only [CostedWith.bind_val, CostedWith.mapSite_val, CostedWith.op_val]
+  · exact congrArg (fun st => st.transitions) (CostedWith.op_val _ s)
+
+private theorem runSmdpBackups_transitions
+    {cfg : Acorn.V2.AmortizedPlanner.PlannerConfig}
+    (budget : Nat)
+    (s : Acorn.V2.SmdpOptionPlanner.SmdpPlannerState cfg)
+    (optPol : Acorn.V2.SmdpOptionPlanner.OptionPolicyFn cfg.model) :
+    (Acorn.V2.SmdpOptionPlanner.runSmdpBackups budget s optPol).1.transitions =
+      s.transitions := by
+  unfold Acorn.V2.SmdpOptionPlanner.runSmdpBackups
+    Acorn.V2.SmdpOptionPlanner.runSmdpBackupsCosted
+  rw [CostedWith.bind_val, CostedWith.range_val, CostedWith.foldl_val]
+  have hFold :
+      ∀ (steps : List Nat) (acc : Acorn.V2.SmdpOptionPlanner.SmdpPlannerState cfg × Nat),
+        (steps.foldl
+          (fun (a : Acorn.V2.SmdpOptionPlanner.SmdpPlannerState cfg × Nat) (_ : Nat) =>
+            (CostedWith.dite (0 < a.1.queries.populatedCount)
+              (fun _ => do
+                let next ← Acorn.V2.SmdpOptionPlanner.smdpDynaBackupStepCosted a.1 optPol
+                CostedWith.pure (next, a.2 + 1))
+              (fun _ => CostedWith.pure a)).val)
+          acc).1.transitions = acc.1.transitions := by
+    intro steps
+    induction steps with
+    | nil => intro _; rfl
+    | cons _ rest ih =>
+      intro acc
+      rw [List.foldl_cons, ih, CostedWith.dite_val]
+      split
+      · simp only [CostedWith.bind_val, CostedWith.pure_val]
+        exact smdpDynaBackupStep_transitions acc.1 optPol
+      · simp only [CostedWith.pure_val]
+  exact hFold (List.range budget) (s, 0)
+
+private theorem smdpLearnAndPlan_transitions
+    {cfg : Acorn.V2.AmortizedPlanner.PlannerConfig}
+    (s : Acorn.V2.SmdpOptionPlanner.SmdpPlannerState cfg)
+    (optPol : Acorn.V2.SmdpOptionPlanner.OptionPolicyFn cfg.model)
+    (inp : Acorn.V2.SmdpOptionPlanner.SmdpTransitionInput cfg.model) :
+    (Acorn.V2.SmdpOptionPlanner.smdpLearnAndPlan s optPol inp).1.transitions =
+      s.transitions.set inp.action.val
+        (((s.transitions.get inp.action).updateCosted cfg.model.stepSize
+          inp.prevLatent inp.nextLatent inp.reward).val)
+        inp.action.isLt := by
+  unfold Acorn.V2.SmdpOptionPlanner.smdpLearnAndPlan
+    Acorn.V2.SmdpOptionPlanner.smdpLearnAndPlanCosted
+  simp only [CostedWith.bind_val, CostedWith.mapSite_val, CostedWith.op_val]
+  change (Acorn.V2.SmdpOptionPlanner.runSmdpBackups cfg.planBudget _ optPol).1.transitions = _
+  rw [runSmdpBackups_transitions]
+  unfold Acorn.V2.SmdpOptionPlanner.smdpModelLearnCosted
+  simp only [CostedWith.bind_val, CostedWith.mapSite_val, CostedWith.op_val]
+
+private theorem dotProductWide_zeroWeights_num {d : Nat}
+    (z : Acorn.V2.LatentActionModel.LatentVec d) :
+    let v := (Acorn.V2.LatentActionModel.dotProductWideCosted
+      (Vector.replicate d Acorn.V2.LatentActionModel.zeroWeight) z).val
+    v.Finite ∧ AcornVerif.CurrentArithmetic.numerical64 v = 0 := by
+  rw [Acorn.V2.LatentActionModel.dotProductWideCosted_val_eq]
+  have hW0F : (Conversion.widen Acorn.V2.LatentActionModel.zeroWeight.value).Finite := by
+    decide
+  have hW0N :
+      AcornVerif.CurrentArithmetic.numerical64
+        (Conversion.widen Acorn.V2.LatentActionModel.zeroWeight.value) = 0 := by
+    change AcornVerif.CurrentArithmetic.numerical64
+      (Conversion.widen Binary32.zero) = 0
+    rw [AcornVerif.CurrentOrder.numerical_widen_exact Binary32.zero (by decide)]
+    exact AcornVerif.V2.RealSwiftTd.binary32_zero_numerical
+  have hFold :
+      ∀ (xs : List (Fin d)) (acc : Binary64),
+        acc.Finite → AcornVerif.CurrentArithmetic.numerical64 acc = 0 →
+        let r := xs.foldl
+          (fun a idx =>
+            a.add ((Conversion.widen
+                ((Vector.replicate d Acorn.V2.LatentActionModel.zeroWeight).get idx).value).mul
+              (Conversion.widen (z.get idx).value)))
+          acc
+        r.Finite ∧ AcornVerif.CurrentArithmetic.numerical64 r = 0 := by
+    intro xs
+    induction xs with
+    | nil => intro acc hF hN; exact ⟨hF, hN⟩
+    | cons idx rest ih =>
+      intro acc hF hN
+      rw [List.foldl_cons]
+      have hW : (Vector.replicate d Acorn.V2.LatentActionModel.zeroWeight).get idx =
+          Acorn.V2.LatentActionModel.zeroWeight := Vector.getElem_replicate idx.isLt
+      rw [hW]
+      have hMul := AcornVerif.V2.AgentV2Frame2Float.b64_mul_zero_l
+        (Conversion.widen Acorn.V2.LatentActionModel.zeroWeight.value)
+        (Conversion.widen (z.get idx).value) hW0F
+        (Conversion.widen_finite _ (z.get idx).legal.1) hW0N
+      have hAdd := AcornVerif.V2.AgentV2Frame2Float.b64_add_zero_r acc _ hF hMul.1 hMul.2
+        (by rw [hN, abs_zero]; decide)
+      exact ih _ hAdd.1 (hAdd.2.trans hN)
+  exact hFold (List.finRange d) Acorn.V2.LatentActionModel.binary64Zero
+    (by decide) AcornVerif.V2.AgentV2Frame2Float.b64_zero_num
+
+private theorem transitionSlice_initial_update_rewardBias_ne {d : Nat}
+    (prevLatent nextLatent : Acorn.V2.LatentActionModel.LatentVec d) :
+    ((Acorn.V2.LatentActionModel.TransitionSlice.initial d).updateCosted
+      defaultPlannerStepSize prevLatent nextLatent
+      (Bounded32.project Acorn.V2.LatentActionModel.rewardRange Binary32.one)).val.rewardBias ≠
+      Acorn.V2.LatentActionModel.zeroWeight := by
+  have hUpd := (Acorn.V2.LatentActionModel.TransitionSlice.updateCosted_bias_eq
+    (Acorn.V2.LatentActionModel.TransitionSlice.initial d)
+    defaultPlannerStepSize prevLatent nextLatent
+    (Bounded32.project Acorn.V2.LatentActionModel.rewardRange Binary32.one)).2
+  have hPred := (Acorn.V2.LatentActionModel.TransitionSlice.predictCosted_val_eq
+    (Acorn.V2.LatentActionModel.TransitionSlice.initial d) prevLatent).2
+  have hInitW := (Acorn.V2.LatentActionModel.TransitionSlice.initial_weights_eq d).2
+  have hInitB := (Acorn.V2.LatentActionModel.TransitionSlice.initial_bias_eq d).2
+  rw [Acorn.V2.LatentActionModel.affineWideCosted_val_eq, hInitW, hInitB] at hPred
+  rw [hUpd, hPred, hInitB, Acorn.V2.LatentActionModel.updateBias64_eq]
+  have hDot := dotProductWide_zeroWeights_num prevLatent
+  have hW0F : (Conversion.widen Acorn.V2.LatentActionModel.zeroWeight.value).Finite := by decide
+  have hW0N :
+      AcornVerif.CurrentArithmetic.numerical64
+        (Conversion.widen Acorn.V2.LatentActionModel.zeroWeight.value) = 0 := by
+    change AcornVerif.CurrentArithmetic.numerical64 (Conversion.widen Binary32.zero) = 0
+    rw [AcornVerif.CurrentOrder.numerical_widen_exact Binary32.zero (by decide)]
+    exact AcornVerif.V2.RealSwiftTd.binary32_zero_numerical
+  have hAff := AcornVerif.V2.AgentV2Frame2Float.b64_add_zero_r _ _ hDot.1 hW0F hW0N
+    (by rw [hDot.2, abs_zero]; decide)
+  have hNar := AcornVerif.V2.AgentV2Frame2Float.narrow_zero_of_num64 _
+    hAff.1 (hAff.2.trans hDot.2)
+  rcases AcornVerif.V2.AgentV2Frame2Float.b32_eq_zero_or_negZero _ hNar.1 hNar.2 with hZ | hZ
+  · rw [hZ]; decide
+  · rw [hZ]; decide
+
+theorem v2WireFactory_twoStep_transitionRewardBias_changes (w : WireInterface) (seed : UInt64)
+    (p0 p1 : PolyPercept w.iface) (hRew1 : p1.reward = Binary32.one) :
+    let s0 := v2WireFactory.init w seed
+    let s1 := (v2WireFactory.step w s0 p0).2
+    let s2 := (v2WireFactory.step w s1 p1).2
+    s2.planner.transitions ≠ s0.planner.transitions := by
+  intro s0 s1 s2 hEq
+  let cfg := AgentConfig.forWire w
+  have hInit : s0 = State.initial cfg seed := v2WireFactory_init_eq w seed
+  have hPrev0 : s0.prevStep = none := hInit ▸ State.initial_prevStep cfg seed
+  have hPl0 : s0.planner = Acorn.V2.SmdpOptionPlanner.SmdpPlannerState.initial cfg.plannerConfig :=
+    hInit ▸ State.initial_planner cfg seed
+  have hStep0 : s1 = (Acorn.V2.Agent.step cfg s0 p0.obs p0.reward p0.available p0.signals).2.1 :=
+    congrArg Prod.snd ((v2WireFactory_step_eq w s0 p0).trans (v2WireStep_eq_step w s0 p0))
+  obtain ⟨tr, hTr, hPl1⟩ := step_planner_none cfg s0 hPrev0 p0.obs p0.reward p0.available p0.signals
+  have hTrans1 : s1.planner.transitions = s0.planner.transitions := by
+    rw [hStep0, hPl1]
+    exact runSmdpBackups_transitions (cfg := cfg.plannerConfig) cfg.planBudget _
+      (v2OptionPolicy cfg p0.available)
+  have hProj0 := v2WireStep_uniform_projection w s0 p0
+  obtain ⟨prev0, hPrev1⟩ : ∃ prev0 : PrevStep cfg, s1.prevStep = some prev0 :=
+    ⟨_, (congrArg (fun x => x.2.prevStep) (v2WireFactory_step_eq w s0 p0)).trans
+      hProj0.2.2.2.2.2.1⟩
+  have hStep1 : s2 = (Acorn.V2.Agent.step cfg s1 p1.obs p1.reward p1.available p1.signals).2.1 :=
+    congrArg Prod.snd ((v2WireFactory_step_eq w s1 p1).trans (v2WireStep_eq_step w s1 p1))
+  obtain ⟨_, trEv, hPl2⟩ :=
+    step_some_transitions cfg s1 prev0 hPrev1 p1.obs p1.reward p1.available p1.signals
+  have hTrans2 :
+      s2.planner.transitions =
+        s1.planner.transitions.set prev0.action.val
+          (((s1.planner.transitions.get prev0.action).updateCosted cfg.plannerConfig.model.stepSize
+            prev0.latent (encodeAndForwardCosted cfg s1 p1.obs).val.zLatent
+            (Bounded32.project Acorn.V2.LatentActionModel.rewardRange p1.reward)).val)
+          prev0.action.isLt := by
+    rw [hStep1, hPl2]
+    exact smdpLearnAndPlan_transitions s1.planner (v2OptionPolicy cfg p1.available) _
+  have hAct0Eq := congrArg (fun v => (v.get prev0.action).rewardBias) hEq
+  rw [hTrans2] at hAct0Eq
+  have hGetSet :
+      ((s1.planner.transitions.set prev0.action.val
+        (((s1.planner.transitions.get prev0.action).updateCosted cfg.plannerConfig.model.stepSize
+          prev0.latent (encodeAndForwardCosted cfg s1 p1.obs).val.zLatent
+          (Bounded32.project Acorn.V2.LatentActionModel.rewardRange p1.reward)).val)
+        prev0.action.isLt).get prev0.action) =
+      ((s1.planner.transitions.get prev0.action).updateCosted cfg.plannerConfig.model.stepSize
+        prev0.latent (encodeAndForwardCosted cfg s1 p1.obs).val.zLatent
+        (Bounded32.project Acorn.V2.LatentActionModel.rewardRange p1.reward)).val := by
+    change (Vector.set ..)[prev0.action.val]'prev0.action.isLt = _
+    exact Vector.getElem_set_self prev0.action.isLt
+  rw [hGetSet, hTrans1, hPl0, hRew1] at hAct0Eq
+  have hInitSlice :
+      ((Acorn.V2.SmdpOptionPlanner.SmdpPlannerState.initial cfg.plannerConfig).transitions.get
+        prev0.action) =
+      Acorn.V2.LatentActionModel.TransitionSlice.initial cfg.plannerConfig.model.latentDim :=
+    Vector.getElem_replicate prev0.action.isLt
+  rw [hInitSlice, (Acorn.V2.LatentActionModel.TransitionSlice.initial_bias_eq _).2] at hAct0Eq
+  exact transitionSlice_initial_update_rewardBias_ne prev0.latent
+    (encodeAndForwardCosted cfg s1 p1.obs).val.zLatent hAct0Eq
+
 theorem v2MemoryPartition_nonVacuous (w : WireInterface) (seed : UInt64) :
     NonVacuousLearnedPartition (v2MemoryPartition w) := by
   let s0 : WireState w := v2WireFactory.init w seed
   let s1 : WireState w :=
-    { s0 with control := { s0.control with epsilon := ⟨Binary32.zero, by decide⟩ } }
-  let s2 : WireState w :=
-    { s0 with control := { s0.control with epsilon := ⟨Binary32.one, by decide⟩ } }
-  refine ⟨s1, s2, fun hEq => ?_⟩
-  have hEps := congrArg (fun l : V2Learned (AgentConfig.forWire w) => l.control.epsilon.value) hEq
-  change Binary32.zero = Binary32.one at hEps
-  exact absurd hEps (by decide)
+    { s0 with
+      planner :=
+        { s0.planner with
+          stateValue :=
+            { s0.planner.stateValue with
+              bias := Acorn.V2.LatentActionModel.posSixteenthWeight } } }
+  refine ⟨s0, s1, v2Learned_ne_of_stateValue_bias_ne w s0 s1 ?_⟩
+  have h0 : s0.planner.stateValue.bias = Acorn.V2.LatentActionModel.zeroWeight := by
+    dsimp only [s0]
+    rw [v2WireFactory_init_eq, State.initial_planner]
+    exact Acorn.V2.AmortizedPlanner.LinearHead.initial_bias _
+  rw [h0]
+  change Acorn.V2.LatentActionModel.zeroWeight ≠ Acorn.V2.LatentActionModel.posSixteenthWeight
+  decide
 
 theorem v2DeclaredPartition_nonVacuous (w : WireInterface) (seed : UInt64) :
     (v2DeclaredPartition w).NonVacuous := by
   unfold DeclaredPartition.NonVacuous
   exact v2MemoryPartition_nonVacuous w seed
 
-theorem v2_not_counterfactuallyFrozen (w : WireInterface) (hTok : 0 < w.iface.maxTokens)
-    (seed : UInt64) :
+theorem v2_not_counterfactuallyFrozen (w : WireInterface) (seed : UInt64) :
     ¬ PolyCounterfactuallyFrozen (v2PolyAgent w seed) (v2MemoryPartition w)
       (v2PolyAgent w seed).initial := by
   intro hFrozen
+  let obs : StructuredObs w.iface.maxTokens w.iface.maxScalars :=
+    { tokens := []
+      tokensBounded := Nat.zero_le _
+      scalars := Vector.replicate w.iface.maxScalars zeroUnitScalar
+      scalarMask := Vector.replicate w.iface.maxScalars false }
   let mask := ActionMask.all w.iface.maxActions
   let sigs := Vector.replicate w.iface.signalCount Binary32.zero
-  let pEmpty : PolyPercept w.iface :=
-    ⟨AcornVerif.V2.AgentV2Sensitivity.emptyObs w.iface.maxTokens w.iface.maxScalars,
-      mask, Binary32.zero, sigs⟩
-  let pTok : PolyPercept w.iface :=
-    ⟨AcornVerif.V2.AgentV2Sensitivity.singleTokenObs (maxScalars := w.iface.maxScalars)
-        hTok ⟨0, 0⟩,
-      mask, Binary32.zero, sigs⟩
-  have hEmpty := hFrozen (fun _ => pEmpty) 1
-  have hTokEq := hFrozen (fun _ => pTok) 1
-  have hCtrlEq :
-      (v2WireFactory.step w (v2WireFactory.init w seed) pTok).2.control =
-        (v2WireFactory.step w (v2WireFactory.init w seed) pEmpty).2.control :=
-    congrArg (fun l : V2Learned (AgentConfig.forWire w) => l.control)
-      (hTokEq.trans hEmpty.symm)
-  exact (v2WireStep_token_sensitive w hTok seed ⟨0, 0⟩ Binary32.zero mask sigs).2 hCtrlEq
+  let p0 : PolyPercept w.iface := ⟨obs, mask, Binary32.zero, sigs⟩
+  let p1 : PolyPercept w.iface := ⟨obs, mask, Binary32.one, sigs⟩
+  let stream : Nat → PolyPercept w.iface := fun t => if t = 0 then p0 else p1
+  have h2 := hFrozen stream 2
+  have hNe := v2Learned_ne_of_transitions_ne w _ _
+    (v2WireFactory_twoStep_transitionRewardBias_changes w seed p0 p1 rfl)
+  exact hNe h2
 
 theorem v2_probe_not_counterfactuallyFrozen (seed : UInt64) :
     ¬ PolyCounterfactuallyFrozen
@@ -2549,9 +3149,10 @@ theorem v2_probe_not_counterfactuallyFrozen (seed : UInt64) :
     hLT.trans hLF.symm
   have hRtuParams : step1T.2.rtuParams = step1F.2.rtuParams :=
     congrArg (fun l : V2Learned cfg => l.rtuParams) hL
-  have hTrunk : step1T.2.trunk = step1F.2.trunk :=
+  have hTrunkL : projectTrunkLearned step1T.2.trunk = projectTrunkLearned step1F.2.trunk :=
     congrArg (fun l : V2Learned cfg => l.trunk) hL
-  have hControl : step1T.2.control = step1F.2.control :=
+  have hControlL : projectControlLearned step1T.2.control =
+      projectControlLearned step1F.2.control :=
     congrArg (fun l : V2Learned cfg => l.control) hL
   have hActVals : step1T.2.planner.actionValues = step1F.2.planner.actionValues :=
     congrArg (fun l : V2Learned cfg => l.actionValues) hL
@@ -2577,10 +3178,25 @@ theorem v2_probe_not_counterfactuallyFrozen (seed : UInt64) :
     intro k hk
     change (encodeAndForwardCosted cfg step1T.2 p0.obs).val.zLatent.get ⟨k, hk⟩ =
       (encodeAndForwardCosted cfg step1F.2 p0.obs).val.zLatent.get ⟨k, hk⟩
-    rw [encodeAndForward_zLatent_get, encodeAndForward_zLatent_get, hTrunk, hFeats]
+    rw [encodeAndForward_zLatent_get, encodeAndForward_zLatent_get, hFeats]
+    have hOut :
+        (Acorn.CompactTrunk.forwardWithCache cfg.trunkCfg step1T.2.trunk
+          (encodeAndRtuCosted cfg step1F.2 p0.obs).val.1).output =
+        (Acorn.CompactTrunk.forwardWithCache cfg.trunkCfg step1F.2.trunk
+          (encodeAndRtuCosted cfg step1F.2 p0.obs).val.1).output :=
+      congrArg Acorn.CompactTrunk.ForwardCache.output
+        (trunk_forwardWithCache_eq_of_learned cfg.trunkCfg step1T.2.trunk step1F.2.trunk hTrunkL
+          (encodeAndRtuCosted cfg step1F.2 p0.obs).val.1)
+    rw [hOut]
   have hPhi : (encodeAndForwardCosted cfg step1T.2 p0.obs).val.controlFeats =
       (encodeAndForwardCosted cfg step1F.2 p0.obs).val.controlFeats := by
     rw [encodeAndForward_controlFeats_eq, encodeAndForward_controlFeats_eq, hZ]
+  have hSarsaVals :
+      (step1T.2.control.predictAllCosted
+        (encodeAndForwardCosted cfg step1F.2 p0.obs).val.controlFeats).val =
+      (step1F.2.control.predictAllCosted
+        (encodeAndForwardCosted cfg step1F.2 p0.obs).val.controlFeats).val :=
+    control_predictAll_eq_of_learned step1T.2.control step1F.2.control hControlL _
   have hPlanVals :
       (plannerActionValuesCosted cfg step1T.2.planner
         (encodeAndForwardCosted cfg step1F.2 p0.obs).val.zLatent).val =
@@ -2595,7 +3211,7 @@ theorem v2_probe_not_counterfactuallyFrozen (seed : UInt64) :
       AcornVerif.V2.AgentV2Frame2Bridge.v2ValProj step1F.2 p0 := by
     unfold AcornVerif.V2.AgentV2Frame2Bridge.v2ValProj
     dsimp only
-    rw [hPhi, hZ, hControl, hPlanVals]
+    rw [hPhi, hZ, hSarsaVals, hPlanVals]
     have hBonusEq :=
       (v2DefaultActionBonus_eq_none cfg step1T.2.planner
         (encodeAndForwardCosted cfg step1F.2 p0.obs).val.zLatent p0.available).trans
@@ -2627,63 +3243,14 @@ theorem v2_oneStreamWireAgent_not_counterfactuallyFrozen :
       (v2DeclaredPartition oneStreamWireInterface)
       (v2WireFactory.init oneStreamWireInterface 0) := by
   intro hFrozen
-  let cfg := AgentConfig.forWire oneStreamWireInterface
-  let s0 := State.initial cfg 0
   let pair0 : oneStreamWorld.Obs × Rat := ((0 : Nat), (0 : Rat))
-  let p0 := oneStreamPerceptOf pair0
-  have h1 := hFrozen (fun _ => pair0) 1
-  have hCtrlEq :
-      (v2WireFactory.step oneStreamWireInterface (v2WireFactory.init oneStreamWireInterface 0)
-        p0).2.control = (v2WireFactory.init oneStreamWireInterface 0).control :=
-    congrArg (fun l : V2Learned cfg => l.control) h1
-  have hInitEq : v2WireFactory.init oneStreamWireInterface 0 = s0 :=
-    v2WireFactory_init_eq oneStreamWireInterface 0
-  rw [hInitEq] at hCtrlEq
-  have hObsEq : p0.obs =
-      AcornVerif.V2.AgentV2Sensitivity.singleTokenObs
-        (maxTokens := oneStreamWireInterface.iface.maxTokens)
-        (maxScalars := oneStreamWireInterface.iface.maxScalars) (by decide) ⟨0, 0⟩ := rfl
-  have hSens := AcornVerif.V2.AgentV2Sensitivity.encodeAndForward_token_sensitive
-    (maxTokens := oneStreamWireInterface.iface.maxTokens)
-    (maxScalars := oneStreamWireInterface.iface.maxScalars) cfg rfl 0 (by decide) ⟨0, 0⟩
-  rcases AcornVerif.V2.AgentV2SensitivityFloat.step_exists_projection
-      cfg s0 p0.obs p0.reward p0.available p0.signals with
-    ⟨sel, tgt, hBias, hLat, hCtrl, _⟩
-  have hStep : v2WireFactory.step oneStreamWireInterface s0 p0 =
-      let r := Acorn.V2.Agent.step cfg s0 p0.obs p0.reward p0.available p0.signals
-      (r.1, r.2.1) :=
-    (v2WireFactory_step_eq oneStreamWireInterface s0 p0).trans
-      (v2WireStep_eq_step oneStreamWireInterface s0 p0)
-  let fwd := (encodeAndForwardCosted cfg s0 p0.obs).val
-  have hPhi0 : (1 / 5000 : ℚ) ≤
-      |AcornVerif.CurrentArithmetic.numerical32
-        (fwd.controlFeats.get ⟨0, cfg.controlDimPos⟩)| := by
-    dsimp only [fwd]
-    rw [hObsEq, encodeAndForward_controlFeats_eq cfg s0]
-    exact AcornVerif.V2.AgentV2SensitivityFloat.controlFeature0_token_lower cfg _ hSens.1
-  have hZPos := (AcornVerif.V2.AgentV2SensitivityFloat.wireStep_control_slot0_trace
-    (w := oneStreamWireInterface) 0 fwd.controlFeats hLat hBias
-    p0.available sel.1.action p0.reward tgt.value sel.1.behaviorProb.value).2.2 hPhi0
-  have hStepCtrlEq :
-      (v2WireFactory.step oneStreamWireInterface s0 p0).2.control =
-        (s0.control.step
-          ⟨fwd.controlFeats, p0.available, sel.1.action, p0.reward,
-            cfg.sarsaCfg.td.gamma.value, tgt.value, sel.1.behaviorProb.value⟩).1 :=
-    (congrArg (fun x => x.2.control) hStep).trans hCtrl
-  rw [hStepCtrlEq] at hCtrlEq
-  have hSlotEq := congrArg
-    (fun c : Acorn.RealSwiftTd.RealSwiftSarsaState cfg.sarsaCfg cfg.controlDim cfg.maxActions =>
-      AcornVerif.CurrentArithmetic.numerical32
-        ((c.heads.get sel.1.action).slots.get ⟨0, cfg.controlDimPos⟩).z.value) hCtrlEq
-  have hInitZ :
-      ((s0.control.heads.get sel.1.action).slots.get ⟨0, cfg.controlDimPos⟩).z.value =
-        Binary32.zero := by
-    dsimp only [s0]
-    rw [State.initial_control]
-    simp [Acorn.RealSwiftTd.RealSwiftSarsaState.initial,
-      Acorn.RealSwiftTd.RealSwiftTdState.initial, Acorn.RealSwiftTd.Slot.initial, Vector.get]
-  rw [hInitZ, AcornVerif.V2.RealSwiftTd.binary32_zero_numerical] at hSlotEq
-  rw [hSlotEq, abs_zero] at hZPos
-  exact lt_irrefl 0 hZPos
+  let pair1 : oneStreamWorld.Obs × Rat := ((0 : Nat), (1 : Rat))
+  let stream : Nat → oneStreamWorld.Obs × Rat := fun t => if t = 0 then pair0 else pair1
+  have h2 := hFrozen stream 2
+  have hRew1 : (oneStreamPerceptOf pair1).reward = Binary32.one := by decide
+  have hNe := v2Learned_ne_of_transitions_ne oneStreamWireInterface _ _
+    (v2WireFactory_twoStep_transitionRewardBias_changes oneStreamWireInterface 0
+      (oneStreamPerceptOf pair0) (oneStreamPerceptOf pair1) hRew1)
+  exact hNe h2
 
 end AcornVerif.Intent.OneStreamImplementation

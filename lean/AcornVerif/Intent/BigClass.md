@@ -68,7 +68,7 @@ The following consequences are proved in `AcornVerif.Intent.BigClass` (`lean/Aco
 Adequacy obligations proved in `lean/AcornVerif/Intent/BigClass.lean`:
 - `bigClass10_o2` (`O2 bigClass10`)
 - `bigClass10_o2Run` (`O2Run bigClass10`, witnessed by `tenDoors List.sum 1`)
-- `bigClass10_o3` (`O3 bigClass10`, refuting each of the 5 clauses via `unreachable`, `duplicateTenDoors`, `revealing`, `hidden`, `stuck`, plus `aliasedTenDoors` and `sameDoor`)
+- `bigClass10_o3` (`O3 bigClass10`, refuting each of the 5 clauses via `unreachable`, `duplicateTenDoors`, `sameDoor`, `hidden`, `stuck`; `revealing` is refuted in `bigClass_o3` and `rulesOutShownGoals_holds10`, and `aliasedTenDoors` in `rulesOutAliasedTenDoors_holds10`)
 - `bigClass10_o4` (`O4 bigClass10`)
 - `bigClass10_o5_widest` (`O5 bigClass10 .widest`) and `bigClass10_not_o5_eq` (`¬ O5 bigClass10 .eq`)
 - `bigClass10_pairs` (`OPair (Pair.whole bigClass10 c) (fun _ => True)` for every `c ∈ bigClass10.props`)

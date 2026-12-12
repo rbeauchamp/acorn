@@ -631,7 +631,7 @@ def driftRelearnMember : Member Unit Bool where
     | _ => 0
   step := fun
     | .origAsk, a => bif a then .origHit else .origMiss
-    | .origHit, _ => .driftAsk
+    | .origHit, a => bif a then .driftAsk else .origAsk
     | .origMiss, _ => .origAsk
     | .driftAsk, _ => .driftHit
     | .driftHit, _ => .origAsk
@@ -643,7 +643,7 @@ def driftRelearnMember : Member Unit Bool where
 def forgettingRelearnAgent : Agent Unit Bool where
   Memory := ℕ
   initial := 0
-  act := fun m _ => (decide (m ≠ 4), m + 1)
+  act := fun m _ => (decide (m ≠ 4 ∧ m ≠ 7), m + 1)
 
 abbrev forgettingRelearnTrial : StreamTrial where
   Obs := Unit
@@ -652,7 +652,7 @@ abbrev forgettingRelearnTrial : StreamTrial where
   member := fun _ => driftRelearnMember
   counted := [()]
   length := 2
-  horizon := 4
+  horizon := 5
   lapses := 1
   stopStep := 2
   mode := .twoRivals
@@ -661,6 +661,7 @@ abbrev forgettingRelearnTrial : StreamTrial where
 
 theorem forgettingRelearnTrial_witness :
     forgettingRelearnTrial.lapses = 1 ∧
+      2 + forgettingRelearnTrial.lapses + 1 < forgettingRelearnTrial.horizon ∧
       forgettingRelearnTrial.solves forgettingRelearnAgent () 0 = true ∧
       ¬ forgettingRelearnTrial.SameProblem () 0 1 ∧
       (∀ k, 2 ≤ k → k < forgettingRelearnTrial.horizon →
@@ -673,30 +674,35 @@ theorem forgettingRelearnTrial_witness :
   have hs1 : forgettingRelearnTrial.solves forgettingRelearnAgent () 1 = true := by decide
   have hs2 : forgettingRelearnTrial.solves forgettingRelearnAgent () 2 = false := by decide
   have hs3 : forgettingRelearnTrial.solves forgettingRelearnAgent () 3 = true := by decide
+  have hs4 : forgettingRelearnTrial.solves forgettingRelearnAgent () 4 = true := by decide
   have hst0 : forgettingRelearnTrial.stateAt forgettingRelearnAgent () 0 = .origAsk := rfl
   have hst4 : forgettingRelearnTrial.stateAt forgettingRelearnAgent () 4 = .origAsk := rfl
   have hst6 : forgettingRelearnTrial.stateAt forgettingRelearnAgent () 6 = .origAsk := rfl
-  refine ⟨rfl, hs0, (fun h => by cases h), ?_, hs2, hs3, ?_, ?_⟩
+  have hst8 : forgettingRelearnTrial.stateAt forgettingRelearnAgent () 8 = .origAsk := rfl
+  refine ⟨rfl, by decide, hs0, (fun h => by cases h), ?_, hs2, hs3, ?_, ?_⟩
   · intro k h1 h2
-    change k < 4 at h2
-    have hcases : k = 2 ∨ k = 3 := by omega
-    rcases hcases with rfl | rfl
+    change k < 5 at h2
+    have hcases : k = 2 ∨ k = 3 ∨ k = 4 := by omega
+    rcases hcases with rfl | rfl | rfl
     · exact hst4.trans hst0.symm
     · exact hst6.trans hst0.symm
+    · exact hst8.trans hst0.symm
   · intro _
     refine ⟨[2], by decide, fun n n' hle hlt _ _ hnot => ?_⟩
-    change n' < 4 at hlt
-    have hcases : n' = 0 ∨ n' = 1 ∨ n' = 2 ∨ n' = 3 := by omega
-    rcases hcases with rfl | rfl | rfl | rfl
+    change n' < 5 at hlt
+    have hcases : n' = 0 ∨ n' = 1 ∨ n' = 2 ∨ n' = 3 ∨ n' = 4 := by omega
+    rcases hcases with rfl | rfl | rfl | rfl | rfl
     · exact hs0
     · exact hs1
     · exact absurd (.head _) hnot
     · exact hs3
+    · exact hs4
   · intro _ n n' hle hroom _ _
-    change n' + 1 + 1 < 4 at hroom
-    have hcases : n' = 0 ∨ n' = 1 := by omega
-    rcases hcases with rfl | rfl
+    change n' + 1 + 1 < 5 at hroom
+    have hcases : n' = 0 ∨ n' = 1 ∨ n' = 2 := by omega
+    rcases hcases with rfl | rfl | rfl
     · exact ⟨0, by decide, by decide, hs0⟩
     · exact ⟨1, by decide, by decide, hs1⟩
+    · exact ⟨3, by decide, by decide, hs3⟩
 
 end AcornVerif.SemanticsRefutations

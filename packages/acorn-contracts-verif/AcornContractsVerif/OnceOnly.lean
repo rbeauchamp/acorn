@@ -2609,10 +2609,10 @@ def onlineModelPlanner_strictOnceOnlyNoReplay (iface : PolyInterface) (planSteps
   toOnceOnlyNoReplay := onlineModelPlanner_onceOnlyNoReplay iface planSteps
   no_raw_recall := onlineModelPlanner_noRawRecall iface planSteps
 
-private theorem onlinePlanner_plan_updatesSeen (iface : PolyInterface) (k : Nat)
+private theorem onlinePlanner_plan_predictedReward (iface : PolyInterface) (k : Nat)
     (st : OnlinePlannerState) (p : PolyPercept iface) :
-    (execStages (onlinePlannerPlanStages iface k) st p).model.updatesSeen =
-      st.model.updatesSeen := by
+    (execStages (onlinePlannerPlanStages iface k) st p).model.predictedReward =
+      st.model.predictedReward := by
   induction k generalizing st with
   | zero => rfl
   | succ k ih =>
@@ -2628,16 +2628,17 @@ theorem onlineModelPlanner_not_counterfactuallyFrozen (iface : PolyInterface) (p
     ⟨⟨0, by decide⟩,
       ⟨⟨0, by decide⟩, ⟨0, by decide⟩, ⟨0, by decide⟩⟩,
       ⟨0, by decide⟩, 0⟩
-  have h1 := hFrozen (fun _ => rewardPercept iface Binary32.zero) 1
-  have hUpd := congrArg (fun x : Fin 256 × CompactModel => x.2.updatesSeen.val) h1
+  have h1 := hFrozen (fun _ => rewardPercept iface Binary32.one) 1
+  have hPred := congrArg (fun x : Fin 256 × CompactModel => x.2.predictedReward.val) h1
   change (execStages (onlinePlannerStages iface planSteps) initSt
-    (rewardPercept iface Binary32.zero)).model.updatesSeen.val = 0 at hUpd
-  unfold execStages onlinePlannerStages at hUpd
-  rw [List.foldl_append, List.foldl_cons, List.foldl_cons, List.foldl_nil] at hUpd
-  change (execStages (onlinePlannerPlanStages iface planSteps) _ _).model.updatesSeen.val = 0
-    at hUpd
-  rw [onlinePlanner_plan_updatesSeen] at hUpd
-  simp [onlinePlannerQueryUpdate, onlinePlannerDirectApply, initSt] at hUpd
+    (rewardPercept iface Binary32.one)).model.predictedReward.val = 0 at hPred
+  unfold execStages onlinePlannerStages at hPred
+  rw [List.foldl_append, List.foldl_cons, List.foldl_cons, List.foldl_nil] at hPred
+  change (execStages (onlinePlannerPlanStages iface planSteps) _ _).model.predictedReward.val = 0
+    at hPred
+  rw [onlinePlanner_plan_predictedReward] at hPred
+  simp [onlinePlannerQueryUpdate, onlinePlannerDirectApply, rewardPercept, rewardBit_one,
+    initSt] at hPred
 
 theorem onlineModelPlanner_directCountUpTo_le_one (iface : PolyInterface) (planSteps : Nat)
     (horizon : Nat) (site : DemoSite) (experience : Nat) :

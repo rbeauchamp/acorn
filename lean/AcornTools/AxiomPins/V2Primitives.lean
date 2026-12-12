@@ -535,6 +535,13 @@ private def pins05 : Array (Lean.Name × Array Lean.Name) := #[
     #[`propext, `Classical.choice, `Quot.sound]),
   (`AcornVerif.Intent.OneStreamImplementation ++ `v2_oneStream_strictOnceOnlyNoReplay,
     #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.Intent.OneStreamImplementation ++ `v2MemoryPartition_nonVacuous,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.Intent.OneStreamImplementation ++ `v2DeclaredPartition_nonVacuous,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.Intent.OneStreamImplementation ++
+      `v2WireFactory_twoStep_transitionRewardBias_changes,
+    #[`propext, `Classical.choice, `Quot.sound]),
   (`AcornVerif.Intent.OneStreamImplementation ++ `v2_not_counterfactuallyFrozen,
     #[`propext, `Classical.choice, `Quot.sound]),
   (`AcornVerif.Intent.OneStreamImplementation ++ `v2_probe_not_counterfactuallyFrozen,
