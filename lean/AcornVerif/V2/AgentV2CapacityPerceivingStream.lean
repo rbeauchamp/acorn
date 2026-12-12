@@ -162,6 +162,14 @@ theorem v2WireFactory_streamAgent_memoryWithin (w : WireInterface)
   v2State_streamMemoryWithin (AgentConfig.forWire w)
     (wireFactoryStreamAgent v2WireFactory w hSig seed) rfl
 
+theorem streamMemoryWithin_closed {Obs Act : Type} (bits : Nat) :
+    ∀ (A B : AcornVerif.Intent.WorldInterface.Agent Obs Act),
+      StreamMemoryWithin bits A →
+      (∃ f : B.Memory → A.Memory, ∀ m₁ m₂, f m₁ = f m₂ → m₁ = m₂) →
+      StreamMemoryWithin bits B := by
+  intro A B ⟨e⟩ ⟨f, hf⟩
+  exact ⟨⟨fun m => e (f m), fun _ _ h => hf _ _ (e.inj' h)⟩⟩
+
 theorem keepsNothing_memory_eq {Obs Act : Type}
     (M₁ M₂ : Member Obs Act) (B : AcornVerif.Intent.WorldInterface.Agent Obs Act)
     (hK : KeepsNothing B) : ∀ t : Nat, (M₁.run B t).2 = (M₂.run B t).2
@@ -1281,6 +1289,117 @@ private theorem nat_lt4_le_cases : ∀ {n n' : Nat}, n ≤ n' → n' < 4 →
       (Nat.succ_lt_succ (Nat.succ_lt_succ (Nat.succ_lt_succ (Nat.succ_pos n)))))
   | _, _ + 4, _, hlt => absurd hlt (Nat.not_lt.mpr (Nat.le_add_left 4 _))
 
+private def isInrPerceivingState : PerceivingStreamState → Prop
+  | .rsAsk0 | .rsProbeHit1 _ | .rsProbeMiss1 _ | .rsAsk1 | .rsProbeHit2
+  | .rsProbeMiss2 | .rsAsk2 | .rsHoldHit2 | .rsHoldMiss2 => True
+  | _ => False
+
+private theorem perceivingStream_inr_reachable_state (t1 t2 : Fin 2) :
+    ∀ {t : Nat} {s : PerceivingStreamState},
+      ReachableIn (perceivingStreamMember (.inr (t1, t2))) t s → isInrPerceivingState s
+  | _, _, .zero => trivial
+  | _, _, .succ a h => by
+    have ih := perceivingStream_inr_reachable_state t1 t2 h
+    cases ‹PerceivingStreamState› with
+    | rsAsk0 => dsimp only [perceivingStreamMember]; split <;> trivial
+    | rsProbeHit1 _ | rsProbeMiss1 _ | rsProbeHit2 | rsProbeMiss2
+    | rsHoldHit2 | rsHoldMiss2 => trivial
+    | rsAsk1 => dsimp only [perceivingStreamMember]; split <;> trivial
+    | rsAsk2 => dsimp only [perceivingStreamMember]; split <;> trivial
+    | _ => exact ih
+
+private theorem perceivingStream_reward_ge_neg30 (idx : PerceivingStreamIdx)
+    (s : PerceivingStreamState) :
+    -(30 : Rat) ≤ (perceivingStreamMember idx).reward s := by
+  have hInv : -(30 : Rat) ≤ -(1 / 128) :=
+    neg_le_neg (le_trans (le_of_lt (div_lt_one (by decide : (0 : Rat) < 128) |>.mpr (by decide)))
+      (by decide : (1 : Rat) ≤ 30))
+  cases s with
+  | pProbeHit _ | pFinalHit => dsimp only [perceivingStreamMember]; decide
+  | pProbeMiss _ | pFinalMiss => dsimp only [perceivingStreamMember]; decide
+  | pCue1 | rsProbeMiss2 => dsimp only [perceivingStreamMember]; decide
+  | rsProbeHit1 _ | rsProbeMiss1 _ | rsProbeHit2 => dsimp only [perceivingStreamMember]; decide
+  | rsHoldHit2 =>
+    dsimp only [perceivingStreamMember]
+    exact le_trans (by decide : -(30 : Rat) ≤ 0) (le_of_lt rat_pos_inv128)
+  | rsHoldMiss2 => dsimp only [perceivingStreamMember]; exact hInv
+  | pAsk | pInitCue | pCue0 | pCueAsk | pDone0 | pDone1 | rsAsk0 | rsAsk1 | rsAsk2 =>
+    dsimp only [perceivingStreamMember]; decide
+
+private theorem perceivingStream_inr_reward_ge_neg16 (idx : PerceivingStreamIdx)
+    (s : PerceivingStreamState) (hInr : isInrPerceivingState s) :
+    -(16 : Rat) ≤ (perceivingStreamMember idx).reward s := by
+  have hInv : -(16 : Rat) ≤ -(1 / 128) :=
+    neg_le_neg (le_trans (le_of_lt (div_lt_one (by decide : (0 : Rat) < 128) |>.mpr (by decide)))
+      (by decide : (1 : Rat) ≤ 16))
+  cases s with
+  | rsAsk0 | rsAsk1 | rsAsk2 => dsimp only [perceivingStreamMember]; decide
+  | rsProbeHit1 _ | rsProbeMiss1 _ | rsProbeHit2 | rsProbeMiss2 =>
+    dsimp only [perceivingStreamMember]; decide
+  | rsHoldHit2 =>
+    dsimp only [perceivingStreamMember]
+    exact le_trans (by decide : -(16 : Rat) ≤ 0) (le_of_lt rat_pos_inv128)
+  | rsHoldMiss2 => dsimp only [perceivingStreamMember]; exact hInv
+  | pAsk | pInitCue | pProbeHit _ | pProbeMiss _ | pCue0 | pCue1 | pCueAsk
+  | pFinalHit | pFinalMiss | pDone0 | pDone1 => exact False.elim hInr
+
+private theorem perceivingStream_inl_reach_hit (t1 : Fin 2) (hasCue : Bool) :
+    ReachableIn (perceivingStreamMember (.inl (t1, hasCue))) 1 (.pProbeHit t1) := by
+  have hStep : (perceivingStreamMember (.inl (t1, hasCue))).step
+      (perceivingStreamMember (.inl (t1, hasCue))).start t1 = .pProbeHit t1 := by
+    cases hasCue <;> simp [perceivingStreamMember]
+  rw [← hStep]
+  exact .succ t1 .zero
+
+private theorem perceivingStream_inr_reach_hit2 (t1 t2 : Fin 2) :
+    ReachableIn (perceivingStreamMember (.inr (t1, t2))) 3 .rsProbeHit2 := by
+  have h1 : (perceivingStreamMember (.inr (t1, t2))).step
+      (perceivingStreamMember (.inr (t1, t2))).start t1 = .rsProbeHit1 t1 := by
+    simp [perceivingStreamMember]
+  have h2 : (perceivingStreamMember (.inr (t1, t2))).step (.rsProbeHit1 t1) f0 = .rsAsk1 := rfl
+  have h3 : (perceivingStreamMember (.inr (t1, t2))).step .rsAsk1 t2 = .rsProbeHit2 := by
+    simp [perceivingStreamMember]
+  have hr1 : ReachableIn (perceivingStreamMember (.inr (t1, t2))) 1 (.rsProbeHit1 t1) :=
+    h1 ▸ .succ t1 .zero
+  have hr2 : ReachableIn (perceivingStreamMember (.inr (t1, t2))) 2 .rsAsk1 :=
+    h2 ▸ .succ f0 hr1
+  exact h3 ▸ .succ t2 hr2
+
+private theorem perceivingStream_sol2_inl_reward5 {AgentState : WireInterface → Type}
+    (factory : PolyWireFactory AgentState)
+    (hSol2 : (perceivingStreamTrial factory).solves
+      (perceivingStreamTrial factory).agent (.inl (f0, false)) 2 = true) :
+    (perceivingStreamMember (.inl (f0, false))).reward
+      ((perceivingStreamTrial factory).stateAt
+        (perceivingStreamTrial factory).agent (.inl (f0, false)) 5) = 30 := by
+  rw [p_solves_eq] at hSol2
+  obtain ⟨_, _, _, _, h4, h5, _, _⟩ :=
+    perceivingStream_run_shape_inl (f0, false) (perceivingStreamTrial factory).agent
+  dsimp only at h4 h5
+  simp only [Bool.false_eq_true, ↓reduceIte] at h4 h5
+  have hGoal5 : (perceivingStreamMember (.inl (f0, false))).goal
+      ((perceivingStreamMember (.inl (f0, false))).run
+        (perceivingStreamTrial factory).agent 5).1 = true := by
+    change (perceivingStreamMember (.inl (f0, false))).goal
+          ((perceivingStreamMember (.inl (f0, false))).run
+            (perceivingStreamTrial factory).agent 4).1 ||
+        (perceivingStreamMember (.inl (f0, false))).goal
+          ((perceivingStreamMember (.inl (f0, false))).run
+            (perceivingStreamTrial factory).agent 5).1 = true at hSol2
+    rw [h4] at hSol2
+    exact hSol2
+  have hStep : ∀ {c : Bool} {a : Fin 2} {x : PerceivingStreamState},
+      x = (if c = true then .pProbeHit a else .pProbeMiss a) →
+      (perceivingStreamMember (.inl (f0, false))).goal x = true →
+      (perceivingStreamMember (.inl (f0, false))).reward x = 30 := by
+    intro c a x hx hg
+    cases c
+    · simp only [Bool.false_eq_true, ↓reduceIte] at hx
+      rw [hx] at hg; exact Bool.noConfusion hg
+    · simp only [↓reduceIte] at hx
+      rw [hx]; rfl
+  exact hStep h5 hGoal5
+
 private theorem perceivingStream_meets_of {AgentState : WireInterface → Type}
     (factory : PolyWireFactory AgentState)
     (hTot : (perceivingStreamTrial factory).totalStreamReward
@@ -1295,14 +1414,35 @@ private theorem perceivingStream_meets_of {AgentState : WireInterface → Type}
       (perceivingStreamTrial factory).agent (.inr idx) 3 = true) :
     streamPostcondition.Meets (perceivingStreamTrial factory) := by
   obtain ⟨hMem0, hSol0⟩ := perceivingStream_solves0_self_of factory
+  have hAgentRew30 := perceivingStream_sol2_inl_reward5 factory (hSol2Inl (f0, false))
   refine streamPostcondition_meets.mpr
     ⟨perceivingCounted_nodup,
-      show 3 < 2 * 4 by decide,
+      ⟨show 0 < 3 by decide, show 3 < 2 * 4 by decide⟩,
       show 0 + 1 < 4 by decide,
-      fun idx _ t _ => perceivingStreamMember_rewardMatchesGoal idx _,
+      ?_,
       ⟨_, hMem0, 0, show 0 + 0 + 1 < 4 by decide, hSol0⟩,
-      hWithin,
+      hWithin, streamMemoryWithin_closed _,
       ?_, ?_, ?_, ?_, ?_⟩
+  · intro idx _ t _ s hReach
+    refine ⟨perceivingStreamMember_rewardMatchesGoal idx s, fun _ => ⟨?_, ?_⟩⟩
+    · cases idx with
+      | inl p =>
+        exact ⟨1, show 1 < 2 * 4 by decide, .pProbeHit p.1,
+          perceivingStream_inl_reach_hit p.1 p.2, rfl,
+          perceivingStream_reward_ge_neg30 (.inl p) s⟩
+      | inr p =>
+        exact ⟨3, show 3 < 2 * 4 by decide, .rsProbeHit2,
+          perceivingStream_inr_reach_hit2 p.1 p.2, rfl,
+          perceivingStream_inr_reward_ge_neg16 (.inr p) s
+            (perceivingStream_inr_reachable_state p.1 p.2 hReach)⟩
+    · refine ⟨.inl (f0, false), show Sum.inl (f0, false) ∈ perceivingCounted by decide,
+        5, show 5 < 2 * 4 by decide, ?_⟩
+      change -((perceivingStreamMember (.inl (f0, false))).reward
+          ((perceivingStreamTrial factory).stateAt
+            (perceivingStreamTrial factory).agent (.inl (f0, false)) 5)) ≤
+        (perceivingStreamMember idx).reward s
+      rw [hAgentRew30]
+      exact perceivingStream_reward_ge_neg30 idx s
   · intro B hB
     have hEq := perceivingStream_keepsNothing_total factory B hB
     change (perceivingStreamTrial factory).totalStreamReward B <
@@ -1367,22 +1507,22 @@ private theorem perceivingStream_meets_of {AgentState : WireInterface → Type}
       · exact hSol3Inr (t1, t2)
       · exact hSol3Inr (t1, t2)
   · rintro (⟨t1, hasCue⟩ | ⟨t1, t2⟩) n n' hle hlt hSame hs
-    · change n' + 0 < 4 at hlt
+    · have hlt4 : n' < 4 := by change n' + 0 + 1 < 4 at hlt; omega
       obtain ⟨h0, _, h2, h3, h4, _, h6, _⟩ := perceivingStream_run_shape_inl (t1, hasCue)
         (perceivingStreamTrial factory).agent
-      rcases nat_lt4_le_cases hle hlt with
+      rcases nat_lt4_le_cases hle hlt4 with
         rfl | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
-      · exact ⟨_, le_rfl, Nat.le_add_right _ _, hs⟩
+      · exact ⟨_, le_rfl, by omega, hs⟩
       · have hDiff := hSame 1 le_rfl (by decide : 1 < 4)
         change ((perceivingStreamMember (.inl (t1, hasCue))).run _ 2).1 =
           ((perceivingStreamMember (.inl (t1, hasCue))).run _ 0).1 at hDiff
         rw [h2, h0] at hDiff; cases hasCue <;> cases hDiff
-      · exact ⟨2, le_rfl, Nat.le_add_right _ _, hSol2Inl (t1, hasCue)⟩
+      · exact ⟨2, le_rfl, by omega, hSol2Inl (t1, hasCue)⟩
       · have hDiff := hSame 3 le_rfl (Nat.lt_succ_self 3)
         change ((perceivingStreamMember (.inl (t1, hasCue))).run _ 6).1 =
           ((perceivingStreamMember (.inl (t1, hasCue))).run _ 0).1 at hDiff
         rw [h6, h0] at hDiff; cases hasCue <;> cases hDiff
-      · exact ⟨2, le_rfl, Nat.le_add_right _ _, hSol2Inl (t1, hasCue)⟩
+      · exact ⟨2, le_rfl, by omega, hSol2Inl (t1, hasCue)⟩
       · have hDiff := hSame 3 le_rfl (Nat.lt_succ_self 3)
         change ((perceivingStreamMember (.inl (t1, hasCue))).run _ 6).1 =
           ((perceivingStreamMember (.inl (t1, hasCue))).run _ 2).1 at hDiff
@@ -1396,21 +1536,21 @@ private theorem perceivingStream_meets_of {AgentState : WireInterface → Type}
         change ((perceivingStreamMember (.inl (t1, hasCue))).run _ 6).1 =
           ((perceivingStreamMember (.inl (t1, hasCue))).run _ 4).1 at hDiff
         rw [h6, h4] at hDiff; cases hasCue <;> cases hDiff
-    · change n' + 0 < 4 at hlt
+    · have hlt4 : n' < 4 := by change n' + 0 + 1 < 4 at hlt; omega
       obtain ⟨h0, _, h2, _, _, _, _, _⟩ := perceivingStream_run_shape_inr (t1, t2)
         (perceivingStreamTrial factory).agent
-      rcases nat_lt4_le_cases hle hlt with
+      rcases nat_lt4_le_cases hle hlt4 with
         rfl | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
-      · exact ⟨_, le_rfl, Nat.le_add_right _ _, hs⟩
+      · exact ⟨_, le_rfl, by omega, hs⟩
       · have hDiff := hSame 1 le_rfl (by decide : 1 < 4)
         change ((perceivingStreamMember (.inr (t1, t2))).run _ 2).1 =
           ((perceivingStreamMember (.inr (t1, t2))).run _ 0).1 at hDiff
         rw [h2, h0] at hDiff; cases hDiff
-      · exact ⟨2, le_rfl, Nat.le_add_right _ _, hSol2Inr (t1, t2)⟩
-      · exact ⟨3, le_rfl, Nat.le_add_right _ _, hSol3Inr (t1, t2)⟩
-      · exact ⟨2, le_rfl, Nat.le_add_right _ _, hSol2Inr (t1, t2)⟩
-      · exact ⟨3, le_rfl, Nat.le_add_right _ _, hSol3Inr (t1, t2)⟩
-      · exact ⟨3, le_rfl, Nat.le_add_right _ _, hSol3Inr (t1, t2)⟩
+      · exact ⟨2, le_rfl, by omega, hSol2Inr (t1, t2)⟩
+      · exact ⟨3, le_rfl, by omega, hSol3Inr (t1, t2)⟩
+      · exact ⟨2, le_rfl, by omega, hSol2Inr (t1, t2)⟩
+      · exact ⟨3, le_rfl, by omega, hSol3Inr (t1, t2)⟩
+      · exact ⟨3, le_rfl, by omega, hSol3Inr (t1, t2)⟩
 
 theorem v2WireFactory_meets_streamPostcondition :
     streamPostcondition.Meets (perceivingStreamTrial v2WireFactory) :=
@@ -1427,7 +1567,7 @@ theorem perceivingStreamTrial_refutes_const {AgentState : WireInterface → Type
     ¬ streamPostcondition.Meets
       (perceivingStreamTrial (constWireFactory AgentState init wireEnv)) := by
   intro hMeets
-  have hBeats := (streamPostcondition_meets.mp hMeets).2.2.2.2.2.2.1
+  have hBeats := (streamPostcondition_meets.mp hMeets).2.2.2.2.2.2.2.1
   have hKeeps := constWireFactory_streamAgent_keepsNothing init wireEnv
     perceivingProbeWireInterface rfl 0
   exact Rat.lt_irrefl (hBeats _ hKeeps)

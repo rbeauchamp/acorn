@@ -1322,6 +1322,24 @@ private theorem tenDoor_meets_streamPostcondition_of {AgentState : WireInterface
       (tenDoorTrial factory).solves (tenDoorTrial factory).agent target 1 =
         ((a0 == target) || (a2 == target))) :
     streamPostcondition.Meets (tenDoorStreamTrial factory) := by
+  have hAgentHit1 : (tenDoorMember a0).reward
+      ((tenDoorStreamTrial factory).stateAt (tenDoorStreamTrial factory).agent a0 1) = 1 := by
+    have hs0 := hSol0 a0
+    rw [beq_self_eq_true] at hs0
+    unfold Trial.solves Trial.attemptTimes Trial.stateAt at hs0
+    simp only [tenDoorTrial, tenDoorTrialOf, List.range_succ, List.range_zero, List.map_append,
+      List.map_cons, List.map_nil, List.any_append, List.any_cons, List.any_nil, Bool.or_false,
+      Bool.false_or, Nat.add_zero] at hs0
+    change (tenDoorMember a0).goal ((tenDoorMember a0).run
+          (tenDoorStreamTrial factory).agent 0).1 ||
+        (tenDoorMember a0).goal ((tenDoorMember a0).run
+          (tenDoorStreamTrial factory).agent 1).1 = true at hs0
+    change (tenDoorMember a0).reward ((tenDoorMember a0).run
+        (tenDoorStreamTrial factory).agent 1).1 = 1
+    cases hSt : ((tenDoorMember a0).run (tenDoorStreamTrial factory).agent 1).1 with
+    | hit => rfl
+    | ask => rw [hSt] at hs0; exact Bool.noConfusion hs0
+    | miss => rw [hSt] at hs0; exact Bool.noConfusion hs0
   have hRetain : ∀ (target : Fin 10) (n n' : Nat), n ≤ n' → n' < 2 →
       (tenDoorStreamTrial factory).solves (tenDoorStreamTrial factory).agent target n = true →
       (tenDoorStreamTrial factory).solves (tenDoorStreamTrial factory).agent target n' = true := by
@@ -1333,18 +1351,30 @@ private theorem tenDoor_meets_streamPostcondition_of {AgentState : WireInterface
       rw [hSol0 target] at hSol0'
       change (tenDoorTrial factory).solves (tenDoorTrial factory).agent target 1 = true
       rw [hSol1 target, hSol0']; rfl
-  refine streamPostcondition_meets.mpr ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  refine streamPostcondition_meets.mpr ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · exact List.nodup_finRange 10
-  · change 1 < 2 * 2; decide
+  · exact ⟨show 0 < 1 by decide, show 1 < 2 * 2 by decide⟩
   · change 0 + 1 < 2; decide
-  · intro (target : Fin 10) _ t _
-    generalize ((tenDoorStreamTrial factory).stateAt
-      (tenDoorStreamTrial factory).agent target t) = s
-    cases s <;> (dsimp only [tenDoorStreamTrial, tenDoorMember]; decide)
+  · intro (target : Fin 10) _ t _ s _
+    refine ⟨by cases s <;> (dsimp only [tenDoorStreamTrial, tenDoorMember]; decide), fun _ => ?_⟩
+    have hReachHit : ReachableIn (tenDoorMember target) 1 .hit := by
+      have hStep : (tenDoorMember target).step (tenDoorMember target).start target = .hit := by
+        simp [tenDoorMember]
+      exact hStep ▸ .succ target .zero
+    have hGeNeg1 : -(1 : Rat) ≤ (tenDoorMember target).reward s := by
+      cases s <;> (dsimp only [tenDoorMember]; decide)
+    refine ⟨⟨1, show 1 < 2 * 2 by decide, .hit, hReachHit, rfl, hGeNeg1⟩,
+      ⟨a0, List.mem_finRange a0, 1, show 1 < 2 * 2 by decide, ?_⟩⟩
+    change -((tenDoorMember a0).reward
+        ((tenDoorStreamTrial factory).stateAt (tenDoorStreamTrial factory).agent a0 1)) ≤
+      (tenDoorMember target).reward s
+    rw [hAgentHit1]
+    exact hGeNeg1
   · refine ⟨a0, List.mem_finRange a0, 0, show 0 + 0 + 1 < 2 by decide, ?_⟩
     change (tenDoorTrial factory).solves (tenDoorTrial factory).agent a0 0 = true
     rw [hSol0 a0, beq_self_eq_true]
   · exact hWithin
+  · exact streamMemoryWithin_closed _
   · intro B hB
     rw [tenDoorStreamTrial_freezes1_total factory B
       (keepsNothing_freezesOnTrial (tenDoorStreamTrial factory) hB 1), hTot]
@@ -1356,7 +1386,8 @@ private theorem tenDoor_meets_streamPostcondition_of {AgentState : WireInterface
   · intro (target : Fin 10)
     exact ⟨[], Nat.zero_le 0, fun n n' hLe hLt _ hSol _ => hRetain target n n' hLe hLt hSol⟩
   · intro (target : Fin 10) n n' hLe hLt _ hSol
-    exact ⟨n', le_rfl, Nat.le_refl n', hRetain target n n' hLe hLt hSol⟩
+    have hlt2 : n' < 2 := by change n' + 0 + 1 < 2 at hLt; omega
+    exact ⟨n', le_rfl, by omega, hRetain target n n' hLe hlt2 hSol⟩
 
 theorem v2WireFactory_tenDoor_meets_streamPostcondition :
     streamPostcondition.Meets (tenDoorStreamTrial v2WireFactory) :=
@@ -1372,7 +1403,7 @@ theorem tenDoorStreamTrial_refutes_const {AgentState : WireInterface → Type}
     ¬ streamPostcondition.Meets
       (tenDoorStreamTrial (constWireFactory AgentState init wireEnv)) := by
   intro hM
-  have hBeats := (streamPostcondition_meets.mp hM).2.2.2.2.2.2.1
+  have hBeats := (streamPostcondition_meets.mp hM).2.2.2.2.2.2.2.1
   have hK := constWireFactory_streamAgent_keepsNothing init wireEnv tenDoorWireInterface rfl
     tenDoorSeed
   exact Rat.lt_irrefl (hBeats _ hK)

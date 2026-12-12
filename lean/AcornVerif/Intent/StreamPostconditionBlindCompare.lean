@@ -250,14 +250,40 @@ theorem streamKeepsSolving_implies_blind {w : StreamTrial} (h : streamKeepsSolvi
     exact Bool.noConfusion (hHit.symm.trans hMiss)
   exact Nat.le_trans (nodup_length_le_of_subset hNodup hSub) hLen
 
-theorem streamLearnsAgain_implies_blind {w : StreamTrial} (h : streamLearnsAgain.holds w) :
+private theorem nodup_exists_not_mem_cmp {l₁ l₂ : List Nat}
+    (hNodup : l₁.Nodup) (hLt : l₂.length < l₁.length) :
+    ∃ x ∈ l₁, x ∉ l₂ := by
+  induction l₁ generalizing l₂ with
+  | nil => exact absurd hLt (Nat.not_lt_zero _)
+  | cons a rest ih =>
+    by_cases ha : a ∈ l₂
+    · obtain ⟨haNot, hRestNodup⟩ := List.nodup_cons.mp hNodup
+      have hEraseLen : (l₂.erase a).length = l₂.length - 1 := List.length_erase_of_mem ha
+      have hPos : 0 < l₂.length := List.length_pos_of_mem ha
+      have hRestLt : (l₂.erase a).length < rest.length := by
+        simp only [List.length_cons] at hLt
+        omega
+      obtain ⟨x, hxRest, hxNot⟩ := ih hRestNodup hRestLt
+      refine ⟨x, .tail _ hxRest, fun hxIn => ?_⟩
+      have hne : x ≠ a := fun heq => haNot (heq ▸ hxRest)
+      exact hxNot ((List.mem_erase_of_ne hne).mpr hxIn)
+    · exact ⟨a, .head _, ha⟩
+
+theorem streamKeepsSolving_implies_blindResolves {w : StreamTrial}
+    (h : streamKeepsSolving.holds w) :
     blindResolvesWithinLapsesPlusOne w := by
   intro i _ n hRoom hSolved hSame
-  have hRoom' : (n + 1) + w.lapses < w.horizon := by omega
-  obtain ⟨n'', hn1, hn2, hHit⟩ :=
-    h i n (n + 1) (Nat.le_succ n) hRoom'
-      (fun k hk1 hk2 => hSame k (Nat.le_trans (Nat.le_succ n) hk1) hk2) hSolved
-  exact ⟨n'', Nat.lt_of_succ_le hn1, by omega, hHit⟩
+  obtain ⟨lapsed, hLen, hKeeps⟩ := h i
+  let window := List.range' (n + 1) (w.lapses + 1)
+  have hNodup : window.Nodup := List.nodup_range'
+  have hLt : lapsed.length < window.length := by
+    simp only [window, List.length_range']
+    omega
+  obtain ⟨n', hn'Mem, hn'Out⟩ := nodup_exists_not_mem_cmp hNodup hLt
+  obtain ⟨hn'Lo, hn'Hi⟩ := List.mem_range'_1.mp hn'Mem
+  exact ⟨n', Nat.lt_of_succ_le hn'Lo, by omega,
+    hKeeps n n' (Nat.le_trans (Nat.le_succ n) hn'Lo) (by omega)
+      (fun k hk1 hk2 => hSame k hk1 (by omega)) hSolved hn'Out⟩
 
 theorem mine_implies_theirs_of {w : StreamTrial}
     (hMine : streamPostcondition.Meets w)
@@ -265,17 +291,19 @@ theorem mine_implies_theirs_of {w : StreamTrial}
     (hBeatsHorizonFrozen : ∀ R : Agent w.Obs w.Act, w.WithinBound R →
       blindStopsLearningFrom w R → w.totalStreamReward R < w.totalStreamReward w.agent) :
     streamPostconditionBlind.Meets w := by
-  obtain ⟨h1, h2, h3, _, h5, h6, h7, h8, _, h10, h11⟩ := streamPostcondition_meets.mp hMine
+  obtain ⟨h1, h2, h3, _, h5, h6, _, h8, h9, _, h11, _⟩ := streamPostcondition_meets.mp hMine
   exact streamPostconditionBlind_meets.mpr
-    ⟨h1, h2, h3, hGoalReward, h6, h7,
-      fun hMode R hR => h8 hMode R (blindReadsAtMostReward_implies_runsAsRewardDriven hR),
+    ⟨h1, h2.2, h3, hGoalReward, h6, h8,
+      fun hMode R hR => h9 hMode R (blindReadsAtMostReward_implies_runsAsRewardDriven hR),
       hBeatsHorizonFrozen, h5,
-      streamKeepsSolving_implies_blind h10,
-      streamLearnsAgain_implies_blind h11⟩
+      streamKeepsSolving_implies_blind h11,
+      streamKeepsSolving_implies_blindResolves h11⟩
 
 theorem theirs_implies_mine_of {w : StreamTrial}
     (hTheirs : streamPostconditionBlind.Meets w)
+    (hCutoffPos : 0 < w.stopStep)
     (hRewardGoal : rewardMatchesGoal.holds w)
+    (hBoundClosed : withinBoundMemoryClosed.holds w)
     (hKeeps : streamKeepsSolving.holds w)
     (hLearnsAgain : streamLearnsAgain.holds w) :
     streamPostcondition.Meets w := by
@@ -286,7 +314,7 @@ theorem theirs_implies_mine_of {w : StreamTrial}
     rw [hEmpty] at hi
     exact nomatch hi
   exact streamPostcondition_meets.mpr
-    ⟨h1, h2, h3, hRewardGoal, h9, h5, h6,
+    ⟨h1, ⟨hCutoffPos, h2⟩, h3, hRewardGoal, h9, h5, hBoundClosed, h6,
       (beatsRewardOnly_iff_blindReadsAtMostReward hNonEmpty).mpr h7,
       beatsBlindStopping_implies_beatsFreezing h8,
       hKeeps, hLearnsAgain⟩
@@ -326,8 +354,9 @@ def unpaidGoalTrial : StreamTrial where
 
 theorem unpaidGoalTrial_fails_mine : ¬ streamPostcondition.Meets unpaidGoalTrial := by
   intro h
-  have hRew := (streamPostcondition_meets.mp h).2.2.2.1
-    false (show false ∈ ([false, true] : List Bool) by decide) 1 (by decide)
+  have hRew := ((streamPostcondition_meets.mp h).2.2.2.1
+    false (show false ∈ ([false, true] : List Bool) by decide) 1 (by decide) _
+    (stateAt_reachableIn unpaidGoalTrial rewardOnlyLearner false 1)).1
   have hPos : (0 : Rat) < 0 := hRew.mpr rfl
   exact Rat.lt_irrefl hPos
 
@@ -439,72 +468,15 @@ theorem unvisitedGoalTrial_solves_eq (p : Bool × Bool) (n : Nat) :
   rw [unvisitedGoalDoor_run_eq]
   exact unvisitedGoalDoor_goal_eq_of_ne_miss0 p.1 p.2 (streamLearner_never_miss0 p.1 p.2 t)
 
-theorem unvisitedGoalTrial_meets_mine : streamPostcondition.Meets unvisitedGoalTrial := by
-  obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11⟩ :=
-    streamPostcondition_meets.mp streamBase_meets
-  refine streamPostcondition_meets.mpr ⟨h1, h2, h3, ?_, ?_, h6, ?_, ?_, ?_, ?_, ?_⟩
-  · intro (p : Bool × Bool) hp t ht
-    change 0 < (twoPhaseDoor 1 p.1 p.2).reward
-        ((unvisitedGoalDoor p.1 p.2).run streamLearner t).1 ↔
-      (unvisitedGoalDoor p.1 p.2).goal
-        ((unvisitedGoalDoor p.1 p.2).run streamLearner t).1 = true
-    rw [unvisitedGoalDoor_run_eq,
-      unvisitedGoalDoor_goal_eq_of_ne_miss0 p.1 p.2 (streamLearner_never_miss0 p.1 p.2 t)]
-    exact h4 p hp t ht
-  · obtain ⟨p, hp, n, hn, hSol⟩ := h5
-    exact ⟨p, hp, n, hn, (unvisitedGoalTrial_solves_eq p n).trans hSol⟩
-  · intro (B : Agent (Option Bool) (Bool × Bool)) hB
-    change unvisitedGoalTrial.totalStreamReward B <
-      unvisitedGoalTrial.totalStreamReward streamLearner
-    rw [unvisitedGoalTrial_totalStreamReward B, unvisitedGoalTrial_totalStreamReward streamLearner]
-    exact h7 B hB
-  · intro hMode (B : Agent (Option Bool) (Bool × Bool))
-      ⟨(R : Agent (Option Bool) (Bool × Bool)), hRev, hSame⟩
-    change unvisitedGoalTrial.totalStreamReward B <
-      unvisitedGoalTrial.totalStreamReward streamLearner
-    rw [unvisitedGoalTrial_totalStreamReward B, unvisitedGoalTrial_totalStreamReward streamLearner]
-    refine h8 hMode B ⟨R, hRev, fun (p : Bool × Bool) t ht => ?_⟩
-    have hEq := hSame p t ht
-    change ((unvisitedGoalDoor p.1 p.2).run B t).1 = ((unvisitedGoalDoor p.1 p.2).run R t).1 at hEq
-    rw [unvisitedGoalDoor_run_eq, unvisitedGoalDoor_run_eq] at hEq
-    exact hEq
-  · intro (B : Agent (Option Bool) (Bool × Bool)) hBound hFreeze
-    change unvisitedGoalTrial.totalStreamReward B <
-      unvisitedGoalTrial.totalStreamReward streamLearner
-    rw [unvisitedGoalTrial_totalStreamReward B, unvisitedGoalTrial_totalStreamReward streamLearner]
-    refine h9 B hBound fun (p : Bool × Bool) hp => ?_
-    obtain ⟨advance, law⟩ := hFreeze p hp
-    refine ⟨advance, fun later g => ?_⟩
-    have hMem : ((unvisitedGoalDoor p.1 p.2).run B 2).2 = ((twoPhaseDoor 1 p.1 p.2).run B 2).2 :=
-      congrArg Prod.snd (unvisitedGoalDoor_run_eq p.1 p.2 B 2)
-    change (B.act (advanceIter advance ((twoPhaseDoor 1 p.1 p.2).run B 2).2 later) g).2 =
-      advance (advanceIter advance ((twoPhaseDoor 1 p.1 p.2).run B 2).2 later)
-    rw [← hMem]
-    exact law later g
-  · intro (p : Bool × Bool)
-    obtain ⟨lapsed, hLen, hKeeps⟩ := h10 p
-    refine ⟨lapsed, hLen, fun n n' hle hlt hSame hSol hOut => ?_⟩
-    have hSolBase : streamBase.solves streamLearner p n = true :=
-      (unvisitedGoalTrial_solves_eq p n).symm.trans hSol
-    have hHitBase := hKeeps n n' hle hlt (fun k hk1 hk2 => by
-      have hS := hSame k hk1 hk2
-      unfold StreamTrial.SameProblem StreamTrial.stateAt at hS ⊢
-      change ((unvisitedGoalDoor p.1 p.2).run streamLearner (2 * k)).1 =
-        ((unvisitedGoalDoor p.1 p.2).run streamLearner (2 * n)).1 at hS
-      rw [unvisitedGoalDoor_run_eq, unvisitedGoalDoor_run_eq] at hS
-      exact hS) hSolBase hOut
-    exact (unvisitedGoalTrial_solves_eq p n').trans hHitBase
-  · intro (p : Bool × Bool) n n' hle hRoom hSame hSol
-    have hSolBase : streamBase.solves streamLearner p n = true :=
-      (unvisitedGoalTrial_solves_eq p n).symm.trans hSol
-    obtain ⟨n'', hn1, hn2, hHit⟩ := h11 p n n' hle hRoom (fun k hk1 hk2 => by
-      have hS := hSame k hk1 hk2
-      unfold StreamTrial.SameProblem StreamTrial.stateAt at hS ⊢
-      change ((unvisitedGoalDoor p.1 p.2).run streamLearner (2 * k)).1 =
-        ((unvisitedGoalDoor p.1 p.2).run streamLearner (2 * n)).1 at hS
-      rw [unvisitedGoalDoor_run_eq, unvisitedGoalDoor_run_eq] at hS
-      exact hS) hSolBase
-    exact ⟨n'', hn1, hn2, (unvisitedGoalTrial_solves_eq p n'').trans hHit⟩
+theorem unvisitedGoalTrial_fails_mine : ¬ streamPostcondition.Meets unvisitedGoalTrial := by
+  intro h
+  have hReach : ReachableIn (unvisitedGoalDoor false false) 1 PhaseDoor.miss0 :=
+    .succ (true, false) .zero
+  have hRew := ((streamPostcondition_meets.mp h).2.2.2.1
+    (false, false) (show (false, false) ∈ twoPhaseCounted by decide) 1 (by decide)
+    PhaseDoor.miss0 hReach).1
+  have hPos : (0 : Rat) < 0 := hRew.mpr rfl
+  exact Rat.lt_irrefl hPos
 
 theorem unvisitedGoalTrial_fails_theirs :
     ¬ streamPostconditionBlind.Meets unvisitedGoalTrial := by
@@ -516,14 +488,232 @@ theorem unvisitedGoalTrial_fails_theirs :
     PhaseDoor.miss0 hReach rfl
   exact Rat.lt_irrefl hPos
 
-theorem unvisitedGoalTrial_separates :
-    streamPostcondition.Meets unvisitedGoalTrial ∧
+theorem unvisitedGoalTrial_fails_both :
+    ¬ streamPostcondition.Meets unvisitedGoalTrial ∧
       ¬ streamPostconditionBlind.Meets unvisitedGoalTrial :=
-  ⟨unvisitedGoalTrial_meets_mine, unvisitedGoalTrial_fails_theirs⟩
+  ⟨unvisitedGoalTrial_fails_mine, unvisitedGoalTrial_fails_theirs⟩
+
+def postHorizonUnpaidDoor (cue secret : Bool) :
+    Postcondition.Member (Option Bool) (Bool × Bool) where
+  State := PhaseDoor × Nat
+  start := (.ask0, 0)
+  observe := fun s => (twoPhaseDoor 1 cue secret).observe s.1
+  reward := fun s => if s.2 < 8 then (twoPhaseDoor 1 cue secret).reward s.1 else 0
+  step := fun s a => ((twoPhaseDoor 1 cue secret).step s.1 a, s.2 + 1)
+  goal := fun s => (twoPhaseDoor 1 cue secret).goal s.1
+
+def postHorizonUnpaidGoalTrial : StreamTrial where
+  Obs := Option Bool
+  Act := Bool × Bool
+  Index := Bool × Bool
+  member := fun p => postHorizonUnpaidDoor p.1 p.2
+  counted := twoPhaseCounted
+  length := 2
+  horizon := 4
+  lapses := 0
+  stopStep := 2
+  mode := .threeRivals
+  WithinBound := smallMemoryBound
+  agent := streamLearner
+
+theorem postHorizonUnpaidDoor_reachable_snd (cue secret : Bool) :
+    ∀ {t : Nat} {s : PhaseDoor × Nat},
+      ReachableIn (postHorizonUnpaidDoor cue secret) t s → s.2 = t
+  | _, _, .zero => rfl
+  | _, _, .succ _ h => congrArg (· + 1) (postHorizonUnpaidDoor_reachable_snd cue secret h)
+
+theorem postHorizonUnpaidDoor_run_le (cue secret : Bool)
+    (A : Agent (Option Bool) (Bool × Bool)) :
+    ∀ t, t ≤ 8 →
+      ((postHorizonUnpaidDoor cue secret).run A t).1 =
+          (((twoPhaseDoor 1 cue secret).run A t).1, t) ∧
+        ((postHorizonUnpaidDoor cue secret).run A t).2 =
+          ((twoPhaseDoor 1 cue secret).run A t).2
+  | 0, _ => ⟨rfl, rfl⟩
+  | t + 1, ht => by
+    obtain ⟨ihs, ihm⟩ := postHorizonUnpaidDoor_run_le cue secret A t (Nat.le_of_succ_le ht)
+    have hlt : t < 8 := Nat.lt_of_succ_le ht
+    have hobs : (postHorizonUnpaidDoor cue secret).observe
+        ((postHorizonUnpaidDoor cue secret).run A t).1 =
+        (twoPhaseDoor 1 cue secret).observe ((twoPhaseDoor 1 cue secret).run A t).1 := by
+      rw [ihs]; rfl
+    have hrew : (postHorizonUnpaidDoor cue secret).reward
+        ((postHorizonUnpaidDoor cue secret).run A t).1 =
+        (twoPhaseDoor 1 cue secret).reward ((twoPhaseDoor 1 cue secret).run A t).1 := by
+      rw [ihs]
+      simp [postHorizonUnpaidDoor, hlt]
+    refine ⟨?_, ?_⟩
+    · change ((twoPhaseDoor 1 cue secret).step ((postHorizonUnpaidDoor cue secret).run A t).1.1
+          (A.act ((postHorizonUnpaidDoor cue secret).run A t).2
+            ((postHorizonUnpaidDoor cue secret).observe
+                ((postHorizonUnpaidDoor cue secret).run A t).1,
+              (postHorizonUnpaidDoor cue secret).reward
+                ((postHorizonUnpaidDoor cue secret).run A t).1)).1,
+        ((postHorizonUnpaidDoor cue secret).run A t).1.2 + 1) = _
+      rw [hobs, hrew, ihs, ihm]
+      rfl
+    · change (A.act ((postHorizonUnpaidDoor cue secret).run A t).2
+          ((postHorizonUnpaidDoor cue secret).observe
+              ((postHorizonUnpaidDoor cue secret).run A t).1,
+            (postHorizonUnpaidDoor cue secret).reward
+              ((postHorizonUnpaidDoor cue secret).run A t).1)).2 = _
+      rw [hobs, hrew, ihm]
+      rfl
+
+theorem postHorizonUnpaidGoalTrial_totalStreamReward (A : Agent (Option Bool) (Bool × Bool)) :
+    postHorizonUnpaidGoalTrial.totalStreamReward A = streamBase.totalStreamReward A := by
+  unfold StreamTrial.totalStreamReward StreamTrial.streamEarned StreamTrial.horizonSteps
+    StreamTrial.stateAt
+  refine congrArg List.sum (List.map_congr_left fun p _ => congrArg List.sum
+    (List.map_congr_left fun t ht => ?_))
+  have hlt : t < 8 := List.mem_range.mp ht
+  have hr := (postHorizonUnpaidDoor_run_le p.1 p.2 A t (Nat.le_of_lt hlt)).1
+  change (if ((postHorizonUnpaidDoor p.1 p.2).run A t).1.2 < 8
+      then (twoPhaseDoor 1 p.1 p.2).reward ((postHorizonUnpaidDoor p.1 p.2).run A t).1.1
+      else 0) =
+    (twoPhaseDoor 1 p.1 p.2).reward ((twoPhaseDoor 1 p.1 p.2).run A t).1
+  rw [hr]
+  simp [hlt]
+
+theorem postHorizonUnpaidGoalTrial_solves_lt (p : Bool × Bool) (n : Nat) (hn : n < 4) :
+    postHorizonUnpaidGoalTrial.solves streamLearner p n = streamBase.solves streamLearner p n := by
+  unfold StreamTrial.solves StreamTrial.attemptTimes StreamTrial.stateAt
+  simp only [postHorizonUnpaidGoalTrial, streamBase, twoPhaseTrial, List.range_succ,
+    List.range_zero, List.map_append, List.map_cons, List.map_nil, List.any_append,
+    List.any_cons, List.any_nil, Bool.or_false]
+  have h0 := (postHorizonUnpaidDoor_run_le p.1 p.2 streamLearner (2 * n + 0) (by omega)).1
+  have h1 := (postHorizonUnpaidDoor_run_le p.1 p.2 streamLearner (2 * n + 1) (by omega)).1
+  change ((twoPhaseDoor 1 p.1 p.2).goal ((postHorizonUnpaidDoor p.1 p.2).run streamLearner
+        (2 * n + 0)).1.1 ||
+      (twoPhaseDoor 1 p.1 p.2).goal ((postHorizonUnpaidDoor p.1 p.2).run streamLearner
+        (2 * n + 1)).1.1) =
+    ((twoPhaseDoor 1 p.1 p.2).goal ((twoPhaseDoor 1 p.1 p.2).run streamLearner (2 * n + 0)).1 ||
+      (twoPhaseDoor 1 p.1 p.2).goal ((twoPhaseDoor 1 p.1 p.2).run streamLearner (2 * n + 1)).1)
+  rw [h0, h1]
+
+theorem postHorizonUnpaidGoalTrial_meets_mine :
+    streamPostcondition.Meets postHorizonUnpaidGoalTrial := by
+  obtain ⟨h1, h2, h3, _, h5, h6, h7, h8, h9, h10, _, _⟩ :=
+    streamPostcondition_meets.mp streamBase_meets
+  refine streamPostcondition_meets.mpr ⟨h1, h2, h3, ?_, ?_, h6, h7, ?_, ?_, ?_, ?_, ?_⟩
+  · intro (p : Bool × Bool) _ t ht s hReach
+    have hlt : t < 8 := ht
+    have hsnd : s.2 = t := postHorizonUnpaidDoor_reachable_snd p.1 p.2 hReach
+    have hRewEq : (postHorizonUnpaidDoor p.1 p.2).reward s =
+        (twoPhaseDoor 1 p.1 p.2).reward s.1 := by
+      dsimp only [postHorizonUnpaidDoor]
+      rw [hsnd, ite_eq_left hlt]
+    change (0 < (postHorizonUnpaidDoor p.1 p.2).reward s ↔
+        (twoPhaseDoor 1 p.1 p.2).goal s.1 = true) ∧
+      ((postHorizonUnpaidDoor p.1 p.2).reward s < 0 → _)
+    rw [hRewEq]
+    cases s.1 with
+    | hit0 =>
+      exact ⟨⟨fun _ => rfl, fun _ => show (0 : Rat) < 1 by norm_num⟩,
+        fun h => False.elim (lt_asymm (show (0 : Rat) < 1 by norm_num) h)⟩
+    | hit1 =>
+      exact ⟨⟨fun _ => rfl, fun _ => show (0 : Rat) < 1 by norm_num⟩,
+        fun h => False.elim (lt_asymm (show (0 : Rat) < 1 by norm_num) h)⟩
+    | ask0 =>
+      exact ⟨⟨fun h => False.elim (Rat.lt_irrefl h), fun h => Bool.noConfusion h⟩,
+        fun h => False.elim (Rat.lt_irrefl h)⟩
+    | miss0 =>
+      exact ⟨⟨fun h => False.elim (Rat.lt_irrefl h), fun h => Bool.noConfusion h⟩,
+        fun h => False.elim (Rat.lt_irrefl h)⟩
+    | ask1 =>
+      exact ⟨⟨fun h => False.elim (Rat.lt_irrefl h), fun h => Bool.noConfusion h⟩,
+        fun h => False.elim (Rat.lt_irrefl h)⟩
+    | miss1 =>
+      exact ⟨⟨fun h => False.elim (Rat.lt_irrefl h), fun h => Bool.noConfusion h⟩,
+        fun h => False.elim (Rat.lt_irrefl h)⟩
+  · obtain ⟨p, hp, n, hn, hSol⟩ := h5
+    have hlt : n < 4 := by
+      change n + 0 + 1 < 4 at hn
+      omega
+    exact ⟨p, hp, n, hn, (postHorizonUnpaidGoalTrial_solves_lt p n hlt).trans hSol⟩
+  · intro (B : Agent (Option Bool) (Bool × Bool)) hB
+    change postHorizonUnpaidGoalTrial.totalStreamReward B <
+      postHorizonUnpaidGoalTrial.totalStreamReward streamLearner
+    rw [postHorizonUnpaidGoalTrial_totalStreamReward B,
+      postHorizonUnpaidGoalTrial_totalStreamReward streamLearner]
+    exact h8 B hB
+  · intro hMode (B : Agent (Option Bool) (Bool × Bool))
+      ⟨(R : Agent (Option Bool) (Bool × Bool)), hRev, hSame⟩
+    change postHorizonUnpaidGoalTrial.totalStreamReward B <
+      postHorizonUnpaidGoalTrial.totalStreamReward streamLearner
+    rw [postHorizonUnpaidGoalTrial_totalStreamReward B,
+      postHorizonUnpaidGoalTrial_totalStreamReward streamLearner]
+    refine h9 hMode B ⟨R, hRev, fun (p : Bool × Bool) t ht => ?_⟩
+    have hlt : t < 8 := ht
+    have hEq := hSame p t hlt
+    change ((postHorizonUnpaidDoor p.1 p.2).run B t).1 =
+      ((postHorizonUnpaidDoor p.1 p.2).run R t).1 at hEq
+    rw [(postHorizonUnpaidDoor_run_le p.1 p.2 B t (Nat.le_of_lt hlt)).1,
+      (postHorizonUnpaidDoor_run_le p.1 p.2 R t (Nat.le_of_lt hlt)).1] at hEq
+    exact congrArg Prod.fst hEq
+  · intro (B : Agent (Option Bool) (Bool × Bool)) hBound hFreeze
+    change postHorizonUnpaidGoalTrial.totalStreamReward B <
+      postHorizonUnpaidGoalTrial.totalStreamReward streamLearner
+    rw [postHorizonUnpaidGoalTrial_totalStreamReward B,
+      postHorizonUnpaidGoalTrial_totalStreamReward streamLearner]
+    refine h10 B hBound fun (p : Bool × Bool) hp => ?_
+    obtain ⟨advance, law⟩ := hFreeze p hp
+    refine ⟨advance, fun later g => ?_⟩
+    have hMem : ((postHorizonUnpaidDoor p.1 p.2).run B 2).2 =
+        ((twoPhaseDoor 1 p.1 p.2).run B 2).2 :=
+      (postHorizonUnpaidDoor_run_le p.1 p.2 B 2 (by decide)).2
+    change (B.act (advanceIter advance ((twoPhaseDoor 1 p.1 p.2).run B 2).2 later) g).2 =
+      advance (advanceIter advance ((twoPhaseDoor 1 p.1 p.2).run B 2).2 later)
+    rw [← hMem]
+    exact law later g
+  · intro (p : Bool × Bool)
+    refine ⟨[], Nat.le_refl 0, fun n n' hle hlt hSame hs _ => ?_⟩
+    have hlt4 : n' < 4 := hlt
+    have hEq := hSame n' hle (Nat.le_refl n')
+    unfold StreamTrial.SameProblem StreamTrial.stateAt at hEq
+    change ((postHorizonUnpaidDoor p.1 p.2).run streamLearner (2 * n')).1 =
+      ((postHorizonUnpaidDoor p.1 p.2).run streamLearner (2 * n)).1 at hEq
+    rw [(postHorizonUnpaidDoor_run_le p.1 p.2 streamLearner (2 * n') (by omega)).1,
+      (postHorizonUnpaidDoor_run_le p.1 p.2 streamLearner (2 * n) (by omega)).1] at hEq
+    have hEqN : 2 * n' = 2 * n := congrArg Prod.snd hEq
+    have hEqIdx : n' = n := by omega
+    subst hEqIdx
+    exact hs
+  · intro (p : Bool × Bool) n n' hle hRoom hSame hs
+    have hlt4 : n' < 4 := by
+      change n' + 0 + 1 < 4 at hRoom
+      omega
+    have hEq := hSame n' (Nat.le_refl n') hlt4
+    unfold StreamTrial.SameProblem StreamTrial.stateAt at hEq
+    change ((postHorizonUnpaidDoor p.1 p.2).run streamLearner (2 * n')).1 =
+      ((postHorizonUnpaidDoor p.1 p.2).run streamLearner (2 * n)).1 at hEq
+    rw [(postHorizonUnpaidDoor_run_le p.1 p.2 streamLearner (2 * n') (by omega)).1,
+      (postHorizonUnpaidDoor_run_le p.1 p.2 streamLearner (2 * n) (by omega)).1] at hEq
+    have hEqN : 2 * n' = 2 * n := congrArg Prod.snd hEq
+    have hEqIdx : n' = n := by omega
+    subst hEqIdx
+    exact ⟨n', Nat.le_refl n', by omega, hs⟩
+
+theorem postHorizonUnpaidGoalTrial_fails_theirs :
+    ¬ streamPostconditionBlind.Meets postHorizonUnpaidGoalTrial := by
+  intro h
+  have hGoal := (streamPostconditionBlind_meets.mp h).2.2.2.1
+  have hReach : BlindReachable (postHorizonUnpaidDoor false false) (PhaseDoor.hit1, 9) :=
+    .step (false, false) (.step (false, false) (.step (false, false) (.step (false, false)
+      (.step (false, false) (.step (false, false) (.step (false, false) (.step (false, false)
+        (.step (false, false) .start))))))))
+  have hPos := hGoal (false, false) (show (false, false) ∈ twoPhaseCounted by decide)
+    (PhaseDoor.hit1, 9) hReach rfl
+  exact Rat.lt_irrefl hPos
+
+theorem postHorizonUnpaidGoalTrial_separates :
+    streamPostcondition.Meets postHorizonUnpaidGoalTrial ∧
+      ¬ streamPostconditionBlind.Meets postHorizonUnpaidGoalTrial :=
+  ⟨postHorizonUnpaidGoalTrial_meets_mine, postHorizonUnpaidGoalTrial_fails_theirs⟩
 
 theorem mine_not_theirs :
     ∃ w, streamPostcondition.Meets w ∧ ¬ streamPostconditionBlind.Meets w :=
-  ⟨unvisitedGoalTrial, unvisitedGoalTrial_separates⟩
+  ⟨postHorizonUnpaidGoalTrial, postHorizonUnpaidGoalTrial_separates⟩
 
 def shapingDoor (secret : Bool) : Postcondition.Member Unit Bool where
   State := PhaseDoor
@@ -780,10 +970,11 @@ theorem shapingRewardTrial_meets_theirs :
           cases hDiff
         · exact hs
       | succ n' => exact shaping_learner_solves_ge2 secret n'
-  · apply streamLearnsAgain_implies_blind
-    intro secret n n' hle _ hSame hs
+  · apply streamKeepsSolving_implies_blindResolves
+    intro secret
+    refine ⟨[], Nat.le_refl 0, fun n n' hle _ hSame hs _ => ?_⟩
     cases n' with
-    | zero => exact ⟨0, Nat.le_refl 0, Nat.le_add_right _ _, (Nat.le_zero.mp hle) ▸ hs⟩
+    | zero => exact (Nat.le_zero.mp hle) ▸ hs
     | succ n' =>
       cases n' with
       | zero =>
@@ -793,19 +984,17 @@ theorem shapingRewardTrial_meets_theirs :
           change ((shapingDoor secret).run rewardOnlyLearner 2).1 = PhaseDoor.ask0 at hDiff
           rw [hAsk1] at hDiff
           cases hDiff
-        · exact ⟨1, Nat.le_refl 1, Nat.le_add_right _ _, hs⟩
-      | succ n' =>
-        exact ⟨n' + 2, Nat.le_refl _, Nat.le_add_right _ _,
-          shaping_learner_solves_ge2 secret n'⟩
+        · exact hs
+      | succ n' => exact shaping_learner_solves_ge2 secret n'
 
 theorem shapingRewardTrial_fails_mine : ¬ streamPostcondition.Meets shapingRewardTrial := by
   intro h
-  have hRew := (streamPostcondition_meets.mp h).2.2.2.1
+  have hRew := ((streamPostcondition_meets.mp h).2.2.2.1
+    false (show false ∈ ([false, true] : List Bool) by decide) 0 (by decide) _ .zero).1
   have hPos : (0 : Rat) < (shapingRewardTrial.member false).reward
       (shapingRewardTrial.stateAt shapingRewardTrial.agent false 0) :=
     show (0 : Rat) < 1 by norm_num
-  have hg := (hRew false (show false ∈ ([false, true] : List Bool) by decide)
-    0 (by decide)).mp hPos
+  have hg := hRew.mp hPos
   exact Bool.noConfusion hg
 
 theorem shapingRewardTrial_separates :
@@ -895,46 +1084,24 @@ def driftReturnMember : Postcondition.Member Unit Bool where
     | _ => 0
   goal := fun s => s == 1
 
-def driftForgetTrial : StreamTrial where
-  Obs := Unit
-  Act := Bool
-  Index := Unit
-  member := fun _ => driftReturnMember
-  counted := [()]
-  length := 2
-  horizon := 3
-  lapses := 0
-  stopStep := 1
-  mode := .twoRivals
-  WithinBound := fun _ => True
-  agent := oneShotAgent
+def driftForgetTrial : StreamTrial :=
+  streamDriftForgetful
 
 theorem driftForgetTrial_separates_learnsAgain :
     blindResolvesWithinLapsesPlusOne driftForgetTrial ∧
       ¬ streamLearnsAgain.holds driftForgetTrial := by
-  refine ⟨?_, fun h => ?_⟩
-  · intro i _ n hRoom hSolved hSame
-    cases i
-    have hn : n = 0 ∨ n = 1 := by
-      change n + 0 + 1 < 3 at hRoom
-      omega
-    rcases hn with rfl | rfl
-    · have hDiff := hSame 1 (by decide) (by decide)
-      change (2 : Fin 4) = 0 at hDiff
-      exact absurd hDiff (by decide)
-    · exact absurd hSolved (by decide)
-  · obtain ⟨n'', hn1, hn2, hSolved⟩ := h () 0 2 (by decide) (by decide)
-      (fun k hk1 hk2 => by
-        have hk : k = 2 := by
-          change k < 3 at hk2
-          omega
-        subst hk
-        rfl) (by decide)
-    have hn : n'' = 2 := by
-      change n'' ≤ 2 + 0 at hn2
-      omega
-    subst hn
-    exact absurd hSolved (by decide)
+  refine ⟨?_, streamDriftForgetful_keepsSolving_but_fails_learnsAgain.2⟩
+  intro i _ n hRoom hSolved hSame
+  cases i
+  have hn : n = 0 ∨ n = 1 ∨ n = 2 := by
+    change n + 0 + 1 < 4 at hRoom
+    omega
+  rcases hn with rfl | rfl | rfl
+  · have hDiff := hSame 1 (by decide) (by decide)
+    cases hDiff
+  · have hDiff := hSame 2 (by decide) (by decide)
+    cases hDiff
+  · exact absurd hSolved (by decide)
 
 def thawingRival : Agent Unit Bool where
   Memory := Fin 9

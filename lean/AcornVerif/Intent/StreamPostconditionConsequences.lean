@@ -14,7 +14,7 @@ def streamLearnerKeepsSomething : Consequence StreamTrial :=
 
 theorem streamLearnerKeepsSomething_holds :
     streamLearnerKeepsSomething.HoldsOf streamPostcondition :=
-  fun _ hw hK => Rat.lt_irrefl ((streamPostcondition_meets.mp hw).2.2.2.2.2.2.1 _ hK)
+  fun _ hw hK => Rat.lt_irrefl ((streamPostcondition_meets.mp hw).2.2.2.2.2.2.2.1 _ hK)
 
 def streamLearnerNotFreezes : Consequence StreamTrial :=
   ⟨"the agent does not counterfactually freeze at the class cutoff", .entailment, fun w =>
@@ -23,7 +23,7 @@ def streamLearnerNotFreezes : Consequence StreamTrial :=
 theorem streamLearnerNotFreezes_holds :
     streamLearnerNotFreezes.HoldsOf streamPostcondition := fun _ hw hF =>
   let h := streamPostcondition_meets.mp hw
-  Rat.lt_irrefl (h.2.2.2.2.2.2.2.2.1 _ h.2.2.2.2.2.1 hF)
+  Rat.lt_irrefl (h.2.2.2.2.2.2.2.2.2.1 _ h.2.2.2.2.2.1 hF)
 
 def streamThreeRivalsNotRewardDriven : Consequence StreamTrial :=
   ⟨"in three-rival mode, the agent does not act as a reward-only agent on the class",
@@ -31,7 +31,7 @@ def streamThreeRivalsNotRewardDriven : Consequence StreamTrial :=
 
 theorem streamThreeRivalsNotRewardDriven_holds :
     streamThreeRivalsNotRewardDriven.HoldsOf streamPostcondition := fun _ hw hMode hRev =>
-  Rat.lt_irrefl ((streamPostcondition_meets.mp hw).2.2.2.2.2.2.2.1 hMode _ hRev)
+  Rat.lt_irrefl ((streamPostcondition_meets.mp hw).2.2.2.2.2.2.2.2.1 hMode _ hRev)
 
 def streamThreeRivalsPerceivingDecidesPromise : Consequence StreamTrial :=
   ⟨"in three-rival mode, perceiving decides the class stream-reward promise",
@@ -39,7 +39,7 @@ def streamThreeRivalsPerceivingDecidesPromise : Consequence StreamTrial :=
 
 theorem streamThreeRivalsPerceivingDecidesPromise_holds :
     streamThreeRivalsPerceivingDecidesPromise.HoldsOf streamPostcondition := fun w hw hMode =>
-  ⟨w.agent, (streamPostcondition_meets.mp hw).2.2.2.2.2.2.2.1 hMode⟩
+  ⟨w.agent, (streamPostcondition_meets.mp hw).2.2.2.2.2.2.2.2.1 hMode⟩
 
 def streamCountsSomeMember : Consequence StreamTrial :=
   ⟨"the class counts at least one member", .entailment, fun w => w.counted ≠ []⟩
@@ -47,7 +47,7 @@ def streamCountsSomeMember : Consequence StreamTrial :=
 theorem streamCountsSomeMember_holds :
     streamCountsSomeMember.HoldsOf streamPostcondition := by
   intro w hw hEmpty
-  have hBeats := (streamPostcondition_meets.mp hw).2.2.2.2.2.2.1
+  have hBeats := (streamPostcondition_meets.mp hw).2.2.2.2.2.2.2.1
   let blank : Agent w.Obs w.Act :=
     { Memory := Unit
       initial := ()
@@ -58,6 +58,14 @@ theorem streamCountsSomeMember_holds :
   rw [hEmpty] at hLt
   exact Rat.lt_irrefl hLt
 
+def streamCutoffPositive : Consequence StreamTrial :=
+  ⟨"the stopping cutoff is strictly positive and precedes the horizon step count", .entailment,
+    fun w => 0 < w.stopStep ∧ w.stopStep < w.horizonSteps⟩
+
+theorem streamCutoffPositive_holds :
+    streamCutoffPositive.HoldsOf streamPostcondition :=
+  fun _ hw => (streamPostcondition_meets.mp hw).2.1
+
 def streamHorizonPositive : Consequence StreamTrial :=
   ⟨"both attempt length and horizon are positive", .entailment, fun w =>
     0 < w.length ∧ 0 < w.horizon⟩
@@ -65,7 +73,7 @@ def streamHorizonPositive : Consequence StreamTrial :=
 theorem streamHorizonPositive_holds :
     streamHorizonPositive.HoldsOf streamPostcondition := by
   intro w hw
-  have hCut : w.stopStep < w.length * w.horizon := (streamPostcondition_meets.mp hw).2.1
+  have hCut : w.stopStep < w.length * w.horizon := (streamPostcondition_meets.mp hw).2.1.2
   have hProd : 0 < w.length * w.horizon := Nat.lt_of_le_of_lt (Nat.zero_le _) hCut
   exact ⟨Nat.pos_of_mul_pos_right hProd, Nat.pos_of_mul_pos_left hProd⟩
 
@@ -98,7 +106,7 @@ theorem streamRulesOutDuplicateCounted_holds :
 
 theorem streamLateCutoff_fails : ¬ streamPostcondition.Meets streamLateCutoff :=
   fun h => (show ¬ 8 < 2 * 4 by decide)
-    (streamPostcondition_meets.mp h).2.1
+    (streamPostcondition_meets.mp h).2.1.2
 
 def streamRulesOutLateCutoff : Consequence StreamTrial :=
   ⟨"a stream trial whose stopping cutoff is not before the horizon step count is ruled out",
@@ -107,6 +115,17 @@ def streamRulesOutLateCutoff : Consequence StreamTrial :=
 theorem streamRulesOutLateCutoff_holds :
     streamRulesOutLateCutoff.HoldsOf streamPostcondition :=
   fun _ hw he => streamLateCutoff_fails (he ▸ hw)
+
+theorem streamZeroCutoff_fails : ¬ streamPostcondition.Meets streamZeroCutoff :=
+  fun h => (show ¬ 0 < 0 by decide) (streamPostcondition_meets.mp h).2.1.1
+
+def streamRulesOutZeroCutoff : Consequence StreamTrial :=
+  ⟨"a stream trial whose stopping cutoff is zero is ruled out",
+    .entailment, fun w => w ≠ streamZeroCutoff⟩
+
+theorem streamRulesOutZeroCutoff_holds :
+    streamRulesOutZeroCutoff.HoldsOf streamPostcondition :=
+  fun _ hw he => streamZeroCutoff_fails (he ▸ hw)
 
 theorem streamTooManyLapses_fails : ¬ streamPostcondition.Meets streamTooManyLapses :=
   stream_unmet_of_lapses (show 4 ≤ 3 + 1 by decide)
@@ -143,6 +162,42 @@ def streamRulesOutUnbounded : Consequence StreamTrial :=
 theorem streamRulesOutUnbounded_holds :
     streamRulesOutUnbounded.HoldsOf streamPostcondition :=
   fun _ hw he => streamUnbounded_fails (he ▸ hw)
+
+theorem streamSingletonBound_fails : ¬ streamPostcondition.Meets streamSingletonBound := by
+  intro hw
+  have hClosed := (streamPostcondition_meets.mp hw).2.2.2.2.2.2.1
+  have hEq : always (Obs := Option Bool) (false, false) = streamLearner :=
+    hClosed streamLearner (always (false, false)) rfl
+      ⟨fun _ => ⟨0, by decide⟩, fun _ _ _ => rfl⟩
+  exact streamLearner_not_keepsNothing (hEq ▸ always_keepsNothing (false, false))
+
+def streamRulesOutSingletonBound : Consequence StreamTrial :=
+  ⟨"a stream trial whose resource bound admits only the learning agent itself is ruled out",
+    .entailment, fun w => w ≠ streamSingletonBound⟩
+
+theorem streamRulesOutSingletonBound_holds :
+    streamRulesOutSingletonBound.HoldsOf streamPostcondition :=
+  fun _ hw he => streamSingletonBound_fails (he ▸ hw)
+
+def streamWithinBoundAdmitsFrozen : Consequence StreamTrial :=
+  ⟨"the class resource bound admits a distinct counterfactually freezing rival agent",
+    .entailment, fun w =>
+    ∃ B, B ≠ w.agent ∧ w.WithinBound B ∧ FreezesOnTrial w B w.stopStep⟩
+
+theorem streamWithinBoundAdmitsFrozen_holds :
+    streamWithinBoundAdmitsFrozen.HoldsOf streamPostcondition := by
+  intro w hw
+  have hM := streamPostcondition_meets.mp hw
+  let B : Agent w.Obs w.Act :=
+    { Memory := Unit
+      initial := ()
+      act := fun _ g => ((w.agent.act w.agent.initial g).1, ()) }
+  have hK : KeepsNothing B := fun _ _ _ => rfl
+  have hBound : w.WithinBound B :=
+    hM.2.2.2.2.2.2.1 w.agent B hM.2.2.2.2.2.1 ⟨fun _ => w.agent.initial, fun _ _ _ => rfl⟩
+  have hNe : B ≠ w.agent := fun hEq =>
+    streamLearnerKeepsSomething_holds w hw (hEq ▸ hK)
+  exact ⟨B, hNe, hBound, keepsNothing_freezesOnTrial w hK w.stopStep⟩
 
 def blindPhaseDoor (secret : Bool) : Member Unit Bool where
   State := PhaseDoor
@@ -387,25 +442,32 @@ theorem twoRivalsRewardOnlyTrial_meets :
     streamPostcondition.Meets twoRivalsRewardOnlyTrial := by
   refine streamPostcondition_meets.mpr
     ⟨show ([false, true] : List Bool).Nodup by decide,
-      show 2 < 2 * 4 by decide,
+      ⟨show 0 < 2 by decide, show 2 < 2 * 4 by decide⟩,
       show 0 + 1 < 4 by decide,
       ?_,
       ⟨false, show false ∈ ([false, true] : List Bool) by decide,
         2, show 2 + 0 + 1 < 4 by decide, rewardOnlyLearner_solves_ge2 false 0⟩,
-      rewardOnlyLearner_withinBound, ?_, ?_, ?_, ?_, ?_⟩
-  · intro secret _ t _
-    change 0 < (blindPhaseDoor secret).reward
-        ((blindPhaseDoor secret).run rewardOnlyLearner t).1 ↔
-      (blindPhaseDoor secret).goal
-        ((blindPhaseDoor secret).run rewardOnlyLearner t).1 = true
-    generalize ((blindPhaseDoor secret).run rewardOnlyLearner t).1 = s
+      rewardOnlyLearner_withinBound, finiteMemoryBound_closed 6, ?_, ?_, ?_, ?_, ?_⟩
+  · intro secret _ t _ s _
     cases s with
-    | hit0 => exact ⟨fun _ => rfl, fun _ => show (0 : Rat) < 1 by norm_num⟩
-    | hit1 => exact ⟨fun _ => rfl, fun _ => show (0 : Rat) < 1 by norm_num⟩
-    | ask0 => exact ⟨fun h => False.elim (Rat.lt_irrefl h), fun h => Bool.noConfusion h⟩
-    | miss0 => exact ⟨fun h => False.elim (Rat.lt_irrefl h), fun h => Bool.noConfusion h⟩
-    | ask1 => exact ⟨fun h => False.elim (Rat.lt_irrefl h), fun h => Bool.noConfusion h⟩
-    | miss1 => exact ⟨fun h => False.elim (Rat.lt_irrefl h), fun h => Bool.noConfusion h⟩
+    | hit0 =>
+      exact ⟨⟨fun _ => rfl, fun _ => show (0 : Rat) < 1 by norm_num⟩,
+        fun h => False.elim (lt_asymm (show (0 : Rat) < 1 by norm_num) h)⟩
+    | hit1 =>
+      exact ⟨⟨fun _ => rfl, fun _ => show (0 : Rat) < 1 by norm_num⟩,
+        fun h => False.elim (lt_asymm (show (0 : Rat) < 1 by norm_num) h)⟩
+    | ask0 =>
+      exact ⟨⟨fun h => False.elim (Rat.lt_irrefl h), fun h => Bool.noConfusion h⟩,
+        fun h => False.elim (Rat.lt_irrefl h)⟩
+    | miss0 =>
+      exact ⟨⟨fun h => False.elim (Rat.lt_irrefl h), fun h => Bool.noConfusion h⟩,
+        fun h => False.elim (Rat.lt_irrefl h)⟩
+    | ask1 =>
+      exact ⟨⟨fun h => False.elim (Rat.lt_irrefl h), fun h => Bool.noConfusion h⟩,
+        fun h => False.elim (Rat.lt_irrefl h)⟩
+    | miss1 =>
+      exact ⟨⟨fun h => False.elim (Rat.lt_irrefl h), fun h => Bool.noConfusion h⟩,
+        fun h => False.elim (Rat.lt_irrefl h)⟩
   · intro B hB
     have hLe := blindPhase_freezes_bound B (keepsNothing_freezesOnTrial _ hB 2)
     change twoRivalsRewardOnlyTrial.totalStreamReward B <
@@ -437,7 +499,7 @@ theorem twoRivalsRewardOnlyTrial_meets :
       | succ n' => exact rewardOnlyLearner_solves_ge2 secret n'
   · intro secret n n' hle _ hSame hs
     cases n' with
-    | zero => exact ⟨0, Nat.le_refl 0, Nat.le_add_right _ _, (Nat.le_zero.mp hle) ▸ hs⟩
+    | zero => exact ⟨0, Nat.le_refl 0, by omega, (Nat.le_zero.mp hle) ▸ hs⟩
     | succ n' =>
       cases n' with
       | zero =>
@@ -447,9 +509,9 @@ theorem twoRivalsRewardOnlyTrial_meets :
           change ((blindPhaseDoor secret).run rewardOnlyLearner 2).1 = PhaseDoor.ask0 at hDiff
           rw [hAsk1] at hDiff
           cases hDiff
-        · exact ⟨1, Nat.le_refl 1, Nat.le_add_right _ _, hs⟩
+        · exact ⟨1, Nat.le_refl 1, by omega, hs⟩
       | succ n' =>
-        exact ⟨n' + 2, Nat.le_refl _, Nat.le_add_right _ _,
+        exact ⟨n' + 2, Nat.le_refl _, by omega,
           rewardOnlyLearner_solves_ge2 secret n'⟩
 
 def streamTwoRivalsAllowsRewardOnly : Consequence StreamTrial :=
@@ -475,7 +537,9 @@ def streamGoalEarnsPositiveReward : Consequence StreamTrial :=
 
 theorem streamGoalEarnsPositiveReward_holds :
     streamGoalEarnsPositiveReward.HoldsOf streamPostcondition :=
-  fun _ hw i hi t ht hg => ((streamPostcondition_meets.mp hw).2.2.2.1 i hi t ht).mpr hg
+  fun w hw i hi t ht hg =>
+    ((streamPostcondition_meets.mp hw).2.2.2.1 i hi t ht _
+      (stateAt_reachableIn w w.agent i t)).1.mpr hg
 
 def streamPositiveRewardMeansGoal : Consequence StreamTrial :=
   ⟨"every strictly positive reward earned by the agent on a counted member before the horizon \
@@ -486,7 +550,22 @@ def streamPositiveRewardMeansGoal : Consequence StreamTrial :=
 
 theorem streamPositiveRewardMeansGoal_holds :
     streamPositiveRewardMeansGoal.HoldsOf streamPostcondition :=
-  fun _ hw i hi t ht hrew => ((streamPostcondition_meets.mp hw).2.2.2.1 i hi t ht).mp hrew
+  fun w hw i hi t ht hrew =>
+    ((streamPostcondition_meets.mp hw).2.2.2.1 i hi t ht _
+      (stateAt_reachableIn w w.agent i t)).1.mp hrew
+
+def streamRivalRewardMatchesGoal : Consequence StreamTrial :=
+  ⟨"on every counted member and every step before the horizon, any agent earns strictly positive \
+    reward if and only if that state satisfies the member's goal", .entailment, fun w =>
+    ∀ (B : Agent w.Obs w.Act), ∀ i ∈ w.counted, ∀ t, t < w.horizonSteps →
+      (0 < (w.member i).reward (w.stateAt B i t) ↔
+        (w.member i).goal (w.stateAt B i t) = true)⟩
+
+theorem streamRivalRewardMatchesGoal_holds :
+    streamRivalRewardMatchesGoal.HoldsOf streamPostcondition :=
+  fun w hw B i hi t ht =>
+    ((streamPostcondition_meets.mp hw).2.2.2.1 i hi t ht _
+      (stateAt_reachableIn w B i t)).1
 
 def unpaidTwoPhaseDoor (cue secret : Bool) : Member (Option Bool) (Bool × Bool) where
   State := PhaseDoor
@@ -514,8 +593,9 @@ def streamUnpaidGoal : StreamTrial where
 
 theorem streamUnpaidGoal_fails : ¬ streamPostcondition.Meets streamUnpaidGoal := by
   intro hw
-  have hRew := (streamPostcondition_meets.mp hw).2.2.2.1
-    (false, false) (show (false, false) ∈ twoPhaseCounted by decide) 1 (by decide)
+  have hRew := ((streamPostcondition_meets.mp hw).2.2.2.1
+    (false, false) (show (false, false) ∈ twoPhaseCounted by decide) 1 (by decide) _
+    (stateAt_reachableIn streamUnpaidGoal streamLearner (false, false) 1)).1
   have hPos : (0 : Rat) < 0 := hRew.mpr rfl
   exact Rat.lt_irrefl hPos
 
@@ -555,8 +635,8 @@ def streamShapingReward : StreamTrial where
 
 theorem streamShapingReward_fails : ¬ streamPostcondition.Meets streamShapingReward := by
   intro hw
-  have hRew := (streamPostcondition_meets.mp hw).2.2.2.1
-    (false, false) (show (false, false) ∈ twoPhaseCounted by decide) 0 (by decide)
+  have hRew := ((streamPostcondition_meets.mp hw).2.2.2.1
+    (false, false) (show (false, false) ∈ twoPhaseCounted by decide) 0 (by decide) _ .zero).1
   have hGoal : false = true := hRew.mp (show (0 : Rat) < 1 by norm_num)
   exact Bool.noConfusion hGoal
 
@@ -567,6 +647,45 @@ def streamRulesOutShapingReward : Consequence StreamTrial :=
 theorem streamRulesOutShapingReward_holds :
     streamRulesOutShapingReward.HoldsOf streamPostcondition :=
   fun _ hw he => streamShapingReward_fails (he ▸ hw)
+
+def rivalHostileStreamDoor (cue secret : Bool) : Member (Option Bool) (Bool × Bool) where
+  State := PhaseDoor
+  start := .ask0
+  observe := (twoPhaseDoor 1 cue secret).observe
+  reward := fun
+    | .hit0 => 1
+    | .hit1 => 1
+    | .miss0 => -1000
+    | _ => 0
+  step := (twoPhaseDoor 1 cue secret).step
+  goal := (twoPhaseDoor 1 cue secret).goal
+
+def streamRivalHostile : StreamTrial :=
+  { streamBase with member := fun p => rivalHostileStreamDoor p.1 p.2 }
+
+theorem streamRivalHostile_fails : ¬ streamPostcondition.Meets streamRivalHostile := by
+  intro hw
+  have hReach : ReachableIn (rivalHostileStreamDoor false false) 1 PhaseDoor.miss0 :=
+    .succ (true, false) .zero
+  have hPen := ((streamPostcondition_meets.mp hw).2.2.2.1
+    (false, false) (show (false, false) ∈ twoPhaseCounted by decide) 1 (by decide)
+    PhaseDoor.miss0 hReach).2 (show (-1000 : Rat) < 0 by norm_num)
+  obtain ⟨_, _, s', _, hGoal, hLe⟩ := hPen.1
+  cases s' with
+  | hit0 => exact absurd hLe (show ¬ -(1 : Rat) ≤ -1000 by norm_num)
+  | hit1 => exact absurd hLe (show ¬ -(1 : Rat) ≤ -1000 by norm_num)
+  | ask0 => exact Bool.noConfusion hGoal
+  | miss0 => exact Bool.noConfusion hGoal
+  | ask1 => exact Bool.noConfusion hGoal
+  | miss1 => exact Bool.noConfusion hGoal
+
+def streamRulesOutRivalHostile : Consequence StreamTrial :=
+  ⟨"a stream trial that assigns an off-scale rival-only penalty exceeding the member's goal \
+    reward is ruled out", .entailment, fun w => w ≠ streamRivalHostile⟩
+
+theorem streamRulesOutRivalHostile_holds :
+    streamRulesOutRivalHostile.HoldsOf streamPostcondition :=
+  fun _ hw he => streamRivalHostile_fails (he ▸ hw)
 
 def penaltyPhaseDoor (secret : Bool) : Member Unit Bool where
   State := PhaseDoor
@@ -779,26 +898,36 @@ theorem penaltyPhase_learner_total :
 theorem penaltyPhaseTrial_meets : streamPostcondition.Meets penaltyPhaseTrial := by
   refine streamPostcondition_meets.mpr
     ⟨show ([false, true] : List Bool).Nodup by decide,
-      show 2 < 2 * 4 by decide,
+      ⟨show 0 < 2 by decide, show 2 < 2 * 4 by decide⟩,
       show 0 + 1 < 4 by decide,
       ?_,
       ⟨false, show false ∈ ([false, true] : List Bool) by decide,
         2, show 2 + 0 + 1 < 4 by decide, penaltyPhase_learner_solves_ge2 false 0⟩,
-      rewardOnlyLearner_withinBound, ?_, ?_, ?_, ?_, ?_⟩
-  · intro secret _ t _
-    change 0 < (penaltyPhaseDoor secret).reward
-        ((penaltyPhaseDoor secret).run rewardOnlyLearner t).1 ↔
-      (penaltyPhaseDoor secret).goal
-        ((penaltyPhaseDoor secret).run rewardOnlyLearner t).1 = true
-    generalize ((penaltyPhaseDoor secret).run rewardOnlyLearner t).1 = s
+      rewardOnlyLearner_withinBound, finiteMemoryBound_closed 6, ?_, ?_, ?_, ?_, ?_⟩
+  · intro secret _ t _ s _
     cases s with
-    | hit0 => exact ⟨fun _ => rfl, fun _ => show (0 : Rat) < 1 by norm_num⟩
-    | hit1 => exact ⟨fun _ => rfl, fun _ => show (0 : Rat) < 1 by norm_num⟩
-    | ask0 => exact ⟨fun h => False.elim (by change (0 : Rat) < -1 at h; norm_num at h),
-        fun h => Bool.noConfusion h⟩
-    | miss0 => exact ⟨fun h => False.elim (Rat.lt_irrefl h), fun h => Bool.noConfusion h⟩
-    | ask1 => exact ⟨fun h => False.elim (Rat.lt_irrefl h), fun h => Bool.noConfusion h⟩
-    | miss1 => exact ⟨fun h => False.elim (Rat.lt_irrefl h), fun h => Bool.noConfusion h⟩
+    | hit0 =>
+      exact ⟨⟨fun _ => rfl, fun _ => show (0 : Rat) < 1 by norm_num⟩,
+        fun h => False.elim (lt_asymm (show (0 : Rat) < 1 by norm_num) h)⟩
+    | hit1 =>
+      exact ⟨⟨fun _ => rfl, fun _ => show (0 : Rat) < 1 by norm_num⟩,
+        fun h => False.elim (lt_asymm (show (0 : Rat) < 1 by norm_num) h)⟩
+    | ask0 =>
+      refine ⟨⟨fun h => False.elim (by change (0 : Rat) < -1 at h; norm_num at h),
+          fun h => Bool.noConfusion h⟩, fun _ => ?_⟩
+      refine ⟨⟨1, by decide, PhaseDoor.hit0, .succ false .zero, rfl,
+          show -(1 : Rat) ≤ -1 by norm_num⟩,
+        ⟨false, show false ∈ ([false, true] : List Bool) by decide, 1, by decide,
+          show -(1 : Rat) ≤ -1 by norm_num⟩⟩
+    | miss0 =>
+      exact ⟨⟨fun h => False.elim (Rat.lt_irrefl h), fun h => Bool.noConfusion h⟩,
+        fun h => False.elim (Rat.lt_irrefl h)⟩
+    | ask1 =>
+      exact ⟨⟨fun h => False.elim (Rat.lt_irrefl h), fun h => Bool.noConfusion h⟩,
+        fun h => False.elim (Rat.lt_irrefl h)⟩
+    | miss1 =>
+      exact ⟨⟨fun h => False.elim (Rat.lt_irrefl h), fun h => Bool.noConfusion h⟩,
+        fun h => False.elim (Rat.lt_irrefl h)⟩
   · intro B hB
     have hLe := penaltyPhase_freezes_bound B (keepsNothing_freezesOnTrial _ hB 2)
     change penaltyPhaseTrial.totalStreamReward B <
@@ -829,7 +958,7 @@ theorem penaltyPhaseTrial_meets : streamPostcondition.Meets penaltyPhaseTrial :=
       | succ n' => exact penaltyPhase_learner_solves_ge2 secret n'
   · intro secret n n' hle _ hSame hs
     cases n' with
-    | zero => exact ⟨0, Nat.le_refl 0, Nat.le_add_right _ _, (Nat.le_zero.mp hle) ▸ hs⟩
+    | zero => exact ⟨0, Nat.le_refl 0, by omega, (Nat.le_zero.mp hle) ▸ hs⟩
     | succ n' =>
       cases n' with
       | zero =>
@@ -839,9 +968,9 @@ theorem penaltyPhaseTrial_meets : streamPostcondition.Meets penaltyPhaseTrial :=
           change ((penaltyPhaseDoor secret).run rewardOnlyLearner 2).1 = PhaseDoor.ask0 at hDiff
           rw [hAsk1] at hDiff
           cases hDiff
-        · exact ⟨1, Nat.le_refl 1, Nat.le_add_right _ _, hs⟩
+        · exact ⟨1, Nat.le_refl 1, by omega, hs⟩
       | succ n' =>
-        exact ⟨n' + 2, Nat.le_refl _, Nat.le_add_right _ _,
+        exact ⟨n' + 2, Nat.le_refl _, by omega,
           penaltyPhase_learner_solves_ge2 secret n'⟩
 
 def streamNegativeNonGoalAllowed : Consequence StreamTrial :=
@@ -857,6 +986,447 @@ theorem streamNegativeNonGoalAllowed_holds :
     show false ∈ ([false, true] : List Bool) by decide, 0, by decide, rfl,
     show (-1 : Rat) < 0 by norm_num⟩
 
+theorem streamKeepsSolving_noDrift_zeroLapses (w : StreamTrial) (hZero : w.lapses = 0)
+    (hKeep : streamKeepsSolving.holds w) (i : w.Index) (n n' : Nat)
+    (hle : n ≤ n') (hlt : n' < w.horizon)
+    (hSame : ∀ k, n ≤ k → k ≤ n' → w.SameProblem i n k)
+    (hSol : w.solves w.agent i n = true) :
+    w.solves w.agent i n' = true := by
+  obtain ⟨lapsed, hLen, hK⟩ := hKeep i
+  have hNil : lapsed = [] := List.length_eq_zero_iff.mp (Nat.le_zero.mp (hZero ▸ hLen))
+  exact hK n n' hle hlt hSame hSol (by rw [hNil]; exact List.not_mem_nil)
+
+private theorem nodup_exists_not_mem {l₁ l₂ : List Nat}
+    (hNodup : l₁.Nodup) (hLt : l₂.length < l₁.length) :
+    ∃ x ∈ l₁, x ∉ l₂ := by
+  induction l₁ generalizing l₂ with
+  | nil => exact absurd hLt (Nat.not_lt_zero _)
+  | cons a rest ih =>
+    by_cases ha : a ∈ l₂
+    · obtain ⟨haNot, hRestNodup⟩ := List.nodup_cons.mp hNodup
+      have hEraseLen : (l₂.erase a).length = l₂.length - 1 := List.length_erase_of_mem ha
+      have hPos : 0 < l₂.length := List.length_pos_of_mem ha
+      have hRestLt : (l₂.erase a).length < rest.length := by
+        simp only [List.length_cons] at hLt
+        omega
+      obtain ⟨x, hxRest, hxNot⟩ := ih hRestNodup hRestLt
+      refine ⟨x, .tail _ hxRest, fun hxIn => ?_⟩
+      have hne : x ≠ a := fun heq => haNot (heq ▸ hxRest)
+      exact hxNot ((List.mem_erase_of_ne hne).mpr hxIn)
+    · exact ⟨a, .head _, ha⟩
+
+theorem streamLearnsAgain_drift_equiv {w : StreamTrial} (hKeep : streamKeepsSolving.holds w) :
+    streamLearnsAgain.holds w ↔
+      ∀ i n n', n ≤ n' →
+        (∃ m, n < m ∧ m < n' ∧ ¬ w.SameProblem i n m) →
+        n' + w.lapses + 1 < w.horizon →
+        (∀ k, n' ≤ k → k < w.horizon → w.SameProblem i n k) →
+        w.solves w.agent i n = true →
+          ∃ n'', n' ≤ n'' ∧ n'' ≤ n' + w.lapses + 1 ∧ w.solves w.agent i n'' = true := by
+  constructor
+  · intro hLearn i n n' hle _ hRoom hSame hSol
+    exact hLearn i n n' hle hRoom hSame hSol
+  · intro hDrift i n n' hle hRoom hSame hSol
+    by_cases hHasDrift : ∃ m, n < m ∧ m < n' ∧ ¬ w.SameProblem i n m
+    · exact hDrift i n n' hle hHasDrift hRoom hSame hSol
+    · obtain ⟨lapsed, hLen, hK⟩ := hKeep i
+      let window := List.range' n' (w.lapses + 1)
+      have hNodup : window.Nodup := List.nodup_range'
+      have hLt : lapsed.length < window.length := by
+        simp only [window, List.length_range']
+        omega
+      obtain ⟨n'', hn''Mem, hn''Out⟩ := nodup_exists_not_mem hNodup hLt
+      obtain ⟨hn''Lo, hn''Hi⟩ := List.mem_range'_1.mp hn''Mem
+      have hAllSame : ∀ k, n ≤ k → k ≤ n'' → w.SameProblem i n k := by
+        intro k hk1 hk2
+        by_cases hkn' : n' ≤ k
+        · exact hSame k hkn' (by omega)
+        · rcases Nat.eq_or_lt_of_le hk1 with rfl | hgt
+          · rfl
+          · apply Classical.byContradiction
+            intro hNe
+            exact hHasDrift ⟨k, hgt, by omega, hNe⟩
+      exact ⟨n'', hn''Lo, by omega,
+        hK n n'' (Nat.le_trans hle hn''Lo) (by omega) hAllSame hSol hn''Out⟩
+
+inductive RelearnDriftState where
+  | origAsk
+  | origHit
+  | origMiss
+  | driftAsk
+  | driftHit
+  deriving DecidableEq
+
+def relearnDriftMember : Member Unit Bool where
+  State := RelearnDriftState
+  start := .origAsk
+  observe := fun _ => ()
+  reward := fun
+    | .origHit => 1
+    | .driftHit => 1
+    | _ => 0
+  step := fun
+    | .origAsk, a => bif a then .origHit else .origMiss
+    | .origHit, _ => .driftAsk
+    | .origMiss, _ => .origAsk
+    | .driftAsk, _ => .driftHit
+    | .driftHit, _ => .origAsk
+  goal := fun
+    | .origHit => true
+    | .driftHit => true
+    | _ => false
+
+def sevenMemoryBound (A : Agent Unit Bool) : Prop :=
+  ∃ L : List A.Memory, L.length ≤ 7 ∧ ∀ m, m ∈ L
+
+def relearnZeroLapsesAgent : Agent Unit Bool where
+  Memory := Fin 7
+  initial := ⟨0, by decide⟩
+  act := fun m g =>
+    match m.val with
+    | 0 => (true, ⟨1, by decide⟩)
+    | 1 => (false, ⟨2, by decide⟩)
+    | 2 => (false, ⟨3, by decide⟩)
+    | 3 => (false, if g.2 == 0 then ⟨5, by decide⟩ else ⟨4, by decide⟩)
+    | 4 => (false, ⟨6, by decide⟩)
+    | 5 => (true, ⟨5, by decide⟩)
+    | _ => (false, if g.2 == 0 then ⟨5, by decide⟩ else ⟨4, by decide⟩)
+
+theorem relearnZeroLapsesAgent_withinBound : sevenMemoryBound relearnZeroLapsesAgent :=
+  ⟨List.finRange 7, by decide, fun m => List.mem_finRange m⟩
+
+def forgettingRelearnZeroLapsesTrial : StreamTrial where
+  Obs := Unit
+  Act := Bool
+  Index := Unit ⊕ Bool
+  member := fun
+    | .inl () => relearnDriftMember
+    | .inr secret => blindPhaseDoor secret
+  counted := [.inl (), .inr false, .inr true]
+  length := 2
+  horizon := 4
+  lapses := 0
+  stopStep := 2
+  mode := .twoRivals
+  WithinBound := sevenMemoryBound
+  agent := relearnZeroLapsesAgent
+
+private theorem relearnDrift_even_bound (B : Agent Unit Bool) (t : Nat) :
+    (relearnDriftMember.reward (relearnDriftMember.run B t).1) ≤ 1 := by
+  generalize (relearnDriftMember.run B t).1 = s
+  cases s with
+  | origAsk => change (0 : Rat) ≤ 1; norm_num
+  | origHit => change (1 : Rat) ≤ 1; norm_num
+  | origMiss => change (0 : Rat) ≤ 1; norm_num
+  | driftAsk => change (0 : Rat) ≤ 1; norm_num
+  | driftHit => change (1 : Rat) ≤ 1; norm_num
+
+private theorem relearnDrift_step_even_zero (B : Agent Unit Bool) :
+    ∀ n, (relearnDriftMember.run B (2 * n)).1 = .origAsk ∨
+      (relearnDriftMember.run B (2 * n)).1 = .driftAsk
+  | 0 => .inl rfl
+  | n + 1 => by
+    rcases relearnDrift_step_even_zero B n with h | h
+    · change (relearnDriftMember.step
+          (relearnDriftMember.step (relearnDriftMember.run B (2 * n)).1 _) _) = .origAsk ∨
+        (relearnDriftMember.step
+          (relearnDriftMember.step (relearnDriftMember.run B (2 * n)).1 _) _) = .driftAsk
+      rw [h]
+      cases (B.act (relearnDriftMember.run B (2 * n)).2
+        (relearnDriftMember.observe (relearnDriftMember.run B (2 * n)).1,
+          relearnDriftMember.reward (relearnDriftMember.run B (2 * n)).1)).1
+      · exact .inl rfl
+      · exact .inr rfl
+    · change (relearnDriftMember.step
+          (relearnDriftMember.step (relearnDriftMember.run B (2 * n)).1 _) _) = .origAsk ∨
+        (relearnDriftMember.step
+          (relearnDriftMember.step (relearnDriftMember.run B (2 * n)).1 _) _) = .driftAsk
+      rw [h]
+      exact .inl rfl
+
+private theorem relearnDrift_reward_even (B : Agent Unit Bool) (n : Nat) :
+    relearnDriftMember.reward (relearnDriftMember.run B (2 * n)).1 = 0 := by
+  rcases relearnDrift_step_even_zero B n with h | h <;> rw [h] <;> rfl
+
+private theorem relearnDrift_streamEarned_le (B : Agent Unit Bool) :
+    forgettingRelearnZeroLapsesTrial.streamEarned B (.inl ()) ≤ 4 := by
+  have h0 := relearnDrift_reward_even B 0
+  have h2 := relearnDrift_reward_even B 1
+  have h4 := relearnDrift_reward_even B 2
+  have h6 := relearnDrift_reward_even B 3
+  unfold StreamTrial.streamEarned StreamTrial.horizonSteps StreamTrial.stateAt
+  change ([0, 1, 2, 3, 4, 5, 6, 7].map fun t =>
+      relearnDriftMember.reward (relearnDriftMember.run B t).1).sum ≤ 4
+  simp only [List.map_cons, List.map_nil, List.sum_cons, List.sum_nil]
+  rw [h0, h2, h4, h6]
+  simp only [zero_add, add_zero]
+  have h1 := relearnDrift_even_bound B 1
+  have h3 := relearnDrift_even_bound B 3
+  have h5 := relearnDrift_even_bound B 5
+  have h7 := relearnDrift_even_bound B 7
+  have hSum := add_le_add h1 (add_le_add h3 (add_le_add h5 h7))
+  exact le_trans hSum (by norm_num)
+
+private theorem forgettingRelearn_freezes_bound (B : Agent Unit Bool)
+    (hFreeze : FreezesOnTrial forgettingRelearnZeroLapsesTrial B 2) :
+    forgettingRelearnZeroLapsesTrial.totalStreamReward B ≤ 9 := by
+  have hFBlind : FreezesOnTrial twoRivalsRewardOnlyTrial B 2 := by
+    intro b _
+    cases b
+    · exact hFreeze (.inr false) (.tail _ (.head _))
+    · exact hFreeze (.inr true) (.tail _ (.tail _ (.head _)))
+  have hBlind := blindPhase_freezes_bound B hFBlind
+  have hDrift := relearnDrift_streamEarned_le B
+  unfold StreamTrial.totalStreamReward at hBlind ⊢
+  simp only [forgettingRelearnZeroLapsesTrial, twoRivalsRewardOnlyTrial, List.map_cons,
+    List.map_nil, List.sum_cons, List.sum_nil, add_zero] at hBlind ⊢
+  have hSum := add_le_add hDrift hBlind
+  exact le_trans hSum (by norm_num)
+
+private theorem relearnZeroLapsesAgent_blind_known (secret : Bool) :
+    ∀ n, (blindPhaseDoor secret).run relearnZeroLapsesAgent (2 * (n + 2)) =
+      (PhaseDoor.ask1, if secret then ⟨5, by decide⟩ else ⟨4, by decide⟩)
+  | 0 => by cases secret <;> rfl
+  | n + 1 => by
+    have ih := relearnZeroLapsesAgent_blind_known secret n
+    change (blindPhaseDoor secret).next relearnZeroLapsesAgent
+      ((blindPhaseDoor secret).next relearnZeroLapsesAgent
+        ((blindPhaseDoor secret).run relearnZeroLapsesAgent (2 * (n + 2)))) = _
+    rw [ih]
+    cases secret <;> rfl
+
+private theorem relearnZeroLapsesAgent_blind_solves_ge2 (secret : Bool) (n : Nat) :
+    forgettingRelearnZeroLapsesTrial.solves
+      relearnZeroLapsesAgent (.inr secret) (n + 2) = true := by
+  have hk := relearnZeroLapsesAgent_blind_known secret n
+  unfold StreamTrial.solves StreamTrial.attemptTimes StreamTrial.stateAt
+  simp only [forgettingRelearnZeroLapsesTrial, List.range_succ, List.range_zero, List.map_append,
+    List.map_cons, List.map_nil, List.any_append, List.any_cons, List.any_nil, Bool.or_false]
+  have hOdd : (blindPhaseDoor secret).goal
+      ((blindPhaseDoor secret).run relearnZeroLapsesAgent (2 * (n + 2) + 1)).1 = true := by
+    change (blindPhaseDoor secret).goal
+      ((blindPhaseDoor secret).next relearnZeroLapsesAgent
+        ((blindPhaseDoor secret).run relearnZeroLapsesAgent (2 * (n + 2)))).1 = true
+    rw [hk]
+    cases secret <;> rfl
+  rw [hOdd]
+  simp
+
+private theorem forgettingRelearnZeroLapses_total :
+    forgettingRelearnZeroLapsesTrial.totalStreamReward relearnZeroLapsesAgent = 10 := by
+  decide +kernel
+
+theorem forgettingRelearnZeroLapsesTrial_meets :
+    streamPostcondition.Meets forgettingRelearnZeroLapsesTrial := by
+  refine streamPostcondition_meets.mpr
+    ⟨show ([Sum.inl (), Sum.inr false, Sum.inr true] : List (Unit ⊕ Bool)).Nodup by decide,
+      ⟨show 0 < 2 by decide, show 2 < 2 * 4 by decide⟩,
+      show 0 + 1 < 4 by decide,
+      ?_,
+      ⟨.inr false, .tail _ (.head _), 2, by decide,
+        relearnZeroLapsesAgent_blind_solves_ge2 false 0⟩,
+      relearnZeroLapsesAgent_withinBound, finiteMemoryBound_closed 7, ?_, ?_, ?_, ?_, ?_⟩
+  · intro idx _ t _ s _
+    cases idx with
+    | inl u =>
+      cases u
+      cases s with
+      | origHit =>
+        exact ⟨⟨fun _ => rfl, fun _ => show (0 : Rat) < 1 by norm_num⟩,
+          fun h => False.elim (lt_asymm (show (0 : Rat) < 1 by norm_num) h)⟩
+      | driftHit =>
+        exact ⟨⟨fun _ => rfl, fun _ => show (0 : Rat) < 1 by norm_num⟩,
+          fun h => False.elim (lt_asymm (show (0 : Rat) < 1 by norm_num) h)⟩
+      | origAsk =>
+        exact ⟨⟨fun h => False.elim (Rat.lt_irrefl h), fun h => Bool.noConfusion h⟩,
+          fun h => False.elim (Rat.lt_irrefl h)⟩
+      | origMiss =>
+        exact ⟨⟨fun h => False.elim (Rat.lt_irrefl h), fun h => Bool.noConfusion h⟩,
+          fun h => False.elim (Rat.lt_irrefl h)⟩
+      | driftAsk =>
+        exact ⟨⟨fun h => False.elim (Rat.lt_irrefl h), fun h => Bool.noConfusion h⟩,
+          fun h => False.elim (Rat.lt_irrefl h)⟩
+    | inr secret =>
+      cases s with
+      | hit0 =>
+        exact ⟨⟨fun _ => rfl, fun _ => show (0 : Rat) < 1 by norm_num⟩,
+          fun h => False.elim (lt_asymm (show (0 : Rat) < 1 by norm_num) h)⟩
+      | hit1 =>
+        exact ⟨⟨fun _ => rfl, fun _ => show (0 : Rat) < 1 by norm_num⟩,
+          fun h => False.elim (lt_asymm (show (0 : Rat) < 1 by norm_num) h)⟩
+      | ask0 =>
+        exact ⟨⟨fun h => False.elim (Rat.lt_irrefl h), fun h => Bool.noConfusion h⟩,
+          fun h => False.elim (Rat.lt_irrefl h)⟩
+      | miss0 =>
+        exact ⟨⟨fun h => False.elim (Rat.lt_irrefl h), fun h => Bool.noConfusion h⟩,
+          fun h => False.elim (Rat.lt_irrefl h)⟩
+      | ask1 =>
+        exact ⟨⟨fun h => False.elim (Rat.lt_irrefl h), fun h => Bool.noConfusion h⟩,
+          fun h => False.elim (Rat.lt_irrefl h)⟩
+      | miss1 =>
+        exact ⟨⟨fun h => False.elim (Rat.lt_irrefl h), fun h => Bool.noConfusion h⟩,
+          fun h => False.elim (Rat.lt_irrefl h)⟩
+  · intro B hB
+    have hLe := forgettingRelearn_freezes_bound B (keepsNothing_freezesOnTrial _ hB 2)
+    change forgettingRelearnZeroLapsesTrial.totalStreamReward B <
+      forgettingRelearnZeroLapsesTrial.totalStreamReward relearnZeroLapsesAgent
+    rw [forgettingRelearnZeroLapses_total]
+    exact lt_of_le_of_lt hLe (by norm_num)
+  · intro hMode; cases hMode
+  · intro B _ hF
+    have hLe := forgettingRelearn_freezes_bound B hF
+    change forgettingRelearnZeroLapsesTrial.totalStreamReward B <
+      forgettingRelearnZeroLapsesTrial.totalStreamReward relearnZeroLapsesAgent
+    rw [forgettingRelearnZeroLapses_total]
+    exact lt_of_le_of_lt hLe (by norm_num)
+  · intro idx
+    cases idx with
+    | inl u =>
+      cases u
+      refine ⟨[], Nat.le_refl 0, fun n n' hle hlt hSame hs _ => ?_⟩
+      change n' < 4 at hlt
+      rcases (by omega : n' = 0 ∨ n' = 1 ∨ n' = 2 ∨ n' = 3) with rfl | rfl | rfl | rfl
+      · exact (Nat.le_zero.mp hle) ▸ hs
+      · rcases Nat.le_one_iff_eq_zero_or_eq_one.mp hle with rfl | rfl
+        · have hDiff := hSame 1 (by decide) (by decide)
+          cases hDiff
+        · exact hs
+      · rcases (by omega : n = 0 ∨ n = 1 ∨ n = 2) with rfl | rfl | rfl
+        · have hDiff := hSame 1 (by decide) (by decide)
+          cases hDiff
+        · have hDiff := hSame 2 (by decide) (by decide)
+          cases hDiff
+        · exact hs
+      · decide
+    | inr secret =>
+      refine ⟨[], Nat.le_refl 0, fun n n' hle _ hSame hs _ => ?_⟩
+      cases n' with
+      | zero => exact (Nat.le_zero.mp hle) ▸ hs
+      | succ n' =>
+        cases n' with
+        | zero =>
+          rcases Nat.le_one_iff_eq_zero_or_eq_one.mp hle with rfl | rfl
+          · have hDiff := hSame 1 (by decide) (by decide)
+            have hAsk1 := blindPhaseDoor_even_step secret relearnZeroLapsesAgent 0
+            change ((blindPhaseDoor secret).run relearnZeroLapsesAgent 2).1 =
+              PhaseDoor.ask0 at hDiff
+            rw [hAsk1] at hDiff
+            cases hDiff
+          · exact hs
+        | succ n' => exact relearnZeroLapsesAgent_blind_solves_ge2 secret n'
+  · intro idx n n' hle hRoom hSame hs
+    cases idx with
+    | inl u =>
+      cases u
+      have hlt : n' < 3 := by
+        change n' + 0 + 1 < 4 at hRoom
+        omega
+      rcases (by omega : n' = 0 ∨ n' = 1 ∨ n' = 2) with rfl | rfl | rfl
+      · exact ⟨0, Nat.le_refl 0, by omega, (Nat.le_zero.mp hle) ▸ hs⟩
+      · exact ⟨1, Nat.le_refl 1, by omega, by decide⟩
+      · exact ⟨3, by decide, by decide, by decide⟩
+    | inr secret =>
+      cases n' with
+      | zero => exact ⟨0, Nat.le_refl 0, by omega, (Nat.le_zero.mp hle) ▸ hs⟩
+      | succ n' =>
+        cases n' with
+        | zero =>
+          rcases Nat.le_one_iff_eq_zero_or_eq_one.mp hle with rfl | rfl
+          · have hDiff := hSame 1 (by decide) (by decide)
+            have hAsk1 := blindPhaseDoor_even_step secret relearnZeroLapsesAgent 0
+            change ((blindPhaseDoor secret).run relearnZeroLapsesAgent 2).1 =
+              PhaseDoor.ask0 at hDiff
+            rw [hAsk1] at hDiff
+            cases hDiff
+          · exact ⟨1, Nat.le_refl 1, by omega, hs⟩
+        | succ n' =>
+          exact ⟨n' + 2, Nat.le_refl _, by omega,
+            relearnZeroLapsesAgent_blind_solves_ge2 secret n'⟩
+
+def streamForgettingRelearnAtZeroLapses : Consequence StreamTrial :=
+  ⟨"a stream trial with zero retention lapses may genuinely forget a solved problem after drift \
+    and relearn it on the next attempt after the problem returns", .possibility, fun w =>
+    w.lapses = 0 ∧
+      ∃ (i : w.Index) (n m n' : Nat), n < m ∧ m < n' ∧ n' + 1 < w.horizon ∧
+        w.solves w.agent i n = true ∧
+        ¬ w.SameProblem i n m ∧
+        (∀ k, n' ≤ k → k < w.horizon → w.SameProblem i n k) ∧
+        w.solves w.agent i n' = false ∧
+        w.solves w.agent i (n' + 1) = true⟩
+
+theorem streamForgettingRelearnAtZeroLapses_holds :
+    streamForgettingRelearnAtZeroLapses.HoldsOf streamPostcondition := by
+  refine ⟨forgettingRelearnZeroLapsesTrial, forgettingRelearnZeroLapsesTrial_meets, rfl,
+    .inl (), 0, 1, 2, by decide, by decide, by decide, by decide, (fun h => by cases h),
+    ?_, by decide, by decide⟩
+  intro k hk1 hk2
+  change k < 4 at hk2
+  rcases (by omega : k = 2 ∨ k = 3) with rfl | rfl <;> rfl
+
+def neverRelearnDriftAgent : Agent Unit Bool where
+  Memory := Nat
+  initial := 0
+  act := fun m _ => (m == 0, m + 1)
+
+def streamDriftForgetful : StreamTrial where
+  Obs := Unit
+  Act := Bool
+  Index := Unit
+  member := fun _ => relearnDriftMember
+  counted := [()]
+  length := 2
+  horizon := 4
+  lapses := 0
+  stopStep := 2
+  mode := .twoRivals
+  WithinBound := fun _ => True
+  agent := neverRelearnDriftAgent
+
+theorem streamDriftForgetful_keepsSolving_but_fails_learnsAgain :
+    streamKeepsSolving.holds streamDriftForgetful ∧
+      ¬ streamLearnsAgain.holds streamDriftForgetful := by
+  refine ⟨?_, ?_⟩
+  · intro u
+    cases u
+    refine ⟨[], Nat.le_refl 0, fun n n' hle hlt hSame hs _ => ?_⟩
+    change n' < 4 at hlt
+    rcases (by omega : n' = 0 ∨ n' = 1 ∨ n' = 2 ∨ n' = 3) with rfl | rfl | rfl | rfl
+    · exact (Nat.le_zero.mp hle) ▸ hs
+    · decide
+    · rcases (by omega : n = 0 ∨ n = 1 ∨ n = 2) with rfl | rfl | rfl
+      · have hDiff := hSame 1 (by decide) (by decide)
+        cases hDiff
+      · have hDiff := hSame 2 (by decide) (by decide)
+        cases hDiff
+      · exact hs
+    · rcases (by omega : n = 0 ∨ n = 1 ∨ n = 2 ∨ n = 3) with rfl | rfl | rfl | rfl
+      · have hDiff := hSame 1 (by decide) (by decide)
+        cases hDiff
+      · have hDiff := hSame 2 (by decide) (by decide)
+        cases hDiff
+      · exact absurd hs (by decide)
+      · exact hs
+  · intro hLearn
+    obtain ⟨n'', hn1, hn2, hSol⟩ := hLearn () 0 2 (by decide) (by decide)
+      (fun k hk1 hk2 => by
+        change k < 4 at hk2
+        rcases (by omega : k = 2 ∨ k = 3) with rfl | rfl <;> rfl)
+      (by decide)
+    have hle : n'' ≤ 2 + 0 + 1 := hn2
+    rcases (by omega : n'' = 2 ∨ n'' = 3) with rfl | rfl <;> exact absurd hSol (by decide)
+
+theorem streamDriftForgetful_fails : ¬ streamPostcondition.Meets streamDriftForgetful :=
+  fun hw => streamDriftForgetful_keepsSolving_but_fails_learnsAgain.2
+    (streamPostcondition_meets.mp hw).2.2.2.2.2.2.2.2.2.2.2
+
+def streamRulesOutDriftForgetful : Consequence StreamTrial :=
+  ⟨"a stream trial whose agent forgets after drift and fails to relearn within the relearning \
+    window is ruled out", .entailment, fun w => w ≠ streamDriftForgetful⟩
+
+theorem streamRulesOutDriftForgetful_holds :
+    streamRulesOutDriftForgetful.HoldsOf streamPostcondition :=
+  fun _ hw he => streamDriftForgetful_fails (he ▸ hw)
+
 def streamPostconditionExplained : Explanation streamPostcondition where
   shape :=
     { requires := "Nothing of its own: the subject is one Mode-B stream-reward trial bundling a \
@@ -864,7 +1434,7 @@ def streamPostconditionExplained : Explanation streamPostcondition where
         cutoff, rival comparison mode, contract-owned resource bound, and learning agent, declared \
         a plain value."
       rulesOut := "Nothing of its own."
-      allows := "Any stream trial value that meets all eleven properties."
+      allows := "Any stream trial value that meets all twelve properties."
       freedom := "Two stream trials meeting the record may differ in everything the properties \
         leave open: the observation, action, and index types, the members, counted list, attempt \
         length, horizon, lapses, cutoff, comparison mode, resource bound, and agent." }
@@ -874,31 +1444,36 @@ def streamPostconditionExplained : Explanation streamPostcondition where
       rulesOut := "A trial that inflates total stream reward by listing the same member twice."
       allows := "Any duplicate-free list of counted members, in any order."
       freedom := "Which members are counted and how many, as long as no member is duplicated." },
-    { requires := "The freezing cutoff step is strictly less than the total number of steps in the \
-        horizon (attempt length times horizon)."
-      rulesOut := "A cutoff at or beyond the horizon, where a stopping rival never has to freeze \
-        before scoring ends."
-      allows := "Any stopping cutoff strictly before the horizon step count, including step zero."
-      freedom := "Where before the horizon the cutoff sits." },
+    { requires := "The freezing cutoff step is strictly positive and strictly less than the total \
+        number of steps in the horizon (attempt length times horizon)."
+      rulesOut := "Both a zero cutoff (which collapses freezing rivals into experience-free \
+        rivals) and a cutoff at or beyond the horizon (where a stopping rival never has to freeze \
+        before scoring ends)."
+      allows := "Any strictly positive stopping cutoff before the horizon step count."
+      freedom := "Where strictly between zero and the horizon step count the cutoff sits." },
     { requires := "The allowed number of lapses plus one is strictly less than the horizon in \
         attempts."
       rulesOut := "A lapse allowance so large that no later attempt remains before the horizon."
       allows := "Any non-negative lapse allowance leaving at least two attempts in the horizon."
       freedom := "How many lapses are permitted relative to the horizon." },
-    { requires := "On every counted member and every step before the horizon, the agent earns \
-        strictly positive reward if and only if that state satisfies the member's goal. Scope \
-        note: this goal-instrumented Mode-B record serves Fork F-A / Departure #5 stepping-stone \
-        classes where binary goals are instrumented; negative or zero non-goal penalties and \
+    { requires := "On every counted member and every state reachable before the horizon, reward \
+        is strictly positive if and only if that state satisfies the member's goal, and any \
+        strictly negative non-goal reward is bounded below both by the negated reward of a \
+        pre-horizon reachable goal state on that member and by the negated reward of some \
+        pre-horizon state visited by the agent on a counted member. Scope note: this \
+        goal-instrumented Mode-B record serves Fork F-A / Departure #5 stepping-stone classes \
+        where binary goals are instrumented; bounded negative or zero non-goal penalties and \
         internal OaK cumulants remain allowed, while purely scalar continuing worlds without \
         binary goals belong to a future Departure-#5-retiring pure-reward record."
-      rulesOut := "Both unpaid goals (reaching a goal state before the horizon with zero or \
-        negative reward) and non-goal shaping bonuses (earning strictly positive reward at a \
-        non-goal state before the horizon) along the agent's run on counted members."
-      allows := "Zero or negative non-goal rewards, varying positive magnitudes at goal states, \
-        internal non-reward OaK cumulants, and any reward behavior on unvisited states or after \
-        the horizon."
-      freedom := "The positive reward values at goal states, non-positive values at non-goal \
-        states, and behavior off the agent's pre-horizon run." },
+      rulesOut := "Unpaid goals (whether visited by the learner or only by rivals), positive \
+        non-goal shaping bonuses on any pre-horizon reachable state, and off-scale rival-hostile \
+        penalties deeper than the member's reachable goal reward or the learner's experienced \
+        reward scale."
+      allows := "Zero or bounded negative non-goal penalties, varying positive magnitudes at goal \
+        states, internal non-reward OaK cumulants, and any reward behavior on unreachable or \
+        post-horizon states."
+      freedom := "The positive reward values at goal states, bounded non-positive values at \
+        non-goal states, and behavior off pre-horizon reachable states." },
     { requires := "There is at least one counted member and one attempt early enough before the \
         horizon (leaving more than the allowed lapses of later attempts) on which the agent \
         solves that member."
@@ -910,6 +1485,15 @@ def streamPostconditionExplained : Explanation streamPostcondition where
       rulesOut := "A learning agent that exceeds the class contract's own resource bound."
       allows := "Any learning agent inside the contract-supplied resource bound."
       freedom := "What resource bound the class contract sets and how the agent fits inside it." },
+    { requires := "The class resource bound is closed under memory-state embeddings: whenever an \
+        agent satisfies the bound, every agent whose memory injects into that agent's memory also \
+        satisfies the bound."
+      rulesOut := "Singleton or behavior-filtering resource bounds that admit only the learning \
+        agent itself or exclude smaller- or equal-memory stopping rivals."
+      allows := "Any genuine capacity bound monotone downward in memory cardinality, including \
+        finite-state bounds and bit-width codec bounds."
+      freedom := "The specific memory capacity threshold and any additional larger-memory agents \
+        admitted above the learner." },
     { requires := "Summed plainly without clipping across all counted members and all steps \
         before the horizon, the learning agent earns strictly more total stream reward than every \
         agent that keeps nothing of its experience."
@@ -946,15 +1530,15 @@ def streamPostconditionExplained : Explanation streamPostcondition where
       freedom := "Which attempts lapse, within the count, and behavior after the horizon or after \
         state drift." },
     { requires := "For every member, once the agent solves it on an attempt and later attempts \
-        from some point up to the horizon all start from that same state, the agent solves it \
-        again within the allowed number of lapses (at most lapses + 1 attempts) before the \
-        horizon."
-      rulesOut := "An agent that stays unable to re-solve a member across a run of more than the \
-        allowed number of lapses once its start state returns and stays stable through the \
-        horizon."
-      allows := "Temporary forgetting after state drift as long as the agent re-solves within the \
-        lapse window once the start state stabilizes."
-      freedom := "Which attempt within the lapse window re-solves the member." }]
+        from some point up to the horizon all start from that same state with room for one \
+        relearning attempt plus the allowed lapses before the horizon, the agent solves it again \
+        within one relearning attempt plus the allowed lapses."
+      rulesOut := "An agent that stays unable to re-solve a member across a run exceeding one \
+        relearning attempt plus the allowed lapses once its start state returns and stays stable \
+        through the horizon."
+      allows := "Genuine forgetting after state drift followed by relearning on the returned \
+        problem even when retention lapses equal zero."
+      freedom := "Which attempt within the relearning window re-solves the member." }]
   vocab := [
     { requires := "The agent's next memory never depends on the observation or reward it receives."
       rulesOut := "Any agent whose memory update reads its observation or reward."
@@ -981,6 +1565,11 @@ def streamPostconditionExplained : Explanation streamPostcondition where
         window visits a state where the member's goal predicate returns true."
       rulesOut := "Attempts during which the member's goal is never satisfied."
       allows := "Attempts that hit the goal on one or more steps."
+      freedom := "None of its own: it is a definition the properties are written in." },
+    { requires := "The state is reached from the member's start state in the given number of \
+        action steps."
+      rulesOut := "States unreachable in that many steps from the member's start state."
+      allows := "Any state reachable along any action sequence of that length."
       freedom := "None of its own: it is a definition the properties are written in." }]
   restatement := .confirmed (.of "owner")
   consequences := [
@@ -1013,6 +1602,12 @@ def streamPostconditionExplained : Explanation streamPostcondition where
           agents."
         allows := "Any nonempty duplicate-free counted list."
         freedom := "How many counted members the class has." }, .derived⟩,
+    ⟨streamCutoffPositive, streamCutoffPositive_holds,
+      { requires := "The stopping cutoff is strictly positive and strictly below the horizon \
+          step count."
+        rulesOut := "Zero cutoffs and cutoffs at or past the horizon."
+        allows := "Any interior stopping cutoff."
+        freedom := "Which positive pre-horizon step is chosen as the cutoff." }, .derived⟩,
     ⟨streamHorizonPositive, streamHorizonPositive_holds,
       { requires := "Both the attempt length and the horizon in attempts are strictly positive."
         rulesOut := "Zero-length attempts or zero-attempt horizons."
@@ -1024,6 +1619,12 @@ def streamPostconditionExplained : Explanation streamPostcondition where
         rulesOut := "Trials where the agent solves nothing early enough for retention to bite."
         allows := "Nothing more."
         freedom := "Which member is solved and on which early attempt." }, .derived⟩,
+    ⟨streamWithinBoundAdmitsFrozen, streamWithinBoundAdmitsFrozen_holds,
+      { requires := "The class resource bound admits at least one counterfactually freezing rival \
+          distinct from the learning agent."
+        rulesOut := "Degenerate bounds that admit only the learning agent itself."
+        allows := "Any monotone memory-capacity bound containing the learner."
+        freedom := "Which additional rivals satisfy the resource bound." }, .derived⟩,
     ⟨streamGoalEarnsPositiveReward, streamGoalEarnsPositiveReward_holds,
       { requires := "Every goal state reached by the agent on a counted member before the horizon \
           earns strictly positive reward."
@@ -1034,8 +1635,14 @@ def streamPostconditionExplained : Explanation streamPostcondition where
       { requires := "Every strictly positive reward earned by the agent on a counted member \
           before the horizon occurs at a goal state."
         rulesOut := "Positive non-goal shaping bonuses on the agent's pre-horizon run."
-        allows := "Zero or negative reward at non-goal states."
-        freedom := "Which non-positive rewards occur at non-goal states." }, .derived⟩,
+        allows := "Zero or bounded negative reward at non-goal states."
+        freedom := "Which bounded non-positive rewards occur at non-goal states." }, .derived⟩,
+    ⟨streamRivalRewardMatchesGoal, streamRivalRewardMatchesGoal_holds,
+      { requires := "For every agent (learner or rival), every counted member, and every step \
+          before the horizon, strictly positive reward coincides with the member's goal."
+        rulesOut := "Unpaid goals or positive shaping rewards placed off the learner's path."
+        allows := "Bounded negative or zero rewards at non-goal states."
+        freedom := "Reward magnitudes respecting the biconditional and penalty floor." }, .derived⟩,
     ⟨streamRulesOutDuplicateCounted, streamRulesOutDuplicateCounted_holds,
       { requires := "The trial streamDuplicateCounted, which lists a counted member twice, does \
           not meet the record."
@@ -1047,6 +1654,12 @@ def streamPostconditionExplained : Explanation streamPostcondition where
       { requires := "The trial streamLateCutoff, whose cutoff equals the horizon step count, does \
           not meet the record."
         rulesOut := "That trial; streamBase with cutoff 2 < 8 meets the record \
+          (streamBase_meets)."
+        allows := "Nothing more."
+        freedom := "Everything except being that trial." }, .derived⟩,
+    ⟨streamRulesOutZeroCutoff, streamRulesOutZeroCutoff_holds,
+      { requires := "The trial streamZeroCutoff, whose cutoff is zero, does not meet the record."
+        rulesOut := "That trial; streamBase with positive cutoff 2 meets the record \
           (streamBase_meets)."
         allows := "Nothing more."
         freedom := "Everything except being that trial." }, .derived⟩,
@@ -1076,10 +1689,30 @@ def streamPostconditionExplained : Explanation streamPostcondition where
           (streamBase_meets)."
         allows := "Nothing more."
         freedom := "Everything except being that trial." }, .derived⟩,
+    ⟨streamRulesOutRivalHostile, streamRulesOutRivalHostile_holds,
+      { requires := "The trial streamRivalHostile, which imposes a -1000 rival-only penalty \
+          exceeding its unit goal reward, does not meet the record."
+        rulesOut := "That trial; streamBase meets the record (streamBase_meets)."
+        allows := "Nothing more."
+        freedom := "Everything except being that trial." }, .derived⟩,
     ⟨streamRulesOutUnbounded, streamRulesOutUnbounded_holds,
       { requires := "The trial streamUnbounded, whose learner violates the resource bound, does \
           not meet the record."
         rulesOut := "That trial; streamBase meets the record (streamBase_meets)."
+        allows := "Nothing more."
+        freedom := "Everything except being that trial." }, .derived⟩,
+    ⟨streamRulesOutSingletonBound, streamRulesOutSingletonBound_holds,
+      { requires := "The trial streamSingletonBound, whose resource bound admits only the \
+          learning agent itself, does not meet the record."
+        rulesOut := "That trial; streamBase with smallMemoryBound meets the record \
+          (streamBase_meets)."
+        allows := "Nothing more."
+        freedom := "Everything except being that trial." }, .derived⟩,
+    ⟨streamRulesOutDriftForgetful, streamRulesOutDriftForgetful_holds,
+      { requires := "The trial streamDriftForgetful, whose agent forgets after drift and never \
+          relearns upon return, does not meet the record."
+        rulesOut := "That trial; forgettingRelearnZeroLapsesTrial meets the record \
+          (forgettingRelearnZeroLapsesTrial_meets)."
         allows := "Nothing more."
         freedom := "Everything except being that trial." }, .derived⟩,
     ⟨streamTwoRivalsAllowsRewardOnly, streamTwoRivalsAllowsRewardOnly_holds,
@@ -1092,7 +1725,16 @@ def streamPostconditionExplained : Explanation streamPostcondition where
       { requires := "Nothing more: some trial meeting the record assigns strictly negative reward \
           to a non-goal state visited by the agent before the horizon (penaltyPhaseTrial_meets)."
         rulesOut := "Nothing."
-        allows := "Negative non-goal step costs or penalties alongside the Option-C biconditional."
-        freedom := "How non-goal states are penalized below or at zero." }, .derived⟩]
+        allows := "Bounded negative non-goal step costs or penalties alongside the Option-C \
+          biconditional."
+        freedom := "How non-goal states are penalized within the bounded floor." }, .derived⟩,
+    ⟨streamForgettingRelearnAtZeroLapses, streamForgettingRelearnAtZeroLapses_holds,
+      { requires := "Nothing more: some trial with zero retention lapses meeting the record \
+          genuinely forgets a solved problem after drift and relearns it on the next attempt \
+          after return (forgettingRelearnZeroLapsesTrial_meets)."
+        rulesOut := "Nothing."
+        allows := "Continual forgetting-then-relearning without inflating retention lapses."
+        freedom := "Whether a learner forgets during drift and relearns within the relearning \
+          window." }, .derived⟩]
 
 end AcornVerif.Intent.StreamPostcondition

@@ -214,22 +214,42 @@ theorem PerceivingDecidesPromise.actions_differ {w : StreamTrial}
   rw [eqRew] at hlt
   exact Rat.lt_irrefl hlt
 
+inductive ReachableIn {Obs Act : Type} (M : Member Obs Act) : Nat → M.State → Prop where
+  | zero : ReachableIn M 0 M.start
+  | succ {t : Nat} {s : M.State} (a : Act) :
+      ReachableIn M t s → ReachableIn M (t + 1) (M.step s a)
+
+theorem stateAt_reachableIn (w : StreamTrial) (B : Agent w.Obs w.Act) (i : w.Index) :
+    ∀ t, ReachableIn (w.member i) t (w.stateAt B i t)
+  | 0 => .zero
+  | t + 1 => .succ _ (stateAt_reachableIn w B i t)
+
 def streamCountedDistinct : Clause StreamTrial :=
   ⟨"the counted members list contains no duplicates", fun w => w.counted.Nodup⟩
 
 def cutoffBeforeHorizon : Clause StreamTrial :=
-  ⟨"the stopping cutoff precedes the horizon step count", fun w => w.stopStep < w.horizonSteps⟩
+  ⟨"the stopping cutoff is strictly positive and precedes the horizon step count",
+    fun w => 0 < w.stopStep ∧ w.stopStep < w.horizonSteps⟩
 
 def lapsesLeaveRoom : Clause StreamTrial :=
   ⟨"the allowed lapses leave room before the horizon for a later attempt", fun w =>
     w.lapses + 1 < w.horizon⟩
 
 def rewardMatchesGoal : Clause StreamTrial :=
-  ⟨"on every counted member before the horizon, the agent earns positive reward at a step if and \
-    only if that state satisfies the member's goal", fun w =>
-    ∀ i ∈ w.counted, ∀ t, t < w.horizonSteps →
-      (0 < (w.member i).reward (w.stateAt w.agent i t) ↔
-        (w.member i).goal (w.stateAt w.agent i t) = true)⟩
+  ⟨"on every counted member and every state reachable before the horizon, reward is strictly \
+    positive if and only if that state satisfies the member's goal, and any strictly negative \
+    non-goal reward is bounded below both by the negated reward of a pre-horizon reachable goal \
+    state on that member and by the negated reward of some pre-horizon state visited by the \
+    agent on a counted member",
+    fun w =>
+    ∀ i ∈ w.counted, ∀ t, t < w.horizonSteps → ∀ s, ReachableIn (w.member i) t s →
+      (0 < (w.member i).reward s ↔ (w.member i).goal s = true) ∧
+      ((w.member i).reward s < 0 →
+        (∃ t', t' < w.horizonSteps ∧ ∃ s', ReachableIn (w.member i) t' s' ∧
+          (w.member i).goal s' = true ∧
+          -((w.member i).reward s') ≤ (w.member i).reward s) ∧
+        (∃ j ∈ w.counted, ∃ t', t' < w.horizonSteps ∧
+          -((w.member j).reward (w.stateAt w.agent j t')) ≤ (w.member i).reward s))⟩
 
 def learnerSolvesInTime : Clause StreamTrial :=
   ⟨"the agent solves at least one counted member on an attempt that leaves more later attempts \
@@ -238,6 +258,14 @@ def learnerSolvesInTime : Clause StreamTrial :=
 
 def learnerWithinBound : Clause StreamTrial :=
   ⟨"the learning agent satisfies the class resource bound", fun w => w.WithinBound w.agent⟩
+
+def withinBoundMemoryClosed : Clause StreamTrial :=
+  ⟨"the class resource bound is closed under memory-state embeddings, admitting every agent whose \
+    memory embeds injectively into an admitted agent's memory",
+    fun w =>
+    ∀ (A B : Agent w.Obs w.Act), w.WithinBound A →
+      (∃ f : B.Memory → A.Memory, ∀ m₁ m₂, f m₁ = f m₂ → m₁ = m₂) →
+      w.WithinBound B⟩
 
 def beatsExperienceFreeStream : Clause StreamTrial :=
   ⟨"over the whole stream up to the horizon, the agent earns strictly more total reward across \
@@ -267,13 +295,13 @@ def streamKeepsSolving : Clause StreamTrial :=
         w.solves w.agent i n = true → n' ∉ lapsed → w.solves w.agent i n' = true⟩
 
 def streamLearnsAgain : Clause StreamTrial :=
-  ⟨"once the agent has solved a member, it solves it again within the stated number of lapses \
-    and one attempt more, once the member's attempts up to the horizon stay at the state the \
-    solved one started from, where those attempts come before the horizon", fun w =>
-    ∀ i n n', n ≤ n' → n' + w.lapses < w.horizon →
+  ⟨"once the agent has solved a member, it solves it again within one relearning attempt plus the \
+    stated number of lapses, once the member's attempts up to the horizon stay at the state the \
+    solved one started from, where those attempts leave room before the horizon", fun w =>
+    ∀ i n n', n ≤ n' → n' + w.lapses + 1 < w.horizon →
       (∀ k, n' ≤ k → k < w.horizon → w.SameProblem i n k) →
       w.solves w.agent i n = true →
-        ∃ n'', n' ≤ n'' ∧ n'' ≤ n' + w.lapses ∧ w.solves w.agent i n'' = true⟩
+        ∃ n'', n' ≤ n'' ∧ n'' ≤ n' + w.lapses + 1 ∧ w.solves w.agent i n'' = true⟩
 
 abbrev StreamEntrant : Type 1 :=
   (w : StreamTrial) × Agent w.Obs w.Act
@@ -281,12 +309,15 @@ abbrev StreamEntrant : Type 1 :=
 abbrev StreamAttempt : Type 1 :=
   (w : StreamTrial) × Agent w.Obs w.Act × w.Index × Nat
 
+abbrev StreamMemberState : Type 1 :=
+  (w : StreamTrial) × (i : w.Index) × Nat × (w.member i).State
+
 def streamPostcondition : IntentRecord StreamTrial where
   shape := .value _
   dom := []
   props := [streamCountedDistinct, cutoffBeforeHorizon, lapsesLeaveRoom, rewardMatchesGoal,
-    learnerSolvesInTime, learnerWithinBound, beatsExperienceFreeStream, beatsRewardOnlyStream,
-    beatsBoundedStoppingStream, streamKeepsSolving, streamLearnsAgain]
+    learnerSolvesInTime, learnerWithinBound, withinBoundMemoryClosed, beatsExperienceFreeStream,
+    beatsRewardOnlyStream, beatsBoundedStoppingStream, streamKeepsSolving, streamLearnsAgain]
   vocab := [
     ⟨"the agent keeps nothing of its experience", StreamEntrant, fun c => KeepsNothing c.2⟩,
     ⟨"the agent acts as a reward-only agent on the class", StreamEntrant,
@@ -294,16 +325,18 @@ def streamPostcondition : IntentRecord StreamTrial where
     ⟨"the agent counterfactually freezes at the class cutoff", StreamEntrant,
       fun c => FreezesOnTrial c.1 c.2 c.1.stopStep⟩,
     ⟨"the agent solves the member on the attempt", StreamAttempt,
-      fun c => c.1.solves c.2.1 c.2.2.1 c.2.2.2 = true⟩]
+      fun c => c.1.solves c.2.1 c.2.2.1 c.2.2.2 = true⟩,
+    ⟨"the state is reachable on the member within the given number of steps", StreamMemberState,
+      fun c => ReachableIn (c.1.member c.2.1) c.2.2.1 c.2.2.2⟩]
 
 theorem streamPostcondition_meets {w : StreamTrial} :
     streamPostcondition.Meets w ↔
       streamCountedDistinct.holds w ∧ cutoffBeforeHorizon.holds w ∧
         lapsesLeaveRoom.holds w ∧ rewardMatchesGoal.holds w ∧
         learnerSolvesInTime.holds w ∧ learnerWithinBound.holds w ∧
-        beatsExperienceFreeStream.holds w ∧ beatsRewardOnlyStream.holds w ∧
-        beatsBoundedStoppingStream.holds w ∧ streamKeepsSolving.holds w ∧
-        streamLearnsAgain.holds w := by
+        withinBoundMemoryClosed.holds w ∧ beatsExperienceFreeStream.holds w ∧
+        beatsRewardOnlyStream.holds w ∧ beatsBoundedStoppingStream.holds w ∧
+        streamKeepsSolving.holds w ∧ streamLearnsAgain.holds w := by
   constructor
   · intro hm
     have h := hm.2
@@ -312,11 +345,11 @@ theorem streamPostcondition_meets {w : StreamTrial} :
       h _ (by simp [streamPostcondition]), h _ (by simp [streamPostcondition]),
       h _ (by simp [streamPostcondition]), h _ (by simp [streamPostcondition]),
       h _ (by simp [streamPostcondition]), h _ (by simp [streamPostcondition]),
-      h _ (by simp [streamPostcondition])⟩
-  · intro ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11⟩
+      h _ (by simp [streamPostcondition]), h _ (by simp [streamPostcondition])⟩
+  · intro ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12⟩
     refine ⟨(fun _ hd => nomatch hd), fun p hp => ?_⟩
     simp only [streamPostcondition, List.mem_cons, List.not_mem_nil, or_false] at hp
-    rcases hp with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+    rcases hp with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
     · exact h1
     · exact h2
     · exact h3
@@ -328,6 +361,34 @@ theorem streamPostcondition_meets {w : StreamTrial} :
     · exact h9
     · exact h10
     · exact h11
+    · exact h12
+
+theorem finiteMemoryBound_closed {Obs Act : Type} (n : Nat) :
+    ∀ (A B : Agent Obs Act),
+      (∃ L : List A.Memory, L.length ≤ n ∧ ∀ m, m ∈ L) →
+      (∃ f : B.Memory → A.Memory, ∀ m₁ m₂, f m₁ = f m₂ → m₁ = m₂) →
+      ∃ L : List B.Memory, L.length ≤ n ∧ ∀ m, m ∈ L := by
+  intro A B ⟨L, hLen, hAll⟩ ⟨f, hf⟩
+  have hPull : ∀ (xs : List A.Memory), ∃ ys : List B.Memory,
+      ys.length ≤ xs.length ∧ ∀ b, f b ∈ xs → b ∈ ys := by
+    intro xs
+    induction xs with
+    | nil => exact ⟨[], Nat.le_refl 0, fun _ h => nomatch h⟩
+    | cons a rest ih =>
+      obtain ⟨ys, hLenY, hMemY⟩ := ih
+      by_cases hex : ∃ b, f b = a
+      · obtain ⟨b₀, hb₀⟩ := hex
+        refine ⟨b₀ :: ys, Nat.succ_le_succ hLenY, fun b hb => ?_⟩
+        rcases List.mem_cons.mp hb with heq | hrest
+        · rw [hf b b₀ (heq.trans hb₀.symm)]
+          exact .head _
+        · exact .tail _ (hMemY b hrest)
+      · refine ⟨ys, Nat.le_trans hLenY (Nat.le_succ _), fun b hb => ?_⟩
+        rcases List.mem_cons.mp hb with heq | hrest
+        · exact absurd ⟨b, heq⟩ hex
+        · exact hMemY b hrest
+  obtain ⟨L', hLen', hMem'⟩ := hPull L
+  exact ⟨L', Nat.le_trans hLen' hLen, fun b => hMem' b (hAll (f b))⟩
 
 inductive PhaseDoor where
   | ask0
@@ -788,26 +849,29 @@ theorem twoPhaseTrial_meets {pay : Rat} (hpos : 0 < pay) (mode : ComparisonMode)
   have hTot := streamLearner_total hne mode streamLearner
   refine streamPostcondition_meets.mpr
     ⟨show twoPhaseCounted.Nodup by decide,
-      show 2 < 2 * 4 by decide,
+      ⟨show 0 < 2 by decide, show 2 < 2 * 4 by decide⟩,
       show 0 + 1 < 4 by decide,
       ?_,
       ⟨(false, false), show (false, false) ∈ twoPhaseCounted by decide,
         1, show 1 + 0 + 1 < 4 by decide,
         streamLearner_solves_one mode streamLearner (false, false)⟩,
-      streamLearner_withinBound, ?_, ?_, ?_, ?_, ?_⟩
-  · intro p _ t _
-    change 0 < (twoPhaseDoor pay p.1 p.2).reward
-        ((twoPhaseDoor pay p.1 p.2).run streamLearner t).1 ↔
-      (twoPhaseDoor pay p.1 p.2).goal
-        ((twoPhaseDoor pay p.1 p.2).run streamLearner t).1 = true
-    generalize ((twoPhaseDoor pay p.1 p.2).run streamLearner t).1 = s
+      streamLearner_withinBound, finiteMemoryBound_closed 4, ?_, ?_, ?_, ?_, ?_⟩
+  · intro p _ t _ s _
     cases s with
-    | hit0 => exact ⟨fun _ => rfl, fun _ => hpos⟩
-    | hit1 => exact ⟨fun _ => rfl, fun _ => hpos⟩
-    | ask0 => exact ⟨fun h => False.elim (Rat.lt_irrefl h), fun h => Bool.noConfusion h⟩
-    | miss0 => exact ⟨fun h => False.elim (Rat.lt_irrefl h), fun h => Bool.noConfusion h⟩
-    | ask1 => exact ⟨fun h => False.elim (Rat.lt_irrefl h), fun h => Bool.noConfusion h⟩
-    | miss1 => exact ⟨fun h => False.elim (Rat.lt_irrefl h), fun h => Bool.noConfusion h⟩
+    | hit0 => exact ⟨⟨fun _ => rfl, fun _ => hpos⟩, fun hlt => False.elim (lt_asymm hpos hlt)⟩
+    | hit1 => exact ⟨⟨fun _ => rfl, fun _ => hpos⟩, fun hlt => False.elim (lt_asymm hpos hlt)⟩
+    | ask0 =>
+      exact ⟨⟨fun h => False.elim (Rat.lt_irrefl h), fun h => Bool.noConfusion h⟩,
+        fun h => False.elim (Rat.lt_irrefl h)⟩
+    | miss0 =>
+      exact ⟨⟨fun h => False.elim (Rat.lt_irrefl h), fun h => Bool.noConfusion h⟩,
+        fun h => False.elim (Rat.lt_irrefl h)⟩
+    | ask1 =>
+      exact ⟨⟨fun h => False.elim (Rat.lt_irrefl h), fun h => Bool.noConfusion h⟩,
+        fun h => False.elim (Rat.lt_irrefl h)⟩
+    | miss1 =>
+      exact ⟨⟨fun h => False.elim (Rat.lt_irrefl h), fun h => Bool.noConfusion h⟩,
+        fun h => False.elim (Rat.lt_irrefl h)⟩
   · intro B hB
     have hLe := twoPhase_freezes_bound hpos mode streamLearner B
       (keepsNothing_freezesOnTrial _ hB 2)
@@ -869,7 +933,7 @@ theorem streamBaseDouble_meets : streamPostcondition.Meets streamBaseDouble :=
 theorem streamPostcondition_o2 : O2 streamPostcondition := by
   refine (o2_correct _).mpr ⟨⟨streamBase, fun _ h => nomatch h⟩, fun p hp => ?_⟩
   simp only [streamPostcondition, List.mem_cons, List.not_mem_nil, or_false] at hp
-  rcases hp with rfl | rfl | rfl | rfl
+  rcases hp with rfl | rfl | rfl | rfl | rfl
   · exact ⟨⟨streamBase, always (false, false)⟩, always_keepsNothing (false, false)⟩
   · refine ⟨⟨streamBase, always (false, false)⟩, RewardDriven.runsAsRewardDriven ?_⟩
     intro _ _ _ _
@@ -878,6 +942,7 @@ theorem streamPostcondition_o2 : O2 streamPostcondition := by
       keepsNothing_freezesOnTrial streamBase (always_keepsNothing (false, false)) 2⟩
   · exact ⟨⟨streamBase, streamLearner, (false, false), 1⟩,
       streamLearner_solves_one .threeRivals streamLearner (false, false)⟩
+  · exact ⟨⟨streamBase, (false, false), 0, .ask0⟩, .zero⟩
 
 theorem streamPostcondition_o2Run : O2Run streamPostcondition :=
   (o2Run_correct _).mpr ⟨streamBase, streamBase_meets.1, streamBase_meets.2⟩
@@ -888,6 +953,9 @@ def streamDuplicateCounted : StreamTrial :=
 def streamLateCutoff : StreamTrial :=
   { streamBase with stopStep := 8 }
 
+def streamZeroCutoff : StreamTrial :=
+  { streamBase with stopStep := 0 }
+
 def streamTooManyLapses : StreamTrial :=
   { streamBase with lapses := 3 }
 
@@ -896,6 +964,17 @@ def streamNoGoal : StreamTrial :=
 
 def streamUnbounded : StreamTrial :=
   { streamBase with WithinBound := fun _ => False }
+
+def streamSingletonBound : StreamTrial :=
+  { streamBase with WithinBound := (· = streamLearner) }
+
+theorem streamLearner_not_keepsNothing : ¬ KeepsNothing streamLearner := by
+  intro hK
+  have h := hK ⟨2, by decide⟩ (none, 0) (none, 1)
+  have h0 : ((0 : Rat) == 0) = true := rfl
+  have h1 : ((1 : Rat) == 0) = false := by decide
+  simp only [streamLearner, h0, h1, ↓reduceIte, Bool.false_eq_true] at h
+  exact absurd (congrArg Fin.val h) (by decide)
 
 def streamFixedAgent : StreamTrial :=
   twoPhaseTrial 1 .threeRivals (always (false, false))
@@ -923,12 +1002,19 @@ theorem streamForgetful_misses_two :
     List.map_cons, List.map_nil, List.any_append, List.any_cons, List.any_nil, Bool.or_false]
   decide
 
+theorem streamForgetful_misses_three :
+    streamForgetful.solves streamForgetfulAgent (false, false) 3 = false := by
+  unfold StreamTrial.solves StreamTrial.attemptTimes StreamTrial.stateAt
+  simp only [streamForgetful, twoPhaseTrial, List.range_succ, List.range_zero, List.map_append,
+    List.map_cons, List.map_nil, List.any_append, List.any_cons, List.any_nil, Bool.or_false]
+  decide
+
 theorem streamPostcondition_o3 : O3 streamPostcondition := by
   refine (o3_correct _).mpr fun p hp => ?_
   simp only [streamPostcondition, List.mem_cons, List.not_mem_nil, or_false] at hp
-  rcases hp with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+  rcases hp with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
   · exact ⟨streamDuplicateCounted, show ¬ ((false, false) :: twoPhaseCounted).Nodup by decide⟩
-  · exact ⟨streamLateCutoff, show ¬ 8 < 2 * 4 by decide⟩
+  · exact ⟨streamLateCutoff, fun h => (show ¬ 8 < 2 * 4 by decide) h.2⟩
   · exact ⟨streamTooManyLapses, show ¬ 3 + 1 < 4 by decide⟩
   · refine ⟨streamNoGoal, fun h => ?_⟩
     have hPos : (0 : Rat) < (twoPhaseDoor 1 false false).reward
@@ -936,13 +1022,19 @@ theorem streamPostcondition_o3 : O3 streamPostcondition := by
       rw [twoPhaseDoor_reward_one]
       decide
     have hg := (h (false, false) (show (false, false) ∈ twoPhaseCounted by decide)
-      1 (show 1 < 2 * 4 by decide)).mp hPos
+      1 (show 1 < 2 * 4 by decide) _
+      (stateAt_reachableIn streamNoGoal streamLearner (false, false) 1)).1.mp hPos
     have hf : false = true := hg
     exact Bool.noConfusion hf
   · refine ⟨streamNoGoal, fun ⟨i, _, n, _, hs⟩ => ?_⟩
     unfold StreamTrial.solves StreamTrial.attemptTimes at hs
     simp [streamNoGoal] at hs
   · exact ⟨streamUnbounded, fun h => h⟩
+  · refine ⟨streamSingletonBound, fun h => ?_⟩
+    have hEq : always (Obs := Option Bool) (false, false) = streamLearner :=
+      h streamLearner (always (false, false)) rfl
+        ⟨fun _ => ⟨0, by decide⟩, fun _ _ _ => rfl⟩
+    exact streamLearner_not_keepsNothing (hEq ▸ always_keepsNothing (false, false))
   · exact ⟨streamFixedAgent, fun h =>
       Rat.lt_irrefl (h (always (false, false)) (always_keepsNothing (false, false)))⟩
   · refine ⟨streamFixedAgent, fun h => ?_⟩
@@ -977,11 +1069,10 @@ theorem streamPostcondition_o3 : O3 streamPostcondition := by
           ((twoPhaseDoor 1 false false).run streamForgetfulAgent 2).1
         rw [twoPhaseDoor_even_step 1 false false streamForgetfulAgent 2, hAsk1])
       streamForgetful_solves_one
-    have hn : n = 2 := by
-      have hle : n ≤ 2 + 0 := hn2
-      omega
-    subst hn
-    exact Bool.noConfusion (hs.symm.trans streamForgetful_misses_two)
+    have hle : n ≤ 2 + 0 + 1 := hn2
+    rcases (by omega : n = 2 ∨ n = 3) with rfl | rfl
+    · exact Bool.noConfusion (hs.symm.trans streamForgetful_misses_two)
+    · exact Bool.noConfusion (hs.symm.trans streamForgetful_misses_three)
 
 theorem streamPostcondition_o4 : O4 streamPostcondition := (o4_correct _).mpr trivial
 
