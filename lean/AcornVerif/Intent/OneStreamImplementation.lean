@@ -1622,37 +1622,87 @@ private theorem counterStub_arriving_false (m : WireState oneStreamWireInterface
   rw [beq_false_of_ne hNe]
   simp only [Bool.and_false, Bool.false_and]
 
-theorem counterStub_step0_no_fabricated_learn :
-    learnCount
-        ((oneStreamView counterStubV2WireFactory).stepUpdates oneStreamWorld.start
-          (counterStubV2WireFactory.init oneStreamWireInterface 0) (neverStop 0)) = 0 := by
-  let m0 := v2WireFactory.init oneStreamWireInterface 0
-  let pair0 : oneStreamWorld.Obs × Rat :=
-    (oneStreamWorld.observe oneStreamWorld.start, oneStreamWorld.reward oneStreamWorld.start)
-  let p0 := oneStreamPerceptOf pair0
-  have hM0Some : m0.prevStep.isSome = false := by rw [init_prevStep_none]; rfl
-  have hM0IsNone : m0.prevStep.isNone = true := by rw [init_prevStep_none]; rfl
-  have hM0PopDec : decide (0 < m0.planner.queries.populatedCount) = false := by
-    rw [init_queries_populatedCount_zero oneStreamWireInterface 0]; rfl
-  have hM0Steps : m0.planner.stepsApplied = 0 :=
-    init_stepsApplied_zero oneStreamWireInterface 0
-  have hArrFalse := counterStub_arriving_false m0 p0
-  have hResetFalse : wireFactoryIsReset oneStreamWireInterface
-      (counterStubV2WireFactory.init oneStreamWireInterface 0) m0
-      (counterStubV2WireFactory.step oneStreamWireInterface m0 p0).2 false = false := by
-    unfold wireFactoryIsReset counterStubV2WireFactory
-    dsimp only
-    rw [hM0Some, hM0PopDec, hM0Steps]
-    simp only [Bool.false_and, Bool.false_or, bne_self_eq_false]
-  change learnCount (wireFactoryObservedUpdates oneStreamWireInterface oneStreamPerceptOf
-    counterStubV2WireFactory m0 pair0) = 0
+private theorem counterStub_step0_isReset_false (init0 m : WireState oneStreamWireInterface)
+    (p : PolyPercept oneStreamWireInterface.iface)
+    (hSome : m.prevStep.isSome = false)
+    (hPop : decide (0 < m.planner.queries.populatedCount) = false)
+    (hSteps : m.planner.stepsApplied = 0) :
+    wireFactoryIsReset oneStreamWireInterface init0 m
+      (counterStubV2WireFactory.step oneStreamWireInterface m p).2 false = false := by
+  unfold wireFactoryIsReset counterStubV2WireFactory
+  dsimp only
+  rw [hSome, hPop, hSteps]
+  simp only [Bool.false_and, Bool.false_or, bne_self_eq_false]
+
+private theorem counterStub_step1_isReset_false (init0 m : WireState oneStreamWireInterface)
+    (p : PolyPercept oneStreamWireInterface.iface)
+    (hPop : decide (0 < m.planner.queries.populatedCount) = false)
+    (hSteps : m.planner.stepsApplied = 0) :
+    wireFactoryIsReset oneStreamWireInterface init0 m
+      (counterStubV2WireFactory.step oneStreamWireInterface m p).2 false = false := by
+  unfold wireFactoryIsReset counterStubV2WireFactory
+  dsimp only
+  rw [hPop, hSteps, bool_and_not_self, bool_and_not_self, bool_and_not_self]
+  simp only [Option.isNone_some, Bool.and_false, Bool.false_and, Bool.or_false,
+    bne_self_eq_false]
+
+private theorem counterStub_observed_learnCount_zero (m : WireState oneStreamWireInterface)
+    (pair : oneStreamWorld.Obs × Rat)
+    (hSome : m.prevStep.isSome = false)
+    (hIsNone : m.prevStep.isNone = true)
+    (hPop : decide (0 < m.planner.queries.populatedCount) = false)
+    (hSteps : m.planner.stepsApplied = 0) :
+    learnCount (wireFactoryObservedUpdates oneStreamWireInterface oneStreamPerceptOf
+      counterStubV2WireFactory m pair) = 0 := by
+  have hArrFalse := counterStub_arriving_false m (oneStreamPerceptOf pair)
+  have hResetFalse := counterStub_step0_isReset_false
+    (counterStubV2WireFactory.init oneStreamWireInterface 0) m (oneStreamPerceptOf pair)
+    hSome hPop hSteps
   unfold wireFactoryObservedUpdates
   dsimp only
   rw [hArrFalse, hResetFalse]
   dsimp only [counterStubV2WireFactory]
-  rw [hM0Some, hM0IsNone]
+  rw [hSome, hIsNone]
   simp only [Bool.false_eq_true, ↓reduceIte, uint64_sub_self, UInt64.toNat_zero, Nat.add_zero,
     List.replicate_zero, List.nil_append, List.append_nil, learnCount_replicate_plan]
+
+private theorem counterStub_observed_mem_stream1 (m : WireState oneStreamWireInterface)
+    (pair : oneStreamWorld.Obs × Rat)
+    (hSome : m.prevStep.isSome = true)
+    (hNone : m.prevStep.isNone = false)
+    (hPop : decide (0 < m.planner.queries.populatedCount) = false)
+    (hSteps : m.planner.stepsApplied = 0) :
+    OneStream.Update.learn (.stream 1) ∈
+      wireFactoryObservedUpdates oneStreamWireInterface oneStreamPerceptOf
+        counterStubV2WireFactory m pair := by
+  have hArrFalse := counterStub_arriving_false m (oneStreamPerceptOf pair)
+  have hResetFalse := counterStub_step1_isReset_false
+    (counterStubV2WireFactory.init oneStreamWireInterface 0) m (oneStreamPerceptOf pair)
+    hPop hSteps
+  unfold wireFactoryObservedUpdates
+  dsimp only
+  rw [hArrFalse, hResetFalse]
+  dsimp only [counterStubV2WireFactory]
+  rw [hSome, hNone]
+  have h1 : (1 : UInt64).toNat = 1 := rfl
+  simp only [Bool.false_eq_true, ↓reduceIte, uint64_add_sub_cancel, h1, List.replicate_one,
+    List.singleton_append, List.append_nil, List.mem_cons]
+  exact Or.inl trivial
+
+private theorem counterStub_init (w : WireInterface) (seed : UInt64) :
+    counterStubV2WireFactory.init w seed = v2WireFactory.init w seed := rfl
+
+theorem counterStub_step0_no_fabricated_learn :
+    learnCount
+        ((oneStreamView counterStubV2WireFactory).stepUpdates oneStreamWorld.start
+          (counterStubV2WireFactory.init oneStreamWireInterface 0) (neverStop 0)) = 0 :=
+  counterStub_observed_learnCount_zero
+    (counterStubV2WireFactory.init oneStreamWireInterface 0)
+    (oneStreamWorld.observe oneStreamWorld.start, oneStreamWorld.reward oneStreamWorld.start)
+    (by rw [counterStub_init, init_prevStep_none]; rfl)
+    (by rw [counterStub_init, init_prevStep_none]; rfl)
+    (by rw [counterStub_init, init_queries_populatedCount_zero oneStreamWireInterface 0]; rfl)
+    (by rw [counterStub_init]; exact init_stepsApplied_zero oneStreamWireInterface 0)
 
 theorem oneStreamView_refutes_counterStub :
     ¬ oneStreamDeliverable.record.Meets (oneStreamView counterStubV2WireFactory) := by
@@ -1662,13 +1712,11 @@ theorem oneStreamView_refutes_counterStub :
   let pair0 : oneStreamWorld.Obs × Rat :=
     (oneStreamWorld.observe oneStreamWorld.start, oneStreamWorld.reward oneStreamWorld.start)
   let out0 := counterStubV2WireFactory.step oneStreamWireInterface m0 (oneStreamPerceptOf pair0)
-  have hTakes1 := step1_reaches_of_agree_step0 counterStubV2WireFactory m0 out0 rfl rfl
+  have hTakes1 := step1_reaches_of_agree_step0 counterStubV2WireFactory m0 out0
+    (counterStub_init oneStreamWireInterface 0).symm rfl
   let s1 := oneStreamWorld.step oneStreamWorld.start out0.1
   let pair1 : oneStreamWorld.Obs × Rat := (oneStreamWorld.observe s1, oneStreamWorld.reward s1)
-  let p1 := oneStreamPerceptOf pair1
   have hStream0 := (hArr neverStop 1 s1 out0.2 hTakes1).2 (.stream 1)
-  have hM1Some : out0.2.prevStep.isSome = true := rfl
-  have hM1None : out0.2.prevStep.isNone = false := rfl
   have hM1PopDec : decide (0 < out0.2.planner.queries.populatedCount) = false := by
     rw [show out0.2.planner.queries.populatedCount = 0 from
       init_queries_populatedCount_zero oneStreamWireInterface 0]
@@ -1677,29 +1725,9 @@ theorem oneStreamView_refutes_counterStub :
     change (if m0.prevStep.isSome then m0.planner.stepsApplied + 1 else m0.planner.stepsApplied) = 0
     rw [init_prevStep_none]
     exact init_stepsApplied_zero oneStreamWireInterface 0
-  have hArrFalse := counterStub_arriving_false out0.2 p1
-  have hResetFalse : wireFactoryIsReset oneStreamWireInterface
-      (counterStubV2WireFactory.init oneStreamWireInterface 0) out0.2
-      (counterStubV2WireFactory.step oneStreamWireInterface out0.2 p1).2 false = false := by
-    unfold wireFactoryIsReset counterStubV2WireFactory
-    dsimp only
-    rw [hM1PopDec, hM1Steps, bool_and_not_self, bool_and_not_self, bool_and_not_self]
-    simp only [Option.isNone_some, Bool.and_false, Bool.false_and, Bool.or_false,
-      bne_self_eq_false]
   have hMem : OneStream.Update.learn (.stream 1) ∈
-      (oneStreamView counterStubV2WireFactory).stepUpdates s1 out0.2 (neverStop 1) := by
-    change OneStream.Update.learn (.stream 1) ∈
-      wireFactoryObservedUpdates oneStreamWireInterface oneStreamPerceptOf
-        counterStubV2WireFactory out0.2 pair1
-    unfold wireFactoryObservedUpdates
-    dsimp only
-    rw [hArrFalse, hResetFalse]
-    dsimp only [counterStubV2WireFactory]
-    rw [hM1Some, hM1None]
-    have h1 : (1 : UInt64).toNat = 1 := rfl
-    simp only [Bool.false_eq_true, ↓reduceIte, uint64_add_sub_cancel, h1, List.replicate_one,
-      List.singleton_append, List.append_nil, List.mem_cons]
-    exact Or.inl trivial
+      (oneStreamView counterStubV2WireFactory).stepUpdates s1 out0.2 (neverStop 1) :=
+    counterStub_observed_mem_stream1 out0.2 pair1 rfl rfl hM1PopDec hM1Steps
   exact absurd (hStream0 hMem) (by decide)
 
 theorem oneStreamView_no_counterStub_impl :

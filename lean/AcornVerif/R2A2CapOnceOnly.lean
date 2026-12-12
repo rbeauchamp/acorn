@@ -956,24 +956,32 @@ def r2a2Cap_strictOnceOnlyNoReplay (w : WireInterface) (seed : UInt64) :
       rw [r2a2CapWireFactory_step_eq, r2a2CapWireFactory_step_eq]
       exact (r2a2CapStep_nan_collision w m).2
 
+private theorem r2a2Cap_learned_wBias (w : WireInterface) (s : WireState w) :
+    ((r2a2CapMemoryPartition w).learned s).wBias = s.head.wBias := rfl
+
+private theorem r2a2Cap_learned_ne_of_wBias_ne (w : WireInterface) {s₁ s₂ : WireState w}
+    (hNe : s₁.head.wBias ≠ s₂.head.wBias) :
+    (r2a2CapMemoryPartition w).learned s₁ ≠ (r2a2CapMemoryPartition w).learned s₂ :=
+  fun hEq => hNe (by
+    have hW := congrArg R2A2CapLearned.wBias hEq
+    rwa [r2a2Cap_learned_wBias, r2a2Cap_learned_wBias] at hW)
+
 private theorem r2a2Cap_twoStep_wBias_learned_ne (w : WireInterface) (seed : UInt64) :
     let p := rewardPercept w.iface Binary32.one
-    let s0 : WireState w := (r2a2CapPolyAgent w seed).initial
-    let s1 : WireState w := ((r2a2CapPolyAgent w seed).act s0 p).2
-    let s2 : WireState w := ((r2a2CapPolyAgent w seed).act s1 p).2
-    (r2a2CapMemoryPartition w).learned s2 ≠ (r2a2CapMemoryPartition w).learned s1 := by
-  intro p s0 s1 s2 hEq
-  have hBiasEq : s2.head.wBias = s1.head.wBias :=
-    congrArg (fun l : R2A2CapLearned => l.wBias) hEq
-  exact AcornVerif.Intent.R2A2CapImplementation.r2a2CapWireFactory_twoStep_wBias_changes
-    w seed p p rfl hBiasEq
+    let s0 : WireState w := r2a2CapWireFactory.init w seed
+    let s1 : WireState w := (r2a2CapWireFactory.step w s0 p).2
+    let s2 : WireState w := (r2a2CapWireFactory.step w s1 p).2
+    (r2a2CapMemoryPartition w).learned s2 ≠ (r2a2CapMemoryPartition w).learned s1 :=
+  r2a2Cap_learned_ne_of_wBias_ne w
+    (AcornVerif.Intent.R2A2CapImplementation.r2a2CapWireFactory_twoStep_wBias_changes
+      w seed (rewardPercept w.iface Binary32.one) (rewardPercept w.iface Binary32.one) rfl)
 
 theorem r2a2CapMemoryPartition_nonVacuous (w : WireInterface) (seed : UInt64) :
     NonVacuousLearnedPartition (r2a2CapMemoryPartition w) :=
   let p := rewardPercept w.iface Binary32.one
-  let s0 : WireState w := (r2a2CapPolyAgent w seed).initial
-  let s1 : WireState w := ((r2a2CapPolyAgent w seed).act s0 p).2
-  let s2 : WireState w := ((r2a2CapPolyAgent w seed).act s1 p).2
+  let s0 : WireState w := r2a2CapWireFactory.init w seed
+  let s1 : WireState w := (r2a2CapWireFactory.step w s0 p).2
+  let s2 : WireState w := (r2a2CapWireFactory.step w s1 p).2
   ⟨s2, s1, r2a2Cap_twoStep_wBias_learned_ne w seed⟩
 
 theorem r2a2Cap_not_counterfactuallyFrozen (w : WireInterface) (seed : UInt64) :
@@ -983,7 +991,13 @@ theorem r2a2Cap_not_counterfactuallyFrozen (w : WireInterface) (seed : UInt64) :
   let p := rewardPercept w.iface Binary32.one
   have h1 := hFrozen (fun _ => p) 1
   have h2 := hFrozen (fun _ => p) 2
-  exact r2a2Cap_twoStep_wBias_learned_ne w seed (h2.trans h1.symm)
+  have hEq : (r2a2CapMemoryPartition w).learned
+      (r2a2CapWireFactory.step w
+        (r2a2CapWireFactory.step w (r2a2CapWireFactory.init w seed) p).2 p).2 =
+      (r2a2CapMemoryPartition w).learned
+      (r2a2CapWireFactory.step w (r2a2CapWireFactory.init w seed) p).2 :=
+    h2.trans h1.symm
+  exact r2a2Cap_twoStep_wBias_learned_ne w seed hEq
 
 def r2a2CapWireFactory_onceOnly :
     PolyWireFactoryOnceOnly r2a2CapWireFactory r2a2CapMemoryPartition (fun _ => R2A2CapSite) where
