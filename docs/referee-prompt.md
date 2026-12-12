@@ -4,7 +4,7 @@
 
 Imagine sending an experimental spacecraft hatch to an independent safety board before launch. If the crew gets to rewrite the inspection checklist each morning—or quietly throw away an inspector's red-ink report and ask a friendlier inspector to try again—the inspection stops protecting the ship. Keeping one shared, open checklist on the wall and publishing every inspector's verdict straight into the permanent logbook ensures that honest criticism can never be buried or softened.
 
-This document is that shared checklist for [Acorn's mission](../MISSION.md), guided by Rich Sutton's Options and Knowledge architecture and the Alberta Plan for artificial intelligence research. Every time an independent referee inspects a formal claim, a specification change, a bounded diagnostic pre-registration, or a new structural default in Acorn, the referee runs in a fresh, uninvolved session using this exact prompt template and posts every verdict—including rejections—directly to GitHub. That single rule closes referee shopping, catches disguised hyperparameter tuning before it enters the codebase, and protects Acorn's trusted base from quiet self-modification.
+This document is that shared checklist for [Acorn's mission](../MISSION.md), guided by Rich Sutton's Options and Knowledge architecture and the Alberta Plan for artificial intelligence research. Every time an independent referee inspects a formal claim, a specification change, a bounded diagnostic pre-registration, any change to a runtime numerical default or structural constant, or a protected governance or trusted-base edit in Acorn, the referee runs in a fresh, uninvolved session using this exact prompt template and posts every verdict—including rejections—directly to GitHub. That single rule closes referee shopping, catches disguised hyperparameter tuning before it enters the codebase, and protects Acorn's trusted base from quiet self-modification.
 
 ## Mandatory invocation and immutability rules
 
@@ -64,7 +64,7 @@ Target PR: <PR URL and #>
 Exact HEAD SHA: <40-hex commit SHA>
 PR Title: <exact PR title>
 Linked Issue(s): <issue URL(s)>
-Review Scope: <claim-of-result | specification-change | band2-preregistration | class-b-provenance | tier4-governance>
+Review Scope: <claim-of-result | specification-change | parameter-provenance | band2-preregistration | tier4-governance>
 
 Non-negotiable referee rules:
 1. You took no part in authoring, fixing, advising on, or author-side reviewing

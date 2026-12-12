@@ -6,10 +6,10 @@ Imagine a workshop building navigation instruments for an ocean crossing. An aut
 
 That same discipline guards [Acorn's mission](../MISSION.md), guided by Rich Sutton's Options and Knowledge architecture and the Alberta Plan for artificial intelligence research. Building an agent that keeps learning smoothly from one unbroken stream of experience requires trust in both everyday craftsmanship and genuine scientific breakthroughs. Every proposed change therefore goes through an independent review—no matter who wrote it—and work is never considered complete until both the automated checks and that review are clean on the exact final version and the change is accepted into the project.
 
-The kind of review depends on what the change actually claims, never on who submitted it:
+The kind of review depends on what the change actually claims or alters, never on who submitted it:
 
-- **Routine housekeeping and maintenance changes**—cleanup, speed improvements, support tools, or clear documentation edits that make no new scientific claim and do not alter what the project promises to prove or uphold—follow a lighter path. When such a change passes the maintainers' standard automated review-and-verification process cleanly, that independent check is enough; otherwise an uninvolved reviewer reads it directly to confirm it does only what it says, keeps the project's written records accurate, and makes no hidden claim that belongs with a referee.
-- **New scientific claims and changes to what the project promises to establish** receive a thorough, skeptical reading from an independent referee who had no part in building, fixing, or advising on the work. The referee looks for the simplest way a claim could be false or narrower than advertised, even when every automated check passes.
+- **Routine housekeeping and maintenance changes**—cleanup, speed improvements, support tools, or clear documentation edits that make no new scientific claim, alter no runtime numerical defaults or structural constants, and do not change specifications, standing diagnostic pre-registrations, or protected governance files—follow a lighter path. When such a change passes the maintainers' standard automated review-and-verification process cleanly, that independent check is enough; otherwise an uninvolved reviewer reads it directly to confirm it does only what it says, keeps the project's written records accurate, and makes no hidden claim or change that belongs with a referee.
+- **New scientific claims, specification changes, runtime default or constant changes, standing diagnostic pre-registrations, and protected governance edits** receive a thorough, skeptical reading from an independent referee who had no part in building, fixing, or advising on the work. The referee looks for the simplest way a claim could be false, overfitted, or narrower than advertised, even when every automated check passes.
 - **Claims of an original discovery** face the highest bar: two independent referees examine the work without seeing each other's reports until both are filed, checking that the method genuinely runs inside the real agent, learns continually from one unbroken stream of experience, goes beyond earlier published work, and clears every discovery requirement before earning candidate credit—while keeping separate real-world measurement on unseen environments for after the change enters the project.
 
 To keep reviews thorough without stalling forever, every review stops after three rounds: minor leftover worries can be recorded openly as accepted risk on non-discovery changes, whereas serious or hard-to-undo flaws, observed failures, and every requirement for a claimed discovery are never waived. Details that could expose a security weakness are always kept off public pages and handled privately until resolved. The sections below state the exact rules governing every review.
@@ -252,10 +252,11 @@ which includes its questions on credit to learning, against
 pre-registration checks, and strict Tier-4 non-self-modification with zero
 autonomous "strictly tightening" carve-out), and against
 [AGENTS](../AGENTS.md). It reads the Lean statements themselves, not their names
-or the description. The referee does not repair the work. On claim-of-result
-pull requests and specification changes, this independent referee review runs
-once on the exact final head, title, and description (paired with blind
-specification read-back under
+or the description. The referee does not repair the work. On any pull request
+triggering the referee's review under
+[which review a pull request gets](#which-review-a-pull-request-gets), this
+independent referee review runs once on the exact final head, title, and
+description (paired with blind specification read-back under
 [triage and response](../CONTRIBUTING.md#triage-and-response) when introducing
 or editing a specification), without redundant pre-gate referee passes; the
 report stays concise and strictly adversarial, focusing on theorem statements
@@ -378,8 +379,8 @@ The short review is one comment on the pull request, and stays there. A
 comment counts as the short review only if it names the head commit it
 read and states, in a line each, the three things it checked: that the change
 does what its description says and nothing else; that it leaves Acorn's
-tracked text true; and that it claims nothing that calls for the referee's
-review. Then it gives its findings, each with its
+tracked text true; and that it claims or changes nothing that calls for the
+referee's review. Then it gives its findings, each with its
 place, its reason and what would correct it, or says that it has none, and a
 verdict of accept, revise or reject. A comment that gives only a verdict, or
 only that there are no findings, does not count, and the pull request has no
@@ -424,7 +425,7 @@ redundant manual assignment or essay comment when all of the following hold:
   after the validation pipeline completed.
 
 Minor wording inaccuracies in pipeline-generated pull request descriptions on
-ordinary non-claim pull requests are an accepted risk covered by the pipeline's
+ordinary pull requests are an accepted risk covered by the pipeline's
 pull request step and automated draft-hygiene verification rather than a
 separate standalone fresh-session reading. If a post-pipeline edit materially
 alters the pull request's claims—or turns it into a claim of a result, a
