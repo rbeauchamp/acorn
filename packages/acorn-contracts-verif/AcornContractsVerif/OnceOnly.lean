@@ -992,12 +992,32 @@ def declaresNothingPartition (M : Type) : MemoryPartition M where
   sealed _ _ _ _ _ hA := hA
 
 def NonVacuousLearnedPartition {M : Type} (part : MemoryPartition M) : Prop :=
-  ∃ l₁ l₂ : part.Learned, l₁ ≠ l₂
+  ∃ m₁ m₂ : M, part.learned m₁ ≠ part.learned m₂
+
+theorem constantLearned_not_nonVacuous {M : Type} (part : MemoryPartition M)
+    (c : part.Learned) (hConst : ∀ m, part.learned m = c) :
+    ¬ NonVacuousLearnedPartition part := by
+  rintro ⟨m₁, m₂, hNe⟩
+  exact hNe ((hConst m₁).trans (hConst m₂).symm)
 
 theorem declaresNothingPartition_not_nonVacuous (M : Type) :
-    ¬ NonVacuousLearnedPartition (declaresNothingPartition M) := by
-  rintro ⟨⟨⟩, ⟨⟩, hNe⟩
-  exact hNe rfl
+    ¬ NonVacuousLearnedPartition (declaresNothingPartition M) :=
+  constantLearned_not_nonVacuous (declaresNothingPartition M) () fun _ => rfl
+
+def constBoolPartition (M : Type) : MemoryPartition M where
+  Learned := Bool
+  Credit := Unit
+  Pending := Unit
+  Auxiliary := M
+  learned _ := false
+  credit _ := ()
+  pending _ := ()
+  auxiliary := id
+  sealed _ _ _ _ _ hA := hA
+
+theorem constBoolPartition_not_nonVacuous (M : Type) :
+    ¬ NonVacuousLearnedPartition (constBoolPartition M) :=
+  constantLearned_not_nonVacuous (constBoolPartition M) false fun _ => rfl
 
 def PolyCounterfactuallyFrozen {iface : PolyInterface} (agent : PolyAgent iface)
     (part : MemoryPartition agent.Memory) (frozen : agent.Memory) : Prop :=
@@ -1089,7 +1109,8 @@ private theorem pigeonhole_list {α : Type} :
           rcases List.mem_cons.mp (hMem (liftIdx i)) with hEq | hIn
           · exact False.elim (hTwo ⟨liftIdx i, k, hLiftNe i, hEq, hk⟩)
           · exact hIn
-        obtain ⟨i, j, hNe, hEq⟩ := pigeonhole_list rest m (fun i => f (liftIdx i)) hRestLt hMemRest
+        obtain ⟨i, j, hNe, hEq⟩ :=
+          pigeonhole_list rest m (fun i => f (liftIdx i)) hRestLt hMemRest
         exact ⟨liftIdx i, liftIdx j, fun h => hNe (hLiftInj i j h), hEq⟩
       · have hMemRest : ∀ i : Fin n, f i ∈ rest := by
           intro i
@@ -1203,7 +1224,8 @@ theorem driven_quot_congr {iface : PolyInterface} {Q : Type}
     ∀ k : Nat,
       Inv (driven (agent.resume m₁) percepts k) ∧
       Inv (driven (agent.resume m₂) percepts k) ∧
-      quot (driven (agent.resume m₁) percepts k) = quot (driven (agent.resume m₂) percepts k) ∧
+      quot (driven (agent.resume m₁) percepts k) =
+        quot (driven (agent.resume m₂) percepts k) ∧
       response (agent.resume m₁) percepts k = response (agent.resume m₂) percepts k
   | 0 => ⟨hm₁, hm₂, hq, (hCongr m₁ m₂ (percepts 0) hm₁ hm₂ hq).1⟩
   | k + 1 => by
@@ -1734,7 +1756,8 @@ def auxHiddenReplayAgent (iface : PolyInterface) (hTwo : 2 ≤ iface.maxActions.
   initial := ⟨none, []⟩
   act st p :=
     if rewardBit p.reward = 1 then
-      (legalOrFallback p.available ⟨0, iface.maxActions.positive⟩, ⟨some p, p :: st.hiddenLog⟩)
+      (legalOrFallback p.available ⟨0, iface.maxActions.positive⟩,
+        ⟨some p, p :: st.hiddenLog⟩)
     else
       match st.hiddenLog with
       | [] =>
@@ -2032,7 +2055,7 @@ def fixedWeightWindowPartition : MemoryPartition FixedWindowState where
 
 theorem fixedWeightWindowPartition_nonVacuous :
     NonVacuousLearnedPartition fixedWeightWindowPartition :=
-  ⟨false, true, Bool.false_ne_true⟩
+  ⟨⟨false, false⟩, ⟨true, false⟩, Bool.false_ne_true⟩
 
 theorem fixedWeightWindowAgent_counterfactuallyFrozen (iface : PolyInterface)
     (m : FixedWindowState) :
@@ -2112,7 +2135,8 @@ def fixedWeightWindowAgent_strictOnceOnly (iface : PolyInterface) :
   finite_quotient := fixedWeightWindowAgent_finiteQuotient iface
   no_raw_recall := noRawPerceptRecall_of_step_collision (fixedWeightWindowAgent iface)
     fixedWeightWindowPartition (fun _ => True) fun m _ =>
-      ⟨rewardPercept iface Binary32.one, rewardPercept iface ⟨2⟩, rewardPercept_one_ne_two iface, by
+      ⟨rewardPercept iface Binary32.one, rewardPercept iface ⟨2⟩,
+        rewardPercept_one_ne_two iface, by
         simp [fixedWeightWindowAgent, rewardPercept, rewardBit_one, rewardBit_two]⟩
 
 def externalInjectAct (iface : PolyInterface) (w : Nat) (p : PolyPercept iface)
@@ -2308,7 +2332,8 @@ structure OnlinePlannerState where
 def compactModelBackup :
     LearnedModelBackup (Fin 256 × CompactModel) (Fin 256) (Fin 2 × Fin 256) where
   predict l q :=
-    (l.2.predictedReward, ⟨(l.2.predictedNextBucket.val + q.val) % 256, Nat.mod_lt _ (by decide)⟩)
+    (l.2.predictedReward,
+      ⟨(l.2.predictedNextBucket.val + q.val) % 256, Nat.mod_lt _ (by decide)⟩)
   backup l _ outcome :=
     (⟨(l.1.val + outcome.1.val + outcome.2.val) % 256, Nat.mod_lt _ (by decide)⟩, l.2)
 
@@ -2347,7 +2372,10 @@ def onlinePlannerStages (iface : PolyInterface) (planSteps : Nat) :
 
 def onlineModelPlannerAgent (iface : PolyInterface) (planSteps : Nat) : PolyAgent iface where
   Memory := OnlinePlannerState
-  initial := ⟨⟨0, by decide⟩, ⟨⟨0, by decide⟩, ⟨0, by decide⟩, ⟨0, by decide⟩⟩, ⟨0, by decide⟩, 0⟩
+  initial :=
+    ⟨⟨0, by decide⟩,
+      ⟨⟨0, by decide⟩, ⟨0, by decide⟩, ⟨0, by decide⟩⟩,
+      ⟨0, by decide⟩, 0⟩
   act st p := (p.available.firstLegal, execStages (onlinePlannerStages iface planSteps) st p)
   legal _ p := p.available.firstLegal_allowed
 
@@ -2433,7 +2461,8 @@ theorem onlinePlannerStages_sound (iface : PolyInterface) (planSteps : Nat) :
     rcases hHead with rfl | rfl
     · refine ⟨fun _ _ _ => trivial,
         ⟨allOnlinePlannerLearned, [()], [()], fun m p _ =>
-          ⟨mem_allOnlinePlannerLearned _, List.mem_singleton_self (), List.mem_singleton_self ()⟩⟩⟩
+          ⟨mem_allOnlinePlannerLearned _,
+            List.mem_singleton_self (), List.mem_singleton_self ()⟩⟩⟩
     · refine ⟨fun _ _ _ => trivial, fun _ _ _ => rfl, fun _ _ _ => rfl, fun _ _ _ => rfl,
         fun m₁ m₂ _ _ _ _ _ hA => ?_⟩
       simp only [onlinePlannerPartition, Prod.mk.injEq] at hA ⊢
@@ -2539,7 +2568,8 @@ theorem onlineModelPlanner_noRawRecall (iface : PolyInterface) (planSteps : Nat)
       onlinePlannerPartition (fun _ => True) :=
   noRawPerceptRecall_of_step_collision (onlineModelPlannerAgent iface planSteps)
     onlinePlannerPartition (fun _ => True) fun m _ =>
-      ⟨rewardPercept iface Binary32.one, rewardPercept iface ⟨2⟩, rewardPercept_one_ne_two iface, by
+      ⟨rewardPercept iface Binary32.one, rewardPercept iface ⟨2⟩,
+        rewardPercept_one_ne_two iface, by
         change OnlinePlannerState at m
         have hDirect :
             onlinePlannerDirectApply m (rewardPercept iface Binary32.one) =
@@ -2595,7 +2625,9 @@ theorem onlineModelPlanner_not_counterfactuallyFrozen (iface : PolyInterface) (p
       onlinePlannerPartition (onlineModelPlannerAgent iface planSteps).initial := by
   intro hFrozen
   let initSt : OnlinePlannerState :=
-    ⟨⟨0, by decide⟩, ⟨⟨0, by decide⟩, ⟨0, by decide⟩, ⟨0, by decide⟩⟩, ⟨0, by decide⟩, 0⟩
+    ⟨⟨0, by decide⟩,
+      ⟨⟨0, by decide⟩, ⟨0, by decide⟩, ⟨0, by decide⟩⟩,
+      ⟨0, by decide⟩, 0⟩
   have h1 := hFrozen (fun _ => rewardPercept iface Binary32.zero) 1
   have hUpd := congrArg (fun x : Fin 256 × CompactModel => x.2.updatesSeen.val) h1
   change (execStages (onlinePlannerStages iface planSteps) initSt
@@ -2633,7 +2665,10 @@ def onlineModelPlannerFactory (planSteps : Nat) :
   buildId := onlinePlannerWireId
   envelope _ := ⟨64, (2 + planSteps).toUInt64⟩
   admitInterface _ := true
-  init _ _ := ⟨⟨0, by decide⟩, ⟨⟨0, by decide⟩, ⟨0, by decide⟩, ⟨0, by decide⟩⟩, ⟨0, by decide⟩, 0⟩
+  init _ _ :=
+    ⟨⟨0, by decide⟩,
+      ⟨⟨0, by decide⟩, ⟨0, by decide⟩, ⟨0, by decide⟩⟩,
+      ⟨0, by decide⟩, 0⟩
   step w st p := (onlineModelPlannerAgent w.iface planSteps).act st p
 
 def onlineModelPlannerFactory_onceOnly (planSteps : Nat) :

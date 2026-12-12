@@ -345,10 +345,17 @@ structure DeclaredPartition (M : Type) where
   Auxiliary : Type
   learned : M → Learned
   auxiliary : M → Auxiliary
-  sealed : ∀ m₁ m₂, learned m₁ = learned m₂ → auxiliary m₁ = auxiliary m₂ → m₁ = m₂
+  sealed : ∀ m₁ m₂,
+    learned m₁ = learned m₂ → auxiliary m₁ = auxiliary m₂ → m₁ = m₂
 
 def DeclaredPartition.NonVacuous {M : Type} (part : DeclaredPartition M) : Prop :=
-  ∃ l₁ l₂ : part.Learned, l₁ ≠ l₂
+  ∃ m₁ m₂ : M, part.learned m₁ ≠ part.learned m₂
+
+theorem constantDeclaredLearned_not_nonVacuous {M : Type} (part : DeclaredPartition M)
+    (c : part.Learned) (hConst : ∀ m, part.learned m = c) :
+    ¬ part.NonVacuous := by
+  rintro ⟨m₁, m₂, hNe⟩
+  exact hNe ((hConst m₁).trans (hConst m₂).symm)
 
 def declaresNothingDeclaredPartition (M : Type) : DeclaredPartition M where
   Learned := Unit
@@ -358,9 +365,19 @@ def declaresNothingDeclaredPartition (M : Type) : DeclaredPartition M where
   sealed _ _ _ hA := hA
 
 theorem declaresNothingDeclaredPartition_not_nonVacuous (M : Type) :
-    ¬ (declaresNothingDeclaredPartition M).NonVacuous := by
-  rintro ⟨⟨⟩, ⟨⟩, hNe⟩
-  exact hNe rfl
+    ¬ (declaresNothingDeclaredPartition M).NonVacuous :=
+  constantDeclaredLearned_not_nonVacuous (declaresNothingDeclaredPartition M) () fun _ => rfl
+
+def constBoolDeclaredPartition (M : Type) : DeclaredPartition M where
+  Learned := Bool
+  Auxiliary := M
+  learned _ := false
+  auxiliary := id
+  sealed _ _ _ hA := hA
+
+theorem constBoolDeclaredPartition_not_nonVacuous (M : Type) :
+    ¬ (constBoolDeclaredPartition M).NonVacuous :=
+  constantDeclaredLearned_not_nonVacuous (constBoolDeclaredPartition M) false fun _ => rfl
 
 def agentDriven {Obs Act : Type} (A : Agent Obs Act) (start : A.Memory)
     (stream : Nat → Obs × Rat) : Nat → A.Memory
@@ -412,7 +429,7 @@ def frozenWindowPartition : DeclaredPartition frozenWindowAgent.Memory where
     rfl
 
 theorem frozenWindowPartition_nonVacuous : frozenWindowPartition.NonVacuous :=
-  ⟨false, true, Bool.false_ne_true⟩
+  ⟨(false, false), (true, false), Bool.false_ne_true⟩
 
 theorem frozenWindowAgent_counterfactuallyFrozen (m : frozenWindowAgent.Memory) :
     CounterfactuallyFrozen frozenWindowAgent frozenWindowPartition m := by
