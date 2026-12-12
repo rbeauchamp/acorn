@@ -60,24 +60,13 @@
 # once the owner has confirmed it.
 /docs/review-protocol.md @rbeauchamp
 
-# ADR-0005 carries the normative D2 stream-purpose test, self-grading goal criterion,
-# and C4 rule referenced by Discovery Gates U2, U3, and U5 of /docs/review-protocol.md.
-# A change to it is the owner's to review.
-/docs/adr/0005-rung-1-withdrawal-and-frame-1-retirement.md @rbeauchamp
-
-# ADR-0007 carries the normative two-stage discovery lifecycle, zero-run Stage-1
-# certification, Phase-0 falsification boundary, and promotion-time consolidation rules
-# referenced by /docs/review-protocol.md. A change to it is the owner's to review.
-/docs/adr/0007-two-stage-discovery-and-zero-run-policy.md @rbeauchamp
-
-# ADR-0009 refines ADR-0007's Band-2 autopsy, read-only unmodified Phase-0 comparator,
-# and hard no-parameter-promotion governance rules. A change to it is the owner's to review.
-/docs/adr/0009-band-2-autopsy-and-read-only-phase-0-comparators.md @rbeauchamp
-
-# ADR-0010 retires the append-only owners' log and confirmation check while keeping all
-# formal lean-intent checks and recording the owner's mission-level escalation boundary.
-# A change to it is the owner's to review.
-/docs/adr/0010-retire-owners-log-and-keep-formal-intent-checks.md @rbeauchamp
+# All architecture decision records (ADR-0001..ADR-0011 and future ADRs), immutable empirical
+# studies and autonomous-budget.json, prior-art admission register, and canonical adversarial
+# referee prompt template (verified fail-closed by AcornDocHygiene.checkGovernanceCodeowners).
+/docs/adr/ @rbeauchamp
+/docs/studies/ @rbeauchamp
+/docs/prior-art-review.md @rbeauchamp
+/docs/referee-prompt.md @rbeauchamp
 
 # Tracked challenge findings read by the challenge board (Stage-1 candidate discoveries,
 # completed findings, refutations, uncounted interim theory / obstruction results, and

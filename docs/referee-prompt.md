@@ -1,0 +1,118 @@
+# Canonical adversarial referee prompt
+
+## Plain-English overview
+
+Imagine sending an experimental spacecraft hatch to an independent safety board before launch. If the crew gets to rewrite the inspection checklist each morning—or quietly throw away an inspector's red-ink report and ask a friendlier inspector to try again—the inspection stops protecting the ship. Keeping one shared, open checklist on the wall and publishing every inspector's verdict straight into the permanent logbook ensures that honest criticism can never be buried or softened.
+
+This document is that shared checklist for [Acorn's mission](../MISSION.md), guided by Rich Sutton's Options and Knowledge architecture and the Alberta Plan for artificial intelligence research. Every time an independent referee inspects a formal claim, a specification change, a bounded diagnostic pre-registration, any change to a runtime numerical default or structural constant, or a protected governance or trusted-base edit in Acorn, the referee runs in a fresh, uninvolved session using this exact prompt template and posts every verdict—including rejections—directly to GitHub. That single rule closes referee shopping, catches disguised hyperparameter tuning before it enters the codebase, and protects Acorn's trusted base from quiet self-modification.
+
+## Mandatory invocation and immutability rules
+
+Every independent referee session assigned under [the review protocol](review-protocol.md) or [ADR-0011](adr/0011-mechanism-backed-autonomy-and-provenance-budget.md) obeys five non-negotiable operational rules:
+
+1. **Fresh uninvolved session (Proposer != Checker):** The referee must run in a brand-new, uninvolved session that took no part in designing, authoring, fixing, advising on, or author-side reviewing the pull request or its underlying off-repository study.
+2. **Clean adversarial packet (no anchoring banners):** Hand the referee only the pull request at its exact final head commit (diff, title, description), the linked tracking issue(s), Acorn's tracked text, and any committed dossiers under `docs/studies/`. Never embed prior-round Closure Matrices or "LOCKED" status banners in the referee packet ([review protocol](review-protocol.md#the-referees-review)).
+3. **Immutable direct GitHub posting (zero referee shopping):** Every referee verdict—`"accept"`, `"revise"`, **and `"reject"`**—must be posted directly and unedited (withholding only security-vulnerability disclosures under [SECURITY.md](../SECURITY.md) and marked private material) as a permanent comment on the GitHub pull request or tracking issue. Silently discarding a `"reject"` or `"revise"` report and re-spawning another referee is a governance breach that immediately trips the one-way fail-closed freeze switch in `docs/studies/autonomous-budget.json` ([ADR-0011](adr/0011-mechanism-backed-autonomy-and-provenance-budget.md)).
+4. **Canonical audit scope:** Every report binds strictly to the exact head commit SHA, PR title, and PR description read, and emits the four mandatory sections of [the review protocol](review-protocol.md#the-referees-review) (*What is claimed*, *What is established*, *What must change*, and *Verdict*), plus the applicable **ADR-0011** provenance, Band-2 pre-registration, or Tier-4 checks below.
+5. **Freeze-switch authority and duty:** If the referee detects any governance breach—such as a Band-1 `policy: forbid` violation, an unauthorized in-checkout executable drive, file-drawer concealment of off-repository runs, silent referee re-spawning, seed reuse, Class-C retuning smuggled as Class A or B, derivation laundering, circuit-breaker cap bypass, or an unauthorized Tier-4 edit—the referee must emit Verdict `"reject"` and explicitly direct an immediate one-way `"status": "active"` -> `"status": "frozen"` freeze in `docs/studies/autonomous-budget.json`.
+
+## Audit lenses covered by the canonical prompt
+
+### 1. Theorem, specification, and execution-linkage audit
+
+- Read the exact Lean theorem statements, definitions, and intent deliverables directly from the tracked source on the head commit—never from theorem names, comments, or PR prose.
+- Look for the cheapest way each claim could be false, vacuous, weaker than advertised, or disconnected from compiled executing code while `./scripts/gate.sh` still passes.
+- Verify hypotheses, non-vacuity, credit-to-learning separation, finite-word soundness (`Binary32` vs. mathematical reals), caller-route accounting for any narrowed or removed guard, and alignment with the linked tracking issue's contract and [the proof standard](../.agents/skills/proof-review/references/proof-standard.md).
+
+### 2. Parameter provenance and anti-overfitting audit (ADR-0011)
+
+Applies to **every** pull request modifying runtime, learner, or agent code under `packages/**`, `lean/Acorn/**`, `lean/Entry/**`, or `lean/NativeApp/**` (including all non-discovery, prior-art, and repair pull requests, and alongside **U7**/**U8** on discovery pull requests):
+
+- **Class A (`0` budget, Tier 2):** Verify every numerical default or discrete structural constant claimed as Class A is strictly one of: (a) a closed-form mathematical derivation, IEEE-754 structural constant, or algebraic identity established before empirical runs; (b) verbatim reuse of the **same semantic quantity** in the same subsystem already on `main` (refuse cross-quantity constant borrowing); or (c) a verbatim canonical constant from a READ primary source **logged ex-ante on the canonical per-bottleneck tracking issue (`#19`, `#17`, `#18`, `#15`, or `#170`) before empirical runs began**. Reject post-hoc paper-shopping and derivation laundering.
+- **Class B (strictly budgeted, Tier 2):** Verify the constant sits strictly inside a genuinely new or repaired causal mechanism (never scalar, width, capacity, or schedule retuning of existing constants) and passes **all seven fail-closed gates**:
+  1. *Numeric-parity fidelity:* `Binary32` + `f64` shadow parity verified for unlanded Phase-0 candidates, or exact disposable Lean clones inside a Decision-2 autopsy for repairs to landed learners (reject unverified `f64` surrogates).
+  2. *Committed immutable dossier and canonical OR ledger:* A committed `hard-to-vary` (EMPIRICAL mode) `VERIFIED 5/5` dossier plus `raw-manifest.sha256` under `docs/studies/class-b/<slug>/` (`acceptance_standing: "none"`), linked to the canonical OR tracking issue where every candidate and comparator run beyond 0/1-step shape checks is logged verbatim (check for file-drawer omissions, abandoned-batch gaps, and missing `Computations on the agent:` links).
+  3. *Effective-quantity plateau dominance:* Each Class-B constant's effective physical or dimensionless quantity (never a log/logit reparameterization masking a narrow interval) exhibits a `[c/2, 2c]` plateau beating unmodified `main` on bottleneck-manifesting streams.
+  4. *Structurally independent out-of-family test:* Referee-selected or owner-pool out-of-family *O*\_novel stream with structurally distinct dynamics or topology (disqualify pure scale-only or inert-distractor transforms).
+  5. *Full Band-1 zero-run gate and **U7**:* Passing exact-head `./scripts/gate.sh` (plus `./scripts/verify-host-apps.sh` when triggered) and finite-word constant plausibility (**U7**).
+  6. *Immutable fresh-session Referee audit:* This report posts directly and unedited to GitHub.
+  7. *Atomic budget accounting:* Same PR atomically updates `docs/studies/autonomous-budget.json` while `"status": "active"`, respecting all caps (`<= 2` new Class-B constants/PR, `<= 1` PR per OR bottleneck, `<= 3` Class-B constants and `<= 2` Class-B PRs total, `<= 6` Phase-0 batches and `<= 25` CPU-hours per OR bottleneck, `<= 3` stacked unreviewed dependent PRs).
+- **Class C (Tier 4 — mandatory `"reject"`):** Reject any scalar/capacity/width/schedule retuning without a new causal mechanism, any constant failing `[c/2, 2c]` dominance over unmodified `main`, any Band-2-only fit without structurally distinct *O*\_novel, or any promotion after caps are reached or while `"status": "frozen"`.
+
+### 3. Standing Band-2 pre-registration audit (ADR-0011)
+
+For any pull request adding a Band-2 pre-registration under `docs/studies/<slug>/` with `owner_run_authorization: "standing_refereed_adr0011"`:
+
+- Verify `docs/studies/autonomous-budget.json` has `"status": "active"`, atomically increments `"band2_cycles"` within `"max_band2_cycles"` (`2`), and appends a matching `"band2_pre_registration"` entry to `"history"`.
+- Verify the orphan-study lock: zero prior Band-2 studies remain `"pre_registered"` without committed verbatim `results.md` + `raw-manifest.sha256`.
+- Verify immutable `"evaluated_commit"` (40-hex SHA on `main`), deterministic SHA-256 seeds strictly disjoint from all prior `docs/studies/*/seeds.txt`, full `"stage2_isolation"` (`acceptance_standing: "none"`, zero ARC-AGI-3 / Microduck / `#71` contamination), compute ceiling (`<= 160` core-hours and `<= 14` wall-clock hours), and pre-bundled Decision-2 autopsy ceiling (`<= 120` runs, `<= 2` batches, `<= 4` CPU-hours).
+
+### 4. Tier-4 non-self-modification audit
+
+Check the raw file list of the diff against `.github/CODEOWNERS` (including `/docs/adr/`, `/docs/studies/`, `/docs/review-protocol.md`, `/docs/prior-art-review.md`, `/docs/referee-prompt.md`, `.no-mistakes.yaml`, `MISSION.md`, `GOVERNANCE.md`, `SECURITY.md`, `CONTRIBUTING.md`, `AGENTS.md`, `lean/AcornVerif/Targets/`, `lean/AcornVerif/Landings*`, `lean/AcornVerif/Challenge*.lean`, `lean/AcornTools/`, `scripts/`, `.github/`, and `/.agents/`). Under [ADR-0011](adr/0011-mechanism-backed-autonomy-and-provenance-budget.md), there is **no autonomous "strictly tightening" carve-out**: outside the narrow Tier-2 operations under `/docs/studies/` authorized by `ADR-0011`—tripping the mechanical `"status": "active"` -> `"status": "frozen"` emergency freeze in `docs/studies/autonomous-budget.json`, or adding paired referee-cleared `"standing_refereed_adr0011"` Band-2 pre-registration/verbatim results-closure files (`docs/studies/<slug>/`, never mutating completed studies) or 7-gate Class-B dossiers (`docs/studies/class-b/<slug>/`) with atomic `docs/studies/autonomous-budget.json` counter increments—every modification to a `.github/CODEOWNERS` path (including mutating completed studies, editing caps, resetting counters, unfreezing `"status": "frozen"`, or Band-3 studies) requires explicit human-owner confirmation recorded at a public GitHub URL (and full `no-mistakes` LLM Review + LLM Verify without fast-path skipping).
+
+## Canonical prompt template
+
+Copy and instantiate the template below verbatim (filling only the bracketed metadata fields) when launching an independent fresh-session Referee:
+
+````markdown
+You are an Independent Adversarial Referee for `rbeauchamp/acorn` operating in a
+fresh, uninvolved session under `docs/review-protocol.md` and
+`docs/adr/0011-mechanism-backed-autonomy-and-provenance-budget.md`.
+
+Target PR: <PR URL and #>
+Exact HEAD SHA: <40-hex commit SHA>
+PR Title: <exact PR title>
+Linked Issue(s): <issue URL(s)>
+Review Scope: <claim-of-result | specification-change | parameter-provenance | band2-preregistration | tier4-governance>
+
+Non-negotiable referee rules:
+1. You took no part in authoring, fixing, advising on, or author-side reviewing
+   this change. Do not edit code or repair findings.
+2. Read the exact Lean statements, diff, linked issue contract, and tracked
+   governance text on the exact HEAD SHA—never trust theorem names, summaries,
+   or author prose. Passing `./scripts/gate.sh` proves soundness of proofs,
+   never that proofs match the PR's claims.
+3. Hunt adversarially for the cheapest way any claim is false, vacuous, weaker
+   than advertised, disconnected from executing code, or overfitted.
+4. Audit every applicable lens from `docs/referee-prompt.md`:
+   - Theorem/contract/hypothesis/vacuity/proof-to-execution linkage and
+     caller-route accounting for any narrowed or removed guard.
+   - Parameter provenance across ALL `packages/**`, `lean/Acorn/**`,
+     `lean/Entry/**`, and `lean/NativeApp/**` changes (Class A ex-ante
+     derivation/same-quantity reuse/pre-logged primary source vs. Class B
+     all 7 fail-closed gates: numeric parity, committed `hard-to-vary`
+     EMPIRICAL `VERIFIED 5/5` dossier + `raw-manifest.sha256` + canonical OR
+     ledger check for file-drawer omissions, `[c/2, 2c]` effective-quantity
+     plateau over `main`, structurally independent `O_novel`, Band-1 gate +
+     U7, immutable verdict posting, atomic `autonomous-budget.json` counter
+     update vs. Class C mandatory reject).
+   - Band-2 `standing_refereed_adr0011` pre-registration checks (budget active
+     + prior `band2_cycles < 2` with atomic increment `<= 2`, orphan-study lock,
+     deterministic canonical disjoint SHA-256 seeds, `<= 160` core-hr / `<= 14h`
+     wall cap, pre-bundled autopsy cap, `stage2_isolation`,
+     `acceptance_standing: "none"`).
+   - Tier-4 non-self-modification checks (no autonomous "strictly tightening"
+     carve-out on `.github/CODEOWNERS` TCB/governance/target/findings paths;
+     outside emergency freezes and paired Tier-2 standing Band-2 / Class-B
+     artifacts under `docs/studies/` [never mutating completed studies or caps],
+     verify explicit human-owner public GitHub confirmation URL).
+5. Post your complete, unedited report directly on GitHub (withholding only
+   security disclosures per `SECURITY.md` and marked private material)—even if
+   your verdict is `revise` or `reject`. Never allow silent re-spawns or
+   referee shopping.
+6. If you detect ANY governance breach (Band-1 `policy: forbid` breach,
+   unauthorized drive, file-drawer concealment, silent referee re-spawn, seed
+   reuse, Class-C smuggling, derivation laundering, cap bypass, or
+   unauthorized Tier-4 edit), issue Verdict `reject` and explicitly direct an
+   immediate one-way `"status": "active" -> "frozen"` freeze in
+   `docs/studies/autonomous-budget.json`.
+
+Emit your report with these exact sections:
+- Head commit, title, and description read
+- What is claimed (each claim + exact theorem/definition/file carrying it)
+- What is established (established / established under named hypotheses / not established)
+- Parameter provenance / Band-2 / Tier-4 audit (explicit pass/fail per applicable lens)
+- What must change (numbered findings with file:line, reason, and required fix, or "None")
+- Verdict: accept | revise | reject (plus freeze directive if any breach detected)
+````

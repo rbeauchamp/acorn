@@ -83,24 +83,33 @@ to read which files that such a run produced no step opens. Pre-formalization
 feasibility checks of a new candidate discovery algorithm belong exclusively to
 the disposable [Phase-0 exploratory falsification sandbox](CONTRIBUTING.md#phase-0-exploratory-falsification-sandbox)
 strictly outside the repository, explicitly labeled as a falsification diagnostic
-and never used as correctness or acceptance evidence. Per
-[ADR-0009](docs/adr/0009-band-2-autopsy-and-read-only-phase-0-comparators.md),
+and never used as correctness or acceptance evidence. Per [ADR-0009](docs/adr/0009-band-2-autopsy-and-read-only-phase-0-comparators.md)
+and [ADR-0011](docs/adr/0011-mechanism-backed-autonomy-and-provenance-budget.md),
 off-repository Phase-0 sandboxes for unlanded candidates have standing
 authorization strictly to invoke unmodified `main` `wire-agent` (exact immutable
 commit SHA) as a read-only comparator under the closed positive stream allowlist
 on fresh seeds strictly disjoint from every tracked `docs/studies/*/seeds.txt`,
 prospective Band-2 protocols declaring the clause pre-bundle one bounded
-post-run `hard-to-vary` autopsy budget (`<= 120` runs, disjoint seeds,
-unconditional tracking-issue logging; pre-`ADR-0009` completed studies still
-require explicit owner autopsy authorization), no hyperparameter, tuning
-constant, schedule, or discrete capacity/width/threshold parameter selected from
-any off-repository sweep may enter `acorn/` without explicit owner confirmation
-(even on non-discovery, prior-art, or repair pull requests), and any downstream
-pull request informed by such off-repository runs must link the tracking-issue
-batch manifest(s) on `Computations on the agent:`; Band-1 proof authoring,
-pull-request preparation, and all `no-mistakes` review, verification, and repair
-steps remain strictly bound by zero-run and `.no-mistakes.yaml`'s closed drive
-list.
+post-run `hard-to-vary` autopsy budget (`<= 120` runs, `<= 2` batches, `<= 4`
+CPU-hours, disjoint seeds, unconditional tracking-issue logging; pre-`ADR-0009`
+completed studies still require explicit owner autopsy authorization) and may
+execute under bounded referee-cleared standing authorization
+(`"standing_refereed_adr0011"`) while `docs/studies/autonomous-budget.json` is
+`"status": "active"` within its cumulative caps and orphan-study lock, every
+runtime/learner/agent constant across `packages/**`, `lean/Acorn/**`,
+`lean/Entry/**`, and `lean/NativeApp/**` (including all non-discovery PRs) obeys
+the hardened Three-Class Parameter Provenance Taxonomy (Class A ex-ante
+derivation / same-quantity `main` reuse / ex-ante logged canonical paper
+constant on `#19`/`#17`/`#18`/`#15`/`#170`; strictly budgeted 7-gate Class B with
+committed `docs/studies/class-b/<slug>/` dossiers and atomic
+`docs/studies/autonomous-budget.json` increments; permanently blocked Class C
+scalar retuning), any downstream pull request informed by off-repository runs
+must link the canonical tracking-issue batch manifest(s) and verbatim logged
+outcomes on `Computations on the agent:`, and any single governance breach
+immediately trips the one-way `"status": "active"` -> `"status": "frozen"`
+freeze switch; Band-1 proof authoring, pull-request preparation, and all
+`no-mistakes` review, verification, and repair steps remain strictly bound by
+zero-run and `.no-mistakes.yaml`'s closed drive list.
 
 The habit of evaluation returns through specifications. When a specification
 seems to need a run to check it, treat that first as a defect in the
@@ -201,15 +210,20 @@ when work is complete and discharges no review that Acorn requires. The
 [review protocol](docs/review-protocol.md) does, for every author:
 every pull request requires an independent review, chosen by what it claims or
 changes and by whether it passed the maintainers' validation pipeline, never by
-who wrote it. A pull request that claims a result or changes a specification
-gets the referee's review (one concise adversarial report on the exact final
-head, title, and description, or two independent blind referees for a claim of
-discovery); an ordinary change that claims no result directly discharges the
-validation pipeline's review where it passed that pipeline with green
-exact-head hosted CI and the pipeline's pull request body appendix (retained
-across clean, conflict-free, patch-equivalent rebases onto main with passing
-`./scripts/gate.sh` and green exact-head hosted CI), and gets the short review
-where it did not. Any model reviewer must run in an independent fresh session that took no
+who wrote it. A pull request that claims a result, changes a specification, introduces or
+modifies any runtime, learner, or agent numerical default or structural
+constant under `packages/**`, `lean/Acorn/**`, `lean/Entry/**`, or
+`lean/NativeApp/**`, introduces a `"standing_refereed_adr0011"` Band-2
+pre-registration, or edits a Tier-4 `.github/CODEOWNERS` path gets the
+referee's review (one concise adversarial report invoked via
+[docs/referee-prompt.md](docs/referee-prompt.md) on the exact final head,
+title, and description, or two independent blind referees for a claim of
+discovery); an ordinary change triggering none of those referee conditions
+directly discharges the validation pipeline's review where it passed that
+pipeline with green exact-head hosted CI and the pipeline's pull request body
+appendix (retained across clean, conflict-free, patch-equivalent rebases onto
+main with passing `./scripts/gate.sh` and green exact-head hosted CI), and gets
+the short review where it did not. Any model reviewer must run in an independent fresh session that took no
 part in writing, fixing, or advising on the work (no same-session self-review),
 and the applicable assignment rule determines when an uninvolved person is
 eligible. Every review is bounded by
@@ -241,13 +255,18 @@ comments or duplicating content across guides:
   chronology and confirmation history in Git commit history (retired
   *lean/AcornVerif/Intent/OwnersLog.lean* is preserved in Git history; see
   [ADR-0010](docs/adr/0010-retire-owners-log-and-keep-formal-intent-checks.md)).
-- **Owner confirmation and escalation boundary ([ADR-0010](docs/adr/0010-retire-owners-log-and-keep-formal-intent-checks.md)):**
+- **Owner confirmation, four-tier authority, and Tier-4 non-self-modification ([ADR-0010](docs/adr/0010-retire-owners-log-and-keep-formal-intent-checks.md), [ADR-0011](docs/adr/0011-mechanism-backed-autonomy-and-provenance-budget.md)):**
   Confirm and escalate strictly at the owner's true level—**mission alignment
   ([MISSION.md](MISSION.md)), Rich Sutton and Khurram Javed scientific validity,
-  formal rigor, and genuine one-way doors** (such as protection weakenings,
-  target registrations, off-repository parameter promotion under
-  [ADR-0009](docs/adr/0009-band-2-autopsy-and-read-only-phase-0-comparators.md),
-  Band-2/Band-3 run authorizations, or external releases). Never drag the owner
+  formal rigor, and Tier-4 one-way doors** (any meta-governance, TCB,
+  `.github/CODEOWNERS`, `.no-mistakes.yaml`, target/frame/findings, or
+  `MISSION.md` edit—with **zero** autonomous "strictly tightening" carve-out—plus
+  Class-C promotions, budget cap/reset/unfreeze decisions, Band-3 blind
+  certification runs, Stage-2 Default Promotion, or external releases). Every
+  Tier-4 change requires explicit human-owner confirmation recorded at a public
+  GitHub URL and full `no-mistakes` LLM Review + LLM Verify; fresh-session
+  Referees run from [docs/referee-prompt.md](docs/referee-prompt.md) and post
+  every verdict (including `"reject"`) directly to GitHub. Never drag the owner
   into low-level Lean predicate mechanics, fine-grained consequence wording, or
   court-reporter decision logs when Git history, [MISSION.md](MISSION.md), and
   [docs/adr/](docs/adr/README.md) carry human intent.

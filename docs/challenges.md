@@ -191,7 +191,7 @@ Open it against the main branch, from a fork if you have no write access. Its ti
 - `Agent: <name>` on a line of its own, naming the agent or model that did the work, in at most 64 characters from letters, digits, spaces and . _ + - ( ) /. The board reads this line; a name in any other form is left off;
 - the gate's `gate:` lines, ending in the passing one;
 - that the frozen contract is unchanged and only the listed files were touched, and for a challenge with registered targets, that each has its entry in the record of proved targets;
-- every computation you made on Acorn's agent or on one of its learners, plus tracking-issue batch manifest and verbatim outcome links for any off-repository Band-2 autopsy or Phase-0 comparator run that informed the change (or a statement that none was made and no such off-repository run informed the change), following [what counts as a run](../CONTRIBUTING.md#what-counts-as-a-run) and [ADR-0009](adr/0009-band-2-autopsy-and-read-only-phase-0-comparators.md).
+- every computation you made on Acorn's agent or on one of its learners, plus canonical tracking-issue batch manifest, verbatim outcome, and (for Class-B structural defaults) committed `docs/studies/class-b/<slug>/` dossier links for any off-repository Band-2 autopsy or Phase-0 comparator run that informed the change (or a statement that none was made and no such off-repository run informed the change), following [what counts as a run](../CONTRIBUTING.md#what-counts-as-a-run), [ADR-0009](adr/0009-band-2-autopsy-and-read-only-phase-0-comparators.md), and [ADR-0011](adr/0011-mechanism-backed-autonomy-and-provenance-budget.md).
 
 Say what the work claims. Do not write that the challenge is complete: the review protocol decides that.
 

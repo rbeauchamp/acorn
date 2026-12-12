@@ -7,6 +7,7 @@ import AcornTools.TrackedFiles
 public import AcornTools.Corpus.Documents
 import AcornTools.Corpus.Hygiene
 import AcornTools.Corpus.Pins
+import AcornTools.Corpus.Studies
 
 public section
 
@@ -278,6 +279,7 @@ def prepare (documentsOnly : Bool := false) (repoRoot : System.FilePath := ".") 
     AcornPinAudit.check documents repoRoot
     let codeowners ← IO.FS.readFile (repoRoot / ".github/CODEOWNERS")
     AcornDocHygiene.check tracked documents codeowners
+    AcornStudyAudit.check tracked repoRoot
     pure documents
   catch err =>
     if let some t := langTask? then

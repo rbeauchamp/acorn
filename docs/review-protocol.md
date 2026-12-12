@@ -6,10 +6,10 @@ Imagine a workshop building navigation instruments for an ocean crossing. An aut
 
 That same discipline guards [Acorn's mission](../MISSION.md), guided by Rich Sutton's Options and Knowledge architecture and the Alberta Plan for artificial intelligence research. Building an agent that keeps learning smoothly from one unbroken stream of experience requires trust in both everyday craftsmanship and genuine scientific breakthroughs. Every proposed change therefore goes through an independent review—no matter who wrote it—and work is never considered complete until both the automated checks and that review are clean on the exact final version and the change is accepted into the project.
 
-The kind of review depends on what the change actually claims, never on who submitted it:
+The kind of review depends on what the change actually claims or alters, never on who submitted it:
 
-- **Routine housekeeping and maintenance changes**—cleanup, speed improvements, support tools, or clear documentation edits that make no new scientific claim and do not alter what the project promises to prove or uphold—follow a lighter path. When such a change passes the maintainers' standard automated review-and-verification process cleanly, that independent check is enough; otherwise an uninvolved reviewer reads it directly to confirm it does only what it says, keeps the project's written records accurate, and makes no hidden claim that belongs with a referee.
-- **New scientific claims and changes to what the project promises to establish** receive a thorough, skeptical reading from an independent referee who had no part in building, fixing, or advising on the work. The referee looks for the simplest way a claim could be false or narrower than advertised, even when every automated check passes.
+- **Routine housekeeping and maintenance changes**—cleanup, speed improvements, support tools, or clear documentation edits that make no new scientific claim, alter no runtime numerical defaults or structural constants, and do not change specifications, standing diagnostic pre-registrations, or protected governance files—follow a lighter path. When such a change passes the maintainers' standard automated review-and-verification process cleanly, that independent check is enough; otherwise an uninvolved reviewer reads it directly to confirm it does only what it says, keeps the project's written records accurate, and makes no hidden claim or change that belongs with a referee.
+- **New scientific claims, specification changes, runtime default or constant changes, standing diagnostic pre-registrations, and protected governance edits** receive a thorough, skeptical reading from an independent referee who had no part in building, fixing, or advising on the work. The referee looks for the simplest way a claim could be false, overfitted, or narrower than advertised, even when every automated check passes.
 - **Claims of an original discovery** face the highest bar: two independent referees examine the work without seeing each other's reports until both are filed, checking that the method genuinely runs inside the real agent, learns continually from one unbroken stream of experience, goes beyond earlier published work, and clears every discovery requirement before earning candidate credit—while keeping separate real-world measurement on unseen environments for after the change enters the project.
 
 To keep reviews thorough without stalling forever, every review stops after three rounds: minor leftover worries can be recorded openly as accepted risk on non-discovery changes, whereas serious or hard-to-undo flaws, observed failures, and every requirement for a claimed discovery are never waived. Details that could expose a security weakness are always kept off public pages and handled privately until resolved. The sections below state the exact rules governing every review.
@@ -43,19 +43,29 @@ a pull request gets is decided by what it claims or changes and by whether it
 passed the maintainers' validation pipeline, never by who wrote it or by how
 its author describes it:
 
-- a pull request that claims a result or is a specification change gets the
-  referee's review (one concise, strictly adversarial independent referee
-  report on the exact final head, title, and description—or two independent
-  blind referees for a claim of discovery), whatever else holds of it, whether
-  it passed the validation pipeline or not;
-- an ordinary change that claims no scientific, challenge, or
-  specification-contract result and passed the maintainers' validation pipeline
-  directly discharges
+- a pull request that claims a result, is a specification change, introduces or
+  modifies any runtime, learner, or agent numerical default or structural
+  constant under `packages/**`, `lean/Acorn/**`, `lean/Entry/**`, or
+  `lean/NativeApp/**` (requiring fresh-session Referee provenance classification
+  under [ADR-0011](adr/0011-mechanism-backed-autonomy-and-provenance-budget.md)—covering
+  Class-A verification, 7-gate Class-B audit, and Class-C refusal regardless of
+  author framing or discovery status), introduces a Tier-2 standing Band-2
+  pre-registration (`"standing_refereed_adr0011"`), or edits a Tier-4
+  `.github/CODEOWNERS` path under
+  [ADR-0011](adr/0011-mechanism-backed-autonomy-and-provenance-budget.md) gets
+  the referee's review (one concise, strictly adversarial independent referee
+  report invoked via [the canonical referee prompt](referee-prompt.md) on the
+  exact final head, title, and description—or two independent blind referees
+  for a claim of discovery), whatever else holds of it, whether it passed the
+  validation pipeline or not;
+- an ordinary change—one that triggers none of the referee's review conditions
+  above—that passed the maintainers' validation pipeline directly discharges
   [the validation pipeline's review](#the-validation-pipelines-review), and no
   short review, separate independent referee session, or redundant manual
   assignment or essay comment is required;
-- an ordinary change that claims no result and did not pass the validation
-  pipeline gets [the short review](#the-short-review).
+- an ordinary change—one that triggers none of the referee's review conditions
+  above—that did not pass the validation pipeline gets
+  [the short review](#the-short-review).
 
 A pull request claims a result when it claims to complete or advance a
 [challenge](roadmap.md#glossary), or an issue that asks for a proof or a
@@ -68,8 +78,12 @@ frame, an intent record, a decision contract, the
 [mission contract](mission-contract.md), an issue's contract or the
 [viewer specification](viewer-ux.md). Every other pull request (such as
 infrastructure, performance, chore, tooling, refactor, or documentation changes
-claiming no scientific, challenge, or specification-contract result) is an
-ordinary change.
+that claim no scientific, challenge, or specification-contract result, introduce
+or modify no runtime, learner, or agent numerical default or structural
+constant under `packages/**`, `lean/Acorn/**`, `lean/Entry/**`, or
+`lean/NativeApp/**`, introduce no `"standing_refereed_adr0011"` Band-2
+pre-registration, and edit no Tier-4 `.github/CODEOWNERS` path) is an ordinary
+change.
 
 A pull request passed the maintainers' validation pipeline only when a run of
 it that the maintainers started reached its successful final outcome for the
@@ -93,7 +107,7 @@ wrote the pull request is no part of this condition.
 The maintainers decide which review a pull request gets at triage, from the
 pull request's head, title and description, and decide it again at every push
 and at every edit of its title or description. In doubt whether a pull request
-claims a result or is a specification change, it gets the referee's review.
+triggers the referee's review, it gets the referee's review.
 
 An author may run a review of their own on any pull request, with a reviewer
 of their choice, as [AGENTS](../AGENTS.md#review-and-delivery) and the review
@@ -216,8 +230,12 @@ protocol, from any account, is an ordinary comment. It is welcome as
 criticism and discharges nothing.
 
 **What the referee reads, and against what.** The maintainers give the referee
-the pull request at its head commit, the issue it names and Acorn's tracked
-text. Manuscripts, proposals and briefs sent to a blind referee must never embed
+the pull request at its head commit, the issue it names, any committed dossiers
+under `docs/studies/`, and Acorn's tracked text, invoking the referee in a fresh
+uninvolved session strictly via the version-controlled
+[canonical adversarial referee prompt](referee-prompt.md)
+([ADR-0011](adr/0011-mechanism-backed-autonomy-and-provenance-budget.md)).
+Manuscripts, proposals and briefs sent to a blind referee must never embed
 prior-round Closure Matrices or "LOCKED" banners: the referee reads the claims,
 derivations and code on their own merits without prior-round closure tables or
 frozen-status framing. The author addresses the referee only on the pull request,
@@ -227,22 +245,36 @@ adversarial: for each claim the referee looks for the cheapest way it could be
 false, or weaker than the pull request says, while every check passes. It reads
 the claims against the issue's contract, against Acorn's
 [proof standard](../.agents/skills/proof-review/references/proof-standard.md),
-which includes its questions on credit to learning, and against
+which includes its questions on credit to learning, against
+[ADR-0011](adr/0011-mechanism-backed-autonomy-and-provenance-budget.md)
+(parameter provenance Class A/B/C across all `packages/**`, `lean/Acorn/**`,
+`lean/Entry/**`, and `lean/NativeApp/**` changes, standing Band-2
+pre-registration checks, and strict Tier-4 non-self-modification with zero
+autonomous "strictly tightening" carve-out), and against
 [AGENTS](../AGENTS.md). It reads the Lean statements themselves, not their names
-or the description. The referee does not repair the work. On claim-of-result
-pull requests and specification changes, this independent referee review runs
-once on the exact final head, title, and description (paired with blind
-specification read-back under
+or the description. The referee does not repair the work. On any pull request
+triggering the referee's review under
+[which review a pull request gets](#which-review-a-pull-request-gets), this
+independent referee review runs once on the exact final head, title, and
+description (paired with blind specification read-back under
 [triage and response](../CONTRIBUTING.md#triage-and-response) when introducing
 or editing a specification), without redundant pre-gate referee passes; the
 report stays concise and strictly adversarial, focusing on theorem statements
-versus the issue contract, hypotheses and vacuity, and proof-to-execution
-linkage.
+versus the issue contract, hypotheses and vacuity, proof-to-execution
+linkage, and the applicable `ADR-0011` audit lenses.
 
-**The report.** The referee's report is a comment on the pull request, and
-stays there. It names the head commit it read, counts only for that commit
+**The report.** Every referee report—whether its verdict is `"accept"`,
+`"revise"`, **or `"reject"`**—is posted directly and unedited (withholding only
+security-vulnerability disclosures and marked private material) as a permanent
+comment on the pull request, and stays there. Silently discarding a `"reject"`
+or `"revise"` report to spawn another referee (referee shopping) is a
+governance breach that immediately trips the one-way fail-closed freeze switch
+in `docs/studies/autonomous-budget.json`
+([ADR-0011](adr/0011-mechanism-backed-autonomy-and-provenance-budget.md)).
+The report names the head commit it read, counts only for that commit
 and for the pull request's title and description as it read them, and has
-four parts:
+four parts (plus the applicable `ADR-0011` provenance / Band-2 / Tier-4 audit
+lines from [docs/referee-prompt.md](referee-prompt.md)):
 
 - what is claimed: each claim of the pull request, with the theorem,
   definition or text that is to carry it;
@@ -299,7 +331,7 @@ closed, and new work is a new pull request.
 
 ### A claim of discovery
 
-A pull request that claims a discovery in the sense of [prior art and discovery](prior-art-review.md#prior-art-and-discovery) (or any pull request on which a single assigned referee intends to propose discovery placement) requires **two independent blind referees**, each assigned by the rule above. Neither sees the other's report before filing its own: each files with the maintainers, who post both unedited on the pull request once they hold both. If a single referee assigned to a non-claim pull request intends to propose discovery placement, it files privately with the maintainers without posting so a second blind referee is assigned and both reports post together unedited. Manuscripts and briefs handed to blind referees must never contain prior-round Closure Matrices or "LOCKED" banners. For the rationale behind Acorn's zero-run Stage-1 certification, disposable Phase-0 falsification, and post-merge Stage-2 validation, see [ADR-0007](adr/0007-two-stage-discovery-and-zero-run-policy.md) and its refinement [ADR-0009](adr/0009-band-2-autopsy-and-read-only-phase-0-comparators.md); for Frame-1 retirement and preserved referee criteria, see [ADR-0005](adr/0005-rung-1-withdrawal-and-frame-1-retirement.md); and for retiring the append-only owners' log while keeping formal `lean-intent` checks and mission-level owner escalation, see [ADR-0010](adr/0010-retire-owners-log-and-keep-formal-intent-checks.md).
+A pull request that claims a discovery in the sense of [prior art and discovery](prior-art-review.md#prior-art-and-discovery) (or any pull request on which a single assigned referee intends to propose discovery placement) requires **two independent blind referees**, each assigned by the rule above. Neither sees the other's report before filing its own: each files with the maintainers, who post both unedited on the pull request once they hold both. If a single referee assigned to a non-claim pull request intends to propose discovery placement, it files privately with the maintainers without posting so a second blind referee is assigned and both reports post together unedited. Manuscripts and briefs handed to blind referees must never contain prior-round Closure Matrices or "LOCKED" banners. For the rationale behind Acorn's zero-run Stage-1 certification, disposable Phase-0 falsification, and post-merge Stage-2 validation, see [ADR-0007](adr/0007-two-stage-discovery-and-zero-run-policy.md) and its refinements [ADR-0009](adr/0009-band-2-autopsy-and-read-only-phase-0-comparators.md) and [ADR-0011](adr/0011-mechanism-backed-autonomy-and-provenance-budget.md); for Frame-1 retirement and preserved referee criteria, see [ADR-0005](adr/0005-rung-1-withdrawal-and-frame-1-retirement.md); and for retiring the append-only owners' log while keeping formal `lean-intent` checks and mission-level owner escalation, see [ADR-0010](adr/0010-retire-owners-log-and-keep-formal-intent-checks.md).
 
 Every discovery submission packet handed to blind referees carries a **6-field submission manifest**: (1) tracking-issue Phase-0 clearance reference (referencing the external protocol digest); (2) exact-head `./scripts/gate.sh` pass record; (3) `Acorn.Departure` diff; (4) Frame-2 (or single-seam) comparator module paths; (5) experience-free, stopped-learning, and D6 comparator theorem names; and (6) the author's READ/UNREAD primary-source table. Each referee files a structured report naming: exact head commit, title and description read, triggered structural scope (**Component**, **Compositional / Whole-Agent**, or **N/A**), full prior-art search log (READ and plausible UNREAD sources), per-gate matrix (**U1–U8**, plus **C1–C4** whenever triggered; when rendered in a U1–U8 matrix, sound non-claim Prior Art pull requests grade discovery-only gates **U3** and **U8** **N/A**, and pure `lean/AcornVerif/` Interim Theory / Obstruction pull requests grade **U1**, **U3**, and **U8** **N/A**), **Classification** (**Discovery**, **Prior Art**, **Interim Theory / Obstruction**, **Unresolved**, or **Rejected**), and **Verdict** (accept, revise, or reject). Each gate is graded strictly **PASS**, **FAIL**, **UNRESOLVED**, or **N/A** (where explicitly permitted) with file, line, theorem, and primary-source citations.
 
@@ -347,8 +379,8 @@ The short review is one comment on the pull request, and stays there. A
 comment counts as the short review only if it names the head commit it
 read and states, in a line each, the three things it checked: that the change
 does what its description says and nothing else; that it leaves Acorn's
-tracked text true; and that it claims nothing that calls for the referee's
-review. Then it gives its findings, each with its
+tracked text true; and that it claims or changes nothing that calls for the
+referee's review. Then it gives its findings, each with its
 place, its reason and what would correct it, or says that it has none, and a
 verdict of accept, revise or reject. A comment that gives only a verdict, or
 only that there are no findings, does not count, and the pull request has no
@@ -367,8 +399,8 @@ is open.
 
 ## The validation pipeline's review
 
-For an ordinary change claiming no scientific, challenge, or
-specification-contract result,
+For an ordinary change (one that triggers none of the referee's review
+conditions in [which review a pull request gets](#which-review-a-pull-request-gets)),
 passing the maintainers' validation pipeline (`no-mistakes`: review, verify,
 document, lint, and pull request steps) directly discharges this protocol's
 review without a separate independent referee session, short review, or
@@ -393,12 +425,13 @@ redundant manual assignment or essay comment when all of the following hold:
   after the validation pipeline completed.
 
 Minor wording inaccuracies in pipeline-generated pull request descriptions on
-ordinary non-claim pull requests are an accepted risk covered by the pipeline's
+ordinary pull requests are an accepted risk covered by the pipeline's
 pull request step and automated draft-hygiene verification rather than a
 separate standalone fresh-session reading. If a post-pipeline edit materially
-alters the pull request's claims—or turns it into a claim of a result or a
-specification change—the pull request no longer discharges review under this
-section and is reclassified under
+alters the pull request's claims—or turns it into a claim of a result, a
+specification change, or any other referee-review trigger under
+[which review a pull request gets](#which-review-a-pull-request-gets)—the pull
+request no longer discharges review under this section and is reclassified under
 [which review a pull request gets](#which-review-a-pull-request-gets).
 
 **Patch-equivalent clean rebase.** A clean, conflict-free rebase onto main
@@ -487,5 +520,10 @@ the target for a first response is in
 [triage and response](../CONTRIBUTING.md#triage-and-response). The protocol is a written rule
 that no check of the gate executes, a referee or a reviewer can be wrong, and
 no rule can see whether the three lines of a short review were written after
-reading or copied as a formula
-([verification](verification.md#review-protocol-and-the-rule-on-runs)).
+reading or copied as a formula. Likewise, single-account shared-credential
+CODEOWNERS enforcement and off-repository local file-drawer completeness are
+explicitly disclosed `"RESIDUAL_IRREDUCIBLE"` / process-audited boundaries
+bounded by layered verification, immutable referee posting, and the one-way
+freeze switch in `docs/studies/autonomous-budget.json`
+([ADR-0011](adr/0011-mechanism-backed-autonomy-and-provenance-budget.md),
+[verification](verification.md#review-protocol-and-the-rule-on-runs)).

@@ -760,6 +760,67 @@ private def checkAdrTargetsCovered (trackedSegs : List (List (List Char)))
 private def reviewProtocolSegs : List (List Char) :=
   [docsDirChars, "review-protocol.md".toList]
 
+private def priorArtReviewSegs : List (List Char) :=
+  [docsDirChars, "prior-art-review.md".toList]
+
+private def refereePromptSegs : List (List Char) :=
+  [docsDirChars, "referee-prompt.md".toList]
+
+private def studiesDirSegChars : List Char := "studies".toList
+
+private def autonomousBudgetSegs : List (List Char) :=
+  [docsDirChars, studiesDirSegChars, "autonomous-budget.json".toList]
+
+private def checkRequiredTrackedCovered (trackedSegs : List (List (List Char)))
+    (rules : List CodeownersPattern) (targetSegs : List (List Char)) : Except String Unit :=
+  if !trackedSegs.contains targetSegs then
+    .error s!"doc-hygiene: missing tracked governance file: {joinSlashChars targetSegs}"
+  else if rules.any (fun r => matchesCodeownersPattern r targetSegs) then
+    .ok ()
+  else
+    .error s!".github/CODEOWNERS: governance file is uncovered: {joinSlashChars targetSegs}"
+
+private def checkTrackedSubtreeCovered (trackedSegs : List (List (List Char)))
+    (rules : List CodeownersPattern) (dirPrefix : List (List Char)) : Except String Unit :=
+  let under := trackedSegs.filter fun segs =>
+    dirPrefix.isPrefixOf segs && segs.length > dirPrefix.length
+  if under.isEmpty then
+    .error s!"doc-hygiene: no tracked files under required governance directory: {joinSlashChars dirPrefix}/"
+  else
+    match under.find? (fun segs => !(rules.any fun r => matchesCodeownersPattern r segs)) with
+    | some uncovered =>
+      .error s!".github/CODEOWNERS: governance path under {joinSlashChars dirPrefix}/ is uncovered: {joinSlashChars uncovered}"
+    | none => .ok ()
+
+private def checkGovernanceCodeownersRules (trackedSegs : List (List (List Char)))
+    (rules : List CodeownersPattern) : Except String Unit :=
+  match checkRequiredTrackedCovered trackedSegs rules reviewProtocolSegs with
+  | .error msg => .error msg
+  | .ok () =>
+    match checkRequiredTrackedCovered trackedSegs rules priorArtReviewSegs with
+    | .error msg => .error msg
+    | .ok () =>
+      match checkRequiredTrackedCovered trackedSegs rules refereePromptSegs with
+      | .error msg => .error msg
+      | .ok () =>
+        match checkRequiredTrackedCovered trackedSegs rules autonomousBudgetSegs with
+        | .error msg => .error msg
+        | .ok () =>
+          match checkTrackedSubtreeCovered trackedSegs rules [docsDirChars, adrDirChars] with
+          | .error msg => .error msg
+          | .ok () =>
+            checkTrackedSubtreeCovered trackedSegs rules [docsDirChars, studiesDirSegChars]
+
+private def checkGovernanceCodeownersSegs (trackedSegs : List (List (List Char)))
+    (codeowners : String) : Except String Unit :=
+  match parseCodeowners codeowners with
+  | .error msg => .error msg
+  | .ok rules => checkGovernanceCodeownersRules trackedSegs rules
+
+def checkGovernanceCodeownersCore (tracked : List String) (codeowners : String) :
+    Except String Unit :=
+  checkGovernanceCodeownersSegs (tracked.map fun path => splitOnChar '/' path.toList) codeowners
+
 private def checkCodeownersSegs (trackedSegs : List (List (List Char))) (codeowners : String)
     (reviewProtocol : String) : Except String Unit :=
   match parseCodeowners codeowners with
@@ -857,6 +918,50 @@ private theorem selfCheck_codeowners_link_extraction :
     (extractReviewProtocolAdrTargets "[B](adr/5%20.md)").isOk = false ∧
     (extractReviewProtocolAdrTargets "[B](ADR/5.md)").isOk = false ∧
     (extractReviewProtocolAdrTargets "[B](adr/5.md").isOk = false := by
+  decide
+
+private def samplePat (trailing : Bool) (segs : List (List Char)) : CodeownersPattern :=
+  { lineNo := 1, raw := [], anchored := true, hasTrailingSlash := trailing, segs }
+
+private theorem selfCheck_codeowners_governance_valid :
+    let trackedSegs := [
+      reviewProtocolSegs,
+      priorArtReviewSegs,
+      refereePromptSegs,
+      [docsDirChars, adrDirChars, "1.md".toList],
+      autonomousBudgetSegs,
+      [docsDirChars, studiesDirSegChars, "s".toList, "p.md".toList]
+    ]
+    let fullRules := [
+      samplePat false reviewProtocolSegs,
+      samplePat false priorArtReviewSegs,
+      samplePat false refereePromptSegs,
+      samplePat true [docsDirChars, adrDirChars],
+      samplePat true [docsDirChars, studiesDirSegChars]
+    ]
+    (checkGovernanceCodeownersSegs trackedSegs "/docs/ @u").isOk = true ∧
+    (checkGovernanceCodeownersSegs trackedSegs "/docs/adr/ @u").isOk = false ∧
+    (checkGovernanceCodeownersRules trackedSegs fullRules).isOk = true := by
+  decide
+
+private theorem selfCheck_codeowners_governance_rejects :
+    let trackedSegs := [
+      reviewProtocolSegs,
+      priorArtReviewSegs,
+      refereePromptSegs,
+      [docsDirChars, adrDirChars, "1.md".toList],
+      autonomousBudgetSegs
+    ]
+    let rProto := samplePat false reviewProtocolSegs
+    let rPrior := samplePat false priorArtReviewSegs
+    let rRef := samplePat false refereePromptSegs
+    let rAdr := samplePat true [docsDirChars, adrDirChars]
+    let rStudies := samplePat true [docsDirChars, studiesDirSegChars]
+    let rAdr0 := samplePat false [docsDirChars, adrDirChars, "0.md".toList]
+    (checkGovernanceCodeownersRules trackedSegs [rProto, rPrior, rRef, rAdr]).isOk = false ∧
+    (checkGovernanceCodeownersRules trackedSegs [rProto, rPrior, rAdr, rStudies]).isOk = false ∧
+    (checkGovernanceCodeownersRules trackedSegs [rProto, rRef, rAdr, rStudies]).isOk = false ∧
+    (checkGovernanceCodeownersRules trackedSegs [rProto, rPrior, rRef, rAdr0, rStudies]).isOk = false := by
   decide
 
 end AcornDocHygiene

@@ -8,7 +8,7 @@ To serve [Acorn's mission](../../MISSION.md) in the spirit of Rich Sutton's Opti
 
 ## Status
 
-Accepted (owner-confirmed 2026-12-11, Option A). Refines [ADR-0004](0004-intent-first-formal-specification-method.md) by retiring *lean/AcornVerif/Intent/OwnersLog.lean*, *LeanIntent.Confirmation.Read.check*, and *check-owners-log* while keeping all three formal `lean-intent` checks active in `lean/AcornTools/Intent.lean` (`intent-check`), recording the owner's mission-level escalation boundary in [AGENTS.md](../../AGENTS.md), and updating [CONTRIBUTING.md](../../CONTRIBUTING.md), [review protocol](../review-protocol.md), and [verification](../verification.md).
+Accepted (owner-confirmed 2026-12-11, Option A; Decision 3's escalation boundary is refined and operationalized by [ADR-0011](0011-mechanism-backed-autonomy-and-provenance-budget.md) via the 8-criterion decision-governance standard, 3-axis / 4-tier authority model, and removal of the autonomous "strictly tightening" TCB/governance carve-out). Refines [ADR-0004](0004-intent-first-formal-specification-method.md) by retiring *lean/AcornVerif/Intent/OwnersLog.lean*, *LeanIntent.Confirmation.Read.check*, and *check-owners-log* while keeping all three formal `lean-intent` checks active in `lean/AcornTools/Intent.lean` (`intent-check`), recording the owner's mission-level escalation boundary in [AGENTS.md](../../AGENTS.md), and updating [CONTRIBUTING.md](../../CONTRIBUTING.md), [review protocol](../review-protocol.md), and [verification](../verification.md).
 
 ## Context
 
@@ -33,7 +33,7 @@ Adopt **Option A**—retire the owners' log and confirmation-log check while pre
      2. **Required theorems:** Every deliverable has a non-empty typed record in `AcornVerif.Intent.Required` whose adequacy proofs (O1–O5, O2-before-running, non-constancy / degenerate-model refutations), independent blind formalization comparisons, and cited theorems elaborate in built modules.
      3. **Strict execution (`strict := true`):** Every executable compiles `main`, every deliverable is claimed by an executable (`AcornVerif.Intent.Executions`), every non-exempt executable claims a deliverable (*AcornIntentCheck.exemptExecutables*), and every non-awaiting execution claim reaches its computable implementation constant from `main` in compiled IR.
    - `lean/AcornVerif/Intent/Delegation.lean` and the permanent stub `docs/spec-first-pilot.md` remain tracked so existing `AcornVerif.Intent.Decisions`, `AcornVerif.Intent.Hash`, `AcornVerif.Intent.R2A2Cap`, and `AcornVerif.Intent.Required` declarations stay intact without unnecessary churn.
-3. **Record the owner's mission-level confirmation and escalation boundary.**
+3. **Record the owner's mission-level confirmation and escalation boundary (refined by [ADR-0011](0011-mechanism-backed-autonomy-and-provenance-budget.md)).**
    - Confirm and escalate strictly at the owner's true level: **mission alignment ([MISSION.md](../../MISSION.md)), Rich Sutton and Khurram Javed scientific validity, formal rigor, and genuine one-way doors** (such as protection weakenings, target registrations, parameter promotion from off-repository sweeps under [ADR-0009](0009-band-2-autopsy-and-read-only-phase-0-comparators.md), Band-2/Band-3 run authorizations, or external releases).
    - Never drag the owner into low-level Lean predicate mechanics, fine-grained consequence wording, or court-reporter decision logs when Git history, [MISSION.md](../../MISSION.md), [the mission contract](../mission-contract.md), and [docs/adr/](README.md) carry human intent.
    - Phase-0 discovery clearance under [review protocol Gate U8](../review-protocol.md#a-claim-of-discovery) and [CONTRIBUTING.md](../../CONTRIBUTING.md#phase-0-exploratory-falsification-sandbox) is recorded on the tracking GitHub issue (never in the retired owners' log).
@@ -59,6 +59,7 @@ Adopt **Option A**—retire the owners' log and confirmation-log check while pre
 - [Working on Acorn — owner escalation boundary](../../AGENTS.md)
 - [ADR-0004: Intent-first formal specification at system contracts](0004-intent-first-formal-specification-method.md)
 - [ADR-0009: Pre-bundled Band-2 autopsies, read-only unmodified Phase-0 comparators, and the no-parameter-promotion guard](0009-band-2-autopsy-and-read-only-phase-0-comparators.md)
+- [ADR-0011: Mechanism-backed autonomy, parameter provenance budget, and Tier-4 hardening](0011-mechanism-backed-autonomy-and-provenance-budget.md)
 - [Review protocol](../review-protocol.md)
 - [Verification — Lean-intent checks](../verification.md#lean-intent-checks)
 - [Intent-check gate tool](../../lean/AcornTools/Intent.lean)
