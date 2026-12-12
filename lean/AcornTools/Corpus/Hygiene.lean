@@ -20,6 +20,7 @@ namespace AcornDocHygiene
   "pareto-frontier.md",
   "performance-engineering.md",
   "prior-art-review.md",
+  "referee-prompt.md",
   "review-protocol.md",
   "roadmap.md",
   "spec-first-pilot.md",
@@ -349,7 +350,10 @@ private def checkPureCore (tracked : List String) (documents : List (String × S
   | .ok () =>
     match lookupSingleDocument documents "docs/review-protocol.md" with
     | .error msg => .error msg
-    | .ok reviewProtocol => checkCodeownersCore tracked codeowners reviewProtocol
+    | .ok reviewProtocol =>
+      match checkCodeownersCore tracked codeowners reviewProtocol with
+      | .error msg => .error msg
+      | .ok () => checkGovernanceCodeownersCore tracked codeowners
 
 def checkTrackedRegistry (tracked : List String) : Except String Unit :=
   checkTrackedRegistryCore tracked
@@ -366,6 +370,10 @@ def checkNormativeDoc (path : String) (text : String) : Except String Unit :=
 def checkCodeowners (tracked : List String) (codeowners : String) (reviewProtocol : String) :
     Except String Unit :=
   checkCodeownersCore tracked codeowners reviewProtocol
+
+def checkGovernanceCodeowners (tracked : List String) (codeowners : String) :
+    Except String Unit :=
+  checkGovernanceCodeownersCore tracked codeowners
 
 def checkPure (tracked : List String) (documents : List (String × String))
     (codeowners : String) : Except String Unit :=
@@ -395,6 +403,7 @@ private def validTrackedFixture : List String := [
   "docs/pareto-frontier.md",
   "docs/performance-engineering.md",
   "docs/prior-art-review.md",
+  "docs/referee-prompt.md",
   "docs/review-protocol.md",
   "docs/roadmap.md",
   "docs/spec-first-pilot.md",
@@ -403,15 +412,16 @@ private def validTrackedFixture : List String := [
 ]
 
 private theorem selfCheck_registry_invariants :
-    registeredTopLevelDocs.length = 18 ∧
-    activeNormativeDocs.length = 17 ∧
+    registeredTopLevelDocs.length = 19 ∧
+    activeNormativeDocs.length = 18 ∧
     registeredTopLevelDocs.eraseDups = registeredTopLevelDocs ∧
     registeredTopLevelDocs.contains "decision-contracts.md" = false ∧
+    registeredTopLevelDocs.contains "referee-prompt.md" = true ∧
     registeredTopLevelDocs.contains "spec-first-pilot.md" = true ∧
     activeNormativeDocs.contains "spec-first-pilot.md" = false := by
   decide
 
-private theorem selfCheck_checkTrackedRegistry_admits_all_18 :
+private theorem selfCheck_checkTrackedRegistry_admits_all_19 :
     (checkTrackedRegistryCore validTrackedFixture).isOk = true := by
   decide
 

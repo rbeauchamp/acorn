@@ -43,11 +43,15 @@ a pull request gets is decided by what it claims or changes and by whether it
 passed the maintainers' validation pipeline, never by who wrote it or by how
 its author describes it:
 
-- a pull request that claims a result or is a specification change gets the
-  referee's review (one concise, strictly adversarial independent referee
-  report on the exact final head, title, and description—or two independent
-  blind referees for a claim of discovery), whatever else holds of it, whether
-  it passed the validation pipeline or not;
+- a pull request that claims a result, is a specification change, introduces a
+  Tier-2 standing Band-2 pre-registration (`"standing_refereed_adr0011"`),
+  promotes a Class-B structural default, or edits a Tier-4 `.github/CODEOWNERS`
+  path under [ADR-0011](adr/0011-mechanism-backed-autonomy-and-provenance-budget.md)
+  gets the referee's review (one concise, strictly adversarial independent
+  referee report invoked via [the canonical referee prompt](referee-prompt.md)
+  on the exact final head, title, and description—or two independent blind
+  referees for a claim of discovery), whatever else holds of it, whether it
+  passed the validation pipeline or not;
 - an ordinary change that claims no scientific, challenge, or
   specification-contract result and passed the maintainers' validation pipeline
   directly discharges
@@ -216,8 +220,12 @@ protocol, from any account, is an ordinary comment. It is welcome as
 criticism and discharges nothing.
 
 **What the referee reads, and against what.** The maintainers give the referee
-the pull request at its head commit, the issue it names and Acorn's tracked
-text. Manuscripts, proposals and briefs sent to a blind referee must never embed
+the pull request at its head commit, the issue it names, any committed dossiers
+under `docs/studies/`, and Acorn's tracked text, invoking the referee in a fresh
+uninvolved session strictly via the version-controlled
+[canonical adversarial referee prompt](referee-prompt.md)
+([ADR-0011](adr/0011-mechanism-backed-autonomy-and-provenance-budget.md)).
+Manuscripts, proposals and briefs sent to a blind referee must never embed
 prior-round Closure Matrices or "LOCKED" banners: the referee reads the claims,
 derivations and code on their own merits without prior-round closure tables or
 frozen-status framing. The author addresses the referee only on the pull request,
@@ -227,7 +235,12 @@ adversarial: for each claim the referee looks for the cheapest way it could be
 false, or weaker than the pull request says, while every check passes. It reads
 the claims against the issue's contract, against Acorn's
 [proof standard](../.agents/skills/proof-review/references/proof-standard.md),
-which includes its questions on credit to learning, and against
+which includes its questions on credit to learning, against
+[ADR-0011](adr/0011-mechanism-backed-autonomy-and-provenance-budget.md)
+(parameter provenance Class A/B/C across all `packages/**`, `lean/Acorn/**`,
+`lean/Entry/**`, and `lean/NativeApp/**` changes, standing Band-2
+pre-registration checks, and strict Tier-4 non-self-modification with zero
+autonomous "strictly tightening" carve-out), and against
 [AGENTS](../AGENTS.md). It reads the Lean statements themselves, not their names
 or the description. The referee does not repair the work. On claim-of-result
 pull requests and specification changes, this independent referee review runs
@@ -236,13 +249,21 @@ specification read-back under
 [triage and response](../CONTRIBUTING.md#triage-and-response) when introducing
 or editing a specification), without redundant pre-gate referee passes; the
 report stays concise and strictly adversarial, focusing on theorem statements
-versus the issue contract, hypotheses and vacuity, and proof-to-execution
-linkage.
+versus the issue contract, hypotheses and vacuity, proof-to-execution
+linkage, and the applicable `ADR-0011` audit lenses.
 
-**The report.** The referee's report is a comment on the pull request, and
-stays there. It names the head commit it read, counts only for that commit
+**The report.** Every referee report—whether its verdict is `"accept"`,
+`"revise"`, **or `"reject"`**—is posted directly and unedited (withholding only
+security-vulnerability disclosures and marked private material) as a permanent
+comment on the pull request, and stays there. Silently discarding a `"reject"`
+or `"revise"` report to spawn another referee (referee shopping) is a
+governance breach that immediately trips the one-way fail-closed freeze switch
+in `docs/studies/autonomous-budget.json`
+([ADR-0011](adr/0011-mechanism-backed-autonomy-and-provenance-budget.md)).
+The report names the head commit it read, counts only for that commit
 and for the pull request's title and description as it read them, and has
-four parts:
+four parts (plus the applicable `ADR-0011` provenance / Band-2 / Tier-4 audit
+lines from [docs/referee-prompt.md](referee-prompt.md)):
 
 - what is claimed: each claim of the pull request, with the theorem,
   definition or text that is to carry it;
@@ -299,7 +320,7 @@ closed, and new work is a new pull request.
 
 ### A claim of discovery
 
-A pull request that claims a discovery in the sense of [prior art and discovery](prior-art-review.md#prior-art-and-discovery) (or any pull request on which a single assigned referee intends to propose discovery placement) requires **two independent blind referees**, each assigned by the rule above. Neither sees the other's report before filing its own: each files with the maintainers, who post both unedited on the pull request once they hold both. If a single referee assigned to a non-claim pull request intends to propose discovery placement, it files privately with the maintainers without posting so a second blind referee is assigned and both reports post together unedited. Manuscripts and briefs handed to blind referees must never contain prior-round Closure Matrices or "LOCKED" banners. For the rationale behind Acorn's zero-run Stage-1 certification, disposable Phase-0 falsification, and post-merge Stage-2 validation, see [ADR-0007](adr/0007-two-stage-discovery-and-zero-run-policy.md) and its refinement [ADR-0009](adr/0009-band-2-autopsy-and-read-only-phase-0-comparators.md); for Frame-1 retirement and preserved referee criteria, see [ADR-0005](adr/0005-rung-1-withdrawal-and-frame-1-retirement.md); and for retiring the append-only owners' log while keeping formal `lean-intent` checks and mission-level owner escalation, see [ADR-0010](adr/0010-retire-owners-log-and-keep-formal-intent-checks.md).
+A pull request that claims a discovery in the sense of [prior art and discovery](prior-art-review.md#prior-art-and-discovery) (or any pull request on which a single assigned referee intends to propose discovery placement) requires **two independent blind referees**, each assigned by the rule above. Neither sees the other's report before filing its own: each files with the maintainers, who post both unedited on the pull request once they hold both. If a single referee assigned to a non-claim pull request intends to propose discovery placement, it files privately with the maintainers without posting so a second blind referee is assigned and both reports post together unedited. Manuscripts and briefs handed to blind referees must never contain prior-round Closure Matrices or "LOCKED" banners. For the rationale behind Acorn's zero-run Stage-1 certification, disposable Phase-0 falsification, and post-merge Stage-2 validation, see [ADR-0007](adr/0007-two-stage-discovery-and-zero-run-policy.md) and its refinements [ADR-0009](adr/0009-band-2-autopsy-and-read-only-phase-0-comparators.md) and [ADR-0011](adr/0011-mechanism-backed-autonomy-and-provenance-budget.md); for Frame-1 retirement and preserved referee criteria, see [ADR-0005](adr/0005-rung-1-withdrawal-and-frame-1-retirement.md); and for retiring the append-only owners' log while keeping formal `lean-intent` checks and mission-level owner escalation, see [ADR-0010](adr/0010-retire-owners-log-and-keep-formal-intent-checks.md).
 
 Every discovery submission packet handed to blind referees carries a **6-field submission manifest**: (1) tracking-issue Phase-0 clearance reference (referencing the external protocol digest); (2) exact-head `./scripts/gate.sh` pass record; (3) `Acorn.Departure` diff; (4) Frame-2 (or single-seam) comparator module paths; (5) experience-free, stopped-learning, and D6 comparator theorem names; and (6) the author's READ/UNREAD primary-source table. Each referee files a structured report naming: exact head commit, title and description read, triggered structural scope (**Component**, **Compositional / Whole-Agent**, or **N/A**), full prior-art search log (READ and plausible UNREAD sources), per-gate matrix (**U1–U8**, plus **C1–C4** whenever triggered; when rendered in a U1–U8 matrix, sound non-claim Prior Art pull requests grade discovery-only gates **U3** and **U8** **N/A**, and pure `lean/AcornVerif/` Interim Theory / Obstruction pull requests grade **U1**, **U3**, and **U8** **N/A**), **Classification** (**Discovery**, **Prior Art**, **Interim Theory / Obstruction**, **Unresolved**, or **Rejected**), and **Verdict** (accept, revise, or reject). Each gate is graded strictly **PASS**, **FAIL**, **UNRESOLVED**, or **N/A** (where explicitly permitted) with file, line, theorem, and primary-source citations.
 
@@ -487,5 +508,10 @@ the target for a first response is in
 [triage and response](../CONTRIBUTING.md#triage-and-response). The protocol is a written rule
 that no check of the gate executes, a referee or a reviewer can be wrong, and
 no rule can see whether the three lines of a short review were written after
-reading or copied as a formula
-([verification](verification.md#review-protocol-and-the-rule-on-runs)).
+reading or copied as a formula. Likewise, single-account shared-credential
+CODEOWNERS enforcement and off-repository local file-drawer completeness are
+explicitly disclosed `"RESIDUAL_IRREDUCIBLE"` / process-audited boundaries
+bounded by layered verification, immutable referee posting, and the one-way
+freeze switch in `docs/studies/autonomous-budget.json`
+([ADR-0011](adr/0011-mechanism-backed-autonomy-and-provenance-budget.md),
+[verification](verification.md#review-protocol-and-the-rule-on-runs)).

@@ -302,9 +302,12 @@ proposed in [#132](https://github.com/rbeauchamp/acorn/issues/132)).
   until marked ready, and not on a pull request opened under the owner's own
   account), and only the owner's account, the one with write access, merges
   outside pull requests; do not touch them unless the challenge contract
-  explicitly requires it. Governance documents under `docs/` (the
-  [review protocol](docs/review-protocol.md) and the normative ADRs listed in
-  [CODEOWNERS](.github/CODEOWNERS)) and the tracked challenge findings record
+  explicitly requires it. Governance, study, and referee documents under `docs/`
+  (the [review protocol](docs/review-protocol.md),
+  [prior-art review](docs/prior-art-review.md),
+  [canonical referee prompt](docs/referee-prompt.md), all records under
+  `docs/adr/`, and all studies and `docs/studies/autonomous-budget.json` under
+  `docs/studies/`) and the tracked challenge findings record
   (`lean/AcornVerif/ChallengeFindings.lean`) are also the owner's:
   [CODEOWNERS](.github/CODEOWNERS) is the list of every such path, and a
   challenge does not touch a path it names unless its contract explicitly
@@ -499,15 +502,27 @@ every promise is one that an organization of one owner and its agents can keep:
   pull request step and appendix without material post-pipeline claim edits for
   a pipeline-passed ordinary change). A change to what the
   review protocol requires, allows or rules out merges only once the owner
-  has confirmed it. Changes to the trusted-base files listed in
-  [CODEOWNERS](.github/CODEOWNERS) are reviewed by the owner. Until the gate
-  checks it, this holds as a practice: a change to those files prepared by the
-  owner's agents that keeps or tightens a protection is read in full by the
-  agent supervising the work and landed by the agent that coordinates them,
-  under the owner's standing delegation; one that loosens a protection or
-  removes a check is admitted only by the owner's own recorded words; and a
-  pull request from any other account is read on the owner's side, its whole
-  diff, before it is merged. No check enforces any of this yet.
+  has confirmed it. Under
+  [ADR-0011](docs/adr/0011-mechanism-backed-autonomy-and-provenance-budget.md),
+  all trusted-base, meta-governance, target, findings, and study-governance
+  paths listed in [CODEOWNERS](.github/CODEOWNERS) are strict Tier-4 paths with
+  **no autonomous "strictly tightening" carve-out**: apart from the two narrow
+  mechanical Tier-2 operations on `docs/studies/autonomous-budget.json`
+  (tripping the one-way `"status": "active"` -> `"status": "frozen"` emergency
+  freeze switch on any governance breach, or atomic counter increments inside
+  referee-cleared `"standing_refereed_adr0011"` Band-2 or 7-gate Class-B pull
+  requests), every modification to a `.github/CODEOWNERS` path requires explicit
+  human-owner confirmation recorded at a public GitHub URL and full
+  `no-mistakes` LLM Review + LLM Verify (all Tier-4 paths are excluded from
+  `"no_surface_fast_path"` in `.no-mistakes.yaml`), and any pull request from
+  another account is read in full on the owner's side before merge. Because
+  Acorn currently operates under a single owner account whose agents share that
+  account's credentials, CODEOWNERS alone cannot cryptographically separate
+  owner and agent writes—an explicitly disclosed `"RESIDUAL_IRREDUCIBLE"`
+  boundary mitigated by full LLM Verify, immutable fresh-session Referee
+  verdicts posted via [docs/referee-prompt.md](docs/referee-prompt.md), public
+  GitHub confirmation URLs, and retrospective Tier-4 diff auditing
+  ([ADR-0011](docs/adr/0011-mechanism-backed-autonomy-and-provenance-budget.md)).
 - **Keeping the board current:** whoever files or merges a challenge may
   [regenerate the board](docs/challenges.md#regenerating-the-board) in a pull
   request, and the organization's agents do so when they triage, with no
@@ -562,13 +577,18 @@ showed. An entry for a computation that stepped the agent or a learner over
 one or more percepts, by any means, also names the theorem of the pull
 request that checks its value, or says that it was a run and under what
 authorization. Additionally, per
-[ADR-0009](docs/adr/0009-band-2-autopsy-and-read-only-phase-0-comparators.md),
+[ADR-0009](docs/adr/0009-band-2-autopsy-and-read-only-phase-0-comparators.md)
+and [ADR-0011](docs/adr/0011-mechanism-backed-autonomy-and-provenance-budget.md),
 any downstream pull request informed by an off-repository Band-2 autopsy or
-Phase-0 comparator run must link the pre-registered tracking-issue batch
-manifest(s) and verbatim logged outcomes on its `Computations on the agent:`
-line. Where none was made and no such off-repository run informed the change,
-it says so. No check can see an evaluation made on a contributor's machine, so
-this is a written rule and the list is its trace
+Phase-0 comparator run—including every Class-A ex-ante primary-source entry and
+every Class-B structural default—must link the canonical per-bottleneck
+tracking-issue (`#19`/`#17`/`#18`/`#15`/`#170`) batch manifest(s), verbatim
+logged outcomes, and (for Class B) committed `docs/studies/class-b/<slug>/`
+dossier on its `Computations on the agent:` line. Where none was made and no
+such off-repository run informed the change, it says so. No check can see an
+evaluation made on a contributor's machine, so this is a written
+`"RESIDUAL_IRREDUCIBLE"` / process-audited rule whose trace is the PR listing
+and canonical OR tracking-issue ledger
 ([verification](docs/verification.md#review-protocol-and-the-rule-on-runs)).
 
 ### Running a program
@@ -637,12 +657,15 @@ reported open with that reason, and that drive is not made.
 The rule is an instruction, which the people and agents who work on Acorn
 follow. No program refuses the run. For the narrow off-repository standing
 read-only comparator rule (unmodified `main` `wire-agent` inside Phase-0
-sandboxes for unlanded candidates) and prospective pre-bundled Band-2 autopsy scopes, see
-[Phase-0 exploratory falsification sandbox](#phase-0-exploratory-falsification-sandbox)
-and [ADR-0009](docs/adr/0009-band-2-autopsy-and-read-only-phase-0-comparators.md);
-neither grant ever applies to Band-1 proof authoring, pull-request preparation,
-`.no-mistakes.yaml`'s closed drive list, or any `no-mistakes` review,
-verification, or repair step.
+sandboxes for unlanded candidates), prospective pre-bundled Band-2 autopsy
+scopes, and bounded referee-cleared standing Band-2 authorization
+(`"standing_refereed_adr0011"`), see
+[Phase-0 exploratory falsification sandbox](#phase-0-exploratory-falsification-sandbox),
+[ADR-0009](docs/adr/0009-band-2-autopsy-and-read-only-phase-0-comparators.md),
+and [ADR-0011](docs/adr/0011-mechanism-backed-autonomy-and-provenance-budget.md);
+none of these off-repository scopes ever applies to Band-1 proof authoring,
+pull-request preparation, `.no-mistakes.yaml`'s closed drive list, or any
+`no-mistakes` review, verification, or repair step.
 
 ### Proof-shaped specifications
 
@@ -808,42 +831,58 @@ maintainer triage to record clearance before blind referee assignment).
   Stage-2 validation against unseen target worlds runs strictly under Acorn's
   public-protocol / blind-worlds certification boundary described in
   [prior art and discovery](docs/prior-art-review.md#prior-art-and-discovery).
-- **Structured explanation vetting (`hard-to-vary`), pre-bundled Band-2 autopsies, and no-parameter-promotion rule:** for
+- **Structured explanation vetting (`hard-to-vary`), pre-bundled Band-2 autopsies, and Three-Class Parameter Provenance Taxonomy:** for
   post-diagnostic Band-2 autopsies and pre-formalization discovery explanations,
   use [`rbeauchamp/hard-to-vary`](https://github.com/rbeauchamp/hard-to-vary) in
   empirical mode (via `/verify-explanation` and `hard-to-vary check`) to lock
   code premises, counterfactual minimality, local rigidity, and pre-registered
-  novel predictions before committing formalization budget; like any Phase-0
-  sandbox artifact, those reports stay outside `acorn/` and carry zero formal
-  correctness or acceptance standing. Per
-  [ADR-0009](docs/adr/0009-band-2-autopsy-and-read-only-phase-0-comparators.md),
-  prospectively every new Band-2 `protocol.md` pre-registration that explicitly
-  declares this clause pre-bundles one bounded post-run `hard-to-vary` autopsy
-  budget inside the same owner sign-off (at most `120` runs across at most `2`
+  novel predictions before committing formalization budget; exploratory reports
+  carry zero formal correctness or acceptance standing (`acceptance_standing: "none"`),
+  and only committed Class-B dossiers under `docs/studies/class-b/<slug>/`
+  enter `acorn/` under [ADR-0011](docs/adr/0011-mechanism-backed-autonomy-and-provenance-budget.md).
+  Per [ADR-0009](docs/adr/0009-band-2-autopsy-and-read-only-phase-0-comparators.md)
+  and [ADR-0011](docs/adr/0011-mechanism-backed-autonomy-and-provenance-budget.md),
+  prospectively every new Band-2 `protocol.md` pre-registration declaring the
+  clause pre-bundles one bounded post-run `hard-to-vary` autopsy budget inside
+  its authorization—either explicit owner sign-off or bounded Tier-2 standing
+  referee-cleared authorization (`"standing_refereed_adr0011"`, governed by
+  cumulative caps and the deterministic orphan-study lock in
+  `docs/studies/autonomous-budget.json`)—at most `120` runs across at most `2`
   pre-registered batches and `4` CPU-hours, fresh SHA-256 seeds strictly
   disjoint from every tracked `docs/studies/*/seeds.txt`, strictly
   off-repository disposable clones with zero in-checkout builds or runs and
   never `acorn-viewer`, `acorn-core`, or `microduck-host`,
   `acceptance_standing: "none"`, pre-execution manifest registration and
   unconditional verbatim logging—including negative, inconclusive, or abandoned
-  batches—on the tracking issue); pre-`ADR-0009` completed studies whose
-  immutable `protocol.md` excluded autopsy runs (including
+  batches—on the canonical tracking issue; pre-`ADR-0009` completed studies
+  whose immutable `protocol.md` excluded autopsy runs (including
   `docs/studies/r2a2cap-v2-band2-diagnostic/protocol.md`) still require
-  separate explicit owner run authorization naming that autopsy scope unless
-  recorded separately by the owner. **Hard no-parameter-promotion rule:** no
-  hyperparameter, tuning constant, schedule, or discrete capacity, width, or
-  threshold parameter selected from any off-repository sweep (Band-2 autopsy,
-  perturbation sweep, or Phase-0 sandbox—such as exploration rates, initial log
-  step sizes, meta step sizes, overshoot budgets, discount factors, pole
-  schedules, bank widths, bucket counts, fan-in, or maturity thresholds) may be
-  promoted into `acorn/` without explicit owner confirmation—even on
-  non-discovery, prior-art, or repair pull requests where Discovery Gate U8
-  does not apply. Autonomous post-autopsy pull requests are restricted strictly
-  to zero-parameter-promotion structural defect fixes verified under Band-1
-  zero-run proofs, and any downstream pull request informed by an
-  off-repository Band-2 autopsy or Phase-0 comparator run must link the
-  pre-registered tracking-issue batch manifest(s) and verbatim logged outcomes
-  on its `Computations on the agent:` line.
+  separate explicit owner run authorization unless recorded separately by the
+  owner. **Three-Class Parameter Provenance Taxonomy ([ADR-0011](docs/adr/0011-mechanism-backed-autonomy-and-provenance-budget.md)):**
+  across all runtime, learner, and agent code (`packages/**`, `lean/Acorn/**`,
+  `lean/Entry/**`, `lean/NativeApp/**`) and all non-discovery pull requests,
+  every constant is classified by the fresh-session Referee as **Class A**
+  (`0` budget: ex-ante closed-form/IEEE-754/identity derivation, verbatim
+  same-quantity reuse in the same subsystem on `main`, or verbatim canonical
+  paper constant logged ex-ante on `#19`/`#17`/`#18`/`#15`/`#170` before runs
+  begin), **Class B** (strictly budgeted new structural defaults inside a
+  genuinely new or repaired causal mechanism clearing all seven fail-closed
+  gates—numeric parity, committed `hard-to-vary` EMPIRICAL `VERIFIED 5/5`
+  dossier + `raw-manifest.sha256` under `docs/studies/class-b/<slug>/` +
+  canonical OR ledger, `[c/2, 2c]` effective-quantity plateau over `main`,
+  structurally distinct *O*\_novel, full Band-1 zero-run gate + **U7**,
+  immutable GitHub-posted Referee verdict via
+  [docs/referee-prompt.md](docs/referee-prompt.md), and atomic
+  `docs/studies/autonomous-budget.json` counter increment while
+  `"status": "active"`), or **Class C** (Tier-4 permanently blocked
+  autonomously: any scalar/capacity/width/schedule retuning without a new causal
+  mechanism, any constant failing `[c/2, 2c]` dominance over `main`, any
+  Band-2-only fit without *O*\_novel, or any promotion after caps or while
+  `"status": "frozen"`). Every downstream pull request informed by an
+  off-repository Band-2 autopsy or Phase-0 run must link its canonical
+  tracking-issue batch manifest(s) and verbatim logged outcomes on its
+  `Computations on the agent:` line; any single breach immediately trips the
+  one-way `"status": "active"` -> `"status": "frozen"` freeze switch.
 
 ### Deliverable placement
 
