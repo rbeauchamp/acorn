@@ -144,7 +144,7 @@ theorem r2a2CapEnvelope_rejects_mutated_prev (w : WireInterface) :
     (schemaTagOf r2a2CapFamilyId r2a2CapEnvelopeVersion (ctx.fill altPrev)) rest hNe
 
 theorem r2a2CapSchemaTag_distinct_from_active_v2_and_family :
-    r2a2CapSchemaTag = 0xa567645b9b4d61cd ∧
+    r2a2CapSchemaTag = 0x1b0ae29e650a34d4 ∧
     r2a2CapSchemaTag ≠ r2a2CapFamilyId ∧
     r2a2CapSchemaTag ∉ Acorn.V2.Agent.allActiveSchemaTags ∧
     (r2a2CapSchemaTag :: Acorn.V2.Agent.allActiveSchemaTags).Nodup := by
@@ -156,6 +156,144 @@ theorem r2a2CapEnvelope_rejects_preOr4SchemaTag (w : WireInterface) (rest : List
         u64Codec.encode 0xc12b68683c7751eb ++ rest) =
       .error .schemaMismatch :=
   r2a2CapEnvelope_rejects_badSchemaTag w 0xc12b68683c7751eb rest (by decide)
+
+theorem r2a2CapEnvelope_rejects_pre605SchemaTag (w : WireInterface) (rest : List UInt8) :
+    r2a2CapDecodeSnapshot w
+      (u64Codec.encode envelopeMagicWord ++ u32Codec.encode r2a2CapEnvelopeVersion ++
+        u64Codec.encode 0xa567645b9b4d61cd ++ rest) =
+      .error .schemaMismatch :=
+  r2a2CapEnvelope_rejects_badSchemaTag w 0xa567645b9b4d61cd rest (by decide)
+
+theorem r2a2CapEnvelope_rejects_negative_sigmaR (w : WireInterface)
+    (rng : Acorn.CompactTrunk.NonZeroXoshiro) (stepCount : Fin r2a2CapMaturityCap)
+    (gtAccrual : Acorn.DiagonalRtu.Finite32) (badSigma : Binary32) (hNeg : badSigma.Negative)
+    (tail : List UInt8)
+    (hLen : (Acorn.CompactTrunk.xoshiroFormat.encode rng ++
+        maturityFormat.encode stepCount ++
+        Acorn.DiagonalRtu.finite32Format.encode gtAccrual ++
+        binary32Codec.encode badSigma ++ tail).length ≤
+      r2a2CapMaxPayloadBytes w.iface.maxActions.word.toNat) :
+    let payload :=
+      Acorn.CompactTrunk.xoshiroFormat.encode rng ++
+        maturityFormat.encode stepCount ++
+        Acorn.DiagonalRtu.finite32Format.encode gtAccrual ++
+        binary32Codec.encode badSigma ++ tail
+    r2a2CapDecodeSnapshot w
+      (envelopeHeaderFormat.encode
+          ⟨r2a2CapEnvelopeVersion, r2a2CapSchemaTag, payload.length.toUInt32⟩ ++ payload) =
+      .error .invalidPayload := by
+  intro payload
+  let env : Envelope (r2a2CapEnvelopeSpec w) := ⟨payload, hLen⟩
+  have hEnvDec : decodeEnvelopeBytes (r2a2CapEnvelopeSpec w)
+      (envelopeHeaderFormat.encode
+          ⟨r2a2CapEnvelopeVersion, r2a2CapSchemaTag, payload.length.toUInt32⟩ ++ payload) =
+      .ok (env, []) := by
+    rw [decodeEnvelopeBytes_ok_iff]
+    simpa only [envelopeFormat, admittedEnvelopeHeaderFormat, Format.filterMap,
+      r2a2CapEnvelopeSpec, List.append_nil] using
+      (envelopeFormat_exact (r2a2CapEnvelopeSpec w)).lawful env []
+  have hXosh := Acorn.CompactTrunk.xoshiroFormat_boundedExact.exact.lawful rng
+    (maturityFormat.encode stepCount ++
+      (Acorn.DiagonalRtu.finite32Format.encode gtAccrual ++
+        (binary32Codec.encode badSigma ++ tail)))
+  have hMat : maturityFormat.decode
+      (maturityFormat.encode stepCount ++
+        (Acorn.DiagonalRtu.finite32Format.encode gtAccrual ++
+          (binary32Codec.encode badSigma ++ tail))) =
+      some (stepCount,
+        Acorn.DiagonalRtu.finite32Format.encode gtAccrual ++
+          (binary32Codec.encode badSigma ++ tail)) :=
+    (Format.fin_boundedExact 2 r2a2CapMaturityCap (by decide)).exact.lawful stepCount _
+  have hGt := Acorn.DiagonalRtu.finite32Format_boundedExact.exact.lawful gtAccrual
+    (binary32Codec.encode badSigma ++ tail)
+  have hSigNone : nonnegFinite32Format.decode (binary32Codec.encode badSigma ++ tail) = none :=
+    nonnegFinite32Format_decode_refuses_negative badSigma tail hNeg
+  have hMetaNone : r2a2CapMetaFormat.decode payload = none := by
+    have hAssoc : payload =
+        Acorn.CompactTrunk.xoshiroFormat.encode rng ++
+          (maturityFormat.encode stepCount ++
+            (Acorn.DiagonalRtu.finite32Format.encode gtAccrual ++
+              (binary32Codec.encode badSigma ++ tail))) := by
+      simp only [payload, List.append_assoc]
+    rw [hAssoc]
+    unfold r2a2CapMetaFormat Format.pair
+    dsimp only
+    simp only [hXosh, hMat, hGt, hSigNone, bind, Option.bind]
+  have hStateNone : (r2a2CapStateFormat w).decode payload = none := by
+    unfold r2a2CapStateFormat Format.map Format.filterMap Format.pair
+    dsimp only
+    rw [hMetaNone]
+    rfl
+  unfold r2a2CapDecodeSnapshot decodeEnvelopeExact
+  rw [hEnvDec]
+  simp only [List.isEmpty_nil, ↓reduceIte, decodeEnvelopePayloadExact, env, hStateNone,
+    bind, Except.bind]
+
+theorem r2a2CapEnvelope_rejects_negZero_sigmaR (w : WireInterface)
+    (rng : Acorn.CompactTrunk.NonZeroXoshiro) (stepCount : Fin r2a2CapMaturityCap)
+    (gtAccrual : Acorn.DiagonalRtu.Finite32) (tail : List UInt8)
+    (hLen : (Acorn.CompactTrunk.xoshiroFormat.encode rng ++
+        maturityFormat.encode stepCount ++
+        Acorn.DiagonalRtu.finite32Format.encode gtAccrual ++
+        binary32Codec.encode ⟨0x80000000⟩ ++ tail).length ≤
+      r2a2CapMaxPayloadBytes w.iface.maxActions.word.toNat) :
+    let payload :=
+      Acorn.CompactTrunk.xoshiroFormat.encode rng ++
+        maturityFormat.encode stepCount ++
+        Acorn.DiagonalRtu.finite32Format.encode gtAccrual ++
+        binary32Codec.encode ⟨0x80000000⟩ ++ tail
+    r2a2CapDecodeSnapshot w
+      (envelopeHeaderFormat.encode
+          ⟨r2a2CapEnvelopeVersion, r2a2CapSchemaTag, payload.length.toUInt32⟩ ++ payload) =
+      .error .invalidPayload :=
+  r2a2CapEnvelope_rejects_negative_sigmaR w rng stepCount gtAccrual ⟨0x80000000⟩ (by decide)
+    tail hLen
+
+private theorem format_decodeInto_refuses_bad {α : Type} (fmt : Format α)
+    (hLaw : fmt.Lawful) (pref : List α) (badBytes tail : List UInt8)
+    (hBad : fmt.decode (badBytes ++ tail) = none) :
+    ∀ rem rev, fmt.decodeInto (pref.length + (rem + 1))
+      (pref.flatMap fmt.encode ++ badBytes ++ tail) rev = none := by
+  induction pref with
+  | nil =>
+    intro rem rev
+    simp only [List.length_nil, List.flatMap_nil, List.nil_append,
+      Format.decodeInto, hBad, bind, Option.bind]
+  | cons hd tl ih =>
+    intro rem rev
+    have hLen : (hd :: tl).length + (rem + 1) = (tl.length + (rem + 1)) + 1 := by
+      simp only [List.length_cons]
+      omega
+    rw [hLen]
+    have hAssoc : (hd :: tl).flatMap fmt.encode ++ badBytes ++ tail =
+        fmt.encode hd ++ (tl.flatMap fmt.encode ++ badBytes ++ tail) := by
+      simp only [List.flatMap_cons, List.append_assoc]
+    rw [hAssoc, Format.decodeInto, hLaw hd _]
+    exact ih rem (hd :: rev)
+
+theorem nonnegFinite32Format_vector_rejects_negative (n : Nat) (pref : List NonnegFinite32)
+    (hLt : pref.length < n) (bad : Binary32) (hNeg : bad.Negative) (tail : List UInt8) :
+    (nonnegFinite32Format.vector n).decode
+      (pref.flatMap nonnegFinite32Format.encode ++ binary32Codec.encode bad ++ tail) = none := by
+  have hSplit : n = pref.length + ((n - pref.length - 1) + 1) := by omega
+  rw [hSplit]
+  unfold Format.vector
+  dsimp only
+  have hNone := format_decodeInto_refuses_bad nonnegFinite32Format
+    nonnegFinite32Format_boundedExact.exact.lawful pref (binary32Codec.encode bad) tail
+    (nonnegFinite32Format_decode_refuses_negative bad tail hNeg) (n - pref.length - 1) []
+  split
+  · rfl
+  · rename_i hSome
+    rw [hNone] at hSome
+    contradiction
+
+theorem nonnegFinite32Format_vector_rejects_negZero (n : Nat) (pref : List NonnegFinite32)
+    (hLt : pref.length < n) (tail : List UInt8) :
+    (nonnegFinite32Format.vector n).decode
+      (pref.flatMap nonnegFinite32Format.encode ++
+        binary32Codec.encode ⟨0x80000000⟩ ++ tail) = none :=
+  nonnegFinite32Format_vector_rejects_negative n pref hLt ⟨0x80000000⟩ (by decide) tail
 
 def runRawTrace (w : WireInterface) :
     WireState w → List (PolyPercept w.iface) → List (PolyAction w.iface) × WireState w

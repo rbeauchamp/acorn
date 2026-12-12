@@ -928,6 +928,26 @@ theorem r2a2CapStepPolyBound_forWire (w : Acorn.Wire.WireInterface) :
 
 private theorem binary32_zero_finite : Binary32.zero.Finite := by decide
 
+private theorem binary32_zero_nonnegFinite : NonnegFinite Binary32.zero :=
+  ⟨by decide, by decide⟩
+
+private theorem defaultLambdaV_nonnegFinite : NonnegFinite defaultLambdaV :=
+  ⟨by decide, by decide⟩
+
+private theorem defaultOneMinusLambdaV_nonnegFinite : NonnegFinite defaultOneMinusLambdaV :=
+  ⟨by decide, by decide⟩
+
+private theorem nonnegFinite_iff_lt_posInf (x : Binary32) :
+    NonnegFinite x ↔ x.bits.toNat < 0x7f800000 := by
+  have hlt := x.bits.toNat_lt
+  have hmag : x.magnitude = x.bits.toNat % 2 ^ 31 := by
+    unfold Binary32.magnitude
+    rw [UInt32.toNat_and]
+    exact Nat.and_two_pow_sub_one_eq_mod x.bits.toNat 31
+  unfold NonnegFinite Binary32.Finite Binary32.Negative
+  rw [hmag]
+  omega
+
 private theorem isFiniteBits32_iff_finite (x : Binary32) :
     isFiniteBits32 x.bits = true ↔ x.Finite := by
   have hlt := x.bits.toNat_lt
@@ -969,36 +989,384 @@ private theorem abs32_finite (x : Binary32) (hx : x.Finite) : (abs32 x).Finite :
   unfold Binary32.Finite at hx ⊢
   rwa [hMag]
 
-private theorem maxEmaUpdate_default_finite (lv oneMinusLv vOld mag : Binary32) :
-    (maxEmaUpdate defaultR2A2CapOps lv oneMinusLv vOld mag).Finite := by
+private theorem abs32_not_negative (x : Binary32) : ¬ (abs32 x).Negative := by
+  unfold abs32 Binary32.Negative
+  rw [UInt32.toNat_and]
+  have hlt : x.bits.toNat &&& (0x7fffffff : UInt32).toNat < 2 ^ 31 :=
+    Nat.lt_of_le_of_lt Nat.and_le_right (by decide)
+  omega
+
+private theorem abs32_nonnegFinite (x : Binary32) (hx : x.Finite) : NonnegFinite (abs32 x) :=
+  ⟨abs32_finite x hx, abs32_not_negative x⟩
+
+private def UnpackedNonneg : Float.Model.UnpackedFloat → Prop
+  | .zero .positive => True
+  | .finite .positive _ _ _ => True
+  | .infinity .positive => True
+  | _ => False
+
+private def UnpackedNonnegFin : Float.Model.UnpackedFloat → Prop
+  | .zero .positive => True
+  | .finite .positive _ e _ => (e + 127 + 23).toNat < 255
+  | _ => False
+
+private theorem roundWithAccuracy_pos_nonneg (spec : Float.Model.Format) (m : Nat) (e : Int)
+    (acc : Float.Model.UnpackedFloat.Accuracy) :
+    UnpackedNonneg (Float.Model.UnpackedFloat.roundWithAccuracy spec .positive m e acc) := by
+  unfold Float.Model.UnpackedFloat.roundWithAccuracy
+  dsimp only
+  split <;> trivial
+
+private theorem packComponents_pos_lt (ee : BitVec 8) (mm : BitVec 23) (hee : ee.toNat < 255) :
+    (Float.Model.UnpackedFloat.packComponents Float.Model.Format.binary32 .positive ee mm).toNat <
+      0x7f800000 := by
+  change (0#1 ++ ee ++ mm).toNat < 0x7f800000
+  simp only [BitVec.toNat_append, BitVec.toNat_ofNat, Nat.shiftLeft_eq]
+  have hmm : mm.toNat < 2 ^ 23 := mm.isLt
+  rw [Nat.zero_mod, Nat.zero_mul, Nat.zero_or, Nat.mul_comm, ← Nat.two_pow_add_eq_or_of_lt hmm]
+  omega
+
+private theorem pack_nonneg_le_posInf (u : Float.Model.UnpackedFloat) (hu : UnpackedNonneg u) :
+    (Float.Model.UnpackedFloat.pack Float.Model.Format.binary32 u).toNat ≤ 0x7f800000 := by
+  cases u with
+  | notANumber => cases hu
+  | infinity s =>
+    cases s with
+    | negative => cases hu
+    | positive => decide
+  | zero s =>
+    cases s with
+    | negative => cases hu
+    | positive => decide
+  | finite s m e hm =>
+    cases s with
+    | negative => cases hu
+    | positive =>
+      unfold Float.Model.UnpackedFloat.pack
+      dsimp only
+      split
+      · decide
+      · rename_i hNotOv
+        split
+        · have hee : (BitVec.ofNat Float.Model.Format.binary32.exponentBits
+              (e + ↑Float.Model.Format.binary32.exponentBias +
+                ↑Float.Model.Format.binary32.mantissaBitsWithoutImplicit).toNat).toNat < 255 := by
+            change (e + 127 + 23).toNat % 256 < 255
+            change ¬ 256 ≤ (e + 127 + 23).toNat + 1 at hNotOv
+            omega
+          exact Nat.le_of_lt (packComponents_pos_lt _ _ hee)
+        · exact Nat.le_of_lt (packComponents_pos_lt _ _ (by decide))
+
+private theorem unpack_of_le_posInf (b : BitVec 32) (hb : b.toNat ≤ 0x7f800000) :
+    UnpackedNonneg (Float.Model.UnpackedFloat.unpack Float.Model.Format.binary32 b) := by
+  have hSign : Float.Model.UnpackedFloat.unpackSign (spec := Float.Model.Format.binary32) b = 0#1 := by
+    apply BitVec.eq_of_toNat_eq
+    change (b.toNat >>> 31) % 2 = 0
+    rw [Nat.shiftRight_eq_div_pow]
+    omega
+  have hSignPos : Float.Model.UnpackedFloat.Sign.ofBitVec
+      (Float.Model.UnpackedFloat.unpackSign (spec := Float.Model.Format.binary32) b) = .positive := by
+    rw [hSign]
+    rfl
+  unfold Float.Model.UnpackedFloat.unpack
+  dsimp only
+  rw [hSignPos]
+  split
+  · rename_i hExp
+    have hExpNat : b.toNat / 2 ^ 23 % 256 = 255 := by
+      have h := congrArg BitVec.toNat hExp
+      change (b.toNat >>> 23) % 256 = 255 at h
+      rwa [Nat.shiftRight_eq_div_pow] at h
+    have hMant : Float.Model.UnpackedFloat.unpackMantissa (spec := Float.Model.Format.binary32) b = 0#23 := by
+      apply BitVec.eq_of_toNat_eq
+      change b.toNat % 2 ^ 23 = 0
+      omega
+    rw [ite_eq_left hMant]
+    trivial
+  · split
+    · split <;> trivial
+    · trivial
+
+private theorem pack_nonnegFin_lt_posInf (u : Float.Model.UnpackedFloat) (hu : UnpackedNonnegFin u) :
+    (Float.Model.UnpackedFloat.pack Float.Model.Format.binary32 u).toNat < 0x7f800000 := by
+  cases u with
+  | notANumber => cases hu
+  | infinity _ => cases hu
+  | zero s =>
+    cases s with
+    | negative => cases hu
+    | positive => decide
+  | finite s m e hm =>
+    cases s with
+    | negative => cases hu
+    | positive =>
+      unfold UnpackedNonnegFin at hu
+      have hNotOv : ¬ 2 ^ Float.Model.Format.binary32.exponentBits ≤
+          (e + ↑Float.Model.Format.binary32.exponentBias +
+            ↑Float.Model.Format.binary32.mantissaBitsWithoutImplicit).toNat + 1 := by
+        change ¬ 256 ≤ (e + 127 + 23).toNat + 1
+        omega
+      unfold Float.Model.UnpackedFloat.pack
+      dsimp only
+      rw [ite_eq_right hNotOv]
+      split
+      · have hee : (BitVec.ofNat Float.Model.Format.binary32.exponentBits
+            (e + ↑Float.Model.Format.binary32.exponentBias +
+              ↑Float.Model.Format.binary32.mantissaBitsWithoutImplicit).toNat).toNat < 255 := by
+          change (e + 127 + 23).toNat % 256 < 255
+          omega
+        exact packComponents_pos_lt _ _ hee
+      · exact packComponents_pos_lt _ _ (by decide)
+
+private theorem unpack_of_lt_posInf (b : BitVec 32) (hb : b.toNat < 0x7f800000) :
+    UnpackedNonnegFin (Float.Model.UnpackedFloat.unpack Float.Model.Format.binary32 b) := by
+  have hSign : Float.Model.UnpackedFloat.unpackSign (spec := Float.Model.Format.binary32) b = 0#1 := by
+    apply BitVec.eq_of_toNat_eq
+    change (b.toNat >>> 31) % 2 = 0
+    rw [Nat.shiftRight_eq_div_pow]
+    omega
+  have hSignPos : Float.Model.UnpackedFloat.Sign.ofBitVec
+      (Float.Model.UnpackedFloat.unpackSign (spec := Float.Model.Format.binary32) b) = .positive := by
+    rw [hSign]
+    rfl
+  have hExpLt : (Float.Model.UnpackedFloat.unpackExponent (spec := Float.Model.Format.binary32) b).toNat < 255 := by
+    change (b.toNat >>> 23) % 256 < 255
+    rw [Nat.shiftRight_eq_div_pow]
+    omega
+  have hExpNe : Float.Model.UnpackedFloat.unpackExponent (spec := Float.Model.Format.binary32) b ≠
+      -1#Float.Model.Format.binary32.exponentBits := by
+    intro hExp
+    have h := congrArg BitVec.toNat hExp
+    change (Float.Model.UnpackedFloat.unpackExponent (spec := Float.Model.Format.binary32) b).toNat = 255 at h
+    omega
+  unfold Float.Model.UnpackedFloat.unpack
+  dsimp only
+  rw [hSignPos, ite_eq_right hExpNe]
+  split
+  · rename_i hExpZero
+    split
+    · trivial
+    · unfold UnpackedNonnegFin
+      have h0 : (Float.Model.UnpackedFloat.unpackExponent (spec := Float.Model.Format.binary32) b).toNat = 0 := by
+        rw [hExpZero]; rfl
+      change (((Float.Model.UnpackedFloat.unpackExponent (spec := Float.Model.Format.binary32) b).toNat : Int) -
+        (127 + 23) + 1 + 127 + 23).toNat < 255
+      rw [h0]
+      decide
+  · unfold UnpackedNonnegFin
+    change (((Float.Model.UnpackedFloat.unpackExponent (spec := Float.Model.Format.binary32) b).toNat : Int) -
+      (127 + 23) + 127 + 23).toNat < 255
+    omega
+
+private theorem unpacked_mul_nonneg (u₁ u₂ : Float.Model.UnpackedFloat)
+    (h₁ : UnpackedNonnegFin u₁) (h₂ : UnpackedNonnegFin u₂) :
+    UnpackedNonneg (Float.Model.UnpackedFloat.mul Float.Model.Format.binary32 u₁ u₂) := by
+  cases u₁ with
+  | notANumber => cases h₁
+  | infinity _ => cases h₁
+  | zero s₁ =>
+    cases s₁ with
+    | negative => cases h₁
+    | positive =>
+      cases u₂ with
+      | notANumber => cases h₂
+      | infinity _ => cases h₂
+      | zero s₂ =>
+        cases s₂ with
+        | negative => cases h₂
+        | positive => trivial
+      | finite s₂ _ _ _ =>
+        cases s₂ with
+        | negative => cases h₂
+        | positive => trivial
+  | finite s₁ m₁ e₁ hm₁ =>
+    cases s₁ with
+    | negative => cases h₁
+    | positive =>
+      cases u₂ with
+      | notANumber => cases h₂
+      | infinity _ => cases h₂
+      | zero s₂ =>
+        cases s₂ with
+        | negative => cases h₂
+        | positive => trivial
+      | finite s₂ m₂ e₂ hm₂ =>
+        cases s₂ with
+        | negative => cases h₂
+        | positive =>
+          exact roundWithAccuracy_pos_nonneg Float.Model.Format.binary32 (m₁ * m₂) (e₁ + e₂) .exact
+
+private theorem decreaseExponent_fst_pos (m : Nat) (e target : Int) (hm : 0 < m) :
+    0 < (Float.Model.UnpackedFloat.decreaseExponent m e target).1 := by
+  unfold Float.Model.UnpackedFloat.decreaseExponent
+  dsimp only
+  rw [Nat.shiftLeft_eq]
+  exact Nat.mul_pos hm (Nat.two_pow_pos _)
+
+private theorem unpacked_add_nonneg (u₁ u₂ : Float.Model.UnpackedFloat)
+    (h₁ : UnpackedNonneg u₁) (h₂ : UnpackedNonneg u₂) :
+    UnpackedNonneg (Float.Model.UnpackedFloat.add Float.Model.Format.binary32 u₁ u₂) := by
+  cases u₁ with
+  | notANumber => cases h₁
+  | infinity s₁ =>
+    cases s₁ with
+    | negative => cases h₁
+    | positive =>
+      cases u₂ with
+      | notANumber => cases h₂
+      | infinity s₂ =>
+        cases s₂ with
+        | negative => cases h₂
+        | positive => trivial
+      | zero s₂ =>
+        cases s₂ with
+        | negative => cases h₂
+        | positive => trivial
+      | finite s₂ _ _ _ =>
+        cases s₂ with
+        | negative => cases h₂
+        | positive => trivial
+  | zero s₁ =>
+    cases s₁ with
+    | negative => cases h₁
+    | positive =>
+      cases u₂ with
+      | notANumber => cases h₂
+      | infinity s₂ =>
+        cases s₂ with
+        | negative => cases h₂
+        | positive => trivial
+      | zero s₂ =>
+        cases s₂ with
+        | negative => cases h₂
+        | positive => trivial
+      | finite s₂ _ _ _ =>
+        cases s₂ with
+        | negative => cases h₂
+        | positive => trivial
+  | finite s₁ m₁ e₁ hm₁ =>
+    cases s₁ with
+    | negative => cases h₁
+    | positive =>
+      cases u₂ with
+      | notANumber => cases h₂
+      | infinity s₂ =>
+        cases s₂ with
+        | negative => cases h₂
+        | positive => trivial
+      | zero s₂ =>
+        cases s₂ with
+        | negative => cases h₂
+        | positive => trivial
+      | finite s₂ m₂ e₂ hm₂ =>
+        cases s₂ with
+        | negative => cases h₂
+        | positive =>
+          unfold Float.Model.UnpackedFloat.add
+          dsimp only
+          have hp1 := decreaseExponent_fst_pos m₁ e₁ (min e₁ e₂) hm₁
+          have hp2 := decreaseExponent_fst_pos m₂ e₂ (min e₁ e₂) hm₂
+          have hSumPos : 0 <
+              Float.Model.UnpackedFloat.Sign.positive.apply
+                ↑(Float.Model.UnpackedFloat.decreaseExponent m₁ e₁ (min e₁ e₂)).1 +
+              Float.Model.UnpackedFloat.Sign.positive.apply
+                ↑(Float.Model.UnpackedFloat.decreaseExponent m₂ e₂ (min e₁ e₂)).1 := by
+            simp only [Float.Model.UnpackedFloat.Sign.apply]
+            omega
+          have hCmp : compare
+              (Float.Model.UnpackedFloat.Sign.positive.apply
+                ↑(Float.Model.UnpackedFloat.decreaseExponent m₁ e₁ (min e₁ e₂)).1 +
+              Float.Model.UnpackedFloat.Sign.positive.apply
+                ↑(Float.Model.UnpackedFloat.decreaseExponent m₂ e₂ (min e₁ e₂)).1) 0 = .gt :=
+            Int.compare_eq_gt.mpr hSumPos
+          unfold Float.Model.UnpackedFloat.normalize
+          rw [hCmp]
+          exact roundWithAccuracy_pos_nonneg Float.Model.Format.binary32 _ _ .exact
+
+private theorem binary32_mul_le_posInf (a b : Binary32) (ha : NonnegFinite a) (hb : NonnegFinite b) :
+    (a.mul b).bits.toNat ≤ 0x7f800000 := by
+  have haLt : a.bits.toBitVec.toNat < 0x7f800000 := (nonnegFinite_iff_lt_posInf a).mp ha
+  have hbLt : b.bits.toBitVec.toNat < 0x7f800000 := (nonnegFinite_iff_lt_posInf b).mp hb
+  have hpA := pack_nonnegFin_lt_posInf _ (unpack_of_lt_posInf a.bits.toBitVec haLt)
+  have hpB := pack_nonnegFin_lt_posInf _ (unpack_of_lt_posInf b.bits.toBitVec hbLt)
+  exact pack_nonneg_le_posInf _
+    (unpacked_mul_nonneg _ _ (unpack_of_lt_posInf _ hpA) (unpack_of_lt_posInf _ hpB))
+
+private theorem binary32_add_le_posInf (a b : Binary32)
+    (ha : a.bits.toNat ≤ 0x7f800000) (hb : b.bits.toNat ≤ 0x7f800000) :
+    (a.add b).bits.toNat ≤ 0x7f800000 := by
+  have hpA := pack_nonneg_le_posInf _ (unpack_of_le_posInf a.bits.toBitVec ha)
+  have hpB := pack_nonneg_le_posInf _ (unpack_of_le_posInf b.bits.toBitVec hb)
+  exact pack_nonneg_le_posInf _
+    (unpacked_add_nonneg _ _ (unpack_of_le_posInf _ hpA) (unpack_of_le_posInf _ hpB))
+
+private theorem admitOp_default_nonnegFinite_of_le_posInf (x : Binary32)
+    (hx : x.bits.toNat ≤ 0x7f800000) :
+    NonnegFinite (admitOp defaultR2A2CapOps x) := by
+  unfold admitOp defaultR2A2CapOps admitWord32
+  dsimp only
+  by_cases h : isFiniteBits32 x.bits = true
+  · rw [ite_eq_left h]
+    have hFin : x.Finite := (isFiniteBits32_iff_finite x).mp h
+    have hNotNeg : ¬ x.Negative := by
+      unfold Binary32.Negative
+      omega
+    exact ⟨hFin, hNotNeg⟩
+  · rw [ite_eq_right h]
+    exact binary32_zero_nonnegFinite
+
+private theorem admitOp_default_nonnegFinite (x : Binary32) (hx : NonnegFinite x) :
+    NonnegFinite (admitOp defaultR2A2CapOps x) :=
+  admitOp_default_nonnegFinite_of_le_posInf x (Nat.le_of_lt ((nonnegFinite_iff_lt_posInf x).mp hx))
+
+private theorem maxEmaUpdate_default_nonnegFinite (lv oneMinusLv vOld mag : Binary32)
+    (hlv : NonnegFinite lv) (hom : NonnegFinite oneMinusLv) (hv : NonnegFinite vOld) :
+    NonnegFinite (maxEmaUpdate defaultR2A2CapOps lv oneMinusLv vOld mag) := by
+  have hm : NonnegFinite (abs32 (admitOp defaultR2A2CapOps mag)) :=
+    abs32_nonnegFinite _ (admitOp_default_finite mag)
+  have hvOld : NonnegFinite (admitOp defaultR2A2CapOps vOld) :=
+    admitOp_default_nonnegFinite vOld hv
+  have h1 : (oneMinusLv.mul (admitOp defaultR2A2CapOps vOld)).bits.toNat ≤ 0x7f800000 :=
+    binary32_mul_le_posInf oneMinusLv _ hom hvOld
+  have h2 : (lv.mul (abs32 (admitOp defaultR2A2CapOps mag))).bits.toNat ≤ 0x7f800000 :=
+    binary32_mul_le_posInf lv _ hlv hm
+  have hDec : NonnegFinite
+      (admitOp defaultR2A2CapOps
+        ((oneMinusLv.mul (admitOp defaultR2A2CapOps vOld)).add
+          (lv.mul (abs32 (admitOp defaultR2A2CapOps mag))))) :=
+    admitOp_default_nonnegFinite_of_le_posInf _ (binary32_add_le_posInf _ _ h1 h2)
   unfold maxEmaUpdate
   dsimp only
   split
-  · exact abs32_finite _ (admitOp_default_finite mag)
-  · exact admitOp_default_finite _
+  · exact hm
+  · exact hDec
 
-private theorem applyRewNorm_default_finite (cfg : Config) (sigmaR rew : Binary32)
-    (hSig : sigmaR.Finite) :
-    (applyRewNorm defaultR2A2CapOps cfg sigmaR rew).1.Finite := by
+private theorem applyRewNorm_default_nonnegFinite (cfg : Config) (sigmaR rew : Binary32)
+    (hlv : NonnegFinite cfg.lambdaV) (hom : NonnegFinite cfg.oneMinusLambdaV)
+    (hSig : NonnegFinite sigmaR) :
+    NonnegFinite (applyRewNorm defaultR2A2CapOps cfg sigmaR rew).1 := by
   unfold applyRewNorm
   dsimp only
   split
   · exact hSig
-  · exact maxEmaUpdate_default_finite _ _ _ _
+  · exact maxEmaUpdate_default_nonnegFinite _ _ _ _ hlv hom hSig
 
-private theorem computeDb_default_fst_finite (cfg : Config) (td xi hi vOld : Binary32)
-    (hv : vOld.Finite) :
-    (computeDb defaultR2A2CapOps cfg td xi hi vOld).1.Finite := by
+private theorem computeDb_default_fst_nonnegFinite (cfg : Config) (td xi hi vOld : Binary32)
+    (hlv : NonnegFinite cfg.lambdaV) (hom : NonnegFinite cfg.oneMinusLambdaV)
+    (hv : NonnegFinite vOld) :
+    NonnegFinite (computeDb defaultR2A2CapOps cfg td xi hi vOld).1 := by
   unfold computeDb
   split
   · exact hv
-  · exact maxEmaUpdate_default_finite _ _ _ _
+  · exact maxEmaUpdate_default_nonnegFinite _ _ _ _ hlv hom hv
 
-private theorem sparseUnitSteps_default_vSp_finite (cfg : Config)
-    (td wOut pPre qPre spLr vSpOld : Binary32) (u : Nat) :
-    (sparseUnitSteps defaultR2A2CapOps cfg td wOut pPre qPre spLr vSpOld u).2.2.Finite := by
+private theorem sparseUnitSteps_default_vSp_nonnegFinite (cfg : Config)
+    (td wOut pPre qPre spLr vSpOld : Binary32) (u : Nat)
+    (hlv : NonnegFinite cfg.lambdaV) (hom : NonnegFinite cfg.oneMinusLambdaV)
+    (hv : NonnegFinite vSpOld) :
+    NonnegFinite (sparseUnitSteps defaultR2A2CapOps cfg td wOut pPre qPre spLr vSpOld u).2.2 := by
   unfold sparseUnitSteps
-  cases unitKindOf u <;> exact maxEmaUpdate_default_finite _ _ _ _
+  cases unitKindOf u <;> exact maxEmaUpdate_default_nonnegFinite _ _ _ _ hlv hom hv
 
 private theorem clampNonnegOp_default_finite (x : Binary32) :
     (clampNonnegOp defaultR2A2CapOps x).Finite := by
@@ -1040,6 +1408,11 @@ private theorem biasTransferOp_default_finite (w : Acorn.Wire.WireInterface)
     (wb fm wu : Binary32) :
     (biasTransferOp defaultR2A2CapOps (Config.forWire w) wb fm wu).Finite :=
   (r2a2CapWeightDomain.symmetric_project_contains _).1
+
+@[expose] def r2a2CapBetaRangeOf : Block → Interval32
+  | .linear => r2a2CapBetaLinRange
+  | .nonlinear => r2a2CapBetaNlRange
+  | .bias => r2a2CapBetaBiasRange
 
 private theorem config_forWire_betaMaxOf_eq (w : Acorn.Wire.WireInterface) (b : Block) :
     (Config.forWire w).betaMaxOf b = (r2a2CapBetaRangeOf b).upper := by
@@ -1118,6 +1491,14 @@ private theorem getB32_finite {arr : Array Binary32} (hArr : ArrayAll Binary32.F
     exact hArr idx h
   · exact binary32_zero_finite
 
+private theorem getB32_nonnegFinite {arr : Array Binary32} (hArr : ArrayAll NonnegFinite arr)
+    (idx : Nat) : NonnegFinite (getB32 arr idx) := by
+  unfold getB32
+  split
+  · rename_i h
+    exact hArr idx h
+  · exact binary32_zero_nonnegFinite
+
 private theorem xoshiro_next_nonzero {r : Acorn.Rng.Xoshiro256} (hr : r ≠ .zero) :
     r.next.2 ≠ .zero :=
   Acorn.Rng.advance_nonzero 1 r hr
@@ -1161,7 +1542,7 @@ structure WellFormedState (w : Acorn.Wire.WireInterface) (s : AgentState w) : Pr
   cfgEq : s.cfg = Config.forWire w
   rngNonzero : s.rng ≠ Acorn.Rng.Xoshiro256.zero
   gtAccrualFinite : s.gtAccrual.Finite
-  sigmaRFinite : s.sigmaR.Finite
+  sigmaRNonneg : NonnegFinite s.sigmaR
   valWSize : s.sparse.valW.size = (Config.forWire w).bankSize * ((Config.forWire w).fanIn / 2)
   valWFinite : ArrayAll Binary32.Finite s.sparse.valW
   valBSize : s.sparse.valB.size = (Config.forWire w).bankSize
@@ -1171,7 +1552,7 @@ structure WellFormedState (w : Acorn.Wire.WireInterface) (s : AgentState w) : Pr
   gateBSize : s.sparse.gateB.size = (Config.forWire w).bankSize
   gateBFinite : ArrayAll Binary32.Finite s.sparse.gateB
   vSpSize : s.sparse.vSp.size = (Config.forWire w).bankSize
-  vSpFinite : ArrayAll Binary32.Finite s.sparse.vSp
+  vSpNonneg : ArrayAll NonnegFinite s.sparse.vSp
   wLinSize : s.head.wLin.size = w.iface.maxActions.word.toNat * (Config.forWire w).obsDim
   wLinFinite : ArrayAll Binary32.Finite s.head.wLin
   betaLinSize : s.head.betaLin.size = w.iface.maxActions.word.toNat * (Config.forWire w).obsDim
@@ -1179,7 +1560,7 @@ structure WellFormedState (w : Acorn.Wire.WireInterface) (s : AgentState w) : Pr
   hLinSize : s.head.hLin.size = w.iface.maxActions.word.toNat * (Config.forWire w).obsDim
   hLinFinite : ArrayAll Binary32.Finite s.head.hLin
   vLinSize : s.head.vLin.size = w.iface.maxActions.word.toNat * (Config.forWire w).obsDim
-  vLinFinite : ArrayAll Binary32.Finite s.head.vLin
+  vLinNonneg : ArrayAll NonnegFinite s.head.vLin
   wNlSize : s.head.wNl.size = w.iface.maxActions.word.toNat * (Config.forWire w).bankSize
   wNlFinite : ArrayAll Binary32.Finite s.head.wNl
   betaNlSize : s.head.betaNl.size = w.iface.maxActions.word.toNat * (Config.forWire w).bankSize
@@ -1187,7 +1568,7 @@ structure WellFormedState (w : Acorn.Wire.WireInterface) (s : AgentState w) : Pr
   hNlSize : s.head.hNl.size = w.iface.maxActions.word.toNat * (Config.forWire w).bankSize
   hNlFinite : ArrayAll Binary32.Finite s.head.hNl
   vNlSize : s.head.vNl.size = w.iface.maxActions.word.toNat * (Config.forWire w).bankSize
-  vNlFinite : ArrayAll Binary32.Finite s.head.vNl
+  vNlNonneg : ArrayAll NonnegFinite s.head.vNl
   wBiasSize : s.head.wBias.size = w.iface.maxActions.word.toNat
   wBiasFinite : ArrayAll Binary32.Finite s.head.wBias
   betaBiasSize : s.head.betaBias.size = w.iface.maxActions.word.toNat
@@ -1195,7 +1576,7 @@ structure WellFormedState (w : Acorn.Wire.WireInterface) (s : AgentState w) : Pr
   hBiasSize : s.head.hBias.size = w.iface.maxActions.word.toNat
   hBiasFinite : ArrayAll Binary32.Finite s.head.hBias
   vBiasSize : s.head.vBias.size = w.iface.maxActions.word.toNat
-  vBiasFinite : ArrayAll Binary32.Finite s.head.vBias
+  vBiasNonneg : ArrayAll NonnegFinite s.head.vBias
   fMeanSize : s.stats.fMean.size = (Config.forWire w).bankSize
   fMeanFinite : ArrayAll Binary32.Finite s.stats.fMean
   fVarSize : s.stats.fVar.size = (Config.forWire w).bankSize
@@ -1231,7 +1612,7 @@ theorem r2a2CapWireInit_wellFormed (w : Acorn.Wire.WireInterface) (seed : UInt64
     { cfgEq := rfl
       rngNonzero := hW2.2
       gtAccrualFinite := binary32_zero_finite
-      sigmaRFinite := binary32_zero_finite
+      sigmaRNonneg := binary32_zero_nonnegFinite
       valWSize := initRandomWeights_size _ _ _
       valWFinite := hW1.1
       valBSize := Array.size_replicate
@@ -1241,7 +1622,7 @@ theorem r2a2CapWireInit_wellFormed (w : Acorn.Wire.WireInterface) (seed : UInt64
       gateBSize := Array.size_replicate
       gateBFinite := arrayAll_replicate _ _ binary32_zero_finite
       vSpSize := Array.size_replicate
-      vSpFinite := arrayAll_replicate _ _ binary32_zero_finite
+      vSpNonneg := arrayAll_replicate _ _ binary32_zero_nonnegFinite
       wLinSize := Array.size_replicate
       wLinFinite := arrayAll_replicate _ _ binary32_zero_finite
       betaLinSize := Array.size_replicate
@@ -1249,7 +1630,7 @@ theorem r2a2CapWireInit_wellFormed (w : Acorn.Wire.WireInterface) (seed : UInt64
       hLinSize := Array.size_replicate
       hLinFinite := arrayAll_replicate _ _ binary32_zero_finite
       vLinSize := Array.size_replicate
-      vLinFinite := arrayAll_replicate _ _ binary32_zero_finite
+      vLinNonneg := arrayAll_replicate _ _ binary32_zero_nonnegFinite
       wNlSize := Array.size_replicate
       wNlFinite := arrayAll_replicate _ _ binary32_zero_finite
       betaNlSize := Array.size_replicate
@@ -1257,7 +1638,7 @@ theorem r2a2CapWireInit_wellFormed (w : Acorn.Wire.WireInterface) (seed : UInt64
       hNlSize := Array.size_replicate
       hNlFinite := arrayAll_replicate _ _ binary32_zero_finite
       vNlSize := Array.size_replicate
-      vNlFinite := arrayAll_replicate _ _ binary32_zero_finite
+      vNlNonneg := arrayAll_replicate _ _ binary32_zero_nonnegFinite
       wBiasSize := Array.size_replicate
       wBiasFinite := arrayAll_replicate _ _ binary32_zero_finite
       betaBiasSize := Array.size_replicate
@@ -1265,7 +1646,7 @@ theorem r2a2CapWireInit_wellFormed (w : Acorn.Wire.WireInterface) (seed : UInt64
       hBiasSize := Array.size_replicate
       hBiasFinite := arrayAll_replicate _ _ binary32_zero_finite
       vBiasSize := Array.size_replicate
-      vBiasFinite := arrayAll_replicate _ _ binary32_zero_finite
+      vBiasNonneg := arrayAll_replicate _ _ binary32_zero_nonnegFinite
       fMeanSize := Array.size_replicate
       fMeanFinite := arrayAll_replicate _ _ binary32_zero_finite
       fVarSize := Array.size_replicate
@@ -1380,12 +1761,12 @@ private theorem evalQValues_finite {w : Acorn.Wire.WireInterface} (state : Agent
 private theorem updateBlockBetas_props (w : Acorn.Wire.WireInterface) (block : Block)
     (count base : Nat) (td : Binary32) (xs betas hs vs : Array Binary32)
     (hB : ArrayAll (r2a2CapBetaRangeOf block).Contains betas)
-    (hV : ArrayAll Binary32.Finite vs) :
+    (hV : ArrayAll NonnegFinite vs) :
     let r := (updateBlockBetasCosted defaultR2A2CapOps (Config.forWire w) block count base td xs
       betas hs vs).val
     r.1.size = betas.size ∧ r.2.1.size = betas.size ∧
       ArrayAll (r2a2CapBetaRangeOf block).Contains r.2.1 ∧
-      r.2.2.2.size = vs.size ∧ ArrayAll Binary32.Finite r.2.2.2 := by
+      r.2.2.2.size = vs.size ∧ ArrayAll NonnegFinite r.2.2.2 := by
   unfold updateBlockBetasCosted
   simp only [costedBind_val, CostedWith.ite_val, CostedWith.op_val]
   have h1 :
@@ -1400,17 +1781,20 @@ private theorem updateBlockBetas_props (w : Acorn.Wire.WireInterface) (block : B
           (setB32 bArr idx bNew, admitOp defaultR2A2CapOps (acc.add term),
             setB32 vArr idx vNew)).val
       p1.1.size = betas.size ∧ ArrayAll (r2a2CapBetaRangeOf block).Contains p1.1 ∧
-        p1.2.2.size = vs.size ∧ ArrayAll Binary32.Finite p1.2.2 :=
+        p1.2.2.size = vs.size ∧ ArrayAll NonnegFinite p1.2.2 :=
     foldNatCosted_preserves
       (fun p : Array Binary32 × Binary32 × Array Binary32 =>
         p.1.size = betas.size ∧ ArrayAll (r2a2CapBetaRangeOf block).Contains p.1 ∧
-          p.2.2.size = vs.size ∧ ArrayAll Binary32.Finite p.2.2)
+          p.2.2.size = vs.size ∧ ArrayAll NonnegFinite p.2.2)
       count _ _ ⟨rfl, hB, rfl, hV⟩ fun ⟨bArr, acc, vArr⟩ k ⟨hSz, hAll, hVSz, hVAll⟩ => by
         simp only [CostedWith.op_val]
         exact ⟨(setB32_size _ _ _).trans hSz,
           arrayAll_setB32 hAll _ (updateBetaOp_default_contains w block _ _),
           (setB32_size _ _ _).trans hVSz,
-          arrayAll_setB32 hVAll _ (computeDb_default_fst_finite _ _ _ _ _ (getB32_finite hVAll _))⟩
+          arrayAll_setB32 hVAll _
+            (computeDb_default_fst_nonnegFinite (Config.forWire w) _ _ _ _
+              defaultLambdaV_nonnegFinite defaultOneMinusLambdaV_nonnegFinite
+              (getB32_nonnegFinite hVAll _))⟩
   split
   · have h2 := foldNatCosted_preserves
       (fun b : Array Binary32 =>
@@ -1479,13 +1863,13 @@ private theorem updateSparseBankWeights_props {w : Acorn.Wire.WireInterface}
     (pr : PrevRecord w.iface.maxActions.word.toNat) (td : Binary32)
     (hVW : ArrayAll Binary32.Finite sp.valW) (hVB : ArrayAll Binary32.Finite sp.valB)
     (hGW : ArrayAll Binary32.Finite sp.gateW) (hGB : ArrayAll Binary32.Finite sp.gateB)
-    (hVS : ArrayAll Binary32.Finite sp.vSp) :
+    (hVS : ArrayAll NonnegFinite sp.vSp) :
     let s := (updateSparseBankWeightsCosted defaultR2A2CapOps (Config.forWire w) sp oldWNl pr td).val
     s.valW.size = sp.valW.size ∧ ArrayAll Binary32.Finite s.valW ∧
     s.valB.size = sp.valB.size ∧ ArrayAll Binary32.Finite s.valB ∧
     s.gateW.size = sp.gateW.size ∧ ArrayAll Binary32.Finite s.gateW ∧
     s.gateB.size = sp.gateB.size ∧ ArrayAll Binary32.Finite s.gateB ∧
-    s.vSp.size = sp.vSp.size ∧ ArrayAll Binary32.Finite s.vSp := by
+    s.vSp.size = sp.vSp.size ∧ ArrayAll NonnegFinite s.vSp := by
   unfold updateSparseBankWeightsCosted
   simp only [costedBind_val, CostedWith.op_val]
   refine foldRowsRecCosted_preserves
@@ -1494,7 +1878,7 @@ private theorem updateSparseBankWeights_props {w : Acorn.Wire.WireInterface}
       cur.valB.size = sp.valB.size ∧ ArrayAll Binary32.Finite cur.valB ∧
       cur.gateW.size = sp.gateW.size ∧ ArrayAll Binary32.Finite cur.gateW ∧
       cur.gateB.size = sp.gateB.size ∧ ArrayAll Binary32.Finite cur.gateB ∧
-      cur.vSp.size = sp.vSp.size ∧ ArrayAll Binary32.Finite cur.vSp)
+      cur.vSp.size = sp.vSp.size ∧ ArrayAll NonnegFinite cur.vSp)
     (Config.forWire w).bankSize 0 (Config.forWire w).fanInIndices sp _
     ⟨rfl, hVW, rfl, hVB, rfl, hGW, rfl, hGB, rfl, hVS⟩
     fun cur u row ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10⟩ => by
@@ -1550,7 +1934,10 @@ private theorem updateSparseBankWeights_props {w : Acorn.Wire.WireInterface}
         hGW1.1, hGW1.2,
         (setB32_size _ _ _).trans h7, arrayAll_setB32 h8 _ (saturate_weight_finite _),
         (setB32_size _ _ _).trans h9,
-        arrayAll_setB32 h10 _ (sparseUnitSteps_default_vSp_finite _ _ _ _ _ _ _ _)⟩
+        arrayAll_setB32 h10 _
+          (sparseUnitSteps_default_vSp_nonnegFinite (Config.forWire w) _ _ _ _ _ _ _
+            defaultLambdaV_nonnegFinite defaultOneMinusLambdaV_nonnegFinite
+            (getB32_nonnegFinite h10 _))⟩
 
 private theorem learnFromPrev_wellFormed (w : Acorn.Wire.WireInterface)
     (state : AgentState w) (pr : PrevRecord w.iface.maxActions.word.toNat) (rew qAct : Binary32)
@@ -1564,10 +1951,10 @@ private theorem learnFromPrev_wellFormed (w : Acorn.Wire.WireInterface)
   let td := (rew.add (((Config.forWire w).gamma.mul qAct).sub pr.qVal)).project ⟨0x43800000⟩
   have hBL := updateBlockBetas_props w .linear (Config.forWire w).obsDim
     (pr.action.val * (Config.forWire w).obsDim) td pr.obs hd.betaLin hd.hLin hd.vLin
-    hWf.betaLinBounded hWf.vLinFinite
+    hWf.betaLinBounded hWf.vLinNonneg
   have hBN := updateBlockBetas_props w .nonlinear (Config.forWire w).bankSize
     (pr.action.val * (Config.forWire w).bankSize) td pr.feats hd.betaNl hd.hNl hd.vNl
-    hWf.betaNlBounded hWf.vNlFinite
+    hWf.betaNlBounded hWf.vNlNonneg
   have hWL := updateWeightSlice_props td
     (updateBlockBetasCosted defaultR2A2CapOps (Config.forWire w) .linear (Config.forWire w).obsDim
       (pr.action.val * (Config.forWire w).obsDim) td pr.obs hd.betaLin hd.hLin hd.vLin).val.2.2.1
@@ -1583,12 +1970,12 @@ private theorem learnFromPrev_wellFormed (w : Acorn.Wire.WireInterface)
       (pr.action.val * (Config.forWire w).bankSize) td pr.feats hd.betaNl hd.hNl hd.vNl).val.1
     hd.hNl hWf.wNlFinite hWf.hNlFinite
   have hSp := updateSparseBankWeights_props sp hd.wNl pr td
-    hWf.valWFinite hWf.valBFinite hWf.gateWFinite hWf.gateBFinite hWf.vSpFinite
+    hWf.valWFinite hWf.valBFinite hWf.gateWFinite hWf.gateBFinite hWf.vSpNonneg
   refine
     { cfgEq := rfl
       rngNonzero := hWf.rngNonzero
       gtAccrualFinite := hWf.gtAccrualFinite
-      sigmaRFinite := hWf.sigmaRFinite
+      sigmaRNonneg := hWf.sigmaRNonneg
       valWSize := hSp.1.trans hWf.valWSize
       valWFinite := hSp.2.1
       valBSize := hSp.2.2.1.trans hWf.valBSize
@@ -1598,7 +1985,7 @@ private theorem learnFromPrev_wellFormed (w : Acorn.Wire.WireInterface)
       gateBSize := hSp.2.2.2.2.2.2.1.trans hWf.gateBSize
       gateBFinite := hSp.2.2.2.2.2.2.2.1
       vSpSize := hSp.2.2.2.2.2.2.2.2.1.trans hWf.vSpSize
-      vSpFinite := hSp.2.2.2.2.2.2.2.2.2
+      vSpNonneg := hSp.2.2.2.2.2.2.2.2.2
       wLinSize := hWL.1.trans hWf.wLinSize
       wLinFinite := hWL.2.1
       betaLinSize := hBL.2.1.trans hWf.betaLinSize
@@ -1606,7 +1993,7 @@ private theorem learnFromPrev_wellFormed (w : Acorn.Wire.WireInterface)
       hLinSize := hWL.2.2.1.trans hWf.hLinSize
       hLinFinite := hWL.2.2.2
       vLinSize := hBL.2.2.2.1.trans hWf.vLinSize
-      vLinFinite := hBL.2.2.2.2
+      vLinNonneg := hBL.2.2.2.2
       wNlSize := hWN.1.trans hWf.wNlSize
       wNlFinite := hWN.2.1
       betaNlSize := hBN.2.1.trans hWf.betaNlSize
@@ -1614,7 +2001,7 @@ private theorem learnFromPrev_wellFormed (w : Acorn.Wire.WireInterface)
       hNlSize := hWN.2.2.1.trans hWf.hNlSize
       hNlFinite := hWN.2.2.2
       vNlSize := hBN.2.2.2.1.trans hWf.vNlSize
-      vNlFinite := hBN.2.2.2.2
+      vNlNonneg := hBN.2.2.2.2
       wBiasSize := (setB32_size _ _ _).trans hWf.wBiasSize
       wBiasFinite := arrayAll_setB32 hWf.wBiasFinite _ (saturate_weight_finite _)
       betaBiasSize := (setB32_size _ _ _).trans hWf.betaBiasSize
@@ -1625,8 +2012,10 @@ private theorem learnFromPrev_wellFormed (w : Acorn.Wire.WireInterface)
       hBiasSize := (setB32_size _ _ _).trans hWf.hBiasSize
       hBiasFinite := arrayAll_setB32 hWf.hBiasFinite _ (saturate_weight_finite _)
       vBiasSize := (setB32_size _ _ _).trans hWf.vBiasSize
-      vBiasFinite := arrayAll_setB32 hWf.vBiasFinite _
-        (computeDb_default_fst_finite _ _ _ _ _ (getB32_finite hWf.vBiasFinite _))
+      vBiasNonneg := arrayAll_setB32 hWf.vBiasNonneg _
+        (computeDb_default_fst_nonnegFinite (Config.forWire w) _ _ _ _
+          defaultLambdaV_nonnegFinite defaultOneMinusLambdaV_nonnegFinite
+          (getB32_nonnegFinite hWf.vBiasNonneg _))
       fMeanSize := hWf.fMeanSize
       fMeanFinite := hWf.fMeanFinite
       fVarSize := hWf.fVarSize
@@ -1686,14 +2075,14 @@ private theorem replaceGtHead_props (w : Acorn.Wire.WireInterface) (actCount u :
     (hWN : ArrayAll Binary32.Finite hd.wNl)
     (hBN : ArrayAll r2a2CapBetaNlRange.Contains hd.betaNl)
     (hHN : ArrayAll Binary32.Finite hd.hNl)
-    (hVN : ArrayAll Binary32.Finite hd.vNl)
+    (hVN : ArrayAll NonnegFinite hd.vNl)
     (hWB : ArrayAll Binary32.Finite hd.wBias) :
     let h := (replaceGtHeadCosted defaultR2A2CapOps (Config.forWire w) actCount u fm hd).val
     h.wLin = hd.wLin ∧ h.betaLin = hd.betaLin ∧ h.hLin = hd.hLin ∧ h.vLin = hd.vLin ∧
     h.wNl.size = hd.wNl.size ∧ ArrayAll Binary32.Finite h.wNl ∧
     h.betaNl.size = hd.betaNl.size ∧ ArrayAll r2a2CapBetaNlRange.Contains h.betaNl ∧
     h.hNl.size = hd.hNl.size ∧ ArrayAll Binary32.Finite h.hNl ∧
-    h.vNl.size = hd.vNl.size ∧ ArrayAll Binary32.Finite h.vNl ∧
+    h.vNl.size = hd.vNl.size ∧ ArrayAll NonnegFinite h.vNl ∧
     h.wBias.size = hd.wBias.size ∧ ArrayAll Binary32.Finite h.wBias ∧
     h.betaBias = hd.betaBias ∧ h.hBias = hd.hBias ∧ h.vBias = hd.vBias := by
   unfold replaceGtHeadCosted
@@ -1704,7 +2093,7 @@ private theorem replaceGtHead_props (w : Acorn.Wire.WireInterface) (actCount u :
       cur.wNl.size = hd.wNl.size ∧ ArrayAll Binary32.Finite cur.wNl ∧
       cur.betaNl.size = hd.betaNl.size ∧ ArrayAll r2a2CapBetaNlRange.Contains cur.betaNl ∧
       cur.hNl.size = hd.hNl.size ∧ ArrayAll Binary32.Finite cur.hNl ∧
-      cur.vNl.size = hd.vNl.size ∧ ArrayAll Binary32.Finite cur.vNl ∧
+      cur.vNl.size = hd.vNl.size ∧ ArrayAll NonnegFinite cur.vNl ∧
       cur.wBias.size = hd.wBias.size ∧ ArrayAll Binary32.Finite cur.wBias ∧
       cur.betaBias = hd.betaBias ∧ cur.hBias = hd.hBias ∧ cur.vBias = hd.vBias)
     actCount _ _
@@ -1715,7 +2104,7 @@ private theorem replaceGtHead_props (w : Acorn.Wire.WireInterface) (actCount u :
         (setB32_size _ _ _).trans h4, arrayAll_setB32 h5 _ binary32_zero_finite,
         (setB32_size _ _ _).trans h6, arrayAll_setB32 h7 _ (updateBetaOp_default_contains w .nonlinear _ _),
         (setB32_size _ _ _).trans h8, arrayAll_setB32 h9 _ binary32_zero_finite,
-        (setB32_size _ _ _).trans h9a, arrayAll_setB32 h9b _ binary32_zero_finite,
+        (setB32_size _ _ _).trans h9a, arrayAll_setB32 h9b _ binary32_zero_nonnegFinite,
         (setB32_size _ _ _).trans h10, arrayAll_setB32 h11 _ (biasTransferOp_default_finite w _ _ _),
         h12, h13, h14⟩
 
@@ -1723,14 +2112,14 @@ private theorem replaceGtSparse_props (cfg : Config) (u : Nat)
     (sp : SparseParams) (rng : Acorn.Rng.Xoshiro256)
     (hVW : ArrayAll Binary32.Finite sp.valW) (hVB : ArrayAll Binary32.Finite sp.valB)
     (hGW : ArrayAll Binary32.Finite sp.gateW) (hGB : ArrayAll Binary32.Finite sp.gateB)
-    (hVS : ArrayAll Binary32.Finite sp.vSp)
+    (hVS : ArrayAll NonnegFinite sp.vSp)
     (hRng : rng ≠ .zero) :
     let res := (replaceGtSparseCosted defaultR2A2CapOps cfg u sp rng).val
     res.1.valW.size = sp.valW.size ∧ ArrayAll Binary32.Finite res.1.valW ∧
     res.1.valB.size = sp.valB.size ∧ ArrayAll Binary32.Finite res.1.valB ∧
     res.1.gateW.size = sp.gateW.size ∧ ArrayAll Binary32.Finite res.1.gateW ∧
     res.1.gateB.size = sp.gateB.size ∧ ArrayAll Binary32.Finite res.1.gateB ∧
-    res.1.vSp.size = sp.vSp.size ∧ ArrayAll Binary32.Finite res.1.vSp ∧
+    res.1.vSp.size = sp.vSp.size ∧ ArrayAll NonnegFinite res.1.vSp ∧
     res.2 ≠ .zero := by
   unfold replaceGtSparseCosted
   simp only [costedBind_val, CostedWith.op_val]
@@ -1743,7 +2132,7 @@ private theorem replaceGtSparse_props (cfg : Config) (u : Nat)
       t.2.1.size = sp.gateW.size ∧ ArrayAll Binary32.Finite t.2.1 ∧
       (setB32 sp.gateB u .zero).size = sp.gateB.size ∧ ArrayAll Binary32.Finite (setB32 sp.gateB u .zero) ∧
       (setB32 sp.vSp u .zero).size = sp.vSp.size ∧
-      ArrayAll Binary32.Finite (setB32 sp.vSp u .zero) ∧
+      ArrayAll NonnegFinite (setB32 sp.vSp u .zero) ∧
       t.2.2 ≠ .zero by
     apply hGoal
     exact foldNatCosted_preserves
@@ -1763,7 +2152,7 @@ private theorem replaceGtSparse_props (cfg : Config) (u : Nat)
     setB32_size _ _ _, arrayAll_setB32 hVB _ binary32_zero_finite,
     hFold.2.2.1, hFold.2.2.2.1,
     setB32_size _ _ _, arrayAll_setB32 hGB _ binary32_zero_finite,
-    setB32_size _ _ _, arrayAll_setB32 hVS _ binary32_zero_finite,
+    setB32_size _ _ _, arrayAll_setB32 hVS _ binary32_zero_nonnegFinite,
     hFold.2.2.2.2⟩
 
 private theorem applyGtReplacement_wellFormed (w : Acorn.Wire.WireInterface)
@@ -1806,9 +2195,9 @@ private theorem applyGtReplacement_wellFormed (w : Acorn.Wire.WireInterface)
     | some u =>
       simp only [costedBind_val, CostedWith.op_val]
       have hH := replaceGtHead_props w w.iface.maxActions.word.toNat u (getB32 st.fMean u) hd
-        hWf.wNlFinite hWf.betaNlBounded hWf.hNlFinite hWf.vNlFinite hWf.wBiasFinite
+        hWf.wNlFinite hWf.betaNlBounded hWf.hNlFinite hWf.vNlNonneg hWf.wBiasFinite
       have hS := replaceGtSparse_props (Config.forWire w) u sp rng
-        hWf.valWFinite hWf.valBFinite hWf.gateWFinite hWf.gateBFinite hWf.vSpFinite hWf.rngNonzero
+        hWf.valWFinite hWf.valBFinite hWf.gateWFinite hWf.gateBFinite hWf.vSpNonneg hWf.rngNonzero
       rcases hH with ⟨hh1, hh2, hh3, hh3v, hh4, hh5, hh6, hh7, hh8, hh9, hh9a, hh9b, hh10, hh11,
         hh12, hh13, hh14⟩
       rcases hS with ⟨hs1, hs2, hs3, hs4, hs5, hs6, hs7, hs8, hs9, hs10, hs11⟩
@@ -1817,7 +2206,7 @@ private theorem applyGtReplacement_wellFormed (w : Acorn.Wire.WireInterface)
         { cfgEq := rfl
           rngNonzero := hs11
           gtAccrualFinite := clampNonnegOp_default_finite _
-          sigmaRFinite := hWf.sigmaRFinite
+          sigmaRNonneg := hWf.sigmaRNonneg
           valWSize := hs1.trans hWf.valWSize
           valWFinite := hs2
           valBSize := hs3.trans hWf.valBSize
@@ -1827,7 +2216,7 @@ private theorem applyGtReplacement_wellFormed (w : Acorn.Wire.WireInterface)
           gateBSize := hs7.trans hWf.gateBSize
           gateBFinite := hs8
           vSpSize := hs9.trans hWf.vSpSize
-          vSpFinite := hs10
+          vSpNonneg := hs10
           wLinSize := hh1.symm ▸ hWf.wLinSize
           wLinFinite := hh1.symm ▸ hWf.wLinFinite
           betaLinSize := hh2.symm ▸ hWf.betaLinSize
@@ -1835,7 +2224,7 @@ private theorem applyGtReplacement_wellFormed (w : Acorn.Wire.WireInterface)
           hLinSize := hh3.symm ▸ hWf.hLinSize
           hLinFinite := hh3.symm ▸ hWf.hLinFinite
           vLinSize := hh3v.symm ▸ hWf.vLinSize
-          vLinFinite := hh3v.symm ▸ hWf.vLinFinite
+          vLinNonneg := hh3v.symm ▸ hWf.vLinNonneg
           wNlSize := hh4.trans hWf.wNlSize
           wNlFinite := hh5
           betaNlSize := hh6.trans hWf.betaNlSize
@@ -1843,7 +2232,7 @@ private theorem applyGtReplacement_wellFormed (w : Acorn.Wire.WireInterface)
           hNlSize := hh8.trans hWf.hNlSize
           hNlFinite := hh9
           vNlSize := hh9a.trans hWf.vNlSize
-          vNlFinite := hh9b
+          vNlNonneg := hh9b
           wBiasSize := hh10.trans hWf.wBiasSize
           wBiasFinite := hh11
           betaBiasSize := hh12.symm ▸ hWf.betaBiasSize
@@ -1851,7 +2240,7 @@ private theorem applyGtReplacement_wellFormed (w : Acorn.Wire.WireInterface)
           hBiasSize := hh13.symm ▸ hWf.hBiasSize
           hBiasFinite := hh13.symm ▸ hWf.hBiasFinite
           vBiasSize := hh14.symm ▸ hWf.vBiasSize
-          vBiasFinite := hh14.symm ▸ hWf.vBiasFinite
+          vBiasNonneg := hh14.symm ▸ hWf.vBiasNonneg
           fMeanSize := (setB32_size _ _ _).trans hWf.fMeanSize
           fMeanFinite := arrayAll_setB32 hWf.fMeanFinite _ binary32_zero_finite
           fVarSize := (setB32_size _ _ _).trans hWf.fVarSize
@@ -1915,8 +2304,11 @@ theorem r2a2CapStep_preserves_wellFormed (w : Acorn.Wire.WireInterface) (state :
               (admitOp defaultR2A2CapOps percept.reward)).1,
             prev := some pr } :=
         { hWf1 with
-          sigmaRFinite := applyRewNorm_default_finite st1.cfg st1.sigmaR
-            (admitOp defaultR2A2CapOps percept.reward) hWf1.sigmaRFinite
+          sigmaRNonneg := applyRewNorm_default_nonnegFinite st1.cfg st1.sigmaR
+            (admitOp defaultR2A2CapOps percept.reward)
+            (hWf1.cfgEq.symm ▸ defaultLambdaV_nonnegFinite)
+            (hWf1.cfgEq.symm ▸ defaultOneMinusLambdaV_nonnegFinite)
+            hWf1.sigmaRNonneg
           prevWf := hP ▸ hWf1.prevWf }
       exact learnFromPrev_wellFormed w _ pr _ qAct hWf1'
   let st3 := (updateUtilitiesCosted defaultR2A2CapOps st2 fwd.1).val

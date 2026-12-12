@@ -32,20 +32,17 @@ theorem min_400_satMaturity (n : Nat) : min 400 (satMaturity n).val = min 400 n 
   dsimp only
   omega
 
-@[expose] def r2a2CapBetaMaxLinBits : UInt32 := 0xbff2d4d4
-@[expose] def r2a2CapBetaMaxBiasBits : UInt32 := 0xc021a58a
-
 set_option maxRecDepth 8192 in
 theorem r2a2CapBetaMaxLin_eq :
-    (⟨r2a2CapBetaMaxLinBits⟩ : Binary32) = Portable.ln defaultEtaLin := by decide
+    (⟨0xbff2d4d4⟩ : Binary32) = Portable.ln defaultEtaLin := by decide
 
 set_option maxRecDepth 8192 in
 theorem r2a2CapBetaMaxBias_eq :
-    (⟨r2a2CapBetaMaxBiasBits⟩ : Binary32) = Portable.ln defaultEtaBias := by decide
+    (⟨0xc021a58a⟩ : Binary32) = Portable.ln defaultEtaBias := by decide
 
 @[expose] def r2a2CapBetaLinRange : Interval32 where
   lower := defaultBetaMin
-  upper := ⟨r2a2CapBetaMaxLinBits⟩
+  upper := ⟨0xbff2d4d4⟩
   lowerFinite := by decide
   upperFinite := by decide
   ordered := by decide
@@ -54,36 +51,113 @@ abbrev r2a2CapBetaNlRange : Interval32 := r2a2CapBetaLinRange
 
 @[expose] def r2a2CapBetaBiasRange : Interval32 where
   lower := defaultBetaMin
-  upper := ⟨r2a2CapBetaMaxBiasBits⟩
+  upper := ⟨0xc021a58a⟩
   lowerFinite := by decide
   upperFinite := by decide
   ordered := by decide
 
-@[expose] def r2a2CapBetaRangeOf : Block → Interval32
-  | .linear => r2a2CapBetaLinRange
-  | .nonlinear => r2a2CapBetaNlRange
-  | .bias => r2a2CapBetaBiasRange
+@[expose] def NonnegFinite (x : Binary32) : Prop :=
+  x.Finite ∧ ¬ x.Negative
+
+theorem nonnegFinite_iff_bits_lt (x : Binary32) :
+    NonnegFinite x ↔ x.bits < (0x7f800000 : UInt32) := by
+  have hlt := x.bits.toNat_lt
+  have hmag : x.magnitude = x.bits.toNat % 2 ^ 31 := by
+    unfold Binary32.magnitude
+    rw [UInt32.toNat_and]
+    exact Nat.and_two_pow_sub_one_eq_mod x.bits.toNat 31
+  unfold NonnegFinite Binary32.Finite Binary32.Negative
+  rw [hmag, UInt32.lt_iff_toNat_lt]
+  change x.bits.toNat % 2 ^ 31 < 0x7f800000 ∧ ¬ 2 ^ 31 ≤ x.bits.toNat ↔
+    x.bits.toNat < 0x7f800000
+  omega
+
+structure NonnegFinite32 where
+  value : Binary32
+  finite : value.Finite
+  nonneg : ¬ value.Negative
+
+@[expose] def NonnegFinite32.admit (raw : Binary32) : Option NonnegFinite32 :=
+  if h : raw.bits < (0x7f800000 : UInt32) then
+    have hNn := (nonnegFinite_iff_bits_lt raw).mpr h
+    some ⟨raw, hNn.1, hNn.2⟩
+  else none
+
+theorem NonnegFinite32.admit_of_nonnegFinite (raw : Binary32) (h : NonnegFinite raw) :
+    NonnegFinite32.admit raw = some ⟨raw, h.1, h.2⟩ := by
+  have hLt := (nonnegFinite_iff_bits_lt raw).mp h
+  simp only [NonnegFinite32.admit, dite_eq_left hLt]
+
+theorem NonnegFinite32.admit_self (stored : NonnegFinite32) :
+    NonnegFinite32.admit stored.value = some stored :=
+  NonnegFinite32.admit_of_nonnegFinite stored.value ⟨stored.finite, stored.nonneg⟩
+
+theorem NonnegFinite32.admit_exact (raw : Binary32) (stored : NonnegFinite32)
+    (h : NonnegFinite32.admit raw = some stored) :
+    stored.value = raw ∧ NonnegFinite raw := by
+  unfold NonnegFinite32.admit at h
+  split at h
+  · rename_i hLt
+    cases h
+    exact ⟨rfl, (nonnegFinite_iff_bits_lt raw).mpr hLt⟩
+  · contradiction
+
+theorem NonnegFinite32.admit_refuses (raw : Binary32) :
+    NonnegFinite32.admit raw = none ↔ ¬ NonnegFinite raw := by
+  rw [nonnegFinite_iff_bits_lt]
+  simp [NonnegFinite32.admit]
+
+theorem NonnegFinite32.admit_zero :
+    NonnegFinite32.admit Binary32.zero = some ⟨Binary32.zero, by decide, by decide⟩ :=
+  NonnegFinite32.admit_of_nonnegFinite Binary32.zero ⟨by decide, by decide⟩
+
+theorem NonnegFinite32.admit_negZero :
+    NonnegFinite32.admit ⟨0x80000000⟩ = none :=
+  (NonnegFinite32.admit_refuses ⟨0x80000000⟩).mpr (fun h => h.2 (by decide))
+
+theorem NonnegFinite32.admit_refuses_negative (raw : Binary32) (hNeg : raw.Negative) :
+    NonnegFinite32.admit raw = none :=
+  (NonnegFinite32.admit_refuses raw).mpr (fun h => h.2 hNeg)
+
+theorem NonnegFinite32.admit_refuses_negKey (raw : Binary32) (hLt : raw.key < 0) :
+    NonnegFinite32.admit raw = none := by
+  apply NonnegFinite32.admit_refuses_negative
+  unfold Binary32.key at hLt
+  by_cases hNeg : raw.Negative
+  · exact hNeg
+  · simp only [hNeg, ↓reduceIte] at hLt
+    omega
+
+theorem NonnegFinite32.admit_refuses_nonfinite (raw : Binary32) (hInf : ¬ raw.Finite) :
+    NonnegFinite32.admit raw = none :=
+  (NonnegFinite32.admit_refuses raw).mpr (fun h => hInf h.1)
+
+theorem NonnegFinite32.key_nonneg (stored : NonnegFinite32) :
+    0 ≤ stored.value.key := by
+  unfold Binary32.key
+  simp only [stored.nonneg, ↓reduceIte]
+  exact Int.natCast_nonneg _
 
 structure SparseSnapshot where
   valW : Vector Acorn.DiagonalRtu.Finite32 r2a2CapSparseCount
   valB : Vector Acorn.DiagonalRtu.Finite32 r2a2CapBankSize
   gateW : Vector Acorn.DiagonalRtu.Finite32 r2a2CapSparseCount
   gateB : Vector Acorn.DiagonalRtu.Finite32 r2a2CapBankSize
-  vSp : Vector Acorn.DiagonalRtu.Finite32 r2a2CapBankSize
+  vSp : Vector NonnegFinite32 r2a2CapBankSize
 
 structure ReadoutSnapshot (actCount : Nat) where
   wLin : Vector Acorn.DiagonalRtu.Finite32 (actCount * r2a2CapObsDim)
   betaLin : Vector (Bounded32 r2a2CapBetaLinRange) (actCount * r2a2CapObsDim)
   hLin : Vector Acorn.DiagonalRtu.Finite32 (actCount * r2a2CapObsDim)
-  vLin : Vector Acorn.DiagonalRtu.Finite32 (actCount * r2a2CapObsDim)
+  vLin : Vector NonnegFinite32 (actCount * r2a2CapObsDim)
   wNl : Vector Acorn.DiagonalRtu.Finite32 (actCount * r2a2CapBankSize)
   betaNl : Vector (Bounded32 r2a2CapBetaNlRange) (actCount * r2a2CapBankSize)
   hNl : Vector Acorn.DiagonalRtu.Finite32 (actCount * r2a2CapBankSize)
-  vNl : Vector Acorn.DiagonalRtu.Finite32 (actCount * r2a2CapBankSize)
+  vNl : Vector NonnegFinite32 (actCount * r2a2CapBankSize)
   wBias : Vector Acorn.DiagonalRtu.Finite32 actCount
   betaBias : Vector (Bounded32 r2a2CapBetaBiasRange) actCount
   hBias : Vector Acorn.DiagonalRtu.Finite32 actCount
-  vBias : Vector Acorn.DiagonalRtu.Finite32 actCount
+  vBias : Vector NonnegFinite32 actCount
 
 structure UnitStatsSnapshot where
   fMean : Vector Acorn.DiagonalRtu.Finite32 r2a2CapBankSize
@@ -103,7 +177,7 @@ structure R2A2CapSnapshot (w : Acorn.Wire.WireInterface) where
   rng : Acorn.CompactTrunk.NonZeroXoshiro
   stepCount : Fin r2a2CapMaturityCap
   gtAccrual : Acorn.DiagonalRtu.Finite32
-  sigmaR : Acorn.DiagonalRtu.Finite32
+  sigmaR : NonnegFinite32
   sparse : SparseSnapshot
   head : ReadoutSnapshot w.iface.maxActions.word.toNat
   stats : UnitStatsSnapshot
@@ -128,25 +202,9 @@ structure R2A2CapSnapshot (w : Acorn.Wire.WireInterface) where
     | none => none
   else none
 
-@[expose, noinline] def finiteArrayToVector? (n : Nat) (arr : Array Binary32) :
-    Option (Vector Acorn.DiagonalRtu.Finite32 n) :=
-  admitArrayToVector? Acorn.DiagonalRtu.Finite32.admit n arr
-
-@[expose, noinline] def boundedArrayToVector? (range : Interval32) (n : Nat)
-    (arr : Array Binary32) : Option (Vector (Bounded32 range) n) :=
-  admitArrayToVector? (Bounded32.admit range) n arr
-
 @[expose, noinline] def mapVectorToArray {α β : Type} (f : α → β) {n : Nat}
     (v : Vector α n) : Array β :=
   v.toArray.map f
-
-abbrev finiteVectorToArray {n : Nat}
-    (v : Vector Acorn.DiagonalRtu.Finite32 n) : Array Binary32 :=
-  mapVectorToArray Acorn.DiagonalRtu.Finite32.value v
-
-abbrev boundedVectorToArray {range : Interval32} {n : Nat}
-    (v : Vector (Bounded32 range) n) : Array Binary32 :=
-  mapVectorToArray Bounded32.value v
 
 @[expose, noinline] def agesToVector? (arr : Array Nat) :
     Option (Vector (Fin r2a2CapMaturityCap) r2a2CapBankSize) :=
@@ -155,103 +213,95 @@ abbrev boundedVectorToArray {range : Interval32} {n : Nat}
   else
     none
 
-abbrev agesToArray (v : Vector (Fin r2a2CapMaturityCap) r2a2CapBankSize) :
-    Array Nat :=
-  mapVectorToArray Fin.val v
-
 @[expose, noinline] def sparseOfParams? (sp : SparseParams) : Option SparseSnapshot := do
-  let valW ← finiteArrayToVector? r2a2CapSparseCount sp.valW
-  let valB ← finiteArrayToVector? r2a2CapBankSize sp.valB
-  let gateW ← finiteArrayToVector? r2a2CapSparseCount sp.gateW
-  let gateB ← finiteArrayToVector? r2a2CapBankSize sp.gateB
-  let vSp ← finiteArrayToVector? r2a2CapBankSize sp.vSp
+  let valW ← admitArrayToVector? Acorn.DiagonalRtu.Finite32.admit r2a2CapSparseCount sp.valW
+  let valB ← admitArrayToVector? Acorn.DiagonalRtu.Finite32.admit r2a2CapBankSize sp.valB
+  let gateW ← admitArrayToVector? Acorn.DiagonalRtu.Finite32.admit r2a2CapSparseCount sp.gateW
+  let gateB ← admitArrayToVector? Acorn.DiagonalRtu.Finite32.admit r2a2CapBankSize sp.gateB
+  let vSp ← admitArrayToVector? NonnegFinite32.admit r2a2CapBankSize sp.vSp
   some ⟨valW, valB, gateW, gateB, vSp⟩
 
 @[expose, noinline] def sparseToParams (sp : SparseSnapshot) : SparseParams :=
-  { valW := finiteVectorToArray sp.valW
-    valB := finiteVectorToArray sp.valB
-    gateW := finiteVectorToArray sp.gateW
-    gateB := finiteVectorToArray sp.gateB
-    vSp := finiteVectorToArray sp.vSp }
+  { valW := mapVectorToArray Acorn.DiagonalRtu.Finite32.value sp.valW
+    valB := mapVectorToArray Acorn.DiagonalRtu.Finite32.value sp.valB
+    gateW := mapVectorToArray Acorn.DiagonalRtu.Finite32.value sp.gateW
+    gateB := mapVectorToArray Acorn.DiagonalRtu.Finite32.value sp.gateB
+    vSp := mapVectorToArray NonnegFinite32.value sp.vSp }
 
 @[expose, noinline] def readoutOfParams? (actCount : Nat) (hd : ReadoutParams) :
     Option (ReadoutSnapshot actCount) := do
   let n := actCount * r2a2CapObsDim
-  let wLin ← finiteArrayToVector? n hd.wLin
-  let betaLin ← boundedArrayToVector? r2a2CapBetaLinRange n hd.betaLin
-  let hLin ← finiteArrayToVector? n hd.hLin
-  let vLin ← finiteArrayToVector? n hd.vLin
-  let wNl ← finiteArrayToVector? n hd.wNl
-  let betaNl ← boundedArrayToVector? r2a2CapBetaNlRange n hd.betaNl
-  let hNl ← finiteArrayToVector? n hd.hNl
-  let vNl ← finiteArrayToVector? n hd.vNl
-  let wBias ← finiteArrayToVector? actCount hd.wBias
-  let betaBias ← boundedArrayToVector? r2a2CapBetaBiasRange actCount hd.betaBias
-  let hBias ← finiteArrayToVector? actCount hd.hBias
-  let vBias ← finiteArrayToVector? actCount hd.vBias
+  let wLin ← admitArrayToVector? Acorn.DiagonalRtu.Finite32.admit n hd.wLin
+  let betaLin ← admitArrayToVector? (Bounded32.admit r2a2CapBetaLinRange) n hd.betaLin
+  let hLin ← admitArrayToVector? Acorn.DiagonalRtu.Finite32.admit n hd.hLin
+  let vLin ← admitArrayToVector? NonnegFinite32.admit n hd.vLin
+  let wNl ← admitArrayToVector? Acorn.DiagonalRtu.Finite32.admit n hd.wNl
+  let betaNl ← admitArrayToVector? (Bounded32.admit r2a2CapBetaNlRange) n hd.betaNl
+  let hNl ← admitArrayToVector? Acorn.DiagonalRtu.Finite32.admit n hd.hNl
+  let vNl ← admitArrayToVector? NonnegFinite32.admit n hd.vNl
+  let wBias ← admitArrayToVector? Acorn.DiagonalRtu.Finite32.admit actCount hd.wBias
+  let betaBias ← admitArrayToVector? (Bounded32.admit r2a2CapBetaBiasRange) actCount hd.betaBias
+  let hBias ← admitArrayToVector? Acorn.DiagonalRtu.Finite32.admit actCount hd.hBias
+  let vBias ← admitArrayToVector? NonnegFinite32.admit actCount hd.vBias
   some ⟨wLin, betaLin, hLin, vLin, wNl, betaNl, hNl, vNl, wBias, betaBias, hBias, vBias⟩
 
 @[expose, noinline] def readoutToParams {actCount : Nat} (hd : ReadoutSnapshot actCount) :
     ReadoutParams :=
-  { wLin := finiteVectorToArray hd.wLin
-    betaLin := boundedVectorToArray hd.betaLin
-    hLin := finiteVectorToArray hd.hLin
-    vLin := finiteVectorToArray hd.vLin
-    wNl := finiteVectorToArray hd.wNl
-    betaNl := boundedVectorToArray hd.betaNl
-    hNl := finiteVectorToArray hd.hNl
-    vNl := finiteVectorToArray hd.vNl
-    wBias := finiteVectorToArray hd.wBias
-    betaBias := boundedVectorToArray hd.betaBias
-    hBias := finiteVectorToArray hd.hBias
-    vBias := finiteVectorToArray hd.vBias }
+  { wLin := mapVectorToArray Acorn.DiagonalRtu.Finite32.value hd.wLin
+    betaLin := mapVectorToArray Bounded32.value hd.betaLin
+    hLin := mapVectorToArray Acorn.DiagonalRtu.Finite32.value hd.hLin
+    vLin := mapVectorToArray NonnegFinite32.value hd.vLin
+    wNl := mapVectorToArray Acorn.DiagonalRtu.Finite32.value hd.wNl
+    betaNl := mapVectorToArray Bounded32.value hd.betaNl
+    hNl := mapVectorToArray Acorn.DiagonalRtu.Finite32.value hd.hNl
+    vNl := mapVectorToArray NonnegFinite32.value hd.vNl
+    wBias := mapVectorToArray Acorn.DiagonalRtu.Finite32.value hd.wBias
+    betaBias := mapVectorToArray Bounded32.value hd.betaBias
+    hBias := mapVectorToArray Acorn.DiagonalRtu.Finite32.value hd.hBias
+    vBias := mapVectorToArray NonnegFinite32.value hd.vBias }
 
 @[expose, noinline] def statsOfUnitStats? (st : UnitStats) : Option UnitStatsSnapshot := do
-  let fMean ← finiteArrayToVector? r2a2CapBankSize st.fMean
-  let fVar ← finiteArrayToVector? r2a2CapBankSize st.fVar
-  let rankUtil ← finiteArrayToVector? r2a2CapBankSize st.rankUtil
+  let fMean ← admitArrayToVector? Acorn.DiagonalRtu.Finite32.admit r2a2CapBankSize st.fMean
+  let fVar ← admitArrayToVector? Acorn.DiagonalRtu.Finite32.admit r2a2CapBankSize st.fVar
+  let rankUtil ← admitArrayToVector? Acorn.DiagonalRtu.Finite32.admit r2a2CapBankSize st.rankUtil
   let unitAge ← agesToVector? st.unitAge
   some ⟨fMean, fVar, rankUtil, unitAge⟩
 
 @[expose, noinline] def statsToUnitStats (st : UnitStatsSnapshot) : UnitStats :=
-  { fMean := finiteVectorToArray st.fMean
-    fVar := finiteVectorToArray st.fVar
-    rankUtil := finiteVectorToArray st.rankUtil
-    unitAge := agesToArray st.unitAge }
+  { fMean := mapVectorToArray Acorn.DiagonalRtu.Finite32.value st.fMean
+    fVar := mapVectorToArray Acorn.DiagonalRtu.Finite32.value st.fVar
+    rankUtil := mapVectorToArray Acorn.DiagonalRtu.Finite32.value st.rankUtil
+    unitAge := mapVectorToArray Fin.val st.unitAge }
 
 @[expose, noinline] def prevOfRecord? {actCount : Nat} (pr : PrevRecord actCount) :
     Option (PrevSnapshot actCount) := do
-  let obs ← finiteArrayToVector? r2a2CapObsDim pr.obs
-  let feats ← finiteArrayToVector? r2a2CapBankSize pr.feats
-  let pPre ← finiteArrayToVector? r2a2CapBankSize pr.pPre
-  let qPre ← finiteArrayToVector? r2a2CapBankSize pr.qPre
+  let obs ← admitArrayToVector? Acorn.DiagonalRtu.Finite32.admit r2a2CapObsDim pr.obs
+  let feats ← admitArrayToVector? Acorn.DiagonalRtu.Finite32.admit r2a2CapBankSize pr.feats
+  let pPre ← admitArrayToVector? Acorn.DiagonalRtu.Finite32.admit r2a2CapBankSize pr.pPre
+  let qPre ← admitArrayToVector? Acorn.DiagonalRtu.Finite32.admit r2a2CapBankSize pr.qPre
   let qVal ← Acorn.DiagonalRtu.Finite32.admit pr.qVal
   some ⟨obs, feats, pPre, qPre, pr.action, qVal⟩
 
 @[expose, noinline] def prevToRecord {actCount : Nat} (pr : PrevSnapshot actCount) :
     PrevRecord actCount :=
-  { obs := finiteVectorToArray pr.obs
-    feats := finiteVectorToArray pr.feats
-    pPre := finiteVectorToArray pr.pPre
-    qPre := finiteVectorToArray pr.qPre
+  { obs := mapVectorToArray Acorn.DiagonalRtu.Finite32.value pr.obs
+    feats := mapVectorToArray Acorn.DiagonalRtu.Finite32.value pr.feats
+    pPre := mapVectorToArray Acorn.DiagonalRtu.Finite32.value pr.pPre
+    qPre := mapVectorToArray Acorn.DiagonalRtu.Finite32.value pr.qPre
     action := pr.action
     qVal := pr.qVal.value }
-
-@[expose] def optionPrevOfRecord? {actCount : Nat} (opt : Option (PrevRecord actCount)) :
-    Option (Option (PrevSnapshot actCount)) :=
-  match opt with
-  | none => some none
-  | some p => (prevOfRecord? p).map some
 
 @[expose, noinline] def R2A2CapSnapshot.ofState (w : Acorn.Wire.WireInterface)
     (s : WireState w) : Option (R2A2CapSnapshot w) := do
   let rng ← Acorn.CompactTrunk.admitNonZeroXoshiro s.rng
   let gtAccrual ← Acorn.DiagonalRtu.Finite32.admit s.gtAccrual
-  let sigmaR ← Acorn.DiagonalRtu.Finite32.admit s.sigmaR
+  let sigmaR ← NonnegFinite32.admit s.sigmaR
   let sp ← sparseOfParams? s.sparse
   let hd ← readoutOfParams? w.iface.maxActions.word.toNat s.head
   let st ← statsOfUnitStats? s.stats
-  let pr ← optionPrevOfRecord? s.prev
+  let pr ← match s.prev with
+    | none => some none
+    | some p => (prevOfRecord? p).map some
   some ⟨rng, satMaturity s.stepCount, gtAccrual, sigmaR, sp, hd, st, pr⟩
 
 @[expose, noinline] def R2A2CapSnapshot.toState (w : Acorn.Wire.WireInterface)
@@ -267,34 +317,69 @@ abbrev agesToArray (v : Vector (Fin r2a2CapMaturityCap) r2a2CapBankSize) :
     prev := snap.prev.map prevToRecord }
 
 
+@[expose] def nonnegFinite32Format : Checkpoint.Format NonnegFinite32 :=
+  Acorn.DiagonalRtu.binary32Format.filterMap NonnegFinite32.admit NonnegFinite32.value
+
+def nonnegFinite32Format_boundedExact : nonnegFinite32Format.BoundedExact :=
+  Checkpoint.Format.filterMap_boundedExact
+    (Checkpoint.Format.ofCodecBounded Checkpoint.binary32Codec_boundedCanonical)
+    NonnegFinite32.admit_self
+    (fun raw value h => (NonnegFinite32.admit_exact raw value h).1)
+    0x4e4f4e4e45473332
+
+theorem nonnegFinite32Format_maxBytes : nonnegFinite32Format_boundedExact.bounds.maxBytes = 4 := by
+  rfl
+
+theorem nonnegFinite32Format_decode_refuses (raw : Binary32) (suffix : List UInt8)
+    (hBad : ¬ NonnegFinite raw) :
+    nonnegFinite32Format.decode (Checkpoint.binary32Codec.encode raw ++ suffix) = none := by
+  unfold nonnegFinite32Format Acorn.DiagonalRtu.binary32Format Checkpoint.Format.filterMap
+    Checkpoint.Codec.format
+  dsimp only
+  rw [Checkpoint.binary32Codec.roundtrip raw suffix]
+  change Option.bind (NonnegFinite32.admit raw) (fun v => some (v, suffix)) = none
+  rw [(NonnegFinite32.admit_refuses raw).mpr hBad]
+  rfl
+
+theorem nonnegFinite32Format_decode_refuses_negative (raw : Binary32) (suffix : List UInt8)
+    (hNeg : raw.Negative) :
+    nonnegFinite32Format.decode (Checkpoint.binary32Codec.encode raw ++ suffix) = none :=
+  nonnegFinite32Format_decode_refuses raw suffix (fun h => h.2 hNeg)
+
+theorem nonnegFinite32Format_decode_refuses_negZero (suffix : List UInt8) :
+    nonnegFinite32Format.decode (Checkpoint.binary32Codec.encode ⟨0x80000000⟩ ++ suffix) = none :=
+  nonnegFinite32Format_decode_refuses_negative ⟨0x80000000⟩ suffix (by decide)
+
 @[expose] def maturityFormat : Checkpoint.Format (Fin r2a2CapMaturityCap) :=
   Checkpoint.Format.fin 2 r2a2CapMaturityCap
 
 @[expose, noinline] def r2a2CapMetaFormat :
     Checkpoint.Format
       (Acorn.CompactTrunk.NonZeroXoshiro ×
-        (Fin r2a2CapMaturityCap × (Acorn.DiagonalRtu.Finite32 × Acorn.DiagonalRtu.Finite32))) :=
+        (Fin r2a2CapMaturityCap × (Acorn.DiagonalRtu.Finite32 × NonnegFinite32))) :=
   Acorn.CompactTrunk.xoshiroFormat.pair
     (maturityFormat.pair
-      (Acorn.DiagonalRtu.finite32Format.pair Acorn.DiagonalRtu.finite32Format))
+      (Acorn.DiagonalRtu.finite32Format.pair nonnegFinite32Format))
 
 @[expose, noinline] def sparseSnapshotFormat : Checkpoint.Format SparseSnapshot :=
   let v512 := Acorn.DiagonalRtu.finite32Format.vector r2a2CapSparseCount
   let v64 := Acorn.DiagonalRtu.finite32Format.vector r2a2CapBankSize
-  (v512.pair (v64.pair (v512.pair (v64.pair v64)))).map
+  let v64Nn := nonnegFinite32Format.vector r2a2CapBankSize
+  (v512.pair (v64.pair (v512.pair (v64.pair v64Nn)))).map
     (fun raw => ⟨raw.1, raw.2.1, raw.2.2.1, raw.2.2.2.1, raw.2.2.2.2⟩)
     (fun sp => (sp.valW, (sp.valB, (sp.gateW, (sp.gateB, sp.vSp)))))
 
 abbrev ReadoutQuad (range : Interval32) (n : Nat) :=
   Vector Acorn.DiagonalRtu.Finite32 n ×
     (Vector (Bounded32 range) n ×
-      (Vector Acorn.DiagonalRtu.Finite32 n × Vector Acorn.DiagonalRtu.Finite32 n))
+      (Vector Acorn.DiagonalRtu.Finite32 n × Vector NonnegFinite32 n))
 
 @[expose, noinline] def readoutQuadFormat (range : Interval32) (n : Nat) :
     Checkpoint.Format (ReadoutQuad range n) :=
   let vf := Acorn.DiagonalRtu.finite32Format.vector n
   let vb := (Acorn.CompactTrunk.bounded32Format range).vector n
-  vf.pair (vb.pair (vf.pair vf))
+  let vnn := nonnegFinite32Format.vector n
+  vf.pair (vb.pair (vf.pair vnn))
 
 @[expose, noinline] def readoutSnapshotFormat (actCount : Nat) :
     Checkpoint.Format (ReadoutSnapshot actCount) :=
@@ -323,39 +408,24 @@ private theorem wire_actions_lt_pow32 (w : Acorn.Wire.WireInterface) :
   unfold Acorn.Wire.maxWireActions at h
   omega
 
-@[expose, noinline] def prevSnapshotFormat (w : Acorn.Wire.WireInterface) :
-    Checkpoint.Format (PrevSnapshot w.iface.maxActions.word.toNat) :=
+@[expose, noinline] def prevSnapshotFormat (actCount : Nat) :
+    Checkpoint.Format (PrevSnapshot actCount) :=
   let v64 := Acorn.DiagonalRtu.finite32Format.vector r2a2CapBankSize
-  let fAct := Checkpoint.Format.fin 4 w.iface.maxActions.word.toNat
+  let fAct := Checkpoint.Format.fin 4 actCount
   (v64.pair (v64.pair (v64.pair (v64.pair (fAct.pair Acorn.DiagonalRtu.finite32Format))))).map
     (fun raw => ⟨raw.1, raw.2.1, raw.2.2.1, raw.2.2.2.1, raw.2.2.2.2.1, raw.2.2.2.2.2⟩)
     (fun pr => (pr.obs, (pr.feats, (pr.pPre, (pr.qPre, (pr.action, pr.qVal))))))
 
-abbrev r2a2CapWeightsFormat (actCount : Nat) :
-    Checkpoint.Format (SparseSnapshot × ReadoutSnapshot actCount) :=
-  sparseSnapshotFormat.pair (readoutSnapshotFormat actCount)
-
-abbrev r2a2CapTailFormat (w : Acorn.Wire.WireInterface) :
-    Checkpoint.Format (UnitStatsSnapshot × Option (PrevSnapshot w.iface.maxActions.word.toNat)) :=
-  unitStatsSnapshotFormat.pair (prevSnapshotFormat w).option
-
 @[expose, noinline] def r2a2CapStateFormat (w : Acorn.Wire.WireInterface) :
     Checkpoint.Format (R2A2CapSnapshot w) :=
+  let actCount := w.iface.maxActions.word.toNat
   (r2a2CapMetaFormat.pair
-    ((r2a2CapWeightsFormat w.iface.maxActions.word.toNat).pair (r2a2CapTailFormat w))).map
+    ((sparseSnapshotFormat.pair (readoutSnapshotFormat actCount)).pair
+      (unitStatsSnapshotFormat.pair (prevSnapshotFormat actCount).option))).map
     (fun raw =>
       ⟨raw.1.1, raw.1.2.1, raw.1.2.2.1, raw.1.2.2.2, raw.2.1.1, raw.2.1.2, raw.2.2.1, raw.2.2.2⟩)
     (fun snap => ((snap.rng, (snap.stepCount, (snap.gtAccrual, snap.sigmaR))),
       ((snap.sparse, snap.head), (snap.stats, snap.prev))))
-
-@[noinline] private def readoutQuadFormat_boundedExact (range : Interval32) (n : Nat) :
-    (readoutQuadFormat range n).BoundedExact :=
-  let vf := Checkpoint.Format.vector_boundedExact Acorn.DiagonalRtu.finite32Format_boundedExact n
-  let vb := Checkpoint.Format.vector_boundedExact
-    (Acorn.CompactTrunk.bounded32Format_boundedExact range) n
-  Checkpoint.Format.pair_boundedExact (vf.named 1)
-    (Checkpoint.Format.pair_boundedExact (vb.named 2)
-      (Checkpoint.Format.pair_boundedExact (vf.named 3) (vf.named 4)))
 
 def r2a2CapStateFormat_boundedExact (w : Acorn.Wire.WireInterface) :
     (r2a2CapStateFormat w).BoundedExact :=
@@ -366,10 +436,12 @@ def r2a2CapStateFormat_boundedExact (w : Acorn.Wire.WireInterface) :
       (Checkpoint.Format.pair_boundedExact (matBe.named 2)
         (Checkpoint.Format.pair_boundedExact
           (Acorn.DiagonalRtu.finite32Format_boundedExact.named 3)
-          (Acorn.DiagonalRtu.finite32Format_boundedExact.named 4)))
+          (nonnegFinite32Format_boundedExact.named 4)))
   let v512 := Checkpoint.Format.vector_boundedExact Acorn.DiagonalRtu.finite32Format_boundedExact
     r2a2CapSparseCount
   let v64 := Checkpoint.Format.vector_boundedExact Acorn.DiagonalRtu.finite32Format_boundedExact
+    r2a2CapBankSize
+  let v64Nn := Checkpoint.Format.vector_boundedExact nonnegFinite32Format_boundedExact
     r2a2CapBankSize
   let v64_1 := v64.named 1
   let v64_2 := v64.named 2
@@ -380,21 +452,38 @@ def r2a2CapStateFormat_boundedExact (w : Acorn.Wire.WireInterface) :
       (Checkpoint.Format.pair_boundedExact (v512.named 1)
         (Checkpoint.Format.pair_boundedExact v64_2
           (Checkpoint.Format.pair_boundedExact (v512.named 3)
-            (Checkpoint.Format.pair_boundedExact v64_4 (v64.named 5)))))
+            (Checkpoint.Format.pair_boundedExact v64_4 (v64Nn.named 5)))))
       (fun sp => by cases sp; rfl)
       (fun raw => by rcases raw with ⟨_, _, _, _, _⟩; rfl)
       0x5232535041525345
   let actCount := w.iface.maxActions.word.toNat
-  let qBlock := readoutQuadFormat_boundedExact r2a2CapBetaLinRange (actCount * r2a2CapObsDim)
+  let nBlock := actCount * r2a2CapObsDim
+  let vfBlock := Checkpoint.Format.vector_boundedExact Acorn.DiagonalRtu.finite32Format_boundedExact
+    nBlock
+  let vbBlock := Checkpoint.Format.vector_boundedExact
+    (Acorn.CompactTrunk.bounded32Format_boundedExact r2a2CapBetaLinRange) nBlock
+  let vnnBlock := Checkpoint.Format.vector_boundedExact nonnegFinite32Format_boundedExact nBlock
+  let qBlock : (readoutQuadFormat r2a2CapBetaLinRange nBlock).BoundedExact :=
+    Checkpoint.Format.pair_boundedExact (vfBlock.named 1)
+      (Checkpoint.Format.pair_boundedExact (vbBlock.named 2)
+        (Checkpoint.Format.pair_boundedExact (vfBlock.named 3) (vnnBlock.named 4)))
+  let vfBias := Checkpoint.Format.vector_boundedExact Acorn.DiagonalRtu.finite32Format_boundedExact
+    actCount
+  let vbBias := Checkpoint.Format.vector_boundedExact
+    (Acorn.CompactTrunk.bounded32Format_boundedExact r2a2CapBetaBiasRange) actCount
+  let vnnBias := Checkpoint.Format.vector_boundedExact nonnegFinite32Format_boundedExact actCount
+  let qBias : (readoutQuadFormat r2a2CapBetaBiasRange actCount).BoundedExact :=
+    Checkpoint.Format.pair_boundedExact (vfBias.named 1)
+      (Checkpoint.Format.pair_boundedExact (vbBias.named 2)
+        (Checkpoint.Format.pair_boundedExact (vfBias.named 3) (vnnBias.named 4)))
   let readoutBe : (readoutSnapshotFormat actCount).BoundedExact :=
     Checkpoint.Format.map_boundedExact
       (Checkpoint.Format.pair_boundedExact (qBlock.named 1)
-        (Checkpoint.Format.pair_boundedExact (qBlock.named 2)
-          ((readoutQuadFormat_boundedExact r2a2CapBetaBiasRange actCount).named 3)))
+        (Checkpoint.Format.pair_boundedExact (qBlock.named 2) (qBias.named 3)))
       (fun hd => by cases hd; rfl)
       (fun raw => by rcases raw with ⟨⟨_, _, _, _⟩, ⟨_, _, _, _⟩, ⟨_, _, _, _⟩⟩; rfl)
       0x5232524541444f55
-  let weightsBe : (r2a2CapWeightsFormat actCount).BoundedExact :=
+  let weightsBe : (sparseSnapshotFormat.pair (readoutSnapshotFormat actCount)).BoundedExact :=
     Checkpoint.Format.pair_boundedExact (sparseBe.named 1) (readoutBe.named 2)
   let vAge := Checkpoint.Format.vector_boundedExact matBe r2a2CapBankSize
   let statsBe : unitStatsSnapshotFormat.BoundedExact :=
@@ -406,7 +495,7 @@ def r2a2CapStateFormat_boundedExact (w : Acorn.Wire.WireInterface) :
       (fun raw => by rcases raw with ⟨_, _, _, _⟩; rfl)
       0x5232535441545331
   let fAct := Checkpoint.Format.fin_boundedExact 4 actCount (wire_actions_lt_pow32 w)
-  let prevBe : (prevSnapshotFormat w).BoundedExact :=
+  let prevBe : (prevSnapshotFormat actCount).BoundedExact :=
     Checkpoint.Format.map_boundedExact
       (Checkpoint.Format.pair_boundedExact v64_1
         (Checkpoint.Format.pair_boundedExact v64_2
@@ -417,7 +506,7 @@ def r2a2CapStateFormat_boundedExact (w : Acorn.Wire.WireInterface) :
       (fun pr => by cases pr; rfl)
       (fun raw => by rcases raw with ⟨_, _, _, _, _, _⟩; rfl)
       0x5232505245565243
-  let tailBe : (r2a2CapTailFormat w).BoundedExact :=
+  let tailBe : (unitStatsSnapshotFormat.pair (prevSnapshotFormat actCount).option).BoundedExact :=
     Checkpoint.Format.pair_boundedExact (statsBe.named 1)
       ((Checkpoint.Format.option_boundedExact prevBe).named 2)
   Checkpoint.Format.map_boundedExact
@@ -436,18 +525,20 @@ theorem r2a2CapStateFormat_maxBytes_eq (w : Acorn.Wire.WireInterface) :
   let a := w.iface.maxActions.word.toNat
   let xf := Acorn.CompactTrunk.xoshiroFormat_boundedExact.bounds.maxBytes
   let f32 := Acorn.DiagonalRtu.finite32Format_boundedExact.bounds.maxBytes
+  let nn32 := nonnegFinite32Format_boundedExact.bounds.maxBytes
   have hDef :
       (r2a2CapStateFormat_boundedExact w).bounds.maxBytes =
-        (xf + (2 + (f32 + f32))) +
-        (((512 * f32 + (64 * f32 + (512 * f32 + (64 * f32 + 64 * f32)))) +
-          ((a * 64 * f32 + (a * 64 * 4 + (a * 64 * f32 + a * 64 * f32))) +
-            ((a * 64 * f32 + (a * 64 * 4 + (a * 64 * f32 + a * 64 * f32))) +
-              (a * f32 + (a * 4 + (a * f32 + a * f32)))))) +
+        (xf + (2 + (f32 + nn32))) +
+        (((512 * f32 + (64 * f32 + (512 * f32 + (64 * f32 + 64 * nn32)))) +
+          ((a * 64 * f32 + (a * 64 * 4 + (a * 64 * f32 + a * 64 * nn32))) +
+            ((a * 64 * f32 + (a * 64 * 4 + (a * 64 * f32 + a * 64 * nn32))) +
+              (a * f32 + (a * 4 + (a * f32 + a * nn32)))))) +
           ((64 * f32 + (64 * f32 + (64 * f32 + 64 * 2))) +
             (1 + (64 * f32 + (64 * f32 + (64 * f32 + (64 * f32 + (4 + f32)))))))) := rfl
   rw [hDef]
-  dsimp only [xf, f32]
-  rw [Acorn.CompactTrunk.xoshiroFormat_maxBytes, Acorn.DiagonalRtu.finite32Format_maxBytes]
+  dsimp only [xf, f32, nn32]
+  rw [Acorn.CompactTrunk.xoshiroFormat_maxBytes, Acorn.DiagonalRtu.finite32Format_maxBytes,
+    nonnegFinite32Format_maxBytes]
   unfold r2a2CapMaxPayloadBytes
   omega
 
@@ -458,6 +549,20 @@ theorem r2a2CapMaxPayloadBytes_lt_pow32 (w : Acorn.Wire.WireInterface) :
   unfold r2a2CapMaxPayloadBytes
   omega
 
+@[expose] def nonnegFinite32Layout : Checkpoint.WireLayout → Prop :=
+  Checkpoint.WireLayout.exact (.refine 0x4e4f4e4e45473332 .binary32)
+
+theorem nonnegFinite32Format_layout_eq :
+    nonnegFinite32Format_boundedExact.layout = nonnegFinite32Layout := by
+  simp only [nonnegFinite32Layout, nonnegFinite32Format_boundedExact,
+    Checkpoint.Format.filterMap_boundedExact, Checkpoint.Format.ofCodecBounded,
+    Checkpoint.binary32Codec_boundedCanonical, Checkpoint.WireLayout.map1_exact]
+
+theorem nonnegFinite32Layout_specHash :
+    Checkpoint.WireLayout.SpecHash nonnegFinite32Layout 0xa5df7d0d02021fd4 := by
+  unfold nonnegFinite32Layout
+  exact .of_exact (by decide)
+
 @[expose] def r2a2CapMetaLayout : Checkpoint.WireLayout → Prop :=
   Checkpoint.WireLayout.map2 .pair
     (Checkpoint.WireLayout.map1 (.field 1) Acorn.CompactTrunk.xoshiroLayout)
@@ -465,10 +570,11 @@ theorem r2a2CapMaxPayloadBytes_lt_pow32 (w : Acorn.Wire.WireInterface) :
       (Checkpoint.WireLayout.map1 (.field 2) (Checkpoint.WireLayout.exact (.fin 2)))
       (Checkpoint.WireLayout.map2 .pair
         (Checkpoint.WireLayout.map1 (.field 3) Acorn.DiagonalRtu.finite32Layout)
-        (Checkpoint.WireLayout.map1 (.field 4) Acorn.DiagonalRtu.finite32Layout)))
+        (Checkpoint.WireLayout.map1 (.field 4) nonnegFinite32Layout)))
 
 @[expose] def sparseSnapshotLayout : Checkpoint.WireLayout → Prop :=
   let v := Checkpoint.WireLayout.map1 .vector Acorn.DiagonalRtu.finite32Layout
+  let vNn := Checkpoint.WireLayout.map1 .vector nonnegFinite32Layout
   Checkpoint.WireLayout.map1 (.iso 0x5232535041525345)
     (Checkpoint.WireLayout.map2 .pair
       (Checkpoint.WireLayout.map1 (.field 1) v)
@@ -478,19 +584,20 @@ theorem r2a2CapMaxPayloadBytes_lt_pow32 (w : Acorn.Wire.WireInterface) :
           (Checkpoint.WireLayout.map1 (.field 3) v)
           (Checkpoint.WireLayout.map2 .pair
             (Checkpoint.WireLayout.map1 (.field 4) v)
-            (Checkpoint.WireLayout.map1 (.field 5) v)))))
+            (Checkpoint.WireLayout.map1 (.field 5) vNn)))))
 
 @[expose] def readoutQuadLayout (range : Interval32) : Checkpoint.WireLayout → Prop :=
   let vf := Checkpoint.WireLayout.map1 .vector Acorn.DiagonalRtu.finite32Layout
   let vb := Checkpoint.WireLayout.exact
     (.vector (.range32 range.lower.bits range.upper.bits .binary32))
+  let vnn := Checkpoint.WireLayout.map1 .vector nonnegFinite32Layout
   Checkpoint.WireLayout.map2 .pair
     (Checkpoint.WireLayout.map1 (.field 1) vf)
     (Checkpoint.WireLayout.map2 .pair
       (Checkpoint.WireLayout.map1 (.field 2) vb)
       (Checkpoint.WireLayout.map2 .pair
         (Checkpoint.WireLayout.map1 (.field 3) vf)
-        (Checkpoint.WireLayout.map1 (.field 4) vf)))
+        (Checkpoint.WireLayout.map1 (.field 4) vnn)))
 
 @[expose] def readoutSnapshotLayout : Checkpoint.WireLayout → Prop :=
   Checkpoint.WireLayout.map1 (.iso 0x5232524541444f55)
@@ -550,9 +657,10 @@ theorem r2a2CapStateFormat_layout_eq (w : Acorn.Wire.WireInterface) :
   simp only [r2a2CapStateLayout, r2a2CapMetaLayout, r2a2CapWeightsLayout, r2a2CapTailLayout,
     sparseSnapshotLayout, readoutSnapshotLayout, readoutQuadLayout,
     unitStatsSnapshotLayout, prevSnapshotLayout,
-    r2a2CapStateFormat_boundedExact, readoutQuadFormat_boundedExact,
+    r2a2CapStateFormat_boundedExact,
     Acorn.CompactTrunk.bounded32Format_boundedExact,
     Acorn.CompactTrunk.xoshiroFormat_layout_eq, Acorn.DiagonalRtu.finite32Format_layout_eq,
+    nonnegFinite32Format_layout_eq,
     Checkpoint.Format.BoundedExact.named, Checkpoint.Format.map_boundedExact,
     Checkpoint.Format.pair_boundedExact, Checkpoint.Format.vector_boundedExact,
     Checkpoint.Format.option_boundedExact, Checkpoint.Format.fin_boundedExact,
@@ -560,61 +668,76 @@ theorem r2a2CapStateFormat_layout_eq (w : Acorn.Wire.WireInterface) :
     Checkpoint.binary32Codec_boundedCanonical, Checkpoint.WireLayout.map1_exact]
 
 theorem r2a2CapMetaLayout_specHash :
-    Checkpoint.WireLayout.SpecHash r2a2CapMetaLayout 0xccff85d5e1cb412b := by
+    Checkpoint.WireLayout.SpecHash r2a2CapMetaLayout 0x819b66d71aed1893 := by
   have hFin2 := Checkpoint.WireLayout.SpecHash.of_exact (l := .fin 2) rfl
   unfold r2a2CapMetaLayout
   exact Checkpoint.WireLayout.SpecHash.of_eq
     ((Acorn.CompactTrunk.xoshiroLayout_specHash.map1_field 1).map2_pair
       ((hFin2.map1_field 2).map2_pair
         ((Acorn.DiagonalRtu.finite32Layout_specHash.map1_field 3).map2_pair
-          (Acorn.DiagonalRtu.finite32Layout_specHash.map1_field 4))))
+          (nonnegFinite32Layout_specHash.map1_field 4))))
     (by decide)
 
 theorem sparseSnapshotLayout_specHash :
-    Checkpoint.WireLayout.SpecHash sparseSnapshotLayout 0x138e0ab4e7dcd577 := by
+    Checkpoint.WireLayout.SpecHash sparseSnapshotLayout 0x0caf9634d1727b59 := by
   have hV : Checkpoint.WireLayout.SpecHash
       (Checkpoint.WireLayout.map1 .vector Acorn.DiagonalRtu.finite32Layout)
       0xb81e442175bf88c0 :=
     Checkpoint.WireLayout.SpecHash.of_eq Acorn.DiagonalRtu.finite32Layout_specHash.map1_vector
+      (by decide)
+  have hVNn : Checkpoint.WireLayout.SpecHash
+      (Checkpoint.WireLayout.map1 .vector nonnegFinite32Layout)
+      0x1e3eb6a89cb36a64 :=
+    Checkpoint.WireLayout.SpecHash.of_eq nonnegFinite32Layout_specHash.map1_vector
       (by decide)
   unfold sparseSnapshotLayout
   exact Checkpoint.WireLayout.SpecHash.of_eq
     ((((hV.map1_field 1).map2_pair
       ((hV.map1_field 2).map2_pair
         ((hV.map1_field 3).map2_pair
-          ((hV.map1_field 4).map2_pair (hV.map1_field 5))))).map1_iso 0x5232535041525345))
+          ((hV.map1_field 4).map2_pair (hVNn.map1_field 5))))).map1_iso 0x5232535041525345))
     (by decide)
 
 theorem readoutQuadLinLayout_specHash :
-    Checkpoint.WireLayout.SpecHash (readoutQuadLayout r2a2CapBetaLinRange) 0x5ed3e209bcf9a9fd := by
+    Checkpoint.WireLayout.SpecHash (readoutQuadLayout r2a2CapBetaLinRange) 0x84a040c413f4ac3e := by
   have hVf : Checkpoint.WireLayout.SpecHash
       (Checkpoint.WireLayout.map1 .vector Acorn.DiagonalRtu.finite32Layout)
       0xb81e442175bf88c0 :=
     Checkpoint.WireLayout.SpecHash.of_eq Acorn.DiagonalRtu.finite32Layout_specHash.map1_vector
+      (by decide)
+  have hVNn : Checkpoint.WireLayout.SpecHash
+      (Checkpoint.WireLayout.map1 .vector nonnegFinite32Layout)
+      0x1e3eb6a89cb36a64 :=
+    Checkpoint.WireLayout.SpecHash.of_eq nonnegFinite32Layout_specHash.map1_vector
       (by decide)
   have hVb := Checkpoint.WireLayout.SpecHash.of_exact
     (l := .vector (.range32 r2a2CapBetaLinRange.lower.bits r2a2CapBetaLinRange.upper.bits .binary32)) rfl
   unfold readoutQuadLayout
   exact Checkpoint.WireLayout.SpecHash.of_eq
     ((hVf.map1_field 1).map2_pair
-      ((hVb.map1_field 2).map2_pair ((hVf.map1_field 3).map2_pair (hVf.map1_field 4)))) (by decide)
+      ((hVb.map1_field 2).map2_pair ((hVf.map1_field 3).map2_pair (hVNn.map1_field 4)))) (by decide)
 
 theorem readoutQuadBiasLayout_specHash :
-    Checkpoint.WireLayout.SpecHash (readoutQuadLayout r2a2CapBetaBiasRange) 0x47caebfa3d233bd9 := by
+    Checkpoint.WireLayout.SpecHash (readoutQuadLayout r2a2CapBetaBiasRange) 0x31f89a7e9793a50a := by
   have hVf : Checkpoint.WireLayout.SpecHash
       (Checkpoint.WireLayout.map1 .vector Acorn.DiagonalRtu.finite32Layout)
       0xb81e442175bf88c0 :=
     Checkpoint.WireLayout.SpecHash.of_eq Acorn.DiagonalRtu.finite32Layout_specHash.map1_vector
+      (by decide)
+  have hVNn : Checkpoint.WireLayout.SpecHash
+      (Checkpoint.WireLayout.map1 .vector nonnegFinite32Layout)
+      0x1e3eb6a89cb36a64 :=
+    Checkpoint.WireLayout.SpecHash.of_eq nonnegFinite32Layout_specHash.map1_vector
       (by decide)
   have hVb := Checkpoint.WireLayout.SpecHash.of_exact
     (l := .vector (.range32 r2a2CapBetaBiasRange.lower.bits r2a2CapBetaBiasRange.upper.bits .binary32)) rfl
   unfold readoutQuadLayout
   exact Checkpoint.WireLayout.SpecHash.of_eq
     ((hVf.map1_field 1).map2_pair
-      ((hVb.map1_field 2).map2_pair ((hVf.map1_field 3).map2_pair (hVf.map1_field 4)))) (by decide)
+      ((hVb.map1_field 2).map2_pair ((hVf.map1_field 3).map2_pair (hVNn.map1_field 4)))) (by decide)
 
 theorem readoutSnapshotLayout_specHash :
-    Checkpoint.WireLayout.SpecHash readoutSnapshotLayout 0xb1529a38f4dee675 := by
+    Checkpoint.WireLayout.SpecHash readoutSnapshotLayout 0x4acf3b7c73c91dd2 := by
   unfold readoutSnapshotLayout
   exact Checkpoint.WireLayout.SpecHash.of_eq
     ((((readoutQuadLinLayout_specHash.map1_field 1).map2_pair
@@ -658,7 +781,7 @@ theorem prevSnapshotLayout_specHash :
     (by decide)
 
 theorem r2a2CapWeightsLayout_specHash :
-    Checkpoint.WireLayout.SpecHash r2a2CapWeightsLayout 0xd331ec794e2a7cae := by
+    Checkpoint.WireLayout.SpecHash r2a2CapWeightsLayout 0x913728ef2a8f6126 := by
   unfold r2a2CapWeightsLayout
   exact Checkpoint.WireLayout.SpecHash.of_eq
     ((sparseSnapshotLayout_specHash.map1_field 1).map2_pair
@@ -672,7 +795,7 @@ theorem r2a2CapTailLayout_specHash :
       (prevSnapshotLayout_specHash.map1_option.map1_field 2)) (by decide)
 
 theorem r2a2CapStateLayout_specHash :
-    Checkpoint.WireLayout.SpecHash r2a2CapStateLayout 0x345a7ff68da78396 := by
+    Checkpoint.WireLayout.SpecHash r2a2CapStateLayout 0x2e935af71e47aa9a := by
   unfold r2a2CapStateLayout
   exact Checkpoint.WireLayout.SpecHash.of_eq
     ((((r2a2CapMetaLayout_specHash.map1_field 1).map2_pair
@@ -683,7 +806,7 @@ theorem r2a2CapStateLayout_specHash :
 
 @[expose] def r2a2CapEnvelopeVersion : UInt32 := 1
 
-@[expose] def r2a2CapSchemaTag : UInt64 := 0xa567645b9b4d61cd
+@[expose] def r2a2CapSchemaTag : UInt64 := 0x1b0ae29e650a34d4
 
 @[expose] def r2a2CapEnvelopeSpec (w : Acorn.Wire.WireInterface) : Checkpoint.EnvelopeSpec where
   familyId := r2a2CapFamilyId

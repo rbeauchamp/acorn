@@ -789,6 +789,34 @@ theorem r2a2CapStep_prev_eq (w : Acorn.Wire.WireInterface) (s1 s2 : WireState w)
     hSz.1 hSz.2.1 hSz.2.2⟩
 
 
+abbrev finiteArrayToVector? (n : Nat) (arr : Array Binary32) :
+    Option (Vector Acorn.DiagonalRtu.Finite32 n) :=
+  admitArrayToVector? Acorn.DiagonalRtu.Finite32.admit n arr
+
+abbrev nonnegFiniteArrayToVector? (n : Nat) (arr : Array Binary32) :
+    Option (Vector NonnegFinite32 n) :=
+  admitArrayToVector? NonnegFinite32.admit n arr
+
+abbrev boundedArrayToVector? (range : Interval32) (n : Nat)
+    (arr : Array Binary32) : Option (Vector (Bounded32 range) n) :=
+  admitArrayToVector? (Bounded32.admit range) n arr
+
+abbrev finiteVectorToArray {n : Nat}
+    (v : Vector Acorn.DiagonalRtu.Finite32 n) : Array Binary32 :=
+  mapVectorToArray Acorn.DiagonalRtu.Finite32.value v
+
+abbrev nonnegFiniteVectorToArray {n : Nat}
+    (v : Vector NonnegFinite32 n) : Array Binary32 :=
+  mapVectorToArray NonnegFinite32.value v
+
+abbrev boundedVectorToArray {range : Interval32} {n : Nat}
+    (v : Vector (Bounded32 range) n) : Array Binary32 :=
+  mapVectorToArray Bounded32.value v
+
+abbrev agesToArray (v : Vector (Fin r2a2CapMaturityCap) r2a2CapBankSize) :
+    Array Nat :=
+  mapVectorToArray Fin.val v
+
 private theorem admitArrayRec?_eq_of_all {α : Type} (admit : Binary32 → Option α)
     (arr : Array Binary32) (f : ∀ i, i < arr.size → α)
     (hAdmit : ∀ i (hi : i < arr.size), admit (arr[i]'hi) = some (f i hi)) :
@@ -841,6 +869,11 @@ theorem finiteVectorToArray_size {n : Nat} (v : Vector Acorn.DiagonalRtu.Finite3
   unfold finiteVectorToArray mapVectorToArray
   rw [Array.size_map, v.size_toArray]
 
+theorem nonnegFiniteVectorToArray_size {n : Nat} (v : Vector NonnegFinite32 n) :
+    (nonnegFiniteVectorToArray v).size = n := by
+  unfold nonnegFiniteVectorToArray mapVectorToArray
+  rw [Array.size_map, v.size_toArray]
+
 theorem boundedVectorToArray_size {range : Interval32} {n : Nat} (v : Vector (Bounded32 range) n) :
     (boundedVectorToArray v).size = n := by
   unfold boundedVectorToArray mapVectorToArray
@@ -850,6 +883,14 @@ theorem finiteVectorToArray_getElem {n : Nat} (v : Vector Acorn.DiagonalRtu.Fini
     (i : Nat) (hi : i < (finiteVectorToArray v).size) :
     (finiteVectorToArray v)[i]'hi = (v[i]'(finiteVectorToArray_size v ▸ hi)).value := by
   unfold finiteVectorToArray mapVectorToArray at hi ⊢
+  rw [Array.getElem_map]
+  rfl
+
+theorem nonnegFiniteVectorToArray_getElem {n : Nat} (v : Vector NonnegFinite32 n)
+    (i : Nat) (hi : i < (nonnegFiniteVectorToArray v).size) :
+    (nonnegFiniteVectorToArray v)[i]'hi =
+      (v[i]'(nonnegFiniteVectorToArray_size v ▸ hi)).value := by
+  unfold nonnegFiniteVectorToArray mapVectorToArray at hi ⊢
   rw [Array.getElem_map]
   rfl
 
@@ -870,6 +911,16 @@ theorem finiteArrayToVector?_of_all (n : Nat) (arr : Array Binary32) (hSz : arr.
     (fun i hi => by
       unfold Acorn.DiagonalRtu.Finite32.admit
       simp only [hFin i hi, ↓reduceDIte])
+
+theorem nonnegFiniteArrayToVector?_of_all (n : Nat) (arr : Array Binary32) (hSz : arr.size = n)
+    (hNn : ∀ i (hi : i < n), NonnegFinite (arr[i]'(hSz.symm ▸ hi))) :
+    nonnegFiniteArrayToVector? n arr =
+      some (Vector.ofFn fun i : Fin n =>
+        ⟨arr[i.val]'(hSz.symm ▸ i.isLt), (hNn i.val i.isLt).1, (hNn i.val i.isLt).2⟩) := by
+  unfold nonnegFiniteArrayToVector?
+  exact admitArrayToVector?_of_all NonnegFinite32.admit n arr hSz
+    (fun i hi => ⟨arr[i]'(hSz.symm ▸ hi), (hNn i hi).1, (hNn i hi).2⟩)
+    (fun i hi => NonnegFinite32.admit_of_nonnegFinite _ (hNn i hi))
 
 theorem boundedArrayToVector?_of_all (range : Interval32) (n : Nat) (arr : Array Binary32)
     (hSz : arr.size = n)
@@ -894,6 +945,18 @@ theorem finiteVectorToArray_ofFn (n : Nat) (arr : Array Binary32) (hSz : arr.siz
   · intro i hi1 hi2
     rw [finiteVectorToArray_getElem, Vector.getElem_ofFn]
 
+theorem nonnegFiniteVectorToArray_ofFn (n : Nat) (arr : Array Binary32) (hSz : arr.size = n)
+    (hNn : ∀ i (hi : i < n), NonnegFinite (arr[i]'(hSz.symm ▸ hi))) :
+    nonnegFiniteVectorToArray
+      (Vector.ofFn fun i : Fin n =>
+        (⟨arr[i.val]'(hSz.symm ▸ i.isLt), (hNn i.val i.isLt).1, (hNn i.val i.isLt).2⟩ :
+          NonnegFinite32)) =
+      arr := by
+  apply Array.ext
+  · rw [nonnegFiniteVectorToArray_size, hSz]
+  · intro i hi1 hi2
+    rw [nonnegFiniteVectorToArray_getElem, Vector.getElem_ofFn]
+
 theorem boundedVectorToArray_ofFn (range : Interval32) (n : Nat) (arr : Array Binary32)
     (hSz : arr.size = n)
     (hBnd : ∀ i (hi : i < n), range.Contains (arr[i]'(hSz.symm ▸ hi))) :
@@ -907,6 +970,10 @@ theorem boundedVectorToArray_ofFn (range : Interval32) (n : Nat) (arr : Array Bi
     rw [boundedVectorToArray_getElem, Vector.getElem_ofFn]
 
 private theorem finite32_ext {a b : Acorn.DiagonalRtu.Finite32}
+    (h : a.value = b.value) : a = b := by
+  cases a; cases b; cases h; rfl
+
+private theorem nonnegFinite32_ext {a b : NonnegFinite32}
     (h : a.value = b.value) : a = b := by
   cases a; cases b; cases h; rfl
 
@@ -927,6 +994,22 @@ private theorem finiteArrayToVector?_toArray {n : Nat}
   intro i hi
   simp only [Vector.getElem_ofFn]
   exact finite32_ext (finiteVectorToArray_getElem v i ((finiteVectorToArray_size v).symm ▸ hi))
+
+private theorem nonnegFiniteArrayToVector?_toArray {n : Nat}
+    (v : Vector NonnegFinite32 n) :
+    nonnegFiniteArrayToVector? n (nonnegFiniteVectorToArray v) = some v := by
+  have hOf := nonnegFiniteArrayToVector?_of_all n (nonnegFiniteVectorToArray v)
+    (nonnegFiniteVectorToArray_size v)
+    (fun i hi => by
+      rw [nonnegFiniteVectorToArray_getElem]
+      exact ⟨v[i].finite, v[i].nonneg⟩)
+  rw [hOf]
+  apply congrArg some
+  apply Vector.ext
+  intro i hi
+  simp only [Vector.getElem_ofFn]
+  exact nonnegFinite32_ext
+    (nonnegFiniteVectorToArray_getElem v i ((nonnegFiniteVectorToArray_size v).symm ▸ hi))
 
 private theorem boundedArrayToVector?_toArray {range : Interval32} {n : Nat}
     (v : Vector (Bounded32 range) n) :
@@ -968,6 +1051,11 @@ private theorem finiteArrayToVector?_toArray_nl (a : Nat)
     finiteArrayToVector? (a * r2a2CapObsDim) (finiteVectorToArray v) = some v :=
   finiteArrayToVector?_toArray v
 
+private theorem nonnegFiniteArrayToVector?_toArray_nl (a : Nat)
+    (v : Vector NonnegFinite32 (a * r2a2CapBankSize)) :
+    nonnegFiniteArrayToVector? (a * r2a2CapObsDim) (nonnegFiniteVectorToArray v) = some v :=
+  nonnegFiniteArrayToVector?_toArray v
+
 private theorem boundedArrayToVector?_toArray_nl (range : Interval32) (a : Nat)
     (v : Vector (Bounded32 range) (a * r2a2CapBankSize)) :
     boundedArrayToVector? range (a * r2a2CapObsDim) (boundedVectorToArray v) = some v :=
@@ -983,20 +1071,29 @@ theorem R2A2CapSnapshot.ofState_toState (w : Acorn.Wire.WireInterface)
       readoutToParams statsOfUnitStats? statsToUnitStats
     dsimp only
     simp only [admitNonZeroXoshiro_self, Acorn.DiagonalRtu.Finite32.admit_self,
-      finiteArrayToVector?_toArray, boundedArrayToVector?_toArray,
-      finiteArrayToVector?_toArray_nl, boundedArrayToVector?_toArray_nl,
+      NonnegFinite32.admit_self,
+      finiteArrayToVector?_toArray, nonnegFiniteArrayToVector?_toArray,
+      boundedArrayToVector?_toArray,
+      finiteArrayToVector?_toArray_nl, nonnegFiniteArrayToVector?_toArray_nl,
+      boundedArrayToVector?_toArray_nl,
       agesToVector?_agesToArray, satMaturity_self, bind, Option.bind]
     cases prev with
     | none => rfl
     | some p =>
       cases p
-      unfold optionPrevOfRecord? prevOfRecord? prevToRecord
+      unfold prevOfRecord? prevToRecord
       simp only [Option.map_some, finiteArrayToVector?_toArray,
         Acorn.DiagonalRtu.Finite32.admit_self, bind, Option.bind]
 
 @[expose] def mkFiniteVec (n : Nat) (arr : Array Binary32) (hSz : arr.size = n)
     (hFin : ArrayAll Binary32.Finite arr) : Vector Acorn.DiagonalRtu.Finite32 n :=
   Vector.ofFn fun i : Fin n => ⟨arr[i.val]'(hSz.symm ▸ i.isLt), hFin i.val (hSz.symm ▸ i.isLt)⟩
+
+@[expose] def mkNonnegFiniteVec (n : Nat) (arr : Array Binary32) (hSz : arr.size = n)
+    (hNn : ArrayAll NonnegFinite arr) : Vector NonnegFinite32 n :=
+  Vector.ofFn fun i : Fin n =>
+    ⟨arr[i.val]'(hSz.symm ▸ i.isLt),
+      (hNn i.val (hSz.symm ▸ i.isLt)).1, (hNn i.val (hSz.symm ▸ i.isLt)).2⟩
 
 @[expose] def mkBoundedVec (range : Interval32) (n : Nat) (arr : Array Binary32)
     (hSz : arr.size = n) (hBnd : ArrayAll range.Contains arr) : Vector (Bounded32 range) n :=
@@ -1007,6 +1104,11 @@ private theorem mkFiniteVec_toArray (n : Nat) (arr : Array Binary32) (hSz : arr.
     finiteVectorToArray (mkFiniteVec n arr hSz hFin) = arr :=
   finiteVectorToArray_ofFn n arr hSz (fun i hi => hFin i (hSz.symm ▸ hi))
 
+private theorem mkNonnegFiniteVec_toArray (n : Nat) (arr : Array Binary32) (hSz : arr.size = n)
+    (hNn : ArrayAll NonnegFinite arr) :
+    nonnegFiniteVectorToArray (mkNonnegFiniteVec n arr hSz hNn) = arr :=
+  nonnegFiniteVectorToArray_ofFn n arr hSz (fun i hi => hNn i (hSz.symm ▸ hi))
+
 private theorem mkBoundedVec_toArray (range : Interval32) (n : Nat) (arr : Array Binary32)
     (hSz : arr.size = n) (hBnd : ArrayAll range.Contains arr) :
     boundedVectorToArray (mkBoundedVec range n arr hSz hBnd) = arr :=
@@ -1014,12 +1116,20 @@ private theorem mkBoundedVec_toArray (range : Interval32) (n : Nat) (arr : Array
 
 private theorem finiteArrayToVector?_mkFiniteVec (n : Nat) (arr : Array Binary32)
     (hSz : arr.size = n) (hFin : ArrayAll Binary32.Finite arr) :
-    finiteArrayToVector? n arr = some (mkFiniteVec n arr hSz hFin) :=
+    admitArrayToVector? Acorn.DiagonalRtu.Finite32.admit n arr =
+      some (mkFiniteVec n arr hSz hFin) :=
   finiteArrayToVector?_of_all n arr hSz (fun i hi => hFin i (hSz.symm ▸ hi))
+
+private theorem nonnegFiniteArrayToVector?_mkNonnegFiniteVec (n : Nat) (arr : Array Binary32)
+    (hSz : arr.size = n) (hNn : ArrayAll NonnegFinite arr) :
+    admitArrayToVector? NonnegFinite32.admit n arr =
+      some (mkNonnegFiniteVec n arr hSz hNn) :=
+  nonnegFiniteArrayToVector?_of_all n arr hSz (fun i hi => hNn i (hSz.symm ▸ hi))
 
 private theorem boundedArrayToVector?_mkBoundedVec (range : Interval32) (n : Nat)
     (arr : Array Binary32) (hSz : arr.size = n) (hBnd : ArrayAll range.Contains arr) :
-    boundedArrayToVector? range n arr = some (mkBoundedVec range n arr hSz hBnd) :=
+    admitArrayToVector? (Bounded32.admit range) n arr =
+      some (mkBoundedVec range n arr hSz hBnd) :=
   boundedArrayToVector?_of_all range n arr hSz (fun i hi => hBnd i (hSz.symm ▸ hi))
 
 private theorem finiteVectorToArray_all {n : Nat} (v : Vector Acorn.DiagonalRtu.Finite32 n) :
@@ -1027,6 +1137,13 @@ private theorem finiteVectorToArray_all {n : Nat} (v : Vector Acorn.DiagonalRtu.
   intro i hi
   rw [finiteVectorToArray_getElem]
   exact (v[i]'(finiteVectorToArray_size v ▸ hi)).finite
+
+private theorem nonnegFiniteVectorToArray_all {n : Nat} (v : Vector NonnegFinite32 n) :
+    ArrayAll NonnegFinite (nonnegFiniteVectorToArray v) := by
+  intro i hi
+  rw [nonnegFiniteVectorToArray_getElem]
+  exact ⟨(v[i]'(nonnegFiniteVectorToArray_size v ▸ hi)).finite,
+    (v[i]'(nonnegFiniteVectorToArray_size v ▸ hi)).nonneg⟩
 
 private theorem boundedVectorToArray_all {range : Interval32} {n : Nat}
     (v : Vector (Bounded32 range) n) :
@@ -1095,23 +1212,25 @@ private theorem boundedVectorToArray_all {range : Interval32} {n : Nat}
      mkFiniteVec r2a2CapBankSize s.sparse.valB hVB hWf.valBFinite,
      mkFiniteVec r2a2CapSparseCount s.sparse.gateW hGW hWf.gateWFinite,
      mkFiniteVec r2a2CapBankSize s.sparse.gateB hGB hWf.gateBFinite,
-     mkFiniteVec r2a2CapBankSize s.sparse.vSp hVS hWf.vSpFinite⟩
+     mkNonnegFiniteVec r2a2CapBankSize s.sparse.vSp hVS hWf.vSpNonneg⟩
   let hd : ReadoutSnapshot w.iface.maxActions.word.toNat :=
     ⟨mkFiniteVec (w.iface.maxActions.word.toNat * r2a2CapObsDim) s.head.wLin hWL hWf.wLinFinite,
      mkBoundedVec r2a2CapBetaLinRange (w.iface.maxActions.word.toNat * r2a2CapObsDim)
        s.head.betaLin hBL hWf.betaLinBounded,
      mkFiniteVec (w.iface.maxActions.word.toNat * r2a2CapObsDim) s.head.hLin hHL hWf.hLinFinite,
-     mkFiniteVec (w.iface.maxActions.word.toNat * r2a2CapObsDim) s.head.vLin hVL hWf.vLinFinite,
+     mkNonnegFiniteVec (w.iface.maxActions.word.toNat * r2a2CapObsDim)
+       s.head.vLin hVL hWf.vLinNonneg,
      mkFiniteVec (w.iface.maxActions.word.toNat * r2a2CapBankSize) s.head.wNl hWN hWf.wNlFinite,
      mkBoundedVec r2a2CapBetaNlRange (w.iface.maxActions.word.toNat * r2a2CapBankSize)
        s.head.betaNl hBN hWf.betaNlBounded,
      mkFiniteVec (w.iface.maxActions.word.toNat * r2a2CapBankSize) s.head.hNl hHN hWf.hNlFinite,
-     mkFiniteVec (w.iface.maxActions.word.toNat * r2a2CapBankSize) s.head.vNl hVN hWf.vNlFinite,
+     mkNonnegFiniteVec (w.iface.maxActions.word.toNat * r2a2CapBankSize)
+       s.head.vNl hVN hWf.vNlNonneg,
      mkFiniteVec w.iface.maxActions.word.toNat s.head.wBias hWB hWf.wBiasFinite,
      mkBoundedVec r2a2CapBetaBiasRange w.iface.maxActions.word.toNat
        s.head.betaBias hBB hWf.betaBiasBounded,
      mkFiniteVec w.iface.maxActions.word.toNat s.head.hBias hHB hWf.hBiasFinite,
-     mkFiniteVec w.iface.maxActions.word.toNat s.head.vBias hVBias hWf.vBiasFinite⟩
+     mkNonnegFiniteVec w.iface.maxActions.word.toNat s.head.vBias hVBias hWf.vBiasNonneg⟩
   let st : UnitStatsSnapshot :=
     ⟨mkFiniteVec r2a2CapBankSize s.stats.fMean hFM hWf.fMeanFinite,
      mkFiniteVec r2a2CapBankSize s.stats.fVar hFV hWf.fVarFinite,
@@ -1121,7 +1240,7 @@ private theorem boundedVectorToArray_all {range : Interval32} {n : Nat}
   let pr : Option (PrevSnapshot w.iface.maxActions.word.toNat) :=
     prevOfWellFormedOpt w s.prev hWf.prevWf
   ⟨⟨s.rng, hWf.rngNonzero⟩, satMaturity s.stepCount, ⟨s.gtAccrual, hWf.gtAccrualFinite⟩,
-    ⟨s.sigmaR, hWf.sigmaRFinite⟩, sp, hd, st, pr⟩
+    ⟨s.sigmaR, hWf.sigmaRNonneg.1, hWf.sigmaRNonneg.2⟩, sp, hd, st, pr⟩
 
 theorem R2A2CapSnapshot.toState_wellFormed (w : Acorn.Wire.WireInterface)
     (snap : R2A2CapSnapshot w) : WellFormedState w (snap.toState w) := by
@@ -1129,7 +1248,7 @@ theorem R2A2CapSnapshot.toState_wellFormed (w : Acorn.Wire.WireInterface)
     { cfgEq := rfl
       rngNonzero := snap.rng.property
       gtAccrualFinite := snap.gtAccrual.finite
-      sigmaRFinite := snap.sigmaR.finite
+      sigmaRNonneg := ⟨snap.sigmaR.finite, snap.sigmaR.nonneg⟩
       valWSize := by
         unfold R2A2CapSnapshot.toState sparseToParams
         simpa [Config.forWire, r2a2CapSparseCount] using finiteVectorToArray_size snap.sparse.valW
@@ -1142,32 +1261,32 @@ theorem R2A2CapSnapshot.toState_wellFormed (w : Acorn.Wire.WireInterface)
       gateWFinite := finiteVectorToArray_all snap.sparse.gateW
       gateBSize := finiteVectorToArray_size snap.sparse.gateB
       gateBFinite := finiteVectorToArray_all snap.sparse.gateB
-      vSpSize := finiteVectorToArray_size snap.sparse.vSp
-      vSpFinite := finiteVectorToArray_all snap.sparse.vSp
+      vSpSize := nonnegFiniteVectorToArray_size snap.sparse.vSp
+      vSpNonneg := nonnegFiniteVectorToArray_all snap.sparse.vSp
       wLinSize := finiteVectorToArray_size snap.head.wLin
       wLinFinite := finiteVectorToArray_all snap.head.wLin
       betaLinSize := boundedVectorToArray_size snap.head.betaLin
       betaLinBounded := boundedVectorToArray_all snap.head.betaLin
       hLinSize := finiteVectorToArray_size snap.head.hLin
       hLinFinite := finiteVectorToArray_all snap.head.hLin
-      vLinSize := finiteVectorToArray_size snap.head.vLin
-      vLinFinite := finiteVectorToArray_all snap.head.vLin
+      vLinSize := nonnegFiniteVectorToArray_size snap.head.vLin
+      vLinNonneg := nonnegFiniteVectorToArray_all snap.head.vLin
       wNlSize := finiteVectorToArray_size snap.head.wNl
       wNlFinite := finiteVectorToArray_all snap.head.wNl
       betaNlSize := boundedVectorToArray_size snap.head.betaNl
       betaNlBounded := boundedVectorToArray_all snap.head.betaNl
       hNlSize := finiteVectorToArray_size snap.head.hNl
       hNlFinite := finiteVectorToArray_all snap.head.hNl
-      vNlSize := finiteVectorToArray_size snap.head.vNl
-      vNlFinite := finiteVectorToArray_all snap.head.vNl
+      vNlSize := nonnegFiniteVectorToArray_size snap.head.vNl
+      vNlNonneg := nonnegFiniteVectorToArray_all snap.head.vNl
       wBiasSize := finiteVectorToArray_size snap.head.wBias
       wBiasFinite := finiteVectorToArray_all snap.head.wBias
       betaBiasSize := boundedVectorToArray_size snap.head.betaBias
       betaBiasBounded := boundedVectorToArray_all snap.head.betaBias
       hBiasSize := finiteVectorToArray_size snap.head.hBias
       hBiasFinite := finiteVectorToArray_all snap.head.hBias
-      vBiasSize := finiteVectorToArray_size snap.head.vBias
-      vBiasFinite := finiteVectorToArray_all snap.head.vBias
+      vBiasSize := nonnegFiniteVectorToArray_size snap.head.vBias
+      vBiasNonneg := nonnegFiniteVectorToArray_all snap.head.vBias
       fMeanSize := finiteVectorToArray_size snap.stats.fMean
       fMeanFinite := finiteVectorToArray_all snap.stats.fMean
       fVarSize := finiteVectorToArray_size snap.stats.fVar
@@ -1202,11 +1321,13 @@ private theorem optionPrev_eq (w : Acorn.Wire.WireInterface)
         pr.qPre.size = (Config.forWire w).bankSize ∧
         ArrayAll Binary32.Finite pr.qPre ∧
         pr.qVal.Finite) :
-    optionPrevOfRecord? opt = some (prevOfWellFormedOpt w opt hPrev) := by
+    (match opt with
+      | none => some none
+      | some p => (prevOfRecord? p).map some) = some (prevOfWellFormedOpt w opt hPrev) := by
   cases opt with
   | none => rfl
   | some p =>
-    dsimp only [optionPrevOfRecord?, prevOfWellFormedOpt]
+    dsimp only [prevOfWellFormedOpt]
     unfold prevOfRecord?
     have h1 : p.obs.size = r2a2CapObsDim := hPrev.1
     have h2 : p.feats.size = r2a2CapBankSize := hPrev.2.2.1
@@ -1313,40 +1434,40 @@ theorem R2A2CapSnapshot.ofState_ofWellFormed (w : Acorn.Wire.WireInterface)
   have hGt : Acorn.DiagonalRtu.Finite32.admit s.gtAccrual = some ⟨s.gtAccrual, hWf.gtAccrualFinite⟩ := by
     unfold Acorn.DiagonalRtu.Finite32.admit
     simp only [hWf.gtAccrualFinite, ↓reduceDIte]
-  have hSig : Acorn.DiagonalRtu.Finite32.admit s.sigmaR = some ⟨s.sigmaR, hWf.sigmaRFinite⟩ := by
-    unfold Acorn.DiagonalRtu.Finite32.admit
-    simp only [hWf.sigmaRFinite, ↓reduceDIte]
+  have hSig : NonnegFinite32.admit s.sigmaR =
+      some ⟨s.sigmaR, hWf.sigmaRNonneg.1, hWf.sigmaRNonneg.2⟩ :=
+    NonnegFinite32.admit_of_nonnegFinite s.sigmaR hWf.sigmaRNonneg
   have hSp : sparseOfParams? s.sparse =
       some ⟨mkFiniteVec r2a2CapSparseCount s.sparse.valW hVW hWf.valWFinite,
             mkFiniteVec r2a2CapBankSize s.sparse.valB hVB hWf.valBFinite,
             mkFiniteVec r2a2CapSparseCount s.sparse.gateW hGW hWf.gateWFinite,
             mkFiniteVec r2a2CapBankSize s.sparse.gateB hGB hWf.gateBFinite,
-            mkFiniteVec r2a2CapBankSize s.sparse.vSp hVS hWf.vSpFinite⟩ := by
+            mkNonnegFiniteVec r2a2CapBankSize s.sparse.vSp hVS hWf.vSpNonneg⟩ := by
     unfold sparseOfParams?
     rw [finiteArrayToVector?_mkFiniteVec r2a2CapSparseCount s.sparse.valW hVW hWf.valWFinite,
       finiteArrayToVector?_mkFiniteVec r2a2CapBankSize s.sparse.valB hVB hWf.valBFinite,
       finiteArrayToVector?_mkFiniteVec r2a2CapSparseCount s.sparse.gateW hGW hWf.gateWFinite,
       finiteArrayToVector?_mkFiniteVec r2a2CapBankSize s.sparse.gateB hGB hWf.gateBFinite,
-      finiteArrayToVector?_mkFiniteVec r2a2CapBankSize s.sparse.vSp hVS hWf.vSpFinite]
+      nonnegFiniteArrayToVector?_mkNonnegFiniteVec r2a2CapBankSize s.sparse.vSp hVS hWf.vSpNonneg]
     rfl
   have hHd : readoutOfParams? w.iface.maxActions.word.toNat s.head =
       some ⟨mkFiniteVec (w.iface.maxActions.word.toNat * r2a2CapObsDim) s.head.wLin hWL hWf.wLinFinite,
             mkBoundedVec r2a2CapBetaLinRange (w.iface.maxActions.word.toNat * r2a2CapObsDim)
               s.head.betaLin hBL hWf.betaLinBounded,
             mkFiniteVec (w.iface.maxActions.word.toNat * r2a2CapObsDim) s.head.hLin hHL hWf.hLinFinite,
-            mkFiniteVec (w.iface.maxActions.word.toNat * r2a2CapObsDim)
-              s.head.vLin hVL hWf.vLinFinite,
+            mkNonnegFiniteVec (w.iface.maxActions.word.toNat * r2a2CapObsDim)
+              s.head.vLin hVL hWf.vLinNonneg,
             mkFiniteVec (w.iface.maxActions.word.toNat * r2a2CapBankSize) s.head.wNl hWN hWf.wNlFinite,
             mkBoundedVec r2a2CapBetaNlRange (w.iface.maxActions.word.toNat * r2a2CapBankSize)
               s.head.betaNl hBN hWf.betaNlBounded,
             mkFiniteVec (w.iface.maxActions.word.toNat * r2a2CapBankSize) s.head.hNl hHN hWf.hNlFinite,
-            mkFiniteVec (w.iface.maxActions.word.toNat * r2a2CapBankSize)
-              s.head.vNl hVN hWf.vNlFinite,
+            mkNonnegFiniteVec (w.iface.maxActions.word.toNat * r2a2CapBankSize)
+              s.head.vNl hVN hWf.vNlNonneg,
             mkFiniteVec w.iface.maxActions.word.toNat s.head.wBias hWB hWf.wBiasFinite,
             mkBoundedVec r2a2CapBetaBiasRange w.iface.maxActions.word.toNat
               s.head.betaBias hBB hWf.betaBiasBounded,
             mkFiniteVec w.iface.maxActions.word.toNat s.head.hBias hHB hWf.hBiasFinite,
-            mkFiniteVec w.iface.maxActions.word.toNat s.head.vBias hVBias hWf.vBiasFinite⟩ := by
+            mkNonnegFiniteVec w.iface.maxActions.word.toNat s.head.vBias hVBias hWf.vBiasNonneg⟩ := by
     unfold readoutOfParams?
     dsimp only
     have hWN' : s.head.wNl.size = w.iface.maxActions.word.toNat * r2a2CapObsDim := hWN
@@ -1356,15 +1477,15 @@ theorem R2A2CapSnapshot.ofState_ofWellFormed (w : Acorn.Wire.WireInterface)
     rw [finiteArrayToVector?_mkFiniteVec _ s.head.wLin hWL hWf.wLinFinite,
       boundedArrayToVector?_mkBoundedVec r2a2CapBetaLinRange _ s.head.betaLin hBL hWf.betaLinBounded,
       finiteArrayToVector?_mkFiniteVec _ s.head.hLin hHL hWf.hLinFinite,
-      finiteArrayToVector?_mkFiniteVec _ s.head.vLin hVL hWf.vLinFinite,
+      nonnegFiniteArrayToVector?_mkNonnegFiniteVec _ s.head.vLin hVL hWf.vLinNonneg,
       finiteArrayToVector?_mkFiniteVec _ s.head.wNl hWN' hWf.wNlFinite,
       boundedArrayToVector?_mkBoundedVec r2a2CapBetaNlRange _ s.head.betaNl hBN' hWf.betaNlBounded,
       finiteArrayToVector?_mkFiniteVec _ s.head.hNl hHN' hWf.hNlFinite,
-      finiteArrayToVector?_mkFiniteVec _ s.head.vNl hVN' hWf.vNlFinite,
+      nonnegFiniteArrayToVector?_mkNonnegFiniteVec _ s.head.vNl hVN' hWf.vNlNonneg,
       finiteArrayToVector?_mkFiniteVec _ s.head.wBias hWB hWf.wBiasFinite,
       boundedArrayToVector?_mkBoundedVec r2a2CapBetaBiasRange _ s.head.betaBias hBB hWf.betaBiasBounded,
       finiteArrayToVector?_mkFiniteVec _ s.head.hBias hHB hWf.hBiasFinite,
-      finiteArrayToVector?_mkFiniteVec _ s.head.vBias hVBias hWf.vBiasFinite]
+      nonnegFiniteArrayToVector?_mkNonnegFiniteVec _ s.head.vBias hVBias hWf.vBiasNonneg]
     rfl
   have hSt : statsOfUnitStats? s.stats =
       some ⟨mkFiniteVec r2a2CapBankSize s.stats.fMean hFM hWf.fMeanFinite,
@@ -1379,8 +1500,18 @@ theorem R2A2CapSnapshot.ofState_ofWellFormed (w : Acorn.Wire.WireInterface)
     simp only [hUA, ↓reduceDIte, bind, Option.bind]
   have hPr := optionPrev_eq w s.prev hWf.prevWf
   unfold R2A2CapSnapshot.ofState R2A2CapSnapshot.ofWellFormed
-  rw [hRng, hGt, hSig, hSp, hHd, hSt, hPr]
-  rfl
+  rw [hRng, hGt, hSig, hSp, hHd, hSt]
+  dsimp only [bind, Option.bind]
+  generalize hWf.prevWf = hPw at hPr ⊢
+  revert hPr hPw
+  cases s.prev with
+  | none =>
+    intro _ _
+    rfl
+  | some p =>
+    intro _ hPr
+    dsimp only at hPr ⊢
+    rw [hPr]
 
 theorem R2A2CapSnapshot.toState_ofWellFormed_equiv (w : Acorn.Wire.WireInterface)
     (s : WireState w) (hWf : WellFormedState w s) :
@@ -1392,15 +1523,16 @@ theorem R2A2CapSnapshot.toState_ofWellFormed_equiv (w : Acorn.Wire.WireInterface
     dsimp only
     exact sparseParams_mk_eq s.sparse (mkFiniteVec_toArray _ _ _ _)
       (mkFiniteVec_toArray _ _ _ _) (mkFiniteVec_toArray _ _ _ _) (mkFiniteVec_toArray _ _ _ _)
-      (mkFiniteVec_toArray _ _ _ _)
+      (mkNonnegFiniteVec_toArray _ _ _ _)
   · unfold R2A2CapSnapshot.toState R2A2CapSnapshot.ofWellFormed readoutToParams
     dsimp only
     exact readoutParams_mk_eq s.head (mkFiniteVec_toArray _ _ _ _)
-      (mkBoundedVec_toArray _ _ _ _ _) (mkFiniteVec_toArray _ _ _ _) (mkFiniteVec_toArray _ _ _ _)
+      (mkBoundedVec_toArray _ _ _ _ _) (mkFiniteVec_toArray _ _ _ _)
+      (mkNonnegFiniteVec_toArray _ _ _ _)
       (mkFiniteVec_toArray _ _ _ _) (mkBoundedVec_toArray _ _ _ _ _)
-      (mkFiniteVec_toArray _ _ _ _) (mkFiniteVec_toArray _ _ _ _)
+      (mkFiniteVec_toArray _ _ _ _) (mkNonnegFiniteVec_toArray _ _ _ _)
       (mkFiniteVec_toArray _ _ _ _) (mkBoundedVec_toArray _ _ _ _ _)
-      (mkFiniteVec_toArray _ _ _ _) (mkFiniteVec_toArray _ _ _ _)
+      (mkFiniteVec_toArray _ _ _ _) (mkNonnegFiniteVec_toArray _ _ _ _)
   · unfold R2A2CapSnapshot.toState R2A2CapSnapshot.ofWellFormed statsToUnitStats
     dsimp only
     exact mkFiniteVec_toArray _ _ _ _
@@ -1411,7 +1543,7 @@ theorem R2A2CapSnapshot.toState_ofWellFormed_equiv (w : Acorn.Wire.WireInterface
     dsimp only
     exact mkFiniteVec_toArray _ _ _ _
   · intro i
-    unfold R2A2CapSnapshot.toState R2A2CapSnapshot.ofWellFormed statsToUnitStats agesToArray mapVectorToArray
+    unfold R2A2CapSnapshot.toState R2A2CapSnapshot.ofWellFormed statsToUnitStats mapVectorToArray
     dsimp only
     by_cases hi : i < r2a2CapBankSize
     · have hiArr : i < (Vector.ofFn (fun j : Fin r2a2CapBankSize =>
