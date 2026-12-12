@@ -1364,18 +1364,20 @@ private theorem cueRevealDoor_freezes_bound (B : Agent (Option Bool) CueAct)
 private theorem cueStreamTrial_meets :
     StreamPostcondition.streamPostcondition.Meets cueStreamTrial := by
   refine StreamPostcondition.streamPostcondition_meets.mpr
-    ⟨show cueCounted.Nodup by decide, show 3 < 3 * 11 by decide, show 0 + 1 < 11 by decide,
-      ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-  · intro p _ t _
-    change (0 : Rat) < cueRewardRat ((cueRevealDoor p.1 p.2).run cueRevealLearner t).1 ↔
-      (cueRevealDoor p.1 p.2).goal ((cueRevealDoor p.1 p.2).run cueRevealLearner t).1 = true
-    generalize ((cueRevealDoor p.1 p.2).run cueRevealLearner t).1 = s
-    cases s with
-    | hit1 => exact ⟨fun _ => rfl, fun _ => by decide⟩
-    | hit2 => exact ⟨fun _ => rfl, fun _ => by decide⟩
-    | ask => exact ⟨fun h => False.elim (Rat.lt_irrefl h), fun h => Bool.noConfusion h⟩
-    | miss1 => exact ⟨fun h => False.elim (Rat.lt_irrefl h), fun h => Bool.noConfusion h⟩
-    | miss2 => exact ⟨fun h => False.elim (Rat.lt_irrefl h), fun h => Bool.noConfusion h⟩
+    ⟨show cueCounted.Nodup by decide, ⟨by decide, show 3 < 3 * 11 by decide⟩,
+      show 0 + 1 < 11 by decide, ?_, ?_, ?_,
+      StreamPostcondition.finiteMemoryBound_closed 60, ?_, ?_, ?_, ?_, ?_⟩
+  · intro p _ t _ s _
+    refine ⟨?_, fun hlt => ?_⟩
+    · change (0 : Rat) < cueRewardRat s ↔ (cueRevealDoor p.1 p.2).goal s = true
+      cases s with
+      | hit1 => exact ⟨fun _ => rfl, fun _ => by decide⟩
+      | hit2 => exact ⟨fun _ => rfl, fun _ => by decide⟩
+      | ask => exact ⟨fun h => False.elim (Rat.lt_irrefl h), fun h => Bool.noConfusion h⟩
+      | miss1 => exact ⟨fun h => False.elim (Rat.lt_irrefl h), fun h => Bool.noConfusion h⟩
+      | miss2 => exact ⟨fun h => False.elim (Rat.lt_irrefl h), fun h => Bool.noConfusion h⟩
+    · change cueRewardRat s < 0 at hlt
+      cases s <;> exact False.elim ((show ¬ _ from by decide) hlt)
   · refine ⟨(⟨0, by decide⟩, false),
       show (⟨0, by decide⟩, false) ∈ cueCounted by decide, 0, by decide, ?_⟩
     rw [cueRevealLearner_solves_iff]
@@ -1412,7 +1414,7 @@ private theorem cueStreamTrial_meets :
     exact decide_eq_true (Nat.le_trans (of_decide_eq_true hs) hle)
   · intro p n n' hle _ _ hs
     rw [cueRevealLearner_solves_iff] at hs
-    refine ⟨n', Nat.le_refl _, Nat.le_add_right _ _, ?_⟩
+    refine ⟨n', Nat.le_refl _, by omega, ?_⟩
     rw [cueRevealLearner_solves_iff]
     exact decide_eq_true (Nat.le_trans (of_decide_eq_true hs) hle)
 
@@ -2008,16 +2010,18 @@ private theorem blindTen_freezes_bound (B : Agent Unit BlindTenAct)
 private theorem blindTenStreamTrial_meets :
     StreamPostcondition.streamPostcondition.Meets blindTenStreamTrial := by
   refine StreamPostcondition.streamPostcondition_meets.mpr
-    ⟨show (List.finRange 10).Nodup by decide, show 2 < 2 * 11 by decide,
-      show 0 + 1 < 11 by decide, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-  · intro d _ t _
-    change (0 : Rat) < blindTenRewardRat ((blindTenDoor d).run blindTenLearner t).1 ↔
-      (blindTenDoor d).goal ((blindTenDoor d).run blindTenLearner t).1 = true
-    generalize ((blindTenDoor d).run blindTenLearner t).1 = s
-    cases s with
-    | hit => exact ⟨fun _ => rfl, fun _ => by decide⟩
-    | ask => exact ⟨fun h => False.elim (Rat.lt_irrefl h), fun h => Bool.noConfusion h⟩
-    | miss => exact ⟨fun h => False.elim (Rat.lt_irrefl h), fun h => Bool.noConfusion h⟩
+    ⟨show (List.finRange 10).Nodup by decide, ⟨by decide, show 2 < 2 * 11 by decide⟩,
+      show 0 + 1 < 11 by decide, ?_, ?_, ?_,
+      StreamPostcondition.finiteMemoryBound_closed 20, ?_, ?_, ?_, ?_, ?_⟩
+  · intro d _ t _ s _
+    refine ⟨?_, fun hlt => ?_⟩
+    · change (0 : Rat) < blindTenRewardRat s ↔ (blindTenDoor d).goal s = true
+      cases s with
+      | hit => exact ⟨fun _ => rfl, fun _ => by decide⟩
+      | ask => exact ⟨fun h => False.elim (Rat.lt_irrefl h), fun h => Bool.noConfusion h⟩
+      | miss => exact ⟨fun h => False.elim (Rat.lt_irrefl h), fun h => Bool.noConfusion h⟩
+    · change blindTenRewardRat s < 0 at hlt
+      cases s <;> exact False.elim ((show ¬ _ from by decide) hlt)
   · refine ⟨⟨0, by decide⟩,
       show (⟨0, by decide⟩ : Fin 10) ∈ List.finRange 10 by decide, 0, by decide, ?_⟩
     rw [blindTenLearner_solves_iff]
@@ -2046,7 +2050,7 @@ private theorem blindTenStreamTrial_meets :
     exact decide_eq_true (Nat.le_trans (of_decide_eq_true hs) hle)
   · intro d n n' hle _ _ hs
     rw [blindTenLearner_solves_iff] at hs
-    refine ⟨n', Nat.le_refl _, Nat.le_add_right _ _, ?_⟩
+    refine ⟨n', Nat.le_refl _, by omega, ?_⟩
     rw [blindTenLearner_solves_iff]
     exact decide_eq_true (Nat.le_trans (of_decide_eq_true hs) hle)
 
