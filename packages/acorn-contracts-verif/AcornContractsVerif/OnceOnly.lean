@@ -1052,12 +1052,6 @@ theorem declaresNothingPartition_vacuously_frozen {iface : PolyInterface}
     PolyCounterfactuallyFrozen agent (declaresNothingPartition agent.Memory) m :=
   fun _ _ => rfl
 
-def PolyAllMemoryFrozen {iface : PolyInterface} (agent : PolyAgent iface)
-    (frozen : agent.Memory) : Prop :=
-  ∃ advance : agent.Memory → agent.Memory,
-    ∀ (percepts : Nat → PolyPercept iface) (later : Nat),
-      driven (agent.resume frozen) percepts later = Nat.repeat advance later frozen
-
 private theorem nat_le_sum_of_mem : ∀ {L : List Nat} {n : Nat}, n ∈ L → n ≤ L.sum
   | _ :: _, _, .head _ => by simp only [List.sum_cons]; omega
   | _ :: _, _, .tail _ h => by have := nat_le_sum_of_mem h; simp only [List.sum_cons]; omega
@@ -2063,17 +2057,17 @@ theorem fixedWeightWindowAgent_counterfactuallyFrozen (iface : PolyInterface)
 
 theorem fixedWeightWindowAgent_not_allMemoryFrozen (iface : PolyInterface)
     (m : FixedWindowState) :
-    ¬ PolyAllMemoryFrozen (fixedWeightWindowAgent iface) m := by
+    ¬ AcornVerif.Comparators.PolyFreezesFrom (fixedWeightWindowAgent iface) m := by
   rintro ⟨advance, hAdv⟩
-  have h0 := hAdv (fun _ => rewardPercept iface Binary32.zero) 1
-  have h1 := hAdv (fun _ => rewardPercept iface Binary32.one) 1
-  have hEq : (driven ((fixedWeightWindowAgent iface).resume m)
-      (fun _ => rewardPercept iface Binary32.zero) 1).recentBit =
-    (driven ((fixedWeightWindowAgent iface).resume m)
-      (fun _ => rewardPercept iface Binary32.one) 1).recentBit :=
+  have h0 := hAdv 0 (rewardPercept iface Binary32.zero)
+  have h1 := hAdv 0 (rewardPercept iface Binary32.one)
+  have hEq : ((fixedWeightWindowAgent iface).act m
+      (rewardPercept iface Binary32.zero)).2.recentBit =
+    ((fixedWeightWindowAgent iface).act m
+      (rewardPercept iface Binary32.one)).2.recentBit :=
     congrArg FixedWindowState.recentBit (h0.trans h1.symm)
-  simp only [driven, PolyAgent.resume, fixedWeightWindowAgent, rewardPercept, rewardBit_zero,
-    rewardBit_one, Nat.zero_ne_one, decide_false, decide_true] at hEq
+  simp only [fixedWeightWindowAgent, rewardPercept, rewardBit_zero, rewardBit_one,
+    Nat.zero_ne_one, decide_false, decide_true] at hEq
   exact Bool.false_ne_true hEq
 
 theorem fixedWeightWindowAgent_not_experienceFree (iface : PolyInterface) :
