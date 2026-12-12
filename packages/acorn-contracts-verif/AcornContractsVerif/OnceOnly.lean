@@ -1,6 +1,7 @@
 module
 
 public import AcornContracts.Wire.Session
+public import AcornContractsVerif.Comparators
 public import AcornContractsVerif.PolyKernel
 
 @[expose] public section
@@ -1057,11 +1058,6 @@ def PolyAllMemoryFrozen {iface : PolyInterface} (agent : PolyAgent iface)
     ∀ (percepts : Nat → PolyPercept iface) (later : Nat),
       driven (agent.resume frozen) percepts later = Nat.repeat advance later frozen
 
-def PolyExperienceFree {iface : PolyInterface} (agent : PolyAgent iface) : Prop :=
-  ∃ policy : PolyPercept iface → PolyAction iface,
-    ∀ (percepts : Nat → PolyPercept iface) (t : Nat),
-      response agent percepts t = policy (percepts t)
-
 private theorem nat_le_sum_of_mem : ∀ {L : List Nat} {n : Nat}, n ∈ L → n ≤ L.sum
   | _ :: _, _, .head _ => by simp only [List.sum_cons]; omega
   | _ :: _, _, .tail _ h => by have := nat_le_sum_of_mem h; simp only [List.sum_cons]; omega
@@ -2080,25 +2076,19 @@ theorem fixedWeightWindowAgent_not_allMemoryFrozen (iface : PolyInterface)
     rewardBit_one, Nat.zero_ne_one, decide_false, decide_true] at hEq
   exact Bool.false_ne_true hEq
 
-theorem fixedWeightWindowAgent_not_experienceFree (iface : PolyInterface)
-    (hTwo : 2 ≤ iface.maxActions.word.toNat) :
-    ¬ PolyExperienceFree (fixedWeightWindowAgent iface) := by
-  rintro ⟨policy, hPol⟩
-  let p0 := rewardPercept iface Binary32.zero
-  let p1 := rewardPercept iface Binary32.one
-  let s0 : Nat → PolyPercept iface := fun _ => p0
-  let s1 : Nat → PolyPercept iface := fun t => if t = 0 then p1 else p0
-  have hA := hPol s0 1
-  have hB := hPol s1 1
-  have hEq : (response (fixedWeightWindowAgent iface) s0 1).val =
-      (response (fixedWeightWindowAgent iface) s1 1).val := by
-    have hP : s0 1 = s1 1 := rfl
-    rw [hA, hB, hP]
-  simp only [response, driven, fixedWeightWindowAgent, legalOrFallback, s0, s1, p0, p1,
-    rewardPercept, rewardBit_zero, rewardBit_one, hTwo, ActionMask.all, Fin.getElem_fin,
-    Vector.getElem_replicate, ↓reduceIte, Nat.zero_ne_one, Nat.one_ne_zero,
-    decide_false, decide_true, Bool.false_eq_true] at hEq
-  exact Nat.zero_ne_one hEq
+theorem fixedWeightWindowAgent_not_experienceFree (iface : PolyInterface) :
+    ¬ AcornVerif.Comparators.PolyExperienceFree (fixedWeightWindowAgent iface) := by
+  rintro ⟨advance, hAdv⟩
+  have h0 := hAdv ⟨false, false⟩ (rewardPercept iface Binary32.zero)
+  have h1 := hAdv ⟨false, false⟩ (rewardPercept iface Binary32.one)
+  have hEq : ((fixedWeightWindowAgent iface).act ⟨false, false⟩
+      (rewardPercept iface Binary32.zero)).2.recentBit =
+    ((fixedWeightWindowAgent iface).act ⟨false, false⟩
+      (rewardPercept iface Binary32.one)).2.recentBit :=
+    congrArg FixedWindowState.recentBit (h0.trans h1.symm)
+  simp only [fixedWeightWindowAgent, rewardPercept, rewardBit_zero, rewardBit_one,
+    Nat.zero_ne_one, decide_false, decide_true] at hEq
+  exact Bool.false_ne_true hEq
 
 private def allFixedWindowStates : List FixedWindowState :=
   [⟨false, false⟩, ⟨false, true⟩, ⟨true, false⟩, ⟨true, true⟩]

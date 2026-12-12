@@ -183,6 +183,7 @@ structure ConcealedClass (family : WorldClass interface) (goals : family.Goals) 
   covered : Covered family (visitGoals goals len) k
   feasible : ∀ i, Feasible (visitGoals goals len i) (family.start i)
   members : Finset family.Index
+  distinct : DistinctMembers family goals len members
   large : k < members.card
 ```
 
