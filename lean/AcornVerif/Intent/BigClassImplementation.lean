@@ -834,10 +834,6 @@ def targetA : BigClassTarget :=
   ⟨⟨⟨519, by decide +kernel⟩, ⟨512, by decide +kernel⟩⟩,
     by unfold InBigClassAnnulus bigClassMinDist bigClassCap; decide +kernel⟩
 
-def targetB : BigClassTarget :=
-  ⟨⟨⟨520, by decide +kernel⟩, ⟨512, by decide +kernel⟩⟩,
-    by unfold InBigClassAnnulus bigClassMinDist bigClassCap; decide +kernel⟩
-
 def constNoOpWorldStep : WorldStepFn :=
   fun world _ => .ok (world, {})
 
