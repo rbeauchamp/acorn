@@ -1,0 +1,162 @@
+{
+  "schema_version": 1,
+  "study_id": "r2a2cap-or4-band2-diagnostic",
+  "protocol_revision": 1,
+  "band": "band2_diagnostic",
+  "status": "pre_registered",
+  "agent_package": "acorn-agent-v2",
+  "subject_packages": [
+    "acorn-primitives",
+    "acorn-agent-v2"
+  ],
+  "evaluated_commit": "692dd2aa4084062199c637b54edb64b71843e839",
+  "acceptance_standing": "none",
+  "owner_run_authorization": "pending",
+  "protocol_file": "docs/studies/r2a2cap-or4-band2-diagnostic/protocol.md",
+  "seeds_file": "docs/studies/r2a2cap-or4-band2-diagnostic/seeds.txt",
+  "seed_count": 20,
+  "comparators": [
+    {
+      "id": "r2a2cap",
+      "role": "primary_candidate_subject",
+      "invocation": "wire-agent --agent r2a2cap",
+      "factory": "Acorn.R2A2Cap.r2a2CapKernel.factory",
+      "package": "acorn-primitives",
+      "experience_using": true
+    },
+    {
+      "id": "v2",
+      "role": "co_primary_post_566_subject",
+      "invocation": "wire-agent --agent v2",
+      "factory": "Acorn.V2.Agent.v2WireFactory",
+      "package": "acorn-agent-v2",
+      "experience_using": true
+    },
+    {
+      "id": "v0",
+      "role": "frozen_reference_comparator",
+      "invocation": "wire-agent",
+      "factory": "Acorn.Host.Wire.Transport.baselineFactory",
+      "package": "acorn",
+      "experience_using": true
+    },
+    {
+      "id": "uniform-random",
+      "role": "experience_free_random_comparator",
+      "invocation": "off-repo-wire-peer --policy uniform-random",
+      "factory": "external",
+      "experience_using": false
+    },
+    {
+      "id": "constant-action",
+      "role": "experience_free_constant_comparator",
+      "invocation": "off-repo-wire-peer --policy constant-action",
+      "factory": "external",
+      "experience_using": false
+    }
+  ],
+  "suites": [
+    {
+      "id": "A-gridworld-repeated-visits",
+      "group": "Suite A",
+      "world_owner": "in-repo AcornWorlds (driven via off-repo wire-host bridge)",
+      "wire_interface": "Acorn.Host.gridWireInterface",
+      "adapter": "Acorn.Host.gridAdapterWithReward",
+      "max_steps_per_seed": 136000,
+      "probed_targets": [
+        "high-token observation encoding (377 tokens -> 32 buckets in r2a2cap vs. 16 buckets in v2)",
+        "repeated-visit reach-goal adaptation"
+      ]
+    },
+    {
+      "id": "B1-drifting-contextual-bandit",
+      "group": "Suite B",
+      "world_owner": "off-repo diagnostic wire-host driver",
+      "wire_interface": {
+        "max_actions": 8,
+        "max_tokens": 8,
+        "max_scalars": 4,
+        "signal_count": 0
+      },
+      "steps_per_seed": 100000,
+      "probed_targets": [
+        "OR-4 (#19): repaired self-scaling R2-A2-Cap (active-only H1f overshoot guard, unified Max-EMA, Ito 0.5 drift, active-gated RewNorm, per-unit SpNorm) vs. post-#566 v2 CompactTrunk / RealSwiftTd",
+        "OR-2 (#18): feature utility and variance-aware replacement under drifting context representations"
+      ]
+    },
+    {
+      "id": "B2-delayed-cue-pomdp",
+      "group": "Suite B",
+      "world_owner": "off-repo diagnostic wire-host driver",
+      "wire_interface": {
+        "max_actions": 4,
+        "max_tokens": 6,
+        "max_scalars": 4,
+        "signal_count": 0
+      },
+      "steps_per_seed": 200000,
+      "probed_targets": [
+        "OR-1 (#17): post-#566 v2 multi-timescale RTU poles vs. feedforward r2a2cap memoryless ceiling control",
+        "OR-4 (#19): corridor-traversal plasticity under non-stationary cue inversions"
+      ]
+    },
+    {
+      "id": "B3-nonstationary-corridor-options",
+      "group": "Suite B",
+      "world_owner": "off-repo diagnostic wire-host driver",
+      "wire_interface": {
+        "max_actions": 6,
+        "max_tokens": 12,
+        "max_scalars": 4,
+        "signal_count": 0
+      },
+      "steps_per_seed": 500000,
+      "probed_targets": [
+        "OR-2 (#18): post-#566 v2 odd-step option-hijack removal vs. option-free feedforward r2a2cap",
+        "OR-3 (#15): drift-resistant multi-step control and planning under shifting two-stage landmarks"
+      ]
+    },
+    {
+      "id": "B4-capacity-revisiting-world",
+      "group": "Suite B",
+      "world_owner": "off-repo diagnostic wire-host driver",
+      "wire_interface": {
+        "max_actions": 8,
+        "max_tokens": 16,
+        "max_scalars": 4,
+        "signal_count": 0
+      },
+      "steps_per_seed": 1000000,
+      "probed_targets": [
+        "OR-4 (#19): million-step plasticity retention and generate-and-test turnover under 50-regime revisits",
+        "OR-5 (#170): continual uncertainty-aware exploration without resets",
+        "#276: capacity-rung beyond-capacity revisiting dynamics"
+      ]
+    }
+  ],
+  "post_run_causal_autopsy": {
+    "tool": "rbeauchamp/hard-to-vary",
+    "mode": "EMPIRICAL",
+    "required": true,
+    "location": "strictly_outside_acorn_repository",
+    "acceptance_standing": "none",
+    "pre_bundled_under_adr_0009": true,
+    "max_runs": 120,
+    "max_batches": 2,
+    "max_cpu_hours": 4,
+    "seed_disjointness": "fresh_sha256_disjoint_from_all_tracked_studies_seeds",
+    "stream_allowlist": "adr_0009_decision_5_closed_positive_list",
+    "tracking_issue": "rbeauchamp/acorn#19",
+    "no_parameter_promotion_rule": "adr_0009_decision_3"
+  },
+  "stage2_isolation": {
+    "driver_location": "strictly_outside_acorn_repository",
+    "in_repo_test_harnesses": false,
+    "tests_as_evidence_policy": "forbid",
+    "arc_agi_3_included": false,
+    "microduck_included": false,
+    "blind_stage2_worlds_included": false,
+    "hyperparameter_tuning_allowed": false,
+    "negative_results_published_verbatim": true
+  }
+}
