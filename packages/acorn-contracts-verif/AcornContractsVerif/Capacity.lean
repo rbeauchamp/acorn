@@ -112,6 +112,7 @@ structure BeyondCapacity (family : WorldClass interface) (goals : family.Goals)
   cover : ℕ
   covered : Covered family (visitGoals goals length) cover
   members : Finset family.Index
+  distinct : DistinctMembers family goals length members
   beyond : 2 ^ (bits + margin) * cover ^ (slots + 1) < members.card ^ (slots + 1)
 
 theorem BeyondCapacity.unsolved {length slots bits margin : ℕ}
@@ -210,6 +211,7 @@ theorem vacuous_beyondCapacity (shown : Percept interface) (length slots bits ma
         rw [empty]
         exact Nat.le_refl 0
       members := {()}
+      distinct := fun i _ j _ hne => absurd (Subsingleton.elim i j) hne
       beyond := by simp [Nat.zero_pow (Nat.succ_pos slots)] }⟩,
     ⟨fun beyond => by
       have pos := beyond.cover_pos
@@ -804,6 +806,7 @@ def codeDoors_beyondCapacityFamily (two : 2 ≤ interface.actions.word.toNat)
       cover := 1
       covered := codeDoors_covered shown (bits + 4)
       members := Finset.univ
+      distinct := codeDoors_distinct two shown (by omega)
       beyond := by
         rw [Finset.card_univ, Fintype.card_fin, Nat.one_pow, Nat.mul_one, ← Nat.pow_mul]
         have hExp : bits + 1 < (bits + 4) * (bits + 2) := by

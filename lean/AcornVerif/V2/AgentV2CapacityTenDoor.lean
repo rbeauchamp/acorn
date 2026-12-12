@@ -739,23 +739,30 @@ theorem tenDoorTrial_meets_bigClass10 {AgentState : WireInterface → Type}
     change (tenDoorMember target).goal
       (if target == target then TenDoorState.hit else TenDoorState.miss) = true
     rw [beq_self_eq_true]; rfl
-  · refine ⟨tenDoorWall, fun (A : Agent (WireStreamObs tenDoorWireInterface) (Fin 10))
-      (target : Fin 10) t h => ?_⟩
-    have hs : (tenDoorMember target).goal ((tenDoorMember target).run A t).1 = false :=
-      h t (Nat.le_refl t)
-    change ((tenDoorMember target).observe ((tenDoorMember target).run A t).1,
-        (tenDoorMember target).reward ((tenDoorMember target).run A t).1) =
-      (tenDoorWall.observe (tenDoorWall.run A t).1, tenDoorWall.reward (tenDoorWall.run A t).1)
-    rw [← tenDoorMember_run_wall target A t h]
-    generalize ((tenDoorMember target).run A t).1 = s at hs
-    cases s with
-    | ask => rfl
-    | hit => exact Bool.noConfusion hs
-    | miss => rfl
-  · refine ⟨by decide, by change 0 < (List.finRange 10).length; rw [List.length_finRange]; decide,
-      1, by change 10 * 1 ≤ (List.finRange 10).length; rw [List.length_finRange], ?_⟩
-    intro B hB n
-    exact tenDoorTrial_keepsNothing_solvedCount_le_one factory B hB n
+  · refine ⟨List.nodup_finRange 10, fun (i : Fin 10) _ (j : Fin 10) _ hne => ?_⟩
+    refine ⟨[i], Nat.lt_succ_self 1, .inl ?_⟩
+    change (tenDoorMember i).goal (if i == i then TenDoorState.hit else TenDoorState.miss) ≠
+      (tenDoorMember j).goal (if i == j then TenDoorState.hit else TenDoorState.miss)
+    have hne' : i ≠ j := hne
+    simp [tenDoorMember, beq_false_of_ne hne']
+  · refine single_situation_implies_situatedConcealedSmallShare ?_ ?_
+    · refine ⟨tenDoorWall, fun (A : Agent (WireStreamObs tenDoorWireInterface) (Fin 10))
+        (target : Fin 10) t h => ?_⟩
+      have hs : (tenDoorMember target).goal ((tenDoorMember target).run A t).1 = false :=
+        h t (Nat.le_refl t)
+      change ((tenDoorMember target).observe ((tenDoorMember target).run A t).1,
+          (tenDoorMember target).reward ((tenDoorMember target).run A t).1) =
+        (tenDoorWall.observe (tenDoorWall.run A t).1, tenDoorWall.reward (tenDoorWall.run A t).1)
+      rw [← tenDoorMember_run_wall target A t h]
+      generalize ((tenDoorMember target).run A t).1 = s at hs
+      cases s with
+      | ask => rfl
+      | hit => exact Bool.noConfusion hs
+      | miss => rfl
+    · refine ⟨by decide, by change 0 < (List.finRange 10).length; rw [List.length_finRange]; decide,
+        1, by change 10 * 1 ≤ (List.finRange 10).length; rw [List.length_finRange], ?_⟩
+      intro B hB n
+      exact tenDoorTrial_keepsNothing_solvedCount_le_one factory B hB n
   · refine ⟨fun (g : WireStreamObs tenDoorWireInterface × Rat) => decide (0 < g.2),
       fun (A : Agent (WireStreamObs tenDoorWireInterface) (Fin 10)) (target : Fin 10) t => ?_⟩
     change decide (0 < (tenDoorMember target).reward ((tenDoorMember target).run A t).1) =
@@ -776,8 +783,8 @@ theorem tenDoorTrial_const_refutes_bigClass10 :
     ¬ bigClass10.Meets
       (tenDoorTrialOf (fun _ => tenDoorMember ⟨0, by decide⟩) v2WireFactory) := by
   intro hM
-  obtain ⟨_, _, hShare, _, _⟩ := bigClassWithShare_meets.mp hM
-  obtain ⟨_, _, k, hk, hBound⟩ := hShare
+  obtain ⟨_, _, hSit, _, _⟩ := bigClassWithShare_meets.mp hM
+  obtain ⟨_, _, k, hk, hBound⟩ := situatedConcealedSmallShare_implies_frozenShareAtMost hSit
   let z0 : Fin 10 := ⟨0, by decide⟩
   have h10 : (tenDoorTrialOf (fun _ => tenDoorMember z0) v2WireFactory).solvedCount
       (always z0) 0 ≤ k :=

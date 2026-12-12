@@ -31,6 +31,9 @@ structure SituatedClass (family : WorldClass interface) (goals : family.Goals) (
   covered : ∀ here, Covered (family.side situation here)
     (visitGoals (sideOf goals situation here) length) (cover here)
   members : Finset family.Index
+  distinct : DistinctMembers family goals length members
+  eachConcealed : ∀ here, (∃ i ∈ members, situation i = here) →
+    ∃ s : Finset family.Index, s ⊆ members ∧ (∀ i ∈ s, situation i = here) ∧ cover here < s.card
   large : ∑ here, cover here < members.card
 
 theorem SituatedClass.need {family : WorldClass interface} {goals : family.Goals} {length : ℕ}
@@ -80,6 +83,9 @@ def ConcealedClass.situated {family : WorldClass interface} {goals : family.Goal
         exact each inside chosen)
     rwa [Finset.card_map] at all
   members := concealed.members
+  distinct := concealed.distinct
+  eachConcealed := fun here _ =>
+    ⟨concealed.members, Finset.Subset.rfl, fun _ _ => Subsingleton.elim _ _, concealed.large⟩
   large := by simpa using concealed.large
 
 structure ObservableSituatedClass (family : WorldClass interface) (goals : family.Goals)

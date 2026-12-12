@@ -425,10 +425,11 @@ theorem visits_big (stated : PaysAtGoals family goals pay met)
     BigClass.bigClass.Meets (visitsTrial family length horizon lapses pay met counted agent) :=
   BigClass.bigClass_meets.mpr
     ⟨visits_goalsReachable family goals length horizon lapses pay met counted agent stated feasible,
-      visits_goalsConcealed family goals length horizon lapses pay met counted agent stated hidden,
-      visits_frozenShareSmall family goals length horizon lapses pay met counted agent stated hidden
-          covered
-        distinct many,
+      BigClass.single_situation_implies_situatedConcealedSmall
+        (visits_goalsConcealed family goals length horizon lapses pay met counted agent stated
+          hidden)
+        (visits_frozenShareSmall family goals length horizon lapses pay met counted agent stated
+          hidden covered distinct many),
       visits_successShows family goals length horizon lapses pay met counted agent stated,
       visits_attemptsRecur family length horizon lapses pay met counted agent⟩
 
@@ -777,6 +778,113 @@ theorem visits_frozenShareAtMost (family : WorldClass interface) (goals : family
       frozen_bound family goals length horizon lapses pay met counted agent stated hidden covered
         distinct other frozen attempt⟩
 
+private theorem list_range_map_take {α : Type} (f : ℕ → α) (t k : ℕ) (hk : k ≤ t) :
+    ((List.range t).map f).take k = (List.range k).map f := by
+  rw [← List.map_take]
+  congr 1
+  have hTake : ∀ n m, m ≤ n → (List.range n).take m = List.range m := by
+    intro n
+    induction n with
+    | zero =>
+      intro m hm
+      have hm0 : m = 0 := Nat.le_zero.mp hm
+      subst hm0
+      rfl
+    | succ n ih =>
+      intro m hm
+      rcases Nat.eq_or_lt_of_le hm with rfl | hlt
+      · exact List.take_of_length_le (by rw [List.length_range])
+      · have hle : m ≤ n := Nat.le_of_lt_succ hlt
+        rw [List.range_succ, List.take_append_of_le_length (by rw [List.length_range]; exact hle)]
+        exact ih m hle
+  exact hTake t k hk
+
+theorem visits_countedDistinctMembers (family : WorldClass interface) (goals : family.Goals)
+    (length horizon lapses : ℕ) (pay : Percept interface → ℚ)
+    (met : (index : family.Index) → (family.world index).State → Bool)
+    (counted : List family.Index) (agent : Agent interface)
+    (stated : PaysAtGoals family goals pay met)
+    (distinct : counted.Nodup) (members : Finset family.Index)
+    (hSub : ∀ i ∈ counted, i ∈ members)
+    (membersDistinct : DistinctMembers family goals length members) :
+    BigClass.countedDistinctMembers.holds
+      (visitsTrial family length horizon lapses pay met counted agent) := by
+  refine ⟨distinct, fun (i : family.Index) hi (j : family.Index) hj hne => ?_⟩
+  obtain ⟨actions, time, hCase⟩ := membersDistinct i (hSub i hi) j (hSub j hj) hne
+  let acts : List (Act interface) := (List.range time).map actions
+  have hLen : acts.length = time := by simp [acts]
+  have hAfter : ∀ (idx : family.Index) (k : ℕ) (hk : k ≤ length),
+      BigClass.afterActions (visitMember (family.world idx) (family.start idx) length pay (met idx))
+          (visitMember (family.world idx) (family.start idx) length pay (met idx)).start
+          ((List.range k).map actions) =
+        (path (family.world idx) (family.start idx) actions k, ⟨k, Nat.lt_succ_of_le hk⟩) := by
+    intro idx k hk
+    change (((List.range k).map actions).foldl
+      (visits (family.world idx) (family.start idx) length).step
+      (family.start idx, ⟨0, Nat.succ_pos length⟩)) = _
+    have hkl : 0 + ((List.range k).map actions).length ≤ length := by
+      simp [hk]
+    rw [visits_foldl (family.world idx) (family.start idx) length ((List.range k).map actions)
+      (family.start idx) ⟨0, Nat.succ_pos length⟩ hkl, ← path_eq_foldl]
+    exact Prod.ext rfl (Fin.ext (by simp))
+  rcases hCase with ⟨hLow, hHigh, hNotIff⟩ | ⟨hHigh, hUnmet, hPercept⟩
+  · refine ⟨acts, by change acts.length < length + 1; omega, .inl ?_⟩
+    have hAi := hAfter i time hHigh
+    have hAj := hAfter j time hHigh
+    change (visitMember (family.world i) (family.start i) length pay (met i)).goal
+        (BigClass.afterActions (visitMember (family.world i) (family.start i) length pay (met i))
+          (visitMember (family.world i) (family.start i) length pay (met i)).start
+          ((List.range time).map actions)) ≠
+      (visitMember (family.world j) (family.start j) length pay (met j)).goal
+        (BigClass.afterActions (visitMember (family.world j) (family.start j) length pay (met j))
+          (visitMember (family.world j) (family.start j) length pay (met j)).start
+          ((List.range time).map actions))
+    rw [hAi, hAj]
+    intro hEq
+    change (decide (1 ≤ time) && met i (path (family.world i) (family.start i) actions time)) =
+      (decide (1 ≤ time) && met j (path (family.world j) (family.start j) actions time)) at hEq
+    rw [decide_eq_true hLow, Bool.true_and, Bool.true_and] at hEq
+    exact hNotIff (by rw [← stated.reads i, ← stated.reads j, hEq])
+  · refine ⟨acts, by change acts.length < length + 1; omega, .inr ⟨?_, ?_⟩⟩
+    · intro k hk
+      have hkt : k ≤ time := hLen ▸ hk
+      have hTake : acts.take k = (List.range k).map actions :=
+        list_range_map_take actions time k hkt
+      change (visitMember (family.world i) (family.start i) length pay (met i)).goal
+            (BigClass.afterActions
+              (visitMember (family.world i) (family.start i) length pay (met i))
+              (visitMember (family.world i) (family.start i) length pay (met i)).start
+              (acts.take k)) = false ∧
+          (visitMember (family.world j) (family.start j) length pay (met j)).goal
+            (BigClass.afterActions
+              (visitMember (family.world j) (family.start j) length pay (met j))
+              (visitMember (family.world j) (family.start j) length pay (met j)).start
+              (acts.take k)) = false
+      rw [hTake, hAfter i k (Nat.le_trans hkt hHigh), hAfter j k (Nat.le_trans hkt hHigh)]
+      cases k with
+      | zero => exact ⟨rfl, rfl⟩
+      | succ k' =>
+        have hu := hUnmet (k' + 1) (Nat.succ_pos k') hkt
+        have hmi : met i (path (family.world i) (family.start i) actions (k' + 1)) = false :=
+          Bool.eq_false_iff.mpr fun ht => hu.1 ((stated.reads i _).mp ht)
+        have hmj : met j (path (family.world j) (family.start j) actions (k' + 1)) = false :=
+          Bool.eq_false_iff.mpr fun ht => hu.2 ((stated.reads j _).mp ht)
+        exact ⟨by simp [visitMember, hmi], by simp [visitMember, hmj]⟩
+    · have hAi := hAfter i time hHigh
+      have hAj := hAfter j time hHigh
+      intro hPair
+      have hObs := congrArg Prod.fst hPair
+      change (visitMember (family.world i) (family.start i) length pay (met i)).observe
+          (BigClass.afterActions (visitMember (family.world i) (family.start i) length pay (met i))
+            (visitMember (family.world i) (family.start i) length pay (met i)).start
+            ((List.range time).map actions)) =
+        (visitMember (family.world j) (family.start j) length pay (met j)).observe
+          (BigClass.afterActions (visitMember (family.world j) (family.start j) length pay (met j))
+            (visitMember (family.world j) (family.start j) length pay (met j)).start
+            ((List.range time).map actions)) at hObs
+      rw [hAi, hAj] at hObs
+      exact hPercept hObs
+
 theorem visits_bigWithShare (family : WorldClass interface) (goals : family.Goals)
     (length horizon lapses denom bound : ℕ) (pay : Percept interface → ℚ)
     (met : (index : family.Index) → (family.world index).State → Bool)
@@ -786,14 +894,21 @@ theorem visits_bigWithShare (family : WorldClass interface) (goals : family.Goal
     (hidden : Conceals family goals reference origin)
     (covered : Covered family (visitGoals goals length) bound)
     (feasible : ∀ index, Feasible (visitGoals goals length index) (family.start index))
-    (distinct : counted.Nodup) (small : SmallShare denom bound counted.length) :
+    (distinct : counted.Nodup) (members : Finset family.Index)
+    (hSub : ∀ i ∈ counted, i ∈ members)
+    (membersDistinct : DistinctMembers family goals length members)
+    (small : SmallShare denom bound counted.length) :
     (BigClass.bigClassWithShare denom).Meets
       (visitsTrial family length horizon lapses pay met counted agent) :=
   BigClass.bigClassWithShare_meets.mpr
     ⟨visits_goalsReachable family goals length horizon lapses pay met counted agent stated feasible,
-      visits_goalsConcealed family goals length horizon lapses pay met counted agent stated hidden,
-      visits_frozenShareAtMost family goals length horizon lapses denom bound pay met counted agent
-        stated hidden covered distinct small,
+      visits_countedDistinctMembers family goals length horizon lapses pay met counted agent
+        stated distinct members hSub membersDistinct,
+      BigClass.single_situation_implies_situatedConcealedSmallShare
+        (visits_goalsConcealed family goals length horizon lapses pay met counted agent stated
+          hidden)
+        (visits_frozenShareAtMost family goals length horizon lapses denom bound pay met counted
+          agent stated hidden covered distinct small),
       visits_successShows family goals length horizon lapses pay met counted agent stated,
       visits_attemptsRecur family length horizon lapses pay met counted agent⟩
 

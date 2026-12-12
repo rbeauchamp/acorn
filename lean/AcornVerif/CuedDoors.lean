@@ -149,6 +149,28 @@ def cuedSituated (four : 4 ≤ interface.actions.word.toNat) (quiet : Bool → P
     obtain ⟨situation, door⟩ := key_inj four (keyFirst.symm.trans keySecond)
     exact Subtype.ext (Prod.ext situation door)
   members := cuedAll.toFinset
+  distinct := fun i _ j _ hne => by
+    refine ⟨fun _ => key four i.1 i.2, 1, .inl ⟨Nat.le_refl 1, Nat.le_refl 1, fun hiff => hne ?_⟩⟩
+    have hi : (cuedGoals four quiet win i).satisfied
+        (path (cued four quiet win i.1 i.2) none (fun _ => key four i.1 i.2) 1) := by
+      change path (cued four quiet win i.1 i.2) none (fun _ => key four i.1 i.2) 1 = some true
+      simp [path, cued]
+    have hj := hiff.mp hi
+    change path (cued four quiet win j.1 j.2) none (fun _ => key four i.1 i.2) 1 = some true at hj
+    simp only [path, cued, Option.some.injEq, decide_eq_true_eq] at hj
+    obtain ⟨hs, hd⟩ := key_inj four hj
+    exact Prod.ext hs hd
+  eachConcealed := fun here _ =>
+    ⟨{(here, false), (here, true)},
+      fun x hx => by
+        simp only [Finset.mem_insert, Finset.mem_singleton] at hx
+        rcases hx with rfl | rfl <;> exact List.mem_toFinset.mpr (cuedAll_mem _),
+      fun x hx => by
+        simp only [Finset.mem_insert, Finset.mem_singleton] at hx
+        rcases hx with rfl | rfl <;> rfl,
+      by
+        change 1 < ({(here, false), (here, true)} : Finset (Bool × Bool)).card
+        cases here <;> decide⟩
   large := cuedAll_large
 
 theorem cued_need (four : 4 ≤ interface.actions.word.toNat) (quiet : Bool → Percept interface)
