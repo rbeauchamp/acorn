@@ -98,6 +98,8 @@ structure Band2StudyRecord where
 @[expose] def isDecimalDigits (s : String) : Bool :=
   match s.toList with
   | [] => false
+  | ['0'] => true
+  | '0' :: _ :: _ => false
   | cs => cs.all isAsciiDigit
 
 @[expose] def splitSlashCharsAux : List Char → List Char → List (List Char) → List (List Char)
@@ -253,7 +255,7 @@ def expectedBand2Seed (slug : String) (protocolRevision idx : Nat) : Except Stri
     | [] => .ok seen
     | line :: rest =>
       if !isDecimalDigits line then
-        .error s!"{file}: non-decimal seed '{line}'"
+        .error s!"{file}: non-canonical decimal seed '{line}'"
       else
         match seen.find? (fun p => p.1 == line) with
         | some (_, prevFile) =>
@@ -498,6 +500,8 @@ def expectedBand2Seed (slug : String) (protocolRevision idx : Nat) : Except Stri
             .error s!"study-audit: Band-2 study {s.studyId} must have acceptance_standing 'none'"
           else if !isValidBand2Auth s.ownerRunAuthorization then
             .error s!"study-audit: {s.studyId} has invalid owner_run_authorization '{s.ownerRunAuthorization}'"
+          else if s.status == .completed && s.ownerRunAuthorization == "pending" then
+            .error s!"study-audit: completed Band-2 study {s.studyId} cannot have owner_run_authorization 'pending'"
           else if !s.stage2IsolationOk then
             .error s!"study-audit: {s.studyId} failed stage2_isolation invariants"
           else if s.status == .completed && (!s.hasResultsFile || !s.hasValidRawManifest) then
@@ -920,8 +924,15 @@ private theorem selfCheck_studyAudit_primitives :
     validateRawManifestLine (sampleSha ++ " *runs/A/summary.json") = true ∧
     validateRawManifestLine (sampleSha ++ "  ../escape") = false ∧
     validateRawManifestLine "not-a-sha  runs/A/summary.json" = false ∧
-    (checkGlobalSeedDisjointness [("a", ["1", "2"]), ("b", ["3", "4"])]).isOk = true ∧
-    (checkGlobalSeedDisjointness [("a", ["1", "2"]), ("b", ["2", "4"])]).isOk = false := by
+    isDecimalDigits "0" = true ∧
+    isDecimalDigits "658904750703023832" = true ∧
+    isDecimalDigits "" = false ∧
+    isDecimalDigits "00" = false ∧
+    isDecimalDigits "01" = false ∧
+    isDecimalDigits "00658904750703023832" = false ∧
+    (checkGlobalSeedDisjointness [("a", ["0", "2"]), ("b", ["3", "4"])]).isOk = true ∧
+    (checkGlobalSeedDisjointness [("a", ["1", "2"]), ("b", ["2", "4"])]).isOk = false ∧
+    (checkGlobalSeedDisjointness [("a", ["1", "2"]), ("b", ["01", "4"])]).isOk = false := by
   decide
 
 private theorem selfCheck_studyAudit_budget_and_orphan_lock :
@@ -929,6 +940,10 @@ private theorem selfCheck_studyAudit_budget_and_orphan_lock :
       [sampleCompletedStudy "s0" "authorized_2026-12-10", samplePreRegStudy "s1" "pending"] [] []
     let twoPre := checkStudiesAndBudgetPure sampleCleanBudget
       [samplePreRegStudy "s1" "pending", samplePreRegStudy "s2" "pending"] [] []
+    let completedPending := checkStudiesAndBudgetPure sampleCleanBudget
+      [sampleCompletedStudy "s0" "pending"] [] []
+    let completedDelegated := checkStudiesAndBudgetPure sampleCleanBudget
+      [sampleCompletedStudy "s0" "delegated_overnight_2026-12-11"] [] []
     let standingOkBudget : AutonomousBudget := {
       sampleCleanBudget with
       counters := { band2Cycles := 1, classBPrs := 1, classBConstants := 2, classBByOr := [("OR-4", 1)] }
@@ -983,6 +998,8 @@ private theorem selfCheck_studyAudit_budget_and_orphan_lock :
       [] [("s0", sampleCommit, sampleSha)]
     okOnePre.isOk = true ∧
     twoPre.isOk = false ∧
+    completedPending.isOk = false ∧
+    completedDelegated.isOk = true ∧
     (checkStudiesAndBudgetPure standingOkBudget
       [samplePreRegStudy "s1" "standing_refereed_adr0011"] ["or4-fix"] []).isOk = true ∧
     (checkStudiesAndBudgetPure sampleCleanBudget
