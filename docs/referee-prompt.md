@@ -49,7 +49,7 @@ For any pull request adding a Band-2 pre-registration under `docs/studies/<slug>
 
 ### 4. Tier-4 non-self-modification audit
 
-Check the raw file list of the diff against `.github/CODEOWNERS` (including `/docs/adr/`, `/docs/studies/`, `/docs/prior-art-review.md`, `/docs/referee-prompt.md`, `.no-mistakes.yaml`, `MISSION.md`, `GOVERNANCE.md`, `SECURITY.md`, `CONTRIBUTING.md`, `AGENTS.md`, `lean/AcornVerif/Targets/`, `lean/AcornVerif/Landings*`, `lean/AcornVerif/Challenge*.lean`, `lean/AcornTools/`, `scripts/`, `.github/`, and `/.agents/`). Under [ADR-0011](adr/0011-mechanism-backed-autonomy-and-provenance-budget.md), there is **no autonomous "strictly tightening" carve-out**: any Tier-4 edit outside the mechanical `"status": "active"` -> `"status": "frozen"` emergency freeze or atomic Tier-2 budget increments inside referee-cleared Band-2/Class-B PRs requires explicit human-owner confirmation recorded at a public GitHub URL (and full `no-mistakes` LLM Review + LLM Verify without fast-path skipping).
+Check the raw file list of the diff against `.github/CODEOWNERS` (including `/docs/adr/`, `/docs/studies/`, `/docs/review-protocol.md`, `/docs/prior-art-review.md`, `/docs/referee-prompt.md`, `.no-mistakes.yaml`, `MISSION.md`, `GOVERNANCE.md`, `SECURITY.md`, `CONTRIBUTING.md`, `AGENTS.md`, `lean/AcornVerif/Targets/`, `lean/AcornVerif/Landings*`, `lean/AcornVerif/Challenge*.lean`, `lean/AcornTools/`, `scripts/`, `.github/`, and `/.agents/`). Under [ADR-0011](adr/0011-mechanism-backed-autonomy-and-provenance-budget.md), there is **no autonomous "strictly tightening" carve-out**: outside the narrow Tier-2 operations under `/docs/studies/` authorized by `ADR-0011`—tripping the mechanical `"status": "active"` -> `"status": "frozen"` emergency freeze in `docs/studies/autonomous-budget.json`, or adding paired referee-cleared `"standing_refereed_adr0011"` Band-2 pre-registration/verbatim results-closure files (`docs/studies/<slug>/`, never mutating completed studies) or 7-gate Class-B dossiers (`docs/studies/class-b/<slug>/`) with atomic `docs/studies/autonomous-budget.json` counter increments—every modification to a `.github/CODEOWNERS` path (including mutating completed studies, editing caps, resetting counters, unfreezing `"status": "frozen"`, or Band-3 studies) requires explicit human-owner confirmation recorded at a public GitHub URL (and full `no-mistakes` LLM Review + LLM Verify without fast-path skipping).
 
 ## Canonical prompt template
 
@@ -88,11 +88,14 @@ Non-negotiable referee rules:
      U7, immutable verdict posting, atomic `autonomous-budget.json` counter
      update vs. Class C mandatory reject).
    - Band-2 `standing_refereed_adr0011` pre-registration checks (budget active
-     + atomic increment `< 2`, orphan-study lock, deterministic disjoint
-     SHA-256 seeds, `<= 160` core-hr / `<= 14h` wall cap, pre-bundled autopsy
-     cap, `stage2_isolation`, `acceptance_standing: "none"`).
+     + prior `band2_cycles < 2` with atomic increment `<= 2`, orphan-study lock,
+     deterministic canonical disjoint SHA-256 seeds, `<= 160` core-hr / `<= 14h`
+     wall cap, pre-bundled autopsy cap, `stage2_isolation`,
+     `acceptance_standing: "none"`).
    - Tier-4 non-self-modification checks (no autonomous "strictly tightening"
      carve-out on `.github/CODEOWNERS` TCB/governance/target/findings paths;
+     outside emergency freezes and paired Tier-2 standing Band-2 / Class-B
+     artifacts under `docs/studies/` [never mutating completed studies or caps],
      verify explicit human-owner public GitHub confirmation URL).
 5. Post your complete, unedited report directly on GitHub (withholding only
    security disclosures per `SECURITY.md` and marked private material)—even if

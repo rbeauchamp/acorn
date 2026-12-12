@@ -506,16 +506,20 @@ every promise is one that an organization of one owner and its agents can keep:
   [ADR-0011](docs/adr/0011-mechanism-backed-autonomy-and-provenance-budget.md),
   all trusted-base, meta-governance, target, findings, and study-governance
   paths listed in [CODEOWNERS](.github/CODEOWNERS) are strict Tier-4 paths with
-  **no autonomous "strictly tightening" carve-out**: apart from the two narrow
-  mechanical Tier-2 operations on `docs/studies/autonomous-budget.json`
-  (tripping the one-way `"status": "active"` -> `"status": "frozen"` emergency
-  freeze switch on any governance breach, or atomic counter increments inside
-  referee-cleared `"standing_refereed_adr0011"` Band-2 or 7-gate Class-B pull
-  requests), every modification to a `.github/CODEOWNERS` path requires explicit
-  human-owner confirmation recorded at a public GitHub URL and full
-  `no-mistakes` LLM Review + LLM Verify (all Tier-4 paths are excluded from
-  `"no_surface_fast_path"` in `.no-mistakes.yaml`), and any pull request from
-  another account is read in full on the owner's side before merge. Because
+  **no autonomous "strictly tightening" carve-out**: apart from the narrow
+  Tier-2 operations under `/docs/studies/` authorized by `ADR-0011` (tripping
+  the one-way `"status": "active"` -> `"status": "frozen"` emergency freeze
+  switch in `docs/studies/autonomous-budget.json` on any governance breach, or
+  adding paired referee-cleared `"standing_refereed_adr0011"` Band-2
+  pre-registration / verbatim results-closure files under `docs/studies/<slug>/`
+  without mutating completed studies, or 7-gate Class-B dossiers under
+  `docs/studies/class-b/<slug>/`, together with atomic
+  `docs/studies/autonomous-budget.json` counter increments), every modification
+  to a `.github/CODEOWNERS` path requires explicit human-owner confirmation
+  recorded at a public GitHub URL and full `no-mistakes` LLM Review + LLM Verify
+  (all Tier-4 paths are excluded from `"no_surface_fast_path"` in
+  `.no-mistakes.yaml`), and any pull request from another account is read in
+  full on the owner's side before merge. Because
   Acorn currently operates under a single owner account whose agents share that
   account's credentials, CODEOWNERS alone cannot cryptographically separate
   owner and agent writes—an explicitly disclosed `"RESIDUAL_IRREDUCIBLE"`
@@ -758,7 +762,10 @@ maintainer triage to record clearance before blind referee assignment).
 
 - **Boundary, evidentiary status, and Acorn-learner comparators:** the sandbox
   lives strictly outside `acorn/` (nothing from it is committed into the
-  repository or run in Acorn's merge gate), is disposable, and is explicitly
+  repository—aside from committed Class-B provenance dossiers and
+  `raw-manifest.sha256` under `docs/studies/class-b/<slug>/` per
+  [ADR-0011](docs/adr/0011-mechanism-backed-autonomy-and-provenance-budget.md)—or
+  run in Acorn's merge gate), is disposable, and is explicitly
   labeled as an exploratory falsification diagnostic—never as correctness
   evidence, acceptance evidence, a source of theorem thresholds or bounds, or a
   substitute for formal proofs or Stage-2 blind certification. Under
