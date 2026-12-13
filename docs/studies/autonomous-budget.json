@@ -15,10 +15,16 @@
     "max_stacked_unreviewed_prs": 3
   },
   "counters": {
-    "band2_cycles": 0,
+    "band2_cycles": 1,
     "class_b_prs": 0,
     "class_b_constants": 0,
     "class_b_by_or": {}
   },
-  "history": []
+  "history": [
+    {
+      "event": "band2_pre_registration",
+      "ref": "v2-or4-band2-diagnostic",
+      "url": "https://github.com/rbeauchamp/acorn/issues/464"
+    }
+  ]
 }
