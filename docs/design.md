@@ -12,7 +12,7 @@ This guide serves as the living technical map of how Acorn's pieces fit together
 
 Acorn studies continual prediction, representation, and temporally extended control from one unbroken experience stream under [Acorn's mission](../MISSION.md). This page owns current implementation coverage and mechanism ownership across Acorn's executing agents:
 
-- **Federated 4-layer architecture and frozen comparator:** Acorn separates frozen Layer-0 contracts and worlds (`packages/acorn-contracts-exec/`, `packages/acorn-contracts-verif/`, `packages/acorn-worlds/`), reusable Layer-1 primitives (`packages/acorn-primitives/`), isolated Layer-2 competing agents (`packages/acorn-agent-v2/` and OR-4 continual-plasticity candidate `Acorn.R2A2Cap.r2a2CapWireFactory` over `wire-agent`), and Layer-3 frozen reference comparator *acorn-baseline* *v0* (`lean/Acorn/Handcrafted/`, `acorn-core`, `microduck-host`). See [architectural foundation](architecture-foundation.md) and [ADR-0006](adr/0006-four-layer-federated-architecture-and-frozen-v0-comparator.md).
+- **Federated 4-layer architecture and frozen comparator:** Acorn separates frozen Layer-0 contracts and worlds (`packages/acorn-contracts-exec/`, `packages/acorn-contracts-verif/`, `packages/acorn-worlds/`), reusable Layer-1 primitives (`packages/acorn-primitives/`), isolated Layer-2 competing agents (`packages/acorn-agent-v2/`, OR-4 continual-plasticity candidate `Acorn.R2A2Cap.r2a2CapWireFactory`, and OR-1 selective-latching memory candidate `Acorn.Cslu.csluWireFactory` over `wire-agent`), and Layer-3 frozen reference comparator *acorn-baseline* *v0* (`lean/Acorn/Handcrafted/`, `acorn-core`, `microduck-host`). See [architectural foundation](architecture-foundation.md) and [ADR-0006](adr/0006-four-layer-federated-architecture-and-frozen-v0-comparator.md).
 - **Related single-owner documents:** [prior-art review](prior-art-review.md) owns technical admission, derivations, adaptations, and qualification decisions; [learned-only binding](learned-only-binding.md) owns authored departures (D1–D8); [mission contract](mission-contract.md) and [ADR-0001](adr/0001-four-mission-contracts-and-postcondition.md)–[ADR-0005](adr/0005-rung-1-withdrawal-and-frame-1-retirement.md) own the four mission contracts and retired Rung-1/Frame-1 lessons; [baseline assessment](baseline-assessment.md) and [ADR-0008](adr/0008-band-2-v2-plasticity-falsification-and-or4-pivot.md) own baseline scorecards and Band-2 diagnostic outcomes; [verification](verification.md) owns gate, native, and Regula proof audits; and [frontier](frontier.md) owns open research questions (RQ1–RQ4).
 
 ## The learning loop
@@ -27,7 +27,7 @@ In frozen *v0*'s `ranked` configuration ([agent driver](../lean/Acorn/Handcrafte
 4. **Options** are multi-step policies selected and interrupted by a meta-controller (or interrupted when an option's own persistent exploration draw starts a run); every non-executing option also learns off-policy from each executed action.
 5. **Models and planning** learn each option's cumulative reward, a transition model over up to 63 ranked feature slots, and a residual with per-action deviations, backing up option values under current meta-controller weights at free boundaries (at the current feature vector and one recently seen vector from `RecentFeatures`, with no experience replay).
 
-In Layer 2, competing zero-departure agents (`Acorn.V2.Agent.v2WireFactory` and `Acorn.R2A2Cap.r2a2CapWireFactory`) interact with worlds over the pure Layer-0 `Acorn.Wire` binary protocol (`wire-agent`). Complete OaK utility feedback, general learned recurrent state, and learned prediction questions remain open research targets ([frontier](frontier.md), [roadmap](roadmap.md)).
+In Layer 2, competing zero-departure agents (`Acorn.V2.Agent.v2WireFactory`, `Acorn.R2A2Cap.r2a2CapWireFactory`, and `Acorn.Cslu.csluWireFactory`) interact with worlds over the pure Layer-0 `Acorn.Wire` binary protocol (`wire-agent`). Complete OaK utility feedback, general learned recurrent state, and learned prediction questions remain open research targets ([frontier](frontier.md), [roadmap](roadmap.md)).
 
 ### The interface between the agent and a world
 
@@ -181,7 +181,7 @@ An **imprint** is a generated projection feature ([PAR-4](prior-art-review.md#pa
 
 The [launcher](../scripts/start.sh) supplies default walkthrough settings; during development, running any agent binary outside the closed list in [running a program](../CONTRIBUTING.md#running-a-program) requires explicit owner authorization.
 
-Layer-2 wire agents run via `wire-agent` (`--agent v2` for `Acorn.V2.Agent.v2WireFactory`, `--agent r2a2cap` for `Acorn.R2A2Cap.r2a2CapWireFactory`, default frozen *v0*). Frozen *v0*'s `acorn-core demo` requires an explicit `--research-profile` (a named mechanism bundle):
+Layer-2 wire agents run via `wire-agent` (`--agent v2` for `Acorn.V2.Agent.v2WireFactory`, `--agent r2a2cap` for `Acorn.R2A2Cap.r2a2CapWireFactory`, `--agent cslu` for `Acorn.Cslu.csluWireFactory`, default frozen *v0*). Frozen *v0*'s `acorn-core demo` requires an explicit `--research-profile` (a named mechanism bundle):
 
 | Profile | Configuration | Checkpoints |
 |---|---|---|
