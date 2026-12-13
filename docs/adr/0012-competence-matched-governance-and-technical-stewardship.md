@@ -8,7 +8,7 @@ Treating every edit to a protected file as a human-only decision pulls the owner
 
 ## Status
 
-Proposed — awaiting human-owner constitutional confirmation on GitHub (tracked on [#606](https://github.com/rbeauchamp/acorn/issues/606)). Because this record refines Acorn's meta-governance rules, it takes effect only once confirmed by the human owner at a public GitHub URL and merged onto `main`.
+Accepted (owner-confirmed 2026-12-13 at https://github.com/rbeauchamp/acorn/pull/621#issuecomment-7680094520; tracked on [#606](https://github.com/rbeauchamp/acorn/issues/606)).
 
 - Refines [ADR-0011](0011-mechanism-backed-autonomy-and-provenance-budget.md) Decisions 1, 2, and 6 by partitioning `.github/CODEOWNERS` governance into **Bucket 1 (Human Owner Only, fail-closed default)** and **Bucket 2 (Cross-Family Technical Stewardship, closed allowlist)**, separating a recoverable missing-receipt scope hold (`"revise"`) from a terminal constitutional or stewardship-bypass breach (`"reject"` plus emergency freeze), disclosing PR-head `lean/AcornTools/**` execution and current-`origin/main` non-`.github/CODEOWNERS` fast-path limits, and permitting focused fresh-referee re-checks on clean rebases of previously accepted heads with verified verbatim full-diff identity, unchanged PR title and description, and no semantic or Bucket-1 base interaction.
 - Refines [ADR-0004](0004-intent-first-formal-specification-method.md) Decision 2 and [ADR-0010](0010-retire-owners-log-and-keep-formal-intent-checks.md) Decision 3 by pairing the mission-and-contract escalation boundary with an explicit plain-English escalation contract and independent cross-family technical stewardship below Bucket 1.
@@ -95,6 +95,7 @@ This record preserves [ADR-0011](0011-mechanism-backed-autonomy-and-provenance-b
 ## References
 
 - [Tracking issue #606](https://github.com/rbeauchamp/acorn/issues/606)
+- [Human-owner confirmation on PR #621](https://github.com/rbeauchamp/acorn/pull/621#issuecomment-7680094520)
 - [Acorn's mission](../../MISSION.md)
 - [Governance index](../../GOVERNANCE.md)
 - [Working on Acorn](../../AGENTS.md)
