@@ -23,12 +23,9 @@ inductive ParamKind where
 
 structure ProposerPolicy where
   trDecay : Binary32
-  oneMinusTrDecay : Binary32
   varDecay : Binary32
   tdEmaRate : Binary32
-  oneMinusTdEmaRate : Binary32
   zFastLam : Binary32
-  oneMinusZFastLam : Binary32
   energyEps : Binary32
   minSlotAge : Nat
   slotUtilCeiling : Binary32
@@ -58,9 +55,7 @@ structure Config where
   etaRec : Binary32
   lv : Binary32
   epsSlot : Binary32
-  etaMem : Binary32
   alphaInitMem : Binary32
-  betaMaxMem : Binary32
   tauTr : Binary32
   tauV : Binary32
   proposer : ProposerPolicy
@@ -83,15 +78,11 @@ structure Config where
 @[expose] def defaultAlphaRec : Binary32 := ⟨0x3d4ccccd⟩
 @[expose] def defaultEtaRec : Binary32 := ⟨0x3dcccccd⟩
 @[expose] def defaultEpsSlot : Binary32 := ⟨0x38d1b717⟩
-@[expose] def defaultEtaMem : Binary32 := ⟨0x3e19999a⟩
 @[expose] def defaultAlphaInitMem : Binary32 := ⟨0x3c000000⟩
 @[expose] def defaultTrDecay : Binary32 := ⟨0x3ba3d70a⟩
-@[expose] def defaultOneMinusTrDecay : Binary32 := ⟨0x3f7eb852⟩
 @[expose] def defaultVarDecay : Binary32 := ⟨0x3c23d70a⟩
 @[expose] def defaultTdEmaRate : Binary32 := ⟨0x3ba3d70a⟩
-@[expose] def defaultOneMinusTdEmaRate : Binary32 := ⟨0x3f7eb852⟩
 @[expose] def defaultZFastLam : Binary32 := ⟨0x3f666666⟩
-@[expose] def defaultOneMinusZFastLam : Binary32 := ⟨0x3dcccccd⟩
 @[expose] def defaultEnergyEps : Binary32 := ⟨0x358637bd⟩
 @[expose] def defaultSlotUtilCeiling : Binary32 := ⟨0x3d4ccccd⟩
 @[expose] def defaultEvictRatio : Binary32 := ⟨0x3f000000⟩
@@ -104,12 +95,9 @@ structure Config where
 
 @[expose] def defaultProposerPolicy : ProposerPolicy where
   trDecay := defaultTrDecay
-  oneMinusTrDecay := defaultOneMinusTrDecay
   varDecay := defaultVarDecay
   tdEmaRate := defaultTdEmaRate
-  oneMinusTdEmaRate := defaultOneMinusTdEmaRate
   zFastLam := defaultZFastLam
-  oneMinusZFastLam := defaultOneMinusZFastLam
   energyEps := defaultEnergyEps
   minSlotAge := 512
   slotUtilCeiling := defaultSlotUtilCeiling
@@ -169,9 +157,7 @@ structure Config where
     etaRec := defaultEtaRec
     lv := defaultLambdaV
     epsSlot := defaultEpsSlot
-    etaMem := defaultEtaMem
     alphaInitMem := defaultAlphaInitMem
-    betaMaxMem := Portable.ln defaultEtaMem
     tauTr := bonferroniThreshold (2 * csluObsDim * max 1 actCount)
     tauV := bonferroniThreshold (2 * csluObsDim)
     proposer := defaultProposerPolicy

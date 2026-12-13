@@ -28,15 +28,6 @@ def csluProbePercept0 : PolyPercept csluProbeWire.iface :=
 def csluProbePercept1 : PolyPercept csluProbeWire.iface :=
   AcornVerif.OnceOnly.rewardPercept csluProbeWire.iface Binary32.one
 
-def toExecParamKind : AcornVerif.Intent.Cslu.ParamKind → Acorn.Cslu.ParamKind
-  | .gateBias => .gateBias
-  | .valBias => .valBias
-  | .weight => .weight
-
-def toExecActKind : AcornVerif.Intent.Cslu.ActKind → Acorn.Cslu.ActKind
-  | .gate => .gate
-  | .value => .value
-
 theorem defaultBgMin_val : numerical32 defaultBgMin = -6 := by
   change (-1 : ℚ) * 12582912 * (2 : ℚ) ^ (-21 : Int) = -6; norm_num
 
@@ -63,12 +54,6 @@ theorem defaultLambdaV_val : numerical32 defaultLambdaV = 5368709 / 536870912 :=
 
 theorem defaultEpsSlot_val : numerical32 defaultEpsSlot = 13743895 / 137438953472 := by
   change (1 : ℚ) * 13743895 * (2 : ℚ) ^ (-37 : Int) = 13743895 / 137438953472; norm_num
-
-theorem defaultEtaMem_val : numerical32 defaultEtaMem = 5033165 / 33554432 := by
-  change (1 : ℚ) * 10066330 * (2 : ℚ) ^ (-26 : Int) = 5033165 / 33554432; norm_num
-
-theorem defaultAlphaInitMem_val : numerical32 defaultAlphaInitMem = 1 / 128 := by
-  change (1 : ℚ) * 8388608 * (2 : ℚ) ^ (-30 : Int) = 1 / 128; norm_num
 
 theorem defaultTrDecay_val : numerical32 defaultTrDecay = 5368709 / 1073741824 := by
   change (1 : ℚ) * 10737418 * (2 : ℚ) ^ (-31 : Int) = 5368709 / 1073741824; norm_num
