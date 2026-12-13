@@ -532,8 +532,9 @@ every promise is one that an organization of one owner and its agents can keep:
   completed studies, or 7-gate Class-B dossiers under
   `docs/studies/class-b/<slug>/`, together with atomic
   `docs/studies/autonomous-budget.json` counter increments), every
-  `.github/CODEOWNERS` path falls either into Bucket 2's closed allowlist below
-  or, by **fail-closed default**, into Bucket 1 (Human Owner Only):
+  `.github/CODEOWNERS` path or governed Bucket-1 path/decision falls either
+  into Bucket 2's closed allowlist below or, by **fail-closed default**, into
+  Bucket 1 (Human Owner Only):
   - **Bucket 1 — Human Owner Only:** [MISSION.md](MISSION.md), confirmed system
     and mission contracts (`docs/mission-contract.md`,
     `docs/architectural-intent.md`, `lean/AcornVerif/Intent/**`, owner-owned
