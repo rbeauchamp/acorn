@@ -876,13 +876,34 @@ reap_sup_group() {
 
 open_fg_reap_fifos() {
   local ctrl_fifo="$gate_scratch/fg.ctrl" done_fifo="$gate_scratch/fg.done"
-  rm -f "$ctrl_fifo" "$done_fifo"
-  mkfifo "$ctrl_fifo" "$done_fifo"
-  exec 8<>"$ctrl_fifo"
-  exec 9<"$ctrl_fifo"
-  exec 6<>"$done_fifo"
-  exec 7<"$done_fifo"
-  rm -f "$ctrl_fifo" "$done_fifo"
+  rm -f "$ctrl_fifo" "$done_fifo" || return 1
+  mkfifo "$ctrl_fifo" "$done_fifo" || {
+    rm -f "$ctrl_fifo" "$done_fifo" 2>/dev/null || true
+    return 1
+  }
+  exec 8<>"$ctrl_fifo" || {
+    rm -f "$ctrl_fifo" "$done_fifo" 2>/dev/null || true
+    return 1
+  }
+  exec 9<"$ctrl_fifo" || {
+    exec 8>&- 2>/dev/null || true
+    rm -f "$ctrl_fifo" "$done_fifo" 2>/dev/null || true
+    return 1
+  }
+  exec 6<>"$done_fifo" || {
+    exec 8>&- 9<&- 2>/dev/null || true
+    rm -f "$ctrl_fifo" "$done_fifo" 2>/dev/null || true
+    return 1
+  }
+  exec 7<"$done_fifo" || {
+    exec 8>&- 9<&- 6>&- 2>/dev/null || true
+    rm -f "$ctrl_fifo" "$done_fifo" 2>/dev/null || true
+    return 1
+  }
+  rm -f "$ctrl_fifo" "$done_fifo" || {
+    exec 8>&- 9<&- 6>&- 7<&- 2>/dev/null || true
+    return 1
+  }
   fg_reap_open=1
 }
 
@@ -979,7 +1000,7 @@ run_fg_group() {
     return 1
   }
   local rc=0
-  open_fg_reap_fifos
+  open_fg_reap_fifos || return 1
   set -m
   (
     set +m
@@ -1009,7 +1030,7 @@ run_fg_exec() {
     return 1
   }
   local rc=0
-  open_fg_reap_fifos
+  open_fg_reap_fifos || return 1
   set -m
   (
     set +m
@@ -1063,7 +1084,10 @@ run_fg_exec_logged() {
     return 1
   }
   fg_tee_rd_open=1
-  rm -f "$tee_fifo"
+  rm -f "$tee_fifo" || {
+    close_fg_tee_fds
+    return 1
+  }
   tee "$log_path" <&3 3<&- 4>&- &
   fg_tee_pid=$!
   exec 3<&-
@@ -1123,8 +1147,12 @@ validate_verify_log_file() {
       printf -v "$out_err_var" 'empty %s verification log on passing run' "$stage_label"
       return 1
     fi
-    orig_bytes=$(wc -c < "$log_path" | LC_ALL=C awk '{print $1}')
-    clean_bytes=$(LC_ALL=C tr -d '\0' < "$log_path" | wc -c | LC_ALL=C awk '{print $1}')
+    if ! orig_bytes=$(wc -c < "$log_path" | LC_ALL=C awk '{print $1}') ||
+       ! clean_bytes=$(LC_ALL=C tr -d '\0' < "$log_path" | wc -c | LC_ALL=C awk '{print $1}') ||
+       [[ ! "$orig_bytes" =~ ^[0-9]+$ || ! "$clean_bytes" =~ ^[0-9]+$ ]]; then
+      printf -v "$out_err_var" 'unable to measure byte length of %s verification log' "$stage_label"
+      return 1
+    fi
     if [[ "$orig_bytes" != "$clean_bytes" ]]; then
       printf -v "$out_err_var" '%s verification log contains NUL byte(s)' "$stage_label"
       return 1
@@ -1590,7 +1618,7 @@ run_fg_dep_bounded() {
     return 1
   }
   local rc=0
-  open_fg_reap_fifos
+  open_fg_reap_fifos || return 1
   set -m
   (
     set +m
