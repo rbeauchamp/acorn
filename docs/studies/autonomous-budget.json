@@ -15,7 +15,7 @@
     "max_stacked_unreviewed_prs": 3
   },
   "counters": {
-    "band2_cycles": 1,
+    "band2_cycles": 2,
     "class_b_prs": 0,
     "class_b_constants": 0,
     "class_b_by_or": {}
@@ -25,6 +25,11 @@
       "event": "band2_pre_registration",
       "ref": "v2-or4-band2-diagnostic",
       "url": "https://github.com/rbeauchamp/acorn/issues/464"
+    },
+    {
+      "event": "band2_pre_registration",
+      "ref": "cslu-or1-band2-diagnostic",
+      "url": "https://github.com/rbeauchamp/acorn/issues/17"
     }
   ]
 }
