@@ -15,6 +15,10 @@ def growingWorkModel : Model :=
     stepWorkBound := fun q => q.maxTokens + q.maxScalars + q.actCount + q.lifetimeStep + 1 }
 def trailingCodecModel : Model :=
   { baseModel with decodeState := fun bs => decodeU32 (bs.take 4) }
+def nonPrefixFreeCodecModel : Model :=
+  { baseModel with
+    decodeState := fun bs =>
+      if bs = [0x01] then some 0 else if bs = [0x01, 0x02] then some 0 else decodeU32 bs }
 def altTieModel : Model :=
   { baseModel with
     cfg := { baseConfig with tieWindow := 1 / 1000 }
@@ -84,13 +88,14 @@ theorem tieBoundarySensitive_holds : tieBoundarySensitive.HoldsOf cslu := by
 
 def rulesOutFailureModes : Consequence Model :=
   ⟨"rules out c_floor leak, disabled EMA debiasing, dropped null-variance floor, truncated RTRL, \
-    frozen gate, unclamped bias, NaN passthrough, replay, lifetime-growing work, trailing codec",
+    frozen gate, unclamped bias, NaN passthrough, replay, lifetime-growing work, trailing codec, \
+    and non-prefix-free codec",
     .entailment, fun w =>
     w ≠ cFloorLeakModel ∧ w ≠ noDebiasModel ∧ w ≠ noNullFloorModel ∧ w ≠ noRtrlModel ∧
       w ≠ noGateModel ∧ w ≠ unboundedBiasModel ∧ w ≠ nanPassModel ∧ w ≠ replayModel ∧
-      w ≠ growingWorkModel ∧ w ≠ trailingCodecModel⟩
+      w ≠ growingWorkModel ∧ w ≠ trailingCodecModel ∧ w ≠ nonPrefixFreeCodecModel⟩
 theorem rulesOutFailureModes_holds : rulesOutFailureModes.HoldsOf cslu := by
-  intro w hw; refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  intro w hw; refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · rintro rfl; have := (cslu_meets.mp hw).2.1.2.1.2.1 1 (by norm_num)
     simp only [cFloorLeakModel, maxZero] at this; norm_num at this
   · rintro rfl; have := ((cslu_meets.mp hw).2.2.1.2.1 1 (1 / 2) 0).1 (by norm_num)
@@ -116,8 +121,11 @@ theorem rulesOutFailureModes_holds : rulesOutFailureModes.HoldsOf cslu := by
     have := (cslu_meets.mp hw).2.2.2.2.2.1.2.2.2.2.2.2.2.1 ⟨0, 0, 0, 0⟩ ⟨0, 0, 0, 1⟩ rfl rfl rfl
     simp only [growingWorkModel] at this; omega
   · rintro rfl
-    have := (cslu_meets.mp hw).2.2.2.2.2.2.2.2.2.1 0 [0] (by decide) (by decide)
+    have := (cslu_meets.mp hw).2.2.2.2.2.2.2.2.2.1 (encodeU32 0) [0] 0 (by decide) (by decide)
     simp only [trailingCodecModel, baseModel, encodeU32] at this
+    exact absurd this (by decide)
+  · rintro rfl
+    have := (cslu_meets.mp hw).2.2.2.2.2.2.2.2.2.1 [0x01] [0x02] 0 (by decide) (by decide)
     exact absurd this (by decide)
 
 def proposerDecaySeamFreedom : Consequence Model :=
@@ -202,8 +210,8 @@ def csluExplained : Explanation cslu where
         "Explains lockstep forks.",
         "Pending Step-4 confirmation alongside Decision 3."⟩, .unsettled⟩,
     ⟨rulesOutFailureModes, rulesOutFailureModes_holds,
-      ⟨"Refutes all 10 single-defect neighbours of baseModel.",
-        "c_floor leak, P1/P2/A2/A5/A6 defects, NaN pass, replay, growing work, trailing codec.",
+      ⟨"Refutes all 11 single-defect neighbours of baseModel.",
+        "c_floor leak, P1/P2/A2/A5/A6, NaN pass, replay, growing work, bad/non-prefix codec.",
         "Conforming CSLU models.", "None."⟩, .unsettled⟩,
     ⟨proposerDecaySeamFreedom, proposerDecaySeamFreedom_holds,
       ⟨"Alternative rapid-migration proposer decay rates meet the core contract.", "Nothing.",

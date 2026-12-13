@@ -118,8 +118,8 @@ def onlineResourceAndCodecContract : Clause Model :=
         (∀ word, isFiniteBits32 word = true →
           (w.encodeState word).length ≤ w.cfg.maxStateBytes ∧
             w.decodeState (w.encodeState word) = some word) ∧
-        (∀ word extra, isFiniteBits32 word = true → extra ≠ [] →
-          w.decodeState (w.encodeState word ++ extra) = none) ∧
+        (∀ bs extra word, w.decodeState bs = some word → extra ≠ [] →
+          w.decodeState (bs ++ extra) = none) ∧
         w.decodeState [] = none ∧
         (∀ bs, w.cfg.maxStateBytes < bs.length → w.decodeState bs = none) ∧
         (∀ bs word, w.decodeState bs = some word →
@@ -298,9 +298,6 @@ theorem decodeU32_encodeU32 {w : UInt32} (hf : isFiniteBits32 w = true) :
         256 * (UInt8.ofNat ((w.toNat / 16777216) % 256)).toNat)) = w.toNat := by
     rw [hbyte, hbyte, hbyte, hbyte]; omega
   unfold decodeU32 encodeU32; dsimp only; rw [hnat, UInt32.ofNat_toNat, hf]; rfl
-theorem decodeU32_encodeU32_append {w : UInt32} {extra : List UInt8} (he : extra ≠ []) :
-    decodeU32 (encodeU32 w ++ extra) = none := by
-  cases extra with | nil => exact absurd rfl he | cons _ _ => rfl
 theorem decodeU32_oversized {bs : List UInt8} (h : 4 < bs.length) : decodeU32 bs = none := by
   match bs with
   | [] | [_] | [_, _] | [_, _, _] | [_, _, _, _] => simp at h
@@ -315,6 +312,13 @@ theorem decodeU32_some {bs : List UInt8} {w : UInt32} (h : decodeU32 bs = some w
     · rw [ite_eq_left hf] at h; cases h; exact ⟨hf, rfl⟩
     · rw [ite_eq_right hf] at h; cases h
   | [] | [_] | [_, _] | [_, _, _] | _ :: _ :: _ :: _ :: _ :: _ => cases h
+theorem decodeU32_append {bs extra : List UInt8} {w : UInt32}
+    (h : decodeU32 bs = some w) (he : extra ≠ []) :
+    decodeU32 (bs ++ extra) = none := by
+  have hl := (decodeU32_some h).2
+  cases extra with
+  | nil => exact absurd rfl he
+  | cons _ _ => exact decodeU32_oversized (by rw [List.length_append, hl]; simp)
 theorem baseModel_meets : cslu.Meets baseModel := by
   refine cslu_meets.mpr ⟨⟨?_, ?_, ?_⟩, ⟨?_, ?_, ?_, ?_⟩, ⟨?_, ?_⟩, ?_, ⟨?_, ?_, ?_⟩⟩
   · refine ⟨by decide, by decide, by decide, by decide, by decide, by decide, by decide, by decide,
@@ -376,7 +380,7 @@ theorem baseModel_meets : cslu.Meets baseModel := by
   · refine ⟨by decide, by decide,
       fun w hw => ⟨by simp only [baseModel, encodeU32, baseConfig, List.length_cons,
         List.length_nil]; decide, decodeU32_encodeU32 hw⟩,
-      fun _ _ _ he => decodeU32_encodeU32_append he, rfl,
+      fun _ _ _ h he => decodeU32_append h he, rfl,
       fun _ hbs => decodeU32_oversized (by simp only [baseModel, baseConfig] at hbs; omega),
       fun _ _ h =>
         let ⟨hf, hl⟩ := decodeU32_some h
