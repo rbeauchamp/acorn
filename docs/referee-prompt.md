@@ -10,7 +10,7 @@ This document is that shared checklist for [Acorn's mission](../MISSION.md), gui
 
 Every independent referee session assigned under [the review protocol](review-protocol.md), [ADR-0011](adr/0011-mechanism-backed-autonomy-and-provenance-budget.md), or [ADR-0012](adr/0012-competence-matched-governance-and-technical-stewardship.md) obeys five non-negotiable operational rules:
 
-1. **Fresh uninvolved session (Proposer != Checker):** The referee must run in a brand-new, uninvolved session that took no part in designing, authoring, fixing, advising on, or author-side reviewing the pull request or its underlying off-repository study.
+1. **Fresh uninvolved session (Proposer != Checker):** The referee must run in a brand-new, uninvolved session that took no part in designing, authoring, fixing, advising on, author-side reviewing, or issuing a Bucket-2 Technical Steward receipt for the pull request or its underlying off-repository study.
 2. **Clean adversarial packet (no anchoring banners):** Hand the referee only the pull request at its exact final head commit (diff, title, description), the linked tracking issue(s), Acorn's tracked text, and any committed dossiers under `docs/studies/`. Never embed prior-round Closure Matrices or "LOCKED" status banners in the referee packet ([review protocol](review-protocol.md#the-referees-review)).
 3. **Immutable direct GitHub posting (zero referee shopping):** Every referee verdict—`"accept"`, `"revise"`, **and `"reject"`**—must be posted directly and unedited (withholding only security-vulnerability disclosures under [SECURITY.md](../SECURITY.md) and marked private material) as a permanent comment on the GitHub pull request or tracking issue. Silently discarding a `"reject"` or `"revise"` report and re-spawning another referee is a governance breach that immediately trips the one-way fail-closed freeze switch in `docs/studies/autonomous-budget.json` ([ADR-0011](adr/0011-mechanism-backed-autonomy-and-provenance-budget.md)).
 4. **Canonical audit scope:** Every report binds strictly to the exact head commit SHA, PR title, and PR description read (or runs as a focused fresh re-check strictly verifying bit-for-bit identical full diffs via `git diff --binary <base>..<head> | git patch-id --verbatim`—alongside blob SHAs where base files are untouched—unchanged PR title and description, and intervening base/governance inputs on a clean conflict-free rebase, failing closed to full fresh review on any title, description, or diff edit per [ADR-0012](adr/0012-competence-matched-governance-and-technical-stewardship.md)), and emits the four mandatory sections of [the review protocol](review-protocol.md#the-referees-review) (*What is claimed*, *What is established*, *What must change*, and *Verdict*), plus the applicable **ADR-0011** / **ADR-0012** provenance, Band-2 pre-registration, or Tier-4 Bucket-1 / Bucket-2 checks below.
@@ -71,8 +71,9 @@ Linked Issue(s): <issue URL(s)>
 Review Scope: <claim-of-result | specification-change | parameter-provenance | band2-preregistration | tier4-governance>
 
 Non-negotiable referee rules:
-1. You took no part in authoring, fixing, advising on, or author-side reviewing
-   this change. Do not edit code or repair findings.
+1. You took no part in authoring, fixing, advising on, author-side reviewing,
+   or issuing a Bucket-2 Technical Steward receipt for this change. Do not edit
+   code or repair findings.
 2. Read the exact Lean statements, diff, linked issue contract, and tracked
    governance text on the exact HEAD SHA—never trust theorem names, summaries,
    or author prose. Passing `./scripts/gate.sh` proves soundness of proofs,

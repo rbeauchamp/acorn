@@ -163,7 +163,8 @@ maintainer-led assignment:
   Whom this admits for work a person did with no model is the maintainers'
   call;
 - the referee took no part in the work: it did not write it, fix it, advise on
-  it or review it for the author;
+  it, review it for the author, or issue a Bucket-2 Technical Steward receipt
+  for it ([ADR-0012](adr/0012-competence-matched-governance-and-technical-stewardship.md));
 - where the author is one of the maintainers, another of them assigns: an
   agent other than the one that did the work, or a human maintainer;
 - the assignment is written on the pull request: who assigned, and whether the
@@ -196,15 +197,20 @@ hold:
   discovery, withheld and posted together with the second referee's report under
   the discovery rule below);
 - **no same-session self-review:** the designated reviewer runs in an
-  independent fresh session that took no part in writing, fixing or advising on
-  the work (no cross-provider or cross-family mandate applies). Earlier review
-  findings and reports issued strictly in its designated referee or reviewer
-  role (under Findings and revision below or in validation-pipeline review
-  rounds on revised commits) do not disqualify fresh review sessions from
+  independent fresh session that took no part in writing, fixing, advising on,
+  or issuing a Bucket-2 Technical Steward receipt for the work (no
+  cross-provider or cross-family mandate applies to the designated referee or
+  short reviewer; Bucket-2 Cross-Family Technical Stewardship separately
+  requires a distinct model family from the proposer under
+  [ADR-0012](adr/0012-competence-matched-governance-and-technical-stewardship.md)).
+  Earlier review findings and reports issued strictly in its designated referee
+  or reviewer role (under Findings and revision below or in validation-pipeline
+  review rounds on revised commits) do not disqualify fresh review sessions from
   re-reading revised commits (and an author may relay the designated reviewer's
-  unedited report), whereas reusing an authoring, fixing, author-side review
-  or advice session disqualifies the review and requires another independent
-  fresh session or an uninvolved person under the general rule above;
+  unedited report), whereas reusing an authoring, fixing, author-side review,
+  advice, or Bucket-2 Technical Steward session disqualifies the review and
+  requires another independent fresh session or an uninvolved person under the
+  general rule above;
 - for a claim of discovery requiring two referees, this standing designation
   supplies at most one independent referee and never substitutes for the second
   independent referee assigned under the general rule above.
@@ -236,7 +242,8 @@ the pull request at its head commit, the issue it names, any committed dossiers
 under `docs/studies/`, and Acorn's tracked text, invoking the referee in a fresh
 uninvolved session strictly via the version-controlled
 [canonical adversarial referee prompt](referee-prompt.md)
-([ADR-0011](adr/0011-mechanism-backed-autonomy-and-provenance-budget.md)).
+([ADR-0011](adr/0011-mechanism-backed-autonomy-and-provenance-budget.md),
+[ADR-0012](adr/0012-competence-matched-governance-and-technical-stewardship.md)).
 Manuscripts, proposals and briefs sent to a blind referee must never embed
 prior-round Closure Matrices or "LOCKED" banners: the referee reads the claims,
 derivations and code on their own merits without prior-round closure tables or
@@ -559,8 +566,9 @@ as [triage and response](../CONTRIBUTING.md#triage-and-response) states them;
 this protocol changes neither. No pull request merges before the review this
 protocol gives it is clean: each referee's report, the short review or the
 validation pipeline's review (plus the public human-owner confirmation URL for
-Bucket-1 edits or the attributed Technical Steward receipt for Bucket-2
-trusted-base edits, where required by
+Bucket-1 edits or the attributed cross-family Technical Steward receipt—or
+direct interactive human-owner confirmation—for Bucket-2 trusted-base edits,
+where required by
 [ADR-0012](adr/0012-competence-matched-governance-and-technical-stewardship.md)
 outside `ADR-0011`'s narrow Tier-2 `/docs/studies/` operations).
 
