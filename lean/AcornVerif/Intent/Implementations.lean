@@ -6,6 +6,7 @@ public import AcornVerif.Intent.WorldInterfaceImplementation
 public import AcornVerif.Intent.OneStreamImplementation
 public import AcornVerif.Intent.StreamPostconditionImplementation
 public import AcornVerif.Intent.BigClassImplementation
+public import AcornVerif.Intent.CsluImplementation
 public import AcornVerif.Intent.R2A2CapImplementation
 public import AcornVerif.V2.AgentV2Frame2Bridge
 
@@ -49,9 +50,314 @@ def hashAwaiting : AwaitingImplementation hashDeliverable where
   reason := "rbeauchamp/acorn#184"
   stated := by decide
 
-def csluAwaiting : AwaitingImplementation csluDeliverable where
-  reason := "rbeauchamp/acorn#17"
-  stated := by decide
+def csluImplementation :
+    ImplementationVia csluDeliverable CsluImplementation.csluView where
+  subject := Acorn.Cslu.csluKernel
+  meets := CsluImplementation.csluKernel_meets_cslu
+
+theorem csluView_refutes_lobotomizedStub :
+    ¬ csluDeliverable.record.Meets
+      (CsluImplementation.csluView CsluImplementation.lobotomizedStubKernel) :=
+  CsluImplementation.csluView_refutes_lobotomizedStub
+
+theorem csluView_no_lobotomizedStub_impl :
+    ¬ ∃ v : ImplementationVia csluDeliverable CsluImplementation.csluView,
+      @Eq CsluImplementation.CsluKernelFn v.subject
+        CsluImplementation.lobotomizedStubKernel :=
+  ImplementationVia.refutes csluView_refutes_lobotomizedStub
+
+theorem csluView_nonConstant_lobotomizedStub :
+    CsluImplementation.csluView CsluImplementation.lobotomizedStubKernel ≠
+      CsluImplementation.csluView csluImplementation.subject :=
+  csluImplementation.nonConstant_of_refuted csluView_refutes_lobotomizedStub
+
+theorem csluView_refutes_noOpFactory :
+    ¬ csluDeliverable.record.Meets
+      (CsluImplementation.csluView CsluImplementation.noOpFactoryKernel) :=
+  CsluImplementation.csluView_refutes_noOpFactory
+
+theorem csluView_no_noOpFactory_impl :
+    ¬ ∃ v : ImplementationVia csluDeliverable CsluImplementation.csluView,
+      @Eq CsluImplementation.CsluKernelFn v.subject
+        CsluImplementation.noOpFactoryKernel :=
+  ImplementationVia.refutes csluView_refutes_noOpFactory
+
+theorem csluView_nonConstant_noOpFactory :
+    CsluImplementation.csluView CsluImplementation.noOpFactoryKernel ≠
+      CsluImplementation.csluView csluImplementation.subject :=
+  csluImplementation.nonConstant_of_refuted csluView_refutes_noOpFactory
+
+theorem csluView_refutes_mismatchedFactory :
+    ¬ csluDeliverable.record.Meets
+      (CsluImplementation.csluView CsluImplementation.mismatchedFactoryKernel) :=
+  CsluImplementation.csluView_refutes_mismatchedFactory
+
+theorem csluView_no_mismatchedFactory_impl :
+    ¬ ∃ v : ImplementationVia csluDeliverable CsluImplementation.csluView,
+      @Eq CsluImplementation.CsluKernelFn v.subject
+        CsluImplementation.mismatchedFactoryKernel :=
+  ImplementationVia.refutes csluView_refutes_mismatchedFactory
+
+theorem csluView_nonConstant_mismatchedFactory :
+    CsluImplementation.csluView CsluImplementation.mismatchedFactoryKernel ≠
+      CsluImplementation.csluView csluImplementation.subject :=
+  csluImplementation.nonConstant_of_refuted csluView_refutes_mismatchedFactory
+
+theorem csluView_refutes_cFloorLeak :
+    ¬ csluDeliverable.record.Meets
+      (CsluImplementation.csluView CsluImplementation.cFloorLeakKernel) :=
+  CsluImplementation.csluView_refutes_cFloorLeak
+
+theorem csluView_no_cFloorLeak_impl :
+    ¬ ∃ v : ImplementationVia csluDeliverable CsluImplementation.csluView,
+      @Eq CsluImplementation.CsluKernelFn v.subject
+        CsluImplementation.cFloorLeakKernel :=
+  ImplementationVia.refutes csluView_refutes_cFloorLeak
+
+theorem csluView_nonConstant_cFloorLeak :
+    CsluImplementation.csluView CsluImplementation.cFloorLeakKernel ≠
+      CsluImplementation.csluView csluImplementation.subject :=
+  csluImplementation.nonConstant_of_refuted csluView_refutes_cFloorLeak
+
+theorem csluView_refutes_instantDropScale :
+    ¬ csluDeliverable.record.Meets
+      (CsluImplementation.csluView CsluImplementation.instantDropScaleKernel) :=
+  CsluImplementation.csluView_refutes_instantDropScale
+
+theorem csluView_no_instantDropScale_impl :
+    ¬ ∃ v : ImplementationVia csluDeliverable CsluImplementation.csluView,
+      @Eq CsluImplementation.CsluKernelFn v.subject
+        CsluImplementation.instantDropScaleKernel :=
+  ImplementationVia.refutes csluView_refutes_instantDropScale
+
+theorem csluView_nonConstant_instantDropScale :
+    CsluImplementation.csluView CsluImplementation.instantDropScaleKernel ≠
+      CsluImplementation.csluView csluImplementation.subject :=
+  csluImplementation.nonConstant_of_refuted csluView_refutes_instantDropScale
+
+theorem csluView_refutes_frozenScale :
+    ¬ csluDeliverable.record.Meets
+      (CsluImplementation.csluView CsluImplementation.frozenScaleKernel) :=
+  CsluImplementation.csluView_refutes_frozenScale
+
+theorem csluView_no_frozenScale_impl :
+    ¬ ∃ v : ImplementationVia csluDeliverable CsluImplementation.csluView,
+      @Eq CsluImplementation.CsluKernelFn v.subject
+        CsluImplementation.frozenScaleKernel :=
+  ImplementationVia.refutes csluView_refutes_frozenScale
+
+theorem csluView_nonConstant_frozenScale :
+    CsluImplementation.csluView CsluImplementation.frozenScaleKernel ≠
+      CsluImplementation.csluView csluImplementation.subject :=
+  csluImplementation.nonConstant_of_refuted csluView_refutes_frozenScale
+
+theorem csluView_refutes_hardcodedLvScale :
+    ¬ csluDeliverable.record.Meets
+      (CsluImplementation.csluView CsluImplementation.hardcodedLvScaleKernel) :=
+  CsluImplementation.csluView_refutes_hardcodedLvScale
+
+theorem csluView_no_hardcodedLvScale_impl :
+    ¬ ∃ v : ImplementationVia csluDeliverable CsluImplementation.csluView,
+      @Eq CsluImplementation.CsluKernelFn v.subject
+        CsluImplementation.hardcodedLvScaleKernel :=
+  ImplementationVia.refutes csluView_refutes_hardcodedLvScale
+
+theorem csluView_nonConstant_hardcodedLvScale :
+    CsluImplementation.csluView CsluImplementation.hardcodedLvScaleKernel ≠
+      CsluImplementation.csluView csluImplementation.subject :=
+  csluImplementation.nonConstant_of_refuted csluView_refutes_hardcodedLvScale
+
+theorem csluView_refutes_noRtrl :
+    ¬ csluDeliverable.record.Meets
+      (CsluImplementation.csluView CsluImplementation.noRtrlKernel) :=
+  CsluImplementation.csluView_refutes_noRtrl
+
+theorem csluView_no_noRtrl_impl :
+    ¬ ∃ v : ImplementationVia csluDeliverable CsluImplementation.csluView,
+      @Eq CsluImplementation.CsluKernelFn v.subject
+        CsluImplementation.noRtrlKernel :=
+  ImplementationVia.refutes csluView_refutes_noRtrl
+
+theorem csluView_nonConstant_noRtrl :
+    CsluImplementation.csluView CsluImplementation.noRtrlKernel ≠
+      CsluImplementation.csluView csluImplementation.subject :=
+  csluImplementation.nonConstant_of_refuted csluView_refutes_noRtrl
+
+theorem csluView_refutes_noGate :
+    ¬ csluDeliverable.record.Meets
+      (CsluImplementation.csluView CsluImplementation.noGateKernel) :=
+  CsluImplementation.csluView_refutes_noGate
+
+theorem csluView_no_noGate_impl :
+    ¬ ∃ v : ImplementationVia csluDeliverable CsluImplementation.csluView,
+      @Eq CsluImplementation.CsluKernelFn v.subject
+        CsluImplementation.noGateKernel :=
+  ImplementationVia.refutes csluView_refutes_noGate
+
+theorem csluView_nonConstant_noGate :
+    CsluImplementation.csluView CsluImplementation.noGateKernel ≠
+      CsluImplementation.csluView csluImplementation.subject :=
+  csluImplementation.nonConstant_of_refuted csluView_refutes_noGate
+
+theorem csluView_refutes_unboundedBias :
+    ¬ csluDeliverable.record.Meets
+      (CsluImplementation.csluView CsluImplementation.unboundedBiasKernel) :=
+  CsluImplementation.csluView_refutes_unboundedBias
+
+theorem csluView_no_unboundedBias_impl :
+    ¬ ∃ v : ImplementationVia csluDeliverable CsluImplementation.csluView,
+      @Eq CsluImplementation.CsluKernelFn v.subject
+        CsluImplementation.unboundedBiasKernel :=
+  ImplementationVia.refutes csluView_refutes_unboundedBias
+
+theorem csluView_nonConstant_unboundedBias :
+    CsluImplementation.csluView CsluImplementation.unboundedBiasKernel ≠
+      CsluImplementation.csluView csluImplementation.subject :=
+  csluImplementation.nonConstant_of_refuted csluView_refutes_unboundedBias
+
+theorem csluView_refutes_noDebias :
+    ¬ csluDeliverable.record.Meets
+      (CsluImplementation.csluView CsluImplementation.noDebiasKernel) :=
+  CsluImplementation.csluView_refutes_noDebias
+
+theorem csluView_no_noDebias_impl :
+    ¬ ∃ v : ImplementationVia csluDeliverable CsluImplementation.csluView,
+      @Eq CsluImplementation.CsluKernelFn v.subject
+        CsluImplementation.noDebiasKernel :=
+  ImplementationVia.refutes csluView_refutes_noDebias
+
+theorem csluView_nonConstant_noDebias :
+    CsluImplementation.csluView CsluImplementation.noDebiasKernel ≠
+      CsluImplementation.csluView csluImplementation.subject :=
+  csluImplementation.nonConstant_of_refuted csluView_refutes_noDebias
+
+theorem csluView_refutes_noNullFloor :
+    ¬ csluDeliverable.record.Meets
+      (CsluImplementation.csluView CsluImplementation.noNullFloorKernel) :=
+  CsluImplementation.csluView_refutes_noNullFloor
+
+theorem csluView_no_noNullFloor_impl :
+    ¬ ∃ v : ImplementationVia csluDeliverable CsluImplementation.csluView,
+      @Eq CsluImplementation.CsluKernelFn v.subject
+        CsluImplementation.noNullFloorKernel :=
+  ImplementationVia.refutes csluView_refutes_noNullFloor
+
+theorem csluView_nonConstant_noNullFloor :
+    CsluImplementation.csluView CsluImplementation.noNullFloorKernel ≠
+      CsluImplementation.csluView csluImplementation.subject :=
+  csluImplementation.nonConstant_of_refuted csluView_refutes_noNullFloor
+
+theorem csluView_refutes_badSlotRewire :
+    ¬ csluDeliverable.record.Meets
+      (CsluImplementation.csluView CsluImplementation.badSlotRewireKernel) :=
+  CsluImplementation.csluView_refutes_badSlotRewire
+
+theorem csluView_no_badSlotRewire_impl :
+    ¬ ∃ v : ImplementationVia csluDeliverable CsluImplementation.csluView,
+      @Eq CsluImplementation.CsluKernelFn v.subject
+        CsluImplementation.badSlotRewireKernel :=
+  ImplementationVia.refutes csluView_refutes_badSlotRewire
+
+theorem csluView_nonConstant_badSlotRewire :
+    CsluImplementation.csluView CsluImplementation.badSlotRewireKernel ≠
+      CsluImplementation.csluView csluImplementation.subject :=
+  csluImplementation.nonConstant_of_refuted csluView_refutes_badSlotRewire
+
+theorem csluView_refutes_nanPass :
+    ¬ csluDeliverable.record.Meets
+      (CsluImplementation.csluView CsluImplementation.nanPassKernel) :=
+  CsluImplementation.csluView_refutes_nanPass
+
+theorem csluView_no_nanPass_impl :
+    ¬ ∃ v : ImplementationVia csluDeliverable CsluImplementation.csluView,
+      @Eq CsluImplementation.CsluKernelFn v.subject
+        CsluImplementation.nanPassKernel :=
+  ImplementationVia.refutes csluView_refutes_nanPass
+
+theorem csluView_nonConstant_nanPass :
+    CsluImplementation.csluView CsluImplementation.nanPassKernel ≠
+      CsluImplementation.csluView csluImplementation.subject :=
+  csluImplementation.nonConstant_of_refuted csluView_refutes_nanPass
+
+theorem csluView_refutes_badTieWindow :
+    ¬ csluDeliverable.record.Meets
+      (CsluImplementation.csluView CsluImplementation.badTieWindowKernel) :=
+  CsluImplementation.csluView_refutes_badTieWindow
+
+theorem csluView_no_badTieWindow_impl :
+    ¬ ∃ v : ImplementationVia csluDeliverable CsluImplementation.csluView,
+      @Eq CsluImplementation.CsluKernelFn v.subject
+        CsluImplementation.badTieWindowKernel :=
+  ImplementationVia.refutes csluView_refutes_badTieWindow
+
+theorem csluView_nonConstant_badTieWindow :
+    CsluImplementation.csluView CsluImplementation.badTieWindowKernel ≠
+      CsluImplementation.csluView csluImplementation.subject :=
+  csluImplementation.nonConstant_of_refuted csluView_refutes_badTieWindow
+
+theorem csluView_refutes_zeroWork :
+    ¬ csluDeliverable.record.Meets
+      (CsluImplementation.csluView CsluImplementation.zeroWorkEnvelopeKernel) :=
+  CsluImplementation.csluView_refutes_zeroWork
+
+theorem csluView_no_zeroWork_impl :
+    ¬ ∃ v : ImplementationVia csluDeliverable CsluImplementation.csluView,
+      @Eq CsluImplementation.CsluKernelFn v.subject
+        CsluImplementation.zeroWorkEnvelopeKernel :=
+  ImplementationVia.refutes csluView_refutes_zeroWork
+
+theorem csluView_nonConstant_zeroWork :
+    CsluImplementation.csluView CsluImplementation.zeroWorkEnvelopeKernel ≠
+      CsluImplementation.csluView csluImplementation.subject :=
+  csluImplementation.nonConstant_of_refuted csluView_refutes_zeroWork
+
+theorem csluView_refutes_dupSlotIndices :
+    ¬ csluDeliverable.record.Meets
+      (CsluImplementation.csluView CsluImplementation.duplicateSlotIndicesKernel) :=
+  CsluImplementation.csluView_refutes_dupSlotIndices
+
+theorem csluView_no_dupSlotIndices_impl :
+    ¬ ∃ v : ImplementationVia csluDeliverable CsluImplementation.csluView,
+      @Eq CsluImplementation.CsluKernelFn v.subject
+        CsluImplementation.duplicateSlotIndicesKernel :=
+  ImplementationVia.refutes csluView_refutes_dupSlotIndices
+
+theorem csluView_nonConstant_dupSlotIndices :
+    CsluImplementation.csluView CsluImplementation.duplicateSlotIndicesKernel ≠
+      CsluImplementation.csluView csluImplementation.subject :=
+  csluImplementation.nonConstant_of_refuted csluView_refutes_dupSlotIndices
+
+theorem csluView_refutes_unweightedStepScale :
+    ¬ csluDeliverable.record.Meets
+      (CsluImplementation.csluView CsluImplementation.unweightedStepScaleKernel) :=
+  CsluImplementation.csluView_refutes_unweightedStepScale
+
+theorem csluView_no_unweightedStepScale_impl :
+    ¬ ∃ v : ImplementationVia csluDeliverable CsluImplementation.csluView,
+      @Eq CsluImplementation.CsluKernelFn v.subject
+        CsluImplementation.unweightedStepScaleKernel :=
+  ImplementationVia.refutes csluView_refutes_unweightedStepScale
+
+theorem csluView_nonConstant_unweightedStepScale :
+    CsluImplementation.csluView CsluImplementation.unweightedStepScaleKernel ≠
+      CsluImplementation.csluView csluImplementation.subject :=
+  csluImplementation.nonConstant_of_refuted csluView_refutes_unweightedStepScale
+
+theorem csluView_refutes_signOnlyNormStep :
+    ¬ csluDeliverable.record.Meets
+      (CsluImplementation.csluView CsluImplementation.signOnlyNormStepKernel) :=
+  CsluImplementation.csluView_refutes_signOnlyNormStep
+
+theorem csluView_no_signOnlyNormStep_impl :
+    ¬ ∃ v : ImplementationVia csluDeliverable CsluImplementation.csluView,
+      @Eq CsluImplementation.CsluKernelFn v.subject
+        CsluImplementation.signOnlyNormStepKernel :=
+  ImplementationVia.refutes csluView_refutes_signOnlyNormStep
+
+theorem csluView_nonConstant_signOnlyNormStep :
+    CsluImplementation.csluView CsluImplementation.signOnlyNormStepKernel ≠
+      CsluImplementation.csluView csluImplementation.subject :=
+  csluImplementation.nonConstant_of_refuted csluView_refutes_signOnlyNormStep
 
 def r2a2CapImplementation :
     ImplementationVia r2a2CapDeliverable R2A2CapImplementation.r2a2CapView where

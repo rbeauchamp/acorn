@@ -85,6 +85,14 @@ def anchors : Array (Name × Name × Name) := #[
     `Acorn.R2A2Cap.r2a2CapDecodeSnapshot),
   (`AcornPrimitives.R2A2CapCodec, `Acorn.R2A2Cap.r2a2CapEnvelopeSpec_bounds,
     `Acorn.R2A2Cap.r2a2CapEnvelopeSpec),
+  (`AcornPrimitives.CsluStep, `Acorn.Cslu.stepCosted_val_eq_factory,
+    `Acorn.Cslu.stepCosted),
+  (`AcornPrimitives.CsluCodec, `Acorn.Cslu.csluEnvelope_roundtrip,
+    `Acorn.Cslu.csluEncodeSnapshot),
+  (`AcornPrimitives.CsluCodec, `Acorn.Cslu.csluEnvelope_canonical,
+    `Acorn.Cslu.csluDecodeSnapshot),
+  (`AcornPrimitives.CsluCodec, `Acorn.Cslu.csluEnvelopeSpec_bounds,
+    `Acorn.Cslu.csluEnvelopeSpec),
   (`AcornDocument, `AcornDocument.external_listed, `AcornDocument.external)
 ]
 
@@ -115,7 +123,10 @@ def envelopeSpecs : Array (Name × Name × Name) := #[
     `Acorn.V2.Agent.v2EnvelopeFormat_boundedExact),
   (`AcornPrimitives.R2A2CapCodec,
     `Acorn.R2A2Cap.r2a2CapEnvelopeSpec,
-    `Acorn.R2A2Cap.r2a2CapEnvelopeFormat_boundedExact)
+    `Acorn.R2A2Cap.r2a2CapEnvelopeFormat_boundedExact),
+  (`AcornPrimitives.CsluCodec,
+    `Acorn.Cslu.csluEnvelopeSpec,
+    `Acorn.Cslu.csluEnvelopeFormat_boundedExact)
 ]
 
 end AcornOwnership.Core

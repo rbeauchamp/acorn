@@ -617,7 +617,20 @@ def routes : Array RouteSpec := #[
       .privateDecl `AcornPrimitives.R2A2Cap `Acorn.R2A2Cap.stepCore] },
   { owner := `AcornPrimitives.R2A2Cap,
     subject := .logical `Acorn.R2A2Cap.r2a2CapStep,
-    calls := #[.decl `Acorn.R2A2Cap.r2a2CapStepWith] }
+    calls := #[.decl `Acorn.R2A2Cap.r2a2CapStepWith] },
+  { owner := `AcornPrimitives.CsluStep,
+    subject := .logical `Acorn.Cslu.csluWireInitWith,
+    calls := #[
+      .decl `Acorn.Cslu.Config.forWire,
+      .decl `Acorn.Cslu.CsluState.initialWith] },
+  { owner := `AcornPrimitives.CsluStep,
+    subject := .logical `Acorn.Cslu.csluStepWith,
+    calls := #[
+      .decl `Acorn.Cslu.admitCsluOp,
+      .privateDecl `AcornPrimitives.CsluStep `Acorn.Cslu.stepCoreCslu] },
+  { owner := `AcornPrimitives.CsluStep,
+    subject := .logical `Acorn.Cslu.csluStep,
+    calls := #[.decl `Acorn.Cslu.csluStepWith] }
 ]
 
 def closures : Array ClosureSpec := #[

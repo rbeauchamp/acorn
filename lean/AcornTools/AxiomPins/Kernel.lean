@@ -20,6 +20,7 @@ import AcornContractsVerif.WireCodec
 import AcornContractsVerif.WorldClass
 import AcornContractsVerif.OnceOnly
 import AcornVerif.R2A2CapOnceOnly
+import AcornVerif.CsluOnceOnly
 import AcornVerif.SituatedBigClass
 import AcornVerif.GridPerceivingVisits
 import AcornVerif.SemanticsRefutations
@@ -437,6 +438,34 @@ private def pinsOnceOnly : Array (Lean.Name × Array Lean.Name) := #[
   (`AcornVerif.R2A2CapOnceOnly.r2a2Cap_not_counterfactuallyFrozen,
     #[`propext, `Classical.choice, `Quot.sound]),
   (`AcornVerif.R2A2CapOnceOnly.r2a2Cap_strictOnceOnlyNoReplay,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.CsluOnceOnly.csluInv_init,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.CsluOnceOnly.csluInv_step,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.CsluOnceOnly.cslu_session_step_preserves,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.CsluOnceOnly.csluStep_prev_eq_nextPending,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.CsluOnceOnly.cslu_pendingMarkovOverwrite,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.CsluOnceOnly.cslu_finiteBehavioralQuotient,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.CsluOnceOnly.csluStep_nan_collision,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.CsluOnceOnly.cslu_directCountUpTo_le_one,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.CsluOnceOnly.cslu_directCountUpTo_eq_one,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.CsluOnceOnly.cslu_checkpointRoundtrip_onceOnly,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.CsluOnceOnly.csluWireFactory_onceOnly_certified,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.CsluOnceOnly.csluMemoryPartition_nonVacuous,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.CsluOnceOnly.cslu_not_counterfactuallyFrozen,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.CsluOnceOnly.cslu_strictOnceOnlyNoReplay,
     #[`propext, `Classical.choice, `Quot.sound])
 ]
 
