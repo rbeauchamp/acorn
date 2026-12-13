@@ -8,8 +8,8 @@ That same discipline guards [Acorn's mission](../MISSION.md), guided by Rich Sut
 
 The kind of review depends on what the change actually claims or alters, never on who submitted it:
 
-- **Routine housekeeping and maintenance changes**—cleanup, speed improvements, support tools, or clear documentation edits that make no new scientific claim, alter no runtime numerical defaults or structural constants, and do not change specifications, standing diagnostic pre-registrations, or protected governance files—follow a lighter path. When such a change passes the maintainers' standard automated review-and-verification process cleanly, that independent check is enough; otherwise an uninvolved reviewer reads it directly to confirm it does only what it says, keeps the project's written records accurate, and makes no hidden claim or change that belongs with a referee.
-- **New scientific claims, specification changes, runtime default or constant changes, standing diagnostic pre-registrations, and protected governance edits** receive a thorough, skeptical reading from an independent referee who had no part in building, fixing, or advising on the work. The referee looks for the simplest way a claim could be false, overfitted, or narrower than advertised, even when every automated check passes.
+- **Routine housekeeping and maintenance changes**—cleanup, speed improvements, support tools, or clear documentation edits that make no new scientific claim, alter no runtime numerical defaults or structural constants, and do not change specifications, standing diagnostic pre-registrations, or protected governance or mission-boundary rules—follow a lighter path. When such a change passes the maintainers' standard automated review-and-verification process cleanly, that independent check is enough; otherwise an uninvolved reviewer reads it directly to confirm it does only what it says, keeps the project's written records accurate, and makes no hidden claim or change that belongs with a referee.
+- **New scientific claims, specification changes, runtime default or constant changes, standing diagnostic pre-registrations, and protected governance or mission-boundary edits** receive a thorough, skeptical reading from an independent referee who had no part in building, fixing, advising on, or acting as technical steward for the work. The referee looks for the simplest way a claim could be false, overfitted, or narrower than advertised, even when every automated check passes.
 - **Claims of an original discovery** face the highest bar: two independent referees examine the work without seeing each other's reports until both are filed, checking that the method genuinely runs inside the real agent, learns continually from one unbroken stream of experience, goes beyond earlier published work, and clears every discovery requirement before earning candidate credit—while keeping separate real-world measurement on unseen environments for after the change enters the project.
 
 To keep reviews thorough without stalling forever, every review stops after three rounds: minor leftover worries can be recorded openly as accepted risk on non-discovery changes, whereas serious or hard-to-undo flaws, observed failures, and every requirement for a claimed discovery are never waived. Details that could expose a security weakness are always kept off public pages and handled privately until resolved. The sections below state the exact rules governing every review.
@@ -36,9 +36,10 @@ merge gate on the commit, pushes it and opens or updates the pull request.
 
 Every pull request requires an independent review under this protocol, and
 never by a reviewer the author chose; any model reviewer must run in an
-independent fresh session that took no part in writing, fixing, or advising on
-the work (no same-session self-review), and the applicable assignment rule
-determines when an uninvolved person is eligible. Which review
+independent fresh session that took no part in writing, fixing, advising on, or
+issuing a Bucket-2 Technical Steward receipt for the work (no same-session
+self-review), and the applicable assignment rule determines when an uninvolved
+person is eligible. Which review
 a pull request gets is decided by what it claims or changes and by whether it
 passed the maintainers' validation pipeline, never by who wrote it or by how
 its author describes it:
@@ -50,9 +51,17 @@ its author describes it:
   under [ADR-0011](adr/0011-mechanism-backed-autonomy-and-provenance-budget.md)—covering
   Class-A verification, 7-gate Class-B audit, and Class-C refusal regardless of
   author framing or discovery status), introduces a Tier-2 standing Band-2
-  pre-registration (`"standing_refereed_adr0011"`), or edits a Tier-4
-  `.github/CODEOWNERS` path under
-  [ADR-0011](adr/0011-mechanism-backed-autonomy-and-provenance-budget.md) gets
+  pre-registration (`"standing_refereed_adr0011"`), or touches any Tier-4
+  `.github/CODEOWNERS` path or any
+  [ADR-0012](adr/0012-competence-matched-governance-and-technical-stewardship.md)
+  Bucket-1 path or decision—explicitly including non-`.github/CODEOWNERS`
+  Bucket-1 contracts and departure rules (`docs/mission-contract.md`,
+  `docs/architectural-intent.md`, `docs/learned-only-binding.md`, and
+  `lean/AcornVerif/Intent/**`), admission of new `Acorn.Departure` entries,
+  Grade-3 knowledge-loss transitions, and Stage-2 Default Baseline Promotion, as
+  well as Bucket-2 paths under
+  [ADR-0011](adr/0011-mechanism-backed-autonomy-and-provenance-budget.md) and
+  [ADR-0012](adr/0012-competence-matched-governance-and-technical-stewardship.md)—gets
   the referee's review (one concise, strictly adversarial independent referee
   report invoked via [the canonical referee prompt](referee-prompt.md) on the
   exact final head, title, and description—or two independent blind referees
@@ -74,16 +83,22 @@ It is a specification change when it adds or changes the statement of a theorem
 about the agent, which is a theorem that says what the executed agent or one of
 its learners does, or when it adds or changes a specification, which is a
 statement of what is to be established, such as a registered target, a pinned
-frame, an intent record, a decision contract, the
-[mission contract](mission-contract.md), an issue's contract or the
+frame, an intent record (`lean/AcornVerif/Intent/**`), a decision contract, the
+[mission contract](mission-contract.md), [architectural intent](architectural-intent.md),
+[learned-only binding](learned-only-binding.md), an issue's contract, or the
 [viewer specification](viewer-ux.md). Every other pull request (such as
 infrastructure, performance, chore, tooling, refactor, or documentation changes
 that claim no scientific, challenge, or specification-contract result, introduce
 or modify no runtime, learner, or agent numerical default or structural
 constant under `packages/**`, `lean/Acorn/**`, `lean/Entry/**`, or
 `lean/NativeApp/**`, introduce no `"standing_refereed_adr0011"` Band-2
-pre-registration, and edit no Tier-4 `.github/CODEOWNERS` path) is an ordinary
-change.
+pre-registration, and touch no Tier-4 `.github/CODEOWNERS` path and no
+[ADR-0012](adr/0012-competence-matched-governance-and-technical-stewardship.md)
+Bucket-1 path or decision—including `docs/mission-contract.md`,
+`docs/architectural-intent.md`, `docs/learned-only-binding.md`,
+`lean/AcornVerif/Intent/**`, admission of new `Acorn.Departure` entries, Grade-3
+knowledge-loss transitions, and Stage-2 Default Baseline Promotion) is an
+ordinary change.
 
 A pull request passed the maintainers' validation pipeline only when a run of
 it that the maintainers started reached its successful final outcome for the
@@ -161,7 +176,8 @@ maintainer-led assignment:
   Whom this admits for work a person did with no model is the maintainers'
   call;
 - the referee took no part in the work: it did not write it, fix it, advise on
-  it or review it for the author;
+  it, review it for the author, or issue a Bucket-2 Technical Steward receipt
+  for it ([ADR-0012](adr/0012-competence-matched-governance-and-technical-stewardship.md));
 - where the author is one of the maintainers, another of them assigns: an
   agent other than the one that did the work, or a human maintainer;
 - the assignment is written on the pull request: who assigned, and whether the
@@ -173,7 +189,8 @@ on every pull request is unavailable. During this single-maintainer phase,
 the referee's review and the short review remain mandatory wherever
 [which review a pull request gets](#which-review-a-pull-request-gets) gives
 them (by an independent fresh model session that took no part in writing,
-fixing or advising on the work, or an uninvolved person where the general rule
+fixing, advising on, or issuing a Bucket-2 Technical Steward receipt for the
+work, or an uninvolved person where the general rule
 above admits one), with the same depth, exact head commit binding, findings, and
 verdict of accept, revise or reject, plus exact-head `./scripts/gate.sh` and
 any blind specification read-back required at merge under
@@ -194,15 +211,20 @@ hold:
   discovery, withheld and posted together with the second referee's report under
   the discovery rule below);
 - **no same-session self-review:** the designated reviewer runs in an
-  independent fresh session that took no part in writing, fixing or advising on
-  the work (no cross-provider or cross-family mandate applies). Earlier review
-  findings and reports issued strictly in its designated referee or reviewer
-  role (under Findings and revision below or in validation-pipeline review
-  rounds on revised commits) do not disqualify fresh review sessions from
+  independent fresh session that took no part in writing, fixing, advising on,
+  or issuing a Bucket-2 Technical Steward receipt for the work (no
+  cross-provider or cross-family mandate applies to the designated referee or
+  short reviewer; Bucket-2 Cross-Family Technical Stewardship separately
+  requires a distinct model family from the proposer under
+  [ADR-0012](adr/0012-competence-matched-governance-and-technical-stewardship.md)).
+  Earlier review findings and reports issued strictly in its designated referee
+  or reviewer role (under Findings and revision below or in validation-pipeline
+  review rounds on revised commits) do not disqualify fresh review sessions from
   re-reading revised commits (and an author may relay the designated reviewer's
-  unedited report), whereas reusing an authoring, fixing, author-side review
-  or advice session disqualifies the review and requires another independent
-  fresh session or an uninvolved person under the general rule above;
+  unedited report), whereas reusing an authoring, fixing, author-side review,
+  advice, or Bucket-2 Technical Steward session disqualifies the review and
+  requires another independent fresh session or an uninvolved person under the
+  general rule above;
 - for a claim of discovery requiring two referees, this standing designation
   supplies at most one independent referee and never substitutes for the second
   independent referee assigned under the general rule above.
@@ -234,7 +256,8 @@ the pull request at its head commit, the issue it names, any committed dossiers
 under `docs/studies/`, and Acorn's tracked text, invoking the referee in a fresh
 uninvolved session strictly via the version-controlled
 [canonical adversarial referee prompt](referee-prompt.md)
-([ADR-0011](adr/0011-mechanism-backed-autonomy-and-provenance-budget.md)).
+([ADR-0011](adr/0011-mechanism-backed-autonomy-and-provenance-budget.md),
+[ADR-0012](adr/0012-competence-matched-governance-and-technical-stewardship.md)).
 Manuscripts, proposals and briefs sent to a blind referee must never embed
 prior-round Closure Matrices or "LOCKED" banners: the referee reads the claims,
 derivations and code on their own merits without prior-round closure tables or
@@ -246,11 +269,24 @@ false, or weaker than the pull request says, while every check passes. It reads
 the claims against the issue's contract, against Acorn's
 [proof standard](../.agents/skills/proof-review/references/proof-standard.md),
 which includes its questions on credit to learning, against
-[ADR-0011](adr/0011-mechanism-backed-autonomy-and-provenance-budget.md)
+[ADR-0011](adr/0011-mechanism-backed-autonomy-and-provenance-budget.md) and
+[ADR-0012](adr/0012-competence-matched-governance-and-technical-stewardship.md)
 (parameter provenance Class A/B/C across all `packages/**`, `lean/Acorn/**`,
 `lean/Entry/**`, and `lean/NativeApp/**` changes, standing Band-2
-pre-registration checks, and strict Tier-4 non-self-modification with zero
-autonomous "strictly tightening" carve-out), and against
+pre-registration checks, strict non-self-modification under Bucket-1
+human-owner authority vs. Bucket-2 Cross-Family Technical Stewardship with
+pairwise distinct proposer, Technical Steward, and Independent Referee and zero
+autonomous "strictly tightening" carve-out, the prior-ratified-rules evaluation
+invariant—no pull request editing a checker, acceptance criterion, or review
+procedure validates itself under its own weakened rules, so every pull request
+is evaluated strictly under the previously ratified rules on `origin/main` while
+preserving every Bucket-1 invariant (process-audited directly against
+`origin/main` by the Technical Steward and Independent Adversarial Referee on
+`lean/AcornTools/**` and governance-doc edits, since `./scripts/gate.sh` and
+hosted CI build and execute PR-head `lean/AcornTools/**` binaries)—and the rule
+that greater technical
+capability never confers unilateral authority to waive Bucket-1 invariants,
+human intent confirmation, or independent review), and against
 [AGENTS](../AGENTS.md). It reads the Lean statements themselves, not their names
 or the description. The referee does not repair the work. On any pull request
 triggering the referee's review under
@@ -261,7 +297,7 @@ description (paired with blind specification read-back under
 or editing a specification), without redundant pre-gate referee passes; the
 report stays concise and strictly adversarial, focusing on theorem statements
 versus the issue contract, hypotheses and vacuity, proof-to-execution
-linkage, and the applicable `ADR-0011` audit lenses.
+linkage, and the applicable `ADR-0011` / `ADR-0012` audit lenses.
 
 **The report.** Every referee report—whether its verdict is `"accept"`,
 `"revise"`, **or `"reject"`**—is posted directly and unedited (withholding only
@@ -273,8 +309,8 @@ in `docs/studies/autonomous-budget.json`
 ([ADR-0011](adr/0011-mechanism-backed-autonomy-and-provenance-budget.md)).
 The report names the head commit it read, counts only for that commit
 and for the pull request's title and description as it read them, and has
-four parts (plus the applicable `ADR-0011` provenance / Band-2 / Tier-4 audit
-lines from [docs/referee-prompt.md](referee-prompt.md)):
+four parts (plus the applicable `ADR-0011` / `ADR-0012` provenance / Band-2 /
+Tier-4 audit lines from [docs/referee-prompt.md](referee-prompt.md)):
 
 - what is claimed: each claim of the pull request, with the theorem,
   definition or text that is to carry it;
@@ -319,15 +355,38 @@ the pull request. After a push, or an edit
 of the pull request's title or description, the pull request has no clean
 report until the referee has read it again and reported: the rule covers
 every field of a pull request that becomes part of the merged commit's
-message or states a claim. This
-repeats until the report is clean or the author withdraws: after the report's
+message or states a claim (where exact-head full review remains the default,
+while a clean, conflict-free rebase relative to a previously accepted head—never
+a prior `"revise"` head—onto main with verified bit-for-bit identical full diffs
+via `git diff --binary <base>..<head> | git patch-id --verbatim`—alongside blob
+SHAs where base files are untouched—unchanged pull request title and
+description, passing `./scripts/gate.sh`, and green exact-head hosted CI
+permits a focused fresh referee re-check strictly on patch equivalence,
+unchanged title and description, and changed base or governance inputs, failing
+closed to a full fresh review—and a fresh Bucket-2 Technical Steward receipt
+where applicable—on any conflict resolution, diff or whitespace edit, title or
+description edit, or intervening main change that alters semantics or Bucket-1
+boundaries per
+[ADR-0012](adr/0012-competence-matched-governance-and-technical-stewardship.md)).
+This repeats until the report is clean or the author withdraws: after the report's
 third round, the referee reads the pull request again only as
 [three rounds of review](#three-rounds-of-review) allows, and that section
 says which findings still keep the report from being clean. A report is clean
 when its verdict is accept and no finding is open. An
 author may withdraw at any time; the pull request is then closed. A verdict of
-reject says that no revision can make the claim good: the pull request is
-closed, and new work is a new pull request.
+reject says that no revision can make the claim good (or that a Bucket-1,
+cross-family Technical Stewardship bypass, or `ADR-0011` governance breach
+occurred under
+[ADR-0011](adr/0011-mechanism-backed-autonomy-and-provenance-budget.md) and
+[ADR-0012](adr/0012-competence-matched-governance-and-technical-stewardship.md)):
+the pull request is closed, and new work is a new pull request. By contrast, a
+missing, stale-head, or incomplete Bucket-2 Technical Steward receipt on a
+Bucket-2 pull request with zero Bucket-1 or `ADR-0011` governance breach (and
+no attempted bypass of cross-family Technical Stewardship) is a recoverable
+scope hold yielding a verdict of revise—never a terminal reject or mandatory
+freeze—keeping the pull request open while the required receipt is supplied and
+verified on the exact head
+([ADR-0012](adr/0012-competence-matched-governance-and-technical-stewardship.md)).
 
 ### A claim of discovery
 
@@ -491,7 +550,18 @@ vulnerability.
 
 Work under the referee's review is complete when its pull request has merged
 and, on the head commit that merged and for the title and description it
-merged with, each referee's report is clean and the gate has passed. Work
+merged with, each referee's report is clean (exact-head full report, or an
+exact-head focused fresh-referee re-check over a clean conflict-free rebase of a
+previously accepted head—never a prior `"revise"` head—with verified bit-for-bit
+identical full diffs via
+`git diff --binary <base>..<head> | git patch-id --verbatim`—alongside blob
+SHAs where base files are untouched—and unchanged pull request title and
+description, failing closed to a full fresh review—and a fresh Bucket-2
+Technical Steward receipt where applicable—on any conflict resolution, diff or
+whitespace edit, title or description edit, or intervening main change that
+alters semantics or Bucket-1 boundaries per
+[ADR-0012](adr/0012-competence-matched-governance-and-technical-stewardship.md))
+and the gate has passed. Work
 under the short review is complete when its pull request has
 merged and, on the head commit that merged and for the title and description
 it merged with, its short review is clean and the gate has passed. Work under
@@ -507,11 +577,19 @@ claims. An issue's own section on completion or acceptance says what is to be
 established, and its line on the gate names one check; whether a pull request
 has established it is decided here.
 
-The owner's merge and the owner's review of changes to the trusted base are as
-[triage and response](../CONTRIBUTING.md#triage-and-response) states them; this protocol changes
-neither. No pull request merges before the review this protocol gives it is
-clean: each referee's report, the short review or the validation pipeline's
-review.
+The owner's merge and the review of changes to the trusted base—including the
+Bucket-1 human-owner vs. Bucket-2 Cross-Family Technical Stewardship split
+under
+[ADR-0012](adr/0012-competence-matched-governance-and-technical-stewardship.md)—are
+as [triage and response](../CONTRIBUTING.md#triage-and-response) states them;
+this protocol changes neither. No pull request merges before the review this
+protocol gives it is clean: each referee's report, the short review or the
+validation pipeline's review (plus the public human-owner confirmation URL for
+Bucket-1 edits or the attributed cross-family Technical Steward receipt—or
+direct interactive human-owner confirmation recorded at a public GitHub URL—for
+Bucket-2 trusted-base edits, where required by
+[ADR-0012](adr/0012-competence-matched-governance-and-technical-stewardship.md)
+outside `ADR-0011`'s narrow Tier-2 `/docs/studies/` operations).
 
 ## What the protocol does not promise
 
@@ -521,9 +599,21 @@ the target for a first response is in
 that no check of the gate executes, a referee or a reviewer can be wrong, and
 no rule can see whether the three lines of a short review were written after
 reading or copied as a formula. Likewise, single-account shared-credential
-CODEOWNERS enforcement and off-repository local file-drawer completeness are
-explicitly disclosed `"RESIDUAL_IRREDUCIBLE"` / process-audited boundaries
-bounded by layered verification, immutable referee posting, and the one-way
-freeze switch in `docs/studies/autonomous-budget.json`
+CODEOWNERS enforcement, off-repository local file-drawer completeness, PR-head
+execution of `lean/AcornTools/**` binaries under `./scripts/gate.sh` and hosted
+CI, and the current `origin/main` `.no-mistakes.yaml` fast-path boundary—under
+which full LLM Verify is mechanically enforced only for `.github/CODEOWNERS`
+paths while the five non-`.github/CODEOWNERS` Bucket-1 contract and departure
+paths (`docs/mission-contract.md`, `docs/architectural-intent.md`,
+`docs/learned-only-binding.md`, `lean/AcornVerif/Intent/**/*.lean`, and
+`lean/AcornVerif/Intent/*.md`) remain on
+`"no_surface_fast_path"` `"allow_paths"` (still covered by full LLM Review,
+exact-head `./scripts/gate.sh`, and mandatory Independent Adversarial Referee
+review) until a post-ratification owner-confirmed `.no-mistakes.yaml` and
+`.github/CODEOWNERS` follow-up PR closes that gap—are explicitly disclosed
+`"RESIDUAL_IRREDUCIBLE"` / process-audited boundaries bounded by layered
+verification, diff audits against `origin/main`, immutable referee posting, and
+the one-way freeze switch in `docs/studies/autonomous-budget.json`
 ([ADR-0011](adr/0011-mechanism-backed-autonomy-and-provenance-budget.md),
+[ADR-0012](adr/0012-competence-matched-governance-and-technical-stewardship.md),
 [verification](verification.md#review-protocol-and-the-rule-on-runs)).

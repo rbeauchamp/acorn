@@ -8,7 +8,7 @@ This record solves both halves of that tension for [Acorn's mission](../../MISSI
 
 ## Status
 
-Accepted (owner-confirmed 2026-12-12 on [#606](https://github.com/rbeauchamp/acorn/issues/606)).
+Accepted (owner-confirmed 2026-12-12 on [#606](https://github.com/rbeauchamp/acorn/issues/606); refined by [ADR-0012](0012-competence-matched-governance-and-technical-stewardship.md), which partitions `.github/CODEOWNERS` governance into Bucket-1 human-owner-only decisions and Bucket-2 cross-family technical stewardship, separates recoverable scope holds from terminal breaches, and defines verified zero-delta focused rebase re-checks).
 
 - Refines [ADR-0009](0009-band-2-autopsy-and-read-only-phase-0-comparators.md) Decision 3 by replacing the flat zero-promotion ban with the hardened Three-Class Parameter Provenance Taxonomy (Class A, strictly budgeted Class B, and permanently blocked Class C) across all runtime, learner, and agent code and all non-discovery pull requests.
 - Refines [ADR-0007](0007-two-stage-discovery-and-zero-run-policy.md) Decision 5 and [ADR-0009](0009-band-2-autopsy-and-read-only-phase-0-comparators.md) Decision 2 by introducing bounded standing referee-cleared Band-2 execution authorization (`owner_run_authorization: "standing_refereed_adr0011"`) governed by cumulative circuit-breaker caps and a deterministic orphan-study lock.
