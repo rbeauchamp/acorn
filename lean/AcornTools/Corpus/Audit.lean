@@ -293,13 +293,10 @@ def prepare (documentsOnly : Bool := false) (repoRoot : System.FilePath := ".") 
     | .error err => throw err
   return { tracked, documents }
 
-private def hasSuffixChars (s sfx : String) : Bool :=
-  sfx.toList.reverse.isPrefixOf s.toList.reverse
-
 def isPinnedHistoricalStudyDoc (path : String) : Bool :=
   match splitSlashChars path.toList [] with
   | ["docs", "studies", slug, file] =>
-    hasSuffixChars file ".md" &&
+    (file == "protocol.md" || file == "results.md") &&
       AcornStudyAudit.immutableCompletedBand2Pins.any (fun pin => pin.studyId == slug)
   | _ => false
 
@@ -353,6 +350,7 @@ private theorem selfCheck_isPinnedHistoricalStudyDoc :
     isPinnedHistoricalStudyDoc "docs/studies/new-study/protocol.md" = false ∧
     isPinnedHistoricalStudyDoc "docs/studies/first-pass-vs-chance/protocol.md" = false ∧
     isPinnedHistoricalStudyDoc "docs/studies/v2-baseline-diagnostic/sub/protocol.md" = false ∧
+    isPinnedHistoricalStudyDoc "docs/studies/v2-baseline-diagnostic/extra.md" = false ∧
     isPinnedHistoricalStudyDoc "docs/studies/v2-baseline-diagnostic/raw-manifest.json" = false ∧
     isPinnedHistoricalStudyDoc "docs/prior-art-review.md" = false ∧
     isPinnedHistoricalStudyDoc "docs/design.md" = false := by

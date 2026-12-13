@@ -275,6 +275,7 @@
             "max_query_capacity": 64
           },
           "default_param_count_formula": "1833 + 491 * maxActions",
+          "param_count_convention_note": "AgentConfig.r2a2ParamCount (1152 + 129 * maxActions) counts R2A2Cap sparse and readout weights and biases while excluding its 129 * maxActions learned log step-size parameters (betaLin, betaNl, betaBias) and self-scaling accumulators, matching v2.0's convention.",
           "evaluated_param_counts": {
             "binary_probe_wire_interface_a2": 2815,
             "grid_wire_interface_a9": 6252,

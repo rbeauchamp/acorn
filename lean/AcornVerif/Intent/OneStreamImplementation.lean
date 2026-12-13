@@ -3030,11 +3030,40 @@ private theorem v2Learned_ne_of_stateValue_bias_ne (w : WireInterface)
     (v2MemoryPartition w).learned s₁ ≠ (v2MemoryPartition w).learned s₂ :=
   fun hEq => hNe (congrArg (fun l => l.stateValue.bias) hEq)
 
-private theorem v2Learned_ne_of_transitions_ne (w : WireInterface)
+private theorem v2Learned_ne_of_r2a2WBias_ne (w : WireInterface)
     (s₁ s₂ : WireState w)
-    (hNe : s₁.planner.transitions ≠ s₂.planner.transitions) :
+    (hNe : s₁.r2a2.head.wBias ≠ s₂.r2a2.head.wBias) :
     (v2MemoryPartition w).learned s₁ ≠ (v2MemoryPartition w).learned s₂ :=
-  fun hEq => hNe (congrArg V2Learned.transitions hEq)
+  fun hEq => hNe (congrArg (fun l => l.r2a2.wBias) hEq)
+
+private theorem toState_head_wBias_congr {w : WireInterface}
+    (a b : Acorn.R2A2Cap.R2A2CapSnapshot w) (h : a.head.wBias = b.head.wBias) :
+    (a.toState w).head.wBias = (b.toState w).head.wBias := by
+  change Acorn.R2A2Cap.mapVectorToArray Acorn.DiagonalRtu.Finite32.value a.head.wBias =
+    Acorn.R2A2Cap.mapVectorToArray Acorn.DiagonalRtu.Finite32.value b.head.wBias
+  rw [h]
+
+theorem v2WireFactory_twoStep_r2a2WBias_changes (w : WireInterface) (seed : UInt64)
+    (p0 p1 : PolyPercept w.iface) (hRew1 : p1.reward = Binary32.one) :
+    let s0 := v2WireFactory.init w seed
+    let s1 := (v2WireFactory.step w s0 p0).2
+    let s2 := (v2WireFactory.step w s1 p1).2
+    s2.r2a2.head.wBias ≠ s1.r2a2.head.wBias := by
+  intro s0 s1 s2 hEq
+  let r0 := Acorn.R2A2Cap.r2a2CapWireFactory.init w seed
+  let r1 := (Acorn.R2A2Cap.r2a2CapWireFactory.step w r0 p0).2
+  let r2 := (Acorn.R2A2Cap.r2a2CapWireFactory.step w r1 p1).2
+  have hE0 := v2WireStep_r2a2_equiv w s0 r0 p0 (v2WireInit_r2a2_equiv w seed)
+  have hE1 := v2WireStep_r2a2_equiv w s1 r1 p1 hE0.2
+  have hR1 : (s1.r2a2.toState w).head = r1.head := hE0.2.2.2.2.2.2.2.2.1
+  have hR2 : (s2.r2a2.toState w).head = r2.head := hE1.2.2.2.2.2.2.2.2.1
+  have hRW : r2.head.wBias = r1.head.wBias := by
+    calc r2.head.wBias
+      _ = (s2.r2a2.toState w).head.wBias := congrArg Acorn.R2A2Cap.ReadoutParams.wBias hR2.symm
+      _ = (s1.r2a2.toState w).head.wBias := toState_head_wBias_congr s2.r2a2 s1.r2a2 hEq
+      _ = r1.head.wBias := congrArg Acorn.R2A2Cap.ReadoutParams.wBias hR1
+  exact AcornVerif.Intent.R2A2CapImplementation.r2a2CapWireFactory_twoStep_wBias_changes
+    w seed p0 p1 hRew1 hRW
 
 private theorem smdpDynaBackupStep_transitions
     {cfg : Acorn.V2.AmortizedPlanner.PlannerConfig}
@@ -3270,10 +3299,16 @@ theorem v2_not_counterfactuallyFrozen (w : WireInterface) (seed : UInt64) :
   let p0 : PolyPercept w.iface := ⟨obs, mask, Binary32.zero, sigs⟩
   let p1 : PolyPercept w.iface := ⟨obs, mask, Binary32.one, sigs⟩
   let stream : Nat → PolyPercept w.iface := fun t => if t = 0 then p0 else p1
+  have h1 := hFrozen stream 1
   have h2 := hFrozen stream 2
-  have hNe := v2Learned_ne_of_transitions_ne w _ _
-    (v2WireFactory_twoStep_transitionRewardBias_changes w seed p0 p1 rfl)
-  exact hNe h2
+  have hEq :
+      (v2MemoryPartition w).learned
+        (v2WireFactory.step w (v2WireFactory.step w (v2WireFactory.init w seed) p0).2 p1).2 =
+      (v2MemoryPartition w).learned
+        (v2WireFactory.step w (v2WireFactory.init w seed) p0).2 :=
+    h2.trans h1.symm
+  exact v2Learned_ne_of_r2a2WBias_ne w _ _
+    (v2WireFactory_twoStep_r2a2WBias_changes w seed p0 p1 rfl) hEq
 
 theorem v2_probe_not_counterfactuallyFrozen (seed : UInt64) :
     ¬ PolyCounterfactuallyFrozen
@@ -3292,11 +3327,21 @@ theorem v2_oneStreamWireAgent_not_counterfactuallyFrozen :
   let pair0 : oneStreamWorld.Obs × Rat := ((0 : Nat), (0 : Rat))
   let pair1 : oneStreamWorld.Obs × Rat := ((0 : Nat), (1 : Rat))
   let stream : Nat → oneStreamWorld.Obs × Rat := fun t => if t = 0 then pair0 else pair1
+  have h1 := hFrozen stream 1
   have h2 := hFrozen stream 2
   have hRew1 : (oneStreamPerceptOf pair1).reward = Binary32.one := by decide
-  have hNe := v2Learned_ne_of_transitions_ne oneStreamWireInterface _ _
-    (v2WireFactory_twoStep_transitionRewardBias_changes oneStreamWireInterface 0
-      (oneStreamPerceptOf pair0) (oneStreamPerceptOf pair1) hRew1)
-  exact hNe h2
+  have hEq :
+      (v2MemoryPartition oneStreamWireInterface).learned
+        (v2WireFactory.step oneStreamWireInterface
+          (v2WireFactory.step oneStreamWireInterface
+            (v2WireFactory.init oneStreamWireInterface 0) (oneStreamPerceptOf pair0)).2
+          (oneStreamPerceptOf pair1)).2 =
+      (v2MemoryPartition oneStreamWireInterface).learned
+        (v2WireFactory.step oneStreamWireInterface
+          (v2WireFactory.init oneStreamWireInterface 0) (oneStreamPerceptOf pair0)).2 :=
+    h2.trans h1.symm
+  exact v2Learned_ne_of_r2a2WBias_ne oneStreamWireInterface _ _
+    (v2WireFactory_twoStep_r2a2WBias_changes oneStreamWireInterface 0
+      (oneStreamPerceptOf pair0) (oneStreamPerceptOf pair1) hRew1) hEq
 
 end AcornVerif.Intent.OneStreamImplementation
