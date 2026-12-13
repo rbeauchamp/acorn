@@ -211,11 +211,11 @@ Per [protocol.md](protocol.md#pre-registered-metrics-and-statistical-uncertainty
 
 | Suite | Historical *v2.0* (`692dd2aa` draw) | Upgraded *v2.2* (`28d66db7` draw) | Descriptive shift (*v2.2* vs. *v2.0*) | Standalone *r2a2cap* prior → this draw | Frozen *v0* prior → this draw |
 |---|---:|---:|---|---:|---:|
-| Suite A (secondary total reward; reach *I*) | 22.85 (`I = +150.0`) | 31.80 (`I = 0.0`) | +8.95 secondary (reach still falsified) | 28.05 → 31.80 | 26.85 → 30.45 |
-| B1 (mean reward; `τ_half`; `ρ_plast`) | 24,207.25 (`724.0`; undefined `2/20`) | 65,491.95 (`630.0`; `1.6766 (20/20)`) | +41,284.70 (`2.71×`) | 64,957.15 → 65,491.95 | 18,371.60 → 18,718.75 |
-| B2 (mean reward; *acc_J*; *turn_acc*) | 4,705.24 (`0.4150`; `0.5005`) | 10,556.11 (`0.4782`; `0.5000`) | +5,850.87 (`2.24×`, still feedforward) | 10,564.63 → 10,556.11 | 7,992.51 → 7,849.78 |
-| B3 (mean reward; vs. random) | 19.30 (`0–20` vs. `227.60`) | 10.20 (`0–20` vs. `237.00`) | -9.10 (still decoupled planning) | 10.65 → 10.20 | 30.80 → 40.10 |
-| B4 (mean reward; `τ_half`; `ρ_plast`) | 91,454.35 (`3,805.0`; `0.5877`) | 436,828.50 (`332.0`; `0.9756 (20/20)`) | +345,374.15 (`4.78×`) | 434,893.20 → 436,828.50 | 226,064.70 → 219,713.85 |
+| Suite A (secondary total reward; reach *I*) | 20.10 (`I = +149.95`) | 31.80 (`I = 0.00`) | +11.70 secondary (reach still falsified) | 31.15 → 31.80 | 29.15 → 30.45 |
+| B1 (mean reward; `τ_half`; `ρ_plast`) | 24,207.40 (`724.0`; undefined `2/20`) | 65,491.95 (`630.0`; `1.6766 (20/20)`) | +41,284.55 (`2.71×`) | 64,957.30 → 65,491.95 | 18,547.80 → 18,718.75 |
+| B2 (mean reward; *acc_J*; *turn_acc*) | 4,697.21 (`0.4509`; `0.5005`) | 10,556.11 (`0.4782`; `0.5000`) | +5,858.90 (`2.25×`, still feedforward) | 10,564.63 → 10,556.11 | 8,029.09 → 7,849.78 |
+| B3 (mean reward; vs. random) | 19.30 (`0–20` vs. `237.80`) | 10.20 (`0–20` vs. `237.00`) | -9.10 (still decoupled planning) | 10.00 → 10.20 | 30.25 → 40.10 |
+| B4 (mean reward; `τ_half`; `ρ_plast`) | 91,454.10 (`3,805.0`; `0.6182 (20/20)`) | 436,828.50 (`332.0`; `0.9756 (20/20)`) | +345,374.40 (`4.78×`) | 434,914.50 → 436,828.50 | 226,196.25 → 219,713.85 |
 
 ## Host resource observations
 
