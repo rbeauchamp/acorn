@@ -426,6 +426,19 @@ abbrev WireState (w : Acorn.Wire.WireInterface) := CsluState w
         topVarChans := Array.replicate (min obsDim csluTopVarK) obsDim,
         topVarCount := 0 } }
 
+@[expose] def defaultRecTieScale64 : Binary64 := ⟨0x4059000000000000⟩
+@[expose] def defaultBankTieScale64 : Binary64 := ⟨0x4069000000000000⟩
+
+@[expose, noinline] def gtTieBucket (x : Binary32) (scale64 : Binary64) : Int :=
+  (Conversion.toI32Word ((Conversion.widen (admitNonneg32 x)).mul scale64)).toInt
+
+@[expose, noinline] def slotIndexAt (cfg : Config) (u k : Nat) : Nat :=
+  match cfg.slotIndices[u]? with
+  | some row => match row[k]? with
+    | some c => c
+    | none => slotChannel cfg.baseCfg.obsDim cfg.adaptSlots u k
+  | none => slotChannel cfg.baseCfg.obsDim cfg.adaptSlots u k
+
 @[expose, noinline] def initRecState (cfg : Config) : RecState :=
   let h := cfg.memUnits
   let k := cfg.sparseFanIn
@@ -434,7 +447,7 @@ abbrev WireState (w : Acorn.Wire.WireInterface) := CsluState w
   let zW := Array.replicate nW Binary32.zero
   let bg := foldNat h (Array.mkEmpty h) fun acc u => acc.push (initBgForUnit u)
   let inIdx := foldNat nW (Array.mkEmpty nW) fun acc idx =>
-    acc.push (slotChannel cfg.baseCfg.obsDim cfg.adaptSlots (idx / k) (idx % k))
+    acc.push (slotIndexAt cfg (idx / k) (idx % k))
   { params := { bg := bg, bv := zH, wg := zW, wv := zW }
     traces :=
       { eBg := zH, eBv := zH, eWg := zW, eWv := zW,
@@ -599,8 +612,7 @@ theorem CsluState.initialWith_sizes (ops : CsluOps) (w : Acorn.Wire.WireInterfac
     unfold initRecState foldNat
     simpa using foldNatRec_size_push (cfg.memUnits * cfg.sparseFanIn) 0
       (Array.mkEmpty (cfg.memUnits * cfg.sparseFanIn))
-      (fun acc idx => acc.push (slotChannel cfg.baseCfg.obsDim cfg.adaptSlots
-        (idx / cfg.sparseFanIn) (idx % cfg.sparseFanIn)))
+      (fun acc idx => acc.push (slotIndexAt cfg (idx / cfg.sparseFanIn) (idx % cfg.sparseFanIn)))
       (fun _ _ => Array.size_push _)
   have hWMem : (initMemReadout ops cfg w.iface.maxActions.word.toNat
       (initPool1WNl ops (Acorn.R2A2Cap.AgentState.initialWith (r2a2OpsFor ops cfg) w cfg.baseCfg
@@ -621,5 +633,51 @@ theorem CsluState.initialWith_sizes (ops : CsluOps) (w : Acorn.Wire.WireInterfac
         · exact h)
   refine ⟨rfl, rfl, rfl, rfl, rfl, hBg, Array.size_replicate, Array.size_replicate,
     Array.size_replicate, hIdx, Array.size_replicate, hWMem⟩
+
+private theorem foldNatRec_push_get? {α : Type} (f : Nat → α) (rem start : Nat) (acc : Array α)
+    (hAcc : acc.size = start)
+    (hPrev : ∀ j < start, acc[j]? = some (f j)) :
+    (foldNatRec rem start acc fun a idx => a.push (f idx)).size = start + rem ∧
+    ∀ j < start + rem, (foldNatRec rem start acc fun a idx => a.push (f idx))[j]? = some (f j) := by
+  induction rem generalizing start acc with
+  | zero => exact ⟨hAcc, hPrev⟩
+  | succ rem ih =>
+    unfold foldNatRec
+    have hNext := ih (start + 1) (acc.push (f start)) (by rw [Array.size_push, hAcc]) fun j hj => by
+      by_cases hLt : j < start
+      · rw [Array.getElem?_push, ite_eq_right (by omega)]
+        exact hPrev j hLt
+      · have hEq : j = start := by omega
+        subst hEq
+        rw [← hAcc, Array.getElem?_push_size]
+    have hAdd : start + 1 + rem = start + (rem + 1) := by omega
+    rw [hAdd] at hNext
+    exact hNext
+
+theorem CsluState.initialWith_inIdx_get? (ops : CsluOps) (w : Acorn.Wire.WireInterface)
+    (cfg : Config) (seed : UInt64) (u k : Nat)
+    (hu : u < cfg.memUnits) (hk : k < cfg.sparseFanIn) :
+    (CsluState.initialWith ops w cfg seed).mem.wiring.inIdx[u * cfg.sparseFanIn + k]? =
+      some (slotIndexAt cfg u k) := by
+  have hIdxLt : u * cfg.sparseFanIn + k < cfg.memUnits * cfg.sparseFanIn := by
+    have hMul : (u + 1) * cfg.sparseFanIn ≤ cfg.memUnits * cfg.sparseFanIn :=
+      Nat.mul_le_mul_right cfg.sparseFanIn (by omega)
+    rw [Nat.add_mul, Nat.one_mul] at hMul
+    omega
+  have hPos : 0 < cfg.sparseFanIn := by omega
+  have hDiv : (u * cfg.sparseFanIn + k) / cfg.sparseFanIn = u := by
+    rw [Nat.mul_comm u cfg.sparseFanIn, Nat.mul_add_div hPos, Nat.div_eq_of_lt hk, Nat.add_zero]
+  have hMod : (u * cfg.sparseFanIn + k) % cfg.sparseFanIn = k := by
+    rw [Nat.mul_comm u cfg.sparseFanIn, Nat.mul_add_mod, Nat.mod_eq_of_lt hk]
+  have hF := (foldNatRec_push_get?
+    (fun idx => slotIndexAt cfg (idx / cfg.sparseFanIn) (idx % cfg.sparseFanIn))
+    (cfg.memUnits * cfg.sparseFanIn) 0 (Array.mkEmpty (cfg.memUnits * cfg.sparseFanIn))
+    rfl (fun _ h => absurd h (Nat.not_lt_zero _))).2 (u * cfg.sparseFanIn + k)
+    (by simpa using hIdxLt)
+  change (foldNatRec (cfg.memUnits * cfg.sparseFanIn) 0
+    (Array.mkEmpty (cfg.memUnits * cfg.sparseFanIn))
+    fun acc idx => acc.push (slotIndexAt cfg (idx / cfg.sparseFanIn) (idx % cfg.sparseFanIn)))[
+      u * cfg.sparseFanIn + k]? = some (slotIndexAt cfg u k)
+  rw [hF, hDiv, hMod]
 
 end Acorn.Cslu

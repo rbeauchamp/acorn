@@ -975,9 +975,38 @@ private theorem initMemReadout_wf (w : Acorn.Wire.WireInterface) (rng0 : Acorn.R
     Array.size_replicate.trans (by rw [hMemU]), arrayAll_replicate _ zero_finite,
     Array.size_replicate.trans (by rw [hMemU]), arrayAll_replicate _ zero_nonnegFinite⟩
 
+private theorem slotIndexAt_lt (cfg : Config) (hObs : cfg.baseCfg.obsDim = csluObsDim)
+    (hSlots : ∀ row ∈ cfg.slotIndices, ∀ c ∈ row, c < csluObsIdxCap) (u k : Nat) :
+    slotIndexAt cfg u k < csluObsIdxCap := by
+  unfold slotIndexAt
+  cases hRow : cfg.slotIndices[u]? with
+  | none =>
+    dsimp only; unfold slotChannel csluObsIdxCap; dsimp only; rw [hObs]
+    exact Nat.mod_lt _ (by decide)
+  | some row =>
+    dsimp only
+    cases hC : row[k]? with
+    | none =>
+      dsimp only; unfold slotChannel csluObsIdxCap; dsimp only; rw [hObs]
+      exact Nat.mod_lt _ (by decide)
+    | some c =>
+      dsimp only
+      exact hSlots row (List.mem_of_getElem? hRow) c (List.mem_of_getElem? hC)
+
+private theorem buildSlotIndices_lt (obsDim memUnits fanIn adaptSlots : Nat)
+    (hObs : obsDim = csluObsDim) :
+    ∀ row ∈ buildSlotIndices obsDim memUnits fanIn adaptSlots, ∀ c ∈ row, c < csluObsIdxCap := by
+  intro row hRow c hC
+  unfold buildSlotIndices at hRow
+  rcases List.mem_map.mp hRow with ⟨u, _, rfl⟩
+  rcases List.mem_map.mp hC with ⟨k, _, rfl⟩
+  unfold slotChannel csluObsIdxCap; dsimp only; rw [hObs]
+  exact Nat.mod_lt _ (by decide)
+
 private theorem initRecState_wf_cfg (cfg : Config)
     (hObs : cfg.baseCfg.obsDim = csluObsDim) (hMemU : cfg.memUnits = csluMemUnits)
-    (hFan : cfg.sparseFanIn = csluSparseFanIn) :
+    (hFan : cfg.sparseFanIn = csluSparseFanIn)
+    (hSlotsLt : ∀ row ∈ cfg.slotIndices, ∀ c ∈ row, c < csluObsIdxCap) :
     WellFormedRec (initRecState cfg) := by
   unfold initRecState; dsimp only
   have hSlots : cfg.memUnits * cfg.sparseFanIn = csluMemSlots := by rw [hMemU, hFan]; rfl
@@ -996,28 +1025,20 @@ private theorem initRecState_wf_cfg (cfg : Config)
     exact ⟨h.1.trans (by rw [Nat.zero_add, hMemU]), h.2⟩
   have hIn : (foldNat (cfg.memUnits * cfg.sparseFanIn)
       (Array.mkEmpty (cfg.memUnits * cfg.sparseFanIn))
-      fun acc idx =>
-        acc.push (slotChannel cfg.baseCfg.obsDim cfg.adaptSlots
-          (idx / cfg.sparseFanIn) (idx % cfg.sparseFanIn))).size = csluMemSlots ∧
+      fun acc idx => acc.push (slotIndexAt cfg (idx / cfg.sparseFanIn) (idx % cfg.sparseFanIn))).size =
+      csluMemSlots ∧
       ArrayAll (· < csluObsIdxCap)
         (foldNat (cfg.memUnits * cfg.sparseFanIn)
           (Array.mkEmpty (cfg.memUnits * cfg.sparseFanIn))
-          fun acc idx =>
-            acc.push (slotChannel cfg.baseCfg.obsDim cfg.adaptSlots
-              (idx / cfg.sparseFanIn) (idx % cfg.sparseFanIn))) := by
+          fun acc idx => acc.push (slotIndexAt cfg (idx / cfg.sparseFanIn) (idx % cfg.sparseFanIn))) := by
     unfold foldNat
     have h := foldNatRec_indexed
       (fun k a => a.size = k ∧ ArrayAll (· < csluObsIdxCap) a)
       (cfg.memUnits * cfg.sparseFanIn) 0
       (Array.mkEmpty (cfg.memUnits * cfg.sparseFanIn))
-      (fun acc idx =>
-        acc.push (slotChannel cfg.baseCfg.obsDim cfg.adaptSlots
-          (idx / cfg.sparseFanIn) (idx % cfg.sparseFanIn)))
+      (fun acc idx => acc.push (slotIndexAt cfg (idx / cfg.sparseFanIn) (idx % cfg.sparseFanIn)))
       ⟨rfl, arrayAll_empty _⟩ fun k a ⟨hs, hl⟩ =>
-        ⟨by rw [Array.size_push, hs],
-          arrayAll_push hl (by
-            unfold slotChannel csluObsIdxCap; dsimp only; rw [hObs]
-            exact Nat.mod_lt _ (by decide))⟩
+        ⟨by rw [Array.size_push, hs], arrayAll_push hl (slotIndexAt_lt cfg hObs hSlotsLt _ _)⟩
     exact ⟨h.1.trans (by rw [Nat.zero_add, hSlots]), h.2⟩
   exact ⟨hBg.1, hBg.2,
     Array.size_replicate.trans hMemU, arrayAll_replicate _ zero_in_csluBvRange,
@@ -1043,7 +1064,7 @@ private theorem initRecState_wf_cfg (cfg : Config)
 
 private theorem initRecState_wf (w : Acorn.Wire.WireInterface) :
     WellFormedRec (initRecState (Config.forWire w)) :=
-  initRecState_wf_cfg (Config.forWire w) rfl rfl rfl
+  initRecState_wf_cfg (Config.forWire w) rfl rfl rfl (buildSlotIndices_lt _ _ _ _ rfl)
 
 theorem csluWireInit_wellFormed (w : Acorn.Wire.WireInterface) (seed : UInt64) :
     WellFormedState w (csluWireFactory.init w seed) := by
@@ -1856,7 +1877,7 @@ private theorem runBankGtPool_wf (w : Acorn.Wire.WireInterface) (state : CsluSta
   split
   · simp only [CostedWith.op_val]; exact ⟨hWf, hAccFin⟩
   · simp only [costedBind_val]
-    cases (findBankPoolVictimCosted state.cfg w.iface.maxActions.word.toNat uStart count
+    cases (findBankPoolVictimCosted defaultCsluOps state.cfg w.iface.maxActions.word.toNat uStart count
       state.head.betaNl state.stats).val with
     | none => simp only [CostedWith.op_val]; exact ⟨hWf, hAccFin⟩
     | some u =>
@@ -2397,7 +2418,7 @@ private theorem recUnitGt_wf (w : Acorn.Wire.WireInterface) (state : CsluState w
       ⟨hWf.headWf.wBiasSize, hWf.headWf.wBiasFinite, hWf.memHeadWf, hRec1⟩
       (fun (wb, mh, rCur) _ ⟨hWbSz, hWbFin, hMh, hR⟩ => by
         simp only [costedBind_val]
-        cases (findDeadRecVictimCosted state.cfg rCur.dyn _).val with
+        cases (findDeadRecVictimCosted defaultCsluOps state.cfg rCur.dyn _).val with
         | none => simp only [CostedWith.op_val]; exact ⟨hWbSz, hWbFin, hMh, hR⟩
         | some v =>
           unfold recResetUnitCosted; simp only [costedBind_val, CostedWith.op_val]

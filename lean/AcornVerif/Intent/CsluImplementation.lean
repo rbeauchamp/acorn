@@ -1,6 +1,7 @@
 module
 
 public import AcornVerif.Intent.CsluImplOps
+public import AcornVerif.Intent.CsluImplScale
 public import AcornVerif.Intent.CsluImplTwoStep
 public import AcornVerif.Intent.Decisions
 
@@ -36,6 +37,8 @@ structure kernelValid (k : CsluKernelFn) : Prop where
       s0.mem.params.wg.size = c.memUnits * c.sparseFanIn ∧
       s0.mem.params.wv.size = c.memUnits * c.sparseFanIn ∧
       s0.mem.wiring.inIdx.size = c.memUnits * c.sparseFanIn ∧
+      (∀ u < c.memUnits, ∀ k < c.sparseFanIn,
+        s0.mem.wiring.inIdx[u * c.sparseFanIn + k]? = (c.slotIndices[u]?.bind (·[k]?))) ∧
       s0.head.wBias.size = c.baseCfg.actCount ∧
       s0.memHead.wMem.size = c.baseCfg.actCount * c.memUnits
   stepProgress : ∀ (w : WireInterface) (s : Acorn.Cslu.WireState w) (p : PolyPercept w.iface),
@@ -110,11 +113,21 @@ structure kernelValid (k : CsluKernelFn) : Prop where
       k.ops.slotScaleUpdate cfg vOld ⟨0x80000000⟩ = admitNonneg32 vOld ∧
       (vOld.Finite → 0 ≤ numerical32 vOld →
         numerical32 (k.ops.slotScaleUpdate cfg vOld .zero) = numerical32 vOld)
-  slotScalePeakGe : ∀ vOld ag,
-    let c := (k.factory.init csluProbeWire 0).cfg
-    vOld.Finite → 0 ≤ numerical32 vOld → numerical32 vOld ≤ 1024 →
+  slotScaleUniversal : ∀ cfg vOld ag,
+    cfg.lv.Finite → 0 ≤ numerical32 cfg.lv → numerical32 cfg.lv ≤ 1 / 4 →
+      cfg.epsSlot.Finite → 1 / 100000 ≤ numerical32 cfg.epsSlot →
+      numerical32 cfg.epsSlot ≤ 1 →
+      vOld.Finite → 0 ≤ numerical32 vOld → numerical32 vOld ≤ 1024 →
       ag.Finite → 0 ≤ numerical32 ag → numerical32 ag ≤ 1024 →
-      numerical32 ag ≤ numerical32 (k.ops.slotScaleUpdate c vOld ag)
+      let res := k.ops.slotScaleUpdate cfg vOld ag
+      let v : ℝ := numerical32 vOld
+      let a : ℝ := numerical32 ag
+      let l : ℝ := numerical32 cfg.lv
+      let e : ℝ := numerical32 cfg.epsSlot
+      let lvEff : ℝ := 2 * l * a / (a + v + e)
+      numerical32 ag ≤ numerical32 res ∧
+        numerical32 res ≤ max (numerical32 vOld) (numerical32 ag) ∧
+        |(numerical32 res : ℝ) - max a ((1 - lvEff) * v + lvEff * a)| ≤ 1 / 1000
   slotScaleWitnesses :
     let c := (k.factory.init csluProbeWire 0).cfg
     k.ops.slotScaleUpdate c ⟨0x3f000000⟩ Binary32.one = Binary32.one ∧
@@ -125,12 +138,22 @@ structure kernelValid (k : CsluKernelFn) : Prop where
         numerical32 (k.ops.slotScaleUpdate c Binary32.one ⟨0x3f000000⟩)
   slotNormProps : ∀ gp vNew,
     let c := (k.factory.init csluProbeWire 0).cfg
-    (k.ops.slotNormStep c gp vNew).Finite ∧
-      -numerical32 c.alphaRec ≤ numerical32 (k.ops.slotNormStep c gp vNew) ∧
-      numerical32 (k.ops.slotNormStep c gp vNew) ≤ numerical32 c.alphaRec ∧
+    let res := k.ops.slotNormStep c gp vNew
+    res.Finite ∧
+      -numerical32 c.alphaRec ≤ numerical32 res ∧
+      numerical32 res ≤ numerical32 c.alphaRec ∧
       k.ops.slotNormStep c .zero .zero = .zero ∧
       k.ops.slotNormStep c Binary32.one .zero = c.alphaRec ∧
-      k.ops.slotNormStep c Binary32.one.negate .zero = c.alphaRec.negate
+      k.ops.slotNormStep c Binary32.one.negate .zero = c.alphaRec.negate ∧
+      (gp.Finite → |numerical32 gp| ≤ 1024 →
+        vNew.Finite → 0 ≤ numerical32 vNew → numerical32 vNew ≤ 1024 →
+        let g : ℝ := numerical32 gp
+        let v : ℝ := numerical32 vNew
+        let e : ℝ := numerical32 c.epsSlot
+        let ar : ℝ := numerical32 c.alphaRec
+        (v + e + 1 / 1000000 ≤ g → numerical32 res = numerical32 c.alphaRec) ∧
+        (g ≤ -(v + e + 1 / 1000000) → numerical32 res = -numerical32 c.alphaRec) ∧
+        |(numerical32 res : ℝ) - ar * max (-1) (min 1 (g / (v + e)))| ≤ 1 / 100000)
   clampParamExact : ∀ (pk : Acorn.Cslu.ParamKind) (x : Binary32),
     let c := (k.factory.init csluProbeWire 0).cfg
     let lo := c.paramLo32 pk
@@ -300,9 +323,30 @@ theorem csluKernel_valid : kernelValid csluKernel := by
       stepLegal := by rw [hF]; exact csluWireFactory_legal
       initSizes := by
         dsimp only
-        rw [hF, csluWireFactory_init_eq, CsluState.initial, CsluState.initialWith_cfg]
-        exact CsluState.initialWith_sizes defaultCsluOps csluProbeWire
+        have hSz := CsluState.initialWith_sizes defaultCsluOps csluProbeWire
           (Acorn.Cslu.Config.forWire csluProbeWire) 0
+        have hCpl := forWire_slotIndices_coupled csluProbeWire 0
+        rw [hF]
+        refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, hCpl, ?_, ?_⟩
+        · rw [csluWireFactory_init_eq, CsluState.initial]; exact hSz.1
+        · rw [csluWireFactory_init_eq, CsluState.initial]; exact hSz.2.1
+        · rw [csluWireFactory_init_eq, CsluState.initial]; exact hSz.2.2.1
+        · rw [csluWireFactory_init_eq, CsluState.initial]; exact hSz.2.2.2.1
+        · rw [csluWireFactory_init_eq, CsluState.initial]; exact hSz.2.2.2.2.1
+        · rw [csluWireFactory_init_eq, CsluState.initial, CsluState.initialWith_cfg]
+          exact hSz.2.2.2.2.2.1
+        · rw [csluWireFactory_init_eq, CsluState.initial, CsluState.initialWith_cfg]
+          exact hSz.2.2.2.2.2.2.1
+        · rw [csluWireFactory_init_eq, CsluState.initial, CsluState.initialWith_cfg]
+          exact hSz.2.2.2.2.2.2.2.1
+        · rw [csluWireFactory_init_eq, CsluState.initial, CsluState.initialWith_cfg]
+          exact hSz.2.2.2.2.2.2.2.2.1
+        · rw [csluWireFactory_init_eq, CsluState.initial, CsluState.initialWith_cfg]
+          exact hSz.2.2.2.2.2.2.2.2.2.1
+        · rw [csluWireFactory_init_eq, CsluState.initial, CsluState.initialWith_cfg]
+          exact hSz.2.2.2.2.2.2.2.2.2.2.1
+        · rw [csluWireFactory_init_eq, CsluState.initial, CsluState.initialWith_cfg]
+          exact hSz.2.2.2.2.2.2.2.2.2.2.2
       stepProgress := by
         intro w s p
         rw [hF, csluWireFactory_step_eq]
@@ -327,11 +371,11 @@ theorem csluKernel_valid : kernelValid csluKernel := by
       rtrlTraceProps := by intro ePrev g dLoc; rw [hOps]; exact rtrlTrace32_props ePrev g dLoc
       slotScaleZeroCFloor := by
         intro cfg vOld ag; rw [hOps]; exact slotScaleUpdate32_props cfg vOld ag
-      slotScalePeakGe := by
-        intro vOld ag
-        dsimp only
-        rw [hF, csluWireFactory_init_cfg, hOps]
-        exact slotScaleUpdate32_peak_ge csluProbeWire vOld ag
+      slotScaleUniversal := by
+        intro cfg vOld ag hlF hl0 hlHi heF heLo heHi hv hv0 hvHi ha ha0 haHi
+        rw [hOps]
+        exact slotScaleUpdate32_universal cfg vOld ag hlF hl0 hlHi heF heLo heHi
+          hv hv0 hvHi ha ha0 haHi
       slotScaleWitnesses := by
         dsimp only
         rw [hF, csluWireFactory_init_cfg, hOps]
@@ -341,7 +385,10 @@ theorem csluKernel_valid : kernelValid csluKernel := by
         intro gp vNew
         dsimp only
         rw [hF, csluWireFactory_init_cfg, hOps]
-        exact slotNormStep32_props csluProbeWire gp vNew
+        have hP := slotNormStep32_props csluProbeWire gp vNew
+        refine ⟨hP.1, hP.2.1, hP.2.2.1, hP.2.2.2.1, hP.2.2.2.2.1, hP.2.2.2.2.2, ?_⟩
+        intro hg hgB hv hv0 hvHi
+        exact slotNormStep32_universal csluProbeWire gp vNew hg hgB hv hv0 hvHi
       clampParamExact := by
         intro pk x
         dsimp only
@@ -670,14 +717,40 @@ def badTieWindowKernel : CsluKernelFn :=
 def zeroWorkEnvelopeKernel : CsluKernelFn :=
   { csluKernel with factory := { csluWireFactory with envelope := fun _ => ⟨0, 0⟩ } }
 
+def dupSlotCfg (w : WireInterface) : Acorn.Cslu.Config :=
+  { Acorn.Cslu.Config.forWire w with
+    slotIndices := List.replicate 16 (List.replicate 16 0) }
+
 def duplicateSlotIndicesKernel : CsluKernelFn :=
   { csluKernel with
     factory :=
       { csluWireFactory with
-        init := fun w seed =>
-          CsluState.initial w
-            { Acorn.Cslu.Config.forWire w with
-              slotIndices := List.replicate 16 (List.replicate 8 0) } seed } }
+        init := fun w seed => CsluState.initial w (dupSlotCfg w) seed } }
+
+def unweightedStepScaleKernel : CsluKernelFn :=
+  mkKernel
+    { defaultCsluOps with
+      slotScaleUpdate := fun cfg vOld ag =>
+        let v := admitNonneg32 vOld
+        let a := admitNonneg32 ag
+        if a == .zero then v
+        else
+          let v64 := Conversion.widen v
+          let a64 := Conversion.widen a
+          let lv64 := Conversion.widen (admitNonneg32 cfg.lv)
+          let om := PortableTrig.one64.sub lv64
+          let vDec := (om.mul v64).add (lv64.mul a64)
+          let vNew := if vDec.less a64 then a64 else vDec
+          admitNonneg32 (Conversion.narrow vNew) }
+
+def signOnlyNormStepKernel : CsluKernelFn :=
+  mkKernel
+    { defaultCsluOps with
+      slotNormStep := fun cfg gp _ =>
+        let g := admit32 gp
+        if g == .zero then .zero
+        else if g.less .zero then (admitNonneg32 cfg.alphaRec).negate
+        else admitNonneg32 cfg.alphaRec }
 
 theorem csluView_refutes_lobotomizedStub :
     ¬ csluDeliverable.record.Meets (csluView lobotomizedStubKernel) := by
@@ -896,16 +969,129 @@ theorem csluView_refutes_zeroWork :
   change 0 < (0 : UInt64).toNat at hW
   exact Nat.lt_irrefl 0 hW
 
+theorem duplicateSlotIndicesKernel_inIdx_dup :
+    (duplicateSlotIndicesKernel.factory.init csluProbeWire 0).mem.wiring.inIdx[0]? = some 0 ∧
+      (duplicateSlotIndicesKernel.factory.init csluProbeWire 0).mem.wiring.inIdx[1]? = some 0 := by
+  have hInit : duplicateSlotIndicesKernel.factory.init csluProbeWire 0 =
+      CsluState.initialWith defaultCsluOps csluProbeWire (dupSlotCfg csluProbeWire) 0 := rfl
+  have h0 := CsluState.initialWith_inIdx_get? defaultCsluOps csluProbeWire
+    (dupSlotCfg csluProbeWire) 0 0 0 (by decide) (by decide)
+  have h1 := CsluState.initialWith_inIdx_get? defaultCsluOps csluProbeWire
+    (dupSlotCfg csluProbeWire) 0 0 1 (by decide) (by decide)
+  have hIdx0 : 0 * (dupSlotCfg csluProbeWire).sparseFanIn + 0 = 0 := rfl
+  have hIdx1 : 0 * (dupSlotCfg csluProbeWire).sparseFanIn + 1 = 1 := rfl
+  have hS0 : slotIndexAt (dupSlotCfg csluProbeWire) 0 0 = 0 := by
+    unfold slotIndexAt
+    have hSlot : (dupSlotCfg csluProbeWire).slotIndices =
+        List.replicate 16 (List.replicate 16 0) := rfl
+    rw [hSlot]
+    rfl
+  have hS1 : slotIndexAt (dupSlotCfg csluProbeWire) 0 1 = 0 := by
+    unfold slotIndexAt
+    have hSlot : (dupSlotCfg csluProbeWire).slotIndices =
+        List.replicate 16 (List.replicate 16 0) := rfl
+    rw [hSlot]
+    rfl
+  rw [hIdx0, hS0] at h0
+  rw [hIdx1, hS1] at h1
+  rw [hInit]
+  exact ⟨h0, h1⟩
+
 theorem csluView_refutes_dupSlotIndices :
     ¬ csluDeliverable.record.Meets (csluView duplicateSlotIndicesKernel) := by
   intro h
-  have hMem := (cslu_meets.mp h).1.1.2.2.2.2.2.2.2.2.2 (List.replicate 8 0)
+  have hMem := (cslu_meets.mp h).1.1.2.2.2.2.2.2.2.2.2 (List.replicate 16 0)
   have hCfg : (duplicateSlotIndicesKernel.factory.init csluProbeWire 0).cfg =
-      { Acorn.Cslu.Config.forWire csluProbeWire with
-        slotIndices := List.replicate 16 (List.replicate 8 0) } :=
+      dupSlotCfg csluProbeWire :=
     CsluState.initialWith_cfg defaultCsluOps csluProbeWire _ 0
-  simp only [csluView, hCfg] at hMem
+  simp only [csluView, hCfg, dupSlotCfg] at hMem
   have hNodup := (hMem (by decide)).2.1
   exact absurd hNodup (by decide)
+
+theorem csluView_refutes_unweightedStepScale :
+    ¬ csluDeliverable.record.Meets (csluView unweightedStepScaleKernel) := by
+  refine csluView_refutes_of_not_valid unweightedStepScaleKernel ?_
+  intro hVal
+  let cfg := Acorn.Cslu.Config.forWire csluProbeWire
+  have hAgF : (⟨0x3d800000⟩ : Binary32).Finite := by decide
+  have hAgV : numerical32 (⟨0x3d800000⟩ : Binary32) = 1 / 16 := by
+    change (1 : ℚ) * 8388608 * (2 : ℚ) ^ (-27 : Int) = 1 / 16; norm_num
+  have hUni := (hVal.slotScaleUniversal cfg Binary32.one ⟨0x3d800000⟩
+    (by change defaultLambdaV.Finite; decide)
+    (by change 0 ≤ numerical32 defaultLambdaV; rw [defaultLambdaV_val]; norm_num)
+    (by change numerical32 defaultLambdaV ≤ 1 / 4; rw [defaultLambdaV_val]; norm_num)
+    (by change defaultEpsSlot.Finite; decide)
+    (by change 1 / 100000 ≤ numerical32 defaultEpsSlot; rw [defaultEpsSlot_val]; norm_num)
+    (by change numerical32 defaultEpsSlot ≤ 1; rw [defaultEpsSlot_val]; norm_num)
+    one32_finite (by rw [one32_val]; norm_num) (by rw [one32_val]; norm_num)
+    hAgF (by rw [hAgV]; norm_num) (by rw [hAgV]; norm_num)).2.2
+  have hResF : (unweightedStepScaleKernel.ops.slotScaleUpdate cfg Binary32.one
+      ⟨0x3d800000⟩).Finite :=
+    (hVal.slotScaleZeroCFloor cfg Binary32.one ⟨0x3d800000⟩).1
+  have hCapF : (⟨0x3f7f0000⟩ : Binary32).Finite := by decide
+  have hCapV : numerical32 (⟨0x3f7f0000⟩ : Binary32) = 255 / 256 := by
+    change (1 : ℚ) * 16711680 * (2 : ℚ) ^ (-24 : Int) = 255 / 256; norm_num
+  have hLt : (unweightedStepScaleKernel.ops.slotScaleUpdate cfg Binary32.one ⟨0x3d800000⟩).less
+      ⟨0x3f7f0000⟩ = true := by
+    have hLv : cfg.lv = defaultLambdaV := rfl
+    change (let v := admitNonneg32 Binary32.one
+      let a := admitNonneg32 ⟨0x3d800000⟩
+      (if a == .zero then v
+      else
+        let v64 := Conversion.widen v
+        let a64 := Conversion.widen a
+        let lv64 := Conversion.widen (admitNonneg32 cfg.lv)
+        let om := PortableTrig.one64.sub lv64
+        let vDec := (om.mul v64).add (lv64.mul a64)
+        let vNew := if vDec.less a64 then a64 else vDec
+        admitNonneg32 (Conversion.narrow vNew)).less ⟨0x3f7f0000⟩) = true
+    rw [hLv]
+    decide
+  rw [numerical32_less _ _ hResF hCapF, hCapV, decide_eq_true_eq] at hLt
+  have hResLtR : (numerical32 (unweightedStepScaleKernel.ops.slotScaleUpdate cfg Binary32.one
+      ⟨0x3d800000⟩) : ℝ) < 255 / 256 := by
+    have h := (Rat.cast_lt (K := ℝ)).mpr hLt
+    simpa only [Rat.cast_div, Rat.cast_ofNat] using h
+  have hTargetGt : (998 / 1000 : ℝ) < max (numerical32 (⟨0x3d800000⟩ : Binary32) : ℝ)
+      ((1 - 2 * (numerical32 cfg.lv : ℝ) * (numerical32 (⟨0x3d800000⟩ : Binary32) : ℝ) /
+        ((numerical32 (⟨0x3d800000⟩ : Binary32) : ℝ) + (numerical32 Binary32.one : ℝ) +
+          (numerical32 cfg.epsSlot : ℝ))) * (numerical32 Binary32.one : ℝ) +
+        (2 * (numerical32 cfg.lv : ℝ) * (numerical32 (⟨0x3d800000⟩ : Binary32) : ℝ) /
+          ((numerical32 (⟨0x3d800000⟩ : Binary32) : ℝ) + (numerical32 Binary32.one : ℝ) +
+            (numerical32 cfg.epsSlot : ℝ))) *
+          (numerical32 (⟨0x3d800000⟩ : Binary32) : ℝ)) := by
+    have hLvEq : cfg.lv = defaultLambdaV := rfl
+    have hEpsEq : cfg.epsSlot = defaultEpsSlot := rfl
+    rw [hLvEq, hEpsEq, defaultLambdaV_val, defaultEpsSlot_val, one32_val, hAgV]
+    norm_num
+  have hAbs := abs_le.mp hUni
+  linarith only [hAbs.1, hResLtR, hTargetGt]
+
+theorem csluView_refutes_signOnlyNormStep :
+    ¬ csluDeliverable.record.Meets (csluView signOnlyNormStepKernel) := by
+  refine csluView_refutes_of_not_valid signOnlyNormStepKernel ?_
+  intro hVal
+  have hHalfF : (⟨0x3f000000⟩ : Binary32).Finite := by decide
+  have hHalfV : numerical32 (⟨0x3f000000⟩ : Binary32) = 1 / 2 := by
+    change (1 : ℚ) * 8388608 * (2 : ℚ) ^ (-24 : Int) = 1 / 2; norm_num
+  have hCfg : (signOnlyNormStepKernel.factory.init csluProbeWire 0).cfg =
+      Acorn.Cslu.Config.forWire csluProbeWire :=
+    mkCsluFactory_init_cfg _ _ csluProbeWire 0
+  have hUni := ((hVal.slotNormProps ⟨0x3f000000⟩ Binary32.one).2.2.2.2.2.2
+    hHalfF (by rw [hHalfV]; norm_num)
+    one32_finite (by rw [one32_val]; norm_num) (by rw [one32_val]; norm_num)).2.2
+  rw [hCfg] at hUni
+  have hOut : signOnlyNormStepKernel.ops.slotNormStep (Acorn.Cslu.Config.forWire csluProbeWire)
+      ⟨0x3f000000⟩ Binary32.one = defaultAlphaRec := by
+    change (let g := admit32 ⟨0x3f000000⟩
+      if g == .zero then .zero
+      else if g.less .zero then (admitNonneg32 defaultAlphaRec).negate
+      else admitNonneg32 defaultAlphaRec) = defaultAlphaRec
+    decide
+  rw [hOut] at hUni
+  have hAr : (Acorn.Cslu.Config.forWire csluProbeWire).alphaRec = defaultAlphaRec := rfl
+  have hEps : (Acorn.Cslu.Config.forWire csluProbeWire).epsSlot = defaultEpsSlot := rfl
+  rw [hAr, hEps, defaultAlphaRec_val, defaultEpsSlot_val, hHalfV, one32_val] at hUni
+  norm_num at hUni
 
 end AcornVerif.Intent.CsluImplementation

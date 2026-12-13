@@ -287,9 +287,9 @@ private theorem updateBankUtilitiesCslu_equiv (cfg : Config) (actCount : Nat)
 
 private theorem findBankPoolVictim_eq (w : Acorn.Wire.WireInterface) (uStart count : Nat)
     (betaNl : Array Binary32) (st1 st2 : UnitStats) (hS : CsluStatsEquiv st1 st2) :
-    (findBankPoolVictimCosted (Config.forWire w) w.iface.maxActions.word.toNat uStart count
+    (findBankPoolVictimCosted defaultCsluOps (Config.forWire w) w.iface.maxActions.word.toNat uStart count
       betaNl st1).val =
-    (findBankPoolVictimCosted (Config.forWire w) w.iface.maxActions.word.toNat uStart count
+    (findBankPoolVictimCosted defaultCsluOps (Config.forWire w) w.iface.maxActions.word.toNat uStart count
       betaNl st2).val := by
   unfold findBankPoolVictimCosted; simp only [costedBind_val, CostedWith.op_val, CostedWith.arrayToList_val]
   rw [hS.rankUtilEq]
@@ -337,14 +337,14 @@ private theorem runBankGtPool_stateEquiv (w : Acorn.Wire.WireInterface)
   split
   · simp only [CostedWith.op_val]; exact ⟨hEq, trivial, trivial⟩
   · simp only [costedBind_val]
-    have hVic : (findBankPoolVictimCosted s1.cfg w.iface.maxActions.word.toNat uStart count
+    have hVic : (findBankPoolVictimCosted defaultCsluOps s1.cfg w.iface.maxActions.word.toNat uStart count
         s1.head.betaNl s1.stats).val =
-        (findBankPoolVictimCosted s2.cfg w.iface.maxActions.word.toNat uStart count
+        (findBankPoolVictimCosted defaultCsluOps s2.cfg w.iface.maxActions.word.toNat uStart count
           s2.head.betaNl s2.stats).val := by
       rw [hC1, hC2, hEq.headEq]
       exact findBankPoolVictim_eq w uStart count s2.head.betaNl s1.stats s2.stats hEq.statsEq
     rw [hVic]
-    cases (findBankPoolVictimCosted s2.cfg w.iface.maxActions.word.toNat uStart count
+    cases (findBankPoolVictimCosted defaultCsluOps s2.cfg w.iface.maxActions.word.toNat uStart count
       s2.head.betaNl s2.stats).val with
     | none => simp only [CostedWith.op_val]; exact ⟨hEq, trivial, trivial⟩
     | some u =>
@@ -487,21 +487,25 @@ private theorem recSlotAndCrossGtStep_stateEquiv (w : Acorn.Wire.WireInterface)
         (proposerRefreshScoresCosted defaultProposerOps s2.cfg w.iface.maxActions.word.toNat
           s2.head.wLin s2.prop).val := by
       rw [hC1, hC2, hEq.headEq, hEq.propEq]
-    have hGe512 : decide (512 ≤ s1.stepCount) = decide (512 ≤ s2.stepCount) :=
-      decide_eq_decide.mpr (satStepCount_ge_512_eq hEq.stepCountEq)
+    have hGe512 : decide (s1.cfg.proposer.minSlotAge ≤ s1.stepCount) =
+        decide (s2.cfg.proposer.minSlotAge ≤ s2.stepCount) := by
+      rw [hC1, hC2]
+      have hMin : (Config.forWire w).proposer.minSlotAge = 512 := rfl
+      rw [hMin]
+      exact decide_eq_decide.mpr (satStepCount_ge_512_eq hEq.stepCountEq)
     have hCrossCond : decide (512 ≤ s1.stepCount ∧ s1.stepCount % 512 = 0) =
         decide (512 ≤ s2.stepCount ∧ s2.stepCount % 512 = 0) :=
       decide_eq_decide.mpr (by rw [satStepCount_ge_512_eq hEq.stepCountEq,
         satStepCount_mod_512_eq hEq.stepCountEq])
     have hRec2 : CsluRecEquiv
-        (if decide (512 ≤ s1.stepCount) = true then
+        (if decide (s1.cfg.proposer.minSlotAge ≤ s1.stepCount) = true then
           (recSlotRewireBatchCosted defaultProposerOps s1.cfg s1.stepCount
             { s1.mem with wiring := (updateSlotUtilitiesCosted s1.cfg s1.mem s1.prop.traces.x2Ema).val }
             (proposerRefreshScoresCosted defaultProposerOps s1.cfg w.iface.maxActions.word.toNat
               s1.head.wLin s1.prop).val).val
         else
           { s1.mem with wiring := (updateSlotUtilitiesCosted s1.cfg s1.mem s1.prop.traces.x2Ema).val })
-        (if decide (512 ≤ s2.stepCount) = true then
+        (if decide (s2.cfg.proposer.minSlotAge ≤ s2.stepCount) = true then
           (recSlotRewireBatchCosted defaultProposerOps s2.cfg s2.stepCount
             { s2.mem with wiring := (updateSlotUtilitiesCosted s2.cfg s2.mem s2.prop.traces.x2Ema).val }
             (proposerRefreshScoresCosted defaultProposerOps s2.cfg w.iface.maxActions.word.toNat
@@ -562,8 +566,8 @@ private theorem updateRecUnitStats_equiv (cfg : Config) (actCount : Nat)
 
 private theorem findDeadRecVictim_eq (cfg : Config) (r1 r2 : RecState) (parity : Nat)
     (hR : CsluRecEquiv r1 r2) :
-    (findDeadRecVictimCosted cfg r1.dyn parity).val =
-    (findDeadRecVictimCosted cfg r2.dyn parity).val := by
+    (findDeadRecVictimCosted defaultCsluOps cfg r1.dyn parity).val =
+    (findDeadRecVictimCosted defaultCsluOps cfg r2.dyn parity).val := by
   unfold findDeadRecVictimCosted; simp only [costedBind_val, CostedWith.op_val, CostedWith.arrayToList_val]
   rw [hR.recUtilEq]
   congr 1
@@ -652,11 +656,11 @@ private theorem recUnitGtStep_stateEquiv (w : Acorn.Wire.WireInterface)
       fun (wb1, mh1, r1) (wb2, mh2, r2) parity ⟨hWb, hMh, hR⟩ => by
         dsimp only at hWb hMh hR
         simp only [costedBind_val]
-        have hV : (findDeadRecVictimCosted s1.cfg r1.dyn parity).val =
-            (findDeadRecVictimCosted s2.cfg r2.dyn parity).val := by
+        have hV : (findDeadRecVictimCosted defaultCsluOps s1.cfg r1.dyn parity).val =
+            (findDeadRecVictimCosted defaultCsluOps s2.cfg r2.dyn parity).val := by
           rw [hC1, hC2]; exact findDeadRecVictim_eq (Config.forWire w) r1 r2 parity hR
         rw [hV]
-        cases (findDeadRecVictimCosted s2.cfg r2.dyn parity).val with
+        cases (findDeadRecVictimCosted defaultCsluOps s2.cfg r2.dyn parity).val with
         | none => simp only [CostedWith.op_val]; exact ⟨hWb, hMh, hR⟩
         | some v =>
           unfold recResetUnitCosted; simp only [costedBind_val, CostedWith.op_val]

@@ -356,10 +356,12 @@ open Acorn.R2A2Cap
         fun (fm', fv', ru', age') =>
           CostedWith.op .utilUpdate { fMean := fm', fVar := fv', rankUtil := ru', unitAge := age' }
 
-@[expose, noinline] def findBankPoolVictimCosted (cfg : Config) (actCount uStart count : Nat)
+@[expose, noinline] def findBankPoolVictimCosted (ops : CsluOps) (cfg : Config)
+    (actCount uStart count : Nat)
     (betaNl : Array Binary32) (st : Acorn.R2A2Cap.UnitStats) :
     CostedWith CsluSite (Option Nat) :=
   let bCfg := cfg.baseCfg
+  let rOps := r2a2OpsFor ops cfg
   let actF := Binary32.ofUInt64 (max 1 actCount).toUInt64
   CostedWith.bind
     (foldNatCosted count (Array.mkEmpty count, Array.mkEmpty count) fun (mA, pU) idx =>
@@ -372,11 +374,11 @@ open Acorn.R2A2Cap
           CostedWith.op .gtVictim (mA.push (admitNonneg32 (sumA.div actF)), pU.push (getB32 st.rankUtil u)))
     fun (meanAlphas, poolUtils) =>
       CostedWith.bind (CostedWith.arrayToList meanAlphas) fun mList =>
-        CostedWith.bind (median32Costed defaultR2A2CapOps mList) fun medA =>
+        CostedWith.bind (median32Costed rOps mList) fun medA =>
           CostedWith.bind (CostedWith.arrayToList poolUtils) fun uList =>
-            CostedWith.bind (median32Costed defaultR2A2CapOps uList) fun medU =>
+            CostedWith.bind (median32Costed rOps uList) fun medU =>
               CostedWith.bind
-                (foldNatCosted count (none : Option (Nat × Binary32)) fun best? idx =>
+                (foldNatCosted count (none : Option (Nat × Int)) fun best? idx =>
                   let u := uStart + idx
                   let ru := getB32 st.rankUtil u
                   let q : GtQuery32 :=
@@ -388,9 +390,10 @@ open Acorn.R2A2Cap
                       accrualReady := true }
                   let next :=
                     if gtEligible32 bCfg q then
+                      let qRu := gtTieBucket ru defaultBankTieScale64
                       match best? with
-                      | none => some (u, ru)
-                      | some (_, bRu) => if ru.less bRu then some (u, ru) else best?
+                      | none => some (u, qRu)
+                      | some (_, bq) => if qRu < bq then some (u, qRu) else best?
                     else best?
                   CostedWith.op .gtVictim next)
                 fun best? => CostedWith.op .scalarOp (best?.map Prod.fst)
@@ -451,7 +454,7 @@ open Acorn.R2A2Cap
     (fun _ => CostedWith.op .scalarOp (state, acc1, none))
     (fun _ =>
       CostedWith.bind
-        (findBankPoolVictimCosted cfg w.iface.maxActions.word.toNat uStart count state.head.betaNl state.stats)
+        (findBankPoolVictimCosted ops cfg w.iface.maxActions.word.toNat uStart count state.head.betaNl state.stats)
         fun victim? =>
           match victim? with
           | none => CostedWith.op .scalarOp (state, acc1, none)
@@ -534,7 +537,7 @@ open Acorn.R2A2Cap
             state.head.wLin state.prop)
           fun prop1 =>
             CostedWith.bind
-              (CostedWith.ite (decide (512 ≤ state.stepCount))
+              (CostedWith.ite (decide (cfg.proposer.minSlotAge ≤ state.stepCount))
                 (fun _ => recSlotRewireBatchCosted pOps cfg state.stepCount rec1 prop1)
                 (fun _ => CostedWith.op .scalarOp rec1))
               fun rec2 =>
@@ -559,7 +562,7 @@ open Acorn.R2A2Cap
         (fun _ =>
           CostedWith.bind
             (foldNatCosted 2 (state.head.wBias, state.memHead, rec1) fun (wb, mh, rCur) parity =>
-              CostedWith.bind (findDeadRecVictimCosted cfg rCur.dyn parity) fun victim? =>
+              CostedWith.bind (findDeadRecVictimCosted ops cfg rCur.dyn parity) fun victim? =>
                 match victim? with
                 | none => CostedWith.op .scalarOp (wb, mh, rCur)
                 | some v =>
@@ -844,7 +847,7 @@ private theorem runBankGtPool_stepCount (ops : CsluOps) {w : Acorn.Wire.WireInte
   split
   · simp only [CostedWith.op_val]
   · rw [costedBind_val]
-    cases (findBankPoolVictimCosted state.cfg w.iface.maxActions.word.toNat uStart count
+    cases (findBankPoolVictimCosted ops state.cfg w.iface.maxActions.word.toNat uStart count
       state.head.betaNl state.stats).val with
     | none => simp only [CostedWith.op_val]
     | some _ => simp only [costedBind_val, CostedWith.op_val]

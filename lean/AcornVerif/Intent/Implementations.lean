@@ -327,6 +327,38 @@ theorem csluView_nonConstant_dupSlotIndices :
       CsluImplementation.csluView csluImplementation.subject :=
   csluImplementation.nonConstant_of_refuted csluView_refutes_dupSlotIndices
 
+theorem csluView_refutes_unweightedStepScale :
+    ¬ csluDeliverable.record.Meets
+      (CsluImplementation.csluView CsluImplementation.unweightedStepScaleKernel) :=
+  CsluImplementation.csluView_refutes_unweightedStepScale
+
+theorem csluView_no_unweightedStepScale_impl :
+    ¬ ∃ v : ImplementationVia csluDeliverable CsluImplementation.csluView,
+      @Eq CsluImplementation.CsluKernelFn v.subject
+        CsluImplementation.unweightedStepScaleKernel :=
+  ImplementationVia.refutes csluView_refutes_unweightedStepScale
+
+theorem csluView_nonConstant_unweightedStepScale :
+    CsluImplementation.csluView CsluImplementation.unweightedStepScaleKernel ≠
+      CsluImplementation.csluView csluImplementation.subject :=
+  csluImplementation.nonConstant_of_refuted csluView_refutes_unweightedStepScale
+
+theorem csluView_refutes_signOnlyNormStep :
+    ¬ csluDeliverable.record.Meets
+      (CsluImplementation.csluView CsluImplementation.signOnlyNormStepKernel) :=
+  CsluImplementation.csluView_refutes_signOnlyNormStep
+
+theorem csluView_no_signOnlyNormStep_impl :
+    ¬ ∃ v : ImplementationVia csluDeliverable CsluImplementation.csluView,
+      @Eq CsluImplementation.CsluKernelFn v.subject
+        CsluImplementation.signOnlyNormStepKernel :=
+  ImplementationVia.refutes csluView_refutes_signOnlyNormStep
+
+theorem csluView_nonConstant_signOnlyNormStep :
+    CsluImplementation.csluView CsluImplementation.signOnlyNormStepKernel ≠
+      CsluImplementation.csluView csluImplementation.subject :=
+  csluImplementation.nonConstant_of_refuted csluView_refutes_signOnlyNormStep
+
 def r2a2CapImplementation :
     ImplementationVia r2a2CapDeliverable R2A2CapImplementation.r2a2CapView where
   subject := Acorn.R2A2Cap.r2a2CapKernel

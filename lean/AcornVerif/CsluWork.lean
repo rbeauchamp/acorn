@@ -666,9 +666,9 @@ private theorem updateBankUtilitiesCslu_within (cfg : Config) (actCount : Nat)
     csluMedianWork κ count +
     csluFoldWork κ count (κ .gtVictim) + κ .scalarOp
 
-private theorem findBankPoolVictim_within (cfg : Config) (actCount uStart count : Nat)
+private theorem findBankPoolVictim_within (ops : CsluOps) (cfg : Config) (actCount uStart count : Nat)
     (betaNl : Array Binary32) (stats : UnitStats) (κ : CostsOf CsluSite) :
-    (findBankPoolVictimCosted cfg actCount uStart count betaNl stats).Within κ
+    (findBankPoolVictimCosted ops cfg actCount uStart count betaNl stats).Within κ
       (findBankPoolVictimWork κ count actCount) := by
   unfold findBankPoolVictimCosted findBankPoolVictimWork
   dsimp only
@@ -718,11 +718,11 @@ private theorem findBankPoolVictim_within (cfg : Config) (actCount uStart count 
     · apply bind_within'
       · exact CostedWith.arrayToList_within _ κ
       · apply bind_within'
-        · exact median32_within defaultR2A2CapOps _ κ
+        · exact median32_within (r2a2OpsFor ops cfg) _ κ
         · apply bind_within'
           · exact CostedWith.arrayToList_within _ κ
           · apply bind_within'
-            · exact median32_within defaultR2A2CapOps _ κ
+            · exact median32_within (r2a2OpsFor ops cfg) _ κ
             · apply bind_within'
               · exact foldNat_within count _ _ κ (κ .gtVictim)
                   (fun _ _ => CostedWith.op_within .gtVictim _ κ)
@@ -804,8 +804,8 @@ private theorem runBankGtPool_within {w : Acorn.Wire.WireInterface} (ops : CsluO
     (fun _ => ?_)
   apply CostedWith.Within.mono
   · apply bind_within'
-    · exact findBankPoolVictim_within state.cfg w.iface.maxActions.word.toNat uStart count _ _ κ
-    · cases (findBankPoolVictimCosted state.cfg w.iface.maxActions.word.toNat uStart count
+    · exact findBankPoolVictim_within ops state.cfg w.iface.maxActions.word.toNat uStart count _ _ κ
+    · cases (findBankPoolVictimCosted ops state.cfg w.iface.maxActions.word.toNat uStart count
           state.head.betaNl state.stats).val with
       | none =>
         exact (CostedWith.op_within .scalarOp _ κ).mono
@@ -1053,9 +1053,9 @@ private theorem updateRecUnitStats_within (cfg : Config) (actCount : Nat) (rec :
     csluMedianWork κ cfg.memUnits +
     csluFoldWork κ cfg.memUnits (κ .gtVictim) + κ .scalarOp
 
-private theorem findDeadRecVictim_within (cfg : Config) (dyn : RecDyn) (parity : Nat)
+private theorem findDeadRecVictim_within (ops : CsluOps) (cfg : Config) (dyn : RecDyn) (parity : Nat)
     (κ : CostsOf CsluSite) :
-    (findDeadRecVictimCosted cfg dyn parity).Within κ (findDeadRecVictimWork κ cfg) := by
+    (findDeadRecVictimCosted ops cfg dyn parity).Within κ (findDeadRecVictimWork κ cfg) := by
   unfold findDeadRecVictimCosted findDeadRecVictimWork
   dsimp only
   have hSz : ∀ (rem j : Nat) (acc : Array Binary32 × Binary32),
@@ -1099,7 +1099,7 @@ private theorem findDeadRecVictim_within (cfg : Config) (dyn : RecDyn) (parity :
     · apply bind_within'
       · exact CostedWith.arrayToList_within _ κ
       · apply bind_within'
-        · exact median32_within defaultR2A2CapOps _ κ
+        · exact median32_within (r2a2OpsFor ops cfg) _ κ
         · apply bind_within'
           · exact foldNat_within cfg.memUnits _ _ κ (κ .gtVictim)
               (fun _ _ => CostedWith.op_within .gtVictim _ κ)
@@ -1211,8 +1211,8 @@ private theorem recUnitGt_within {w : Acorn.Wire.WireInterface} (ops : CsluOps)
                   max (κ .scalarOp) (recResetUnitWork κ state.cfg w.iface.maxActions.word.toNat))
                 fun acc parity => ?_
               apply bind_within'
-              · exact findDeadRecVictim_within state.cfg acc.2.2.dyn parity κ
-              · cases (findDeadRecVictimCosted state.cfg acc.2.2.dyn parity).val with
+              · exact findDeadRecVictim_within ops state.cfg acc.2.2.dyn parity κ
+              · cases (findDeadRecVictimCosted ops state.cfg acc.2.2.dyn parity).val with
                 | none => exact (CostedWith.op_within .scalarOp _ κ).mono (Nat.le_max_left _ _)
                 | some v =>
                   exact (recResetUnit_within ops state.cfg w.iface.maxActions.word.toNat v _ _ _ _ _ κ).mono
@@ -1254,7 +1254,7 @@ private theorem stepCorePostLearn_within (ops : CsluOps) (pOps : ProposerOps)
     split
     · simp only [CostedWith.op_val]
     · rw [costedBind_val]
-      cases (findBankPoolVictimCosted s.cfg w.iface.maxActions.word.toNat uStart count
+      cases (findBankPoolVictimCosted ops s.cfg w.iface.maxActions.word.toNat uStart count
         s.head.betaNl s.stats).val with
       | none => simp only [CostedWith.op_val]
       | some _ => simp only [costedBind_val, CostedWith.op_val]

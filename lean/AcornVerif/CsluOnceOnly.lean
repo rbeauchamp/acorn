@@ -335,21 +335,22 @@ private theorem getU32_setU32_ne (arr : Array UInt32) (u i : Nat) (v : UInt32) (
       simp only [hi, hi', ↓reduceDIte]
   · rfl
 
-private theorem findBankPoolVictim_range (cfg : Acorn.Cslu.Config) (actCount uStart count : Nat)
-    (betaNl : Array Binary32) (st : Acorn.R2A2Cap.UnitStats) (u : Nat)
-    (hSome : (findBankPoolVictimCosted cfg actCount uStart count betaNl st).val = some u) :
+private theorem findBankPoolVictim_range (ops : CsluOps) (cfg : Acorn.Cslu.Config)
+    (actCount uStart count : Nat) (betaNl : Array Binary32) (st : Acorn.R2A2Cap.UnitStats)
+    (u : Nat)
+    (hSome : (findBankPoolVictimCosted ops cfg actCount uStart count betaNl st).val = some u) :
     uStart ≤ u ∧ u < uStart + count := by
   unfold findBankPoolVictimCosted at hSome
   simp only [costedBind_val, CostedWith.op_val] at hSome
   rcases Option.map_eq_some_iff.mp hSome with ⟨v, hV, rfl⟩
   have hInv :
-      ∀ (f : Option (Nat × Binary32) → Nat → CostedWith CsluSite (Option (Nat × Binary32))),
+      ∀ (f : Option (Nat × Int) → Nat → CostedWith CsluSite (Option (Nat × Int))),
       (∀ k best? v', (f best? k).val = some v' → v'.1 = uStart + k ∨ best? = some v') →
-      ∀ v', (foldNatCosted count (none : Option (Nat × Binary32)) f).val = some v' →
+      ∀ v', (foldNatCosted count (none : Option (Nat × Int)) f).val = some v' →
         uStart ≤ v'.1 ∧ v'.1 < uStart + count := by
     intro f hf
     exact foldNatCosted_cslu_indexed
-      (fun k (best? : Option (Nat × Binary32)) =>
+      (fun k (best? : Option (Nat × Int)) =>
         ∀ v', best? = some v' → uStart ≤ v'.1 ∧ v'.1 < uStart + k)
       count none f (fun _ h => by cases h)
       (fun k best? hPrev v' hNext => by
@@ -443,13 +444,13 @@ private theorem runBankGtPool_bankResetCnt {w : WireInterface} (state : CsluStat
   · rw [CostedWith.op_val]
     exact ⟨fun _ => rfl, fun _ h => by cases h⟩
   · rw [costedBind_val]
-    cases hVic : (findBankPoolVictimCosted state.cfg w.iface.maxActions.word.toNat uStart count
-        state.head.betaNl state.stats).val with
+    cases hVic : (findBankPoolVictimCosted defaultCsluOps state.cfg w.iface.maxActions.word.toNat
+        uStart count state.head.betaNl state.stats).val with
     | none =>
       rw [CostedWith.op_val]
       exact ⟨fun _ => rfl, fun _ h => by cases h⟩
     | some v =>
-      have hRange := findBankPoolVictim_range state.cfg w.iface.maxActions.word.toNat
+      have hRange := findBankPoolVictim_range defaultCsluOps state.cfg w.iface.maxActions.word.toNat
         uStart count state.head.betaNl state.stats v hVic
       have hCrEq :
           (CostedWith.ite isCross

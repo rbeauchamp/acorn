@@ -369,7 +369,8 @@ open Acorn.R2A2Cap
     fun (hm', hv', ru', ra') =>
       CostedWith.op .utilUpdate { d with hMean := hm', hVar := hv', recUtil := ru', recAge := ra' }
 
-@[expose, noinline] def findDeadRecVictimCosted (cfg : Config) (dyn : RecDyn) (parity : Nat) :
+@[expose, noinline] def findDeadRecVictimCosted (ops : CsluOps) (cfg : Config)
+    (dyn : RecDyn) (parity : Nat) :
     CostedWith CsluSite (Option Nat) :=
   let h := cfg.memUnits
   CostedWith.bind
@@ -383,10 +384,10 @@ open Acorn.R2A2Cap
       CostedWith.op .gtVictim next)
     fun (poolArr, poolMax) =>
       CostedWith.bind (CostedWith.arrayToList poolArr) fun poolList =>
-        CostedWith.bind (median32Costed defaultR2A2CapOps poolList) fun medU =>
+        CostedWith.bind (median32Costed (r2a2OpsFor ops cfg) poolList) fun medU =>
           let relThr := admitNonneg32 (defaultDeadRel.mul poolMax)
           CostedWith.bind
-            (foldNatCosted h (none : Option (Nat × Binary32)) fun best? i =>
+            (foldNatCosted h (none : Option (Nat × Int)) fun best? i =>
               let next :=
                 if i % 2 == parity && decide (6000 ≤ getNat dyn.recAge i) then
                   let u := admitNonneg32 (getB32 dyn.recUtil i)
@@ -394,9 +395,10 @@ open Acorn.R2A2Cap
                   let isDead := u.less defaultDeadAbs ||
                     (defaultDeadPoolMax.less poolMax && u.less relThr)
                   if leMed && isDead then
+                    let qU := gtTieBucket u defaultRecTieScale64
                     match best? with
-                    | none => some (i, u)
-                    | some (_, bu) => if u.less bu then some (i, u) else best?
+                    | none => some (i, qU)
+                    | some (_, bq) => if qU < bq then some (i, qU) else best?
                   else best?
                 else best?
               CostedWith.op .gtVictim next)
