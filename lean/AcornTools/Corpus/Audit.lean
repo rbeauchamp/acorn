@@ -293,13 +293,20 @@ def prepare (documentsOnly : Bool := false) (repoRoot : System.FilePath := ".") 
     | .error err => throw err
   return { tracked, documents }
 
+def isPinnedHistoricalStudyDoc (path : String) : Bool :=
+  match splitSlashChars path.toList [] with
+  | ["docs", "studies", slug, file] =>
+    (file == "protocol.md" || file == "results.md") &&
+      AcornStudyAudit.immutableCompletedBand2Pins.any (fun pin => pin.studyId == slug)
+  | _ => false
+
 unsafe def verifyPrepared (prepared : PreparedCorpus) (selection : Array Lean.Name)
     (env? : Option Lean.Environment := none)
     (repoRoot : System.FilePath := ".") : IO Unit := do
   AcornTrackedFiles.ensureRegularDir repoRoot "lean"
   AcornDocument.check prepared.documents selection prepared.tracked
     (env? := env?) (allowDeferredHostApps := true) (skipDocs := ["docs/viewer-ux.md"])
-    (repoRoot := repoRoot)
+    (repoRoot := repoRoot) (skipSymbolResolution := isPinnedHistoricalStudyDoc)
 
 unsafe def finish (prepared : PreparedCorpus) (selection : Array Lean.Name)
     (documentsOnly : Bool := false) (env? : Option Lean.Environment := none)
@@ -333,6 +340,20 @@ private theorem selfCheck_isExcludedPrefix :
     isExcludedPrefix "packages/../.lake/foo" = false ∧
     isExcludedPrefix "packages/./.lake/foo" = false ∧
     isExcludedPrefix "packages//.lake/foo" = false := by
+  decide
+
+private theorem selfCheck_isPinnedHistoricalStudyDoc :
+    isPinnedHistoricalStudyDoc "docs/studies/v2-baseline-diagnostic/protocol.md" = true ∧
+    isPinnedHistoricalStudyDoc "docs/studies/v2-baseline-diagnostic/results.md" = true ∧
+    isPinnedHistoricalStudyDoc "docs/studies/r2a2cap-v2-band2-diagnostic/protocol.md" = true ∧
+    isPinnedHistoricalStudyDoc "docs/studies/r2a2cap-or4-band2-diagnostic/protocol.md" = true ∧
+    isPinnedHistoricalStudyDoc "docs/studies/new-study/protocol.md" = false ∧
+    isPinnedHistoricalStudyDoc "docs/studies/first-pass-vs-chance/protocol.md" = false ∧
+    isPinnedHistoricalStudyDoc "docs/studies/v2-baseline-diagnostic/sub/protocol.md" = false ∧
+    isPinnedHistoricalStudyDoc "docs/studies/v2-baseline-diagnostic/extra.md" = false ∧
+    isPinnedHistoricalStudyDoc "docs/studies/v2-baseline-diagnostic/raw-manifest.json" = false ∧
+    isPinnedHistoricalStudyDoc "docs/prior-art-review.md" = false ∧
+    isPinnedHistoricalStudyDoc "docs/design.md" = false := by
   decide
 
 end AcornCorpus

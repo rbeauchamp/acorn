@@ -1,6 +1,7 @@
 module
 
-public import AcornVerif.V2.AgentV2PerceivingFrame2Select
+public import AcornVerif.V2.AgentV2Frame2
+public import AcornVerif.Intent.Frame2Implementation
 
 @[expose] public section
 
@@ -11,23 +12,45 @@ open Acorn Acorn.Features Acorn.Poly Acorn.Checkpoint Acorn.Wire
 open AcornVerif.PolyKernel AcornVerif.Comparators AcornVerif.Frame2 AcornVerif.NonInterference
 open AcornVerif.Targets.TrackBRung
 open AcornVerif.V2.AgentV2Frame2
-open AcornVerif.V2.AgentV2PerceivingFrame2Select
 open AcornVerif.Intent.Decisions AcornVerif.Intent.Frame2 AcornVerif.Intent.Frame2.Linkage
 open AcornVerif.Intent.Frame2Implementation
 
-def perceivingEmptyObs : StructuredObs 1 0 where
+def perceivingProbeInterface : PolyInterface where
+  maxActions := ⟨2, by decide⟩
+  maxTokens := 0
+  maxScalars := 4
+  signalCount := 0
+
+def perceivingProbeWireInterface : WireInterface where
+  iface := perceivingProbeInterface
+  actionsBounded := by decide
+  tokensBounded := by decide
+  scalarsBounded := by decide
+  signalsBounded := by decide
+
+def perceivingNegOne32 : Binary32 := ⟨0xbf800000⟩
+
+theorem perceivingNegOne32_eq : perceivingNegOne32 = Binary32.one.negate := by decide
+
+def perceivingEmptyObs : StructuredObs 0 4 where
   tokens := []
-  tokensBounded := Nat.zero_le 1
-  scalars := Vector.replicate 0 ⟨Binary32.zero, by decide⟩
-  scalarMask := Vector.replicate 0 false
-
-def perceivingCueObs (word : SensorWord) : StructuredObs 1 0 where
-  tokens := [word]
   tokensBounded := le_rfl
-  scalars := Vector.replicate 0 ⟨Binary32.zero, by decide⟩
-  scalarMask := Vector.replicate 0 false
+  scalars := Vector.replicate 4 ⟨Binary32.zero, by decide⟩
+  scalarMask := Vector.replicate 4 false
 
-def perceivingProbePercept (obs : StructuredObs 1 0)
+def perceivingPlusObs : StructuredObs 0 4 where
+  tokens := []
+  tokensBounded := le_rfl
+  scalars := Vector.replicate 4 ⟨Binary32.one, by decide⟩
+  scalarMask := Vector.replicate 4 true
+
+def perceivingMinusObs : StructuredObs 0 4 where
+  tokens := []
+  tokensBounded := le_rfl
+  scalars := Vector.replicate 4 ⟨perceivingNegOne32, by decide⟩
+  scalarMask := Vector.replicate 4 true
+
+def perceivingProbePercept (obs : StructuredObs 0 4)
     (mask : ActionMask perceivingProbeInterface.maxActions) (reward : Binary32) :
     PolyPercept perceivingProbeInterface where
   obs := obs
@@ -37,29 +60,41 @@ def perceivingProbePercept (obs : StructuredObs 1 0)
 
 def perceivingProbeStart : ℕ × Fin 2 := (0, ⟨0, by decide⟩)
 
+def perceivingProbeStep (s : ℕ × Fin 2) (a : Fin 2) : ℕ × Fin 2 :=
+  match s.1 with
+  | 0 => (1, a)
+  | _ => (s.1 + 1, s.2)
+
+def perceivingProbeObs (hasCue : Bool) (s : ℕ × Fin 2) : StructuredObs 0 4 :=
+  match s.1 with
+  | 0 => perceivingPlusObs
+  | 1 => perceivingMinusObs
+  | 2 => perceivingEmptyObs
+  | 3 => perceivingEmptyObs
+  | 4 => perceivingEmptyObs
+  | _ => if hasCue then perceivingMinusObs else perceivingPlusObs
+
+def perceivingProbeMask (s : ℕ × Fin 2) : ActionMask perceivingProbeInterface.maxActions :=
+  match s.1 with
+  | 0 => ActionMask.all perceivingProbeInterface.maxActions
+  | 1 => singletonMask2 (otherFin2 s.2)
+  | 2 => singletonMask2 (otherFin2 s.2)
+  | 3 => singletonMask2 s.2
+  | 4 => singletonMask2 (otherFin2 s.2)
+  | _ => ActionMask.all perceivingProbeInterface.maxActions
+
+def perceivingProbeReward (t1 : Fin 2) (s : ℕ × Fin 2) : Binary32 :=
+  match s.1 with
+  | 1 => if s.2 = t1 then Binary32.one else perceivingNegOne32
+  | 2 => if s.2 = t1 then Binary32.one else perceivingNegOne32
+  | _ => Binary32.zero
+
 def perceivingProbeWorld (idx : Fin 2 × Bool) : PolyWorld perceivingProbeInterface where
   State := ℕ × Fin 2
-  step s a := if s.1 = 0 then (1, a) else (s.1 + 1, s.2)
+  step := perceivingProbeStep
   percept s :=
-    if s.1 = 0 then
-      perceivingProbePercept perceivingEmptyObs
-        (ActionMask.all perceivingProbeInterface.maxActions) Binary32.zero
-    else if s.1 = 1 then
-      perceivingProbePercept perceivingEmptyObs
-        (singletonMask2 (otherFin2 s.2))
-        (if s.2 = idx.1 then b32_30 else b32_neg30)
-    else if s.1 = 2 then
-      perceivingProbePercept (if idx.2 then perceivingCueObs perceivingCueToken
-          else perceivingEmptyObs)
-        (ActionMask.all perceivingProbeInterface.maxActions) Binary32.zero
-    else if s.1 = 3 then
-      perceivingProbePercept (if idx.2 then perceivingCueObs perceivingCueToken
-          else perceivingEmptyObs)
-        (ActionMask.all perceivingProbeInterface.maxActions) b32_neg16
-    else
-      perceivingProbePercept (if idx.2 then perceivingCueObs perceivingCueToken
-          else perceivingEmptyObs)
-        (ActionMask.all perceivingProbeInterface.maxActions) Binary32.zero
+    perceivingProbePercept (perceivingProbeObs idx.2 s)
+      (perceivingProbeMask s) (perceivingProbeReward idx.1 s)
 
 def perceivingProbeClass : PolyWorldClass perceivingProbeInterface where
   Index := Fin 2 × Bool
@@ -70,7 +105,7 @@ theorem perceivingProbeWorld_inj {i j : Fin 2 × Bool}
     (hw : perceivingProbeWorld i = perceivingProbeWorld j) : i = j := by
   injection hw with _ _ hPer
   have hP := congrArg (fun f => (f (1, ⟨0, by decide⟩)).reward) hPer
-  have hO := congrArg (fun f => (f (2, ⟨0, by decide⟩)).obs.tokens) hPer
+  have hO := congrArg (fun f => ((f (5, ⟨0, by decide⟩)).obs.scalars.get ⟨0, by decide⟩).value) hPer
   rcases i with ⟨t1, c1⟩
   rcases j with ⟨t2, c2⟩
   have ht : t1 = t2 := by
@@ -82,14 +117,14 @@ theorem perceivingProbeWorld_inj {i j : Fin 2 × Bool}
       · exact Or.inr rfl
     rcases h01 t1 with rfl | rfl <;> rcases h01 t2 with rfl | rfl
     · exact hNe rfl
-    · change b32_30 = b32_neg30 at hP; exact absurd hP (by decide)
-    · change b32_neg30 = b32_30 at hP; exact absurd hP (by decide)
+    · change Binary32.one = perceivingNegOne32 at hP; exact absurd hP (by decide)
+    · change perceivingNegOne32 = Binary32.one at hP; exact absurd hP (by decide)
     · exact hNe rfl
   have hc : c1 = c2 := by
     cases c1 <;> cases c2
     · rfl
-    · change [] = [perceivingCueToken] at hO; exact absurd hO (by decide)
-    · change [perceivingCueToken] = [] at hO; exact absurd hO (by decide)
+    · change Binary32.one = perceivingNegOne32 at hO; exact absurd hO (by decide)
+    · change perceivingNegOne32 = Binary32.one at hO; exact absurd hO (by decide)
     · rfl
   subst ht; subst hc; rfl
 
@@ -98,15 +133,15 @@ def perceivingGoalAction (idx : Fin 2 × Bool) : Fin 2 :=
 
 def perceivingProbeTask : PolyTask perceivingProbeInterface where
   family := perceivingProbeClass
-  horizon := 4
-  Goal idx tr := (tr 4).2.val = (perceivingGoalAction idx).val
-  withinHorizon _ tr₁ tr₂ hEq holds := by rw [← hEq 4 le_rfl]; exact holds
+  horizon := 5
+  Goal idx tr := (tr 5).2.val = (perceivingGoalAction idx).val
+  withinHorizon _ tr₁ tr₂ hEq holds := by rw [← hEq 5 le_rfl]; exact holds
   sameWorld first second hw _ _ holds := by
     have hEq := perceivingProbeWorld_inj hw; subst hEq; exact holds
 
 def perceivingProbeRegret (idx : Fin 2 × Bool) (_horizon : ℕ)
     (tr : ℕ → (perceivingProbeWorld idx).State × PolyAction perceivingProbeInterface) : ℚ :=
-  if (tr 4).2.val = (perceivingGoalAction idx).val then 0 else 1
+  if (tr 5).2.val = (perceivingGoalAction idx).val then 0 else 1
 
 def perceivingProbeExpectedRegretSpec {Seed : Type} (dist : AcornVerif.Frame2.SeedDist Seed)
     (boundVal : ℚ) :
@@ -114,53 +149,61 @@ def perceivingProbeExpectedRegretSpec {Seed : Type} (dist : AcornVerif.Frame2.Se
   dist := dist
   regret := perceivingProbeRegret
   regretNonneg _ _ _ := by unfold perceivingProbeRegret; split <;> norm_num
-  minHorizon := 4
-  withinHorizon _ _ hMin _ _ hEq := by unfold perceivingProbeRegret; rw [hEq 4 hMin]
+  minHorizon := 5
+  withinHorizon _ _ hMin _ _ hEq := by unfold perceivingProbeRegret; rw [hEq 5 hMin]
   bound _ := boundVal
   sameWorld first second hw _ _ _ := by have hEq := perceivingProbeWorld_inj hw; subst hEq; rfl
 
-theorem relabelStructuredObs_perceivingEmpty
-    (σ : PolyObsRelabel perceivingProbeInterface) :
-    relabelStructuredObs σ perceivingEmptyObs = perceivingEmptyObs := by
-  cases h : relabelStructuredObs σ perceivingEmptyObs with
+private theorem relabelStructuredObs_const_replicate
+    (σ : PolyObsRelabel perceivingProbeInterface) (v : UnitScalar) (m : Bool) :
+    let obs : StructuredObs 0 4 :=
+      ⟨[], le_rfl, Vector.replicate 4 v, Vector.replicate 4 m⟩
+    relabelStructuredObs σ obs = obs := by
+  dsimp only
+  cases h : relabelStructuredObs σ ⟨[], le_rfl, Vector.replicate 4 v, Vector.replicate 4 m⟩ with
   | mk toks _ scs sm =>
     have hT : toks = [] := by
       have h1 := congrArg StructuredObs.tokens h
-      simpa [relabelStructuredObs, perceivingEmptyObs, relabelTokens, permuteList] using h1.symm
-    have hS : scs = perceivingEmptyObs.scalars := by
-      apply Vector.ext; intro i hi; exact absurd hi (Nat.not_lt_zero i)
-    have hM : sm = perceivingEmptyObs.scalarMask := by
-      apply Vector.ext; intro i hi; exact absurd hi (Nat.not_lt_zero i)
-    subst hT; subst hS; subst hM; rfl
+      simpa [relabelStructuredObs, relabelTokens, permuteList] using h1.symm
+    have hS : scs = Vector.replicate 4 v := by
+      apply Vector.ext; intro i hi
+      have h1 := congrArg (fun o => o.scalars[i]'hi) h
+      dsimp only [relabelStructuredObs] at h1
+      rw [← h1, Vector.getElem_ofFn]
+      exact (Vector.getElem_replicate (σ.scalarPerm.invFun ⟨i, hi⟩).isLt).trans
+        (Vector.getElem_replicate hi).symm
+    have hM : sm = Vector.replicate 4 m := by
+      apply Vector.ext; intro i hi
+      have h1 := congrArg (fun o => o.scalarMask[i]'hi) h
+      dsimp only [relabelStructuredObs] at h1
+      rw [← h1, Vector.getElem_ofFn]
+      exact (Vector.getElem_replicate (σ.scalarPerm.invFun ⟨i, hi⟩).isLt).trans
+        (Vector.getElem_replicate hi).symm
+    subst hT; subst hS; subst hM; exact h
 
-theorem relabelStructuredObs_perceivingCue
-    (σ : PolyObsRelabel perceivingProbeInterface) (word : SensorWord) :
-    relabelStructuredObs σ (perceivingCueObs word) =
-      perceivingCueObs (relabelSensorWord σ word) := by
-  cases h : relabelStructuredObs σ (perceivingCueObs word) with
-  | mk toks _ scs sm =>
-    have hT : toks = [relabelSensorWord σ word] := by
-      have h1 := congrArg StructuredObs.tokens h
-      have hP : relabelTokens σ [word] = [relabelSensorWord σ word] := by
-        unfold relabelTokens
-        simpa only [List.map_cons, List.map_nil, List.length_singleton] using
-          permuteList_singleton (σ.tokenPerm 1) (relabelSensorWord σ word)
-      exact h1.symm.trans hP
-    have hS : scs = (perceivingCueObs (relabelSensorWord σ word)).scalars := by
-      apply Vector.ext; intro i hi; exact absurd hi (Nat.not_lt_zero i)
-    have hM : sm = (perceivingCueObs (relabelSensorWord σ word)).scalarMask := by
-      apply Vector.ext; intro i hi; exact absurd hi (Nat.not_lt_zero i)
-    subst hT; subst hS; subst hM; rfl
+theorem relabelStructuredObs_perceivingEmpty
+    (σ : PolyObsRelabel perceivingProbeInterface) :
+    relabelStructuredObs σ perceivingEmptyObs = perceivingEmptyObs :=
+  relabelStructuredObs_const_replicate σ ⟨Binary32.zero, by decide⟩ false
+
+theorem relabelStructuredObs_perceivingPlus
+    (σ : PolyObsRelabel perceivingProbeInterface) :
+    relabelStructuredObs σ perceivingPlusObs = perceivingPlusObs :=
+  relabelStructuredObs_const_replicate σ ⟨Binary32.one, by decide⟩ true
+
+theorem relabelStructuredObs_perceivingMinus
+    (σ : PolyObsRelabel perceivingProbeInterface) :
+    relabelStructuredObs σ perceivingMinusObs = perceivingMinusObs :=
+  relabelStructuredObs_const_replicate σ ⟨perceivingNegOne32, by decide⟩ true
 
 theorem relabelPolyPercept_perceiving
-    (σ : PolyObsRelabel perceivingProbeInterface) (obs : StructuredObs 1 0)
+    (σ : PolyObsRelabel perceivingProbeInterface) (obs : StructuredObs 0 4)
     (mask : ActionMask perceivingProbeInterface.maxActions) (reward : Binary32) :
     relabelPolyPercept σ (perceivingProbePercept obs mask reward) =
       perceivingProbePercept (relabelStructuredObs σ obs) mask reward := by
   cases h : relabelPolyPercept σ (perceivingProbePercept obs mask reward) with
   | mk o av rw sigs =>
-    have hO : o = relabelStructuredObs σ obs :=
-      (congrArg PolyPercept.obs h).symm
+    have hO : o = relabelStructuredObs σ obs := (congrArg PolyPercept.obs h).symm
     have hA : av = mask := (congrArg PolyPercept.available h).symm
     have hR : rw = reward := (congrArg PolyPercept.reward h).symm
     have hS : sigs = Vector.replicate 0 Binary32.zero := by
@@ -169,7 +212,7 @@ theorem relabelPolyPercept_perceiving
 
 theorem permutePolyPercept_perceiving
     (π : ActionPerm perceivingProbeInterface.maxActions.word.toNat)
-    (obs : StructuredObs 1 0)
+    (obs : StructuredObs 0 4)
     (mask : ActionMask perceivingProbeInterface.maxActions) (reward : Binary32) :
     permutePolyPercept π (perceivingProbePercept obs mask reward) =
       perceivingProbePercept obs (permuteActionMask π mask) reward := rfl
@@ -194,50 +237,93 @@ theorem perceivingProbeWorld_state_fst (idx : Fin 2 × Bool)
   | t + 1 => by
     have ih := perceivingProbeWorld_state_fst idx agent t
     set s := PolyKernel.stateAt (perceivingProbeWorld idx) agent perceivingProbeStart t
-    change ((perceivingProbeWorld idx).step s _).1 = t + 1
-    dsimp only [perceivingProbeWorld]
+    change (perceivingProbeStep s _).1 = t + 1
+    unfold perceivingProbeStep
     rw [ih]
-    by_cases h0 : t = 0
-    · subst h0; rfl
-    · simp [h0]
+    cases t <;> rfl
 
-theorem perceivingProbe_freezes12_same_action4 (hasCue : Bool)
+theorem perceivingProbeWorld_state_snd_eq (hasCue : Bool)
+    (agent : PolyAgent perceivingProbeInterface) :
+    ∀ t : ℕ, 1 ≤ t →
+      (PolyKernel.stateAt (perceivingProbeWorld (⟨0, by decide⟩, hasCue)) agent
+          perceivingProbeStart t).2 =
+        (PolyKernel.stateAt (perceivingProbeWorld (⟨1, by decide⟩, hasCue)) agent
+          perceivingProbeStart t).2
+  | 0, h => by omega
+  | 1, _ => by
+    have h0 : PolyKernel.actionAt (perceivingProbeWorld (⟨0, by decide⟩, hasCue)) agent
+        perceivingProbeStart 0 =
+        PolyKernel.actionAt (perceivingProbeWorld (⟨1, by decide⟩, hasCue)) agent
+          perceivingProbeStart 0 := by
+      have hP : (perceivingProbeWorld (⟨0, by decide⟩, hasCue)).percept perceivingProbeStart =
+          (perceivingProbeWorld (⟨1, by decide⟩, hasCue)).percept perceivingProbeStart :=
+        Eq.trans
+          (b := perceivingProbePercept perceivingPlusObs
+            (ActionMask.all perceivingProbeInterface.maxActions) Binary32.zero)
+          rfl rfl
+      change (agent.act agent.initial
+          ((perceivingProbeWorld (⟨0, by decide⟩, hasCue)).percept perceivingProbeStart)).1 =
+        (agent.act agent.initial
+          ((perceivingProbeWorld (⟨1, by decide⟩, hasCue)).percept perceivingProbeStart)).1
+      rw [hP]
+    exact h0
+  | t + 2, _ => by
+    have ih := perceivingProbeWorld_state_snd_eq hasCue agent (t + 1) (by omega)
+    have hF0 := perceivingProbeWorld_state_fst (⟨0, by decide⟩, hasCue) agent (t + 1)
+    have hF1 := perceivingProbeWorld_state_fst (⟨1, by decide⟩, hasCue) agent (t + 1)
+    set s0 := PolyKernel.stateAt (perceivingProbeWorld (⟨0, by decide⟩, hasCue)) agent
+      perceivingProbeStart (t + 1)
+    set s1 := PolyKernel.stateAt (perceivingProbeWorld (⟨1, by decide⟩, hasCue)) agent
+      perceivingProbeStart (t + 1)
+    change (perceivingProbeStep s0 _).2 = (perceivingProbeStep s1 _).2
+    unfold perceivingProbeStep
+    rw [hF0, hF1]
+    exact ih
+
+theorem perceivingProbe_freezes12_same_action5 (hasCue : Bool)
     (rival : PolyAgent perceivingProbeInterface)
     (frozen : PolyFreezesWithWindowOnClass perceivingProbeClass rival 1 2) :
     PolyKernel.actionAt (perceivingProbeWorld (⟨0, by decide⟩, hasCue)) rival
-        perceivingProbeStart 4 =
+        perceivingProbeStart 5 =
       PolyKernel.actionAt (perceivingProbeWorld (⟨1, by decide⟩, hasCue)) rival
-        perceivingProbeStart 4 := by
+        perceivingProbeStart 5 := by
+  have hP0 : (perceivingProbeWorld (⟨0, by decide⟩, hasCue)).percept perceivingProbeStart =
+      (perceivingProbeWorld (⟨1, by decide⟩, hasCue)).percept perceivingProbeStart :=
+    Eq.trans
+      (b := perceivingProbePercept perceivingPlusObs
+        (ActionMask.all perceivingProbeInterface.maxActions) Binary32.zero)
+      rfl rfl
   have hMem1 :
       PolyKernel.memoryAt (perceivingProbeWorld (⟨0, by decide⟩, hasCue)) rival
           perceivingProbeStart 1 =
         PolyKernel.memoryAt (perceivingProbeWorld (⟨1, by decide⟩, hasCue)) rival
-          perceivingProbeStart 1 := rfl
-  have hPerGe2 : ∀ (t1 : Fin 2) (t : ℕ), 2 ≤ t →
-      PolyKernel.perceptAt (perceivingProbeWorld (t1, hasCue)) rival perceivingProbeStart t =
-        perceivingProbePercept
-          (if hasCue then perceivingCueObs perceivingCueToken else perceivingEmptyObs)
-          (ActionMask.all perceivingProbeInterface.maxActions)
-          (if t = 3 then b32_neg16 else Binary32.zero) := by
-    intro t1 t ht
-    unfold PolyKernel.perceptAt
-    have hFst := perceivingProbeWorld_state_fst (t1, hasCue) rival t
-    set s := PolyKernel.stateAt (perceivingProbeWorld (t1, hasCue)) rival perceivingProbeStart t
-    change (perceivingProbeWorld (t1, hasCue)).percept s = _
-    dsimp only [perceivingProbeWorld]
-    rw [hFst]
-    have h0 : t ≠ 0 := by omega
-    have h1 : t ≠ 1 := by omega
-    simp only [h0, h1, ↓reduceIte]
-    by_cases h2 : t = 2
-    · subst h2; rfl
-    · simp only [h2, ↓reduceIte]
-      by_cases h3 : t = 3 <;> simp [h3]
-  refine (frozen (⟨0, by decide⟩, hasCue)).actionAt_eq_of_recent_eq (later := 3) hMem1
+          perceivingProbeStart 1 := by
+    change (rival.act rival.initial
+        ((perceivingProbeWorld (⟨0, by decide⟩, hasCue)).percept perceivingProbeStart)).2 =
+      (rival.act rival.initial
+        ((perceivingProbeWorld (⟨1, by decide⟩, hasCue)).percept perceivingProbeStart)).2
+    rw [hP0]
+  refine (frozen (⟨0, by decide⟩, hasCue)).actionAt_eq_of_recent_eq (later := 4) hMem1
     fun k hle hwin => ?_
-  have hkGe1 : 1 ≤ k := by omega
-  exact (hPerGe2 ⟨0, by decide⟩ (1 + k) (by omega)).trans
-    (hPerGe2 ⟨1, by decide⟩ (1 + k) (by omega)).symm
+  unfold PolyKernel.perceptAt
+  have hF0 := perceivingProbeWorld_state_fst (⟨0, by decide⟩, hasCue) rival (1 + k)
+  have hF1 := perceivingProbeWorld_state_fst (⟨1, by decide⟩, hasCue) rival (1 + k)
+  have hSnd := perceivingProbeWorld_state_snd_eq hasCue rival (1 + k) (by omega)
+  set s0 : ℕ × Fin 2 := PolyKernel.stateAt (perceivingProbeWorld (⟨0, by decide⟩, hasCue)) rival
+    perceivingProbeStart (1 + k)
+  set s1 : ℕ × Fin 2 := PolyKernel.stateAt (perceivingProbeWorld (⟨1, by decide⟩, hasCue)) rival
+    perceivingProbeStart (1 + k)
+  have hsEq : s0 = s1 := Prod.ext (hF0.trans hF1.symm) hSnd
+  change perceivingProbePercept (perceivingProbeObs hasCue s0)
+      (perceivingProbeMask s0) (perceivingProbeReward ⟨0, by decide⟩ s0) =
+    perceivingProbePercept (perceivingProbeObs hasCue s1)
+      (perceivingProbeMask s1) (perceivingProbeReward ⟨1, by decide⟩ s1)
+  rw [hsEq]
+  congr 1
+  obtain ⟨m, hm⟩ : ∃ m, s1.1 = m + 3 := ⟨k - 2, by omega⟩
+  unfold perceivingProbeReward
+  rw [hm]
+  exact Eq.trans (b := Binary32.zero) rfl rfl
 
 private theorem polyMemoryAt_eq_driven {piface : PolyInterface} (world : PolyWorld piface)
     (agent : PolyAgent piface) (start : world.State) :
@@ -264,25 +350,28 @@ private theorem perceivingProbeWorld_signal_eq (t1 : Fin 2) (s : ℕ × Fin 2) :
     ((perceivingProbeWorld (t1, false)).percept s).available =
       ((perceivingProbeWorld (t1, true)).percept s).available ∧
     ((perceivingProbeWorld (t1, false)).percept s).signals =
-      ((perceivingProbeWorld (t1, true)).percept s).signals := by
-  rcases s with ⟨n, a⟩
-  rcases n with _ | _ | _ | _ | n <;> exact ⟨rfl, rfl, rfl⟩
+      ((perceivingProbeWorld (t1, true)).percept s).signals :=
+  ⟨Eq.trans (b := perceivingProbeReward t1 s) rfl rfl,
+   Eq.trans (b := perceivingProbeMask s) rfl rfl,
+   Eq.trans (b := Vector.replicate 0 Binary32.zero) rfl rfl⟩
 
-theorem perceivingProbe_rewardOnly_same_action4 (t1 : Fin 2)
+theorem perceivingProbe_rewardOnly_same_action (t1 : Fin 2) (t0 : ℕ)
     (rival : PolyAgent perceivingProbeInterface)
     (hRO : PolyRunsAsRewardOnly perceivingProbeClass rival) :
-    PolyKernel.actionAt (perceivingProbeWorld (t1, false)) rival perceivingProbeStart 4 =
-      PolyKernel.actionAt (perceivingProbeWorld (t1, true)) rival perceivingProbeStart 4 := by
+    PolyKernel.actionAt (perceivingProbeWorld (t1, false)) rival perceivingProbeStart t0 =
+      PolyKernel.actionAt (perceivingProbeWorld (t1, true)) rival perceivingProbeStart t0 := by
   obtain ⟨shadow, hDriv, hShadow⟩ := hRO
   let w0 := perceivingProbeWorld (t1, false)
   let w1 := perceivingProbeWorld (t1, true)
   have hSt : ∀ t : ℕ, ∀ k ≤ t,
-      PolyKernel.stateAt w0 shadow perceivingProbeStart k =
-        PolyKernel.stateAt w1 shadow perceivingProbeStart k := by
+      @Eq (ℕ × Fin 2)
+        (PolyKernel.stateAt w0 shadow perceivingProbeStart k)
+        (PolyKernel.stateAt w1 shadow perceivingProbeStart k) := by
     intro t
     induction t with
     | zero =>
-      intro k hk; have hk0 : k = 0 := Nat.eq_zero_of_le_zero hk; subst hk0; rfl
+      intro k hk; have hk0 : k = 0 := Nat.eq_zero_of_le_zero hk; subst hk0
+      exact Eq.trans (b := perceivingProbeStart) rfl rfl
     | succ t ih =>
       intro k hk
       by_cases hLe : k ≤ t
@@ -294,27 +383,50 @@ theorem perceivingProbe_rewardOnly_same_action4 (t1 : Fin 2)
           rw [polyActionAt_eq_response w0 shadow perceivingProbeStart t,
             polyActionAt_eq_response w1 shadow perceivingProbeStart t]
           refine hDriv _ _ t fun j hj => ?_
-          unfold PolyKernel.perceptAt
-          rw [ih j hj]
+          have hS : @Eq (ℕ × Fin 2)
+              (PolyKernel.stateAt w0 shadow perceivingProbeStart j)
+              (PolyKernel.stateAt w1 shadow perceivingProbeStart j) := ih j hj
+          change ((w0.percept (PolyKernel.stateAt w0 shadow perceivingProbeStart j)).reward =
+              (w1.percept (PolyKernel.stateAt w1 shadow perceivingProbeStart j)).reward) ∧
+            ((w0.percept (PolyKernel.stateAt w0 shadow perceivingProbeStart j)).available =
+              (w1.percept (PolyKernel.stateAt w1 shadow perceivingProbeStart j)).available) ∧
+            ((w0.percept (PolyKernel.stateAt w0 shadow perceivingProbeStart j)).signals =
+              (w1.percept (PolyKernel.stateAt w1 shadow perceivingProbeStart j)).signals)
+          rw [hS]
           exact perceivingProbeWorld_signal_eq t1 _
-        change w0.step (PolyKernel.stateAt w0 shadow perceivingProbeStart t)
+        change perceivingProbeStep (PolyKernel.stateAt w0 shadow perceivingProbeStart t)
             (PolyKernel.actionAt w0 shadow perceivingProbeStart t) =
-          w1.step (PolyKernel.stateAt w1 shadow perceivingProbeStart t)
+          perceivingProbeStep (PolyKernel.stateAt w1 shadow perceivingProbeStart t)
             (PolyKernel.actionAt w1 shadow perceivingProbeStart t)
-        rw [ih t le_rfl, hActEq]; rfl
-  have hAct4 : PolyKernel.actionAt w0 shadow perceivingProbeStart 4 =
-      PolyKernel.actionAt w1 shadow perceivingProbeStart 4 := by
-    rw [polyActionAt_eq_response w0 shadow perceivingProbeStart 4,
-      polyActionAt_eq_response w1 shadow perceivingProbeStart 4]
-    refine hDriv _ _ 4 fun j hj => ?_
-    unfold PolyKernel.perceptAt
-    rw [hSt 4 j hj]
+        rw [ih t le_rfl, hActEq]
+  have hActT : PolyKernel.actionAt w0 shadow perceivingProbeStart t0 =
+      PolyKernel.actionAt w1 shadow perceivingProbeStart t0 := by
+    rw [polyActionAt_eq_response w0 shadow perceivingProbeStart t0,
+      polyActionAt_eq_response w1 shadow perceivingProbeStart t0]
+    refine hDriv _ _ t0 fun j hj => ?_
+    have hS : @Eq (ℕ × Fin 2)
+        (PolyKernel.stateAt w0 shadow perceivingProbeStart j)
+        (PolyKernel.stateAt w1 shadow perceivingProbeStart j) := hSt t0 j hj
+    change ((w0.percept (PolyKernel.stateAt w0 shadow perceivingProbeStart j)).reward =
+        (w1.percept (PolyKernel.stateAt w1 shadow perceivingProbeStart j)).reward) ∧
+      ((w0.percept (PolyKernel.stateAt w0 shadow perceivingProbeStart j)).available =
+        (w1.percept (PolyKernel.stateAt w1 shadow perceivingProbeStart j)).available) ∧
+      ((w0.percept (PolyKernel.stateAt w0 shadow perceivingProbeStart j)).signals =
+        (w1.percept (PolyKernel.stateAt w1 shadow perceivingProbeStart j)).signals)
+    rw [hS]
     exact perceivingProbeWorld_signal_eq t1 _
-  have hS0 : PolyKernel.actionAt w0 rival perceivingProbeStart 4 =
-      PolyKernel.actionAt w0 shadow perceivingProbeStart 4 := (hShadow (t1, false) 4).2
-  have hS1 : PolyKernel.actionAt w1 rival perceivingProbeStart 4 =
-      PolyKernel.actionAt w1 shadow perceivingProbeStart 4 := (hShadow (t1, true) 4).2
-  exact hS0.trans (hAct4.trans hS1.symm)
+  have hS0 : PolyKernel.actionAt w0 rival perceivingProbeStart t0 =
+      PolyKernel.actionAt w0 shadow perceivingProbeStart t0 := (hShadow (t1, false) t0).2
+  have hS1 : PolyKernel.actionAt w1 rival perceivingProbeStart t0 =
+      PolyKernel.actionAt w1 shadow perceivingProbeStart t0 := (hShadow (t1, true) t0).2
+  exact hS0.trans (hActT.trans hS1.symm)
+
+theorem perceivingProbe_rewardOnly_same_action5 (t1 : Fin 2)
+    (rival : PolyAgent perceivingProbeInterface)
+    (hRO : PolyRunsAsRewardOnly perceivingProbeClass rival) :
+    PolyKernel.actionAt (perceivingProbeWorld (t1, false)) rival perceivingProbeStart 5 =
+      PolyKernel.actionAt (perceivingProbeWorld (t1, true)) rival perceivingProbeStart 5 :=
+  perceivingProbe_rewardOnly_same_action t1 5 rival hRO
 
 theorem perceivingProbe_freezes12_not_both (hasCue : Bool)
     (rival : PolyAgent perceivingProbeInterface)
@@ -326,11 +438,11 @@ theorem perceivingProbe_freezes12_not_both (hasCue : Bool)
           (polyTraceOf (perceivingProbeWorld (⟨1, by decide⟩, hasCue)) rival
             perceivingProbeStart)) := by
   rintro ⟨h0, h1⟩
-  have hEq := perceivingProbe_freezes12_same_action4 hasCue rival frozen
+  have hEq := perceivingProbe_freezes12_same_action5 hasCue rival frozen
   change (PolyKernel.actionAt (perceivingProbeWorld (⟨0, by decide⟩, hasCue)) rival
-    perceivingProbeStart 4).val = (perceivingGoalAction (⟨0, by decide⟩, hasCue)).val at h0
+    perceivingProbeStart 5).val = (perceivingGoalAction (⟨0, by decide⟩, hasCue)).val at h0
   change (PolyKernel.actionAt (perceivingProbeWorld (⟨1, by decide⟩, hasCue)) rival
-    perceivingProbeStart 4).val = (perceivingGoalAction (⟨1, by decide⟩, hasCue)).val at h1
+    perceivingProbeStart 5).val = (perceivingGoalAction (⟨1, by decide⟩, hasCue)).val at h1
   rw [hEq] at h0
   cases hasCue <;> simp [perceivingGoalAction, otherFin2] at h0 h1 <;> omega
 
@@ -342,11 +454,11 @@ theorem perceivingProbe_rewardOnly_not_both (t1 : Fin 2)
        perceivingProbeTask.Goal (t1, true)
           (polyTraceOf (perceivingProbeWorld (t1, true)) rival perceivingProbeStart)) := by
   rintro ⟨h0, h1⟩
-  have hEq := perceivingProbe_rewardOnly_same_action4 t1 rival hRO
+  have hEq := perceivingProbe_rewardOnly_same_action5 t1 rival hRO
   change (PolyKernel.actionAt (perceivingProbeWorld (t1, false)) rival
-    perceivingProbeStart 4).val = (perceivingGoalAction (t1, false)).val at h0
+    perceivingProbeStart 5).val = (perceivingGoalAction (t1, false)).val at h0
   change (PolyKernel.actionAt (perceivingProbeWorld (t1, true)) rival
-    perceivingProbeStart 4).val = (perceivingGoalAction (t1, true)).val at h1
+    perceivingProbeStart 5).val = (perceivingGoalAction (t1, true)).val at h1
   rw [hEq] at h0
   have hNe : t1.val ≠ (otherFin2 t1).val := fun h => otherFin2_ne t1 (Fin.ext h.symm)
   simp only [perceivingGoalAction, Bool.false_eq_true, ↓reduceIte] at h0 h1
@@ -584,7 +696,7 @@ theorem perceivingProbe_unionRivalMixture_regret_fails
       (perceivingProbeTrivialWiring maxBytes maxEncode maxDecode maxMem hB hE hD hM)
       rivalDist rival) :
     ¬ PolyMeetsExpectedRegret
-      (((perceivingProbeExpectedRegretSpec dist boundVal).upTo 4).withDist rivalDist)
+      (((perceivingProbeExpectedRegretSpec dist boundVal).upTo 5).withDist rivalDist)
       rival := by
   intro hMet
   let i00 : Fin 2 × Bool := (⟨0, by decide⟩, false)
@@ -592,20 +704,20 @@ theorem perceivingProbe_unionRivalMixture_regret_fails
   let i01 : Fin 2 × Bool := (⟨0, by decide⟩, true)
   let i11 : Fin 2 × Bool := (⟨1, by decide⟩, true)
   let rOf : (Fin 2 × Bool) → RivalSeed → ℚ := fun idx s =>
-    perceivingProbeRegret idx 4
+    perceivingProbeRegret idx 5
       (polyTraceOf (perceivingProbeWorld idx) (rival.agent s) perceivingProbeStart)
   have h00 : rivalDist.expect (rOf i00) ≤ boundVal := by
     simpa [PolyExpectedRegretSpec.upTo, PolyExpectedRegretSpec.withDist,
-      perceivingProbeExpectedRegretSpec, perceivingProbeClass, rOf] using hMet i00 4 le_rfl
+      perceivingProbeExpectedRegretSpec, perceivingProbeClass, rOf] using hMet i00 5 le_rfl
   have h10 : rivalDist.expect (rOf i10) ≤ boundVal := by
     simpa [PolyExpectedRegretSpec.upTo, PolyExpectedRegretSpec.withDist,
-      perceivingProbeExpectedRegretSpec, perceivingProbeClass, rOf] using hMet i10 4 le_rfl
+      perceivingProbeExpectedRegretSpec, perceivingProbeClass, rOf] using hMet i10 5 le_rfl
   have h01 : rivalDist.expect (rOf i01) ≤ boundVal := by
     simpa [PolyExpectedRegretSpec.upTo, PolyExpectedRegretSpec.withDist,
-      perceivingProbeExpectedRegretSpec, perceivingProbeClass, rOf] using hMet i01 4 le_rfl
+      perceivingProbeExpectedRegretSpec, perceivingProbeClass, rOf] using hMet i01 5 le_rfl
   have h11 : rivalDist.expect (rOf i11) ≤ boundVal := by
     simpa [PolyExpectedRegretSpec.upTo, PolyExpectedRegretSpec.withDist,
-      perceivingProbeExpectedRegretSpec, perceivingProbeClass, rOf] using hMet i11 4 le_rfl
+      perceivingProbeExpectedRegretSpec, perceivingProbeClass, rOf] using hMet i11 5 le_rfl
   have hSum : (2 : ℚ) ≤ rivalDist.expect (rOf i00) + rivalDist.expect (rOf i10) +
       rivalDist.expect (rOf i01) + rivalDist.expect (rOf i11) := by
     have hTwo : (2 : ℚ) = ∑ s ∈ rivalDist.support, 2 * rivalDist.weight s := by
@@ -674,7 +786,7 @@ def perceivingWireFactoryDetView (AgentState : WireInterface → Type)
     (env : AcornVerif.Intent.Frame2.ResourceEnvelope) (seed : UInt64)
     (factory : PolyWireFactory AgentState) : AcornVerif.Intent.Frame2.Evaluation :=
   perceivingWireEval (.deterministic
-    { Seed := Unit, horizon := 4, cutoff := 1, freezeWindow := 2
+    { Seed := Unit, horizon := 5, cutoff := 1, freezeWindow := 2
       Goal := perceivingProbeTask.Goal
       envelope := env, publicSolvers := perceivingProbeIntentPublicSolvers
       naiveWiring := perceivingProbeIntentNaiveWiring
@@ -689,7 +801,7 @@ def perceivingWireFactoryHighProbView (AgentState : WireInterface → Type)
     (dist : AcornVerif.Intent.Frame2.SeedDist UInt64) (failBound : Rat)
     (factory : PolyWireFactory AgentState) : AcornVerif.Intent.Frame2.Evaluation :=
   perceivingWireEval (.highProb
-    { Seed := UInt64, dist := dist, horizon := 4, cutoff := 1, freezeWindow := 2
+    { Seed := UInt64, dist := dist, horizon := 5, cutoff := 1, freezeWindow := 2
       failBound := failBound, Goal := perceivingProbeTask.Goal, envelope := env
       publicSolvers := perceivingProbeIntentPublicSolvers
       naiveWiring := perceivingProbeIntentNaiveWiring
@@ -704,7 +816,7 @@ def perceivingWireFactoryExpectedRegretView (AgentState : WireInterface → Type
     (dist : AcornVerif.Intent.Frame2.SeedDist UInt64) (boundVal : Rat)
     (factory : PolyWireFactory AgentState) : AcornVerif.Intent.Frame2.Evaluation :=
   perceivingWireEval (.expectedRegret
-    { Seed := UInt64, dist := dist, minHorizon := 4, maxHorizon := 4, cutoff := 1, freezeWindow := 2
+    { Seed := UInt64, dist := dist, minHorizon := 5, maxHorizon := 5, cutoff := 1, freezeWindow := 2
       regret := perceivingProbeRegret, bound := fun _ => boundVal, envelope := env
       publicSolvers := perceivingProbeIntentPublicSolvers
       naiveWiring := perceivingProbeIntentNaiveWiring
@@ -827,26 +939,26 @@ theorem perceivingWireFactoryExpectedRegretView_refutes_rewardOnly
     ¬ frame2Deliverable.record.Meets
       (perceivingWireFactoryExpectedRegretView AgentState env dist boundVal factory) := by
   intro hMeets; have hCand := (frame2_meets.mp hMeets).2.2.2.2.1; let pDist := toFrame2SeedDist dist
-  have hExp : ∀ idx : Fin 2 × Bool, pDist.expect (fun s => perceivingProbeRegret idx 4
+  have hExp : ∀ idx : Fin 2 × Bool, pDist.expect (fun s => perceivingProbeRegret idx 5
       (polyTraceOf (perceivingProbeWorld idx)
         (wireFactoryPolyAgent factory perceivingProbeWireInterface s)
         perceivingProbeStart)) ≤ boundVal := by
     intro idx; rw [toFrame2SeedDist_expect]
-    have hEq : (fun s => perceivingProbeRegret idx 4 (polyTraceOf (perceivingProbeWorld idx)
+    have hEq : (fun s => perceivingProbeRegret idx 5 (polyTraceOf (perceivingProbeWorld idx)
         (wireFactoryPolyAgent factory perceivingProbeWireInterface s) perceivingProbeStart)) =
-      (fun s => perceivingProbeRegret idx 4 (traceOf (ofPolyWorld (perceivingProbeWorld idx))
+      (fun s => perceivingProbeRegret idx 5 (traceOf (ofPolyWorld (perceivingProbeWorld idx))
         (ofPolyAgent (wireFactoryPolyAgent factory perceivingProbeWireInterface s))
         perceivingProbeStart)) := funext fun s => by rw [perceivingProbe_wireTrace_eq]
     rw [hEq]
-    have hC := hCand idx 4 le_rfl
+    have hC := hCand idx 5 le_rfl
     dsimp only [perceivingWireFactoryExpectedRegretView, perceivingWireEval,
       ofPolyWorldClass] at hC
     exact hC
   have hSum : (1 : ℚ) ≤
-      pDist.expect (fun s => perceivingProbeRegret (⟨0, by decide⟩, false) 4
+      pDist.expect (fun s => perceivingProbeRegret (⟨0, by decide⟩, false) 5
         (polyTraceOf (perceivingProbeWorld (⟨0, by decide⟩, false))
           (wireFactoryPolyAgent factory perceivingProbeWireInterface s) perceivingProbeStart)) +
-      pDist.expect (fun s => perceivingProbeRegret (⟨0, by decide⟩, true) 4
+      pDist.expect (fun s => perceivingProbeRegret (⟨0, by decide⟩, true) 5
         (polyTraceOf (perceivingProbeWorld (⟨0, by decide⟩, true))
           (wireFactoryPolyAgent factory perceivingProbeWireInterface s) perceivingProbeStart)) := by
     rw [← pDist.sum_one]

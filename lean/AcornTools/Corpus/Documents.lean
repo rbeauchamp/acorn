@@ -817,7 +817,8 @@ private def resolves (inventory : SymbolInventory) (name : String) : Bool :=
 unsafe def check (documents : Array (String × String)) (selection : Array Name)
     (tracked : Array String) (env? : Option Environment := none)
     (extraTokens : List String := []) (allowDeferredHostApps : Bool := false)
-    (skipDocs : List String := []) (repoRoot : System.FilePath := ".") : IO Unit := do
+    (skipDocs : List String := []) (repoRoot : System.FilePath := ".")
+    (skipSymbolResolution : String → Bool := fun _ => false) : IO Unit := do
   let index := trackedIndex tracked
   let inventory ← match env? with
     | some env => symbolsFrom env selection extraTokens allowDeferredHostApps (repoRoot / "lean")
@@ -833,7 +834,7 @@ unsafe def check (documents : Array (String × String)) (selection : Array Name)
           else if span.startsWith "study:" then
             throw (IO.userError "unresolved study citation")
           else if let some name := symbol span then
-            unless resolves inventory name do
+            unless skipSymbolResolution path || resolves inventory name do
               throw (IO.userError "unresolved maintained declaration")
         catch error =>
           errs := errs.push s!"{path}: `{span}`: {error}"

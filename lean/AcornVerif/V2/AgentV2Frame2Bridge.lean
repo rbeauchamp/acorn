@@ -3,1514 +3,1402 @@ module
 public import AcornAgentV2.Step
 public import AcornVerif.V2.AgentV2Core
 public import AcornVerif.V2.AgentV2Frame2
-public import AcornVerif.V2.AgentV2Frame2Float
 public import AcornVerif.Intent.Frame2Implementation
 
+import AcornContractsVerif.CurrentRounding
+
 @[expose] public section
+
+namespace AcornVerif.V2.AgentV2Frame2
+
+open Acorn Acorn.Features Acorn.Poly Acorn.Composition Acorn.Checkpoint Acorn.Wire
+open Acorn.R2A2Cap
+open Float.Model (Format)
+open AcornVerif.CurrentFloat AcornVerif.CurrentArithmetic AcornVerif.CurrentOrder
+open AcornVerif.CurrentOperations AcornVerif.CurrentRounding
+open AcornVerif.PolyKernel AcornVerif.Comparators AcornVerif.Frame2 AcornVerif.NonInterference
+open AcornVerif.Targets.TrackBRung
+
+def r2a2BiasScalarStep (sigmaR wOld bOld hOld vOld rew qAct qPrev : Binary32) :
+    Binary32 × Binary32 × Binary32 × Binary32 × Binary32 :=
+  let rewAdm := admit32 rew
+  let ar := abs32 rewAdm
+  let rn :=
+    if ar == .zero then (sigmaR, .zero)
+    else
+      let sigmaR' := maxEmaUpdate defaultR2A2CapOps defaultLambdaV defaultOneMinusLambdaV sigmaR ar
+      (sigmaR', maxEmaNorm defaultR2A2CapOps defaultNormMin rewAdm sigmaR')
+  let tdRaw := rn.2.add ((defaultGamma.mul qAct).sub qPrev)
+  let td := tdRaw.project ⟨0x43800000⟩
+  let g := admit32 ((td.mul Binary32.one).mul hOld)
+  let vNew := maxEmaUpdate defaultR2A2CapOps defaultLambdaV defaultOneMinusLambdaV vOld (abs32 g)
+  let u := maxEmaNorm defaultR2A2CapOps defaultNormMin g vNew
+  let lin := admit32 (defaultMetaStep.mul u)
+  let dB := admit32 (lin.sub (admit32 (defaultItoKappa.mul (lin.mul lin))))
+  let b0 := ((admit32 bOld).add (admit32 dB)).saturate defaultBetaMin r2a2BetaBiasMaxConst
+  let a0 := stepSize32 b0
+  let (bNew, effA) :=
+    if defaultEtaBias.less a0 then
+      let sc := admit32 (defaultEtaBias.div a0)
+      (((admit32 b0).add (admit32 (admit32 (Portable.ln sc)))).saturate
+        defaultBetaMin r2a2BetaBiasMaxConst,
+       admit32 (a0.mul sc))
+    else (b0, a0)
+  let stepB := effA.mul td
+  let wNew := (wOld.add stepB).saturate defaultWeightBound.negate defaultWeightBound
+  let decay := clampNonneg32 (Binary32.one.sub effA)
+  let hNew := ((hOld.mul decay).add stepB).saturate defaultWeightBound.negate defaultWeightBound
+  (rn.1, wNew, bNew, hNew, vNew)
+
+theorem admitOp_finite (x : Binary32) : (admitOp defaultR2A2CapOps x).Finite := by
+  dsimp only [admitOp, defaultR2A2CapOps, admitWord32]
+  by_cases h : isFiniteBits32 x.bits = true
+  · rw [ite_eq_left h]
+    unfold isFiniteBits32 at h
+    have hlt := x.bits.toNat_lt
+    have hexp : ((x.bits >>> 23) &&& 0xff).toNat = (x.bits.toNat / 2 ^ 23) % 256 := by
+      rw [UInt32.toNat_and, UInt32.toNat_shiftRight]
+      change (x.bits.toNat >>> 23) &&& 255 = _
+      rw [Nat.shiftRight_eq_div_pow]
+      exact Nat.and_two_pow_sub_one_eq_mod _ 8
+    have hmag : x.magnitude = x.bits.toNat % 2 ^ 31 := by
+      unfold Binary32.magnitude; rw [UInt32.toNat_and]
+      exact Nat.and_two_pow_sub_one_eq_mod _ 31
+    have hNe255 : (x.bits.toNat / 2 ^ 23) % 256 ≠ 255 := by
+      intro hEq
+      have hU : ((x.bits >>> 23) &&& 0xff) = 0xff := UInt32.toNat_inj.mp (hexp.trans hEq)
+      rw [hU] at h; exact Bool.noConfusion h
+    unfold Binary32.Finite; rw [hmag]; omega
+  · rw [ite_eq_right h]; decide
+
+theorem b32_signedZero_mul (z y : Binary32) (hz : z = .zero ∨ z = ⟨0x80000000⟩) (hy : y.Finite) :
+    z.mul y = .zero ∨ z.mul y = ⟨0x80000000⟩ := by
+  have hzF : z.Finite := by rcases hz with rfl | rfl <;> decide
+  have hzN : numerical32 z = 0 := by rcases hz with rfl | rfl <;> decide
+  have hAbs : |numerical32 z * numerical32 y| ≤ 512 := by
+    rw [hzN, zero_mul, abs_zero]; norm_num
+  have hF := (binary32_rounded_mul z y hzF hy hAbs).1
+  have hR := binary32_mul_roundNearestEven z y hzF hy hF
+  rw [hzN, Rat.cast_zero, zero_mul, roundNearestEven_zero] at hR
+  have hNum0 : numerical32 (z.mul y) = 0 := by simpa using hR
+  have hZ : Binary32.zero.Finite := by decide
+  have hMag0 : (z.mul y).magnitude = 0 := by
+    by_contra hNe
+    have hK := le_antisymm
+      ((numerical32_order (z.mul y) .zero hF hZ).mp (le_of_eq (hNum0.trans (by decide))))
+      ((numerical32_order .zero (z.mul y) hZ hF).mp
+        (le_of_eq ((by decide : numerical32 .zero = 0).trans hNum0.symm)))
+    rw [Binary32.key_eq_negative] at hK
+    cases hN : (z.mul y).negative <;> rw [hN] at hK
+    · rw [ite_eq_right Bool.false_ne_true] at hK
+      exact hNe (Int.ofNat.inj (hK.trans rfl))
+    · rw [ite_eq_left rfl] at hK; change _ = (0 : Int) at hK; omega
+  have hMod : (z.mul y).bits.toNat % 2 ^ 31 = 0 := by
+    have hM : (0x7fffffff : UInt32).toNat = 2 ^ 31 - 1 := by decide
+    have hA : ((z.mul y).bits &&& 0x7fffffff).toNat = 0 := hMag0
+    rw [UInt32.toNat_and, hM, Nat.and_two_pow_sub_one_eq_mod] at hA; exact hA
+  have hLt := (z.mul y).bits.toNat_lt
+  have hCases : (z.mul y).bits.toNat = 0 ∨ (z.mul y).bits.toNat = 2 ^ 31 := by omega
+  rcases hCases with h0 | h1
+  · left; cases hE : z.mul y with
+    | mk b => rw [hE] at h0; exact congrArg Binary32.mk (UInt32.toNat_inj.mp h0)
+  · right; cases hE : z.mul y with
+    | mk b => rw [hE] at h1; exact congrArg Binary32.mk (UInt32.toNat_inj.mp (h1.trans (by decide)))
+
+theorem b32_add_signedZero_num (x z : Binary32) (hx : x.Finite)
+    (hxB : |numerical32 x| ≤ 1024) (hz : z = .zero ∨ z = ⟨0x80000000⟩) :
+    (x.add z).Finite ∧ numerical32 (x.add z) = numerical32 x := by
+  have hzF : z.Finite := by rcases hz with rfl | rfl <;> decide
+  have hzN : numerical32 z = 0 := by rcases hz with rfl | rfl <;> decide
+  have hAbs : |numerical32 x + numerical32 z| ≤ 8589934592 := by
+    rw [hzN, add_zero]; exact hxB.trans (by norm_num)
+  have hF := (binary32_rounded_add x z hx hzF hAbs).1
+  have hR := binary32_add_roundNearestEven x z hx hzF hF
+  rw [hzN, Rat.cast_zero, add_zero, roundNearestEven_exact32 x hx] at hR
+  exact ⟨hF, Rat.cast_injective hR⟩
+
+theorem saturate_weightBound_id (x : Binary32) (hx : x.Finite) (hxB : |numerical32 x| ≤ 512) :
+    x.saturate defaultWeightBound.negate defaultWeightBound = x := by
+  have hLoF : defaultWeightBound.negate.Finite := by decide
+  have hHiF : defaultWeightBound.Finite := by decide
+  have hLoN : numerical32 defaultWeightBound.negate = -512 := by
+    change (-1 : ℚ) * 8388608 * (2 : ℚ) ^ (-14 : Int) = -512; norm_num
+  have hHiN : numerical32 defaultWeightBound = 512 := by
+    change (1 : ℚ) * 8388608 * (2 : ℚ) ^ (-14 : Int) = 512; norm_num
+  have hB := abs_le.mp hxB
+  have hNLtLo : x.less defaultWeightBound.negate = false := by
+    rw [numerical32_less x _ hx hLoF, hLoN]; exact decide_eq_false (not_lt.mpr hB.1)
+  have hNGtHi : defaultWeightBound.less x = false := by
+    rw [numerical32_less _ x hHiF hx, hHiN]; exact decide_eq_false (not_lt.mpr hB.2)
+  have hNotNaN : x.isNaN = false := Binary32.finite_not_nan x hx
+  rw [Binary32.saturate_eq_less, hNotNaN, hNLtLo, hNGtHi]; rfl
+
+theorem sparseUnitSteps_zero_wOut (cfg : Config) (td pPre qPre : Binary32) (u : Nat)
+    (hTdFin : td.Finite) (hLm : cfg.lambdaV = defaultLambdaV)
+    (hOm : cfg.oneMinusLambdaV = defaultOneMinusLambdaV) (hNm : cfg.normMin = defaultNormMin) :
+    let spLr := admitOp defaultR2A2CapOps (defaultEtaSparse.div (Binary32.ofUInt64 16))
+    sparseUnitSteps defaultR2A2CapOps cfg td .zero pPre qPre spLr .zero u =
+      (.zero, .zero, .zero) := by
+  intro spLr
+  have hBaseZ : td.mul .zero = .zero ∨ td.mul .zero = ⟨0x80000000⟩ :=
+    b32_mul_zero_isSignedZero td hTdFin
+  have hAdmitSZ : ∀ z : Binary32, (z = .zero ∨ z = ⟨0x80000000⟩) →
+      admitOp defaultR2A2CapOps z = .zero ∨ admitOp defaultR2A2CapOps z = ⟨0x80000000⟩ := by
+    rintro z (rfl | rfl)
+    · left; unfold admitOp defaultR2A2CapOps; decide
+    · right; unfold admitOp defaultR2A2CapOps; decide
+  have hAbsSZ : ∀ z : Binary32, (z = .zero ∨ z = ⟨0x80000000⟩) → abs32 z = .zero := by
+    rintro z (rfl | rfl) <;> decide
+  have hSpMul0 : admitOp defaultR2A2CapOps (spLr.mul .zero) = .zero := by
+    dsimp only [spLr]; unfold admitOp defaultR2A2CapOps; decide
+  have hFinish : ∀ gP gQ : Binary32,
+      (gP = .zero ∨ gP = ⟨0x80000000⟩) → (gQ = .zero ∨ gQ = ⟨0x80000000⟩) →
+      let ap := abs32 gP; let aq := abs32 gQ
+      let gMag := if ap.less aq then aq else ap
+      let vSp' := maxEmaUpdate defaultR2A2CapOps cfg.lambdaV cfg.oneMinusLambdaV .zero gMag
+      let stepP := admitOp defaultR2A2CapOps
+        (spLr.mul (maxEmaNorm defaultR2A2CapOps cfg.normMin gP vSp'))
+      let stepQ := admitOp defaultR2A2CapOps
+        (spLr.mul (maxEmaNorm defaultR2A2CapOps cfg.normMin gQ vSp'))
+      (stepP, stepQ, vSp') = (.zero, .zero, .zero) := by
+    intro gP gQ hP hQ
+    dsimp only
+    rw [hAbsSZ gP hP, hAbsSZ gQ hQ, hLm, hOm, hNm]
+    have hV : maxEmaUpdate defaultR2A2CapOps defaultLambdaV defaultOneMinusLambdaV .zero
+        (if Binary32.zero.less .zero then .zero else .zero) = .zero := by
+      unfold maxEmaUpdate admitOp defaultR2A2CapOps; decide
+    have hN0 : ∀ g, maxEmaNorm defaultR2A2CapOps defaultNormMin g .zero = .zero := fun g => by
+      unfold maxEmaNorm; have hLt : Binary32.zero.less defaultNormMin = true := by decide
+      rw [ite_eq_left hLt]
+    rw [hV, hN0 gP, hN0 gQ, hSpMul0]
+  unfold sparseUnitSteps
+  dsimp only
+  cases unitKindOf u
+  · refine hFinish _ _
+      (hAdmitSZ _ (b32_signedZero_mul _ _ (b32_signedZero_mul _ _ hBaseZ (admitOp_finite _))
+        (admitOp_finite _)))
+      (hAdmitSZ _ (b32_signedZero_mul _ _ (b32_signedZero_mul _ _ hBaseZ (admitOp_finite _))
+        (admitOp_finite _)))
+  · refine hFinish _ _
+      (hAdmitSZ _ (b32_signedZero_mul _ _ (b32_signedZero_mul _ _ hBaseZ (admitOp_finite _))
+        (admitOp_finite _)))
+      (hAdmitSZ _ (b32_signedZero_mul _ _ (b32_signedZero_mul _ _ hBaseZ (admitOp_finite _))
+        (admitOp_finite _)))
+
+theorem updateSparseBankWeights_zero_wNl (w : WireInterface) (cfg : Config)
+    (sp : SparseParams) (oldWNl : Array Binary32)
+    (pr : PrevRecord w.iface.maxActions.word.toNat) (td : Binary32)
+    (hTdFin : td.Finite)
+    (hObsFin : ∀ i, (getB32 pr.obs i).Finite)
+    (hWNl : ∀ i, getB32 oldWNl i = .zero)
+    (hValB : ∀ u, getB32 sp.valB u = .zero)
+    (hGateB : ∀ u, getB32 sp.gateB u = .zero)
+    (hVSp : ∀ u, getB32 sp.vSp u = .zero)
+    (hValW : ∀ k, (getB32 sp.valW k).Finite ∧ |numerical32 (getB32 sp.valW k)| ≤ 1 / 4)
+    (hGateW : ∀ k, (getB32 sp.gateW k).Finite ∧ |numerical32 (getB32 sp.gateW k)| ≤ 1 / 4)
+    (hWB : cfg.weightBound = defaultWeightBound)
+    (hFan : cfg.fanIn = 16)
+    (hEtaSp : cfg.etaSparse = defaultEtaSparse)
+    (hLm : cfg.lambdaV = defaultLambdaV)
+    (hOm : cfg.oneMinusLambdaV = defaultOneMinusLambdaV)
+    (hNm : cfg.normMin = defaultNormMin) :
+    let sp' := (updateSparseBankWeightsCosted defaultR2A2CapOps cfg sp oldWNl pr td).val
+    (∀ u, getB32 sp'.valB u = .zero) ∧
+    (∀ u, getB32 sp'.gateB u = .zero) ∧
+    (∀ u, getB32 sp'.vSp u = .zero) ∧
+    (∀ k, (getB32 sp'.valW k).Finite ∧ |numerical32 (getB32 sp'.valW k)| ≤ 1 / 4) ∧
+    (∀ k, (getB32 sp'.gateW k).Finite ∧ |numerical32 (getB32 sp'.gateW k)| ≤ 1 / 4) ∧
+    (∀ k, numerical32 (getB32 sp'.valW k) = numerical32 (getB32 sp.valW k)) ∧
+    (∀ k, numerical32 (getB32 sp'.gateW k) = numerical32 (getB32 sp.gateW k)) := by
+  have hHalfPres : ∀ (obsDim u kOff rem k : Nat) (row : List Nat) (arr : Array Binary32),
+      (∀ j, (getB32 arr j).Finite ∧ |numerical32 (getB32 arr j)| ≤ 1 / 4) →
+      let res := (foldFanInHalfRecCosted obsDim u kOff rem k row arr
+        (fun a j idx =>
+          CostedWith.op .sparseBackprop
+            (setB32 a (u * (cfg.fanIn / 2) + j)
+              (((getB32 a (u * (cfg.fanIn / 2) + j)).add
+                (Binary32.zero.mul (getB32 pr.obs idx))).saturate
+                defaultWeightBound.negate defaultWeightBound)))).val.1
+      (∀ j, (getB32 res j).Finite ∧ |numerical32 (getB32 res j)| ≤ 1 / 4) ∧
+      (∀ j, numerical32 (getB32 res j) = numerical32 (getB32 arr j)) := by
+    intro obsDim u kOff rem
+    induction rem with
+    | zero =>
+      intro _ _ arr hA; unfold foldFanInHalfRecCosted; rw [CostedWith.op_val]
+      exact ⟨hA, fun _ => rfl⟩
+    | succ rem ih =>
+      intro k row arr hA
+      unfold foldFanInHalfRecCosted; dsimp only
+      rw [CostedWith.charge_val, costedBind_val, CostedWith.op_val]
+      let pos := u * (cfg.fanIn / 2) + k
+      have hOld := hA pos
+      have hStepPres : ∀ idx,
+          (∀ j, (getB32 (setB32 arr pos
+              (((getB32 arr pos).add (Binary32.zero.mul (getB32 pr.obs idx))).saturate
+                defaultWeightBound.negate defaultWeightBound)) j).Finite ∧
+            |numerical32 (getB32 (setB32 arr pos
+              (((getB32 arr pos).add (Binary32.zero.mul (getB32 pr.obs idx))).saturate
+                defaultWeightBound.negate defaultWeightBound)) j)| ≤ 1 / 4) ∧
+          (∀ j, numerical32 (getB32 (setB32 arr pos
+              (((getB32 arr pos).add (Binary32.zero.mul (getB32 pr.obs idx))).saturate
+                defaultWeightBound.negate defaultWeightBound)) j) =
+              numerical32 (getB32 arr j)) := by
+        intro idx
+        have hSZ := b32_signedZero_mul .zero (getB32 pr.obs idx) (Or.inl rfl) (hObsFin idx)
+        have hAdd := b32_add_signedZero_num (getB32 arr pos) _ hOld.1
+          (hOld.2.trans (by norm_num)) hSZ
+        have hSat : ((getB32 arr pos).add (Binary32.zero.mul (getB32 pr.obs idx))).saturate
+            defaultWeightBound.negate defaultWeightBound =
+            (getB32 arr pos).add (Binary32.zero.mul (getB32 pr.obs idx)) :=
+          saturate_weightBound_id _ hAdd.1 (by rw [hAdd.2]; exact hOld.2.trans (by norm_num))
+        refine ⟨fun j => ?_, fun j => ?_⟩
+        · by_cases hEq : j = pos
+          · subst hEq
+            by_cases hLt : pos < arr.size
+            · rw [getB32_setB32_eq arr pos _ hLt, hSat, hAdd.2]; exact ⟨hAdd.1, hOld.2⟩
+            · unfold setB32; rw [dite_eq_right hLt]; exact hA pos
+          · rw [getB32_setB32_ne arr pos j _ hEq]; exact hA j
+        · by_cases hEq : j = pos
+          · subst hEq
+            by_cases hLt : pos < arr.size
+            · rw [getB32_setB32_eq arr pos _ hLt, hSat, hAdd.2]
+            · unfold setB32; rw [dite_eq_right hLt]
+          · rw [getB32_setB32_ne arr pos j _ hEq]
+      let prRow := match row with
+        | i :: rs => (i, rs)
+        | [] => ((u * 17 + (kOff + k) * 5) % max 1 obsDim, [])
+      have hP := hStepPres prRow.1
+      have hRec := ih (k + 1) prRow.2 _ hP.1
+      exact ⟨hRec.1, fun j => (hRec.2 j).trans (hP.2 j)⟩
+  have hZeroSat : (Binary32.zero.add Binary32.zero).saturate
+      defaultWeightBound.negate defaultWeightBound = .zero := by decide
+  have hSetZero : ∀ (arr : Array Binary32) (u : Nat), (∀ i, getB32 arr i = .zero) →
+      ∀ i, getB32 (setB32 arr u .zero) i = .zero := by
+    intro arr u hZ i
+    by_cases hEq : i = u
+    · subst hEq
+      by_cases hLt : i < arr.size
+      · exact getB32_setB32_eq arr i .zero hLt
+      · unfold setB32; rw [dite_eq_right hLt]; exact hZ i
+    · rw [getB32_setB32_ne arr u i .zero hEq]; exact hZ i
+  let spLr := admitOp defaultR2A2CapOps (defaultEtaSparse.div (Binary32.ofUInt64 16))
+  let rowFn : SparseParams → Nat → List Nat → CostedWith R2A2CapSite SparseParams :=
+    fun c k row =>
+      let wOut := getB32 oldWNl (pr.action.val * cfg.bankSize + k)
+      let (stepP, stepQ, vSp') :=
+        sparseUnitSteps defaultR2A2CapOps cfg td wOut (getB32 pr.pPre k) (getB32 pr.qPre k)
+          spLr (getB32 c.vSp k) k
+      let base := k * (cfg.fanIn / 2)
+      let stepHalf (step : Binary32) := fun acc j idx =>
+        let wNew := ((getB32 acc (base + j)).add (step.mul (getB32 pr.obs idx))).saturate
+          defaultWeightBound.negate defaultWeightBound
+        CostedWith.op .sparseBackprop (setB32 acc (base + j) wNew)
+      CostedWith.bind
+        (foldFanInHalfRecCosted cfg.obsDim k 0 (cfg.fanIn / 2) 0 row c.valW (stepHalf stepP))
+        fun (vw1, qRow) =>
+          CostedWith.bind
+            (foldFanInHalfRecCosted cfg.obsDim k (cfg.fanIn / 2) (cfg.fanIn / 2) 0 qRow c.gateW
+              (stepHalf stepQ))
+            fun (gw1, _) =>
+              let vbNew := ((getB32 c.valB k).add stepP).saturate
+                defaultWeightBound.negate defaultWeightBound
+              let gbNew := ((getB32 c.gateB k).add stepQ).saturate
+                defaultWeightBound.negate defaultWeightBound
+              CostedWith.op .sparseBackprop
+                { valW := vw1, valB := setB32 c.valB k vbNew,
+                  gateW := gw1, gateB := setB32 c.gateB k gbNew,
+                  vSp := setB32 c.vSp k vSp' }
+  have hRows : ∀ rem u rows (cur : SparseParams),
+      (∀ i, getB32 cur.valB i = .zero) →
+      (∀ i, getB32 cur.gateB i = .zero) →
+      (∀ i, getB32 cur.vSp i = .zero) →
+      (∀ k, (getB32 cur.valW k).Finite ∧ |numerical32 (getB32 cur.valW k)| ≤ 1 / 4) →
+      (∀ k, (getB32 cur.gateW k).Finite ∧ |numerical32 (getB32 cur.gateW k)| ≤ 1 / 4) →
+      let out := (foldRowsRecCosted rem u rows cur rowFn).val
+      (∀ i, getB32 out.valB i = .zero) ∧
+      (∀ i, getB32 out.gateB i = .zero) ∧
+      (∀ i, getB32 out.vSp i = .zero) ∧
+      (∀ k, (getB32 out.valW k).Finite ∧ |numerical32 (getB32 out.valW k)| ≤ 1 / 4) ∧
+      (∀ k, (getB32 out.gateW k).Finite ∧ |numerical32 (getB32 out.gateW k)| ≤ 1 / 4) ∧
+      (∀ k, numerical32 (getB32 out.valW k) = numerical32 (getB32 cur.valW k)) ∧
+      (∀ k, numerical32 (getB32 out.gateW k) = numerical32 (getB32 cur.gateW k)) := by
+    intro rem
+    induction rem with
+    | zero =>
+      intro _ _ cur hVB hGB hVS hVW hGW
+      unfold foldRowsRecCosted; rw [CostedWith.op_val]
+      exact ⟨hVB, hGB, hVS, hVW, hGW, fun _ => rfl, fun _ => rfl⟩
+    | succ rem ih =>
+      intro u rows cur hVB hGB hVS hVW hGW
+      let rr := match rows with | r :: rs => (r, rs) | [] => ([], [])
+      let stepHalf0 : Array Binary32 → Nat → Nat → CostedWith R2A2CapSite (Array Binary32) :=
+        fun acc j idx => CostedWith.op .sparseBackprop (setB32 acc (u * (cfg.fanIn / 2) + j)
+          (((getB32 acc (u * (cfg.fanIn / 2) + j)).add
+            (Binary32.zero.mul (getB32 pr.obs idx))).saturate
+            defaultWeightBound.negate defaultWeightBound))
+      let vRes := (foldFanInHalfRecCosted cfg.obsDim u 0 (cfg.fanIn / 2) 0 rr.1 cur.valW
+        stepHalf0).val
+      let gRes := (foldFanInHalfRecCosted cfg.obsDim u (cfg.fanIn / 2) (cfg.fanIn / 2) 0 vRes.2
+        cur.gateW stepHalf0).val
+      let cur' : SparseParams :=
+        { valW := vRes.1, valB := setB32 cur.valB u .zero,
+          gateW := gRes.1, gateB := setB32 cur.gateB u .zero,
+          vSp := setB32 cur.vSp u .zero }
+      have hOneStep : ∀ row : List Nat, (rowFn cur u row).val =
+          let vR := (foldFanInHalfRecCosted cfg.obsDim u 0 (cfg.fanIn / 2) 0 row cur.valW
+            stepHalf0).val
+          let gR := (foldFanInHalfRecCosted cfg.obsDim u (cfg.fanIn / 2) (cfg.fanIn / 2) 0 vR.2
+            cur.gateW stepHalf0).val
+          { valW := vR.1, valB := setB32 cur.valB u .zero,
+            gateW := gR.1, gateB := setB32 cur.gateB u .zero,
+            vSp := setB32 cur.vSp u .zero } := fun row => by
+        dsimp only [rowFn, stepHalf0]
+        rw [hWNl, hVS u, sparseUnitSteps_zero_wOut cfg td (getB32 pr.pPre u) (getB32 pr.qPre u) u
+          hTdFin hLm hOm hNm]
+        dsimp only
+        rw [costedBind_val, costedBind_val, CostedWith.op_val, hVB u, hGB u, hZeroSat]
+      have hV := hHalfPres cfg.obsDim u 0 (cfg.fanIn / 2) 0 rr.1 cur.valW hVW
+      have hG := hHalfPres cfg.obsDim u (cfg.fanIn / 2) (cfg.fanIn / 2) 0 vRes.2 cur.gateW hGW
+      have hRec := ih (u + 1) rr.2 cur' (hSetZero cur.valB u hVB) (hSetZero cur.gateB u hGB)
+        (hSetZero cur.vSp u hVS) hV.1 hG.1
+      unfold foldRowsRecCosted; dsimp only
+      rw [CostedWith.charge_val, costedBind_val, hOneStep]
+      exact ⟨hRec.1, hRec.2.1, hRec.2.2.1, hRec.2.2.2.1, hRec.2.2.2.2.1,
+        fun k => (hRec.2.2.2.2.2.1 k).trans (hV.2 k),
+        fun k => (hRec.2.2.2.2.2.2 k).trans (hG.2 k)⟩
+  unfold updateSparseBankWeightsCosted
+  simp only [costedBind_val, CostedWith.op_val]
+  have hSpLrEq : admitOp defaultR2A2CapOps (cfg.etaSparse.div
+      (Binary32.ofUInt64 (max 1 cfg.fanIn).toUInt64)) = spLr := by
+    rw [hEtaSp, hFan]; rfl
+  rw [hWB, hSpLrEq]
+  exact hRows cfg.bankSize 0 cfg.fanInIndices sp hValB hGateB hVSp hValW hGateW
+
+theorem b32_project_256_finite_bound (x : Binary32) :
+    (x.project ⟨0x43800000⟩).Finite ∧ |numerical32 (x.project ⟨0x43800000⟩)| ≤ 256 := by
+  let b : Binary32 := ⟨0x43800000⟩
+  have hbF : b.Finite := by decide
+  have hbnF : b.negate.Finite := by decide
+  have hbN : numerical32 b = 256 := by
+    dsimp only [b]; change (1 : ℚ) * 8388608 * (2 : ℚ) ^ (-15 : Int) = 256; norm_num
+  have hbnN : numerical32 b.negate = -256 := by
+    dsimp only [b]; change (-1 : ℚ) * 8388608 * (2 : ℚ) ^ (-15 : Int) = -256; norm_num
+  unfold Binary32.project
+  by_cases hNaN : x.isNaN = true
+  · rw [ite_eq_left hNaN]
+    exact ⟨by decide, by rw [show numerical32 Binary32.zero = 0 by decide, abs_zero]; norm_num⟩
+  · rw [ite_eq_right hNaN]
+    by_cases hHi : b.less x = true
+    · rw [ite_eq_left hHi]; exact ⟨hbF, by rw [hbN]; norm_num⟩
+    · rw [ite_eq_right hHi]
+      by_cases hLo : x.less b.negate = true
+      · rw [ite_eq_left hLo]; exact ⟨hbnF, by rw [hbnN]; norm_num⟩
+      · rw [ite_eq_right hLo]
+        have hNotNaN : x.isNaN = false := Bool.eq_false_iff.mpr hNaN
+        have hHi' : ¬ (b.key < x.key) := by
+          rw [Binary32.less_eq_key, Binary32.finite_not_nan b hbF, hNotNaN] at hHi
+          simpa only [Bool.not_false, Bool.true_and, decide_eq_true_eq] using hHi
+        have hLo' : ¬ (x.key < b.negate.key) := by
+          rw [Binary32.less_eq_key, hNotNaN, Binary32.finite_not_nan b.negate hbnF] at hLo
+          simpa only [Bool.not_false, Bool.true_and, decide_eq_true_eq] using hLo
+        have hBk : b.key = 0x43800000 := by decide
+        have hBnk : b.negate.key = -0x43800000 := by decide
+        have hxF : x.Finite := by
+          rw [hBk] at hHi'; rw [hBnk] at hLo'
+          rw [Binary32.key_eq_negative] at hHi' hLo'
+          unfold Binary32.Finite
+          cases hNeg : x.negative <;> rw [hNeg] at hHi' hLo'
+          · simp only [Bool.false_eq_true, ↓reduceIte] at hHi'; omega
+          · simp only [↓reduceIte] at hLo'; omega
+        refine ⟨hxF, abs_le.mpr ⟨?_, ?_⟩⟩
+        · rw [← hbnN]; exact (numerical32_order b.negate x hbnF hxF).mpr (not_lt.mp hLo')
+        · rw [← hbN]; exact (numerical32_order x b hxF hbF).mpr (not_lt.mp hHi')
+
+theorem selectActionRaw_legal (w : WireInterface) (cfg : Config)
+    (qVals : Array Binary32) (mask : ActionMask w.iface.maxActions) (rng : Rng.Xoshiro256) :
+    mask.allowed[(selectActionRawCosted defaultR2A2CapOps cfg qVals mask rng).val.1] = true := by
+  let n := w.iface.maxActions.word.toNat
+  let AllLeg (arr : Array (Fin n)) : Prop :=
+    ∀ k (hk : k < arr.size), mask.allowed[arr[k]'hk] = true
+  have hPush : ∀ (arr : Array (Fin n)) (a : Fin n),
+      AllLeg arr → mask.allowed[a] = true → AllLeg (arr.push a) := by
+    intro arr a hA hLeg k hk
+    by_cases hK : k < arr.size
+    · exact Eq.mp (congrArg (fun x => mask.allowed[x] = true) (Array.getElem_push_lt hK).symm)
+        (hA k hK)
+    · have hEq : k = arr.size := by rw [Array.size_push] at hk; omega
+      subst hEq
+      exact Eq.mp (congrArg (fun x => mask.allowed[x] = true) Array.getElem_push_eq.symm) hLeg
+  have hFold : ∀ qMax rem i (p : Array (Fin n) × Array (Fin n)),
+      AllLeg p.1 → AllLeg p.2 →
+      let res := foldNatRec rem i p (fun q j =>
+        if h : j < n then
+          let a : Fin n := ⟨j, h⟩
+          if mask.allowed[a] = true then
+            let t' := if selectTieOp defaultR2A2CapOps cfg (getB32 qVals j) qMax
+              then q.1.push a else q.1
+            (t', q.2.push a)
+          else q
+        else q)
+      AllLeg res.1 ∧ AllLeg res.2 := by
+    intro qMax rem
+    induction rem with
+    | zero => intro _ _ ht hl; exact ⟨ht, hl⟩
+    | succ rem ih =>
+      intro i p ht hl
+      unfold foldNatRec; dsimp only
+      let next : Array (Fin n) × Array (Fin n) :=
+        if h : i < n then
+          let a : Fin n := ⟨i, h⟩
+          if mask.allowed[a] = true then
+            let t' := if selectTieOp defaultR2A2CapOps cfg (getB32 qVals i) qMax
+              then p.1.push a else p.1
+            (t', p.2.push a)
+          else p
+        else p
+      have hNext : AllLeg next.1 ∧ AllLeg next.2 := by
+        dsimp only [next]
+        by_cases hi : i < n
+        · rw [dite_eq_left hi]
+          by_cases hLeg : mask.allowed[(⟨i, hi⟩ : Fin n)] = true
+          · rw [ite_eq_left hLeg]
+            refine ⟨?_, hPush p.2 ⟨i, hi⟩ hl hLeg⟩
+            by_cases hTie : selectTieOp defaultR2A2CapOps cfg (getB32 qVals i) qMax = true
+            · rw [ite_eq_left hTie]; exact hPush p.1 ⟨i, hi⟩ ht hLeg
+            · rw [ite_eq_right hTie]; exact ht
+          · rw [ite_eq_right hLeg]; exact ⟨ht, hl⟩
+        · rw [dite_eq_right hi]; exact ⟨ht, hl⟩
+      exact ih (i + 1) next hNext.1 hNext.2
+  have hPick : ∀ (arr : Array (Fin n)) (fb : Fin n) (r : Rng.Xoshiro256),
+      AllLeg arr → mask.allowed[fb] = true → mask.allowed[(pickFromArray arr fb r).1] = true := by
+    intro arr fb r hA hFb
+    unfold pickFromArray; dsimp only
+    split
+    · exact hA _ (Nat.mod_lt _ ‹_›)
+    · exact hFb
+  unfold selectActionRawCosted
+  simp only [costedBind_val, foldNatCosted_val]
+  unfold foldNat
+  simp only [CostedWith.op_val]
+  have hFl : mask.allowed[(firstLegalCosted mask).val] = true := by
+    have hE := firstLegalCosted_val mask
+    simpa only [← hE] using mask.firstLegal_allowed
+  let qMax := foldNatRec n 0 (getB32 qVals (firstLegalCosted mask).val.val) (fun best j =>
+    if h : j < n then
+      if mask.allowed[(⟨j, h⟩ : Fin n)] = true then
+        if best.less (getB32 qVals j) then getB32 qVals j else best
+      else best
+    else best)
+  have hTL := hFold qMax n 0 (#[], #[])
+    (fun _ hk => absurd hk (Nat.not_lt_zero _)) (fun _ hk => absurd hk (Nat.not_lt_zero _))
+  split
+  · exact hPick _ _ _ hTL.2 hFl
+  · exact hPick _ _ _ hTL.1 hFl
+
+theorem selectActionRaw_congr_qVals_ops (ops : R2A2CapOps) (w : WireInterface) (cfg : Config)
+    (q1 q2 : Array Binary32) (mask : ActionMask w.iface.maxActions) (rng : Rng.Xoshiro256)
+    (hEq : ∀ a : Fin w.iface.maxActions.word.toNat, getB32 q1 a.val = getB32 q2 a.val) :
+    (selectActionRawCosted ops cfg q1 mask rng).val =
+      (selectActionRawCosted ops cfg q2 mask rng).val := by
+  let n := w.iface.maxActions.word.toNat
+  have hMaxEq : ∀ rem i (acc : Binary32), i + rem = n →
+      foldNatRec rem i acc (fun best j =>
+        if h : j < n then
+          if mask.allowed[(⟨j, h⟩ : Fin n)] = true then
+            if best.less (getB32 q1 j) then getB32 q1 j else best
+          else best
+        else best) =
+      foldNatRec rem i acc (fun best j =>
+        if h : j < n then
+          if mask.allowed[(⟨j, h⟩ : Fin n)] = true then
+            if best.less (getB32 q2 j) then getB32 q2 j else best
+          else best
+        else best) := by
+    intro rem; induction rem with
+    | zero => intro _ _ _; rfl
+    | succ rem ih =>
+      intro i acc hSum; unfold foldNatRec; dsimp only
+      have hi : i < n := by omega
+      rw [dite_eq_left hi, dite_eq_left hi, hEq ⟨i, hi⟩]
+      exact ih (i + 1) _ (by omega)
+  have hTieEq : ∀ qMax rem i (acc : Array (Fin n) × Array (Fin n)), i + rem = n →
+      foldNatRec rem i acc (fun p j =>
+        if h : j < n then
+          let a : Fin n := ⟨j, h⟩
+          if mask.allowed[a] = true then
+            let t' := if selectTieOp ops cfg (getB32 q1 j) qMax
+              then p.1.push a else p.1
+            (t', p.2.push a)
+          else p
+        else p) =
+      foldNatRec rem i acc (fun p j =>
+        if h : j < n then
+          let a : Fin n := ⟨j, h⟩
+          if mask.allowed[a] = true then
+            let t' := if selectTieOp ops cfg (getB32 q2 j) qMax
+              then p.1.push a else p.1
+            (t', p.2.push a)
+          else p
+        else p) := by
+    intro qMax rem; induction rem with
+    | zero => intro _ _ _; rfl
+    | succ rem ih =>
+      intro i acc hSum; unfold foldNatRec; dsimp only
+      have hi : i < n := by omega
+      rw [dite_eq_left hi, dite_eq_left hi, hEq ⟨i, hi⟩]
+      exact ih (i + 1) _ (by omega)
+  let qMax1 := foldNatRec n 0 (getB32 q1 (firstLegalCosted mask).val.val) (fun best j =>
+    if h : j < n then
+      if mask.allowed[(⟨j, h⟩ : Fin n)] = true then
+        if best.less (getB32 q1 j) then getB32 q1 j else best
+      else best
+    else best)
+  let qMax2 := foldNatRec n 0 (getB32 q2 (firstLegalCosted mask).val.val) (fun best j =>
+    if h : j < n then
+      if mask.allowed[(⟨j, h⟩ : Fin n)] = true then
+        if best.less (getB32 q2 j) then getB32 q2 j else best
+      else best
+    else best)
+  have hQM : qMax1 = qMax2 := by
+    dsimp only [qMax1, qMax2]
+    rw [hEq (firstLegalCosted mask).val]
+    exact hMaxEq n 0 _ (Nat.zero_add n)
+  let tl1 := foldNatRec n 0 (#[], #[]) (fun p j =>
+    if h : j < n then
+      let a : Fin n := ⟨j, h⟩
+      if mask.allowed[a] = true then
+        let t' := if selectTieOp ops cfg (getB32 q1 j) qMax1
+          then p.1.push a else p.1
+        (t', p.2.push a)
+      else p
+    else p)
+  let tl2 := foldNatRec n 0 (#[], #[]) (fun p j =>
+    if h : j < n then
+      let a : Fin n := ⟨j, h⟩
+      if mask.allowed[a] = true then
+        let t' := if selectTieOp ops cfg (getB32 q2 j) qMax2
+          then p.1.push a else p.1
+        (t', p.2.push a)
+      else p
+    else p)
+  have hTL : tl1 = tl2 := by
+    dsimp only [tl1, tl2]
+    rw [hQM]
+    exact hTieEq qMax2 n 0 (#[], #[]) (Nat.zero_add n)
+  unfold selectActionRawCosted
+  simp only [costedBind_val, foldNatCosted_val]
+  unfold foldNat
+  simp only [CostedWith.op_val]
+  exact congrArg (fun tl : Array (Fin n) × Array (Fin n) =>
+    if rng.nextF64.1.less (Conversion.widen (admitOp ops cfg.epsilon)) then
+      pickFromArray tl.2 (firstLegalCosted mask).val rng.nextF64.2
+    else
+      pickFromArray tl.1 (firstLegalCosted mask).val rng.nextF64.2) hTL
+
+theorem selectActionRaw_congr_qVals (w : WireInterface) (cfg : Config)
+    (q1 q2 : Array Binary32) (mask : ActionMask w.iface.maxActions) (rng : Rng.Xoshiro256)
+    (hEq : ∀ a : Fin w.iface.maxActions.word.toNat, getB32 q1 a.val = getB32 q2 a.val) :
+    (selectActionRawCosted defaultR2A2CapOps cfg q1 mask rng).val =
+      (selectActionRawCosted defaultR2A2CapOps cfg q2 mask rng).val :=
+  selectActionRaw_congr_qVals_ops defaultR2A2CapOps w cfg q1 q2 mask rng hEq
+
+theorem updateBlockBetas_zero_xs (cfg : Config) (block : Block) (count base nTot : Nat)
+    (td : Binary32) (xs betas hs vs : Array Binary32)
+    (hBound : base + count ≤ nTot)
+    (hXs : ∀ i, getB32 xs i = .zero)
+    (hBetas : ∀ i, i < nTot → getB32 betas i = r2a2BetaLinInitConst)
+    (hVs : ∀ i, getB32 vs i = .zero)
+    (hBetaMin : cfg.betaMin = defaultBetaMin)
+    (hBetaMax : cfg.betaMaxOf block = r2a2BetaLinMaxConst)
+    (hEta : cfg.etaOf block = defaultEtaLin ∨ cfg.etaOf block = defaultEtaNl) :
+    let res := (updateBlockBetasCosted defaultR2A2CapOps cfg block count base td xs betas hs vs).val
+    (∀ i, i < nTot → getB32 res.1 i = r2a2BetaLinInitConst) ∧
+    (∀ i, i < nTot → getB32 res.2.1 i = r2a2BetaLinInitConst) ∧
+    res.2.2.1 = Binary32.one ∧
+    (∀ i, getB32 res.2.2.2 i = .zero) := by
+  have hDbZero : ∀ hi vOld,
+      computeDb defaultR2A2CapOps cfg td .zero hi vOld = (vOld, .zero) := fun _ _ => by
+    unfold computeDb
+    have hAbs : (abs32 Binary32.zero == .zero) = true := by decide
+    rw [ite_eq_left hAbs]
+  have hUpdBeta : updateBetaOp defaultR2A2CapOps cfg block r2a2BetaLinInitConst .zero =
+      r2a2BetaLinInitConst := by
+    dsimp only [updateBetaOp, defaultR2A2CapOps, updateBeta32]
+    rw [hBetaMin, hBetaMax]; decide
+  have hTermZero : admitOp defaultR2A2CapOps
+      (Binary32.zero.add (admitOp defaultR2A2CapOps
+        ((stepSizeOp defaultR2A2CapOps r2a2BetaLinInitConst).mul
+          (Binary32.zero.mul Binary32.zero)))) = .zero := by
+    rw [show stepSizeOp defaultR2A2CapOps r2a2BetaLinInitConst = r2a2AlphaLinInitConst from
+      r2a2_stepSize_linInit]
+    unfold admitOp defaultR2A2CapOps; decide
+  have hSetConst : ∀ (arr : Array Binary32) (idx : Nat),
+      (∀ i, i < nTot → getB32 arr i = r2a2BetaLinInitConst) →
+      ∀ i, i < nTot → getB32 (setB32 arr idx r2a2BetaLinInitConst) i = r2a2BetaLinInitConst := by
+    intro arr idx hA i hi
+    by_cases hEq : i = idx
+    · subst hEq
+      by_cases hLt : i < arr.size
+      · exact getB32_setB32_eq arr i _ hLt
+      · unfold setB32; rw [dite_eq_right hLt]; exact hA i hi
+    · rw [getB32_setB32_ne arr idx i _ hEq]; exact hA i hi
+  have hSetZero : ∀ (arr : Array Binary32) (idx : Nat),
+      (∀ i, getB32 arr i = .zero) →
+      ∀ i, getB32 (setB32 arr idx .zero) i = .zero := by
+    intro arr idx hA i
+    by_cases hEq : i = idx
+    · subst hEq
+      by_cases hLt : i < arr.size
+      · exact getB32_setB32_eq arr i .zero hLt
+      · unfold setB32; rw [dite_eq_right hLt]; exact hA i
+    · rw [getB32_setB32_ne arr idx i .zero hEq]; exact hA i
+  have hLoop : ∀ rem i (bArr vArr : Array Binary32), i + rem = count →
+      (∀ j, j < nTot → getB32 bArr j = r2a2BetaLinInitConst) →
+      (∀ j, getB32 vArr j = .zero) →
+      let out := foldNatRec rem i (bArr, Binary32.zero, vArr) (fun p k =>
+        let idx := base + k
+        let xi := getB32 xs k
+        let (vNew, dB) := computeDb defaultR2A2CapOps cfg td xi (getB32 hs idx) (getB32 p.2.2 idx)
+        let bNew := updateBetaOp defaultR2A2CapOps cfg block (getB32 p.1 idx) dB
+        let term := admitOp defaultR2A2CapOps ((stepSizeOp defaultR2A2CapOps bNew).mul (xi.mul xi))
+        (setB32 p.1 idx bNew, admitOp defaultR2A2CapOps (p.2.1.add term), setB32 p.2.2 idx vNew))
+      (∀ j, j < nTot → getB32 out.1 j = r2a2BetaLinInitConst) ∧
+      out.2.1 = .zero ∧
+      (∀ j, getB32 out.2.2 j = .zero) := by
+    intro rem
+    induction rem with
+    | zero => intro _ bArr vArr _ hB hV; exact ⟨hB, rfl, hV⟩
+    | succ rem ih =>
+      intro i bArr vArr hSum hB hV
+      unfold foldNatRec; dsimp only
+      have hIdxLt : base + i < nTot := by omega
+      rw [hXs i, hV (base + i), hDbZero, hB (base + i) hIdxLt, hUpdBeta, hTermZero]
+      exact ih (i + 1) _ _ (by omega) (hSetConst bArr _ hB) (hSetZero vArr _ hV)
+  unfold updateBlockBetasCosted
+  simp only [costedBind_val, foldNatCosted_val]
+  unfold foldNat
+  simp only [CostedWith.op_val]
+  have hL := hLoop count 0 betas vs (Nat.zero_add count) hBetas hVs
+  have hNotLt : (cfg.etaOf block).less
+      (foldNatRec count 0 (betas, Binary32.zero, vs) (fun p k =>
+        let idx := base + k
+        let xi := getB32 xs k
+        let (vNew, dB) := computeDb defaultR2A2CapOps cfg td xi (getB32 hs idx) (getB32 p.2.2 idx)
+        let bNew := updateBetaOp defaultR2A2CapOps cfg block (getB32 p.1 idx) dB
+        let term := admitOp defaultR2A2CapOps ((stepSizeOp defaultR2A2CapOps bNew).mul (xi.mul xi))
+        (setB32 p.1 idx bNew, admitOp defaultR2A2CapOps (p.2.1.add term),
+          setB32 p.2.2 idx vNew))).2.1 =
+      false := by
+    rw [hL.2.1]
+    rcases hEta with h | h <;> rw [h] <;> decide
+  rw [CostedWith.ite_val, ite_eq_right (by rw [hNotLt]; exact Bool.false_ne_true),
+    CostedWith.op_val]
+  exact ⟨hL.1, hL.1, rfl, hL.2.2⟩
+
+theorem updateWeightSlice_zero_xs (td : Binary32) (count base nTot : Nat)
+    (xs ws betas hs : Array Binary32)
+    (hBound : base + count ≤ nTot)
+    (hTdF : td.Finite) (hTdB : |numerical32 td| ≤ 256)
+    (hXs : ∀ i, getB32 xs i = .zero)
+    (hWs : ∀ i, getB32 ws i = .zero)
+    (hHs : ∀ i, getB32 hs i = .zero)
+    (hBetas : ∀ i, i < nTot → getB32 betas i = r2a2BetaLinInitConst) :
+    let res := (updateWeightSliceCosted defaultR2A2CapOps
+      defaultWeightBound.negate defaultWeightBound td Binary32.one count base xs ws betas hs).val
+    (∀ i, getB32 res.1 i = .zero) ∧ (∀ i, getB32 res.2 i = .zero) := by
+  have hAiEq : admitOp defaultR2A2CapOps
+      ((stepSizeOp defaultR2A2CapOps r2a2BetaLinInitConst).mul Binary32.one) =
+      r2a2AlphaLinInitConst := by
+    rw [show stepSizeOp defaultR2A2CapOps r2a2BetaLinInitConst = r2a2AlphaLinInitConst from
+      r2a2_stepSize_linInit]
+    unfold admitOp defaultR2A2CapOps; decide
+  have hAiFin : r2a2AlphaLinInitConst.Finite := by decide
+  have hAiNum : numerical32 r2a2AlphaLinInitConst = 1 / 512 := by
+    change (1 : ℚ) * 8388608 * (2 : ℚ) ^ (-32 : Int) = 1 / 512; norm_num
+  have hAiTdFin : (r2a2AlphaLinInitConst.mul td).Finite := by
+    refine (binary32_rounded_mul r2a2AlphaLinInitConst td hAiFin hTdF ?_).1
+    rw [hAiNum, abs_mul, abs_of_nonneg (by norm_num : (0 : ℚ) ≤ 1 / 512)]
+    linarith
+  have hStepSZ : (r2a2AlphaLinInitConst.mul td).mul .zero = .zero ∨
+      (r2a2AlphaLinInitConst.mul td).mul .zero = ⟨0x80000000⟩ :=
+    b32_mul_zero_isSignedZero _ hAiTdFin
+  have hAddZero : Binary32.zero.add ((r2a2AlphaLinInitConst.mul td).mul .zero) = .zero :=
+    b32_zero_add_signedZero _ hStepSZ
+  have hSatZero : Binary32.zero.saturate defaultWeightBound.negate defaultWeightBound = .zero := by
+    decide
+  have hDecayOne : clampNonnegOp defaultR2A2CapOps
+      (Binary32.one.sub (r2a2AlphaLinInitConst.mul (Binary32.zero.mul Binary32.zero))) =
+      Binary32.one := by
+    unfold clampNonnegOp admitOp defaultR2A2CapOps; decide
+  have hZeroMulOne : Binary32.zero.mul Binary32.one = .zero := by decide
+  have hSetZero : ∀ (arr : Array Binary32) (idx : Nat),
+      (∀ i, getB32 arr i = .zero) →
+      ∀ i, getB32 (setB32 arr idx .zero) i = .zero := by
+    intro arr idx hA i
+    by_cases hEq : i = idx
+    · subst hEq
+      by_cases hLt : i < arr.size
+      · exact getB32_setB32_eq arr i .zero hLt
+      · unfold setB32; rw [dite_eq_right hLt]; exact hA i
+    · rw [getB32_setB32_ne arr idx i .zero hEq]; exact hA i
+  have hLoop : ∀ rem i (wArr hArr : Array Binary32), i + rem = count →
+      (∀ j, getB32 wArr j = .zero) → (∀ j, getB32 hArr j = .zero) →
+      let out := foldNatRec rem i (wArr, hArr) (fun p k =>
+        let idx := base + k
+        let xi := getB32 xs k
+        let ai := admitOp defaultR2A2CapOps
+          ((stepSizeOp defaultR2A2CapOps (getB32 betas idx)).mul Binary32.one)
+        let step := (ai.mul td).mul xi
+        let wNew := ((getB32 p.1 idx).add step).saturate
+          defaultWeightBound.negate defaultWeightBound
+        let decay := clampNonnegOp defaultR2A2CapOps (Binary32.one.sub (ai.mul (xi.mul xi)))
+        let hNew := (((getB32 p.2 idx).mul decay).add step).saturate
+          defaultWeightBound.negate defaultWeightBound
+        (setB32 p.1 idx wNew, setB32 p.2 idx hNew))
+      (∀ j, getB32 out.1 j = .zero) ∧ (∀ j, getB32 out.2 j = .zero) := by
+    intro rem
+    induction rem with
+    | zero => intro _ _ _ _ hW hH; exact ⟨hW, hH⟩
+    | succ rem ih =>
+      intro i wArr hArr hSum hW hH
+      unfold foldNatRec; dsimp only
+      have hIdxLt : base + i < nTot := by omega
+      rw [hXs i, hBetas (base + i) hIdxLt, hAiEq, hW (base + i), hH (base + i),
+        hDecayOne, hZeroMulOne, hAddZero, hSatZero]
+      exact ih (i + 1) _ _ (by omega) (hSetZero wArr _ hW) (hSetZero hArr _ hH)
+  unfold updateWeightSliceCosted
+  rw [foldNatCosted_val]; unfold foldNat
+  simp only [CostedWith.op_val]
+  exact hLoop count 0 ws hs (Nat.zero_add count) hWs hHs
+
+structure ZeroObsInv (w : WireInterface) (s : Acorn.R2A2Cap.AgentState w) : Prop where
+  cfg_eq : s.cfg = Config.forWire w
+  gtAccrual_zero : s.gtAccrual = .zero
+  valB_zero : ∀ u, getB32 s.sparse.valB u = .zero
+  gateB_zero : ∀ u, getB32 s.sparse.gateB u = .zero
+  vSp_zero : ∀ u, getB32 s.sparse.vSp u = .zero
+  valW_bound : ∀ k, (getB32 s.sparse.valW k).Finite ∧ |numerical32 (getB32 s.sparse.valW k)| ≤ 1 / 4
+  gateW_bound : ∀ k, (getB32 s.sparse.gateW k).Finite ∧
+    |numerical32 (getB32 s.sparse.gateW k)| ≤ 1 / 4
+  wLin_zero : ∀ i, getB32 s.head.wLin i = .zero
+  hLin_zero : ∀ i, getB32 s.head.hLin i = .zero
+  vLin_zero : ∀ i, getB32 s.head.vLin i = .zero
+  betaLin_init : ∀ i, i < w.iface.maxActions.word.toNat * 64 →
+    getB32 s.head.betaLin i = r2a2BetaLinInitConst
+  wNl_zero : ∀ i, getB32 s.head.wNl i = .zero
+  hNl_zero : ∀ i, getB32 s.head.hNl i = .zero
+  vNl_zero : ∀ i, getB32 s.head.vNl i = .zero
+  betaNl_init : ∀ i, i < w.iface.maxActions.word.toNat * 64 →
+    getB32 s.head.betaNl i = r2a2BetaLinInitConst
+  wBias_size : s.head.wBias.size = w.iface.maxActions.word.toNat
+  betaBias_size : s.head.betaBias.size = w.iface.maxActions.word.toNat
+  hBias_size : s.head.hBias.size = w.iface.maxActions.word.toNat
+  vBias_size : s.head.vBias.size = w.iface.maxActions.word.toNat
+  prev_zero : ∀ pr, s.prev = some pr →
+    (∀ i, getB32 pr.obs i = .zero) ∧ (∀ u, getB32 pr.feats u = .zero)
+
+theorem r2a2CapInit_zeroObsInv (w : WireInterface) (seed : UInt64) :
+    ZeroObsInv w (r2a2CapWireFactory.init w seed) := by
+  have hF := r2a2CapInit_fields w seed
+  have hSp := r2a2CapInit_sparseWeights_bounds w seed
+  refine
+    { cfg_eq := hF.1
+      gtAccrual_zero := hF.2.2.1
+      valB_zero := hF.2.2.2.2.2.1
+      gateB_zero := hF.2.2.2.2.2.2.1
+      vSp_zero := hF.2.2.2.2.2.2.2.1
+      valW_bound := fun k => ⟨(hSp k).1, (hSp k).2.1⟩
+      gateW_bound := fun k => ⟨(hSp k).2.2.1, (hSp k).2.2.2⟩
+      wLin_zero := hF.2.2.2.2.2.2.2.2.2.2.2.2.1
+      hLin_zero := hF.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+      vLin_zero := hF.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+      betaLin_init := hF.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+      wNl_zero := hF.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+      hNl_zero := hF.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+      vNl_zero := hF.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+      betaNl_init := hF.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2
+      wBias_size := by rw [r2a2CapWireFactory_init_eq]; exact Array.size_replicate
+      betaBias_size := by rw [r2a2CapWireFactory_init_eq]; exact Array.size_replicate
+      hBias_size := by rw [r2a2CapWireFactory_init_eq]; exact Array.size_replicate
+      vBias_size := by rw [r2a2CapWireFactory_init_eq]; exact Array.size_replicate
+      prev_zero := fun _ h => by cases hF.2.2.2.2.1.symm.trans h }
+
+private theorem updateUtilities_preserves_fields (w : WireInterface)
+    (state : Acorn.R2A2Cap.AgentState w) (feats : Array Binary32) :
+    let st := (updateUtilitiesCosted defaultR2A2CapOps state feats).val
+    st.cfg = state.cfg ∧ st.rng = state.rng ∧ st.stepCount = state.stepCount ∧
+    st.gtAccrual = state.gtAccrual ∧ st.sigmaR = state.sigmaR ∧
+    st.sparse = state.sparse ∧ st.head = state.head ∧ st.prev = state.prev := by
+  simp only [updateUtilitiesCosted, costedBind_val, CostedWith.op_val, and_self]
+
+private theorem applyGtReplacement_noReplace (w : WireInterface)
+    (state : Acorn.R2A2Cap.AgentState w)
+    (hMat : state.stepCount < state.cfg.maturity)
+    (hAcc : state.gtAccrual = .zero) :
+    (applyGtReplacementCosted defaultR2A2CapOps state).val = (state, none) := by
+  unfold applyGtReplacementCosted; dsimp only
+  have hNotLe : ¬ (state.cfg.maturity ≤ state.stepCount) := Nat.not_le_of_lt hMat
+  rw [ite_eq_right hNotLe, hAcc]
+  have hAd0 : admitOp defaultR2A2CapOps Binary32.zero = .zero := by
+    unfold admitOp defaultR2A2CapOps; decide
+  rw [hAd0]
+  have hLt1 : Binary32.zero.less Binary32.one = true := by decide
+  rw [CostedWith.ite_val, ite_eq_left hLt1, CostedWith.op_val]
+  cases state; cases hAcc; rfl
+
+theorem r2a2CapStep_zeroObs_inv (w : WireInterface) (s : Acorn.R2A2Cap.AgentState w)
+    (p : PolyPercept w.iface)
+    (hInv : ZeroObsInv w s)
+    (hStepLt : s.stepCount < 399)
+    (hTok : p.obs.tokens = [])
+    (hMask : ∀ i : Fin w.iface.maxScalars, p.obs.scalarMask.get i = false) :
+    let res := r2a2CapStep w s p
+    let act := (selectActionRawCosted defaultR2A2CapOps s.cfg s.head.wBias p.available s.rng).val.1
+    let qAct := getB32 s.head.wBias act.val
+    res.1 = act ∧
+    ZeroObsInv w res.2 ∧
+    res.2.rng = Rng.advance 2 s.rng ∧
+    res.2.stepCount = s.stepCount + 1 ∧
+    (∃ pr', res.2.prev = some pr' ∧ pr'.action = act ∧ pr'.qVal = qAct) ∧
+    (s.prev = none → res.2.sigmaR = s.sigmaR ∧ res.2.head = s.head) ∧
+    (∀ pr, s.prev = some pr →
+      let upd := r2a2BiasScalarStep s.sigmaR (getB32 s.head.wBias pr.action.val)
+        (getB32 s.head.betaBias pr.action.val) (getB32 s.head.hBias pr.action.val)
+        (getB32 s.head.vBias pr.action.val) p.reward qAct pr.qVal
+      res.2.sigmaR = upd.1 ∧
+      getB32 res.2.head.wBias pr.action.val = upd.2.1 ∧
+      getB32 res.2.head.betaBias pr.action.val = upd.2.2.1 ∧
+      getB32 res.2.head.hBias pr.action.val = upd.2.2.2.1 ∧
+      getB32 res.2.head.vBias pr.action.val = upd.2.2.2.2 ∧
+      (∀ b : Fin w.iface.maxActions.word.toNat, b ≠ pr.action →
+        getB32 res.2.head.wBias b.val = getB32 s.head.wBias b.val ∧
+        getB32 res.2.head.betaBias b.val = getB32 s.head.betaBias b.val ∧
+        getB32 res.2.head.hBias b.val = getB32 s.head.hBias b.val ∧
+        getB32 res.2.head.vBias b.val = getB32 s.head.vBias b.val)) := by
+  have hObs0 : ∀ i, getB32 (encodeObsCosted defaultR2A2CapOps s.cfg p.obs).val i = .zero :=
+    encodeObs_allZero s.cfg p.obs hTok hMask
+  have hFwd0 := forwardBank_allZero w s (encodeObsCosted defaultR2A2CapOps s.cfg p.obs).val
+    hObs0 hInv.valB_zero hInv.gateB_zero (fun k => (hInv.valW_bound k).1)
+    (fun k => (hInv.gateW_bound k).1)
+  set obs := (encodeObsCosted defaultR2A2CapOps s.cfg p.obs).val
+  set fwd := (forwardBankCosted defaultR2A2CapOps s obs).val
+  set qVals := (evalQValuesCosted defaultR2A2CapOps s obs fwd.1).val
+  have hQEq : ∀ a : Fin w.iface.maxActions.word.toNat,
+      getB32 qVals a.val = getB32 s.head.wBias a.val :=
+    evalQValues_eq_wBias_of_zero_lin_nl w s obs fwd.1 hInv.wLin_zero hInv.wNl_zero
+  have hSelEq : (selectActionRawCosted defaultR2A2CapOps s.cfg qVals p.available s.rng).val =
+      (selectActionRawCosted defaultR2A2CapOps s.cfg s.head.wBias p.available s.rng).val :=
+    selectActionRaw_congr_qVals w s.cfg qVals s.head.wBias p.available s.rng hQEq
+  have hSelLeg : p.available.allowed[(selectActionRawCosted defaultR2A2CapOps s.cfg s.head.wBias
+      p.available s.rng).val.1] = true :=
+    selectActionRaw_legal w s.cfg s.head.wBias p.available s.rng
+  have hRng : (selectActionRawCosted defaultR2A2CapOps s.cfg s.head.wBias p.available s.rng).val.2 =
+      Rng.advance 2 s.rng :=
+    selectActionRaw_rng w s.cfg s.head.wBias p.available s.rng
+  set act := (selectActionRawCosted defaultR2A2CapOps s.cfg s.head.wBias p.available s.rng).val.1
+  set rng1 := Rng.advance 2 s.rng
+  set qAct := getB32 s.head.wBias act.val
+  have hRawAct : (selectActionRawCosted defaultR2A2CapOps s.cfg qVals p.available s.rng).val.1 =
+      act := congrArg Prod.fst hSelEq
+  have hRng1 : (selectActionRawCosted defaultR2A2CapOps s.cfg qVals p.available s.rng).val.2 =
+      rng1 := (congrArg Prod.snd hSelEq).trans hRng
+  have hCoreEq : (stepCoreCosted defaultR2A2CapOps w s p.obs p.available
+      (admitOp defaultR2A2CapOps p.reward)).val =
+      (stepCoreUpdateCosted defaultR2A2CapOps w s obs fwd.1 fwd.2.1 fwd.2.2 act qAct rng1
+        (admitOp defaultR2A2CapOps p.reward)).val := by
+    unfold stepCoreCosted
+    simp only [costedBind_val]
+    have hLegRaw : p.available.allowed[(selectActionRawCosted defaultR2A2CapOps s.cfg qVals
+        p.available s.rng).val.1] = true :=
+      Eq.mp (congrArg (fun x => p.available.allowed[x] = true) hRawAct.symm) hSelLeg
+    rw [CostedWith.ite_val, ite_eq_left hLegRaw, CostedWith.pure_val]
+    rw [hRawAct, hRng1, hQEq act]
+  have hStepAct : (stepCoreUpdateCosted defaultR2A2CapOps w s obs fwd.1 fwd.2.1 fwd.2.2 act qAct
+      rng1 (admitOp defaultR2A2CapOps p.reward)).val.1 = act := by
+    unfold stepCoreUpdateCosted; simp only [costedBind_val, CostedWith.op_val]
+  have hStepUnfold : r2a2CapStep w s p =
+      (act, { (stepCoreUpdateCosted defaultR2A2CapOps w s obs fwd.1 fwd.2.1 fwd.2.2 act qAct
+        rng1 (admitOp defaultR2A2CapOps p.reward)).val.2 with cfg := s.cfg }) := by
+    rw [r2a2CapStep_eq_with, r2a2CapStepWith_eq_costed_val]
+    have hCongr := congrArg (fun res : Fin w.iface.maxActions.word.toNat ×
+        Acorn.R2A2Cap.AgentState w =>
+      (if p.available.allowed[res.1] = true then res.1 else p.available.firstLegal,
+        { res.2 with cfg := s.cfg })) hCoreEq
+    refine hCongr.trans ?_
+    have hLegStep : p.available.allowed[(stepCoreUpdateCosted defaultR2A2CapOps w s obs fwd.1
+        fwd.2.1 fwd.2.2 act qAct rng1 (admitOp defaultR2A2CapOps p.reward)).val.1] = true :=
+      Eq.mp (congrArg (fun x => p.available.allowed[x] = true) hStepAct.symm) hSelLeg
+    rw [ite_eq_left hLegStep, hStepAct]
+  rw [hStepUnfold]
+  dsimp only
+  unfold stepCoreUpdateCosted
+  simp only [costedBind_val, CostedWith.op_val]
+  cases hPrev : s.prev with
+  | none =>
+    simp only [CostedWith.pure_val]
+    set s0 : Acorn.R2A2Cap.AgentState w := { s with rng := rng1, prev := none }
+    have hU := updateUtilities_preserves_fields w s0 fwd.1
+    set st3 := (updateUtilitiesCosted defaultR2A2CapOps s0 fwd.1).val
+    have hMat : st3.stepCount + 1 < st3.cfg.maturity := by
+      rw [hU.2.2.1, hU.1, show s0.cfg = Config.forWire w from hInv.cfg_eq, cfgForWire_maturity]
+      exact Nat.succ_lt_succ hStepLt
+    have hGt := applyGtReplacement_noReplace w { st3 with stepCount := st3.stepCount + 1 }
+      hMat (hU.2.2.2.1.trans hInv.gtAccrual_zero)
+    rw [hGt]
+    dsimp only
+    refine ⟨trivial, ?_, hU.2.1, by rw [hU.2.2.1], ⟨_, rfl, rfl, rfl⟩,
+      fun _ => ⟨hU.2.2.2.2.1, hU.2.2.2.2.2.2.1⟩, fun _ h => by cases h⟩
+    exact
+      { cfg_eq := hInv.cfg_eq
+        gtAccrual_zero := hU.2.2.2.1.trans hInv.gtAccrual_zero
+        valB_zero := by rw [hU.2.2.2.2.2.1]; exact hInv.valB_zero
+        gateB_zero := by rw [hU.2.2.2.2.2.1]; exact hInv.gateB_zero
+        vSp_zero := by rw [hU.2.2.2.2.2.1]; exact hInv.vSp_zero
+        valW_bound := by rw [hU.2.2.2.2.2.1]; exact hInv.valW_bound
+        gateW_bound := by rw [hU.2.2.2.2.2.1]; exact hInv.gateW_bound
+        wLin_zero := by rw [hU.2.2.2.2.2.2.1]; exact hInv.wLin_zero
+        hLin_zero := by rw [hU.2.2.2.2.2.2.1]; exact hInv.hLin_zero
+        vLin_zero := by rw [hU.2.2.2.2.2.2.1]; exact hInv.vLin_zero
+        betaLin_init := by rw [hU.2.2.2.2.2.2.1]; exact hInv.betaLin_init
+        wNl_zero := by rw [hU.2.2.2.2.2.2.1]; exact hInv.wNl_zero
+        hNl_zero := by rw [hU.2.2.2.2.2.2.1]; exact hInv.hNl_zero
+        vNl_zero := by rw [hU.2.2.2.2.2.2.1]; exact hInv.vNl_zero
+        betaNl_init := by rw [hU.2.2.2.2.2.2.1]; exact hInv.betaNl_init
+        wBias_size := by rw [hU.2.2.2.2.2.2.1]; exact hInv.wBias_size
+        betaBias_size := by rw [hU.2.2.2.2.2.2.1]; exact hInv.betaBias_size
+        hBias_size := by rw [hU.2.2.2.2.2.2.1]; exact hInv.hBias_size
+        vBias_size := by rw [hU.2.2.2.2.2.2.1]; exact hInv.vBias_size
+        prev_zero := fun pr' h => by cases h; exact ⟨hObs0, hFwd0.1⟩ }
+  | some pr =>
+    have hPr0 := hInv.prev_zero pr hPrev
+    set rn := applyRewNorm defaultR2A2CapOps s.cfg s.sigmaR (admitOp defaultR2A2CapOps p.reward)
+    set s1 : Acorn.R2A2Cap.AgentState w := { s with rng := rng1, sigmaR := rn.1, prev := some pr }
+    unfold learnFromPrevCosted
+    simp only [costedBind_val, CostedWith.op_val]
+    set tdRaw := rn.2.add ((s1.cfg.gamma.mul qAct).sub pr.qVal)
+    set td := tdRaw.project ⟨0x43800000⟩
+    have hTdFB := b32_project_256_finite_bound tdRaw
+    have hS1Cfg : s1.cfg = Config.forWire w := hInv.cfg_eq
+    have hRnEq : rn =
+        (let rewAdm := admit32 p.reward
+         let ar := abs32 rewAdm
+         if ar == .zero then (s.sigmaR, .zero)
+         else
+           let sigmaR' := maxEmaUpdate defaultR2A2CapOps defaultLambdaV defaultOneMinusLambdaV
+             s.sigmaR ar
+           (sigmaR', maxEmaNorm defaultR2A2CapOps defaultNormMin rewAdm sigmaR')) := by
+      dsimp only [rn]; unfold applyRewNorm
+      rw [hInv.cfg_eq]; rfl
+    have hLinUpd := updateBlockBetas_zero_xs s1.cfg .linear s1.cfg.obsDim
+      (pr.action.val * s1.cfg.obsDim) (w.iface.maxActions.word.toNat * 64) td pr.obs
+      s1.head.betaLin s1.head.hLin s1.head.vLin
+      (by rw [hS1Cfg]; dsimp only [Config.forWire]; have := pr.action.isLt; nlinarith)
+      hPr0.1 hInv.betaLin_init hInv.vLin_zero
+      (by rw [hS1Cfg]; rfl)
+      (by rw [hS1Cfg]; exact cfgForWire_betaMaxLin w)
+      (Or.inl (by rw [hS1Cfg]; rfl))
+    have hNlUpd := updateBlockBetas_zero_xs s1.cfg .nonlinear s1.cfg.bankSize
+      (pr.action.val * s1.cfg.bankSize) (w.iface.maxActions.word.toNat * 64) td pr.feats
+      s1.head.betaNl s1.head.hNl s1.head.vNl
+      (by rw [hS1Cfg]; dsimp only [Config.forWire]; have := pr.action.isLt; nlinarith)
+      hPr0.2 hInv.betaNl_init hInv.vNl_zero
+      (by rw [hS1Cfg]; rfl)
+      (by rw [hS1Cfg]; exact cfgForWire_betaMaxNl w)
+      (Or.inr (by rw [hS1Cfg]; rfl))
+    set upd := (updateHeadBetasCosted defaultR2A2CapOps s1 pr td).val
+    have hUpdLin : upd.lin = (updateBlockBetasCosted defaultR2A2CapOps s1.cfg .linear
+        s1.cfg.obsDim (pr.action.val * s1.cfg.obsDim) td pr.obs
+        s1.head.betaLin s1.head.hLin s1.head.vLin).val := by
+      dsimp only [upd]; unfold updateHeadBetasCosted
+      simp only [costedBind_val, CostedWith.op_val]
+    have hUpdNl : upd.nl = (updateBlockBetasCosted defaultR2A2CapOps s1.cfg .nonlinear
+        s1.cfg.bankSize (pr.action.val * s1.cfg.bankSize) td pr.feats
+        s1.head.betaNl s1.head.hNl s1.head.vNl).val := by
+      dsimp only [upd]; unfold updateHeadBetasCosted
+      simp only [costedBind_val, CostedWith.op_val]
+    have hWLin := updateWeightSlice_zero_xs td s1.cfg.obsDim (pr.action.val * s1.cfg.obsDim)
+      (w.iface.maxActions.word.toNat * 64) pr.obs s1.head.wLin upd.lin.1 s1.head.hLin
+      (by rw [hS1Cfg]; dsimp only [Config.forWire]; have := pr.action.isLt; nlinarith)
+      hTdFB.1 hTdFB.2 hPr0.1 hInv.wLin_zero hInv.hLin_zero (by rw [hUpdLin]; exact hLinUpd.1)
+    have hWNl := updateWeightSlice_zero_xs td s1.cfg.bankSize (pr.action.val * s1.cfg.bankSize)
+      (w.iface.maxActions.word.toNat * 64) pr.feats s1.head.wNl upd.nl.1 s1.head.hNl
+      (by rw [hS1Cfg]; dsimp only [Config.forWire]; have := pr.action.isLt; nlinarith)
+      hTdFB.1 hTdFB.2 hPr0.2 hInv.wNl_zero hInv.hNl_zero (by rw [hUpdNl]; exact hNlUpd.1)
+    have hSp := updateSparseBankWeights_zero_wNl w s1.cfg s1.sparse s1.head.wNl pr td
+      hTdFB.1 (fun i => by rw [hPr0.1 i]; decide) hInv.wNl_zero
+      hInv.valB_zero hInv.gateB_zero hInv.vSp_zero hInv.valW_bound hInv.gateW_bound
+      (by rw [hS1Cfg]; rfl) (by rw [hS1Cfg]; rfl) (by rw [hS1Cfg]; rfl)
+      (by rw [hS1Cfg]; rfl) (by rw [hS1Cfg]; rfl) (by rw [hS1Cfg]; rfl)
+    set hd' := (updateReadoutWeightsCosted defaultR2A2CapOps s1 pr td upd).val
+    set sp' := (updateSparseBankWeightsCosted defaultR2A2CapOps s1.cfg s1.sparse s1.head.wNl
+      pr td).val
+    set st2 : Acorn.R2A2Cap.AgentState w := { s1 with sparse := sp', head := hd' }
+    have hU := updateUtilities_preserves_fields w st2 fwd.1
+    set st3 := (updateUtilitiesCosted defaultR2A2CapOps st2 fwd.1).val
+    have hMat : st3.stepCount + 1 < st3.cfg.maturity := by
+      rw [hU.2.2.1, hU.1, show st2.cfg = Config.forWire w from hS1Cfg, cfgForWire_maturity]
+      exact Nat.succ_lt_succ hStepLt
+    have hGt := applyGtReplacement_noReplace w { st3 with stepCount := st3.stepCount + 1 }
+      hMat (hU.2.2.2.1.trans hInv.gtAccrual_zero)
+    rw [hGt]
+    dsimp only
+    have hHdWLin : ∀ i, getB32 hd'.wLin i = .zero := by
+      dsimp only [hd']; unfold updateReadoutWeightsCosted
+      simp only [costedBind_val, CostedWith.op_val]
+      rw [show s1.cfg.weightBound = defaultWeightBound from by rw [hS1Cfg]; rfl,
+        show upd.lin.2.2.1 = Binary32.one from by rw [hUpdLin]; exact hLinUpd.2.2.1]
+      exact hWLin.1
+    have hHdHLin : ∀ i, getB32 hd'.hLin i = .zero := by
+      dsimp only [hd']; unfold updateReadoutWeightsCosted
+      simp only [costedBind_val, CostedWith.op_val]
+      rw [show s1.cfg.weightBound = defaultWeightBound from by rw [hS1Cfg]; rfl,
+        show upd.lin.2.2.1 = Binary32.one from by rw [hUpdLin]; exact hLinUpd.2.2.1]
+      exact hWLin.2
+    have hHdWNl : ∀ i, getB32 hd'.wNl i = .zero := by
+      dsimp only [hd']; unfold updateReadoutWeightsCosted
+      simp only [costedBind_val, CostedWith.op_val]
+      rw [show s1.cfg.weightBound = defaultWeightBound from by rw [hS1Cfg]; rfl,
+        show upd.nl.2.2.1 = Binary32.one from by rw [hUpdNl]; exact hNlUpd.2.2.1]
+      exact hWNl.1
+    have hHdHNl : ∀ i, getB32 hd'.hNl i = .zero := by
+      dsimp only [hd']; unfold updateReadoutWeightsCosted
+      simp only [costedBind_val, CostedWith.op_val]
+      rw [show s1.cfg.weightBound = defaultWeightBound from by rw [hS1Cfg]; rfl,
+        show upd.nl.2.2.1 = Binary32.one from by rw [hUpdNl]; exact hNlUpd.2.2.1]
+      exact hWNl.2
+    have hHdBetaLin : ∀ i, i < w.iface.maxActions.word.toNat * 64 →
+        getB32 hd'.betaLin i = r2a2BetaLinInitConst := by
+      dsimp only [hd']; unfold updateReadoutWeightsCosted
+      simp only [costedBind_val, CostedWith.op_val]
+      rw [hUpdLin]; exact hLinUpd.2.1
+    have hHdVLin : ∀ i, getB32 hd'.vLin i = .zero := by
+      dsimp only [hd']; unfold updateReadoutWeightsCosted
+      simp only [costedBind_val, CostedWith.op_val]
+      rw [hUpdLin]; exact hLinUpd.2.2.2
+    have hHdBetaNl : ∀ i, i < w.iface.maxActions.word.toNat * 64 →
+        getB32 hd'.betaNl i = r2a2BetaLinInitConst := by
+      dsimp only [hd']; unfold updateReadoutWeightsCosted
+      simp only [costedBind_val, CostedWith.op_val]
+      rw [hUpdNl]; exact hNlUpd.2.1
+    have hHdVNl : ∀ i, getB32 hd'.vNl i = .zero := by
+      dsimp only [hd']; unfold updateReadoutWeightsCosted
+      simp only [costedBind_val, CostedWith.op_val]
+      rw [hUpdNl]; exact hNlUpd.2.2.2
+    have hHdBiasSizes : hd'.wBias.size = w.iface.maxActions.word.toNat ∧
+        hd'.betaBias.size = w.iface.maxActions.word.toNat ∧
+        hd'.hBias.size = w.iface.maxActions.word.toNat ∧
+        hd'.vBias.size = w.iface.maxActions.word.toNat := by
+      dsimp only [hd']; unfold updateReadoutWeightsCosted
+      simp only [costedBind_val, CostedWith.op_val, setB32_size]
+      exact ⟨hInv.wBias_size, hInv.betaBias_size, hInv.hBias_size, hInv.vBias_size⟩
+    have hBiasMatch :
+        let bs := r2a2BiasScalarStep s.sigmaR (getB32 s.head.wBias pr.action.val)
+          (getB32 s.head.betaBias pr.action.val) (getB32 s.head.hBias pr.action.val)
+          (getB32 s.head.vBias pr.action.val) p.reward qAct pr.qVal
+        rn.1 = bs.1 ∧
+        getB32 hd'.wBias pr.action.val = bs.2.1 ∧
+        getB32 hd'.betaBias pr.action.val = bs.2.2.1 ∧
+        getB32 hd'.hBias pr.action.val = bs.2.2.2.1 ∧
+        getB32 hd'.vBias pr.action.val = bs.2.2.2.2 := by
+      dsimp only [hd', upd]
+      unfold updateReadoutWeightsCosted updateHeadBetasCosted r2a2BiasScalarStep
+      simp only [costedBind_val, CostedWith.op_val]
+      rw [getB32_setB32_eq _ _ _ (by rw [hInv.wBias_size]; exact pr.action.isLt),
+        getB32_setB32_eq _ _ _ (by rw [hInv.betaBias_size]; exact pr.action.isLt),
+        getB32_setB32_eq _ _ _ (by rw [hInv.hBias_size]; exact pr.action.isLt),
+        getB32_setB32_eq _ _ _ (by rw [hInv.vBias_size]; exact pr.action.isLt)]
+      dsimp only [s1]
+      have hTdEq : td = (rn.2.add ((defaultGamma.mul qAct).sub pr.qVal)).project ⟨0x43800000⟩ := by
+        dsimp only [td, tdRaw]; rw [hS1Cfg]; rfl
+      have hDbEq : ∀ td' hOld vOld, computeDb defaultR2A2CapOps s.cfg td' Binary32.one hOld vOld =
+          let g := admit32 ((td'.mul Binary32.one).mul hOld)
+          let vNew := maxEmaUpdate defaultR2A2CapOps defaultLambdaV defaultOneMinusLambdaV
+            vOld (abs32 g)
+          let u := maxEmaNorm defaultR2A2CapOps defaultNormMin g vNew
+          let lin := admit32 (defaultMetaStep.mul u)
+          let dB := admit32 (lin.sub (admit32 (defaultItoKappa.mul (lin.mul lin))))
+          (vNew, dB) := by
+        intro td' hOld vOld
+        unfold computeDb
+        have hAbs1 : (abs32 Binary32.one == .zero) = false := by decide
+        rw [ite_eq_right (by rw [hAbs1]; exact Bool.false_ne_true), hInv.cfg_eq]; rfl
+      have hUbEq : ∀ b dB, updateBetaOp defaultR2A2CapOps s.cfg .bias b dB =
+          ((admit32 b).add (admit32 dB)).saturate defaultBetaMin r2a2BetaBiasMaxConst := by
+        intro b dB
+        unfold updateBetaOp defaultR2A2CapOps updateBeta32
+        rw [hInv.cfg_eq]; unfold Config.betaMaxOf Config.forWire; dsimp only
+        rw [r2a2_ln_biasMax]
+      have hEtaB : s.cfg.etaBias = defaultEtaBias := by rw [hInv.cfg_eq]; rfl
+      have hWBEq : s.cfg.weightBound = defaultWeightBound := by rw [hInv.cfg_eq]; rfl
+      have hStepSz : ∀ b, stepSizeOp defaultR2A2CapOps b = stepSize32 b := fun _ => rfl
+      have hAdEq : ∀ x, admitOp defaultR2A2CapOps x = admit32 x := fun _ => rfl
+      have hClampEq : ∀ x, clampNonnegOp defaultR2A2CapOps x = clampNonneg32 x := fun _ => rfl
+      rw [hTdEq, hDbEq, hEtaB, hWBEq]
+      simp only [hUbEq, hStepSz, hAdEq, hClampEq, ← hRnEq, and_self]
+    have hBiasOther : ∀ b : Fin w.iface.maxActions.word.toNat, b ≠ pr.action →
+        getB32 hd'.wBias b.val = getB32 s.head.wBias b.val ∧
+        getB32 hd'.betaBias b.val = getB32 s.head.betaBias b.val ∧
+        getB32 hd'.hBias b.val = getB32 s.head.hBias b.val ∧
+        getB32 hd'.vBias b.val = getB32 s.head.vBias b.val := by
+      intro b hNe
+      have hValNe : b.val ≠ pr.action.val := fun h => hNe (Fin.ext h)
+      dsimp only [hd']; unfold updateReadoutWeightsCosted
+      simp only [costedBind_val, CostedWith.op_val]
+      exact ⟨getB32_setB32_ne _ _ _ _ hValNe, getB32_setB32_ne _ _ _ _ hValNe,
+        getB32_setB32_ne _ _ _ _ hValNe, getB32_setB32_ne _ _ _ _ hValNe⟩
+    refine ⟨trivial, ?_, hU.2.1, by rw [hU.2.2.1], ⟨_, rfl, rfl, rfl⟩,
+      (fun h => by cases h), fun pr0 hEq => ?_⟩
+    · exact
+        { cfg_eq := hInv.cfg_eq
+          gtAccrual_zero := hU.2.2.2.1.trans hInv.gtAccrual_zero
+          valB_zero := by rw [hU.2.2.2.2.2.1]; exact hSp.1
+          gateB_zero := by rw [hU.2.2.2.2.2.1]; exact hSp.2.1
+          vSp_zero := by rw [hU.2.2.2.2.2.1]; exact hSp.2.2.1
+          valW_bound := by rw [hU.2.2.2.2.2.1]; exact hSp.2.2.2.1
+          gateW_bound := by rw [hU.2.2.2.2.2.1]; exact hSp.2.2.2.2.1
+          wLin_zero := by rw [hU.2.2.2.2.2.2.1]; exact hHdWLin
+          hLin_zero := by rw [hU.2.2.2.2.2.2.1]; exact hHdHLin
+          vLin_zero := by rw [hU.2.2.2.2.2.2.1]; exact hHdVLin
+          betaLin_init := by rw [hU.2.2.2.2.2.2.1]; exact hHdBetaLin
+          wNl_zero := by rw [hU.2.2.2.2.2.2.1]; exact hHdWNl
+          hNl_zero := by rw [hU.2.2.2.2.2.2.1]; exact hHdHNl
+          vNl_zero := by rw [hU.2.2.2.2.2.2.1]; exact hHdVNl
+          betaNl_init := by rw [hU.2.2.2.2.2.2.1]; exact hHdBetaNl
+          wBias_size := by rw [hU.2.2.2.2.2.2.1]; exact hHdBiasSizes.1
+          betaBias_size := by rw [hU.2.2.2.2.2.2.1]; exact hHdBiasSizes.2.1
+          hBias_size := by rw [hU.2.2.2.2.2.2.1]; exact hHdBiasSizes.2.2.1
+          vBias_size := by rw [hU.2.2.2.2.2.2.1]; exact hHdBiasSizes.2.2.2
+          prev_zero := fun pr' h => by cases h; exact ⟨hObs0, hFwd0.1⟩ }
+    · cases hEq
+      rw [hU.2.2.2.2.1, hU.2.2.2.2.2.2.1]
+      exact ⟨hBiasMatch.1, hBiasMatch.2.1, hBiasMatch.2.2.1, hBiasMatch.2.2.2.1,
+        hBiasMatch.2.2.2.2, hBiasOther⟩
+
+set_option maxRecDepth 16384 in
+theorem r2a2BiasScalarStep_pos1 :
+    (r2a2BiasScalarStep .zero .zero r2a2BetaBiasInitConst .zero .zero
+      Binary32.one .zero .zero).2.1 = r2a2BiasPos1Const := by decide
+
+set_option maxRecDepth 16384 in
+theorem r2a2BiasScalarStep_neg1 :
+    (r2a2BiasScalarStep .zero .zero r2a2BetaBiasInitConst .zero .zero
+      Binary32.one.negate .zero .zero).2.1 = r2a2BiasNeg1Const := by decide
+
+theorem selectTie_r2a2Pos1_sep :
+    Binary32.zero.less r2a2BiasPos1Const = true ∧
+    r2a2BiasPos1Const.less Binary32.zero = false ∧
+    r2a2BiasPos1Const.less r2a2BiasPos1Const = false ∧
+    selectTie32 (Config.forWire binaryProbeWireInterface) r2a2BiasPos1Const r2a2BiasPos1Const =
+      true ∧
+    selectTie32 (Config.forWire binaryProbeWireInterface) .zero r2a2BiasPos1Const = false := by
+  refine ⟨by decide, by decide, by decide, ?_, ?_⟩
+  · dsimp only [selectTie32]; rw [cfgForWire_tieWindow]; decide
+  · dsimp only [selectTie32]; rw [cfgForWire_tieWindow]; decide
+
+theorem selectTie_r2a2Neg1_sep :
+    r2a2BiasNeg1Const.less Binary32.zero = true ∧
+    Binary32.zero.less r2a2BiasNeg1Const = false ∧
+    Binary32.zero.less Binary32.zero = false ∧
+    selectTie32 (Config.forWire binaryProbeWireInterface) .zero .zero = true ∧
+    selectTie32 (Config.forWire binaryProbeWireInterface) r2a2BiasNeg1Const .zero = false := by
+  refine ⟨by decide, by decide, by decide, ?_, ?_⟩
+  · dsimp only [selectTie32]; rw [cfgForWire_tieWindow]; decide
+  · dsimp only [selectTie32]; rw [cfgForWire_tieWindow]; decide
+
+
+end AcornVerif.V2.AgentV2Frame2
 
 namespace AcornVerif.V2.AgentV2Frame2Bridge
 
 open Acorn Acorn.Checkpoint Acorn.Poly Acorn.Wire
-open Acorn.RealSwiftTd
-open Acorn.V2.LatentActionModel Acorn.V2.AmortizedPlanner Acorn.V2.SmdpOptionPlanner Acorn.V2.Agent
-open AcornVerif.CurrentFloat AcornVerif.CurrentArithmetic AcornVerif.CurrentOrder
-open AcornVerif.CurrentOperations AcornVerif.CurrentRounding AcornVerif.PortableErrorBase
-open AcornVerif.V2.RealSwiftTd AcornVerif.V2.CompactTrunk
-open AcornVerif.V2.AgentV2Core AcornVerif.V2.AgentV2Frame2 AcornVerif.V2.AgentV2Frame2Float
+open Acorn.R2A2Cap
+open Acorn.V2.Agent
+open AcornVerif.CurrentArithmetic AcornVerif.CurrentOrder AcornVerif.NonInterference
+open AcornVerif.V2.AgentV2Core AcornVerif.V2.AgentV2Frame2
 open AcornVerif.Intent.Frame2Implementation AcornVerif.Intent.Frame2.Linkage
-open Float.Model (Format)
 
-private theorem q_nat_le (a b : Nat) (h : Nat.ble a b = true) : (a : ℚ) ≤ (b : ℚ) :=
-  Nat.cast_le.mpr (Nat.le_of_ble_eq_true h)
-
-private theorem q_neg_nat_le_zero (a : Nat) : -(a : ℚ) ≤ 0 :=
-  neg_nonpos.mpr (Nat.cast_nonneg a)
-
-private theorem q_hitSign_abs (hit : Bool) : |hitSign hit| = 1 := by
-  cases hit <;> simp only [hitSign, ↓reduceIte, Bool.false_eq_true, abs_one, abs_neg]
-
-private theorem q_hitSign_sq (hit : Bool) : hitSign hit * hitSign hit = 1 := by
-  cases hit <;> simp only [hitSign, ↓reduceIte, Bool.false_eq_true, mul_one, neg_mul, one_mul,
-    neg_neg]
-
-private theorem q_zero_of_le_and_neg_le {x : ℚ} (h1 : 0 ≤ x) (h2 : 0 ≤ -x) : x = 0 :=
-  le_antisymm (neg_nonneg.mp h2) h1
-
-private theorem q_nat_add_le (a b c : Nat) (h : Nat.ble (a + b) c = true) :
-    (a : ℚ) + (b : ℚ) ≤ (c : ℚ) := by
-  rw [← Nat.cast_add]; exact q_nat_le (a + b) c h
-
-private theorem q_half_mul_128_le_100 : ((1 : ℚ) / 2) * 128 ≤ 100 := by
-  have h : ((1 : ℚ) / 2) * 128 = 64 := by
-    rw [show (128 : ℚ) = 2 * 64 by
-      change ((128 : Int) : ℚ) = (2 : Int) * (64 : Int); rw [← Int.cast_mul]; rfl,
-      ← mul_assoc, one_div_mul_cancel (by decide : (2 : ℚ) ≠ 0), one_mul]
-  rw [h]; exact q_nat_le 64 100 rfl
-
-private theorem q_abs_le_of_sub_le {a b c d : ℚ} (h1 : |a - b| ≤ c) (h2 : |b| ≤ d) :
-    |a| ≤ d + c := by
-  have hTri := abs_sub_abs_le_abs_sub a b
-  exact sub_le_iff_le_add'.mp (hTri.trans h1) |>.trans (add_le_add h2 le_rfl)
+abbrev probeCfg : AgentConfig := AgentConfig.forWire binaryProbeWireInterface
 
 private theorem q_quarter_pos : (0 : ℚ) < 1 / 4 := div_pos zero_lt_one (by decide : (0 : ℚ) < 4)
 
 private theorem q_quarter_lt_half : (1 / 4 : ℚ) < 1 / 2 :=
   one_div_lt_one_div_of_lt (by decide : (0 : ℚ) < 2) (by decide : (2 : ℚ) < 4)
 
-private theorem q_zero_sq_le_quarter {d : Nat} : (d : ℚ) * (0 : ℚ) ^ 2 ≤ 1 / 4 := by
-  rw [zero_pow (by decide), mul_zero]; exact le_of_lt q_quarter_pos
+theorem permuteActionMask_all {n : Word.Count} (π : ActionPerm n.word.toNat) :
+    permuteActionMask π (ActionMask.all n) = ActionMask.all n := by
+  cases h : permuteActionMask π (ActionMask.all n) with
+  | mk allowed _ =>
+    have hEq : allowed = (ActionMask.all n).allowed := by
+      apply Vector.ext; intro i hi
+      have hGet := congrArg (fun m => m.allowed[i]'hi) h
+      dsimp only [permuteActionMask] at hGet
+      rw [← hGet, Vector.getElem_ofFn]
+      exact (Vector.getElem_replicate (π.invFun ⟨i, hi⟩).isLt).trans
+        (Vector.getElem_replicate hi).symm
+    subst hEq; rfl
 
-private theorem b64_sub_zero_r (x y : Binary64) (hx : x.Finite) (hy : y.Finite)
-    (hy0 : numerical64 y = 0) (hxB : |numerical64 x| ≤ 65536) :
-    (x.sub y).Finite ∧ numerical64 (x.sub y) = numerical64 x := by
-  have hSubF := (binary64_sub_finite_error x y hx hy (by rw [hy0, sub_zero]; exact hxB)).1
-  have hSubR := binary64_sub_roundNearestEven x y hx hy hSubF
-  rw [hy0, Rat.cast_zero, sub_zero, roundNearestEven_exact64 x hx] at hSubR
-  exact ⟨hSubF, Rat.cast_inj (α := ℝ) |>.mp hSubR⟩
+theorem binaryProbePercept_empty_obs (p : PolyPercept binaryProbeInterface) :
+    p.obs.tokens = [] ∧
+      ∀ i : Fin binaryProbeInterface.maxScalars, p.obs.scalarMask.get i = false := by
+  rcases p with ⟨⟨toks, hToks, _, _⟩, _, _, _⟩
+  exact ⟨List.eq_nil_of_length_eq_zero (Nat.eq_zero_of_le_zero hToks),
+    fun i => (Nat.not_lt_zero i.val i.isLt).elim⟩
 
-private theorem vec_get_replicate {α : Type} {n : Nat} (a : α) (i : Fin n) :
-    (Vector.replicate n a).get i = a := Vector.getElem_replicate i.isLt
-
-private theorem vec_get_set_self {α : Type} {n : Nat} (v : Vector α n) (a : α) (i : Fin n) :
-    (v.set i.val a i.isLt).get i = a := Vector.getElem_set_self i.isLt
-
-private theorem vec_get_set_ne {α : Type} {n : Nat} (v : Vector α n) (a : α)
-    {i j : Fin n} (h : i.val ≠ j.val) :
-    (v.set i.val a i.isLt).get j = v.get j := Vector.getElem_set_ne i.isLt j.isLt h
-
-private theorem vec_get_mapFinIdx {α β : Type} {n : Nat} (v : Vector α n)
-    (f : (k : Nat) → α → k < n → β) (i : Fin n) :
-    (v.mapFinIdx f).get i = f i.val (v.get i) i.isLt := Vector.getElem_mapFinIdx i.isLt
-
-private theorem b32_eq_one_of_num (x : Binary32) (hF : x.Finite) (h1 : numerical32 x = 1) :
-    x = Binary32.one := by
-  have hO : Binary32.one.Finite := binary32_one_finite
-  have hO1 : numerical32 Binary32.one = 1 := binary32_one_numerical
-  have hLe : x.key ≤ Binary32.one.key := (numerical32_order x .one hF hO).mp (by rw [h1, hO1])
-  have hGe : Binary32.one.key ≤ x.key := (numerical32_order .one x hO hF).mp (by rw [h1, hO1])
-  have hK : x.key = Binary32.one.key := le_antisymm hLe hGe
-  have hOK : Binary32.one.key = 0x3f800000 := by decide
-  rw [Binary32.key_eq_negative, hOK] at hK
-  have hNeg : x.negative = false := by
-    cases hN : x.negative
-    · rfl
-    · rw [hN, ite_eq_left rfl] at hK
-      have hLt0 : -(x.magnitude : Int) - 1 < 0 :=
-        Int.lt_of_le_of_lt
-          (Int.sub_le_sub_right (Int.neg_nonpos_of_nonneg (Int.natCast_nonneg _)) 1)
-          (by decide)
-      rw [hK] at hLt0
-      exact absurd hLt0 (by decide)
-  rw [hNeg, ite_eq_right Bool.false_ne_true] at hK
-  have hMag : x.magnitude = 0x3f800000 := Int.ofNat.inj hK
-  unfold Binary32.magnitude at hMag
-  have hMod : x.bits.toNat % 2 ^ 31 = 0x3f800000 := by
-    have hM : (0x7fffffff : UInt32).toNat = 2 ^ 31 - 1 := by decide
-    rw [UInt32.toNat_and, hM, Nat.and_two_pow_sub_one_eq_mod] at hMag
-    exact hMag
-  have hLt := x.bits.toNat_lt
-  have hDivLt : x.bits.toNat / 2 ^ 31 < 2 :=
-    Nat.div_lt_of_lt_mul (show x.bits.toNat < 2 ^ 31 * 2 from hLt)
-  have hRecon : 2 ^ 31 * (x.bits.toNat / 2 ^ 31) + 0x3f800000 = x.bits.toNat := by
-    rw [← hMod]; exact Nat.div_add_mod x.bits.toNat (2 ^ 31)
-  have hCases : x.bits.toNat = 0x3f800000 ∨ x.bits.toNat = 2 ^ 31 + 0x3f800000 := by
-    match hD : x.bits.toNat / 2 ^ 31, hDivLt with
-    | 0, _ => rw [hD, Nat.mul_zero, Nat.zero_add] at hRecon; exact Or.inl hRecon.symm
-    | 1, _ => rw [hD, Nat.mul_one] at hRecon; exact Or.inr hRecon.symm
-  rcases hCases with hC | hC
-  · cases x; congr; exact UInt32.toNat_inj.mp (hC.trans (by decide))
-  · exfalso
-    have hEq : x = ⟨0xbf800000⟩ := by
-      cases x; congr; exact UInt32.toNat_inj.mp (hC.trans (by decide))
-    rw [hEq] at hNeg
-    exact absurd hNeg (by decide)
-
-private def ZeroLatentPlannerZero
-    (p : SmdpPlannerState probeCfg.plannerConfig) (a0 : Fin 2) : Prop :=
-  (∀ a : Fin 2, p.transitions.get a = TransitionSlice.initial probeCfg.latentDim) ∧
-  (∀ opt : Fin probeCfg.optionCount,
-    p.smdpOptions.get opt =
-      SmdpOptionModel.initial probeCfg.latentDim 2 probeCfg.plannerConfig.gamma) ∧
-  numerical32 p.stateValue.bias.value = 0 ∧
-  p.stateValueTrace = LinearTrace.zero probeCfg.latentDim ∧
-  (∀ a : Fin 2, numerical32 (p.actionValues.get a).bias.value = 0) ∧
-  (∀ a : Fin 2, p.actionValueTraces.get a = LinearTrace.zero probeCfg.latentDim) ∧
-  p.queries.PopulatedSatisfies (fun q => q.latent = probeZeroLatent ∧ q.action = a0)
-
-private def ZeroLatentPlannerSigned (p : SmdpPlannerState probeCfg.plannerConfig)
-    (a0 : Fin 2) (hit : Bool) : Prop :=
-  (∀ i : Fin probeCfg.latentDim, numerical32 ((p.transitions.get a0).bias.get i).value = 0) ∧
-  0 ≤ hitSign hit * numerical32 (p.transitions.get a0).rewardBias.value ∧
-  (∀ (opt : Fin probeCfg.optionCount) (a : Fin 2),
-    0 ≤ hitSign hit * numerical32 ((p.smdpOptions.get opt).slices.get a).rewardBias.value ∧
-    ∀ i : Fin probeCfg.latentDim,
-      numerical32 (((p.smdpOptions.get opt).slices.get a).outcomeBias.get i).value = 0) ∧
-  0 ≤ hitSign hit * numerical32 p.stateValue.bias.value ∧
-  0 ≤ hitSign hit * numerical32 (p.actionValues.get a0).bias.value ∧
-  numerical32 (p.actionValues.get (otherFin2 a0)).bias.value = 0 ∧
-  p.queries.PopulatedSatisfies (fun q => q.latent = probeZeroLatent ∧ q.action = a0)
-
-private theorem smdpDynaBackupStep_preserves_signed_core
-    (p : SmdpPlannerState probeCfg.plannerConfig) (a0 : Fin 2) (hit : Bool)
-    (hInv : ZeroLatentPlannerSigned p a0 hit)
-    (q : LatentQuery probeCfg.latentDim 2)
-    (qNext : QuerySet probeCfg.latentDim 2 probeCfg.plannerConfig.queryCapacity)
-    (hLatEq : q.latent = probeZeroLatent) (hActEq : q.action = a0)
-    (hQNext : qNext.PopulatedSatisfies (fun e => e.latent = probeZeroLatent ∧ e.action = a0))
-    (primTarget : ValueScalar) (hPrimTgt : 0 ≤ hitSign hit * numerical32 primTarget.value)
-    (jointTarget : ValueScalar) (hJoint : 0 ≤ hitSign hit * numerical32 jointTarget.value) :
-    let nextStateValue :=
-      (p.stateValue.updateCosted probeCfg.plannerConfig.planStepSize q.latent jointTarget).val
-    let nextActionHead :=
-      ((p.actionValues.get q.action).updateCosted probeCfg.plannerConfig.planStepSize
-        q.latent primTarget).val
-    ZeroLatentPlannerSigned
-      { p with
-        stateValue := nextStateValue
-        actionValues := p.actionValues.set q.action.val nextActionHead q.action.isLt
-        queries := qNext
-        totalBackups := p.totalBackups + 1 }
-      a0 hit := by
-  rcases hInv with ⟨hTrB, hTrRB, hOptS, hV, hQA0, hQOther, _⟩
-  have hZ0 : ZeroLatentVec q.latent := hLatEq ▸ probeZeroLatent_zero
-  have hQUpd : 0 ≤ hitSign hit * numerical32
-      (((p.actionValues.get q.action).updateCosted
-        probeCfg.plannerConfig.planStepSize q.latent primTarget).val.bias.value) := by
-    have hBiasEq := LinearHead.update_bias_eq (p.actionValues.get q.action)
-      probeCfg.plannerConfig.planStepSize q.latent primTarget
-    change 0 ≤ hitSign hit * numerical32 ((p.actionValues.get q.action).update _ _ _).bias.value
-    rw [hBiasEq]
-    exact updateBias64_sign_pres hit (p.actionValues.get q.action).bias _ _
-      ((p.actionValues.get q.action).eval q.latent).legal.1
-      primTarget.legal.1 (linearHead_eval_zeroLatent _ _ hZ0)
-      (valueScalar_abs_le _) (hActEq ▸ hQA0) hPrimTgt
-  have hVUpd : 0 ≤ hitSign hit * numerical32
-      ((p.stateValue.updateCosted probeCfg.plannerConfig.planStepSize
-        q.latent jointTarget).val.bias.value) := by
-    have hBiasEq := LinearHead.update_bias_eq p.stateValue
-      probeCfg.plannerConfig.planStepSize q.latent jointTarget
-    change 0 ≤ hitSign hit * numerical32 (p.stateValue.update _ _ _).bias.value
-    rw [hBiasEq]
-    exact updateBias64_sign_pres hit p.stateValue.bias _ _
-      (p.stateValue.eval q.latent).legal.1 jointTarget.legal.1
-      (linearHead_eval_zeroLatent _ _ hZ0) (valueScalar_abs_le _) hV hJoint
-  refine ⟨hTrB, hTrRB, hOptS, hVUpd, ?_, ?_, hQNext⟩
-  · have hSet : (p.actionValues.set q.action.val
-        ((p.actionValues.get q.action).updateCosted
-          probeCfg.plannerConfig.planStepSize q.latent primTarget).val q.action.isLt).get a0 =
-        ((p.actionValues.get q.action).updateCosted
-          probeCfg.plannerConfig.planStepSize q.latent primTarget).val := by
-      rw [← hActEq]; exact vec_get_set_self _ _ _
-    rw [hSet]; exact hQUpd
-  · dsimp only
-    have hNe : q.action.val ≠ (otherFin2 a0).val := by
-      rw [hActEq]; intro hE; exact otherFin2_ne a0 (Fin.ext hE.symm)
-    have hSet : (p.actionValues.set q.action.val
-        ((p.actionValues.get q.action).updateCosted
-          probeCfg.plannerConfig.planStepSize q.latent primTarget).val q.action.isLt).get
-        (otherFin2 a0) = p.actionValues.get (otherFin2 a0) :=
-      Vector.getElem_set_ne q.action.isLt (otherFin2 a0).isLt hNe
-    rw [hSet]
-    exact hQOther
-
-private theorem smdpDynaBackupStep_preserves_signed
-    (mask : ActionMask probeCfg.maxActions)
-    (p : SmdpPlannerState probeCfg.plannerConfig) (a0 : Fin 2) (hit : Bool)
-    (hInv : ZeroLatentPlannerSigned p a0 hit) :
-    ZeroLatentPlannerSigned (smdpDynaBackupStep p (v2OptionPolicy probeCfg mask)) a0 hit := by
-  unfold smdpDynaBackupStep smdpDynaBackupStepCosted
-  rw [CostedWith.dite_val]
-  by_cases hPop : 0 < p.queries.populatedCount
-  · rw [dite_eq_left hPop]
-    simp only [CostedWith.bind_val, CostedWith.mapSite_val, CostedWith.op_val]
-    have hPull := QuerySet.nextPopulatedQuery_satisfies p.queries hPop _ hInv.2.2.2.2.2.2
-    let pulled := p.queries.nextPopulatedQuery hPop
-    have hLatEq : pulled.2.1.latent = probeZeroLatent := hPull.1.1
-    have hActEq : pulled.2.1.action = a0 := hPull.1.2
-    have hZ0 : ZeroLatentVec pulled.2.1.latent := hLatEq ▸ probeZeroLatent_zero
-    let primPred := ((p.transitions.get pulled.2.1.action).predictCosted pulled.2.1.latent).val
-    let primTarget := bellmanTarget probeCfg.plannerConfig.gamma primPred.reward
-      (p.stateValue.evalCosted primPred.nextLatent).val
-    let optOut := (smdpOptionBackupCosted p (v2OptionPolicy probeCfg mask) pulled.2.1.latent).val
-    let jointTarget := if optOut.2.2 then maxValueScalar primTarget optOut.1 else primTarget
-    have hPrim := transitionSlice_predict_signed (p.transitions.get pulled.2.1.action)
-      pulled.2.1.latent hZ0 hit (hActEq ▸ hInv.1) (hActEq ▸ hInv.2.1)
-    have hVNextN := linearHead_eval_zeroLatent p.stateValue primPred.nextLatent hPrim.1
-    have hPrimTgt : 0 ≤ hitSign hit * numerical32 primTarget.value :=
-      bellmanTarget_sign_pres _ _ _ hit hPrim.2 (by
-        change 0 ≤ hitSign hit * numerical32 (p.stateValue.eval primPred.nextLatent).value
-        rw [hVNextN]; exact hInv.2.2.2.1)
-    have hOptRes : 0 ≤ hitSign hit * numerical32 optOut.1.value := by
-      dsimp only [optOut]
-      unfold smdpOptionBackupCosted
-      rw [CostedWith.dite_val]
-      have hOptPos : 0 < probeCfg.plannerConfig.model.optionCount := by decide
-      rw [dite_eq_left hOptPos]
-      simp only [CostedWith.bind_val, CostedWith.mapSite_val, CostedWith.op_val]
-      let opt : Fin probeCfg.optionCount :=
-        ⟨p.totalBackups.toNat % probeCfg.plannerConfig.model.optionCount, Nat.mod_lt _ hOptPos⟩
-      have hPol : (CostedWith.op SmdpSite.expectedBootstrap
-          (v2OptionPolicy probeCfg mask opt pulled.2.1.latent)).val =
-          v2OptionPolicy probeCfg mask opt pulled.2.1.latent := CostedWith.op_val _ _
-      have hExp := smdpOptionModel_expectedPredict_signed (p.smdpOptions.get opt) mask opt
-        pulled.2.1.latent hZ0 hit (fun a => (hInv.2.2.1 opt a).1) (fun a => (hInv.2.2.1 opt a).2)
-      exact (congrArg (fun pol => 0 ≤ hitSign hit * numerical32
-          (smdpBellmanTargetCosted p.stateValue
-            ((p.smdpOptions.get opt).expectedPredictCosted pulled.2.1.latent pol).val).val.value)
-          hPol).mpr (smdpBellmanTarget_sign_pres p.stateValue
-        ((p.smdpOptions.get opt).expectedPredictCosted pulled.2.1.latent
-          (v2OptionPolicy probeCfg mask opt pulled.2.1.latent)).val
-        hit hExp.2 hExp.1 hInv.2.2.2.1)
-    have hJoint : 0 ≤ hitSign hit * numerical32 jointTarget.value := by
-      dsimp only [jointTarget]
-      cases optOut.2.2
-      · exact hPrimTgt
-      · exact maxValueScalar_sign_pres _ _ hit hPrimTgt hOptRes
-    exact smdpDynaBackupStep_preserves_signed_core p a0 hit hInv pulled.2.1 pulled.2.2
-      hLatEq hActEq hPull.2 primTarget hPrimTgt jointTarget hJoint
-  · rw [dite_eq_right hPop]; simp only [CostedWith.op_val]; exact hInv
-
-private theorem runSmdpBackups_preserves_signed (budget : Nat)
-    (mask : ActionMask probeCfg.maxActions)
-    (p : SmdpPlannerState probeCfg.plannerConfig) (a0 : Fin 2) (hit : Bool)
-    (hInv : ZeroLatentPlannerSigned p a0 hit) :
-    ZeroLatentPlannerSigned (runSmdpBackups budget p (v2OptionPolicy probeCfg mask)).1 a0 hit := by
-  unfold runSmdpBackups runSmdpBackupsCosted
-  rw [CostedWith.bind_val, CostedWith.range_val, CostedWith.foldl_val]
-  have hFold : ∀ (steps : List Nat) (s : SmdpPlannerState probeCfg.plannerConfig) (done : Nat),
-      ZeroLatentPlannerSigned s a0 hit →
-      ZeroLatentPlannerSigned (steps.foldl
-        (fun (acc : SmdpPlannerState probeCfg.plannerConfig × Nat) (_ : Nat) =>
-          (CostedWith.dite (0 < acc.1.queries.populatedCount)
-            (fun _ => do
-              let next ← smdpDynaBackupStepCosted acc.1 (v2OptionPolicy probeCfg mask)
-              CostedWith.pure (next, acc.2 + 1))
-            (fun _ => CostedWith.pure acc)).val) (s, done)).1 a0 hit := by
-    intro steps
-    induction steps with
-    | nil => intro s done h; exact h
-    | cons _ rest ih =>
-      intro s done h
-      rw [List.foldl_cons]
-      by_cases hP : 0 < s.queries.populatedCount
-      · have hStep : (CostedWith.dite (0 < s.queries.populatedCount)
-            (fun _ => do
-              let next ← smdpDynaBackupStepCosted s (v2OptionPolicy probeCfg mask)
-              CostedWith.pure (next, done + 1))
-            (fun _ => CostedWith.pure (s, done))).val =
-          (smdpDynaBackupStep s (v2OptionPolicy probeCfg mask), done + 1) := by
-          rw [CostedWith.dite_val, dite_eq_left hP, CostedWith.bind_val, CostedWith.pure_val]; rfl
-        rw [hStep]
-        exact ih _ _ (smdpDynaBackupStep_preserves_signed mask s a0 hit h)
-      · have hStep : (CostedWith.dite (0 < s.queries.populatedCount)
-            (fun _ => do
-              let next ← smdpDynaBackupStepCosted s (v2OptionPolicy probeCfg mask)
-              CostedWith.pure (next, done + 1))
-            (fun _ => CostedWith.pure (s, done))).val = (s, done) := by
-          rw [CostedWith.dite_val, dite_eq_right hP, CostedWith.pure_val]
-        rw [hStep]
-        exact ih _ _ h
-  exact hFold (List.range budget) p 0 hInv
-
-private theorem zeroLatentPlannerZero_to_signed (p : SmdpPlannerState probeCfg.plannerConfig)
-    (a0 : Fin 2) (hit : Bool) (hZ : ZeroLatentPlannerZero p a0) :
-    ZeroLatentPlannerSigned p a0 hit := by
-  rcases hZ with ⟨hTr, hOpt, hV, _, hQ, _, hSat⟩
-  refine ⟨fun i => ?_, ?_, fun opt a => ⟨?_, fun i => ?_⟩, ?_, ?_, hQ (otherFin2 a0), hSat⟩
-  · rw [hTr a0, (TransitionSlice.initial_bias_eq probeCfg.latentDim).1]
-    change numerical32 ((Vector.replicate probeCfg.latentDim zeroWeight).get i).value = 0
-    rw [vec_get_replicate]; exact binary32_zero_numerical
-  · rw [hTr a0, (TransitionSlice.initial_bias_eq probeCfg.latentDim).2]
-    change 0 ≤ hitSign hit * numerical32 Binary32.zero
-    rw [binary32_zero_numerical, mul_zero]
-  · rw [hOpt opt]
-    change 0 ≤ hitSign hit *
-      numerical32 ((Vector.replicate 2 (SmdpOptionSlice.initial _)).get a).rewardBias.value
-    rw [vec_get_replicate]
-    change 0 ≤ hitSign hit * numerical32 Binary32.zero
-    rw [binary32_zero_numerical, mul_zero]
-  · rw [hOpt opt]
-    change numerical32
-      (((Vector.replicate 2 (SmdpOptionSlice.initial _)).get a).outcomeBias.get i).value = 0
-    rw [vec_get_replicate]
-    change numerical32
-      ((Vector.replicate probeCfg.latentDim zeroWeight).get i).value = 0
-    rw [vec_get_replicate]
-    exact binary32_zero_numerical
-  · rw [hV, mul_zero]
-  · rw [hQ a0, mul_zero]
-
-private theorem smdpDynaBackupStep_preserves_zero
-    (mask : ActionMask probeCfg.maxActions)
-    (p : SmdpPlannerState probeCfg.plannerConfig) (a0 : Fin 2)
-    (hZ : ZeroLatentPlannerZero p a0) :
-    ZeroLatentPlannerZero (smdpDynaBackupStep p (v2OptionPolicy probeCfg mask)) a0 := by
-  have hP := smdpDynaBackupStep_preserves_signed mask p a0 true
-    (zeroLatentPlannerZero_to_signed p a0 true hZ)
-  have hN := smdpDynaBackupStep_preserves_signed mask p a0 false
-    (zeroLatentPlannerZero_to_signed p a0 false hZ)
-  have hFields :
-      (smdpDynaBackupStep p (v2OptionPolicy probeCfg mask)).transitions = p.transitions ∧
-      (smdpDynaBackupStep p (v2OptionPolicy probeCfg mask)).smdpOptions = p.smdpOptions ∧
-      (smdpDynaBackupStep p (v2OptionPolicy probeCfg mask)).stateValueTrace = p.stateValueTrace ∧
-      (smdpDynaBackupStep p (v2OptionPolicy probeCfg mask)).actionValueTraces =
-        p.actionValueTraces := by
-    unfold smdpDynaBackupStep smdpDynaBackupStepCosted
-    rw [CostedWith.dite_val]
-    by_cases hPop : 0 < p.queries.populatedCount
-    · rw [dite_eq_left hPop]
-      simp only [CostedWith.bind_val, CostedWith.mapSite_val, CostedWith.op_val, and_self]
-    · rw [dite_eq_right hPop]; simp only [CostedWith.op_val, and_self]
-  have hVp := hP.2.2.2.1; have hVn := hN.2.2.2.1
-  have hQp := hP.2.2.2.2.1; have hQn := hN.2.2.2.2.1
-  simp only [hitSign, ↓reduceIte, Bool.false_eq_true, one_mul, neg_one_mul] at hVp hVn hQp hQn
-  refine ⟨fun a => hFields.1 ▸ hZ.1 a, fun opt => hFields.2.1 ▸ hZ.2.1 opt,
-    q_zero_of_le_and_neg_le hVp hVn, hFields.2.2.1 ▸ hZ.2.2.2.1, fun a => ?_,
-    fun a => hFields.2.2.2 ▸ hZ.2.2.2.2.2.1 a, hP.2.2.2.2.2.2⟩
-  rcases fin2_eq_or_eq_other a0 a with rfl | rfl
-  · exact q_zero_of_le_and_neg_le hQp hQn
-  · exact hP.2.2.2.2.2.1
-
-private theorem runSmdpBackups_preserves_zero (budget : Nat)
-    (mask : ActionMask probeCfg.maxActions)
-    (p : SmdpPlannerState probeCfg.plannerConfig) (a0 : Fin 2)
-    (hZ : ZeroLatentPlannerZero p a0) :
-    ZeroLatentPlannerZero (runSmdpBackups budget p (v2OptionPolicy probeCfg mask)).1 a0 := by
-  unfold runSmdpBackups runSmdpBackupsCosted
-  rw [CostedWith.bind_val, CostedWith.range_val, CostedWith.foldl_val]
-  have hFold : ∀ (steps : List Nat) (s : SmdpPlannerState probeCfg.plannerConfig) (done : Nat),
-      ZeroLatentPlannerZero s a0 →
-      ZeroLatentPlannerZero (steps.foldl
-        (fun (acc : SmdpPlannerState probeCfg.plannerConfig × Nat) (_ : Nat) =>
-          (CostedWith.dite (0 < acc.1.queries.populatedCount)
-            (fun _ => do
-              let next ← smdpDynaBackupStepCosted acc.1 (v2OptionPolicy probeCfg mask)
-              CostedWith.pure (next, acc.2 + 1))
-            (fun _ => CostedWith.pure acc)).val) (s, done)).1 a0 := by
-    intro steps
-    induction steps with
-    | nil => intro s done h; exact h
-    | cons _ rest ih =>
-      intro s done h
-      rw [List.foldl_cons]
-      by_cases hP : 0 < s.queries.populatedCount
-      · have hStep : (CostedWith.dite (0 < s.queries.populatedCount)
-            (fun _ => do
-              let next ← smdpDynaBackupStepCosted s (v2OptionPolicy probeCfg mask)
-              CostedWith.pure (next, done + 1))
-            (fun _ => CostedWith.pure (s, done))).val =
-          (smdpDynaBackupStep s (v2OptionPolicy probeCfg mask), done + 1) := by
-          rw [CostedWith.dite_val, dite_eq_left hP, CostedWith.bind_val, CostedWith.pure_val]; rfl
-        rw [hStep]
-        exact ih _ _ (smdpDynaBackupStep_preserves_zero mask s a0 h)
-      · have hStep : (CostedWith.dite (0 < s.queries.populatedCount)
-            (fun _ => do
-              let next ← smdpDynaBackupStepCosted s (v2OptionPolicy probeCfg mask)
-              CostedWith.pure (next, done + 1))
-            (fun _ => CostedWith.pure (s, done))).val = (s, done) := by
-          rw [CostedWith.dite_val, dite_eq_right hP, CostedWith.pure_val]
-        rw [hStep]
-        exact ih _ _ h
-  exact hFold (List.range budget) p 0 hZ
-
-private theorem probeReward_val (hit : Bool) :
-    let r := Bounded32.project rewardRange (if hit then Binary32.one else Binary32.one.negate)
-    r.value = (if hit then Binary32.one else Binary32.one.negate) ∧
-      numerical32 r.value = hitSign hit := by
-  intro r
-  cases hit
-  · have hEq : r.value = Binary32.one.negate := by decide
-    refine ⟨hEq, ?_⟩
-    rw [hEq]
-    change (-1 : ℚ) * ((2 ^ 23 : Nat) : ℚ) * (2 : ℚ) ^ (-23 : Int) = -1
-    rw [Nat.cast_pow, Nat.cast_ofNat, ← zpow_natCast, mul_assoc, ← zpow_add₀ two_ne_zero]
-    exact mul_one (-1)
-  · have hEq : r.value = Binary32.one := by decide
-    refine ⟨hEq, ?_⟩
-    rw [hEq]; exact binary32_one_numerical
-
-private theorem safeUpdateWeight64_zero_of_zeroErr (stepSize : UnitProb)
-    (err64 : Binary64) (tr : ModelTrace) (hEF : err64.Finite)
-    (hE0 : numerical64 err64 = 0) :
-    numerical32 (safeUpdateWeight64 stepSize err64 zeroWeight tr).value = 0 := by
-  unfold safeUpdateWeight64
-  split
-  · exact binary32_zero_numerical
-  · rw [updateWeight64_eq]
-    have hM1 := b64_mul_zero_r _ err64
-      (Conversion.widen_finite _ stepSize.legal.1) hEF hE0
-    have hM2 := b64_mul_zero_l _ (Conversion.widen tr.value)
-      hM1.1 (Conversion.widen_finite _ tr.legal.1) hM1.2
-    have hA := b64_add_zero_l (Conversion.widen zeroWeight.value) _
-      (by decide) hM2.1 (by decide) (by rw [hM2.2, abs_zero]; exact Nat.cast_nonneg _)
-    have hN := narrow_zero_of_num64 _ hA.1 (hA.2.trans hM2.2)
-    rcases weightRange_bounds with ⟨hWL, hWU⟩
-    exact project_zero_of_num weightRange (hWL.le.trans (q_neg_nat_le_zero 16))
-      ((Nat.cast_nonneg 16).trans hWU.symm.le) _ hN.1 hN.2
-
-private theorem b64_mul_right_nonneg_sign (hit : Bool) (x c : Binary64)
-    (hx : x.Finite) (hc : c.Finite) (hc0 : 0 ≤ numerical64 c)
-    (hB : |numerical64 x * numerical64 c| ≤ 1000) (hSx : 0 ≤ hitSign hit * numerical64 x) :
-    (x.mul c).Finite ∧ 0 ≤ hitSign hit * numerical64 (x.mul c) := by
-  have hF := (binary64_mul_finite_error x c hx hc (hB.trans (q_nat_le 1000 1000000 rfl))).1
-  have hR := binary64_mul_roundNearestEven x c hx hc hF
-  rw [← Rat.cast_mul] at hR
-  refine ⟨hF, ?_⟩
-  cases hit
-  · simp only [hitSign, Bool.false_eq_true, ↓reduceIte, neg_one_mul] at hSx ⊢
-    have hM := roundNearestEven_mono Format.binary64
-      ((Rat.cast_le (K := ℝ)).mpr (mul_nonpos_of_nonpos_of_nonneg (neg_nonneg.mp hSx) hc0))
-    rw [← hR, Rat.cast_zero, roundNearestEven_zero] at hM
-    exact neg_nonneg.mpr ((Rat.cast_nonpos (K := ℝ)).mp hM)
-  · simp only [hitSign, ↓reduceIte, one_mul] at hSx ⊢
-    have hM := roundNearestEven_mono Format.binary64
-      ((Rat.cast_le (K := ℝ)).mpr (mul_nonneg hSx hc0))
-    rw [← hR, Rat.cast_zero, roundNearestEven_zero] at hM
-    exact (Rat.cast_nonneg (K := ℝ)).mp hM
-
-private theorem safeUpdateWeight64_from_zero_nonneg_trace (hit : Bool) (err64 : Binary64)
-    (b : ModelWeight) (tr : ModelTrace) (hEF : err64.Finite) (hEB : |numerical64 err64| ≤ 128)
-    (hES : 0 ≤ hitSign hit * numerical64 err64) (hB0 : numerical32 b.value = 0)
-    (hTr0 : 0 ≤ numerical32 tr.value) (hTr1 : numerical32 tr.value ≤ 1) :
-    0 ≤ hitSign hit * numerical32 (safeUpdateWeight64 defaultPlannerStepSize err64 b tr).value := by
-  unfold safeUpdateWeight64
-  split
-  · rw [hB0, mul_zero]
-  · rw [updateWeight64_eq]
-    have hSt := defaultPlannerStepSize_bounds
-    have hWS := Conversion.widen_finite defaultPlannerStepSize.value
-      defaultPlannerStepSize.legal.1
-    have hWSN := numerical_widen_exact defaultPlannerStepSize.value
-      defaultPlannerStepSize.legal.1
-    have hMulB : |numerical64 (Conversion.widen defaultPlannerStepSize.value) *
-        numerical64 err64| ≤ 100 := by
-      rw [hWSN, abs_mul, abs_of_pos hSt.1]
-      exact (mul_le_mul hSt.2 hEB (abs_nonneg _)
-        (div_nonneg zero_le_one zero_le_two)).trans q_half_mul_128_le_100
-    have hM1 := b64_mul_nonneg_sign_pres hit _ err64 hWS hEF
-      (by rw [hWSN]; exact le_of_lt hSt.1) (hMulB.trans (q_nat_le 100 1000 rfl)) hES
-    have hM1Err := binary64_mul_finite_error _ err64 hWS hEF
-      (hMulB.trans (q_nat_le 100 1000000 rfl))
-    have hM1Abs : |numerical64 ((Conversion.widen defaultPlannerStepSize.value).mul err64)| ≤
-        110 := by
-      have hStep : (100 : ℚ) + 1 / 137438953472 ≤ 110 :=
-        (add_le_add le_rfl (div_le_one_of_le₀ (q_nat_le 1 137438953472 rfl)
-          (Nat.cast_nonneg _))).trans (q_nat_add_le 100 1 110 rfl)
-      exact (q_abs_le_of_sub_le hM1Err.2 hMulB).trans hStep
-    have hWTr := Conversion.widen_finite tr.value tr.legal.1
-    have hWTrN := numerical_widen_exact tr.value tr.legal.1
-    have hM2B : |numerical64 ((Conversion.widen defaultPlannerStepSize.value).mul err64) *
-        numerical64 (Conversion.widen tr.value)| ≤ 110 := by
-      rw [hWTrN, abs_mul, abs_of_nonneg hTr0]
-      simpa only [mul_one] using mul_le_mul hM1Abs hTr1 hTr0 (Nat.cast_nonneg 110)
-    have hM2 := b64_mul_right_nonneg_sign hit _ _ hM1.1 hWTr (by rw [hWTrN]; exact hTr0)
-      (hM2B.trans (q_nat_le 110 1000 rfl)) hM1.2
-    have hM2Err := binary64_mul_finite_error _ _ hM1.1 hWTr
-      (hM2B.trans (q_nat_le 110 1000000 rfl))
-    have hM2Abs : |numerical64 (((Conversion.widen defaultPlannerStepSize.value).mul err64).mul
-        (Conversion.widen tr.value))| ≤ 120 := by
-      have hStep : (110 : ℚ) + 1 / 137438953472 ≤ 120 :=
-        (add_le_add le_rfl (div_le_one_of_le₀ (q_nat_le 1 137438953472 rfl)
-          (Nat.cast_nonneg _))).trans (q_nat_add_le 110 1 120 rfl)
-      exact (q_abs_le_of_sub_le hM2Err.2 hM2B).trans hStep
-    have hWB := Conversion.widen_finite b.value b.legal.1
-    have hWB0 : numerical64 (Conversion.widen b.value) = 0 := by
-      rw [numerical_widen_exact _ b.legal.1, hB0]
-    have hA := b64_add_zero_l _ _ hWB hM2.1 hWB0 (hM2Abs.trans (q_nat_le 120 1000000 rfl))
-    have hNar := b64_sign_pres_narrow hit _ hA.1
-      (by rw [hA.2]; exact hM2Abs.trans (q_nat_le 120 1000000 rfl)) (by rw [hA.2]; exact hM2.2)
-    rcases weightRange_bounds with ⟨hWL, hWU⟩
-    exact project_sign_pres weightRange (hWL.le.trans (q_neg_nat_le_zero 16))
-      ((Nat.cast_nonneg 16).trans hWU.symm.le) hit _ hNar.1 hNar.2
-
-private theorem unitProb_num_bounds (u : UnitProb) :
-    0 ≤ numerical32 u.value ∧ numerical32 u.value ≤ 1 := by
-  have hZ : Binary32.zero.Finite := by decide
-  have hO : Binary32.one.Finite := binary32_one_finite
-  have hLo := (numerical32_order .zero u.value hZ u.legal.1).mpr u.legal.2.1
-  have hHi := (numerical32_order u.value .one u.legal.1 hO).mpr u.legal.2.2
-  rw [binary32_zero_numerical] at hLo
-  rw [binary32_one_numerical] at hHi
-  exact ⟨hLo, hHi⟩
-
-private theorem updateStateTraceEntry_zero_one_bounds (gamma : StrictDiscount)
-    (tc rho : UnitProb) :
-    let tr := updateStateTraceEntry gamma tc rho zeroTrace oneLatent
-    0 ≤ numerical32 tr.value ∧ numerical32 tr.value ≤ 1 := by
-  intro tr; dsimp only [tr]; unfold updateStateTraceEntry
-  split
-  · have hGB := strictDiscount_bounds gamma
-    have hTCB := unitProb_num_bounds tc
-    have hRhoB := unitProb_num_bounds rho
-    have hWG := Conversion.widen_finite gamma.value gamma.legal.1
-    have hWGN := numerical_widen_exact gamma.value gamma.legal.1
-    have hWTC := Conversion.widen_finite tc.value tc.legal.1
-    have hWTCN := numerical_widen_exact tc.value tc.legal.1
-    have hDecB : |numerical64 (Conversion.widen gamma.value) *
-        numerical64 (Conversion.widen tc.value)| ≤ 1 := by
-      rw [hWGN, hWTCN, abs_mul, abs_of_nonneg hGB.1, abs_of_nonneg hTCB.1]
-      simpa only [mul_one] using mul_le_mul hGB.2 hTCB.2 hTCB.1 zero_le_one
-    have hDecF :=
-      (binary64_mul_finite_error _ _ hWG hWTC (hDecB.trans (q_nat_le 1 1000000 rfl))).1
-    have hZ0 := b64_mul_zero_r _ (Conversion.widen zeroTrace.value) hDecF (by decide) (by decide)
-    have hWR := Conversion.widen_finite rho.value rho.legal.1
-    have hWRN := numerical_widen_exact rho.value rho.legal.1
-    have hW1 : Conversion.widen oneLatent.value = binary64One := by decide
-    rw [hW1]
-    have hCurF := (binary64_mul_finite_error _ binary64One hWR b64_one_fin
-      (by rw [hWRN, b64_one_num, mul_one, abs_of_nonneg hRhoB.1]
-          exact hRhoB.2.trans (q_nat_le 1 1000000 rfl))).1
-    have hCurR := binary64_mul_roundNearestEven _ binary64One hWR b64_one_fin hCurF
-    rw [b64_one_num, Rat.cast_one, mul_one, roundNearestEven_exact64 _ hWR] at hCurR
-    have hCurN : numerical64 ((Conversion.widen rho.value).mul binary64One) =
-        numerical32 rho.value :=
-      (Rat.cast_inj (α := ℝ) |>.mp hCurR).trans hWRN
-    have hAdd := b64_add_zero_l _ _ hZ0.1 hCurF hZ0.2
-      (by rw [hCurN, abs_of_nonneg hRhoB.1]; exact hRhoB.2.trans (q_nat_le 1 1000000 rfl))
-    have hNarF := narrow_finite_of_abs_le _ hAdd.1
-      (by rw [hAdd.2, hCurN, abs_of_nonneg hRhoB.1]; exact hRhoB.2.trans (q_nat_le 1 1000000 rfl))
-    have hNarR := narrow_roundNearestEven _ hAdd.1 hNarF
-    rw [hAdd.2, hCurN, roundNearestEven_exact32 rho.value rho.legal.1] at hNarR
-    have hNarN : numerical32 (Conversion.narrow _) = numerical32 rho.value :=
-      Rat.cast_inj.mp hNarR
-    rcases rewardRange_bounds with ⟨hTL, hTU⟩
-    have hC : traceRange.Contains (Conversion.narrow _) :=
-      ⟨hNarF,
-        (numerical32_order _ _ traceRange.lowerFinite hNarF).mp
-          (by rw [show traceRange.lower = rewardRange.lower from rfl, hTL, hNarN]
-              exact (q_neg_nat_le_zero 64).trans hRhoB.1),
-        (numerical32_order _ _ hNarF traceRange.upperFinite).mp
-          (by rw [show traceRange.upper = rewardRange.upper from rfl, hTU, hNarN]
-              exact hRhoB.2.trans (q_nat_le 1 64 rfl))⟩
-    rw [project_eq_of_contains traceRange _ hC, hNarN]
-    exact hRhoB
-  · rw [show zeroTrace.value = Binary32.zero from rfl, binary32_zero_numerical]
-    exact ⟨le_rfl, zero_le_one⟩
-
-private theorem b64_widen_zeroTrace_fin : (Conversion.widen zeroTrace.value).Finite := by decide
-private theorem b64_widen_zeroTrace_num : numerical64 (Conversion.widen zeroTrace.value) = 0 := by
-  decide
-private theorem b64_widen_oneLatent_eq : Conversion.widen oneLatent.value = binary64One := by decide
-private theorem proj_traceRange_one_eq :
-    Bounded32.project traceRange Binary32.one = ⟨Binary32.one, by decide⟩ := by decide
-
-private theorem trace_add_one_of_zero64 (z : Binary64) (hZF : z.Finite) (hZ0 : numerical64 z = 0) :
-    Bounded32.project traceRange (Conversion.narrow (z.add (Conversion.widen oneLatent.value))) =
-      ⟨Binary32.one, by decide⟩ := by
-  rw [b64_widen_oneLatent_eq]
-  have hAdd := b64_add_zero_l z binary64One hZF b64_one_fin hZ0
-    (by rw [b64_one_num, abs_one]; exact q_nat_le 1 1000000 rfl)
-  have hNar := narrow_finite_of_abs_le _ hAdd.1
-    (by rw [hAdd.2, b64_one_num, abs_one]; exact q_nat_le 1 1000000 rfl)
-  have hNarR := narrow_roundNearestEven _ hAdd.1 hNar
-  rw [hAdd.2, b64_one_num, Rat.cast_one, roundNearestEven_binary32_one] at hNarR
-  have hNarEq : Conversion.narrow _ = Binary32.one :=
-    b32_eq_one_of_num _ hNar (Rat.cast_inj (α := ℝ) |>.mp (hNarR.trans Rat.cast_one.symm))
-  rw [hNarEq]; exact proj_traceRange_one_eq
-
-private theorem trace_proj_mag_zero_of_zero64 (z : Binary64) (hZF : z.Finite)
-    (hZ0 : numerical64 z = 0) :
-    (Bounded32.project traceRange (Conversion.narrow z)).value.magnitudeEq 0 = true := by
-  have hNar := narrow_zero_of_num64 z hZF hZ0
-  have hTR : numerical32 traceRange.lower = -64 ∧ numerical32 traceRange.upper = 64 :=
-    rewardRange_bounds
-  have hP0 := project_zero_of_num traceRange (hTR.1.le.trans (q_neg_nat_le_zero 64))
-    ((Nat.cast_nonneg 64).trans hTR.2.symm.le) _ hNar.1 hNar.2
-  have hFin := (Bounded32.project traceRange (Conversion.narrow z)).legal.1
-  rcases b32_eq_zero_or_negZero _ hFin hP0 with hEq | hEq <;> rw [hEq] <;> decide
-
-private theorem updateActionTraceEntry_zero_one (gamma : StrictDiscount) (tc : UnitProb) :
-    updateActionTraceEntry gamma tc zeroTrace oneLatent true = ⟨Binary32.one, by decide⟩ ∧
-    (updateActionTraceEntry gamma tc zeroTrace oneLatent false).value.magnitudeEq 0 = true := by
-  have hGB := strictDiscount_bounds gamma
-  have hTCB := unitProb_num_bounds tc
-  have hWG := Conversion.widen_finite gamma.value gamma.legal.1
-  have hWGN := numerical_widen_exact gamma.value gamma.legal.1
-  have hWTC := Conversion.widen_finite tc.value tc.legal.1
-  have hWTCN := numerical_widen_exact tc.value tc.legal.1
-  have hDecB : |numerical64 (Conversion.widen gamma.value) *
-      numerical64 (Conversion.widen tc.value)| ≤ 1 := by
-    rw [hWGN, hWTCN, abs_mul, abs_of_nonneg hGB.1, abs_of_nonneg hTCB.1]
-    simpa only [mul_one] using mul_le_mul hGB.2 hTCB.2 hTCB.1 zero_le_one
-  have hDecF := (binary64_mul_finite_error _ _ hWG hWTC (hDecB.trans (q_nat_le 1 1000000 rfl))).1
-  have hZ0 := b64_mul_zero_r _ (Conversion.widen zeroTrace.value) hDecF
-    b64_widen_zeroTrace_fin b64_widen_zeroTrace_num
-  constructor
-  · unfold updateActionTraceEntry; simp only [↓reduceIte]; split
-    · exact trace_add_one_of_zero64 _ hZ0.1 hZ0.2
-    · exact proj_traceRange_one_eq
-  · unfold updateActionTraceEntry; simp only [Bool.false_eq_true, ↓reduceIte]; split
-    · exact trace_proj_mag_zero_of_zero64 _ hZ0.1 hZ0.2
-    · decide
-
-private theorem smdp_eff_gamma_fin :
-    ((Conversion.widen probeCfg.plannerConfig.gamma.value).mul
-      (binary64One.sub (Conversion.widen defaultOptionTermProb.value))).Finite := by decide +kernel
-
-private theorem smdp_gamma_term_fin :
-    ((Conversion.widen probeCfg.plannerConfig.gamma.value).mul
-      (Conversion.widen defaultOptionTermProb.value)).Finite := by decide +kernel
-
-private theorem smdpOptionSlice_applyTd_biases {d : Nat} (gamma : StrictDiscount)
-    (stepSize tc termProb : UnitProb) (prevLatent : LatentVec d) (actMatch : Bool)
-    (gtJac : UnitProb) (outJacs : Vector UnitProb d) (dRew64 dGt64 : Binary64)
-    (dLat64 : Vector Binary64 d) :
-    let res := ((SmdpOptionSlice.initial d).applyTdCosted gamma stepSize tc termProb
-      prevLatent actMatch gtJac outJacs dRew64 dGt64 dLat64).val
-    res.rewardBias = safeUpdateWeight64 stepSize dRew64 zeroWeight
-      (activateBiasTrace tc zeroTrace actMatch) ∧
-    ∀ i : Fin d, res.outcomeBias.get i =
-      safeUpdateWeight64 stepSize (dLat64.get i) zeroWeight
-        (activateWeightedBiasTrace tc zeroTrace (outJacs.get i) actMatch) := by
-  simp only [SmdpOptionSlice.applyTdCosted, activateSliceTracesCosted, updateSliceScalarHeadCosted,
-    updateSliceOutcomeCosted, storeSliceTracesCosted, SmdpOptionSlice.initial,
-    CostedWith.bind_val, CostedWith.ofFn_val, CostedWith.op_val, CostedWith.pure_val]
-  refine ⟨trivial, fun i => ?_⟩
-  rw [vec_get_ofFn, vec_get_ofFn, vec_get_replicate, vec_get_replicate]
-
-private theorem smdpOptionModel_update_initial_signed
-    (mask : ActionMask probeCfg.maxActions)
-    (opt : Fin probeCfg.optionCount) (a0 : Fin 2) (hit : Bool) (piProb muProb : UnitProb) :
-    let m0 := SmdpOptionModel.initial probeCfg.latentDim 2 probeCfg.plannerConfig.gamma
-    let rew := Bounded32.project rewardRange (if hit then Binary32.one else Binary32.one.negate)
-    let m1 := (m0.updateCosted probeCfg.plannerTraceMode probeCfg.plannerLambda
-      probeCfg.plannerStepSize piProb muProb defaultOptionTermProb
-      (v2OptionPolicy probeCfg mask opt probeZeroLatent) probeZeroLatent probeZeroLatent a0 rew).val
-    ∀ a : Fin 2,
-      0 ≤ hitSign hit * numerical32 (m1.slices.get a).rewardBias.value ∧
-      ∀ i : Fin probeCfg.latentDim,
-        numerical32 ((m1.slices.get a).outcomeBias.get i).value = 0 := by
-  intro m0 rew m1 a
-  have hM0RB : ∀ b : Fin 2, numerical32 (m0.slices.get b).rewardBias.value = 0 := fun b => by
-    change numerical32
-      ((Vector.replicate 2 (SmdpOptionSlice.initial _)).get b).rewardBias.value = 0
-    rw [vec_get_replicate]; exact binary32_zero_numerical
-  have hM0OB : ∀ (b : Fin 2) (i : Fin probeCfg.latentDim),
-      numerical32 ((m0.slices.get b).outcomeBias.get i).value = 0 := fun b i => by
-    change numerical32
-      (((Vector.replicate 2 (SmdpOptionSlice.initial _)).get b).outcomeBias.get i).value = 0
-    rw [vec_get_replicate]
-    change numerical32 ((Vector.replicate probeCfg.latentDim zeroWeight).get i).value = 0
-    rw [vec_get_replicate]; exact binary32_zero_numerical
-  let curPredWithJac := ((m0.slices.get a0).predictWithJacCosted m0.gamma probeZeroLatent).val
-  let curPred := curPredWithJac.pred
-  let expPred := (m0.expectedPredictCosted probeZeroLatent
-    (v2OptionPolicy probeCfg mask opt probeZeroLatent)).val
-  have hCurEq : curPred = ((m0.slices.get a0).predictCosted m0.gamma probeZeroLatent).val :=
-    (m0.slices.get a0).predictWithJacCosted_pred_eq m0.gamma probeZeroLatent
-  have hPrev : numerical32 curPred.reward.value = 0 ∧ ZeroLatentVec curPred.discountedLatent := by
-    rw [hCurEq]
-    exact smdpOptionSlice_predict_zero (m0.slices.get a0) m0.gamma probeZeroLatent
-      probeZeroLatent_zero (hM0RB a0) (hM0OB a0)
-  have hNext : numerical32 expPred.reward.value = 0 ∧ ZeroLatentVec expPred.discountedLatent :=
-    smdpOptionModel_expectedPredict_zero m0 mask opt probeZeroLatent probeZeroLatent_zero
-      hM0RB hM0OB
-  have hRew := probeReward_val hit
-  let tgtRew64 := smdpRewardTarget64 m0.gamma defaultOptionTermProb rew expPred.reward
-  let dRew64 := tgtRew64.sub (Conversion.widen curPred.reward.value)
-  let tgtGt := smdpGammaTauTarget m0.gamma defaultOptionTermProb expPred.gammaTau
-  let dGt64 := (Conversion.widen tgtGt.value).sub (Conversion.widen curPred.gammaTau.value)
-  let dLat64 : Vector Binary64 probeCfg.latentDim := Vector.ofFn fun idx =>
-    (smdpOutcomeCoordTarget64 m0.gamma defaultOptionTermProb (probeZeroLatent.get idx)
-      (expPred.discountedLatent.get idx)).sub
-      (Conversion.widen (curPred.discountedLatent.get idx).value)
-  have hTgtRew : tgtRew64.Finite ∧ numerical64 tgtRew64 = hitSign hit := by
-    dsimp only [tgtRew64]; unfold smdpRewardTarget64
-    have hNR := Conversion.widen_finite _ expPred.reward.legal.1
-    have hNR0 : numerical64 (Conversion.widen expPred.reward.value) = 0 := by
-      rw [numerical_widen_exact _ expPred.reward.legal.1, hNext.1]
-    have hMul := b64_mul_zero_r _ _ smdp_eff_gamma_fin hNR hNR0
-    have hWR := Conversion.widen_finite rew.value rew.legal.1
-    have hWRN : numerical64 (Conversion.widen rew.value) = hitSign hit := by
-      rw [numerical_widen_exact _ rew.legal.1, hRew.2]
-    have hAdd := b64_add_zero_r _ _ hWR hMul.1 hMul.2
-      (by rw [hWRN, q_hitSign_abs]; exact q_nat_le 1 65536 rfl)
-    exact ⟨hAdd.1, hAdd.2.trans hWRN⟩
-  have hDeltaRew : dRew64.Finite ∧ numerical64 dRew64 = hitSign hit := by
-    have hSub := b64_sub_zero_r tgtRew64 (Conversion.widen curPred.reward.value) hTgtRew.1
-      (Conversion.widen_finite _ curPred.reward.legal.1)
-      ((numerical_widen_exact _ curPred.reward.legal.1).trans hPrev.1)
-      (by rw [hTgtRew.2, q_hitSign_abs]; exact q_nat_le 1 65536 rfl)
-    exact ⟨hSub.1, hSub.2.trans hTgtRew.2⟩
-  have hDeltaLat : ∀ i : Fin probeCfg.latentDim,
-      (dLat64.get i).Finite ∧ numerical64 (dLat64.get i) = 0 := fun i => by
-    dsimp only [dLat64]; rw [vec_get_ofFn]
-    have hT1 := b64_mul_zero_r _ _ smdp_gamma_term_fin
-      (Conversion.widen_finite _ (probeZeroLatent.get i).legal.1)
-      ((numerical_widen_exact _ (probeZeroLatent.get i).legal.1).trans (probeZeroLatent_zero i))
-    have hT2 := b64_mul_zero_r _ _ smdp_eff_gamma_fin
-      (Conversion.widen_finite _ (expPred.discountedLatent.get i).legal.1)
-      ((numerical_widen_exact _ (expPred.discountedLatent.get i).legal.1).trans (hNext.2 i))
-    have hTgt := b64_add_zero_l _ _ hT1.1 hT2.1 hT1.2
-      (by rw [hT2.2, abs_zero]; exact Nat.cast_nonneg _)
-    have hSub := b64_sub_zero_r _ (Conversion.widen (curPred.discountedLatent.get i).value)
-      hTgt.1 (Conversion.widen_finite _ (curPred.discountedLatent.get i).legal.1)
-      ((numerical_widen_exact _ (curPred.discountedLatent.get i).legal.1).trans (hPrev.2 i))
-      (by rw [hTgt.2, hT2.2, abs_zero]; exact Nat.cast_nonneg _)
-    exact ⟨hSub.1, hSub.2.trans (hTgt.2.trans hT2.2)⟩
-  let tc := offPolicyTraceWeight probeCfg.plannerTraceMode probeCfg.plannerLambda piProb muProb
-  let outJacs := (CostedWith.mapVector
-    (fun j : OptionDiscount curPred.gammaTau.toStrictDiscount =>
-      CostedWith.op SmdpSite.smdpTarget j.toUnitProb)
-    curPredWithJac.outcomeJacs).val
-  have hSliceEq : m1.slices.get a = ((m0.slices.get a).applyTdCosted m0.gamma
-      probeCfg.plannerStepSize tc defaultOptionTermProb probeZeroLatent
-      (a.val == a0.val) curPredWithJac.gammaTauJac.toUnitProb outJacs dRew64 dGt64 dLat64).val := by
-    simp only [m1, SmdpOptionModel.updateCosted, CostedWith.bind_val, CostedWith.ofFn_val,
-      CostedWith.mapFinIdx_val, CostedWith.op_val, vec_get_mapFinIdx]
-    rfl
-  have hSlInit : m0.slices.get a = SmdpOptionSlice.initial probeCfg.latentDim :=
-    vec_get_replicate _ a
-  have hMulZero := b64_mul_zero_r (Conversion.widen tc.value) (Conversion.widen zeroTrace.value)
-    (Conversion.widen_finite _ tc.legal.1) b64_widen_zeroTrace_fin b64_widen_zeroTrace_num
-  have hActBias :
-      ((a.val == a0.val) = true →
-        activateBiasTrace tc zeroTrace (a.val == a0.val) = ⟨Binary32.one, by decide⟩) ∧
-      ((a.val == a0.val) = false →
-        (activateBiasTrace tc zeroTrace (a.val == a0.val)).value.magnitudeEq 0 = true) := by
-    constructor
-    · intro hT; rw [hT]; unfold activateBiasTrace activateTraceEntry
-      simp only [↓reduceIte]; split
-      · exact trace_add_one_of_zero64 _ hMulZero.1 hMulZero.2
-      · exact proj_traceRange_one_eq
-    · intro hF; rw [hF]; unfold activateBiasTrace activateTraceEntry
-      simp only [Bool.false_eq_true, ↓reduceIte]; split
-      · exact trace_proj_mag_zero_of_zero64 _ hMulZero.1 hMulZero.2
-      · decide
-  have hBiases := smdpOptionSlice_applyTd_biases m0.gamma probeCfg.plannerStepSize tc
-    defaultOptionTermProb probeZeroLatent (a.val == a0.val)
-    curPredWithJac.gammaTauJac.toUnitProb outJacs dRew64 dGt64 dLat64
-  rw [hSliceEq, hSlInit]
-  refine ⟨?_, fun i => ?_⟩
-  · rw [hBiases.1]
-    cases hEq : (a.val == a0.val)
-    · unfold safeUpdateWeight64
-      have hB := hActBias.2 hEq; rw [hEq] at hB
-      rw [hB, ite_eq_left rfl]
-      change 0 ≤ hitSign hit * numerical32 Binary32.zero
-      rw [binary32_zero_numerical, mul_zero]
-    · have hB := hActBias.1 hEq; rw [hEq] at hB
-      rw [hB]
-      exact safeUpdateWeight64_from_zero_nonneg_trace hit dRew64 zeroWeight
-        ⟨Binary32.one, by decide⟩ hDeltaRew.1
-        (by rw [hDeltaRew.2, q_hitSign_abs]; exact q_nat_le 1 128 rfl)
-        (by rw [hDeltaRew.2, q_hitSign_sq]; exact zero_le_one)
-        binary32_zero_numerical
-        (by rw [binary32_one_numerical]; exact zero_le_one)
-        (by rw [binary32_one_numerical])
-  · rw [hBiases.2 i]
-    exact safeUpdateWeight64_zero_of_zeroErr probeCfg.plannerStepSize (dLat64.get i) _
-      (hDeltaLat i).1 (hDeltaLat i).2
-
-private theorem updateRealStateValue_bias {d : Nat} (gamma : StrictDiscount)
-    (stepSize traceCoeff rho : UnitProb) (head : LinearHead d) (trace : LinearTrace d)
-    (prevLatent : LatentVec d) (target : ValueScalar) :
-    (updateRealStateValueCosted gamma stepSize traceCoeff rho head trace prevLatent
-      target).val.1.bias =
-      safeUpdateWeight64 stepSize
-        ((Conversion.widen target.value).sub
-          (Conversion.widen (head.evalCosted prevLatent).val.value))
-        head.bias
-        (updateStateTraceEntry gamma traceCoeff rho trace.bias oneLatent) := by
-  simp only [updateRealStateValueCosted, updateSliceScalarHeadCosted,
-    CostedWith.bind_val, CostedWith.mapSite_val, CostedWith.ofFn_val,
-    CostedWith.op_val, CostedWith.pure_val]
-
-private theorem updateRealActionValues_get_bias {d actionCount : Nat} (gamma : StrictDiscount)
-    (stepSize traceCoeff : UnitProb) (heads : Vector (LinearHead d) actionCount)
-    (traces : Vector (LinearTrace d) actionCount) (prevLatent : LatentVec d)
-    (action : Fin actionCount) (target : ValueScalar) (a : Fin actionCount) :
-    ((updateRealActionValuesCosted gamma stepSize traceCoeff heads traces prevLatent action
-      target).val.1.get a).bias =
-      safeUpdateWeight64 stepSize
-        ((Conversion.widen target.value).sub
-          (Conversion.widen ((heads.get action).evalCosted prevLatent).val.value))
-        (heads.get a).bias
-        (updateActionTraceEntry gamma traceCoeff (traces.get a).bias oneLatent
-          (a.val == action.val)) := by
-  unfold updateRealActionValuesCosted
-  simp only [CostedWith.bind_val, CostedWith.mapSite_val, CostedWith.mapFinIdx_val,
-    CostedWith.mapVector_val, CostedWith.op_val, CostedWith.pure_val]
-  rw [vec_get_map, vec_get_mapFinIdx]
-  simp only [updateRealActionSliceCosted, updateSliceScalarHeadCosted,
-    CostedWith.bind_val, CostedWith.ofFn_val, CostedWith.op_val, CostedWith.pure_val]
-
-private theorem smdpModelLearn_fields (p : SmdpPlannerState probeCfg.plannerConfig)
-    (inp : SmdpTransitionInput probeCfg.plannerConfig.model) :
-    let learned := (smdpModelLearnCosted p inp).val
-    learned.transitions.get inp.action =
-      ((p.transitions.get inp.action).updateCosted probeCfg.plannerStepSize
-        inp.prevLatent inp.nextLatent inp.reward).val ∧
-    (∀ opt : Fin probeCfg.optionCount, learned.smdpOptions.get opt =
-      ((p.smdpOptions.get opt).updateCosted probeCfg.plannerConfig.model.traceMode
-        probeCfg.plannerConfig.model.lambda probeCfg.plannerConfig.model.stepSize
-        (inp.optionTargetProbs.get opt) inp.behaviorProb
-        (inp.optionTermProbs.get opt) (inp.optionNextPolicies.get opt)
-        inp.prevLatent inp.nextLatent inp.action inp.reward).val) ∧
-    learned.stateValue = p.stateValue ∧
-    learned.stateValueTrace = p.stateValueTrace ∧
-    learned.actionValues = p.actionValues ∧
-    learned.actionValueTraces = p.actionValueTraces ∧
-    learned.queries = p.queries := by
-  simp only [smdpModelLearnCosted, CostedWith.bind_val, CostedWith.mapSite_val,
-    CostedWith.op_val, CostedWith.attach_val, CostedWith.mapFinIdx_val]
-  refine ⟨vec_get_set_self _ _ _, fun opt => vec_get_mapFinIdx _ _ opt,
-    trivial, trivial, trivial, trivial, trivial⟩
-
-private theorem smdpLearnAndPlan_step1_signed (mask : ActionMask probeCfg.maxActions)
-    (p : SmdpPlannerState probeCfg.plannerConfig)
-    (a0 : Fin 2) (hit : Bool) (hZ : ZeroLatentPlannerZero p a0)
-    (behaviorProb targetProb : UnitProb)
-    (optionTargetProbs : Vector UnitProb probeCfg.optionCount)
-    (gvfTargetProbs : Vector UnitProb probeCfg.gvfCount)
-    (extCum : Vector LatentScalar probeCfg.gvfCount)
-    (trEv : TrackEvent probeCfg.optionCount) :
-    let inp : SmdpTransitionInput probeCfg.plannerConfig.model :=
-      { prevLatent := probeZeroLatent
-        action := a0
-        reward := Bounded32.project rewardRange (if hit then Binary32.one else Binary32.one.negate)
-        nextLatent := probeZeroLatent
-        behaviorProb := behaviorProb
-        targetProb := targetProb
-        optionTargetProbs := optionTargetProbs
-        optionTermProbs := v2OptionTermProbs probeCfg
-        optionNextPolicies := v2OptionNextPolicies probeCfg mask probeZeroLatent
-        gvfTargetProbs := gvfTargetProbs
-        externalCumulants := extCum
-        trackEvent := trEv }
-    ZeroLatentPlannerSigned (smdpLearnAndPlan p (v2OptionPolicy probeCfg mask) inp).1 a0 hit := by
-  intro inp
-  unfold smdpLearnAndPlan smdpLearnAndPlanCosted
-  simp only [CostedWith.bind_val, CostedWith.mapSite_val, CostedWith.op_val]
-  apply runSmdpBackups_preserves_signed probeCfg.plannerConfig.planBudget mask _ a0 hit
-  have hLF := smdpModelLearn_fields p inp
-  generalize hLearned : (smdpModelLearnCosted p inp).val = learned at hLF ⊢
-  let vNextReal := (learned.stateValue.evalCosted inp.nextLatent).val
-  let realTarget := bellmanTarget probeCfg.plannerConfig.gamma inp.reward vNextReal
-  let realRho := realTransitionWeight probeCfg.plannerConfig.model.traceMode
-    inp.targetProb inp.behaviorProb
-  let realTraceCoeff := offPolicyTraceWeight probeCfg.plannerConfig.model.traceMode
-    probeCfg.plannerConfig.model.lambda inp.targetProb inp.behaviorProb
-  have hLearnedTr : learned.transitions.get a0 =
-      ((TransitionSlice.initial probeCfg.latentDim).updateCosted probeCfg.plannerStepSize
-        probeZeroLatent probeZeroLatent inp.reward).val := by
-    have h1 := hLF.1; rw [hZ.1 a0] at h1; exact h1
-  have hTrInitB : ∀ i : Fin probeCfg.latentDim,
-      numerical32 ((TransitionSlice.initial probeCfg.latentDim).bias.get i).value = 0 := by
-    intro i
-    rw [(TransitionSlice.initial_bias_eq probeCfg.latentDim).1, vec_get_replicate]
-    exact binary32_zero_numerical
-  have hTrInitRB :
-      numerical32 (TransitionSlice.initial probeCfg.latentDim).rewardBias.value = 0 := by
-    rw [(TransitionSlice.initial_bias_eq probeCfg.latentDim).2]; exact binary32_zero_numerical
-  have hTrPred := transitionSlice_predict_zero (TransitionSlice.initial probeCfg.latentDim)
-    probeZeroLatent probeZeroLatent_zero hTrInitB hTrInitRB
-  have hTrUpd := TransitionSlice.updateCosted_bias_eq (TransitionSlice.initial probeCfg.latentDim)
-    probeCfg.plannerStepSize probeZeroLatent probeZeroLatent inp.reward
-  dsimp only at hTrUpd
-  have hRew := probeReward_val hit
-  have hTrBias : ∀ i : Fin probeCfg.latentDim,
-      numerical32 ((learned.transitions.get a0).bias.get i).value = 0 := fun i => by
-    have hGet : (learned.transitions.get a0).bias.get i =
-        updateBias64 probeCfg.plannerStepSize
-          ((Conversion.widen (probeZeroLatent.get i).value).sub
-            (Conversion.widen
-              ((((TransitionSlice.initial probeCfg.latentDim).predictCosted
-                probeZeroLatent).val.nextLatent).get i).value))
-          ((TransitionSlice.initial probeCfg.latentDim).bias.get i) := by
-      have h1 : (learned.transitions.get a0).bias =
-          ((TransitionSlice.initial probeCfg.latentDim).updateCosted probeCfg.plannerStepSize
-            probeZeroLatent probeZeroLatent inp.reward).val.bias :=
-        congrArg TransitionSlice.bias hLearnedTr
-      rw [h1, hTrUpd.1]
-      exact vec_get_ofFn _ i
-    rw [hGet]
-    let pNext :=
-      ((TransitionSlice.initial probeCfg.latentDim).predictCosted probeZeroLatent).val.nextLatent
-    have hW0N : numerical64 (Conversion.widen (probeZeroLatent.get i).value) = 0 :=
-      (numerical_widen_exact _ (probeZeroLatent.get i).legal.1).trans (probeZeroLatent_zero i)
-    have hSub := b64_sub_zero_r (Conversion.widen (probeZeroLatent.get i).value)
-      (Conversion.widen (pNext.get i).value)
-      (Conversion.widen_finite _ (probeZeroLatent.get i).legal.1)
-      (Conversion.widen_finite _ (pNext.get i).legal.1)
-      ((numerical_widen_exact _ (pNext.get i).legal.1).trans (hTrPred.1 i))
-      (by rw [hW0N, abs_zero]; exact Nat.cast_nonneg _)
-    exact updateBias64_zero_of_zero _ _ _ hSub.1 (hSub.2.trans hW0N) (hTrInitB i)
-  have hTrRB :
-      0 ≤ hitSign hit * numerical32 (learned.transitions.get a0).rewardBias.value := by
-    rw [hLearnedTr, hTrUpd.2]
-    let pRew :=
-      ((TransitionSlice.initial probeCfg.latentDim).predictCosted probeZeroLatent).val.reward
-    have hWRN : numerical64 (Conversion.widen inp.reward.value) = hitSign hit :=
-      (numerical_widen_exact _ inp.reward.legal.1).trans hRew.2
-    have hSub := b64_sub_zero_r (Conversion.widen inp.reward.value) (Conversion.widen pRew.value)
-      (Conversion.widen_finite inp.reward.value inp.reward.legal.1)
-      (Conversion.widen_finite pRew.value pRew.legal.1)
-      ((numerical_widen_exact _ pRew.legal.1).trans hTrPred.2)
-      (by rw [hWRN, q_hitSign_abs]; exact q_nat_le 1 65536 rfl)
-    have hSubN : numerical64 _ = hitSign hit := hSub.2.trans hWRN
-    exact updateBias64_from_zero_sign hit _ _ hSub.1
-      (by rw [hSubN, q_hitSign_abs]; exact q_nat_le 1 128 rfl)
-      (by rw [hSubN, q_hitSign_sq]; exact zero_le_one) hTrInitRB
-  have hOptInv : ∀ (opt : Fin probeCfg.optionCount) (a : Fin 2),
-      0 ≤ hitSign hit *
-        numerical32 ((learned.smdpOptions.get opt).slices.get a).rewardBias.value ∧
-      ∀ i : Fin probeCfg.latentDim,
-        numerical32 (((learned.smdpOptions.get opt).slices.get a).outcomeBias.get i).value =
-          0 := fun opt a => by
-    have hOptGet : learned.smdpOptions.get opt =
-        ((SmdpOptionModel.initial probeCfg.latentDim 2 probeCfg.plannerConfig.gamma).updateCosted
-          probeCfg.plannerTraceMode probeCfg.plannerLambda probeCfg.plannerStepSize
-          (optionTargetProbs.get opt) behaviorProb defaultOptionTermProb
-          (v2OptionPolicy probeCfg mask opt probeZeroLatent) probeZeroLatent probeZeroLatent a0
-          inp.reward).val := by
-      refine (hLF.2.1 opt).trans ?_
-      have hG := hZ.2.1 opt
-      have hTp : (v2OptionTermProbs probeCfg).get opt = defaultOptionTermProb :=
-        vec_get_replicate _ opt
-      have hNp : (v2OptionNextPolicies probeCfg mask probeZeroLatent).get opt =
-          v2OptionPolicy probeCfg mask opt probeZeroLatent := vec_get_ofFn _ opt
-      change ((p.smdpOptions.get opt).updateCosted _ _ _ _ _
-        ((v2OptionTermProbs probeCfg).get opt)
-        ((v2OptionNextPolicies probeCfg mask probeZeroLatent).get opt) _ _ _ _).val = _
-      rw [hG, hTp, hNp]; rfl
-    rw [hOptGet]
-    exact smdpOptionModel_update_initial_signed mask opt a0 hit
-      (optionTargetProbs.get opt) behaviorProb a
-  have hLearnedSV := hLF.2.2.1
-  have hLearnedSVTr := hLF.2.2.2.1
-  have hLearnedAV := hLF.2.2.2.2.1
-  have hLearnedAVTr := hLF.2.2.2.2.2.1
-  have hLearnedQ := hLF.2.2.2.2.2.2
-  have hVN0 : numerical32 vNextReal.value = 0 := by
-    have hEv := linearHead_eval_zeroLatent (d := probeCfg.latentDim)
-      learned.stateValue probeZeroLatent probeZeroLatent_zero
-    exact hEv.trans (by rw [hLearnedSV]; exact hZ.2.2.1)
-  have hRTgt : 0 ≤ hitSign hit * numerical32 realTarget.value :=
-    bellmanTarget_sign_pres _ _ _ hit
-      (by rw [hRew.2, q_hitSign_sq]; exact zero_le_one) (by rw [hVN0, mul_zero])
-  have hRTgtAbs : |numerical32 realTarget.value| ≤ 64 := valueScalar_abs_le realTarget
-  have hSubErr0 : ∀ (pred : ValueScalar), numerical32 pred.value = 0 →
-      let err64 := (Conversion.widen realTarget.value).sub (Conversion.widen pred.value)
-      err64.Finite ∧ |numerical64 err64| ≤ 128 ∧ 0 ≤ hitSign hit * numerical64 err64 := by
-    intro pred hP0 err64
-    have hWTN := numerical_widen_exact realTarget.value realTarget.legal.1
-    have hSub := b64_sub_zero_r (Conversion.widen realTarget.value) (Conversion.widen pred.value)
-      (Conversion.widen_finite realTarget.value realTarget.legal.1)
-      (Conversion.widen_finite pred.value pred.legal.1)
-      ((numerical_widen_exact pred.value pred.legal.1).trans hP0)
-      (by rw [hWTN]; exact hRTgtAbs.trans (q_nat_le 64 65536 rfl))
-    have hSubN : numerical64 err64 = numerical32 realTarget.value := hSub.2.trans hWTN
-    exact ⟨hSub.1, by rw [hSubN]; exact hRTgtAbs.trans (q_nat_le 64 128 rfl),
-      by rw [hSubN]; exact hRTgt⟩
-  have hVUpd : 0 ≤ hitSign hit * numerical32
-      (updateRealStateValueCosted probeCfg.plannerConfig.gamma probeCfg.plannerConfig.planStepSize
-        realTraceCoeff realRho learned.stateValue learned.stateValueTrace inp.prevLatent
-        realTarget).val.1.bias.value := by
-    rw [updateRealStateValue_bias]
-    have hTr0 : learned.stateValueTrace.bias = zeroTrace := by
-      rw [hLearnedSVTr, hZ.2.2.2.1]; rfl
-    rw [hTr0]
-    have hErr := hSubErr0 (learned.stateValue.evalCosted inp.prevLatent).val
-      ((linearHead_eval_zeroLatent (d := probeCfg.latentDim)
-        learned.stateValue probeZeroLatent probeZeroLatent_zero).trans
-        (by rw [hLearnedSV]; exact hZ.2.2.1))
-    have hTrB := updateStateTraceEntry_zero_one_bounds probeCfg.plannerConfig.gamma
-      realTraceCoeff realRho
-    exact safeUpdateWeight64_from_zero_nonneg_trace hit _ learned.stateValue.bias _
-      hErr.1 hErr.2.1 hErr.2.2 (by rw [hLearnedSV]; exact hZ.2.2.1) hTrB.1 hTrB.2
-  have hQPred0 : numerical32 ((learned.actionValues.get a0).evalCosted inp.prevLatent).val.value =
-      0 :=
-    (linearHead_eval_zeroLatent (d := probeCfg.latentDim)
-      (learned.actionValues.get a0) probeZeroLatent probeZeroLatent_zero).trans
-      (by rw [hLearnedAV]; exact hZ.2.2.2.2.1 a0)
-  have hQErr := hSubErr0 ((learned.actionValues.get a0).evalCosted inp.prevLatent).val hQPred0
-  have hQTrAct := updateActionTraceEntry_zero_one probeCfg.plannerConfig.gamma realTraceCoeff
-  have hQA0Upd : 0 ≤ hitSign hit * numerical32
-      ((updateRealActionValuesCosted probeCfg.plannerConfig.gamma
-        probeCfg.plannerConfig.planStepSize realTraceCoeff learned.actionValues
-        learned.actionValueTraces inp.prevLatent inp.action realTarget).val.1.get
-        a0).bias.value := by
-    have hBias := updateRealActionValues_get_bias probeCfg.plannerConfig.gamma
-      probeCfg.plannerConfig.planStepSize realTraceCoeff learned.actionValues
-      learned.actionValueTraces inp.prevLatent inp.action realTarget a0
-    rw [hBias]
-    have hSelf : (a0.val == inp.action.val) = true := beq_self_eq_true a0.val
-    have hTrZ : (learned.actionValueTraces.get a0).bias = zeroTrace := by
-      rw [hLearnedAVTr, hZ.2.2.2.2.2.1 a0]; rfl
-    rw [hSelf, hTrZ, hQTrAct.1]
-    exact safeUpdateWeight64_from_zero_nonneg_trace hit _ (learned.actionValues.get a0).bias
-      ⟨Binary32.one, by decide⟩ hQErr.1 hQErr.2.1 hQErr.2.2
-      (by rw [hLearnedAV]; exact hZ.2.2.2.2.1 a0)
-      (by rw [binary32_one_numerical]; exact zero_le_one) (by rw [binary32_one_numerical])
-  have hQOtherUpd : numerical32
-      ((updateRealActionValuesCosted probeCfg.plannerConfig.gamma
-        probeCfg.plannerConfig.planStepSize realTraceCoeff learned.actionValues
-        learned.actionValueTraces inp.prevLatent inp.action realTarget).val.1.get
-        (otherFin2 a0)).bias.value = 0 := by
-    have hBias := updateRealActionValues_get_bias probeCfg.plannerConfig.gamma
-      probeCfg.plannerConfig.planStepSize realTraceCoeff learned.actionValues
-      learned.actionValueTraces inp.prevLatent inp.action realTarget (otherFin2 a0)
-    rw [hBias]
-    have hNe : ((otherFin2 a0).val == inp.action.val) = false :=
-      beq_false_of_ne (fun hE => otherFin2_ne a0 (Fin.ext hE))
-    have hTrZ : (learned.actionValueTraces.get (otherFin2 a0)).bias = zeroTrace := by
-      rw [hLearnedAVTr, hZ.2.2.2.2.2.1 (otherFin2 a0)]; rfl
-    rw [hNe, hTrZ]
-    unfold safeUpdateWeight64
-    rw [hQTrAct.2, ite_eq_left rfl, hLearnedAV]
-    exact hZ.2.2.2.2.1 (otherFin2 a0)
-  refine ⟨hTrBias, hTrRB, hOptInv, hVUpd, hQA0Upd, hQOtherUpd, ?_⟩
-  dsimp only [inp]
-  rw [hLearnedQ]
-  exact QuerySet.push_populatedSatisfies p.queries probeCfg.plannerConfig.queryCapacityPos
-    ⟨probeZeroLatent, a0⟩ _ hZ.2.2.2.2.2.2 ⟨rfl, rfl⟩
-
-private theorem widen_trunkZeroWeight :
-    Conversion.widen Acorn.CompactTrunk.zeroWeight.value = binary64Zero := by decide
-private theorem b64_zero_add_zero_or_neg (d : Binary64)
-    (hd : d = binary64Zero ∨ d = binary64Zero.negate) :
-    binary64Zero.add d = binary64Zero := by
-  rcases hd with rfl | rfl <;> decide
-private theorem narrow_b64_zero : Conversion.narrow binary64Zero = Binary32.zero := by decide
-private theorem projSym_trunk_zero :
-    Bounded32.projectSymmetric Acorn.CompactTrunk.weightDomain Binary32.zero =
-      Acorn.CompactTrunk.zeroWeight := by decide
-private theorem decay_mul_b64_zero :
-    (Conversion.widen probeCfg.trunkCfg.traceDecay.value).mul binary64Zero = binary64Zero := by
-  decide
-private theorem widen_b32_zero_eq : Conversion.widen Binary32.zero = binary64Zero := by decide
-private theorem widen_b32_negZero_eq :
-    Conversion.widen Binary32.zero.negate = binary64Zero.negate := by decide
-private theorem b64_zero_fin : binary64Zero.Finite := by decide
-private theorem b64_zero_num : numerical64 binary64Zero = 0 := by decide
-private theorem b64_negZero_fin : binary64Zero.negate.Finite := by decide
-private theorem b64_negZero_num : numerical64 binary64Zero.negate = 0 := by decide
-
-private theorem traceWord64_zero_of_zero_or_neg (g : Binary64)
-    (hg : g = binary64Zero ∨ g = binary64Zero.negate) :
-    Acorn.CompactTrunk.updateTraceWord (Conversion.widen probeCfg.trunkCfg.traceDecay.value)
-      Acorn.CompactTrunk.zeroWeight g = Acorn.CompactTrunk.zeroWeight := by
-  unfold Acorn.CompactTrunk.updateTraceWord
+theorem v2WireFactory_polyKernel_equiv_r2a2Cap (w : WireInterface)
+    (world : AcornVerif.PolyKernel.PolyWorld w.iface) (seed : UInt64) (s0 : world.State) :
+    let agV := wireFactoryPolyAgent v2WireFactory w seed
+    let agR := wireFactoryPolyAgent r2a2CapWireFactory w seed
+    ∀ t : Nat,
+      AcornVerif.PolyKernel.stateAt world agV s0 t =
+        AcornVerif.PolyKernel.stateAt world agR s0 t ∧
+      Acorn.R2A2Cap.StateEquiv w
+        ((AcornVerif.PolyKernel.memoryAt world agV s0 t).r2a2.toState w)
+        (AcornVerif.PolyKernel.memoryAt world agR s0 t) ∧
+      AcornVerif.PolyKernel.actionAt world agV s0 t =
+        AcornVerif.PolyKernel.actionAt world agR s0 t := by
   dsimp only
-  rw [widen_trunkZeroWeight, decay_mul_b64_zero, b64_zero_add_zero_or_neg g hg,
-    narrow_b64_zero, projSym_trunk_zero]
+  let agV := wireFactoryPolyAgent v2WireFactory w seed
+  let agR := wireFactoryPolyAgent r2a2CapWireFactory w seed
+  have hActV : ∀ m p, agV.act m p = v2WireFactory.step w m p :=
+    wireFactoryPolyAgent_act_eq v2WireFactory w seed (v2WireFactory_legal w)
+  have hActR : ∀ m p, agR.act m p = r2a2CapWireFactory.step w m p :=
+    wireFactoryPolyAgent_act_eq r2a2CapWireFactory w seed (r2a2CapWireFactory_legal w)
+  have hPair : ∀ t : Nat,
+      AcornVerif.PolyKernel.stateAt world agV s0 t =
+        AcornVerif.PolyKernel.stateAt world agR s0 t ∧
+      Acorn.R2A2Cap.StateEquiv w
+        ((AcornVerif.PolyKernel.memoryAt world agV s0 t).r2a2.toState w)
+        (AcornVerif.PolyKernel.memoryAt world agR s0 t) := by
+    intro t
+    induction t with
+    | zero =>
+      exact ⟨rfl, v2WireInit_r2a2_equiv w seed⟩
+    | succ k ih =>
+      obtain ⟨hSt, hEq⟩ := ih
+      have hPer : AcornVerif.PolyKernel.perceptAt world agV s0 k =
+          AcornVerif.PolyKernel.perceptAt world agR s0 k := by
+        unfold AcornVerif.PolyKernel.perceptAt; rw [hSt]
+      let p := AcornVerif.PolyKernel.perceptAt world agR s0 k
+      let mV := AcornVerif.PolyKernel.memoryAt world agV s0 k
+      let mR := AcornVerif.PolyKernel.memoryAt world agR s0 k
+      have hStep := v2WireStep_r2a2_equiv w mV mR p hEq
+      have hActK : AcornVerif.PolyKernel.actionAt world agV s0 k =
+          AcornVerif.PolyKernel.actionAt world agR s0 k := by
+        unfold AcornVerif.PolyKernel.actionAt
+        rw [hPer, hActV mV p, hActR mR p]
+        exact hStep.1
+      have hStNext : AcornVerif.PolyKernel.stateAt world agV s0 (k + 1) =
+          AcornVerif.PolyKernel.stateAt world agR s0 (k + 1) := by
+        change world.step (AcornVerif.PolyKernel.stateAt world agV s0 k)
+            (AcornVerif.PolyKernel.actionAt world agV s0 k) =
+          world.step (AcornVerif.PolyKernel.stateAt world agR s0 k)
+            (AcornVerif.PolyKernel.actionAt world agR s0 k)
+        rw [hSt, hActK]
+      have hMemNext : Acorn.R2A2Cap.StateEquiv w
+          ((AcornVerif.PolyKernel.memoryAt world agV s0 (k + 1)).r2a2.toState w)
+          (AcornVerif.PolyKernel.memoryAt world agR s0 (k + 1)) := by
+        change Acorn.R2A2Cap.StateEquiv w
+          (((agV.act mV (AcornVerif.PolyKernel.perceptAt world agV s0 k)).2).r2a2.toState w)
+          ((agR.act mR p).2)
+        rw [hPer, hActV mV p, hActR mR p]
+        exact hStep.2
+      exact ⟨hStNext, hMemNext⟩
+  intro t
+  obtain ⟨hSt, hEq⟩ := hPair t
+  have hPer : AcornVerif.PolyKernel.perceptAt world agV s0 t =
+      AcornVerif.PolyKernel.perceptAt world agR s0 t := by
+    unfold AcornVerif.PolyKernel.perceptAt; rw [hSt]
+  have hActT : AcornVerif.PolyKernel.actionAt world agV s0 t =
+      AcornVerif.PolyKernel.actionAt world agR s0 t := by
+    unfold AcornVerif.PolyKernel.actionAt
+    rw [hPer, hActV, hActR]
+    exact (v2WireStep_r2a2_equiv w _ _ _ hEq).1
+  exact ⟨hSt, hEq, hActT⟩
 
-private theorem traceWord_zero_of_zero_or_neg (g : Binary32)
-    (hg : g = Binary32.zero ∨ g = Binary32.zero.negate) :
-    Acorn.CompactTrunk.updateTraceWord (Conversion.widen probeCfg.trunkCfg.traceDecay.value)
-      Acorn.CompactTrunk.zeroWeight (Conversion.widen g) = Acorn.CompactTrunk.zeroWeight :=
-  traceWord64_zero_of_zero_or_neg (Conversion.widen g) (by
-    rcases hg with rfl | rfl
-    · exact Or.inl widen_b32_zero_eq
-    · exact Or.inr widen_b32_negZero_eq)
+theorem v2WireFactory_actionAt_eq_r2a2Cap (w : WireInterface)
+    (world : AcornVerif.PolyKernel.PolyWorld w.iface) (seed : UInt64) (s0 : world.State)
+    (t : Nat) :
+    AcornVerif.PolyKernel.actionAt world (wireFactoryPolyAgent v2WireFactory w seed) s0 t =
+      AcornVerif.PolyKernel.actionAt world (wireFactoryPolyAgent r2a2CapWireFactory w seed) s0 t :=
+  (v2WireFactory_polyKernel_equiv_r2a2Cap w world seed s0 t).2.2
 
-private theorem b64_add_zero_zero (x y : Binary64) (hx : x.Finite) (hy : y.Finite)
-    (hx0 : numerical64 x = 0) (hy0 : numerical64 y = 0) :
-    (x.add y).Finite ∧ numerical64 (x.add y) = 0 := by
-  have hF := (binary64_add_finite_error x y hx hy
-    (by rw [hx0, hy0, add_zero, abs_zero]; exact Nat.cast_nonneg _)).1
-  have hR := binary64_add_roundNearestEven x y hx hy hF
-  rw [hx0, hy0, Rat.cast_zero, zero_add, roundNearestEven_zero] at hR
-  exact ⟨hF, Rat.cast_inj (α := ℝ) |>.mp (hR.trans Rat.cast_zero.symm)⟩
-
-private theorem tanhDeriv_finite (h : Binary32) (hF : h.Finite) (hB : |numerical32 h| ≤ 1) :
-    (Acorn.CompactTrunk.Activation.tanh.derivativeOfOutput h).Finite := by
-  unfold Acorn.CompactTrunk.Activation.derivativeOfOutput
-  have hWF := Conversion.widen_finite h hF
-  have hWN := numerical_widen_exact h hF
-  have hMul1 : |numerical32 h * numerical32 h| ≤ 1 := by
-    rw [abs_mul]; simpa only [mul_one] using mul_le_mul hB hB (abs_nonneg _) zero_le_one
-  have hSq := binary64_mul_finite_error _ _ hWF hWF
-    (by rw [hWN]; exact hMul1.trans (q_nat_le 1 1000000 rfl))
-  have hEpsLe1 : (1 / 137438953472 : ℚ) ≤ 1 :=
-    div_le_one_of_le₀ (q_nat_le 1 137438953472 rfl) (Nat.cast_nonneg _)
-  have hSqB : |numerical64 ((Conversion.widen h).mul (Conversion.widen h))| ≤ 2 := by
-    have h2 := hSq.2; rw [hWN] at h2
-    exact (q_abs_le_of_sub_le h2 hMul1).trans
-      ((add_le_add le_rfl hEpsLe1).trans (by rw [one_add_one_eq_two]))
-  have hOneEq : Acorn.CompactTrunk.one64 = binary64One := rfl
-  have hSubAbs : |(1 : ℚ) - numerical64 ((Conversion.widen h).mul (Conversion.widen h))| ≤ 3 := by
-    have hT := abs_sub (1 : ℚ) (numerical64 ((Conversion.widen h).mul (Conversion.widen h)))
-    rw [abs_one] at hT
-    exact hT.trans ((add_le_add le_rfl hSqB).trans (q_nat_add_le 1 2 3 rfl))
-  have hSub := binary64_sub_finite_error _ _ (hOneEq ▸ b64_one_fin) hSq.1
-    (by rw [hOneEq, b64_one_num]; exact hSubAbs.trans (q_nat_le 3 1000000 rfl))
-  have hSubB : |numerical64 (Acorn.CompactTrunk.one64.sub
-      ((Conversion.widen h).mul (Conversion.widen h)))| ≤ 4 := by
-    have hSub2 := hSub.2; rw [hOneEq, b64_one_num] at hSub2
-    exact (q_abs_le_of_sub_le hSub2 hSubAbs).trans
-      ((add_le_add le_rfl hEpsLe1).trans (q_nat_add_le 3 1 4 rfl))
-  exact narrow_finite_of_abs_le _ hSub.1 (hSubB.trans (q_nat_le 4 1000000 rfl))
-
-private theorem trunk_step1_zeroBias (state : State probeCfg) (prev : PrevStep probeCfg)
-    (tdError : Binary32) (hZero : TrunkZeroBias state.trunk)
-    (hW : ∀ k : Fin probeCfg.latentDim,
-      let w := ((state.control.heads.get prev.action).slots.get
-        ⟨k.val, by unfold AgentConfig.controlDim; exact Nat.lt_succ_of_lt k.isLt⟩).weight.value
-      w = Binary32.zero ∨ w = Binary32.zero.negate)
-    (hZ : prev.latent = probeZeroLatent) :
-    TrunkZeroBias (updateTrunkAndRtuCosted probeCfg state prev tdError).val.2 := by
-  rw [updateTrunkAndRtu_trunk_eq]
-  let dOut : Vector Binary32 probeCfg.trunkShape.outputDim :=
-    (prevControlOutputGradCosted probeCfg state.control prev).val
-  have hGrad : ∀ k : Fin probeCfg.trunkShape.outputDim,
-      dOut[k.val]'k.isLt = Binary32.zero ∨ dOut[k.val]'k.isLt = Binary32.zero.negate := fun k =>
-    prevControlOutputGrad_zero_or_negZero probeCfg state.control prev hW hZ ⟨k.val, k.isLt⟩
-  have hXFin : ∀ j : Fin probeCfg.trunkShape.inputDim,
-      ((finiteRtuFeatsToBinary32 prev.rtuFeats)[j.val]'j.isLt).Finite := fun j => by
-    have hj : j.val < probeCfg.rtuFeatureDim := j.isLt
-    exact (Vector.getElem_ofFn hj).symm ▸ (prev.rtuFeats.get ⟨j.val, hj⟩).finite
-  have hHidFin := (compactTrunk_forwardWithCache_finite probeCfg.trunkCfg state.trunk
-    (finiteRtuFeatsToBinary32 prev.rtuFeats) hXFin).2.1
-  refine Acorn.CompactTrunk.step_preserves_zeroBias_of probeCfg.trunkCfg state.trunk
-    (finiteRtuFeatsToBinary32 prev.rtuFeats) dOut
-    tdError hZero
-    (fun k => traceWord_zero_of_zero_or_neg _ (hGrad k))
-    (fun i => ?_)
-    (fun eIn eB eOut eOB => ?_)
-  · have hFold : ∀ (items : List (Fin probeCfg.trunkShape.outputDim)) (acc : Binary64),
-        acc.Finite → numerical64 acc = 0 →
-        let out := items.foldl (fun a k => a.add
-          ((Conversion.widen (dOut[k.val]'k.isLt)).mul
-            (Conversion.widen ((state.trunk.wOut[k.val]'k.isLt)[i.val]'i.isLt).value))) acc
-        out.Finite ∧ numerical64 out = 0 := by
-      intro items; induction items with
-      | nil => intro acc hF h0; exact ⟨hF, h0⟩
-      | cons k rest ih =>
-        intro acc hF h0
-        rw [List.foldl_cons]
-        have hg := hGrad k
-        have hG : (Conversion.widen (dOut[k.val]'k.isLt)).Finite ∧
-            numerical64 (Conversion.widen (dOut[k.val]'k.isLt)) = 0 := by
-          rcases hg with h | h <;> rw [h]
-          · rw [widen_b32_zero_eq]; exact ⟨b64_zero_fin, b64_zero_num⟩
-          · rw [widen_b32_negZero_eq]; exact ⟨b64_negZero_fin, b64_negZero_num⟩
-        have hM := b64_mul_zero_l _
-          (Conversion.widen ((state.trunk.wOut[k.val]'k.isLt)[i.val]'i.isLt).value) hG.1
-          (Conversion.widen_finite _ ((state.trunk.wOut[k.val]'k.isLt)[i.val]'i.isLt).legal.1) hG.2
-        have hA := b64_add_zero_zero acc _ hF hM.1 h0 hM.2
-        exact ih _ hA.1 hA.2
-    have hSum := hFold (List.finRange probeCfg.trunkShape.outputDim)
-      Acorn.CompactTrunk.zero64 b64_zero_fin b64_zero_num
-    have hAct : probeCfg.trunkCfg.activation = .tanh := rfl
-    have hDF : (Conversion.widen (probeCfg.trunkCfg.activation.derivativeOfOutput
-        ((Acorn.CompactTrunk.forwardWithCache probeCfg.trunkCfg state.trunk
-          (finiteRtuFeatsToBinary32 prev.rtuFeats)).hidden[i.val]'i.isLt))).Finite := by
-      rw [hAct]
-      exact Conversion.widen_finite _ (tanhDeriv_finite _ (hHidFin i).1 (hHidFin i).2)
-    have hMul := b64_mul_zero_l _ _ hSum.1 hDF hSum.2
-    exact traceWord64_zero_of_zero_or_neg _ (b64_eq_zero_or_negZero _ hMul.1 hMul.2)
-  · have hTr := tracesL1_finite_and_nonneg eIn eB eOut eOB
-    have hScF := obgdSignedScale64_finite (alpha := probeCfg.trunkCfg.stepSize)
-      (kappa := probeCfg.trunkCfg.obgdKappa) (delta := tdError)
-      (traceL1 := Acorn.CompactTrunk.tracesL1 eIn eB eOut eOB) hTr.1 hTr.2.1 hTr.2.2
-    have hM := b64_mul_zero_r _ binary64Zero hScF b64_zero_fin b64_zero_num
-    unfold Acorn.CompactTrunk.updateWeightWord
-    dsimp only
-    rw [widen_trunkZeroWeight, b64_zero_add_zero_or_neg _ (b64_eq_zero_or_negZero _ hM.1 hM.2),
-      narrow_b64_zero, projSym_trunk_zero]
-
-private theorem sarsa_step_epsilon_eq {cfg : RealSwiftSarsaConfig} {d : Nat} {maxA : Word.Count}
-    (s : RealSwiftSarsaState cfg d maxA) (inp : ControlStepInput d maxA) :
-    (s.step inp).1.epsilon = s.epsilon := by
-  simp only [RealSwiftSarsaState.step, RealSwiftSarsaState.stepCosted,
-    CostedWith.bind_val, CostedWith.op_val]
-
-def v2ValProj (m : WireState binaryProbeWireInterface)
+def v2ValProj (m : Acorn.V2.Agent.WireState binaryProbeWireInterface)
     (p : PolyPercept binaryProbeInterface) : Vector Binary32 2 :=
-  let fwd := (encodeAndForwardCosted probeCfg m p.obs).val
-  let sarsaVals := (m.control.predictAllCosted fwd.controlFeats).val
-  let planVals := (plannerActionValuesCosted probeCfg m.planner fwd.zLatent).val
-  let hookVals := (defaultActionBonusCosted probeCfg m.planner fwd.zLatent p.available).val
-  (blendActionValuesCosted sarsaVals planVals hookVals).val
+  let st := m.r2a2.toState binaryProbeWireInterface
+  let obs := Acorn.R2A2Cap.encodeObs defaultR2A2CapOps st.cfg p.obs
+  let feats := (forwardBankCosted defaultR2A2CapOps st obs).val.1
+  let qVals := (evalQValuesCosted defaultR2A2CapOps st obs feats).val
+  Vector.ofFn fun a : Fin 2 => getB32 qVals a.val
 
-private theorem v2WireFactory_probe2_separated_of (seed : UInt64) (hit : Bool)
-    (m0 : WireState binaryProbeWireInterface)
-    (hm0 : m0 = State.initial probeCfg seed)
-    (p0 : PolyPercept binaryProbeWireInterface.iface)
-    (hp0Obs : p0.obs = emptyObs 0 0)
-    (hp0Rew : p0.reward = Binary32.zero)
-    (step0 : PolyAction binaryProbeInterface × WireState binaryProbeWireInterface)
-    (hs0 : step0 = v2WireStep binaryProbeWireInterface m0 p0)
-    (p1 : PolyPercept binaryProbeWireInterface.iface)
-    (hp1Obs : p1.obs = emptyObs 0 0)
-    (hp1Rew : p1.reward = if hit then Binary32.one else Binary32.one.negate)
-    (step1 : PolyAction binaryProbeInterface × WireState binaryProbeWireInterface)
-    (hs1 : step1 = v2WireStep binaryProbeWireInterface step0.2 p1)
-    (vals2 : Vector Binary32 2)
-    (hv2 : vals2 = v2ValProj step1.2 p0)
-    (fwd0 : ForwardOutput probeCfg)
-    (hFwd0Eq : (encodeAndForwardCosted probeCfg m0 p0.obs).val = fwd0)
-    (hook0 : Option (Vector Binary32 probeCfg.maxActions.word.toNat))
-    (hHook0 : (defaultActionBonusCosted probeCfg m0.planner fwd0.zLatent p0.available).val = hook0)
-    (sarsa0 : Vector Binary32 probeCfg.maxActions.word.toNat)
-    (hSarsa0 : (m0.control.predictAllCosted fwd0.controlFeats).val = sarsa0)
-    (plan0 : Vector Binary32 probeCfg.maxActions.word.toNat)
-    (hPlan0 : (plannerActionValuesCosted probeCfg m0.planner fwd0.zLatent).val = plan0)
-    (blend0 : Vector Binary32 probeCfg.maxActions.word.toNat)
-    (hBlend0 : (blendActionValuesCosted sarsa0 plan0 hook0).val = blend0)
-    (sel0 : Acorn.RealSwiftTd.ActionSelection probeCfg.maxActions × Acorn.Rng.Xoshiro256)
-    (hSel0 : Acorn.RealSwiftTd.selectMaskedAction blend0 p0.available
-      m0.control.epsilon probeCfg.sarsaCfg.targetEpsilon m0.controlRng.val = sel0)
-    (tgt0 : UnitProb)
-    (hTgt0 : (sarsaTargetProbRawCosted sarsa0 p0.available
-      probeCfg.sarsaCfg.targetEpsilon sel0.1.action).val = tgt0)
-    (fwd1 : ForwardOutput probeCfg)
-    (hFwd1Eq : (encodeAndForwardCosted probeCfg step0.2 p1.obs).val = fwd1)
-    (hook1 : Option (Vector Binary32 probeCfg.maxActions.word.toNat))
-    (hHook1 :
-      (defaultActionBonusCosted probeCfg step0.2.planner fwd1.zLatent p1.available).val = hook1)
-    (sarsa1 : Vector Binary32 probeCfg.maxActions.word.toNat)
-    (hSarsa1 : (step0.2.control.predictAllCosted fwd1.controlFeats).val = sarsa1)
-    (plan1 : Vector Binary32 probeCfg.maxActions.word.toNat)
-    (hPlan1 : (plannerActionValuesCosted probeCfg step0.2.planner fwd1.zLatent).val = plan1)
-    (blend1 : Vector Binary32 probeCfg.maxActions.word.toNat)
-    (hBlend1 : (blendActionValuesCosted sarsa1 plan1 hook1).val = blend1)
-    (sel1 : Acorn.RealSwiftTd.ActionSelection probeCfg.maxActions × Acorn.Rng.Xoshiro256)
-    (hSel1 : Acorn.RealSwiftTd.selectMaskedAction blend1 p1.available
-      step0.2.control.epsilon probeCfg.sarsaCfg.targetEpsilon step0.2.controlRng.val = sel1)
-    (tgt1 : UnitProb)
-    (hTgt1 : (sarsaTargetProbRawCosted sarsa1 p1.available
-      probeCfg.sarsaCfg.targetEpsilon sel1.1.action).val = tgt1) :
-    (vals2.get (otherFin2 step0.1)).Finite ∧
-      numerical32 (vals2.get (otherFin2 step0.1)) = 0 ∧
-      (vals2.get step0.1).Finite ∧
-      |numerical32 (vals2.get step0.1)| ≤ 16 ∧
-      (1 : ℚ) / 200000 ≤ (if hit then 1 else -1) * numerical32 (vals2.get step0.1) ∧
-      numerical32 step1.2.control.epsilon.value ≤
-        numerical32 defaultSarsaConfig.initialEpsilon.value := by
-  have hs0Step : step0 =
-      let r := Acorn.V2.Agent.step probeCfg m0 p0.obs p0.reward p0.available p0.signals
-      (r.1, r.2.1) := hs0.trans (v2WireStep_eq_step binaryProbeWireInterface m0 p0)
-  have hs1Step : step1 =
-      let r := Acorn.V2.Agent.step probeCfg step0.2 p1.obs p1.reward p1.available p1.signals
-      (r.1, r.2.1) := hs1.trans (v2WireStep_eq_step binaryProbeWireInterface step0.2 p1)
-  have hInitZ : TrunkZeroBias m0.trunk := hm0 ▸ State.initial_trunkZeroBias probeCfg seed
-  have hInitR : RtuZeroHidden m0.rtuState := hm0 ▸ State.initial_rtuZeroHidden probeCfg seed
-  have hFwd0 := AcornVerif.V2.AgentV2Sensitivity.encodeAndForward_zeroLatent_of_emptyObs
-    probeCfg rfl m0 hInitR hInitZ p0.obs hp0Obs
-  rw [hFwd0Eq] at hFwd0
-  have hProj0 := step_uniform_projection_of probeCfg m0 p0.obs p0.reward p0.available p0.signals
-    fwd0 hFwd0Eq hook0 hHook0 sarsa0 hSarsa0 plan0 hPlan0 blend0 hBlend0 sel0 hSel0 tgt0 hTgt0
-  have hPhi0B : BiasBoundedFeatures probeCfg.latentDim 0 (zeroBiasFeatures probeCfg) :=
-    ⟨fun j => by
-      have h0 : (zeroBiasFeatures probeCfg).get ⟨j.val, Nat.lt_succ_of_lt j.isLt⟩ =
-          Binary32.zero := zeroBiasFeatures_latent_zero probeCfg j
-      refine ⟨h0.symm ▸ (by decide : Binary32.zero.Finite), ?_⟩
-      change |numerical32 ((zeroBiasFeatures probeCfg).get ⟨j.val, Nat.lt_succ_of_lt j.isLt⟩)| ≤ 0
-      rw [h0, binary32_zero_numerical, abs_zero],
-     zeroBiasFeatures_bias_one probeCfg⟩
-  have hA0 : step0.1 = sel0.1.action :=
-    (congrArg Prod.fst hs0Step).trans hProj0.2.2.1
-  have hC0 : step0.2.control = (m0.control.step
-      { features := fwd0.controlFeats, mask := p0.available, action := sel0.1.action,
-        reward := p0.reward, gamma := probeCfg.sarsaCfg.td.gamma.value,
-        targetProb := tgt0.value, behaviorProb := sel0.1.behaviorProb.value }).1 :=
-    (congrArg (fun x => x.2.control) hs0Step).trans hProj0.2.2.2.1
-  have hStep0Ctrl : Step0Inv probeCfg.latentDim 0 step0.1 step0.2.control := by
-    have hM0Ctrl : m0.control =
-        RealSwiftSarsaState.initial defaultSarsaConfig probeCfg.controlDim probeCfg.maxActions :=
-      hm0 ▸ State.initial_control probeCfg seed
-    change Step0Inv probeCfg.latentDim 0 step0.1 step0.2.control
-    rw [hC0, hFwd0.2.1, ← hA0, hp0Rew, hM0Ctrl]
-    exact realSwiftSarsa_step0_holds (d := probeCfg.latentDim) (B := 0) (by decide) le_rfl
-      zero_le_one q_zero_sq_le_quarter
-      (zeroBiasFeatures probeCfg) hPhi0B p0.available step0.1 _ _ _
-  have hStep0W : ∀ k : Fin probeCfg.latentDim,
-      let w := ((step0.2.control.heads.get step0.1).slots.get
-        ⟨k.val, by unfold AgentConfig.controlDim; exact Nat.lt_succ_of_lt k.isLt⟩).weight.value
-      w = Binary32.zero ∨ w = Binary32.zero.negate := fun k => by
-    have hk : k.val < probeCfg.controlDim := by
-      unfold AgentConfig.controlDim; exact Nat.lt_succ_of_lt k.isLt
-    let idx : Fin (probeCfg.latentDim + 1) := ⟨k.val, Nat.lt_succ_of_lt k.isLt⟩
-    exact b32_eq_zero_or_negZero _
-      ((step0.2.control.heads.get step0.1).slots.get ⟨k.val, hk⟩).weight.legal.1
-      (hStep0Ctrl.2.2.2.1 idx)
-  have hM0Prev : m0.prevStep = none := hm0 ▸ State.initial_prevStep probeCfg seed
-  have hStep0Trunk : TrunkZeroBias step0.2.trunk := by
-    have hT : step0.2.trunk = m0.trunk :=
-      (congrArg (fun x => x.2.trunk) hs0Step).trans (hProj0.2.2.2.2.2.2.2 hM0Prev)
-    exact hT.symm ▸ hInitZ
-  have hStep0Rtu : RtuZeroHidden step0.2.rtuState := by
-    have hR : step0.2.rtuState = fwd0.nextRtuState :=
-      (congrArg (fun x => x.2.rtuState) hs0Step).trans
-        ((step_rtuState_eq probeCfg m0 p0.obs p0.reward p0.available p0.signals).trans
-          (congrArg ForwardOutput.nextRtuState hFwd0Eq))
-    exact hR.symm ▸ hFwd0.2.2
-  have hStep0Plan : ZeroLatentPlannerZero step0.2.planner step0.1 := by
-    obtain ⟨tr, hTr, hPl⟩ := step_planner_none probeCfg m0 hM0Prev
-      p0.obs p0.reward p0.available p0.signals
-    have hPlEq : step0.2.planner = _ := (congrArg (fun x => x.2.planner) hs0Step).trans hPl
-    have hActEq : step0.1 =
-        (Acorn.V2.Agent.step probeCfg m0 p0.obs p0.reward p0.available p0.signals).1 :=
-      congrArg Prod.fst hs0Step
-    rw [hPlEq, hFwd0Eq, hFwd0.1, ← hActEq]
-    apply runSmdpBackups_preserves_zero
-    have hM0Pl : m0.planner = SmdpPlannerState.initial probeCfg.plannerConfig :=
-      hm0 ▸ State.initial_planner probeCfg seed
-    refine ⟨fun a => ?_, fun opt => ?_, ?_, ?_, fun a => ?_, fun a => ?_, ?_⟩
-    · rw [hM0Pl]; exact vec_get_replicate _ a
-    · rw [hM0Pl]; exact vec_get_replicate _ opt
-    · rw [hM0Pl]; change numerical32 (LinearHead.initial _).bias.value = 0
-      rw [LinearHead.initial_bias]; exact binary32_zero_numerical
-    · rw [hM0Pl]; rfl
-    · rw [hM0Pl]
-      change numerical32 ((Vector.replicate 2 (LinearHead.initial _)).get a).bias.value = 0
-      rw [vec_get_replicate, LinearHead.initial_bias]; exact binary32_zero_numerical
-    · rw [hM0Pl]; exact vec_get_replicate _ a
-    · rw [hM0Pl]
-      exact QuerySet.push_populatedSatisfies _ probeCfg.plannerConfig.queryCapacityPos _ _
-        (QuerySet.initial_populatedSatisfies probeCfg.plannerConfig.model.actionCountPos
-          probeCfg.plannerConfig.queryCapacityPos _)
-        ⟨rfl, rfl⟩
-  have hStep0Prev : step0.2.prevStep =
-      some ⟨fwd0.rtuFeatsFinite, probeZeroLatent, step0.1, sel0.1.behaviorProb, tgt0,
-        v2OptionTargetProbs probeCfg p0.available step0.1⟩ := by
-    have hP := (congrArg (fun x => x.2.prevStep) hs0Step).trans hProj0.2.2.2.2.2.1
-    rw [hFwd0.1, ← hA0] at hP
-    exact hP
-  have hStep0Track :
-      ∃ opt : Fin probeCfg.optionCount, step0.2.planner.track = .executing opt.val := by
-    have hTrEq : step0.2.planner.track = _ := (congrArg (fun x => x.2.planner.track) hs0Step).trans
-      (step_planner_track probeCfg m0 p0.obs p0.reward p0.available p0.signals)
-    have hM0Tr : m0.planner.track = .idle := by
-      rw [hm0, State.initial_planner probeCfg seed]; rfl
-    have hEv := defaultTrackEvent_idle probeCfg m0.planner
-      (encodeAndForwardCosted probeCfg m0 p0.obs).val.zLatent (by decide) hM0Tr
-    obtain ⟨opt, hOptEv⟩ := hEv
-    refine ⟨opt, ?_⟩
-    rw [hTrEq, hM0Tr, hOptEv]
-    rfl
-  have hFwd1 := AcornVerif.V2.AgentV2Sensitivity.encodeAndForward_zeroLatent_of_emptyObs
-    probeCfg rfl step0.2 hStep0Rtu hStep0Trunk p1.obs hp1Obs
-  rw [hFwd1Eq] at hFwd1
-  have hProj1 := step_uniform_projection_of probeCfg step0.2 p1.obs p1.reward
-    p1.available p1.signals fwd1 hFwd1Eq hook1 hHook1 sarsa1 hSarsa1 plan1 hPlan1
-    blend1 hBlend1 sel1 hSel1 tgt1 hTgt1
-  have hC1 : step1.2.control = (step0.2.control.step
-      { features := fwd1.controlFeats, mask := p1.available, action := sel1.1.action,
-        reward := p1.reward, gamma := probeCfg.sarsaCfg.td.gamma.value,
-        targetProb := tgt1.value, behaviorProb := sel1.1.behaviorProb.value }).1 :=
-    (congrArg (fun x => x.2.control) hs1Step).trans hProj1.2.2.2.1
-  have hStep1Ctrl : Step1Inv probeCfg.latentDim 0 step0.1 hit step1.2.control := by
-    rw [hC1, hFwd1.2.1, hp1Rew]
-    exact realSwiftSarsa_step1_holds le_rfl zero_le_one step0.1 hit step0.2.control hStep0Ctrl
-      (zeroBiasFeatures probeCfg) hPhi0B.allFinite p1.available _ _ _ _
-  have hStep1Trans := step_some_transitions probeCfg step0.2 _ hStep0Prev p1.obs p1.reward
-    p1.available p1.signals
-  dsimp only at hStep1Trans
-  have hStep1Trunk : TrunkZeroBias step1.2.trunk := by
-    have hTrEq : step1.2.trunk = _ := (congrArg (fun x => x.2.trunk) hs1Step).trans hStep1Trans.1
-    rw [hTrEq]
-    exact trunk_step1_zeroBias step0.2 _ _ hStep0Trunk hStep0W rfl
-  have hStep1Rtu : RtuZeroHidden step1.2.rtuState := by
-    have hR : step1.2.rtuState = fwd1.nextRtuState :=
-      (congrArg (fun x => x.2.rtuState) hs1Step).trans
-        ((step_rtuState_eq probeCfg step0.2 p1.obs p1.reward p1.available p1.signals).trans
-          (congrArg ForwardOutput.nextRtuState hFwd1Eq))
-    exact hR.symm ▸ hFwd1.2.2
-  have hStep1Plan : ZeroLatentPlannerSigned step1.2.planner step0.1 hit := by
-    obtain ⟨trEv, hPlEq⟩ := hStep1Trans.2
-    have hP1 : step1.2.planner = _ := (congrArg (fun x => x.2.planner) hs1Step).trans hPlEq
-    rw [hP1, hFwd1Eq, hFwd1.1, hp1Rew]
-    exact smdpLearnAndPlan_step1_signed p1.available step0.2.planner step0.1 hit hStep0Plan
-      _ _ _ _ _ trEv
-  have hStep1Track : step1.2.planner.track = .idle := by
-    obtain ⟨opt0, hTr0⟩ := hStep0Track
-    have hTrEq : step1.2.planner.track = _ := (congrArg (fun x => x.2.planner.track) hs1Step).trans
-      (step_planner_track probeCfg step0.2 p1.obs p1.reward p1.available p1.signals)
-    have hEv := defaultTrackEvent_not_idle probeCfg step0.2.planner
-      (encodeAndForwardCosted probeCfg step0.2 p1.obs).val.zLatent (by decide)
-      (by rw [hTr0]; rfl)
-    rw [hTrEq, hTr0, hEv]
-    unfold advanceTrack
-    split <;> rfl
-  let p0i : PolyPercept binaryProbeInterface := p0
-  have hFwd2 := AcornVerif.V2.AgentV2Sensitivity.encodeAndForward_zeroLatent_of_emptyObs
-    probeCfg rfl step1.2 hStep1Rtu hStep1Trunk p0i.obs hp0Obs
-  dsimp only at hFwd2
-  have hQS := realSwiftSarsa_step2_qBounds (d := probeCfg.latentDim) (B := 0) (by decide)
-    le_rfl zero_le_one q_zero_sq_le_quarter
-    step0.1 hit step1.2.control hStep1Ctrl
-    (zeroBiasFeatures probeCfg) hPhi0B
-  have hPOEq := plannerActionValues_get probeCfg step1.2.planner probeZeroLatent
-    (otherFin2 step0.1)
-  have hPA0Eq := plannerActionValues_get probeCfg step1.2.planner probeZeroLatent step0.1
-  have hPlanOther : numerical32
-      ((plannerActionValuesCosted probeCfg step1.2.planner probeZeroLatent).val.get
-        (otherFin2 step0.1)) = 0 :=
-    (congrArg numerical32 hPOEq).trans
-      ((linearHead_eval_zeroLatent (d := probeCfg.latentDim)
-        (step1.2.planner.actionValues.get (otherFin2 step0.1)) probeZeroLatent
-        probeZeroLatent_zero).trans hStep1Plan.2.2.2.2.2.1)
-  have hPlanOtherF :
-      ((plannerActionValuesCosted probeCfg step1.2.planner probeZeroLatent).val.get
-        (otherFin2 step0.1)).Finite :=
-    hPOEq.symm ▸ ((step1.2.planner.actionValues.get (otherFin2 step0.1)).eval _).legal.1
-  have hPlanA0 : 0 ≤ hitSign hit * numerical32
-      ((plannerActionValuesCosted probeCfg step1.2.planner probeZeroLatent).val.get step0.1) := by
-    have hEq := (congrArg numerical32 hPA0Eq).trans
-      (linearHead_eval_zeroLatent (d := probeCfg.latentDim)
-        (step1.2.planner.actionValues.get step0.1) probeZeroLatent probeZeroLatent_zero)
-    exact (congrArg (fun x => 0 ≤ hitSign hit * x) hEq).mpr hStep1Plan.2.2.2.2.1
-  have hPlanA0F :
-      ((plannerActionValuesCosted probeCfg step1.2.planner probeZeroLatent).val.get
-        step0.1).Finite :=
-    hPA0Eq.symm ▸ ((step1.2.planner.actionValues.get step0.1).eval _).legal.1
-  have hPlanA0Abs : |numerical32
-      ((plannerActionValuesCosted probeCfg step1.2.planner probeZeroLatent).val.get
-        step0.1)| ≤ 16 := by
-    have hEq := (congrArg numerical32 hPA0Eq).trans
-      (linearHead_eval_zeroLatent (d := probeCfg.latentDim)
-        (step1.2.planner.actionValues.get step0.1) probeZeroLatent probeZeroLatent_zero)
-    exact (congrArg (fun x => |x| ≤ 16) hEq).mpr (modelWeight_abs_le _)
-  have hOtherBlend := blended64_halfSum_zero _ _ hQS.1 hPlanOtherF hQS.2.1 hPlanOther
-  have hA0Blend := blended64_halfSum_sign_gap _ _ hit hQS.2.2.1 hPlanA0F hQS.2.2.2.1 hPlanA0Abs
-    hQS.2.2.2.2 hPlanA0
-  have hEps2 : step1.2.control.epsilon = defaultSarsaConfig.initialEpsilon := by
-    have hM0Ctrl : m0.control =
-        RealSwiftSarsaState.initial defaultSarsaConfig probeCfg.controlDim probeCfg.maxActions :=
-      hm0 ▸ State.initial_control probeCfg seed
-    rw [hC1, sarsa_step_epsilon_eq, hC0, sarsa_step_epsilon_eq, hM0Ctrl]; rfl
-  have hV2Eq : vals2 =
-      (blendActionValuesCosted
-        (step1.2.control.predictAllCosted (zeroBiasFeatures probeCfg)).val
-        (plannerActionValuesCosted probeCfg step1.2.planner probeZeroLatent).val
-        none).val := by
-    have hBonusNone :
-        (defaultActionBonusCosted probeCfg step1.2.planner probeZeroLatent p0i.available).val =
-          none :=
-      defaultActionBonus_idle probeCfg step1.2.planner probeZeroLatent p0i.available hStep1Track
-    rw [hv2]; unfold v2ValProj; dsimp only
-    rw [hFwd2.1, hFwd2.2.1]
-    exact congrArg (fun h => (blendActionValuesCosted _ _ h).val) hBonusNone
-  have hV2Other : vals2.get (otherFin2 step0.1) =
-      Conversion.narrow (half64.mul
-        ((Conversion.widen
-            ((step1.2.control.predictAllCosted (zeroBiasFeatures probeCfg)).val.get
-              (otherFin2 step0.1))).add
-          (Conversion.widen
-            ((plannerActionValuesCosted probeCfg step1.2.planner probeZeroLatent).val.get
-              (otherFin2 step0.1))))) :=
-    (congrArg (fun v => v.get (otherFin2 step0.1)) hV2Eq).trans
-      (blendActionValues_none_get _ _ (otherFin2 step0.1))
-  have hV2A0 : vals2.get step0.1 =
-      Conversion.narrow (half64.mul
-        ((Conversion.widen
-            ((step1.2.control.predictAllCosted (zeroBiasFeatures probeCfg)).val.get step0.1)).add
-          (Conversion.widen
-            ((plannerActionValuesCosted probeCfg step1.2.planner probeZeroLatent).val.get
-              step0.1)))) :=
-    (congrArg (fun v => v.get step0.1) hV2Eq).trans
-      (blendActionValues_none_get _ _ step0.1)
-  refine ⟨?_, ?_, ?_, ?_, ?_, by rw [hEps2]⟩
-  · exact hV2Other.symm ▸ hOtherBlend.1
-  · exact (congrArg numerical32 hV2Other).trans hOtherBlend.2
-  · exact hV2A0.symm ▸ hA0Blend.1
-  · exact (congrArg (fun x => |numerical32 x| ≤ 16) hV2A0).mpr hA0Blend.2.1
-  · exact (congrArg (fun x => (1 : ℚ) / 200000 ≤ hitSign hit * numerical32 x) hV2A0).mpr
-      hA0Blend.2.2
+private theorem r2a2Cap_probe2_bias (seed : UInt64) (hit : Bool) :
+    let w := binaryProbeWireInterface
+    let r0 := r2a2CapWireFactory.init w seed
+    let p0 := binaryProbePercept Binary32.zero
+    let step0 := r2a2CapWireFactory.step w r0 p0
+    let p1 := binaryProbePercept (if hit then Binary32.one else Binary32.one.negate)
+    let step1 := r2a2CapWireFactory.step w step0.2 p1
+    ZeroObsInv w step1.2 ∧
+    step1.2.rng = Rng.advance 4 (v2SeedToRng seed) ∧
+    step1.2.stepCount = 2 ∧
+    getB32 step1.2.head.wBias step0.1.val =
+      (if hit then r2a2BiasPos1Const else r2a2BiasNeg1Const) ∧
+    getB32 step1.2.head.wBias (otherFin2 step0.1).val = .zero := by
+  dsimp only
+  let w := binaryProbeWireInterface
+  let r0 := r2a2CapWireFactory.init w seed
+  let p0 := binaryProbePercept Binary32.zero
+  let step0 := r2a2CapWireFactory.step w r0 p0
+  let p1 := binaryProbePercept (if hit then Binary32.one else Binary32.one.negate)
+  let step1 := r2a2CapWireFactory.step w step0.2 p1
+  have hInv0 : ZeroObsInv w r0 := r2a2CapInit_zeroObsInv w seed
+  have hF0 := r2a2CapInit_fields w seed
+  have h0Empty := binaryProbePercept_empty_obs p0
+  have hStep0 := r2a2CapStep_zeroObs_inv w r0 p0 hInv0
+    (by rw [hF0.2.1]; decide) h0Empty.1 h0Empty.2
+  have hStep0Eq : step0 = r2a2CapStep w r0 p0 := r2a2CapWireFactory_step_eq w r0 p0
+  have hInv1 : ZeroObsInv w step0.2 := hStep0Eq.symm ▸ hStep0.2.1
+  have hCnt1 : step0.2.stepCount = 1 := by rw [hStep0Eq, hStep0.2.2.2.1, hF0.2.1]
+  have hRng1 : step0.2.rng = Rng.advance 2 (v2SeedToRng seed) := by
+    rw [hStep0Eq, hStep0.2.2.1, r2a2CapInit_rng]; rfl
+  have hSigHead1 : step0.2.sigmaR = r0.sigmaR ∧ step0.2.head = r0.head := by
+    rw [hStep0Eq]; exact hStep0.2.2.2.2.2.1 hF0.2.2.2.2.1
+  obtain ⟨pr1, hPr1Eq, hPr1Act, hPr1Q⟩ := hStep0.2.2.2.2.1
+  have hPr1' : step0.2.prev = some pr1 := by rw [hStep0Eq]; exact hPr1Eq
+  have h1Empty := binaryProbePercept_empty_obs p1
+  have hStep1 := r2a2CapStep_zeroObs_inv w step0.2 p1 hInv1
+    (by rw [hCnt1]; decide) h1Empty.1 h1Empty.2
+  have hStep1Eq : step1 = r2a2CapStep w step0.2 p1 := r2a2CapWireFactory_step_eq w step0.2 p1
+  have hUpd1 := hStep1.2.2.2.2.2.2 pr1 hPr1'
+  have hRng2 : step1.2.rng = Rng.advance 4 (v2SeedToRng seed) := by
+    rw [hStep1Eq, hStep1.2.2.1, hRng1, ← Rng.advance_add]
+  have hCnt2 : step1.2.stepCount = 2 := by rw [hStep1Eq, hStep1.2.2.2.1, hCnt1]
+  have hPrAct : pr1.action = step0.1 :=
+    hPr1Act.trans (hStep0.1.symm.trans (congrArg Prod.fst hStep0Eq.symm))
+  have hS0Sig : step0.2.sigmaR = .zero := by rw [hSigHead1.1]; exact hF0.2.2.2.1
+  have hS0WB : ∀ i, getB32 step0.2.head.wBias i = .zero := fun i => by
+    rw [hSigHead1.2]; exact hF0.2.2.2.2.2.2.2.2.1 i
+  have hS0HB : ∀ i, getB32 step0.2.head.hBias i = .zero := fun i => by
+    rw [hSigHead1.2]; exact hF0.2.2.2.2.2.2.2.2.2.1 i
+  have hS0VB : ∀ i, getB32 step0.2.head.vBias i = .zero := fun i => by
+    rw [hSigHead1.2]; exact hF0.2.2.2.2.2.2.2.2.2.2.1 i
+  have hS0BB : getB32 step0.2.head.betaBias pr1.action.val = r2a2BetaBiasInitConst := by
+    rw [hSigHead1.2]; exact hF0.2.2.2.2.2.2.2.2.2.2.2.1 pr1.action.val pr1.action.isLt
+  have hPrQ0 : pr1.qVal = .zero := by rw [hPr1Q]; exact hF0.2.2.2.2.2.2.2.2.1 _
+  have hWBA0 : getB32 step1.2.head.wBias step0.1.val =
+      (if hit then r2a2BiasPos1Const else r2a2BiasNeg1Const) := by
+    rw [← hPrAct, hStep1Eq, hUpd1.2.1, hS0Sig, hS0WB, hS0BB, hS0HB, hS0VB, hS0WB, hPrQ0]
+    cases hit
+    · dsimp only [p1, binaryProbePercept]
+      simp only [Bool.false_eq_true, ↓reduceIte]
+      exact r2a2BiasScalarStep_neg1
+    · dsimp only [p1, binaryProbePercept]
+      simp only [↓reduceIte]
+      exact r2a2BiasScalarStep_pos1
+  have hWBOther : getB32 step1.2.head.wBias (otherFin2 step0.1).val = .zero := by
+    have hNe : otherFin2 step0.1 ≠ pr1.action := by rw [hPrAct]; exact otherFin2_ne step0.1
+    rw [hStep1Eq, (hUpd1.2.2.2.2.2 (otherFin2 step0.1) hNe).1, hS0WB]
+  have hInv2 : ZeroObsInv w step1.2 := by rw [hStep1Eq]; exact hStep1.2.1
+  exact ⟨hInv2, hRng2, hCnt2, hWBA0, hWBOther⟩
 
 theorem v2WireFactory_probe2_separated (seed : UInt64) (hit : Bool) :
     let m0 := v2WireFactory.init binaryProbeWireInterface seed
@@ -1523,45 +1411,196 @@ theorem v2WireFactory_probe2_separated (seed : UInt64) (hit : Bool) :
       numerical32 (vals2.get (otherFin2 step0.1)) = 0 ∧
       (vals2.get step0.1).Finite ∧
       |numerical32 (vals2.get step0.1)| ≤ 16 ∧
-      (1 : ℚ) / 200000 ≤ (if hit then 1 else -1) * numerical32 (vals2.get step0.1) ∧
-      numerical32 step1.2.control.epsilon.value ≤
-        numerical32 defaultSarsaConfig.initialEpsilon.value :=
-  v2WireFactory_probe2_separated_of seed hit
-    _ (v2WireFactory_init_eq binaryProbeWireInterface seed)
-    _ rfl rfl
-    _ (v2WireFactory_step_eq binaryProbeWireInterface _ _)
-    _ rfl rfl
-    _ (v2WireFactory_step_eq binaryProbeWireInterface _ _)
-    _ rfl
-    _ rfl _ rfl _ rfl _ rfl _ rfl _ rfl _ rfl
-    _ rfl _ rfl _ rfl _ rfl _ rfl _ rfl _ rfl
+      (1 : ℚ) / 200000 ≤ (if hit then 1 else -1) * numerical32 (vals2.get step0.1) := by
+  dsimp only
+  let w := binaryProbeWireInterface
+  let m0 := v2WireFactory.init w seed
+  let r0 := r2a2CapWireFactory.init w seed
+  let p0 := binaryProbePercept Binary32.zero
+  let step0 := v2WireFactory.step w m0 p0
+  let rStep0 := r2a2CapWireFactory.step w r0 p0
+  let p1 := binaryProbePercept (if hit then Binary32.one else Binary32.one.negate)
+  let step1 := v2WireFactory.step w step0.2 p1
+  let rStep1 := r2a2CapWireFactory.step w rStep0.2 p1
+  have hE0 := v2WireStep_r2a2_equiv w m0 r0 p0 (v2WireInit_r2a2_equiv w seed)
+  have hE1 := v2WireStep_r2a2_equiv w step0.2 rStep0.2 p1 hE0.2
+  have hB := r2a2Cap_probe2_bias seed hit
+  dsimp only at hB
+  have hHeadEq : (step1.2.r2a2.toState w).head = rStep1.2.head := hE1.2.2.2.2.2.2.2.2.1
+  have hValGet : ∀ a : Fin 2, (v2ValProj step1.2 p0).get a =
+      getB32 rStep1.2.head.wBias a.val := fun a => by
+    unfold v2ValProj; dsimp only
+    change (Vector.ofFn (fun a : Fin 2 => _))[a.val]'a.isLt = _
+    rw [Vector.getElem_ofFn]
+    have hLin : ∀ i, getB32 (step1.2.r2a2.toState w).head.wLin i = .zero := by
+      rw [hHeadEq]; exact hB.1.wLin_zero
+    have hNl : ∀ i, getB32 (step1.2.r2a2.toState w).head.wNl i = .zero := by
+      rw [hHeadEq]; exact hB.1.wNl_zero
+    rw [evalQValues_eq_wBias_of_zero_lin_nl w (step1.2.r2a2.toState w) _ _ hLin hNl a, hHeadEq]
+  have hOtherEq : (v2ValProj step1.2 p0).get (otherFin2 step0.1) = .zero := by
+    rw [hValGet (otherFin2 step0.1), hE0.1]; exact hB.2.2.2.2
+  have hA0Eq : (v2ValProj step1.2 p0).get step0.1 =
+      (if hit then r2a2BiasPos1Const else r2a2BiasNeg1Const) := by
+    rw [hValGet step0.1, hE0.1]; exact hB.2.2.2.1
+  rw [hOtherEq, hA0Eq]
+  refine ⟨by decide, by decide, ?_, ?_, ?_⟩
+  · cases hit <;> decide
+  · cases hit
+    · have hN : numerical32 r2a2BiasNeg1Const = -(1 / 16) := by
+        change (-1 : ℚ) * 8388608 * (2 : ℚ) ^ (-27 : Int) = -(1 / 16); norm_num
+      simp only [Bool.false_eq_true, ↓reduceIte, hN]; norm_num
+    · have hN : numerical32 r2a2BiasPos1Const = 1 / 16 := by
+        change (1 : ℚ) * 8388608 * (2 : ℚ) ^ (-27 : Int) = 1 / 16; norm_num
+      simp only [↓reduceIte, hN]; norm_num
+  · cases hit
+    · have hN : numerical32 r2a2BiasNeg1Const = -(1 / 16) := by
+        change (-1 : ℚ) * 8388608 * (2 : ℚ) ^ (-27 : Int) = -(1 / 16); norm_num
+      simp only [Bool.false_eq_true, ↓reduceIte, hN]; norm_num
+    · have hN : numerical32 r2a2BiasPos1Const = 1 / 16 := by
+        change (1 : ℚ) * 8388608 * (2 : ℚ) ^ (-27 : Int) = 1 / 16; norm_num
+      simp only [↓reduceIte, hN]; norm_num
+
+theorem v2WireFactory_binaryProbe_joint_solves (seed : UInt64)
+    (hNoExp : seedExploresAt2 v2SeedToRng seed = false)
+    (target : Fin 2)
+    (π : ActionPerm binaryProbeInterface.maxActions.word.toNat)
+    (σ : PolyObsRelabel binaryProbeInterface) :
+    let w := permutePolyWorld π (relabelPolyWorld σ (binaryProbeWorld target))
+    (π.invFun (AcornVerif.PolyKernel.actionAt w
+      (wireFactoryPolyAgent v2WireFactory binaryProbeWireInterface seed) (0, false) 2)).val =
+      target.val := by
+  dsimp only
+  let world : AcornVerif.PolyKernel.PolyWorld binaryProbeWireInterface.iface :=
+    permutePolyWorld π (relabelPolyWorld σ (binaryProbeWorld target))
+  have hActLift : AcornVerif.PolyKernel.actionAt world
+      (wireFactoryPolyAgent v2WireFactory binaryProbeWireInterface seed) (0, false) 2 =
+      AcornVerif.PolyKernel.actionAt world
+      (wireFactoryPolyAgent r2a2CapWireFactory binaryProbeWireInterface seed) (0, false) 2 :=
+    v2WireFactory_actionAt_eq_r2a2Cap binaryProbeWireInterface world seed (0, false) 2
+  refine (congrArg (fun a => (π.invFun a).val) hActLift).trans ?_
+  let ag := wireFactoryPolyAgent r2a2CapWireFactory binaryProbeWireInterface seed
+  have hActEq : ∀ m p, ag.act m p = r2a2CapWireFactory.step binaryProbeWireInterface m p :=
+    wireFactoryPolyAgent_act_eq r2a2CapWireFactory binaryProbeWireInterface seed
+      (r2a2CapWireFactory_legal binaryProbeWireInterface)
+  have hPerPerm : ∀ r,
+      permutePolyPercept π (relabelPolyPercept σ (binaryProbePercept r)) =
+        binaryProbePercept r := fun r => by
+    rw [relabelPolyPercept_binaryProbe]
+    unfold permutePolyPercept binaryProbePercept
+    dsimp only
+    rw [permuteActionMask_all]
+  let r0 : ag.Memory := r2a2CapWireFactory.init binaryProbeWireInterface seed
+  let p0 : PolyPercept binaryProbeWireInterface.iface := binaryProbePercept Binary32.zero
+  have hPer0 : AcornVerif.PolyKernel.perceptAt world ag (0, false) 0 = p0 := by
+    unfold AcornVerif.PolyKernel.perceptAt; exact hPerPerm Binary32.zero
+  let step0 := r2a2CapWireFactory.step binaryProbeWireInterface r0 p0
+  have hAct0 : AcornVerif.PolyKernel.actionAt world ag (0, false) 0 = step0.1 := by
+    unfold AcornVerif.PolyKernel.actionAt; rw [hPer0]; exact congrArg Prod.fst (hActEq r0 p0)
+  have hMem1 : AcornVerif.PolyKernel.memoryAt world ag (0, false) 1 = step0.2 := by
+    change (ag.act r0 (AcornVerif.PolyKernel.perceptAt world ag (0, false) 0)).2 = step0.2
+    rw [hPer0]
+    exact congrArg Prod.snd (hActEq r0 p0)
+  let hit : Bool := decide ((π.invFun step0.1).val = target.val)
+  have hSt1 : AcornVerif.PolyKernel.stateAt world ag (0, false) 1 = (1, hit) := by
+    change world.step (0, false) (AcornVerif.PolyKernel.actionAt world ag (0, false) 0) = (1, hit)
+    rw [hAct0]; rfl
+  let p1 : PolyPercept binaryProbeWireInterface.iface :=
+    binaryProbePercept (if hit then Binary32.one else Binary32.one.negate)
+  have hPer1 : AcornVerif.PolyKernel.perceptAt world ag (0, false) 1 = p1 := by
+    unfold AcornVerif.PolyKernel.perceptAt; rw [hSt1]; exact hPerPerm _
+  let step1 := r2a2CapWireFactory.step binaryProbeWireInterface step0.2 p1
+  have hMem2 : AcornVerif.PolyKernel.memoryAt world ag (0, false) 2 = step1.2 := by
+    change (ag.act (AcornVerif.PolyKernel.memoryAt world ag (0, false) 1)
+      (AcornVerif.PolyKernel.perceptAt world ag (0, false) 1)).2 = step1.2
+    rw [hMem1, hPer1]
+    exact congrArg Prod.snd (hActEq step0.2 p1)
+  have hSt2 : AcornVerif.PolyKernel.stateAt world ag (0, false) 2 = (2, false) := by
+    change world.step (AcornVerif.PolyKernel.stateAt world ag (0, false) 1)
+      (AcornVerif.PolyKernel.actionAt world ag (0, false) 1) = (2, false)
+    rw [hSt1]; rfl
+  have hPer2 : AcornVerif.PolyKernel.perceptAt world ag (0, false) 2 = p0 := by
+    unfold AcornVerif.PolyKernel.perceptAt; rw [hSt2]; exact hPerPerm Binary32.zero
+  have hAct2 : AcornVerif.PolyKernel.actionAt world ag (0, false) 2 =
+      (r2a2CapWireFactory.step binaryProbeWireInterface step1.2 p0).1 := by
+    unfold AcornVerif.PolyKernel.actionAt
+    rw [hMem2, hPer2]
+    exact congrArg Prod.fst (hActEq step1.2 p0)
+  have hB := r2a2Cap_probe2_bias seed hit
+  dsimp only at hB
+  have h0Empty := binaryProbePercept_empty_obs p0
+  have hStep2 := r2a2CapStep_zeroObs_inv binaryProbeWireInterface step1.2 p0 hB.1
+    (by rw [hB.2.2.1]; decide) h0Empty.1 h0Empty.2
+  have hAct2Sel : AcornVerif.PolyKernel.actionAt world ag (0, false) 2 =
+      (selectActionRawCosted (w := binaryProbeWireInterface) defaultR2A2CapOps step1.2.cfg
+        step1.2.head.wBias (ActionMask.all binaryProbeInterface.maxActions)
+        step1.2.rng).val.1 := by
+    rw [hAct2, r2a2CapWireFactory_step_eq, hStep2.1]; rfl
+  have hNoExp' : step1.2.rng.nextF64.1.less
+      (Conversion.widen (admitOp defaultR2A2CapOps step1.2.cfg.epsilon)) = false := by
+    rw [hB.2.1, hB.1.cfg_eq, cfgForWire_epsilon]
+    have hAdEps : admitOp defaultR2A2CapOps defaultEpsilon = defaultInitialEpsilon32 := by
+      unfold admitOp defaultR2A2CapOps defaultInitialEpsilon32; decide
+    rw [hAdEps]
+    exact hNoExp
+  have hCfgEq : step1.2.cfg = Config.forWire binaryProbeWireInterface := hB.1.cfg_eq
+  cases hHit : hit with
+  | true =>
+    have hHitEq : (π.invFun step0.1).val = target.val := of_decide_eq_true hHit
+    have hBest : (selectActionRawCosted (w := binaryProbeWireInterface) defaultR2A2CapOps
+        step1.2.cfg step1.2.head.wBias (ActionMask.all binaryProbeInterface.maxActions)
+        step1.2.rng).val.1 = step0.1 := by
+      have hW0 : getB32 step1.2.head.wBias step0.1.val = r2a2BiasPos1Const :=
+        hB.2.2.2.1.trans (ite_eq_left hHit)
+      have hSep := selectTie_r2a2Pos1_sep
+      refine selectActionRaw_picks_unique_argmax binaryProbeWireInterface step1.2.cfg
+        step1.2.head.wBias (ActionMask.all binaryProbeInterface.maxActions) step0.1
+        step1.2.rng hNoExp' (ActionMask.all_legal step0.1) ?_ ?_ ?_
+      · rw [hW0, hCfgEq]; exact hSep.2.2.2.1
+      · rw [hW0]; exact hSep.2.2.1
+      · intro a _ hNe
+        have hAO : a = otherFin2 step0.1 := (fin2_eq_or_eq_other step0.1 a).resolve_left hNe
+        rw [hAO, hB.2.2.2.2, hW0, hCfgEq]
+        exact ⟨hSep.1, hSep.2.1, hSep.2.2.2.2⟩
+    rw [hAct2Sel, hBest]
+    exact hHitEq
+  | false =>
+    have hHitNe : (π.invFun step0.1).val ≠ target.val := of_decide_eq_false hHit
+    have hBest : (selectActionRawCosted (w := binaryProbeWireInterface) defaultR2A2CapOps
+        step1.2.cfg step1.2.head.wBias (ActionMask.all binaryProbeInterface.maxActions)
+        step1.2.rng).val.1 = otherFin2 step0.1 := by
+      have hW0 : getB32 step1.2.head.wBias step0.1.val = r2a2BiasNeg1Const :=
+        hB.2.2.2.1.trans (ite_eq_right (by rw [hHit]; decide))
+      have hSep := selectTie_r2a2Neg1_sep
+      refine selectActionRaw_picks_unique_argmax binaryProbeWireInterface step1.2.cfg
+        step1.2.head.wBias (ActionMask.all binaryProbeInterface.maxActions)
+        (otherFin2 step0.1) step1.2.rng hNoExp' (ActionMask.all_legal _) ?_ ?_ ?_
+      · rw [hB.2.2.2.2, hCfgEq]; exact hSep.2.2.2.1
+      · rw [hB.2.2.2.2]; exact hSep.2.2.1
+      · intro a _ hNe
+        have hA0 : a = step0.1 := (fin2_eq_or_eq_other step0.1 a).resolve_right hNe
+        rw [hA0, hW0, hB.2.2.2.2, hCfgEq]
+        exact ⟨hSep.1, hSep.2.1, hSep.2.2.2.2⟩
+    rw [hAct2Sel, hBest]
+    have hInvNe : (π.invFun (otherFin2 step0.1)).val ≠ (π.invFun step0.1).val := fun hVal =>
+      otherFin2_ne step0.1 (by
+        have hF : π.invFun (otherFin2 step0.1) = π.invFun step0.1 := Fin.ext hVal
+        have := congrArg π.toFun hF
+        exact (π.right_inv (otherFin2 step0.1)).symm.trans (this.trans (π.right_inv step0.1)))
+    exact fin2_eq_of_ne_both hInvNe hHitNe
 
 def v2WireFactory_blendedSeam : BlendedMaskedControlSeam v2WireFactory where
   seedToRng := v2SeedToRng
-  rngProj m := m.controlRng.val
-  valProj := v2ValProj
-  epsProj m := m.control.epsilon
-  targetEps := defaultSarsaConfig.targetEpsilon
-  init_rng seed := by
-    rw [v2WireFactory_init_eq]
-    exact State.initial_controlRng probeCfg seed
   step_legal m p := v2WireFactory_legal binaryProbeWireInterface m p
-  step_select m p := by
-    have hStep : v2WireFactory.step binaryProbeWireInterface m p =
-        v2WireStep binaryProbeWireInterface m p :=
-      v2WireFactory_step_eq binaryProbeWireInterface m p
-    have hP := v2WireStep_uniform_projection binaryProbeWireInterface m p
-    rw [hStep]
-    exact ⟨hP.2.2.1, hP.2.2.2.2.1⟩
-  probe2_separated := v2WireFactory_probe2_separated
+  joint_solves_of_not_explores := v2WireFactory_binaryProbe_joint_solves
 
-def v2ProbeStepCosted (m : WireState binaryProbeWireInterface)
+def v2ProbeStepCosted (m : Acorn.V2.Agent.WireState binaryProbeWireInterface)
     (p : PolyPercept binaryProbeInterface) :
-    AgentCosted (PolyAction binaryProbeInterface × WireState binaryProbeWireInterface) := do
+    AgentCosted (PolyAction binaryProbeInterface ×
+      Acorn.V2.Agent.WireState binaryProbeWireInterface) := do
   let res ← stepCosted probeCfg m p.obs p.reward p.available p.signals
   CostedWith.pure (res.1, res.2.1)
 
-theorem v2ProbeStepCosted_matches (m : WireState binaryProbeWireInterface)
+theorem v2ProbeStepCosted_matches (m : Acorn.V2.Agent.WireState binaryProbeWireInterface)
     (p : PolyPercept binaryProbeInterface) :
     (v2ProbeStepCosted m p).val = v2WireFactory.step binaryProbeWireInterface m p := by
   unfold v2ProbeStepCosted
@@ -1575,10 +1614,9 @@ theorem v2ProbeStepCosted_matches (m : WireState binaryProbeWireInterface)
   exact (congrArg (fun r => (r.1, r.2.1)) h3.symm).trans (h1.trans h2).symm
 
 theorem v2ProbeStepCosted_within (κ : CostsOf AgentSite)
-    (m : WireState binaryProbeWireInterface) (p : PolyPercept binaryProbeInterface) :
-    (v2ProbeStepCosted m p).Within κ (v2StepWork probeCfg 0 0 κ) := by
-  change (v2ProbeStepCosted m p).Within κ
-    (v2StepWork probeCfg binaryProbeInterface.maxTokens binaryProbeInterface.maxScalars κ)
+    (m : Acorn.V2.Agent.WireState binaryProbeWireInterface)
+    (p : PolyPercept binaryProbeInterface) :
+    (v2ProbeStepCosted m p).Within κ (v2StepWork probeCfg κ) := by
   unfold v2ProbeStepCosted
   exact (CostedWith.bind_within_all
     (v2StepCosted_within probeCfg m p.obs p.reward p.available p.signals κ)
@@ -1596,17 +1634,18 @@ def v2WireProbeEnvelope : AcornVerif.Intent.Frame2.ResourceEnvelope where
   maxWorkPerStep := (v2WireFactory.envelope binaryProbeWireInterface).maxStepWorkUnits.toNat
 
 private theorem v2WireProbe_work_le_env :
-    v2StepWork probeCfg 0 0 (fun _ => 1) ≤
+    v2StepWork probeCfg (fun _ => 1) ≤
       (v2WireFactory.envelope binaryProbeWireInterface).maxStepWorkUnits.toNat := by
   rw [v2Envelope_maxStepWorkUnits_eq]
-  exact v2StepWork_unit_linear probeCfg 0 0
+  exact v2StepWork_unit_linear probeCfg
 
 theorem v2WireFactory_meets_frame2_det :
     AcornVerif.Intent.Decisions.frame2Deliverable.record.Meets
-      (wireFactoryDetView WireState v2WireProbeEnvelope 0 v2WireFactory) :=
+      (wireFactoryDetView Acorn.V2.Agent.WireState v2WireProbeEnvelope 0 v2WireFactory) :=
   wireFactoryDetView_meets_of_seam v2WireFactory_blendedSeam v2WireProbeEnvelope 0
-    v2Seed0_noExplore (stateFormat_boundedExact probeCfg) AgentSite.visit
-    v2ProbeStepCosted v2ProbeStepCosted_matches (v2StepWork probeCfg 0 0)
+    (by dsimp only [v2WireFactory_blendedSeam]; exact v2Seed0_noExplore)
+    (stateFormat_boundedExact probeCfg) AgentSite.visit
+    v2ProbeStepCosted v2ProbeStepCosted_matches (v2StepWork probeCfg)
     v2ProbeStepCosted_within
     (Nat.le_max_left _ _) (Nat.le_max_left _ _) (Nat.le_max_left _ _) (Nat.le_max_left _ _)
     (Nat.le_max_right _ _) (Nat.le_max_right _ _) (Nat.le_max_right _ _) (Nat.le_max_right _ _)
@@ -1614,29 +1653,34 @@ theorem v2WireFactory_meets_frame2_det :
 
 theorem v2WireFactory_meets_frame2_highProb :
     AcornVerif.Intent.Decisions.frame2Deliverable.record.Meets
-      (wireFactoryHighProbView WireState v2WireProbeEnvelope defaultProbeIntentSeedDist (1 / 4)
-        v2WireFactory) :=
+      (wireFactoryHighProbView Acorn.V2.Agent.WireState v2WireProbeEnvelope
+        defaultProbeIntentSeedDist (1 / 4) v2WireFactory) :=
   wireFactoryHighProbView_meets_of_seam v2WireFactory_blendedSeam v2WireProbeEnvelope
     defaultProbeIntentSeedDist q_quarter_pos q_quarter_lt_half
-    (by rw [← toFrame2SeedDist_failProb, toFrame2SeedDist_defaultProbeIntentSeedDist]
+    (by dsimp only [v2WireFactory_blendedSeam]
+        rw [← toFrame2SeedDist_failProb, toFrame2SeedDist_defaultProbeIntentSeedDist]
         exact defaultProbeSeedDist_v2_failProb_le)
     (stateFormat_boundedExact probeCfg) AgentSite.visit
-    v2ProbeStepCosted v2ProbeStepCosted_matches (v2StepWork probeCfg 0 0)
+    v2ProbeStepCosted v2ProbeStepCosted_matches (v2StepWork probeCfg)
     v2ProbeStepCosted_within
     (Nat.le_max_left _ _) (Nat.le_max_left _ _) (Nat.le_max_left _ _) (Nat.le_max_left _ _)
     (Nat.le_max_right _ _) (Nat.le_max_right _ _) (Nat.le_max_right _ _) (Nat.le_max_right _ _)
     v2WireProbe_work_le_env le_rfl
 
+private theorem v2BlendedSeam_seedToRng_eq : v2WireFactory_blendedSeam.seedToRng = v2SeedToRng := by
+  dsimp only [v2WireFactory_blendedSeam]
+
 theorem v2WireFactory_meets_frame2_expectedRegret :
     AcornVerif.Intent.Decisions.frame2Deliverable.record.Meets
-      (wireFactoryExpectedRegretView WireState v2WireProbeEnvelope defaultProbeIntentSeedDist
-        (1 / 4) v2WireFactory) :=
+      (wireFactoryExpectedRegretView Acorn.V2.Agent.WireState v2WireProbeEnvelope
+        defaultProbeIntentSeedDist (1 / 4) v2WireFactory) :=
   wireFactoryExpectedRegretView_meets_of_seam v2WireFactory_blendedSeam v2WireProbeEnvelope
     defaultProbeIntentSeedDist q_quarter_lt_half
-    (by rw [← toFrame2SeedDist_expect, toFrame2SeedDist_defaultProbeIntentSeedDist]
+    (by rw [v2BlendedSeam_seedToRng_eq, ← toFrame2SeedDist_expect,
+          toFrame2SeedDist_defaultProbeIntentSeedDist]
         exact defaultProbeSeedDist_v2_expect_le)
     (stateFormat_boundedExact probeCfg) AgentSite.visit
-    v2ProbeStepCosted v2ProbeStepCosted_matches (v2StepWork probeCfg 0 0)
+    v2ProbeStepCosted v2ProbeStepCosted_matches (v2StepWork probeCfg)
     v2ProbeStepCosted_within
     (Nat.le_max_left _ _) (Nat.le_max_left _ _) (Nat.le_max_left _ _) (Nat.le_max_left _ _)
     (Nat.le_max_right _ _) (Nat.le_max_right _ _) (Nat.le_max_right _ _) (Nat.le_max_right _ _)

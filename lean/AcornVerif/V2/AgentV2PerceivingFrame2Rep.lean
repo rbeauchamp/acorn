@@ -1,890 +1,1562 @@
 module
 
-public import AcornVerif.V2.AgentV2Frame2Float
-public import AcornVerif.V2.AgentV2SensitivityFloat
-public import AcornVerif.V2.CompactTrunk
-public import AcornVerif.V2.DiagonalRtu
+public import AcornVerif.V2.AgentV2Frame2Bridge
+public import AcornVerif.V2.AgentV2PerceivingFrame2Worlds
+import AcornVerif.PortableActivationError
 
 @[expose] public section
 
 namespace AcornVerif.V2.AgentV2PerceivingFrame2Rep
 
-open Acorn Acorn.Poly Acorn.Wire
-open Acorn.CompactTrunk Acorn.DiagonalRtu Acorn.RealSwiftTd
-open Acorn.V2.LatentActionModel Acorn.V2.AmortizedPlanner Acorn.V2.SmdpOptionPlanner
+open Acorn Acorn.Features Acorn.Poly Acorn.Checkpoint Acorn.Wire
+open Acorn.R2A2Cap
 open Acorn.V2.Agent
-open AcornVerif.CurrentFloat AcornVerif.CurrentArithmetic AcornVerif.CurrentOrder
-open AcornVerif.CurrentDivision AcornVerif.CurrentOperations AcornVerif.CurrentRounding
-open AcornVerif.PortableErrorBase
-open AcornVerif.V2.CompactTrunk AcornVerif.V2.DiagonalRtu
-open AcornVerif.V2.AgentV2Frame2Float (probeCfg)
-open AcornVerif.V2.AgentV2SensitivityFloat
 open Float.Model (Format)
+open AcornVerif.CurrentFloat AcornVerif.CurrentArithmetic AcornVerif.CurrentOrder
+open AcornVerif.CurrentOperations AcornVerif.CurrentRounding AcornVerif.PortableErrorBase
+open AcornVerif.PortableExpError AcornVerif.PortableActivationError
+open AcornVerif.V2.AgentV2Core AcornVerif.V2.AgentV2Frame2 AcornVerif.V2.AgentV2Frame2Bridge
+open AcornVerif.V2.AgentV2PerceivingFrame2Worlds
 
-def TrunkWeightsAndZeroTraces {shape : CompactTrunk.Shape}
-    (init trunk : TrunkState shape) (maxAge : Nat) : Prop :=
-  trunk.wIn = init.wIn ∧
-  trunk.bHidden = Vector.replicate shape.hiddenDim CompactTrunk.zeroWeight ∧
-  trunk.wOut = init.wOut ∧
-  trunk.bOut = Vector.replicate shape.outputDim CompactTrunk.zeroWeight ∧
-  trunk.eIn = Vector.replicate shape.hiddenDim
-    (Vector.replicate shape.inputDim CompactTrunk.zeroWeight) ∧
-  trunk.eBias = Vector.replicate shape.hiddenDim CompactTrunk.zeroWeight ∧
-  trunk.eOut = Vector.replicate shape.outputDim
-    (Vector.replicate shape.hiddenDim CompactTrunk.zeroWeight) ∧
-  trunk.eOutBias = Vector.replicate shape.outputDim CompactTrunk.zeroWeight ∧
-  trunk.replacementAcc = CompactTrunk.zeroUnitRate ∧
-  (∀ i : Fin shape.hiddenDim, (trunk.age.get i).toNat ≤ maxAge)
+abbrev percCfg : AgentConfig := AgentConfig.forWire perceivingProbeWireInterface
 
-def RtuParamsNonZero {units inputDim : Nat}
-    (params : Acorn.DiagonalRtu.Params units inputDim) : Prop :=
-  (∀ i : Fin units, numerical32 (params.nuLog.get i).value ≠ 0 ∧
-    |numerical32 (params.nuLog.get i).value| ≤ 100) ∧
-  (∀ i : Fin units, numerical32 (params.thetaLog.get i).value ≠ 0 ∧
-    |numerical32 (params.thetaLog.get i).value| ≤ 100) ∧
-  (∀ (i : Fin units) (j : Fin inputDim),
-    numerical32 ((params.wx1.get i).get j).value ≠ 0 ∧
-    |numerical32 ((params.wx1.get i).get j).value| ≤ 100) ∧
-  (∀ (i : Fin units) (j : Fin inputDim),
-    numerical32 ((params.wx2.get i).get j).value ≠ 0 ∧
-    |numerical32 ((params.wx2.get i).get j).value| ≤ 100)
+def cPos32 : Binary32 := ⟨0x3f42f7d6⟩
+def cNeg32 : Binary32 := ⟨0xbf42f7d6⟩
+def wStepP : Binary32 := ⟨0x3ac2f7d6⟩
+def wStepM : Binary32 := ⟨0xbac2f7d6⟩
+def spLrConst : Binary32 := ⟨0x3c19999a⟩
+def s3pWBias : Binary32 := ⟨0x3d8834e9⟩
+def s3mWBias : Binary32 := ⟨0xbd8834e9⟩
 
-def TrunkWeightsNonZero {shape : CompactTrunk.Shape} (trunk : TrunkState shape) : Prop :=
-  (∀ (i : Fin shape.hiddenDim) (j : Fin shape.inputDim),
-    numerical32 ((trunk.wIn.get i).get j).value ≠ 0 ∧
-    |numerical32 ((trunk.wIn.get i).get j).value| ≤ 100) ∧
-  (∀ (k : Fin shape.outputDim) (i : Fin shape.hiddenDim),
-    numerical32 ((trunk.wOut.get k).get i).value ≠ 0 ∧
-    |numerical32 ((trunk.wOut.get k).get i).value| ≤ 100)
+theorem perc_q_bounds :
+    (0 : ℚ) < 1 / 4 ∧ (1 / 4 : ℚ) < 1 / 2 := by
+  norm_num
 
-theorem trunkWeightsAndZeroTraces_initial (cfg : AgentConfig) (seed : UInt64) :
-    TrunkWeightsAndZeroTraces (State.initial cfg seed).trunk (State.initial cfg seed).trunk 0 := by
-  have hZB := State.initial_trunkZeroBias cfg seed
-  have hZT := State.initial_trunk_zeroTraces_and_age cfg seed
-  refine ⟨rfl, hZB.1, rfl, hZB.2.1, hZT.1, hZB.2.2.1, hZT.2.1, hZB.2.2.2,
-    hZT.2.2.2, fun i => ?_⟩
-  change ((State.initial cfg seed).trunk.age[i.val]'i.isLt).toNat ≤ 0
-  rw [hZT.2.2.1, Vector.getElem_replicate i.isLt]
-  exact le_rfl
+theorem b32_zero_fin : Binary32.zero.Finite := by decide
+theorem b32_zero_num : numerical32 Binary32.zero = 0 := by decide
+theorem b32_one_fin : Binary32.one.Finite := by decide
+theorem b32_one_num : numerical32 Binary32.one = 1 := by
+  change (1 : ℚ) * 8388608 * (2 : ℚ) ^ (-23 : Int) = 1; norm_num
+theorem b32_negOne_fin : perceivingNegOne32.Finite := by decide
+theorem b32_negOne_num : numerical32 perceivingNegOne32 = -1 := by
+  change (-1 : ℚ) * 8388608 * (2 : ℚ) ^ (-23 : Int) = -1; norm_num
+theorem cPos32_fin : cPos32.Finite := by decide
+theorem cNeg32_fin : cNeg32.Finite := by decide
+theorem wStepP_fin : wStepP.Finite := by decide
+theorem wStepM_fin : wStepM.Finite := by decide
+theorem spLrConst_fin : spLrConst.Finite := by decide
+theorem s3pWBias_fin : s3pWBias.Finite := by decide
+theorem s3mWBias_fin : s3mWBias.Finite := by decide
 
-theorem trunkWeightsAndZeroTraces_zeroBias {shape : CompactTrunk.Shape}
-    {init trunk : TrunkState shape} {maxAge : Nat}
-    (h : TrunkWeightsAndZeroTraces init trunk maxAge) : TrunkZeroBias trunk :=
-  ⟨h.2.1, h.2.2.2.1, h.2.2.2.2.2.1, h.2.2.2.2.2.2.2.1⟩
+theorem cPos32_num : numerical32 cPos32 = 12777430 / 16777216 := by
+  change (1 : ℚ) * 12777430 * (2 : ℚ) ^ (-24 : Int) = 12777430 / 16777216; norm_num
+theorem cNeg32_num : numerical32 cNeg32 = -(12777430 / 16777216) := by
+  change (-1 : ℚ) * 12777430 * (2 : ℚ) ^ (-24 : Int) = -(12777430 / 16777216); norm_num
+theorem wStepP_num : numerical32 wStepP = 12777430 / 8589934592 := by
+  change (1 : ℚ) * 12777430 * (2 : ℚ) ^ (-33 : Int) = 12777430 / 8589934592; norm_num
+theorem wStepM_num : numerical32 wStepM = -(12777430 / 8589934592) := by
+  change (-1 : ℚ) * 12777430 * (2 : ℚ) ^ (-33 : Int) = -(12777430 / 8589934592); norm_num
+theorem spLrConst_num : numerical32 spLrConst = 10066330 / 1073741824 := by
+  change (1 : ℚ) * 10066330 * (2 : ℚ) ^ (-30 : Int) = 10066330 / 1073741824; norm_num
+theorem r2a2BiasPos1_fin : r2a2BiasPos1Const.Finite := by decide
+theorem r2a2BiasNeg1_fin : r2a2BiasNeg1Const.Finite := by decide
+theorem r2a2BiasPos1_num : numerical32 r2a2BiasPos1Const = 1 / 16 := by
+  change (1 : ℚ) * 8388608 * (2 : ℚ) ^ (-27 : Int) = 1 / 16; norm_num
+theorem r2a2BiasNeg1_num : numerical32 r2a2BiasNeg1Const = -(1 / 16) := by
+  change (-1 : ℚ) * 8388608 * (2 : ℚ) ^ (-27 : Int) = -(1 / 16); norm_num
+theorem s3pWBias_num : numerical32 s3pWBias = 8926441 / 134217728 := by
+  change (1 : ℚ) * 8926441 * (2 : ℚ) ^ (-27 : Int) = 8926441 / 134217728; norm_num
+theorem s3mWBias_num : numerical32 s3mWBias = -(8926441 / 134217728) := by
+  change (-1 : ℚ) * 8926441 * (2 : ℚ) ^ (-27 : Int) = -(8926441 / 134217728); norm_num
+theorem defaultGamma_fin : defaultGamma.Finite := by decide
+theorem defaultGamma_num : numerical32 defaultGamma = 15938355 / 16777216 := by
+  change (1 : ℚ) * 15938355 * (2 : ℚ) ^ (-24 : Int) = 15938355 / 16777216; norm_num
+private theorem defaultEtaBias_fin : defaultEtaBias.Finite := by decide
+private theorem defaultEtaBias_num : numerical32 defaultEtaBias = 10737418 / 134217728 := by
+  change (1 : ℚ) * 10737418 * (2 : ℚ) ^ (-27 : Int) = 10737418 / 134217728; norm_num
+theorem defaultMetaStep_fin : defaultMetaStep.Finite := by decide
+theorem defaultMetaStep_num : numerical32 defaultMetaStep = 10737418 / 134217728 := by
+  change (1 : ℚ) * 10737418 * (2 : ℚ) ^ (-27 : Int) = 10737418 / 134217728; norm_num
+theorem defaultItoKappa_fin : defaultItoKappa.Finite := by decide
+theorem defaultItoKappa_num : numerical32 defaultItoKappa = 1 / 2 := by
+  change (1 : ℚ) * 8388608 * (2 : ℚ) ^ (-24 : Int) = 1 / 2; norm_num
+theorem r2a2BetaBiasInit_fin : r2a2BetaBiasInitConst.Finite := by decide
+theorem r2a2BetaBiasInit_num : numerical32 r2a2BetaBiasInitConst = -(11629080 / 4194304) := by
+  change (-1 : ℚ) * 11629080 * (2 : ℚ) ^ (-22 : Int) = -(11629080 / 4194304); norm_num
+theorem r2a2BetaBiasMax_fin : r2a2BetaBiasMaxConst.Finite := by decide
+theorem r2a2BetaBiasMax_num : numerical32 r2a2BetaBiasMaxConst = -(10593674 / 4194304) := by
+  change (-1 : ℚ) * 10593674 * (2 : ℚ) ^ (-22 : Int) = -(10593674 / 4194304); norm_num
+theorem r2a2BetaMin_fin : defaultBetaMin.Finite := by decide
+theorem r2a2BetaMin_num : numerical32 defaultBetaMin = -16 := by
+  change (-1 : ℚ) * 8388608 * (2 : ℚ) ^ (-19 : Int) = -16; norm_num
+theorem r2a2AlphaLinInit_fin : r2a2AlphaLinInitConst.Finite := by decide
+theorem r2a2AlphaLinInit_num : numerical32 r2a2AlphaLinInitConst = 1 / 512 := by
+  change (1 : ℚ) * 8388608 * (2 : ℚ) ^ (-32 : Int) = 1 / 512; norm_num
+theorem defaultTieWindow_fin : defaultTieWindow.Finite := by decide
+theorem defaultTieWindow_num : numerical32 defaultTieWindow = 8796093 / 8796093022208 := by
+  change (1 : ℚ) * 8796093 * (2 : ℚ) ^ (-43 : Int) = 8796093 / 8796093022208; norm_num
+theorem defaultEtaLin_fin : defaultEtaLin.Finite := by decide
+theorem defaultEtaLin_num : numerical32 defaultEtaLin = 10066330 / 67108864 := by
+  change (1 : ℚ) * 10066330 * (2 : ℚ) ^ (-26 : Int) = 10066330 / 67108864; norm_num
 
-private theorem b32_abs_ge_of_ne_zero_signedBand (baseBits : UInt32) (word : UInt64)
-    (hBase : baseBits.toNat + 0x7fff80 < 0x7f800000) (hPos : 0 < baseBits.toNat) :
-    numerical32 (signedBandWord32 baseBits word) ≠ 0 := by
-  have hM := signedBandWord32_magnitude baseBits word (by omega)
-  have hF := signedBandWord32_finite baseBits word hBase
-  intro h0
-  rcases b32_eq_zero_or_negZero _ hF h0 with hZ | hZ
-  · rw [hZ] at hM; have hZM : Binary32.zero.magnitude = 0 := by decide
-    omega
-  · rw [hZ] at hM; have hZM : Binary32.zero.negate.magnitude = 0 := by decide
-    omega
+set_option maxRecDepth 16384 in
+private theorem cPos32_eq_narrow :
+    admitOp defaultR2A2CapOps
+      (Acorn.R2A2Cap.narrowTanh64
+        (PortableTrig.zero64.add (Conversion.widen Binary32.one))) = cPos32 := by
+  unfold admitOp defaultR2A2CapOps Acorn.R2A2Cap.narrowTanh64; decide
 
-theorem initial_rtuParamsNonZero (cfg : AgentConfig) (seed : UInt64) :
-    RtuParamsNonZero (State.initial cfg seed).rtuParams := by
-  refine ⟨fun i => ?_, fun i => ?_, fun i j => ?_, fun i j => ?_⟩
-  · rw [State.initial_rtuParams_nuLog cfg seed i]
-    have hMod : i.val % 8 = 0 ∨ i.val % 8 = 1 ∨ i.val % 8 = 2 ∨ i.val % 8 = 3 ∨
-        i.val % 8 = 4 ∨ i.val % 8 = 5 ∨ i.val % 8 = 6 ∨ i.val % 8 = 7 := by omega
-    rcases hMod with h | h | h | h | h | h | h | h
-    · have hV : numerical32 (v2InitialNuLog i.val).value = 3 / 2 := by
-        unfold v2InitialNuLog; rw [h]; decide +kernel
-      rw [hV]; norm_num
-    · have hV : numerical32 (v2InitialNuLog i.val).value = 1 := by
-        unfold v2InitialNuLog; rw [h]; decide +kernel
-      rw [hV]; norm_num
-    · have hV : numerical32 (v2InitialNuLog i.val).value = 1 / 2 := by
-        unfold v2InitialNuLog; rw [h]; decide +kernel
-      rw [hV]; norm_num
-    · have hV : numerical32 (v2InitialNuLog i.val).value = 1 / 4 := by
-        unfold v2InitialNuLog; rw [h]; decide +kernel
-      rw [hV]; norm_num
-    · have hV : numerical32 (v2InitialNuLog i.val).value = -(1 / 2) := by
-        unfold v2InitialNuLog; rw [h]; decide +kernel
-      rw [hV]; norm_num
-    · have hV : numerical32 (v2InitialNuLog i.val).value = -1 := by
-        unfold v2InitialNuLog; rw [h]; decide +kernel
-      rw [hV]; norm_num
-    · have hV : numerical32 (v2InitialNuLog i.val).value = -(3 / 2) := by
-        unfold v2InitialNuLog; rw [h]; decide +kernel
-      rw [hV]; norm_num
-    · have hV : numerical32 (v2InitialNuLog i.val).value = -(5 / 2) := by
-        unfold v2InitialNuLog; rw [h]; decide +kernel
-      rw [hV]; norm_num
-  · rw [State.initial_rtuParams_thetaLog cfg seed i]
-    have hV : numerical32 ThetaLogParam.default.value = -2 := by
-      change (-1 : ℚ) * 8388608 * (2 : ℚ) ^ (-22 : Int) = -2; norm_num
-    rw [hV]; norm_num
-  · obtain ⟨w, hw⟩ := State.initial_rtuParams_wx1_entry cfg seed i j
-    rw [hw]
-    have hB := v2NonZeroRtuWeight_bounds w
-    exact ⟨fun h0 => by rw [h0, abs_zero] at hB; norm_num at hB, le_trans hB.2 (by norm_num)⟩
-  · obtain ⟨w, hw⟩ := State.initial_rtuParams_wx2_entry cfg seed i j
-    rw [hw]
-    have hB := v2NonZeroRtuWeight_bounds w
-    exact ⟨fun h0 => by rw [h0, abs_zero] at hB; norm_num at hB, le_trans hB.2 (by norm_num)⟩
+set_option maxRecDepth 16384 in
+private theorem cPos32_eq_narrow_one64 :
+    admitOp defaultR2A2CapOps
+      (Acorn.R2A2Cap.narrowTanh64 (PortableTrig.zero64.add PortableTrig.one64)) = cPos32 := by
+  unfold admitOp defaultR2A2CapOps Acorn.R2A2Cap.narrowTanh64; decide
 
-theorem initial_trunkWeightsNonZero (cfg : AgentConfig) (seed : UInt64) :
-    TrunkWeightsNonZero (State.initial cfg seed).trunk := by
-  refine ⟨fun i j => ?_, fun k i => ?_⟩
-  · obtain ⟨w, hw⟩ := State.initial_trunk_wIn_entry cfg seed i j
-    have hw' : (((State.initial cfg seed).trunk.wIn.get i).get j) =
-        if (i.val == j.val) = true then v2DiagTrunkWeight w else v2OffDiagInWeight w := hw
-    rw [hw']
-    split
-    · have hA := v2DiagTrunkWeight_abs w
-      exact ⟨fun h0 => by rw [h0, abs_zero] at hA; norm_num at hA,
-        le_trans (le_of_eq hA) (by norm_num)⟩
-    · exact ⟨b32_abs_ge_of_ne_zero_signedBand trunkOffDiagInBaseBits w (by decide) (by decide),
-        le_trans (v2OffDiagInWeight_abs w) (by norm_num)⟩
-  · obtain ⟨w, hw⟩ := State.initial_trunk_wOut_entry cfg seed k i
-    have hw' : (((State.initial cfg seed).trunk.wOut.get k).get i) =
-        if (k.val == i.val) = true then v2DiagTrunkWeight w else v2OffDiagOutWeight w := hw
-    rw [hw']
-    split
-    · have hA := v2DiagTrunkWeight_abs w
-      exact ⟨fun h0 => by rw [h0, abs_zero] at hA; norm_num at hA,
-        le_trans (le_of_eq hA) (by norm_num)⟩
-    · exact ⟨b32_abs_ge_of_ne_zero_signedBand trunkOffDiagOutBaseBits w (by decide) (by decide),
-        le_trans (v2OffDiagOutWeight_abs w) (by norm_num)⟩
+set_option maxRecDepth 16384 in
+private theorem cNeg32_eq_narrow :
+    admitOp defaultR2A2CapOps
+      (Acorn.R2A2Cap.narrowTanh64
+        (PortableTrig.zero64.add (Conversion.widen perceivingNegOne32))) = cNeg32 := by
+  unfold admitOp defaultR2A2CapOps Acorn.R2A2Cap.narrowTanh64; decide
 
-private theorem b64_eq_zero_or_negZero (x : Binary64) (hF : x.Finite) (h0 : numerical64 x = 0) :
-    x = PortableTrig.zero64 ∨ x = PortableTrig.zero64.negate := by
-  have hZ0 : PortableTrig.zero64.Finite := by decide
-  have hZN : numerical64 PortableTrig.zero64 = 0 := by decide
-  have hLe := (numerical64_order x PortableTrig.zero64 hF hZ0).mp (by rw [h0, hZN])
-  have hGe := (numerical64_order PortableTrig.zero64 x hZ0 hF).mp (by rw [h0, hZN])
-  have hZK : PortableTrig.zero64.key = 0 := by decide
-  have hK : x.key = 0 := by omega
-  unfold Binary64.key at hK
-  have hMag : x.magnitude = 0 := by split at hK <;> omega
-  unfold Binary64.magnitude at hMag
-  have hM : (0x7fffffffffffffff : UInt64).toNat = 2 ^ 63 - 1 := by decide
-  rw [UInt64.toNat_and, hM, Nat.and_two_pow_sub_one_eq_mod] at hMag
-  have hLt := x.bits.toNat_lt
-  have hCases : x.bits.toNat = 0 ∨ x.bits.toNat = 2 ^ 63 := by omega
-  rcases hCases with hC | hC
-  · left; cases x; congr; exact UInt64.toNat_inj.mp (hC.trans (by decide))
-  · right; cases x; congr; exact UInt64.toNat_inj.mp (hC.trans (by decide))
+set_option maxRecDepth 16384 in
+private theorem narrowTanh_zero_eq :
+    admitOp defaultR2A2CapOps (Acorn.R2A2Cap.narrowTanh64 PortableTrig.zero64) = .zero := by
+  unfold admitOp defaultR2A2CapOps Acorn.R2A2Cap.narrowTanh64; decide
 
-private theorem b32_eq_of_num_nonzero (x y : Binary32) (hx : x.Finite) (hy : y.Finite)
-    (hEq : numerical32 x = numerical32 y) (hNe : numerical32 x ≠ 0) : x = y := by
-  have hKey : x.key = y.key := le_antisymm
-    ((numerical32_order x y hx hy).mp (le_of_eq hEq))
-    ((numerical32_order y x hy hx).mp (le_of_eq hEq.symm))
-  have hxMagNe : x.magnitude ≠ 0 := fun hMag0 => by
-    have hK0 : x.key = 0 := by rw [Binary32.key_eq_negative, hMag0]; split <;> rfl
-    have hZF : Binary32.zero.Finite := by decide
-    have hZN : numerical32 Binary32.zero = 0 := by decide
-    have hGe := (numerical32_order .zero x hZF hx).mpr (by rw [hK0]; decide)
-    have hLe := (numerical32_order x .zero hx hZF).mpr (by rw [hK0]; decide)
-    rw [hZN] at hGe hLe; exact hNe (le_antisymm hLe hGe)
-  have hSM : x.negative = y.negative ∧ x.magnitude = y.magnitude := by
-    rw [Binary32.key_eq_negative, Binary32.key_eq_negative] at hKey
-    cases hNx : x.negative <;> cases hNy : y.negative <;>
-      simp only [hNx, hNy, Bool.false_eq_true, ↓reduceIte] at hKey <;> [exact ⟨rfl, by omega⟩;
-      omega; omega; exact ⟨rfl, by omega⟩]
-  have hMod : ∀ u : Binary32, u.bits.toNat % 2 ^ 31 = u.magnitude := fun u => by
-    change u.bits.toNat % 2 ^ 31 = u.bits.toNat &&& (2 ^ 31 - 1)
-    rw [Nat.and_two_pow_sub_one_eq_mod]
-  have hDiv : ∀ u : Binary32, u.bits.toNat / 2 ^ 31 = if u.negative then 1 else 0 := fun u => by
-    have hS := word32_sign_exact u.bits; have hb := u.bits.toNat_lt
-    by_cases hZ : u.bits &&& 0x80000000 = 0
-    · have hN := congrArg UInt32.toNat hZ; rw [hS] at hN
-      change (u.bits.toNat / 2 ^ 31) * 2 ^ 31 = 0 at hN
-      simp only [Binary32.negative, hZ, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte]; omega
-    · have hN : ((u.bits &&& 0x80000000 : UInt32).toNat) ≠ 0 :=
-        fun h0 => hZ (UInt32.toNat.inj h0)
-      rw [hS] at hN
-      simp only [Binary32.negative, bne_iff_ne, ne_eq, hZ, not_false_eq_true, ↓reduceIte]; omega
-  cases x with | mk xb => cases y with | mk yb =>
-  congr 1; apply UInt32.toNat.inj
-  have hEqD : xb.toNat / 2 ^ 31 = yb.toNat / 2 ^ 31 := by rw [hDiv ⟨xb⟩, hDiv ⟨yb⟩, hSM.1]
-  have hEqM : xb.toNat % 2 ^ 31 = yb.toNat % 2 ^ 31 := by rw [hMod ⟨xb⟩, hMod ⟨yb⟩, hSM.2]
-  omega
+theorem spLrConst_eq :
+    admitOp defaultR2A2CapOps (defaultEtaSparse.div (Binary32.ofUInt64 16)) = spLrConst := by
+  unfold admitOp defaultR2A2CapOps; decide
 
-private theorem narrow_widen_eq_of_nonzero (x : Binary32) (hx : x.Finite)
-    (hNe : numerical32 x ≠ 0) (hB : |numerical32 x| ≤ 100) (z : Binary64) (hz : z.Finite)
-    (hz0 : numerical64 z = 0) :
-    Conversion.narrow ((Conversion.widen x).add z) = x ∧
-      Conversion.narrow ((Conversion.widen x).sub z) = x := by
-  have hWF := Conversion.widen_finite x hx
-  have hWN := numerical_widen_exact x hx
-  have hAdd := b64_add_zero_r (Conversion.widen x) z hWF hz hz0
-    (by rw [hWN]; exact le_trans hB (by norm_num))
-  have hSubF := (binary64_sub_finite_error (Conversion.widen x) z hWF hz
-    (by rw [hWN, hz0, sub_zero]; exact le_trans hB (by norm_num))).1
-  have hSubR := binary64_sub_roundNearestEven (Conversion.widen x) z hWF hz hSubF
-  rw [hz0, Rat.cast_zero, sub_zero, roundNearestEven_exact64 _ hWF] at hSubR
-  have hSubN : numerical64 ((Conversion.widen x).sub z) = numerical32 x :=
-    (Rat.cast_inj (α := ℝ).mp hSubR).trans hWN
-  have hLim : (100 : ℝ) < (2 - (2 : ℝ) ^ (-24 : Int)) * (2 : ℝ) ^ (127 : Int) := by norm_num
-  have hNarAddF : (Conversion.narrow ((Conversion.widen x).add z)).Finite :=
-    narrow_finite_of_abs_lt _ hAdd.1 (by
-      rw [hAdd.2, hWN, ← Rat.cast_abs]
-      exact lt_of_le_of_lt (by exact_mod_cast hB) hLim)
-  have hNarAddR := narrow_roundNearestEven _ hAdd.1 hNarAddF
-  rw [hAdd.2, hWN, roundNearestEven_exact32 x hx] at hNarAddR
-  have hNarSubF : (Conversion.narrow ((Conversion.widen x).sub z)).Finite :=
-    narrow_finite_of_abs_lt _ hSubF (by
-      rw [hSubN, ← Rat.cast_abs]
-      exact lt_of_le_of_lt (by exact_mod_cast hB) hLim)
-  have hNarSubR := narrow_roundNearestEven _ hSubF hNarSubF
-  rw [hSubN, roundNearestEven_exact32 x hx] at hNarSubR
-  exact ⟨b32_eq_of_num_nonzero _ x hNarAddF hx (Rat.cast_inj (α := ℝ).mp hNarAddR)
-      (by rwa [Rat.cast_inj (α := ℝ).mp hNarAddR]),
-    b32_eq_of_num_nonzero _ x hNarSubF hx (Rat.cast_inj (α := ℝ).mp hNarSubR)
-      (by rwa [Rat.cast_inj (α := ℝ).mp hNarSubR])⟩
+theorem wStep_pos_eq :
+    (Binary32.zero.add ((r2a2AlphaLinInitConst.mul Binary32.one).mul cPos32)).saturate
+      defaultWeightBound.negate defaultWeightBound = wStepP := by decide
 
-theorem prevControlOutputGrad_zero_of_zeroWeights (cfg : AgentConfig)
-    (control : RealSwiftSarsaState cfg.sarsaCfg cfg.controlDim cfg.maxActions)
-    (prev : PrevStep cfg)
-    (hW : ∀ k : Fin cfg.latentDim,
-      let w := ((control.heads.get prev.action).slots.get
-        ⟨k.val, by unfold AgentConfig.controlDim; omega⟩).weight.value
-      w.Finite ∧ numerical32 w = 0)
-    (k : Fin cfg.latentDim) :
-    ((prevControlOutputGradCosted cfg control prev).val.get k).Finite ∧
-      numerical32 ((prevControlOutputGradCosted cfg control prev).val.get k) = 0 := by
-  rw [prevControlOutputGrad_get_eq]
-  dsimp only
-  let slotIdx : Fin cfg.controlDim := ⟨k.val, by unfold AgentConfig.controlDim; omega⟩
-  have hWk := hW k
-  have hW64F := Conversion.widen_finite _ hWk.1
-  have hW640 : numerical64 (Conversion.widen
-      (((control.heads.get prev.action).slots.get slotIdx).weight.value)) = 0 := by
-    rw [numerical_widen_exact _ hWk.1]; exact hWk.2
-  have hScF : (Conversion.widen controlLatentScale32).Finite :=
-    Conversion.widen_finite _ controlLatentScale32_fin
-  have hM1 := b64_mul_zero_l _ _ hW64F hScF hW640
-  have hZF := Conversion.widen_finite _ (prev.latent.get k).legal.1
-  have hZB : |numerical32 (prev.latent.get k).value| ≤ 1 := by
-    have hLo := (numerical32_order _ _ unitSigned.lowerFinite (prev.latent.get k).legal.1).mpr
-      (prev.latent.get k).legal.2.1
-    have hHi := (numerical32_order _ _ (prev.latent.get k).legal.1 unitSigned.upperFinite).mpr
-      (prev.latent.get k).legal.2.2
-    rw [unitSigned_lower_num] at hLo; rw [unitSigned_upper_num] at hHi
-    exact abs_le.mpr ⟨hLo, hHi⟩
-  have hZSq := binary64_mul_finite_error _ _ hZF hZF (by
-    rw [numerical_widen_exact _ (prev.latent.get k).legal.1, abs_mul]
-    exact le_trans (mul_le_mul hZB hZB (abs_nonneg _) zero_le_one) (by norm_num))
-  have hZSqB : |numerical64 ((Conversion.widen (prev.latent.get k).value).mul
-      (Conversion.widen (prev.latent.get k).value))| ≤ 2 := by
-    have hT := abs_sub_abs_le_abs_sub
-      (numerical64 ((Conversion.widen (prev.latent.get k).value).mul
-        (Conversion.widen (prev.latent.get k).value)))
-      (numerical32 (prev.latent.get k).value * numerical32 (prev.latent.get k).value)
-    have h2 := hZSq.2; rw [numerical_widen_exact _ (prev.latent.get k).legal.1] at h2
-    rw [abs_mul] at hT
-    exact le_trans (sub_le_iff_le_add.mp (le_trans hT h2))
-      (le_trans (add_le_add le_rfl (mul_le_mul hZB hZB (abs_nonneg _) zero_le_one)) (by norm_num))
-  have hSechF := (binary64_sub_finite_error PortableTrig.one64 _ b64_one_fin hZSq.1 (by
-    rw [b64_one_num]
-    have hT := abs_sub (1 : ℚ) (numerical64 ((Conversion.widen (prev.latent.get k).value).mul
-      (Conversion.widen (prev.latent.get k).value)))
-    rw [abs_one] at hT
-    exact le_trans hT (le_trans (add_le_add le_rfl hZSqB) (by norm_num)))).1
-  have hM2 := b64_mul_zero_l _ _ hM1.1 hSechF hM1.2
-  exact narrow_zero_of_num64 _ hM2.1 hM2.2
+theorem wStep_neg_pos_eq :
+    (Binary32.zero.add ((r2a2AlphaLinInitConst.mul perceivingNegOne32).mul cPos32)).saturate
+      defaultWeightBound.negate defaultWeightBound = wStepM := by decide
 
-private theorem updateTraceWord_zero_of_zero (decay64 : Binary64)
-    (hDecZero : decay64.mul (Conversion.widen CompactTrunk.zeroWeight.value) = PortableTrig.zero64)
-    (grad64 : Binary64) (hGF : grad64.Finite) (hG0 : numerical64 grad64 = 0) :
-    CompactTrunk.updateTraceWord decay64 CompactTrunk.zeroWeight grad64 =
-      CompactTrunk.zeroWeight := by
-  unfold CompactTrunk.updateTraceWord
-  dsimp only
-  rw [hDecZero]
-  rcases b64_eq_zero_or_negZero grad64 hGF hG0 with hZ | hZ <;> rw [hZ] <;> decide
+theorem wStep_pos_neg_eq :
+    (Binary32.zero.add ((r2a2AlphaLinInitConst.mul Binary32.one).mul cNeg32)).saturate
+      defaultWeightBound.negate defaultWeightBound = wStepM := by decide
 
-private theorem updateWeightWord_of_zeroTrace (signedScale64 : Binary64)
-    (hSc : signedScale64.Finite) (w : Weight32)
-    (hW : w = CompactTrunk.zeroWeight ∨
-      (numerical32 w.value ≠ 0 ∧ |numerical32 w.value| ≤ 100)) :
-    CompactTrunk.updateWeightWord signedScale64 w CompactTrunk.zeroWeight = w := by
-  unfold CompactTrunk.updateWeightWord
-  dsimp only
-  have hM := b64_mul_zero_r signedScale64 (Conversion.widen CompactTrunk.zeroWeight.value) hSc
-    widenZeroWeight_fin widenZeroWeight_num
-  rcases hW with rfl | ⟨hNe, hB⟩
-  · rcases b64_eq_zero_or_negZero _ hM.1 hM.2 with hZ | hZ <;> rw [hZ] <;> decide
-  · have hEq := (narrow_widen_eq_of_nonzero w.value w.legal.1 hNe hB _ hM.1 hM.2).1
-    rw [hEq]
-    unfold Bounded32.projectSymmetric
-    cases w with
-    | mk val legal =>
-      simp only [Bounded32.mk.injEq]
-      exact weightDomain.symmetric_project_identity val legal
+theorem wStep_neg_neg_eq :
+    (Binary32.zero.add ((r2a2AlphaLinInitConst.mul perceivingNegOne32).mul cNeg32)).saturate
+      defaultWeightBound.negate defaultWeightBound = wStepP := by decide
 
-private theorem tanhDeriv_finite_local (h : Binary32) (hF : h.Finite) (hB : |numerical32 h| ≤ 1) :
-    (CompactTrunk.Activation.tanh.derivativeOfOutput h).Finite := by
-  unfold CompactTrunk.Activation.derivativeOfOutput
-  have hWF := Conversion.widen_finite h hF
-  have hWN := numerical_widen_exact h hF
-  have hSq := binary64_mul_finite_error _ _ hWF hWF (by
-    rw [hWN, abs_mul]
-    exact le_trans (mul_le_mul hB hB (abs_nonneg _) zero_le_one) (by norm_num))
-  have hSqB : |numerical64 ((Conversion.widen h).mul (Conversion.widen h))| ≤ 2 := by
-    have hT := abs_sub_abs_le_abs_sub
-      (numerical64 ((Conversion.widen h).mul (Conversion.widen h)))
-      (numerical32 h * numerical32 h)
-    have h2 := hSq.2; rw [hWN] at h2; rw [abs_mul] at hT
-    exact le_trans (sub_le_iff_le_add.mp (le_trans hT h2))
-      (le_trans (add_le_add le_rfl (mul_le_mul hB hB (abs_nonneg _) zero_le_one)) (by norm_num))
-  have hOneF : CompactTrunk.one64.Finite := by decide
-  have hOneN : numerical64 CompactTrunk.one64 = 1 := by
-    have hE : CompactTrunk.one64 = PortableTrig.one64 := by decide
-    rw [hE]; exact b64_one_num
-  have hSub := binary64_sub_finite_error _ _ hOneF hSq.1 (by
-    rw [hOneN]
-    have hT := abs_sub (1 : ℚ) (numerical64 ((Conversion.widen h).mul (Conversion.widen h)))
-    rw [abs_one] at hT
-    exact le_trans hT (le_trans (add_le_add le_rfl hSqB) (by norm_num)))
-  have hSubB : |numerical64 (CompactTrunk.one64.sub
-      ((Conversion.widen h).mul (Conversion.widen h)))| ≤ 4 := by
-    have hT := abs_sub_abs_le_abs_sub
-      (numerical64 (CompactTrunk.one64.sub ((Conversion.widen h).mul (Conversion.widen h))))
-      (numerical64 CompactTrunk.one64 - numerical64 ((Conversion.widen h).mul (Conversion.widen h)))
-    have hT2 := abs_sub (1 : ℚ) (numerical64 ((Conversion.widen h).mul (Conversion.widen h)))
-    have hSub2 := hSub.2; rw [hOneN] at hT hSub2; rw [abs_one] at hT2
-    exact le_trans (sub_le_iff_le_add.mp (le_trans hT hSub2))
-      (le_trans (add_le_add le_rfl (le_trans hT2 (add_le_add le_rfl hSqB))) (by norm_num))
-  exact narrow_finite_of_abs_lt _ hSub.1 (by
-    rw [← Rat.cast_abs]
-    exact lt_of_le_of_lt (by exact_mod_cast hSubB)
-      (by norm_num : (4 : ℝ) < (2 - (2 : ℝ) ^ (-24 : Int)) * (2 : ℝ) ^ (127 : Int)))
-
-private theorem b64_fold_zero {α : Type} (items : List α) (term : α → Binary64)
-    (hT : ∀ x, (term x).Finite ∧ numerical64 (term x) = 0)
-    (init : Binary64) (hIF : init.Finite) (hI0 : numerical64 init = 0) :
-    (items.foldl (fun acc x => acc.add (term x)) init).Finite ∧
-      numerical64 (items.foldl (fun acc x => acc.add (term x)) init) = 0 := by
-  induction items generalizing init with
-  | nil => exact ⟨hIF, hI0⟩
-  | cons hd tl ih =>
-    rw [List.foldl_cons]
-    have hA := b64_add_zero_l init (term hd) hIF (hT hd).1 hI0
-      (by rw [(hT hd).2, abs_zero]; norm_num)
-    exact ih _ hA.1 (hA.2.trans (hT hd).2)
-
-private theorem satIncU64_lt {x : UInt64} (hx : x.toNat ≤ 90) :
-    (CompactTrunk.satIncU64 x).toNat = x.toNat + 1 := by
-  unfold CompactTrunk.satIncU64
-  have hNe : (x == 18446744073709551615) = false := by
-    apply beq_eq_false_iff_ne.mpr
-    intro hEq
-    have hN := congrArg UInt64.toNat hEq
-    have hMax : (18446744073709551615 : UInt64).toNat = 2 ^ 64 - 1 := by decide
-    omega
-  rw [hNe]; simp only [Bool.false_eq_true, ↓reduceIte]
-  rw [UInt64.toNat_add]
-  have h1 : (1 : UInt64).toNat = 1 := by decide
-  rw [h1, Nat.mod_eq_of_lt (by omega)]
-
-private theorem acc64_zero_less_one (rate : UnitRate32) :
-    let acc64 := (Conversion.widen CompactTrunk.zeroUnitRate.value).add
-      ((Conversion.widen rate.value).mul (Binary64.ofUInt64 (0 : Nat).toUInt64))
-    acc64.less CompactTrunk.one64 = true ∧
-      Bounded32.project unitRange (Conversion.narrow acc64) = CompactTrunk.zeroUnitRate := by
-  dsimp only
-  have hRF := Conversion.widen_finite rate.value rate.legal.1
-  have hM := b64_mul_zero_r (Conversion.widen rate.value) (Binary64.ofUInt64 (0 : Nat).toUInt64)
-    hRF (by decide) (by decide)
-  rcases b64_eq_zero_or_negZero _ hM.1 hM.2 with hZ | hZ <;> rw [hZ] <;>
-    exact ⟨by decide, by decide⟩
-
-private theorem trunk_dPre_zero {shape : CompactTrunk.Shape} (config : CompactTrunk.Config)
-    (hAct : config.activation = .tanh) (trunk : TrunkState shape)
-    (hidden : Vector Binary32 shape.hiddenDim)
-    (hHid : ∀ i : Fin shape.hiddenDim, (hidden.get i).Finite ∧ |numerical32 (hidden.get i)| ≤ 1)
-    (outputGrad : Vector Binary32 shape.outputDim)
-    (hGrad : ∀ k : Fin shape.outputDim,
-      (outputGrad.get k).Finite ∧ numerical32 (outputGrad.get k) = 0)
-    (i : Fin shape.hiddenDim) :
-    let dp := ((List.finRange shape.outputDim).foldl
-      (fun (acc : Binary64) (k : Fin shape.outputDim) =>
-        acc.add ((Conversion.widen (outputGrad.get k)).mul
-          (Conversion.widen ((trunk.wOut.get k).get i).value)))
-      CompactTrunk.zero64).mul
-      (Conversion.widen (config.activation.derivativeOfOutput (hidden.get i)))
-    dp.Finite ∧ numerical64 dp = 0 := by
-  dsimp only
-  have hFold := b64_fold_zero (List.finRange shape.outputDim)
-    (fun k => (Conversion.widen (outputGrad.get k)).mul
-      (Conversion.widen ((trunk.wOut.get k).get i).value))
-    (fun k => b64_mul_zero_l _ _ (Conversion.widen_finite _ (hGrad k).1)
-      (Conversion.widen_finite _ ((trunk.wOut.get k).get i).legal.1)
-      (by rw [numerical_widen_exact _ (hGrad k).1]; exact (hGrad k).2))
-    CompactTrunk.zero64 compactZero64_fin compactZero64_num
-  have hDF : (Conversion.widen (config.activation.derivativeOfOutput (hidden.get i))).Finite := by
-    rw [hAct]
-    exact Conversion.widen_finite _ (tanhDeriv_finite_local _ (hHid i).1 (hHid i).2)
-  exact b64_mul_zero_l _ _ hFold.1 hDF hFold.2
-
-private theorem trunk_eligCount_zero {n : Nat} (thresh : UInt64) (hThresh : thresh.toNat = 100)
-    (ages : Vector UInt64 n) (maxAge : Nat) (hAge : maxAge ≤ 90)
-    (hAgeB : ∀ i : Fin n, (ages.get i).toNat ≤ maxAge) :
-    (List.finRange n).foldl (fun (count : Nat) (i : Fin n) =>
-      if thresh ≤ satIncU64 (ages.get i) then count + 1 else count) 0 = 0 := by
-  have hGen : ∀ (xs : List (Fin n)) (acc : Nat),
-      xs.foldl (fun (count : Nat) (i : Fin n) =>
-        if thresh ≤ satIncU64 (ages.get i) then count + 1 else count) acc = acc := by
-    intro xs
-    induction xs with
-    | nil => intro acc; rfl
-    | cons hd tl ih =>
-      intro acc
-      rw [List.foldl_cons]
-      have hNotLe : ¬ (thresh ≤ satIncU64 (ages.get hd)) := by
-        intro hLe
-        have hN : thresh.toNat ≤ (satIncU64 (ages.get hd)).toNat := hLe
-        have hBi : (ages.get hd).toNat ≤ maxAge := hAgeB hd
-        have hInc := satIncU64_lt (le_trans hBi hAge)
-        omega
-      simp only [hNotLe, ↓reduceIte]
-      exact ih acc
-  exact hGen (List.finRange n) 0
-
-theorem compactTrunk_step_preserves_weights_of_zeroGrad {shape : CompactTrunk.Shape}
-    (config : CompactTrunk.Config) (hAct : config.activation = .tanh)
-    (hThresh : config.maturityThreshold.toNat = 100)
-    (hDecZero : (Conversion.widen config.traceDecay.value).mul
-      (Conversion.widen CompactTrunk.zeroWeight.value) = PortableTrig.zero64)
-    (init trunk : TrunkState shape) (maxAge : Nat) (hAge : maxAge ≤ 90)
-    (hInv : TrunkWeightsAndZeroTraces init trunk maxAge)
-    (hNZ : TrunkWeightsNonZero init)
-    (x : Vector Binary32 shape.inputDim) (hx : ∀ j : Fin shape.inputDim, (x[j]).Finite)
-    (outputGrad : Vector Binary32 shape.outputDim)
-    (hGrad : ∀ k : Fin shape.outputDim, (outputGrad[k]).Finite ∧ numerical32 outputGrad[k] = 0)
-    (tdError : Binary32) :
-    TrunkWeightsAndZeroTraces init (CompactTrunk.step config trunk x outputGrad tdError).2
-      (maxAge + 1) := by
-  rcases hInv with ⟨hWIn, hBH, hWOut, hBO, hEIn, hEB, hEOut, hEOB, hAcc, hAgeB⟩
-  have hGrad' : ∀ k : Fin shape.outputDim,
-      (outputGrad.get k).Finite ∧ numerical32 (outputGrad.get k) = 0 := hGrad
-  have hFwd := compactTrunk_forwardWithCache_finite config trunk x hx
-  let cache := forwardWithCache config trunk x
-  have hT1 : ∀ k : Fin shape.outputDim,
-      updateTraceWord (Conversion.widen config.traceDecay.value) CompactTrunk.zeroWeight
-        (Conversion.widen (outputGrad.get k)) = CompactTrunk.zeroWeight := fun k =>
-    updateTraceWord_zero_of_zero _ hDecZero _ (Conversion.widen_finite _ (hGrad' k).1)
-      (by rw [numerical_widen_exact _ (hGrad' k).1]; exact (hGrad' k).2)
-  have hT2 : ∀ (k : Fin shape.outputDim) (i : Fin shape.hiddenDim),
-      updateTraceWord (Conversion.widen config.traceDecay.value) CompactTrunk.zeroWeight
-        ((Conversion.widen (outputGrad.get k)).mul (Conversion.widen (cache.hidden.get i))) =
-      CompactTrunk.zeroWeight := fun k i => by
-    have hM := b64_mul_zero_l _ _ (Conversion.widen_finite _ (hGrad' k).1)
-      (Conversion.widen_finite _ (hFwd.2.1 i).1)
-      (by rw [numerical_widen_exact _ (hGrad' k).1]; exact (hGrad' k).2)
-    exact updateTraceWord_zero_of_zero _ hDecZero _ hM.1 hM.2
-  have hdPre0 := fun i =>
-    trunk_dPre_zero config hAct trunk cache.hidden hFwd.2.1 outputGrad hGrad' i
-  have hT3 : ∀ i : Fin shape.hiddenDim,
-      updateTraceWord (Conversion.widen config.traceDecay.value) CompactTrunk.zeroWeight _ =
-      CompactTrunk.zeroWeight := fun i =>
-    updateTraceWord_zero_of_zero _ hDecZero _ (hdPre0 i).1 (hdPre0 i).2
-  have hT4 : ∀ (i : Fin shape.hiddenDim) (j : Fin shape.inputDim),
-      updateTraceWord (Conversion.widen config.traceDecay.value) CompactTrunk.zeroWeight
-        (Binary64.mul _ (Conversion.widen (cache.xNorm.get j))) =
-      CompactTrunk.zeroWeight := fun i j => by
-    have hM := b64_mul_zero_l _ _ (hdPre0 i).1 (Conversion.widen_finite _ (hFwd.1 j)) (hdPre0 i).2
-    exact updateTraceWord_zero_of_zero _ hDecZero _ hM.1 hM.2
-  have hTr := tracesL1_finite_and_nonneg trunk.eIn trunk.eBias trunk.eOut trunk.eOutBias
-  have hScF := obgdSignedScale64_finite (alpha := config.stepSize) (kappa := config.obgdKappa)
-    (delta := tdError) (traceL1 := tracesL1 trunk.eIn trunk.eBias trunk.eOut trunk.eOutBias)
-    hTr.1 hTr.2.1 hTr.2.2
-  have hW : ∀ w : Weight32,
-      (w = CompactTrunk.zeroWeight ∨
-        (∃ (i : Fin shape.hiddenDim) (j : Fin shape.inputDim), w = (trunk.wIn.get i).get j) ∨
-        (∃ (k : Fin shape.outputDim) (i : Fin shape.hiddenDim), w = (trunk.wOut.get k).get i)) →
-      CompactTrunk.updateWeightWord
-        (obgdSignedScale64 config.stepSize config.obgdKappa tdError
-          (tracesL1 trunk.eIn trunk.eBias trunk.eOut trunk.eOutBias))
-        w CompactTrunk.zeroWeight = w := by
-    intro w hw
-    rcases hw with rfl | ⟨i, j, rfl⟩ | ⟨k, i, rfl⟩
-    · exact updateWeightWord_of_zeroTrace _ hScF CompactTrunk.zeroWeight (Or.inl rfl)
-    · rw [hWIn]
-      exact updateWeightWord_of_zeroTrace _ hScF ((init.wIn.get i).get j) (Or.inr (hNZ.1 i j))
-    · rw [hWOut]
-      exact updateWeightWord_of_zeroTrace _ hScF ((init.wOut.get k).get i) (Or.inr (hNZ.2 k i))
-  have hElig0 := trunk_eligCount_zero config.maturityThreshold hThresh trunk.age maxAge hAge hAgeB
-  have hAccZ := acc64_zero_less_one config.replacementRate
-  dsimp only at hAccZ
-  have hRes := CompactTrunk.step_preserves_weights_and_traces_of config trunk x outputGrad tdError
-    hBH hBO hEIn hEB hEOut hEOB hAcc hT1 hT2 hT3 hT4 hW hElig0 hAccZ.1
-  dsimp only at hRes
-  refine ⟨hRes.1.trans hWIn, hRes.2.1.trans hBH, hRes.2.2.1.trans hWOut, hRes.2.2.2.1.trans hBO,
-    hRes.2.2.2.2.1.trans hEIn, hRes.2.2.2.2.2.1.trans hEB, hRes.2.2.2.2.2.2.1.trans hEOut,
-    hRes.2.2.2.2.2.2.2.1.trans hEOB, hRes.2.2.2.2.2.2.2.2.1.trans hAccZ.2, fun i => ?_⟩
-  have hAi : ((CompactTrunk.step config trunk x outputGrad tdError).2.age.get i) =
-      satIncU64 (trunk.age.get i) := hRes.2.2.2.2.2.2.2.2.2 i
-  have hBi : (trunk.age.get i).toNat ≤ maxAge := hAgeB i
-  have hInc := satIncU64_lt (le_trans hBi hAge)
-  rw [hAi]
-  omega
-
-private theorem rmsBackwardEntry_zero (denom64 meanDot negDelta64 dXNormJ : Binary64)
-    (xNormJ : Binary32) (hDenF : denom64.Finite) (hDenPos : 0 < numerical64 denom64)
-    (hMeanF : meanDot.Finite) (hMean0 : numerical64 meanDot = 0)
-    (hNegF : negDelta64.Finite) (hDXF : dXNormJ.Finite) (hDX0 : numerical64 dXNormJ = 0)
-    (hXF : xNormJ.Finite) :
-    (rmsBackwardEntry denom64 meanDot negDelta64 dXNormJ xNormJ).Finite ∧
-      numerical32 (rmsBackwardEntry denom64 meanDot negDelta64 dXNormJ xNormJ) = 0 := by
-  unfold rmsBackwardEntry
-  have hM := b64_mul_zero_l meanDot (Conversion.widen xNormJ) hMeanF
-    (Conversion.widen_finite _ hXF) hMean0
-  have hSub := b64_sub_zero_zero dXNormJ _ hDXF hM.1 hDX0 hM.2
-  have hDiv := b64_div_zero_l _ denom64 hSub.1 hDenF hSub.2 (ne_of_gt hDenPos)
-  have hSc := b64_mul_zero_r negDelta64 _ hNegF hDiv.1 hDiv.2
-  have hNar := narrow_zero_of_num64 _ hSc.1 hSc.2
-  simp only [decide_eq_true hNar.1, ↓reduceIte]
-  exact hNar
-
-private theorem trunkInputGrad_zero_of_zeroGrad (cfg : AgentConfig)
-    (hAct : cfg.trunkCfg.activation = .tanh)
-    (trunk : TrunkState cfg.trunkShape)
-    (prevRtu32 : Vector Binary32 cfg.rtuFeatureDim)
-    (hPrev : ∀ j : Fin cfg.rtuFeatureDim, (prevRtu32.get j).Finite)
-    (outputGrad : Vector Binary32 cfg.latentDim)
-    (hGrad : ∀ k : Fin cfg.latentDim,
-      (outputGrad.get k).Finite ∧ numerical32 (outputGrad.get k) = 0)
-    (tdError : Binary32) :
-    let dy := (trunkInputGradCosted cfg trunk prevRtu32 outputGrad tdError).val
-    (∀ u : Fin cfg.rtuUnits, (dy.1.get u).Finite ∧ numerical32 (dy.1.get u) = 0) ∧
-    (∀ u : Fin cfg.rtuUnits, (dy.2.get u).Finite ∧ numerical32 (dy.2.get u) = 0) := by
-  have hFwd := compactTrunk_forwardWithCache_finite cfg.trunkCfg trunk prevRtu32 hPrev
-  let cache := forwardWithCache cfg.trunkCfg trunk prevRtu32
-  let dPre : Vector Binary64 cfg.trunkHidden := Vector.ofFn fun i : Fin cfg.trunkHidden =>
-    ((List.finRange cfg.latentDim).foldl (fun acc k =>
-      acc.add ((Conversion.widen (outputGrad.get k)).mul
-        (Conversion.widen ((trunk.wOut.get k).get i).value)))
-      PortableTrig.zero64).mul
-      (Conversion.widen (cfg.trunkCfg.activation.derivativeOfOutput (cache.hidden.get i)))
-  have hdPre : ∀ i : Fin cfg.trunkHidden,
-      (dPre.get i).Finite ∧ numerical64 (dPre.get i) = 0 := fun i => by
-    dsimp only [dPre]
-    rw [vec_get_ofFn]
-    have hFold := b64_fold_zero (List.finRange cfg.latentDim)
-      (fun k => (Conversion.widen (outputGrad.get k)).mul
-        (Conversion.widen ((trunk.wOut.get k).get i).value))
-      (fun k => b64_mul_zero_l _ _ (Conversion.widen_finite _ (hGrad k).1)
-        (Conversion.widen_finite _ ((trunk.wOut.get k).get i).legal.1)
-        (by rw [numerical_widen_exact _ (hGrad k).1]; exact (hGrad k).2))
-      PortableTrig.zero64 b64_zero_fin b64_zero_num
-    have hDF : (Conversion.widen (cfg.trunkCfg.activation.derivativeOfOutput
-        (cache.hidden.get i))).Finite := by
-      rw [hAct]
-      exact Conversion.widen_finite _ (tanhDeriv_finite_local _ (hFwd.2.1 i).1 (hFwd.2.1 i).2)
-    exact b64_mul_zero_l _ _ hFold.1 hDF hFold.2
-  let dXNorm : Vector Binary64 cfg.rtuFeatureDim := Vector.ofFn fun j : Fin cfg.rtuFeatureDim =>
-    (List.finRange cfg.trunkHidden).foldl (fun acc i =>
-      acc.add ((dPre.get i).mul (Conversion.widen ((trunk.wIn.get i).get j).value)))
-      PortableTrig.zero64
-  have hdXNorm : ∀ j : Fin cfg.rtuFeatureDim,
-      (dXNorm.get j).Finite ∧ numerical64 (dXNorm.get j) = 0 := fun j => by
-    dsimp only [dXNorm]
-    rw [vec_get_ofFn]
-    exact b64_fold_zero (List.finRange cfg.trunkHidden)
-      (fun i => (dPre.get i).mul (Conversion.widen ((trunk.wIn.get i).get j).value))
-      (fun i => b64_mul_zero_l _ _ (hdPre i).1
-        (Conversion.widen_finite _ ((trunk.wIn.get i).get j).legal.1) (hdPre i).2)
-      PortableTrig.zero64 b64_zero_fin b64_zero_num
-  let dotNorm : Binary64 := (List.finRange cfg.rtuFeatureDim).foldl (fun acc j =>
-    acc.add ((dXNorm.get j).mul (Conversion.widen (cache.xNorm.get j)))) PortableTrig.zero64
-  have hDotNorm : dotNorm.Finite ∧ numerical64 dotNorm = 0 :=
-    b64_fold_zero (List.finRange cfg.rtuFeatureDim)
-      (fun j => (dXNorm.get j).mul (Conversion.widen (cache.xNorm.get j)))
-      (fun j => b64_mul_zero_l _ _ (hdXNorm j).1
-        (Conversion.widen_finite _ (hFwd.1 j)) (hdXNorm j).2)
-      PortableTrig.zero64 b64_zero_fin b64_zero_num
-  have hU64 : UInt64.size = 2 ^ 64 := rfl
-  have hDimLt : cfg.rtuFeatureDim.toUInt64.toNat < 2 ^ 53 := by
-    have hB := cfg.rtuFeatureDimBound
-    rw [Nat.toUInt64, UInt64.toNat_ofNat_of_lt' (by omega)]; omega
-  have hDimEq : cfg.rtuFeatureDim.toUInt64.toNat = cfg.rtuFeatureDim := by
-    have hB := cfg.rtuFeatureDimBound
-    rw [Nat.toUInt64, UInt64.toNat_ofNat_of_lt' (by omega)]
-  have hDimF : (Binary64.ofUInt64 cfg.rtuFeatureDim.toUInt64).Finite := by
-    unfold Binary64.Finite Binary64.magnitude
-    rw [UInt64.toNat_and]
-    exact Nat.lt_of_le_of_lt Nat.and_le_left (ofUInt64_word_bound _ hDimLt)
-  have hDimNe : numerical64 (Binary64.ofUInt64 cfg.rtuFeatureDim.toUInt64) ≠ 0 := by
-    rw [numerical64_ofUInt64 _ hDimLt, hDimEq]
-    exact Nat.cast_ne_zero.mpr (Nat.ne_of_gt cfg.rtuFeatureDimPos)
-  have hMean := b64_div_zero_l _ _ hDotNorm.1 hDimF hDotNorm.2 hDimNe
-  have hDenom := rmsDenom64_finite_and_pos cfg.rtuFeatureDimPos
-    (Nat.le_trans cfg.rtuFeatureDimBound (by decide)) prevRtu32 hPrev cfg.trunkCfg.rmsEps
-  have hNegF : (if decide tdError.Finite then Conversion.widen tdError.negate else
-      PortableTrig.zero64).Finite := by
-    split
-    · rename_i hTd
-      exact Conversion.widen_finite _ (binary32_negate_finite tdError (of_decide_eq_true hTd))
-    · exact b64_zero_fin
-  have hEq := trunkInputGrad_val_eq cfg trunk prevRtu32 outputGrad tdError
-  dsimp only at hEq
-  refine ⟨fun u => ?_, fun u => ?_⟩
-  · let j1 : Fin cfg.rtuFeatureDim := ⟨u.val, by unfold AgentConfig.rtuFeatureDim; omega⟩
-    let j1' : Fin cfg.trunkShape.inputDim :=
-      ⟨u.val, by unfold AgentConfig.trunkShape AgentConfig.rtuFeatureDim; dsimp only; omega⟩
-    rw [hEq.1 u]
-    exact rmsBackwardEntry_zero _ _ _ _ _ hDenom.1 hDenom.2.2.1 hMean.1 hMean.2 hNegF
-      (hdXNorm j1).1 (hdXNorm j1).2 (hFwd.1 j1')
-  · let j2 : Fin cfg.rtuFeatureDim :=
-      ⟨cfg.rtuUnits + u.val, by unfold AgentConfig.rtuFeatureDim; omega⟩
-    let j2' : Fin cfg.trunkShape.inputDim :=
-      ⟨cfg.rtuUnits + u.val, by
-        unfold AgentConfig.trunkShape AgentConfig.rtuFeatureDim; dsimp only; omega⟩
-    rw [hEq.2 u]
-    exact rmsBackwardEntry_zero _ _ _ _ _ hDenom.1 hDenom.2.2.1 hMean.1 hMean.2 hNegF
-      (hdXNorm j2).1 (hdXNorm j2).2 (hFwd.1 j2')
-
-private theorem linearBackward_zero_of_zeroDy {units inputDim : Nat}
-    (params : Acorn.DiagonalRtu.Params units inputDim)
-    (rtuState : Acorn.DiagonalRtu.LinearState units inputDim)
-    (dy1 dy2 : Vector Binary32 units)
-    (hDy1 : ∀ u : Fin units, (dy1.get u).Finite ∧ numerical32 (dy1.get u) = 0)
-    (hDy2 : ∀ u : Fin units, (dy2.get u).Finite ∧ numerical32 (dy2.get u) = 0) :
-    let g := (Acorn.DiagonalRtu.linearBackwardCosted .tanh params rtuState dy1 dy2).val.1
-    (∀ u : Fin units, (g.dNuLog.get u).Finite ∧ numerical32 (g.dNuLog.get u) = 0) ∧
-    (∀ u : Fin units, (g.dThetaLog.get u).Finite ∧ numerical32 (g.dThetaLog.get u) = 0) ∧
-    (∀ (u : Fin units) (j : Fin inputDim),
-      ((g.dWx1.get u).get j).Finite ∧ numerical32 ((g.dWx1.get u).get j) = 0) ∧
-    (∀ (u : Fin units) (j : Fin inputDim),
-      ((g.dWx2.get u).get j).Finite ∧ numerical32 ((g.dWx2.get u).get j) = 0) := by
-  have hDerivF : ∀ x : Binary32, x.Finite →
-      (PostActivation.tanh.deriv64 (Conversion.widen x)).Finite := fun x hx => by
-    unfold PostActivation.deriv64
-    have hT := tanhWide64_finite_bounds_and_error (Conversion.widen x)
-      (Conversion.widen_finite x hx)
-    have hSq := binary64_mul_finite_error _ _ hT.1 hT.1 (by
-      have hB : |numerical64 (PortableTrig.tanhWide64 (Conversion.widen x))| ≤ 1 :=
-        abs_le.mpr ⟨hT.2.1, hT.2.2.1⟩
-      rw [abs_mul]
-      exact le_trans (mul_le_mul hB hB (abs_nonneg _) zero_le_one) (by norm_num))
-    have hSqB : |numerical64 ((PortableTrig.tanhWide64 (Conversion.widen x)).mul
-        (PortableTrig.tanhWide64 (Conversion.widen x)))| ≤ 2 := by
-      have hB : |numerical64 (PortableTrig.tanhWide64 (Conversion.widen x))| ≤ 1 :=
-        abs_le.mpr ⟨hT.2.1, hT.2.2.1⟩
-      have hT2 := abs_sub_abs_le_abs_sub
-        (numerical64 ((PortableTrig.tanhWide64 (Conversion.widen x)).mul
-          (PortableTrig.tanhWide64 (Conversion.widen x))))
-        (numerical64 (PortableTrig.tanhWide64 (Conversion.widen x)) *
-          numerical64 (PortableTrig.tanhWide64 (Conversion.widen x)))
-      rw [abs_mul] at hT2
-      exact le_trans (sub_le_iff_le_add.mp (le_trans hT2 hSq.2))
-        (le_trans (add_le_add le_rfl (mul_le_mul hB hB (abs_nonneg _) zero_le_one)) (by norm_num))
-    exact (binary64_sub_finite_error PortableTrig.one64 _ b64_one_fin hSq.1 (by
-      rw [b64_one_num]
-      have hT2 := abs_sub (1 : ℚ) (numerical64 ((PortableTrig.tanhWide64 (Conversion.widen x)).mul
-        (PortableTrig.tanhWide64 (Conversion.widen x))))
-      rw [abs_one] at hT2
-      exact le_trans hT2 (le_trans (add_le_add le_rfl hSqB) (by norm_num)))).1
-  have hD1 : ∀ u : Fin units,
-      let d1 := (Conversion.widen (dy1.get u)).mul
-        (PostActivation.tanh.deriv64 (Conversion.widen (rtuState.h1.get u).value))
-      d1.Finite ∧ numerical64 d1 = 0 := fun u =>
-    b64_mul_zero_l _ _ (Conversion.widen_finite _ (hDy1 u).1)
-      (hDerivF _ (rtuState.h1.get u).finite)
-      (by rw [numerical_widen_exact _ (hDy1 u).1]; exact (hDy1 u).2)
-  have hD2 : ∀ u : Fin units,
-      let d2 := (Conversion.widen (dy2.get u)).mul
-        (PostActivation.tanh.deriv64 (Conversion.widen (rtuState.h2.get u).value))
-      d2.Finite ∧ numerical64 d2 = 0 := fun u =>
-    b64_mul_zero_l _ _ (Conversion.widen_finite _ (hDy2 u).1)
-      (hDerivF _ (rtuState.h2.get u).finite)
-      (by rw [numerical_widen_exact _ (hDy2 u).1]; exact (hDy2 u).2)
-  have hPairAdd : ∀ (a b : Binary64) (x y : Binary32),
-      a.Finite → numerical64 a = 0 → b.Finite → numerical64 b = 0 →
-      x.Finite → y.Finite →
-      let res := Conversion.narrow ((a.mul (Conversion.widen x)).add (b.mul (Conversion.widen y)))
-      res.Finite ∧ numerical32 res = 0 := fun a b x y haF ha0 hbF hb0 hxF hyF => by
-    have m1 := b64_mul_zero_l a (Conversion.widen x) haF (Conversion.widen_finite x hxF) ha0
-    have m2 := b64_mul_zero_l b (Conversion.widen y) hbF (Conversion.widen_finite y hyF) hb0
-    have s := b64_add_zero_l _ _ m1.1 m2.1 m1.2 (by rw [m2.2, abs_zero]; norm_num)
-    exact narrow_zero_of_num64 _ s.1 (s.2.trans m2.2)
-  have hPairSub : ∀ (a b : Binary64) (x y : Binary32),
-      a.Finite → numerical64 a = 0 → b.Finite → numerical64 b = 0 →
-      x.Finite → y.Finite →
-      let res := Conversion.narrow ((a.mul (Conversion.widen x)).sub (b.mul (Conversion.widen y)))
-      res.Finite ∧ numerical32 res = 0 := fun a b x y haF ha0 hbF hb0 hxF hyF => by
-    have m1 := b64_mul_zero_l a (Conversion.widen x) haF (Conversion.widen_finite x hxF) ha0
-    have m2 := b64_mul_zero_l b (Conversion.widen y) hbF (Conversion.widen_finite y hyF) hb0
-    have s := b64_sub_zero_zero _ _ m1.1 m2.1 m1.2 m2.2
-    exact narrow_zero_of_num64 _ s.1 s.2
-  unfold Acorn.DiagonalRtu.linearBackwardCosted
-  simp only [CostedWith.bind_val, CostedWith.ofFn_val, CostedWith.op_val, CostedWith.pure_val]
-  refine ⟨fun u => ?_, fun u => ?_, fun u j => ?_, fun u j => ?_⟩
-  · rw [vec_get_ofFn, vec_get_ofFn, vec_get_ofFn]
-    exact hPairAdd _ _ _ _ (hD1 u).1 (hD1 u).2 (hD2 u).1 (hD2 u).2
-      (rtuState.dNu1.get u).finite (rtuState.dNu2.get u).finite
-  · rw [vec_get_ofFn, vec_get_ofFn, vec_get_ofFn]
-    exact hPairAdd _ _ _ _ (hD1 u).1 (hD1 u).2 (hD2 u).1 (hD2 u).2
-      (rtuState.dTheta1.get u).finite (rtuState.dTheta2.get u).finite
-  · rw [vec_get_ofFn, vec_get_ofFn, vec_get_ofFn, vec_get_ofFn]
-    exact hPairAdd _ _ _ _ (hD1 u).1 (hD1 u).2 (hD2 u).1 (hD2 u).2
-      ((rtuState.dWxDiag.get u).get j).finite ((rtuState.dWxCross.get u).get j).finite
-  · rw [vec_get_ofFn, vec_get_ofFn, vec_get_ofFn, vec_get_ofFn]
-    exact hPairSub _ _ _ _ (hD2 u).1 (hD2 u).2 (hD1 u).1 (hD1 u).2
-      ((rtuState.dWxDiag.get u).get j).finite ((rtuState.dWxCross.get u).get j).finite
-
-private theorem safeSubStep32_unchanged_of_zeroGrad (current grad stepSize : Binary32)
-    (hCF : current.Finite) (hCNe : numerical32 current ≠ 0) (hCB : |numerical32 current| ≤ 100)
-    (hGF : grad.Finite) (hG0 : numerical32 grad = 0) :
-    Acorn.DiagonalRtu.safeSubStep32 current grad stepSize = current := by
-  unfold Acorn.DiagonalRtu.safeSubStep32
-  by_cases hSF : stepSize.Finite
-  · simp only [hGF, hSF, decide_true, Bool.not_true, Bool.or_self,
-      Bool.false_eq_true, ↓reduceIte]
-    have hM := b64_mul_zero_r (Conversion.widen stepSize) (Conversion.widen grad)
-      (Conversion.widen_finite _ hSF) (Conversion.widen_finite _ hGF)
-      (by rw [numerical_widen_exact _ hGF, hG0])
-    have hEq := (narrow_widen_eq_of_nonzero current hCF hCNe hCB _ hM.1 hM.2).2
-    rw [hEq, decide_eq_true hCF]; rfl
-  · simp only [hSF, decide_false, Bool.not_false, Bool.or_true, ↓reduceIte]
-
-private theorem safeBoundedSubStep32_unchanged_of_zeroGrad {range : Interval32}
-    (current : Bounded32 range) (grad stepSize : Binary32)
-    (hCNe : numerical32 current.value ≠ 0) (hCB : |numerical32 current.value| ≤ 100)
-    (hGF : grad.Finite) (hG0 : numerical32 grad = 0) :
-    Acorn.DiagonalRtu.safeBoundedSubStep32 current grad stepSize = current := by
-  unfold Acorn.DiagonalRtu.safeBoundedSubStep32
-  by_cases hSF : stepSize.Finite
-  · simp only [hGF, hSF, decide_true, Bool.not_true, Bool.or_self,
-      Bool.false_eq_true, ↓reduceIte]
-    have hM := b64_mul_zero_r (Conversion.widen stepSize) (Conversion.widen grad)
-      (Conversion.widen_finite _ hSF) (Conversion.widen_finite _ hGF)
-      (by rw [numerical_widen_exact _ hGF, hG0])
-    have hEq := (narrow_widen_eq_of_nonzero current.value current.legal.1 hCNe hCB _ hM.1 hM.2).2
-    rw [hEq, decide_eq_true current.legal.1]
-    simp only [↓reduceIte]
-    unfold Bounded32.project
-    cases current with
-    | mk val legal =>
-      simp only [Bounded32.mk.injEq]
-      exact range.saturate_identity val legal
-  · simp only [hSF, decide_false, Bool.not_false, Bool.or_true, ↓reduceIte]
-
-private theorem applyParamUpdate_unchanged_of_zeroGrad {units inputDim : Nat}
-    (params : Acorn.DiagonalRtu.Params units inputDim)
-    (grad : Acorn.DiagonalRtu.ParamGrad units inputDim) (stepSize : Binary32)
-    (hRtuNZ : RtuParamsNonZero params)
-    (hG : (∀ u : Fin units,
-        (grad.dNuLog.get u).Finite ∧ numerical32 (grad.dNuLog.get u) = 0) ∧
-      (∀ u : Fin units,
-        (grad.dThetaLog.get u).Finite ∧ numerical32 (grad.dThetaLog.get u) = 0) ∧
-      (∀ (u : Fin units) (j : Fin inputDim),
-        ((grad.dWx1.get u).get j).Finite ∧ numerical32 ((grad.dWx1.get u).get j) = 0) ∧
-      (∀ (u : Fin units) (j : Fin inputDim),
-        ((grad.dWx2.get u).get j).Finite ∧ numerical32 ((grad.dWx2.get u).get j) = 0)) :
-    Acorn.DiagonalRtu.applyParamUpdate params grad stepSize = params := by
-  unfold Acorn.DiagonalRtu.applyParamUpdate
-  cases params with
-  | mk nuLog thetaLog wx1 wx2 =>
-    congr 1
-    · ext i hi
-      simp only [Vector.getElem_ofFn]
-      exact safeBoundedSubStep32_unchanged_of_zeroGrad (nuLog.get ⟨i, hi⟩) _ stepSize
-        (hRtuNZ.1 ⟨i, hi⟩).1 (hRtuNZ.1 ⟨i, hi⟩).2 (hG.1 ⟨i, hi⟩).1 (hG.1 ⟨i, hi⟩).2
-    · ext i hi
-      simp only [Vector.getElem_ofFn]
-      exact safeBoundedSubStep32_unchanged_of_zeroGrad (thetaLog.get ⟨i, hi⟩) _ stepSize
-        (hRtuNZ.2.1 ⟨i, hi⟩).1 (hRtuNZ.2.1 ⟨i, hi⟩).2
-        (hG.2.1 ⟨i, hi⟩).1 (hG.2.1 ⟨i, hi⟩).2
-    · ext i hi j hj
-      simp only [Vector.getElem_ofFn]
-      have hNZ := hRtuNZ.2.2.1 ⟨i, hi⟩ ⟨j, hj⟩
-      have hGj := hG.2.2.1 ⟨i, hi⟩ ⟨j, hj⟩
-      have hEq := safeSubStep32_unchanged_of_zeroGrad ((wx1.get ⟨i, hi⟩).get ⟨j, hj⟩).value
-        ((grad.dWx1.get ⟨i, hi⟩).get ⟨j, hj⟩) stepSize
-        ((wx1.get ⟨i, hi⟩).get ⟨j, hj⟩).finite hNZ.1 hNZ.2 hGj.1 hGj.2
-      change (⟨safeSubStep32 ((wx1.get ⟨i, hi⟩).get ⟨j, hj⟩).value
-        ((grad.dWx1.get ⟨i, hi⟩).get ⟨j, hj⟩) stepSize, _⟩ : Finite32) =
-        (wx1.get ⟨i, hi⟩).get ⟨j, hj⟩
-      cases hElem : (wx1.get ⟨i, hi⟩).get ⟨j, hj⟩ with
-      | mk val fin =>
-        rw [hElem] at hEq
-        simp only [Finite32.mk.injEq]
-        exact hEq
-    · ext i hi j hj
-      simp only [Vector.getElem_ofFn]
-      have hNZ := hRtuNZ.2.2.2 ⟨i, hi⟩ ⟨j, hj⟩
-      have hGj := hG.2.2.2 ⟨i, hi⟩ ⟨j, hj⟩
-      have hEq := safeSubStep32_unchanged_of_zeroGrad ((wx2.get ⟨i, hi⟩).get ⟨j, hj⟩).value
-        ((grad.dWx2.get ⟨i, hi⟩).get ⟨j, hj⟩) stepSize
-        ((wx2.get ⟨i, hi⟩).get ⟨j, hj⟩).finite hNZ.1 hNZ.2 hGj.1 hGj.2
-      change (⟨safeSubStep32 ((wx2.get ⟨i, hi⟩).get ⟨j, hj⟩).value
-        ((grad.dWx2.get ⟨i, hi⟩).get ⟨j, hj⟩) stepSize, _⟩ : Finite32) =
-        (wx2.get ⟨i, hi⟩).get ⟨j, hj⟩
-      cases hElem : (wx2.get ⟨i, hi⟩).get ⟨j, hj⟩ with
-      | mk val fin =>
-        rw [hElem] at hEq
-        simp only [Finite32.mk.injEq]
-        exact hEq
-
-theorem updateTrunkAndRtu_preserves_of_zeroWeights (cfg : AgentConfig)
-    (hAct : cfg.trunkCfg.activation = .tanh)
-    (hThresh : cfg.trunkCfg.maturityThreshold.toNat = 100)
-    (hDecZero : (Conversion.widen cfg.trunkCfg.traceDecay.value).mul
-      (Conversion.widen CompactTrunk.zeroWeight.value) = PortableTrig.zero64)
-    (initTrunk : TrunkState cfg.trunkShape) (maxAge : Nat) (hAge : maxAge ≤ 90)
-    (state : State cfg) (prev : PrevStep cfg) (tdError : Binary32)
-    (hTrunkInv : TrunkWeightsAndZeroTraces initTrunk state.trunk maxAge)
-    (hTrunkNZ : TrunkWeightsNonZero initTrunk)
-    (hRtuNZ : RtuParamsNonZero state.rtuParams)
-    (hW : ∀ k : Fin cfg.latentDim,
-      let w := ((state.control.heads.get prev.action).slots.get
-        ⟨k.val, by unfold AgentConfig.controlDim; omega⟩).weight.value
-      w.Finite ∧ numerical32 w = 0) :
-    let res := (updateTrunkAndRtuCosted cfg state prev tdError).val
-    res.1 = state.rtuParams ∧ TrunkWeightsAndZeroTraces initTrunk res.2 (maxAge + 1) := by
-  have hGrad : ∀ k : Fin cfg.latentDim,
-      ((prevControlOutputGradCosted cfg state.control prev).val.get k).Finite ∧
-      numerical32 ((prevControlOutputGradCosted cfg state.control prev).val.get k) = 0 :=
-    prevControlOutputGrad_zero_of_zeroWeights cfg state.control prev hW
-  have hPrevF : ∀ j : Fin cfg.rtuFeatureDim,
-      ((finiteRtuFeatsToBinary32 prev.rtuFeats).get j).Finite := fun j => by
-    unfold finiteRtuFeatsToBinary32; rw [vec_get_ofFn]; exact (prev.rtuFeats.get j).finite
-  have hTrunkOut : TrunkWeightsAndZeroTraces initTrunk
-      (updateTrunkAndRtuCosted cfg state prev tdError).val.2 (maxAge + 1) := by
-    rw [updateTrunkAndRtu_trunk_eq]
-    exact compactTrunk_step_preserves_weights_of_zeroGrad cfg.trunkCfg hAct hThresh hDecZero
-      initTrunk state.trunk maxAge hAge hTrunkInv hTrunkNZ
-      (finiteRtuFeatsToBinary32 prev.rtuFeats) hPrevF
-      (prevControlOutputGradCosted cfg state.control prev).val hGrad tdError
-  have hDy := trunkInputGrad_zero_of_zeroGrad cfg hAct state.trunk
-    (finiteRtuFeatsToBinary32 prev.rtuFeats) hPrevF
-    (prevControlOutputGradCosted cfg state.control prev).val hGrad tdError
-  have hBack := linearBackward_zero_of_zeroDy state.rtuParams state.rtuState _ _ hDy.1 hDy.2
-  have hRtuOut : (updateTrunkAndRtuCosted cfg state prev tdError).val.1 = state.rtuParams := by
-    rw [updateTrunkAndRtu_rtu_eq]
-    exact applyParamUpdate_unchanged_of_zeroGrad state.rtuParams _ _ hRtuNZ hBack
-  exact ⟨hRtuOut, hTrunkOut⟩
-
-theorem probeCfg_trunk_decZero :
-    (Conversion.widen probeCfg.trunkCfg.traceDecay.value).mul
-      (Conversion.widen Acorn.CompactTrunk.zeroWeight.value) = PortableTrig.zero64 := by
+set_option maxRecDepth 16384 in
+theorem perc_biasStep1_pos :
+    r2a2BiasScalarStep .zero .zero r2a2BetaBiasInitConst .zero .zero Binary32.one .zero .zero =
+      (Binary32.one, r2a2BiasPos1Const, r2a2BetaBiasInitConst, r2a2BiasPos1Const, .zero) := by
   decide
 
-theorem updateTrunkAndRtu_preserves_probeCfg (seed : UInt64) (maxAge : Nat) (hAge : maxAge ≤ 90)
-    (state : State probeCfg) (prev : PrevStep probeCfg) (tdError : Binary32)
-    (hRP : state.rtuParams = (State.initial probeCfg seed).rtuParams)
-    (hTrunkInv : TrunkWeightsAndZeroTraces (State.initial probeCfg seed).trunk state.trunk maxAge)
-    (hW : ∀ k : Fin 16,
-      let w := ((state.control.heads.get prev.action).slots.get
-        ⟨k.val, by change k.val < 17; omega⟩).weight.value
-      w.Finite ∧ numerical32 w = 0) :
-    let res := (updateTrunkAndRtuCosted probeCfg state prev tdError).val
-    res.1 = (State.initial probeCfg seed).rtuParams ∧
-      TrunkWeightsAndZeroTraces (State.initial probeCfg seed).trunk res.2 (maxAge + 1) := by
-  have hRes := updateTrunkAndRtu_preserves_of_zeroWeights probeCfg rfl (by decide)
-    probeCfg_trunk_decZero (State.initial probeCfg seed).trunk maxAge hAge state prev tdError
-    hTrunkInv (initial_trunkWeightsNonZero probeCfg seed)
-    (hRP.symm ▸ initial_rtuParamsNonZero probeCfg seed) hW
-  exact ⟨hRes.1.trans hRP, hRes.2⟩
+theorem admitOp_eq_self (x : Binary32) (hx : x.Finite) :
+    admitOp defaultR2A2CapOps x = x := by
+  unfold admitOp defaultR2A2CapOps admitWord32
+  have hFin : isFiniteBits32 x.bits = true := by
+    have hlt := x.bits.toNat_lt
+    have hmag : x.magnitude = x.bits.toNat % 2 ^ 31 := by
+      unfold Binary32.magnitude; rw [UInt32.toNat_and]
+      exact Nat.and_two_pow_sub_one_eq_mod _ 31
+    have hexp : ((x.bits >>> 23) &&& 0xff).toNat = (x.bits.toNat / 2 ^ 23) % 256 := by
+      rw [UInt32.toNat_and, UInt32.toNat_shiftRight]
+      change (x.bits.toNat >>> 23) &&& 255 = _
+      rw [Nat.shiftRight_eq_div_pow]
+      exact Nat.and_two_pow_sub_one_eq_mod _ 8
+    have h255 : (0xff : UInt32).toNat = 255 := rfl
+    unfold Binary32.Finite at hx
+    unfold isFiniteBits32
+    rw [bne_iff_ne, ne_eq, ← UInt32.toNat_inj, hexp, h255]
+    omega
+  dsimp only; rw [ite_eq_left hFin]
+
+theorem b32_add_rel (a b : Binary32) (ha : a.Finite) (hb : b.Finite)
+    (hB : |numerical32 a + numerical32 b| ≤ 2) :
+    (a.add b).Finite ∧
+      |numerical32 (a.add b) - (numerical32 a + numerical32 b)| ≤ 1 / 4000000 := by
+  have hF := (binary32_rounded_add a b ha hb (hB.trans (by norm_num))).1
+  have hR := binary32_add_relative a b ha hb hF
+  refine ⟨hF, hR.trans ?_⟩
+  have hP : (1 : ℚ) / 2 ^ 150 ≤ 1 / 16777216 := by norm_num
+  linarith
+
+theorem b32_sub_rel (a b : Binary32) (ha : a.Finite) (hb : b.Finite)
+    (hB : |numerical32 a - numerical32 b| ≤ 2) :
+    (a.sub b).Finite ∧
+      |numerical32 (a.sub b) - (numerical32 a - numerical32 b)| ≤ 1 / 4000000 := by
+  have hNx : ModelNormalized Format.binary32 (decoded32 a) :=
+    (model_unpack_format Format.binary32 (by decide) a.bits.toBitVec
+      ((model_decoded32_finite a).mpr ha)).1
+  have hNy : ModelNormalized Format.binary32 (decoded32 b) :=
+    (model_unpack_format Format.binary32 (by decide) b.bits.toBitVec
+      ((model_decoded32_finite b).mpr hb)).1
+  have hOp := model_sub_dyadic_local Format.binary32 (decoded32 a) (decoded32 b) hNx hNy 2
+    (hB.trans (by norm_num))
+  have hErrLe : (2 : ℚ) ^ max ((2 : Int) + 1 - Format.binary32.mantissaBits)
+      Format.binary32.minExponent / 2 ≤ 1 := by
+    have hM : Format.binary32.mantissaBits = 24 := rfl
+    have hE : Format.binary32.minExponent = -149 := rfl
+    rw [hM, hE]; norm_num
+  have hErr : |unpackedValue (Float.Model.UnpackedFloat.sub Format.binary32
+      (decoded32 a) (decoded32 b)) - (numerical32 a - numerical32 b)| ≤ 1 :=
+    hOp.2.trans hErrLe
+  have hValB : |unpackedValue (Float.Model.UnpackedFloat.sub Format.binary32
+      (decoded32 a) (decoded32 b))| ≤ (2 : ℚ) ^ (3 : Int) := by
+    have hTri := abs_sub_abs_le_abs_sub
+      (unpackedValue (Float.Model.UnpackedFloat.sub Format.binary32
+        (decoded32 a) (decoded32 b)))
+      (numerical32 a - numerical32 b)
+    linarith [show (3 : ℚ) ≤ (2 : ℚ) ^ (3 : Int) by norm_num]
+  have hFits : ModelFits Format.binary32
+      (Float.Model.UnpackedFloat.sub Format.binary32 (decoded32 a) (decoded32 b)) :=
+    model_fits_of_value_bound Format.binary32 _ (model_normalized_finite _ _ hOp.1) 3
+      (by decide) hValB
+  have hDec := model_unpack_pack_normalized Format.binary32 _ hOp.1 hFits
+  have hDec' : decoded32 (a.sub b) =
+      Float.Model.UnpackedFloat.sub Format.binary32 (decoded32 a) (decoded32 b) := by
+    change Float.Model.UnpackedFloat.unpack Format.binary32
+      (Float.Model.UnpackedFloat.pack Format.binary32
+        (Float.Model.UnpackedFloat.sub Format.binary32
+          (Float32.Model.ofBits a.bits).unpack (Float32.Model.ofBits b.bits).unpack)) = _
+    rw [model_ofBits32_decoded a ha, model_ofBits32_decoded b hb]
+    exact hDec
+  have hF : (a.sub b).Finite := (model_decoded32_finite (a.sub b)).mp
+    (hDec' ▸ model_normalized_finite _ _ hOp.1)
+  have hR := binary32_sub_relative a b ha hb hF
+  refine ⟨hF, hR.trans ?_⟩
+  have hP : (1 : ℚ) / 2 ^ 150 ≤ 1 / 16777216 := by norm_num
+  linarith
+
+theorem b32_mul_rel (a b : Binary32) (ha : a.Finite) (hb : b.Finite)
+    (hB : |numerical32 a * numerical32 b| ≤ 2) :
+    (a.mul b).Finite ∧
+      |numerical32 (a.mul b) - numerical32 a * numerical32 b| ≤ 1 / 4000000 := by
+  have hF := (binary32_rounded_mul a b ha hb (hB.trans (by norm_num))).1
+  have hR := binary32_mul_relative a b ha hb hF
+  refine ⟨hF, hR.trans ?_⟩
+  have hP : (1 : ℚ) / 2 ^ 150 ≤ 1 / 16777216 := by norm_num
+  linarith
+
+theorem b32_mul_signedZero_eq (x z : Binary32) (hx : x.Finite)
+    (hz : z = .zero ∨ z = ⟨0x80000000⟩) :
+    x.mul z = .zero ∨ x.mul z = ⟨0x80000000⟩ := by
+  have hzF : z.Finite := by rcases hz with rfl | rfl <;> decide
+  have hzN : numerical32 z = 0 := by rcases hz with rfl | rfl <;> decide
+  have hAbs : |numerical32 x * numerical32 z| ≤ 512 := by
+    rw [hzN, mul_zero, abs_zero]; norm_num
+  have hF := (binary32_rounded_mul x z hx hzF hAbs).1
+  have hR := binary32_mul_roundNearestEven x z hx hzF hF
+  rw [hzN, Rat.cast_zero, mul_zero, roundNearestEven_zero] at hR
+  have hNum0 : numerical32 (x.mul z) = 0 := by simpa using hR
+  have hMag0 : (x.mul z).magnitude = 0 := by
+    by_contra hNe
+    have hK := le_antisymm
+      ((numerical32_order (x.mul z) .zero hF b32_zero_fin).mp
+        (le_of_eq (hNum0.trans b32_zero_num.symm)))
+      ((numerical32_order .zero (x.mul z) b32_zero_fin hF).mp
+        (le_of_eq (b32_zero_num.trans hNum0.symm)))
+    rw [Binary32.key_eq_negative] at hK
+    cases hN : (x.mul z).negative <;> rw [hN] at hK
+    · rw [ite_eq_right Bool.false_ne_true] at hK; exact hNe (Int.ofNat.inj (hK.trans rfl))
+    · rw [ite_eq_left rfl] at hK; change _ = (0 : Int) at hK; omega
+  have hMod : (x.mul z).bits.toNat % 2 ^ 31 = 0 := by
+    have hM : (0x7fffffff : UInt32).toNat = 2 ^ 31 - 1 := by decide
+    have hA : ((x.mul z).bits &&& 0x7fffffff).toNat = 0 := hMag0
+    rw [UInt32.toNat_and, hM, Nat.and_two_pow_sub_one_eq_mod] at hA; exact hA
+  have hLt := (x.mul z).bits.toNat_lt
+  have hCases : (x.mul z).bits.toNat = 0 ∨ (x.mul z).bits.toNat = 2 ^ 31 := by omega
+  rcases hCases with h0 | h1
+  · left; cases hE : x.mul z with
+    | mk b => rw [hE] at h0; exact congrArg Binary32.mk (UInt32.toNat_inj.mp h0)
+  · right; cases hE : x.mul z with
+    | mk b => rw [hE] at h1; exact congrArg Binary32.mk (UInt32.toNat_inj.mp (h1.trans (by decide)))
+
+theorem b32_add_signedZero_exact (x z : Binary32) (hx : x.Finite)
+    (hxNe : numerical32 x ≠ 0) (hxB : |numerical32 x| ≤ 1024)
+    (hz : z = .zero ∨ z = ⟨0x80000000⟩) :
+    x.add z = x := by
+  have hA := b32_add_signedZero_num x z hx hxB hz
+  have hKeyEq : (x.add z).key = x.key := le_antisymm
+    ((numerical32_order _ _ hA.1 hx).mp (le_of_eq hA.2))
+    ((numerical32_order _ _ hx hA.1).mp (le_of_eq hA.2.symm))
+  have hMagNe : x.magnitude ≠ 0 := fun hM => by
+    have hK0 : x.key = 0 := by rw [Binary32.key_eq_negative, hM]; cases x.negative <;> rfl
+    have hN0 : numerical32 x = 0 := le_antisymm
+      (((numerical32_order x .zero hx b32_zero_fin).mpr (le_of_eq hK0)).trans
+        (le_of_eq b32_zero_num))
+      ((le_of_eq b32_zero_num.symm).trans
+        ((numerical32_order .zero x b32_zero_fin hx).mpr (le_of_eq hK0.symm)))
+    exact hxNe hN0
+  have hNegMag : (x.add z).negative = x.negative ∧ (x.add z).magnitude = x.magnitude := by
+    rw [Binary32.key_eq_negative, Binary32.key_eq_negative] at hKeyEq
+    cases h1 : (x.add z).negative <;> cases h2 : x.negative <;> rw [h1, h2] at hKeyEq
+    · exact ⟨rfl, Int.ofNat.inj hKeyEq⟩
+    · exfalso; simp only [Bool.false_eq_true, ↓reduceIte] at hKeyEq; omega
+    · exfalso; simp only [Bool.false_eq_true, ↓reduceIte] at hKeyEq; omega
+    · exact ⟨rfl, by simp only [↓reduceIte] at hKeyEq; omega⟩
+  cases hE1 : x.add z with | mk b1 =>
+  cases hE2 : x with | mk b2 =>
+  have hN1 : (Binary32.mk b1).negative = (Binary32.mk b2).negative := hE1 ▸ hE2 ▸ hNegMag.1
+  have hM1 : (Binary32.mk b1).magnitude = (Binary32.mk b2).magnitude := hE1 ▸ hE2 ▸ hNegMag.2
+  have hDiv : b1.toNat / 2 ^ 31 = b2.toNat / 2 ^ 31 := by
+    have hLt1 := b1.toNat_lt; have hLt2 := b2.toNat_lt
+    have hIff : (2 ^ 31 ≤ b1.toNat) ↔ (2 ^ 31 ≤ b2.toNat) := by
+      change (Binary32.mk b1).Negative ↔ (Binary32.mk b2).Negative
+      rw [← Binary32.negative_iff, ← Binary32.negative_iff, hN1]
+    omega
+  have hMod : b1.toNat % 2 ^ 31 = b2.toNat % 2 ^ 31 := by
+    have hMask : (0x7fffffff : UInt32).toNat = 2 ^ 31 - 1 := by decide
+    have h1 : (b1 &&& 0x7fffffff).toNat = b1.toNat % 2 ^ 31 := by
+      rw [UInt32.toNat_and, hMask]; exact Nat.and_two_pow_sub_one_eq_mod _ 31
+    have h2 : (b2 &&& 0x7fffffff).toNat = b2.toNat % 2 ^ 31 := by
+      rw [UInt32.toNat_and, hMask]; exact Nat.and_two_pow_sub_one_eq_mod _ 31
+    exact h1.symm.trans (hM1.trans h2)
+  exact congrArg Binary32.mk (UInt32.toNat_inj.mp (by omega))
+
+private theorem b32_saturate_unit_bounds (x : Binary32) (hx : x.Finite) :
+    let y := x.saturate Binary32.one.negate Binary32.one
+    y.Finite ∧ |numerical32 y| ≤ 1 := by
+  dsimp only
+  have hLoF : Binary32.one.negate.Finite := by decide
+  have hLoN : numerical32 Binary32.one.negate = -1 := by
+    rw [← perceivingNegOne32_eq]; exact b32_negOne_num
+  have hNotNaN : x.isNaN = false := Binary32.finite_not_nan x hx
+  rw [Binary32.saturate_eq_less, hNotNaN]
+  simp only [Bool.false_or]
+  by_cases hLo : x.less Binary32.one.negate = true
+  · rw [ite_eq_left hLo]; exact ⟨hLoF, by rw [hLoN]; norm_num⟩
+  · rw [ite_eq_right hLo]
+    by_cases hHi : Binary32.one.less x = true
+    · rw [ite_eq_left hHi]; exact ⟨b32_one_fin, by rw [b32_one_num]; norm_num⟩
+    · rw [ite_eq_right hHi]
+      have hGe : -1 ≤ numerical32 x := by
+        rw [numerical32_less x _ hx hLoF, hLoN] at hLo
+        exact not_lt.mp (of_decide_eq_false (Bool.eq_false_iff.mpr hLo))
+      have hLe : numerical32 x ≤ 1 := by
+        rw [numerical32_less _ x b32_one_fin hx, b32_one_num] at hHi
+        exact not_lt.mp (of_decide_eq_false (Bool.eq_false_iff.mpr hHi))
+      exact ⟨hx, abs_le.mpr ⟨hGe, hLe⟩⟩
+
+theorem maxEmaNorm_bounds (g vNew : Binary32) :
+    let u := maxEmaNorm defaultR2A2CapOps defaultNormMin g vNew
+    u.Finite ∧ |numerical32 u| ≤ 1 := by
+  dsimp only; unfold maxEmaNorm
+  by_cases h : vNew.less defaultNormMin = true
+  · rw [ite_eq_left h]; exact ⟨b32_zero_fin, by rw [b32_zero_num, abs_zero]; norm_num⟩
+  · rw [ite_eq_right h]
+    exact b32_saturate_unit_bounds _ (admitOp_finite _)
+
+private theorem realTanh_le_self_of_nonneg {x : ℝ} (hx : 0 ≤ x) : realTanh x ≤ x := by
+  have hDiff : ∀ t : ℝ, HasDerivAt (fun y => y - realTanh y)
+      (1 - 4 / (Real.exp t + Real.exp (-t)) ^ 2) t := fun t => by
+    have hE1 : HasDerivAt Real.exp (Real.exp t) t := Real.hasDerivAt_exp t
+    have hE2 : HasDerivAt (fun y => Real.exp (-y)) (-Real.exp (-t)) t := by
+      have hC := (Real.hasDerivAt_exp (-t)).comp t (hasDerivAt_neg t)
+      rw [mul_neg_one] at hC
+      exact hC
+    have hDenPos : 0 < Real.exp t + Real.exp (-t) := add_pos (Real.exp_pos t) (Real.exp_pos (-t))
+    have hDiv := (hE1.sub hE2).div (hE1.add hE2) (ne_of_gt hDenPos)
+    dsimp only [Pi.sub_apply, Pi.add_apply] at hDiv
+    have hEqFn : realTanh = fun y => (Real.exp y - Real.exp (-y)) / (Real.exp y + Real.exp (-y)) :=
+      funext fun y => rfl
+    have hSimp : ((Real.exp t - -Real.exp (-t)) * (Real.exp t + Real.exp (-t)) -
+        (Real.exp t - Real.exp (-t)) * (Real.exp t + -Real.exp (-t))) /
+        (Real.exp t + Real.exp (-t)) ^ 2 = 4 / (Real.exp t + Real.exp (-t)) ^ 2 := by
+      have hMul : Real.exp t * Real.exp (-t) = 1 := by
+        rw [← Real.exp_add, add_neg_cancel, Real.exp_zero]
+      congr 1; linear_combination 4 * hMul
+    rw [hSimp] at hDiv
+    exact (hasDerivAt_id t).sub (hEqFn ▸ hDiv)
+  have hMono : Monotone (fun y : ℝ => y - realTanh y) := by
+    refine monotone_of_deriv_nonneg (fun t => (hDiff t).differentiableAt) (fun t => ?_)
+    rw [(hDiff t).deriv]
+    have hMul : Real.exp t * Real.exp (-t) = 1 := by
+      rw [← Real.exp_add, add_neg_cancel, Real.exp_zero]
+    have hSq : 4 ≤ (Real.exp t + Real.exp (-t)) ^ 2 := by
+      nlinarith [sq_nonneg (Real.exp t - Real.exp (-t)), hMul]
+    have hPos : 0 < (Real.exp t + Real.exp (-t)) ^ 2 := by linarith
+    have hLe : 4 / (Real.exp t + Real.exp (-t)) ^ 2 ≤ 1 := (div_le_one hPos).mpr hSq
+    linarith
+  have h0 := hMono hx
+  dsimp only at h0
+  have hRT0 : realTanh 0 = 0 := by unfold realTanh; simp
+  rw [hRT0, sub_zero] at h0
+  linarith
+
+private theorem realTanh_abs_le (x : ℝ) : |realTanh x| ≤ |x| := by
+  rcases le_total 0 x with hx | hx
+  · rw [abs_of_nonneg (realTanh_nonneg_of_nonneg hx), abs_of_nonneg hx]
+    exact realTanh_le_self_of_nonneg hx
+  · have hnx : 0 ≤ -x := neg_nonneg.mpr hx
+    have h1 := realTanh_le_self_of_nonneg hnx
+    rw [realTanh_odd] at h1
+    have hNeg : realTanh x ≤ 0 := by
+      have := realTanh_nonneg_of_nonneg hnx; rw [realTanh_odd] at this; linarith
+    rw [abs_of_nonpos hNeg, abs_of_nonpos hx]
+    linarith
+
+private theorem realSigmoid_le_half_add_quarter (x : ℝ) :
+    realSigmoid x ≤ 1 / 2 + |x| / 4 := by
+  have hPosCase : ∀ t : ℝ, 0 ≤ t → realSigmoid t ≤ 1 / 2 + t / 4 := by
+    intro t ht
+    have hDiff : ∀ u : ℝ, HasDerivAt (fun y => 1 / 2 + y / 4 - realSigmoid y)
+        (1 / 4 - Real.exp (-u) / (1 + Real.exp (-u)) ^ 2) u := fun u => by
+      have hE : HasDerivAt (fun y => Real.exp (-y)) (-Real.exp (-u)) u := by
+        have hC := (Real.hasDerivAt_exp (-u)).comp u (hasDerivAt_neg u)
+        rw [mul_neg_one] at hC
+        exact hC
+      have hDenPos : 0 < 1 + Real.exp (-u) := add_pos zero_lt_one (Real.exp_pos (-u))
+      have hS := (hasDerivAt_const u (1 : ℝ)).div ((hasDerivAt_const u (1 : ℝ)).add hE)
+        (ne_of_gt hDenPos)
+      dsimp only [Pi.add_apply] at hS
+      have hEqFn : realSigmoid = fun y => 1 / (1 + Real.exp (-y)) := funext realSigmoid_eq_div
+      have hSimp : (0 * (1 + Real.exp (-u)) - 1 * (0 + -Real.exp (-u))) /
+          (1 + Real.exp (-u)) ^ 2 = Real.exp (-u) / (1 + Real.exp (-u)) ^ 2 := by ring
+      rw [hSimp] at hS
+      have hLin : HasDerivAt (fun y : ℝ => 1 / 2 + y / 4) (1 / 4) u := by
+        have hL := (hasDerivAt_const u (1 / 2 : ℝ)).add ((hasDerivAt_id u).div_const 4)
+        rw [zero_add] at hL; exact hL
+      exact hLin.sub (hEqFn ▸ hS)
+    have hMono : Monotone (fun y : ℝ => 1 / 2 + y / 4 - realSigmoid y) := by
+      refine monotone_of_deriv_nonneg (fun u => (hDiff u).differentiableAt) (fun u => ?_)
+      rw [(hDiff u).deriv]
+      have hSq : 4 * Real.exp (-u) ≤ (1 + Real.exp (-u)) ^ 2 := by
+        nlinarith [sq_nonneg (1 - Real.exp (-u))]
+      have hPos : 0 < (1 + Real.exp (-u)) ^ 2 :=
+        sq_pos_of_pos (add_pos zero_lt_one (Real.exp_pos _))
+      have hLe : Real.exp (-u) / (1 + Real.exp (-u)) ^ 2 ≤ 1 / 4 := by
+        rw [div_le_div_iff₀ hPos (by norm_num : (0 : ℝ) < 4)]; linarith
+      linarith
+    have h0 := hMono ht
+    dsimp only at h0
+    have hSig0 : realSigmoid 0 = 1 / 2 := by
+      rw [realSigmoid_eq_div, neg_zero, Real.exp_zero]; norm_num
+    rw [hSig0] at h0; linarith
+  rcases le_total 0 x with hx | hx
+  · rw [abs_of_nonneg hx]; exact hPosCase x hx
+  · have hSigLe : realSigmoid x ≤ 1 / 2 := by
+      have hSig0 : realSigmoid 0 = 1 / 2 := by
+        rw [realSigmoid_eq_div, neg_zero, Real.exp_zero]; norm_num
+      rw [← hSig0]; exact realSigmoid_strictMono.monotone hx
+    have hAbsNn : 0 ≤ |x| / 4 := div_nonneg (abs_nonneg x) (by norm_num)
+    linarith
+
+private theorem ulp32_le_of_abs_le_one {y : ℝ} (hy : |y| ≤ 1) :
+    ulp Format.binary32 y ≤ (2 : ℝ) ^ (-23 : Int) := by
+  rw [← ulp_abs]
+  have h1 := ulp_mono Format.binary32 (abs_nonneg y)
+    (hy.trans (by norm_num : (1 : ℝ) ≤ (2 : ℝ) ^ (0 : Int)))
+  rw [ulp_zpow] at h1
+  have hTgt : Format.binary32.targetExponent (0 + 1) = -23 := by decide
+  rw [hTgt] at h1; exact h1
+
+private theorem portable_tanh_abs_bound (x : Binary32) (hx : x.Finite) :
+    (Portable.tanh x).Finite ∧
+      |numerical32 (Portable.tanh x)| ≤ |numerical32 x| + 1 / 4000000 := by
+  have hE := tanh_error_one_ulp x hx
+  have hB := tanh_bounds x hx
+  have hAbs1 : |(numerical32 (Portable.tanh x) : ℝ)| ≤ 1 := by
+    rw [abs_le]; exact ⟨by exact_mod_cast hB.1, by exact_mod_cast hB.2⟩
+  have hUlp := ulp32_le_of_abs_le_one hAbs1
+  have hTanh := realTanh_abs_le (numerical32 x : ℝ)
+  have hTri : |(numerical32 (Portable.tanh x) : ℝ)| ≤
+      |realTanh (numerical32 x : ℝ)| +
+        |(numerical32 (Portable.tanh x) : ℝ) - realTanh (numerical32 x : ℝ)| := by
+    have := abs_sub_abs_le_abs_sub (numerical32 (Portable.tanh x) : ℝ)
+      (realTanh (numerical32 x : ℝ))
+    linarith
+  have hPow : (2 : ℝ) ^ (-23 : Int) ≤ 1 / 4000000 := by norm_num
+  have hErrQ : |(numerical32 (Portable.tanh x) : ℝ) - realTanh (numerical32 x : ℝ)| ≤
+      1 / 4000000 := (hE.2.trans hUlp).trans hPow
+  have hReal : |(numerical32 (Portable.tanh x) : ℝ)| ≤
+      |(numerical32 x : ℝ)| + 1 / 4000000 := by
+    linarith
+  refine ⟨hE.1, Rat.cast_le (K := ℝ).mp ?_⟩
+  simpa only [Rat.cast_abs, Rat.cast_add, Rat.cast_div, Rat.cast_one, Rat.cast_ofNat] using hReal
+
+private theorem portable_sigmoid_abs_bound (x : Binary32) (hx : x.Finite) :
+    (Portable.sigmoid x).Finite ∧
+      0 ≤ numerical32 (Portable.sigmoid x) ∧
+      numerical32 (Portable.sigmoid x) ≤ 1 / 2 + |numerical32 x| / 4 + 1 / 4000000 := by
+  have hE := sigmoid_error_one_ulp x hx
+  have hB := sigmoid_bounds x hx
+  have hSigNn : (0 : ℝ) ≤ numerical32 (Portable.sigmoid x) := by exact_mod_cast hB.1
+  have hAbs1 : |(numerical32 (Portable.sigmoid x) : ℝ)| ≤ 1 := by
+    rw [abs_le]
+    exact ⟨by linarith, by exact_mod_cast hB.2⟩
+  have hUlp := ulp32_le_of_abs_le_one hAbs1
+  have hSig := realSigmoid_le_half_add_quarter (numerical32 x : ℝ)
+  have hPow : (2 : ℝ) ^ (-23 : Int) ≤ 1 / 4000000 := by norm_num
+  have hErrQ : |(numerical32 (Portable.sigmoid x) : ℝ) - realSigmoid (numerical32 x : ℝ)| ≤
+      1 / 4000000 := (hE.2.trans hUlp).trans hPow
+  have hReal : (numerical32 (Portable.sigmoid x) : ℝ) ≤
+      1 / 2 + |(numerical32 x : ℝ)| / 4 + 1 / 4000000 := by
+    have hDiff := le_abs_self
+      ((numerical32 (Portable.sigmoid x) : ℝ) - realSigmoid (numerical32 x : ℝ))
+    linarith
+  refine ⟨hE.1, hB.1, Rat.cast_le (K := ℝ).mp ?_⟩
+  simpa only [Rat.cast_abs, Rat.cast_add, Rat.cast_div, Rat.cast_one, Rat.cast_ofNat] using hReal
+
+theorem perc_exp_le_etaBias (b : Binary32) (hbF : b.Finite)
+    (hbLo : -(3 : ℚ) ≤ numerical32 b) (hbHi : numerical32 b ≤ -(268 / 100)) :
+    let a := stepSize32 b
+    a.Finite ∧ 0 ≤ numerical32 a ∧ numerical32 a ≤ 8 / 100 ∧
+      defaultEtaBias.less a = false := by
+  dsimp only; unfold stepSize32
+  have hAdmit : ∀ x : Binary32, admit32 x = admitOp defaultR2A2CapOps x := fun _ => rfl
+  rw [hAdmit, hAdmit, admitOp_eq_self b hbF]
+  have hKeyLt : b.key ≤ 0x42b17217 := by
+    have hO : (⟨0x42b17217⟩ : Binary32).Finite := by decide
+    have hON : numerical32 (⟨0x42b17217⟩ : Binary32) = 11629079 / 131072 := by
+      change (1 : ℚ) * 11629079 * (2 : ℚ) ^ (-17 : Int) = 11629079 / 131072; norm_num
+    exact (numerical32_order b ⟨0x42b17217⟩ hbF hO).mp (hbHi.trans (by rw [hON]; norm_num))
+  have hE := exp_error b hbF hKeyLt
+  rw [admitOp_eq_self _ hE.1]
+  have hExpPos : 0 < Real.exp (numerical32 b : ℝ) := Real.exp_pos _
+  have hPow13 : (13 : ℝ) < Real.exp (268 / 100 : ℝ) := by
+    have h1 : (1 + 67 / 800 : ℝ) ≤ Real.exp (67 / 800) := by
+      have := Real.add_one_le_exp (67 / 800 : ℝ); linarith
+    have h32 : (1 + 67 / 800 : ℝ) ^ 32 ≤ (Real.exp (67 / 800)) ^ 32 :=
+      pow_le_pow_left₀ (by norm_num) h1 32
+    have hMul : (Real.exp (67 / 800 : ℝ)) ^ 32 = Real.exp (268 / 100 : ℝ) := by
+      rw [← Real.exp_nat_mul]; congr 1; norm_num
+    have hNum : (13 : ℝ) < (1 + 67 / 800 : ℝ) ^ 32 := by norm_num
+    linarith
+  have hExpLe : Real.exp (numerical32 b : ℝ) ≤ 1 / 13 := by
+    have hBReal : (numerical32 b : ℝ) ≤ -(268 / 100) := by
+      have hC := Rat.cast_le (K := ℝ).mpr hbHi
+      simpa only [Rat.cast_neg, Rat.cast_div, Rat.cast_ofNat] using hC
+    have h1 := Real.exp_le_exp.mpr hBReal
+    rw [Real.exp_neg] at h1
+    have hInv : (Real.exp (268 / 100 : ℝ))⁻¹ ≤ 1 / 13 := by
+      rw [one_div]; exact inv_anti₀ (by norm_num : (0 : ℝ) < 13) (le_of_lt hPow13)
+    exact h1.trans hInv
+  have hExpGe : (1 / 64 : ℝ) ≤ Real.exp (numerical32 b : ℝ) := by
+    have h1 : (1 / 2 : ℝ) ≤ Real.exp (-(1 / 2)) := by
+      have := Real.add_one_le_exp (-(1 / 2) : ℝ); linarith
+    have h6 : (1 / 2 : ℝ) ^ 6 ≤ (Real.exp (-(1 / 2))) ^ 6 :=
+      pow_le_pow_left₀ (by norm_num) h1 6
+    have hMul : (Real.exp (-(1 / 2) : ℝ)) ^ 6 = Real.exp (-3) := by
+      rw [← Real.exp_nat_mul]; congr 1; norm_num
+    have hBReal : (-3 : ℝ) ≤ numerical32 b := by
+      have hC := Rat.cast_le (K := ℝ).mpr hbLo
+      simpa only [Rat.cast_neg, Rat.cast_ofNat] using hC
+    have hMono := Real.exp_le_exp.mpr hBReal
+    have hNum : (1 / 64 : ℝ) = (1 / 2 : ℝ) ^ 6 := by norm_num
+    linarith
+  have hUlpExp : ulp Format.binary32 (Real.exp (numerical32 b : ℝ)) ≤ (2 : ℝ) ^ (-23 : Int) :=
+    ulp32_le_of_abs_le_one (by rw [abs_of_pos hExpPos]; linarith)
+  have hErrLe : |(numerical32 (Portable.exp b) : ℝ) - Real.exp (numerical32 b : ℝ)| ≤
+      (2 : ℝ) ^ (-23 : Int) := by
+    have hHalf : (1 / 2 + (2 : ℝ) ^ (-15 : Int)) ≤ 1 := by norm_num
+    have hU := hE.2.1
+    nlinarith [ulp_pos Format.binary32 (Real.exp (numerical32 b : ℝ))]
+  have hP : (2 : ℝ) ^ (-23 : Int) ≤ 1 / 1000 := by norm_num
+  have hErrQ :
+      |(numerical32 (Portable.exp b) : ℝ) - Real.exp (numerical32 b : ℝ)| ≤ 1 / 1000 :=
+    hErrLe.trans hP
+  have hHiReal : (numerical32 (Portable.exp b) : ℝ) ≤ 79 / 1000 := by
+    have := le_abs_self ((numerical32 (Portable.exp b) : ℝ) - Real.exp (numerical32 b : ℝ))
+    linarith
+  have hLoReal : (0 : ℝ) ≤ numerical32 (Portable.exp b) := by
+    have := neg_le_abs ((numerical32 (Portable.exp b) : ℝ) - Real.exp (numerical32 b : ℝ))
+    linarith
+  have hHiQ : numerical32 (Portable.exp b) ≤ 79 / 1000 :=
+    Rat.cast_le (K := ℝ).mp (by simpa only [Rat.cast_div, Rat.cast_ofNat] using hHiReal)
+  have hLoQ : 0 ≤ numerical32 (Portable.exp b) :=
+    Rat.cast_le (K := ℝ).mp (by simpa only [Rat.cast_zero] using hLoReal)
+  have hNotLt : defaultEtaBias.less (Portable.exp b) = false := by
+    rw [numerical32_less defaultEtaBias _ defaultEtaBias_fin hE.1, defaultEtaBias_num]
+    exact decide_eq_false (not_lt.mpr (hHiQ.trans (by norm_num)))
+  exact ⟨hE.1, hLoQ, hHiQ.trans (by norm_num), hNotLt⟩
+
+def percSupport (i : Nat) : Bool :=
+  (32 ≤ i && i < 36) || (48 ≤ i && i < 52)
+
+def percPCnt (u : Nat) : Nat :=
+  ((List.range 8).filter fun k => percSupport ((u * 17 + k * 5) % 64)).length
+
+def percQCnt (u : Nat) : Nat :=
+  ((List.range 8).filter fun k => percSupport ((u * 17 + (8 + k) * 5) % 64)).length
+
+def percB0 (u : Nat) : ℚ :=
+  if u % 2 = 0 then ((percPCnt u : ℚ) / 5) * ((percQCnt u : ℚ) / 5)
+  else ((percPCnt u : ℚ) / 5) * (1 / 2 + (percQCnt u : ℚ) / 20)
+
+def percB5 (u : Nat) : ℚ :=
+  if u % 2 = 0 then ((percPCnt u : ℚ) / 5) * ((percQCnt u : ℚ) / 5)
+  else ((percPCnt u : ℚ) / 5 + 1 / 50) * (1 / 2 + (percQCnt u : ℚ) / 20 + 1 / 200)
+
+private def percB0Num (u : Nat) : Nat :=
+  if u % 2 = 0 then 4 * percPCnt u * percQCnt u
+  else percPCnt u * (10 + percQCnt u)
+
+private def percB5Num (u : Nat) : Nat :=
+  if u % 2 = 0 then 400 * percPCnt u * percQCnt u
+  else (10 * percPCnt u + 1) * (101 + 10 * percQCnt u)
+
+private theorem percB0_eq_num (u : Nat) : percB0 u = (percB0Num u : ℚ) / 100 := by
+  unfold percB0 percB0Num; split <;> push_cast <;> ring
+
+private theorem percB5_eq_num (u : Nat) : percB5 u = (percB5Num u : ℚ) / 10000 := by
+  unfold percB5 percB5Num; split <;> push_cast <;> ring
+
+theorem percB0_nonneg (u : Nat) : 0 ≤ percB0 u := by
+  unfold percB0; split <;> positivity
+
+theorem percB5_nonneg (u : Nat) : 0 ≤ percB5 u := by
+  unfold percB5; split <;> positivity
+
+private theorem perc_counts_le_two :
+    (List.range 64).all (fun u => decide (percPCnt u ≤ 2 ∧ percQCnt u ≤ 2)) = true := by
+  decide
+
+private theorem percPCnt_le_two {u : Nat} (hu : u < 64) : percPCnt u ≤ 2 := by
+  have h := List.all_eq_true.mp perc_counts_le_two u (List.mem_range.mpr hu)
+  exact (of_decide_eq_true h).1
+
+private theorem percQCnt_le_two {u : Nat} (hu : u < 64) : percQCnt u ≤ 2 := by
+  have h := List.all_eq_true.mp perc_counts_le_two u (List.mem_range.mpr hu)
+  exact (of_decide_eq_true h).2
+
+theorem percB0_le_one {u : Nat} (hu : u < 64) : percB0 u ≤ 1 := by
+  have hp : (percPCnt u : ℚ) ≤ 2 := Nat.cast_le.mpr (percPCnt_le_two hu)
+  have hq : (percQCnt u : ℚ) ≤ 2 := Nat.cast_le.mpr (percQCnt_le_two hu)
+  have hp0 : (0 : ℚ) ≤ percPCnt u := Nat.cast_nonneg _
+  have hq0 : (0 : ℚ) ≤ percQCnt u := Nat.cast_nonneg _
+  unfold percB0; split <;> nlinarith
+
+theorem percB5_le_one {u : Nat} (hu : u < 64) : percB5 u ≤ 1 := by
+  have hp : (percPCnt u : ℚ) ≤ 2 := Nat.cast_le.mpr (percPCnt_le_two hu)
+  have hq : (percQCnt u : ℚ) ≤ 2 := Nat.cast_le.mpr (percQCnt_le_two hu)
+  have hp0 : (0 : ℚ) ≤ percPCnt u := Nat.cast_nonneg _
+  have hq0 : (0 : ℚ) ≤ percQCnt u := Nat.cast_nonneg _
+  unfold percB5; split <;> nlinarith
+
+theorem percB0_pos_ge {u : Nat} (hNe : percB0 u ≠ 0) :
+    (1 / 25 : ℚ) ≤ percB0 u := by
+  unfold percB0 at hNe ⊢
+  by_cases hEv : u % 2 = 0
+  · rw [ite_eq_left hEv] at hNe ⊢
+    have hpPos : 1 ≤ percPCnt u := by
+      by_contra h0; push Not at h0
+      have hp0 : percPCnt u = 0 := by omega
+      rw [hp0] at hNe; simp at hNe
+    have hqPos : 1 ≤ percQCnt u := by
+      by_contra h0; push Not at h0
+      have hq0 : percQCnt u = 0 := by omega
+      rw [hq0] at hNe; simp at hNe
+    have hpQ : (1 : ℚ) ≤ percPCnt u := Nat.cast_le.mpr hpPos
+    have hqQ : (1 : ℚ) ≤ percQCnt u := Nat.cast_le.mpr hqPos
+    nlinarith
+  · rw [ite_eq_right hEv] at hNe ⊢
+    have hpPos : 1 ≤ percPCnt u := by
+      by_contra h0; push Not at h0
+      have hp0 : percPCnt u = 0 := by omega
+      rw [hp0] at hNe; simp at hNe
+    have hpQ : (1 : ℚ) ≤ percPCnt u := Nat.cast_le.mpr hpPos
+    have hq0 : (0 : ℚ) ≤ percQCnt u := Nat.cast_nonneg _
+    nlinarith
+
+private theorem foldl_nat_div_eq (f : Nat → Nat) (d : ℚ) :
+    ∀ (xs : List Nat) (accN : Nat) (accQ : ℚ),
+      accQ = (accN : ℚ) / d →
+      xs.foldl (fun a u => a + (f u : ℚ) / d) accQ =
+        ((xs.foldl (fun a u => a + f u) accN : Nat) : ℚ) / d := by
+  intro xs
+  induction xs with
+  | nil => intro accN accQ h; exact h
+  | cons x xs ih =>
+    intro accN accQ h
+    simp only [List.foldl_cons]
+    exact ih (accN + f x) (accQ + (f x : ℚ) / d) (by rw [h, Nat.cast_add]; ring)
+
+private theorem perc_sumProdNum_le :
+    (List.range 64).foldl (fun acc u => acc + percB0Num u * percB5Num u) 0 ≤ 650000 := by
+  decide
+
+private theorem perc_b0Num_sum_le :
+    (List.range 64).foldl (fun acc u => acc + percB0Num u) 0 ≤ 2000 := by
+  decide
+
+theorem perc_sumProd_le :
+    (List.range 64).foldl (fun acc u => acc + percB0 u * percB5 u) 0 ≤ 65 / 100 := by
+  have hEq : (List.range 64).foldl (fun acc u => acc + percB0 u * percB5 u) 0 =
+      (List.range 64).foldl (fun acc u => acc + ((percB0Num u * percB5Num u : Nat) : ℚ) / 1000000)
+        0 := by
+    congr 1; funext acc u
+    rw [percB0_eq_num, percB5_eq_num, Nat.cast_mul]; ring
+  rw [hEq, foldl_nat_div_eq (fun u => percB0Num u * percB5Num u) 1000000 _ 0 0 (by norm_num)]
+  have hQ :
+      (((List.range 64).foldl (fun acc u => acc + percB0Num u * percB5Num u) 0 : Nat) : ℚ) ≤
+      650000 := Nat.cast_le.mpr perc_sumProdNum_le
+  linarith
+
+theorem perc_b0_sum_le :
+    (List.range 64).foldl (fun acc u => acc + percB0 u) 0 ≤ 20 := by
+  have hEq : (List.range 64).foldl (fun acc u => acc + percB0 u) 0 =
+      (List.range 64).foldl (fun acc u => acc + (percB0Num u : ℚ) / 100) 0 := by
+    congr 1; funext acc u; rw [percB0_eq_num]
+  rw [hEq, foldl_nat_div_eq percB0Num 100 _ 0 0 (by norm_num)]
+  have hQ : (((List.range 64).foldl (fun acc u => acc + percB0Num u) 0 : Nat) : ℚ) ≤
+      2000 := Nat.cast_le.mpr perc_b0Num_sum_le
+  linarith
+
+theorem encodeObs_perc (signPos : Bool) :
+    let obs := if signPos then perceivingPlusObs else perceivingMinusObs
+    let enc := (Acorn.R2A2Cap.encodeObsCosted defaultR2A2CapOps
+      (Config.forWire perceivingProbeWireInterface) obs).val
+    ∀ i, getB32 enc i =
+      if 32 ≤ i ∧ i < 36 then (if signPos then cPos32 else cNeg32)
+      else if 48 ≤ i ∧ i < 52 then cPos32
+      else .zero := by
+  dsimp only
+  let obs := if signPos then perceivingPlusObs else perceivingMinusObs
+  let vScal : Binary32 := if signPos then Binary32.one else perceivingNegOne32
+  have hTok : obs.tokens = [] := by cases signPos <;> rfl
+  have hMask : ∀ j : Fin 4, obs.scalarMask.get j = true := fun j => by
+    cases signPos <;> simp [obs, perceivingPlusObs, perceivingMinusObs, Vector.get]
+  have hVal : ∀ j : Fin 4, (obs.scalars.get j).value = vScal := fun j => by
+    cases signPos <;> simp [obs, vScal, perceivingPlusObs, perceivingMinusObs, Vector.get]
+  have hRep : ∀ m (v : Binary64), (replicateArrayCosted m v).val = Array.replicate m v :=
+    fun m v => by
+      unfold replicateArrayCosted
+      simp only [costedBind_val, CostedWith.replicate_val, CostedWith.pure_val]; rfl
+  let wVal : Binary64 := PortableTrig.zero64.add (Conversion.widen vScal)
+  let wOne : Binary64 := PortableTrig.zero64.add PortableTrig.one64
+  have hScalStep : ∀ (rem i : Nat) (acc : Array Binary64 × Array Binary64),
+      i + rem = 4 → acc.1.size = 16 → acc.2.size = 16 →
+      (∀ k, k < 16 → (h : k < acc.1.size) →
+        acc.1[k]'h = if k < i then wVal else PortableTrig.zero64) →
+      (∀ k, k < 16 → (h : k < acc.2.size) →
+        acc.2[k]'h = if k < i then wOne else PortableTrig.zero64) →
+      let res := foldNatRec rem i acc (fun a j =>
+        if hI : j < 4 then
+          let idx : Fin 4 := ⟨j, hI⟩
+          if obs.scalarMask.get idx = true then
+            let b := j % 16
+            let vArr := if h : b < a.1.size then
+              a.1.set b ((a.1[b]'h).add (Conversion.widen (obs.scalars.get idx).value)) h
+            else a.1
+            let mArr := if h : b < a.2.size then
+              a.2.set b ((a.2[b]'h).add PortableTrig.one64) h
+            else a.2
+            (vArr, mArr)
+          else a
+        else a)
+      res.1.size = 16 ∧ res.2.size = 16 ∧
+      (∀ k, k < 16 → (h : k < res.1.size) →
+        res.1[k]'h = if k < 4 then wVal else PortableTrig.zero64) ∧
+      (∀ k, k < 16 → (h : k < res.2.size) →
+        res.2[k]'h = if k < 4 then wOne else PortableTrig.zero64) := by
+    intro rem
+    induction rem with
+    | zero =>
+      intro i acc hSum hS1 hS2 hA1 hA2
+      have hi4 : i = 4 := by omega
+      subst hi4; exact ⟨hS1, hS2, hA1, hA2⟩
+    | succ rem ih =>
+      intro i acc hSum hS1 hS2 hA1 hA2
+      unfold foldNatRec; dsimp only
+      have hi4 : i < 4 := by omega
+      have hMod : i % 16 = i := Nat.mod_eq_of_lt (by omega)
+      rw [dite_eq_left hi4, ite_eq_left (hMask ⟨i, hi4⟩), hVal ⟨i, hi4⟩]
+      simp only [hMod]
+      have hI1 : i < acc.1.size := by omega
+      have hI2 : i < acc.2.size := by omega
+      simp only [hI1, hI2, ↓reduceDIte]
+      have hCur1 : acc.1[i]'hI1 = PortableTrig.zero64 := by
+        have := hA1 i (by omega) hI1; simpa only [lt_irrefl, ↓reduceIte] using this
+      have hCur2 : acc.2[i]'hI2 = PortableTrig.zero64 := by
+        have := hA2 i (by omega) hI2; simpa only [lt_irrefl, ↓reduceIte] using this
+      refine ih (i + 1) _ (by omega) (by rw [Array.size_set]; exact hS1)
+        (by rw [Array.size_set]; exact hS2) (fun k hk hK1 => ?_) (fun k hk hK2 => ?_)
+      · by_cases hEq : k = i
+        · subst hEq; rw [Array.getElem_set_self, hCur1, ite_eq_left (by omega)]
+        · have hK1' : k < acc.1.size := by rw [Array.size_set] at hK1; exact hK1
+          rw [Array.getElem_set_ne hI1 hK1' (Ne.symm hEq), hA1 k hk hK1']
+          by_cases hLt : k < i
+          · rw [ite_eq_left hLt, ite_eq_left (by omega)]
+          · rw [ite_eq_right hLt, ite_eq_right (by omega)]
+      · by_cases hEq : k = i
+        · subst hEq; rw [Array.getElem_set_self, hCur2, ite_eq_left (by omega)]
+        · have hK2' : k < acc.2.size := by rw [Array.size_set] at hK2; exact hK2
+          rw [Array.getElem_set_ne hI2 hK2' (Ne.symm hEq), hA2 k hk hK2']
+          by_cases hLt : k < i
+          · rw [ite_eq_left hLt, ite_eq_left (by omega)]
+          · rw [ite_eq_right hLt, ite_eq_right (by omega)]
+  have hScal := hScalStep 4 0
+    (Array.replicate 16 PortableTrig.zero64, Array.replicate 16 PortableTrig.zero64)
+    rfl (by simp) (by simp)
+    (fun k _ _ => by simp only [Array.getElem_replicate, Nat.not_lt_zero, ↓reduceIte])
+    (fun k _ _ => by simp only [Array.getElem_replicate, Nat.not_lt_zero, ↓reduceIte])
+  have hNW : admitOp defaultR2A2CapOps (Acorn.R2A2Cap.narrowTanh64 wVal) =
+      if signPos then cPos32 else cNeg32 := by
+    cases signPos <;> dsimp only [wVal, vScal]
+    · exact cNeg32_eq_narrow
+    · exact cPos32_eq_narrow
+  have hPushFn : ∀ (f : Nat → Binary32) (rem i : Nat) (acc : Array Binary32),
+      i + rem = 64 → acc.size = i →
+      (∀ k, k < i → getB32 acc k = f k) →
+      ∀ k, getB32 (foldNatRec rem i acc fun out j => out.push (f j)) k =
+        if k < 64 then f k else .zero := by
+    intro f rem
+    induction rem with
+    | zero =>
+      intro i acc hSum hSz hPre k
+      have hi64 : i = 64 := by omega
+      subst hi64
+      unfold foldNatRec
+      by_cases hk : k < 64
+      · rw [ite_eq_left hk]; exact hPre k hk
+      · rw [ite_eq_right hk]; unfold getB32; rw [dite_eq_right (by omega)]
+    | succ rem ih =>
+      intro i acc hSum hSz hPre k
+      unfold foldNatRec; dsimp only
+      refine ih (i + 1) (acc.push (f i)) (by omega) (by rw [Array.size_push, hSz])
+        (fun j hj => ?_) k
+      unfold getB32
+      have hPSz : j < (acc.push (f i)).size := by rw [Array.size_push, hSz]; omega
+      rw [dite_eq_left hPSz]
+      by_cases hLt : j < i
+      · rw [Array.getElem_push_lt (by omega)]
+        have hp := hPre j hLt; unfold getB32 at hp; rwa [dite_eq_left (by omega)] at hp
+      · have hEq : j = i := by omega
+        subst hEq; simp only [Array.getElem_push, hSz, lt_irrefl, ↓reduceDIte]
+  intro i
+  change getB32 (Acorn.R2A2Cap.encodeObsCosted defaultR2A2CapOps
+    (Config.forWire perceivingProbeWireInterface) obs).val i = _
+  unfold Acorn.R2A2Cap.encodeObsCosted
+  have hMax32 : max 1 32 = 32 := rfl
+  have hMax16 : max 1 16 = 16 := rfl
+  simp only [costedBind_val, CostedWith.foldl_val, CostedWith.op_val, hRep, hTok, List.foldl_nil,
+    cfgForWire_tokenBuckets, cfgForWire_scalarBuckets, cfgForWire_obsDim, hMax32, hMax16]
+  rw [foldNatCosted_val, foldNatCosted_val]; unfold foldNat
+  simp only [CostedWith.op_val]
+  set sp := foldNatRec 4 0
+    (Array.replicate 16 PortableTrig.zero64, Array.replicate 16 PortableTrig.zero64)
+    (fun a j =>
+      if hI : j < 4 then
+        let idx : Fin 4 := ⟨j, hI⟩
+        if obs.scalarMask.get idx = true then
+          let b := j % 16
+          let vArr := if h : b < a.1.size then
+            a.1.set b ((a.1[b]'h).add (Conversion.widen (obs.scalars.get idx).value)) h
+          else a.1
+          let mArr := if h : b < a.2.size then
+            a.2.set b ((a.2[b]'h).add PortableTrig.one64) h
+          else a.2
+          (vArr, mArr)
+        else a
+      else a)
+  have hSp1 : sp.1.size = 16 := hScal.1
+  have hSp2 : sp.2.size = 16 := hScal.2.1
+  have hEntry : ∀ j, j < 64 →
+      admitOp defaultR2A2CapOps (Acorn.R2A2Cap.narrowTanh64
+        (if hTok : j < (Array.replicate 32 PortableTrig.zero64).size then
+          (Array.replicate 32 PortableTrig.zero64)[j]'hTok
+         else if hVal : j - (Array.replicate 32 PortableTrig.zero64).size < sp.1.size then
+          sp.1[j - (Array.replicate 32 PortableTrig.zero64).size]'hVal
+         else
+          let mIdx := j - ((Array.replicate 32 PortableTrig.zero64).size + sp.1.size)
+          if hM : mIdx < sp.2.size then sp.2[mIdx]'hM else PortableTrig.zero64)) =
+      (if 32 ≤ j ∧ j < 36 then (if signPos then cPos32 else cNeg32)
+       else if 48 ≤ j ∧ j < 52 then cPos32 else .zero) := by
+    intro j hj
+    have hSz32 : (Array.replicate 32 PortableTrig.zero64).size = 32 := by simp
+    by_cases h1 : j < 32
+    · have h1' : j < (Array.replicate 32 PortableTrig.zero64).size := by omega
+      rw [dite_eq_left h1', Array.getElem_replicate, narrowTanh_zero_eq,
+        ite_eq_right (by omega), ite_eq_right (by omega)]
+    · have h1' : ¬ j < (Array.replicate 32 PortableTrig.zero64).size := by omega
+      rw [dite_eq_right h1']
+      by_cases h2 : j < 48
+      · have h2' : j - (Array.replicate 32 PortableTrig.zero64).size < sp.1.size := by
+          rw [hSz32, hSp1]; omega
+        rw [dite_eq_left h2']
+        have hGet : sp.1[j - 32]'(by rw [hSp1]; omega) =
+            if j - 32 < 4 then wVal else PortableTrig.zero64 :=
+          hScal.2.2.1 (j - 32) (by omega) (by rw [hSp1]; omega)
+        have hIdxEq : j - (Array.replicate 32 PortableTrig.zero64).size = j - 32 := by rw [hSz32]
+        simp only [hIdxEq]
+        rw [hGet]
+        by_cases h3 : j < 36
+        · rw [ite_eq_left (by omega : j - 32 < 4), hNW,
+            ite_eq_left (by omega : 32 ≤ j ∧ j < 36)]
+        · rw [ite_eq_right (by omega : ¬ j - 32 < 4), narrowTanh_zero_eq,
+            ite_eq_right (by omega : ¬ (32 ≤ j ∧ j < 36)),
+            ite_eq_right (by omega : ¬ (48 ≤ j ∧ j < 52))]
+      · have h2' : ¬ j - (Array.replicate 32 PortableTrig.zero64).size < sp.1.size := by
+          rw [hSz32, hSp1]; omega
+        rw [dite_eq_right h2']
+        have h3' : j - ((Array.replicate 32 PortableTrig.zero64).size + sp.1.size) < sp.2.size := by
+          rw [hSz32, hSp1, hSp2]; omega
+        rw [dite_eq_left h3']
+        have hGet : sp.2[j - 48]'(by rw [hSp2]; omega) =
+            if j - 48 < 4 then wOne else PortableTrig.zero64 :=
+          hScal.2.2.2 (j - 48) (by omega) (by rw [hSp2]; omega)
+        have hIdxEq : j - ((Array.replicate 32 PortableTrig.zero64).size + sp.1.size) = j - 48 := by
+          rw [hSz32, hSp1]
+        simp only [hIdxEq]
+        rw [hGet]
+        by_cases h4 : j < 52
+        · rw [ite_eq_left (by omega), cPos32_eq_narrow_one64, ite_eq_right (by omega),
+            ite_eq_left (by omega)]
+        · rw [ite_eq_right (by omega), narrowTanh_zero_eq, ite_eq_right (by omega),
+            ite_eq_right (by omega)]
+  have hRes := hPushFn (fun j => admitOp defaultR2A2CapOps (Acorn.R2A2Cap.narrowTanh64
+    (if hTok : j < (Array.replicate 32 PortableTrig.zero64).size then
+      (Array.replicate 32 PortableTrig.zero64)[j]'hTok
+     else if hVal : j - (Array.replicate 32 PortableTrig.zero64).size < sp.1.size then
+      sp.1[j - (Array.replicate 32 PortableTrig.zero64).size]'hVal
+     else
+      let mIdx := j - ((Array.replicate 32 PortableTrig.zero64).size + sp.1.size)
+      if hM : mIdx < sp.2.size then sp.2[mIdx]'hM else PortableTrig.zero64)))
+    64 0 (Array.mkEmpty 64) rfl rfl (fun _ hk => absurd hk (Nat.not_lt_zero _)) i
+  rw [hRes]
+  by_cases hi : i < 64
+  · rw [ite_eq_left hi]; exact hEntry i hi
+  · rw [ite_eq_right hi, ite_eq_right (by omega), ite_eq_right (by omega)]
+
+theorem percObs_support_bounds (signPos : Bool) (i : Nat) :
+    let enc := (Acorn.R2A2Cap.encodeObsCosted defaultR2A2CapOps
+      (Config.forWire perceivingProbeWireInterface)
+      (if signPos then perceivingPlusObs else perceivingMinusObs)).val
+    (getB32 enc i).Finite ∧
+      (percSupport i = false → getB32 enc i = .zero) ∧
+      |numerical32 (getB32 enc i)| ≤ 77 / 100 := by
+  dsimp only
+  rw [encodeObs_perc signPos i]
+  by_cases h1 : 32 ≤ i ∧ i < 36
+  · rw [ite_eq_left h1]
+    have hSup : percSupport i = true := by unfold percSupport; simp [h1.1, h1.2]
+    refine ⟨by cases signPos <;> [exact cNeg32_fin; exact cPos32_fin],
+      fun hF => by rw [hSup] at hF; exact Bool.noConfusion hF, ?_⟩
+    cases signPos
+    · simp only [Bool.false_eq_true, ↓reduceIte, cNeg32_num]; norm_num
+    · simp only [↓reduceIte, cPos32_num]; norm_num
+  · rw [ite_eq_right h1]
+    by_cases h2 : 48 ≤ i ∧ i < 52
+    · rw [ite_eq_left h2]
+      have hSup : percSupport i = true := by unfold percSupport; simp [h2.1, h2.2]
+      refine ⟨cPos32_fin, fun hF => by rw [hSup] at hF; exact Bool.noConfusion hF, ?_⟩
+      rw [cPos32_num]; norm_num
+    · rw [ite_eq_right h2]
+      exact ⟨b32_zero_fin, fun _ => rfl, by rw [b32_zero_num, abs_zero]; norm_num⟩
+
+private theorem foldFanInHalf_perc_bound (ws obs : Array Binary32) (u kOff : Nat)
+    (hWs : ∀ k, (getB32 ws k).Finite ∧ |numerical32 (getB32 ws k)| ≤ 1 / 4)
+    (hObs : ∀ i, (getB32 obs i).Finite ∧ (percSupport i = false → getB32 obs i = .zero) ∧
+      |numerical32 (getB32 obs i)| ≤ 77 / 100)
+    (bLim : ℚ) (_ : 0 ≤ bLim) (hbLimHi : bLim ≤ 1 / 50) :
+    ∀ rem k (acc : Binary32) (curHits : Nat), k + rem = 8 → curHits ≤ 2 →
+      acc.Finite → |numerical32 acc| ≤ (curHits : ℚ) * (193 / 1000) + bLim →
+      (curHits = 0 → bLim = 0 → acc = .zero) →
+      let row := (List.range rem).map fun j => (u * 17 + (kOff + k + j) * 5) % 64
+      let addHits := ((List.range rem).filter fun j =>
+        percSupport ((u * 17 + (kOff + k + j) * 5) % 64)).length
+      curHits + addHits ≤ 2 →
+      let res := (foldFanInHalfRecCosted 64 u kOff rem k row acc (fun s j idx =>
+        CostedWith.op .sparseForward
+          (admitOp defaultR2A2CapOps
+            (s.add ((getB32 ws (u * 8 + j)).mul (getB32 obs idx)))))).val
+      res.1.Finite ∧
+      |numerical32 res.1| ≤ ((curHits + addHits : Nat) : ℚ) * (193 / 1000) + bLim ∧
+      (curHits + addHits = 0 → bLim = 0 → res.1 = .zero) := by
+  intro rem
+  induction rem with
+  | zero =>
+    intro k acc curHits _ _ hAF hAB hAZ
+    dsimp only
+    intro _
+    unfold foldFanInHalfRecCosted
+    simp only [CostedWith.op_val, List.range_zero, List.filter_nil, List.length_nil, Nat.add_zero]
+    exact ⟨hAF, hAB, hAZ⟩
+  | succ rem ih =>
+    intro k acc curHits hSum hCurLe hAF hAB hAZ
+    dsimp only
+    intro hTotLe
+    let idx0 := (u * 17 + (kOff + k) * 5) % 64
+    have hRowCons : (List.range (rem + 1)).map (fun j => (u * 17 + (kOff + k + j) * 5) % 64) =
+        idx0 :: (List.range rem).map (fun j => (u * 17 + (kOff + (k + 1) + j) * 5) % 64) := by
+      rw [List.range_succ_eq_map, List.map_cons, List.map_map]
+      refine congrArg (List.cons idx0) ?_
+      apply List.map_congr_left; intro j _; simp only [Function.comp_apply]; congr 2; omega
+    have hFilterSplit :
+        ((List.range (rem + 1)).filter fun j =>
+          percSupport ((u * 17 + (kOff + k + j) * 5) % 64)).length =
+        (if percSupport idx0 then 1 else 0) +
+        ((List.range rem).filter fun j =>
+          percSupport ((u * 17 + (kOff + (k + 1) + j) * 5) % 64)).length := by
+      rw [List.range_succ_eq_map, List.filter_cons]
+      have hMapF : List.filter (fun j => percSupport ((u * 17 + (kOff + k + j) * 5) % 64))
+          (List.map (· + 1) (List.range rem)) =
+          List.map (· + 1) (List.filter (fun j =>
+            percSupport ((u * 17 + (kOff + (k + 1) + j) * 5) % 64)) (List.range rem)) := by
+        rw [List.filter_map]
+        congr 1; apply List.filter_congr; intro j _; simp only [Function.comp_apply]; congr 3; omega
+      by_cases hS : percSupport idx0 = true
+      · rw [Nat.add_zero, ite_eq_left hS, hMapF, List.length_cons, List.length_map,
+          ite_eq_left hS]; omega
+      · have hSf : percSupport idx0 = false := Bool.eq_false_iff.mpr hS
+        rw [Nat.add_zero, ite_eq_right (by rw [hSf]; exact Bool.false_ne_true), hMapF,
+          List.length_map, ite_eq_right (by rw [hSf]; exact Bool.false_ne_true), Nat.zero_add]
+    rw [hRowCons]
+    unfold foldFanInHalfRecCosted
+    dsimp only
+    rw [CostedWith.charge_val, costedBind_val, CostedWith.op_val]
+    set nextAcc := admitOp defaultR2A2CapOps
+      (acc.add ((getB32 ws (u * 8 + k)).mul (getB32 obs idx0)))
+    by_cases hSup : percSupport idx0 = true
+    · have hHit1 : (if percSupport idx0 then 1 else 0) = 1 := ite_eq_left hSup
+      have hTot' : curHits + 1 + ((List.range rem).filter fun j =>
+          percSupport ((u * 17 + (kOff + (k + 1) + j) * 5) % 64)).length ≤ 2 := by
+        rw [hFilterSplit, hHit1] at hTotLe; omega
+      have hW := hWs (u * 8 + k)
+      have hO := hObs idx0
+      have hProdAbs : |numerical32 (getB32 ws (u * 8 + k)) * numerical32 (getB32 obs idx0)| ≤
+          1925 / 10000 := by
+        rw [abs_mul]; nlinarith [hW.2, hO.2.2, abs_nonneg (numerical32 (getB32 ws (u * 8 + k))),
+          abs_nonneg (numerical32 (getB32 obs idx0))]
+      have hMul := b32_mul_rel _ _ hW.1 hO.1 (hProdAbs.trans (by norm_num))
+      have hMulB : |numerical32 ((getB32 ws (u * 8 + k)).mul (getB32 obs idx0))| ≤
+          1925 / 10000 + 1 / 4000000 := by
+        have := abs_sub_abs_le_abs_sub
+          (numerical32 ((getB32 ws (u * 8 + k)).mul (getB32 obs idx0)))
+          (numerical32 (getB32 ws (u * 8 + k)) * numerical32 (getB32 obs idx0))
+        linarith [hMul.2]
+      have hSumAbs : |numerical32 acc +
+          numerical32 ((getB32 ws (u * 8 + k)).mul (getB32 obs idx0))| ≤ 2 := by
+        have hC : (curHits : ℚ) ≤ 2 := Nat.cast_le.mpr hCurLe
+        have := abs_add_le (numerical32 acc)
+          (numerical32 ((getB32 ws (u * 8 + k)).mul (getB32 obs idx0)))
+        linarith
+      have hAdd := b32_add_rel _ _ hAF hMul.1 hSumAbs
+      have hNextF : nextAcc.Finite := by
+        dsimp only [nextAcc]; rw [admitOp_eq_self _ hAdd.1]; exact hAdd.1
+      have hNextB : |numerical32 nextAcc| ≤
+          ((curHits + 1 : Nat) : ℚ) * (193 / 1000) + bLim := by
+        dsimp only [nextAcc]; rw [admitOp_eq_self _ hAdd.1]
+        have h1 := abs_sub_abs_le_abs_sub
+          (numerical32 (acc.add ((getB32 ws (u * 8 + k)).mul (getB32 obs idx0))))
+          (numerical32 acc + numerical32 ((getB32 ws (u * 8 + k)).mul (getB32 obs idx0)))
+        have h2 := abs_add_le (numerical32 acc)
+          (numerical32 ((getB32 ws (u * 8 + k)).mul (getB32 obs idx0)))
+        push_cast; linarith [hAdd.2]
+      have hRec := ih (k + 1) nextAcc (curHits + 1) (by omega) (by omega) hNextF hNextB
+        (fun h0 => by omega) hTot'
+      have hCntEq : curHits + 1 + ((List.range rem).filter fun j =>
+          percSupport ((u * 17 + (kOff + (k + 1) + j) * 5) % 64)).length =
+          curHits + ((List.range (rem + 1)).filter fun j =>
+            percSupport ((u * 17 + (kOff + k + j) * 5) % 64)).length := by
+        rw [hFilterSplit, hHit1]; omega
+      rw [hCntEq] at hRec
+      exact hRec
+    · have hSf : percSupport idx0 = false := Bool.eq_false_iff.mpr hSup
+      have hHit0 : (if percSupport idx0 then 1 else 0) = 0 := ite_eq_right hSup
+      have hTot' : curHits + ((List.range rem).filter fun j =>
+          percSupport ((u * 17 + (kOff + (k + 1) + j) * 5) % 64)).length ≤ 2 := by
+        rw [hFilterSplit, hHit0] at hTotLe; omega
+      have hObsZ : getB32 obs idx0 = .zero := (hObs idx0).2.1 hSf
+      have hSZ := b32_mul_signedZero_eq (getB32 ws (u * 8 + k)) (getB32 obs idx0)
+        (hWs (u * 8 + k)).1 (Or.inl hObsZ)
+      have hAdd := b32_add_signedZero_num acc _ hAF (by
+        have hC : (curHits : ℚ) ≤ 2 := Nat.cast_le.mpr hCurLe; linarith) hSZ
+      have hNextF : nextAcc.Finite := by
+        dsimp only [nextAcc]; rw [admitOp_eq_self _ hAdd.1]; exact hAdd.1
+      have hNextB : |numerical32 nextAcc| ≤ (curHits : ℚ) * (193 / 1000) + bLim := by
+        dsimp only [nextAcc]; rw [admitOp_eq_self _ hAdd.1, hAdd.2]; exact hAB
+      have hNextZ : curHits = 0 → bLim = 0 → nextAcc = .zero := fun hc hb => by
+        dsimp only [nextAcc]
+        rw [hAZ hc hb, b32_zero_add_signedZero _ hSZ]
+        unfold admitOp defaultR2A2CapOps; decide
+      have hRec := ih (k + 1) nextAcc curHits (by omega) hCurLe hNextF hNextB hNextZ hTot'
+      have hCntEq : curHits + ((List.range rem).filter fun j =>
+          percSupport ((u * 17 + (kOff + (k + 1) + j) * 5) % 64)).length =
+          curHits + ((List.range (rem + 1)).filter fun j =>
+            percSupport ((u * 17 + (kOff + k + j) * 5) % 64)).length := by
+        rw [hFilterSplit, hHit0]; omega
+      rw [hCntEq] at hRec
+      exact hRec
+
+theorem forwardBank_perc_bound
+    (state : Acorn.R2A2Cap.AgentState perceivingProbeWireInterface)
+    (obs : Array Binary32) (bLim : ℚ)
+    (hCfg : state.cfg = Config.forWire perceivingProbeWireInterface)
+    (hValW : ∀ k, (getB32 state.sparse.valW k).Finite ∧
+      |numerical32 (getB32 state.sparse.valW k)| ≤ 1 / 4)
+    (hGateW : ∀ k, (getB32 state.sparse.gateW k).Finite ∧
+      |numerical32 (getB32 state.sparse.gateW k)| ≤ 1 / 4)
+    (hBLimCase : bLim = 0 ∨ bLim = 192 / 10000)
+    (hValB : ∀ u, (getB32 state.sparse.valB u).Finite ∧
+      (u % 2 = 0 → getB32 state.sparse.valB u = .zero) ∧
+      (bLim = 0 → getB32 state.sparse.valB u = .zero) ∧
+      |numerical32 (getB32 state.sparse.valB u)| ≤ bLim)
+    (hGateB : ∀ u, (getB32 state.sparse.gateB u).Finite ∧
+      (u % 2 = 0 → getB32 state.sparse.gateB u = .zero) ∧
+      (bLim = 0 → getB32 state.sparse.gateB u = .zero) ∧
+      |numerical32 (getB32 state.sparse.gateB u)| ≤ bLim)
+    (hObs : ∀ i, (getB32 obs i).Finite ∧ (percSupport i = false → getB32 obs i = .zero) ∧
+      |numerical32 (getB32 obs i)| ≤ 77 / 100) :
+    let feats := (forwardBankCosted defaultR2A2CapOps state obs).val.1
+    ∀ u, u < 64 → (getB32 feats u).Finite ∧
+      |numerical32 (getB32 feats u)| ≤ (if bLim = 0 then percB0 u else percB5 u) := by
+  have hb0 : 0 ≤ bLim := by rcases hBLimCase with rfl | rfl <;> norm_num
+  have hbHi : bLim ≤ 1 / 50 := by rcases hBLimCase with rfl | rfl <;> norm_num
+  have hHalfAppend : ∀ (u kOff : Nat) (xs ys : List Nat) (acc : Binary32)
+      (f : Binary32 → Nat → Nat → CostedWith R2A2CapSite Binary32),
+      xs.length = 8 →
+      (foldFanInHalfRecCosted 64 u kOff 8 0 (xs ++ ys) acc f).val =
+        ((foldFanInHalfRecCosted 64 u kOff 8 0 xs acc f).val.1, ys) := by
+    have hGen : ∀ (u kOff rem k : Nat) (xs ys : List Nat) (acc : Binary32)
+        (f : Binary32 → Nat → Nat → CostedWith R2A2CapSite Binary32),
+        xs.length = rem →
+        (foldFanInHalfRecCosted 64 u kOff rem k (xs ++ ys) acc f).val =
+          ((foldFanInHalfRecCosted 64 u kOff rem k xs acc f).val.1, ys) := by
+      intro u kOff rem
+      induction rem with
+      | zero =>
+        intro k xs ys acc _ hL
+        cases xs with
+        | nil => unfold foldFanInHalfRecCosted; simp [CostedWith.op_val]
+        | cons _ _ => simp at hL
+      | succ rem ih =>
+        intro k xs ys acc f hL
+        cases xs with
+        | nil => simp at hL
+        | cons x xs' =>
+          unfold foldFanInHalfRecCosted; dsimp only
+          rw [CostedWith.charge_val, costedBind_val, CostedWith.charge_val, costedBind_val]
+          exact ih (k + 1) xs' ys (f acc k x).val f (Nat.succ.inj hL)
+    exact fun u kOff xs ys acc f hL => hGen u kOff 8 0 xs ys acc f hL
+  have hUnitBound : ∀ u (hu : u < 64),
+      let row := fanInRow 64 16 u
+      let pRes := (foldFanInHalfRecCosted 64 u 0 8 0 row (getB32 state.sparse.valB u)
+        (fun s j idx => CostedWith.op .sparseForward
+          (admitOp defaultR2A2CapOps
+            (s.add ((getB32 state.sparse.valW (u * 8 + j)).mul (getB32 obs idx)))))).val
+      let qRes := (foldFanInHalfRecCosted 64 u 8 8 0 pRes.2 (getB32 state.sparse.gateB u)
+        (fun s j idx => CostedWith.op .sparseForward
+          (admitOp defaultR2A2CapOps
+            (s.add ((getB32 state.sparse.gateW (u * 8 + j)).mul (getB32 obs idx)))))).val
+      let act := sparseUnitOp defaultR2A2CapOps (unitKindOf u) pRes.1 qRes.1
+      act.Finite ∧
+      |numerical32 act| ≤ (if bLim = 0 then percB0 u else percB5 u) := by
+    intro u hu
+    let pRow := (List.range 8).map fun j => (u * 17 + (0 + 0 + j) * 5) % 64
+    let qRow := (List.range 8).map fun j => (u * 17 + (8 + 0 + j) * 5) % 64
+    have hRowEq : fanInRow 64 16 u = pRow ++ qRow := by
+      unfold fanInRow; dsimp only [pRow, qRow]
+      have hR16 : List.range 16 = List.range 8 ++ (List.range 8).map (· + 8) := by decide
+      rw [hR16, List.map_append, List.map_map]
+      refine congrArg₂ List.append ?_ ?_
+      · apply List.map_congr_left; intro j _; simp
+      · apply List.map_congr_left; intro j _; simp only [Function.comp_apply]; congr 2; ring
+    let pStep := fun (s : Binary32) (j idx : Nat) => CostedWith.op R2A2CapSite.sparseForward
+      (admitOp defaultR2A2CapOps
+        (s.add ((getB32 state.sparse.valW (u * 8 + j)).mul (getB32 obs idx))))
+    let qStep := fun (s : Binary32) (j idx : Nat) => CostedWith.op R2A2CapSite.sparseForward
+      (admitOp defaultR2A2CapOps
+        (s.add ((getB32 state.sparse.gateW (u * 8 + j)).mul (getB32 obs idx))))
+    have hPApp := hHalfAppend u 0 pRow qRow (getB32 state.sparse.valB u) pStep (by simp [pRow])
+    dsimp only
+    rw [hRowEq, hPApp]
+    dsimp only
+    let uLim : ℚ := if u % 2 = 0 then 0 else bLim
+    have huLim0 : 0 ≤ uLim := by dsimp only [uLim]; split <;> [exact le_rfl; exact hb0]
+    have huLimHi : uLim ≤ 1 / 50 := by dsimp only [uLim]; split <;> [norm_num; exact hbHi]
+    have hP := foldFanInHalf_perc_bound state.sparse.valW obs u 0 hValW hObs uLim huLim0 huLimHi
+      8 0 (getB32 state.sparse.valB u) 0 rfl (by omega) (hValB u).1
+      (by simp only [Nat.cast_zero, zero_mul, zero_add]; dsimp only [uLim]; split
+          · rw [(hValB u).2.1 ‹_›, b32_zero_num, abs_zero]
+          · exact (hValB u).2.2.2)
+      (fun _ hz => by
+        dsimp only [uLim] at hz
+        by_cases hEv : u % 2 = 0
+        · exact (hValB u).2.1 hEv
+        · rw [ite_eq_right hEv] at hz; exact (hValB u).2.2.1 hz)
+      (by simpa [percPCnt] using percPCnt_le_two hu)
+    have hQ := foldFanInHalf_perc_bound state.sparse.gateW obs u 8 hGateW hObs uLim huLim0 huLimHi
+      8 0 (getB32 state.sparse.gateB u) 0 rfl (by omega) (hGateB u).1
+      (by simp only [Nat.cast_zero, zero_mul, zero_add]; dsimp only [uLim]; split
+          · rw [(hGateB u).2.1 ‹_›, b32_zero_num, abs_zero]
+          · exact (hGateB u).2.2.2)
+      (fun _ hz => by
+        dsimp only [uLim] at hz
+        by_cases hEv : u % 2 = 0
+        · exact (hGateB u).2.1 hEv
+        · rw [ite_eq_right hEv] at hz; exact (hGateB u).2.2.1 hz)
+      (by simpa [percQCnt] using percQCnt_le_two hu)
+    set pVal := (foldFanInHalfRecCosted 64 u 0 8 0 pRow (getB32 state.sparse.valB u) pStep).val.1
+    set qVal := (foldFanInHalfRecCosted 64 u 8 8 0 qRow (getB32 state.sparse.gateB u) qStep).val.1
+    have hPCntEq : ((List.range 8).filter fun j =>
+        percSupport ((u * 17 + (0 + 0 + j) * 5) % 64)).length = percPCnt u := by
+      unfold percPCnt; simp only [Nat.zero_add]
+    have hQCntEq : ((List.range 8).filter fun j =>
+        percSupport ((u * 17 + (8 + 0 + j) * 5) % 64)).length = percQCnt u := by
+      unfold percQCnt; simp only [Nat.add_zero]
+    have hPF : pVal.Finite := hP.1
+    have hPB : |numerical32 pVal| ≤ (percPCnt u : ℚ) * (193 / 1000) + uLim := by
+      have h := hP.2.1; rw [hPCntEq, Nat.zero_add (percPCnt u)] at h; exact h
+    have hPZ : percPCnt u = 0 → uLim = 0 → pVal = .zero := by
+      have h := hP.2.2; rw [hPCntEq, Nat.zero_add (percPCnt u)] at h; exact h
+    have hQF : qVal.Finite := hQ.1
+    have hQB : |numerical32 qVal| ≤ (percQCnt u : ℚ) * (193 / 1000) + uLim := by
+      have h := hQ.2.1; rw [hQCntEq, Nat.zero_add (percQCnt u)] at h; exact h
+    have hQZ : percQCnt u = 0 → uLim = 0 → qVal = .zero := by
+      have h := hQ.2.2; rw [hQCntEq, Nat.zero_add (percQCnt u)] at h; exact h
+    have hpLe2 : (percPCnt u : ℚ) ≤ 2 := Nat.cast_le.mpr (percPCnt_le_two hu)
+    have hqLe2 : (percQCnt u : ℚ) ≤ 2 := Nat.cast_le.mpr (percQCnt_le_two hu)
+    have hpNn : (0 : ℚ) ≤ percPCnt u := Nat.cast_nonneg _
+    have hqNn : (0 : ℚ) ≤ percQCnt u := Nat.cast_nonneg _
+    unfold sparseUnitOp defaultR2A2CapOps sparseUnit32 unitKindOf
+    dsimp only
+    have hAdmit : ∀ x : Binary32, admit32 x = admitOp defaultR2A2CapOps x := fun _ => rfl
+    simp only [hAdmit]
+    rw [admitOp_eq_self pVal hPF, admitOp_eq_self qVal hQF]
+    by_cases hEv : u % 2 = 0
+    · have hBeq : (u % 2 == 0) = true := by simp [hEv]
+      rw [ite_eq_left hBeq]
+      dsimp only
+      have huLimZ : uLim = 0 := ite_eq_left hEv
+      have hTP := portable_tanh_abs_bound pVal hPF
+      have hTQ := portable_tanh_abs_bound qVal hQF
+      have hProd : |numerical32 (Portable.tanh pVal) * numerical32 (Portable.tanh qVal)| ≤ 2 := by
+        rw [abs_mul]
+        have hP1 := tanh_bounds pVal hPF; have hQ1 := tanh_bounds qVal hQF
+        have hPA : |numerical32 (Portable.tanh pVal)| ≤ 1 := abs_le.mpr hP1
+        have hQA : |numerical32 (Portable.tanh qVal)| ≤ 1 := abs_le.mpr hQ1
+        nlinarith [abs_nonneg (numerical32 (Portable.tanh pVal)),
+          abs_nonneg (numerical32 (Portable.tanh qVal))]
+      have hMul := b32_mul_rel _ _ hTP.1 hTQ.1 hProd
+      rw [admitOp_eq_self _ hMul.1]
+      refine ⟨hMul.1, ?_⟩
+      have hB5Eq : (if bLim = 0 then percB0 u else percB5 u) =
+          ((percPCnt u : ℚ) / 5) * ((percQCnt u : ℚ) / 5) := by
+        unfold percB0 percB5; rw [ite_eq_left hEv, ite_eq_left hEv, ite_self]
+      rw [hB5Eq]
+      by_cases hp0 : percPCnt u = 0
+      · have hPV0 : pVal = .zero := hPZ hp0 huLimZ
+        have hM0 : ((Portable.tanh pVal).mul (Portable.tanh qVal)) = .zero ∨
+            ((Portable.tanh pVal).mul (Portable.tanh qVal)) = ⟨0x80000000⟩ := by
+          rw [hPV0, tanh_zero]; exact b32_signedZero_mul .zero _ (Or.inl rfl) hTQ.1
+        have hN0 : numerical32 ((Portable.tanh pVal).mul (Portable.tanh qVal)) = 0 := by
+          rcases hM0 with h | h <;> rw [h] <;> decide
+        rw [hN0, abs_zero, hp0]; norm_num
+      · by_cases hq0 : percQCnt u = 0
+        · have hQV0 : qVal = .zero := hQZ hq0 huLimZ
+          have hM0 : ((Portable.tanh pVal).mul (Portable.tanh qVal)) = .zero ∨
+              ((Portable.tanh pVal).mul (Portable.tanh qVal)) = ⟨0x80000000⟩ := by
+            rw [hQV0, tanh_zero]; exact b32_mul_signedZero_eq _ .zero hTP.1 (Or.inl rfl)
+          have hN0 : numerical32 ((Portable.tanh pVal).mul (Portable.tanh qVal)) = 0 := by
+            rcases hM0 with h | h <;> rw [h] <;> decide
+          rw [hN0, abs_zero, hq0]; norm_num
+        · have hp1 : (1 : ℚ) ≤ percPCnt u := by
+            have : (1 : Nat) ≤ percPCnt u := by omega
+            exact_mod_cast this
+          have hq1 : (1 : ℚ) ≤ percQCnt u := by
+            have : (1 : Nat) ≤ percQCnt u := by omega
+            exact_mod_cast this
+          have hTPB : |numerical32 (Portable.tanh pVal)| ≤ (percPCnt u : ℚ) * (194 / 1000) := by
+            rw [huLimZ, add_zero] at hPB; linarith [hTP.2]
+          have hTQB : |numerical32 (Portable.tanh qVal)| ≤ (percQCnt u : ℚ) * (194 / 1000) := by
+            rw [huLimZ, add_zero] at hQB; linarith [hTQ.2]
+          have hTri := abs_sub_abs_le_abs_sub
+            (numerical32 ((Portable.tanh pVal).mul (Portable.tanh qVal)))
+            (numerical32 (Portable.tanh pVal) * numerical32 (Portable.tanh qVal))
+          rw [abs_mul] at hTri
+          have hMulB : |numerical32 (Portable.tanh pVal)| * |numerical32 (Portable.tanh qVal)| ≤
+              ((percPCnt u : ℚ) * (194 / 1000)) * ((percQCnt u : ℚ) * (194 / 1000)) :=
+            mul_le_mul hTPB hTQB (abs_nonneg _) (by positivity)
+          nlinarith [hMul.2]
+    · have hBeq : (u % 2 == 0) = false := by simp [hEv]
+      rw [ite_eq_right (by rw [hBeq]; exact Bool.false_ne_true)]
+      dsimp only
+      have huLimEq : uLim = bLim := ite_eq_right hEv
+      have hTP := portable_tanh_abs_bound pVal hPF
+      have hSQ := portable_sigmoid_abs_bound qVal hQF
+      have hProd :
+          |numerical32 (Portable.tanh pVal) * numerical32 (Portable.sigmoid qVal)| ≤ 2 := by
+        rw [abs_mul]
+        have hP1 := tanh_bounds pVal hPF; have hQ1 := sigmoid_bounds qVal hQF
+        have hPA : |numerical32 (Portable.tanh pVal)| ≤ 1 := abs_le.mpr hP1
+        have hQA : |numerical32 (Portable.sigmoid qVal)| ≤ 1 := by
+          rw [abs_of_nonneg hQ1.1]; exact hQ1.2
+        nlinarith [abs_nonneg (numerical32 (Portable.tanh pVal)),
+          abs_nonneg (numerical32 (Portable.sigmoid qVal))]
+      have hMul := b32_mul_rel _ _ hTP.1 hSQ.1 hProd
+      rw [admitOp_eq_self _ hMul.1]
+      refine ⟨hMul.1, ?_⟩
+      have hTri := abs_sub_abs_le_abs_sub
+        (numerical32 ((Portable.tanh pVal).mul (Portable.sigmoid qVal)))
+        (numerical32 (Portable.tanh pVal) * numerical32 (Portable.sigmoid qVal))
+      rw [abs_mul, abs_of_nonneg hSQ.2.1] at hTri
+      rcases hBLimCase with rfl | rfl
+      · rw [ite_eq_left rfl]; unfold percB0; rw [ite_eq_right hEv]
+        by_cases hp0 : percPCnt u = 0
+        · have hPV0 : pVal = .zero := hPZ hp0 huLimEq
+          have hM0 : ((Portable.tanh pVal).mul (Portable.sigmoid qVal)) = .zero ∨
+              ((Portable.tanh pVal).mul (Portable.sigmoid qVal)) = ⟨0x80000000⟩ := by
+            rw [hPV0, tanh_zero]; exact b32_signedZero_mul .zero _ (Or.inl rfl) hSQ.1
+          have hN0 : numerical32 ((Portable.tanh pVal).mul (Portable.sigmoid qVal)) = 0 := by
+            rcases hM0 with h | h <;> rw [h] <;> decide
+          rw [hN0, abs_zero, hp0]; norm_num
+        · have hp1 : (1 : ℚ) ≤ percPCnt u := by
+            have : (1 : Nat) ≤ percPCnt u := by omega
+            exact_mod_cast this
+          have hTPB : |numerical32 (Portable.tanh pVal)| ≤ (percPCnt u : ℚ) * (194 / 1000) := by
+            rw [huLimEq, add_zero] at hPB; linarith [hTP.2]
+          have hSQB : numerical32 (Portable.sigmoid qVal) ≤
+              1 / 2 + (percQCnt u : ℚ) * (193 / 4000) + 1 / 4000000 := by
+            rw [huLimEq, add_zero] at hQB; linarith [hSQ.2.2]
+          have hMulB : |numerical32 (Portable.tanh pVal)| * numerical32 (Portable.sigmoid qVal) ≤
+              ((percPCnt u : ℚ) * (194 / 1000)) *
+                (1 / 2 + (percQCnt u : ℚ) * (193 / 4000) + 1 / 4000000) :=
+            mul_le_mul hTPB hSQB hSQ.2.1 (by positivity)
+          nlinarith [hMul.2]
+      · rw [ite_eq_right (by norm_num)]; unfold percB5; rw [ite_eq_right hEv]
+        have hTPB : |numerical32 (Portable.tanh pVal)| ≤
+            (percPCnt u : ℚ) * (193 / 1000) + 193 / 10000 := by
+          rw [huLimEq] at hPB; linarith [hTP.2]
+        have hSQB : numerical32 (Portable.sigmoid qVal) ≤
+            1 / 2 + (percQCnt u : ℚ) * (193 / 4000) + 193 / 40000 := by
+          rw [huLimEq] at hQB; linarith [hSQ.2.2]
+        have hMulB : |numerical32 (Portable.tanh pVal)| * numerical32 (Portable.sigmoid qVal) ≤
+            ((percPCnt u : ℚ) * (193 / 1000) + 193 / 10000) *
+              (1 / 2 + (percQCnt u : ℚ) * (193 / 4000) + 193 / 40000) :=
+          mul_le_mul hTPB hSQB hSQ.2.1 (by positivity)
+        nlinarith [hMul.2]
+  have hRows : ∀ rem u (acc : Array Binary32 × Array Binary32 × Array Binary32),
+      u + rem = 64 → acc.1.size = u →
+      (∀ k, k < u → (getB32 acc.1 k).Finite ∧
+        |numerical32 (getB32 acc.1 k)| ≤ (if bLim = 0 then percB0 k else percB5 k)) →
+      let rows := (List.range rem).map fun j => fanInRow 64 16 (u + j)
+      let out := (foldRowsRecCosted rem u rows acc fun a k row =>
+        let base := k * 8
+        let dotStep (ws : Array Binary32) := fun s j idx =>
+          CostedWith.op .sparseForward
+            (admitOp defaultR2A2CapOps (s.add ((getB32 ws (base + j)).mul (getB32 obs idx))))
+        CostedWith.bind
+          (foldFanInHalfRecCosted 64 k 0 8 0 row (getB32 state.sparse.valB k)
+            (dotStep state.sparse.valW))
+          fun (pSum, qRow) =>
+            CostedWith.bind
+              (foldFanInHalfRecCosted 64 k 8 8 0 qRow (getB32 state.sparse.gateB k)
+                (dotStep state.sparse.gateW))
+              fun (qSum, _) =>
+                let act := sparseUnitOp defaultR2A2CapOps (unitKindOf k) pSum qSum
+                CostedWith.op .sparseForward
+                  (a.1.push act, a.2.1.push pSum, a.2.2.push qSum)).val
+      ∀ k, k < 64 → (getB32 out.1 k).Finite ∧
+        |numerical32 (getB32 out.1 k)| ≤ (if bLim = 0 then percB0 k else percB5 k) := by
+    intro rem
+    induction rem with
+    | zero =>
+      intro u acc hSum _ hPre
+      dsimp only
+      intro k hk
+      have hu64 : u = 64 := by omega
+      subst hu64; unfold foldRowsRecCosted; rw [CostedWith.op_val]; exact hPre k hk
+    | succ rem ih =>
+      intro u acc hSum hSz hPre
+      dsimp only
+      intro k hk
+      have hRC : (List.range (rem + 1)).map (fun j => fanInRow 64 16 (u + j)) =
+          fanInRow 64 16 u :: (List.range rem).map (fun j => fanInRow 64 16 (u + 1 + j)) := by
+        rw [List.range_succ_eq_map, List.map_cons, List.map_map]
+        refine congrArg (List.cons (fanInRow 64 16 u)) ?_
+        apply List.map_congr_left; intro j _; simp only [Function.comp_apply]; congr 1; omega
+      rw [hRC]
+      unfold foldRowsRecCosted; dsimp only
+      rw [CostedWith.charge_val, costedBind_val]
+      simp only [costedBind_val, CostedWith.op_val]
+      have hU := hUnitBound u (by omega)
+      refine ih (u + 1) _ (by omega) (by rw [Array.size_push, hSz]) (fun j hj => ?_) k hk
+      unfold getB32
+      rw [dite_eq_left (by rw [Array.size_push, hSz]; omega)]
+      by_cases hLt : j < u
+      · rw [Array.getElem_push_lt (by omega)]
+        have hp := hPre j hLt; unfold getB32 at hp; rwa [dite_eq_left (by omega)] at hp
+      · have hEq : j = u := by omega
+        subst hEq; simp only [Array.getElem_push, hSz, lt_irrefl, ↓reduceDIte]; exact hU
+  have hBuildEq : (Config.forWire perceivingProbeWireInterface).fanInIndices =
+      (List.range 64).map (fun j => fanInRow 64 16 (0 + j)) := by
+    unfold Config.forWire buildFanInIndices; dsimp only
+    apply List.map_congr_left; intro j _; simp
+  dsimp only
+  intro u hu
+  unfold forwardBankCosted
+  dsimp (config := { zetaHave := true }) only
+  rw [hCfg, cfgForWire_bankSize, cfgForWire_fanIn, cfgForWire_obsDim, hBuildEq]
+  exact hRows 64 0 (Array.mkEmpty 64, Array.mkEmpty 64, Array.mkEmpty 64) rfl rfl
+    (fun _ hk => absurd hk (Nat.not_lt_zero _)) u hu
+
+theorem forwardBank_empty_t4_bound
+    (state : Acorn.R2A2Cap.AgentState perceivingProbeWireInterface)
+    (obs : Array Binary32)
+    (hCfg : state.cfg = Config.forWire perceivingProbeWireInterface)
+    (hObs : ∀ i, getB32 obs i = .zero)
+    (hValW : ∀ k, (getB32 state.sparse.valW k).Finite)
+    (hGateW : ∀ k, (getB32 state.sparse.gateW k).Finite)
+    (hValB : ∀ u, (getB32 state.sparse.valB u).Finite ∧
+      (u % 2 = 0 → getB32 state.sparse.valB u = .zero) ∧
+      |numerical32 (getB32 state.sparse.valB u)| ≤ 96 / 10000)
+    (hGateB : ∀ u, (getB32 state.sparse.gateB u).Finite ∧
+      (u % 2 = 0 → getB32 state.sparse.gateB u = .zero) ∧
+      |numerical32 (getB32 state.sparse.gateB u)| ≤ 96 / 10000) :
+    let feats := (forwardBankCosted defaultR2A2CapOps state obs).val.1
+    ∀ u, u < 64 → (getB32 feats u).Finite ∧
+      (u % 2 = 0 → getB32 feats u = .zero) ∧
+      |numerical32 (getB32 feats u)| ≤ 1 / 180 := by
+  have hHalfPres : ∀ (ws : Array Binary32) (hFin : ∀ k, (getB32 ws k).Finite)
+      (u kOff rem k : Nat) (row : List Nat) (acc : Binary32),
+      acc.Finite → |numerical32 acc| ≤ 96 / 10000 →
+      let r := (foldFanInHalfRecCosted 64 u kOff rem k row acc (fun s j idx =>
+        CostedWith.op .sparseForward
+          (admitOp defaultR2A2CapOps (s.add ((getB32 ws (u * 8 + j)).mul (getB32 obs idx)))))).val.1
+      r.Finite ∧ numerical32 r = numerical32 acc ∧ (acc = .zero → r = .zero) := by
+    intro ws hFin u kOff rem
+    induction rem with
+    | zero =>
+      intro _ _ acc hF _; unfold foldFanInHalfRecCosted; rw [CostedWith.op_val]
+      exact ⟨hF, rfl, fun h => h⟩
+    | succ rem ih =>
+      intro k row acc hF hB
+      unfold foldFanInHalfRecCosted; dsimp only
+      rw [CostedWith.charge_val, costedBind_val, CostedWith.op_val]
+      cases row with
+      | nil =>
+        dsimp only
+        set idx := (u * 17 + (kOff + k) * 5) % max 1 64
+        have hSZ := b32_mul_signedZero_eq (getB32 ws (u * 8 + k)) (getB32 obs idx)
+          (hFin _) (Or.inl (hObs idx))
+        have hAdd := b32_add_signedZero_num acc _ hF (hB.trans (by norm_num)) hSZ
+        have hNextEq : admitOp defaultR2A2CapOps
+            (acc.add ((getB32 ws (u * 8 + k)).mul (getB32 obs idx))) =
+            acc.add ((getB32 ws (u * 8 + k)).mul (getB32 obs idx)) := admitOp_eq_self _ hAdd.1
+        have hRec := ih (k + 1) []
+          (admitOp defaultR2A2CapOps (acc.add ((getB32 ws (u * 8 + k)).mul (getB32 obs idx))))
+          (by rw [hNextEq]; exact hAdd.1) (by rw [hNextEq, hAdd.2]; exact hB)
+        refine ⟨hRec.1, hRec.2.1.trans (by rw [hNextEq, hAdd.2]), fun hZ => hRec.2.2 (by
+          rw [hZ, b32_zero_add_signedZero _ hSZ]; unfold admitOp defaultR2A2CapOps; decide)⟩
+      | cons idx rest =>
+        dsimp only
+        have hSZ := b32_mul_signedZero_eq (getB32 ws (u * 8 + k)) (getB32 obs idx)
+          (hFin _) (Or.inl (hObs idx))
+        have hAdd := b32_add_signedZero_num acc _ hF (hB.trans (by norm_num)) hSZ
+        have hNextEq : admitOp defaultR2A2CapOps
+            (acc.add ((getB32 ws (u * 8 + k)).mul (getB32 obs idx))) =
+            acc.add ((getB32 ws (u * 8 + k)).mul (getB32 obs idx)) := admitOp_eq_self _ hAdd.1
+        have hRec := ih (k + 1) rest
+          (admitOp defaultR2A2CapOps (acc.add ((getB32 ws (u * 8 + k)).mul (getB32 obs idx))))
+          (by rw [hNextEq]; exact hAdd.1) (by rw [hNextEq, hAdd.2]; exact hB)
+        refine ⟨hRec.1, hRec.2.1.trans (by rw [hNextEq, hAdd.2]), fun hZ => hRec.2.2 (by
+          rw [hZ, b32_zero_add_signedZero _ hSZ]; unfold admitOp defaultR2A2CapOps; decide)⟩
+  have hRows : ∀ rem u rows (acc : Array Binary32 × Array Binary32 × Array Binary32),
+      u + rem = 64 → acc.1.size = u →
+      (∀ k, k < u → (getB32 acc.1 k).Finite ∧
+        (k % 2 = 0 → getB32 acc.1 k = .zero) ∧ |numerical32 (getB32 acc.1 k)| ≤ 1 / 180) →
+      let out := (foldRowsRecCosted rem u rows acc fun a k row =>
+        let base := k * 8
+        let dotStep (ws : Array Binary32) := fun s j idx =>
+          CostedWith.op .sparseForward
+            (admitOp defaultR2A2CapOps (s.add ((getB32 ws (base + j)).mul (getB32 obs idx))))
+        CostedWith.bind
+          (foldFanInHalfRecCosted 64 k 0 8 0 row (getB32 state.sparse.valB k)
+            (dotStep state.sparse.valW))
+          fun (pSum, qRow) =>
+            CostedWith.bind
+              (foldFanInHalfRecCosted 64 k 8 8 0 qRow (getB32 state.sparse.gateB k)
+                (dotStep state.sparse.gateW))
+              fun (qSum, _) =>
+                let act := sparseUnitOp defaultR2A2CapOps (unitKindOf k) pSum qSum
+                CostedWith.op .sparseForward
+                  (a.1.push act, a.2.1.push pSum, a.2.2.push qSum)).val
+      ∀ k, k < 64 → (getB32 out.1 k).Finite ∧
+        (k % 2 = 0 → getB32 out.1 k = .zero) ∧ |numerical32 (getB32 out.1 k)| ≤ 1 / 180 := by
+    intro rem
+    induction rem with
+    | zero =>
+      intro u _ acc hSum _ hPre
+      dsimp only
+      intro k hk
+      have hu64 : u = 64 := by omega
+      subst hu64; unfold foldRowsRecCosted; rw [CostedWith.op_val]; exact hPre k hk
+    | succ rem ih =>
+      intro u rows acc hSum hSz hPre
+      dsimp only
+      intro k hk
+      unfold foldRowsRecCosted; dsimp only
+      rw [CostedWith.charge_val, costedBind_val]
+      simp only [costedBind_val, CostedWith.op_val]
+      let rr := match rows with | r :: rs => (r, rs) | [] => ([], [])
+      set pPair := (foldFanInHalfRecCosted 64 u 0 8 0 rr.1 (getB32 state.sparse.valB u)
+        fun s j idx => CostedWith.op R2A2CapSite.sparseForward
+          (admitOp defaultR2A2CapOps
+            (s.add ((getB32 state.sparse.valW (u * 8 + j)).mul (getB32 obs idx))))).val
+      set qPair := (foldFanInHalfRecCosted 64 u 8 8 0 pPair.2 (getB32 state.sparse.gateB u)
+        fun s j idx => CostedWith.op R2A2CapSite.sparseForward
+          (admitOp defaultR2A2CapOps
+            (s.add ((getB32 state.sparse.gateW (u * 8 + j)).mul (getB32 obs idx))))).val
+      have hP := hHalfPres state.sparse.valW hValW u 0 8 0 rr.1
+        (getB32 state.sparse.valB u) (hValB u).1 (hValB u).2.2
+      have hQ := hHalfPres state.sparse.gateW hGateW u 8 8 0 pPair.2
+        (getB32 state.sparse.gateB u) (hGateB u).1 (hGateB u).2.2
+      set pSum := pPair.1
+      set qSum := qPair.1
+      have hActProps : (sparseUnitOp defaultR2A2CapOps (unitKindOf u) pSum qSum).Finite ∧
+          (u % 2 = 0 → sparseUnitOp defaultR2A2CapOps (unitKindOf u) pSum qSum = .zero) ∧
+          |numerical32 (sparseUnitOp defaultR2A2CapOps (unitKindOf u) pSum qSum)| ≤ 1 / 180 := by
+        unfold sparseUnitOp defaultR2A2CapOps sparseUnit32 unitKindOf
+        dsimp only
+        have hAdmit : ∀ x : Binary32, admit32 x = admitOp defaultR2A2CapOps x := fun _ => rfl
+        simp only [hAdmit]
+        rw [admitOp_eq_self pSum hP.1, admitOp_eq_self qSum hQ.1]
+        by_cases hEv : u % 2 = 0
+        · have hBeq : (u % 2 == 0) = true := by simp [hEv]
+          rw [ite_eq_left hBeq]
+          have hPZ : pSum = .zero := hP.2.2 ((hValB u).2.1 hEv)
+          have hQZ : qSum = .zero := hQ.2.2 ((hGateB u).2.1 hEv)
+          rw [hPZ, hQZ, tanh_zero]
+          have hAd : admitOp defaultR2A2CapOps (Binary32.zero.mul Binary32.zero) = .zero := by
+            unfold admitOp defaultR2A2CapOps; decide
+          rw [hAd]
+          exact ⟨b32_zero_fin, fun _ => rfl, by rw [b32_zero_num, abs_zero]; norm_num⟩
+        · have hBeq : (u % 2 == 0) = false := by simp [hEv]
+          rw [ite_eq_right (by rw [hBeq]; exact Bool.false_ne_true)]
+          have hTP := portable_tanh_abs_bound pSum hP.1
+          have hSQ := portable_sigmoid_abs_bound qSum hQ.1
+          have hTPB : |numerical32 (Portable.tanh pSum)| ≤ 97 / 10000 := by
+            rw [hP.2.1] at hTP; linarith [hTP.2, (hValB u).2.2]
+          have hSQB : numerical32 (Portable.sigmoid qSum) ≤ 51 / 100 := by
+            rw [hQ.2.1] at hSQ; linarith [hSQ.2.2, (hGateB u).2.2]
+          have hProd : |numerical32 (Portable.tanh pSum) * numerical32 (Portable.sigmoid qSum)| ≤
+              (97 / 10000) * (51 / 100) := by
+            rw [abs_mul, abs_of_nonneg hSQ.2.1]
+            exact mul_le_mul hTPB hSQB hSQ.2.1 (by norm_num)
+          have hMul := b32_mul_rel _ _ hTP.1 hSQ.1 (hProd.trans (by norm_num))
+          rw [admitOp_eq_self _ hMul.1]
+          refine ⟨hMul.1, fun h => absurd h hEv, ?_⟩
+          have hTri := abs_sub_abs_le_abs_sub
+            (numerical32 ((Portable.tanh pSum).mul (Portable.sigmoid qSum)))
+            (numerical32 (Portable.tanh pSum) * numerical32 (Portable.sigmoid qSum))
+          linarith [hMul.2]
+      refine ih (u + 1) rr.2 _ (by omega) (by rw [Array.size_push, hSz]) (fun j hj => ?_) k hk
+      unfold getB32
+      rw [dite_eq_left (by rw [Array.size_push, hSz]; omega)]
+      by_cases hLt : j < u
+      · rw [Array.getElem_push_lt (by omega)]
+        have hp := hPre j hLt; unfold getB32 at hp; rwa [dite_eq_left (by omega)] at hp
+      · have hEq : j = u := by omega
+        subst hEq; simp only [Array.getElem_push, hSz, lt_irrefl, ↓reduceDIte]; exact hActProps
+  dsimp only
+  intro u hu
+  unfold forwardBankCosted
+  dsimp (config := { zetaHave := true }) only
+  rw [hCfg, cfgForWire_bankSize, cfgForWire_fanIn, cfgForWire_obsDim]
+  exact hRows 64 0 (Config.forWire perceivingProbeWireInterface).fanInIndices
+    (Array.mkEmpty 64, Array.mkEmpty 64, Array.mkEmpty 64) rfl rfl
+    (fun _ hk => absurd hk (Nat.not_lt_zero _)) u hu
+
 
 end AcornVerif.V2.AgentV2PerceivingFrame2Rep

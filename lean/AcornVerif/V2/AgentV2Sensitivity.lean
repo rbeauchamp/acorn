@@ -1,23 +1,22 @@
 module
 
 public import AcornVerif.V2.AgentV2SensitivityFloat
-public import AcornVerif.V2.AgentV2SensitivityTrunk
 public import AcornVerif.V2.DiagonalRtu
+public import AcornVerif.R2A2CapEquiv
 public import AcornVerif.PortableExpError
 
 @[expose] public section
 
 namespace AcornVerif.V2.AgentV2Sensitivity
 
-open Acorn Acorn.Poly Acorn.Wire Acorn.CompactTrunk Acorn.DiagonalRtu Acorn.RealSwiftTd
-  Acorn.V2.LatentActionModel Acorn.V2.AmortizedPlanner Acorn.V2.SmdpOptionPlanner Acorn.V2.Agent
+open Acorn Acorn.Poly Acorn.Wire Acorn.DiagonalRtu Acorn.R2A2Cap
+  Acorn.V2.LatentActionModel Acorn.V2.Agent
   AcornVerif.CurrentFloat AcornVerif.CurrentArithmetic AcornVerif.CurrentOrder
-  AcornVerif.CurrentDivision AcornVerif.CurrentOperations AcornVerif.CurrentRounding
-  AcornVerif.PortableErrorBase AcornVerif.V2.CompactTrunk AcornVerif.V2.DiagonalRtu
-  AcornVerif.V2.RealSwiftTd AcornVerif.PortableActivationError AcornVerif.PortableExpError
-  AcornVerif.V2.AgentV2SensitivityFloat AcornVerif.V2.AgentV2SensitivityTrunk
-  Float.Model.UnpackedFloat
-open Float.Model (Format UnpackedFloat)
+  AcornVerif.CurrentRounding AcornVerif.PortableErrorBase
+  AcornVerif.V2.DiagonalRtu AcornVerif.V2.RealSwiftTd
+  AcornVerif.PortableActivationError AcornVerif.PortableExpError
+  AcornVerif.V2.AgentV2SensitivityFloat
+open Float.Model (Format)
 
 abbrev emptyObs (maxTokens maxScalars : Nat) : StructuredObs maxTokens maxScalars :=
   AgentV2SensitivityFloat.emptyObs maxTokens maxScalars
@@ -35,21 +34,161 @@ theorem encodeObs_empty_zero {maxTokens maxScalars : Nat} (cfg : AgentConfig)
     (encodeObs cfg (emptyObs maxTokens maxScalars)).get i = zeroLatent :=
   AgentV2SensitivityFloat.encodeObs_empty_zero cfg i
 
-theorem encodeAndForward_zeroLatent_of_emptyObs {maxTokens maxScalars : Nat}
-    (cfg : AgentConfig) (hAct : cfg.trunkCfg.activation = .tanh)
-    (state : State cfg) (hRtu : RtuZeroHidden state.rtuState)
-    (hZero : TrunkZeroBias state.trunk)
+private theorem b64_zero_abs_le_4000 : |(0 : ℚ)| ≤ 4000 := by norm_num
+
+private theorem linearPre1_zero_of_zero (dyn : UnitDynamics)
+    (hDyn : dyn.g.Finite ∧ dyn.phi.Finite ∧ dyn.gamma.Finite)
+    (h1 h2 : Binary32) (hH1 : h1.Finite ∧ numerical32 h1 = 0)
+    (hH2 : h2.Finite ∧ numerical32 h2 = 0)
+    (u : Binary64) (hU : u.Finite ∧ numerical64 u = 0) :
+    (linearPre1 dyn (Conversion.widen h1) (Conversion.widen h2) u).Finite ∧
+      numerical64 (linearPre1 dyn (Conversion.widen h1) (Conversion.widen h2) u) = 0 := by
+  unfold linearPre1
+  have m1 := b64_mul_zero_r _ _ hDyn.1 (Conversion.widen_finite _ hH1.1)
+    (by rw [numerical_widen_exact _ hH1.1, hH1.2])
+  have m2 := b64_mul_zero_r _ _ hDyn.2.1 (Conversion.widen_finite _ hH2.1)
+    (by rw [numerical_widen_exact _ hH2.1, hH2.2])
+  have s1 := b64_sub_zero_zero _ _ m1.1 m2.1 m1.2 m2.2
+  have m3 := b64_mul_zero_r _ _ hDyn.2.2 hU.1 hU.2
+  have a1 := b64_add_zero_l _ _ s1.1 m3.1 s1.2 (by rw [m3.2]; exact b64_zero_abs_le_4000)
+  exact ⟨a1.1, a1.2.trans m3.2⟩
+
+private theorem linearPre2_zero_of_zero (dyn : UnitDynamics)
+    (hDyn : dyn.g.Finite ∧ dyn.phi.Finite ∧ dyn.gamma.Finite)
+    (h1 h2 : Binary32) (hH1 : h1.Finite ∧ numerical32 h1 = 0)
+    (hH2 : h2.Finite ∧ numerical32 h2 = 0)
+    (u : Binary64) (hU : u.Finite ∧ numerical64 u = 0) :
+    (linearPre2 dyn (Conversion.widen h1) (Conversion.widen h2) u).Finite ∧
+      numerical64 (linearPre2 dyn (Conversion.widen h1) (Conversion.widen h2) u) = 0 := by
+  unfold linearPre2
+  have m1 := b64_mul_zero_r _ _ hDyn.1 (Conversion.widen_finite _ hH2.1)
+    (by rw [numerical_widen_exact _ hH2.1, hH2.2])
+  have m2 := b64_mul_zero_r _ _ hDyn.2.1 (Conversion.widen_finite _ hH1.1)
+    (by rw [numerical_widen_exact _ hH1.1, hH1.2])
+  have s1 := b64_add_zero_l _ _ m1.1 m2.1 m1.2 (by rw [m2.2]; exact b64_zero_abs_le_4000)
+  have m3 := b64_mul_zero_r _ _ hDyn.2.2 hU.1 hU.2
+  have a1 := b64_add_zero_l _ _ s1.1 m3.1 (s1.2.trans m2.2)
+    (by rw [m3.2]; exact b64_zero_abs_le_4000)
+  exact ⟨a1.1, a1.2.trans m3.2⟩
+
+theorem rtu_linearStep_zero_of_zero {units inputDim : Nat}
+    (params : Acorn.DiagonalRtu.Params units inputDim)
+    (hDynFin : ∀ u : Fin units,
+      let dyn := UnitDynamics.compute (params.nuLog.get u) (params.thetaLog.get u)
+      dyn.g.Finite ∧ dyn.phi.Finite ∧ dyn.gamma.Finite)
+    (rtu : Acorn.DiagonalRtu.LinearState units inputDim) (hRtu : RtuZeroHidden rtu)
+    (x : Vector Binary32 inputDim)
+    (hx : ∀ j : Fin inputDim, (x.get j).Finite ∧ numerical32 (x.get j) = 0) :
+    let res := (Acorn.DiagonalRtu.linearStepCosted .tanh params rtu x).val
+    RtuZeroHidden res.2 ∧
+      (∀ u : Fin units, (res.1.out1.get u).Finite ∧ numerical32 (res.1.out1.get u) = 0) ∧
+      (∀ u : Fin units, (res.1.out2.get u).Finite ∧ numerical32 (res.1.out2.get u) = 0) := by
+  have hUnit : ∀ u : Fin units,
+      let r := (Acorn.DiagonalRtu.linearUnitStepCosted .tanh params rtu x u).val
+      ((r.h1.value = Binary32.zero ∨ r.h1.value = Binary32.zero.negate) ∧
+        (r.h2.value = Binary32.zero ∨ r.h2.value = Binary32.zero.negate)) ∧
+      (r.out1.Finite ∧ numerical32 r.out1 = 0) ∧
+      (r.out2.Finite ∧ numerical32 r.out2 = 0) := fun u => by
+    let dyn := UnitDynamics.compute (params.nuLog.get u) (params.thetaLog.get u)
+    have hPre1 := linearPre1_zero_of_zero dyn (hDynFin u) (rtu.h1.get u).value (rtu.h2.get u).value
+      (b32_zero_or_negZero_num _ (hRtu.1 u)) (b32_zero_or_negZero_num _ (hRtu.2 u))
+      (Acorn.DiagonalRtu.dotProduct64 (params.wx1.get u) x)
+      (dotProduct64_zero_rhs (params.wx1.get u) x hx)
+    have hPre2 := linearPre2_zero_of_zero dyn (hDynFin u) (rtu.h1.get u).value (rtu.h2.get u).value
+      (b32_zero_or_negZero_num _ (hRtu.1 u)) (b32_zero_or_negZero_num _ (hRtu.2 u))
+      (Acorn.DiagonalRtu.dotProduct64 (params.wx2.get u) x)
+      (dotProduct64_zero_rhs (params.wx2.get u) x hx)
+    have hN1 := narrow_zero_of_num64 _ hPre1.1 hPre1.2
+    have hN2 := narrow_zero_of_num64 _ hPre2.1 hPre2.2
+    have hFb1 : (Acorn.DiagonalRtu.Finite32.orFallback (rtu.h1.get u)
+        (Conversion.narrow (linearPre1 dyn (Conversion.widen (rtu.h1.get u).value)
+          (Conversion.widen (rtu.h2.get u).value)
+          (Acorn.DiagonalRtu.dotProduct64 (params.wx1.get u) x)))).value =
+        Conversion.narrow (linearPre1 dyn (Conversion.widen (rtu.h1.get u).value)
+          (Conversion.widen (rtu.h2.get u).value)
+          (Acorn.DiagonalRtu.dotProduct64 (params.wx1.get u) x)) := by
+      unfold Acorn.DiagonalRtu.Finite32.orFallback
+      exact congrArg Acorn.DiagonalRtu.Finite32.value (dite_eq_left hN1.1)
+    have hFb2 : (Acorn.DiagonalRtu.Finite32.orFallback (rtu.h2.get u)
+        (Conversion.narrow (linearPre2 dyn (Conversion.widen (rtu.h1.get u).value)
+          (Conversion.widen (rtu.h2.get u).value)
+          (Acorn.DiagonalRtu.dotProduct64 (params.wx2.get u) x)))).value =
+        Conversion.narrow (linearPre2 dyn (Conversion.widen (rtu.h1.get u).value)
+          (Conversion.widen (rtu.h2.get u).value)
+          (Acorn.DiagonalRtu.dotProduct64 (params.wx2.get u) x)) := by
+      unfold Acorn.DiagonalRtu.Finite32.orFallback
+      exact congrArg Acorn.DiagonalRtu.Finite32.value (dite_eq_left hN2.1)
+    have hT1 := tanhWide64_zero_of_num64 _ (Conversion.widen_finite _ hN1.1)
+      (by rw [numerical_widen_exact _ hN1.1, hN1.2])
+    have hT2 := tanhWide64_zero_of_num64 _ (Conversion.widen_finite _ hN2.1)
+      (by rw [numerical_widen_exact _ hN2.1, hN2.2])
+    have hO1 := narrow_zero_of_num64 _ hT1.1 hT1.2
+    have hO2 := narrow_zero_of_num64 _ hT2.1 hT2.2
+    simp only [Acorn.DiagonalRtu.linearUnitStepCosted, PostActivation.eval64,
+      CostedWith.bind_val, CostedWith.op_val, CostedWith.pure_val]
+    have hDot1 : (Acorn.DiagonalRtu.dotProduct64Costed (params.wx1.get u) x).val =
+        Acorn.DiagonalRtu.dotProduct64 (params.wx1.get u) x := rfl
+    have hDot2 : (Acorn.DiagonalRtu.dotProduct64Costed (params.wx2.get u) x).val =
+        Acorn.DiagonalRtu.dotProduct64 (params.wx2.get u) x := rfl
+    change ((_ = _ ∨ _ = _) ∧ (_ = _ ∨ _ = _)) ∧ _ ∧ _
+    rw [hDot1, hDot2]
+    dsimp only [dyn] at hFb1 hFb2 hN1 hN2 hO1 hO2
+    rw [hFb1, hFb2]
+    exact ⟨⟨b32_eq_zero_or_negZero _ hN1.1 hN1.2,
+      b32_eq_zero_or_negZero _ hN2.1 hN2.2⟩, hO1, hO2⟩
+  simp only [Acorn.DiagonalRtu.linearStepCosted, CostedWith.bind_val, CostedWith.ofFn_val,
+    CostedWith.mapVector_val, CostedWith.op_val, CostedWith.pure_val]
+  refine ⟨⟨fun u => ?_, fun u => ?_⟩, fun u => ?_, fun u => ?_⟩
+  · rw [vec_get_map, vec_get_ofFn]; exact (hUnit u).1.1
+  · rw [vec_get_map, vec_get_ofFn]; exact (hUnit u).1.2
+  · rw [vec_get_map, vec_get_ofFn]; exact (hUnit u).2.1
+  · rw [vec_get_map, vec_get_ofFn]; exact (hUnit u).2.2
+
+theorem encodeAndRtuLatent_zeroLatent_of_emptyObs {maxTokens maxScalars : Nat}
+    (cfg : AgentConfig) (state : State cfg) (hRtu : RtuZeroHidden state.rtuState)
     (obs : StructuredObs maxTokens maxScalars) (hObs : obs = emptyObs maxTokens maxScalars) :
-    let fwd := (encodeAndForwardCosted cfg state obs).val
-    fwd.zLatent = Vector.replicate cfg.latentDim zeroLatent ∧
-      fwd.controlFeats = zeroBiasFeatures cfg ∧
-      RtuZeroHidden fwd.nextRtuState :=
-  AgentV2SensitivityTrunk.encodeAndForward_zeroLatent_of_emptyObs cfg hAct state
-    (fun u =>
-      let h := unitDynamics_finite_and_contractive
-        (state.rtuParams.nuLog.get u) (state.rtuParams.thetaLog.get u)
-      ⟨h.2.2.2.2.2.1, h.2.2.2.2.2.2.1, h.2.2.2.2.2.2.2.2.1⟩)
-    hRtu hZero obs hObs
+    let fwd := (encodeAndRtuLatentCosted cfg state obs).val
+    (∀ i : Fin cfg.latentDim,
+      (fwd.zLatent.get i).value = Binary32.zero ∨
+        (fwd.zLatent.get i).value = Binary32.zero.negate) ∧
+      RtuZeroHidden fwd.nextRtuState := by
+  subst hObs
+  have hObsZ : ∀ j : Fin cfg.obsDim,
+      ((unitScalarVecToBinary32 (encodeObs cfg (emptyObs maxTokens maxScalars))).get j).Finite ∧
+        numerical32 ((unitScalarVecToBinary32
+          (encodeObs cfg (emptyObs maxTokens maxScalars))).get j) = 0 := fun j => by
+    unfold unitScalarVecToBinary32
+    have hG : (Vector.ofFn fun i : Fin cfg.obsDim =>
+        ((encodeObs cfg (emptyObs maxTokens maxScalars)).get i).value).get j = Binary32.zero := by
+      rw [vec_get_ofFn, encodeObs_empty_zero]; rfl
+    rw [hG]; exact ⟨binary32_zero_finite, binary32_zero_numerical⟩
+  have hDynFin : ∀ u : Fin cfg.rtuUnits,
+      let dyn := UnitDynamics.compute (state.rtuParams.nuLog.get u) (state.rtuParams.thetaLog.get u)
+      dyn.g.Finite ∧ dyn.phi.Finite ∧ dyn.gamma.Finite := fun u =>
+    let h := unitDynamics_finite_and_contractive
+      (state.rtuParams.nuLog.get u) (state.rtuParams.thetaLog.get u)
+    ⟨h.2.2.2.2.2.1, h.2.2.2.2.2.2.1, h.2.2.2.2.2.2.2.2.1⟩
+  have hRtuStep := rtu_linearStep_zero_of_zero state.rtuParams hDynFin state.rtuState hRtu _ hObsZ
+  have hNextRtu : RtuZeroHidden
+      (encodeAndRtuLatentCosted cfg state (emptyObs maxTokens maxScalars)).val.nextRtuState := by
+    rw [encodeAndRtuLatent_nextRtuState_eq]
+    exact hRtuStep.1
+  refine ⟨fun i => ?_, hNextRtu⟩
+  rw [encodeAndRtuLatent_zLatent_get]
+  dsimp only
+  split
+  · rename_i hj
+    have hO := hRtuStep.2.1 ⟨i.val, hj⟩
+    rcases b32_eq_zero_or_negZero _ hO.1 hO.2 with hEq | hEq
+    · rw [hEq]; left; decide
+    · rw [hEq]; right; decide
+  · rename_i hj
+    have hLt : i.val - cfg.rtuUnits < cfg.rtuUnits := by
+      have h := i.isLt; unfold AgentConfig.latentDim AgentConfig.rtuFeatureDim at h; omega
+    have hO := hRtuStep.2.2 ⟨i.val - cfg.rtuUnits, hLt⟩
+    rcases b32_eq_zero_or_negZero _ hO.1 hO.2 with hEq | hEq
+    · rw [hEq]; left; decide
+    · rw [hEq]; right; decide
 
 private theorem q_abs_ge_of_sub {x y c e : ℚ} (hSub : |x - y| ≤ e) (hy : c ≤ |y|) :
     c - e ≤ |x| :=
@@ -131,12 +270,6 @@ private theorem realTanh_abs_le_abs (r : ℝ) : |realTanh r| ≤ |r| := by
   rw [realTanh_eq_neg_exp]
   have hDen : (0 : ℝ) < 1 + Real.exp (-(2 * |r|)) := add_pos zero_lt_one (Real.exp_pos _)
   rw [div_le_iff₀ hDen, mul_add, mul_one]
-  have hE : 1 - 2 * |r| ≤ Real.exp (-(2 * |r|)) := by
-    rw [sub_eq_add_neg, add_comm]; exact Real.add_one_le_exp _
-  have hSub : (1 : ℝ) - Real.exp (-(2 * |r|)) ≤ 2 * |r| := by
-    have := sub_le_sub_left hE 1; rwa [sub_sub_cancel] at this
-  have hE1 : Real.exp (-(2 * |r|)) ≤ 1 := by
-    rw [Real.exp_le_one_iff]; exact neg_nonpos.mpr (mul_nonneg zero_le_two hPos)
   have hMono : MonotoneOn (fun x : ℝ => x * (1 + Real.exp (-(2 * x))) - (1 - Real.exp (-(2 * x))))
       (Set.Ici 0) := by
     apply monotoneOn_of_deriv_nonneg (convex_Ici 0)
@@ -156,7 +289,6 @@ private theorem realTanh_abs_le_abs (r : ℝ) : |realTanh r| ≤ |r| := by
         ((hasDerivAt_id' x).mul (hExp.const_add 1)).sub (hExp.const_sub 1)
       rw [hD.deriv]
       rw [interior_Ici] at hx
-      have hxNN : 0 ≤ x := le_of_lt hx
       have hKey : (1 : ℝ) - (1 + 2 * x) * Real.exp (-(2 * x)) ≥ 0 := by
         have hP : 1 + 2 * x ≤ Real.exp (2 * x) := by
           rw [add_comm]; exact Real.add_one_le_exp (2 * x)
@@ -169,71 +301,31 @@ private theorem realTanh_abs_le_abs (r : ℝ) : |realTanh r| ≤ |r| := by
   rw [mul_zero, neg_zero, Real.exp_zero, zero_mul, sub_self, sub_zero] at h0
   linarith
 
-private theorem b32_zero_or_negZero_num (x : Binary32)
-    (h : x = Binary32.zero ∨ x = Binary32.zero.negate) : numerical32 x = 0 := by
-  rcases h with rfl | rfl
-  · exact binary32_zero_numerical
-  · decide
+private theorem v2InitialNuLog0_spec :
+    Portable.expSaturation (v2InitialNuLog 0).value = none ∧
+    numerical32 (v2InitialNuLog 0).value = 3 / 2 := by
+  refine ⟨by decide, ?_⟩
+  have h : numerical32 (⟨0x3fc00000⟩ : Binary32) = (1 : ℚ) * 12582912 * (2 : ℚ) ^ (-23 : Int) :=
+    rfl
+  change numerical32 (⟨0x3fc00000⟩ : Binary32) = 3 / 2
+  rw [h]; norm_num
 
-private theorem v2InitialNuLog_spec (u : Nat) :
-    Portable.expSaturation (v2InitialNuLog u).value = none ∧
-    (-(5 / 2 : ℚ) ≤ numerical32 (v2InitialNuLog u).value ∧
-      numerical32 (v2InitialNuLog u).value ≤ 3 / 2) ∧
-    (u = 0 → numerical32 (v2InitialNuLog u).value = 3 / 2) := by
-  have hMod : u % 8 = 0 ∨ u % 8 = 1 ∨ u % 8 = 2 ∨ u % 8 = 3 ∨
-      u % 8 = 4 ∨ u % 8 = 5 ∨ u % 8 = 6 ∨ u % 8 = 7 := by omega
-  rcases hMod with h | h | h | h | h | h | h | h
-  · refine ⟨by unfold v2InitialNuLog; rw [h]; decide, ?_, fun _ => ?_⟩
-    · have hV : numerical32 (v2InitialNuLog u).value = 3 / 2 := by
-        unfold v2InitialNuLog; rw [h]; decide +kernel
-      rw [hV]; norm_num
-    · unfold v2InitialNuLog; rw [h]; decide +kernel
-  · refine ⟨by unfold v2InitialNuLog; rw [h]; decide, ?_, fun hu => by omega⟩
-    have hV : numerical32 (v2InitialNuLog u).value = 1 := by
-      unfold v2InitialNuLog; rw [h]; decide +kernel
-    rw [hV]; norm_num
-  · refine ⟨by unfold v2InitialNuLog; rw [h]; decide, ?_, fun hu => by omega⟩
-    have hV : numerical32 (v2InitialNuLog u).value = 1 / 2 := by
-      unfold v2InitialNuLog; rw [h]; decide +kernel
-    rw [hV]; norm_num
-  · refine ⟨by unfold v2InitialNuLog; rw [h]; decide, ?_, fun hu => by omega⟩
-    have hV : numerical32 (v2InitialNuLog u).value = 1 / 4 := by
-      unfold v2InitialNuLog; rw [h]; decide +kernel
-    rw [hV]; norm_num
-  · refine ⟨by unfold v2InitialNuLog; rw [h]; decide, ?_, fun hu => by omega⟩
-    have hV : numerical32 (v2InitialNuLog u).value = -(1 / 2) := by
-      unfold v2InitialNuLog; rw [h]; decide +kernel
-    rw [hV]; norm_num
-  · refine ⟨by unfold v2InitialNuLog; rw [h]; decide, ?_, fun hu => by omega⟩
-    have hV : numerical32 (v2InitialNuLog u).value = -1 := by
-      unfold v2InitialNuLog; rw [h]; decide +kernel
-    rw [hV]; norm_num
-  · refine ⟨by unfold v2InitialNuLog; rw [h]; decide, ?_, fun hu => by omega⟩
-    have hV : numerical32 (v2InitialNuLog u).value = -(3 / 2) := by
-      unfold v2InitialNuLog; rw [h]; decide +kernel
-    rw [hV]; norm_num
-  · refine ⟨by unfold v2InitialNuLog; rw [h]; decide, ?_, fun hu => by omega⟩
-    have hV : numerical32 (v2InitialNuLog u).value = -(5 / 2) := by
-      unfold v2InitialNuLog; rw [h]; decide +kernel
-    rw [hV]; norm_num
-
-private theorem v2InitialRtuDyn_gamma_bounds (u : Nat) :
-    let dyn := UnitDynamics.compute (v2InitialNuLog u) ThetaLogParam.default
+private theorem v2InitialRtuDyn0_gamma_bounds :
+    let dyn := UnitDynamics.compute (v2InitialNuLog 0) ThetaLogParam.default
     dyn.gamma.Finite ∧ (37 / 100 : ℚ) ≤ numerical64 dyn.gamma ∧
-      numerical64 dyn.gamma ≤ 1001 / 1000 ∧
-      (u = 0 → (99 / 100 : ℚ) ≤ numerical64 dyn.gamma) := by
-  obtain ⟨hSat, ⟨hValLo, hValHi⟩, hVal0⟩ := v2InitialNuLog_spec u
-  have hExpW := exp_admitted_wide_rel_error (v2InitialNuLog u).value hSat
-  have hNuEq := Portable.expWide_eq_spec (v2InitialNuLog u).value
+      numerical64 dyn.gamma ≤ 1001 / 1000 := by
+  obtain ⟨hSat, hVal⟩ := v2InitialNuLog0_spec
+  have hExpW := exp_admitted_wide_rel_error (v2InitialNuLog 0).value hSat
+  have hNuEq := Portable.expWide_eq_spec (v2InitialNuLog 0).value
   dsimp only at hExpW
   rw [← hNuEq] at hExpW
-  let nu := Portable.expWide (v2InitialNuLog u).value
-  obtain ⟨hE52, hE32Lo, hE32Hi⟩ := exp_neg52_and_32_bounds
-  have hExpLo : ((8 / 100 : ℚ) : ℝ) ≤ Real.exp (numerical32 (v2InitialNuLog u).value : ℝ) :=
-    hE52.trans (Real.exp_le_exp.mpr (r_of_q hValLo))
-  have hExpHi : Real.exp (numerical32 (v2InitialNuLog u).value : ℝ) ≤ ((5 : ℚ) : ℝ) :=
-    (Real.exp_le_exp.mpr (r_of_q hValHi)).trans hE32Hi
-  have hEps41 : (2 : ℝ) ^ (-41 : Int) * Real.exp (numerical32 (v2InitialNuLog u).value : ℝ) ≤
+  let nu := Portable.expWide (v2InitialNuLog 0).value
+  obtain ⟨_, hE32Lo, hE32Hi⟩ := exp_neg52_and_32_bounds
+  have hExpLo : ((8 / 100 : ℚ) : ℝ) ≤ Real.exp (numerical32 (v2InitialNuLog 0).value : ℝ) := by
+    rw [hVal]; exact (by norm_num : ((8 / 100 : ℚ) : ℝ) ≤ ((4 : ℚ) : ℝ)).trans hE32Lo
+  have hExpHi : Real.exp (numerical32 (v2InitialNuLog 0).value : ℝ) ≤ ((5 : ℚ) : ℝ) := by
+    rw [hVal]; exact hE32Hi
+  have hEps41 : (2 : ℝ) ^ (-41 : Int) * Real.exp (numerical32 (v2InitialNuLog 0).value : ℝ) ≤
       ((1 / 1000000000 : ℚ) : ℝ) :=
     (mul_le_mul_of_nonneg_left hExpHi (by norm_num)).trans (by norm_num)
   have hNuErrB := abs_le.mp (hExpW.2.2.trans hEps41)
@@ -320,53 +412,7 @@ private theorem v2InitialRtuDyn_gamma_bounds (u : Nat) :
   dsimp only
   unfold UnitDynamics.compute
   dsimp only
-  refine ⟨hG.1, hGLo, hGHi, fun hu0 => ?_⟩
-  have hExp0 : ((4 : ℚ) : ℝ) ≤ Real.exp (numerical32 (v2InitialNuLog u).value : ℝ) := by
-    rw [hVal0 hu0]; exact hE32Lo
-  have hNu0 : (399 / 100 : ℚ) ≤ numerical64 nu := Rat.cast_le (K := ℝ).mp
-    ((r_of_q (by norm_num : (399 / 100 : ℚ) ≤ 4 - 1 / 1000000000)).trans
-      (by
-        rw [Rat.cast_sub]
-        exact (sub_le_sub_right hExp0 _).trans
-          (sub_le_iff_le_add.mpr (neg_le_sub_iff_le_add.mp hNuErrB.1))))
-  have h2Nu0 : (79 / 10 : ℚ) ≤ numerical64 twoNu := by
-    have hM : (798 / 100 : ℚ) ≤ 2 * numerical64 nu :=
-      (by norm_num : (798 / 100 : ℚ) ≤ 2 * (399 / 100)).trans
-        (mul_le_mul_of_nonneg_left hNu0 zero_le_two)
-    exact (by norm_num : (79 / 10 : ℚ) ≤ 798 / 100 - 1 / 137438953472).trans
-      ((sub_le_sub_right hM _).trans
-        (sub_le_iff_le_add.mpr (neg_le_sub_iff_le_add.mp h2NuB.1)))
-  have hS0R : ((99 / 100 : ℚ) : ℝ) ≤ (numerical64 s : ℝ) := by
-    have hP : ((200 : ℚ) : ℝ) ≤ Real.exp (numerical64 twoNu : ℝ) := by
-      have hGe7 : (7 : ℝ) ≤ (numerical64 twoNu : ℝ) :=
-        (by norm_num : (7 : ℝ) ≤ ((79 / 10 : ℚ) : ℝ)).trans (r_of_q h2Nu0)
-      have hE7 : Real.exp 1 ^ 7 ≤ Real.exp (numerical64 twoNu : ℝ) := by
-        rw [← Real.exp_nat_mul, Nat.cast_ofNat, mul_one]; exact Real.exp_le_exp.mpr hGe7
-      exact (by norm_num : ((200 : ℚ) : ℝ) ≤ ((271 / 100 : ℚ) : ℝ) ^ 7).trans
-        ((pow_le_pow_left₀ (by norm_num) exp_one_lo_hi.1 7).trans hE7)
-    have hE : Real.exp (-(numerical64 twoNu : ℝ)) ≤ ((1 / 200 : ℚ) : ℝ) := by
-      rw [Real.exp_neg, inv_eq_one_div, div_le_iff₀ (Real.exp_pos _)]
-      exact (by norm_num : (1 : ℝ) ≤ ((1 / 200 : ℚ) : ℝ) * ((200 : ℚ) : ℝ)).trans
-        (mul_le_mul_of_nonneg_left hP (by norm_num))
-    have h1mE : ((199 / 200 : ℚ) : ℝ) ≤ 1 - Real.exp (-(numerical64 twoNu : ℝ)) := by
-      have h := sub_le_sub_left hE 1
-      have hC : ((199 / 200 : ℚ) : ℝ) ≤ 1 - ((1 / 200 : ℚ) : ℝ) := by norm_num
-      exact hC.trans h
-    exact (r_of_q (by norm_num : (99 / 100 : ℚ) ≤ 199 / 200 - 1 / 100000000)).trans
-      (by
-        rw [Rat.cast_sub]
-        exact (sub_le_sub_right h1mE _).trans
-          (sub_le_iff_le_add.mpr (neg_le_sub_iff_le_add.mp hSB.1)))
-  have hSqrt0 : ((994 / 1000 : ℚ) : ℝ) ≤ Real.sqrt (numerical64 s : ℝ) := by
-    have h2 := Real.sqrt_le_sqrt
-      ((by norm_num : ((994 / 1000 : ℚ) : ℝ) ^ 2 ≤ ((99 / 100 : ℚ) : ℝ)).trans hS0R)
-    rwa [Real.sqrt_sq (by norm_num : (0 : ℝ) ≤ ((994 / 1000 : ℚ) : ℝ))] at h2
-  exact Rat.cast_le (K := ℝ).mp
-    ((r_of_q (by norm_num : (99 / 100 : ℚ) ≤ 994 / 1000 - 1 / 1000000000)).trans
-      (by
-        rw [Rat.cast_sub]
-        exact (sub_le_sub_right hSqrt0 _).trans
-          (sub_le_iff_le_add.mpr (neg_le_sub_iff_le_add.mp hGErrB.1))))
+  exact ⟨hG.1, hGLo, hGHi⟩
 
 private theorem encodeObs_singleToken_entries {maxTokens maxScalars : Nat} (cfg : AgentConfig)
     (hTok : 0 < maxTokens) (word : Features.SensorWord) :
@@ -389,25 +435,26 @@ private theorem encodeObs_singleToken_entries {maxTokens maxScalars : Nat} (cfg 
   have hTokAcc : accumTokensVal cfg.tokenBuckets cfg.tokenBucketsPos
       (singleTokenObs (maxScalars := maxScalars) hTok word).tokens =
       (Vector.replicate cfg.tokenBuckets PortableTrig.zero64).set bt.val
-        (PortableTrig.zero64.add (tokenContribution64 word)) bt.isLt := by
+        (PortableTrig.zero64.add (Acorn.V2.Agent.tokenContribution64 word)) bt.isLt := by
     unfold accumTokensVal singleTokenObs
     simp only [List.foldl_cons, List.foldl_nil]
     have hRep : (Vector.replicate cfg.tokenBuckets PortableTrig.zero64).get bt =
         PortableTrig.zero64 := Vector.getElem_replicate bt.isLt
     change (Vector.replicate cfg.tokenBuckets PortableTrig.zero64).set bt.val
       (((Vector.replicate cfg.tokenBuckets PortableTrig.zero64).get bt).add
-        (tokenContribution64 word)) bt.isLt = _
+        (Acorn.V2.Agent.tokenContribution64 word)) bt.isLt = _
     rw [hRep]
   constructor
   · have hGet : (encodeObs cfg (singleTokenObs (maxScalars := maxScalars) hTok word)).get b =
-        narrowTanh64 (PortableTrig.zero64.add (tokenContribution64 word)) := by
+        Acorn.V2.Agent.narrowTanh64
+          (PortableTrig.zero64.add (Acorn.V2.Agent.tokenContribution64 word)) := by
       have h1 := encodeObs_get_token cfg (singleTokenObs (maxScalars := maxScalars) hTok word) bt
       rw [h1, hTokAcc]
-      exact congrArg narrowTanh64 (Vector.getElem_set_self bt.isLt)
+      exact congrArg Acorn.V2.Agent.narrowTanh64 (Vector.getElem_set_self bt.isLt)
     rw [hGet]
     obtain ⟨hcF, hcLo, hcHi⟩ := tokenContribution64_bounds word
     have hAdd := b64_add_zero_l _ _ b64_zero_fin hcF b64_zero_num (hcHi.trans (by norm_num))
-    let x := PortableTrig.zero64.add (tokenContribution64 word)
+    let x := PortableTrig.zero64.add (Acorn.V2.Agent.tokenContribution64 word)
     obtain ⟨hyF, hyLo, hyHi, hyErr⟩ := tanhWide64_finite_bounds_and_error x hAdd.1
     let y := PortableTrig.tanhWide64 x
     have hTanhLo : ((3 / 8 : ℚ) : ℝ) ≤ |realTanh (numerical64 x : ℝ)| := by
@@ -434,8 +481,8 @@ private theorem encodeObs_singleToken_entries {maxTokens maxScalars : Nat} (cfg 
         (by have h := Rat.cast_le (K := ℝ).mpr hyHi; rwa [Rat.cast_one] at h))
     have hCont : unitSigned.Contains (Conversion.narrow y) :=
       unitSigned_contains_of_bounds (Conversion.narrow y) hN.1 hNLo hNHi
-    have hProj : (narrowTanh64 x).value = Conversion.narrow y := by
-      unfold narrowTanh64; exact unitSigned.saturate_identity _ hCont
+    have hProj : (Acorn.V2.Agent.narrowTanh64 x).value = Conversion.narrow y := by
+      unfold Acorn.V2.Agent.narrowTanh64; exact unitSigned.saturate_identity _ hCont
     rw [hProj]
     have hAbsQ : (3 / 8 : ℚ) - 3 / 100000000 ≤ |numerical64 y| :=
       Rat.cast_le (K := ℝ).mp (by rw [Rat.cast_abs]; exact hyAbsR)
@@ -456,8 +503,8 @@ private theorem encodeObs_singleToken_entries {maxTokens maxScalars : Nat} (cfg 
       rw [hIdx, hTokAcc] at h1
       have hNeVal : j.val ≠ bt.val := fun h => hNe (Fin.ext h)
       have hGet : ((Vector.replicate cfg.tokenBuckets PortableTrig.zero64).set bt.val
-          (PortableTrig.zero64.add (tokenContribution64 word)) bt.isLt).get ⟨j.val, hT⟩ =
-          PortableTrig.zero64 := by
+          (PortableTrig.zero64.add (Acorn.V2.Agent.tokenContribution64 word)) bt.isLt).get
+            ⟨j.val, hT⟩ = PortableTrig.zero64 := by
         change ((Vector.replicate cfg.tokenBuckets PortableTrig.zero64).set bt.val
           _ bt.isLt)[j.val]'hT = _
         rw [Vector.getElem_set_ne bt.isLt hT (Ne.symm hNeVal), Vector.getElem_replicate hT]
@@ -498,36 +545,28 @@ private theorem encodeObs_singleToken_entries {maxTokens maxScalars : Nat} (cfg 
         rw [hRep, narrowTanh64_zero_eq] at h1
         exact h1
 
-private theorem rtuUnit_singleToken_bounds {d : Nat} (uIdx : Nat) (obs32 : Vector Binary32 d)
-    (b : Fin d)
+private theorem rtuUnit0_singleToken_bounds {d : Nat} (obs32 : Vector Binary32 d) (b : Fin d)
     (hObsB : (obs32.get b).Finite ∧
       (3 / 8 : ℚ) - 1 / 10000 ≤ |numerical32 (obs32.get b)| ∧
       |numerical32 (obs32.get b)| ≤ 77 / 100)
     (hObsZ : ∀ j : Fin d, j ≠ b → obs32.get j = Binary32.zero)
-    (isSecond : Bool) (h1 h2 : Acorn.DiagonalRtu.Finite32)
+    (h1 h2 : Acorn.DiagonalRtu.Finite32)
     (hh1 : h1.value = Binary32.zero ∨ h1.value = Binary32.zero.negate)
     (hh2 : h2.value = Binary32.zero ∨ h2.value = Binary32.zero.negate)
     (row : Vector Acorn.DiagonalRtu.Finite32 d)
     (hRow : ∃ w : UInt64, row.get b = v2NonZeroRtuWeight w) :
-    let dyn := UnitDynamics.compute (v2InitialNuLog uIdx) ThetaLogParam.default
-    let obsAbs : ℚ := |numerical32 (obs32.get b)|
+    let dyn := UnitDynamics.compute (v2InitialNuLog 0) ThetaLogParam.default
     let u := Acorn.DiagonalRtu.dotProduct64 row obs32
-    let pre := if isSecond then
-        linearPre2 dyn (Conversion.widen h1.value) (Conversion.widen h2.value) u
-      else
-        linearPre1 dyn (Conversion.widen h1.value) (Conversion.widen h2.value) u
-    let hNext := Acorn.DiagonalRtu.Finite32.orFallback (if isSecond then h2 else h1)
-      (Conversion.narrow pre)
+    let pre := linearPre1 dyn (Conversion.widen h1.value) (Conversion.widen h2.value) u
+    let hNext := Acorn.DiagonalRtu.Finite32.orFallback h1 (Conversion.narrow pre)
     let out := Conversion.narrow (PortableTrig.tanhWide64 (Conversion.widen hNext.value))
-    out.Finite ∧
-      (uIdx = 0 → (277 / 1000 : ℚ) * obsAbs - 1 / 50000 ≤ |numerical32 out|) ∧
-      |numerical32 out| ≤ (1001 / 1000 : ℚ) * obsAbs + 1 / 50000 ∧
-      (1 / 16 : ℚ) ≤ |numerical32 out| ∧ |numerical32 out| ≤ 4 / 5 := by
-  intro dyn obsAbs u pre hNext out
-  have hDynB := v2InitialRtuDyn_gamma_bounds uIdx
-  have hDynAll := unitDynamics_finite_and_contractive (v2InitialNuLog uIdx) ThetaLogParam.default
+    out.Finite ∧ (1 / 16 : ℚ) ≤ |numerical32 out| ∧ |numerical32 out| ≤ 4 / 5 := by
+  intro dyn u pre hNext out
+  have hDynB := v2InitialRtuDyn0_gamma_bounds
+  have hDynAll := unitDynamics_finite_and_contractive (v2InitialNuLog 0) ThetaLogParam.default
   have hGamPos : 0 < numerical64 dyn.gamma := lt_of_lt_of_le (by norm_num) hDynB.2.1
   have hGamNN : 0 ≤ numerical64 dyn.gamma := le_of_lt hGamPos
+  let obsAbs : ℚ := |numerical32 (obs32.get b)|
   have hObs37 : (3749 / 10000 : ℚ) ≤ obsAbs :=
     (by norm_num : (3749 / 10000 : ℚ) ≤ 3 / 8 - 1 / 10000).trans hObsB.2.1
   have hObsLe1 : obsAbs ≤ 1 := hObsB.2.2.trans (by norm_num)
@@ -536,7 +575,7 @@ private theorem rtuUnit_singleToken_bounds {d : Nat} (uIdx : Nat) (obs32 : Vecto
     (by norm_num : (138 / 1000 : ℚ) ≤ (37 / 100) * (3749 / 10000)).trans
       (mul_le_mul hDynB.2.1 hObs37 (by norm_num) hGamNN)
   have hcAbsLeObs : cAbs ≤ (1001 / 1000 : ℚ) * obsAbs :=
-    mul_le_mul_of_nonneg_right hDynB.2.2.1 (abs_nonneg _)
+    mul_le_mul_of_nonneg_right hDynB.2.2 (abs_nonneg _)
   have hcAbsHi : cAbs ≤ 775 / 1000 :=
     hcAbsLeObs.trans ((mul_le_mul_of_nonneg_left hObsB.2.2 (by norm_num)).trans (by norm_num))
   rcases hRow with ⟨w, hw⟩
@@ -566,34 +605,24 @@ private theorem rtuUnit_singleToken_bounds {d : Nat} (uIdx : Nat) (obs32 : Vecto
     huAbsHi.trans ((add_le_add_left hObsLe1 _).trans (by norm_num))
   have hGamULe : |numerical64 dyn.gamma * numerical64 u| ≤ 3 := by
     rw [abs_mul, abs_of_pos hGamPos]
-    exact (mul_le_mul hDynB.2.2.1 huLe2 (abs_nonneg _) (by norm_num)).trans (by norm_num)
+    exact (mul_le_mul hDynB.2.2 huLe2 (abs_nonneg _) (by norm_num)).trans (by norm_num)
   have hGMul := binary64_mul_finite_error dyn.gamma u hDynB.1 hDot.1 (hGamULe.trans (by norm_num))
   have hPreEq : pre.Finite ∧ numerical64 pre = numerical64 (dyn.gamma.mul u) := by
     have h1F : (Conversion.widen h1.value).Finite := Conversion.widen_finite _ h1.finite
     have h2F : (Conversion.widen h2.value).Finite := Conversion.widen_finite _ h2.finite
     have h1Z : numerical64 (Conversion.widen h1.value) = 0 := by
-      rw [numerical_widen_exact _ h1.finite]; exact b32_zero_or_negZero_num _ hh1
+      rw [numerical_widen_exact _ h1.finite]; exact (b32_zero_or_negZero_num _ hh1).2
     have h2Z : numerical64 (Conversion.widen h2.value) = 0 := by
-      rw [numerical_widen_exact _ h2.finite]; exact b32_zero_or_negZero_num _ hh2
+      rw [numerical_widen_exact _ h2.finite]; exact (b32_zero_or_negZero_num _ hh2).2
     have m1 := b64_mul_zero_r dyn.g (Conversion.widen h1.value) hDynAll.2.2.2.2.2.1 h1F h1Z
     have m2 := b64_mul_zero_r dyn.phi (Conversion.widen h2.value) hDynAll.2.2.2.2.2.2.1 h2F h2Z
     have m3B : |numerical64 (dyn.gamma.mul u)| ≤ 4000 :=
       (q_abs_le_of_sub hGMul.2 hGamULe).trans (by norm_num)
-    cases isSecond
-    · change (linearPre1 dyn (Conversion.widen h1.value) (Conversion.widen h2.value) u).Finite ∧
-        _
-      unfold linearPre1
-      have s1 := b64_sub_zero_zero _ _ m1.1 m2.1 m1.2 m2.2
-      exact b64_add_zero_l _ _ s1.1 hGMul.1 s1.2 m3B
-    · change (linearPre2 dyn (Conversion.widen h1.value) (Conversion.widen h2.value) u).Finite ∧
-        _
-      unfold linearPre2
-      have m1' := b64_mul_zero_r dyn.g (Conversion.widen h2.value) hDynAll.2.2.2.2.2.1 h2F h2Z
-      have m2' := b64_mul_zero_r dyn.phi (Conversion.widen h1.value) hDynAll.2.2.2.2.2.2.1 h1F h1Z
-      have s2 := b64_add_zero_l _ _ m1'.1 m2'.1 m1'.2 (by rw [m2'.2, abs_zero]; norm_num)
-      exact b64_add_zero_l _ _ s2.1 hGMul.1 (s2.2.trans m2'.2) m3B
+    unfold pre linearPre1
+    have s1 := b64_sub_zero_zero _ _ m1.1 m2.1 m1.2 m2.2
+    exact b64_add_zero_l _ _ s1.1 hGMul.1 s1.2 m3B
   have hGSmall : numerical64 dyn.gamma * (1 / 137438953472 : ℚ) ≤ 1 / 10000000000 :=
-    (mul_le_mul_of_nonneg_right hDynB.2.2.1 (by norm_num)).trans (by norm_num)
+    (mul_le_mul_of_nonneg_right hDynB.2.2 (by norm_num)).trans (by norm_num)
   have hPreLo : (1 / 2 : ℚ) * cAbs - 1 / 1000000000 ≤ |numerical64 pre| := by
     have hM := mul_le_mul_of_nonneg_left huAbsLo hGamNN
     rw [mul_sub, mul_left_comm (numerical64 dyn.gamma) (1 / 2)] at hM
@@ -630,10 +659,6 @@ private theorem rtuUnit_singleToken_bounds {d : Nat} (uIdx : Nat) (obs32 : Vecto
     have h1 := q_abs_le_of_sub hNH.2 hPreHi
     rw [add_assoc] at h1
     exact h1.trans (add_le_add_right (by norm_num) _)
-  have hhHi78 : |numerical32 h32| ≤ 78 / 100 :=
-    hhHi.trans ((add_le_add_left hcAbsHi _).trans (by norm_num))
-  have hAbsLeR : |(numerical32 h32 : ℝ)| ≤ ((78 / 100 : ℚ) : ℝ) := by
-    rw [← Rat.cast_abs]; exact r_of_q hhHi78
   have hWFin := Conversion.widen_finite h32 hNH.1
   have hWVal := numerical_widen_exact h32 hNH.1
   obtain ⟨hyF, hyLo, hyHi, hyErr⟩ :=
@@ -642,33 +667,6 @@ private theorem rtuUnit_singleToken_bounds {d : Nat} (uIdx : Nat) (obs32 : Vecto
   have hyE : |(numerical64 y : ℝ) - realTanh (numerical32 h32 : ℝ)| ≤
       ((3 / 100000000 : ℚ) : ℝ) := by
     rw [Rat.cast_div, Rat.cast_ofNat, Rat.cast_ofNat, ← hWVal]; exact hyErr
-  have hRealLo : ((56 / 100 : ℚ) : ℝ) * |(numerical32 h32 : ℝ)| ≤
-      |realTanh (numerical32 h32 : ℝ)| := by
-    rw [realTanh_abs_eq]
-    have hR := realTanh_lower_ratio |(numerical32 h32 : ℝ)| (abs_nonneg _)
-    have hDiv : ((56 / 100 : ℚ) : ℝ) * |(numerical32 h32 : ℝ)| ≤
-        |(numerical32 h32 : ℝ)| / (1 + |(numerical32 h32 : ℝ)|) := by
-      rw [le_div_iff₀ (add_pos_of_pos_of_nonneg zero_lt_one (abs_nonneg _))]
-      have h1p : 1 + |(numerical32 h32 : ℝ)| ≤ ((178 / 100 : ℚ) : ℝ) :=
-        (add_le_add_right hAbsLeR 1).trans (by norm_num)
-      have hM : ((56 / 100 : ℚ) : ℝ) * (1 + |(numerical32 h32 : ℝ)|) ≤ 1 :=
-        (mul_le_mul_of_nonneg_left h1p (by norm_num)).trans (by norm_num)
-      rw [mul_right_comm]
-      exact (mul_le_mul_of_nonneg_right hM (abs_nonneg _)).trans_eq (one_mul _)
-    exact hDiv.trans hR
-  have hyAbsLo : (56 / 100 : ℚ) * ((1 / 2 : ℚ) * cAbs) - 1 / 100000 ≤ |numerical64 y| := by
-    have h1 := r_abs_ge_of_sub hyE hRealLo
-    have hLoR : (((1 / 2 : ℚ) * cAbs - 1 / 500000 : ℚ) : ℝ) ≤
-        |(numerical32 h32 : ℝ)| := by
-      rw [← Rat.cast_abs]; exact r_of_q hhLo
-    have hM := mul_le_mul_of_nonneg_left hLoR (by norm_num : (0 : ℝ) ≤ ((56 / 100 : ℚ) : ℝ))
-    rw [Rat.cast_sub, mul_sub] at hM
-    have h2 := (sub_le_sub_right hM _).trans h1
-    rw [sub_sub, ← Rat.cast_mul, ← Rat.cast_mul, ← Rat.cast_add] at h2
-    exact Rat.cast_le (K := ℝ).mp (by
-      rw [Rat.cast_sub, Rat.cast_abs]
-      exact (sub_le_sub_left (r_of_q (by norm_num :
-        (56 / 100 : ℚ) * (1 / 500000) + 3 / 100000000 ≤ 1 / 100000)) _).trans h2)
   have hyAbsHi : |numerical64 y| ≤ (1001 / 1000 : ℚ) * obsAbs + 1 / 100000 := by
     have h1 := r_abs_le_of_sub hyE (realTanh_abs_le_abs (numerical32 h32 : ℝ))
     have hHiR : |(numerical32 h32 : ℝ)| ≤ (((1001 / 1000 : ℚ) * obsAbs + 1 / 500000 : ℚ) : ℝ) := by
@@ -680,11 +678,6 @@ private theorem rtuUnit_singleToken_bounds {d : Nat} (uIdx : Nat) (obs32 : Vecto
       exact h2.trans (add_le_add_right (r_of_q (by norm_num :
         (1 / 500000 : ℚ) + 3 / 100000000 ≤ 1 / 100000)) _))
   have hOutN := narrow_error_of_abs_le y hyF ((abs_le.mpr ⟨hyLo, hyHi⟩).trans (by norm_num))
-  have hOutLo : (56 / 100 : ℚ) * ((1 / 2 : ℚ) * cAbs) - 1 / 50000 ≤
-      |numerical32 (Conversion.narrow y)| := by
-    have h1 := q_abs_ge_of_sub hOutN.2 hyAbsLo
-    rw [sub_sub] at h1
-    exact (sub_le_sub_left (by norm_num) _).trans h1
   have hOutHi : |numerical32 (Conversion.narrow y)| ≤ (1001 / 1000 : ℚ) * obsAbs + 1 / 50000 := by
     have h1 := q_abs_le_of_sub hOutN.2 hyAbsHi
     rw [add_assoc] at h1
@@ -721,168 +714,442 @@ private theorem rtuUnit_singleToken_bounds {d : Nat} (uIdx : Nat) (obs32 : Vecto
     change Conversion.narrow (PortableTrig.tanhWide64 (Conversion.widen hNext.value)) = _
     rw [hFb]
   rw [hOutEq]
-  refine ⟨hOutN.1, fun hu0 => ?_, hOutHi, hOut116, hOut45⟩
-  have hG0 := hDynB.2.2.2 hu0
-  have hC0 : (99 / 100 : ℚ) * obsAbs ≤ cAbs :=
-    mul_le_mul_of_nonneg_right hG0 (abs_nonneg _)
-  have h1 : (277 / 1000 : ℚ) * obsAbs ≤ (56 / 100 : ℚ) * ((1 / 2 : ℚ) * cAbs) := by
-    have hM := mul_le_mul_of_nonneg_left
-      (mul_le_mul_of_nonneg_left hC0 (by norm_num : (0 : ℚ) ≤ 1 / 2))
-      (by norm_num : (0 : ℚ) ≤ 56 / 100)
-    rw [← mul_assoc, ← mul_assoc] at hM
-    exact (mul_le_mul_of_nonneg_right
-      (by norm_num : (277 / 1000 : ℚ) ≤ (56 / 100) * (1 / 2) * (99 / 100)) (abs_nonneg _)).trans hM
-  exact (sub_le_sub_right h1 _).trans hOutLo
+  exact ⟨hOutN.1, hOut116, hOut45⟩
 
-private theorem q_rtu_ratio {obsAbs v0 vj : ℚ} (hObsLo : 3749 / 10000 ≤ obsAbs)
-    (h0 : (277 / 1000 : ℚ) * obsAbs - 1 / 50000 ≤ v0)
-    (hj : vj ≤ (1001 / 1000 : ℚ) * obsAbs + 1 / 50000) :
-    vj ≤ (37 / 10 : ℚ) * v0 := by
-  have hM := mul_le_mul_of_nonneg_left h0 (by norm_num : (0 : ℚ) ≤ 37 / 10)
-  rw [mul_sub, ← mul_assoc] at hM
-  have hGap : (1001 / 1000 : ℚ) * obsAbs + 1 / 50000 ≤
-      (37 / 10 : ℚ) * (277 / 1000) * obsAbs - (37 / 10) * (1 / 50000) := by
-    rw [le_sub_iff_add_le, add_assoc]
-    have hDiff : (1 / 50000 : ℚ) + (37 / 10) * (1 / 50000) ≤ (239 / 10000 : ℚ) * obsAbs :=
-      (by norm_num : (1 / 50000 : ℚ) + (37 / 10) * (1 / 50000) ≤
-        (239 / 10000) * (3749 / 10000)).trans
-        (mul_le_mul_of_nonneg_left hObsLo (by norm_num))
-    have hSum : (1001 / 1000 : ℚ) * obsAbs + (239 / 10000 : ℚ) * obsAbs =
-        (37 / 10 : ℚ) * (277 / 1000) * obsAbs := by
-      ring
-    exact (add_le_add_right hDiff _).trans_eq hSum
-  exact (hj.trans hGap).trans hM
-
-private theorem rtuFeats_singleToken_bounds {maxTokens maxScalars : Nat} (cfg : AgentConfig)
+theorem encodeAndRtuLatent_token_sensitive {maxTokens maxScalars : Nat} (cfg : AgentConfig)
     (seed : UInt64) (hTok : 0 < maxTokens) (word : Features.SensorWord) :
-    let feats := (encodeAndRtuCosted cfg (State.initial cfg seed)
-      (singleTokenObs (maxScalars := maxScalars) hTok word)).val.1
-    (∀ j : Fin cfg.rtuFeatureDim,
-      (feats[j]'j.isLt).Finite ∧ (1 / 16 : ℚ) ≤ |numerical32 (feats[j]'j.isLt)| ∧
-        |numerical32 (feats[j]'j.isLt)| ≤ 4 / 5) ∧
-    (∀ j : Fin cfg.rtuFeatureDim,
-      |numerical32 (feats[j]'j.isLt)| ≤
-        (37 / 10 : ℚ) * |numerical32 (feats.get ⟨0, cfg.rtuFeatureDimPos⟩)|) := by
+    let fwdTok := (encodeAndRtuLatentCosted cfg (State.initial cfg seed)
+      (singleTokenObs (maxScalars := maxScalars) hTok word)).val
+    let fwdEmpty := (encodeAndRtuLatentCosted cfg (State.initial cfg seed)
+      (emptyObs maxTokens maxScalars)).val
+    (1 / 16 : ℚ) ≤ |numerical32 (fwdTok.zLatent.get ⟨0, cfg.latentDimPos⟩).value| ∧
+      fwdTok.zLatent ≠ fwdEmpty.zLatent := by
   let s0 := State.initial cfg seed
-  let obs := singleTokenObs (maxScalars := maxScalars) hTok word
+  let obsTok := singleTokenObs (maxScalars := maxScalars) hTok word
   let bt := tokenBucket cfg.tokenBuckets cfg.tokenBucketsPos word
   let b : Fin cfg.obsDim := ⟨bt.val, by unfold AgentConfig.obsDim; omega⟩
   have hObsE := encodeObs_singleToken_entries (maxScalars := maxScalars) cfg hTok word
   dsimp only at hObsE
-  let obs32 := unitScalarVecToBinary32 (encodeObs cfg obs)
+  let obs32 := unitScalarVecToBinary32 (encodeObs cfg obsTok)
   have hObsB : (obs32.get b).Finite ∧
       (3 / 8 : ℚ) - 1 / 10000 ≤ |numerical32 (obs32.get b)| ∧
       |numerical32 (obs32.get b)| ≤ 77 / 100 := by
-    have hG : obs32.get b = ((encodeObs cfg obs).get b).value := by
+    have hG : obs32.get b = ((encodeObs cfg obsTok).get b).value := by
       unfold obs32 unitScalarVecToBinary32; rw [vec_get_ofFn]
     rw [hG]
-    exact ⟨((encodeObs cfg obs).get b).legal.1, hObsE.1.1, hObsE.1.2⟩
+    exact ⟨((encodeObs cfg obsTok).get b).legal.1, hObsE.1.1, hObsE.1.2⟩
   have hObsZ : ∀ j : Fin cfg.obsDim, j ≠ b → obs32.get j = Binary32.zero := fun j hNe => by
-    have hG : obs32.get j = ((encodeObs cfg obs).get j).value := by
+    have hG : obs32.get j = ((encodeObs cfg obsTok).get j).value := by
       unfold obs32 unitScalarVecToBinary32; rw [vec_get_ofFn]
     rw [hG, hObsE.2 j hNe]; rfl
-  let obsAbs : ℚ := |numerical32 (obs32.get b)|
-  have hObsLo : (3749 / 10000 : ℚ) ≤ obsAbs :=
-    (by norm_num : (3749 / 10000 : ℚ) ≤ 3 / 8 - 1 / 10000).trans hObsB.2.1
-  have hEach : ∀ j : Fin cfg.rtuFeatureDim,
-      let v := ((encodeAndRtuCosted cfg s0 obs).val.1).get j
-      v.Finite ∧
-        (j.val = 0 → (277 / 1000 : ℚ) * obsAbs - 1 / 50000 ≤ |numerical32 v|) ∧
-        |numerical32 v| ≤ (1001 / 1000 : ℚ) * obsAbs + 1 / 50000 ∧
-        (1 / 16 : ℚ) ≤ |numerical32 v| ∧ |numerical32 v| ≤ 4 / 5 := fun j => by
-    have hG := encodeAndRtu_feats_get cfg s0 obs j
+  let u0 : Fin cfg.rtuUnits := ⟨0, cfg.rtuUnitsPos⟩
+  have hOut1 :
+      (Acorn.DiagonalRtu.linearStepCosted .tanh s0.rtuParams s0.rtuState obs32).val.1.out1.get u0 =
+      (Acorn.DiagonalRtu.linearUnitStepCosted .tanh s0.rtuParams s0.rtuState obs32
+        u0).val.out1 := by
+    simp only [Acorn.DiagonalRtu.linearStepCosted, CostedWith.bind_val,
+      CostedWith.ofFn_val, CostedWith.mapVector_val, CostedWith.op_val, CostedWith.pure_val]
+    rw [vec_get_map, vec_get_ofFn]
+  have hUnit0 := rtuUnit0_singleToken_bounds obs32 b hObsB hObsZ
+    (s0.rtuState.h1.get u0) (s0.rtuState.h2.get u0)
+    ((State.initial_rtuZeroHidden cfg seed).1 u0) ((State.initial_rtuZeroHidden cfg seed).2 u0)
+    (s0.rtuParams.wx1.get u0) (State.initial_rtuParams_wx1_entry cfg seed u0 b)
+  have hOutEq :
+      (Acorn.DiagonalRtu.linearUnitStepCosted .tanh s0.rtuParams s0.rtuState obs32 u0).val.out1 =
+      let dyn := UnitDynamics.compute (v2InitialNuLog 0) ThetaLogParam.default
+      let u := Acorn.DiagonalRtu.dotProduct64 (s0.rtuParams.wx1.get u0) obs32
+      let pre := linearPre1 dyn (Conversion.widen (s0.rtuState.h1.get u0).value)
+        (Conversion.widen (s0.rtuState.h2.get u0).value) u
+      let hNext := Acorn.DiagonalRtu.Finite32.orFallback (s0.rtuState.h1.get u0)
+        (Conversion.narrow pre)
+      Conversion.narrow (PortableTrig.tanhWide64 (Conversion.widen hNext.value)) := by
+    simp only [Acorn.DiagonalRtu.linearUnitStepCosted, PostActivation.eval64,
+      CostedWith.bind_val, CostedWith.op_val, CostedWith.pure_val]
+    rw [State.initial_rtuParams_nuLog cfg seed u0, State.initial_rtuParams_thetaLog cfg seed u0]
+    rfl
+  have hRawB :
+      let raw := (Acorn.DiagonalRtu.linearStepCosted .tanh s0.rtuParams s0.rtuState
+        obs32).val.1.out1.get u0
+      raw.Finite ∧ (1 / 16 : ℚ) ≤ |numerical32 raw| ∧ |numerical32 raw| ≤ 4 / 5 := by
+    dsimp only; rw [hOut1, hOutEq]; exact hUnit0
+  have hZ0Eq :
+      ((encodeAndRtuLatentCosted cfg s0 obsTok).val.zLatent.get ⟨0, cfg.latentDimPos⟩).value =
+      (Acorn.DiagonalRtu.linearStepCosted .tanh s0.rtuParams s0.rtuState
+        obs32).val.1.out1.get u0 := by
+    rw [encodeAndRtuLatent_zLatent_get]
     dsimp only
-    rw [hG]; dsimp only
-    split
-    · rename_i hj
-      let u : Fin cfg.rtuUnits := ⟨j.val, hj⟩
-      have hOut1 :
-          ((Acorn.DiagonalRtu.linearStepCosted .tanh s0.rtuParams s0.rtuState
-            obs32).val.1.out1[j.val]'hj) =
-          (Acorn.DiagonalRtu.linearUnitStepCosted .tanh s0.rtuParams s0.rtuState
-            obs32 u).val.out1 := by
-        change ((Acorn.DiagonalRtu.linearStepCosted .tanh s0.rtuParams s0.rtuState
-          obs32).val.1.out1.get u) = _
-        simp only [Acorn.DiagonalRtu.linearStepCosted, CostedWith.bind_val,
-          CostedWith.ofFn_val, CostedWith.mapVector_val, CostedWith.op_val, CostedWith.pure_val]
-        rw [vec_get_map, vec_get_ofFn]
-      rw [hOut1]
-      simp only [Acorn.DiagonalRtu.linearUnitStepCosted, PostActivation.eval64,
-        CostedWith.bind_val, CostedWith.op_val, CostedWith.pure_val]
-      rw [State.initial_rtuParams_nuLog cfg seed u, State.initial_rtuParams_thetaLog cfg seed u]
-      have hDot1 : (Acorn.DiagonalRtu.dotProduct64Costed (s0.rtuParams.wx1.get u) obs32).val =
-          Acorn.DiagonalRtu.dotProduct64 (s0.rtuParams.wx1.get u) obs32 := rfl
-      rw [hDot1]
-      simpa only [Bool.false_eq_true, ↓reduceIte] using
-        rtuUnit_singleToken_bounds u.val obs32 b hObsB hObsZ false
-          (s0.rtuState.h1.get u) (s0.rtuState.h2.get u)
-          ((State.initial_rtuZeroHidden cfg seed).1 u) ((State.initial_rtuZeroHidden cfg seed).2 u)
-          (s0.rtuParams.wx1.get u) (State.initial_rtuParams_wx1_entry cfg seed u b)
-    · rename_i hj
-      have hLt : j.val - cfg.rtuUnits < cfg.rtuUnits :=
-        Nat.sub_lt_left_of_lt_add (Nat.le_of_not_lt hj) (Nat.two_mul cfg.rtuUnits ▸ j.isLt)
-      let u : Fin cfg.rtuUnits := ⟨j.val - cfg.rtuUnits, hLt⟩
-      have hOut2 :
-          ((Acorn.DiagonalRtu.linearStepCosted .tanh s0.rtuParams s0.rtuState
-            obs32).val.1.out2[j.val - cfg.rtuUnits]'hLt) =
-          (Acorn.DiagonalRtu.linearUnitStepCosted .tanh s0.rtuParams s0.rtuState
-            obs32 u).val.out2 := by
-        change ((Acorn.DiagonalRtu.linearStepCosted .tanh s0.rtuParams s0.rtuState
-          obs32).val.1.out2.get u) = _
-        simp only [Acorn.DiagonalRtu.linearStepCosted, CostedWith.bind_val,
-          CostedWith.ofFn_val, CostedWith.mapVector_val, CostedWith.op_val, CostedWith.pure_val]
-        rw [vec_get_map, vec_get_ofFn]
-      rw [hOut2]
-      simp only [Acorn.DiagonalRtu.linearUnitStepCosted, PostActivation.eval64,
-        CostedWith.bind_val, CostedWith.op_val, CostedWith.pure_val]
-      rw [State.initial_rtuParams_nuLog cfg seed u, State.initial_rtuParams_thetaLog cfg seed u]
-      have hDot2 : (Acorn.DiagonalRtu.dotProduct64Costed (s0.rtuParams.wx2.get u) obs32).val =
-          Acorn.DiagonalRtu.dotProduct64 (s0.rtuParams.wx2.get u) obs32 := rfl
-      rw [hDot2]
-      have hB := rtuUnit_singleToken_bounds u.val obs32 b hObsB hObsZ true
-        (s0.rtuState.h1.get u) (s0.rtuState.h2.get u)
-        ((State.initial_rtuZeroHidden cfg seed).1 u) ((State.initial_rtuZeroHidden cfg seed).2 u)
-        (s0.rtuParams.wx2.get u) (State.initial_rtuParams_wx2_entry cfg seed u b)
-      simp only [↓reduceIte] at hB
-      have hNe0 : j.val ≠ 0 := by
-        have hPos := cfg.rtuUnitsPos
-        omega
-      exact ⟨hB.1, fun h0 => absurd h0 hNe0, hB.2.2.1, hB.2.2.2.1, hB.2.2.2.2⟩
-  refine ⟨fun j => ⟨(hEach j).1, (hEach j).2.2.2.1, (hEach j).2.2.2.2⟩, fun j => ?_⟩
-  exact q_rtu_ratio hObsLo ((hEach ⟨0, cfg.rtuFeatureDimPos⟩).2.1 rfl) (hEach j).2.2.1
-
-theorem encodeAndForward_token_sensitive {maxTokens maxScalars : Nat} (cfg : AgentConfig)
-    (hAct : cfg.trunkCfg.activation = .tanh) (seed : UInt64)
-    (hTok : 0 < maxTokens) (word : Features.SensorWord) :
-    let fwdTok := (encodeAndForwardCosted cfg (State.initial cfg seed)
-      (singleTokenObs (maxScalars := maxScalars) hTok word)).val
-    let fwdEmpty := (encodeAndForwardCosted cfg (State.initial cfg seed)
-      (emptyObs maxTokens maxScalars)).val
-    (1 / 256 : ℚ) ≤ |numerical32 (fwdTok.zLatent.get ⟨0, cfg.latentDimPos⟩).value| ∧
-      fwdTok.zLatent ≠ fwdEmpty.zLatent := by
-  let s0 := State.initial cfg seed
-  let obsTok := singleTokenObs (maxScalars := maxScalars) hTok word
-  have hRtu := rtuFeats_singleToken_bounds (maxScalars := maxScalars) cfg seed hTok word
-  have hZ0Ge : (1 / 256 : ℚ) ≤
-      |numerical32 ((encodeAndForwardCosted cfg s0 obsTok).val.zLatent.get
+    simp only [cfg.rtuUnitsPos, ↓reduceDIte]
+    have hCont : unitSigned.Contains
+        ((Acorn.DiagonalRtu.linearStepCosted .tanh s0.rtuParams s0.rtuState
+          obs32).val.1.out1.get u0) := by
+      have hAbs := abs_le.mp (hRawB.2.2.trans (by norm_num : (4 / 5 : ℚ) ≤ 1))
+      exact unitSigned_contains_of_bounds _ hRawB.1 hAbs.1 hAbs.2
+    exact unitSigned.saturate_identity _ hCont
+  have hZ0Ge : (1 / 16 : ℚ) ≤
+      |numerical32 ((encodeAndRtuLatentCosted cfg s0 obsTok).val.zLatent.get
         ⟨0, cfg.latentDimPos⟩).value| := by
-    rw [encodeAndForward_zLatent_get cfg s0 obsTok ⟨0, cfg.latentDimPos⟩]
-    exact initial_trunk_forward_sensitive cfg hAct seed
-      (encodeAndRtuCosted cfg s0 obsTok).val.1 hRtu.1 hRtu.2
-  have hEmpty := encodeAndForward_zeroLatent_of_emptyObs cfg hAct s0
-    (State.initial_rtuZeroHidden cfg seed) (State.initial_trunkZeroBias cfg seed)
-    (emptyObs maxTokens maxScalars) rfl
+    rw [hZ0Eq]; exact hRawB.2.1
+  have hEmpty := encodeAndRtuLatent_zeroLatent_of_emptyObs cfg s0
+    (State.initial_rtuZeroHidden cfg seed) (emptyObs maxTokens maxScalars) rfl
   refine ⟨hZ0Ge, fun hEq => ?_⟩
-  have h0 :=
-    congrArg (fun v : LatentVec cfg.latentDim => (v.get ⟨0, cfg.latentDimPos⟩).value) hEq
-  rw [hEmpty.1] at h0
-  have hRep : ((Vector.replicate cfg.latentDim zeroLatent).get ⟨0, cfg.latentDimPos⟩).value =
-      Binary32.zero := by
-    change ((Vector.replicate cfg.latentDim zeroLatent)[0]'cfg.latentDimPos).value = _
-    rw [Vector.getElem_replicate cfg.latentDimPos]; rfl
-  rw [hRep] at h0
-  rw [h0, binary32_zero_numerical, abs_zero] at hZ0Ge
+  have h0 := congrArg (fun v : LatentVec cfg.latentDim =>
+    (v.get ⟨0, cfg.latentDimPos⟩).value) hEq
+  have hEmpty0 := hEmpty.1 ⟨0, cfg.latentDimPos⟩
+  rw [← h0] at hEmpty0
+  have hNum0 := (b32_zero_or_negZero_num _ hEmpty0).2
+  rw [hNum0, abs_zero] at hZ0Ge
   exact not_lt_of_ge hZ0Ge (by norm_num)
+
+private theorem r2a2_foldNat_push_getElem {α : Type} (f : Nat → α) :
+    ∀ (rem i : Nat) (acc : Array α) (hSz : acc.size = i),
+      ∃ hOut : (foldNatRec rem i acc fun a k => a.push (f k)).size = i + rem,
+        (∀ j : Nat, (hj : j < i) →
+          (foldNatRec rem i acc fun a k => a.push (f k))[j]'(by omega) = acc[j]'(hSz ▸ hj)) ∧
+        (∀ j : Nat, (hj1 : i ≤ j) → (hj2 : j < i + rem) →
+          (foldNatRec rem i acc fun a k => a.push (f k))[j]'(by omega) = f j)
+  | 0, i, acc, hSz =>
+    ⟨by simpa only [foldNatRec, Nat.add_zero] using hSz, fun _ _ => rfl, fun _ _ _ => by omega⟩
+  | rem + 1, i, acc, hSz => by
+    have hPushSz : (acc.push (f i)).size = i + 1 := by rw [Array.size_push, hSz]
+    obtain ⟨hRecSz, hRecPre, hRecPost⟩ :=
+      r2a2_foldNat_push_getElem f rem (i + 1) (acc.push (f i)) hPushSz
+    refine ⟨by unfold foldNatRec; dsimp only; rw [hRecSz]; omega,
+      fun j hj => ?_, fun j hj1 hj2 => ?_⟩
+    · unfold foldNatRec; dsimp only
+      have h1 := hRecPre j (by omega)
+      have hPush : (acc.push (f i))[j]'(by rw [Array.size_push]; omega) = acc[j]'(hSz ▸ hj) :=
+        Array.getElem_push_lt (hSz ▸ hj)
+      exact h1.trans hPush
+    · unfold foldNatRec; dsimp only
+      by_cases hEq : j = i
+      · subst hEq
+        have h1 := hRecPre j (by omega)
+        have hPush : (acc.push (f j))[j]'(by rw [Array.size_push, hSz]; omega) = f j := by
+          simpa only [hSz] using Array.getElem_push_eq (xs := acc) (x := f j)
+        exact h1.trans hPush
+      · exact hRecPost j (by omega) (by omega)
+
+private theorem r2a2_encodeObs_tok_getB32 {maxTokens maxScalars : Nat}
+    (cfg : Acorn.R2A2Cap.Config) (obs : StructuredObs maxTokens maxScalars)
+    (b : Nat) (hb : b < cfg.obsDim) (hbTok : b < max 1 cfg.tokenBuckets) :
+    let arr := (Acorn.R2A2Cap.encodeObsCosted defaultR2A2CapOps cfg obs).val
+    let tokInit := Array.replicate (max 1 cfg.tokenBuckets) PortableTrig.zero64
+    let tokAcc := obs.tokens.foldl (fun (acc : Array Binary64) word =>
+      let bi := (Acorn.R2A2Cap.tokenHash word).toNat % max 1 cfg.tokenBuckets
+      if h : bi < acc.size then
+        acc.set bi ((acc[bi]'h).add (Acorn.R2A2Cap.tokenContribution64 word)) h
+      else acc) tokInit
+    ∃ hTokSz : b < tokAcc.size,
+      Acorn.R2A2Cap.getB32 arr b = admit32 (Acorn.R2A2Cap.narrowTanh64 (tokAcc[b]'hTokSz)) := by
+  have hRep : ∀ (m : Nat) (v : Binary64),
+      (Acorn.R2A2Cap.replicateArrayCosted m v).val = Array.replicate m v := fun m v => by
+    unfold Acorn.R2A2Cap.replicateArrayCosted
+    simp only [costedBind_val, CostedWith.replicate_val, CostedWith.pure_val]
+    rfl
+  have hTokSz :
+      ∀ (ws : List Features.SensorWord) (acc : Array Binary64),
+        acc.size = max 1 cfg.tokenBuckets →
+        (ws.foldl (fun (a : Array Binary64) word =>
+          let bi := (Acorn.R2A2Cap.tokenHash word).toNat % max 1 cfg.tokenBuckets
+          if h : bi < a.size then
+            a.set bi ((a[bi]'h).add (Acorn.R2A2Cap.tokenContribution64 word)) h
+          else a) acc).size = max 1 cfg.tokenBuckets := by
+    intro ws
+    induction ws with
+    | nil => intro acc h; exact h
+    | cons w rest ih =>
+      intro acc h
+      rw [List.foldl_cons]
+      apply ih
+      dsimp only
+      split
+      · rw [Array.size_set]; exact h
+      · exact h
+  let tokInit := Array.replicate (max 1 cfg.tokenBuckets) PortableTrig.zero64
+  let tokAcc := obs.tokens.foldl (fun (acc : Array Binary64) word =>
+    let bi := (Acorn.R2A2Cap.tokenHash word).toNat % max 1 cfg.tokenBuckets
+    if h : bi < acc.size then
+      acc.set bi ((acc[bi]'h).add (Acorn.R2A2Cap.tokenContribution64 word)) h
+    else acc) tokInit
+  have hTSz : tokAcc.size = max 1 cfg.tokenBuckets :=
+    hTokSz obs.tokens tokInit Array.size_replicate
+  have hBTokAcc : b < tokAcc.size := hTSz.symm ▸ hbTok
+  refine ⟨hBTokAcc, ?_⟩
+  let scalPair := (foldNatCosted maxScalars
+    (Array.replicate (max 1 cfg.scalarBuckets) PortableTrig.zero64,
+     Array.replicate (max 1 cfg.scalarBuckets) PortableTrig.zero64)
+    (fun acc i =>
+      CostedWith.op .encodeScalar
+        (if hI : i < maxScalars then
+          let idx_1 : Fin maxScalars := ⟨i, hI⟩
+          if obs.scalarMask.get idx_1 = true then
+            let b_1 := i % max 1 cfg.scalarBuckets
+            let vArr := if h : b_1 < acc.1.size then
+              acc.1.set b_1 ((acc.1[b_1]'h).add (Conversion.widen (obs.scalars.get idx_1).value)) h
+            else acc.1
+            let mArr := if h : b_1 < acc.2.size then
+              acc.2.set b_1 ((acc.2[b_1]'h).add PortableTrig.one64) h
+            else acc.2
+            (vArr, mArr)
+          else acc
+        else acc))).val
+  let elemFn : Nat → Binary32 := fun idx =>
+    let raw64 :=
+      if hTok : idx < tokAcc.size then tokAcc[idx]'hTok
+      else if hVal : idx - tokAcc.size < scalPair.1.size then
+        scalPair.1[idx - tokAcc.size]'hVal
+      else
+        let mIdx := idx - (tokAcc.size + scalPair.1.size)
+        if hM : mIdx < scalPair.2.size then scalPair.2[mIdx]'hM else PortableTrig.zero64
+    admitOp defaultR2A2CapOps (Acorn.R2A2Cap.narrowTanh64 raw64)
+  have hArrEq :
+      (Acorn.R2A2Cap.encodeObsCosted defaultR2A2CapOps cfg obs).val =
+      foldNatRec cfg.obsDim 0 (Array.mkEmpty cfg.obsDim) fun a k => a.push (elemFn k) := by
+    unfold Acorn.R2A2Cap.encodeObsCosted
+    simp only [costedBind_val, CostedWith.foldl_val, CostedWith.op_val, hRep]
+    rw [foldNatCosted_val]
+    simp only [CostedWith.op_val]
+    rfl
+  rw [hArrEq]
+  obtain ⟨hPushSz, _, hPushPost⟩ := r2a2_foldNat_push_getElem elemFn cfg.obsDim 0
+    (Array.mkEmpty cfg.obsDim) rfl
+  have hbPush : b < (foldNatRec cfg.obsDim 0 (Array.mkEmpty cfg.obsDim) fun a k =>
+      a.push (elemFn k)).size := by rw [hPushSz, Nat.zero_add]; exact hb
+  unfold Acorn.R2A2Cap.getB32
+  rw [dite_eq_left hbPush, hPushPost b (Nat.zero_le b) (by omega)]
+  simp only [elemFn, hBTokAcc, ↓reduceDIte]
+  rfl
+
+private theorem stepCoreUpdate_prev_obs (ops : R2A2CapOps) (w : WireInterface)
+    (state : Acorn.R2A2Cap.AgentState w) (obs feats pPre qPre : Array Binary32)
+    (action : Fin w.iface.maxActions.word.toNat) (qAct : Binary32)
+    (rng1 : Acorn.Rng.Xoshiro256) (admittedReward : Binary32) :
+    (stepCoreUpdateCosted ops w state obs feats pPre qPre action qAct rng1
+      admittedReward).val.2.prev.map (·.obs) = some obs := by
+  unfold stepCoreUpdateCosted
+  simp only [costedBind_val, CostedWith.op_val, Option.map_some]
+
+private theorem r2a2_step_prev_obs (w : WireInterface) (state : Acorn.R2A2Cap.AgentState w)
+    (percept : PolyPercept w.iface) :
+    (Acorn.R2A2Cap.r2a2CapStep w state percept).2.prev.map (·.obs) =
+      some (Acorn.R2A2Cap.encodeObsCosted defaultR2A2CapOps state.cfg percept.obs).val := by
+  rw [r2a2CapStep_eq_with, r2a2CapStepWith_eq_costed_val]
+  unfold stepCoreCosted
+  simp only [costedBind_val]
+  exact stepCoreUpdate_prev_obs defaultR2A2CapOps w state _ _ _ _ _ _ _ _
+
+private theorem configForWire_obsDim (w : WireInterface) :
+    (Config.forWire w).obsDim = 64 := rfl
+
+private theorem configForWire_tokenBuckets (w : WireInterface) :
+    (Config.forWire w).tokenBuckets = 32 := rfl
+
+private theorem isFiniteBits32_of_finite (x : Binary32) (hFin : x.Finite) :
+    isFiniteBits32 x.bits = true := by
+  have hlt := x.bits.toNat_lt
+  have hmag : x.magnitude = x.bits.toNat % 2 ^ 31 := by
+    unfold Binary32.magnitude
+    rw [UInt32.toNat_and]
+    exact Nat.and_two_pow_sub_one_eq_mod x.bits.toNat 31
+  have hexp : ((x.bits >>> 23) &&& 0xff).toNat = (x.bits.toNat / 2 ^ 23) % 256 := by
+    rw [UInt32.toNat_and, UInt32.toNat_shiftRight]
+    change (x.bits.toNat >>> 23) &&& 255 = _
+    rw [Nat.shiftRight_eq_div_pow]
+    exact Nat.and_two_pow_sub_one_eq_mod _ 8
+  have h255 : (0xff : UInt32).toNat = 255 := rfl
+  unfold Binary32.Finite at hFin
+  unfold isFiniteBits32
+  rw [bne_iff_ne, ne_eq, ← UInt32.toNat_inj, hexp, h255]
+  omega
+
+private theorem admit32_eq_of_finite (x : Binary32) (hFin : x.Finite) :
+    admit32 x = x := by
+  unfold admit32 admitWord32
+  rw [ite_eq_left (isFiniteBits32_of_finite x hFin)]
+
+private theorem r2a2_encodeObs_singleToken_ne_empty (c : Acorn.R2A2Cap.Config)
+    (hcObs : c.obsDim = 64) (hcTok : c.tokenBuckets = 32)
+    {maxTokens maxScalars : Nat} (hTok : 0 < maxTokens) (word : Features.SensorWord) :
+    (Acorn.R2A2Cap.encodeObsCosted defaultR2A2CapOps c
+      (singleTokenObs (maxScalars := maxScalars) hTok word)).val ≠
+    (Acorn.R2A2Cap.encodeObsCosted defaultR2A2CapOps c (emptyObs maxTokens maxScalars)).val := by
+  intro hObsArrEq
+  let obsEmpty := emptyObs maxTokens maxScalars
+  let obsTok := singleTokenObs (maxScalars := maxScalars) hTok word
+  let m := max 1 c.tokenBuckets
+  let b := (Acorn.R2A2Cap.tokenHash word).toNat % m
+  have hm32 : m = 32 := by omega
+  have hbTok : b < m := Nat.mod_lt _ (by omega)
+  have hbObs : b < c.obsDim := by omega
+  obtain ⟨hTokSzT, hEqT⟩ := r2a2_encodeObs_tok_getB32 c obsTok b hbObs hbTok
+  obtain ⟨hTokSzE, hEqE⟩ := r2a2_encodeObs_tok_getB32 c obsEmpty b hbObs hbTok
+  have hElemEq :
+      Acorn.R2A2Cap.getB32
+        (Acorn.R2A2Cap.encodeObsCosted defaultR2A2CapOps c obsTok).val b =
+      Acorn.R2A2Cap.getB32
+        (Acorn.R2A2Cap.encodeObsCosted defaultR2A2CapOps c obsEmpty).val b :=
+    congrArg (fun arr => Acorn.R2A2Cap.getB32 arr b) hObsArrEq
+  rw [hEqT, hEqE] at hElemEq
+  have hTokVal :
+      (obsTok.tokens.foldl (fun (acc : Array Binary64) w0 =>
+        let bi := (Acorn.R2A2Cap.tokenHash w0).toNat % m
+        if h : bi < acc.size then
+          acc.set bi ((acc[bi]'h).add (Acorn.R2A2Cap.tokenContribution64 w0)) h
+        else acc) (Array.replicate m PortableTrig.zero64))[b]'hTokSzT =
+      PortableTrig.zero64.add (Acorn.R2A2Cap.tokenContribution64 word) := by
+    have hBsz : b < (Array.replicate m PortableTrig.zero64).size := by
+      rw [Array.size_replicate]; exact hbTok
+    have hFoldEq :
+        obsTok.tokens.foldl (fun (acc : Array Binary64) w0 =>
+          let bi := (Acorn.R2A2Cap.tokenHash w0).toNat % m
+          if h : bi < acc.size then
+            acc.set bi ((acc[bi]'h).add (Acorn.R2A2Cap.tokenContribution64 w0)) h
+          else acc) (Array.replicate m PortableTrig.zero64) =
+        (Array.replicate m PortableTrig.zero64).set b
+          (((Array.replicate m PortableTrig.zero64)[b]'hBsz).add
+            (Acorn.R2A2Cap.tokenContribution64 word)) hBsz := by
+      have hList : obsTok.tokens = [word] := rfl
+      rw [hList, List.foldl_cons, List.foldl_nil]
+      exact dite_eq_left hBsz
+    have hIdxEq : ∀ (a1 a2 : Array Binary64) (h1 : b < a1.size) (h2 : b < a2.size),
+        a1 = a2 → a1[b]'h1 = a2[b]'h2 := by rintro a _ h1 h2 rfl; rfl
+    have hSetSz : b < ((Array.replicate m PortableTrig.zero64).set b
+        (((Array.replicate m PortableTrig.zero64)[b]'hBsz).add
+          (Acorn.R2A2Cap.tokenContribution64 word)) hBsz).size := by
+      rw [Array.size_set]; exact hBsz
+    rw [hIdxEq _ _ hTokSzT hSetSz hFoldEq, Array.getElem_set_self, Array.getElem_replicate]
+  have hEmptyVal :
+      (obsEmpty.tokens.foldl (fun (acc : Array Binary64) w0 =>
+        let bi := (Acorn.R2A2Cap.tokenHash w0).toNat % m
+        if h : bi < acc.size then
+          acc.set bi ((acc[bi]'h).add (Acorn.R2A2Cap.tokenContribution64 w0)) h
+        else acc) (Array.replicate m PortableTrig.zero64))[b]'hTokSzE =
+      PortableTrig.zero64 := by
+    have hIdxEq : ∀ (a1 a2 : Array Binary64) (h1 : b < a1.size) (h2 : b < a2.size),
+        a1 = a2 → a1[b]'h1 = a2[b]'h2 := by rintro a _ h1 h2 rfl; rfl
+    have hBsz : b < (Array.replicate m PortableTrig.zero64).size := by
+      rw [Array.size_replicate]; exact hbTok
+    rw [hIdxEq _ _ hTokSzE hBsz rfl, Array.getElem_replicate]
+  rw [hTokVal, hEmptyVal] at hElemEq
+  have hZeroRhs : admit32 (Acorn.R2A2Cap.narrowTanh64 PortableTrig.zero64) = Binary32.zero := by
+    have hNT : Acorn.R2A2Cap.narrowTanh64 PortableTrig.zero64 = Binary32.zero :=
+      congrArg Bounded32.value narrowTanh64_zero_eq
+    rw [hNT]; decide
+  rw [hZeroRhs] at hElemEq
+  have hFin : (Acorn.R2A2Cap.narrowTanh64
+      (PortableTrig.zero64.add (Acorn.R2A2Cap.tokenContribution64 word))).Finite :=
+    (Bounded32.project Acorn.Poly.unitSigned _).legal.1
+  rw [admit32_eq_of_finite _ hFin] at hElemEq
+  obtain ⟨hcF, hcLo, hcHi⟩ := tokenContribution64_bounds_of_hash (Acorn.R2A2Cap.tokenHash word)
+  have hAdd := b64_add_zero_l _ _ b64_zero_fin hcF b64_zero_num (hcHi.trans (by norm_num))
+  let x := PortableTrig.zero64.add (Acorn.R2A2Cap.tokenContribution64 word)
+  obtain ⟨hyF, hyLo, hyHi, hyErr⟩ := tanhWide64_finite_bounds_and_error x hAdd.1
+  let y := PortableTrig.tanhWide64 x
+  have hTanhLo : ((3 / 8 : ℚ) : ℝ) ≤ |realTanh (numerical64 x : ℝ)| := by
+    rw [Rat.cast_div, Rat.cast_ofNat, Rat.cast_ofNat]
+    apply realTanh_abs_ge_three_eighths
+    have hxNum : numerical64 x = numerical64 (Acorn.R2A2Cap.tokenContribution64 word) := hAdd.2
+    rw [hxNum, ← Rat.cast_abs]
+    have hCast := Rat.cast_le (K := ℝ).mpr hcLo
+    rwa [Rat.cast_div, Rat.cast_one, Rat.cast_ofNat] at hCast
+  have hyErrQ : |(numerical64 y : ℝ) - realTanh (numerical64 x : ℝ)| ≤
+      ((3 / 100000000 : ℚ) : ℝ) := by
+    rw [Rat.cast_div, Rat.cast_ofNat, Rat.cast_ofNat]; exact hyErr
+  have hyAbsR : ((3 / 8 - 3 / 100000000 : ℚ) : ℝ) ≤ |(numerical64 y : ℝ)| := by
+    rw [Rat.cast_sub]; exact r_abs_ge_of_sub hyErrQ hTanhLo
+  have hN := narrow_error_of_abs_le y hyF ((abs_le.mpr ⟨hyLo, hyHi⟩).trans (by norm_num))
+  have hNR := narrow_roundNearestEven y hyF hN.1
+  have hNLo : (-1 : ℚ) ≤ numerical32 (Conversion.narrow y) := Rat.cast_le (K := ℝ).mp (by
+    rw [hNR, Rat.cast_neg, Rat.cast_one, ← roundNearestEven_binary32_negOne]
+    exact roundNearestEven_mono Format.binary32
+      (by have h := Rat.cast_le (K := ℝ).mpr hyLo; rwa [Rat.cast_neg, Rat.cast_one] at h))
+  have hNHi : numerical32 (Conversion.narrow y) ≤ 1 := Rat.cast_le (K := ℝ).mp (by
+    rw [hNR, Rat.cast_one, ← roundNearestEven_binary32_one]
+    exact roundNearestEven_mono Format.binary32
+      (by have h := Rat.cast_le (K := ℝ).mpr hyHi; rwa [Rat.cast_one] at h))
+  have hCont : unitSigned.Contains (Conversion.narrow y) :=
+    unitSigned_contains_of_bounds (Conversion.narrow y) hN.1 hNLo hNHi
+  have hProj : Acorn.R2A2Cap.narrowTanh64 x = Conversion.narrow y :=
+    unitSigned.saturate_identity _ hCont
+  have hAbsQ : (3 / 8 : ℚ) - 3 / 100000000 ≤ |numerical64 y| :=
+    Rat.cast_le (K := ℝ).mp (by rw [Rat.cast_abs]; exact hyAbsR)
+  have hLo := q_abs_ge_of_sub hN.2 hAbsQ
+  rw [hProj] at hElemEq
+  rw [hElemEq, binary32_zero_numerical, abs_zero] at hLo
+  exact not_lt_of_ge hLo (by norm_num)
+
+private theorem r2a2_token_sensitive_of_state (w : WireInterface) (hTok : 0 < w.iface.maxTokens)
+    (s : Acorn.V2.Agent.WireState w) (word : Features.SensorWord) (reward : Binary32)
+    (mask : ActionMask w.iface.maxActions) (signals : Vector Binary32 w.iface.signalCount) :
+    let pEmpty : PolyPercept w.iface :=
+      ⟨emptyObs w.iface.maxTokens w.iface.maxScalars, mask, reward, signals⟩
+    let pTok : PolyPercept w.iface :=
+      ⟨singleTokenObs (maxScalars := w.iface.maxScalars) hTok word, mask, reward, signals⟩
+    (v2WireFactory.step w s pTok).2.r2a2 ≠ (v2WireFactory.step w s pEmpty).2.r2a2 := by
+  intro pEmpty pTok hR2Eq
+  let cfg := AgentConfig.forWire w
+  let obsEmpty := emptyObs w.iface.maxTokens w.iface.maxScalars
+  let obsTok := singleTokenObs (maxScalars := w.iface.maxScalars) hTok word
+  have hStepEmpty : v2WireFactory.step w s pEmpty =
+      let r := Acorn.V2.Agent.step cfg s obsEmpty reward mask signals; (r.1, r.2.1) :=
+    (v2WireFactory_step_eq w s pEmpty).trans (v2WireStep_eq_step w s pEmpty)
+  have hStepTok : v2WireFactory.step w s pTok =
+      let r := Acorn.V2.Agent.step cfg s obsTok reward mask signals; (r.1, r.2.1) :=
+    (v2WireFactory_step_eq w s pTok).trans (v2WireStep_eq_step w s pTok)
+  have hRawTok := (step_r2a2_eq cfg s obsTok reward mask signals).2
+  have hRawEmpty := (step_r2a2_eq cfg s obsEmpty reward mask signals).2
+  have hWf0 : WellFormedState w (s.r2a2.toState w) := s.r2a2.toState_wellFormed w
+  have hWfTok := r2a2CapStep_preserves_wellFormed w (s.r2a2.toState w) pTok hWf0
+  have hWfEmpty := r2a2CapStep_preserves_wellFormed w (s.r2a2.toState w) pEmpty hWf0
+  have hOfTok := R2A2CapSnapshot.ofState_ofWellFormed w _ hWfTok
+  have hOfEmpty := R2A2CapSnapshot.ofState_ofWellFormed w _ hWfEmpty
+  have hSnapTok : (v2WireFactory.step w s pTok).2.r2a2 =
+      R2A2CapSnapshot.ofWellFormed w (r2a2CapStep w (s.r2a2.toState w) pTok).2 hWfTok := by
+    rw [hStepTok]; dsimp only; rw [hRawTok]
+    change (R2A2CapSnapshot.ofState w
+      (r2a2CapStep w (s.r2a2.toState w) pTok).2).getD s.r2a2 = _
+    rw [hOfTok]; rfl
+  have hSnapEmpty : (v2WireFactory.step w s pEmpty).2.r2a2 =
+      R2A2CapSnapshot.ofWellFormed w (r2a2CapStep w (s.r2a2.toState w) pEmpty).2 hWfEmpty := by
+    rw [hStepEmpty]; dsimp only; rw [hRawEmpty]
+    change (R2A2CapSnapshot.ofState w
+      (r2a2CapStep w (s.r2a2.toState w) pEmpty).2).getD s.r2a2 = _
+    rw [hOfEmpty]; rfl
+  have hEqTok := R2A2CapSnapshot.toState_ofWellFormed_equiv w _ hWfTok
+  have hEqEmpty := R2A2CapSnapshot.toState_ofWellFormed_equiv w _ hWfEmpty
+  have hPrevEq : (r2a2CapStep w (s.r2a2.toState w) pTok).2.prev =
+      (r2a2CapStep w (s.r2a2.toState w) pEmpty).2.prev := by
+    have h1 := hEqTok.2.2.2.2.2.2.2.2.2.2.2.2.2.2
+    have h2 := hEqEmpty.2.2.2.2.2.2.2.2.2.2.2.2.2.2
+    have hSnapEq : R2A2CapSnapshot.ofWellFormed w _ hWfTok =
+        R2A2CapSnapshot.ofWellFormed w _ hWfEmpty := by
+      rw [← hSnapTok, ← hSnapEmpty, hR2Eq]
+    rw [← h1, hSnapEq, h2]
+  have hObsArrEq :
+      (Acorn.R2A2Cap.encodeObsCosted defaultR2A2CapOps (Config.forWire w) obsTok).val =
+      (Acorn.R2A2Cap.encodeObsCosted defaultR2A2CapOps (Config.forWire w) obsEmpty).val := by
+    have h1 := r2a2_step_prev_obs w (s.r2a2.toState w) pTok
+    have h2 := r2a2_step_prev_obs w (s.r2a2.toState w) pEmpty
+    have hCfgEq : (s.r2a2.toState w).cfg = Config.forWire w := hWf0.cfgEq
+    rw [hCfgEq] at h1 h2
+    have hMap := congrArg (Option.map (·.obs)) hPrevEq
+    rw [h1, h2] at hMap
+    exact Option.some.inj hMap
+  exact r2a2_encodeObs_singleToken_ne_empty (Config.forWire w)
+    (configForWire_obsDim w) (configForWire_tokenBuckets w) hTok word hObsArrEq
+
+private theorem wireStep_prevLatent_eq_of_state (w : WireInterface)
+    (s : Acorn.V2.Agent.WireState w) (p : PolyPercept w.iface) :
+    (v2WireFactory.step w s p).2.prevStep.map (·.latent) =
+      some (encodeAndRtuLatentCosted (AgentConfig.forWire w) s p.obs).val.zLatent := by
+  have hStep : v2WireFactory.step w s p =
+      let r := Acorn.V2.Agent.step (AgentConfig.forWire w) s p.obs p.reward p.available p.signals
+      (r.1, r.2.1) :=
+    (v2WireFactory_step_eq w s p).trans (v2WireStep_eq_step w s p)
+  rw [hStep]
+  dsimp only
+  rw [step_prevStep_eq (AgentConfig.forWire w) s p.obs p.reward p.available p.signals]
+  rfl
 
 theorem wireStep_token_sensitive (w : WireInterface) (hTok : 0 < w.iface.maxTokens)
     (seed : UInt64) (word : Features.SensorWord) (reward : Binary32)
@@ -895,54 +1162,15 @@ theorem wireStep_token_sensitive (w : WireInterface) (hTok : 0 < w.iface.maxToke
     let outEmpty := v2WireFactory.step w s0 pEmpty
     let outTok := v2WireFactory.step w s0 pTok
     outTok.2.prevStep.map (·.latent) ≠ outEmpty.2.prevStep.map (·.latent) ∧
-      outTok.2.control ≠ outEmpty.2.control := by
-  let cfg := AgentConfig.forWire w
-  let s0 := State.initial cfg seed
-  let obsEmpty := emptyObs w.iface.maxTokens w.iface.maxScalars
-  let obsTok := singleTokenObs (maxScalars := w.iface.maxScalars) hTok word
-  let pEmpty : PolyPercept w.iface := ⟨obsEmpty, mask, reward, signals⟩
-  let pTok : PolyPercept w.iface := ⟨obsTok, mask, reward, signals⟩
-  have hSens := encodeAndForward_token_sensitive (maxScalars := w.iface.maxScalars)
-    cfg rfl seed hTok word
-  have hEmptyFwd := encodeAndForward_zeroLatent_of_emptyObs cfg rfl s0
-    (State.initial_rtuZeroHidden cfg seed) (State.initial_trunkZeroBias cfg seed) obsEmpty rfl
-  rcases step_exists_projection cfg s0 obsTok reward mask signals with
-    ⟨selTok, tgtTok, hTokBias, hTokLat, hTokCtrl, hTokPrev⟩
-  rcases step_exists_projection cfg s0 obsEmpty reward mask signals with
-    ⟨selEmpty, tgtEmpty, hEmptyBias, hEmptyLat, hEmptyCtrl, hEmptyPrev⟩
-  have hStepEmpty : v2WireFactory.step w s0 pEmpty =
-      let r := Acorn.V2.Agent.step cfg s0 obsEmpty reward mask signals; (r.1, r.2.1) :=
-    (v2WireFactory_step_eq w s0 pEmpty).trans (v2WireStep_eq_step w s0 pEmpty)
-  have hStepTok : v2WireFactory.step w s0 pTok =
-      let r := Acorn.V2.Agent.step cfg s0 obsTok reward mask signals; (r.1, r.2.1) :=
-    (v2WireFactory_step_eq w s0 pTok).trans (v2WireStep_eq_step w s0 pTok)
-  have hInit : v2WireFactory.init w seed = s0 := v2WireFactory_init_eq w seed
+      outTok.2.r2a2 ≠ outEmpty.2.r2a2 := by
   dsimp only
-  rw [hInit]
   constructor
   · intro hEq
-    rw [hStepTok, hStepEmpty] at hEq
-    dsimp only at hEq
-    rw [hTokPrev, hEmptyPrev] at hEq
-    simp only [Option.map_some] at hEq
-    exact hSens.2 (Option.some.inj hEq)
-  · have hPhiEmpty0 :
-        (encodeAndForwardCosted cfg s0 obsEmpty).val.controlFeats.get ⟨0, cfg.controlDimPos⟩ =
-        Binary32.zero := by
-      rw [hEmptyFwd.2.1]
-      exact zeroBiasFeatures_latent_zero cfg ⟨0, cfg.latentDimPos⟩
-    have hPhiTok0 : (1 / 5000 : ℚ) ≤
-        |numerical32 ((encodeAndForwardCosted cfg s0 obsTok).val.controlFeats.get
-          ⟨0, cfg.controlDimPos⟩)| := by
-      rw [encodeAndForward_controlFeats_eq cfg s0 obsTok]
-      exact controlFeature0_token_lower cfg _ hSens.1
-    exact control_ne_of_projections w seed mask reward _ _ _ _
-      selTok.1.action selEmpty.1.action
-      tgtTok.value selTok.1.behaviorProb.value
-      tgtEmpty.value selEmpty.1.behaviorProb.value
-      hTokBias hTokLat hEmptyBias hEmptyLat
-      ((congrArg (fun x => x.2.control) hStepTok).trans hTokCtrl)
-      ((congrArg (fun x => x.2.control) hStepEmpty).trans hEmptyCtrl)
-      hPhiTok0 hPhiEmpty0
+    rw [wireStep_prevLatent_eq_of_state, wireStep_prevLatent_eq_of_state] at hEq
+    have hZ := Option.some.inj hEq
+    rw [v2WireFactory_init_eq w seed] at hZ
+    exact (encodeAndRtuLatent_token_sensitive (maxScalars := w.iface.maxScalars)
+      (AgentConfig.forWire w) seed hTok word).2 hZ
+  · exact r2a2_token_sensitive_of_state w hTok (v2WireFactory.init w seed) word reward mask signals
 
 end AcornVerif.V2.AgentV2Sensitivity

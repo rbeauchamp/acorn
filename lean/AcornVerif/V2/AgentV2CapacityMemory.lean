@@ -79,7 +79,7 @@ def v2StateEmbedding (cfg : AgentConfig) : State cfg ↪ Fin (2 ^ v2StateBits cf
       byteListCode_lt_two_pow (v2StateMaxBytes cfg) ((stateFormat cfg).encode s)
         ((stateFormat_boundedExact cfg).encodedBounded s)⟩
   inj' _ _ h :=
-    v2State_encode_injective cfg (byteListCode_injective _ _ (congrArg Fin.val h))
+    v2State_encode_injective cfg (byteListCode_injective _ _ (Fin.mk.inj h))
 
 theorem v2StateBits_ge_eight (cfg : AgentConfig) : 8 ≤ v2StateBits cfg := by
   unfold v2StateBits
@@ -182,32 +182,18 @@ theorem v2TenDoorKernelAgent_memoryWithin (seed : UInt64) :
     MemoryWithin (v2TenDoorKernelAgent seed) (v2StateBits tenDoorCfg) :=
   ⟨v2StateEmbedding tenDoorCfg⟩
 
-theorem tenDoorCfg_stateMaxBytes_pos : 1 ≤ v2StateMaxBytes tenDoorCfg := by
-  have hEnc := (stateFormat_boundedExact tenDoorCfg).encodedBounded (State.initial tenDoorCfg 0)
-  by_contra hZero
-  have hEq0 : v2StateMaxBytes tenDoorCfg = 0 := by omega
-  have hLen0 : ((stateFormat tenDoorCfg).encode (State.initial tenDoorCfg 0)).length = 0 := by
-    have hLe : ((stateFormat tenDoorCfg).encode (State.initial tenDoorCfg 0)).length ≤ 0 :=
-      hEq0 ▸ hEnc
+private theorem v2StateMaxBytes_pos (cfg : AgentConfig) : 1 ≤ v2StateMaxBytes cfg := by
+  have hR2 : 1 ≤ (Acorn.R2A2Cap.r2a2CapStateFormat_boundedExact cfg.wire).bounds.maxBytes := by
+    rw [Acorn.R2A2Cap.r2a2CapStateFormat_maxBytes_eq cfg.wire]
+    unfold Acorn.R2A2Cap.r2a2CapMaxPayloadBytes
     omega
-  have hNil : (stateFormat tenDoorCfg).encode (State.initial tenDoorCfg 0) = [] :=
-    List.eq_nil_of_length_eq_zero hLen0
-  have hEnc1 := (stateFormat_boundedExact tenDoorCfg).encodedBounded (State.initial tenDoorCfg 1)
-  have hLen1 : ((stateFormat tenDoorCfg).encode (State.initial tenDoorCfg 1)).length = 0 := by
-    have hLe : ((stateFormat tenDoorCfg).encode (State.initial tenDoorCfg 1)).length ≤ 0 :=
-      hEq0 ▸ hEnc1
-    omega
-  have hNil1 : (stateFormat tenDoorCfg).encode (State.initial tenDoorCfg 1) = [] :=
-    List.eq_nil_of_length_eq_zero hLen1
-  have hStateEq : State.initial tenDoorCfg 0 = State.initial tenDoorCfg 1 :=
-    v2State_encode_injective tenDoorCfg (hNil.trans hNil1.symm)
-  have hRngEq : (State.initial tenDoorCfg 0).controlRng.val =
-      (State.initial tenDoorCfg 1).controlRng.val :=
-    congrArg (fun s => s.controlRng.val) hStateEq
-  rw [State.initial_controlRng tenDoorCfg 0, State.initial_controlRng tenDoorCfg 1] at hRngEq
-  have hSeedNe : Rng.Xoshiro256.seed ((0 : UInt64) ^^^ 0x9e3779b97f4a7c15) ≠
-      Rng.Xoshiro256.seed ((1 : UInt64) ^^^ 0x9e3779b97f4a7c15) := by decide
-  exact hSeedNe hRngEq
+  have hEq : v2StateMaxBytes cfg =
+      (Acorn.R2A2Cap.r2a2CapStateFormat_boundedExact cfg.wire).bounds.maxBytes +
+        (stateSeamFormat_boundedExact cfg).bounds.maxBytes := rfl
+  omega
+
+theorem tenDoorCfg_stateMaxBytes_pos : 1 ≤ v2StateMaxBytes tenDoorCfg :=
+  v2StateMaxBytes_pos tenDoorCfg
 
 theorem tenDoorCfg_stateBits_ge_ten : 10 ≤ v2StateBits tenDoorCfg :=
   v2StateBits_ge_ten tenDoorCfg tenDoorCfg_stateMaxBytes_pos
