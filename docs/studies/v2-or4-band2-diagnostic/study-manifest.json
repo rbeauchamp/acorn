@@ -3,7 +3,7 @@
   "study_id": "v2-or4-band2-diagnostic",
   "protocol_revision": 1,
   "band": "band2_diagnostic",
-  "status": "pre_registered",
+  "status": "completed",
   "agent_package": "acorn-agent-v2",
   "subject_packages": [
     "acorn-agent-v2",
@@ -14,6 +14,23 @@
   "owner_run_authorization": "standing_refereed_adr0011",
   "protocol_file": "docs/studies/v2-or4-band2-diagnostic/protocol.md",
   "seeds_file": "docs/studies/v2-or4-band2-diagnostic/seeds.txt",
+  "results_file": "docs/studies/v2-or4-band2-diagnostic/results.md",
+  "raw_manifest_file": "docs/studies/v2-or4-band2-diagnostic/raw-manifest.sha256",
+  "v2_primary_verdict": "OR4-PLASTICITY-CLEARED",
+  "v2_secondary_flags": [
+    "EXPECTED-MEMORY-ABSENT",
+    "FALSIFIED-ENCODER",
+    "FALSIFIED-MULTI-STEP-CONTROL"
+  ],
+  "r2a2cap_primary_verdict": "OR4-PLASTICITY-CLEARED",
+  "r2a2cap_secondary_flags": [
+    "EXPECTED-MEMORY-ABSENT",
+    "FALSIFIED-ENCODER",
+    "FALSIFIED-MULTI-STEP-CONTROL"
+  ],
+  "parity_audit_passed": true,
+  "parity_matched_pairs": "100/100",
+  "joint_disposition": "Rule 2 (Cycle 1/2 clearance \u2014 #464 OR-4 empirically grounded, validated pre-OR-1 baseline ready for Band-2 Cycle 2/2)",
   "seed_count": 20,
   "compute_budget": {
     "max_band2_core_hours": 160,
