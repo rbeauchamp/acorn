@@ -596,7 +596,13 @@ every promise is one that an organization of one owner and its agents can keep:
   `"RESIDUAL_IRREDUCIBLE"` boundary mitigated by full LLM Verify, attributed
   cross-family Technical Steward receipts, immutable fresh-session Referee
   verdicts posted via [docs/referee-prompt.md](docs/referee-prompt.md), public
-  GitHub confirmation URLs on Bucket-1 changes, and retrospective diff auditing
+  GitHub confirmation URLs on Bucket-1 changes, and retrospective diff auditing.
+  Likewise, because `./scripts/gate.sh` and `.github/workflows/verify.yml`
+  build and execute the pull request head's own `lean/AcornTools/**` binaries,
+  prior-ratified-rules preservation on `lean/AcornTools/**` and governance-doc
+  edits is a process-audited diff invariant against `origin/main` enforced by
+  the Technical Steward and Independent Adversarial Referee, never certified by
+  the pull request's own green gate pass
   ([ADR-0011](docs/adr/0011-mechanism-backed-autonomy-and-provenance-budget.md),
   [ADR-0012](docs/adr/0012-competence-matched-governance-and-technical-stewardship.md)).
 - **Keeping the board current:** whoever files or merges a challenge may

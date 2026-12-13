@@ -259,7 +259,11 @@ autonomous "strictly tightening" carve-out, the prior-ratified-rules evaluation
 invariant—no pull request editing a checker, acceptance criterion, or review
 procedure validates itself under its own weakened rules, so every pull request
 is evaluated strictly under the previously ratified rules on `origin/main` while
-preserving every Bucket-1 invariant—and the rule that greater technical
+preserving every Bucket-1 invariant (process-audited directly against
+`origin/main` by the Technical Steward and Independent Adversarial Referee on
+`lean/AcornTools/**` and governance-doc edits, since `./scripts/gate.sh` and
+hosted CI build and execute PR-head `lean/AcornTools/**` binaries)—and the rule
+that greater technical
 capability never confers unilateral authority to waive Bucket-1 invariants,
 human intent confirmation, or independent review), and against
 [AGENTS](../AGENTS.md). It reads the Lean statements themselves, not their names

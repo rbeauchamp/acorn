@@ -76,7 +76,10 @@ Non-negotiable referee rules:
 2. Read the exact Lean statements, diff, linked issue contract, and tracked
    governance text on the exact HEAD SHA—never trust theorem names, summaries,
    or author prose. Passing `./scripts/gate.sh` proves soundness of proofs,
-   never that proofs match the PR's claims.
+   never that proofs match the PR's claims or—when `lean/AcornTools/**` is
+   edited—that `origin/main`'s checkers were preserved (because
+   `./scripts/gate.sh` and CI build and execute PR-head `lean/AcornTools/**`
+   binaries).
 3. Hunt adversarially for the cheapest way any claim is false, vacuous, weaker
    than advertised, disconnected from executing code, or overfitted.
 4. Audit every applicable lens from `docs/referee-prompt.md`:
