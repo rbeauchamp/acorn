@@ -255,21 +255,60 @@ comments or duplicating content across guides:
   chronology and confirmation history in Git commit history (retired
   *lean/AcornVerif/Intent/OwnersLog.lean* is preserved in Git history; see
   [ADR-0010](docs/adr/0010-retire-owners-log-and-keep-formal-intent-checks.md)).
-- **Owner confirmation, four-tier authority, and Tier-4 non-self-modification ([ADR-0010](docs/adr/0010-retire-owners-log-and-keep-formal-intent-checks.md), [ADR-0011](docs/adr/0011-mechanism-backed-autonomy-and-provenance-budget.md)):**
-  Confirm and escalate strictly at the owner's true level—**mission alignment
-  ([MISSION.md](MISSION.md)), Rich Sutton and Khurram Javed scientific validity,
-  formal rigor, and Tier-4 one-way doors** (any meta-governance, TCB,
-  `.github/CODEOWNERS`, `.no-mistakes.yaml`, target/frame/findings, or
-  `MISSION.md` edit—with **zero** autonomous "strictly tightening" carve-out—plus
-  Class-C promotions, budget cap/reset/unfreeze decisions, Band-3 blind
-  certification runs, Stage-2 Default Promotion, or external releases). Every
-  Tier-4 change requires explicit human-owner confirmation recorded at a public
-  GitHub URL and full `no-mistakes` LLM Review + LLM Verify; fresh-session
-  Referees run from [docs/referee-prompt.md](docs/referee-prompt.md) and post
-  every verdict (including `"reject"`) directly to GitHub. Never drag the owner
-  into low-level Lean predicate mechanics, fine-grained consequence wording, or
-  court-reporter decision logs when Git history, [MISSION.md](MISSION.md), and
-  [docs/adr/](docs/adr/README.md) carry human intent.
+- **Competence-matched governance, two-bucket authority, and plain-English escalation ([ADR-0010](docs/adr/0010-retire-owners-log-and-keep-formal-intent-checks.md), [ADR-0011](docs/adr/0011-mechanism-backed-autonomy-and-provenance-budget.md), [ADR-0012](docs/adr/0012-competence-matched-governance-and-technical-stewardship.md)):**
+  Put every decision with the most capable independent mind or checker at that
+  level, keeping **zero** self-authorized "strictly tightening" carve-out:
+  greater technical capability never confers unilateral authority to waive
+  Bucket-1 invariants, human intent confirmation, or independent review, and no
+  pull request editing a checker, acceptance criterion, or review procedure can
+  validate itself under its own weakened rules (every pull request is validated
+  strictly under the previously ratified rules on `origin/main` while preserving
+  every Bucket-1 invariant):
+  - **Bucket 1 (Human Owner Only):** Confirm and escalate strictly in short,
+    jargon-free plain English anchored to [MISSION.md](MISSION.md)—stating a
+    clear recommendation and the concrete consequence of choosing otherwise—for
+    mission and confirmed plain-English contracts (`MISSION.md`,
+    `docs/mission-contract.md`, `docs/architectural-intent.md`, Grade-3
+    knowledge-loss transitions, Stage-2 Default Baseline Promotion, or
+    changing/relaxing plain-English owner commitments in `lean-intent`
+    deliverables), the constitutional floor (weakening Band-1 `policy: forbid`
+    zero-run proofs, the tests-as-evidence ban, Band-3 blind world isolation,
+    mandatory independent review, non-self-authorization, `.no-mistakes.yaml`,
+    `.github/CODEOWNERS`, `SECURITY.md`, or `ADR-0012` itself), and irreversible
+    external or budget resets (raising caps, resetting counters, unfreezing
+    `"status": "frozen"` in `docs/studies/autonomous-budget.json`, Class-C
+    promotions, mutating completed studies, Band-3 blind certification runs,
+    external releases, visibility/protection changes, spending money, or
+    destructive Git history loss). Every Bucket-1 change requires explicit
+    human-owner confirmation at a public GitHub URL, full `no-mistakes` LLM
+    Review + LLM Verify, and a fresh-session Independent Adversarial Referee
+    `"accept"`.
+  - **Bucket 2 (Cross-Family Technical Stewardship):** Technical
+    `.github/CODEOWNERS` plumbing strictly below Bucket 1 (`lean/AcornTools/**`,
+    `lean/Entry/WireAgent.lean`, `packages/*/lakefile.toml`,
+    `lean/ci-packages.pin`, `lean/no-comments.pin`, `docs/prior-art-review.md`,
+    `docs/studies/*` immutable completed-study pin appends,
+    `docs/review-protocol.md` / `docs/referee-prompt.md` procedural
+    clarifications preserving independence, non-constitutional `docs/adr/`
+    engineering records, and routine `lean/AcornVerif/Targets/**` /
+    `lean/AcornVerif/Landings*` / `lean/AcornVerif/Challenge*.lean` wiring
+    preserving every Bucket-1 invariant) requires zero Bucket-1 weakening (any
+    weakening or uncertainty fails closed to the human owner in plain English),
+    full `no-mistakes` LLM Review + LLM Verify, exact-head `./scripts/gate.sh` +
+    hosted CI, an attributed distinct-model-family **Technical Steward receipt**
+    bound to exact PR, base SHA, HEAD SHA, and changed-file diff (or direct
+    interactive human confirmation), and a fresh uninvolved Independent
+    Adversarial Referee `"accept"` via
+    [docs/referee-prompt.md](docs/referee-prompt.md)
+    (with **pairwise distinct** proposer, Technical Steward, and Independent
+    Referee, posting every
+    verdict including `"reject"` directly to GitHub; missing steward receipt
+    with zero Bucket-1 breach -> recoverable `"revise"` scope hold; Bucket-1
+    breach -> `"reject"` + immediate `"status": "frozen"` freeze). Never drag
+    the owner into low-level Lean predicate mechanics, technical path-list
+    rubber-stamping, commit-hash bookkeeping, or court-reporter decision logs
+    when Git history, [MISSION.md](MISSION.md), and
+    [docs/adr/](docs/adr/README.md) carry human intent.
 Name files and modules for their current role; rename or remove artifacts named
 for a retired implementation.
 Fix authorized concrete defects, preserve unrelated work and ask before materially

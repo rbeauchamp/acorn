@@ -9,6 +9,7 @@ Acorn is a single-owner repository maintained by Richard Beauchamp ([@rbeauchamp
 | Mission | [MISSION.md](MISSION.md) |
 | Triage, challenge claims, and merge authority | [CONTRIBUTING.md — Triage and response](CONTRIBUTING.md#triage-and-response) |
 | Review protocol and completion criteria | [docs/review-protocol.md](docs/review-protocol.md) |
+| Competence-matched governance and technical stewardship | [ADR-0012 — Competence-matched governance and cross-family technical stewardship](docs/adr/0012-competence-matched-governance-and-technical-stewardship.md) |
 | Boundary between owner intent and derived design | [docs/architectural-intent.md — Boundary between owner intent and derived design](docs/architectural-intent.md#boundary-between-owner-intent-and-derived-design) |
 | Priority order, milestones, and roadmap | [docs/roadmap.md](docs/roadmap.md) |
 | Trusted-base ownership and protected paths | [.github/CODEOWNERS](.github/CODEOWNERS) |
