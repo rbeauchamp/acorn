@@ -326,7 +326,7 @@
           },
           "frame2_deliverable": {
             "status": "discharged",
-            "scope": "Scale-invariant {-1, 0, +1} 2-arm binaryProbeWorld, perceiving, and regime-shift Frame-2 probes across deterministic, high-probability, and finite-time expected-regret regimes, plus worldInterfaceDeliverable, oneStreamDeliverable, and streamPostconditionDeliverable; action readout matches unmodified R2A2Cap bit-for-bit across arbitrary percept traces (v2WireFactory_trace_eq_r2a2Cap) while keeping RTU/SMDP seams intact (v2Step_action_seam_invariant, v2Step_backups_pos).",
+            "scope": "Scale-invariant {-1, 0, +1} 2-arm binaryProbeWorld, perceivingProbeWorld, and regimeShiftProbeWorld Frame-2 probes across deterministic, high-probability (1/4), and finite-time expected-regret (1/4) regimes (with worldInterfaceDeliverable, oneStreamDeliverable, and streamPostconditionDeliverable discharged separately on wire-agent --agent v2 in AcornVerif.Intent.Implementations and AcornVerif.Intent.Executions); action readout matches unmodified R2A2Cap bit-for-bit across arbitrary percept traces (v2WireFactory_trace_eq_r2a2Cap) while keeping RTU/SMDP seams intact (v2Step_action_seam_invariant, v2Step_backups_pos).",
             "theorems": [
               "AcornVerif.V2.AgentV2Frame2Bridge.v2WireFactory_meets_frame2_det",
               "AcornVerif.V2.AgentV2Frame2Bridge.v2WireFactory_meets_frame2_highProb",
