@@ -1,0 +1,166 @@
+{
+  "schema_version": 1,
+  "study_id": "v2-or4-band2-diagnostic",
+  "protocol_revision": 1,
+  "band": "band2_diagnostic",
+  "status": "pre_registered",
+  "agent_package": "acorn-agent-v2",
+  "subject_packages": [
+    "acorn-agent-v2",
+    "acorn-primitives"
+  ],
+  "evaluated_commit": "28d66db71c1e6df65fb10507d56b654562e4b074",
+  "acceptance_standing": "none",
+  "owner_run_authorization": "standing_refereed_adr0011",
+  "protocol_file": "docs/studies/v2-or4-band2-diagnostic/protocol.md",
+  "seeds_file": "docs/studies/v2-or4-band2-diagnostic/seeds.txt",
+  "seed_count": 20,
+  "compute_budget": {
+    "max_band2_core_hours": 160,
+    "max_band2_wall_hours": 14
+  },
+  "comparators": [
+    {
+      "id": "v2",
+      "role": "primary_candidate_subject",
+      "invocation": "wire-agent --agent v2",
+      "factory": "Acorn.V2.Agent.v2WireFactory",
+      "package": "acorn-agent-v2",
+      "experience_using": true
+    },
+    {
+      "id": "r2a2cap",
+      "role": "exact_parity_reference_subject",
+      "invocation": "wire-agent --agent r2a2cap",
+      "factory": "Acorn.R2A2Cap.r2a2CapKernel.factory",
+      "package": "acorn-primitives",
+      "experience_using": true
+    },
+    {
+      "id": "v0",
+      "role": "frozen_reference_comparator",
+      "invocation": "wire-agent",
+      "factory": "Acorn.Host.Wire.Transport.baselineFactory",
+      "package": "acorn",
+      "experience_using": true
+    },
+    {
+      "id": "uniform-random",
+      "role": "experience_free_random_comparator",
+      "invocation": "off-repo-wire-peer --policy uniform-random",
+      "factory": "external",
+      "experience_using": false
+    },
+    {
+      "id": "constant-action",
+      "role": "experience_free_constant_comparator",
+      "invocation": "off-repo-wire-peer --policy constant-action",
+      "factory": "external",
+      "experience_using": false
+    }
+  ],
+  "suites": [
+    {
+      "id": "A-gridworld-repeated-visits",
+      "group": "Suite A",
+      "world_owner": "in-repo AcornWorlds (driven via off-repo wire-host bridge)",
+      "wire_interface": "Acorn.Host.gridWireInterface",
+      "adapter": "Acorn.Host.gridAdapterWithReward",
+      "max_steps_per_seed": 136000,
+      "probed_targets": [
+        "high-token observation encoding (377 tokens -> 32 buckets in v2.2 R2A2Cap path vs. exact parity with r2a2cap and frozen v0)",
+        "repeated-visit reach-goal adaptation and compiled parity check"
+      ]
+    },
+    {
+      "id": "B1-drifting-contextual-bandit",
+      "group": "Suite B",
+      "world_owner": "off-repo diagnostic wire-host driver",
+      "wire_interface": {
+        "max_actions": 8,
+        "max_tokens": 8,
+        "max_scalars": 4,
+        "signal_count": 0
+      },
+      "steps_per_seed": 100000,
+      "probed_targets": [
+        "OR-4 (#19 / #464): out-of-sample plasticity clearance by upgraded v2.2-or4-r2a2cap (replacing v2.0 FALSIFIED-PLASTICITY)",
+        "compiled zero-divergence parity between wire-agent --agent v2 and wire-agent --agent r2a2cap"
+      ]
+    },
+    {
+      "id": "B2-delayed-cue-pomdp",
+      "group": "Suite B",
+      "world_owner": "off-repo diagnostic wire-host driver",
+      "wire_interface": {
+        "max_actions": 4,
+        "max_tokens": 6,
+        "max_scalars": 4,
+        "signal_count": 0
+      },
+      "steps_per_seed": 200000,
+      "probed_targets": [
+        "OR-1 (#17): pre-OR-1 baseline confirmation of EXPECTED-MEMORY-ABSENT (acc_J < 0.60) on upgraded v2.2-or4-r2a2cap for Band-2 Cycle 2/2",
+        "OR-4 (#19 / #464): corridor-traversal plasticity under non-stationary cue inversions and compiled parity"
+      ]
+    },
+    {
+      "id": "B3-nonstationary-corridor-options",
+      "group": "Suite B",
+      "world_owner": "off-repo diagnostic wire-host driver",
+      "wire_interface": {
+        "max_actions": 6,
+        "max_tokens": 12,
+        "max_scalars": 4,
+        "signal_count": 0
+      },
+      "steps_per_seed": 500000,
+      "probed_targets": [
+        "OR-2 (#18) & OR-3 (#15): baseline multi-step landmark performance of v2.2-or4-r2a2cap with live DiagonalRtu + SmdpOptionPlanner seams under v2Step_action_seam_invariant",
+        "compiled latency, RSS, and exact action-trace parity against standalone r2a2cap"
+      ]
+    },
+    {
+      "id": "B4-capacity-revisiting-world",
+      "group": "Suite B",
+      "world_owner": "off-repo diagnostic wire-host driver",
+      "wire_interface": {
+        "max_actions": 8,
+        "max_tokens": 16,
+        "max_scalars": 4,
+        "signal_count": 0
+      },
+      "steps_per_seed": 1000000,
+      "probed_targets": [
+        "OR-4 (#19 / #464): million-step plasticity retention and compiled latency/RSS stability of v2.2-or4-r2a2cap while running R2A2Cap + live DiagonalRtu + SmdpOptionPlanner seams",
+        "OR-5 (#170) & #276: beyond-capacity revisiting dynamics and compiled zero-divergence parity"
+      ]
+    }
+  ],
+  "post_run_causal_autopsy": {
+    "tool": "rbeauchamp/hard-to-vary",
+    "mode": "EMPIRICAL",
+    "required": true,
+    "location": "strictly_outside_acorn_repository",
+    "acceptance_standing": "none",
+    "pre_bundled_under_adr_0009": true,
+    "max_runs": 120,
+    "max_batches": 2,
+    "max_cpu_hours": 4,
+    "seed_disjointness": "fresh_sha256_disjoint_from_all_tracked_studies_seeds",
+    "stream_allowlist": "adr_0009_decision_5_closed_positive_list",
+    "tracking_issue": "rbeauchamp/acorn#464",
+    "provenance_rule": "adr_0011_three_class_taxonomy",
+    "no_parameter_promotion_rule": "adr_0009_decision_3"
+  },
+  "stage2_isolation": {
+    "driver_location": "strictly_outside_acorn_repository",
+    "in_repo_test_harnesses": false,
+    "tests_as_evidence_policy": "forbid",
+    "arc_agi_3_included": false,
+    "microduck_included": false,
+    "blind_stage2_worlds_included": false,
+    "hyperparameter_tuning_allowed": false,
+    "negative_results_published_verbatim": true
+  }
+}
