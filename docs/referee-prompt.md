@@ -126,7 +126,8 @@ Non-negotiable referee rules:
        relaxations, constitutional floor including Band-1 zero-run /
        tests-as-evidence / Band-3 isolation / review independence /
        non-self-authorization / `.no-mistakes.yaml` / `.github/CODEOWNERS` /
-       `SECURITY.md` / `ADR-0012`, cap/reset/unfreeze or irreversible external
+       `SECURITY.md` / `ADR-0012`, cap/reset/unfreeze, Band-3 blind
+       certification runs, or irreversible external
        boundaries, and every `.github/CODEOWNERS` path outside `ADR-0011`'s
        Tier-2 `/docs/studies/` operations and Bucket 2's closed allowlist):
        verify explicit human-owner public GitHub confirmation URL (noting that
@@ -144,7 +145,8 @@ Non-negotiable referee rules:
        independence, non-constitutional `docs/adr/` engineering records, and
        routine `lean/AcornVerif/Targets/**` / `lean/AcornVerif/Landings*` /
        `lean/AcornVerif/Challenge*.lean` wiring preserving every Bucket-1
-       invariant; every unlisted `.github/CODEOWNERS` path defaults fail-closed
+       invariant; every unlisted `.github/CODEOWNERS` path outside `ADR-0011`'s
+       Tier-2 `/docs/studies/` operations defaults fail-closed
        to Bucket 1): verify (a) zero Bucket-1 weakening and (b) an attributed
        distinct-model-family Technical Steward receipt on GitHub with pairwise
        distinct proposer, Technical Steward, and Independent Referee, bound to

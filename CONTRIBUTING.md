@@ -543,7 +543,8 @@ every promise is one that an organization of one owner and its agents can keep:
     [SECURITY.md](SECURITY.md), or `ADR-0012` itself), irreversible external or
     budget resets (raising caps, resetting counters, or unfreezing
     `"status": "frozen"` in `docs/studies/autonomous-budget.json`, Class-C
-    promotions, mutating completed studies, external releases, repository
+    promotions, mutating completed studies, Band-3 blind certification runs,
+    external releases, repository
     visibility/protection changes, spending money, or destructive Git history
     loss), **and every `.github/CODEOWNERS` path outside `ADR-0011`'s narrow
     Tier-2 `/docs/studies/` operations and Bucket 2's closed allowlist below
