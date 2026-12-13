@@ -217,9 +217,10 @@ constant under `packages/**`, `lean/Acorn/**`, `lean/Entry/**`, or
 pre-registration, or touches any Tier-4 `.github/CODEOWNERS` path or any
 [ADR-0012](docs/adr/0012-competence-matched-governance-and-technical-stewardship.md)
 Bucket-1 path or decision (explicitly including non-`.github/CODEOWNERS`
-Bucket-1 contracts `docs/mission-contract.md`, `docs/architectural-intent.md`,
-and `lean/AcornVerif/Intent/**`, plus Grade-3 knowledge-loss transitions and
-Stage-2 Default Baseline Promotion) gets the
+Bucket-1 contracts and departure rules `docs/mission-contract.md`,
+`docs/architectural-intent.md`, `docs/learned-only-binding.md`, and
+`lean/AcornVerif/Intent/**`, plus admission of new `Acorn.Departure` entries,
+Grade-3 knowledge-loss transitions, and Stage-2 Default Baseline Promotion) gets the
 referee's review (one concise adversarial report invoked via
 [docs/referee-prompt.md](docs/referee-prompt.md) on the exact final head,
 title, and description, or two independent blind referees for a claim of
@@ -276,27 +277,38 @@ comments or duplicating content across guides:
   - **Bucket 1 (Human Owner Only):** Confirm and escalate strictly in short,
     jargon-free plain English anchored to [MISSION.md](MISSION.md)—stating a
     clear recommendation and the concrete consequence of choosing otherwise—for
-    mission and confirmed plain-English contracts (`MISSION.md`,
-    `docs/mission-contract.md`, `docs/architectural-intent.md`,
-    `lean/AcornVerif/Intent/**`, Grade-3
-    knowledge-loss transitions, Stage-2 Default Baseline Promotion, or
+    mission, confirmed plain-English contracts, and owner-owned departures
+    (`MISSION.md`, `docs/mission-contract.md`, `docs/architectural-intent.md`,
+    `docs/learned-only-binding.md`, `lean/AcornVerif/Intent/**`, admission of
+    new `Acorn.Departure` entries under `lean/AcornTools/Boundary/Departures/**`,
+    Grade-3 knowledge-loss transitions, Stage-2 Default Baseline Promotion, or
     changing/relaxing plain-English owner commitments in `lean-intent`
     deliverables), the constitutional floor (weakening Band-1 `policy: forbid`
     zero-run proofs, the tests-as-evidence ban, Band-3 blind world isolation,
     mandatory independent review, non-self-authorization, `.no-mistakes.yaml`,
-    `.github/CODEOWNERS`, `SECURITY.md`, or `ADR-0012` itself), irreversible
-    external or budget resets (raising caps, resetting counters, unfreezing
-    `"status": "frozen"` in `docs/studies/autonomous-budget.json`, Class-C
-    promotions, mutating completed studies, Band-3 blind certification runs,
-    external releases, visibility/protection changes, spending money, or
+    `.github/CODEOWNERS`, `SECURITY.md`, `ADR-0007`/`ADR-0009` zero-run and
+    Phase-0/Band-2/Band-3 rules, `ADR-0011` Three-Class provenance / 7-gate
+    Class-B / standing Band-2 / freeze rules, constitutional ADRs
+    `ADR-0001`–`ADR-0004`, `ADR-0007`, `ADR-0009`–`ADR-0012` and future
+    mission/governance ADRs, any change altering what `docs/review-protocol.md`
+    or `docs/referee-prompt.md` requires, allows, or rules out including
+    Discovery Gates **U1–U8** / **C1–C4**, frozen/registered challenge targets
+    in `lean/AcornVerif/Targets/`, `lean/AcornVerif/ChallengeFindings.lean`, or
+    Layer-0 package manifests `packages/acorn-contracts-exec/`,
+    `packages/acorn-contracts-verif/`, and `packages/acorn-worlds/`),
+    irreversible external or budget resets (raising caps, resetting counters,
+    unfreezing `"status": "frozen"` in `docs/studies/autonomous-budget.json`,
+    Class-C promotions, mutating completed studies, Band-3 blind certification
+    runs, external releases, visibility/protection changes, spending money, or
     destructive Git history loss), and every `.github/CODEOWNERS` path outside
     `ADR-0011`'s narrow Tier-2 `/docs/studies/` operations and Bucket 2's closed
     allowlist below (fail-closed default to Bucket 1). Every Bucket-1 change
     requires explicit human-owner confirmation at a public GitHub URL, full
     `no-mistakes` LLM Review + LLM Verify (mechanically enforced on
     `origin/main` by `.no-mistakes.yaml` only for `.github/CODEOWNERS` paths,
-    while non-`.github/CODEOWNERS` Bucket-1 paths `docs/mission-contract.md`,
-    `docs/architectural-intent.md`, `lean/AcornVerif/Intent/**/*.lean`, and
+    while the five non-`.github/CODEOWNERS` Bucket-1 paths
+    `docs/mission-contract.md`, `docs/architectural-intent.md`,
+    `docs/learned-only-binding.md`, `lean/AcornVerif/Intent/**/*.lean`, and
     `lean/AcornVerif/Intent/*.md` remain on `"no_surface_fast_path"`
     `"allow_paths"`—still covered by full LLM Review, exact-head
     `./scripts/gate.sh`, and mandatory Independent Adversarial Referee
@@ -305,22 +317,35 @@ comments or duplicating content across guides:
     Independent Adversarial Referee `"accept"`.
   - **Bucket 2 (Cross-Family Technical Stewardship):** Strictly the closed
     allowlist of technical `.github/CODEOWNERS` plumbing below Bucket 1
-    (`lean/AcornTools/**`, `lean/Entry/WireAgent.lean`,
-    `packages/*/lakefile.toml`, `lean/ci-packages.pin`, `lean/no-comments.pin`,
-    `docs/prior-art-review.md`, `docs/studies/*` immutable completed-study pin
-    appends, `docs/review-protocol.md` / `docs/referee-prompt.md` procedural
-    clarifications preserving independence, non-constitutional `docs/adr/`
-    engineering records, and routine `lean/AcornVerif/Targets/**` /
-    `lean/AcornVerif/Landings*` / `lean/AcornVerif/Challenge*.lean` wiring
+    (`lean/AcornTools/**`—including append-only immutable completed-study pin
+    updates in `lean/AcornTools/Corpus/Studies.lean`, excluding admission of new
+    `Acorn.Departure` entries under `lean/AcornTools/Boundary/Departures/**`,
+    `lean/Entry/WireAgent.lean`, `packages/acorn-primitives/lakefile.toml` and
+    `packages/acorn-agent-v2/lakefile.toml` module-glob wiring preserving
+    Regula/float/warning-as-error/pinned-dependency/zero-test-driver settings,
+    `lean/ci-packages.pin`, `lean/no-comments.pin`, `docs/prior-art-review.md`,
+    non-substantive `docs/review-protocol.md` / `docs/referee-prompt.md`
+    procedural clarifications altering nothing of what they require, allow, or
+    rule out, non-constitutional `docs/adr/` engineering records excluding
+    `ADR-0001`–`ADR-0004`, `ADR-0007`, `ADR-0009`–`ADR-0012` and future
+    mission/governance ADRs, internal layer-certificate targets
+    `lean/AcornVerif/Targets/AgentV2Certificates.lean` and
+    `lean/AcornVerif/Targets/Layer1V2Certificates.lean`, routine
+    `lean/AcornVerif/Landings*` wiring, and `lean/AcornVerif/ChallengeBoard.lean`
     preserving every Bucket-1 invariant)—every unlisted `.github/CODEOWNERS`
     path outside `ADR-0011`'s narrow Tier-2 `/docs/studies/` operations defaults
-    fail-closed to Bucket 1 (Human Owner Only). Bucket-2 edits require zero
-    Bucket-1 weakening (any weakening or uncertainty fails closed to the human
-    owner in plain English), full `no-mistakes` LLM Review + LLM Verify,
+    fail-closed to Bucket 1 (Human Owner Only; `/docs/studies/` stays strictly
+    partitioned between `ADR-0011` Tier 2 and Bucket 1). Bucket-2 edits require
+    zero Bucket-1 weakening (any weakening or uncertainty fails closed to the
+    human owner in plain English), full `no-mistakes` LLM Review + LLM Verify,
     exact-head `./scripts/gate.sh` + hosted CI, an attributed
-    distinct-model-family **Technical Steward receipt** bound to exact PR, base
-    SHA, HEAD SHA, and changed-file diff (or direct interactive human
-    confirmation), and a fresh uninvolved Independent Adversarial Referee
+    distinct-model-family **Technical Steward receipt** on GitHub satisfying
+    `ADR-0012` §2's six closed minimum fields (PR `#`, base/HEAD SHAs, changed
+    `.github/CODEOWNERS` list + verbatim patch-id/diff digest, declared distinct
+    proposer and Steward model families confirming fresh session, explicit
+    Bucket-1/`origin/main` preservation attestation, and clean verdict)—or
+    direct interactive human-owner confirmation **recorded at a public GitHub
+    URL**—and a fresh uninvolved Independent Adversarial Referee
     `"accept"` via [docs/referee-prompt.md](docs/referee-prompt.md) (with
     **pairwise distinct** proposer, Technical Steward, and Independent Referee,
     posting every verdict including `"reject"` directly to GitHub; missing,
