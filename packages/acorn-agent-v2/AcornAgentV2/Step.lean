@@ -21,27 +21,6 @@ structure StepReceipt where
   updates : List UpdateKind
   deriving DecidableEq, Repr
 
-@[inline]
-def chooseWithHookCosted {HookState : Type} {maxTokens maxScalars : Nat}
-    (cfg : AgentConfig) (hook : SmdpHook cfg HookState) (state : State cfg)
-    (hookState : HookState) (obs : Acorn.Poly.StructuredObs maxTokens maxScalars)
-    (mask : Acorn.Poly.ActionMask cfg.maxActions) :
-    AgentCosted (ChoiceOutput cfg HookState) := do
-  let fwd ← encodeAndForwardCosted cfg state obs
-  let hookVals ← hook.actionBonusCosted hookState state.planner fwd.zLatent mask
-  let vals ← evalBlendedValuesCosted cfg state fwd.controlFeats fwd.zLatent hookVals
-  let sel ← selectBlendedFromValuesCosted cfg state vals.1 vals.2 mask
-  let signals ← hook.stepSignalsCosted hookState state.planner fwd.zLatent mask sel.action
-  CostedWith.op .chooseClose
-    ⟨fwd.rtuFeatsFinite, fwd.nextRtuState, fwd.zLatent, fwd.controlFeats,
-      sel.action, sel.behaviorProb, sel.targetProb, sel.nextControlRng, signals⟩
-
-def chooseWithHook {HookState : Type} {maxTokens maxScalars : Nat}
-    (cfg : AgentConfig) (hook : SmdpHook cfg HookState) (state : State cfg)
-    (hookState : HookState) (obs : Acorn.Poly.StructuredObs maxTokens maxScalars)
-    (mask : Acorn.Poly.ActionMask cfg.maxActions) : ChoiceOutput cfg HookState :=
-  (chooseWithHookCosted cfg hook state hookState obs mask).val
-
 def extractExternalCumulantsCosted {signalCount : Nat} (cfg : AgentConfig)
     (signals : Vector Binary32 signalCount) :
     AgentCosted (Vector Acorn.V2.LatentActionModel.LatentScalar cfg.gvfCount) :=
@@ -55,50 +34,54 @@ def extractExternalCumulantsCosted {signalCount : Nat} (cfg : AgentConfig)
 
 @[expose] def mkSmdpTransitionInput {HookState : Type} (cfg : AgentConfig)
     (prev : PrevStep cfg) (reward : Binary32)
-    (choice : ChoiceOutput cfg HookState)
+    (zLatent : Acorn.V2.LatentActionModel.LatentVec cfg.latentDim)
+    (sigOut : SmdpStepSignals cfg HookState)
     (extCumulants : Vector Acorn.V2.LatentActionModel.LatentScalar cfg.gvfCount) :
     Acorn.V2.SmdpOptionPlanner.SmdpTransitionInput cfg.modelConfig where
   prevLatent := prev.latent
   action := prev.action
   reward := Bounded32.project Acorn.V2.LatentActionModel.rewardRange reward
-  nextLatent := choice.zLatent
-  behaviorProb := prev.behaviorProb
-  targetProb := prev.targetProb
+  nextLatent := zLatent
+  behaviorProb := Acorn.V2.LatentActionModel.oneUnit
+  targetProb := Acorn.V2.LatentActionModel.oneUnit
   optionTargetProbs := prev.optionTargetProbs
-  optionTermProbs := choice.signals.optionTermProbs
-  optionNextPolicies := choice.signals.optionNextPolicies
-  gvfTargetProbs := Vector.replicate cfg.gvfCount prev.targetProb
+  optionTermProbs := sigOut.optionTermProbs
+  optionNextPolicies := sigOut.optionNextPolicies
+  gvfTargetProbs := Vector.replicate cfg.gvfCount Acorn.V2.LatentActionModel.oneUnit
   externalCumulants := extCumulants
-  trackEvent := choice.signals.trackEvent
+  trackEvent := sigOut.trackEvent
 
 theorem mkSmdpTransitionInput_aligned {HookState : Type} (cfg : AgentConfig)
     (prev : PrevStep cfg) (reward : Binary32)
-    (choice : ChoiceOutput cfg HookState)
+    (zLatent : Acorn.V2.LatentActionModel.LatentVec cfg.latentDim)
+    (sigOut : SmdpStepSignals cfg HookState)
     (extCumulants : Vector Acorn.V2.LatentActionModel.LatentScalar cfg.gvfCount) :
-    let inp := mkSmdpTransitionInput cfg prev reward choice extCumulants
+    let inp := mkSmdpTransitionInput cfg prev reward zLatent sigOut extCumulants
     inp.prevLatent = prev.latent ∧
     inp.action = prev.action ∧
-    inp.nextLatent = choice.zLatent ∧
-    inp.behaviorProb = prev.behaviorProb ∧
-    inp.targetProb = prev.targetProb ∧
+    inp.nextLatent = zLatent ∧
+    inp.behaviorProb = Acorn.V2.LatentActionModel.oneUnit ∧
+    inp.targetProb = Acorn.V2.LatentActionModel.oneUnit ∧
     inp.optionTargetProbs = prev.optionTargetProbs ∧
-    inp.optionTermProbs = choice.signals.optionTermProbs ∧
-    inp.optionNextPolicies = choice.signals.optionNextPolicies ∧
-    inp.gvfTargetProbs = Vector.replicate cfg.gvfCount prev.targetProb ∧
-    inp.trackEvent = choice.signals.trackEvent :=
+    inp.optionTermProbs = sigOut.optionTermProbs ∧
+    inp.optionNextPolicies = sigOut.optionNextPolicies ∧
+    inp.gvfTargetProbs = Vector.replicate cfg.gvfCount Acorn.V2.LatentActionModel.oneUnit ∧
+    inp.trackEvent = sigOut.trackEvent :=
   ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 def stepPlannerNoPrevCosted {HookState : Type} (cfg : AgentConfig)
     (planner : Acorn.V2.SmdpOptionPlanner.SmdpPlannerState cfg.plannerConfig)
     (mask : Acorn.Poly.ActionMask cfg.maxActions)
-    (choice : ChoiceOutput cfg HookState) :
+    (zLatent : Acorn.V2.LatentActionModel.LatentVec cfg.latentDim)
+    (action : Fin cfg.maxActions.word.toNat)
+    (sigOut : SmdpStepSignals cfg HookState) :
     AgentCosted (Acorn.V2.SmdpOptionPlanner.SmdpPlannerState cfg.plannerConfig × StepReceipt) := do
   let fallback ← firstLegalActionCosted mask
   let nextTrack := Acorn.V2.SmdpOptionPlanner.advanceTrack planner.track
-    choice.signals.optionTermProbs choice.signals.trackEvent
+    sigOut.optionTermProbs sigOut.trackEvent
   let nextTrackValid := Acorn.V2.SmdpOptionPlanner.advanceTrack_valid planner.track
-    planner.trackValid choice.signals.optionTermProbs choice.signals.trackEvent
-  let pushedQueries := planner.queries.push cfg.queryCapacityPos ⟨choice.zLatent, choice.action⟩
+    planner.trackValid sigOut.optionTermProbs sigOut.trackEvent
+  let pushedQueries := planner.queries.push cfg.queryCapacityPos ⟨zLatent, action⟩
   let seeded : Acorn.V2.SmdpOptionPlanner.SmdpPlannerState cfg.plannerConfig :=
     { planner with
       queries := pushedQueries
@@ -113,126 +96,80 @@ def stepPlannerNoPrevCosted {HookState : Type} (cfg : AgentConfig)
 def stepPlannerWithPrevCosted {HookState : Type} {signalCount : Nat} (cfg : AgentConfig)
     (planner : Acorn.V2.SmdpOptionPlanner.SmdpPlannerState cfg.plannerConfig)
     (prev : PrevStep cfg) (reward : Binary32) (mask : Acorn.Poly.ActionMask cfg.maxActions)
-    (choice : ChoiceOutput cfg HookState) (signals : Vector Binary32 signalCount) :
+    (zLatent : Acorn.V2.LatentActionModel.LatentVec cfg.latentDim)
+    (sigOut : SmdpStepSignals cfg HookState) (signals : Vector Binary32 signalCount) :
     AgentCosted (Acorn.V2.SmdpOptionPlanner.SmdpPlannerState cfg.plannerConfig × StepReceipt) := do
   let fallback ← firstLegalActionCosted mask
   let extCum ← extractExternalCumulantsCosted cfg signals
-  let smdpInput := mkSmdpTransitionInput cfg prev reward choice extCum
+  let smdpInput := mkSmdpTransitionInput cfg prev reward zLatent sigOut extCum
   let res ← (Acorn.V2.SmdpOptionPlanner.smdpLearnAndPlanCosted planner
     (v2OptionPolicyWithFallback cfg mask fallback) smdpInput).mapSite AgentSite.smdp
   let receipt : StepReceipt :=
     ⟨res.2.backupsExecuted, .learnCurrent :: List.replicate res.2.backupsExecuted .planBackup⟩
   CostedWith.op .bridgeStep (res.1, receipt)
 
-def learnAndPlanWithHookCosted {HookState : Type} {signalCount : Nat} (cfg : AgentConfig)
-    (state : State cfg) (choice : ChoiceOutput cfg HookState)
+@[inline]
+def stepWithHookCosted {HookState : Type} (cfg : AgentConfig) (hook : SmdpHook cfg HookState)
+    (state : State cfg) (hookState : HookState)
+    (obs : Acorn.Poly.StructuredObs cfg.wire.iface.maxTokens cfg.wire.iface.maxScalars)
     (reward : Binary32) (mask : Acorn.Poly.ActionMask cfg.maxActions)
-    (signals : Vector Binary32 signalCount) :
-    AgentCosted (State cfg × HookState × StepReceipt) := do
-  let controlInput : Acorn.RealSwiftTd.ControlStepInput cfg.controlDim cfg.maxActions :=
-    { features := choice.controlFeats
-      mask := mask
-      action := choice.action
-      reward := reward
-      gamma := cfg.sarsaCfg.td.gamma.value
-      targetProb := choice.targetProb.value
-      behaviorProb := choice.behaviorProb.value }
-  let controlRes ← (state.control.stepCosted controlInput).mapSite AgentSite.control
-  let nextPrev : PrevStep cfg :=
-    ⟨choice.rtuFeatsFinite, choice.zLatent, choice.action, choice.behaviorProb,
-      choice.targetProb, choice.signals.optionTargetProbs⟩
+    (signals : Vector Binary32 cfg.wire.iface.signalCount) :
+    AgentCosted (Fin cfg.maxActions.word.toNat × State cfg × HookState × StepReceipt) := do
+  let percept : Acorn.Poly.PolyPercept cfg.wire.iface := ⟨obs, mask, reward, signals⟩
+  let r2Res ← r2a2StepSnapshotCosted cfg.wire cfg.r2a2Cfg state.r2a2 percept
+  let fwd ← encodeAndRtuLatentCosted cfg state obs
+  let sigOut ← hook.stepSignalsCosted hookState state.planner fwd.zLatent mask r2Res.1
+  let nextPrev : PrevStep cfg := ⟨fwd.zLatent, r2Res.1, sigOut.optionTargetProbs⟩
   match state.prevStep with
   | none => do
-    let planRes ← stepPlannerNoPrevCosted cfg state.planner mask choice
+    let planRes ← stepPlannerNoPrevCosted cfg state.planner mask fwd.zLatent r2Res.1 sigOut
     let nextState : State cfg :=
-      { rtuParams := state.rtuParams
-        rtuState := choice.nextRtuState
-        trunk := state.trunk
-        control := controlRes.1
+      { r2a2 := r2Res.2
+        rtuParams := state.rtuParams
+        rtuState := fwd.nextRtuState
         planner := planRes.1
-        controlRng := choice.nextControlRng
         prevStep := some nextPrev }
-    CostedWith.op .learnClose (nextState, choice.signals.nextHookState, planRes.2)
+    CostedWith.op .stepClose (r2Res.1, nextState, sigOut.nextHookState, planRes.2)
   | some prev => do
-    let repRes ← updateTrunkAndRtuCosted cfg state prev controlRes.2.tdError
-    let planRes ← stepPlannerWithPrevCosted cfg state.planner prev reward mask choice signals
+    let nextRtuParams ← updateRtuCosted cfg state.rtuParams state.rtuState state.planner.stateValue
+      prev fwd.zLatent reward
+    let planRes ← stepPlannerWithPrevCosted cfg state.planner prev reward mask fwd.zLatent
+      sigOut signals
     let nextState : State cfg :=
-      { rtuParams := repRes.1
-        rtuState := choice.nextRtuState
-        trunk := repRes.2
-        control := controlRes.1
+      { r2a2 := r2Res.2
+        rtuParams := nextRtuParams
+        rtuState := fwd.nextRtuState
         planner := planRes.1
-        controlRng := choice.nextControlRng
         prevStep := some nextPrev }
-    CostedWith.op .learnClose (nextState, choice.signals.nextHookState, planRes.2)
+    CostedWith.op .stepClose (r2Res.1, nextState, sigOut.nextHookState, planRes.2)
 
-def learnAndPlanWithHook {HookState : Type} {signalCount : Nat} (cfg : AgentConfig)
-    (state : State cfg) (choice : ChoiceOutput cfg HookState)
+def stepWithHook {HookState : Type} (cfg : AgentConfig) (hook : SmdpHook cfg HookState)
+    (state : State cfg) (hookState : HookState)
+    (obs : Acorn.Poly.StructuredObs cfg.wire.iface.maxTokens cfg.wire.iface.maxScalars)
     (reward : Binary32) (mask : Acorn.Poly.ActionMask cfg.maxActions)
-    (signals : Vector Binary32 signalCount) : State cfg × HookState × StepReceipt :=
-  (learnAndPlanWithHookCosted cfg state choice reward mask signals).val
-
-@[inline]
-def stepWithHookCosted {HookState : Type} {maxTokens maxScalars signalCount : Nat}
-    (cfg : AgentConfig) (hook : SmdpHook cfg HookState) (state : State cfg)
-    (hookState : HookState) (obs : Acorn.Poly.StructuredObs maxTokens maxScalars)
-    (reward : Binary32) (mask : Acorn.Poly.ActionMask cfg.maxActions)
-    (signals : Vector Binary32 signalCount) :
-    AgentCosted (Fin cfg.maxActions.word.toNat × State cfg × HookState × StepReceipt) := do
-  let choice ← chooseWithHookCosted cfg hook state hookState obs mask
-  let res ← learnAndPlanWithHookCosted cfg state choice reward mask signals
-  CostedWith.op .stepClose (choice.action, res.1, res.2.1, res.2.2)
-
-def stepWithHook {HookState : Type} {maxTokens maxScalars signalCount : Nat}
-    (cfg : AgentConfig) (hook : SmdpHook cfg HookState) (state : State cfg)
-    (hookState : HookState) (obs : Acorn.Poly.StructuredObs maxTokens maxScalars)
-    (reward : Binary32) (mask : Acorn.Poly.ActionMask cfg.maxActions)
-    (signals : Vector Binary32 signalCount) :
+    (signals : Vector Binary32 cfg.wire.iface.signalCount) :
     Fin cfg.maxActions.word.toNat × State cfg × HookState × StepReceipt :=
   (stepWithHookCosted cfg hook state hookState obs reward mask signals).val
 
-@[inline] def chooseCosted {maxTokens maxScalars : Nat} (cfg : AgentConfig) (state : State cfg)
-    (obs : Acorn.Poly.StructuredObs maxTokens maxScalars)
-    (mask : Acorn.Poly.ActionMask cfg.maxActions) :
-    AgentCosted (ChoiceOutput cfg Unit) :=
-  chooseWithHookCosted cfg (defaultSmdpHook cfg) state () obs mask
-
-def choose {maxTokens maxScalars : Nat} (cfg : AgentConfig) (state : State cfg)
-    (obs : Acorn.Poly.StructuredObs maxTokens maxScalars)
-    (mask : Acorn.Poly.ActionMask cfg.maxActions) : ChoiceOutput cfg Unit :=
-  (chooseCosted cfg state obs mask).val
-
-@[inline] def learnAndPlanCosted {signalCount : Nat} (cfg : AgentConfig) (state : State cfg)
-    (choice : ChoiceOutput cfg Unit) (reward : Binary32)
-    (mask : Acorn.Poly.ActionMask cfg.maxActions) (signals : Vector Binary32 signalCount) :
-    AgentCosted (State cfg × StepReceipt) := do
-  let res ← learnAndPlanWithHookCosted cfg state choice reward mask signals
-  CostedWith.op .learnClose (res.1, res.2.2)
-
-def learnAndPlan {signalCount : Nat} (cfg : AgentConfig) (state : State cfg)
-    (choice : ChoiceOutput cfg Unit) (reward : Binary32)
-    (mask : Acorn.Poly.ActionMask cfg.maxActions) (signals : Vector Binary32 signalCount) :
-    State cfg × StepReceipt :=
-  (learnAndPlanCosted cfg state choice reward mask signals).val
-
-@[inline] def stepCosted {maxTokens maxScalars signalCount : Nat} (cfg : AgentConfig)
-    (state : State cfg) (obs : Acorn.Poly.StructuredObs maxTokens maxScalars)
+@[inline] def stepCosted (cfg : AgentConfig) (state : State cfg)
+    (obs : Acorn.Poly.StructuredObs cfg.wire.iface.maxTokens cfg.wire.iface.maxScalars)
     (reward : Binary32) (mask : Acorn.Poly.ActionMask cfg.maxActions)
-    (signals : Vector Binary32 signalCount) :
+    (signals : Vector Binary32 cfg.wire.iface.signalCount) :
     AgentCosted (Fin cfg.maxActions.word.toNat × State cfg × StepReceipt) := do
   let res ← stepWithHookCosted cfg (defaultSmdpHook cfg) state () obs reward mask signals
   CostedWith.op .stepClose (res.1, res.2.1, res.2.2.2)
 
-def step {maxTokens maxScalars signalCount : Nat} (cfg : AgentConfig) (state : State cfg)
-    (obs : Acorn.Poly.StructuredObs maxTokens maxScalars) (reward : Binary32)
-    (mask : Acorn.Poly.ActionMask cfg.maxActions) (signals : Vector Binary32 signalCount) :
+def step (cfg : AgentConfig) (state : State cfg)
+    (obs : Acorn.Poly.StructuredObs cfg.wire.iface.maxTokens cfg.wire.iface.maxScalars)
+    (reward : Binary32) (mask : Acorn.Poly.ActionMask cfg.maxActions)
+    (signals : Vector Binary32 cfg.wire.iface.signalCount) :
     Fin cfg.maxActions.word.toNat × State cfg × StepReceipt :=
   (stepCosted cfg state obs reward mask signals).val
 
-theorem step_eq_stepCosted_val {maxTokens maxScalars signalCount : Nat} (cfg : AgentConfig)
-    (state : State cfg) (obs : Acorn.Poly.StructuredObs maxTokens maxScalars)
+theorem step_eq_stepCosted_val (cfg : AgentConfig) (state : State cfg)
+    (obs : Acorn.Poly.StructuredObs cfg.wire.iface.maxTokens cfg.wire.iface.maxScalars)
     (reward : Binary32) (mask : Acorn.Poly.ActionMask cfg.maxActions)
-    (signals : Vector Binary32 signalCount) :
+    (signals : Vector Binary32 cfg.wire.iface.signalCount) :
     step cfg state obs reward mask signals =
       (stepCosted cfg state obs reward mask signals).val := by rfl
 
@@ -240,7 +177,7 @@ theorem step_eq_stepCosted_val {maxTokens maxScalars signalCount : Nat} (cfg : A
   ⟨[97, 99, 111, 114, 110, 45, 97, 103, 101, 110, 116, 45, 118, 50], by decide⟩
 
 @[expose] def v2BuildId : Acorn.Wire.BoundedBytes Acorn.Wire.maxAgentIdBytes :=
-  ⟨[118, 50, 46, 48, 45, 112, 114, 105, 111, 114, 45, 97, 114, 116], by decide⟩
+  ⟨[118, 50, 46, 50, 45, 111, 114, 52, 45, 114, 50, 97, 50, 99, 97, 112], by decide⟩
 
 @[expose] def v2Envelope (w : Acorn.Wire.WireInterface) : Acorn.Wire.ResourceEnvelope :=
   let cfg := AgentConfig.forWire w
@@ -267,67 +204,47 @@ abbrev WireState (w : Acorn.Wire.WireInterface) := State (AgentConfig.forWire w)
   init := v2WireInit
   step := v2WireStep
 
-theorem chooseWithHook_action_exists_select {HookState : Type} {maxTokens maxScalars : Nat}
-    (cfg : AgentConfig) (hook : SmdpHook cfg HookState) (state : State cfg)
-    (hookState : HookState) (obs : Acorn.Poly.StructuredObs maxTokens maxScalars)
-    (mask : Acorn.Poly.ActionMask cfg.maxActions) :
-    ∃ blendedVals : Vector Binary32 cfg.maxActions.word.toNat,
-      (chooseWithHook cfg hook state hookState obs mask).action =
-        (Acorn.RealSwiftTd.selectMaskedAction blendedVals mask
-          state.control.epsilon cfg.sarsaCfg.targetEpsilon state.controlRng.val).1.action := by
-  let fwd := (encodeAndForwardCosted cfg state obs).val
-  let hookVals := (hook.actionBonusCosted hookState state.planner fwd.zLatent mask).val
-  let vals := (evalBlendedValuesCosted cfg state fwd.controlFeats fwd.zLatent hookVals).val
-  refine ⟨vals.2, ?_⟩
-  have hAct := selectBlendedFromValues_action_eq cfg state vals.1 vals.2 mask
-  simpa only [chooseWithHook, chooseWithHookCosted, CostedWith.bind_val, CostedWith.op_val,
-    fwd, hookVals, vals] using hAct
-
-theorem stepWithHook_action_eq_choose {HookState : Type} {maxTokens maxScalars signalCount : Nat}
-    (cfg : AgentConfig) (hook : SmdpHook cfg HookState) (state : State cfg)
-    (hookState : HookState) (obs : Acorn.Poly.StructuredObs maxTokens maxScalars)
+theorem stepWithHook_r2a2_eq {HookState : Type} (cfg : AgentConfig) (hook : SmdpHook cfg HookState)
+    (state : State cfg) (hookState : HookState)
+    (obs : Acorn.Poly.StructuredObs cfg.wire.iface.maxTokens cfg.wire.iface.maxScalars)
     (reward : Binary32) (mask : Acorn.Poly.ActionMask cfg.maxActions)
-    (signals : Vector Binary32 signalCount) :
-    (stepWithHook cfg hook state hookState obs reward mask signals).1 =
-      (chooseWithHook cfg hook state hookState obs mask).action := by
-  simp only [stepWithHook, stepWithHookCosted, chooseWithHook,
-    CostedWith.bind_val, CostedWith.op_val]
+    (signals : Vector Binary32 cfg.wire.iface.signalCount) :
+    let percept : Acorn.Poly.PolyPercept cfg.wire.iface := ⟨obs, mask, reward, signals⟩
+    let raw := Acorn.R2A2Cap.r2a2CapStep cfg.wire (state.r2a2.toState cfg.wire) percept
+    let res := stepWithHook cfg hook state hookState obs reward mask signals
+    res.1 = raw.1 ∧
+      res.2.1.r2a2 = (Acorn.R2A2Cap.R2A2CapSnapshot.ofState cfg.wire raw.2).getD state.r2a2 := by
+  unfold stepWithHook stepWithHookCosted
+  cases state.prevStep with
+  | none =>
+    simp only [CostedWith.bind_val, CostedWith.op_val,
+      r2a2StepSnapshotCosted_val cfg.wire cfg.r2a2Cfg cfg.r2a2CfgEq]
+    exact ⟨rfl, trivial⟩
+  | some prev =>
+    simp only [CostedWith.bind_val, CostedWith.op_val,
+      r2a2StepSnapshotCosted_val cfg.wire cfg.r2a2Cfg cfg.r2a2CfgEq]
+    exact ⟨rfl, trivial⟩
 
-theorem step_action_eq_choose {maxTokens maxScalars signalCount : Nat}
-    (cfg : AgentConfig) (state : State cfg)
-    (obs : Acorn.Poly.StructuredObs maxTokens maxScalars) (reward : Binary32)
-    (mask : Acorn.Poly.ActionMask cfg.maxActions) (signals : Vector Binary32 signalCount) :
-    (step cfg state obs reward mask signals).1 = (choose cfg state obs mask).action := by
-  simp only [step, stepCosted, choose, chooseCosted, stepWithHookCosted,
-    CostedWith.bind_val, CostedWith.op_val]
+theorem step_r2a2_eq (cfg : AgentConfig) (state : State cfg)
+    (obs : Acorn.Poly.StructuredObs cfg.wire.iface.maxTokens cfg.wire.iface.maxScalars)
+    (reward : Binary32) (mask : Acorn.Poly.ActionMask cfg.maxActions)
+    (signals : Vector Binary32 cfg.wire.iface.signalCount) :
+    let percept : Acorn.Poly.PolyPercept cfg.wire.iface := ⟨obs, mask, reward, signals⟩
+    let raw := Acorn.R2A2Cap.r2a2CapStep cfg.wire (state.r2a2.toState cfg.wire) percept
+    let res := step cfg state obs reward mask signals
+    res.1 = raw.1 ∧
+      res.2.1.r2a2 = (Acorn.R2A2Cap.R2A2CapSnapshot.ofState cfg.wire raw.2).getD state.r2a2 := by
+  have h := stepWithHook_r2a2_eq cfg (defaultSmdpHook cfg) state () obs reward mask signals
+  simpa only [step, stepCosted, stepWithHook, CostedWith.bind_val, CostedWith.op_val] using h
 
-theorem step_action_exists_select {maxTokens maxScalars signalCount : Nat}
-    (cfg : AgentConfig) (state : State cfg)
-    (obs : Acorn.Poly.StructuredObs maxTokens maxScalars) (reward : Binary32)
-    (mask : Acorn.Poly.ActionMask cfg.maxActions) (signals : Vector Binary32 signalCount) :
-    ∃ blendedVals : Vector Binary32 cfg.maxActions.word.toNat,
-      (step cfg state obs reward mask signals).1 =
-        (Acorn.RealSwiftTd.selectMaskedAction blendedVals mask
-          state.control.epsilon cfg.sarsaCfg.targetEpsilon state.controlRng.val).1.action := by
-  rw [step_action_eq_choose]
-  exact chooseWithHook_action_exists_select cfg (defaultSmdpHook cfg) state () obs mask
-
-theorem v2WireStep_eq_step (w : Acorn.Wire.WireInterface) (state : WireState w)
-    (percept : Acorn.Poly.PolyPercept w.iface) :
-    v2WireStep w state percept =
-      let res := step (AgentConfig.forWire w) state percept.obs percept.reward
-        percept.available percept.signals
-      (res.1, res.2.1) := by rfl
-
-theorem v2WireFactory_init_eq (w : Acorn.Wire.WireInterface) (seed : UInt64) :
-    v2WireFactory.init w seed = State.initial (AgentConfig.forWire w) seed := by rfl
-
-theorem v2WireFactory_step_eq (w : Acorn.Wire.WireInterface) (state : WireState w)
-    (percept : Acorn.Poly.PolyPercept w.iface) :
-    v2WireFactory.step w state percept = v2WireStep w state percept := by rfl
-
-theorem v2WireFactory_envelope_eq (w : Acorn.Wire.WireInterface) :
-    v2WireFactory.envelope w = v2Envelope w := by rfl
+theorem step_action_legal (cfg : AgentConfig) (state : State cfg)
+    (obs : Acorn.Poly.StructuredObs cfg.wire.iface.maxTokens cfg.wire.iface.maxScalars)
+    (reward : Binary32) (mask : Acorn.Poly.ActionMask cfg.maxActions)
+    (signals : Vector Binary32 cfg.wire.iface.signalCount) :
+    Acorn.Poly.PolyAction.Legal mask (step cfg state obs reward mask signals).1 := by
+  rw [(step_r2a2_eq cfg state obs reward mask signals).1]
+  exact Acorn.R2A2Cap.r2a2CapStep_legal cfg.wire (state.r2a2.toState cfg.wire)
+    ⟨obs, mask, reward, signals⟩
 
 private theorem smdpDynaBackupStep_populated_inv {cfg : Acorn.V2.AmortizedPlanner.PlannerConfig}
     (s : Acorn.V2.SmdpOptionPlanner.SmdpPlannerState cfg)
@@ -385,25 +302,28 @@ private theorem runSmdpBackups_populated_inv {cfg : Acorn.V2.AmortizedPlanner.Pl
 private theorem stepPlannerNoPrev_inv {HookState : Type} (cfg : AgentConfig)
     (planner : Acorn.V2.SmdpOptionPlanner.SmdpPlannerState cfg.plannerConfig)
     (mask : Acorn.Poly.ActionMask cfg.maxActions)
-    (choice : ChoiceOutput cfg HookState) :
-    (stepPlannerNoPrevCosted cfg planner mask choice).val.2 =
+    (zLatent : Acorn.V2.LatentActionModel.LatentVec cfg.latentDim)
+    (action : Fin cfg.maxActions.word.toNat)
+    (sigOut : SmdpStepSignals cfg HookState) :
+    (stepPlannerNoPrevCosted cfg planner mask zLatent action sigOut).val.2 =
         ⟨cfg.planBudget, .learnCurrent :: List.replicate cfg.planBudget .planBackup⟩ ∧
-      (stepPlannerNoPrevCosted cfg planner mask choice).val.1.stepsApplied = planner.stepsApplied ∧
-      (stepPlannerNoPrevCosted cfg planner mask choice).val.1.track =
+      (stepPlannerNoPrevCosted cfg planner mask zLatent action sigOut).val.1.stepsApplied =
+        planner.stepsApplied ∧
+      (stepPlannerNoPrevCosted cfg planner mask zLatent action sigOut).val.1.track =
         Acorn.V2.SmdpOptionPlanner.advanceTrack planner.track
-          choice.signals.optionTermProbs choice.signals.trackEvent := by
+          sigOut.optionTermProbs sigOut.trackEvent := by
   unfold stepPlannerNoPrevCosted
   simp only [CostedWith.bind_val, CostedWith.mapSite_val, CostedWith.op_val]
-  have hPop : 0 < (planner.queries.push cfg.queryCapacityPos ⟨choice.zLatent, choice.action⟩).populatedCount :=
+  have hPop : 0 < (planner.queries.push cfg.queryCapacityPos ⟨zLatent, action⟩).populatedCount :=
     Acorn.V2.AmortizedPlanner.QuerySet.push_populatedCount_pos planner.queries
-      cfg.queryCapacityPos ⟨choice.zLatent, choice.action⟩
+      cfg.queryCapacityPos ⟨zLatent, action⟩
   have hInv := runSmdpBackups_populated_inv cfg.planBudget
     { planner with
-      queries := planner.queries.push cfg.queryCapacityPos ⟨choice.zLatent, choice.action⟩
+      queries := planner.queries.push cfg.queryCapacityPos ⟨zLatent, action⟩
       track := Acorn.V2.SmdpOptionPlanner.advanceTrack planner.track
-        choice.signals.optionTermProbs choice.signals.trackEvent
+        sigOut.optionTermProbs sigOut.trackEvent
       trackValid := Acorn.V2.SmdpOptionPlanner.advanceTrack_valid planner.track
-        planner.trackValid choice.signals.optionTermProbs choice.signals.trackEvent }
+        planner.trackValid sigOut.optionTermProbs sigOut.trackEvent }
     (v2OptionPolicyWithFallback cfg mask (firstLegalActionCosted mask).val) hPop
   exact ⟨by dsimp only [Acorn.V2.SmdpOptionPlanner.runSmdpBackups] at hInv; rw [hInv.1],
     hInv.2.1, hInv.2.2⟩
@@ -412,24 +332,26 @@ private theorem stepPlannerWithPrev_inv {HookState : Type} {signalCount : Nat}
     (cfg : AgentConfig)
     (planner : Acorn.V2.SmdpOptionPlanner.SmdpPlannerState cfg.plannerConfig)
     (prev : PrevStep cfg) (reward : Binary32) (mask : Acorn.Poly.ActionMask cfg.maxActions)
-    (choice : ChoiceOutput cfg HookState) (signals : Vector Binary32 signalCount) :
-    (stepPlannerWithPrevCosted cfg planner prev reward mask choice signals).val.2 =
+    (zLatent : Acorn.V2.LatentActionModel.LatentVec cfg.latentDim)
+    (sigOut : SmdpStepSignals cfg HookState) (signals : Vector Binary32 signalCount) :
+    (stepPlannerWithPrevCosted cfg planner prev reward mask zLatent sigOut signals).val.2 =
         ⟨cfg.planBudget, .learnCurrent :: List.replicate cfg.planBudget .planBackup⟩ ∧
-      (stepPlannerWithPrevCosted cfg planner prev reward mask choice signals).val.1.stepsApplied =
+      (stepPlannerWithPrevCosted cfg planner prev reward mask zLatent sigOut signals).val.1.stepsApplied =
         planner.stepsApplied + 1 ∧
-      (stepPlannerWithPrevCosted cfg planner prev reward mask choice signals).val.1.track =
+      (stepPlannerWithPrevCosted cfg planner prev reward mask zLatent sigOut signals).val.1.track =
         Acorn.V2.SmdpOptionPlanner.advanceTrack planner.track
-          choice.signals.optionTermProbs choice.signals.trackEvent := by
+          sigOut.optionTermProbs sigOut.trackEvent := by
   unfold stepPlannerWithPrevCosted
   simp only [CostedWith.bind_val, CostedWith.mapSite_val, CostedWith.op_val]
   let inp : Acorn.V2.SmdpOptionPlanner.SmdpTransitionInput cfg.plannerConfig.model :=
-    mkSmdpTransitionInput cfg prev reward choice (extractExternalCumulantsCosted cfg signals).val
+    mkSmdpTransitionInput cfg prev reward zLatent sigOut
+      (extractExternalCumulantsCosted cfg signals).val
   unfold Acorn.V2.SmdpOptionPlanner.smdpLearnAndPlanCosted
   simp only [CostedWith.bind_val, CostedWith.mapSite_val, CostedWith.op_val]
   let learned := (Acorn.V2.SmdpOptionPlanner.smdpModelLearnCosted planner inp).val
   have hML : learned.stepsApplied = planner.stepsApplied + 1 ∧
       learned.track = Acorn.V2.SmdpOptionPlanner.advanceTrack planner.track
-        choice.signals.optionTermProbs choice.signals.trackEvent := by
+        sigOut.optionTermProbs sigOut.trackEvent := by
     simp only [learned, inp, mkSmdpTransitionInput,
       Acorn.V2.SmdpOptionPlanner.smdpModelLearnCosted,
       CostedWith.bind_val, CostedWith.mapSite_val, CostedWith.op_val]
@@ -465,695 +387,306 @@ private theorem stepPlannerWithPrev_inv {HookState : Type} {signalCount : Nat}
   · exact hInv.2.1.trans hML.1
   · exact hInv.2.2.trans hML.2
 
-theorem learnAndPlanWithHook_receipt {HookState : Type} {signalCount : Nat} (cfg : AgentConfig)
-    (state : State cfg) (choice : ChoiceOutput cfg HookState)
+theorem stepWithHook_receipt {HookState : Type} (cfg : AgentConfig)
+    (hook : SmdpHook cfg HookState) (state : State cfg) (hookState : HookState)
+    (obs : Acorn.Poly.StructuredObs cfg.wire.iface.maxTokens cfg.wire.iface.maxScalars)
     (reward : Binary32) (mask : Acorn.Poly.ActionMask cfg.maxActions)
-    (signals : Vector Binary32 signalCount) :
-    (learnAndPlanWithHook cfg state choice reward mask signals).2.2 =
-      ⟨cfg.planBudget, .learnCurrent :: List.replicate cfg.planBudget .planBackup⟩ := by
-  unfold learnAndPlanWithHook learnAndPlanWithHookCosted
-  cases hPrev : state.prevStep with
-  | none =>
-    simp only [CostedWith.bind_val, CostedWith.mapSite_val, CostedWith.op_val]
-    exact (stepPlannerNoPrev_inv cfg state.planner mask choice).1
-  | some prev =>
-    simp only [CostedWith.bind_val, CostedWith.mapSite_val, CostedWith.op_val]
-    exact (stepPlannerWithPrev_inv cfg state.planner prev reward mask choice signals).1
-
-theorem stepWithHook_receipt {HookState : Type} {maxTokens maxScalars signalCount : Nat}
-    (cfg : AgentConfig) (hook : SmdpHook cfg HookState) (state : State cfg)
-    (hookState : HookState) (obs : Acorn.Poly.StructuredObs maxTokens maxScalars)
-    (reward : Binary32) (mask : Acorn.Poly.ActionMask cfg.maxActions)
-    (signals : Vector Binary32 signalCount) :
+    (signals : Vector Binary32 cfg.wire.iface.signalCount) :
     (stepWithHook cfg hook state hookState obs reward mask signals).2.2.2 =
       ⟨cfg.planBudget, .learnCurrent :: List.replicate cfg.planBudget .planBackup⟩ := by
   unfold stepWithHook stepWithHookCosted
-  simp only [CostedWith.bind_val, CostedWith.op_val]
-  exact learnAndPlanWithHook_receipt cfg state _ reward mask signals
+  cases state.prevStep with
+  | none =>
+    simp only [CostedWith.bind_val, CostedWith.op_val]
+    exact (stepPlannerNoPrev_inv cfg state.planner mask _ _ _).1
+  | some prev =>
+    simp only [CostedWith.bind_val, CostedWith.op_val]
+    exact (stepPlannerWithPrev_inv cfg state.planner prev reward mask _ _ signals).1
 
-theorem step_receipt {maxTokens maxScalars signalCount : Nat} (cfg : AgentConfig)
-    (state : State cfg) (obs : Acorn.Poly.StructuredObs maxTokens maxScalars)
+theorem step_receipt (cfg : AgentConfig) (state : State cfg)
+    (obs : Acorn.Poly.StructuredObs cfg.wire.iface.maxTokens cfg.wire.iface.maxScalars)
     (reward : Binary32) (mask : Acorn.Poly.ActionMask cfg.maxActions)
-    (signals : Vector Binary32 signalCount) :
+    (signals : Vector Binary32 cfg.wire.iface.signalCount) :
     (step cfg state obs reward mask signals).2.2 =
       ⟨cfg.planBudget, .learnCurrent :: List.replicate cfg.planBudget .planBackup⟩ := by
   unfold step stepCosted
   simp only [CostedWith.bind_val, CostedWith.op_val]
   exact stepWithHook_receipt cfg (defaultSmdpHook cfg) state () obs reward mask signals
 
-theorem step_backupsExecuted {maxTokens maxScalars signalCount : Nat} (cfg : AgentConfig)
-    (state : State cfg) (obs : Acorn.Poly.StructuredObs maxTokens maxScalars)
+theorem step_backupsExecuted (cfg : AgentConfig) (state : State cfg)
+    (obs : Acorn.Poly.StructuredObs cfg.wire.iface.maxTokens cfg.wire.iface.maxScalars)
     (reward : Binary32) (mask : Acorn.Poly.ActionMask cfg.maxActions)
-    (signals : Vector Binary32 signalCount) :
+    (signals : Vector Binary32 cfg.wire.iface.signalCount) :
     (step cfg state obs reward mask signals).2.2.backupsExecuted = cfg.planBudget := by
   rw [step_receipt]
 
-theorem step_plansEveryStep {maxTokens maxScalars signalCount : Nat} (cfg : AgentConfig)
-    (state : State cfg) (obs : Acorn.Poly.StructuredObs maxTokens maxScalars)
+theorem step_backups_pos (cfg : AgentConfig) (state : State cfg)
+    (obs : Acorn.Poly.StructuredObs cfg.wire.iface.maxTokens cfg.wire.iface.maxScalars)
     (reward : Binary32) (mask : Acorn.Poly.ActionMask cfg.maxActions)
-    (signals : Vector Binary32 signalCount) :
+    (signals : Vector Binary32 cfg.wire.iface.signalCount) :
+    0 < (step cfg state obs reward mask signals).2.2.backupsExecuted := by
+  rw [step_backupsExecuted]
+  exact cfg.planBudgetPos
+
+theorem step_plansEveryStep (cfg : AgentConfig) (state : State cfg)
+    (obs : Acorn.Poly.StructuredObs cfg.wire.iface.maxTokens cfg.wire.iface.maxScalars)
+    (reward : Binary32) (mask : Acorn.Poly.ActionMask cfg.maxActions)
+    (signals : Vector Binary32 cfg.wire.iface.signalCount) :
     UpdateKind.planBackup ∈ (step cfg state obs reward mask signals).2.2.updates := by
   rw [step_receipt]
   exact List.mem_cons_of_mem _ (List.mem_replicate.mpr ⟨Nat.ne_of_gt cfg.planBudgetPos, rfl⟩)
 
-private theorem step_state_eq_learnAndPlan {maxTokens maxScalars signalCount : Nat}
-    (cfg : AgentConfig) (state : State cfg)
-    (obs : Acorn.Poly.StructuredObs maxTokens maxScalars) (reward : Binary32)
-    (mask : Acorn.Poly.ActionMask cfg.maxActions) (signals : Vector Binary32 signalCount) :
-    (step cfg state obs reward mask signals).2.1 =
-      (learnAndPlanWithHookCosted cfg state (choose cfg state obs mask) reward mask signals).val.1 := by
-  simp only [step, stepCosted, stepWithHookCosted, choose, chooseCosted,
-    CostedWith.bind_val, CostedWith.op_val]
-
-private theorem learnAndPlan_control {HookState : Type} {signalCount : Nat}
-    (cfg : AgentConfig) (state : State cfg) (choice : ChoiceOutput cfg HookState)
+theorem step_updates_eq (cfg : AgentConfig) (state : State cfg)
+    (obs : Acorn.Poly.StructuredObs cfg.wire.iface.maxTokens cfg.wire.iface.maxScalars)
     (reward : Binary32) (mask : Acorn.Poly.ActionMask cfg.maxActions)
-    (signals : Vector Binary32 signalCount) :
-    (learnAndPlanWithHookCosted cfg state choice reward mask signals).val.1.control =
-      (state.control.step
-        { features := choice.controlFeats
-          mask := mask
-          action := choice.action
-          reward := reward
-          gamma := cfg.sarsaCfg.td.gamma.value
-          targetProb := choice.targetProb.value
-          behaviorProb := choice.behaviorProb.value }).1 := by
-  unfold learnAndPlanWithHookCosted
-  cases hPrev : state.prevStep <;>
-    simp only [Acorn.RealSwiftTd.RealSwiftSarsaState.step,
-      CostedWith.bind_val, CostedWith.mapSite_val, CostedWith.op_val]
+    (signals : Vector Binary32 cfg.wire.iface.signalCount) :
+    (step cfg state obs reward mask signals).2.2.updates =
+      .learnCurrent :: List.replicate cfg.planBudget .planBackup := by
+  rw [step_receipt]
 
-private theorem learnAndPlan_controlRng {HookState : Type} {signalCount : Nat}
-    (cfg : AgentConfig) (state : State cfg) (choice : ChoiceOutput cfg HookState)
+theorem step_rtuState_eq (cfg : AgentConfig) (state : State cfg)
+    (obs : Acorn.Poly.StructuredObs cfg.wire.iface.maxTokens cfg.wire.iface.maxScalars)
     (reward : Binary32) (mask : Acorn.Poly.ActionMask cfg.maxActions)
-    (signals : Vector Binary32 signalCount) :
-    (learnAndPlanWithHookCosted cfg state choice reward mask signals).val.1.controlRng =
-      choice.nextControlRng := by
-  unfold learnAndPlanWithHookCosted
-  cases hPrev : state.prevStep <;>
-    simp only [CostedWith.bind_val, CostedWith.mapSite_val, CostedWith.op_val]
-
-private theorem learnAndPlan_prevStep {HookState : Type} {signalCount : Nat}
-    (cfg : AgentConfig) (state : State cfg) (choice : ChoiceOutput cfg HookState)
-    (reward : Binary32) (mask : Acorn.Poly.ActionMask cfg.maxActions)
-    (signals : Vector Binary32 signalCount) :
-    (learnAndPlanWithHookCosted cfg state choice reward mask signals).val.1.prevStep =
-      some ⟨choice.rtuFeatsFinite, choice.zLatent, choice.action,
-        choice.behaviorProb, choice.targetProb, choice.signals.optionTargetProbs⟩ := by
-  unfold learnAndPlanWithHookCosted
-  cases hPrev : state.prevStep <;>
-    simp only [CostedWith.bind_val, CostedWith.mapSite_val, CostedWith.op_val]
-
-private theorem learnAndPlan_stepsApplied {HookState : Type} {signalCount : Nat}
-    (cfg : AgentConfig) (state : State cfg) (choice : ChoiceOutput cfg HookState)
-    (reward : Binary32) (mask : Acorn.Poly.ActionMask cfg.maxActions)
-    (signals : Vector Binary32 signalCount) :
-    (learnAndPlanWithHookCosted cfg state choice reward mask signals).val.1.planner.stepsApplied =
-      (if state.prevStep.isSome then state.planner.stepsApplied + 1
-       else state.planner.stepsApplied) := by
-  unfold learnAndPlanWithHookCosted
-  cases hPrev : state.prevStep with
-  | none =>
-    simp only [Option.isSome_none, Bool.false_eq_true, ↓reduceIte,
-      CostedWith.bind_val, CostedWith.mapSite_val, CostedWith.op_val]
-    exact (stepPlannerNoPrev_inv cfg state.planner mask choice).2.1
-  | some prev =>
-    simp only [Option.isSome_some, ↓reduceIte,
-      CostedWith.bind_val, CostedWith.mapSite_val, CostedWith.op_val]
-    exact (stepPlannerWithPrev_inv cfg state.planner prev reward mask choice signals).2.1
-
-private theorem learnAndPlan_track {HookState : Type} {signalCount : Nat}
-    (cfg : AgentConfig) (state : State cfg) (choice : ChoiceOutput cfg HookState)
-    (reward : Binary32) (mask : Acorn.Poly.ActionMask cfg.maxActions)
-    (signals : Vector Binary32 signalCount) :
-    (learnAndPlanWithHookCosted cfg state choice reward mask signals).val.1.planner.track =
-      Acorn.V2.SmdpOptionPlanner.advanceTrack state.planner.track
-        choice.signals.optionTermProbs choice.signals.trackEvent := by
-  unfold learnAndPlanWithHookCosted
-  cases hPrev : state.prevStep with
-  | none =>
-    simp only [CostedWith.bind_val, CostedWith.mapSite_val, CostedWith.op_val]
-    exact (stepPlannerNoPrev_inv cfg state.planner mask choice).2.2
-  | some prev =>
-    simp only [CostedWith.bind_val, CostedWith.mapSite_val, CostedWith.op_val]
-    exact (stepPlannerWithPrev_inv cfg state.planner prev reward mask choice signals).2.2
-
-private theorem learnAndPlan_rtuState {HookState : Type} {signalCount : Nat}
-    (cfg : AgentConfig) (state : State cfg) (choice : ChoiceOutput cfg HookState)
-    (reward : Binary32) (mask : Acorn.Poly.ActionMask cfg.maxActions)
-    (signals : Vector Binary32 signalCount) :
-    (learnAndPlanWithHookCosted cfg state choice reward mask signals).val.1.rtuState =
-      choice.nextRtuState := by
-  unfold learnAndPlanWithHookCosted
-  cases hPrev : state.prevStep <;>
-    simp only [CostedWith.bind_val, CostedWith.mapSite_val, CostedWith.op_val]
-
-private theorem learnAndPlan_trunk_none {HookState : Type} {signalCount : Nat}
-    (cfg : AgentConfig) (state : State cfg) (choice : ChoiceOutput cfg HookState)
-    (reward : Binary32) (mask : Acorn.Poly.ActionMask cfg.maxActions)
-    (signals : Vector Binary32 signalCount) (hNone : state.prevStep = none) :
-    (learnAndPlanWithHookCosted cfg state choice reward mask signals).val.1.trunk = state.trunk := by
-  unfold learnAndPlanWithHookCosted
-  rw [hNone]
-  simp only [CostedWith.bind_val, CostedWith.mapSite_val, CostedWith.op_val]
-
-private theorem chooseWithHook_val_of {HookState : Type} {maxTokens maxScalars : Nat}
-    (cfg : AgentConfig) (hook : SmdpHook cfg HookState) (state : State cfg)
-    (hookState : HookState) (obs : Acorn.Poly.StructuredObs maxTokens maxScalars)
-    (mask : Acorn.Poly.ActionMask cfg.maxActions)
-    (fwd : ForwardOutput cfg) (hFwd : (encodeAndForwardCosted cfg state obs).val = fwd)
-    (hookVals : Option (Vector Binary32 cfg.maxActions.word.toNat))
-    (hHook : (hook.actionBonusCosted hookState state.planner fwd.zLatent mask).val = hookVals)
-    (sarsaVals blendedVals : Vector Binary32 cfg.maxActions.word.toNat)
-    (hVals : (evalBlendedValuesCosted cfg state fwd.controlFeats fwd.zLatent hookVals).val =
-      (sarsaVals, blendedVals))
-    (selOut : SelectionOutput cfg)
-    (hSel : (selectBlendedFromValuesCosted cfg state sarsaVals blendedVals mask).val = selOut) :
-    chooseWithHook cfg hook state hookState obs mask =
-      ⟨fwd.rtuFeatsFinite, fwd.nextRtuState, fwd.zLatent, fwd.controlFeats,
-        selOut.action, selOut.behaviorProb, selOut.targetProb, selOut.nextControlRng,
-        (hook.stepSignalsCosted hookState state.planner fwd.zLatent mask selOut.action).val⟩ := by
-  unfold chooseWithHook chooseWithHookCosted
-  rw [CostedWith.bind_val, hFwd]
-  rw [CostedWith.bind_val, hHook]
-  rw [CostedWith.bind_val, hVals]
-  rw [CostedWith.bind_val, hSel]
-  rw [CostedWith.bind_val, CostedWith.op_val]
-
-private theorem choose_eq_mk_of {maxTokens maxScalars : Nat} (cfg : AgentConfig) (state : State cfg)
-    (obs : Acorn.Poly.StructuredObs maxTokens maxScalars)
-    (mask : Acorn.Poly.ActionMask cfg.maxActions)
-    (fwd : ForwardOutput cfg) (hFwd : (encodeAndForwardCosted cfg state obs).val = fwd)
-    (hookVals : Option (Vector Binary32 cfg.maxActions.word.toNat))
-    (hHook : (defaultActionBonusCosted cfg state.planner fwd.zLatent mask).val = hookVals)
-    (sarsaVals : Vector Binary32 cfg.maxActions.word.toNat)
-    (hSarsa : (state.control.predictAllCosted fwd.controlFeats).val = sarsaVals)
-    (planVals : Vector Binary32 cfg.maxActions.word.toNat)
-    (hPlan : (plannerActionValuesCosted cfg state.planner fwd.zLatent).val = planVals)
-    (blendedVals : Vector Binary32 cfg.maxActions.word.toNat)
-    (hBlend : (blendActionValuesCosted sarsaVals planVals hookVals).val = blendedVals)
-    (sel : Acorn.RealSwiftTd.ActionSelection cfg.maxActions × Acorn.Rng.Xoshiro256)
-    (hSel : Acorn.RealSwiftTd.selectMaskedAction blendedVals mask
-      state.control.epsilon cfg.sarsaCfg.targetEpsilon state.controlRng.val = sel)
-    (tgt : Acorn.V2.LatentActionModel.UnitProb)
-    (hTgt : (sarsaTargetProbRawCosted sarsaVals mask cfg.sarsaCfg.targetEpsilon sel.1.action).val =
-      tgt) :
-    choose cfg state obs mask =
-      ⟨fwd.rtuFeatsFinite, fwd.nextRtuState, fwd.zLatent, fwd.controlFeats,
-        sel.1.action, sel.1.behaviorProb, tgt, preserveNonZeroRng sel.2 state.controlRng,
-        ((defaultSmdpHook cfg).stepSignalsCosted () state.planner fwd.zLatent mask
-          sel.1.action).val⟩ :=
-  chooseWithHook_val_of cfg (defaultSmdpHook cfg) state () obs mask
-    fwd hFwd hookVals hHook sarsaVals blendedVals
-    (evalBlendedValues_val_of cfg state fwd.controlFeats fwd.zLatent hookVals
-      sarsaVals hSarsa planVals hPlan blendedVals hBlend)
-    ⟨sel.1.action, sel.1.behaviorProb, tgt, preserveNonZeroRng sel.2 state.controlRng⟩
-    (selectBlendedFromValues_val_of cfg state sarsaVals blendedVals mask sel hSel tgt hTgt)
-
-private theorem choose_eq_mk {maxTokens maxScalars : Nat} (cfg : AgentConfig) (state : State cfg)
-    (obs : Acorn.Poly.StructuredObs maxTokens maxScalars)
-    (mask : Acorn.Poly.ActionMask cfg.maxActions) :
-    let fwd := (encodeAndForwardCosted cfg state obs).val
-    let hookVals := (defaultActionBonusCosted cfg state.planner fwd.zLatent mask).val
-    let sarsaVals := (state.control.predictAllCosted fwd.controlFeats).val
-    let planVals := (plannerActionValuesCosted cfg state.planner fwd.zLatent).val
-    let blendedVals := (blendActionValuesCosted sarsaVals planVals hookVals).val
-    let sel := Acorn.RealSwiftTd.selectMaskedAction blendedVals mask
-      state.control.epsilon cfg.sarsaCfg.targetEpsilon state.controlRng.val
-    let tgt := (sarsaTargetProbRawCosted sarsaVals mask cfg.sarsaCfg.targetEpsilon sel.1.action).val
-    choose cfg state obs mask =
-      ⟨fwd.rtuFeatsFinite, fwd.nextRtuState, fwd.zLatent, fwd.controlFeats,
-        sel.1.action, sel.1.behaviorProb, tgt, preserveNonZeroRng sel.2 state.controlRng,
-        ((defaultSmdpHook cfg).stepSignalsCosted () state.planner fwd.zLatent mask
-          sel.1.action).val⟩ :=
-  choose_eq_mk_of cfg state obs mask _ rfl _ rfl _ rfl _ rfl _ rfl _ rfl _ rfl
-
-theorem step_uniform_projection_of {maxTokens maxScalars signalCount : Nat}
-    (cfg : AgentConfig) (state : State cfg)
-    (obs : Acorn.Poly.StructuredObs maxTokens maxScalars) (reward : Binary32)
-    (mask : Acorn.Poly.ActionMask cfg.maxActions) (signals : Vector Binary32 signalCount)
-    (fwd : ForwardOutput cfg) (hFwd : (encodeAndForwardCosted cfg state obs).val = fwd)
-    (hookVals : Option (Vector Binary32 cfg.maxActions.word.toNat))
-    (hHook : (defaultActionBonusCosted cfg state.planner fwd.zLatent mask).val = hookVals)
-    (sarsaVals : Vector Binary32 cfg.maxActions.word.toNat)
-    (hSarsa : (state.control.predictAllCosted fwd.controlFeats).val = sarsaVals)
-    (planVals : Vector Binary32 cfg.maxActions.word.toNat)
-    (hPlan : (plannerActionValuesCosted cfg state.planner fwd.zLatent).val = planVals)
-    (blendedVals : Vector Binary32 cfg.maxActions.word.toNat)
-    (hBlend : (blendActionValuesCosted sarsaVals planVals hookVals).val = blendedVals)
-    (sel : Acorn.RealSwiftTd.ActionSelection cfg.maxActions × Acorn.Rng.Xoshiro256)
-    (hSel : Acorn.RealSwiftTd.selectMaskedAction blendedVals mask
-      state.control.epsilon cfg.sarsaCfg.targetEpsilon state.controlRng.val = sel)
-    (tgt : Acorn.V2.LatentActionModel.UnitProb)
-    (hTgt : (sarsaTargetProbRawCosted sarsaVals mask cfg.sarsaCfg.targetEpsilon sel.1.action).val =
-      tgt) :
-    let out := step cfg state obs reward mask signals
-    fwd.controlFeats.get ⟨cfg.latentDim, by unfold AgentConfig.controlDim; omega⟩ = Binary32.one ∧
-      (∀ j : Fin cfg.latentDim,
-        controlLatentRange.Contains
-          (fwd.controlFeats.get ⟨j.val, by unfold AgentConfig.controlDim; omega⟩)) ∧
-      out.1 = sel.1.action ∧
-      out.2.1.control = (state.control.step
-        { features := fwd.controlFeats
-          mask := mask
-          action := sel.1.action
-          reward := reward
-          gamma := cfg.sarsaCfg.td.gamma.value
-          targetProb := tgt.value
-          behaviorProb := sel.1.behaviorProb.value }).1 ∧
-      out.2.1.controlRng.val = sel.2 ∧
-      out.2.1.prevStep =
-        some ⟨fwd.rtuFeatsFinite, fwd.zLatent, sel.1.action, sel.1.behaviorProb, tgt,
-          v2OptionTargetProbs cfg mask sel.1.action⟩ ∧
-      out.2.1.planner.stepsApplied =
-        (if state.prevStep.isSome then state.planner.stepsApplied + 1
-         else state.planner.stepsApplied) ∧
-      (state.prevStep = none → out.2.1.trunk = state.trunk) := by
-  intro out
-  have hPhiEq : fwd.controlFeats = buildControlFeatures cfg fwd.zLatent := by
-    rw [← hFwd]; exact encodeAndForward_controlFeats_eq cfg state obs
-  have hChoice := choose_eq_mk_of cfg state obs mask fwd hFwd hookVals hHook sarsaVals hSarsa
-    planVals hPlan blendedVals hBlend sel hSel tgt hTgt
-  have hSelNz : sel.2 ≠ .zero := by
-    rw [← hSel]
-    exact selectMaskedAction_rng_nonzero blendedVals mask state.control.epsilon
-      cfg.sarsaCfg.targetEpsilon state.controlRng.val state.controlRng.property
-  have hState : out.2.1 =
-      (learnAndPlanWithHookCosted cfg state (choose cfg state obs mask) reward mask signals).val.1 :=
-    step_state_eq_learnAndPlan cfg state obs reward mask signals
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-  · rw [hPhiEq]; exact buildControlFeatures_bias_one cfg fwd.zLatent
-  · intro j; rw [hPhiEq]; exact buildControlFeatures_latent_bounded cfg fwd.zLatent j
-  · change (step cfg state obs reward mask signals).1 = sel.1.action
-    rw [step_action_eq_choose, hChoice]
-  · rw [hState, learnAndPlan_control, hChoice]
-  · rw [hState, learnAndPlan_controlRng, hChoice]
-    exact preserveNonZeroRng_of_nonzero sel.2 state.controlRng hSelNz
-  · rw [hState, learnAndPlan_prevStep, hChoice]
-    have hF := defaultStepSignals_fields cfg state.planner fwd.zLatent mask sel.1.action
-    dsimp only at hF
-    change some (PrevStep.mk _ _ _ _ _
-      (defaultStepSignalsCosted cfg state.planner fwd.zLatent mask
-        sel.1.action).val.optionTargetProbs) = _
-    rw [hF.2.1]
-  · rw [hState, learnAndPlan_stepsApplied]
-  · intro hNone
-    rw [hState, learnAndPlan_trunk_none cfg state _ reward mask signals hNone]
-
-theorem step_uniform_projection {maxTokens maxScalars signalCount : Nat}
-    (cfg : AgentConfig) (state : State cfg)
-    (obs : Acorn.Poly.StructuredObs maxTokens maxScalars) (reward : Binary32)
-    (mask : Acorn.Poly.ActionMask cfg.maxActions) (signals : Vector Binary32 signalCount) :
-    let fwd := (encodeAndForwardCosted cfg state obs).val
-    let φ := fwd.controlFeats
-    let z := fwd.zLatent
-    let hookVals := (defaultActionBonusCosted cfg state.planner z mask).val
-    let sarsaVals := (state.control.predictAllCosted φ).val
-    let planVals := (plannerActionValuesCosted cfg state.planner z).val
-    let blendedVals := (blendActionValuesCosted sarsaVals planVals hookVals).val
-    let sel := Acorn.RealSwiftTd.selectMaskedAction blendedVals mask
-      state.control.epsilon cfg.sarsaCfg.targetEpsilon state.controlRng.val
-    let tgt := (sarsaTargetProbRawCosted sarsaVals mask cfg.sarsaCfg.targetEpsilon sel.1.action).val
-    let out := step cfg state obs reward mask signals
-    φ.get ⟨cfg.latentDim, by unfold AgentConfig.controlDim; omega⟩ = Binary32.one ∧
-      (∀ j : Fin cfg.latentDim,
-        controlLatentRange.Contains (φ.get ⟨j.val, by unfold AgentConfig.controlDim; omega⟩)) ∧
-      out.1 = sel.1.action ∧
-      out.2.1.control = (state.control.step
-        { features := φ
-          mask := mask
-          action := sel.1.action
-          reward := reward
-          gamma := cfg.sarsaCfg.td.gamma.value
-          targetProb := tgt.value
-          behaviorProb := sel.1.behaviorProb.value }).1 ∧
-      out.2.1.controlRng.val = sel.2 ∧
-      out.2.1.prevStep =
-        some ⟨fwd.rtuFeatsFinite, z, sel.1.action, sel.1.behaviorProb, tgt,
-          v2OptionTargetProbs cfg mask sel.1.action⟩ ∧
-      out.2.1.planner.stepsApplied =
-        (if state.prevStep.isSome then state.planner.stepsApplied + 1
-         else state.planner.stepsApplied) ∧
-      (state.prevStep = none → out.2.1.trunk = state.trunk) :=
-  step_uniform_projection_of cfg state obs reward mask signals
-    _ rfl _ rfl _ rfl _ rfl _ rfl _ rfl _ rfl
-
-theorem step_planner_track {maxTokens maxScalars signalCount : Nat} (cfg : AgentConfig)
-    (state : State cfg) (obs : Acorn.Poly.StructuredObs maxTokens maxScalars)
-    (reward : Binary32) (mask : Acorn.Poly.ActionMask cfg.maxActions)
-    (signals : Vector Binary32 signalCount) :
-    (step cfg state obs reward mask signals).2.1.planner.track =
-      Acorn.V2.SmdpOptionPlanner.advanceTrack state.planner.track (v2OptionTermProbs cfg)
-        (defaultTrackEventCosted cfg state.planner
-          (encodeAndForwardCosted cfg state obs).val.zLatent).val := by
-  have hState := step_state_eq_learnAndPlan cfg state obs reward mask signals
-  have hCh := choose_eq_mk cfg state obs mask
-  have hF := defaultStepSignals_fields cfg state.planner
-    (encodeAndForwardCosted cfg state obs).val.zLatent mask (choose cfg state obs mask).action
-  dsimp only at hF
-  rw [hState, learnAndPlan_track]
-  have hSig : (choose cfg state obs mask).signals =
-      (defaultStepSignalsCosted cfg state.planner
-        (encodeAndForwardCosted cfg state obs).val.zLatent mask
-        (choose cfg state obs mask).action).val := by
-    rw [hCh]; rfl
-  rw [hSig, hF.1, hF.2.2.1]
-
-theorem step_rtuState_eq {maxTokens maxScalars signalCount : Nat} (cfg : AgentConfig)
-    (state : State cfg) (obs : Acorn.Poly.StructuredObs maxTokens maxScalars)
-    (reward : Binary32) (mask : Acorn.Poly.ActionMask cfg.maxActions)
-    (signals : Vector Binary32 signalCount) :
+    (signals : Vector Binary32 cfg.wire.iface.signalCount) :
     (step cfg state obs reward mask signals).2.1.rtuState =
-      (encodeAndForwardCosted cfg state obs).val.nextRtuState := by
-  rw [step_state_eq_learnAndPlan, learnAndPlan_rtuState]
-  simp only [choose, chooseCosted, chooseWithHookCosted, CostedWith.bind_val, CostedWith.op_val]
+      (encodeAndRtuLatentCosted cfg state obs).val.nextRtuState := by
+  unfold step stepCosted stepWithHookCosted
+  cases state.prevStep <;> simp only [CostedWith.bind_val, CostedWith.op_val]
 
-theorem step_planner_none {maxTokens maxScalars signalCount : Nat} (cfg : AgentConfig)
-    (state : State cfg) (hNone : state.prevStep = none)
-    (obs : Acorn.Poly.StructuredObs maxTokens maxScalars) (reward : Binary32)
-    (mask : Acorn.Poly.ActionMask cfg.maxActions) (signals : Vector Binary32 signalCount) :
-    let out := step cfg state obs reward mask signals
-    let z := (encodeAndForwardCosted cfg state obs).val.zLatent
+theorem step_prevStep_eq (cfg : AgentConfig) (state : State cfg)
+    (obs : Acorn.Poly.StructuredObs cfg.wire.iface.maxTokens cfg.wire.iface.maxScalars)
+    (reward : Binary32) (mask : Acorn.Poly.ActionMask cfg.maxActions)
+    (signals : Vector Binary32 cfg.wire.iface.signalCount) :
+    let act := (step cfg state obs reward mask signals).1
+    let fwd := (encodeAndRtuLatentCosted cfg state obs).val
+    (step cfg state obs reward mask signals).2.1.prevStep =
+      some ⟨fwd.zLatent, act, v2OptionTargetProbs cfg mask act⟩ := by
+  unfold step stepCosted stepWithHookCosted defaultSmdpHook
+  have hSig := (defaultStepSignals_fields cfg state.planner
+    (encodeAndRtuLatentCosted cfg state obs).val.zLatent mask
+    (r2a2StepSnapshotCosted cfg.wire cfg.r2a2Cfg state.r2a2 ⟨obs, mask, reward, signals⟩).val.1).2.1
+  cases state.prevStep <;>
+    simp only [CostedWith.bind_val, CostedWith.op_val, hSig]
+
+theorem step_planner_none (cfg : AgentConfig) (state : State cfg)
+    (hNone : state.prevStep = none)
+    (obs : Acorn.Poly.StructuredObs cfg.wire.iface.maxTokens cfg.wire.iface.maxScalars)
+    (reward : Binary32) (mask : Acorn.Poly.ActionMask cfg.maxActions)
+    (signals : Vector Binary32 cfg.wire.iface.signalCount) :
     ∃ (tr : Acorn.V2.LatentActionModel.OptionTrack) (hTr : tr.Valid cfg.optionCount),
-      out.2.1.planner =
+      (step cfg state obs reward mask signals).2.1.planner =
         (Acorn.V2.SmdpOptionPlanner.runSmdpBackups cfg.planBudget
           { state.planner with
-            queries := state.planner.queries.push cfg.queryCapacityPos ⟨z, out.1⟩
+            queries := state.planner.queries.push cfg.queryCapacityPos
+              ⟨(encodeAndRtuLatentCosted cfg state obs).val.zLatent,
+                (step cfg state obs reward mask signals).1⟩
             track := tr
             trackValid := hTr }
           (v2OptionPolicy cfg mask)).1 := by
-  intro out z
-  have hState := step_state_eq_learnAndPlan cfg state obs reward mask signals
-  have hCh := choose_eq_mk cfg state obs mask
-  have hAct : out.1 = (choose cfg state obs mask).action := step_action_eq_choose cfg state obs reward mask signals
-  have hZ : (choose cfg state obs mask).zLatent = z := by rw [hCh]
-  refine ⟨Acorn.V2.SmdpOptionPlanner.advanceTrack state.planner.track
-      (choose cfg state obs mask).signals.optionTermProbs
-      (choose cfg state obs mask).signals.trackEvent,
-    Acorn.V2.SmdpOptionPlanner.advanceTrack_valid state.planner.track state.planner.trackValid
-      (choose cfg state obs mask).signals.optionTermProbs
-      (choose cfg state obs mask).signals.trackEvent, ?_⟩
-  rw [hState]
-  unfold learnAndPlanWithHookCosted
+  unfold step stepCosted stepWithHookCosted stepPlannerNoPrevCosted
   rw [hNone]
-  simp only [stepPlannerNoPrevCosted, Acorn.V2.SmdpOptionPlanner.runSmdpBackups,
-    v2OptionPolicy, v2FirstLegal,
-    CostedWith.bind_val, CostedWith.mapSite_val, CostedWith.op_val, hZ, ← hAct]
+  simp only [CostedWith.bind_val, CostedWith.op_val, CostedWith.mapSite_val]
+  refine ⟨_, Acorn.V2.SmdpOptionPlanner.advanceTrack_valid state.planner.track
+    state.planner.trackValid _ _, rfl⟩
 
-theorem step_some_transitions {maxTokens maxScalars signalCount : Nat} (cfg : AgentConfig)
-    (state : State cfg) (prev : PrevStep cfg) (hSome : state.prevStep = some prev)
-    (obs : Acorn.Poly.StructuredObs maxTokens maxScalars) (reward : Binary32)
-    (mask : Acorn.Poly.ActionMask cfg.maxActions) (signals : Vector Binary32 signalCount) :
-    let out := step cfg state obs reward mask signals
-    let z := (encodeAndForwardCosted cfg state obs).val.zLatent
-    let choice := choose cfg state obs mask
-    let tdErr := (state.control.step
-      { features := choice.controlFeats, mask := mask, action := choice.action, reward := reward,
-        gamma := cfg.sarsaCfg.td.gamma.value, targetProb := choice.targetProb.value,
-        behaviorProb := choice.behaviorProb.value }).2.tdError
-    out.2.1.trunk = (updateTrunkAndRtuCosted cfg state prev tdErr).val.2 ∧
-      ∃ (trEv : Acorn.V2.SmdpOptionPlanner.TrackEvent cfg.optionCount),
-        out.2.1.planner =
-          (Acorn.V2.SmdpOptionPlanner.smdpLearnAndPlan state.planner (v2OptionPolicy cfg mask)
-            { prevLatent := prev.latent
-              action := prev.action
-              reward := Bounded32.project Acorn.V2.LatentActionModel.rewardRange reward
-              nextLatent := z
-              behaviorProb := prev.behaviorProb
-              targetProb := prev.targetProb
-              optionTargetProbs := prev.optionTargetProbs
-              optionTermProbs := v2OptionTermProbs cfg
-              optionNextPolicies := v2OptionNextPolicies cfg mask z
-              gvfTargetProbs := Vector.replicate cfg.gvfCount prev.targetProb
-              externalCumulants := (extractExternalCumulantsCosted cfg signals).val
-              trackEvent := trEv }).1 := by
-  intro out z choice tdErr
-  have hState := step_state_eq_learnAndPlan cfg state obs reward mask signals
-  have hCh := choose_eq_mk cfg state obs mask
-  have hSig := defaultStepSignals_fields cfg state.planner z mask (choose cfg state obs mask).action
-  dsimp only at hSig
-  have hZ : (choose cfg state obs mask).zLatent = z := by rw [hCh]
-  have hSigEq : (choose cfg state obs mask).signals =
-      (defaultStepSignalsCosted cfg state.planner z mask (choose cfg state obs mask).action).val := by
-    rw [hCh]; rfl
-  refine ⟨?_, (choose cfg state obs mask).signals.trackEvent, ?_⟩
-  · rw [hState]; unfold learnAndPlanWithHookCosted; rw [hSome]
-    simp only [Acorn.RealSwiftTd.RealSwiftSarsaState.step, CostedWith.bind_val,
-      CostedWith.mapSite_val, CostedWith.op_val, tdErr, choice]
-  · rw [hState]; unfold learnAndPlanWithHookCosted; rw [hSome]
-    simp only [stepPlannerWithPrevCosted, mkSmdpTransitionInput,
-      Acorn.V2.SmdpOptionPlanner.smdpLearnAndPlan, v2OptionPolicy, v2FirstLegal,
-      CostedWith.bind_val, CostedWith.mapSite_val, CostedWith.op_val]
-    rw [hZ, hSigEq, hSig.2.2.1, hSig.2.2.2]
-    rfl
-
-theorem step_rtuParams_none {maxTokens maxScalars signalCount : Nat} (cfg : AgentConfig)
-    (state : State cfg) (hNone : state.prevStep = none)
-    (obs : Acorn.Poly.StructuredObs maxTokens maxScalars) (reward : Binary32)
-    (mask : Acorn.Poly.ActionMask cfg.maxActions) (signals : Vector Binary32 signalCount) :
-    (step cfg state obs reward mask signals).2.1.rtuParams = state.rtuParams := by
-  rw [step_state_eq_learnAndPlan]
-  unfold learnAndPlanWithHookCosted
-  rw [hNone]
-  simp only [CostedWith.bind_val, CostedWith.mapSite_val, CostedWith.op_val]
-
-theorem step_rtuParams_some {maxTokens maxScalars signalCount : Nat} (cfg : AgentConfig)
-    (state : State cfg) (prev : PrevStep cfg) (hSome : state.prevStep = some prev)
-    (obs : Acorn.Poly.StructuredObs maxTokens maxScalars) (reward : Binary32)
-    (mask : Acorn.Poly.ActionMask cfg.maxActions) (signals : Vector Binary32 signalCount) :
-    let choice := choose cfg state obs mask
-    let tdErr := (state.control.step
-      { features := choice.controlFeats, mask := mask, action := choice.action, reward := reward,
-        gamma := cfg.sarsaCfg.td.gamma.value, targetProb := choice.targetProb.value,
-        behaviorProb := choice.behaviorProb.value }).2.tdError
-    (step cfg state obs reward mask signals).2.1.rtuParams =
-      (updateTrunkAndRtuCosted cfg state prev tdErr).val.1 := by
-  rw [step_state_eq_learnAndPlan]
-  unfold learnAndPlanWithHookCosted
+theorem step_some_planner (cfg : AgentConfig) (state : State cfg) (prev : PrevStep cfg)
+    (hSome : state.prevStep = some prev)
+    (obs : Acorn.Poly.StructuredObs cfg.wire.iface.maxTokens cfg.wire.iface.maxScalars)
+    (reward : Binary32) (mask : Acorn.Poly.ActionMask cfg.maxActions)
+    (signals : Vector Binary32 cfg.wire.iface.signalCount) :
+    ∃ (extCum : Vector Acorn.V2.LatentActionModel.LatentScalar cfg.gvfCount)
+      (trEv : Acorn.V2.SmdpOptionPlanner.TrackEvent cfg.optionCount),
+      (step cfg state obs reward mask signals).2.1.planner =
+        (Acorn.V2.SmdpOptionPlanner.smdpLearnAndPlan state.planner (v2OptionPolicy cfg mask)
+          { prevLatent := prev.latent
+            action := prev.action
+            reward := Bounded32.project Acorn.V2.LatentActionModel.rewardRange reward
+            nextLatent := (encodeAndRtuLatentCosted cfg state obs).val.zLatent
+            behaviorProb := Acorn.V2.LatentActionModel.oneUnit
+            targetProb := Acorn.V2.LatentActionModel.oneUnit
+            optionTargetProbs := prev.optionTargetProbs
+            optionTermProbs := v2OptionTermProbs cfg
+            optionNextPolicies := v2OptionNextPolicies cfg mask
+              (encodeAndRtuLatentCosted cfg state obs).val.zLatent
+            gvfTargetProbs := Vector.replicate cfg.gvfCount Acorn.V2.LatentActionModel.oneUnit
+            externalCumulants := extCum
+            trackEvent := trEv }).1 := by
+  have hSig := defaultStepSignals_fields cfg state.planner
+    (encodeAndRtuLatentCosted cfg state obs).val.zLatent mask
+    (r2a2StepSnapshotCosted cfg.wire cfg.r2a2Cfg state.r2a2 ⟨obs, mask, reward, signals⟩).val.1
+  unfold step stepCosted stepWithHookCosted stepPlannerWithPrevCosted defaultSmdpHook
+    mkSmdpTransitionInput
   rw [hSome]
-  simp only [Acorn.RealSwiftTd.RealSwiftSarsaState.step, CostedWith.bind_val,
-    CostedWith.mapSite_val, CostedWith.op_val]
+  simp only [CostedWith.bind_val, CostedWith.op_val, CostedWith.mapSite_val,
+    hSig.2.2.1, hSig.2.2.2]
+  exact ⟨_, _, rfl⟩
 
-theorem v2WireStep_uniform_projection (w : Acorn.Wire.WireInterface)
-    (state : WireState w) (percept : Acorn.Poly.PolyPercept w.iface) :
-    let cfg := AgentConfig.forWire w
-    let mask : Acorn.Poly.ActionMask cfg.maxActions := percept.available
-    let fwd := (encodeAndForwardCosted cfg state percept.obs).val
-    let φ := fwd.controlFeats
-    let z := fwd.zLatent
-    let hookVals := (defaultActionBonusCosted cfg state.planner z mask).val
-    let sarsaVals := (state.control.predictAllCosted φ).val
-    let planVals := (plannerActionValuesCosted cfg state.planner z).val
-    let blendedVals := (blendActionValuesCosted sarsaVals planVals hookVals).val
-    let sel := Acorn.RealSwiftTd.selectMaskedAction blendedVals mask
-      state.control.epsilon cfg.sarsaCfg.targetEpsilon state.controlRng.val
-    let tgt := (sarsaTargetProbRawCosted sarsaVals mask cfg.sarsaCfg.targetEpsilon sel.1.action).val
-    let out := v2WireStep w state percept
-    φ.get ⟨cfg.latentDim, by unfold AgentConfig.controlDim; omega⟩ = Binary32.one ∧
-      (∀ j : Fin cfg.latentDim,
-        controlLatentRange.Contains (φ.get ⟨j.val, by unfold AgentConfig.controlDim; omega⟩)) ∧
-      out.1 = sel.1.action ∧
-      out.2.control = (state.control.step
-        { features := φ
-          mask := mask
-          action := sel.1.action
-          reward := percept.reward
-          gamma := cfg.sarsaCfg.td.gamma.value
-          targetProb := tgt.value
-          behaviorProb := sel.1.behaviorProb.value }).1 ∧
-      out.2.controlRng.val = sel.2 ∧
-      out.2.prevStep =
-        some ⟨fwd.rtuFeatsFinite, z, sel.1.action, sel.1.behaviorProb, tgt,
-          v2OptionTargetProbs cfg mask sel.1.action⟩ ∧
-      out.2.planner.stepsApplied =
-        (if state.prevStep.isSome then state.planner.stepsApplied + 1
-         else state.planner.stepsApplied) ∧
-      (state.prevStep = none → out.2.trunk = state.trunk) := by
-  intro cfg mask fwd φ z hookVals sarsaVals planVals blendedVals sel tgt out
-  exact step_uniform_projection_of cfg state percept.obs percept.reward mask percept.signals
-    fwd rfl hookVals rfl sarsaVals rfl planVals rfl blendedVals rfl sel rfl tgt rfl
+theorem v2WireFactory_init_eq (w : Acorn.Wire.WireInterface) (seed : UInt64) :
+    v2WireFactory.init w seed = State.initial (AgentConfig.forWire w) seed := by rfl
 
-theorem v2WireStep_eq_of_encodeObs_eq (w : Acorn.Wire.WireInterface) (state : WireState w)
-    (obs₁ obs₂ : Acorn.Poly.StructuredObs w.iface.maxTokens w.iface.maxScalars)
-    (mask : Acorn.Poly.ActionMask w.iface.maxActions) (reward : Binary32)
-    (signals : Vector Binary32 w.iface.signalCount)
-    (hEnc : encodeObs (AgentConfig.forWire w) obs₁ = encodeObs (AgentConfig.forWire w) obs₂) :
-    v2WireStep w state ⟨obs₁, mask, reward, signals⟩ =
-      v2WireStep w state ⟨obs₂, mask, reward, signals⟩ := by
-  let cfg := AgentConfig.forWire w
-  have hFeats : (encodeAndRtuCosted cfg state obs₁).val.1 =
-      (encodeAndRtuCosted cfg state obs₂).val.1 := by
-    apply Vector.ext
-    intro i hi
-    change ((encodeAndRtuCosted cfg state obs₁).val.1).get ⟨i, hi⟩ =
-      ((encodeAndRtuCosted cfg state obs₂).val.1).get ⟨i, hi⟩
-    rw [encodeAndRtu_feats_get, encodeAndRtu_feats_get, hEnc]
-  have hRtuF : (encodeAndForwardCosted cfg state obs₁).val.rtuFeatsFinite =
-      (encodeAndForwardCosted cfg state obs₂).val.rtuFeatsFinite := by
-    apply Vector.ext
-    intro i hi
-    change (encodeAndForwardCosted cfg state obs₁).val.rtuFeatsFinite.get ⟨i, hi⟩ =
-      (encodeAndForwardCosted cfg state obs₂).val.rtuFeatsFinite.get ⟨i, hi⟩
-    rw [encodeAndForward_rtuFeatsFinite_get, encodeAndForward_rtuFeatsFinite_get, hFeats]
-  have hNextRtu : (encodeAndForwardCosted cfg state obs₁).val.nextRtuState =
-      (encodeAndForwardCosted cfg state obs₂).val.nextRtuState := by
-    rw [encodeAndForward_nextRtuState_eq, encodeAndForward_nextRtuState_eq,
-      encodeAndRtu_nextRtuState_eq, encodeAndRtu_nextRtuState_eq, hEnc]
-  have hZ : (encodeAndForwardCosted cfg state obs₁).val.zLatent =
-      (encodeAndForwardCosted cfg state obs₂).val.zLatent := by
-    apply Vector.ext
-    intro k hk
-    change (encodeAndForwardCosted cfg state obs₁).val.zLatent.get ⟨k, hk⟩ =
-      (encodeAndForwardCosted cfg state obs₂).val.zLatent.get ⟨k, hk⟩
-    rw [encodeAndForward_zLatent_get, encodeAndForward_zLatent_get, hFeats]
-  have hPhi : (encodeAndForwardCosted cfg state obs₁).val.controlFeats =
-      (encodeAndForwardCosted cfg state obs₂).val.controlFeats := by
-    rw [encodeAndForward_controlFeats_eq, encodeAndForward_controlFeats_eq, hZ]
-  have hChoice : (chooseWithHookCosted cfg (defaultSmdpHook cfg) state () obs₁ mask).val =
-      (chooseWithHookCosted cfg (defaultSmdpHook cfg) state () obs₂ mask).val := by
-    simp only [chooseWithHookCosted, CostedWith.bind_val, CostedWith.op_val]
-    rw [hRtuF, hNextRtu, hZ, hPhi]
-  simp only [v2WireStep, step, stepCosted, stepWithHookCosted, CostedWith.bind_val,
-    CostedWith.op_val]
-  rw [hChoice]
+theorem v2WireFactory_step_eq (w : Acorn.Wire.WireInterface) (state : WireState w)
+    (percept : Acorn.Poly.PolyPercept w.iface) :
+    v2WireFactory.step w state percept = v2WireStep w state percept := by rfl
 
-@[expose] def stepPlannerWork (cfg : AgentConfig) (κ : CostsOf AgentSite) : Nat :=
+theorem v2WireFactory_envelope_eq (w : Acorn.Wire.WireInterface) :
+    v2WireFactory.envelope w = v2Envelope w := by rfl
+
+theorem v2WireStep_eq_step (w : Acorn.Wire.WireInterface) (state : WireState w)
+    (percept : Acorn.Poly.PolyPercept w.iface) :
+    v2WireStep w state percept =
+      let res := step (AgentConfig.forWire w) state percept.obs percept.reward
+        percept.available percept.signals
+      (res.1, res.2.1) := by rfl
+
+theorem v2WireFactory_step_legal (w : Acorn.Wire.WireInterface) (state : WireState w)
+    (percept : Acorn.Poly.PolyPercept w.iface) :
+    Acorn.Poly.PolyAction.Legal percept.available (v2WireFactory.step w state percept).1 := by
+  rw [v2WireFactory_step_eq, v2WireStep_eq_step]
+  exact step_action_legal (AgentConfig.forWire w) state percept.obs percept.reward
+    percept.available percept.signals
+
+theorem step_eq_of_r2a2_and_encodeObs_eq (cfg : AgentConfig) (state : State cfg)
+    (obs₁ obs₂ : Acorn.Poly.StructuredObs cfg.wire.iface.maxTokens cfg.wire.iface.maxScalars)
+    (reward : Binary32) (mask : Acorn.Poly.ActionMask cfg.maxActions)
+    (signals : Vector Binary32 cfg.wire.iface.signalCount)
+    (hR2 : Acorn.R2A2Cap.r2a2CapStep cfg.wire (state.r2a2.toState cfg.wire)
+        ⟨obs₁, mask, reward, signals⟩ =
+      Acorn.R2A2Cap.r2a2CapStep cfg.wire (state.r2a2.toState cfg.wire)
+        ⟨obs₂, mask, reward, signals⟩)
+    (hEnc : encodeObs cfg obs₁ = encodeObs cfg obs₂) :
+    step cfg state obs₁ reward mask signals =
+      step cfg state obs₂ reward mask signals := by
+  have hSnap :
+      (r2a2StepSnapshotCosted cfg.wire cfg.r2a2Cfg state.r2a2 ⟨obs₁, mask, reward, signals⟩).val =
+      (r2a2StepSnapshotCosted cfg.wire cfg.r2a2Cfg state.r2a2
+        ⟨obs₂, mask, reward, signals⟩).val := by
+    rw [r2a2StepSnapshotCosted_val cfg.wire cfg.r2a2Cfg cfg.r2a2CfgEq,
+      r2a2StepSnapshotCosted_val cfg.wire cfg.r2a2Cfg cfg.r2a2CfgEq, hR2]
+  have hFwd :
+      (encodeAndRtuLatentCosted cfg state obs₁).val =
+        (encodeAndRtuLatentCosted cfg state obs₂).val := by
+    have hNext := (encodeAndRtuLatent_nextRtuState_eq cfg state obs₁).trans
+      ((congrArg (fun x =>
+        (Acorn.DiagonalRtu.linearStepCosted .tanh state.rtuParams state.rtuState
+          (unitScalarVecToBinary32 x)).val.2) hEnc).trans
+      (encodeAndRtuLatent_nextRtuState_eq cfg state obs₂).symm)
+    have hLat : (encodeAndRtuLatentCosted cfg state obs₁).val.zLatent =
+        (encodeAndRtuLatentCosted cfg state obs₂).val.zLatent := by
+      apply Vector.ext
+      intro k hk
+      change (encodeAndRtuLatentCosted cfg state obs₁).val.zLatent.get ⟨k, hk⟩ =
+        (encodeAndRtuLatentCosted cfg state obs₂).val.zLatent.get ⟨k, hk⟩
+      rw [encodeAndRtuLatent_zLatent_get cfg state obs₁ ⟨k, hk⟩,
+        encodeAndRtuLatent_zLatent_get cfg state obs₂ ⟨k, hk⟩, hEnc]
+    cases h1 : (encodeAndRtuLatentCosted cfg state obs₁).val
+    cases h2 : (encodeAndRtuLatentCosted cfg state obs₂).val
+    rw [h1, h2] at hNext hLat
+    dsimp only at hNext hLat
+    subst hNext hLat
+    rfl
+  unfold step stepCosted stepWithHookCosted
+  cases state.prevStep <;>
+    simp only [CostedWith.bind_val, CostedWith.op_val, hSnap, hFwd]
+
+@[expose] def stepPlannerNoPrevWork (cfg : AgentConfig) (κ : CostsOf AgentSite) : Nat :=
+  firstLegalActionWork cfg.maxActions.word.toNat κ +
+    (Acorn.V2.SmdpOptionPlanner.smdpPlanBackupsWorkBound cfg.planBudget
+      cfg.plannerConfig.model.actionCount cfg.plannerConfig.model.latentDim (κ ∘ AgentSite.smdp) +
+      κ .bridgeStep)
+
+@[expose] def stepPlannerWithPrevWork (cfg : AgentConfig) (κ : CostsOf AgentSite) : Nat :=
   firstLegalActionWork cfg.maxActions.word.toNat κ +
     (Library.ofFn.work (κ .visit) cfg.gvfCount (κ .bridgeStep) +
-      (Acorn.V2.SmdpOptionPlanner.smdpLearnAndPlanWorkBound cfg.plannerConfig (fun s => κ (.smdp s)) +
-        κ .bridgeStep))
+      (Acorn.V2.SmdpOptionPlanner.smdpLearnAndPlanWorkBound cfg.plannerConfig
+        (κ ∘ AgentSite.smdp) + κ .bridgeStep))
+
+@[expose] def stepPlannerMaxWork (cfg : AgentConfig) (κ : CostsOf AgentSite) : Nat :=
+  max (stepPlannerNoPrevWork cfg κ) (updateRtuWork cfg κ + stepPlannerWithPrevWork cfg κ)
 
 theorem stepPlannerNoPrevCosted_within {HookState : Type} (cfg : AgentConfig)
     (planner : Acorn.V2.SmdpOptionPlanner.SmdpPlannerState cfg.plannerConfig)
     (mask : Acorn.Poly.ActionMask cfg.maxActions)
-    (choice : ChoiceOutput cfg HookState) (κ : CostsOf AgentSite) :
-    (stepPlannerNoPrevCosted cfg planner mask choice).Within κ (stepPlannerWork cfg κ) := by
-  unfold stepPlannerNoPrevCosted stepPlannerWork
-    Acorn.V2.SmdpOptionPlanner.smdpLearnAndPlanWorkBound
-  refine CostedWith.bind_within_all (firstLegalActionCosted_within mask κ) fun fallback => ?_
-  have hRun := CostedWith.bind_mapSite_within_all
-    (f := AgentSite.smdp)
-    (Acorn.V2.SmdpOptionPlanner.runSmdpBackupsCosted_within cfg.planBudget
-      { planner with
-        queries := planner.queries.push cfg.queryCapacityPos ⟨choice.zLatent, choice.action⟩
-        track := Acorn.V2.SmdpOptionPlanner.advanceTrack planner.track
-          choice.signals.optionTermProbs choice.signals.trackEvent
-        trackValid := Acorn.V2.SmdpOptionPlanner.advanceTrack_valid planner.track
-          planner.trackValid choice.signals.optionTermProbs choice.signals.trackEvent }
-      (v2OptionPolicyWithFallback cfg mask fallback) (fun s => κ (.smdp s)))
-    (fun planned => CostedWith.op_within .bridgeStep
-      (planned.1, StepReceipt.mk planned.2 (.learnCurrent :: List.replicate planned.2 .planBackup)) κ)
-  exact hRun.mono (by simp only [AgentConfig.plannerConfig, AgentConfig.modelConfig]; omega)
+    (zLatent : Acorn.V2.LatentActionModel.LatentVec cfg.latentDim)
+    (action : Fin cfg.maxActions.word.toNat)
+    (sigOut : SmdpStepSignals cfg HookState) (κ : CostsOf AgentSite) :
+    (stepPlannerNoPrevCosted cfg planner mask zLatent action sigOut).Within κ
+      (stepPlannerNoPrevWork cfg κ) := by
+  unfold stepPlannerNoPrevCosted stepPlannerNoPrevWork
+  refine CostedWith.bind_within_all (firstLegalActionCosted_within mask κ) fun _ => ?_
+  refine CostedWith.bind_within_all
+    (CostedWith.mapSite_within
+      (Acorn.V2.SmdpOptionPlanner.runSmdpBackupsCosted_within cfg.planBudget _ _ _))
+    fun _ => ?_
+  exact CostedWith.op_within .bridgeStep _ κ
 
 theorem stepPlannerWithPrevCosted_within {HookState : Type} {signalCount : Nat}
     (cfg : AgentConfig)
     (planner : Acorn.V2.SmdpOptionPlanner.SmdpPlannerState cfg.plannerConfig)
     (prev : PrevStep cfg) (reward : Binary32) (mask : Acorn.Poly.ActionMask cfg.maxActions)
-    (choice : ChoiceOutput cfg HookState) (signals : Vector Binary32 signalCount)
+    (zLatent : Acorn.V2.LatentActionModel.LatentVec cfg.latentDim)
+    (sigOut : SmdpStepSignals cfg HookState) (signals : Vector Binary32 signalCount)
     (κ : CostsOf AgentSite) :
-    (stepPlannerWithPrevCosted cfg planner prev reward mask choice signals).Within κ
-      (stepPlannerWork cfg κ) := by
-  unfold stepPlannerWithPrevCosted stepPlannerWork extractExternalCumulantsCosted
-  refine CostedWith.bind_within_all (firstLegalActionCosted_within mask κ) fun fallback => ?_
+    (stepPlannerWithPrevCosted cfg planner prev reward mask zLatent sigOut signals).Within κ
+      (stepPlannerWithPrevWork cfg κ) := by
+  unfold stepPlannerWithPrevCosted stepPlannerWithPrevWork extractExternalCumulantsCosted
+  refine CostedWith.bind_within_all (firstLegalActionCosted_within mask κ) fun _ => ?_
   refine CostedWith.bind_within_all
-    (CostedWith.ofFn_within fun _ => CostedWith.op_within .bridgeStep _ κ) fun extCum => ?_
-  exact CostedWith.bind_mapSite_within_all
-    (Acorn.V2.SmdpOptionPlanner.smdpLearnAndPlanCosted_within planner
-      (v2OptionPolicyWithFallback cfg mask fallback)
-      (mkSmdpTransitionInput cfg prev reward choice extCum) (fun s => κ (.smdp s)))
-    fun _ => CostedWith.op_within .bridgeStep _ κ
+    (CostedWith.ofFn_within fun _ => CostedWith.op_within .bridgeStep _ κ) fun _ => ?_
+  refine CostedWith.bind_within_all
+    (CostedWith.mapSite_within
+      (Acorn.V2.SmdpOptionPlanner.smdpLearnAndPlanCosted_within planner _ _ _))
+    fun _ => ?_
+  exact CostedWith.op_within .bridgeStep _ κ
 
-theorem chooseCosted_within_of {maxTokens maxScalars : Nat} (cfg : AgentConfig)
-    (state : State cfg) (obs : Acorn.Poly.StructuredObs maxTokens maxScalars)
-    (mask : Acorn.Poly.ActionMask cfg.maxActions) (κ : CostsOf AgentSite) (selBound : Nat)
-    (hSel : ∀ vals : Vector Binary32 cfg.maxActions.word.toNat,
-      (Acorn.RealSwiftTd.selectMaskedActionCosted vals mask
-        state.control.epsilon cfg.sarsaCfg.targetEpsilon state.controlRng.val).Within
-        (fun s => κ (.control s)) selBound) :
-    (chooseCosted cfg state obs mask).Within κ
-      (encodeAndForwardWork cfg maxTokens maxScalars κ +
-        (defaultActionBonusWork cfg κ + (selectPolicyWork cfg κ selBound +
-          (defaultStepSignalsWork cfg κ + κ .chooseClose)))) := by
-  unfold chooseCosted chooseWithHookCosted defaultSmdpHook selectPolicyWork
-  refine CostedWith.Within.mono
-    (a := encodeAndForwardWork cfg maxTokens maxScalars κ +
-      (defaultActionBonusWork cfg κ +
-        ((Library.vectorMap.work (κ (.control CostSite.visit)) cfg.maxActions.word.toNat
-            (Acorn.RealSwiftTd.dotReduceWork (fun s => κ (.control s)) cfg.controlDim) +
-          (plannerActionValuesWork cfg κ +
-            (Library.ofFn.work (κ .visit) cfg.maxActions.word.toNat (κ .bridgeStep) +
-              κ .bridgeStep))) +
-          ((selBound + (sarsaTargetProbWork cfg.maxActions.word.toNat (fun s => κ (.control s)) +
-              κ .bridgeStep)) +
-            (defaultStepSignalsWork cfg κ + κ .chooseClose))))) ?_ (by omega)
-  refine CostedWith.bind_within_all (encodeAndForwardCosted_within cfg state obs κ) fun fwd => ?_
-  refine CostedWith.bind_within_all
-    (defaultActionBonusCosted_within cfg state.planner fwd.zLatent mask κ) fun hookVals => ?_
-  refine CostedWith.bind_within_all
-    (evalBlendedValuesCosted_within cfg state fwd.controlFeats fwd.zLatent hookVals κ)
-    fun vals => ?_
-  refine CostedWith.bind_within_all
-    (selectBlendedFromValuesCosted_within_of cfg state vals.1 vals.2 mask κ selBound (hSel vals.2))
-    fun sel => ?_
-  exact CostedWith.bind_within_all
-    (defaultStepSignalsCosted_within cfg state.planner fwd.zLatent mask sel.action κ) fun _ =>
-    CostedWith.op_within .chooseClose _ κ
-
-theorem learnAndPlanWithHookCosted_within_of {HookState : Type} {signalCount : Nat}
-    (cfg : AgentConfig) (state : State cfg) (choice : ChoiceOutput cfg HookState)
+theorem stepCosted_within_of_r2a2 (cfg : AgentConfig) (state : State cfg)
+    (obs : Acorn.Poly.StructuredObs cfg.wire.iface.maxTokens cfg.wire.iface.maxScalars)
     (reward : Binary32) (mask : Acorn.Poly.ActionMask cfg.maxActions)
-    (signals : Vector Binary32 signalCount) (κ : CostsOf AgentSite) (ctrlBound : Nat)
-    (hCtrl : ∀ inp : Acorn.RealSwiftTd.ControlStepInput cfg.controlDim cfg.maxActions,
-      (state.control.stepCosted inp).Within (fun s => κ (.control s)) ctrlBound) :
-    (learnAndPlanWithHookCosted cfg state choice reward mask signals).Within κ
-      (ctrlBound + (updateTrunkAndRtuWork cfg κ + (stepPlannerWork cfg κ + κ .learnClose))) := by
-  unfold learnAndPlanWithHookCosted
-  refine CostedWith.bind_mapSite_within_all (hCtrl _) fun controlRes => ?_
-  cases hPrev : state.prevStep with
-  | none =>
-    refine (CostedWith.bind_within_all
-      (stepPlannerNoPrevCosted_within cfg state.planner mask choice κ)
-      fun _ => CostedWith.op_within .learnClose _ κ).mono (by omega)
-  | some prev =>
-    refine CostedWith.bind_within_all
-      (updateTrunkAndRtuCosted_within cfg state prev controlRes.2.tdError κ) fun _ => ?_
-    exact CostedWith.bind_within_all
-      (stepPlannerWithPrevCosted_within cfg state.planner prev reward mask choice signals κ)
-      fun _ => CostedWith.op_within .learnClose _ κ
-
-theorem stepCosted_within_of {maxTokens maxScalars signalCount : Nat} (cfg : AgentConfig)
-    (state : State cfg) (obs : Acorn.Poly.StructuredObs maxTokens maxScalars)
-    (reward : Binary32) (mask : Acorn.Poly.ActionMask cfg.maxActions)
-    (signals : Vector Binary32 signalCount) (κ : CostsOf AgentSite)
-    (selBound ctrlBound : Nat)
-    (hSel : ∀ vals : Vector Binary32 cfg.maxActions.word.toNat,
-      (Acorn.RealSwiftTd.selectMaskedActionCosted vals mask
-        state.control.epsilon cfg.sarsaCfg.targetEpsilon state.controlRng.val).Within
-        (fun s => κ (.control s)) selBound)
-    (hCtrl : ∀ inp : Acorn.RealSwiftTd.ControlStepInput cfg.controlDim cfg.maxActions,
-      (state.control.stepCosted inp).Within (fun s => κ (.control s)) ctrlBound) :
+    (signals : Vector Binary32 cfg.wire.iface.signalCount)
+    (κ : CostsOf AgentSite) (r2Work : Nat)
+    (hR2 : (r2a2StepSnapshotCosted cfg.wire cfg.r2a2Cfg state.r2a2
+      ⟨obs, mask, reward, signals⟩).Within κ r2Work) :
     (stepCosted cfg state obs reward mask signals).Within κ
-      ((encodeAndForwardWork cfg maxTokens maxScalars κ +
-        (defaultActionBonusWork cfg κ + (selectPolicyWork cfg κ selBound +
-          (defaultStepSignalsWork cfg κ + κ .chooseClose)))) +
-        ((ctrlBound + (updateTrunkAndRtuWork cfg κ + (stepPlannerWork cfg κ + κ .learnClose))) +
-          κ .stepClose) + κ .stepClose) := by
-  unfold stepCosted stepWithHookCosted
-  have hMain :
-      (do
-        let choice ← chooseWithHookCosted cfg (defaultSmdpHook cfg) state () obs mask
-        let res ← learnAndPlanWithHookCosted cfg state choice reward mask signals
-        CostedWith.op .stepClose (choice.action, res.1, res.2.1, res.2.2)).Within κ
-      ((encodeAndForwardWork cfg maxTokens maxScalars κ +
-        (defaultActionBonusWork cfg κ + (selectPolicyWork cfg κ selBound +
-          (defaultStepSignalsWork cfg κ + κ .chooseClose)))) +
-        ((ctrlBound + (updateTrunkAndRtuWork cfg κ + (stepPlannerWork cfg κ + κ .learnClose))) +
-          κ .stepClose)) :=
-    CostedWith.bind_within_all
-      (chooseCosted_within_of cfg state obs mask κ selBound hSel) fun choice =>
-      CostedWith.bind_within_all
-        (learnAndPlanWithHookCosted_within_of cfg state choice reward mask signals κ ctrlBound hCtrl)
-        fun _ => CostedWith.op_within .stepClose _ κ
-  exact CostedWith.bind_within_all hMain fun _ => CostedWith.op_within .stepClose _ κ
+      ((r2Work +
+        (encodeAndRtuLatentWork cfg cfg.wire.iface.maxTokens cfg.wire.iface.maxScalars κ +
+          (defaultStepSignalsWork cfg κ + (stepPlannerMaxWork cfg κ + κ .stepClose)))) +
+        κ .stepClose) := by
+  unfold stepCosted stepWithHookCosted defaultSmdpHook
+  refine CostedWith.bind_within_all ?_ (fun _ => CostedWith.op_within .stepClose _ κ)
+  refine CostedWith.bind_within_all hR2 fun r2Res => ?_
+  refine CostedWith.bind_within_all (encodeAndRtuLatentCosted_within cfg state obs κ) fun fwd => ?_
+  refine CostedWith.bind_within_all
+    (defaultStepSignalsCosted_within cfg state.planner fwd.zLatent mask r2Res.1 κ) fun sigOut => ?_
+  cases state.prevStep with
+  | none =>
+    refine CostedWith.bind_within_all
+      ((stepPlannerNoPrevCosted_within cfg state.planner mask fwd.zLatent r2Res.1 sigOut κ).mono
+        (Nat.le_max_left _ _))
+      fun _ => CostedWith.op_within .stepClose _ κ
+  | some prev =>
+    have hJoin : (do
+        let nextRtuParams ← updateRtuCosted cfg state.rtuParams state.rtuState
+          state.planner.stateValue prev fwd.zLatent reward
+        let planRes ← stepPlannerWithPrevCosted cfg state.planner prev reward mask fwd.zLatent
+          sigOut signals
+        let nextState : State cfg :=
+          { r2a2 := r2Res.2
+            rtuParams := nextRtuParams
+            rtuState := fwd.nextRtuState
+            planner := planRes.1
+            prevStep := some ⟨fwd.zLatent, r2Res.1, sigOut.optionTargetProbs⟩ }
+        CostedWith.op .stepClose (r2Res.1, nextState, sigOut.nextHookState, planRes.2)).Within κ
+      (updateRtuWork cfg κ + (stepPlannerWithPrevWork cfg κ + κ .stepClose)) := by
+      refine CostedWith.bind_within_all
+        (updateRtuCosted_within cfg state.rtuParams state.rtuState state.planner.stateValue
+          prev fwd.zLatent reward κ) fun _ => ?_
+      refine CostedWith.bind_within_all
+        (stepPlannerWithPrevCosted_within cfg state.planner prev reward mask fwd.zLatent
+          sigOut signals κ) fun _ => ?_
+      exact CostedWith.op_within .stepClose _ κ
+    refine hJoin.mono ?_
+    unfold stepPlannerMaxWork
+    have hLe := Nat.le_max_right (stepPlannerNoPrevWork cfg κ)
+      (updateRtuWork cfg κ + stepPlannerWithPrevWork cfg κ)
+    omega
 
 end Acorn.V2.Agent

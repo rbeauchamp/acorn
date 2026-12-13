@@ -31,8 +31,7 @@ def binaryProbeRegret (target : Fin 2) (_horizon : ℕ)
 
 private abbrev f0 : Fin 2 := ⟨0, by decide⟩
 private abbrev f1 : Fin 2 := ⟨1, by decide⟩
-private theorem q_half_lt_one : (1 / 2 : ℚ) < 1 :=
-  (div_lt_one (by decide : (0 : ℚ) < 2)).mpr (by decide)
+private theorem q_half_lt_one : (1 / 2 : ℚ) < 1 := by norm_num
 private theorem q_zero_le_tenth : (0 : ℚ) ≤ 1 / 10 :=
   div_nonneg zero_le_one (by decide)
 private theorem q_ten_mul_tenth : (10 : ℚ) * (1 / 10) = 1 :=
@@ -1333,8 +1332,708 @@ def defaultProbeSeedDist : AcornVerif.Frame2.SeedDist UInt64 where
   sum_one := by
     have hCard : defaultProbeSeedSupport.card = 10 := by decide
     rw [Finset.sum_const, hCard, nsmul_eq_mul]; exact q_ten_mul_tenth
-def v2ControlRngSalt : UInt64 := 0x9e3779b97f4a7c15
-def v2SeedToRng (seed : UInt64) : Rng.Xoshiro256 := Rng.Xoshiro256.seed (seed ^^^ v2ControlRngSalt)
+def v2SeedToRng (seed : UInt64) : Rng.Xoshiro256 := Rng.advance 1024 (Rng.Xoshiro256.seed seed)
+
+theorem v2SeedToRng_0 : v2SeedToRng 0 =
+    ⟨0x4d98b61dc3b443eb, 0x3dba64704ce7da98, 0xb4676ff0ecf20d08, 0x184ebc0dda65e791⟩ := by
+  unfold v2SeedToRng
+  have h0 : Rng.Xoshiro256.seed 0 =
+      ⟨0x6e789e6aa1b965f4, 0x06c45d188009454f, 0xf88bb8a8724c81ec, 0x1b39896a51a8749b⟩ := by decide
+  have h1 : Rng.advance 64
+      ⟨0x6e789e6aa1b965f4, 0x06c45d188009454f, 0xf88bb8a8724c81ec, 0x1b39896a51a8749b⟩ =
+      ⟨0xd001ddc059e00f12, 0x1d8ae15d28c62c9b, 0x56f9cf053f8fc677, 0x629bcd7d3f03e3f7⟩ := by decide
+  have h2 : Rng.advance 64
+      ⟨0xd001ddc059e00f12, 0x1d8ae15d28c62c9b, 0x56f9cf053f8fc677, 0x629bcd7d3f03e3f7⟩ =
+      ⟨0xc2aedc66f984dd23, 0xcd3c092116451308, 0x5fdabd01ff0e8207, 0x935aefae670973be⟩ := by decide
+  have h3 : Rng.advance 64
+      ⟨0xc2aedc66f984dd23, 0xcd3c092116451308, 0x5fdabd01ff0e8207, 0x935aefae670973be⟩ =
+      ⟨0xdbcab1eac211ebca, 0x1ac25f0290a9b336, 0xe5e80f17ac91b87d, 0x0924ffdbf6f3cee3⟩ := by decide
+  have h4 : Rng.advance 64
+      ⟨0xdbcab1eac211ebca, 0x1ac25f0290a9b336, 0xe5e80f17ac91b87d, 0x0924ffdbf6f3cee3⟩ =
+      ⟨0x419be3461d85c99b, 0xdbd056a11d544809, 0x184c42b53e35400b, 0x960942f56a83264b⟩ := by decide
+  have h5 : Rng.advance 64
+      ⟨0x419be3461d85c99b, 0xdbd056a11d544809, 0x184c42b53e35400b, 0x960942f56a83264b⟩ =
+      ⟨0xb12635a5fa92ee63, 0xb5e7580a2d1d1335, 0x6fc44cd42503265e, 0x8385b500937923a4⟩ := by decide
+  have h6 : Rng.advance 64
+      ⟨0xb12635a5fa92ee63, 0xb5e7580a2d1d1335, 0x6fc44cd42503265e, 0x8385b500937923a4⟩ =
+      ⟨0xe14f6b8f48dae481, 0x9706947064f3c0a2, 0x7b970b6cfe2d1041, 0x851997638150f381⟩ := by decide
+  have h7 : Rng.advance 64
+      ⟨0xe14f6b8f48dae481, 0x9706947064f3c0a2, 0x7b970b6cfe2d1041, 0x851997638150f381⟩ =
+      ⟨0x1c04659230219f1b, 0x2a34ab5ca1cb4d71, 0xc708df7c8c982c31, 0x5ab76b2b7ba9c944⟩ := by decide
+  have h8 : Rng.advance 64
+      ⟨0x1c04659230219f1b, 0x2a34ab5ca1cb4d71, 0xc708df7c8c982c31, 0x5ab76b2b7ba9c944⟩ =
+      ⟨0xd82aca7ad460a841, 0xba49e70f07a2fa9a, 0x7f0d2ddc552d66ab, 0x999765c69fba1df9⟩ := by decide
+  have h9 : Rng.advance 64
+      ⟨0xd82aca7ad460a841, 0xba49e70f07a2fa9a, 0x7f0d2ddc552d66ab, 0x999765c69fba1df9⟩ =
+      ⟨0xa346669df1c9e408, 0xcf0976d2ab1f20ca, 0xb05a3b195d5d35b7, 0x546d996ed526d502⟩ := by decide
+  have h10 : Rng.advance 64
+      ⟨0xa346669df1c9e408, 0xcf0976d2ab1f20ca, 0xb05a3b195d5d35b7, 0x546d996ed526d502⟩ =
+      ⟨0x6c80f18b1121c987, 0x94152e4a311e75e3, 0x4827ffea44d3b043, 0x704a56cd8c5ca870⟩ := by decide
+  have h11 : Rng.advance 64
+      ⟨0x6c80f18b1121c987, 0x94152e4a311e75e3, 0x4827ffea44d3b043, 0x704a56cd8c5ca870⟩ =
+      ⟨0xec7445fc3ed2fe38, 0xc575adab7ae7f8e1, 0x27beb498054da1b5, 0x3a2835e1ae6402f7⟩ := by decide
+  have h12 : Rng.advance 64
+      ⟨0xec7445fc3ed2fe38, 0xc575adab7ae7f8e1, 0x27beb498054da1b5, 0x3a2835e1ae6402f7⟩ =
+      ⟨0xd4674f814654965b, 0x176757d2669f0e37, 0x6e0a628f50252af3, 0xe0cb708dce570c14⟩ := by decide
+  have h13 : Rng.advance 64
+      ⟨0xd4674f814654965b, 0x176757d2669f0e37, 0x6e0a628f50252af3, 0xe0cb708dce570c14⟩ =
+      ⟨0xf62b2df28278a1e6, 0xfbc321341106595f, 0xd2db669a679e77ef, 0x74a7c8e4c6e35725⟩ := by decide
+  have h14 : Rng.advance 64
+      ⟨0xf62b2df28278a1e6, 0xfbc321341106595f, 0xd2db669a679e77ef, 0x74a7c8e4c6e35725⟩ =
+      ⟨0x2dcf537f7d7a31df, 0x3b8b9750491ea85b, 0x80fd661b76788418, 0x5267d12610065687⟩ := by decide
+  have h15 : Rng.advance 64
+      ⟨0x2dcf537f7d7a31df, 0x3b8b9750491ea85b, 0x80fd661b76788418, 0x5267d12610065687⟩ =
+      ⟨0x49a193c95e82292b, 0x40b348c683e3dab4, 0x8d351bbdc4e89769, 0xe86450d2861ea8ed⟩ := by decide
+  have h16 : Rng.advance 64
+      ⟨0x49a193c95e82292b, 0x40b348c683e3dab4, 0x8d351bbdc4e89769, 0xe86450d2861ea8ed⟩ =
+      ⟨0x4d98b61dc3b443eb, 0x3dba64704ce7da98, 0xb4676ff0ecf20d08, 0x184ebc0dda65e791⟩ := by decide
+  rw [h0]
+  rw [show (1024 : Nat) = 64 + 960 from rfl, Rng.advance_add, h1]
+  rw [show (960 : Nat) = 64 + 896 from rfl, Rng.advance_add, h2]
+  rw [show (896 : Nat) = 64 + 832 from rfl, Rng.advance_add, h3]
+  rw [show (832 : Nat) = 64 + 768 from rfl, Rng.advance_add, h4]
+  rw [show (768 : Nat) = 64 + 704 from rfl, Rng.advance_add, h5]
+  rw [show (704 : Nat) = 64 + 640 from rfl, Rng.advance_add, h6]
+  rw [show (640 : Nat) = 64 + 576 from rfl, Rng.advance_add, h7]
+  rw [show (576 : Nat) = 64 + 512 from rfl, Rng.advance_add, h8]
+  rw [show (512 : Nat) = 64 + 448 from rfl, Rng.advance_add, h9]
+  rw [show (448 : Nat) = 64 + 384 from rfl, Rng.advance_add, h10]
+  rw [show (384 : Nat) = 64 + 320 from rfl, Rng.advance_add, h11]
+  rw [show (320 : Nat) = 64 + 256 from rfl, Rng.advance_add, h12]
+  rw [show (256 : Nat) = 64 + 192 from rfl, Rng.advance_add, h13]
+  rw [show (192 : Nat) = 64 + 128 from rfl, Rng.advance_add, h14]
+  rw [show (128 : Nat) = 64 + 64 from rfl, Rng.advance_add, h15]
+  exact h16
+theorem v2SeedToRng_1 : v2SeedToRng 1 =
+    ⟨0xac146e50fff2bd97, 0x18003d900106df45, 0xefcf9153d8720f1c, 0x733f2a4cac7c905d⟩ := by
+  unfold v2SeedToRng
+  have h0 : Rng.Xoshiro256.seed 1 =
+      ⟨0xbeeb8da1658eec67, 0xf893a2eefb32555e, 0x71c18690ee42c90b, 0x71bb54d8d101b5b9⟩ := by decide
+  have h1 : Rng.advance 64
+      ⟨0xbeeb8da1658eec67, 0xf893a2eefb32555e, 0x71c18690ee42c90b, 0x71bb54d8d101b5b9⟩ =
+      ⟨0x8eb1bf3b7a9c25f8, 0x6d3ef7a8964e6f34, 0x20e419a66cf2a309, 0xd99ac8c86bd7d74c⟩ := by decide
+  have h2 : Rng.advance 64
+      ⟨0x8eb1bf3b7a9c25f8, 0x6d3ef7a8964e6f34, 0x20e419a66cf2a309, 0xd99ac8c86bd7d74c⟩ =
+      ⟨0x919ef233a65a6bb2, 0x3fdc5e3fd1643f4d, 0xe1c589e57e41817d, 0x104ee293c0d34234⟩ := by decide
+  have h3 : Rng.advance 64
+      ⟨0x919ef233a65a6bb2, 0x3fdc5e3fd1643f4d, 0xe1c589e57e41817d, 0x104ee293c0d34234⟩ =
+      ⟨0x24834fdc2812ef9c, 0xb5b35b477069725c, 0xc2dfeaba95624fe3, 0xde6bbac119c3e9a6⟩ := by decide
+  have h4 : Rng.advance 64
+      ⟨0x24834fdc2812ef9c, 0xb5b35b477069725c, 0xc2dfeaba95624fe3, 0xde6bbac119c3e9a6⟩ =
+      ⟨0xe59362c74d7120c0, 0x86a4a10e88e3167a, 0x3302824caceddf1e, 0x1fb637a82ba85ba5⟩ := by decide
+  have h5 : Rng.advance 64
+      ⟨0xe59362c74d7120c0, 0x86a4a10e88e3167a, 0x3302824caceddf1e, 0x1fb637a82ba85ba5⟩ =
+      ⟨0x13a1a9be038ea791, 0xcdb2e141fd8bee93, 0x0b90e5bb852ac427, 0xeec345e791e743a6⟩ := by decide
+  have h6 : Rng.advance 64
+      ⟨0x13a1a9be038ea791, 0xcdb2e141fd8bee93, 0x0b90e5bb852ac427, 0xeec345e791e743a6⟩ =
+      ⟨0x25c18b8e6a1d6a2d, 0x9b20df2c8a22d867, 0x007bfd623f78ceb5, 0x6c693f0a5021ca6f⟩ := by decide
+  have h7 : Rng.advance 64
+      ⟨0x25c18b8e6a1d6a2d, 0x9b20df2c8a22d867, 0x007bfd623f78ceb5, 0x6c693f0a5021ca6f⟩ =
+      ⟨0x2fa01a2d07e8a88e, 0x9bd2fc354208d695, 0xb40251029bb24bf6, 0xae4a3e7fc96ec7af⟩ := by decide
+  have h8 : Rng.advance 64
+      ⟨0x2fa01a2d07e8a88e, 0x9bd2fc354208d695, 0xb40251029bb24bf6, 0xae4a3e7fc96ec7af⟩ =
+      ⟨0xe6e633260bce5d7e, 0xee87d48867e97d31, 0xb5eea9fdd0f3e963, 0x6a7a3d2d0bf3f365⟩ := by decide
+  have h9 : Rng.advance 64
+      ⟨0xe6e633260bce5d7e, 0xee87d48867e97d31, 0xb5eea9fdd0f3e963, 0x6a7a3d2d0bf3f365⟩ =
+      ⟨0xd4173e8971c78848, 0xc3a3f7b96f96cdba, 0x3f3246b5906f3e6f, 0x78e3ae685d3c8de5⟩ := by decide
+  have h10 : Rng.advance 64
+      ⟨0xd4173e8971c78848, 0xc3a3f7b96f96cdba, 0x3f3246b5906f3e6f, 0x78e3ae685d3c8de5⟩ =
+      ⟨0x1603be1273dac129, 0x82206999fb586e6d, 0x6369029f2194b4e2, 0x082507e432d4f8e0⟩ := by decide
+  have h11 : Rng.advance 64
+      ⟨0x1603be1273dac129, 0x82206999fb586e6d, 0x6369029f2194b4e2, 0x082507e432d4f8e0⟩ =
+      ⟨0xf3e20fda4f20c72e, 0x562d7c0d87722d1c, 0x97e99fa3be12f80e, 0x154d47c51e65d61c⟩ := by decide
+  have h12 : Rng.advance 64
+      ⟨0xf3e20fda4f20c72e, 0x562d7c0d87722d1c, 0x97e99fa3be12f80e, 0x154d47c51e65d61c⟩ =
+      ⟨0xd12eaaac38511ee8, 0xa20000206be5fcee, 0x1ef15fcb284f5835, 0xf911fda8f2e45d74⟩ := by decide
+  have h13 : Rng.advance 64
+      ⟨0xd12eaaac38511ee8, 0xa20000206be5fcee, 0x1ef15fcb284f5835, 0xf911fda8f2e45d74⟩ =
+      ⟨0xdc363dee850c6de8, 0x45640057267cb16e, 0x742a6323158d3ee4, 0x3c394d5241f067dc⟩ := by decide
+  have h14 : Rng.advance 64
+      ⟨0xdc363dee850c6de8, 0x45640057267cb16e, 0x742a6323158d3ee4, 0x3c394d5241f067dc⟩ =
+      ⟨0x7d8a1c411978acfd, 0x90713cd6eaaad00b, 0x77e47c829624b2f5, 0x88e0a904da9270ea⟩ := by decide
+  have h15 : Rng.advance 64
+      ⟨0x7d8a1c411978acfd, 0x90713cd6eaaad00b, 0x77e47c829624b2f5, 0x88e0a904da9270ea⟩ =
+      ⟨0x0bdabecb65c62f69, 0x21be701838774378, 0x0c596588b87ea3b5, 0x1179509a289b68c7⟩ := by decide
+  have h16 : Rng.advance 64
+      ⟨0x0bdabecb65c62f69, 0x21be701838774378, 0x0c596588b87ea3b5, 0x1179509a289b68c7⟩ =
+      ⟨0xac146e50fff2bd97, 0x18003d900106df45, 0xefcf9153d8720f1c, 0x733f2a4cac7c905d⟩ := by decide
+  rw [h0]
+  rw [show (1024 : Nat) = 64 + 960 from rfl, Rng.advance_add, h1]
+  rw [show (960 : Nat) = 64 + 896 from rfl, Rng.advance_add, h2]
+  rw [show (896 : Nat) = 64 + 832 from rfl, Rng.advance_add, h3]
+  rw [show (832 : Nat) = 64 + 768 from rfl, Rng.advance_add, h4]
+  rw [show (768 : Nat) = 64 + 704 from rfl, Rng.advance_add, h5]
+  rw [show (704 : Nat) = 64 + 640 from rfl, Rng.advance_add, h6]
+  rw [show (640 : Nat) = 64 + 576 from rfl, Rng.advance_add, h7]
+  rw [show (576 : Nat) = 64 + 512 from rfl, Rng.advance_add, h8]
+  rw [show (512 : Nat) = 64 + 448 from rfl, Rng.advance_add, h9]
+  rw [show (448 : Nat) = 64 + 384 from rfl, Rng.advance_add, h10]
+  rw [show (384 : Nat) = 64 + 320 from rfl, Rng.advance_add, h11]
+  rw [show (320 : Nat) = 64 + 256 from rfl, Rng.advance_add, h12]
+  rw [show (256 : Nat) = 64 + 192 from rfl, Rng.advance_add, h13]
+  rw [show (192 : Nat) = 64 + 128 from rfl, Rng.advance_add, h14]
+  rw [show (128 : Nat) = 64 + 64 from rfl, Rng.advance_add, h15]
+  exact h16
+theorem v2SeedToRng_2 : v2SeedToRng 2 =
+    ⟨0x70f5015af2093320, 0x98c5b6b4d070bc02, 0x3e7330879ddb9a30, 0xc510ccbe2d0871b5⟩ := by
+  unfold v2SeedToRng
+  have h0 : Rng.Xoshiro256.seed 2 =
+      ⟨0xbfc846100bfc1e42, 0x987bbcbfdd7e532f, 0xc3f2827affe7f664, 0x4fc446b53f17fb29⟩ := by decide
+  have h1 : Rng.advance 64
+      ⟨0xbfc846100bfc1e42, 0x987bbcbfdd7e532f, 0xc3f2827affe7f664, 0x4fc446b53f17fb29⟩ =
+      ⟨0x2dfc87556dad8e82, 0x4a48057dcbd5539e, 0x11ae066ea189787f, 0x6d2749764802b66a⟩ := by decide
+  have h2 : Rng.advance 64
+      ⟨0x2dfc87556dad8e82, 0x4a48057dcbd5539e, 0x11ae066ea189787f, 0x6d2749764802b66a⟩ =
+      ⟨0xf48961bdee27c413, 0xc77f5b68dfd234ed, 0xe440824addf35395, 0xee68f28de1f376e4⟩ := by decide
+  have h3 : Rng.advance 64
+      ⟨0xf48961bdee27c413, 0xc77f5b68dfd234ed, 0xe440824addf35395, 0xee68f28de1f376e4⟩ =
+      ⟨0x6d56c3fcae7350a9, 0xb0abcb924b48d543, 0xb4d8dafc52d433c0, 0x8ff2fb672df1d599⟩ := by decide
+  have h4 : Rng.advance 64
+      ⟨0x6d56c3fcae7350a9, 0xb0abcb924b48d543, 0xb4d8dafc52d433c0, 0x8ff2fb672df1d599⟩ =
+      ⟨0x0fd8b795820b573d, 0xc2d5471913622b06, 0xe8b1265b05788abb, 0x5315830011f4cbeb⟩ := by decide
+  have h5 : Rng.advance 64
+      ⟨0x0fd8b795820b573d, 0xc2d5471913622b06, 0xe8b1265b05788abb, 0x5315830011f4cbeb⟩ =
+      ⟨0xf511fb8fc7fde116, 0x63b68f21b28077ab, 0xdf233c8525597485, 0x1f2df3b817f33a5a⟩ := by decide
+  have h6 : Rng.advance 64
+      ⟨0xf511fb8fc7fde116, 0x63b68f21b28077ab, 0xdf233c8525597485, 0x1f2df3b817f33a5a⟩ =
+      ⟨0xec203eeee01f0d6c, 0xde1dbbc39d7a2e5d, 0x761e1a7f5fdf188a, 0xe37003508321ecb3⟩ := by decide
+  have h7 : Rng.advance 64
+      ⟨0xec203eeee01f0d6c, 0xde1dbbc39d7a2e5d, 0x761e1a7f5fdf188a, 0xe37003508321ecb3⟩ =
+      ⟨0x4cc695d4f3c13790, 0x7eb760785b81b242, 0x2ed59e8e6a350bfb, 0x77d9b450766db982⟩ := by decide
+  have h8 : Rng.advance 64
+      ⟨0x4cc695d4f3c13790, 0x7eb760785b81b242, 0x2ed59e8e6a350bfb, 0x77d9b450766db982⟩ =
+      ⟨0xe8c615c68c34875e, 0xbbced512d9d36e4e, 0xdaadd99b857352fe, 0x96318dcea131890f⟩ := by decide
+  have h9 : Rng.advance 64
+      ⟨0xe8c615c68c34875e, 0xbbced512d9d36e4e, 0xdaadd99b857352fe, 0x96318dcea131890f⟩ =
+      ⟨0xf143c3d72047bf83, 0x5fc00efed7c971fe, 0x68c30ecb9c0f0291, 0x6de6008e66ca185d⟩ := by decide
+  have h10 : Rng.advance 64
+      ⟨0xf143c3d72047bf83, 0x5fc00efed7c971fe, 0x68c30ecb9c0f0291, 0x6de6008e66ca185d⟩ =
+      ⟨0x227cdf15c87bcd98, 0x4318e99eb5872aa2, 0x81bdaa11dcecc791, 0x7a12c74bb8dbb8ce⟩ := by decide
+  have h11 : Rng.advance 64
+      ⟨0x227cdf15c87bcd98, 0x4318e99eb5872aa2, 0x81bdaa11dcecc791, 0x7a12c74bb8dbb8ce⟩ =
+      ⟨0x280385f77d274211, 0x4151f32c4e94e450, 0x6b9314ff6a13e67c, 0x3524096da99830f4⟩ := by decide
+  have h12 : Rng.advance 64
+      ⟨0x280385f77d274211, 0x4151f32c4e94e450, 0x6b9314ff6a13e67c, 0x3524096da99830f4⟩ =
+      ⟨0x2b6a6615c3bdaeeb, 0xa155977763f21603, 0x8a45da8267f4536f, 0x10ab8ca328ebe80c⟩ := by decide
+  have h13 : Rng.advance 64
+      ⟨0x2b6a6615c3bdaeeb, 0xa155977763f21603, 0x8a45da8267f4536f, 0x10ab8ca328ebe80c⟩ =
+      ⟨0xb35350fd9a0c45ea, 0x4000326587ff5080, 0x6b4a138a196882b6, 0xa1c709d8adb2721b⟩ := by decide
+  have h14 : Rng.advance 64
+      ⟨0xb35350fd9a0c45ea, 0x4000326587ff5080, 0x6b4a138a196882b6, 0xa1c709d8adb2721b⟩ =
+      ⟨0x0221f699c9b13d1c, 0xb5fabb1118dd7571, 0x1aba6d86d19a75c1, 0xcb94b434a8e16f58⟩ := by decide
+  have h15 : Rng.advance 64
+      ⟨0x0221f699c9b13d1c, 0xb5fabb1118dd7571, 0x1aba6d86d19a75c1, 0xcb94b434a8e16f58⟩ =
+      ⟨0x70e7477390f39792, 0x20dd8772aa939634, 0xbf4dcb5ad59ea85f, 0xabc312c020f74209⟩ := by decide
+  have h16 : Rng.advance 64
+      ⟨0x70e7477390f39792, 0x20dd8772aa939634, 0xbf4dcb5ad59ea85f, 0xabc312c020f74209⟩ =
+      ⟨0x70f5015af2093320, 0x98c5b6b4d070bc02, 0x3e7330879ddb9a30, 0xc510ccbe2d0871b5⟩ := by decide
+  rw [h0]
+  rw [show (1024 : Nat) = 64 + 960 from rfl, Rng.advance_add, h1]
+  rw [show (960 : Nat) = 64 + 896 from rfl, Rng.advance_add, h2]
+  rw [show (896 : Nat) = 64 + 832 from rfl, Rng.advance_add, h3]
+  rw [show (832 : Nat) = 64 + 768 from rfl, Rng.advance_add, h4]
+  rw [show (768 : Nat) = 64 + 704 from rfl, Rng.advance_add, h5]
+  rw [show (704 : Nat) = 64 + 640 from rfl, Rng.advance_add, h6]
+  rw [show (640 : Nat) = 64 + 576 from rfl, Rng.advance_add, h7]
+  rw [show (576 : Nat) = 64 + 512 from rfl, Rng.advance_add, h8]
+  rw [show (512 : Nat) = 64 + 448 from rfl, Rng.advance_add, h9]
+  rw [show (448 : Nat) = 64 + 384 from rfl, Rng.advance_add, h10]
+  rw [show (384 : Nat) = 64 + 320 from rfl, Rng.advance_add, h11]
+  rw [show (320 : Nat) = 64 + 256 from rfl, Rng.advance_add, h12]
+  rw [show (256 : Nat) = 64 + 192 from rfl, Rng.advance_add, h13]
+  rw [show (192 : Nat) = 64 + 128 from rfl, Rng.advance_add, h14]
+  rw [show (128 : Nat) = 64 + 64 from rfl, Rng.advance_add, h15]
+  exact h16
+theorem v2SeedToRng_3 : v2SeedToRng 3 =
+    ⟨0x38eef725f4b534e4, 0x954acd05700ca173, 0x6ef5eb742a88bc1d, 0x67f68abb8cd51518⟩ := by
+  unfold v2SeedToRng
+  have h0 : Rng.Xoshiro256.seed 3 =
+      ⟨0xb3466f8a7b81a989, 0x9cebe8a6d050dd01, 0x12a764fb66abc9cf, 0x37688dadcab79996⟩ := by decide
+  have h1 : Rng.advance 64
+      ⟨0xb3466f8a7b81a989, 0x9cebe8a6d050dd01, 0x12a764fb66abc9cf, 0x37688dadcab79996⟩ =
+      ⟨0xd9a54888d3ef2271, 0xd9fadfe9828abe03, 0xf6d12293b3655b11, 0xc31a1a0e519e4da4⟩ := by decide
+  have h2 : Rng.advance 64
+      ⟨0xd9a54888d3ef2271, 0xd9fadfe9828abe03, 0xf6d12293b3655b11, 0xc31a1a0e519e4da4⟩ =
+      ⟨0x78d5671b627414c0, 0x03d56b73c3d05a93, 0x8ea10603ef659aa9, 0xa4b5145b047defc2⟩ := by decide
+  have h3 : Rng.advance 64
+      ⟨0x78d5671b627414c0, 0x03d56b73c3d05a93, 0x8ea10603ef659aa9, 0xa4b5145b047defc2⟩ =
+      ⟨0x5c1623fd8d42ff22, 0x64f87dd155400309, 0x5ac2ea740f7d40e4, 0x691e599b8791c474⟩ := by decide
+  have h4 : Rng.advance 64
+      ⟨0x5c1623fd8d42ff22, 0x64f87dd155400309, 0x5ac2ea740f7d40e4, 0x691e599b8791c474⟩ =
+      ⟨0x6ed946ea76f1862a, 0xac00c7acd3e25a3d, 0x3205fa546401d4da, 0x7a814e37176b1b9c⟩ := by decide
+  have h5 : Rng.advance 64
+      ⟨0x6ed946ea76f1862a, 0xac00c7acd3e25a3d, 0x3205fa546401d4da, 0x7a814e37176b1b9c⟩ =
+      ⟨0x2c0e5e928f9a51bd, 0x92746389e93bc249, 0x0038df882c3f42f1, 0x9af21bdffb14e261⟩ := by decide
+  have h6 : Rng.advance 64
+      ⟨0x2c0e5e928f9a51bd, 0x92746389e93bc249, 0x0038df882c3f42f1, 0x9af21bdffb14e261⟩ =
+      ⟨0x3d51bcc8f4ad6b75, 0xd93a163f526828f8, 0x7d454e0d1efc48f0, 0x7e83b3e86a9f026f⟩ := by decide
+  have h7 : Rng.advance 64
+      ⟨0x3d51bcc8f4ad6b75, 0xd93a163f526828f8, 0x7d454e0d1efc48f0, 0x7e83b3e86a9f026f⟩ =
+      ⟨0xbc02a280084a92ad, 0x95396597b20bd0fc, 0x9231724db79e1320, 0x0f01071e6d9917a0⟩ := by decide
+  have h8 : Rng.advance 64
+      ⟨0xbc02a280084a92ad, 0x95396597b20bd0fc, 0x9231724db79e1320, 0x0f01071e6d9917a0⟩ =
+      ⟨0x28043f48f7ad0d24, 0x22a704eee82111d9, 0x1766503a0d6f5f83, 0x49f87f9a3c68a7c1⟩ := by decide
+  have h9 : Rng.advance 64
+      ⟨0x28043f48f7ad0d24, 0x22a704eee82111d9, 0x1766503a0d6f5f83, 0x49f87f9a3c68a7c1⟩ =
+      ⟨0x3adea6880ddf7d1a, 0xf997e3bf3eab4cbc, 0xd049eb2d1956a9e3, 0xb3ccf49da568d50f⟩ := by decide
+  have h10 : Rng.advance 64
+      ⟨0x3adea6880ddf7d1a, 0xf997e3bf3eab4cbc, 0xd049eb2d1956a9e3, 0xb3ccf49da568d50f⟩ =
+      ⟨0x7c947ecf3bfa74ff, 0x7151b94bffe03a55, 0x55c6b2cc912b5793, 0xfb4e6255997a24d0⟩ := by decide
+  have h11 : Rng.advance 64
+      ⟨0x7c947ecf3bfa74ff, 0x7151b94bffe03a55, 0x55c6b2cc912b5793, 0xfb4e6255997a24d0⟩ =
+      ⟨0x516528b76fbadbb2, 0xfe9de7eddbe6ad24, 0xb060591275dcc5e4, 0x2f06b4eacbf8e288⟩ := by decide
+  have h12 : Rng.advance 64
+      ⟨0x516528b76fbadbb2, 0xfe9de7eddbe6ad24, 0xb060591275dcc5e4, 0x2f06b4eacbf8e288⟩ =
+      ⟨0xf39c3ea92ff39988, 0x957f2a1787049ca9, 0xac1df3540ddcfc7c, 0x9982993a0c5671ff⟩ := by decide
+  have h13 : Rng.advance 64
+      ⟨0xf39c3ea92ff39988, 0x957f2a1787049ca9, 0xac1df3540ddcfc7c, 0x9982993a0c5671ff⟩ =
+      ⟨0x902ab4aafe700c03, 0x0c4a758559ae40af, 0xcd781666e71466e4, 0xf8809784cad8a02d⟩ := by decide
+  have h14 : Rng.advance 64
+      ⟨0x902ab4aafe700c03, 0x0c4a758559ae40af, 0xcd781666e71466e4, 0xf8809784cad8a02d⟩ =
+      ⟨0x5c53a103e55c35ae, 0x7facacf238bd898d, 0xb44c09dc829f20a4, 0x1c6bdbb31eb5c7ce⟩ := by decide
+  have h15 : Rng.advance 64
+      ⟨0x5c53a103e55c35ae, 0x7facacf238bd898d, 0xb44c09dc829f20a4, 0x1c6bdbb31eb5c7ce⟩ =
+      ⟨0x65a928b2df9e2f63, 0xc31f173acd19f1b2, 0x09e2112aab56e1b3, 0xc99393b8d727df10⟩ := by decide
+  have h16 : Rng.advance 64
+      ⟨0x65a928b2df9e2f63, 0xc31f173acd19f1b2, 0x09e2112aab56e1b3, 0xc99393b8d727df10⟩ =
+      ⟨0x38eef725f4b534e4, 0x954acd05700ca173, 0x6ef5eb742a88bc1d, 0x67f68abb8cd51518⟩ := by decide
+  rw [h0]
+  rw [show (1024 : Nat) = 64 + 960 from rfl, Rng.advance_add, h1]
+  rw [show (960 : Nat) = 64 + 896 from rfl, Rng.advance_add, h2]
+  rw [show (896 : Nat) = 64 + 832 from rfl, Rng.advance_add, h3]
+  rw [show (832 : Nat) = 64 + 768 from rfl, Rng.advance_add, h4]
+  rw [show (768 : Nat) = 64 + 704 from rfl, Rng.advance_add, h5]
+  rw [show (704 : Nat) = 64 + 640 from rfl, Rng.advance_add, h6]
+  rw [show (640 : Nat) = 64 + 576 from rfl, Rng.advance_add, h7]
+  rw [show (576 : Nat) = 64 + 512 from rfl, Rng.advance_add, h8]
+  rw [show (512 : Nat) = 64 + 448 from rfl, Rng.advance_add, h9]
+  rw [show (448 : Nat) = 64 + 384 from rfl, Rng.advance_add, h10]
+  rw [show (384 : Nat) = 64 + 320 from rfl, Rng.advance_add, h11]
+  rw [show (320 : Nat) = 64 + 256 from rfl, Rng.advance_add, h12]
+  rw [show (256 : Nat) = 64 + 192 from rfl, Rng.advance_add, h13]
+  rw [show (192 : Nat) = 64 + 128 from rfl, Rng.advance_add, h14]
+  rw [show (128 : Nat) = 64 + 64 from rfl, Rng.advance_add, h15]
+  exact h16
+theorem v2SeedToRng_4 : v2SeedToRng 4 =
+    ⟨0xf8984331552e1696, 0x2c187923b83ff94b, 0x6c845316ccf70c31, 0x3d348f0954d22bf8⟩ := by
+  unfold v2SeedToRng
+  have h0 : Rng.Xoshiro256.seed 4 =
+      ⟨0xe474c66a4b98b030, 0xdbef19fc8e7b845f, 0x7de4eb0c26f3f89e, 0x65033a18a378cab9⟩ := by decide
+  have h1 : Rng.advance 64
+      ⟨0xe474c66a4b98b030, 0xdbef19fc8e7b845f, 0x7de4eb0c26f3f89e, 0x65033a18a378cab9⟩ =
+      ⟨0xf8a2cefc53bb3bba, 0xd690ad159e8ab845, 0xe589e7f7e21356cc, 0xc5a9b528a1950d69⟩ := by decide
+  have h2 : Rng.advance 64
+      ⟨0xf8a2cefc53bb3bba, 0xd690ad159e8ab845, 0xe589e7f7e21356cc, 0xc5a9b528a1950d69⟩ =
+      ⟨0x6fb668591db47b34, 0x0a1691ea9d50f854, 0xe7533c79ce0a4279, 0xa7b35be57ff4b807⟩ := by decide
+  have h3 : Rng.advance 64
+      ⟨0x6fb668591db47b34, 0x0a1691ea9d50f854, 0xe7533c79ce0a4279, 0xa7b35be57ff4b807⟩ =
+      ⟨0xb6366cca08e983f6, 0x6b69a2ed91e18b6b, 0xbb974babcf14a66e, 0x1f5659c7d19a4b36⟩ := by decide
+  have h4 : Rng.advance 64
+      ⟨0xb6366cca08e983f6, 0x6b69a2ed91e18b6b, 0xbb974babcf14a66e, 0x1f5659c7d19a4b36⟩ =
+      ⟨0x36d32df4589b6a6a, 0x9e8638827646a7e8, 0x528e808929b4cca6, 0x9cc956d42902d959⟩ := by decide
+  have h5 : Rng.advance 64
+      ⟨0x36d32df4589b6a6a, 0x9e8638827646a7e8, 0x528e808929b4cca6, 0x9cc956d42902d959⟩ =
+      ⟨0x09911db3069e7733, 0xd3e59ccc13c2e208, 0xde3925cd1efcfbb0, 0x5a97b2a6f7887534⟩ := by decide
+  have h6 : Rng.advance 64
+      ⟨0x09911db3069e7733, 0xd3e59ccc13c2e208, 0xde3925cd1efcfbb0, 0x5a97b2a6f7887534⟩ =
+      ⟨0x0cc3cf847a4a2e65, 0x8504774b6f15e1f5, 0xa5780ceb55f07b0c, 0x5b8e60d720d9e381⟩ := by decide
+  have h7 : Rng.advance 64
+      ⟨0x0cc3cf847a4a2e65, 0x8504774b6f15e1f5, 0xa5780ceb55f07b0c, 0x5b8e60d720d9e381⟩ =
+      ⟨0x2a0850bbd4ecb206, 0x8b9b6327a0c6b952, 0xf2b90a7f7a8c8c73, 0xf22ac07dec479f35⟩ := by decide
+  have h8 : Rng.advance 64
+      ⟨0x2a0850bbd4ecb206, 0x8b9b6327a0c6b952, 0xf2b90a7f7a8c8c73, 0xf22ac07dec479f35⟩ =
+      ⟨0x472760d8fcea3dfc, 0x07845a470cd49ec7, 0xb7960444aa3ec6c4, 0x2515cc706922f916⟩ := by decide
+  have h9 : Rng.advance 64
+      ⟨0x472760d8fcea3dfc, 0x07845a470cd49ec7, 0xb7960444aa3ec6c4, 0x2515cc706922f916⟩ =
+      ⟨0x5621a9a1833d537e, 0x08583e20cf6818a9, 0x54acab6def38565c, 0x920ec35b635e40f2⟩ := by decide
+  have h10 : Rng.advance 64
+      ⟨0x5621a9a1833d537e, 0x08583e20cf6818a9, 0x54acab6def38565c, 0x920ec35b635e40f2⟩ =
+      ⟨0x834f42af772fa233, 0x392259b74c9349a2, 0x361d288c24a53ddc, 0x6dc6aa66230d91d5⟩ := by decide
+  have h11 : Rng.advance 64
+      ⟨0x834f42af772fa233, 0x392259b74c9349a2, 0x361d288c24a53ddc, 0x6dc6aa66230d91d5⟩ =
+      ⟨0xcb3e8f60bafe7f72, 0x6bcb2eec276a003b, 0xaeea66e9241297ff, 0x3a7bd4c1cb0586ec⟩ := by decide
+  have h12 : Rng.advance 64
+      ⟨0xcb3e8f60bafe7f72, 0x6bcb2eec276a003b, 0xaeea66e9241297ff, 0x3a7bd4c1cb0586ec⟩ =
+      ⟨0xf1c59448561632f0, 0x510dcadd7ffa00af, 0x12f22c4816911b53, 0xcc69f1b5482be330⟩ := by decide
+  have h13 : Rng.advance 64
+      ⟨0xf1c59448561632f0, 0x510dcadd7ffa00af, 0x12f22c4816911b53, 0xcc69f1b5482be330⟩ =
+      ⟨0x502d5a1b0f852cdb, 0xc5dd6ec176baae3a, 0x25ec4c4e0867f3d7, 0x4cdc18c20585f717⟩ := by decide
+  have h14 : Rng.advance 64
+      ⟨0x502d5a1b0f852cdb, 0xc5dd6ec176baae3a, 0x25ec4c4e0867f3d7, 0x4cdc18c20585f717⟩ =
+      ⟨0xe966e1ab230c345d, 0x448041559e8f1803, 0x10c4f6cebbfe56e0, 0x48d021a150bead4e⟩ := by decide
+  have h15 : Rng.advance 64
+      ⟨0xe966e1ab230c345d, 0x448041559e8f1803, 0x10c4f6cebbfe56e0, 0x48d021a150bead4e⟩ =
+      ⟨0x240820b8c58f1ec6, 0x7f97825626444d9f, 0xe9be8ea955e25586, 0xeee6bac1051c695c⟩ := by decide
+  have h16 : Rng.advance 64
+      ⟨0x240820b8c58f1ec6, 0x7f97825626444d9f, 0xe9be8ea955e25586, 0xeee6bac1051c695c⟩ =
+      ⟨0xf8984331552e1696, 0x2c187923b83ff94b, 0x6c845316ccf70c31, 0x3d348f0954d22bf8⟩ := by decide
+  rw [h0]
+  rw [show (1024 : Nat) = 64 + 960 from rfl, Rng.advance_add, h1]
+  rw [show (960 : Nat) = 64 + 896 from rfl, Rng.advance_add, h2]
+  rw [show (896 : Nat) = 64 + 832 from rfl, Rng.advance_add, h3]
+  rw [show (832 : Nat) = 64 + 768 from rfl, Rng.advance_add, h4]
+  rw [show (768 : Nat) = 64 + 704 from rfl, Rng.advance_add, h5]
+  rw [show (704 : Nat) = 64 + 640 from rfl, Rng.advance_add, h6]
+  rw [show (640 : Nat) = 64 + 576 from rfl, Rng.advance_add, h7]
+  rw [show (576 : Nat) = 64 + 512 from rfl, Rng.advance_add, h8]
+  rw [show (512 : Nat) = 64 + 448 from rfl, Rng.advance_add, h9]
+  rw [show (448 : Nat) = 64 + 384 from rfl, Rng.advance_add, h10]
+  rw [show (384 : Nat) = 64 + 320 from rfl, Rng.advance_add, h11]
+  rw [show (320 : Nat) = 64 + 256 from rfl, Rng.advance_add, h12]
+  rw [show (256 : Nat) = 64 + 192 from rfl, Rng.advance_add, h13]
+  rw [show (192 : Nat) = 64 + 128 from rfl, Rng.advance_add, h14]
+  rw [show (128 : Nat) = 64 + 64 from rfl, Rng.advance_add, h15]
+  exact h16
+theorem v2SeedToRng_5 : v2SeedToRng 5 =
+    ⟨0xa430cdd2d92198eb, 0x8b23925557ae2b5e, 0x44da2e93f1148258, 0x4876026dc34f3acb⟩ := by
+  unfold v2SeedToRng
+  have h0 : Rng.Xoshiro256.seed 5 =
+      ⟨0xc097314d939736f8, 0x3b92d3f0106bc147, 0x196e4ec2da05b945, 0x301e278faa015dc5⟩ := by decide
+  have h1 : Rng.advance 64
+      ⟨0xc097314d939736f8, 0x3b92d3f0106bc147, 0x196e4ec2da05b945, 0x301e278faa015dc5⟩ =
+      ⟨0x80590be180853d25, 0x33d17daf09282809, 0xb5fe9e773cf267c1, 0xb4c13a7851fa9098⟩ := by decide
+  have h2 : Rng.advance 64
+      ⟨0x80590be180853d25, 0x33d17daf09282809, 0xb5fe9e773cf267c1, 0xb4c13a7851fa9098⟩ =
+      ⟨0x151e4f5e9bf8ccda, 0xc2c2681d190c0410, 0x84f174e862f7c980, 0x2cc626cf30787a55⟩ := by decide
+  have h3 : Rng.advance 64
+      ⟨0x151e4f5e9bf8ccda, 0xc2c2681d190c0410, 0x84f174e862f7c980, 0x2cc626cf30787a55⟩ =
+      ⟨0x81c404f5d5dfda72, 0x965e131160bc2d04, 0xa65ac3992c1b4f0e, 0xa534c59b544e4bb5⟩ := by decide
+  have h4 : Rng.advance 64
+      ⟨0x81c404f5d5dfda72, 0x965e131160bc2d04, 0xa65ac3992c1b4f0e, 0xa534c59b544e4bb5⟩ =
+      ⟨0x70fc2776a96da047, 0x741ac4855bfce316, 0xdbf316259685645c, 0x62041216b2dd4de8⟩ := by decide
+  have h5 : Rng.advance 64
+      ⟨0x70fc2776a96da047, 0x741ac4855bfce316, 0xdbf316259685645c, 0x62041216b2dd4de8⟩ =
+      ⟨0x56943b74639e8fd4, 0x39ada29825de42aa, 0x177e124f9c2c1448, 0xaa4b7153ee599965⟩ := by decide
+  have h6 : Rng.advance 64
+      ⟨0x56943b74639e8fd4, 0x39ada29825de42aa, 0x177e124f9c2c1448, 0xaa4b7153ee599965⟩ =
+      ⟨0x16b65cf15ef6dfcd, 0x123d2cc6508307f5, 0x0cfd74d1995fd9e6, 0xdf745d4bb0e26fb8⟩ := by decide
+  have h7 : Rng.advance 64
+      ⟨0x16b65cf15ef6dfcd, 0x123d2cc6508307f5, 0x0cfd74d1995fd9e6, 0xdf745d4bb0e26fb8⟩ =
+      ⟨0x3c20c998df157713, 0xbaa876a30d289a29, 0x8a5226a1fb2456fc, 0x1569016b49721872⟩ := by decide
+  have h8 : Rng.advance 64
+      ⟨0x3c20c998df157713, 0xbaa876a30d289a29, 0x8a5226a1fb2456fc, 0x1569016b49721872⟩ =
+      ⟨0x621a80000497af9a, 0xbad430f79da1b087, 0xace34e4756567480, 0xbc8842b85388d017⟩ := by decide
+  have h9 : Rng.advance 64
+      ⟨0x621a80000497af9a, 0xbad430f79da1b087, 0xace34e4756567480, 0xbc8842b85388d017⟩ =
+      ⟨0x5a1b0877ce2eeb98, 0xf8ff959633248e47, 0x35aaa91879705e85, 0xafc21033efc62770⟩ := by decide
+  have h10 : Rng.advance 64
+      ⟨0x5a1b0877ce2eeb98, 0xf8ff959633248e47, 0x35aaa91879705e85, 0xafc21033efc62770⟩ =
+      ⟨0xea6724ae35284e73, 0x670cd061693f540e, 0x9c87ba1597b0a864, 0x326bece09d324964⟩ := by decide
+  have h11 : Rng.advance 64
+      ⟨0xea6724ae35284e73, 0x670cd061693f540e, 0x9c87ba1597b0a864, 0x326bece09d324964⟩ =
+      ⟨0x577453d3bdb89634, 0x1537c24cdc8f8dc1, 0x310c8cb07dda6ea5, 0x6c2ca2dbedea13c5⟩ := by decide
+  have h12 : Rng.advance 64
+      ⟨0x577453d3bdb89634, 0x1537c24cdc8f8dc1, 0x310c8cb07dda6ea5, 0x6c2ca2dbedea13c5⟩ =
+      ⟨0x042832b26cab08cb, 0x2cd4a619243fab0a, 0xd610a051da32123a, 0x110d47ec323a74ac⟩ := by decide
+  have h13 : Rng.advance 64
+      ⟨0x042832b26cab08cb, 0x2cd4a619243fab0a, 0xd610a051da32123a, 0x110d47ec323a74ac⟩ =
+      ⟨0xa63e5837d1edc1aa, 0xa5bb61036c65db95, 0x9d59c6586b9ad44f, 0x06bd5e2c71e8da90⟩ := by decide
+  have h14 : Rng.advance 64
+      ⟨0xa63e5837d1edc1aa, 0xa5bb61036c65db95, 0x9d59c6586b9ad44f, 0x06bd5e2c71e8da90⟩ =
+      ⟨0x96885d10e8982620, 0x528737c073317363, 0x56456944740425ab, 0x5d39ec3a64e32559⟩ := by decide
+  have h15 : Rng.advance 64
+      ⟨0x96885d10e8982620, 0x528737c073317363, 0x56456944740425ab, 0x5d39ec3a64e32559⟩ =
+      ⟨0xc32a9b876e089610, 0x1f1cdc8c05fc1dd4, 0x0b6e58e54c0a90ef, 0xa094e8331a484626⟩ := by decide
+  have h16 : Rng.advance 64
+      ⟨0xc32a9b876e089610, 0x1f1cdc8c05fc1dd4, 0x0b6e58e54c0a90ef, 0xa094e8331a484626⟩ =
+      ⟨0xa430cdd2d92198eb, 0x8b23925557ae2b5e, 0x44da2e93f1148258, 0x4876026dc34f3acb⟩ := by decide
+  rw [h0]
+  rw [show (1024 : Nat) = 64 + 960 from rfl, Rng.advance_add, h1]
+  rw [show (960 : Nat) = 64 + 896 from rfl, Rng.advance_add, h2]
+  rw [show (896 : Nat) = 64 + 832 from rfl, Rng.advance_add, h3]
+  rw [show (832 : Nat) = 64 + 768 from rfl, Rng.advance_add, h4]
+  rw [show (768 : Nat) = 64 + 704 from rfl, Rng.advance_add, h5]
+  rw [show (704 : Nat) = 64 + 640 from rfl, Rng.advance_add, h6]
+  rw [show (640 : Nat) = 64 + 576 from rfl, Rng.advance_add, h7]
+  rw [show (576 : Nat) = 64 + 512 from rfl, Rng.advance_add, h8]
+  rw [show (512 : Nat) = 64 + 448 from rfl, Rng.advance_add, h9]
+  rw [show (448 : Nat) = 64 + 384 from rfl, Rng.advance_add, h10]
+  rw [show (384 : Nat) = 64 + 320 from rfl, Rng.advance_add, h11]
+  rw [show (320 : Nat) = 64 + 256 from rfl, Rng.advance_add, h12]
+  rw [show (256 : Nat) = 64 + 192 from rfl, Rng.advance_add, h13]
+  rw [show (192 : Nat) = 64 + 128 from rfl, Rng.advance_add, h14]
+  rw [show (128 : Nat) = 64 + 64 from rfl, Rng.advance_add, h15]
+  exact h16
+theorem v2SeedToRng_6 : v2SeedToRng 6 =
+    ⟨0x773bdb23b43153ed, 0xed1fa0b25d31d95e, 0x7243ee7a471f7050, 0x67715c2ae84dff14⟩ := by
+  unfold v2SeedToRng
+  have h0 : Rng.Xoshiro256.seed 6 =
+      ⟨0x72419db23951df99, 0x0e6c7d0372aa2f46, 0x1b049812edd0da90, 0x8cfd70cad8550f27⟩ := by decide
+  have h1 : Rng.advance 64
+      ⟨0x72419db23951df99, 0x0e6c7d0372aa2f46, 0x1b049812edd0da90, 0x8cfd70cad8550f27⟩ =
+      ⟨0xd1c912ba8e4ef876, 0x21e74b2305900fd4, 0xd647e503aeefb0fe, 0x2d9c2f2efc583653⟩ := by decide
+  have h2 : Rng.advance 64
+      ⟨0xd1c912ba8e4ef876, 0x21e74b2305900fd4, 0xd647e503aeefb0fe, 0x2d9c2f2efc583653⟩ =
+      ⟨0xc7a4835d2c07abaf, 0x195b885c0bf97648, 0x725c656da0b49923, 0x3b2f58c1d9d0468e⟩ := by decide
+  have h3 : Rng.advance 64
+      ⟨0xc7a4835d2c07abaf, 0x195b885c0bf97648, 0x725c656da0b49923, 0x3b2f58c1d9d0468e⟩ =
+      ⟨0xd1634d581abcfce9, 0xf3664aba0571a907, 0xa09635816299aa03, 0x87222f63161e50a9⟩ := by decide
+  have h4 : Rng.advance 64
+      ⟨0xd1634d581abcfce9, 0xf3664aba0571a907, 0xa09635816299aa03, 0x87222f63161e50a9⟩ =
+      ⟨0x5ee039e16df1bab7, 0x730ad33636a3db59, 0x0305aba8a9ad28bc, 0xe1789a78e3cfa3fb⟩ := by decide
+  have h5 : Rng.advance 64
+      ⟨0x5ee039e16df1bab7, 0x730ad33636a3db59, 0x0305aba8a9ad28bc, 0xe1789a78e3cfa3fb⟩ =
+      ⟨0x0d1757e1d994e183, 0x0ec13fa42d41d9cc, 0x071ff23bb7fb3cbe, 0x27d44e569d5a4d6b⟩ := by decide
+  have h6 : Rng.advance 64
+      ⟨0x0d1757e1d994e183, 0x0ec13fa42d41d9cc, 0x071ff23bb7fb3cbe, 0x27d44e569d5a4d6b⟩ =
+      ⟨0x981dc075ba8a0652, 0xdd5a95bc4e2de6f2, 0x8a27cb1248b544b4, 0xe085c4c4d461a217⟩ := by decide
+  have h7 : Rng.advance 64
+      ⟨0x981dc075ba8a0652, 0xdd5a95bc4e2de6f2, 0x8a27cb1248b544b4, 0xe085c4c4d461a217⟩ =
+      ⟨0x2319d9747c1caa8a, 0xed13aa5928e0553b, 0xce3c87b8c2eca477, 0x5f169b827cb8e3d1⟩ := by decide
+  have h8 : Rng.advance 64
+      ⟨0x2319d9747c1caa8a, 0xed13aa5928e0553b, 0xce3c87b8c2eca477, 0x5f169b827cb8e3d1⟩ =
+      ⟨0xa9598037db466a14, 0x380fb4e051512bbd, 0x79cafdd1529eba1e, 0xceab18996cd15e15⟩ := by decide
+  have h9 : Rng.advance 64
+      ⟨0xa9598037db466a14, 0x380fb4e051512bbd, 0x79cafdd1529eba1e, 0xceab18996cd15e15⟩ =
+      ⟨0x40933403c2bb0112, 0xf104b3cd870c1720, 0x986c8268a34b17d8, 0x6ef9500eee7c8b4a⟩ := by decide
+  have h10 : Rng.advance 64
+      ⟨0x40933403c2bb0112, 0xf104b3cd870c1720, 0x986c8268a34b17d8, 0x6ef9500eee7c8b4a⟩ =
+      ⟨0x89e3f75e0f541a5a, 0x8899b19a2f1bb9e6, 0x05bc7994adea095d, 0xf76941b2deeb0a1e⟩ := by decide
+  have h11 : Rng.advance 64
+      ⟨0x89e3f75e0f541a5a, 0x8899b19a2f1bb9e6, 0x05bc7994adea095d, 0xf76941b2deeb0a1e⟩ =
+      ⟨0xef96a8e69cd3c560, 0x2bcbb2c5ed289f5e, 0xceeb5a8f7060fb6b, 0x247cdcc48981ced9⟩ := by decide
+  have h12 : Rng.advance 64
+      ⟨0xef96a8e69cd3c560, 0x2bcbb2c5ed289f5e, 0xceeb5a8f7060fb6b, 0x247cdcc48981ced9⟩ =
+      ⟨0x169a3fc84bb64b43, 0x506dbffddbffc447, 0x92c94785ce0f5a33, 0xa307669a179747ee⟩ := by decide
+  have h13 : Rng.advance 64
+      ⟨0x169a3fc84bb64b43, 0x506dbffddbffc447, 0x92c94785ce0f5a33, 0xa307669a179747ee⟩ =
+      ⟨0x3e8add763efde39d, 0x5332c87afaa30f7f, 0x999e79665a2cfd0a, 0x22a5c99cf88f0391⟩ := by decide
+  have h14 : Rng.advance 64
+      ⟨0x3e8add763efde39d, 0x5332c87afaa30f7f, 0x999e79665a2cfd0a, 0x22a5c99cf88f0391⟩ =
+      ⟨0xc090614c0c76c599, 0x8825d8f5342d18d6, 0xdac3940bb7d1719b, 0xa055433408c90a4c⟩ := by decide
+  have h15 : Rng.advance 64
+      ⟨0xc090614c0c76c599, 0x8825d8f5342d18d6, 0xdac3940bb7d1719b, 0xa055433408c90a4c⟩ =
+      ⟨0xce1b96c44bc80139, 0xd9426eb09b1b50df, 0x26a1417483b8d4ce, 0x5a77fc0db9c5a7e6⟩ := by decide
+  have h16 : Rng.advance 64
+      ⟨0xce1b96c44bc80139, 0xd9426eb09b1b50df, 0x26a1417483b8d4ce, 0x5a77fc0db9c5a7e6⟩ =
+      ⟨0x773bdb23b43153ed, 0xed1fa0b25d31d95e, 0x7243ee7a471f7050, 0x67715c2ae84dff14⟩ := by decide
+  rw [h0]
+  rw [show (1024 : Nat) = 64 + 960 from rfl, Rng.advance_add, h1]
+  rw [show (960 : Nat) = 64 + 896 from rfl, Rng.advance_add, h2]
+  rw [show (896 : Nat) = 64 + 832 from rfl, Rng.advance_add, h3]
+  rw [show (832 : Nat) = 64 + 768 from rfl, Rng.advance_add, h4]
+  rw [show (768 : Nat) = 64 + 704 from rfl, Rng.advance_add, h5]
+  rw [show (704 : Nat) = 64 + 640 from rfl, Rng.advance_add, h6]
+  rw [show (640 : Nat) = 64 + 576 from rfl, Rng.advance_add, h7]
+  rw [show (576 : Nat) = 64 + 512 from rfl, Rng.advance_add, h8]
+  rw [show (512 : Nat) = 64 + 448 from rfl, Rng.advance_add, h9]
+  rw [show (448 : Nat) = 64 + 384 from rfl, Rng.advance_add, h10]
+  rw [show (384 : Nat) = 64 + 320 from rfl, Rng.advance_add, h11]
+  rw [show (320 : Nat) = 64 + 256 from rfl, Rng.advance_add, h12]
+  rw [show (256 : Nat) = 64 + 192 from rfl, Rng.advance_add, h13]
+  rw [show (192 : Nat) = 64 + 128 from rfl, Rng.advance_add, h14]
+  rw [show (128 : Nat) = 64 + 64 from rfl, Rng.advance_add, h15]
+  exact h16
+theorem v2SeedToRng_7 : v2SeedToRng 7 =
+    ⟨0x25dd5066bba99747, 0x02e8b98c9a1f4382, 0x1a8871bf02361a3b, 0x8f3292b7a9d81f8b⟩ := by
+  unfold v2SeedToRng
+  have h0 : Rng.Xoshiro256.seed 7 =
+      ⟨0x044c3cd7f43c661c, 0xe6984080bab12a02, 0x953aeb70673e29cb, 0x73d33b666a1e21da⟩ := by decide
+  have h1 : Rng.advance 64
+      ⟨0x044c3cd7f43c661c, 0xe6984080bab12a02, 0x953aeb70673e29cb, 0x73d33b666a1e21da⟩ =
+      ⟨0x28991575dacaa46f, 0xecb180ab88372695, 0x8048fe2014f681fe, 0x01c91370de88db6c⟩ := by decide
+  have h2 : Rng.advance 64
+      ⟨0x28991575dacaa46f, 0xecb180ab88372695, 0x8048fe2014f681fe, 0x01c91370de88db6c⟩ =
+      ⟨0xdae80eee8b407988, 0x70bc954a4e9d199f, 0x963e83024cf2a982, 0x0c188c5dead2f55f⟩ := by decide
+  have h3 : Rng.advance 64
+      ⟨0xdae80eee8b407988, 0x70bc954a4e9d199f, 0x963e83024cf2a982, 0x0c188c5dead2f55f⟩ =
+      ⟨0x29b52eff8a2e89a2, 0xa7a250b670d0d261, 0x907d7ebe4e6dec67, 0x51883e7b05842753⟩ := by decide
+  have h4 : Rng.advance 64
+      ⟨0x29b52eff8a2e89a2, 0xa7a250b670d0d261, 0x907d7ebe4e6dec67, 0x51883e7b05842753⟩ =
+      ⟨0x77650eb437c6845a, 0xb4c625e5b3c6b042, 0xde554cb8f91e89c1, 0xce3c2cbb49f58d0f⟩ := by decide
+  have h5 : Rng.advance 64
+      ⟨0x77650eb437c6845a, 0xb4c625e5b3c6b042, 0xde554cb8f91e89c1, 0xce3c2cbb49f58d0f⟩ =
+      ⟨0x2dcf70a928680138, 0x1e85d0e4959eb4f3, 0x55652ac88b974a70, 0xdd372649c1fcb6dd⟩ := by decide
+  have h6 : Rng.advance 64
+      ⟨0x2dcf70a928680138, 0x1e85d0e4959eb4f3, 0x55652ac88b974a70, 0xdd372649c1fcb6dd⟩ =
+      ⟨0x2b3690c68c92cd9c, 0xe2227edbc91ba54d, 0xe923c47b36f6a0e1, 0x32a22e0a5aef91be⟩ := by decide
+  have h7 : Rng.advance 64
+      ⟨0x2b3690c68c92cd9c, 0xe2227edbc91ba54d, 0xe923c47b36f6a0e1, 0x32a22e0a5aef91be⟩ =
+      ⟨0x278d18cc371f2e46, 0x71d3ed5bac9ab546, 0x1a7b4bf09298a74c, 0xb4b61704b036d5a3⟩ := by decide
+  have h8 : Rng.advance 64
+      ⟨0x278d18cc371f2e46, 0x71d3ed5bac9ab546, 0x1a7b4bf09298a74c, 0xb4b61704b036d5a3⟩ =
+      ⟨0x3fb91d9a906a460c, 0x2e18d5245c596591, 0x741186b020b68ecf, 0x61d300a9a963a9e7⟩ := by decide
+  have h9 : Rng.advance 64
+      ⟨0x3fb91d9a906a460c, 0x2e18d5245c596591, 0x741186b020b68ecf, 0x61d300a9a963a9e7⟩ =
+      ⟨0x27d173757da18eef, 0x3f18ebbb2023ea7f, 0x947753d984d2aaeb, 0x35d3a6db8e78dfb4⟩ := by decide
+  have h10 : Rng.advance 64
+      ⟨0x27d173757da18eef, 0x3f18ebbb2023ea7f, 0x947753d984d2aaeb, 0x35d3a6db8e78dfb4⟩ =
+      ⟨0xb639f7492140911e, 0xf26e6314bdd25a43, 0xd28265d09100087d, 0xc35b5947141e2e34⟩ := by decide
+  have h11 : Rng.advance 64
+      ⟨0xb639f7492140911e, 0xf26e6314bdd25a43, 0xd28265d09100087d, 0xc35b5947141e2e34⟩ =
+      ⟨0xf94e08b511810801, 0x87deb70445f90ad6, 0xe7435ac671a5ba77, 0x581685f71e89bd03⟩ := by decide
+  have h12 : Rng.advance 64
+      ⟨0xf94e08b511810801, 0x87deb70445f90ad6, 0xe7435ac671a5ba77, 0x581685f71e89bd03⟩ =
+      ⟨0xe91d3f131e311fb6, 0xd886ea6f418037ef, 0x8e8d75e94c6a78db, 0x0eb936c0d3e2aa4a⟩ := by decide
+  have h13 : Rng.advance 64
+      ⟨0xe91d3f131e311fb6, 0xd886ea6f418037ef, 0x8e8d75e94c6a78db, 0x0eb936c0d3e2aa4a⟩ =
+      ⟨0xb97047e5fc066b8a, 0x19e941c33d49aa8f, 0xd1644a34df8c6151, 0xed8652f2974dc3b2⟩ := by decide
+  have h14 : Rng.advance 64
+      ⟨0xb97047e5fc066b8a, 0x19e941c33d49aa8f, 0xd1644a34df8c6151, 0xed8652f2974dc3b2⟩ =
+      ⟨0xb09a6d0f9b71dde2, 0x71ed82ac6fa798f9, 0x24afba0c1d91d441, 0xf47b6159fc1b22c3⟩ := by decide
+  have h15 : Rng.advance 64
+      ⟨0xb09a6d0f9b71dde2, 0x71ed82ac6fa798f9, 0x24afba0c1d91d441, 0xf47b6159fc1b22c3⟩ =
+      ⟨0x30e5ebe374d2b58f, 0x98768e5e9784f7e4, 0xcca594cb56426772, 0xcbb2abd719328adf⟩ := by decide
+  have h16 : Rng.advance 64
+      ⟨0x30e5ebe374d2b58f, 0x98768e5e9784f7e4, 0xcca594cb56426772, 0xcbb2abd719328adf⟩ =
+      ⟨0x25dd5066bba99747, 0x02e8b98c9a1f4382, 0x1a8871bf02361a3b, 0x8f3292b7a9d81f8b⟩ := by decide
+  rw [h0]
+  rw [show (1024 : Nat) = 64 + 960 from rfl, Rng.advance_add, h1]
+  rw [show (960 : Nat) = 64 + 896 from rfl, Rng.advance_add, h2]
+  rw [show (896 : Nat) = 64 + 832 from rfl, Rng.advance_add, h3]
+  rw [show (832 : Nat) = 64 + 768 from rfl, Rng.advance_add, h4]
+  rw [show (768 : Nat) = 64 + 704 from rfl, Rng.advance_add, h5]
+  rw [show (704 : Nat) = 64 + 640 from rfl, Rng.advance_add, h6]
+  rw [show (640 : Nat) = 64 + 576 from rfl, Rng.advance_add, h7]
+  rw [show (576 : Nat) = 64 + 512 from rfl, Rng.advance_add, h8]
+  rw [show (512 : Nat) = 64 + 448 from rfl, Rng.advance_add, h9]
+  rw [show (448 : Nat) = 64 + 384 from rfl, Rng.advance_add, h10]
+  rw [show (384 : Nat) = 64 + 320 from rfl, Rng.advance_add, h11]
+  rw [show (320 : Nat) = 64 + 256 from rfl, Rng.advance_add, h12]
+  rw [show (256 : Nat) = 64 + 192 from rfl, Rng.advance_add, h13]
+  rw [show (192 : Nat) = 64 + 128 from rfl, Rng.advance_add, h14]
+  rw [show (128 : Nat) = 64 + 64 from rfl, Rng.advance_add, h15]
+  exact h16
+theorem v2SeedToRng_8 : v2SeedToRng 8 =
+    ⟨0x4623012fddc4e677, 0xb825bab9aa5cf15e, 0xe5cb6ef7eb52f185, 0xf1d31550e638a410⟩ := by
+  unfold v2SeedToRng
+  have h0 : Rng.Xoshiro256.seed 8 =
+      ⟨0x9ca8a164477d7801, 0xb0643a4e15e67e01, 0x893eb7db0dddbdb4, 0x10565dfd638744ca⟩ := by decide
+  have h1 : Rng.advance 64
+      ⟨0x9ca8a164477d7801, 0xb0643a4e15e67e01, 0x893eb7db0dddbdb4, 0x10565dfd638744ca⟩ =
+      ⟨0x51d69625a90b1837, 0x736f87633641aa59, 0x926c4ef9f32b8b81, 0x54bfb214e03d01a9⟩ := by decide
+  have h2 : Rng.advance 64
+      ⟨0x51d69625a90b1837, 0x736f87633641aa59, 0x926c4ef9f32b8b81, 0x54bfb214e03d01a9⟩ =
+      ⟨0xb9b8195068d4a47a, 0x7e25e3eba092110d, 0x62849dc665f8e055, 0x8a9dab978fa92aac⟩ := by decide
+  have h3 : Rng.advance 64
+      ⟨0xb9b8195068d4a47a, 0x7e25e3eba092110d, 0x62849dc665f8e055, 0x8a9dab978fa92aac⟩ =
+      ⟨0x3e911442da16a539, 0xe39e74f95fa73c8f, 0x1fcd6ca63bb7da87, 0x78c6ba8dd5a78257⟩ := by decide
+  have h4 : Rng.advance 64
+      ⟨0x3e911442da16a539, 0xe39e74f95fa73c8f, 0x1fcd6ca63bb7da87, 0x78c6ba8dd5a78257⟩ =
+      ⟨0x92044c7ee003895d, 0x09d1e3737c107651, 0xcbd3f86aedc610d8, 0xe4cd769129e2e3e3⟩ := by decide
+  have h5 : Rng.advance 64
+      ⟨0x92044c7ee003895d, 0x09d1e3737c107651, 0xcbd3f86aedc610d8, 0xe4cd769129e2e3e3⟩ =
+      ⟨0x9a89a83d4ef1b7ae, 0x1b5b46a471214f65, 0xc0814ca3e2c10984, 0x76ff5862295e8ad0⟩ := by decide
+  have h6 : Rng.advance 64
+      ⟨0x9a89a83d4ef1b7ae, 0x1b5b46a471214f65, 0xc0814ca3e2c10984, 0x76ff5862295e8ad0⟩ =
+      ⟨0x5b9ab0d73d9f8f65, 0xc94f80536d9b6828, 0x9b5b3c4c1d2e8fdc, 0x494a13c1473200f8⟩ := by decide
+  have h7 : Rng.advance 64
+      ⟨0x5b9ab0d73d9f8f65, 0xc94f80536d9b6828, 0x9b5b3c4c1d2e8fdc, 0x494a13c1473200f8⟩ =
+      ⟨0x8d4630ab2969458b, 0x45a7c0e867a1e767, 0x9569c18c61103bd0, 0xcd19c0e4402c3f6b⟩ := by decide
+  have h8 : Rng.advance 64
+      ⟨0x8d4630ab2969458b, 0x45a7c0e867a1e767, 0x9569c18c61103bd0, 0xcd19c0e4402c3f6b⟩ =
+      ⟨0xce8f5c672b30f6e4, 0xf0aaf58de864ea24, 0x51d2bffe7d59041d, 0x5cf3986dca482182⟩ := by decide
+  have h9 : Rng.advance 64
+      ⟨0xce8f5c672b30f6e4, 0xf0aaf58de864ea24, 0x51d2bffe7d59041d, 0x5cf3986dca482182⟩ =
+      ⟨0xbf67dae18bea4e19, 0x68d9b30cea953b41, 0x2394f7c34462e5e5, 0x87a73184a98ae89e⟩ := by decide
+  have h10 : Rng.advance 64
+      ⟨0xbf67dae18bea4e19, 0x68d9b30cea953b41, 0x2394f7c34462e5e5, 0x87a73184a98ae89e⟩ =
+      ⟨0x360bd3ec812819b1, 0xad28e3cc97e37f4d, 0xa7fdf5dd68c941e7, 0x15d2ddfaa58dad99⟩ := by decide
+  have h11 : Rng.advance 64
+      ⟨0x360bd3ec812819b1, 0xad28e3cc97e37f4d, 0xa7fdf5dd68c941e7, 0x15d2ddfaa58dad99⟩ =
+      ⟨0x251e79c15b94ab7d, 0xea45162c9ebec1e7, 0x9c23a3e4df7438cf, 0x1a1aa16f3f32eba8⟩ := by decide
+  have h12 : Rng.advance 64
+      ⟨0x251e79c15b94ab7d, 0xea45162c9ebec1e7, 0x9c23a3e4df7438cf, 0x1a1aa16f3f32eba8⟩ =
+      ⟨0x25a9d496aede16a5, 0x0cbc8c2a97658b6a, 0x1873856dec87bc42, 0xcf6aeae1ccb552c8⟩ := by decide
+  have h13 : Rng.advance 64
+      ⟨0x25a9d496aede16a5, 0x0cbc8c2a97658b6a, 0x1873856dec87bc42, 0xcf6aeae1ccb552c8⟩ =
+      ⟨0x989a719532fbaf7e, 0x7160820232dd71ee, 0x1fd94ed3894262fe, 0x05fb7485bdcd5459⟩ := by decide
+  have h14 : Rng.advance 64
+      ⟨0x989a719532fbaf7e, 0x7160820232dd71ee, 0x1fd94ed3894262fe, 0x05fb7485bdcd5459⟩ =
+      ⟨0x79e4df5250312d05, 0x240bab8482d36987, 0xf672685137dabb57, 0xa1cad204e1e921c8⟩ := by decide
+  have h15 : Rng.advance 64
+      ⟨0x79e4df5250312d05, 0x240bab8482d36987, 0xf672685137dabb57, 0xa1cad204e1e921c8⟩ =
+      ⟨0xbbe8a8727c3a85d0, 0x0df904e22df4db2c, 0xc6fd579b5e245f80, 0x4931d3784cf85cba⟩ := by decide
+  have h16 : Rng.advance 64
+      ⟨0xbbe8a8727c3a85d0, 0x0df904e22df4db2c, 0xc6fd579b5e245f80, 0x4931d3784cf85cba⟩ =
+      ⟨0x4623012fddc4e677, 0xb825bab9aa5cf15e, 0xe5cb6ef7eb52f185, 0xf1d31550e638a410⟩ := by decide
+  rw [h0]
+  rw [show (1024 : Nat) = 64 + 960 from rfl, Rng.advance_add, h1]
+  rw [show (960 : Nat) = 64 + 896 from rfl, Rng.advance_add, h2]
+  rw [show (896 : Nat) = 64 + 832 from rfl, Rng.advance_add, h3]
+  rw [show (832 : Nat) = 64 + 768 from rfl, Rng.advance_add, h4]
+  rw [show (768 : Nat) = 64 + 704 from rfl, Rng.advance_add, h5]
+  rw [show (704 : Nat) = 64 + 640 from rfl, Rng.advance_add, h6]
+  rw [show (640 : Nat) = 64 + 576 from rfl, Rng.advance_add, h7]
+  rw [show (576 : Nat) = 64 + 512 from rfl, Rng.advance_add, h8]
+  rw [show (512 : Nat) = 64 + 448 from rfl, Rng.advance_add, h9]
+  rw [show (448 : Nat) = 64 + 384 from rfl, Rng.advance_add, h10]
+  rw [show (384 : Nat) = 64 + 320 from rfl, Rng.advance_add, h11]
+  rw [show (320 : Nat) = 64 + 256 from rfl, Rng.advance_add, h12]
+  rw [show (256 : Nat) = 64 + 192 from rfl, Rng.advance_add, h13]
+  rw [show (192 : Nat) = 64 + 128 from rfl, Rng.advance_add, h14]
+  rw [show (128 : Nat) = 64 + 64 from rfl, Rng.advance_add, h15]
+  exact h16
+theorem v2SeedToRng_9 : v2SeedToRng 9 =
+    ⟨0x1a731e7b12ce9147, 0xc64e825be3b39be8, 0x47189893ae8394a5, 0xd23624089349038f⟩ := by
+  unfold v2SeedToRng
+  have h0 : Rng.Xoshiro256.seed 9 =
+      ⟨0xc02d8a5e87afea62, 0x43ec2be544b589b6, 0xc8e98cd697316060, 0x4336b3782f5887a1⟩ := by decide
+  have h1 : Rng.advance 64
+      ⟨0xc02d8a5e87afea62, 0x43ec2be544b589b6, 0xc8e98cd697316060, 0x4336b3782f5887a1⟩ =
+      ⟨0xe30daf00b11f7ef3, 0xe1712dfae3ef8731, 0xb18d589f1891e356, 0x996701195e442184⟩ := by decide
+  have h2 : Rng.advance 64
+      ⟨0xe30daf00b11f7ef3, 0xe1712dfae3ef8731, 0xb18d589f1891e356, 0x996701195e442184⟩ =
+      ⟨0xf11334f553a4c611, 0x2996b28a8abb0f87, 0x9e3901a21d5db9f4, 0x799e62aed2332a1c⟩ := by decide
+  have h3 : Rng.advance 64
+      ⟨0xf11334f553a4c611, 0x2996b28a8abb0f87, 0x9e3901a21d5db9f4, 0x799e62aed2332a1c⟩ =
+      ⟨0x8abd18170e36f284, 0x0697ca7febfdc8df, 0x8ca23814399f9a70, 0xc3f636a2ac42f895⟩ := by decide
+  have h4 : Rng.advance 64
+      ⟨0x8abd18170e36f284, 0x0697ca7febfdc8df, 0x8ca23814399f9a70, 0xc3f636a2ac42f895⟩ =
+      ⟨0x0ada2bbedfd195b7, 0x733d73c771119411, 0xc187d5199d50b4b6, 0x12a53b6a92bfec20⟩ := by decide
+  have h5 : Rng.advance 64
+      ⟨0x0ada2bbedfd195b7, 0x733d73c771119411, 0xc187d5199d50b4b6, 0x12a53b6a92bfec20⟩ =
+      ⟨0x3ed313b8aa225157, 0x982cd152b1dea861, 0xd68e1d61b453ce0b, 0x9385509b1e213915⟩ := by decide
+  have h6 : Rng.advance 64
+      ⟨0x3ed313b8aa225157, 0x982cd152b1dea861, 0xd68e1d61b453ce0b, 0x9385509b1e213915⟩ =
+      ⟨0x36d845996d9131b9, 0x7f9e2ec2cc4ced4a, 0xe21280aed5f97d16, 0xe21a2922e10ae288⟩ := by decide
+  have h7 : Rng.advance 64
+      ⟨0x36d845996d9131b9, 0x7f9e2ec2cc4ced4a, 0xe21280aed5f97d16, 0xe21a2922e10ae288⟩ =
+      ⟨0x9639f4c087589b74, 0x70a37e79470f42dd, 0x5e141363f4b0ddfa, 0x71fc75002fc0c2e9⟩ := by decide
+  have h8 : Rng.advance 64
+      ⟨0x9639f4c087589b74, 0x70a37e79470f42dd, 0x5e141363f4b0ddfa, 0x71fc75002fc0c2e9⟩ =
+      ⟨0xa49c561c39129a96, 0xfbd2d42b367d9a64, 0x2acb9d5a239f3977, 0x5969a1ed01e4680b⟩ := by decide
+  have h9 : Rng.advance 64
+      ⟨0xa49c561c39129a96, 0xfbd2d42b367d9a64, 0x2acb9d5a239f3977, 0x5969a1ed01e4680b⟩ =
+      ⟨0xe5ab635f6e2a9645, 0x6cb73ad8b5083e52, 0x96d11d59f5cf826f, 0xe0c220be175e3d2a⟩ := by decide
+  have h10 : Rng.advance 64
+      ⟨0xe5ab635f6e2a9645, 0x6cb73ad8b5083e52, 0x96d11d59f5cf826f, 0xe0c220be175e3d2a⟩ =
+      ⟨0x52503e1bc35c4c2a, 0x2de54dc0f6222ec8, 0x75684503254784c4, 0x1efb50b2fbd751d0⟩ := by decide
+  have h11 : Rng.advance 64
+      ⟨0x52503e1bc35c4c2a, 0x2de54dc0f6222ec8, 0x75684503254784c4, 0x1efb50b2fbd751d0⟩ =
+      ⟨0x01361dcbd429e976, 0x8b37cfacc3ec80e5, 0x08a00a3f4799acc9, 0xd7812aa9bf5fd496⟩ := by decide
+  have h12 : Rng.advance 64
+      ⟨0x01361dcbd429e976, 0x8b37cfacc3ec80e5, 0x08a00a3f4799acc9, 0xd7812aa9bf5fd496⟩ =
+      ⟨0x8031a612fea37cf1, 0x96c5af2f78229d3c, 0xe31cf272cf558392, 0x7a743adf3738b78f⟩ := by decide
+  have h13 : Rng.advance 64
+      ⟨0x8031a612fea37cf1, 0x96c5af2f78229d3c, 0xe31cf272cf558392, 0x7a743adf3738b78f⟩ =
+      ⟨0x91e63674cf3bd84a, 0x4a08d77e2dd1aeb7, 0xd72eea77e0cd8ea0, 0x90aed88885934c0a⟩ := by decide
+  have h14 : Rng.advance 64
+      ⟨0x91e63674cf3bd84a, 0x4a08d77e2dd1aeb7, 0xd72eea77e0cd8ea0, 0x90aed88885934c0a⟩ =
+      ⟨0xb09221d2c8448020, 0xa86c86e919e5762c, 0x0c7dc1cc5e267470, 0xd0a70d101ecf1cf0⟩ := by decide
+  have h15 : Rng.advance 64
+      ⟨0xb09221d2c8448020, 0xa86c86e919e5762c, 0x0c7dc1cc5e267470, 0xd0a70d101ecf1cf0⟩ =
+      ⟨0xa1a3a726cd2949ea, 0x431e8f17f8440390, 0x6ad9f7e897788b4a, 0x2525e6972eec95dc⟩ := by decide
+  have h16 : Rng.advance 64
+      ⟨0xa1a3a726cd2949ea, 0x431e8f17f8440390, 0x6ad9f7e897788b4a, 0x2525e6972eec95dc⟩ =
+      ⟨0x1a731e7b12ce9147, 0xc64e825be3b39be8, 0x47189893ae8394a5, 0xd23624089349038f⟩ := by decide
+  rw [h0]
+  rw [show (1024 : Nat) = 64 + 960 from rfl, Rng.advance_add, h1]
+  rw [show (960 : Nat) = 64 + 896 from rfl, Rng.advance_add, h2]
+  rw [show (896 : Nat) = 64 + 832 from rfl, Rng.advance_add, h3]
+  rw [show (832 : Nat) = 64 + 768 from rfl, Rng.advance_add, h4]
+  rw [show (768 : Nat) = 64 + 704 from rfl, Rng.advance_add, h5]
+  rw [show (704 : Nat) = 64 + 640 from rfl, Rng.advance_add, h6]
+  rw [show (640 : Nat) = 64 + 576 from rfl, Rng.advance_add, h7]
+  rw [show (576 : Nat) = 64 + 512 from rfl, Rng.advance_add, h8]
+  rw [show (512 : Nat) = 64 + 448 from rfl, Rng.advance_add, h9]
+  rw [show (448 : Nat) = 64 + 384 from rfl, Rng.advance_add, h10]
+  rw [show (384 : Nat) = 64 + 320 from rfl, Rng.advance_add, h11]
+  rw [show (320 : Nat) = 64 + 256 from rfl, Rng.advance_add, h12]
+  rw [show (256 : Nat) = 64 + 192 from rfl, Rng.advance_add, h13]
+  rw [show (192 : Nat) = 64 + 128 from rfl, Rng.advance_add, h14]
+  rw [show (128 : Nat) = 64 + 64 from rfl, Rng.advance_add, h15]
+  exact h16
 
 private theorem probeSeedList_sum_eq (p : UInt64 → Bool) :
     ∀ xs : List UInt64,
@@ -1383,10 +2082,32 @@ private theorem probeSeedList_count_le_expect (seedToRng : UInt64 → Rng.Xoshir
     · rw [ite_eq_right h, ite_eq_right h, mul_zero]
   rw [hEq]; exact probeSeedList_count_le_failProb seedToRng hCnt
 
-private theorem defaultProbeSeedList_v2_count_le :
-    defaultProbeSeedList.countP (fun s => seedExploresAt2 v2SeedToRng s) ≤ 2 := by decide +kernel
+theorem v2Seed0_noExplore : seedExploresAt2 v2SeedToRng 0 = false := by
+  unfold seedExploresAt2 seedExploresAt; rw [v2SeedToRng_0]; decide
 
-theorem v2Seed0_noExplore : seedExploresAt2 v2SeedToRng 0 = false := by decide +kernel
+private theorem defaultProbeSeedList_v2_count_le :
+    defaultProbeSeedList.countP (fun s => seedExploresAt2 v2SeedToRng s) ≤ 2 := by
+  have h1 : seedExploresAt2 v2SeedToRng 1 = false := by
+    unfold seedExploresAt2 seedExploresAt; rw [v2SeedToRng_1]; decide
+  have h2 : seedExploresAt2 v2SeedToRng 2 = false := by
+    unfold seedExploresAt2 seedExploresAt; rw [v2SeedToRng_2]; decide
+  have h3 : seedExploresAt2 v2SeedToRng 3 = false := by
+    unfold seedExploresAt2 seedExploresAt; rw [v2SeedToRng_3]; decide
+  have h4 : seedExploresAt2 v2SeedToRng 4 = false := by
+    unfold seedExploresAt2 seedExploresAt; rw [v2SeedToRng_4]; decide
+  have h5 : seedExploresAt2 v2SeedToRng 5 = false := by
+    unfold seedExploresAt2 seedExploresAt; rw [v2SeedToRng_5]; decide
+  have h6 : seedExploresAt2 v2SeedToRng 6 = false := by
+    unfold seedExploresAt2 seedExploresAt; rw [v2SeedToRng_6]; decide
+  have h7 : seedExploresAt2 v2SeedToRng 7 = false := by
+    unfold seedExploresAt2 seedExploresAt; rw [v2SeedToRng_7]; decide
+  have h8 : seedExploresAt2 v2SeedToRng 8 = false := by
+    unfold seedExploresAt2 seedExploresAt; rw [v2SeedToRng_8]; decide
+  have h9 : seedExploresAt2 v2SeedToRng 9 = false := by
+    unfold seedExploresAt2 seedExploresAt; rw [v2SeedToRng_9]; decide
+  simp only [defaultProbeSeedList, List.countP_cons, List.countP_nil,
+    v2Seed0_noExplore, h1, h2, h3, h4, h5, h6, h7, h8, h9]
+  decide
 theorem defaultProbeSeedDist_v2_failProb_le :
     defaultProbeSeedDist.failProb (fun s => seedExploresAt2 v2SeedToRng s = true) ≤ 1 / 4 :=
   probeSeedList_count_le_failProb v2SeedToRng defaultProbeSeedList_v2_count_le

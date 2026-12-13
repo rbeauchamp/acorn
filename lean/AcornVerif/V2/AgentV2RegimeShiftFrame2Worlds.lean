@@ -1,6 +1,6 @@
 module
 
-public import AcornVerif.V2.AgentV2PerceivingFrame2Worlds
+public import AcornVerif.V2.AgentV2Frame2Bridge
 
 @[expose] public section
 
@@ -10,9 +10,7 @@ open LeanIntent
 open Acorn Acorn.Poly Acorn.Checkpoint Acorn.Wire
 open AcornVerif.PolyKernel AcornVerif.Comparators AcornVerif.Frame2 AcornVerif.NonInterference
 open AcornVerif.Targets.TrackBRung
-open AcornVerif.V2.AgentV2Frame2
-open AcornVerif.V2.AgentV2PerceivingFrame2Select
-open AcornVerif.V2.AgentV2PerceivingFrame2Worlds
+open AcornVerif.V2.AgentV2Frame2 AcornVerif.V2.AgentV2Frame2Bridge
 open AcornVerif.Intent.Decisions AcornVerif.Intent.Frame2 AcornVerif.Intent.Frame2.Linkage
 open AcornVerif.Intent.Frame2Implementation
 
@@ -46,8 +44,13 @@ def regimeShiftProbeWorld (idx : Fin 2 × Fin 2) : PolyWorld binaryProbeInterfac
     else if s.1 = 2 then
       regimeShiftPercept (ActionMask.all binaryProbeInterface.maxActions) Binary32.zero
     else if s.1 = 3 then
-      regimeShiftPercept (ActionMask.all binaryProbeInterface.maxActions)
-        (if s.2.2 = idx.2 then b32_16 else b32_neg16)
+      regimeShiftPercept (singletonMask2 s.2.2)
+        (if s.2.2 = idx.2 then Binary32.one else Binary32.one.negate)
+    else if s.1 = 4 then
+      regimeShiftPercept (singletonMask2 s.2.2)
+        (if s.2.2 = idx.2 then Binary32.one else Binary32.one.negate)
+    else if s.1 = 5 ∨ s.1 = 6 then
+      regimeShiftPercept (singletonMask2 s.2.2) Binary32.zero
     else
       regimeShiftPercept (ActionMask.all binaryProbeInterface.maxActions) Binary32.zero
 
@@ -79,23 +82,23 @@ theorem regimeShiftProbeWorld_inj {i j : Fin 2 × Fin 2}
     by_contra hNe
     rcases h01 u1 with rfl | rfl <;> rcases h01 u2 with rfl | rfl
     · exact hNe rfl
-    · change b32_16 = b32_neg16 at hP3; exact absurd hP3 (by decide)
-    · change b32_neg16 = b32_16 at hP3; exact absurd hP3 (by decide)
+    · change Binary32.one = Binary32.one.negate at hP3; exact absurd hP3 (by decide)
+    · change Binary32.one.negate = Binary32.one at hP3; exact absurd hP3 (by decide)
     · exact hNe rfl
   subst ht; subst hu; rfl
 
 def regimeShiftProbeTask : PolyTask binaryProbeInterface where
   family := regimeShiftProbeClass
-  horizon := 6
-  Goal idx tr := (tr 2).2.val = idx.1.val ∧ (tr 6).2.val = idx.2.val
+  horizon := 7
+  Goal idx tr := (tr 2).2.val = idx.1.val ∧ (tr 7).2.val = idx.2.val
   withinHorizon _ tr₁ tr₂ hEq holds := by
-    rw [← hEq 2 (by decide), ← hEq 6 le_rfl]; exact holds
+    rw [← hEq 2 (by decide), ← hEq 7 le_rfl]; exact holds
   sameWorld first second hw _ _ holds := by
     have hEq := regimeShiftProbeWorld_inj hw; subst hEq; exact holds
 
 def regimeShiftProbeRegret (idx : Fin 2 × Fin 2) (_horizon : ℕ)
     (tr : ℕ → (regimeShiftProbeWorld idx).State × PolyAction binaryProbeInterface) : ℚ :=
-  if (tr 2).2.val = idx.1.val ∧ (tr 6).2.val = idx.2.val then 0 else 1
+  if (tr 2).2.val = idx.1.val ∧ (tr 7).2.val = idx.2.val then 0 else 1
 
 def regimeShiftProbeExpectedRegretSpec {Seed : Type} (dist : AcornVerif.Frame2.SeedDist Seed)
     (boundVal : ℚ) :
@@ -103,37 +106,18 @@ def regimeShiftProbeExpectedRegretSpec {Seed : Type} (dist : AcornVerif.Frame2.S
   dist := dist
   regret := regimeShiftProbeRegret
   regretNonneg _ _ _ := by unfold regimeShiftProbeRegret; split <;> norm_num
-  minHorizon := 6
+  minHorizon := 7
   withinHorizon _ _ hMin _ _ hEq := by
     unfold regimeShiftProbeRegret
-    rw [hEq 2 (by omega), hEq 6 hMin]
+    rw [hEq 2 (by omega), hEq 7 hMin]
   bound _ := boundVal
   sameWorld first second hw _ _ _ := by have hEq := regimeShiftProbeWorld_inj hw; subst hEq; rfl
 
 theorem relabelPolyPercept_regimeShift
     (σ : PolyObsRelabel binaryProbeInterface)
     (mask : ActionMask binaryProbeInterface.maxActions) (reward : Binary32) :
-    relabelPolyPercept σ (regimeShiftPercept mask reward) = regimeShiftPercept mask reward := by
-  cases h : relabelPolyPercept σ (regimeShiftPercept mask reward) with
-  | mk o av rw sigs =>
-    have hO : o = regimeShiftEmptyObs := by
-      cases ho : o with
-      | mk toks _ scs sm =>
-        have hT : toks = [] := by
-          have h1 := congrArg (fun p => p.obs.tokens) h
-          rw [ho] at h1
-          simpa [relabelPolyPercept, relabelStructuredObs, regimeShiftPercept,
-            regimeShiftEmptyObs, relabelTokens, permuteList] using h1.symm
-        have hS : scs = regimeShiftEmptyObs.scalars := by
-          apply Vector.ext; intro i hi; exact absurd hi (Nat.not_lt_zero i)
-        have hM : sm = regimeShiftEmptyObs.scalarMask := by
-          apply Vector.ext; intro i hi; exact absurd hi (Nat.not_lt_zero i)
-        subst hT; subst hS; subst hM; rfl
-    have hA : av = mask := (congrArg PolyPercept.available h).symm
-    have hR : rw = reward := (congrArg PolyPercept.reward h).symm
-    have hS : sigs = Vector.replicate 0 Binary32.zero := by
-      apply Vector.ext; intro i hi; exact absurd hi (Nat.not_lt_zero i)
-    subst hO; subst hA; subst hR; subst hS; rfl
+    relabelPolyPercept σ (regimeShiftPercept mask reward) = regimeShiftPercept mask reward :=
+  relabelPolyPercept_binaryProbe σ (regimeShiftPercept mask reward)
 
 theorem regimeShiftProbeWorld_state_fst (idx : Fin 2 × Fin 2)
     (agent : PolyAgent binaryProbeInterface) :
@@ -151,19 +135,20 @@ theorem regimeShiftProbeWorld_state_fst (idx : Fin 2 × Fin 2)
       · subst h2; rfl
       · simp [h0, h2]
 
-theorem regimeShiftProbe_freezes32_same_action6 (t1 : Fin 2)
+theorem regimeShiftProbe_freezes32_same_action7 (t1 : Fin 2)
     (rival : PolyAgent binaryProbeInterface)
     (frozen : PolyFreezesWithWindowOnClass regimeShiftProbeClass rival 3 2) :
-    PolyKernel.actionAt (regimeShiftProbeWorld (t1, ⟨0, by decide⟩)) rival regimeShiftStart 6 =
+    PolyKernel.actionAt (regimeShiftProbeWorld (t1, ⟨0, by decide⟩)) rival regimeShiftStart 7 =
       PolyKernel.actionAt (regimeShiftProbeWorld (t1, ⟨1, by decide⟩)) rival
-        regimeShiftStart 6 := by
+        regimeShiftStart 7 := by
   let w0 := regimeShiftProbeWorld (t1, ⟨0, by decide⟩)
   let w1 := regimeShiftProbeWorld (t1, ⟨1, by decide⟩)
   have hPerLt3 : ∀ (s : ℕ × Fin 2 × Fin 2), s.1 < 3 → w0.percept s = w1.percept s := by
     intro s hs
     dsimp only [w0, w1, regimeShiftProbeWorld]
     have h3 : s.1 ≠ 3 := by omega
-    simp only [h3, ↓reduceIte]
+    have h4 : s.1 ≠ 4 := by omega
+    simp only [h3, h4, ↓reduceIte]
   have hLoopLe3 : ∀ t : ℕ, t ≤ 3 →
       PolyKernel.loop w0 rival regimeShiftStart t =
         PolyKernel.loop w1 rival regimeShiftStart t := by
@@ -186,26 +171,51 @@ theorem regimeShiftProbe_freezes32_same_action6 (t1 : Fin 2)
   have hMem3 : PolyKernel.memoryAt w0 rival regimeShiftStart 3 =
       PolyKernel.memoryAt w1 rival regimeShiftStart 3 :=
     congrArg Prod.snd (hLoopLe3 3 le_rfl)
-  have hPerGe4 : ∀ (t2 : Fin 2) (t : ℕ), 4 ≤ t →
-      PolyKernel.perceptAt (regimeShiftProbeWorld (t1, t2)) rival regimeShiftStart t =
-        regimeShiftPercept (ActionMask.all binaryProbeInterface.maxActions) Binary32.zero := by
+  have hSndConst : ∀ (t2 : Fin 2) (t : ℕ), 3 ≤ t →
+      (PolyKernel.stateAt (regimeShiftProbeWorld (t1, t2)) rival regimeShiftStart t).2.2 =
+        (PolyKernel.stateAt (regimeShiftProbeWorld (t1, t2)) rival regimeShiftStart 3).2.2 := by
     intro t2 t ht
+    obtain ⟨k, rfl⟩ := Nat.exists_eq_add_of_le ht
+    induction k with
+    | zero => rfl
+    | succ k ih =>
+      have hFst := regimeShiftProbeWorld_state_fst (t1, t2) rival (3 + k)
+      set s := PolyKernel.stateAt (regimeShiftProbeWorld (t1, t2)) rival regimeShiftStart (3 + k)
+      change ((regimeShiftProbeWorld (t1, t2)).step s _).2.2 = _
+      dsimp only [regimeShiftProbeWorld]
+      rw [hFst]
+      have h0 : 3 + k ≠ 0 := by omega
+      have h2 : 3 + k ≠ 2 := by omega
+      simp only [h0, h2, ↓reduceIte]
+      exact ih (by omega)
+  have hSnd3Eq :
+      (PolyKernel.stateAt w0 rival regimeShiftStart 3).2.2 =
+        (PolyKernel.stateAt w1 rival regimeShiftStart 3).2.2 :=
+    congrArg (fun p => p.1.2.2) (hLoopLe3 3 le_rfl)
+  have hPerGe5 : ∀ (t : ℕ), 5 ≤ t →
+      PolyKernel.perceptAt w0 rival regimeShiftStart t =
+        PolyKernel.perceptAt w1 rival regimeShiftStart t := by
+    intro t ht
     unfold PolyKernel.perceptAt
-    have hFst := regimeShiftProbeWorld_state_fst (t1, t2) rival t
-    set s := PolyKernel.stateAt (regimeShiftProbeWorld (t1, t2)) rival regimeShiftStart t
-    change (regimeShiftProbeWorld (t1, t2)).percept s = _
-    dsimp only [regimeShiftProbeWorld]
-    rw [hFst]
+    have hF0 := regimeShiftProbeWorld_state_fst (t1, ⟨0, by decide⟩) rival t
+    have hF1 := regimeShiftProbeWorld_state_fst (t1, ⟨1, by decide⟩) rival t
+    have hS0 := hSndConst ⟨0, by decide⟩ t (by omega)
+    have hS1 := hSndConst ⟨1, by decide⟩ t (by omega)
+    dsimp only [w0, w1, regimeShiftProbeWorld] at hF0 hF1 hS0 hS1 hSnd3Eq ⊢
+    rw [hF0, hF1]
     have h0 : t ≠ 0 := by omega
     have h1 : t ≠ 1 := by omega
     have h2 : t ≠ 2 := by omega
     have h3 : t ≠ 3 := by omega
-    simp [h0, h1, h2, h3]
-  refine (frozen (t1, ⟨0, by decide⟩)).actionAt_eq_of_recent_eq (later := 3) hMem3
+    have h4 : t ≠ 4 := by omega
+    simp only [h0, h1, h2, h3, h4, ↓reduceIte]
+    by_cases h56 : t = 5 ∨ t = 6
+    · simp only [h56, ↓reduceIte]
+      rw [hS0, hS1, hSnd3Eq]
+    · simp only [h56, ↓reduceIte]
+  refine (frozen (t1, ⟨0, by decide⟩)).actionAt_eq_of_recent_eq (later := 4) hMem3
     fun k hle hwin => ?_
-  have hkGe1 : 1 ≤ k := by omega
-  exact (hPerGe4 ⟨0, by decide⟩ (3 + k) (by omega)).trans
-    (hPerGe4 ⟨1, by decide⟩ (3 + k) (by omega)).symm
+  exact hPerGe5 (3 + k) (by omega)
 
 theorem regimeShiftProbe_freezes32_not_both (t1 : Fin 2)
     (rival : PolyAgent binaryProbeInterface)
@@ -216,11 +226,11 @@ theorem regimeShiftProbe_freezes32_not_both (t1 : Fin 2)
          (polyTraceOf (regimeShiftProbeWorld (t1, ⟨1, by decide⟩))
            rival regimeShiftStart)) := by
   rintro ⟨h0, h1⟩
-  have hEq := regimeShiftProbe_freezes32_same_action6 t1 rival frozen
+  have hEq := regimeShiftProbe_freezes32_same_action7 t1 rival frozen
   have hA0 : (PolyKernel.actionAt (regimeShiftProbeWorld (t1, ⟨0, by decide⟩)) rival
-      regimeShiftStart 6).val = 0 := h0.2
+      regimeShiftStart 7).val = 0 := h0.2
   have hA1 : (PolyKernel.actionAt (regimeShiftProbeWorld (t1, ⟨1, by decide⟩)) rival
-      regimeShiftStart 6).val = 1 := h1.2
+      regimeShiftStart 7).val = 1 := h1.2
   rw [hEq] at hA0; omega
 
 theorem regimeShiftProbe_freezes32_fails (rival : PolyAgent binaryProbeInterface)
@@ -336,20 +346,20 @@ theorem regimeShiftProbe_unionRivalMixture_regret_fails
       (binaryProbeTrivialWiring maxBytes maxEncode maxDecode maxMem hB hE hD hM)
       rivalDist rival) :
     ¬ PolyMeetsExpectedRegret
-      (((regimeShiftProbeExpectedRegretSpec dist boundVal).upTo 6).withDist rivalDist)
+      (((regimeShiftProbeExpectedRegretSpec dist boundVal).upTo 7).withDist rivalDist)
       rival := by
   intro hMet
   let i0 : Fin 2 × Fin 2 := (⟨0, by decide⟩, ⟨0, by decide⟩)
   let i1 : Fin 2 × Fin 2 := (⟨0, by decide⟩, ⟨1, by decide⟩)
   let rOf : (Fin 2 × Fin 2) → RivalSeed → ℚ := fun idx s =>
-    regimeShiftProbeRegret idx 6
+    regimeShiftProbeRegret idx 7
       (polyTraceOf (regimeShiftProbeWorld idx) (rival.agent s) regimeShiftStart)
   have h0 : rivalDist.expect (rOf i0) ≤ boundVal := by
     simpa [PolyExpectedRegretSpec.upTo, PolyExpectedRegretSpec.withDist,
-      regimeShiftProbeExpectedRegretSpec, regimeShiftProbeClass, rOf] using hMet i0 6 le_rfl
+      regimeShiftProbeExpectedRegretSpec, regimeShiftProbeClass, rOf] using hMet i0 7 le_rfl
   have h1 : rivalDist.expect (rOf i1) ≤ boundVal := by
     simpa [PolyExpectedRegretSpec.upTo, PolyExpectedRegretSpec.withDist,
-      regimeShiftProbeExpectedRegretSpec, regimeShiftProbeClass, rOf] using hMet i1 6 le_rfl
+      regimeShiftProbeExpectedRegretSpec, regimeShiftProbeClass, rOf] using hMet i1 7 le_rfl
   have hSum : (1 : ℚ) ≤ rivalDist.expect (rOf i0) + rivalDist.expect (rOf i1) := by
     rw [← rivalDist.sum_one]
     unfold AcornVerif.Frame2.SeedDist.expect
@@ -386,7 +396,7 @@ def regimeShiftWireFactoryDetView (AgentState : WireInterface → Type)
     (env : AcornVerif.Intent.Frame2.ResourceEnvelope) (seed : UInt64)
     (factory : PolyWireFactory AgentState) : AcornVerif.Intent.Frame2.Evaluation :=
   regimeShiftWireEval (.deterministic
-    { Seed := Unit, horizon := 6, cutoff := 3, freezeWindow := 2
+    { Seed := Unit, horizon := 7, cutoff := 3, freezeWindow := 2
       Goal := regimeShiftProbeTask.Goal
       envelope := env, publicSolvers := binaryProbeIntentPublicSolvers
       naiveWiring := binaryProbeIntentNaiveWiring
@@ -401,7 +411,7 @@ def regimeShiftWireFactoryHighProbView (AgentState : WireInterface → Type)
     (dist : AcornVerif.Intent.Frame2.SeedDist UInt64) (failBound : Rat)
     (factory : PolyWireFactory AgentState) : AcornVerif.Intent.Frame2.Evaluation :=
   regimeShiftWireEval (.highProb
-    { Seed := UInt64, dist := dist, horizon := 6, cutoff := 3, freezeWindow := 2
+    { Seed := UInt64, dist := dist, horizon := 7, cutoff := 3, freezeWindow := 2
       failBound := failBound, Goal := regimeShiftProbeTask.Goal, envelope := env
       publicSolvers := binaryProbeIntentPublicSolvers
       naiveWiring := binaryProbeIntentNaiveWiring
@@ -416,7 +426,7 @@ def regimeShiftWireFactoryExpectedRegretView (AgentState : WireInterface → Typ
     (dist : AcornVerif.Intent.Frame2.SeedDist UInt64) (boundVal : Rat)
     (factory : PolyWireFactory AgentState) : AcornVerif.Intent.Frame2.Evaluation :=
   regimeShiftWireEval (.expectedRegret
-    { Seed := UInt64, dist := dist, minHorizon := 6, maxHorizon := 6, cutoff := 3, freezeWindow := 2
+    { Seed := UInt64, dist := dist, minHorizon := 7, maxHorizon := 7, cutoff := 3, freezeWindow := 2
       regret := regimeShiftProbeRegret, bound := fun _ => boundVal, envelope := env
       publicSolvers := binaryProbeIntentPublicSolvers
       naiveWiring := binaryProbeIntentNaiveWiring
@@ -474,22 +484,22 @@ theorem regimeShiftWireFactoryExpectedRegretView_refutes_freezes32
     ¬ frame2Deliverable.record.Meets
       (regimeShiftWireFactoryExpectedRegretView AgentState env dist boundVal factory) := by
   intro hMeets; have hCand := (frame2_meets.mp hMeets).2.2.2.2.1; let pDist := toFrame2SeedDist dist
-  have hExp : ∀ idx : Fin 2 × Fin 2, pDist.expect (fun s => regimeShiftProbeRegret idx 6
+  have hExp : ∀ idx : Fin 2 × Fin 2, pDist.expect (fun s => regimeShiftProbeRegret idx 7
       (polyTraceOf (regimeShiftProbeWorld idx)
         (wireFactoryPolyAgent factory binaryProbeWireInterface s)
         regimeShiftStart)) ≤ boundVal := by
     intro idx; rw [toFrame2SeedDist_expect]
-    have hEq : (fun s => regimeShiftProbeRegret idx 6 (polyTraceOf (regimeShiftProbeWorld idx)
+    have hEq : (fun s => regimeShiftProbeRegret idx 7 (polyTraceOf (regimeShiftProbeWorld idx)
         (wireFactoryPolyAgent factory binaryProbeWireInterface s) regimeShiftStart)) =
-      (fun s => regimeShiftProbeRegret idx 6 (traceOf (ofPolyWorld (regimeShiftProbeWorld idx))
+      (fun s => regimeShiftProbeRegret idx 7 (traceOf (ofPolyWorld (regimeShiftProbeWorld idx))
         (ofPolyAgent (wireFactoryPolyAgent factory binaryProbeWireInterface s))
         regimeShiftStart)) := funext fun s => by rw [regimeShiftProbe_wireTrace_eq]
-    rw [hEq]; exact hCand idx 6 le_rfl
+    rw [hEq]; exact hCand idx 7 le_rfl
   have hSum : (1 : ℚ) ≤
-      pDist.expect (fun s => regimeShiftProbeRegret (⟨0, by decide⟩, ⟨0, by decide⟩) 6
+      pDist.expect (fun s => regimeShiftProbeRegret (⟨0, by decide⟩, ⟨0, by decide⟩) 7
         (polyTraceOf (regimeShiftProbeWorld (⟨0, by decide⟩, ⟨0, by decide⟩))
           (wireFactoryPolyAgent factory binaryProbeWireInterface s) regimeShiftStart)) +
-      pDist.expect (fun s => regimeShiftProbeRegret (⟨0, by decide⟩, ⟨1, by decide⟩) 6
+      pDist.expect (fun s => regimeShiftProbeRegret (⟨0, by decide⟩, ⟨1, by decide⟩) 7
         (polyTraceOf (regimeShiftProbeWorld (⟨0, by decide⟩, ⟨1, by decide⟩))
           (wireFactoryPolyAgent factory binaryProbeWireInterface s) regimeShiftStart)) := by
     rw [← pDist.sum_one]

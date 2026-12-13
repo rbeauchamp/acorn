@@ -7,6 +7,8 @@ public import AcornPrimitives.AmortizedPlanner
 public import AcornPrimitives.CompactTrunk
 public import AcornPrimitives.DiagonalRtu
 public import AcornPrimitives.LatentActionModel
+public import AcornPrimitives.R2A2Cap
+public import AcornPrimitives.R2A2CapCodec
 public import AcornPrimitives.RealSwiftTd
 public import AcornPrimitives.SmdpOptionPlanner
 public import AcornAgentV2.Config
@@ -16,32 +18,21 @@ public section
 namespace Acorn.V2.Agent
 
 structure PrevStep (cfg : AgentConfig) where
-  rtuFeats : Vector Acorn.DiagonalRtu.Finite32 cfg.rtuFeatureDim
   latent : Acorn.V2.LatentActionModel.LatentVec cfg.latentDim
   action : Fin cfg.maxActions.word.toNat
-  behaviorProb : Acorn.V2.LatentActionModel.UnitProb
-  targetProb : Acorn.V2.LatentActionModel.UnitProb
   optionTargetProbs : Vector Acorn.V2.LatentActionModel.UnitProb cfg.optionCount
   deriving DecidableEq
 
 structure State (cfg : AgentConfig) where
+  r2a2 : Acorn.R2A2Cap.R2A2CapSnapshot cfg.wire
   rtuParams : Acorn.DiagonalRtu.Params cfg.rtuUnits cfg.obsDim
   rtuState : Acorn.DiagonalRtu.LinearState cfg.rtuUnits cfg.obsDim
-  trunk : Acorn.CompactTrunk.TrunkState cfg.trunkShape
-  control : Acorn.RealSwiftTd.RealSwiftSarsaState cfg.sarsaCfg cfg.controlDim cfg.maxActions
   planner : Acorn.V2.SmdpOptionPlanner.SmdpPlannerState cfg.plannerConfig
-  controlRng : Acorn.CompactTrunk.NonZeroXoshiro
   prevStep : Option (PrevStep cfg)
-
-@[expose] def controlRngSeedSalt : UInt64 := 0x9e3779b97f4a7c15
 
 @[expose] def rtuRngSeedSalt : UInt64 := 0x517cc1b727220a95
 
 @[expose] def rtuWeightBaseBits : UInt32 := 0x3f000000
-
-@[expose] def trunkOffDiagInBaseBits : UInt32 := 0x3a000000
-
-@[expose] def trunkOffDiagOutBaseBits : UInt32 := 0x38800000
 
 @[expose] def signedBandWord32 (baseBits : UInt32) (word : UInt64) : Binary32 :=
   let signBit : UInt32 := if (word &&& 1) == 0 then 0 else 0x80000000
@@ -100,33 +91,8 @@ theorem signedBandWord32_finite (baseBits : UInt32) (word : UInt64)
   unfold Binary32.Finite
   omega
 
-theorem signedBandWord32_weightContains (baseBits : UInt32) (word : UInt64)
-    (hBase : baseBits.toNat + 0x7fff80 ≤ 0x47800000) :
-    Acorn.CompactTrunk.weightDomain.range.Contains (signedBandWord32 baseBits word) := by
-  have hM := signedBandWord32_magnitude baseBits word (by omega)
-  refine ⟨by unfold Binary32.Finite; omega, ?_, ?_⟩
-  · have hLo : Acorn.CompactTrunk.weightDomain.range.lower.key = -(0x47800000 : Int) := by decide
-    rw [hLo, Binary32.key_eq_negative]
-    cases (signedBandWord32 baseBits word).negative <;> simp only [↓reduceIte, Bool.false_eq_true] <;>
-      omega
-  · have hHi : Acorn.CompactTrunk.weightDomain.range.upper.key = (0x47800000 : Int) := by decide
-    rw [hHi, Binary32.key_eq_negative]
-    cases (signedBandWord32 baseBits word).negative <;> simp only [↓reduceIte, Bool.false_eq_true] <;>
-      omega
-
 @[expose] def v2NonZeroRtuWeight (word : UInt64) : Acorn.DiagonalRtu.Finite32 :=
   ⟨signedBandWord32 rtuWeightBaseBits word, signedBandWord32_finite rtuWeightBaseBits word (by decide)⟩
-
-@[expose] def v2DiagTrunkWeight (word : UInt64) : Acorn.CompactTrunk.Weight32 :=
-  if (word &&& 1) == 0 then ⟨Binary32.one, by decide⟩ else ⟨Binary32.one.negate, by decide⟩
-
-@[expose] def v2OffDiagInWeight (word : UInt64) : Acorn.CompactTrunk.Weight32 :=
-  ⟨signedBandWord32 trunkOffDiagInBaseBits word,
-    signedBandWord32_weightContains trunkOffDiagInBaseBits word (by decide)⟩
-
-@[expose] def v2OffDiagOutWeight (word : UInt64) : Acorn.CompactTrunk.Weight32 :=
-  ⟨signedBandWord32 trunkOffDiagOutBaseBits word,
-    signedBandWord32_weightContains trunkOffDiagOutBaseBits word (by decide)⟩
 
 private def drawRowAcc {α : Type} (entry : Nat → UInt64 → α) :
     (col rem : Nat) → Rng.Xoshiro256 → List α × Rng.Xoshiro256
@@ -142,13 +108,6 @@ private theorem drawRowAcc_length {α : Type} (entry : Nat → UInt64 → α)
   induction rem generalizing col rng with
   | zero => rfl
   | succ rem ih => simp [drawRowAcc, ih]
-
-private theorem drawRowAcc_rng {α : Type} (entry : Nat → UInt64 → α)
-    (col rem : Nat) (rng : Rng.Xoshiro256) :
-    (drawRowAcc entry col rem rng).2 = Rng.advance rem rng := by
-  induction rem generalizing col rng with
-  | zero => rfl
-  | succ rem ih => simp only [drawRowAcc, ih, Rng.advance]
 
 private theorem drawRowAcc_getElem {α : Type} (entry : Nat → UInt64 → α)
     (col rem : Nat) (rng : Rng.Xoshiro256) (j : Nat) (hj : j < rem) :
@@ -182,14 +141,6 @@ private theorem drawMatrixAcc_length {α : Type} (entry : Nat → Nat → UInt64
   induction rem generalizing row rng with
   | zero => rfl
   | succ rem ih => simp [drawMatrixAcc, ih]
-
-private theorem drawMatrixAcc_rng {α : Type} (entry : Nat → Nat → UInt64 → α)
-    (cols row rem : Nat) (rng : Rng.Xoshiro256) :
-    (drawMatrixAcc entry cols row rem rng).2 = Rng.advance (rem * cols) rng := by
-  induction rem generalizing row rng with
-  | zero => simp [drawMatrixAcc, Rng.advance]
-  | succ rem ih =>
-    simp only [drawMatrixAcc, ih, drawRowAcc_rng, ← Rng.advance_add, Nat.succ_mul, Nat.add_comm]
 
 private theorem drawMatrixAcc_getElem {α : Type} (entry : Nat → Nat → UInt64 → α)
     (cols row rem : Nat) (rng : Rng.Xoshiro256) (i j : Nat) (hi : i < rem) (hj : j < cols) :
@@ -234,44 +185,58 @@ def v2InitialRtuParams (units inputDim : Nat) (seed : UInt64) :
     wx1 := wx1
     wx2 := wx2 }
 
-def v2InitialTrunkState (shape : Acorn.CompactTrunk.Shape)
-    (_ : Acorn.CompactTrunk.InitScale32) (seed : UInt64) :
-    Acorn.CompactTrunk.TrunkState shape :=
-  let rng0 := Rng.Xoshiro256.seed seed
-  let inEntry := fun r c w => if r == c then v2DiagTrunkWeight w else v2OffDiagInWeight w
-  let outEntry := fun r c w => if r == c then v2DiagTrunkWeight w else v2OffDiagOutWeight w
-  let drawnIn := drawMatrixAcc inEntry shape.inputDim 0 shape.hiddenDim rng0
-  let drawnOut := drawMatrixAcc outEntry shape.hiddenDim 0 shape.outputDim drawnIn.2
-  let wIn : Vector (Vector Acorn.CompactTrunk.Weight32 shape.inputDim) shape.hiddenDim :=
-    ⟨drawnIn.1.toArray, by simpa using drawMatrixAcc_length inEntry shape.inputDim 0 shape.hiddenDim rng0⟩
-  let wOut : Vector (Vector Acorn.CompactTrunk.Weight32 shape.hiddenDim) shape.outputDim :=
-    ⟨drawnOut.1.toArray, by simpa using drawMatrixAcc_length outEntry shape.hiddenDim 0 shape.outputDim drawnIn.2⟩
-  let zeroIn := Vector.replicate shape.hiddenDim
-    (Vector.replicate shape.inputDim Acorn.CompactTrunk.zeroWeight)
-  let zeroHidden := Vector.replicate shape.hiddenDim Acorn.CompactTrunk.zeroWeight
-  let zeroOutMat := Vector.replicate shape.outputDim
-    (Vector.replicate shape.hiddenDim Acorn.CompactTrunk.zeroWeight)
-  let zeroOut := Vector.replicate shape.outputDim Acorn.CompactTrunk.zeroWeight
-  { wIn := wIn
-    bHidden := zeroHidden
-    wOut := wOut
-    bOut := zeroOut
-    eIn := zeroIn
-    eBias := zeroHidden
-    eOut := zeroOutMat
-    eOutBias := zeroOut
-    utility := Vector.replicate shape.hiddenDim Acorn.CompactTrunk.zeroUtility
-    age := Vector.replicate shape.hiddenDim 0
-    replacementAcc := Acorn.CompactTrunk.zeroUnitRate
-    rng := drawnOut.2
-    rngNonzero := by
-      dsimp only [drawnOut, drawnIn]
-      rw [drawMatrixAcc_rng, drawMatrixAcc_rng]
-      exact Rng.advance_nonzero _ _ (Rng.advance_nonzero _ _ (Rng.seed_nonzero seed)) }
+@[expose] def fallbackR2A2Snapshot (w : Acorn.Wire.WireInterface) (seed : UInt64) :
+    Acorn.R2A2Cap.R2A2CapSnapshot w :=
+  let actCount := w.iface.maxActions.word.toNat
+  let zFin := Acorn.DiagonalRtu.Finite32.zero
+  let zNn : Acorn.R2A2Cap.NonnegFinite32 := ⟨Binary32.zero, by decide, by decide⟩
+  let bLin0 : Bounded32 Acorn.R2A2Cap.r2a2CapBetaLinRange :=
+    ⟨Acorn.R2A2Cap.defaultBetaMin, by decide⟩
+  let bBias0 : Bounded32 Acorn.R2A2Cap.r2a2CapBetaBiasRange :=
+    ⟨Acorn.R2A2Cap.defaultBetaMin, by decide⟩
+  let nLin := actCount * Acorn.R2A2Cap.r2a2CapObsDim
+  let nNl := actCount * Acorn.R2A2Cap.r2a2CapBankSize
+  { rng := ⟨Rng.Xoshiro256.seed seed, Rng.seed_nonzero seed⟩
+    stepCount := ⟨0, by decide⟩
+    gtAccrual := zFin
+    sigmaR := zNn
+    sparse :=
+      { valW := Vector.replicate Acorn.R2A2Cap.r2a2CapSparseCount zFin
+        valB := Vector.replicate Acorn.R2A2Cap.r2a2CapBankSize zFin
+        gateW := Vector.replicate Acorn.R2A2Cap.r2a2CapSparseCount zFin
+        gateB := Vector.replicate Acorn.R2A2Cap.r2a2CapBankSize zFin
+        vSp := Vector.replicate Acorn.R2A2Cap.r2a2CapBankSize zNn }
+    head :=
+      { wLin := Vector.replicate nLin zFin
+        betaLin := Vector.replicate nLin bLin0
+        hLin := Vector.replicate nLin zFin
+        vLin := Vector.replicate nLin zNn
+        wNl := Vector.replicate nNl zFin
+        betaNl := Vector.replicate nNl bLin0
+        hNl := Vector.replicate nNl zFin
+        vNl := Vector.replicate nNl zNn
+        wBias := Vector.replicate actCount zFin
+        betaBias := Vector.replicate actCount bBias0
+        hBias := Vector.replicate actCount zFin
+        vBias := Vector.replicate actCount zNn }
+    stats :=
+      { fMean := Vector.replicate Acorn.R2A2Cap.r2a2CapBankSize zFin
+        fVar := Vector.replicate Acorn.R2A2Cap.r2a2CapBankSize zFin
+        rankUtil := Vector.replicate Acorn.R2A2Cap.r2a2CapBankSize zFin
+        unitAge := Vector.replicate Acorn.R2A2Cap.r2a2CapBankSize ⟨0, by decide⟩ }
+    prev := none }
 
-@[expose] def TrunkZeroBias {shape : Acorn.CompactTrunk.Shape}
-    (trunk : Acorn.CompactTrunk.TrunkState shape) : Prop :=
-  Acorn.CompactTrunk.ZeroBias trunk
+@[expose, noinline] def initR2A2Snapshot (w : Acorn.Wire.WireInterface) (seed : UInt64) :
+    Acorn.R2A2Cap.R2A2CapSnapshot w :=
+  (Acorn.R2A2Cap.R2A2CapSnapshot.ofState w (Acorn.R2A2Cap.r2a2CapWireInit w seed)).getD
+    (fallbackR2A2Snapshot w seed)
+
+theorem initR2A2Snapshot_eq_of_some (w : Acorn.Wire.WireInterface) (seed : UInt64)
+    (snap : Acorn.R2A2Cap.R2A2CapSnapshot w)
+    (h : Acorn.R2A2Cap.R2A2CapSnapshot.ofState w (Acorn.R2A2Cap.r2a2CapWireInit w seed) =
+      some snap) :
+    initR2A2Snapshot w seed = snap :=
+  (congrArg (fun o => o.getD (fallbackR2A2Snapshot w seed)) h).trans rfl
 
 @[expose] def RtuZeroHidden {units inputDim : Nat}
     (rtu : Acorn.DiagonalRtu.LinearState units inputDim) : Prop :=
@@ -281,29 +246,15 @@ def v2InitialTrunkState (shape : Acorn.CompactTrunk.Shape)
     (rtu.h2.get i).value = Binary32.zero.negate)
 
 def State.initial (cfg : AgentConfig) (seed : UInt64) : State cfg where
+  r2a2 := initR2A2Snapshot cfg.wire seed
   rtuParams := v2InitialRtuParams cfg.rtuUnits cfg.obsDim seed
   rtuState := Acorn.DiagonalRtu.LinearState.zero cfg.rtuUnits cfg.obsDim
-  trunk := v2InitialTrunkState cfg.trunkShape cfg.trunkCfg.initScale seed
-  control := Acorn.RealSwiftTd.RealSwiftSarsaState.initial cfg.sarsaCfg cfg.controlDim cfg.maxActions
   planner := Acorn.V2.SmdpOptionPlanner.SmdpPlannerState.initial cfg.plannerConfig
-  controlRng := ⟨Rng.Xoshiro256.seed (seed ^^^ controlRngSeedSalt),
-    Rng.seed_nonzero (seed ^^^ controlRngSeedSalt)⟩
   prevStep := none
 
-theorem State.initial_trunkZeroBias (cfg : AgentConfig) (seed : UInt64) :
-    TrunkZeroBias (State.initial cfg seed).trunk :=
-  ⟨rfl, rfl, rfl, rfl⟩
-
-theorem State.initial_trunk_zeroTraces_and_age (cfg : AgentConfig) (seed : UInt64) :
-    (State.initial cfg seed).trunk.eIn =
-      Vector.replicate cfg.trunkShape.hiddenDim
-        (Vector.replicate cfg.trunkShape.inputDim Acorn.CompactTrunk.zeroWeight) ∧
-    (State.initial cfg seed).trunk.eOut =
-      Vector.replicate cfg.trunkShape.outputDim
-        (Vector.replicate cfg.trunkShape.hiddenDim Acorn.CompactTrunk.zeroWeight) ∧
-    (State.initial cfg seed).trunk.age = Vector.replicate cfg.trunkShape.hiddenDim 0 ∧
-    (State.initial cfg seed).trunk.replacementAcc = Acorn.CompactTrunk.zeroUnitRate :=
-  ⟨rfl, rfl, rfl, rfl⟩
+theorem State.initial_r2a2 (cfg : AgentConfig) (seed : UInt64) :
+    (State.initial cfg seed).r2a2 = initR2A2Snapshot cfg.wire seed := by
+  rfl
 
 theorem State.initial_rtuZeroHidden (cfg : AgentConfig) (seed : UInt64) :
     RtuZeroHidden (State.initial cfg seed).rtuState :=
@@ -341,40 +292,6 @@ theorem State.initial_rtuParams_wx2_entry (cfg : AgentConfig) (seed : UInt64)
     (drawMatrixAcc (fun _ _ w => v2NonZeroRtuWeight w) cfg.obsDim 0 cfg.rtuUnits
       (Rng.Xoshiro256.seed (seed ^^^ rtuRngSeedSalt))).2 u.val j.val u.isLt j.isLt
 
-theorem State.initial_trunk_wIn_entry (cfg : AgentConfig) (seed : UInt64)
-    (i : Fin cfg.trunkShape.hiddenDim) (j : Fin cfg.trunkShape.inputDim) :
-    ∃ w : UInt64, ((State.initial cfg seed).trunk.wIn[i])[j] =
-      if i.val == j.val then v2DiagTrunkWeight w else v2OffDiagInWeight w := by
-  have h := drawMatrixAcc_getElem
-    (fun r c w => if r == c then v2DiagTrunkWeight w else v2OffDiagInWeight w)
-    cfg.trunkShape.inputDim 0 cfg.trunkShape.hiddenDim (Rng.Xoshiro256.seed seed)
-    i.val j.val i.isLt j.isLt
-  simpa only [State.initial, v2InitialTrunkState, Nat.zero_add, Fin.getElem_fin,
-    Vector.getElem_mk, List.getElem_toArray] using h
-
-theorem State.initial_trunk_wOut_entry (cfg : AgentConfig) (seed : UInt64)
-    (k : Fin cfg.trunkShape.outputDim) (i : Fin cfg.trunkShape.hiddenDim) :
-    ∃ w : UInt64, ((State.initial cfg seed).trunk.wOut[k])[i] =
-      if k.val == i.val then v2DiagTrunkWeight w else v2OffDiagOutWeight w := by
-  have h := drawMatrixAcc_getElem
-    (fun r c w => if r == c then v2DiagTrunkWeight w else v2OffDiagOutWeight w)
-    cfg.trunkShape.hiddenDim 0 cfg.trunkShape.outputDim
-    (drawMatrixAcc (fun r c w => if r == c then v2DiagTrunkWeight w else v2OffDiagInWeight w)
-      cfg.trunkShape.inputDim 0 cfg.trunkShape.hiddenDim (Rng.Xoshiro256.seed seed)).2
-    k.val i.val k.isLt i.isLt
-  simpa only [State.initial, v2InitialTrunkState, Nat.zero_add, Fin.getElem_fin,
-    Vector.getElem_mk, List.getElem_toArray] using h
-
-theorem State.initial_control (cfg : AgentConfig) (seed : UInt64) :
-    (State.initial cfg seed).control =
-      Acorn.RealSwiftTd.RealSwiftSarsaState.initial cfg.sarsaCfg cfg.controlDim cfg.maxActions := by
-  rfl
-
-theorem State.initial_controlRng (cfg : AgentConfig) (seed : UInt64) :
-    (State.initial cfg seed).controlRng.val =
-      Rng.Xoshiro256.seed (seed ^^^ controlRngSeedSalt) := by
-  rfl
-
 theorem State.initial_planner (cfg : AgentConfig) (seed : UInt64) :
     (State.initial cfg seed).planner =
       Acorn.V2.SmdpOptionPlanner.SmdpPlannerState.initial cfg.plannerConfig := by
@@ -402,123 +319,88 @@ theorem State.optionTrack_valid {cfg : AgentConfig} (s : State cfg) :
 
 @[expose] def prevStepRawFormat (cfg : AgentConfig) :
     Checkpoint.Format
-      (Vector Acorn.DiagonalRtu.Finite32 cfg.rtuFeatureDim ×
-        (Acorn.V2.LatentActionModel.LatentVec cfg.latentDim ×
-          (Fin cfg.maxActions.word.toNat ×
-            (Acorn.V2.LatentActionModel.UnitProb ×
-              (Acorn.V2.LatentActionModel.UnitProb ×
-                Vector Acorn.V2.LatentActionModel.UnitProb cfg.optionCount))))) :=
-  let upf := Acorn.RealSwiftTd.bounded32Format Acorn.Poly.unitInterval
-  let lf := Acorn.RealSwiftTd.bounded32Format Acorn.Poly.unitSigned
-  (Acorn.DiagonalRtu.finite32Format.vector cfg.rtuFeatureDim).pair
-    ((lf.vector cfg.latentDim).pair
-      ((Checkpoint.Format.fin 4 cfg.maxActions.word.toNat).pair
-        (upf.pair (upf.pair (upf.vector cfg.optionCount)))))
+      (Acorn.V2.LatentActionModel.LatentVec cfg.latentDim ×
+        (Fin cfg.maxActions.word.toNat ×
+          Vector Acorn.V2.LatentActionModel.UnitProb cfg.optionCount)) :=
+  (Acorn.V2.LatentActionModel.latentScalarFormat.vector cfg.latentDim).pair
+    ((Checkpoint.Format.fin 4 cfg.maxActions.word.toNat).pair
+      (Acorn.V2.LatentActionModel.unitProbFormat.vector cfg.optionCount))
 
 @[expose] def prevStepFormat (cfg : AgentConfig) : Checkpoint.Format (PrevStep cfg) :=
   (prevStepRawFormat cfg).map
-    (fun raw => ⟨raw.1, raw.2.1, raw.2.2.1, raw.2.2.2.1, raw.2.2.2.2.1, raw.2.2.2.2.2⟩)
-    (fun p =>
-      (p.rtuFeats, (p.latent, (p.action, (p.behaviorProb, (p.targetProb, p.optionTargetProbs))))))
+    (fun raw => ⟨raw.1, raw.2.1, raw.2.2⟩)
+    (fun p => (p.latent, (p.action, p.optionTargetProbs)))
 
 @[expose] def prevStepRawFormat_boundedExact (cfg : AgentConfig) :
     (prevStepRawFormat cfg).BoundedExact :=
   have hActFits : cfg.maxActions.word.toNat ≤ 256 ^ 4 :=
     Nat.le_trans cfg.maxActionsBound (by decide)
-  let upBe := Acorn.RealSwiftTd.bounded32FixedFormat_boundedExact Acorn.Poly.unitInterval
   Checkpoint.Format.pair_boundedExact
-    ((Checkpoint.Format.vector_boundedExact Acorn.DiagonalRtu.finite32Format_boundedExact
-      cfg.rtuFeatureDim).named 1)
+    ((Checkpoint.Format.vector_boundedExact
+      Acorn.V2.LatentActionModel.latentScalarFormat_boundedExact cfg.latentDim).named 1)
     (Checkpoint.Format.pair_boundedExact
+      ((Checkpoint.Format.fin_boundedExact 4 cfg.maxActions.word.toNat hActFits).named 2)
       ((Checkpoint.Format.vector_boundedExact
-        (Acorn.RealSwiftTd.bounded32FixedFormat_boundedExact Acorn.Poly.unitSigned)
-        cfg.latentDim).named 2)
-      (Checkpoint.Format.pair_boundedExact
-        ((Checkpoint.Format.fin_boundedExact 4 cfg.maxActions.word.toNat hActFits).named 3)
-        (Checkpoint.Format.pair_boundedExact (upBe.named 4)
-          (Checkpoint.Format.pair_boundedExact (upBe.named 5)
-            ((Checkpoint.Format.vector_boundedExact upBe cfg.optionCount).named 6)))))
+        Acorn.V2.LatentActionModel.unitProbFormat_boundedExact cfg.optionCount).named 3))
 
 @[expose] def prevStepFormat_boundedExact (cfg : AgentConfig) :
     (prevStepFormat cfg).BoundedExact :=
   Checkpoint.Format.map_boundedExact (prevStepRawFormat_boundedExact cfg)
     (fun p => by cases p; rfl)
-    (fun raw => by rcases raw with ⟨_, _, _, _, _, _⟩; rfl)
-    0x5632505245565354
+    (fun raw => by rcases raw with ⟨_, _, _⟩; rfl)
+    0x5632505245565332
 
-abbrev StatePrefix (cfg : AgentConfig) :=
+abbrev StateSeam (cfg : AgentConfig) :=
   (Acorn.DiagonalRtu.Params cfg.rtuUnits cfg.obsDim ×
       Acorn.DiagonalRtu.LinearState cfg.rtuUnits cfg.obsDim) ×
-    Acorn.CompactTrunk.TrunkState cfg.trunkShape
+    (Acorn.V2.SmdpOptionPlanner.SmdpPlannerState cfg.plannerConfig × Option (PrevStep cfg))
 
-abbrev StateMid (cfg : AgentConfig) :=
-  Acorn.RealSwiftTd.RealSwiftSarsaState cfg.sarsaCfg cfg.controlDim cfg.maxActions ×
-    Acorn.V2.SmdpOptionPlanner.SmdpPlannerState cfg.plannerConfig
-
-abbrev StateBody (cfg : AgentConfig) :=
-  StatePrefix cfg × (StateMid cfg × Option (PrevStep cfg))
-
-@[expose] def statePrefixFormat (cfg : AgentConfig) : Checkpoint.Format (StatePrefix cfg) :=
+@[expose] def stateSeamFormat (cfg : AgentConfig) : Checkpoint.Format (StateSeam cfg) :=
   (Acorn.DiagonalRtu.linearCheckpointFormat cfg.rtuUnits cfg.obsDim).pair
-    (Acorn.CompactTrunk.trunkStateFormat cfg.trunkShape)
+    ((Acorn.V2.SmdpOptionPlanner.smdpPlannerStateFormat cfg.plannerConfig).pair
+      (Checkpoint.Format.option (prevStepFormat cfg)))
 
-@[expose] def statePrefixFormat_boundedExact (cfg : AgentConfig) :
-    (statePrefixFormat cfg).BoundedExact :=
+@[expose] def stateSeamFormat_boundedExact (cfg : AgentConfig) :
+    (stateSeamFormat cfg).BoundedExact :=
   Checkpoint.Format.pair_boundedExact
     ((Acorn.DiagonalRtu.linearCheckpointFormat_boundedExact cfg.rtuUnits cfg.obsDim).named 1)
-    ((Acorn.CompactTrunk.trunkStateFormat_boundedExact cfg.trunkShape).named 2)
-
-@[expose] def stateMidFormat (cfg : AgentConfig) : Checkpoint.Format (StateMid cfg) :=
-  (Acorn.RealSwiftTd.realSwiftSarsaFormat cfg.sarsaCfg cfg.controlDim cfg.maxActions).pair
-    (Acorn.V2.SmdpOptionPlanner.smdpPlannerStateFormat cfg.plannerConfig)
-
-@[expose] def stateMidFormat_boundedExact (cfg : AgentConfig) :
-    (stateMidFormat cfg).BoundedExact :=
-  Checkpoint.Format.pair_boundedExact
-    ((Acorn.RealSwiftTd.realSwiftSarsaFormat_boundedExact cfg.sarsaCfg cfg.controlDim
-      cfg.maxActions).named 1)
-    ((Acorn.V2.SmdpOptionPlanner.smdpPlannerStateFormat_boundedExact cfg.plannerConfig).named 2)
-
-@[expose] def stateBodyFormat (cfg : AgentConfig) : Checkpoint.Format (StateBody cfg) :=
-  (statePrefixFormat cfg).pair
-    ((stateMidFormat cfg).pair (Checkpoint.Format.option (prevStepFormat cfg)))
-
-@[expose] def stateBodyFormat_boundedExact (cfg : AgentConfig) :
-    (stateBodyFormat cfg).BoundedExact :=
-  Checkpoint.Format.pair_boundedExact
-    ((statePrefixFormat_boundedExact cfg).named 1)
     (Checkpoint.Format.pair_boundedExact
-      ((stateMidFormat_boundedExact cfg).named 2)
+      ((Acorn.V2.SmdpOptionPlanner.smdpPlannerStateFormat_boundedExact cfg.plannerConfig).named 2)
       ((Checkpoint.Format.option_boundedExact (prevStepFormat_boundedExact cfg)).named 3))
 
-@[expose] def stateBodyOf {cfg : AgentConfig} (s : State cfg) : StateBody cfg :=
-  (((s.rtuParams, s.rtuState), s.trunk), ((s.control, s.planner), s.prevStep))
+@[expose] def stateSeamOf {cfg : AgentConfig} (s : State cfg) : StateSeam cfg :=
+  ((s.rtuParams, s.rtuState), (s.planner, s.prevStep))
 
-@[expose] def stateOfBody {cfg : AgentConfig}
-    (raw : StateBody cfg × Acorn.CompactTrunk.NonZeroXoshiro) : State cfg where
-  rtuParams := raw.1.1.1.1
-  rtuState := raw.1.1.1.2
-  trunk := raw.1.1.2
-  control := raw.1.2.1.1
-  planner := raw.1.2.1.2
-  controlRng := raw.2
-  prevStep := raw.1.2.2
+@[expose] def stateOfRaw {cfg : AgentConfig}
+    (raw : Acorn.R2A2Cap.R2A2CapSnapshot cfg.wire × StateSeam cfg) : State cfg where
+  r2a2 := raw.1
+  rtuParams := raw.2.1.1
+  rtuState := raw.2.1.2
+  planner := raw.2.2.1
+  prevStep := raw.2.2.2
 
 @[expose] def stateFormat (cfg : AgentConfig) : Checkpoint.Format (State cfg) :=
-  ((stateBodyFormat cfg).pair Acorn.CompactTrunk.xoshiroFormat).map
-    stateOfBody
-    (fun s => (stateBodyOf s, s.controlRng))
+  ((Acorn.R2A2Cap.r2a2CapStateFormat cfg.wire).pair (stateSeamFormat cfg)).map
+    stateOfRaw
+    (fun s => (s.r2a2, stateSeamOf s))
 
 @[expose] def stateFormat_boundedExact (cfg : AgentConfig) : (stateFormat cfg).BoundedExact :=
   Checkpoint.Format.map_boundedExact
     (Checkpoint.Format.pair_boundedExact
-      ((stateBodyFormat_boundedExact cfg).named 1)
-      (Acorn.CompactTrunk.xoshiroFormat_boundedExact.named 2))
+      ((Acorn.R2A2Cap.r2a2CapStateFormat_boundedExact cfg.wire).named 1)
+      ((stateSeamFormat_boundedExact cfg).named 2))
     (fun s => by cases s; rfl)
     (fun raw => by
-      rcases raw with ⟨⟨⟨⟨_, _⟩, _⟩, ⟨⟨_, _⟩, _⟩⟩, _⟩
+      rcases raw with ⟨_, ⟨⟨_, _⟩, ⟨_, _⟩⟩⟩
       rfl)
-    0x4143563253544154
+    0x4143563253544f34
+
+private theorem r2a2MaxBytes_le (cfg : AgentConfig) :
+    (Acorn.R2A2Cap.r2a2CapStateFormat_boundedExact cfg.wire).bounds.maxBytes ≤ 16777216 := by
+  rw [Acorn.R2A2Cap.r2a2CapStateFormat_maxBytes_eq cfg.wire]
+  have ha := cfg.wire.actionsBounded
+  unfold Acorn.R2A2Cap.r2a2CapMaxPayloadBytes Acorn.Wire.maxWireActions at *
+  omega
 
 private theorem rtuMaxBytes_le (cfg : AgentConfig) :
     (Acorn.DiagonalRtu.linearCheckpointFormat_boundedExact cfg.rtuUnits cfg.obsDim).bounds.maxBytes ≤
@@ -527,39 +409,8 @@ private theorem rtuMaxBytes_le (cfg : AgentConfig) :
   have hr := cfg.rtuUnitsBound
   have ho := cfg.obsDimBound
   unfold maxRtuUnits at hr
-  have hProd : cfg.rtuUnits * cfg.obsDim ≤ 64 * 192 := Nat.mul_le_mul hr ho
+  have hProd : cfg.rtuUnits * cfg.obsDim ≤ 32 * 192 := Nat.mul_le_mul hr ho
   unfold Acorn.DiagonalRtu.linearCheckpointMaxBytes Acorn.DiagonalRtu.linearCheckpointWords
-  omega
-
-private theorem trunkMaxBytes_le (cfg : AgentConfig) :
-    (Acorn.CompactTrunk.trunkStateFormat_boundedExact cfg.trunkShape).bounds.maxBytes ≤
-      262144 := by
-  rw [Acorn.CompactTrunk.trunkStateFormat_maxBytes_eq]
-  have hi := cfg.rtuFeatureDimBound
-  have hh := cfg.trunkHiddenBound
-  have ho := cfg.latentDimBound
-  unfold maxTrunkHidden at hh
-  unfold maxLatentDim at ho
-  have h1 : cfg.trunkHidden * cfg.rtuFeatureDim ≤ 64 * 128 := Nat.mul_le_mul hh hi
-  have h2 : cfg.latentDim * cfg.trunkHidden ≤ 64 * 64 := Nat.mul_le_mul ho hh
-  unfold Acorn.CompactTrunk.trunkStateMaxBytes Acorn.CompactTrunk.Shape.paramCount
-    AgentConfig.trunkShape
-  dsimp only
-  omega
-
-private theorem sarsaMaxBytes_le (cfg : AgentConfig) :
-    (Acorn.RealSwiftTd.realSwiftSarsaFormat_boundedExact cfg.sarsaCfg cfg.controlDim
-      cfg.maxActions).bounds.maxBytes ≤ 16777216 := by
-  rw [Acorn.RealSwiftTd.realSwiftSarsaFormat_maxBytes]
-  have ha := cfg.maxActionsBound
-  have hd := cfg.controlDimBound
-  unfold maxAgentActions at ha
-  have hTd : Acorn.RealSwiftTd.realSwiftTdMaxBytes cfg.controlDim ≤ 65 * 40 + 8 := by
-    unfold Acorn.RealSwiftTd.realSwiftTdMaxBytes
-    omega
-  have hMul : cfg.maxActions.word.toNat * Acorn.RealSwiftTd.realSwiftTdMaxBytes cfg.controlDim ≤
-      4096 * (65 * 40 + 8) := Nat.mul_le_mul ha hTd
-  unfold Acorn.RealSwiftTd.realSwiftSarsaMaxBytes
   omega
 
 private theorem plannerMaxBytes_le (cfg : AgentConfig) :
@@ -599,163 +450,122 @@ private theorem plannerMaxBytes_le (cfg : AgentConfig) :
 private theorem prevStepMaxBytes_le (cfg : AgentConfig) :
     (Checkpoint.Format.option_boundedExact (prevStepFormat_boundedExact cfg)).bounds.maxBytes ≤
       4096 := by
-  have hf := cfg.rtuFeatureDimBound
   have hd := cfg.latentDimBound
   have ho := cfg.optionCountBound
   unfold maxLatentDim at hd
   unfold maxAgentOptions at ho
   simp only [prevStepFormat_boundedExact, prevStepRawFormat_boundedExact,
-    Acorn.RealSwiftTd.bounded32FixedFormat_boundedExact, Checkpoint.Format.BoundedExact.named,
-    Checkpoint.Format.option_boundedExact, Checkpoint.Format.map_boundedExact,
-    Checkpoint.Format.pair_boundedExact, Checkpoint.Format.vector_boundedExact,
-    Checkpoint.Format.filterMapRange32_boundedExact, Checkpoint.Format.fin_boundedExact,
-    Checkpoint.Format.ofCodecBounded, Checkpoint.binary32Codec_boundedCanonical,
-    Checkpoint.CodecResourceBounds.taggedOption, Checkpoint.CodecResourceBounds.wrap,
-    Checkpoint.CodecResourceBounds.pair, Checkpoint.CodecResourceBounds.repeatCount,
-    Checkpoint.CodecResourceBounds.fixedBytes, Acorn.DiagonalRtu.finite32Format_maxBytes]
+    Acorn.V2.LatentActionModel.latentScalarFormat_boundedExact,
+    Acorn.V2.LatentActionModel.unitProbFormat_boundedExact,
+    Acorn.V2.LatentActionModel.bounded32Format_boundedExact,
+    Checkpoint.Format.BoundedExact.named, Checkpoint.Format.option_boundedExact,
+    Checkpoint.Format.map_boundedExact, Checkpoint.Format.pair_boundedExact,
+    Checkpoint.Format.vector_boundedExact, Checkpoint.Format.filterMapRange32_boundedExact,
+    Checkpoint.Format.fin_boundedExact, Checkpoint.Format.ofCodecBounded,
+    Checkpoint.binary32Codec_boundedCanonical, Checkpoint.CodecResourceBounds.taggedOption,
+    Checkpoint.CodecResourceBounds.wrap, Checkpoint.CodecResourceBounds.pair,
+    Checkpoint.CodecResourceBounds.repeatCount, Checkpoint.CodecResourceBounds.fixedBytes]
   omega
 
 theorem stateMaxBytes_lt_pow32 (cfg : AgentConfig) :
     (stateFormat_boundedExact cfg).bounds.maxBytes < 2 ^ 32 := by
+  have hR2 := r2a2MaxBytes_le cfg
   have hRtu := rtuMaxBytes_le cfg
-  have hTrunk := trunkMaxBytes_le cfg
-  have hSarsa := sarsaMaxBytes_le cfg
   have hPlan := plannerMaxBytes_le cfg
   have hPrev := prevStepMaxBytes_le cfg
-  have hRng : Acorn.CompactTrunk.xoshiroFormat_boundedExact.bounds.maxBytes = 32 :=
-    Acorn.CompactTrunk.xoshiroFormat_maxBytes
-  simp only [stateFormat_boundedExact, stateBodyFormat_boundedExact, statePrefixFormat_boundedExact,
-    stateMidFormat_boundedExact, Checkpoint.Format.BoundedExact.named,
-    Checkpoint.Format.map_boundedExact, Checkpoint.Format.pair_boundedExact,
-    Checkpoint.CodecResourceBounds.wrap, Checkpoint.CodecResourceBounds.pair]
+  simp only [stateFormat_boundedExact, stateSeamFormat_boundedExact,
+    Checkpoint.Format.BoundedExact.named, Checkpoint.Format.map_boundedExact,
+    Checkpoint.Format.pair_boundedExact, Checkpoint.CodecResourceBounds.wrap,
+    Checkpoint.CodecResourceBounds.pair]
   omega
-
-@[expose] def prevStepTailLayout : Checkpoint.WireLayout → Prop :=
-  let up := Checkpoint.WireLayout.exact
-    (.range32 Acorn.Poly.unitInterval.lower.bits Acorn.Poly.unitInterval.upper.bits .binary32)
-  Checkpoint.WireLayout.map2 .pair
-    (Checkpoint.WireLayout.map1 (.field 4) up)
-    (Checkpoint.WireLayout.map2 .pair
-      (Checkpoint.WireLayout.map1 (.field 5) up)
-      (Checkpoint.WireLayout.map1 (.field 6) (Checkpoint.WireLayout.map1 .vector up)))
 
 @[expose] def prevStepLayout : Checkpoint.WireLayout → Prop :=
   let ls := Checkpoint.WireLayout.exact
     (.range32 Acorn.Poly.unitSigned.lower.bits Acorn.Poly.unitSigned.upper.bits .binary32)
-  Checkpoint.WireLayout.map1 (.iso 0x5632505245565354)
+  let up := Checkpoint.WireLayout.exact
+    (.range32 Acorn.Poly.unitInterval.lower.bits Acorn.Poly.unitInterval.upper.bits .binary32)
+  Checkpoint.WireLayout.map1 (.iso 0x5632505245565332)
     (Checkpoint.WireLayout.map2 .pair
-      (Checkpoint.WireLayout.map1 (.field 1)
-        (Checkpoint.WireLayout.map1 .vector Acorn.DiagonalRtu.finite32Layout))
+      (Checkpoint.WireLayout.map1 (.field 1) (Checkpoint.WireLayout.map1 .vector ls))
       (Checkpoint.WireLayout.map2 .pair
-        (Checkpoint.WireLayout.map1 (.field 2) (Checkpoint.WireLayout.map1 .vector ls))
-        (Checkpoint.WireLayout.map2 .pair
-          (Checkpoint.WireLayout.map1 (.field 3) (Checkpoint.WireLayout.exact (.fin 4)))
-          prevStepTailLayout)))
+        (Checkpoint.WireLayout.map1 (.field 2) (Checkpoint.WireLayout.exact (.fin 4)))
+        (Checkpoint.WireLayout.map1 (.field 3) (Checkpoint.WireLayout.map1 .vector up))))
 
-@[expose] def v2StatePrefixLayout : Checkpoint.WireLayout → Prop :=
+@[expose] def v2StateSeamLayout : Checkpoint.WireLayout → Prop :=
   Checkpoint.WireLayout.map2 .pair
     (Checkpoint.WireLayout.map1 (.field 1) Acorn.DiagonalRtu.linearCheckpointLayout)
-    (Checkpoint.WireLayout.map1 (.field 2) Acorn.CompactTrunk.trunkStateLayout)
-
-@[expose] def v2StateMidLayout : Checkpoint.WireLayout → Prop :=
-  Checkpoint.WireLayout.map2 .pair
-    (Checkpoint.WireLayout.map1 (.field 1) Acorn.RealSwiftTd.realSwiftSarsaLayout)
-    (Checkpoint.WireLayout.map1 (.field 2) Acorn.V2.SmdpOptionPlanner.smdpPlannerLayout)
-
-@[expose] def v2StateBodyLayout : Checkpoint.WireLayout → Prop :=
-  Checkpoint.WireLayout.map2 .pair
-    (Checkpoint.WireLayout.map1 (.field 1) v2StatePrefixLayout)
     (Checkpoint.WireLayout.map2 .pair
-      (Checkpoint.WireLayout.map1 (.field 2) v2StateMidLayout)
+      (Checkpoint.WireLayout.map1 (.field 2) Acorn.V2.SmdpOptionPlanner.smdpPlannerLayout)
       (Checkpoint.WireLayout.map1 (.field 3) (Checkpoint.WireLayout.map1 .option prevStepLayout)))
 
 @[expose] def v2StateLayout : Checkpoint.WireLayout → Prop :=
-  Checkpoint.WireLayout.map1 (.iso 0x4143563253544154)
+  Checkpoint.WireLayout.map1 (.iso 0x4143563253544f34)
     (Checkpoint.WireLayout.map2 .pair
-      (Checkpoint.WireLayout.map1 (.field 1) v2StateBodyLayout)
-      (Checkpoint.WireLayout.map1 (.field 2) Acorn.CompactTrunk.xoshiroLayout))
+      (Checkpoint.WireLayout.map1 (.field 1) Acorn.R2A2Cap.r2a2CapStateLayout)
+      (Checkpoint.WireLayout.map1 (.field 2) v2StateSeamLayout))
 
 theorem prevStepFormat_layout_eq (cfg : AgentConfig) :
     (prevStepFormat_boundedExact cfg).layout = prevStepLayout := by
-  simp only [prevStepLayout, prevStepTailLayout, prevStepFormat_boundedExact,
-    prevStepRawFormat_boundedExact, Acorn.DiagonalRtu.finite32Format_layout_eq,
-    Acorn.RealSwiftTd.bounded32FixedFormat_boundedExact, Checkpoint.Format.BoundedExact.named,
-    Checkpoint.Format.map_boundedExact, Checkpoint.Format.pair_boundedExact,
-    Checkpoint.Format.vector_boundedExact, Checkpoint.Format.fin_boundedExact,
-    Checkpoint.Format.filterMapRange32_boundedExact, Checkpoint.Format.ofCodecBounded,
-    Checkpoint.binary32Codec_boundedCanonical, Checkpoint.WireLayout.map1_exact]
+  simp only [prevStepLayout, prevStepFormat_boundedExact, prevStepRawFormat_boundedExact,
+    Acorn.V2.LatentActionModel.latentScalarFormat_boundedExact,
+    Acorn.V2.LatentActionModel.unitProbFormat_boundedExact,
+    Acorn.V2.LatentActionModel.bounded32Format_boundedExact,
+    Checkpoint.Format.BoundedExact.named, Checkpoint.Format.map_boundedExact,
+    Checkpoint.Format.pair_boundedExact, Checkpoint.Format.vector_boundedExact,
+    Checkpoint.Format.fin_boundedExact, Checkpoint.Format.filterMapRange32_boundedExact,
+    Checkpoint.Format.ofCodecBounded, Checkpoint.binary32Codec_boundedCanonical,
+    Checkpoint.WireLayout.map1_exact]
 
 theorem stateFormat_layout_eq (cfg : AgentConfig) :
     (stateFormat_boundedExact cfg).layout = v2StateLayout := by
-  simp only [v2StateLayout, v2StateBodyLayout, v2StatePrefixLayout, v2StateMidLayout,
-    stateFormat_boundedExact, stateBodyFormat_boundedExact, statePrefixFormat_boundedExact,
-    stateMidFormat_boundedExact, Acorn.DiagonalRtu.linearCheckpointFormat_layout_eq,
-    Acorn.CompactTrunk.trunkStateFormat_layout_eq, Acorn.RealSwiftTd.realSwiftSarsaFormat_layout_eq,
+  simp only [v2StateLayout, v2StateSeamLayout, stateFormat_boundedExact,
+    stateSeamFormat_boundedExact, Acorn.R2A2Cap.r2a2CapStateFormat_layout_eq,
+    Acorn.DiagonalRtu.linearCheckpointFormat_layout_eq,
     Acorn.V2.SmdpOptionPlanner.smdpPlannerStateFormat_layout_eq, prevStepFormat_layout_eq,
-    Acorn.CompactTrunk.xoshiroFormat_layout_eq, Checkpoint.Format.BoundedExact.named,
-    Checkpoint.Format.map_boundedExact, Checkpoint.Format.pair_boundedExact,
-    Checkpoint.Format.option_boundedExact]
-
-theorem prevStepTailLayout_specHash :
-    Checkpoint.WireLayout.SpecHash prevStepTailLayout 0x4b31a5fbf322a378 := by
-  have hUp : Checkpoint.WireLayout.SpecHash
-      (Checkpoint.WireLayout.exact
-        (.range32 Acorn.Poly.unitInterval.lower.bits Acorn.Poly.unitInterval.upper.bits .binary32))
-      0x82236a3814ed1f61 := .of_exact (by decide)
-  unfold prevStepTailLayout
-  exact Checkpoint.WireLayout.SpecHash.of_eq
-    ((hUp.map1_field 4).map2_pair
-      ((hUp.map1_field 5).map2_pair (hUp.map1_vector.map1_field 6))) (by decide)
+    Checkpoint.Format.BoundedExact.named, Checkpoint.Format.map_boundedExact,
+    Checkpoint.Format.pair_boundedExact, Checkpoint.Format.option_boundedExact]
 
 theorem prevStepLayout_specHash :
-    Checkpoint.WireLayout.SpecHash prevStepLayout 0xa939fb3794382107 := by
+    Checkpoint.WireLayout.SpecHash prevStepLayout 0x6ae28b45a678ca2e := by
   have hLs : Checkpoint.WireLayout.SpecHash
       (Checkpoint.WireLayout.exact
         (.range32 Acorn.Poly.unitSigned.lower.bits Acorn.Poly.unitSigned.upper.bits .binary32))
       0xe9b8bdb0e8bc1bf5 := .of_exact (by decide)
+  have hUp : Checkpoint.WireLayout.SpecHash
+      (Checkpoint.WireLayout.exact
+        (.range32 Acorn.Poly.unitInterval.lower.bits Acorn.Poly.unitInterval.upper.bits .binary32))
+      0x82236a3814ed1f61 := .of_exact (by decide)
   have hF4 := Checkpoint.WireLayout.SpecHash.of_exact (l := .fin 4) rfl
   unfold prevStepLayout
   exact Checkpoint.WireLayout.SpecHash.of_eq
-    (((Acorn.DiagonalRtu.finite32Layout_specHash.map1_vector.map1_field 1).map2_pair
-      ((hLs.map1_vector.map1_field 2).map2_pair
-        ((hF4.map1_field 3).map2_pair prevStepTailLayout_specHash))).map1_iso 0x5632505245565354)
+    ((((hLs.map1_vector.map1_field 1).map2_pair
+      ((hF4.map1_field 2).map2_pair (hUp.map1_vector.map1_field 3))).map1_iso 0x5632505245565332))
     (by decide)
 
-theorem v2StatePrefixLayout_specHash :
-    Checkpoint.WireLayout.SpecHash v2StatePrefixLayout 0xd367339ca034b200 := by
-  unfold v2StatePrefixLayout
+theorem v2StateSeamLayout_specHash :
+    Checkpoint.WireLayout.SpecHash v2StateSeamLayout 0x4cd44fe36f8c06fb := by
+  unfold v2StateSeamLayout
   exact Checkpoint.WireLayout.SpecHash.of_eq
     ((Acorn.DiagonalRtu.linearCheckpointLayout_specHash.map1_field 1).map2_pair
-      (Acorn.CompactTrunk.trunkStateLayout_specHash.map1_field 2)) (by decide)
-
-theorem v2StateMidLayout_specHash :
-    Checkpoint.WireLayout.SpecHash v2StateMidLayout 0x3fd820cbae17a551 := by
-  unfold v2StateMidLayout
-  exact Checkpoint.WireLayout.SpecHash.of_eq
-    ((Acorn.RealSwiftTd.realSwiftSarsaLayout_specHash.map1_field 1).map2_pair
-      (Acorn.V2.SmdpOptionPlanner.smdpPlannerLayout_specHash.map1_field 2)) (by decide)
-
-theorem v2StateBodyLayout_specHash :
-    Checkpoint.WireLayout.SpecHash v2StateBodyLayout 0xe6ba6ac34750c02e := by
-  unfold v2StateBodyLayout
-  exact Checkpoint.WireLayout.SpecHash.of_eq
-    ((v2StatePrefixLayout_specHash.map1_field 1).map2_pair
-      ((v2StateMidLayout_specHash.map1_field 2).map2_pair
+      ((Acorn.V2.SmdpOptionPlanner.smdpPlannerLayout_specHash.map1_field 2).map2_pair
         (prevStepLayout_specHash.map1_option.map1_field 3))) (by decide)
 
 theorem v2StateLayout_specHash :
-    Checkpoint.WireLayout.SpecHash v2StateLayout 0xb4fd60ff42d479ca := by
+    Checkpoint.WireLayout.SpecHash v2StateLayout 0x15d4d20672b5ba05 := by
   unfold v2StateLayout
   exact Checkpoint.WireLayout.SpecHash.of_eq
-    (((v2StateBodyLayout_specHash.map1_field 1).map2_pair
-      (Acorn.CompactTrunk.xoshiroLayout_specHash.map1_field 2)).map1_iso 0x4143563253544154)
-    (by decide)
+    ((((Acorn.R2A2Cap.r2a2CapStateLayout_specHash.map1_field 1).map2_pair
+      (v2StateSeamLayout_specHash.map1_field 2)).map1_iso 0x4143563253544f34)) (by decide)
 
 @[expose] def v2FamilyId : UInt64 := 0x4143563253543031
 
-@[expose] def v2EnvelopeVersion : UInt32 := 2
+@[expose] def v2EnvelopeVersion : UInt32 := 3
 
-@[expose] def v2SchemaTag : UInt64 := 0xaef20b90cdbf9221
+@[expose] def v2PreOr4EnvelopeVersion : UInt32 := 2
+
+@[expose] def v2PreOr4SchemaTag : UInt64 := 0xaef20b90cdbf9221
+
+@[expose] def v2SchemaTag : UInt64 := 0x1567f8c2e38a565b
 
 @[expose] def v2EnvelopeSpec (cfg : AgentConfig) : Checkpoint.EnvelopeSpec where
   familyId := v2FamilyId
@@ -813,36 +623,6 @@ theorem resumeState_eq (cfg : AgentConfig) (s : State cfg) :
   rw [Checkpoint.decodeEnvelopeExact_roundtrip (v2EnvelopeSpec cfg)
     (stateFormat_boundedExact cfg) (Nat.le_refl _) s]
 
-theorem stateFormat_replace_rtu_bounded (cfg : AgentConfig) (s : State cfg)
-    (badRtu : List UInt8)
-    (hLen : badRtu.length ≤ Acorn.DiagonalRtu.linearCheckpointMaxBytes cfg.rtuUnits cfg.obsDim) :
-    (badRtu ++
-      ((Acorn.CompactTrunk.trunkStateFormat cfg.trunkShape).encode s.trunk ++
-        ((stateMidFormat cfg).pair (Checkpoint.Format.option (prevStepFormat cfg))).encode
-          ((s.control, s.planner), s.prevStep) ++
-        Acorn.CompactTrunk.xoshiroFormat.encode s.controlRng)).length ≤
-      (v2EnvelopeSpec cfg).maxPayloadBytes := by
-  have hRtuMax :
-      (Acorn.DiagonalRtu.linearCheckpointFormat_boundedExact cfg.rtuUnits cfg.obsDim).bounds.maxBytes =
-        Acorn.DiagonalRtu.linearCheckpointMaxBytes cfg.rtuUnits cfg.obsDim :=
-    Acorn.DiagonalRtu.linearCheckpointFormat_maxBytes cfg.rtuUnits cfg.obsDim
-  have hT := (Acorn.CompactTrunk.trunkStateFormat_boundedExact cfg.trunkShape).encodedBounded s.trunk
-  have hM := (stateMidFormat_boundedExact cfg).encodedBounded (s.control, s.planner)
-  have hP := (Checkpoint.Format.option_boundedExact (prevStepFormat_boundedExact cfg)).encodedBounded s.prevStep
-  have hR := Acorn.CompactTrunk.xoshiroFormat_boundedExact.encodedBounded s.controlRng
-  have hMidPair :
-      (((stateMidFormat cfg).pair (Checkpoint.Format.option (prevStepFormat cfg))).encode
-        ((s.control, s.planner), s.prevStep)).length =
-      ((stateMidFormat cfg).encode (s.control, s.planner)).length +
-        ((Checkpoint.Format.option (prevStepFormat cfg)).encode s.prevStep).length := by
-    simp only [Checkpoint.Format.pair, List.length_append]
-  simp only [List.length_append, hMidPair, v2EnvelopeSpec, stateFormat_boundedExact,
-    stateBodyFormat_boundedExact, statePrefixFormat_boundedExact,
-    Checkpoint.Format.BoundedExact.named, Checkpoint.Format.map_boundedExact,
-    Checkpoint.Format.pair_boundedExact, Checkpoint.CodecResourceBounds.wrap,
-    Checkpoint.CodecResourceBounds.pair, hRtuMax]
-  omega
-
 theorem v2Envelope_rejects_v1 (cfg : AgentConfig) (rest : List UInt8) :
     decodeState cfg
       (Checkpoint.u64Codec.encode Checkpoint.envelopeMagicWord ++
@@ -850,6 +630,23 @@ theorem v2Envelope_rejects_v1 (cfg : AgentConfig) (rest : List UInt8) :
       .error .unsupportedVersion :=
   Checkpoint.decodeEnvelopeExact_rejects_badVersion (v2EnvelopeSpec cfg) (stateFormat cfg) 1 rest
     (show (1 : UInt32) ≠ v2EnvelopeVersion by decide)
+
+theorem v2Envelope_rejects_preOr4Version (cfg : AgentConfig) (rest : List UInt8) :
+    decodeState cfg
+      (Checkpoint.u64Codec.encode Checkpoint.envelopeMagicWord ++
+        Checkpoint.u32Codec.encode v2PreOr4EnvelopeVersion ++ rest) =
+      .error .unsupportedVersion :=
+  Checkpoint.decodeEnvelopeExact_rejects_badVersion (v2EnvelopeSpec cfg) (stateFormat cfg)
+    v2PreOr4EnvelopeVersion rest (show v2PreOr4EnvelopeVersion ≠ v2EnvelopeVersion by decide)
+
+theorem v2Envelope_rejects_preOr4SchemaTag (cfg : AgentConfig) (rest : List UInt8) :
+    decodeState cfg
+      (Checkpoint.u64Codec.encode Checkpoint.envelopeMagicWord ++
+        Checkpoint.u32Codec.encode v2EnvelopeVersion ++
+        Checkpoint.u64Codec.encode v2PreOr4SchemaTag ++ rest) =
+      .error .schemaMismatch :=
+  Checkpoint.decodeEnvelopeExact_rejects_badSchemaTag (v2EnvelopeSpec cfg) (stateFormat cfg)
+    v2PreOr4SchemaTag rest (show v2PreOr4SchemaTag ≠ v2SchemaTag by decide)
 
 theorem v2Envelope_rejects_legacySchemaTag (cfg : AgentConfig) (rest : List UInt8) :
     decodeState cfg
@@ -865,55 +662,51 @@ theorem v2StateLayout_has_smdpOptionSlice_ctx :
       Acorn.V2.SmdpOptionPlanner.smdpOptionSliceLayout = Checkpoint.WireLayout.exact curSlice ∧
       curSlice.hash = 0xe7fa1047c29e01a7 ∧
       v2StateLayout = Checkpoint.WireLayout.exact (ctx.fill curSlice) := by
-  rcases v2StatePrefixLayout_specHash with ⟨lPref, hPref, _⟩
-  rcases Acorn.RealSwiftTd.realSwiftSarsaLayout_specHash with ⟨lSarsa, hSarsa, _⟩
+  rcases Acorn.R2A2Cap.r2a2CapStateLayout_specHash with ⟨lR2, hR2, _⟩
+  rcases Acorn.DiagonalRtu.linearCheckpointLayout_specHash with ⟨lRtu, hRtu, _⟩
   rcases Acorn.V2.SmdpOptionPlanner.smdpStrictDiscountLayout_specHash with ⟨lGam, hGam, _⟩
   rcases Acorn.V2.SmdpOptionPlanner.smdpUnitProbLayout_specHash with ⟨lProb, hProb, _⟩
   rcases Acorn.V2.AmortizedPlanner.transitionSliceLayout_specHash with ⟨lTrans, hTrans, _⟩
   rcases Acorn.V2.AmortizedPlanner.gvfHeadStateLayout_specHash with ⟨lGvf, hGvf, _⟩
   rcases Acorn.V2.SmdpOptionPlanner.smdpValuesBundleLayout_specHash with ⟨lVals, hVals, _⟩
   rcases prevStepLayout_specHash with ⟨lPrev, hPrev, _⟩
-  rcases Acorn.CompactTrunk.xoshiroLayout_specHash with ⟨lRng, hRng, _⟩
   rcases Acorn.V2.SmdpOptionPlanner.smdpOptionSliceLayout_specHash with ⟨lSlice, hSlice, hSliceHash⟩
   refine ⟨
-    .iso 0x4143563253544154
-      (.pairLeft
-        (.field 1
-          (.pairRight (.field 1 lPref)
+    .iso 0x4143563253544f34
+      (.pairRight (.field 1 lR2)
+        (.field 2
+          (.pairRight (.field 1 lRtu)
             (.pairLeft
               (.field 2
-                (.pairRight (.field 1 lSarsa)
-                  (.field 2
-                    (.iso 0x534d4450504c4e32
-                      (.pairLeft
-                        (.field 1
-                          (.pairRight
-                            (.field 1 (.refine 0x455841435447414d lGam))
-                            (.pairRight
-                              (.field 2 (.vector lTrans))
-                              (.pairLeft
-                                (.field 3
-                                  (.iso 0x414c49474e564543
-                                    (.vector
-                                      (.refine 0x414c49474e47414d
-                                        (.refine 0x534d44504f4d494e
-                                          (.pairRight
-                                            (.field 1 lGam)
-                                            (.pairLeft
-                                              (.field 2 (.vector .hole))
-                                              (.pair
-                                                (.field 3 lProb)
-                                                (.field 4 lGam)))))))))
-                                (.field 4 (.vector lGvf))))))
-                        (.field 2 lVals))))))
-              (.field 3 (.option lPrev)))))
-        (.field 2 lRng)),
+                (.iso 0x534d4450504c4e32
+                  (.pairLeft
+                    (.field 1
+                      (.pairRight
+                        (.field 1 (.refine 0x455841435447414d lGam))
+                        (.pairRight
+                          (.field 2 (.vector lTrans))
+                          (.pairLeft
+                            (.field 3
+                              (.iso 0x414c49474e564543
+                                (.vector
+                                  (.refine 0x414c49474e47414d
+                                    (.refine 0x534d44504f4d494e
+                                      (.pairRight
+                                        (.field 1 lGam)
+                                        (.pairLeft
+                                          (.field 2 (.vector .hole))
+                                          (.pair
+                                            (.field 3 lProb)
+                                            (.field 4 lGam)))))))))
+                            (.field 4 (.vector lGvf))))))
+                    (.field 2 lVals))))
+              (.field 3 (.option lPrev)))))),
     lSlice, hSlice, hSliceHash, ?_⟩
-  simp only [v2StateLayout, v2StateBodyLayout, v2StateMidLayout,
+  simp only [v2StateLayout, v2StateSeamLayout,
     Acorn.V2.SmdpOptionPlanner.smdpPlannerLayout,
     Acorn.V2.SmdpOptionPlanner.smdpModelsBundleLayout,
     Acorn.V2.SmdpOptionPlanner.smdpOptionModelLayout,
-    hPref, hSarsa, hGam, hProb, hTrans, hGvf, hVals, hPrev, hRng, hSlice,
+    hR2, hRtu, hGam, hProb, hTrans, hGvf, hVals, hPrev, hSlice,
     Checkpoint.WireLayout.map1_exact, Checkpoint.WireLayout.map2_exact,
     Checkpoint.WireLayout.Ctx.fill]
 
@@ -1060,12 +853,13 @@ theorem v2Envelope_rejects_pre528_smdpOptionSlice (cfg : AgentConfig) :
    Acorn.RealSwiftTd.realSwiftSarsaFamilyId,
    Acorn.V2.SmdpOptionPlanner.smdpOptionModelFamilyId,
    Acorn.V2.SmdpOptionPlanner.smdpPlannerFamilyId,
-   v2FamilyId]
+   v2FamilyId,
+   v2PreOr4SchemaTag]
 
 theorem allEnvelopeSchemas_unique_and_pinned :
     allActiveSchemaTags =
       [0xf12316316f3e6577, 0x57730d0b21148a6f, 0x18a18ab94420fd9b, 0x50bf7fc37ae3361e,
-       0xfd583d2f7e91e273, 0xfae19c0e9996349f, 0x802c54adedb9a162, 0xaef20b90cdbf9221] ∧
+       0xfd583d2f7e91e273, 0xfae19c0e9996349f, 0x802c54adedb9a162, 0x1567f8c2e38a565b] ∧
     [Acorn.CompactTrunk.trunkEnvelopeVersion,
       Acorn.DiagonalRtu.linearCheckpointVersion,
       Acorn.DiagonalRtu.nonLinearCheckpointVersion,
@@ -1073,7 +867,7 @@ theorem allEnvelopeSchemas_unique_and_pinned :
       Acorn.RealSwiftTd.realSwiftSarsaVersion,
       Acorn.V2.SmdpOptionPlanner.smdpOptionModelVersion,
       Acorn.V2.SmdpOptionPlanner.smdpPlannerVersion,
-      v2EnvelopeVersion] = [1, 1, 1, 1, 1, 2, 2, 2] ∧
+      v2EnvelopeVersion] = [1, 1, 1, 1, 1, 2, 2, 3] ∧
     allActiveSchemaTags.Nodup ∧
     ∀ t ∈ allActiveSchemaTags, t ∉ retiredLegacySchemaTags := by
   refine ⟨rfl, rfl, by decide, ?_⟩

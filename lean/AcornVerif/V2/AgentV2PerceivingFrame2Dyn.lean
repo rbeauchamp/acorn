@@ -1,1411 +1,1757 @@
 module
 
-public import AcornVerif.V2.AgentV2SensitivityFloat
-public import AcornVerif.V2.DiagonalRtu
-public import AcornVerif.PortableExpError
+public import AcornVerif.V2.AgentV2PerceivingFrame2Select
 
 @[expose] public section
 
 namespace AcornVerif.V2.AgentV2PerceivingFrame2Dyn
 
-open Acorn Acorn.Poly Acorn.Wire
-open Acorn.CompactTrunk Acorn.DiagonalRtu Acorn.RealSwiftTd
-open Acorn.V2.LatentActionModel Acorn.V2.AmortizedPlanner Acorn.V2.SmdpOptionPlanner
+open Acorn Acorn.Features Acorn.Poly Acorn.Checkpoint Acorn.Wire
+open Acorn.R2A2Cap
 open Acorn.V2.Agent
 open AcornVerif.CurrentFloat AcornVerif.CurrentArithmetic AcornVerif.CurrentOrder
-open AcornVerif.CurrentDivision AcornVerif.CurrentOperations AcornVerif.CurrentRounding
-open AcornVerif.PortableErrorBase AcornVerif.PortableActivationError AcornVerif.PortableExpError
-open AcornVerif.V2.DiagonalRtu
-open AcornVerif.V2.AgentV2SensitivityFloat
-open Float.Model (Format)
-open Float.Model.UnpackedFloat
-
-private theorem qtr {a b c : ℚ} : a ≤ b → b ≤ c → a ≤ c := le_trans
-private theorem qadd {a b c d : ℚ} : a ≤ b → c ≤ d → a + c ≤ b + d := add_le_add
-private theorem qmul_l {a b c : ℚ} : a ≤ b → 0 ≤ c → c * a ≤ c * b := mul_le_mul_of_nonneg_left
-private theorem qmul_r {a b c : ℚ} : a ≤ b → 0 ≤ c → a * c ≤ b * c := mul_le_mul_of_nonneg_right
-private theorem rtr {a b c : ℝ} : a ≤ b → b ≤ c → a ≤ c := le_trans
-private theorem rel {a b c : ℝ} : a = b → b ≤ c → a ≤ c := le_of_eq_of_le
-private theorem rle {a b c : ℝ} : a ≤ b → b = c → a ≤ c := le_of_le_of_eq
-private theorem radd {a b c d : ℝ} : a ≤ b → c ≤ d → a + c ≤ b + d := add_le_add
-private theorem rsub_r {a b : ℝ} (h : a ≤ b) (c : ℝ) : a - c ≤ b - c := sub_le_sub_right h c
-private theorem rsub_l {a b : ℝ} (h : a ≤ b) (c : ℝ) : c - b ≤ c - a := sub_le_sub_left h c
-private theorem rmul_l {a b c : ℝ} : a ≤ b → 0 ≤ c → c * a ≤ c * b := mul_le_mul_of_nonneg_left
-private theorem rmul_r {a b c : ℝ} : a ≤ b → 0 ≤ c → a * c ≤ b * c := mul_le_mul_of_nonneg_right
-private theorem rdiv_r {a b c : ℝ} : a ≤ b → 0 ≤ c → a / c ≤ b / c := div_le_div_of_nonneg_right
-private theorem rpow_l {a b : ℝ} : 0 ≤ a → a ≤ b → ∀ n : Nat, a ^ n ≤ b ^ n := pow_le_pow_left₀
-private theorem rdiv_nn {a b : ℝ} : 0 ≤ a → 0 ≤ b → 0 ≤ a / b := div_nonneg
-private theorem q_le_to_r {a b : ℚ} (h : a ≤ b) : (a : ℝ) ≤ (b : ℝ) := (Rat.cast_le (K := ℝ)).mpr h
-private theorem q_nn_to_r {a : ℚ} (h : 0 ≤ a) : (0 : ℝ) ≤ (a : ℝ) := Rat.cast_nonneg.mpr h
-private theorem q_pos_to_r {a : ℚ} (h : 0 < a) : (0 : ℝ) < (a : ℝ) := Rat.cast_pos.mpr h
-private theorem rc_1 : ((1 : ℚ) : ℝ) = 1 := Rat.cast_one
-private theorem rc_add (a b : ℚ) : ((a + b : ℚ) : ℝ) = (a : ℝ) + (b : ℝ) := Rat.cast_add a b
-private theorem rc_sub (a b : ℚ) : ((a - b : ℚ) : ℝ) = (a : ℝ) - (b : ℝ) := Rat.cast_sub a b
-private theorem rc_mul (a b : ℚ) : ((a * b : ℚ) : ℝ) = (a : ℝ) * (b : ℝ) := Rat.cast_mul a b
-private theorem rc_div (a b : ℚ) : ((a / b : ℚ) : ℝ) = (a : ℝ) / (b : ℝ) := Rat.cast_div a b
-private theorem rc_pow (a : ℚ) (n : Nat) : ((a ^ n : ℚ) : ℝ) = (a : ℝ) ^ n := Rat.cast_pow a n
-private theorem nc_le {a b : Nat} : a ≤ b → (a : ℝ) ≤ (b : ℝ) := Nat.cast_le.mpr
-private theorem nc_lt {a b : Nat} : a < b → (a : ℝ) < (b : ℝ) := Nat.cast_lt.mpr
-private theorem nc_pos {a : Nat} : 0 < a → (0 : ℝ) < (a : ℝ) := Nat.cast_pos.mpr
-private theorem nc_nn (a : Nat) : (0 : ℝ) ≤ (a : ℝ) := Nat.cast_nonneg a
-private theorem nc_add (a b : Nat) : ((a + b : Nat) : ℝ) = (a : ℝ) + (b : ℝ) := Nat.cast_add a b
-private theorem nc_mul (a b : Nat) : ((a * b : Nat) : ℝ) = (a : ℝ) * (b : ℝ) := Nat.cast_mul a b
-private theorem nc_pow (a n : Nat) : ((a ^ n : Nat) : ℝ) = (a : ℝ) ^ n := Nat.cast_pow a n
-
-private theorem dynK1 :
-    ((((0 : ℚ) ≤ 2 ∧ (0 : ℚ) ≤ 6) ∧ ((0 : ℚ) ≤ 24 ∧ (0 : ℚ) < 1000)) ∧
-     (((0 : ℚ) ≤ 2707 / 1000 ∧ (0 : ℚ) ≤ 12840 / 10000) ∧
-      ((0 : ℚ) ≤ 12841 / 10000 ∧ (12840 / 10000 : ℚ) ^ 4 ≤ 27182818283 / 10000000000))) ∧
-    ((((27182818286 / 10000000000 : ℚ) ≤ (12841 / 10000) ^ 4 ∧
-       (2707 / 1000 : ℚ) ≤ 27182818283 / 10000000000) ∧
-      ((27182818286 / 10000000000 : ℚ) ≤ 2730 / 1000 ∧
-       (1 / 137438953472 : ℚ) ≤ 1 / 1000000000)) ∧
-     (((0 : ℚ) ≤ 16 ∧ (0 : ℚ) ≤ 32) ∧
-      ((0 : ℚ) ≤ 8 ∧ (1 / 1000000000 : ℚ) ≤ 1 / 1000000))) := by decide +kernel
-
-private theorem dynK2 :
-    (((((134 / 1000 : ℚ) * (746 / 100) ≤ 1 ∧ 1 ≤ (137 / 1000 : ℚ) * (732 / 100)) ∧
-       ((732 / 100 : ℚ) ≤ (2707 / 1000) ^ 2 ∧ (2730 / 1000 : ℚ) ^ 2 ≤ 746 / 100)) ∧
-      (((0 : ℚ) < 134 / 1000 ∧ (0 : ℚ) < 137 / 1000) ∧ ((-104 : ℚ) ≤ -5 ∧ (0 : ℚ) ≤ 89))) ∧
-     ((((0 : ℚ) ≤ 1 / 1000000000 ∧ (1 / 1000000000 : ℚ) ≤ 1 / 100000000) ∧
-       ((0 : ℚ) ≤ 1339 / 10000 ∧ (1371 / 10000 : ℚ) ≤ 14 / 100)) ∧
-      (((1371 / 10000 : ℚ) ≤ 32768 ∧ (1371 / 10000 : ℚ) ≤ 1) ∧
-       ((1334 / 10000 : ℚ) ≤ 1339 / 10000 - (14 / 100) ^ 3 / 6 ∧
-        (9902 / 10000 : ℚ) ≤ 1 - (14 / 100) ^ 2 / 2)))) ∧
-    (((((0 : ℚ) ≤ 1334 / 10000 ∧ (1 : ℚ) - (1334 / 10000) ^ 2 ≤ (992 / 1000) ^ 2) ∧
-       ((0 : ℚ) ≤ 992 / 1000 ∧ (990 / 1000 : ℚ) + 1 / 100000000 ≤ 9902 / 10000)) ∧
-      (((992 / 1000 : ℚ) ≤ 993 / 1000 - 1 / 100000000 ∧
-        (133 / 1000 : ℚ) + 1 / 100000000 ≤ 1334 / 10000) ∧
-       ((1371 / 10000 : ℚ) ≤ 138 / 1000 - 1 / 100000000 ∧ (0 : ℚ) ≤ 990 / 1000))) ∧
-     ((((0 : ℚ) ≤ 993 / 1000 ∧ (1 : ℚ) * (993 / 1000) ≤ 65536) ∧
-       ((0 : ℚ) ≤ 133 / 1000 ∧ (0 : ℚ) ≤ 138 / 1000 ∧ (1 : ℚ) * (138 / 1000) ≤ 65536)) ∧
-      (((2 : ℚ) * 5 ≤ 65536 ∧ (2 : ℚ) ^ (-41 : Int) * (137 / 1000) ≤ 1 / 1000000000) ∧
-       ((1339 / 10000 : ℚ) + 1 / 1000000000 ≤ 134 / 1000 ∧
-        (137 / 1000 : ℚ) ≤ 1371 / 10000 - 1 / 1000000000 ∧
-        (1 / 2 + (2 : ℚ) ^ (-14 : Int)) * (2 : ℚ) ^ (-23 : Int) ≤ 1 / 1000000)))) := by
-  decide +kernel
-
-private theorem r_0_le_2 : (0 : ℝ) ≤ 2 :=
-  rle (q_nn_to_r dynK1.1.1.1.1) (Rat.cast_ofNat (α := ℝ) 2)
-
-private theorem r_0_le_6 : (0 : ℝ) ≤ 6 :=
-  rle (q_nn_to_r dynK1.1.1.1.2) (Rat.cast_ofNat (α := ℝ) 6)
-
-private theorem r_0_le_8 : (0 : ℝ) ≤ 8 :=
-  rle (q_nn_to_r dynK1.2.2.2.1) (Rat.cast_ofNat (α := ℝ) 8)
-
-private theorem r_0_le_16 : (0 : ℝ) ≤ 16 :=
-  rle (q_nn_to_r dynK1.2.2.1.1) (Rat.cast_ofNat (α := ℝ) 16)
-
-private theorem r_0_le_24 : (0 : ℝ) ≤ 24 :=
-  rle (q_nn_to_r dynK1.1.1.2.1) (Rat.cast_ofNat (α := ℝ) 24)
-
-private theorem r_0_le_32 : (0 : ℝ) ≤ 32 :=
-  rle (q_nn_to_r dynK1.2.2.1.2) (Rat.cast_ofNat (α := ℝ) 32)
-
-private theorem r_0_lt_1000 : (0 : ℝ) < 1000 := by
-  simpa only [Rat.cast_ofNat] using q_pos_to_r dynK1.1.1.2.2
-
-private theorem r_0_le_1000 : (0 : ℝ) ≤ 1000 := le_of_lt r_0_lt_1000
-
-private theorem r_24e12_pos : (0 : ℝ) < ((24 * 1000 ^ 4 : Nat) : ℝ) := nc_pos (by decide)
-
-private theorem r_zpow_cast (n : Int) : (((2 : ℚ) ^ n : ℚ) : ℝ) = (2 : ℝ) ^ n :=
-  (Rat.cast_zpow (2 : ℚ) n).trans (congrArg (· ^ n) (Rat.cast_ofNat (α := ℝ) 2))
-
-private theorem r_cast_mul_zpow_le {k : Int} {a b : ℚ} (h : (2 : ℚ) ^ k * a ≤ b) :
-    (2 : ℝ) ^ k * (a : ℝ) ≤ (b : ℝ) := by
-  have hR := q_le_to_r h; rwa [rc_mul, r_zpow_cast] at hR
-
-private theorem r_mul_div_nat {n m : Nat} (hn : (n : ℝ) ≠ 0) (x : ℝ) :
-    (n : ℝ) * (x / ((n * m : Nat) : ℝ)) = x / (m : ℝ) := by
-  rw [nc_mul, mul_div_assoc', mul_div_mul_left _ _ hn]
-
-private theorem r_mul_div_self_nat {n : Nat} (hn : (n : ℝ) ≠ 0) (x : ℝ) :
-    (n : ℝ) * (x / (n : ℝ)) = x := mul_div_cancel₀ _ hn
-
-private theorem r_exp_pow_step {a b : ℚ} {x y : ℝ} (k : Nat)
-    (ha : 0 ≤ a) (h : (a : ℝ) ≤ Real.exp x) (hab : b ≤ a ^ k) (hxy : (k : ℝ) * x = y) :
-    (b : ℝ) ≤ Real.exp y :=
-  rtr (q_le_to_r hab) (rle (rel (rc_pow a k) (rpow_l (q_nn_to_r ha) h k))
-    ((Real.exp_nat_mul x k).symm.trans (congrArg Real.exp hxy)))
-
-private theorem nonneg_of_hasDerivAt_nonneg (f : ℝ → ℝ) {f' : ℝ → ℝ} {a : ℝ}
-    (h0 : 0 ≤ f 0) (hd : ∀ x, HasDerivAt f (f' x) x)
-    (hnn : ∀ x, 0 < x → 0 ≤ f' x) (ha : 0 ≤ a) : 0 ≤ f a :=
-  rtr h0 (monotoneOn_of_deriv_nonneg (convex_Ici 0)
-    (continuous_iff_continuousAt.mpr fun x => (hd x).continuousAt).continuousOn
-    (fun x _ => (hd x).differentiableAt.differentiableWithinAt)
-    (fun x hx => by rw [(hd x).deriv]; exact hnn x (by rwa [interior_Ici] at hx))
-    (le_refl (0 : ℝ)) ha ha)
-
-private theorem hasDerivAt_sq_div2 (x : ℝ) : HasDerivAt (fun t : ℝ => t ^ 2 / 2) x x := by
-  have h := (hasDerivAt_pow 2 x).div_const 2
-  rwa [Nat.cast_ofNat, pow_one, mul_div_cancel_left₀ x two_ne_zero] at h
-
-private theorem hasDerivAt_cu_div6 (x : ℝ) :
-    HasDerivAt (fun t : ℝ => t ^ 3 / 6) (x ^ 2 / 2) x := by
-  have h3' : ((3 : Nat) : ℝ) * x ^ (3 - 1) / 6 = x ^ 2 / 2 := by
-    have h6 : (6 : ℝ) = 3 * 2 := by
-      change ((6 : Nat) : ℝ) = ((3 : Nat) : ℝ) * ((2 : Nat) : ℝ); rw [← nc_mul]
-    rw [Nat.cast_ofNat, h6, mul_div_mul_left _ _ three_ne_zero]
-  have h := (hasDerivAt_pow 3 x).div_const 6; rwa [h3'] at h
-
-private theorem signOfBitVec0 : Sign.ofBitVec 0#1 = .positive := rfl
-
-private theorem signOfBitVec1 : Sign.ofBitVec 1#1 = .negative := rfl
-
-private theorem negate64_magnitude (x : Binary64) : x.negate.magnitude = x.magnitude := by
-  unfold Binary64.negate Binary64.magnitude
-  rw [UInt64.toNat_and, UInt64.toNat_xor]
-  change ((x.bits.toNat ^^^ 2 ^ 63) &&& (2 ^ 63 - 1)) = (x.bits.toNat &&& (2 ^ 63 - 1))
-  rw [Nat.and_two_pow_sub_one_eq_mod, Nat.and_two_pow_sub_one_eq_mod, Nat.xor_mod_two_pow,
-    Nat.mod_self, Nat.xor_zero]
-
-theorem binary64_negate_finite (x : Binary64) (hx : x.Finite) : x.negate.Finite := by
-  change x.negate.magnitude < 0x7ff0000000000000; rw [negate64_magnitude]; exact hx
-
-private theorem nat_lt_2_cases {n : Nat} (h : n < 2) : n = 0 ∨ n = 1 := by
-  cases n with
-  | zero => exact Or.inl rfl
-  | succ k =>
-    cases k with
-    | zero => exact Or.inr rfl
-    | succ j =>
-      exact absurd h (Nat.not_lt.mpr (Nat.succ_le_succ (Nat.succ_le_succ (Nat.zero_le j))))
-
-theorem binary64_negate_numerical (x : Binary64) (hx : x.Finite) :
-    numerical64 x.negate = -numerical64 x := by
-  have hsb : unpackSign (spec := Format.binary64) x.negate.bits.toBitVec =
-      unpackSign (spec := Format.binary64) x.bits.toBitVec ^^^ 1#1 := by
-    have hDivLt : x.bits.toNat / 2 ^ 63 < 2 := Nat.div_lt_of_lt_mul (x.bits.toNat_lt)
-    apply BitVec.eq_of_toNat_eq
-    change ((x.bits.toNat ^^^ 2 ^ 63) >>> 63) % 2 = ((x.bits.toNat >>> 63) % 2) ^^^ 1
-    rw [Nat.shiftRight_eq_div_pow, Nat.shiftRight_eq_div_pow, Nat.xor_div_two_pow,
-      Nat.div_self (Nat.two_pow_pos 63)]
-    rcases nat_lt_2_cases hDivLt with h | h <;> (rw [h]; rfl)
-  have hMagU : Conversion.magnitudeUnits64 x.negate = Conversion.magnitudeUnits64 x := by
-    unfold Conversion.magnitudeUnits64; rw [negate64_magnitude]
-  rw [numerical64_units x.negate (binary64_negate_finite x hx), numerical64_units x hx, hMagU, hsb]
-  cases unpackSign (spec := Format.binary64) x.bits.toBitVec using BitVec.casesOn with
-  | ofFin s =>
-    rcases nat_lt_2_cases s.isLt with h0 | h1
-    · have hX : (0#1 ^^^ 1#1 : BitVec 1) = 1#1 := rfl
-      rw [show BitVec.ofFin s = 0#1 from BitVec.eq_of_toNat_eq h0, hX, signOfBitVec0, signOfBitVec1]
-      change (-1 : ℚ) * _ * _ = -((1 : ℚ) * _ * _)
-      rw [neg_one_mul, one_mul, neg_mul]
-    · have hX : (1#1 ^^^ 1#1 : BitVec 1) = 0#1 := rfl
-      rw [show BitVec.ofFin s = 1#1 from BitVec.eq_of_toNat_eq h1, hX, signOfBitVec0, signOfBitVec1]
-      change (1 : ℚ) * _ * _ = -((-1 : ℚ) * _ * _)
-      rw [neg_one_mul, one_mul, neg_mul, neg_neg]
-
-theorem q_abs_ge_of_sub {x y c e : ℚ} (hSub : |x - y| ≤ e) (hy : c ≤ |y|) :
-    c - e ≤ |x| := by
-  have h1 := abs_sub_abs_le_abs_sub y x
-  rw [abs_sub_comm] at h1
-  exact qtr (sub_le_sub_right hy e) (sub_le_comm.mp (qtr h1 hSub))
-
-theorem q_abs_le_of_sub {x y c e : ℚ} (hSub : |x - y| ≤ e) (hy : |y| ≤ c) :
-    |x| ≤ c + e :=
-  qtr (sub_le_iff_le_add'.mp (qtr (abs_sub_abs_le_abs_sub x y) hSub)) (qadd hy le_rfl)
-
-theorem r_abs_ge_of_sub {x y c e : ℝ} (hSub : |x - y| ≤ e) (hy : c ≤ |y|) :
-    c - e ≤ |x| := by
-  have h1 := abs_sub_abs_le_abs_sub y x
-  rw [abs_sub_comm] at h1
-  exact rtr (rsub_r hy e) (sub_le_comm.mp (rtr h1 hSub))
-
-theorem r_abs_le_of_sub {x y c e : ℝ} (hSub : |x - y| ≤ e) (hy : |y| ≤ c) :
-    |x| ≤ c + e :=
-  rtr (sub_le_iff_le_add'.mp (rtr (abs_sub_abs_le_abs_sub x y) hSub)) (radd hy le_rfl)
-
-private theorem exp_one_d9_q :
-    ((27182818283 / 10000000000 : ℚ) : ℝ) ≤ Real.exp 1 ∧
-    Real.exp 1 ≤ ((27182818286 / 10000000000 : ℚ) : ℝ) :=
-  ⟨rtr (by norm_num) (le_of_lt Real.exp_one_gt_d9),
-    rtr (le_of_lt Real.exp_one_lt_d9) (by norm_num)⟩
-
-private theorem exp_one_tight :
-    ((2707 / 1000 : ℚ) : ℝ) ≤ Real.exp 1 ∧ Real.exp 1 ≤ ((2730 / 1000 : ℚ) : ℝ) :=
-  ⟨rtr (q_le_to_r dynK1.2.1.1.2) exp_one_d9_q.1,
-    rtr exp_one_d9_q.2 (q_le_to_r dynK1.2.1.2.1)⟩
-
-private theorem exp_neg_nat_tight (k : Nat) (lo hi pLo pHi : ℚ)
-    (hPLo : pLo ≤ (2707 / 1000 : ℚ) ^ k) (hPHi : (2730 / 1000 : ℚ) ^ k ≤ pHi)
-    (hLoPos : 0 < lo) (hHiPos : 0 < hi)
-    (hLoChk : lo * pHi ≤ 1) (hHiChk : 1 ≤ hi * pLo) :
-    (lo : ℝ) ≤ Real.exp (-(k : ℝ)) ∧ Real.exp (-(k : ℝ)) ≤ (hi : ℝ) := by
-  have h1 := exp_one_tight
-  have hPowLo : (pLo : ℝ) ≤ Real.exp (k : ℝ) :=
-    r_exp_pow_step k dynK1.1.2.1.1 h1.1 hPLo (mul_one (k : ℝ))
-  have hPowHi : Real.exp (k : ℝ) ≤ (pHi : ℝ) := by
-    have hP := rpow_l (le_of_lt (Real.exp_pos 1)) h1.2 k
-    rw [← Real.exp_nat_mul, mul_one, ← rc_pow] at hP
-    exact rtr hP (q_le_to_r hPHi)
-  constructor
-  · rw [Real.exp_neg, inv_eq_one_div, le_div_iff₀ (Real.exp_pos _)]
-    have hC := q_le_to_r hLoChk; rw [rc_mul, rc_1] at hC
-    exact rtr (rmul_l hPowHi (le_of_lt (q_pos_to_r hLoPos))) hC
-  · rw [Real.exp_neg, inv_eq_one_div, div_le_iff₀ (Real.exp_pos _)]
-    have hC := q_le_to_r hHiChk; rw [rc_mul, rc_1] at hC
-    exact rtr hC (rmul_l hPowLo (le_of_lt (q_pos_to_r hHiPos)))
-
-private theorem exp_quarter_tight :
-    ((12840 / 10000 : ℚ) : ℝ) ≤ Real.exp (1 / 4 : ℝ) ∧
-    Real.exp (1 / 4 : ℝ) ≤ ((12841 / 10000 : ℚ) : ℝ) := by
-  have hPowEq : (Real.exp (1 / 4 : ℝ)) ^ 4 = Real.exp 1 := by
-    rw [← Real.exp_nat_mul, Nat.cast_ofNat, mul_div_cancel₀ _ four_ne_zero]
-  have h1Lo : ((12840 / 10000 : ℚ) : ℝ) ^ 4 ≤ (Real.exp (1 / 4 : ℝ)) ^ 4 := by
-    rw [hPowEq, ← rc_pow]; exact rtr (q_le_to_r dynK1.1.2.2.2) exp_one_d9_q.1
-  have h1Hi : (Real.exp (1 / 4 : ℝ)) ^ 4 ≤ ((12841 / 10000 : ℚ) : ℝ) ^ 4 := by
-    rw [hPowEq, ← rc_pow]; exact rtr exp_one_d9_q.2 (q_le_to_r dynK1.2.1.1.1)
-  exact ⟨le_of_pow_le_pow_left₀ (by decide) (le_of_lt (Real.exp_pos _)) h1Lo,
-    le_of_pow_le_pow_left₀ (by decide) (q_nn_to_r dynK1.1.2.2.1) h1Hi⟩
-
-private theorem exp_quarter_pos_tight (k : Nat) (eLo eHi : ℚ)
-    (hLo : eLo ≤ (12840 / 10000 : ℚ) ^ k) (hHi : (12841 / 10000 : ℚ) ^ k ≤ eHi) :
-    (eLo : ℝ) ≤ Real.exp (((k : ℚ) / 4 : ℚ) : ℝ) ∧
-    Real.exp (((k : ℚ) / 4 : ℚ) : ℝ) ≤ (eHi : ℝ) := by
-  have hq := exp_quarter_tight
-  have hEq : Real.exp (((k : ℚ) / 4 : ℚ) : ℝ) = (Real.exp (1 / 4 : ℝ)) ^ k := by
-    rw [← Real.exp_nat_mul, rc_div, Rat.cast_natCast, Rat.cast_ofNat, mul_one_div]
-  rw [hEq]
-  constructor
-  · have hP := rpow_l (q_nn_to_r dynK1.1.2.1.2) hq.1 k
-    rw [← rc_pow] at hP; exact rtr (q_le_to_r hLo) hP
-  · have hP := rpow_l (le_of_lt (Real.exp_pos _)) hq.2 k
-    rw [← rc_pow] at hP; exact rtr hP (q_le_to_r hHi)
-
-private theorem exp_quarter_neg_tight (k : Nat) (eLo eHi : ℚ)
-    (hLoPos : 0 < eLo) (hHiPos : 0 < eHi)
-    (hLo : eLo * (12841 / 10000 : ℚ) ^ k ≤ 1)
-    (hHi : 1 ≤ eHi * (12840 / 10000 : ℚ) ^ k) :
-    (eLo : ℝ) ≤ Real.exp ((-((k : ℚ) / 4) : ℚ) : ℝ) ∧
-    Real.exp ((-((k : ℚ) / 4) : ℚ) : ℝ) ≤ (eHi : ℝ) := by
-  have hPos := exp_quarter_pos_tight k ((12840 / 10000 : ℚ) ^ k) ((12841 / 10000 : ℚ) ^ k)
-    le_rfl le_rfl
-  rw [Rat.cast_neg, Real.exp_neg, inv_eq_one_div]
-  constructor
-  · rw [le_div_iff₀ (Real.exp_pos _)]
-    have hC := q_le_to_r hLo; rw [rc_mul, rc_1] at hC
-    exact rtr (rmul_l hPos.2 (le_of_lt (q_pos_to_r hLoPos))) hC
-  · rw [div_le_iff₀ (Real.exp_pos _)]
-    have hC := q_le_to_r hHi; rw [rc_mul, rc_1] at hC
-    exact rtr hC (rmul_l hPos.1 (le_of_lt (q_pos_to_r hHiPos)))
-
-private theorem exp_neg_taylor2_ge {y : ℝ} (hy : 0 ≤ y) :
-    Real.exp (-y) ≤ 1 - y + y ^ 2 / 2 :=
-  sub_nonneg.mp (nonneg_of_hasDerivAt_nonneg (fun x => (1 - x + x ^ 2 / 2) - Real.exp (-x))
-    (by rw [neg_zero, Real.exp_zero, zero_pow two_ne_zero, zero_div, sub_zero, add_zero, sub_self])
-    (fun x => (((hasDerivAt_id' x).const_sub 1).add (hasDerivAt_sq_div2 x)).sub
-      (hasDerivAt_id' x).neg.exp)
-    (fun x _ => by
-      have h1 := sub_nonneg.mpr (Real.add_one_le_exp (-x))
-      rw [sub_eq_add_neg, neg_add, neg_neg, add_comm, ← sub_neg_eq_add,
-        ← mul_neg_one (Real.exp _), add_comm x (-1)] at h1
-      exact h1)
-    hy)
-
-theorem exp_neg_taylor3_le {y : ℝ} (hy : 0 ≤ y) :
-    1 - y + y ^ 2 / 2 - y ^ 3 / 6 ≤ Real.exp (-y) :=
-  sub_nonneg.mp (nonneg_of_hasDerivAt_nonneg
-    (fun x => Real.exp (-x) - (1 - x + x ^ 2 / 2 - x ^ 3 / 6))
-    (by rw [neg_zero, Real.exp_zero, zero_pow two_ne_zero, zero_pow three_ne_zero, zero_div,
-      zero_div, sub_zero, add_zero, sub_zero, sub_self])
-    (fun x => (hasDerivAt_id' x).neg.exp.sub
-      ((((hasDerivAt_id' x).const_sub 1).add (hasDerivAt_sq_div2 x)).sub (hasDerivAt_cu_div6 x)))
-    (fun x hx => by
-      have h1 := sub_nonneg.mpr (exp_neg_taylor2_ge (le_of_lt hx))
-      have hEq : Real.exp (-x) * -1 - (-1 + x - x ^ 2 / 2) =
-          1 - x + x ^ 2 / 2 - Real.exp (-x) := by
-        rw [mul_neg_one, sub_eq_add_neg, neg_sub, sub_eq_add_neg (x ^ 2 / 2), neg_add, neg_neg,
-          add_comm (x ^ 2 / 2), ← sub_eq_add_neg (1 : ℝ), add_comm (-Real.exp (-x)),
-          ← sub_eq_add_neg]
-      change 0 ≤ Real.exp (-x) * -1 - (-1 + x - x ^ 2 / 2)
-      rwa [hEq])
-    hy)
-
-private theorem exp_neg2_tight :
-    ((134 / 1000 : ℚ) : ℝ) ≤ Real.exp (-2 : ℝ) ∧ Real.exp (-2 : ℝ) ≤ ((137 / 1000 : ℚ) : ℝ) := by
-  have h := exp_neg_nat_tight 2 (134 / 1000) (137 / 1000) (732 / 100) (746 / 100)
-    dynK2.1.1.1.2.1 dynK2.1.1.1.2.2 dynK2.1.1.2.1.1 dynK2.1.1.2.1.2
-    dynK2.1.1.1.1.1 dynK2.1.1.1.1.2
-  rw [Nat.cast_ofNat] at h; exact h
-
-private theorem sin_cos_small_bounds {t : ℝ} (ht0 : 0 ≤ t) (_ht1 : t ≤ 1) :
-    1 - t ^ 2 / 2 ≤ Real.cos t ∧ Real.cos t ≤ 1 ∧
-      t - t ^ 3 / 6 ≤ Real.sin t ∧ Real.sin t ≤ t := by
-  have hCosGe : ∀ u : ℝ, 0 ≤ u → 1 - u ^ 2 / 2 ≤ Real.cos u := fun u hu =>
-    sub_nonneg.mp (nonneg_of_hasDerivAt_nonneg (fun x => Real.cos x - (1 - x ^ 2 / 2))
-      (by rw [Real.cos_zero, zero_pow two_ne_zero, zero_div, sub_zero, sub_self])
-      (fun x => (Real.hasDerivAt_cos x).sub ((hasDerivAt_sq_div2 x).const_sub 1))
-      (fun x hx => by
-        rw [sub_neg_eq_add, neg_add_eq_sub]; exact sub_nonneg.mpr (Real.sin_le (le_of_lt hx)))
-      hu)
-  have hSinGe : t - t ^ 3 / 6 ≤ Real.sin t :=
-    sub_nonneg.mp (nonneg_of_hasDerivAt_nonneg (fun x => Real.sin x - (x - x ^ 3 / 6))
-      (by rw [Real.sin_zero, zero_pow three_ne_zero, zero_div, sub_self, sub_self])
-      (fun x => (Real.hasDerivAt_sin x).sub ((hasDerivAt_id' x).sub (hasDerivAt_cu_div6 x)))
-      (fun x hx => sub_nonneg.mpr (hCosGe x (le_of_lt hx)))
-      ht0)
-  exact ⟨hCosGe t ht0, Real.cos_le_one t, hSinGe, Real.sin_le ht0⟩
-
-private theorem q_le_of_r_abs {x lo e : ℚ} {y : ℝ}
-    (hErr : |(x : ℝ) - y| ≤ (e : ℝ)) (hLo : ((lo + e : ℚ) : ℝ) ≤ y) : lo ≤ x := by
-  rw [rc_add] at hLo
-  have h1 : y - (e : ℝ) ≤ (x : ℝ) := by
-    rw [← neg_add_eq_sub]; exact le_sub_iff_add_le.mp (abs_le.mp hErr).1
-  exact (Rat.cast_le (K := ℝ)).mp (rtr (le_sub_iff_add_le.mpr hLo) h1)
-
-private theorem q_ge_of_r_abs {x hi e : ℚ} {y : ℝ}
-    (hErr : |(x : ℝ) - y| ≤ (e : ℝ)) (hHi : y ≤ ((hi - e : ℚ) : ℝ)) : x ≤ hi := by
-  rw [rc_sub] at hHi
-  exact (Rat.cast_le (K := ℝ)).mp
-    (rtr (sub_le_iff_le_add'.mp (abs_le.mp hErr).2) (le_sub_iff_add_le.mp hHi))
-
-private theorem exp_neg_le_inv_of_le {x c : ℝ} (hc : 0 < c) (h : c ≤ Real.exp x) :
-    Real.exp (-x) ≤ 1 / c := by
-  rw [Real.exp_neg, inv_eq_one_div]; exact one_div_le_one_div_of_le hc h
-
-private theorem b64_mul_pos_interval (a b : Binary64) (ha : a.Finite) (hb : b.Finite)
-    (lo hi : ℚ) {aLo aHi bLo bHi : ℚ}
-    (ha0 : 0 ≤ aLo) (hb0 : 0 ≤ bLo)
-    (haLo : aLo ≤ numerical64 a) (haHi : numerical64 a ≤ aHi)
-    (hbLo : bLo ≤ numerical64 b) (hbHi : numerical64 b ≤ bHi)
-    (hProd : aHi * bHi ≤ 65536)
-    (hLo : lo + 1 / 1000000000 ≤ aLo * bLo)
-    (hHi : aHi * bHi + 1 / 1000000000 ≤ hi) :
-    (a.mul b).Finite ∧ lo ≤ numerical64 (a.mul b) ∧ numerical64 (a.mul b) ≤ hi := by
-  have haNN : 0 ≤ numerical64 a := qtr ha0 haLo
-  have hbNN : 0 ≤ numerical64 b := qtr hb0 hbLo
-  have hMHi : numerical64 a * numerical64 b ≤ aHi * bHi :=
-    mul_le_mul haHi hbHi hbNN (qtr haNN haHi)
-  have hMLo : aLo * bLo ≤ numerical64 a * numerical64 b := mul_le_mul haLo hbLo hb0 haNN
-  have hM := binary64_mul_finite_error a b ha hb
-    (by rw [abs_of_nonneg (mul_nonneg haNN hbNN)]; exact qtr hMHi hProd)
-  have hB := abs_le.mp (qtr hM.2 dynK1.2.1.2.2)
-  have h1 : numerical64 a * numerical64 b - 1 / 1000000000 ≤ numerical64 (a.mul b) := by
-    rw [← neg_add_eq_sub]; exact le_sub_iff_add_le.mp hB.1
-  exact ⟨hM.1, qtr (le_sub_iff_add_le.mpr (qtr hLo hMLo)) h1,
-    qtr (sub_le_iff_le_add'.mp hB.2) (qtr (qadd hMHi le_rfl) hHi)⟩
-
-private theorem exp_taylor4_ge (x : ℝ) (hx : 0 ≤ x) :
-    1 + x + x ^ 2 / 2 + x ^ 3 / 6 + x ^ 4 / 24 ≤ Real.exp x := by
-  have h := Real.sum_le_exp_of_nonneg hx 5
-  rw [Finset.sum_range_succ, Finset.sum_range_succ, Finset.sum_range_succ,
-    Finset.sum_range_succ, Finset.sum_range_succ, Finset.sum_range_zero, zero_add] at h
-  change (((x ^ 0 / ((Nat.factorial 0 : Nat) : ℝ) + x ^ 1 / ((Nat.factorial 1 : Nat) : ℝ)) +
-    x ^ 2 / ((Nat.factorial 2 : Nat) : ℝ)) + x ^ 3 / ((Nat.factorial 3 : Nat) : ℝ)) +
-    x ^ 4 / ((Nat.factorial 4 : Nat) : ℝ) ≤ Real.exp x at h
-  have hf2 : ((Nat.factorial 2 : Nat) : ℝ) = 2 := by
-    change ((2 : Nat) : ℝ) = 2; exact Nat.cast_ofNat
-  have hf3 : ((Nat.factorial 3 : Nat) : ℝ) = 6 := by
-    change ((6 : Nat) : ℝ) = 6; exact Nat.cast_ofNat
-  have hf4 : ((Nat.factorial 4 : Nat) : ℝ) = 24 := by
-    change ((24 : Nat) : ℝ) = 24; exact Nat.cast_ofNat
-  rw [show ((Nat.factorial 0 : Nat) : ℝ) = 1 from Nat.cast_one,
-    show ((Nat.factorial 1 : Nat) : ℝ) = 1 from Nat.cast_one,
-    hf2, hf3, hf4, pow_zero, pow_one, div_one, div_one] at h
-  exact h
-
-private theorem r_cast_taylor3_div (x d : ℚ) :
-    ((1 - x / d + (x / d) ^ 2 / 2 - (x / d) ^ 3 / 6 : ℚ) : ℝ) =
-      1 - (x : ℝ) / (d : ℝ) + ((x : ℝ) / (d : ℝ)) ^ 2 / 2 - ((x : ℝ) / (d : ℝ)) ^ 3 / 6 := by
-  rw [rc_sub, rc_add, rc_sub, rc_1, rc_div, rc_div, rc_div, rc_pow, rc_pow, rc_div,
-    Rat.cast_ofNat, Rat.cast_ofNat]
-
-private theorem r_cast_taylor4_div (x d : ℚ) :
-    ((1 + x / d + (x / d) ^ 2 / 2 + (x / d) ^ 3 / 6 + (x / d) ^ 4 / 24 : ℚ) : ℝ) =
-      1 + (x : ℝ) / (d : ℝ) + ((x : ℝ) / (d : ℝ)) ^ 2 / 2 +
-        ((x : ℝ) / (d : ℝ)) ^ 3 / 6 + ((x : ℝ) / (d : ℝ)) ^ 4 / 24 := by
-  rw [rc_add, rc_add, rc_add, rc_add, rc_1, rc_div, rc_div, rc_div, rc_div, rc_pow, rc_pow,
-    rc_pow, rc_div, Rat.cast_ofNat, Rat.cast_ofNat, Rat.cast_ofNat]
-
-private theorem exp_neg_lower_pow16 {x : ℝ} {xHi q1 q4 : ℚ}
-    (hxLe : x ≤ (xHi : ℝ)) (hxHiNN : 0 ≤ xHi) (hq1NN : 0 ≤ q1) (hq4NN : 0 ≤ q4)
-    (hq1 : q1 ≤ 1 - (xHi / 16) + (xHi / 16) ^ 2 / 2 - (xHi / 16) ^ 3 / 6)
-    (hq4 : q4 ≤ q1 ^ 4) :
-    ((q4 ^ 4 : ℚ) : ℝ) ≤ Real.exp (-x) := by
-  have hStep : (q1 : ℝ) ≤ Real.exp (-((xHi : ℝ) / 16)) :=
-    rtr (rle (q_le_to_r hq1) (by rw [r_cast_taylor3_div xHi 16, Rat.cast_ofNat]))
-      (exp_neg_taylor3_le (rdiv_nn (q_nn_to_r hxHiNN) r_0_le_16))
-  have hP4 : (q4 : ℝ) ≤ Real.exp (-((xHi : ℝ) / 4)) :=
-    r_exp_pow_step 4 hq1NN hStep hq4 (by
-      rw [mul_neg]; exact congrArg Neg.neg (r_mul_div_nat (n := 4) (m := 4)
-        (by rw [Nat.cast_ofNat]; exact four_ne_zero) (xHi : ℝ)))
-  have hP16 : ((q4 ^ 4 : ℚ) : ℝ) ≤ Real.exp (-(xHi : ℝ)) :=
-    r_exp_pow_step 4 hq4NN hP4 le_rfl (by
-      rw [mul_neg]; exact congrArg Neg.neg (r_mul_div_self_nat (n := 4)
-        (by rw [Nat.cast_ofNat]; exact four_ne_zero) (xHi : ℝ)))
-  exact rtr hP16 (Real.exp_le_exp.mpr (neg_le_neg hxLe))
-
-private theorem exp_neg_upper_pow16 {x : ℝ} {xLo p1 p4 : ℚ}
-    (hxGe : (xLo : ℝ) ≤ x) (hxLoNN : 0 ≤ xLo) (hp1Pos : 0 < p1) (hp4Pos : 0 < p4)
-    (hp1 : p1 ≤ 1 + (xLo / 16) + (xLo / 16) ^ 2 / 2 + (xLo / 16) ^ 3 / 6 + (xLo / 16) ^ 4 / 24)
-    (hp4 : p4 ≤ p1 ^ 4) :
-    Real.exp (-x) ≤ 1 / ((p4 ^ 4 : ℚ) : ℝ) := by
-  have hStep : (p1 : ℝ) ≤ Real.exp ((xLo : ℝ) / 16) :=
-    rtr (rle (q_le_to_r hp1) (by rw [r_cast_taylor4_div xLo 16, Rat.cast_ofNat]))
-      (exp_taylor4_ge _ (rdiv_nn (q_nn_to_r hxLoNN) r_0_le_16))
-  have hP4 : (p4 : ℝ) ≤ Real.exp ((xLo : ℝ) / 4) :=
-    r_exp_pow_step 4 (le_of_lt hp1Pos) hStep hp4
-      (r_mul_div_nat (n := 4) (m := 4) (by rw [Nat.cast_ofNat]; exact four_ne_zero) (xLo : ℝ))
-  have hP16 : ((p4 ^ 4 : ℚ) : ℝ) ≤ Real.exp x :=
-    rtr (r_exp_pow_step 4 (le_of_lt hp4Pos) hP4 le_rfl
-      (r_mul_div_self_nat (n := 4) (by rw [Nat.cast_ofNat]; exact four_ne_zero) (xLo : ℝ)))
-      (Real.exp_le_exp.mpr hxGe)
-  exact exp_neg_le_inv_of_le (q_pos_to_r (pow_pos hp4Pos 4)) hP16
-
-private theorem exp_neg_lower_pow32 {x : ℝ} {xHi q1 q4 q16 : ℚ}
-    (hxLe : x ≤ (xHi : ℝ)) (hxHiNN : 0 ≤ xHi)
-    (hq1NN : 0 ≤ q1) (hq4NN : 0 ≤ q4) (hq16NN : 0 ≤ q16)
-    (hq1 : q1 ≤ 1 - (xHi / 32) + (xHi / 32) ^ 2 / 2 - (xHi / 32) ^ 3 / 6)
-    (hq4 : q4 ≤ q1 ^ 4) (hq16 : q16 ≤ q4 ^ 4) :
-    ((q16 ^ 2 : ℚ) : ℝ) ≤ Real.exp (-x) := by
-  have hHalf : ((q4 ^ 4 : ℚ) : ℝ) ≤ Real.exp (-(x / 2)) :=
-    exp_neg_lower_pow16 (xHi := xHi / 2)
-      (by rw [rc_div, Rat.cast_ofNat]; exact rdiv_r hxLe r_0_le_2)
-      (div_nonneg hxHiNN dynK1.1.1.1.1) hq1NN hq4NN
-      (by
-        have hEq : xHi / 2 / 16 = xHi / 32 := by
-          rw [div_div, show (2 : ℚ) * 16 = 32 from by
-            change ((2 : Nat) : ℚ) * ((16 : Nat) : ℚ) = ((32 : Nat) : ℚ); rw [← Nat.cast_mul]]
-        rwa [hEq]) hq4
-  exact r_exp_pow_step 2 hq16NN (rtr (q_le_to_r hq16) hHalf) le_rfl (by
-    rw [mul_neg]; exact congrArg Neg.neg
-      (r_mul_div_self_nat (n := 2) (by rw [Nat.cast_ofNat]; exact two_ne_zero) x))
-
-private theorem exp_neg_upper_pow32 {x : ℝ} {xLo p1 p4 p16 : ℚ}
-    (hxGe : (xLo : ℝ) ≤ x) (hxLoNN : 0 ≤ xLo)
-    (hp1Pos : 0 < p1) (hp4Pos : 0 < p4) (hp16Pos : 0 < p16)
-    (hp1 : p1 ≤ 1 + (xLo / 32) + (xLo / 32) ^ 2 / 2 + (xLo / 32) ^ 3 / 6 + (xLo / 32) ^ 4 / 24)
-    (hp4 : p4 ≤ p1 ^ 4) (hp16 : p16 ≤ p4 ^ 4) :
-    Real.exp (-x) ≤ 1 / ((p16 ^ 2 : ℚ) : ℝ) := by
-  have hStep : (p1 : ℝ) ≤ Real.exp ((xLo : ℝ) / 32) :=
-    rtr (rle (q_le_to_r hp1) (by rw [r_cast_taylor4_div xLo 32, Rat.cast_ofNat]))
-      (exp_taylor4_ge _ (rdiv_nn (q_nn_to_r hxLoNN) r_0_le_32))
-  have hP4 : (p4 : ℝ) ≤ Real.exp ((xLo : ℝ) / 8) :=
-    r_exp_pow_step 4 (le_of_lt hp1Pos) hStep hp4
-      (r_mul_div_nat (n := 4) (m := 8) (by rw [Nat.cast_ofNat]; exact four_ne_zero) (xLo : ℝ))
-  have hP16 : (p16 : ℝ) ≤ Real.exp ((xLo : ℝ) / 2) :=
-    r_exp_pow_step 4 (le_of_lt hp4Pos) hP4 hp16
-      (r_mul_div_nat (n := 4) (m := 2) (by rw [Nat.cast_ofNat]; exact four_ne_zero) (xLo : ℝ))
-  have hP32 : ((p16 ^ 2 : ℚ) : ℝ) ≤ Real.exp x :=
-    rtr (r_exp_pow_step 2 (le_of_lt hp16Pos) hP16 le_rfl
-      (r_mul_div_self_nat (n := 2) (by rw [Nat.cast_ofNat]; exact two_ne_zero) (xLo : ℝ)))
-      (Real.exp_le_exp.mpr hxGe)
-  exact exp_neg_le_inv_of_le (q_pos_to_r (pow_pos hp16Pos 2)) hP32
-
-structure UnitDynCert where
-  expLo : ℚ
-  expHi : ℚ
-  nuLo : ℚ
-  nuHi : ℚ
-  rq1 : ℚ
-  rq4 : ℚ
-  rLo : ℚ
-  rp1 : ℚ
-  rp4 : ℚ
-  rHi : ℚ
-  gLo : ℚ
-  gHi : ℚ
-  phiLo : ℚ
-  phiHi : ℚ
-  eq1 : ℚ
-  eq4 : ℚ
-  eq16 : ℚ
-  sHi : ℚ
-  ep1 : ℚ
-  ep4 : ℚ
-  ep16 : ℚ
-  sLo : ℚ
-  sqLoMid : ℚ
-  sqHiMid : ℚ
-  gamLo : ℚ
-  gamHi : ℚ
-
-def v2UnitDynCert : Fin 8 → UnitDynCert
-  | ⟨0, _⟩ => ⟨89623 / 20000, 224163 / 50000, 44811 / 10000, 44833 / 10000,
-      37769 / 50000, 16279 / 50000, 7 / 625, 827 / 625, 6131 / 2000, 57 / 5000,
-      11 / 1000, 57 / 5000, 7 / 5000, 1 / 625,
-      37769 / 50000, 16279 / 50000, 1123 / 100000, 9999 / 10000,
-      827 / 625, 6131 / 2000, 4415453 / 50000, 4999 / 5000,
-      99989 / 100000, 19999 / 20000, 4999 / 5000, 1⟩
-  | ⟨1, _⟩ => ⟨135903 / 50000, 67973 / 25000, 1359 / 500, 2719 / 1000,
-      5273 / 6250, 10133 / 20000, 329 / 5000, 23703 / 20000, 49321 / 25000, 661 / 10000,
-      651 / 10000, 657 / 10000, 87 / 10000, 23 / 2500,
-      5273 / 6250, 10133 / 20000, 6589 / 100000, 9957 / 10000,
-      23703 / 20000, 49321 / 25000, 757421 / 50000, 2489 / 2500,
-      99779 / 100000, 19957 / 20000, 9977 / 10000, 9979 / 10000⟩
-  | ⟨2, _⟩ => ⟨32973 / 20000, 41223 / 25000, 8243 / 5000, 1649 / 1000,
-      45103 / 50000, 16553 / 25000, 1921 / 10000, 110853 / 100000, 37751 / 25000, 481 / 2500,
-      1901 / 10000, 1911 / 10000, 51 / 2000, 133 / 5000,
-      45103 / 50000, 16553 / 25000, 19219 / 100000, 9631 / 10000,
-      110853 / 100000, 37751 / 25000, 25997 / 5000, 963 / 1000,
-      24533 / 25000, 49069 / 50000, 9813 / 10000, 4907 / 5000⟩
-  | ⟨3, _⟩ => ⟨321 / 250, 12841 / 10000, 12839 / 10000, 6421 / 5000,
-      92287 / 100000, 72537 / 100000, 173 / 625, 21671 / 20000, 68923 / 50000, 277 / 1000,
-      137 / 500, 2751 / 10000, 23 / 625, 383 / 10000,
-      92287 / 100000, 72537 / 100000, 6921 / 25000, 4617 / 5000,
-      21671 / 20000, 68923 / 50000, 361057 / 100000, 577 / 625,
-      96083 / 100000, 48047 / 50000, 1201 / 1250, 961 / 1000⟩
-  | ⟨4, _⟩ => ⟨30323 / 50000, 3791 / 6250, 379 / 625, 3033 / 5000,
-      96279 / 100000, 42963 / 50000, 5451 / 10000, 51931 / 50000, 58183 / 50000, 2727 / 5000,
-      1349 / 2500, 677 / 1250, 181 / 2500, 753 / 10000,
-      96279 / 100000, 42963 / 50000, 3407 / 6250, 7029 / 10000,
-      51931 / 50000, 58183 / 50000, 183359 / 100000, 281 / 400,
-      16763 / 20000, 524 / 625, 8381 / 10000, 1677 / 2000⟩
-  | ⟨5, _⟩ => ⟨36779 / 100000, 36791 / 100000, 3677 / 10000, 46 / 125,
-      48863 / 50000, 91209 / 100000, 173 / 250, 25581 / 25000, 877 / 800, 277 / 400,
-      137 / 200, 6877 / 10000, 23 / 250, 239 / 2500,
-      48863 / 50000, 91209 / 100000, 69207 / 100000, 5211 / 10000,
-      25581 / 25000, 877 / 800, 144423 / 100000, 1041 / 2000,
-      14429 / 20000, 18047 / 25000, 3607 / 5000, 7219 / 10000⟩
-  | ⟨6, _⟩ => ⟨4461 / 20000, 5579 / 25000, 223 / 1000, 279 / 1250,
-      49307 / 50000, 9457 / 10000, 3999 / 5000, 101403 / 100000, 105731 / 100000, 4001 / 5000,
-      3959 / 5000, 3973 / 5000, 1063 / 10000, 221 / 2000,
-      49307 / 50000, 9457 / 10000, 15997 / 20000, 3603 / 10000,
-      101403 / 100000, 105731 / 100000, 124971 / 100000, 3597 / 10000,
-      29987 / 50000, 2401 / 4000, 5997 / 10000, 6003 / 10000⟩
-  | ⟨7, _⟩ => ⟨8203 / 100000, 8211 / 100000, 41 / 500, 411 / 5000,
-      99487 / 100000, 97963 / 100000, 9209 / 10000, 100513 / 100000, 102067 / 100000, 1843 / 2000,
-      2279 / 2500, 9151 / 10000, 153 / 1250, 159 / 1250,
-      99487 / 100000, 97963 / 100000, 92097 / 100000, 1519 / 10000,
-      100513 / 100000, 102067 / 100000, 108527 / 100000, 1509 / 10000,
-      7769 / 20000, 1559 / 4000, 971 / 2500, 1949 / 5000⟩
-
-private abbrev dynSpec1 (c : UnitDynCert) : Prop :=
-  (((0 ≤ c.nuLo ∧ c.nuHi ≤ 5) ∧
-    (c.nuLo + 1 / 1000000 ≤ c.expLo ∧ c.expHi ≤ c.nuHi - 1 / 1000000)) ∧
-   (((2 : ℚ) ^ (-41 : Int) * c.expHi ≤ 1 / 1000000 ∧ 0 ≤ c.rq1) ∧ (0 ≤ c.rq4 ∧ 0 ≤ c.rLo))) ∧
-  (((c.rHi ≤ 1 ∧ c.rq1 ≤ 1 - c.nuHi / 16 + (c.nuHi / 16) ^ 2 / 2 - (c.nuHi / 16) ^ 3 / 6) ∧
-    (c.rq4 ≤ c.rq1 ^ 4 ∧ c.rLo + 1 / 100000000 ≤ c.rq4 ^ 4)) ∧
-   (((0 < c.rp1 ∧ 0 < c.rp4) ∧ c.rp1 ≤ 1 + c.nuLo / 16 + (c.nuLo / 16) ^ 2 / 2 +
-     (c.nuLo / 16) ^ 3 / 6 + (c.nuLo / 16) ^ 4 / 24) ∧
-    (c.rp4 ≤ c.rp1 ^ 4 ∧ 1 ≤ (c.rHi - 1 / 100000000) * c.rp4 ^ 4)))
-
-private abbrev dynSpec2 (c : UnitDynCert) : Prop :=
-  let twoNuLo := 2 * c.nuLo - 1 / 1000000
-  let twoNuHi := 2 * c.nuHi + 1 / 1000000
-  (((c.gLo + 1 / 1000000000 ≤ c.rLo * (990 / 1000) ∧
-     c.rHi * (993 / 1000) + 1 / 1000000000 ≤ c.gHi) ∧
-    (c.phiLo + 1 / 1000000000 ≤ c.rLo * (133 / 1000) ∧
-     c.rHi * (138 / 1000) + 1 / 1000000000 ≤ c.phiHi)) ∧
-   ((0 ≤ twoNuLo ∧ 0 ≤ c.eq1) ∧ (0 ≤ c.eq4 ∧ 0 ≤ c.eq16))) ∧
-  (((c.eq1 ≤ 1 - twoNuHi / 32 + (twoNuHi / 32) ^ 2 / 2 - (twoNuHi / 32) ^ 3 / 6 ∧
-     c.eq4 ≤ c.eq1 ^ 4) ∧
-    (c.eq16 ≤ c.eq4 ^ 4 ∧ 1 - c.eq16 ^ 2 + 1 / 100000000 ≤ c.sHi)) ∧
-   ((0 < c.ep1 ∧ 0 < c.ep4) ∧ 0 < c.ep16))
-
-private abbrev dynSpec3 (c : UnitDynCert) : Prop :=
-  let twoNuLo := 2 * c.nuLo - 1 / 1000000
-  (((c.ep1 ≤ 1 + twoNuLo / 32 + (twoNuLo / 32) ^ 2 / 2 +
-       (twoNuLo / 32) ^ 3 / 6 + (twoNuLo / 32) ^ 4 / 24 ∧ c.ep4 ≤ c.ep1 ^ 4) ∧
-    (c.ep16 ≤ c.ep4 ^ 4 ∧ 1 ≤ (1 - c.sLo - 1 / 100000000) * c.ep16 ^ 2)) ∧
-   (((2 : ℚ) ^ (-10 : Int) ≤ c.sLo ∧ c.sHi ≤ 1) ∧ (0 ≤ c.sqLoMid ∧ c.sqLoMid ^ 2 ≤ c.sLo))) ∧
-  (((0 ≤ c.sqHiMid ∧ c.sHi ≤ c.sqHiMid ^ 2) ∧ (2 : ℚ) ^ (-33 : Int) * c.sqHiMid ≤ 1 / 1000000000) ∧
-   (c.gamLo + 1 / 1000000000 ≤ c.sqLoMid ∧ c.sqHiMid + 1 / 1000000000 ≤ c.gamHi))
-
-private theorem v2DynSpec1_ok : ∀ u : Fin 8, dynSpec1 (v2UnitDynCert u) := by decide +kernel
-private theorem v2DynSpec2_ok : ∀ u : Fin 8, dynSpec2 (v2UnitDynCert u) := by decide +kernel
-private theorem v2DynSpec3_ok : ∀ u : Fin 8, dynSpec3 (v2UnitDynCert u) := by decide +kernel
-
-private theorem rtu_dyn_tail_cert (c : UnitDynCert)
-    (h1 : dynSpec1 c) (h2 : dynSpec2 c) (h3 : dynSpec3 c)
-    (nu theta : Binary64) (hNuF : nu.Finite) (hThF : theta.Finite)
-    (hNuLo : c.nuLo ≤ numerical64 nu) (hNuHi : numerical64 nu ≤ c.nuHi)
-    (hThLo : (1339 / 10000 : ℚ) ≤ numerical64 theta) (hThHi : numerical64 theta ≤ 1371 / 10000) :
-    let r := PortableTrig.expWide64 nu.negate
-    let sc := PortableTrig.sincosWide theta
-    let s := PortableTrig.expm1NegWide (PortableTrig.two64.mul nu)
-    (r.mul sc.1).Finite ∧ c.gLo ≤ numerical64 (r.mul sc.1) ∧ numerical64 (r.mul sc.1) ≤ c.gHi ∧
-    (r.mul sc.2).Finite ∧ c.phiLo ≤ numerical64 (r.mul sc.2) ∧ numerical64 (r.mul sc.2) ≤ c.phiHi ∧
-    (PortableTrig.sqrtWide s).Finite ∧
-    c.gamLo ≤ numerical64 (PortableTrig.sqrtWide s) ∧
-    numerical64 (PortableTrig.sqrtWide s) ≤ c.gamHi := by
-  have hNegNuF := binary64_negate_finite nu hNuF
-  have hNegNuV := binary64_negate_numerical nu hNuF
-  have hNuNN : 0 ≤ numerical64 nu := qtr h1.1.1.1.1 hNuLo
-  have hR := expWide64_rel_error nu.negate hNegNuF
-    (by rw [hNegNuV]; exact qtr dynK2.1.1.2.2.1 (neg_le_neg (qtr hNuHi h1.1.1.1.2)))
-    (by rw [hNegNuV]; exact qtr (neg_le_neg hNuNN) dynK2.1.1.2.2.2)
-  let r := PortableTrig.expWide64 nu.negate
-  have hExpNegNuLo : ((c.rq4 ^ 4 : ℚ) : ℝ) ≤ Real.exp (-(numerical64 nu : ℝ)) :=
-    exp_neg_lower_pow16 (q_le_to_r hNuHi) (qtr h1.1.1.1.1 (qtr hNuLo hNuHi))
-      h1.1.2.1.2 h1.1.2.2.1 h1.2.1.1.2 h1.2.1.2.1
-  have hExpNegNuHiInv : Real.exp (-(numerical64 nu : ℝ)) ≤ 1 / ((c.rp4 ^ 4 : ℚ) : ℝ) :=
-    exp_neg_upper_pow16 (q_le_to_r hNuLo) h1.1.1.1.1 h1.2.2.1.1.1 h1.2.2.1.1.2
-      h1.2.2.1.2 h1.2.2.2.1
-  have hExpNegNuHi : Real.exp (-(numerical64 nu : ℝ)) ≤ ((c.rHi - 1 / 100000000 : ℚ) : ℝ) := by
-    have hInv : 1 / ((c.rp4 ^ 4 : ℚ) : ℝ) ≤ ((c.rHi - 1 / 100000000 : ℚ) : ℝ) := by
-      rw [div_le_iff₀ (q_pos_to_r (pow_pos h1.2.2.1.1.2 4))]
-      have hC := q_le_to_r h1.2.2.2.2; rwa [rc_mul, rc_1] at hC
-    exact rtr hExpNegNuHiInv hInv
-  have h1e9Eq : (1 / 1000000000 : ℝ) = ((1 / 1000000000 : ℚ) : ℝ) := by
-    rw [rc_div, rc_1, Rat.cast_ofNat]
-  have hRErr : |(numerical64 r : ℝ) - Real.exp (-(numerical64 nu : ℝ))| ≤
-      ((1 / 100000000 : ℚ) : ℝ) := by
-    have h := hR.2.2; rw [hNegNuV, Rat.cast_neg, h1e9Eq] at h
-    exact rtr h (rtr (rmul_l (Real.exp_le_one_iff.mpr (neg_nonpos.mpr (q_nn_to_r hNuNN)))
-      (q_nn_to_r dynK2.1.2.1.1.1)) (rel (mul_one _) (q_le_to_r dynK2.1.2.1.1.2)))
-  have hRLo : c.rLo ≤ numerical64 r :=
-    q_le_of_r_abs hRErr (rtr (q_le_to_r h1.2.1.2.2) hExpNegNuLo)
-  have hRHi : numerical64 r ≤ c.rHi := q_ge_of_r_abs hRErr hExpNegNuHi
-  have hThLoR : ((1339 / 10000 : ℚ) : ℝ) ≤ (numerical64 theta : ℝ) := q_le_to_r hThLo
-  have hThHiR : (numerical64 theta : ℝ) ≤ ((1371 / 10000 : ℚ) : ℝ) := q_le_to_r hThHi
-  have hThNN : (0 : ℝ) ≤ (numerical64 theta : ℝ) := rtr (q_nn_to_r dynK2.1.2.1.2.1) hThLoR
-  have hThLe14 : (numerical64 theta : ℝ) ≤ ((14 / 100 : ℚ) : ℝ) :=
-    rtr hThHiR (q_le_to_r dynK2.1.2.1.2.2)
-  have hSC := sincosWide_error_and_unit_circle theta hThF
-    (rel (abs_of_nonneg hThNN)
-      (rtr hThHiR (rle (q_le_to_r dynK2.1.2.2.1.1) (Rat.cast_ofNat (α := ℝ) 32768))))
-  have hTrig := sin_cos_small_bounds hThNN (rtr hThHiR (rle (q_le_to_r dynK2.1.2.2.1.2) rc_1))
-  let sc := PortableTrig.sincosWide theta
-  have hSinLoR : ((1334 / 10000 : ℚ) : ℝ) ≤ Real.sin (numerical64 theta : ℝ) := by
-    have h1 := sub_le_sub hThLoR (rdiv_r (rpow_l hThNN hThLe14 3) r_0_le_6)
-    have hQ : ((1334 / 10000 : ℚ) : ℝ) ≤
-        ((1339 / 10000 : ℚ) : ℝ) - ((14 / 100 : ℚ) : ℝ) ^ 3 / 6 :=
-      rle (q_le_to_r dynK2.1.2.2.2.1) (by rw [rc_sub]; congr 1; rw [rc_div, rc_pow, Rat.cast_ofNat])
-    exact rtr hQ (rtr h1 hTrig.2.2.1)
-  have hCosLoR : ((9902 / 10000 : ℚ) : ℝ) ≤ Real.cos (numerical64 theta : ℝ) := by
-    have h1 := rsub_l (rdiv_r (rpow_l hThNN hThLe14 2) r_0_le_2) (1 : ℝ)
-    have hQ : ((9902 / 10000 : ℚ) : ℝ) ≤ 1 - ((14 / 100 : ℚ) : ℝ) ^ 2 / 2 :=
-      rle (q_le_to_r dynK2.1.2.2.2.2) (by rw [rc_sub, rc_1, rc_div, rc_pow, Rat.cast_ofNat])
-    exact rtr hQ (rtr h1 hTrig.1)
-  have hCosHiR : Real.cos (numerical64 theta : ℝ) ≤ ((992 / 1000 : ℚ) : ℝ) := by
-    have hCosSq : Real.cos (numerical64 theta : ℝ) ^ 2 ≤ ((992 / 1000 : ℚ) : ℝ) ^ 2 := by
-      rw [eq_sub_of_add_eq' (Real.sin_sq_add_cos_sq (numerical64 theta : ℝ))]
-      have hQ := q_le_to_r dynK2.2.1.1.1.2; rw [rc_sub, rc_1, rc_pow, rc_pow] at hQ
-      exact rtr (rsub_l (rpow_l (q_nn_to_r dynK2.2.1.1.1.1) hSinLoR 2) 1) hQ
-    exact le_of_sq_le_sq hCosSq (q_nn_to_r dynK2.2.1.1.2.1)
-  have hSCEps : (1 / 1000000000 : ℝ) ≤ ((1 / 100000000 : ℚ) : ℝ) :=
-    h1e9Eq.symm ▸ q_le_to_r dynK2.1.2.1.1.2
-  have hCosLo : (990 / 1000 : ℚ) ≤ numerical64 sc.1 :=
-    q_le_of_r_abs (rtr hSC.2.2.1 hSCEps) (rtr (q_le_to_r dynK2.2.1.1.2.2) hCosLoR)
-  have hCosHi : numerical64 sc.1 ≤ 993 / 1000 :=
-    q_ge_of_r_abs (rtr hSC.2.2.1 hSCEps) (rtr hCosHiR (q_le_to_r dynK2.2.1.2.1.1))
-  have hSinLo : (133 / 1000 : ℚ) ≤ numerical64 sc.2 :=
-    q_le_of_r_abs (rtr hSC.2.2.2.1 hSCEps) (rtr (q_le_to_r dynK2.2.1.2.1.2) hSinLoR)
-  have hSinHi : numerical64 sc.2 ≤ 138 / 1000 :=
-    q_ge_of_r_abs (rtr hSC.2.2.2.1 hSCEps)
-      (rtr hTrig.2.2.2 (rtr hThHiR (q_le_to_r dynK2.2.1.2.2.1)))
-  have hGM := b64_mul_pos_interval r sc.1 hR.1 hSC.1 c.gLo c.gHi
-    h1.1.2.2.2 dynK2.2.1.2.2.2 hRLo hRHi hCosLo hCosHi
-    (qtr (qmul_r h1.2.1.1.1 dynK2.2.2.1.1.1) dynK2.2.2.1.1.2) h2.1.1.1.1 h2.1.1.1.2
-  have hPM := b64_mul_pos_interval r sc.2 hR.1 hSC.2.1 c.phiLo c.phiHi
-    h1.1.2.2.2 dynK2.2.2.1.2.1 hRLo hRHi hSinLo hSinHi
-    (qtr (qmul_r h1.2.1.1.1 dynK2.2.2.1.2.2.1) dynK2.2.2.1.2.2.2) h2.1.1.2.1 h2.1.1.2.2
-  have h2Nu := b64_mul_pos_interval PortableTrig.two64 nu b64_two_fin hNuF
-    (2 * c.nuLo - 1 / 1000000) (2 * c.nuHi + 1 / 1000000)
-    dynK1.1.1.1.1 h1.1.1.1.1 (le_of_eq b64_two_num.symm) (le_of_eq b64_two_num) hNuLo hNuHi
-    (qtr (qmul_l h1.1.1.1.2 dynK1.1.1.1.1) dynK2.2.2.2.1.1)
-    (by rw [sub_add_eq_add_sub, sub_le_iff_le_add]; exact qadd le_rfl dynK1.2.2.2.2)
-    (qadd le_rfl dynK1.2.2.2.2)
-  let twoNu := PortableTrig.two64.mul nu
-  have hS := expm1NegWide_error twoNu h2Nu.1 (qtr h2.1.2.1.1 h2Nu.2.1)
-  let s := PortableTrig.expm1NegWide twoNu
-  have hSErr : |(numerical64 s : ℝ) - (1 - Real.exp (-(numerical64 twoNu : ℝ)))| ≤
-      ((1 / 100000000 : ℚ) : ℝ) :=
-    (show (1 / 100000000 : ℝ) = ((1 / 100000000 : ℚ) : ℝ) by
-      rw [rc_div, rc_1, Rat.cast_ofNat]) ▸ hS.2.2.2
-  have hExp2Lo : ((c.eq16 ^ 2 : ℚ) : ℝ) ≤ Real.exp (-(numerical64 twoNu : ℝ)) :=
-    exp_neg_lower_pow32 (q_le_to_r h2Nu.2.2) (qtr h2.1.2.1.1 (qtr h2Nu.2.1 h2Nu.2.2))
-      h2.1.2.1.2 h2.1.2.2.1 h2.1.2.2.2 h2.2.1.1.1 h2.2.1.1.2 h2.2.1.2.1
-  have hExp2HiInv : Real.exp (-(numerical64 twoNu : ℝ)) ≤ 1 / ((c.ep16 ^ 2 : ℚ) : ℝ) :=
-    exp_neg_upper_pow32 (q_le_to_r h2Nu.2.1) h2.1.2.1.1 h2.2.2.1.1 h2.2.2.1.2 h2.2.2.2
-      h3.1.1.1.1 h3.1.1.1.2 h3.1.1.2.1
-  have hSLoR : (c.sLo : ℝ) ≤ (numerical64 s : ℝ) := by
-    have hExpHi : Real.exp (-(numerical64 twoNu : ℝ)) ≤
-        ((1 - c.sLo - 1 / 100000000 : ℚ) : ℝ) := by
-      have hInv : 1 / ((c.ep16 ^ 2 : ℚ) : ℝ) ≤ ((1 - c.sLo - 1 / 100000000 : ℚ) : ℝ) := by
-        rw [div_le_iff₀ (q_pos_to_r (pow_pos h2.2.2.2 2))]
-        have hC := q_le_to_r h3.1.1.2.2; rwa [rc_mul, rc_1] at hC
-      exact rtr hExp2HiInv hInv
-    have hSub := rsub_r (rsub_l hExpHi (1 : ℝ)) ((1 / 100000000 : ℚ) : ℝ)
-    have hLow : 1 - Real.exp (-(numerical64 twoNu : ℝ)) - ((1 / 100000000 : ℚ) : ℝ) ≤
-        (numerical64 s : ℝ) := by
-      rw [← neg_add_eq_sub]; exact le_sub_iff_add_le.mp (abs_le.mp hSErr).1
-    have hEq : (c.sLo : ℝ) =
-        1 - ((1 - c.sLo - 1 / 100000000 : ℚ) : ℝ) - ((1 / 100000000 : ℚ) : ℝ) := by
-      rw [rc_sub, rc_sub, rc_1, sub_sub_eq_add_sub, sub_right_comm, add_sub_cancel_right,
-        sub_sub_cancel]
-    exact hEq ▸ rtr hSub hLow
-  have hSHiR : (numerical64 s : ℝ) ≤ (c.sHi : ℝ) := by
-    have hQ := q_le_to_r h2.2.1.2.2; rw [rc_add, rc_sub, rc_1] at hQ
-    exact rtr (sub_le_iff_le_add'.mp (abs_le.mp hSErr).2)
-      (rtr (radd (rsub_l hExp2Lo (1 : ℝ)) le_rfl) hQ)
-  have hG := sqrtWide_normal_error s hS.1
-    (rtr (zpow_le_zpow_right₀ one_le_two (by decide))
-      (rtr (rel (r_zpow_cast (-10)).symm (q_le_to_r h3.1.2.1.1)) hSLoR))
-    (rtr hSHiR (rtr (rle (q_le_to_r h3.1.2.1.2) rc_1)
-      (rel (zpow_zero (2 : ℝ)).symm (zpow_le_zpow_right₀ one_le_two (by decide)))))
-  have hSqrtLo : (c.sqLoMid : ℝ) ≤ Real.sqrt (numerical64 s : ℝ) :=
-    rel (Real.sqrt_sq (q_nn_to_r h3.1.2.2.1)).symm
-      (Real.sqrt_le_sqrt (rel (rc_pow _ 2).symm (rtr (q_le_to_r h3.1.2.2.2) hSLoR)))
-  have hSqrtHi : Real.sqrt (numerical64 s : ℝ) ≤ (c.sqHiMid : ℝ) :=
-    rle (Real.sqrt_le_sqrt (rtr hSHiR (rle (q_le_to_r h3.2.1.1.2) (rc_pow _ 2))))
-      (Real.sqrt_sq (q_nn_to_r h3.2.1.1.1))
-  have hGEps : |(numerical64 (PortableTrig.sqrtWide s) : ℝ) -
-      Real.sqrt (numerical64 s : ℝ)| ≤ ((1 / 1000000000 : ℚ) : ℝ) :=
-    rtr hG.2.2 (rtr (rmul_l hSqrtHi (zpow_nonneg r_0_le_2 _)) (r_cast_mul_zpow_le h3.2.1.2))
-  exact ⟨hGM.1, hGM.2.1, hGM.2.2, hPM.1, hPM.2.1, hPM.2.2, hG.1,
-    q_le_of_r_abs hGEps (rtr (q_le_to_r h3.2.2.1) hSqrtLo),
-    q_ge_of_r_abs hGEps (rtr hSqrtHi (q_le_to_r (le_sub_iff_add_le.mpr h3.2.2.2)))⟩
-
-private theorem v2InitialRtuDyn_cert_aux (u : Fin 8)
-    (hSat : Portable.expSaturation (v2InitialNuLog u.val).value = none)
-    (hExpB : ((v2UnitDynCert u).expLo : ℝ) ≤
-        Real.exp (numerical32 (v2InitialNuLog u.val).value : ℝ) ∧
-      Real.exp (numerical32 (v2InitialNuLog u.val).value : ℝ) ≤ ((v2UnitDynCert u).expHi : ℝ))
-    (h1 : dynSpec1 (v2UnitDynCert u)) (h2 : dynSpec2 (v2UnitDynCert u))
-    (h3 : dynSpec3 (v2UnitDynCert u)) :
-    let dyn := UnitDynamics.compute (v2InitialNuLog u.val) ThetaLogParam.default
-    let c := v2UnitDynCert u
-    dyn.g.Finite ∧ c.gLo ≤ numerical64 dyn.g ∧ numerical64 dyn.g ≤ c.gHi ∧
-    dyn.phi.Finite ∧ c.phiLo ≤ numerical64 dyn.phi ∧ numerical64 dyn.phi ≤ c.phiHi ∧
-    dyn.gamma.Finite ∧ c.gamLo ≤ numerical64 dyn.gamma ∧ numerical64 dyn.gamma ≤ c.gamHi := by
-  have hExpNu := exp_admitted_wide_rel_error (v2InitialNuLog u.val).value hSat
-  have hExpTh := exp_admitted_wide_rel_error ThetaLogParam.default.value rfl
-  dsimp only at hExpNu hExpTh
-  rw [← Portable.expWide_eq_spec (v2InitialNuLog u.val).value] at hExpNu
-  rw [← Portable.expWide_eq_spec ThetaLogParam.default.value] at hExpTh
-  let nu := Portable.expWide (v2InitialNuLog u.val).value
-  let theta := Portable.expWide ThetaLogParam.default.value
-  have hThVal : numerical32 ThetaLogParam.default.value = -2 := by decide +kernel
-  have hE2 := exp_neg2_tight
-  have hNuErr : |(numerical64 nu : ℝ) - Real.exp (numerical32 (v2InitialNuLog u.val).value : ℝ)| ≤
-      ((1 / 1000000 : ℚ) : ℝ) :=
-    rtr hExpNu.2.2 (rtr (rmul_l hExpB.2 (zpow_nonneg r_0_le_2 _)) (r_cast_mul_zpow_le h1.1.2.1.1))
-  have hThErr : |(numerical64 theta : ℝ) - Real.exp (-2 : ℝ)| ≤ ((1 / 1000000000 : ℚ) : ℝ) := by
-    have h := hExpTh.2.2; rw [hThVal, Rat.cast_neg, Rat.cast_ofNat] at h
-    exact rtr h (rtr (rmul_l hE2.2 (zpow_nonneg r_0_le_2 _)) (r_cast_mul_zpow_le dynK2.2.2.2.1.2))
-  dsimp only; unfold UnitDynamics.compute; dsimp only
-  exact rtu_dyn_tail_cert (v2UnitDynCert u) h1 h2 h3 nu theta hExpNu.1 hExpTh.1
-    (q_le_of_r_abs hNuErr (rtr (q_le_to_r h1.1.1.2.1) hExpB.1))
-    (q_ge_of_r_abs hNuErr (rtr hExpB.2 (q_le_to_r h1.1.1.2.2)))
-    (q_le_of_r_abs hThErr (rtr (q_le_to_r dynK2.2.2.2.2.1) hE2.1))
-    (q_ge_of_r_abs hThErr (rtr hE2.2 (q_le_to_r dynK2.2.2.2.2.2.1)))
-
-private def v2NuQuarter : Fin 8 → Bool × Nat
-  | ⟨0, _⟩ => (true, 6) | ⟨1, _⟩ => (true, 4) | ⟨2, _⟩ => (true, 2) | ⟨3, _⟩ => (true, 1)
-  | ⟨4, _⟩ => (false, 2) | ⟨5, _⟩ => (false, 4) | ⟨6, _⟩ => (false, 6) | ⟨7, _⟩ => (false, 10)
-
-private theorem v2NuInit_ok : ∀ u : Fin 8,
-    Portable.expSaturation (v2InitialNuLog u.val).value = none ∧
-    numerical32 (v2InitialNuLog u.val).value =
-      let q := v2NuQuarter u
-      if q.1 then (q.2 : ℚ) / 4 else -((q.2 : ℚ) / 4) := by decide +kernel
-
-private theorem v2NuExpQ_ok : ∀ u : Fin 8,
-    let c := v2UnitDynCert u
-    let q := v2NuQuarter u
-    if q.1 then c.expLo ≤ (12840 / 10000 : ℚ) ^ q.2 ∧ (12841 / 10000 : ℚ) ^ q.2 ≤ c.expHi
-    else (0 < c.expLo ∧ 0 < c.expHi) ∧
-      (c.expLo * (12841 / 10000 : ℚ) ^ q.2 ≤ 1 ∧ 1 ≤ c.expHi * (12840 / 10000 : ℚ) ^ q.2) := by
-  decide +kernel
-
-theorem v2InitialRtuDyn_tight_bounds (u : Fin 8) :
-    let dyn := UnitDynamics.compute (v2InitialNuLog u.val) ThetaLogParam.default
-    let c := v2UnitDynCert u
-    dyn.g.Finite ∧ c.gLo ≤ numerical64 dyn.g ∧ numerical64 dyn.g ≤ c.gHi ∧
-    dyn.phi.Finite ∧ c.phiLo ≤ numerical64 dyn.phi ∧ numerical64 dyn.phi ≤ c.phiHi ∧
-    dyn.gamma.Finite ∧ c.gamLo ≤ numerical64 dyn.gamma ∧ numerical64 dyn.gamma ≤ c.gamHi := by
-  have hInit := v2NuInit_ok u
-  have hQ := v2NuExpQ_ok u
-  refine v2InitialRtuDyn_cert_aux u hInit.1 ?_ (v2DynSpec1_ok u) (v2DynSpec2_ok u) (v2DynSpec3_ok u)
-  rw [hInit.2]
-  cases hPos : (v2NuQuarter u).1 with
-  | true =>
-    simp only [hPos, ↓reduceIte] at hQ ⊢
-    exact exp_quarter_pos_tight (v2NuQuarter u).2 _ _ hQ.1 hQ.2
-  | false =>
-    simp only [hPos, Bool.false_eq_true, ↓reduceIte] at hQ ⊢
-    exact exp_quarter_neg_tight (v2NuQuarter u).2 _ _ hQ.1.1 hQ.1.2 hQ.2.1 hQ.2.2
-
-theorem hasDerivAt_realTanh (x : ℝ) : HasDerivAt realTanh (1 - (realTanh x) ^ 2) x := by
-  rw [show realTanh = fun y => (1 - Real.exp (-(2 * y))) / (1 + Real.exp (-(2 * y))) from
-    funext realTanh_eq_neg_exp]
-  have hArg : HasDerivAt (fun y : ℝ => -(2 * y)) (-2) x := by
-    have h1 := ((hasDerivAt_id' x).const_mul (2 : ℝ)).neg; rw [mul_one] at h1; exact h1
-  have hE := hArg.exp
-  have hPos : 1 + Real.exp (-(2 * x)) ≠ 0 := ne_of_gt (add_pos zero_lt_one (Real.exp_pos _))
-  have hDiv := (hE.const_sub 1).div (hE.const_add 1) hPos
-  have hEq : (-(Real.exp (-(2 * x)) * -2) * (1 + Real.exp (-(2 * x))) -
-      (1 - Real.exp (-(2 * x))) * (Real.exp (-(2 * x)) * -2)) /
-      (1 + Real.exp (-(2 * x))) ^ 2 =
-      1 - ((1 - Real.exp (-(2 * x))) / (1 + Real.exp (-(2 * x)))) ^ 2 := by
-    rw [div_pow, one_sub_div (pow_ne_zero 2 hPos)]
-    congr 1
-    let e := Real.exp (-(2 * x))
-    change -(e * -2) * (1 + e) - (1 - e) * (e * -2) = (1 + e) ^ 2 - (1 - e) ^ 2
-    rw [sq_sub_sq, mul_neg, neg_neg, mul_neg, sub_neg_eq_add, mul_comm (1 - e), ← mul_add,
-      show (1 + e) + (1 - e) = 2 from by
-        rw [← add_sub_assoc, add_right_comm 1 e 1, one_add_one_eq_two, add_sub_cancel_right],
-      show (1 + e) - (1 - e) = e * 2 from by rw [add_sub_sub_cancel, ← two_mul, mul_comm],
-      mul_comm]
-  exact hEq ▸ hDiv
-
-theorem realTanh_mono {a b : ℝ} (hab : a ≤ b) : realTanh a ≤ realTanh b :=
-  realTanh_strictMono.monotone hab
-
-theorem realTanh_nonneg {u : ℝ} (hu : 0 ≤ u) : 0 ≤ realTanh u :=
-  realTanh_nonneg_of_nonneg hu
-
-private theorem realTanh_zero : realTanh 0 = 0 := by
-  rw [realTanh_eq_neg_exp, mul_zero, neg_zero, Real.exp_zero, sub_self, zero_div]
-
-theorem realTanh_le_self {u : ℝ} (hu : 0 ≤ u) : realTanh u ≤ u :=
-  sub_nonneg.mp (nonneg_of_hasDerivAt_nonneg (fun x => x - realTanh x)
-    (by rw [realTanh_zero, sub_zero])
-    (fun x => (hasDerivAt_id' x).sub (hasDerivAt_realTanh x))
-    (fun x _ => by rw [sub_sub_cancel]; exact sq_nonneg _)
-    hu)
-
-theorem realTanh_one_lipschitz_zero (x : ℝ) : |realTanh x| ≤ |x| := by
-  by_cases hx : 0 ≤ x
-  · rw [abs_of_nonneg (realTanh_nonneg hx), abs_of_nonneg hx]; exact realTanh_le_self hx
-  · have hxLt : x < 0 := lt_of_not_ge hx
-    have hNeg : 0 ≤ -x := le_of_lt (neg_pos.mpr hxLt)
-    have h1 := realTanh_le_self hNeg; rw [realTanh_odd] at h1
-    have hTNeg : realTanh x ≤ 0 := by
-      have h := realTanh_nonneg hNeg; rw [realTanh_odd] at h; exact neg_nonneg.mp h
-    rw [abs_of_nonpos hTNeg, abs_of_neg hxLt]; exact h1
-
-theorem realTanh_ge_sub_cube {u : ℝ} (hu : 0 ≤ u) : u - u ^ 3 / 3 ≤ realTanh u :=
-  sub_nonneg.mp (nonneg_of_hasDerivAt_nonneg (fun x => realTanh x - (x - x ^ 3 / 3))
-    (by rw [realTanh_zero, zero_pow three_ne_zero, zero_div, sub_self, sub_self])
-    (fun x =>
-      have h3' : ((3 : Nat) : ℝ) * x ^ (3 - 1) / 3 = x ^ 2 := by
-        rw [Nat.cast_ofNat, mul_div_cancel_left₀ _ three_ne_zero]
-      (hasDerivAt_realTanh x).sub
-        ((hasDerivAt_id' x).sub (h3' ▸ ((hasDerivAt_pow 3 x).div_const 3))))
-    (fun x _ => by
-      rw [sub_sub_sub_cancel_left]
-      exact sub_nonneg.mpr (sq_le_sq.mpr (realTanh_one_lipschitz_zero x)))
-    hu)
-
-theorem realTanh_ge_of_exp_ge {u e : ℝ} (hE : e ≤ Real.exp (2 * u)) (he : 1 ≤ e) :
-    (e - 1) / (e + 1) ≤ realTanh u := by
-  rw [realTanh_eq_neg_exp]
-  have hePos : (0 : ℝ) < e := lt_of_lt_of_le zero_lt_one he
-  have hInv : Real.exp (-(2 * u)) ≤ 1 / e := exp_neg_le_inv_of_le hePos hE
-  rw [div_le_div_iff₀ (add_pos hePos zero_lt_one) (add_pos zero_lt_one (Real.exp_pos _))]
-  have hMul : Real.exp (-(2 * u)) * e ≤ 1 := (le_div_iff₀ hePos).mp hInv
-  have hDiff : (1 - Real.exp (-(2 * u))) * (e + 1) - (e - 1) * (1 + Real.exp (-(2 * u))) =
-      2 * (1 - Real.exp (-(2 * u)) * e) := by
-    rw [sub_mul, one_mul, mul_add, mul_one, sub_mul, one_mul, mul_add, mul_one,
-      mul_comm e (Real.exp (-(2 * u))), two_mul (1 - Real.exp (-(2 * u)) * e)]
-    abel
-  exact sub_nonneg.mp (hDiff ▸ mul_nonneg r_0_le_2 (sub_nonneg.mpr hMul))
-
-theorem realTanh_le_of_exp_neg_ge {u e : ℝ} (hE : e ≤ Real.exp (-(2 * u))) (he : 0 ≤ e) :
-    realTanh u ≤ (1 - e) / (1 + e) := by
-  rw [realTanh_eq_neg_exp]
-  rw [div_le_div_iff₀ (add_pos zero_lt_one (Real.exp_pos _))
-    (add_pos_of_pos_of_nonneg zero_lt_one he)]
-  have hDiff : (1 - e) * (1 + Real.exp (-(2 * u))) - (1 - Real.exp (-(2 * u))) * (1 + e) =
-      2 * (Real.exp (-(2 * u)) - e) := by
-    rw [sub_mul, one_mul, mul_add, mul_one, sub_mul, one_mul, mul_add, mul_one,
-      mul_comm (Real.exp (-(2 * u))) e, two_mul (Real.exp (-(2 * u)) - e)]
-    abel
-  exact sub_nonneg.mp (hDiff ▸ mul_nonneg r_0_le_2 (sub_nonneg.mpr hE))
-
-private theorem r_tanh_rat_cmp {p2 lo : ℝ} (hCheck : 1 + lo ≤ p2 * (1 - lo)) :
-    lo * (p2 + 1) ≤ p2 - 1 := by
-  have hDiff : (p2 - 1) - lo * (p2 + 1) = p2 * (1 - lo) - (1 + lo) := by
-    rw [mul_add, mul_sub, mul_one, mul_one, mul_comm lo p2, sub_sub, sub_sub,
-      add_left_comm (1 : ℝ)]
-  exact sub_nonneg.mp (hDiff ▸ sub_nonneg.mpr hCheck)
-
-theorem realTanh_val_ge_cert {u p1 lo : ℚ} (hu : 0 ≤ u) (hp1Ge1 : 1 ≤ p1)
-    (hp1 : p1 ≤ 1 + u + u ^ 2 / 2 + u ^ 3 / 6 + u ^ 4 / 24)
-    (hCheck : 1 + lo ≤ p1 ^ 2 * (1 - lo)) :
-    (lo : ℝ) ≤ realTanh (u : ℝ) := by
-  have hExp1 : (p1 : ℝ) ≤ Real.exp (u : ℝ) :=
-    rtr (rle (q_le_to_r hp1) (by
-      rw [rc_add, rc_add, rc_add, rc_add, rc_1, rc_div, rc_div, rc_div, rc_pow, rc_pow, rc_pow,
-        Rat.cast_ofNat, Rat.cast_ofNat, Rat.cast_ofNat])) (exp_taylor4_ge (u : ℝ) (q_nn_to_r hu))
-  have hp1R : (1 : ℝ) ≤ (p1 : ℝ) := rtr (le_of_eq rc_1.symm) (q_le_to_r hp1Ge1)
-  have hExp : ((p1 ^ 2 : ℚ) : ℝ) ≤ Real.exp (2 * (u : ℝ)) :=
-    r_exp_pow_step 2 (qtr zero_le_one hp1Ge1) hExp1 le_rfl (by rw [Nat.cast_ofNat])
-  have hGe1 : (1 : ℝ) ≤ ((p1 ^ 2 : ℚ) : ℝ) :=
-    rel (one_pow 2).symm (rle (rpow_l zero_le_one hp1R 2) (rc_pow p1 2).symm)
-  have hCmp : (lo : ℝ) ≤ (((p1 ^ 2 : ℚ) : ℝ) - 1) / (((p1 ^ 2 : ℚ) : ℝ) + 1) := by
-    rw [le_div_iff₀ (add_pos (lt_of_lt_of_le zero_lt_one hGe1) zero_lt_one)]
-    have hC := q_le_to_r hCheck; rw [rc_add, rc_1, rc_mul, rc_sub, rc_1] at hC
-    exact r_tanh_rat_cmp hC
-  exact rtr hCmp (realTanh_ge_of_exp_ge hExp hGe1)
-
-theorem realTanh_val_le_cert {u q1 q4 q8 hi : ℚ} (hu : 0 ≤ u)
-    (hq1NN : 0 ≤ q1) (hq4NN : 0 ≤ q4) (hq8NN : 0 ≤ q8)
-    (hq1 : q1 ≤ 1 - u / 8 + (u / 8) ^ 2 / 2 - (u / 8) ^ 3 / 6)
-    (hq4 : q4 ≤ q1 ^ 4) (hq8 : q8 ≤ q4 ^ 2)
-    (hCheck : 1 - q8 ^ 2 ≤ hi * (1 + q8 ^ 2)) :
-    realTanh (u : ℝ) ≤ (hi : ℝ) := by
-  have hStep : (q1 : ℝ) ≤ Real.exp (-((u : ℝ) / 8)) :=
-    rtr (rle (q_le_to_r hq1) (by rw [r_cast_taylor3_div u 8, Rat.cast_ofNat]))
-      (exp_neg_taylor3_le (rdiv_nn (q_nn_to_r hu) r_0_le_8))
-  have hP4 : (q4 : ℝ) ≤ Real.exp (-((u : ℝ) / 2)) :=
-    r_exp_pow_step 4 hq1NN hStep hq4 (by
-      rw [mul_neg]; exact congrArg Neg.neg
-        (r_mul_div_nat (n := 4) (m := 2) (by rw [Nat.cast_ofNat]; exact four_ne_zero) (u : ℝ)))
-  have hP8 : (q8 : ℝ) ≤ Real.exp (-(u : ℝ)) :=
-    r_exp_pow_step 2 hq4NN hP4 hq8 (by
-      rw [mul_neg]; exact congrArg Neg.neg
-        (r_mul_div_self_nat (n := 2) (by rw [Nat.cast_ofNat]; exact two_ne_zero) (u : ℝ)))
-  have hP16 : ((q8 ^ 2 : ℚ) : ℝ) ≤ Real.exp (-(2 * (u : ℝ))) :=
-    r_exp_pow_step 2 hq8NN hP8 le_rfl (by rw [Nat.cast_ofNat, mul_neg])
-  have hCmp : (1 - ((q8 ^ 2 : ℚ) : ℝ)) / (1 + ((q8 ^ 2 : ℚ) : ℝ)) ≤ (hi : ℝ) := by
-    rw [div_le_iff₀ (add_pos_of_pos_of_nonneg zero_lt_one (q_nn_to_r (sq_nonneg q8)))]
-    have hC := q_le_to_r hCheck; rw [rc_sub, rc_1, rc_mul, rc_add, rc_1] at hC; exact hC
-  exact rtr (realTanh_le_of_exp_neg_ge hP16 (q_nn_to_r (sq_nonneg q8))) hCmp
-
-theorem realTanh_mul_le {c x : ℝ} (hc : 1 ≤ c) (hx : 0 ≤ x) :
-    realTanh (c * x) ≤ c * realTanh x :=
-  sub_nonneg.mp (nonneg_of_hasDerivAt_nonneg (fun t => c * realTanh t - realTanh (c * t))
-    (by rw [mul_zero, realTanh_zero, mul_zero, sub_zero])
-    (fun t =>
-      have hLin : HasDerivAt (fun s => c * s) c t := by
-        simpa only [mul_one] using (hasDerivAt_id' t).const_mul c
-      ((hasDerivAt_realTanh t).const_mul c).sub ((hasDerivAt_realTanh (c * t)).comp t hLin))
-    (fun t ht => by
-      rw [mul_comm (1 - (realTanh (c * t)) ^ 2) c, ← mul_sub, sub_sub_sub_cancel_left]
-      have hLe : t ≤ c * t := rel (one_mul t).symm (rmul_r hc (le_of_lt ht))
-      exact mul_nonneg (rtr zero_le_one hc)
-        (sub_nonneg.mpr (rpow_l (realTanh_nonneg (le_of_lt ht)) (realTanh_mono hLe) 2)))
-    hx)
-
-private theorem exp_sinh_mul_ge {c u : ℝ} (hc : 1 ≤ c) (hu : 0 ≤ u) :
-    c * (Real.exp u - Real.exp (-u)) ≤ Real.exp (c * u) - Real.exp (-(c * u)) :=
-  sub_nonneg.mp (nonneg_of_hasDerivAt_nonneg
-    (fun t => (Real.exp (c * t) - Real.exp (-(c * t))) - c * (Real.exp t - Real.exp (-t)))
-    (by rw [mul_zero, neg_zero, Real.exp_zero, sub_self, mul_zero, sub_self])
-    (fun t =>
-      have hLin : HasDerivAt (fun s => c * s) c t := by
-        simpa only [mul_one] using (hasDerivAt_id' t).const_mul c
-      (hLin.exp.sub hLin.neg.exp).sub
-        ((Real.hasDerivAt_exp t |>.sub (hasDerivAt_id' t).neg.exp).const_mul c))
-    (fun t ht => by
-      have hProd1 : Real.exp (c * t) * Real.exp (-((c + 1) * t)) = Real.exp (-t) := by
-        rw [← Real.exp_add, add_mul, one_mul, neg_add, add_neg_cancel_left]
-      have hProd2 : Real.exp t * Real.exp (-((c + 1) * t)) = Real.exp (-(c * t)) := by
-        rw [← Real.exp_add, add_mul, one_mul, neg_add, add_comm (-(c * t)), add_neg_cancel_left]
-      have hFact : (Real.exp (c * t) * c - Real.exp (-(c * t)) * -c) -
-          c * (Real.exp t - Real.exp (-t) * -1) =
-          c * ((Real.exp (c * t) - Real.exp t) * (1 - Real.exp (-((c + 1) * t)))) := by
-        rw [mul_comm (Real.exp (c * t)) c, mul_neg (Real.exp (-(c * t))) c, sub_neg_eq_add,
-          mul_comm (Real.exp (-(c * t))) c, mul_neg_one, sub_neg_eq_add, ← mul_add, ← mul_sub]
-        congr 1
-        rw [sub_mul, mul_sub, mul_sub, mul_one, mul_one, hProd1, hProd2, sub_sub_eq_add_sub,
-          sub_add_eq_add_sub, sub_sub, add_comm (Real.exp (-t))]
-      change 0 ≤ (Real.exp (c * t) * c - Real.exp (-(c * t)) * -c) -
-          c * (Real.exp t - Real.exp (-t) * -1)
-      rw [hFact]
-      have hLe : t ≤ c * t := rel (one_mul t).symm (rmul_r hc (le_of_lt ht))
-      exact mul_nonneg (rtr zero_le_one hc) (mul_nonneg
-        (sub_nonneg.mpr (Real.exp_le_exp.mpr hLe))
-        (sub_nonneg.mpr (Real.exp_le_one_iff.mpr (neg_nonpos.mpr
-          (mul_nonneg (add_nonneg (rtr zero_le_one hc) zero_le_one) (le_of_lt ht)))))))
-    hu)
-
-private theorem realTanh_pos_of_pos {x : ℝ} (hx : 0 < x) : 0 < realTanh x := by
-  rw [← realTanh_zero]; exact realTanh_strictMono hx
-
-private theorem realTanh_deriv_ratio_nonneg {c t : ℝ} (hc : 1 ≤ c) (ht : 0 < t) :
-    0 ≤ (1 - (realTanh t) ^ 2) * realTanh (c * t) -
-      realTanh t * ((1 - (realTanh (c * t)) ^ 2) * c) := by
-  have hS := exp_sinh_mul_ge hc (le_of_lt (mul_pos zero_lt_two ht))
-  rw [mul_left_comm c 2 t] at hS
-  have hIdent : ∀ y : ℝ,
-      realTanh y * (Real.exp (2 * y) + 2 + Real.exp (-(2 * y))) =
-        Real.exp (2 * y) - Real.exp (-(2 * y)) ∧
-      (1 - (realTanh y) ^ 2) * (Real.exp (2 * y) + 2 + Real.exp (-(2 * y))) = 4 := fun y => by
-    set e := Real.exp (2 * y); set i := Real.exp (-(2 * y))
-    have hE : i * e = 1 := by rw [← Real.exp_add, neg_add_cancel, Real.exp_zero]
-    have hE' : e * i = 1 := by rw [mul_comm, hE]
-    have hPos : 1 + i ≠ 0 := ne_of_gt (add_pos zero_lt_one (Real.exp_pos _))
-    have hFac : e + 2 + i = e * (1 + i) ^ 2 := by
-      rw [add_sq, one_pow, mul_one, mul_add, mul_add, mul_one, mul_left_comm e 2 i, hE', mul_one,
-        sq, ← mul_assoc, hE', one_mul]
-    rw [realTanh_eq_neg_exp, hFac]
-    constructor
-    · rw [sq, mul_left_comm e (1 + i), ← mul_assoc, div_mul_cancel₀ _ hPos,
-        mul_left_comm (1 - i) e (1 + i), mul_comm (1 - i) (1 + i), ← sq_sub_sq, one_pow,
-        mul_sub, mul_one, sq, ← mul_assoc, hE', one_mul]
-    · rw [div_pow, one_sub_div (pow_ne_zero 2 hPos), mul_comm e, ← mul_assoc,
-        div_mul_cancel₀ _ (pow_ne_zero 2 hPos), sq_sub_sq,
-        show (1 + i) + (1 - i) = 2 from by
-          rw [← add_sub_assoc, add_right_comm 1 i 1, one_add_one_eq_two, add_sub_cancel_right],
-        show (1 + i) - (1 - i) = 2 * i from by rw [add_sub_sub_cancel, ← two_mul],
-        ← mul_assoc, mul_assoc (2 * 2) i e, hE, mul_one]
-      change ((2 : Nat) : ℝ) * ((2 : Nat) : ℝ) = ((4 : Nat) : ℝ); rw [← nc_mul]
-  obtain ⟨hT1, hS1⟩ := hIdent t
-  obtain ⟨hTc, hSc⟩ := hIdent (c * t)
-  set D1 := Real.exp (2 * t) + 2 + Real.exp (-(2 * t))
-  set Dc := Real.exp (2 * (c * t)) + 2 + Real.exp (-(2 * (c * t)))
-  have hScaled : 0 ≤ ((1 - (realTanh t) ^ 2) * realTanh (c * t) -
-        realTanh t * ((1 - (realTanh (c * t)) ^ 2) * c)) * (D1 * Dc) := by
-    have hEq : ((1 - (realTanh t) ^ 2) * realTanh (c * t) -
-          realTanh t * ((1 - (realTanh (c * t)) ^ 2) * c)) * (D1 * Dc) =
-        ((1 - (realTanh t) ^ 2) * D1) * (realTanh (c * t) * Dc) -
-        c * ((1 - (realTanh (c * t)) ^ 2) * Dc) * (realTanh t * D1) := by
-      rw [sub_mul, mul_mul_mul_comm (1 - (realTanh t) ^ 2) (realTanh (c * t)) D1 Dc]
-      congr 1
-      rw [mul_mul_mul_comm (realTanh t) ((1 - (realTanh (c * t)) ^ 2) * c) D1 Dc,
-        mul_comm (realTanh t * D1), mul_right_comm _ c Dc, mul_comm _ c]
-    rw [hEq, hS1, hTc, hSc, hT1, mul_comm c 4, mul_assoc 4 c, ← mul_sub]
-    exact mul_nonneg (nc_nn 4) (sub_nonneg.mpr hS)
-  exact nonneg_of_mul_nonneg_left hScaled (mul_pos
-    (add_pos (add_pos (Real.exp_pos _) zero_lt_two) (Real.exp_pos _))
-    (add_pos (add_pos (Real.exp_pos _) zero_lt_two) (Real.exp_pos _)))
-
-theorem realTanh_ratio_antitone {c x b : ℝ} (hc : 1 ≤ c) (hx : 0 ≤ x) (hxb : x ≤ b) :
-    realTanh (c * b) * realTanh x ≤ realTanh (c * x) * realTanh b := by
-  rcases eq_or_lt_of_le hx with rfl | hxPos
-  · rw [mul_zero, realTanh_zero, mul_zero, zero_mul]
-  · have hbPos : 0 < b := lt_of_lt_of_le hxPos hxb
-    have hcPos : 0 < c := lt_of_lt_of_le zero_lt_one hc
-    have hDeriv : ∀ t : ℝ, 0 < t →
-        HasDerivAt (fun s => realTanh s / realTanh (c * s))
-          (((1 - (realTanh t) ^ 2) * realTanh (c * t) -
-            realTanh t * ((1 - (realTanh (c * t)) ^ 2) * c)) /
-            (realTanh (c * t)) ^ 2) t := fun t ht =>
-      (hasDerivAt_realTanh t).div ((hasDerivAt_realTanh (c * t)).comp t
-        (by simpa only [mul_one] using (hasDerivAt_id' t).const_mul c))
-        (ne_of_gt (realTanh_pos_of_pos (mul_pos hcPos ht)))
-    have hLe := monotoneOn_of_deriv_nonneg (convex_Ioi 0)
-      (fun t ht => (hDeriv t ht).continuousAt.continuousWithinAt)
-      (fun t ht => (hDeriv t (by rwa [interior_Ioi] at ht)).differentiableAt.differentiableWithinAt)
-      (fun t ht => by
-        rw [interior_Ioi] at ht; rw [(hDeriv t ht).deriv]
-        exact rdiv_nn (realTanh_deriv_ratio_nonneg hc ht) (sq_nonneg _))
-      hxPos hbPos hxb
-    dsimp only at hLe
-    rw [div_le_div_iff₀ (realTanh_pos_of_pos (mul_pos hcPos hxPos))
-      (realTanh_pos_of_pos (mul_pos hcPos hbPos)),
-      mul_comm (realTanh x), mul_comm (realTanh b)] at hLe
-    exact hLe
-
-theorem realTanh_val_ge {u lo : ℝ} (hu : 0 ≤ u)
-    (hCheck : (1 + u + u ^ 2 / 2 + u ^ 3 / 6 + u ^ 4 / 24) ^ 2 * (1 - lo) ≥ 1 + lo)
-    (_hLoLt : lo < 1) : lo ≤ realTanh u := by
-  let p : ℝ := 1 + u + u ^ 2 / 2 + u ^ 3 / 6 + u ^ 4 / 24
-  have hpGe1 : (1 : ℝ) ≤ p :=
-    rtr (le_add_of_nonneg_right hu)
-      (rtr (le_add_of_nonneg_right (rdiv_nn (sq_nonneg u) r_0_le_2))
-        (rtr (le_add_of_nonneg_right (rdiv_nn (pow_nonneg hu 3) r_0_le_6))
-          (le_add_of_nonneg_right (rdiv_nn (pow_nonneg hu 4) r_0_le_24))))
-  have hExp : p ^ 2 ≤ Real.exp (2 * u) :=
-    rle (rpow_l (rtr zero_le_one hpGe1) (exp_taylor4_ge u hu) 2)
-      ((Real.exp_nat_mul u 2).symm.trans (by rw [Nat.cast_ofNat]))
-  have hGe1 : (1 : ℝ) ≤ p ^ 2 := rel (one_pow 2).symm (rpow_l zero_le_one hpGe1 2)
-  have hCmp : lo ≤ (p ^ 2 - 1) / (p ^ 2 + 1) := by
-    rw [le_div_iff₀ (add_pos (lt_of_lt_of_le zero_lt_one hGe1) zero_lt_one)]
-    exact r_tanh_rat_cmp hCheck
-  exact rtr hCmp (realTanh_ge_of_exp_ge hExp hGe1)
-
-private def tanhMilliOk (nu nlo : Nat) : Bool :=
-  let P : Nat := 24 * 1000 ^ 4 + 24 * nu * 1000 ^ 3 + 12 * nu ^ 2 * 1000 ^ 2 +
-    4 * nu ^ 3 * 1000 + nu ^ 4
-  decide (nlo < 1000 ∧ (1000 + nlo) * (24 * 1000 ^ 4) ^ 2 ≤ P ^ 2 * (1000 - nlo))
-
-private theorem r_nat_div_sub (a b : Nat) (h : b ≤ a) :
-    ((a - b : Nat) : ℝ) / 1000 = (a : ℝ) / 1000 - (b : ℝ) / 1000 := by
-  rw [Nat.cast_sub h, sub_div]
-
-private theorem r_milli_term_eq (nu k c m d : Nat) (hd : (d : ℝ) ≠ 0)
-    (hEq : 24 * 1000 ^ 4 = c * m * (1000 ^ k * d)) :
-    ((nu : ℝ) / 1000) ^ k / (d : ℝ) =
-      ((c * nu ^ k * m : Nat) : ℝ) / ((24 * 1000 ^ 4 : Nat) : ℝ) := by
-  rw [div_pow, div_div, div_eq_div_iff
-    (mul_ne_zero (pow_ne_zero k (ne_of_gt r_0_lt_1000)) hd) (ne_of_gt r_24e12_pos)]
-  change (nu : ℝ) ^ k * ((24 * 1000 ^ 4 : Nat) : ℝ) =
-    ((c * nu ^ k * m : Nat) : ℝ) * (((1000 : Nat) : ℝ) ^ k * (d : ℝ))
-  rw [← nc_pow nu, ← nc_pow 1000, ← nc_mul, ← nc_mul, ← nc_mul]
-  exact congrArg Nat.cast (by
-    rw [Nat.mul_right_comm c (nu ^ k) m, Nat.mul_comm (c * m) (nu ^ k),
-      Nat.mul_assoc (nu ^ k) (c * m), hEq])
-
-private theorem r_milli_poly_eq (nu : Nat) :
-    1 + (nu : ℝ) / 1000 + ((nu : ℝ) / 1000) ^ 2 / 2 + ((nu : ℝ) / 1000) ^ 3 / 6 +
-      ((nu : ℝ) / 1000) ^ 4 / 24 =
-      ((24 * 1000 ^ 4 + 24 * nu * 1000 ^ 3 + 12 * nu ^ 2 * 1000 ^ 2 +
-        4 * nu ^ 3 * 1000 + nu ^ 4 : Nat) : ℝ) / ((24 * 1000 ^ 4 : Nat) : ℝ) := by
-  rw [nc_add, nc_add, nc_add, nc_add, add_div, add_div, add_div, add_div,
-    ← div_self (ne_of_gt r_24e12_pos)]
-  have h1 : (nu : ℝ) / 1000 = ((24 * nu * 1000 ^ 3 : Nat) : ℝ) / ((24 * 1000 ^ 4 : Nat) : ℝ) := by
-    have h := r_milli_term_eq nu 1 24 ((1000 : Nat) ^ (3 : Nat)) 1
-      (by rw [Nat.cast_one]; exact one_ne_zero) rfl
-    rwa [pow_one, Nat.cast_one, div_one, Nat.pow_one] at h
-  have h2 : ((nu : ℝ) / 1000) ^ 2 / 2 =
-      ((12 * nu ^ 2 * 1000 ^ 2 : Nat) : ℝ) / ((24 * 1000 ^ 4 : Nat) : ℝ) :=
-    r_milli_term_eq nu 2 12 ((1000 : Nat) ^ (2 : Nat)) 2
-      (by rw [Nat.cast_ofNat]; exact two_ne_zero) rfl
-  have h3 : ((nu : ℝ) / 1000) ^ 3 / 6 =
-      ((4 * nu ^ 3 * 1000 : Nat) : ℝ) / ((24 * 1000 ^ 4 : Nat) : ℝ) :=
-    r_milli_term_eq nu 3 4 1000 6 (ne_of_gt (nc_pos (by decide))) rfl
-  have h4 : ((nu : ℝ) / 1000) ^ 4 / 24 =
-      ((nu ^ 4 : Nat) : ℝ) / ((24 * 1000 ^ 4 : Nat) : ℝ) := by
-    have h := r_milli_term_eq nu 4 1 1 24 (ne_of_gt (nc_pos (by decide))) rfl
-    rwa [Nat.one_mul, Nat.mul_one] at h
-  rw [h4, h3, h2, h1]
-
-private theorem realTanh_milli_ge (nu nlo : Nat) (hOk : tanhMilliOk nu nlo = true) :
-    (nlo : ℝ) / 1000 ≤ realTanh ((nu : ℝ) / 1000) := by
-  have hDec : nlo < 1000 ∧
-      (1000 + nlo) * (24 * 1000 ^ 4) ^ 2 ≤
-        (24 * 1000 ^ 4 + 24 * nu * 1000 ^ 3 + 12 * nu ^ 2 * 1000 ^ 2 +
-          4 * nu ^ 3 * 1000 + nu ^ 4) ^ 2 * (1000 - nlo) := of_decide_eq_true hOk
-  set D : ℝ := ((24 * 1000 ^ 4 : Nat) : ℝ)
-  set P : ℝ := ((24 * 1000 ^ 4 + 24 * nu * 1000 ^ 3 + 12 * nu ^ 2 * 1000 ^ 2 +
-    4 * nu ^ 3 * 1000 + nu ^ 4 : Nat) : ℝ)
-  have hIneqR : ((1000 : ℝ) + (nlo : ℝ)) * D ^ 2 ≤ P ^ 2 * ((1000 : ℝ) - (nlo : ℝ)) := by
-    have h := nc_le hDec.2
-    rwa [nc_mul, nc_mul, nc_pow, nc_pow, nc_add, Nat.cast_sub (le_of_lt hDec.1),
-      Nat.cast_ofNat] at h
-  refine realTanh_val_ge (rdiv_nn (nc_nn nu) r_0_le_1000) ?_
-    ((div_lt_one r_0_lt_1000).mpr (nc_lt hDec.1))
-  rw [r_milli_poly_eq]
-  have hDPos : (0 : ℝ) < D ^ 2 := pow_pos r_24e12_pos 2
-  rw [show 1 - (nlo : ℝ) / 1000 = ((1000 : ℝ) - (nlo : ℝ)) / 1000 by
-      rw [sub_div, div_self (ne_of_gt r_0_lt_1000)],
-    show 1 + (nlo : ℝ) / 1000 = ((1000 : ℝ) + (nlo : ℝ)) / 1000 by
-      rw [add_div, div_self (ne_of_gt r_0_lt_1000)],
-    div_pow, div_mul_div_comm,
-    show ((1000 : ℝ) + (nlo : ℝ)) / 1000 =
-      (((1000 : ℝ) + (nlo : ℝ)) * D ^ 2) / (D ^ 2 * 1000) by
-      rw [mul_comm (D ^ 2) (1000 : ℝ), mul_div_mul_right _ _ (ne_of_gt hDPos)]]
-  exact rdiv_r hIneqR (le_of_lt (mul_pos hDPos r_0_lt_1000))
-
-private def tanhPieceOkGen (aM bM rM e2M e4M na nb m1 v1 m2 v2 : Nat) : Bool :=
-  decide (e2M ≤ na ∧ e4M ≤ (rM * na) / 1000 ∧ 3 ≤ m1 ∧ 3 ≤ m2 ∧ 1 ≤ v1 ∧ 1 ≤ v2 ∧
-    aM * 10 ^ 7 + bM * 10 * nb ^ 2 ≤ (100 * v1 - 1) * (100 * v2 - 1)) &&
-  tanhMilliOk (na - e2M) m1 && tanhMilliOk (m1 - 3) v1 &&
-  tanhMilliOk ((rM * na) / 1000 - e4M) m2 && tanhMilliOk (m2 - 3) v2
-
-private def tanhChainOk (aM bM rM e2M e4M : Nat) :
-    Nat → Nat → List (Nat × Nat × Nat × Nat × Nat) → Bool
-  | _, _, [] => false
-  | na, nbEnd, [(nb, m1, v1, m2, v2)] =>
-      decide (nbEnd ≤ nb) && tanhPieceOkGen aM bM rM e2M e4M na nb m1 v1 m2 v2
-  | na, nbEnd, (nb, m1, v1, m2, v2) :: rest =>
-      tanhPieceOkGen aM bM rM e2M e4M na nb m1 v1 m2 v2 &&
-      tanhChainOk aM bM rM e2M e4M nb nbEnd rest
-
-private theorem r_sub_1e5_eq (v : Nat) :
-    (v : ℝ) / 1000 - 1 / 100000 = (100 * (v : ℝ) - 1) / (10 : ℝ) ^ 5 := by
-  have h105 : (10 : ℝ) ^ 5 = 100000 := by
-    change ((10 : Nat) : ℝ) ^ 5 = ((100000 : Nat) : ℝ); rw [← nc_pow]; rfl
-  have h100 : (100000 : ℝ) = 100 * 1000 := by
-    change ((100000 : Nat) : ℝ) = ((100 : Nat) : ℝ) * ((1000 : Nat) : ℝ); rw [← nc_mul]
-  have h100Pos : (0 : ℝ) < 100 := by
-    simpa only [Nat.cast_ofNat] using nc_pos (by decide : 0 < 100)
-  rw [h105, sub_div, h100, mul_div_mul_left _ _ (ne_of_gt h100Pos)]
-
-private theorem r_quad_1e10_eq_gen (aM bM nb : Nat) :
-    (aM : ℝ) / 1000 + ((bM : ℝ) / 1000) * ((nb : ℝ) / 1000) ^ 2 =
-      ((aM : ℝ) * (10 : ℝ) ^ 7 + (bM : ℝ) * 10 * (nb : ℝ) ^ 2) / (10 : ℝ) ^ 10 := by
-  have h10 : (10 : ℝ) ≠ 0 := ne_of_gt (nc_pos (by decide : 0 < 10))
-  have hA : (10 : ℝ) ^ 10 = 1000 * (10 : ℝ) ^ 7 := by
-    change ((10 : Nat) : ℝ) ^ 10 = ((1000 : Nat) : ℝ) * ((10 : Nat) : ℝ) ^ 7
-    rw [← nc_pow, ← nc_pow, ← nc_mul]; rfl
-  have hB : (10 : ℝ) ^ 10 = (1000 * (1000 : ℝ) ^ 2) * 10 := by
-    change ((10 : Nat) : ℝ) ^ 10 =
-      (((1000 : Nat) : ℝ) * ((1000 : Nat) : ℝ) ^ 2) * ((10 : Nat) : ℝ)
-    rw [← nc_pow, ← nc_pow, ← nc_mul, ← nc_mul]; rfl
-  rw [add_div, div_pow, div_mul_div_comm]
-  congr 1
-  · rw [hA, mul_div_mul_right _ _ (pow_ne_zero 7 h10)]
-  · rw [hB, mul_right_comm (bM : ℝ) 10 ((nb : ℝ) ^ 2), mul_div_mul_right _ _ h10]
-
-private theorem r_nat_mul_div_le (rM na : Nat) :
-    (((rM * na) / 1000 : Nat) : ℝ) / 1000 ≤ ((rM : ℝ) / 1000) * ((na : ℝ) / 1000) := by
-  have hR : ((((rM * na) / 1000 : Nat) : ℝ) * 1000) ≤ (rM : ℝ) * (na : ℝ) := by
-    have h := nc_le (Nat.div_mul_le_self (rM * na) 1000)
-    rwa [nc_mul, nc_mul, Nat.cast_ofNat] at h
-  rw [div_mul_div_comm]
-  have hDiv := rdiv_r hR (mul_nonneg r_0_le_1000 r_0_le_1000)
-  rwa [mul_div_mul_right _ _ (ne_of_gt r_0_lt_1000)] at hDiv
-
-private theorem r_1e5_le_1e3 : (1 / 100000 : ℝ) ≤ 1 / 1000 := by
-  have hPos : (0 : ℝ) < 100000 := by
-    simpa only [Nat.cast_ofNat] using nc_pos (by decide : 0 < 100000)
-  rw [div_le_div_iff₀ hPos r_0_lt_1000, one_mul, one_mul]
-  exact rle (rel (Nat.cast_ofNat (R := ℝ) (n := 1000)).symm (nc_le (by decide : 1000 ≤ 100000)))
-    (Nat.cast_ofNat (R := ℝ) (n := 100000))
-
-private theorem tanh_piece_step_gen {t : ℝ} (aM bM rM e2M e4M na nb m1 v1 m2 v2 : Nat)
-    (hOk : tanhPieceOkGen aM bM rM e2M e4M na nb m1 v1 m2 v2 = true)
-    (hat : (na : ℝ) / 1000 ≤ t) (htb : t ≤ (nb : ℝ) / 1000) :
-    (aM : ℝ) / 1000 + ((bM : ℝ) / 1000) * t ^ 2 ≤
-      (realTanh (realTanh (t - (e2M : ℝ) / 1000) - 3 / 1000) - 1 / 100000) *
-      (realTanh (realTanh (((rM : ℝ) / 1000) * t - (e4M : ℝ) / 1000) - 3 / 1000) - 1 / 100000) := by
-  unfold tanhPieceOkGen at hOk
-  rw [Bool.and_eq_true, Bool.and_eq_true, Bool.and_eq_true, Bool.and_eq_true] at hOk
-  obtain ⟨⟨⟨⟨hBas, hT1⟩, hT2⟩, hT3⟩, hT4⟩ := hOk
-  have hD : e2M ≤ na ∧ e4M ≤ (rM * na) / 1000 ∧ 3 ≤ m1 ∧ 3 ≤ m2 ∧ 1 ≤ v1 ∧ 1 ≤ v2 ∧
-      aM * 10 ^ 7 + bM * 10 * nb ^ 2 ≤ (100 * v1 - 1) * (100 * v2 - 1) := of_decide_eq_true hBas
-  have ha1 : (m1 : ℝ) / 1000 ≤ realTanh (t - (e2M : ℝ) / 1000) :=
-    rtr (rle (realTanh_milli_ge (na - e2M) m1 hT1) (by rw [r_nat_div_sub _ _ hD.1]))
-      (realTanh_mono (rsub_r hat _))
-  have hv1 : (v1 : ℝ) / 1000 ≤ realTanh (realTanh (t - (e2M : ℝ) / 1000) - 3 / 1000) :=
-    rtr (rle (realTanh_milli_ge (m1 - 3) v1 hT2)
-      (by rw [r_nat_div_sub _ _ hD.2.2.1, Nat.cast_ofNat]))
-      (realTanh_mono (rsub_r ha1 _))
-  have ha2 : (m2 : ℝ) / 1000 ≤ realTanh (((rM : ℝ) / 1000) * t - (e4M : ℝ) / 1000) :=
-    rtr (rle (realTanh_milli_ge ((rM * na) / 1000 - e4M) m2 hT3)
-      (by rw [r_nat_div_sub _ _ hD.2.1]))
-      (realTanh_mono (rsub_r
-        (rtr (r_nat_mul_div_le rM na) (rmul_l hat (rdiv_nn (nc_nn rM) r_0_le_1000))) _))
-  have hv2 : (v2 : ℝ) / 1000 ≤
-      realTanh (realTanh (((rM : ℝ) / 1000) * t - (e4M : ℝ) / 1000) - 3 / 1000) :=
-    rtr (rle (realTanh_milli_ge (m2 - 3) v2 hT4)
-      (by rw [r_nat_div_sub _ _ hD.2.2.2.1, Nat.cast_ofNat])) (realTanh_mono (rsub_r ha2 _))
-  have hp1 : 0 ≤ (v1 : ℝ) / 1000 - 1 / 100000 :=
-    sub_nonneg.mpr (rtr r_1e5_le_1e3
-      (rdiv_r (rel Nat.cast_one.symm (nc_le hD.2.2.2.2.1)) r_0_le_1000))
-  have hp2 : 0 ≤ (v2 : ℝ) / 1000 - 1 / 100000 :=
-    sub_nonneg.mpr (rtr r_1e5_le_1e3
-      (rdiv_r (rel Nat.cast_one.symm (nc_le hD.2.2.2.2.2.1)) r_0_le_1000))
-  have hProd := mul_le_mul (rsub_r hv1 (1 / 100000)) (rsub_r hv2 (1 / 100000)) hp2
-    (rtr hp1 (rsub_r hv1 _))
-  have hSq : t ^ 2 ≤ ((nb : ℝ) / 1000) ^ 2 :=
-    rpow_l (rtr (rdiv_nn (nc_nn na) r_0_le_1000) hat) htb 2
-  have hChkR := nc_le hD.2.2.2.2.2.2
-  have h100v1 : 1 ≤ 100 * v1 := Nat.le_trans (by decide) (Nat.mul_le_mul_left 100 hD.2.2.2.2.1)
-  have h100v2 : 1 ≤ 100 * v2 := Nat.le_trans (by decide) (Nat.mul_le_mul_left 100 hD.2.2.2.2.2.1)
-  rw [nc_add, nc_mul, nc_mul, nc_mul, nc_mul, nc_pow, nc_pow, Nat.cast_sub h100v1,
-    Nat.cast_sub h100v2, nc_mul, nc_mul, Nat.cast_one, Nat.cast_ofNat, Nat.cast_ofNat] at hChkR
-  have hNum : (aM : ℝ) / 1000 + ((bM : ℝ) / 1000) * ((nb : ℝ) / 1000) ^ 2 ≤
-      ((v1 : ℝ) / 1000 - 1 / 100000) * ((v2 : ℝ) / 1000 - 1 / 100000) := by
-    rw [r_quad_1e10_eq_gen, r_sub_1e5_eq, r_sub_1e5_eq, div_mul_div_comm, ← pow_add]
-    exact rdiv_r hChkR (pow_nonneg (nc_nn 10) 10)
-  exact rtr (radd le_rfl (rmul_l hSq (rdiv_nn (nc_nn bM) r_0_le_1000))) (rtr hNum hProd)
-
-private theorem tanh_chain_step {t : ℝ} (aM bM rM e2M e4M : Nat)
-    (segs : List (Nat × Nat × Nat × Nat × Nat)) :
-    ∀ (na nbEnd : Nat),
-      tanhChainOk aM bM rM e2M e4M na nbEnd segs = true →
-      (na : ℝ) / 1000 ≤ t → t ≤ (nbEnd : ℝ) / 1000 →
-      (aM : ℝ) / 1000 + ((bM : ℝ) / 1000) * t ^ 2 ≤
-        (realTanh (realTanh (t - (e2M : ℝ) / 1000) - 3 / 1000) - 1 / 100000) *
-        (realTanh (realTanh (((rM : ℝ) / 1000) * t - (e4M : ℝ) / 1000) - 3 / 1000) -
-          1 / 100000) := by
-  induction segs with
-  | nil => intro _ _ hOk _ _; cases hOk
-  | cons seg rest ih =>
-    rcases seg with ⟨nb, m1, v1, m2, v2⟩
-    intro na nbEnd hOk hat htb
-    cases rest with
-    | nil =>
-      unfold tanhChainOk at hOk; rw [Bool.and_eq_true] at hOk
-      exact tanh_piece_step_gen aM bM rM e2M e4M na nb m1 v1 m2 v2 hOk.2 hat
-        (rtr htb (rdiv_r (nc_le (of_decide_eq_true hOk.1)) r_0_le_1000))
-    | cons seg2 rest2 =>
-      unfold tanhChainOk at hOk; rw [Bool.and_eq_true] at hOk
-      by_cases hLe : t ≤ (nb : ℝ) / 1000
-      · exact tanh_piece_step_gen aM bM rM e2M e4M na nb m1 v1 m2 v2 hOk.1 hat hLe
-      · exact ih nb nbEnd hOk.2 (le_of_not_ge hLe) htb
-
-structure TanhUnitChain where
-  na0 : Nat
-  nbEnd : Nat
-  rM : Nat
-  aM : Nat
-  m1First : Nat
-  v1First : Nat
-  m2First : Nat
-  v2First : Nat
-  segs : List (Nat × Nat × Nat × Nat × Nat)
-
-def v2TanhUnitChain : Fin 8 → TanhUnitChain
-  | ⟨0, _⟩ => ⟨588, 2385, 476, 60, 500, 459, 227, 220,
-      [(739, 500, 459, 227, 220), (1107, 604, 537, 294, 283),
-       (1678, 787, 654, 445, 415), (2143, 923, 724, 635, 559),
-       (2336, 966, 744, 748, 631), (2385, 976, 748, 785, 653)]⟩
-  | ⟨1, _⟩ => ⟨587, 2380, 491, 67, 499, 458, 236, 228,
-      [(706, 499, 458, 236, 228), (1023, 583, 522, 290, 279),
-       (1571, 753, 634, 425, 398), (2082, 907, 717, 618, 547),
-       (2314, 962, 742, 749, 632), (2380, 975, 748, 794, 658)]⟩
-  | ⟨2, _⟩ => ⟨578, 2344, 527, 80, 492, 453, 251, 243,
-      [(633, 492, 453, 251, 243), (816, 533, 485, 278, 268),
-       (1248, 650, 569, 365, 346), (1842, 834, 680, 543, 492),
-       (2230, 943, 733, 726, 618), (2344, 971, 746, 808, 666)]⟩
-  | ⟨3, _⟩ => ⟨567, 2300, 553, 85, 484, 446, 259, 250,
-      [(594, 484, 446, 259, 250), (697, 504, 462, 273, 263),
-       (1007, 577, 518, 325, 311), (1584, 746, 630, 469, 434),
-       (2118, 909, 718, 678, 587), (2300, 965, 743, 806, 664)]⟩
-  | ⟨4, _⟩ => ⟨500, 2026, 649, 85, 431, 403, 270, 260,
-      [(513, 431, 403, 270, 260), (577, 442, 412, 277, 267),
-       (831, 492, 453, 315, 302), (1452, 659, 575, 455, 423),
-       (2026, 885, 706, 712, 609)]⟩
-  | ⟨5, _⟩ => ⟨434, 1759, 724, 75, 376, 356, 260, 251,
-      [(437, 376, 356, 260, 251), (459, 379, 359, 262, 253),
-       (575, 397, 374, 277, 267), (1010, 490, 451, 353, 336),
-       (1759, 748, 631, 593, 529)]⟩
-  | ⟨6, _⟩ => ⟨364, 1474, 800, 59, 314, 301, 239, 231,
-      [(374, 314, 301, 239, 231), (440, 323, 309, 246, 238),
-       (756, 381, 360, 295, 283), (1474, 615, 545, 505, 463)]⟩
-  | ⟨7, _⟩ => ⟨238, 967, 907, 26, 197, 191, 166, 161,
-      [(251, 197, 191, 166, 161), (348, 209, 203, 178, 173),
-       (787, 300, 288, 261, 252), (967, 633, 557, 581, 520)]⟩
-
-private theorem v2TanhChain_ok : ∀ u : Fin 8,
-    tanhChainOk (v2TanhUnitChain u).aM 75 (v2TanhUnitChain u).rM 38 47
-      (v2TanhUnitChain u).na0 (v2TanhUnitChain u).nbEnd (v2TanhUnitChain u).segs = true := by
-  decide +kernel
-
-theorem piecewise_tanh_prod_lower_v2 (u : Fin 8) {t : ℝ}
-    (htLo : ((v2TanhUnitChain u).na0 : ℝ) / 1000 ≤ t)
-    (htHi : t ≤ ((v2TanhUnitChain u).nbEnd : ℝ) / 1000) :
-    ((v2TanhUnitChain u).aM : ℝ) / 1000 + (75 / 1000 : ℝ) * t ^ 2 ≤
-      (realTanh (realTanh (t - 38 / 1000) - 3 / 1000) - 1 / 100000) *
-      (realTanh (realTanh ((((v2TanhUnitChain u).rM : ℝ) / 1000) * t - 47 / 1000) - 3 / 1000) -
-        1 / 100000) := by
-  have h := tanh_chain_step (v2TanhUnitChain u).aM 75 (v2TanhUnitChain u).rM 38 47
-    (v2TanhUnitChain u).segs (v2TanhUnitChain u).na0 (v2TanhUnitChain u).nbEnd
-    (v2TanhChain_ok u) htLo htHi
-  simpa only [Nat.cast_ofNat] using h
-
-private theorem v2TanhFirst_ok : ∀ u : Fin 8,
-    let ch := v2TanhUnitChain u
-    decide (38 ≤ ch.na0 ∧ 47 ≤ (ch.rM * ch.na0) / 1000 ∧ 3 ≤ ch.m1First ∧ 3 ≤ ch.m2First) &&
-    tanhMilliOk (ch.na0 - 38) ch.m1First && tanhMilliOk (ch.m1First - 3) ch.v1First &&
-    tanhMilliOk ((ch.rM * ch.na0) / 1000 - 47) ch.m2First &&
-    tanhMilliOk (ch.m2First - 3) ch.v2First = true := by decide +kernel
-
-theorem v2TanhUnit_first_bounds (u : Fin 8) :
-    let ch := v2TanhUnitChain u
-    (ch.m1First : ℝ) / 1000 ≤ realTanh ((ch.na0 : ℝ) / 1000 - 38 / 1000) ∧
-    (ch.v1First : ℝ) / 1000 ≤ realTanh ((ch.m1First : ℝ) / 1000 - 3 / 1000) ∧
-    (ch.m2First : ℝ) / 1000 ≤ realTanh (((ch.rM : ℝ) / 1000) * ((ch.na0 : ℝ) / 1000) - 47 / 1000) ∧
-    (ch.v2First : ℝ) / 1000 ≤ realTanh ((ch.m2First : ℝ) / 1000 - 3 / 1000) := by
-  have hOk := v2TanhFirst_ok u
-  dsimp only at hOk ⊢
-  rw [Bool.and_eq_true, Bool.and_eq_true, Bool.and_eq_true, Bool.and_eq_true] at hOk
-  obtain ⟨⟨⟨⟨hBas, hT1⟩, hT2⟩, hT3⟩, hT4⟩ := hOk
-  have hD := of_decide_eq_true hBas
-  exact ⟨rle (realTanh_milli_ge _ _ hT1) (by rw [r_nat_div_sub _ _ hD.1, Nat.cast_ofNat]),
-    rle (realTanh_milli_ge _ _ hT2) (by rw [r_nat_div_sub _ _ hD.2.2.1, Nat.cast_ofNat]),
-    rtr (rle (realTanh_milli_ge _ _ hT3) (by rw [r_nat_div_sub _ _ hD.2.1, Nat.cast_ofNat]))
-      (realTanh_mono (rsub_r (r_nat_mul_div_le _ _) _)),
-    rle (realTanh_milli_ge _ _ hT4) (by rw [r_nat_div_sub _ _ hD.2.2.2, Nat.cast_ofNat])⟩
-
-theorem portableTanh_err_1e6 {x : Binary32} (hx : x.Finite) :
-    (Portable.tanh x).Finite ∧
-      |(numerical32 (Portable.tanh x) : ℝ) - realTanh (numerical32 x : ℝ)| ≤ 1 / 1000000 := by
-  have hT := tanh_error x hx
-  have hUlp : ulp Format.binary32 (realTanh (numerical32 x : ℝ)) ≤ (2 : ℝ) ^ (-23 : Int) := by
-    rw [← ulp_abs]
-    have h := realTanh_bounds (numerical32 x : ℝ)
-    have hz := ulp_zpow Format.binary32 0; rw [zpow_zero] at hz
-    exact rtr (ulp_mono Format.binary32 (abs_nonneg _)
-      (abs_le.mpr ⟨le_of_lt h.1, le_of_lt h.2⟩)) (le_of_eq hz)
-  have hFin : (1 / 2 + (2 : ℝ) ^ (-14 : Int)) * (2 : ℝ) ^ (-23 : Int) ≤ 1 / 1000000 := by
-    have h := q_le_to_r dynK2.2.2.2.2.2.2
-    rw [rc_mul, rc_add, rc_div, rc_div, rc_1, Rat.cast_ofNat, Rat.cast_ofNat,
-      r_zpow_cast, r_zpow_cast] at h; exact h
-  exact ⟨hT.1, rtr hT.2.2.2.1 (rtr (rmul_l hUlp
-    (add_nonneg (rdiv_nn zero_le_one r_0_le_2) (zpow_nonneg r_0_le_2 _))) hFin)⟩
+open AcornVerif.CurrentOperations AcornVerif.CurrentRounding
+open AcornVerif.V2.AgentV2Core AcornVerif.V2.AgentV2Frame2 AcornVerif.V2.AgentV2Frame2Bridge
+open AcornVerif.V2.AgentV2PerceivingFrame2Worlds
+open AcornVerif.V2.AgentV2PerceivingFrame2Rep
+open AcornVerif.V2.AgentV2PerceivingFrame2Select
+open AcornVerif.Intent.Frame2Implementation
+
+theorem perc_singleton_allowed (a x : Fin 2) :
+    ((singletonMask2 a : ActionMask perceivingProbeInterface.maxActions).allowed[x] = true) ↔
+      x = a := by
+  rw [singletonMask2_allowed]; simp
+
+structure PercInv1 (seed : UInt64) (a0 : Fin 2)
+    (s : Acorn.R2A2Cap.AgentState perceivingProbeWireInterface) : Prop where
+  cfg_eq : s.cfg = Config.forWire perceivingProbeWireInterface
+  rng_eq : s.rng = Rng.advance 2 (v2SeedToRng seed)
+  stepCount_eq : s.stepCount = 1
+  gtAccrual_zero : s.gtAccrual = .zero
+  sigmaR_zero : s.sigmaR = .zero
+  valB_zero : ∀ u, getB32 s.sparse.valB u = .zero
+  gateB_zero : ∀ u, getB32 s.sparse.gateB u = .zero
+  vSp_zero : ∀ u, getB32 s.sparse.vSp u = .zero
+  valW_bound : ∀ k, (getB32 s.sparse.valW k).Finite ∧ |numerical32 (getB32 s.sparse.valW k)| ≤ 1 / 4
+  gateW_bound : ∀ k,
+    (getB32 s.sparse.gateW k).Finite ∧ |numerical32 (getB32 s.sparse.gateW k)| ≤ 1 / 4
+  wBias_zero : ∀ i, getB32 s.head.wBias i = .zero
+  hBias_zero : ∀ i, getB32 s.head.hBias i = .zero
+  vBias_zero : ∀ i, getB32 s.head.vBias i = .zero
+  betaBias_init : ∀ i, i < 2 → getB32 s.head.betaBias i = r2a2BetaBiasInitConst
+  wLin_zero : ∀ i, getB32 s.head.wLin i = .zero
+  hLin_zero : ∀ i, getB32 s.head.hLin i = .zero
+  vLin_zero : ∀ i, getB32 s.head.vLin i = .zero
+  betaLin_init : ∀ i, i < 128 → getB32 s.head.betaLin i = r2a2BetaLinInitConst
+  wNl_zero : ∀ i, getB32 s.head.wNl i = .zero
+  hNl_zero : ∀ i, getB32 s.head.hNl i = .zero
+  vNl_zero : ∀ i, getB32 s.head.vNl i = .zero
+  betaNl_init : ∀ i, i < 128 → getB32 s.head.betaNl i = r2a2BetaLinInitConst
+  sizes : s.head.wBias.size = 2 ∧ s.head.betaBias.size = 2 ∧ s.head.hBias.size = 2 ∧
+    s.head.vBias.size = 2 ∧ s.head.wLin.size = 128 ∧ s.head.wNl.size = 128 ∧
+    s.sparse.valB.size = 64 ∧ s.sparse.gateB.size = 64
+  prev_eq : ∃ pr, s.prev = some pr ∧ pr.action = a0 ∧ pr.qVal = .zero ∧
+    (∀ i,
+      getB32 pr.obs i = if 32 ≤ i ∧ i < 36 then cPos32 else if 48 ≤ i ∧
+      i < 52 then cPos32 else .zero) ∧
+    (∀ u, u < 64 → (getB32 pr.feats u).Finite ∧ |numerical32 (getB32 pr.feats u)| ≤ percB0 u)
+
+structure PercInv2 (seed : UInt64) (a0 : Fin 2) (rPos : Bool)
+    (s : Acorn.R2A2Cap.AgentState perceivingProbeWireInterface) : Prop where
+  cfg_eq : s.cfg = Config.forWire perceivingProbeWireInterface
+  rng_eq : s.rng = Rng.advance 4 (v2SeedToRng seed)
+  stepCount_eq : s.stepCount = 2
+  gtAccrual_zero : s.gtAccrual = .zero
+  sigmaR_one : s.sigmaR = Binary32.one
+  valB_zero : ∀ u, getB32 s.sparse.valB u = .zero
+  gateB_zero : ∀ u, getB32 s.sparse.gateB u = .zero
+  vSp_zero : ∀ u, getB32 s.sparse.vSp u = .zero
+  valW_bound : ∀ k, (getB32 s.sparse.valW k).Finite ∧ |numerical32 (getB32 s.sparse.valW k)| ≤ 1 / 4
+  gateW_bound : ∀ k,
+    (getB32 s.sparse.gateW k).Finite ∧ |numerical32 (getB32 s.sparse.gateW k)| ≤ 1 / 4
+  wBias_a0 : getB32 s.head.wBias a0.val = if rPos then r2a2BiasPos1Const else r2a2BiasNeg1Const
+  hBias_a0 : getB32 s.head.hBias a0.val = if rPos then r2a2BiasPos1Const else r2a2BiasNeg1Const
+  vBias_a0 : getB32 s.head.vBias a0.val = .zero
+  wBias_a1 : getB32 s.head.wBias (otherFin2 a0).val = .zero
+  hBias_a1 : getB32 s.head.hBias (otherFin2 a0).val = .zero
+  vBias_a1 : getB32 s.head.vBias (otherFin2 a0).val = .zero
+  betaBias_init : ∀ i, i < 2 → getB32 s.head.betaBias i = r2a2BetaBiasInitConst
+  wLin_a0 : ∀ i, i < 64 → getB32 s.head.wLin (a0.val * 64 + i) =
+    if 32 ≤ i ∧ i < 36 then (if rPos then wStepP else wStepM)
+    else if 48 ≤ i ∧ i < 52 then (if rPos then wStepP else wStepM) else .zero
+  wLin_a1 : ∀ i, i < 64 → getB32 s.head.wLin ((otherFin2 a0).val * 64 + i) = .zero
+  hLin_a1 : ∀ i, i < 64 → getB32 s.head.hLin ((otherFin2 a0).val * 64 + i) = .zero
+  vLin_zero : ∀ i, getB32 s.head.vLin i = .zero
+  betaLin_init : ∀ i, i < 128 → getB32 s.head.betaLin i = r2a2BetaLinInitConst
+  wNl_a0 : ∀ u, u < 64 → (getB32 s.head.wNl (a0.val * 64 + u)).Finite ∧
+    |numerical32 (getB32 s.head.wNl (a0.val * 64 + u))| ≤ percB0 u / 500
+  wNl_a1 : ∀ u, u < 64 → getB32 s.head.wNl ((otherFin2 a0).val * 64 + u) = .zero
+  hNl_a1 : ∀ u, u < 64 → getB32 s.head.hNl ((otherFin2 a0).val * 64 + u) = .zero
+  vNl_zero : ∀ i, getB32 s.head.vNl i = .zero
+  betaNl_init : ∀ i, i < 128 → getB32 s.head.betaNl i = r2a2BetaLinInitConst
+  sizes : s.head.wBias.size = 2 ∧ s.head.betaBias.size = 2 ∧ s.head.hBias.size = 2 ∧
+    s.head.vBias.size = 2 ∧ s.head.wLin.size = 128 ∧ s.head.wNl.size = 128 ∧
+    s.sparse.valB.size = 64 ∧ s.sparse.gateB.size = 64
+  prev_eq : ∃ pr, s.prev = some pr ∧ pr.action = otherFin2 a0 ∧ pr.qVal = .zero ∧
+    (∀ i,
+      getB32 pr.obs i = if 32 ≤ i ∧ i < 36 then cNeg32 else if 48 ≤ i ∧
+      i < 52 then cPos32 else .zero) ∧
+    (∀ u, u < 64 → (getB32 pr.feats u).Finite ∧ |numerical32 (getB32 pr.feats u)| ≤ percB0 u)
+
+structure PercInv3 (seed : UInt64) (a0 : Fin 2) (rPos : Bool)
+    (s : Acorn.R2A2Cap.AgentState perceivingProbeWireInterface) : Prop where
+  cfg_eq : s.cfg = Config.forWire perceivingProbeWireInterface
+  rng_eq : s.rng = Rng.advance 6 (v2SeedToRng seed)
+  stepCount_eq : s.stepCount = 3
+  gtAccrual_zero : s.gtAccrual = .zero
+  sigmaR_one : s.sigmaR = Binary32.one
+  valB_zero : ∀ u, getB32 s.sparse.valB u = .zero
+  gateB_zero : ∀ u, getB32 s.sparse.gateB u = .zero
+  vSp_zero : ∀ u, getB32 s.sparse.vSp u = .zero
+  valW_bound : ∀ k, (getB32 s.sparse.valW k).Finite ∧ |numerical32 (getB32 s.sparse.valW k)| ≤ 1 / 4
+  gateW_bound : ∀ k,
+    (getB32 s.sparse.gateW k).Finite ∧ |numerical32 (getB32 s.sparse.gateW k)| ≤ 1 / 4
+  wBias_a0 : getB32 s.head.wBias a0.val = if rPos then r2a2BiasPos1Const else r2a2BiasNeg1Const
+  hBias_a0 : getB32 s.head.hBias a0.val = if rPos then r2a2BiasPos1Const else r2a2BiasNeg1Const
+  vBias_a0 : getB32 s.head.vBias a0.val = .zero
+  wBias_a1 : getB32 s.head.wBias (otherFin2 a0).val =
+    if rPos then r2a2BiasPos1Const else r2a2BiasNeg1Const
+  hBias_a1 : getB32 s.head.hBias (otherFin2 a0).val =
+    if rPos then r2a2BiasPos1Const else r2a2BiasNeg1Const
+  vBias_a1 : getB32 s.head.vBias (otherFin2 a0).val = .zero
+  betaBias_init : ∀ i, i < 2 → getB32 s.head.betaBias i = r2a2BetaBiasInitConst
+  wLin_a0 : ∀ i, i < 64 → getB32 s.head.wLin (a0.val * 64 + i) =
+    if 32 ≤ i ∧ i < 36 then (if rPos then wStepP else wStepM)
+    else if 48 ≤ i ∧ i < 52 then (if rPos then wStepP else wStepM) else .zero
+  wLin_a1 : ∀ i, i < 64 → getB32 s.head.wLin ((otherFin2 a0).val * 64 + i) =
+    if 32 ≤ i ∧ i < 36 then (if rPos then wStepM else wStepP)
+    else if 48 ≤ i ∧ i < 52 then (if rPos then wStepP else wStepM) else .zero
+  vLin_zero : ∀ i, getB32 s.head.vLin i = .zero
+  betaLin_init : ∀ i, i < 128 → getB32 s.head.betaLin i = r2a2BetaLinInitConst
+  wNl_bound : ∀ a : Fin 2, ∀ u, u < 64 → (getB32 s.head.wNl (a.val * 64 + u)).Finite ∧
+    |numerical32 (getB32 s.head.wNl (a.val * 64 + u))| ≤ percB0 u / 500
+  vNl_zero : ∀ i, getB32 s.head.vNl i = .zero
+  betaNl_init : ∀ i, i < 128 → getB32 s.head.betaNl i = r2a2BetaLinInitConst
+  sizes : s.head.wBias.size = 2 ∧ s.head.betaBias.size = 2 ∧ s.head.hBias.size = 2 ∧
+    s.head.vBias.size = 2 ∧ s.head.wLin.size = 128 ∧ s.head.wNl.size = 128 ∧
+    s.sparse.valB.size = 64 ∧ s.sparse.gateB.size = 64
+  prev_eq : ∃ pr, s.prev = some pr ∧ pr.action = otherFin2 a0 ∧ pr.qVal = .zero ∧
+    (∀ i, getB32 pr.obs i = .zero) ∧ (∀ u, getB32 pr.feats u = .zero) ∧
+    (∀ u, getB32 pr.pPre u = .zero) ∧ (∀ u, getB32 pr.qPre u = .zero)
+
+structure PercInv4 (seed : UInt64) (a0 : Fin 2) (rPos : Bool)
+    (s : Acorn.R2A2Cap.AgentState perceivingProbeWireInterface) : Prop where
+  cfg_eq : s.cfg = Config.forWire perceivingProbeWireInterface
+  rng_eq : s.rng = Rng.advance 8 (v2SeedToRng seed)
+  stepCount_eq : s.stepCount = 4
+  gtAccrual_zero : s.gtAccrual = .zero
+  sigmaR_one : s.sigmaR = Binary32.one
+  valB_bound : ∀ u, (getB32 s.sparse.valB u).Finite ∧
+    (u % 2 = 0 → getB32 s.sparse.valB u = .zero) ∧
+      |numerical32 (getB32 s.sparse.valB u)| ≤ 96 / 10000
+  gateB_bound : ∀ u, (getB32 s.sparse.gateB u).Finite ∧
+    (u % 2 = 0 → getB32 s.sparse.gateB u = .zero) ∧
+      |numerical32 (getB32 s.sparse.gateB u)| ≤ 96 / 10000
+  vSp_even : ∀ u, u % 2 = 0 → getB32 s.sparse.vSp u = .zero
+  valW_bound : ∀ k, (getB32 s.sparse.valW k).Finite ∧ |numerical32 (getB32 s.sparse.valW k)| ≤ 1 / 4
+  gateW_bound : ∀ k,
+    (getB32 s.sparse.gateW k).Finite ∧ |numerical32 (getB32 s.sparse.gateW k)| ≤ 1 / 4
+  wBias_a0 : getB32 s.head.wBias a0.val = if rPos then r2a2BiasPos1Const else r2a2BiasNeg1Const
+  betaBias_a0 : getB32 s.head.betaBias a0.val = r2a2BetaBiasInitConst
+  wBias_a1 : getB32 s.head.wBias (otherFin2 a0).val = if rPos then s3pWBias else s3mWBias
+  wLin_a0 : ∀ i, i < 64 → getB32 s.head.wLin (a0.val * 64 + i) =
+    if 32 ≤ i ∧ i < 36 then (if rPos then wStepP else wStepM)
+    else if 48 ≤ i ∧ i < 52 then (if rPos then wStepP else wStepM) else .zero
+  wLin_a1 : ∀ i, i < 64 → getB32 s.head.wLin ((otherFin2 a0).val * 64 + i) =
+    if 32 ≤ i ∧ i < 36 then (if rPos then wStepM else wStepP)
+    else if 48 ≤ i ∧ i < 52 then (if rPos then wStepP else wStepM) else .zero
+  vLin_zero : ∀ i, getB32 s.head.vLin i = .zero
+  betaLin_init : ∀ i, i < 128 → getB32 s.head.betaLin i = r2a2BetaLinInitConst
+  wNl_bound : ∀ a : Fin 2, ∀ u, u < 64 → (getB32 s.head.wNl (a.val * 64 + u)).Finite ∧
+    |numerical32 (getB32 s.head.wNl (a.val * 64 + u))| ≤ percB0 u / 500
+  vNl_zero : ∀ i, getB32 s.head.vNl i = .zero
+  betaNl_init : ∀ i, i < 128 → getB32 s.head.betaNl i = r2a2BetaLinInitConst
+  sizes : s.head.wBias.size = 2 ∧ s.head.betaBias.size = 2 ∧ s.head.hBias.size = 2 ∧
+    s.head.vBias.size = 2 ∧ s.head.wLin.size = 128 ∧ s.head.wNl.size = 128 ∧
+    s.sparse.valB.size = 64 ∧ s.sparse.gateB.size = 64
+  prev_eq : ∃ pr, s.prev = some pr ∧ pr.action = a0 ∧
+    pr.qVal = (if rPos then r2a2BiasPos1Const else r2a2BiasNeg1Const) ∧
+    (∀ i, getB32 pr.obs i = .zero) ∧ (∀ u, getB32 pr.feats u = .zero) ∧
+    (∀ u, getB32 pr.pPre u = .zero) ∧ (∀ u, getB32 pr.qPre u = .zero)
+
+structure PercInv5 (seed : UInt64) (a0 : Fin 2) (rPos : Bool)
+    (s : Acorn.R2A2Cap.AgentState perceivingProbeWireInterface) : Prop where
+  cfg_eq : s.cfg = Config.forWire perceivingProbeWireInterface
+  rng_eq : s.rng = Rng.advance 10 (v2SeedToRng seed)
+  valB_bound : ∀ u, (getB32 s.sparse.valB u).Finite ∧
+    (u % 2 = 0 → getB32 s.sparse.valB u = .zero) ∧
+      |numerical32 (getB32 s.sparse.valB u)| ≤ 192 / 10000
+  gateB_bound : ∀ u, (getB32 s.sparse.gateB u).Finite ∧
+    (u % 2 = 0 → getB32 s.sparse.gateB u = .zero) ∧
+      |numerical32 (getB32 s.sparse.gateB u)| ≤ 192 / 10000
+  valW_bound : ∀ k, (getB32 s.sparse.valW k).Finite ∧ |numerical32 (getB32 s.sparse.valW k)| ≤ 1 / 4
+  gateW_bound : ∀ k,
+    (getB32 s.sparse.gateW k).Finite ∧ |numerical32 (getB32 s.sparse.gateW k)| ≤ 1 / 4
+  wBias_a0 : (getB32 s.head.wBias a0.val).Finite ∧
+    |numerical32 (getB32 s.head.wBias a0.val) - (if rPos then 1 / 16 else -(1 / 16))| ≤ 1 / 4000
+  wBias_a1 : getB32 s.head.wBias (otherFin2 a0).val = if rPos then s3pWBias else s3mWBias
+  wLin_a0 : ∀ i, i < 64 → getB32 s.head.wLin (a0.val * 64 + i) =
+    if 32 ≤ i ∧ i < 36 then (if rPos then wStepP else wStepM)
+    else if 48 ≤ i ∧ i < 52 then (if rPos then wStepP else wStepM) else .zero
+  wLin_a1 : ∀ i, i < 64 → getB32 s.head.wLin ((otherFin2 a0).val * 64 + i) =
+    if 32 ≤ i ∧ i < 36 then (if rPos then wStepM else wStepP)
+    else if 48 ≤ i ∧ i < 52 then (if rPos then wStepP else wStepM) else .zero
+  wNl_bound : ∀ a : Fin 2, ∀ u, u < 64 → (getB32 s.head.wNl (a.val * 64 + u)).Finite ∧
+    |numerical32 (getB32 s.head.wNl (a.val * 64 + u))| ≤ percB0 u / 500
+
+theorem fin2_idx_split (a0 : Fin 2) (i : Nat) (hi : i < 128) :
+    (∃ k, k < 64 ∧ i = a0.val * 64 + k) ∨ (∃ k, k < 64 ∧ i = (otherFin2 a0).val * 64 + k) := by
+  rcases a0 with ⟨v, hv⟩
+  rcases (by omega : v = 0 ∨ v = 1) with rfl | rfl
+  · by_cases h64 : i < 64
+    · exact Or.inl ⟨i, h64, by simp⟩
+    · exact Or.inr ⟨i - 64, by omega, by simp [otherFin2]; omega⟩
+  · by_cases h64 : i < 64
+    · exact Or.inr ⟨i, h64, by simp [otherFin2]⟩
+    · exact Or.inl ⟨i - 64, by omega, by simp; omega⟩
+
+private theorem fin2_block_disjoint (a0 : Fin 2) (k : Nat) (hk : k < 64) :
+    a0.val * 64 + k < (otherFin2 a0).val * 64 ∨ (otherFin2 a0).val * 64 + 64 ≤ a0.val * 64 + k := by
+  rcases a0 with ⟨v, hv⟩
+  rcases (by omega : v = 0 ∨ v = 1) with rfl | rfl
+  · left
+    change 0 * 64 + k < (otherFin2 ⟨0, by decide⟩).val * 64
+    have hO : (otherFin2 ⟨0, by decide⟩).val = 1 := rfl
+    rw [hO]; omega
+  · right
+    change (otherFin2 ⟨1, by decide⟩).val * 64 + 64 ≤ 1 * 64 + k
+    have hO : (otherFin2 ⟨1, by decide⟩).val = 0 := rfl
+    rw [hO]; omega
+
+theorem r2a2Step_unfold_perc
+    (s : Acorn.R2A2Cap.AgentState perceivingProbeWireInterface)
+    (p : PolyPercept perceivingProbeWireInterface.iface)
+    (act : Fin perceivingProbeWireInterface.iface.maxActions.word.toNat)
+    (qAct : Binary32) (rng1 : Rng.Xoshiro256)
+    (hAct : (selectActionRawCosted defaultR2A2CapOps s.cfg
+      (evalQValuesCosted defaultR2A2CapOps s
+        (Acorn.R2A2Cap.encodeObsCosted defaultR2A2CapOps s.cfg p.obs).val
+        (forwardBankCosted defaultR2A2CapOps s
+          (Acorn.R2A2Cap.encodeObsCosted defaultR2A2CapOps s.cfg p.obs).val).val.1).val
+      p.available s.rng).val.1 = act)
+    (hRng : (selectActionRawCosted defaultR2A2CapOps s.cfg
+      (evalQValuesCosted defaultR2A2CapOps s
+        (Acorn.R2A2Cap.encodeObsCosted defaultR2A2CapOps s.cfg p.obs).val
+        (forwardBankCosted defaultR2A2CapOps s
+          (Acorn.R2A2Cap.encodeObsCosted defaultR2A2CapOps s.cfg p.obs).val).val.1).val
+      p.available s.rng).val.2 = rng1)
+    (hQ : getB32 (evalQValuesCosted defaultR2A2CapOps s
+        (Acorn.R2A2Cap.encodeObsCosted defaultR2A2CapOps s.cfg p.obs).val
+        (forwardBankCosted defaultR2A2CapOps s
+          (Acorn.R2A2Cap.encodeObsCosted defaultR2A2CapOps s.cfg p.obs).val).val.1).val
+      act.val = qAct) :
+    let obs := (Acorn.R2A2Cap.encodeObsCosted defaultR2A2CapOps s.cfg p.obs).val
+    let fwd := (forwardBankCosted defaultR2A2CapOps s obs).val
+    r2a2CapWireFactory.step perceivingProbeWireInterface s p =
+      (act, { (stepCoreUpdateCosted defaultR2A2CapOps perceivingProbeWireInterface s
+        obs fwd.1 fwd.2.1 fwd.2.2 act qAct rng1
+        (admitOp defaultR2A2CapOps p.reward)).val.2 with cfg := s.cfg }) := by
+  let w := perceivingProbeWireInterface
+  set obs := (Acorn.R2A2Cap.encodeObsCosted defaultR2A2CapOps s.cfg p.obs).val
+  set fwd := (forwardBankCosted defaultR2A2CapOps s obs).val
+  set qVals := (evalQValuesCosted defaultR2A2CapOps s obs fwd.1).val
+  have hLegRaw : p.available.allowed[(selectActionRawCosted defaultR2A2CapOps s.cfg qVals
+      p.available s.rng).val.1] = true :=
+    selectActionRaw_legal w s.cfg qVals p.available s.rng
+  have hLegAct : p.available.allowed[act] = true :=
+    Eq.mp (congrArg (fun x => p.available.allowed[x] = true) hAct) hLegRaw
+  have hCoreEq : (stepCoreCosted defaultR2A2CapOps w s p.obs p.available
+      (admitOp defaultR2A2CapOps p.reward)).val =
+      (stepCoreUpdateCosted defaultR2A2CapOps w s obs fwd.1 fwd.2.1 fwd.2.2 act qAct rng1
+        (admitOp defaultR2A2CapOps p.reward)).val := by
+    unfold stepCoreCosted
+    simp only [costedBind_val]
+    rw [CostedWith.ite_val, ite_eq_left hLegRaw, CostedWith.pure_val]
+    rw [hAct, hRng, hQ]
+  have hStepAct : (stepCoreUpdateCosted defaultR2A2CapOps w s obs fwd.1 fwd.2.1 fwd.2.2
+      act qAct rng1 (admitOp defaultR2A2CapOps p.reward)).val.1 = act := by
+    unfold stepCoreUpdateCosted; simp only [costedBind_val, CostedWith.op_val]
+  rw [r2a2CapWireFactory_step_eq, r2a2CapStep_eq_with, r2a2CapStepWith_eq_costed_val]
+  have hCongr := congrArg (fun res : Fin w.iface.maxActions.word.toNat ×
+      Acorn.R2A2Cap.AgentState w =>
+    (if p.available.allowed[res.1] = true then res.1 else p.available.firstLegal,
+      { res.2 with cfg := s.cfg })) hCoreEq
+  refine hCongr.trans ?_
+  have hLegStep : p.available.allowed[(stepCoreUpdateCosted defaultR2A2CapOps w s obs fwd.1
+      fwd.2.1 fwd.2.2 act qAct rng1 (admitOp defaultR2A2CapOps p.reward)).val.1] = true :=
+    Eq.mp (congrArg (fun x => p.available.allowed[x] = true) hStepAct.symm) hLegAct
+  rw [ite_eq_left hLegStep, hStepAct]
+
+theorem updateHeadBetas_lin_eq (w : WireInterface) (s : Acorn.R2A2Cap.AgentState w)
+    (pr : PrevRecord w.iface.maxActions.word.toNat) (td : Binary32) :
+    (updateHeadBetasCosted defaultR2A2CapOps s pr td).val.lin =
+      (updateBlockBetasCosted defaultR2A2CapOps s.cfg .linear s.cfg.obsDim
+        (pr.action.val * s.cfg.obsDim) td pr.obs
+        s.head.betaLin s.head.hLin s.head.vLin).val := by
+  unfold updateHeadBetasCosted
+  simp only [costedBind_val, CostedWith.op_val]
+
+theorem updateHeadBetas_nl_eq (w : WireInterface) (s : Acorn.R2A2Cap.AgentState w)
+    (pr : PrevRecord w.iface.maxActions.word.toNat) (td : Binary32) :
+    (updateHeadBetasCosted defaultR2A2CapOps s pr td).val.nl =
+      (updateBlockBetasCosted defaultR2A2CapOps s.cfg .nonlinear s.cfg.bankSize
+        (pr.action.val * s.cfg.bankSize) td pr.feats
+        s.head.betaNl s.head.hNl s.head.vNl).val := by
+  unfold updateHeadBetasCosted
+  simp only [costedBind_val, CostedWith.op_val]
+
+theorem updateHeadBetas_bBiasNew_eq (w : WireInterface) (s : Acorn.R2A2Cap.AgentState w)
+    (pr : PrevRecord w.iface.maxActions.word.toNat) (td : Binary32) :
+    (updateHeadBetasCosted defaultR2A2CapOps s pr td).val.bBiasNew =
+      let p := computeDb defaultR2A2CapOps s.cfg td Binary32.one
+        (getB32 s.head.hBias pr.action.val) (getB32 s.head.vBias pr.action.val)
+      let b0 := updateBetaOp defaultR2A2CapOps s.cfg .bias
+        (getB32 s.head.betaBias pr.action.val) p.2
+      let a0s := stepSizeOp defaultR2A2CapOps b0
+      if s.cfg.etaBias.less a0s then
+        let sc := admitOp defaultR2A2CapOps (s.cfg.etaBias.div a0s)
+        updateBetaOp defaultR2A2CapOps s.cfg .bias b0 (admitOp defaultR2A2CapOps (Portable.ln sc))
+      else b0 := by
+  unfold updateHeadBetasCosted
+  simp only [costedBind_val, CostedWith.op_val]
+  split <;> rfl
+
+theorem updateHeadBetas_vBiasNew_eq (w : WireInterface) (s : Acorn.R2A2Cap.AgentState w)
+    (pr : PrevRecord w.iface.maxActions.word.toNat) (td : Binary32) :
+    (updateHeadBetasCosted defaultR2A2CapOps s pr td).val.vBiasNew =
+      (computeDb defaultR2A2CapOps s.cfg td Binary32.one
+        (getB32 s.head.hBias pr.action.val) (getB32 s.head.vBias pr.action.val)).1 := by
+  unfold updateHeadBetasCosted
+  simp only [costedBind_val, CostedWith.op_val]
+
+theorem updateHeadBetas_effABias_eq (w : WireInterface) (s : Acorn.R2A2Cap.AgentState w)
+    (pr : PrevRecord w.iface.maxActions.word.toNat) (td : Binary32) :
+    (updateHeadBetasCosted defaultR2A2CapOps s pr td).val.effABias =
+      let p := computeDb defaultR2A2CapOps s.cfg td Binary32.one
+        (getB32 s.head.hBias pr.action.val) (getB32 s.head.vBias pr.action.val)
+      let b0 := updateBetaOp defaultR2A2CapOps s.cfg .bias
+        (getB32 s.head.betaBias pr.action.val) p.2
+      let a0s := stepSizeOp defaultR2A2CapOps b0
+      if s.cfg.etaBias.less a0s then
+        let sc := admitOp defaultR2A2CapOps (s.cfg.etaBias.div a0s)
+        admitOp defaultR2A2CapOps (a0s.mul sc)
+      else a0s := by
+  unfold updateHeadBetasCosted
+  simp only [costedBind_val, CostedWith.op_val]
+  split <;> rfl
+
+theorem updateReadoutWeights_hLin_eq (w : WireInterface) (s : Acorn.R2A2Cap.AgentState w)
+    (pr : PrevRecord w.iface.maxActions.word.toNat) (td : Binary32) (upd : HeadBetaUpdates) :
+    (updateReadoutWeightsCosted defaultR2A2CapOps s pr td upd).val.hLin =
+      (updateWeightSliceCosted defaultR2A2CapOps s.cfg.weightBound.negate s.cfg.weightBound
+        td upd.lin.2.2.1 s.cfg.obsDim (pr.action.val * s.cfg.obsDim) pr.obs
+        s.head.wLin upd.lin.1 s.head.hLin).val.2 := by
+  unfold updateReadoutWeightsCosted
+  simp only [costedBind_val, CostedWith.op_val]
+
+theorem updateReadoutWeights_hNl_eq (w : WireInterface) (s : Acorn.R2A2Cap.AgentState w)
+    (pr : PrevRecord w.iface.maxActions.word.toNat) (td : Binary32) (upd : HeadBetaUpdates) :
+    (updateReadoutWeightsCosted defaultR2A2CapOps s pr td upd).val.hNl =
+      (updateWeightSliceCosted defaultR2A2CapOps s.cfg.weightBound.negate s.cfg.weightBound
+        td upd.nl.2.2.1 s.cfg.bankSize (pr.action.val * s.cfg.bankSize) pr.feats
+        s.head.wNl upd.nl.1 s.head.hNl).val.2 := by
+  unfold updateReadoutWeightsCosted
+  simp only [costedBind_val, CostedWith.op_val]
+
+theorem updateReadoutWeights_hBias_eq (w : WireInterface) (s : Acorn.R2A2Cap.AgentState w)
+    (pr : PrevRecord w.iface.maxActions.word.toNat) (td : Binary32) (upd : HeadBetaUpdates) :
+    (updateReadoutWeightsCosted defaultR2A2CapOps s pr td upd).val.hBias =
+      setB32 s.head.hBias pr.action.val
+        ((((getB32 s.head.hBias pr.action.val).mul
+            (clampNonnegOp defaultR2A2CapOps (Binary32.one.sub upd.effABias))).add
+          (upd.effABias.mul td)).saturate s.cfg.weightBound.negate s.cfg.weightBound) := by
+  unfold updateReadoutWeightsCosted
+  simp only [costedBind_val, CostedWith.op_val]
+
+theorem updateReadoutWeights_vBias_eq (w : WireInterface) (s : Acorn.R2A2Cap.AgentState w)
+    (pr : PrevRecord w.iface.maxActions.word.toNat) (td : Binary32) (upd : HeadBetaUpdates) :
+    (updateReadoutWeightsCosted defaultR2A2CapOps s pr td upd).val.vBias =
+      setB32 s.head.vBias pr.action.val upd.vBiasNew := by
+  unfold updateReadoutWeightsCosted
+  simp only [costedBind_val, CostedWith.op_val]
+
+theorem updateReadoutWeights_wLin_eq (w : WireInterface) (s : Acorn.R2A2Cap.AgentState w)
+    (pr : PrevRecord w.iface.maxActions.word.toNat) (td : Binary32) (upd : HeadBetaUpdates) :
+    (updateReadoutWeightsCosted defaultR2A2CapOps s pr td upd).val.wLin =
+      (updateWeightSliceCosted defaultR2A2CapOps s.cfg.weightBound.negate s.cfg.weightBound
+        td upd.lin.2.2.1 s.cfg.obsDim (pr.action.val * s.cfg.obsDim) pr.obs
+        s.head.wLin upd.lin.1 s.head.hLin).val.1 := by
+  unfold updateReadoutWeightsCosted
+  simp only [costedBind_val, CostedWith.op_val]
+
+theorem updateReadoutWeights_wNl_eq (w : WireInterface) (s : Acorn.R2A2Cap.AgentState w)
+    (pr : PrevRecord w.iface.maxActions.word.toNat) (td : Binary32) (upd : HeadBetaUpdates) :
+    (updateReadoutWeightsCosted defaultR2A2CapOps s pr td upd).val.wNl =
+      (updateWeightSliceCosted defaultR2A2CapOps s.cfg.weightBound.negate s.cfg.weightBound
+        td upd.nl.2.2.1 s.cfg.bankSize (pr.action.val * s.cfg.bankSize) pr.feats
+        s.head.wNl upd.nl.1 s.head.hNl).val.1 := by
+  unfold updateReadoutWeightsCosted
+  simp only [costedBind_val, CostedWith.op_val]
+
+theorem updateReadoutWeights_wBias_eq (w : WireInterface) (s : Acorn.R2A2Cap.AgentState w)
+    (pr : PrevRecord w.iface.maxActions.word.toNat) (td : Binary32) (upd : HeadBetaUpdates) :
+    (updateReadoutWeightsCosted defaultR2A2CapOps s pr td upd).val.wBias =
+      setB32 s.head.wBias pr.action.val
+        (((getB32 s.head.wBias pr.action.val).add (upd.effABias.mul td)).saturate
+          s.cfg.weightBound.negate s.cfg.weightBound) := by
+  unfold updateReadoutWeightsCosted
+  simp only [costedBind_val, CostedWith.op_val]
+
+theorem updateReadoutWeights_betaBias_eq (w : WireInterface) (s : Acorn.R2A2Cap.AgentState w)
+    (pr : PrevRecord w.iface.maxActions.word.toNat) (td : Binary32) (upd : HeadBetaUpdates) :
+    (updateReadoutWeightsCosted defaultR2A2CapOps s pr td upd).val.betaBias =
+      setB32 s.head.betaBias pr.action.val upd.bBiasNew := by
+  unfold updateReadoutWeightsCosted
+  simp only [costedBind_val, CostedWith.op_val]
+
+theorem updateReadoutWeights_betaLin_eq (w : WireInterface) (s : Acorn.R2A2Cap.AgentState w)
+    (pr : PrevRecord w.iface.maxActions.word.toNat) (td : Binary32) (upd : HeadBetaUpdates) :
+    (updateReadoutWeightsCosted defaultR2A2CapOps s pr td upd).val.betaLin = upd.lin.2.1 := by
+  unfold updateReadoutWeightsCosted
+  simp only [costedBind_val, CostedWith.op_val]
+
+theorem updateReadoutWeights_vLin_eq (w : WireInterface) (s : Acorn.R2A2Cap.AgentState w)
+    (pr : PrevRecord w.iface.maxActions.word.toNat) (td : Binary32) (upd : HeadBetaUpdates) :
+    (updateReadoutWeightsCosted defaultR2A2CapOps s pr td upd).val.vLin = upd.lin.2.2.2 := by
+  unfold updateReadoutWeightsCosted
+  simp only [costedBind_val, CostedWith.op_val]
+
+theorem updateReadoutWeights_betaNl_eq (w : WireInterface) (s : Acorn.R2A2Cap.AgentState w)
+    (pr : PrevRecord w.iface.maxActions.word.toNat) (td : Binary32) (upd : HeadBetaUpdates) :
+    (updateReadoutWeightsCosted defaultR2A2CapOps s pr td upd).val.betaNl = upd.nl.2.1 := by
+  unfold updateReadoutWeightsCosted
+  simp only [costedBind_val, CostedWith.op_val]
+
+theorem updateReadoutWeights_vNl_eq (w : WireInterface) (s : Acorn.R2A2Cap.AgentState w)
+    (pr : PrevRecord w.iface.maxActions.word.toNat) (td : Binary32) (upd : HeadBetaUpdates) :
+    (updateReadoutWeightsCosted defaultR2A2CapOps s pr td upd).val.vNl = upd.nl.2.2.2 := by
+  unfold updateReadoutWeightsCosted
+  simp only [costedBind_val, CostedWith.op_val]
+
+theorem updateReadoutWeights_bias_sizes_eq (w : WireInterface) (s : Acorn.R2A2Cap.AgentState w)
+    (pr : PrevRecord w.iface.maxActions.word.toNat) (td : Binary32) (upd : HeadBetaUpdates) :
+    let hd := (updateReadoutWeightsCosted defaultR2A2CapOps s pr td upd).val
+    hd.wBias.size = s.head.wBias.size ∧ hd.betaBias.size = s.head.betaBias.size ∧
+      hd.hBias.size = s.head.hBias.size ∧ hd.vBias.size = s.head.vBias.size := by
+  unfold updateReadoutWeightsCosted
+  simp only [costedBind_val, CostedWith.op_val, setB32_size_eq, and_self]
+
+theorem perc_applyRewNorm_eq (sigmaR rew : Binary32) :
+    applyRewNorm defaultR2A2CapOps (Config.forWire perceivingProbeWireInterface) sigmaR rew =
+      (if (abs32 rew == .zero) = true then (sigmaR, .zero)
+       else
+         let sigmaR' := maxEmaUpdate defaultR2A2CapOps defaultLambdaV defaultOneMinusLambdaV
+           sigmaR (abs32 rew)
+         (sigmaR', maxEmaNorm defaultR2A2CapOps defaultNormMin rew sigmaR')) := by
+  unfold applyRewNorm; dsimp (config := { zetaHave := true }) only
+  rw [cfgForWire_lambdaV, cfgForWire_oneMinusLambdaV, cfgForWire_normMin]
+
+theorem perc_applyRewNorm_zero :
+    applyRewNorm defaultR2A2CapOps (Config.forWire perceivingProbeWireInterface)
+      Binary32.one (admitOp defaultR2A2CapOps Binary32.zero) = (Binary32.one, .zero) := by
+  rw [perc_applyRewNorm_eq]; decide
+
+private theorem perc_computeDb_eq (td x h v : Binary32) :
+    computeDb defaultR2A2CapOps (Config.forWire perceivingProbeWireInterface) td x h v =
+      (if (abs32 x == .zero) = true then (v, .zero)
+       else
+         let g := admitOp defaultR2A2CapOps ((td.mul x).mul h)
+         let vn := maxEmaUpdate defaultR2A2CapOps defaultLambdaV defaultOneMinusLambdaV
+           v (abs32 g)
+         let u := maxEmaNorm defaultR2A2CapOps defaultNormMin g vn
+         let lin := admitOp defaultR2A2CapOps (defaultMetaStep.mul u)
+         let ito := admitOp defaultR2A2CapOps (defaultItoKappa.mul (lin.mul lin))
+         (vn, admitOp defaultR2A2CapOps (lin.sub ito))) := by
+  unfold computeDb; dsimp (config := { zetaHave := true }) only
+  rw [cfgForWire_lambdaV, cfgForWire_oneMinusLambdaV,
+    cfgForWire_normMin, cfgForWire_metaStep, cfgForWire_itoKappa]
+
+theorem perc_updateBetaBias_eq (b db : Binary32) :
+    updateBetaOp defaultR2A2CapOps (Config.forWire perceivingProbeWireInterface) .bias b db =
+      ((admit32 b).add (admit32 db)).saturate defaultBetaMin r2a2BetaBiasMaxConst := by
+  unfold updateBetaOp defaultR2A2CapOps updateBeta32 Config.betaMaxOf; dsimp only
+  rw [cfgForWire_betaMin, cfgForWire_betaMaxBias]
+
+private theorem perc_applyRewNorm_unit_zero (rPos : Bool) :
+    let td := if rPos then Binary32.one else perceivingNegOne32
+    applyRewNorm defaultR2A2CapOps (Config.forWire perceivingProbeWireInterface) .zero td =
+      (Binary32.one, td) := by
+  dsimp only; rw [perc_applyRewNorm_eq]; cases rPos <;> decide +kernel
+
+private theorem perc_applyRewNorm_unit_one (rPos : Bool) :
+    let td := if rPos then Binary32.one else perceivingNegOne32
+    applyRewNorm defaultR2A2CapOps (Config.forWire perceivingProbeWireInterface) Binary32.one td =
+      (Binary32.one, td) := by
+  dsimp only; rw [perc_applyRewNorm_eq]; cases rPos <;> decide +kernel
+
+private theorem perc_td_unit_eq (rPos : Bool) :
+    let td := if rPos then Binary32.one else perceivingNegOne32
+    (td.add ((defaultGamma.mul .zero).sub .zero)).project ⟨0x43800000⟩ = td := by
+  cases rPos <;> decide +kernel
+
+private theorem perc_admit_unit (rPos : Bool) :
+    admitOp defaultR2A2CapOps (if rPos then Binary32.one else perceivingNegOne32) =
+      if rPos then Binary32.one else perceivingNegOne32 := by
+  cases rPos <;> decide +kernel
+
+private theorem perc_bias1_w_eval (rPos : Bool) :
+    let cfg := Config.forWire perceivingProbeWireInterface
+    let r : Binary32 := if rPos then Binary32.one else perceivingNegOne32
+    let p := computeDb defaultR2A2CapOps cfg r Binary32.one .zero .zero
+    let b0 := updateBetaOp defaultR2A2CapOps cfg .bias r2a2BetaBiasInitConst p.2
+    let a0s := stepSizeOp defaultR2A2CapOps b0
+    let eff := if cfg.etaBias.less a0s then
+      let sc := admitOp defaultR2A2CapOps (cfg.etaBias.div a0s)
+      admitOp defaultR2A2CapOps (a0s.mul sc)
+      else a0s
+    (Binary32.zero.add (eff.mul r)).saturate cfg.weightBound.negate cfg.weightBound =
+      if rPos then r2a2BiasPos1Const else r2a2BiasNeg1Const := by
+  dsimp only
+  rw [perc_computeDb_eq, perc_updateBetaBias_eq, cfgForWire_etaBias, cfgForWire_weightBound]
+  cases rPos <;> decide +kernel
+
+private theorem perc_bias1_h_eval (rPos : Bool) :
+    let cfg := Config.forWire perceivingProbeWireInterface
+    let r : Binary32 := if rPos then Binary32.one else perceivingNegOne32
+    let p := computeDb defaultR2A2CapOps cfg r Binary32.one .zero .zero
+    let b0 := updateBetaOp defaultR2A2CapOps cfg .bias r2a2BetaBiasInitConst p.2
+    let a0s := stepSizeOp defaultR2A2CapOps b0
+    let eff := if cfg.etaBias.less a0s then
+      let sc := admitOp defaultR2A2CapOps (cfg.etaBias.div a0s)
+      admitOp defaultR2A2CapOps (a0s.mul sc)
+      else a0s
+    ((Binary32.zero.mul (clampNonnegOp defaultR2A2CapOps (Binary32.one.sub eff))).add
+        (eff.mul r)).saturate cfg.weightBound.negate cfg.weightBound =
+      if rPos then r2a2BiasPos1Const else r2a2BiasNeg1Const := by
+  dsimp only
+  rw [perc_computeDb_eq, perc_updateBetaBias_eq, cfgForWire_etaBias, cfgForWire_weightBound]
+  cases rPos <;> decide +kernel
+
+private theorem perc_bias1_v_eval (rPos : Bool) :
+    let cfg := Config.forWire perceivingProbeWireInterface
+    let r : Binary32 := if rPos then Binary32.one else perceivingNegOne32
+    (computeDb defaultR2A2CapOps cfg r Binary32.one .zero .zero).1 = .zero := by
+  dsimp only; rw [perc_computeDb_eq]; cases rPos <;> decide +kernel
+
+private theorem perc_bias1_b_eval (rPos : Bool) :
+    let cfg := Config.forWire perceivingProbeWireInterface
+    let r : Binary32 := if rPos then Binary32.one else perceivingNegOne32
+    let p := computeDb defaultR2A2CapOps cfg r Binary32.one .zero .zero
+    let b0 := updateBetaOp defaultR2A2CapOps cfg .bias r2a2BetaBiasInitConst p.2
+    let a0s := stepSizeOp defaultR2A2CapOps b0
+    (if cfg.etaBias.less a0s then
+      let sc := admitOp defaultR2A2CapOps (cfg.etaBias.div a0s)
+      updateBetaOp defaultR2A2CapOps cfg .bias b0 (admitOp defaultR2A2CapOps (Portable.ln sc))
+      else b0) = r2a2BetaBiasInitConst := by
+  dsimp only
+  rw [perc_computeDb_eq, perc_updateBetaBias_eq, perc_updateBetaBias_eq, cfgForWire_etaBias]
+  cases rPos <;> decide +kernel
+
+private theorem perc_bias1_from_zeros (s : Acorn.R2A2Cap.AgentState perceivingProbeWireInterface)
+    (pr : PrevRecord perceivingProbeWireInterface.iface.maxActions.word.toNat)
+    (a : Fin 2) (rPos : Bool)
+    (hCfg : s.cfg = Config.forWire perceivingProbeWireInterface) (hAct : pr.action = a)
+    (hW : getB32 s.head.wBias a.val = .zero) (hH : getB32 s.head.hBias a.val = .zero)
+    (hV : getB32 s.head.vBias a.val = .zero)
+    (hB : getB32 s.head.betaBias a.val = r2a2BetaBiasInitConst)
+    (hSzW : s.head.wBias.size = 2) (hSzB : s.head.betaBias.size = 2)
+    (hSzH : s.head.hBias.size = 2) (hSzV : s.head.vBias.size = 2) :
+    let td : Binary32 := if rPos then Binary32.one else perceivingNegOne32
+    let upd := (updateHeadBetasCosted defaultR2A2CapOps s pr td).val
+    let hd := (updateReadoutWeightsCosted defaultR2A2CapOps s pr td upd).val
+    getB32 hd.wBias a.val = (if rPos then r2a2BiasPos1Const else r2a2BiasNeg1Const) ∧
+    getB32 hd.hBias a.val = (if rPos then r2a2BiasPos1Const else r2a2BiasNeg1Const) ∧
+    getB32 hd.vBias a.val = .zero ∧
+    getB32 hd.betaBias a.val = r2a2BetaBiasInitConst := by
+  dsimp only
+  let td : Binary32 := if rPos then Binary32.one else perceivingNegOne32
+  set upd := (updateHeadBetasCosted defaultR2A2CapOps s pr td).val
+  have hEff : upd.effABias =
+      (let cfg := Config.forWire perceivingProbeWireInterface
+       let p := computeDb defaultR2A2CapOps cfg td Binary32.one .zero .zero
+       let b0 := updateBetaOp defaultR2A2CapOps cfg .bias r2a2BetaBiasInitConst p.2
+       let a0s := stepSizeOp defaultR2A2CapOps b0
+       if cfg.etaBias.less a0s then
+         let sc := admitOp defaultR2A2CapOps (cfg.etaBias.div a0s)
+         admitOp defaultR2A2CapOps (a0s.mul sc)
+       else a0s) := by
+    dsimp only [upd]; rw [updateHeadBetas_effABias_eq, hCfg, hAct, hH, hV, hB]
+  refine ⟨?_, ?_, ?_, ?_⟩
+  · rw [updateReadoutWeights_wBias_eq, hCfg, hAct,
+      getB32_setB32_eq _ _ _ (by rw [hSzW]; exact a.isLt), hW, hEff]
+    exact perc_bias1_w_eval rPos
+  · rw [updateReadoutWeights_hBias_eq, hCfg, hAct,
+      getB32_setB32_eq _ _ _ (by rw [hSzH]; exact a.isLt), hH, hEff]
+    exact perc_bias1_h_eval rPos
+  · rw [updateReadoutWeights_vBias_eq, hAct,
+      getB32_setB32_eq _ _ _ (by rw [hSzV]; exact a.isLt)]
+    dsimp only [upd]; rw [updateHeadBetas_vBiasNew_eq, hCfg, hAct, hH, hV]
+    exact perc_bias1_v_eval rPos
+  · rw [updateReadoutWeights_betaBias_eq, hAct,
+      getB32_setB32_eq _ _ _ (by rw [hSzB]; exact a.isLt)]
+    dsimp only [upd]; rw [updateHeadBetas_bBiasNew_eq, hCfg, hAct, hH, hV, hB]
+    exact perc_bias1_b_eval rPos
+
+private theorem updateWeightSlice_out_h (td : Binary32) (base : Nat)
+    (xs ws bs hs : Array Binary32) (j : Nat) (hj : j < base ∨ base + 64 ≤ j) :
+    getB32 (updateWeightSliceCosted defaultR2A2CapOps defaultWeightBound.negate defaultWeightBound
+      td Binary32.one 64 base xs ws bs hs).val.2 j = getB32 hs j := by
+  unfold updateWeightSliceCosted; rw [foldNatCosted_val]; unfold foldNat
+  simp only [CostedWith.op_val]
+  have hRec : ∀ rem i (wA hA : Array Binary32), i + rem = 64 → getB32 hA j = getB32 hs j →
+      getB32 (foldNatRec rem i (wA, hA) (fun p k =>
+        let idx := base + k
+        let xi := getB32 xs k
+        let ai :=
+          admitOp defaultR2A2CapOps ((stepSizeOp defaultR2A2CapOps (getB32 bs idx)).mul
+          Binary32.one)
+        let step := (ai.mul td).mul xi
+        let wNew :=
+          ((getB32 p.1 idx).add step).saturate defaultWeightBound.negate defaultWeightBound
+        let decay := clampNonnegOp defaultR2A2CapOps (Binary32.one.sub (ai.mul (xi.mul xi)))
+        let hNew :=
+          (((getB32 p.2 idx).mul decay).add step).saturate defaultWeightBound.negate
+          defaultWeightBound
+        (setB32 p.1 idx wNew, setB32 p.2 idx hNew))).2 j = getB32 hs j := by
+    intro rem; induction rem with
+    | zero => intro _ _ _ _ h; exact h
+    | succ rem ih =>
+      intro i wA hA hSum h; unfold foldNatRec; dsimp only
+      exact ih (i + 1) _ _ (by omega) (by rw [getB32_setB32_ne _ _ _ _ (by omega)]; exact h)
+  exact hRec 64 0 ws hs rfl rfl
+
+private def td3Val (rPos : Bool) : Binary32 :=
+  if rPos then ⟨0x3d733333⟩ else ⟨0xbd733333⟩
+
+private theorem perc_td3_eval (rPos : Bool) :
+    let qA0 : Binary32 := if rPos then r2a2BiasPos1Const else r2a2BiasNeg1Const
+    (Binary32.zero.add ((defaultGamma.mul qA0).sub .zero)).project ⟨0x43800000⟩ = td3Val rPos := by
+  cases rPos <;> decide +kernel
+
+private theorem perc_td3_bounds (rPos : Bool) :
+    (td3Val rPos).Finite ∧ |numerical32 (td3Val rPos)| ≤ 1 := by
+  cases rPos
+  · refine ⟨by decide, ?_⟩
+    have hN : numerical32 (⟨0xbd733333⟩ : Binary32) = -(15938355 / 268435456) := by
+      change (-1 : ℚ) * 15938355 * (2 : ℚ) ^ (-28 : Int) = -(15938355 / 268435456); norm_num
+    simp only [td3Val, Bool.false_eq_true, ↓reduceIte]; rw [hN]; norm_num
+  · refine ⟨by decide, ?_⟩
+    have hN : numerical32 (⟨0x3d733333⟩ : Binary32) = 15938355 / 268435456 := by
+      change (1 : ℚ) * 15938355 * (2 : ℚ) ^ (-28 : Int) = 15938355 / 268435456; norm_num
+    simp only [td3Val, ↓reduceIte]; rw [hN]; norm_num
+
+private theorem perc_bias3_eval (rPos : Bool) :
+    let cfg := Config.forWire perceivingProbeWireInterface
+    let qA0 : Binary32 := if rPos then r2a2BiasPos1Const else r2a2BiasNeg1Const
+    let td := td3Val rPos
+    let p := computeDb defaultR2A2CapOps cfg td Binary32.one qA0 .zero
+    let b0 := updateBetaOp defaultR2A2CapOps cfg .bias r2a2BetaBiasInitConst p.2
+    let a0s := stepSizeOp defaultR2A2CapOps b0
+    let eff := if cfg.etaBias.less a0s then
+      let sc := admitOp defaultR2A2CapOps (cfg.etaBias.div a0s)
+      admitOp defaultR2A2CapOps (a0s.mul sc)
+      else a0s
+    (qA0.add (eff.mul td)).saturate cfg.weightBound.negate cfg.weightBound =
+      if rPos then s3pWBias else s3mWBias := by
+  dsimp only
+  rw [perc_computeDb_eq, perc_updateBetaBias_eq, cfgForWire_etaBias, cfgForWire_weightBound]
+  cases rPos <;> decide +kernel
+
+private theorem perc_init_sizes (seed : UInt64) :
+    let r0 := r2a2CapWireFactory.init perceivingProbeWireInterface seed
+    r0.head.wBias.size = 2 ∧ r0.head.betaBias.size = 2 ∧ r0.head.hBias.size = 2 ∧
+    r0.head.vBias.size = 2 ∧ r0.head.wLin.size = 128 ∧ r0.head.wNl.size = 128 ∧
+    r0.sparse.valB.size = 64 ∧ r0.sparse.gateB.size = 64 := by
+  dsimp only
+  rw [r2a2CapWireFactory_init_eq]
+  unfold AgentState.initial AgentState.initialWith; dsimp only
+  have hA : perceivingProbeWireInterface.iface.maxActions.word.toNat = 2 := rfl
+  rw [hA, cfgForWire_obsDim, cfgForWire_bankSize]
+  exact ⟨Array.size_replicate, Array.size_replicate, Array.size_replicate, Array.size_replicate,
+    Array.size_replicate, Array.size_replicate, Array.size_replicate, Array.size_replicate⟩
+
+private theorem stepCoreUpdate_prev_none_noGt (w : WireInterface) (s : Acorn.R2A2Cap.AgentState w)
+    (obs feats pPre qPre : Array Binary32) (act : Fin w.iface.maxActions.word.toNat)
+    (qAct : Binary32) (rng1 : Rng.Xoshiro256) (rew : Binary32) (hNone : s.prev = none)
+    (hGt :
+      let s1 : Acorn.R2A2Cap.AgentState w := { s with rng := rng1, prev := none }
+      let u := (updateUtilitiesCosted defaultR2A2CapOps s1 feats).val
+      let s2 : Acorn.R2A2Cap.AgentState w := { u with stepCount := u.stepCount + 1 }
+      (applyGtReplacementCosted defaultR2A2CapOps s2).val = (s2, none)) :
+    (stepCoreUpdateCosted defaultR2A2CapOps w s obs feats pPre qPre act qAct rng1 rew).val.2 =
+      let s1 : Acorn.R2A2Cap.AgentState w := { s with rng := rng1, prev := none }
+      let u := (updateUtilitiesCosted defaultR2A2CapOps s1 feats).val
+      let pr : PrevRecord w.iface.maxActions.word.toNat :=
+        { obs := obs, feats := feats, pPre := pPre, qPre := qPre, action := act, qVal := qAct }
+      { u with stepCount := u.stepCount + 1, prev := some pr } := by
+  unfold stepCoreUpdateCosted
+  simp only [costedBind_val, CostedWith.op_val, hNone, CostedWith.pure_val, hGt]
+
+private theorem perc_step0_mkInv1 (seed : UInt64)
+    (r0 u0 : Acorn.R2A2Cap.AgentState perceivingProbeWireInterface)
+    (obs0 feats0 pPre0 qPre0 : Array Binary32) (act0 : Fin 2)
+    (hCfg : r0.cfg = Config.forWire perceivingProbeWireInterface)
+    (hCnt : r0.stepCount = 0) (hGt0 : r0.gtAccrual = .zero) (hSig0 : r0.sigmaR = .zero)
+    (hRng0 : r0.rng = v2SeedToRng seed)
+    (hValB : ∀ i, getB32 r0.sparse.valB i = .zero)
+    (hGateB : ∀ i, getB32 r0.sparse.gateB i = .zero)
+    (hVSp : ∀ i, getB32 r0.sparse.vSp i = .zero)
+    (hValW : ∀ k,
+      (getB32 r0.sparse.valW k).Finite ∧ |numerical32 (getB32 r0.sparse.valW k)| ≤ 1 / 4)
+    (hGateW : ∀ k, (getB32 r0.sparse.gateW k).Finite ∧
+      |numerical32 (getB32 r0.sparse.gateW k)| ≤ 1 / 4)
+    (hWB : ∀ i, getB32 r0.head.wBias i = .zero) (hHB : ∀ i, getB32 r0.head.hBias i = .zero)
+    (hVB : ∀ i, getB32 r0.head.vBias i = .zero)
+    (hBB : ∀ i, i < 2 → getB32 r0.head.betaBias i = r2a2BetaBiasInitConst)
+    (hWL : ∀ i, getB32 r0.head.wLin i = .zero) (hHL : ∀ i, getB32 r0.head.hLin i = .zero)
+    (hVL : ∀ i, getB32 r0.head.vLin i = .zero)
+    (hBL : ∀ i, i < 128 → getB32 r0.head.betaLin i = r2a2BetaLinInitConst)
+    (hWN : ∀ i, getB32 r0.head.wNl i = .zero) (hHN : ∀ i, getB32 r0.head.hNl i = .zero)
+    (hVN : ∀ i, getB32 r0.head.vNl i = .zero)
+    (hBN : ∀ i, i < 128 → getB32 r0.head.betaNl i = r2a2BetaLinInitConst)
+    (hSizes0 : r0.head.wBias.size = 2 ∧ r0.head.betaBias.size = 2 ∧ r0.head.hBias.size = 2 ∧
+      r0.head.vBias.size = 2 ∧ r0.head.wLin.size = 128 ∧ r0.head.wNl.size = 128 ∧
+      r0.sparse.valB.size = 64 ∧ r0.sparse.gateB.size = 64)
+    (hObs0Eq : ∀ i, getB32 obs0 i =
+      if 32 ≤ i ∧ i < 36 then cPos32 else if 48 ≤ i ∧ i < 52 then cPos32 else .zero)
+    (hFwd0 : ∀ u, u < 64 → (getB32 feats0 u).Finite ∧ |numerical32 (getB32 feats0 u)| ≤ percB0 u)
+    (hURng : u0.rng = Rng.advance 2 r0.rng) (hUCnt : u0.stepCount = r0.stepCount)
+    (hUGt : u0.gtAccrual = r0.gtAccrual) (hUSig : u0.sigmaR = r0.sigmaR)
+    (hUSp : u0.sparse = r0.sparse) (hUHd : u0.head = r0.head) :
+    let pr : PrevRecord perceivingProbeWireInterface.iface.maxActions.word.toNat :=
+      { obs := obs0, feats := feats0, pPre := pPre0, qPre := qPre0, action := act0, qVal := .zero }
+    PercInv1 seed act0 { u0 with stepCount := u0.stepCount + 1, prev := some pr, cfg := r0.cfg } :=
+  { cfg_eq := hCfg
+    rng_eq := by rw [hURng, hRng0]
+    stepCount_eq := by rw [hUCnt, hCnt]
+    gtAccrual_zero := hUGt.trans hGt0
+    sigmaR_zero := hUSig.trans hSig0
+    valB_zero := by rw [hUSp]; exact hValB
+    gateB_zero := by rw [hUSp]; exact hGateB
+    vSp_zero := by rw [hUSp]; exact hVSp
+    valW_bound := by rw [hUSp]; exact hValW
+    gateW_bound := by rw [hUSp]; exact hGateW
+    wBias_zero := by rw [hUHd]; exact hWB
+    hBias_zero := by rw [hUHd]; exact hHB
+    vBias_zero := by rw [hUHd]; exact hVB
+    betaBias_init := by rw [hUHd]; exact hBB
+    wLin_zero := by rw [hUHd]; exact hWL
+    hLin_zero := by rw [hUHd]; exact hHL
+    vLin_zero := by rw [hUHd]; exact hVL
+    betaLin_init := by rw [hUHd]; exact hBL
+    wNl_zero := by rw [hUHd]; exact hWN
+    hNl_zero := by rw [hUHd]; exact hHN
+    vNl_zero := by rw [hUHd]; exact hVN
+    betaNl_init := by rw [hUHd]; exact hBN
+    sizes := by rw [hUHd, hUSp]; exact hSizes0
+    prev_eq := ⟨_, rfl, rfl, rfl, hObs0Eq, hFwd0⟩ }
+
+private theorem perc_step0_core (seed : UInt64)
+    (r0 : Acorn.R2A2Cap.AgentState perceivingProbeWireInterface)
+    (hCfg : r0.cfg = Config.forWire perceivingProbeWireInterface)
+    (hCnt : r0.stepCount = 0) (hGt0 : r0.gtAccrual = .zero) (hSig0 : r0.sigmaR = .zero)
+    (hPrev0 : r0.prev = none) (hRng0 : r0.rng = v2SeedToRng seed)
+    (hValB : ∀ i, getB32 r0.sparse.valB i = .zero)
+    (hGateB : ∀ i, getB32 r0.sparse.gateB i = .zero)
+    (hVSp : ∀ i, getB32 r0.sparse.vSp i = .zero)
+    (hValW : ∀ k,
+      (getB32 r0.sparse.valW k).Finite ∧ |numerical32 (getB32 r0.sparse.valW k)| ≤ 1 / 4)
+    (hGateW : ∀ k, (getB32 r0.sparse.gateW k).Finite ∧
+      |numerical32 (getB32 r0.sparse.gateW k)| ≤ 1 / 4)
+    (hWB : ∀ i, getB32 r0.head.wBias i = .zero) (hHB : ∀ i, getB32 r0.head.hBias i = .zero)
+    (hVB : ∀ i, getB32 r0.head.vBias i = .zero)
+    (hBB : ∀ i, i < 2 → getB32 r0.head.betaBias i = r2a2BetaBiasInitConst)
+    (hWL : ∀ i, getB32 r0.head.wLin i = .zero) (hHL : ∀ i, getB32 r0.head.hLin i = .zero)
+    (hVL : ∀ i, getB32 r0.head.vLin i = .zero)
+    (hBL : ∀ i, i < 128 → getB32 r0.head.betaLin i = r2a2BetaLinInitConst)
+    (hWN : ∀ i, getB32 r0.head.wNl i = .zero) (hHN : ∀ i, getB32 r0.head.hNl i = .zero)
+    (hVN : ∀ i, getB32 r0.head.vNl i = .zero)
+    (hBN : ∀ i, i < 128 → getB32 r0.head.betaNl i = r2a2BetaLinInitConst)
+    (hSizes0 : r0.head.wBias.size = 2 ∧ r0.head.betaBias.size = 2 ∧ r0.head.hBias.size = 2 ∧
+      r0.head.vBias.size = 2 ∧ r0.head.wLin.size = 128 ∧ r0.head.wNl.size = 128 ∧
+      r0.sparse.valB.size = 64 ∧ r0.sparse.gateB.size = 64) :
+    let w := perceivingProbeWireInterface
+    let p0 :=
+      perceivingProbePercept perceivingPlusObs (ActionMask.all perceivingProbeInterface.maxActions)
+      Binary32.zero
+    let out := r2a2CapWireFactory.step w r0 p0
+    PercInv1 seed out.1 out.2 := by
+  dsimp only
+  let w := perceivingProbeWireInterface
+  let p0 : PolyPercept w.iface := perceivingProbePercept perceivingPlusObs
+    (ActionMask.all perceivingProbeInterface.maxActions) Binary32.zero
+  have hObs0 := encodeObs_perc true
+  have hObsSup0 := percObs_support_bounds true
+  obtain ⟨obs0, hObsDef⟩ : ∃ x,
+      (Acorn.R2A2Cap.encodeObsCosted defaultR2A2CapOps r0.cfg p0.obs).val = x := ⟨_, rfl⟩
+  have hObs0Eq : ∀ i, getB32 obs0 i =
+      if 32 ≤ i ∧ i < 36 then cPos32 else if 48 ≤ i ∧ i < 52 then cPos32 else .zero := by
+    intro i; rw [← hObsDef, hCfg]; exact hObs0 i
+  obtain ⟨fwd0, hFwdDef⟩ : ∃ x, (forwardBankCosted defaultR2A2CapOps r0 obs0).val = x := ⟨_, rfl⟩
+  have hFwd0 : ∀ u, u < 64 →
+      (getB32 fwd0.1 u).Finite ∧ |numerical32 (getB32 fwd0.1 u)| ≤ percB0 u := by
+    rw [← hFwdDef]
+    exact forwardBank_perc_bound r0 obs0 0 hCfg hValW hGateW (Or.inl rfl)
+      (fun u => ⟨by rw [hValB u]; exact b32_zero_fin,
+        fun _ => hValB u, fun _ => hValB u, by rw [hValB u, b32_zero_num, abs_zero]⟩)
+      (fun u => ⟨by rw [hGateB u]; exact b32_zero_fin,
+        fun _ => hGateB u, fun _ => hGateB u, by rw [hGateB u, b32_zero_num, abs_zero]⟩)
+      (fun i => by rw [← hObsDef, hCfg]; exact hObsSup0 i)
+  obtain ⟨qVals0, hQValsDef⟩ : ∃ x,
+      (evalQValuesCosted defaultR2A2CapOps r0 obs0 fwd0.1).val = x := ⟨_, rfl⟩
+  have hQ0 : ∀ a : Fin 2, getB32 qVals0 a.val = .zero := fun a => by
+    rw [← hQValsDef]
+    exact (evalQValues_eq_wBias_of_zero_lin_nl w r0 obs0 fwd0.1 hWL hWN a).trans (hWB a.val)
+  have hSelRng0 := selectActionRaw_rng w r0.cfg qVals0 p0.available r0.rng
+  obtain ⟨act0, hAct0⟩ : ∃ a : Fin 2,
+      (@selectActionRawCosted w defaultR2A2CapOps r0.cfg qVals0 p0.available r0.rng).val.1 = a :=
+    ⟨_, rfl⟩
+  let rng1 := Rng.advance 2 r0.rng
+  have hAct0' : (selectActionRawCosted defaultR2A2CapOps r0.cfg
+      (evalQValuesCosted defaultR2A2CapOps r0
+        (Acorn.R2A2Cap.encodeObsCosted defaultR2A2CapOps r0.cfg p0.obs).val
+        (forwardBankCosted defaultR2A2CapOps r0
+          (Acorn.R2A2Cap.encodeObsCosted defaultR2A2CapOps r0.cfg p0.obs).val).val.1).val
+      p0.available r0.rng).val.1 = act0 := by
+    rw [hObsDef, hFwdDef, hQValsDef]; exact hAct0
+  have hRng0' : (selectActionRawCosted defaultR2A2CapOps r0.cfg
+      (evalQValuesCosted defaultR2A2CapOps r0
+        (Acorn.R2A2Cap.encodeObsCosted defaultR2A2CapOps r0.cfg p0.obs).val
+        (forwardBankCosted defaultR2A2CapOps r0
+          (Acorn.R2A2Cap.encodeObsCosted defaultR2A2CapOps r0.cfg p0.obs).val).val.1).val
+      p0.available r0.rng).val.2 = rng1 := by
+    rw [hObsDef, hFwdDef, hQValsDef]; exact hSelRng0
+  have hQ0' : getB32 (evalQValuesCosted defaultR2A2CapOps r0
+      (Acorn.R2A2Cap.encodeObsCosted defaultR2A2CapOps r0.cfg p0.obs).val
+      (forwardBankCosted defaultR2A2CapOps r0
+        (Acorn.R2A2Cap.encodeObsCosted defaultR2A2CapOps r0.cfg p0.obs).val).val.1).val
+      act0.val = .zero := by
+    rw [hObsDef, hFwdDef, hQValsDef]; exact hQ0 act0
+  have hStepEq := r2a2Step_unfold_perc r0 p0 act0 .zero rng1 hAct0' hRng0' hQ0'
+  dsimp only at hStepEq
+  rw [hObsDef, hFwdDef] at hStepEq
+  let r0' : Acorn.R2A2Cap.AgentState w := { r0 with rng := rng1, prev := none }
+  obtain ⟨u0, hUDef⟩ : ∃ x, (updateUtilitiesCosted defaultR2A2CapOps r0' fwd0.1).val = x :=
+    ⟨_, rfl⟩
+  have hU := r2a2_updateUtilities_preserves r0' fwd0.1
+  rw [hUDef] at hU
+  have hMat : u0.stepCount + 1 < u0.cfg.maturity := by
+    rw [hU.2.2.1, hU.1]; dsimp only [r0']; rw [hCfg, hCnt, cfgForWire_maturity]; decide
+  have hGt0' : (applyGtReplacementCosted defaultR2A2CapOps
+      { u0 with stepCount := u0.stepCount + 1 }).val =
+      ({ u0 with stepCount := u0.stepCount + 1 }, none) :=
+    r2a2_applyGt_noReplace { u0 with stepCount := u0.stepCount + 1 } hMat (hU.2.2.2.1.trans hGt0)
+  have hCoreEq := stepCoreUpdate_prev_none_noGt perceivingProbeWireInterface r0 obs0 fwd0.1 fwd0.2.1
+    fwd0.2.2 act0 .zero rng1 (admitOp defaultR2A2CapOps p0.reward) hPrev0 (by
+      dsimp only
+      change (applyGtReplacementCosted defaultR2A2CapOps
+        { (updateUtilitiesCosted defaultR2A2CapOps r0' fwd0.1).val with
+          stepCount :=
+            (updateUtilitiesCosted defaultR2A2CapOps r0' fwd0.1).val.stepCount + 1 }).val = _
+      rw [hUDef]; exact hGt0')
+  dsimp only at hCoreEq
+  change (stepCoreUpdateCosted defaultR2A2CapOps perceivingProbeWireInterface r0 obs0 fwd0.1
+    fwd0.2.1 fwd0.2.2 act0 .zero rng1 (admitOp defaultR2A2CapOps p0.reward)).val.2 =
+    let u := (updateUtilitiesCosted defaultR2A2CapOps r0' fwd0.1).val
+    let pr : PrevRecord perceivingProbeWireInterface.iface.maxActions.word.toNat :=
+      { obs := obs0, feats := fwd0.1, pPre := fwd0.2.1, qPre := fwd0.2.2,
+        action := act0, qVal := .zero }
+    { u with stepCount := u.stepCount + 1, prev := some pr } at hCoreEq
+  rw [hUDef] at hCoreEq
+  change PercInv1 seed (r2a2CapWireFactory.step w r0 p0).1 (r2a2CapWireFactory.step w r0 p0).2
+  rw [hStepEq]; dsimp only; rw [hCoreEq]
+  exact perc_step0_mkInv1 seed r0 u0 obs0 fwd0.1 fwd0.2.1 fwd0.2.2 act0
+    hCfg hCnt hGt0 hSig0 hRng0 hValB hGateB hVSp hValW hGateW
+    hWB hHB hVB hBB hWL hHL hVL hBL hWN hHN hVN hBN hSizes0 hObs0Eq hFwd0
+    hU.2.1 hU.2.2.1 hU.2.2.2.1 hU.2.2.2.2.1 hU.2.2.2.2.2.1 hU.2.2.2.2.2.2.1
+
+theorem perc_step0 (seed : UInt64) :
+    let w := perceivingProbeWireInterface
+    let r0 := r2a2CapWireFactory.init w seed
+    let p0 :=
+      perceivingProbePercept perceivingPlusObs (ActionMask.all perceivingProbeInterface.maxActions)
+      Binary32.zero
+    let out := r2a2CapWireFactory.step w r0 p0
+    PercInv1 seed out.1 out.2 := by
+  have hF0 := r2a2CapInit_fields perceivingProbeWireInterface seed
+  have hSp0 := r2a2CapInit_sparseWeights_bounds perceivingProbeWireInterface seed
+  exact perc_step0_core seed (r2a2CapWireFactory.init perceivingProbeWireInterface seed)
+    hF0.1 hF0.2.1 hF0.2.2.1 hF0.2.2.2.1 hF0.2.2.2.2.1
+    (r2a2CapInit_rng perceivingProbeWireInterface seed)
+    hF0.2.2.2.2.2.1 hF0.2.2.2.2.2.2.1 hF0.2.2.2.2.2.2.2.1
+    (fun k => ⟨(hSp0 k).1, (hSp0 k).2.1⟩) (fun k => ⟨(hSp0 k).2.2.1, (hSp0 k).2.2.2⟩)
+    hF0.2.2.2.2.2.2.2.2.1 hF0.2.2.2.2.2.2.2.2.2.1 hF0.2.2.2.2.2.2.2.2.2.2.1
+    hF0.2.2.2.2.2.2.2.2.2.2.2.1 hF0.2.2.2.2.2.2.2.2.2.2.2.2.1
+    hF0.2.2.2.2.2.2.2.2.2.2.2.2.2.1 hF0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+    hF0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 hF0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+    hF0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 hF0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+    hF0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 (perc_init_sizes seed)
+
+theorem perc_step1 (seed : UInt64) (a0 : Fin 2) (rPos : Bool)
+    (s1 : Acorn.R2A2Cap.AgentState perceivingProbeWireInterface) (h1 : PercInv1 seed a0 s1) :
+    let w := perceivingProbeWireInterface
+    let p1 := perceivingProbePercept perceivingMinusObs (singletonMask2 (otherFin2 a0))
+      (if rPos then Binary32.one else perceivingNegOne32)
+    let out := r2a2CapWireFactory.step w s1 p1
+    out.1 = otherFin2 a0 ∧ PercInv2 seed a0 rPos out.2 := by
+  dsimp only
+  let w := perceivingProbeWireInterface
+  let p1 : PolyPercept w.iface := perceivingProbePercept perceivingMinusObs
+    (singletonMask2 (otherFin2 a0)) (if rPos then Binary32.one else perceivingNegOne32)
+  obtain ⟨obs1, hObsDef⟩ : ∃ x,
+      (Acorn.R2A2Cap.encodeObsCosted defaultR2A2CapOps s1.cfg p1.obs).val = x := ⟨_, rfl⟩
+  have hObs1Eq : ∀ i, getB32 obs1 i =
+      if 32 ≤ i ∧ i < 36 then cNeg32 else if 48 ≤ i ∧ i < 52 then cPos32 else .zero := by
+    intro i; rw [← hObsDef, h1.cfg_eq]; exact encodeObs_perc false i
+  obtain ⟨fwd1, hFwdDef⟩ : ∃ x, (forwardBankCosted defaultR2A2CapOps s1 obs1).val = x := ⟨_, rfl⟩
+  have hFwd1 : ∀ u, u < 64 →
+      (getB32 fwd1.1 u).Finite ∧ |numerical32 (getB32 fwd1.1 u)| ≤ percB0 u := by
+    rw [← hFwdDef]
+    exact forwardBank_perc_bound s1 obs1 0 h1.cfg_eq h1.valW_bound h1.gateW_bound
+      (Or.inl rfl)
+      (fun u => ⟨by rw [h1.valB_zero u]; exact b32_zero_fin,
+        fun _ => h1.valB_zero u, fun _ => h1.valB_zero u,
+        by rw [h1.valB_zero u, b32_zero_num, abs_zero]⟩)
+      (fun u => ⟨by rw [h1.gateB_zero u]; exact b32_zero_fin,
+        fun _ => h1.gateB_zero u, fun _ => h1.gateB_zero u,
+        by rw [h1.gateB_zero u, b32_zero_num, abs_zero]⟩)
+      (fun i => by rw [← hObsDef, h1.cfg_eq]; exact percObs_support_bounds false i)
+  obtain ⟨qVals1, hQValsDef⟩ : ∃ x,
+      (evalQValuesCosted defaultR2A2CapOps s1 obs1 fwd1.1).val = x := ⟨_, rfl⟩
+  have hQ1 : ∀ a : Fin 2, getB32 qVals1 a.val = .zero := fun a => by
+    rw [← hQValsDef]
+    exact (evalQValues_eq_wBias_of_zero_lin_nl w s1 obs1 fwd1.1 h1.wLin_zero h1.wNl_zero a).trans
+      (h1.wBias_zero a.val)
+  have hSelAct1 : (@selectActionRawCosted w defaultR2A2CapOps s1.cfg qVals1 p1.available
+    s1.rng).val.1 =
+      otherFin2 a0 :=
+    selectActionRaw_singleton w s1.cfg qVals1 p1.available (otherFin2 a0)
+      (fun x => perc_singleton_allowed (otherFin2 a0) x) s1.rng
+  have hSelRng1 := selectActionRaw_rng w s1.cfg qVals1 p1.available s1.rng
+  let rng2 := Rng.advance 2 s1.rng
+  have hSelAct1' : (selectActionRawCosted defaultR2A2CapOps s1.cfg
+      (evalQValuesCosted defaultR2A2CapOps s1
+        (Acorn.R2A2Cap.encodeObsCosted defaultR2A2CapOps s1.cfg p1.obs).val
+        (forwardBankCosted defaultR2A2CapOps s1
+          (Acorn.R2A2Cap.encodeObsCosted defaultR2A2CapOps s1.cfg p1.obs).val).val.1).val
+      p1.available s1.rng).val.1 = otherFin2 a0 := by
+    rw [hObsDef, hFwdDef, hQValsDef]; exact hSelAct1
+  have hSelRng1' : (selectActionRawCosted defaultR2A2CapOps s1.cfg
+      (evalQValuesCosted defaultR2A2CapOps s1
+        (Acorn.R2A2Cap.encodeObsCosted defaultR2A2CapOps s1.cfg p1.obs).val
+        (forwardBankCosted defaultR2A2CapOps s1
+          (Acorn.R2A2Cap.encodeObsCosted defaultR2A2CapOps s1.cfg p1.obs).val).val.1).val
+      p1.available s1.rng).val.2 = rng2 := by
+    rw [hObsDef, hFwdDef, hQValsDef]; exact hSelRng1
+  have hQ1' : getB32 (evalQValuesCosted defaultR2A2CapOps s1
+      (Acorn.R2A2Cap.encodeObsCosted defaultR2A2CapOps s1.cfg p1.obs).val
+      (forwardBankCosted defaultR2A2CapOps s1
+        (Acorn.R2A2Cap.encodeObsCosted defaultR2A2CapOps s1.cfg p1.obs).val).val.1).val
+      (otherFin2 a0).val = .zero := by
+    rw [hObsDef, hFwdDef, hQValsDef]; exact hQ1 (otherFin2 a0)
+  have hStepEq := r2a2Step_unfold_perc s1 p1 (otherFin2 a0) .zero rng2 hSelAct1' hSelRng1' hQ1'
+  dsimp only at hStepEq
+  rw [hObsDef, hFwdDef] at hStepEq
+  change (r2a2CapWireFactory.step w s1 p1).1 = otherFin2 a0 ∧
+    PercInv2 seed a0 rPos (r2a2CapWireFactory.step w s1 p1).2
+  rw [hStepEq]; refine ⟨rfl, ?_⟩; dsimp only
+  obtain ⟨pr1, hPr1, hPrAct, hPrQ, hPrObs, hPrFeats⟩ := h1.prev_eq
+  unfold stepCoreUpdateCosted; simp only [costedBind_val, CostedWith.op_val, hPr1]
+  let td1 : Binary32 := if rPos then Binary32.one else perceivingNegOne32
+  have hAdRew : admitOp defaultR2A2CapOps p1.reward = td1 := perc_admit_unit rPos
+  have hRn : applyRewNorm defaultR2A2CapOps s1.cfg s1.sigmaR (admitOp defaultR2A2CapOps p1.reward) =
+      (Binary32.one, td1) := by
+    rw [hAdRew, h1.cfg_eq, h1.sigmaR_zero]; exact perc_applyRewNorm_unit_zero rPos
+  have hTdEq : (td1.add ((s1.cfg.gamma.mul .zero).sub pr1.qVal)).project ⟨0x43800000⟩ = td1 := by
+    rw [h1.cfg_eq, cfgForWire_gamma, hPrQ]; exact perc_td_unit_eq rPos
+  have hTdF : td1.Finite := by cases rPos <;> [exact b32_negOne_fin; exact b32_one_fin]
+  have hTdB : |numerical32 td1| ≤ 1 := by
+    cases rPos <;> dsimp only [td1]
+    · simp only [Bool.false_eq_true, ↓reduceIte, b32_negOne_num]; norm_num
+    · simp only [↓reduceIte, b32_one_num]; norm_num
+  unfold learnFromPrevCosted; simp only [costedBind_val, CostedWith.op_val, hRn, hTdEq]
+  let s1' : Acorn.R2A2Cap.AgentState w :=
+    { cfg := s1.cfg, rng := rng2, stepCount := s1.stepCount, gtAccrual := s1.gtAccrual,
+      sigmaR := Binary32.one, sparse := s1.sparse, head := s1.head, stats := s1.stats,
+      prev := some pr1 }
+  have hBaseCase : a0.val * 64 = 0 ∨ a0.val * 64 = 64 := by
+    rcases a0 with ⟨v, hv⟩; rcases (by omega : v = 0 ∨ v = 1) with rfl | rfl <;> [left;
+      right] <;> rfl
+  have hLinB := updateBlockBetas_zero_hs_unit_xs .linear (a0.val * 64) td1 pr1.obs
+    s1.head.betaLin s1.head.hLin s1.head.vLin (Or.inl rfl)
+    (by rcases hBaseCase with h | h <;> omega) hTdF hTdB
+    (fun i _ => by
+      rw [hPrObs i]
+      by_cases hA : 32 ≤ i ∧ i < 36
+      · rw [ite_eq_left hA]; exact ⟨cPos32_fin, by rw [cPos32_num]; norm_num⟩
+      · rw [ite_eq_right hA]
+        by_cases hB : 48 ≤ i ∧ i < 52
+        · rw [ite_eq_left hB]; exact ⟨cPos32_fin, by rw [cPos32_num]; norm_num⟩
+        · rw [ite_eq_right hB]; exact ⟨b32_zero_fin, by rw [b32_zero_num, abs_zero]; norm_num⟩)
+    h1.betaLin_init (fun i _ => h1.hLin_zero _) h1.vLin_zero
+  have hNlB := updateBlockBetas_zero_hs_unit_xs .nonlinear (a0.val * 64) td1 pr1.feats
+    s1.head.betaNl s1.head.hNl s1.head.vNl (Or.inr rfl)
+    (by rcases hBaseCase with h | h <;> omega) hTdF hTdB
+    (fun u hu => ⟨(hPrFeats u hu).1, (hPrFeats u hu).2.trans (percB0_le_one hu)⟩)
+    h1.betaNl_init (fun i _ => h1.hNl_zero _) h1.vNl_zero
+  obtain ⟨upd1, hUpdDef⟩ : ∃ x, (updateHeadBetasCosted defaultR2A2CapOps s1' pr1 td1).val = x :=
+    ⟨_, rfl⟩
+  have hUpdLin : upd1.lin = (updateBlockBetasCosted defaultR2A2CapOps (Config.forWire w) .linear 64
+      (a0.val * 64) td1 pr1.obs s1.head.betaLin s1.head.hLin s1.head.vLin).val := by
+    rw [← hUpdDef, updateHeadBetas_lin_eq]; dsimp only [s1']
+    rw [h1.cfg_eq, hPrAct, cfgForWire_obsDim]
+  have hUpdNl : upd1.nl = (updateBlockBetasCosted defaultR2A2CapOps (Config.forWire w) .nonlinear 64
+      (a0.val * 64) td1 pr1.feats s1.head.betaNl s1.head.hNl s1.head.vNl).val := by
+    rw [← hUpdDef, updateHeadBetas_nl_eq]; dsimp only [s1']
+    rw [h1.cfg_eq, hPrAct, cfgForWire_bankSize]
+  have hWLin1 := updateWeightSlice_perc_lin rPos true (a0.val * 64) pr1.obs s1.head.wLin upd1.lin.1
+    s1.head.hLin hBaseCase h1.sizes.2.2.2.2.1 (fun i => by simpa using hPrObs i)
+    (fun i _ => h1.wLin_zero _) (by rw [hUpdLin]; exact hLinB.1)
+  have hWNl1 := updateWeightSlice_perc_nl rPos (a0.val * 64) pr1.feats s1.head.wNl upd1.nl.1
+    s1.head.hNl hBaseCase h1.sizes.2.2.2.2.2.1 hPrFeats
+    (fun u _ => h1.wNl_zero _) (by rw [hUpdNl]; exact hNlB.1)
+  have hSp1 := updateSparseBank_zero_action_wNl s1.sparse s1.head.wNl pr1 td1 hTdF
+    (fun i => by
+      rw [hPrObs i]; split
+      · exact cPos32_fin
+      · split
+        · exact cPos32_fin
+        · exact b32_zero_fin)
+    (fun u _ => h1.wNl_zero _) h1.valB_zero h1.gateB_zero h1.vSp_zero
+    h1.valW_bound h1.gateW_bound ⟨h1.sizes.2.2.2.2.2.2.1, h1.sizes.2.2.2.2.2.2.2⟩
+  obtain ⟨hd1, hHdDef⟩ : ∃ x,
+      (updateReadoutWeightsCosted defaultR2A2CapOps s1' pr1 td1 upd1).val = x := ⟨_, rfl⟩
+  obtain ⟨sp1, hSpDef⟩ : ∃ x,
+      (updateSparseBankWeightsCosted defaultR2A2CapOps s1.cfg s1.sparse s1.head.wNl pr1 td1).val =
+      x := ⟨_, rfl⟩
+  have hSp1Eq : sp1 = (updateSparseBankWeightsCosted defaultR2A2CapOps (Config.forWire w)
+      s1.sparse s1.head.wNl pr1 td1).val := by rw [← hSpDef, h1.cfg_eq]
+  obtain ⟨u1, hUDef⟩ : ∃ x,
+      (updateUtilitiesCosted defaultR2A2CapOps { s1' with sparse := sp1, head := hd1 }
+        fwd1.1).val = x := ⟨_, rfl⟩
+  have hU := r2a2_updateUtilities_preserves { s1' with sparse := sp1, head := hd1 } fwd1.1
+  rw [hUDef] at hU
+  have hMat : u1.stepCount + 1 < u1.cfg.maturity := by
+    rw [hU.2.2.1, hU.1]; dsimp only [s1']
+    rw [h1.cfg_eq, h1.stepCount_eq, cfgForWire_maturity]; decide
+  have hGt := r2a2_applyGt_noReplace { u1 with stepCount := u1.stepCount + 1 }
+    hMat (hU.2.2.2.1.trans h1.gtAccrual_zero)
+  have hUpdGoal : (updateHeadBetasCosted defaultR2A2CapOps
+      { cfg := s1.cfg, rng := rng2, stepCount := s1.stepCount, gtAccrual := s1.gtAccrual,
+        sigmaR := Binary32.one, sparse := s1.sparse, head := s1.head, stats := s1.stats,
+        prev := some pr1 } pr1 td1).val = upd1 := hUpdDef
+  have hHdGoal : (updateReadoutWeightsCosted defaultR2A2CapOps
+      { cfg := s1.cfg, rng := rng2, stepCount := s1.stepCount, gtAccrual := s1.gtAccrual,
+        sigmaR := Binary32.one, sparse := s1.sparse, head := s1.head, stats := s1.stats,
+        prev := some pr1 } pr1 td1 upd1).val = hd1 := hHdDef
+  have hUGoal : (updateUtilitiesCosted defaultR2A2CapOps
+      { cfg := s1.cfg, rng := rng2, stepCount := s1.stepCount, gtAccrual := s1.gtAccrual,
+        sigmaR := Binary32.one, sparse := sp1, head := hd1, stats := s1.stats,
+        prev := some pr1 } fwd1.1).val = u1 := hUDef
+  rw [hUpdGoal, hHdGoal, hSpDef, hUGoal, hGt]; dsimp only
+  have hBias1 : getB32 hd1.wBias a0.val = (if rPos then r2a2BiasPos1Const else r2a2BiasNeg1Const) ∧
+      getB32 hd1.hBias a0.val = (if rPos then r2a2BiasPos1Const else r2a2BiasNeg1Const) ∧
+      getB32 hd1.vBias a0.val = .zero ∧
+      getB32 hd1.betaBias a0.val = r2a2BetaBiasInitConst := by
+    rw [← hHdDef, ← hUpdDef]
+    exact perc_bias1_from_zeros s1' pr1 a0 rPos h1.cfg_eq hPrAct (h1.wBias_zero a0.val)
+      (h1.hBias_zero a0.val) (h1.vBias_zero a0.val) (h1.betaBias_init a0.val a0.isLt)
+      h1.sizes.1 h1.sizes.2.1 h1.sizes.2.2.1 h1.sizes.2.2.2.1
+  have hNeVal : (otherFin2 a0).val ≠ a0.val := fun h => otherFin2_ne a0 (Fin.ext h)
+  have hHdWLin : hd1.wLin = (updateWeightSliceCosted defaultR2A2CapOps defaultWeightBound.negate
+      defaultWeightBound td1 Binary32.one 64 (a0.val * 64) pr1.obs s1.head.wLin upd1.lin.1
+      s1.head.hLin).val.1 := by
+    rw [← hHdDef, updateReadoutWeights_wLin_eq]; dsimp only [s1']
+    rw [h1.cfg_eq, hPrAct, cfgForWire_obsDim, cfgForWire_weightBound, hUpdLin, hLinB.2.2.1]
+  have hHdHLin : hd1.hLin = (updateWeightSliceCosted defaultR2A2CapOps defaultWeightBound.negate
+      defaultWeightBound td1 Binary32.one 64 (a0.val * 64) pr1.obs s1.head.wLin upd1.lin.1
+      s1.head.hLin).val.2 := by
+    rw [← hHdDef, updateReadoutWeights_hLin_eq]; dsimp only [s1']
+    rw [h1.cfg_eq, hPrAct, cfgForWire_obsDim, cfgForWire_weightBound, hUpdLin, hLinB.2.2.1]
+  have hHdWNl : hd1.wNl = (updateWeightSliceCosted defaultR2A2CapOps defaultWeightBound.negate
+      defaultWeightBound td1 Binary32.one 64 (a0.val * 64) pr1.feats s1.head.wNl upd1.nl.1
+      s1.head.hNl).val.1 := by
+    rw [← hHdDef, updateReadoutWeights_wNl_eq]; dsimp only [s1']
+    rw [h1.cfg_eq, hPrAct, cfgForWire_bankSize, cfgForWire_weightBound, hUpdNl, hNlB.2.2.1]
+  have hHdHNl : hd1.hNl = (updateWeightSliceCosted defaultR2A2CapOps defaultWeightBound.negate
+      defaultWeightBound td1 Binary32.one 64 (a0.val * 64) pr1.feats s1.head.wNl upd1.nl.1
+      s1.head.hNl).val.2 := by
+    rw [← hHdDef, updateReadoutWeights_hNl_eq]; dsimp only [s1']
+    rw [h1.cfg_eq, hPrAct, cfgForWire_bankSize, cfgForWire_weightBound, hUpdNl, hNlB.2.2.1]
+  refine
+    { cfg_eq := h1.cfg_eq
+      rng_eq := by rw [hU.2.1]; dsimp only [s1', rng2]; rw [h1.rng_eq, ← Rng.advance_add]
+      stepCount_eq := by rw [hU.2.2.1]; dsimp only [s1']; rw [h1.stepCount_eq]
+      gtAccrual_zero := hU.2.2.2.1.trans h1.gtAccrual_zero
+      sigmaR_one := hU.2.2.2.2.1
+      valB_zero := by rw [hU.2.2.2.2.2.1, hSp1Eq]; exact hSp1.2.2.1
+      gateB_zero := by rw [hU.2.2.2.2.2.1, hSp1Eq]; exact hSp1.2.2.2.1
+      vSp_zero := by rw [hU.2.2.2.2.2.1, hSp1Eq]; exact hSp1.2.2.2.2.1
+      valW_bound := by rw [hU.2.2.2.2.2.1, hSp1Eq]; exact hSp1.2.2.2.2.2.1
+      gateW_bound := by rw [hU.2.2.2.2.2.1, hSp1Eq]; exact hSp1.2.2.2.2.2.2
+      wBias_a0 := by rw [hU.2.2.2.2.2.2.1]; exact hBias1.1
+      hBias_a0 := by rw [hU.2.2.2.2.2.2.1]; exact hBias1.2.1
+      vBias_a0 := by rw [hU.2.2.2.2.2.2.1]; exact hBias1.2.2.1
+      wBias_a1 := by
+        rw [hU.2.2.2.2.2.2.1, ← hHdDef, updateReadoutWeights_wBias_eq]
+        dsimp only [s1']; rw [hPrAct, getB32_setB32_ne _ _ _ _ hNeVal]; exact h1.wBias_zero _
+      hBias_a1 := by
+        rw [hU.2.2.2.2.2.2.1, ← hHdDef, updateReadoutWeights_hBias_eq]
+        dsimp only [s1']; rw [hPrAct, getB32_setB32_ne _ _ _ _ hNeVal]; exact h1.hBias_zero _
+      vBias_a1 := by
+        rw [hU.2.2.2.2.2.2.1, ← hHdDef, updateReadoutWeights_vBias_eq]
+        dsimp only [s1']; rw [hPrAct, getB32_setB32_ne _ _ _ _ hNeVal]; exact h1.vBias_zero _
+      betaBias_init := fun i hi => by
+        rw [hU.2.2.2.2.2.2.1]
+        by_cases hEq : i = a0.val
+        · rw [hEq]; exact hBias1.2.2.2
+        · rw [← hHdDef, updateReadoutWeights_betaBias_eq]; dsimp only [s1']
+          rw [hPrAct, getB32_setB32_ne _ _ _ _ hEq]; exact h1.betaBias_init i hi
+      wLin_a0 := fun i hi => by
+        rw [hU.2.2.2.2.2.2.1, hHdWLin]
+        simpa using hWLin1.2.1 i hi
+      wLin_a1 := fun i hi => by
+        rw [hU.2.2.2.2.2.2.1, hHdWLin]
+        have hDisj : (otherFin2 a0).val * 64 + i < a0.val * 64 ∨
+            a0.val * 64 + 64 ≤ (otherFin2 a0).val * 64 + i := by
+          have := fin2_block_disjoint (otherFin2 a0) i hi; rwa [otherFin2_other] at this
+        rw [hWLin1.2.2 _ hDisj]; exact h1.wLin_zero _
+      hLin_a1 := fun i hi => by
+        rw [hU.2.2.2.2.2.2.1, hHdHLin]
+        have hDisj : (otherFin2 a0).val * 64 + i < a0.val * 64 ∨
+            a0.val * 64 + 64 ≤ (otherFin2 a0).val * 64 + i := by
+          have := fin2_block_disjoint (otherFin2 a0) i hi; rwa [otherFin2_other] at this
+        rw [updateWeightSlice_out_h td1 (a0.val * 64) _ _ _ _ _ hDisj]; exact h1.hLin_zero _
+      vLin_zero := fun i => by
+        rw [hU.2.2.2.2.2.2.1, ← hHdDef, updateReadoutWeights_vLin_eq, hUpdLin]
+        exact hLinB.2.2.2 i
+      betaLin_init := fun i hi => by
+        rw [hU.2.2.2.2.2.2.1, ← hHdDef, updateReadoutWeights_betaLin_eq, hUpdLin]
+        exact hLinB.2.1 i hi
+      wNl_a0 := fun u hu => by rw [hU.2.2.2.2.2.2.1, hHdWNl]; exact hWNl1.2.1 u hu
+      wNl_a1 := fun u hu => by
+        rw [hU.2.2.2.2.2.2.1, hHdWNl]
+        have hDisj : (otherFin2 a0).val * 64 + u < a0.val * 64 ∨
+            a0.val * 64 + 64 ≤ (otherFin2 a0).val * 64 + u := by
+          have := fin2_block_disjoint (otherFin2 a0) u hu; rwa [otherFin2_other] at this
+        rw [hWNl1.2.2 _ hDisj]; exact h1.wNl_zero _
+      hNl_a1 := fun u hu => by
+        rw [hU.2.2.2.2.2.2.1, hHdHNl]
+        have hDisj : (otherFin2 a0).val * 64 + u < a0.val * 64 ∨
+            a0.val * 64 + 64 ≤ (otherFin2 a0).val * 64 + u := by
+          have := fin2_block_disjoint (otherFin2 a0) u hu; rwa [otherFin2_other] at this
+        rw [updateWeightSlice_out_h td1 (a0.val * 64) _ _ _ _ _ hDisj]; exact h1.hNl_zero _
+      vNl_zero := fun i => by
+        rw [hU.2.2.2.2.2.2.1, ← hHdDef, updateReadoutWeights_vNl_eq, hUpdNl]
+        exact hNlB.2.2.2 i
+      betaNl_init := fun i hi => by
+        rw [hU.2.2.2.2.2.2.1, ← hHdDef, updateReadoutWeights_betaNl_eq, hUpdNl]
+        exact hNlB.2.1 i hi
+      sizes := by
+        rw [hU.2.2.2.2.2.2.1, hU.2.2.2.2.2.1, hSp1Eq, ← hHdDef]
+        have hBS := updateReadoutWeights_bias_sizes_eq w s1' pr1 td1 upd1
+        exact ⟨hBS.1.trans h1.sizes.1, hBS.2.1.trans h1.sizes.2.1,
+          hBS.2.2.1.trans h1.sizes.2.2.1, hBS.2.2.2.trans h1.sizes.2.2.2.1,
+          by rw [hHdDef, hHdWLin]; exact hWLin1.1, by rw [hHdDef, hHdWNl]; exact hWNl1.1,
+          hSp1.1, hSp1.2.1⟩
+      prev_eq := ⟨_, rfl, rfl, rfl, hObs1Eq, hFwd1⟩ }
+
+theorem perc_step2 (seed : UInt64) (a0 : Fin 2) (rPos : Bool)
+    (s2 : Acorn.R2A2Cap.AgentState perceivingProbeWireInterface) (h2 : PercInv2 seed a0 rPos s2) :
+    let w := perceivingProbeWireInterface
+    let p2 := perceivingProbePercept perceivingEmptyObs (singletonMask2 (otherFin2 a0))
+      (if rPos then Binary32.one else perceivingNegOne32)
+    let out := r2a2CapWireFactory.step w s2 p2
+    out.1 = otherFin2 a0 ∧ PercInv3 seed a0 rPos out.2 := by
+  dsimp only
+  let w := perceivingProbeWireInterface
+  let p2 : PolyPercept w.iface := perceivingProbePercept perceivingEmptyObs
+    (singletonMask2 (otherFin2 a0)) (if rPos then Binary32.one else perceivingNegOne32)
+  obtain ⟨obs2, hObsDef⟩ : ∃ x,
+      (Acorn.R2A2Cap.encodeObsCosted defaultR2A2CapOps s2.cfg p2.obs).val = x := ⟨_, rfl⟩
+  have hObs2Z : ∀ i, getB32 obs2 i = .zero := by
+    rw [← hObsDef]
+    exact encodeObs_allZero s2.cfg p2.obs rfl (fun j => by
+      simp [p2, perceivingProbePercept, perceivingEmptyObs, Vector.get])
+  obtain ⟨fwd2, hFwdDef⟩ : ∃ x, (forwardBankCosted defaultR2A2CapOps s2 obs2).val = x := ⟨_, rfl⟩
+  have hFwd2 : (∀ u, getB32 fwd2.1 u = .zero) ∧
+      (∀ u, getB32 fwd2.2.1 u = .zero) ∧ (∀ u, getB32 fwd2.2.2 u = .zero) := by
+    rw [← hFwdDef]
+    exact forwardBank_allZero w s2 obs2 hObs2Z h2.valB_zero h2.gateB_zero
+      (fun k => (h2.valW_bound k).1) (fun k => (h2.gateW_bound k).1)
+  obtain ⟨qVals2, hQValsDef⟩ : ∃ x,
+      (evalQValuesCosted defaultR2A2CapOps s2 obs2 fwd2.1).val = x := ⟨_, rfl⟩
+  have hQ2A1 : getB32 qVals2 (otherFin2 a0).val = .zero := by
+    have hLinZ : ∀ i,
+      i < 64 → getB32 s2.head.wLin ((otherFin2 a0).val * 64 + i) = .zero := h2.wLin_a1
+    have hNlZ : ∀ i, i < 64 → getB32 s2.head.wNl ((otherFin2 a0).val * 64 + i) = .zero := h2.wNl_a1
+    have hDotZ : ∀ (ws xs : Array Binary32) (base : Nat), (∀ i,
+      i < 64 → getB32 ws (base + i) = .zero) →
+        ∀ rem i (acc : Binary32), i + rem = 64 →
+          foldNatRec rem i acc (fun cur j =>
+            let wi := getB32 ws (base + j)
+            if wi == .zero then cur else
+              admitOp defaultR2A2CapOps (cur.add (wi.mul (getB32 xs j)))) = acc := by
+      intro ws xs base hWZ rem; induction rem with
+      | zero => intro _ _ _; rfl
+      | succ rem ih =>
+        intro i acc hS; unfold foldNatRec; dsimp only
+        rw [hWZ i (by omega)]; simp only [beq_self_eq_true, ↓reduceIte];
+          exact ih (i + 1) acc (by omega)
+    let evalOne := fun j =>
+      (CostedWith.bind
+        (foldNatCosted s2.cfg.obsDim (getB32 s2.head.wBias j) fun cur i =>
+          let wi := getB32 s2.head.wLin (j * s2.cfg.obsDim + i)
+          CostedWith.op .readoutDot
+            (if wi == .zero then cur else
+              admitOp defaultR2A2CapOps (cur.add (wi.mul (getB32 obs2 i)))))
+        fun q1 =>
+          CostedWith.bind
+            (foldNatCosted s2.cfg.bankSize q1 fun cur i =>
+              let wi := getB32 s2.head.wNl (j * s2.cfg.bankSize + i)
+              CostedWith.op .readoutDot
+                (if wi == .zero then cur
+                 else admitOp defaultR2A2CapOps (cur.add (wi.mul (getB32 fwd2.1 i)))))
+            fun q2 => CostedWith.op .readoutDot q2).val
+    have hFoldEq : qVals2 =
+      foldNatRec 2 0 (Array.mkEmpty 2) (fun out j => out.push (evalOne j)) := by
+      rw [← hQValsDef]; unfold evalQValuesCosted; rw [foldNatCosted_val]; unfold foldNat
+      have hE : ∀ (out : Array Binary32) j,
+          (CostedWith.bind
+            (foldNatCosted s2.cfg.obsDim (getB32 s2.head.wBias j) fun cur i =>
+              let wi := getB32 s2.head.wLin (j * s2.cfg.obsDim + i)
+              CostedWith.op .readoutDot
+                (if wi == .zero then cur
+                 else admitOp defaultR2A2CapOps (cur.add (wi.mul (getB32 obs2 i)))))
+            fun q1 =>
+              CostedWith.bind
+                (foldNatCosted s2.cfg.bankSize q1 fun cur i =>
+                  let wi := getB32 s2.head.wNl (j * s2.cfg.bankSize + i)
+                  CostedWith.op .readoutDot
+                    (if wi == .zero then cur
+                     else admitOp defaultR2A2CapOps (cur.add (wi.mul (getB32 fwd2.1 i)))))
+                fun q2 => CostedWith.op .readoutDot (out.push q2)).val = out.push (evalOne j) := by
+        intro out j; simp [evalOne, costedBind_val, CostedWith.op_val]
+      change foldNatRec 2 0 (Array.mkEmpty 2) _ = _
+      unfold foldNatRec; dsimp only; rw [hE]; unfold foldNatRec; dsimp only; rw [hE]; rfl
+    have hPush2 : getB32 (foldNatRec 2 0 (Array.mkEmpty 2) fun out j => out.push (evalOne j))
+        (otherFin2 a0).val = evalOne (otherFin2 a0).val := by
+      rcases otherFin2 a0 with ⟨v, hv⟩
+      rcases (by omega : v = 0 ∨ v = 1) with rfl | rfl <;> rfl
+    rw [hFoldEq, hPush2]; dsimp only [evalOne]
+    simp only [costedBind_val, foldNatCosted_val, CostedWith.op_val, h2.cfg_eq, cfgForWire_obsDim,
+      cfgForWire_bankSize, h2.wBias_a1]
+    unfold foldNat
+    rw [hDotZ s2.head.wLin obs2 _ hLinZ 64 0 .zero rfl,
+      hDotZ s2.head.wNl fwd2.1 _ hNlZ 64 0 .zero rfl]
+  have hSelAct2 : (@selectActionRawCosted w defaultR2A2CapOps s2.cfg qVals2 p2.available
+    s2.rng).val.1 =
+      otherFin2 a0 :=
+    selectActionRaw_singleton w s2.cfg qVals2 p2.available (otherFin2 a0)
+      (fun x => perc_singleton_allowed (otherFin2 a0) x) s2.rng
+  have hSelRng2 := selectActionRaw_rng w s2.cfg qVals2 p2.available s2.rng
+  let rng3 := Rng.advance 2 s2.rng
+  have hSelAct2' : (selectActionRawCosted defaultR2A2CapOps s2.cfg
+      (evalQValuesCosted defaultR2A2CapOps s2
+        (Acorn.R2A2Cap.encodeObsCosted defaultR2A2CapOps s2.cfg p2.obs).val
+        (forwardBankCosted defaultR2A2CapOps s2
+          (Acorn.R2A2Cap.encodeObsCosted defaultR2A2CapOps s2.cfg p2.obs).val).val.1).val
+      p2.available s2.rng).val.1 = otherFin2 a0 := by
+    rw [hObsDef, hFwdDef, hQValsDef]; exact hSelAct2
+  have hSelRng2' : (selectActionRawCosted defaultR2A2CapOps s2.cfg
+      (evalQValuesCosted defaultR2A2CapOps s2
+        (Acorn.R2A2Cap.encodeObsCosted defaultR2A2CapOps s2.cfg p2.obs).val
+        (forwardBankCosted defaultR2A2CapOps s2
+          (Acorn.R2A2Cap.encodeObsCosted defaultR2A2CapOps s2.cfg p2.obs).val).val.1).val
+      p2.available s2.rng).val.2 = rng3 := by
+    rw [hObsDef, hFwdDef, hQValsDef]; exact hSelRng2
+  have hQ2A1' : getB32 (evalQValuesCosted defaultR2A2CapOps s2
+      (Acorn.R2A2Cap.encodeObsCosted defaultR2A2CapOps s2.cfg p2.obs).val
+      (forwardBankCosted defaultR2A2CapOps s2
+        (Acorn.R2A2Cap.encodeObsCosted defaultR2A2CapOps s2.cfg p2.obs).val).val.1).val
+      (otherFin2 a0).val = .zero := by
+    rw [hObsDef, hFwdDef, hQValsDef]; exact hQ2A1
+  have hStepEq := r2a2Step_unfold_perc s2 p2 (otherFin2 a0) .zero rng3 hSelAct2' hSelRng2' hQ2A1'
+  dsimp only at hStepEq
+  rw [hObsDef, hFwdDef] at hStepEq
+  change (r2a2CapWireFactory.step w s2 p2).1 = otherFin2 a0 ∧
+    PercInv3 seed a0 rPos (r2a2CapWireFactory.step w s2 p2).2
+  rw [hStepEq]; refine ⟨rfl, ?_⟩; dsimp only
+  obtain ⟨pr2, hPr2, hPrAct, hPrQ, hPrObs, hPrFeats⟩ := h2.prev_eq
+  unfold stepCoreUpdateCosted; simp only [costedBind_val, CostedWith.op_val, hPr2]
+  let td2 : Binary32 := if rPos then Binary32.one else perceivingNegOne32
+  have hAdRew : admitOp defaultR2A2CapOps p2.reward = td2 := perc_admit_unit rPos
+  have hRn : applyRewNorm defaultR2A2CapOps s2.cfg s2.sigmaR (admitOp defaultR2A2CapOps p2.reward) =
+      (Binary32.one, td2) := by
+    rw [hAdRew, h2.cfg_eq, h2.sigmaR_one]; exact perc_applyRewNorm_unit_one rPos
+  have hTdEq : (td2.add ((s2.cfg.gamma.mul .zero).sub pr2.qVal)).project ⟨0x43800000⟩ = td2 := by
+    rw [h2.cfg_eq, cfgForWire_gamma, hPrQ]; exact perc_td_unit_eq rPos
+  have hTdF : td2.Finite := by cases rPos <;> [exact b32_negOne_fin; exact b32_one_fin]
+  have hTdB : |numerical32 td2| ≤ 1 := by
+    cases rPos <;> dsimp only [td2]
+    · simp only [Bool.false_eq_true, ↓reduceIte, b32_negOne_num]; norm_num
+    · simp only [↓reduceIte, b32_one_num]; norm_num
+  unfold learnFromPrevCosted; simp only [costedBind_val, CostedWith.op_val, hRn, hTdEq]
+  let s2' : Acorn.R2A2Cap.AgentState w :=
+    { cfg := s2.cfg, rng := rng3, stepCount := s2.stepCount, gtAccrual := s2.gtAccrual,
+      sigmaR := Binary32.one, sparse := s2.sparse, head := s2.head, stats := s2.stats,
+      prev := some pr2 }
+  let a1 := otherFin2 a0
+  have hBaseCase : a1.val * 64 = 0 ∨ a1.val * 64 = 64 := by
+    rcases a1 with ⟨v, hv⟩; rcases (by omega : v = 0 ∨ v = 1) with rfl | rfl <;> [left;
+      right] <;> rfl
+  have hLinB := updateBlockBetas_zero_hs_unit_xs .linear (a1.val * 64) td2 pr2.obs
+    s2.head.betaLin s2.head.hLin s2.head.vLin (Or.inl rfl)
+    (by rcases hBaseCase with h | h <;> omega) hTdF hTdB
+    (fun i _ => by
+      rw [hPrObs i]
+      by_cases hA : 32 ≤ i ∧ i < 36
+      · rw [ite_eq_left hA]; exact ⟨cNeg32_fin, by rw [cNeg32_num]; norm_num⟩
+      · rw [ite_eq_right hA]
+        by_cases hB : 48 ≤ i ∧ i < 52
+        · rw [ite_eq_left hB]; exact ⟨cPos32_fin, by rw [cPos32_num]; norm_num⟩
+        · rw [ite_eq_right hB]; exact ⟨b32_zero_fin, by rw [b32_zero_num, abs_zero]; norm_num⟩)
+    h2.betaLin_init h2.hLin_a1 h2.vLin_zero
+  have hNlB := updateBlockBetas_zero_hs_unit_xs .nonlinear (a1.val * 64) td2 pr2.feats
+    s2.head.betaNl s2.head.hNl s2.head.vNl (Or.inr rfl)
+    (by rcases hBaseCase with h | h <;> omega) hTdF hTdB
+    (fun u hu => ⟨(hPrFeats u hu).1, (hPrFeats u hu).2.trans (percB0_le_one hu)⟩)
+    h2.betaNl_init h2.hNl_a1 h2.vNl_zero
+  obtain ⟨upd2, hUpdDef⟩ : ∃ x, (updateHeadBetasCosted defaultR2A2CapOps s2' pr2 td2).val = x :=
+    ⟨_, rfl⟩
+  have hUpdLin : upd2.lin = (updateBlockBetasCosted defaultR2A2CapOps (Config.forWire w) .linear 64
+      (a1.val * 64) td2 pr2.obs s2.head.betaLin s2.head.hLin s2.head.vLin).val := by
+    rw [← hUpdDef, updateHeadBetas_lin_eq]; dsimp only [s2', a1]
+    rw [h2.cfg_eq, hPrAct, cfgForWire_obsDim]
+  have hUpdNl : upd2.nl = (updateBlockBetasCosted defaultR2A2CapOps (Config.forWire w) .nonlinear 64
+      (a1.val * 64) td2 pr2.feats s2.head.betaNl s2.head.hNl s2.head.vNl).val := by
+    rw [← hUpdDef, updateHeadBetas_nl_eq]; dsimp only [s2', a1]
+    rw [h2.cfg_eq, hPrAct, cfgForWire_bankSize]
+  have hWLin2 := updateWeightSlice_perc_lin rPos false (a1.val * 64) pr2.obs s2.head.wLin upd2.lin.1
+    s2.head.hLin hBaseCase h2.sizes.2.2.2.2.1 (fun i => by simpa using hPrObs i)
+    h2.wLin_a1 (by rw [hUpdLin]; exact hLinB.1)
+  have hWNl2 := updateWeightSlice_perc_nl rPos (a1.val * 64) pr2.feats s2.head.wNl upd2.nl.1
+    s2.head.hNl hBaseCase h2.sizes.2.2.2.2.2.1 hPrFeats
+    h2.wNl_a1 (by rw [hUpdNl]; exact hNlB.1)
+  have hSp2 := updateSparseBank_zero_action_wNl s2.sparse s2.head.wNl pr2 td2 hTdF
+    (fun i => by
+      rw [hPrObs i]; split
+      · exact cNeg32_fin
+      · split
+        · exact cPos32_fin
+        · exact b32_zero_fin)
+    (fun u hu => by rw [hPrAct]; exact h2.wNl_a1 u hu) h2.valB_zero h2.gateB_zero h2.vSp_zero
+    h2.valW_bound h2.gateW_bound ⟨h2.sizes.2.2.2.2.2.2.1, h2.sizes.2.2.2.2.2.2.2⟩
+  obtain ⟨hd2, hHdDef⟩ : ∃ x,
+      (updateReadoutWeightsCosted defaultR2A2CapOps s2' pr2 td2 upd2).val = x := ⟨_, rfl⟩
+  obtain ⟨sp2, hSpDef⟩ : ∃ x,
+      (updateSparseBankWeightsCosted defaultR2A2CapOps s2.cfg s2.sparse s2.head.wNl pr2 td2).val =
+      x := ⟨_, rfl⟩
+  have hSp2Eq : sp2 = (updateSparseBankWeightsCosted defaultR2A2CapOps (Config.forWire w)
+      s2.sparse s2.head.wNl pr2 td2).val := by rw [← hSpDef, h2.cfg_eq]
+  obtain ⟨u2, hUDef⟩ : ∃ x,
+      (updateUtilitiesCosted defaultR2A2CapOps { s2' with sparse := sp2, head := hd2 }
+        fwd2.1).val = x := ⟨_, rfl⟩
+  have hU := r2a2_updateUtilities_preserves { s2' with sparse := sp2, head := hd2 } fwd2.1
+  rw [hUDef] at hU
+  have hMat : u2.stepCount + 1 < u2.cfg.maturity := by
+    rw [hU.2.2.1, hU.1]; dsimp only [s2']
+    rw [h2.cfg_eq, h2.stepCount_eq, cfgForWire_maturity]; decide
+  have hGt := r2a2_applyGt_noReplace { u2 with stepCount := u2.stepCount + 1 }
+    hMat (hU.2.2.2.1.trans h2.gtAccrual_zero)
+  have hUpdGoal : (updateHeadBetasCosted defaultR2A2CapOps
+      { cfg := s2.cfg, rng := rng3, stepCount := s2.stepCount, gtAccrual := s2.gtAccrual,
+        sigmaR := Binary32.one, sparse := s2.sparse, head := s2.head, stats := s2.stats,
+        prev := some pr2 } pr2 td2).val = upd2 := hUpdDef
+  have hHdGoal : (updateReadoutWeightsCosted defaultR2A2CapOps
+      { cfg := s2.cfg, rng := rng3, stepCount := s2.stepCount, gtAccrual := s2.gtAccrual,
+        sigmaR := Binary32.one, sparse := s2.sparse, head := s2.head, stats := s2.stats,
+        prev := some pr2 } pr2 td2 upd2).val = hd2 := hHdDef
+  have hUGoal : (updateUtilitiesCosted defaultR2A2CapOps
+      { cfg := s2.cfg, rng := rng3, stepCount := s2.stepCount, gtAccrual := s2.gtAccrual,
+        sigmaR := Binary32.one, sparse := sp2, head := hd2, stats := s2.stats,
+        prev := some pr2 } fwd2.1).val = u2 := hUDef
+  rw [hUpdGoal, hHdGoal, hSpDef, hUGoal, hGt]; dsimp only
+  have hBias2 : getB32 hd2.wBias a1.val = (if rPos then r2a2BiasPos1Const else r2a2BiasNeg1Const) ∧
+      getB32 hd2.hBias a1.val = (if rPos then r2a2BiasPos1Const else r2a2BiasNeg1Const) ∧
+      getB32 hd2.vBias a1.val = .zero ∧
+      getB32 hd2.betaBias a1.val = r2a2BetaBiasInitConst := by
+    rw [← hHdDef, ← hUpdDef]
+    exact perc_bias1_from_zeros s2' pr2 a1 rPos h2.cfg_eq hPrAct h2.wBias_a1 h2.hBias_a1 h2.vBias_a1
+      (h2.betaBias_init _ (otherFin2 a0).isLt)
+      h2.sizes.1 h2.sizes.2.1 h2.sizes.2.2.1 h2.sizes.2.2.2.1
+  have hNeVal : a0.val ≠ a1.val := fun h => otherFin2_ne a0 (Fin.ext h.symm)
+  have hHdWLin : hd2.wLin = (updateWeightSliceCosted defaultR2A2CapOps defaultWeightBound.negate
+      defaultWeightBound td2 Binary32.one 64 (a1.val * 64) pr2.obs s2.head.wLin upd2.lin.1
+      s2.head.hLin).val.1 := by
+    rw [← hHdDef, updateReadoutWeights_wLin_eq]; dsimp only [s2', a1]
+    rw [h2.cfg_eq, hPrAct, cfgForWire_obsDim, cfgForWire_weightBound, hUpdLin, hLinB.2.2.1]
+  have hHdWNl : hd2.wNl = (updateWeightSliceCosted defaultR2A2CapOps defaultWeightBound.negate
+      defaultWeightBound td2 Binary32.one 64 (a1.val * 64) pr2.feats s2.head.wNl upd2.nl.1
+      s2.head.hNl).val.1 := by
+    rw [← hHdDef, updateReadoutWeights_wNl_eq]; dsimp only [s2', a1]
+    rw [h2.cfg_eq, hPrAct, cfgForWire_bankSize, cfgForWire_weightBound, hUpdNl, hNlB.2.2.1]
+  refine
+    { cfg_eq := h2.cfg_eq
+      rng_eq := by rw [hU.2.1]; dsimp only [s2', rng3]; rw [h2.rng_eq, ← Rng.advance_add]
+      stepCount_eq := by rw [hU.2.2.1]; dsimp only [s2']; rw [h2.stepCount_eq]
+      gtAccrual_zero := hU.2.2.2.1.trans h2.gtAccrual_zero
+      sigmaR_one := hU.2.2.2.2.1
+      valB_zero := by rw [hU.2.2.2.2.2.1, hSp2Eq]; exact hSp2.2.2.1
+      gateB_zero := by rw [hU.2.2.2.2.2.1, hSp2Eq]; exact hSp2.2.2.2.1
+      vSp_zero := by rw [hU.2.2.2.2.2.1, hSp2Eq]; exact hSp2.2.2.2.2.1
+      valW_bound := by rw [hU.2.2.2.2.2.1, hSp2Eq]; exact hSp2.2.2.2.2.2.1
+      gateW_bound := by rw [hU.2.2.2.2.2.1, hSp2Eq]; exact hSp2.2.2.2.2.2.2
+      wBias_a0 := by
+        rw [hU.2.2.2.2.2.2.1, ← hHdDef, updateReadoutWeights_wBias_eq]
+        dsimp only [s2']; rw [hPrAct, getB32_setB32_ne _ _ _ _ hNeVal]; exact h2.wBias_a0
+      hBias_a0 := by
+        rw [hU.2.2.2.2.2.2.1, ← hHdDef, updateReadoutWeights_hBias_eq]
+        dsimp only [s2']; rw [hPrAct, getB32_setB32_ne _ _ _ _ hNeVal]; exact h2.hBias_a0
+      vBias_a0 := by
+        rw [hU.2.2.2.2.2.2.1, ← hHdDef, updateReadoutWeights_vBias_eq]
+        dsimp only [s2']; rw [hPrAct, getB32_setB32_ne _ _ _ _ hNeVal]; exact h2.vBias_a0
+      wBias_a1 := by rw [hU.2.2.2.2.2.2.1]; exact hBias2.1
+      hBias_a1 := by rw [hU.2.2.2.2.2.2.1]; exact hBias2.2.1
+      vBias_a1 := by rw [hU.2.2.2.2.2.2.1]; exact hBias2.2.2.1
+      betaBias_init := fun i hi => by
+        rw [hU.2.2.2.2.2.2.1]
+        by_cases hEq : i = a1.val
+        · rw [hEq]; exact hBias2.2.2.2
+        · rw [← hHdDef, updateReadoutWeights_betaBias_eq]; dsimp only [s2']
+          rw [hPrAct, getB32_setB32_ne _ _ _ _ hEq]; exact h2.betaBias_init i hi
+      wLin_a0 := fun i hi => by
+        rw [hU.2.2.2.2.2.2.1, hHdWLin]
+        rw [hWLin2.2.2 _ (fin2_block_disjoint a0 i hi)]; exact h2.wLin_a0 i hi
+      wLin_a1 := fun i hi => by
+        rw [hU.2.2.2.2.2.2.1, hHdWLin]
+        have h := hWLin2.2.1 i hi
+        dsimp only [a1, td2] at h ⊢
+        have hTF : (true == false) = false := rfl
+        cases rPos <;>
+          simp only [Bool.false_eq_true, ↓reduceIte, beq_self_eq_true, hTF] at h ⊢ <;>
+          exact h
+      vLin_zero := fun i => by
+        rw [hU.2.2.2.2.2.2.1, ← hHdDef, updateReadoutWeights_vLin_eq, hUpdLin]
+        exact hLinB.2.2.2 i
+      betaLin_init := fun i hi => by
+        rw [hU.2.2.2.2.2.2.1, ← hHdDef, updateReadoutWeights_betaLin_eq, hUpdLin]
+        exact hLinB.2.1 i hi
+      wNl_bound := fun a u hu => by
+        rw [hU.2.2.2.2.2.2.1, hHdWNl]
+        rcases fin2_eq_or_eq_other a0 a with hEq | hEq
+        · rw [hEq, hWNl2.2.2 _ (fin2_block_disjoint a0 u hu)]; exact h2.wNl_a0 u hu
+        · rw [hEq]; exact hWNl2.2.1 u hu
+      vNl_zero := fun i => by
+        rw [hU.2.2.2.2.2.2.1, ← hHdDef, updateReadoutWeights_vNl_eq, hUpdNl]
+        exact hNlB.2.2.2 i
+      betaNl_init := fun i hi => by
+        rw [hU.2.2.2.2.2.2.1, ← hHdDef, updateReadoutWeights_betaNl_eq, hUpdNl]
+        exact hNlB.2.1 i hi
+      sizes := by
+        rw [hU.2.2.2.2.2.2.1, hU.2.2.2.2.2.1, hSp2Eq, ← hHdDef]
+        have hBS := updateReadoutWeights_bias_sizes_eq w s2' pr2 td2 upd2
+        exact ⟨hBS.1.trans h2.sizes.1, hBS.2.1.trans h2.sizes.2.1,
+          hBS.2.2.1.trans h2.sizes.2.2.1, hBS.2.2.2.trans h2.sizes.2.2.2.1,
+          by rw [hHdDef, hHdWLin]; exact hWLin2.1, by rw [hHdDef, hHdWNl]; exact hWNl2.1,
+          hSp2.1, hSp2.2.1⟩
+      prev_eq := ⟨_, rfl, rfl, rfl, hObs2Z, hFwd2.1, hFwd2.2.1, hFwd2.2.2⟩ }
+
+theorem perc_step3 (seed : UInt64) (a0 : Fin 2) (rPos : Bool)
+    (s3 : Acorn.R2A2Cap.AgentState perceivingProbeWireInterface) (h3 : PercInv3 seed a0 rPos s3) :
+    let w := perceivingProbeWireInterface
+    let p3 : PolyPercept w.iface :=
+    perceivingProbePercept perceivingEmptyObs (singletonMask2 a0) Binary32.zero
+    let out := r2a2CapWireFactory.step w s3 p3
+    out.1 = a0 ∧ PercInv4 seed a0 rPos out.2 := by
+  dsimp only
+  let w := perceivingProbeWireInterface
+  let p3 : PolyPercept w.iface :=
+    perceivingProbePercept perceivingEmptyObs (singletonMask2 a0) Binary32.zero
+  obtain ⟨obs3, hObsDef⟩ : ∃ x,
+      (Acorn.R2A2Cap.encodeObsCosted defaultR2A2CapOps s3.cfg p3.obs).val = x := ⟨_, rfl⟩
+  have hObs3Z : ∀ i, getB32 obs3 i = .zero := by
+    rw [← hObsDef]
+    exact encodeObs_allZero s3.cfg p3.obs rfl (fun j => by
+      simp [p3, perceivingProbePercept, perceivingEmptyObs, Vector.get])
+  obtain ⟨fwd3, hFwdDef⟩ : ∃ x, (forwardBankCosted defaultR2A2CapOps s3 obs3).val = x := ⟨_, rfl⟩
+  have hFwd3 : (∀ u, getB32 fwd3.1 u = .zero) ∧
+      (∀ u, getB32 fwd3.2.1 u = .zero) ∧ (∀ u, getB32 fwd3.2.2 u = .zero) := by
+    rw [← hFwdDef]
+    exact forwardBank_allZero w s3 obs3 hObs3Z h3.valB_zero h3.gateB_zero
+      (fun k => (h3.valW_bound k).1) (fun k => (h3.gateW_bound k).1)
+  obtain ⟨qVals3, hQValsDef⟩ : ∃ x,
+      (evalQValuesCosted defaultR2A2CapOps s3 obs3 fwd3.1).val = x := ⟨_, rfl⟩
+  have hWLinF : ∀ i,
+    (getB32 s3.head.wLin i).Finite ∧ |numerical32 (getB32 s3.head.wLin i)| ≤ 1 := by
+    intro i
+    by_cases hi : i < 128
+    · rcases fin2_idx_split a0 i hi with ⟨k, hk, rfl⟩ | ⟨k, hk, rfl⟩
+      · rw [h3.wLin_a0 k hk]; split
+        · cases rPos
+          · exact ⟨wStepM_fin, by simp only [Bool.false_eq_true, ↓reduceIte, wStepM_num]; norm_num⟩
+          · exact ⟨wStepP_fin, by simp only [↓reduceIte, wStepP_num]; norm_num⟩
+        · split
+          · cases rPos
+            · exact ⟨wStepM_fin, by
+                simp only [Bool.false_eq_true, ↓reduceIte, wStepM_num]; norm_num⟩
+            · exact ⟨wStepP_fin, by simp only [↓reduceIte, wStepP_num]; norm_num⟩
+          · exact ⟨b32_zero_fin, by rw [b32_zero_num, abs_zero]; norm_num⟩
+      · rw [h3.wLin_a1 k hk]; split
+        · cases rPos
+          · exact ⟨wStepP_fin, by simp only [Bool.false_eq_true, ↓reduceIte, wStepP_num]; norm_num⟩
+          · exact ⟨wStepM_fin, by simp only [↓reduceIte, wStepM_num]; norm_num⟩
+        · split
+          · cases rPos
+            · exact ⟨wStepM_fin, by
+                simp only [Bool.false_eq_true, ↓reduceIte, wStepM_num]; norm_num⟩
+            · exact ⟨wStepP_fin, by simp only [↓reduceIte, wStepP_num]; norm_num⟩
+          · exact ⟨b32_zero_fin, by rw [b32_zero_num, abs_zero]; norm_num⟩
+    · unfold getB32; rw [dite_eq_right (by rw [h3.sizes.2.2.2.2.1]; omega)]
+      exact ⟨b32_zero_fin, by rw [b32_zero_num, abs_zero]; norm_num⟩
+  have hWNlF : ∀ i, (getB32 s3.head.wNl i).Finite ∧ |numerical32 (getB32 s3.head.wNl i)| ≤ 1 := by
+    intro i
+    by_cases hi : i < 128
+    · rcases fin2_idx_split a0 i hi with ⟨k, hk, rfl⟩ | ⟨k, hk, rfl⟩
+      · have h := h3.wNl_bound a0 k hk
+        exact ⟨h.1, h.2.trans (by linarith [percB0_le_one hk])⟩
+      · have h := h3.wNl_bound (otherFin2 a0) k hk
+        exact ⟨h.1, h.2.trans (by linarith [percB0_le_one hk])⟩
+    · unfold getB32; rw [dite_eq_right (by rw [h3.sizes.2.2.2.2.2.1]; omega)]
+      exact ⟨b32_zero_fin, by rw [b32_zero_num, abs_zero]; norm_num⟩
+  have hQ3A0 : getB32 qVals3 a0.val = if rPos then r2a2BiasPos1Const else r2a2BiasNeg1Const := by
+    rw [← hQValsDef]
+    have hEq := evalQValues_of_zeroObs_zeroFeats s3 obs3 fwd3.1 h3.cfg_eq hObs3Z hFwd3.1
+      (fun i => (hWLinF i).1) (fun i => (hWNlF i).1) a0
+      (by rw [h3.wBias_a0]; cases rPos <;> [exact r2a2BiasNeg1_fin; exact r2a2BiasPos1_fin])
+      (by rw [h3.wBias_a0]; cases rPos
+          · simp only [Bool.false_eq_true, ↓reduceIte, r2a2BiasNeg1_num]; norm_num
+          · simp only [↓reduceIte, r2a2BiasPos1_num]; norm_num)
+      (by rw [h3.wBias_a0]; cases rPos
+          · simp only [Bool.false_eq_true, ↓reduceIte, r2a2BiasNeg1_num]; norm_num
+          · simp only [↓reduceIte, r2a2BiasPos1_num]; norm_num)
+    exact hEq.trans h3.wBias_a0
+  have hSelAct3 : (@selectActionRawCosted w defaultR2A2CapOps s3.cfg qVals3 p3.available
+    s3.rng).val.1 = a0 :=
+    selectActionRaw_singleton w s3.cfg qVals3 p3.available a0
+      (fun x => perc_singleton_allowed a0 x) s3.rng
+  have hSelRng3 := selectActionRaw_rng w s3.cfg qVals3 p3.available s3.rng
+  let rng4 := Rng.advance 2 s3.rng
+  let qA0 : Binary32 := if rPos then r2a2BiasPos1Const else r2a2BiasNeg1Const
+  have hSelAct3' : (selectActionRawCosted defaultR2A2CapOps s3.cfg
+      (evalQValuesCosted defaultR2A2CapOps s3
+        (Acorn.R2A2Cap.encodeObsCosted defaultR2A2CapOps s3.cfg p3.obs).val
+        (forwardBankCosted defaultR2A2CapOps s3
+          (Acorn.R2A2Cap.encodeObsCosted defaultR2A2CapOps s3.cfg p3.obs).val).val.1).val
+      p3.available s3.rng).val.1 = a0 := by
+    rw [hObsDef, hFwdDef, hQValsDef]; exact hSelAct3
+  have hSelRng3' : (selectActionRawCosted defaultR2A2CapOps s3.cfg
+      (evalQValuesCosted defaultR2A2CapOps s3
+        (Acorn.R2A2Cap.encodeObsCosted defaultR2A2CapOps s3.cfg p3.obs).val
+        (forwardBankCosted defaultR2A2CapOps s3
+          (Acorn.R2A2Cap.encodeObsCosted defaultR2A2CapOps s3.cfg p3.obs).val).val.1).val
+      p3.available s3.rng).val.2 = rng4 := by
+    rw [hObsDef, hFwdDef, hQValsDef]; exact hSelRng3
+  have hQ3A0' : getB32 (evalQValuesCosted defaultR2A2CapOps s3
+      (Acorn.R2A2Cap.encodeObsCosted defaultR2A2CapOps s3.cfg p3.obs).val
+      (forwardBankCosted defaultR2A2CapOps s3
+        (Acorn.R2A2Cap.encodeObsCosted defaultR2A2CapOps s3.cfg p3.obs).val).val.1).val
+      a0.val = qA0 := by
+    rw [hObsDef, hFwdDef, hQValsDef]; exact hQ3A0
+  have hStepEq := r2a2Step_unfold_perc s3 p3 a0 qA0 rng4 hSelAct3' hSelRng3' hQ3A0'
+  dsimp only at hStepEq
+  rw [hObsDef, hFwdDef] at hStepEq
+  change (r2a2CapWireFactory.step w s3 p3).1 = a0 ∧
+    PercInv4 seed a0 rPos (r2a2CapWireFactory.step w s3 p3).2
+  rw [hStepEq]; refine ⟨rfl, ?_⟩; dsimp only
+  obtain ⟨pr3, hPr3, hPrAct, hPrQ, hPrObs, hPrFeats, hPrP, hPrQPre⟩ := h3.prev_eq
+  unfold stepCoreUpdateCosted; simp only [costedBind_val, CostedWith.op_val, hPr3]
+  have hP3R : p3.reward = Binary32.zero := rfl
+  have hRn : applyRewNorm defaultR2A2CapOps s3.cfg s3.sigmaR (admitOp defaultR2A2CapOps p3.reward) =
+      (Binary32.one, .zero) := by
+    rw [hP3R, h3.cfg_eq, h3.sigmaR_one]; exact perc_applyRewNorm_zero
+  let td3 : Binary32 := td3Val rPos
+  have hTdEq : (Binary32.zero.add ((s3.cfg.gamma.mul qA0).sub pr3.qVal)).project ⟨0x43800000⟩ =
+    td3 := by
+    rw [h3.cfg_eq, cfgForWire_gamma, hPrQ]; exact perc_td3_eval rPos
+  have hTdFB : td3.Finite ∧ |numerical32 td3| ≤ 1 := perc_td3_bounds rPos
+  unfold learnFromPrevCosted; simp only [costedBind_val, CostedWith.op_val, hRn, hTdEq]
+  let s3' : Acorn.R2A2Cap.AgentState w :=
+    { cfg := s3.cfg, rng := rng4, stepCount := s3.stepCount, gtAccrual := s3.gtAccrual,
+      sigmaR := Binary32.one, sparse := s3.sparse, head := s3.head, stats := s3.stats,
+      prev := some pr3 }
+  let a1 := otherFin2 a0
+  have hLinB := updateBlockBetas_zero_xs (Config.forWire w) .linear 64 (a1.val * 64) 128 td3
+    pr3.obs s3.head.betaLin s3.head.hLin s3.head.vLin (by have := a1.isLt; omega) hPrObs
+    h3.betaLin_init h3.vLin_zero (cfgForWire_betaMin w) (cfgForWire_betaMaxLin w)
+    (Or.inl (cfgForWire_etaLin w))
+  have hNlB := updateBlockBetas_zero_xs (Config.forWire w) .nonlinear 64 (a1.val * 64) 128 td3
+    pr3.feats s3.head.betaNl s3.head.hNl s3.head.vNl (by have := a1.isLt; omega) hPrFeats
+    h3.betaNl_init h3.vNl_zero (cfgForWire_betaMin w) (cfgForWire_betaMaxNl w)
+    (Or.inr (cfgForWire_etaNl w))
+  obtain ⟨upd3, hUpdDef⟩ : ∃ x, (updateHeadBetasCosted defaultR2A2CapOps s3' pr3 td3).val = x :=
+    ⟨_, rfl⟩
+  have hUpdLin : upd3.lin = (updateBlockBetasCosted defaultR2A2CapOps (Config.forWire w) .linear 64
+      (a1.val * 64) td3 pr3.obs s3.head.betaLin s3.head.hLin s3.head.vLin).val := by
+    rw [← hUpdDef, updateHeadBetas_lin_eq]
+    dsimp only [s3', a1]
+    rw [h3.cfg_eq, hPrAct, cfgForWire_obsDim]
+  have hUpdNl : upd3.nl = (updateBlockBetasCosted defaultR2A2CapOps (Config.forWire w) .nonlinear 64
+      (a1.val * 64) td3 pr3.feats s3.head.betaNl s3.head.hNl s3.head.vNl).val := by
+    rw [← hUpdDef, updateHeadBetas_nl_eq]
+    dsimp only [s3', a1]
+    rw [h3.cfg_eq, hPrAct, cfgForWire_bankSize]
+  have hWLin3 := updateWeightSlice_zero_xs_preserves td3 (a1.val * 64) pr3.obs s3.head.wLin
+    upd3.lin.1 s3.head.hLin (by have := a1.isLt; omega) h3.sizes.2.2.2.2.1 hTdFB.1
+    (hTdFB.2.trans (by norm_num)) hPrObs hWLinF (by rw [hUpdLin]; exact hLinB.1)
+  have hWNl3 := updateWeightSlice_zero_xs_preserves td3 (a1.val * 64) pr3.feats s3.head.wNl
+    upd3.nl.1 s3.head.hNl (by have := a1.isLt; omega) h3.sizes.2.2.2.2.2.1 hTdFB.1
+    (hTdFB.2.trans (by norm_num)) hPrFeats hWNlF (by rw [hUpdNl]; exact hNlB.1)
+  have hSp3 := updateSparseBank_zeroObs_step s3.sparse s3.head.wNl pr3 td3 0 le_rfl (by norm_num)
+    hTdFB.1 hTdFB.2
+    (fun u hu => by
+      have h := h3.wNl_bound pr3.action u hu
+      exact ⟨h.1, h.2.trans (by linarith [percB0_le_one hu])⟩)
+    hPrObs hPrP hPrQPre
+    (fun u => ⟨by rw [h3.valB_zero u]; exact b32_zero_fin, fun _ => h3.valB_zero u,
+      by rw [h3.valB_zero u, b32_zero_num, abs_zero]⟩)
+    (fun u => ⟨by rw [h3.gateB_zero u]; exact b32_zero_fin, fun _ => h3.gateB_zero u,
+      by rw [h3.gateB_zero u, b32_zero_num, abs_zero]⟩)
+    (fun u _ => h3.vSp_zero u) h3.valW_bound h3.gateW_bound
+    ⟨h3.sizes.2.2.2.2.2.2.1, h3.sizes.2.2.2.2.2.2.2⟩
+  obtain ⟨hd3, hHdDef⟩ : ∃ x,
+      (updateReadoutWeightsCosted defaultR2A2CapOps s3' pr3 td3 upd3).val = x := ⟨_, rfl⟩
+  obtain ⟨sp3, hSpDef⟩ : ∃ x,
+      (updateSparseBankWeightsCosted defaultR2A2CapOps s3.cfg s3.sparse s3.head.wNl pr3 td3).val =
+      x := ⟨_, rfl⟩
+  have hSp3Eq : sp3 = (updateSparseBankWeightsCosted defaultR2A2CapOps (Config.forWire w)
+      s3.sparse s3.head.wNl pr3 td3).val := by rw [← hSpDef, h3.cfg_eq]
+  obtain ⟨u3, hUDef⟩ : ∃ x,
+      (updateUtilitiesCosted defaultR2A2CapOps { s3' with sparse := sp3, head := hd3 }
+        fwd3.1).val = x := ⟨_, rfl⟩
+  have hU := r2a2_updateUtilities_preserves { s3' with sparse := sp3, head := hd3 } fwd3.1
+  rw [hUDef] at hU
+  have hMat : u3.stepCount + 1 < u3.cfg.maturity := by
+    rw [hU.2.2.1, hU.1]; dsimp only [s3']
+    rw [h3.cfg_eq, h3.stepCount_eq, cfgForWire_maturity]; decide
+  have hGt := r2a2_applyGt_noReplace { u3 with stepCount := u3.stepCount + 1 }
+    hMat (hU.2.2.2.1.trans h3.gtAccrual_zero)
+  have hUpdGoal : (updateHeadBetasCosted defaultR2A2CapOps
+      { cfg := s3.cfg, rng := rng4, stepCount := s3.stepCount, gtAccrual := s3.gtAccrual,
+        sigmaR := Binary32.one, sparse := s3.sparse, head := s3.head, stats := s3.stats,
+        prev := some pr3 } pr3 td3).val = upd3 := hUpdDef
+  have hHdGoal : (updateReadoutWeightsCosted defaultR2A2CapOps
+      { cfg := s3.cfg, rng := rng4, stepCount := s3.stepCount, gtAccrual := s3.gtAccrual,
+        sigmaR := Binary32.one, sparse := s3.sparse, head := s3.head, stats := s3.stats,
+        prev := some pr3 } pr3 td3 upd3).val = hd3 := hHdDef
+  have hUGoal : (updateUtilitiesCosted defaultR2A2CapOps
+      { cfg := s3.cfg, rng := rng4, stepCount := s3.stepCount, gtAccrual := s3.gtAccrual,
+        sigmaR := Binary32.one, sparse := sp3, head := hd3, stats := s3.stats,
+        prev := some pr3 } fwd3.1).val = u3 := hUDef
+  rw [hUpdGoal, hHdGoal, hSpDef, hUGoal, hGt]; dsimp only
+  have hWB3A1 : getB32 hd3.wBias a1.val = if rPos then s3pWBias else s3mWBias := by
+    rw [← hHdDef, updateReadoutWeights_wBias_eq, ← hUpdDef, updateHeadBetas_effABias_eq]
+    dsimp only [s3', a1]
+    rw [hPrAct, h3.cfg_eq, getB32_setB32_eq _ _ _ (by rw [h3.sizes.1]; exact (otherFin2 a0).isLt),
+      h3.wBias_a1, h3.hBias_a1, h3.vBias_a1, h3.betaBias_init _ (otherFin2 a0).isLt]
+    exact perc_bias3_eval rPos
+  have hNeVal : a0.val ≠ a1.val := fun h => otherFin2_ne a0 (Fin.ext h.symm)
+  have hHdWLin : hd3.wLin = (updateWeightSliceCosted defaultR2A2CapOps defaultWeightBound.negate
+      defaultWeightBound td3 Binary32.one 64 (a1.val * 64) pr3.obs s3.head.wLin upd3.lin.1
+      s3.head.hLin).val.1 := by
+    rw [← hHdDef, updateReadoutWeights_wLin_eq]
+    dsimp only [s3', a1]
+    rw [h3.cfg_eq, hPrAct, cfgForWire_obsDim, cfgForWire_weightBound, hUpdLin, hLinB.2.2.1]
+  have hHdWNl : hd3.wNl = (updateWeightSliceCosted defaultR2A2CapOps defaultWeightBound.negate
+      defaultWeightBound td3 Binary32.one 64 (a1.val * 64) pr3.feats s3.head.wNl upd3.nl.1
+      s3.head.hNl).val.1 := by
+    rw [← hHdDef, updateReadoutWeights_wNl_eq]
+    dsimp only [s3', a1]
+    rw [h3.cfg_eq, hPrAct, cfgForWire_bankSize, cfgForWire_weightBound, hUpdNl, hNlB.2.2.1]
+  have hWLinExact : ∀ i, getB32 hd3.wLin i = getB32 s3.head.wLin i := fun i => by
+    rw [hHdWLin]
+    refine hWLin3.2.2 i ?_
+    by_cases hi : i < 128
+    · rcases fin2_idx_split a0 i hi with ⟨k, hk, rfl⟩ | ⟨k, hk, rfl⟩
+      · rw [h3.wLin_a0 k hk]; split
+        · right
+          cases rPos <;> simp only [Bool.false_eq_true, ↓reduceIte, wStepM_num, wStepP_num] <;>
+            norm_num
+        · split
+          · right
+            cases rPos <;> simp only [Bool.false_eq_true, ↓reduceIte, wStepM_num, wStepP_num] <;>
+              norm_num
+          · left; rfl
+      · rw [h3.wLin_a1 k hk]; split
+        · right
+          cases rPos <;> simp only [Bool.false_eq_true, ↓reduceIte, wStepM_num, wStepP_num] <;>
+            norm_num
+        · split
+          · right
+            cases rPos <;> simp only [Bool.false_eq_true, ↓reduceIte, wStepM_num, wStepP_num] <;>
+              norm_num
+          · left; rfl
+    · left; unfold getB32; rw [dite_eq_right (by rw [h3.sizes.2.2.2.2.1]; omega)]
+  refine
+    { cfg_eq := h3.cfg_eq
+      rng_eq := by rw [hU.2.1]; dsimp only [s3', rng4]; rw [h3.rng_eq, ← Rng.advance_add]
+      stepCount_eq := by rw [hU.2.2.1]; dsimp only [s3']; rw [h3.stepCount_eq]
+      gtAccrual_zero := hU.2.2.2.1.trans h3.gtAccrual_zero
+      sigmaR_one := hU.2.2.2.2.1
+      valB_bound := fun u => by
+        rw [hU.2.2.2.2.2.1, hSp3Eq]
+        have h := hSp3.2.2.1 u
+        exact ⟨h.1, h.2.1, by linarith [h.2.2]⟩
+      gateB_bound := fun u => by
+        rw [hU.2.2.2.2.2.1, hSp3Eq]
+        have h := hSp3.2.2.2.1 u
+        exact ⟨h.1, h.2.1, by linarith [h.2.2]⟩
+      vSp_even := fun u hu => by rw [hU.2.2.2.2.2.1, hSp3Eq]; exact hSp3.2.2.2.2.1 u hu
+      valW_bound := by rw [hU.2.2.2.2.2.1, hSp3Eq]; exact hSp3.2.2.2.2.2.1
+      gateW_bound := by rw [hU.2.2.2.2.2.1, hSp3Eq]; exact hSp3.2.2.2.2.2.2
+      wBias_a0 := by
+        rw [hU.2.2.2.2.2.2.1, ← hHdDef, updateReadoutWeights_wBias_eq]
+        dsimp only [s3']; rw [hPrAct, getB32_setB32_ne _ _ _ _ hNeVal]; exact h3.wBias_a0
+      betaBias_a0 := by
+        rw [hU.2.2.2.2.2.2.1, ← hHdDef, updateReadoutWeights_betaBias_eq]
+        dsimp only [s3']; rw [hPrAct, getB32_setB32_ne _ _ _ _ hNeVal]
+        exact h3.betaBias_init a0.val a0.isLt
+      wBias_a1 := by rw [hU.2.2.2.2.2.2.1]; exact hWB3A1
+      wLin_a0 := fun i hi => by rw [hU.2.2.2.2.2.2.1, hWLinExact]; exact h3.wLin_a0 i hi
+      wLin_a1 := fun i hi => by rw [hU.2.2.2.2.2.2.1, hWLinExact]; exact h3.wLin_a1 i hi
+      vLin_zero := fun i => by
+        rw [hU.2.2.2.2.2.2.1, ← hHdDef, updateReadoutWeights_vLin_eq, hUpdLin]
+        exact hLinB.2.2.2 i
+      betaLin_init := fun i hi => by
+        rw [hU.2.2.2.2.2.2.1, ← hHdDef, updateReadoutWeights_betaLin_eq, hUpdLin]
+        exact hLinB.2.1 i hi
+      wNl_bound := fun a u hu => by
+        rw [hU.2.2.2.2.2.2.1, hHdWNl]
+        have hP := hWNl3.2.1 (a.val * 64 + u)
+        exact ⟨hP.1, by rw [hP.2]; exact (h3.wNl_bound a u hu).2⟩
+      vNl_zero := fun i => by
+        rw [hU.2.2.2.2.2.2.1, ← hHdDef, updateReadoutWeights_vNl_eq, hUpdNl]
+        exact hNlB.2.2.2 i
+      betaNl_init := fun i hi => by
+        rw [hU.2.2.2.2.2.2.1, ← hHdDef, updateReadoutWeights_betaNl_eq, hUpdNl]
+        exact hNlB.2.1 i hi
+      sizes := by
+        rw [hU.2.2.2.2.2.2.1, hU.2.2.2.2.2.1, hSp3Eq, ← hHdDef]
+        have hBS := updateReadoutWeights_bias_sizes_eq w s3' pr3 td3 upd3
+        exact ⟨hBS.1.trans h3.sizes.1, hBS.2.1.trans h3.sizes.2.1,
+          hBS.2.2.1.trans h3.sizes.2.2.1, hBS.2.2.2.trans h3.sizes.2.2.2.1,
+          by rw [hHdDef, hHdWLin]; exact hWLin3.1, by rw [hHdDef, hHdWNl]; exact hWNl3.1,
+          hSp3.1, hSp3.2.1⟩
+      prev_eq := ⟨_, rfl, rfl, rfl, hObs3Z, hFwd3.1, hFwd3.2.1, hFwd3.2.2⟩ }
 
 end AcornVerif.V2.AgentV2PerceivingFrame2Dyn

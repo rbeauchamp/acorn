@@ -31,6 +31,7 @@ private unsafe def checkInRepoRoot : IO Unit := do
   AcornBrowserAudit.check
   AcornDocument.check documents (← AcornCorpus.selectionModules) tracked
     (extraTokens := viewerExtraTokens) (allowDeferredHostApps := false)
+    (skipSymbolResolution := AcornCorpus.isPinnedHistoricalStudyDoc)
   IO.println ("viewer-audit: browser constants and all document references " ++
     "admitted against compiled host apps")
 
