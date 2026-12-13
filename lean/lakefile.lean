@@ -446,7 +446,7 @@ require regula from git
   "https://github.com/rbeauchamp/regula" @ "v0.17.4"
 
 require "lean-intent" from git
-  "https://github.com/rbeauchamp/lean-intent" @ "v0.5.0"
+  "https://github.com/rbeauchamp/lean-intent" @ "v0.8.0"
 
 private def importedModule? (line library : String) : Option Lean.Name :=
   let tokens := (((line.trimAscii.toString).replace "\t" " ").splitOn " ").filter (!·.isEmpty)
