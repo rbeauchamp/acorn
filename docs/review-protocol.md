@@ -272,7 +272,7 @@ description (paired with blind specification read-back under
 or editing a specification), without redundant pre-gate referee passes; the
 report stays concise and strictly adversarial, focusing on theorem statements
 versus the issue contract, hypotheses and vacuity, proof-to-execution
-linkage, and the applicable `ADR-0011` audit lenses.
+linkage, and the applicable `ADR-0011` / `ADR-0012` audit lenses.
 
 **The report.** Every referee report—whether its verdict is `"accept"`,
 `"revise"`, **or `"reject"`**—is posted directly and unedited (withholding only
@@ -284,8 +284,8 @@ in `docs/studies/autonomous-budget.json`
 ([ADR-0011](adr/0011-mechanism-backed-autonomy-and-provenance-budget.md)).
 The report names the head commit it read, counts only for that commit
 and for the pull request's title and description as it read them, and has
-four parts (plus the applicable `ADR-0011` provenance / Band-2 / Tier-4 audit
-lines from [docs/referee-prompt.md](referee-prompt.md)):
+four parts (plus the applicable `ADR-0011` / `ADR-0012` provenance / Band-2 /
+Tier-4 audit lines from [docs/referee-prompt.md](referee-prompt.md)):
 
 - what is claimed: each claim of the pull request, with the theorem,
   definition or text that is to carry it;
@@ -332,10 +332,14 @@ report until the referee has read it again and reported: the rule covers
 every field of a pull request that becomes part of the merged commit's
 message or states a claim (where exact-head full review remains the default,
 while a clean, conflict-free rebase onto main with verified bit-for-bit
-identical changed-file deltas via `git patch-id` / blob SHAs, passing
-`./scripts/gate.sh`, and green exact-head hosted CI permits a focused fresh
-referee re-check strictly on patch equivalence and changed base or governance
-inputs per
+identical full diffs via
+`git diff --binary <base>..<head> | git patch-id --verbatim`—alongside blob
+SHAs where base files are untouched—unchanged pull request title and
+description, passing `./scripts/gate.sh`, and green exact-head hosted CI
+permits a focused fresh referee re-check strictly on patch equivalence,
+unchanged title and description, and changed base or governance inputs, failing
+closed to a full fresh review on any title, description, conflict-resolution,
+or diff edit per
 [ADR-0012](adr/0012-competence-matched-governance-and-technical-stewardship.md)).
 This repeats until the report is clean or the author withdraws: after the report's
 third round, the referee reads the pull request again only as
@@ -343,16 +347,18 @@ third round, the referee reads the pull request again only as
 says which findings still keep the report from being clean. A report is clean
 when its verdict is accept and no finding is open. An
 author may withdraw at any time; the pull request is then closed. A verdict of
-reject says that no revision can make the claim good (or that a Bucket-1 or
-governance breach occurred under
+reject says that no revision can make the claim good (or that a Bucket-1,
+cross-family Technical Stewardship bypass, or `ADR-0011` governance breach
+occurred under
 [ADR-0011](adr/0011-mechanism-backed-autonomy-and-provenance-budget.md) and
 [ADR-0012](adr/0012-competence-matched-governance-and-technical-stewardship.md)):
 the pull request is closed, and new work is a new pull request. By contrast, a
-missing, stale-head, or incomplete Bucket-2 Technical Steward receipt (or other
-missing operational receipt) on a pull request with zero Bucket-1 or governance
-breach is a recoverable scope hold yielding a verdict of revise—never a terminal
-reject or mandatory freeze—keeping the pull request open while the required
-receipt is supplied and verified on the exact head
+missing, stale-head, or incomplete Bucket-2 Technical Steward receipt on a
+Bucket-2 pull request with zero Bucket-1 or `ADR-0011` governance breach (and
+no attempted bypass of cross-family Technical Stewardship) is a recoverable
+scope hold yielding a verdict of revise—never a terminal reject or mandatory
+freeze—keeping the pull request open while the required receipt is supplied and
+verified on the exact head
 ([ADR-0012](adr/0012-competence-matched-governance-and-technical-stewardship.md)).
 
 ### A claim of discovery
@@ -518,8 +524,12 @@ vulnerability.
 Work under the referee's review is complete when its pull request has merged
 and, on the head commit that merged and for the title and description it
 merged with, each referee's report is clean (exact-head full report, or an
-exact-head focused fresh-referee re-check over a verified zero-delta
-conflict-free rebase per
+exact-head focused fresh-referee re-check over a clean conflict-free rebase
+with verified bit-for-bit identical full diffs via
+`git diff --binary <base>..<head> | git patch-id --verbatim`—alongside blob
+SHAs where base files are untouched—and unchanged pull request title and
+description, failing closed to full fresh review on any title, description, or
+diff edit per
 [ADR-0012](adr/0012-competence-matched-governance-and-technical-stewardship.md))
 and the gate has passed. Work
 under the short review is complete when its pull request has
@@ -558,10 +568,12 @@ the target for a first response is in
 that no check of the gate executes, a referee or a reviewer can be wrong, and
 no rule can see whether the three lines of a short review were written after
 reading or copied as a formula. Likewise, single-account shared-credential
-CODEOWNERS enforcement and off-repository local file-drawer completeness are
-explicitly disclosed `"RESIDUAL_IRREDUCIBLE"` / process-audited boundaries
-bounded by layered verification, immutable referee posting, and the one-way
-freeze switch in `docs/studies/autonomous-budget.json`
+CODEOWNERS enforcement, off-repository local file-drawer completeness, and
+PR-head execution of `lean/AcornTools/**` binaries under `./scripts/gate.sh`
+and hosted CI are explicitly disclosed `"RESIDUAL_IRREDUCIBLE"` /
+process-audited boundaries bounded by layered verification, diff audits against
+`origin/main`, immutable referee posting, and the one-way freeze switch in
+`docs/studies/autonomous-budget.json`
 ([ADR-0011](adr/0011-mechanism-backed-autonomy-and-provenance-budget.md),
 [ADR-0012](adr/0012-competence-matched-governance-and-technical-stewardship.md),
 [verification](verification.md#review-protocol-and-the-rule-on-runs)).

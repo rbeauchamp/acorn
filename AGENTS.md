@@ -263,7 +263,10 @@ comments or duplicating content across guides:
   pull request editing a checker, acceptance criterion, or review procedure can
   validate itself under its own weakened rules (every pull request is validated
   strictly under the previously ratified rules on `origin/main` while preserving
-  every Bucket-1 invariant):
+  every Bucket-1 invariant—process-audited against `origin/main` by the
+  Technical Steward and Independent Adversarial Referee on `lean/AcornTools/**`
+  and governance-doc edits, since `./scripts/gate.sh` and CI execute PR-head
+  `lean/AcornTools/**` binaries):
   - **Bucket 1 (Human Owner Only):** Confirm and escalate strictly in short,
     jargon-free plain English anchored to [MISSION.md](MISSION.md)—stating a
     clear recommendation and the concrete consequence of choosing otherwise—for
@@ -274,37 +277,44 @@ comments or duplicating content across guides:
     deliverables), the constitutional floor (weakening Band-1 `policy: forbid`
     zero-run proofs, the tests-as-evidence ban, Band-3 blind world isolation,
     mandatory independent review, non-self-authorization, `.no-mistakes.yaml`,
-    `.github/CODEOWNERS`, `SECURITY.md`, or `ADR-0012` itself), and irreversible
+    `.github/CODEOWNERS`, `SECURITY.md`, or `ADR-0012` itself), irreversible
     external or budget resets (raising caps, resetting counters, unfreezing
     `"status": "frozen"` in `docs/studies/autonomous-budget.json`, Class-C
     promotions, mutating completed studies, Band-3 blind certification runs,
     external releases, visibility/protection changes, spending money, or
-    destructive Git history loss). Every Bucket-1 change requires explicit
-    human-owner confirmation at a public GitHub URL, full `no-mistakes` LLM
-    Review + LLM Verify, and a fresh-session Independent Adversarial Referee
-    `"accept"`.
-  - **Bucket 2 (Cross-Family Technical Stewardship):** Technical
-    `.github/CODEOWNERS` plumbing strictly below Bucket 1 (`lean/AcornTools/**`,
-    `lean/Entry/WireAgent.lean`, `packages/*/lakefile.toml`,
-    `lean/ci-packages.pin`, `lean/no-comments.pin`, `docs/prior-art-review.md`,
-    `docs/studies/*` immutable completed-study pin appends,
-    `docs/review-protocol.md` / `docs/referee-prompt.md` procedural
+    destructive Git history loss), and every `.github/CODEOWNERS` path outside
+    `ADR-0011`'s narrow Tier-2 `/docs/studies/` operations and Bucket 2's closed
+    allowlist below (fail-closed default to Bucket 1). Every Bucket-1 change
+    requires explicit human-owner confirmation at a public GitHub URL, full
+    `no-mistakes` LLM Review + LLM Verify, and a fresh-session Independent
+    Adversarial Referee `"accept"`.
+  - **Bucket 2 (Cross-Family Technical Stewardship):** Strictly the closed
+    allowlist of technical `.github/CODEOWNERS` plumbing below Bucket 1
+    (`lean/AcornTools/**`, `lean/Entry/WireAgent.lean`,
+    `packages/*/lakefile.toml`, `lean/ci-packages.pin`, `lean/no-comments.pin`,
+    `docs/prior-art-review.md`, `docs/studies/*` immutable completed-study pin
+    appends, `docs/review-protocol.md` / `docs/referee-prompt.md` procedural
     clarifications preserving independence, non-constitutional `docs/adr/`
     engineering records, and routine `lean/AcornVerif/Targets/**` /
     `lean/AcornVerif/Landings*` / `lean/AcornVerif/Challenge*.lean` wiring
-    preserving every Bucket-1 invariant) requires zero Bucket-1 weakening (any
-    weakening or uncertainty fails closed to the human owner in plain English),
-    full `no-mistakes` LLM Review + LLM Verify, exact-head `./scripts/gate.sh` +
-    hosted CI, an attributed distinct-model-family **Technical Steward receipt**
-    bound to exact PR, base SHA, HEAD SHA, and changed-file diff (or direct
-    interactive human confirmation), and a fresh uninvolved Independent
-    Adversarial Referee `"accept"` via
-    [docs/referee-prompt.md](docs/referee-prompt.md)
-    (with **pairwise distinct** proposer, Technical Steward, and Independent
-    Referee, posting every
-    verdict including `"reject"` directly to GitHub; missing steward receipt
-    with zero Bucket-1 breach -> recoverable `"revise"` scope hold; Bucket-1
-    breach -> `"reject"` + immediate `"status": "frozen"` freeze). Never drag
+    preserving every Bucket-1 invariant)—every unlisted `.github/CODEOWNERS`
+    path outside `ADR-0011`'s narrow Tier-2 `/docs/studies/` operations defaults
+    fail-closed to Bucket 1 (Human Owner Only). Bucket-2 edits require zero
+    Bucket-1 weakening (any weakening or uncertainty fails closed to the human
+    owner in plain English), full `no-mistakes` LLM Review + LLM Verify,
+    exact-head `./scripts/gate.sh` + hosted CI, an attributed
+    distinct-model-family **Technical Steward receipt** bound to exact PR, base
+    SHA, HEAD SHA, and changed-file diff (or direct interactive human
+    confirmation), and a fresh uninvolved Independent Adversarial Referee
+    `"accept"` via [docs/referee-prompt.md](docs/referee-prompt.md) (with
+    **pairwise distinct** proposer, Technical Steward, and Independent Referee,
+    posting every verdict including `"reject"` directly to GitHub; missing,
+    stale-head, or incomplete steward receipt with zero Bucket-1 or `ADR-0011`
+    governance breach and no attempted stewardship bypass -> recoverable
+    `"revise"` scope hold; any Bucket-1 breach or attempted bypass of
+    cross-family Technical Stewardship, such as a same-family or
+    non-pairwise-distinct steward receipt -> `"reject"` + immediate
+    `"status": "frozen"` freeze). Never drag
     the owner into low-level Lean predicate mechanics, technical path-list
     rubber-stamping, commit-hash bookkeeping, or court-reporter decision logs
     when Git history, [MISSION.md](MISSION.md), and
