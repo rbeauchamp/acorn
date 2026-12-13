@@ -9,6 +9,7 @@ public import AcornVerif.Intent.BigClassConsequences
 public import AcornVerif.Intent.StreamPostconditionConsequences
 public import AcornVerif.Intent.Frame2Consequences
 public import AcornVerif.Intent.R2A2CapConsequences
+public import AcornVerif.Intent.CsluConsequences
 public import AcornWorlds.Action
 
 @[expose] public section
@@ -153,5 +154,11 @@ def r2a2CapDeliverable : Deliverable R2A2Cap.Model where
   keeps := by
     simp only [List.map_map]
     exact r2a2Cap_keeps
+
+def csluDeliverable : Deliverable Cslu.Model where
+  record := Cslu.cslu
+  explanation := Cslu.csluExplained
+  answers := []
+  keeps := (keeps_iff _ _).mpr fun _ h => nomatch h
 
 end AcornVerif.Intent.Decisions

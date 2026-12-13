@@ -32,6 +32,9 @@ def wireAgentRunsFrame2 : Runs frame2Deliverable where
 def wireAgentRunsR2A2Cap : Runs r2a2CapDeliverable where
   executable := `«wire-agent»
 
+def wireAgentRunsCslu : Runs csluDeliverable where
+  executable := `«wire-agent»
+
 def worldNativeRunsDay : Runs dayDeliverable where
   executable := `«world-native»
 

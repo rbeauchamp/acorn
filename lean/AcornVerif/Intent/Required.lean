@@ -2,6 +2,7 @@ module
 
 public import AcornVerif.Intent.BeforeFixes
 public import AcornVerif.Intent.BigClassBlindCompare
+public import AcornVerif.Intent.CsluBlindCompare
 public import AcornVerif.Intent.Decisions
 public import AcornVerif.Intent.Frame2BlindCompare
 public import AcornVerif.Intent.Implementations
@@ -337,5 +338,28 @@ def r2a2CapRequired : LeanIntent.Required r2a2CapDeliverable where
     ⟨R2A2CapImplementation.applyGtReplacement_zeros_selfScale⟩,
     ⟨R2A2CapImplementation.r2a2CapKernel_valid⟩,
     ⟨R2A2CapImplementation.r2a2CapView_refutes_of_not_valid⟩]
+
+def csluRequired : LeanIntent.Required csluDeliverable where
+  o2 := Cslu.cslu_o2
+  o2Run := .proved Cslu.cslu_o2Run
+  o3 := Cslu.cslu_o3
+  o4 := Cslu.cslu_o4
+  freedom := .rel Cslu.CsluFreedom
+  o5 := Cslu.cslu_o5_rel
+  comparison := .records Cslu.csluBlind
+    (.implies Cslu.Compare.cslu_implies_blind)
+    (.implies Cslu.Compare.blind_implies_cslu)
+  additional := [⟨Cslu.cslu_o1⟩, ⟨Cslu.cslu_o5_widest⟩, ⟨Cslu.cslu_not_o5_eq⟩,
+    ⟨Cslu.cslu_pairs⟩, ⟨Cslu.csluLatchPair_oPair⟩, ⟨Cslu.checkpointPair_oPair⟩,
+    ⟨@Cslu.proposerDecay_swap_meets⟩, ⟨Cslu.fastDecayModel_meets⟩,
+    ⟨Cslu.csluLatchAndOverride_holds⟩, ⟨Cslu.zeroCFloorIdleFreeze_holds⟩,
+    ⟨Cslu.overshootAndL2Bounded_holds⟩, ⟨Cslu.tieBoundarySensitive_holds⟩,
+    ⟨Cslu.rulesOutFailureModes_holds⟩, ⟨Cslu.proposerDecaySeamFreedom_holds⟩,
+    ⟨Cslu.tieWindowFreedom_holds⟩, ⟨Cslu.scaleWorkFreedom_holds⟩,
+    ⟨Cslu.Compare.cslu_iff_blind⟩, ⟨Cslu.Compare.preStep3_and_prefixFree_iff_cslu⟩,
+    ⟨Cslu.Compare.nonPrefixFreeCodecModel_passes_preStep3⟩,
+    ⟨Cslu.Compare.nonPrefixFreeCodecModel_separates_preStep3⟩,
+    ⟨Cslu.Compare.baseModel_meets_both⟩, ⟨Cslu.Compare.fastDecayModel_meets_both⟩,
+    ⟨Cslu.Compare.failureModes_fail_both⟩]
 
 end AcornVerif.Intent.Required

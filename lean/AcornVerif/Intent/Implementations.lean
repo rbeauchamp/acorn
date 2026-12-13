@@ -49,6 +49,10 @@ def hashAwaiting : AwaitingImplementation hashDeliverable where
   reason := "rbeauchamp/acorn#184"
   stated := by decide
 
+def csluAwaiting : AwaitingImplementation csluDeliverable where
+  reason := "rbeauchamp/acorn#17"
+  stated := by decide
+
 def r2a2CapImplementation :
     ImplementationVia r2a2CapDeliverable R2A2CapImplementation.r2a2CapView where
   subject := Acorn.R2A2Cap.r2a2CapKernel
