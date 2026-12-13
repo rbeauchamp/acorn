@@ -36,9 +36,10 @@ merge gate on the commit, pushes it and opens or updates the pull request.
 
 Every pull request requires an independent review under this protocol, and
 never by a reviewer the author chose; any model reviewer must run in an
-independent fresh session that took no part in writing, fixing, or advising on
-the work (no same-session self-review), and the applicable assignment rule
-determines when an uninvolved person is eligible. Which review
+independent fresh session that took no part in writing, fixing, advising on, or
+issuing a Bucket-2 Technical Steward receipt for the work (no same-session
+self-review), and the applicable assignment rule determines when an uninvolved
+person is eligible. Which review
 a pull request gets is decided by what it claims or changes and by whether it
 passed the maintainers' validation pipeline, never by who wrote it or by how
 its author describes it:
@@ -50,11 +51,15 @@ its author describes it:
   under [ADR-0011](adr/0011-mechanism-backed-autonomy-and-provenance-budget.md)—covering
   Class-A verification, 7-gate Class-B audit, and Class-C refusal regardless of
   author framing or discovery status), introduces a Tier-2 standing Band-2
-  pre-registration (`"standing_refereed_adr0011"`), or edits a Tier-4
-  `.github/CODEOWNERS` path under
-  [ADR-0011](adr/0011-mechanism-backed-autonomy-and-provenance-budget.md) and
+  pre-registration (`"standing_refereed_adr0011"`), or touches any Tier-4
+  `.github/CODEOWNERS` path or any
   [ADR-0012](adr/0012-competence-matched-governance-and-technical-stewardship.md)
-  (whether Bucket 1 or Bucket 2) gets
+  Bucket-1 path or decision—explicitly including non-`.github/CODEOWNERS`
+  Bucket-1 contracts (`docs/mission-contract.md`, `docs/architectural-intent.md`,
+  and `lean/AcornVerif/Intent/**`), Grade-3 knowledge-loss transitions, and
+  Stage-2 Default Baseline Promotion, as well as Bucket-2 paths under
+  [ADR-0011](adr/0011-mechanism-backed-autonomy-and-provenance-budget.md) and
+  [ADR-0012](adr/0012-competence-matched-governance-and-technical-stewardship.md)—gets
   the referee's review (one concise, strictly adversarial independent referee
   report invoked via [the canonical referee prompt](referee-prompt.md) on the
   exact final head, title, and description—or two independent blind referees
@@ -76,16 +81,21 @@ It is a specification change when it adds or changes the statement of a theorem
 about the agent, which is a theorem that says what the executed agent or one of
 its learners does, or when it adds or changes a specification, which is a
 statement of what is to be established, such as a registered target, a pinned
-frame, an intent record, a decision contract, the
-[mission contract](mission-contract.md), an issue's contract or the
+frame, an intent record (`lean/AcornVerif/Intent/**`), a decision contract, the
+[mission contract](mission-contract.md), [architectural intent](architectural-intent.md),
+an issue's contract, or the
 [viewer specification](viewer-ux.md). Every other pull request (such as
 infrastructure, performance, chore, tooling, refactor, or documentation changes
 that claim no scientific, challenge, or specification-contract result, introduce
 or modify no runtime, learner, or agent numerical default or structural
 constant under `packages/**`, `lean/Acorn/**`, `lean/Entry/**`, or
 `lean/NativeApp/**`, introduce no `"standing_refereed_adr0011"` Band-2
-pre-registration, and edit no Tier-4 `.github/CODEOWNERS` path) is an ordinary
-change.
+pre-registration, and touch no Tier-4 `.github/CODEOWNERS` path and no
+[ADR-0012](adr/0012-competence-matched-governance-and-technical-stewardship.md)
+Bucket-1 path or decision—including `docs/mission-contract.md`,
+`docs/architectural-intent.md`, `lean/AcornVerif/Intent/**`, Grade-3
+knowledge-loss transitions, and Stage-2 Default Baseline Promotion) is an
+ordinary change.
 
 A pull request passed the maintainers' validation pipeline only when a run of
 it that the maintainers started reached its successful final outcome for the
@@ -176,7 +186,8 @@ on every pull request is unavailable. During this single-maintainer phase,
 the referee's review and the short review remain mandatory wherever
 [which review a pull request gets](#which-review-a-pull-request-gets) gives
 them (by an independent fresh model session that took no part in writing,
-fixing or advising on the work, or an uninvolved person where the general rule
+fixing, advising on, or issuing a Bucket-2 Technical Steward receipt for the
+work, or an uninvolved person where the general rule
 above admits one), with the same depth, exact head commit binding, findings, and
 verdict of accept, revise or reject, plus exact-head `./scripts/gate.sh` and
 any blind specification read-back required at merge under
@@ -342,15 +353,17 @@ of the pull request's title or description, the pull request has no clean
 report until the referee has read it again and reported: the rule covers
 every field of a pull request that becomes part of the merged commit's
 message or states a claim (where exact-head full review remains the default,
-while a clean, conflict-free rebase onto main with verified bit-for-bit
-identical full diffs via
-`git diff --binary <base>..<head> | git patch-id --verbatim`—alongside blob
+while a clean, conflict-free rebase relative to a previously accepted head—never
+a prior `"revise"` head—onto main with verified bit-for-bit identical full diffs
+via `git diff --binary <base>..<head> | git patch-id --verbatim`—alongside blob
 SHAs where base files are untouched—unchanged pull request title and
 description, passing `./scripts/gate.sh`, and green exact-head hosted CI
 permits a focused fresh referee re-check strictly on patch equivalence,
 unchanged title and description, and changed base or governance inputs, failing
-closed to a full fresh review on any title, description, conflict-resolution,
-or diff edit per
+closed to a full fresh review—and a fresh Bucket-2 Technical Steward receipt
+where applicable—on any conflict resolution, diff or whitespace edit, title or
+description edit, or intervening main change that alters semantics or Bucket-1
+boundaries per
 [ADR-0012](adr/0012-competence-matched-governance-and-technical-stewardship.md)).
 This repeats until the report is clean or the author withdraws: after the report's
 third round, the referee reads the pull request again only as
@@ -535,12 +548,15 @@ vulnerability.
 Work under the referee's review is complete when its pull request has merged
 and, on the head commit that merged and for the title and description it
 merged with, each referee's report is clean (exact-head full report, or an
-exact-head focused fresh-referee re-check over a clean conflict-free rebase
-with verified bit-for-bit identical full diffs via
+exact-head focused fresh-referee re-check over a clean conflict-free rebase of a
+previously accepted head—never a prior `"revise"` head—with verified bit-for-bit
+identical full diffs via
 `git diff --binary <base>..<head> | git patch-id --verbatim`—alongside blob
 SHAs where base files are untouched—and unchanged pull request title and
-description, failing closed to full fresh review on any title, description, or
-diff edit per
+description, failing closed to a full fresh review—and a fresh Bucket-2
+Technical Steward receipt where applicable—on any conflict resolution, diff or
+whitespace edit, title or description edit, or intervening main change that
+alters semantics or Bucket-1 boundaries per
 [ADR-0012](adr/0012-competence-matched-governance-and-technical-stewardship.md))
 and the gate has passed. Work
 under the short review is complete when its pull request has
@@ -580,12 +596,20 @@ the target for a first response is in
 that no check of the gate executes, a referee or a reviewer can be wrong, and
 no rule can see whether the three lines of a short review were written after
 reading or copied as a formula. Likewise, single-account shared-credential
-CODEOWNERS enforcement, off-repository local file-drawer completeness, and
-PR-head execution of `lean/AcornTools/**` binaries under `./scripts/gate.sh`
-and hosted CI are explicitly disclosed `"RESIDUAL_IRREDUCIBLE"` /
-process-audited boundaries bounded by layered verification, diff audits against
-`origin/main`, immutable referee posting, and the one-way freeze switch in
-`docs/studies/autonomous-budget.json`
+CODEOWNERS enforcement, off-repository local file-drawer completeness, PR-head
+execution of `lean/AcornTools/**` binaries under `./scripts/gate.sh` and hosted
+CI, and the current `origin/main` `.no-mistakes.yaml` fast-path boundary—under
+which full LLM Verify is mechanically enforced only for `.github/CODEOWNERS`
+paths while non-`.github/CODEOWNERS` Bucket-1 contract paths
+(`docs/mission-contract.md`, `docs/architectural-intent.md`,
+`lean/AcornVerif/Intent/**/*.lean`, and `lean/AcornVerif/Intent/*.md`) remain on
+`"no_surface_fast_path"` `"allow_paths"` (still covered by full LLM Review,
+exact-head `./scripts/gate.sh`, and mandatory Independent Adversarial Referee
+review) until a post-ratification owner-confirmed `.no-mistakes.yaml` and
+`.github/CODEOWNERS` follow-up PR closes that gap—are explicitly disclosed
+`"RESIDUAL_IRREDUCIBLE"` / process-audited boundaries bounded by layered
+verification, diff audits against `origin/main`, immutable referee posting, and
+the one-way freeze switch in `docs/studies/autonomous-budget.json`
 ([ADR-0011](adr/0011-mechanism-backed-autonomy-and-provenance-budget.md),
 [ADR-0012](adr/0012-competence-matched-governance-and-technical-stewardship.md),
 [verification](verification.md#review-protocol-and-the-rule-on-runs)).

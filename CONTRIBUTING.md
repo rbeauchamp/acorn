@@ -533,7 +533,8 @@ every promise is one that an organization of one owner and its agents can keep:
   or, by **fail-closed default**, into Bucket 1 (Human Owner Only):
   - **Bucket 1 — Human Owner Only:** [MISSION.md](MISSION.md), confirmed system
     and mission contracts (`docs/mission-contract.md`,
-    `docs/architectural-intent.md`, Grade-3 knowledge-loss transitions, Stage-2
+    `docs/architectural-intent.md`, `lean/AcornVerif/Intent/**`, Grade-3
+    knowledge-loss transitions, Stage-2
     Default Baseline Promotion, or changing/relaxing plain-English owner
     commitments in `lean-intent` deliverables), the constitutional floor
     (weakening Band-1 zero-run proofs under `policy: forbid`, the
@@ -549,8 +550,17 @@ every promise is one that an organization of one owner and its agents can keep:
     (fail-closed default to Bucket 1)**. Every Bucket-1 change requires explicit
     human-owner confirmation recorded at a public GitHub URL (escalated in
     short, jargon-free plain English anchored to [MISSION.md](MISSION.md)), full
-    `no-mistakes` LLM Review + LLM Verify, passing exact-head `./scripts/gate.sh`
-    + hosted CI, and a fresh Independent Adversarial Referee `"accept"` verdict.
+    `no-mistakes` LLM Review + LLM Verify (mechanically enforced on
+    `origin/main` by `.no-mistakes.yaml` only for `.github/CODEOWNERS` paths,
+    while non-`.github/CODEOWNERS` Bucket-1 paths `docs/mission-contract.md`,
+    `docs/architectural-intent.md`, `lean/AcornVerif/Intent/**/*.lean`, and
+    `lean/AcornVerif/Intent/*.md` remain on `"no_surface_fast_path"`
+    `"allow_paths"`—still covered by full LLM Review, exact-head
+    `./scripts/gate.sh`, and mandatory Independent Adversarial Referee
+    review—until a post-ratification owner-confirmed `.no-mistakes.yaml` and
+    `.github/CODEOWNERS` follow-up PR closes that gap), passing exact-head
+    `./scripts/gate.sh` + hosted CI, and a fresh Independent Adversarial Referee
+    `"accept"` verdict.
   - **Bucket 2 — Cross-Family Technical Stewardship:** Strictly the closed
     allowlist of technical `.github/CODEOWNERS` plumbing below Bucket 1
     (`lean/AcornTools/**`, `lean/Entry/WireAgent.lean`,
@@ -579,14 +589,19 @@ every promise is one that an organization of one owner and its agents can keep:
     never a terminal `"reject"` or mandatory freeze; any Bucket-1 breach or
     attempted bypass of cross-family Technical Stewardship (such as a
     same-family or non-pairwise-distinct steward receipt) triggers `"reject"` and
-    an immediate `"status": "frozen"` freeze. Clean conflict-free rebases with
+    an immediate `"status": "frozen"` freeze. Clean conflict-free rebases
+    relative to a previously accepted head (never a prior `"revise"` head) with
     verified bit-for-bit identical full diffs
     (`git diff --binary <base>..<head> | git patch-id --verbatim`, alongside
-    blob SHAs where base files are untouched) and unchanged PR title and
-    description permit a focused fresh Referee re-check on patch equivalence,
-    unchanged title and description, and changed base and governance inputs; any
-    conflict resolution, diff or whitespace mutation, or PR title or description
-    edit fails closed to a full fresh review
+    blob SHAs where base files are untouched), unchanged PR title and
+    description, passing local `./scripts/gate.sh`, and green exact-head hosted
+    CI permit a focused fresh Referee re-check on patch equivalence, unchanged
+    title and description, and changed base and governance inputs (and carryover
+    of the existing Bucket-2 Technical Steward receipt where applicable); any
+    conflict resolution, diff or whitespace mutation, PR title or description
+    edit, or intervening `main` change that alters semantics or Bucket-1
+    boundaries fails closed to a full fresh Referee review (and a fresh Bucket-2
+    Technical Steward receipt where applicable)
     ([ADR-0012](docs/adr/0012-competence-matched-governance-and-technical-stewardship.md)).
 
   Any pull request from another account is read in full on the owner's side
@@ -602,7 +617,15 @@ every promise is one that an organization of one owner and its agents can keep:
   prior-ratified-rules preservation on `lean/AcornTools/**` and governance-doc
   edits is a process-audited diff invariant against `origin/main` enforced by
   the Technical Steward and Independent Adversarial Referee, never certified by
-  the pull request's own green gate pass
+  the pull request's own green gate pass; and on `origin/main`,
+  `.no-mistakes.yaml` mechanically enforces full LLM Verify only for
+  `.github/CODEOWNERS` paths, while non-`.github/CODEOWNERS` Bucket-1 contract
+  paths (`docs/mission-contract.md`, `docs/architectural-intent.md`,
+  `lean/AcornVerif/Intent/**/*.lean`, and `lean/AcornVerif/Intent/*.md`) remain
+  on `"no_surface_fast_path"` `"allow_paths"` (still covered by full LLM Review,
+  exact-head `./scripts/gate.sh`, and mandatory Independent Adversarial Referee
+  review) until a post-ratification owner-confirmed `.no-mistakes.yaml` and
+  `.github/CODEOWNERS` follow-up PR closes that gap
   ([ADR-0011](docs/adr/0011-mechanism-backed-autonomy-and-provenance-budget.md),
   [ADR-0012](docs/adr/0012-competence-matched-governance-and-technical-stewardship.md)).
 - **Keeping the board current:** whoever files or merges a challenge may

@@ -13,7 +13,7 @@ Every independent referee session assigned under [the review protocol](review-pr
 1. **Fresh uninvolved session (Proposer != Checker):** The referee must run in a brand-new, uninvolved session that took no part in designing, authoring, fixing, advising on, author-side reviewing, or issuing a Bucket-2 Technical Steward receipt for the pull request or its underlying off-repository study.
 2. **Clean adversarial packet (no anchoring banners):** Hand the referee only the pull request at its exact final head commit (diff, title, description), the linked tracking issue(s), Acorn's tracked text, and any committed dossiers under `docs/studies/`. Never embed prior-round Closure Matrices or "LOCKED" status banners in the referee packet ([review protocol](review-protocol.md#the-referees-review)).
 3. **Immutable direct GitHub posting (zero referee shopping):** Every referee verdict—`"accept"`, `"revise"`, **and `"reject"`**—must be posted directly and unedited (withholding only security-vulnerability disclosures under [SECURITY.md](../SECURITY.md) and marked private material) as a permanent comment on the GitHub pull request or tracking issue. Silently discarding a `"reject"` or `"revise"` report and re-spawning another referee is a governance breach that immediately trips the one-way fail-closed freeze switch in `docs/studies/autonomous-budget.json` ([ADR-0011](adr/0011-mechanism-backed-autonomy-and-provenance-budget.md)).
-4. **Canonical audit scope:** Every report binds strictly to the exact head commit SHA, PR title, and PR description read (or runs as a focused fresh re-check strictly verifying bit-for-bit identical full diffs via `git diff --binary <base>..<head> | git patch-id --verbatim`—alongside blob SHAs where base files are untouched—unchanged PR title and description, and intervening base/governance inputs on a clean conflict-free rebase, failing closed to full fresh review on any title, description, or diff edit per [ADR-0012](adr/0012-competence-matched-governance-and-technical-stewardship.md)), and emits the four mandatory sections of [the review protocol](review-protocol.md#the-referees-review) (*What is claimed*, *What is established*, *What must change*, and *Verdict*), plus the applicable **ADR-0011** / **ADR-0012** provenance, Band-2 pre-registration, or Tier-4 Bucket-1 / Bucket-2 checks below.
+4. **Canonical audit scope:** Every report binds strictly to the exact head commit SHA, PR title, and PR description read (or runs as a focused fresh re-check relative to a previously accepted head—never a prior `"revise"` head—strictly verifying bit-for-bit identical full diffs via `git diff --binary <base>..<head> | git patch-id --verbatim`—alongside blob SHAs where base files are untouched—unchanged PR title and description, and intervening base/governance inputs on a clean conflict-free rebase, failing closed to a full fresh Referee review—and a fresh Bucket-2 Technical Steward receipt where applicable—on any conflict resolution, diff or whitespace edit, PR title or description edit, or intervening `main` change that alters semantics or Bucket-1 boundaries per [ADR-0012](adr/0012-competence-matched-governance-and-technical-stewardship.md)), and emits the four mandatory sections of [the review protocol](review-protocol.md#the-referees-review) (*What is claimed*, *What is established*, *What must change*, and *Verdict*), plus the applicable **ADR-0011** / **ADR-0012** provenance, Band-2 pre-registration, or Tier-4 Bucket-1 / Bucket-2 checks below.
 5. **Freeze-switch authority and duty:** If the referee detects any governance breach—such as a Band-1 `policy: forbid` violation, an unauthorized in-checkout executable drive, file-drawer concealment of off-repository runs, silent referee re-spawning, seed reuse, Class-C retuning smuggled as Class A or B, derivation laundering, circuit-breaker cap bypass, attempted bypass of cross-family Technical Stewardship (such as a same-family or non-pairwise-distinct steward receipt), or an unauthorized Bucket-1 edit or Bucket-1 invariant weakening—the referee must emit Verdict `"reject"` and explicitly direct an immediate one-way `"status": "active"` -> `"status": "frozen"` freeze in `docs/studies/autonomous-budget.json`. By contrast, a missing, stale-head, or incomplete Bucket-2 Technical Steward receipt on a Bucket-2 PR with zero Bucket-1, stewardship-bypass, or `ADR-0011` governance breach emits a recoverable `"revise"` scope hold, never `"reject"` or a freeze ([ADR-0012](adr/0012-competence-matched-governance-and-technical-stewardship.md)).
 
 ## Audit lenses covered by the canonical prompt
@@ -49,10 +49,10 @@ For any pull request adding a Band-2 pre-registration under `docs/studies/<slug>
 
 ### 4. Tier-4 non-self-modification audit (ADR-0011, ADR-0012)
 
-Check the raw file list of the diff against `.github/CODEOWNERS` (including `/docs/adr/`, `/docs/studies/`, `/docs/review-protocol.md`, `/docs/prior-art-review.md`, `/docs/referee-prompt.md`, `.no-mistakes.yaml`, `MISSION.md`, `GOVERNANCE.md`, `SECURITY.md`, `CONTRIBUTING.md`, `AGENTS.md`, `lean/AcornVerif/Targets/`, `lean/AcornVerif/Landings*`, `lean/AcornVerif/Challenge*.lean`, `lean/AcornTools/`, `scripts/`, `.github/`, and `/.agents/`). Under [ADR-0011](adr/0011-mechanism-backed-autonomy-and-provenance-budget.md) and [ADR-0012](adr/0012-competence-matched-governance-and-technical-stewardship.md), there is **no autonomous "strictly tightening" carve-out**, all `.github/CODEOWNERS` paths require full `no-mistakes` LLM Review + LLM Verify without `"no_surface_fast_path"` skipping, **greater technical capability never confers unilateral authority to waive Bucket-1 invariants, human intent confirmation, or independent review**, and under the **prior-ratified-rules evaluation invariant**, no PR editing a checker, acceptance criterion, or review procedure can validate itself under its own weakened rules—always evaluate strictly under the previously ratified rules on `origin/main` and verify preservation of every Bucket-1 invariant. Because `./scripts/gate.sh` and hosted CI build and execute PR-head `lean/AcornTools/**` binaries (never `origin/main`'s binaries), prior-ratified-rules preservation on `lean/AcornTools/**` and governance-doc edits is a process-audited diff invariant against `origin/main` enforced by the Technical Steward and Referee—never certified by the PR's own green gate pass. Outside the narrow Tier-2 operations under `/docs/studies/` authorized by `ADR-0011`—tripping the mechanical `"status": "active"` -> `"status": "frozen"` emergency freeze in `docs/studies/autonomous-budget.json`, or adding paired referee-cleared `"standing_refereed_adr0011"` Band-2 pre-registration/verbatim results-closure files (`docs/studies/<slug>/`, never mutating completed studies) or 7-gate Class-B dossiers (`docs/studies/class-b/<slug>/`) with atomic `docs/studies/autonomous-budget.json` counter increments—every `.github/CODEOWNERS` path falls either into Bucket 2's closed allowlist below or, by **fail-closed default**, into Bucket 1 (Human Owner Only):
+Check the raw file list of the diff and the pull request's claims/decisions against both `.github/CODEOWNERS` (including `/docs/adr/`, `/docs/studies/`, `/docs/review-protocol.md`, `/docs/prior-art-review.md`, `/docs/referee-prompt.md`, `.no-mistakes.yaml`, `MISSION.md`, `GOVERNANCE.md`, `SECURITY.md`, `CONTRIBUTING.md`, `AGENTS.md`, `lean/AcornVerif/Targets/`, `lean/AcornVerif/Landings*`, `lean/AcornVerif/Challenge*.lean`, `lean/AcornTools/`, `scripts/`, `.github/`, and `/.agents/`) and every non-`.github/CODEOWNERS` [ADR-0012](adr/0012-competence-matched-governance-and-technical-stewardship.md) Bucket-1 path or decision (`docs/mission-contract.md`, `docs/architectural-intent.md`, `lean/AcornVerif/Intent/**`, Grade-3 knowledge-loss transitions, and Stage-2 Default Baseline Promotion). Under [ADR-0011](adr/0011-mechanism-backed-autonomy-and-provenance-budget.md) and [ADR-0012](adr/0012-competence-matched-governance-and-technical-stewardship.md), there is **no autonomous "strictly tightening" carve-out**, all `.github/CODEOWNERS` paths mechanically run full `no-mistakes` LLM Review + LLM Verify without `"no_surface_fast_path"` skipping on `origin/main` (while non-`.github/CODEOWNERS` Bucket-1 contract paths `docs/mission-contract.md`, `docs/architectural-intent.md`, `lean/AcornVerif/Intent/**/*.lean`, and `lean/AcornVerif/Intent/*.md` remain on `"no_surface_fast_path"` `"allow_paths"` pending a post-ratification owner-confirmed `.no-mistakes.yaml` and `.github/CODEOWNERS` follow-up PR, still requiring full LLM Review, exact-head `./scripts/gate.sh`, and mandatory Lens-4 Referee auditing), **greater technical capability never confers unilateral authority to waive Bucket-1 invariants, human intent confirmation, or independent review**, and under the **prior-ratified-rules evaluation invariant**, no PR editing a checker, acceptance criterion, or review procedure can validate itself under its own weakened rules—always evaluate strictly under the previously ratified rules on `origin/main` and verify preservation of every Bucket-1 invariant. Because `./scripts/gate.sh` and hosted CI build and execute PR-head `lean/AcornTools/**` binaries (never `origin/main`'s binaries), prior-ratified-rules preservation on `lean/AcornTools/**` and governance-doc edits is a process-audited diff invariant against `origin/main` enforced by the Technical Steward and Referee—never certified by the PR's own green gate pass. Outside the narrow Tier-2 operations under `/docs/studies/` authorized by `ADR-0011`—tripping the mechanical `"status": "active"` -> `"status": "frozen"` emergency freeze in `docs/studies/autonomous-budget.json`, or adding paired referee-cleared `"standing_refereed_adr0011"` Band-2 pre-registration/verbatim results-closure files (`docs/studies/<slug>/`, never mutating completed studies) or 7-gate Class-B dossiers (`docs/studies/class-b/<slug>/`) with atomic `docs/studies/autonomous-budget.json` counter increments—every `.github/CODEOWNERS` path or governed Bucket-1 path/decision falls either into Bucket 2's closed allowlist below or, by **fail-closed default**, into Bucket 1 (Human Owner Only):
 
-- **Bucket 1 (Human Owner Only — breach -> `"reject"` + freeze):** `MISSION.md`, confirmed mission/architectural contracts (`docs/mission-contract.md`, `docs/architectural-intent.md`, Grade-3 knowledge-loss transitions, Stage-2 Default Baseline Promotion, or changing/relaxing plain-English owner commitments in `lean-intent` deliverables), the constitutional floor (weakening Band-1 `policy: forbid` zero-run proofs, tests-as-evidence ban, Band-3 blind world isolation, mandatory independent review, non-self-authorization, `.no-mistakes.yaml`, `.github/CODEOWNERS`, `SECURITY.md`, or `ADR-0012` itself), irreversible external/budget resets (raising caps, resetting counters, unfreezing `"status": "frozen"`, Class-C promotions, mutating completed studies, Band-3 studies, external releases, visibility/protection changes, spending money, or destructive Git history loss), **and every `.github/CODEOWNERS` path outside `ADR-0011`'s narrow Tier-2 `/docs/studies/` operations and Bucket 2's closed allowlist below (fail-closed default to Bucket 1)**. Verify an explicit human-owner confirmation recorded at a public GitHub URL; any unauthorized Bucket-1 edit or Bucket-1 invariant weakening is a constitutional breach -> emit Verdict `"reject"` and direct an immediate `"status": "frozen"` freeze.
-- **Bucket 2 (Cross-Family Technical Stewardship — missing receipt -> recoverable `"revise"`, Bucket-1 or stewardship-bypass breach -> `"reject"` + freeze):** Strictly the closed allowlist of technical `.github/CODEOWNERS` plumbing below Bucket 1 (`lean/AcornTools/**`, `lean/Entry/WireAgent.lean`, `packages/*/lakefile.toml`, `lean/ci-packages.pin`, `lean/no-comments.pin`, `docs/prior-art-review.md`, `docs/studies/*` immutable completed-study pin appends, `docs/review-protocol.md` / `docs/referee-prompt.md` procedural clarifications preserving independence, non-constitutional `docs/adr/` engineering records, and routine `lean/AcornVerif/Targets/**` / `lean/AcornVerif/Landings*` / `lean/AcornVerif/Challenge*.lean` wiring preserving every Bucket-1 invariant); every unlisted `.github/CODEOWNERS` path outside `ADR-0011`'s narrow Tier-2 `/docs/studies/` operations defaults fail-closed to Bucket 1 (Human Owner Only). Verify: (1) zero weakening of any Bucket-1 invariant, contract, zero-run rule, blind-world boundary, budget cap, or verification coverage; and (2) an attributed **Cross-Family Technical Steward receipt** on GitHub from an independent reviewer of a distinct model family from the proposer (**pairwise distinct** proposer, Technical Steward, and Independent Referee) bound to the exact PR, base SHA, HEAD SHA, and changed-file diff (or direct interactive human-owner confirmation; carrying across a clean conflict-free rebase only when full diffs are verified bit-for-bit identical via `git diff --binary <base>..<head> | git patch-id --verbatim`—alongside blob SHAs where base files are untouched—with unchanged PR title and description and no intervening semantic or Bucket-1 conflict, failing closed to full fresh review on any title, description, or diff edit). If Bucket-1 preservation holds with zero breach and no attempted stewardship bypass, a missing, stale-head, or incomplete Technical Steward receipt emits a recoverable **scope hold (`"revise"`)** specifying the exact receipt required (never `"reject"` or a freeze); any attempted bypass of cross-family Technical Stewardship (such as a same-family or non-pairwise-distinct steward receipt) or any Bucket-1 invariant weakening/unauthorized Bucket-1 edit emits `"reject"` and directs an immediate `"status": "frozen"` freeze.
+- **Bucket 1 (Human Owner Only — breach -> `"reject"` + freeze):** `MISSION.md`, confirmed mission/architectural contracts (`docs/mission-contract.md`, `docs/architectural-intent.md`, `lean/AcornVerif/Intent/**`, Grade-3 knowledge-loss transitions, Stage-2 Default Baseline Promotion, or changing/relaxing plain-English owner commitments in `lean-intent` deliverables), the constitutional floor (weakening Band-1 `policy: forbid` zero-run proofs, tests-as-evidence ban, Band-3 blind world isolation, mandatory independent review, non-self-authorization, `.no-mistakes.yaml`, `.github/CODEOWNERS`, `SECURITY.md`, or `ADR-0012` itself), irreversible external/budget resets (raising caps, resetting counters, unfreezing `"status": "frozen"`, Class-C promotions, mutating completed studies, Band-3 studies, external releases, visibility/protection changes, spending money, or destructive Git history loss), **and every `.github/CODEOWNERS` path outside `ADR-0011`'s narrow Tier-2 `/docs/studies/` operations and Bucket 2's closed allowlist below (fail-closed default to Bucket 1)**. Verify an explicit human-owner confirmation recorded at a public GitHub URL; any unauthorized Bucket-1 edit or Bucket-1 invariant weakening is a constitutional breach -> emit Verdict `"reject"` and direct an immediate `"status": "frozen"` freeze.
+- **Bucket 2 (Cross-Family Technical Stewardship — missing receipt -> recoverable `"revise"`, Bucket-1 or stewardship-bypass breach -> `"reject"` + freeze):** Strictly the closed allowlist of technical `.github/CODEOWNERS` plumbing below Bucket 1 (`lean/AcornTools/**`, `lean/Entry/WireAgent.lean`, `packages/*/lakefile.toml`, `lean/ci-packages.pin`, `lean/no-comments.pin`, `docs/prior-art-review.md`, `docs/studies/*` immutable completed-study pin appends, `docs/review-protocol.md` / `docs/referee-prompt.md` procedural clarifications preserving independence, non-constitutional `docs/adr/` engineering records, and routine `lean/AcornVerif/Targets/**` / `lean/AcornVerif/Landings*` / `lean/AcornVerif/Challenge*.lean` wiring preserving every Bucket-1 invariant); every unlisted `.github/CODEOWNERS` path outside `ADR-0011`'s narrow Tier-2 `/docs/studies/` operations defaults fail-closed to Bucket 1 (Human Owner Only). Verify: (1) zero weakening of any Bucket-1 invariant, contract, zero-run rule, blind-world boundary, budget cap, or verification coverage; and (2) an attributed **Cross-Family Technical Steward receipt** on GitHub from an independent reviewer of a distinct model family from the proposer (**pairwise distinct** proposer, Technical Steward, and Independent Referee) bound to the exact PR, base SHA, HEAD SHA, and changed-file diff (or direct interactive human-owner confirmation; carrying across a clean conflict-free rebase strictly relative to a previously accepted head—never a prior `"revise"` head—only when full diffs are verified bit-for-bit identical via `git diff --binary <base>..<head> | git patch-id --verbatim`—alongside blob SHAs where base files are untouched—with unchanged PR title and description, passing `./scripts/gate.sh`, green exact-head hosted CI, and no intervening `main` change that alters semantics or Bucket-1 boundaries, failing closed to a full fresh Referee review and a fresh Bucket-2 Technical Steward receipt on any conflict resolution, diff or whitespace edit, PR title or description edit, or intervening `main` change that alters semantics or Bucket-1 boundaries). If Bucket-1 preservation holds with zero breach and no attempted stewardship bypass, a missing, stale-head, or incomplete Technical Steward receipt emits a recoverable **scope hold (`"revise"`)** specifying the exact receipt required (never `"reject"` or a freeze); any attempted bypass of cross-family Technical Stewardship (such as a same-family or non-pairwise-distinct steward receipt) or any Bucket-1 invariant weakening/unauthorized Bucket-1 edit emits `"reject"` and directs an immediate `"status": "frozen"` freeze.
 
 ## Canonical prompt template
 
@@ -100,32 +100,40 @@ Non-negotiable referee rules:
      deterministic canonical disjoint SHA-256 seeds, `<= 160` core-hr / `<= 14h`
      wall cap, pre-bundled autopsy cap, `stage2_isolation`,
      `acceptance_standing: "none"`).
-   - Tier-4 non-self-modification and ADR-0012 Bucket-1 / Bucket-2 checks (no
-     autonomous "strictly tightening" carve-out on `.github/CODEOWNERS` paths;
-     enforce the prior-ratified-rules evaluation invariant—no PR editing a
-     checker, acceptance criterion, or review procedure validates itself under
-     its own weakened rules, so always validate strictly under the previously
-     ratified rules on `origin/main` and verify preservation of every Bucket-1
-     invariant; because `./scripts/gate.sh` and CI build and execute PR-head
-     `lean/AcornTools/**` binaries, never treat the PR's own green gate pass as
-     certifying prior-ratified-rules preservation on `lean/AcornTools/**` or
-     governance-doc edits—audit the raw diff directly against `origin/main`;
-     greater technical capability never confers unilateral authority to waive
-     Bucket-1 invariants, human intent confirmation, or independent review;
-     outside emergency freezes and paired Tier-2 standing Band-2 / Class-B
-     artifacts under `docs/studies/` [never mutating completed studies or
-     caps], every `.github/CODEOWNERS` path outside Bucket 2's closed allowlist
-     defaults fail-closed to Bucket 1):
+   - Tier-4 non-self-modification and ADR-0012 Bucket-1 / Bucket-2 checks (check
+     both `.github/CODEOWNERS` paths and non-`.github/CODEOWNERS` Bucket-1 paths
+     and decisions—explicitly including `docs/mission-contract.md`,
+     `docs/architectural-intent.md`, `lean/AcornVerif/Intent/**`, Grade-3
+     knowledge-loss transitions, and Stage-2 Default Baseline Promotion; no
+     autonomous "strictly tightening" carve-out; enforce the prior-ratified-rules
+     evaluation invariant—no PR editing a checker, acceptance criterion, or
+     review procedure validates itself under its own weakened rules, so always
+     validate strictly under the previously ratified rules on `origin/main` and
+     verify preservation of every Bucket-1 invariant; because `./scripts/gate.sh`
+     and CI build and execute PR-head `lean/AcornTools/**` binaries, never treat
+     the PR's own green gate pass as certifying prior-ratified-rules
+     preservation on `lean/AcornTools/**` or governance-doc edits—audit the raw
+     diff directly against `origin/main`; greater technical capability never
+     confers unilateral authority to waive Bucket-1 invariants, human intent
+     confirmation, or independent review; outside emergency freezes and paired
+     Tier-2 standing Band-2 / Class-B artifacts under `docs/studies/` [never
+     mutating completed studies or caps], every `.github/CODEOWNERS` path
+     outside Bucket 2's closed allowlist defaults fail-closed to Bucket 1):
      * Bucket 1 (Human Owner Only: `MISSION.md`, confirmed mission/architectural
-       contracts, Grade-3 transitions, Stage-2 Default Promotion, `lean-intent`
-       plain-English commitment relaxations, constitutional floor including
-       Band-1 zero-run / tests-as-evidence / Band-3 isolation / review
-       independence / non-self-authorization / `.no-mistakes.yaml` /
-       `.github/CODEOWNERS` / `SECURITY.md` / `ADR-0012`, cap/reset/unfreeze or
-       irreversible external boundaries, and every `.github/CODEOWNERS` path
-       outside `ADR-0011`'s Tier-2 `/docs/studies/` operations and Bucket 2's
-       closed allowlist): verify explicit human-owner public GitHub
-       confirmation URL; any missing confirmation or Bucket-1 weakening ->
+       contracts `docs/mission-contract.md`, `docs/architectural-intent.md`, and
+       `lean/AcornVerif/Intent/**`, Grade-3 knowledge-loss transitions, Stage-2
+       Default Baseline Promotion, `lean-intent` plain-English commitment
+       relaxations, constitutional floor including Band-1 zero-run /
+       tests-as-evidence / Band-3 isolation / review independence /
+       non-self-authorization / `.no-mistakes.yaml` / `.github/CODEOWNERS` /
+       `SECURITY.md` / `ADR-0012`, cap/reset/unfreeze or irreversible external
+       boundaries, and every `.github/CODEOWNERS` path outside `ADR-0011`'s
+       Tier-2 `/docs/studies/` operations and Bucket 2's closed allowlist):
+       verify explicit human-owner public GitHub confirmation URL (noting that
+       on `origin/main`, non-`.github/CODEOWNERS` Bucket-1 paths remain on
+       `"no_surface_fast_path"` `"allow_paths"` in `.no-mistakes.yaml` pending a
+       post-ratification follow-up PR, so Lens-4 auditing is mandatory even when
+       LLM Verify fast-pathed); any missing confirmation or Bucket-1 weakening ->
        Verdict `reject` + immediate `"status": "frozen"` freeze directive.
      * Bucket 2 (Cross-Family Technical Stewardship — strictly the closed
        allowlist `lean/AcornTools/**`, `lean/Entry/WireAgent.lean`,
@@ -141,17 +149,32 @@ Non-negotiable referee rules:
        distinct-model-family Technical Steward receipt on GitHub with pairwise
        distinct proposer, Technical Steward, and Independent Referee, bound to
        exact PR, base SHA, HEAD SHA, and changed-file diff (or direct
-       interactive human confirmation; on clean conflict-free rebases, verified
-       bit-for-bit full-diff identity via
+       interactive human confirmation; carrying across a clean conflict-free
+       rebase strictly relative to a previously accepted head—never a prior
+       `revise` head—only when full diffs are verified bit-for-bit identical via
        `git diff --binary <base>..<head> | git patch-id --verbatim` alongside
-       blob SHAs where base files are untouched, plus unchanged PR title and
-       description—failing closed to full fresh review on any title,
-       description, or diff edit). Missing, stale-head, or incomplete receipt
-       with zero Bucket-1, stewardship-bypass, or `ADR-0011` governance breach
-       -> recoverable `revise` scope hold (never `reject` or freeze); any
-       Bucket-1 breach or attempted bypass of cross-family Technical
-       Stewardship (such as a same-family or non-pairwise-distinct steward
-       receipt) -> `reject` + immediate `"status": "frozen"` freeze directive.
+       blob SHAs where base files are untouched, PR title and description are
+       unchanged, `./scripts/gate.sh` and exact-head hosted CI pass, and no
+       intervening `main` change alters semantics or Bucket-1 boundaries—failing
+       closed to a full fresh Referee review and a fresh Bucket-2 Technical
+       Steward receipt on any conflict resolution, diff or whitespace edit, PR
+       title or description edit, or intervening `main` change that alters
+       semantics or Bucket-1 boundaries). Missing, stale-head, or incomplete
+       receipt with zero Bucket-1, stewardship-bypass, or `ADR-0011` governance
+       breach -> recoverable `revise` scope hold (never `reject` or freeze); any
+       Bucket-1 breach or attempted bypass of cross-family Technical Stewardship
+       (such as a same-family or non-pairwise-distinct steward receipt) ->
+       `reject` + immediate `"status": "frozen"` freeze directive.
+     * Focused rebase re-check (any refereed PR): permitted strictly relative to
+       a previously accepted head (never a prior `revise` head) on a clean
+       conflict-free rebase with verified bit-for-bit full-diff identity via
+       `git diff --binary <base>..<head> | git patch-id --verbatim` alongside
+       blob SHAs where base files are untouched, unchanged PR title and
+       description, passing `./scripts/gate.sh`, and green exact-head hosted CI;
+       fail closed to a full fresh Referee review (and a fresh Bucket-2
+       Technical Steward receipt where applicable) on any conflict resolution,
+       diff or whitespace edit, PR title or description edit, or intervening
+       `main` change that alters semantics or Bucket-1 boundaries.
 5. Post your complete, unedited report directly on GitHub (withholding only
    security disclosures per `SECURITY.md` and marked private material)—even if
    your verdict is `revise` or `reject`. Never allow silent re-spawns or

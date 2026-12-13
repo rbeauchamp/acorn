@@ -214,7 +214,12 @@ who wrote it. A pull request that claims a result, changes a specification, intr
 modifies any runtime, learner, or agent numerical default or structural
 constant under `packages/**`, `lean/Acorn/**`, `lean/Entry/**`, or
 `lean/NativeApp/**`, introduces a `"standing_refereed_adr0011"` Band-2
-pre-registration, or edits a Tier-4 `.github/CODEOWNERS` path gets the
+pre-registration, or touches any Tier-4 `.github/CODEOWNERS` path or any
+[ADR-0012](docs/adr/0012-competence-matched-governance-and-technical-stewardship.md)
+Bucket-1 path or decision (explicitly including non-`.github/CODEOWNERS`
+Bucket-1 contracts `docs/mission-contract.md`, `docs/architectural-intent.md`,
+and `lean/AcornVerif/Intent/**`, plus Grade-3 knowledge-loss transitions and
+Stage-2 Default Baseline Promotion) gets the
 referee's review (one concise adversarial report invoked via
 [docs/referee-prompt.md](docs/referee-prompt.md) on the exact final head,
 title, and description, or two independent blind referees for a claim of
@@ -224,7 +229,8 @@ pipeline with green exact-head hosted CI and the pipeline's pull request body
 appendix (retained across clean, conflict-free, patch-equivalent rebases onto
 main with passing `./scripts/gate.sh` and green exact-head hosted CI), and gets
 the short review where it did not. Any model reviewer must run in an independent fresh session that took no
-part in writing, fixing, or advising on the work (no same-session self-review),
+part in writing, fixing, advising on, or issuing a Bucket-2 Technical Steward
+receipt for the work (no same-session self-review),
 and the applicable assignment rule determines when an uninvolved person is
 eligible. Every review is bounded by
 [three rounds of review](docs/review-protocol.md#three-rounds-of-review).
@@ -271,7 +277,8 @@ comments or duplicating content across guides:
     jargon-free plain English anchored to [MISSION.md](MISSION.md)—stating a
     clear recommendation and the concrete consequence of choosing otherwise—for
     mission and confirmed plain-English contracts (`MISSION.md`,
-    `docs/mission-contract.md`, `docs/architectural-intent.md`, Grade-3
+    `docs/mission-contract.md`, `docs/architectural-intent.md`,
+    `lean/AcornVerif/Intent/**`, Grade-3
     knowledge-loss transitions, Stage-2 Default Baseline Promotion, or
     changing/relaxing plain-English owner commitments in `lean-intent`
     deliverables), the constitutional floor (weakening Band-1 `policy: forbid`
@@ -286,8 +293,16 @@ comments or duplicating content across guides:
     `ADR-0011`'s narrow Tier-2 `/docs/studies/` operations and Bucket 2's closed
     allowlist below (fail-closed default to Bucket 1). Every Bucket-1 change
     requires explicit human-owner confirmation at a public GitHub URL, full
-    `no-mistakes` LLM Review + LLM Verify, and a fresh-session Independent
-    Adversarial Referee `"accept"`.
+    `no-mistakes` LLM Review + LLM Verify (mechanically enforced on
+    `origin/main` by `.no-mistakes.yaml` only for `.github/CODEOWNERS` paths,
+    while non-`.github/CODEOWNERS` Bucket-1 paths `docs/mission-contract.md`,
+    `docs/architectural-intent.md`, `lean/AcornVerif/Intent/**/*.lean`, and
+    `lean/AcornVerif/Intent/*.md` remain on `"no_surface_fast_path"`
+    `"allow_paths"`—still covered by full LLM Review, exact-head
+    `./scripts/gate.sh`, and mandatory Independent Adversarial Referee
+    review—until a post-ratification owner-confirmed `.no-mistakes.yaml` and
+    `.github/CODEOWNERS` follow-up PR closes that gap), and a fresh-session
+    Independent Adversarial Referee `"accept"`.
   - **Bucket 2 (Cross-Family Technical Stewardship):** Strictly the closed
     allowlist of technical `.github/CODEOWNERS` plumbing below Bucket 1
     (`lean/AcornTools/**`, `lean/Entry/WireAgent.lean`,
