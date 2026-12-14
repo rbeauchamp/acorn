@@ -3,7 +3,7 @@ module
 import AcornTools.ArtifactCache
 import AcornTools.Artifacts
 import AcornTools.CollisionAudit
-import AcornTools.Corpus.Codeowners
+import AcornTools.Corpus.CodeownersMatch
 import AcornTools.ModuleInventory
 public import AcornTools.Ownership
 import AcornTools.OwnershipSource
