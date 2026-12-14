@@ -145,74 +145,93 @@ structure LegacySeedRecord where
     seedsSha256 := "c7cc8452dfd50dc95924b718aba2f44a5568a7f3d17f608d3044c5ddca048c85" }
 ]
 
-@[expose] def isAsciiDigit (c : Char) : Bool :=
-  '0' ≤ c && c ≤ '9'
+@[expose] def isAsciiDigitByte (b : UInt8) : Bool :=
+  '0'.toUInt8 ≤ b && b ≤ '9'.toUInt8
 
-@[expose] def isLowerHexChar (c : Char) : Bool :=
-  isAsciiDigit c || ('a' ≤ c && c ≤ 'f')
+@[expose] def isLowerHexByte (b : UInt8) : Bool :=
+  isAsciiDigitByte b || ('a'.toUInt8 ≤ b && b ≤ 'f'.toUInt8)
+
+@[expose] def isVisibleAsciiByte (b : UInt8) : Bool :=
+  '!'.toUInt8 ≤ b && b ≤ '~'.toUInt8
+
+@[expose] def dropPrefixBytes : List UInt8 → List UInt8 → Option (List UInt8)
+  | [], bs => some bs
+  | p :: ps, b :: bs => if p == b then dropPrefixBytes ps bs else none
+  | _ :: _, [] => none
 
 @[expose] def isDecimalDigits (s : String) : Bool :=
-  match s.toList with
+  match s.toByteArray.data.toList with
   | [] => false
-  | ['0'] => true
-  | '0' :: _ :: _ => false
-  | cs => cs.all isAsciiDigit
-
-@[expose] def splitSlashCharsAux : List Char → List Char → List (List Char) → List (List Char)
-  | [], cur, acc => (cur.reverse :: acc).reverse
-  | '/' :: rest, cur, acc => splitSlashCharsAux rest [] (cur.reverse :: acc)
-  | c :: rest, cur, acc => splitSlashCharsAux rest (c :: cur) acc
-
-@[expose] def splitSlashChars (cs : List Char) : List (List Char) :=
-  splitSlashCharsAux cs [] []
+  | [b] => isAsciiDigitByte b
+  | b :: rest => b != '0'.toUInt8 && isAsciiDigitByte b && rest.all isAsciiDigitByte
 
 @[expose] def isLowerHexLen (n : Nat) (s : String) : Bool :=
-  let cs := s.toList
-  cs.length == n && cs.all isLowerHexChar
+  let rec loop : Nat → List UInt8 → Bool
+    | 0, [] => true
+    | k + 1, b :: rest => isLowerHexByte b && loop k rest
+    | _, _ => false
+  loop n s.toByteArray.data.toList
 
 @[expose] def isValidSlug (s : String) : Bool :=
-  match s.toList with
+  match s.toByteArray.data.toList with
   | [] => false
-  | c :: rest =>
-    (('a' ≤ c && c ≤ 'z') || ('0' ≤ c && c ≤ '9')) &&
-      rest.all fun ch => ('a' ≤ ch && ch ≤ 'z') || ('0' ≤ ch && ch ≤ '9') || ch == '-' || ch == '_'
+  | b :: rest =>
+    (('a'.toUInt8 ≤ b && b ≤ 'z'.toUInt8) || isAsciiDigitByte b) &&
+      rest.all fun ch =>
+        ('a'.toUInt8 ≤ ch && ch ≤ 'z'.toUInt8) || isAsciiDigitByte ch ||
+          ch == '-'.toUInt8 || ch == '_'.toUInt8
 
 @[expose] def isValidOrId (s : String) : Bool :=
-  match s.toList with
-  | 'O' :: 'R' :: '-' :: d :: rest =>
-    ('1' ≤ d && d ≤ '9') && rest.all isAsciiDigit
+  match s.toByteArray.data.toList with
+  | b0 :: b1 :: b2 :: d :: rest =>
+    b0 == 'O'.toUInt8 && b1 == 'R'.toUInt8 && b2 == '-'.toUInt8 &&
+      ('1'.toUInt8 ≤ d && d ≤ '9'.toUInt8) && rest.all isAsciiDigitByte
   | _ => false
+
+@[expose] def githubUrlPrefixBytes : List UInt8 :=
+  "https://github.com/".toByteArray.data.toList
 
 @[expose] def isValidGitHubUrl (s : String) : Bool :=
-  let pfx := "https://github.com/".toList
-  let cs := s.toList
-  pfx.isPrefixOf cs && cs.length > pfx.length &&
-    cs.all fun c => '!' ≤ c && c ≤ '~'
+  match dropPrefixBytes githubUrlPrefixBytes s.toByteArray.data.toList with
+  | some (b :: rest) => isVisibleAsciiByte b && rest.all isVisibleAsciiByte
+  | _ => false
 
 @[expose] def isValidNonEmptyToken (s : String) : Bool :=
-  let cs := s.toList
-  !cs.isEmpty && cs.all fun c => '!' ≤ c && c ≤ '~'
+  match s.toByteArray.data.toList with
+  | [] => false
+  | b :: rest => isVisibleAsciiByte b && rest.all isVisibleAsciiByte
 
-@[expose] def isIsoDateChars : List Char → Bool
-  | [y1, y2, y3, y4, '-', m1, m2, '-', d1, d2] =>
-    [y1, y2, y3, y4, m1, m2, d1, d2].all isAsciiDigit
+@[expose] def isIsoDateBytes : List UInt8 → Bool
+  | [y1, y2, y3, y4, sep1, m1, m2, sep2, d1, d2] =>
+    sep1 == '-'.toUInt8 && sep2 == '-'.toUInt8 &&
+      isAsciiDigitByte y1 && isAsciiDigitByte y2 && isAsciiDigitByte y3 && isAsciiDigitByte y4 &&
+      isAsciiDigitByte m1 && isAsciiDigitByte m2 &&
+      isAsciiDigitByte d1 && isAsciiDigitByte d2
   | _ => false
+
+@[expose] def authPrefixBytes : List UInt8 :=
+  "authorized_".toByteArray.data.toList
+
+@[expose] def delegatedPrefixBytes : List UInt8 :=
+  "delegated_overnight_".toByteArray.data.toList
 
 @[expose] def isValidBand2Auth (s : String) : Bool :=
   if s == "pending" || s == "standing_refereed_adr0011" then
     true
   else
-    let cs := s.toList
-    let authPfx := "authorized_".toList
-    let delPfx := "delegated_overnight_".toList
-    (authPfx.isPrefixOf cs && isIsoDateChars (cs.drop authPfx.length)) ||
-      (delPfx.isPrefixOf cs && isIsoDateChars (cs.drop delPfx.length))
+    let bs := s.toByteArray.data.toList
+    match dropPrefixBytes authPrefixBytes bs with
+    | some rest => isIsoDateBytes rest
+    | none =>
+      match dropPrefixBytes delegatedPrefixBytes bs with
+      | some rest => isIsoDateBytes rest
+      | none => false
 
-@[expose] def hexDigitVal (c : Char) : Option Nat :=
-  if '0' ≤ c && c ≤ '9' then
-    some (c.toNat - '0'.toNat)
-  else if 'a' ≤ c && c ≤ 'f' then
-    some (c.toNat - 'a'.toNat + 10)
+@[expose] def hexDigitByteVal (b : UInt8) : Option Nat :=
+  if '0'.toUInt8 ≤ b && b ≤ '9'.toUInt8 then
+    some (b.toNat - '0'.toNat)
+  else if 'a'.toUInt8 ≤ b && b ≤ 'f'.toUInt8 then
+    some (b.toNat - 'a'.toNat + 10)
   else
     none
 
@@ -226,17 +245,14 @@ structure LegacySeedRecord where
   String.ofList (natDecimalAux 32 n [])
 
 @[expose] def hex16ToUInt64Decimal (digest : String) : Option String :=
-  let prefix16 := digest.toList.take 16
-  if prefix16.length != 16 then
-    none
-  else
-    let rec loop (acc : Nat) : List Char → Option Nat
-      | [] => some acc
-      | c :: rest =>
-        match hexDigitVal c with
-        | some v => loop (acc * 16 + v) rest
-        | none => none
-    (loop 0 prefix16).map natDecimal
+  let rec loop : Nat → Nat → List UInt8 → Option Nat
+    | 0, acc, _ => some acc
+    | _ + 1, _, [] => none
+    | rem + 1, acc, b :: rest =>
+      match hexDigitByteVal b with
+      | some v => loop rem (acc * 16 + v) rest
+      | none => none
+  (loop 16 0 digest.toByteArray.data.toList).map natDecimal
 
 @[expose] def formatSeedIndex (idx : Nat) : String :=
   if idx < 10 then "0" ++ natDecimal idx else natDecimal idx
@@ -258,22 +274,30 @@ def expectedBand2Seed (slug : String) (protocolRevision idx : Nat) : Except Stri
     | '\r' :: restRev => String.ofList restRev.reverse
     | _ => line
 
+@[expose] def dropHexBytes : Nat → List UInt8 → Option (List UInt8)
+  | 0, bs => some bs
+  | n + 1, b :: bs => if isLowerHexByte b then dropHexBytes n bs else none
+  | _ + 1, [] => none
+
+@[expose] def checkManifestPathBytesAux : List UInt8 → Nat → Bool → Bool
+  | [], segLen, allDots => !(segLen == 0 || (allDots && segLen ≤ 2))
+  | b :: rest, segLen, allDots =>
+    if !(' '.toUInt8 ≤ b && b ≤ '~'.toUInt8) then
+      false
+    else if b == '/'.toUInt8 then
+      if segLen == 0 || (allDots && segLen ≤ 2) then
+        false
+      else
+        checkManifestPathBytesAux rest 0 true
+    else
+      checkManifestPathBytesAux rest (segLen + 1) (allDots && b == '.'.toUInt8)
+
 @[expose] def validateRawManifestLine (line : String) : Bool :=
-  let cs := line.toList
-  if cs.length < 67 then
-    false
-  else
-    let hexPart := cs.take 64
-    let sepAndPath := cs.drop 64
-    hexPart.all isLowerHexChar &&
-      match sepAndPath with
-      | ' ' :: ' ' :: p :: rest | ' ' :: '*' :: p :: rest =>
-        let pathChars := p :: rest
-        let parts := splitSlashChars pathChars
-        p != '/' &&
-          pathChars.all (fun c => ' ' ≤ c && c ≤ '~') &&
-          !(parts.any fun seg => seg.isEmpty || seg == ['.'] || seg == ['.', '.'])
-      | _ => false
+  match dropHexBytes 64 line.toByteArray.data.toList with
+  | some (s1 :: s2 :: p :: rest) =>
+    s1 == ' '.toUInt8 && (s2 == ' '.toUInt8 || s2 == '*'.toUInt8) &&
+      p != '/'.toUInt8 && checkManifestPathBytesAux (p :: rest) 0 true
+  | _ => false
 
 @[expose] def validateRawManifestContent (path content : String) : Except String Unit :=
   let lines := splitContentLines content
