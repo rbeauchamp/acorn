@@ -289,7 +289,11 @@ proposed in [#132](https://github.com/rbeauchamp/acorn/issues/132)).
   `.no-mistakes.yaml`, `.no-comments.json`, `comment-ratchet.json`,
   `lean/no-comments.pin`, `lean/ci-packages.pin` and `.github/`), governance and policy files
   (`SECURITY.md`, `GOVERNANCE.md`, `AGENTS.md`, `CONTRIBUTING.md`, `MISSION.md`,
-  `CODE_OF_CONDUCT.md`, `LICENSE` and `.agents/`), target, audit, and board
+  `CODE_OF_CONDUCT.md`, `LICENSE` and `.agents/`), confirmed mission,
+  architectural, intent, and departure contracts (`docs/mission-contract.md`,
+  `docs/architectural-intent.md`, `docs/learned-only-binding.md`,
+  `lean/AcornVerif/Intent/`, and `lean/AcornTools/Boundary/Departures/`),
+  target, audit, and board
   files (`lean/AcornVerif/Targets/`, `lean/AcornVerif/Landings.lean`,
   `lean/AcornVerif/Landings/`, `lean/Acorn/Host/AuditPins.lean` and
   `lean/AcornVerif/ChallengeBoard.lean`),
@@ -560,28 +564,51 @@ every promise is one that an organization of one owner and its agents can keep:
     Class-C promotions, mutating completed studies, Band-3 blind certification
     runs, external releases, repository visibility/protection changes, spending
     money, or destructive Git history loss), **and every `.github/CODEOWNERS`
-    path outside `ADR-0011`'s narrow Tier-2 `/docs/studies/` operations and
-    Bucket 2's closed allowlist below (fail-closed default to Bucket 1)**. Every
-    Bucket-1 change requires explicit human-owner confirmation recorded at a
-    public GitHub URL (escalated in short, jargon-free plain English anchored to
-    [MISSION.md](MISSION.md)), full `no-mistakes` LLM Review + LLM Verify
-    (mechanically enforced on `origin/main` by `.no-mistakes.yaml` only for
-    `.github/CODEOWNERS` paths, while the five non-`.github/CODEOWNERS` Bucket-1
-    paths `docs/mission-contract.md`, `docs/architectural-intent.md`,
-    `docs/learned-only-binding.md`, `lean/AcornVerif/Intent/**/*.lean`, and
-    `lean/AcornVerif/Intent/*.md` remain on `"no_surface_fast_path"`
-    `"allow_paths"`—still covered by full LLM Review, exact-head
-    `./scripts/gate.sh`, and mandatory Independent Adversarial Referee
-    review—until a post-ratification owner-confirmed `.no-mistakes.yaml` and
-    `.github/CODEOWNERS` follow-up PR closes that gap), passing exact-head
-    `./scripts/gate.sh` + hosted CI, and a fresh Independent Adversarial Referee
-    `"accept"` verdict.
+    path outside `ADR-0011`/`ADR-0012`'s narrow Tier-2 study-lifecycle
+    operations below and Bucket 2's closed allowlist below (fail-closed default
+    to Bucket 1)**. All Bucket-1 governance, contract, and departure paths
+    (including `docs/mission-contract.md`, `docs/architectural-intent.md`,
+    `docs/learned-only-binding.md`, `lean/AcornVerif/Intent/`, and
+    `lean/AcornTools/Boundary/Departures/`) are covered in `.github/CODEOWNERS`
+    (verified fail-closed with Bucket-1/Bucket-2 disjointness by
+    `AcornDocHygiene.checkGovernanceCodeowners`), stripped from
+    `"no_surface_fast_path"` `"allow_paths"`, backed by `.no-mistakes.yaml`
+    `"protected_paths"` (effective from the trusted default branch), and surfaced
+    deterministically by `./scripts/gate.sh`'s
+    `gate: codeowners_touched=<count> <paths>` summary. Every Bucket-1 change
+    requires explicit human-owner confirmation recorded at a public GitHub URL
+    (escalated in short, jargon-free plain English anchored to
+    [MISSION.md](MISSION.md)), full `no-mistakes` LLM Review + LLM Verify,
+    passing exact-head `./scripts/gate.sh` + hosted CI, and a fresh Independent
+    Adversarial Referee `"accept"` verdict.
+  - **Narrow Tier-2 Study-Lifecycle Closures (`ADR-0011`, `ADR-0012`):** Outside
+    Bucket 1 and Bucket 2, emergency freeze flips (`"active"` -> `"frozen"`),
+    paired referee-cleared `"standing_refereed_adr0011"` Band-2 pre-registrations
+    and verbatim results closures (`docs/studies/<slug>/`), 7-gate Class-B
+    dossiers (`docs/studies/class-b/<slug>/`) with atomic
+    `docs/studies/autonomous-budget.json` counter increments, strictly
+    append-only `docs/studies/README.md` index entries, and strictly append-only
+    immutable completed-study SHA-256 pin additions
+    (`AcornStudyAudit.immutableCompletedBand2Pins` /
+    `AcornStudyAudit.immutableLegacySeedPins` in
+    `lean/AcornTools/Corpus/Studies.lean`, matching already-merged studies on
+    `main` while altering zero existing pins or executable logic) proceed
+    without human rubber-stamping while remaining subject to full `no-mistakes`
+    LLM Review + LLM Verify, passing exact-head `./scripts/gate.sh` (plus
+    `./scripts/verify-host-apps.sh` when `lean/AcornTools/**` is touched),
+    hosted CI, and a fresh Independent Adversarial Referee `"accept"` verdict.
+    All executable `AcornTools`, `gate.sh`, rule, `.github/CODEOWNERS`,
+    `.no-mistakes.yaml`, and mission-contract changes remain under full
+    Bucket-1/Bucket-2 protection.
   - **Bucket 2 — Cross-Family Technical Stewardship:** Strictly the closed
     allowlist of technical `.github/CODEOWNERS` plumbing below Bucket 1
-    (`lean/AcornTools/**`—including append-only immutable completed-study pin
-    updates in `lean/AcornTools/Corpus/Studies.lean`, excluding admission of new
-    `Acorn.Departure` entries under `lean/AcornTools/Boundary/Departures/**`,
-    `lean/Entry/WireAgent.lean`, `packages/acorn-primitives/lakefile.toml` and
+    (`lean/AcornTools/**`—excluding admission of new `Acorn.Departure` entries
+    under `lean/AcornTools/Boundary/Departures/**`, while strictly append-only
+    immutable completed-study SHA-256 pin additions in
+    `lean/AcornTools/Corpus/Studies.lean` matching already-merged studies on
+    `main` with zero edits to existing pins or executable logic follow the
+    narrow Tier-2 study-lifecycle closure rule above—`lean/Entry/WireAgent.lean`,
+    `packages/acorn-primitives/lakefile.toml` and
     `packages/acorn-agent-v2/lakefile.toml` module-glob wiring preserving
     Regula/float/warning-as-error/pinned-dependency/zero-test-driver settings,
     `lean/ci-packages.pin`, `lean/no-comments.pin`, `docs/prior-art-review.md`,
@@ -594,9 +621,9 @@ every promise is one that an organization of one owner and its agents can keep:
     `lean/AcornVerif/Targets/Layer1V2Certificates.lean`, routine
     `lean/AcornVerif/Landings*` wiring, and `lean/AcornVerif/ChallengeBoard.lean`
     preserving every Bucket-1 invariant); every unlisted `.github/CODEOWNERS`
-    path outside `ADR-0011`'s narrow Tier-2 `/docs/studies/` operations defaults
+    path outside the narrow Tier-2 study-lifecycle closures above defaults
     fail-closed to Bucket 1 (Human Owner Only; `/docs/studies/` stays strictly
-    partitioned between `ADR-0011` Tier 2 and Bucket 1). Every Bucket-2 change
+    partitioned between `ADR-0011`/`ADR-0012` Tier 2 and Bucket 1). Every Bucket-2 change
     requires: (1) zero weakening of any Bucket-1 invariant, contract, zero-run
     rule, blind-world boundary, budget cap, or verification coverage (any
     weakening or uncertainty fails closed to the human owner in plain English);
@@ -645,16 +672,13 @@ every promise is one that an organization of one owner and its agents can keep:
   prior-ratified-rules preservation on `lean/AcornTools/**` and governance-doc
   edits is a process-audited diff invariant against `origin/main` enforced by
   the Technical Steward and Independent Adversarial Referee, never certified by
-  the pull request's own green gate pass; and on `origin/main`,
-  `.no-mistakes.yaml` mechanically enforces full LLM Verify only for
-  `.github/CODEOWNERS` paths, while the five non-`.github/CODEOWNERS` Bucket-1
-  contract and departure paths (`docs/mission-contract.md`,
-  `docs/architectural-intent.md`, `docs/learned-only-binding.md`,
-  `lean/AcornVerif/Intent/**/*.lean`, and `lean/AcornVerif/Intent/*.md`) remain
-  on `"no_surface_fast_path"` `"allow_paths"` (still covered by full LLM Review,
-  exact-head `./scripts/gate.sh`, and mandatory Independent Adversarial Referee
-  review) until a post-ratification owner-confirmed `.no-mistakes.yaml` and
-  `.github/CODEOWNERS` follow-up PR closes that gap
+  the pull request's own green gate pass; all `ADR-0012` Bucket-1 contract and
+  departure paths and Bucket-2 allowlist entries are covered in
+  `.github/CODEOWNERS`, verified fail-closed by
+  `AcornDocHygiene.checkGovernanceCodeowners`, stripped from
+  `"no_surface_fast_path"` `"allow_paths"`, backed by `.no-mistakes.yaml`
+  `"protected_paths"` (enforced from the trusted default branch), and surfaced
+  deterministically by `./scripts/gate.sh`'s `gate: codeowners_touched` summary
   ([ADR-0011](docs/adr/0011-mechanism-backed-autonomy-and-provenance-budget.md),
   [ADR-0012](docs/adr/0012-competence-matched-governance-and-technical-stewardship.md)).
 - **Keeping the board current:** whoever files or merges a challenge may

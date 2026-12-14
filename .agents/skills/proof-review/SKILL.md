@@ -64,25 +64,40 @@ against the issue's contract. Ask the questions on
 every claim that the agent learned something. Read the pull request's list
 of computations against
 [what counts as a run](../../../CONTRIBUTING.md#what-counts-as-a-run).
-Under [ADR-0011](../../../docs/adr/0011-mechanism-backed-autonomy-and-provenance-budget.md)
+Under [ADR-0011](../../../docs/adr/0011-mechanism-backed-autonomy-and-provenance-budget.md),
+[ADR-0012](../../../docs/adr/0012-competence-matched-governance-and-technical-stewardship.md),
 and [the canonical referee prompt](../../../docs/referee-prompt.md), also
-run the applicable provenance, Band-2, and Tier-4 checks whenever in scope:
+run the applicable provenance, Band-2, and Bucket-1/Bucket-2 governance checks
+whenever in scope:
 classify every introduced or modified runtime, learner, or agent numerical
 default or structural constant under `packages/**`, `lean/Acorn/**`,
 `lean/Entry/**`, or `lean/NativeApp/**` (Class-A verification, 7-gate
 Class-B audit, or mandatory `"reject"` for Class C regardless of author
 framing or discovery status); audit `"standing_refereed_adr0011"` Band-2
 pre-registrations against `docs/studies/autonomous-budget.json` and the
-orphan-study lock; verify edits to `.github/CODEOWNERS` Tier-4 paths—every
-`.github/CODEOWNERS` path outside `ADR-0011`'s narrow Tier-2
-emergency-freeze and paired standing Band-2 or Class-B additions under
-`docs/studies/` (never mutating completed studies, editing caps, resetting
-counters, or unfreezing)—carry explicit human-owner confirmation recorded at
-a public GitHub URL (with zero autonomous "strictly tightening" carve-out);
-and emit Verdict `"reject"` directing an immediate
-`"status": "active"` -> `"status": "frozen"` freeze in
-`docs/studies/autonomous-budget.json` on any governance breach. Do not
-repair the work. Report a finding that discloses a security vulnerability
+orphan-study lock; evaluate every change to `.github/CODEOWNERS` paths or
+governed Bucket-1 decisions strictly under the previously ratified rules on
+`origin/main` (process-auditing PR-head `lean/AcornTools/**` and governance-doc
+diffs directly against `origin/main`, with zero autonomous "strictly tightening"
+carve-out)—outside `ADR-0011`/`ADR-0012`'s narrow Tier-2 study-lifecycle
+operations (emergency `"active" -> "frozen"` freeze, paired standing Band-2
+pre-registration/results-closure files without mutating completed studies,
+7-gate Class-B dossiers with atomic budget increments, or strictly append-only
+`docs/studies/README.md` index entries and immutable completed-study SHA-256
+pin additions in `lean/AcornTools/Corpus/Studies.lean` matching already-merged
+studies on `main` without altering executable predicates or existing pins),
+verify Bucket-1 paths and fail-closed unlisted `.github/CODEOWNERS` paths carry
+explicit human-owner confirmation recorded at a public GitHub URL, and verify
+Bucket-2 closed-allowlist technical plumbing carries zero Bucket-1 weakening
+plus a valid current-head 6-field cross-family Technical Steward receipt with
+pairwise-distinct proposer, Steward, and Referee (or direct public human-owner
+confirmation); emit a recoverable `"revise"` scope hold for a missing,
+stale-head, or incomplete Bucket-2 steward receipt with zero Bucket-1 or
+governance breach and no attempted stewardship bypass; and emit Verdict
+`"reject"` directing an immediate `"status": "active"` -> `"status": "frozen"`
+freeze in `docs/studies/autonomous-budget.json` on any Bucket-1 breach,
+attempted cross-family stewardship bypass, or `ADR-0011` governance breach. Do
+not repair the work. Report a finding that discloses a security vulnerability
 through the private route `SECURITY.md` names, and say in the report only
 that a finding of that kind is open; the report is not clean until it is
 closed. What is said of that finding afterwards, the author's answer, an
@@ -95,7 +110,7 @@ Write the report in the form the protocol and
 [the canonical referee prompt](../../../docs/referee-prompt.md) give: the
 head commit, title, and description read; what is claimed; what is
 established, claim by claim, with the statement read; the applicable
-`ADR-0011` parameter provenance, Band-2 pre-registration, Tier-4
+`ADR-0011` / `ADR-0012` parameter provenance, Band-2 pre-registration, Bucket-1/Bucket-2
 non-self-modification, and governance-breach checks; what must change, each
 finding with its place, its reason and the correction it needs; and a
 verdict of accept, revise or reject (plus a freeze directive if any

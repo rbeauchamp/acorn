@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "status": "active",
-  "owner_checkpoint_url": "https://github.com/rbeauchamp/acorn/issues/606",
+  "owner_checkpoint_url": "https://github.com/rbeauchamp/acorn/issues/606#issuecomment-7700342311",
   "caps": {
     "max_band2_cycles": 2,
     "max_class_b_prs": 2,
@@ -15,7 +15,7 @@
     "max_stacked_unreviewed_prs": 3
   },
   "counters": {
-    "band2_cycles": 2,
+    "band2_cycles": 0,
     "class_b_prs": 0,
     "class_b_constants": 0,
     "class_b_by_or": {}
@@ -30,6 +30,11 @@
       "event": "band2_pre_registration",
       "ref": "cslu-or1-band2-diagnostic",
       "url": "https://github.com/rbeauchamp/acorn/issues/17"
+    },
+    {
+      "event": "owner_checkpoint_reset",
+      "ref": "owner-checkpoint-2026-12-14-post-cycle2",
+      "url": "https://github.com/rbeauchamp/acorn/issues/606#issuecomment-7700342311"
     }
   ]
 }

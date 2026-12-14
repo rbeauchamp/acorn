@@ -3,6 +3,7 @@ module
 import AcornTools.ArtifactCache
 import AcornTools.Artifacts
 import AcornTools.CollisionAudit
+import AcornTools.Corpus.Codeowners
 import AcornTools.ModuleInventory
 public import AcornTools.Ownership
 import AcornTools.OwnershipSource
@@ -291,6 +292,123 @@ private theorem selfCheck_nativeAuditBudget :
       some "::warning title=Verify / gate budget::Stage-2 native-audit took 2m 08s (128 s) (target <= 0m 45s (45 s))." := by
   decide
 
+structure CodeownersTouchedConfig where
+  repoRoot : String := "."
+  mergeBase : String
+  requireClean : Bool := false
+  deriving DecidableEq
+
+private def isLowerHex40 (s : String) : Bool :=
+  let cs := s.toList
+  cs.length == 40 && cs.all fun c => ('0' ≤ c && c ≤ '9') || ('a' ≤ c && c ≤ 'f')
+
+private def parseCodeownersTouchedArgsLoop (repo? : Option String) (mergeBase? : Option String)
+    (clean : Bool) : List String → Except String CodeownersTouchedConfig
+  | [] =>
+    match mergeBase? with
+    | some mb => .ok { repoRoot := repo?.getD ".", mergeBase := mb, requireClean := clean }
+    | none => .error "usage: acorn-gates codeowners-touched [--repo <dir>] [--clean] --merge-base <40-hex>"
+  | "--repo" :: dir :: rest =>
+    if repo?.isSome || dir.isEmpty then
+      .error "codeowners-touched: invalid or duplicate --repo"
+    else
+      parseCodeownersTouchedArgsLoop (some dir) mergeBase? clean rest
+  | "--merge-base" :: sha :: rest =>
+    if mergeBase?.isSome || !isLowerHex40 sha then
+      .error "codeowners-touched: --merge-base requires a single 40-char lowercase hex commit SHA"
+    else
+      parseCodeownersTouchedArgsLoop repo? (some sha) clean rest
+  | "--clean" :: rest =>
+    if clean then
+      .error "codeowners-touched: duplicate --clean flag"
+    else
+      parseCodeownersTouchedArgsLoop repo? mergeBase? true rest
+  | _ =>
+    .error "usage: acorn-gates codeowners-touched [--repo <dir>] [--clean] --merge-base <40-hex>"
+
+def parseCodeownersTouchedArgs (args : List String) : Except String CodeownersTouchedConfig :=
+  parseCodeownersTouchedArgsLoop none none false args
+
+private def parseNulDelimitedPaths (stdout : String) : Except String (List String) :=
+  let cs := stdout.toList
+  if cs.isEmpty then
+    .ok []
+  else if cs.getLast? != some (Char.ofNat 0) then
+    .error "codeowners-touched: unterminated NUL-delimited git diff output"
+  else
+    let parts := (AcornDocHygiene.splitOnChar (Char.ofNat 0) cs).dropLast
+    if parts.any List.isEmpty then
+      .error "codeowners-touched: empty path record in git diff output"
+    else
+      .ok (parts.map String.ofList)
+
+private def stripTrailingNewlines (text : String) : String :=
+  (text.dropEndWhile fun c => c == '\n' || c == '\r').toString
+
+def codeownersTouched (args : List String) : IO Unit := do
+  let cfg ← IO.ofExcept (parseCodeownersTouchedArgs args)
+  let repoRoot : System.FilePath := cfg.repoRoot
+  AcornTrackedFiles.verifyGitRoot repoRoot "" cfg.requireClean
+  let verifyOut ← IO.Process.output {
+    cmd := "git",
+    args := #["--no-optional-locks", "-C", repoRoot.toString,
+      "rev-parse", "--verify", "-q", s!"{cfg.mergeBase}^\x7bcommit\x7d"],
+    stdin := .null }
+  unless verifyOut.exitCode == 0 && stripTrailingNewlines verifyOut.stdout == cfg.mergeBase do
+    throw (IO.userError s!"codeowners-touched: unknown commit SHA for --merge-base: {cfg.mergeBase}")
+  let ancOut ← IO.Process.output {
+    cmd := "git",
+    args := #["--no-optional-locks", "-C", repoRoot.toString,
+      "merge-base", "--is-ancestor", cfg.mergeBase, "HEAD"],
+    stdin := .null }
+  unless ancOut.exitCode == 0 do
+    throw (IO.userError s!"codeowners-touched: --merge-base {cfg.mergeBase} is not an ancestor of HEAD")
+  AcornTrackedFiles.ensureTrackedRegular repoRoot "" ".github/CODEOWNERS" cfg.requireClean
+  let baseCoOut ← IO.Process.output {
+    cmd := "git",
+    args := #["--no-optional-locks", "-C", repoRoot.toString,
+      "show", s!"{cfg.mergeBase}:.github/CODEOWNERS"],
+    stdin := .null }
+  unless baseCoOut.exitCode == 0 do
+    throw (IO.userError s!"codeowners-touched: failed to read {cfg.mergeBase}:.github/CODEOWNERS")
+  let headCoOut ← IO.Process.output {
+    cmd := "git",
+    args := #["--no-optional-locks", "-C", repoRoot.toString,
+      "show", "HEAD:.github/CODEOWNERS"],
+    stdin := .null }
+  unless headCoOut.exitCode == 0 do
+    throw (IO.userError "codeowners-touched: failed to read HEAD:.github/CODEOWNERS")
+  let diffOut ← IO.Process.output {
+    cmd := "git",
+    args := #["--no-optional-locks", "-C", repoRoot.toString,
+      "-c", "core.quotePath=false", "-c", "diff.renames=false",
+      "diff", "--name-only", "--no-renames", "-z", s!"{cfg.mergeBase}..HEAD"],
+    stdin := .null }
+  unless diffOut.exitCode == 0 do
+    throw (IO.userError s!"codeowners-touched: git diff failed for {cfg.mergeBase}..HEAD: {diffOut.stderr}")
+  let changedPaths ← IO.ofExcept (parseNulDelimitedPaths diffOut.stdout)
+  let matched ← IO.ofExcept
+    (AcornDocHygiene.filterCodeownersTouched [baseCoOut.stdout, headCoOut.stdout] changedPaths)
+  IO.println (AcornDocHygiene.formatCodeownersTouched matched)
+
+private theorem selfCheck_codeownersTouchedCli :
+    let sha := "0b718784f541d1d29506ba70c1ac8e7c2ad24b5c"
+    let nul := String.singleton (Char.ofNat 0)
+    (parseCodeownersTouchedArgs ["--merge-base", sha]).toOption =
+      some { repoRoot := ".", mergeBase := sha, requireClean := false } ∧
+    (parseCodeownersTouchedArgs ["--repo", "..", "--clean", "--merge-base", sha]).toOption =
+      some { repoRoot := "..", mergeBase := sha, requireClean := true } ∧
+    (parseCodeownersTouchedArgs []).isOk = false ∧
+    (parseCodeownersTouchedArgs ["--merge-base", "notasha"]).isOk = false ∧
+    (parseCodeownersTouchedArgs ["--merge-base", sha, "--unknown"]).isOk = false ∧
+    (parseCodeownersTouchedArgs ["--repo", "", "--merge-base", sha]).isOk = false ∧
+    (parseCodeownersTouchedArgs ["--clean", "--clean", "--merge-base", sha]).isOk = false ∧
+    (parseNulDelimitedPaths "").toOption = some [] ∧
+    (parseNulDelimitedPaths ("a/b" ++ nul ++ "c/d" ++ nul)).toOption = some ["a/b", "c/d"] ∧
+    (parseNulDelimitedPaths "a/b").isOk = false ∧
+    (parseNulDelimitedPaths ("a/b" ++ nul ++ nul)).isOk = false := by
+  decide
+
 private theorem selfCheck_moduleBuildRequests :
     moduleBuildRequestList [`Acorn.State, `Acorn.Decisions, `AcornVerif.Kernel] =
       ["+Acorn.State", "+Acorn.Decisions", "+AcornVerif.Kernel", "+Acorn.State:c.o.export"] ∧
@@ -321,6 +439,7 @@ def main (args : List String) : IO UInt32 := do
     | "unused-imports" :: rest => AcornUnusedImports.run rest
     | "artifact-cache" :: rest => AcornArtifactCache.run rest
     | "replay-preflight" :: rest => return (← AcornReplayPreflight.run rest)
+    | "codeowners-touched" :: rest => AcornGate.codeownersTouched rest
     | ["diagnostics"] =>
       AcornGate.lake #["build", "acorn-core"]
       AcornGate.audits
@@ -328,7 +447,7 @@ def main (args : List String) : IO UInt32 := do
     | _ =>
       throw (IO.userError
         ("usage: acorn-gates [build-executing | host-apps | collision-check | " ++
-          "unused-imports | artifact-cache | replay-preflight | diagnostics]"))
+          "unused-imports | artifact-cache | replay-preflight | codeowners-touched | diagnostics]"))
     return 0
   catch error =>
     IO.eprintln s!"acorn-gates: {error}"

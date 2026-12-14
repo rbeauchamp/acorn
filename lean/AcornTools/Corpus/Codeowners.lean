@@ -757,69 +757,315 @@ private def checkAdrTargetsCovered (trackedSegs : List (List (List Char)))
     else
       .error s!".github/CODEOWNERS: linked review-protocol ADR is uncovered: {joinSlashChars targetSegs}"
 
+inductive GovernancePathSpec where
+  | exactFile (segs : List String)
+  | subtree (dirPrefix : List String)
+  | subtreeExcept (dirPrefix : List String)
+      (excludedFiles : List (List String))
+      (excludedSubtrees : List (List String))
+  deriving DecidableEq
+
+@[expose] def isStrictSubtreePath (dirPrefix fileSegs : List String) : Bool :=
+  dirPrefix.isPrefixOf fileSegs && fileSegs.length > dirPrefix.length
+
+@[expose] def GovernancePathSpec.matches (spec : GovernancePathSpec)
+    (fileSegs : List String) : Bool :=
+  match spec with
+  | .exactFile target => fileSegs == target
+  | .subtree dirPrefix => isStrictSubtreePath dirPrefix fileSegs
+  | .subtreeExcept dirPrefix exFiles exSubtrees =>
+    isStrictSubtreePath dirPrefix fileSegs &&
+      !(exFiles.contains fileSegs) &&
+      !(exSubtrees.any fun ex => isStrictSubtreePath ex fileSegs)
+
+@[expose] def matchesAnyGovernanceSpec (specs : List GovernancePathSpec)
+    (fileSegs : List String) : Bool :=
+  specs.any fun s => s.matches fileSegs
+
+@[expose] def governanceSpecsDisjoint (s1 s2 : GovernancePathSpec) : Bool :=
+  match s1, s2 with
+  | .exactFile a, other => !other.matches a
+  | other, .exactFile b => !other.matches b
+  | .subtree d1, .subtree d2 =>
+    !(d1.isPrefixOf d2 || d2.isPrefixOf d1)
+  | .subtree d1, .subtreeExcept d2 _ exS2 =>
+    !(d1.isPrefixOf d2 || d2.isPrefixOf d1) ||
+      (d2.isPrefixOf d1 && exS2.any fun ex => ex.isPrefixOf d1)
+  | .subtreeExcept d1 _ exS1, .subtree d2 =>
+    !(d1.isPrefixOf d2 || d2.isPrefixOf d1) ||
+      (d1.isPrefixOf d2 && exS1.any fun ex => ex.isPrefixOf d2)
+  | .subtreeExcept d1 _ exS1, .subtreeExcept d2 _ exS2 =>
+    !(d1.isPrefixOf d2 || d2.isPrefixOf d1) ||
+      (d1.isPrefixOf d2 && exS1.any fun ex => ex.isPrefixOf d2) ||
+      (d2.isPrefixOf d1 && exS2.any fun ex => ex.isPrefixOf d1)
+
+@[expose] def allGovernancePairsDisjoint (b1 b2 : List GovernancePathSpec) : Bool :=
+  b1.all fun s1 => b2.all fun s2 => governanceSpecsDisjoint s1 s2
+
 private def reviewProtocolSegs : List (List Char) :=
   [docsDirChars, "review-protocol.md".toList]
 
-private def priorArtReviewSegs : List (List Char) :=
-  [docsDirChars, "prior-art-review.md".toList]
+private def joinSlashStrings : List String → String
+  | [] => ""
+  | [s] => s
+  | s :: rest => s ++ "/" ++ joinSlashStrings rest
 
-private def refereePromptSegs : List (List Char) :=
-  [docsDirChars, "referee-prompt.md".toList]
+private def splitTrackedPath (path : String) : List String × List (List Char) :=
+  let charSegs := splitOnChar '/' path.toList
+  (charSegs.map String.ofList, charSegs)
 
-private def studiesDirSegChars : List Char := "studies".toList
+@[expose] def bucket1GovernanceSpecs : List GovernancePathSpec := [
+  .exactFile ["MISSION.md"],
+  .exactFile ["docs", "mission-contract.md"],
+  .exactFile ["docs", "architectural-intent.md"],
+  .exactFile ["docs", "learned-only-binding.md"],
+  .subtree ["lean", "AcornVerif", "Intent"],
+  .subtree ["lean", "AcornTools", "Boundary", "Departures"],
+  .exactFile ["GOVERNANCE.md"],
+  .exactFile ["SECURITY.md"],
+  .exactFile ["AGENTS.md"],
+  .exactFile ["CONTRIBUTING.md"],
+  .exactFile ["CODE_OF_CONDUCT.md"],
+  .exactFile ["LICENSE"],
+  .exactFile [".no-mistakes.yaml"],
+  .exactFile [".no-comments.json"],
+  .exactFile ["comment-ratchet.json"],
+  .exactFile [".github", "CODEOWNERS"],
+  .exactFile ["docs", "review-protocol.md"],
+  .exactFile ["docs", "referee-prompt.md"],
+  .exactFile ["docs", "studies", "autonomous-budget.json"],
+  .exactFile ["lean", "AcornVerif", "ChallengeFindings.lean"],
+  .exactFile ["lean", "AcornTools.lean"],
+  .exactFile ["lean", "lakefile.lean"],
+  .exactFile ["lean", "lean-toolchain"],
+  .exactFile ["lean", "lake-manifest.json"],
+  .exactFile ["lean", "Bootstrap.lean"],
+  .subtree ["lean", "os"],
+  .subtree ["packages", "acorn-contracts-exec"],
+  .subtree ["packages", "acorn-contracts-verif"],
+  .subtree ["packages", "acorn-worlds"],
+  .exactFile ["packages", "acorn-primitives", "lean-toolchain"],
+  .exactFile ["packages", "acorn-primitives", "lake-manifest.json"],
+  .exactFile ["packages", "acorn-agent-v2", "lean-toolchain"],
+  .exactFile ["packages", "acorn-agent-v2", "lake-manifest.json"],
+  .exactFile ["lean", "Acorn", "Host", "AuditPins.lean"],
+  .subtree ["lean", "Acorn", "Host", "Viewer"],
+  .exactFile ["lean", "Acorn", "Host", "ZeroJs.lean"],
+  .subtree ["lean", "Acorn", "Host", "Telemetry"],
+  .exactFile ["lean", "NativeApp", "Viewer.lean"],
+  .subtree ["lean", "Acorn", "Host", "Wire"],
+  .exactFile ["lean", "Acorn", "Host", "Forever.lean"],
+  .exactFile ["lean", "Entry", "Forever.lean"],
+  .subtree ["scripts"],
+  .subtree [".github"],
+  .subtree [".agents"],
+  .subtreeExcept ["lean", "AcornVerif", "Targets"]
+    [["lean", "AcornVerif", "Targets", "AgentV2Certificates.lean"],
+     ["lean", "AcornVerif", "Targets", "Layer1V2Certificates.lean"]] [],
+  .exactFile ["docs", "adr", "0001-four-mission-contracts-and-postcondition.md"],
+  .exactFile ["docs", "adr", "0002-world-restart-vs-continuous-agent.md"],
+  .exactFile ["docs", "adr", "0003-exploring-agent-guarantees.md"],
+  .exactFile ["docs", "adr", "0004-intent-first-formal-specification-method.md"],
+  .exactFile ["docs", "adr", "0007-two-stage-discovery-and-zero-run-policy.md"],
+  .exactFile ["docs", "adr", "0009-band-2-autopsy-and-read-only-phase-0-comparators.md"],
+  .exactFile ["docs", "adr", "0010-retire-owners-log-and-keep-formal-intent-checks.md"],
+  .exactFile ["docs", "adr", "0011-mechanism-backed-autonomy-and-provenance-budget.md"],
+  .exactFile ["docs", "adr", "0012-competence-matched-governance-and-technical-stewardship.md"]
+]
 
-private def autonomousBudgetSegs : List (List Char) :=
-  [docsDirChars, studiesDirSegChars, "autonomous-budget.json".toList]
+@[expose] def bucket2GovernanceSpecs : List GovernancePathSpec := [
+  .subtreeExcept ["lean", "AcornTools"] [] [["lean", "AcornTools", "Boundary", "Departures"]],
+  .exactFile ["lean", "Entry", "WireAgent.lean"],
+  .exactFile ["packages", "acorn-primitives", "lakefile.toml"],
+  .exactFile ["packages", "acorn-agent-v2", "lakefile.toml"],
+  .exactFile ["lean", "ci-packages.pin"],
+  .exactFile ["lean", "no-comments.pin"],
+  .exactFile ["docs", "prior-art-review.md"],
+  .exactFile ["lean", "AcornVerif", "Targets", "AgentV2Certificates.lean"],
+  .exactFile ["lean", "AcornVerif", "Targets", "Layer1V2Certificates.lean"],
+  .exactFile ["lean", "AcornVerif", "Landings.lean"],
+  .subtree ["lean", "AcornVerif", "Landings"],
+  .exactFile ["lean", "AcornVerif", "ChallengeBoard.lean"]
+]
 
-private def checkRequiredTrackedCovered (trackedSegs : List (List (List Char)))
-    (rules : List CodeownersPattern) (targetSegs : List (List Char)) : Except String Unit :=
-  if !trackedSegs.contains targetSegs then
-    .error s!"doc-hygiene: missing tracked governance file: {joinSlashChars targetSegs}"
-  else if rules.any (fun r => matchesCodeownersPattern r targetSegs) then
-    .ok ()
-  else
-    .error s!".github/CODEOWNERS: governance file is uncovered: {joinSlashChars targetSegs}"
+@[expose] def requiredGovernanceSubtrees : List (List String) := [
+  ["docs", "adr"],
+  ["docs", "studies"]
+]
 
-private def checkTrackedSubtreeCovered (trackedSegs : List (List (List Char)))
-    (rules : List CodeownersPattern) (dirPrefix : List (List Char)) : Except String Unit :=
-  let under := trackedSegs.filter fun segs =>
-    dirPrefix.isPrefixOf segs && segs.length > dirPrefix.length
+private def checkTrackedSubtreeCovered (tracked : List (List String × List (List Char)))
+    (rules : List CodeownersPattern) (dirPrefix : List String) : Except String Unit :=
+  let under := tracked.filter fun pair => isStrictSubtreePath dirPrefix pair.1
   if under.isEmpty then
-    .error s!"doc-hygiene: no tracked files under required governance directory: {joinSlashChars dirPrefix}/"
+    .error s!"doc-hygiene: no tracked files under required governance directory: {joinSlashStrings dirPrefix}/"
   else
-    match under.find? (fun segs => !(rules.any fun r => matchesCodeownersPattern r segs)) with
+    match under.find? (fun pair => !(rules.any fun r => matchesCodeownersPattern r pair.2)) with
     | some uncovered =>
-      .error s!".github/CODEOWNERS: governance path under {joinSlashChars dirPrefix}/ is uncovered: {joinSlashChars uncovered}"
+      .error s!".github/CODEOWNERS: governance path under {joinSlashStrings dirPrefix}/ is uncovered: {joinSlashStrings uncovered.1}"
     | none => .ok ()
 
-private def checkGovernanceCodeownersRules (trackedSegs : List (List (List Char)))
-    (rules : List CodeownersPattern) : Except String Unit :=
-  match checkRequiredTrackedCovered trackedSegs rules reviewProtocolSegs with
-  | .error msg => .error msg
-  | .ok () =>
-    match checkRequiredTrackedCovered trackedSegs rules priorArtReviewSegs with
+private def checkGovernanceSpecCovered (tracked : List (List String × List (List Char)))
+    (rules : List CodeownersPattern) (bucketLabel : String) (spec : GovernancePathSpec) :
+    Except String Unit :=
+  match spec with
+  | .exactFile targetSegs =>
+    match tracked.find? fun pair => pair.1 == targetSegs with
+    | none =>
+      .error s!"doc-hygiene: missing tracked {bucketLabel} governance file: {joinSlashStrings targetSegs}"
+    | some pair =>
+      if rules.any (fun r => matchesCodeownersPattern r pair.2) then
+        .ok ()
+      else
+        .error s!".github/CODEOWNERS: {bucketLabel} governance file is uncovered: {joinSlashStrings targetSegs}"
+  | .subtree dirPrefix =>
+    let under := tracked.filter fun pair => isStrictSubtreePath dirPrefix pair.1
+    if under.isEmpty then
+      .error s!"doc-hygiene: no tracked files under required {bucketLabel} directory: {joinSlashStrings dirPrefix}/"
+    else
+      match under.find? (fun pair => !(rules.any fun r => matchesCodeownersPattern r pair.2)) with
+      | some uncovered =>
+        .error s!".github/CODEOWNERS: {bucketLabel} path under {joinSlashStrings dirPrefix}/ is uncovered: {joinSlashStrings uncovered.1}"
+      | none => .ok ()
+  | .subtreeExcept dirPrefix _ _ =>
+    let under := tracked.filter fun pair => spec.matches pair.1
+    if under.isEmpty then
+      .error s!"doc-hygiene: no tracked files under required {bucketLabel} partition: {joinSlashStrings dirPrefix}/"
+    else
+      match under.find? (fun pair => !(rules.any fun r => matchesCodeownersPattern r pair.2)) with
+      | some uncovered =>
+        .error s!".github/CODEOWNERS: {bucketLabel} path under {joinSlashStrings dirPrefix}/ is uncovered: {joinSlashStrings uncovered.1}"
+      | none => .ok ()
+
+private def checkGovernanceSpecsList (tracked : List (List String × List (List Char)))
+    (rules : List CodeownersPattern) (bucketLabel : String) :
+    List GovernancePathSpec → Except String Unit
+  | [] => .ok ()
+  | spec :: rest =>
+    match checkGovernanceSpecCovered tracked rules bucketLabel spec with
     | .error msg => .error msg
-    | .ok () =>
-      match checkRequiredTrackedCovered trackedSegs rules refereePromptSegs with
+    | .ok () => checkGovernanceSpecsList tracked rules bucketLabel rest
+
+private def checkSubtreesList (tracked : List (List String × List (List Char)))
+    (rules : List CodeownersPattern) : List (List String) → Except String Unit
+  | [] => .ok ()
+  | dirPrefix :: rest =>
+    match checkTrackedSubtreeCovered tracked rules dirPrefix with
+    | .error msg => .error msg
+    | .ok () => checkSubtreesList tracked rules rest
+
+private def checkGovernanceCodeownersRulesWith (b1Specs b2Specs : List GovernancePathSpec)
+    (subtrees : List (List String)) (tracked : List (List String × List (List Char)))
+    (rules : List CodeownersPattern) : Except String Unit :=
+  if !allGovernancePairsDisjoint b1Specs b2Specs then
+    .error "doc-hygiene: ADR-0012 Bucket-1 and Bucket-2 governance specs are not disjoint"
+  else
+    match tracked.find? (fun pair =>
+        matchesAnyGovernanceSpec b1Specs pair.1 && matchesAnyGovernanceSpec b2Specs pair.1) with
+    | some overlap =>
+      .error s!"doc-hygiene: tracked path matches both ADR-0012 Bucket 1 and Bucket 2: {joinSlashStrings overlap.1}"
+    | none =>
+      match checkGovernanceSpecsList tracked rules "Bucket-1" b1Specs with
       | .error msg => .error msg
       | .ok () =>
-        match checkRequiredTrackedCovered trackedSegs rules autonomousBudgetSegs with
+        match checkGovernanceSpecsList tracked rules "Bucket-2" b2Specs with
         | .error msg => .error msg
-        | .ok () =>
-          match checkTrackedSubtreeCovered trackedSegs rules [docsDirChars, adrDirChars] with
-          | .error msg => .error msg
-          | .ok () =>
-            checkTrackedSubtreeCovered trackedSegs rules [docsDirChars, studiesDirSegChars]
+        | .ok () => checkSubtreesList tracked rules subtrees
 
-private def checkGovernanceCodeownersSegs (trackedSegs : List (List (List Char)))
-    (codeowners : String) : Except String Unit :=
+def checkGovernanceCodeownersWith (b1Specs b2Specs : List GovernancePathSpec)
+    (subtrees : List (List String)) (tracked : List String) (codeowners : String) :
+    Except String Unit :=
   match parseCodeowners codeowners with
   | .error msg => .error msg
-  | .ok rules => checkGovernanceCodeownersRules trackedSegs rules
+  | .ok rules =>
+    checkGovernanceCodeownersRulesWith b1Specs b2Specs subtrees
+      (tracked.map splitTrackedPath) rules
 
 def checkGovernanceCodeownersCore (tracked : List String) (codeowners : String) :
     Except String Unit :=
-  checkGovernanceCodeownersSegs (tracked.map fun path => splitOnChar '/' path.toList) codeowners
+  checkGovernanceCodeownersWith bucket1GovernanceSpecs bucket2GovernanceSpecs
+    requiredGovernanceSubtrees tracked codeowners
+
+private def validateDiffPathChars (cs : List Char) : Bool :=
+  !cs.isEmpty &&
+    cs.head? != some '/' &&
+    cs.getLast? != some '/' &&
+    !(cs.any fun c => c == '\n' || c == '\r' || c == Char.ofNat 0) &&
+    !((splitOnChar '/' cs).any fun seg => seg.isEmpty || seg == ['.'] || seg == ['.', '.'])
+
+private def parseAllCodeowners :
+    List String → List CodeownersPattern → Except String (List CodeownersPattern)
+  | [], acc => .ok acc
+  | text :: rest, acc =>
+    match parseCodeowners text with
+    | .error msg => .error msg
+    | .ok rules => parseAllCodeowners rest (acc ++ rules)
+
+private def charsLt : List Char → List Char → Bool
+  | [], [] => false
+  | [], _ :: _ => true
+  | _ :: _, [] => false
+  | c1 :: r1, c2 :: r2 =>
+    if c1 == c2 then
+      charsLt r1 r2
+    else
+      c1.toNat < c2.toNat
+
+private def insertSortedUniqueEntry (cs : List Char) (path : String) :
+    List (List Char × String) → List (List Char × String)
+  | [] => [(cs, path)]
+  | (ycs, yp) :: rest =>
+    if cs == ycs then
+      (ycs, yp) :: rest
+    else if charsLt cs ycs then
+      (cs, path) :: (ycs, yp) :: rest
+    else
+      (ycs, yp) :: insertSortedUniqueEntry cs path rest
+
+def filterCodeownersTouched (codeownersTexts : List String)
+    (changedPaths : List String) : Except String (List String) :=
+  if codeownersTexts.isEmpty then
+    .error "codeowners-touched: at least one CODEOWNERS input is required"
+  else
+    match parseAllCodeowners codeownersTexts [] with
+    | .error msg => .error msg
+    | .ok rules =>
+      let rec loop (acc : List (List Char × String)) :
+          List String → Except String (List String)
+        | [] => .ok (acc.map Prod.snd)
+        | path :: rest =>
+          let cs := path.toList
+          if !validateDiffPathChars cs then
+            .error s!"codeowners-touched: malformed diff path '{path}'"
+          else
+            let segs := splitOnChar '/' cs
+            if rules.any (fun r => matchesCodeownersPattern r segs) then
+              if cs.any isAsciiSpace then
+                .error s!"codeowners-touched: matched CODEOWNERS path contains whitespace: '{path}'"
+              else
+                loop (insertSortedUniqueEntry cs path acc) rest
+            else
+              loop acc rest
+      loop [] changedPaths
+
+private def natDecimalAux : Nat → Nat → List Char → List Char
+  | 0, _, acc => acc
+  | fuel + 1, n, acc =>
+    let d := Char.ofNat ('0'.toNat + n % 10)
+    if n < 10 then d :: acc else natDecimalAux fuel (n / 10) (d :: acc)
+
+private def natDecimal (n : Nat) : String :=
+  String.ofList (natDecimalAux (n + 1) n [])
+
+private def joinSpace : List String → String
+  | [] => ""
+  | [s] => s
+  | s :: rest => s ++ " " ++ joinSpace rest
+
+def formatCodeownersTouched (matched : List String) : String :=
+  if matched.isEmpty then
+    "codeowners_touched=0 none"
+  else
+    "codeowners_touched=" ++ natDecimal matched.length ++ " " ++ joinSpace matched
 
 private def checkCodeownersSegs (trackedSegs : List (List (List Char))) (codeowners : String)
     (reviewProtocol : String) : Except String Unit :=
@@ -920,48 +1166,312 @@ private theorem selfCheck_codeowners_link_extraction :
     (extractReviewProtocolAdrTargets "[B](adr/5.md").isOk = false := by
   decide
 
-private def samplePat (trailing : Bool) (segs : List (List Char)) : CodeownersPattern :=
-  { lineNo := 1, raw := [], anchored := true, hasTrailingSlash := trailing, segs }
+private theorem isPrefixOf_common {α : Type} [BEq α] [LawfulBEq α]
+    {xs ys zs : List α} :
+    xs.isPrefixOf zs = true → ys.isPrefixOf zs = true →
+    xs.isPrefixOf ys = true ∨ ys.isPrefixOf xs = true := by
+  induction xs generalizing ys zs with
+  | nil =>
+    intro _ _
+    exact Or.inl rfl
+  | cons x xs ih =>
+    cases ys with
+    | nil =>
+      intro _ _
+      exact Or.inr rfl
+    | cons y ys =>
+      cases zs with
+      | nil =>
+        intro h1 _
+        cases h1
+      | cons z zs =>
+        simp only [List.isPrefixOf_cons_cons, Bool.and_eq_true, beq_iff_eq]
+        rintro ⟨rfl, h1⟩ ⟨rfl, h2⟩
+        rcases ih h1 h2 with h | h
+        · exact Or.inl ⟨rfl, h⟩
+        · exact Or.inr ⟨rfl, h⟩
 
-private theorem selfCheck_codeowners_governance_valid :
-    let trackedSegs := [
-      reviewProtocolSegs,
-      priorArtReviewSegs,
-      refereePromptSegs,
-      [docsDirChars, adrDirChars, "1.md".toList],
-      autonomousBudgetSegs,
-      [docsDirChars, studiesDirSegChars, "s".toList, "p.md".toList]
+private theorem isPrefixOf_trans {α : Type} [BEq α] [LawfulBEq α]
+    {xs ys zs : List α} :
+    xs.isPrefixOf ys = true → ys.isPrefixOf zs = true → xs.isPrefixOf zs = true := by
+  induction xs generalizing ys zs with
+  | nil =>
+    intro _ _
+    rfl
+  | cons x xs ih =>
+    cases ys with
+    | nil =>
+      intro h
+      cases h
+    | cons y ys =>
+      cases zs with
+      | nil =>
+        intro _ h
+        cases h
+      | cons z zs =>
+        simp only [List.isPrefixOf_cons_cons, Bool.and_eq_true, beq_iff_eq]
+        rintro ⟨rfl, h1⟩ ⟨rfl, h2⟩
+        exact ⟨rfl, ih h1 h2⟩
+
+private theorem isPrefixOf_length_le {α : Type} [BEq α] [LawfulBEq α]
+    {xs ys : List α} :
+    xs.isPrefixOf ys = true → xs.length ≤ ys.length := by
+  induction xs generalizing ys with
+  | nil =>
+    intro _
+    exact Nat.zero_le _
+  | cons x xs ih =>
+    cases ys with
+    | nil =>
+      intro h
+      cases h
+    | cons y ys =>
+      simp only [List.isPrefixOf_cons_cons, Bool.and_eq_true, List.length_cons]
+      rintro ⟨_, h⟩
+      exact Nat.succ_le_succ (ih h)
+
+private theorem isStrictSubtreePath_of_prefix {ex d p : List String}
+    (hEx : ex.isPrefixOf d = true) (hD : isStrictSubtreePath d p = true) :
+    isStrictSubtreePath ex p = true := by
+  simp only [isStrictSubtreePath, Bool.and_eq_true, decide_eq_true_eq] at hD ⊢
+  exact ⟨isPrefixOf_trans hEx hD.1, Nat.lt_of_le_of_lt (isPrefixOf_length_le hEx) hD.2⟩
+
+theorem governanceSpecsDisjoint_sound (s1 s2 : GovernancePathSpec) (p : List String) :
+    governanceSpecsDisjoint s1 s2 = true →
+    s1.matches p = true →
+    s2.matches p = false := by
+  intro hDisj hM1
+  cases hM2 : s2.matches p
+  · rfl
+  · exfalso
+    cases s1 with
+    | exactFile a =>
+      simp only [GovernancePathSpec.matches, beq_iff_eq] at hM1
+      subst hM1
+      simp only [governanceSpecsDisjoint, Bool.not_eq_true'] at hDisj
+      rw [hDisj] at hM2
+      cases hM2
+    | subtree d1 =>
+      cases s2 with
+      | exactFile b =>
+        simp only [GovernancePathSpec.matches, beq_iff_eq] at hM2
+        subst hM2
+        simp only [governanceSpecsDisjoint, Bool.not_eq_true'] at hDisj
+        rw [hDisj] at hM1
+        cases hM1
+      | subtree d2 =>
+        simp only [GovernancePathSpec.matches, isStrictSubtreePath, Bool.and_eq_true] at hM1 hM2
+        simp only [governanceSpecsDisjoint, Bool.not_eq_true', Bool.or_eq_false_iff] at hDisj
+        rcases isPrefixOf_common hM1.1 hM2.1 with h12 | h21
+        · rw [h12] at hDisj
+          cases hDisj.1
+        · rw [h21] at hDisj
+          cases hDisj.2
+      | subtreeExcept d2 exF2 exS2 =>
+        simp only [GovernancePathSpec.matches, Bool.and_eq_true, Bool.not_eq_true'] at hM1 hM2
+        have hP1 : d1.isPrefixOf p = true := by
+          simp only [isStrictSubtreePath, Bool.and_eq_true] at hM1
+          exact hM1.1
+        have hP2 : d2.isPrefixOf p = true := by
+          simp only [isStrictSubtreePath, Bool.and_eq_true] at hM2
+          exact hM2.1.1.1
+        simp only [governanceSpecsDisjoint, Bool.or_eq_true, Bool.not_eq_true',
+          Bool.or_eq_false_iff, Bool.and_eq_true] at hDisj
+        rcases hDisj with ⟨hNot12, hNot21⟩ | ⟨_, hAny⟩
+        · rcases isPrefixOf_common hP1 hP2 with h12 | h21
+          · rw [h12] at hNot12
+            cases hNot12
+          · rw [h21] at hNot21
+            cases hNot21
+        · rw [List.any_eq_true] at hAny
+          rcases hAny with ⟨ex, hMem, hExD1⟩
+          have hExP : isStrictSubtreePath ex p = true := isStrictSubtreePath_of_prefix hExD1 hM1
+          have hExAny : (exS2.any fun x => isStrictSubtreePath x p) = true :=
+            List.any_eq_true.mpr ⟨ex, hMem, hExP⟩
+          rw [hExAny] at hM2
+          cases hM2.2
+    | subtreeExcept d1 exF1 exS1 =>
+      cases s2 with
+      | exactFile b =>
+        simp only [GovernancePathSpec.matches, beq_iff_eq] at hM2
+        subst hM2
+        simp only [governanceSpecsDisjoint, Bool.not_eq_true'] at hDisj
+        rw [hDisj] at hM1
+        cases hM1
+      | subtree d2 =>
+        simp only [GovernancePathSpec.matches, Bool.and_eq_true, Bool.not_eq_true'] at hM1 hM2
+        have hP1 : d1.isPrefixOf p = true := by
+          simp only [isStrictSubtreePath, Bool.and_eq_true] at hM1
+          exact hM1.1.1.1
+        have hP2 : d2.isPrefixOf p = true := by
+          simp only [isStrictSubtreePath, Bool.and_eq_true] at hM2
+          exact hM2.1
+        simp only [governanceSpecsDisjoint, Bool.or_eq_true, Bool.not_eq_true',
+          Bool.or_eq_false_iff, Bool.and_eq_true] at hDisj
+        rcases hDisj with ⟨hNot12, hNot21⟩ | ⟨_, hAny⟩
+        · rcases isPrefixOf_common hP1 hP2 with h12 | h21
+          · rw [h12] at hNot12
+            cases hNot12
+          · rw [h21] at hNot21
+            cases hNot21
+        · rw [List.any_eq_true] at hAny
+          rcases hAny with ⟨ex, hMem, hExD2⟩
+          have hExP : isStrictSubtreePath ex p = true := isStrictSubtreePath_of_prefix hExD2 hM2
+          have hExAny : (exS1.any fun x => isStrictSubtreePath x p) = true :=
+            List.any_eq_true.mpr ⟨ex, hMem, hExP⟩
+          rw [hExAny] at hM1
+          cases hM1.2
+      | subtreeExcept d2 exF2 exS2 =>
+        simp only [GovernancePathSpec.matches, Bool.and_eq_true, Bool.not_eq_true'] at hM1 hM2
+        have hP1 : d1.isPrefixOf p = true := by
+          simp only [isStrictSubtreePath, Bool.and_eq_true] at hM1
+          exact hM1.1.1.1
+        have hP2 : d2.isPrefixOf p = true := by
+          simp only [isStrictSubtreePath, Bool.and_eq_true] at hM2
+          exact hM2.1.1.1
+        simp only [governanceSpecsDisjoint, Bool.or_eq_true, Bool.not_eq_true',
+          Bool.or_eq_false_iff, Bool.and_eq_true] at hDisj
+        rcases hDisj with (⟨hNot12, hNot21⟩ | ⟨_, hAny1⟩) | ⟨_, hAny2⟩
+        · rcases isPrefixOf_common hP1 hP2 with h12 | h21
+          · rw [h12] at hNot12
+            cases hNot12
+          · rw [h21] at hNot21
+            cases hNot21
+        · rw [List.any_eq_true] at hAny1
+          rcases hAny1 with ⟨ex, hMem, hExD2⟩
+          have hExP : isStrictSubtreePath ex p = true := isStrictSubtreePath_of_prefix hExD2 hM2.1.1
+          have hExAny : (exS1.any fun x => isStrictSubtreePath x p) = true :=
+            List.any_eq_true.mpr ⟨ex, hMem, hExP⟩
+          rw [hExAny] at hM1
+          cases hM1.2
+        · rw [List.any_eq_true] at hAny2
+          rcases hAny2 with ⟨ex, hMem, hExD1⟩
+          have hExP : isStrictSubtreePath ex p = true := isStrictSubtreePath_of_prefix hExD1 hM1.1.1
+          have hExAny : (exS2.any fun x => isStrictSubtreePath x p) = true :=
+            List.any_eq_true.mpr ⟨ex, hMem, hExP⟩
+          rw [hExAny] at hM2
+          cases hM2.2
+
+theorem allGovernancePairsDisjoint_sound (b1 b2 : List GovernancePathSpec)
+    (p : List String) :
+    allGovernancePairsDisjoint b1 b2 = true →
+    matchesAnyGovernanceSpec b1 p = true →
+    matchesAnyGovernanceSpec b2 p = false := by
+  intro hAll hM1
+  rw [matchesAnyGovernanceSpec, List.any_eq_true] at hM1
+  rcases hM1 with ⟨s1, hMem1, hS1⟩
+  rw [allGovernancePairsDisjoint, List.all_eq_true] at hAll
+  have hS1All := hAll s1 hMem1
+  rw [List.all_eq_true] at hS1All
+  cases hM2 : matchesAnyGovernanceSpec b2 p
+  · rfl
+  · rw [matchesAnyGovernanceSpec, List.any_eq_true] at hM2
+    rcases hM2 with ⟨s2, hMem2, hS2⟩
+    have hFalse := governanceSpecsDisjoint_sound s1 s2 p (hS1All s2 hMem2) hS1
+    rw [hFalse] at hS2
+    cases hS2
+
+theorem bucket1_bucket2_disjoint_universal (p : List String) :
+    matchesAnyGovernanceSpec bucket1GovernanceSpecs p = true →
+    matchesAnyGovernanceSpec bucket2GovernanceSpecs p = false :=
+  allGovernancePairsDisjoint_sound bucket1GovernanceSpecs bucket2GovernanceSpecs p (by decide)
+
+private theorem checkGovernanceSpecsList_mem_ok
+    (tracked : List (List String × List (List Char)))
+    (rules : List CodeownersPattern) (bucketLabel : String)
+    (specs : List GovernancePathSpec) (spec : GovernancePathSpec) :
+    (checkGovernanceSpecsList tracked rules bucketLabel specs).isOk = true →
+    spec ∈ specs →
+    (checkGovernanceSpecCovered tracked rules bucketLabel spec).isOk = true := by
+  induction specs with
+  | nil =>
+    intro _ hMem
+    cases hMem
+  | cons hd tl ih =>
+    intro hOk hMem
+    simp only [checkGovernanceSpecsList] at hOk
+    cases hHd : checkGovernanceSpecCovered tracked rules bucketLabel hd with
+    | error msg =>
+      rw [hHd] at hOk
+      cases hOk
+    | ok u =>
+      rw [hHd] at hOk
+      rcases List.mem_cons.mp hMem with rfl | hTl
+      · rw [hHd]
+        rfl
+      · exact ih hOk hTl
+
+private theorem selfCheck_codeowners_governance_engine :
+    let b1 := [
+      GovernancePathSpec.exactFile ["a", "m"],
+      GovernancePathSpec.subtree ["t", "d"],
+      GovernancePathSpec.subtreeExcept ["r"] [["r", "c"]] []
     ]
-    let fullRules := [
-      samplePat false reviewProtocolSegs,
-      samplePat false priorArtReviewSegs,
-      samplePat false refereePromptSegs,
-      samplePat true [docsDirChars, adrDirChars],
-      samplePat true [docsDirChars, studiesDirSegChars]
+    let b2 := [
+      GovernancePathSpec.subtreeExcept ["t"] [] [["t", "d"]],
+      GovernancePathSpec.exactFile ["r", "c"]
     ]
-    (checkGovernanceCodeownersSegs trackedSegs "/docs/ @u").isOk = true ∧
-    (checkGovernanceCodeownersSegs trackedSegs "/docs/adr/ @u").isOk = false ∧
-    (checkGovernanceCodeownersRules trackedSegs fullRules).isOk = true := by
+    let subs := [["s"]]
+    let tracked := ["a/m", "t/d/x", "t/g", "r/f", "r/c", "s/b"]
+    let coValid := "/a/m @u\n/t/ @u\n/r/ @u\n/s/ @u\n"
+    let coMissingB1 := "/t/ @u\n/r/ @u\n/s/ @u\n"
+    let coMissingDep := "/a/m @u\n/t/g @u\n/r/ @u\n/s/ @u\n"
+    let coMissingB2Tools := "/a/m @u\n/t/d/ @u\n/r/ @u\n/s/ @u\n"
+    let coMissingB2Cert := "/a/m @u\n/t/ @u\n/r/f @u\n/s/ @u\n"
+    let coMissingSub := "/a/m @u\n/t/ @u\n/r/ @u\n"
+    (checkGovernanceCodeownersWith b1 b2 subs tracked coValid).isOk = true ∧
+    (checkGovernanceCodeownersWith b1 b2 subs tracked "* @u").isOk = true ∧
+    (checkGovernanceCodeownersWith b1 b2 subs tracked coMissingB1).isOk = false ∧
+    (checkGovernanceCodeownersWith b1 b2 subs tracked coMissingDep).isOk = false ∧
+    (checkGovernanceCodeownersWith b1 b2 subs tracked coMissingB2Tools).isOk = false ∧
+    (checkGovernanceCodeownersWith b1 b2 subs tracked coMissingB2Cert).isOk = false ∧
+    (checkGovernanceCodeownersWith b1 b2 subs tracked coMissingSub).isOk = false ∧
+    (checkGovernanceCodeownersWith b1 b2 subs (tracked.filter (· != "a/m")) coValid).isOk = false ∧
+    (checkGovernanceCodeownersWith b1 b2 subs (tracked.filter (· != "t/g")) coValid).isOk = false ∧
+    (checkGovernanceCodeownersWith b1 (GovernancePathSpec.exactFile ["a", "m"] :: b2) subs tracked "* @u").isOk = false ∧
+    (checkGovernanceCodeownersWith b1 [GovernancePathSpec.subtree ["t"]] subs tracked "* @u").isOk = false ∧
+    (checkGovernanceCodeownersWith [GovernancePathSpec.subtree ["r"]] b2 subs tracked "* @u").isOk = false := by
   decide
 
-private theorem selfCheck_codeowners_governance_rejects :
-    let trackedSegs := [
-      reviewProtocolSegs,
-      priorArtReviewSegs,
-      refereePromptSegs,
-      [docsDirChars, adrDirChars, "1.md".toList],
-      autonomousBudgetSegs
-    ]
-    let rProto := samplePat false reviewProtocolSegs
-    let rPrior := samplePat false priorArtReviewSegs
-    let rRef := samplePat false refereePromptSegs
-    let rAdr := samplePat true [docsDirChars, adrDirChars]
-    let rStudies := samplePat true [docsDirChars, studiesDirSegChars]
-    let rAdr0 := samplePat false [docsDirChars, adrDirChars, "0.md".toList]
-    (checkGovernanceCodeownersRules trackedSegs [rProto, rPrior, rRef, rAdr]).isOk = false ∧
-    (checkGovernanceCodeownersRules trackedSegs [rProto, rPrior, rAdr, rStudies]).isOk = false ∧
-    (checkGovernanceCodeownersRules trackedSegs [rProto, rRef, rAdr, rStudies]).isOk = false ∧
-    (checkGovernanceCodeownersRules trackedSegs [rProto, rPrior, rRef, rAdr0, rStudies]).isOk = false := by
+private theorem selfCheck_codeowners_governance_buckets :
+    bucket1GovernanceSpecs.length = 54 ∧
+    bucket2GovernanceSpecs.length = 12 ∧
+    bucket1GovernanceSpecs.contains (.exactFile ["docs", "mission-contract.md"]) = true ∧
+    bucket1GovernanceSpecs.contains (.exactFile ["docs", "architectural-intent.md"]) = true ∧
+    bucket1GovernanceSpecs.contains (.exactFile ["docs", "learned-only-binding.md"]) = true ∧
+    bucket1GovernanceSpecs.contains (.subtree ["lean", "AcornVerif", "Intent"]) = true ∧
+    bucket1GovernanceSpecs.contains (.subtree ["lean", "AcornTools", "Boundary", "Departures"]) = true ∧
+    bucket1GovernanceSpecs.contains (.exactFile [".no-mistakes.yaml"]) = true ∧
+    bucket1GovernanceSpecs.contains (.exactFile [".github", "CODEOWNERS"]) = true ∧
+    bucket1GovernanceSpecs.contains (.exactFile ["docs", "studies", "autonomous-budget.json"]) = true ∧
+    bucket2GovernanceSpecs.contains (.exactFile ["lean", "Entry", "WireAgent.lean"]) = true ∧
+    bucket2GovernanceSpecs.contains (.exactFile ["docs", "prior-art-review.md"]) = true ∧
+    bucket2GovernanceSpecs.contains (.exactFile ["lean", "AcornVerif", "Targets", "AgentV2Certificates.lean"]) = true ∧
+    bucket2GovernanceSpecs.contains (.exactFile ["lean", "AcornVerif", "Targets", "Layer1V2Certificates.lean"]) = true ∧
+    matchesAnyGovernanceSpec bucket1GovernanceSpecs ["lean", "AcornTools", "Boundary", "Departures", "Blessed.lean"] = true ∧
+    matchesAnyGovernanceSpec bucket2GovernanceSpecs ["lean", "AcornTools", "Boundary", "Departures", "Blessed.lean"] = false ∧
+    matchesAnyGovernanceSpec bucket2GovernanceSpecs ["lean", "AcornTools", "Gate.lean"] = true ∧
+    matchesAnyGovernanceSpec bucket1GovernanceSpecs ["lean", "AcornVerif", "Targets", "AgentV2Certificates.lean"] = false ∧
+    matchesAnyGovernanceSpec bucket1GovernanceSpecs ["lean", "AcornVerif", "Targets", "Registry.lean"] = true ∧
+    requiredGovernanceSubtrees = [["docs", "adr"], ["docs", "studies"]] ∧
+    (checkGovernanceCodeownersCore ["MISSION.md"] "/MISSION.md @u").isOk = false := by
+  decide
+
+private theorem selfCheck_codeowners_touched :
+    let baseCo := "/d/m @u\n/s/ @u\n"
+    let headCo := "/s/ @u\n/i/ @u\n"
+    ((filterCodeownersTouched [baseCo, headCo] []).map formatCodeownersTouched).toOption =
+      some "codeowners_touched=0 none" ∧
+    ((filterCodeownersTouched [baseCo, headCo] ["r", "d/x"]).map formatCodeownersTouched).toOption =
+      some "codeowners_touched=0 none" ∧
+    ((filterCodeownersTouched [baseCo, headCo]
+      ["s/g", "r", "d/m", "s/g", "i/f"]).map formatCodeownersTouched).toOption =
+      some "codeowners_touched=3 d/m i/f s/g" ∧
+    (filterCodeownersTouched [] ["s/g"]).isOk = false ∧
+    (filterCodeownersTouched ["# c"] ["s/g"]).isOk = false ∧
+    (filterCodeownersTouched [baseCo] ["../x"]).isOk = false ∧
+    (filterCodeownersTouched [baseCo] ["/s/g"]).isOk = false ∧
+    (filterCodeownersTouched [baseCo] ["s/a b"]).isOk = false := by
   decide
 
 end AcornDocHygiene

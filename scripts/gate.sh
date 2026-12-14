@@ -250,6 +250,7 @@ provision_state='not reached'
 stage1_dur=''
 stage1_start=''
 stage1_state='not reached'
+stage1_rc=''
 stage2_dur=''
 stage2_start=''
 stage2_state='not reached'
@@ -262,6 +263,11 @@ module_budget_state='not reached'
 module_budget_status='NOT_REACHED'
 module_budget_over=0
 module_budget_top_md=''
+codeowners_touched_dur=''
+codeowners_touched_start=''
+codeowners_touched_state='not reached'
+codeowners_touched_rc=1
+codeowners_touched_line=''
 nc_admit_dur=''
 nc_admit_start=''
 nc_admit_state='not reached'
@@ -431,7 +437,7 @@ compute_gate_verdict() {
   gate_passed=0
   if [[ "$early_abort" == 1 ]]; then
     gate_verdict_state='interrupted / failed early'
-  elif [[ "$verified" == 0 && "$module_budget_rc" == 0 && "$audited" == 0 && "$intended" == 0 && "$framed" == 0 && "$commented" == 0 ]]; then
+  elif [[ "$verified" == 0 && "$module_budget_rc" == 0 && "$codeowners_touched_rc" == 0 && "$audited" == 0 && "$intended" == 0 && "$framed" == 0 && "$commented" == 0 ]]; then
     if [[ "$post_checks_status" == 0 ]]; then
       gate_passed=1
       gate_verdict_state='0'
@@ -588,7 +594,7 @@ emit_gate_summary() {
   local workflow_elapsed_dur='' now_epoch=''
   local s1_over=0 s2_over=0 na_over=0 regula_over=0 nc_over=0 gate_over=0 job_over=0 prov_over=0
   local e_s1='' e_s2='' e_na='' verify_elapsed='' e_reg='' e_nc=''
-  local s_prov='' s_s1='' s_s2='' s_na='' s_mb='' s_nca='' s_reg='' s_int='' s_frm='' s_nc='' s_post='' nc_label=''
+  local s_prov='' s_s1='' s_s2='' s_na='' s_mb='' s_ct='' s_nca='' s_reg='' s_int='' s_frm='' s_nc='' s_post='' nc_label=''
   local t_prov='' t_s1='' t_s2='' t_na='' t_mb='' t_nca='' t_reg='' t_int='' t_frm='' t_nc='' t_post=''
   local f_dur='' f_bud='' f_lim='' f_st='' mb_bud_col='' mb_lim_col=''
   local summary_body='' warnings_body='' timings_line='' row='' summary_suitable=0 summary_fail=0
@@ -609,6 +615,7 @@ emit_gate_summary() {
   summary_phase_state s_s2 "$stage2_state" "$early_abort"
   summary_phase_state s_na "$native_audit_state" "$early_abort"
   summary_phase_state s_mb "$module_budget_state" "$early_abort"
+  summary_phase_state s_ct "$codeowners_touched_state" "$early_abort"
   summary_phase_state s_nca "$nc_admit_state" "$early_abort"
   summary_phase_state s_reg "$regula_state" "$early_abort"
   summary_phase_state s_int "$intent_state" "$early_abort"
@@ -710,6 +717,10 @@ emit_gate_summary() {
       status_label f_st "$s_mb" "$module_budget_over"
       printf -v row '| Single-module elaboration budget | %s | %s | %s | %s |\n' "$f_dur" "$mb_bud_col" "$mb_lim_col" "$f_st"
       summary_body+="$row"
+      summary_phase_dur f_dur "$s_ct" "$codeowners_touched_dur" "$codeowners_touched_start" "$now"
+      status_label f_st "$s_ct" 0
+      printf -v row '| CODEOWNERS touched summary | %s | - | 1m 00s (60 s) | %s |\n' "$f_dur" "$f_st"
+      summary_body+="$row"
       summary_phase_dur f_dur "$s_nca" "$nc_admit_dur" "$nc_admit_start" "$now"
       format_duration f_lim "$nc_admit_timeout_s"
       status_label f_st "$s_nca" 0
@@ -753,6 +764,10 @@ emit_gate_summary() {
         summary_body+="$row"
       fi
       summary_body+=$'\n'
+      if [[ -n "$codeowners_touched_line" ]]; then
+        printf -v row '\140%s\140\n\n' "$codeowners_touched_line"
+        summary_body+="$row"
+      fi
       if [[ -n "$module_budget_top_md" ]]; then
         summary_body+="$module_budget_top_md"
       fi
@@ -987,7 +1002,8 @@ stage2_log="$gate_scratch/stage2.log"
 mkdir -p "$post_logs" "$native_audit_metrics" "$gate_scratch/prov-tmp" "$gate_scratch/stage1-tmp" \
   "$gate_scratch/stage2-tmp" "$gate_scratch/admit-tmp" \
   "$gate_scratch/regula-tmp" "$gate_scratch/intent-tmp" \
-  "$gate_scratch/frame-tmp" "$gate_scratch/nc-tmp" "$gate_scratch/module-budget"
+  "$gate_scratch/frame-tmp" "$gate_scratch/nc-tmp" "$gate_scratch/module-budget" \
+  "$gate_scratch/codeowners-tmp"
 
 # Run a foreground bash function in its own process group with an interruptible wait so
 # INT/TERM traps reach and reap the active child group; always reap any surviving
@@ -1581,6 +1597,102 @@ check_single_module_budget() {
   fi
 }
 
+check_codeowners_touched() {
+  local base_commit='' merge_base='' base_label='' git_error='' ct_out='' ct_err=''
+  local ct_rc=0 ct_err_file="$gate_scratch/codeowners-touched.err"
+  local gates_bin='lean/.lake/build/bin/acorn-gates'
+  local valid_re='^codeowners_touched=(0 none|[1-9][0-9]* [^[:space:]].*)$'
+
+  codeowners_touched_start="$SECONDS"
+  codeowners_touched_state='running'
+  codeowners_touched_rc=1
+  codeowners_touched_line=''
+
+  if [[ "$stage1_rc" != '0' ]]; then
+    codeowners_touched_state='skipped (stage1 failed)'
+    codeowners_touched_dur=$((SECONDS - codeowners_touched_start))
+    echo 'gate: codeowners_touched=skipped (stage1 failed)'
+    return 0
+  fi
+
+  if [[ -n "${ACORN_BASE_REF:-}" ]]; then
+    base_label="$ACORN_BASE_REF"
+    if ! base_commit=$(git --no-optional-locks rev-parse --verify -q "${ACORN_BASE_REF}^{commit}" 2>/dev/null) ||
+       [[ ! "$base_commit" =~ ^[0-9a-f]{40}$ ]]; then
+      git_error="failed to resolve ACORN_BASE_REF '${ACORN_BASE_REF}'"
+    elif ! merge_base=$(git --no-optional-locks merge-base "$base_commit" HEAD 2>/dev/null) ||
+         [[ ! "$merge_base" =~ ^[0-9a-f]{40}$ ]]; then
+      git_error="failed to resolve merge-base for ${ACORN_BASE_REF}..HEAD"
+    fi
+  else
+    if base_commit=$(git --no-optional-locks rev-parse --verify -q 'refs/remotes/origin/main^{commit}' 2>/dev/null) &&
+       [[ "$base_commit" =~ ^[0-9a-f]{40}$ ]]; then
+      base_label='origin/main'
+    elif base_commit=$(git --no-optional-locks rev-parse --verify -q 'refs/heads/main^{commit}' 2>/dev/null) &&
+         [[ "$base_commit" =~ ^[0-9a-f]{40}$ ]]; then
+      base_label='main'
+    else
+      git_error='failed to resolve origin/main or main base ref (set ACORN_BASE_REF)'
+    fi
+    if [[ -z "$git_error" ]]; then
+      if ! merge_base=$(git --no-optional-locks merge-base "$base_commit" HEAD 2>/dev/null) ||
+         [[ ! "$merge_base" =~ ^[0-9a-f]{40}$ ]]; then
+        git_error="failed to resolve merge-base for ${base_label}..HEAD (set ACORN_BASE_REF)"
+      fi
+    fi
+  fi
+
+  if [[ -n "$git_error" ]]; then
+    echo "gate: codeowners_touched ERROR: ${git_error}" >&2
+    codeowners_touched_rc=1
+    codeowners_touched_state='1'
+    codeowners_touched_dur=$((SECONDS - codeowners_touched_start))
+    return 0
+  fi
+
+  if [[ -L "$gates_bin" || ! -f "$gates_bin" || ! -x "$gates_bin" ]]; then
+    echo "gate: codeowners_touched ERROR: missing or non-executable ${gates_bin}" >&2
+    codeowners_touched_rc=1
+    codeowners_touched_state='1'
+    codeowners_touched_dur=$((SECONDS - codeowners_touched_start))
+    return 0
+  fi
+
+  : > "$ct_err_file"
+  if ct_out=$(env TMPDIR="$gate_scratch/codeowners-tmp" "$timeout_command" --signal=KILL 60s \
+      "$gates_bin" codeowners-touched --clean --repo . --merge-base "$merge_base" 2>"$ct_err_file"); then
+    ct_rc=0
+  else
+    ct_rc=$?
+  fi
+  if [[ "$ct_rc" != 0 ]]; then
+    if [[ -s "$ct_err_file" ]]; then
+      ct_err=$(cat "$ct_err_file")
+      echo "gate: codeowners_touched ERROR (exit ${ct_rc}): ${ct_err}" >&2
+    else
+      echo "gate: codeowners_touched ERROR: acorn-gates codeowners-touched exited ${ct_rc}" >&2
+    fi
+    codeowners_touched_rc="$ct_rc"
+    codeowners_touched_state="$ct_rc"
+    codeowners_touched_dur=$((SECONDS - codeowners_touched_start))
+    return 0
+  fi
+
+  if [[ "$ct_out" == *$'\n'* ]] || [[ ! "$ct_out" =~ $valid_re ]]; then
+    echo "gate: codeowners_touched ERROR: unexpected output format from acorn-gates: ${ct_out}" >&2
+    codeowners_touched_rc=1
+    codeowners_touched_state='1'
+    codeowners_touched_dur=$((SECONDS - codeowners_touched_start))
+    return 0
+  fi
+
+  codeowners_touched_rc=0
+  codeowners_touched_state='0'
+  codeowners_touched_line="gate: ${ct_out}"
+  codeowners_touched_dur=$((SECONDS - codeowners_touched_start))
+  printf '%s\n' "$codeowners_touched_line"
+}
+
 admit_no_comments_for_post() {
   if ! check_nc_cache_dirs require-present; then
     nc_refusal='integrity'
@@ -1862,7 +1974,8 @@ fi
 # fails (Stage 2 skipped) or Stage 2 is killed by its 360s SIGKILL timeout (exit 137),
 # .olean artifacts are incomplete, so all post-verify checks (Regula, intent-check,
 # frame-check, and no-comments) are skipped and the gate fails closed immediately after
-# single-module budget reporting. On non-timeout Stage-2 failures (where Stage 1 built
+# single-module budget and CODEOWNERS-touched reporting (with codeowners_touched itself
+# skipped when Stage 1 fails). On non-timeout Stage-2 failures (where Stage 1 built
 # cleanly), Regula, intent-check, and frame-check still run sequentially for diagnostics
 # while no-comments remains refused.
 #
@@ -1912,6 +2025,7 @@ else
 fi
 
 check_single_module_budget
+check_codeowners_touched
 
 audited=1
 intended=1
