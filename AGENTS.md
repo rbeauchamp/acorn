@@ -424,10 +424,11 @@ proposed head before a pull request opens, runs the same command and, outside
 required-theorems, and strict execution; `lean/AcornTools/Intent.lean`), the
 check of each [registered target](docs/roadmap.md#glossary)'s pinned frame
 (`lean/AcornTools/Frame.lean`), the pinned `no-comments` ratchet check
-(`.no-comments.json`, `comment-ratchet.json`, `lean/no-comments.pin`), and the
-deterministic `gate: codeowners_touched=<count> <paths>` summary check
+(`.no-comments.json`, `comment-ratchet.json`, `lean/no-comments.pin`), plus the
+local deterministic `gate: codeowners_touched=<count> <paths>` summary check
 (`acorn-gates codeowners-touched`); GitHub
-runs the same checks on a pull request's head commit when it is opened or
+runs those verification, Regula, lean-intent, frame, and `no-comments` checks on
+a pull request's head commit when it is opened or
 reopened and at every push to it (`.github/workflows/verify.yml`), bounded by
 explicit job and step `timeout-minutes` limits with per-phase
 `$GITHUB_STEP_SUMMARY` timings and `::warning::` budget alerts. Resolve required checks,

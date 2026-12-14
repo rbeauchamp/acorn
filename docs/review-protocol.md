@@ -93,11 +93,13 @@ that claim no scientific, challenge, or specification-contract result, introduce
 or modify no runtime, learner, or agent numerical default or structural
 constant under `packages/**`, `lean/Acorn/**`, `lean/Entry/**`, or
 `lean/NativeApp/**`, introduce no `"standing_refereed_adr0011"` Band-2
-pre-registration, and touch no Tier-4 `.github/CODEOWNERS` path and no
+pre-registration, and touch no `.github/CODEOWNERS` path (Bucket-1, Bucket-2,
+or narrow Tier-2 study-lifecycle) and no
 [ADR-0012](adr/0012-competence-matched-governance-and-technical-stewardship.md)
 Bucket-1 path or decision—including `docs/mission-contract.md`,
 `docs/architectural-intent.md`, `docs/learned-only-binding.md`,
-`lean/AcornVerif/Intent/**`, admission of new `Acorn.Departure` entries, Grade-3
+`lean/AcornVerif/Intent/**`, `lean/AcornTools/Boundary/Departures/**`,
+admission of new `Acorn.Departure` entries, Grade-3
 knowledge-loss transitions, and Stage-2 Default Baseline Promotion) is an
 ordinary change.
 
@@ -610,7 +612,8 @@ execution of `lean/AcornTools/**` binaries under `./scripts/gate.sh` and hosted
 CI (with all `ADR-0012` Bucket-1 contract/departure paths and Bucket-2 allowlist
 entries now covered in `.github/CODEOWNERS`, verified fail-closed by
 `AcornDocHygiene.checkGovernanceCodeowners`, stripped from
-`"no_surface_fast_path"` `"allow_paths"`, backed by `.no-mistakes.yaml`
+`"no_surface_fast_path"` `"allow_paths"`, backed on immutable meta-governance
+and gate-control paths by `.no-mistakes.yaml`
 `"protected_paths"` effective from the trusted default branch, and surfaced
 deterministically by `./scripts/gate.sh`'s `gate: codeowners_touched` line) are
 explicitly disclosed `"RESIDUAL_IRREDUCIBLE"` / process-audited boundaries bounded by layered

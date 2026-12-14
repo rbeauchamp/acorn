@@ -528,15 +528,8 @@ every promise is one that an organization of one owner and its agents can keep:
   PR-head `lean/AcornTools/**` binaries), and remains
   excluded from `"no_surface_fast_path"` in `.no-mistakes.yaml` so full
   `no-mistakes` LLM Review + LLM Verify always run. Apart from the narrow Tier-2
-  operations under `/docs/studies/` authorized by `ADR-0011` (tripping the
-  one-way `"status": "active"` -> `"status": "frozen"` emergency freeze switch
-  in `docs/studies/autonomous-budget.json` on any governance breach, or adding
-  paired referee-cleared `"standing_refereed_adr0011"` Band-2 pre-registration /
-  verbatim results-closure files under `docs/studies/<slug>/` without mutating
-  completed studies, or 7-gate Class-B dossiers under
-  `docs/studies/class-b/<slug>/`, together with atomic
-  `docs/studies/autonomous-budget.json` counter increments), every
-  `.github/CODEOWNERS` path or governed Bucket-1 path/decision falls either
+  study-lifecycle closures authorized by `ADR-0011` and `ADR-0012` below, every
+  `.github/CODEOWNERS` path or governed Bucket-1 decision falls either
   into Bucket 2's closed allowlist below or, by **fail-closed default**, into
   Bucket 1 (Human Owner Only):
   - **Bucket 1 — Human Owner Only:** [MISSION.md](MISSION.md), confirmed system
@@ -572,7 +565,8 @@ every promise is one that an organization of one owner and its agents can keep:
     `lean/AcornTools/Boundary/Departures/`) are covered in `.github/CODEOWNERS`
     (verified fail-closed with Bucket-1/Bucket-2 disjointness by
     `AcornDocHygiene.checkGovernanceCodeowners`), stripped from
-    `"no_surface_fast_path"` `"allow_paths"`, backed by `.no-mistakes.yaml`
+    `"no_surface_fast_path"` `"allow_paths"`, backed on immutable
+    meta-governance and gate-control paths by `.no-mistakes.yaml`
     `"protected_paths"` (effective from the trusted default branch), and surfaced
     deterministically by `./scripts/gate.sh`'s
     `gate: codeowners_touched=<count> <paths>` summary. Every Bucket-1 change
@@ -676,7 +670,8 @@ every promise is one that an organization of one owner and its agents can keep:
   departure paths and Bucket-2 allowlist entries are covered in
   `.github/CODEOWNERS`, verified fail-closed by
   `AcornDocHygiene.checkGovernanceCodeowners`, stripped from
-  `"no_surface_fast_path"` `"allow_paths"`, backed by `.no-mistakes.yaml`
+  `"no_surface_fast_path"` `"allow_paths"`, backed on immutable meta-governance
+  and gate-control paths by `.no-mistakes.yaml`
   `"protected_paths"` (enforced from the trusted default branch), and surfaced
   deterministically by `./scripts/gate.sh`'s `gate: codeowners_touched` summary
   ([ADR-0011](docs/adr/0011-mechanism-backed-autonomy-and-provenance-budget.md),
