@@ -3,7 +3,7 @@
   "study_id": "cslu-or1-band2-diagnostic",
   "protocol_revision": 1,
   "band": "band2_diagnostic",
-  "status": "pre_registered",
+  "status": "completed",
   "agent_package": "acorn-primitives",
   "subject_packages": [
     "acorn-primitives",
@@ -14,6 +14,20 @@
   "owner_run_authorization": "standing_refereed_adr0011",
   "protocol_file": "docs/studies/cslu-or1-band2-diagnostic/protocol.md",
   "seeds_file": "docs/studies/cslu-or1-band2-diagnostic/seeds.txt",
+  "results_file": "docs/studies/cslu-or1-band2-diagnostic/results.md",
+  "raw_manifest_file": "docs/studies/cslu-or1-band2-diagnostic/raw-manifest.sha256",
+  "cslu_primary_verdict": "OR1-MEMORY-AND-PLASTICITY-CLEARED",
+  "cslu_secondary_flags": [
+    "FALSIFIED-ENCODER",
+    "FALSIFIED-MULTI-STEP-CONTROL"
+  ],
+  "v2_primary_verdict": "OR4-PLASTICITY-CLEARED",
+  "v2_secondary_flags": [
+    "EXPECTED-MEMORY-ABSENT",
+    "FALSIFIED-ENCODER",
+    "FALSIFIED-MULTI-STEP-CONTROL"
+  ],
+  "joint_disposition": "Rule 2 (Cycle 2/2 clearance \u2014 #17 OR-1 empirically grounded alongside OR-4 plasticity, ready for owner checkpoint #606 and CSLU-to-acorn-agent-v2 composition)",
   "seed_count": 20,
   "compute_budget": {
     "max_band2_core_hours": 160,
