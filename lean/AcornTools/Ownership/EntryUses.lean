@@ -66,7 +66,7 @@ def entryUses : Array (Name × Array Name) := #[
   (`AcornTools.OwnershipAudit, #[`AcornOwnershipAudit.compiled]),
   (`AcornTools.Corpus.Main, #[`AcornCorpus.check]),
   (`AcornTools.Gate, #[`AcornGate.verify, `AcornCollisionAudit.run, `AcornUnusedImports.run,
-    `AcornArtifactCache.run, `AcornReplayPreflight.run]),
+    `AcornArtifactCache.run, `AcornReplayPreflight.run, `AcornGate.codeownersTouched]),
   (`AcornTools.Intent, #[`AcornIntentCheck.run]),
   (`AcornTools.Frame, #[`AcornFrameCheck.run]),
   (`AcornTools.ViewerAudit, #[`AcornViewerAudit.run]),

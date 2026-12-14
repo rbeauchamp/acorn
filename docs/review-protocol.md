@@ -54,12 +54,13 @@ its author describes it:
   pre-registration (`"standing_refereed_adr0011"`), or touches any Tier-4
   `.github/CODEOWNERS` path or any
   [ADR-0012](adr/0012-competence-matched-governance-and-technical-stewardship.md)
-  Bucket-1 path or decision—explicitly including non-`.github/CODEOWNERS`
-  Bucket-1 contracts and departure rules (`docs/mission-contract.md`,
-  `docs/architectural-intent.md`, `docs/learned-only-binding.md`, and
-  `lean/AcornVerif/Intent/**`), admission of new `Acorn.Departure` entries,
-  Grade-3 knowledge-loss transitions, and Stage-2 Default Baseline Promotion, as
-  well as Bucket-2 paths under
+  Bucket-1 path or decision—including confirmed contracts and departure rules
+  (`docs/mission-contract.md`, `docs/architectural-intent.md`,
+  `docs/learned-only-binding.md`, `lean/AcornVerif/Intent/**`, and
+  `lean/AcornTools/Boundary/Departures/**`), admission of new `Acorn.Departure`
+  entries, Grade-3 knowledge-loss transitions, and Stage-2 Default Baseline
+  Promotion, as well as Bucket-2 paths and narrow Tier-2 study-lifecycle
+  closures under
   [ADR-0011](adr/0011-mechanism-backed-autonomy-and-provenance-budget.md) and
   [ADR-0012](adr/0012-competence-matched-governance-and-technical-stewardship.md)—gets
   the referee's review (one concise, strictly adversarial independent referee
@@ -92,11 +93,13 @@ that claim no scientific, challenge, or specification-contract result, introduce
 or modify no runtime, learner, or agent numerical default or structural
 constant under `packages/**`, `lean/Acorn/**`, `lean/Entry/**`, or
 `lean/NativeApp/**`, introduce no `"standing_refereed_adr0011"` Band-2
-pre-registration, and touch no Tier-4 `.github/CODEOWNERS` path and no
+pre-registration, and touch no `.github/CODEOWNERS` path (Bucket-1, Bucket-2,
+or narrow Tier-2 study-lifecycle) and no
 [ADR-0012](adr/0012-competence-matched-governance-and-technical-stewardship.md)
 Bucket-1 path or decision—including `docs/mission-contract.md`,
 `docs/architectural-intent.md`, `docs/learned-only-binding.md`,
-`lean/AcornVerif/Intent/**`, admission of new `Acorn.Departure` entries, Grade-3
+`lean/AcornVerif/Intent/**`, `lean/AcornTools/Boundary/Departures/**`,
+admission of new `Acorn.Departure` entries, Grade-3
 knowledge-loss transitions, and Stage-2 Default Baseline Promotion) is an
 ordinary change.
 
@@ -589,7 +592,12 @@ Bucket-1 edits or the attributed cross-family Technical Steward receipt—or
 direct interactive human-owner confirmation recorded at a public GitHub URL—for
 Bucket-2 trusted-base edits, where required by
 [ADR-0012](adr/0012-competence-matched-governance-and-technical-stewardship.md)
-outside `ADR-0011`'s narrow Tier-2 `/docs/studies/` operations).
+outside `ADR-0011`/`ADR-0012`'s narrow Tier-2 study-lifecycle closures—including
+emergency freezes, paired Band-2 / Class-B artifacts under `/docs/studies/`,
+strictly append-only `docs/studies/README.md` index entries, and strictly
+append-only immutable completed-study SHA-256 pin additions in
+`lean/AcornTools/Corpus/Studies.lean` matching already-merged studies on `main`
+with zero edits to existing pins or executable logic).
 
 ## What the protocol does not promise
 
@@ -599,19 +607,16 @@ the target for a first response is in
 that no check of the gate executes, a referee or a reviewer can be wrong, and
 no rule can see whether the three lines of a short review were written after
 reading or copied as a formula. Likewise, single-account shared-credential
-CODEOWNERS enforcement, off-repository local file-drawer completeness, PR-head
+CODEOWNERS enforcement, off-repository local file-drawer completeness, and PR-head
 execution of `lean/AcornTools/**` binaries under `./scripts/gate.sh` and hosted
-CI, and the current `origin/main` `.no-mistakes.yaml` fast-path boundary—under
-which full LLM Verify is mechanically enforced only for `.github/CODEOWNERS`
-paths while the five non-`.github/CODEOWNERS` Bucket-1 contract and departure
-paths (`docs/mission-contract.md`, `docs/architectural-intent.md`,
-`docs/learned-only-binding.md`, `lean/AcornVerif/Intent/**/*.lean`, and
-`lean/AcornVerif/Intent/*.md`) remain on
-`"no_surface_fast_path"` `"allow_paths"` (still covered by full LLM Review,
-exact-head `./scripts/gate.sh`, and mandatory Independent Adversarial Referee
-review) until a post-ratification owner-confirmed `.no-mistakes.yaml` and
-`.github/CODEOWNERS` follow-up PR closes that gap—are explicitly disclosed
-`"RESIDUAL_IRREDUCIBLE"` / process-audited boundaries bounded by layered
+CI (with all `ADR-0012` Bucket-1 contract/departure paths and Bucket-2 allowlist
+entries now covered in `.github/CODEOWNERS`, verified fail-closed by
+`AcornDocHygiene.checkGovernanceCodeowners`, stripped from
+`"no_surface_fast_path"` `"allow_paths"`, backed on immutable meta-governance
+and gate-control paths by `.no-mistakes.yaml`
+`"protected_paths"` effective from the trusted default branch, and surfaced
+deterministically by `./scripts/gate.sh`'s `gate: codeowners_touched` line) are
+explicitly disclosed `"RESIDUAL_IRREDUCIBLE"` / process-audited boundaries bounded by layered
 verification, diff audits against `origin/main`, immutable referee posting, and
 the one-way freeze switch in `docs/studies/autonomous-budget.json`
 ([ADR-0011](adr/0011-mechanism-backed-autonomy-and-provenance-budget.md),

@@ -216,11 +216,11 @@ constant under `packages/**`, `lean/Acorn/**`, `lean/Entry/**`, or
 `lean/NativeApp/**`, introduces a `"standing_refereed_adr0011"` Band-2
 pre-registration, or touches any Tier-4 `.github/CODEOWNERS` path or any
 [ADR-0012](docs/adr/0012-competence-matched-governance-and-technical-stewardship.md)
-Bucket-1 path or decision (explicitly including non-`.github/CODEOWNERS`
-Bucket-1 contracts and departure rules `docs/mission-contract.md`,
-`docs/architectural-intent.md`, `docs/learned-only-binding.md`, and
-`lean/AcornVerif/Intent/**`, plus admission of new `Acorn.Departure` entries,
-Grade-3 knowledge-loss transitions, and Stage-2 Default Baseline Promotion) gets the
+Bucket-1 path or decision (including `docs/mission-contract.md`,
+`docs/architectural-intent.md`, `docs/learned-only-binding.md`,
+`lean/AcornVerif/Intent/**`, `lean/AcornTools/Boundary/Departures/**`,
+admission of new `Acorn.Departure` entries, Grade-3 knowledge-loss
+transitions, and Stage-2 Default Baseline Promotion) gets the
 referee's review (one concise adversarial report invoked via
 [docs/referee-prompt.md](docs/referee-prompt.md) on the exact final head,
 title, and description, or two independent blind referees for a claim of
@@ -301,26 +301,50 @@ comments or duplicating content across guides:
     Class-C promotions, mutating completed studies, Band-3 blind certification
     runs, external releases, visibility/protection changes, spending money, or
     destructive Git history loss), and every `.github/CODEOWNERS` path outside
-    `ADR-0011`'s narrow Tier-2 `/docs/studies/` operations and Bucket 2's closed
-    allowlist below (fail-closed default to Bucket 1). Every Bucket-1 change
-    requires explicit human-owner confirmation at a public GitHub URL, full
-    `no-mistakes` LLM Review + LLM Verify (mechanically enforced on
-    `origin/main` by `.no-mistakes.yaml` only for `.github/CODEOWNERS` paths,
-    while the five non-`.github/CODEOWNERS` Bucket-1 paths
+    `ADR-0011`/`ADR-0012`'s narrow Tier-2 study-lifecycle operations below and
+    Bucket 2's closed allowlist below (fail-closed default to Bucket 1). All
+    Bucket-1 governance, contract, and departure paths (including
     `docs/mission-contract.md`, `docs/architectural-intent.md`,
-    `docs/learned-only-binding.md`, `lean/AcornVerif/Intent/**/*.lean`, and
-    `lean/AcornVerif/Intent/*.md` remain on `"no_surface_fast_path"`
-    `"allow_paths"`—still covered by full LLM Review, exact-head
-    `./scripts/gate.sh`, and mandatory Independent Adversarial Referee
-    review—until a post-ratification owner-confirmed `.no-mistakes.yaml` and
-    `.github/CODEOWNERS` follow-up PR closes that gap), and a fresh-session
-    Independent Adversarial Referee `"accept"`.
+    `docs/learned-only-binding.md`, `lean/AcornVerif/Intent/`, and
+    `lean/AcornTools/Boundary/Departures/`) are covered in `.github/CODEOWNERS`
+    (verified fail-closed with Bucket-1/Bucket-2 disjointness by
+    `AcornDocHygiene.checkGovernanceCodeowners`), stripped from
+    `"no_surface_fast_path"` `"allow_paths"`, backed by `.no-mistakes.yaml`
+    `"protected_paths"` on immutable meta-governance/TCB paths (effective from the
+    trusted default branch), and surfaced deterministically by
+    `./scripts/gate.sh`'s `gate: codeowners_touched=<count> <paths>` summary.
+    Every Bucket-1 change requires explicit human-owner confirmation at a public
+    GitHub URL, full `no-mistakes` LLM Review + LLM Verify, exact-head
+    `./scripts/gate.sh` + hosted CI, and a fresh-session Independent Adversarial
+    Referee `"accept"`.
+  - **Narrow Tier-2 Study-Lifecycle Closures (`ADR-0011`, `ADR-0012`):** Outside
+    Bucket 1 and Bucket 2, emergency freeze flips (`"active"` -> `"frozen"`),
+    paired referee-cleared `"standing_refereed_adr0011"` Band-2 pre-registrations
+    and verbatim results closures (`docs/studies/<slug>/`), 7-gate Class-B
+    dossiers (`docs/studies/class-b/<slug>/`) with atomic
+    `docs/studies/autonomous-budget.json` counter increments, strictly
+    append-only `docs/studies/README.md` index entries, and strictly append-only
+    immutable completed-study SHA-256 pin additions
+    (`AcornStudyAudit.immutableCompletedBand2Pins` /
+    `AcornStudyAudit.immutableLegacySeedPins` in
+    `lean/AcornTools/Corpus/Studies.lean`, matching already-merged studies on
+    `main` while altering zero existing pins or executable logic) proceed
+    without human rubber-stamping while remaining subject to full `no-mistakes`
+    LLM Review + LLM Verify, exact-head `./scripts/gate.sh` (plus
+    `./scripts/verify-host-apps.sh` when `lean/AcornTools/**` is touched),
+    hosted CI, and fresh-session Independent Adversarial Referee `"accept"`.
+    All executable `AcornTools`, `gate.sh`, rule, `.github/CODEOWNERS`,
+    `.no-mistakes.yaml`, and mission-contract changes remain under full
+    Bucket-1/Bucket-2 protection.
   - **Bucket 2 (Cross-Family Technical Stewardship):** Strictly the closed
     allowlist of technical `.github/CODEOWNERS` plumbing below Bucket 1
-    (`lean/AcornTools/**`—including append-only immutable completed-study pin
-    updates in `lean/AcornTools/Corpus/Studies.lean`, excluding admission of new
-    `Acorn.Departure` entries under `lean/AcornTools/Boundary/Departures/**`,
-    `lean/Entry/WireAgent.lean`, `packages/acorn-primitives/lakefile.toml` and
+    (`lean/AcornTools/**`—excluding admission of new `Acorn.Departure` entries
+    under `lean/AcornTools/Boundary/Departures/**`, while strictly append-only
+    immutable completed-study SHA-256 pin additions in
+    `lean/AcornTools/Corpus/Studies.lean` matching already-merged studies on
+    `main` with zero edits to existing pins or executable logic follow the
+    narrow Tier-2 study-lifecycle closure rule above—`lean/Entry/WireAgent.lean`,
+    `packages/acorn-primitives/lakefile.toml` and
     `packages/acorn-agent-v2/lakefile.toml` module-glob wiring preserving
     Regula/float/warning-as-error/pinned-dependency/zero-test-driver settings,
     `lean/ci-packages.pin`, `lean/no-comments.pin`, `docs/prior-art-review.md`,
@@ -333,9 +357,9 @@ comments or duplicating content across guides:
     `lean/AcornVerif/Targets/Layer1V2Certificates.lean`, routine
     `lean/AcornVerif/Landings*` wiring, and `lean/AcornVerif/ChallengeBoard.lean`
     preserving every Bucket-1 invariant)—every unlisted `.github/CODEOWNERS`
-    path outside `ADR-0011`'s narrow Tier-2 `/docs/studies/` operations defaults
+    path outside the narrow Tier-2 study-lifecycle closures above defaults
     fail-closed to Bucket 1 (Human Owner Only; `/docs/studies/` stays strictly
-    partitioned between `ADR-0011` Tier 2 and Bucket 1). Bucket-2 edits require
+    partitioned between `ADR-0011`/`ADR-0012` Tier 2 and Bucket 1). Bucket-2 edits require
     zero Bucket-1 weakening (any weakening or uncertainty fails closed to the
     human owner in plain English), full `no-mistakes` LLM Review + LLM Verify,
     exact-head `./scripts/gate.sh` + hosted CI, an attributed
@@ -399,9 +423,12 @@ proposed head before a pull request opens, runs the same command and, outside
 `./scripts/regula.sh`, lean-intent's three checks (implementation,
 required-theorems, and strict execution; `lean/AcornTools/Intent.lean`), the
 check of each [registered target](docs/roadmap.md#glossary)'s pinned frame
-(`lean/AcornTools/Frame.lean`), and the pinned `no-comments` ratchet check
-(`.no-comments.json`, `comment-ratchet.json`, `lean/no-comments.pin`); GitHub
-runs the same checks on a pull request's head commit when it is opened or
+(`lean/AcornTools/Frame.lean`), the pinned `no-comments` ratchet check
+(`.no-comments.json`, `comment-ratchet.json`, `lean/no-comments.pin`), plus the
+local deterministic `gate: codeowners_touched=<count> <paths>` summary check
+(`acorn-gates codeowners-touched`); GitHub
+runs those verification, Regula, lean-intent, frame, and `no-comments` checks on
+a pull request's head commit when it is opened or
 reopened and at every push to it (`.github/workflows/verify.yml`), bounded by
 explicit job and step `timeout-minutes` limits with per-phase
 `$GITHUB_STEP_SUMMARY` timings and `::warning::` budget alerts. Resolve required checks,
