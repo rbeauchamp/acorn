@@ -1858,8 +1858,13 @@ fi
 # (lean/no-comments.pin). Because no-comments elaborates scoped Lean files, it runs only
 # when ordinary verification succeeded (guaranteeing source admission passed first), after
 # cache-containment, offline SHA-256, and bounded tracked-file admission; when verification
-# failed, no-comments is refused without elaborating un-admitted sources. The Regula audit
-# and the intent and frame checks run even when an earlier step fails.
+# failed, no-comments is refused without elaborating un-admitted sources. When Stage 1
+# fails (Stage 2 skipped) or Stage 2 is killed by its 360s SIGKILL timeout (exit 137),
+# .olean artifacts are incomplete, so all post-verify checks (Regula, intent-check,
+# frame-check, and no-comments) are skipped and the gate fails closed immediately after
+# single-module budget reporting. On non-timeout Stage-2 failures (where Stage 1 built
+# cleanly), Regula, intent-check, and frame-check still run sequentially for diagnostics
+# while no-comments remains refused.
 #
 # Execution topology & deadlines:
 # - Hosted CI (CI=true / GITHUB_ACTIONS=true) keeps exact dedicated-runner deadlines
@@ -1877,6 +1882,7 @@ stage1_state='running'
 stage1_start="$SECONDS"
 step 'verification, stage one'
 stage1_rc=0
+stage2_rc=''
 run_fg_exec_logged "$stage1_log" "$gate_scratch/stage1-tmp" ./scripts/verify.sh build-executing || stage1_rc=$?
 stage1_dur=$((SECONDS - stage1_start))
 stage1_state="$stage1_rc"
@@ -1907,20 +1913,23 @@ fi
 
 check_single_module_budget
 
-audited=0
-intended=0
-framed=0
-commented=0
-nc_jobs=$(detect_nc_jobs)
+audited=1
+intended=1
+framed=1
+commented=1
+nc_jobs=''
 nc_refusal=''
 nc_admitted=0
 nc_admit_rc=0
 post_mode='serial'
-post_wall_state='running'
-post_start="$SECONDS"
+post_wall_state='not reached'
+post_start=''
 
 if [[ "$verified" == 0 && "$is_ci" == 1 ]]; then
   post_mode='overlapped'
+  post_wall_state='running'
+  post_start="$SECONDS"
+  nc_jobs=$(detect_nc_jobs)
   admit_no_comments_for_post
 
   nc_args=(check --jobs "$nc_jobs")
@@ -2140,6 +2149,9 @@ if [[ "$verified" == 0 && "$is_ci" == 1 ]]; then
   fi
 elif [[ "$verified" == 0 ]]; then
   post_mode='serial'
+  post_wall_state='running'
+  post_start="$SECONDS"
+  nc_jobs=$(detect_nc_jobs)
   admit_no_comments_for_post
 
   nc_args=(check --jobs "$nc_jobs")
@@ -2187,7 +2199,32 @@ elif [[ "$verified" == 0 ]]; then
     nc_state="$commented"
     step "no-comments check exited $commented"
   fi
+elif [[ "$stage1_rc" != 0 || "$stage2_rc" == 137 ]]; then
+  if [[ "$stage1_rc" != 0 ]]; then
+    post_skip_state='skipped (stage1 failed)'
+    post_skip_reason="Stage 1 exited $stage1_rc (Stage 2 skipped; .olean artifacts incomplete)"
+  else
+    post_skip_state='skipped (verification timeout)'
+    post_skip_reason="Stage 2 was killed by its 360s SIGKILL timeout (exit 137; .olean artifacts incomplete)"
+  fi
+  post_mode='skipped'
+  nc_refusal='verification'
+  nc_admit_state="$post_skip_state"
+  regula_state="$post_skip_state"
+  intent_state="$post_skip_state"
+  frame_state="$post_skip_state"
+  nc_state="$post_skip_state"
+  post_wall_state="$post_skip_state"
+  audited=1
+  intended=1
+  framed=1
+  commented=1
+  echo "gate: failing fast because ${post_skip_reason}; skipping Regula, lean-intent, frame, and no-comments checks" >&2
+  step "verification exited $verified; skipping post-verify checks (${post_skip_state})"
 else
+  post_mode='serial'
+  post_wall_state='running'
+  post_start="$SECONDS"
   nc_admit_state='skipped'
   step "verification exited $verified; Regula audit"
   regula_state='running'
@@ -2220,8 +2257,10 @@ else
   commented=1
   step 'no-comments check refused (verification failed)'
 fi
-post_wall_dur=$((SECONDS - post_start))
-post_wall_state='0'
+if [[ "$post_wall_state" == 'running' ]]; then
+  post_wall_dur=$((SECONDS - post_start))
+  post_wall_state='0'
+fi
 
 if [[ "$post_checks_status" != 0 ]]; then
   echo "gate: background post-check supervisor exited $post_checks_status" >&2
