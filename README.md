@@ -176,7 +176,7 @@ You can read every design, contract, verification, and research guide without in
 | [docs/referee-prompt.md](docs/referee-prompt.md) | Version-controlled canonical adversarial referee prompt, immutable GitHub verdict posting, and `ADR-0011` audit lenses |
 | [docs/spec-first-pilot.md](docs/spec-first-pilot.md) | Historical pointer to the intent-first specification pilot (`lean/AcornVerif/Intent/`) |
 | [docs/adr/README.md](docs/adr/README.md) | Architecture decision records: durable architectural/contract forks, rejected alternatives, and retired negative-knowledge lessons (including [ADR-0005](docs/adr/0005-rung-1-withdrawal-and-frame-1-retirement.md) and [ADR-0011](docs/adr/0011-mechanism-backed-autonomy-and-provenance-budget.md)) |
-| [docs/studies/](docs/studies) | Immutable pre-registered empirical diagnostic and evaluation studies, protocols, seeds, raw observations, manifests, Class-B dossiers, and [autonomous-budget.json](docs/studies/autonomous-budget.json) |
+| [docs/studies/README.md](docs/studies/README.md) | Immutable pre-registered empirical diagnostic and evaluation studies, protocols, seeds, raw observations, manifests, Class-B dossiers, and [autonomous-budget.json](docs/studies/autonomous-budget.json) |
 | [AGENTS.md](AGENTS.md), [CONTRIBUTING.md](CONTRIBUTING.md), [GOVERNANCE.md](GOVERNANCE.md) | Proof-first engineering rules, pull request workflow, zero-run discipline, and repository governance |
 
 ## Lean package layout

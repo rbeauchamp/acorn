@@ -121,7 +121,19 @@ structure LegacySeedRecord where
     seedCount := 20
     evaluatedCommit := "692dd2aa4084062199c637b54edb64b71843e839"
     seedsSha256 := "52c91fbc7f260ed8f5ee3352c25b6ff0ccdbc22f1b5ae53f85f51913dbfc0241"
-    rawManifestSha256 := "87a50a8c7b39ed34c316e4611c755166a720e3bfdeba1d565d4e24f0b1a37da1" }
+    rawManifestSha256 := "87a50a8c7b39ed34c316e4611c755166a720e3bfdeba1d565d4e24f0b1a37da1" },
+  { studyId := "v2-or4-band2-diagnostic"
+    protocolRevision := 1
+    seedCount := 20
+    evaluatedCommit := "28d66db71c1e6df65fb10507d56b654562e4b074"
+    seedsSha256 := "e120b3a2bae767763641bf7e53c514c20290c3f223b8f6757c4ac0216563c0f7"
+    rawManifestSha256 := "b3da8c457fa6bee1799ff3b0ed263a04c37beaf47d1e9e0acf2ed7f81a0b788d" },
+  { studyId := "cslu-or1-band2-diagnostic"
+    protocolRevision := 1
+    seedCount := 20
+    evaluatedCommit := "a74409739c67bdf83a78908c486647f7104421ac"
+    seedsSha256 := "b0538333ef633b67fae4c673a2b30b5dbfe119365de5b0a70a3712ef1013b3fe"
+    rawManifestSha256 := "16cf041f3cf48405645837a2309afdf508d3e70f69868a8bc866d39fc592d58e" }
 ]
 
 @[expose] def immutableLegacySeedPins : List LegacySeedPin := [
@@ -767,6 +779,7 @@ def check (tracked : Array String) (repoRoot : System.FilePath := ".") : IO Unit
     throw (IO.userError "study-audit: SHA-256 startup self-check failed")
   let trackedSet : Std.HashSet String := tracked.foldl (fun s p => s.insert p) {}
   let budgetRel := "docs/studies/autonomous-budget.json"
+  let indexRel := "docs/studies/README.md"
   unless trackedSet.contains budgetRel do
     throw (IO.userError s!"study-audit: missing required tracked file {budgetRel}")
   let budgetJson ← IO.ofExcept (Json.parse (← IO.FS.readFile (repoRoot / budgetRel)))
@@ -778,7 +791,7 @@ def check (tracked : Array String) (repoRoot : System.FilePath := ".") : IO Unit
   let mut classBFilesBySlug : Std.HashMap String (Array String) := {}
   for path in tracked do
     if path.startsWith "docs/studies/" then
-      if path == budgetRel then
+      if path == budgetRel || path == indexRel then
         pure ()
       else
         let parts := path.splitOn "/"
