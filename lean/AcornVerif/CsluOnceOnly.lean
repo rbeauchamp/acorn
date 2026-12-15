@@ -1065,4 +1065,8 @@ theorem csluWireFactory_zeroObs_foundation :
     AcornVerif.V2.CsluFoundation.CsluZeroObsFoundationCertified :=
   AcornVerif.V2.CsluFoundation.csluWireFactory_zeroObs_foundation_certified
 
+theorem csluWireFactory_regimeShift_foundation :
+    AcornVerif.V2.CsluFoundation.CsluRegimeShiftFoundationCertified :=
+  AcornVerif.V2.CsluFoundation.csluWireFactory_regimeShift_foundation_certified
+
 end AcornVerif.CsluOnceOnly
