@@ -1,7 +1,7 @@
 module
 
 public import AcornContractsVerif.OnceOnly
-public import AcornVerif.CsluContracts
+public import AcornVerif.CsluWellFormed
 public import AcornVerif.Intent.Cslu
 public import AcornVerif.Intent.R2A2CapImplBeta
 public import AcornVerif.PortableActivationError
