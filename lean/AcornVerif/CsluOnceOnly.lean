@@ -3,6 +3,7 @@ module
 public import AcornContractsVerif.OnceOnly
 public import AcornVerif.CsluContracts
 public import AcornVerif.Intent.CsluImplTwoStep
+public import AcornVerif.V2.CsluFoundation
 
 @[expose] public section
 
@@ -1059,5 +1060,9 @@ theorem csluWireFactory_onceOnly_certified :
       cslu_directCountUpTo_le_one w seed horizon site experience,
     fun w seed horizon _ hlt =>
       cslu_directCountUpTo_eq_one w seed horizon hlt⟩
+
+theorem csluWireFactory_zeroObs_and_regimeShift_foundation :
+    AcornVerif.V2.CsluFoundation.CsluFoundationCertified :=
+  AcornVerif.V2.CsluFoundation.csluWireFactory_zeroObs_and_regimeShift_certified
 
 end AcornVerif.CsluOnceOnly
