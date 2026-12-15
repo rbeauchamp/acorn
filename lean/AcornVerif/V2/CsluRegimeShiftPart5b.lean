@@ -2,6 +2,7 @@ module
 
 public import AcornVerif.V2.CsluRegimeShiftPart3
 public import AcornVerif.V2.CsluRegimeShiftPart4
+public import AcornVerif.V2.CsluRegimeShiftPart5a1
 public import AcornVerif.V2.CsluRegimeShiftPart5a
 
 @[expose] public section

@@ -1,6 +1,6 @@
 module
 
-public import AcornVerif.V2.CsluZeroObsPart2a
+public import AcornVerif.V2.CsluBridgePart1a
 
 @[expose] public section
 

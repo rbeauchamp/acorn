@@ -1,8 +1,10 @@
 module
 
-public import AcornVerif.V2.CsluBridgePart3a
+public import AcornVerif.V2.CsluBridgePart2
+public import AcornVerif.V2.CsluZeroObsPart1b
+public import AcornVerif.V2.CsluZeroObsPart1c
 public import AcornVerif.V2.CsluZeroObsPart3a
-public import AcornVerif.V2.CsluZeroObsPart3
+public import AcornVerif.V2.CsluZeroObsPart3b
 
 @[expose] public section
 

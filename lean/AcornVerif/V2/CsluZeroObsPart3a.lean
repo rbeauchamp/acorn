@@ -1,6 +1,6 @@
 module
 
-public import AcornVerif.V2.CsluZeroObsPart2a
+public import AcornVerif.V2.CsluZeroObsPart1a
 public import AcornVerif.Intent.CsluImplScale
 
 @[expose] public section
