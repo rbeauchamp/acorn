@@ -19,6 +19,7 @@ public import AcornVerif.V2.CsluPerceivingSelectPart2a
 public import AcornVerif.V2.CsluPerceivingSelectPart2b
 public import AcornVerif.V2.CsluPerceivingSelect
 public import AcornVerif.V2.CsluPerceivingStepsPart3
+public import AcornVerif.V2.CsluPerceivingStepsPart6
 
 @[expose] public section
 
@@ -444,5 +445,32 @@ theorem csluWireFactory_perceiving_steps01_foundation_certified :
      let h1 := CsluPerceivingSteps.perc_step0 seed
      let h2 := CsluPerceivingSteps.perc_step1 seed _ rPos _ h1
      ⟨h1, h2.1, h2.2⟩⟩
+
+def CsluPerceivingSteps02FoundationCertified : Prop :=
+  CsluPerceivingSteps01FoundationCertified ∧
+  (∀ (seed : UInt64) (rPos : Bool),
+    let w := AgentV2PerceivingFrame2Worlds.perceivingProbeWireInterface
+    let p0 := AgentV2PerceivingFrame2Worlds.perceivingProbePercept
+      AgentV2PerceivingFrame2Worlds.perceivingPlusObs
+      (ActionMask.all AgentV2PerceivingFrame2Worlds.perceivingProbeInterface.maxActions)
+      Binary32.zero
+    let r1 := Acorn.Cslu.csluWireFactory.step w (Acorn.Cslu.csluWireFactory.init w seed) p0
+    let rew := if rPos then Binary32.one else AgentV2PerceivingFrame2Worlds.perceivingNegOne32
+    let p1 := AgentV2PerceivingFrame2Worlds.perceivingProbePercept
+      AgentV2PerceivingFrame2Worlds.perceivingMinusObs (singletonMask2 (otherFin2 r1.1)) rew
+    let r2 := Acorn.Cslu.csluWireFactory.step w r1.2 p1
+    let p2 := AgentV2PerceivingFrame2Worlds.perceivingProbePercept
+      AgentV2PerceivingFrame2Worlds.perceivingEmptyObs (singletonMask2 (otherFin2 r1.1)) rew
+    let r3 := Acorn.Cslu.csluWireFactory.step w r2.2 p2
+    r3.1 = otherFin2 r1.1 ∧
+    CsluPerceiving.PercInv3 seed r1.1 rPos r3.2)
+
+theorem csluWireFactory_perceiving_steps02_foundation_certified :
+    CsluPerceivingSteps02FoundationCertified :=
+  ⟨csluWireFactory_perceiving_steps01_foundation_certified,
+   fun seed rPos =>
+     let h1 := CsluPerceivingSteps.perc_step0 seed
+     let h2 := CsluPerceivingSteps.perc_step1 seed _ rPos _ h1
+     CsluPerceivingSteps.perc_step2 seed _ rPos _ h2.2⟩
 
 end AcornVerif.V2.CsluFoundation
