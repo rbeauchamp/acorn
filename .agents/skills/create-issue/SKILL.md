@@ -36,7 +36,7 @@ Before drafting or publishing any Acorn issue, enforce the
    closing PR), zero frozen v0 or withdrawn Rung-1 expansion, zero hot-gate
    re-coupling or unexplained Mathlib/CI regression, Phase-0 clearance before
    `> 500` lines of discovery Lean and blind specification read-back before
-   stacking proofs on unconfirmed contracts, closure-first priority with active
+   stacking proofs on new or edited contracts, closure-first priority with active
    non-security WIP `<= 6`, and Band 1/2/3 balance.
 3. Keep `tier:3-auxiliary` low-priority (prefer `tier:1-mission` and
    quantified-ROI `tier:2-multiplier` unless an auxiliary fix is genuinely
