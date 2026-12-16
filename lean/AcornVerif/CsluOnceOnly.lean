@@ -1069,4 +1069,8 @@ theorem csluWireFactory_regimeShift_foundation :
     AcornVerif.V2.CsluFoundation.CsluRegimeShiftFoundationCertified :=
   AcornVerif.V2.CsluFoundation.csluWireFactory_regimeShift_foundation_certified
 
+theorem csluWireFactory_perceiving_core_foundation :
+    AcornVerif.V2.CsluFoundation.CsluPerceivingCoreFoundationCertified :=
+  AcornVerif.V2.CsluFoundation.csluWireFactory_perceiving_core_foundation_certified
+
 end AcornVerif.CsluOnceOnly
