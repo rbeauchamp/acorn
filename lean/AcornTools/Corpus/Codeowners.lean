@@ -17,13 +17,13 @@ namespace AcornDocHygiene
 @[expose] def endsWithChars (sfx cs : List Char) : Bool :=
   startsWithChars sfx.reverse cs.reverse
 
-@[expose] def docsDirChars : List Char := "docs".toList
+@[expose] def docsDirChars : List Char := ['d', 'o', 'c', 's']
 
-@[expose] def adrDirChars : List Char := "adr".toList
+@[expose] def adrDirChars : List Char := ['a', 'd', 'r']
 
-@[expose] def mdExtChars : List Char := ".md".toList
+@[expose] def mdExtChars : List Char := ['.', 'm', 'd']
 
-@[expose] def markdownExtChars : List Char := ".markdown".toList
+@[expose] def markdownExtChars : List Char := ['.', 'm', 'a', 'r', 'k', 'd', 'o', 'w', 'n']
 
 @[expose] def isMarkdownFileChars (name : List Char) : Bool :=
   let lower := name.map toAsciiLower
@@ -301,13 +301,23 @@ private def containsSublistChars (needle : List Char) : List Char → Bool
   | [] => needle.isEmpty
   | c :: rest => startsWithChars needle (c :: rest) || containsSublistChars needle rest
 
+private def adrSlashChars : List Char := ['a', 'd', 'r', '/']
+
+private def slashAdrSlashChars : List Char := ['/', 'a', 'd', 'r', '/']
+
+private def bslashAdrBslashChars : List Char := ['\\', 'a', 'd', 'r', '\\']
+
+private def adrPct2fChars : List Char := ['a', 'd', 'r', '%', '2', 'f']
+
+private def pct2fAdrChars : List Char := ['%', '2', 'f', 'a', 'd', 'r']
+
 private def mentionsAdrChars (cs : List Char) : Bool :=
   let lower := cs.map toAsciiLower
-  startsWithChars "adr/".toList lower ||
-    containsSublistChars "/adr/".toList lower ||
-    containsSublistChars "\\adr\\".toList lower ||
-    containsSublistChars "adr%2f".toList lower ||
-    containsSublistChars "%2fadr".toList lower
+  startsWithChars adrSlashChars lower ||
+    containsSublistChars slashAdrSlashChars lower ||
+    containsSublistChars bslashAdrBslashChars lower ||
+    containsSublistChars adrPct2fChars lower ||
+    containsSublistChars pct2fAdrChars lower
 
 private def hasUriScheme : List Char → Bool
   | [] => false
@@ -395,9 +405,12 @@ private def extractAdrTargetsLoop :
       let nextSeen := if seen.contains targetSegs then seen else targetSegs :: seen
       extractAdrTargetsLoop rest nextSeen
 
-private def extractReviewProtocolAdrTargets (text : String) :
+private def parseCodeownersChars (chars : List Char) : Except String (List CodeownersPattern) :=
+  parseCodeownersLinesLoop (splitOnChar '\n' chars) 1 []
+
+private def extractReviewProtocolAdrTargetsChars (chars : List Char) :
     Except String (List (List (List Char))) :=
-  match scanMarkdownLines "docs/review-protocol.md" text with
+  match scanMarkdownLoop "docs/review-protocol.md" (splitOnChar '\n' chars) 1 none false [] with
   | .error msg => .error msg
   | .ok scanned =>
     match extractInlineBlocksLoop scanned [] [] with
@@ -406,6 +419,13 @@ private def extractReviewProtocolAdrTargets (text : String) :
       match extractRefLinksLoop scanned false [] with
       | .error msg => .error msg
       | .ok refLinks => extractAdrTargetsLoop (inlineLinks ++ refLinks) []
+
+private def extractReviewProtocolAdrTargets (text : String) :
+    Except String (List (List (List Char))) :=
+  extractReviewProtocolAdrTargetsChars text.toList
+
+private theorem extractReviewProtocolAdrTargets_eq_chars (text : String) :
+    extractReviewProtocolAdrTargets text = extractReviewProtocolAdrTargetsChars text.toList := rfl
 
 private def checkCodeownersTrackedRules (trackedSegs : List (List (List Char))) :
     List CodeownersPattern → Except String Unit
@@ -427,12 +447,15 @@ private def checkAdrTargetsCovered (trackedSegs : List (List (List Char)))
     else
       .error s!".github/CODEOWNERS: linked review-protocol ADR is uncovered: {joinSlashChars targetSegs}"
 
-private def reviewProtocolSegs : List (List Char) :=
-  [docsDirChars, "review-protocol.md".toList]
+private def reviewProtocolNameChars : List Char :=
+  ['r', 'e', 'v', 'i', 'e', 'w', '-', 'p', 'r', 'o', 't', 'o', 'c', 'o', 'l', '.', 'm', 'd']
 
-private def checkCodeownersSegs (trackedSegs : List (List (List Char))) (codeowners : String)
-    (reviewProtocol : String) : Except String Unit :=
-  match parseCodeowners codeowners with
+private def reviewProtocolSegs : List (List Char) :=
+  [docsDirChars, reviewProtocolNameChars]
+
+private def checkCodeownersSegsChars (trackedSegs : List (List (List Char)))
+    (codeownersChars reviewProtocolChars : List Char) : Except String Unit :=
+  match parseCodeownersChars codeownersChars with
   | .error msg => .error msg
   | .ok rules =>
     match checkCodeownersTrackedRules trackedSegs rules with
@@ -443,18 +466,46 @@ private def checkCodeownersSegs (trackedSegs : List (List (List Char))) (codeown
       else if !(rules.any fun r => matchesCodeownersPattern r reviewProtocolSegs) then
         .error ".github/CODEOWNERS: docs/review-protocol.md is uncovered by CODEOWNERS"
       else
-        match extractReviewProtocolAdrTargets reviewProtocol with
+        match extractReviewProtocolAdrTargetsChars reviewProtocolChars with
         | .error msg => .error msg
         | .ok adrTargets => checkAdrTargetsCovered trackedSegs rules adrTargets
+
+private def checkCodeownersSegs (trackedSegs : List (List (List Char))) (codeowners : String)
+    (reviewProtocol : String) : Except String Unit :=
+  checkCodeownersSegsChars trackedSegs codeowners.toList reviewProtocol.toList
+
+private theorem checkCodeownersSegs_eq_chars (trackedSegs : List (List (List Char)))
+    (codeowners reviewProtocol : String) :
+    checkCodeownersSegs trackedSegs codeowners reviewProtocol =
+      checkCodeownersSegsChars trackedSegs codeowners.toList reviewProtocol.toList := rfl
 
 def checkCodeownersCore (tracked : List String) (codeowners : String)
     (reviewProtocol : String) : Except String Unit :=
   checkCodeownersSegs (tracked.map fun path => splitOnChar '/' path.toList) codeowners reviewProtocol
 
+private theorem checkCodeownersCore_eq_chars (tracked : List String)
+    (codeowners reviewProtocol : String) :
+    checkCodeownersCore tracked codeowners reviewProtocol =
+      checkCodeownersSegsChars (tracked.map fun path => splitOnChar '/' path.toList)
+        codeowners.toList reviewProtocol.toList := rfl
+
 private def matchRuleTest (pat path : String) : Bool :=
   match parseCodeownersPattern 1 pat.toList with
   | .ok rule => matchesCodeownersPattern rule (splitOnChar '/' path.toList)
   | .error _ => false
+
+private theorem selfCheck_codeowners_charConstants :
+    String.ofList docsDirChars = "docs" ∧
+    String.ofList adrDirChars = "adr" ∧
+    String.ofList mdExtChars = ".md" ∧
+    String.ofList markdownExtChars = ".markdown" ∧
+    String.ofList adrSlashChars = "adr/" ∧
+    String.ofList slashAdrSlashChars = "/adr/" ∧
+    String.ofList bslashAdrBslashChars = "\\adr\\" ∧
+    String.ofList adrPct2fChars = "adr%2f" ∧
+    String.ofList pct2fAdrChars = "%2fadr" ∧
+    String.ofList reviewProtocolNameChars = "review-protocol.md" :=
+  ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 private theorem selfCheck_codeowners_valid_and_stale :
     let tracked := ["a/x.sh", "docs/review-protocol.md", "docs/adr/5.md", "docs/adr/7.md"]
@@ -462,13 +513,39 @@ private theorem selfCheck_codeowners_valid_and_stale :
     let coValid := "# c\r\n/a/ @u\r\n/docs/review-protocol.md @u @o/t # n\n/docs/adr/5.md @u\n/docs/adr/7.md e@a.b"
     (checkCodeownersCore tracked coValid proto).isOk = true ∧
     (checkCodeownersCore tracked "/docs/adr/9.md @u" proto).isOk = false := by
-  decide
+  dsimp only
+  have hT1 : ("a/x.sh").toList = ['a', '/', 'x', '.', 's', 'h'] := String.toList_ofList
+  have hT2 : ("docs/review-protocol.md").toList = docsDirChars ++ '/' :: reviewProtocolNameChars :=
+    String.toList_ofList
+  have hT3 : ("docs/adr/5.md").toList = docsDirChars ++ '/' :: adrDirChars ++ ['/', '5', '.', 'm', 'd'] :=
+    String.toList_ofList
+  have hT4 : ("docs/adr/7.md").toList = docsDirChars ++ '/' :: adrDirChars ++ ['/', '7', '.', 'm', 'd'] :=
+    String.toList_ofList
+  have hProto : ("[5](adr/5.md#d) [7](./adr/7.md \"t\")").toList =
+      ['[', '5', ']', '('] ++ adrSlashChars ++ ['5', '.', 'm', 'd', '#', 'd', ')', ' ', '[', '7', ']', '(', '.', '/'] ++
+        adrSlashChars ++ ['7', '.', 'm', 'd', ' ', '"', 't', '"', ')'] :=
+    String.toList_ofList
+  have hCoValid :
+      ("# c\r\n/a/ @u\r\n/docs/review-protocol.md @u @o/t # n\n/docs/adr/5.md @u\n/docs/adr/7.md e@a.b").toList =
+        ['#', ' ', 'c', '\r', '\n', '/', 'a', '/', ' ', '@', 'u', '\r', '\n', '/'] ++
+          docsDirChars ++ '/' :: reviewProtocolNameChars ++
+          [' ', '@', 'u', ' ', '@', 'o', '/', 't', ' ', '#', ' ', 'n', '\n', '/'] ++
+          docsDirChars ++ '/' :: adrDirChars ++ ['/', '5', '.', 'm', 'd', ' ', '@', 'u', '\n', '/'] ++
+          docsDirChars ++ '/' :: adrDirChars ++ ['/', '7', '.', 'm', 'd', ' ', 'e', '@', 'a', '.', 'b'] :=
+    String.toList_ofList
+  have hCoStale : ("/docs/adr/9.md @u").toList =
+      '/' :: docsDirChars ++ '/' :: adrDirChars ++ ['/', '9', '.', 'm', 'd', ' ', '@', 'u'] :=
+    String.toList_ofList
+  rw [checkCodeownersCore_eq_chars, checkCodeownersCore_eq_chars,
+    List.map_cons, List.map_cons, List.map_cons, List.map_cons, List.map_nil,
+    hT1, hT2, hT3, hT4, hProto, hCoValid, hCoStale]
+  decide +kernel
 
 private theorem selfCheck_codeowners_uncovered_adr :
     let trackedSegs := [
       reviewProtocolSegs,
-      [docsDirChars, adrDirChars, "5.md".toList],
-      [docsDirChars, adrDirChars, "7.md".toList]
+      [docsDirChars, adrDirChars, ['5', '.', 'm', 'd']],
+      [docsDirChars, adrDirChars, ['7', '.', 'm', 'd']]
     ]
     (checkCodeownersSegs trackedSegs "/docs/review-protocol.md @u\n/docs/adr/5.md @u"
       "[7](adr/7.md)").isOk = false ∧
@@ -476,7 +553,29 @@ private theorem selfCheck_codeowners_uncovered_adr :
     (checkCodeownersSegs trackedSegs "/docs/adr/ @u" "").isOk = false ∧
     (checkCodeownersSegs trackedSegs "/docs/review-protocol.md @u\n/docs/adr/ @u"
       "[9](adr/9.md)").isOk = false := by
-  decide
+  dsimp only
+  have hC1 : ("/docs/review-protocol.md @u\n/docs/adr/5.md @u").toList =
+      '/' :: docsDirChars ++ '/' :: reviewProtocolNameChars ++ [' ', '@', 'u', '\n', '/'] ++
+        docsDirChars ++ '/' :: adrDirChars ++ ['/', '5', '.', 'm', 'd', ' ', '@', 'u'] :=
+    String.toList_ofList
+  have hC2 : ("docs/* @u").toList = docsDirChars ++ ['/', '*', ' ', '@', 'u'] :=
+    String.toList_ofList
+  have hC3 : ("/docs/adr/ @u").toList = '/' :: docsDirChars ++ '/' :: adrDirChars ++ ['/', ' ', '@', 'u'] :=
+    String.toList_ofList
+  have hC4 : ("/docs/review-protocol.md @u\n/docs/adr/ @u").toList =
+      '/' :: docsDirChars ++ '/' :: reviewProtocolNameChars ++ [' ', '@', 'u', '\n', '/'] ++
+        docsDirChars ++ '/' :: adrDirChars ++ ['/', ' ', '@', 'u'] :=
+    String.toList_ofList
+  have hP7 : ("[7](adr/7.md)").toList = ['[', '7', ']', '('] ++ adrSlashChars ++ ['7', '.', 'm', 'd', ')'] :=
+    String.toList_ofList
+  have hP5 : ("[5](adr/5.md)").toList = ['[', '5', ']', '('] ++ adrSlashChars ++ ['5', '.', 'm', 'd', ')'] :=
+    String.toList_ofList
+  have hP9 : ("[9](adr/9.md)").toList = ['[', '9', ']', '('] ++ adrSlashChars ++ ['9', '.', 'm', 'd', ')'] :=
+    String.toList_ofList
+  rw [checkCodeownersSegs_eq_chars, checkCodeownersSegs_eq_chars,
+    checkCodeownersSegs_eq_chars, checkCodeownersSegs_eq_chars,
+    hC1, hC2, hC3, hC4, hP7, hP5, hP9, String.toList_empty]
+  decide +kernel
 
 private theorem selfCheck_codeowners_pattern_matching :
     matchRuleTest "/a/" "a/x" = true ∧
@@ -496,7 +595,7 @@ private theorem selfCheck_codeowners_pattern_matching :
     matchRuleTest "**/a" "d/a/5" = true ∧
     matchRuleTest "*.md" "d/5.md" = true ∧
     matchRuleTest "*" "a/b" = true := by
-  decide
+  decide +kernel
 
 private theorem selfCheck_codeowners_parse_refusals :
     (parseCodeowners "# c").isOk = false ∧
@@ -511,23 +610,61 @@ private theorem selfCheck_codeowners_parse_refusals :
     (parseCodeowners "/a//b @u").isOk = false ∧
     (parseCodeowners "/a/../b @u").isOk = false ∧
     (parseCodeowners "/a/**/ @u").isOk = false := by
-  decide
+  decide +kernel
 
 private theorem selfCheck_codeowners_link_extraction :
-    let adr := fun n : String => [docsDirChars, adrDirChars, n.toList]
+    let adr := fun n : List Char => [docsDirChars, adrDirChars, n]
     (extractReviewProtocolAdrTargets
       "[g](https://a/adr/9.md)`[x](adr/f.md)`\n```\n[y](adr/c.md)\n```\n<!--[z](adr/h.md)-->").toOption =
       some [] ∧
     (extractReviewProtocolAdrTargets
       "[1](../docs/adr/1.md#s)[1](adr/1.md)[2](/docs/adr/2.md)[3](<adr/3.md>)\n[e]:\n[r]:\n  adr/4.md").toOption =
-      some [adr "1.md", adr "2.md", adr "3.md", adr "4.md"] ∧
+      some [adr ['1', '.', 'm', 'd'], adr ['2', '.', 'm', 'd'], adr ['3', '.', 'm', 'd'], adr ['4', '.', 'm', 'd']] ∧
     (extractReviewProtocolAdrTargets "p `\n\n[5](adr/5.md)\n\nq `").toOption =
-      some [adr "5.md"] ∧
+      some [adr ['5', '.', 'm', 'd']] ∧
     (extractReviewProtocolAdrTargets "[B](adr//5.md)").isOk = false ∧
     (extractReviewProtocolAdrTargets "[B](adr/5%20.md)").isOk = false ∧
     (extractReviewProtocolAdrTargets "[B](ADR/5.md)").isOk = false ∧
     (extractReviewProtocolAdrTargets "[B](adr/5.md").isOk = false := by
-  decide
+  dsimp only
+  have h1 :
+      ("[g](https://a/adr/9.md)`[x](adr/f.md)`\n```\n[y](adr/c.md)\n```\n<!--[z](adr/h.md)-->").toList =
+        ['[', 'g', ']', '(', 'h', 't', 't', 'p', 's', ':', '/', '/', 'a'] ++ slashAdrSlashChars ++
+          ['9', '.', 'm', 'd', ')', '`', '[', 'x', ']', '('] ++ adrSlashChars ++
+          ['f', '.', 'm', 'd', ')', '`', '\n', '`', '`', '`', '\n', '[', 'y', ']', '('] ++ adrSlashChars ++
+          ['c', '.', 'm', 'd', ')', '\n', '`', '`', '`', '\n', '<', '!', '-', '-', '[', 'z', ']', '('] ++
+          adrSlashChars ++ ['h', '.', 'm', 'd', ')', '-', '-', '>'] :=
+    String.toList_ofList
+  have h2 :
+      ("[1](../docs/adr/1.md#s)[1](adr/1.md)[2](/docs/adr/2.md)[3](<adr/3.md>)\n[e]:\n[r]:\n  adr/4.md").toList =
+        ['[', '1', ']', '(', '.', '.', '/'] ++ docsDirChars ++ '/' :: adrDirChars ++
+          ['/', '1', '.', 'm', 'd', '#', 's', ')', '[', '1', ']', '('] ++ adrSlashChars ++
+          ['1', '.', 'm', 'd', ')', '[', '2', ']', '(', '/'] ++ docsDirChars ++ '/' :: adrDirChars ++
+          ['/', '2', '.', 'm', 'd', ')', '[', '3', ']', '(', '<'] ++ adrSlashChars ++
+          ['3', '.', 'm', 'd', '>', ')', '\n', '[', 'e', ']', ':', '\n', '[', 'r', ']', ':', '\n', ' ', ' '] ++
+          adrSlashChars ++ ['4', '.', 'm', 'd'] :=
+    String.toList_ofList
+  have h3 : ("p `\n\n[5](adr/5.md)\n\nq `").toList =
+      ['p', ' ', '`', '\n', '\n', '[', '5', ']', '('] ++ adrSlashChars ++
+        ['5', '.', 'm', 'd', ')', '\n', '\n', 'q', ' ', '`'] :=
+    String.toList_ofList
+  have h4 : ("[B](adr//5.md)").toList =
+      ['[', 'B', ']', '('] ++ adrSlashChars ++ ['/', '5', '.', 'm', 'd', ')'] :=
+    String.toList_ofList
+  have h5 : ("[B](adr/5%20.md)").toList =
+      ['[', 'B', ']', '('] ++ adrSlashChars ++ ['5', '%', '2', '0', '.', 'm', 'd', ')'] :=
+    String.toList_ofList
+  have h6 : ("[B](ADR/5.md)").toList =
+      ['[', 'B', ']', '(', 'A', 'D', 'R', '/', '5', '.', 'm', 'd', ')'] :=
+    String.toList_ofList
+  have h7 : ("[B](adr/5.md").toList =
+      ['[', 'B', ']', '('] ++ adrSlashChars ++ ['5', '.', 'm', 'd'] :=
+    String.toList_ofList
+  rw [extractReviewProtocolAdrTargets_eq_chars, extractReviewProtocolAdrTargets_eq_chars,
+    extractReviewProtocolAdrTargets_eq_chars, extractReviewProtocolAdrTargets_eq_chars,
+    extractReviewProtocolAdrTargets_eq_chars, extractReviewProtocolAdrTargets_eq_chars,
+    extractReviewProtocolAdrTargets_eq_chars, h1, h2, h3, h4, h5, h6, h7]
+  decide +kernel
 
 private theorem selfCheck_codeowners_touched :
     let baseCo := "/d/m @u\n/s/ @u\n"
@@ -544,6 +681,6 @@ private theorem selfCheck_codeowners_touched :
     (filterCodeownersTouched [baseCo] ["../x"]).isOk = false ∧
     (filterCodeownersTouched [baseCo] ["/s/g"]).isOk = false ∧
     (filterCodeownersTouched [baseCo] ["s/a b"]).isOk = false := by
-  decide
+  decide +kernel
 
 end AcornDocHygiene
