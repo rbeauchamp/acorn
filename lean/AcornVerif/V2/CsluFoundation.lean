@@ -23,6 +23,8 @@ public import AcornVerif.V2.CsluPerceivingStepsPart6
 public import AcornVerif.V2.CsluPerceivingSteps
 public import AcornVerif.V2.CsluPerceivingStep4
 public import AcornVerif.V2.CsluPerceiving
+public import AcornVerif.V2.CsluStreamPerceiving
+public import AcornVerif.V2.CsluStreamRegimeShift
 
 @[expose] public section
 
@@ -540,5 +542,58 @@ theorem csluWireFactory_perceiving_foundation_certified :
    CsluPerceiving.csluDefaultProbeSeedDist_failProb5_le,
    fun seed hNoExp idx π σ =>
      CsluPerceiving.csluWireFactory_perceiving_joint_solves seed hNoExp idx π σ⟩
+
+def CsluStreamFoundationCertified : Prop :=
+  CsluPerceivingFoundationCertified ∧
+  (∀ t2 : Fin 2,
+    let w := CsluStreamPerceiving.percW
+    let maskAll := ActionMask.all AgentV2PerceivingFrame2Worlds.perceivingProbeInterface.maxActions
+    let pE := CsluStreamPerceiving.percPercept
+      AgentV2PerceivingFrame2Worlds.perceivingEmptyObs maskAll Binary32.zero
+    let r0 := Acorn.Cslu.csluWireFactory.init w 0
+    let s0 := Acorn.Cslu.csluWireFactory.step w r0 pE
+    let s1 := Acorn.Cslu.csluWireFactory.step w s0.2 pE
+    let s2 := Acorn.Cslu.csluWireFactory.step w s1.2 pE
+    let a2 := s2.1
+    let rew3 := if a2 == t2 then Binary32.one else Binary32.one.negate
+    let p3 := CsluStreamPerceiving.percPercept
+      AgentV2PerceivingFrame2Worlds.perceivingEmptyObs (singletonMask2 a2) rew3
+    let s3 := Acorn.Cslu.csluWireFactory.step w s2.2 p3
+    let s4 := Acorn.Cslu.csluWireFactory.step w s3.2 pE
+    let p5 := CsluStreamPerceiving.percPercept
+      AgentV2PerceivingFrame2Worlds.perceivingEmptyObs (singletonMask2 t2) Binary32.one
+    let s5 := Acorn.Cslu.csluWireFactory.step w s4.2 p5
+    s4.1 = t2 ∧ (Acorn.Cslu.csluWireFactory.step w s5.2 pE).1 = t2) ∧
+  (∀ t1 t2 : Fin 2,
+    let w := CsluStreamRegimeShift.rsW
+    let maskAll := ActionMask.all binaryProbeInterface.maxActions
+    let pAll0 := CsluStreamRegimeShift.rsPercept maskAll Binary32.zero
+    let s0 := Acorn.Cslu.csluWireFactory.init w 0
+    let r1 := Acorn.Cslu.csluWireFactory.step w s0 pAll0
+    let a0 := r1.1
+    let hit1 : Bool := a0 == t1
+    let rew1 := if hit1 then Binary32.one else Binary32.one.negate
+    let p1 := CsluStreamRegimeShift.rsPercept (singletonMask2 (otherFin2 a0)) rew1
+    let r2 := Acorn.Cslu.csluWireFactory.step w r1.2 p1
+    let r3 := Acorn.Cslu.csluWireFactory.step w r2.2 pAll0
+    let same : Bool := t1 == t2
+    let rew3 := if same then Binary32.one else Binary32.one.negate
+    let p3 := CsluStreamRegimeShift.rsPercept (singletonMask2 t1) rew3
+    let p5 := CsluStreamRegimeShift.rsPercept (singletonMask2 t1) Binary32.zero
+    let r4 := Acorn.Cslu.csluWireFactory.step w r3.2 p3
+    let r5 := Acorn.Cslu.csluWireFactory.step w r4.2 p3
+    let r6 := Acorn.Cslu.csluWireFactory.step w r5.2 p5
+    let r7 := Acorn.Cslu.csluWireFactory.step w r6.2 pAll0
+    let p7 := CsluStreamRegimeShift.rsPercept (singletonMask2 t2) Binary32.one
+    let r8 := Acorn.Cslu.csluWireFactory.step w r7.2 p7
+    let p8 := CsluStreamRegimeShift.rsPercept (singletonMask2 t2) Binary32.zero
+    let r9 := Acorn.Cslu.csluWireFactory.step w r8.2 p8
+    r3.1 = t1 ∧ r7.1 = t2 ∧ (Acorn.Cslu.csluWireFactory.step w r9.2 pAll0).1 = t2)
+
+theorem csluWireFactory_stream_foundation_certified :
+    CsluStreamFoundationCertified :=
+  ⟨csluWireFactory_perceiving_foundation_certified,
+   CsluStreamPerceiving.csluWireFactory_percStream_inr_steps,
+   CsluStreamRegimeShift.csluWireFactory_rsStream_inr_steps⟩
 
 end AcornVerif.V2.CsluFoundation
