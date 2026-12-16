@@ -98,16 +98,32 @@ What a newcomer must be able to say without scrolling.
   The introduction describes the agent, its current goal and the viewer controls.
   Algorithm terminology, the five-stage progression, mission tiles and detailed
   analysis live in an initially closed, keyboard-accessible **Inside the agent**
-  disclosure below the main view. Existing measurements, definitions and sources
-  remain available there; opening it changes presentation only. The goal
-  achievement summary remains outside that disclosure. The options ribbon and
-  display transport remain below the scene.
-- **UX-2 · The top bar.** In one row at 1440 CSS px in the healthy state:
+  disclosure (`#research`) below the main view. While closed (omitting the
+  `inside` query parameter; absent or any value other than `"1"` is closed, and
+  `?inside=0` is never emitted), the server skips rendering the detailed
+  analysis panels and renders a single keyboard-accessible toggle link
+  (`aria-expanded="false"`) that opens the disclosure at `?inside=1` (turning
+  automatic refresh off when active); while open (`?inside=1`), the toggle
+  carries `aria-expanded="true"` to collapse back (omitting `inside`). Existing
+  measurements, definitions and sources remain available there; opening it
+  changes presentation only. Top-level explanation disclosures render as native
+  `<details>` when automatic page refresh is off and as clean links
+  (`?refresh=off&open=<section>`, typed by `Acorn.Host.Viewer.OpenDisclosure`)
+  when automatic refresh is active and that section is not already selected —
+  while an already-selected `?open=<section>` remains rendered as
+  `<details open>` even if automatic page refresh is re-enabled — so that no
+  interactive `<a>` is nested inside `<summary>` and server-rendered
+  `<details open>` never depends on browser-specific fragment auto-open. The
+  goal achievement summary remains outside that disclosure. The options ribbon
+  and display transport remain below the scene.
+- **UX-2 · The top bar.** Rendered as a semantic `<header id="top">` landmark
+  in one row at 1440 CSS px in the healthy state:
   title, the `LIVE RUN · single stream` badge (UX-47), `world 1024² · seed N`,
-  `agent lifetime` steps with the unit, core steps/s, the sensed percentage, the
-  identity pill (UX-19), any health pills (UX-20, UX-25), `restored` /
-  `not persisted` (UX-45), the run controls (UX-21), and the connection state
-  (UX-18). Counter labels sit above their values. Before the first frame the
+  `agent lifetime` steps with the unit, capture `frame rate` (`frames/s`, UX-27),
+  the sensed percentage, the
+  identity pill (UX-19), any health pills (UX-20, UX-25), the run controls
+  (UX-21), and the connection state (UX-18). Counter labels sit above their
+  values. Before the first frame the
   counters read `—`, never zero. The
   identity pill, health pills, controls and connection state form one
   right-hand cluster that wraps to a second line as a unit when a fault label
@@ -122,19 +138,25 @@ What a newcomer must be able to say without scrolling.
   goals achieved within the allowed attempts; each goal counts once. The core
   derives the denominator from the admitted curriculum count and counts a goal
   on success or attempt exhaustion. Failed retries do not reweight a goal.
-  Before any resolved goal, show “Waiting”. During the first incomplete pass,
+  Before any resolved goal, show “Waiting” (or “No score” if the run stopped
+  after a fault before reporting any goal). During the first incomplete pass,
   show achieved/all assigned goals, explicitly labelled `so far · first pass
   incomplete`; unresolved goals are unknown, not failures. The latest complete
   pass remains the headline during subsequent incomplete passes, with its pass
   number and exact successful/assigned counts. A separate concise caption shows
-  current pass number, resolved/all-goals completion percentage (rounded to one
-  decimal), exact resolved counts, completed-pass count once available, and
+  current pass number, resolved/all-goals completion percentage (rounded down to
+  one decimal), exact resolved counts, completed-pass count once available, and
   current successes during a successor pass. Pass completion measures resolved
   goals, not successes or elapsed time. Stop retains the pass number and marks
   it stopped, preserving incomplete evidence.
   A process restart, including checkpoint resume, begins empty accounting;
   reconnect and cursor movement never change the core's snapshot. Invalid
-  outcome order suppresses the score. Goal achievement rounds down to one decimal percent.
+  outcome order suppresses the score. Both goal achievement and pass completion
+  round down to one decimal percent (conservative floor via
+  `Acorn.Host.Viewer.GoalAchievement.Pass.permille` and
+  `Acorn.Host.Viewer.passCompletionPermille`;
+  `Acorn.Host.Viewer.passCompletionPermille_lt_1000_of_lt` proves that an
+  unfinished pass never rounds up to `100.0%`).
   A disclosure names the attempt/step budget, population and process scope,
   Oak Lab mission and, as research rationale, Javed and Sutton's *The Big World
   Hypothesis and its Ramifications for Artificial Intelligence* (Oak Lab post,
@@ -145,16 +167,19 @@ What a newcomer must be able to say without scrolling.
   fraction describes the selected curriculum, world and attempt budget.
   Inside the research disclosure (`#mission`), the orientation thesis card
   summarizes Acorn's observed agent concisely for the viewer strip rather than
-  duplicating [MISSION.md](../MISSION.md): headline *"One continual learner in a
-  big world."*, one operational line identifying Acorn's Options and Knowledge
-  (OaK) implementation in Lean and zero-JS strict-CSP observer, and one
-  fine-print observer line. The full mission statement lives in
-  [MISSION.md](../MISSION.md), which this card summarizes as Acorn's own framing
-  with no quotation marks and no external link from the offline page.
+  duplicating [MISSION.md](../MISSION.md): eyebrow `Lean 4 · The Alberta Plan`,
+  headline *"One continual learner in a big world."*, two operational lines
+  framing Acorn's bounded continual-learning architecture in Lean 4 on one
+  stream of experience under the Alberta Plan (with Options and Knowledge
+  introduced immediately below in `#progression`), and one fine-print observer
+  line identifying Lean contract checks, run-scoped figures, core reports and
+  labelled calculations, zero client scripts, and strict CSP. The full mission
+  statement lives in [MISSION.md](../MISSION.md), which this card summarizes as
+  Acorn's own framing with no quotation marks and no external link from the
+  offline page.
   A fine-print line
   identifies figures as core telemetry or the page's labelled arithmetic.
-  Live rates and shares are means over the last `WIN` frames; every other
-  figure names its own window. Describe Acorn's implementation directly,
+  Every figure names its own window or capture scope (UX-8). Describe Acorn's implementation directly,
   with citations for the research it draws on. A `sources` disclosure names the FC-STOMP
   progression (Sutton, *The OaK Architecture: A Vision of SuperIntelligence
   from Experience*, RLC 2025 keynote), the STOMP progression (Sutton, Machado
@@ -165,17 +190,18 @@ What a newcomer must be able to say without scrolling.
   FC-STOMP progression*, followed by the display state word (UX-6). It is a
   progression, not the closed loop of Alberta Plan Step 11: the utility
   feedback that loop adds is absent from this build (`docs/design.md`), and the
-  return glyph on the last node carries a hover text saying it marks the
-  continual re-ranking of features (PAR-12) and nothing more. Five nodes in
-  FC-STOMP order, each a stage of the architecture and each reporting what the
-  stream says about it, with an arrow to the next:
+  open-question note directly below the five nodes carries the `↶` return glyph
+  with hover text saying it marks the continual re-ranking of features (PAR-12)
+  while full utility feedback remains open. Five nodes in FC-STOMP order, each
+  a stage of the architecture and each reporting what the stream says about it,
+  with an arrow to the next:
 
   | node | value | caption | lit when |
   |---|---|---|---|
-  | **features** | `imprint_units` imprint units | `retire_count` retired by generate-and-test, the last retired unit and its lifetime step (`retire_unit`, `retire_step`), `weight_space` weights per learner; the hover text says the imprint units are random ±1 projections of the sensed window and the task words, added to fixed tilings over a hand-authored channel layout (D1), that only the imprint units are generated-and-tested, and that the word *imprint* is Javed's (thesis ch. 9) for a mechanism this bank is not | a retirement landed on the newest admitted capture |
-  | **subtasks** | `subtask_policy` (`learned` or `hand_authored`) | task reward + stopping bonus, with each option slot showing its assigned unit/bonus or `neutral · no ranked feature yet` under `learned`, or hand-authored potential under `hand_authored` | a slot's (unit, bonus) changed on the newest admitted capture |
-  | **options** | the running option's policy-aware name (UX-16), or `primitive` | the running slot's target (imprint unit & bonus, neutral, or hand-authored potential) | an option is running on the newest admitted capture (UX-8) |
-  | **models** | `3 option models` | `Reward & γ (discounted)` under discounted control, or `Reward, γ & duration` under differential control | an option ended on the newest admitted capture |
+  | **features** | `imprint_units` imprint units · `retire_count` retired | `weight_space` weights per learner and the last retired unit and its lifetime step (`retire_unit`, `retire_step`); the *Feature construction, targets & sources* disclosure below the nodes says the imprint units are random ±1 projections of the sensed window and the task words, added to fixed tilings over a hand-authored channel layout (D1), that only the imprint units are generated-and-tested, and that the word *imprint* is Javed's (thesis ch. 9) for a mechanism this bank is not | a retirement landed on the newest admitted capture |
+  | **subtasks** | `subtask_policy` (`learned` or `hand authored`) | `Task reward plus a stopping bonus`, with each option slot's assigned unit/bonus (or `neutral · no ranked feature yet` under `learned`, or `hand-authored potential` under `hand_authored`) listed in the *Feature construction, targets & sources* disclosure below the nodes | a slot's (unit, bonus) changed on the newest admitted capture |
+  | **options** | the running option's policy-aware name (UX-16), or `Single action` | the running slot's target (imprint unit & bonus, neutral, or hand-authored potential), or `No option active` | an option is running on the newest admitted capture (UX-8) |
+  | **models** | `3 option models` | `Reward & continuation value` under discounted control, or `Reward, continuation & start duration` under differential control | an option ended on the newest admitted capture |
   | **planning** | `planning_steps` backups | since the agent began, across checkpoint resumes | `planning_steps` advanced on the newest admitted capture |
 
   Each option slot carries its colour swatch, policy-aware name, and target
@@ -188,44 +214,52 @@ What a newcomer must be able to say without scrolling.
   capture. For the three counter-driven nodes only the most recent change is
   remembered, so the state is exact at the live edge and a scrub across an
   earlier event shows nothing.
-- **UX-5 · Against the mission.** Four tiles, each with its definition in the
-  hover text and its window in the caption:
-  - **goals achieved** — lifetime successes / lifetime attempts over all four
+- **UX-5 · Against the mission.** Four tiles inside `#mission`, each with its
+  definition in the hover text and its window in the caption:
+  - **Successful attempts** — lifetime successes / lifetime attempts over all four
     goal families (`lifetime_goal_successes`, `lifetime_goal_attempts`), the
-    success percentage at the cursor, and goals achieved in the latest core
-    pass, captioned with its pass number. Current-pass outcomes are supplied
-    by the core independently of when the browser connected (UX-9);
-  - **reward / step** — the mean of the newest occupied power-of-two lifetime
+    success percentage through the newest capture, and goals achieved in the
+    latest core pass, captioned with its pass number and explicitly marking
+    incomplete (`so far (... resolved · incomplete)`) or stopped (`· stopped`)
+    passes. Current-pass outcomes are supplied by the core independently of when
+    the browser connected (UX-9);
+  - **Reward per step** — the mean of the newest occupied power-of-two lifetime
     bin (`lifetime_reward_history_*`; bin `k` covers lifetime steps
     `[2^k, 2^(k+1))`), labelled with the step range it covers and how many
     steps it holds so far, against the bin before it, labelled likewise. The
     history is the run's lifetime record and is read from the newest frame, so
     the range is labelled with that frame's lifetime step whatever the cursor
     shows. A non-finite sum is said as `⚠ non-finite`, never printed;
-  - **knowledge · predictive agreement** — the core's cumulative process-local
+  - **Predictive agreement** — the core's cumulative process-local
     equal-question normalized RMSE complement (UX-32–33), in points with higher
     better. All current questions must settle before the aggregate appears;
     no trend arrow, sample-count weighting or recent-window claim is attached;
-  - **world seen · terrain coverage** — `seenCount / side²`, the tiles sensed
+  - **Terrain coverage** — `seenCount / side²`, the tiles sensed
     in this run (UX-44), with the scope word UX-9 requires.
 
   A trend arrow on the reward comparison says `↑`/`↓` when the newer figure
-  differs from the older by more than five percent and `→` otherwise, coloured
-  green when the direction is the good one for that quantity (reward up,
-  error down) and red when it is not, with a hover text saying the same in
-  words (rose or fell, the wanted or the unwanted direction). The arrow waits
-  for sufficient data (UX-12). The arrows compare two named windows of one run;
-  the goals tile's hover text names its counters, families and lifetime/current-pass
-  scope. When the display is detached
-  from the live edge the panel heading says which moment each tile reads: goals
-  read the cursor's frame, the other three the newest one.
+  differs from the older by more than five percent (or moves away from a zero
+  previous mean) and `→` otherwise, coloured green when the direction is the
+  good one for that quantity (reward up) and red when it is not, with words
+  (`↑ Rose over 5%`, `↓ Fell over 5%`, `↑ Rose from zero`, `↓ Fell from zero`,
+  `→ Within 5%`) and matching hover text on the trend element saying the same
+  direction and favourability. The arrow waits for sufficient data (UX-12).
+  The arrows compare two named windows of one run; the successful-attempts
+  tile's hover text names its counters, families and lifetime/latest-pass
+  scope. All four mission tiles report newest-capture, current-process, or
+  run-lifetime scope explicitly in their captions, independent of a paused
+  replay cursor.
 - **UX-6 · The display state is written where the first screen shows it.**
   One phrase, computed from the transport, the watchdog and the control state —
-  `live`; `paused · N frames behind newest` or `replay R/s · N frames behind
-  newest`; combined with `stream stale`, `core stopped`, `core starting`,
-  `core stopping` or `core clearing` when applicable. An empty ring says
-  `waiting for first frame`; `newest frame` is reserved for that cursor.
-  This phrase appears on the five-stages
+  “Live” (or `Live · refresh off` when automatic refresh is off);
+  `BMP stream · <state>` while streaming;
+  `Paused #<id> (<pos>/<count> · <behind> behind newest)` or
+  `Paused #<id> (newest)` when paused on a buffered capture; combined when not
+  live with `Waiting for first frame`, `Stream stale`, `Retry scheduled`,
+  `Core failed`, `Core stopped`, or the active transit state (`starting…`,
+  `stopping…`, `clearing…`). Before any buffered capture arrives while running,
+  it says `Waiting for first frame`; `(newest)` is reserved for the newest
+  buffered capture. This phrase appears on the five-stages
   heading (UX-4) and the stage's clock (UX-29), and it changes whenever the
   state does, frames or no frames. A frozen stage under a top bar reading
   `live` cannot otherwise be told from a stalled one without scrolling to the
@@ -235,8 +269,8 @@ What a newcomer must be able to say without scrolling.
   intentionally retired under INV-2. Interaction outcomes (inventory, energy,
   goal progress, and running option) render directly in the stage HUD and
   sidebar; control refusals, unconfirmed stops, unexpected exits, and stderr
-  tails render directly in top-bar health pills, the control notice banner, and
-  the stopped-stage panel so no defect is hidden.
+  tails render directly in top-bar health pills, the top-bar fault alert or
+  diagnostic banner, and the control notice banner so no defect is hidden.
 
 ## 3 · Every figure says what it is
 
@@ -260,9 +294,11 @@ Rules that apply to every number, label and colour on the page.
     capture, the process-local agreement/curriculum snapshot, or the
     checkpoint-persistent lifetime totals, with the scope stated on the panel.
     When paused on an earlier buffered capture `#N`, summary-retained fields
-    (world and lifetime clocks, pose, facing, trail up to `#N`, action, reward,
-    decision source, primitive `ε`, active option slot, SwiftTD family means,
-    and update/environment latencies) render exact values from capture `#N`,
+    (world and lifetime clocks, viewer-only pose and facing, trail of at most
+    the 80 buffered frames ending at capture `#N`,
+    action, reward, decision source, primitive `ε`, active option slot, SwiftTD
+    family means, and update/environment latencies) render exact values from
+    capture `#N`,
     while full-frame fields (11×11 sensor patch, vitals and inventory, action
     and meta value bars, option models, per-head α/credit tables, and process
     resource observations) explicitly label their newest-capture,
@@ -282,15 +318,20 @@ Rules that apply to every number, label and colour on the page.
   including outcomes before this browser connected. Missing or refused evidence
   is unavailable, never inferred as failure.
 - **UX-10 · Unknowns are unknown.** Before any frame the counters read `—`,
-  the tiles `—`, and the stage says `no frames from this run yet` with the
-  connection label beneath it, never a black frame. A demon whose horizon has
+  the tiles `—`, and the stage says `No frames from this run yet` with a
+  run-state heading and guidance beneath it (or
+  `No frames from this run yet at page load · <state>.` in stream mode), never
+  a black frame. A demon whose horizon has
   not elapsed reads `waiting for the future…`. Goal names come from the entire
   admitted core curriculum, including goals not yet reached; no campaign
   default is a display fact. A custom `--goals`, `--attempts` or `--cmd` run
   is described by its own schema-10
-  configuration or refused whole. The big-world card also names the selected control criterion and the posterior host
-  reward-rate estimate at the selected step, explicitly distinguished from a
-  window mean. Discounted control displays N/A because it uses no gain. A value
+  configuration or refused whole. The big-world card also names the selected
+  control criterion and the posterior host reward-rate estimate from the newest
+  capture (`Newest #M · discounted control` or `Newest #M · differential gain`),
+  explicitly distinguished from a window mean (since `FrameSummary` does not
+  retain them for earlier paused captures). Discounted control displays
+  `Gain N/A` because it uses no gain. A value
   the core reports as non-finite is
   `⚠ non-finite` in the fault colour where the number would have been, and a
   frame carrying one raises a health pill (UX-20); it is never printed as a
@@ -314,7 +355,7 @@ Rules that apply to every number, label and colour on the page.
   from noise at every doubling of the lifetime, and the caption says `too few
   to compare`.
 - **UX-13 · Terrain coverage.** The sensed meter, top-bar percentage and
-  `world seen · terrain coverage` tile report tiles sensed out of the whole world.
+  **Terrain coverage** tile report tiles sensed out of the whole world.
   The viewer retains this map from telemetry. The agent receives egocentric
   features: the 11×11 window, proprioception, task relation, inventory and demon
   predictions (`Acorn.Handcrafted.Observation`). The panel explains that scope
@@ -344,7 +385,10 @@ Rules that apply to every number, label and colour on the page.
   over grass, sand and forest; option 3 is a lightness step from option 2 so
   the two bands survive a colour-vision deficiency; text a reader must read is
   at least 10 CSS px and meets WCAG 2.2 AA contrast on every ground the page
-  uses.
+  uses; interactive control borders meet WCAG 2.2 SC 1.4.11 (`>= 3:1` non-text
+  contrast) in both light and dark modes; and the document exposes semantic
+  `<header>`, `<main>`, and `<footer>` landmarks alongside an explicit
+  `aria-label` on `#ribbon`.
 - **UX-16 · Names follow the stream.** Option slots are `option 1–3` under the
   deployed `subtask_policy = learned`, each shown with the imprint unit and
   bonus it pursues (`→ unit N · bonus g`), `neutral · no ranked feature yet`
@@ -419,29 +463,23 @@ Rules that apply to every number, label and colour on the page.
   - `schema_version` not this page's, a fixed protocol constant
     (`agreement_version` `1`, `agreement_scale` `1000000`) or embedded constant
     count mismatch, or an array length that disagrees with the page's constants
-    → `⚠ stream shape
-    mismatch — rebuild the core and viewer from one tree`; the page is embedded
-    in the viewer binary, so a wire-shape disagreement can indicate the two were
-    built from different trees, and the hover text carries the expected shape
-    and the rebuild commands (`./scripts/lean.sh build acorn-core acorn-viewer`,
-    or `./scripts/start.sh --prepare-only` when pinned dependencies also need
-    provisioning without starting a run);
-  - a required key the core does not emit → `⚠ stream shape mismatch — the
-    page requires a field this core does not emit`: a source defect,
-    rebuilding will not fix it;
-  - a key present but not holding the value the schema promises → `⚠ the core
-    sent a value outside its schema`: the emitter or the transport is wrong;
+    → `⚠ <count> refused frame(s). Stream shape mismatch. Rebuild the core and
+    viewer from the same tree. Field “<key>”.`;
+  - a required key the core does not emit → `⚠ <count> refused frame(s).
+    Required field missing. Check the core’s output. Field “<key>”.`: a source
+    defect, rebuilding will not fix it;
+  - a key present but not holding the value the schema promises → `⚠ <count>
+    refused frame(s). Value outside the stream format. Check the core’s output.
+    Field “<key>”.`: the emitter or the transport is wrong;
   - under the zero-JS server (INV-2), there are no wire control or map frames
     and no client-side JavaScript intake exceptions: the server decodes core
     telemetry directly in total Lean (`decodeServerFrame`) and renders
     lifecycle state and `WorldMemory` directly from `BroadcastSnapshot`;
   - a frame carrying a non-finite float → kept, counted, rendered as
-    `⚠ non-finite` where the number would be, and reported as `⚠ the core
-    reported a non-finite value in <field>`, naming the field; the hover text
-    states the divergence reading as a possibility and says to keep the run
-    and note the world time, and that the frame holds a null marker at that
-    field, which gives the field and the frame but not whether the value was
-    NaN, +inf or −inf.
+    `⚠ non-finite` where the number would be, and reported as `⚠ Non-finite
+    value in <field> (<count>). Check the run log.`, naming the field; the hover
+    text states to keep the run and note the world time, and that the field was
+    null so the exact kind of non-finite value (NaN, +inf or −inf) is unknown.
 
   Neither appears in a healthy run. If one does, it is telling you something
   the rest of the page cannot.
@@ -452,12 +490,16 @@ Rules that apply to every number, label and colour on the page.
   states are shown, not skipped: a Clear takes as long as the core needs to
   finish its attempt, and a button that sat unchanged for that long would
   read as a click that did nothing. Each button's hover text states only what
-  the server's settled lifecycle snapshot carries: Stop "finish this attempt and exit; a checkpoint
-  is written only if saving is armed" (or "saving is disarmed for this run"
-  after a refusal, or "the viewer does not know whether this core checkpoints"
-  under `--cmd`); Start "start the core; it resumes from its checkpoint if one
-  exists"; Clear, while stopped, "archive this run and create a new
-  zero-knowledge identity; the core stays stopped". A disabled control still
+  the server's settled lifecycle snapshot carries: Stop "Finish this attempt
+  and exit. The agent attempts a checkpoint only when saving is enabled." (or
+  "Finish this attempt and exit. Saving is off for this run." after a refusal,
+  or "Request a stop. The viewer cannot tell whether this command saves
+  experience." under `--cmd`); Start "Start the agent and resume from a
+  compatible checkpoint when available." (or "Start the configured command. The
+  viewer cannot tell whether it saves experience." under `--cmd`); Clear, while
+  stopped, "Archive this run and prepare a fresh agent. It stays stopped." (or
+  "Finish the attempt, archive this run and start a fresh agent." while
+  running). A disabled control still
   says why, so "unavailable here" is distinguishable from "this build has no
   such button". For Start and Clear, a request the server refuses (`⚠ <cmd>
   refused — <why>`) raises a fault pill and control notice banner on the
@@ -560,7 +602,7 @@ Rules that apply to every number, label and colour on the page.
   buffers via `Change.newRun`, redirects form submissions back to the live
   route (`/`), and rejects frames from the archived run against the new
   lifecycle identity; the identity badge is rendered only from the new core's
-  typed origin (showing `origin unreported` until a fresh frame arrives), so a
+  typed origin (showing `origin pending` until a fresh frame arrives), so a
   stale `resumed` has nothing to survive in.
   Clear is disabled under `--cmd`, with the reason in the hover text: the
   viewer does not know which checkpoint or seed that core uses, and a Clear
@@ -586,16 +628,25 @@ Rules that apply to every number, label and colour on the page.
 - **UX-25 · A refused checkpoint is reported.** The core disarms saving for
   the whole run when it refuses a checkpoint, which on stderr alone is
   invisible to anyone watching: a healthy-looking run that is quietly
-  persisting nothing. The top bar raises `⚠ not saving — where Clear is
-  available, it archives this run and prepares a fresh one`, naming the remedy
-  rather than only the diagnosis.
+  persisting nothing. The top bar raises `Checkpoint refused. Saving is off.
+  Where available, Clear archives this run and prepares a fresh one.`, naming
+  the remedy rather than only the diagnosis.
 - **UX-26 · Transport (zero-JS navigation).** Anchor links and a GET frame-jump
-  form drive all transport state through query parameters (`ViewQuery`): *Live*
-  (`/`), *Pause* (`?view=paused&frame=N&run=<hex>&epoch=<ep>`), step/jump links
-  (`⏮`, `◀ -10`, `◀ -1`, `+1 ▶`, `+10 ▶`, `⏭`), a capture-ID GET form, refresh
-  cadence links (*Auto*, `1s`, `2s`, `5s`, *Off*), and stage mode toggles
-  (`SVG Stage`, `Live Stream (BMP)` via `/stream/stage.bmp`, and `/stage.bmp`
-  snapshot) over the server's `replayCapacity` (500) buffered captures. Paused
+  form drive all transport state through query parameters (`ViewQuery`): *Live
+  view* (`/`), *Pause view* (`?view=paused&frame=N&run=<hex>&epoch=<ep>`,
+  disabled before the first buffered capture), step/jump links
+  (*First*, `−10`, `−1`, `+1`, `+10`, *Last*, each with descriptive `aria-label`
+  text), a capture-ID GET form, refresh cadence links (*Auto*, `1s`, `2s`,
+  `5s`, *Off*), stage mode toggles (`SVG Stage`, `Live Stream (BMP)` via
+  `/stream/stage.bmp`, and `/stage.bmp` snapshot), quick stage view controls
+  (`Pause view`, `Live view` / `Latest frame`, `Replay`, `Resume refresh` in
+  live non-stream mode whenever `refresh=off` and the core is running, covering
+  `Live · refresh off`, `Stream stale`, and `Waiting for first frame`, and
+  `Stream map` / `Still map`),
+  and
+  URL-backed disclosure parameters (`?inside=1` and `?open=<section>`,
+  `Acorn.Host.Viewer.OpenDisclosure`) over the server's `replayCapacity` (500)
+  buffered captures. Paused
   URLs bind selection to the immutable monotonic admitted capture ID (`ViewQuery.frame`)
   and run/epoch identity (`ViewQuery.run`, `ViewQuery.epoch`) rather than a shifting buffer ordinal:
   arriving captures cannot redirect a paused click or refresh to a different
@@ -649,16 +700,28 @@ What each panel must show. How it draws it is the code's.
   near-black; beyond the world's box the stage paints a dark out-of-bounds tone.
   Base colours per kind: water `#3a6ea5`, sand `#d9c58b`, grass `#7da05e`,
   forest `#5c8a3f`, tree `#2e6b2f`, mountain `#8a8a8a`, stone `#b0b0b0`, ore
-  `#d4a017`; a tile re-sensed as a different kind is repainted. The agent is a
-  white circle with a facing arrow, trailed by a recent path from buffered
-  server summaries. Entities render only inside the current 11×11 sensor window
-  — the honest POMDP boundary — as orange food dots and brown deer markers, with
-  the window footprint outlined. For *Reach* goals a gold target marker is drawn
-  regardless of exploration, or an edge indicator when outside the viewport.
-  Absolute placement is the observer's, not the agent's: the stream carries
-  `gx, gy` so a human can place the marker, while the agent receives only the
-  declared task relation (displacement and distance) and neither absolute target
-  coordinates nor its own position (the
+  `#d4a017`; a tile re-sensed as a different kind is repainted, with vector
+  terrain art and shorelines in SVG and uniform-width pixel sprites in BMP
+  (`Acorn.Host.Viewer.StageBmp`). The agent is rendered as the **Acorn Bot**
+  (vector portrait and map token in SVG, 18×18 pixel sprite in BMP; lossless
+  vector master tracked at [acorn-bot.svg](assets/acorn-bot.svg)) with a
+  viewer-only white facing pointer arrow, trailed by up to 80 buffered frames
+  (`Acorn.Host.Viewer.StageBmp.recentTrail` — the latest 80 buffered frames
+  when live, or at most the 80 buffered frames ending at capture `#N` during
+  paused SVG replay). Entities render
+  only inside the current blue-outlined 11×11 sensor window — the honest POMDP
+  boundary, with viewer-retained terrain outside sight dimmed — as custom
+  fruit/food and deer sprites. For *Reach* goals a gold target ring is drawn
+  regardless of exploration, or a gold edge diamond when outside the viewport.
+  In `?stream=1` mode, `/stream/stage.bmp` renders directly over a lightweight
+  `aria-hidden` waiting placeholder without emitting a redundant hidden
+  299-tile `.stage-svg` behind the image.
+  Absolute placement and facing direction are both the observer's, not the
+  agent's: the stream carries `x, y, facing` and `gx, gy` so a human can read
+  pose and place the travel marker, while the agent receives only the declared
+  world-aligned 11×11 tiles, energy, daylight, task relation (relative
+  displacement and distance on *Reach*), inventory, and demon predictions —
+  never absolute coordinates or its own facing direction (the
   [`Observation` interface](../packages/acorn-worlds/AcornWorlds/Observation.lean)). Night dims the
   view with a translucent blue tint, deeper at midnight. Night is the world's:
   both `ServerView` and `StageBmp` evaluate the integer program
@@ -667,36 +730,62 @@ What each panel must show. How it draws it is the code's.
   ([`BrowserNat.dayPhase_execution`](../lean/Acorn/Host/Viewer/BrowserNat.lean)),
   removing the earlier JavaScript emitter and binary64 safe-integer trust
   boundary completely.
-- **UX-29 · The HUD.** A header above the map places `current goal N/<goal_count>`
+- **UX-29 · The HUD.** A header above the map places the goal status label
+  (`current goal`, `last goal`, `goal at page load`, or `goal at capture #N`)
   on the left, with plain-language goal text — `Go to the gold target (x, y)` /
   `Hold at least n <item>` / `Own Axe|Boat` / `Continue for n world steps in this attempt`
-  — and `tier T · attempt A of <attempt_cap> · cycle C`, every cap read
-  from the authoritative frame. Non-travel goals explicitly have no fixed map
-  destination. Collection means current inventory at or above the requested
-  quantity, with quantity-appropriate nouns (`1 stone`, `2 stones`; mass nouns
-  such as `wood` keep their form); crafting means tool ownership.
+  — plus an inline holding badge (`n held`, *Owned*, or *Not owned*) for
+  collection and crafting goals, and `Goal N/<goal_count> · attempt A of
+  <attempt_cap> · tier T · cycle C`, every cap read from the authoritative
+  frame. Non-travel goals explicitly have no fixed map destination. Collection
+  means current inventory at or above the requested quantity, with
+  quantity-appropriate nouns (`1 stone`, `2 stones`; mass nouns such as `wood`
+  keep their form); crafting means tool ownership.
   The survival duration is the requested duration, not a remaining-time estimate.
-  The header's right side labels world time `current world`, shows steps and the
-  day icon, and says the counter resets when the world restarts. It shows the
-  display state word whenever the display is not live (UX-6).
-  A footer below the map places the energy bar on the left, the inventory `🪵n 🪨n 🍗n ✨n` with axe and
-  boat badges dimmed when absent, and `💤 resting` while the agent is
-  exhausted. The footer's right side shows the running option — `—` when none, else the slot's
-  name in the slot's colour — with a second line saying what the slot is
-  pursuing (UX-16).
+  The header's right side labels world time `current world` followed by the
+  display state phrase (UX-6), shows steps and the day icon, and says the
+  counter resets when the world restarts.
+  An action strip above the map names the selected action (`Chosen action`,
+  `Last action`, `Choice at load`, or `Last at load`), a short contextual
+  explanation (`.action-hint`), and quick view controls (`.watch-links`); on
+  short phones (`<= 560px` wide and `<= 760px` tall), `.action-hint` moves
+  below the map while `.present-action` and `.watch-links` stay above it.
+  Beside the map sits a local-tiles and
+  viewer-pose panel listing the current tile, the adjacent tile ahead labelled
+  explicitly as viewer-only pose (`Viewer · facing <dir>`), counts of resources
+  and entities in sight, and the current goal rule (or the terrain/map key when
+  streaming or replaying an earlier capture).
+  A footer below the map places the energy bar on the left, the recorded step
+  event readout (`Previous step · <events>` or `Final step · <events>`,
+  showing `💤 resting` while exhausted), and labelled SVG inventory icons with
+  words and counts (`wood`, `stone`, `food`, `gold`, `axe`, `boat`, dimmed when
+  absent or zero). The footer's right side shows the active or last option —
+  `—` when none, else the slot's name in the slot's colour — with a second line
+  saying what the slot is pursuing (UX-16).
   Header and footer items wrap at narrow widths; neither overlays the map or
   obscures its target.
-- **UX-30 · What the agent senses.** The 11×11 sensor view shows exactly what
-  the agent perceives — tile kinds, food, deer, glyphs for tree, mountain,
-  stone and ore — with the agent at the centre. Its lede says that everything
-  else on the map is the viewer's record of what has been sensed, not the
-  agent's sight.
-- **UX-31 · The big world.** The whole explored map, the camera rectangle,
-  the goal and the agent as a white dot; a meter labelled `sensed` reporting
-  `seen / 1,048,576 tiles` with a progress bar; the run's position; and the
-  exact action, reward, and primitive ε at the selected capture (UX-8). The lede
-  states the coverage caveat (UX-13). The ε line's hover text says what the
-  emitted rate is and is not (§10).
+- **UX-30 · What the agent senses.** Headed **What the agent sees**, the 11×11
+  sensor view shows exactly what the agent perceives — tile kinds, resource
+  glyphs for tree, mountain, stone and ore, orange food dots and brown deer
+  diamonds — with the agent marked at the centre by a plain white dot and **no**
+  hidden facing arrow overlay. Its lede states that Acorn receives a
+  world-aligned 11×11 tile window plus energy, daylight, task cues, inventory
+  and predictions — never absolute map coordinates or facing direction — and
+  that everything beyond this square is the viewer's map record. Viewer-only
+  map coordinates and facing stay outside this panel (UX-31).
+- **UX-31 · The big world.** Headed **The world so far**, the panel renders two
+  overview maps when `side > 97` (`Nearby · 97 × 97` regional map and
+  `World · sampled` / `Whole world` map) with the camera rectangle, travel
+  target ring, and the agent as a white dot; a `Sensed` meter reporting
+  `seen / 1,048,576 tiles` with a progress bar; viewer-only pose rows
+  (`Position on map (viewer)` and `Facing (viewer)`); world size, map history
+  and seed; and a collapsible `reward & exploration` disclosure carrying exact
+  reward received and primitive `ε` at the selected capture (UX-8), alongside
+  the control criterion and differential gain (`Newest #M · discounted control`
+  or `Newest #M · differential gain`) from the newest capture, since
+  `FrameSummary` does not retain them. The lede states the viewer-only pose and
+  coverage caveats (UX-13). The ε line's hover text says what the emitted rate
+  is and is not (§10).
 - **UX-32 · Predictive agreement.** The supporting Knowledge panel displays
   **Prediction diagnostic · higher agreement is better**, 0–100 points with an
   increasing progress indicator. This is
@@ -714,6 +803,12 @@ What each panel must show. How it draws it is the code's.
   actual forecast-start and settlement endpoint ranges, normalized RMSE (lower
   better), and separate conservative tail/arithmetic allowances. Empty, pending,
   complete, partially censored, censored, invalid and saturated states are visible.
+  After a cooperative stop, per-question unsettled cards read the server's
+  settled agreement snapshot (`ServerObserverState.agreement`, updated by the
+  same-clock final censor snapshot via
+  `ServerObserverState.observe_same_clock_final_agreement`) so they report
+  `No confirmed settlement in this process` rather than remaining stuck on
+  `Waiting for the future…`.
   Existing current-prediction cards identify selected-frame or frame-window scope;
   their latest historical settlement belongs to its captured earlier prediction.
   The disclosure explains the finite tail bound `γᴴ/(1−γ)`, its normalized RMSE
@@ -741,7 +836,15 @@ What each panel must show. How it draws it is the code's.
   adaptation; population changes and overlapping/censored futures limit comparisons.
   Separately, checkpoint-persistent plots show SwiftTD empirical-return MSE and
   task reward per step, one point per occupied power-of-two lifetime bin, with
-  native units and a hollow newest bin. Neither scope nor scale is reused for the
+  native units and a hollow newest bin. Each finite bin mean uses floor integer
+  division shifted by `Acorn.Host.Viewer.DecimalText.natDecimalLen` of the bin
+  count plus 6, guaranteeing at least six extra significant decimal digits (so
+  any nonzero finite bin sum produces a nonzero quotient), and the plot scales
+  occupied bins linearly to 8 digits relative to the largest occupied bin's
+  decimal order so an all-sparse series scales to its own magnitude rather than
+  flattening against a fixed floor (while still scaled linearly against a much
+  larger peak bin).
+  Neither scope nor scale is reused for the
   process-local score. Reward and sensed terrain coverage remain separate evidence.
 - **UX-34 · Plasticity.** Mean step size over the weights *currently being
   adapted*, log-scaled, for the demons, the primitive controller, the
@@ -749,10 +852,16 @@ What each panel must show. How it draws it is the code's.
   rows use those four names, and the curves are told apart by dash pattern as
   well as hue. Averaging over all weights instead would be dominated by the
   ones the agent has never touched and would hide step-size optimisation
-  entirely. A family with no weight being adapted has no mean, and its curve
-  shows a gap, never a plunge to the floor. Non-finite family samples also
-  leave gaps and make included numeric summaries non-finite; the legend says
-  both meanings. The axis has separated labels at its actual ends and readable
+  entirely. The panel explicitly discloses the family-denominator distinction:
+  core-emitted `a_dem` (Demons) and `a_ctl` (Primitive controller) average
+  per-head active α across all heads in the family (including idle zero-credit
+  heads), whereas viewer-computed Meta-controller and Options family means
+  (`FrameSummary.aMeta` and `FrameSummary.aOpt`, via
+  `Acorn.Host.Viewer.DecimalText.meanPositiveScaled`) average only over heads
+  with positive active α (`0` when none are positive). A family with no
+  positive active mean has no log-plot point, and its curve shows a gap, never
+  a plunge to the floor. Non-finite family samples also leave gaps and make
+  included numeric summaries non-finite; the legend says both meanings. The axis has separated labels at its actual ends and readable
   interior decades. Curves hold up to 400 newest intake samples, one per
   `verifyStride` (24) admitted frames, independently of the replay cursor;
   their caption names the actual count and interval. Family means separately
@@ -765,13 +874,17 @@ What each panel must show. How it draws it is the code's.
   duration slots unused, not learned zero-valued duration estimates.
 - **UX-35 · Surprise.** Mean absolute TD-form residual across the demons,
   computed as `c_t + γ·P(s_t) − P(s_{t-1})` from adjacent reported predictions.
-  These are projected predictions, and the viewer evaluates the formula in
-  binary64; the plot does not claim the learner's internal binary32 error. The browser
-  attempts one sample per `verifyStride` (24) admitted frames and holds up to
-  400 available samples, with newest at right independently of the replay
-  cursor. The plot names its top value, zero and actual held count. Bar height
-  carries magnitude in a fixed contrasting ink.
-- **UX-36 · Behaviour.** Primitive value bars for the nine actions, spelled as
+  These are projected predictions, and the server evaluates the formula with
+  values scaled to integer millionths; the plot does not claim the learner's
+  internal binary32 error. The server attempts one sample per `verifyStride`
+  (24) admitted frames and holds up to 400 available samples, with newest at
+  right independently of the replay cursor. The plot names its top value, zero
+  and actual held count. Bar height carries magnitude in a fixed contrasting
+  ink.
+- **UX-36 · Behaviour.** Action value bars for the nine actions (explicitly
+  labelled `Option action values · <slot>` when `decision_source` is `"option"`
+  and `skill < 3` — an action chosen by an executing option — or
+  `Primitive action values` otherwise), spelled as
   words, and meta value bars for `primitive` plus the three option slots
   (UX-16), green positive and red negative, drawn as a diverging chart: the
   bar area lies wholly to the right of the name column, and when any value is
@@ -798,7 +911,7 @@ What each panel must show. How it draws it is the code's.
   expected until a non-zero reward lands on an executed learning step, and how
   long that stretch lasts at the current pin is unmeasured. A value the core
   reports as non-finite is likewise a state: the bars are replaced by `n of M
-  action values are non-finite · this learner's weights have diverged`.
+  action values are non-finite. The value scale is unavailable.`
 - **UX-37 · Option models and planning.** The option-models line shows the
   reward and continuation predictions for each slot (PAR-13): while a skill is
   executing, its expected cumulative host reward `r̂` and continuation value
@@ -813,9 +926,11 @@ What each panel must show. How it draws it is the code's.
   (`planning_steps`), and the Bellman planning error per slot
   (`planning_errors`), named `Bellman error` wherever it appears. Sources are
   pinned in §10.
-- **UX-38 · The options ribbon.** Which option was running over the last
-  `RIBBON_SPAN` (3,000) buffered frames as bands in four horizontal lanes
-  (top: primitive, then option slots 1–3), redundantly keyed by colour, read from the frame buffer so
+- **UX-38 · The options ribbon.** Which option was running over the server's
+  sliding `replayCapacity` (500) buffered frames (`RIBBON_SPAN` (3,000) remains
+  owned in `BrowserStore` for protocol reference) as bands in four horizontal
+  lanes (top: primitive / `single action`, then option slots 1–3), redundantly
+  keyed by colour, read from the frame buffer so
   the ribbon is correct wherever the cursor is, with goal transitions as
   violet lines and explicit core-owned start and end boundaries as ticks in
   the margins — a start hangs from the top edge, an end rises from the bottom
@@ -849,12 +964,13 @@ What each panel must show. How it draws it is the code's.
   The pass number and achieved/assigned count share this scope. A pass boundary
   resets its outcomes; a process restart begins new pass accounting while
   checkpoint loading can preserve learned state. Invalid accounting suppresses
-  outcome claims while goal names remain available. A second table shows
-  checkpoint-persistent success (`N of M succeeded`), steps per attempt and
-  reward rate by goal family, over the lifetime and over the fixed
-  multiresolution bucket containing the cursor's cycle — cycles one to eight
-  exact, later buckets labelled by their logarithmic range — drawn from the
-  cursor's frame and written only when its text changes.
+  outcome claims while goal names remain available. Checkpoint-persistent
+  family tables inside `#research` follow the newest capture and report
+  lifetime success (`suc/att`), success rate, steps per attempt, and total
+  steps per success by goal family alongside occupied multiresolution cycle
+  buckets — cycles `1`–`8` exact, singleton `9`, logarithmic ranges `10–11`
+  through `72–135`, and `136+` for the top bucket — while explicitly noting that
+  reward per family is unavailable in the retained view.
 - **UX-40 · Resources.** Readings name their scope. The core reports
   agent-update and environment-transition microseconds from the selected
   capture (UX-8). Remaining core resource figures are the latest process
@@ -872,9 +988,12 @@ What each panel must show. How it draws it is the code's.
   goal-achievement summary follows the stage as a full-width block and the
   analysis row stacks, with the mode badge stating `COMPACT`; at 700 px and below
   the five nodes wrap to two columns and the tiles return to two across. No panel
-  is hidden to make the layout fit, and the page never scrolls horizontally. The
-  research disclosure has the same initial state at every width (`?inside=1`
-  opens it). The sidebar contains the goal-achievement summary only; sensing and
+  or heading (including `#welcome h2`) is hidden to make the layout fit, and the
+  page never scrolls horizontally. The
+  research disclosure (`#research`) has the same initial closed state (omitting
+  `inside`, skipping detailed panel rendering while closed) at every width
+  (`?inside=1` opens it). The sidebar contains the goal-achievement summary
+  only; sensing and
   world details flow below the main row, with compact SVG graphics beside their
   descriptions on wider screens and stacking on narrow screens.
 
@@ -1259,9 +1378,12 @@ What each panel must show. How it draws it is the code's.
   replacement per twenty steps for the 512-unit bank.
 - Deer and food pop in and out exactly at the sensor boundary.
 - Motion is bursty while the agent is low on energy: it rests to recover.
-- Near-black regions are genuinely unexplored, and the trail spans at most the
-  server's sliding `replayCapacity` (500) `FrameSummary` history
-  (`ServerObserverState.summaries`), so it is short right after a run starts or
+- Near-black regions are genuinely unexplored, and the rendered trail shows
+  at most 80 buffered frames (`Acorn.Host.Viewer.StageBmp.recentTrail`) from
+  the server's sliding `replayCapacity` (500) `FrameSummary` history
+  (`ServerObserverState.summaries`) — the latest 80 buffered frames in live
+  SVG or BMP view, and at most the 80 buffered frames ending at capture `#N`
+  in paused SVG replay — so it is short right after a run starts or
   resets, while the retained `WorldMemory` covers all sensed tiles for the run
   up to `mapSideCapacity` (UX-44).
 - Agreement waits for every question to settle; per-question cards show pending
@@ -1331,14 +1453,14 @@ terminal frame per attempt. Fields the UI relies on:
 | `retire_count, retire_step, retire_unit` | num / num\|null / num\|null | generate-and-test (PAR-4 / PAR-11): lifetime retirements, and the lifetime step and unit of the most recent one, `null` before any. Rendered on the `features` node; `null` is kept as "none yet", never as step 0 or unit 0 |
 | `subtask_policy, subtask_unit[3], subtask_bonus[3]` | enum / (num\|null)[] / (float\|null)[] | what each option slot is pursuing (PAR-12). `subtask_policy` ∈ {`learned`, `hand_authored`} decides how a slot may be named (UX-16); `subtask_unit` is the assigned imprint unit or `null` for the neutral fallback and for hand-authored slots; `subtask_bonus` is the attainment bonus `g_k = w_0[feat] > 0` held since the unit's selection and raised at each refresh to the current weight when larger, zero when neutral or hand-authored. Read-only copies of the `Interest` each skill already holds |
 | `history_bins, cycle_bins, exact_cycles, settle_stride, settle_remaining` | num | fixed aggregate shapes and empirical-return settlement contract |
-| `x, y, facing` | num | pose (facing 0–3 = N,S,E,W) |
+| `x, y, facing` | num | viewer-only pose context (facing 0–3 = N,S,E,W); neither absolute coordinates nor facing are in `Acorn.Host.Observation` |
 | `energy, wood, stone, food, gold, axe, boat` | num/bool | HUD |
 | `control_criterion, reward_rate` | num | criterion 0 discounted / 1 differential and the posterior host reward-rate estimate; backups for this transition use the prior estimate. The selected criterion is displayed; the gain is N/A under discounted control |
 | `option_model_durations[3]` | array | predicted primitive duration of a fresh option activation at the observed state under differential control; unused discounted prediction slots carry the ONE sentinel; only unused duration alpha/credit slots are zero |
 | `action, reward, done, skill, eps` | num/bool | behavior. `reward` and `eps` are `float\|null`. **`eps` is the primitive controller’s resolved rate** (`TemporalControl.controlRate`): D6’s declared ϵ = 0.01 in the ranked, primitive, boundary-credit and spatial profiles, the declared schedule in the annealed profile. It is not the meta or skill rate. See §10. |
 | `decision_source, explored, action_probabilities[9], meta_probabilities[4], meta_action` | enum/bool/arrays/num | exact selecting layer and exploration branch; declared action/meta policy mass at `f32` resolution (the multiply-high mapper's sub-`f32` bin imbalance is not represented) |
 | `option_start, option_end_skill, option_end_duration, option_end_reason, option_elapsed` | num | explicit activation boundaries; 255 denotes no event/selection |
-| `a_ctl, a_dem` | float\|null | family means over primitive/Horde weights currently being adapted |
+| `a_ctl, a_dem` | float\|null | family means over all primitive/Horde heads (including idle zero-credit heads); distinct from viewer-computed positive-active-head means `FrameSummary.aMeta` and `FrameSummary.aOpt` (UX-34) |
 | `alpha_control_all[9], alpha_meta_all[4], alpha_option_all[27], alpha_demon_all[11], alpha_models[9]` | arrays | active step-size mean across all 51 primary learners and nine model telemetry slots (57 stored learners under discounted control, 60 under differential control) |
 | `credit_control[9], credit_meta[4], credit_options[27], credit_demons[11], credit_models[9]` | arrays | eligible-feature count across all 51 primary learners and nine model telemetry slots (57 stored learners under discounted control, 60 under differential control) at the same decision |
 | `mean_alpha` | float\|null | mean e^β over *all* `N` weights of `learners[0]`. **Emitted but not rendered** — averaged over the ~99.9 % of weights the agent has never touched it barely moves, which is exactly why UX-34 plots the active means instead. Kept in the stream because it is the figure a CSV analysis wants; listed here as *available*, not as *relied on* |
@@ -1361,7 +1483,7 @@ terminal frame per attempt. Fields the UI relies on:
 | `planning_steps, planning_errors[3]` | num / (float\|null)[] | PAR-14 Background Planning: Dyna planning backups since the agent began, continued across checkpoint resumes, and per-skill Bellman planning errors |
 | `update_us, environment_us, process_uptime_ms, checkpoint_failures, telemetry_refusals, telemetry_drops` | num | core execution latencies, process uptime, and reliability counters (UX-46) |
 | `tiles[121], tile_extra[121]` | byte[] | sensor window (kind; food+2·deer) |
-| `ev` | byte | events: 1 harvest, 2 ate, 4 crafted, 8 picked food, 16 exhausted, 32 moved. The page reads bits 1–16; **bit 32 (moved) is emitted and not read** — movement is already visible as the pose changing, so a separate event indicator for it would be noise |
+| `ev` | byte | events: 1 harvested, 2 ate, 4 crafted, 8 picked up food, 16 exhausted, 32 moved. All six bits are read and rendered in the stage footer's previous/final step readout (with bit 16 shown as the `💤 resting` pill) |
 | `gkind, gitem, gx, gy, gn` | num | goal family and item use the complete `GoalProtocol` vocabulary (including craftable item codes), shared by emission, admission and labels; target and quantity retain safe-integer browser limits |
 | `end` | bool | terminal frame of an attempt; carries the verdict in `done` |
 
@@ -1406,7 +1528,7 @@ announced once across that boundary.
 
 - **Launch options and seed masking (`Acorn.Host.Viewer.Options`):** `viewerSeed` masks entropy modulo `2^48` (`(entropy.toNat % 2^48).toUInt64`), and `rankedArguments` emits unquoted core flags (`demo --research-profile ranked --telemetry --control-stdin --seed ... --side 1024 --steps 4000 --attempts 3 --goals 13 --cycles 0 --run-id ... --agent-epoch ... --new-agent-epoch ...`, optionally followed by `--cleared` and `--checkpoint PATH`).
 - **Wire envelopes, exact telemetry numbers, and map codecs (`Acorn.Host.Viewer.Wire`, `MapCodec`, `Sensed`; and under `lean/Acorn/Host/Telemetry/` with shims in `lean/Acorn/Host/Viewer/`: `Line`, `WireNumber`, `TelemetryValue`):** `WireText` (`lean/Acorn/Host/Telemetry/Line.lean`) enforces newline and carriage-return exclusion and UTF-8 byte length `≤ lineCapacity` (`LineBytes.text` strips one trailing `\r` for CRLF lines), `runWord` admits exact 16-lowercase-hex run IDs, `browserIntegerMax` is `9007199254740991` (`2^53 - 1`), and `HealthEnvelope` survives frames whose full-schema scientific fields fail admission. `WireNumber` (`lean/Acorn/Host/Telemetry/WireNumber.lean`) serializes finite binary32 and binary64 values as exact decimals via `5^n` denominator scaling, emits `"null"` for all infinities and NaNs, preserves the sign of `-0.0`, and leaves consumer rounding to JSON readers. `TelemetryValue` (`lean/Acorn/Host/Telemetry/TelemetryValue.lean`) renders `null` for `.optional` `none` and `\u00xx`-escapes control bytes `< 0x20` at the single emission boundary (`emitTelemetryFields`). `Sensed` excludes `agentEpoch` from `MapKey` (`MapKey` keys by `run`, `seed`, and `side`), and `MapCodec` accepts zero-count historical RLE triples, recomputes `seen` from admitted cells while ignoring header `seen` and *partial* values, and rejects base64 emission unless run byte length is divisible by 3 (emitting no `=` padding).
-- **Server observer, typed HTML, numeric programs, goal achievement, and schema (`Acorn.Host.Viewer.Html`, `ServerFrame`, `ServerView`, `StageBmp`, `DecimalText`, `BrowserMath`, `GoalAchievement`, `BrowserKernel`, `BrowserRecord`, `BrowserSchema`, `ClockProgram`):** `Html` defines a closed HTML5/SVG AST with zero script tags and zero inline event attributes (`Html.AttrName.no_event_handler`, `Html.Document.render_no_script`), and `renderViewerPage_no_script` proves the served document never emits a script tag for any runtime input. `DecimalText` and `ServerFrame` decode and format incoming JSON telemetry directly in pure integer/decimal Lean without floating-point C primitives. In `BrowserMath`, `BrowserMath.horizon` clamps `ceil(ln(0.01) / ln(γ))` to `[8, 600]`, `BrowserMath.relativeChange` guards denominators with `|x| < 1e-12`, `BrowserMath.trend` uses a `0.05` relative-change deadband, `BrowserMath.enoughSamples` requires at least `30` settled samples, `BrowserMath.finiteReturn` computes only the inner finite-horizon discounted return sum from SwiftTD RLJ 2 (2024) §3 equation (3), and `BrowserMath.tdSurprise` averages absolute residuals across adjacent reported projected predictions using the TD form in SwiftTD Appendix A.1 equation (17). In `GoalAchievement` (`lean/Acorn/Host/Telemetry/GoalAchievement.lean`, re-exported by the shim `lean/Acorn/Host/Viewer/GoalAchievement.lean`, citing Sutton, Bowling & Pilarski `arXiv:2208.11173v3` pp. 4–5 *"Designing around a base agent"* and Javed & Sutton, *The Big World Hypothesis and its Ramifications for Artificial Intelligence*, Oak Lab post, 2024, [page](https://oaklab.ai/posts/the-big-world-hypothesis), sections *"The Big World Hypothesis"* and *"Benchmarking Algorithms in Big Worlds"*, and five-page paper, [pdf](https://openreview.net/pdf?id=Sv7DazuCn8), §1, PDF p. 1, and §4.3, PDF p. 4; judging the agent by goals achieved in a specified environment is Acorn's inference from those passages, not a statement of the work), `GoalAchievement.State.begin` refuses cycle-counter saturation (`2^64 - 1`) so wrapped cycles cannot merge, and `GoalAchievement.Pass.permille` truncates via floor integer division (`1000 * achieved / goals`). `BrowserKernel` (`Phase.runLabel`, `goalItemLabel`, `goalText`) supplies transient `busy` labels (`starting…`, `stopping…`, `clearing…`), exhaustive goal text, and routes `unaskedStops` (`.failed`, `.restartScheduled`) to the connection label. `BrowserRecord` separates `.nonFinite`, `.unmeasured` (`core_rss_bytes`, `checkpoint_bytes`, `checkpoint_write_us`), `.absentIndex` (`retire_step`, `retire_unit`), and `.absentIndices` (`subtask_unit`, `< 2^31`), with `demon_horizon` applying `.twice` (`2 * envelope`). *BrowserSchema.stringSortKey* hashes wire keys modulo `4294967291` without needing injectivity for `browserSchema_distinct`, `browserRules_goal_separation` isolates `gkind` and `gitem`, and unknown incoming JSON keys remain forward-compatible. `ClockProgram.agreementFollows` compares process markers, per-process clocks, and stopped flags, native `Capture.follows` (`ClockProgram.follows` in `Admission.lean`) compares lifetime and world clocks, and `ClockProgram.snapshotFollows` is evaluated directly in Lean by `admitAgreementSnapshot` (`ServerFrame.lean`) alongside safe-integer bounds.
+- **Server observer, typed HTML, numeric programs, goal achievement, and schema (`Acorn.Host.Viewer.Html`, `ServerFrame`, `ServerView`, `StageBmp`, `DecimalText`, `BrowserMath`, `GoalAchievement`, `BrowserKernel`, `BrowserRecord`, `BrowserSchema`, `ClockProgram`):** `Html` defines a closed HTML5/SVG AST with semantic landmarks (`header`, `main`, `footer`), zero script tags and zero inline event attributes (`Html.AttrName.no_event_handler`, `Html.Document.render_no_script`), and `renderViewerPage_no_script` proves the served document never emits a script tag for any runtime input. `ServerView` models URL-backed reading disclosures via closed `Acorn.Host.Viewer.OpenDisclosure` (keeping `ViewQuery.href_visibleAscii` proved) and conservative floor pass completion via `Acorn.Host.Viewer.passCompletionPermille` (`Acorn.Host.Viewer.passCompletionPermille_lt_1000_of_lt`), while `StageBmp` bounds rendered trails to 80 buffered frames (`Acorn.Host.Viewer.StageBmp.recentTrail`) and enforces uniform sprite dimensions by construction. `DecimalText` and `ServerFrame` decode and format incoming JSON telemetry directly in pure integer/decimal Lean without floating-point C primitives. In `BrowserMath`, `BrowserMath.horizon` clamps `ceil(ln(0.01) / ln(γ))` to `[8, 600]`, `BrowserMath.relativeChange` guards denominators with `|x| < 1e-12`, `BrowserMath.trend` uses a `0.05` relative-change deadband, `BrowserMath.enoughSamples` requires at least `30` settled samples, `BrowserMath.finiteReturn` computes only the inner finite-horizon discounted return sum from SwiftTD RLJ 2 (2024) §3 equation (3), and `BrowserMath.tdSurprise` averages absolute residuals across adjacent reported projected predictions using the TD form in SwiftTD Appendix A.1 equation (17). In `GoalAchievement` (`lean/Acorn/Host/Telemetry/GoalAchievement.lean`, re-exported by the shim `lean/Acorn/Host/Viewer/GoalAchievement.lean`, citing Sutton, Bowling & Pilarski `arXiv:2208.11173v3` pp. 4–5 *"Designing around a base agent"* and Javed & Sutton, *The Big World Hypothesis and its Ramifications for Artificial Intelligence*, Oak Lab post, 2024, [page](https://oaklab.ai/posts/the-big-world-hypothesis), sections *"The Big World Hypothesis"* and *"Benchmarking Algorithms in Big Worlds"*, and five-page paper, [pdf](https://openreview.net/pdf?id=Sv7DazuCn8), §1, PDF p. 1, and §4.3, PDF p. 4; judging the agent by goals achieved in a specified environment is Acorn's inference from those passages, not a statement of the work), `GoalAchievement.State.begin` refuses cycle-counter saturation (`2^64 - 1`) so wrapped cycles cannot merge, and `GoalAchievement.Pass.permille` truncates via floor integer division (`1000 * achieved / goals`). `BrowserKernel` (`Phase.runLabel`, `goalItemLabel`, `goalText`) supplies transient `busy` labels (`starting…`, `stopping…`, `clearing…`), exhaustive goal text, and routes `unaskedStops` (`.failed`, `.restartScheduled`) to the connection label. `BrowserRecord` separates `.nonFinite`, `.unmeasured` (`core_rss_bytes`, `checkpoint_bytes`, `checkpoint_write_us`), `.absentIndex` (`retire_step`, `retire_unit`), and `.absentIndices` (`subtask_unit`, `< 2^31`), with `demon_horizon` applying `.twice` (`2 * envelope`). *BrowserSchema.stringSortKey* hashes wire keys modulo `4294967291` without needing injectivity for `browserSchema_distinct`, `browserRules_goal_separation` isolates `gkind` and `gitem`, and unknown incoming JSON keys remain forward-compatible. `ClockProgram.agreementFollows` compares process markers, per-process clocks, and stopped flags, native `Capture.follows` (`ClockProgram.follows` in `Admission.lean`) compares lifetime and world clocks, and `ClockProgram.snapshotFollows` is evaluated directly in Lean by `admitAgreementSnapshot` (`ServerFrame.lean`) alongside safe-integer bounds.
 - **Control diagnostics, stderr logs, and identity handshake (`Acorn.Host.Viewer.ControlTelemetry`, `LogPump`, `IdentityHandshake`):** `controlDiagnostic` truncates reasons at `1024` characters with `" [truncated]"` before appending the UX-24 `failureLimit` suffix (`controlTelemetry_reasons`), `controlTail` emits up to the last `6` stderr lines substituting `"[stderr line refused: invalid UTF-8]"` on invalid UTF-8 only while `.idle`, and `controlWarning` emits warnings only while `.idle` with `abnormalExit` taking precedence over a failed checkpoint status; `LogPump` retains `logTailCapacity := 200` lines and `logQueueCapacity := 256` queued entries; and `IdentityHandshake` persists the core's first reported `CoreIdentity` before releasing buffered pending frames without modifying `desired` (`PersistedState.adopt_desired`). See [viewer ownership boundaries](#viewer-ownership-boundaries) for server HTTP, broadcast, pipe-reader, process-owner, run-directory, and supervisor boundaries.
 
 ## 10 · Algorithm claims: pin or out of viewer scope
@@ -1429,7 +1551,7 @@ Big World Hypothesis https://openreview.net/pdf?id=Sv7DazuCn8 (5 pp.).
 | Surface | In viewer | Pin or out of scope |
 |---|---|---|
 | OaK's five stages and thesis (orientation strip) | UX-4 | **Architecture named, no equation displayed.** The panel says *progression*, not *loop*: the closed loop of Alberta Plan Step 11 (utility feedback over every element) is absent from this build (`docs/design.md`), and the return glyph's hover text says what it marks. The five stages are the FC-STOMP progression of Sutton, *The OaK Architecture: A Vision of SuperIntelligence from Experience*, RLC 2025 keynote — a talk, so no PDF page; verified against the recording published by Amii (`https://www.amii.ca/videos/oak-architecture-rich-sutton-rlc2025`) and the title listed at oaklab.ai — and the STOMP progression of RRS (AIJ 324 (2023) 104001, arXiv:2202.03466v4); the orientation thesis card summarizes [Acorn's mission](../MISSION.md) concisely for the viewer strip rather than duplicating it, stated as Acorn's own framing with no quotation marks (the full mission and its provenance live in `MISSION.md` and `docs/mission-contract.md`). Each node's figure is a stream field summarised by the panel it points at, whose pins are the rows below and the next row. |
-| `features` node (imprint units, retirements) | UX-4 | Mahmood & Sutton, *Representation Search through Generate and Test*, AAAI 2013 workshop, PDF opened (`http://www.incompleteideas.net/papers/MS-AAAIws-2013.pdf`; no running page number on its face), file p. 3 of 6: *“The tester first estimates the utility of each feature. The search method then replaces a small fraction ρ of the features that are least useful with newly generated features.”* — PAR-4 (generate half) / PAR-11 (tester). Counts only; no equation displayed. The node's hover text also states D1 (8 fixed tilings over a hand-authored channel layout; only the 512 imprint projections are generated-and-tested) and that the word *imprint* is Javed's — thesis ch. 9, *Feature Generation by Continual Imprinting* — for a mechanism this bank is not. |
+| `features` node (imprint units, retirements) | UX-4 | Mahmood & Sutton, *Representation Search through Generate and Test*, AAAI 2013 workshop, PDF opened (`http://www.incompleteideas.net/papers/MS-AAAIws-2013.pdf`; no running page number on its face), file p. 3 of 6: *“The tester first estimates the utility of each feature. The search method then replaces a small fraction ρ of the features that are least useful with newly generated features.”* — PAR-4 (generate half) / PAR-11 (tester). Counts only; no equation displayed. The progression's *Feature construction, targets & sources* disclosure also states D1 (8 fixed tilings over a hand-authored channel layout; only the 512 imprint projections are generated-and-tested) and that the word *imprint* is Javed's — thesis ch. 9, *Feature Generation by Continual Imprinting* — for a mechanism this bank is not. |
 | `subtasks` node and option lines (stopping bonus) | UX-4, ribbon legend, HUD | Sutton, Machado et al., *Reward-Respecting Subtasks for Model-Based Reinforcement Learning*, AIJ 324 (2023) 104001, **PDF p. 4 eq. (4)**: *“let w̄ᵢ denote one of its largest values, called the bonus weight … The quantity (w̄ᵢ − wᵢ)xᵢ(s) is sometimes called the stopping bonus”*. This build derives the bonus weight from the goal-reward GVF's weight on the ranked feature (PAR-12); the page calls the figure `bonus` and the node's caption `stopping bonus`. |
 | `options` node (shaping term) | UX-4 | Ng, Harada & Russell, *Policy invariance under reward transformations: Theory and application to reward shaping*, ICML 1999, file p. 4 Theorem 1 eq. (2) `F(s, a, s') = γ Φ(s') − Φ(s)` — the four-part pin in `docs/prior-art-review.md` PAR-6 (no running page numbers on the PDF's face). For learned subtasks, Φ is the selected feature indicator; the attainment bonus multiplies that indicator in the stopping value. Differential research centers task reward by the gain estimate. Interruption compares learned stopping/continuation estimates; SPS99 Theorem 2 assumes exact option values and is not an improvement guarantee for this implementation. |
 | `primitive ε` | live HUD | **Rate, primitive layer only.** Dabney, Ostrovski & Barreto, arXiv:2006.01782v1 **PDF p. 5**: *“This exploration algorithm is then described by two parameters, ϵ dictating when/how often to explore, and z dictating the degree of persistence.”* In ranked, primitive, boundary-credit and spatial profiles the scalar is D6’s declared ϵ = 0.01. That is the same paper’s CartPole setting (Appendix A, **PDF p. 14**); its Rainbow-based Atari agents reach 0.01 only after a linear decay from 1.0 over the first 4M frames (Appendix B.3, **PDF p. 15**), so the declared constant is not conformance with the source’s schedule; the annealed research profile uses the declared schedule. Rate and duration *z* are authored (D6, D3); retirement target Alberta Plan Step 9, **PDF p. 9**: *“Step 9. Planning II: Search control and exploration.”* PAR-10’s derived rate is this build’s construction, not a published algorithm; it is a research-only native selection and is not displayed. Meta/skill rates and *z* are out of viewer scope. |

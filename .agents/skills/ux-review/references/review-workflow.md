@@ -1,10 +1,10 @@
 # UX review prompts
 
-Use the questions relevant to the changed viewer behavior; one reviewer can
-cover them together. Inspect the rendered build and DOM, not a remembered image,
-served as [capture guidance](capture-evidence.md) says, which starts no core.
-A missing relevant state is a limitation to disclose, not an assumed pass, and
-never a reason to start the agent without the owner's authorization for that run.
+Use the questions relevant to the changed viewer behavior. One reviewer can
+cover them together. Inspect the rendered build and DOM following the
+[capture guidance](capture-evidence.md). Use the stopped viewer by default.
+Inspect a real run only within the owner's explicit authorization recorded
+in the change's intent. Report any relevant state that remained unobserved.
 
 | Prompt | Audience | Question |
 |---|---|---|

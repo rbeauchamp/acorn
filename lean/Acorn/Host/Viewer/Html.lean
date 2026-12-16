@@ -18,6 +18,9 @@ inductive NormalTag where
   | head
   | title
   | body
+  | header
+  | main
+  | footer
   | section
   | div
   | span
@@ -44,6 +47,10 @@ inductive NormalTag where
   | td
   | img
   | svg
+  | defs
+  | g
+  | use
+  | path
   | rect
   | circle
   | line
@@ -64,6 +71,10 @@ inductive AttrName where
   | cls
   | title
   | ariaLabel
+  | ariaCurrent
+  | ariaExpanded
+  | ariaHidden
+  | tabIndex
   | role
   | action
   | method
@@ -76,6 +87,7 @@ inductive AttrName where
   | width
   | height
   | viewBox
+  | d
   | x
   | y
   | x1
@@ -109,6 +121,9 @@ def NormalTag.render : NormalTag → String
   | .head => "head"
   | .title => "title"
   | .body => "body"
+  | .header => "header"
+  | .main => "main"
+  | .footer => "footer"
   | .section => "section"
   | .div => "div"
   | .span => "span"
@@ -135,6 +150,10 @@ def NormalTag.render : NormalTag → String
   | .td => "td"
   | .img => "img"
   | .svg => "svg"
+  | .defs => "defs"
+  | .g => "g"
+  | .use => "use"
+  | .path => "path"
   | .rect => "rect"
   | .circle => "circle"
   | .line => "line"
@@ -154,6 +173,10 @@ def AttrName.render : AttrName → String
   | .cls => "class"
   | .title => "title"
   | .ariaLabel => "aria-label"
+  | .ariaCurrent => "aria-current"
+  | .ariaExpanded => "aria-expanded"
+  | .ariaHidden => "aria-hidden"
+  | .tabIndex => "tabindex"
   | .role => "role"
   | .action => "action"
   | .method => "method"
@@ -166,6 +189,7 @@ def AttrName.render : AttrName → String
   | .width => "width"
   | .height => "height"
   | .viewBox => "viewBox"
+  | .d => "d"
   | .x => "x"
   | .y => "y"
   | .x1 => "x1"
