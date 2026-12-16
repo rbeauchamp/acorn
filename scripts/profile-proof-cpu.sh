@@ -6,10 +6,13 @@
 # flags unused or duplicate direct imports across lean/ and packages/*,
 # optionally runs bounded per-module kernel replay (--replay) using Regula's
 # finite replayMaxHeartbeats / replayMaxRecDepth limits and IO.CancelToken,
-# and runs a CI Warm-Cone Preflight via scripts/ci-packages.sh to warn
+# and runs both a CI Warm-Cone Preflight via scripts/ci-packages.sh (to warn
 # locally on DIRTY=ALL or warm excluded_modules exceeding verify.yml's
-# single-stage threshold. Strictly read-only on tracked sources and obeys
-# Acorn's zero-run discipline (never invokes Agent.act or any learner binary).
+# single-stage threshold) and an offline Aggregate Cold-Budget Preflight
+# estimating cumulative 5-stage cold verification partition and compute
+# headroom from workspace inventory and profiled module CPU. Strictly read-only
+# on tracked sources and obeys Acorn's zero-run discipline (never invokes
+# Agent.act or any learner binary).
 set -euo pipefail
 
 LC_ALL=C
@@ -22,9 +25,10 @@ Usage:
 
 Measure per-file cold Lean elaboration user/wall CPU time, line counts, and
 unused or duplicate direct imports for touched .lean modules under lean/ and
-packages/*/, and print a CI Warm-Cone Preflight summary via
-scripts/ci-packages.sh (flagging DIRTY=ALL or excluded_modules exceeding the
-shared hosted single-stage threshold).
+packages/*/, print a CI Warm-Cone Preflight summary via scripts/ci-packages.sh
+(flagging DIRTY=ALL or excluded_modules exceeding the shared hosted single-stage
+threshold), and print an offline Aggregate Cold-Budget Preflight estimating
+cumulative 5-stage cold verification partition and compute headroom.
 
 Options:
   --base <ref>               Base Git ref for diff discovery (default: origin/main)
@@ -549,6 +553,51 @@ warnings_file="$scratch_dir/warnings.txt"
 total_user_s='0'
 total_wall_s='0'
 total_loc=0
+target_user_s=()
+
+# Classify active hot ordinary-verification .lean modules matching
+# lean/AcornTools/ModuleInventory.lean (excluding archive and deferred host-app
+# modules built only in verify-host-apps.sh).
+is_hot_ordinary_lean_path() {
+  local rel="$1" sub='' rest=''
+  case "$rel" in
+    lean/lakefile.lean|lean/Bootstrap.lean|lean/AcornRung1Archive/*|\
+    lean/Acorn/Host/Viewer/*|lean/NativeApp/Viewer.lean|lean/NativeApp/Assets.lean|\
+    lean/Entry/AcornViewer.lean|lean/Entry/MicroduckHost.lean|\
+    lean/Acorn/Host/Microduck/Session.lean|lean/Acorn/Host/Microduck/Loop.lean|\
+    lean/Acorn/Host/Microduck/Transport.lean|lean/Acorn/Host/Microduck/Driver.lean|\
+    lean/Acorn/Host/Microduck/Decisions.lean|lean/AcornVerif/Decimal.lean|\
+    lean/AcornTools/AxiomPins/Viewer.lean|lean/AcornTools/ViewerAudit.lean|\
+    lean/AcornTools/Corpus/Browser.lean|lean/AcornTools/RegulaHostApps.lean)
+      return 1 ;;
+    lean/*.lean)
+      sub="${rel#lean/}"
+      has_valid_module_rel "$sub"
+      return $? ;;
+    packages/acorn-contracts-exec/*.lean|packages/acorn-contracts-verif/*.lean|\
+    packages/acorn-worlds/*.lean|packages/acorn-primitives/*.lean|packages/acorn-agent-v2/*.lean)
+      rest="${rel#packages/}"
+      sub="${rest#*/}"
+      has_valid_module_rel "$sub"
+      return $? ;;
+    *)
+      return 1 ;;
+  esac
+}
+
+# Partition active hot modules into post-Stage-1 verification stages
+# (build-verif-part 1..3 4 + final verify.sh) vs Stage-1 build-executing.
+is_verification_stage_path() {
+  case "$1" in
+    lean/AcornVerif.lean|lean/AcornVerif/*|\
+    packages/acorn-contracts-verif/*|\
+    lean/AcornTools/AxiomPins.lean|lean/AcornTools/AxiomPins/*|\
+    lean/AcornTools/*SelfCheck*.lean)
+      return 0 ;;
+    *)
+      return 1 ;;
+  esac
+}
 
 run_ci_warm_cone_preflight() {
   local cpu_summary_str='' tot_u_fmt=''
@@ -632,17 +681,17 @@ run_ci_warm_cone_preflight() {
     if [[ -z "$trigger_reason" && -s "$dirty_err" ]]; then
       trigger_reason=$(awk 'NR == 1 { sub(/^ci-packages:[[:space:]]*/, ""); print }' "$dirty_err")
     fi
-    printf '  Status: DIRTY=ALL (cold two-stage build; skips acorn-main-base restore)\n'
+    printf '  Status: DIRTY=ALL (cold 5-stage build; skips acorn-main-base restore)\n'
     if [[ -n "$trigger_reason" ]]; then
       printf '  Reason: %s\n' "$trigger_reason"
     fi
     printf '  Invalidated pre-existing downstream modules: ALL (full cold rebuild)\n'
     printf '  Aggregate profiled local user CPU: total_user_s=%s\n' "$cpu_summary_str"
     if [[ -n "$trigger_reason" ]]; then
-      printf '  - [CI-CONE-WARN] DIRTY=ALL (%s): hosted CI will skip acorn-main-base restore and run a cold two-stage build (build-executing + full verify.sh; 900s cold compute ceiling). Isolate build/script/manifest edits from large proof additions when possible.\n' \
+      printf '  - [CI-CONE-WARN] DIRTY=ALL (%s): hosted CI will skip acorn-main-base restore and run a cold 5-stage build (build-executing + build-verif-part 1..3 4 + verify.sh; 1320s cold compute ceiling, 360s hard limit per stage). Isolate build/script/manifest edits from large proof additions when possible.\n' \
         "$trigger_reason" >> "$warnings_file"
     else
-      printf '  - [CI-CONE-WARN] DIRTY=ALL: hosted CI will skip acorn-main-base restore and run a cold two-stage build (build-executing + full verify.sh; 900s cold compute ceiling). Isolate build/script/manifest edits from large proof additions when possible.\n' \
+      printf '  - [CI-CONE-WARN] DIRTY=ALL: hosted CI will skip acorn-main-base restore and run a cold 5-stage build (build-executing + build-verif-part 1..3 4 + verify.sh; 1320s cold compute ceiling, 360s hard limit per stage). Isolate build/script/manifest edits from large proof additions when possible.\n' \
         >> "$warnings_file"
     fi
   else
@@ -683,7 +732,7 @@ run_ci_warm_cone_preflight() {
       fi
       printf '  Invalidated pre-existing downstream modules: ALL (full cold rebuild)\n'
       printf '  Aggregate profiled local user CPU: total_user_s=%s\n' "$cpu_summary_str"
-      printf '  - [CI-CONE-WARN] Provenance exclusion closure failed (%s); hosted CI restore-main-base would fall back to a cold two-stage build.\n' \
+      printf '  - [CI-CONE-WARN] Provenance exclusion closure failed (%s); hosted CI restore-main-base would fall back to a cold 5-stage build.\n' \
         "${prov_reason:-exit $prov_rc}" >> "$warnings_file"
     else
       local exclude_mods="$scratch_dir/exclude_mods.txt"
@@ -806,9 +855,277 @@ run_ci_warm_cone_preflight() {
   fi
 }
 
+# Offline Rung-2 structural Cold-Budget Preflight: combines live active hot
+# workspace inventory with observed local user CPU of profiled modules to
+# estimate cumulative 5-stage Cold Verification (1 build-executing + 4
+# Kahn-topological verification partitions) headroom on 4-vCPU hosted Azure
+# runners without network access or weakening any gate check.
+run_cold_budget_preflight() {
+  local cold_verif_parts=4
+  local cold_stage_hard_s=360
+  local cold_stage_warn_s=305
+  local cold_compute_hard_s=1320
+  local cold_compute_warn_s=1122
+  local cold_parallelism='3.5'
+  local cold_verif_anchor_cpu_per_mod_s='6.6'
+  local cold_exec_anchor_cpu_per_mod_s='2.8'
+  local cold_stage1_overhead_s=35
+  local cold_part_overhead_s=30
+  local cold_final_audit_overhead_s=65
+  local cold_delta_cpu_warn_s=200
+  local cold_delta_mods_warn=20
+  local cold_hosted_cpu_scale='2.0'
+  case "$host_platform" in
+    Darwin-arm64) cold_hosted_cpu_scale='2.5' ;;
+    Linux-x86_64) cold_hosted_cpu_scale='1.4' ;;
+  esac
+
+  local ws_raw="$scratch_dir/cold_ws_raw.txt"
+  local ws_unique="$scratch_dir/cold_ws_unique.txt"
+  local p=''
+  : > "$ws_raw"
+  while IFS= read -r -d '' p; do
+    if is_hot_ordinary_lean_path "$p" && [[ -f "$repo_root/$p" && ! -L "$repo_root/$p" ]]; then
+      printf '%s\n' "$p" >> "$ws_raw"
+    fi
+  done < <(git --no-optional-locks -C "$repo_root" -c core.quotePath=false ls-files -z -- lean packages)
+  while IFS= read -r -d '' p; do
+    if is_hot_ordinary_lean_path "$p" && [[ -f "$repo_root/$p" && ! -L "$repo_root/$p" ]]; then
+      printf '%s\n' "$p" >> "$ws_raw"
+    fi
+  done < <(git --no-optional-locks -C "$repo_root" -c core.quotePath=false ls-files --others --exclude-standard -z -- lean packages)
+  LC_ALL=C sort -u "$ws_raw" > "$ws_unique"
+
+  local repo_verif_mods=0 repo_exec_mods=0
+  while IFS= read -r p; do
+    [[ -n "$p" ]] || continue
+    if is_verification_stage_path "$p"; then
+      repo_verif_mods=$((repo_verif_mods + 1))
+    else
+      repo_exec_mods=$((repo_exec_mods + 1))
+    fi
+  done < "$ws_unique"
+
+  local base_verif_mods='' base_exec_mods='' net_verif_delta='' net_exec_delta=''
+  local delta_display='base unavailable'
+  if [[ -n "$merge_base" ]]; then
+    base_verif_mods=0
+    base_exec_mods=0
+    while IFS= read -r -d '' p; do
+      if is_hot_ordinary_lean_path "$p"; then
+        if is_verification_stage_path "$p"; then
+          base_verif_mods=$((base_verif_mods + 1))
+        else
+          base_exec_mods=$((base_exec_mods + 1))
+        fi
+      fi
+    done < <(git --no-optional-locks -C "$repo_root" -c core.quotePath=false ls-tree -r --name-only -z "$merge_base" -- lean packages)
+    net_verif_delta=$((repo_verif_mods - base_verif_mods))
+    net_exec_delta=$((repo_exec_mods - base_exec_mods))
+    if (( net_verif_delta >= 0 )); then
+      delta_display="+${net_verif_delta} verif"
+    else
+      delta_display="${net_verif_delta} verif"
+    fi
+    if (( net_exec_delta >= 0 )); then
+      delta_display="${delta_display}, +${net_exec_delta} exec vs base"
+    else
+      delta_display="${delta_display}, ${net_exec_delta} exec vs base"
+    fi
+  fi
+
+  local profiled_verif_count=0 profiled_exec_count=0 profiled_offgate_count=0
+  local profiled_verif_user_s='0' profiled_exec_user_s='0'
+  local idx='' rel='' u_val=''
+  if (( ${#targets[@]} > 0 )); then
+    for idx in "${!targets[@]}"; do
+      rel="${targets[$idx]}"
+      if ! is_hot_ordinary_lean_path "$rel"; then
+        profiled_offgate_count=$((profiled_offgate_count + 1))
+        continue
+      fi
+      if is_verification_stage_path "$rel"; then
+        profiled_verif_count=$((profiled_verif_count + 1))
+        if [[ "$no_cpu" == 0 ]]; then
+          u_val="${target_user_s[$idx]:-0}"
+          profiled_verif_user_s=$(LC_ALL=C awk -v a="$profiled_verif_user_s" -v b="$u_val" 'BEGIN { printf "%.3f", a + b }')
+        fi
+      else
+        profiled_exec_count=$((profiled_exec_count + 1))
+        if [[ "$no_cpu" == 0 ]]; then
+          u_val="${target_user_s[$idx]:-0}"
+          profiled_exec_user_s=$(LC_ALL=C awk -v a="$profiled_exec_user_s" -v b="$u_val" 'BEGIN { printf "%.3f", a + b }')
+        fi
+      fi
+    done
+  fi
+
+  local cold_metrics=''
+  local est_pv_cpu='' est_pe_cpu='' est_tot_verif_cpu='' est_tot_exec_cpu=''
+  local est_s1_wall='' est_avg_part_wall='' est_peak_part_wall='' est_agg_wall=''
+  local s1_st='' avg_st='' peak_st='' agg_st='' delta_cpu_flag='' overall_st=''
+  cold_metrics=$(LC_ALL=C awk \
+    -v no_cpu="$no_cpu" \
+    -v repo_v="$repo_verif_mods" \
+    -v repo_e="$repo_exec_mods" \
+    -v prof_v="$profiled_verif_count" \
+    -v prof_e="$profiled_exec_count" \
+    -v prof_vu="$profiled_verif_user_s" \
+    -v prof_eu="$profiled_exec_user_s" \
+    -v scale="$cold_hosted_cpu_scale" \
+    -v v_anc="$cold_verif_anchor_cpu_per_mod_s" \
+    -v e_anc="$cold_exec_anchor_cpu_per_mod_s" \
+    -v parts="$cold_verif_parts" \
+    -v par="$cold_parallelism" \
+    -v s1_oh="$cold_stage1_overhead_s" \
+    -v p_oh="$cold_part_overhead_s" \
+    -v f_oh="$cold_final_audit_overhead_s" \
+    -v st_warn="$cold_stage_warn_s" \
+    -v st_hard="$cold_stage_hard_s" \
+    -v agg_warn="$cold_compute_warn_s" \
+    -v agg_hard="$cold_compute_hard_s" \
+    -v d_warn="$cold_delta_cpu_warn_s" '
+    function tier(v, w, h) {
+      if (v >= h) return "ALERT"
+      if (v >= w) return "WARN"
+      return "OK"
+    }
+    BEGIN {
+      if (no_cpu == 1) {
+        pv_cpu = 0.0
+        pe_cpu = 0.0
+        unprof_v_cpu = repo_v * v_anc
+        tot_v_cpu = unprof_v_cpu
+        tot_e_cpu = repo_e * e_anc
+        avg_p_cpu = tot_v_cpu / parts
+        peak_p_cpu = avg_p_cpu
+      } else {
+        pv_cpu = prof_vu * scale
+        pe_cpu = prof_eu * scale
+        unprof_v = (repo_v > prof_v) ? (repo_v - prof_v) : 0
+        unprof_e = (repo_e > prof_e) ? (repo_e - prof_e) : 0
+        unprof_v_cpu = unprof_v * v_anc
+        tot_v_cpu = unprof_v_cpu + pv_cpu
+        tot_e_cpu = (unprof_e * e_anc) + pe_cpu
+        avg_p_cpu = tot_v_cpu / parts
+        part_cap = repo_v / parts
+        if (prof_v <= 0 || part_cap <= 0) {
+          peak_p_cpu = avg_p_cpu
+        } else if (prof_v <= part_cap) {
+          peak_p_cpu = ((part_cap - prof_v) * v_anc) + pv_cpu
+        } else {
+          peak_p_cpu = pv_cpu * (part_cap / prof_v)
+        }
+        if (peak_p_cpu < avg_p_cpu) {
+          peak_p_cpu = avg_p_cpu
+        }
+      }
+      s1_w = (tot_e_cpu / par) + s1_oh
+      avg_p_w = (avg_p_cpu / par) + f_oh
+      peak_p_w = (peak_p_cpu / par) + f_oh
+      agg_w = s1_w + (tot_v_cpu / par) + ((parts - 1) * p_oh) + f_oh
+
+      s1_t = tier(s1_w, st_warn, st_hard)
+      avg_t = tier(avg_p_w, st_warn, st_hard)
+      peak_t = tier(peak_p_w, st_warn, st_hard)
+      agg_t = tier(agg_w, agg_warn, agg_hard)
+      d_flag = (no_cpu == 0 && pv_cpu >= d_warn) ? 1 : 0
+
+      ov = "OK"
+      if (s1_t == "ALERT" || avg_t == "ALERT" || peak_t == "ALERT" || agg_t == "ALERT") ov = "ALERT"
+      else if (s1_t == "WARN" || avg_t == "WARN" || peak_t == "WARN" || agg_t == "WARN" || d_flag == 1) ov = "WARN"
+
+      printf "%.1f\t%.1f\t%.1f\t%.1f\t%.0f\t%.0f\t%.0f\t%.0f\t%s\t%s\t%s\t%s\t%d\t%s\n", \
+        pv_cpu, pe_cpu, tot_v_cpu, tot_e_cpu, s1_w, avg_p_w, peak_p_w, agg_w, \
+        s1_t, avg_t, peak_t, agg_t, d_flag, ov
+    }
+  ')
+  IFS=$'\t' read -r est_pv_cpu est_pe_cpu est_tot_verif_cpu est_tot_exec_cpu \
+    est_s1_wall est_avg_part_wall est_peak_part_wall est_agg_wall \
+    s1_st avg_st peak_st agg_st delta_cpu_flag overall_st <<< "$cold_metrics"
+
+  if [[ -n "$net_verif_delta" ]] && (( net_verif_delta >= cold_delta_mods_warn )) && [[ "$overall_st" == 'OK' ]]; then
+    overall_st='WARN'
+  fi
+
+  local vu_fmt='' eu_fmt=''
+  vu_fmt=$(LC_ALL=C awk -v u="$profiled_verif_user_s" 'BEGIN { printf "%.2f", u + 0 }')
+  eu_fmt=$(LC_ALL=C awk -v u="$profiled_exec_user_s" 'BEGIN { printf "%.2f", u + 0 }')
+
+  printf '\nCold-Budget Preflight (offline 5-stage 4-vCPU hosted Azure estimate; advisory):\n'
+  printf '  Workspace hot inventory: %s executing + %s verification modules (%s) across 1 + %s Kahn-topological stages\n' \
+    "$repo_exec_mods" "$repo_verif_mods" "$delta_display" "$cold_verif_parts"
+  if [[ "$no_cpu" == 1 ]]; then
+    printf '  Profiled hot contribution: skipped (--no-cpu; inventory-only estimate using %.1fs/verif-mod and %.1fs/exec-mod anchors)\n' \
+      "$cold_verif_anchor_cpu_per_mod_s" "$cold_exec_anchor_cpu_per_mod_s"
+  else
+    local offgate_note=''
+    if (( profiled_offgate_count > 0 )); then
+      offgate_note=" | ${profiled_offgate_count} off-gate/deferred excluded"
+    fi
+    printf '  Profiled hot contribution: %s verif (%ss local -> ~%ss est. hosted CPU) | %s exec (%ss local -> ~%ss est. hosted CPU)%s [scale %sx on %s]\n' \
+      "$profiled_verif_count" "$vu_fmt" "$est_pv_cpu" "$profiled_exec_count" "$eu_fmt" "$est_pe_cpu" \
+      "$offgate_note" "$cold_hosted_cpu_scale" "$host_platform"
+  fi
+  printf '  Estimated Cold Stage 1 (build-executing): ~%ss wall / %ss hard (warn >= %ss) [~%ss est. CPU; %s]\n' \
+    "$est_s1_wall" "$cold_stage_hard_s" "$cold_stage_warn_s" "$est_tot_exec_cpu" "$s1_st"
+  if [[ "$no_cpu" == 1 ]]; then
+    printf '  Estimated Cold Verification (%s partitions): ~%ss est. total CPU | avg partition ~%ss wall / %ss hard (warn >= %ss; %s)\n' \
+      "$cold_verif_parts" "$est_tot_verif_cpu" "$est_avg_part_wall" "$cold_stage_hard_s" "$cold_stage_warn_s" "$avg_st"
+  else
+    printf '  Estimated Cold Verification (%s partitions): ~%ss est. total CPU | avg partition ~%ss wall (%s) | peak concentrated partition ~%ss wall / %ss hard (warn >= %ss; %s)\n' \
+      "$cold_verif_parts" "$est_tot_verif_cpu" "$est_avg_part_wall" "$avg_st" "$est_peak_part_wall" "$cold_stage_hard_s" "$cold_stage_warn_s" "$peak_st"
+  fi
+  printf '  Estimated 5-stage cold compute total: ~%ss wall / %ss hard (warn >= %ss) [status: %s]\n' \
+    "$est_agg_wall" "$cold_compute_hard_s" "$cold_compute_warn_s" "$overall_st"
+
+  if [[ "$s1_st" == 'ALERT' ]]; then
+    printf '  - [COLD-BUDGET-ALERT] Estimated Cold Stage 1 (build-executing) wall (~%ss) reaches/exceeds the unloosened %ss SIGKILL ceiling (~%ss est. hosted CPU across %s executing modules). Keep pure proof/self-check modules out of Stage 1 and trim heavy Stage-1 elaborations.\n' \
+      "$est_s1_wall" "$cold_stage_hard_s" "$est_tot_exec_cpu" "$repo_exec_mods" >> "$warnings_file"
+  elif [[ "$s1_st" == 'WARN' ]]; then
+    printf '  - [COLD-BUDGET-WARN] Estimated Cold Stage 1 (build-executing) wall (~%ss) exceeds the 85%% headroom target (%ss / %ss SIGKILL; ~%ss est. hosted CPU across %s executing modules).\n' \
+      "$est_s1_wall" "$cold_stage_warn_s" "$cold_stage_hard_s" "$est_tot_exec_cpu" "$repo_exec_mods" >> "$warnings_file"
+  fi
+
+  if [[ "$avg_st" == 'ALERT' ]]; then
+    printf '  - [COLD-BUDGET-ALERT] Estimated average Cold Verification partition wall (~%ss across %s partitions, ~%ss est. total hosted CPU) reaches/exceeds the %ss SIGKILL ceiling. Compress proof architecture or retire stale verification modules before landing more proofs.\n' \
+      "$est_avg_part_wall" "$cold_verif_parts" "$est_tot_verif_cpu" "$cold_stage_hard_s" >> "$warnings_file"
+  elif [[ "$avg_st" == 'WARN' ]]; then
+    printf '  - [COLD-BUDGET-WARN] Estimated average Cold Verification partition wall (~%ss across %s partitions, ~%ss est. total hosted CPU) exceeds the 85%% headroom target (%ss / %ss SIGKILL).\n' \
+      "$est_avg_part_wall" "$cold_verif_parts" "$est_tot_verif_cpu" "$cold_stage_warn_s" "$cold_stage_hard_s" >> "$warnings_file"
+  fi
+
+  if [[ "$no_cpu" == 0 ]]; then
+    if [[ "$peak_st" == 'ALERT' ]]; then
+      printf '  - [COLD-BUDGET-ALERT] Profiled verification modules (%s mod(s), ~%ss est. hosted CPU) could push a single Kahn partition to ~%ss wall (>= %ss SIGKILL) if co-located in one partition. Compress repetitive step proofs or factor shared lemmas before stacking PRs.\n' \
+        "$profiled_verif_count" "$est_pv_cpu" "$est_peak_part_wall" "$cold_stage_hard_s" >> "$warnings_file"
+    elif [[ "$peak_st" == 'WARN' ]]; then
+      printf '  - [COLD-BUDGET-WARN] Profiled verification modules (%s mod(s), ~%ss est. hosted CPU) could push a single Kahn partition to ~%ss wall (>= %ss 85%% headroom target / %ss SIGKILL) if co-located in one partition.\n' \
+        "$profiled_verif_count" "$est_pv_cpu" "$est_peak_part_wall" "$cold_stage_warn_s" "$cold_stage_hard_s" >> "$warnings_file"
+    elif [[ "$delta_cpu_flag" == 1 ]]; then
+      printf '  - [COLD-BUDGET-WARN] Profiled verification modules add ~%ss est. hosted CPU (>= %ss single-PR delta threshold across %s mod(s)); stacking multiple PRs of this size will exhaust 5-stage cold verification headroom.\n' \
+        "$est_pv_cpu" "$cold_delta_cpu_warn_s" "$profiled_verif_count" >> "$warnings_file"
+    fi
+  fi
+
+  if [[ "$agg_st" == 'ALERT' ]]; then
+    printf '  - [COLD-BUDGET-ALERT] Estimated 5-stage cold compute total (~%ss) reaches/exceeds hosted CI cold compute ceiling (%ss; ~%ss est. verification CPU across %s modules). Compress proof architecture before adding further proof stacks.\n' \
+      "$est_agg_wall" "$cold_compute_hard_s" "$est_tot_verif_cpu" "$repo_verif_mods" >> "$warnings_file"
+  elif [[ "$agg_st" == 'WARN' ]]; then
+    printf '  - [COLD-BUDGET-WARN] Estimated 5-stage cold compute total (~%ss) exceeds 85%% of hosted CI cold compute ceiling (%ss / %ss; ~%ss est. verification CPU across %s modules).\n' \
+      "$est_agg_wall" "$cold_compute_warn_s" "$cold_compute_hard_s" "$est_tot_verif_cpu" "$repo_verif_mods" >> "$warnings_file"
+  fi
+
+  if [[ -n "$net_verif_delta" ]] && (( net_verif_delta >= cold_delta_mods_warn )); then
+    printf '  - [COLD-BUDGET-WARN] Branch adds +%s net verification modules (>= %s threshold; workspace total %s); verify cumulative cold verification CPU headroom before stacking follow-up proof PRs.\n' \
+      "$net_verif_delta" "$cold_delta_mods_warn" "$repo_verif_mods" >> "$warnings_file"
+  fi
+}
+
 if (( ${#targets[@]} == 0 )); then
   printf '\nNo added or modified .lean modules found under lean/ or packages/* relative to %s.\n' "$resolved_base_label"
   run_ci_warm_cone_preflight
+  run_cold_budget_preflight
   if [[ -s "$warnings_file" ]]; then
     printf '\nAdvisory warnings/alerts (exit 0; non-gating):\n'
     cat "$warnings_file"
@@ -1447,6 +1764,7 @@ if [[ "$run_replay" == 1 ]]; then
 fi
 
 run_ci_warm_cone_preflight
+run_cold_budget_preflight
 
 if [[ -s "$budget_failures_file" ]]; then
   printf '\nPer-module CPU budget failures (exit 1; exceeded --max-module-secs %ss):\n' "$max_module_secs"
