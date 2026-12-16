@@ -67,9 +67,6 @@ theorem r2a2BiasNeg1_num : numerical32 r2a2BiasNeg1Const = -(1 / 16) := by
 theorem defaultGamma_fin : defaultGamma.Finite := by decide
 theorem defaultGamma_num : numerical32 defaultGamma = 15938355 / 16777216 := by
   change (1 : ℚ) * 15938355 * (2 : ℚ) ^ (-24 : Int) = 15938355 / 16777216; norm_num
-private theorem defaultEtaBias_fin : defaultEtaBias.Finite := by decide
-private theorem defaultEtaBias_num : numerical32 defaultEtaBias = 10737418 / 134217728 := by
-  change (1 : ℚ) * 10737418 * (2 : ℚ) ^ (-27 : Int) = 10737418 / 134217728; norm_num
 theorem defaultMetaStep_fin : defaultMetaStep.Finite := by decide
 theorem defaultMetaStep_num : numerical32 defaultMetaStep = 10737418 / 134217728 := by
   change (1 : ℚ) * 10737418 * (2 : ℚ) ^ (-27 : Int) = 10737418 / 134217728; norm_num
@@ -304,31 +301,6 @@ theorem b32_add_signedZero_exact (x z : Binary32) (hx : x.Finite)
       rw [UInt32.toNat_and, hMask]; exact Nat.and_two_pow_sub_one_eq_mod _ 31
     exact h1.symm.trans (hM1.trans h2)
   exact congrArg Binary32.mk (UInt32.toNat_inj.mp (by omega))
-
-private theorem b32_saturate_unit_bounds (x : Binary32) (hx : x.Finite) :
-    let y := x.saturate Binary32.one.negate Binary32.one
-    y.Finite ∧ |numerical32 y| ≤ 1 := by
-  dsimp only
-  have hLoF : Binary32.one.negate.Finite := by decide
-  have hLoN : numerical32 Binary32.one.negate = -1 := by
-    rw [← perceivingNegOne32_eq]; exact b32_negOne_num
-  have hNotNaN : x.isNaN = false := Binary32.finite_not_nan x hx
-  rw [Binary32.saturate_eq_less, hNotNaN]
-  simp only [Bool.false_or]
-  by_cases hLo : x.less Binary32.one.negate = true
-  · rw [ite_eq_left hLo]; exact ⟨hLoF, by rw [hLoN]; norm_num⟩
-  · rw [ite_eq_right hLo]
-    by_cases hHi : Binary32.one.less x = true
-    · rw [ite_eq_left hHi]; exact ⟨b32_one_fin, by rw [b32_one_num]; norm_num⟩
-    · rw [ite_eq_right hHi]
-      have hGe : -1 ≤ numerical32 x := by
-        rw [numerical32_less x _ hx hLoF, hLoN] at hLo
-        exact not_lt.mp (of_decide_eq_false (Bool.eq_false_iff.mpr hLo))
-      have hLe : numerical32 x ≤ 1 := by
-        rw [numerical32_less _ x b32_one_fin hx, b32_one_num] at hHi
-        exact not_lt.mp (of_decide_eq_false (Bool.eq_false_iff.mpr hHi))
-      exact ⟨hx, abs_le.mpr ⟨hGe, hLe⟩⟩
-
 
 private theorem realTanh_le_self_of_nonneg {x : ℝ} (hx : 0 ≤ x) : realTanh x ≤ x := by
   have hDiff : ∀ t : ℝ, HasDerivAt (fun y => y - realTanh y)

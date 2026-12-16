@@ -72,7 +72,7 @@ theorem bank_ratio_props (g vNew : Binary32)
     have hQ' := abs_le.mp hQ; rw [abs_le]; constructor <;> linarith only [hE.1, hE.2, hQ'.1, hQ'.2]
   have hNarFin : (Conversion.narrow q64).Finite :=
     narrow_finite_of_abs_lt q64 hDiv.1 (by
-      have h1 := cast_abs_le_real_s hQ64B; push_cast at h1
+      have h1 := cast_abs_le_real hQ64B; push_cast at h1
       have hBig : (15000 : ℝ) < (2 - (2 : ℝ) ^ (-24 : Int)) * (2 : ℝ) ^ (127 : Int) := by norm_num
       linarith only [h1, hBig])
   set ratio := (Conversion.narrow q64).saturate Binary32.one.negate Binary32.one
@@ -194,9 +194,9 @@ theorem bank_ratio_props (g vNew : Binary32)
       have h2 := abs_le.mp hDivDiff; have h3 := abs_le.mp hExactR
       rw [abs_le]; constructor <;> linarith only [h1.1, h1.2, h2.1, h2.2, h3.1, h3.2]
     have hNar := narrow_finite_and_error q64 hDiv.1 (B := 1) (by norm_num)
-      (by simpa using cast_abs_le_real_s hQ64Small)
+      (by simpa using cast_abs_le_real hQ64Small)
     have hUlp : ulp Format.binary32 (numerical64 q64 : ℝ) ≤ (2 : ℝ) ^ (-23 : Int) := by
-      have h1 := cast_abs_le_real_s hQ64Small
+      have h1 := cast_abs_le_real hQ64Small
       exact ulp32_le_of_abs_le_zpow (k := 0) (by norm_num) (by norm_num at h1 ⊢; exact h1)
     have hNarQ : |numerical32 (Conversion.narrow q64) - numerical64 q64| ≤ 1 / 10000000 := by
       apply (Rat.cast_le (K := ℝ)).mp; push_cast
@@ -478,7 +478,7 @@ theorem bankUnitSteps_universal_props (td wOut pPre qPre vSpOld : Binary32) (isB
       constructor <;> linarith only [hE.1, hE.2, hQ'.1, hQ'.2]
     have hNarFin : (Conversion.narrow q64).Finite :=
       narrow_finite_of_abs_lt q64 hDiv.1 (by
-        have h1 := cast_abs_le_real_s hQ64B; push_cast at h1
+        have h1 := cast_abs_le_real hQ64B; push_cast at h1
         have hBig : (30000 : ℝ) < (2 - (2 : ℝ) ^ (-24 : Int)) * (2 : ℝ) ^ (127 : Int) := by norm_num
         linarith only [h1, hBig])
     set ratio := (Conversion.narrow q64).saturate Binary32.one.negate Binary32.one

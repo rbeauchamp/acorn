@@ -319,11 +319,11 @@ theorem evalQValuesCslu_exact_decomp
     have h1 := abs_le.mp hD3.2; have h2 := abs_le.mp hQ2B
     have h3 := abs_le.mp hS3B; push_cast at h3
     rw [abs_le]; constructor <;> linarith
-  have hNar := narrow_finite_and_error q3 hD3.1 (B := 160) (by norm_num) (cast_abs_le_real_s hQ3B)
+  have hNar := narrow_finite_and_error q3 hD3.1 (B := 160) (by norm_num) (cast_abs_le_real hQ3B)
   rw [admitCsluOp_default, admit32_of_finite _ hNar.1]
   refine ⟨hNar.1, ?_⟩
   have hUlp : ulp Format.binary32 (numerical64 q3 : ℝ) ≤ (2 : ℝ) ^ (-15 : Int) := by
-    have h1 := cast_abs_le_real_s (hQ3B.trans (by norm_num : (160 : ℚ) ≤ 256))
+    have h1 := cast_abs_le_real (hQ3B.trans (by norm_num : (160 : ℚ) ≤ 256))
     exact ulp32_le_of_abs_le_zpow (k := 8) (by norm_num) (by norm_num at h1 ⊢; exact h1)
   have hNarQ : |numerical32 (Conversion.narrow q3) - numerical64 q3| ≤ 2 / 100000 := by
     apply (Rat.cast_le (K := ℝ)).mp; push_cast

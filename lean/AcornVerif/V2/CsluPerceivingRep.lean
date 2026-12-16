@@ -17,11 +17,8 @@ open AcornVerif.PortableExpError AcornVerif.PortableActivationError
 open AcornVerif.V2.AgentV2Frame2 AcornVerif.V2.CsluBridge
 open AcornVerif.V2.AgentV2PerceivingFrame2Worlds AcornVerif.V2.CsluZeroObs
 open AcornVerif.Intent.R2A2CapImplementation (admit32_of_finite)
-open AcornVerif.Intent.CsluImplementation.Internal (narrow_finite_and_error
+open AcornVerif.Intent.CsluImplementation.Internal (cast_abs_le_real narrow_finite_and_error
   ulp32_le_of_abs_le_zpow)
-
-private theorem cast_abs_le_real {q B : ℚ} (h : |q| ≤ B) : |(q : ℝ)| ≤ (B : ℝ) := by
-  exact_mod_cast h
 
 theorem forwardPool0Unit_perc_bound (sp : Acorn.R2A2Cap.SparseParams) (obs : Array Binary32)
     (bLim : ℚ) (u : Nat) (hu : u < 32)

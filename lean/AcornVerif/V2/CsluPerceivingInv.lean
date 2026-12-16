@@ -88,31 +88,6 @@ theorem isZero64_cases {x : Binary64} (hx : IsZero64 x) :
   · right; cases x with | mk b =>
       congr 1; exact UInt64.eq_of_toBitVec_eq (BitVec.eq_of_toNat_eq h1)
 
-
-theorem narrow_err_le_s (y : Binary64) (hy : y.Finite) (k : Int) (err : ℚ)
-    (hkLo : -126 ≤ k) (hkHi : k ≤ 11) (hErr : (2 : ℚ) ^ (k - 24) ≤ err)
-    (hyB : |numerical64 y| ≤ (2 : ℚ) ^ k) :
-    (Conversion.narrow y).Finite ∧ |numerical32 (Conversion.narrow y) - numerical64 y| ≤ err := by
-  have hY2k : |(numerical64 y : ℝ)| ≤ (2 : ℝ) ^ k := by
-    have hR := Rat.cast_le (K := ℝ).mpr hyB
-    simpa [Rat.cast_zpow] using hR
-  have h2kLe : (2 : ℝ) ^ k ≤ 2048 := by
-    have h1 : (2 : ℝ) ^ k ≤ (2 : ℝ) ^ (11 : Int) :=
-      zpow_le_zpow_right₀ (by norm_num : (1 : ℝ) ≤ 2) hkHi
-    exact h1.trans (by norm_num)
-  have hNar := narrow_finite_and_error y hy h2kLe hY2k
-  have hUlp := ulp32_le_of_abs_le_zpow hkLo hY2k
-  have hHalf : (2 : ℝ) ^ (k - 23) / 2 = (2 : ℝ) ^ (k - 24) := by
-    rw [show k - 23 = (k - 24) + 1 by omega, zpow_add_one₀ (by norm_num : (2 : ℝ) ≠ 0)]
-    ring
-  refine ⟨hNar.1, ?_⟩
-  have hRaw : |numerical32 (Conversion.narrow y) - numerical64 y| ≤ (2 : ℚ) ^ (k - 24) := by
-    apply (Rat.cast_le (K := ℝ)).mp
-    rw [Rat.cast_abs, Rat.cast_sub, Rat.cast_zpow, Rat.cast_ofNat]
-    linarith [hNar.2, hUlp, hHalf]
-  exact hRaw.trans hErr
-
-
 def percFeats0 (seed : UInt64) : Array Binary32 :=
   let cfg := Acorn.Cslu.Config.forWire perceivingProbeWireInterface
   let rOps := Acorn.Cslu.r2a2OpsFor Acorn.Cslu.defaultCsluOps cfg
@@ -1191,7 +1166,7 @@ theorem csluStep32_small_approx (hPrev g v : Binary32)
   have hSumB : |numerical64 sum64| ≤ 1 := by
     have h1 := abs_le.mp hAdd.2; have h2 := abs_le.mp hLB; have h3 := abs_le.mp hRB
     rw [abs_le]; constructor <;> linarith only [h1.1, h1.2, h2.1, h2.2, h3.1, h3.2]
-  have hNar := narrow_err_le_s sum64 hAdd.1 0 (1 / 10000000) (by decide) (by decide)
+  have hNar := narrow_err_le sum64 hAdd.1 0 (1 / 10000000) (by decide) (by decide)
     (by norm_num) (by simpa using hSumB)
   rw [admit32_of_finite _ hNar.1]
   refine ⟨hNar.1, ?_⟩

@@ -77,7 +77,7 @@ theorem bankUnitSteps_pool1_active_qZero (td wOut pPre vSpOld : Binary32)
       have hP1 : |numerical32 pPre| ≤ 77 / 100 := by
         rcases hP with rfl | rfl <;> [rw [cPos32_num]; rw [cNeg32_num]] <;> norm_num
       have hP1R : |(numerical32 pPre : ℝ)| ≤ 77 / 100 := by
-        simpa using cast_abs_le_real_s hP1
+        simpa using cast_abs_le_real hP1
       have hP1B := abs_le.mp hP1R
       have hTanh : |realTanh (numerical32 pPre : ℝ)| ≤ 78 / 100 := by
         rw [abs_le]; constructor

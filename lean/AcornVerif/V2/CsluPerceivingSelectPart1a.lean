@@ -18,9 +18,6 @@ open AcornVerif.V2.AgentV2Frame2 AcornVerif.V2.CsluBridge
 open AcornVerif.V2.AgentV2PerceivingFrame2Worlds
 open AcornVerif.Intent.R2A2CapImplementation (admit32_of_finite abs32_finite_and_val)
 
-theorem cast_abs_le_real_s {q b : ℚ} (h : |q| ≤ b) : |(q : ℝ)| ≤ (b : ℝ) := by
-  exact_mod_cast h
-
 theorem updateBlockBetasCosted_r2a2OpsFor_eq (cfg : Acorn.Cslu.Config)
     (block : Block) (count base : Nat) (td : Binary32) (xs betas hs vs : Array Binary32) :
     (updateBlockBetasCosted (Acorn.Cslu.r2a2OpsFor Acorn.Cslu.defaultCsluOps cfg) cfg.baseCfg
