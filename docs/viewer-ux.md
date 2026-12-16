@@ -167,12 +167,16 @@ What a newcomer must be able to say without scrolling.
   fraction describes the selected curriculum, world and attempt budget.
   Inside the research disclosure (`#mission`), the orientation thesis card
   summarizes Acorn's observed agent concisely for the viewer strip rather than
-  duplicating [MISSION.md](../MISSION.md): headline *"One continual learner in a
-  big world."*, one operational line identifying Acorn's Options and Knowledge
-  (OaK) implementation in Lean and zero-JS strict-CSP observer, and one
-  fine-print observer line. The full mission statement lives in
-  [MISSION.md](../MISSION.md), which this card summarizes as Acorn's own framing
-  with no quotation marks and no external link from the offline page.
+  duplicating [MISSION.md](../MISSION.md): eyebrow `Lean 4 · The Alberta Plan`,
+  headline *"One continual learner in a big world."*, two operational lines
+  framing Acorn's bounded continual-learning architecture in Lean 4 on one
+  stream of experience under the Alberta Plan (with Options and Knowledge
+  introduced immediately below in `#progression`), and one fine-print observer
+  line identifying Lean contract checks, run-scoped figures, core reports and
+  labelled calculations, zero client scripts, and strict CSP. The full mission
+  statement lives in [MISSION.md](../MISSION.md), which this card summarizes as
+  Acorn's own framing with no quotation marks and no external link from the
+  offline page.
   A fine-print line
   identifies figures as core telemetry or the page's labelled arithmetic.
   Every figure names its own window or capture scope (UX-8). Describe Acorn's implementation directly,
@@ -618,15 +622,17 @@ Rules that apply to every number, label and colour on the page.
   Where available, Clear archives this run and prepares a fresh one.`, naming
   the remedy rather than only the diagnosis.
 - **UX-26 · Transport (zero-JS navigation).** Anchor links and a GET frame-jump
-  form drive all transport state through query parameters (`ViewQuery`): *Live*
-  (`/`), *Pause* (`?view=paused&frame=N&run=<hex>&epoch=<ep>`), step/jump links
+  form drive all transport state through query parameters (`ViewQuery`): *Live
+  view* (`/`), *Pause view* (`?view=paused&frame=N&run=<hex>&epoch=<ep>`,
+  disabled before the first buffered capture), step/jump links
   (*First*, `−10`, `−1`, `+1`, `+10`, *Last*, each with descriptive `aria-label`
   text), a capture-ID GET form, refresh cadence links (*Auto*, `1s`, `2s`,
   `5s`, *Off*), stage mode toggles (`SVG Stage`, `Live Stream (BMP)` via
   `/stream/stage.bmp`, and `/stage.bmp` snapshot), quick stage view controls
   (`Pause view`, `Live view` / `Latest frame`, `Replay`, `Resume refresh` in
   live non-stream mode whenever `refresh=off` and the core is running, covering
-  both `LIVE · REFRESH OFF` and `Stream stale`, and `Stream map` / `Still map`),
+  `Live · refresh off`, `Stream stale`, and `Waiting for first frame`, and
+  `Stream map` / `Still map`),
   and
   URL-backed disclosure parameters (`?inside=1` and `?open=<section>`,
   `Acorn.Host.Viewer.OpenDisclosure`) over the server's `replayCapacity` (500)
@@ -910,9 +916,11 @@ What each panel must show. How it draws it is the code's.
   (`planning_steps`), and the Bellman planning error per slot
   (`planning_errors`), named `Bellman error` wherever it appears. Sources are
   pinned in §10.
-- **UX-38 · The options ribbon.** Which option was running over the last
-  `RIBBON_SPAN` (3,000) buffered frames as bands in four horizontal lanes
-  (top: primitive, then option slots 1–3), redundantly keyed by colour, read from the frame buffer so
+- **UX-38 · The options ribbon.** Which option was running over the server's
+  sliding `replayCapacity` (500) buffered frames (`RIBBON_SPAN` (3,000) remains
+  owned in `BrowserStore` for protocol reference) as bands in four horizontal
+  lanes (top: primitive / `single action`, then option slots 1–3), redundantly
+  keyed by colour, read from the frame buffer so
   the ribbon is correct wherever the cursor is, with goal transitions as
   violet lines and explicit core-owned start and end boundaries as ticks in
   the margins — a start hangs from the top edge, an end rises from the bottom
