@@ -98,17 +98,21 @@ What a newcomer must be able to say without scrolling.
   The introduction describes the agent, its current goal and the viewer controls.
   Algorithm terminology, the five-stage progression, mission tiles and detailed
   analysis live in an initially closed, keyboard-accessible **Inside the agent**
-  disclosure (`#research`) below the main view. While closed (`?inside=0`), the
-  server skips rendering the detailed analysis panels and renders a single
-  keyboard-accessible toggle link (`aria-expanded="false"`) that opens the
-  disclosure at `?inside=1` (turning automatic refresh off when active); while
-  open (`?inside=1`), the toggle carries `aria-expanded="true"` to collapse
-  back. Existing measurements, definitions and sources remain available there;
-  opening it changes presentation only. Top-level explanation disclosures
-  render as native `<details>` when automatic page refresh is off and as clean
-  links (`?refresh=off&open=<section>`, typed by
-  `Acorn.Host.Viewer.OpenDisclosure`) when automatic refresh is active so that
-  no interactive `<a>` is nested inside `<summary>` and server-rendered
+  disclosure (`#research`) below the main view. While closed (omitting the
+  `inside` query parameter; absent or any value other than `"1"` is closed, and
+  `?inside=0` is never emitted), the server skips rendering the detailed
+  analysis panels and renders a single keyboard-accessible toggle link
+  (`aria-expanded="false"`) that opens the disclosure at `?inside=1` (turning
+  automatic refresh off when active); while open (`?inside=1`), the toggle
+  carries `aria-expanded="true"` to collapse back (omitting `inside`). Existing
+  measurements, definitions and sources remain available there; opening it
+  changes presentation only. Top-level explanation disclosures render as native
+  `<details>` when automatic page refresh is off and as clean links
+  (`?refresh=off&open=<section>`, typed by `Acorn.Host.Viewer.OpenDisclosure`)
+  when automatic refresh is active and that section is not already selected —
+  while an already-selected `?open=<section>` remains rendered as
+  `<details open>` even if automatic page refresh is re-enabled — so that no
+  interactive `<a>` is nested inside `<summary>` and server-rendered
   `<details open>` never depends on browser-specific fragment auto-open. The
   goal achievement summary remains outside that disclosure. The options ribbon
   and display transport remain below the scene.
@@ -117,9 +121,9 @@ What a newcomer must be able to say without scrolling.
   title, the `LIVE RUN · single stream` badge (UX-47), `world 1024² · seed N`,
   `agent lifetime` steps with the unit, capture `frame rate` (`frames/s`, UX-27),
   the sensed percentage, the
-  identity pill (UX-19), any health pills (UX-20, UX-25), `restored` /
-  `not persisted` (UX-45), the run controls (UX-21), and the connection state
-  (UX-18). Counter labels sit above their values. Before the first frame the
+  identity pill (UX-19), any health pills (UX-20, UX-25), the run controls
+  (UX-21), and the connection state (UX-18). Counter labels sit above their
+  values. Before the first frame the
   counters read `—`, never zero. The
   identity pill, health pills, controls and connection state form one
   right-hand cluster that wraps to a second line as a unit when a fault label
@@ -228,10 +232,12 @@ What a newcomer must be able to say without scrolling.
     in this run (UX-44), with the scope word UX-9 requires.
 
   A trend arrow on the reward comparison says `↑`/`↓` when the newer figure
-  differs from the older by more than five percent and `→` otherwise, coloured
-  green when the direction is the good one for that quantity (reward up) and
-  red when it is not, with words (`Rose over 5%`, `Fell over 5%`, `Within 5%`)
-  and hover text saying the same. The arrow waits for sufficient data (UX-12).
+  differs from the older by more than five percent (or moves away from a zero
+  previous mean) and `→` otherwise, coloured green when the direction is the
+  good one for that quantity (reward up) and red when it is not, with words
+  (`↑ Rose over 5%`, `↓ Fell over 5%`, `↑ Rose from zero`, `↓ Fell from zero`,
+  `→ Within 5%`) and matching hover text on the trend element saying the same
+  direction and favourability. The arrow waits for sufficient data (UX-12).
   The arrows compare two named windows of one run; the successful-attempts
   tile's hover text names its counters, families and lifetime/latest-pass
   scope. All four mission tiles report newest-capture, current-process, or
@@ -278,7 +284,8 @@ Rules that apply to every number, label and colour on the page.
     capture, the process-local agreement/curriculum snapshot, or the
     checkpoint-persistent lifetime totals, with the scope stated on the panel.
     When paused on an earlier buffered capture `#N`, summary-retained fields
-    (world and lifetime clocks, viewer-only pose and facing, trail up to `#N`,
+    (world and lifetime clocks, viewer-only pose and facing, trail of at most
+    the 80 buffered frames ending at capture `#N`,
     action, reward, decision source, primitive `ε`, active option slot, SwiftTD
     family means, and update/environment latencies) render exact values from
     capture `#N`,
@@ -307,9 +314,12 @@ Rules that apply to every number, label and colour on the page.
   admitted core curriculum, including goals not yet reached; no campaign
   default is a display fact. A custom `--goals`, `--attempts` or `--cmd` run
   is described by its own schema-10
-  configuration or refused whole. The big-world card also names the selected control criterion and the posterior host
-  reward-rate estimate at the selected step, explicitly distinguished from a
-  window mean. Discounted control displays N/A because it uses no gain. A value
+  configuration or refused whole. The big-world card also names the selected
+  control criterion and the posterior host reward-rate estimate from the newest
+  capture (`Newest #M · discounted control` or `Newest #M · differential gain`),
+  explicitly distinguished from a window mean (since `FrameSummary` does not
+  retain them for earlier paused captures). Discounted control displays
+  `Gain N/A` because it uses no gain. A value
   the core reports as non-finite is
   `⚠ non-finite` in the fault colour where the number would have been, and a
   frame carrying one raises a health pill (UX-20); it is never printed as a
@@ -333,7 +343,7 @@ Rules that apply to every number, label and colour on the page.
   from noise at every doubling of the lifetime, and the caption says `too few
   to compare`.
 - **UX-13 · Terrain coverage.** The sensed meter, top-bar percentage and
-  `world seen · terrain coverage` tile report tiles sensed out of the whole world.
+  **Terrain coverage** tile report tiles sensed out of the whole world.
   The viewer retains this map from telemetry. The agent receives egocentric
   features: the 11×11 window, proprioception, task relation, inventory and demon
   predictions (`Acorn.Handcrafted.Observation`). The panel explains that scope
@@ -612,8 +622,10 @@ Rules that apply to every number, label and colour on the page.
   text), a capture-ID GET form, refresh cadence links (*Auto*, `1s`, `2s`,
   `5s`, *Off*), stage mode toggles (`SVG Stage`, `Live Stream (BMP)` via
   `/stream/stage.bmp`, and `/stage.bmp` snapshot), quick stage view controls
-  (`Pause view`, `Live view` / `Latest frame`, `Replay`, `Resume refresh` when
-  running with `LIVE · REFRESH OFF`, and `Stream map` / `Still map`), and
+  (`Pause view`, `Live view` / `Latest frame`, `Replay`, `Resume refresh` in
+  live non-stream mode whenever `refresh=off` and the core is running, covering
+  both `LIVE · REFRESH OFF` and `Stream stale`, and `Stream map` / `Still map`),
+  and
   URL-backed disclosure parameters (`?inside=1` and `?open=<section>`,
   `Acorn.Host.Viewer.OpenDisclosure`) over the server's `replayCapacity` (500)
   buffered captures. Paused
@@ -675,8 +687,10 @@ What each panel must show. How it draws it is the code's.
   (`Acorn.Host.Viewer.StageBmp`). The agent is rendered as the **Acorn Bot**
   (vector portrait and map token in SVG, 18×18 pixel sprite in BMP; lossless
   vector master tracked at [acorn-bot.svg](assets/acorn-bot.svg)) with a
-  viewer-only white facing pointer arrow, trailed by up to the latest 80
-  buffered frames (`Acorn.Host.Viewer.StageBmp.recentTrail`). Entities render
+  viewer-only white facing pointer arrow, trailed by up to 80 buffered frames
+  (`Acorn.Host.Viewer.StageBmp.recentTrail` — the latest 80 buffered frames
+  when live, or at most the 80 buffered frames ending at capture `#N` during
+  paused SVG replay). Entities render
   only inside the current blue-outlined 11×11 sensor window — the honest POMDP
   boundary, with viewer-retained terrain outside sight dimmed — as custom
   fruit/food and deer sprites. For *Reach* goals a gold target ring is drawn
@@ -715,7 +729,10 @@ What each panel must show. How it draws it is the code's.
   display state word whenever the display is not live (UX-6).
   An action strip above the map names the selected action (`Chosen action`,
   `Last action`, `Choice at load`, or `Last at load`), a short contextual
-  explanation, and quick view controls; beside the map sits a local-tiles and
+  explanation (`.action-hint`), and quick view controls (`.watch-links`); on
+  short phones (`<= 560px` wide and `<= 760px` tall), `.action-hint` moves
+  below the map while `.present-action` and `.watch-links` stay above it.
+  Beside the map sits a local-tiles and
   viewer-pose panel listing the current tile, the adjacent tile ahead labelled
   explicitly as viewer-only pose (`Viewer · facing <dir>`), counts of resources
   and entities in sight, and the current goal rule (or the terrain/map key when
@@ -745,10 +762,12 @@ What each panel must show. How it draws it is the code's.
   `seen / 1,048,576 tiles` with a progress bar; viewer-only pose rows
   (`Position on map (viewer)` and `Facing (viewer)`); world size, map history
   and seed; and a collapsible `reward & exploration` disclosure carrying exact
-  reward received, primitive `ε`, and control criterion / differential gain at
-  the selected capture (UX-8). The lede states the viewer-only pose and coverage
-  caveats (UX-13). The ε line's hover text says what the emitted rate is and is
-  not (§10).
+  reward received and primitive `ε` at the selected capture (UX-8), alongside
+  the control criterion and differential gain (`Newest #M · discounted control`
+  or `Newest #M · differential gain`) from the newest capture, since
+  `FrameSummary` does not retain them. The lede states the viewer-only pose and
+  coverage caveats (UX-13). The ε line's hover text says what the emitted rate
+  is and is not (§10).
 - **UX-32 · Predictive agreement.** The supporting Knowledge panel displays
   **Prediction diagnostic · higher agreement is better**, 0–100 points with an
   increasing progress indicator. This is
@@ -799,10 +818,14 @@ What each panel must show. How it draws it is the code's.
   adaptation; population changes and overlapping/censored futures limit comparisons.
   Separately, checkpoint-persistent plots show SwiftTD empirical-return MSE and
   task reward per step, one point per occupied power-of-two lifetime bin, with
-  native units and a hollow newest bin. Each bin mean is computed at full decimal
-  precision (`Acorn.Host.Viewer.DecimalText.natDecimalLen` digits plus six
-  fractional places) before dynamic order-of-magnitude plot scaling so sparse
-  nonzero rates never truncate to zero or flatten against a fixed floor.
+  native units and a hollow newest bin. Each finite bin mean uses floor integer
+  division shifted by `Acorn.Host.Viewer.DecimalText.natDecimalLen` of the bin
+  count plus 6, guaranteeing at least six extra significant decimal digits (so
+  any nonzero finite bin sum produces a nonzero quotient), and the plot scales
+  occupied bins linearly to 8 digits relative to the largest occupied bin's
+  decimal order so an all-sparse series scales to its own magnitude rather than
+  flattening against a fixed floor (while still scaled linearly against a much
+  larger peak bin).
   Neither scope nor scale is reused for the
   process-local score. Reward and sensed terrain coverage remain separate evidence.
 - **UX-34 · Plasticity.** Mean step size over the weights *currently being
@@ -840,7 +863,8 @@ What each panel must show. How it draws it is the code's.
   cursor. The plot names its top value, zero and actual held count. Bar height
   carries magnitude in a fixed contrasting ink.
 - **UX-36 · Behaviour.** Action value bars for the nine actions (explicitly
-  labelled `Option action values · <slot>` when an option is executing or
+  labelled `Option action values · <slot>` when `decision_source` is `"option"`
+  and `skill < 3` — an action chosen by an executing option — or
   `Primitive action values` otherwise), spelled as
   words, and meta value bars for `primitive` plus the three option slots
   (UX-16), green positive and red negative, drawn as a diverging chart: the
@@ -944,9 +968,10 @@ What each panel must show. How it draws it is the code's.
   the five nodes wrap to two columns and the tiles return to two across. No panel
   or heading (including `#welcome h2`) is hidden to make the layout fit, and the
   page never scrolls horizontally. The
-  research disclosure (`#research`) has the same initial closed state (`?inside=0`,
-  skipping detailed panel rendering while closed) at every width (`?inside=1`
-  opens it). The sidebar contains the goal-achievement summary only; sensing and
+  research disclosure (`#research`) has the same initial closed state (omitting
+  `inside`, skipping detailed panel rendering while closed) at every width
+  (`?inside=1` opens it). The sidebar contains the goal-achievement summary
+  only; sensing and
   world details flow below the main row, with compact SVG graphics beside their
   descriptions on wider screens and stacking on narrow screens.
 
@@ -1331,11 +1356,12 @@ What each panel must show. How it draws it is the code's.
   replacement per twenty steps for the 512-unit bank.
 - Deer and food pop in and out exactly at the sensor boundary.
 - Motion is bursty while the agent is low on energy: it rests to recover.
-- Near-black regions are genuinely unexplored, and the rendered trail on both
-  the SVG stage and BMP stream shows at most the latest 80 buffered frames
-  (`Acorn.Host.Viewer.StageBmp.recentTrail`) from the server's sliding
-  `replayCapacity` (500) `FrameSummary` history
-  (`ServerObserverState.summaries`), so it is short right after a run starts or
+- Near-black regions are genuinely unexplored, and the rendered trail shows
+  at most 80 buffered frames (`Acorn.Host.Viewer.StageBmp.recentTrail`) from
+  the server's sliding `replayCapacity` (500) `FrameSummary` history
+  (`ServerObserverState.summaries`) — the latest 80 buffered frames in live
+  SVG or BMP view, and at most the 80 buffered frames ending at capture `#N`
+  in paused SVG replay — so it is short right after a run starts or
   resets, while the retained `WorldMemory` covers all sensed tiles for the run
   up to `mapSideCapacity` (UX-44).
 - Agreement waits for every question to settle; per-question cards show pending

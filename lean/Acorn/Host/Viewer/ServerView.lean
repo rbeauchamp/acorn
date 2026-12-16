@@ -2340,9 +2340,44 @@ private def lifetimeRange (idx count : Nat) : String :=
   let clock := if idx == 0 then "1" else s!"{formatNatCommas start}–{formatNatCommas (start * 2 - 1)}"
   s!"Bin {clock} · {formatCount count "step" "steps"}"
 
-private def rewardComparison (current previous : Scalar) (n m : Nat) : String :=
-  if n == 0 || m == 0 then "No adjacent comparison"
-  else if n * 8 < m then "Too few to compare"
+private inductive RewardTrend where
+  | noAdjacent
+  | tooFew
+  | unavailable
+  | within5
+  | roseFromZero
+  | fellFromZero
+  | roseOver5
+  | fellOver5
+
+private def RewardTrend.label : RewardTrend → String
+  | .noAdjacent => "No adjacent comparison"
+  | .tooFew => "Too few to compare"
+  | .unavailable => "Comparison unavailable"
+  | .within5 => "→ Within 5%"
+  | .roseFromZero => "↑ Rose from zero"
+  | .fellFromZero => "↓ Fell from zero"
+  | .roseOver5 => "↑ Rose over 5%"
+  | .fellOver5 => "↓ Fell over 5%"
+
+private def RewardTrend.title : RewardTrend → String
+  | .noAdjacent => "No adjacent occupied bin to compare."
+  | .tooFew => "Too few steps in the newest bin to compare against the previous bin."
+  | .unavailable => "Comparison unavailable because a bin total is non-finite or unscalable."
+  | .within5 => "Within 5% of the previous lifetime bin."
+  | .roseFromZero => "Rose from zero compared to the previous lifetime bin (favourable direction for reward)."
+  | .fellFromZero => "Fell from zero compared to the previous lifetime bin (unfavourable direction for reward)."
+  | .roseOver5 => "Rose over 5% compared to the previous lifetime bin (favourable direction for reward)."
+  | .fellOver5 => "Fell over 5% compared to the previous lifetime bin (unfavourable direction for reward)."
+
+private def RewardTrend.cls : RewardTrend → String
+  | .roseFromZero | .roseOver5 => "trend-up"
+  | .fellFromZero | .fellOver5 => "trend-down"
+  | _ => ""
+
+private def rewardComparison (current previous : Scalar) (n m : Nat) : RewardTrend :=
+  if n == 0 || m == 0 then .noAdjacent
+  else if n * 8 < m then .tooFew
   else match current, previous with
     | .finite a, .finite b =>
       let offset := min a.exp10 b.exp10
@@ -2350,11 +2385,11 @@ private def rewardComparison (current previous : Scalar) (n m : Nat) : String :=
             ({ b with exp10 := b.exp10 - offset } : Decimal).scaled? 0 with
       | some x, some y =>
         let diff := x * m - y * n
-        if diff.natAbs * 20 ≤ y.natAbs * n then "→ Within 5%"
-        else if y == 0 then (if diff > 0 then "↑ Rose from zero" else "↓ Fell from zero")
-        else if diff > 0 then "↑ Rose over 5%" else "↓ Fell over 5%"
-      | _, _ => "Comparison unavailable"
-    | _, _ => "Comparison unavailable"
+        if diff.natAbs * 20 ≤ y.natAbs * n then .within5
+        else if y == 0 then (if diff > 0 then .roseFromZero else .fellFromZero)
+        else if diff > 0 then .roseOver5 else .fellOver5
+      | _, _ => .unavailable
+    | _, _ => .unavailable
 
 private def rewardTile (latest : Option ServerFrame) : Node := Id.run do
   let label := el .div [kv .cls "k"] [txt "Reward per step"]
@@ -2370,17 +2405,17 @@ private def rewardTile (latest : Option ServerFrame) : Node := Id.run do
   let prior := total (k - 1)
   let current := total k
   let trend := rewardComparison current prior n m
-  let trendCls :=
-    if !prior.isFinite then "broken"
-    else if trend.startsWith "↑" then "trend-up"
-    else if trend.startsWith "↓" then "trend-down"
-    else ""
+  let trendCls := if !prior.isFinite then "broken" else trend.cls
+  let trendTitle :=
+    if !prior.isFinite then "Previous bin total is non-finite; comparison unavailable."
+    else trend.title
   return el .div [kv .cls "tile", kv .title "Mean task reward over the latest occupied lifetime bin. An increase is favourable. Comparison starts at one eighth of the previous count."] [
     label,
     el .div [kv .cls (if current.isFinite then "v" else "v broken")] [txt (lifetimeMean current n)],
     el .div [kv .cls "d"] [txt s!"{lifetimeRange k n} through lifetime step {formatNatCommas f.summary.lifetimeStep}."],
     whenNode (m > 0) (el .div [kv .cls "d"] [
-      el .b (if trendCls.isEmpty then [] else [kv .cls trendCls]) [txt s!"{trend} · previous {lifetimeMean prior m}"],
+      el .b ([kv .title trendTitle] ++ if trendCls.isEmpty then [] else [kv .cls trendCls])
+        [txt s!"{trend.label} · previous {lifetimeMean prior m}"],
       txt s!" · {lifetimeRange (k - 1) m}"
     ])
   ]
