@@ -187,7 +187,7 @@ theorem rs_stream_step6_bigW0 {a0 : Fin 2} {hit1 same : Bool}
       have hB : 1 - (g0Val i / (118 / 100) - 1 / 100000) ≤
           1 - (g0Val i / (124 / 100) - 1 / 100000) := by linarith [hG0i.1]
       exact pow_le_pow_left₀ hA hB 2
-    have hCube := rs_h6Upper_from_cube (i / 2) (by omega)
+    have hCube := rsH6Upper_from_cube (i / 2) (by omega)
     rw [show 2 * (i / 2) = i by omega] at hCube
     have hIU0 : 0 ≤ (160 / 1000) * initGateUpper i := by
       have := (g0Val_bounds i hi hEv); linarith [this.1, this.2.1]

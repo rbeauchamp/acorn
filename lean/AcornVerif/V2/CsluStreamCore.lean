@@ -31,9 +31,6 @@ theorem csluSeed0_noExplore4 : seedExploresAt 4 csluSeedToRng 0 = false := by
 theorem csluSeed0_noExplore6 : seedExploresAt 6 csluSeedToRng 0 = false := by
   unfold seedExploresAt; rw [csluSeedToRng_0]; decide
 
-theorem csluSeed0_noExplore6_rs : seedExploresAt 6 csluSeedToRng 0 = false :=
-  csluSeed0_noExplore6
-
 theorem csluSeed0_noExplore9_rs : seedExploresAt 9 csluSeedToRng 0 = false := by
   unfold seedExploresAt; rw [csluSeedToRng_0]; decide
 

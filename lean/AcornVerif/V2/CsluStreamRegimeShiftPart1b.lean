@@ -1,105 +1,12 @@
 module
 
-public import AcornVerif.V2.CsluRegimeShiftDefs
+public import AcornVerif.V2.CsluBridgePart1a2
 
 @[expose] public section
 
 namespace AcornVerif.V2.CsluStreamRegimeShift
 
-open Acorn Acorn.Poly Acorn.Wire Acorn.R2A2Cap
-open AcornVerif.PolyKernel AcornVerif.NonInterference
-open AcornVerif.Intent.CsluImplementation
-open AcornVerif.Intent.CsluImplementation.Internal
-open Float.Model (Format)
-open AcornVerif.Intent.R2A2CapImplementation
-  (admit32_of_finite admit32_finite updateBeta32_and_stepSize32_bounds)
-open AcornVerif.Intent.R2A2CapImplementation.Internal
-  (saturate32_exact ulp32_le_m23 forWire_betaMin forWire_betaMaxBias
-    forWire_betaMaxOf_bias forWire_etaOf_bias defaultBetaMin_val etaBias_ln_spec)
-open AcornVerif.CurrentFloat AcornVerif.CurrentArithmetic AcornVerif.CurrentOrder
-open AcornVerif.CurrentOperations AcornVerif.CurrentRounding AcornVerif.PortableErrorBase
-open AcornVerif.V2.AgentV2Frame2 AcornVerif.V2.CsluBridge AcornVerif.V2.CsluZeroObs
-open AcornVerif.V2.CsluRegimeShift
-
-set_option maxRecDepth 16384 in
-private theorem rs_g0Val_lower_k (k : Nat) (_hk : k < 8) :
-    (k = 0 → 1 / 2 ≤ g0Val (2 * k)) ∧
-    (k = 1 → 26 / 100 ≤ g0Val (2 * k)) ∧
-    (k = 2 → 14 / 100 ≤ g0Val (2 * k)) ∧
-    (k = 3 → 8 / 100 ≤ g0Val (2 * k)) := by
-  refine ⟨?_, ?_, ?_, ?_⟩
-  · rintro rfl
-    have hEq : Acorn.Cslu.unitAct32 .gate (Acorn.Cslu.initBgForUnit 0) = ⟨0x3f000000⟩ := by decide
-    unfold g0Val; rw [hEq]
-    change (1 : ℚ) / 2 ≤ (1 : ℚ) * 8388608 * (2 : ℚ) ^ (-24 : Int); norm_num
-  · rintro rfl
-    have hLt : (⟨0x3e880000⟩ : Binary32).less
-        (Acorn.Cslu.unitAct32 .gate (Acorn.Cslu.initBgForUnit 2)) = true := by decide
-    have hF := (unitAct32_props (Acorn.Cslu.initBgForUnit 2)).1
-    rw [numerical32_less _ _ (by decide) hF, decide_eq_true_eq] at hLt
-    have hV : (26 : ℚ) / 100 ≤ numerical32 ⟨0x3e880000⟩ := by
-      change (26 : ℚ) / 100 ≤ (1 : ℚ) * 8912896 * (2 : ℚ) ^ (-25 : Int); norm_num
-    exact hV.trans (le_of_lt hLt)
-  · rintro rfl
-    have hLt : (⟨0x3e100000⟩ : Binary32).less
-        (Acorn.Cslu.unitAct32 .gate (Acorn.Cslu.initBgForUnit 4)) = true := by decide
-    have hF := (unitAct32_props (Acorn.Cslu.initBgForUnit 4)).1
-    rw [numerical32_less _ _ (by decide) hF, decide_eq_true_eq] at hLt
-    have hV : (14 : ℚ) / 100 ≤ numerical32 ⟨0x3e100000⟩ := by
-      change (14 : ℚ) / 100 ≤ (1 : ℚ) * 9437184 * (2 : ℚ) ^ (-26 : Int); norm_num
-    exact hV.trans (le_of_lt hLt)
-  · rintro rfl
-    have hLt : (⟨0x3da80000⟩ : Binary32).less
-        (Acorn.Cslu.unitAct32 .gate (Acorn.Cslu.initBgForUnit 6)) = true := by decide
-    have hF := (unitAct32_props (Acorn.Cslu.initBgForUnit 6)).1
-    rw [numerical32_less _ _ (by decide) hF, decide_eq_true_eq] at hLt
-    have hV : (8 : ℚ) / 100 ≤ numerical32 ⟨0x3da80000⟩ := by
-      change (8 : ℚ) / 100 ≤ (1 : ℚ) * 11010048 * (2 : ℚ) ^ (-27 : Int); norm_num
-    exact hV.trans (le_of_lt hLt)
-
-theorem rs_h6Upper_from_cube (k : Nat) (hk : k < 8) :
-    (1 - (g0Val (2 * k) / (124 / 100) - 1 / 100000)) ^ 3 *
-        ((160 / 1000) * initGateUpper (2 * k)) + 23 / 10000 ≤ rsH6Upper (2 * k) := by
-  have hG0 := g0Val_bounds (2 * k) (by omega) (by omega)
-  have hLo := rs_g0Val_lower_k k hk
-  have hC : k = 0 ∨ k = 1 ∨ k = 2 ∨ k = 3 ∨ k = 4 ∨ k = 5 ∨ k = 6 ∨ k = 7 := by omega
-  rcases hC with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
-  · have h1 := hLo.1 rfl
-    have hA : 1 - (g0Val 0 / (124 / 100) - 1 / 100000) ≤ 597 / 1000 := by linarith
-    have h0 : 0 ≤ 1 - (g0Val 0 / (124 / 100) - 1 / 100000) := by linarith [hG0.2.2]
-    have hP := pow_le_pow_left₀ h0 hA 3
-    change _ * ((160 / 1000) * (64 / 128)) + 23 / 10000 ≤ 20 / 1000; nlinarith
-  · have h1 := hLo.2.1 rfl
-    have hA : 1 - (g0Val 2 / (124 / 100) - 1 / 100000) ≤ 791 / 1000 := by linarith
-    have h0 : 0 ≤ 1 - (g0Val 2 / (124 / 100) - 1 / 100000) := by linarith [hG0.2.2]
-    have hP := pow_le_pow_left₀ h0 hA 3
-    change _ * ((160 / 1000) * (36 / 128)) + 23 / 10000 ≤ 25 / 1000; nlinarith
-  · have h1 := hLo.2.2.1 rfl
-    have hA : 1 - (g0Val 4 / (124 / 100) - 1 / 100000) ≤ 888 / 1000 := by linarith
-    have h0 : 0 ≤ 1 - (g0Val 4 / (124 / 100) - 1 / 100000) := by linarith [hG0.2.2]
-    have hP := pow_le_pow_left₀ h0 hA 3
-    change _ * ((160 / 1000) * (20 / 128)) + 23 / 10000 ≤ 20 / 1000; nlinarith
-  · have h1 := hLo.2.2.2 rfl
-    have hA : 1 - (g0Val 6 / (124 / 100) - 1 / 100000) ≤ 936 / 1000 := by linarith
-    have h0 : 0 ≤ 1 - (g0Val 6 / (124 / 100) - 1 / 100000) := by linarith [hG0.2.2]
-    have hP := pow_le_pow_left₀ h0 hA 3
-    change _ * ((160 / 1000) * (12 / 128)) + 23 / 10000 ≤ 15 / 1000; nlinarith
-  · have hA : 1 - (g0Val 8 / (124 / 100) - 1 / 100000) ≤ 1 := by linarith [hG0.1]
-    have h0 : 0 ≤ 1 - (g0Val 8 / (124 / 100) - 1 / 100000) := by linarith [hG0.2.2]
-    have hP := pow_le_pow_left₀ h0 hA 3
-    change _ * ((160 / 1000) * (6 / 128)) + 23 / 10000 ≤ 10 / 1000; nlinarith
-  · have hA : 1 - (g0Val 10 / (124 / 100) - 1 / 100000) ≤ 1 := by linarith [hG0.1]
-    have h0 : 0 ≤ 1 - (g0Val 10 / (124 / 100) - 1 / 100000) := by linarith [hG0.2.2]
-    have hP := pow_le_pow_left₀ h0 hA 3
-    change _ * ((160 / 1000) * (4 / 128)) + 23 / 10000 ≤ 8 / 1000; nlinarith
-  · have hA : 1 - (g0Val 12 / (124 / 100) - 1 / 100000) ≤ 1 := by linarith [hG0.1]
-    have h0 : 0 ≤ 1 - (g0Val 12 / (124 / 100) - 1 / 100000) := by linarith [hG0.2.2]
-    have hP := pow_le_pow_left₀ h0 hA 3
-    change _ * ((160 / 1000) * (2 / 128)) + 23 / 10000 ≤ 5 / 1000; nlinarith
-  · have hA : 1 - (g0Val 14 / (124 / 100) - 1 / 100000) ≤ 1 := by linarith [hG0.1]
-    have h0 : 0 ≤ 1 - (g0Val 14 / (124 / 100) - 1 / 100000) := by linarith [hG0.2.2]
-    have hP := pow_le_pow_left₀ h0 hA 3
-    change _ * ((160 / 1000) * (1 / 128)) + 23 / 10000 ≤ 4 / 1000; nlinarith
+open AcornVerif.V2.CsluBridge
 
 def rsH6Abs (i : Nat) : ℚ := min ((570 / 1000) * initGateUpper i) (205 / 1000)
 

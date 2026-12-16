@@ -47,7 +47,7 @@ theorem rs_stream_step6 {a0 : Fin 2} {hit1 same : Bool}
       Acorn.Cslu.csluWireFactory.step rsW s6 pAll0 = (a, r) := ⟨_, _, rfl⟩
   rw [hOut6]; dsimp only
   have hAct6 : a6 = t2 := by
-    have h1 := cslu_rs_step6_all_select hSt6 csluSeed0_noExplore6_rs
+    have h1 := cslu_rs_step6_all_select hSt6 csluSeed0_noExplore6
     dsimp only at h1; rw [hT2Eq] at h1; exact (congrArg Prod.fst hOut6).symm.trans h1
   have hEmpty := binaryProbePercept_empty_obs pAll0
   have hBias6All : ∀ a : Fin 2, (getB32 s6.head.wBias a.val).Finite ∧

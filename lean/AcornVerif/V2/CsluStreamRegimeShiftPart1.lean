@@ -1,5 +1,6 @@
 module
 
+public import AcornVerif.V2.CsluRegimeShiftDefs
 public import AcornVerif.V2.CsluStreamRegimeShiftPart1a
 public import AcornVerif.V2.CsluStreamRegimeShiftPart1b
 public import AcornVerif.V2.CsluZeroObsPart1a
