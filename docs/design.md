@@ -263,7 +263,7 @@ Columns record curriculum index, attempt, tier, executed steps, achieved (0/1), 
 
 ## Reading the viewer
 
-The pure zero-JS Lean web viewer observes an active run across four panels without altering learning decisions: **World and goals** (observed map and attempt outcomes), **Predictions** (GVF forecasts vs. settled finite returns), **Behavior and options** (action values, option selections, boundaries, model estimates), and **Learning and resources** (step sizes, feature activity, planning updates, execution diagnostics). See [viewer specification](viewer-ux.md) for rendering, lifecycle, and persistence rules.
+The pure zero-JS Lean web viewer observes an active run without altering learning decisions: it leads with the live stage, goal-achievement sidebar, replay controls and options ribbon, and sensor/world comparison panels, and places the five-stage OaK progression alongside detailed prediction, behaviour, goal-family, step-size, and resource panels inside **Inside the agent**. See [viewer specification](viewer-ux.md) for rendering, lifecycle, and persistence rules.
 
 ## Mechanism owners
 

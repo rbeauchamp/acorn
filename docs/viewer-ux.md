@@ -138,7 +138,8 @@ What a newcomer must be able to say without scrolling.
   goals achieved within the allowed attempts; each goal counts once. The core
   derives the denominator from the admitted curriculum count and counts a goal
   on success or attempt exhaustion. Failed retries do not reweight a goal.
-  Before any resolved goal, show “Waiting”. During the first incomplete pass,
+  Before any resolved goal, show “Waiting” (or “No score” if the run stopped
+  after a fault before reporting any goal). During the first incomplete pass,
   show achieved/all assigned goals, explicitly labelled `so far · first pass
   incomplete`; unresolved goals are unknown, not failures. The latest complete
   pass remains the headline during subsequent incomplete passes, with its pass
@@ -185,17 +186,18 @@ What a newcomer must be able to say without scrolling.
   FC-STOMP progression*, followed by the display state word (UX-6). It is a
   progression, not the closed loop of Alberta Plan Step 11: the utility
   feedback that loop adds is absent from this build (`docs/design.md`), and the
-  return glyph on the last node carries a hover text saying it marks the
-  continual re-ranking of features (PAR-12) and nothing more. Five nodes in
-  FC-STOMP order, each a stage of the architecture and each reporting what the
-  stream says about it, with an arrow to the next:
+  open-question note directly below the five nodes carries the `↶` return glyph
+  with hover text saying it marks the continual re-ranking of features (PAR-12)
+  while full utility feedback remains open. Five nodes in FC-STOMP order, each
+  a stage of the architecture and each reporting what the stream says about it,
+  with an arrow to the next:
 
   | node | value | caption | lit when |
   |---|---|---|---|
-  | **features** | `imprint_units` imprint units | `retire_count` retired by generate-and-test, the last retired unit and its lifetime step (`retire_unit`, `retire_step`), `weight_space` weights per learner; the hover text says the imprint units are random ±1 projections of the sensed window and the task words, added to fixed tilings over a hand-authored channel layout (D1), that only the imprint units are generated-and-tested, and that the word *imprint* is Javed's (thesis ch. 9) for a mechanism this bank is not | a retirement landed on the newest admitted capture |
-  | **subtasks** | `subtask_policy` (`learned` or `hand_authored`) | task reward + stopping bonus, with each option slot showing its assigned unit/bonus or `neutral · no ranked feature yet` under `learned`, or hand-authored potential under `hand_authored` | a slot's (unit, bonus) changed on the newest admitted capture |
-  | **options** | the running option's policy-aware name (UX-16), or `primitive` | the running slot's target (imprint unit & bonus, neutral, or hand-authored potential) | an option is running on the newest admitted capture (UX-8) |
-  | **models** | `3 option models` | `Reward & γ (discounted)` under discounted control, or `Reward, γ & duration` under differential control | an option ended on the newest admitted capture |
+  | **features** | `imprint_units` imprint units · `retire_count` retired | `weight_space` weights per learner and the last retired unit and its lifetime step (`retire_unit`, `retire_step`); the *Feature construction, targets & sources* disclosure below the nodes says the imprint units are random ±1 projections of the sensed window and the task words, added to fixed tilings over a hand-authored channel layout (D1), that only the imprint units are generated-and-tested, and that the word *imprint* is Javed's (thesis ch. 9) for a mechanism this bank is not | a retirement landed on the newest admitted capture |
+  | **subtasks** | `subtask_policy` (`learned` or `hand authored`) | `Task reward plus a stopping bonus`, with each option slot's assigned unit/bonus (or `neutral · no ranked feature yet` under `learned`, or `hand-authored potential` under `hand_authored`) listed in the *Feature construction, targets & sources* disclosure below the nodes | a slot's (unit, bonus) changed on the newest admitted capture |
+  | **options** | the running option's policy-aware name (UX-16), or `Single action` | the running slot's target (imprint unit & bonus, neutral, or hand-authored potential), or `No option active` | an option is running on the newest admitted capture (UX-8) |
+  | **models** | `3 option models` | `Reward & continuation value` under discounted control, or `Reward, continuation & start duration` under differential control | an option ended on the newest admitted capture |
   | **planning** | `planning_steps` backups | since the agent began, across checkpoint resumes | `planning_steps` advanced on the newest admitted capture |
 
   Each option slot carries its colour swatch, policy-aware name, and target
@@ -856,12 +858,13 @@ What each panel must show. How it draws it is the code's.
   duration slots unused, not learned zero-valued duration estimates.
 - **UX-35 · Surprise.** Mean absolute TD-form residual across the demons,
   computed as `c_t + γ·P(s_t) − P(s_{t-1})` from adjacent reported predictions.
-  These are projected predictions, and the viewer evaluates the formula in
-  binary64; the plot does not claim the learner's internal binary32 error. The browser
-  attempts one sample per `verifyStride` (24) admitted frames and holds up to
-  400 available samples, with newest at right independently of the replay
-  cursor. The plot names its top value, zero and actual held count. Bar height
-  carries magnitude in a fixed contrasting ink.
+  These are projected predictions, and the server evaluates the formula with
+  values scaled to integer millionths; the plot does not claim the learner's
+  internal binary32 error. The server attempts one sample per `verifyStride`
+  (24) admitted frames and holds up to 400 available samples, with newest at
+  right independently of the replay cursor. The plot names its top value, zero
+  and actual held count. Bar height carries magnitude in a fixed contrasting
+  ink.
 - **UX-36 · Behaviour.** Action value bars for the nine actions (explicitly
   labelled `Option action values · <slot>` when `decision_source` is `"option"`
   and `skill < 3` — an action chosen by an executing option — or
@@ -943,12 +946,13 @@ What each panel must show. How it draws it is the code's.
   The pass number and achieved/assigned count share this scope. A pass boundary
   resets its outcomes; a process restart begins new pass accounting while
   checkpoint loading can preserve learned state. Invalid accounting suppresses
-  outcome claims while goal names remain available. A second table shows
-  checkpoint-persistent success (`N of M succeeded`), steps per attempt and
-  reward rate by goal family, over the lifetime and over the fixed
-  multiresolution bucket containing the cursor's cycle — cycles one to eight
-  exact, later buckets labelled by their logarithmic range — drawn from the
-  cursor's frame and written only when its text changes.
+  outcome claims while goal names remain available. Checkpoint-persistent
+  family tables inside `#research` follow the newest capture and report
+  lifetime success (`suc/att`), success rate, steps per attempt, and total
+  steps per success by goal family alongside occupied multiresolution cycle
+  buckets — cycles one to eight exact, later buckets labelled by their
+  logarithmic range (`9–16` up to `2049+`) — while explicitly noting that
+  reward per family is unavailable in the retained view.
 - **UX-40 · Resources.** Readings name their scope. The core reports
   agent-update and environment-transition microseconds from the selected
   capture (UX-8). Remaining core resource figures are the latest process
@@ -1529,7 +1533,7 @@ Big World Hypothesis https://openreview.net/pdf?id=Sv7DazuCn8 (5 pp.).
 | Surface | In viewer | Pin or out of scope |
 |---|---|---|
 | OaK's five stages and thesis (orientation strip) | UX-4 | **Architecture named, no equation displayed.** The panel says *progression*, not *loop*: the closed loop of Alberta Plan Step 11 (utility feedback over every element) is absent from this build (`docs/design.md`), and the return glyph's hover text says what it marks. The five stages are the FC-STOMP progression of Sutton, *The OaK Architecture: A Vision of SuperIntelligence from Experience*, RLC 2025 keynote — a talk, so no PDF page; verified against the recording published by Amii (`https://www.amii.ca/videos/oak-architecture-rich-sutton-rlc2025`) and the title listed at oaklab.ai — and the STOMP progression of RRS (AIJ 324 (2023) 104001, arXiv:2202.03466v4); the orientation thesis card summarizes [Acorn's mission](../MISSION.md) concisely for the viewer strip rather than duplicating it, stated as Acorn's own framing with no quotation marks (the full mission and its provenance live in `MISSION.md` and `docs/mission-contract.md`). Each node's figure is a stream field summarised by the panel it points at, whose pins are the rows below and the next row. |
-| `features` node (imprint units, retirements) | UX-4 | Mahmood & Sutton, *Representation Search through Generate and Test*, AAAI 2013 workshop, PDF opened (`http://www.incompleteideas.net/papers/MS-AAAIws-2013.pdf`; no running page number on its face), file p. 3 of 6: *“The tester first estimates the utility of each feature. The search method then replaces a small fraction ρ of the features that are least useful with newly generated features.”* — PAR-4 (generate half) / PAR-11 (tester). Counts only; no equation displayed. The node's hover text also states D1 (8 fixed tilings over a hand-authored channel layout; only the 512 imprint projections are generated-and-tested) and that the word *imprint* is Javed's — thesis ch. 9, *Feature Generation by Continual Imprinting* — for a mechanism this bank is not. |
+| `features` node (imprint units, retirements) | UX-4 | Mahmood & Sutton, *Representation Search through Generate and Test*, AAAI 2013 workshop, PDF opened (`http://www.incompleteideas.net/papers/MS-AAAIws-2013.pdf`; no running page number on its face), file p. 3 of 6: *“The tester first estimates the utility of each feature. The search method then replaces a small fraction ρ of the features that are least useful with newly generated features.”* — PAR-4 (generate half) / PAR-11 (tester). Counts only; no equation displayed. The progression's *Feature construction, targets & sources* disclosure also states D1 (8 fixed tilings over a hand-authored channel layout; only the 512 imprint projections are generated-and-tested) and that the word *imprint* is Javed's — thesis ch. 9, *Feature Generation by Continual Imprinting* — for a mechanism this bank is not. |
 | `subtasks` node and option lines (stopping bonus) | UX-4, ribbon legend, HUD | Sutton, Machado et al., *Reward-Respecting Subtasks for Model-Based Reinforcement Learning*, AIJ 324 (2023) 104001, **PDF p. 4 eq. (4)**: *“let w̄ᵢ denote one of its largest values, called the bonus weight … The quantity (w̄ᵢ − wᵢ)xᵢ(s) is sometimes called the stopping bonus”*. This build derives the bonus weight from the goal-reward GVF's weight on the ranked feature (PAR-12); the page calls the figure `bonus` and the node's caption `stopping bonus`. |
 | `options` node (shaping term) | UX-4 | Ng, Harada & Russell, *Policy invariance under reward transformations: Theory and application to reward shaping*, ICML 1999, file p. 4 Theorem 1 eq. (2) `F(s, a, s') = γ Φ(s') − Φ(s)` — the four-part pin in `docs/prior-art-review.md` PAR-6 (no running page numbers on the PDF's face). For learned subtasks, Φ is the selected feature indicator; the attainment bonus multiplies that indicator in the stopping value. Differential research centers task reward by the gain estimate. Interruption compares learned stopping/continuation estimates; SPS99 Theorem 2 assumes exact option values and is not an improvement guarantee for this implementation. |
 | `primitive ε` | live HUD | **Rate, primitive layer only.** Dabney, Ostrovski & Barreto, arXiv:2006.01782v1 **PDF p. 5**: *“This exploration algorithm is then described by two parameters, ϵ dictating when/how often to explore, and z dictating the degree of persistence.”* In ranked, primitive, boundary-credit and spatial profiles the scalar is D6’s declared ϵ = 0.01. That is the same paper’s CartPole setting (Appendix A, **PDF p. 14**); its Rainbow-based Atari agents reach 0.01 only after a linear decay from 1.0 over the first 4M frames (Appendix B.3, **PDF p. 15**), so the declared constant is not conformance with the source’s schedule; the annealed research profile uses the declared schedule. Rate and duration *z* are authored (D6, D3); retirement target Alberta Plan Step 9, **PDF p. 9**: *“Step 9. Planning II: Search control and exploration.”* PAR-10’s derived rate is this build’s construction, not a published algorithm; it is a research-only native selection and is not displayed. Meta/skill rates and *z* are out of viewer scope. |
