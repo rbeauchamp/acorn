@@ -171,12 +171,12 @@ You can read every design, contract, verification, and research guide without in
 | [docs/performance-engineering.md](docs/performance-engineering.md) | Proof-CPU, compile-time, and per-step runtime performance budgeting and engineering rules |
 | [docs/challenges.md](docs/challenges.md) | Step-by-step contributor and AI-agent guide for choosing, proving, and submitting challenges |
 | [docs/challenge-board.md](docs/challenge-board.md) | Generated snapshot of open challenges, registered targets, recorded findings, landed challenges, and Stage-1 credit ([data](docs/challenge-board.json)) |
-| [docs/mission-admission.md](docs/mission-admission.md) | Value-stream work tiers and the five hard mission-solvency red lines |
-| [docs/review-protocol.md](docs/review-protocol.md) | CODEOWNERS-governed independent review, two-blind-referee discovery rubric, and 3-round convergence rules |
-| [docs/referee-prompt.md](docs/referee-prompt.md) | Version-controlled canonical adversarial referee prompt, immutable GitHub verdict posting, and `ADR-0011` / `ADR-0012` audit lenses |
+| [docs/mission-admission.md](docs/mission-admission.md) | Value-stream work tiers and the six hard mission-solvency red lines |
+| [docs/review-protocol.md](docs/review-protocol.md) | Independent review routing, two-blind-referee discovery rubric, and 3-round convergence rules |
+| [docs/referee-prompt.md](docs/referee-prompt.md) | Version-controlled canonical adversarial referee prompt, unedited GitHub verdicts, and `ADR-0013` audit lenses |
 | [docs/spec-first-pilot.md](docs/spec-first-pilot.md) | Historical pointer to the intent-first specification pilot (`lean/AcornVerif/Intent/`) |
-| [docs/adr/README.md](docs/adr/README.md) | Architecture decision records: durable architectural/contract forks, rejected alternatives, and retired negative-knowledge lessons (including [ADR-0005](docs/adr/0005-rung-1-withdrawal-and-frame-1-retirement.md), [ADR-0011](docs/adr/0011-mechanism-backed-autonomy-and-provenance-budget.md), and [ADR-0012](docs/adr/0012-competence-matched-governance-and-technical-stewardship.md)) |
-| [docs/studies/README.md](docs/studies/README.md) | Immutable pre-registered empirical diagnostic and evaluation studies, protocols, seeds, raw observations, manifests, Class-B dossiers, and [autonomous-budget.json](docs/studies/autonomous-budget.json) |
+| [docs/adr/README.md](docs/adr/README.md) | Architecture decision records: durable architectural/contract forks, rejected alternatives, and retired negative-knowledge lessons (including [ADR-0005](docs/adr/0005-rung-1-withdrawal-and-frame-1-retirement.md) and [ADR-0013](docs/adr/0013-radical-governance-simplification.md)) |
+| [docs/studies/README.md](docs/studies/README.md) | Immutable pre-registered empirical diagnostic and evaluation studies, protocols, seeds, raw observations, manifests, and Class-B dossiers |
 | [AGENTS.md](AGENTS.md), [CONTRIBUTING.md](CONTRIBUTING.md), [GOVERNANCE.md](GOVERNANCE.md) | Proof-first engineering rules, pull request workflow, zero-run discipline, and repository governance |
 
 ## Lean package layout

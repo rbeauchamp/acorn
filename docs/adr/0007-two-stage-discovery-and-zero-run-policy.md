@@ -8,7 +8,7 @@ To carry out [Acorn's mission](../../MISSION.md) in the spirit of Rich Sutton's 
 
 ## Status
 
-Accepted (Band-2 autopsy and Phase-0 comparator rules refined by [ADR-0009](0009-band-2-autopsy-and-read-only-phase-0-comparators.md); bounded standing Band-2 authorization, Three-Class parameter provenance, and cumulative budget enforcement refined by [ADR-0011](0011-mechanism-backed-autonomy-and-provenance-budget.md)). Operational rules are enforced in [prior art and discovery](../prior-art-review.md#prior-art-and-discovery), [A claim of discovery](../review-protocol.md#a-claim-of-discovery), [mission admission](../mission-admission.md), [AGENTS.md](../../AGENTS.md), and [CONTRIBUTING.md](../../CONTRIBUTING.md#scientific-evidence).
+Accepted (Band-2 autopsy and Phase-0 comparator rules refined by [ADR-0009](0009-band-2-autopsy-and-read-only-phase-0-comparators.md) and [ADR-0011](0011-mechanism-backed-autonomy-and-provenance-budget.md); further simplified by [ADR-0013](0013-radical-governance-simplification.md), which retires human-approval locks and budget caps on Band-2 diagnostics while preserving Band-1 zero-run proofs, Stage-1 two-blind-referee discovery certification, Three-Class parameter provenance, and Band-3 blind-world isolation). Operational rules are enforced in [prior art and discovery](../prior-art-review.md#prior-art-and-discovery), [A claim of discovery](../review-protocol.md#a-claim-of-discovery), [mission admission](../mission-admission.md), [AGENTS.md](../../AGENTS.md), and [CONTRIBUTING.md](../../CONTRIBUTING.md#scientific-evidence).
 
 ## Context
 

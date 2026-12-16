@@ -351,9 +351,7 @@ private def checkPureCore (tracked : List String) (documents : List (String × S
     match lookupSingleDocument documents "docs/review-protocol.md" with
     | .error msg => .error msg
     | .ok reviewProtocol =>
-      match checkCodeownersCore tracked codeowners reviewProtocol with
-      | .error msg => .error msg
-      | .ok () => checkGovernanceCodeownersCore tracked codeowners
+      checkCodeownersCore tracked codeowners reviewProtocol
 
 def checkTrackedRegistry (tracked : List String) : Except String Unit :=
   checkTrackedRegistryCore tracked
@@ -370,10 +368,6 @@ def checkNormativeDoc (path : String) (text : String) : Except String Unit :=
 def checkCodeowners (tracked : List String) (codeowners : String) (reviewProtocol : String) :
     Except String Unit :=
   checkCodeownersCore tracked codeowners reviewProtocol
-
-def checkGovernanceCodeowners (tracked : List String) (codeowners : String) :
-    Except String Unit :=
-  checkGovernanceCodeownersCore tracked codeowners
 
 def checkPure (tracked : List String) (documents : List (String × String))
     (codeowners : String) : Except String Unit :=
