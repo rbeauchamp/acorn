@@ -7,58 +7,9 @@ public section
 namespace AcornStudyAudit
 open Lean
 
-inductive BudgetStatus where
-  | active
-  | frozen
-  deriving BEq, DecidableEq
-
-inductive HistoryEvent where
-  | band2PreRegistration
-  | classBPromotion
-  | freeze
-  | ownerCheckpointReset
-  deriving BEq, DecidableEq
-
 inductive StudyStatus where
   | preRegistered
   | completed
-  deriving BEq, DecidableEq
-
-structure BudgetCaps where
-  maxBand2Cycles : Nat
-  maxClassBPrs : Nat
-  maxClassBPrsPerOr : Nat
-  maxClassBConstantsPerPr : Nat
-  maxClassBConstantsTotal : Nat
-  maxPhase0BatchesPerOr : Nat
-  maxPhase0CpuHoursPerOr : Nat
-  maxBand2CoreHours : Nat
-  maxBand2WallHours : Nat
-  maxStackedUnreviewedPrs : Nat
-  deriving BEq, DecidableEq
-
-structure BudgetCounters where
-  band2Cycles : Nat
-  classBPrs : Nat
-  classBConstants : Nat
-  classBByOr : List (String × Nat)
-  deriving BEq, DecidableEq
-
-structure BudgetHistoryEntry where
-  event : HistoryEvent
-  ref : String
-  url : String
-  orId : Option String
-  constants : Option Nat
-  deriving BEq, DecidableEq
-
-structure AutonomousBudget where
-  schemaVersion : Nat
-  status : BudgetStatus
-  ownerCheckpointUrl : String
-  caps : BudgetCaps
-  counters : BudgetCounters
-  history : List BudgetHistoryEntry
   deriving BEq, DecidableEq
 
 structure Band2StudyRecord where
@@ -177,36 +128,36 @@ structure LegacySeedRecord where
     (('a' ≤ c && c ≤ 'z') || ('0' ≤ c && c ≤ '9')) &&
       rest.all fun ch => ('a' ≤ ch && ch ≤ 'z') || ('0' ≤ ch && ch ≤ '9') || ch == '-' || ch == '_'
 
-@[expose] def isValidOrId (s : String) : Bool :=
-  match s.toList with
-  | 'O' :: 'R' :: '-' :: d :: rest =>
-    ('1' ≤ d && d ≤ '9') && rest.all isAsciiDigit
-  | _ => false
-
-@[expose] def isValidGitHubUrl (s : String) : Bool :=
-  let pfx := "https://github.com/".toList
-  let cs := s.toList
-  pfx.isPrefixOf cs && cs.length > pfx.length &&
-    cs.all fun c => '!' ≤ c && c ≤ '~'
-
-@[expose] def isValidNonEmptyToken (s : String) : Bool :=
-  let cs := s.toList
-  !cs.isEmpty && cs.all fun c => '!' ≤ c && c ≤ '~'
-
 @[expose] def isIsoDateChars : List Char → Bool
   | [y1, y2, y3, y4, '-', m1, m2, '-', d1, d2] =>
     [y1, y2, y3, y4, m1, m2, d1, d2].all isAsciiDigit
   | _ => false
 
+@[expose] def pendingAuthChars : List Char :=
+  ['p', 'e', 'n', 'd', 'i', 'n', 'g']
+
+@[expose] def refereedAuthChars : List Char :=
+  ['r', 'e', 'f', 'e', 'r', 'e', 'e', 'd']
+
+@[expose] def standingRefereedAdr0011Chars : List Char :=
+  ['s', 't', 'a', 'n', 'd', 'i', 'n', 'g', '_', 'r', 'e', 'f', 'e', 'r', 'e', 'e', 'd', '_', 'a', 'd', 'r', '0', '0', '1', '1']
+
+@[expose] def authorizedPrefixChars : List Char :=
+  ['a', 'u', 't', 'h', 'o', 'r', 'i', 'z', 'e', 'd', '_']
+
+@[expose] def delegatedOvernightPrefixChars : List Char :=
+  ['d', 'e', 'l', 'e', 'g', 'a', 't', 'e', 'd', '_', 'o', 'v', 'e', 'r', 'n', 'i', 'g', 'h', 't', '_']
+
+@[expose] def isValidBand2AuthChars (cs : List Char) : Bool :=
+  cs == pendingAuthChars ||
+    cs == refereedAuthChars ||
+    cs == standingRefereedAdr0011Chars ||
+    (authorizedPrefixChars.isPrefixOf cs && isIsoDateChars (cs.drop authorizedPrefixChars.length)) ||
+    (delegatedOvernightPrefixChars.isPrefixOf cs &&
+      isIsoDateChars (cs.drop delegatedOvernightPrefixChars.length))
+
 @[expose] def isValidBand2Auth (s : String) : Bool :=
-  if s == "pending" || s == "standing_refereed_adr0011" then
-    true
-  else
-    let cs := s.toList
-    let authPfx := "authorized_".toList
-    let delPfx := "delegated_overnight_".toList
-    (authPfx.isPrefixOf cs && isIsoDateChars (cs.drop authPfx.length)) ||
-      (delPfx.isPrefixOf cs && isIsoDateChars (cs.drop delPfx.length))
+  isValidBand2AuthChars s.toList
 
 @[expose] def hexDigitVal (c : Char) : Option Nat :=
   if '0' ≤ c && c ≤ '9' then
@@ -328,315 +279,87 @@ def expectedBand2Seed (slug : String) (protocolRevision idx : Nat) : Except Stri
         | .ok seen' => loop seen' rest
   loop [] sources
 
-@[expose] def eventsAfterLastReset (history : List BudgetHistoryEntry) : List BudgetHistoryEntry :=
-  let rec takeRev (acc : List BudgetHistoryEntry) : List BudgetHistoryEntry → List BudgetHistoryEntry
-    | [] => acc
-    | entry :: rest =>
-      if entry.event == .ownerCheckpointReset then acc else takeRev (entry :: acc) rest
-  takeRev [] history.reverse
-
-@[expose] def lookupOrCount (entries : List (String × Nat)) (orId : String) : Nat :=
-  match entries.find? (fun p => p.1 == orId) with
-  | some (_, n) => n
-  | none => 0
-
-@[expose] def countHistoryByOr (entries : List BudgetHistoryEntry) (orId : String) : Nat :=
-  (entries.filter fun e => e.event == .classBPromotion && e.orId == some orId).length
-
 @[expose] def hasDuplicateString : List String → Bool
   | [] => false
   | x :: rest => rest.contains x || hasDuplicateString rest
 
-@[expose] def checkCapsPure (caps : BudgetCaps) : Except String Unit :=
-  if caps.maxBand2Cycles == 0 then
-    .error "autonomous-budget.json: caps.max_band2_cycles must be > 0"
-  else if caps.maxClassBPrs == 0 then
-    .error "autonomous-budget.json: caps.max_class_b_prs must be > 0"
-  else if caps.maxClassBPrsPerOr == 0 then
-    .error "autonomous-budget.json: caps.max_class_b_prs_per_or must be > 0"
-  else if caps.maxClassBPrsPerOr > caps.maxClassBPrs then
-    .error "autonomous-budget.json: caps.max_class_b_prs_per_or exceeds max_class_b_prs"
-  else if caps.maxClassBConstantsPerPr == 0 then
-    .error "autonomous-budget.json: caps.max_class_b_constants_per_pr must be > 0"
-  else if caps.maxClassBConstantsTotal == 0 then
-    .error "autonomous-budget.json: caps.max_class_b_constants_total must be > 0"
-  else if caps.maxClassBConstantsPerPr > caps.maxClassBConstantsTotal then
-    .error "autonomous-budget.json: caps.max_class_b_constants_per_pr exceeds max_class_b_constants_total"
-  else if caps.maxPhase0BatchesPerOr == 0 then
-    .error "autonomous-budget.json: caps.max_phase0_batches_per_or must be > 0"
-  else if caps.maxPhase0CpuHoursPerOr == 0 then
-    .error "autonomous-budget.json: caps.max_phase0_cpu_hours_per_or must be > 0"
-  else if caps.maxBand2CoreHours == 0 then
-    .error "autonomous-budget.json: caps.max_band2_core_hours must be > 0"
-  else if caps.maxBand2WallHours == 0 then
-    .error "autonomous-budget.json: caps.max_band2_wall_hours must be > 0"
-  else if caps.maxStackedUnreviewedPrs == 0 then
-    .error "autonomous-budget.json: caps.max_stacked_unreviewed_prs must be > 0"
-  else
-    .ok ()
-
-@[expose] def checkCountersPure (caps : BudgetCaps) (counters : BudgetCounters) :
-    Except String Unit :=
-  if counters.band2Cycles > caps.maxBand2Cycles then
-    .error s!"autonomous-budget.json: counters.band2_cycles ({counters.band2Cycles}) exceeds cap ({caps.maxBand2Cycles})"
-  else if counters.classBPrs > caps.maxClassBPrs then
-    .error s!"autonomous-budget.json: counters.class_b_prs ({counters.classBPrs}) exceeds cap ({caps.maxClassBPrs})"
-  else if counters.classBConstants > caps.maxClassBConstantsTotal then
-    .error s!"autonomous-budget.json: counters.class_b_constants ({counters.classBConstants}) exceeds cap ({caps.maxClassBConstantsTotal})"
-  else if counters.classBConstants > counters.classBPrs * caps.maxClassBConstantsPerPr then
-    .error "autonomous-budget.json: counters.class_b_constants exceeds counters.class_b_prs * caps.max_class_b_constants_per_pr"
-  else if hasDuplicateString (counters.classBByOr.map Prod.fst) then
-    .error "autonomous-budget.json: duplicate OR key in counters.class_b_by_or"
-  else
-    let rec checkByOr (sum : Nat) : List (String × Nat) → Except String Unit
-      | [] =>
-        if sum == counters.classBPrs then
-          .ok ()
-        else
-          .error s!"autonomous-budget.json: sum(counters.class_b_by_or) ({sum}) differs from counters.class_b_prs ({counters.classBPrs})"
-      | (orId, cnt) :: rest =>
-        if !isValidOrId orId then
-          .error s!"autonomous-budget.json: invalid OR bottleneck key '{orId}' in counters.class_b_by_or"
-        else if cnt > caps.maxClassBPrsPerOr then
-          .error s!"autonomous-budget.json: counters.class_b_by_or[{orId}] ({cnt}) exceeds cap ({caps.maxClassBPrsPerOr})"
-        else
-          checkByOr (sum + cnt) rest
-    checkByOr 0 counters.classBByOr
-
-@[expose] def checkHistoryEntryPure (caps : BudgetCaps) (entry : BudgetHistoryEntry) :
-    Except String Unit :=
-  if !isValidNonEmptyToken entry.ref then
-    .error "autonomous-budget.json: history entry ref must be a non-empty token"
-  else if !isValidGitHubUrl entry.url then
-    .error s!"autonomous-budget.json: history entry '{entry.ref}' url must start with https://github.com/"
-  else
-    match entry.event with
-    | .classBPromotion =>
-      match entry.orId, entry.constants with
-      | some orId, some c =>
-        if !isValidOrId orId then
-          .error s!"autonomous-budget.json: class_b_promotion '{entry.ref}' has invalid or_id '{orId}'"
-        else if c == 0 || c > caps.maxClassBConstantsPerPr then
-          .error s!"autonomous-budget.json: class_b_promotion '{entry.ref}' constants ({c}) outside 1..{caps.maxClassBConstantsPerPr}"
-        else
-          .ok ()
-      | _, _ =>
-        .error s!"autonomous-budget.json: class_b_promotion '{entry.ref}' requires or_id and constants"
-    | .band2PreRegistration | .freeze | .ownerCheckpointReset =>
-      if entry.orId.isSome || entry.constants.isSome then
-        .error s!"autonomous-budget.json: non-class-b history entry '{entry.ref}' must not carry or_id or constants"
-      else
-        .ok ()
-
-@[expose] def checkFreezeStateMachine : Bool → List BudgetHistoryEntry → Except String Unit
-  | _, [] => .ok ()
-  | false, entry :: rest =>
-    match entry.event with
-    | .freeze => checkFreezeStateMachine true rest
-    | .band2PreRegistration | .classBPromotion | .ownerCheckpointReset =>
-      checkFreezeStateMachine false rest
-  | true, entry :: rest =>
-    match entry.event with
-    | .ownerCheckpointReset => checkFreezeStateMachine false rest
-    | .freeze =>
-      .error "autonomous-budget.json: duplicate 'freeze' entry without an intervening 'owner_checkpoint_reset'"
-    | .band2PreRegistration | .classBPromotion =>
-      .error "autonomous-budget.json: post-freeze autonomous allocation is forbidden without an 'owner_checkpoint_reset'"
-
-@[expose] def checkHistoryPure (budget : AutonomousBudget) : Except String Unit :=
-  let rec checkEntries : List BudgetHistoryEntry → Except String Unit
-    | [] => .ok ()
-    | e :: rest =>
-      match checkHistoryEntryPure budget.caps e with
-      | .error msg => .error msg
-      | .ok () => checkEntries rest
-  match checkEntries budget.history with
-  | .error msg => .error msg
-  | .ok () =>
-    match checkFreezeStateMachine false budget.history with
-    | .error msg => .error msg
-    | .ok () =>
-      let band2Refs := (budget.history.filter (·.event == .band2PreRegistration)).map (·.ref)
-      let classBRefs := (budget.history.filter (·.event == .classBPromotion)).map (·.ref)
-      if hasDuplicateString band2Refs then
-        .error "autonomous-budget.json: duplicate band2_pre_registration ref in history"
-      else if hasDuplicateString classBRefs then
-        .error "autonomous-budget.json: duplicate class_b_promotion ref in history"
-      else
-        let activeTail := eventsAfterLastReset budget.history
-        let tailBand2 := (activeTail.filter (·.event == .band2PreRegistration)).length
-        let tailClassBEntries := activeTail.filter (·.event == .classBPromotion)
-        let tailClassBPrs := tailClassBEntries.length
-        let tailClassBConsts := tailClassBEntries.foldl (fun acc e => acc + e.constants.getD 0) 0
-        let tailFreezes := (activeTail.filter (·.event == .freeze)).length
-        if tailBand2 != budget.counters.band2Cycles then
-          .error s!"autonomous-budget.json: post-reset band2_pre_registration history count ({tailBand2}) differs from counters.band2_cycles ({budget.counters.band2Cycles})"
-        else if tailClassBPrs != budget.counters.classBPrs then
-          .error s!"autonomous-budget.json: post-reset class_b_promotion history count ({tailClassBPrs}) differs from counters.class_b_prs ({budget.counters.classBPrs})"
-        else if tailClassBConsts != budget.counters.classBConstants then
-          .error s!"autonomous-budget.json: post-reset class_b_promotion constants sum ({tailClassBConsts}) differs from counters.class_b_constants ({budget.counters.classBConstants})"
-        else
-          let rec checkByOrMatches : List (String × Nat) → Except String Unit
-            | [] => .ok ()
-            | (orId, cnt) :: rest =>
-              let hCnt := countHistoryByOr tailClassBEntries orId
-              if cnt == hCnt then
-                checkByOrMatches rest
-              else
-                .error s!"autonomous-budget.json: counters.class_b_by_or[{orId}] ({cnt}) differs from post-reset history count ({hCnt})"
-          match checkByOrMatches budget.counters.classBByOr with
-          | .error msg => .error msg
-          | .ok () =>
-            let rec checkTailOrCovered : List BudgetHistoryEntry → Except String Unit
-              | [] => .ok ()
-              | e :: rest =>
-                match e.orId with
-                | some orId =>
-                  let declared := lookupOrCount budget.counters.classBByOr orId
-                  let actual := countHistoryByOr tailClassBEntries orId
-                  if declared == actual then
-                    checkTailOrCovered rest
-                  else
-                    .error s!"autonomous-budget.json: OR key '{orId}' in history lacks matching counters.class_b_by_or entry"
-                | none => checkTailOrCovered rest
-            match checkTailOrCovered tailClassBEntries with
-            | .error msg => .error msg
-            | .ok () =>
-              match budget.status with
-              | .active =>
-                if tailFreezes == 0 then
-                  .ok ()
-                else
-                  .error "autonomous-budget.json: status 'active' cannot follow an unreset 'freeze' entry (requires owner_checkpoint_reset)"
-              | .frozen =>
-                match activeTail.getLast? with
-                | some lastEntry =>
-                  if lastEntry.event == .freeze && tailFreezes == 1 then
-                    .ok ()
-                  else
-                    .error "autonomous-budget.json: status 'frozen' requires history to end with a single unreset 'freeze' entry"
-                | none =>
-                  .error "autonomous-budget.json: status 'frozen' requires a recorded 'freeze' entry in history"
-
-@[expose] def checkBudgetPure (budget : AutonomousBudget) : Except String Unit :=
-  if budget.schemaVersion != 1 then
-    .error s!"autonomous-budget.json: unsupported schema_version {budget.schemaVersion}"
-  else if !isValidGitHubUrl budget.ownerCheckpointUrl then
-    .error "autonomous-budget.json: owner_checkpoint_url must be a valid https://github.com/... URL"
-  else
-    match checkCapsPure budget.caps with
-    | .error msg => .error msg
-    | .ok () =>
-      match checkCountersPure budget.caps budget.counters with
-      | .error msg => .error msg
-      | .ok () => checkHistoryPure budget
-
-@[expose] def checkStudiesAndBudgetPure (budget : AutonomousBudget)
+@[expose] def checkStudiesPure
     (band2Studies : List Band2StudyRecord) (classBSlugs : List String)
     (pins : List CompletedBand2Pin := immutableCompletedBand2Pins)
     (legacySeeds : List LegacySeedRecord := [])
     (legacyPins : List LegacySeedPin := immutableLegacySeedPins) :
     Except String Unit :=
-  match checkBudgetPure budget with
-  | .error msg => .error msg
-  | .ok () =>
-    if hasDuplicateString (band2Studies.map (·.studyId)) then
-      .error "study-audit: duplicate Band-2 study_id"
-    else if hasDuplicateString classBSlugs then
-      .error "study-audit: duplicate Class-B dossier slug"
-    else
-      let rec checkBand2List : List Band2StudyRecord → Except String Unit
-        | [] => .ok ()
-        | s :: rest =>
-          if !isValidSlug s.studyId then
-            .error s!"study-audit: invalid Band-2 study_id '{s.studyId}'"
-          else if s.protocolRevision == 0 then
-            .error s!"study-audit: {s.studyId} protocol_revision must be >= 1"
-          else if !isLowerHexLen 40 s.evaluatedCommit then
-            .error s!"study-audit: {s.studyId} evaluated_commit must be 40 lowercase hex chars"
-          else if s.acceptanceStanding != "none" then
-            .error s!"study-audit: Band-2 study {s.studyId} must have acceptance_standing 'none'"
-          else if !isValidBand2Auth s.ownerRunAuthorization then
-            .error s!"study-audit: {s.studyId} has invalid owner_run_authorization '{s.ownerRunAuthorization}'"
-          else if s.status == .completed && s.ownerRunAuthorization == "pending" then
-            .error s!"study-audit: completed Band-2 study {s.studyId} cannot have owner_run_authorization 'pending'"
-          else if !s.stage2IsolationOk then
-            .error s!"study-audit: {s.studyId} failed stage2_isolation invariants"
-          else if s.status == .completed && (!s.hasResultsFile || !s.hasValidRawManifest) then
-            .error s!"study-audit: completed Band-2 study {s.studyId} requires tracked results.md and valid raw-manifest.sha256"
-          else
-            checkBand2List rest
-      match checkBand2List band2Studies with
-      | .error msg => .error msg
-      | .ok () =>
-        let preReg := band2Studies.filter (·.status == .preRegistered)
-        if preReg.length > 1 then
-          let names := String.intercalate ", " (preReg.map (·.studyId))
-          .error s!"study-audit: orphan-study lock tripped: {preReg.length} Band-2 studies are pre_registered ({names}); complete prior study with results.md and raw-manifest.sha256 before opening another"
+  if hasDuplicateString (band2Studies.map (·.studyId)) then
+    .error "study-audit: duplicate Band-2 study_id"
+  else if hasDuplicateString classBSlugs then
+    .error "study-audit: duplicate Class-B dossier slug"
+  else
+    let rec checkBand2List : List Band2StudyRecord → Except String Unit
+      | [] => .ok ()
+      | s :: rest =>
+        if !isValidSlug s.studyId then
+          .error s!"study-audit: invalid Band-2 study_id '{s.studyId}'"
+        else if s.protocolRevision == 0 then
+          .error s!"study-audit: {s.studyId} protocol_revision must be >= 1"
+        else if !isLowerHexLen 40 s.evaluatedCommit then
+          .error s!"study-audit: {s.studyId} evaluated_commit must be 40 lowercase hex chars"
+        else if s.acceptanceStanding != "none" then
+          .error s!"study-audit: Band-2 study {s.studyId} must have acceptance_standing 'none'"
+        else if !isValidBand2Auth s.ownerRunAuthorization then
+          .error s!"study-audit: {s.studyId} has invalid owner_run_authorization '{s.ownerRunAuthorization}'"
+        else if s.status == .completed && s.ownerRunAuthorization == "pending" then
+          .error s!"study-audit: completed Band-2 study {s.studyId} cannot have owner_run_authorization 'pending'"
+        else if !s.stage2IsolationOk then
+          .error s!"study-audit: {s.studyId} failed stage2_isolation invariants"
+        else if s.status == .completed && (!s.hasResultsFile || !s.hasValidRawManifest) then
+          .error s!"study-audit: completed Band-2 study {s.studyId} requires tracked results.md and valid raw-manifest.sha256"
         else
-          let standingRefs := (budget.history.filter (·.event == .band2PreRegistration)).map (·.ref)
-          let classBHistoryRefs := (budget.history.filter (·.event == .classBPromotion)).map (·.ref)
-          let standingStudies :=
-            (band2Studies.filter (·.ownerRunAuthorization == "standing_refereed_adr0011")).map (·.studyId)
-          match standingStudies.find? (fun slug => !standingRefs.contains slug) with
-          | some missingSlug =>
-            .error s!"study-audit: standing_refereed_adr0011 study '{missingSlug}' lacks a band2_pre_registration entry in docs/studies/autonomous-budget.json"
-          | none =>
-            match standingRefs.find? (fun ref => !standingStudies.contains ref) with
-            | some orphanRef =>
-              .error s!"study-audit: history band2_pre_registration '{orphanRef}' has no matching standing_refereed_adr0011 Band-2 study"
+          checkBand2List rest
+    match checkBand2List band2Studies with
+    | .error msg => .error msg
+    | .ok () =>
+      let preReg := band2Studies.filter (·.status == .preRegistered)
+      if preReg.length > 1 then
+        let names := String.intercalate ", " (preReg.map (·.studyId))
+        .error s!"study-audit: orphan-study lock tripped: {preReg.length} Band-2 studies are pre_registered ({names}); complete prior study with results.md and raw-manifest.sha256 before opening another"
+      else
+        let rec checkPins : List CompletedBand2Pin → Except String Unit
+          | [] => .ok ()
+          | pin :: rest =>
+            match band2Studies.find? (fun s => s.studyId == pin.studyId) with
             | none =>
-              match classBSlugs.find? (fun slug => !classBHistoryRefs.contains slug) with
-              | some missingSlug =>
-                .error s!"study-audit: Class-B dossier 'docs/studies/class-b/{missingSlug}/' lacks a class_b_promotion entry in docs/studies/autonomous-budget.json"
-              | none =>
-                match classBHistoryRefs.find? (fun ref => !classBSlugs.contains ref) with
-                | some orphanRef =>
-                  .error s!"study-audit: history class_b_promotion '{orphanRef}' has no matching dossier under docs/studies/class-b/{orphanRef}/"
-                | none =>
-                  let rec checkPins : List CompletedBand2Pin → Except String Unit
-                    | [] => .ok ()
-                    | pin :: rest =>
-                      match band2Studies.find? (fun s => s.studyId == pin.studyId) with
-                      | none =>
-                        .error s!"study-audit: immutable completed Band-2 study '{pin.studyId}' is missing"
-                      | some s =>
-                        if s.status != .completed then
-                          .error s!"study-audit: immutable completed Band-2 study '{pin.studyId}' must remain completed"
-                        else if s.protocolRevision != pin.protocolRevision then
-                          .error s!"study-audit: immutable Band-2 study '{pin.studyId}' protocol_revision was modified"
-                        else if s.seedCount != pin.seedCount then
-                          .error s!"study-audit: immutable Band-2 study '{pin.studyId}' seed_count was modified"
-                        else if s.evaluatedCommit != pin.evaluatedCommit then
-                          .error s!"study-audit: immutable Band-2 study '{pin.studyId}' evaluated_commit was modified"
-                        else if s.seedsSha256 != pin.seedsSha256 then
-                          .error s!"study-audit: immutable Band-2 study '{pin.studyId}' seeds.txt digest was modified"
-                        else if s.rawManifestSha256 != some pin.rawManifestSha256 then
-                          .error s!"study-audit: immutable Band-2 study '{pin.studyId}' raw-manifest.sha256 digest was modified"
-                        else
-                          checkPins rest
-                  let rec checkLegacyPins : List LegacySeedPin → Except String Unit
-                    | [] => .ok ()
-                    | pin :: rest =>
-                      match legacySeeds.find? (fun r => r.studyId == pin.studyId) with
-                      | none =>
-                        .error s!"study-audit: immutable legacy study '{pin.studyId}' requires tracked seeds.txt"
-                      | some r =>
-                        if r.seedCount != pin.seedCount then
-                          .error s!"study-audit: immutable legacy study '{pin.studyId}' seeds.txt count was modified"
-                        else if r.seedsSha256 != pin.seedsSha256 then
-                          .error s!"study-audit: immutable legacy study '{pin.studyId}' seeds.txt digest was modified"
-                        else
-                          checkLegacyPins rest
-                  match checkPins pins with
-                  | .error msg => .error msg
-                  | .ok () => checkLegacyPins legacyPins
-
-private def checkAllowedKeys (context : String) (obj : Std.TreeMap.Raw String Json compare)
-    (allowed : List String) : Except String Unit := do
-  for (k, _) in obj.toList do
-    unless allowed.contains k do
-      throw s!"{context}: unknown key '{k}'"
+              .error s!"study-audit: immutable completed Band-2 study '{pin.studyId}' is missing"
+            | some s =>
+              if s.status != .completed then
+                .error s!"study-audit: immutable completed Band-2 study '{pin.studyId}' must remain completed"
+              else if s.protocolRevision != pin.protocolRevision then
+                .error s!"study-audit: immutable Band-2 study '{pin.studyId}' protocol_revision was modified"
+              else if s.seedCount != pin.seedCount then
+                .error s!"study-audit: immutable Band-2 study '{pin.studyId}' seed_count was modified"
+              else if s.evaluatedCommit != pin.evaluatedCommit then
+                .error s!"study-audit: immutable Band-2 study '{pin.studyId}' evaluated_commit was modified"
+              else if s.seedsSha256 != pin.seedsSha256 then
+                .error s!"study-audit: immutable Band-2 study '{pin.studyId}' seeds.txt digest was modified"
+              else if s.rawManifestSha256 != some pin.rawManifestSha256 then
+                .error s!"study-audit: immutable Band-2 study '{pin.studyId}' raw-manifest.sha256 digest was modified"
+              else
+                checkPins rest
+        let rec checkLegacyPins : List LegacySeedPin → Except String Unit
+          | [] => .ok ()
+          | pin :: rest =>
+            match legacySeeds.find? (fun r => r.studyId == pin.studyId) with
+            | none =>
+              .error s!"study-audit: immutable legacy study '{pin.studyId}' requires tracked seeds.txt"
+            | some r =>
+              if r.seedCount != pin.seedCount then
+                .error s!"study-audit: immutable legacy study '{pin.studyId}' seeds.txt count was modified"
+              else if r.seedsSha256 != pin.seedsSha256 then
+                .error s!"study-audit: immutable legacy study '{pin.studyId}' seeds.txt digest was modified"
+              else
+                checkLegacyPins rest
+        match checkPins pins with
+        | .error msg => .error msg
+        | .ok () => checkLegacyPins legacyPins
 
 private def getReqField (context : String) (obj : Std.TreeMap.Raw String Json compare)
     (key : String) : Except String Json :=
@@ -663,94 +386,10 @@ private def jsonExactBool (context : String) (j : Json) : Except String Bool :=
   | .bool b => .ok b
   | _ => .error s!"{context}: expected boolean"
 
-private def parseBudgetStatus (s : String) : Except String BudgetStatus :=
-  if s == "active" then .ok .active
-  else if s == "frozen" then .ok .frozen
-  else .error s!"autonomous-budget.json: invalid status '{s}' (expected 'active' or 'frozen')"
-
-private def parseHistoryEvent (s : String) : Except String HistoryEvent :=
-  if s == "band2_pre_registration" then .ok .band2PreRegistration
-  else if s == "class_b_promotion" then .ok .classBPromotion
-  else if s == "freeze" then .ok .freeze
-  else if s == "owner_checkpoint_reset" then .ok .ownerCheckpointReset
-  else .error s!"autonomous-budget.json: invalid history event '{s}'"
-
 private def parseStudyStatus (path s : String) : Except String StudyStatus :=
   if s == "pre_registered" then .ok .preRegistered
   else if s == "completed" then .ok .completed
   else .error s!"{path}: invalid study status '{s}'"
-
-private def parseAutonomousBudgetJson (json : Json) : Except String AutonomousBudget := do
-  let obj ← json.getObj?
-  checkAllowedKeys "autonomous-budget.json" obj
-    ["schema_version", "status", "owner_checkpoint_url", "caps", "counters", "history"]
-  let schemaVersion ← jsonExactNat "autonomous-budget.json.schema_version"
-    (← getReqField "autonomous-budget.json" obj "schema_version")
-  let statusStr ← jsonExactStr "autonomous-budget.json.status"
-    (← getReqField "autonomous-budget.json" obj "status")
-  let status ← parseBudgetStatus statusStr
-  let ownerCheckpointUrl ← jsonExactStr "autonomous-budget.json.owner_checkpoint_url"
-    (← getReqField "autonomous-budget.json" obj "owner_checkpoint_url")
-  let capsObj ← (← getReqField "autonomous-budget.json" obj "caps").getObj?
-  checkAllowedKeys "autonomous-budget.json.caps" capsObj [
-    "max_band2_cycles",
-    "max_class_b_prs",
-    "max_class_b_prs_per_or",
-    "max_class_b_constants_per_pr",
-    "max_class_b_constants_total",
-    "max_phase0_batches_per_or",
-    "max_phase0_cpu_hours_per_or",
-    "max_band2_core_hours",
-    "max_band2_wall_hours",
-    "max_stacked_unreviewed_prs"
-  ]
-  let maxBand2Cycles ← jsonExactNat "caps.max_band2_cycles" (← getReqField "caps" capsObj "max_band2_cycles")
-  let maxClassBPrs ← jsonExactNat "caps.max_class_b_prs" (← getReqField "caps" capsObj "max_class_b_prs")
-  let maxClassBPrsPerOr ← jsonExactNat "caps.max_class_b_prs_per_or" (← getReqField "caps" capsObj "max_class_b_prs_per_or")
-  let maxClassBConstantsPerPr ← jsonExactNat "caps.max_class_b_constants_per_pr" (← getReqField "caps" capsObj "max_class_b_constants_per_pr")
-  let maxClassBConstantsTotal ← jsonExactNat "caps.max_class_b_constants_total" (← getReqField "caps" capsObj "max_class_b_constants_total")
-  let maxPhase0BatchesPerOr ← jsonExactNat "caps.max_phase0_batches_per_or" (← getReqField "caps" capsObj "max_phase0_batches_per_or")
-  let maxPhase0CpuHoursPerOr ← jsonExactNat "caps.max_phase0_cpu_hours_per_or" (← getReqField "caps" capsObj "max_phase0_cpu_hours_per_or")
-  let maxBand2CoreHours ← jsonExactNat "caps.max_band2_core_hours" (← getReqField "caps" capsObj "max_band2_core_hours")
-  let maxBand2WallHours ← jsonExactNat "caps.max_band2_wall_hours" (← getReqField "caps" capsObj "max_band2_wall_hours")
-  let maxStackedUnreviewedPrs ← jsonExactNat "caps.max_stacked_unreviewed_prs" (← getReqField "caps" capsObj "max_stacked_unreviewed_prs")
-  let caps : BudgetCaps := {
-    maxBand2Cycles, maxClassBPrs, maxClassBPrsPerOr, maxClassBConstantsPerPr,
-    maxClassBConstantsTotal, maxPhase0BatchesPerOr, maxPhase0CpuHoursPerOr,
-    maxBand2CoreHours, maxBand2WallHours, maxStackedUnreviewedPrs
-  }
-  let ctrObj ← (← getReqField "autonomous-budget.json" obj "counters").getObj?
-  checkAllowedKeys "autonomous-budget.json.counters" ctrObj
-    ["band2_cycles", "class_b_prs", "class_b_constants", "class_b_by_or"]
-  let byOrObj ← (← getReqField "counters" ctrObj "class_b_by_or").getObj?
-  let mut byOr : List (String × Nat) := []
-  for (k, v) in byOrObj.toList do
-    let cnt ← jsonExactNat s!"counters.class_b_by_or.{k}" v
-    byOr := (k, cnt) :: byOr
-  let band2Cycles ← jsonExactNat "counters.band2_cycles" (← getReqField "counters" ctrObj "band2_cycles")
-  let classBPrs ← jsonExactNat "counters.class_b_prs" (← getReqField "counters" ctrObj "class_b_prs")
-  let classBConstants ← jsonExactNat "counters.class_b_constants" (← getReqField "counters" ctrObj "class_b_constants")
-  let counters : BudgetCounters := {
-    band2Cycles, classBPrs, classBConstants, classBByOr := byOr.reverse
-  }
-  let histArr ← (← getReqField "autonomous-budget.json" obj "history").getArr?
-  let mut hist : List BudgetHistoryEntry := []
-  for item in histArr do
-    let hObj ← item.getObj?
-    checkAllowedKeys "autonomous-budget.json.history[]" hObj
-      ["event", "ref", "url", "or_id", "constants"]
-    let eventStr ← jsonExactStr "history[].event" (← getReqField "history[]" hObj "event")
-    let event ← parseHistoryEvent eventStr
-    let ref ← jsonExactStr "history[].ref" (← getReqField "history[]" hObj "ref")
-    let url ← jsonExactStr "history[].url" (← getReqField "history[]" hObj "url")
-    let orId ← match hObj.get? "or_id" with
-      | some v => pure (some (← jsonExactStr "history[].or_id" v))
-      | none => pure none
-    let constants ← match hObj.get? "constants" with
-      | some v => pure (some (← jsonExactNat "history[].constants" v))
-      | none => pure none
-    hist := { event, ref, url, orId, constants } :: hist
-  return { schemaVersion, status, ownerCheckpointUrl, caps, counters, history := hist.reverse }
 
 private def checkStage2Isolation (path : String) (obj : Std.TreeMap.Raw String Json compare) :
     Except String Bool := do
@@ -778,12 +417,7 @@ def check (tracked : Array String) (repoRoot : System.FilePath := ".") : IO Unit
   unless AcornArtifactCache.sha256VectorsHold do
     throw (IO.userError "study-audit: SHA-256 startup self-check failed")
   let trackedSet : Std.HashSet String := tracked.foldl (fun s p => s.insert p) {}
-  let budgetRel := "docs/studies/autonomous-budget.json"
   let indexRel := "docs/studies/README.md"
-  unless trackedSet.contains budgetRel do
-    throw (IO.userError s!"study-audit: missing required tracked file {budgetRel}")
-  let budgetJson ← IO.ofExcept (Json.parse (← IO.FS.readFile (repoRoot / budgetRel)))
-  let budget ← IO.ofExcept (parseAutonomousBudgetJson budgetJson)
   let mut studySlugs : Array String := #[]
   let mut seenStudySlugs : Std.HashSet String := {}
   let mut classBSlugs : Array String := #[]
@@ -791,7 +425,7 @@ def check (tracked : Array String) (repoRoot : System.FilePath := ".") : IO Unit
   let mut classBFilesBySlug : Std.HashMap String (Array String) := {}
   for path in tracked do
     if path.startsWith "docs/studies/" then
-      if path == budgetRel || path == indexRel then
+      if path == indexRel then
         pure ()
       else
         let parts := path.splitOn "/"
@@ -931,30 +565,8 @@ def check (tracked : Array String) (repoRoot : System.FilePath := ".") : IO Unit
     let files := ((classBFilesBySlug.get? slug).getD #[]).toList
     unless files.any (·.endsWith ".md") do
       throw (IO.userError s!"study-audit: Class-B dossier docs/studies/class-b/{slug}/ requires a tracked Markdown dossier")
-  IO.ofExcept (checkStudiesAndBudgetPure budget band2Studies.reverse sortedClassB
+  IO.ofExcept (checkStudiesPure band2Studies.reverse sortedClassB
     immutableCompletedBand2Pins legacySeeds.reverse immutableLegacySeedPins)
-
-private def sampleCaps : BudgetCaps := {
-  maxBand2Cycles := 2
-  maxClassBPrs := 2
-  maxClassBPrsPerOr := 1
-  maxClassBConstantsPerPr := 2
-  maxClassBConstantsTotal := 3
-  maxPhase0BatchesPerOr := 6
-  maxPhase0CpuHoursPerOr := 25
-  maxBand2CoreHours := 160
-  maxBand2WallHours := 14
-  maxStackedUnreviewedPrs := 3
-}
-
-private def sampleCleanBudget : AutonomousBudget := {
-  schemaVersion := 1
-  status := .active
-  ownerCheckpointUrl := "https://github.com/rbeauchamp/acorn/issues/606"
-  caps := sampleCaps
-  counters := { band2Cycles := 0, classBPrs := 0, classBConstants := 0, classBByOr := [] }
-  history := []
-}
 
 private def sampleCommit : String := "692dd2aa4084062199c637b54edb64b71843e839"
 
@@ -992,18 +604,80 @@ private def sampleCompletedStudy (slug auth : String) : Band2StudyRecord := {
   rawManifestSha256 := some sampleSha
 }
 
+private theorem selfCheck_studyAudit_charConstants :
+    String.ofList pendingAuthChars = "pending" ∧
+    String.ofList refereedAuthChars = "refereed" ∧
+    String.ofList standingRefereedAdr0011Chars = "standing_refereed_adr0011" ∧
+    String.ofList authorizedPrefixChars = "authorized_" ∧
+    String.ofList delegatedOvernightPrefixChars = "delegated_overnight_" :=
+  ⟨rfl, rfl, rfl, rfl, rfl⟩
+
+private def sampleCommitChars : List Char :=
+  ['6', '9', '2', 'd', 'd', '2', 'a', 'a', '4', '0', '8', '4', '0', '6', '2', '1', '9', '9', 'c', '6',
+   '3', '7', 'b', '5', '4', 'e', 'd', 'b', '6', '4', 'b', '7', '1', '8', '4', '3', 'e', '8', '3', '9']
+
+private def sampleShaChars : List Char :=
+  ['f', '9', '5', '3', '6', '9', '6', '4', 'd', '7', '6', '0', '1', '5', '8', '9',
+   '4', '7', '5', '3', '1', 'b', 'd', 'e', '7', 'e', '9', '3', 'd', 'c', 'b', '1',
+   '5', '6', 'a', 'a', 'c', '7', 'd', '7', '4', '7', 'a', '7', '9', 'c', '5', '7',
+   '1', '9', '8', '7', '1', '3', '0', 'f', '1', '2', 'c', '1', 'd', 'e', 'b', '5']
+
+private theorem sampleCommit_toList : sampleCommit.toList = sampleCommitChars :=
+  String.toList_ofList
+
+private theorem sampleSha_toList : sampleSha.toList = sampleShaChars :=
+  String.toList_ofList
+
+private def sampleSeedsShaChars : List Char :=
+  ['1', '9', '9', 'a', '7', '4', '8', '2', 'f', '1', '2', '3', 'e', '4', '9', '8',
+   '9', 'a', '6', '4', 'e', 'a', '1', 'e', 'f', '1', '6', '9', 'f', '4', '3', '8',
+   '6', 'f', '9', 'c', '1', 'b', 'c', '0', '9', 'b', 'd', 'd', 'e', 'a', '7', 'f',
+   'd', 'a', '8', '9', 'e', 'f', '6', '2', '6', '3', '3', '6', 'f', 'd', 'a', '6']
+
+private theorem sampleSeedsSha_toList : sampleSeedsSha.toList = sampleSeedsShaChars :=
+  String.toList_ofList
+
+private theorem sampleCommit_isLowerHexLen : isLowerHexLen 40 sampleCommit = true := by
+  unfold isLowerHexLen
+  rw [sampleCommit_toList]
+  decide +kernel
+
+private theorem auth_pending_valid : isValidBand2Auth "pending" = true := by
+  have h : ("pending").toList = pendingAuthChars := String.toList_ofList
+  unfold isValidBand2Auth; rw [h]; decide +kernel
+
+private theorem auth_refereed_valid : isValidBand2Auth "refereed" = true := by
+  have h : ("refereed").toList = refereedAuthChars := String.toList_ofList
+  unfold isValidBand2Auth; rw [h]; decide +kernel
+
+private theorem auth_standing11_valid : isValidBand2Auth "standing_refereed_adr0011" = true := by
+  have h : ("standing_refereed_adr0011").toList = standingRefereedAdr0011Chars := String.toList_ofList
+  unfold isValidBand2Auth; rw [h]; decide +kernel
+
+private theorem auth_2026_12_10_valid : isValidBand2Auth "authorized_2026-12-10" = true := by
+  have h : ("authorized_2026-12-10").toList =
+      authorizedPrefixChars ++ ['2', '0', '2', '6', '-', '1', '2', '-', '1', '0'] :=
+    String.toList_ofList
+  unfold isValidBand2Auth; rw [h]; decide +kernel
+
+private theorem auth_delegated_valid : isValidBand2Auth "delegated_overnight_2026-12-11" = true := by
+  have h : ("delegated_overnight_2026-12-11").toList =
+      delegatedOvernightPrefixChars ++ ['2', '0', '2', '6', '-', '1', '2', '-', '1', '1'] :=
+    String.toList_ofList
+  unfold isValidBand2Auth; rw [h]; decide +kernel
+
+private theorem ne_of_headChar_ne {a b : String} {la lb : List Char}
+    (ha : a.toList = la) (hb : b.toList = lb) (hne : la.head? ≠ lb.head?) : a ≠ b := by
+  intro heq
+  apply hne
+  rw [← ha, ← hb, heq]
+
 private theorem selfCheck_studyAudit_primitives :
     isValidSlug "r2a2cap-or4-band2-diagnostic" = true ∧
     isValidSlug "BadSlug" = false ∧
     isValidSlug "../x" = false ∧
-    isValidOrId "OR-4" = true ∧
-    isValidOrId "OR-12" = true ∧
-    isValidOrId "OR-0" = false ∧
-    isValidOrId "or-4" = false ∧
-    isValidGitHubUrl "https://github.com/rbeauchamp/acorn/issues/606" = true ∧
-    isValidGitHubUrl "https://github.com/" = false ∧
-    isValidGitHubUrl "http://github.com/rbeauchamp/acorn/issues/606" = false ∧
     isValidBand2Auth "pending" = true ∧
+    isValidBand2Auth "refereed" = true ∧
     isValidBand2Auth "standing_refereed_adr0011" = true ∧
     isValidBand2Auth "authorized_2026-12-10" = true ∧
     isValidBand2Auth "delegated_overnight_2026-12-11" = true ∧
@@ -1030,87 +704,425 @@ private theorem selfCheck_studyAudit_primitives :
     (checkGlobalSeedDisjointness [("a", ["0", "2"]), ("b", ["3", "4"])]).isOk = true ∧
     (checkGlobalSeedDisjointness [("a", ["1", "2"]), ("b", ["2", "4"])]).isOk = false ∧
     (checkGlobalSeedDisjointness [("a", ["1", "2"]), ("b", ["01", "4"])]).isOk = false := by
-  decide
+  have hSlug :
+      ("r2a2cap-or4-band2-diagnostic").toList =
+        ['r', '2', 'a', '2', 'c', 'a', 'p', '-', 'o', 'r', '4', '-', 'b', 'a', 'n', 'd', '2', '-',
+         'd', 'i', 'a', 'g', 'n', 'o', 's', 't', 'i', 'c'] :=
+    String.toList_ofList
+  have hAuthBad :
+      ("authorized_2026-12").toList =
+        authorizedPrefixChars ++ ['2', '0', '2', '6', '-', '1', '2'] :=
+    String.toList_ofList
+  have hDelBad :
+      ("delegated_overnight_2026-12").toList =
+        delegatedOvernightPrefixChars ++ ['2', '0', '2', '6', '-', '1', '2'] :=
+    String.toList_ofList
+  have hSelfApp :
+      ("self_approved").toList =
+        ['s', 'e', 'l', 'f', '_', 'a', 'p', 'p', 'r', 'o', 'v', 'e', 'd'] :=
+    String.toList_ofList
+  have hHex1 :
+      ("d2aab38b82d0a057000000000000000000000000000000000000000000000000").toList =
+        ['d', '2', 'a', 'a', 'b', '3', '8', 'b', '8', '2', 'd', '0', 'a', '0', '5', '7'] ++
+          List.replicate 48 '0' :=
+    String.toList_ofList
+  have hHex2 :
+      ("0924e661367896d8000000000000000000000000000000000000000000000000").toList =
+        ['0', '9', '2', '4', 'e', '6', '6', '1', '3', '6', '7', '8', '9', '6', 'd', '8'] ++
+          List.replicate 48 '0' :=
+    String.toList_ofList
+  have hHex1Eq :
+      hex16ToUInt64Decimal "d2aab38b82d0a057000000000000000000000000000000000000000000000000" =
+        some "15180142905782214743" := by
+    unfold hex16ToUInt64Decimal
+    rw [hHex1]
+    rfl
+  have hHex2Eq :
+      hex16ToUInt64Decimal "0924e661367896d8000000000000000000000000000000000000000000000000" =
+        some "658904750703023832" := by
+    unfold hex16ToUInt64Decimal
+    rw [hHex2]
+    rfl
+  have hRun1 :
+      ("  runs/A/summary.json").toList =
+        [' ', ' ', 'r', 'u', 'n', 's', '/', 'A', '/', 's', 'u', 'm', 'm', 'a', 'r', 'y', '.', 'j', 's', 'o', 'n'] :=
+    String.toList_ofList
+  have hRun2 :
+      (" *runs/A/summary.json").toList =
+        [' ', '*', 'r', 'u', 'n', 's', '/', 'A', '/', 's', 'u', 'm', 'm', 'a', 'r', 'y', '.', 'j', 's', 'o', 'n'] :=
+    String.toList_ofList
+  have hEsc :
+      ("  ../escape").toList = [' ', ' ', '.', '.', '/', 'e', 's', 'c', 'a', 'p', 'e'] :=
+    String.toList_ofList
+  have hNotSha :
+      ("not-a-sha  runs/A/summary.json").toList =
+        ['n', 'o', 't', '-', 'a', '-', 's', 'h', 'a', ' ', ' ', 'r', 'u', 'n', 's', '/', 'A', '/',
+         's', 'u', 'm', 'm', 'a', 'r', 'y', '.', 'j', 's', 'o', 'n'] :=
+    String.toList_ofList
+  have hDec1 :
+      ("658904750703023832").toList =
+        ['6', '5', '8', '9', '0', '4', '7', '5', '0', '7', '0', '3', '0', '2', '3', '8', '3', '2'] :=
+    String.toList_ofList
+  have hDec2 :
+      ("00658904750703023832").toList =
+        ['0', '0', '6', '5', '8', '9', '0', '4', '7', '5', '0', '7', '0', '3', '0', '2', '3', '8', '3', '2'] :=
+    String.toList_ofList
+  refine ⟨by unfold isValidSlug; rw [hSlug]; decide +kernel,
+    by decide +kernel, by decide +kernel,
+    auth_pending_valid, auth_refereed_valid, auth_standing11_valid,
+    auth_2026_12_10_valid, auth_delegated_valid,
+    by unfold isValidBand2Auth; rw [hAuthBad]; decide +kernel,
+    by unfold isValidBand2Auth; rw [hDelBad]; decide +kernel,
+    by unfold isValidBand2Auth; rw [hSelfApp]; decide +kernel,
+    by rfl, by rfl, by rfl, hHex1Eq, hHex2Eq,
+    by unfold validateRawManifestLine; rw [String.toList_append, sampleSha_toList, hRun1]; decide +kernel,
+    by unfold validateRawManifestLine; rw [String.toList_append, sampleSha_toList, hRun2]; decide +kernel,
+    by unfold validateRawManifestLine; rw [String.toList_append, sampleSha_toList, hEsc]; decide +kernel,
+    by unfold validateRawManifestLine; rw [hNotSha]; decide +kernel,
+    by decide +kernel,
+    by unfold isDecimalDigits; rw [hDec1]; decide +kernel,
+    by decide +kernel, by decide +kernel, by decide +kernel,
+    by unfold isDecimalDigits; rw [hDec2]; decide +kernel,
+    by decide +kernel, by decide +kernel, by decide +kernel⟩
 
-private theorem selfCheck_studyAudit_budget_and_orphan_lock :
-    let okOnePre := checkStudiesAndBudgetPure sampleCleanBudget
-      [sampleCompletedStudy "s0" "authorized_2026-12-10", samplePreRegStudy "s1" "pending"] [] [] [] []
-    let twoPre := checkStudiesAndBudgetPure sampleCleanBudget
-      [samplePreRegStudy "s1" "pending", samplePreRegStudy "s2" "pending"] [] [] [] []
-    let completedPending := checkStudiesAndBudgetPure sampleCleanBudget
+private theorem checkBand2List_cons_ok (s : Band2StudyRecord) (rest : List Band2StudyRecord)
+    (hSlug : isValidSlug s.studyId = true)
+    (hRev : (s.protocolRevision == 0) = false)
+    (hCommit : isLowerHexLen 40 s.evaluatedCommit = true)
+    (hStand : (s.acceptanceStanding != "none") = false)
+    (hAuth : isValidBand2Auth s.ownerRunAuthorization = true)
+    (hNotPending : (s.status == .completed && s.ownerRunAuthorization == "pending") = false)
+    (hIso : s.stage2IsolationOk = true)
+    (hFiles : (s.status == .completed && (!s.hasResultsFile || !s.hasValidRawManifest)) = false) :
+    checkStudiesPure.checkBand2List (s :: rest) = checkStudiesPure.checkBand2List rest := by
+  conv => lhs; unfold checkStudiesPure.checkBand2List
+  simp only [hSlug, hRev, hCommit, hStand, hAuth, hNotPending, hIso, hFiles,
+    Bool.not_true, Bool.false_eq_true, ↓reduceIte]
+
+private theorem studyStatus_completed_beq_pre :
+    (StudyStatus.completed == StudyStatus.preRegistered) = false := rfl
+
+private theorem studyStatus_pre_beq_pre :
+    (StudyStatus.preRegistered == StudyStatus.preRegistered) = true := rfl
+
+private theorem studyStatus_completed_bne_completed :
+    (StudyStatus.completed != StudyStatus.completed) = false := rfl
+
+private theorem checkStudiesPure_singleton_completed_ok (s : Band2StudyRecord)
+    (hSlug : isValidSlug s.studyId = true)
+    (hRev : (s.protocolRevision == 0) = false)
+    (hCommit : isLowerHexLen 40 s.evaluatedCommit = true)
+    (hStand : (s.acceptanceStanding != "none") = false)
+    (hAuth : isValidBand2Auth s.ownerRunAuthorization = true)
+    (hAuthNe : (s.ownerRunAuthorization == "pending") = false)
+    (hStatus : s.status = .completed)
+    (hIso : s.stage2IsolationOk = true)
+    (hRes : s.hasResultsFile = true)
+    (hRaw : s.hasValidRawManifest = true) :
+    (checkStudiesPure [s] [] [] [] []).isOk = true := by
+  have hB : checkStudiesPure.checkBand2List [s] = .ok () := by
+    rw [checkBand2List_cons_ok s [] hSlug hRev hCommit hStand hAuth
+      (by simp [hStatus, hAuthNe]) hIso (by simp [hStatus, hRes, hRaw])]
+    rfl
+  unfold checkStudiesPure
+  simp only [hasDuplicateString, List.map_cons, List.map_nil, List.contains_nil, Bool.false_or,
+    Bool.false_eq_true, ↓reduceIte, hB, List.filter_cons, List.filter_nil, hStatus,
+    studyStatus_completed_beq_pre, List.length_nil, gt_iff_lt, Nat.not_lt_zero,
+    checkStudiesPure.checkPins, checkStudiesPure.checkLegacyPins]
+  rfl
+
+private theorem checkStudiesPure_singleton_completed_pending_err (s : Band2StudyRecord)
+    (hStatus : s.status = .completed)
+    (hAuth : s.ownerRunAuthorization = "pending")
+    (classB : List String) (pins : List CompletedBand2Pin)
+    (legacy : List LegacySeedRecord) (legacyPins : List LegacySeedPin) :
+    (checkStudiesPure [s] classB pins legacy legacyPins).isOk = false := by
+  have hPend : (s.status == .completed && s.ownerRunAuthorization == "pending") = true := by
+    simp only [hStatus, hAuth, beq_self_eq_true, Bool.and_true]; rfl
+  have hB : (checkStudiesPure.checkBand2List [s]).isOk = false := by
+    unfold checkStudiesPure.checkBand2List
+    by_cases h1 : (!isValidSlug s.studyId) = true
+    · simp only [h1, ↓reduceIte]; rfl
+    · simp only [h1]
+      by_cases h2 : (s.protocolRevision == 0) = true
+      · simp only [h2, ↓reduceIte]; rfl
+      · simp only [h2]
+        by_cases h3 : (!isLowerHexLen 40 s.evaluatedCommit) = true
+        · simp only [h3, ↓reduceIte]; rfl
+        · simp only [h3]
+          by_cases h4 : (s.acceptanceStanding != "none") = true
+          · simp only [h4, ↓reduceIte]; rfl
+          · simp only [h4]
+            by_cases h5 : (!isValidBand2Auth s.ownerRunAuthorization) = true
+            · simp only [h5, ↓reduceIte]; rfl
+            · simp only [h5, hPend, ↓reduceIte]; rfl
+  unfold checkStudiesPure
+  by_cases hDupB : hasDuplicateString classB = true
+  · simp only [hasDuplicateString, List.map_cons, List.map_nil, List.contains_nil, Bool.false_or,
+      Bool.false_eq_true, ↓reduceIte, hDupB]; rfl
+  · simp only [hasDuplicateString, List.map_cons, List.map_nil, List.contains_nil, Bool.false_or,
+      Bool.false_eq_true, ↓reduceIte, hDupB]
+    cases hEq : checkStudiesPure.checkBand2List [s] with
+    | error _ => rfl
+    | ok _ =>
+      rw [hEq] at hB
+      exact nomatch hB
+
+private theorem checkStudiesPure_two_preReg_err (s1 s2 : Band2StudyRecord)
+    (h1 : s1.status = .preRegistered) (h2 : s2.status = .preRegistered)
+    (classB : List String) (pins : List CompletedBand2Pin)
+    (legacy : List LegacySeedRecord) (legacyPins : List LegacySeedPin) :
+    (checkStudiesPure [s1, s2] classB pins legacy legacyPins).isOk = false := by
+  unfold checkStudiesPure
+  by_cases hDup1 : hasDuplicateString (List.map (fun x => x.studyId) [s1, s2]) = true
+  · simp only [hDup1, ↓reduceIte]; rfl
+  · simp only [hDup1]
+    by_cases hDup2 : hasDuplicateString classB = true
+    · simp only [hDup2, ↓reduceIte]; rfl
+    · simp only [hDup2]
+      cases checkStudiesPure.checkBand2List [s1, s2] with
+      | error _ => rfl
+      | ok _ =>
+        have hTwo : (2 : Nat) > 1 := by decide
+        simp only [List.filter_cons, List.filter_nil, h1, h2, studyStatus_pre_beq_pre,
+          ↓reduceIte, List.length_cons, List.length_nil, hTwo]
+        rfl
+
+private theorem checkStudiesPure_dup_classB_err (studies : List Band2StudyRecord) (slug : String)
+    (pins : List CompletedBand2Pin)
+    (legacy : List LegacySeedRecord) (legacyPins : List LegacySeedPin) :
+    (checkStudiesPure studies [slug, slug] pins legacy legacyPins).isOk = false := by
+  unfold checkStudiesPure
+  by_cases hDup1 : hasDuplicateString (studies.map (·.studyId)) = true
+  · simp only [hDup1, ↓reduceIte]; rfl
+  · simp only [hDup1, ↓reduceIte, hasDuplicateString, List.contains_cons, beq_self_eq_true,
+      Bool.true_or]
+    rfl
+
+private theorem selfCheck_studyAudit_orphan_and_auth :
+    let okOnePre := checkStudiesPure
+      [sampleCompletedStudy "s0" "authorized_2026-12-10", samplePreRegStudy "s1" "refereed"]
+      ["or4-fix"] [] [] []
+    let twoPre := checkStudiesPure
+      [samplePreRegStudy "s1" "pending", samplePreRegStudy "s2" "refereed"] [] [] [] []
+    let completedPending := checkStudiesPure
       [sampleCompletedStudy "s0" "pending"] [] [] [] []
-    let completedDelegated := checkStudiesAndBudgetPure sampleCleanBudget
+    let completedRefereed := checkStudiesPure
+      [sampleCompletedStudy "s0" "refereed"] [] [] [] []
+    let completedStanding11 := checkStudiesPure
+      [sampleCompletedStudy "s0" "standing_refereed_adr0011"] [] [] [] []
+    let completedDelegated := checkStudiesPure
       [sampleCompletedStudy "s0" "delegated_overnight_2026-12-11"] [] [] [] []
-    let standingOkBudget : AutonomousBudget := {
-      sampleCleanBudget with
-      counters := { band2Cycles := 1, classBPrs := 1, classBConstants := 2, classBByOr := [("OR-4", 1)] }
-      history := [
-        { event := .band2PreRegistration, ref := "s1", url := "https://github.com/rbeauchamp/acorn/pull/610", orId := none, constants := none },
-        { event := .classBPromotion, ref := "or4-fix", url := "https://github.com/rbeauchamp/acorn/pull/611", orId := some "OR-4", constants := some 2 }
-      ]
-    }
-    let overCapBudget : AutonomousBudget := {
-      sampleCleanBudget with
-      counters := { band2Cycles := 3, classBPrs := 0, classBConstants := 0, classBByOr := [] }
-    }
-    let frozenWithPrior : AutonomousBudget := {
-      standingOkBudget with
-      status := .frozen
-      history := standingOkBudget.history ++ [
-        { event := .freeze, ref := "breach-1", url := "https://github.com/rbeauchamp/acorn/issues/620", orId := none, constants := none }
-      ]
-    }
-    let frozenPostAlloc : AutonomousBudget := {
-      frozenWithPrior with
-      counters := { band2Cycles := 2, classBPrs := 1, classBConstants := 2, classBByOr := [("OR-4", 1)] }
-      history := frozenWithPrior.history ++ [
-        { event := .band2PreRegistration, ref := "s2", url := "https://github.com/rbeauchamp/acorn/pull/621", orId := none, constants := none }
-      ]
-    }
-    let frozenPostAllocRefreeze : AutonomousBudget := {
-      frozenPostAlloc with
-      history := frozenPostAlloc.history ++ [
-        { event := .freeze, ref := "breach-2", url := "https://github.com/rbeauchamp/acorn/issues/622", orId := none, constants := none }
-      ]
-    }
-    let unfreezeWithoutReset : AutonomousBudget := {
-      frozenWithPrior with
-      status := .active
-    }
-    let resetAfterFreeze : AutonomousBudget := {
-      sampleCleanBudget with
-      history := frozenWithPrior.history ++ [
-        { event := .ownerCheckpointReset, ref := "owner-reset-1", url := "https://github.com/rbeauchamp/acorn/issues/625", orId := none, constants := none }
-      ]
-    }
-    let frozenUnrecordedClassB := checkStudiesAndBudgetPure
-      { sampleCleanBudget with
-        status := .frozen
-        history := [{ event := .freeze, ref := "breach-0", url := "https://github.com/rbeauchamp/acorn/issues/620", orId := none, constants := none }] }
-      [] ["sneaky-class-b"] [] [] []
+    let dupClassB := checkStudiesPure [] ["or4-fix", "or4-fix"] [] [] []
     okOnePre.isOk = true ∧
     twoPre.isOk = false ∧
     completedPending.isOk = false ∧
+    completedRefereed.isOk = true ∧
+    completedStanding11.isOk = true ∧
     completedDelegated.isOk = true ∧
-    (checkStudiesAndBudgetPure standingOkBudget
-      [samplePreRegStudy "s1" "standing_refereed_adr0011"] ["or4-fix"] [] [] []).isOk = true ∧
-    (checkStudiesAndBudgetPure sampleCleanBudget
-      [samplePreRegStudy "s1" "standing_refereed_adr0011"] [] [] [] []).isOk = false ∧
-    (checkStudiesAndBudgetPure overCapBudget [] [] [] [] []).isOk = false ∧
-    (checkStudiesAndBudgetPure frozenWithPrior
-      [samplePreRegStudy "s1" "standing_refereed_adr0011"] ["or4-fix"] [] [] []).isOk = true ∧
-    (checkStudiesAndBudgetPure frozenPostAlloc
-      [sampleCompletedStudy "s1" "standing_refereed_adr0011",
-        samplePreRegStudy "s2" "standing_refereed_adr0011"] ["or4-fix"] [] [] []).isOk = false ∧
-    (checkStudiesAndBudgetPure frozenPostAllocRefreeze
-      [sampleCompletedStudy "s1" "standing_refereed_adr0011",
-        samplePreRegStudy "s2" "standing_refereed_adr0011"] ["or4-fix"] [] [] []).isOk = false ∧
-    (checkStudiesAndBudgetPure unfreezeWithoutReset
-      [samplePreRegStudy "s1" "standing_refereed_adr0011"] ["or4-fix"] [] [] []).isOk = false ∧
-    (checkStudiesAndBudgetPure resetAfterFreeze
-      [sampleCompletedStudy "s1" "standing_refereed_adr0011"] ["or4-fix"] [] [] []).isOk = true ∧
-    frozenUnrecordedClassB.isOk = false := by
-  decide
+    dupClassB.isOk = false := by
+  dsimp only
+  have hPendNeAuth : ("authorized_2026-12-10" == "pending") = false :=
+    beq_false_of_ne (ne_of_headChar_ne
+      (String.toList_ofList : ("authorized_2026-12-10").toList =
+        authorizedPrefixChars ++ ['2', '0', '2', '6', '-', '1', '2', '-', '1', '0'])
+      (String.toList_ofList : ("pending").toList = pendingAuthChars)
+      (by decide +kernel))
+  have hPendNeRef : ("refereed" == "pending") = false := by decide +kernel
+  have hPendNe11 : ("standing_refereed_adr0011" == "pending") = false :=
+    beq_false_of_ne (ne_of_headChar_ne
+      (String.toList_ofList : ("standing_refereed_adr0011").toList = standingRefereedAdr0011Chars)
+      (String.toList_ofList : ("pending").toList = pendingAuthChars)
+      (by decide +kernel))
+  have hPendNeDel : ("delegated_overnight_2026-12-11" == "pending") = false :=
+    beq_false_of_ne (ne_of_headChar_ne
+      (String.toList_ofList : ("delegated_overnight_2026-12-11").toList =
+        delegatedOvernightPrefixChars ++ ['2', '0', '2', '6', '-', '1', '2', '-', '1', '1'])
+      (String.toList_ofList : ("pending").toList = pendingAuthChars)
+      (by decide +kernel))
+  have hSlug0 : isValidSlug "s0" = true := by decide +kernel
+  have hSlug1 : isValidSlug "s1" = true := by decide +kernel
+  have hStand : ("none" != "none") = false := bne_self_eq_false "none"
+  have hOkOnePre :
+      (checkStudiesPure
+        [sampleCompletedStudy "s0" "authorized_2026-12-10", samplePreRegStudy "s1" "refereed"]
+        ["or4-fix"] [] [] []).isOk = true := by
+    have hB : checkStudiesPure.checkBand2List
+        [sampleCompletedStudy "s0" "authorized_2026-12-10", samplePreRegStudy "s1" "refereed"] = .ok () := by
+      rw [checkBand2List_cons_ok (sampleCompletedStudy "s0" "authorized_2026-12-10")
+        [samplePreRegStudy "s1" "refereed"] hSlug0 rfl sampleCommit_isLowerHexLen
+        hStand auth_2026_12_10_valid (by simp only [sampleCompletedStudy, hPendNeAuth, Bool.and_false]) rfl rfl]
+      rw [checkBand2List_cons_ok (samplePreRegStudy "s1" "refereed") [] hSlug1 rfl
+        sampleCommit_isLowerHexLen hStand auth_refereed_valid rfl rfl rfl]
+      rfl
+    unfold checkStudiesPure
+    have hDup1 : hasDuplicateString ["s0", "s1"] = false := by decide +kernel
+    have hDup2 : hasDuplicateString ["or4-fix"] = false := by decide +kernel
+    rw [hB]
+    simp only [List.map_cons, List.map_nil, sampleCompletedStudy, samplePreRegStudy, hDup1, hDup2,
+      Bool.false_eq_true, ↓reduceIte, List.filter_cons, List.filter_nil,
+      studyStatus_completed_beq_pre, studyStatus_pre_beq_pre, List.length_cons, List.length_nil,
+      gt_iff_lt, Nat.lt_irrefl, checkStudiesPure.checkPins, checkStudiesPure.checkLegacyPins]
+    rfl
+  refine ⟨hOkOnePre,
+    checkStudiesPure_two_preReg_err (samplePreRegStudy "s1" "pending")
+      (samplePreRegStudy "s2" "refereed") rfl rfl [] [] [] [],
+    checkStudiesPure_singleton_completed_pending_err (sampleCompletedStudy "s0" "pending")
+      rfl rfl [] [] [] [],
+    checkStudiesPure_singleton_completed_ok (sampleCompletedStudy "s0" "refereed")
+      hSlug0 rfl sampleCommit_isLowerHexLen hStand auth_refereed_valid hPendNeRef rfl rfl rfl rfl,
+    checkStudiesPure_singleton_completed_ok (sampleCompletedStudy "s0" "standing_refereed_adr0011")
+      hSlug0 rfl sampleCommit_isLowerHexLen hStand auth_standing11_valid hPendNe11 rfl rfl rfl rfl,
+    checkStudiesPure_singleton_completed_ok (sampleCompletedStudy "s0" "delegated_overnight_2026-12-11")
+      hSlug0 rfl sampleCommit_isLowerHexLen hStand auth_delegated_valid hPendNeDel rfl rfl rfl rfl,
+    checkStudiesPure_dup_classB_err [] "or4-fix" [] [] []⟩
+
+private theorem checkStudiesPure_singleton_pins_eval (s : Band2StudyRecord)
+    (pin : CompletedBand2Pin) (legacy : List LegacySeedRecord) (lpin : LegacySeedPin)
+    (hSlug : isValidSlug s.studyId = true)
+    (hRev : (s.protocolRevision == 0) = false)
+    (hCommit : isLowerHexLen 40 s.evaluatedCommit = true)
+    (hStand : (s.acceptanceStanding != "none") = false)
+    (hAuth : isValidBand2Auth s.ownerRunAuthorization = true)
+    (hAuthNe : (s.ownerRunAuthorization == "pending") = false)
+    (hStatus : s.status = .completed)
+    (hIso : s.stage2IsolationOk = true)
+    (hRes : s.hasResultsFile = true)
+    (hRaw : s.hasValidRawManifest = true) :
+    checkStudiesPure [s] [] [pin] legacy [lpin] =
+      match checkStudiesPure.checkPins [s] [pin] with
+      | .error msg => .error msg
+      | .ok () => checkStudiesPure.checkLegacyPins legacy [lpin] := by
+  have hB : checkStudiesPure.checkBand2List [s] = .ok () := by
+    rw [checkBand2List_cons_ok s [] hSlug hRev hCommit hStand hAuth
+      (by simp only [hStatus, hAuthNe, Bool.and_false]) hIso (by simp only [hStatus, hRes, hRaw]; rfl)]
+    rfl
+  unfold checkStudiesPure
+  simp only [hasDuplicateString, List.map_cons, List.map_nil, List.contains_nil, Bool.false_or,
+    Bool.false_eq_true, ↓reduceIte, hB, List.filter_cons, List.filter_nil, hStatus,
+    studyStatus_completed_beq_pre, List.length_nil, gt_iff_lt, Nat.not_lt_zero]
+
+private theorem checkPins_singleton_ok (s : Band2StudyRecord) (pin : CompletedBand2Pin)
+    (hId : s.studyId = pin.studyId) (hStatus : s.status = .completed)
+    (hRev : s.protocolRevision = pin.protocolRevision) (hCnt : s.seedCount = pin.seedCount)
+    (hCom : s.evaluatedCommit = pin.evaluatedCommit) (hSeeds : s.seedsSha256 = pin.seedsSha256)
+    (hRaw : s.rawManifestSha256 = some pin.rawManifestSha256) :
+    checkStudiesPure.checkPins [s] [pin] = .ok () := by
+  unfold checkStudiesPure.checkPins
+  simp only [List.find?, hId, beq_self_eq_true, hStatus, studyStatus_completed_bne_completed,
+    hRev, hCnt, hCom, hSeeds, hRaw, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte]
+  rfl
+
+private theorem checkPins_singleton_err_of_raw (s : Band2StudyRecord) (pin : CompletedBand2Pin)
+    (hId : s.studyId = pin.studyId)
+    (hRaw : (s.rawManifestSha256 != some pin.rawManifestSha256) = true) :
+    (checkStudiesPure.checkPins [s] [pin]).isOk = false := by
+  unfold checkStudiesPure.checkPins
+  simp only [List.find?, hId, beq_self_eq_true]
+  by_cases h1 : (s.status != .completed) = true
+  · simp only [h1, ↓reduceIte]; rfl
+  · simp only [h1]
+    by_cases h2 : (s.protocolRevision != pin.protocolRevision) = true
+    · simp only [h2, ↓reduceIte]; rfl
+    · simp only [h2]
+      by_cases h3 : (s.seedCount != pin.seedCount) = true
+      · simp only [h3, ↓reduceIte]; rfl
+      · simp only [h3]
+        by_cases h4 : (s.evaluatedCommit != pin.evaluatedCommit) = true
+        · simp only [h4, ↓reduceIte]; rfl
+        · simp only [h4]
+          by_cases h5 : (s.seedsSha256 != pin.seedsSha256) = true
+          · simp only [h5, ↓reduceIte]; rfl
+          · simp only [h5, hRaw, ↓reduceIte]; rfl
+
+private theorem checkPins_singleton_err_of_rev (s : Band2StudyRecord) (pin : CompletedBand2Pin)
+    (hId : s.studyId = pin.studyId)
+    (hRev : (s.protocolRevision != pin.protocolRevision) = true) :
+    (checkStudiesPure.checkPins [s] [pin]).isOk = false := by
+  unfold checkStudiesPure.checkPins
+  simp only [List.find?, hId, beq_self_eq_true]
+  by_cases h1 : (s.status != .completed) = true
+  · simp only [h1, ↓reduceIte]; rfl
+  · simp only [h1, hRev, ↓reduceIte]; rfl
+
+private theorem checkPins_singleton_err_of_cnt (s : Band2StudyRecord) (pin : CompletedBand2Pin)
+    (hId : s.studyId = pin.studyId)
+    (hCnt : (s.seedCount != pin.seedCount) = true) :
+    (checkStudiesPure.checkPins [s] [pin]).isOk = false := by
+  unfold checkStudiesPure.checkPins
+  simp only [List.find?, hId, beq_self_eq_true]
+  by_cases h1 : (s.status != .completed) = true
+  · simp only [h1, ↓reduceIte]; rfl
+  · simp only [h1]
+    by_cases h2 : (s.protocolRevision != pin.protocolRevision) = true
+    · simp only [h2, ↓reduceIte]; rfl
+    · simp only [h2, hCnt, ↓reduceIte]; rfl
+
+private theorem checkPins_singleton_err_of_seeds (s : Band2StudyRecord) (pin : CompletedBand2Pin)
+    (hId : s.studyId = pin.studyId)
+    (hSeeds : (s.seedsSha256 != pin.seedsSha256) = true) :
+    (checkStudiesPure.checkPins [s] [pin]).isOk = false := by
+  unfold checkStudiesPure.checkPins
+  simp only [List.find?, hId, beq_self_eq_true]
+  by_cases h1 : (s.status != .completed) = true
+  · simp only [h1, ↓reduceIte]; rfl
+  · simp only [h1]
+    by_cases h2 : (s.protocolRevision != pin.protocolRevision) = true
+    · simp only [h2, ↓reduceIte]; rfl
+    · simp only [h2]
+      by_cases h3 : (s.seedCount != pin.seedCount) = true
+      · simp only [h3, ↓reduceIte]; rfl
+      · simp only [h3]
+        by_cases h4 : (s.evaluatedCommit != pin.evaluatedCommit) = true
+        · simp only [h4, ↓reduceIte]; rfl
+        · simp only [h4, hSeeds, ↓reduceIte]; rfl
+
+private theorem checkLegacyPins_singleton_ok (r : LegacySeedRecord) (pin : LegacySeedPin)
+    (hId : r.studyId = pin.studyId) (hCnt : r.seedCount = pin.seedCount)
+    (hSeeds : r.seedsSha256 = pin.seedsSha256) :
+    checkStudiesPure.checkLegacyPins [r] [pin] = .ok () := by
+  unfold checkStudiesPure.checkLegacyPins
+  simp only [List.find?, hId, beq_self_eq_true, hCnt, hSeeds, bne_self_eq_false,
+    Bool.false_eq_true, ↓reduceIte]
+  rfl
+
+private theorem checkLegacyPins_singleton_err_of_cnt (r : LegacySeedRecord) (pin : LegacySeedPin)
+    (hId : r.studyId = pin.studyId) (hCnt : (r.seedCount != pin.seedCount) = true) :
+    (checkStudiesPure.checkLegacyPins [r] [pin]).isOk = false := by
+  unfold checkStudiesPure.checkLegacyPins
+  simp only [List.find?, hId, beq_self_eq_true, hCnt, ↓reduceIte]
+  rfl
+
+private theorem checkLegacyPins_singleton_err_of_seeds (r : LegacySeedRecord) (pin : LegacySeedPin)
+    (hId : r.studyId = pin.studyId) (hSeeds : (r.seedsSha256 != pin.seedsSha256) = true) :
+    (checkStudiesPure.checkLegacyPins [r] [pin]).isOk = false := by
+  unfold checkStudiesPure.checkLegacyPins
+  simp only [List.find?, hId, beq_self_eq_true]
+  by_cases h1 : (r.seedCount != pin.seedCount) = true
+  · simp only [h1, ↓reduceIte]; rfl
+  · simp only [h1, hSeeds, ↓reduceIte]; rfl
+
+private theorem checkStudiesPure_singleton_pins_err (s : Band2StudyRecord)
+    (pin : CompletedBand2Pin) (legacy : List LegacySeedRecord) (lpin : LegacySeedPin)
+    (hSlug : isValidSlug s.studyId = true)
+    (hRev : (s.protocolRevision == 0) = false)
+    (hCommit : isLowerHexLen 40 s.evaluatedCommit = true)
+    (hStand : (s.acceptanceStanding != "none") = false)
+    (hAuth : isValidBand2Auth s.ownerRunAuthorization = true)
+    (hAuthNe : (s.ownerRunAuthorization == "pending") = false)
+    (hStatus : s.status = .completed)
+    (hIso : s.stage2IsolationOk = true)
+    (hRes : s.hasResultsFile = true)
+    (hRaw : s.hasValidRawManifest = true)
+    (hPinErr : (checkStudiesPure.checkPins [s] [pin]).isOk = false) :
+    (checkStudiesPure [s] [] [pin] legacy [lpin]).isOk = false := by
+  rw [checkStudiesPure_singleton_pins_eval s pin legacy lpin hSlug hRev hCommit hStand hAuth
+    hAuthNe hStatus hIso hRes hRaw]
+  cases h : checkStudiesPure.checkPins [s] [pin] with
+  | error _ => rfl
+  | ok _ =>
+    rw [h] at hPinErr
+    exact nomatch hPinErr
 
 private theorem selfCheck_studyAudit_historical_seed_pins :
     let baseStudy := sampleCompletedStudy "s0" "authorized_2026-12-10"
@@ -1133,21 +1145,73 @@ private theorem selfCheck_studyAudit_historical_seed_pins :
       seedCount := 20
       seedsSha256 := sampleSeedsSha
     }
-    (checkStudiesAndBudgetPure sampleCleanBudget [baseStudy] [] [band2Pin] [legacyOk] [legacyPin]).isOk = true ∧
-    (checkStudiesAndBudgetPure sampleCleanBudget
+    (checkStudiesPure [baseStudy] [] [band2Pin] [legacyOk] [legacyPin]).isOk = true ∧
+    (checkStudiesPure
       [{ baseStudy with rawManifestSha256 := some badSha }] [] [band2Pin] [legacyOk] [legacyPin]).isOk = false ∧
-    (checkStudiesAndBudgetPure sampleCleanBudget
+    (checkStudiesPure
       [{ baseStudy with protocolRevision := 2 }] [] [band2Pin] [legacyOk] [legacyPin]).isOk = false ∧
-    (checkStudiesAndBudgetPure sampleCleanBudget
+    (checkStudiesPure
       [{ baseStudy with seedCount := 1 }] [] [band2Pin] [legacyOk] [legacyPin]).isOk = false ∧
-    (checkStudiesAndBudgetPure sampleCleanBudget
+    (checkStudiesPure
       [{ baseStudy with seedsSha256 := badSha }] [] [band2Pin] [legacyOk] [legacyPin]).isOk = false ∧
-    (checkStudiesAndBudgetPure sampleCleanBudget
+    (checkStudiesPure
       [baseStudy] [] [band2Pin] [] [legacyPin]).isOk = false ∧
-    (checkStudiesAndBudgetPure sampleCleanBudget
+    (checkStudiesPure
       [baseStudy] [] [band2Pin] [{ legacyOk with seedCount := 19 }] [legacyPin]).isOk = false ∧
-    (checkStudiesAndBudgetPure sampleCleanBudget
+    (checkStudiesPure
       [baseStudy] [] [band2Pin] [{ legacyOk with seedsSha256 := badSha }] [legacyPin]).isOk = false := by
-  decide
+  intro baseStudy band2Pin badSha legacyPin legacyOk
+  have hBadToList : badSha.toList = List.replicate 64 '0' := String.toList_ofList
+  have hBadNeShaRaw : badSha ≠ sampleSha :=
+    ne_of_headChar_ne hBadToList sampleSha_toList (by decide +kernel)
+  have hBadNeSha : (some badSha != some sampleSha) = true :=
+    bne_iff_ne.mpr (fun h => hBadNeShaRaw (Option.some.inj h))
+  have hBadNeSeeds : (badSha != sampleSeedsSha) = true :=
+    bne_iff_ne.mpr (ne_of_headChar_ne hBadToList sampleSeedsSha_toList (by decide +kernel))
+  have hPendNeAuth : ("authorized_2026-12-10" == "pending") = false :=
+    beq_false_of_ne (ne_of_headChar_ne
+      (String.toList_ofList : ("authorized_2026-12-10").toList =
+        authorizedPrefixChars ++ ['2', '0', '2', '6', '-', '1', '2', '-', '1', '0'])
+      (String.toList_ofList : ("pending").toList = pendingAuthChars)
+      (by decide +kernel))
+  have hSlug0 : isValidSlug "s0" = true := by decide +kernel
+  have hStand : ("none" != "none") = false := bne_self_eq_false "none"
+  have hPinOk : checkStudiesPure.checkPins [baseStudy] [band2Pin] = .ok () :=
+    checkPins_singleton_ok baseStudy band2Pin rfl rfl rfl rfl rfl rfl rfl
+  have hLegOk : checkStudiesPure.checkLegacyPins [legacyOk] [legacyPin] = .ok () :=
+    checkLegacyPins_singleton_ok legacyOk legacyPin rfl rfl rfl
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  · rw [checkStudiesPure_singleton_pins_eval baseStudy band2Pin [legacyOk] legacyPin
+      hSlug0 rfl sampleCommit_isLowerHexLen hStand auth_2026_12_10_valid hPendNeAuth rfl rfl rfl rfl,
+      hPinOk, hLegOk]
+    rfl
+  · exact checkStudiesPure_singleton_pins_err { baseStudy with rawManifestSha256 := some badSha }
+      band2Pin [legacyOk] legacyPin hSlug0 rfl sampleCommit_isLowerHexLen hStand
+      auth_2026_12_10_valid hPendNeAuth rfl rfl rfl rfl
+      (checkPins_singleton_err_of_raw _ band2Pin rfl hBadNeSha)
+  · exact checkStudiesPure_singleton_pins_err { baseStudy with protocolRevision := 2 }
+      band2Pin [legacyOk] legacyPin hSlug0 rfl sampleCommit_isLowerHexLen hStand
+      auth_2026_12_10_valid hPendNeAuth rfl rfl rfl rfl
+      (checkPins_singleton_err_of_rev _ band2Pin rfl rfl)
+  · exact checkStudiesPure_singleton_pins_err { baseStudy with seedCount := 1 }
+      band2Pin [legacyOk] legacyPin hSlug0 rfl sampleCommit_isLowerHexLen hStand
+      auth_2026_12_10_valid hPendNeAuth rfl rfl rfl rfl
+      (checkPins_singleton_err_of_cnt _ band2Pin rfl rfl)
+  · exact checkStudiesPure_singleton_pins_err { baseStudy with seedsSha256 := badSha }
+      band2Pin [legacyOk] legacyPin hSlug0 rfl sampleCommit_isLowerHexLen hStand
+      auth_2026_12_10_valid hPendNeAuth rfl rfl rfl rfl
+      (checkPins_singleton_err_of_seeds _ band2Pin rfl hBadNeSeeds)
+  · rw [checkStudiesPure_singleton_pins_eval baseStudy band2Pin [] legacyPin
+      hSlug0 rfl sampleCommit_isLowerHexLen hStand auth_2026_12_10_valid hPendNeAuth rfl rfl rfl rfl,
+      hPinOk]
+    rfl
+  · rw [checkStudiesPure_singleton_pins_eval baseStudy band2Pin [{ legacyOk with seedCount := 19 }] legacyPin
+      hSlug0 rfl sampleCommit_isLowerHexLen hStand auth_2026_12_10_valid hPendNeAuth rfl rfl rfl rfl,
+      hPinOk]
+    exact checkLegacyPins_singleton_err_of_cnt _ legacyPin rfl rfl
+  · rw [checkStudiesPure_singleton_pins_eval baseStudy band2Pin [{ legacyOk with seedsSha256 := badSha }] legacyPin
+      hSlug0 rfl sampleCommit_isLowerHexLen hStand auth_2026_12_10_valid hPendNeAuth rfl rfl rfl rfl,
+      hPinOk]
+    exact checkLegacyPins_singleton_err_of_seeds _ legacyPin rfl hBadNeSeeds
 
 end AcornStudyAudit

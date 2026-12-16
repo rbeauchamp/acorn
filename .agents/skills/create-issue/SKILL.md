@@ -30,17 +30,17 @@ Before drafting or publishing any Acorn issue, enforce the
    Microduck, frozen v0 / archived Rung-1 surfaces, non-blocking docs, or
    cosmetic refactors)—and apply the corresponding `tier:*` label on
    publication.
-2. Check all five hard red lines: zero net unwired leaf (Bucket E) growth in
-   hot default build targets (name the live mission root importing any new hot
-   Lean module in the same PR or a linked `<= 7`-day closing PR), zero
-   unauthorized frozen v0 or withdrawn Rung-1 expansion, zero hot-gate
+2. Check all six hard technical solvency red lines: zero net unwired leaf
+   (Bucket E) growth in hot default build targets (name the live mission root
+   importing any new hot Lean module in the same PR or a linked `<= 7`-day
+   closing PR), zero frozen v0 or withdrawn Rung-1 expansion, zero hot-gate
    re-coupling or unexplained Mathlib/CI regression, Phase-0 clearance before
    `> 500` lines of discovery Lean and blind specification read-back before
-   stacking proofs on unconfirmed contracts, and closure-first priority with
-   active non-security WIP `<= 6`.
-3. Refuse to file autonomous `tier:3-auxiliary` issues or unwired-leaf
-   hot-module proposals unless explicit owner direction is stated (or a hard
-   build break on an active binary requires repair).
+   stacking proofs on new or edited contracts, closure-first priority with active
+   non-security WIP `<= 6`, and Band 1/2/3 balance.
+3. Keep `tier:3-auxiliary` low-priority (prefer `tier:1-mission` and
+   quantified-ROI `tier:2-multiplier` unless an auxiliary fix is genuinely
+   valuable, fixes a build break, or is explicitly requested).
 4. Match the repository's structured issue templates under
    `.github/ISSUE_TEMPLATE/` (including `mission_feature.yml` for feature,
    architecture, and engineering work; blank issues are disabled in
