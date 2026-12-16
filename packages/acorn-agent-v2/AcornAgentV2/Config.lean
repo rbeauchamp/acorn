@@ -6,7 +6,7 @@ public import AcornContracts.Wire.Protocol
 public import AcornPrimitives.AmortizedPlanner
 public import AcornPrimitives.DiagonalRtu
 public import AcornPrimitives.LatentActionModel
-public import AcornPrimitives.R2A2CapCore
+public import AcornPrimitives.CsluCore
 public import AcornPrimitives.SmdpOptionPlanner
 
 public section
@@ -17,7 +17,7 @@ inductive AgentSite where
   | visit
   | compare
   | read
-  | r2a2 (site : Acorn.R2A2Cap.R2A2CapSite)
+  | cslu (site : Acorn.Cslu.CsluSite)
   | rtu (site : Acorn.DiagonalRtu.RtuSite)
   | smdp (site : Acorn.V2.SmdpOptionPlanner.SmdpSite)
   | encodeToken
@@ -71,8 +71,8 @@ abbrev AgentCosted (α : Type) := CostedWith AgentSite α
 
 structure AgentConfig where
   wire : Acorn.Wire.WireInterface
-  r2a2Cfg : Acorn.R2A2Cap.Config
-  r2a2CfgEq : r2a2Cfg = Acorn.R2A2Cap.Config.forWire wire
+  csluCfg : Acorn.Cslu.Config
+  csluCfgEq : csluCfg = Acorn.Cslu.Config.forWire wire
   tokenBuckets : Nat
   tokenBucketsPos : 0 < tokenBuckets
   tokenBucketsBound : tokenBuckets ≤ maxTokenBuckets
@@ -174,8 +174,8 @@ theorem latentDimBound (cfg : AgentConfig) : cfg.latentDim ≤ maxLatentDim :=
   planStepSize := cfg.plannerStepSize
   gamma := cfg.plannerGamma
 
-@[expose] def r2a2ParamCount (cfg : AgentConfig) : Nat :=
-  1152 + 129 * cfg.maxActions.word.toNat
+@[expose] def csluParamCount (cfg : AgentConfig) : Nat :=
+  2208 + 145 * cfg.maxActions.word.toNat
 
 @[expose] def rtuParamCount (cfg : AgentConfig) : Nat :=
   2 * cfg.rtuUnits + 2 * cfg.rtuUnits * cfg.obsDim
@@ -184,14 +184,14 @@ theorem latentDimBound (cfg : AgentConfig) : cfg.latentDim ≤ maxLatentDim :=
   Acorn.V2.SmdpOptionPlanner.smdpParamCount cfg.plannerConfig
 
 @[expose] def paramCount (cfg : AgentConfig) : Nat :=
-  cfg.r2a2ParamCount + cfg.rtuParamCount + cfg.modelParamCount
+  cfg.csluParamCount + cfg.rtuParamCount + cfg.modelParamCount
 
 theorem paramCount_pos (cfg : AgentConfig) : 0 < cfg.paramCount := by
-  unfold paramCount r2a2ParamCount
+  unfold paramCount csluParamCount
   omega
 
-theorem r2a2ParamCount_le_paramCount (cfg : AgentConfig) :
-    cfg.r2a2ParamCount ≤ cfg.paramCount := by
+theorem csluParamCount_le_paramCount (cfg : AgentConfig) :
+    cfg.csluParamCount ≤ cfg.paramCount := by
   unfold paramCount
   omega
 
@@ -207,8 +207,8 @@ theorem modelParamCount_le_paramCount (cfg : AgentConfig) :
 
 @[expose] def forWire (w : Acorn.Wire.WireInterface) : AgentConfig where
   wire := w
-  r2a2Cfg := Acorn.R2A2Cap.Config.forWire w
-  r2a2CfgEq := rfl
+  csluCfg := Acorn.Cslu.Config.forWire w
+  csluCfgEq := rfl
   tokenBuckets := 16
   tokenBucketsPos := by decide
   tokenBucketsBound := by decide
@@ -237,8 +237,8 @@ theorem modelParamCount_le_paramCount (cfg : AgentConfig) :
   plannerGvfDagEq := rfl
 
 theorem forWire_paramCount (w : Acorn.Wire.WireInterface) :
-    (forWire w).paramCount = 1833 + 491 * w.iface.maxActions.word.toNat := by
-  simp only [forWire, paramCount, r2a2ParamCount, rtuParamCount, modelParamCount, maxActions,
+    (forWire w).paramCount = 2889 + 507 * w.iface.maxActions.word.toNat := by
+  simp only [forWire, paramCount, csluParamCount, rtuParamCount, modelParamCount, maxActions,
     Acorn.V2.SmdpOptionPlanner.smdpParamCount, plannerConfig, modelConfig,
     obsDim, latentDim, rtuFeatureDim]
   omega

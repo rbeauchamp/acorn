@@ -2,7 +2,7 @@ module
 
 public import AcornContractsVerif.OnceOnly
 public import AcornVerif.Intent.Decisions
-public import AcornVerif.R2A2CapOnceOnly
+public import AcornVerif.CsluOnceOnly
 public import AcornVerif.V2.AgentV2Core
 public import AcornVerif.V2.AgentV2Frame2
 public import AcornVerif.V2.AgentV2SensitivityFloat
@@ -131,12 +131,12 @@ def wireFactoryArrivingTransition (w : WireInterface)
     | some prev =>
       decide (prev.latent = fwd.zLatent) &&
       (prev.action.val == act.val)
-  let r2a2MatchesArrival : Bool :=
-    let expectedR2 := Acorn.R2A2Cap.r2a2CapSnapshotStep w m.r2a2 p
-    (act.val == expectedR2.1.val) &&
-    (Acorn.R2A2Cap.r2a2CapEncodeSnapshot w next.r2a2 ==
-      Acorn.R2A2Cap.r2a2CapEncodeSnapshot w expectedR2.2)
-  rtuMatchesArrival && prevMatchesArrival && r2a2MatchesArrival
+  let csluMatchesArrival : Bool :=
+    let expectedCslu := Acorn.Cslu.csluSnapshotStep w m.cslu p
+    (act.val == expectedCslu.1.val) &&
+    (Acorn.Cslu.csluEncodeSnapshot w next.cslu ==
+      Acorn.Cslu.csluEncodeSnapshot w expectedCslu.2)
+  rtuMatchesArrival && prevMatchesArrival && csluMatchesArrival
 
 def wireFactoryIsReset (w : WireInterface) (init0 m next : WireState w)
     (arrivingTransition : Bool) : Bool :=
@@ -146,10 +146,10 @@ def wireFactoryIsReset (w : WireInterface) (init0 m next : WireState w)
   (m.planner.stepsApplied != 0 && next.planner.stepsApplied == 0 &&
     m.planner.stepsApplied + 1 != 0) ||
   (m.prevStep.isSome && !arrivingTransition &&
-    (((Acorn.R2A2Cap.r2a2CapEncodeSnapshot w next.r2a2 ==
-        Acorn.R2A2Cap.r2a2CapEncodeSnapshot w init0.r2a2) &&
-      !(Acorn.R2A2Cap.r2a2CapEncodeSnapshot w m.r2a2 ==
-        Acorn.R2A2Cap.r2a2CapEncodeSnapshot w init0.r2a2)) ||
+    (((Acorn.Cslu.csluEncodeSnapshot w next.cslu ==
+        Acorn.Cslu.csluEncodeSnapshot w init0.cslu) &&
+      !(Acorn.Cslu.csluEncodeSnapshot w m.cslu ==
+        Acorn.Cslu.csluEncodeSnapshot w init0.cslu)) ||
      (decide (next.rtuParams.nuLog.toList.map Bounded32.value =
           init0.rtuParams.nuLog.toList.map Bounded32.value) &&
       !decide (m.rtuParams.nuLog.toList.map Bounded32.value =
@@ -628,21 +628,21 @@ private theorem wireFactoryObservedUpdates_v2_transition (w : WireInterface)
     let out := v2WireFactory.step w m p
     let cfg := AgentConfig.forWire w
     let fwd := (encodeAndRtuLatentCosted cfg m p.obs).val
-    let expectedR2 := Acorn.R2A2Cap.r2a2CapSnapshotStep w m.r2a2 p
+    let expectedCslu := Acorn.Cslu.csluSnapshotStep w m.cslu p
     out.2.rtuState = fwd.nextRtuState ∧
     (∃ prev : PrevStep cfg,
       out.2.prevStep = some prev ∧
       prev.latent = fwd.zLatent ∧
       prev.action = out.1) ∧
-    out.1 = expectedR2.1 ∧
-    out.2.r2a2 = expectedR2.2 := by
-  have hR2 := v2Step_r2a2_eq_snapshotStep (AgentConfig.forWire w) m p.obs p.reward
+    out.1 = expectedCslu.1 ∧
+    out.2.cslu = expectedCslu.2 := by
+  have hCslu := v2Step_cslu_eq_snapshotStep (AgentConfig.forWire w) m p.obs p.reward
     p.available p.signals
   refine ⟨v2WireFactory_step_rtuState w m p,
     ⟨_, v2WireFactory_step_prevStep w m p, rfl, rfl⟩,
     ?_, ?_⟩
-  · rw [v2WireFactory_step_eq, v2WireStep_eq_step]; exact hR2.1
-  · rw [v2WireFactory_step_eq, v2WireStep_eq_step]; exact hR2.2
+  · rw [v2WireFactory_step_eq, v2WireStep_eq_step]; exact hCslu.1
+  · rw [v2WireFactory_step_eq, v2WireStep_eq_step]; exact hCslu.2
 
 private theorem wireFactoryArrivingTransition_eq_true_of (w : WireInterface)
     (m next : WireState w) (act : PolyAction w.iface) (p : PolyPercept w.iface)
@@ -653,14 +653,14 @@ private theorem wireFactoryArrivingTransition_eq_true_of (w : WireInterface)
     (hLat : prev.latent =
       (encodeAndRtuLatentCosted (AgentConfig.forWire w) m p.obs).val.zLatent)
     (hAct : prev.action = act)
-    (hR2Act : act = (Acorn.R2A2Cap.r2a2CapSnapshotStep w m.r2a2 p).1)
-    (hR2State : next.r2a2 = (Acorn.R2A2Cap.r2a2CapSnapshotStep w m.r2a2 p).2) :
+    (hCsluAct : act = (Acorn.Cslu.csluSnapshotStep w m.cslu p).1)
+    (hCsluState : next.cslu = (Acorn.Cslu.csluSnapshotStep w m.cslu p).2) :
     wireFactoryArrivingTransition w m next act p = true := by
   unfold wireFactoryArrivingTransition
   dsimp only
   rw [hRtu, hPrevEq]
   dsimp only
-  rw [hLat, hAct, hR2Act, hR2State]
+  rw [hLat, hAct, hCsluAct, hCsluState]
   simp only [and_self, decide_true, beq_self_eq_true, Bool.true_and]
 
 theorem wireFactoryObservedUpdates_v2_eq (w : WireInterface) {W : WorldInterface.World}
@@ -1986,7 +1986,7 @@ def stalePrevReplayV2WireFactory : PolyWireFactory WireState where
           out.1
       let act := legalOrFallback p.available altAct
       (act, { out.2 with
-        r2a2 := m.r2a2
+        cslu := m.cslu
         rtuParams := m.rtuParams
         prevStep := some prev })
 
@@ -2032,7 +2032,7 @@ private theorem oneStreamView_refutes_stalePrevReplay_aux
     ⟨(prev0.action.val + 1) % 2, Nat.mod_lt _ (by decide)⟩
   have hStep1 : stalePrevReplayV2WireFactory.step oneStreamWireInterface out0.2 p1 =
       (altAct, { out1.2 with
-        r2a2 := out0.2.r2a2
+        cslu := out0.2.cslu
         rtuParams := out0.2.rtuParams
         prevStep := some prev0 }) := by
     unfold stalePrevReplayV2WireFactory
@@ -2052,7 +2052,7 @@ private theorem oneStreamView_refutes_stalePrevReplay_aux
     omega
   have hArrFalse : wireFactoryArrivingTransition oneStreamWireInterface out0.2
       { out1.2 with
-        r2a2 := out0.2.r2a2
+        cslu := out0.2.cslu
         rtuParams := out0.2.rtuParams
         prevStep := some prev0 } altAct p1 = false := by
     unfold wireFactoryArrivingTransition
@@ -2107,12 +2107,13 @@ theorem oneStreamView_nonConstant_stalePrevReplay :
   exact oneStreamView_refutes_stalePrevReplay (hEq.symm ▸ v2WireFactory_meets_oneStream)
 
 inductive V2Site where
-  | r2a2RtuAndPlanner
+  | csluRtuAndPlanner
   deriving DecidableEq, Repr
 
-structure V2R2A2Learned (actCount : Nat) where
+structure V2CsluLearned (actCount : Nat) where
   sigmaR : Acorn.R2A2Cap.NonnegFinite32
   sparse : Acorn.R2A2Cap.SparseSnapshot
+  cross : Acorn.Cslu.CrossExtraSnapshot
   wLin : Vector Acorn.DiagonalRtu.Finite32 (actCount * Acorn.R2A2Cap.r2a2CapObsDim)
   betaLin :
     Vector (Bounded32 Acorn.R2A2Cap.r2a2CapBetaLinRange) (actCount * Acorn.R2A2Cap.r2a2CapObsDim)
@@ -2124,22 +2125,53 @@ structure V2R2A2Learned (actCount : Nat) where
   wBias : Vector Acorn.DiagonalRtu.Finite32 actCount
   betaBias : Vector (Bounded32 Acorn.R2A2Cap.r2a2CapBetaBiasRange) actCount
   vBias : Vector Acorn.R2A2Cap.NonnegFinite32 actCount
-  stats : Acorn.R2A2Cap.UnitStatsSnapshot
+  wMem : Vector Acorn.DiagonalRtu.Finite32 (actCount * Acorn.Cslu.csluMemUnits)
+  betaMem :
+    Vector (Bounded32 Acorn.R2A2Cap.r2a2CapBetaLinRange) (actCount * Acorn.Cslu.csluMemUnits)
+  vMem : Vector Acorn.R2A2Cap.NonnegFinite32 (actCount * Acorn.Cslu.csluMemUnits)
+  fMean : Vector Acorn.DiagonalRtu.Finite32 Acorn.R2A2Cap.r2a2CapBankSize
+  fVar : Vector Acorn.DiagonalRtu.Finite32 Acorn.R2A2Cap.r2a2CapBankSize
+  rankUtil : Vector Acorn.DiagonalRtu.Finite32 Acorn.R2A2Cap.r2a2CapBankSize
+  memParams : Acorn.Cslu.RecParamsSnapshot
+  hCur : Vector Acorn.DiagonalRtu.Finite32 Acorn.Cslu.csluMemUnits
+  hPrev : Vector Acorn.DiagonalRtu.Finite32 Acorn.Cslu.csluMemUnits
+  hMean : Vector Acorn.DiagonalRtu.Finite32 Acorn.Cslu.csluMemUnits
+  hVar : Vector Acorn.R2A2Cap.NonnegFinite32 Acorn.Cslu.csluMemUnits
+  recUtil : Vector Acorn.R2A2Cap.NonnegFinite32 Acorn.Cslu.csluMemUnits
+  vBg : Vector Acorn.R2A2Cap.NonnegFinite32 Acorn.Cslu.csluMemUnits
+  vBv : Vector Acorn.R2A2Cap.NonnegFinite32 Acorn.Cslu.csluMemUnits
+  vWg : Vector Acorn.R2A2Cap.NonnegFinite32 Acorn.Cslu.csluMemSlots
+  vWv : Vector Acorn.R2A2Cap.NonnegFinite32 Acorn.Cslu.csluMemSlots
+  inIdx : Vector (Fin Acorn.Cslu.csluObsIdxCap) Acorn.Cslu.csluMemSlots
+  slotUtil : Vector Acorn.R2A2Cap.NonnegFinite32 Acorn.Cslu.csluMemSlots
+  recResetCnt : Vector UInt32 Acorn.Cslu.csluMemUnits
+  prop : Acorn.Cslu.ProposerSnapshot actCount
 
-structure V2R2A2Credit (actCount : Nat) where
+structure V2CsluCredit (actCount : Nat) where
   hLin : Vector Acorn.DiagonalRtu.Finite32 (actCount * Acorn.R2A2Cap.r2a2CapObsDim)
   hNl : Vector Acorn.DiagonalRtu.Finite32 (actCount * Acorn.R2A2Cap.r2a2CapBankSize)
   hBias : Vector Acorn.DiagonalRtu.Finite32 actCount
+  hMem : Vector Acorn.DiagonalRtu.Finite32 (actCount * Acorn.Cslu.csluMemUnits)
+  eBg : Vector Acorn.DiagonalRtu.Finite32 Acorn.Cslu.csluMemUnits
+  eBv : Vector Acorn.DiagonalRtu.Finite32 Acorn.Cslu.csluMemUnits
+  eWg : Vector Acorn.DiagonalRtu.Finite32 Acorn.Cslu.csluMemSlots
+  eWv : Vector Acorn.DiagonalRtu.Finite32 Acorn.Cslu.csluMemSlots
 
-structure V2R2A2Auxiliary where
-  rng : Acorn.CompactTrunk.NonZeroXoshiro
-  stepCount : Fin Acorn.R2A2Cap.r2a2CapMaturityCap
-  gtAccrual : Acorn.DiagonalRtu.Finite32
+structure V2CsluAuxiliary where
+  baseSeed : UInt64
+  actRng : Acorn.CompactTrunk.NonZeroXoshiro
+  stepCount : Fin Acorn.Cslu.csluStepCountCap
+  gtAccrualP0 : Acorn.DiagonalRtu.Finite32
+  gtAccrualP1 : Acorn.DiagonalRtu.Finite32
+  unitAge : Vector (Fin Acorn.R2A2Cap.r2a2CapMaturityCap) Acorn.R2A2Cap.r2a2CapBankSize
+  recAge : Vector (Fin Acorn.Cslu.csluRecAgeCap) Acorn.Cslu.csluMemUnits
+  slotAge : Vector (Fin Acorn.Cslu.csluSlotAgeCap) Acorn.Cslu.csluMemSlots
 
-def projectR2A2Learned {w : WireInterface} (s : Acorn.R2A2Cap.R2A2CapSnapshot w) :
-    V2R2A2Learned w.iface.maxActions.word.toNat where
-  sigmaR := s.sigmaR
+def projectCsluLearned {w : WireInterface} (s : Acorn.Cslu.CsluSnapshot w) :
+    V2CsluLearned w.iface.maxActions.word.toNat where
+  sigmaR := s.coreMeta.2.2.2.2.2
   sparse := s.sparse
+  cross := s.cross
   wLin := s.head.wLin
   betaLin := s.head.betaLin
   vLin := s.head.vLin
@@ -2149,19 +2181,48 @@ def projectR2A2Learned {w : WireInterface} (s : Acorn.R2A2Cap.R2A2CapSnapshot w)
   wBias := s.head.wBias
   betaBias := s.head.betaBias
   vBias := s.head.vBias
-  stats := s.stats
+  wMem := s.memHead.1
+  betaMem := s.memHead.2.1
+  vMem := s.memHead.2.2.2
+  fMean := s.stats.fMean
+  fVar := s.stats.fVar
+  rankUtil := s.stats.rankUtil
+  memParams := s.mem.1.1
+  hCur := s.mem.2.1.1.1
+  hPrev := s.mem.2.1.1.2.1
+  hMean := s.mem.2.1.1.2.2
+  hVar := s.mem.2.1.2.1
+  recUtil := s.mem.2.1.2.2.1
+  vBg := s.mem.1.2.2.1
+  vBv := s.mem.1.2.2.2.1
+  vWg := s.mem.1.2.2.2.2.1
+  vWv := s.mem.1.2.2.2.2.2
+  inIdx := s.mem.2.2.1
+  slotUtil := s.mem.2.2.2.1
+  recResetCnt := s.mem.2.2.2.2.2
+  prop := s.prop
 
-def projectR2A2Credit {w : WireInterface} (s : Acorn.R2A2Cap.R2A2CapSnapshot w) :
-    V2R2A2Credit w.iface.maxActions.word.toNat where
+def projectCsluCredit {w : WireInterface} (s : Acorn.Cslu.CsluSnapshot w) :
+    V2CsluCredit w.iface.maxActions.word.toNat where
   hLin := s.head.hLin
   hNl := s.head.hNl
   hBias := s.head.hBias
+  hMem := s.memHead.2.2.1
+  eBg := s.mem.1.2.1.1
+  eBv := s.mem.1.2.1.2.1
+  eWg := s.mem.1.2.1.2.2.1
+  eWv := s.mem.1.2.1.2.2.2
 
-def projectR2A2Auxiliary {w : WireInterface} (s : Acorn.R2A2Cap.R2A2CapSnapshot w) :
-    V2R2A2Auxiliary where
-  rng := s.rng
-  stepCount := s.stepCount
-  gtAccrual := s.gtAccrual
+def projectCsluAuxiliary {w : WireInterface} (s : Acorn.Cslu.CsluSnapshot w) :
+    V2CsluAuxiliary where
+  baseSeed := s.coreMeta.1
+  actRng := s.coreMeta.2.1
+  stepCount := s.coreMeta.2.2.1
+  gtAccrualP0 := s.coreMeta.2.2.2.1
+  gtAccrualP1 := s.coreMeta.2.2.2.2.1
+  unitAge := s.stats.unitAge
+  recAge := s.mem.2.1.2.2.2
+  slotAge := s.mem.2.2.2.2.1
 
 structure V2SmdpOptionSliceLearned (d : Nat) where
   rewardWeights : Vector Acorn.V2.LatentActionModel.ModelWeight d
@@ -2220,7 +2281,7 @@ def projectGvfHeadLearned {d : Nat}
   bias := g.bias
 
 structure V2Learned (cfg : AgentConfig) where
-  r2a2 : V2R2A2Learned cfg.wire.iface.maxActions.word.toNat
+  cslu : V2CsluLearned cfg.wire.iface.maxActions.word.toNat
   rtuParams : Acorn.DiagonalRtu.Params cfg.rtuUnits cfg.obsDim
   transitions :
     Vector (Acorn.V2.LatentActionModel.TransitionSlice cfg.plannerConfig.model.latentDim)
@@ -2242,7 +2303,7 @@ structure V2Learned (cfg : AgentConfig) where
       cfg.plannerConfig.model.optionCount
 
 structure V2Credit (cfg : AgentConfig) where
-  r2a2 : V2R2A2Credit cfg.wire.iface.maxActions.word.toNat
+  cslu : V2CsluCredit cfg.wire.iface.maxActions.word.toNat
   smdpOptionTraces :
     Vector
       (Vector (V2SmdpOptionSliceCredit cfg.plannerConfig.model.latentDim)
@@ -2257,7 +2318,7 @@ structure V2Credit (cfg : AgentConfig) where
       cfg.plannerConfig.model.actionCount
 
 structure V2Auxiliary (cfg : AgentConfig) where
-  r2a2 : V2R2A2Auxiliary
+  cslu : V2CsluAuxiliary
   rtuState : Acorn.DiagonalRtu.LinearState cfg.rtuUnits cfg.obsDim
   smdpOptionAux : Vector V2SmdpOptionAuxiliary cfg.plannerConfig.model.optionCount
   optionsGammaAligned : ∀ opt : Fin cfg.plannerConfig.model.optionCount,
@@ -2272,21 +2333,29 @@ structure V2Auxiliary (cfg : AgentConfig) where
   stepsApplied : UInt64
   totalBackups : UInt64
 
-private theorem r2a2Snapshot_eq_of_parts {w : WireInterface}
-    {s₁ s₂ : Acorn.R2A2Cap.R2A2CapSnapshot w}
-    (hL : projectR2A2Learned s₁ = projectR2A2Learned s₂)
-    (hC : projectR2A2Credit s₁ = projectR2A2Credit s₂)
+private theorem csluSnapshot_eq_of_parts {w : WireInterface}
+    {s₁ s₂ : Acorn.Cslu.CsluSnapshot w}
+    (hL : projectCsluLearned s₁ = projectCsluLearned s₂)
+    (hC : projectCsluCredit s₁ = projectCsluCredit s₂)
     (hP : s₁.prev = s₂.prev)
-    (hA : projectR2A2Auxiliary s₁ = projectR2A2Auxiliary s₂) : s₁ = s₂ := by
-  rcases s₁ with ⟨rng1, sc1, gt1, sig1, sp1, hd1, st1, pr1⟩
-  rcases s₂ with ⟨rng2, sc2, gt2, sig2, sp2, hd2, st2, pr2⟩
+    (hA : projectCsluAuxiliary s₁ = projectCsluAuxiliary s₂) : s₁ = s₂ := by
+  rcases s₁ with ⟨⟨bs1, rng1, sc1, gt0_1, gt1_1, sig1⟩, sp1, cr1, hd1,
+    ⟨wm1, bm1, hm1, vm1⟩, ⟨fm1, fv1, ru1, ua1⟩,
+    ⟨⟨mp1, ⟨⟨ebg1, ebv1, ewg1, ewv1⟩, ⟨vbg1, vbv1, vwg1, vwv1⟩⟩⟩,
+      ⟨⟨⟨hc1, hp1, hm_1⟩, ⟨hv1, rcu1, ra1⟩⟩, ⟨ii1, su1, sa1, rrc1⟩⟩⟩, prop1, pr1⟩
+  rcases s₂ with ⟨⟨bs2, rng2, sc2, gt0_2, gt1_2, sig2⟩, sp2, cr2, hd2,
+    ⟨wm2, bm2, hm2, vm2⟩, ⟨fm2, fv2, ru2, ua2⟩,
+    ⟨⟨mp2, ⟨⟨ebg2, ebv2, ewg2, ewv2⟩, ⟨vbg2, vbv2, vwg2, vwv2⟩⟩⟩,
+      ⟨⟨⟨hc2, hp2, hm_2⟩, ⟨hv2, rcu2, ra2⟩⟩, ⟨ii2, su2, sa2, rrc2⟩⟩⟩, prop2, pr2⟩
   rcases hd1 with ⟨wl1, bl1, hl1, vl1, wn1, bn1, hn1, vn1, wb1, bb1, hb1, vb1⟩
   rcases hd2 with ⟨wl2, bl2, hl2, vl2, wn2, bn2, hn2, vn2, wb2, bb2, hb2, vb2⟩
-  simp only [projectR2A2Learned, projectR2A2Credit, projectR2A2Auxiliary,
-    V2R2A2Learned.mk.injEq, V2R2A2Credit.mk.injEq, V2R2A2Auxiliary.mk.injEq] at hL hC hP hA
-  obtain ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩ := hL
-  obtain ⟨rfl, rfl, rfl⟩ := hC
-  obtain ⟨rfl, rfl, rfl⟩ := hA
+  simp only [projectCsluLearned, projectCsluCredit, projectCsluAuxiliary,
+    V2CsluLearned.mk.injEq, V2CsluCredit.mk.injEq, V2CsluAuxiliary.mk.injEq] at hL hC hP hA
+  obtain ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+    rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+    rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩ := hL
+  obtain ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩ := hC
+  obtain ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩ := hA
   subst hP
   rfl
 
@@ -2355,10 +2424,10 @@ def v2MemoryPartition (w : WireInterface) : MemoryPartition (WireState w) where
   Credit := V2Credit (AgentConfig.forWire w)
   Pending :=
     Option (PrevStep (AgentConfig.forWire w)) ×
-      Option (Acorn.R2A2Cap.PrevSnapshot w.iface.maxActions.word.toNat)
+      Option (Acorn.Cslu.CsluPrevSnapshot w.iface.maxActions.word.toNat)
   Auxiliary := V2Auxiliary (AgentConfig.forWire w)
   learned s :=
-    { r2a2 := projectR2A2Learned s.r2a2
+    { cslu := projectCsluLearned s.cslu
       rtuParams := s.rtuParams
       transitions := s.planner.transitions
       smdpOptions := s.planner.smdpOptions.map fun m =>
@@ -2368,15 +2437,15 @@ def v2MemoryPartition (w : WireInterface) : MemoryPartition (WireState w) where
       actionValues := s.planner.actionValues
       optionValues := s.planner.optionValues }
   credit s :=
-    { r2a2 := projectR2A2Credit s.r2a2
+    { cslu := projectCsluCredit s.cslu
       smdpOptionTraces := s.planner.smdpOptions.map fun m =>
         m.slices.map projectSmdpOptionSliceCredit
       gvfTraces := s.planner.gvfs.map fun h => h.trace
       stateValueTrace := s.planner.stateValueTrace
       actionValueTraces := s.planner.actionValueTraces }
-  pending s := (s.prevStep, s.r2a2.prev)
+  pending s := (s.prevStep, s.cslu.prev)
   auxiliary s :=
-    { r2a2 := projectR2A2Auxiliary s.r2a2
+    { cslu := projectCsluAuxiliary s.cslu
       rtuState := s.rtuState
       smdpOptionAux := s.planner.smdpOptions.map projectSmdpOptionAux
       optionsGammaAligned := fun opt => by
@@ -2389,20 +2458,20 @@ def v2MemoryPartition (w : WireInterface) : MemoryPartition (WireState w) where
       stepsApplied := s.planner.stepsApplied
       totalBackups := s.planner.totalBackups }
   sealed m₁ m₂ hL hC hP hA := by
-    rcases m₁ with ⟨r2_1, rp1, rs1, pl1, pr1⟩
-    rcases m₂ with ⟨r2_2, rp2, rs2, pl2, pr2⟩
+    rcases m₁ with ⟨c1, rp1, rs1, pl1, pr1⟩
+    rcases m₂ with ⟨c2, rp2, rs2, pl2, pr2⟩
     rcases pl1 with ⟨t1, o1, og1, g1, q1, sv1, svt1, av1, avt1, ov1, tk1, tkv1, sa1, tb1⟩
     rcases pl2 with ⟨t2, o2, og2, g2, q2, sv2, svt2, av2, avt2, ov2, tk2, tkv2, sa2, tb2⟩
     simp only [V2Learned.mk.injEq, V2Credit.mk.injEq, V2Auxiliary.mk.injEq] at hL hC hP hA
-    obtain ⟨hR2L, rfl, rfl, hOpL, hGvL, rfl, rfl, rfl⟩ := hL
-    obtain ⟨hR2C, hOpC, hGvC, rfl, rfl⟩ := hC
+    obtain ⟨hCL, rfl, rfl, hOpL, hGvL, rfl, rfl, rfl⟩ := hL
+    obtain ⟨hCC, hOpC, hGvC, rfl, rfl⟩ := hC
     have hP' := Prod.mk.inj hP
-    obtain ⟨hR2A, rfl, hOpA, hGvA, rfl, rfl, rfl, rfl⟩ := hA
-    have hR2 := r2a2Snapshot_eq_of_parts hR2L hR2C hP'.2 hR2A
+    obtain ⟨hCA, rfl, hOpA, hGvA, rfl, rfl, rfl, rfl⟩ := hA
+    have hCslu := csluSnapshot_eq_of_parts hCL hCC hP'.2 hCA
     have hOp := smdpOptions_eq_of_parts hOpL hOpC hOpA
     have hGv := gvfs_eq_of_parts hGvL hGvC hGvA
     have hP1 : pr1 = pr2 := hP'.1
-    subst hR2 hOp hGv hP1
+    subst hCslu hOp hGv hP1
     rfl
 
 def v2DeclaredPartition (w : WireInterface) : OneStream.DeclaredPartition (WireState w) where
@@ -2410,20 +2479,21 @@ def v2DeclaredPartition (w : WireInterface) : OneStream.DeclaredPartition (WireS
   Auxiliary :=
     V2Credit (AgentConfig.forWire w) ×
       (Option (PrevStep (AgentConfig.forWire w)) ×
-        Option (Acorn.R2A2Cap.PrevSnapshot w.iface.maxActions.word.toNat)) ×
+        Option (Acorn.Cslu.CsluPrevSnapshot w.iface.maxActions.word.toNat)) ×
       V2Auxiliary (AgentConfig.forWire w)
   learned s := (v2MemoryPartition w).learned s
   auxiliary s :=
-    ((v2MemoryPartition w).credit s, (s.prevStep, s.r2a2.prev), (v2MemoryPartition w).auxiliary s)
+    ((v2MemoryPartition w).credit s, (s.prevStep, s.cslu.prev), (v2MemoryPartition w).auxiliary s)
   sealed m₁ m₂ hL hA := by
     have hPair := Prod.mk.inj hA
     have hPair2 := Prod.mk.inj hPair.2
     exact (v2MemoryPartition w).sealed m₁ m₂ hL hPair.1 hPair2.1 hPair2.2
 
-def v2R2A2LearnedToR2A2 {actCount : Nat} (l : V2R2A2Learned actCount) :
-    AcornVerif.R2A2CapOnceOnly.R2A2CapLearned where
+def v2CsluLearnedToCslu {actCount : Nat} (l : V2CsluLearned actCount) :
+    AcornVerif.CsluOnceOnly.CsluLearned where
   sigmaR := l.sigmaR.value
   sparse := Acorn.R2A2Cap.sparseToParams l.sparse
+  cross := Acorn.Cslu.crossToState l.cross
   wLin := Acorn.R2A2Cap.mapVectorToArray Acorn.DiagonalRtu.Finite32.value l.wLin
   betaLin := Acorn.R2A2Cap.mapVectorToArray Bounded32.value l.betaLin
   vLin := Acorn.R2A2Cap.mapVectorToArray Acorn.R2A2Cap.NonnegFinite32.value l.vLin
@@ -2433,19 +2503,38 @@ def v2R2A2LearnedToR2A2 {actCount : Nat} (l : V2R2A2Learned actCount) :
   wBias := Acorn.R2A2Cap.mapVectorToArray Acorn.DiagonalRtu.Finite32.value l.wBias
   betaBias := Acorn.R2A2Cap.mapVectorToArray Bounded32.value l.betaBias
   vBias := Acorn.R2A2Cap.mapVectorToArray Acorn.R2A2Cap.NonnegFinite32.value l.vBias
-  fMean := Acorn.R2A2Cap.mapVectorToArray Acorn.DiagonalRtu.Finite32.value l.stats.fMean
-  fVar := Acorn.R2A2Cap.mapVectorToArray Acorn.DiagonalRtu.Finite32.value l.stats.fVar
-  rankUtil := Acorn.R2A2Cap.mapVectorToArray Acorn.DiagonalRtu.Finite32.value l.stats.rankUtil
-  unitAgeCap := l.stats.unitAge.toArray
+  wMem := Acorn.R2A2Cap.mapVectorToArray Acorn.DiagonalRtu.Finite32.value l.wMem
+  betaMem := Acorn.R2A2Cap.mapVectorToArray Bounded32.value l.betaMem
+  vMem := Acorn.R2A2Cap.mapVectorToArray Acorn.R2A2Cap.NonnegFinite32.value l.vMem
+  fMean := Acorn.R2A2Cap.mapVectorToArray Acorn.DiagonalRtu.Finite32.value l.fMean
+  fVar := Acorn.R2A2Cap.mapVectorToArray Acorn.DiagonalRtu.Finite32.value l.fVar
+  rankUtil := Acorn.R2A2Cap.mapVectorToArray Acorn.DiagonalRtu.Finite32.value l.rankUtil
+  memParams := Acorn.Cslu.recParamsToState l.memParams
+  hCur := Acorn.R2A2Cap.mapVectorToArray Acorn.DiagonalRtu.Finite32.value l.hCur
+  hPrev := Acorn.R2A2Cap.mapVectorToArray Acorn.DiagonalRtu.Finite32.value l.hPrev
+  hMean := Acorn.R2A2Cap.mapVectorToArray Acorn.DiagonalRtu.Finite32.value l.hMean
+  hVar := Acorn.R2A2Cap.mapVectorToArray Acorn.R2A2Cap.NonnegFinite32.value l.hVar
+  recUtil := Acorn.R2A2Cap.mapVectorToArray Acorn.R2A2Cap.NonnegFinite32.value l.recUtil
+  vBg := Acorn.R2A2Cap.mapVectorToArray Acorn.R2A2Cap.NonnegFinite32.value l.vBg
+  vBv := Acorn.R2A2Cap.mapVectorToArray Acorn.R2A2Cap.NonnegFinite32.value l.vBv
+  vWg := Acorn.R2A2Cap.mapVectorToArray Acorn.R2A2Cap.NonnegFinite32.value l.vWg
+  vWv := Acorn.R2A2Cap.mapVectorToArray Acorn.R2A2Cap.NonnegFinite32.value l.vWv
+  inIdx := Acorn.R2A2Cap.mapVectorToArray Fin.val l.inIdx
+  slotUtil := Acorn.R2A2Cap.mapVectorToArray Acorn.R2A2Cap.NonnegFinite32.value l.slotUtil
+  recResetCnt := l.recResetCnt.toArray
+  prop := Acorn.Cslu.propToState l.prop
 
-def v2R2A2AuxToR2A2 (w : WireInterface)
-    (l : V2R2A2Learned w.iface.maxActions.word.toNat) (a : V2R2A2Auxiliary) :
-    AcornVerif.R2A2CapOnceOnly.R2A2CapAuxiliary where
-  cfg := Acorn.R2A2Cap.Config.forWire w
-  rng := a.rng.val
+def v2CsluAuxToCslu (w : WireInterface) (a : V2CsluAuxiliary) :
+    AcornVerif.CsluOnceOnly.CsluAuxiliary where
+  cfg := Acorn.Cslu.Config.forWire w
+  baseSeed := a.baseSeed
+  actRng := a.actRng.val
   stepCount := a.stepCount.val
-  gtAccrual := a.gtAccrual.value
-  unitAge := Acorn.R2A2Cap.mapVectorToArray Fin.val l.stats.unitAge
+  gtAccrualP0 := a.gtAccrualP0.value
+  gtAccrualP1 := a.gtAccrualP1.value
+  unitAge := Acorn.R2A2Cap.mapVectorToArray Fin.val a.unitAge
+  recAge := Acorn.R2A2Cap.mapVectorToArray Fin.val a.recAge
+  slotAge := Acorn.R2A2Cap.mapVectorToArray Fin.val a.slotAge
 
 def v2NextLatent (cfg : AgentConfig)
     (rtuParams : Acorn.DiagonalRtu.Params cfg.rtuUnits cfg.obsDim)
@@ -2469,94 +2558,85 @@ def v2NextPending (w : WireInterface)
     (aux : V2Auxiliary (AgentConfig.forWire w))
     (p : PolyPercept w.iface) (act : PolyAction w.iface) :
     Option (PrevStep (AgentConfig.forWire w)) ×
-      Option (Acorn.R2A2Cap.PrevSnapshot w.iface.maxActions.word.toNat) :=
+      Option (Acorn.Cslu.CsluPrevSnapshot w.iface.maxActions.word.toNat) :=
   let cfg := AgentConfig.forWire w
   let z := v2NextLatent cfg preL.rtuParams aux.rtuState p.obs
   let nextV2Prev : Option (PrevStep cfg) :=
     some ⟨z, act, v2OptionTargetProbs cfg p.available act⟩
-  let nextR2Prev : Option (Acorn.R2A2Cap.PrevSnapshot w.iface.maxActions.word.toNat) :=
-    (AcornVerif.R2A2CapOnceOnly.r2a2CapNextPending w
-      (v2R2A2LearnedToR2A2 preL.r2a2)
-      (v2R2A2LearnedToR2A2 postL.r2a2)
-      (v2R2A2AuxToR2A2 w preL.r2a2 aux.r2a2)
-      p act).bind Acorn.R2A2Cap.prevOfRecord?
-  (nextV2Prev, nextR2Prev)
+  let nextCsluPrev : Option (Acorn.Cslu.CsluPrevSnapshot w.iface.maxActions.word.toNat) :=
+    (AcornVerif.CsluOnceOnly.csluNextPending w
+      (v2CsluLearnedToCslu preL.cslu)
+      (v2CsluLearnedToCslu postL.cslu)
+      (v2CsluAuxToCslu w aux.cslu)
+      p act).bind Acorn.Cslu.csluPrevOfRecord?
+  (nextV2Prev, nextCsluPrev)
 
-private theorem r2a2Snapshot_toState_learned_eq (w : WireInterface)
-    (snap : Acorn.R2A2Cap.R2A2CapSnapshot w) :
-    (AcornVerif.R2A2CapOnceOnly.r2a2CapMemoryPartition w).learned (snap.toState w) =
-      v2R2A2LearnedToR2A2 (projectR2A2Learned snap) := by
-  unfold AcornVerif.R2A2CapOnceOnly.r2a2CapMemoryPartition v2R2A2LearnedToR2A2
-    projectR2A2Learned Acorn.R2A2Cap.R2A2CapSnapshot.toState Acorn.R2A2Cap.readoutToParams
-    Acorn.R2A2Cap.statsToUnitStats
+private theorem csluSnapshot_toState_learned_eq (w : WireInterface)
+    (snap : Acorn.Cslu.CsluSnapshot w) :
+    (AcornVerif.CsluOnceOnly.csluMemoryPartition w).learned (snap.toState w) =
+      v2CsluLearnedToCslu (projectCsluLearned snap) := rfl
+
+private theorem cslu_learned_eq_of_stateEquiv (w : WireInterface)
+    {s₁ s₂ : Acorn.Cslu.WireState w} (h : Acorn.Cslu.CsluStateEquiv w s₁ s₂) :
+    (AcornVerif.CsluOnceOnly.csluMemoryPartition w).learned s₁ =
+      (AcornVerif.CsluOnceOnly.csluMemoryPartition w).learned s₂ := by
+  unfold AcornVerif.CsluOnceOnly.csluMemoryPartition
   dsimp only
-  congr 1
-  apply Array.ext
-  · simp [Acorn.R2A2Cap.mapVectorToArray]
-  · intro i h1 h2
-    simp only [Acorn.R2A2Cap.mapVectorToArray, Array.getElem_map]
-    exact Acorn.R2A2Cap.satMaturity_self _
+  rw [h.sigmaREq, h.sparseEq, h.crossEq, h.headEq, h.memHeadEq,
+    h.statsEq.fMeanEq, h.statsEq.fVarEq, h.statsEq.rankUtilEq,
+    h.memEq.paramsEq, h.memEq.hCurEq, h.memEq.hPrevEq, h.memEq.hMeanEq, h.memEq.hVarEq,
+    h.memEq.recUtilEq, h.memEq.tracesEq, h.memEq.inIdxEq, h.memEq.slotUtilEq,
+    h.memEq.recResetCntEq, h.propEq]
 
-private theorem r2a2Cap_learned_eq_of_stateEquiv (w : WireInterface)
-    {s₁ s₂ : Acorn.R2A2Cap.WireState w} (h : Acorn.R2A2Cap.StateEquiv w s₁ s₂) :
-    (AcornVerif.R2A2CapOnceOnly.r2a2CapMemoryPartition w).learned s₁ =
-      (AcornVerif.R2A2CapOnceOnly.r2a2CapMemoryPartition w).learned s₂ := by
-  rcases h with ⟨_, _, _, _, _, hSig, hSp, hHd, hFM, hFV, hRU, hSz1, hSz2, hAge, _⟩
-  have hAgeMap : s₁.stats.unitAge.map Acorn.R2A2Cap.satMaturity =
-      s₂.stats.unitAge.map Acorn.R2A2Cap.satMaturity := by
-    apply Array.ext
-    · rw [Array.size_map, Array.size_map, hSz1, hSz2]
-    · intro i hi1 hi2
-      rw [Array.size_map] at hi1 hi2
-      rw [Array.getElem_map, Array.getElem_map]
-      have hAi := hAge i
-      have hG1 : s₁.stats.unitAge[i]?.getD 0 = s₁.stats.unitAge[i]'hi1 := by
-        rw [Array.getElem?_eq_getElem hi1]; rfl
-      have hG2 : s₂.stats.unitAge[i]?.getD 0 = s₂.stats.unitAge[i]'hi2 := by
-        rw [Array.getElem?_eq_getElem hi2]; rfl
-      rw [hG1, hG2] at hAi
-      exact Fin.ext hAi
-  unfold AcornVerif.R2A2CapOnceOnly.r2a2CapMemoryPartition
-  dsimp only
-  rw [hSig, hSp, hHd, hFM, hFV, hRU, hAgeMap]
-
-private theorem ofWellFormed_prev_eq (w : WireInterface) (s : Acorn.R2A2Cap.WireState w)
-    (hWf : Acorn.R2A2Cap.WellFormedState w s) :
-    (Acorn.R2A2Cap.R2A2CapSnapshot.ofWellFormed w s hWf).prev =
-      s.prev.bind Acorn.R2A2Cap.prevOfRecord? := by
-  have hOf := Acorn.R2A2Cap.R2A2CapSnapshot.ofState_ofWellFormed w s hWf
-  unfold Acorn.R2A2Cap.R2A2CapSnapshot.ofState at hOf
+private theorem ofWellFormed_prev_eq (w : WireInterface) (s : Acorn.Cslu.WireState w)
+    (hWf : Acorn.Cslu.WellFormedState w s) :
+    (Acorn.Cslu.CsluSnapshot.ofWellFormed w s hWf).prev =
+      s.prev.bind Acorn.Cslu.csluPrevOfRecord? := by
+  have hOf := Acorn.Cslu.CsluSnapshot.ofState_ofWellFormed w s hWf
+  unfold Acorn.Cslu.CsluSnapshot.ofState at hOf
   simp only [bind, Option.bind] at hOf
-  cases h1 : Acorn.CompactTrunk.admitNonZeroXoshiro s.rng <;> rw [h1] at hOf
+  cases h1 : Acorn.CompactTrunk.admitNonZeroXoshiro s.actRng <;> rw [h1] at hOf
   · cases hOf
-  cases h2 : Acorn.DiagonalRtu.Finite32.admit s.gtAccrual <;> rw [h2] at hOf
+  cases h2 : Acorn.DiagonalRtu.Finite32.admit s.gtAccrualP0 <;> rw [h2] at hOf
   · cases hOf
-  cases h3 : Acorn.R2A2Cap.NonnegFinite32.admit s.sigmaR <;> rw [h3] at hOf
+  cases h3 : Acorn.DiagonalRtu.Finite32.admit s.gtAccrualP1 <;> rw [h3] at hOf
   · cases hOf
-  cases h4 : Acorn.R2A2Cap.sparseOfParams? s.sparse <;> rw [h4] at hOf
+  cases h4 : Acorn.R2A2Cap.NonnegFinite32.admit s.sigmaR <;> rw [h4] at hOf
   · cases hOf
-  cases h5 : Acorn.R2A2Cap.readoutOfParams? w.iface.maxActions.word.toNat s.head <;>
-    rw [h5] at hOf
+  cases h5 : Acorn.R2A2Cap.sparseOfParams? s.sparse <;> rw [h5] at hOf
   · cases hOf
-  cases h6 : Acorn.R2A2Cap.statsOfUnitStats? s.stats <;> rw [h6] at hOf
+  cases h6 : Acorn.Cslu.crossOfState? s.cross <;> rw [h6] at hOf
+  · cases hOf
+  cases h7 : Acorn.R2A2Cap.readoutOfParams? w.iface.maxActions.word.toNat s.head <;>
+    rw [h7] at hOf
+  · cases hOf
+  cases h8 : Acorn.Cslu.memHeadOfState? w.iface.maxActions.word.toNat s.memHead <;>
+    rw [h8] at hOf
+  · cases hOf
+  cases h9 : Acorn.R2A2Cap.statsOfUnitStats? s.stats <;> rw [h9] at hOf
+  · cases hOf
+  cases h10 : Acorn.Cslu.recOfState? s.mem <;> rw [h10] at hOf
+  · cases hOf
+  cases h11 : Acorn.Cslu.propOfState? w.iface.maxActions.word.toNat s.prop <;>
+    rw [h11] at hOf
   · cases hOf
   dsimp only at hOf
   cases hPr : s.prev with
   | none =>
     rw [hPr] at hOf
-    exact (congrArg Acorn.R2A2Cap.R2A2CapSnapshot.prev (Option.some.inj hOf)).symm
+    exact (congrArg Acorn.Cslu.CsluSnapshot.prev (Option.some.inj hOf)).symm
   | some rec =>
     rw [hPr] at hOf
     dsimp only at hOf
-    cases h7 : Acorn.R2A2Cap.prevOfRecord? rec with
+    cases h12 : Acorn.Cslu.csluPrevOfRecord? rec with
     | none =>
-      rw [h7] at hOf
+      rw [h12] at hOf
       cases hOf
     | some ps =>
-      rw [h7] at hOf
+      rw [h12] at hOf
       dsimp only [Option.map] at hOf
       have hEq := Option.some.inj hOf
-      exact (congrArg Acorn.R2A2Cap.R2A2CapSnapshot.prev hEq).symm.trans h7.symm
+      exact (congrArg Acorn.Cslu.CsluSnapshot.prev hEq).symm.trans h12.symm
 
 theorem v2_pendingMarkovOverwrite (w : WireInterface) (seed : UInt64) :
     PendingMarkovOverwrite (v2PolyAgent w seed) (v2MemoryPartition w) (fun _ => True) := by
@@ -2573,48 +2653,48 @@ theorem v2_pendingMarkovOverwrite (w : WireInterface) (seed : UInt64) :
     unfold v2NextLatent
     rw [AcornVerif.V2.AgentV2SensitivityFloat.vec_get_ofFn]
     rfl
-  have hR2Step := v2Step_r2a2_eq_snapshotStep cfg m p.obs p.reward p.available p.signals
+  have hCsluStep := v2Step_cslu_eq_snapshotStep cfg m p.obs p.reward p.available p.signals
   have hActEq : (v2WireFactory.step w m p).1 =
-      (Acorn.R2A2Cap.r2a2CapStep w (m.r2a2.toState w) p).1 :=
-    v2WireStep_action_eq_r2a2Cap w m p
-  have hWfPre := m.r2a2.toState_wellFormed w
-  have hWfPost := Acorn.R2A2Cap.r2a2CapStep_preserves_wellFormed w (m.r2a2.toState w) p hWfPre
-  have hR2SnapEq : (v2WireFactory.step w m p).2.r2a2 =
-      Acorn.R2A2Cap.R2A2CapSnapshot.ofWellFormed w
-        (Acorn.R2A2Cap.r2a2CapStep w (m.r2a2.toState w) p).2 hWfPost := by
+      (Acorn.Cslu.csluStep w (m.cslu.toState w) p).1 :=
+    v2WireStep_action_eq_cslu w m p
+  have hWfPre := m.cslu.toState_wellFormed w
+  have hWfPost := Acorn.Cslu.csluStep_preserves_wellFormed w (m.cslu.toState w) p hWfPre
+  have hCsluSnapEq : (v2WireFactory.step w m p).2.cslu =
+      Acorn.Cslu.CsluSnapshot.ofWellFormed w
+        (Acorn.Cslu.csluStep w (m.cslu.toState w) p).2 hWfPost := by
     rw [v2WireFactory_step_eq, v2WireStep_eq_step]
-    exact hR2Step.2
-  have hR2PrevEq : (v2WireFactory.step w m p).2.r2a2.prev =
-      ((Acorn.R2A2Cap.r2a2CapStep w (m.r2a2.toState w) p).2.prev).bind
-        Acorn.R2A2Cap.prevOfRecord? := by
-    rw [hR2SnapEq]
+    exact hCsluStep.2
+  have hCsluPrevEq : (v2WireFactory.step w m p).2.cslu.prev =
+      ((Acorn.Cslu.csluStep w (m.cslu.toState w) p).2.prev).bind
+        Acorn.Cslu.csluPrevOfRecord? := by
+    rw [hCsluSnapEq]
     exact ofWellFormed_prev_eq w _ hWfPost
-  have hR2Next := AcornVerif.R2A2CapOnceOnly.r2a2CapStep_prev_eq_nextPending w
-    (m.r2a2.toState w) p hWfPre
-  have hPostEquiv := Acorn.R2A2Cap.R2A2CapSnapshot.toState_ofWellFormed_equiv w
-    (Acorn.R2A2Cap.r2a2CapStep w (m.r2a2.toState w) p).2 hWfPost
+  have hCsluNext := AcornVerif.CsluOnceOnly.csluStep_prev_eq_nextPending w
+    (m.cslu.toState w) p hWfPre
+  have hPostEquiv := Acorn.Cslu.CsluSnapshot.toState_ofWellFormed_equiv w
+    (Acorn.Cslu.csluStep w (m.cslu.toState w) p).2 hWfPost
   have hPostL :
-      (AcornVerif.R2A2CapOnceOnly.r2a2CapMemoryPartition w).learned
-        (Acorn.R2A2Cap.r2a2CapStep w (m.r2a2.toState w) p).2 =
-      v2R2A2LearnedToR2A2 (projectR2A2Learned (v2WireFactory.step w m p).2.r2a2) := by
-    rw [hR2SnapEq]
-    exact (r2a2Cap_learned_eq_of_stateEquiv w hPostEquiv).symm.trans
-      (r2a2Snapshot_toState_learned_eq w _)
+      (AcornVerif.CsluOnceOnly.csluMemoryPartition w).learned
+        (Acorn.Cslu.csluStep w (m.cslu.toState w) p).2 =
+      v2CsluLearnedToCslu (projectCsluLearned (v2WireFactory.step w m p).2.cslu) := by
+    rw [hCsluSnapEq]
+    exact (cslu_learned_eq_of_stateEquiv w hPostEquiv).symm.trans
+      (csluSnapshot_toState_learned_eq w _)
   have hPreL :
-      (AcornVerif.R2A2CapOnceOnly.r2a2CapMemoryPartition w).learned (m.r2a2.toState w) =
-        v2R2A2LearnedToR2A2 (projectR2A2Learned m.r2a2) :=
-    r2a2Snapshot_toState_learned_eq w m.r2a2
+      (AcornVerif.CsluOnceOnly.csluMemoryPartition w).learned (m.cslu.toState w) =
+        v2CsluLearnedToCslu (projectCsluLearned m.cslu) :=
+    csluSnapshot_toState_learned_eq w m.cslu
   have hPreA :
-      (AcornVerif.R2A2CapOnceOnly.r2a2CapMemoryPartition w).auxiliary (m.r2a2.toState w) =
-        v2R2A2AuxToR2A2 w (projectR2A2Learned m.r2a2) (projectR2A2Auxiliary m.r2a2) := rfl
-  change ((v2WireFactory.step w m p).2.prevStep, (v2WireFactory.step w m p).2.r2a2.prev) =
+      (AcornVerif.CsluOnceOnly.csluMemoryPartition w).auxiliary (m.cslu.toState w) =
+        v2CsluAuxToCslu w (projectCsluAuxiliary m.cslu) := rfl
+  change ((v2WireFactory.step w m p).2.prevStep, (v2WireFactory.step w m p).2.cslu.prev) =
     v2NextPending w ((v2MemoryPartition w).learned m)
       ((v2MemoryPartition w).learned (v2WireFactory.step w m p).2)
       ((v2MemoryPartition w).auxiliary m) p (v2WireFactory.step w m p).1
   unfold v2NextPending
   refine Prod.ext ?_ ?_
   · rw [v2WireFactory_step_prevStep w m p, hZ]; rfl
-  · rw [hR2PrevEq, hR2Next, hPreL, hPostL, hPreA, ← hActEq]; rfl
+  · rw [hCsluPrevEq, hCsluNext, hPreL, hPostL, hPreA, ← hActEq]; rfl
 
 theorem v2_finiteBehavioralQuotient (w : WireInterface) (seed : UInt64) :
     FiniteBehavioralQuotient (v2PolyAgent w seed) (v2MemoryPartition w) (fun _ => True) := by
@@ -2628,7 +2708,7 @@ def v2_onceOnlyNoReplay (w : WireInterface) (seed : UInt64) :
   Inv _ := True
   inv_init := trivial
   inv_step _ _ _ := trivial
-  stages := [⟨.direct .r2a2RtuAndPlanner .arriving,
+  stages := [⟨.direct .csluRtuAndPlanner .arriving,
     fun m p => (v2WireFactory.step w m p).2⟩]
   exec_sound _ _ _ := rfl
   stages_sound st hMem := by
@@ -2641,7 +2721,7 @@ def v2_onceOnlyNoReplay (w : WireInterface) (seed : UInt64) :
     exact ⟨fun _ _ _ => trivial, ⟨L, C, P, fun m p _ =>
       ⟨hL _ trivial, hC _ trivial, hP _ trivial⟩⟩⟩
   onceOnly := by
-    refine ⟨?_, List.nodup_singleton V2Site.r2a2RtuAndPlanner⟩
+    refine ⟨?_, List.nodup_singleton V2Site.csluRtuAndPlanner⟩
     intro s src hMem
     simp only [stageEvents, List.map_singleton, List.mem_singleton] at hMem
     exact (ConsumptionEvent.direct.inj hMem).2
@@ -2665,9 +2745,9 @@ theorem v2_directCountUpTo_le_one (w : WireInterface) (seed : UInt64)
 theorem v2_directCountUpTo_eq_one (w : WireInterface) (seed : UInt64)
     (horizon : Nat) {experience : Nat} (hlt : experience < horizon) :
     directCountUpTo (v2_onceOnlyNoReplay w seed).trace
-      horizon .r2a2RtuAndPlanner experience = 1 :=
+      horizon .csluRtuAndPlanner experience = 1 :=
   (v2_onceOnlyNoReplay w seed).directCountUpTo_eq_one_of_mem horizon
-    .r2a2RtuAndPlanner hlt (List.mem_map.mpr ⟨_, List.mem_cons_self .., rfl⟩)
+    .csluRtuAndPlanner hlt (List.mem_map.mpr ⟨_, List.mem_cons_self .., rfl⟩)
 
 theorem v2WireFactory_onceOnly_certified :
     ∃ cert : PolyWireFactoryOnceOnly v2WireFactory v2MemoryPartition (fun _ => V2Site),
@@ -2676,7 +2756,7 @@ theorem v2WireFactory_onceOnly_certified :
       (∀ w (hAdmit : v2WireFactory.admitInterface w = true) seed horizon experience,
         experience < horizon →
         directCountUpTo (cert.contract w hAdmit seed).trace
-          horizon .r2a2RtuAndPlanner experience = 1) :=
+          horizon .csluRtuAndPlanner experience = 1) :=
   ⟨v2WireFactory_onceOnly,
     fun w _ seed horizon site experience =>
       v2_directCountUpTo_le_one w seed horizon site experience,
@@ -2720,46 +2800,51 @@ private theorem collidingTokens_r2a2_hash_eq :
     Acorn.R2A2Cap.tokenHash collidingTokenA = Acorn.R2A2Cap.tokenHash collidingTokenB := by
   decide
 
-private theorem r2a2CapStep_eq_of_encodeObs_eq (w : WireInterface)
-    (s : Acorn.R2A2Cap.WireState w)
+private theorem csluStep_eq_of_encodeObs_eq (w : WireInterface)
+    (s : Acorn.Cslu.WireState w)
     (obs₁ obs₂ : StructuredObs w.iface.maxTokens w.iface.maxScalars)
     (mask : ActionMask w.iface.maxActions) (reward : Binary32)
     (signals : Vector Binary32 w.iface.signalCount)
-    (hEnc : (Acorn.R2A2Cap.encodeObsCosted Acorn.R2A2Cap.defaultR2A2CapOps s.cfg obs₁).val =
-      (Acorn.R2A2Cap.encodeObsCosted Acorn.R2A2Cap.defaultR2A2CapOps s.cfg obs₂).val) :
-    Acorn.R2A2Cap.r2a2CapStep w s ⟨obs₁, mask, reward, signals⟩ =
-      Acorn.R2A2Cap.r2a2CapStep w s ⟨obs₂, mask, reward, signals⟩ := by
-  rw [Acorn.R2A2Cap.r2a2CapStep_eq_with, Acorn.R2A2Cap.r2a2CapStep_eq_with,
-    Acorn.R2A2Cap.r2a2CapStepWith_eq_costed_val, Acorn.R2A2Cap.r2a2CapStepWith_eq_costed_val]
+    (hEnc : (Acorn.R2A2Cap.encodeObsCosted
+        (Acorn.Cslu.r2a2OpsFor Acorn.Cslu.defaultCsluOps s.cfg) s.cfg.baseCfg obs₁).val =
+      (Acorn.R2A2Cap.encodeObsCosted
+        (Acorn.Cslu.r2a2OpsFor Acorn.Cslu.defaultCsluOps s.cfg) s.cfg.baseCfg obs₂).val) :
+    Acorn.Cslu.csluStep w s ⟨obs₁, mask, reward, signals⟩ =
+      Acorn.Cslu.csluStep w s ⟨obs₂, mask, reward, signals⟩ := by
+  rw [← Acorn.Cslu.csluStepCosted_val, ← Acorn.Cslu.csluStepCosted_val,
+    Acorn.Cslu.csluStepCosted_eq, Acorn.Cslu.csluStepCosted_eq,
+    Acorn.Cslu.csluStepCostedWith_eq, Acorn.Cslu.csluStepCostedWith_eq]
+  simp only [Acorn.R2A2Cap.costedBind_val, CostedWith.op_val, CostedWith.ite_val,
+    CostedWith.pure_val, Acorn.R2A2Cap.firstLegalCosted_val]
   have hCore :
-      (Acorn.R2A2Cap.stepCoreCosted Acorn.R2A2Cap.defaultR2A2CapOps w s obs₁ mask
-        (Acorn.R2A2Cap.admitOp Acorn.R2A2Cap.defaultR2A2CapOps reward)).val =
-      (Acorn.R2A2Cap.stepCoreCosted Acorn.R2A2Cap.defaultR2A2CapOps w s obs₂ mask
-        (Acorn.R2A2Cap.admitOp Acorn.R2A2Cap.defaultR2A2CapOps reward)).val := by
-    unfold Acorn.R2A2Cap.stepCoreCosted
+      (Acorn.Cslu.stepCoreCsluCosted Acorn.Cslu.defaultCsluOps Acorn.Cslu.defaultProposerOps
+        w s obs₁ mask (Acorn.Cslu.admitCsluOp Acorn.Cslu.defaultCsluOps reward)).val =
+      (Acorn.Cslu.stepCoreCsluCosted Acorn.Cslu.defaultCsluOps Acorn.Cslu.defaultProposerOps
+        w s obs₂ mask (Acorn.Cslu.admitCsluOp Acorn.Cslu.defaultCsluOps reward)).val := by
+    unfold Acorn.Cslu.stepCoreCsluCosted
     simp only [Acorn.R2A2Cap.costedBind_val, hEnc]
-  exact congrArg (fun res : Fin w.iface.maxActions.word.toNat × Acorn.R2A2Cap.AgentState w =>
-    (if mask.allowed[res.1] = true then res.1 else mask.firstLegal,
-      { res.2 with cfg := s.cfg })) hCore
+  rw [hCore]
 
 private theorem v2WireStep_eq_of_both_encodeObs_eq (w : WireInterface) (m : WireState w)
     (obs₁ obs₂ : StructuredObs w.iface.maxTokens w.iface.maxScalars)
     (mask : ActionMask w.iface.maxActions) (reward : Binary32)
     (signals : Vector Binary32 w.iface.signalCount)
     (hEncV2 : encodeObs (AgentConfig.forWire w) obs₁ = encodeObs (AgentConfig.forWire w) obs₂)
-    (hEncR2 :
-      (Acorn.R2A2Cap.encodeObsCosted Acorn.R2A2Cap.defaultR2A2CapOps
-        (Acorn.R2A2Cap.Config.forWire w) obs₁).val =
-      (Acorn.R2A2Cap.encodeObsCosted Acorn.R2A2Cap.defaultR2A2CapOps
-        (Acorn.R2A2Cap.Config.forWire w) obs₂).val) :
+    (hEncCslu :
+      (Acorn.R2A2Cap.encodeObsCosted
+        (Acorn.Cslu.r2a2OpsFor Acorn.Cslu.defaultCsluOps (Acorn.Cslu.Config.forWire w))
+        (Acorn.Cslu.Config.forWire w).baseCfg obs₁).val =
+      (Acorn.R2A2Cap.encodeObsCosted
+        (Acorn.Cslu.r2a2OpsFor Acorn.Cslu.defaultCsluOps (Acorn.Cslu.Config.forWire w))
+        (Acorn.Cslu.Config.forWire w).baseCfg obs₂).val) :
     v2WireFactory.step w m ⟨obs₁, mask, reward, signals⟩ =
       v2WireFactory.step w m ⟨obs₂, mask, reward, signals⟩ := by
-  have hR2Raw :
-      Acorn.R2A2Cap.r2a2CapStep w (m.r2a2.toState w) ⟨obs₁, mask, reward, signals⟩ =
-        Acorn.R2A2Cap.r2a2CapStep w (m.r2a2.toState w) ⟨obs₂, mask, reward, signals⟩ :=
-    r2a2CapStep_eq_of_encodeObs_eq w (m.r2a2.toState w) obs₁ obs₂ mask reward signals hEncR2
-  have hStep := step_eq_of_r2a2_and_encodeObs_eq (AgentConfig.forWire w) m obs₁ obs₂
-    reward mask signals hR2Raw hEncV2
+  have hCsluRaw :
+      Acorn.Cslu.csluStep w (m.cslu.toState w) ⟨obs₁, mask, reward, signals⟩ =
+        Acorn.Cslu.csluStep w (m.cslu.toState w) ⟨obs₂, mask, reward, signals⟩ :=
+    csluStep_eq_of_encodeObs_eq w (m.cslu.toState w) obs₁ obs₂ mask reward signals hEncCslu
+  have hStep := step_eq_of_cslu_and_encodeObs_eq (AgentConfig.forWire w) m obs₁ obs₂
+    reward mask signals hCsluRaw hEncV2
   rw [v2WireFactory_step_eq, v2WireFactory_step_eq, v2WireStep_eq_step, v2WireStep_eq_step]
   exact congrArg (fun res => (res.1, res.2.1)) hStep
 
@@ -2831,11 +2916,13 @@ theorem v2_encodeObs_token_collision (w : WireInterface) (hTok : 0 < w.iface.max
     unfold accumTokensVal tokenBucket tokenContribution64
     simp only [obs₁, obs₂, List.foldl_cons, List.foldl_nil, collidingTokens_hash_eq]
   have hEnc := v2_obs_eq_of_encodeObs_parts w obs₁ obs₂ hTokEq rfl
-  have hEncR2 :
-      (Acorn.R2A2Cap.encodeObsCosted Acorn.R2A2Cap.defaultR2A2CapOps
-        (Acorn.R2A2Cap.Config.forWire w) obs₁).val =
-      (Acorn.R2A2Cap.encodeObsCosted Acorn.R2A2Cap.defaultR2A2CapOps
-        (Acorn.R2A2Cap.Config.forWire w) obs₂).val := by
+  have hEncCslu :
+      (Acorn.R2A2Cap.encodeObsCosted
+        (Acorn.Cslu.r2a2OpsFor Acorn.Cslu.defaultCsluOps (Acorn.Cslu.Config.forWire w))
+        (Acorn.Cslu.Config.forWire w).baseCfg obs₁).val =
+      (Acorn.R2A2Cap.encodeObsCosted
+        (Acorn.Cslu.r2a2OpsFor Acorn.Cslu.defaultCsluOps (Acorn.Cslu.Config.forWire w))
+        (Acorn.Cslu.Config.forWire w).baseCfg obs₂).val := by
     have hContrib : Acorn.R2A2Cap.tokenContribution64 collidingTokenA =
         Acorn.R2A2Cap.tokenContribution64 collidingTokenB := by
       unfold Acorn.R2A2Cap.tokenContribution64
@@ -2846,7 +2933,7 @@ theorem v2_encodeObs_token_collision (w : WireInterface) (hTok : 0 < w.iface.max
   have hStep : v2WireFactory.step w m p₁ = v2WireFactory.step w m p₂ :=
     v2WireStep_eq_of_both_encodeObs_eq w m obs₁ obs₂
       (ActionMask.all w.iface.maxActions) Binary32.zero
-      (Vector.replicate w.iface.signalCount Binary32.zero) hEnc hEncR2
+      (Vector.replicate w.iface.signalCount Binary32.zero) hEnc hEncCslu
   refine ⟨p₁, p₂, ?_, hEnc, hStep⟩
   intro hEq
   have hT := congrArg (fun p : PolyPercept w.iface => p.obs.tokens) hEq
@@ -2915,11 +3002,13 @@ theorem v2_encodeObs_maskedScalar_collision (w : WireInterface) (hSc : 0 < w.ifa
           (AgentConfig.forWire w).scalarBucketsPos obs₂.scalars obs₂.scalarMask :=
     (accumScalarsVal_allFalse _ _ _).trans (accumScalarsVal_allFalse _ _ _).symm
   have hEnc := v2_obs_eq_of_encodeObs_parts w obs₁ obs₂ rfl hScEq
-  have hEncR2 :
-      (Acorn.R2A2Cap.encodeObsCosted Acorn.R2A2Cap.defaultR2A2CapOps
-        (Acorn.R2A2Cap.Config.forWire w) obs₁).val =
-      (Acorn.R2A2Cap.encodeObsCosted Acorn.R2A2Cap.defaultR2A2CapOps
-        (Acorn.R2A2Cap.Config.forWire w) obs₂).val := by
+  have hEncCslu :
+      (Acorn.R2A2Cap.encodeObsCosted
+        (Acorn.Cslu.r2a2OpsFor Acorn.Cslu.defaultCsluOps (Acorn.Cslu.Config.forWire w))
+        (Acorn.Cslu.Config.forWire w).baseCfg obs₁).val =
+      (Acorn.R2A2Cap.encodeObsCosted
+        (Acorn.Cslu.r2a2OpsFor Acorn.Cslu.defaultCsluOps (Acorn.Cslu.Config.forWire w))
+        (Acorn.Cslu.Config.forWire w).baseCfg obs₂).val := by
     have hFold :
         ∀ (scalars : Vector UnitScalar w.iface.maxScalars)
           (sInit1 sInit2 : Array Binary64),
@@ -2928,7 +3017,7 @@ theorem v2_encodeObs_maskedScalar_collision (w : WireInterface) (hSc : 0 < w.ifa
               if hI : i < w.iface.maxScalars then
                 let idx : Fin w.iface.maxScalars := ⟨i, hI⟩
                 if (Vector.replicate w.iface.maxScalars false).get idx = true then
-                  let b := i % max 1 (Acorn.R2A2Cap.Config.forWire w).scalarBuckets
+                  let b := i % max 1 (Acorn.Cslu.Config.forWire w).baseCfg.scalarBuckets
                   let vArr := if h : b < acc.1.size then
                     acc.1.set b ((acc.1[b]'h).add (Conversion.widen (scalars.get idx).value)) h
                   else acc.1
@@ -2948,7 +3037,7 @@ theorem v2_encodeObs_maskedScalar_collision (w : WireInterface) (hSc : 0 < w.ifa
               if hI : i < w.iface.maxScalars then
                 let j : Fin w.iface.maxScalars := ⟨i, hI⟩
                 if (Vector.replicate w.iface.maxScalars false).get j = true then
-                  let b := i % max 1 (Acorn.R2A2Cap.Config.forWire w).scalarBuckets
+                  let b := i % max 1 (Acorn.Cslu.Config.forWire w).baseCfg.scalarBuckets
                   let vArr := if h : b < a.1.size then
                     a.1.set b ((a.1[b]'h).add (Conversion.widen (scalars.get j).value)) h
                   else a.1
@@ -2968,7 +3057,7 @@ theorem v2_encodeObs_maskedScalar_collision (w : WireInterface) (hSc : 0 < w.ifa
               (if hI : idx < w.iface.maxScalars then
                 let j : Fin w.iface.maxScalars := ⟨idx, hI⟩
                 if (Vector.replicate w.iface.maxScalars false).get j = true then
-                  let b := idx % max 1 (Acorn.R2A2Cap.Config.forWire w).scalarBuckets
+                  let b := idx % max 1 (Acorn.Cslu.Config.forWire w).baseCfg.scalarBuckets
                   let vArr := if h : b < acc.1.size then
                     acc.1.set b ((acc.1[b]'h).add (Conversion.widen (scalars.get j).value)) h
                   else acc.1
@@ -2996,7 +3085,7 @@ theorem v2_encodeObs_maskedScalar_collision (w : WireInterface) (hSc : 0 < w.ifa
   have hStep : v2WireFactory.step w m p₁ = v2WireFactory.step w m p₂ :=
     v2WireStep_eq_of_both_encodeObs_eq w m obs₁ obs₂
       (ActionMask.all w.iface.maxActions) Binary32.zero
-      (Vector.replicate w.iface.signalCount Binary32.zero) hEnc hEncR2
+      (Vector.replicate w.iface.signalCount Binary32.zero) hEnc hEncCslu
   refine ⟨p₁, p₂, ?_, hEnc, hStep⟩
   intro hEq
   have hS := congrArg (fun p : PolyPercept w.iface => p.obs.scalars[0]'hSc) hEq
@@ -3030,40 +3119,1013 @@ private theorem v2Learned_ne_of_stateValue_bias_ne (w : WireInterface)
     (v2MemoryPartition w).learned s₁ ≠ (v2MemoryPartition w).learned s₂ :=
   fun hEq => hNe (congrArg (fun l => l.stateValue.bias) hEq)
 
-private theorem v2Learned_ne_of_r2a2WBias_ne (w : WireInterface)
+private theorem v2Learned_ne_of_csluWBias_ne (w : WireInterface)
     (s₁ s₂ : WireState w)
-    (hNe : s₁.r2a2.head.wBias ≠ s₂.r2a2.head.wBias) :
+    (hNe : s₁.cslu.head.wBias ≠ s₂.cslu.head.wBias) :
     (v2MemoryPartition w).learned s₁ ≠ (v2MemoryPartition w).learned s₂ :=
-  fun hEq => hNe (congrArg (fun l => l.r2a2.wBias) hEq)
+  fun hEq => hNe (congrArg (fun l => l.cslu.wBias) hEq)
 
 private theorem toState_head_wBias_congr {w : WireInterface}
-    (a b : Acorn.R2A2Cap.R2A2CapSnapshot w) (h : a.head.wBias = b.head.wBias) :
+    (a b : Acorn.Cslu.CsluSnapshot w) (h : a.head.wBias = b.head.wBias) :
     (a.toState w).head.wBias = (b.toState w).head.wBias := by
   change Acorn.R2A2Cap.mapVectorToArray Acorn.DiagonalRtu.Finite32.value a.head.wBias =
     Acorn.R2A2Cap.mapVectorToArray Acorn.DiagonalRtu.Finite32.value b.head.wBias
   rw [h]
 
-theorem v2WireFactory_twoStep_r2a2WBias_changes (w : WireInterface) (seed : UInt64)
+private def CsluIsZero32 (x : Binary32) : Prop :=
+  x.Finite ∧ AcornVerif.CurrentArithmetic.numerical32 x = 0
+
+private def CsluIsZero64 (y : Binary64) : Prop :=
+  y.Finite ∧ AcornVerif.CurrentArithmetic.numerical64 y = 0
+
+private theorem csluIsZero32_zero : CsluIsZero32 Binary32.zero :=
+  ⟨by decide, AcornVerif.V2.RealSwiftTd.binary32_zero_numerical⟩
+
+private theorem csluIsZero32_negZero : CsluIsZero32 ⟨0x80000000⟩ :=
+  ⟨by decide, by decide⟩
+
+private theorem csluIsZero64_zero : CsluIsZero64 PortableTrig.zero64 :=
+  ⟨by decide, AcornVerif.V2.AgentV2SensitivityFloat.b64_zero_num⟩
+
+private theorem csluNarrow_isZero64 {y : Binary64} (hy : CsluIsZero64 y) :
+    CsluIsZero32 (Acorn.R2A2Cap.admit32 (Conversion.narrow y)) := by
+  have hNar := AcornVerif.V2.AgentV2SensitivityFloat.narrow_zero_of_num64 y hy.1 hy.2
+  rw [AcornVerif.Intent.R2A2CapImplementation.admit32_of_finite _ hNar.1]
+  exact hNar
+
+private theorem csluAdd64_isZero {a b : Binary64} (ha : CsluIsZero64 a) (hb : CsluIsZero64 b) :
+    CsluIsZero64 (a.add b) := by
+  have hA := AcornVerif.V2.AgentV2SensitivityFloat.b64_add_zero_r a b ha.1 hb.1 hb.2
+    (by rw [ha.2, abs_zero]; decide)
+  exact ⟨hA.1, hA.2.trans ha.2⟩
+
+private theorem csluMul64_isZero_right {a b : Binary64} (ha : a.Finite) (hb : CsluIsZero64 b) :
+    CsluIsZero64 (a.mul b) :=
+  AcornVerif.V2.AgentV2SensitivityFloat.b64_mul_zero_r a b ha hb.1 hb.2
+
+private theorem csluMul32_isZero_right {a b : Binary32} (ha : a.Finite) (hb : CsluIsZero32 b) :
+    CsluIsZero32 (a.mul b) :=
+  AcornVerif.Intent.R2A2CapImplementation.Internal.mul32_zero_val_right a b ha hb.1 hb.2
+
+private theorem csluGetB32_push_pred {P : Binary32 → Prop} (arr : Array Binary32) (v : Binary32)
+    (hArr : ∀ i, P (Acorn.R2A2Cap.getB32 arr i)) (hV : P v) (hZero : P .zero) (i : Nat) :
+    P (Acorn.R2A2Cap.getB32 (arr.push v) i) := by
+  unfold Acorn.R2A2Cap.getB32
+  by_cases hLt : i < (arr.push v).size
+  · rw [dite_eq_left hLt]
+    rw [Array.size_push] at hLt
+    by_cases hOld : i < arr.size
+    · rw [Array.getElem_push_lt hOld]
+      have hI := hArr i
+      unfold Acorn.R2A2Cap.getB32 at hI
+      simpa only [dite_eq_left hOld] using hI
+    · have hEq : i = arr.size := by omega
+      subst hEq
+      rw [Array.getElem_push_eq]
+      exact hV
+  · rw [dite_eq_right hLt]
+    exact hZero
+
+private theorem csluDotWide_isZero_split (ws xs : Array Binary32) (count base : Nat)
+    (init64 : Binary64) (hInit : CsluIsZero64 init64)
+    (hEntry : ∀ i, i < count →
+      Acorn.R2A2Cap.getB32 ws (base + i) = .zero ∨
+        ((Acorn.R2A2Cap.getB32 ws (base + i)).Finite ∧
+          CsluIsZero32 (Acorn.R2A2Cap.getB32 xs i))) :
+    CsluIsZero64 (Acorn.Cslu.dotWideCosted ws xs count base init64).val := by
+  unfold Acorn.Cslu.dotWideCosted Acorn.R2A2Cap.foldNatCosted
+  have hRec : ∀ (rem start : Nat) (s : Binary64), start + rem = count → CsluIsZero64 s →
+      CsluIsZero64 (Acorn.R2A2Cap.foldNatRecCosted rem start s fun acc i =>
+        let wi := Acorn.R2A2Cap.getB32 ws (base + i)
+        let xi := Acorn.R2A2Cap.getB32 xs i
+        let next :=
+          if wi == .zero || xi == .zero then acc
+          else acc.add ((Conversion.widen wi).mul (Conversion.widen xi))
+        CostedWith.op .readoutDot next).val := by
+    intro rem
+    induction rem with
+    | zero =>
+      intro start s _ hs
+      unfold Acorn.R2A2Cap.foldNatRecCosted; rw [CostedWith.op_val]; exact hs
+    | succ rem ih =>
+      intro start s hSum hs
+      unfold Acorn.R2A2Cap.foldNatRecCosted
+      rw [CostedWith.charge_val, Acorn.R2A2Cap.costedBind_val, CostedWith.op_val]
+      apply ih (start + 1) _ (by omega)
+      rcases hEntry start (by omega) with hW0 | ⟨hWF, hXZ⟩
+      · simp [hW0, hs]
+      · split
+        · exact hs
+        · have hwF := Conversion.widen_finite _ hWF
+          have hx64 : CsluIsZero64 (Conversion.widen (Acorn.R2A2Cap.getB32 xs start)) :=
+            ⟨Conversion.widen_finite _ hXZ.1,
+              (AcornVerif.CurrentOrder.numerical_widen_exact _ hXZ.1).trans hXZ.2⟩
+          exact csluAdd64_isZero hs (csluMul64_isZero_right hwF hx64)
+  exact hRec count 0 init64 (Nat.zero_add count) hInit
+
+private theorem csluUnitAct_value_isZero {z : Binary32} (hz : CsluIsZero32 z) :
+    CsluIsZero32 (Acorn.Cslu.defaultCsluOps.unitAct .value z) := by
+  rcases AcornVerif.Intent.CsluImplementation.Internal.zero_or_negZero_of_numerical_eq_zero
+      z hz.1 hz.2 with rfl | rfl
+  · have hEq : Acorn.Cslu.defaultCsluOps.unitAct .value .zero = .zero :=
+      (AcornVerif.Intent.CsluImplementation.unitAct32_props .zero).2.2.2.2.2.2.1
+    rw [hEq]; exact csluIsZero32_zero
+  · have hEq : Acorn.Cslu.defaultCsluOps.unitAct .value ⟨0x80000000⟩ = .zero ∨
+        Acorn.Cslu.defaultCsluOps.unitAct .value ⟨0x80000000⟩ = ⟨0x80000000⟩ := by
+      unfold Acorn.Cslu.defaultCsluOps Acorn.Cslu.unitAct32; decide
+    rcases hEq with h0 | hN
+    · rw [h0]; exact csluIsZero32_zero
+    · rw [hN]; exact csluIsZero32_negZero
+
+private theorem csluTanh_isZero {z : Binary32} (hz : CsluIsZero32 z) :
+    CsluIsZero32 (Portable.tanh (Acorn.R2A2Cap.admit32 z)) := by
+  rcases AcornVerif.Intent.CsluImplementation.Internal.zero_or_negZero_of_numerical_eq_zero
+      z hz.1 hz.2 with rfl | rfl
+  · have hEq : Portable.tanh (Acorn.R2A2Cap.admit32 .zero) = .zero := by decide
+    rw [hEq]; exact csluIsZero32_zero
+  · have hEq : Portable.tanh (Acorn.R2A2Cap.admit32 ⟨0x80000000⟩) = .zero ∨
+        Portable.tanh (Acorn.R2A2Cap.admit32 ⟨0x80000000⟩) = ⟨0x80000000⟩ := by decide
+    rcases hEq with h0 | hN
+    · rw [h0]; exact csluIsZero32_zero
+    · rw [hN]; exact csluIsZero32_negZero
+
+private theorem csluStep32_isZero_any {hPrev g v : Binary32}
+    (hh : CsluIsZero32 hPrev) (hgF : g.Finite)
+    (hgLo : 0 ≤ AcornVerif.CurrentArithmetic.numerical32 g)
+    (hgHi : AcornVerif.CurrentArithmetic.numerical32 g ≤ 1)
+    (hv : CsluIsZero32 v) : CsluIsZero32 (Acorn.Cslu.csluStep32 hPrev g v) := by
+  unfold Acorn.Cslu.csluStep32; dsimp only
+  rw [AcornVerif.Intent.R2A2CapImplementation.admit32_of_finite hPrev hh.1,
+    AcornVerif.Intent.R2A2CapImplementation.admit32_of_finite g hgF,
+    AcornVerif.Intent.R2A2CapImplementation.admit32_of_finite v hv.1]
+  have hh64 : CsluIsZero64 (Conversion.widen hPrev) :=
+    ⟨Conversion.widen_finite hPrev hh.1,
+      (AcornVerif.CurrentOrder.numerical_widen_exact hPrev hh.1).trans hh.2⟩
+  have hg64F := Conversion.widen_finite g hgF
+  have hg64V : AcornVerif.CurrentArithmetic.numerical64 (Conversion.widen g) =
+      AcornVerif.CurrentArithmetic.numerical32 g :=
+    AcornVerif.CurrentOrder.numerical_widen_exact g hgF
+  have hv64 : CsluIsZero64 (Conversion.widen v) :=
+    ⟨Conversion.widen_finite v hv.1,
+      (AcornVerif.CurrentOrder.numerical_widen_exact v hv.1).trans hv.2⟩
+  have hOneV : AcornVerif.CurrentArithmetic.numerical64 PortableTrig.one64 = 1 :=
+    AcornVerif.Intent.CsluImplementation.Internal.one64_val
+  have hOm := (AcornVerif.CurrentOperations.binary64_sub_finite_error PortableTrig.one64
+    (Conversion.widen g) (by decide) hg64F
+    (by rw [hOneV, hg64V, abs_le]; constructor <;> linarith)).1
+  exact csluNarrow_isZero64
+    (csluAdd64_isZero (csluMul64_isZero_right hOm hh64) (csluMul64_isZero_right hg64F hv64))
+
+private theorem csluRecForward_isZero_anyObs (cfg : Acorn.Cslu.Config) (rec : Acorn.Cslu.RecState)
+    (obs : Array Binary32)
+    (hBv : ∀ i, Acorn.R2A2Cap.getB32 rec.params.bv i = .zero)
+    (hWv : ∀ idx, Acorn.R2A2Cap.getB32 rec.params.wv idx = .zero)
+    (hCur : ∀ i, CsluIsZero32 (Acorn.R2A2Cap.getB32 rec.dyn.hCur i)) :
+    ∀ j, CsluIsZero32 (Acorn.R2A2Cap.getB32
+      (Acorn.Cslu.recForwardCosted Acorn.Cslu.defaultCsluOps cfg rec obs).val.2.2 j) := by
+  have hAd0 : Acorn.Cslu.admitCsluOp Acorn.Cslu.defaultCsluOps Binary32.zero = .zero := by
+    unfold Acorn.Cslu.admitCsluOp Acorn.Cslu.defaultCsluOps; decide
+  have hW0 : Conversion.widen Binary32.zero = PortableTrig.zero64 := by decide
+  have hUnit : ∀ i, CsluIsZero32
+      (Acorn.Cslu.recForwardUnitCosted Acorn.Cslu.defaultCsluOps cfg rec obs i).val.2.2 := by
+    intro i
+    unfold Acorn.Cslu.recForwardUnitCosted Acorn.R2A2Cap.foldNatCosted
+    simp only [Acorn.R2A2Cap.costedBind_val, CostedWith.op_val]
+    have hZv : ∀ (rem start : Nat) (acc : Binary64 × Binary64), CsluIsZero64 acc.2 →
+        CsluIsZero64 (Acorn.R2A2Cap.foldNatRecCosted rem start acc fun (zg, zv) k =>
+          let idx := i * cfg.sparseFanIn + k
+          let ch := Acorn.R2A2Cap.getNat rec.wiring.inIdx idx
+          let xk := Acorn.R2A2Cap.getB32 obs ch
+          let next :=
+            if xk == .zero then (zg, zv)
+            else
+              let x64 := Conversion.widen (Acorn.Cslu.admitCsluOp Acorn.Cslu.defaultCsluOps xk)
+              let wg64 := Conversion.widen (Acorn.Cslu.admitCsluOp Acorn.Cslu.defaultCsluOps
+                (Acorn.R2A2Cap.getB32 rec.params.wg idx))
+              let wv64 := Conversion.widen (Acorn.Cslu.admitCsluOp Acorn.Cslu.defaultCsluOps
+                (Acorn.R2A2Cap.getB32 rec.params.wv idx))
+              (zg.add (wg64.mul x64), zv.add (wv64.mul x64))
+          CostedWith.op .sparseForward next).val.2 := by
+      intro rem
+      induction rem with
+      | zero =>
+        intro start acc hZ
+        unfold Acorn.R2A2Cap.foldNatRecCosted; rw [CostedWith.op_val]; exact hZ
+      | succ rem ih =>
+        intro start acc hZ
+        unfold Acorn.R2A2Cap.foldNatRecCosted
+        rw [CostedWith.charge_val, Acorn.R2A2Cap.costedBind_val, CostedWith.op_val]
+        apply ih (start + 1)
+        split
+        · exact hZ
+        · rw [hWv, hAd0, hW0]
+          have hXF := Conversion.widen_finite _
+            (AcornVerif.Intent.R2A2CapImplementation.admit32_finite
+              (Acorn.R2A2Cap.getB32 obs
+                (Acorn.R2A2Cap.getNat rec.wiring.inIdx (i * cfg.sparseFanIn + start))))
+          have hMul := AcornVerif.V2.AgentV2SensitivityFloat.b64_mul_zero_l
+            PortableTrig.zero64 _ (by decide) hXF
+            AcornVerif.V2.AgentV2SensitivityFloat.b64_zero_num
+          exact csluAdd64_isZero hZ hMul
+    have hZv0 : CsluIsZero64
+        (Conversion.widen (Acorn.Cslu.admitCsluOp Acorn.Cslu.defaultCsluOps
+          (Acorn.R2A2Cap.getB32 rec.params.bv i))) := by
+      rw [hBv i, hAd0, hW0]; exact csluIsZero64_zero
+    set foldRes := (Acorn.R2A2Cap.foldNatRecCosted cfg.sparseFanIn 0
+      (Conversion.widen (Acorn.Cslu.admitCsluOp Acorn.Cslu.defaultCsluOps
+        (Acorn.R2A2Cap.getB32 rec.params.bg i)),
+       Conversion.widen (Acorn.Cslu.admitCsluOp Acorn.Cslu.defaultCsluOps
+        (Acorn.R2A2Cap.getB32 rec.params.bv i)))
+      fun (zg, zv) k =>
+        let idx := i * cfg.sparseFanIn + k
+        let ch := Acorn.R2A2Cap.getNat rec.wiring.inIdx idx
+        let xk := Acorn.R2A2Cap.getB32 obs ch
+        let next :=
+          if xk == .zero then (zg, zv)
+          else
+            let x64 := Conversion.widen (Acorn.Cslu.admitCsluOp Acorn.Cslu.defaultCsluOps xk)
+            let wg64 := Conversion.widen (Acorn.Cslu.admitCsluOp Acorn.Cslu.defaultCsluOps
+              (Acorn.R2A2Cap.getB32 rec.params.wg idx))
+            let wv64 := Conversion.widen (Acorn.Cslu.admitCsluOp Acorn.Cslu.defaultCsluOps
+              (Acorn.R2A2Cap.getB32 rec.params.wv idx))
+            (zg.add (wg64.mul x64), zv.add (wv64.mul x64))
+        CostedWith.op .sparseForward next).val
+    have hZvEnd : CsluIsZero64 foldRes.2 := hZv cfg.sparseFanIn 0 _ hZv0
+    have hV : CsluIsZero32 (Acorn.Cslu.defaultCsluOps.unitAct .value
+        (Acorn.Cslu.admitCsluOp Acorn.Cslu.defaultCsluOps (Conversion.narrow foldRes.2))) :=
+      csluUnitAct_value_isZero (csluNarrow_isZero64 hZvEnd)
+    have hG := AcornVerif.Intent.CsluImplementation.unitAct32_props
+      (Acorn.Cslu.admitCsluOp Acorn.Cslu.defaultCsluOps (Conversion.narrow foldRes.1))
+    exact csluStep32_isZero_any (hCur i) hG.1 hG.2.1 hG.2.2.1 hV
+  unfold Acorn.Cslu.recForwardCosted Acorn.R2A2Cap.foldNatCosted
+  have hRec : ∀ (rem start : Nat) (acc : Array Binary32 × Array Binary32 × Array Binary32),
+      (∀ j, CsluIsZero32 (Acorn.R2A2Cap.getB32 acc.2.2 j)) →
+      ∀ j, CsluIsZero32 (Acorn.R2A2Cap.getB32 (Acorn.R2A2Cap.foldNatRecCosted rem start acc
+        fun (gs, vs, hs) i =>
+          CostedWith.bind (Acorn.Cslu.recForwardUnitCosted Acorn.Cslu.defaultCsluOps cfg rec obs i)
+            fun (g, v, hNext) =>
+              CostedWith.op .sparseForward (gs.push g, vs.push v, hs.push hNext)).val.2.2 j) := by
+    intro rem
+    induction rem with
+    | zero =>
+      intro start acc hAcc
+      unfold Acorn.R2A2Cap.foldNatRecCosted; rw [CostedWith.op_val]; exact hAcc
+    | succ rem ih =>
+      intro start acc hAcc
+      unfold Acorn.R2A2Cap.foldNatRecCosted
+      rw [CostedWith.charge_val, Acorn.R2A2Cap.costedBind_val, Acorn.R2A2Cap.costedBind_val,
+        CostedWith.op_val]
+      exact ih (start + 1) _
+        (csluGetB32_push_pred acc.2.2 _ hAcc (hUnit start) csluIsZero32_zero)
+  exact hRec cfg.memUnits 0 _ (fun j => by unfold Acorn.R2A2Cap.getB32; simp [csluIsZero32_zero])
+
+private theorem csluForwardBank_isZero_pool1 {w : WireInterface} (state : Acorn.Cslu.CsluState w)
+    (obs hNext : Array Binary32)
+    (hGateB : ∀ u, Acorn.R2A2Cap.getB32 state.sparse.gateB u = .zero)
+    (hGwF : ∀ i, (Acorn.R2A2Cap.getB32 state.cross.gateWMem i).Finite)
+    (hHNext : ∀ j, CsluIsZero32 (Acorn.R2A2Cap.getB32 hNext j)) :
+    ∀ u, state.cfg.baseCfg.bankSize / 2 ≤ u →
+      CsluIsZero32 (Acorn.R2A2Cap.getB32
+        (Acorn.Cslu.forwardBankCsluCosted Acorn.Cslu.defaultCsluOps state obs hNext).val.1 u) := by
+  have hAd0 : Acorn.Cslu.admitCsluOp Acorn.Cslu.defaultCsluOps Binary32.zero = .zero := by
+    unfold Acorn.Cslu.admitCsluOp Acorn.Cslu.defaultCsluOps; decide
+  have hW0 : Conversion.widen Binary32.zero = PortableTrig.zero64 := by decide
+  have hPool1 : ∀ u, CsluIsZero32
+      (Acorn.Cslu.forwardPool1UnitCosted Acorn.Cslu.defaultCsluOps state.cfg state.sparse
+        state.cross obs hNext u).val.1 := by
+    intro u
+    unfold Acorn.Cslu.forwardPool1UnitCosted
+    simp only [Acorn.R2A2Cap.costedBind_val, CostedWith.op_val, hGateB u, hAd0, hW0]
+    have hQ64 := csluDotWide_isZero_split state.cross.gateWMem hNext state.cfg.memUnits
+      ((u - state.cfg.baseCfg.bankSize / 2) * state.cfg.memUnits) PortableTrig.zero64
+      csluIsZero64_zero (fun i _ => Or.inr ⟨hGwF _, hHNext i⟩)
+    have hQ := csluNarrow_isZero64 hQ64
+    unfold Acorn.R2A2Cap.sparseUnit32
+    dsimp only
+    have hBi : ∀ (p q : Binary32), CsluIsZero32 q →
+        CsluIsZero32 (Acorn.R2A2Cap.admit32
+          ((Portable.tanh (Acorn.R2A2Cap.admit32 p)).mul
+            (Portable.tanh (Acorn.R2A2Cap.admit32 q)))) := fun p q hq => by
+      have hMul := csluMul32_isZero_right
+        (AcornVerif.PortableActivationError.tanh_finite _
+          (AcornVerif.Intent.R2A2CapImplementation.admit32_finite p))
+        (csluTanh_isZero hq)
+      rw [AcornVerif.Intent.R2A2CapImplementation.admit32_of_finite _ hMul.1]
+      exact hMul
+    exact hBi _ _ hQ
+  unfold Acorn.Cslu.forwardBankCsluCosted Acorn.R2A2Cap.foldNatCosted
+  have hRec : ∀ (rem start : Nat) (acc : Array Binary32 × Array Binary32 × Array Binary32),
+      acc.1.size = start →
+      (∀ u, state.cfg.baseCfg.bankSize / 2 ≤ u →
+        CsluIsZero32 (Acorn.R2A2Cap.getB32 acc.1 u)) →
+      ∀ u, state.cfg.baseCfg.bankSize / 2 ≤ u →
+        CsluIsZero32 (Acorn.R2A2Cap.getB32 (Acorn.R2A2Cap.foldNatRecCosted rem start acc
+          fun (fs, ps, qs) u =>
+            CostedWith.bind
+              (CostedWith.ite (decide (u < state.cfg.baseCfg.bankSize / 2))
+                (fun _ => Acorn.Cslu.forwardPool0UnitCosted Acorn.Cslu.defaultCsluOps
+                  state.cfg state.sparse obs u)
+                (fun _ => Acorn.Cslu.forwardPool1UnitCosted Acorn.Cslu.defaultCsluOps
+                  state.cfg state.sparse state.cross obs hNext u))
+              fun (f, p, q) =>
+                CostedWith.op .sparseForward (fs.push f, ps.push p, qs.push q)).val.1 u) := by
+    intro rem
+    induction rem with
+    | zero =>
+      intro start acc _ hAcc
+      unfold Acorn.R2A2Cap.foldNatRecCosted; rw [CostedWith.op_val]; exact hAcc
+    | succ rem ih =>
+      intro start acc hSz hAcc
+      unfold Acorn.R2A2Cap.foldNatRecCosted
+      rw [CostedWith.charge_val, Acorn.R2A2Cap.costedBind_val, Acorn.R2A2Cap.costedBind_val,
+        CostedWith.ite_val, CostedWith.op_val]
+      apply ih (start + 1) _ (by simp [hSz])
+      have hPush : ∀ (v : Binary32),
+          (state.cfg.baseCfg.bankSize / 2 ≤ start → CsluIsZero32 v) →
+          ∀ u, state.cfg.baseCfg.bankSize / 2 ≤ u →
+            CsluIsZero32 (Acorn.R2A2Cap.getB32 (acc.1.push v) u) := fun v hv u hu => by
+        unfold Acorn.R2A2Cap.getB32
+        by_cases hLt : u < (acc.1.push v).size
+        · rw [dite_eq_left hLt]
+          rw [Array.size_push] at hLt
+          by_cases hOld : u < acc.1.size
+          · rw [Array.getElem_push_lt hOld]
+            have hI := hAcc u hu
+            unfold Acorn.R2A2Cap.getB32 at hI
+            simpa only [dite_eq_left hOld] using hI
+          · have hEq : u = acc.1.size := by omega
+            subst hEq
+            rw [Array.getElem_push_eq]
+            exact hv (by omega)
+        · rw [dite_eq_right hLt]
+          exact csluIsZero32_zero
+      refine hPush _ fun hGe => ?_
+      have hNotLt : decide (start < state.cfg.baseCfg.bankSize / 2) = false :=
+        decide_eq_false (by omega)
+      rw [hNotLt]
+      exact hPool1 start
+  exact hRec state.cfg.baseCfg.bankSize 0 _ rfl
+    (fun u _ => by unfold Acorn.R2A2Cap.getB32; simp [csluIsZero32_zero])
+
+private theorem csluEvalQValues_isZero_anyObs {w : WireInterface} (state : Acorn.Cslu.CsluState w)
+    (obs feats hNext : Array Binary32)
+    (hBias : ∀ a, Acorn.R2A2Cap.getB32 state.head.wBias a = .zero)
+    (hWLin : ∀ i, Acorn.R2A2Cap.getB32 state.head.wLin i = .zero)
+    (hWNlP0 : ∀ a u, u < state.cfg.baseCfg.bankSize / 2 →
+      Acorn.R2A2Cap.getB32 state.head.wNl (a * state.cfg.baseCfg.bankSize + u) = .zero)
+    (hWNlF : ∀ i, (Acorn.R2A2Cap.getB32 state.head.wNl i).Finite)
+    (hFeatsP1 : ∀ u, state.cfg.baseCfg.bankSize / 2 ≤ u →
+      CsluIsZero32 (Acorn.R2A2Cap.getB32 feats u))
+    (hWMemF : ∀ i, (Acorn.R2A2Cap.getB32 state.memHead.wMem i).Finite)
+    (hHNext : ∀ j, CsluIsZero32 (Acorn.R2A2Cap.getB32 hNext j)) :
+    ∀ idx, CsluIsZero32 (Acorn.R2A2Cap.getB32
+      (Acorn.Cslu.evalQValuesCsluCosted Acorn.Cslu.defaultCsluOps
+        state obs feats hNext).val idx) := by
+  have hAd0 : Acorn.Cslu.admitCsluOp Acorn.Cslu.defaultCsluOps Binary32.zero = .zero := by
+    unfold Acorn.Cslu.admitCsluOp Acorn.Cslu.defaultCsluOps; decide
+  have hW0 : Conversion.widen Binary32.zero = PortableTrig.zero64 := by decide
+  unfold Acorn.Cslu.evalQValuesCsluCosted Acorn.R2A2Cap.foldNatCosted
+  have hRec : ∀ (rem start : Nat) (acc : Array Binary32),
+      (∀ idx, CsluIsZero32 (Acorn.R2A2Cap.getB32 acc idx)) →
+      ∀ idx, CsluIsZero32 (Acorn.R2A2Cap.getB32 (Acorn.R2A2Cap.foldNatRecCosted rem start acc
+        fun out a =>
+          let q0 := Conversion.widen (Acorn.Cslu.admitCsluOp Acorn.Cslu.defaultCsluOps
+            (Acorn.R2A2Cap.getB32 state.head.wBias a))
+          CostedWith.bind
+            (Acorn.Cslu.dotWideCosted state.head.wLin obs state.cfg.baseCfg.obsDim
+              (a * state.cfg.baseCfg.obsDim) q0) fun q1 =>
+            CostedWith.bind
+              (Acorn.Cslu.dotWideCosted state.head.wNl feats state.cfg.baseCfg.bankSize
+                (a * state.cfg.baseCfg.bankSize) q1) fun q2 =>
+              CostedWith.bind
+                (Acorn.Cslu.dotWideCosted state.memHead.wMem hNext state.cfg.memUnits
+                  (a * state.cfg.memUnits) q2) fun q3 =>
+                CostedWith.op .readoutDot
+                  (out.push (Acorn.Cslu.admitCsluOp Acorn.Cslu.defaultCsluOps
+                    (Conversion.narrow q3)))).val idx) := by
+    intro rem
+    induction rem with
+    | zero =>
+      intro start acc hAcc
+      unfold Acorn.R2A2Cap.foldNatRecCosted; rw [CostedWith.op_val]; exact hAcc
+    | succ rem ih =>
+      intro start acc hAcc
+      unfold Acorn.R2A2Cap.foldNatRecCosted
+      rw [CostedWith.charge_val, Acorn.R2A2Cap.costedBind_val]
+      simp only [Acorn.R2A2Cap.costedBind_val, CostedWith.op_val, hBias start, hAd0, hW0]
+      have hQ1 := csluDotWide_isZero_split state.head.wLin obs state.cfg.baseCfg.obsDim
+        (start * state.cfg.baseCfg.obsDim) PortableTrig.zero64 csluIsZero64_zero
+        (fun i _ => Or.inl (hWLin _))
+      have hQ2 := csluDotWide_isZero_split state.head.wNl feats state.cfg.baseCfg.bankSize
+        (start * state.cfg.baseCfg.bankSize) _ hQ1 (fun u _ => by
+          by_cases hU : u < state.cfg.baseCfg.bankSize / 2
+          · exact Or.inl (hWNlP0 start u hU)
+          · exact Or.inr ⟨hWNlF _, hFeatsP1 u (Nat.not_lt.mp hU)⟩)
+      have hQ3 := csluDotWide_isZero_split state.memHead.wMem hNext state.cfg.memUnits
+        (start * state.cfg.memUnits) _ hQ2 (fun i _ => Or.inr ⟨hWMemF _, hHNext i⟩)
+      exact ih (start + 1) _
+        (csluGetB32_push_pred acc _ hAcc (csluNarrow_isZero64 hQ3) csluIsZero32_zero)
+  exact hRec w.iface.maxActions.word.toNat 0 _
+    (fun idx => by unfold Acorn.R2A2Cap.getB32; simp [csluIsZero32_zero])
+
+private theorem csluInitBalancedCol_preserves_other_col (ops : Acorn.Cslu.CsluOps)
+    (mat : Array Binary32) (stride col actCount : Nat) (scale : Binary32)
+    (rng : Acorn.Rng.Xoshiro256) (a col' : Nat)
+    (hCol : col < stride) (hCol' : col' < stride) (hNe : col' ≠ col) :
+    Acorn.R2A2Cap.getB32 (Acorn.Cslu.initBalancedCol ops mat stride col actCount scale rng).1
+      (a * stride + col') = Acorn.R2A2Cap.getB32 mat (a * stride + col') := by
+  have hSetNe : ∀ (arr : Array Binary32) (a' : Nat) (v : Binary32),
+      Acorn.R2A2Cap.getB32 (Acorn.R2A2Cap.setB32 arr (a' * stride + col) v) (a * stride + col') =
+        Acorn.R2A2Cap.getB32 arr (a * stride + col') := by
+    intro arr a' v
+    have hIdxNe : a * stride + col' ≠ a' * stride + col := by
+      intro hEq
+      have hMod := congrArg (· % stride) hEq
+      rw [Nat.mul_add_mod_self_right, Nat.mul_add_mod_self_right,
+        Nat.mod_eq_of_lt hCol', Nat.mod_eq_of_lt hCol] at hMod
+      exact hNe hMod
+    unfold Acorn.R2A2Cap.setB32 Acorn.R2A2Cap.getB32
+    split
+    · rename_i hLt
+      by_cases h2 : a * stride + col' < arr.size
+      · have h2' : a * stride + col' < (arr.set (a' * stride + col) v hLt).size := by
+          rw [Array.size_set]; exact h2
+        rw [dite_eq_left h2', dite_eq_left h2, Array.getElem_set_ne hLt h2 (Ne.symm hIdxNe)]
+      · have h2' : ¬ a * stride + col' < (arr.set (a' * stride + col) v hLt).size := by
+          rw [Array.size_set]; exact h2
+        rw [dite_eq_right h2', dite_eq_right h2]
+    · rfl
+  unfold Acorn.Cslu.initBalancedCol Acorn.R2A2Cap.foldNat
+  have hLoop1 : ∀ (rem start : Nat) (st : Array Binary32 × Binary64 × Acorn.Rng.Xoshiro256),
+      Acorn.R2A2Cap.getB32 (Acorn.R2A2Cap.foldNatRec rem start st fun (arr, s, r) a' =>
+        let (v, r1) := Acorn.Cslu.unifWeight ops scale r
+        (Acorn.R2A2Cap.setB32 arr (a' * stride + col) v, s.add (Conversion.widen v), r1)).1
+        (a * stride + col') = Acorn.R2A2Cap.getB32 st.1 (a * stride + col') := by
+    intro rem
+    induction rem with
+    | zero => intro start st; rfl
+    | succ rem ih =>
+      intro start st
+      unfold Acorn.R2A2Cap.foldNatRec
+      dsimp only
+      rw [ih (start + 1)]
+      exact hSetNe st.1 start _
+  have hLoop2 : ∀ (rem start : Nat) (mean64 : Binary64) (arr : Array Binary32),
+      Acorn.R2A2Cap.getB32 (Acorn.R2A2Cap.foldNatRec rem start arr fun arr a' =>
+        let idx := a' * stride + col
+        let v := Conversion.narrow ((Conversion.widen (Acorn.R2A2Cap.getB32 arr idx)).sub mean64)
+        Acorn.R2A2Cap.setB32 arr idx (Acorn.Cslu.admitCsluOp ops v)) (a * stride + col') =
+        Acorn.R2A2Cap.getB32 arr (a * stride + col') := by
+    intro rem
+    induction rem with
+    | zero => intro start mean64 arr; rfl
+    | succ rem ih =>
+      intro start mean64 arr
+      unfold Acorn.R2A2Cap.foldNatRec
+      dsimp only
+      rw [ih (start + 1)]
+      exact hSetNe arr start _
+  dsimp only
+  rw [hLoop2 actCount 0 _ _, hLoop1 actCount 0 (mat, PortableTrig.zero64, rng)]
+
+private theorem csluInitPool1WNl_preserves_pool0 (ops : Acorn.Cslu.CsluOps)
+    (hd : Acorn.R2A2Cap.ReadoutParams) (cfg : Acorn.Cslu.Config) (actCount : Nat)
+    (rng : Acorn.Rng.Xoshiro256) (a u : Nat)
+    (hBank : cfg.baseCfg.bankSize = 64) (hU : u < 32) :
+    Acorn.R2A2Cap.getB32 (Acorn.Cslu.initPool1WNl ops hd cfg actCount rng).1.wNl
+      (a * cfg.baseCfg.bankSize + u) =
+      Acorn.R2A2Cap.getB32 hd.wNl (a * cfg.baseCfg.bankSize + u) := by
+  unfold Acorn.Cslu.initPool1WNl Acorn.R2A2Cap.foldNat
+  have hLoop : ∀ (rem start : Nat) (st : Array Binary32 × Acorn.Rng.Xoshiro256),
+      start + rem = cfg.baseCfg.bankSize / 2 →
+      Acorn.R2A2Cap.getB32 (Acorn.R2A2Cap.foldNatRec rem start st fun (arr, r) pu =>
+        Acorn.Cslu.initBalancedCol ops arr cfg.baseCfg.bankSize
+          (cfg.baseCfg.bankSize / 2 + pu) actCount Acorn.Cslu.defaultWnlScale r).1
+        (a * cfg.baseCfg.bankSize + u) =
+      Acorn.R2A2Cap.getB32 st.1 (a * cfg.baseCfg.bankSize + u) := by
+    intro rem
+    induction rem with
+    | zero => intro start st _; rfl
+    | succ rem ih =>
+      intro start st hSum
+      unfold Acorn.R2A2Cap.foldNatRec
+      dsimp only
+      rw [ih (start + 1) _ (by omega)]
+      exact csluInitBalancedCol_preserves_other_col ops st.1 cfg.baseCfg.bankSize
+        (cfg.baseCfg.bankSize / 2 + start) actCount Acorn.Cslu.defaultWnlScale st.2 a u
+        (by omega) (by omega) (by omega)
+  exact hLoop (cfg.baseCfg.bankSize / 2) 0 (hd.wNl, rng) (Nat.zero_add _)
+
+private theorem csluRunBankGtPool_early {w : WireInterface} (state : Acorn.Cslu.CsluState w)
+    (uStart count : Nat) (accrual : Binary32) (isCross : Bool)
+    (hLt : state.stepCount < state.cfg.baseCfg.maturity) (hAcc : accrual = .zero) :
+    (Acorn.Cslu.runBankGtPoolCosted Acorn.Cslu.defaultCsluOps state uStart count accrual
+      isCross).val = (state, .zero, none) := by
+  unfold Acorn.Cslu.runBankGtPoolCosted
+  dsimp only
+  have hNotGe : ¬ state.cfg.baseCfg.maturity ≤ state.stepCount := Nat.not_le.mpr hLt
+  have hAd0 : Acorn.Cslu.admitNonneg32 Binary32.zero = .zero := by decide
+  have hZLt1 : Binary32.zero.less Binary32.one = true := by decide
+  rw [ite_eq_right hNotGe, hAcc, hAd0, CostedWith.ite_val, ite_eq_left hZLt1, CostedWith.op_val]
+
+private theorem csluStepPostLearn_early_any {w : WireInterface} (st2 : Acorn.Cslu.CsluState w)
+    (obs fwdG fwdV fwdHNext feats pPre qPre : Array Binary32)
+    (act : Fin w.iface.maxActions.word.toNat) (qAct : Binary32)
+    (hCfg : st2.cfg = Acorn.Cslu.Config.forWire w)
+    (hStepLt : st2.stepCount + 1 < 128)
+    (hP0 : st2.gtAccrualP0 = .zero) (hP1 : st2.gtAccrualP1 = .zero) :
+    let out := (Acorn.Cslu.stepCorePostLearnCosted Acorn.Cslu.defaultCsluOps
+      Acorn.Cslu.defaultProposerOps w st2 obs fwdG fwdV fwdHNext feats pPre qPre act qAct).val.2
+    out.cfg = st2.cfg ∧ out.head = st2.head ∧ out.memHead = st2.memHead ∧
+      out.sparse = st2.sparse ∧ out.cross = st2.cross ∧ out.mem.params = st2.mem.params ∧
+      out.mem.dyn.hCur = fwdHNext ∧ out.sigmaR = st2.sigmaR ∧
+      out.gtAccrualP0 = .zero ∧ out.gtAccrualP1 = .zero ∧
+      out.stepCount = st2.stepCount + 1 ∧
+      ∃ pr1, out.prev = some pr1 ∧ pr1.base.qVal = qAct := by
+  unfold Acorn.Cslu.stepCorePostLearnCosted
+  simp only [Acorn.R2A2Cap.costedBind_val, CostedWith.op_val]
+  have hRecPar : (Acorn.Cslu.recAdvanceTracesCosted Acorn.Cslu.defaultCsluOps st2.cfg st2.mem
+      obs fwdG fwdV fwdHNext).val.params = st2.mem.params ∧
+    (Acorn.Cslu.recAdvanceTracesCosted Acorn.Cslu.defaultCsluOps st2.cfg st2.mem
+      obs fwdG fwdV fwdHNext).val.dyn.hCur = fwdHNext := by
+    unfold Acorn.Cslu.recAdvanceTracesCosted
+    simp only [Acorn.R2A2Cap.costedBind_val, CostedWith.op_val]
+    exact ⟨trivial, trivial⟩
+  set rec3 := (Acorn.Cslu.recAdvanceTracesCosted Acorn.Cslu.defaultCsluOps st2.cfg st2.mem
+    obs fwdG fwdV fwdHNext).val
+  set gBcast := (Acorn.Cslu.pickGBcastCosted st2.cfg rec3.dyn.recUtil fwdG).val
+  set prop3 := (Acorn.Cslu.proposerAdvanceTracesCosted Acorn.Cslu.defaultCsluOps st2.cfg
+    st2.prop obs gBcast).val
+  set stats3 := (Acorn.Cslu.updateBankUtilitiesCsluCosted st2.cfg w.iface.maxActions.word.toNat
+    st2.head.wNl feats rec3.dyn.hCur st2.stats).val
+  set st3 : Acorn.Cslu.CsluState w :=
+    { st2 with mem := rec3, prop := prop3, stats := stats3, stepCount := st2.stepCount + 1 }
+  have hMat : st3.stepCount < st3.cfg.baseCfg.maturity := by
+    change st2.stepCount + 1 < st2.cfg.baseCfg.maturity
+    rw [hCfg]; change st2.stepCount + 1 < 400; omega
+  rw [csluRunBankGtPool_early st3 0 (st3.cfg.baseCfg.bankSize / 2) st3.gtAccrualP0 false hMat hP0]
+  dsimp only
+  rw [csluRunBankGtPool_early { st3 with gtAccrualP0 := .zero }
+    (st3.cfg.baseCfg.bankSize / 2) (st3.cfg.baseCfg.bankSize - st3.cfg.baseCfg.bankSize / 2)
+    st3.gtAccrualP1 true hMat hP1]
+  dsimp only
+  set st5 : Acorn.Cslu.CsluState w := { st3 with gtAccrualP0 := .zero, gtAccrualP1 := .zero }
+  have hS6 :
+      let out := (Acorn.Cslu.recSlotAndCrossGtStepCosted Acorn.Cslu.defaultProposerOps st5).val
+      out.cfg = st5.cfg ∧ out.head = st5.head ∧ out.memHead = st5.memHead ∧
+        out.sparse = st5.sparse ∧ out.cross = st5.cross ∧ out.mem.params = st5.mem.params ∧
+        out.mem.dyn = st5.mem.dyn ∧ out.sigmaR = st5.sigmaR ∧
+        out.gtAccrualP0 = st5.gtAccrualP0 ∧ out.gtAccrualP1 = st5.gtAccrualP1 ∧
+        out.stepCount = st5.stepCount := by
+    unfold Acorn.Cslu.recSlotAndCrossGtStepCosted
+    have hDec : decide (st5.stepCount % 128 = 0) = false :=
+      decide_eq_false (by change (st2.stepCount + 1) % 128 ≠ 0; omega)
+    dsimp only
+    rw [Acorn.R2A2Cap.costedBind_val, CostedWith.ite_val, ite_eq_right (by rw [hDec]; decide),
+      CostedWith.op_val]
+    exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+  set st6 := (Acorn.Cslu.recSlotAndCrossGtStepCosted Acorn.Cslu.defaultProposerOps st5).val
+  have hDynHCur : (Acorn.Cslu.updateRecUnitStatsCosted st6.cfg w.iface.maxActions.word.toNat
+      st6.mem st6.memHead.wMem st6.head.wNl st6.cross.gateWMem).val.hCur = st6.mem.dyn.hCur := by
+    unfold Acorn.Cslu.updateRecUnitStatsCosted
+    simp only [Acorn.R2A2Cap.costedBind_val, CostedWith.op_val]
+  have hS7Eq : (Acorn.Cslu.recUnitGtStepCosted Acorn.Cslu.defaultCsluOps st6).val =
+      { st6 with
+        mem := { st6.mem with
+          dyn := (Acorn.Cslu.updateRecUnitStatsCosted st6.cfg w.iface.maxActions.word.toNat
+            st6.mem st6.memHead.wMem st6.head.wNl st6.cross.gateWMem).val } } := by
+    unfold Acorn.Cslu.recUnitGtStepCosted
+    have hDec : decide (6000 ≤ st6.stepCount ∧ st6.stepCount % 2500 = 0) = false :=
+      decide_eq_false (by
+        rw [hS6.2.2.2.2.2.2.2.2.2.2]
+        change ¬ (6000 ≤ st2.stepCount + 1 ∧ _); omega)
+    rw [Acorn.R2A2Cap.costedBind_val, CostedWith.ite_val, ite_eq_right (by rw [hDec]; decide),
+      CostedWith.op_val]
+  rw [hS7Eq]
+  exact ⟨hS6.1, hS6.2.1, hS6.2.2.1, hS6.2.2.2.1, hS6.2.2.2.2.1,
+    hS6.2.2.2.2.2.1.trans hRecPar.1,
+    hDynHCur.trans ((congrArg Acorn.Cslu.RecDyn.hCur hS6.2.2.2.2.2.2.1).trans hRecPar.2),
+    hS6.2.2.2.2.2.2.2.1, hS6.2.2.2.2.2.2.2.2.1, hS6.2.2.2.2.2.2.2.2.2.1,
+    hS6.2.2.2.2.2.2.2.2.2.2, _, rfl, rfl⟩
+
+set_option maxRecDepth 8192 in
+private theorem csluTwoStepBias_eval :
+    let bInit := ((Acorn.R2A2Cap.admit32 (Portable.ln Acorn.R2A2Cap.defaultAlphaInitBias)).add
+      (Acorn.R2A2Cap.admit32 .zero)).saturate
+      Acorn.R2A2Cap.defaultBetaMin (Portable.ln Acorn.R2A2Cap.defaultEtaBias)
+    let b0 := ((Acorn.R2A2Cap.admit32 bInit).add (Acorn.R2A2Cap.admit32 .zero)).saturate
+      Acorn.R2A2Cap.defaultBetaMin (Portable.ln Acorn.R2A2Cap.defaultEtaBias)
+    let a0 := Acorn.R2A2Cap.stepSize32 b0
+    let eff :=
+      if Acorn.R2A2Cap.defaultEtaBias.less a0 then
+        Acorn.R2A2Cap.admit32
+          (a0.mul (Acorn.R2A2Cap.admit32 (Acorn.R2A2Cap.defaultEtaBias.div a0)))
+      else a0
+    (Binary32.zero.add (eff.mul Binary32.one)).saturate
+      Acorn.R2A2Cap.defaultWeightBound.negate Acorn.R2A2Cap.defaultWeightBound =
+    Acorn.R2A2Cap.twoStepBiasNewConst := by
+  decide
+
+private theorem csluLearnFromPrev_wBias_any {w : WireInterface} (state : Acorn.Cslu.CsluState w)
+    (pr : Acorn.Cslu.CsluPrevRecord w.iface.maxActions.word.toNat) (qAct : Binary32)
+    (hCfg : state.cfg = Acorn.Cslu.Config.forWire w)
+    (hBeta : Acorn.R2A2Cap.getB32 state.head.betaBias pr.base.action.val =
+      Acorn.R2A2Cap.updateBeta32 (Acorn.Cslu.Config.forWire w).baseCfg .bias
+        (Portable.ln Acorn.R2A2Cap.defaultAlphaInitBias) .zero)
+    (hH : Acorn.R2A2Cap.getB32 state.head.hBias pr.base.action.val = .zero)
+    (hV : Acorn.R2A2Cap.getB32 state.head.vBias pr.base.action.val = .zero)
+    (hW : Acorn.R2A2Cap.getB32 state.head.wBias pr.base.action.val = .zero)
+    (hQA : CsluIsZero32 qAct) (hQV : CsluIsZero32 pr.base.qVal) :
+    (Acorn.Cslu.learnFromPrevCsluCosted Acorn.Cslu.defaultCsluOps Acorn.Cslu.defaultProposerOps
+      state pr Binary32.one qAct).val.head.wBias =
+      Acorn.R2A2Cap.setB32 state.head.wBias pr.base.action.val
+        Acorn.R2A2Cap.twoStepBiasNewConst := by
+  have hTd : (Acorn.Cslu.admitCsluOp Acorn.Cslu.defaultCsluOps
+      (Binary32.one.add (((Acorn.Cslu.Config.forWire w).baseCfg.gamma.mul qAct).sub
+        pr.base.qVal))).project Acorn.Cslu.defaultTdClip = Binary32.one := by
+    change (Acorn.R2A2Cap.admit32
+      (Binary32.one.add ((Acorn.R2A2Cap.defaultGamma.mul qAct).sub pr.base.qVal))).project
+      Acorn.Cslu.defaultTdClip = Binary32.one
+    rcases AcornVerif.Intent.CsluImplementation.Internal.zero_or_negZero_of_numerical_eq_zero
+      qAct hQA.1 hQA.2 with h1 | h1 <;>
+    rcases AcornVerif.Intent.CsluImplementation.Internal.zero_or_negZero_of_numerical_eq_zero
+      pr.base.qVal hQV.1 hQV.2 with h2 | h2 <;>
+    (rw [h1, h2]; decide)
+  have hDb : Acorn.R2A2Cap.computeDb
+      (Acorn.Cslu.r2a2OpsFor Acorn.Cslu.defaultCsluOps (Acorn.Cslu.Config.forWire w))
+      (Acorn.Cslu.Config.forWire w).baseCfg Binary32.one Binary32.one .zero .zero =
+      (.zero, .zero) := by
+    have hBase :
+        (Acorn.Cslu.Config.forWire w).baseCfg.lambdaV = Acorn.R2A2Cap.defaultLambdaV ∧
+        (Acorn.Cslu.Config.forWire w).baseCfg.oneMinusLambdaV =
+          Acorn.R2A2Cap.defaultOneMinusLambdaV ∧
+        (Acorn.Cslu.Config.forWire w).baseCfg.normMin = Acorn.R2A2Cap.defaultNormMin ∧
+        (Acorn.Cslu.Config.forWire w).baseCfg.metaStep = Acorn.R2A2Cap.defaultMetaStep ∧
+        (Acorn.Cslu.Config.forWire w).baseCfg.itoKappa = Acorn.R2A2Cap.defaultItoKappa :=
+      ⟨rfl, rfl, rfl, rfl, rfl⟩
+    unfold Acorn.R2A2Cap.computeDb Acorn.R2A2Cap.maxEmaUpdate Acorn.R2A2Cap.maxEmaNorm
+      Acorn.R2A2Cap.admitOp Acorn.Cslu.r2a2OpsFor
+    dsimp only [Acorn.Cslu.defaultCsluOps]
+    rw [hBase.1, hBase.2.1, hBase.2.2.1, hBase.2.2.2.1, hBase.2.2.2.2]
+    decide
+  have hBMin : (Acorn.Cslu.Config.forWire w).baseCfg.betaMin = Acorn.R2A2Cap.defaultBetaMin := rfl
+  have hBMax : (Acorn.Cslu.Config.forWire w).baseCfg.betaMaxOf .bias =
+      Portable.ln Acorn.R2A2Cap.defaultEtaBias :=
+    AcornVerif.Intent.R2A2CapImplementation.Internal.forWire_betaMaxOf_bias w
+  have hBetaEq : ∀ x y,
+      Acorn.R2A2Cap.updateBeta32 (Acorn.Cslu.Config.forWire w).baseCfg .bias x y =
+      ((Acorn.R2A2Cap.admit32 x).add (Acorn.R2A2Cap.admit32 y)).saturate
+        Acorn.R2A2Cap.defaultBetaMin (Portable.ln Acorn.R2A2Cap.defaultEtaBias) := by
+    intro x y; unfold Acorn.R2A2Cap.updateBeta32; rw [hBMin, hBMax]
+  unfold Acorn.Cslu.learnFromPrevCsluCosted Acorn.Cslu.updateReadoutCsluCosted
+  simp only [Acorn.R2A2Cap.costedBind_val, CostedWith.op_val, hCfg, hTd, hBeta, hH, hV, hW,
+    hDb, hBetaEq]
+  have hAd : ∀ x : Binary32,
+      Acorn.Cslu.admitCsluOp Acorn.Cslu.defaultCsluOps x = Acorn.R2A2Cap.admit32 x := fun _ => rfl
+  have hWb : (Acorn.Cslu.Config.forWire w).baseCfg.weightBound =
+      Acorn.R2A2Cap.defaultWeightBound := rfl
+  have hEb : (Acorn.Cslu.Config.forWire w).baseCfg.etaBias = Acorn.R2A2Cap.defaultEtaBias := rfl
+  simp only [hAd, hWb, hEb]
+  refine congrArg (Acorn.R2A2Cap.setB32 state.head.wBias pr.base.action.val) ?_
+  rw [apply_ite Prod.snd]
+  exact csluTwoStepBias_eval
+
+private theorem csluInitialWith_fields_any (ops : Acorn.Cslu.CsluOps) (w : WireInterface)
+    (cfg : Acorn.Cslu.Config) (seed : UInt64) :
+    let s0 := Acorn.Cslu.CsluState.initialWith ops w cfg seed
+    s0.stepCount = 0 ∧
+    s0.prev = none ∧
+    s0.gtAccrualP0 = .zero ∧
+    s0.gtAccrualP1 = .zero ∧
+    s0.sigmaR = .zero ∧
+    s0.mem.params.bv = Array.replicate cfg.memUnits .zero ∧
+    s0.mem.params.wv = Array.replicate (cfg.memUnits * cfg.sparseFanIn) .zero ∧
+    s0.mem.dyn.hCur = Array.replicate cfg.memUnits .zero ∧
+    s0.sparse.gateB = Array.replicate cfg.baseCfg.bankSize .zero ∧
+    s0.head.wLin = Array.replicate (w.iface.maxActions.word.toNat * cfg.baseCfg.obsDim) .zero ∧
+    s0.head.wBias = Array.replicate w.iface.maxActions.word.toNat .zero ∧
+    s0.head.hBias = Array.replicate w.iface.maxActions.word.toNat .zero ∧
+    s0.head.vBias = Array.replicate w.iface.maxActions.word.toNat .zero ∧
+    s0.head.betaBias = Array.replicate w.iface.maxActions.word.toNat
+      (Acorn.R2A2Cap.updateBetaOp (Acorn.Cslu.r2a2OpsFor ops cfg) cfg.baseCfg .bias
+        (Portable.ln cfg.baseCfg.alphaInitBias) .zero) :=
+  ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+
+private theorem csluStep_twoStep_step0_any (w : WireInterface) (c0 : Acorn.Cslu.WireState w)
+    (p0 : PolyPercept w.iface)
+    (hc0Cfg : c0.cfg = Acorn.Cslu.Config.forWire w)
+    (hc0Step : c0.stepCount = 0)
+    (hc0Prev : c0.prev = none)
+    (hc0P0 : c0.gtAccrualP0 = .zero)
+    (hc0P1 : c0.gtAccrualP1 = .zero)
+    (hc0Sig : c0.sigmaR = .zero)
+    (hc0Bv : ∀ i, Acorn.R2A2Cap.getB32 c0.mem.params.bv i = .zero)
+    (hc0Wv : ∀ i, Acorn.R2A2Cap.getB32 c0.mem.params.wv i = .zero)
+    (hc0HCur : ∀ i, CsluIsZero32 (Acorn.R2A2Cap.getB32 c0.mem.dyn.hCur i))
+    (hc0GateB : ∀ u, Acorn.R2A2Cap.getB32 c0.sparse.gateB u = .zero)
+    (hc0WBias : ∀ a, Acorn.R2A2Cap.getB32 c0.head.wBias a = .zero)
+    (hc0WLin : ∀ i, Acorn.R2A2Cap.getB32 c0.head.wLin i = .zero)
+    (hc0WNlP0 : ∀ a u, u < c0.cfg.baseCfg.bankSize / 2 →
+      Acorn.R2A2Cap.getB32 c0.head.wNl (a * c0.cfg.baseCfg.bankSize + u) = .zero)
+    (hc0WNlF : ∀ i, (Acorn.R2A2Cap.getB32 c0.head.wNl i).Finite)
+    (hc0WMemF : ∀ i, (Acorn.R2A2Cap.getB32 c0.memHead.wMem i).Finite)
+    (hc0GwF : ∀ i, (Acorn.R2A2Cap.getB32 c0.cross.gateWMem i).Finite) :
+    let c1 := (Acorn.Cslu.csluStep w c0 p0).2
+    c1.cfg = Acorn.Cslu.Config.forWire w ∧ c1.head = c0.head ∧ c1.memHead = c0.memHead ∧
+      c1.sparse = c0.sparse ∧ c1.cross = c0.cross ∧ c1.mem.params = c0.mem.params ∧
+      (∀ j, CsluIsZero32 (Acorn.R2A2Cap.getB32 c1.mem.dyn.hCur j)) ∧
+      c1.sigmaR = .zero ∧ c1.gtAccrualP0 = .zero ∧ c1.gtAccrualP1 = .zero ∧
+      c1.stepCount = 1 ∧ ∃ pr1, c1.prev = some pr1 ∧ CsluIsZero32 pr1.base.qVal := by
+  dsimp only
+  rw [← Acorn.Cslu.csluStepCosted_val, Acorn.Cslu.csluStepCosted_eq,
+    Acorn.Cslu.csluStepCostedWith_eq]
+  simp only [Acorn.R2A2Cap.costedBind_val, CostedWith.op_val, CostedWith.ite_val,
+    CostedWith.pure_val, Acorn.R2A2Cap.firstLegalCosted_val]
+  unfold Acorn.Cslu.stepCoreCsluCosted
+  simp only [Acorn.R2A2Cap.costedBind_val, CostedWith.ite_val, CostedWith.pure_val,
+    Acorn.R2A2Cap.firstLegalCosted_val]
+  set obs0 := (Acorn.R2A2Cap.encodeObsCosted
+    (Acorn.Cslu.r2a2OpsFor Acorn.Cslu.defaultCsluOps c0.cfg) c0.cfg.baseCfg p0.obs).val
+  set fwdRec0 := (Acorn.Cslu.recForwardCosted Acorn.Cslu.defaultCsluOps c0.cfg c0.mem obs0).val
+  have hH0 := csluRecForward_isZero_anyObs c0.cfg c0.mem obs0 hc0Bv hc0Wv hc0HCur
+  set fwdB0 := (Acorn.Cslu.forwardBankCsluCosted Acorn.Cslu.defaultCsluOps c0 obs0
+    fwdRec0.2.2).val
+  have hF0 := csluForwardBank_isZero_pool1 c0 obs0 fwdRec0.2.2 hc0GateB hc0GwF hH0
+  set qVals0 := (Acorn.Cslu.evalQValuesCsluCosted Acorn.Cslu.defaultCsluOps c0 obs0 fwdB0.1
+    fwdRec0.2.2).val
+  have hQ0 := csluEvalQValues_isZero_anyObs c0 obs0 fwdB0.1 fwdRec0.2.2 hc0WBias hc0WLin
+    hc0WNlP0 hc0WNlF hF0 hc0WMemF hH0
+  set sel0 := (Acorn.R2A2Cap.selectActionRawCosted
+    (Acorn.Cslu.r2a2OpsFor Acorn.Cslu.defaultCsluOps c0.cfg) c0.cfg.baseCfg qVals0
+    p0.available c0.actRng).val
+  set act0 := if p0.available.allowed[sel0.1] = true then sel0.1 else p0.available.firstLegal
+  have hUpd0 : (Acorn.Cslu.stepCoreUpdateCsluCosted Acorn.Cslu.defaultCsluOps
+      Acorn.Cslu.defaultProposerOps w c0 obs0 fwdRec0.1 fwdRec0.2.1 fwdRec0.2.2 fwdB0.1
+      fwdB0.2.1 fwdB0.2.2 act0 (Acorn.R2A2Cap.getB32 qVals0 act0.val) sel0.2
+      (Acorn.Cslu.admitCsluOp Acorn.Cslu.defaultCsluOps p0.reward)).val =
+    (Acorn.Cslu.stepCorePostLearnCosted Acorn.Cslu.defaultCsluOps Acorn.Cslu.defaultProposerOps w
+      { c0 with actRng := sel0.2 } obs0 fwdRec0.1 fwdRec0.2.1 fwdRec0.2.2 fwdB0.1 fwdB0.2.1
+      fwdB0.2.2 act0 (Acorn.R2A2Cap.getB32 qVals0 act0.val)).val := by
+    unfold Acorn.Cslu.stepCoreUpdateCsluCosted
+    rw [Acorn.R2A2Cap.costedBind_val, hc0Prev, CostedWith.pure_val]
+  rw [hUpd0]
+  have hPost0 := csluStepPostLearn_early_any { c0 with actRng := sel0.2 } obs0 fwdRec0.1
+    fwdRec0.2.1 fwdRec0.2.2 fwdB0.1 fwdB0.2.1 fwdB0.2.2 act0
+    (Acorn.R2A2Cap.getB32 qVals0 act0.val) hc0Cfg (by change c0.stepCount + 1 < 128; omega)
+    hc0P0 hc0P1
+  rcases hPost0 with ⟨_, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, pr1, hPr, hQV⟩
+  exact ⟨hc0Cfg, h2, h3, h4, h5, h6, fun j => by rw [h7]; exact hH0 j,
+    h8.trans hc0Sig, h9, h10, h11.trans (by rw [hc0Step]), pr1, hPr, by rw [hQV]; exact hQ0 _⟩
+
+private theorem csluStepUpdate_some_val {w : WireInterface} (s : Acorn.Cslu.CsluState w)
+    (obs fwdG fwdV fwdHNext feats pPre qPre : Array Binary32)
+    (act : Fin w.iface.maxActions.word.toNat) (qAct : Binary32)
+    (rng1 : Acorn.Rng.Xoshiro256) (rew : Binary32)
+    (pr1 : Acorn.Cslu.CsluPrevRecord w.iface.maxActions.word.toNat) (hSome : s.prev = some pr1)
+    (hRn : Acorn.R2A2Cap.applyRewNorm (Acorn.Cslu.r2a2OpsFor Acorn.Cslu.defaultCsluOps s.cfg)
+      s.cfg.baseCfg s.sigmaR rew = (Binary32.one, Binary32.one)) :
+    (Acorn.Cslu.stepCoreUpdateCsluCosted Acorn.Cslu.defaultCsluOps Acorn.Cslu.defaultProposerOps w s
+      obs fwdG fwdV fwdHNext feats pPre qPre act qAct rng1 rew).val =
+    (Acorn.Cslu.stepCorePostLearnCosted Acorn.Cslu.defaultCsluOps Acorn.Cslu.defaultProposerOps w
+      (Acorn.Cslu.learnFromPrevCsluCosted Acorn.Cslu.defaultCsluOps Acorn.Cslu.defaultProposerOps
+        { s with actRng := rng1, sigmaR := Binary32.one } pr1 Binary32.one qAct).val
+      obs fwdG fwdV fwdHNext feats pPre qPre act qAct).val := by
+  unfold Acorn.Cslu.stepCoreUpdateCsluCosted
+  rw [Acorn.R2A2Cap.costedBind_val, hSome]
+  simp only [Acorn.R2A2Cap.costedBind_val, CostedWith.op_val, hRn]
+
+private theorem csluStep_twoStep_step1_any (w : WireInterface) (c1 : Acorn.Cslu.WireState w)
+    (p1 : PolyPercept w.iface) (pr1 : Acorn.Cslu.CsluPrevRecord w.iface.maxActions.word.toNat)
+    (hRew1 : p1.reward = Binary32.one)
+    (hc1Cfg : c1.cfg = Acorn.Cslu.Config.forWire w)
+    (hc1Step : c1.stepCount = 1)
+    (hc1Prev : c1.prev = some pr1)
+    (hc1P0 : c1.gtAccrualP0 = .zero)
+    (hc1P1 : c1.gtAccrualP1 = .zero)
+    (hc1Sig : c1.sigmaR = .zero)
+    (hc1Bv : ∀ i, Acorn.R2A2Cap.getB32 c1.mem.params.bv i = .zero)
+    (hc1Wv : ∀ i, Acorn.R2A2Cap.getB32 c1.mem.params.wv i = .zero)
+    (hc1HCur : ∀ i, CsluIsZero32 (Acorn.R2A2Cap.getB32 c1.mem.dyn.hCur i))
+    (hc1GateB : ∀ u, Acorn.R2A2Cap.getB32 c1.sparse.gateB u = .zero)
+    (hc1WBias : ∀ a, Acorn.R2A2Cap.getB32 c1.head.wBias a = .zero)
+    (hc1HBias : ∀ a, Acorn.R2A2Cap.getB32 c1.head.hBias a = .zero)
+    (hc1VBias : ∀ a, Acorn.R2A2Cap.getB32 c1.head.vBias a = .zero)
+    (hc1BetaBias : Acorn.R2A2Cap.getB32 c1.head.betaBias pr1.base.action.val =
+      Acorn.R2A2Cap.updateBeta32 (Acorn.Cslu.Config.forWire w).baseCfg .bias
+        (Portable.ln Acorn.R2A2Cap.defaultAlphaInitBias) .zero)
+    (hc1WLin : ∀ i, Acorn.R2A2Cap.getB32 c1.head.wLin i = .zero)
+    (hc1WNlP0 : ∀ a u, u < c1.cfg.baseCfg.bankSize / 2 →
+      Acorn.R2A2Cap.getB32 c1.head.wNl (a * c1.cfg.baseCfg.bankSize + u) = .zero)
+    (hc1WNlF : ∀ i, (Acorn.R2A2Cap.getB32 c1.head.wNl i).Finite)
+    (hc1WMemF : ∀ i, (Acorn.R2A2Cap.getB32 c1.memHead.wMem i).Finite)
+    (hc1GwF : ∀ i, (Acorn.R2A2Cap.getB32 c1.cross.gateWMem i).Finite)
+    (hpr1Q : CsluIsZero32 pr1.base.qVal) :
+    (Acorn.Cslu.csluStep w c1 p1).2.head.wBias =
+      Acorn.R2A2Cap.setB32 c1.head.wBias pr1.base.action.val
+        Acorn.R2A2Cap.twoStepBiasNewConst := by
+  rw [← Acorn.Cslu.csluStepCosted_val, Acorn.Cslu.csluStepCosted_eq,
+    Acorn.Cslu.csluStepCostedWith_eq]
+  simp only [Acorn.R2A2Cap.costedBind_val, CostedWith.op_val, CostedWith.ite_val,
+    CostedWith.pure_val, Acorn.R2A2Cap.firstLegalCosted_val]
+  unfold Acorn.Cslu.stepCoreCsluCosted
+  simp only [Acorn.R2A2Cap.costedBind_val, CostedWith.ite_val, CostedWith.pure_val,
+    Acorn.R2A2Cap.firstLegalCosted_val]
+  obtain ⟨obs1, hObs1⟩ : ∃ x, x = (Acorn.R2A2Cap.encodeObsCosted
+    (Acorn.Cslu.r2a2OpsFor Acorn.Cslu.defaultCsluOps c1.cfg) c1.cfg.baseCfg p1.obs).val := ⟨_, rfl⟩
+  rw [← hObs1]
+  obtain ⟨fwdRec1, hFwdRec1⟩ : ∃ x, x =
+    (Acorn.Cslu.recForwardCosted Acorn.Cslu.defaultCsluOps c1.cfg c1.mem obs1).val := ⟨_, rfl⟩
+  rw [← hFwdRec1]
+  have hH1 : ∀ j, CsluIsZero32 (Acorn.R2A2Cap.getB32 fwdRec1.2.2 j) := by
+    rw [hFwdRec1]; exact csluRecForward_isZero_anyObs c1.cfg c1.mem obs1 hc1Bv hc1Wv hc1HCur
+  obtain ⟨fwdB1, hFwdB1⟩ : ∃ x, x =
+    (Acorn.Cslu.forwardBankCsluCosted Acorn.Cslu.defaultCsluOps c1 obs1 fwdRec1.2.2).val := ⟨_, rfl⟩
+  rw [← hFwdB1]
+  have hF1 : ∀ u, c1.cfg.baseCfg.bankSize / 2 ≤ u →
+      CsluIsZero32 (Acorn.R2A2Cap.getB32 fwdB1.1 u) := by
+    rw [hFwdB1]; exact csluForwardBank_isZero_pool1 c1 obs1 fwdRec1.2.2 hc1GateB hc1GwF hH1
+  obtain ⟨qVals1, hQVals1⟩ : ∃ x, x =
+    (Acorn.Cslu.evalQValuesCsluCosted Acorn.Cslu.defaultCsluOps c1 obs1 fwdB1.1
+      fwdRec1.2.2).val := ⟨_, rfl⟩
+  rw [← hQVals1]
+  have hQ1 : ∀ idx, CsluIsZero32 (Acorn.R2A2Cap.getB32 qVals1 idx) := by
+    rw [hQVals1]
+    exact csluEvalQValues_isZero_anyObs c1 obs1 fwdB1.1 fwdRec1.2.2 hc1WBias hc1WLin
+      hc1WNlP0 hc1WNlF hF1 hc1WMemF hH1
+  obtain ⟨sel1, hSel1⟩ : ∃ x, x = (Acorn.R2A2Cap.selectActionRawCosted
+    (Acorn.Cslu.r2a2OpsFor Acorn.Cslu.defaultCsluOps c1.cfg) c1.cfg.baseCfg qVals1
+    p1.available c1.actRng).val := ⟨_, rfl⟩
+  rw [← hSel1]
+  obtain ⟨act1, hAct1⟩ : ∃ x, x =
+    (if p1.available.allowed[sel1.1] = true then sel1.1 else p1.available.firstLegal) := ⟨_, rfl⟩
+  rw [← hAct1]
+  have hAdOne : Acorn.Cslu.admitCsluOp Acorn.Cslu.defaultCsluOps p1.reward = Binary32.one := by
+    rw [hRew1]; unfold Acorn.Cslu.admitCsluOp Acorn.Cslu.defaultCsluOps; decide
+  have hRnOne : Acorn.R2A2Cap.applyRewNorm
+      (Acorn.Cslu.r2a2OpsFor Acorn.Cslu.defaultCsluOps c1.cfg) c1.cfg.baseCfg c1.sigmaR
+      (Acorn.Cslu.admitCsluOp Acorn.Cslu.defaultCsluOps p1.reward) =
+      (Binary32.one, Binary32.one) := by
+    have hOps : ∀ (cfg : Acorn.Cslu.Config) (bCfg : Acorn.R2A2Cap.Config) (s r : Binary32),
+        Acorn.R2A2Cap.applyRewNorm (Acorn.Cslu.r2a2OpsFor Acorn.Cslu.defaultCsluOps cfg) bCfg s r =
+          Acorn.R2A2Cap.applyRewNorm Acorn.R2A2Cap.defaultR2A2CapOps bCfg s r :=
+      fun _ _ _ _ => rfl
+    have hBaseCfg : (Acorn.Cslu.Config.forWire w).baseCfg = Acorn.R2A2Cap.Config.forWire w := rfl
+    rw [hc1Cfg, hc1Sig, hAdOne, hOps, hBaseCfg]
+    exact (AcornVerif.Intent.R2A2CapImplementation.applyRewNorm_unit_from_zero w).1
+  rw [csluStepUpdate_some_val c1 obs1 fwdRec1.1 fwdRec1.2.1 fwdRec1.2.2 fwdB1.1 fwdB1.2.1
+    fwdB1.2.2 act1 (Acorn.R2A2Cap.getB32 qVals1 act1.val) sel1.2
+    (Acorn.Cslu.admitCsluOp Acorn.Cslu.defaultCsluOps p1.reward) pr1 hc1Prev hRnOne]
+  obtain ⟨st2, hSt2⟩ : ∃ x, x = (Acorn.Cslu.learnFromPrevCsluCosted Acorn.Cslu.defaultCsluOps
+    Acorn.Cslu.defaultProposerOps { c1 with actRng := sel1.2, sigmaR := Binary32.one }
+    pr1 Binary32.one (Acorn.R2A2Cap.getB32 qVals1 act1.val)).val := ⟨_, rfl⟩
+  rw [← hSt2]
+  have hSt2Info : st2.cfg = Acorn.Cslu.Config.forWire w ∧ st2.stepCount = 1 ∧
+      st2.gtAccrualP0 = .zero ∧ st2.gtAccrualP1 = .zero := by
+    rw [hSt2]; unfold Acorn.Cslu.learnFromPrevCsluCosted
+    simp only [Acorn.R2A2Cap.costedBind_val, CostedWith.op_val]
+    exact ⟨hc1Cfg, hc1Step, hc1P0, hc1P1⟩
+  have hPost2 := csluStepPostLearn_early_any st2 obs1 fwdRec1.1 fwdRec1.2.1 fwdRec1.2.2
+    fwdB1.1 fwdB1.2.1 fwdB1.2.2 act1 (Acorn.R2A2Cap.getB32 qVals1 act1.val)
+    hSt2Info.1 (by rw [hSt2Info.2.1]; decide) hSt2Info.2.2.1 hSt2Info.2.2.2
+  rw [hPost2.2.1, hSt2]
+  exact csluLearnFromPrev_wBias_any { c1 with actRng := sel1.2, sigmaR := Binary32.one } pr1
+    (Acorn.R2A2Cap.getB32 qVals1 act1.val) hc1Cfg hc1BetaBias (hc1HBias _) (hc1VBias _)
+    (hc1WBias _) (hQ1 _) hpr1Q
+
+private theorem csluWireFactory_twoStep_wBias_anyObs (w : WireInterface) (seed : UInt64)
+    (p0 p1 : PolyPercept w.iface) (hRew1 : p1.reward = Binary32.one) :
+    let c0 := Acorn.Cslu.csluWireFactory.init w seed
+    let c1 := (Acorn.Cslu.csluWireFactory.step w c0 p0).2
+    let c2 := (Acorn.Cslu.csluWireFactory.step w c1 p1).2
+    c2.head.wBias ≠ c1.head.wBias := by
+  intro c0 c1 c2 hEq
+  have hc0Eq : c0 = Acorn.Cslu.CsluState.initialWith Acorn.Cslu.defaultCsluOps w
+      (Acorn.Cslu.Config.forWire w) seed := Acorn.Cslu.csluWireFactory_init_eq w seed
+  have hc0Wf : Acorn.Cslu.WellFormedState w c0 := Acorn.Cslu.csluWireInit_wellFormed w seed
+  have hc0Cfg : c0.cfg = Acorn.Cslu.Config.forWire w := Acorn.Cslu.csluWireFactory_init_cfg w seed
+  have hInit := csluInitialWith_fields_any Acorn.Cslu.defaultCsluOps w
+    (Acorn.Cslu.Config.forWire w) seed
+  rw [← hc0Eq] at hInit
+  rcases hInit with ⟨hc0Step, hc0Prev, hc0P0, hc0P1, hc0Sig, hc0BvArr, hc0WvArr, hc0HCurArr,
+    hc0GateBArr, hc0WLinArr, hc0WBiasArr, hc0HBiasArr, hc0VBiasArr, hc0BetaBiasArr⟩
+  have hArrFin : ∀ arr, Acorn.R2A2Cap.ArrayAll (fun x : Binary32 => x.Finite) arr →
+      ∀ i, (Acorn.R2A2Cap.getB32 arr i).Finite := fun arr hAll i => by
+    unfold Acorn.R2A2Cap.getB32
+    split
+    · exact hAll i ‹_›
+    · decide
+  have hRepZ : ∀ n i, Acorn.R2A2Cap.getB32 (Array.replicate n Binary32.zero) i = .zero :=
+    fun n i => by unfold Acorn.R2A2Cap.getB32; split <;> simp
+  have hc0Bv : ∀ i, Acorn.R2A2Cap.getB32 c0.mem.params.bv i = .zero := fun i => by
+    rw [hc0BvArr]; exact hRepZ _ i
+  have hc0Wv : ∀ i, Acorn.R2A2Cap.getB32 c0.mem.params.wv i = .zero := fun i => by
+    rw [hc0WvArr]; exact hRepZ _ i
+  have hc0HCur : ∀ i, CsluIsZero32 (Acorn.R2A2Cap.getB32 c0.mem.dyn.hCur i) := fun i => by
+    rw [hc0HCurArr, hRepZ]; exact csluIsZero32_zero
+  have hc0GateB : ∀ u, Acorn.R2A2Cap.getB32 c0.sparse.gateB u = .zero := fun u => by
+    rw [hc0GateBArr]; exact hRepZ _ u
+  have hc0WBias : ∀ a, Acorn.R2A2Cap.getB32 c0.head.wBias a = .zero := fun a => by
+    rw [hc0WBiasArr]; exact hRepZ _ a
+  have hc0HBias : ∀ a, Acorn.R2A2Cap.getB32 c0.head.hBias a = .zero := fun a => by
+    rw [hc0HBiasArr]; exact hRepZ _ a
+  have hc0VBias : ∀ a, Acorn.R2A2Cap.getB32 c0.head.vBias a = .zero := fun a => by
+    rw [hc0VBiasArr]; exact hRepZ _ a
+  have hc0WLin : ∀ i, Acorn.R2A2Cap.getB32 c0.head.wLin i = .zero := fun i => by
+    rw [hc0WLinArr]; exact hRepZ _ i
+  have hc0WNlP0 : ∀ a u, u < c0.cfg.baseCfg.bankSize / 2 →
+      Acorn.R2A2Cap.getB32 c0.head.wNl (a * c0.cfg.baseCfg.bankSize + u) = .zero := fun a u hU => by
+    rw [hc0Cfg] at hU ⊢
+    have hBank : (Acorn.Cslu.Config.forWire w).baseCfg.bankSize = 64 := rfl
+    have hU32 : u < 32 := by rw [hBank] at hU; omega
+    rw [hc0Eq]
+    change Acorn.R2A2Cap.getB32
+      (Acorn.Cslu.initPool1WNl Acorn.Cslu.defaultCsluOps _ (Acorn.Cslu.Config.forWire w)
+        w.iface.maxActions.word.toNat _).1.wNl
+      (a * (Acorn.Cslu.Config.forWire w).baseCfg.bankSize + u) = .zero
+    rw [csluInitPool1WNl_preserves_pool0 _ _ _ _ _ a u hBank hU32]
+    exact hRepZ _ _
+  have hc0BetaBias : ∀ a < w.iface.maxActions.word.toNat,
+      Acorn.R2A2Cap.getB32 c0.head.betaBias a =
+        Acorn.R2A2Cap.updateBeta32 (Acorn.Cslu.Config.forWire w).baseCfg .bias
+          (Portable.ln Acorn.R2A2Cap.defaultAlphaInitBias) .zero := fun a ha => by
+    have hAlpha : (Acorn.Cslu.Config.forWire w).baseCfg.alphaInitBias =
+        Acorn.R2A2Cap.defaultAlphaInitBias := rfl
+    have hUpd : ∀ (cfg : Acorn.Cslu.Config) (bCfg : Acorn.R2A2Cap.Config)
+        (k : Acorn.R2A2Cap.Block) (b db : Binary32),
+        Acorn.R2A2Cap.updateBetaOp (Acorn.Cslu.r2a2OpsFor Acorn.Cslu.defaultCsluOps cfg)
+          bCfg k b db = Acorn.R2A2Cap.updateBeta32 bCfg k b db := fun _ _ _ _ _ => rfl
+    rw [hc0BetaBiasArr, hAlpha, hUpd]
+    unfold Acorn.R2A2Cap.getB32
+    simp [ha]
+  have hc0WNlF : ∀ i, (Acorn.R2A2Cap.getB32 c0.head.wNl i).Finite :=
+    hArrFin _ hc0Wf.headWf.wNlFinite
+  have hc0WMemF : ∀ i, (Acorn.R2A2Cap.getB32 c0.memHead.wMem i).Finite :=
+    hArrFin _ hc0Wf.memHeadWf.wMemFinite
+  have hc0GwF : ∀ i, (Acorn.R2A2Cap.getB32 c0.cross.gateWMem i).Finite :=
+    hArrFin _ hc0Wf.crossWf.gateWMemFinite
+  have hc1StepEq : c1 = (Acorn.Cslu.csluStep w c0 p0).2 := by
+    dsimp only [c1]; rw [Acorn.Cslu.csluWireFactory_step_eq]
+  have hc2StepEq : c2 = (Acorn.Cslu.csluStep w c1 p1).2 := by
+    dsimp only [c2]; rw [Acorn.Cslu.csluWireFactory_step_eq]
+  have hStep0 := csluStep_twoStep_step0_any w c0 p0 hc0Cfg hc0Step hc0Prev hc0P0 hc0P1 hc0Sig
+    hc0Bv hc0Wv hc0HCur hc0GateB hc0WBias hc0WLin hc0WNlP0 hc0WNlF hc0WMemF hc0GwF
+  rw [← hc1StepEq] at hStep0
+  rcases hStep0 with ⟨hc1Cfg, hc1Head, hc1MemHead, hc1Sparse, hc1Cross, hc1Params, hc1HCur,
+    hc1Sig, hc1P0, hc1P1, hc1Step, pr1, hc1Prev, hpr1Q⟩
+  have hc2Bias : c2.head.wBias =
+      Acorn.R2A2Cap.setB32 c1.head.wBias pr1.base.action.val
+        Acorn.R2A2Cap.twoStepBiasNewConst := by
+    rw [hc2StepEq]
+    exact csluStep_twoStep_step1_any w c1 p1 pr1 hRew1 hc1Cfg hc1Step hc1Prev hc1P0 hc1P1 hc1Sig
+      (fun i => by rw [hc1Params]; exact hc0Bv i)
+      (fun i => by rw [hc1Params]; exact hc0Wv i) hc1HCur
+      (fun u => by rw [hc1Sparse]; exact hc0GateB u)
+      (fun a => by rw [hc1Head]; exact hc0WBias a)
+      (fun a => by rw [hc1Head]; exact hc0HBias a)
+      (fun a => by rw [hc1Head]; exact hc0VBias a)
+      (by rw [hc1Head]; exact hc0BetaBias _ pr1.base.action.isLt)
+      (fun i => by rw [hc1Head]; exact hc0WLin i)
+      (fun a u hU => by
+        rw [hc1Head, hc1Cfg, ← hc0Cfg]
+        exact hc0WNlP0 a u (by rw [hc0Cfg, ← hc1Cfg]; exact hU))
+      (fun i => by rw [hc1Head]; exact hc0WNlF i)
+      (fun i => by rw [hc1MemHead]; exact hc0WMemF i)
+      (fun i => by rw [hc1Cross]; exact hc0GwF i) hpr1Q
+  have hSz : c1.head.wBias.size = w.iface.maxActions.word.toNat := by
+    rw [hc1Head, hc0WBiasArr]; exact Array.size_replicate
+  have hLt : pr1.base.action.val < c1.head.wBias.size := by rw [hSz]; exact pr1.base.action.isLt
+  have hAt := congrArg (fun a => a[pr1.base.action.val]?) hEq
+  rw [hc2Bias, Array.getElem?_eq_getElem hLt] at hAt
+  have hZ : c1.head.wBias[pr1.base.action.val]'hLt = .zero := by
+    have h0 := hc0WBias pr1.base.action.val
+    rw [← hc1Head] at h0
+    unfold Acorn.R2A2Cap.getB32 at h0
+    simpa only [dite_eq_left hLt] using h0
+  rw [hZ] at hAt
+  unfold Acorn.R2A2Cap.setB32 at hAt
+  simp only [hLt, ↓reduceDIte, Array.getElem?_set_self] at hAt
+  exact (by decide : Acorn.R2A2Cap.twoStepBiasNewConst ≠ .zero) (Option.some.inj hAt)
+
+theorem v2WireFactory_twoStep_csluWBias_changes (w : WireInterface) (seed : UInt64)
     (p0 p1 : PolyPercept w.iface) (hRew1 : p1.reward = Binary32.one) :
     let s0 := v2WireFactory.init w seed
     let s1 := (v2WireFactory.step w s0 p0).2
     let s2 := (v2WireFactory.step w s1 p1).2
-    s2.r2a2.head.wBias ≠ s1.r2a2.head.wBias := by
+    s2.cslu.head.wBias ≠ s1.cslu.head.wBias := by
   intro s0 s1 s2 hEq
-  let r0 := Acorn.R2A2Cap.r2a2CapWireFactory.init w seed
-  let r1 := (Acorn.R2A2Cap.r2a2CapWireFactory.step w r0 p0).2
-  let r2 := (Acorn.R2A2Cap.r2a2CapWireFactory.step w r1 p1).2
-  have hE0 := v2WireStep_r2a2_equiv w s0 r0 p0 (v2WireInit_r2a2_equiv w seed)
-  have hE1 := v2WireStep_r2a2_equiv w s1 r1 p1 hE0.2
-  have hR1 : (s1.r2a2.toState w).head = r1.head := hE0.2.2.2.2.2.2.2.2.1
-  have hR2 : (s2.r2a2.toState w).head = r2.head := hE1.2.2.2.2.2.2.2.2.1
-  have hRW : r2.head.wBias = r1.head.wBias := by
-    calc r2.head.wBias
-      _ = (s2.r2a2.toState w).head.wBias := congrArg Acorn.R2A2Cap.ReadoutParams.wBias hR2.symm
-      _ = (s1.r2a2.toState w).head.wBias := toState_head_wBias_congr s2.r2a2 s1.r2a2 hEq
-      _ = r1.head.wBias := congrArg Acorn.R2A2Cap.ReadoutParams.wBias hR1
-  exact AcornVerif.Intent.R2A2CapImplementation.r2a2CapWireFactory_twoStep_wBias_changes
-    w seed p0 p1 hRew1 hRW
+  let c0 := Acorn.Cslu.csluWireFactory.init w seed
+  let c1 := (Acorn.Cslu.csluWireFactory.step w c0 p0).2
+  let c2 := (Acorn.Cslu.csluWireFactory.step w c1 p1).2
+  have hE0 := v2WireStep_cslu_equiv w s0 c0 p0 (v2WireInit_cslu_equiv w seed)
+  have hE1 := v2WireStep_cslu_equiv w s1 c1 p1 hE0.2
+  have hC1 : (s1.cslu.toState w).head = c1.head := hE0.2.headEq
+  have hC2 : (s2.cslu.toState w).head = c2.head := hE1.2.headEq
+  have hCW : c2.head.wBias = c1.head.wBias := by
+    calc c2.head.wBias
+      _ = (s2.cslu.toState w).head.wBias := congrArg Acorn.R2A2Cap.ReadoutParams.wBias hC2.symm
+      _ = (s1.cslu.toState w).head.wBias := toState_head_wBias_congr s2.cslu s1.cslu hEq
+      _ = c1.head.wBias := congrArg Acorn.R2A2Cap.ReadoutParams.wBias hC1
+  exact csluWireFactory_twoStep_wBias_anyObs w seed p0 p1 hRew1 hCW
 
 private theorem smdpDynaBackupStep_transitions
     {cfg : Acorn.V2.AmortizedPlanner.PlannerConfig}
@@ -3307,8 +4369,8 @@ theorem v2_not_counterfactuallyFrozen (w : WireInterface) (seed : UInt64) :
       (v2MemoryPartition w).learned
         (v2WireFactory.step w (v2WireFactory.init w seed) p0).2 :=
     h2.trans h1.symm
-  exact v2Learned_ne_of_r2a2WBias_ne w _ _
-    (v2WireFactory_twoStep_r2a2WBias_changes w seed p0 p1 rfl) hEq
+  exact v2Learned_ne_of_csluWBias_ne w _ _
+    (v2WireFactory_twoStep_csluWBias_changes w seed p0 p1 rfl) hEq
 
 theorem v2_probe_not_counterfactuallyFrozen (seed : UInt64) :
     ¬ PolyCounterfactuallyFrozen
@@ -3329,7 +4391,6 @@ theorem v2_oneStreamWireAgent_not_counterfactuallyFrozen :
   let stream : Nat → oneStreamWorld.Obs × Rat := fun t => if t = 0 then pair0 else pair1
   have h1 := hFrozen stream 1
   have h2 := hFrozen stream 2
-  have hRew1 : (oneStreamPerceptOf pair1).reward = Binary32.one := by decide
   have hEq :
       (v2MemoryPartition oneStreamWireInterface).learned
         (v2WireFactory.step oneStreamWireInterface
@@ -3340,8 +4401,9 @@ theorem v2_oneStreamWireAgent_not_counterfactuallyFrozen :
         (v2WireFactory.step oneStreamWireInterface
           (v2WireFactory.init oneStreamWireInterface 0) (oneStreamPerceptOf pair0)).2 :=
     h2.trans h1.symm
-  exact v2Learned_ne_of_r2a2WBias_ne oneStreamWireInterface _ _
-    (v2WireFactory_twoStep_r2a2WBias_changes oneStreamWireInterface 0
+  have hRew1 : (oneStreamPerceptOf pair1).reward = Binary32.one := by decide
+  exact v2Learned_ne_of_csluWBias_ne oneStreamWireInterface _ _
+    (v2WireFactory_twoStep_csluWBias_changes oneStreamWireInterface 0
       (oneStreamPerceptOf pair0) (oneStreamPerceptOf pair1) hRew1) hEq
 
 end AcornVerif.Intent.OneStreamImplementation

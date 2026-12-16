@@ -2,6 +2,7 @@ module
 
 public import AcornVerif.V2.AgentV2CapacityPerceivingStream
 public import AcornVerif.V2.AgentV2RegimeShiftFrame2Worlds
+public import AcornVerif.V2.CsluStreamRegimeShift
 
 @[expose] public section
 
@@ -15,6 +16,7 @@ open AcornVerif.Intent.StreamPostcondition
 open AcornVerif.Intent.Frame2Implementation
 open AcornVerif.V2.AgentV2Core AcornVerif.V2.AgentV2Frame2 AcornVerif.V2.AgentV2Frame2Bridge
 open AcornVerif.V2.AgentV2RegimeShiftFrame2Worlds
+open AcornVerif.V2.CsluStreamRegimeShift
 open AcornVerif.V2.AgentV2CapacityMemory
 open AcornVerif.V2.AgentV2CapacityPerceivingStream
 
@@ -138,17 +140,6 @@ private theorem rat_pos_1 : (0 : Rat) < 1 := by decide
 private theorem rat_not_pos_zero : ¬ (0 : Rat) < 0 := lt_irrefl 0
 private theorem rat_not_pos_neg1 : ¬ (0 : Rat) < -1 := by decide
 
-private theorem run_succ_fst {Obs Act : Type} (M : Member Obs Act)
-    (B : AcornVerif.Intent.WorldInterface.Agent Obs Act) (t : Nat) :
-    (M.run B (t + 1)).1 =
-      M.step (M.run B t).1
-        (B.act (M.run B t).2 (M.observe (M.run B t).1, M.reward (M.run B t).1)).1 := rfl
-
-private theorem run_succ_snd {Obs Act : Type} (M : Member Obs Act)
-    (B : AcornVerif.Intent.WorldInterface.Agent Obs Act) (t : Nat) :
-    (M.run B (t + 1)).2 =
-      (B.act (M.run B t).2 (M.observe (M.run B t).1, M.reward (M.run B t).1)).2 := rfl
-
 private theorem sum_range12 (f : Nat → Rat) :
     ((List.range 12).map f).sum =
       f 0 + (f 1 + (f 2 + (f 3 + (f 4 + (f 5 +
@@ -166,7 +157,7 @@ theorem regimeShiftStreamMember_rewardMatchesGoal (idx : RegimeShiftStreamIdx)
   | done0 | done1 | done2 | done3 | done4 | done5 | done6 | done7 =>
     exact ⟨fun h => absurd h rat_not_pos_zero, fun h => nomatch h⟩
 
-private theorem regimeShiftStreamMember_reward_ge_neg1 (idx : RegimeShiftStreamIdx)
+theorem regimeShiftStreamMember_reward_ge_neg1 (idx : RegimeShiftStreamIdx)
     (s : RegimeShiftStreamState) :
     -(1 : Rat) ≤ (regimeShiftStreamMember idx).reward s := by
   cases s <;> dsimp only [regimeShiftStreamMember] <;> decide
@@ -312,7 +303,7 @@ theorem regimeShiftStream_earned_inr (idx : Fin 2 × Fin 2)
   rw [hR1, hR3, hR4, hR7, hR10]
   ring
 
-private theorem regimeShiftStream_total_formula {AgentState : WireInterface → Type}
+theorem regimeShiftStream_total_formula {AgentState : WireInterface → Type}
     (factory : PolyWireFactory AgentState)
     (B : AcornVerif.Intent.WorldInterface.Agent
       (WireStreamObs binaryProbeWireInterface) (Fin 2)) :
@@ -444,42 +435,36 @@ theorem regimeShiftStream_freezes3_total_le {AgentState : WireInterface → Type
       then (1 : Rat) else -1) ≤ 1 := by split_ifs <;> decide
   linarith
 
-private abbrev rsW : WireInterface := binaryProbeWireInterface
-
-private def rsPercept (mask : ActionMask binaryProbeInterface.maxActions) (rew : Binary32) :
-    PolyPercept rsW.iface :=
-  regimeShiftPercept mask rew
-
-private abbrev rsR2A2Agent :
+abbrev rsCsluAgent :
     AcornVerif.Intent.WorldInterface.Agent (WireStreamObs rsW) (Fin 2) :=
-  wireFactoryStreamAgent r2a2CapWireFactory rsW rfl 0
+  wireFactoryStreamAgent Acorn.Cslu.csluWireFactory rsW rfl 0
 
-private theorem r2a2_rs_stream_act_eq (m : Acorn.R2A2Cap.WireState rsW)
+theorem cslu_rs_stream_act_eq (m : Acorn.Cslu.CsluState rsW)
     (obs : StructuredObs 0 0) (mask : ActionMask binaryProbeInterface.maxActions) (r : Rat) :
-    rsR2A2Agent.act m ((obs, mask), r) =
-      r2a2CapWireFactory.step rsW m
+    rsCsluAgent.act m ((obs, mask), r) =
+      Acorn.Cslu.csluWireFactory.step rsW m
         ⟨obs, mask, ratToReward32 r, Vector.replicate 0 Binary32.zero⟩ :=
-  (wireFactoryStreamAgent_act_eq_poly r2a2CapWireFactory rsW rfl 0 m ((obs, mask), r)).trans
-    (wireFactoryPolyAgent_act_eq r2a2CapWireFactory rsW 0
-      (r2a2CapWireFactory_legal rsW) m _)
+  (wireFactoryStreamAgent_act_eq_poly Acorn.Cslu.csluWireFactory rsW rfl 0 m ((obs, mask), r)).trans
+    (wireFactoryPolyAgent_act_eq Acorn.Cslu.csluWireFactory rsW 0
+      (Acorn.Cslu.csluWireFactory_legal rsW) m _)
 
-private theorem r2a2_rs_stream_act_fst_eq (m : Acorn.R2A2Cap.WireState rsW)
+theorem cslu_rs_stream_act_fst_eq (m : Acorn.Cslu.CsluState rsW)
     (mask : ActionMask binaryProbeInterface.maxActions) (r : Rat) (rb : Binary32)
-    (a : Fin 2) (m' : Acorn.R2A2Cap.WireState rsW)
+    (a : Fin 2) (m' : Acorn.Cslu.CsluState rsW)
     (hR : ratToReward32 r = rb)
-    (hStep : r2a2CapWireFactory.step rsW m (rsPercept mask rb) = (a, m')) :
-    (rsR2A2Agent.act m ((regimeShiftEmptyObs, mask), r)).1 = a := by
-  have hEq := r2a2_rs_stream_act_eq m regimeShiftEmptyObs mask r
+    (hStep : Acorn.Cslu.csluWireFactory.step rsW m (rsPercept mask rb) = (a, m')) :
+    (rsCsluAgent.act m ((regimeShiftEmptyObs, mask), r)).1 = a := by
+  have hEq := cslu_rs_stream_act_eq m regimeShiftEmptyObs mask r
   rw [hR] at hEq
   exact congrArg Prod.fst (hEq.trans hStep)
 
-private theorem r2a2_rs_stream_act_snd_eq (m : Acorn.R2A2Cap.WireState rsW)
+theorem cslu_rs_stream_act_snd_eq (m : Acorn.Cslu.CsluState rsW)
     (mask : ActionMask binaryProbeInterface.maxActions) (r : Rat) (rb : Binary32)
-    (a : Fin 2) (m' : Acorn.R2A2Cap.WireState rsW)
+    (a : Fin 2) (m' : Acorn.Cslu.CsluState rsW)
     (hR : ratToReward32 r = rb)
-    (hStep : r2a2CapWireFactory.step rsW m (rsPercept mask rb) = (a, m')) :
-    (rsR2A2Agent.act m ((regimeShiftEmptyObs, mask), r)).2 = m' := by
-  have hEq := r2a2_rs_stream_act_eq m regimeShiftEmptyObs mask r
+    (hStep : Acorn.Cslu.csluWireFactory.step rsW m (rsPercept mask rb) = (a, m')) :
+    (rsCsluAgent.act m ((regimeShiftEmptyObs, mask), r)).2 = m' := by
+  have hEq := cslu_rs_stream_act_eq m regimeShiftEmptyObs mask r
   rw [hR] at hEq
   exact congrArg Prod.snd (hEq.trans hStep)
 
@@ -487,9 +472,9 @@ private theorem v2_rs_stream_bisim (idx : RegimeShiftStreamIdx) :
     ∀ t : Nat,
       let Av := wireFactoryStreamAgent v2WireFactory rsW rfl 0
       let M := regimeShiftStreamMember idx
-      (M.run Av t).1 = (M.run rsR2A2Agent t).1 ∧
-      Acorn.R2A2Cap.StateEquiv rsW ((M.run Av t).2.r2a2.toState rsW) (M.run rsR2A2Agent t).2
-  | 0 => ⟨rfl, v2WireInit_r2a2_equiv rsW 0⟩
+      (M.run Av t).1 = (M.run rsCsluAgent t).1 ∧
+      Acorn.Cslu.CsluStateEquiv rsW ((M.run Av t).2.cslu.toState rsW) (M.run rsCsluAgent t).2
+  | 0 => ⟨rfl, v2WireInit_cslu_equiv rsW 0⟩
   | t + 1 => by
       dsimp only
       have ih := v2_rs_stream_bisim idx t
@@ -500,715 +485,193 @@ private theorem v2_rs_stream_bisim (idx : RegimeShiftStreamIdx) :
       let g := (M.observe s, M.reward s)
       let p : PolyPercept rsW.iface :=
         ⟨g.1.1, g.1.2, ratToReward32 g.2, Vector.replicate 0 Binary32.zero⟩
-      have hStep := v2WireStep_r2a2_equiv rsW (M.run Av t).2 (M.run rsR2A2Agent t).2 p ih.2
+      have hStep := v2WireStep_cslu_equiv rsW (M.run Av t).2 (M.run rsCsluAgent t).2 p ih.2
       have hAv : Av.act (M.run Av t).2 g = v2WireFactory.step rsW (M.run Av t).2 p :=
         (wireFactoryStreamAgent_act_eq_poly v2WireFactory rsW rfl 0 _ g).trans
           (wireFactoryPolyAgent_act_eq v2WireFactory rsW 0 (v2WireFactory_legal rsW) _ p)
-      have hAr : rsR2A2Agent.act (M.run rsR2A2Agent t).2 g =
-          r2a2CapWireFactory.step rsW (M.run rsR2A2Agent t).2 p :=
-        (wireFactoryStreamAgent_act_eq_poly r2a2CapWireFactory rsW rfl 0 _ g).trans
-          (wireFactoryPolyAgent_act_eq r2a2CapWireFactory rsW 0
-            (r2a2CapWireFactory_legal rsW) _ p)
+      have hAr : rsCsluAgent.act (M.run rsCsluAgent t).2 g =
+          Acorn.Cslu.csluWireFactory.step rsW (M.run rsCsluAgent t).2 p :=
+        (wireFactoryStreamAgent_act_eq_poly Acorn.Cslu.csluWireFactory rsW rfl 0 _ g).trans
+          (wireFactoryPolyAgent_act_eq Acorn.Cslu.csluWireFactory rsW 0
+            (Acorn.Cslu.csluWireFactory_legal rsW) _ p)
       refine ⟨?_, ?_⟩
-      · rw [run_succ_fst M Av t, run_succ_fst M rsR2A2Agent t, ← ih.1]
+      · rw [run_succ_fst M Av t, run_succ_fst M rsCsluAgent t, ← ih.1]
         change M.step s (Av.act (M.run Av t).2 g).1 =
-          M.step s (rsR2A2Agent.act (M.run rsR2A2Agent t).2 g).1
+          M.step s (rsCsluAgent.act (M.run rsCsluAgent t).2 g).1
         rw [hAv, hAr, hStep.1]
-      · rw [run_succ_snd M Av t, run_succ_snd M rsR2A2Agent t, ← ih.1]
-        change Acorn.R2A2Cap.StateEquiv rsW ((Av.act (M.run Av t).2 g).2.r2a2.toState rsW)
-          (rsR2A2Agent.act (M.run rsR2A2Agent t).2 g).2
+      · rw [run_succ_snd M Av t, run_succ_snd M rsCsluAgent t, ← ih.1]
+        change Acorn.Cslu.CsluStateEquiv rsW ((Av.act (M.run Av t).2 g).2.cslu.toState rsW)
+          (rsCsluAgent.act (M.run rsCsluAgent t).2 g).2
         rw [hAv, hAr]; exact hStep.2
 
-private theorem v2_rs_stream_act_eq_r2a2 (idx : RegimeShiftStreamIdx) (t : Nat)
+theorem v2_rs_stream_act_eq_cslu (idx : RegimeShiftStreamIdx) (t : Nat)
     (g : WireStreamObs rsW × Rat) :
     let Av := wireFactoryStreamAgent v2WireFactory rsW rfl 0
     let M := regimeShiftStreamMember idx
-    (Av.act (M.run Av t).2 g).1 = (rsR2A2Agent.act (M.run rsR2A2Agent t).2 g).1 := by
+    (Av.act (M.run Av t).2 g).1 = (rsCsluAgent.act (M.run rsCsluAgent t).2 g).1 := by
   dsimp only
   let Av := wireFactoryStreamAgent v2WireFactory rsW rfl 0
   let M := regimeShiftStreamMember idx
   let p : PolyPercept rsW.iface :=
     ⟨g.1.1, g.1.2, ratToReward32 g.2, Vector.replicate 0 Binary32.zero⟩
   have hBis := (v2_rs_stream_bisim idx t).2
-  have hStep := v2WireStep_r2a2_equiv rsW (M.run Av t).2 (M.run rsR2A2Agent t).2 p hBis
+  have hStep := v2WireStep_cslu_equiv rsW (M.run Av t).2 (M.run rsCsluAgent t).2 p hBis
   have hAv : Av.act (M.run Av t).2 g = v2WireFactory.step rsW (M.run Av t).2 p :=
     (wireFactoryStreamAgent_act_eq_poly v2WireFactory rsW rfl 0 _ g).trans
       (wireFactoryPolyAgent_act_eq v2WireFactory rsW 0 (v2WireFactory_legal rsW) _ p)
-  have hAr : rsR2A2Agent.act (M.run rsR2A2Agent t).2 g =
-      r2a2CapWireFactory.step rsW (M.run rsR2A2Agent t).2 p :=
-    (wireFactoryStreamAgent_act_eq_poly r2a2CapWireFactory rsW rfl 0 _ g).trans
-      (wireFactoryPolyAgent_act_eq r2a2CapWireFactory rsW 0
-        (r2a2CapWireFactory_legal rsW) _ p)
+  have hAr : rsCsluAgent.act (M.run rsCsluAgent t).2 g =
+      Acorn.Cslu.csluWireFactory.step rsW (M.run rsCsluAgent t).2 p :=
+    (wireFactoryStreamAgent_act_eq_poly Acorn.Cslu.csluWireFactory rsW rfl 0 _ g).trans
+      (wireFactoryPolyAgent_act_eq Acorn.Cslu.csluWireFactory rsW 0
+        (Acorn.Cslu.csluWireFactory_legal rsW) _ p)
   rw [hAv, hAr]; exact hStep.1
 
-private structure RsStreamBiasState (a0 : Fin 2)
-    (st : Acorn.R2A2Cap.AgentState rsW)
-    (sig : Binary32) (armA armB : StreamArmState) : Prop where
-  sigEq : st.sigmaR = sig
-  wA : getB32 st.head.wBias a0.val = armA.w
-  betaA : getB32 st.head.betaBias a0.val = armA.beta
-  hA : getB32 st.head.hBias a0.val = armA.h
-  vA : getB32 st.head.vBias a0.val = armA.v
-  wB : getB32 st.head.wBias (otherFin2 a0).val = armB.w
-  betaB : getB32 st.head.betaBias (otherFin2 a0).val = armB.beta
-  hB : getB32 st.head.hBias (otherFin2 a0).val = armB.h
-  vB : getB32 st.head.vBias (otherFin2 a0).val = armB.v
-
-private theorem rsStreamBias_swap (a0 : Fin 2) (st : Acorn.R2A2Cap.AgentState rsW)
-    (sig : Binary32) (armA armB : StreamArmState)
-    (h : RsStreamBiasState a0 st sig armA armB) :
-    RsStreamBiasState (otherFin2 a0) st sig armB armA := by
-  refine ⟨h.sigEq, h.wB, h.betaB, h.hB, h.vB, ?_, ?_, ?_, ?_⟩
-  · rw [otherFin2_other]; exact h.wA
-  · rw [otherFin2_other]; exact h.betaA
-  · rw [otherFin2_other]; exact h.hA
-  · rw [otherFin2_other]; exact h.vA
-
-private theorem rsStreamBias_step (a0 : Fin 2)
-    (st : Acorn.R2A2Cap.AgentState rsW)
-    (mask : ActionMask binaryProbeInterface.maxActions) (rew : Binary32)
-    (sig : Binary32) (armA armB : StreamArmState)
-    (hInv : ZeroObsInv rsW st)
-    (hBias : RsStreamBiasState a0 st sig armA armB)
-    (hCnt : st.stepCount < 399)
-    (pr : PrevRecord rsW.iface.maxActions.word.toNat)
-    (hPr : st.prev = some pr) :
-    let p : PolyPercept rsW.iface := rsPercept mask rew
-    let res := r2a2CapWireFactory.step rsW st p
-    let act := (selectActionRawCosted (w := rsW) defaultR2A2CapOps
-      st.cfg st.head.wBias mask st.rng).val.1
-    let qAct := getB32 st.head.wBias act.val
-    let updA := streamStepArm sig armA rew qAct pr.qVal
-    let updB := streamStepArm sig armB rew qAct pr.qVal
-    res.1 = act ∧
-    ZeroObsInv rsW res.2 ∧
-    res.2.rng = Rng.advance 2 st.rng ∧
-    res.2.stepCount = st.stepCount + 1 ∧
-    (∃ pr', res.2.prev = some pr' ∧ pr'.action = act ∧ pr'.qVal = qAct) ∧
-    (pr.action = a0 → RsStreamBiasState a0 res.2 updA.1 updA.2 armB) ∧
-    (pr.action = otherFin2 a0 → RsStreamBiasState a0 res.2 updB.1 armA updB.2) := by
-  dsimp only
-  let p : PolyPercept rsW.iface := rsPercept mask rew
-  have hEmpty := binaryProbePercept_empty_obs p
-  have hStep := r2a2CapStep_zeroObs_inv rsW st p hInv hCnt hEmpty.1 hEmpty.2
-  have hEq : r2a2CapWireFactory.step rsW st p = r2a2CapStep rsW st p :=
-    r2a2CapWireFactory_step_eq rsW st p
-  have hUpd := hStep.2.2.2.2.2.2 pr hPr
-  dsimp only at hUpd
-  refine ⟨by rw [hEq]; exact hStep.1, by rw [hEq]; exact hStep.2.1,
-    by rw [hEq]; exact hStep.2.2.1, by rw [hEq]; exact hStep.2.2.2.1,
-    by rw [hEq]; exact hStep.2.2.2.2.1, ?_, ?_⟩
-  · intro hPrA
-    have hNe : otherFin2 a0 ≠ pr.action := by rw [hPrA]; exact otherFin2_ne a0
-    have hOth := hUpd.2.2.2.2.2 (otherFin2 a0) hNe
-    refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-    · rw [hEq, hUpd.1, hBias.sigEq, hPrA, hBias.wA, hBias.betaA, hBias.hA, hBias.vA]; rfl
-    · rw [hEq, ← hPrA, hUpd.2.1, hBias.sigEq, hPrA, hBias.wA, hBias.betaA, hBias.hA, hBias.vA]; rfl
-    · rw [hEq, ← hPrA, hUpd.2.2.1, hBias.sigEq, hPrA, hBias.wA, hBias.betaA, hBias.hA, hBias.vA]
-      rfl
-    · rw [hEq, ← hPrA, hUpd.2.2.2.1, hBias.sigEq, hPrA, hBias.wA, hBias.betaA, hBias.hA, hBias.vA]
-      rfl
-    · rw [hEq, ← hPrA, hUpd.2.2.2.2.1, hBias.sigEq, hPrA, hBias.wA, hBias.betaA, hBias.hA,
-        hBias.vA]
-      rfl
-    · rw [hEq, hOth.1, hBias.wB]
-    · rw [hEq, hOth.2.1, hBias.betaB]
-    · rw [hEq, hOth.2.2.1, hBias.hB]
-    · rw [hEq, hOth.2.2.2, hBias.vB]
-  · intro hPrB
-    have hNe : a0 ≠ pr.action := by rw [hPrB]; exact (otherFin2_ne a0).symm
-    have hOth := hUpd.2.2.2.2.2 a0 hNe
-    refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-    · rw [hEq, hUpd.1, hBias.sigEq, hPrB, hBias.wB, hBias.betaB, hBias.hB, hBias.vB]; rfl
-    · rw [hEq, hOth.1, hBias.wA]
-    · rw [hEq, hOth.2.1, hBias.betaA]
-    · rw [hEq, hOth.2.2.1, hBias.hA]
-    · rw [hEq, hOth.2.2.2, hBias.vA]
-    · rw [hEq, ← hPrB, hUpd.2.1, hBias.sigEq, hPrB, hBias.wB, hBias.betaB, hBias.hB, hBias.vB]; rfl
-    · rw [hEq, ← hPrB, hUpd.2.2.1, hBias.sigEq, hPrB, hBias.wB, hBias.betaB, hBias.hB, hBias.vB]
-      rfl
-    · rw [hEq, ← hPrB, hUpd.2.2.2.1, hBias.sigEq, hPrB, hBias.wB, hBias.betaB, hBias.hB, hBias.vB]
-      rfl
-    · rw [hEq, ← hPrB, hUpd.2.2.2.2.1, hBias.sigEq, hPrB, hBias.wB, hBias.betaB, hBias.hB,
-        hBias.vB]
-      rfl
-
-private def rsS1 (hit1 : Bool) : Binary32 × StreamArmState :=
-  if hit1 then
-    (⟨0x3f800000⟩, ⟨⟨0x3d800000⟩, ⟨0xc0317218⟩, ⟨0x3d800000⟩, ⟨0x0⟩⟩)
-  else
-    (⟨0x3f800000⟩, ⟨⟨0xbd800000⟩, ⟨0xc0317218⟩, ⟨0xbd800000⟩, ⟨0x0⟩⟩)
-
-private def rsS2 (hit1 : Bool) : Binary32 × StreamArmState :=
-  if hit1 then
-    (⟨0x3f800000⟩, ⟨⟨0x3b733333⟩, ⟨0xc0317218⟩, ⟨0x3b733333⟩, ⟨0x0⟩⟩)
-  else
-    (⟨0x3f800000⟩, ⟨⟨0x0⟩, ⟨0xc0317218⟩, ⟨0x0⟩, ⟨0x0⟩⟩)
-
-private def rsA2Init (hit1 : Bool) : StreamArmState :=
-  if hit1 then (rsS1 true).2 else (rsS2 false).2
-
-private def rsOthArm (hit1 : Bool) : StreamArmState :=
-  if hit1 then (rsS2 true).2 else (rsS1 false).2
-
-private def rsS3 (hit1 same : Bool) : Binary32 × StreamArmState :=
-  match hit1, same with
-  | false, false => (⟨0x3f800000⟩, ⟨⟨0xbd800000⟩, ⟨0xc0317218⟩, ⟨0xbd800000⟩, ⟨0x0⟩⟩)
-  | false, true  => (⟨0x3f800000⟩, ⟨⟨0x3d800000⟩, ⟨0xc0317218⟩, ⟨0x3d800000⟩, ⟨0x0⟩⟩)
-  | true,  false => (⟨0x3f800000⟩, ⟨⟨0x3b9d9bd8⟩, ⟨0xc036c53e⟩, ⟨0x3a9f4f40⟩, ⟨0x3d806666⟩⟩)
-  | true,  true  => (⟨0x3f800000⟩, ⟨⟨0x3e04e496⟩, ⟨0xc02c87cd⟩, ⟨0x3e0092d8⟩, ⟨0x3d7f3333⟩⟩)
-
-private def rsS4 (hit1 same : Bool) : Binary32 × StreamArmState :=
-  match hit1, same with
-  | false, false => (⟨0x3f800000⟩, ⟨⟨0xbe093654⟩, ⟨0xc02c87cd⟩, ⟨0xbe04e496⟩, ⟨0x3d87999a⟩⟩)
-  | false, true  => (⟨0x3f800000⟩, ⟨⟨0x3e093654⟩, ⟨0xc02c87cd⟩, ⟨0x3e04e496⟩, ⟨0x3d87999a⟩⟩)
-  | true,  false => (⟨0x3f800000⟩, ⟨⟨0xbd651855⟩, ⟨0xc036e06a⟩, ⟨0xbd741a83⟩, ⟨0x3d7e48e0⟩⟩)
-  | true,  true  => (⟨0x3f800000⟩, ⟨⟨0x3e540e10⟩, ⟨0xc0279d82⟩, ⟨0x3e465d9a⟩, ⟨0x3e0863b7⟩⟩)
-
-private def rsS5 (hit1 same : Bool) : Binary32 × StreamArmState :=
-  match hit1, same with
-  | false, false => (⟨0x3f800000⟩, ⟨⟨0xbe0dbc73⟩, ⟨0xc02be0ba⟩, ⟨0xbe005b28⟩, ⟨0x3d866a8e⟩⟩)
-  | false, true  => (⟨0x3f800000⟩, ⟨⟨0x3e0dbc73⟩, ⟨0xc02be0ba⟩, ⟨0x3e005b28⟩, ⟨0x3d866a8e⟩⟩)
-  | true,  false => (⟨0x3f800000⟩, ⟨⟨0xbd72c883⟩, ⟨0xc03696fa⟩, ⟨0xbd73b6ac⟩, ⟨0x3d7be21e⟩⟩)
-  | true,  true  => (⟨0x3f800000⟩, ⟨⟨0x3e591730⟩, ⟨0xc0271d38⟩, ⟨0x3e3cd4d9⟩, ⟨0x3e07288f⟩⟩)
-
-private def rsS6 (hit1 same : Bool) : Binary32 × StreamArmState :=
-  streamStepArm (rsS5 hit1 same).1 (rsS5 hit1 same).2 .zero
-    (if same then (rsS5 hit1 same).2.w else (rsOthArm hit1).w) (rsS4 hit1 same).2.w
-
-private def rsT2Arm7 (hit1 same : Bool) : StreamArmState :=
-  if same then (rsS6 hit1 same).2 else rsOthArm hit1
-
-private def rsNotT2Arm (hit1 same : Bool) : StreamArmState :=
-  if same then rsOthArm hit1 else (rsS6 hit1 same).2
-
-private def rsQPrev7 (hit1 same : Bool) : Binary32 :=
-  if same then (rsS5 hit1 same).2.w else (rsOthArm hit1).w
-
-private def rsS7 (hit1 same : Bool) : Binary32 × StreamArmState :=
-  streamStepArm (rsS6 hit1 same).1 (rsT2Arm7 hit1 same) Binary32.one
-    (rsT2Arm7 hit1 same).w (rsQPrev7 hit1 same)
-
-private def rsS8 (hit1 same : Bool) : Binary32 × StreamArmState :=
-  streamStepArm (rsS7 hit1 same).1 (rsS7 hit1 same).2 .zero
-    (rsS7 hit1 same).2.w (rsT2Arm7 hit1 same).w
-
-private theorem rsS1_eq_0 :
-    streamStepArm .zero streamInitArm Binary32.one.negate .zero .zero = rsS1 false := by
-  decide +kernel
-private theorem rsS1_eq_1 :
-    streamStepArm .zero streamInitArm Binary32.one .zero .zero = rsS1 true := by
-  decide +kernel
-private theorem rsS2_eq_0 :
-    streamStepArm (rsS1 false).1 streamInitArm .zero .zero .zero = rsS2 false := by
-  decide +kernel
-private theorem rsS2_eq_1 :
-    streamStepArm (rsS1 true).1 streamInitArm .zero (rsS1 true).2.w .zero = rsS2 true := by
-  decide +kernel
-private theorem rsS3_eq_00 :
-    streamStepArm (rsS2 false).1 (rsA2Init false) Binary32.one.negate
-      (rsA2Init false).w (rsA2Init false).w = rsS3 false false := by decide +kernel
-private theorem rsS3_eq_01 :
-    streamStepArm (rsS2 false).1 (rsA2Init false) Binary32.one
-      (rsA2Init false).w (rsA2Init false).w = rsS3 false true := by decide +kernel
-private theorem rsS3_eq_10 :
-    streamStepArm (rsS2 true).1 (rsA2Init true) Binary32.one.negate
-      (rsA2Init true).w (rsA2Init true).w = rsS3 true false := by decide +kernel
-private theorem rsS3_eq_11 :
-    streamStepArm (rsS2 true).1 (rsA2Init true) Binary32.one
-      (rsA2Init true).w (rsA2Init true).w = rsS3 true true := by decide +kernel
-private theorem rsS4_eq_00 :
-    streamStepArm (rsS3 false false).1 (rsS3 false false).2 Binary32.one.negate
-      (rsS3 false false).2.w (rsA2Init false).w = rsS4 false false := by decide +kernel
-private theorem rsS4_eq_01 :
-    streamStepArm (rsS3 false true).1 (rsS3 false true).2 Binary32.one
-      (rsS3 false true).2.w (rsA2Init false).w = rsS4 false true := by decide +kernel
-private theorem rsS4_eq_10 :
-    streamStepArm (rsS3 true false).1 (rsS3 true false).2 Binary32.one.negate
-      (rsS3 true false).2.w (rsA2Init true).w = rsS4 true false := by decide +kernel
-private theorem rsS4_eq_11 :
-    streamStepArm (rsS3 true true).1 (rsS3 true true).2 Binary32.one
-      (rsS3 true true).2.w (rsA2Init true).w = rsS4 true true := by decide +kernel
-private theorem rsS5_eq_00 :
-    streamStepArm (rsS4 false false).1 (rsS4 false false).2 .zero
-      (rsS4 false false).2.w (rsS3 false false).2.w = rsS5 false false := by decide +kernel
-private theorem rsS5_eq_01 :
-    streamStepArm (rsS4 false true).1 (rsS4 false true).2 .zero
-      (rsS4 false true).2.w (rsS3 false true).2.w = rsS5 false true := by decide +kernel
-private theorem rsS5_eq_10 :
-    streamStepArm (rsS4 true false).1 (rsS4 true false).2 .zero
-      (rsS4 true false).2.w (rsS3 true false).2.w = rsS5 true false := by decide +kernel
-private theorem rsS5_eq_11 :
-    streamStepArm (rsS4 true true).1 (rsS4 true true).2 .zero
-      (rsS4 true true).2.w (rsS3 true true).2.w = rsS5 true true := by decide +kernel
-
-private theorem rsS1_eq (hit1 : Bool) :
-    streamStepArm .zero streamInitArm (if hit1 then Binary32.one else Binary32.one.negate)
-      .zero .zero = rsS1 hit1 := by
-  cases hit1
-  · exact rsS1_eq_0
-  · exact rsS1_eq_1
-
-private theorem rsS2_eq (hit1 : Bool) :
-    streamStepArm (rsS1 hit1).1 streamInitArm .zero
-      (if hit1 then (rsS1 true).2.w else Binary32.zero) .zero = rsS2 hit1 := by
-  cases hit1
-  · exact rsS2_eq_0
-  · exact rsS2_eq_1
-
-private theorem rsS3_eq (hit1 same : Bool) :
-    streamStepArm (rsS2 hit1).1 (rsA2Init hit1)
-      (if same then Binary32.one else Binary32.one.negate)
-      (rsA2Init hit1).w (rsA2Init hit1).w = rsS3 hit1 same := by
-  cases hit1 <;> cases same
-  · exact rsS3_eq_00
-  · exact rsS3_eq_01
-  · exact rsS3_eq_10
-  · exact rsS3_eq_11
-
-private theorem rsS4_eq (hit1 same : Bool) :
-    streamStepArm (rsS3 hit1 same).1 (rsS3 hit1 same).2
-      (if same then Binary32.one else Binary32.one.negate)
-      (rsS3 hit1 same).2.w (rsA2Init hit1).w = rsS4 hit1 same := by
-  cases hit1 <;> cases same
-  · exact rsS4_eq_00
-  · exact rsS4_eq_01
-  · exact rsS4_eq_10
-  · exact rsS4_eq_11
-
-private theorem rsS5_eq (hit1 same : Bool) :
-    streamStepArm (rsS4 hit1 same).1 (rsS4 hit1 same).2 .zero
-      (rsS4 hit1 same).2.w (rsS3 hit1 same).2.w = rsS5 hit1 same := by
-  cases hit1 <;> cases same
-  · exact rsS5_eq_00
-  · exact rsS5_eq_01
-  · exact rsS5_eq_10
-  · exact rsS5_eq_11
-
-private theorem rsStream_sep2_0 : streamCheckSep (rsS1 false).2.w Binary32.zero = true := by
-  decide +kernel
-private theorem rsStream_sep2_1 : streamCheckSep Binary32.zero (rsS1 true).2.w = true := by
-  decide +kernel
-
-private theorem rsStream_sep6_00 :
-    streamCheckSep (rsS5 false false).2.w (rsOthArm false).w = true := by decide +kernel
-private theorem rsStream_sep6_01 :
-    streamCheckSep (rsOthArm false).w (rsS5 false true).2.w = true := by decide +kernel
-private theorem rsStream_sep6_10 :
-    streamCheckSep (rsS5 true false).2.w (rsOthArm true).w = true := by decide +kernel
-private theorem rsStream_sep6_11 :
-    streamCheckSep (rsOthArm true).w (rsS5 true true).2.w = true := by decide +kernel
-
-private theorem rsStream_sep9_00 :
-    streamCheckSep (rsNotT2Arm false false).w (rsS8 false false).2.w = true := by decide +kernel
-private theorem rsStream_sep9_01 :
-    streamCheckSep (rsNotT2Arm false true).w (rsS8 false true).2.w = true := by decide +kernel
-private theorem rsStream_sep9_10 :
-    streamCheckSep (rsNotT2Arm true false).w (rsS8 true false).2.w = true := by decide +kernel
-private theorem rsStream_sep9_11 :
-    streamCheckSep (rsNotT2Arm true true).w (rsS8 true true).2.w = true := by decide +kernel
-
-private theorem rsStream_sep9 (hit1 same : Bool) :
-    streamCheckSep (rsNotT2Arm hit1 same).w (rsS8 hit1 same).2.w = true := by
-  cases hit1 <;> cases same
-  · exact rsStream_sep9_00
-  · exact rsStream_sep9_01
-  · exact rsStream_sep9_10
-  · exact rsStream_sep9_11
-
-private theorem v2Seed0_noExplore2_rs : seedExploresAt 2 v2SeedToRng 0 = false := by decide +kernel
-private theorem v2Seed0_noExplore6_rs : seedExploresAt 6 v2SeedToRng 0 = false := by decide +kernel
-private theorem v2Seed0_noExplore9_rs : seedExploresAt 9 v2SeedToRng 0 = false := by decide +kernel
-
-private theorem rs_singleton_allowed (a x : Fin 2) :
-    ((singletonMask2 a : ActionMask binaryProbeInterface.maxActions).allowed[x] = true) ↔
-      x = a :=
-  (congrArg (· = true) (singletonMask2_allowed a x)).to_iff.trans decide_eq_true_iff
-
-private theorem rsStream_select_of_sep (st : Acorn.R2A2Cap.AgentState rsW)
-    (win : Fin 2) (lo hi : Binary32) (k : Nat)
-    (hCfg : st.cfg = Config.forWire rsW)
-    (hRng : st.rng = Rng.advance (2 * k) (v2SeedToRng 0))
-    (hNoExp : seedExploresAt k v2SeedToRng 0 = false)
-    (hWin : getB32 st.head.wBias win.val = hi)
-    (hLose : getB32 st.head.wBias (otherFin2 win).val = lo)
-    (hSep : streamCheckSep lo hi = true) :
-    (selectActionRawCosted (w := rsW) defaultR2A2CapOps st.cfg st.head.wBias
-      (ActionMask.all binaryProbeInterface.maxActions) st.rng).val.1 = win := by
-  have hParts := streamCheckSep_parts rsW hSep
-  have hNoExp' : st.rng.nextF64.1.less
-      (Conversion.widen (admitOp defaultR2A2CapOps st.cfg.epsilon)) = false := by
-    rw [hRng, hCfg, cfgForWire_epsilon]
-    have hAd : admitOp defaultR2A2CapOps defaultEpsilon = defaultInitialEpsilon32 := by
-      unfold admitOp defaultR2A2CapOps defaultInitialEpsilon32; decide
-    rw [hAd]; exact hNoExp
-  refine selectActionRaw_picks_unique_argmax rsW st.cfg st.head.wBias
-    (ActionMask.all binaryProbeInterface.maxActions) win st.rng hNoExp'
-    (ActionMask.all_legal (iface := binaryProbeInterface) win) ?_ ?_ ?_
-  · rw [hWin, hCfg]; exact hParts.2.2.2.1
-  · rw [hWin]; exact hParts.2.2.1
-  · intro a _ hNe
-    have hOth : a = otherFin2 win := (fin2_eq_or_eq_other win a).resolve_left hNe
-    rw [hOth, hLose, hWin, hCfg]
-    exact ⟨hParts.1, hParts.2.1, hParts.2.2.2.2⟩
-
-private theorem rsStream_singleton_step (M : Member (WireStreamObs rsW) (Fin 2))
-    (t : Nat) (s sNext : M.State) (r : Acorn.R2A2Cap.WireState rsW)
-    (pr : PrevRecord rsW.iface.maxActions.word.toNat)
-    (arm : Fin 2) (sig : Binary32) (armA armB : StreamArmState)
-    (rewRat : Rat) (rew32 : Binary32) (nextPair : Binary32 × StreamArmState)
-    (hRun : M.run rsR2A2Agent t = (s, r))
-    (hObs : M.observe s = (regimeShiftEmptyObs, singletonMask2 arm))
-    (hRew : M.reward s = rewRat)
-    (hRat : ratToReward32 rewRat = rew32)
-    (hStepS : M.step s arm = sNext)
-    (hInv : ZeroObsInv rsW r)
-    (hBias : RsStreamBiasState arm r sig armA armB)
-    (hCnt : r.stepCount < 399)
-    (hPr : r.prev = some pr)
-    (hPrA : pr.action = arm)
-    (hPair : streamStepArm sig armA rew32 armA.w pr.qVal = nextPair) :
-    ∃ (r' : Acorn.R2A2Cap.WireState rsW)
-      (pr' : PrevRecord rsW.iface.maxActions.word.toNat),
-      M.run rsR2A2Agent (t + 1) = (sNext, r') ∧
-      ZeroObsInv rsW r' ∧
-      r'.rng = Rng.advance 2 r.rng ∧
-      r'.stepCount = r.stepCount + 1 ∧
-      r'.prev = some pr' ∧
-      pr'.action = arm ∧
-      pr'.qVal = armA.w ∧
-      RsStreamBiasState arm r' nextPair.1 nextPair.2 armB := by
-  let p : PolyPercept rsW.iface := rsPercept (singletonMask2 arm) rew32
-  obtain ⟨actOut, r', hOut⟩ :
-      ∃ (a : Fin 2) (st' : Acorn.R2A2Cap.WireState rsW),
-        r2a2CapWireFactory.step rsW r p = (a, st') := ⟨_, _, rfl⟩
-  have hStep := rsStreamBias_step arm r (singletonMask2 arm) rew32 sig armA armB hInv hBias hCnt
-    pr hPr
-  dsimp (config := { zetaHave := true }) only at hStep
-  rw [hOut] at hStep
-  have hSel : (selectActionRawCosted (w := rsW) defaultR2A2CapOps r.cfg r.head.wBias
-      (singletonMask2 arm) r.rng).val.1 = arm :=
-    selectActionRaw_singleton rsW r.cfg r.head.wBias (singletonMask2 arm) arm
-      (fun x => rs_singleton_allowed arm x) r.rng
-  have hAct : actOut = arm := hStep.1.trans hSel
-  have hQ : getB32 r.head.wBias (selectActionRawCosted (w := rsW) defaultR2A2CapOps r.cfg
-      r.head.wBias (singletonMask2 arm) r.rng).val.1.val = armA.w := by
-    rw [hSel]; exact hBias.wA
-  obtain ⟨pr', hPr', hPrA', hPrQ'⟩ := hStep.2.2.2.2.1
-  have hBias' : RsStreamBiasState arm r' nextPair.1 nextPair.2 armB := by
-    have hRaw := hStep.2.2.2.2.2.1 hPrA
-    rw [hQ, hPair] at hRaw; exact hRaw
-  have hRun' : M.run rsR2A2Agent (t + 1) = (sNext, r') := by
-    refine Prod.ext ?_ ?_
-    · rw [run_succ_fst M rsR2A2Agent t, hRun]; dsimp only
-      rw [hObs, hRew]
-      have hAct1 :
-          (rsR2A2Agent.act r ((regimeShiftEmptyObs, singletonMask2 arm), rewRat)).1 = arm :=
-        (r2a2_rs_stream_act_fst_eq r (singletonMask2 arm) rewRat rew32 actOut r' hRat hOut).trans
-          hAct
-      exact (congrArg (M.step s) hAct1).trans hStepS
-    · rw [run_succ_snd M rsR2A2Agent t, hRun]; dsimp only
-      rw [hObs, hRew]
-      exact r2a2_rs_stream_act_snd_eq r (singletonMask2 arm) rewRat rew32 actOut r' hRat hOut
-  exact ⟨r', pr', hRun', hStep.2.1, hStep.2.2.1, hStep.2.2.2.1, hPr',
-    hPrA'.trans hSel, hPrQ'.trans hQ, hBias'⟩
-
-private theorem rsStream_inr_a2_a6_a9_r2a2 (t1 t2 : Fin 2) :
+private theorem rsStream_inr_a2_a6_a9_cslu (t1 t2 : Fin 2) :
     let M := regimeShiftStreamMember (.inr (t1, t2))
     let obsE : WireStreamObs rsW :=
       (regimeShiftEmptyObs, ActionMask.all binaryProbeInterface.maxActions)
-    (rsR2A2Agent.act (M.run rsR2A2Agent 2).2 (obsE, 0)).1 = t1 ∧
-    (rsR2A2Agent.act (M.run rsR2A2Agent 6).2 (obsE, 0)).1 = t2 ∧
-    (rsR2A2Agent.act (M.run rsR2A2Agent 9).2 (obsE, 0)).1 = t2 := by
+    (rsCsluAgent.act (M.run rsCsluAgent 2).2 (obsE, 0)).1 = t1 ∧
+    (rsCsluAgent.act (M.run rsCsluAgent 6).2 (obsE, 0)).1 = t2 ∧
+    (rsCsluAgent.act (M.run rsCsluAgent 9).2 (obsE, 0)).1 = t2 := by
   dsimp only
   let M := regimeShiftStreamMember (.inr (t1, t2))
   let maskAll := ActionMask.all binaryProbeInterface.maxActions
-  let pE : PolyPercept rsW.iface := rsPercept maskAll Binary32.zero
-  obtain ⟨r0, hR0⟩ : ∃ r : Acorn.R2A2Cap.WireState rsW,
-      r2a2CapWireFactory.init rsW 0 = r := ⟨_, rfl⟩
-  have hInv0 : ZeroObsInv rsW r0 := hR0 ▸ r2a2CapInit_zeroObsInv rsW 0
-  have hF0 := r2a2CapInit_fields rsW 0
-  rw [hR0] at hF0
-  have hEmptyE := binaryProbePercept_empty_obs pE
-  have hStep0 := r2a2CapStep_zeroObs_inv rsW r0 pE hInv0 (by rw [hF0.2.1]; decide)
-    hEmptyE.1 hEmptyE.2
-  obtain ⟨a0, r1, hOut0⟩ :
-      ∃ (a : Fin 2) (r : Acorn.R2A2Cap.WireState rsW),
-        r2a2CapWireFactory.step rsW r0 pE = (a, r) := ⟨_, _, rfl⟩
-  have hEq0 : r2a2CapStep rsW r0 pE = (a0, r1) :=
-    (r2a2CapWireFactory_step_eq rsW r0 pE).symm.trans hOut0
-  rw [hEq0] at hStep0
-  have hSigHead1 := hStep0.2.2.2.2.2.1 hF0.2.2.2.2.1
-  obtain ⟨pr1, hPr1, hPr1A, hPr1Q⟩ := hStep0.2.2.2.2.1
-  have hPr1A' : pr1.action = a0 := hPr1A.trans hStep0.1.symm
-  have hPr1Q0 : pr1.qVal = .zero := by rw [hPr1Q]; exact hF0.2.2.2.2.2.2.2.2.1 _
-  have hBias1 : RsStreamBiasState a0 r1 .zero streamInitArm streamInitArm :=
-    { sigEq := hSigHead1.1.trans hF0.2.2.2.1
-      wA := by rw [hSigHead1.2]; exact hF0.2.2.2.2.2.2.2.2.1 _
-      betaA := by rw [hSigHead1.2]; exact hF0.2.2.2.2.2.2.2.2.2.2.2.1 _ a0.isLt
-      hA := by rw [hSigHead1.2]; exact hF0.2.2.2.2.2.2.2.2.2.1 _
-      vA := by rw [hSigHead1.2]; exact hF0.2.2.2.2.2.2.2.2.2.2.1 _
-      wB := by rw [hSigHead1.2]; exact hF0.2.2.2.2.2.2.2.2.1 _
-      betaB := by rw [hSigHead1.2]; exact hF0.2.2.2.2.2.2.2.2.2.2.2.1 _ (otherFin2 a0).isLt
-      hB := by rw [hSigHead1.2]; exact hF0.2.2.2.2.2.2.2.2.2.1 _
-      vB := by rw [hSigHead1.2]; exact hF0.2.2.2.2.2.2.2.2.2.2.1 _ }
-  have hCnt1 : r1.stepCount = 1 := by rw [hStep0.2.2.2.1, hF0.2.1]
-  have hRng1 : r1.rng = Rng.advance 2 (v2SeedToRng 0) := by
-    rw [hStep0.2.2.1, ← hR0, r2a2CapInit_rng]; rfl
+  let pAll0 : PolyPercept rsW.iface := rsPercept maskAll Binary32.zero
+  have hC := csluWireFactory_rsStream_inr_steps t1 t2
+  dsimp only at hC
+  obtain ⟨s0, hS0⟩ : ∃ r : Acorn.Cslu.CsluState rsW,
+      Acorn.Cslu.csluWireFactory.init rsW 0 = r := ⟨_, rfl⟩
+  obtain ⟨a0, s1, hOut0⟩ : ∃ (a : Fin 2) (r : Acorn.Cslu.CsluState rsW),
+      Acorn.Cslu.csluWireFactory.step rsW s0 pAll0 = (a, r) := ⟨_, _, rfl⟩
   let hit1 : Bool := a0 == t1
-  have hRun1 : M.run rsR2A2Agent 1 = (if hit1 then .probeHit1 a0 else .probeMiss1 a0, r1) := by
-    have hInit : rsR2A2Agent.initial = r0 := hR0
-    refine Prod.ext ?_ ?_
-    · rw [run_succ_fst M rsR2A2Agent 0]
-      change M.step .ask0
-        (rsR2A2Agent.act rsR2A2Agent.initial ((regimeShiftEmptyObs, maskAll), 0)).1 = _
-      rw [hInit, r2a2_rs_stream_act_fst_eq r0 maskAll 0 _ a0 r1 ratToReward32_zero hOut0]; rfl
-    · rw [run_succ_snd M rsR2A2Agent 0]
-      change (rsR2A2Agent.act rsR2A2Agent.initial ((regimeShiftEmptyObs, maskAll), 0)).2 = r1
-      rw [hInit]
-      exact r2a2_rs_stream_act_snd_eq r0 maskAll 0 _ a0 r1 ratToReward32_zero hOut0
   let rew1 : Binary32 := if hit1 then Binary32.one else Binary32.one.negate
   let p1 : PolyPercept rsW.iface := rsPercept (singletonMask2 (otherFin2 a0)) rew1
-  obtain ⟨a1, r2, hOut1⟩ :
-      ∃ (a : Fin 2) (r : Acorn.R2A2Cap.WireState rsW),
-        r2a2CapWireFactory.step rsW r1 p1 = (a, r) := ⟨_, _, rfl⟩
-  have hStep1 := rsStreamBias_step a0 r1 (singletonMask2 (otherFin2 a0)) rew1 .zero
-    streamInitArm streamInitArm hStep0.2.1 hBias1 (by rw [hCnt1]; decide) pr1 hPr1
-  dsimp (config := { zetaHave := true }) only at hStep1
-  rw [hOut1] at hStep1
-  have hSel1 : (selectActionRawCosted (w := rsW) defaultR2A2CapOps r1.cfg r1.head.wBias
-      (singletonMask2 (otherFin2 a0)) r1.rng).val.1 = otherFin2 a0 :=
-    selectActionRaw_singleton rsW r1.cfg r1.head.wBias (singletonMask2 (otherFin2 a0))
-      (otherFin2 a0) (fun x => rs_singleton_allowed (otherFin2 a0) x) r1.rng
-  have hQ1 : getB32 r1.head.wBias (selectActionRawCosted (w := rsW) defaultR2A2CapOps r1.cfg
-      r1.head.wBias (singletonMask2 (otherFin2 a0)) r1.rng).val.1.val = .zero := by
-    rw [hSel1]; exact hBias1.wB
-  have hBias2 : RsStreamBiasState a0 r2 (rsS1 hit1).1 (rsS1 hit1).2 streamInitArm := by
-    have h := hStep1.2.2.2.2.2.1 hPr1A'
-    rw [hQ1, hPr1Q0, rsS1_eq hit1] at h; exact h
-  obtain ⟨pr2, hPr2, hPr2A, hPr2Q⟩ := hStep1.2.2.2.2.1
-  have hPr2A' : pr2.action = otherFin2 a0 := hPr2A.trans hSel1
-  have hPr2Q0 : pr2.qVal = .zero := hPr2Q.trans hQ1
-  have hCnt2 : r2.stepCount = 2 := by rw [hStep1.2.2.2.1, hCnt1]
-  have hRng2 : r2.rng = Rng.advance 4 (v2SeedToRng 0) := by
-    rw [hStep1.2.2.1, hRng1, ← Rng.advance_add]
-  have hRat1 : ratToReward32 (if hit1 then (1 : Rat) else -1) = rew1 := by
-    dsimp only [rew1]
-    cases hit1
-    · simp only [Bool.false_eq_true, ↓reduceIte, ratToReward32_negOne]
-    · simp only [↓reduceIte, ratToReward32_one]
-  have hObs1 : M.observe (M.run rsR2A2Agent 1).1 =
-      (regimeShiftEmptyObs, singletonMask2 (otherFin2 a0)) := by
-    rw [hRun1]; cases hit1 <;> rfl
-  have hRew1 : M.reward (M.run rsR2A2Agent 1).1 = if hit1 then 1 else -1 := by
-    rw [hRun1]; cases hit1 <;> rfl
-  have hRun2 : M.run rsR2A2Agent 2 = (.ask1, r2) := by
+  obtain ⟨a1, s2, hOut1⟩ : ∃ (a : Fin 2) (r : Acorn.Cslu.CsluState rsW),
+      Acorn.Cslu.csluWireFactory.step rsW s1 p1 = (a, r) := ⟨_, _, rfl⟩
+  obtain ⟨a2Out, s3, hOut2⟩ : ∃ (a : Fin 2) (r : Acorn.Cslu.CsluState rsW),
+      Acorn.Cslu.csluWireFactory.step rsW s2 pAll0 = (a, r) := ⟨_, _, rfl⟩
+  let same : Bool := t1 == t2
+  let rew3 : Binary32 := if same then Binary32.one else Binary32.one.negate
+  let p3 : PolyPercept rsW.iface := rsPercept (singletonMask2 t1) rew3
+  let p5 : PolyPercept rsW.iface := rsPercept (singletonMask2 t1) Binary32.zero
+  obtain ⟨a3, s4, hOut3⟩ : ∃ (a : Fin 2) (r : Acorn.Cslu.CsluState rsW),
+      Acorn.Cslu.csluWireFactory.step rsW s3 p3 = (a, r) := ⟨_, _, rfl⟩
+  obtain ⟨a4, s5, hOut4⟩ : ∃ (a : Fin 2) (r : Acorn.Cslu.CsluState rsW),
+      Acorn.Cslu.csluWireFactory.step rsW s4 p3 = (a, r) := ⟨_, _, rfl⟩
+  obtain ⟨a5, s6, hOut5⟩ : ∃ (a : Fin 2) (r : Acorn.Cslu.CsluState rsW),
+      Acorn.Cslu.csluWireFactory.step rsW s5 p5 = (a, r) := ⟨_, _, rfl⟩
+  obtain ⟨a6Out, s7, hOut6⟩ : ∃ (a : Fin 2) (r : Acorn.Cslu.CsluState rsW),
+      Acorn.Cslu.csluWireFactory.step rsW s6 pAll0 = (a, r) := ⟨_, _, rfl⟩
+  let p7 : PolyPercept rsW.iface := rsPercept (singletonMask2 t2) Binary32.one
+  obtain ⟨a7, s8, hOut7⟩ : ∃ (a : Fin 2) (r : Acorn.Cslu.CsluState rsW),
+      Acorn.Cslu.csluWireFactory.step rsW s7 p7 = (a, r) := ⟨_, _, rfl⟩
+  let p8 : PolyPercept rsW.iface := rsPercept (singletonMask2 t2) Binary32.zero
+  obtain ⟨a8, s9, hOut8⟩ : ∃ (a : Fin 2) (r : Acorn.Cslu.CsluState rsW),
+      Acorn.Cslu.csluWireFactory.step rsW s8 p8 = (a, r) := ⟨_, _, rfl⟩
+  rw [hS0, hOut0] at hC
+  dsimp only at hC
+  change (Acorn.Cslu.csluWireFactory.step rsW
+      (Acorn.Cslu.csluWireFactory.step rsW s1 p1).2 pAll0).1 = t1 ∧
+    (Acorn.Cslu.csluWireFactory.step rsW
+      (Acorn.Cslu.csluWireFactory.step rsW
+        (Acorn.Cslu.csluWireFactory.step rsW
+          (Acorn.Cslu.csluWireFactory.step rsW
+            (Acorn.Cslu.csluWireFactory.step rsW
+              (Acorn.Cslu.csluWireFactory.step rsW s1 p1).2 pAll0).2
+            p3).2 p3).2 p5).2 pAll0).1 = t2 ∧
+    (Acorn.Cslu.csluWireFactory.step rsW
+      (Acorn.Cslu.csluWireFactory.step rsW
+        (Acorn.Cslu.csluWireFactory.step rsW
+          (Acorn.Cslu.csluWireFactory.step rsW
+            (Acorn.Cslu.csluWireFactory.step rsW
+              (Acorn.Cslu.csluWireFactory.step rsW
+                (Acorn.Cslu.csluWireFactory.step rsW
+                  (Acorn.Cslu.csluWireFactory.step rsW
+                    (Acorn.Cslu.csluWireFactory.step rsW s1 p1).2 pAll0).2
+                  p3).2 p3).2 p5).2 pAll0).2 p7).2 p8).2 pAll0).1 = t2 at hC
+  rw [hOut1, hOut2, hOut3, hOut4, hOut5, hOut6, hOut7, hOut8] at hC
+  dsimp only at hC
+  have hRun1 : M.run rsCsluAgent 1 = (if hit1 then .probeHit1 a0 else .probeMiss1 a0, s1) := by
+    have hInit : rsCsluAgent.initial = s0 := hS0
     refine Prod.ext ?_ ?_
-    · rw [run_succ_fst M rsR2A2Agent 1, hRun1]; cases hit1 <;> rfl
-    · rw [run_succ_snd M rsR2A2Agent 1, hObs1, hRew1, congrArg Prod.snd hRun1]
-      exact r2a2_rs_stream_act_snd_eq r1 (singletonMask2 (otherFin2 a0))
-        (if hit1 then 1 else -1) rew1 a1 r2 hRat1 hOut1
-  obtain ⟨a2Out, r3, hOut2⟩ :
-      ∃ (a : Fin 2) (r : Acorn.R2A2Cap.WireState rsW),
-        r2a2CapWireFactory.step rsW r2 pE = (a, r) := ⟨_, _, rfl⟩
-  have hStep2 := rsStreamBias_step a0 r2 maskAll Binary32.zero (rsS1 hit1).1 (rsS1 hit1).2
-    streamInitArm hStep1.2.1 hBias2 (by rw [hCnt2]; decide) pr2 hPr2
-  dsimp (config := { zetaHave := true }) only at hStep2
-  rw [hOut2] at hStep2
-  let a2 : Fin 2 := if hit1 then a0 else otherFin2 a0
-  have hA2T1 : a2 = t1 := by
-    dsimp only [a2, hit1]
-    rcases fin2_cases a0 with rfl | rfl <;> rcases fin2_cases t1 with rfl | rfl <;> rfl
-  have hSel2 : (selectActionRawCosted (w := rsW) defaultR2A2CapOps r2.cfg r2.head.wBias
-      maskAll r2.rng).val.1 = a2 := by
-    cases hH : hit1
-    · dsimp only [a2]; rw [hH]; simp only [Bool.false_eq_true, ↓reduceIte]
-      have hWA : getB32 r2.head.wBias a0.val = (rsS1 false).2.w := by rw [hBias2.wA, hH]
-      exact rsStream_select_of_sep r2 (otherFin2 a0) (rsS1 false).2.w Binary32.zero 2
-        hStep1.2.1.cfg_eq hRng2 v2Seed0_noExplore2_rs hBias2.wB
-        (by rw [otherFin2_other]; exact hWA) rsStream_sep2_0
-    · dsimp only [a2]; rw [hH]; simp only [↓reduceIte]
-      have hWA : getB32 r2.head.wBias a0.val = (rsS1 true).2.w := by rw [hBias2.wA, hH]
-      exact rsStream_select_of_sep r2 a0 Binary32.zero (rsS1 true).2.w 2
-        hStep1.2.1.cfg_eq hRng2 v2Seed0_noExplore2_rs hWA hBias2.wB rsStream_sep2_1
-  have hAct2Res : (rsR2A2Agent.act (M.run rsR2A2Agent 2).2
+    · change M.step .ask0 (rsCsluAgent.act rsCsluAgent.initial
+        ((regimeShiftEmptyObs, maskAll), 0)).1 = _
+      rw [hInit, cslu_rs_stream_act_fst_eq s0 maskAll 0 _ a0 s1 ratToReward32_zero hOut0]; rfl
+    · change (rsCsluAgent.act rsCsluAgent.initial ((regimeShiftEmptyObs, maskAll), 0)).2 = s1
+      rw [hInit]
+      exact cslu_rs_stream_act_snd_eq s0 maskAll 0 _ a0 s1 ratToReward32_zero hOut0
+  have hRun2 : M.run rsCsluAgent 2 = (.ask1, s2) := by
+    refine Prod.ext ?_ ?_
+    · rw [run_succ_fst M rsCsluAgent 1, hRun1]; cases hit1 <;> rfl
+    · rw [run_succ_snd M rsCsluAgent 1, hRun1]
+      cases hH : hit1
+      · exact cslu_rs_stream_act_snd_eq s1 (singletonMask2 (otherFin2 a0)) (-1) rew1 a1 s2
+          (by dsimp only [rew1]; rw [hH]; exact ratToReward32_negOne) hOut1
+      · exact cslu_rs_stream_act_snd_eq s1 (singletonMask2 (otherFin2 a0)) 1 rew1 a1 s2
+          (by dsimp only [rew1]; rw [hH]; exact ratToReward32_one) hOut1
+  have hAct2Res : (rsCsluAgent.act (M.run rsCsluAgent 2).2
       ((regimeShiftEmptyObs, maskAll), 0)).1 = t1 := by
     rw [congrArg Prod.snd hRun2]
-    exact (r2a2_rs_stream_act_fst_eq r2 maskAll 0 _ a2Out r3 ratToReward32_zero hOut2).trans
-      (hStep2.1.trans (hSel2.trans hA2T1))
-  have hQ2 : getB32 r2.head.wBias (selectActionRawCosted (w := rsW) defaultR2A2CapOps r2.cfg
-      r2.head.wBias maskAll r2.rng).val.1.val =
-      if hit1 then (rsS1 true).2.w else Binary32.zero := by
-    rw [hSel2]
-    cases hH : hit1
-    · dsimp only [a2]; rw [hH]; simp only [Bool.false_eq_true, ↓reduceIte]; exact hBias2.wB
-    · dsimp only [a2]; rw [hH]; simp only [↓reduceIte]; rw [hBias2.wA, hH]
-  have hQ2Init : (if hit1 then (rsS1 true).2.w else Binary32.zero) = (rsA2Init hit1).w := by
-    cases hit1 <;> rfl
-  have hBias3A0 : RsStreamBiasState a0 r3 (rsS2 hit1).1 (rsS1 hit1).2 (rsS2 hit1).2 := by
-    have h := hStep2.2.2.2.2.2.2 hPr2A'
-    rw [hQ2, hPr2Q0, rsS2_eq hit1] at h; exact h
-  have hBias3 : RsStreamBiasState a2 r3 (rsS2 hit1).1 (rsA2Init hit1) (rsOthArm hit1) := by
-    cases hH : hit1
-    · dsimp only [a2, rsA2Init, rsOthArm]; rw [hH] at hBias3A0 ⊢
-      simp only [Bool.false_eq_true, ↓reduceIte] at hBias3A0 ⊢
-      exact rsStreamBias_swap a0 r3 _ _ _ hBias3A0
-    · dsimp only [a2, rsA2Init, rsOthArm]; rw [hH] at hBias3A0 ⊢
-      simp only [↓reduceIte] at hBias3A0 ⊢
-      exact hBias3A0
-  obtain ⟨pr3, hPr3, hPr3A, hPr3Q⟩ := hStep2.2.2.2.2.1
-  have hPr3A' : pr3.action = a2 := hPr3A.trans hSel2
-  have hPr3Q' : pr3.qVal = (rsA2Init hit1).w := (hPr3Q.trans hQ2).trans hQ2Init
-  have hCnt3 : r3.stepCount = 3 := by rw [hStep2.2.2.2.1, hCnt2]
-  have hRng3 : r3.rng = Rng.advance 6 (v2SeedToRng 0) := by
-    rw [hStep2.2.2.1, hRng2, ← Rng.advance_add]
-  let same : Bool := a2 == t2
-  let rewSame : Binary32 := if same then Binary32.one else Binary32.one.negate
-  have hRatSame : ratToReward32 (if same then (1 : Rat) else -1) = rewSame := by
-    dsimp only [rewSame]
-    cases same
-    · simp only [Bool.false_eq_true, ↓reduceIte, ratToReward32_negOne]
-    · simp only [↓reduceIte, ratToReward32_one]
-  have hRun3 : M.run rsR2A2Agent 3 =
-      (if same then .shiftHit1 a2 else .shiftMiss1 a2, r3) := by
+    exact (cslu_rs_stream_act_fst_eq s2 maskAll 0 _ a2Out s3 ratToReward32_zero hOut2).trans hC.1
+  have hRun3 : M.run rsCsluAgent 3 =
+      (if same then .shiftHit1 t1 else .shiftMiss1 t1, s3) := by
     refine Prod.ext ?_ ?_
-    · rw [run_succ_fst M rsR2A2Agent 2, hRun2]
-      have hAct2Eq : (rsR2A2Agent.act r2 ((regimeShiftEmptyObs, maskAll), 0)).1 = a2 :=
-        (r2a2_rs_stream_act_fst_eq r2 maskAll 0 _ a2Out r3 ratToReward32_zero hOut2).trans
-          (hStep2.1.trans hSel2)
-      exact congrArg (M.step .ask1) hAct2Eq
-    · rw [run_succ_snd M rsR2A2Agent 2, hRun2]
-      exact r2a2_rs_stream_act_snd_eq r2 maskAll 0 _ a2Out r3 ratToReward32_zero hOut2
-  obtain ⟨r4, pr4, hRun4, hInv4, hRng4Step, hCnt4Step, hPr4, hPr4A, hPr4Q, hBias4⟩ :=
-    rsStream_singleton_step M 3 (if same then .shiftHit1 a2 else .shiftMiss1 a2)
-      (if same then .shiftHit2 a2 else .shiftMiss2 a2) r3 pr3 a2
-      (rsS2 hit1).1 (rsA2Init hit1) (rsOthArm hit1) (if same then 1 else -1) rewSame
-      (rsS3 hit1 same) hRun3 (by cases same <;> rfl) (by cases same <;> rfl) hRatSame
-      (by cases same <;> rfl) hStep2.2.1 hBias3 (by rw [hCnt3]; decide) hPr3 hPr3A'
-      (by rw [hPr3Q']; exact rsS3_eq hit1 same)
-  have hCnt4 : r4.stepCount = 4 := by rw [hCnt4Step, hCnt3]
-  have hRng4 : r4.rng = Rng.advance 8 (v2SeedToRng 0) := by
-    rw [hRng4Step, hRng3, ← Rng.advance_add]
-  obtain ⟨r5, pr5, hRun5, hInv5, hRng5Step, hCnt5Step, hPr5, hPr5A, hPr5Q, hBias5⟩ :=
-    rsStream_singleton_step M 4 (if same then .shiftHit2 a2 else .shiftMiss2 a2)
-      (.shiftPad a2) r4 pr4 a2 (rsS3 hit1 same).1 (rsS3 hit1 same).2 (rsOthArm hit1)
-      (if same then 1 else -1) rewSame (rsS4 hit1 same) hRun4 (by cases same <;> rfl)
-      (by cases same <;> rfl) hRatSame (by cases same <;> rfl) hInv4 hBias4
-      (by rw [hCnt4]; decide) hPr4 hPr4A (by rw [hPr4Q]; exact rsS4_eq hit1 same)
-  have hCnt5 : r5.stepCount = 5 := by rw [hCnt5Step, hCnt4]
-  have hRng5 : r5.rng = Rng.advance 10 (v2SeedToRng 0) := by
-    rw [hRng5Step, hRng4, ← Rng.advance_add]
-  obtain ⟨r6, pr6, hRun6, hInv6, hRng6Step, hCnt6Step, hPr6, hPr6A, hPr6Q, hBias6⟩ :=
-    rsStream_singleton_step M 5 (.shiftPad a2) .ask2 r5 pr5 a2
-      (rsS4 hit1 same).1 (rsS4 hit1 same).2 (rsOthArm hit1) 0 Binary32.zero
-      (rsS5 hit1 same) hRun5 rfl rfl ratToReward32_zero rfl hInv5 hBias5
-      (by rw [hCnt5]; decide) hPr5 hPr5A (by rw [hPr5Q]; exact rsS5_eq hit1 same)
-  have hCnt6 : r6.stepCount = 6 := by rw [hCnt6Step, hCnt5]
-  have hRng6 : r6.rng = Rng.advance 12 (v2SeedToRng 0) := by
-    rw [hRng6Step, hRng5, ← Rng.advance_add]
-  obtain ⟨a6Out, r7, hOut6⟩ :
-      ∃ (a : Fin 2) (r : Acorn.R2A2Cap.WireState rsW),
-        r2a2CapWireFactory.step rsW r6 pE = (a, r) := ⟨_, _, rfl⟩
-  have hStep6 := rsStreamBias_step a2 r6 maskAll Binary32.zero (rsS5 hit1 same).1
-    (rsS5 hit1 same).2 (rsOthArm hit1) hInv6 hBias6 (by rw [hCnt6]; decide) pr6 hPr6
-  dsimp (config := { zetaHave := true }) only at hStep6
-  rw [hOut6] at hStep6
-  have hT2Eq : (if same then a2 else otherFin2 a2) = t2 := by
-    have hAux : ∀ x y : Fin 2, (if x == y then x else otherFin2 x) = y := by
-      intro x y
-      rcases fin2_cases x with rfl | rfl <;> rcases fin2_cases y with rfl | rfl <;> rfl
-    exact hAux a2 t2
-  have hSel6 : (selectActionRawCosted (w := rsW) defaultR2A2CapOps r6.cfg r6.head.wBias
-      maskAll r6.rng).val.1 = t2 := by
-    rw [← hT2Eq]
-    cases hH : hit1 <;> cases hSm : same
-    · simp only [Bool.false_eq_true, ↓reduceIte]
-      rw [hH, hSm] at hBias6
-      exact rsStream_select_of_sep r6 (otherFin2 a2) (rsS5 false false).2.w (rsOthArm false).w 6
-        hInv6.cfg_eq hRng6 v2Seed0_noExplore6_rs hBias6.wB
-        (by rw [otherFin2_other]; exact hBias6.wA) rsStream_sep6_00
-    · simp only [↓reduceIte]
-      rw [hH, hSm] at hBias6
-      exact rsStream_select_of_sep r6 a2 (rsOthArm false).w (rsS5 false true).2.w 6
-        hInv6.cfg_eq hRng6 v2Seed0_noExplore6_rs hBias6.wA hBias6.wB rsStream_sep6_01
-    · simp only [Bool.false_eq_true, ↓reduceIte]
-      rw [hH, hSm] at hBias6
-      exact rsStream_select_of_sep r6 (otherFin2 a2) (rsS5 true false).2.w (rsOthArm true).w 6
-        hInv6.cfg_eq hRng6 v2Seed0_noExplore6_rs hBias6.wB
-        (by rw [otherFin2_other]; exact hBias6.wA) rsStream_sep6_10
-    · simp only [↓reduceIte]
-      rw [hH, hSm] at hBias6
-      exact rsStream_select_of_sep r6 a2 (rsOthArm true).w (rsS5 true true).2.w 6
-        hInv6.cfg_eq hRng6 v2Seed0_noExplore6_rs hBias6.wA hBias6.wB rsStream_sep6_11
-  have hAct6Res : (rsR2A2Agent.act (M.run rsR2A2Agent 6).2
+    · rw [run_succ_fst M rsCsluAgent 2, hRun2]
+      change M.step .ask1 (rsCsluAgent.act s2 ((regimeShiftEmptyObs, maskAll), 0)).1 = _
+      rw [cslu_rs_stream_act_fst_eq s2 maskAll 0 _ a2Out s3 ratToReward32_zero hOut2, hC.1]; rfl
+    · rw [run_succ_snd M rsCsluAgent 2, hRun2]
+      exact cslu_rs_stream_act_snd_eq s2 maskAll 0 _ a2Out s3 ratToReward32_zero hOut2
+  have hRun4 : M.run rsCsluAgent 4 =
+      (if same then .shiftHit2 t1 else .shiftMiss2 t1, s4) := by
+    refine Prod.ext ?_ ?_
+    · rw [run_succ_fst M rsCsluAgent 3, hRun3]; cases same <;> rfl
+    · rw [run_succ_snd M rsCsluAgent 3, hRun3]
+      cases hS : same
+      · exact cslu_rs_stream_act_snd_eq s3 (singletonMask2 t1) (-1) rew3 a3 s4
+          (by dsimp only [rew3]; rw [hS]; exact ratToReward32_negOne) hOut3
+      · exact cslu_rs_stream_act_snd_eq s3 (singletonMask2 t1) 1 rew3 a3 s4
+          (by dsimp only [rew3]; rw [hS]; exact ratToReward32_one) hOut3
+  have hRun5 : M.run rsCsluAgent 5 = (.shiftPad t1, s5) := by
+    refine Prod.ext ?_ ?_
+    · rw [run_succ_fst M rsCsluAgent 4, hRun4]; cases same <;> rfl
+    · rw [run_succ_snd M rsCsluAgent 4, hRun4]
+      cases hS : same
+      · exact cslu_rs_stream_act_snd_eq s4 (singletonMask2 t1) (-1) rew3 a4 s5
+          (by dsimp only [rew3]; rw [hS]; exact ratToReward32_negOne) hOut4
+      · exact cslu_rs_stream_act_snd_eq s4 (singletonMask2 t1) 1 rew3 a4 s5
+          (by dsimp only [rew3]; rw [hS]; exact ratToReward32_one) hOut4
+  have hRun6 : M.run rsCsluAgent 6 = (.ask2, s6) := by
+    refine Prod.ext ?_ ?_
+    · rw [run_succ_fst M rsCsluAgent 5, hRun5]; rfl
+    · rw [run_succ_snd M rsCsluAgent 5, hRun5]
+      exact cslu_rs_stream_act_snd_eq s5 (singletonMask2 t1) 0 _ a5 s6 ratToReward32_zero hOut5
+  have hAct6Res : (rsCsluAgent.act (M.run rsCsluAgent 6).2
       ((regimeShiftEmptyObs, maskAll), 0)).1 = t2 := by
     rw [congrArg Prod.snd hRun6]
-    exact (r2a2_rs_stream_act_fst_eq r6 maskAll 0 _ a6Out r7 ratToReward32_zero hOut6).trans
-      (hStep6.1.trans hSel6)
-  have hQ6 : getB32 r6.head.wBias (selectActionRawCosted (w := rsW) defaultR2A2CapOps r6.cfg
-      r6.head.wBias maskAll r6.rng).val.1.val = rsQPrev7 hit1 same := by
-    rw [hSel6, ← hT2Eq]
-    dsimp only [rsQPrev7]
-    cases hSm : same
-    · simp only [Bool.false_eq_true, ↓reduceIte]; exact hBias6.wB
-    · simp only [↓reduceIte]; rw [← hSm]; exact hBias6.wA
-  have hBias7A2 :
-      RsStreamBiasState a2 r7 (rsS6 hit1 same).1 (rsS6 hit1 same).2 (rsOthArm hit1) := by
-    have h := hStep6.2.2.2.2.2.1 hPr6A
-    rw [hQ6, hPr6Q] at h; exact h
-  have hBias7 : RsStreamBiasState t2 r7 (rsS6 hit1 same).1 (rsT2Arm7 hit1 same)
-      (rsNotT2Arm hit1 same) := by
-    rw [← hT2Eq]
-    cases hSm : same
-    · dsimp only [rsT2Arm7, rsNotT2Arm]; rw [hSm] at hBias7A2
-      simp only [Bool.false_eq_true, ↓reduceIte]
-      exact rsStreamBias_swap a2 r7 _ _ _ hBias7A2
-    · dsimp only [rsT2Arm7, rsNotT2Arm]; rw [hSm] at hBias7A2
-      simp only [↓reduceIte]
-      exact hBias7A2
-  obtain ⟨pr7, hPr7, hPr7A, hPr7Q⟩ := hStep6.2.2.2.2.1
-  have hPr7A' : pr7.action = t2 := hPr7A.trans hSel6
-  have hPr7Q' : pr7.qVal = rsQPrev7 hit1 same := hPr7Q.trans hQ6
-  have hCnt7 : r7.stepCount = 7 := by rw [hStep6.2.2.2.1, hCnt6]
-  have hRng7 : r7.rng = Rng.advance 14 (v2SeedToRng 0) := by
-    rw [hStep6.2.2.1, hRng6, ← Rng.advance_add]
-  have hRun7 : M.run rsR2A2Agent 7 = (.holdHit t2, r7) := by
+    exact (cslu_rs_stream_act_fst_eq s6 maskAll 0 _ a6Out s7 ratToReward32_zero hOut6).trans hC.2.1
+  have hRun7 : M.run rsCsluAgent 7 = (.holdHit t2, s7) := by
     refine Prod.ext ?_ ?_
-    · rw [run_succ_fst M rsR2A2Agent 6, hRun6]
-      have hAct6Eq : (rsR2A2Agent.act r6 ((regimeShiftEmptyObs, maskAll), 0)).1 = t2 :=
-        (r2a2_rs_stream_act_fst_eq r6 maskAll 0 _ a6Out r7 ratToReward32_zero hOut6).trans
-          (hStep6.1.trans hSel6)
-      exact (congrArg (M.step .ask2) hAct6Eq).trans (by simp [M, regimeShiftStreamMember])
-    · rw [run_succ_snd M rsR2A2Agent 6, hRun6]
-      exact r2a2_rs_stream_act_snd_eq r6 maskAll 0 _ a6Out r7 ratToReward32_zero hOut6
-  obtain ⟨r8, pr8, hRun8, hInv8, hRng8Step, hCnt8Step, hPr8, hPr8A, hPr8Q, hBias8⟩ :=
-    rsStream_singleton_step M 7 (.holdHit t2) (.holdPad t2) r7 pr7 t2
-      (rsS6 hit1 same).1 (rsT2Arm7 hit1 same) (rsNotT2Arm hit1 same) 1 Binary32.one
-      (rsS7 hit1 same) hRun7 rfl rfl ratToReward32_one rfl hStep6.2.1 hBias7
-      (by rw [hCnt7]; decide) hPr7 hPr7A' (by rw [hPr7Q']; rfl)
-  have hCnt8 : r8.stepCount = 8 := by rw [hCnt8Step, hCnt7]
-  have hRng8 : r8.rng = Rng.advance 16 (v2SeedToRng 0) := by
-    rw [hRng8Step, hRng7, ← Rng.advance_add]
-  obtain ⟨r9, _, hRun9, hInv9, hRng9Step, hCnt9Step, _, _, _, hBias9⟩ :=
-    rsStream_singleton_step M 8 (.holdPad t2) .ask2 r8 pr8 t2
-      (rsS7 hit1 same).1 (rsS7 hit1 same).2 (rsNotT2Arm hit1 same) 0 Binary32.zero
-      (rsS8 hit1 same) hRun8 rfl rfl ratToReward32_zero rfl hInv8 hBias8
-      (by rw [hCnt8]; decide) hPr8 hPr8A (by rw [hPr8Q]; rfl)
-  have hCnt9 : r9.stepCount = 9 := by rw [hCnt9Step, hCnt8]
-  have hRng9 : r9.rng = Rng.advance 18 (v2SeedToRng 0) := by
-    rw [hRng9Step, hRng8, ← Rng.advance_add]
-  have hStep9 := r2a2CapStep_zeroObs_inv rsW r9 pE hInv9 (by rw [hCnt9]; decide)
-    hEmptyE.1 hEmptyE.2
-  have hSel9 : (selectActionRawCosted (w := rsW) defaultR2A2CapOps r9.cfg r9.head.wBias
-      maskAll r9.rng).val.1 = t2 :=
-    rsStream_select_of_sep r9 t2 (rsNotT2Arm hit1 same).w (rsS8 hit1 same).2.w 9
-      hInv9.cfg_eq hRng9 v2Seed0_noExplore9_rs hBias9.wA hBias9.wB (rsStream_sep9 hit1 same)
-  have hAct9Res : (rsR2A2Agent.act (M.run rsR2A2Agent 9).2
+    · rw [run_succ_fst M rsCsluAgent 6, hRun6]
+      change M.step .ask2 (rsCsluAgent.act s6 ((regimeShiftEmptyObs, maskAll), 0)).1 = _
+      rw [cslu_rs_stream_act_fst_eq s6 maskAll 0 _ a6Out s7 ratToReward32_zero hOut6, hC.2.1]
+      simp [M, regimeShiftStreamMember]
+    · rw [run_succ_snd M rsCsluAgent 6, hRun6]
+      exact cslu_rs_stream_act_snd_eq s6 maskAll 0 _ a6Out s7 ratToReward32_zero hOut6
+  have hRun8 : M.run rsCsluAgent 8 = (.holdPad t2, s8) := by
+    refine Prod.ext ?_ ?_
+    · rw [run_succ_fst M rsCsluAgent 7, hRun7]; rfl
+    · rw [run_succ_snd M rsCsluAgent 7, hRun7]
+      exact cslu_rs_stream_act_snd_eq s7 (singletonMask2 t2) 1 _ a7 s8 ratToReward32_one hOut7
+  have hRun9 : M.run rsCsluAgent 9 = (.ask2, s9) := by
+    refine Prod.ext ?_ ?_
+    · rw [run_succ_fst M rsCsluAgent 8, hRun8]; rfl
+    · rw [run_succ_snd M rsCsluAgent 8, hRun8]
+      exact cslu_rs_stream_act_snd_eq s8 (singletonMask2 t2) 0 _ a8 s9 ratToReward32_zero hOut8
+  have hAct9Res : (rsCsluAgent.act (M.run rsCsluAgent 9).2
       ((regimeShiftEmptyObs, maskAll), 0)).1 = t2 := by
-    rw [congrArg Prod.snd hRun9, r2a2_rs_stream_act_eq, ratToReward32_zero,
-      r2a2CapWireFactory_step_eq]
-    exact hStep9.1.trans hSel9
+    rw [congrArg Prod.snd hRun9, cslu_rs_stream_act_eq, ratToReward32_zero]; exact hC.2.2
   exact ⟨hAct2Res, hAct6Res, hAct9Res⟩
+
 
 theorem v2WireFactory_regimeShiftStream_inr_a2_a6_a9 (idx : Fin 2 × Fin 2) :
     let A := wireFactoryStreamAgent v2WireFactory binaryProbeWireInterface rfl 0
@@ -1221,9 +684,9 @@ theorem v2WireFactory_regimeShiftStream_inr_a2_a6_a9 (idx : Fin 2 × Fin 2) :
       ((regimeShiftEmptyObs, ActionMask.all binaryProbeInterface.maxActions), 0)).1 = idx.2 := by
   rcases idx with ⟨t1, t2⟩
   dsimp only
-  rw [v2_rs_stream_act_eq_r2a2 (.inr (t1, t2)) 2, v2_rs_stream_act_eq_r2a2 (.inr (t1, t2)) 6,
-    v2_rs_stream_act_eq_r2a2 (.inr (t1, t2)) 9]
-  exact rsStream_inr_a2_a6_a9_r2a2 t1 t2
+  rw [v2_rs_stream_act_eq_cslu (.inr (t1, t2)) 2, v2_rs_stream_act_eq_cslu (.inr (t1, t2)) 6,
+    v2_rs_stream_act_eq_cslu (.inr (t1, t2)) 9]
+  exact rsStream_inr_a2_a6_a9_cslu t1 t2
 
 private theorem regimeShiftStream_inl_run2_eq_of
     (A : AcornVerif.Intent.WorldInterface.Agent (WireStreamObs binaryProbeWireInterface) (Fin 2))

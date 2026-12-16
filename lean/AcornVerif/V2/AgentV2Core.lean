@@ -8,8 +8,8 @@ public import AcornAgentV2.Select
 public import AcornAgentV2.Step
 public import AcornVerif.Intent.OneStream
 public import AcornVerif.Intent.WorldInterface
-public import AcornVerif.R2A2CapEquiv
-public import AcornVerif.R2A2CapWork
+public import AcornVerif.CsluEquiv
+public import AcornVerif.CsluWork
 public import AcornVerif.V2.CompactTrunk
 public import AcornVerif.V2.DiagonalRtu
 public import AcornVerif.V2.SmdpOptionPlanner
@@ -25,61 +25,56 @@ open Acorn Acorn.Checkpoint Acorn.Poly Acorn.Wire Acorn.V2.Agent Acorn.V2.Latent
   AcornVerif.PortableErrorBase AcornVerif.PortableActivationError
 open Float.Model (Format)
 
-theorem v2Init_r2a2_eq_snapshotInit (w : WireInterface) (seed : UInt64) :
-    (v2WireFactory.init w seed).r2a2 = Acorn.R2A2Cap.r2a2CapSnapshotInit w seed := by
-  rw [v2WireFactory_init_eq, State.initial_r2a2]
-  have hOf := Acorn.R2A2Cap.R2A2CapSnapshot.ofState_ofWellFormed w
-    (Acorn.R2A2Cap.r2a2CapWireFactory.init w seed)
-    (Acorn.R2A2Cap.r2a2CapWireInit_wellFormed w seed)
-  have hInitEq : Acorn.R2A2Cap.r2a2CapWireInit w seed =
-      Acorn.R2A2Cap.r2a2CapWireFactory.init w seed :=
-    (Acorn.R2A2Cap.r2a2CapWireInit_eq w seed).trans
-      (Acorn.R2A2Cap.r2a2CapWireFactory_init_eq w seed).symm
-  exact initR2A2Snapshot_eq_of_some w seed (Acorn.R2A2Cap.r2a2CapSnapshotInit w seed)
-    (by rw [hInitEq]; exact hOf)
+theorem v2Init_cslu_eq_snapshotInit (w : WireInterface) (seed : UInt64) :
+    (v2WireFactory.init w seed).cslu = Acorn.Cslu.csluSnapshotInit w seed := by
+  rw [v2WireFactory_init_eq, State.initial_cslu]
+  have hOf := Acorn.Cslu.CsluSnapshot.ofState_ofWellFormed w
+    (Acorn.Cslu.csluWireFactory.init w seed)
+    (Acorn.Cslu.csluWireInit_wellFormed w seed)
+  exact initCsluSnapshot_eq_of_some w seed (Acorn.Cslu.csluSnapshotInit w seed) hOf
 
-theorem v2Step_r2a2_eq_snapshotStep (cfg : AgentConfig) (state : State cfg)
+theorem v2Step_cslu_eq_snapshotStep (cfg : AgentConfig) (state : State cfg)
     (obs : StructuredObs cfg.wire.iface.maxTokens cfg.wire.iface.maxScalars)
     (reward : Binary32) (mask : ActionMask cfg.maxActions)
     (signals : Vector Binary32 cfg.wire.iface.signalCount) :
     let percept : PolyPercept cfg.wire.iface := ⟨obs, mask, reward, signals⟩
     (step cfg state obs reward mask signals).1 =
-      (Acorn.R2A2Cap.r2a2CapSnapshotStep cfg.wire state.r2a2 percept).1 ∧
-    (step cfg state obs reward mask signals).2.1.r2a2 =
-      (Acorn.R2A2Cap.r2a2CapSnapshotStep cfg.wire state.r2a2 percept).2 := by
+      (Acorn.Cslu.csluSnapshotStep cfg.wire state.cslu percept).1 ∧
+    (step cfg state obs reward mask signals).2.1.cslu =
+      (Acorn.Cslu.csluSnapshotStep cfg.wire state.cslu percept).2 := by
   let percept : PolyPercept cfg.wire.iface := ⟨obs, mask, reward, signals⟩
-  have hStep := step_r2a2_eq cfg state obs reward mask signals
-  have hWf := Acorn.R2A2Cap.r2a2CapStep_preserves_wellFormed cfg.wire
-    (state.r2a2.toState cfg.wire) percept (state.r2a2.toState_wellFormed cfg.wire)
-  have hOf := Acorn.R2A2Cap.R2A2CapSnapshot.ofState_ofWellFormed cfg.wire _ hWf
+  have hStep := step_cslu_eq cfg state obs reward mask signals
+  have hWf := Acorn.Cslu.csluStep_preserves_wellFormed cfg.wire
+    (state.cslu.toState cfg.wire) percept (state.cslu.toState_wellFormed cfg.wire)
+  have hOf := Acorn.Cslu.CsluSnapshot.ofState_ofWellFormed cfg.wire _ hWf
   refine ⟨hStep.1, ?_⟩
   rw [hStep.2, hOf]
   rfl
 
-theorem v2WireStep_action_eq_r2a2Cap (w : WireInterface) (state : WireState w)
+theorem v2WireStep_action_eq_cslu (w : WireInterface) (state : WireState w)
     (percept : PolyPercept w.iface) :
     (v2WireFactory.step w state percept).1 =
-      (Acorn.R2A2Cap.r2a2CapStep w (state.r2a2.toState w) percept).1 := by
+      (Acorn.Cslu.csluStep w (state.cslu.toState w) percept).1 := by
   rw [v2WireFactory_step_eq, v2WireStep_eq_step]
-  exact (step_r2a2_eq (AgentConfig.forWire w) state percept.obs percept.reward
+  exact (step_cslu_eq (AgentConfig.forWire w) state percept.obs percept.reward
     percept.available percept.signals).1
 
-theorem v2WireInit_r2a2_equiv (w : WireInterface) (seed : UInt64) :
-    Acorn.R2A2Cap.StateEquiv w ((v2WireFactory.init w seed).r2a2.toState w)
-      (Acorn.R2A2Cap.r2a2CapWireFactory.init w seed) := by
-  rw [v2Init_r2a2_eq_snapshotInit w seed]
-  exact Acorn.R2A2Cap.r2a2CapSnapshotInit_equiv w seed
+theorem v2WireInit_cslu_equiv (w : WireInterface) (seed : UInt64) :
+    Acorn.Cslu.CsluStateEquiv w ((v2WireFactory.init w seed).cslu.toState w)
+      (Acorn.Cslu.csluWireFactory.init w seed) := by
+  rw [v2Init_cslu_eq_snapshotInit w seed]
+  exact Acorn.Cslu.csluSnapshotInit_equiv w seed
 
-theorem v2WireStep_r2a2_equiv (w : WireInterface) (sV2 : WireState w)
-    (sR2 : Acorn.R2A2Cap.WireState w) (percept : PolyPercept w.iface)
-    (hEq : Acorn.R2A2Cap.StateEquiv w (sV2.r2a2.toState w) sR2) :
+theorem v2WireStep_cslu_equiv (w : WireInterface) (sV2 : WireState w)
+    (sCslu : Acorn.Cslu.WireState w) (percept : PolyPercept w.iface)
+    (hEq : Acorn.Cslu.CsluStateEquiv w (sV2.cslu.toState w) sCslu) :
     (v2WireFactory.step w sV2 percept).1 =
-      (Acorn.R2A2Cap.r2a2CapWireFactory.step w sR2 percept).1 ∧
-    Acorn.R2A2Cap.StateEquiv w ((v2WireFactory.step w sV2 percept).2.r2a2.toState w)
-      (Acorn.R2A2Cap.r2a2CapWireFactory.step w sR2 percept).2 := by
-  have hSnap := v2Step_r2a2_eq_snapshotStep (AgentConfig.forWire w) sV2 percept.obs
+      (Acorn.Cslu.csluWireFactory.step w sCslu percept).1 ∧
+    Acorn.Cslu.CsluStateEquiv w ((v2WireFactory.step w sV2 percept).2.cslu.toState w)
+      (Acorn.Cslu.csluWireFactory.step w sCslu percept).2 := by
+  have hSnap := v2Step_cslu_eq_snapshotStep (AgentConfig.forWire w) sV2 percept.obs
     percept.reward percept.available percept.signals
-  have hSim := Acorn.R2A2Cap.r2a2CapSnapshotStep_equiv w sV2.r2a2 sR2 percept hEq
+  have hSim := Acorn.Cslu.csluSnapshotStep_equiv w sV2.cslu sCslu percept hEq
   rw [v2WireFactory_step_eq, v2WireStep_eq_step]
   dsimp only
   rw [hSnap.1, hSnap.2]
@@ -94,35 +89,35 @@ def runFactoryTrace {S : WireInterface → Type} (factory : PolyWireFactory S)
     let rest := runFactoryTrace factory w out.2 ps
     (out.1 :: rest.1, rest.2)
 
-theorem v2WireFactory_trace_bisim_r2a2Cap (w : WireInterface)
+theorem v2WireFactory_trace_bisim_cslu (w : WireInterface)
     (ps : List (PolyPercept w.iface)) :
-    ∀ (sV2 : WireState w) (sR2 : Acorn.R2A2Cap.WireState w),
-      Acorn.R2A2Cap.StateEquiv w (sV2.r2a2.toState w) sR2 →
+    ∀ (sV2 : WireState w) (sCslu : Acorn.Cslu.WireState w),
+      Acorn.Cslu.CsluStateEquiv w (sV2.cslu.toState w) sCslu →
       (runFactoryTrace v2WireFactory w sV2 ps).1 =
-        (runFactoryTrace Acorn.R2A2Cap.r2a2CapWireFactory w sR2 ps).1 ∧
-      Acorn.R2A2Cap.StateEquiv w
-        ((runFactoryTrace v2WireFactory w sV2 ps).2.r2a2.toState w)
-        (runFactoryTrace Acorn.R2A2Cap.r2a2CapWireFactory w sR2 ps).2 := by
+        (runFactoryTrace Acorn.Cslu.csluWireFactory w sCslu ps).1 ∧
+      Acorn.Cslu.CsluStateEquiv w
+        ((runFactoryTrace v2WireFactory w sV2 ps).2.cslu.toState w)
+        (runFactoryTrace Acorn.Cslu.csluWireFactory w sCslu ps).2 := by
   induction ps with
   | nil =>
-    intro sV2 sR2 hEq
+    intro sV2 sCslu hEq
     exact ⟨rfl, hEq⟩
   | cons p ps ih =>
-    intro sV2 sR2 hEq
+    intro sV2 sCslu hEq
     unfold runFactoryTrace
     dsimp only
-    have hStep := v2WireStep_r2a2_equiv w sV2 sR2 p hEq
+    have hStep := v2WireStep_cslu_equiv w sV2 sCslu p hEq
     have hRest := ih (v2WireFactory.step w sV2 p).2
-      (Acorn.R2A2Cap.r2a2CapWireFactory.step w sR2 p).2 hStep.2
+      (Acorn.Cslu.csluWireFactory.step w sCslu p).2 hStep.2
     exact ⟨by rw [hStep.1, hRest.1], hRest.2⟩
 
-theorem v2WireFactory_trace_eq_r2a2Cap (w : WireInterface) (seed : UInt64)
+theorem v2WireFactory_trace_eq_cslu (w : WireInterface) (seed : UInt64)
     (ps : List (PolyPercept w.iface)) :
     (runFactoryTrace v2WireFactory w (v2WireFactory.init w seed) ps).1 =
-      (runFactoryTrace Acorn.R2A2Cap.r2a2CapWireFactory w
-        (Acorn.R2A2Cap.r2a2CapWireFactory.init w seed) ps).1 :=
-  (v2WireFactory_trace_bisim_r2a2Cap w ps (v2WireFactory.init w seed)
-    (Acorn.R2A2Cap.r2a2CapWireFactory.init w seed) (v2WireInit_r2a2_equiv w seed)).1
+      (runFactoryTrace Acorn.Cslu.csluWireFactory w
+        (Acorn.Cslu.csluWireFactory.init w seed) ps).1 :=
+  (v2WireFactory_trace_bisim_cslu w ps (v2WireFactory.init w seed)
+    (Acorn.Cslu.csluWireFactory.init w seed) (v2WireInit_cslu_equiv w seed)).1
 
 theorem v2Step_action_seam_invariant (cfg : AgentConfig) (state : State cfg)
     (obs : StructuredObs cfg.wire.iface.maxTokens cfg.wire.iface.maxScalars)
@@ -133,7 +128,7 @@ theorem v2Step_action_seam_invariant (cfg : AgentConfig) (state : State cfg)
     (planner' : SmdpPlannerState cfg.plannerConfig)
     (prevStep' : Option (PrevStep cfg)) :
     let state' : State cfg :=
-      { r2a2 := state.r2a2
+      { cslu := state.cslu
         rtuParams := rtuParams'
         rtuState := rtuState'
         planner := planner'
@@ -141,8 +136,8 @@ theorem v2Step_action_seam_invariant (cfg : AgentConfig) (state : State cfg)
     (step cfg state' obs reward mask signals).1 =
       (step cfg state obs reward mask signals).1 := by
   dsimp only
-  rw [(step_r2a2_eq cfg _ obs reward mask signals).1,
-    (step_r2a2_eq cfg state obs reward mask signals).1]
+  rw [(step_cslu_eq cfg _ obs reward mask signals).1,
+    (step_cslu_eq cfg state obs reward mask signals).1]
 
 theorem v2StepWithHook_legal {HookState : Type} (cfg : AgentConfig) (hook : SmdpHook cfg HookState)
     (state : State cfg) (hookState : HookState)
@@ -151,13 +146,13 @@ theorem v2StepWithHook_legal {HookState : Type} (cfg : AgentConfig) (hook : Smdp
     (signals : Vector Binary32 cfg.wire.iface.signalCount) :
     mask.allowed[(stepWithHook cfg hook state hookState obs reward mask signals).1]'
       (stepWithHook cfg hook state hookState obs reward mask signals).1.isLt = true := by
-  have hAct := (stepWithHook_r2a2_eq cfg hook state hookState obs reward mask signals).1
+  have hAct := (stepWithHook_cslu_eq cfg hook state hookState obs reward mask signals).1
   have hCongr :
       ∀ x y : Fin cfg.maxActions.word.toNat, x = y →
         mask.allowed[x]'x.isLt = mask.allowed[y]'y.isLt := by
     rintro x _ rfl; rfl
   rw [hCongr _ _ hAct]
-  exact Acorn.R2A2Cap.r2a2CapStep_legal cfg.wire (state.r2a2.toState cfg.wire)
+  exact Acorn.Cslu.csluStep_legal cfg.wire (state.cslu.toState cfg.wire)
     ⟨obs, mask, reward, signals⟩
 
 theorem v2Step_legal (cfg : AgentConfig) (state : State cfg)
@@ -209,31 +204,30 @@ theorem v2StepWithHook_optionTrack_exclusive {HookState : Type} (cfg : AgentConf
   v2State_optionTrack_exclusive cfg
     (stepWithHook cfg hook state hookState obs reward mask signals).2.1
 
-def r2a2StepSnapshotWork (w : WireInterface) (κ : CostsOf AgentSite) : Nat :=
-  snapshotToStateWork w.iface.maxActions.word.toNat κ +
-    (Acorn.R2A2Cap.r2a2CapStepWork (κ ∘ AgentSite.r2a2) (Acorn.R2A2Cap.Config.forWire w)
-      w.iface.maxTokens w.iface.maxScalars w.iface.maxActions.word.toNat
-      Acorn.R2A2Cap.r2a2CapBankSize +
-    (stateToSnapshotWork w.iface.maxActions.word.toNat κ + κ .bridgeStep))
+def csluStepSnapshotWork (w : WireInterface) (κ : CostsOf AgentSite) : Nat :=
+  csluSnapshotToStateWork w.iface.maxActions.word.toNat κ +
+    (Acorn.Cslu.csluStepWork (κ ∘ AgentSite.cslu) (Acorn.Cslu.Config.forWire w)
+      w.iface.maxTokens w.iface.maxScalars w.iface.maxActions.word.toNat +
+    (csluStateToSnapshotWork w.iface.maxActions.word.toNat κ + κ .bridgeStep))
 
-private theorem r2a2StepSnapshotCosted_within (w : WireInterface)
-    (r2Cfg : Acorn.R2A2Cap.Config) (hCfg : r2Cfg = Acorn.R2A2Cap.Config.forWire w)
-    (snap : Acorn.R2A2Cap.R2A2CapSnapshot w) (percept : PolyPercept w.iface)
+private theorem csluStepSnapshotCosted_within (w : WireInterface)
+    (csluCfg : Acorn.Cslu.Config) (hCfg : csluCfg = Acorn.Cslu.Config.forWire w)
+    (snap : Acorn.Cslu.CsluSnapshot w) (percept : PolyPercept w.iface)
     (κ : CostsOf AgentSite) :
-    (r2a2StepSnapshotCosted w r2Cfg snap percept).Within κ (r2a2StepSnapshotWork w κ) := by
-  unfold r2a2StepSnapshotCosted r2a2StepSnapshotWork
-  refine CostedWith.bind_within (snapshotToStateCosted_within w r2Cfg snap κ) ?_
-  rw [snapshotToStateCosted_val w r2Cfg hCfg snap]
+    (csluStepSnapshotCosted w csluCfg snap percept).Within κ (csluStepSnapshotWork w κ) := by
+  unfold csluStepSnapshotCosted csluStepSnapshotWork
+  refine CostedWith.bind_within (csluSnapshotToStateCosted_within w csluCfg snap κ) ?_
+  rw [csluSnapshotToStateCosted_val w csluCfg hCfg snap]
   have hWf := snap.toState_wellFormed w
-  have hStepW := Acorn.R2A2Cap.r2a2CapStepCosted_within w (snap.toState w) percept
-    (κ ∘ AgentSite.r2a2)
-  rw [hWf.cfgEq, hWf.rankUtilSize] at hStepW
-  refine CostedWith.bind_within_all (CostedWith.mapSite_within hStepW) fun r2Res => ?_
-  refine CostedWith.bind_within_all (stateToSnapshotCosted_within w r2Res.2 κ) fun _ => ?_
+  have hStepW := Acorn.Cslu.csluStepCosted_within w (snap.toState w) percept
+    (κ ∘ AgentSite.cslu)
+  rw [hWf.cfgEq] at hStepW
+  refine CostedWith.bind_within_all (CostedWith.mapSite_within hStepW) fun csluRes => ?_
+  refine CostedWith.bind_within_all (csluStateToSnapshotCosted_within w csluRes.2 κ) fun _ => ?_
   exact CostedWith.op_within .bridgeStep _ κ
 
 def v2StepWork (cfg : AgentConfig) (κ : CostsOf AgentSite) : Nat :=
-  (r2a2StepSnapshotWork cfg.wire κ +
+  (csluStepSnapshotWork cfg.wire κ +
     (encodeAndRtuLatentWork cfg cfg.wire.iface.maxTokens cfg.wire.iface.maxScalars κ +
       (defaultStepSignalsWork cfg κ + (stepPlannerMaxWork cfg κ + κ .stepClose)))) +
     κ .stepClose
@@ -244,8 +238,8 @@ theorem v2StepCosted_within (cfg : AgentConfig) (state : State cfg)
     (signals : Vector Binary32 cfg.wire.iface.signalCount)
     (κ : CostsOf AgentSite) :
     (Acorn.V2.Agent.stepCosted cfg state obs reward mask signals).Within κ (v2StepWork cfg κ) :=
-  stepCosted_within_of_r2a2 cfg state obs reward mask signals κ (r2a2StepSnapshotWork cfg.wire κ)
-    (r2a2StepSnapshotCosted_within cfg.wire cfg.r2a2Cfg cfg.r2a2CfgEq state.r2a2
+  stepCosted_within_of_cslu cfg state obs reward mask signals κ (csluStepSnapshotWork cfg.wire κ)
+    (csluStepSnapshotCosted_within cfg.wire cfg.csluCfg cfg.csluCfgEq state.cslu
       ⟨obs, mask, reward, signals⟩ κ)
 
 theorem v2TransitionInput_aligned {HookState : Type} (cfg : AgentConfig)
@@ -291,23 +285,14 @@ private theorem actions_le_modelParamCount (cfg : AgentConfig) :
   dsimp only
   omega
 
-private theorem r2a2StepSnapshotWork_unit_le (w : WireInterface) :
-    r2a2StepSnapshotWork w (fun _ => 1) ≤
+private theorem csluStepSnapshotWork_unit_le (w : WireInterface) :
+    csluStepSnapshotWork w (fun _ => 1) ≤
       2 * w.iface.maxTokens + 2 * w.iface.maxScalars +
-        2587 * w.iface.maxActions.word.toNat + 22000 := by
-  have hR2 := Acorn.R2A2Cap.r2a2CapStepWork_unit_poly (Acorn.R2A2Cap.Config.forWire w)
-    w.iface.maxTokens w.iface.maxScalars w.iface.maxActions.word.toNat
-  have hPoly := Acorn.R2A2Cap.r2a2CapStepPolyBound_forWire w
-  have hR2Le : Acorn.R2A2Cap.r2a2CapStepWork (fun _ => 1) (Acorn.R2A2Cap.Config.forWire w)
-      w.iface.maxTokens w.iface.maxScalars w.iface.maxActions.word.toNat
-      Acorn.R2A2Cap.r2a2CapBankSize ≤ Acorn.R2A2Cap.r2a2CapWireStepUnitWorkBound w := by
-    change Acorn.R2A2Cap.r2a2CapStepWork (fun _ => 1) (Acorn.R2A2Cap.Config.forWire w)
-      w.iface.maxTokens w.iface.maxScalars w.iface.maxActions.word.toNat
-      (Acorn.R2A2Cap.Config.forWire w).bankSize ≤ _
-    exact Nat.le_trans hR2 (Nat.le_of_eq hPoly)
-  unfold Acorn.R2A2Cap.r2a2CapWireStepUnitWorkBound at hR2Le
-  unfold r2a2StepSnapshotWork snapshotToStateWork stateToSnapshotWork
-    Acorn.V2.Agent.foldNatWork
+        5400 * w.iface.maxActions.word.toNat + 76000 := by
+  have hCslu := Acorn.Cslu.csluStepWork_forWire_le w
+  unfold Acorn.Cslu.csluWireStepUnitWorkBound at hCslu
+  unfold csluStepSnapshotWork csluSnapshotToStateWork csluStateToSnapshotWork
+    csluMapWork csluAdmitWork Acorn.V2.Agent.foldNatWork
   dsimp only [Function.comp_def]
   omega
 
@@ -414,11 +399,11 @@ private theorem stepPlannerMaxWork_unit_le (cfg : AgentConfig) :
 theorem v2StepWork_unit_linear (cfg : AgentConfig) :
     v2StepWork cfg (fun _ => 1) ≤
       v2StepUnitWorkBound cfg cfg.wire.iface.maxTokens cfg.wire.iface.maxScalars := by
-  have hR2 := r2a2StepSnapshotWork_unit_le cfg.wire
+  have hCslu := csluStepSnapshotWork_unit_le cfg.wire
   have hEnc := encodeAndRtuLatentWork_unit_le cfg cfg.wire.iface.maxTokens cfg.wire.iface.maxScalars
   have hSig := defaultStepSignalsWork_unit_le cfg
   have hPlan := stepPlannerMaxWork_unit_le cfg
-  unfold v2StepWork v2StepUnitWorkBound AgentConfig.paramCount AgentConfig.r2a2ParamCount
+  unfold v2StepWork v2StepUnitWorkBound AgentConfig.paramCount AgentConfig.csluParamCount
     AgentConfig.maxActions
   dsimp only
   omega
@@ -689,6 +674,33 @@ theorem v2Envelope_refuses_preOr4SchemaTag (cfg : AgentConfig) (rest : List UInt
       .error .schemaMismatch :=
   v2Envelope_rejects_preOr4SchemaTag cfg rest
 
+theorem v2Envelope_refuses_preOr1Version (cfg : AgentConfig) (rest : List UInt8) :
+    decodeState cfg
+      (u64Codec.encode envelopeMagicWord ++ u32Codec.encode v2PreOr1EnvelopeVersion ++ rest) =
+      .error .unsupportedVersion :=
+  v2Envelope_rejects_preOr1Version cfg rest
+
+theorem v2Envelope_refuses_preOr1SchemaTag (cfg : AgentConfig) (rest : List UInt8) :
+    decodeState cfg
+      (u64Codec.encode envelopeMagicWord ++ u32Codec.encode v2EnvelopeVersion ++
+        u64Codec.encode v2PreOr1SchemaTag ++ rest) =
+      .error .schemaMismatch :=
+  v2Envelope_rejects_preOr1SchemaTag cfg rest
+
+theorem v2Envelope_refuses_csluSchemaTag (cfg : AgentConfig) (rest : List UInt8) :
+    decodeState cfg
+      (u64Codec.encode envelopeMagicWord ++ u32Codec.encode v2EnvelopeVersion ++
+        u64Codec.encode Acorn.Cslu.csluSchemaTag ++ rest) =
+      .error .schemaMismatch :=
+  v2Envelope_rejects_csluSchemaTag cfg rest
+
+theorem v2Envelope_refuses_r2a2CapSchemaTag (cfg : AgentConfig) (rest : List UInt8) :
+    decodeState cfg
+      (u64Codec.encode envelopeMagicWord ++ u32Codec.encode v2EnvelopeVersion ++
+        u64Codec.encode Acorn.R2A2Cap.r2a2CapSchemaTag ++ rest) =
+      .error .schemaMismatch :=
+  v2Envelope_rejects_r2a2CapSchemaTag cfg rest
+
 theorem v2Envelope_refuses_oversizedPayload (cfg : AgentConfig) (payloadLen : UInt32)
     (rest : List UInt8) (hBig : (v2EnvelopeSpec cfg).maxPayloadBytes < payloadLen.toNat) :
     decodeState cfg
@@ -736,49 +748,72 @@ private theorem decodeState_invalidPayload_of_none (cfg : AgentConfig)
   unfold decodeState decodeEnvelopeExact decodeEnvelopePayloadExact
   simp only [hBytes, bind, Except.bind, List.isEmpty_nil, ↓reduceIte, env, hNone]
 
-theorem v2Envelope_refuses_allZero_r2a2Rng (cfg : AgentConfig) (state : State cfg) :
-    let metaTail := (Acorn.R2A2Cap.maturityFormat.pair
-      (Acorn.DiagonalRtu.finite32Format.pair Acorn.R2A2Cap.nonnegFinite32Format)).encode
-        (state.r2a2.stepCount, (state.r2a2.gtAccrual, state.r2a2.sigmaR))
-    let r2Tail := ((Acorn.R2A2Cap.sparseSnapshotFormat.pair
-      (Acorn.R2A2Cap.readoutSnapshotFormat cfg.wire.iface.maxActions.word.toNat)).pair
+theorem v2Envelope_refuses_allZero_csluActRng (cfg : AgentConfig) (state : State cfg) :
+    let actCount := cfg.wire.iface.maxActions.word.toNat
+    let seedEnc := u64Codec.format.encode state.cslu.coreMeta.1
+    let metaTail := ((Format.fin 3 Acorn.Cslu.csluStepCountCap).pair
+      (Acorn.DiagonalRtu.finite32Format.pair
+        (Acorn.DiagonalRtu.finite32Format.pair Acorn.R2A2Cap.nonnegFinite32Format))).encode
+        state.cslu.coreMeta.2.2
+    let bankFmt :=
+      (Acorn.R2A2Cap.sparseSnapshotFormat.pair Acorn.Cslu.crossExtraFormat).pair
+        ((Acorn.R2A2Cap.readoutSnapshotFormat actCount).pair
+          (Acorn.R2A2Cap.readoutQuadFormat Acorn.R2A2Cap.r2a2CapBetaLinRange
+            (actCount * Acorn.Cslu.csluMemUnits)))
+    let tailFmt :=
       (Acorn.R2A2Cap.unitStatsSnapshotFormat.pair
-        (Acorn.R2A2Cap.prevSnapshotFormat cfg.wire.iface.maxActions.word.toNat).option)).encode
-        ((state.r2a2.sparse, state.r2a2.head), (state.r2a2.stats, state.r2a2.prev))
+        (Acorn.Cslu.recSnapshotFormat.pair (Acorn.Cslu.propSnapshotFormat actCount))).pair
+        (Acorn.Cslu.csluPrevFormat actCount).option
+    let csluTail := (bankFmt.pair tailFmt).encode
+      (((state.cslu.sparse, state.cslu.cross), (state.cslu.head, state.cslu.memHead)),
+       ((state.cslu.stats, (state.cslu.mem, state.cslu.prop)), state.cslu.prev))
     let seamEnc := (stateSeamFormat cfg).encode (stateSeamOf state)
-    let payload := List.replicate 32 0 ++ metaTail ++ r2Tail ++ seamEnc
+    let payload := seedEnc ++ List.replicate 32 0 ++ metaTail ++ csluTail ++ seamEnc
     let header := envelopeHeaderFormat.encode
       ⟨(v2EnvelopeSpec cfg).version, v2SchemaTag, payload.length.toUInt32⟩
     (∀ suffix : List UInt8, (stateFormat cfg).decode (payload ++ suffix) = none) ∧
       decodeState cfg (header ++ payload) = .error .invalidPayload := by
   dsimp only
-  let metaTail := (Acorn.R2A2Cap.maturityFormat.pair
-    (Acorn.DiagonalRtu.finite32Format.pair Acorn.R2A2Cap.nonnegFinite32Format)).encode
-      (state.r2a2.stepCount, (state.r2a2.gtAccrual, state.r2a2.sigmaR))
-  let r2Tail := ((Acorn.R2A2Cap.sparseSnapshotFormat.pair
-    (Acorn.R2A2Cap.readoutSnapshotFormat cfg.wire.iface.maxActions.word.toNat)).pair
+  let actCount := cfg.wire.iface.maxActions.word.toNat
+  let seedEnc := u64Codec.format.encode state.cslu.coreMeta.1
+  let metaTail := ((Format.fin 3 Acorn.Cslu.csluStepCountCap).pair
+    (Acorn.DiagonalRtu.finite32Format.pair
+      (Acorn.DiagonalRtu.finite32Format.pair Acorn.R2A2Cap.nonnegFinite32Format))).encode
+      state.cslu.coreMeta.2.2
+  let bankFmt :=
+    (Acorn.R2A2Cap.sparseSnapshotFormat.pair Acorn.Cslu.crossExtraFormat).pair
+      ((Acorn.R2A2Cap.readoutSnapshotFormat actCount).pair
+        (Acorn.R2A2Cap.readoutQuadFormat Acorn.R2A2Cap.r2a2CapBetaLinRange
+          (actCount * Acorn.Cslu.csluMemUnits)))
+  let tailFmt :=
     (Acorn.R2A2Cap.unitStatsSnapshotFormat.pair
-      (Acorn.R2A2Cap.prevSnapshotFormat cfg.wire.iface.maxActions.word.toNat).option)).encode
-      ((state.r2a2.sparse, state.r2a2.head), (state.r2a2.stats, state.r2a2.prev))
+      (Acorn.Cslu.recSnapshotFormat.pair (Acorn.Cslu.propSnapshotFormat actCount))).pair
+      (Acorn.Cslu.csluPrevFormat actCount).option
+  let csluTail := (bankFmt.pair tailFmt).encode
+    (((state.cslu.sparse, state.cslu.cross), (state.cslu.head, state.cslu.memHead)),
+     ((state.cslu.stats, (state.cslu.mem, state.cslu.prop)), state.cslu.prev))
   let seamEnc := (stateSeamFormat cfg).encode (stateSeamOf state)
-  let payload := List.replicate 32 0 ++ metaTail ++ r2Tail ++ seamEnc
+  let payload := seedEnc ++ List.replicate 32 0 ++ metaTail ++ csluTail ++ seamEnc
   have hRaw : ∀ suffix : List UInt8, (stateFormat cfg).decode (payload ++ suffix) = none := by
     intro suffix
+    have hSeedDec := (Format.ofCodecBounded u64Codec_boundedCanonical).exact.lawful
+      state.cslu.coreMeta.1 (List.replicate 32 0 ++ (metaTail ++ (csluTail ++ (seamEnc ++ suffix))))
     have hZeroDec :=
       (AcornVerif.V2.CompactTrunk.xoshiroFormat_refuses_allZero
-        (metaTail ++ (r2Tail ++ (seamEnc ++ suffix)))).1
-    simp only [stateFormat, Acorn.R2A2Cap.r2a2CapStateFormat, Acorn.R2A2Cap.r2a2CapMetaFormat,
-      Format.map, Format.filterMap, Format.pair, payload, List.append_assoc, hZeroDec,
-      bind, Option.bind]
-  have hXLen : (Acorn.CompactTrunk.xoshiroFormat.encode state.r2a2.rng).length = 32 := by
+        (metaTail ++ (csluTail ++ (seamEnc ++ suffix)))).1
+    simp only [stateFormat, Acorn.Cslu.csluStateFormat, Acorn.Cslu.csluMetaFormat,
+      Format.map, Format.filterMap, Format.pair, payload, seedEnc, List.append_assoc,
+      hSeedDec, hZeroDec, bind, Option.bind]
+  have hXLen : (Acorn.CompactTrunk.xoshiroFormat.encode state.cslu.coreMeta.2.1).length = 32 := by
     simp only [Acorn.CompactTrunk.xoshiroFormat, Acorn.CompactTrunk.xoshiroRawFormat,
       Format.filterMap, Format.map, Format.pair, Codec.format, List.length_append,
       Codec.u64Codec_length]
   have hPayEq : payload.length = ((stateFormat cfg).encode state).length := by
-    change (List.replicate 32 0 ++ metaTail ++ r2Tail ++ seamEnc).length =
-      (((Acorn.CompactTrunk.xoshiroFormat.encode state.r2a2.rng ++ metaTail) ++ r2Tail) ++
-        seamEnc).length
-    simp only [List.length_append, List.length_replicate, hXLen]
+    let xEnc := Acorn.CompactTrunk.xoshiroFormat.encode state.cslu.coreMeta.2.1
+    change (seedEnc ++ List.replicate 32 0 ++ metaTail ++ csluTail ++ seamEnc).length =
+      (((seedEnc ++ (xEnc ++ metaTail)) ++ csluTail) ++ seamEnc).length
+    simp only [List.length_append, List.length_replicate, xEnc, hXLen]
+    omega
   have hPayLe : payload.length ≤ (v2EnvelopeSpec cfg).maxPayloadBytes := by
     rw [hPayEq]
     exact (stateFormat_boundedExact cfg).encodedBounded state
@@ -789,32 +824,32 @@ theorem v2Envelope_refuses_nonfinite_rtu (cfg : AgentConfig) (state : State cfg)
     (words : List Binary32)
     (hLen : words.length = Acorn.DiagonalRtu.linearCheckpointWords cfg.rtuUnits cfg.obsDim)
     (hBad : ∃ w ∈ words, ¬ w.Finite) :
-    let r2Enc := (Acorn.R2A2Cap.r2a2CapStateFormat cfg.wire).encode state.r2a2
+    let csluEnc := (Acorn.Cslu.csluStateFormat cfg.wire).encode state.cslu
     let badRtuEnc := words.flatMap Acorn.DiagonalRtu.binary32Format.encode
     let tailEnc := ((smdpPlannerStateFormat cfg.plannerConfig).pair
       (Format.option (prevStepFormat cfg))).encode (state.planner, state.prevStep)
-    let payload := r2Enc ++ badRtuEnc ++ tailEnc
+    let payload := csluEnc ++ badRtuEnc ++ tailEnc
     let header := envelopeHeaderFormat.encode
       ⟨(v2EnvelopeSpec cfg).version, v2SchemaTag, payload.length.toUInt32⟩
     (∀ suffix : List UInt8, (stateFormat cfg).decode (payload ++ suffix) = none) ∧
       decodeState cfg (header ++ payload) = .error .invalidPayload := by
   dsimp only
-  let r2Enc := (Acorn.R2A2Cap.r2a2CapStateFormat cfg.wire).encode state.r2a2
+  let csluEnc := (Acorn.Cslu.csluStateFormat cfg.wire).encode state.cslu
   let badRtuEnc := words.flatMap Acorn.DiagonalRtu.binary32Format.encode
   let tailEnc := ((smdpPlannerStateFormat cfg.plannerConfig).pair
     (Format.option (prevStepFormat cfg))).encode (state.planner, state.prevStep)
-  let payload := r2Enc ++ badRtuEnc ++ tailEnc
+  let payload := csluEnc ++ badRtuEnc ++ tailEnc
   have hRtuRefuse :=
     (AcornVerif.V2.DiagonalRtu.linearCheckpoint_refuses_nonfinite cfg.rtuUnits cfg.obsDim
       words hLen hBad).1
   have hRaw : ∀ suffix : List UInt8, (stateFormat cfg).decode (payload ++ suffix) = none := by
     intro suffix
-    have hR2Dec :=
-      (Acorn.R2A2Cap.r2a2CapStateFormat_boundedExact cfg.wire).exact.lawful
-        state.r2a2 (badRtuEnc ++ (tailEnc ++ suffix))
+    have hCsluDec :=
+      (Acorn.Cslu.csluStateFormat_boundedExact cfg.wire).exact.lawful
+        state.cslu (badRtuEnc ++ (tailEnc ++ suffix))
     have hNone := hRtuRefuse (tailEnc ++ suffix)
     simp only [stateFormat, stateSeamFormat, Format.map, Format.filterMap, Format.pair,
-      payload, r2Enc, badRtuEnc, List.append_assoc, hR2Dec, hNone, bind, Option.bind]
+      payload, csluEnc, badRtuEnc, List.append_assoc, hCsluDec, hNone, bind, Option.bind]
   have hWordLen : ∀ ws : List Binary32,
       (ws.flatMap Acorn.DiagonalRtu.binary32Format.encode).length = 4 * ws.length := by
     intro ws
@@ -831,9 +866,9 @@ theorem v2Envelope_refuses_nonfinite_rtu (cfg : AgentConfig) (state : State cfg)
     rw [Acorn.DiagonalRtu.linearCheckpointFormat_maxBytes]
     unfold Acorn.DiagonalRtu.linearCheckpointMaxBytes
     rw [show badRtuEnc.length = 4 * words.length from hWordLen words, hLen]
-  have hR2Le : r2Enc.length ≤
-      (Acorn.R2A2Cap.r2a2CapStateFormat_boundedExact cfg.wire).bounds.maxBytes :=
-    (Acorn.R2A2Cap.r2a2CapStateFormat_boundedExact cfg.wire).encodedBounded state.r2a2
+  have hCsluLe : csluEnc.length ≤
+      (Acorn.Cslu.csluStateFormat_boundedExact cfg.wire).bounds.maxBytes :=
+    (Acorn.Cslu.csluStateFormat_boundedExact cfg.wire).encodedBounded state.cslu
   have hTailLe : tailEnc.length ≤
       (Format.pair_boundedExact
         ((smdpPlannerStateFormat_boundedExact cfg.plannerConfig).named 2)
@@ -843,7 +878,7 @@ theorem v2Envelope_refuses_nonfinite_rtu (cfg : AgentConfig) (state : State cfg)
       ((Format.option_boundedExact (prevStepFormat_boundedExact cfg)).named 3)).encodedBounded
       (state.planner, state.prevStep)
   have hPayLe : payload.length ≤ (v2EnvelopeSpec cfg).maxPayloadBytes := by
-    have hLenEq : payload.length = r2Enc.length + badRtuEnc.length + tailEnc.length := by
+    have hLenEq : payload.length = csluEnc.length + badRtuEnc.length + tailEnc.length := by
       simp only [payload, List.length_append]
     rw [hLenEq]
     simp only [v2EnvelopeSpec, stateFormat_boundedExact, stateSeamFormat_boundedExact,
@@ -1158,7 +1193,7 @@ theorem v2WireFactory_envelope_stepWork_sound (w : WireInterface) (state : WireS
     percept.obs percept.reward percept.available percept.signals
 
 theorem v2ForWire_paramCount (w : WireInterface) :
-    (AgentConfig.forWire w).paramCount = 1833 + 491 * w.iface.maxActions.word.toNat :=
+    (AgentConfig.forWire w).paramCount = 2889 + 507 * w.iface.maxActions.word.toNat :=
   AgentConfig.forWire_paramCount w
 
 theorem v2EncodeAndRtuLatent_token_sensitive {maxTokens maxScalars : Nat} (cfg : AgentConfig)
@@ -1182,7 +1217,7 @@ theorem v2WireStep_token_sensitive (w : WireInterface) (hTok : 0 < w.iface.maxTo
     let outEmpty := v2WireFactory.step w s0 pEmpty
     let outTok := v2WireFactory.step w s0 pTok
     outTok.2.prevStep.map (·.latent) ≠ outEmpty.2.prevStep.map (·.latent) ∧
-      outTok.2.r2a2 ≠ outEmpty.2.r2a2 :=
+      outTok.2.cslu ≠ outEmpty.2.cslu :=
   AcornVerif.V2.AgentV2Sensitivity.wireStep_token_sensitive w hTok seed word reward mask signals
 
 theorem v2OptionPolicy_zero_on_illegal (cfg : AgentConfig) (mask : ActionMask cfg.maxActions)
@@ -1309,8 +1344,8 @@ def AgentV2CoreCertified : Prop :=
     PolyAction.Legal percept.available (v2WireFactory.step w state percept).1) ∧
   (∀ (w : WireInterface) (seed : UInt64) (ps : List (PolyPercept w.iface)),
     (runFactoryTrace v2WireFactory w (v2WireFactory.init w seed) ps).1 =
-      (runFactoryTrace Acorn.R2A2Cap.r2a2CapWireFactory w
-        (Acorn.R2A2Cap.r2a2CapWireFactory.init w seed) ps).1) ∧
+      (runFactoryTrace Acorn.Cslu.csluWireFactory w
+        (Acorn.Cslu.csluWireFactory.init w seed) ps).1) ∧
   (∀ (w : WireInterface) (state : WireState w) (percept : PolyPercept w.iface),
     (encodeState (AgentConfig.forWire w) state).length ≤
       (v2WireFactory.envelope w).maxStateBytes.toNat ∧
@@ -1333,6 +1368,21 @@ def AgentV2CoreCertified : Prop :=
     decodeState cfg
       (u64Codec.encode envelopeMagicWord ++ u32Codec.encode v2EnvelopeVersion ++
         u64Codec.encode v2PreOr4SchemaTag ++ rest) =
+        .error .schemaMismatch ∧
+    decodeState cfg
+      (u64Codec.encode envelopeMagicWord ++ u32Codec.encode v2PreOr1EnvelopeVersion ++ rest) =
+        .error .unsupportedVersion ∧
+    decodeState cfg
+      (u64Codec.encode envelopeMagicWord ++ u32Codec.encode v2EnvelopeVersion ++
+        u64Codec.encode v2PreOr1SchemaTag ++ rest) =
+        .error .schemaMismatch ∧
+    decodeState cfg
+      (u64Codec.encode envelopeMagicWord ++ u32Codec.encode v2EnvelopeVersion ++
+        u64Codec.encode Acorn.Cslu.csluSchemaTag ++ rest) =
+        .error .schemaMismatch ∧
+    decodeState cfg
+      (u64Codec.encode envelopeMagicWord ++ u32Codec.encode v2EnvelopeVersion ++
+        u64Codec.encode Acorn.R2A2Cap.r2a2CapSchemaTag ++ rest) =
         .error .schemaMismatch) ∧
   (∀ (cfg : AgentConfig) (state : State cfg)
       (obs : StructuredObs cfg.wire.iface.maxTokens cfg.wire.iface.maxScalars)
@@ -1346,7 +1396,7 @@ def AgentV2CoreCertified : Prop :=
     encodeObs cfg (singleTokenObs (maxScalars := maxScalars) hTok word) ≠
       encodeObs cfg (emptyObs maxTokens maxScalars)) ∧
   (∀ (w : WireInterface),
-    (AgentConfig.forWire w).paramCount = 1833 + 491 * w.iface.maxActions.word.toNat) ∧
+    (AgentConfig.forWire w).paramCount = 2889 + 507 * w.iface.maxActions.word.toNat) ∧
   (∀ (cfg : AgentConfig) (seed : UInt64) (maxTokens maxScalars : Nat) (hTok : 0 < maxTokens)
       (word : Features.SensorWord),
     let fwdTok := (encodeAndRtuLatentCosted cfg (State.initial cfg seed)
@@ -1366,7 +1416,7 @@ def AgentV2CoreCertified : Prop :=
     let outEmpty := v2WireFactory.step w s0 pEmpty
     let outTok := v2WireFactory.step w s0 pTok
     outTok.2.prevStep.map (·.latent) ≠ outEmpty.2.prevStep.map (·.latent) ∧
-      outTok.2.r2a2 ≠ outEmpty.2.r2a2) ∧
+      outTok.2.cslu ≠ outEmpty.2.cslu) ∧
   (∀ (cfg : AgentConfig) (mask : ActionMask cfg.maxActions) (opt : Fin cfg.optionCount)
       (z : LatentVec cfg.latentDim) (a : Fin cfg.maxActions.word.toNat),
     mask.allowed[a]'a.isLt = false → (v2OptionPolicy cfg mask opt z).get a = zeroUnit) ∧
@@ -1379,7 +1429,7 @@ def AgentV2CoreCertified : Prop :=
       (planner' : SmdpPlannerState cfg.plannerConfig)
       (prevStep' : Option (PrevStep cfg)),
     let state' : State cfg :=
-      { r2a2 := state.r2a2
+      { cslu := state.cslu
         rtuParams := rtuParams'
         rtuState := rtuState'
         planner := planner'
@@ -1399,7 +1449,7 @@ def AgentV2CoreCertified : Prop :=
 
 theorem agentV2Core_certified : AgentV2CoreCertified :=
   ⟨v2WireFactory_legal,
-   v2WireFactory_trace_eq_r2a2Cap,
+   v2WireFactory_trace_eq_cslu,
    fun w state percept =>
      ⟨v2WireFactory_envelope_stateBytes_sound w state,
       v2WireFactory_envelope_stepWork_sound w state percept⟩,
@@ -1408,7 +1458,11 @@ theorem agentV2Core_certified : AgentV2CoreCertified :=
      v2State_optionTrack_exclusive cfg s⟩,
    v2Envelope_exact,
    fun cfg rest => ⟨v2Envelope_refuses_preOr4Version cfg rest,
-     v2Envelope_refuses_preOr4SchemaTag cfg rest⟩,
+     v2Envelope_refuses_preOr4SchemaTag cfg rest,
+     v2Envelope_refuses_preOr1Version cfg rest,
+     v2Envelope_refuses_preOr1SchemaTag cfg rest,
+     v2Envelope_refuses_csluSchemaTag cfg rest,
+     v2Envelope_refuses_r2a2CapSchemaTag cfg rest⟩,
    fun cfg state obs reward mask signals =>
      ⟨v2StepCosted_within_linear cfg state obs reward mask signals,
       v2Step_backups_pos cfg state obs reward mask signals⟩,

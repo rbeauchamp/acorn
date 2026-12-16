@@ -2,7 +2,7 @@ module
 
 public import AcornVerif.V2.AgentV2SensitivityFloat
 public import AcornVerif.V2.DiagonalRtu
-public import AcornVerif.R2A2CapEquiv
+public import AcornVerif.CsluEquiv
 public import AcornVerif.PortableExpError
 
 @[expose] public section
@@ -920,29 +920,32 @@ private theorem r2a2_encodeObs_tok_getB32 {maxTokens maxScalars : Nat}
   simp only [elemFn, hBTokAcc, ↓reduceDIte]
   rfl
 
-private theorem stepCoreUpdate_prev_obs (ops : R2A2CapOps) (w : WireInterface)
-    (state : Acorn.R2A2Cap.AgentState w) (obs feats pPre qPre : Array Binary32)
-    (action : Fin w.iface.maxActions.word.toNat) (qAct : Binary32)
-    (rng1 : Acorn.Rng.Xoshiro256) (admittedReward : Binary32) :
-    (stepCoreUpdateCosted ops w state obs feats pPre qPre action qAct rng1
-      admittedReward).val.2.prev.map (·.obs) = some obs := by
-  unfold stepCoreUpdateCosted
+private theorem cslu_step_prev_obs (w : WireInterface) (state : Acorn.Cslu.WireState w)
+    (percept : PolyPercept w.iface) :
+    (Acorn.Cslu.csluStep w state percept).2.prev.map (·.base.obs) =
+      some (Acorn.R2A2Cap.encodeObsCosted
+        (Acorn.Cslu.r2a2OpsFor Acorn.Cslu.defaultCsluOps state.cfg)
+        state.cfg.baseCfg percept.obs).val := by
+  rw [← Acorn.Cslu.csluStepCosted_val, Acorn.Cslu.csluStepCosted_eq,
+    Acorn.Cslu.csluStepCostedWith_eq]
+  unfold Acorn.Cslu.stepCoreCsluCosted Acorn.Cslu.stepCoreUpdateCsluCosted
+    Acorn.Cslu.stepCorePostLearnCosted
   simp only [costedBind_val, CostedWith.op_val, Option.map_some]
 
-private theorem r2a2_step_prev_obs (w : WireInterface) (state : Acorn.R2A2Cap.AgentState w)
-    (percept : PolyPercept w.iface) :
-    (Acorn.R2A2Cap.r2a2CapStep w state percept).2.prev.map (·.obs) =
-      some (Acorn.R2A2Cap.encodeObsCosted defaultR2A2CapOps state.cfg percept.obs).val := by
-  rw [r2a2CapStep_eq_with, r2a2CapStepWith_eq_costed_val]
-  unfold stepCoreCosted
-  simp only [costedBind_val]
-  exact stepCoreUpdate_prev_obs defaultR2A2CapOps w state _ _ _ _ _ _ _ _
+private theorem r2a2OpsFor_default_encodeObs_eq {maxTokens maxScalars : Nat}
+    (cfg : Acorn.Cslu.Config) (obs : StructuredObs maxTokens maxScalars) :
+    (Acorn.R2A2Cap.encodeObsCosted
+      (Acorn.Cslu.r2a2OpsFor Acorn.Cslu.defaultCsluOps cfg) cfg.baseCfg obs).val =
+    (Acorn.R2A2Cap.encodeObsCosted defaultR2A2CapOps cfg.baseCfg obs).val := by
+  unfold Acorn.R2A2Cap.encodeObsCosted Acorn.R2A2Cap.admitOp
+    Acorn.Cslu.r2a2OpsFor Acorn.Cslu.defaultCsluOps defaultR2A2CapOps
+  simp only [costedBind_val, CostedWith.foldl_val, CostedWith.op_val, foldNatCosted_val]
 
 private theorem configForWire_obsDim (w : WireInterface) :
-    (Config.forWire w).obsDim = 64 := rfl
+    (Acorn.Cslu.Config.forWire w).baseCfg.obsDim = 64 := rfl
 
 private theorem configForWire_tokenBuckets (w : WireInterface) :
-    (Config.forWire w).tokenBuckets = 32 := rfl
+    (Acorn.Cslu.Config.forWire w).baseCfg.tokenBuckets = 32 := rfl
 
 private theorem isFiniteBits32_of_finite (x : Binary32) (hFin : x.Finite) :
     isFiniteBits32 x.bits = true := by
@@ -1078,15 +1081,15 @@ private theorem r2a2_encodeObs_singleToken_ne_empty (c : Acorn.R2A2Cap.Config)
   rw [hElemEq, binary32_zero_numerical, abs_zero] at hLo
   exact not_lt_of_ge hLo (by norm_num)
 
-private theorem r2a2_token_sensitive_of_state (w : WireInterface) (hTok : 0 < w.iface.maxTokens)
+private theorem cslu_token_sensitive_of_state (w : WireInterface) (hTok : 0 < w.iface.maxTokens)
     (s : Acorn.V2.Agent.WireState w) (word : Features.SensorWord) (reward : Binary32)
     (mask : ActionMask w.iface.maxActions) (signals : Vector Binary32 w.iface.signalCount) :
     let pEmpty : PolyPercept w.iface :=
       ⟨emptyObs w.iface.maxTokens w.iface.maxScalars, mask, reward, signals⟩
     let pTok : PolyPercept w.iface :=
       ⟨singleTokenObs (maxScalars := w.iface.maxScalars) hTok word, mask, reward, signals⟩
-    (v2WireFactory.step w s pTok).2.r2a2 ≠ (v2WireFactory.step w s pEmpty).2.r2a2 := by
-  intro pEmpty pTok hR2Eq
+    (v2WireFactory.step w s pTok).2.cslu ≠ (v2WireFactory.step w s pEmpty).2.cslu := by
+  intro pEmpty pTok hCsluEq
   let cfg := AgentConfig.forWire w
   let obsEmpty := emptyObs w.iface.maxTokens w.iface.maxScalars
   let obsTok := singleTokenObs (maxScalars := w.iface.maxScalars) hTok word
@@ -1096,46 +1099,50 @@ private theorem r2a2_token_sensitive_of_state (w : WireInterface) (hTok : 0 < w.
   have hStepTok : v2WireFactory.step w s pTok =
       let r := Acorn.V2.Agent.step cfg s obsTok reward mask signals; (r.1, r.2.1) :=
     (v2WireFactory_step_eq w s pTok).trans (v2WireStep_eq_step w s pTok)
-  have hRawTok := (step_r2a2_eq cfg s obsTok reward mask signals).2
-  have hRawEmpty := (step_r2a2_eq cfg s obsEmpty reward mask signals).2
-  have hWf0 : WellFormedState w (s.r2a2.toState w) := s.r2a2.toState_wellFormed w
-  have hWfTok := r2a2CapStep_preserves_wellFormed w (s.r2a2.toState w) pTok hWf0
-  have hWfEmpty := r2a2CapStep_preserves_wellFormed w (s.r2a2.toState w) pEmpty hWf0
-  have hOfTok := R2A2CapSnapshot.ofState_ofWellFormed w _ hWfTok
-  have hOfEmpty := R2A2CapSnapshot.ofState_ofWellFormed w _ hWfEmpty
-  have hSnapTok : (v2WireFactory.step w s pTok).2.r2a2 =
-      R2A2CapSnapshot.ofWellFormed w (r2a2CapStep w (s.r2a2.toState w) pTok).2 hWfTok := by
+  have hRawTok := (step_cslu_eq cfg s obsTok reward mask signals).2
+  have hRawEmpty := (step_cslu_eq cfg s obsEmpty reward mask signals).2
+  have hWf0 : Acorn.Cslu.WellFormedState w (s.cslu.toState w) := s.cslu.toState_wellFormed w
+  have hWfTok := Acorn.Cslu.csluStep_preserves_wellFormed w (s.cslu.toState w) pTok hWf0
+  have hWfEmpty := Acorn.Cslu.csluStep_preserves_wellFormed w (s.cslu.toState w) pEmpty hWf0
+  have hOfTok := Acorn.Cslu.CsluSnapshot.ofState_ofWellFormed w _ hWfTok
+  have hOfEmpty := Acorn.Cslu.CsluSnapshot.ofState_ofWellFormed w _ hWfEmpty
+  have hSnapTok : (v2WireFactory.step w s pTok).2.cslu =
+      Acorn.Cslu.CsluSnapshot.ofWellFormed w
+        (Acorn.Cslu.csluStep w (s.cslu.toState w) pTok).2 hWfTok := by
     rw [hStepTok]; dsimp only; rw [hRawTok]
-    change (R2A2CapSnapshot.ofState w
-      (r2a2CapStep w (s.r2a2.toState w) pTok).2).getD s.r2a2 = _
+    change (Acorn.Cslu.CsluSnapshot.ofState w
+      (Acorn.Cslu.csluStep w (s.cslu.toState w) pTok).2).getD s.cslu = _
     rw [hOfTok]; rfl
-  have hSnapEmpty : (v2WireFactory.step w s pEmpty).2.r2a2 =
-      R2A2CapSnapshot.ofWellFormed w (r2a2CapStep w (s.r2a2.toState w) pEmpty).2 hWfEmpty := by
+  have hSnapEmpty : (v2WireFactory.step w s pEmpty).2.cslu =
+      Acorn.Cslu.CsluSnapshot.ofWellFormed w
+        (Acorn.Cslu.csluStep w (s.cslu.toState w) pEmpty).2 hWfEmpty := by
     rw [hStepEmpty]; dsimp only; rw [hRawEmpty]
-    change (R2A2CapSnapshot.ofState w
-      (r2a2CapStep w (s.r2a2.toState w) pEmpty).2).getD s.r2a2 = _
+    change (Acorn.Cslu.CsluSnapshot.ofState w
+      (Acorn.Cslu.csluStep w (s.cslu.toState w) pEmpty).2).getD s.cslu = _
     rw [hOfEmpty]; rfl
-  have hEqTok := R2A2CapSnapshot.toState_ofWellFormed_equiv w _ hWfTok
-  have hEqEmpty := R2A2CapSnapshot.toState_ofWellFormed_equiv w _ hWfEmpty
-  have hPrevEq : (r2a2CapStep w (s.r2a2.toState w) pTok).2.prev =
-      (r2a2CapStep w (s.r2a2.toState w) pEmpty).2.prev := by
-    have h1 := hEqTok.2.2.2.2.2.2.2.2.2.2.2.2.2.2
-    have h2 := hEqEmpty.2.2.2.2.2.2.2.2.2.2.2.2.2.2
-    have hSnapEq : R2A2CapSnapshot.ofWellFormed w _ hWfTok =
-        R2A2CapSnapshot.ofWellFormed w _ hWfEmpty := by
-      rw [← hSnapTok, ← hSnapEmpty, hR2Eq]
+  have hEqTok := Acorn.Cslu.CsluSnapshot.toState_ofWellFormed_equiv w _ hWfTok
+  have hEqEmpty := Acorn.Cslu.CsluSnapshot.toState_ofWellFormed_equiv w _ hWfEmpty
+  have hPrevEq : (Acorn.Cslu.csluStep w (s.cslu.toState w) pTok).2.prev =
+      (Acorn.Cslu.csluStep w (s.cslu.toState w) pEmpty).2.prev := by
+    have h1 := hEqTok.prevEq
+    have h2 := hEqEmpty.prevEq
+    have hSnapEq : Acorn.Cslu.CsluSnapshot.ofWellFormed w _ hWfTok =
+        Acorn.Cslu.CsluSnapshot.ofWellFormed w _ hWfEmpty := by
+      rw [← hSnapTok, ← hSnapEmpty, hCsluEq]
     rw [← h1, hSnapEq, h2]
   have hObsArrEq :
-      (Acorn.R2A2Cap.encodeObsCosted defaultR2A2CapOps (Config.forWire w) obsTok).val =
-      (Acorn.R2A2Cap.encodeObsCosted defaultR2A2CapOps (Config.forWire w) obsEmpty).val := by
-    have h1 := r2a2_step_prev_obs w (s.r2a2.toState w) pTok
-    have h2 := r2a2_step_prev_obs w (s.r2a2.toState w) pEmpty
-    have hCfgEq : (s.r2a2.toState w).cfg = Config.forWire w := hWf0.cfgEq
-    rw [hCfgEq] at h1 h2
-    have hMap := congrArg (Option.map (·.obs)) hPrevEq
+      (Acorn.R2A2Cap.encodeObsCosted defaultR2A2CapOps
+        (Acorn.Cslu.Config.forWire w).baseCfg obsTok).val =
+      (Acorn.R2A2Cap.encodeObsCosted defaultR2A2CapOps
+        (Acorn.Cslu.Config.forWire w).baseCfg obsEmpty).val := by
+    have h1 := cslu_step_prev_obs w (s.cslu.toState w) pTok
+    have h2 := cslu_step_prev_obs w (s.cslu.toState w) pEmpty
+    have hCfgEq : (s.cslu.toState w).cfg = Acorn.Cslu.Config.forWire w := hWf0.cfgEq
+    rw [hCfgEq, r2a2OpsFor_default_encodeObs_eq] at h1 h2
+    have hMap := congrArg (Option.map (·.base.obs)) hPrevEq
     rw [h1, h2] at hMap
     exact Option.some.inj hMap
-  exact r2a2_encodeObs_singleToken_ne_empty (Config.forWire w)
+  exact r2a2_encodeObs_singleToken_ne_empty (Acorn.Cslu.Config.forWire w).baseCfg
     (configForWire_obsDim w) (configForWire_tokenBuckets w) hTok word hObsArrEq
 
 private theorem wireStep_prevLatent_eq_of_state (w : WireInterface)
@@ -1162,7 +1169,7 @@ theorem wireStep_token_sensitive (w : WireInterface) (hTok : 0 < w.iface.maxToke
     let outEmpty := v2WireFactory.step w s0 pEmpty
     let outTok := v2WireFactory.step w s0 pTok
     outTok.2.prevStep.map (·.latent) ≠ outEmpty.2.prevStep.map (·.latent) ∧
-      outTok.2.r2a2 ≠ outEmpty.2.r2a2 := by
+      outTok.2.cslu ≠ outEmpty.2.cslu := by
   dsimp only
   constructor
   · intro hEq
@@ -1171,6 +1178,6 @@ theorem wireStep_token_sensitive (w : WireInterface) (hTok : 0 < w.iface.maxToke
     rw [v2WireFactory_init_eq w seed] at hZ
     exact (encodeAndRtuLatent_token_sensitive (maxScalars := w.iface.maxScalars)
       (AgentConfig.forWire w) seed hTok word).2 hZ
-  · exact r2a2_token_sensitive_of_state w hTok (v2WireFactory.init w seed) word reward mask signals
+  · exact cslu_token_sensitive_of_state w hTok (v2WireFactory.init w seed) word reward mask signals
 
 end AcornVerif.V2.AgentV2Sensitivity

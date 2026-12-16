@@ -174,10 +174,10 @@
       }
     },
     {
-      "entry_id": "acorn-agent-v2.2",
+      "entry_id": "acorn-agent-v2.3",
       "agent_id": "acorn-agent-v2",
-      "build_id": "v2.2-or4-r2a2cap",
-      "version": "v2.2",
+      "build_id": "v2.3-or1-cslu",
+      "version": "v2.3",
       "layer": "Layer 2 (isolated competing continual-learning package)",
       "status": "active-layer2-candidate",
       "classification": "prior-art",
@@ -193,6 +193,11 @@
         "packages/acorn-primitives/AcornPrimitives/R2A2CapCore.lean",
         "packages/acorn-primitives/AcornPrimitives/R2A2Cap.lean",
         "packages/acorn-primitives/AcornPrimitives/R2A2CapCodec.lean",
+        "packages/acorn-primitives/AcornPrimitives/CsluCore.lean",
+        "packages/acorn-primitives/AcornPrimitives/CsluProposer.lean",
+        "packages/acorn-primitives/AcornPrimitives/CsluRec.lean",
+        "packages/acorn-primitives/AcornPrimitives/CsluStep.lean",
+        "packages/acorn-primitives/AcornPrimitives/CsluCodec.lean",
         "lean/AcornVerif/V2/AgentV2Core.lean",
         "lean/AcornVerif/V2/AgentV2Frame2.lean",
         "lean/AcornVerif/V2/AgentV2Frame2Bridge.lean",
@@ -207,34 +212,34 @@
       ],
       "zero_run_verified_metrics": {
         "memory_and_codec": {
-          "envelope_version": 3,
+          "envelope_version": 4,
           "envelope_family_id_hex": "0x4143563253543031",
-          "envelope_schema_tag_hex": "0x1567f8c2e38a565b",
+          "envelope_schema_tag_hex": "0xe9177e6408c87c17",
           "envelope_header_bytes": 24,
-          "default_payload_bytes_formula": "13398 + 4636 * maxActions",
-          "default_envelope_bytes_formula": "24 + (13398 + 4636 * maxActions) = 13422 + 4636 * maxActions",
+          "default_payload_bytes_formula": "27457 + 5925 * maxActions",
+          "default_envelope_bytes_formula": "24 + (27457 + 5925 * maxActions) = 27481 + 5925 * maxActions",
           "evaluated_envelope_bytes": {
             "binary_probe_wire_interface_a2": {
               "actions": 2,
-              "payload_bytes": 22670,
-              "envelope_bytes": 22694,
-              "bit_encoding_width": 181560
+              "payload_bytes": 39307,
+              "envelope_bytes": 39331,
+              "bit_encoding_width": 314656
             },
             "grid_wire_interface_a9": {
               "actions": 9,
-              "payload_bytes": 55122,
-              "envelope_bytes": 55146,
-              "bit_encoding_width": 441176
+              "payload_bytes": 80782,
+              "envelope_bytes": 80806,
+              "bit_encoding_width": 646456
             },
             "microduck_wire_interface_a10": {
               "actions": 10,
-              "payload_bytes": 59758,
-              "envelope_bytes": 59782,
-              "bit_encoding_width": 478264
+              "payload_bytes": 86707,
+              "envelope_bytes": 86731,
+              "bit_encoding_width": 693856
             }
           },
           "universal_payload_ceiling_bytes": 285478912,
-          "universal_payload_ceiling_note": "Proved < 2^32 (stateMaxBytes_lt_pow32) across all admissible AgentConfig bounds (up to 4,096 actions, 32 RTU units / 64 latent units, 16 options/GVFs, 64 queries, plus unmodified R2A2Cap snapshot).",
+          "universal_payload_ceiling_note": "Proved < 2^32 (stateMaxBytes_lt_pow32) across all admissible AgentConfig bounds (up to 4,096 actions, 32 RTU units / 64 latent units, 16 options/GVFs, 64 queries, plus unmodified Cslu snapshot).",
           "proved_theorems": [
             "Acorn.V2.Agent.encodeState_length_le_maxEnvelopeBytes",
             "Acorn.V2.Agent.stateMaxBytes_lt_pow32",
@@ -242,6 +247,10 @@
             "Acorn.V2.Agent.v2Envelope_rejects_v1",
             "Acorn.V2.Agent.v2Envelope_rejects_preOr4Version",
             "Acorn.V2.Agent.v2Envelope_rejects_preOr4SchemaTag",
+            "Acorn.V2.Agent.v2Envelope_rejects_preOr1Version",
+            "Acorn.V2.Agent.v2Envelope_rejects_preOr1SchemaTag",
+            "Acorn.V2.Agent.v2Envelope_rejects_csluSchemaTag",
+            "Acorn.V2.Agent.v2Envelope_rejects_r2a2CapSchemaTag",
             "Acorn.V2.Agent.v2Envelope_rejects_pre528_smdpOptionSlice",
             "Acorn.V2.Agent.allEnvelopeSchemas_unique_and_pinned",
             "AcornVerif.V2.AgentV2Core.v2Envelope_maxStateBytes_eq",
@@ -252,6 +261,8 @@
           "default_config": {
             "r2a2_obs_dim": 64,
             "r2a2_bank_size": 64,
+            "cslu_mem_units": 16,
+            "cslu_mem_slots": 256,
             "token_buckets": 16,
             "scalar_buckets": 8,
             "obs_dim": 32,
@@ -274,21 +285,21 @@
             "max_plan_budget": 16,
             "max_query_capacity": 64
           },
-          "default_param_count_formula": "1833 + 491 * maxActions",
-          "param_count_convention_note": "AgentConfig.r2a2ParamCount (1152 + 129 * maxActions) counts R2A2Cap sparse and readout weights and biases while excluding its 129 * maxActions learned log step-size parameters (betaLin, betaNl, betaBias) and self-scaling accumulators, matching v2.0's convention.",
+          "default_param_count_formula": "2889 + 507 * maxActions",
+          "param_count_convention_note": "AgentConfig.csluParamCount (2208 + 145 * maxActions) counts CSLU base R2A2Cap sparse weights and biases (1152), cross-pool sparse weights (512), recurrent memory parameters (544), and readout weights and biases (145 * maxActions) while excluding its 145 * maxActions learned log step-size parameters (betaLin, betaNl, betaMem, betaBias), self-scaling accumulators, and proposer statistics, matching v2.0's convention.",
           "evaluated_param_counts": {
-            "binary_probe_wire_interface_a2": 2815,
-            "grid_wire_interface_a9": 6252,
-            "microduck_wire_interface_a10": 6743
+            "binary_probe_wire_interface_a2": 3903,
+            "grid_wire_interface_a9": 7452,
+            "microduck_wire_interface_a10": 7959
           },
           "proved_theorem": "Acorn.V2.Agent.AgentConfig.forWire_paramCount"
         },
         "step_work_and_ir_budgets": {
           "proved_step_work_formula": "896 * paramCount + 6 * maxTokens + 6 * maxScalars + 4096",
           "evaluated_unit_step_work_bounds": {
-            "binary_probe_wire_interface_a2_t0_s0": 2526336,
-            "grid_wire_interface_a9_t377_s8": 5608198,
-            "microduck_wire_interface_a10_t178_s108": 6047540
+            "binary_probe_wire_interface_a2_t0_s0": 3501184,
+            "grid_wire_interface_a9_t377_s8": 6683398,
+            "microduck_wire_interface_a10_t178_s108": 7137076
           },
           "planning_backups_per_step": "> 0 (proved universally via v2Step_backups_pos)",
           "proved_work_theorems": [
@@ -317,7 +328,7 @@
           "candidate_manifest_count": 0,
           "total_declared_count": 0,
           "departure_ids": [],
-          "scope_note": "Zero declared Acorn.Handcrafted departures and empty AcornDepartureAudit.Candidates.manifests; wires unmodified Layer-1 AcornPrimitives.R2A2Cap (Config.forWire, ADR-0011 Class-A reuse) alongside preserved DiagonalRtu and SmdpOptionPlanner seams while retiring CompactTrunk and RealSwiftSarsa call paths from acorn-agent-v2.",
+          "scope_note": "Zero declared Acorn.Handcrafted departures and empty AcornDepartureAudit.Candidates.manifests; wires unmodified Layer-1 AcornPrimitives.CsluStep (Acorn.Cslu.Config.forWire, ADR-0011 Class-A reuse) alongside preserved DiagonalRtu and SmdpOptionPlanner seams while keeping CompactTrunk and RealSwiftSarsa retired from acorn-agent-v2.",
           "source": "lean/AcornTools/Boundary/Departures/Candidates.lean"
         },
         "proved_target_scope": {
@@ -327,7 +338,7 @@
           },
           "frame2_deliverable": {
             "status": "discharged",
-            "scope": "Scale-invariant {-1, 0, +1} 2-arm binaryProbeWorld, perceivingProbeWorld, and regimeShiftProbeWorld Frame-2 probes across deterministic, high-probability (1/4), and finite-time expected-regret (1/4) regimes (with worldInterfaceDeliverable, oneStreamDeliverable, and streamPostconditionDeliverable discharged separately on wire-agent --agent v2 in AcornVerif.Intent.Implementations and AcornVerif.Intent.Executions); action readout matches unmodified R2A2Cap bit-for-bit across arbitrary percept traces (v2WireFactory_trace_eq_r2a2Cap) while keeping RTU/SMDP seams intact (v2Step_action_seam_invariant, v2Step_backups_pos).",
+            "scope": "Scale-invariant {-1, 0, +1} 2-arm binaryProbeWorld, perceivingProbeWorld, and regimeShiftProbeWorld Frame-2 probes across deterministic, high-probability (1/4), and finite-time expected-regret (1/4) regimes (with worldInterfaceDeliverable, oneStreamDeliverable, and streamPostconditionDeliverable discharged separately on wire-agent --agent v2 in AcornVerif.Intent.Implementations and AcornVerif.Intent.Executions); action readout matches unmodified Acorn.Cslu bit-for-bit across arbitrary percept traces (v2WireFactory_trace_eq_cslu) while keeping RTU/SMDP seams intact (v2Step_action_seam_invariant, v2Step_backups_pos).",
             "theorems": [
               "AcornVerif.V2.AgentV2Frame2Bridge.v2WireFactory_meets_frame2_det",
               "AcornVerif.V2.AgentV2Frame2Bridge.v2WireFactory_meets_frame2_highProb",
@@ -343,7 +354,7 @@
             "AcornVerif.Targets.AgentV2Certificates.agentV2_mission_linked",
             "AcornVerif.Targets.Layer1V2Certificates.layer1_v2Primitives_certified",
             "AcornVerif.V2.AgentV2Core.agentV2Core_certified",
-            "AcornVerif.V2.AgentV2Core.v2WireFactory_trace_eq_r2a2Cap",
+            "AcornVerif.V2.AgentV2Core.v2WireFactory_trace_eq_cslu",
             "AcornVerif.V2.AgentV2Core.v2Step_action_seam_invariant",
             "AcornVerif.V2.AgentV2Core.v2WireStep_token_sensitive"
           ]
