@@ -3,6 +3,7 @@ module
 public import AcornVerif.Intent.StreamPostcondition
 public import AcornVerif.V2.AgentV2CapacityMemory
 public import AcornVerif.V2.AgentV2PerceivingFrame2
+public import AcornVerif.V2.CsluStreamPerceiving
 
 @[expose] public section
 
@@ -15,8 +16,13 @@ open AcornVerif.Intent.Postcondition
 open AcornVerif.Intent.StreamPostcondition
 open AcornVerif.Intent.Frame2Implementation
 open AcornVerif.V2.AgentV2Core AcornVerif.V2.AgentV2Frame2 AcornVerif.V2.AgentV2Frame2Bridge
+open AcornVerif.V2.CsluBridge AcornVerif.V2.CsluZeroObs
 open AcornVerif.V2.AgentV2PerceivingFrame2Worlds
-open AcornVerif.V2.AgentV2PerceivingFrame2Dyn
+open AcornVerif.V2.CsluPerceivingSteps
+open AcornVerif.V2.CsluPerceivingStep4
+open AcornVerif.V2.CsluPerceivingStep5
+open AcornVerif.V2.CsluPerceiving
+open AcornVerif.V2.CsluStreamPerceiving
 open AcornVerif.V2.AgentV2PerceivingFrame2
 open AcornVerif.V2.AgentV2CapacityMemory
 
@@ -108,44 +114,17 @@ theorem fin2_other_pair_sum_zero (c : Rat) (x t : Fin 2) :
   · exact fin2_pair_sum_zero c x
   · rw [add_comm]; exact fin2_pair_sum_zero c x
 
-structure StreamArmState where
-  w : Binary32
-  beta : Binary32
-  h : Binary32
-  v : Binary32
-  deriving DecidableEq
 
-def streamInitArm : StreamArmState := ⟨.zero, r2a2BetaBiasInitConst, .zero, .zero⟩
+theorem run_succ_fst {Obs Act : Type} (M : Member Obs Act)
+    (B : AcornVerif.Intent.WorldInterface.Agent Obs Act) (t : Nat) :
+    (M.run B (t + 1)).1 =
+      M.step (M.run B t).1
+        (B.act (M.run B t).2 (M.observe (M.run B t).1, M.reward (M.run B t).1)).1 := rfl
 
-def streamStepArm (sig : Binary32) (a : StreamArmState) (r qCur qPrev : Binary32) :
-    Binary32 × StreamArmState :=
-  let res := r2a2BiasScalarStep sig a.w a.beta a.h a.v r qCur qPrev
-  (res.1, ⟨res.2.1, res.2.2.1, res.2.2.2.1, res.2.2.2.2⟩)
-
-def streamTie32 (x y : Binary32) : Bool :=
-  if !isFiniteBits32 x.bits || !isFiniteBits32 y.bits then false
-  else
-    let rawDiff := y.sub x
-    if !isFiniteBits32 rawDiff.bits then false
-    else !rawDiff.less defaultTieWindow.negate && !defaultTieWindow.less rawDiff
-
-theorem selectTie32_eq_streamTie32 (w : WireInterface) (x y : Binary32) :
-    selectTie32 (Config.forWire w) x y = streamTie32 x y := by
-  unfold selectTie32 streamTie32
-  rw [cfgForWire_tieWindow]
-
-def streamCheckSep (lo hi : Binary32) : Bool :=
-  lo.less hi && !hi.less lo && !hi.less hi && streamTie32 hi hi && !streamTie32 lo hi
-
-theorem streamCheckSep_parts (w : WireInterface) {lo hi : Binary32}
-    (h : streamCheckSep lo hi = true) :
-    lo.less hi = true ∧ hi.less lo = false ∧ hi.less hi = false ∧
-    selectTie32 (Config.forWire w) hi hi = true ∧
-    selectTie32 (Config.forWire w) lo hi = false := by
-  unfold streamCheckSep at h
-  simp only [Bool.and_eq_true, Bool.not_eq_true'] at h
-  rw [selectTie32_eq_streamTie32 w, selectTie32_eq_streamTie32 w]
-  exact ⟨h.1.1.1.1, h.1.1.1.2, h.1.1.2, h.1.2, h.2⟩
+theorem run_succ_snd {Obs Act : Type} (M : Member Obs Act)
+    (B : AcornVerif.Intent.WorldInterface.Agent Obs Act) (t : Nat) :
+    (M.run B (t + 1)).2 =
+      (B.act (M.run B t).2 (M.observe (M.run B t).1, M.reward (M.run B t).1)).2 := rfl
 
 inductive PerceivingStreamState where
   | pAsk0
@@ -246,22 +225,12 @@ def perceivingStreamTrial {AgentState : WireInterface → Type}
   WithinBound := StreamMemoryWithin (v2StateBits (AgentConfig.forWire perceivingProbeWireInterface))
   agent := wireFactoryStreamAgent factory perceivingProbeWireInterface rfl 0
 
-private theorem run_succ_fst {Obs Act : Type} (M : Member Obs Act)
-    (B : AcornVerif.Intent.WorldInterface.Agent Obs Act) (t : Nat) :
-    (M.run B (t + 1)).1 =
-      M.step (M.run B t).1
-        (B.act (M.run B t).2 (M.observe (M.run B t).1, M.reward (M.run B t).1)).1 := rfl
-
-private theorem run_succ_snd {Obs Act : Type} (M : Member Obs Act)
-    (B : AcornVerif.Intent.WorldInterface.Agent Obs Act) (t : Nat) :
-    (M.run B (t + 1)).2 =
-      (B.act (M.run B t).2 (M.observe (M.run B t).1, M.reward (M.run B t).1)).2 := rfl
 
 private theorem sum_range8 (f : Nat → Rat) :
     ((List.range 8).map f).sum =
       f 0 + (f 1 + (f 2 + (f 3 + (f 4 + (f 5 + (f 6 + (f 7 + 0))))))) := rfl
 
-private theorem p_solves_eq {AgentState : WireInterface → Type}
+theorem p_solves_eq {AgentState : WireInterface → Type}
     (factory : PolyWireFactory AgentState) (idx : PerceivingStreamIdx) (n : Nat) :
     (perceivingStreamTrial factory).solves (perceivingStreamTrial factory).agent idx n =
       ((perceivingStreamMember idx).goal
@@ -285,7 +254,7 @@ theorem perceivingStreamMember_rewardMatchesGoal (idx : PerceivingStreamIdx)
     0 < (perceivingStreamMember idx).reward s ↔ (perceivingStreamMember idx).goal s = true := by
   cases s <;> dsimp only [perceivingStreamMember] <;> decide
 
-private theorem perceivingStreamMember_reward_ge_neg1 (idx : PerceivingStreamIdx)
+theorem perceivingStreamMember_reward_ge_neg1 (idx : PerceivingStreamIdx)
     (s : PerceivingStreamState) :
     -(1 : Rat) ≤ (perceivingStreamMember idx).reward s := by
   cases s <;> dsimp only [perceivingStreamMember] <;> decide
@@ -431,7 +400,7 @@ private theorem perceivingStream_inr_pre3 (idx1 idx2 : Fin 2 × Fin 2)
       run_succ_snd (perceivingStreamMember (.inr idx2)), h2]; rfl
   exact ⟨h2, h3⟩
 
-private theorem perceivingStream_total_formula {AgentState : WireInterface → Type}
+theorem perceivingStream_total_formula {AgentState : WireInterface → Type}
     (factory : PolyWireFactory AgentState)
     (B : AcornVerif.Intent.WorldInterface.Agent
       (WireStreamObs perceivingProbeWireInterface) (Fin 2)) :
@@ -684,7 +653,7 @@ theorem perceivingStream_freezes3_total_le {AgentState : WireInterface → Type}
       ((perceivingStreamObsOf true, ActionMask.all perceivingProbeInterface.maxActions), 0)).1
       (perceivingGoalAction (f1, true))]
 
-private theorem v2_perc_stream_r2a2_equiv (idx : PerceivingStreamIdx) :
+private theorem v2_perc_stream_cslu_equiv (idx : PerceivingStreamIdx) :
     ∀ t : Nat,
       let M := perceivingStreamMember idx
       let av : AcornVerif.Intent.WorldInterface.Agent
@@ -692,13 +661,13 @@ private theorem v2_perc_stream_r2a2_equiv (idx : PerceivingStreamIdx) :
         wireFactoryStreamAgent v2WireFactory perceivingProbeWireInterface rfl 0
       let ar : AcornVerif.Intent.WorldInterface.Agent
           (WireStreamObs perceivingProbeWireInterface) (Fin 2) :=
-        wireFactoryStreamAgent r2a2CapWireFactory perceivingProbeWireInterface rfl 0
+        wireFactoryStreamAgent Acorn.Cslu.csluWireFactory perceivingProbeWireInterface rfl 0
       (M.run av t).1 = (M.run ar t).1 ∧
-      Acorn.R2A2Cap.StateEquiv perceivingProbeWireInterface
-        ((M.run av t).2.r2a2.toState perceivingProbeWireInterface) (M.run ar t).2
-  | 0 => ⟨rfl, v2WireInit_r2a2_equiv perceivingProbeWireInterface 0⟩
+      Acorn.Cslu.CsluStateEquiv perceivingProbeWireInterface
+        ((M.run av t).2.cslu.toState perceivingProbeWireInterface) (M.run ar t).2
+  | 0 => ⟨rfl, v2WireInit_cslu_equiv perceivingProbeWireInterface 0⟩
   | t + 1 => by
-    have ih := v2_perc_stream_r2a2_equiv idx t
+    have ih := v2_perc_stream_cslu_equiv idx t
     dsimp only at ih ⊢
     let M := perceivingStreamMember idx
     let av : AcornVerif.Intent.WorldInterface.Agent
@@ -706,7 +675,7 @@ private theorem v2_perc_stream_r2a2_equiv (idx : PerceivingStreamIdx) :
       wireFactoryStreamAgent v2WireFactory perceivingProbeWireInterface rfl 0
     let ar : AcornVerif.Intent.WorldInterface.Agent
         (WireStreamObs perceivingProbeWireInterface) (Fin 2) :=
-      wireFactoryStreamAgent r2a2CapWireFactory perceivingProbeWireInterface rfl 0
+      wireFactoryStreamAgent Acorn.Cslu.csluWireFactory perceivingProbeWireInterface rfl 0
     let st := (M.run ar t).1
     let g := (M.observe st, M.reward st)
     let p : PolyPercept perceivingProbeWireInterface.iface :=
@@ -716,23 +685,23 @@ private theorem v2_perc_stream_r2a2_equiv (idx : PerceivingStreamIdx) :
       wireFactoryPolyAgent_act_eq v2WireFactory perceivingProbeWireInterface 0
         (v2WireFactory_legal perceivingProbeWireInterface) (M.run av t).2 p
     have hActR : ar.act (M.run ar t).2 g =
-        r2a2CapWireFactory.step perceivingProbeWireInterface (M.run ar t).2 p :=
-      wireFactoryPolyAgent_act_eq r2a2CapWireFactory perceivingProbeWireInterface 0
-        (r2a2CapWireFactory_legal perceivingProbeWireInterface) (M.run ar t).2 p
-    have hStep := v2WireStep_r2a2_equiv perceivingProbeWireInterface
+        Acorn.Cslu.csluWireFactory.step perceivingProbeWireInterface (M.run ar t).2 p :=
+      wireFactoryPolyAgent_act_eq Acorn.Cslu.csluWireFactory perceivingProbeWireInterface 0
+        (Acorn.Cslu.csluWireFactory_legal perceivingProbeWireInterface) (M.run ar t).2 p
+    have hStep := v2WireStep_cslu_equiv perceivingProbeWireInterface
       (M.run av t).2 (M.run ar t).2 p ih.2
     refine ⟨?_, ?_⟩
     · rw [run_succ_fst M av t, run_succ_fst M ar t, ih.1]
       change M.step st (av.act (M.run av t).2 g).1 = M.step st (ar.act (M.run ar t).2 g).1
       rw [hActV, hActR, hStep.1]
     · rw [run_succ_snd M av t, run_succ_snd M ar t, ih.1]
-      change Acorn.R2A2Cap.StateEquiv perceivingProbeWireInterface
-        ((av.act (M.run av t).2 g).2.r2a2.toState perceivingProbeWireInterface)
+      change Acorn.Cslu.CsluStateEquiv perceivingProbeWireInterface
+        ((av.act (M.run av t).2 g).2.cslu.toState perceivingProbeWireInterface)
         (ar.act (M.run ar t).2 g).2
       rw [hActV, hActR]
       exact hStep.2
 
-private theorem v2_perc_stream_act_eq_r2a2 (idx : PerceivingStreamIdx) (t : Nat)
+theorem v2_perc_stream_act_eq_cslu (idx : PerceivingStreamIdx) (t : Nat)
     (g : WireStreamObs perceivingProbeWireInterface × Rat) :
     let M := perceivingStreamMember idx
     let av : AcornVerif.Intent.WorldInterface.Agent
@@ -740,7 +709,7 @@ private theorem v2_perc_stream_act_eq_r2a2 (idx : PerceivingStreamIdx) (t : Nat)
       wireFactoryStreamAgent v2WireFactory perceivingProbeWireInterface rfl 0
     let ar : AcornVerif.Intent.WorldInterface.Agent
         (WireStreamObs perceivingProbeWireInterface) (Fin 2) :=
-      wireFactoryStreamAgent r2a2CapWireFactory perceivingProbeWireInterface rfl 0
+      wireFactoryStreamAgent Acorn.Cslu.csluWireFactory perceivingProbeWireInterface rfl 0
     (av.act (M.run av t).2 g).1 = (ar.act (M.run ar t).2 g).1 := by
   dsimp only
   let M := perceivingStreamMember idx
@@ -749,7 +718,7 @@ private theorem v2_perc_stream_act_eq_r2a2 (idx : PerceivingStreamIdx) (t : Nat)
     wireFactoryStreamAgent v2WireFactory perceivingProbeWireInterface rfl 0
   let ar : AcornVerif.Intent.WorldInterface.Agent
       (WireStreamObs perceivingProbeWireInterface) (Fin 2) :=
-    wireFactoryStreamAgent r2a2CapWireFactory perceivingProbeWireInterface rfl 0
+    wireFactoryStreamAgent Acorn.Cslu.csluWireFactory perceivingProbeWireInterface rfl 0
   let p : PolyPercept perceivingProbeWireInterface.iface :=
     ⟨g.1.1, g.1.2, ratToReward32 g.2, Vector.replicate 0 Binary32.zero⟩
   have hActV : av.act (M.run av t).2 g =
@@ -757,98 +726,228 @@ private theorem v2_perc_stream_act_eq_r2a2 (idx : PerceivingStreamIdx) (t : Nat)
     wireFactoryPolyAgent_act_eq v2WireFactory perceivingProbeWireInterface 0
       (v2WireFactory_legal perceivingProbeWireInterface) (M.run av t).2 p
   have hActR : ar.act (M.run ar t).2 g =
-      r2a2CapWireFactory.step perceivingProbeWireInterface (M.run ar t).2 p :=
-    wireFactoryPolyAgent_act_eq r2a2CapWireFactory perceivingProbeWireInterface 0
-      (r2a2CapWireFactory_legal perceivingProbeWireInterface) (M.run ar t).2 p
+      Acorn.Cslu.csluWireFactory.step perceivingProbeWireInterface (M.run ar t).2 p :=
+    wireFactoryPolyAgent_act_eq Acorn.Cslu.csluWireFactory perceivingProbeWireInterface 0
+      (Acorn.Cslu.csluWireFactory_legal perceivingProbeWireInterface) (M.run ar t).2 p
   rw [hActV, hActR]
-  exact (v2WireStep_r2a2_equiv perceivingProbeWireInterface
-    (M.run av t).2 (M.run ar t).2 p (v2_perc_stream_r2a2_equiv idx t).2).1
+  exact (v2WireStep_cslu_equiv perceivingProbeWireInterface
+    (M.run av t).2 (M.run ar t).2 p (v2_perc_stream_cslu_equiv idx t).2).1
 
-private abbrev percW : WireInterface := perceivingProbeWireInterface
-
-private def percPercept (obs : StructuredObs 0 4)
-    (mask : ActionMask perceivingProbeInterface.maxActions) (r : Binary32) :
-    PolyPercept percW.iface :=
-  perceivingProbePercept obs mask r
-
-private abbrev percR2A2Agent :
+abbrev percCsluAgent :
     AcornVerif.Intent.WorldInterface.Agent (WireStreamObs perceivingProbeWireInterface) (Fin 2) :=
-  wireFactoryStreamAgent r2a2CapWireFactory perceivingProbeWireInterface rfl 0
+  wireFactoryStreamAgent Acorn.Cslu.csluWireFactory perceivingProbeWireInterface rfl 0
 
-private theorem r2a2_perc_stream_act_eq (m : Acorn.R2A2Cap.WireState percW)
+theorem cslu_perc_stream_act_eq (m : Acorn.Cslu.CsluState percW)
     (obs : StructuredObs 0 4) (mask : ActionMask perceivingProbeInterface.maxActions) (r : Rat) :
-    percR2A2Agent.act m ((obs, mask), r) =
-      r2a2CapWireFactory.step percW m (percPercept obs mask (ratToReward32 r)) :=
-  wireFactoryPolyAgent_act_eq r2a2CapWireFactory percW 0
-    (r2a2CapWireFactory_legal percW) m (percPercept obs mask (ratToReward32 r))
+    percCsluAgent.act m ((obs, mask), r) =
+      Acorn.Cslu.csluWireFactory.step percW m (percPercept obs mask (ratToReward32 r)) :=
+  wireFactoryPolyAgent_act_eq Acorn.Cslu.csluWireFactory percW 0
+    (Acorn.Cslu.csluWireFactory_legal percW) m (percPercept obs mask (ratToReward32 r))
 
-private theorem r2a2_perc_stream_act_snd_eq (m : Acorn.R2A2Cap.WireState percW)
+theorem cslu_perc_stream_act_snd_eq (m : Acorn.Cslu.CsluState percW)
     (obs : StructuredObs 0 4) (mask : ActionMask perceivingProbeInterface.maxActions)
-    (r : Rat) (r32 : Binary32) (a : Fin 2) (m' : Acorn.R2A2Cap.WireState percW)
+    (r : Rat) (r32 : Binary32) (a : Fin 2) (m' : Acorn.Cslu.CsluState percW)
     (hR : ratToReward32 r = r32)
-    (hStep : r2a2CapWireFactory.step percW m (percPercept obs mask r32) = (a, m')) :
-    (percR2A2Agent.act m ((obs, mask), r)).2 = m' := by
-  have h := congrArg Prod.snd (r2a2_perc_stream_act_eq m obs mask r)
+    (hStep : Acorn.Cslu.csluWireFactory.step percW m (percPercept obs mask r32) = (a, m')) :
+    (percCsluAgent.act m ((obs, mask), r)).2 = m' := by
+  have h := congrArg Prod.snd (cslu_perc_stream_act_eq m obs mask r)
   rw [hR, hStep] at h; exact h
 
-private theorem r2a2_perc_stream_act_fst_eq (m : Acorn.R2A2Cap.WireState percW)
+theorem cslu_perc_stream_act_fst_eq (m : Acorn.Cslu.CsluState percW)
     (obs : StructuredObs 0 4) (mask : ActionMask perceivingProbeInterface.maxActions)
-    (r : Rat) (r32 : Binary32) (a : Fin 2) (m' : Acorn.R2A2Cap.WireState percW)
+    (r : Rat) (r32 : Binary32) (a : Fin 2) (m' : Acorn.Cslu.CsluState percW)
     (hR : ratToReward32 r = r32)
-    (hStep : r2a2CapWireFactory.step percW m (percPercept obs mask r32) = (a, m')) :
-    (percR2A2Agent.act m ((obs, mask), r)).1 = a := by
-  have h := congrArg Prod.fst (r2a2_perc_stream_act_eq m obs mask r)
+    (hStep : Acorn.Cslu.csluWireFactory.step percW m (percPercept obs mask r32) = (a, m')) :
+    (percCsluAgent.act m ((obs, mask), r)).1 = a := by
+  have h := congrArg Prod.fst (cslu_perc_stream_act_eq m obs mask r)
   rw [hR, hStep] at h; exact h
 
-private theorem v2WireFactory_perceivingStream_inl_a5 (t1 : Fin 2) (hasCue : Bool) :
+theorem v2WireFactory_perceivingStream_inr_a4_a6 (t1 t2 : Fin 2) :
     let A : AcornVerif.Intent.WorldInterface.Agent
         (WireStreamObs perceivingProbeWireInterface) (Fin 2) :=
       wireFactoryStreamAgent v2WireFactory perceivingProbeWireInterface rfl 0
+    let obsE : WireStreamObs perceivingProbeWireInterface :=
+      (perceivingEmptyObs, ActionMask.all perceivingProbeInterface.maxActions)
+    (A.act ((perceivingStreamMember (.inr (t1, t2))).run A 4).2 (obsE, 0)).1 = t2 ∧
+    (A.act ((perceivingStreamMember (.inr (t1, t2))).run A 6).2 (obsE, 0)).1 = t2 := by
+  dsimp only
+  rw [v2_perc_stream_act_eq_cslu (.inr (t1, t2)) 4, v2_perc_stream_act_eq_cslu (.inr (t1, t2)) 6]
+  let M := perceivingStreamMember (.inr (t1, t2))
+  let maskAll := ActionMask.all perceivingProbeInterface.maxActions
+  let pE : PolyPercept percW.iface := percPercept perceivingEmptyObs maskAll Binary32.zero
+  have hC := csluWireFactory_percStream_inr_steps t2
+  dsimp only at hC
+  obtain ⟨r0, hR0⟩ : ∃ r : Acorn.Cslu.CsluState percW,
+      Acorn.Cslu.csluWireFactory.init percW 0 = r := ⟨_, rfl⟩
+  obtain ⟨a0, r1, hOut0⟩ : ∃ (a : Fin 2) (r : Acorn.Cslu.CsluState percW),
+      Acorn.Cslu.csluWireFactory.step percW r0 pE = (a, r) := ⟨_, _, rfl⟩
+  obtain ⟨a1, r2, hOut1⟩ : ∃ (a : Fin 2) (r : Acorn.Cslu.CsluState percW),
+      Acorn.Cslu.csluWireFactory.step percW r1 pE = (a, r) := ⟨_, _, rfl⟩
+  obtain ⟨a2, r3, hOut2⟩ : ∃ (a : Fin 2) (r : Acorn.Cslu.CsluState percW),
+      Acorn.Cslu.csluWireFactory.step percW r2 pE = (a, r) := ⟨_, _, rfl⟩
+  let rew3 : Binary32 := if (a2 == t2) then Binary32.one else Binary32.one.negate
+  let p3 : PolyPercept percW.iface := percPercept perceivingEmptyObs (singletonMask2 a2) rew3
+  obtain ⟨a3, r4, hOut3⟩ : ∃ (a : Fin 2) (r : Acorn.Cslu.CsluState percW),
+      Acorn.Cslu.csluWireFactory.step percW r3 p3 = (a, r) := ⟨_, _, rfl⟩
+  obtain ⟨a4, r5, hOut4⟩ : ∃ (a : Fin 2) (r : Acorn.Cslu.CsluState percW),
+      Acorn.Cslu.csluWireFactory.step percW r4 pE = (a, r) := ⟨_, _, rfl⟩
+  let p5 : PolyPercept percW.iface :=
+    percPercept perceivingEmptyObs (singletonMask2 t2) Binary32.one
+  obtain ⟨a5, r6, hOut5⟩ : ∃ (a : Fin 2) (r : Acorn.Cslu.CsluState percW),
+      Acorn.Cslu.csluWireFactory.step percW r5 p5 = (a, r) := ⟨_, _, rfl⟩
+  rw [hR0, hOut0, hOut1, hOut2] at hC
+  dsimp only at hC
+  change (Acorn.Cslu.csluWireFactory.step percW
+      (Acorn.Cslu.csluWireFactory.step percW r3 p3).2 pE).1 = t2 ∧
+    (Acorn.Cslu.csluWireFactory.step percW
+      (Acorn.Cslu.csluWireFactory.step percW
+        (Acorn.Cslu.csluWireFactory.step percW
+          (Acorn.Cslu.csluWireFactory.step percW r3 p3).2 pE).2 p5).2 pE).1 = t2 at hC
+  rw [hOut3, hOut4, hOut5] at hC
+  dsimp only at hC
+  have hM1 : (M.run percCsluAgent 1).2 = r1 := by
+    have hInit : percCsluAgent.initial = r0 := hR0
+    rw [run_succ_snd M percCsluAgent 0]
+    change (percCsluAgent.act percCsluAgent.initial ((perceivingEmptyObs, maskAll), 0)).2 = r1
+    rw [hInit]
+    exact cslu_perc_stream_act_snd_eq r0 perceivingEmptyObs maskAll 0 _ a0 r1
+      ratToReward32_zero hOut0
+  have hM2 : (M.run percCsluAgent 2).2 = r2 := by
+    rw [run_succ_snd M percCsluAgent 1, hM1]
+    change (percCsluAgent.act r1 ((perceivingEmptyObs, maskAll), 0)).2 = r2
+    rw [cslu_perc_stream_act_eq, ratToReward32_zero, hOut1]
+  have hRun3 : M.run percCsluAgent 3 =
+      (if a2 == t2 then .rProbeHit a2 else .rProbeMiss a2, r3) := by
+    refine Prod.ext ?_ ?_
+    · rw [run_succ_fst M percCsluAgent 2]
+      have hSt2 : (M.run percCsluAgent 2).1 = .rAsk0 := rfl
+      rw [hSt2, hM2]
+      change M.step .rAsk0 (percCsluAgent.act r2 ((perceivingEmptyObs, maskAll), 0)).1 = _
+      rw [cslu_perc_stream_act_eq, ratToReward32_zero, hOut2]; rfl
+    · rw [run_succ_snd M percCsluAgent 2]
+      have hSt2 : (M.run percCsluAgent 2).1 = .rAsk0 := rfl
+      rw [hSt2, hM2]
+      change (percCsluAgent.act r2 ((perceivingEmptyObs, maskAll), 0)).2 = r3
+      rw [cslu_perc_stream_act_eq, ratToReward32_zero, hOut2]
+  have hRew3 : ratToReward32 (M.reward (M.run percCsluAgent 3).1) = rew3 := by
+    rw [hRun3]; dsimp only [rew3]
+    by_cases hH : (a2 == t2) = true
+    · simp only [hH]; exact ratToReward32_one
+    · simp only [hH]; exact ratToReward32_negOne
+  have hObs3 : M.observe (M.run percCsluAgent 3).1 = (perceivingEmptyObs, singletonMask2 a2) := by
+    rw [hRun3]; by_cases hH : (a2 == t2) = true <;> (simp only [hH]; rfl)
+  have hRun4 : M.run percCsluAgent 4 = (.rAsk, r4) := by
+    refine Prod.ext ?_ ?_
+    · rw [run_succ_fst M percCsluAgent 3, hRun3]
+      by_cases hH : (a2 == t2) = true <;> (simp only [hH]; rfl)
+    · rw [run_succ_snd M percCsluAgent 3, hObs3, congrArg Prod.snd hRun3]
+      exact cslu_perc_stream_act_snd_eq r3 perceivingEmptyObs (singletonMask2 a2)
+        (M.reward (M.run percCsluAgent 3).1) rew3 a3 r4 hRew3 hOut3
+  have hAct4Res : (percCsluAgent.act (M.run percCsluAgent 4).2
+      ((perceivingEmptyObs, maskAll), 0)).1 = t2 := by
+    rw [congrArg Prod.snd hRun4]
+    exact (cslu_perc_stream_act_fst_eq r4 perceivingEmptyObs maskAll 0 _ a4 r5
+      ratToReward32_zero hOut4).trans hC.1
+  have hRun5 : M.run percCsluAgent 5 = (.rHoldHit t2, r5) := by
+    refine Prod.ext ?_ ?_
+    · rw [run_succ_fst M percCsluAgent 4, hRun4]
+      change M.step .rAsk (percCsluAgent.act r4 ((perceivingEmptyObs, maskAll), 0)).1 = _
+      rw [cslu_perc_stream_act_fst_eq r4 perceivingEmptyObs maskAll 0 _ a4 r5
+        ratToReward32_zero hOut4, hC.1]
+      simp [M, perceivingStreamMember]
+    · rw [run_succ_snd M percCsluAgent 4, hRun4]
+      exact cslu_perc_stream_act_snd_eq r4 perceivingEmptyObs maskAll 0 _ a4 r5
+        ratToReward32_zero hOut4
+  have hM6 : (M.run percCsluAgent 6).2 = r6 := by
+    rw [run_succ_snd M percCsluAgent 5, hRun5]
+    exact cslu_perc_stream_act_snd_eq r5 perceivingEmptyObs (singletonMask2 t2) 1 _ a5 r6
+      ratToReward32_one hOut5
+  have hAct6Res : (percCsluAgent.act (M.run percCsluAgent 6).2
+      ((perceivingEmptyObs, maskAll), 0)).1 = t2 := by
+    rw [hM6, cslu_perc_stream_act_eq, ratToReward32_zero]; exact hC.2
+  exact ⟨hAct4Res, hAct6Res⟩
+
+
+private theorem perc_goal_action_eq (a0 t1 : Fin 2) (hasCue : Bool) :
+    (if ((a0 == t1) == (!hasCue)) then a0 else otherFin2 a0) =
+      perceivingGoalAction (t1, hasCue) := by
+  unfold perceivingGoalAction
+  rcases fin2_cases a0 with rfl | rfl <;> rcases fin2_cases t1 with rfl | rfl <;>
+    cases hasCue <;> rfl
+
+private theorem perc_cslu_5step_inl (seed : UInt64)
+    (hNoEx : seedExploresAt 5 csluSeedToRng seed = false)
+    (t1 : Fin 2) (hasCue : Bool) :
+    let A := wireFactoryStreamAgent Acorn.Cslu.csluWireFactory perceivingProbeWireInterface rfl seed
     (A.act ((perceivingStreamMember (.inl (t1, hasCue))).run A 5).2
       ((perceivingStreamObsOf hasCue, ActionMask.all perceivingProbeInterface.maxActions), 0)).1 =
       perceivingGoalAction (t1, hasCue) := by
   dsimp only
-  rw [v2_perc_stream_act_eq_r2a2 (.inl (t1, hasCue)) 5]
+  let A := wireFactoryStreamAgent Acorn.Cslu.csluWireFactory perceivingProbeWireInterface rfl seed
   let M := perceivingStreamMember (.inl (t1, hasCue))
-  obtain ⟨r0, hR0⟩ : ∃ r : Acorn.R2A2Cap.WireState percW,
-      r2a2CapWireFactory.init percW 0 = r := ⟨_, rfl⟩
-  let p0 : PolyPercept percW.iface :=
-    percPercept perceivingPlusObs (ActionMask.all perceivingProbeInterface.maxActions)
-      Binary32.zero
+  have hAAct : ∀ (m : Acorn.Cslu.CsluState perceivingProbeWireInterface)
+      (obs : StructuredObs 0 4) (mask : ActionMask perceivingProbeInterface.maxActions) (r : Rat),
+      A.act m ((obs, mask), r) =
+        Acorn.Cslu.csluWireFactory.step perceivingProbeWireInterface m
+          (perceivingProbePercept obs mask (ratToReward32 r)) :=
+    fun m obs mask r => wireFactoryPolyAgent_act_eq Acorn.Cslu.csluWireFactory
+      perceivingProbeWireInterface seed (Acorn.Cslu.csluWireFactory_legal _) m
+      (perceivingProbePercept obs mask (ratToReward32 r))
+  have hAFst : ∀ (m : Acorn.Cslu.CsluState perceivingProbeWireInterface)
+      (obs : StructuredObs 0 4) (mask : ActionMask perceivingProbeInterface.maxActions) (r : Rat)
+      (rb : Binary32) (a : Fin 2) (m' : Acorn.Cslu.CsluState perceivingProbeWireInterface),
+      ratToReward32 r = rb →
+      Acorn.Cslu.csluWireFactory.step perceivingProbeWireInterface m
+        (perceivingProbePercept obs mask rb) = (a, m') →
+      (A.act m ((obs, mask), r)).1 = a := fun m obs mask r rb a m' hR hStep => by
+    have h := congrArg Prod.fst (hAAct m obs mask r)
+    rw [hR, hStep] at h; exact h
+  have hASnd : ∀ (m : Acorn.Cslu.CsluState perceivingProbeWireInterface)
+      (obs : StructuredObs 0 4) (mask : ActionMask perceivingProbeInterface.maxActions) (r : Rat)
+      (rb : Binary32) (a : Fin 2) (m' : Acorn.Cslu.CsluState perceivingProbeWireInterface),
+      ratToReward32 r = rb →
+      Acorn.Cslu.csluWireFactory.step perceivingProbeWireInterface m
+        (perceivingProbePercept obs mask rb) = (a, m') →
+      (A.act m ((obs, mask), r)).2 = m' := fun m obs mask r rb a m' hR hStep => by
+    have h := congrArg Prod.snd (hAAct m obs mask r)
+    rw [hR, hStep] at h; exact h
+  obtain ⟨r0, hR0⟩ : ∃ r : Acorn.Cslu.CsluState perceivingProbeWireInterface,
+      percInit seed = r := ⟨_, rfl⟩
+  let p0 := perceivingProbePercept perceivingPlusObs
+    (ActionMask.all perceivingProbeInterface.maxActions) Binary32.zero
   obtain ⟨a0, r1, hOut0⟩ :
-      ∃ (a0 : Fin 2) (r1 : Acorn.R2A2Cap.WireState percW),
-        r2a2CapWireFactory.step percW r0 p0 = (a0, r1) :=
+      ∃ (a0 : Fin 2) (r1 : Acorn.Cslu.CsluState perceivingProbeWireInterface),
+        Acorn.Cslu.csluWireFactory.step perceivingProbeWireInterface r0 p0 = (a0, r1) :=
     ⟨_, _, rfl⟩
-  have hInv1 : PercInv1 0 a0 r1 := by
-    have h := perc_step0 0; dsimp (config := { zetaHave := true }) only at h
-    have hEq : r2a2CapWireFactory.step perceivingProbeWireInterface
-        (r2a2CapWireFactory.init perceivingProbeWireInterface 0)
-        (perceivingProbePercept perceivingPlusObs
-          (ActionMask.all perceivingProbeInterface.maxActions) Binary32.zero) = (a0, r1) := by
+  have hInv1 : PercInv1 seed a0 r1 := by
+    have h := perc_step0 seed; dsimp (config := { zetaHave := true }) only at h
+    have hEq : Acorn.Cslu.csluWireFactory.step perceivingProbeWireInterface
+        (percInit seed) p0 = (a0, r1) := by
       rw [hR0]; exact hOut0
+    dsimp only [p0] at hEq
     rw [hEq] at h; exact h
-  have hRun1 : M.run percR2A2Agent 1 = (if a0 == t1 then .pHit1 a0 else .pMiss1 a0, r1) := by
-    have hInit : percR2A2Agent.initial = r0 := hR0
+  have hRun1 : M.run A 1 = (if a0 == t1 then .pHit1 a0 else .pMiss1 a0, r1) := by
+    have hInit : A.initial = r0 := hR0
     refine Prod.ext ?_ ?_
-    · rw [run_succ_fst M percR2A2Agent 0]
-      change M.step .pAsk0 (percR2A2Agent.act percR2A2Agent.initial
+    · rw [run_succ_fst M A 0]
+      change M.step .pAsk0 (A.act A.initial
         ((perceivingPlusObs, ActionMask.all perceivingProbeInterface.maxActions), 0)).1 = _
-      rw [hInit, r2a2_perc_stream_act_fst_eq r0 perceivingPlusObs
+      rw [hInit, hAFst r0 perceivingPlusObs
         (ActionMask.all perceivingProbeInterface.maxActions) 0 _ a0 r1 ratToReward32_zero hOut0]
       rfl
-    · rw [run_succ_snd M percR2A2Agent 0]
-      change (percR2A2Agent.act percR2A2Agent.initial
+    · rw [run_succ_snd M A 0]
+      change (A.act A.initial
         ((perceivingPlusObs, ActionMask.all perceivingProbeInterface.maxActions), 0)).2 = r1
       rw [hInit]
-      exact r2a2_perc_stream_act_snd_eq r0 perceivingPlusObs
+      exact hASnd r0 perceivingPlusObs
         (ActionMask.all perceivingProbeInterface.maxActions) 0 _ a0 r1 ratToReward32_zero hOut0
   let rPos : Bool := a0 == t1
-  have hRew1 : M.reward (M.run percR2A2Agent 1).1 = if rPos then 1 else -1 := by
+  have hRew1 : M.reward (M.run A 1).1 = if rPos then 1 else -1 := by
     rw [hRun1]; dsimp only [rPos]
     by_cases hC : (a0 == t1) = true
     · simp only [hC]; rfl
     · simp only [hC]; rfl
-  have hObs1 : M.observe (M.run percR2A2Agent 1).1 =
+  have hObs1 : M.observe (M.run A 1).1 =
       (perceivingMinusObs, singletonMask2 (otherFin2 a0)) := by
     rw [hRun1]
     by_cases hC : (a0 == t1) = true
@@ -859,571 +958,93 @@ private theorem v2WireFactory_perceivingStream_inl_a5 (t1 : Fin 2) (hasCue : Boo
     cases rPos
     · simp only [Bool.false_eq_true, ↓reduceIte, ratToReward32_negOne, perceivingNegOne32_eq]
     · simp only [↓reduceIte, ratToReward32_one]
-  let p1 : PolyPercept percW.iface :=
-    percPercept perceivingMinusObs (singletonMask2 (otherFin2 a0))
-      (if rPos then Binary32.one else perceivingNegOne32)
+  let p1 := perceivingProbePercept perceivingMinusObs (singletonMask2 (otherFin2 a0))
+    (if rPos then Binary32.one else perceivingNegOne32)
   obtain ⟨a1, r2, hOut1⟩ :
-      ∃ (a1 : Fin 2) (r2 : Acorn.R2A2Cap.WireState percW),
-        r2a2CapWireFactory.step percW r1 p1 = (a1, r2) :=
+      ∃ (a1 : Fin 2) (r2 : Acorn.Cslu.CsluState perceivingProbeWireInterface),
+        Acorn.Cslu.csluWireFactory.step perceivingProbeWireInterface r1 p1 = (a1, r2) :=
     ⟨_, _, rfl⟩
-  have hS1 := perc_step1 0 a0 rPos r1 hInv1
+  have hS1 := perc_step1 seed a0 rPos r1 hInv1
   dsimp (config := { zetaHave := true }) only at hS1
-  have hOut1' : r2a2CapWireFactory.step perceivingProbeWireInterface r1
-      (perceivingProbePercept perceivingMinusObs (singletonMask2 (otherFin2 a0))
-        (if rPos then Binary32.one else perceivingNegOne32)) = (a1, r2) := hOut1
-  rw [hOut1'] at hS1
-  have hRun2 : M.run percR2A2Agent 2 = (if rPos then .pHit2 a0 else .pMiss2 a0, r2) := by
+  dsimp only [p1] at hOut1
+  rw [hOut1] at hS1
+  have hRun2 : M.run A 2 = (if rPos then .pHit2 a0 else .pMiss2 a0, r2) := by
     refine Prod.ext ?_ ?_
-    · rw [run_succ_fst M percR2A2Agent 1, hRun1]; dsimp only [rPos]
+    · rw [run_succ_fst M A 1, hRun1]; dsimp only [rPos]
       by_cases hC : (a0 == t1) = true
       · simp only [hC]; rfl
       · simp only [hC]; rfl
-    · rw [run_succ_snd M percR2A2Agent 1, hObs1, hRew1, congrArg Prod.snd hRun1]
-      exact r2a2_perc_stream_act_snd_eq r1 perceivingMinusObs (singletonMask2 (otherFin2 a0))
+    · rw [run_succ_snd M A 1, hObs1, hRew1, congrArg Prod.snd hRun1]
+      exact hASnd r1 perceivingMinusObs (singletonMask2 (otherFin2 a0))
         (if rPos then 1 else -1) _ a1 r2 hRatRPos hOut1
-  have hRew2 : M.reward (M.run percR2A2Agent 2).1 = if rPos then 1 else -1 := by
+  have hRew2 : M.reward (M.run A 2).1 = if rPos then 1 else -1 := by
     rw [hRun2]; cases rPos <;> rfl
-  have hObs2 : M.observe (M.run percR2A2Agent 2).1 =
+  have hObs2 : M.observe (M.run A 2).1 =
       (perceivingEmptyObs, singletonMask2 (otherFin2 a0)) := by
     rw [hRun2]; cases rPos <;> rfl
-  let p2 : PolyPercept percW.iface :=
-    percPercept perceivingEmptyObs (singletonMask2 (otherFin2 a0))
-      (if rPos then Binary32.one else perceivingNegOne32)
+  let p2 := perceivingProbePercept perceivingEmptyObs (singletonMask2 (otherFin2 a0))
+    (if rPos then Binary32.one else perceivingNegOne32)
   obtain ⟨a2, r3, hOut2⟩ :
-      ∃ (a2 : Fin 2) (r3 : Acorn.R2A2Cap.WireState percW),
-        r2a2CapWireFactory.step percW r2 p2 = (a2, r3) :=
+      ∃ (a2 : Fin 2) (r3 : Acorn.Cslu.CsluState perceivingProbeWireInterface),
+        Acorn.Cslu.csluWireFactory.step perceivingProbeWireInterface r2 p2 = (a2, r3) :=
     ⟨_, _, rfl⟩
-  have hS2 := perc_step2 0 a0 rPos r2 hS1.2
+  have hS2 := perc_step2 seed a0 rPos r2 hS1.2
   dsimp (config := { zetaHave := true }) only at hS2
-  have hOut2' : r2a2CapWireFactory.step perceivingProbeWireInterface r2
-      (perceivingProbePercept perceivingEmptyObs (singletonMask2 (otherFin2 a0))
-        (if rPos then Binary32.one else perceivingNegOne32)) = (a2, r3) := hOut2
-  rw [hOut2'] at hS2
-  have hRun3 : M.run percR2A2Agent 3 = (.pWait3 a0, r3) := by
+  dsimp only [p2] at hOut2
+  rw [hOut2] at hS2
+  have hRun3 : M.run A 3 = (.pWait3 a0, r3) := by
     refine Prod.ext ?_ ?_
-    · rw [run_succ_fst M percR2A2Agent 2, hRun2]; cases rPos <;> rfl
-    · rw [run_succ_snd M percR2A2Agent 2, hObs2, hRew2, congrArg Prod.snd hRun2]
-      exact r2a2_perc_stream_act_snd_eq r2 perceivingEmptyObs (singletonMask2 (otherFin2 a0))
+    · rw [run_succ_fst M A 2, hRun2]; cases rPos <;> rfl
+    · rw [run_succ_snd M A 2, hObs2, hRew2, congrArg Prod.snd hRun2]
+      exact hASnd r2 perceivingEmptyObs (singletonMask2 (otherFin2 a0))
         (if rPos then 1 else -1) _ a2 r3 hRatRPos hOut2
-  let p3 : PolyPercept percW.iface :=
-    percPercept perceivingEmptyObs (singletonMask2 a0) Binary32.zero
+  let p3 := perceivingProbePercept perceivingEmptyObs (singletonMask2 a0) Binary32.zero
   obtain ⟨a3, r4, hOut3⟩ :
-      ∃ (a3 : Fin 2) (r4 : Acorn.R2A2Cap.WireState percW),
-        r2a2CapWireFactory.step percW r3 p3 = (a3, r4) :=
+      ∃ (a3 : Fin 2) (r4 : Acorn.Cslu.CsluState perceivingProbeWireInterface),
+        Acorn.Cslu.csluWireFactory.step perceivingProbeWireInterface r3 p3 = (a3, r4) :=
     ⟨_, _, rfl⟩
-  have hS3 := perc_step3 0 a0 rPos r3 hS2.2
+  have hS3 := perc_step3 seed a0 rPos r3 hS2.2
   dsimp (config := { zetaHave := true }) only at hS3
-  have hOut3' : r2a2CapWireFactory.step perceivingProbeWireInterface r3
-      (perceivingProbePercept perceivingEmptyObs (singletonMask2 a0) Binary32.zero) =
-      (a3, r4) := hOut3
-  rw [hOut3'] at hS3
-  have hRun4 : M.run percR2A2Agent 4 = (.pWait4 a0, r4) := by
+  dsimp only [p3] at hOut3
+  rw [hOut3] at hS3
+  have hRun4 : M.run A 4 = (.pWait4 a0, r4) := by
     refine Prod.ext ?_ ?_
-    · rw [run_succ_fst M percR2A2Agent 3, hRun3]; rfl
-    · rw [run_succ_snd M percR2A2Agent 3, hRun3]
-      exact r2a2_perc_stream_act_snd_eq r3 perceivingEmptyObs (singletonMask2 a0)
+    · rw [run_succ_fst M A 3, hRun3]; rfl
+    · rw [run_succ_snd M A 3, hRun3]
+      exact hASnd r3 perceivingEmptyObs (singletonMask2 a0)
         0 _ a3 r4 ratToReward32_zero hOut3
-  let p4 : PolyPercept percW.iface :=
-    percPercept perceivingEmptyObs (singletonMask2 (otherFin2 a0)) Binary32.zero
+  let p4 := perceivingProbePercept perceivingEmptyObs (singletonMask2 (otherFin2 a0)) Binary32.zero
   obtain ⟨a4, r5, hOut4⟩ :
-      ∃ (a4 : Fin 2) (r5 : Acorn.R2A2Cap.WireState percW),
-        r2a2CapWireFactory.step percW r4 p4 = (a4, r5) :=
+      ∃ (a4 : Fin 2) (r5 : Acorn.Cslu.CsluState perceivingProbeWireInterface),
+        Acorn.Cslu.csluWireFactory.step perceivingProbeWireInterface r4 p4 = (a4, r5) :=
     ⟨_, _, rfl⟩
-  have hS4 := perc_step4 0 a0 rPos r4 hS3.2
+  have hS4 := perc_step4 seed a0 rPos r4 hS3.2
   dsimp (config := { zetaHave := true }) only at hS4
-  have hOut4' : r2a2CapWireFactory.step perceivingProbeWireInterface r4
-      (perceivingProbePercept perceivingEmptyObs (singletonMask2 (otherFin2 a0)) Binary32.zero) =
-      (a4, r5) := hOut4
-  rw [hOut4'] at hS4
-  have hM5 : (M.run percR2A2Agent 5).2 = r5 := by
-    rw [run_succ_snd M percR2A2Agent 4, hRun4]
-    exact r2a2_perc_stream_act_snd_eq r4 perceivingEmptyObs (singletonMask2 (otherFin2 a0))
+  dsimp only [p4] at hOut4
+  rw [hOut4] at hS4
+  have hM5 : (M.run A 5).2 = r5 := by
+    rw [run_succ_snd M A 4, hRun4]
+    exact hASnd r4 perceivingEmptyObs (singletonMask2 (otherFin2 a0))
       0 _ a4 r5 ratToReward32_zero hOut4
-  change (percR2A2Agent.act (M.run percR2A2Agent 5).2
+  change (A.act (M.run A 5).2
     ((perceivingStreamObsOf hasCue, ActionMask.all perceivingProbeInterface.maxActions), 0)).1 = _
-  rw [hM5, r2a2_perc_stream_act_eq, ratToReward32_zero]
-  have hPick := perc_step5_picks 0 a0 rPos hasCue v2Seed0_noExplore5 r5 hS4.2
+  rw [hM5, hAAct, ratToReward32_zero]
+  unfold perceivingStreamObsOf
+  have hPick := perc_step5_picks seed a0 rPos hasCue hNoEx r5 hS4.2
   dsimp (config := { zetaHave := true }) only at hPick
-  refine hPick.trans ?_
-  dsimp only [rPos, perceivingGoalAction]
-  rcases fin2_cases a0 with rfl | rfl <;> rcases fin2_cases t1 with rfl | rfl <;>
-    cases hasCue <;> rfl
+  exact hPick.trans (perc_goal_action_eq a0 t1 hasCue)
 
-private structure PercInrBiasState (a2 : Fin 2)
-    (st : Acorn.R2A2Cap.AgentState perceivingProbeWireInterface)
-    (sig : Binary32) (armA armB : StreamArmState) : Prop where
-  sigEq : st.sigmaR = sig
-  wA : getB32 st.head.wBias a2.val = armA.w
-  betaA : getB32 st.head.betaBias a2.val = armA.beta
-  hA : getB32 st.head.hBias a2.val = armA.h
-  vA : getB32 st.head.vBias a2.val = armA.v
-  wB : getB32 st.head.wBias (otherFin2 a2).val = armB.w
-  betaB : getB32 st.head.betaBias (otherFin2 a2).val = armB.beta
-  hB : getB32 st.head.hBias (otherFin2 a2).val = armB.h
-  vB : getB32 st.head.vBias (otherFin2 a2).val = armB.v
-
-private theorem percEmptyObs_empty (mask : ActionMask perceivingProbeInterface.maxActions)
-    (rew : Binary32) :
-    (perceivingProbePercept perceivingEmptyObs mask rew).obs.tokens = [] ∧
-      ∀ j : Fin perceivingProbeWireInterface.iface.maxScalars,
-        (perceivingProbePercept perceivingEmptyObs mask rew).obs.scalarMask.get j = false :=
-  ⟨rfl, fun j => by
-    change (Vector.replicate 4 false)[j.val]'j.isLt = false
-    exact Vector.getElem_replicate j.isLt⟩
-
-private theorem percInrBias_step (a2 : Fin 2)
-    (st : Acorn.R2A2Cap.AgentState percW)
-    (mask : ActionMask perceivingProbeInterface.maxActions) (rew : Binary32)
-    (sig : Binary32) (armA armB : StreamArmState)
-    (hInv : ZeroObsInv percW st)
-    (hBias : PercInrBiasState a2 st sig armA armB)
-    (hCnt : st.stepCount < 399)
-    (pr : PrevRecord percW.iface.maxActions.word.toNat)
-    (hPr : st.prev = some pr) :
-    let p : PolyPercept percW.iface := percPercept perceivingEmptyObs mask rew
-    let res := r2a2CapWireFactory.step percW st p
-    let act := (selectActionRawCosted (w := percW) defaultR2A2CapOps
-      st.cfg st.head.wBias mask st.rng).val.1
-    let qAct := getB32 st.head.wBias act.val
-    let updA := streamStepArm sig armA rew qAct pr.qVal
-    let updB := streamStepArm sig armB rew qAct pr.qVal
-    res.1 = act ∧
-    ZeroObsInv percW res.2 ∧
-    res.2.rng = Rng.advance 2 st.rng ∧
-    res.2.stepCount = st.stepCount + 1 ∧
-    (∃ pr', res.2.prev = some pr' ∧ pr'.action = act ∧ pr'.qVal = qAct) ∧
-    (pr.action = a2 → PercInrBiasState a2 res.2 updA.1 updA.2 armB) ∧
-    (pr.action = otherFin2 a2 → PercInrBiasState a2 res.2 updB.1 armA updB.2) := by
-  dsimp only
-  let p : PolyPercept percW.iface := percPercept perceivingEmptyObs mask rew
-  have hEmpty := percEmptyObs_empty mask rew
-  have hStep := r2a2CapStep_zeroObs_inv percW st p hInv hCnt hEmpty.1 hEmpty.2
-  have hEq : r2a2CapWireFactory.step percW st p = r2a2CapStep percW st p :=
-    r2a2CapWireFactory_step_eq percW st p
-  have hUpd := hStep.2.2.2.2.2.2 pr hPr
-  dsimp only at hUpd
-  refine ⟨by rw [hEq]; exact hStep.1, by rw [hEq]; exact hStep.2.1,
-    by rw [hEq]; exact hStep.2.2.1, by rw [hEq]; exact hStep.2.2.2.1,
-    by rw [hEq]; exact hStep.2.2.2.2.1, ?_, ?_⟩
-  · intro hPrA
-    have hNe : otherFin2 a2 ≠ pr.action := by rw [hPrA]; exact otherFin2_ne a2
-    have hOth := hUpd.2.2.2.2.2 (otherFin2 a2) hNe
-    refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-    · rw [hEq, hUpd.1, hBias.sigEq, hPrA, hBias.wA, hBias.betaA, hBias.hA, hBias.vA]; rfl
-    · rw [hEq, ← hPrA, hUpd.2.1, hBias.sigEq, hPrA, hBias.wA, hBias.betaA, hBias.hA, hBias.vA]; rfl
-    · rw [hEq, ← hPrA, hUpd.2.2.1, hBias.sigEq, hPrA, hBias.wA, hBias.betaA, hBias.hA, hBias.vA]
-      rfl
-    · rw [hEq, ← hPrA, hUpd.2.2.2.1, hBias.sigEq, hPrA, hBias.wA, hBias.betaA, hBias.hA, hBias.vA]
-      rfl
-    · rw [hEq, ← hPrA, hUpd.2.2.2.2.1, hBias.sigEq, hPrA, hBias.wA, hBias.betaA, hBias.hA,
-        hBias.vA]
-      rfl
-    · rw [hEq, hOth.1, hBias.wB]
-    · rw [hEq, hOth.2.1, hBias.betaB]
-    · rw [hEq, hOth.2.2.1, hBias.hB]
-    · rw [hEq, hOth.2.2.2, hBias.vB]
-  · intro hPrB
-    have hNe : a2 ≠ pr.action := by rw [hPrB]; exact (otherFin2_ne a2).symm
-    have hOth := hUpd.2.2.2.2.2 a2 hNe
-    refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-    · rw [hEq, hUpd.1, hBias.sigEq, hPrB, hBias.wB, hBias.betaB, hBias.hB, hBias.vB]; rfl
-    · rw [hEq, hOth.1, hBias.wA]
-    · rw [hEq, hOth.2.1, hBias.betaA]
-    · rw [hEq, hOth.2.2.1, hBias.hA]
-    · rw [hEq, hOth.2.2.2, hBias.vA]
-    · rw [hEq, ← hPrB, hUpd.2.1, hBias.sigEq, hPrB, hBias.wB, hBias.betaB, hBias.hB, hBias.vB]; rfl
-    · rw [hEq, ← hPrB, hUpd.2.2.1, hBias.sigEq, hPrB, hBias.wB, hBias.betaB, hBias.hB, hBias.vB]
-      rfl
-    · rw [hEq, ← hPrB, hUpd.2.2.2.1, hBias.sigEq, hPrB, hBias.wB, hBias.betaB, hBias.hB, hBias.vB]
-      rfl
-    · rw [hEq, ← hPrB, hUpd.2.2.2.2.1, hBias.sigEq, hPrB, hBias.wB, hBias.betaB, hBias.hB,
-        hBias.vB]
-      rfl
-
-private theorem streamStepArm_zero_init :
-    streamStepArm .zero streamInitArm .zero .zero .zero = (.zero, streamInitArm) := by
-  decide +kernel
-
-private theorem percInr_hit3_sep :
-    let s3 := streamStepArm .zero streamInitArm Binary32.one .zero .zero
-    streamCheckSep Binary32.zero s3.2.w = true := by decide +kernel
-
-private theorem percInr_miss3_sep :
-    let s3 := streamStepArm .zero streamInitArm Binary32.one.negate .zero .zero
-    streamCheckSep s3.2.w Binary32.zero = true := by decide +kernel
-
-private theorem percInr_hit5_sep :
-    let s3 := streamStepArm .zero streamInitArm Binary32.one .zero .zero
-    let s4 := streamStepArm s3.1 s3.2 .zero s3.2.w .zero
-    let s5 := streamStepArm s4.1 s4.2 Binary32.one s4.2.w s3.2.w
-    streamCheckSep Binary32.zero s5.2.w = true := by decide +kernel
-
-private theorem percInr_miss5_sep :
-    let s3 := streamStepArm .zero streamInitArm Binary32.one.negate .zero .zero
-    let s4 := streamStepArm s3.1 s3.2 .zero .zero .zero
-    let s5 := streamStepArm s4.1 streamInitArm Binary32.one .zero .zero
-    streamCheckSep s4.2.w s5.2.w = true := by decide +kernel
-
-private theorem v2Seed0_noExplore4 : seedExploresAt 4 v2SeedToRng 0 = false := by decide +kernel
-private theorem v2Seed0_noExplore6 : seedExploresAt 6 v2SeedToRng 0 = false := by decide +kernel
-
-private theorem percInr_select_of_sep (st : Acorn.R2A2Cap.AgentState perceivingProbeWireInterface)
-    (win : Fin 2) (lo hi : Binary32) (k : Nat)
-    (hCfg : st.cfg = Config.forWire perceivingProbeWireInterface)
-    (hRng : st.rng = Rng.advance (2 * k) (v2SeedToRng 0))
-    (hNoExp : seedExploresAt k v2SeedToRng 0 = false)
-    (hWin : getB32 st.head.wBias win.val = hi)
-    (hLose : getB32 st.head.wBias (otherFin2 win).val = lo)
-    (hSep : streamCheckSep lo hi = true) :
-    (selectActionRawCosted (w := perceivingProbeWireInterface) defaultR2A2CapOps st.cfg
-      st.head.wBias (ActionMask.all perceivingProbeInterface.maxActions) st.rng).val.1 = win := by
-  have hParts := streamCheckSep_parts perceivingProbeWireInterface hSep
-  have hNoExp' : st.rng.nextF64.1.less
-      (Conversion.widen (admitOp defaultR2A2CapOps st.cfg.epsilon)) = false := by
-    rw [hRng, hCfg, cfgForWire_epsilon]
-    have hAd : admitOp defaultR2A2CapOps defaultEpsilon = defaultInitialEpsilon32 := by
-      unfold admitOp defaultR2A2CapOps defaultInitialEpsilon32; decide
-    rw [hAd]; exact hNoExp
-  refine selectActionRaw_picks_unique_argmax perceivingProbeWireInterface st.cfg st.head.wBias
-    (ActionMask.all perceivingProbeInterface.maxActions) win st.rng hNoExp'
-    (ActionMask.all_legal (iface := perceivingProbeInterface) win) ?_ ?_ ?_
-  · rw [hWin, hCfg]; exact hParts.2.2.2.1
-  · rw [hWin]; exact hParts.2.2.1
-  · intro a _ hNe
-    have hOth : a = otherFin2 win := (fin2_eq_or_eq_other win a).resolve_left hNe
-    rw [hOth, hLose, hWin, hCfg]
-    exact ⟨hParts.1, hParts.2.1, hParts.2.2.2.2⟩
-
-private theorem v2WireFactory_perceivingStream_inr_a4_a6 (t1 t2 : Fin 2) :
+theorem v2WireFactory_perceivingStream_inl_a5 (t1 : Fin 2) (hasCue : Bool) :
     let A : AcornVerif.Intent.WorldInterface.Agent
         (WireStreamObs perceivingProbeWireInterface) (Fin 2) :=
       wireFactoryStreamAgent v2WireFactory perceivingProbeWireInterface rfl 0
-    let obsE : WireStreamObs perceivingProbeWireInterface :=
-      (perceivingEmptyObs, ActionMask.all perceivingProbeInterface.maxActions)
-    (A.act ((perceivingStreamMember (.inr (t1, t2))).run A 4).2 (obsE, 0)).1 = t2 ∧
-    (A.act ((perceivingStreamMember (.inr (t1, t2))).run A 6).2 (obsE, 0)).1 = t2 := by
+    (A.act ((perceivingStreamMember (.inl (t1, hasCue))).run A 5).2
+      ((perceivingStreamObsOf hasCue, ActionMask.all perceivingProbeInterface.maxActions), 0)).1 =
+      perceivingGoalAction (t1, hasCue) := by
   dsimp only
-  rw [v2_perc_stream_act_eq_r2a2 (.inr (t1, t2)) 4, v2_perc_stream_act_eq_r2a2 (.inr (t1, t2)) 6]
-  let M := perceivingStreamMember (.inr (t1, t2))
-  let maskAll := ActionMask.all perceivingProbeInterface.maxActions
-  let pE : PolyPercept percW.iface := percPercept perceivingEmptyObs maskAll Binary32.zero
-  obtain ⟨r0, hR0⟩ : ∃ r : Acorn.R2A2Cap.WireState percW,
-      r2a2CapWireFactory.init percW 0 = r := ⟨_, rfl⟩
-  have hInv0 : ZeroObsInv percW r0 := hR0 ▸ r2a2CapInit_zeroObsInv percW 0
-  have hF0 := r2a2CapInit_fields percW 0
-  rw [hR0] at hF0
-  have hStep0 := r2a2CapStep_zeroObs_inv percW r0 pE hInv0 (by rw [hF0.2.1]; decide)
-    (percEmptyObs_empty maskAll Binary32.zero).1 (percEmptyObs_empty maskAll Binary32.zero).2
-  obtain ⟨a0, r1, hOut0⟩ :
-      ∃ (a : Fin 2) (r : Acorn.R2A2Cap.WireState percW),
-        r2a2CapWireFactory.step percW r0 pE = (a, r) :=
-    ⟨_, _, rfl⟩
-  have hEq0 : r2a2CapStep percW r0 pE = (a0, r1) :=
-    (r2a2CapWireFactory_step_eq percW r0 pE).symm.trans hOut0
-  rw [hEq0] at hStep0
-  have hSigHead1 := hStep0.2.2.2.2.2.1 hF0.2.2.2.2.1
-  obtain ⟨pr1, hPr1, hPr1A, hPr1Q⟩ := hStep0.2.2.2.2.1
-  have hPr1Q0 : pr1.qVal = .zero := by rw [hPr1Q]; exact hF0.2.2.2.2.2.2.2.2.1 _
-  have hBias1 : PercInrBiasState a0 r1 .zero streamInitArm streamInitArm :=
-    { sigEq := hSigHead1.1.trans hF0.2.2.2.1
-      wA := by rw [hSigHead1.2]; exact hF0.2.2.2.2.2.2.2.2.1 _
-      betaA := by rw [hSigHead1.2]; exact hF0.2.2.2.2.2.2.2.2.2.2.2.1 _ a0.isLt
-      hA := by rw [hSigHead1.2]; exact hF0.2.2.2.2.2.2.2.2.2.1 _
-      vA := by rw [hSigHead1.2]; exact hF0.2.2.2.2.2.2.2.2.2.2.1 _
-      wB := by rw [hSigHead1.2]; exact hF0.2.2.2.2.2.2.2.2.1 _
-      betaB := by rw [hSigHead1.2]; exact hF0.2.2.2.2.2.2.2.2.2.2.2.1 _ (otherFin2 a0).isLt
-      hB := by rw [hSigHead1.2]; exact hF0.2.2.2.2.2.2.2.2.2.1 _
-      vB := by rw [hSigHead1.2]; exact hF0.2.2.2.2.2.2.2.2.2.2.1 _ }
-  have hM1 : (M.run percR2A2Agent 1).2 = r1 := by
-    have hInit : percR2A2Agent.initial = r0 := hR0
-    rw [run_succ_snd M percR2A2Agent 0]
-    change (percR2A2Agent.act percR2A2Agent.initial ((perceivingEmptyObs, maskAll), 0)).2 = r1
-    rw [hInit]
-    exact r2a2_perc_stream_act_snd_eq r0 perceivingEmptyObs maskAll 0 _ a0 r1
-      ratToReward32_zero hOut0
-  have hCnt1 : r1.stepCount = 1 := by rw [hStep0.2.2.2.1, hF0.2.1]
-  have hRng1 : r1.rng = Rng.advance 2 (v2SeedToRng 0) := by
-    rw [hStep0.2.2.1, ← hR0, r2a2CapInit_rng]; rfl
-  obtain ⟨a1, r2, hOut1⟩ :
-      ∃ (a : Fin 2) (r : Acorn.R2A2Cap.WireState percW),
-        r2a2CapWireFactory.step percW r1 pE = (a, r) :=
-    ⟨_, _, rfl⟩
-  have hStep1 := percInrBias_step a0 r1 maskAll Binary32.zero .zero streamInitArm streamInitArm
-    hStep0.2.1 hBias1 (by rw [hCnt1]; decide) pr1 hPr1
-  dsimp (config := { zetaHave := true }) only at hStep1
-  rw [hOut1] at hStep1
-  have hQ1 : getB32 r1.head.wBias (selectActionRawCosted (w := percW) defaultR2A2CapOps r1.cfg
-      r1.head.wBias maskAll r1.rng).val.1.val = .zero := by
-    rw [hSigHead1.2]; exact hF0.2.2.2.2.2.2.2.2.1 _
-  have hBias2 : PercInrBiasState a0 r2 .zero streamInitArm streamInitArm := by
-    have h := hStep1.2.2.2.2.2.1 (hPr1A.trans hStep0.1.symm)
-    rw [hQ1, hPr1Q0, streamStepArm_zero_init] at h; exact h
-  obtain ⟨pr2, hPr2, hPr2A, hPr2Q⟩ := hStep1.2.2.2.2.1
-  have hPr2Q0 : pr2.qVal = .zero := hPr2Q.trans hQ1
-  have hCnt2 : r2.stepCount = 2 := by rw [hStep1.2.2.2.1, hCnt1]
-  have hRng2 : r2.rng = Rng.advance 4 (v2SeedToRng 0) := by
-    rw [hStep1.2.2.1, hRng1, ← Rng.advance_add]
-  have hM2 : (M.run percR2A2Agent 2).2 = r2 := by
-    rw [run_succ_snd M percR2A2Agent 1, hM1]
-    change (percR2A2Agent.act r1 ((perceivingEmptyObs, maskAll), 0)).2 = r2
-    rw [r2a2_perc_stream_act_eq, ratToReward32_zero, hOut1]
-  obtain ⟨a2, r3, hOut2⟩ :
-      ∃ (a : Fin 2) (r : Acorn.R2A2Cap.WireState percW),
-        r2a2CapWireFactory.step percW r2 pE = (a, r) :=
-    ⟨_, _, rfl⟩
-  have hBias2' : PercInrBiasState a2 r2 .zero streamInitArm streamInitArm := by
-    rcases fin2_eq_or_eq_other a0 a2 with rfl | rfl
-    · exact hBias2
-    · exact ⟨hBias2.sigEq, hBias2.wB, hBias2.betaB, hBias2.hB, hBias2.vB,
-        by rw [otherFin2_other]; exact hBias2.wA, by rw [otherFin2_other]; exact hBias2.betaA,
-        by rw [otherFin2_other]; exact hBias2.hA, by rw [otherFin2_other]; exact hBias2.vA⟩
-  have hStep2 := percInrBias_step a2 r2 maskAll Binary32.zero .zero streamInitArm streamInitArm
-    hStep1.2.1 hBias2' (by rw [hCnt2]; decide) pr2 hPr2
-  dsimp (config := { zetaHave := true }) only at hStep2
-  rw [hOut2] at hStep2
-  have hQ2 : getB32 r2.head.wBias (selectActionRawCosted (w := percW) defaultR2A2CapOps r2.cfg
-      r2.head.wBias maskAll r2.rng).val.1.val = .zero := by
-    rcases fin2_eq_or_eq_other a2 (selectActionRawCosted (w := percW) defaultR2A2CapOps r2.cfg
-        r2.head.wBias maskAll r2.rng).val.1 with hE | hE
-    · rw [hE]; exact hBias2'.wA
-    · rw [hE]; exact hBias2'.wB
-  have hBias3 : PercInrBiasState a2 r3 .zero streamInitArm streamInitArm := by
-    rcases fin2_eq_or_eq_other a2 pr2.action with hE | hE
-    · have h := hStep2.2.2.2.2.2.1 hE; rw [hQ2, hPr2Q0, streamStepArm_zero_init] at h; exact h
-    · have h := hStep2.2.2.2.2.2.2 hE; rw [hQ2, hPr2Q0, streamStepArm_zero_init] at h; exact h
-  obtain ⟨pr3, hPr3, hPr3A, hPr3Q⟩ := hStep2.2.2.2.2.1
-  have hPr3A' : pr3.action = a2 := hPr3A.trans hStep2.1.symm
-  have hPr3Q0 : pr3.qVal = .zero := hPr3Q.trans hQ2
-  have hCnt3 : r3.stepCount = 3 := by rw [hStep2.2.2.2.1, hCnt2]
-  have hRng3 : r3.rng = Rng.advance 6 (v2SeedToRng 0) := by
-    rw [hStep2.2.2.1, hRng2, ← Rng.advance_add]
-  have hRun3 : M.run percR2A2Agent 3 =
-      (if a2 == t2 then .rProbeHit a2 else .rProbeMiss a2, r3) := by
-    refine Prod.ext ?_ ?_
-    · rw [run_succ_fst M percR2A2Agent 2]
-      have hSt2 : (M.run percR2A2Agent 2).1 = .rAsk0 := rfl
-      rw [hSt2, hM2]
-      change M.step .rAsk0 (percR2A2Agent.act r2 ((perceivingEmptyObs, maskAll), 0)).1 = _
-      rw [r2a2_perc_stream_act_eq, ratToReward32_zero, hOut2]; rfl
-    · rw [run_succ_snd M percR2A2Agent 2]
-      have hSt2 : (M.run percR2A2Agent 2).1 = .rAsk0 := rfl
-      rw [hSt2, hM2]
-      change (percR2A2Agent.act r2 ((perceivingEmptyObs, maskAll), 0)).2 = r3
-      rw [r2a2_perc_stream_act_eq, ratToReward32_zero, hOut2]
-  let hit : Bool := a2 == t2
-  let rew3 : Binary32 := if hit then Binary32.one else Binary32.one.negate
-  have hRew3 : ratToReward32 (M.reward (M.run percR2A2Agent 3).1) = rew3 := by
-    rw [hRun3]; dsimp only [rew3, hit]
-    by_cases hH : (a2 == t2) = true
-    · simp only [hH]; exact ratToReward32_one
-    · simp only [hH]; exact ratToReward32_negOne
-  have hObs3 : M.observe (M.run percR2A2Agent 3).1 = (perceivingEmptyObs, singletonMask2 a2) := by
-    rw [hRun3]
-    by_cases hH : (a2 == t2) = true
-    · simp only [hH]; rfl
-    · simp only [hH]; rfl
-  let p3 : PolyPercept percW.iface :=
-    percPercept perceivingEmptyObs (singletonMask2 a2) rew3
-  obtain ⟨a3, r4, hOut3⟩ :
-      ∃ (a : Fin 2) (r : Acorn.R2A2Cap.WireState percW),
-        r2a2CapWireFactory.step percW r3 p3 = (a, r) :=
-    ⟨_, _, rfl⟩
-  have hStep3 := percInrBias_step a2 r3 (singletonMask2 a2) rew3 .zero streamInitArm streamInitArm
-    hStep2.2.1 hBias3 (by rw [hCnt3]; decide) pr3 hPr3
-  dsimp (config := { zetaHave := true }) only at hStep3
-  rw [hOut3] at hStep3
-  have hSel3 : (selectActionRawCosted (w := percW) defaultR2A2CapOps r3.cfg r3.head.wBias
-      (singletonMask2 a2) r3.rng).val.1 = a2 :=
-    selectActionRaw_singleton percW r3.cfg r3.head.wBias (singletonMask2 a2) a2
-      (fun x => perc_singleton_allowed a2 x) r3.rng
-  have hQ3 : getB32 r3.head.wBias (selectActionRawCosted (w := percW) defaultR2A2CapOps r3.cfg
-      r3.head.wBias (singletonMask2 a2) r3.rng).val.1.val = .zero := by
-    rw [hSel3]; exact hBias3.wA
-  let s3 := streamStepArm .zero streamInitArm rew3 .zero .zero
-  have hBias4 : PercInrBiasState a2 r4 s3.1 s3.2 streamInitArm := by
-    have h := hStep3.2.2.2.2.2.1 hPr3A'
-    rw [hQ3, hPr3Q0] at h; exact h
-  obtain ⟨pr4, hPr4, hPr4A, hPr4Q⟩ := hStep3.2.2.2.2.1
-  have hPr4A' : pr4.action = a2 := hPr4A.trans hSel3
-  have hPr4Q0 : pr4.qVal = .zero := hPr4Q.trans hQ3
-  have hCnt4 : r4.stepCount = 4 := by rw [hStep3.2.2.2.1, hCnt3]
-  have hRng4 : r4.rng = Rng.advance 8 (v2SeedToRng 0) := by
-    rw [hStep3.2.2.1, hRng3, ← Rng.advance_add]
-  have hRun4 : M.run percR2A2Agent 4 = (.rAsk, r4) := by
-    refine Prod.ext ?_ ?_
-    · rw [run_succ_fst M percR2A2Agent 3, hRun3]
-      by_cases hH : (a2 == t2) = true
-      · simp only [hH]; rfl
-      · simp only [hH]; rfl
-    · rw [run_succ_snd M percR2A2Agent 3, hObs3, congrArg Prod.snd hRun3]
-      exact r2a2_perc_stream_act_snd_eq r3 perceivingEmptyObs (singletonMask2 a2)
-        (M.reward (M.run percR2A2Agent 3).1) rew3 a3 r4 hRew3 hOut3
-  have hM4 : (M.run percR2A2Agent 4).2 = r4 := congrArg Prod.snd hRun4
-  obtain ⟨a4, r5, hOut4⟩ :
-      ∃ (a : Fin 2) (r : Acorn.R2A2Cap.WireState percW),
-        r2a2CapWireFactory.step percW r4 pE = (a, r) :=
-    ⟨_, _, rfl⟩
-  have hStep4 := percInrBias_step a2 r4 maskAll Binary32.zero s3.1 s3.2 streamInitArm
-    hStep3.2.1 hBias4 (by rw [hCnt4]; decide) pr4 hPr4
-  dsimp (config := { zetaHave := true }) only at hStep4
-  rw [hOut4] at hStep4
-  cases hHit : hit
-  · have hT2 : otherFin2 a2 = t2 := by
-      have hNe : a2 ≠ t2 := fun h => by
-        have hT : hit = true := beq_iff_eq.mpr h
-        rw [hHit] at hT; exact Bool.noConfusion hT
-      exact (fin2_eq_or_eq_other a2 t2).resolve_left hNe.symm |>.symm
-    have hRew3Eq : rew3 = Binary32.one.negate := by dsimp only [rew3]; rw [hHit]; rfl
-    have hSel4 : (selectActionRawCosted (w := percW) defaultR2A2CapOps r4.cfg r4.head.wBias
-        maskAll r4.rng).val.1 = otherFin2 a2 := by
-      refine percInr_select_of_sep r4 (otherFin2 a2) s3.2.w Binary32.zero 4 hStep3.2.1.cfg_eq
-        hRng4 v2Seed0_noExplore4 hBias4.wB (by rw [otherFin2_other]; exact hBias4.wA) ?_
-      dsimp only [s3]; rw [hRew3Eq]; exact percInr_miss3_sep
-    have hA4Eq : a4 = t2 := hStep4.1.trans (hSel4.trans hT2)
-    have hAct4Res : (percR2A2Agent.act (M.run percR2A2Agent 4).2
-        ((perceivingEmptyObs, maskAll), 0)).1 = t2 := by
-      rw [hM4]
-      exact (r2a2_perc_stream_act_fst_eq r4 perceivingEmptyObs maskAll 0 _ a4 r5
-        ratToReward32_zero hOut4).trans hA4Eq
-    have hQ4 : getB32 r4.head.wBias (selectActionRawCosted (w := percW) defaultR2A2CapOps r4.cfg
-        r4.head.wBias maskAll r4.rng).val.1.val = .zero := by
-      rw [hSel4]; exact hBias4.wB
-    let s4 := streamStepArm s3.1 s3.2 .zero .zero .zero
-    have hBias5 : PercInrBiasState a2 r5 s4.1 s4.2 streamInitArm := by
-      have h := hStep4.2.2.2.2.2.1 hPr4A'
-      rw [hQ4, hPr4Q0] at h; exact h
-    obtain ⟨pr5, hPr5, hPr5A, hPr5Q⟩ := hStep4.2.2.2.2.1
-    have hPr5A' : pr5.action = otherFin2 a2 := hPr5A.trans hSel4
-    have hPr5Q0 : pr5.qVal = .zero := hPr5Q.trans hQ4
-    have hCnt5 : r5.stepCount = 5 := by rw [hStep4.2.2.2.1, hCnt4]
-    have hRng5 : r5.rng = Rng.advance 10 (v2SeedToRng 0) := by
-      rw [hStep4.2.2.1, hRng4, ← Rng.advance_add]
-    have hRun5 : M.run percR2A2Agent 5 = (.rHoldHit t2, r5) := by
-      refine Prod.ext ?_ ?_
-      · rw [run_succ_fst M percR2A2Agent 4, hRun4]
-        change M.step .rAsk (percR2A2Agent.act r4 ((perceivingEmptyObs, maskAll), 0)).1 = _
-        rw [r2a2_perc_stream_act_fst_eq r4 perceivingEmptyObs maskAll 0 _ a4 r5
-          ratToReward32_zero hOut4, hA4Eq]
-        simp [M, perceivingStreamMember]
-      · rw [run_succ_snd M percR2A2Agent 4, hRun4]
-        exact r2a2_perc_stream_act_snd_eq r4 perceivingEmptyObs maskAll 0 _ a4 r5
-          ratToReward32_zero hOut4
-    let p5 : PolyPercept percW.iface :=
-      percPercept perceivingEmptyObs (singletonMask2 t2) Binary32.one
-    obtain ⟨a5, r6, hOut5⟩ :
-        ∃ (a : Fin 2) (r : Acorn.R2A2Cap.WireState percW),
-          r2a2CapWireFactory.step percW r5 p5 = (a, r) :=
-      ⟨_, _, rfl⟩
-    have hStep5 := percInrBias_step a2 r5 (singletonMask2 t2) Binary32.one s4.1 s4.2 streamInitArm
-      hStep4.2.1 hBias5 (by rw [hCnt5]; decide) pr5 hPr5
-    dsimp (config := { zetaHave := true }) only at hStep5
-    rw [hOut5] at hStep5
-    have hSel5 : (selectActionRawCosted (w := percW) defaultR2A2CapOps r5.cfg r5.head.wBias
-        (singletonMask2 t2) r5.rng).val.1 = otherFin2 a2 :=
-      (selectActionRaw_singleton percW r5.cfg r5.head.wBias (singletonMask2 t2) t2
-        (fun x => perc_singleton_allowed t2 x) r5.rng).trans hT2.symm
-    have hQ5 : getB32 r5.head.wBias (selectActionRawCosted (w := percW) defaultR2A2CapOps r5.cfg
-        r5.head.wBias (singletonMask2 t2) r5.rng).val.1.val = .zero := by
-      rw [hSel5]; exact hBias5.wB
-    let s5 := streamStepArm s4.1 streamInitArm Binary32.one .zero .zero
-    have hBias6 : PercInrBiasState a2 r6 s5.1 s4.2 s5.2 := by
-      have h := hStep5.2.2.2.2.2.2 hPr5A'
-      rw [hQ5, hPr5Q0] at h; exact h
-    have hRng6 : r6.rng = Rng.advance 12 (v2SeedToRng 0) := by
-      rw [hStep5.2.2.1, hRng5, ← Rng.advance_add]
-    have hM6 : (M.run percR2A2Agent 6).2 = r6 := by
-      rw [run_succ_snd M percR2A2Agent 5, hRun5]
-      exact r2a2_perc_stream_act_snd_eq r5 perceivingEmptyObs (singletonMask2 t2) 1 _ a5 r6
-        ratToReward32_one hOut5
-    have hStep6 := r2a2CapStep_zeroObs_inv percW r6 pE hStep5.2.1
-      (by rw [hStep5.2.2.2.1, hCnt5]; decide)
-      (percEmptyObs_empty maskAll Binary32.zero).1 (percEmptyObs_empty maskAll Binary32.zero).2
-    have hSel6 : (selectActionRawCosted (w := percW) defaultR2A2CapOps r6.cfg r6.head.wBias
-        maskAll r6.rng).val.1 = otherFin2 a2 := by
-      refine percInr_select_of_sep r6 (otherFin2 a2) s4.2.w s5.2.w 6 hStep5.2.1.cfg_eq
-        hRng6 v2Seed0_noExplore6 hBias6.wB (by rw [otherFin2_other]; exact hBias6.wA) ?_
-      dsimp only [s5, s4, s3]; rw [hRew3Eq]; exact percInr_miss5_sep
-    have hAct6Res : (percR2A2Agent.act (M.run percR2A2Agent 6).2
-        ((perceivingEmptyObs, maskAll), 0)).1 = t2 := by
-      rw [hM6, r2a2_perc_stream_act_eq, ratToReward32_zero, r2a2CapWireFactory_step_eq]
-      exact hStep6.1.trans (hSel6.trans hT2)
-    exact ⟨hAct4Res, hAct6Res⟩
-  · have hT2 : a2 = t2 := beq_iff_eq.mp hHit
-    have hRew3Eq : rew3 = Binary32.one := by dsimp only [rew3]; rw [hHit]; rfl
-    have hSel4 : (selectActionRawCosted (w := percW) defaultR2A2CapOps r4.cfg r4.head.wBias
-        maskAll r4.rng).val.1 = a2 := by
-      refine percInr_select_of_sep r4 a2 Binary32.zero s3.2.w 4 hStep3.2.1.cfg_eq
-        hRng4 v2Seed0_noExplore4 hBias4.wA hBias4.wB ?_
-      dsimp only [s3]; rw [hRew3Eq]; exact percInr_hit3_sep
-    have hA4Eq : a4 = t2 := hStep4.1.trans (hSel4.trans hT2)
-    have hAct4Res : (percR2A2Agent.act (M.run percR2A2Agent 4).2
-        ((perceivingEmptyObs, maskAll), 0)).1 = t2 := by
-      rw [hM4]
-      exact (r2a2_perc_stream_act_fst_eq r4 perceivingEmptyObs maskAll 0 _ a4 r5
-        ratToReward32_zero hOut4).trans hA4Eq
-    have hQ4 : getB32 r4.head.wBias (selectActionRawCosted (w := percW) defaultR2A2CapOps r4.cfg
-        r4.head.wBias maskAll r4.rng).val.1.val = s3.2.w := by
-      rw [hSel4]; exact hBias4.wA
-    let s4 := streamStepArm s3.1 s3.2 .zero s3.2.w .zero
-    have hBias5 : PercInrBiasState a2 r5 s4.1 s4.2 streamInitArm := by
-      have h := hStep4.2.2.2.2.2.1 hPr4A'
-      rw [hQ4, hPr4Q0] at h; exact h
-    obtain ⟨pr5, hPr5, hPr5A, hPr5Q⟩ := hStep4.2.2.2.2.1
-    have hPr5A' : pr5.action = a2 := hPr5A.trans hSel4
-    have hPr5Q' : pr5.qVal = s3.2.w := hPr5Q.trans hQ4
-    have hCnt5 : r5.stepCount = 5 := by rw [hStep4.2.2.2.1, hCnt4]
-    have hRng5 : r5.rng = Rng.advance 10 (v2SeedToRng 0) := by
-      rw [hStep4.2.2.1, hRng4, ← Rng.advance_add]
-    have hRun5 : M.run percR2A2Agent 5 = (.rHoldHit t2, r5) := by
-      refine Prod.ext ?_ ?_
-      · rw [run_succ_fst M percR2A2Agent 4, hRun4]
-        change M.step .rAsk (percR2A2Agent.act r4 ((perceivingEmptyObs, maskAll), 0)).1 = _
-        rw [r2a2_perc_stream_act_fst_eq r4 perceivingEmptyObs maskAll 0 _ a4 r5
-          ratToReward32_zero hOut4, hA4Eq]
-        simp [M, perceivingStreamMember]
-      · rw [run_succ_snd M percR2A2Agent 4, hRun4]
-        exact r2a2_perc_stream_act_snd_eq r4 perceivingEmptyObs maskAll 0 _ a4 r5
-          ratToReward32_zero hOut4
-    let p5 : PolyPercept percW.iface :=
-      percPercept perceivingEmptyObs (singletonMask2 t2) Binary32.one
-    obtain ⟨a5, r6, hOut5⟩ :
-        ∃ (a : Fin 2) (r : Acorn.R2A2Cap.WireState percW),
-          r2a2CapWireFactory.step percW r5 p5 = (a, r) :=
-      ⟨_, _, rfl⟩
-    have hStep5 := percInrBias_step a2 r5 (singletonMask2 t2) Binary32.one s4.1 s4.2 streamInitArm
-      hStep4.2.1 hBias5 (by rw [hCnt5]; decide) pr5 hPr5
-    dsimp (config := { zetaHave := true }) only at hStep5
-    rw [hOut5] at hStep5
-    have hSel5 : (selectActionRawCosted (w := percW) defaultR2A2CapOps r5.cfg r5.head.wBias
-        (singletonMask2 t2) r5.rng).val.1 = a2 :=
-      (selectActionRaw_singleton percW r5.cfg r5.head.wBias (singletonMask2 t2) t2
-        (fun x => perc_singleton_allowed t2 x) r5.rng).trans hT2.symm
-    have hQ5 : getB32 r5.head.wBias (selectActionRawCosted (w := percW) defaultR2A2CapOps r5.cfg
-        r5.head.wBias (singletonMask2 t2) r5.rng).val.1.val = s4.2.w := by
-      rw [hSel5]; exact hBias5.wA
-    let s5 := streamStepArm s4.1 s4.2 Binary32.one s4.2.w s3.2.w
-    have hBias6 : PercInrBiasState a2 r6 s5.1 s5.2 streamInitArm := by
-      have h := hStep5.2.2.2.2.2.1 hPr5A'
-      rw [hQ5, hPr5Q'] at h; exact h
-    have hRng6 : r6.rng = Rng.advance 12 (v2SeedToRng 0) := by
-      rw [hStep5.2.2.1, hRng5, ← Rng.advance_add]
-    have hM6 : (M.run percR2A2Agent 6).2 = r6 := by
-      rw [run_succ_snd M percR2A2Agent 5, hRun5]
-      exact r2a2_perc_stream_act_snd_eq r5 perceivingEmptyObs (singletonMask2 t2) 1 _ a5 r6
-        ratToReward32_one hOut5
-    have hStep6 := r2a2CapStep_zeroObs_inv percW r6 pE hStep5.2.1
-      (by rw [hStep5.2.2.2.1, hCnt5]; decide)
-      (percEmptyObs_empty maskAll Binary32.zero).1 (percEmptyObs_empty maskAll Binary32.zero).2
-    have hSel6 : (selectActionRawCosted (w := percW) defaultR2A2CapOps r6.cfg r6.head.wBias
-        maskAll r6.rng).val.1 = a2 := by
-      refine percInr_select_of_sep r6 a2 Binary32.zero s5.2.w 6 hStep5.2.1.cfg_eq
-        hRng6 v2Seed0_noExplore6 hBias6.wA hBias6.wB ?_
-      dsimp only [s5, s4, s3]; rw [hRew3Eq]; exact percInr_hit5_sep
-    have hAct6Res : (percR2A2Agent.act (M.run percR2A2Agent 6).2
-        ((perceivingEmptyObs, maskAll), 0)).1 = t2 := by
-      rw [hM6, r2a2_perc_stream_act_eq, ratToReward32_zero, r2a2CapWireFactory_step_eq]
-      exact hStep6.1.trans (hSel6.trans hT2)
-    exact ⟨hAct4Res, hAct6Res⟩
+  rw [v2_perc_stream_act_eq_cslu (.inl (t1, hasCue)) 5]
+  exact perc_cslu_5step_inl 0 v2Seed0_noExplore5 t1 hasCue
+
 
 theorem v2WireFactory_perceivingStream_total :
     (perceivingStreamTrial v2WireFactory).totalStreamReward

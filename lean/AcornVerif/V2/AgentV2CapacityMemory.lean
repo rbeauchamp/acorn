@@ -183,12 +183,12 @@ theorem v2TenDoorKernelAgent_memoryWithin (seed : UInt64) :
   ⟨v2StateEmbedding tenDoorCfg⟩
 
 private theorem v2StateMaxBytes_pos (cfg : AgentConfig) : 1 ≤ v2StateMaxBytes cfg := by
-  have hR2 : 1 ≤ (Acorn.R2A2Cap.r2a2CapStateFormat_boundedExact cfg.wire).bounds.maxBytes := by
-    rw [Acorn.R2A2Cap.r2a2CapStateFormat_maxBytes_eq cfg.wire]
-    unfold Acorn.R2A2Cap.r2a2CapMaxPayloadBytes
+  have hCslu : 1 ≤ (Acorn.Cslu.csluStateFormat_boundedExact cfg.wire).bounds.maxBytes := by
+    rw [Acorn.Cslu.csluStateFormat_maxBytes_eq cfg.wire]
+    unfold Acorn.Cslu.csluMaxPayloadBytes
     omega
   have hEq : v2StateMaxBytes cfg =
-      (Acorn.R2A2Cap.r2a2CapStateFormat_boundedExact cfg.wire).bounds.maxBytes +
+      (Acorn.Cslu.csluStateFormat_boundedExact cfg.wire).bounds.maxBytes +
         (stateSeamFormat_boundedExact cfg).bounds.maxBytes := rfl
   omega
 

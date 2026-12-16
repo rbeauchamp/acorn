@@ -232,9 +232,6 @@ public import AcornVerif.V2.CsluStreamRegimeShift
 public import AcornVerif.V2.CsluFoundation
 public import AcornVerif.V2.AgentV2Frame2Bridge
 public import AcornVerif.V2.AgentV2PerceivingFrame2Worlds
-public import AcornVerif.V2.AgentV2PerceivingFrame2Rep
-public import AcornVerif.V2.AgentV2PerceivingFrame2Select
-public import AcornVerif.V2.AgentV2PerceivingFrame2Dyn
 public import AcornVerif.V2.AgentV2PerceivingFrame2
 public import AcornVerif.V2.AgentV2RegimeShiftFrame2Worlds
 public import AcornVerif.V2.AgentV2RegimeShiftFrame2

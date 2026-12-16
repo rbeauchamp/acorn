@@ -174,7 +174,7 @@ def anchors : Array (Name × Name × Name) := #[
     `AcornVerif.V2.AgentV2Core.v2WireFactory_legal,
     `Acorn.V2.Agent.v2WireFactory),
   (`AcornVerif.V2.AgentV2Core,
-    `AcornVerif.V2.AgentV2Core.v2WireFactory_trace_eq_r2a2Cap,
+    `AcornVerif.V2.AgentV2Core.v2WireFactory_trace_eq_cslu,
     `Acorn.V2.Agent.v2WireFactory),
   (`AcornVerif.V2.AgentV2Core,
     `AcornVerif.V2.AgentV2Core.v2Step_action_seam_invariant,
