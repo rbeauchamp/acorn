@@ -22,12 +22,14 @@ public import AcornVerif.V2.CsluPerceivingStepsPart3
 public import AcornVerif.V2.CsluPerceivingStepsPart6
 public import AcornVerif.V2.CsluPerceivingSteps
 public import AcornVerif.V2.CsluPerceivingStep4
+public import AcornVerif.V2.CsluPerceiving
 
 @[expose] public section
 
 namespace AcornVerif.V2.CsluFoundation
 
 open Acorn Acorn.Poly Acorn.Wire Acorn.R2A2Cap Acorn.Cslu
+open AcornVerif.PolyKernel AcornVerif.NonInterference
 open AcornVerif.CurrentArithmetic AcornVerif.V2.AgentV2Frame2
 open AcornVerif.V2.CsluBridge AcornVerif.V2.CsluZeroObs AcornVerif.V2.CsluRegimeShift
 
@@ -513,5 +515,30 @@ theorem csluWireFactory_perceiving_steps04_foundation_certified :
      let h4 := CsluPerceivingSteps.perc_step3 seed _ rPos _ h3.2
      let h5 := CsluPerceivingStep4.perc_step4 seed _ rPos _ h4.2
      ⟨h4.1, h4.2, h5.1, h5.2⟩⟩
+
+def CsluPerceivingFoundationCertified : Prop :=
+  CsluPerceivingSteps04FoundationCertified ∧
+  (csluDefaultProbeSeedDist.failProb
+    (fun s => seedExploresAt 5 csluSeedToRng s = true) ≤ 1 / 4) ∧
+  (∀ (seed : UInt64),
+    seedExploresAt 5 csluSeedToRng seed = false →
+    ∀ (idx : Fin 2 × Bool)
+      (π : ActionPerm
+        AgentV2PerceivingFrame2Worlds.perceivingProbeInterface.maxActions.word.toNat)
+      (σ : PolyObsRelabel AgentV2PerceivingFrame2Worlds.perceivingProbeInterface),
+      (π.invFun (PolyKernel.actionAt
+        (permutePolyWorld π (relabelPolyWorld σ
+          (AgentV2PerceivingFrame2Worlds.perceivingProbeWorld idx)))
+        (wireFactoryPolyAgent Acorn.Cslu.csluWireFactory
+          AgentV2PerceivingFrame2Worlds.perceivingProbeWireInterface seed)
+        AgentV2PerceivingFrame2Worlds.perceivingProbeStart 5)).val =
+        (AgentV2PerceivingFrame2Worlds.perceivingGoalAction idx).val)
+
+theorem csluWireFactory_perceiving_foundation_certified :
+    CsluPerceivingFoundationCertified :=
+  ⟨csluWireFactory_perceiving_steps04_foundation_certified,
+   CsluPerceiving.csluDefaultProbeSeedDist_failProb5_le,
+   fun seed hNoExp idx π σ =>
+     CsluPerceiving.csluWireFactory_perceiving_joint_solves seed hNoExp idx π σ⟩
 
 end AcornVerif.V2.CsluFoundation
