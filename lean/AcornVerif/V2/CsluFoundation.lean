@@ -20,6 +20,8 @@ public import AcornVerif.V2.CsluPerceivingSelectPart2b
 public import AcornVerif.V2.CsluPerceivingSelect
 public import AcornVerif.V2.CsluPerceivingStepsPart3
 public import AcornVerif.V2.CsluPerceivingStepsPart6
+public import AcornVerif.V2.CsluPerceivingSteps
+public import AcornVerif.V2.CsluPerceivingStep4
 
 @[expose] public section
 
@@ -472,5 +474,44 @@ theorem csluWireFactory_perceiving_steps02_foundation_certified :
      let h1 := CsluPerceivingSteps.perc_step0 seed
      let h2 := CsluPerceivingSteps.perc_step1 seed _ rPos _ h1
      CsluPerceivingSteps.perc_step2 seed _ rPos _ h2.2⟩
+
+def CsluPerceivingSteps04FoundationCertified : Prop :=
+  CsluPerceivingSteps02FoundationCertified ∧
+  (∀ (seed : UInt64) (rPos : Bool),
+    let w := AgentV2PerceivingFrame2Worlds.perceivingProbeWireInterface
+    let p0 := AgentV2PerceivingFrame2Worlds.perceivingProbePercept
+      AgentV2PerceivingFrame2Worlds.perceivingPlusObs
+      (ActionMask.all AgentV2PerceivingFrame2Worlds.perceivingProbeInterface.maxActions)
+      Binary32.zero
+    let r1 := Acorn.Cslu.csluWireFactory.step w (Acorn.Cslu.csluWireFactory.init w seed) p0
+    let rew := if rPos then Binary32.one else AgentV2PerceivingFrame2Worlds.perceivingNegOne32
+    let p1 := AgentV2PerceivingFrame2Worlds.perceivingProbePercept
+      AgentV2PerceivingFrame2Worlds.perceivingMinusObs (singletonMask2 (otherFin2 r1.1)) rew
+    let r2 := Acorn.Cslu.csluWireFactory.step w r1.2 p1
+    let p2 := AgentV2PerceivingFrame2Worlds.perceivingProbePercept
+      AgentV2PerceivingFrame2Worlds.perceivingEmptyObs (singletonMask2 (otherFin2 r1.1)) rew
+    let r3 := Acorn.Cslu.csluWireFactory.step w r2.2 p2
+    let p3 := AgentV2PerceivingFrame2Worlds.perceivingProbePercept
+      AgentV2PerceivingFrame2Worlds.perceivingEmptyObs (singletonMask2 r1.1) Binary32.zero
+    let r4 := Acorn.Cslu.csluWireFactory.step w r3.2 p3
+    let p4 := AgentV2PerceivingFrame2Worlds.perceivingProbePercept
+      AgentV2PerceivingFrame2Worlds.perceivingEmptyObs (singletonMask2 (otherFin2 r1.1))
+      Binary32.zero
+    let r5 := Acorn.Cslu.csluWireFactory.step w r4.2 p4
+    r4.1 = r1.1 ∧
+    CsluPerceiving.PercInv4 seed r1.1 rPos r4.2 ∧
+    r5.1 = otherFin2 r1.1 ∧
+    CsluPerceiving.PercInv5 seed r1.1 rPos r5.2)
+
+theorem csluWireFactory_perceiving_steps04_foundation_certified :
+    CsluPerceivingSteps04FoundationCertified :=
+  ⟨csluWireFactory_perceiving_steps02_foundation_certified,
+   fun seed rPos =>
+     let h1 := CsluPerceivingSteps.perc_step0 seed
+     let h2 := CsluPerceivingSteps.perc_step1 seed _ rPos _ h1
+     let h3 := CsluPerceivingSteps.perc_step2 seed _ rPos _ h2.2
+     let h4 := CsluPerceivingSteps.perc_step3 seed _ rPos _ h3.2
+     let h5 := CsluPerceivingStep4.perc_step4 seed _ rPos _ h4.2
+     ⟨h4.1, h4.2, h5.1, h5.2⟩⟩
 
 end AcornVerif.V2.CsluFoundation
