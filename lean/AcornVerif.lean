@@ -163,6 +163,13 @@ public import AcornVerif.V2.CsluPerceivingSelectPart1
 public import AcornVerif.V2.CsluPerceivingSelectPart2a
 public import AcornVerif.V2.CsluPerceivingSelectPart2b
 public import AcornVerif.V2.CsluPerceivingSelect
+public import AcornVerif.V2.CsluPerceivingStepsPart1a
+public import AcornVerif.V2.CsluPerceivingStepsPart1
+public import AcornVerif.V2.CsluPerceivingStepsPart2a
+public import AcornVerif.V2.CsluPerceivingStepsPart2
+public import AcornVerif.V2.CsluPerceivingStepsPart3a
+public import AcornVerif.V2.CsluPerceivingStepsPart3b
+public import AcornVerif.V2.CsluPerceivingStepsPart3
 public import AcornVerif.V2.CsluFoundation
 public import AcornVerif.V2.AgentV2Frame2Bridge
 public import AcornVerif.V2.AgentV2PerceivingFrame2Worlds
