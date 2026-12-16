@@ -1081,4 +1081,8 @@ theorem csluWireFactory_perceiving_steps02_foundation :
     AcornVerif.V2.CsluFoundation.CsluPerceivingSteps02FoundationCertified :=
   AcornVerif.V2.CsluFoundation.csluWireFactory_perceiving_steps02_foundation_certified
 
+theorem csluWireFactory_perceiving_steps04_foundation :
+    AcornVerif.V2.CsluFoundation.CsluPerceivingSteps04FoundationCertified :=
+  AcornVerif.V2.CsluFoundation.csluWireFactory_perceiving_steps04_foundation_certified
+
 end AcornVerif.CsluOnceOnly
