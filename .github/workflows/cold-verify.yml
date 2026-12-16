@@ -5,16 +5,19 @@ name: Cold Verify
 # Purpose:
 #   Warm PR CI (verify.yml) and incremental Publish CI Packages restore
 #   acorn-main-base so everyday PRs stay fast, which can mask gradual cold
-#   Stage-2 build-time drift until a DIRTY=ALL PR hits scripts/verify.sh's
-#   unloosened 360-second SIGKILL ceiling. This workflow restores pinned
-#   external dependencies (acorn-mathlib-cone + regula-build + lean-intent-build)
+#   build-time drift until a DIRTY=ALL PR hits scripts/verify.sh's unloosened
+#   360-second SIGKILL ceiling. This workflow restores pinned external
+#   dependencies (acorn-mathlib-cone + regula-build + lean-intent-build)
 #   ONLY—never acorn-main-base (main_base_hit=0, verified 0 pre-existing Acorn
-#   .olean files)—and runs both unloosened 360-second scripts/verify.sh stages
-#   (build-executing and full ./scripts/verify.sh) on free 4-vCPU ubuntu-24.04
-#   runners. It publishes exact s1, s2, compute, headroom, and slowest Stage-2
-#   module timings to $GITHUB_STEP_SUMMARY, emits ::warning:: whenever cold
-#   Stage-2 exceeds 85% (305 s) of the 360 s ceiling, and fails hard if either
-#   stage fails or exceeds 360 s.
+#   .olean files)—and runs all five bounded scripts/verify.sh stages
+#   (build-executing, build-verif-part 1 4, build-verif-part 2 4,
+#   build-verif-part 3 4, and full ./scripts/verify.sh), each under the exact
+#   unloosened 360-second process-group SIGKILL deadline on free 4-vCPU
+#   ubuntu-24.04 runners. It publishes exact per-stage timings, peak
+#   verification stage headroom, total compute, and slowest verification module
+#   timings to $GITHUB_STEP_SUMMARY, emits ::warning:: whenever ANY stage
+#   exceeds 85% (305 s) of the 360 s ceiling, and fails hard if any stage fails
+#   or exceeds 360 s.
 #
 # Security invariants:
 #   - Triggers: nightly schedule + manual workflow_dispatch ONLY (never
@@ -52,7 +55,7 @@ jobs:
     permissions:
       contents: read
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 32
     steps:
       - name: Validate repository, event, and main branch ref
         id: commit
@@ -288,44 +291,123 @@ jobs:
             echo "main_base_hit=0"
           } >> "$GITHUB_OUTPUT"
 
-      - name: Run cold two-stage verify (360s hard deadline each)
+      - name: Run cold 5-stage verify (360s hard deadline each)
         id: verify
-        timeout-minutes: 15
+        timeout-minutes: 24
         run: |
-          # Both stages invoke scripts/verify.sh with its exact unloosened 360-second
-          # process-group SIGKILL deadline and isolated TMPDIR.
+          set -euo pipefail
+          # Every stage invokes scripts/verify.sh with its exact unloosened
+          # 360-second process-group SIGKILL deadline and isolated TMPDIR.
           tmp_s1=$(mktemp -d "$RUNNER_TEMP/cold-stage1.XXXXXX")
+          tmp_vp1=$(mktemp -d "$RUNNER_TEMP/cold-verif-part1.XXXXXX")
+          tmp_vp2=$(mktemp -d "$RUNNER_TEMP/cold-verif-part2.XXXXXX")
+          tmp_vp3=$(mktemp -d "$RUNNER_TEMP/cold-verif-part3.XXXXXX")
           tmp_s2=$(mktemp -d "$RUNNER_TEMP/cold-stage2.XXXXXX")
           s1_log="$RUNNER_TEMP/cold-verify-stage1.log"
+          vp1_log="$RUNNER_TEMP/cold-verify-verif-part1.log"
+          vp2_log="$RUNNER_TEMP/cold-verify-verif-part2.log"
+          vp3_log="$RUNNER_TEMP/cold-verify-verif-part3.log"
           s2_log="$RUNNER_TEMP/cold-verify-stage2.log"
-          trap 'rm -rf "$tmp_s1" "$tmp_s2"' EXIT
+          trap 'rm -rf "$tmp_s1" "$tmp_vp1" "$tmp_vp2" "$tmp_vp3" "$tmp_s2"' EXIT
 
           : > "$s1_log"
+          : > "$vp1_log"
+          : > "$vp2_log"
+          : > "$vp3_log"
           : > "$s2_log"
 
+          s1_ran=false
+          s1_dur=0
           s1_rc=0
-          s1_tee_rc=0
-          t1=$(date +%s)
-          if TMPDIR="$tmp_s1" ./scripts/verify.sh build-executing 2>&1 | tee "$s1_log"; then
-            s1_rc=0
-          else
-            pipe_rc=("${PIPESTATUS[@]}")
-            s1_rc="${pipe_rc[0]}"
-            s1_tee_rc="${pipe_rc[1]:-0}"
-            if [[ "$s1_rc" == 0 && "$s1_tee_rc" != 0 ]]; then
-              s1_rc="$s1_tee_rc"
-            fi
-          fi
-          s1_dur=$(( $(date +%s) - t1 ))
+          vp1_ran=false
+          vp1_dur=0
+          vp1_rc=0
+          vp2_ran=false
+          vp2_dur=0
+          vp2_rc=0
+          vp3_ran=false
+          vp3_dur=0
+          vp3_rc=0
+          s2_final_ran=false
+          s2_final_dur=0
+          s2_final_rc=0
+          stage_dur=0
+          stage_rc=0
 
-          if [[ "$s1_rc" != 0 ]] || (( s1_dur > 360 )); then
+          run_cold_stage() {
+            local tmp_dir="$1" log_file="$2"
+            shift 2
+            local cmd_rc=0 tee_rc=0 t0
+            local -a pipe_rc
+            : > "$log_file"
+            t0=$(date +%s)
+            if TMPDIR="$tmp_dir" "$@" 2>&1 | tee "$log_file"; then
+              cmd_rc=0
+            else
+              pipe_rc=("${PIPESTATUS[@]}")
+              cmd_rc="${pipe_rc[0]:-1}"
+              tee_rc="${pipe_rc[1]:-0}"
+              if [[ "$cmd_rc" == 0 ]]; then
+                cmd_rc="${tee_rc:-1}"
+                if [[ "$cmd_rc" == 0 ]]; then
+                  cmd_rc=1
+                fi
+              fi
+            fi
+            stage_dur=$(( $(date +%s) - t0 ))
+            stage_rc="$cmd_rc"
+          }
+
+          emit_cold_outputs() {
+            local verif_ran=false
+            local s2_peak_dur=0
+            local s2_agg_rc=0
+            local verif_total_dur=0
+            local d r
+            if [[ "$vp1_ran" == 'true' || "$vp2_ran" == 'true' || "$vp3_ran" == 'true' || "$s2_final_ran" == 'true' ]]; then
+              verif_ran=true
+            fi
+            verif_total_dur=$(( vp1_dur + vp2_dur + vp3_dur + s2_final_dur ))
+            for d in "$vp1_dur" "$vp2_dur" "$vp3_dur" "$s2_final_dur"; do
+              if (( d > s2_peak_dur )); then
+                s2_peak_dur="$d"
+              fi
+            done
+            for r in "$vp1_rc" "$vp2_rc" "$vp3_rc" "$s2_final_rc"; do
+              if [[ "$r" != 0 ]]; then
+                s2_agg_rc="$r"
+                break
+              fi
+            done
             {
+              echo "stage1_ran=$s1_ran"
               echo "stage1_seconds=$s1_dur"
               echo "stage1_rc=$s1_rc"
-              echo "stage2_ran=false"
-              echo "stage2_seconds=0"
-              echo "stage2_rc=0"
+              echo "verif_part1_ran=$vp1_ran"
+              echo "verif_part1_seconds=$vp1_dur"
+              echo "verif_part1_rc=$vp1_rc"
+              echo "verif_part2_ran=$vp2_ran"
+              echo "verif_part2_seconds=$vp2_dur"
+              echo "verif_part2_rc=$vp2_rc"
+              echo "verif_part3_ran=$vp3_ran"
+              echo "verif_part3_seconds=$vp3_dur"
+              echo "verif_part3_rc=$vp3_rc"
+              echo "stage2_final_ran=$s2_final_ran"
+              echo "stage2_final_seconds=$s2_final_dur"
+              echo "stage2_final_rc=$s2_final_rc"
+              echo "stage2_ran=$verif_ran"
+              echo "stage2_seconds=$s2_peak_dur"
+              echo "stage2_rc=$s2_agg_rc"
+              echo "verif_total_seconds=$verif_total_dur"
             } >> "$GITHUB_OUTPUT"
+          }
+
+          s1_ran=true
+          run_cold_stage "$tmp_s1" "$s1_log" ./scripts/verify.sh build-executing
+          s1_dur="$stage_dur"
+          s1_rc="$stage_rc"
+          if [[ "$s1_rc" != 0 ]] || (( s1_dur > 360 )); then
+            emit_cold_outputs
             if [[ "$s1_rc" != 0 ]]; then
               echo "::error::Cold Stage 1 (./scripts/verify.sh build-executing) failed with exit ${s1_rc} after ${s1_dur}s."
               exit "$s1_rc"
@@ -334,35 +416,60 @@ jobs:
             exit 1
           fi
 
-          s2_rc=0
-          s2_tee_rc=0
-          t2=$(date +%s)
-          if TMPDIR="$tmp_s2" ./scripts/verify.sh 2>&1 | tee "$s2_log"; then
-            s2_rc=0
-          else
-            pipe_rc=("${PIPESTATUS[@]}")
-            s2_rc="${pipe_rc[0]}"
-            s2_tee_rc="${pipe_rc[1]:-0}"
-            if [[ "$s2_rc" == 0 && "$s2_tee_rc" != 0 ]]; then
-              s2_rc="$s2_tee_rc"
+          vp1_ran=true
+          run_cold_stage "$tmp_vp1" "$vp1_log" ./scripts/verify.sh build-verif-part 1 4
+          vp1_dur="$stage_dur"
+          vp1_rc="$stage_rc"
+          if [[ "$vp1_rc" != 0 ]] || (( vp1_dur > 360 )); then
+            emit_cold_outputs
+            if [[ "$vp1_rc" != 0 ]]; then
+              echo "::error::Cold Stage 2 (./scripts/verify.sh build-verif-part 1 4) failed with exit ${vp1_rc} after ${vp1_dur}s."
+              exit "$vp1_rc"
             fi
+            echo "::error::Cold Stage 2 (build-verif-part 1 4) exceeded 360s hard ceiling (${vp1_dur}s)."
+            exit 1
           fi
-          s2_dur=$(( $(date +%s) - t2 ))
 
-          {
-            echo "stage1_seconds=$s1_dur"
-            echo "stage1_rc=$s1_rc"
-            echo "stage2_ran=true"
-            echo "stage2_seconds=$s2_dur"
-            echo "stage2_rc=$s2_rc"
-          } >> "$GITHUB_OUTPUT"
-
-          if [[ "$s2_rc" != 0 ]]; then
-            echo "::error::Cold Stage 2 (./scripts/verify.sh) failed with exit ${s2_rc} after ${s2_dur}s."
-            exit "$s2_rc"
+          vp2_ran=true
+          run_cold_stage "$tmp_vp2" "$vp2_log" ./scripts/verify.sh build-verif-part 2 4
+          vp2_dur="$stage_dur"
+          vp2_rc="$stage_rc"
+          if [[ "$vp2_rc" != 0 ]] || (( vp2_dur > 360 )); then
+            emit_cold_outputs
+            if [[ "$vp2_rc" != 0 ]]; then
+              echo "::error::Cold Stage 3 (./scripts/verify.sh build-verif-part 2 4) failed with exit ${vp2_rc} after ${vp2_dur}s."
+              exit "$vp2_rc"
+            fi
+            echo "::error::Cold Stage 3 (build-verif-part 2 4) exceeded 360s hard ceiling (${vp2_dur}s)."
+            exit 1
           fi
-          if (( s2_dur > 360 )); then
-            echo "::error::Cold Stage 2 exceeded 360s hard ceiling (${s2_dur}s)."
+
+          vp3_ran=true
+          run_cold_stage "$tmp_vp3" "$vp3_log" ./scripts/verify.sh build-verif-part 3 4
+          vp3_dur="$stage_dur"
+          vp3_rc="$stage_rc"
+          if [[ "$vp3_rc" != 0 ]] || (( vp3_dur > 360 )); then
+            emit_cold_outputs
+            if [[ "$vp3_rc" != 0 ]]; then
+              echo "::error::Cold Stage 4 (./scripts/verify.sh build-verif-part 3 4) failed with exit ${vp3_rc} after ${vp3_dur}s."
+              exit "$vp3_rc"
+            fi
+            echo "::error::Cold Stage 4 (build-verif-part 3 4) exceeded 360s hard ceiling (${vp3_dur}s)."
+            exit 1
+          fi
+
+          s2_final_ran=true
+          run_cold_stage "$tmp_s2" "$s2_log" ./scripts/verify.sh
+          s2_final_dur="$stage_dur"
+          s2_final_rc="$stage_rc"
+          emit_cold_outputs
+
+          if [[ "$s2_final_rc" != 0 ]]; then
+            echo "::error::Cold Stage 5 (./scripts/verify.sh) failed with exit ${s2_final_rc} after ${s2_final_dur}s."
+            exit "$s2_final_rc"
+          fi
+          if (( s2_final_dur > 360 )); then
+            echo "::error::Cold Stage 5 (./scripts/verify.sh) exceeded 360s hard ceiling (${s2_final_dur}s)."
             exit 1
           fi
 
@@ -378,12 +485,27 @@ jobs:
           ACORN_PROV_S: ${{ steps.provision.outputs.seconds }}
           ACORN_CONE_HIT: ${{ steps.provision.outputs.mathlib_cone_hit }}
           ACORN_MAIN_BASE_HIT: ${{ steps.provision.outputs.main_base_hit }}
+          ACORN_S1_RAN: ${{ steps.verify.outputs.stage1_ran }}
           ACORN_S1_S: ${{ steps.verify.outputs.stage1_seconds }}
           ACORN_S1_RC: ${{ steps.verify.outputs.stage1_rc }}
+          ACORN_VP1_RAN: ${{ steps.verify.outputs.verif_part1_ran }}
+          ACORN_VP1_S: ${{ steps.verify.outputs.verif_part1_seconds }}
+          ACORN_VP1_RC: ${{ steps.verify.outputs.verif_part1_rc }}
+          ACORN_VP2_RAN: ${{ steps.verify.outputs.verif_part2_ran }}
+          ACORN_VP2_S: ${{ steps.verify.outputs.verif_part2_seconds }}
+          ACORN_VP2_RC: ${{ steps.verify.outputs.verif_part2_rc }}
+          ACORN_VP3_RAN: ${{ steps.verify.outputs.verif_part3_ran }}
+          ACORN_VP3_S: ${{ steps.verify.outputs.verif_part3_seconds }}
+          ACORN_VP3_RC: ${{ steps.verify.outputs.verif_part3_rc }}
+          ACORN_S2_FINAL_RAN: ${{ steps.verify.outputs.stage2_final_ran }}
+          ACORN_S2_FINAL_S: ${{ steps.verify.outputs.stage2_final_seconds }}
+          ACORN_S2_FINAL_RC: ${{ steps.verify.outputs.stage2_final_rc }}
           ACORN_S2_RAN: ${{ steps.verify.outputs.stage2_ran }}
           ACORN_S2_S: ${{ steps.verify.outputs.stage2_seconds }}
           ACORN_S2_RC: ${{ steps.verify.outputs.stage2_rc }}
+          ACORN_VERIF_TOTAL_S: ${{ steps.verify.outputs.verif_total_seconds }}
         run: |
+          set -euo pipefail
           warn_threshold=305
           hard_limit=360
           sha="${ACORN_SHA:-unknown}"
@@ -391,56 +513,109 @@ jobs:
           prov_s="${ACORN_PROV_S:-n/a}"
           cone_hit="${ACORN_CONE_HIT:-n/a}"
           main_base_hit="${ACORN_MAIN_BASE_HIT:-0}"
+          s1_ran="${ACORN_S1_RAN:-false}"
           s1_s="${ACORN_S1_S:-n/a}"
           s1_rc="${ACORN_S1_RC:-n/a}"
+          vp1_ran="${ACORN_VP1_RAN:-false}"
+          vp1_s="${ACORN_VP1_S:-n/a}"
+          vp1_rc="${ACORN_VP1_RC:-n/a}"
+          vp2_ran="${ACORN_VP2_RAN:-false}"
+          vp2_s="${ACORN_VP2_S:-n/a}"
+          vp2_rc="${ACORN_VP2_RC:-n/a}"
+          vp3_ran="${ACORN_VP3_RAN:-false}"
+          vp3_s="${ACORN_VP3_S:-n/a}"
+          vp3_rc="${ACORN_VP3_RC:-n/a}"
+          s2_final_ran="${ACORN_S2_FINAL_RAN:-false}"
+          s2_final_s="${ACORN_S2_FINAL_S:-n/a}"
+          s2_final_rc="${ACORN_S2_FINAL_RC:-n/a}"
           s2_ran="${ACORN_S2_RAN:-false}"
           s2_s="${ACORN_S2_S:-n/a}"
           s2_rc="${ACORN_S2_RC:-n/a}"
+          verif_total_s="${ACORN_VERIF_TOTAL_S:-n/a}"
 
           compute_s='n/a'
+          s1_headroom_str='n/a'
           headroom_str='n/a'
-          s2_pct='n/a'
           status_str='FAIL'
 
-          if [[ "$s1_s" =~ ^[0-9]+$ && "$s2_ran" == 'true' && "$s2_s" =~ ^[0-9]+$ ]]; then
-            compute_s=$(( 10#$s1_s + 10#$s2_s ))
+          if [[ "$s1_s" =~ ^[0-9]+$ ]]; then
+            s1_pct=$(( (10#$s1_s * 100) / hard_limit ))
+            s1_headroom_s=$(( hard_limit - 10#$s1_s ))
+            s1_headroom_str="${s1_headroom_s} s (${s1_pct}% of ${hard_limit} s)"
+          fi
+
+          if [[ "$s1_s" =~ ^[0-9]+$ && "$vp1_s" =~ ^[0-9]+$ && "$vp2_s" =~ ^[0-9]+$ && "$vp3_s" =~ ^[0-9]+$ && "$s2_final_s" =~ ^[0-9]+$ ]]; then
+            compute_s=$(( 10#$s1_s + 10#$vp1_s + 10#$vp2_s + 10#$vp3_s + 10#$s2_final_s ))
+            if [[ ! "$verif_total_s" =~ ^[0-9]+$ ]]; then
+              verif_total_s=$(( 10#$vp1_s + 10#$vp2_s + 10#$vp3_s + 10#$s2_final_s ))
+            fi
+          elif [[ "$s1_s" =~ ^[0-9]+$ ]]; then
+            compute_s="$s1_s"
+          fi
+
+          if [[ "$s2_ran" == 'true' && "$s2_s" =~ ^[0-9]+$ ]]; then
             s2_pct=$(( (10#$s2_s * 100) / hard_limit ))
             headroom_s=$(( hard_limit - 10#$s2_s ))
             headroom_str="${headroom_s} s (${s2_pct}% of ${hard_limit} s)"
-          elif [[ "$s1_s" =~ ^[0-9]+$ ]]; then
-            compute_s="$s1_s"
           fi
 
           fail=0
           if [[ "$ACORN_COMMIT_OUTCOME" != 'success' || "$ACORN_PROV_OUTCOME" != 'success' || "$ACORN_VERIFY_OUTCOME" != 'success' ]]; then
             fail=1
           fi
-          if [[ "$s1_rc" != '0' || "$s2_ran" != 'true' || "$s2_rc" != '0' ]]; then
-            fail=1
-          fi
-          if [[ "$s1_s" =~ ^[0-9]+$ ]] && (( 10#$s1_s > hard_limit )); then
-            fail=1
-          fi
-          if [[ "$s2_ran" == 'true' && "$s2_s" =~ ^[0-9]+$ ]] && (( 10#$s2_s > hard_limit )); then
+          if [[ "$s1_ran" != 'true' || "$s1_rc" != '0' ||
+                "$vp1_ran" != 'true' || "$vp1_rc" != '0' ||
+                "$vp2_ran" != 'true' || "$vp2_rc" != '0' ||
+                "$vp3_ran" != 'true' || "$vp3_rc" != '0' ||
+                "$s2_final_ran" != 'true' || "$s2_final_rc" != '0' ||
+                "$s2_ran" != 'true' || "$s2_rc" != '0' ]]; then
             fail=1
           fi
 
-          if [[ "$s2_ran" == 'true' && "$s2_s" =~ ^[0-9]+$ ]] && (( 10#$s2_s > warn_threshold )); then
-            echo "::warning title=Cold Verify Stage-2 headroom::Cold Stage 2 took ${s2_s} s (${s2_pct}% of ${hard_limit} s hard ceiling; warning threshold > ${warn_threshold} s / 85%)."
-          fi
+          any_stage_warn=0
+          check_stage_budget() {
+            local stage_title="$1" stage_ran="$2" stage_sec="$3"
+            local stage_pct
+            if [[ "$stage_ran" == 'true' && "$stage_sec" =~ ^[0-9]+$ ]]; then
+              if (( 10#$stage_sec > hard_limit )); then
+                fail=1
+              fi
+              if (( 10#$stage_sec > warn_threshold )); then
+                stage_pct=$(( (10#$stage_sec * 100) / hard_limit ))
+                echo "::warning title=Cold Verify ${stage_title} headroom::Cold ${stage_title} took ${stage_sec} s (${stage_pct}% of ${hard_limit} s hard ceiling; warning threshold > ${warn_threshold} s / 85%)."
+                any_stage_warn=1
+              fi
+            fi
+          }
+
+          check_stage_budget 'Stage 1 (build-executing)' "$s1_ran" "$s1_s"
+          check_stage_budget 'Stage 2 (build-verif-part 1 4)' "$vp1_ran" "$vp1_s"
+          check_stage_budget 'Stage 3 (build-verif-part 2 4)' "$vp2_ran" "$vp2_s"
+          check_stage_budget 'Stage 4 (build-verif-part 3 4)' "$vp3_ran" "$vp3_s"
+          check_stage_budget 'Stage 5 (final verify.sh)' "$s2_final_ran" "$s2_final_s"
 
           if [[ "$fail" == 0 ]]; then
-            if (( 10#$s2_s > warn_threshold )); then
+            if [[ "$any_stage_warn" == 1 ]]; then
               status_str='PASS (WARN > 85%)'
             else
               status_str='PASS'
             fi
           fi
 
+          verif_logs=()
+          for lf in \
+            "$RUNNER_TEMP/cold-verify-verif-part1.log" \
+            "$RUNNER_TEMP/cold-verify-verif-part2.log" \
+            "$RUNNER_TEMP/cold-verify-verif-part3.log" \
+            "$RUNNER_TEMP/cold-verify-stage2.log"; do
+            if [[ -f "$lf" ]]; then
+              verif_logs+=("$lf")
+            fi
+          done
           s2_log="$RUNNER_TEMP/cold-verify-stage2.log"
           top_mods=''
           check_rows=''
-          if [[ -f "$s2_log" ]]; then
+          if (( ${#verif_logs[@]} > 0 )); then
             top_mods=$(awk '
               {
                 line = $0
@@ -467,8 +642,9 @@ jobs:
                   printf "%d\t%s\t%s\n", max_ms[m], m, raw[m]
                 }
               }
-            ' "$s2_log" | LC_ALL=C sort -t $'\t' -k1,1nr -k2,2 | head -n 15 || true)
-
+            ' "${verif_logs[@]}" | LC_ALL=C sort -t $'\t' -k1,1nr -k2,2 | head -n 15 || true)
+          fi
+          if [[ -f "$s2_log" ]]; then
             check_rows=$(awk '
               {
                 line = $0
@@ -489,7 +665,7 @@ jobs:
           fi
 
           {
-            echo "## Cold Verify (DIRTY=ALL on \`main\`)"
+            echo "## Cold Verify (5-stage DIRTY=ALL on \`main\`)"
             echo ""
             echo "| Metric | Value |"
             echo "| --- | --- |"
@@ -499,12 +675,16 @@ jobs:
             echo "| \`main_base_hit\` | \`${main_base_hit}\` (cold Acorn build, 0 pre-existing \`.olean\`s) |"
             echo "| \`mathlib_cone_hit\` | \`${cone_hit}\` |"
             echo "| Provisioning (\`prov\`) | \`${prov_s} s\` |"
-            echo "| Cold Stage 1 (\`s1\`, \`build-executing\`, limit 360 s) | \`${s1_s} s\` (exit \`${s1_rc}\`) |"
-            echo "| Cold Stage 2 (\`s2\`, full \`verify.sh\`, limit 360 s, warn > 305 s) | \`${s2_s} s\` (exit \`${s2_rc}\`) |"
-            echo "| Total Cold Verify Compute (\`compute = s1 + s2\`) | \`${compute_s} s\` |"
-            echo "| Stage-2 Headroom | ${headroom_str} |"
+            echo "| Cold Stage 1 (\`s1\`, \`build-executing\`, limit 360 s, warn > 305 s) | \`${s1_s} s\` (exit \`${s1_rc}\`, headroom ${s1_headroom_str}) |"
+            echo "| Cold Stage 2 (\`vp1\`, \`build-verif-part 1 4\`, limit 360 s, warn > 305 s) | \`${vp1_s} s\` (exit \`${vp1_rc}\`) |"
+            echo "| Cold Stage 3 (\`vp2\`, \`build-verif-part 2 4\`, limit 360 s, warn > 305 s) | \`${vp2_s} s\` (exit \`${vp2_rc}\`) |"
+            echo "| Cold Stage 4 (\`vp3\`, \`build-verif-part 3 4\`, limit 360 s, warn > 305 s) | \`${vp3_s} s\` (exit \`${vp3_rc}\`) |"
+            echo "| Cold Stage 5 (\`final\`, full \`verify.sh\`, limit 360 s, warn > 305 s) | \`${s2_final_s} s\` (exit \`${s2_final_rc}\`) |"
+            echo "| Peak Verification Stage (\`s2 = max(vp1..final)\`, limit 360 s, warn > 305 s) | \`${s2_s} s\` (exit \`${s2_rc}\`, headroom ${headroom_str}) |"
+            echo "| Total Verification Compute (\`verif_total = vp1 + vp2 + vp3 + final\`) | \`${verif_total_s} s\` |"
+            echo "| Total Cold Verify Compute (\`compute = s1 + verif_total\`) | \`${compute_s} s\` |"
             echo ""
-            echo "### Slowest Stage-2 Modules (Top 15)"
+            echo "### Slowest Verification Modules (Top 15 across Stages 2–5)"
             echo ""
             if [[ -n "$top_mods" ]]; then
               echo "| Rank | Module | Build Time |"
@@ -516,11 +696,11 @@ jobs:
                 echo "| ${rank} | \`${mod}\` | \`${raw_dur}\` |"
               done <<< "$top_mods"
             else
-              echo "_No Stage-2 module build timings recorded._"
+              echo "_No verification module build timings recorded._"
             fi
             if [[ -n "$check_rows" ]]; then
               echo ""
-              echo "### Stage-2 Gate Check Timings"
+              echo "### Final Stage Gate Check Timings"
               echo ""
               echo "| Check | Wall Time | Status |"
               echo "| --- | ---: | ---: |"
@@ -531,5 +711,5 @@ jobs:
             fi
           } >> "$GITHUB_STEP_SUMMARY"
 
-          echo "cold-verify: status=${status_str} sha=${sha:0:12} event=${event} main_base_hit=${main_base_hit} mathlib_cone_hit=${cone_hit} prov=${prov_s}s s1=${s1_s}s s2=${s2_s}s compute=${compute_s}s s1_rc=${s1_rc} s2_rc=${s2_rc}"
+          echo "cold-verify: status=${status_str} sha=${sha:0:12} event=${event} main_base_hit=${main_base_hit} mathlib_cone_hit=${cone_hit} prov=${prov_s}s s1=${s1_s}s s2=${s2_s}s compute=${compute_s}s s1_rc=${s1_rc} s2_rc=${s2_rc} vp1=${vp1_s}s vp2=${vp2_s}s vp3=${vp3_s}s final=${s2_final_s}s verif_total=${verif_total_s}s vp1_rc=${vp1_rc} vp2_rc=${vp2_rc} vp3_rc=${vp3_rc} final_rc=${s2_final_rc}"
           exit "$fail"

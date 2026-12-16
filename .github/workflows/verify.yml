@@ -17,10 +17,13 @@ name: Verify
 #   On warm builds (`main_base_hit == 1`, decoupled from `mathlib_cone_hit`) with <= 60 excluded
 #   modules (single source of truth: `WARM_SINGLE_STAGE_MAX_EXCLUDED_MODULES` in
 #   `scripts/ci-packages.sh`) it runs complete `./scripts/verify.sh` in a single unloosened
-#   360-second process-group SIGKILL window (a strict superset of `build-executing`); on cold
-#   builds, `DIRTY=ALL`, or > 60 excluded modules it runs both stages (360 s each). Phase 1
-#   captures Stage-1 (when run) and Stage-2 build logs, parses Lake per-module elaboration
-#   timings, publishes slowest built Stage-2 (and Stage-1, when run) modules in
+#   360-second process-group SIGKILL window (a strict superset of `build-executing`); on warm
+#   builds with > 60 excluded modules it runs two stages (`build-executing` + `./scripts/verify.sh`,
+#   360 s each); on cold builds / `DIRTY=ALL` (`main_base_hit == 0`) it runs five bounded stages
+#   (`build-executing`, `build-verif-part 1 4`, `build-verif-part 2 4`, `build-verif-part 3 4`,
+#   and complete `./scripts/verify.sh`, each under the exact unloosened 360-second SIGKILL cap).
+#   Phase 1 captures logs from every executed stage, parses Lake per-module elaboration
+#   timings, publishes slowest built verification (and Stage-1, when run) modules in
 #   `$GITHUB_STEP_SUMMARY`, and enforces a fail-closed per-module elaboration budget on hosted
 #   4-vCPU runners (`::warning::` > 20 s, hard `::error::` >= 30 s on PR-touched/added modules
 #   in `merge-base..HEAD`, and hard `::error::` >= 45 s on any built module, failing closed on
@@ -76,9 +79,10 @@ name: Verify
 #   `commit_sha`, 0 comments); enforces the fail-closed Acorn compute bloat budget cap (<= 360 s
 #   warm single-stage when `acorn-main-base` hits with `DIRTY != ALL` and `excluded_modules <= 60`,
 #   <= 540 s warm two-stage when `acorn-main-base` hits with `excluded_modules > 60`, decoupled
-#   from `mathlib_cone_hit`, and <= 900 s cold/`DIRTY=ALL`, sharing the 60-module ceiling from
-#   `scripts/ci-packages.sh`, excluding pure GitHub runner-setup/unzip provisioning time while
-#   keeping `scripts/verify.sh`'s hard 360 s per-stage deadline untouched); cross-checks Phase 1's
+#   from `mathlib_cone_hit`, and <= 1320 s cold/`DIRTY=ALL` across the five bounded cold stages,
+#   sharing the 60-module ceiling from `scripts/ci-packages.sh`, excluding pure GitHub
+#   runner-setup/unzip provisioning time while keeping `scripts/verify.sh`'s hard 360 s per-stage
+#   deadline untouched); cross-checks Phase 1's
 #   single-module elaboration budget verdict fail-closed; guards partial rerun
 #   attempts so wall clock is never computed from an earlier attempt's Phase 1 timestamp; and
 #   emits a complete phase compute + provisioning/setup timing table to `$GITHUB_STEP_SUMMARY`.
@@ -107,7 +111,7 @@ jobs:
     permissions:
       contents: read
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 32
     outputs:
       commit_sha: ${{ steps.commit.outputs.sha }}
       build_started_at: ${{ steps.commit.outputs.build_started_at }}
@@ -122,6 +126,10 @@ jobs:
       provision_seconds: ${{ steps.provision.outputs.seconds }}
       main_base_seconds: ${{ steps.provision.outputs.main_base_seconds }}
       stage1_seconds: ${{ steps.verify.outputs.stage1_seconds }}
+      verif_part1_seconds: ${{ steps.verify.outputs.verif_part1_seconds }}
+      verif_part2_seconds: ${{ steps.verify.outputs.verif_part2_seconds }}
+      verif_part3_seconds: ${{ steps.verify.outputs.verif_part3_seconds }}
+      stage2_final_seconds: ${{ steps.verify.outputs.stage2_final_seconds }}
       stage2_seconds: ${{ steps.verify.outputs.stage2_seconds }}
       module_budget_status: ${{ steps.module_budget.outputs.status }}
       module_budget_detail: ${{ steps.module_budget.outputs.detail }}
@@ -573,25 +581,34 @@ jobs:
           reap_provision
           report_provision "$status"
           exit "$prov_report_rc"
-      - name: Run verification stages 1 and 2 (360s hard deadline each)
+      - name: Run verification stages (360s hard deadline each)
         id: verify
-        timeout-minutes: 14
+        timeout-minutes: 24
         env:
           ACORN_WARM_BUILD: ${{ steps.provision.outputs.warm_build }}
           ACORN_EXCLUDED_MODULES: ${{ steps.provision.outputs.main_base_excluded_modules }}
         run: |
           set -euo pipefail
           # Each stage invokes scripts/verify.sh with its exact unloosened 360-second
-          # process-group SIGKILL deadline and isolated TMPDIR. On warm builds with a
-          # small dirty cone (<= warm_single_stage_max excluded modules from
-          # scripts/ci-packages.sh), complete single-stage ./scripts/verify.sh
-          # is a strict superset of `build-executing` plus every compiled audit.
+          # process-group SIGKILL deadline and isolated TMPDIR:
+          #   - Warm single-stage (<= warm_single_stage_max excluded modules): complete
+          #     ./scripts/verify.sh (strict superset of build-executing + audits).
+          #   - Warm two-stage (> warm_single_stage_max excluded modules): build-executing
+          #     followed by complete ./scripts/verify.sh.
+          #   - Cold / DIRTY=ALL (warm_build != true): 5 bounded stages (build-executing,
+          #     build-verif-part 1 4, 2 4, 3 4, and complete ./scripts/verify.sh).
           tmp_s1=$(mktemp -d "$RUNNER_TEMP/stage1.XXXXXX")
+          tmp_vp1=$(mktemp -d "$RUNNER_TEMP/verif-part1.XXXXXX")
+          tmp_vp2=$(mktemp -d "$RUNNER_TEMP/verif-part2.XXXXXX")
+          tmp_vp3=$(mktemp -d "$RUNNER_TEMP/verif-part3.XXXXXX")
           tmp_s2=$(mktemp -d "$RUNNER_TEMP/stage2.XXXXXX")
           log_dir=$(mktemp -d "$RUNNER_TEMP/verify-logs.XXXXXX")
           s1_log="$log_dir/stage1.log"
+          vp1_log="$log_dir/verif-part1.log"
+          vp2_log="$log_dir/verif-part2.log"
+          vp3_log="$log_dir/verif-part3.log"
           s2_log="$log_dir/stage2.log"
-          trap 'rm -rf "$tmp_s1" "$tmp_s2"' EXIT
+          trap 'rm -rf "$tmp_s1" "$tmp_vp1" "$tmp_vp2" "$tmp_vp3" "$tmp_s2"' EXIT
           warm_single_stage_max=$(./scripts/ci-packages.sh warm-single-stage-max-excluded)
           if [[ ! "$warm_single_stage_max" =~ ^[1-9][0-9]*$ ]]; then
             echo "::error::Invalid warm single-stage excluded-module threshold from scripts/ci-packages.sh: ${warm_single_stage_max}"
@@ -601,73 +618,173 @@ jobs:
             echo "warm_single_stage_max=$warm_single_stage_max"
             echo "log_dir=$log_dir"
           } >> "$GITHUB_OUTPUT"
+
           s1_ran=false
           s1_dur=0
           s1_rc=0
-          if [[ "${ACORN_WARM_BUILD:-}" == 'true' && "${ACORN_EXCLUDED_MODULES:-}" =~ ^[0-9]+$ ]] &&
-             (( 10#${ACORN_EXCLUDED_MODULES} <= 10#$warm_single_stage_max )); then
-            echo "verify: warm build with ${ACORN_EXCLUDED_MODULES} excluded modules (<= ${warm_single_stage_max}); running complete single-stage ./scripts/verify.sh (360s hard limit)"
-          else
-            s1_ran=true
-            : > "$s1_log"
-            t1=$(date +%s)
-            if TMPDIR="$tmp_s1" ./scripts/verify.sh build-executing 2>&1 | tee "$s1_log"; then
-              s1_rc=0
+          vp1_ran=false
+          vp1_dur=0
+          vp1_rc=0
+          vp2_ran=false
+          vp2_dur=0
+          vp2_rc=0
+          vp3_ran=false
+          vp3_dur=0
+          vp3_rc=0
+          s2_final_ran=false
+          s2_final_dur=0
+          s2_final_rc=0
+          stage_dur=0
+          stage_rc=0
+
+          run_verify_stage() {
+            local tmp_dir="$1" log_file="$2"
+            shift 2
+            local cmd_rc=0 tee_rc=0 t0
+            local -a pipe_rc
+            : > "$log_file"
+            t0=$(date +%s)
+            if TMPDIR="$tmp_dir" "$@" 2>&1 | tee "$log_file"; then
+              cmd_rc=0
             else
               pipe_rc=("${PIPESTATUS[@]}")
-              s1_rc="${pipe_rc[0]:-1}"
-              s1_tee_rc="${pipe_rc[1]:-0}"
-              if [[ "$s1_rc" == 0 ]]; then
-                s1_rc="${s1_tee_rc:-1}"
-                if [[ "$s1_rc" == 0 ]]; then
-                  s1_rc=1
+              cmd_rc="${pipe_rc[0]:-1}"
+              tee_rc="${pipe_rc[1]:-0}"
+              if [[ "$cmd_rc" == 0 ]]; then
+                cmd_rc="${tee_rc:-1}"
+                if [[ "$cmd_rc" == 0 ]]; then
+                  cmd_rc=1
                 fi
               fi
             fi
-            s1_dur=$(( $(date +%s) - t1 ))
+            stage_dur=$(( $(date +%s) - t0 ))
+            stage_rc="$cmd_rc"
+          }
+
+          emit_verify_outputs() {
+            local verif_ran=false
+            local s2_peak_dur=0
+            local s2_agg_rc=0
+            local d r
+            if [[ "$vp1_ran" == 'true' || "$vp2_ran" == 'true' || "$vp3_ran" == 'true' || "$s2_final_ran" == 'true' ]]; then
+              verif_ran=true
+            fi
+            for d in "$vp1_dur" "$vp2_dur" "$vp3_dur" "$s2_final_dur"; do
+              if (( d > s2_peak_dur )); then
+                s2_peak_dur="$d"
+              fi
+            done
+            for r in "$vp1_rc" "$vp2_rc" "$vp3_rc" "$s2_final_rc"; do
+              if [[ "$r" != 0 ]]; then
+                s2_agg_rc="$r"
+                break
+              fi
+            done
+            {
+              echo "stage1_ran=$s1_ran"
+              echo "stage1_seconds=$s1_dur"
+              echo "stage1_rc=$s1_rc"
+              echo "verif_part1_ran=$vp1_ran"
+              echo "verif_part1_seconds=$vp1_dur"
+              echo "verif_part1_rc=$vp1_rc"
+              echo "verif_part2_ran=$vp2_ran"
+              echo "verif_part2_seconds=$vp2_dur"
+              echo "verif_part2_rc=$vp2_rc"
+              echo "verif_part3_ran=$vp3_ran"
+              echo "verif_part3_seconds=$vp3_dur"
+              echo "verif_part3_rc=$vp3_rc"
+              echo "stage2_final_ran=$s2_final_ran"
+              echo "stage2_final_seconds=$s2_final_dur"
+              echo "stage2_final_rc=$s2_final_rc"
+              echo "stage2_ran=$verif_ran"
+              echo "stage2_seconds=$s2_peak_dur"
+              echo "stage2_rc=$s2_agg_rc"
+            } >> "$GITHUB_OUTPUT"
+          }
+
+          warn_stage_headroom() {
+            local label="$1" ran="$2" dur="$3" pct
+            if [[ "$ran" == 'true' ]] && (( dur > 305 )); then
+              pct=$(( (dur * 100) / 360 ))
+              echo "::warning title=Verify / build stage headroom::${label} took ${dur} s (${pct}% of 360 s hard ceiling; warning threshold > 305 s / 85%)."
+            fi
+          }
+
+          cold_five_stage=0
+          if [[ "${ACORN_WARM_BUILD:-}" == 'true' && "${ACORN_EXCLUDED_MODULES:-}" =~ ^[0-9]+$ ]] &&
+             (( 10#${ACORN_EXCLUDED_MODULES} <= 10#$warm_single_stage_max )); then
+            echo "verify: warm build with ${ACORN_EXCLUDED_MODULES} excluded modules (<= ${warm_single_stage_max}); running complete single-stage ./scripts/verify.sh (360s hard limit)"
+          elif [[ "${ACORN_WARM_BUILD:-}" == 'true' && "${ACORN_EXCLUDED_MODULES:-}" =~ ^[0-9]+$ ]]; then
+            echo "verify: warm build with ${ACORN_EXCLUDED_MODULES} excluded modules (> ${warm_single_stage_max}); running warm two-stage verify.sh (360s hard limit each)"
+            s1_ran=true
+            run_verify_stage "$tmp_s1" "$s1_log" ./scripts/verify.sh build-executing
+            s1_dur="$stage_dur"
+            s1_rc="$stage_rc"
+            warn_stage_headroom 'Stage 1 (build-executing)' "$s1_ran" "$s1_dur"
             if [[ "$s1_rc" != 0 ]]; then
-              {
-                echo "stage1_ran=$s1_ran"
-                echo "stage1_seconds=$s1_dur"
-                echo "stage1_rc=$s1_rc"
-                echo "stage2_ran=false"
-                echo "stage2_seconds=0"
-                echo "stage2_rc=0"
-              } >> "$GITHUB_OUTPUT"
+              emit_verify_outputs
               exit "$s1_rc"
             fi
-          fi
-          : > "$s2_log"
-          s2_rc=0
-          t2=$(date +%s)
-          if TMPDIR="$tmp_s2" ./scripts/verify.sh 2>&1 | tee "$s2_log"; then
-            s2_rc=0
           else
-            pipe_rc=("${PIPESTATUS[@]}")
-            s2_rc="${pipe_rc[0]:-1}"
-            s2_tee_rc="${pipe_rc[1]:-0}"
-            if [[ "$s2_rc" == 0 ]]; then
-              s2_rc="${s2_tee_rc:-1}"
-              if [[ "$s2_rc" == 0 ]]; then
-                s2_rc=1
-              fi
+            cold_five_stage=1
+            echo 'verify: cold/DIRTY=ALL build; running bounded 5-stage verify.sh (360s hard limit each)'
+            s1_ran=true
+            run_verify_stage "$tmp_s1" "$s1_log" ./scripts/verify.sh build-executing
+            s1_dur="$stage_dur"
+            s1_rc="$stage_rc"
+            warn_stage_headroom 'Cold Stage 1 (build-executing)' "$s1_ran" "$s1_dur"
+            if [[ "$s1_rc" != 0 ]]; then
+              emit_verify_outputs
+              exit "$s1_rc"
+            fi
+
+            vp1_ran=true
+            run_verify_stage "$tmp_vp1" "$vp1_log" ./scripts/verify.sh build-verif-part 1 4
+            vp1_dur="$stage_dur"
+            vp1_rc="$stage_rc"
+            warn_stage_headroom 'Cold Stage 2 (build-verif-part 1 4)' "$vp1_ran" "$vp1_dur"
+            if [[ "$vp1_rc" != 0 ]]; then
+              emit_verify_outputs
+              exit "$vp1_rc"
+            fi
+
+            vp2_ran=true
+            run_verify_stage "$tmp_vp2" "$vp2_log" ./scripts/verify.sh build-verif-part 2 4
+            vp2_dur="$stage_dur"
+            vp2_rc="$stage_rc"
+            warn_stage_headroom 'Cold Stage 3 (build-verif-part 2 4)' "$vp2_ran" "$vp2_dur"
+            if [[ "$vp2_rc" != 0 ]]; then
+              emit_verify_outputs
+              exit "$vp2_rc"
+            fi
+
+            vp3_ran=true
+            run_verify_stage "$tmp_vp3" "$vp3_log" ./scripts/verify.sh build-verif-part 3 4
+            vp3_dur="$stage_dur"
+            vp3_rc="$stage_rc"
+            warn_stage_headroom 'Cold Stage 4 (build-verif-part 3 4)' "$vp3_ran" "$vp3_dur"
+            if [[ "$vp3_rc" != 0 ]]; then
+              emit_verify_outputs
+              exit "$vp3_rc"
             fi
           fi
-          s2_dur=$(( $(date +%s) - t2 ))
-          {
-            echo "stage1_ran=$s1_ran"
-            echo "stage1_seconds=$s1_dur"
-            echo "stage1_rc=$s1_rc"
-            echo "stage2_ran=true"
-            echo "stage2_seconds=$s2_dur"
-            echo "stage2_rc=$s2_rc"
-          } >> "$GITHUB_OUTPUT"
-          if [[ "$s2_rc" != 0 ]]; then
-            exit "$s2_rc"
+
+          s2_final_ran=true
+          run_verify_stage "$tmp_s2" "$s2_log" ./scripts/verify.sh
+          s2_final_dur="$stage_dur"
+          s2_final_rc="$stage_rc"
+          if [[ "$cold_five_stage" == 1 ]]; then
+            warn_stage_headroom 'Cold Stage 5 (final verify.sh)' "$s2_final_ran" "$s2_final_dur"
+          else
+            warn_stage_headroom 'Stage 2 (final verify.sh)' "$s2_final_ran" "$s2_final_dur"
           fi
-          if (( s1_dur + s2_dur > 360 )); then
+          emit_verify_outputs
+          if [[ "$s2_final_rc" != 0 ]]; then
+            exit "$s2_final_rc"
+          fi
+          if [[ "$cold_five_stage" == 0 ]] && (( s1_dur + s2_final_dur > 360 )); then
             printf '::warning title=Verify / build budget::Verification stages 1+2 took %d s (target <= 360 s).\n' \
-              $((s1_dur + s2_dur))
+              $((s1_dur + s2_final_dur))
           fi
       - name: Check single-module elaboration budgets and publish timing summary
         id: module_budget
@@ -681,6 +798,18 @@ jobs:
           ACORN_S1_RAN: ${{ steps.verify.outputs.stage1_ran }}
           ACORN_S1_S: ${{ steps.verify.outputs.stage1_seconds }}
           ACORN_S1_RC: ${{ steps.verify.outputs.stage1_rc }}
+          ACORN_VP1_RAN: ${{ steps.verify.outputs.verif_part1_ran }}
+          ACORN_VP1_S: ${{ steps.verify.outputs.verif_part1_seconds }}
+          ACORN_VP1_RC: ${{ steps.verify.outputs.verif_part1_rc }}
+          ACORN_VP2_RAN: ${{ steps.verify.outputs.verif_part2_ran }}
+          ACORN_VP2_S: ${{ steps.verify.outputs.verif_part2_seconds }}
+          ACORN_VP2_RC: ${{ steps.verify.outputs.verif_part2_rc }}
+          ACORN_VP3_RAN: ${{ steps.verify.outputs.verif_part3_ran }}
+          ACORN_VP3_S: ${{ steps.verify.outputs.verif_part3_seconds }}
+          ACORN_VP3_RC: ${{ steps.verify.outputs.verif_part3_rc }}
+          ACORN_S2_FINAL_RAN: ${{ steps.verify.outputs.stage2_final_ran }}
+          ACORN_S2_FINAL_S: ${{ steps.verify.outputs.stage2_final_seconds }}
+          ACORN_S2_FINAL_RC: ${{ steps.verify.outputs.stage2_final_rc }}
           ACORN_S2_RAN: ${{ steps.verify.outputs.stage2_ran }}
           ACORN_S2_S: ${{ steps.verify.outputs.stage2_seconds }}
           ACORN_S2_RC: ${{ steps.verify.outputs.stage2_rc }}
@@ -724,10 +853,21 @@ jobs:
           verify_meta_error=''
           if [[ "$ACORN_VERIFY_OUTCOME" == 'success' ]]; then
             verify_passed=1
-            if [[ "$ACORN_S2_RAN" != 'true' || "$ACORN_S2_RC" != '0' ]]; then
-              verify_meta_error="verify step succeeded with invalid Stage 2 metadata (stage2_ran='${ACORN_S2_RAN}', stage2_rc='${ACORN_S2_RC}')"
+            if [[ "$ACORN_S2_FINAL_RAN" != 'true' || "$ACORN_S2_FINAL_RC" != '0' ||
+                  "$ACORN_S2_RAN" != 'true' || "$ACORN_S2_RC" != '0' ]]; then
+              verify_meta_error="verify step succeeded with invalid Stage 2 metadata (stage2_final_ran='${ACORN_S2_FINAL_RAN}', stage2_final_rc='${ACORN_S2_FINAL_RC}', stage2_ran='${ACORN_S2_RAN}', stage2_rc='${ACORN_S2_RC}')"
             elif [[ "$ACORN_S1_RAN" != 'false' && ! ( "$ACORN_S1_RAN" == 'true' && "$ACORN_S1_RC" == '0' ) ]]; then
               verify_meta_error="verify step succeeded with invalid Stage 1 metadata (stage1_ran='${ACORN_S1_RAN}', stage1_rc='${ACORN_S1_RC}')"
+            elif [[ "$ACORN_VP1_RAN" != 'false' && ! ( "$ACORN_VP1_RAN" == 'true' && "$ACORN_VP1_RC" == '0' ) ]]; then
+              verify_meta_error="verify step succeeded with invalid Verif Part 1/4 metadata (ran='${ACORN_VP1_RAN}', rc='${ACORN_VP1_RC}')"
+            elif [[ "$ACORN_VP2_RAN" != 'false' && ! ( "$ACORN_VP2_RAN" == 'true' && "$ACORN_VP2_RC" == '0' ) ]]; then
+              verify_meta_error="verify step succeeded with invalid Verif Part 2/4 metadata (ran='${ACORN_VP2_RAN}', rc='${ACORN_VP2_RC}')"
+            elif [[ "$ACORN_VP3_RAN" != 'false' && ! ( "$ACORN_VP3_RAN" == 'true' && "$ACORN_VP3_RC" == '0' ) ]]; then
+              verify_meta_error="verify step succeeded with invalid Verif Part 3/4 metadata (ran='${ACORN_VP3_RAN}', rc='${ACORN_VP3_RC}')"
+            elif [[ "$ACORN_WARM_BUILD" == 'false' && ( "$ACORN_S1_RAN" != 'true' || "$ACORN_VP1_RAN" != 'true' || "$ACORN_VP2_RAN" != 'true' || "$ACORN_VP3_RAN" != 'true' ) ]]; then
+              verify_meta_error="cold verify step succeeded without running all 5 bounded stages (s1='${ACORN_S1_RAN}', vp1='${ACORN_VP1_RAN}', vp2='${ACORN_VP2_RAN}', vp3='${ACORN_VP3_RAN}', s2_final='${ACORN_S2_FINAL_RAN}')"
+            elif [[ "$ACORN_WARM_BUILD" == 'true' && ( "$ACORN_VP1_RAN" != 'false' || "$ACORN_VP2_RAN" != 'false' || "$ACORN_VP3_RAN" != 'false' ) ]]; then
+              verify_meta_error="warm verify step unexpectedly executed cold verification partitions (vp1='${ACORN_VP1_RAN}', vp2='${ACORN_VP2_RAN}', vp3='${ACORN_VP3_RAN}')"
             fi
           fi
 
@@ -825,10 +965,14 @@ jobs:
                 log_error="iconv unavailable for UTF-8 validation of ${stage_label} verification log"
                 return 1
               fi
-              if ! iconv -f UTF-8 -t UTF-8 "$log_path" >/dev/null 2>&1; then
+              local utf8_out="$work/utf8-check.out"
+              rm -f -- "$utf8_out"
+              if ! iconv -f UTF-8 -t UTF-8 "$log_path" > "$utf8_out" 2>/dev/null; then
+                rm -f -- "$utf8_out"
                 log_error="${stage_label} verification log is not valid UTF-8"
                 return 1
               fi
+              rm -f -- "$utf8_out"
             fi
             return 0
           }
@@ -883,8 +1027,14 @@ jobs:
           }
 
           s1_parsed="$work/s1_parsed.tsv"
+          vp1_parsed="$work/vp1_parsed.tsv"
+          vp2_parsed="$work/vp2_parsed.tsv"
+          vp3_parsed="$work/vp3_parsed.tsv"
           s2_parsed="$work/s2_parsed.tsv"
           : > "$s1_parsed"
+          : > "$vp1_parsed"
+          : > "$vp2_parsed"
+          : > "$vp3_parsed"
           : > "$s2_parsed"
 
           if [[ "$ACORN_S1_RAN" == 'true' ]]; then
@@ -893,17 +1043,36 @@ jobs:
               parse_stage_log 's1' "$s1_log_path" "$s1_parsed"
             fi
           fi
-          if [[ "$ACORN_S2_RAN" == 'true' ]]; then
+          if [[ "$ACORN_VP1_RAN" == 'true' ]]; then
+            vp1_log_path="${valid_log_dir}/verif-part1.log"
+            if [[ -z "$log_error" ]] && validate_log_file 'Verification Part 1/4' "$vp1_log_path" "$verify_passed"; then
+              parse_stage_log 'vp1' "$vp1_log_path" "$vp1_parsed"
+            fi
+          fi
+          if [[ "$ACORN_VP2_RAN" == 'true' ]]; then
+            vp2_log_path="${valid_log_dir}/verif-part2.log"
+            if [[ -z "$log_error" ]] && validate_log_file 'Verification Part 2/4' "$vp2_log_path" "$verify_passed"; then
+              parse_stage_log 'vp2' "$vp2_log_path" "$vp2_parsed"
+            fi
+          fi
+          if [[ "$ACORN_VP3_RAN" == 'true' ]]; then
+            vp3_log_path="${valid_log_dir}/verif-part3.log"
+            if [[ -z "$log_error" ]] && validate_log_file 'Verification Part 3/4' "$vp3_log_path" "$verify_passed"; then
+              parse_stage_log 'vp3' "$vp3_log_path" "$vp3_parsed"
+            fi
+          fi
+          if [[ "$ACORN_S2_FINAL_RAN" == 'true' ]]; then
             s2_log_path="${valid_log_dir}/stage2.log"
             if [[ -z "$log_error" ]] && validate_log_file 'Stage 2' "$s2_log_path" "$verify_passed"; then
               parse_stage_log 's2' "$s2_log_path" "$s2_parsed"
             fi
           elif [[ "$verify_passed" == 1 && -z "$log_error" ]]; then
-            log_error='Stage 2 did not record stage2_ran=true on passing run'
+            log_error='Stage 2 did not record stage2_final_ran=true on passing run'
           fi
 
           unparseable_file="$work/unparseable.tsv"
-          LC_ALL=C awk -F '\t' '$1 == "UNPARSEABLE" { print }' "$s1_parsed" "$s2_parsed" > "$unparseable_file"
+          LC_ALL=C awk -F '\t' '$1 == "UNPARSEABLE" { print }' \
+            "$s1_parsed" "$vp1_parsed" "$vp2_parsed" "$vp3_parsed" "$s2_parsed" > "$unparseable_file"
           parse_error=''
           if [[ -s "$unparseable_file" ]]; then
             first_bad=$(LC_ALL=C awk -F '\t' 'NR == 1 { printf "%s: %s", $2, $3 }' "$unparseable_file")
@@ -915,8 +1084,6 @@ jobs:
           all_mods="$work/all_mods.tsv"
           LC_ALL=C awk -F '\t' '$1 == "MOD" { printf "%s\t%s\t%s\t%s\n", $2, $3, $4, $5 }' "$s1_parsed" \
             | LC_ALL=C sort -t $'\t' -k1,1nr -k2,2 > "$s1_mods"
-          LC_ALL=C awk -F '\t' '$1 == "MOD" { printf "%s\t%s\t%s\t%s\n", $2, $3, $4, $5 }' "$s2_parsed" \
-            | LC_ALL=C sort -t $'\t' -k1,1nr -k2,2 > "$s2_mods"
           LC_ALL=C awk -F '\t' '
             $1 == "MOD" {
               ms = $2 + 0
@@ -934,7 +1101,25 @@ jobs:
                 printf "%d\t%s\t%s\t%s\n", best_ms[m], m, best_dur[m], best_st[m]
               }
             }
-          ' "$s1_parsed" "$s2_parsed" | LC_ALL=C sort -t $'\t' -k1,1nr -k2,2 > "$all_mods"
+          ' "$vp1_parsed" "$vp2_parsed" "$vp3_parsed" "$s2_parsed" | LC_ALL=C sort -t $'\t' -k1,1nr -k2,2 > "$s2_mods"
+          LC_ALL=C awk -F '\t' '
+            $1 == "MOD" {
+              ms = $2 + 0
+              mod = $3
+              dur = $4
+              st = $5
+              if (!(mod in best_ms) || ms > best_ms[mod]) {
+                best_ms[mod] = ms
+                best_dur[mod] = dur
+                best_st[mod] = st
+              }
+            }
+            END {
+              for (m in best_ms) {
+                printf "%d\t%s\t%s\t%s\n", best_ms[m], m, best_dur[m], best_st[m]
+              }
+            }
+          ' "$s1_parsed" "$vp1_parsed" "$vp2_parsed" "$vp3_parsed" "$s2_parsed" | LC_ALL=C sort -t $'\t' -k1,1nr -k2,2 > "$all_mods"
 
           classified="$work/classified.tsv"
           LC_ALL=C awk -F '\t' -v warn_ms="$warn_ms" -v t_fail="$touched_fail_ms" -v u_fail="$universal_fail_ms" '
@@ -1085,7 +1270,14 @@ jobs:
               else
                 echo "| Stage 1 (\`build-executing\`) | skipped (warm single-stage) |"
               fi
-              echo "| Stage 2 (full \`verify.sh\`) | \`${ACORN_S2_S:-n/a} s\` (exit \`${ACORN_S2_RC:-n/a}\`, \`${s2_count}\` modules built) |"
+              if [[ "$ACORN_VP1_RAN" == 'true' || "$ACORN_VP2_RAN" == 'true' || "$ACORN_VP3_RAN" == 'true' ]]; then
+                echo "| Cold Verification Part 1/4 (\`build-verif-part 1 4\`) | \`${ACORN_VP1_S:-n/a} s\` (exit \`${ACORN_VP1_RC:-n/a}\`) |"
+                echo "| Cold Verification Part 2/4 (\`build-verif-part 2 4\`) | \`${ACORN_VP2_S:-n/a} s\` (exit \`${ACORN_VP2_RC:-n/a}\`) |"
+                echo "| Cold Verification Part 3/4 (\`build-verif-part 3 4\`) | \`${ACORN_VP3_S:-n/a} s\` (exit \`${ACORN_VP3_RC:-n/a}\`) |"
+                echo "| Final Stage 2 (full \`verify.sh\`) | \`${ACORN_S2_FINAL_S:-n/a} s\` (exit \`${ACORN_S2_FINAL_RC:-n/a}\`; peak verif stage \`${ACORN_S2_S:-n/a} s\`, \`${s2_count}\` total verif modules built) |"
+              else
+                echo "| Stage 2 (full \`verify.sh\`) | \`${ACORN_S2_S:-n/a} s\` (exit \`${ACORN_S2_RC:-n/a}\`, \`${s2_count}\` modules built) |"
+              fi
               echo "| PR-touched/added Lean modules (\`merge-base..HEAD\`) | \`${touched_total}\` |"
               echo "| Hosted 4-vCPU single-module budgets | warn \`> 20 s\`, PR-touched fail \`>= 30 s\`, universal fail \`>= 45 s\` |"
               echo "| Slowest built module | \`${slowest_all}\` |"
@@ -2527,6 +2719,10 @@ jobs:
           ACORN_PROV_S: ${{ needs.build.outputs.provision_seconds }}
           ACORN_MAIN_BASE_S: ${{ needs.build.outputs.main_base_seconds }}
           ACORN_S1_S: ${{ needs.build.outputs.stage1_seconds }}
+          ACORN_VP1_S: ${{ needs.build.outputs.verif_part1_seconds }}
+          ACORN_VP2_S: ${{ needs.build.outputs.verif_part2_seconds }}
+          ACORN_VP3_S: ${{ needs.build.outputs.verif_part3_seconds }}
+          ACORN_S2_FINAL_S: ${{ needs.build.outputs.stage2_final_seconds }}
           ACORN_S2_S: ${{ needs.build.outputs.stage2_seconds }}
           ACORN_MODULE_BUDGET_STATUS: ${{ needs.build.outputs.module_budget_status }}
           ACORN_MODULE_BUDGET_DETAIL: ${{ needs.build.outputs.module_budget_detail }}
@@ -2600,8 +2796,8 @@ jobs:
           phase3_compute_s=''
           compute_s=''
           compute_error=''
-          if [[ ! "$ACORN_S1_S" =~ ^[0-9]+$ || ! "$ACORN_S2_S" =~ ^[0-9]+$ ]]; then
-            compute_error="missing or non-integer Phase 1 verify timings (s1='${ACORN_S1_S}', s2='${ACORN_S2_S}')"
+          if [[ ! "$ACORN_S1_S" =~ ^[0-9]+$ || ! "$ACORN_VP1_S" =~ ^[0-9]+$ || ! "$ACORN_VP2_S" =~ ^[0-9]+$ || ! "$ACORN_VP3_S" =~ ^[0-9]+$ || ! "$ACORN_S2_FINAL_S" =~ ^[0-9]+$ || ! "$ACORN_S2_S" =~ ^[0-9]+$ ]]; then
+            compute_error="missing or non-integer Phase 1 verify timings (s1='${ACORN_S1_S}', vp1='${ACORN_VP1_S}', vp2='${ACORN_VP2_S}', vp3='${ACORN_VP3_S}', s2_final='${ACORN_S2_FINAL_S}', s2='${ACORN_S2_S}')"
           elif [[ ! "$ACORN_CHECKS_COMPUTE_S" =~ ^[0-9]+$ || ! "$ACORN_INTENT_S" =~ ^[0-9]+$ || ! "$ACORN_FRAME_S" =~ ^[0-9]+$ ]]; then
             compute_error="missing or non-integer Phase 2 checks timings (checks='${ACORN_CHECKS_COMPUTE_S}', intent='${ACORN_INTENT_S}', frame='${ACORN_FRAME_S}')"
           elif (( 10#$ACORN_CHECKS_COMPUTE_S < 10#$ACORN_INTENT_S || 10#$ACORN_CHECKS_COMPUTE_S < 10#$ACORN_FRAME_S )); then
@@ -2611,16 +2807,28 @@ jobs:
           elif [[ ! "$ACORN_GATE_VERIFY_S" =~ ^[0-9]+$ ]]; then
             compute_error="missing or non-integer Phase 3 gate verify timing ('${ACORN_GATE_VERIFY_S}')"
           else
-            phase1_compute_s=$(( 10#$ACORN_S1_S + 10#$ACORN_S2_S ))
-            phase2_compute_s=$(( 10#$ACORN_CHECKS_COMPUTE_S ))
-            if (( 10#$ACORN_REGULA_MAX_S > phase2_compute_s )); then
-              phase2_compute_s=$(( 10#$ACORN_REGULA_MAX_S ))
+            s2_expected_peak=0
+            for d in "$ACORN_VP1_S" "$ACORN_VP2_S" "$ACORN_VP3_S" "$ACORN_S2_FINAL_S"; do
+              if (( 10#$d > s2_expected_peak )); then
+                s2_expected_peak=$((10#$d))
+              fi
+            done
+            if (( 10#$ACORN_S2_S != s2_expected_peak )); then
+              compute_error="inconsistent Phase 1 peak verification timing (s2=${ACORN_S2_S}s != max(vp1=${ACORN_VP1_S}s, vp2=${ACORN_VP2_S}s, vp3=${ACORN_VP3_S}s, s2_final=${ACORN_S2_FINAL_S}s))"
+            elif [[ "$ACORN_WARM_BUILD" == 'true' ]] && (( 10#$ACORN_VP1_S != 0 || 10#$ACORN_VP2_S != 0 || 10#$ACORN_VP3_S != 0 )); then
+              compute_error="warm build reported non-zero cold verification partition timings (vp1=${ACORN_VP1_S}s, vp2=${ACORN_VP2_S}s, vp3=${ACORN_VP3_S}s)"
+            else
+              phase1_compute_s=$(( 10#$ACORN_S1_S + 10#$ACORN_VP1_S + 10#$ACORN_VP2_S + 10#$ACORN_VP3_S + 10#$ACORN_S2_FINAL_S ))
+              phase2_compute_s=$(( 10#$ACORN_CHECKS_COMPUTE_S ))
+              if (( 10#$ACORN_REGULA_MAX_S > phase2_compute_s )); then
+                phase2_compute_s=$(( 10#$ACORN_REGULA_MAX_S ))
+              fi
+              if (( 10#$ACORN_NC_MAX_S > phase2_compute_s )); then
+                phase2_compute_s=$(( 10#$ACORN_NC_MAX_S ))
+              fi
+              phase3_compute_s=$(( 10#$ACORN_GATE_VERIFY_S ))
+              compute_s=$(( phase1_compute_s + phase2_compute_s + phase3_compute_s ))
             fi
-            if (( 10#$ACORN_NC_MAX_S > phase2_compute_s )); then
-              phase2_compute_s=$(( 10#$ACORN_NC_MAX_S ))
-            fi
-            phase3_compute_s=$(( 10#$ACORN_GATE_VERIFY_S ))
-            compute_s=$(( phase1_compute_s + phase2_compute_s + phase3_compute_s ))
           fi
 
           fmt_s() {
@@ -2677,7 +2885,7 @@ jobs:
               fi ;;
             false)
               budget_mode='cold/DIRTY=ALL'
-              budget_ceiling_s=900 ;;
+              budget_ceiling_s=1320 ;;
             *)
               budget_mode_error="missing or invalid warm_build ('${ACORN_WARM_BUILD}')" ;;
           esac
@@ -2728,7 +2936,17 @@ jobs:
                 "$(fmt_s "$ACORN_PROV_S")" "${ACORN_WARM_BUILD:-unknown}" "${ACORN_EXCLUDED_MODULES:-n/a}" "${ACORN_MATHLIB_CONE_HIT:-unknown}" "$ACORN_BUILD_RESULT"
               printf '| Phase 1: restore main-base (setup) | %s | Sigstore-attested clean cone (overlapped) | %s |\n' "$(fmt_s "$ACORN_MAIN_BASE_S")" "$ACORN_BUILD_RESULT"
               printf '| Phase 1: verify.sh stage 1 (compute) | %s | Hard limit 360 s (0 s on warm single-stage) | %s |\n' "$(fmt_s "$ACORN_S1_S")" "$ACORN_BUILD_RESULT"
-              printf '| Phase 1: verify.sh stage 2 (compute) | %s | Hard limit 360 s | %s |\n' "$(fmt_s "$ACORN_S2_S")" "$ACORN_BUILD_RESULT"
+              if [[ "$ACORN_WARM_BUILD" == 'false' ]] ||
+                 { [[ "$ACORN_VP1_S" =~ ^[0-9]+$ ]] && (( 10#$ACORN_VP1_S > 0 )); } ||
+                 { [[ "$ACORN_VP2_S" =~ ^[0-9]+$ ]] && (( 10#$ACORN_VP2_S > 0 )); } ||
+                 { [[ "$ACORN_VP3_S" =~ ^[0-9]+$ ]] && (( 10#$ACORN_VP3_S > 0 )); }; then
+                printf '| Phase 1: verify.sh build-verif-part 1 4 (compute) | %s | Hard limit 360 s | %s |\n' "$(fmt_s "$ACORN_VP1_S")" "$ACORN_BUILD_RESULT"
+                printf '| Phase 1: verify.sh build-verif-part 2 4 (compute) | %s | Hard limit 360 s | %s |\n' "$(fmt_s "$ACORN_VP2_S")" "$ACORN_BUILD_RESULT"
+                printf '| Phase 1: verify.sh build-verif-part 3 4 (compute) | %s | Hard limit 360 s | %s |\n' "$(fmt_s "$ACORN_VP3_S")" "$ACORN_BUILD_RESULT"
+                printf '| Phase 1: verify.sh final stage (compute) | %s | Hard limit 360 s (peak verif stage s2=%s) | %s |\n' "$(fmt_s "$ACORN_S2_FINAL_S")" "$(fmt_opt_s "$ACORN_S2_S")" "$ACORN_BUILD_RESULT"
+              else
+                printf '| Phase 1: verify.sh stage 2 (compute) | %s | Hard limit 360 s | %s |\n' "$(fmt_s "$ACORN_S2_S")" "$ACORN_BUILD_RESULT"
+              fi
               mod_budget_detail="${ACORN_MODULE_BUDGET_DETAIL:-no timing summary}"
               mod_budget_detail="${mod_budget_detail//|//}"
               mod_budget_status="${ACORN_MODULE_BUDGET_STATUS:-$ACORN_BUILD_RESULT}"
@@ -2799,13 +3017,14 @@ jobs:
           if [[ "$partial_rerun" == 1 ]]; then
             wall_log='n/a'
           fi
-          printf 'gate: 3-phase verdict=%s compute=%s mode=%s ceiling=%s budget=%s mod_budget=%s compute_breakdown=(p1=%s p2_max=%s p3=%s) wall=%s attempt=%s/%s wall_breakdown=(build=%s phase2=%s gate=%s) build=%s (mathlib_cone=%s excluded=%s prov=%s base=%s s1=%s s2=%s pack=%s) checks=%s (prov=%s compute=%s intent=%s frame=%s) regula-4/4=%s (prov_max=%s max=%s env=%s) no-comments-4/4=%s (prov_max=%s max=%s files=%s) gate-prov=%s gate-verify=%s\n' \
+          printf 'gate: 3-phase verdict=%s compute=%s mode=%s ceiling=%s budget=%s mod_budget=%s compute_breakdown=(p1=%s p2_max=%s p3=%s) wall=%s attempt=%s/%s wall_breakdown=(build=%s phase2=%s gate=%s) build=%s (mathlib_cone=%s excluded=%s prov=%s base=%s s1=%s s2=%s vp=%s/%s/%s/%s pack=%s) checks=%s (prov=%s compute=%s intent=%s frame=%s) regula-4/4=%s (prov_max=%s max=%s env=%s) no-comments-4/4=%s (prov_max=%s max=%s files=%s) gate-prov=%s gate-verify=%s\n' \
             "$verdict_label" "$(fmt_opt_s "$compute_s")" "$budget_mode" "$(fmt_opt_s "$budget_ceiling_s")" "$budget_status" "${ACORN_MODULE_BUDGET_STATUS:--}" \
             "$(fmt_opt_s "$phase1_compute_s")" "$(fmt_opt_s "$phase2_compute_s")" "$(fmt_opt_s "$phase3_compute_s")" \
             "$wall_log" "${ACORN_BUILD_RUN_ATTEMPT:--}" "${ACORN_GATE_RUN_ATTEMPT:--}" \
             "$(fmt_opt_s "$build_s")" "$(fmt_opt_s "$phase2_s")" "$(fmt_opt_s "$gate_s")" \
             "$ACORN_BUILD_RESULT" "${ACORN_MATHLIB_CONE_HIT:-unknown}" "${ACORN_EXCLUDED_MODULES:-n/a}" \
             "$(fmt_opt_s "$ACORN_PROV_S")" "$(fmt_opt_s "$ACORN_MAIN_BASE_S")" "$(fmt_opt_s "$ACORN_S1_S")" "$(fmt_opt_s "$ACORN_S2_S")" \
+            "$(fmt_opt_s "$ACORN_VP1_S")" "$(fmt_opt_s "$ACORN_VP2_S")" "$(fmt_opt_s "$ACORN_VP3_S")" "$(fmt_opt_s "$ACORN_S2_FINAL_S")" \
             "$(fmt_opt_s "$ACORN_PACK_S")" "$ACORN_CHECKS_RESULT" \
             "$(fmt_opt_s "$ACORN_CHECKS_PROV_S")" "$(fmt_opt_s "$ACORN_CHECKS_COMPUTE_S")" \
             "$(fmt_opt_s "$ACORN_INTENT_S")" "$(fmt_opt_s "$ACORN_FRAME_S")" \

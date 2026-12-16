@@ -189,6 +189,9 @@ gate_scratch=''
 post_logs=''
 native_audit_metrics=''
 stage1_log=''
+stage2p1_log=''
+stage2p2_log=''
+stage2p3_log=''
 stage2_log=''
 post_checks_pid=''
 fg_child_pid=''
@@ -222,6 +225,7 @@ else
   nc_timeout_s=600
 fi
 provision_budget_s=480
+stage_warn_budget_s=305
 verify_budget_s=360
 native_audit_budget_s=45
 regula_budget_s=240
@@ -251,10 +255,28 @@ stage1_dur=''
 stage1_start=''
 stage1_state='not reached'
 stage1_rc=''
+stage2p1_dur=''
+stage2p1_start=''
+stage2p1_state='not reached'
+stage2p1_rc=''
+stage2p1_ran=0
+stage2p2_dur=''
+stage2p2_start=''
+stage2p2_state='not reached'
+stage2p2_rc=''
+stage2p2_ran=0
+stage2p3_dur=''
+stage2p3_start=''
+stage2p3_state='not reached'
+stage2p3_rc=''
+stage2p3_ran=0
 stage2_dur=''
 stage2_start=''
 stage2_state='not reached'
+stage2_rc=''
 stage2_ran=0
+failed_verif_stage=''
+failed_verif_rc=''
 native_audit_dur=''
 native_audit_state='not reached'
 module_budget_dur=''
@@ -592,11 +614,11 @@ emit_gate_summary() {
   local now="$SECONDS"
   local gate_total_dur="$now"
   local workflow_elapsed_dur='' now_epoch=''
-  local s1_over=0 s2_over=0 na_over=0 regula_over=0 nc_over=0 gate_over=0 job_over=0 prov_over=0
-  local e_s1='' e_s2='' e_na='' verify_elapsed='' e_reg='' e_nc=''
-  local s_prov='' s_s1='' s_s2='' s_na='' s_mb='' s_ct='' s_nca='' s_reg='' s_int='' s_frm='' s_nc='' s_post='' nc_label=''
-  local t_prov='' t_s1='' t_s2='' t_na='' t_mb='' t_nca='' t_reg='' t_int='' t_frm='' t_nc='' t_post=''
-  local f_dur='' f_bud='' f_lim='' f_st='' mb_bud_col='' mb_lim_col=''
+  local s1_over=0 s2p1_over=0 s2p2_over=0 s2p3_over=0 s2_over=0 na_over=0 regula_over=0 nc_over=0 gate_over=0 job_over=0 prov_over=0
+  local e_s1='' e_s2p1='' e_s2p2='' e_s2p3='' e_s2='' e_na='' verify_elapsed='' e_reg='' e_nc=''
+  local s_prov='' s_s1='' s_s2p1='' s_s2p2='' s_s2p3='' s_s2='' s_na='' s_mb='' s_ct='' s_nca='' s_reg='' s_int='' s_frm='' s_nc='' s_post='' nc_label=''
+  local t_prov='' t_s1='' t_s2p1='' t_s2p2='' t_s2p3='' t_s2='' t_na='' t_mb='' t_nca='' t_reg='' t_int='' t_frm='' t_nc='' t_post=''
+  local f_dur='' f_bud='' f_stage_bud='' f_lim='' f_st='' mb_bud_col='' mb_lim_col=''
   local summary_body='' warnings_body='' timings_line='' row='' summary_suitable=0 summary_fail=0
 
   if [[ "$early_abort" == 1 ]]; then
@@ -612,6 +634,9 @@ emit_gate_summary() {
 
   summary_phase_state s_prov "$provision_state" "$early_abort"
   summary_phase_state s_s1 "$stage1_state" "$early_abort"
+  summary_phase_state s_s2p1 "$stage2p1_state" "$early_abort"
+  summary_phase_state s_s2p2 "$stage2p2_state" "$early_abort"
+  summary_phase_state s_s2p3 "$stage2p3_state" "$early_abort"
   summary_phase_state s_s2 "$stage2_state" "$early_abort"
   summary_phase_state s_na "$native_audit_state" "$early_abort"
   summary_phase_state s_mb "$module_budget_state" "$early_abort"
@@ -624,20 +649,49 @@ emit_gate_summary() {
   summary_phase_state s_post "$post_wall_state" "$early_abort"
 
   phase_elapsed_secs e_s1 "$s_s1" "$stage1_dur" "$stage1_start" "$now"
+  phase_elapsed_secs e_s2p1 "$s_s2p1" "$stage2p1_dur" "$stage2p1_start" "$now"
+  phase_elapsed_secs e_s2p2 "$s_s2p2" "$stage2p2_dur" "$stage2p2_start" "$now"
+  phase_elapsed_secs e_s2p3 "$s_s2p3" "$stage2p3_dur" "$stage2p3_start" "$now"
   phase_elapsed_secs e_s2 "$s_s2" "$stage2_dur" "$stage2_start" "$now"
   phase_elapsed_secs e_na "$s_na" "$native_audit_dur" '' "$now"
   phase_elapsed_secs e_reg "$s_reg" "$regula_dur" "$regula_start" "$now"
   phase_elapsed_secs e_nc "$s_nc" "$nc_exec_dur" "$nc_start" "$now"
 
+  if [[ -n "$e_s1" ]] && (( e_s1 > stage_warn_budget_s )); then
+    s1_over=1
+    append_budget_warning warnings_body 'Verification stage 1 (build-executing)' "$e_s1" "$stage_warn_budget_s"
+  fi
+  if [[ -n "$e_s2p1" ]] && (( e_s2p1 > stage_warn_budget_s )); then
+    s2p1_over=1
+    append_budget_warning warnings_body 'Verification part 1/4 (build-verif-part 1 4)' "$e_s2p1" "$stage_warn_budget_s"
+  fi
+  if [[ -n "$e_s2p2" ]] && (( e_s2p2 > stage_warn_budget_s )); then
+    s2p2_over=1
+    append_budget_warning warnings_body 'Verification part 2/4 (build-verif-part 2 4)' "$e_s2p2" "$stage_warn_budget_s"
+  fi
+  if [[ -n "$e_s2p3" ]] && (( e_s2p3 > stage_warn_budget_s )); then
+    s2p3_over=1
+    append_budget_warning warnings_body 'Verification part 3/4 (build-verif-part 3 4)' "$e_s2p3" "$stage_warn_budget_s"
+  fi
+  if [[ -n "$e_s2" ]] && (( e_s2 > stage_warn_budget_s )); then
+    s2_over=1
+    append_budget_warning warnings_body 'Verification stage 2 (verify.sh)' "$e_s2" "$stage_warn_budget_s"
+  fi
   if [[ -n "$e_s1" ]]; then
-    verify_elapsed=$((e_s1 + ${e_s2:-0}))
+    verify_elapsed=$((e_s1 + ${e_s2p1:-0} + ${e_s2p2:-0} + ${e_s2p3:-0} + ${e_s2:-0}))
     if (( verify_elapsed > verify_budget_s )); then
-      if [[ "$s_s2" == 'not reached' || "$s_s2" == 'skipped' ]]; then
-        s1_over=1
-      else
+      if [[ "$s_s2" != 'not reached' && "$s_s2" != 'skipped' ]]; then
         s2_over=1
+      elif [[ "$s_s2p3" != 'not reached' && "$s_s2p3" != 'skipped' ]]; then
+        s2p3_over=1
+      elif [[ "$s_s2p2" != 'not reached' && "$s_s2p2" != 'skipped' ]]; then
+        s2p2_over=1
+      elif [[ "$s_s2p1" != 'not reached' && "$s_s2p1" != 'skipped' ]]; then
+        s2p1_over=1
+      else
+        s1_over=1
       fi
-      append_budget_warning warnings_body 'Verification stages 1+2' "$verify_elapsed" "$verify_budget_s"
+      append_budget_warning warnings_body 'Verification stages (all 5 stages)' "$verify_elapsed" "$verify_budget_s"
     fi
   fi
   if [[ -n "$e_na" ]] && (( e_na > native_audit_budget_s )); then
@@ -688,14 +742,27 @@ emit_gate_summary() {
       printf -v row '| Gate dependency re-check | %s | - | - | %s |\n' "$f_dur" "$f_st"
       summary_body+="$row"
       summary_phase_dur f_dur "$s_s1" "$stage1_dur" "$stage1_start" "$now"
+      format_duration f_stage_bud "$stage_warn_budget_s"
       format_duration f_lim 360
       status_label f_st "$s_s1" "$s1_over"
-      printf -v row '| Verification stage 1 (build-executing) | %s | - | %s | %s |\n' "$f_dur" "$f_lim" "$f_st"
+      printf -v row '| Verification stage 1 (build-executing) | %s | <= %s | %s | %s |\n' "$f_dur" "$f_stage_bud" "$f_lim" "$f_st"
+      summary_body+="$row"
+      summary_phase_dur f_dur "$s_s2p1" "$stage2p1_dur" "$stage2p1_start" "$now"
+      status_label f_st "$s_s2p1" "$s2p1_over"
+      printf -v row '| Verification part 1/4 (build-verif-part 1 4) | %s | <= %s | %s | %s |\n' "$f_dur" "$f_stage_bud" "$f_lim" "$f_st"
+      summary_body+="$row"
+      summary_phase_dur f_dur "$s_s2p2" "$stage2p2_dur" "$stage2p2_start" "$now"
+      status_label f_st "$s_s2p2" "$s2p2_over"
+      printf -v row '| Verification part 2/4 (build-verif-part 2 4) | %s | <= %s | %s | %s |\n' "$f_dur" "$f_stage_bud" "$f_lim" "$f_st"
+      summary_body+="$row"
+      summary_phase_dur f_dur "$s_s2p3" "$stage2p3_dur" "$stage2p3_start" "$now"
+      status_label f_st "$s_s2p3" "$s2p3_over"
+      printf -v row '| Verification part 3/4 (build-verif-part 3 4) | %s | <= %s | %s | %s |\n' "$f_dur" "$f_stage_bud" "$f_lim" "$f_st"
       summary_body+="$row"
       summary_phase_dur f_dur "$s_s2" "$stage2_dur" "$stage2_start" "$now"
       format_duration f_bud "$verify_budget_s"
       status_label f_st "$s_s2" "$s2_over"
-      printf -v row '| Verification stage 2 (verify.sh) | %s | <= %s (stages 1+2) | %s | %s |\n' "$f_dur" "$f_bud" "$f_lim" "$f_st"
+      printf -v row '| Verification stage 2 (verify.sh) | %s | <= %s (all stages) | %s | %s |\n' "$f_dur" "$f_bud" "$f_lim" "$f_st"
       summary_body+="$row"
       summary_phase_dur f_dur "$s_na" "$native_audit_dur" '' "$now"
       format_duration f_bud "$native_audit_budget_s"
@@ -777,6 +844,9 @@ emit_gate_summary() {
   if [[ "$timings_logged" == 0 ]]; then
     summary_phase_secs t_prov "$s_prov" "$provision_dur" "$provision_start" "$now"
     summary_phase_secs t_s1 "$s_s1" "$stage1_dur" "$stage1_start" "$now"
+    summary_phase_secs t_s2p1 "$s_s2p1" "$stage2p1_dur" "$stage2p1_start" "$now"
+    summary_phase_secs t_s2p2 "$s_s2p2" "$stage2p2_dur" "$stage2p2_start" "$now"
+    summary_phase_secs t_s2p3 "$s_s2p3" "$stage2p3_dur" "$stage2p3_start" "$now"
     summary_phase_secs t_s2 "$s_s2" "$stage2_dur" "$stage2_start" "$now"
     summary_phase_secs t_na "$s_na" "$native_audit_dur" '' "$now"
     summary_phase_secs t_mb "$s_mb" "$module_budget_dur" "$module_budget_start" "$now"
@@ -786,8 +856,8 @@ emit_gate_summary() {
     summary_phase_secs t_frm "$s_frm" "$frame_dur" "$frame_start" "$now"
     summary_phase_secs t_nc "$s_nc" "$nc_exec_dur" "$nc_start" "$now"
     summary_phase_secs t_post "$s_post" "$post_wall_dur" "$post_start" "$now"
-    printf -v timings_line 'gate: phase timings (s): provision=%s stage1=%s stage2=%s native-audit=%s module-budget=%s nc-admit=%s regula=%s intent=%s frame=%s no-comments=%s post-wall=%s (%s, nc-jobs=%s) total=%d\n' \
-      "$t_prov" "$t_s1" "$t_s2" "$t_na" "$t_mb" "$t_nca" "$t_reg" "$t_int" "$t_frm" "$t_nc" "$t_post" \
+    printf -v timings_line 'gate: phase timings (s): provision=%s stage1=%s verif-part1=%s verif-part2=%s verif-part3=%s stage2=%s native-audit=%s module-budget=%s nc-admit=%s regula=%s intent=%s frame=%s no-comments=%s post-wall=%s (%s, nc-jobs=%s) total=%d\n' \
+      "$t_prov" "$t_s1" "$t_s2p1" "$t_s2p2" "$t_s2p3" "$t_s2" "$t_na" "$t_mb" "$t_nca" "$t_reg" "$t_int" "$t_frm" "$t_nc" "$t_post" \
       "$post_mode" "${nc_jobs:-none}" "$gate_total_dur"
   fi
 
@@ -987,6 +1057,9 @@ cleanup_post_checks() {
     post_logs=''
     native_audit_metrics=''
     stage1_log=''
+    stage2p1_log=''
+    stage2p2_log=''
+    stage2p3_log=''
     stage2_log=''
   fi
 }
@@ -998,8 +1071,12 @@ gate_scratch=$(mktemp -d)
 post_logs="$gate_scratch/logs"
 native_audit_metrics="$gate_scratch/native-audit-metrics"
 stage1_log="$gate_scratch/stage1.log"
+stage2p1_log="$gate_scratch/stage2-part1.log"
+stage2p2_log="$gate_scratch/stage2-part2.log"
+stage2p3_log="$gate_scratch/stage2-part3.log"
 stage2_log="$gate_scratch/stage2.log"
 mkdir -p "$post_logs" "$native_audit_metrics" "$gate_scratch/prov-tmp" "$gate_scratch/stage1-tmp" \
+  "$gate_scratch/stage2-part1-tmp" "$gate_scratch/stage2-part2-tmp" "$gate_scratch/stage2-part3-tmp" \
   "$gate_scratch/stage2-tmp" "$gate_scratch/admit-tmp" \
   "$gate_scratch/regula-tmp" "$gate_scratch/intent-tmp" \
   "$gate_scratch/frame-tmp" "$gate_scratch/nc-tmp" "$gate_scratch/module-budget" \
@@ -1153,7 +1230,7 @@ has_valid_mod_rel() {
 
 validate_verify_log_file() {
   local stage_label="$1" log_path="$2" require_strict="$3" out_err_var="$4"
-  local orig_bytes='' clean_bytes=''
+  local orig_bytes='' clean_bytes='' utf8_out='' iconv_rc=0
   if [[ -L "$log_path" || ! -f "$log_path" ]]; then
     printf -v "$out_err_var" 'missing or symlinked %s verification log' "$stage_label"
     return 1
@@ -1177,7 +1254,23 @@ validate_verify_log_file() {
       printf -v "$out_err_var" 'iconv unavailable for UTF-8 validation of %s verification log' "$stage_label"
       return 1
     fi
-    if ! iconv -f UTF-8 -t UTF-8 "$log_path" >/dev/null 2>&1; then
+    if [[ -z "$gate_scratch" || -L "$gate_scratch" || ! -d "$gate_scratch" ]]; then
+      printf -v "$out_err_var" 'missing scratch directory for UTF-8 validation of %s verification log' "$stage_label"
+      return 1
+    fi
+    utf8_out="$gate_scratch/utf8-check.out"
+    if ! rm -f -- "$utf8_out" || ! : > "$utf8_out"; then
+      printf -v "$out_err_var" 'unable to prepare scratch file for UTF-8 validation of %s verification log' "$stage_label"
+      return 1
+    fi
+    # Redirect iconv stdout to a regular scratch file rather than /dev/null:
+    # on macOS, /usr/bin/iconv's first stdio flush to /dev/null (S_ISCHR) calls
+    # isatty(1), clobbering errno from EINVAL to ENOTTY whenever a multibyte
+    # UTF-8 sequence crosses a 1024-byte fread chunk boundary.
+    iconv_rc=0
+    iconv -f UTF-8 -t UTF-8 "$log_path" > "$utf8_out" 2>/dev/null || iconv_rc=$?
+    rm -f -- "$utf8_out" 2>/dev/null || true
+    if [[ "$iconv_rc" != 0 ]]; then
       printf -v "$out_err_var" '%s verification log is not valid UTF-8' "$stage_label"
       return 1
     fi
@@ -1253,6 +1346,9 @@ check_single_module_budget() {
   local touched_raw="$work/touched_raw.txt"
   local diff_nul="$work/diff.nul"
   local s1_parsed="$work/s1_parsed.tsv"
+  local s2p1_parsed="$work/s2p1_parsed.tsv"
+  local s2p2_parsed="$work/s2p2_parsed.tsv"
+  local s2p3_parsed="$work/s2p3_parsed.tsv"
   local s2_parsed="$work/s2_parsed.tsv"
   local unparseable_file="$work/unparseable.tsv"
   local all_mods="$work/all_mods.tsv"
@@ -1260,8 +1356,8 @@ check_single_module_budget() {
   local base_commit='' merge_base='' base_label='' base_note=''
   local git_error='' log_error='' parse_error='' first_bad='' budget_error=''
   local st='' rel_path='' sub='' rest='' stem='' mod_name=''
-  local s1_count=0 s2_count=0 built_total=0 touched_total=0 touched_built=0 touched_uncovered=0
-  local s1_completed=0 s2_completed=0 s2_verify_ok=0
+  local s1_count=0 s2p1_count=0 s2p2_count=0 s2p3_count=0 s2_count=0 built_total=0 touched_total=0 touched_built=0 touched_uncovered=0
+  local s1_completed=0 s2p1_completed=0 s2p2_completed=0 s2p3_completed=0 s2_completed=0 s2_verify_ok=0
   local fail_touched_count=0 fail_local_strict_count=0 fail_universal_count=0
   local local_alert_count=0 local_warn_count=0 warn_count=0
   local local_alert_emitted=0 local_warn_emitted=0 warn_emitted=0
@@ -1280,6 +1376,9 @@ check_single_module_budget() {
 
   : > "$touched_file"
   : > "$s1_parsed"
+  : > "$s2p1_parsed"
+  : > "$s2p2_parsed"
+  : > "$s2p3_parsed"
   : > "$s2_parsed"
 
   # Discover PR-touched/added workspace Lean modules in merge-base..HEAD (matching
@@ -1362,6 +1461,27 @@ check_single_module_budget() {
   if validate_verify_log_file 'Stage 1' "$stage1_log" "$verify_passed" log_error; then
     parse_stage_verify_log 's1' "$stage1_log" "$s1_parsed"
   fi
+  if [[ "$stage2p1_ran" == 1 ]]; then
+    if [[ -z "$log_error" ]] && validate_verify_log_file 'Verification part 1/4' "$stage2p1_log" "$verify_passed" log_error; then
+      parse_stage_verify_log 's2p1' "$stage2p1_log" "$s2p1_parsed"
+    fi
+  elif [[ "$verify_passed" == 1 && -z "$log_error" ]]; then
+    log_error='Verification part 1/4 did not run on passing verification'
+  fi
+  if [[ "$stage2p2_ran" == 1 ]]; then
+    if [[ -z "$log_error" ]] && validate_verify_log_file 'Verification part 2/4' "$stage2p2_log" "$verify_passed" log_error; then
+      parse_stage_verify_log 's2p2' "$stage2p2_log" "$s2p2_parsed"
+    fi
+  elif [[ "$verify_passed" == 1 && -z "$log_error" ]]; then
+    log_error='Verification part 2/4 did not run on passing verification'
+  fi
+  if [[ "$stage2p3_ran" == 1 ]]; then
+    if [[ -z "$log_error" ]] && validate_verify_log_file 'Verification part 3/4' "$stage2p3_log" "$verify_passed" log_error; then
+      parse_stage_verify_log 's2p3' "$stage2p3_log" "$s2p3_parsed"
+    fi
+  elif [[ "$verify_passed" == 1 && -z "$log_error" ]]; then
+    log_error='Verification part 3/4 did not run on passing verification'
+  fi
   if [[ "$stage2_ran" == 1 ]]; then
     if [[ -z "$log_error" ]] && validate_verify_log_file 'Stage 2' "$stage2_log" "$verify_passed" log_error; then
       parse_stage_verify_log 's2' "$stage2_log" "$s2_parsed"
@@ -1370,15 +1490,22 @@ check_single_module_budget() {
     log_error='Stage 2 did not run on passing verification'
   fi
 
-  LC_ALL=C awk -F '\t' '$1 == "UNPARSEABLE" { print }' "$s1_parsed" "$s2_parsed" > "$unparseable_file"
+  LC_ALL=C awk -F '\t' '$1 == "UNPARSEABLE" { print }' \
+    "$s1_parsed" "$s2p1_parsed" "$s2p2_parsed" "$s2p3_parsed" "$s2_parsed" > "$unparseable_file"
   if [[ -s "$unparseable_file" ]]; then
     first_bad=$(LC_ALL=C awk -F '\t' 'NR == 1 { printf "%s: %s", $2, $3 }' "$unparseable_file")
     parse_error="unrecognized Lake module build duration format (${first_bad})"
   fi
 
   s1_count=$(LC_ALL=C awk -F '\t' '$1 == "MOD" { c++ } END { print c + 0 }' "$s1_parsed")
+  s2p1_count=$(LC_ALL=C awk -F '\t' '$1 == "MOD" { c++ } END { print c + 0 }' "$s2p1_parsed")
+  s2p2_count=$(LC_ALL=C awk -F '\t' '$1 == "MOD" { c++ } END { print c + 0 }' "$s2p2_parsed")
+  s2p3_count=$(LC_ALL=C awk -F '\t' '$1 == "MOD" { c++ } END { print c + 0 }' "$s2p3_parsed")
   s2_count=$(LC_ALL=C awk -F '\t' '$1 == "MOD" { c++ } END { print c + 0 }' "$s2_parsed")
   s1_completed=$(LC_ALL=C awk -F '\t' '$1 == "COMPLETED" && $2 == "s1" { c = 1 } END { print c + 0 }' "$s1_parsed")
+  s2p1_completed=$(LC_ALL=C awk -F '\t' '$1 == "COMPLETED" && $2 == "s2p1" { c = 1 } END { print c + 0 }' "$s2p1_parsed")
+  s2p2_completed=$(LC_ALL=C awk -F '\t' '$1 == "COMPLETED" && $2 == "s2p2" { c = 1 } END { print c + 0 }' "$s2p2_parsed")
+  s2p3_completed=$(LC_ALL=C awk -F '\t' '$1 == "COMPLETED" && $2 == "s2p3" { c = 1 } END { print c + 0 }' "$s2p3_parsed")
   s2_completed=$(LC_ALL=C awk -F '\t' '$1 == "COMPLETED" && $2 == "s2" { c = 1 } END { print c + 0 }' "$s2_parsed")
   s2_verify_ok=$(LC_ALL=C awk -F '\t' '$1 == "VERIFY_OK" && $2 == "s2" { c = 1 } END { print c + 0 }' "$s2_parsed")
 
@@ -1399,7 +1526,7 @@ check_single_module_budget() {
         printf "%d\t%s\t%s\t%s\n", best_ms[m], m, best_dur[m], best_st[m]
       }
     }
-  ' "$s1_parsed" "$s2_parsed" | LC_ALL=C sort -t $'\t' -k1,1nr -k2,2 > "$all_mods"
+  ' "$s1_parsed" "$s2p1_parsed" "$s2p2_parsed" "$s2p3_parsed" "$s2_parsed" | LC_ALL=C sort -t $'\t' -k1,1nr -k2,2 > "$all_mods"
 
   LC_ALL=C awk -F '\t' \
     -v warn_ms="$module_warn_ms" \
@@ -1531,7 +1658,7 @@ check_single_module_budget() {
     elif [[ -n "$parse_error" ]]; then
       budget_error="Fail-closed single-module budget check: ${parse_error}."
     elif (( built_total == 0 )); then
-      if [[ "$is_ci" == 0 && "$s1_completed" == 1 && "$s2_completed" == 1 && "$s2_verify_ok" == 1 ]]; then
+      if [[ "$is_ci" == 0 && "$s1_completed" == 1 && "$s2p1_completed" == 1 && "$s2p2_completed" == 1 && "$s2p3_completed" == 1 && "$s2_completed" == 1 && "$s2_verify_ok" == 1 ]]; then
         cached_noop=1
       else
         budget_error='Fail-closed single-module budget check: parsed 0 Lake Built module timings from passing verification logs.'
@@ -1581,10 +1708,10 @@ check_single_module_budget() {
 
   if (( built_total > 0 && touched_total > 0 && touched_built < touched_total )); then
     touched_uncovered=$((touched_total - touched_built))
-    echo "gate: single-module budget note: ${touched_uncovered}/${touched_total} PR-touched module(s) were not rebuilt in Stages 1-2 (up-to-date local .lake/build cache or deferred host-app module); run ./scripts/profile-proof-cpu.sh for cold timings."
+    echo "gate: single-module budget note: ${touched_uncovered}/${touched_total} PR-touched module(s) were not rebuilt in verification stages (up-to-date local .lake/build cache or deferred host-app module); run ./scripts/profile-proof-cpu.sh for cold timings."
   fi
 
-  echo "gate: single-module budget status=${module_budget_status} built=${built_total} (s1=${s1_count},s2=${s2_count}), touched=${touched_total} (built=${touched_built}), max=${slowest_all}, touched_max=${slowest_touched}, local_warn=${local_warn_count}, local_alert=${local_alert_count}, warn=${warn_count}, fail_local=${fail_local_strict_count}, fail_touched=${fail_touched_count}, fail_univ=${fail_universal_count}"
+  echo "gate: single-module budget status=${module_budget_status} built=${built_total} (s1=${s1_count},s2p1=${s2p1_count},s2p2=${s2p2_count},s2p3=${s2p3_count},s2=${s2_count}), touched=${touched_total} (built=${touched_built}), max=${slowest_all}, touched_max=${slowest_touched}, local_warn=${local_warn_count}, local_alert=${local_alert_count}, warn=${warn_count}, fail_local=${fail_local_strict_count}, fail_touched=${fail_touched_count}, fail_univ=${fail_universal_count}"
   if [[ -n "$top_line" ]]; then
     echo "gate: slowest built modules (top ${top_rank}): ${top_line}"
   fi
@@ -1960,9 +2087,13 @@ if [[ $("$timeout_command" --version) != *"GNU coreutils"* ]]; then
   exit 127
 fi
 
-# The two stages of ordinary verification, each under its own 360-second deadline (capturing
-# Lake's existing `Built <Module> (<duration>)` lines via FIFO+tee in zero extra compiles to
-# enforce Verify / build's per-module elaboration budget locally), then the Regula audit
+# Five bounded stages of ordinary verification—Stage 1 (`build-executing`), three
+# Kahn-topological verification prefix partitions (`build-verif-part 1..3 4`), and
+# final Stage 2 (`./scripts/verify.sh`, finishing remaining verification modules plus
+# full compiled audits)—each under its own unloosened 360-second SIGKILL deadline
+# (capturing Lake's existing `Built <Module> (<duration>)` lines via FIFO+tee in zero
+# extra compiles to enforce Verify / build's per-module elaboration budget locally),
+# then the Regula audit
 # (scripts/regula.sh: Regula's proof verdict, by the two commands its release publishes),
 # lean-intent's three checks (intent-check, lean/AcornTools/Intent.lean: implementation,
 # required-theorems, and strict execution on Lake's default libraries and executables),
@@ -1971,13 +2102,14 @@ fi
 # when ordinary verification succeeded (guaranteeing source admission passed first), after
 # cache-containment, offline SHA-256, and bounded tracked-file admission; when verification
 # failed, no-comments is refused without elaborating un-admitted sources. When Stage 1
-# fails (Stage 2 skipped) or Stage 2 is killed by its 360s SIGKILL timeout (exit 137),
+# fails, any intermediate verification partition (`build-verif-part 1..3 4`) fails, or
+# final Stage 2 is killed by its 360s SIGKILL timeout (exit 137),
 # .olean artifacts are incomplete, so all post-verify checks (Regula, intent-check,
 # frame-check, and no-comments) are skipped and the gate fails closed immediately after
 # single-module budget and CODEOWNERS-touched reporting (with codeowners_touched itself
-# skipped when Stage 1 fails). On non-timeout Stage-2 failures (where Stage 1 built
-# cleanly), Regula, intent-check, and frame-check still run sequentially for diagnostics
-# while no-comments remains refused.
+# skipped when Stage 1 fails). On non-timeout final Stage-2 failures (where Stage 1 and
+# verification partitions 1/4..3/4 built cleanly), Regula, intent-check, and frame-check
+# still run sequentially for diagnostics while no-comments remains refused.
 #
 # Execution topology & deadlines:
 # - Hosted CI (CI=true / GITHUB_ACTIONS=true) keeps exact dedicated-runner deadlines
@@ -1987,38 +2119,100 @@ fi
 # - Local non-CI workstations run post-verify checks serially (Regula -> intent-check ->
 #   frame-check -> no-comments with --jobs conservatively capped to 1..4) under finite
 #   shared-host SIGKILL ceilings (120s/900s/360s/300s/600s) while keeping early-warning
-#   target budgets (360s/45s/240s/180s/600s/900s) and verify.sh's 360s caps unchanged,
-#   eliminating self-contention SIGKILLs under parallel workstation load.
+#   target budgets (305s per stage, 360s/45s/240s/180s/600s/900s) and verify.sh's 360s caps
+#   unchanged, eliminating self-contention SIGKILLs under parallel workstation load.
 
 verified=0
 stage1_state='running'
 stage1_start="$SECONDS"
 step 'verification, stage one'
 stage1_rc=0
+stage2p1_rc=''
+stage2p2_rc=''
+stage2p3_rc=''
 stage2_rc=''
+failed_verif_stage=''
+failed_verif_rc=''
 run_fg_exec_logged "$stage1_log" "$gate_scratch/stage1-tmp" ./scripts/verify.sh build-executing || stage1_rc=$?
 stage1_dur=$((SECONDS - stage1_start))
 stage1_state="$stage1_rc"
 if [[ "$stage1_rc" == 0 ]]; then
-  stage2_ran=1
-  stage2_state='running'
-  stage2_start="$SECONDS"
-  step 'verification, stage two'
-  stage2_rc=0
-  run_fg_exec_logged "$stage2_log" "$gate_scratch/stage2-tmp" \
-    "ACORN_NATIVE_AUDIT_METRICS_DIR=$native_audit_metrics" \
-    ./scripts/verify.sh || stage2_rc=$?
-  stage2_dur=$((SECONDS - stage2_start))
-  stage2_state="$stage2_rc"
-  sync_stage2_native_audit_state 0
-  if [[ "$stage2_rc" == 0 && ( "$native_audit_state" != '0' || ! "$native_audit_dur" =~ ^[0-9]+$ ) ]]; then
-    echo 'gate: Stage-2 verification succeeded without valid native-audit timing metrics' >&2
-    native_audit_state='metrics unavailable'
-    verified=1
+  stage2p1_ran=1
+  stage2p1_state='running'
+  stage2p1_start="$SECONDS"
+  step 'verification, part 1/4 (build-verif-part 1 4)'
+  stage2p1_rc=0
+  run_fg_exec_logged "$stage2p1_log" "$gate_scratch/stage2-part1-tmp" \
+    ./scripts/verify.sh build-verif-part 1 4 || stage2p1_rc=$?
+  stage2p1_dur=$((SECONDS - stage2p1_start))
+  stage2p1_state="$stage2p1_rc"
+  if [[ "$stage2p1_rc" == 0 ]]; then
+    stage2p2_ran=1
+    stage2p2_state='running'
+    stage2p2_start="$SECONDS"
+    step 'verification, part 2/4 (build-verif-part 2 4)'
+    stage2p2_rc=0
+    run_fg_exec_logged "$stage2p2_log" "$gate_scratch/stage2-part2-tmp" \
+      ./scripts/verify.sh build-verif-part 2 4 || stage2p2_rc=$?
+    stage2p2_dur=$((SECONDS - stage2p2_start))
+    stage2p2_state="$stage2p2_rc"
+    if [[ "$stage2p2_rc" == 0 ]]; then
+      stage2p3_ran=1
+      stage2p3_state='running'
+      stage2p3_start="$SECONDS"
+      step 'verification, part 3/4 (build-verif-part 3 4)'
+      stage2p3_rc=0
+      run_fg_exec_logged "$stage2p3_log" "$gate_scratch/stage2-part3-tmp" \
+        ./scripts/verify.sh build-verif-part 3 4 || stage2p3_rc=$?
+      stage2p3_dur=$((SECONDS - stage2p3_start))
+      stage2p3_state="$stage2p3_rc"
+      if [[ "$stage2p3_rc" == 0 ]]; then
+        stage2_ran=1
+        stage2_state='running'
+        stage2_start="$SECONDS"
+        step 'verification, stage two'
+        stage2_rc=0
+        run_fg_exec_logged "$stage2_log" "$gate_scratch/stage2-tmp" \
+          "ACORN_NATIVE_AUDIT_METRICS_DIR=$native_audit_metrics" \
+          ./scripts/verify.sh || stage2_rc=$?
+        stage2_dur=$((SECONDS - stage2_start))
+        stage2_state="$stage2_rc"
+        sync_stage2_native_audit_state 0
+        if [[ "$stage2_rc" == 0 && ( "$native_audit_state" != '0' || ! "$native_audit_dur" =~ ^[0-9]+$ ) ]]; then
+          echo 'gate: Stage-2 verification succeeded without valid native-audit timing metrics' >&2
+          native_audit_state='metrics unavailable'
+          verified=1
+        else
+          verified="$stage2_rc"
+        fi
+      else
+        stage2_state='skipped'
+        native_audit_state='skipped'
+        failed_verif_stage='part 3/4'
+        failed_verif_rc="$stage2p3_rc"
+        verified="$stage2p3_rc"
+      fi
+    else
+      stage2p3_state='skipped'
+      stage2_state='skipped'
+      native_audit_state='skipped'
+      failed_verif_stage='part 2/4'
+      failed_verif_rc="$stage2p2_rc"
+      verified="$stage2p2_rc"
+    fi
   else
-    verified="$stage2_rc"
+    stage2p2_state='skipped'
+    stage2p3_state='skipped'
+    stage2_state='skipped'
+    native_audit_state='skipped'
+    failed_verif_stage='part 1/4'
+    failed_verif_rc="$stage2p1_rc"
+    verified="$stage2p1_rc"
   fi
 else
+  stage2p1_state='skipped'
+  stage2p2_state='skipped'
+  stage2p3_state='skipped'
   stage2_state='skipped'
   native_audit_state='skipped'
   verified="$stage1_rc"
@@ -2313,10 +2507,18 @@ elif [[ "$verified" == 0 ]]; then
     nc_state="$commented"
     step "no-comments check exited $commented"
   fi
-elif [[ "$stage1_rc" != 0 || "$stage2_rc" == 137 ]]; then
+elif [[ "$stage1_rc" != 0 || -n "$failed_verif_stage" || "$stage2_rc" == 137 ]]; then
   if [[ "$stage1_rc" != 0 ]]; then
     post_skip_state='skipped (stage1 failed)'
-    post_skip_reason="Stage 1 exited $stage1_rc (Stage 2 skipped; .olean artifacts incomplete)"
+    post_skip_reason="Stage 1 exited $stage1_rc (verification stages skipped; .olean artifacts incomplete)"
+  elif [[ -n "$failed_verif_stage" ]]; then
+    if [[ "$failed_verif_rc" == 137 ]]; then
+      post_skip_state='skipped (verification timeout)'
+      post_skip_reason="Verification ${failed_verif_stage} was killed by its 360s SIGKILL timeout (exit 137; remaining verification stages skipped; .olean artifacts incomplete)"
+    else
+      post_skip_state="skipped (verification ${failed_verif_stage} failed)"
+      post_skip_reason="Verification ${failed_verif_stage} exited ${failed_verif_rc} (remaining verification stages skipped; .olean artifacts incomplete)"
+    fi
   else
     post_skip_state='skipped (verification timeout)'
     post_skip_reason="Stage 2 was killed by its 360s SIGKILL timeout (exit 137; .olean artifacts incomplete)"
