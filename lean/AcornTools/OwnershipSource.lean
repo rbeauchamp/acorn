@@ -114,6 +114,456 @@ def require (condition : Bool) (message : String) : IO Unit :=
 @[expose] def sortDedupNames (xs : List Name) : List Name :=
   sortDedupNamesAux (xs.length + 1) xs
 
+private theorem byteArrayCmpAux_swap (a b : Array UInt8) :
+    ∀ fuel i, byteArrayCmpAux a b fuel i = (byteArrayCmpAux b a fuel i).swap
+  | 0, _ => by
+    simp only [byteArrayCmpAux]
+    split <;> split <;> first | rfl | omega
+  | fuel + 1, i => by
+    simp only [byteArrayCmpAux]
+    cases ha : a[i]? <;> cases hb : b[i]?
+    · rfl
+    · rfl
+    · rfl
+    · simp only []
+      split <;> split
+      · omega
+      · rfl
+      · rfl
+      · exact byteArrayCmpAux_swap a b fuel (i + 1)
+
+theorem strCmp_swap (a b : String) : strCmp a b = (strCmp b a).swap := by
+  simp only [strCmp]
+  rw [Nat.min_comm a.toByteArray.data.size b.toByteArray.data.size]
+  exact byteArrayCmpAux_swap a.toByteArray.data b.toByteArray.data _ 0
+
+theorem nameCmp_swap : ∀ a b : Name, nameCmp a b = (nameCmp b a).swap
+  | .anonymous, .anonymous => rfl
+  | .anonymous, .str _ _ => rfl
+  | .anonymous, .num _ _ => rfl
+  | .str _ _, .anonymous => rfl
+  | .num _ _, .anonymous => rfl
+  | .str _ _, .num _ _ => rfl
+  | .num _ _, .str _ _ => rfl
+  | .str p1 s1, .str p2 s2 => by
+    simp only [nameCmp]
+    rw [strCmp_swap s1 s2]
+    cases strCmp s2 s1 with
+    | lt => rfl
+    | gt => rfl
+    | eq => exact nameCmp_swap p1 p2
+  | .num p1 n1, .num p2 n2 => by
+    simp only [nameCmp]
+    split <;> split
+    · omega
+    · rfl
+    · rfl
+    · exact nameCmp_swap p1 p2
+
+private theorem byteArrayCmpAux_eq_iff_aux (a b : Array UInt8) :
+    ∀ fuel i, i + fuel = min a.size b.size →
+      (byteArrayCmpAux a b fuel i = .eq ↔
+        a.size = b.size ∧ ∀ k (ha : k < a.size) (hb : k < b.size), i ≤ k → a[k] = b[k])
+  | 0, i, h => by
+    simp only [byteArrayCmpAux]
+    constructor
+    · intro heq
+      have hsz : a.size = b.size := by
+        split at heq
+        · cases heq
+        · split at heq
+          · cases heq
+          · omega
+      refine ⟨hsz, fun k ha _ hik => ?_⟩
+      omega
+    · rintro ⟨hsz, _⟩
+      simp [hsz]
+  | fuel + 1, i, h => by
+    have hia : i < a.size := by omega
+    have hib : i < b.size := by omega
+    simp only [byteArrayCmpAux, getElem?_pos a i hia, getElem?_pos b i hib]
+    have ih := byteArrayCmpAux_eq_iff_aux a b fuel (i + 1) (by omega)
+    constructor
+    · intro heq
+      split at heq
+      · cases heq
+      · split at heq
+        · cases heq
+        · have hnat : a[i].toNat = b[i].toNat := by omega
+          have hiEq : a[i] = b[i] := UInt8.toNat_inj.mp hnat
+          have ⟨hsz, hrest⟩ := ih.mp heq
+          refine ⟨hsz, fun k ha hb hik => ?_⟩
+          by_cases hki : k = i
+          · subst hki; exact hiEq
+          · exact hrest k ha hb (by omega)
+    · rintro ⟨hsz, hall⟩
+      have hiEq : a[i] = b[i] := hall i hia hib (Nat.le_refl i)
+      have hnat : a[i].toNat = b[i].toNat := congrArg UInt8.toNat hiEq
+      simp only [hnat, Nat.lt_irrefl, ↓reduceIte]
+      exact ih.mpr ⟨hsz, fun k ha hb hk => hall k ha hb (by omega)⟩
+
+theorem strCmp_eq_iff (a b : String) : strCmp a b = .eq ↔ a = b := by
+  unfold strCmp
+  rw [byteArrayCmpAux_eq_iff_aux a.toByteArray.data b.toByteArray.data
+    (min a.toByteArray.data.size b.toByteArray.data.size) 0 (by omega)]
+  constructor
+  · rintro ⟨hsz, hall⟩
+    have hdata : a.toByteArray.data = b.toByteArray.data :=
+      Array.ext hsz (fun k ha hb => hall k ha hb (Nat.zero_le k))
+    have hba : a.toByteArray = b.toByteArray := by
+      cases ha : a.toByteArray
+      cases hb : b.toByteArray
+      simp only [ha, hb] at hdata
+      exact congrArg ByteArray.mk hdata
+    exact String.toByteArray_inj.mp hba
+  · intro hab
+    subst hab
+    exact ⟨rfl, fun _ _ _ _ => rfl⟩
+
+theorem nameCmp_eq_iff : ∀ a b : Name, nameCmp a b = .eq ↔ a = b
+  | .anonymous, .anonymous => by simp [nameCmp]
+  | .anonymous, .str _ _ => by simp [nameCmp]
+  | .anonymous, .num _ _ => by simp [nameCmp]
+  | .str _ _, .anonymous => by simp [nameCmp]
+  | .num _ _, .anonymous => by simp [nameCmp]
+  | .str _ _, .num _ _ => by simp [nameCmp]
+  | .num _ _, .str _ _ => by simp [nameCmp]
+  | .str p1 s1, .str p2 s2 => by
+    simp only [nameCmp, Name.str.injEq]
+    cases hs : strCmp s1 s2 with
+    | lt =>
+      have hne : s1 ≠ s2 := fun h => by rw [← strCmp_eq_iff] at h; rw [hs] at h; cases h
+      simp [hne]
+    | gt =>
+      have hne : s1 ≠ s2 := fun h => by rw [← strCmp_eq_iff] at h; rw [hs] at h; cases h
+      simp [hne]
+    | eq =>
+      have heq : s1 = s2 := (strCmp_eq_iff s1 s2).mp hs
+      rw [nameCmp_eq_iff p1 p2]
+      simp [heq]
+  | .num p1 n1, .num p2 n2 => by
+    simp only [nameCmp, Name.num.injEq]
+    split
+    · constructor
+      · intro h; cases h
+      · rintro ⟨_, h⟩; omega
+    · split
+      · constructor
+        · intro h; cases h
+        · rintro ⟨_, h⟩; omega
+      · have hn : n1 = n2 := by omega
+        rw [nameCmp_eq_iff p1 p2]
+        simp [hn]
+
+private theorem byteArrayCmpAux_lt_trans_aux (a b c : Array UInt8) :
+    ∀ k i,
+      k = min (min a.size b.size) c.size - i →
+      i ≤ min a.size b.size →
+      i ≤ min b.size c.size →
+      i ≤ min a.size c.size →
+      byteArrayCmpAux a b (min a.size b.size - i) i = .lt →
+      byteArrayCmpAux b c (min b.size c.size - i) i = .lt →
+      byteArrayCmpAux a c (min a.size c.size - i) i = .lt
+  | 0, i, hk, hiab, hibc, hiac, hab, hbc => by
+    have hmin : min (min a.size b.size) c.size ≤ i := by omega
+    by_cases ha : a.size ≤ i
+    · have hfab : min a.size b.size - i = 0 := by omega
+      rw [hfab] at hab
+      simp only [byteArrayCmpAux] at hab
+      have hltab : a.size < b.size := by
+        split at hab
+        · assumption
+        · split at hab <;> cases hab
+      have hfac : min a.size c.size - i = 0 := by omega
+      rw [hfac]
+      simp only [byteArrayCmpAux]
+      by_cases hc : c.size ≤ i
+      · have hfbc : min b.size c.size - i = 0 := by omega
+        rw [hfbc] at hbc
+        simp only [byteArrayCmpAux] at hbc
+        split at hbc
+        · omega
+        · split at hbc <;> cases hbc
+      · have hltac : a.size < c.size := by omega
+        simp [hltac]
+    · by_cases hb : b.size ≤ i
+      · have hfab : min a.size b.size - i = 0 := by omega
+        rw [hfab] at hab
+        simp only [byteArrayCmpAux] at hab
+        split at hab
+        · omega
+        · split at hab <;> cases hab
+      · have hc : c.size ≤ i := by omega
+        have hfbc : min b.size c.size - i = 0 := by omega
+        rw [hfbc] at hbc
+        simp only [byteArrayCmpAux] at hbc
+        split at hbc
+        · omega
+        · split at hbc <;> cases hbc
+  | k + 1, i, hk, hiab, hibc, hiac, hab, hbc => by
+    have hia : i < a.size := by omega
+    have hib : i < b.size := by omega
+    have hic : i < c.size := by omega
+    have hfab : min a.size b.size - i = (min a.size b.size - (i + 1)) + 1 := by omega
+    have hfbc : min b.size c.size - i = (min b.size c.size - (i + 1)) + 1 := by omega
+    have hfac : min a.size c.size - i = (min a.size c.size - (i + 1)) + 1 := by omega
+    rw [hfab] at hab
+    rw [hfbc] at hbc
+    rw [hfac]
+    simp only [byteArrayCmpAux, getElem?_pos a i hia, getElem?_pos b i hib,
+      getElem?_pos c i hic] at hab hbc ⊢
+    by_cases h1 : a[i].toNat < b[i].toNat
+    · by_cases h2 : b[i].toNat < c[i].toNat
+      · have h3 : a[i].toNat < c[i].toNat := by omega
+        simp [h3]
+      · by_cases h2' : c[i].toNat < b[i].toNat
+        · simp [h2, h2'] at hbc
+        · have h3 : a[i].toNat < c[i].toNat := by omega
+          simp [h3]
+    · by_cases h1' : b[i].toNat < a[i].toNat
+      · simp [h1, h1'] at hab
+      · have heqab : a[i].toNat = b[i].toNat := by omega
+        simp only [h1, h1', ↓reduceIte] at hab
+        by_cases h2 : b[i].toNat < c[i].toNat
+        · have h3 : a[i].toNat < c[i].toNat := by omega
+          simp [h3]
+        · by_cases h2' : c[i].toNat < b[i].toNat
+          · simp [h2, h2'] at hbc
+          · have heqbc : b[i].toNat = c[i].toNat := by omega
+            simp only [h2, h2', ↓reduceIte] at hbc
+            have h3 : ¬ a[i].toNat < c[i].toNat := by omega
+            have h3' : ¬ c[i].toNat < a[i].toNat := by omega
+            simp only [h3, h3', ↓reduceIte]
+            exact byteArrayCmpAux_lt_trans_aux a b c k (i + 1)
+              (by omega) (by omega) (by omega) (by omega) hab hbc
+
+theorem strCmp_lt_trans {a b c : String} (hab : strCmp a b = .lt) (hbc : strCmp b c = .lt) :
+    strCmp a c = .lt := by
+  unfold strCmp at hab hbc ⊢
+  have h := byteArrayCmpAux_lt_trans_aux a.toByteArray.data b.toByteArray.data c.toByteArray.data
+    (min (min a.toByteArray.data.size b.toByteArray.data.size) c.toByteArray.data.size - 0) 0
+    rfl (Nat.zero_le _) (Nat.zero_le _) (Nat.zero_le _)
+  simpa only [Nat.sub_zero] using h hab hbc
+
+theorem nameCmp_lt_trans : ∀ {a b c : Name},
+    nameCmp a b = .lt → nameCmp b c = .lt → nameCmp a c = .lt
+  | .anonymous, .anonymous, _, hab, _ => by simp [nameCmp] at hab
+  | .anonymous, .str _ _, .anonymous, _, hbc => by simp [nameCmp] at hbc
+  | .anonymous, .str _ _, .str _ _, _, _ => rfl
+  | .anonymous, .str _ _, .num _ _, _, _ => rfl
+  | .anonymous, .num _ _, .anonymous, _, hbc => by simp [nameCmp] at hbc
+  | .anonymous, .num _ _, .str _ _, _, hbc => by simp [nameCmp] at hbc
+  | .anonymous, .num _ _, .num _ _, _, _ => rfl
+  | .str _ _, .anonymous, _, hab, _ => by simp [nameCmp] at hab
+  | .num _ _, .anonymous, _, hab, _ => by simp [nameCmp] at hab
+  | .num _ _, .str _ _, _, hab, _ => by simp [nameCmp] at hab
+  | .str _ _, .str _ _, .anonymous, _, hbc => by simp [nameCmp] at hbc
+  | .str _ _, .str _ _, .num _ _, _, _ => rfl
+  | .str _ _, .num _ _, .anonymous, _, hbc => by simp [nameCmp] at hbc
+  | .str _ _, .num _ _, .str _ _, _, hbc => by simp [nameCmp] at hbc
+  | .str _ _, .num _ _, .num _ _, _, _ => rfl
+  | .num _ _, .num _ _, .anonymous, _, hbc => by simp [nameCmp] at hbc
+  | .num _ _, .num _ _, .str _ _, _, hbc => by simp [nameCmp] at hbc
+  | .str p1 s1, .str p2 s2, .str p3 s3, hab, hbc => by
+    simp only [nameCmp] at hab hbc ⊢
+    cases h12 : strCmp s1 s2 with
+    | gt => rw [h12] at hab; cases hab
+    | lt =>
+      cases h23 : strCmp s2 s3 with
+      | gt => rw [h23] at hbc; cases hbc
+      | lt => rw [strCmp_lt_trans h12 h23]
+      | eq =>
+        have h := (strCmp_eq_iff s2 s3).mp h23
+        subst h
+        rw [h12]
+    | eq =>
+      have h := (strCmp_eq_iff s1 s2).mp h12
+      subst h
+      rw [h12] at hab
+      cases h23 : strCmp s1 s3 with
+      | gt => rw [h23] at hbc; cases hbc
+      | lt => rfl
+      | eq =>
+        rw [h23] at hbc
+        exact nameCmp_lt_trans hab hbc
+  | .num p1 n1, .num p2 n2, .num p3 n3, hab, hbc => by
+    simp only [nameCmp] at hab hbc ⊢
+    by_cases h12 : n1 < n2
+    · by_cases h23 : n2 < n3
+      · have h13 : n1 < n3 := by omega
+        simp [h13]
+      · by_cases h32 : n3 < n2
+        · simp [h23, h32] at hbc
+        · have h13 : n1 < n3 := by omega
+          simp [h13]
+    · by_cases h21 : n2 < n1
+      · simp [h12, h21] at hab
+      · simp only [h12, h21, ↓reduceIte] at hab
+        by_cases h23 : n2 < n3
+        · have h13 : n1 < n3 := by omega
+          simp [h13]
+        · by_cases h32 : n3 < n2
+          · simp [h23, h32] at hbc
+          · simp only [h23, h32, ↓reduceIte] at hbc
+            have h13 : ¬ n1 < n3 := by omega
+            have h31 : ¬ n3 < n1 := by omega
+            simp only [h13, h31, ↓reduceIte]
+            exact nameCmp_lt_trans hab hbc
+
+theorem nameCmp_ne_of_lt {a b : Name} (h : nameCmp a b = .lt) : a ≠ b := by
+  intro hab
+  subst hab
+  have heq := (nameCmp_eq_iff a a).mpr rfl
+  rw [h] at heq
+  cases heq
+
+private theorem mem_mergeNamesAux_iff :
+    ∀ fuel (xs ys : List Name) (z : Name),
+      z ∈ mergeNamesAux fuel xs ys ↔ z ∈ xs ∨ z ∈ ys
+  | 0, xs, ys, z => by simp [mergeNamesAux]
+  | _ + 1, [], ys, z => by simp [mergeNamesAux]
+  | _ + 1, x :: xs, [], z => by simp [mergeNamesAux]
+  | fuel + 1, x :: xs, y :: ys, z => by
+    simp only [mergeNamesAux]
+    cases hcmp : nameCmp x y with
+    | lt =>
+      simp only [List.mem_cons, mem_mergeNamesAux_iff fuel xs (y :: ys) z]
+      exact ⟨fun h => by rcases h with rfl | hxs | rfl | hys; exact Or.inl (Or.inl rfl); exact Or.inl (Or.inr hxs); exact Or.inr (Or.inl rfl); exact Or.inr (Or.inr hys),
+        fun h => by rcases h with (rfl | hxs) | (rfl | hys); exact Or.inl rfl; exact Or.inr (Or.inl hxs); exact Or.inr (Or.inr (Or.inl rfl)); exact Or.inr (Or.inr (Or.inr hys))⟩
+    | gt =>
+      simp only [List.mem_cons, mem_mergeNamesAux_iff fuel (x :: xs) ys z]
+      exact ⟨fun h => by rcases h with rfl | (rfl | hxs) | hys; exact Or.inr (Or.inl rfl); exact Or.inl (Or.inl rfl); exact Or.inl (Or.inr hxs); exact Or.inr (Or.inr hys),
+        fun h => by rcases h with (rfl | hxs) | (rfl | hys); exact Or.inr (Or.inl (Or.inl rfl)); exact Or.inr (Or.inl (Or.inr hxs)); exact Or.inl rfl; exact Or.inr (Or.inr hys)⟩
+    | eq =>
+      have hxy : x = y := (nameCmp_eq_iff x y).mp hcmp
+      subst hxy
+      simp only [List.mem_cons, mem_mergeNamesAux_iff fuel xs ys z]
+      exact ⟨fun h => by rcases h with rfl | hxs | hys; exact Or.inl (Or.inl rfl); exact Or.inl (Or.inr hxs); exact Or.inr (Or.inr hys),
+        fun h => by rcases h with (rfl | hxs) | (rfl | hys); exact Or.inl rfl; exact Or.inr (Or.inl hxs); exact Or.inl rfl; exact Or.inr (Or.inr hys)⟩
+
+private theorem mem_splitNames_iff :
+    ∀ (xs : List Name) (z : Name),
+      z ∈ (splitNames xs).1 ∨ z ∈ (splitNames xs).2 ↔ z ∈ xs
+  | [], z => by simp [splitNames]
+  | [x], z => by simp [splitNames]
+  | x :: y :: rest, z => by
+    simp only [splitNames, List.mem_cons]
+    have ih := mem_splitNames_iff rest z
+    exact ⟨fun h => by
+        rcases h with (rfl | hl) | (rfl | hr)
+        · exact Or.inl rfl
+        · exact Or.inr (Or.inr (ih.mp (Or.inl hl)))
+        · exact Or.inr (Or.inl rfl)
+        · exact Or.inr (Or.inr (ih.mp (Or.inr hr))),
+      fun h => by
+        rcases h with rfl | rfl | hrest
+        · exact Or.inl (Or.inl rfl)
+        · exact Or.inr (Or.inl rfl)
+        · rcases ih.mpr hrest with hl | hr
+          · exact Or.inl (Or.inr hl)
+          · exact Or.inr (Or.inr hr)⟩
+
+private theorem splitNames_length_lt :
+    ∀ (xs : List Name), 2 ≤ xs.length →
+      (splitNames xs).1.length < xs.length ∧ (splitNames xs).2.length < xs.length
+  | [], h => by simp at h
+  | [_], h => by simp at h
+  | [_, _], _ => by simp [splitNames]
+  | [_, _, _], _ => by simp [splitNames]
+  | _ :: _ :: a :: b :: rest, _ => by
+    have ih := splitNames_length_lt (a :: b :: rest) (by simp)
+    simp only [splitNames, List.length_cons] at ih ⊢
+    omega
+
+private theorem mem_sortDedupNamesAux_iff :
+    ∀ fuel (xs : List Name) (z : Name),
+      z ∈ sortDedupNamesAux fuel xs ↔ z ∈ xs
+  | 0, xs, z => by simp [sortDedupNamesAux]
+  | _ + 1, [], z => by simp [sortDedupNamesAux]
+  | _ + 1, [x], z => by simp [sortDedupNamesAux]
+  | fuel + 1, a :: b :: rest, z => by
+    simp only [sortDedupNamesAux, mergeNames]
+    rw [mem_mergeNamesAux_iff, mem_sortDedupNamesAux_iff fuel, mem_sortDedupNamesAux_iff fuel]
+    exact mem_splitNames_iff (a :: b :: rest) z
+
+theorem mem_sortDedupNames_iff (xs : List Name) (z : Name) :
+    z ∈ sortDedupNames xs ↔ z ∈ xs :=
+  mem_sortDedupNamesAux_iff (xs.length + 1) xs z
+
+private theorem mergeNamesAux_pairwise_lt :
+    ∀ fuel (xs ys : List Name),
+      xs.length + ys.length ≤ fuel →
+      xs.Pairwise (fun a b => nameCmp a b = .lt) →
+      ys.Pairwise (fun a b => nameCmp a b = .lt) →
+      (mergeNamesAux fuel xs ys).Pairwise (fun a b => nameCmp a b = .lt)
+  | _, [], ys, _, _, hys => by
+    cases ‹Nat› <;> simpa [mergeNamesAux] using hys
+  | _, x :: xs, [], _, hxs, _ => by
+    cases ‹Nat› <;> simpa [mergeNamesAux] using hxs
+  | 0, _ :: _, _ :: _, hfuel, _, _ => by simp at hfuel
+  | fuel + 1, x :: xs, y :: ys, hfuel, hxs, hys => by
+    rw [List.pairwise_cons] at hxs hys
+    rcases hxs with ⟨hx_lt, hxs_pw⟩
+    rcases hys with ⟨hy_lt, hys_pw⟩
+    simp only [mergeNamesAux]
+    cases hcmp : nameCmp x y with
+    | lt =>
+      rw [List.pairwise_cons]
+      refine ⟨fun z hz => ?_, mergeNamesAux_pairwise_lt fuel xs (y :: ys) (by simp only [List.length_cons] at hfuel ⊢; omega) hxs_pw (List.pairwise_cons.mpr ⟨hy_lt, hys_pw⟩)⟩
+      rw [mem_mergeNamesAux_iff] at hz
+      rcases hz with hzx | hzy
+      · exact hx_lt z hzx
+      · rw [List.mem_cons] at hzy
+        rcases hzy with rfl | hzy'
+        · exact hcmp
+        · exact nameCmp_lt_trans hcmp (hy_lt z hzy')
+    | gt =>
+      have hyx : nameCmp y x = .lt := by
+        have hsw := nameCmp_swap x y
+        rw [hcmp] at hsw
+        cases hyx' : nameCmp y x <;> simp [hyx'] at hsw
+        rfl
+      rw [List.pairwise_cons]
+      refine ⟨fun z hz => ?_, mergeNamesAux_pairwise_lt fuel (x :: xs) ys (by simp only [List.length_cons] at hfuel ⊢; omega) (List.pairwise_cons.mpr ⟨hx_lt, hxs_pw⟩) hys_pw⟩
+      rw [mem_mergeNamesAux_iff] at hz
+      rcases hz with hzx | hzy
+      · rw [List.mem_cons] at hzx
+        rcases hzx with rfl | hzx'
+        · exact hyx
+        · exact nameCmp_lt_trans hyx (hx_lt z hzx')
+      · exact hy_lt z hzy
+    | eq =>
+      have hxy : x = y := (nameCmp_eq_iff x y).mp hcmp
+      subst hxy
+      rw [List.pairwise_cons]
+      refine ⟨fun z hz => ?_, mergeNamesAux_pairwise_lt fuel xs ys (by simp at hfuel; omega) hxs_pw hys_pw⟩
+      rw [mem_mergeNamesAux_iff] at hz
+      rcases hz with hzx | hzy
+      · exact hx_lt z hzx
+      · exact hy_lt z hzy
+
+private theorem sortDedupNamesAux_pairwise_lt :
+    ∀ fuel (xs : List Name),
+      xs.length ≤ fuel →
+      (sortDedupNamesAux fuel xs).Pairwise (fun a b => nameCmp a b = .lt)
+  | 0, [], _ => by simp [sortDedupNamesAux]
+  | 0, _ :: _, h => by simp at h
+  | _ + 1, [], _ => by simp [sortDedupNamesAux]
+  | _ + 1, [x], _ => by simp [sortDedupNamesAux]
+  | fuel + 1, a :: b :: rest, hlen => by
+    simp only [sortDedupNamesAux, mergeNames]
+    have ⟨hl, hr⟩ := splitNames_length_lt (a :: b :: rest) (by simp)
+    exact mergeNamesAux_pairwise_lt _ _ _ (Nat.le_refl _)
+      (sortDedupNamesAux_pairwise_lt fuel _ (by omega))
+      (sortDedupNamesAux_pairwise_lt fuel _ (by omega))
+
+theorem sortDedupNames_pairwise_lt (xs : List Name) :
+    (sortDedupNames xs).Pairwise (fun a b => nameCmp a b = .lt) :=
+  sortDedupNamesAux_pairwise_lt (xs.length + 1) xs (Nat.le_succ _)
+
+theorem sortDedupNames_nodup (xs : List Name) : (sortDedupNames xs).Nodup :=
+  (sortDedupNames_pairwise_lt xs).imp fun h => nameCmp_ne_of_lt h
+
 @[expose] def indexOfSortedAux (nodes : Array Name) (target : Name) :
     Nat → Nat → Nat → Option Nat
   | 0, _, _ => none
@@ -290,7 +740,12 @@ private def discoverLocalWorkspaceSourceTargets (rootModules : Array Name)
       out := out.push (mod, pkgDir)
   return out
 
-def checkSourceReachability (rootModules : Array Name) (requireClean : Bool := true) : IO Unit := do
+structure SourceReachabilityGraph where
+  hotModules : Array Name
+  sortedEdges : Array (Name × List Name)
+
+def checkSourceReachabilityGraph (rootModules : Array Name)
+    (requireClean : Bool := true) : IO SourceReachabilityGraph := do
   let started ← IO.monoMsNow
   IO.ofExcept (AcornModuleInventory.checkShardsCoveredPure `AcornTools.AxiomPins
     rootModules.toList AcornModuleInventory.registeredAxiomPinShards)
@@ -322,13 +777,18 @@ def checkSourceReachability (rootModules : Array Name) (requireClean : Bool := t
       | .error e => throw e
     allEdges := allEdges ++ loc
   let sortedEdges := (allEdges.qsort fun a b => a.1 < b.1).map fun (_, mod, imps) => (mod, imps)
-  let hotNames := (hotTargets.map Prod.fst).toList
+  let hotModules := hotTargets.map Prod.fst
+  let hotNames := hotModules.toList
   IO.ofExcept ((checkActiveRootReachabilityPure hotNames sortedEdges.toList).mapError
     fun msg => s!"ownership: {msg}")
   let checkedCount := (hotNonBarrelNodes hotNames).size
   let elapsed := (← IO.monoMsNow) - started
   IO.println (s!"ownership: active-root source reachability admitted " ++
     s!"({checkedCount} hot non-barrel modules, 0 orphans, {elapsed} ms)")
+  return { hotModules, sortedEdges }
+
+def checkSourceReachability (rootModules : Array Name) (requireClean : Bool := true) : IO Unit := do
+  discard (checkSourceReachabilityGraph rootModules requireClean)
 
 inductive TrackedSourceClass where
   | library
