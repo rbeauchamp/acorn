@@ -251,11 +251,15 @@ What a newcomer must be able to say without scrolling.
   replay cursor.
 - **UX-6 · The display state is written where the first screen shows it.**
   One phrase, computed from the transport, the watchdog and the control state —
-  `live`; `paused · N frames behind newest` or `replay R/s · N frames behind
-  newest`; combined with `stream stale`, `core stopped`, `core starting`,
-  `core stopping` or `core clearing` when applicable. An empty ring says
-  `waiting for first frame`; `newest frame` is reserved for that cursor.
-  This phrase appears on the five-stages
+  “Live” (or `Live · refresh off` when automatic refresh is off);
+  `BMP stream · <state>` while streaming;
+  `Paused #<id> (<pos>/<count> · <behind> behind newest)` or
+  `Paused #<id> (newest)` when paused on a buffered capture; combined when not
+  live with `Waiting for first frame`, `Stream stale`, `Retry scheduled`,
+  `Core failed`, `Core stopped`, or the active transit state (`starting…`,
+  `stopping…`, `clearing…`). Before any buffered capture arrives while running,
+  it says `Waiting for first frame`; `(newest)` is reserved for the newest
+  buffered capture. This phrase appears on the five-stages
   heading (UX-4) and the stage's clock (UX-29), and it changes whenever the
   state does, frames or no frames. A frozen stage under a top bar reading
   `live` cannot otherwise be told from a stalled one without scrolling to the
@@ -265,8 +269,8 @@ What a newcomer must be able to say without scrolling.
   intentionally retired under INV-2. Interaction outcomes (inventory, energy,
   goal progress, and running option) render directly in the stage HUD and
   sidebar; control refusals, unconfirmed stops, unexpected exits, and stderr
-  tails render directly in top-bar health pills, the control notice banner, and
-  the stopped-stage panel so no defect is hidden.
+  tails render directly in top-bar health pills, the top-bar fault alert or
+  diagnostic banner, and the control notice banner so no defect is hidden.
 
 ## 3 · Every figure says what it is
 
@@ -314,8 +318,10 @@ Rules that apply to every number, label and colour on the page.
   including outcomes before this browser connected. Missing or refused evidence
   is unavailable, never inferred as failure.
 - **UX-10 · Unknowns are unknown.** Before any frame the counters read `—`,
-  the tiles `—`, and the stage says `no frames from this run yet` with the
-  connection label beneath it, never a black frame. A demon whose horizon has
+  the tiles `—`, and the stage says `No frames from this run yet` with a
+  run-state heading and guidance beneath it (or
+  `No frames from this run yet at page load · <state>.` in stream mode), never
+  a black frame. A demon whose horizon has
   not elapsed reads `waiting for the future…`. Goal names come from the entire
   admitted core curriculum, including goals not yet reached; no campaign
   default is a display fact. A custom `--goals`, `--attempts` or `--cmd` run
@@ -484,12 +490,16 @@ Rules that apply to every number, label and colour on the page.
   states are shown, not skipped: a Clear takes as long as the core needs to
   finish its attempt, and a button that sat unchanged for that long would
   read as a click that did nothing. Each button's hover text states only what
-  the server's settled lifecycle snapshot carries: Stop "finish this attempt and exit; a checkpoint
-  is written only if saving is armed" (or "saving is disarmed for this run"
-  after a refusal, or "the viewer does not know whether this core checkpoints"
-  under `--cmd`); Start "start the core; it resumes from its checkpoint if one
-  exists"; Clear, while stopped, "archive this run and create a new
-  zero-knowledge identity; the core stays stopped". A disabled control still
+  the server's settled lifecycle snapshot carries: Stop "Finish this attempt
+  and exit. The agent attempts a checkpoint only when saving is enabled." (or
+  "Finish this attempt and exit. Saving is off for this run." after a refusal,
+  or "Request a stop. The viewer cannot tell whether this command saves
+  experience." under `--cmd`); Start "Start the agent and resume from a
+  compatible checkpoint when available." (or "Start the configured command. The
+  viewer cannot tell whether it saves experience." under `--cmd`); Clear, while
+  stopped, "Archive this run and prepare a fresh agent. It stays stopped." (or
+  "Finish the attempt, archive this run and start a fresh agent." while
+  running). A disabled control still
   says why, so "unavailable here" is distinguishable from "this build has no
   such button". For Start and Clear, a request the server refuses (`⚠ <cmd>
   refused — <why>`) raises a fault pill and control notice banner on the
@@ -732,9 +742,9 @@ What each panel must show. How it draws it is the code's.
   quantity-appropriate nouns (`1 stone`, `2 stones`; mass nouns such as `wood`
   keep their form); crafting means tool ownership.
   The survival duration is the requested duration, not a remaining-time estimate.
-  The header's right side labels world time `current world`, shows steps and the
-  day icon, and says the counter resets when the world restarts. It shows the
-  display state word whenever the display is not live (UX-6).
+  The header's right side labels world time `current world` followed by the
+  display state phrase (UX-6), shows steps and the day icon, and says the
+  counter resets when the world restarts.
   An action strip above the map names the selected action (`Chosen action`,
   `Last action`, `Choice at load`, or `Last at load`), a short contextual
   explanation (`.action-hint`), and quick view controls (`.watch-links`); on
