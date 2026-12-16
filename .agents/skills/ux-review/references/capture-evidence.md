@@ -1,27 +1,33 @@
 # Inspect the rendered change
 
-Use the viewer built from the reviewed checkout, served only by the recipe that
-the Test instructions of `.no-mistakes.yaml` give under "Driving the viewer":
-from an explicitly stopped state, with a child command that cannot be a core.
-That recipe steps no learner and shows the page's text, layout, controls and
-stopped lifecycle, and in a viewer started by it, and in no other, the page's
-Start button may be pressed, which shows the lifecycle and its handling of a
-failed child. Open the page in a clean browser profile (or inspect HTML/SVG/CSS/BMP
-responses directly): the viewer is pure zero-JS server-rendered HTML with strict
-`Content-Security-Policy` (`script-src 'none'`) and holds no client storage.
-One sentence on authorization governs the directions here on starting the viewer
-with a core and on the states that such a run supplies: each only and each never
-about them binds a review whose change's intent states no authorization for that
-run, and where the intent states the owner's authorization
-([running a program](../../../../CONTRIBUTING.md#running-a-program)), exactly
-what that authorization names or points to may be started and the states it
-supplies inspected, and nothing wider.
-It reaches no other rule of the review. Inspect the affected panels, controls
-and lifecycle states against `docs/viewer-ux.md`. For layout changes, check the
-applicable wide/compact geometries; for data changes, inspect the relevant
-populated and missing/fault states. A state that only a core supplies needs a
-start that is not on the closed list: disclose it as not inspected. There is no mandatory capture bundle
-for an unrelated copy or code change.
+Use the viewer built from the reviewed checkout. Follow
+[Running a program](../../../../CONTRIBUTING.md#running-a-program) and
+the Test instructions in [the runbook](../../../../.no-mistakes.yaml).
+The runbook owns the exact commands and required checks.
+
+**Default inspection.** Follow “Driving the viewer” with its explicitly
+stopped state, fresh directory and `--cmd false`. The only child Start can
+launch is `false`. Inspect the initial page, the failed start and the end of
+automatic retries when the runbook requires them. Without owner authorization,
+leave states requiring a real core uninspected and report that limit.
+
+**Additional live inspection.** For design work outside Band-1 PR validation,
+first identify the rendering question that source inspection cannot settle.
+Check the owner's authorization recorded in the change's intent before
+starting a core, pressing Start with a real child or using earlier material.
+Only the specific runs and actions covered there are permitted. Follow the
+runbook's path checks and memory admission. Use fresh temporary directories
+outside the checkout unless the owner specifies another location. Protect
+existing runs. Respect the authorized stop condition, request cooperative
+shutdown and confirm the outcome. Reuse an authorized capture for layout
+questions it can already answer. Never manufacture telemetry.
+
+In either case, use a fresh browser profile and inspect the relevant panels,
+controls and lifecycle states against `docs/viewer-ux.md`. Check the desktop
+and compact views, with the affected disclosures open as well as closed.
+For an authorized populated view, check which information follows the selected
+frame, which stays current and how the page explains missing data. Identify
+the states actually seen. A visual inspection establishes no learning result.
 
 Use supported browser tools. Read DOM values/styles alongside pixels when they
 resolve the question. Derive contrast from actual colors and inspect font sizes,
