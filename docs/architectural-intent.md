@@ -65,9 +65,9 @@ Both externally pushed verified releases (Phase 3) and future autonomous recursi
 
 ## Boundary between owner intent and derived design
 
-- **Owned by the owner:** The four foundational commitments above, any changes to [the mission contract](mission-contract.md) or the owner-confirmed Regime-2 operational lifecycle contract, admission of new `Departure` entries, Grade-3 knowledge-loss epoch transitions, and Epochal Baseline promotions.
+- **Owned by the owner:** The four foundational commitments above, any weakening or mission-fork changes to [the mission contract](mission-contract.md) or the owner-confirmed Regime-2 operational lifecycle contract, Grade-3 knowledge-loss epoch transitions, and Epochal Baseline promotions (following [ADR-0013](adr/0013-radical-governance-simplification.md)'s permanent two-rule human floor; non-weakening specification refinements and new `Departure` entries clear through `./scripts/gate.sh` and fresh-session Referee review per [the review protocol](review-protocol.md#which-review-a-pull-request-gets)).
 - **Delegated engineering design (decided on the owner's behalf, documented in [the architectural foundation](architecture-foundation.md)):** Specific Lake package decompositions (*acorn-contracts-exec*, *acorn-contracts-verif*, *acorn-worlds*, *acorn-primitives*, *acorn-baseline*), internal coarse seam boundaries, compiler attribute recipes, triage funnel stages, and build/cache mechanics — all subject to the commitments above and revisable by the owner.
 
 Open: Phase 3.1 formalization of Commitment 3's Regime-2 operational lifecycle contract in `lean-intent` with blind cross-model formalization comparison (`#330`).
 
-Sources: [PR #333](https://github.com/rbeauchamp/acorn/pull/333#pullrequestreview-6006264562); [the mission contract](mission-contract.md); [ADR-0005](adr/0005-rung-1-withdrawal-and-frame-1-retirement.md); [ADR-0006](adr/0006-four-layer-federated-architecture-and-frozen-v0-comparator.md); [the roadmap](roadmap.md).
+Sources: [PR #333](https://github.com/rbeauchamp/acorn/pull/333#pullrequestreview-6006264562); [the mission contract](mission-contract.md); [ADR-0005](adr/0005-rung-1-withdrawal-and-frame-1-retirement.md); [ADR-0006](adr/0006-four-layer-federated-architecture-and-frozen-v0-comparator.md); [ADR-0013](adr/0013-radical-governance-simplification.md); [the roadmap](roadmap.md).

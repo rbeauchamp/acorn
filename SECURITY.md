@@ -31,7 +31,7 @@ Run the viewer on loopback and keep its run directory accessible only to the loc
 
 | Category | Examples |
 |---|---|
-| **In scope: trusted-base soundness and gate bypasses** | Any flaw in the paths listed in [CODEOWNERS](.github/CODEOWNERS) that could allow unproved, unreviewed, or forbidden code (such as `sorry`, custom axioms, `unsafe` or `partial` definitions in governed modules, or JavaScript) to pass `./scripts/gate.sh`. |
+| **In scope: trusted-base soundness and gate bypasses** | Any flaw in Acorn's verification gates, checkers, trust boundaries, build/lint configurations, or Layer-0 contracts (see [the review protocol](docs/review-protocol.md#which-review-a-pull-request-gets) and [verification](docs/verification.md)) that could allow unproved, unreviewed, or forbidden code (such as `sorry`, custom axioms, `unsafe` or `partial` definitions in governed modules, or JavaScript) to pass `./scripts/gate.sh`. |
 | **In scope: local security boundaries** | Viewer, launcher (`scripts/start.sh`), host, or native `lean/os/checkpoint-sync.c` defects that cross the local loopback or operator filesystem boundary. |
 | **In scope: CI and supply-chain integrity** | Workflow, provisioning, or manifest-admission defects in `.github/workflows/` or `scripts/`. |
 | **Out of scope: operator-authorized local actions** | Behavior that occurs strictly within an operator's own privilege boundary (for example, operator-supplied commands running with the operator's permissions). |
