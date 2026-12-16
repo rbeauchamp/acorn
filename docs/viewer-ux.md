@@ -950,8 +950,8 @@ What each panel must show. How it draws it is the code's.
   family tables inside `#research` follow the newest capture and report
   lifetime success (`suc/att`), success rate, steps per attempt, and total
   steps per success by goal family alongside occupied multiresolution cycle
-  buckets — cycles one to eight exact, later buckets labelled by their
-  logarithmic range (`9–16` up to `2049+`) — while explicitly noting that
+  buckets — cycles `1`–`8` exact, singleton `9`, logarithmic ranges `10–11`
+  through `72–135`, and `136+` for the top bucket — while explicitly noting that
   reward per family is unavailable in the retained view.
 - **UX-40 · Resources.** Readings name their scope. The core reports
   agent-update and environment-transition microseconds from the selected
