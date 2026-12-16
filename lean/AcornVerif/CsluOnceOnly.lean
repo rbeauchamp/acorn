@@ -1089,4 +1089,8 @@ theorem csluWireFactory_perceiving_foundation :
     AcornVerif.V2.CsluFoundation.CsluPerceivingFoundationCertified :=
   AcornVerif.V2.CsluFoundation.csluWireFactory_perceiving_foundation_certified
 
+theorem csluWireFactory_stream_foundation :
+    AcornVerif.V2.CsluFoundation.CsluStreamFoundationCertified :=
+  AcornVerif.V2.CsluFoundation.csluWireFactory_stream_foundation_certified
+
 end AcornVerif.CsluOnceOnly
