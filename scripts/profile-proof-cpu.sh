@@ -9,7 +9,7 @@
 # and runs both a CI Warm-Cone Preflight via scripts/ci-packages.sh (to warn
 # locally on DIRTY=ALL or warm excluded_modules exceeding verify.yml's
 # single-stage threshold) and an offline Aggregate Cold-Budget Preflight
-# estimating cumulative 5-stage cold verification partition and compute
+# estimating cumulative 6-stage cold verification partition and compute
 # headroom from workspace inventory and profiled module CPU. Strictly read-only
 # on tracked sources and obeys Acorn's zero-run discipline (never invokes
 # Agent.act or any learner binary).
@@ -28,7 +28,7 @@ unused or duplicate direct imports for touched .lean modules under lean/ and
 packages/*/, print a CI Warm-Cone Preflight summary via scripts/ci-packages.sh
 (flagging DIRTY=ALL or excluded_modules exceeding the shared hosted single-stage
 threshold), and print an offline Aggregate Cold-Budget Preflight estimating
-cumulative 5-stage cold verification partition and compute headroom.
+cumulative 6-stage cold verification partition and compute headroom.
 
 Options:
   --base <ref>               Base Git ref for diff discovery (default: origin/main)
@@ -586,13 +586,21 @@ is_hot_ordinary_lean_path() {
 }
 
 # Partition active hot modules into post-Stage-1 verification stages
-# (build-verif-part 1..3 4 + final verify.sh) vs Stage-1 build-executing.
+# (build-verif-part 1..4 5 + final verify.sh) vs Stage-1 build-executing.
 is_verification_stage_path() {
   case "$1" in
     lean/AcornVerif.lean|lean/AcornVerif/*|\
     packages/acorn-contracts-verif/*|\
+    lean/AcornTools.lean|\
     lean/AcornTools/AxiomPins.lean|lean/AcornTools/AxiomPins/*|\
-    lean/AcornTools/*SelfCheck*.lean)
+    lean/AcornTools/Native.lean|lean/AcornTools/Native/*|\
+    lean/AcornTools/Corpus/Audit.lean|lean/AcornTools/Corpus/Codeowners.lean|\
+    lean/AcornTools/Corpus/Documents.lean|lean/AcornTools/Corpus/Hygiene.lean|\
+    lean/AcornTools/Corpus/Main.lean|lean/AcornTools/Corpus/Pins.lean|\
+    lean/AcornTools/Corpus/Studies.lean|lean/AcornTools/Corpus/StudiesSelfCheck.lean|\
+    lean/AcornTools/OwnershipAudit.lean|lean/AcornTools/Theorems.lean|\
+    lean/AcornTools/TheoremCount.lean|lean/AcornTools/Intent.lean|\
+    lean/AcornTools/Frame.lean|lean/AcornTools/*SelfCheck*.lean)
       return 0 ;;
     *)
       return 1 ;;
@@ -681,17 +689,17 @@ run_ci_warm_cone_preflight() {
     if [[ -z "$trigger_reason" && -s "$dirty_err" ]]; then
       trigger_reason=$(awk 'NR == 1 { sub(/^ci-packages:[[:space:]]*/, ""); print }' "$dirty_err")
     fi
-    printf '  Status: DIRTY=ALL (cold 5-stage build; skips acorn-main-base restore)\n'
+    printf '  Status: DIRTY=ALL (cold 6-stage build; skips acorn-main-base restore)\n'
     if [[ -n "$trigger_reason" ]]; then
       printf '  Reason: %s\n' "$trigger_reason"
     fi
     printf '  Invalidated pre-existing downstream modules: ALL (full cold rebuild)\n'
     printf '  Aggregate profiled local user CPU: total_user_s=%s\n' "$cpu_summary_str"
     if [[ -n "$trigger_reason" ]]; then
-      printf '  - [CI-CONE-WARN] DIRTY=ALL (%s): hosted CI will skip acorn-main-base restore and run a cold 5-stage build (build-executing + build-verif-part 1..3 4 + verify.sh; 1320s cold compute ceiling, 360s hard limit per stage). Isolate build/script/manifest edits from large proof additions when possible.\n' \
+      printf '  - [CI-CONE-WARN] DIRTY=ALL (%s): hosted CI will skip acorn-main-base restore and run a cold 6-stage build (build-executing + build-verif-part 1..4 5 + verify.sh; 1320s cold compute ceiling, 360s hard limit per stage). Isolate build/script/manifest edits from large proof additions when possible.\n' \
         "$trigger_reason" >> "$warnings_file"
     else
-      printf '  - [CI-CONE-WARN] DIRTY=ALL: hosted CI will skip acorn-main-base restore and run a cold 5-stage build (build-executing + build-verif-part 1..3 4 + verify.sh; 1320s cold compute ceiling, 360s hard limit per stage). Isolate build/script/manifest edits from large proof additions when possible.\n' \
+      printf '  - [CI-CONE-WARN] DIRTY=ALL: hosted CI will skip acorn-main-base restore and run a cold 6-stage build (build-executing + build-verif-part 1..4 5 + verify.sh; 1320s cold compute ceiling, 360s hard limit per stage). Isolate build/script/manifest edits from large proof additions when possible.\n' \
         >> "$warnings_file"
     fi
   else
@@ -732,7 +740,7 @@ run_ci_warm_cone_preflight() {
       fi
       printf '  Invalidated pre-existing downstream modules: ALL (full cold rebuild)\n'
       printf '  Aggregate profiled local user CPU: total_user_s=%s\n' "$cpu_summary_str"
-      printf '  - [CI-CONE-WARN] Provenance exclusion closure failed (%s); hosted CI restore-main-base would fall back to a cold 5-stage build.\n' \
+      printf '  - [CI-CONE-WARN] Provenance exclusion closure failed (%s); hosted CI restore-main-base would fall back to a cold 6-stage build.\n' \
         "${prov_reason:-exit $prov_rc}" >> "$warnings_file"
     else
       local exclude_mods="$scratch_dir/exclude_mods.txt"
@@ -857,11 +865,11 @@ run_ci_warm_cone_preflight() {
 
 # Offline Rung-2 structural Cold-Budget Preflight: combines live active hot
 # workspace inventory with observed local user CPU of profiled modules to
-# estimate cumulative 5-stage Cold Verification (1 build-executing + 4
-# Kahn-topological verification partitions) headroom on 4-vCPU hosted Azure
+# estimate cumulative 6-stage Cold Verification (1 build-executing + 5
+# layered Kahn-topological depth-weighted verification partitions) headroom on 4-vCPU hosted Azure
 # runners without network access or weakening any gate check.
 run_cold_budget_preflight() {
-  local cold_verif_parts=4
+  local cold_verif_parts=5
   local cold_stage_hard_s=360
   local cold_stage_warn_s=305
   local cold_compute_hard_s=1320
@@ -1052,7 +1060,7 @@ run_cold_budget_preflight() {
   vu_fmt=$(LC_ALL=C awk -v u="$profiled_verif_user_s" 'BEGIN { printf "%.2f", u + 0 }')
   eu_fmt=$(LC_ALL=C awk -v u="$profiled_exec_user_s" 'BEGIN { printf "%.2f", u + 0 }')
 
-  printf '\nCold-Budget Preflight (offline 5-stage 4-vCPU hosted Azure estimate; advisory):\n'
+  printf '\nCold-Budget Preflight (offline 6-stage 4-vCPU hosted Azure estimate; advisory):\n'
   printf '  Workspace hot inventory: %s executing + %s verification modules (%s) across 1 + %s Kahn-topological stages\n' \
     "$repo_exec_mods" "$repo_verif_mods" "$delta_display" "$cold_verif_parts"
   if [[ "$no_cpu" == 1 ]]; then
@@ -1076,7 +1084,7 @@ run_cold_budget_preflight() {
     printf '  Estimated Cold Verification (%s partitions): ~%ss est. total CPU | avg partition ~%ss wall (%s) | peak concentrated partition ~%ss wall / %ss hard (warn >= %ss; %s)\n' \
       "$cold_verif_parts" "$est_tot_verif_cpu" "$est_avg_part_wall" "$avg_st" "$est_peak_part_wall" "$cold_stage_hard_s" "$cold_stage_warn_s" "$peak_st"
   fi
-  printf '  Estimated 5-stage cold compute total: ~%ss wall / %ss hard (warn >= %ss) [status: %s]\n' \
+  printf '  Estimated 6-stage cold compute total: ~%ss wall / %ss hard (warn >= %ss) [status: %s]\n' \
     "$est_agg_wall" "$cold_compute_hard_s" "$cold_compute_warn_s" "$overall_st"
 
   if [[ "$s1_st" == 'ALERT' ]]; then
@@ -1103,16 +1111,16 @@ run_cold_budget_preflight() {
       printf '  - [COLD-BUDGET-WARN] Profiled verification modules (%s mod(s), ~%ss est. hosted CPU) could push a single Kahn partition to ~%ss wall (>= %ss 85%% headroom target / %ss SIGKILL) if co-located in one partition.\n' \
         "$profiled_verif_count" "$est_pv_cpu" "$est_peak_part_wall" "$cold_stage_warn_s" "$cold_stage_hard_s" >> "$warnings_file"
     elif [[ "$delta_cpu_flag" == 1 ]]; then
-      printf '  - [COLD-BUDGET-WARN] Profiled verification modules add ~%ss est. hosted CPU (>= %ss single-PR delta threshold across %s mod(s)); stacking multiple PRs of this size will exhaust 5-stage cold verification headroom.\n' \
+      printf '  - [COLD-BUDGET-WARN] Profiled verification modules add ~%ss est. hosted CPU (>= %ss single-PR delta threshold across %s mod(s)); stacking multiple PRs of this size will exhaust 6-stage cold verification headroom.\n' \
         "$est_pv_cpu" "$cold_delta_cpu_warn_s" "$profiled_verif_count" >> "$warnings_file"
     fi
   fi
 
   if [[ "$agg_st" == 'ALERT' ]]; then
-    printf '  - [COLD-BUDGET-ALERT] Estimated 5-stage cold compute total (~%ss) reaches/exceeds hosted CI cold compute ceiling (%ss; ~%ss est. verification CPU across %s modules). Compress proof architecture before adding further proof stacks.\n' \
+    printf '  - [COLD-BUDGET-ALERT] Estimated 6-stage cold compute total (~%ss) reaches/exceeds hosted CI cold compute ceiling (%ss; ~%ss est. verification CPU across %s modules). Compress proof architecture before adding further proof stacks.\n' \
       "$est_agg_wall" "$cold_compute_hard_s" "$est_tot_verif_cpu" "$repo_verif_mods" >> "$warnings_file"
   elif [[ "$agg_st" == 'WARN' ]]; then
-    printf '  - [COLD-BUDGET-WARN] Estimated 5-stage cold compute total (~%ss) exceeds 85%% of hosted CI cold compute ceiling (%ss / %ss; ~%ss est. verification CPU across %s modules).\n' \
+    printf '  - [COLD-BUDGET-WARN] Estimated 6-stage cold compute total (~%ss) exceeds 85%% of hosted CI cold compute ceiling (%ss / %ss; ~%ss est. verification CPU across %s modules).\n' \
       "$est_agg_wall" "$cold_compute_warn_s" "$cold_compute_hard_s" "$est_tot_verif_cpu" "$repo_verif_mods" >> "$warnings_file"
   fi
 
