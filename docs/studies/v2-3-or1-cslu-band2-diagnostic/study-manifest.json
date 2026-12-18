@@ -100,8 +100,8 @@
       },
       "steps_per_seed": 200000,
       "probed_targets": [
-        "OR-1 (#17 / #464): out-of-sample delayed-cue memory clearance by composed v2.3-or1-cslu (acc_J >= 0.60, acc_J(12) >= 0.55, rho_plast >= 0.70, decisively beating frozen non-recurrent v0 on both acc_J and cumulative reward)",
-        "exact zero-divergence compiled parity against standalone cslu alongside fail-closed B2 zero-leakage control on non-recurrent v0 (acc_J < 0.60)"
+        "OR-1 (#17 / #464): out-of-sample delayed-cue memory clearance by composed v2.3-or1-cslu (acc_J >= 0.60, acc_J(12) >= 0.55, rho_plast >= 0.70, decisively beating frozen v0 on both acc_J and cumulative reward)",
+        "exact zero-divergence compiled parity against standalone cslu alongside unconditional fail-closed driver B2 cue-omission verification and empirical historical-chance v0 anomaly audit (acc_J < 0.60)"
       ]
     },
     {
