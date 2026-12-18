@@ -227,9 +227,10 @@ then selects every active (non-archive), non-deferred tracked module and
 executable (excluding frozen *AcornRung1Archive* and deferred host-app targets),
 finishing the remaining active proof library, Stage-2-only audit executables
 and self-checks, and non-deferred axiom pins while running all compiled audits
-and reusing outputs only where Lake's traces match. Warm large-cone hosted runs (`> 60` excluded modules) run
-the two-stage path (`build-executing` then `./scripts/verify.sh`), and small
-warm cones (`<= 60`) run single-stage `./scripts/verify.sh`. So in the gate
+and reusing outputs only where Lake's traces match. Warm large-cone hosted runs (`> 60` excluded modules) share
+the bounded six-stage path (`build-executing`, `build-verif-part 1..4 5`, and
+`./scripts/verify.sh`), and small warm cones (`<= 60`) run single-stage
+`./scripts/verify.sh`. So in the gate
 the cold build and the checks no longer share one deadline. Reuse Lake's
 source/toolchain-validated configuration trace and batch independent source
 hashes while checking every result's filename and digest. Neither mechanism

@@ -27,12 +27,15 @@ name: Publish CI Packages
 #      first-parent ancestor window (up to 5 commits starting at HEAD^1) for a
 #      non-DIRTY=ALL diff, restores that nearest verified ancestor under a
 #      300-second hard limit (failing closed on non-zero exit, and excluding
-#      the diff's dirty cone and NativeApp.Build's reverse-import closure)
-#      before running both unloosened verify.sh stages; falls back to a full
-#      bounded 6-stage cold build (build-executing, build-verif-part 1 5,
-#      2 5, 3 5, 4 5, and full ./scripts/verify.sh, each strictly <= 360 s SIGKILL)
-#      when acorn-mathlib-cone changed, no verified ancestor base is
-#      available, or the diff is DIRTY=ALL. Contains strictly
+#      the diff's dirty cone and NativeApp.Build's reverse-import closure),
+#      then runs complete single-stage ./scripts/verify.sh (strictly <= 360 s
+#      SIGKILL) when excluded_modules <= warm-single-stage-max-excluded (60)
+#      or the bounded 6-stage sequence (build-executing, build-verif-part 1 5,
+#      2 5, 3 5, 4 5, and full ./scripts/verify.sh, each strictly <= 360 s
+#      SIGKILL) when excluded_modules > warm-single-stage-max-excluded or is
+#      missing/invalid, or on cold builds when acorn-mathlib-cone changed, no
+#      verified ancestor base is available, or the diff is DIRTY=ALL. Contains
+#      strictly
 #      lean/.lake/build/{lib/lean,ir} and present packages/*/.lake/build/{lib/lean,ir}
 #      compressed with zstd -3 (no bin/, no *.rsp, no native-provenance.txt,
 #      no native-build-identity.txt, no native-source-inventory.txt) and
@@ -330,7 +333,10 @@ jobs:
           parent_sha=$(git --no-optional-locks rev-parse --verify 'HEAD^1^{commit}' 2>/dev/null || true)
           if [[ ! "$parent_sha" =~ ^[0-9a-f]{40}$ ]]; then
             echo 'publish-ci-packages: no parent commit for HEAD; proceeding with cold build'
-            echo 'parent_restored=false' >> "$GITHUB_OUTPUT"
+            {
+              echo 'parent_restored=false'
+              echo 'parent_excluded_modules='
+            } >> "$GITHUB_OUTPUT"
             exit 0
           fi
           max_ancestors=$(./scripts/ci-packages.sh main-base-max-ancestors)
@@ -354,22 +360,32 @@ jobs:
           fi
           restored_line=''
           restored_sha=''
+          restored_excluded=''
+          restored_re='for base ([0-9a-f]{40}) \(restored [1-9][0-9]* files, excluded ([0-9]+) modules /'
           if ! grep -Fq 'DIRTY=ALL' "$log_file" &&
              ! grep -Fq 'dirty cone is ALL' "$log_file" &&
              restored_line=$(grep -Em1 '^ci-packages: restored acorn-main-base@sha256:[0-9a-f]{64} for base [0-9a-f]{40} \(restored [1-9][0-9]* files, excluded [0-9]+ modules / [0-9]+ staged files, mtime UTC [0-9]{12}\.[0-9]{2}\)$' "$log_file"); then
-            if [[ "$restored_line" =~ for\ base\ ([0-9a-f]{40}) ]] &&
-               grep -Fxq "${BASH_REMATCH[1]}" <<< "$allowed_parents"; then
-              restored_sha="${BASH_REMATCH[1]}"
+            if [[ ! "$restored_line" =~ $restored_re ]]; then
+              echo "::error::Failed to parse base SHA and excluded module count from restore-main-base output: ${restored_line}"
+              exit 1
+            fi
+            restored_sha="${BASH_REMATCH[1]}"
+            restored_excluded="${BASH_REMATCH[2]}"
+            if grep -Fxq "$restored_sha" <<< "$allowed_parents"; then
               {
                 echo 'parent_restored=true'
                 echo "parent_sha=$restored_sha"
+                echo "parent_excluded_modules=$restored_excluded"
               } >> "$GITHUB_OUTPUT"
             else
               echo "::error::restore-main-base restored commit outside bounded first-parent window of ${parent_sha}: ${restored_line}"
               exit 1
             fi
           else
-            echo 'parent_restored=false' >> "$GITHUB_OUTPUT"
+            {
+              echo 'parent_restored=false'
+              echo 'parent_excluded_modules='
+            } >> "$GITHUB_OUTPUT"
           fi
 
       - name: Build verified Acorn main-base artifacts
@@ -377,14 +393,26 @@ jobs:
         timeout-minutes: 28
         env:
           ACORN_PARENT_RESTORED: ${{ steps.restore_parent_base.outputs.parent_restored }}
+          ACORN_PARENT_EXCLUDED_MODULES: ${{ steps.restore_parent_base.outputs.parent_excluded_modules }}
         run: |
           set -euo pipefail
-          if [[ "${ACORN_PARENT_RESTORED:-}" == 'true' ]]; then
-            echo 'publish-ci-packages: verified ancestor acorn-main-base restored (warm build); running 2-stage verify.sh (360s hard limit each)'
-            ./scripts/verify.sh build-executing
+          warm_single_stage_max=$(./scripts/ci-packages.sh warm-single-stage-max-excluded)
+          if [[ ! "$warm_single_stage_max" =~ ^[1-9][0-9]*$ ]]; then
+            echo "::error::Invalid warm single-stage excluded-module threshold from scripts/ci-packages.sh: ${warm_single_stage_max}"
+            exit 1
+          fi
+          if [[ "${ACORN_PARENT_RESTORED:-}" == 'true' && "${ACORN_PARENT_EXCLUDED_MODULES:-}" =~ ^[0-9]+$ ]] &&
+             (( 10#${ACORN_PARENT_EXCLUDED_MODULES} <= 10#$warm_single_stage_max )); then
+            echo "publish-ci-packages: verified ancestor acorn-main-base restored with ${ACORN_PARENT_EXCLUDED_MODULES} excluded modules (<= ${warm_single_stage_max}); running complete single-stage ./scripts/verify.sh (360s hard limit)"
             ./scripts/verify.sh
           else
-            echo 'publish-ci-packages: cold main-base build (parent_restored=false); running bounded 6-stage verify.sh (360s hard limit each)'
+            if [[ "${ACORN_PARENT_RESTORED:-}" == 'true' && "${ACORN_PARENT_EXCLUDED_MODULES:-}" =~ ^[0-9]+$ ]]; then
+              echo "publish-ci-packages: verified ancestor acorn-main-base restored with ${ACORN_PARENT_EXCLUDED_MODULES} excluded modules (> ${warm_single_stage_max}); running bounded 6-stage verify.sh (360s hard limit each)"
+            elif [[ "${ACORN_PARENT_RESTORED:-}" == 'true' ]]; then
+              echo "publish-ci-packages: verified ancestor acorn-main-base restored with missing/invalid excluded module count ('${ACORN_PARENT_EXCLUDED_MODULES:-}'); falling back to bounded 6-stage verify.sh (360s hard limit each)"
+            else
+              echo "publish-ci-packages: cold main-base build (parent_restored=${ACORN_PARENT_RESTORED:-false}); running bounded 6-stage verify.sh (360s hard limit each)"
+            fi
             ./scripts/verify.sh build-executing
             ./scripts/verify.sh build-verif-part 1 5
             ./scripts/verify.sh build-verif-part 2 5

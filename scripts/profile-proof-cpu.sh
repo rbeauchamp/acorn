@@ -828,7 +828,7 @@ run_ci_warm_cone_preflight() {
         dirty_none_tag='; DIRTY=NONE'
       fi
       if (( excluded_count > warm_single_stage_max )); then
-        printf '  Status: TWO-STAGE CLIFF | excluded_modules=%s (> %s single-stage threshold%s)\n' \
+        printf '  Status: SIX-STAGE CLIFF | excluded_modules=%s (> %s single-stage threshold%s)\n' \
           "$excluded_count" "$warm_single_stage_max" "$dirty_none_tag"
       else
         printf '  Status: warm single-stage | excluded_modules=%s (<= %s single-stage threshold%s)\n' \
@@ -864,7 +864,7 @@ run_ci_warm_cone_preflight() {
       printf '  Aggregate profiled local user CPU: total_user_s=%s\n' "$cpu_summary_str"
 
       if (( excluded_count > warm_single_stage_max )); then
-        printf '  - [CI-CONE-WARN] excluded_modules=%s exceeds .github/workflows/verify.yml single-stage threshold (<= %s via scripts/ci-packages.sh), flipping hosted CI Phase 1 to two-stage (build-executing + full verify.sh; 540s warm two-stage compute ceiling vs 360s single-stage) and invalidating %s pre-existing downstream module(s). Consider splitting lower-layer packages/ or shared edits from new AcornVerif/ modules into a 2-PR stack before gating.\n' \
+        printf '  - [CI-CONE-WARN] excluded_modules=%s exceeds .github/workflows/verify.yml single-stage threshold (<= %s via scripts/ci-packages.sh), flipping hosted CI Phase 1 to bounded six-stage (build-executing + build-verif-part 1..4 5 + full verify.sh; 1320s warm six-stage compute ceiling vs 360s single-stage, 360s hard limit per stage) and invalidating %s pre-existing downstream module(s). Consider splitting lower-layer packages/ or shared edits from new AcornVerif/ modules into a 2-PR stack before gating.\n' \
           "$excluded_count" "$warm_single_stage_max" "$invalidated_count" >> "$warnings_file"
       fi
     fi
