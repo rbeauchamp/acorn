@@ -386,11 +386,13 @@ instance : CostSite R2A2CapSite where
 @[expose] def tokenHash (word : Features.SensorWord) : UInt64 :=
   Acorn.Rng.mix64 (word.channel ^^^ Acorn.Rng.mix64 (word.value + 0x517cc1b727220a95))
 
-@[expose] def tokenContribution64 (word : Features.SensorWord) : Binary64 :=
-  let h := tokenHash word
-  let signBit := (h &&& 1) <<< 63
-  let levelBits := ((h >>> 1) &&& 0xff) <<< 44
+@[expose, inline] def tokenContribution64OfHash (h : UInt64) : Binary64 :=
+  let signBit := ((h >>> 32) &&& 1) <<< 63
+  let levelBits := ((h >>> 33) &&& 0xff) <<< 44
   ⟨signBit ||| 0x3fe0000000000000 ||| levelBits⟩
+
+@[expose] def tokenContribution64 (word : Features.SensorWord) : Binary64 :=
+  tokenContribution64OfHash (tokenHash word)
 
 @[expose] def narrowTanh64 (x : Binary64) : Binary32 :=
   (Bounded32.project Acorn.Poly.unitSigned (Conversion.narrow (PortableTrig.tanhWide64 x))).value
