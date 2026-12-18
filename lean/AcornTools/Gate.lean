@@ -179,8 +179,20 @@ def localWorkspaceModules (keep : Lean.Name → Bool)
   else
     return execOut
 
+@[expose] def isStage1ToolRoot (name : Lean.Name) : Bool :=
+  AcornModuleInventory.nameEq name `Bootstrap ||
+    AcornModuleInventory.nameEq name `AcornTools.Gate ||
+    AcornModuleInventory.nameEq name `AcornTools.Boundary.Main
+
+@[expose] def isStage1CoreExecutable (entry : String × Lean.Name) : Bool :=
+  AcornOwnership.isCoreExecutable entry &&
+    (!AcornModuleInventory.isToolingModule entry.2 || isStage1ToolRoot entry.2)
+
+@[expose] def isStage2ToolExecutable (entry : String × Lean.Name) : Bool :=
+  AcornOwnership.isCoreExecutable entry && !isStage1CoreExecutable entry
+
 @[expose] def stage1ToolRoots : List Lean.Name :=
-  `Bootstrap :: (AcornOwnership.executables.filter AcornOwnership.isCoreExecutable).toList.map Prod.snd
+  `Bootstrap :: (AcornOwnership.executables.filter isStage1CoreExecutable).toList.map Prod.snd
 
 @[expose] def isStage1RootModule (isStage1Tool : Lean.Name → Bool) (name : Lean.Name) : Bool :=
   !AcornModuleInventory.isDeferredHostAppModule name &&
@@ -241,50 +253,90 @@ def localWorkspaceModules (keep : Lean.Name → Bool)
     (edges : List (Lean.Name × List Lean.Name)) : List (Lean.Name × List Lean.Name) :=
   nodes.map fun u => (u, depsInSet edges nodes u)
 
-@[expose] def pickReady :
+@[expose] def partitionReady :
     List (Lean.Name × List Lean.Name) →
-      Option (Lean.Name × List (Lean.Name × List Lean.Name))
-  | [] => none
-  | (u, []) :: rest => some (u, rest)
-  | entry :: rest =>
-    match pickReady rest with
-    | none => none
-    | some (u, rest') => some (u, entry :: rest')
+      List Lean.Name × List (Lean.Name × List Lean.Name)
+  | [] => ([], [])
+  | (u, []) :: rest =>
+    let (ready, waiting) := partitionReady rest
+    (u :: ready, waiting)
+  | (u, d :: ds) :: rest =>
+    let (ready, waiting) := partitionReady rest
+    (ready, (u, d :: ds) :: waiting)
 
-@[expose] def removeDep (u : Lean.Name) (rem : List (Lean.Name × List Lean.Name)) :
+@[expose] def removeDeps (done : List Lean.Name) (rem : List (Lean.Name × List Lean.Name)) :
     List (Lean.Name × List Lean.Name) :=
-  rem.map fun (v, ds) => (v, ds.filter fun d => !AcornModuleInventory.nameEq d u)
+  rem.map fun (v, ds) => (v, ds.filter fun d => !nameInList done d)
 
-@[expose] def kahnLoop :
-    Nat → List (Lean.Name × List Lean.Name) → List Lean.Name → Except String (List Lean.Name)
-  | _, [], acc => .ok acc.reverse
-  | 0, _, _ => .error "build-verif-part: Kahn topological sort fuel exhausted"
-  | fuel + 1, rem, acc =>
-    match pickReady rem with
-    | none =>
+@[expose] def kahnLayerLoop :
+    Nat → Nat → List (Lean.Name × List Lean.Name) → List (Lean.Name × Nat) →
+      Except String (List (Lean.Name × Nat))
+  | _, _, [], acc => .ok acc.reverse
+  | 0, _, _, _ => .error "build-verif-part: Kahn topological sort fuel exhausted"
+  | fuel + 1, wave, rem, acc =>
+    let (ready, waiting) := partitionReady rem
+    if ready.isEmpty then
       let cycleNodes := String.intercalate ", " (rem.map fun p => toString p.1)
       .error s!"build-verif-part: dependency cycle among verification modules ({rem.length}): {cycleNodes}"
-    | some (u, rest) =>
-      kahnLoop fuel (removeDep u rest) (u :: acc)
+    else
+      let tagged := ready.map fun u => (u, wave)
+      kahnLayerLoop fuel (wave + 1) (removeDeps ready waiting) (tagged.reverse ++ acc)
+
+def kahnTopoSortLayered (verifModules : List Lean.Name)
+    (edges : List (Lean.Name × List Lean.Name)) : Except String (List (Lean.Name × Nat)) :=
+  let nodes := AcornOwnershipAudit.sortDedupNames verifModules
+  kahnLayerLoop nodes.length 0 (kahnInit nodes edges) []
 
 def kahnTopoSort (verifModules : List Lean.Name)
     (edges : List (Lean.Name × List Lean.Name)) : Except String (List Lean.Name) :=
-  let nodes := AcornOwnershipAudit.sortDedupNames verifModules
-  kahnLoop nodes.length (kahnInit nodes edges) []
+  (kahnTopoSortLayered verifModules edges).map (·.map Prod.fst)
 
-@[expose] def verifPrefixCount (total k n : Nat) : Nat :=
-  (total * k) / n
+@[expose] def verifBaseWeight : Nat := 8
 
-@[expose] def verifPrefixSlice (order : List Lean.Name) (k n : Nat) : List Lean.Name :=
-  order.take (verifPrefixCount order.length k n)
+@[expose] def verifModuleWeight (depth : Nat) : Nat :=
+  depth + verifBaseWeight
 
-@[expose] def verifPartSlice (order : List Lean.Name) (k n : Nat) : List Lean.Name :=
-  let lo := verifPrefixCount order.length (k - 1) n
-  let hi := verifPrefixCount order.length k n
-  (order.drop lo).take (hi - lo)
+@[expose] def sumWeights : List Nat → Nat
+  | [] => 0
+  | w :: ws => w + sumWeights ws
 
-@[expose] def verifAllPartSlices (order : List Lean.Name) (n : Nat) : List (List Lean.Name) :=
-  (List.range n).map fun i => verifPartSlice order (i + 1) n
+@[expose] def prefixIndexForTargetAux : List Nat → Nat → Nat → Nat → Nat
+  | [], _, _, idx => idx
+  | w :: ws, target, acc, idx =>
+    let acc' := acc + w
+    let idx' := idx + 1
+    if target ≤ acc' then idx'
+    else prefixIndexForTargetAux ws target acc' idx'
+
+@[expose] def prefixIndexForTarget (weights : List Nat) (target : Nat) : Nat :=
+  if target == 0 then 0
+  else prefixIndexForTargetAux weights target 0 0
+
+@[expose] def verifWeightedPrefixCount (weights : List Nat) (k n : Nat) : Nat :=
+  if k == 0 then 0
+  else if n ≤ k then weights.length
+  else
+    let total := weights.length
+    let raw := prefixIndexForTarget weights ((sumWeights weights * k) / n)
+    if total < n then min raw total
+    else max k (min raw (total - (n - k)))
+
+@[expose] def verifLayeredWeights (layered : List (Lean.Name × Nat)) : List Nat :=
+  layered.map fun p => verifModuleWeight p.2
+
+@[expose] def verifPrefixCount (layered : List (Lean.Name × Nat)) (k n : Nat) : Nat :=
+  verifWeightedPrefixCount (verifLayeredWeights layered) k n
+
+@[expose] def verifPrefixSlice (layered : List (Lean.Name × Nat)) (k n : Nat) : List Lean.Name :=
+  (layered.map Prod.fst).take (verifPrefixCount layered k n)
+
+@[expose] def verifPartSlice (layered : List (Lean.Name × Nat)) (k n : Nat) : List Lean.Name :=
+  let lo := verifPrefixCount layered (k - 1) n
+  let hi := verifPrefixCount layered k n
+  ((layered.map Prod.fst).drop lo).take (hi - lo)
+
+@[expose] def verifAllPartSlices (layered : List (Lean.Name × Nat)) (n : Nat) : List (List Lean.Name) :=
+  (List.range n).map fun i => verifPartSlice layered (i + 1) n
 
 private def seedReachableRoots (nodes : Array Lean.Name) (roots : List Lean.Name) :
     List Nat × Array Bool :=
@@ -388,9 +440,9 @@ def buildExecuting : IO Unit := do
   let admitted ← admitSources (!AcornModuleInventory.isDeferredHostAppModule ·) false
   let stage1Tools := stage1ReachableTools admitted.hotModules admitted.sortedEdges
   buildSelected admitted (isStage1RootModule (stage1Tools.contains ·))
-    AcornOwnership.isCoreExecutable (includeVerification := false)
+    isStage1CoreExecutable (includeVerification := false)
   IO.println ("build-executing: sources admitted; " ++
-    "executing modules, reachable tools, core executables, and executing local packages built")
+    "executing modules, Stage-1 tools, executing core executables, and executing local packages built")
 
 def buildVerifPart (args : List String) : IO Unit := do
   let (k, n) ← IO.ofExcept (parseVerifPartArgs args)
@@ -399,18 +451,23 @@ def buildVerifPart (args : List String) : IO Unit := do
   let verifRoots := admitted.rootModules.filter
     (isStage2VerifRootModule (stage1Tools.contains ·))
   let verifAll := verifRoots.toList ++ admitted.verifLocalModules.toList
-  let ordered ← IO.ofExcept (kahnTopoSort verifAll admitted.sortedEdges.toList)
-  if ordered.isEmpty then
+  let layered ← IO.ofExcept (kahnTopoSortLayered verifAll admitted.sortedEdges.toList)
+  if layered.isEmpty then
     throw (IO.userError "build-verif-part: no verification modules discovered")
-  if ordered.length < n then
+  if layered.length < n then
     throw (IO.userError
-      s!"build-verif-part: partition count N={n} exceeds verification module count {ordered.length}")
-  let prefixSlice := (verifPrefixSlice ordered k n).toArray
+      s!"build-verif-part: partition count N={n} exceeds verification module count {layered.length}")
+  let prefixSlice := (verifPrefixSlice layered k n).toArray
   if prefixSlice.isEmpty then
     throw (IO.userError s!"build-verif-part: empty prefix slice for {k}/{n}")
-  lake (#["build"] ++ moduleBuildRequests prefixSlice)
+  let partToolExes := AcornOwnership.executables.filter fun entry =>
+    isStage2ToolExecutable entry && prefixSlice.any (AcornModuleInventory.nameEq · entry.2)
+  let (lateExes, readyExes) := partToolExes.partition fun entry =>
+    admitted.waitingExes.contains entry.1
+  lake (#["build"] ++ moduleBuildRequests prefixSlice ++
+    readyExes.map (·.1) ++ lateExes.map (·.1))
   IO.println (s!"build-verif-part {k}/{n}: sources admitted " ++
-    s!"({prefixSlice.size}/{ordered.length} verification modules built)")
+    s!"({prefixSlice.size}/{layered.length} verification modules built)")
 
 def runRegulaHostApps : IO Unit := do
   let started ← IO.monoMsNow
@@ -662,38 +719,43 @@ private theorem mem_depsInSet_iff (edges : List (Lean.Name × List Lean.Name))
   unfold depsInSet
   simp only [List.mem_filter, nameInList_eq_true_iff]
 
-private theorem pickReady_spec :
-    ∀ {rem : List (Lean.Name × List Lean.Name)} {u : Lean.Name}
-      {rest : List (Lean.Name × List Lean.Name)},
-      pickReady rem = some (u, rest) →
-      (u, []) ∈ rem ∧
-        (∀ entry, entry ∈ rest → entry ∈ rem) ∧
-        List.Perm (rem.map Prod.fst) (u :: rest.map Prod.fst)
-  | [], _, _, h => by simp [pickReady] at h
-  | (w, []) :: tl, u, rest, h => by
-    simp only [pickReady, Option.some.injEq, Prod.mk.injEq] at h
-    rcases h with ⟨rfl, rfl⟩
-    exact ⟨List.Mem.head tl, fun _ he => List.Mem.tail _ he, List.Perm.refl _⟩
-  | (w, d :: ds) :: tl, u, rest, h => by
-    simp only [pickReady] at h
-    cases hp : pickReady tl with
-    | none => rw [hp] at h; cases h
-    | some p =>
-      rcases p with ⟨u', rest'⟩
-      rw [hp] at h
-      simp only [Option.some.injEq, Prod.mk.injEq] at h
-      rcases h with ⟨rfl, rfl⟩
-      have ⟨hmem, hsub, hperm⟩ := pickReady_spec hp
-      refine ⟨List.Mem.tail _ hmem, fun e he => ?_, ?_⟩
-      · cases he with
-        | head => exact List.Mem.head _
-        | tail _ htl => exact List.Mem.tail _ (hsub e htl)
-      · simp only [List.map_cons]
-        exact (List.Perm.cons w hperm).trans (List.Perm.swap u' w (rest'.map Prod.fst))
+private theorem partitionReady_spec :
+    ∀ rem : List (Lean.Name × List Lean.Name),
+      let res := partitionReady rem
+      (∀ u, u ∈ res.1 → (u, []) ∈ rem) ∧
+        (∀ entry, entry ∈ res.2 → entry ∈ rem) ∧
+        List.Perm (rem.map Prod.fst) (res.1 ++ res.2.map Prod.fst)
+  | [] => by simp [partitionReady]
+  | (u, []) :: rest => by
+    have ⟨h1, h2, hperm⟩ := partitionReady_spec rest
+    simp only [partitionReady, List.map_cons, List.cons_append]
+    refine ⟨fun w hw => ?_, fun e he => List.Mem.tail _ (h2 e he), List.Perm.cons u hperm⟩
+    cases hw with
+    | head => exact List.Mem.head rest
+    | tail _ htl => exact List.Mem.tail _ (h1 w htl)
+  | (u, d :: ds) :: rest => by
+    have ⟨h1, h2, hperm⟩ := partitionReady_spec rest
+    simp only [partitionReady, List.map_cons]
+    refine ⟨fun w hw => List.Mem.tail _ (h1 w hw), fun e he => ?_, ?_⟩
+    · cases he with
+      | head => exact List.Mem.head rest
+      | tail _ htl => exact List.Mem.tail _ (h2 e htl)
+    · exact (List.Perm.cons u hperm).trans List.perm_middle.symm
 
 private def RevClosed (depsOf : Lean.Name → List Lean.Name) : List Lean.Name → Prop
   | [] => True
   | u :: rest => (∀ d, d ∈ depsOf u → d ∈ rest) ∧ RevClosed depsOf rest
+
+private theorem revClosed_append_of_deps_in_tail {depsOf : Lean.Name → List Lean.Name} :
+    ∀ (xs acc : List Lean.Name),
+      (∀ u, u ∈ xs → ∀ d, d ∈ depsOf u → d ∈ acc) →
+      RevClosed depsOf acc →
+      RevClosed depsOf (xs ++ acc)
+  | [], acc, _, hacc => hacc
+  | x :: xs, acc, hxs, hacc => by
+    refine ⟨fun d hd => List.mem_append_right xs (hxs x (List.Mem.head xs) d hd), ?_⟩
+    exact revClosed_append_of_deps_in_tail xs acc
+      (fun u hu d hd => hxs u (List.Mem.tail x hu) d hd) hacc
 
 private theorem revClosed_prefix_closed {depsOf : Lean.Name → List Lean.Name} :
     ∀ {acc : List Lean.Name}, RevClosed depsOf acc →
@@ -719,81 +781,109 @@ private theorem revClosed_prefix_closed {depsOf : Lean.Name → List Lean.Name} 
       · subst huw
         exact List.mem_append_left [u] (List.mem_reverse.mpr (hw d hd))
 
-private theorem kahnLoop_sound (depsOf : Lean.Name → List Lean.Name) (nodes : List Lean.Name) :
-    ∀ fuel rem acc order,
-      (∀ v ds, (v, ds) ∈ rem → ∀ d, d ∈ depsOf v → d ∈ acc ∨ d ∈ ds) →
-      RevClosed depsOf acc →
-      List.Perm (rem.map Prod.fst ++ acc) nodes →
-      kahnLoop fuel rem acc = .ok order →
+private theorem kahnLayerLoop_sound (depsOf : Lean.Name → List Lean.Name) (nodes : List Lean.Name) :
+    ∀ fuel wave rem acc layered,
+      (∀ v ds, (v, ds) ∈ rem → ∀ d, d ∈ depsOf v → d ∈ acc.map Prod.fst ∨ d ∈ ds) →
+      RevClosed depsOf (acc.map Prod.fst) →
+      List.Perm (rem.map Prod.fst ++ acc.map Prod.fst) nodes →
+      kahnLayerLoop fuel wave rem acc = .ok layered →
       (∀ (m : Nat) (u d : Lean.Name),
-        u ∈ order.take m → d ∈ depsOf u → d ∈ order.take m) ∧
-        List.Perm order nodes
-  | _, [], acc, order, _, hclosed, hperm, hok => by
-    simp only [kahnLoop, Except.ok.injEq] at hok
+        u ∈ (layered.map Prod.fst).take m → d ∈ depsOf u → d ∈ (layered.map Prod.fst).take m) ∧
+        List.Perm (layered.map Prod.fst) nodes
+  | _, _, [], acc, layered, _, hclosed, hperm, hok => by
+    simp only [kahnLayerLoop, Except.ok.injEq] at hok
     subst hok
+    rw [List.map_reverse]
     refine ⟨revClosed_prefix_closed hclosed, ?_⟩
     simp only [List.map_nil, List.nil_append] at hperm
-    exact (List.reverse_perm acc).trans hperm
-  | 0, _ :: _, _, _, _, _, _, hok => by
-    simp [kahnLoop] at hok
-  | fuel + 1, entry :: remTail, acc, order, hrem, hclosed, hperm, hok => by
-    simp only [kahnLoop] at hok
-    cases hp : pickReady (entry :: remTail) with
-    | none => rw [hp] at hok; cases hok
-    | some p =>
-      rcases p with ⟨u, rest⟩
-      rw [hp] at hok
-      have ⟨huMem, hrestSub, hpickPerm⟩ := pickReady_spec hp
-      have huDeps : ∀ d, d ∈ depsOf u → d ∈ acc := by
-        intro d hd
-        rcases hrem u [] huMem d hd with hacc | hnil
+    exact (List.reverse_perm (acc.map Prod.fst)).trans hperm
+  | 0, _, _ :: _, _, _, _, _, _, hok => by
+    simp [kahnLayerLoop] at hok
+  | fuel + 1, wave, entry :: remTail, acc, layered, hrem, hclosed, hperm, hok => by
+    simp only [kahnLayerLoop] at hok
+    have hSpec := partitionReady_spec (entry :: remTail)
+    cases hEmpty : (partitionReady (entry :: remTail)).1.isEmpty with
+    | true =>
+      rw [hEmpty] at hok
+      simp only [↓reduceIte] at hok
+      cases hok
+    | false =>
+      rw [hEmpty] at hok
+      simp only [Bool.false_eq_true, ↓reduceIte] at hok
+      let ready := (partitionReady (entry :: remTail)).1
+      let waiting := (partitionReady (entry :: remTail)).2
+      let tagged := ready.map fun u => (u, wave)
+      have ⟨hReadyMem, hWaitSub, hPartPerm⟩ := hSpec
+      have hTaggedMap : tagged.reverse.map Prod.fst = ready.reverse := by
+        simp only [tagged, List.map_reverse, List.map_map, Function.comp_def, List.map_id']
+      have hReadyDeps : ∀ u, u ∈ ready → ∀ d, d ∈ depsOf u → d ∈ acc.map Prod.fst := by
+        intro u hu d hd
+        rcases hrem u [] (hReadyMem u hu) d hd with hacc | hnil
         · exact hacc
         · cases hnil
-      have hrem' : ∀ v ds', (v, ds') ∈ removeDep u rest →
-          ∀ d, d ∈ depsOf v → d ∈ u :: acc ∨ d ∈ ds' := by
+      have hAcc'Map : (tagged.reverse ++ acc).map Prod.fst = ready.reverse ++ acc.map Prod.fst := by
+        rw [List.map_append, hTaggedMap]
+      have hClosed' : RevClosed depsOf ((tagged.reverse ++ acc).map Prod.fst) := by
+        rw [hAcc'Map]
+        exact revClosed_append_of_deps_in_tail ready.reverse (acc.map Prod.fst)
+          (fun u hu d hd => hReadyDeps u (List.mem_reverse.mp hu) d hd) hclosed
+      have hRem' : ∀ v ds', (v, ds') ∈ removeDeps ready waiting →
+          ∀ d, d ∈ depsOf v → d ∈ (tagged.reverse ++ acc).map Prod.fst ∨ d ∈ ds' := by
         intro v ds' hv d hd
-        unfold removeDep at hv
+        unfold removeDeps at hv
         rw [List.mem_map] at hv
         rcases hv with ⟨⟨v0, ds0⟩, hv0Mem, hv0Eq⟩
         simp only [Prod.mk.injEq] at hv0Eq
         rcases hv0Eq with ⟨rfl, rfl⟩
-        rcases hrem v0 ds0 (hrestSub (v0, ds0) hv0Mem) d hd with hacc | hds0
-        · exact Or.inl (List.Mem.tail u hacc)
-        · by_cases hdu : d = u
-          · subst hdu; exact Or.inl (List.Mem.head acc)
+        rw [hAcc'Map]
+        rcases hrem v0 ds0 (hWaitSub (v0, ds0) hv0Mem) d hd with hacc | hds0
+        · exact Or.inl (List.mem_append_right ready.reverse hacc)
+        · by_cases hdReady : d ∈ ready
+          · exact Or.inl (List.mem_append_left (acc.map Prod.fst) (List.mem_reverse.mpr hdReady))
           · refine Or.inr (List.mem_filter.mpr ⟨hds0, ?_⟩)
-            have hneq : AcornModuleInventory.nameEq d u = false := by
-              cases heq : AcornModuleInventory.nameEq d u with
+            have hNotIn : nameInList ready d = false := by
+              cases hIn : nameInList ready d with
               | false => rfl
-              | true => exact absurd ((nameEq_eq_true_iff d u).mp heq) hdu
-            simp [hneq]
-      have hmapEq : (removeDep u rest).map Prod.fst = rest.map Prod.fst := by
-        unfold removeDep
+              | true => exact absurd ((nameInList_eq_true_iff ready d).mp hIn) hdReady
+            simp [hNotIn]
+      have hRemoveMap : (removeDeps ready waiting).map Prod.fst = waiting.map Prod.fst := by
+        unfold removeDeps
         rw [List.map_map]
         rfl
-      have hperm' : List.Perm ((removeDep u rest).map Prod.fst ++ (u :: acc)) nodes := by
-        rw [hmapEq]
-        have hstep1 : List.Perm (rest.map Prod.fst ++ (u :: acc)) ((u :: rest.map Prod.fst) ++ acc) := by
-          simpa only [List.cons_append] using List.perm_middle
-        have hstep2 : List.Perm ((u :: rest.map Prod.fst) ++ acc)
-            ((entry :: remTail).map Prod.fst ++ acc) :=
-          List.Perm.append_right acc hpickPerm.symm
-        exact (hstep1.trans hstep2).trans hperm
-      exact kahnLoop_sound depsOf nodes fuel (removeDep u rest) (u :: acc) order
-        hrem' ⟨huDeps, hclosed⟩ hperm' hok
+      have hPerm' : List.Perm
+          ((removeDeps ready waiting).map Prod.fst ++ (tagged.reverse ++ acc).map Prod.fst) nodes := by
+        rw [hRemoveMap, hAcc'Map]
+        have hstep1 : List.Perm
+            (waiting.map Prod.fst ++ (ready.reverse ++ acc.map Prod.fst))
+            ((ready.reverse ++ waiting.map Prod.fst) ++ acc.map Prod.fst) := by
+          rw [← List.append_assoc]
+          exact List.Perm.append_right (acc.map Prod.fst) List.perm_append_comm
+        have hstep2 : List.Perm
+            ((ready.reverse ++ waiting.map Prod.fst) ++ acc.map Prod.fst)
+            ((ready ++ waiting.map Prod.fst) ++ acc.map Prod.fst) :=
+          List.Perm.append_right (acc.map Prod.fst)
+            (List.Perm.append_right (waiting.map Prod.fst) (List.reverse_perm ready))
+        have hstep3 : List.Perm
+            ((ready ++ waiting.map Prod.fst) ++ acc.map Prod.fst)
+            ((entry :: remTail).map Prod.fst ++ acc.map Prod.fst) :=
+          List.Perm.append_right (acc.map Prod.fst) hPartPerm.symm
+        exact ((hstep1.trans hstep2).trans hstep3).trans hperm
+      exact kahnLayerLoop_sound depsOf nodes fuel (wave + 1)
+        (removeDeps ready waiting) (tagged.reverse ++ acc) layered hRem' hClosed' hPerm' hok
 
-private theorem kahnTopoSort_perm_and_prefix_closed
+private theorem kahnTopoSortLayered_perm_and_prefix_closed
     (verifModules : List Lean.Name)
     (edges : List (Lean.Name × List Lean.Name))
-    (order : List Lean.Name)
-    (hSort : kahnTopoSort verifModules edges = .ok order) :
+    (layered : List (Lean.Name × Nat))
+    (hSort : kahnTopoSortLayered verifModules edges = .ok layered) :
     (∀ (m : Nat) (u d : Lean.Name),
-      u ∈ order.take m → d ∈ edgesFor edges u → d ∈ verifModules → d ∈ order.take m) ∧
-      List.Perm order (AcornOwnershipAudit.sortDedupNames verifModules) := by
-  unfold kahnTopoSort at hSort
+      u ∈ (layered.map Prod.fst).take m → d ∈ edgesFor edges u → d ∈ verifModules →
+        d ∈ (layered.map Prod.fst).take m) ∧
+      List.Perm (layered.map Prod.fst) (AcornOwnershipAudit.sortDedupNames verifModules) := by
+  unfold kahnTopoSortLayered at hSort
   let nodes := AcornOwnershipAudit.sortDedupNames verifModules
   have hrem0 : ∀ v ds, (v, ds) ∈ kahnInit nodes edges →
-      ∀ d, d ∈ depsInSet edges nodes v → d ∈ ([] : List Lean.Name) ∨ d ∈ ds := by
+      ∀ d, d ∈ depsInSet edges nodes v → d ∈ (([] : List (Lean.Name × Nat)).map Prod.fst) ∨ d ∈ ds := by
     intro v ds hv d hd
     unfold kahnInit at hv
     rw [List.mem_map] at hv
@@ -801,12 +891,12 @@ private theorem kahnTopoSort_perm_and_prefix_closed
     simp only [Prod.mk.injEq] at hv0Eq
     rcases hv0Eq with ⟨rfl, rfl⟩
     exact Or.inr hd
-  have hperm0 : List.Perm ((kahnInit nodes edges).map Prod.fst ++ []) nodes := by
+  have hperm0 : List.Perm ((kahnInit nodes edges).map Prod.fst ++ ([] : List (Lean.Name × Nat)).map Prod.fst) nodes := by
     unfold kahnInit
-    rw [List.append_nil, List.map_map]
+    simp only [List.map_nil, List.append_nil, List.map_map]
     simpa only [Function.comp_def, List.map_id'] using List.Perm.refl nodes
   have ⟨hclosed, hperm⟩ :=
-    kahnLoop_sound (depsInSet edges nodes) nodes nodes.length (kahnInit nodes edges) [] order
+    kahnLayerLoop_sound (depsInSet edges nodes) nodes nodes.length 0 (kahnInit nodes edges) [] layered
       hrem0 trivial hperm0 hSort
   refine ⟨fun m u d hu hedge hd => ?_, hperm⟩
   have hdNodes : d ∈ nodes := (AcornOwnershipAudit.mem_sortDedupNames_iff verifModules d).mpr hd
@@ -815,14 +905,14 @@ private theorem kahnTopoSort_perm_and_prefix_closed
 private theorem kahnTopoSort_prefix_dep_closed
     (verifModules : List Lean.Name)
     (edges : List (Lean.Name × List Lean.Name))
-    (order : List Lean.Name) (k n : Nat) (u d : Lean.Name)
-    (hSort : kahnTopoSort verifModules edges = .ok order)
-    (hu : u ∈ verifPrefixSlice order k n)
+    (layered : List (Lean.Name × Nat)) (k n : Nat) (u d : Lean.Name)
+    (hSort : kahnTopoSortLayered verifModules edges = .ok layered)
+    (hu : u ∈ verifPrefixSlice layered k n)
     (hedge : d ∈ edgesFor edges u)
     (hd : d ∈ verifModules) :
-    d ∈ verifPrefixSlice order k n :=
-  (kahnTopoSort_perm_and_prefix_closed verifModules edges order hSort).1
-    (verifPrefixCount order.length k n) u d hu hedge hd
+    d ∈ verifPrefixSlice layered k n :=
+  (kahnTopoSortLayered_perm_and_prefix_closed verifModules edges layered hSort).1
+    (verifPrefixCount layered k n) u d hu hedge hd
 
 private theorem list_take_append_drop_take {α : Type} :
     ∀ (xs : List α) (a b : Nat), a ≤ b →
@@ -835,40 +925,145 @@ private theorem list_take_append_drop_take {α : Type} :
       Nat.add_sub_add_right]
     exact congrArg (List.cons x) (list_take_append_drop_take xs a b (by omega))
 
-private theorem verifPrefixCount_mono (total k₁ k₂ n : Nat) (h : k₁ ≤ k₂) :
-    verifPrefixCount total k₁ n ≤ verifPrefixCount total k₂ n := by
-  unfold verifPrefixCount
-  exact Nat.div_le_div_right (Nat.mul_le_mul_left total h)
+private theorem prefixIndexForTargetAux_ge :
+    ∀ (ws : List Nat) (target acc idx : Nat),
+      idx ≤ prefixIndexForTargetAux ws target acc idx
+  | [], _, _, idx => Nat.le_refl idx
+  | w :: ws, target, acc, idx => by
+    unfold prefixIndexForTargetAux
+    dsimp only
+    split
+    · omega
+    · exact Nat.le_trans (Nat.le_succ idx) (prefixIndexForTargetAux_ge ws target (acc + w) (idx + 1))
 
-private theorem verifPrefixSlice_eq_flatten_parts (order : List Lean.Name) :
+private theorem prefixIndexForTargetAux_le :
+    ∀ (ws : List Nat) (target acc idx : Nat),
+      prefixIndexForTargetAux ws target acc idx ≤ idx + ws.length
+  | [], _, _, idx => by simp [prefixIndexForTargetAux]
+  | w :: ws, target, acc, idx => by
+    unfold prefixIndexForTargetAux
+    dsimp only
+    split
+    · simp only [List.length_cons]
+      omega
+    · have ih := prefixIndexForTargetAux_le ws target (acc + w) (idx + 1)
+      simp only [List.length_cons]
+      omega
+
+private theorem prefixIndexForTargetAux_mono :
+    ∀ (ws : List Nat) (t₁ t₂ acc idx : Nat), t₁ ≤ t₂ →
+      prefixIndexForTargetAux ws t₁ acc idx ≤ prefixIndexForTargetAux ws t₂ acc idx
+  | [], _, _, _, idx, _ => Nat.le_refl idx
+  | w :: ws, t₁, t₂, acc, idx, h => by
+    unfold prefixIndexForTargetAux
+    dsimp only
+    split
+    · split
+      · exact Nat.le_refl _
+      · exact prefixIndexForTargetAux_ge ws t₂ (acc + w) (idx + 1)
+    · split
+      · omega
+      · exact prefixIndexForTargetAux_mono ws t₁ t₂ (acc + w) (idx + 1) h
+
+private theorem prefixIndexForTarget_le (weights : List Nat) (target : Nat) :
+    prefixIndexForTarget weights target ≤ weights.length := by
+  unfold prefixIndexForTarget
+  split
+  · exact Nat.zero_le _
+  · simpa only [Nat.zero_add] using prefixIndexForTargetAux_le weights target 0 0
+
+private theorem prefixIndexForTarget_mono (weights : List Nat) (t₁ t₂ : Nat) (h : t₁ ≤ t₂) :
+    prefixIndexForTarget weights t₁ ≤ prefixIndexForTarget weights t₂ := by
+  unfold prefixIndexForTarget
+  split
+  · exact Nat.zero_le _
+  · split
+    · rename_i h1 h2
+      simp only [beq_iff_eq] at h1 h2
+      omega
+    · exact prefixIndexForTargetAux_mono weights t₁ t₂ 0 0 h
+
+private theorem verifWeightedPrefixCount_le_length (weights : List Nat) (k n : Nat) :
+    verifWeightedPrefixCount weights k n ≤ weights.length := by
+  unfold verifWeightedPrefixCount
+  dsimp only
+  split
+  · exact Nat.zero_le _
+  · split
+    · exact Nat.le_refl _
+    · split
+      · omega
+      · omega
+
+private theorem verifWeightedPrefixCount_mono (weights : List Nat) (k₁ k₂ n : Nat) (h : k₁ ≤ k₂) :
+    verifWeightedPrefixCount weights k₁ n ≤ verifWeightedPrefixCount weights k₂ n := by
+  unfold verifWeightedPrefixCount
+  dsimp only
+  split
+  · exact Nat.zero_le _
+  · rename_i hk1Ne
+    simp only [beq_iff_eq] at hk1Ne
+    have hk2Ne : (k₂ == 0) = false := by
+      simp only [beq_eq_false_iff_ne]
+      omega
+    simp only [hk2Ne, Bool.false_eq_true, ↓reduceIte]
+    by_cases h1 : n ≤ k₁
+    · have h2 : n ≤ k₂ := Nat.le_trans h1 h
+      simp only [h1, h2, ↓reduceIte, Nat.le_refl]
+    · simp only [h1, ↓reduceIte]
+      by_cases h2 : n ≤ k₂
+      · simp only [h2, ↓reduceIte]
+        split <;> omega
+      · simp only [h2, ↓reduceIte]
+        have hRaw :
+            prefixIndexForTarget weights ((sumWeights weights * k₁) / n) ≤
+              prefixIndexForTarget weights ((sumWeights weights * k₂) / n) :=
+          prefixIndexForTarget_mono weights _ _
+            (Nat.div_le_div_right (Nat.mul_le_mul_left (sumWeights weights) h))
+        by_cases hLt : weights.length < n
+        · simp only [hLt, ↓reduceIte]
+          omega
+        · simp only [hLt, ↓reduceIte]
+          omega
+
+private theorem verifPrefixCount_mono (layered : List (Lean.Name × Nat)) (k₁ k₂ n : Nat)
+    (h : k₁ ≤ k₂) :
+    verifPrefixCount layered k₁ n ≤ verifPrefixCount layered k₂ n :=
+  verifWeightedPrefixCount_mono (verifLayeredWeights layered) k₁ k₂ n h
+
+private theorem verifPrefixSlice_eq_flatten_parts (layered : List (Lean.Name × Nat)) :
     ∀ k n,
-      ((List.range k).map fun i => verifPartSlice order (i + 1) n).flatten =
-        verifPrefixSlice order k n
+      ((List.range k).map fun i => verifPartSlice layered (i + 1) n).flatten =
+        verifPrefixSlice layered k n
   | 0, n => by
-    simp [verifPrefixSlice, verifPrefixCount]
+    simp [verifPrefixSlice, verifPrefixCount, verifWeightedPrefixCount]
   | k + 1, n => by
     rw [List.range_succ, List.map_append, List.map_singleton, List.flatten_append,
-      List.flatten_singleton, verifPrefixSlice_eq_flatten_parts order k n]
+      List.flatten_singleton, verifPrefixSlice_eq_flatten_parts layered k n]
     unfold verifPrefixSlice verifPartSlice
     simp only [Nat.add_sub_cancel]
-    exact list_take_append_drop_take order
-      (verifPrefixCount order.length k n)
-      (verifPrefixCount order.length (k + 1) n)
-      (verifPrefixCount_mono order.length k (k + 1) n (Nat.le_succ k))
+    exact list_take_append_drop_take (layered.map Prod.fst)
+      (verifPrefixCount layered k n)
+      (verifPrefixCount layered (k + 1) n)
+      (verifPrefixCount_mono layered k (k + 1) n (Nat.le_succ k))
 
-private theorem verifAllPartSlices_flatten (order : List Lean.Name) (n : Nat) (hn : 0 < n) :
-    (verifAllPartSlices order n).flatten = order := by
+private theorem verifAllPartSlices_flatten (layered : List (Lean.Name × Nat)) (n : Nat) (hn : 0 < n) :
+    (verifAllPartSlices layered n).flatten = layered.map Prod.fst := by
   unfold verifAllPartSlices
-  rw [verifPrefixSlice_eq_flatten_parts order n n]
-  unfold verifPrefixSlice verifPrefixCount
-  rw [Nat.mul_div_cancel order.length hn, List.take_length]
+  rw [verifPrefixSlice_eq_flatten_parts layered n n]
+  unfold verifPrefixSlice verifPrefixCount verifWeightedPrefixCount verifLayeredWeights
+  have hnNe : (n == 0) = false := by
+    simp only [beq_eq_false_iff_ne]
+    omega
+  simp only [hnNe, Bool.false_eq_true, ↓reduceIte, Nat.le_refl, List.length_map]
+  simpa only [List.length_map] using List.take_length (l := layered.map Prod.fst)
 
-private theorem verifPartSlice_subset_prefix (order : List Lean.Name) (k n : Nat) (hk1 : 1 ≤ k) :
-    ∀ u, u ∈ verifPartSlice order k n → u ∈ verifPrefixSlice order k n := by
+private theorem verifPartSlice_subset_prefix (layered : List (Lean.Name × Nat)) (k n : Nat) (hk1 : 1 ≤ k) :
+    ∀ u, u ∈ verifPartSlice layered k n → u ∈ verifPrefixSlice layered k n := by
   intro u hu
-  have hfl := verifPrefixSlice_eq_flatten_parts order k n
+  have hfl := verifPrefixSlice_eq_flatten_parts layered k n
   rw [← hfl, List.mem_flatten]
-  refine ⟨verifPartSlice order k n, ?_, hu⟩
+  refine ⟨verifPartSlice layered k n, ?_, hu⟩
   rw [List.mem_map]
   refine ⟨k - 1, List.mem_range.mpr (by omega), ?_⟩
   have hkEq : k - 1 + 1 = k := by omega
@@ -877,16 +1072,16 @@ private theorem verifPartSlice_subset_prefix (order : List Lean.Name) (k n : Nat
 private theorem kahnTopoSort_part_dep_le_slice
     (verifModules : List Lean.Name)
     (edges : List (Lean.Name × List Lean.Name))
-    (order : List Lean.Name) (k n : Nat) (u d : Lean.Name)
-    (hSort : kahnTopoSort verifModules edges = .ok order)
+    (layered : List (Lean.Name × Nat)) (k n : Nat) (u d : Lean.Name)
+    (hSort : kahnTopoSortLayered verifModules edges = .ok layered)
     (hk1 : 1 ≤ k)
-    (hu : u ∈ verifPartSlice order k n)
+    (hu : u ∈ verifPartSlice layered k n)
     (hedge : d ∈ edgesFor edges u)
     (hd : d ∈ verifModules) :
-    ∃ j, 1 ≤ j ∧ j ≤ k ∧ d ∈ verifPartSlice order j n := by
-  have huPref := verifPartSlice_subset_prefix order k n hk1 u hu
-  have hdPref := kahnTopoSort_prefix_dep_closed verifModules edges order k n u d hSort huPref hedge hd
-  rw [← verifPrefixSlice_eq_flatten_parts order k n, List.mem_flatten] at hdPref
+    ∃ j, 1 ≤ j ∧ j ≤ k ∧ d ∈ verifPartSlice layered j n := by
+  have huPref := verifPartSlice_subset_prefix layered k n hk1 u hu
+  have hdPref := kahnTopoSort_prefix_dep_closed verifModules edges layered k n u d hSort huPref hedge hd
+  rw [← verifPrefixSlice_eq_flatten_parts layered k n, List.mem_flatten] at hdPref
   rcases hdPref with ⟨sl, hslMem, hdSl⟩
   rw [List.mem_map] at hslMem
   rcases hslMem with ⟨i, hiRange, rfl⟩
@@ -916,17 +1111,17 @@ private theorem nodup_flatten_unique_idx {α : Type} :
 private theorem kahnTopoSort_partition_covers
     (verifModules : List Lean.Name)
     (edges : List (Lean.Name × List Lean.Name))
-    (order : List Lean.Name) (n : Nat)
-    (hSort : kahnTopoSort verifModules edges = .ok order)
+    (layered : List (Lean.Name × Nat)) (n : Nat)
+    (hSort : kahnTopoSortLayered verifModules edges = .ok layered)
     (hn : 0 < n) :
-    (verifAllPartSlices order n).flatten = order ∧
-      order.Nodup ∧
-      (∀ m, m ∈ verifModules ↔ ∃ k, 1 ≤ k ∧ k ≤ n ∧ m ∈ verifPartSlice order k n) ∧
+    (verifAllPartSlices layered n).flatten = layered.map Prod.fst ∧
+      (layered.map Prod.fst).Nodup ∧
+      (∀ m, m ∈ verifModules ↔ ∃ k, 1 ≤ k ∧ k ≤ n ∧ m ∈ verifPartSlice layered k n) ∧
       (∀ j k m, 1 ≤ j → j ≤ n → 1 ≤ k → k ≤ n →
-        m ∈ verifPartSlice order j n → m ∈ verifPartSlice order k n → j = k) := by
-  have hfl := verifAllPartSlices_flatten order n hn
-  have hperm := (kahnTopoSort_perm_and_prefix_closed verifModules edges order hSort).2
-  have hnodup : order.Nodup :=
+        m ∈ verifPartSlice layered j n → m ∈ verifPartSlice layered k n → j = k) := by
+  have hfl := verifAllPartSlices_flatten layered n hn
+  have hperm := (kahnTopoSortLayered_perm_and_prefix_closed verifModules edges layered hSort).2
+  have hnodup : (layered.map Prod.fst).Nodup :=
     hperm.nodup_iff.mpr (AcornOwnershipAudit.sortDedupNames_nodup verifModules)
   refine ⟨hfl, hnodup, ?_, ?_⟩
   · intro m
@@ -934,7 +1129,7 @@ private theorem kahnTopoSort_partition_covers
     · intro hm
       have hmNodes : m ∈ AcornOwnershipAudit.sortDedupNames verifModules :=
         (AcornOwnershipAudit.mem_sortDedupNames_iff verifModules m).mpr hm
-      have hmOrd : m ∈ order := hperm.mem_iff.mpr hmNodes
+      have hmOrd : m ∈ layered.map Prod.fst := hperm.mem_iff.mpr hmNodes
       rw [← hfl, List.mem_flatten] at hmOrd
       rcases hmOrd with ⟨sl, hslMem, hmSl⟩
       unfold verifAllPartSlices at hslMem
@@ -943,9 +1138,9 @@ private theorem kahnTopoSort_partition_covers
       have hiLt : i < n := List.mem_range.mp hiRange
       exact ⟨i + 1, Nat.succ_le_succ (Nat.zero_le i), hiLt, hmSl⟩
     · rintro ⟨k, hk1, hkn, hmSl⟩
-      have hmFl : m ∈ (verifAllPartSlices order n).flatten := by
+      have hmFl : m ∈ (verifAllPartSlices layered n).flatten := by
         rw [List.mem_flatten]
-        refine ⟨verifPartSlice order k n, ?_, hmSl⟩
+        refine ⟨verifPartSlice layered k n, ?_, hmSl⟩
         unfold verifAllPartSlices
         rw [List.mem_map]
         refine ⟨k - 1, List.mem_range.mpr (by omega), ?_⟩
@@ -954,34 +1149,41 @@ private theorem kahnTopoSort_partition_covers
       rw [hfl] at hmFl
       exact (AcornOwnershipAudit.mem_sortDedupNames_iff verifModules m).mp (hperm.mem_iff.mp hmFl)
   · intro j k m hj1 hjn hk1 hkn hmj hmk
-    have hlsNd : (verifAllPartSlices order n).flatten.Nodup := by rwa [hfl]
-    have hlen : (verifAllPartSlices order n).length = n := by
+    have hlsNd : (verifAllPartSlices layered n).flatten.Nodup := by rwa [hfl]
+    have hlen : (verifAllPartSlices layered n).length = n := by
       simp [verifAllPartSlices]
-    have hjLt : j - 1 < (verifAllPartSlices order n).length := by omega
-    have hkLt : k - 1 < (verifAllPartSlices order n).length := by omega
-    have hmj' : m ∈ (verifAllPartSlices order n)[j - 1] := by
+    have hjLt : j - 1 < (verifAllPartSlices layered n).length := by omega
+    have hkLt : k - 1 < (verifAllPartSlices layered n).length := by omega
+    have hmj' : m ∈ (verifAllPartSlices layered n)[j - 1] := by
       simp only [verifAllPartSlices, List.getElem_map, List.getElem_range]
       have hEq : j - 1 + 1 = j := by omega
       rwa [hEq]
-    have hmk' : m ∈ (verifAllPartSlices order n)[k - 1] := by
+    have hmk' : m ∈ (verifAllPartSlices layered n)[k - 1] := by
       simp only [verifAllPartSlices, List.getElem_map, List.getElem_range]
       have hEq : k - 1 + 1 = k := by omega
       rwa [hEq]
-    have hidx := nodup_flatten_unique_idx (verifAllPartSlices order n) (j - 1) (k - 1)
+    have hidx := nodup_flatten_unique_idx (verifAllPartSlices layered n) (j - 1) (k - 1)
       hjLt hkLt m hlsNd hmj' hmk'
     omega
 
-private theorem verifPrefixCount_bounds (total k n : Nat)
-    (hTotal : n ≤ total) (hk1 : 1 ≤ k) (hkn : k < n) :
-    1 ≤ verifPrefixCount total k n ∧ verifPrefixCount total k n < total := by
-  unfold verifPrefixCount
-  have hnPos : 0 < n := by omega
-  constructor
-  · have hge : n ≤ total * k :=
-      Nat.le_trans hTotal (Nat.le_mul_of_pos_right total (by omega))
-    exact Nat.le_div_iff_mul_le hnPos |>.mpr (by simpa only [Nat.one_mul] using hge)
-  · have hlt : total * k < total * n := Nat.mul_lt_mul_of_pos_left hkn (by omega)
-    exact Nat.div_lt_of_lt_mul (by rw [Nat.mul_comm n total]; exact hlt)
+private theorem verifPrefixCount_bounds (layered : List (Lean.Name × Nat)) (k n : Nat)
+    (hTotal : n ≤ layered.length) (hk1 : 1 ≤ k) (hkn : k < n) :
+    1 ≤ verifPrefixCount layered k n ∧ verifPrefixCount layered k n < layered.length := by
+  unfold verifPrefixCount verifWeightedPrefixCount verifLayeredWeights
+  have hkNe : (k == 0) = false := by
+    simp only [beq_eq_false_iff_ne]
+    omega
+  have hNotLe : ¬ (n ≤ k) := by omega
+  have hNotLt : ¬ (layered.length < n) := by omega
+  simp only [hkNe, Bool.false_eq_true, ↓reduceIte, hNotLe, List.length_map, hNotLt]
+  omega
+
+private theorem stage1_stage2_core_exe_partition (entry : String × Lean.Name)
+    (hCore : AcornOwnership.isCoreExecutable entry = true) :
+    (isStage1CoreExecutable entry = true ∧ isStage2ToolExecutable entry = false) ∨
+    (isStage1CoreExecutable entry = false ∧ isStage2ToolExecutable entry = true) := by
+  unfold isStage2ToolExecutable
+  cases h : isStage1CoreExecutable entry <;> simp [hCore]
 
 private theorem parseVerifPartArgs_sound (args : List String) (k n : Nat)
     (h : parseVerifPartArgs args = .ok (k, n)) :
@@ -1019,46 +1221,72 @@ private def nameListListEq : List (List Lean.Name) → List (List Lean.Name) →
   | x :: xs, y :: ys => nameListEq x y && nameListListEq xs ys
   | _, _ => false
 
+private def layeredListEq : List (Lean.Name × Nat) → List (Lean.Name × Nat) → Bool
+  | [], [] => true
+  | (x, dx) :: xs, (y, dy) :: ys => AcornModuleInventory.nameEq x y && dx == dy && layeredListEq xs ys
+  | _, _ => false
+
 private theorem selfCheck_buildVerifPart :
+    (parseVerifPartArgs ["1", "5"]).toOption = some (1, 5) ∧
+    (parseVerifPartArgs ["4", "5"]).toOption = some (4, 5) ∧
     (parseVerifPartArgs ["1", "4"]).toOption = some (1, 4) ∧
-    (parseVerifPartArgs ["3", "4"]).toOption = some (3, 4) ∧
     (parseVerifPartArgs ["1", "2"]).toOption = some (1, 2) ∧
     (parseVerifPartArgs []).isOk = false ∧
     (parseVerifPartArgs ["1"]).isOk = false ∧
-    (parseVerifPartArgs ["1", "4", "5"]).isOk = false ∧
-    (parseVerifPartArgs ["0", "4"]).isOk = false ∧
-    (parseVerifPartArgs ["4", "4"]).isOk = false ∧
-    (parseVerifPartArgs ["5", "4"]).isOk = false ∧
+    (parseVerifPartArgs ["1", "5", "6"]).isOk = false ∧
+    (parseVerifPartArgs ["0", "5"]).isOk = false ∧
+    (parseVerifPartArgs ["5", "5"]).isOk = false ∧
+    (parseVerifPartArgs ["6", "5"]).isOk = false ∧
     (parseVerifPartArgs ["1", "1"]).isOk = false ∧
     (parseVerifPartArgs ["1", "0"]).isOk = false ∧
-    (parseVerifPartArgs ["01", "4"]).isOk = false ∧
-    (parseVerifPartArgs ["-1", "4"]).isOk = false ∧
-    (parseVerifPartArgs ["a", "4"]).isOk = false ∧
+    (parseVerifPartArgs ["01", "5"]).isOk = false ∧
+    (parseVerifPartArgs ["-1", "5"]).isOk = false ∧
+    (parseVerifPartArgs ["a", "5"]).isOk = false ∧
     (parseVerifPartArgs ["1", "b"]).isOk = false ∧
-    (match kahnTopoSort
+    (match kahnTopoSortLayered
       [`AcornVerif.Top, `AcornVerif.MidB, `AcornVerif.MidA, `AcornVerif.Base]
       [(`AcornVerif.Top, [`AcornVerif.MidB, `AcornVerif.MidA]),
         (`AcornVerif.MidB, [`AcornVerif.Base, `Acorn.State]),
         (`AcornVerif.MidA, [`AcornVerif.Base]),
         (`AcornVerif.Base, [`Acorn.State])] with
-      | .ok ord => nameListEq ord [`AcornVerif.Base, `AcornVerif.MidA, `AcornVerif.MidB, `AcornVerif.Top]
+      | .ok lyr =>
+        layeredListEq lyr
+          [(`AcornVerif.Base, 0), (`AcornVerif.MidA, 1), (`AcornVerif.MidB, 1), (`AcornVerif.Top, 2)]
       | .error _ => false) = true ∧
     (kahnTopoSort [`AcornVerif.A, `AcornVerif.B]
       [(`AcornVerif.A, [`AcornVerif.B]), (`AcornVerif.B, [`AcornVerif.A])]).isOk = false ∧
     (kahnTopoSort [`AcornVerif.Self] [(`AcornVerif.Self, [`AcornVerif.Self])]).isOk = false ∧
     nameListEq
-      (verifPrefixSlice [`AcornVerif.Base, `AcornVerif.MidA, `AcornVerif.MidB, `AcornVerif.Top] 1 4)
+      (verifPrefixSlice
+        [(`AcornVerif.Base, 0), (`AcornVerif.MidA, 1), (`AcornVerif.MidB, 1), (`AcornVerif.Top, 2)] 1 4)
       [`AcornVerif.Base] = true ∧
     nameListEq
-      (verifPrefixSlice [`AcornVerif.Base, `AcornVerif.MidA, `AcornVerif.MidB, `AcornVerif.Top] 2 4)
+      (verifPrefixSlice
+        [(`AcornVerif.Base, 0), (`AcornVerif.MidA, 1), (`AcornVerif.MidB, 1), (`AcornVerif.Top, 2)] 2 4)
       [`AcornVerif.Base, `AcornVerif.MidA] = true ∧
     nameListListEq
-      (verifAllPartSlices [`AcornVerif.Base, `AcornVerif.MidA, `AcornVerif.MidB, `AcornVerif.Top] 4)
+      (verifAllPartSlices
+        [(`AcornVerif.Base, 0), (`AcornVerif.MidA, 1), (`AcornVerif.MidB, 1), (`AcornVerif.Top, 2)] 4)
       [[`AcornVerif.Base], [`AcornVerif.MidA], [`AcornVerif.MidB], [`AcornVerif.Top]] = true ∧
+    verifWeightedPrefixCount [8, 8, 8, 8, 16, 16] 1 2 = 4 ∧
+    isStage1CoreExecutable ("acorn-core", `Entry.AcornCore) = true ∧
+    isStage1CoreExecutable ("wire-agent", `Entry.WireAgent) = true ∧
+    isStage1CoreExecutable ("acorn-gates", `AcornTools.Gate) = true ∧
+    isStage1CoreExecutable ("lean-boundary-audit", `AcornTools.Boundary.Main) = true ∧
+    isStage1CoreExecutable ("native-audit", `AcornTools.Native.Audit) = false ∧
+    isStage2ToolExecutable ("native-audit", `AcornTools.Native.Audit) = true ∧
+    isStage2ToolExecutable ("ownership-audit", `AcornTools.OwnershipAudit) = true ∧
+    isStage2ToolExecutable ("corpus-audit", `AcornTools.Corpus.Main) = true ∧
+    isStage2ToolExecutable ("theorem-count", `AcornTools.TheoremCount) = true ∧
+    isStage2ToolExecutable ("intent-check", `AcornTools.Intent) = true ∧
+    isStage2ToolExecutable ("frame-check", `AcornTools.Frame) = true ∧
+    isStage2ToolExecutable ("acorn-viewer", `Entry.AcornViewer) = false ∧
     isStage1RootModule (fun m => AcornModuleInventory.nameEq m `AcornTools.Gate) `Acorn.State = true ∧
     isStage1RootModule (fun m => AcornModuleInventory.nameEq m `AcornTools.Gate) `AcornTools.Gate = true ∧
     isStage1RootModule (fun m => AcornModuleInventory.nameEq m `AcornTools.Gate)
-      `AcornTools.Native.RuntimeResources.CostedSelfCheckCore = false ∧
+      `AcornTools.Native.Audit = false ∧
+    isStage2VerifRootModule (fun m => AcornModuleInventory.nameEq m `AcornTools.Gate)
+      `AcornTools.Native.Audit = true ∧
     isStage2VerifRootModule (fun m => AcornModuleInventory.nameEq m `AcornTools.Gate)
       `AcornTools.Native.RuntimeResources.CostedSelfCheckCore = true ∧
     isStage2VerifRootModule (fun m => AcornModuleInventory.nameEq m `AcornTools.Gate)
