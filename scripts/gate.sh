@@ -103,7 +103,7 @@ admit_tracked_helper . 1 || {
   exit 1
 }
 ./scripts/tracked-files.sh admit-file --clean . \
-  scripts/tracked-files.sh scripts/gate.sh scripts/lean.sh scripts/verify.sh scripts/regula.sh scripts/shellcheck.sh scripts/ci-packages.sh "$nc_pin" "$sc_pin" "$ci_pkg_pin"
+  scripts/tracked-files.sh scripts/gate.sh scripts/lean.sh scripts/verify.sh scripts/regula.sh scripts/shellcheck.sh scripts/ci-packages.sh scripts/profile-proof-cpu.sh "$nc_pin" "$sc_pin" "$ci_pkg_pin"
 if [[ -L lean || ! -d lean || ! -f "$nc_pin" || -L "$nc_pin" ]]; then
   echo "gate: missing or non-regular pin file: $nc_pin" >&2
   exit 1
@@ -234,13 +234,19 @@ nc_budget_s=180
 gate_budget_s=600
 job_budget_s=900
 
-# Single-module elaboration budget thresholds (zero extra Lean invocations):
-# matches Verify / build hard ceilings (>= 30s PR-touched, >= 45s universal, > 20s warn),
-# plus calibrated local fast-workstation warnings/alerts (>= 8s warn, >= 10s alert)
-# and optional ACORN_LOCAL_MAX_MODULE_SECS strict local cap (0 < N <= 30).
+# Single-module elaboration budget thresholds (zero extra Lean invocations on CI;
+# local non-CI runs serially re-verify 1..8 flagged untouched modules in isolation
+# via scripts/profile-proof-cpu.sh --max-module-secs 45 before failing on contended
+# parallel wall-clock timings): matches Verify / build hard ceilings (>= 30s
+# PR-touched, >= 45s universal, > 20s warn), plus calibrated local fast-workstation
+# warnings/alerts (>= 8s warn, >= 10s alert) and optional ACORN_LOCAL_MAX_MODULE_SECS
+# strict local cap (0 < N <= 30).
 module_warn_ms=20000
 module_touched_fail_ms=30000
 module_universal_fail_ms=45000
+module_universal_fail_secs=45
+module_universal_recheck_max=8
+module_recheck_timeout_s=600
 if [[ "$is_ci" == 1 ]]; then
   module_local_touched_warn_ms=0
   module_local_touched_alert_ms=0
@@ -1102,7 +1108,7 @@ mkdir -p "$post_logs" "$native_audit_metrics" "$gate_scratch/prov-tmp" "$gate_sc
   "$gate_scratch/stage2-part4-tmp" "$gate_scratch/stage2-tmp" "$gate_scratch/admit-tmp" \
   "$gate_scratch/regula-tmp" "$gate_scratch/intent-tmp" \
   "$gate_scratch/frame-tmp" "$gate_scratch/nc-tmp" "$gate_scratch/module-budget" \
-  "$gate_scratch/codeowners-tmp"
+  "$gate_scratch/module-recheck-tmp" "$gate_scratch/codeowners-tmp"
 
 # Run a foreground bash function in its own process group with an interruptible wait so
 # INT/TERM traps reach and reap the active child group; always reap any surviving
@@ -1375,6 +1381,28 @@ parse_stage_verify_log() {
   ' > "$out_file"
 }
 
+resolve_tracked_lean_module_source() {
+  local mod="$1" rel_stem='' cand='' pkg='' found='' count=0
+  [[ -n "$mod" && "$mod" =~ ^[A-Z][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*)*$ ]] || return 1
+  rel_stem="${mod//.//}"
+  cand="lean/${rel_stem}.lean"
+  if [[ -f "$cand" && ! -L "$cand" ]] &&
+     git --no-optional-locks --literal-pathspecs ls-files --error-unmatch -- "$cand" >/dev/null 2>&1; then
+    found="$cand"
+    count=$((count + 1))
+  fi
+  for pkg in acorn-contracts-exec acorn-contracts-verif acorn-worlds acorn-primitives acorn-agent-v2; do
+    cand="packages/${pkg}/${rel_stem}.lean"
+    if [[ -f "$cand" && ! -L "$cand" ]] &&
+       git --no-optional-locks --literal-pathspecs ls-files --error-unmatch -- "$cand" >/dev/null 2>&1; then
+      found="$cand"
+      count=$((count + 1))
+    fi
+  done
+  (( count == 1 )) && [[ -n "$found" ]] || return 1
+  printf '%s\n' "$found"
+}
+
 check_single_module_budget() {
   local work="$gate_scratch/module-budget"
   local verify_passed=0
@@ -1390,6 +1418,10 @@ check_single_module_budget() {
   local unparseable_file="$work/unparseable.tsv"
   local all_mods="$work/all_mods.tsv"
   local classified="$work/classified.tsv"
+  local universal_flagged_file="$work/universal_flagged.tsv"
+  local universal_mods_raw="$work/universal_mods_raw.txt"
+  local universal_mods_unique="$work/universal_mods_unique.txt"
+  local recheck_log="$work/isolated_recheck.log"
   local base_commit='' merge_base='' base_label='' base_note=''
   local git_error='' log_error='' parse_error='' first_bad='' budget_error=''
   local st='' rel_path='' sub='' rest='' stem='' mod_name=''
@@ -1400,6 +1432,10 @@ check_single_module_budget() {
   local local_alert_emitted=0 local_warn_emitted=0 warn_emitted=0
   local slowest_all='none' slowest_touched='none'
   local _ms='' mod='' dur='' m_stage='' scope='' verdict=''
+  local u_mod='' u_dur='' u_stage='' u_scope=''
+  local recheck_mods=() recheck_cmd=() recheck_list='' recheck_invalid=''
+  local recheck_rc=0 recheck_count=0 recheck_verified_rows=0
+  local isolated_recheck_passed=0 isolated_recheck_summary='' isolated_recheck_err_note=0
   local top_line='' top_rank=0 top_md=''
 
   module_budget_start="$SECONDS"
@@ -1412,6 +1448,7 @@ check_single_module_budget() {
   fi
 
   : > "$touched_file"
+  : > "$universal_flagged_file"
   : > "$s1_parsed"
   : > "$s2p1_parsed"
   : > "$s2p2_parsed"
@@ -1650,10 +1687,13 @@ check_single_module_budget() {
         ;;
       FAIL_UNIVERSAL)
         fail_universal_count=$((fail_universal_count + 1))
-        if [[ "${GITHUB_ACTIONS:-}" == 'true' ]]; then
-          echo "::error title=Verify / single-module elaboration budget::Built module ${mod} (${scope}) took ${dur} in ${m_stage} (universal hard ceiling < 45 s on 4-vCPU runners; PR-touched ceiling < 30 s; warn > 20 s)."
-        else
-          echo "gate: single-module budget ERROR: Built module ${mod} (${scope}) took ${dur} in ${m_stage} (universal hard ceiling < 45 s matching Verify / build CI; PR-touched ceiling < 30 s)." >&2
+        printf '%s\t%s\t%s\t%s\n' "$mod" "$dur" "$m_stage" "$scope" >> "$universal_flagged_file"
+        if [[ "$is_ci" == 1 ]]; then
+          if [[ "${GITHUB_ACTIONS:-}" == 'true' ]]; then
+            echo "::error title=Verify / single-module elaboration budget::Built module ${mod} (${scope}) took ${dur} in ${m_stage} (universal hard ceiling < 45 s on 4-vCPU runners; PR-touched ceiling < 30 s; warn > 20 s)."
+          else
+            echo "gate: single-module budget ERROR: Built module ${mod} (${scope}) took ${dur} in ${m_stage} (universal hard ceiling < 45 s matching Verify / build CI; PR-touched ceiling < 30 s)." >&2
+          fi
         fi
         ;;
       FAIL_LOCAL_STRICT)
@@ -1710,9 +1750,120 @@ check_single_module_budget() {
       else
         budget_error='Fail-closed single-module budget check: parsed 0 Lake Built module timings from passing verification logs.'
       fi
-    elif (( fail_touched_count > 0 || fail_local_strict_count > 0 || fail_universal_count > 0 )); then
+    elif (( fail_touched_count > 0 || fail_local_strict_count > 0 )); then
       budget_error="Single-module elaboration budget exceeded (${fail_touched_count} PR-touched >= 30 s, ${fail_local_strict_count} strict local, ${fail_universal_count} untouched >= 45 s)."
+    elif (( fail_universal_count > 0 )); then
+      if [[ "$is_ci" == 1 ]]; then
+        budget_error="Single-module elaboration budget exceeded (${fail_touched_count} PR-touched >= 30 s, ${fail_local_strict_count} strict local, ${fail_universal_count} untouched >= 45 s)."
+      elif [[ -z "$merge_base" ]]; then
+        isolated_recheck_summary='refused(no-merge-base)'
+        isolated_recheck_err_note=1
+        budget_error="Single-module elaboration budget exceeded (${fail_universal_count} module(s) >= 45 s; local isolated re-verification refused because merge-base could not be resolved to confirm untouched scope)."
+      else
+        : > "$universal_mods_raw"
+        recheck_invalid=''
+        if [[ ! -s "$universal_flagged_file" ]]; then
+          recheck_invalid='missing flagged untouched module list'
+        else
+          while IFS=$'\t' read -r u_mod u_dur u_stage u_scope; do
+            if [[ "$u_scope" != 'untouched' ]]; then
+              recheck_invalid="unexpected non-untouched scope '${u_scope}' for module '${u_mod}'"
+              break
+            fi
+            if [[ -z "$u_mod" || ! "$u_mod" =~ ^[A-Z][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*)*$ ]]; then
+              recheck_invalid="invalid Lean module identifier '${u_mod}'"
+              break
+            fi
+            if grep -Fqx -- "$u_mod" "$touched_file" 2>/dev/null; then
+              recheck_invalid="module '${u_mod}' appears in PR-touched module set"
+              break
+            fi
+            if ! resolve_tracked_lean_module_source "$u_mod" >/dev/null; then
+              recheck_invalid="module '${u_mod}' does not map to a unique tracked workspace Lean source"
+              break
+            fi
+            printf '%s\n' "$u_mod" >> "$universal_mods_raw"
+          done < "$universal_flagged_file"
+        fi
+
+        if [[ -n "$recheck_invalid" ]]; then
+          isolated_recheck_summary='refused(invalid-module)'
+          isolated_recheck_err_note=1
+          budget_error="Fail-closed isolated re-verification: ${recheck_invalid}."
+        else
+          LC_ALL=C sort -u "$universal_mods_raw" > "$universal_mods_unique"
+          recheck_mods=()
+          while IFS= read -r u_mod; do
+            [[ -n "$u_mod" ]] && recheck_mods+=("$u_mod")
+          done < "$universal_mods_unique"
+          recheck_count=${#recheck_mods[@]}
+          if (( recheck_count == 0 )); then
+            isolated_recheck_summary='refused(empty)'
+            isolated_recheck_err_note=1
+            budget_error='Fail-closed isolated re-verification: deduplicated flagged untouched module list is empty.'
+          elif (( recheck_count > module_universal_recheck_max )); then
+            isolated_recheck_summary="refused(cap:${recheck_count}>${module_universal_recheck_max})"
+            isolated_recheck_err_note=1
+            budget_error="Single-module elaboration budget exceeded (${recheck_count} unique untouched module(s) >= 45 s exceeds isolated re-verification cap <= ${module_universal_recheck_max}; failing closed without isolated retry)."
+          elif [[ -L scripts/profile-proof-cpu.sh || ! -f scripts/profile-proof-cpu.sh || ! -x scripts/profile-proof-cpu.sh ]]; then
+            isolated_recheck_summary='refused(missing-profiler)'
+            isolated_recheck_err_note=1
+            budget_error='Fail-closed isolated re-verification: missing or non-executable scripts/profile-proof-cpu.sh.'
+          else
+            recheck_list=''
+            for u_mod in "${recheck_mods[@]}"; do
+              if [[ -z "$recheck_list" ]]; then
+                recheck_list="$u_mod"
+              else
+                recheck_list="${recheck_list}, ${u_mod}"
+              fi
+            done
+            echo "gate: single-module budget note: ${recheck_count} untouched module(s) reached >= ${module_universal_fail_secs} s during parallel local verification (${recheck_list}); re-verifying serially in isolation via ./scripts/profile-proof-cpu.sh --max-module-secs ${module_universal_fail_secs}"
+            recheck_cmd=(./scripts/profile-proof-cpu.sh --max-module-secs "$module_universal_fail_secs")
+            if [[ -n "${ACORN_BASE_REF:-}" ]]; then
+              recheck_cmd+=(--base "$ACORN_BASE_REF")
+            fi
+            recheck_cmd+=(-- "${recheck_mods[@]}")
+            recheck_rc=0
+            run_fg_exec_logged "$recheck_log" "$gate_scratch/module-recheck-tmp" \
+              "$timeout_command" --signal=KILL "${module_recheck_timeout_s}s" \
+              "${recheck_cmd[@]}" || recheck_rc=$?
+            if [[ "$recheck_rc" == 0 ]]; then
+              recheck_verified_rows=$(LC_ALL=C awk -v n="$recheck_count" '
+                { sub(/\r+$/, "") }
+                $0 ~ ("^  Modules profiled: " n " \\| Observed local user CPU: [0-9]+(\\.[0-9]+)?s \\| Observed wall: [0-9]+(\\.[0-9]+)?s \\| Total LOC: [0-9]+$") { ok++ }
+                /\[CPU-BUDGET-FAIL\]|FAIL\([^)]*cpu-budget/ { fail++ }
+                END { print (ok == 1 && fail == 0) ? 1 : 0 }
+              ' "$recheck_log" 2>/dev/null || echo 0)
+              if [[ "$recheck_verified_rows" == 1 ]]; then
+                isolated_recheck_passed=1
+                isolated_recheck_summary="pass(${recheck_count})"
+                echo "gate: single-module budget note: isolated serial re-verification cleared all ${recheck_count} locally contended untouched module(s) under < ${module_universal_fail_secs} s (${recheck_list})."
+              else
+                isolated_recheck_summary="fail(receipt:${recheck_count})"
+                isolated_recheck_err_note=1
+                budget_error="Fail-closed isolated re-verification: ./scripts/profile-proof-cpu.sh exited 0 without confirming cold elaboration of all ${recheck_count} flagged untouched module(s) under < ${module_universal_fail_secs} s."
+              fi
+            elif [[ "$recheck_rc" == 137 ]]; then
+              isolated_recheck_summary="fail(timeout:${recheck_count})"
+              isolated_recheck_err_note=1
+              budget_error="Single-module elaboration budget exceeded (${recheck_count} untouched module(s) >= 45 s; isolated serial re-verification timed out and was killed with SIGKILL after ${module_recheck_timeout_s} s, exit 137)."
+            else
+              isolated_recheck_summary="fail(exit:${recheck_rc},${recheck_count})"
+              isolated_recheck_err_note=1
+              budget_error="Single-module elaboration budget exceeded (${recheck_count} untouched module(s) >= 45 s; isolated serial re-verification via ./scripts/profile-proof-cpu.sh --max-module-secs ${module_universal_fail_secs} failed with exit ${recheck_rc})."
+            fi
+          fi
+        fi
+      fi
     fi
+  fi
+
+  if [[ "$is_ci" == 0 && "$isolated_recheck_passed" != 1 && -s "$universal_flagged_file" ]]; then
+    while IFS=$'\t' read -r u_mod u_dur u_stage u_scope; do
+      [[ -n "$u_mod" ]] || continue
+      echo "gate: single-module budget ERROR: Built module ${u_mod} (${u_scope}) took ${u_dur} in ${u_stage} (universal hard ceiling < 45 s matching Verify / build CI; PR-touched ceiling < 30 s)." >&2
+    done < "$universal_flagged_file"
   fi
 
   if [[ "$verify_passed" == 0 ]]; then
@@ -1729,7 +1880,7 @@ check_single_module_budget() {
     module_budget_status='FAIL'
     module_budget_rc=1
     module_budget_state='1'
-    if (( fail_touched_count == 0 && fail_local_strict_count == 0 && fail_universal_count == 0 )); then
+    if (( fail_touched_count == 0 && fail_local_strict_count == 0 && fail_universal_count == 0 )) || [[ "$isolated_recheck_err_note" == 1 ]]; then
       if [[ "${GITHUB_ACTIONS:-}" == 'true' ]]; then
         echo "::error title=Verify / single-module elaboration budget::${budget_error}"
       else
@@ -1745,6 +1896,9 @@ check_single_module_budget() {
     elif (( local_alert_count > 0 )); then
       module_budget_status='PASS_ALERT'
       module_budget_over=1
+    elif [[ "$isolated_recheck_passed" == 1 ]]; then
+      module_budget_status='PASS_ISOLATED_RECHECK'
+      module_budget_over=1
     elif (( local_warn_count > 0 || warn_count > 0 )); then
       module_budget_status='PASS_WARN'
       module_budget_over=1
@@ -1758,7 +1912,11 @@ check_single_module_budget() {
     echo "gate: single-module budget note: ${touched_uncovered}/${touched_total} PR-touched module(s) were not rebuilt in verification stages (up-to-date local .lake/build cache or deferred host-app module); run ./scripts/profile-proof-cpu.sh for cold timings."
   fi
 
-  echo "gate: single-module budget status=${module_budget_status} built=${built_total} (s1=${s1_count},s2p1=${s2p1_count},s2p2=${s2p2_count},s2p3=${s2p3_count},s2p4=${s2p4_count},s2=${s2_count}), touched=${touched_total} (built=${touched_built}), max=${slowest_all}, touched_max=${slowest_touched}, local_warn=${local_warn_count}, local_alert=${local_alert_count}, warn=${warn_count}, fail_local=${fail_local_strict_count}, fail_touched=${fail_touched_count}, fail_univ=${fail_universal_count}"
+  if [[ -n "$isolated_recheck_summary" ]]; then
+    echo "gate: single-module budget status=${module_budget_status} built=${built_total} (s1=${s1_count},s2p1=${s2p1_count},s2p2=${s2p2_count},s2p3=${s2p3_count},s2p4=${s2p4_count},s2=${s2_count}), touched=${touched_total} (built=${touched_built}), max=${slowest_all}, touched_max=${slowest_touched}, local_warn=${local_warn_count}, local_alert=${local_alert_count}, warn=${warn_count}, fail_local=${fail_local_strict_count}, fail_touched=${fail_touched_count}, fail_univ=${fail_universal_count}, isolated_recheck=${isolated_recheck_summary}"
+  else
+    echo "gate: single-module budget status=${module_budget_status} built=${built_total} (s1=${s1_count},s2p1=${s2p1_count},s2p2=${s2p2_count},s2p3=${s2p3_count},s2p4=${s2p4_count},s2=${s2_count}), touched=${touched_total} (built=${touched_built}), max=${slowest_all}, touched_max=${slowest_touched}, local_warn=${local_warn_count}, local_alert=${local_alert_count}, warn=${warn_count}, fail_local=${fail_local_strict_count}, fail_touched=${fail_touched_count}, fail_univ=${fail_universal_count}"
+  fi
   if [[ -n "$top_line" ]]; then
     echo "gate: slowest built modules (top ${top_rank}): ${top_line}"
   fi
