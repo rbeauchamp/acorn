@@ -41,6 +41,16 @@ Acorn answers two distinct questions with separate evidence:
 
 The mission places no limit on which big world Acorn's agent must handle. Acorn climbs a ladder of progressively richer world classes—where each restriction is a stepping stone toward any big world, never a narrowing of the mission—while separating scientific contracts over single immutable verified releases ([mission contract](docs/mission-contract.md)) from its operational lifecycle for fault-tolerant, always-on execution and verified live upgrades ([foundational commitments](docs/architectural-intent.md#foundational-commitments)).
 
+## Radical Simplicity
+
+Something is complete only when nothing left can be removed without losing required capability, clarity, or guarantees.
+
+- **Delete before fixing, tuning, or wrapping:** Whenever a flag, knob, mode, fallback, or process causes bugs, friction, or waste (even when capacity is plentiful), check actual callers from primary sources first—if nothing needs it, delete it outright instead of patching defaults, running tuning experiments, or preserving it for hypothetical callers. Delete superseded paths in the same change; give any unavoidable SemVer compatibility bridge an explicit retirement date and measurable exit trigger.
+- **Single authoritative mechanism:** Keep one authoritative owner and code path per decision, policy boundary, contract, or persisted state—no parallel control planes, overlapping mode flags, duplicate concepts, or redundant layers.
+- **Deterministic boundaries over prose guesswork:** When the system already observes the state needed to pause, refuse, or advance, enforce that boundary in types, proofs, or code rather than knobs plus prose warnings.
+- **Minimal justified surface area:** Every public interface, command, flag, configuration key, abstraction, and document must earn its ongoing cognitive, verification, and failure-mode cost against the simplest sound alternative (defer wrappers and extra docs until friction proves need).
+- **Non-weakening boundaries:** Never code-golf or weaken guarantees: trust-boundary checks (independent review, clean-room CI, blind reading), fail-closed security/custody guards, formal proofs, and structures required by measured operational constraints are essential, not duplication. Prefer unentangled clarity over clever compression, and avoid gratuitous churn on clean working code.
+
 ## Governing documents
 
 - [Mission contract](docs/mission-contract.md) — the four formal contracts (world interface, big-world class conditions, single-stream invariants, and goal-achievement postcondition), open obligations, and historical provenance of this statement.
