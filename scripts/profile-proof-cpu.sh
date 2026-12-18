@@ -34,8 +34,9 @@ Options:
   --base <ref>               Base Git ref for diff discovery (default: origin/main)
   --threshold-s <num>        Advisory per-file local user CPU warning threshold in seconds (default: 10)
   --alert-threshold-s <num>  Advisory per-file local user CPU alert threshold in seconds (default: 20)
-  --max-module-secs <num>    Fail closed (exit 1) when any profiled module exceeds <num> seconds of
-                             local user CPU (cannot be combined with --no-cpu; omitted = advisory only)
+  --max-module-secs <num>    Fail closed (exit 1) when any profiled module reaches or exceeds <num>
+                             seconds of local user CPU or wall time (< <num> s ceiling; cannot be
+                             combined with --no-cpu; omitted = advisory only)
   --no-cpu                   Skip cold Lean elaboration; run fast static/cached import checks only
   --replay                   Run bounded per-module kernel replay via acorn-gates replay-preflight
                              using Regula's finite replayMaxHeartbeats / replayMaxRecDepth and
@@ -52,7 +53,7 @@ Arguments:
                              to --base plus working-tree edits.
 
 Exit codes:
-  0  Completed (advisory warnings and alerts never fail the exit code unless --max-module-secs is exceeded)
+  0  Completed (advisory warnings and alerts never fail the exit code unless --max-module-secs is reached or exceeded)
   1  Missing Git/toolchain prerequisite, build/elaboration error, --replay kernel failure, or --max-module-secs breach
   2  Invalid CLI option, invalid numeric value, incompatible options, or out-of-scope file/module argument
 EOF
@@ -369,13 +370,16 @@ path_to_existing_olean() {
 }
 
 module_to_local_source() {
-  local mod="$1" rel_stem='' candidate='' pkg_path='' pkg_name=''
+  local mod="$1" rel_stem='' candidate='' pkg_path='' pkg_name='' untracked_fallback=''
   [[ "$mod" =~ ^[A-Za-z0-9_]+(\.[A-Za-z0-9_]+)*$ ]] || return 1
   rel_stem="${mod//.//}"
   candidate="lean/${rel_stem}.lean"
   if is_lean_module_path "$candidate" && [[ -f "$repo_root/$candidate" && ! -L "$repo_root/$candidate" ]]; then
-    printf '%s\n' "$candidate"
-    return 0
+    if git --no-optional-locks --literal-pathspecs -C "$repo_root" ls-files --error-unmatch -- "$candidate" >/dev/null 2>&1; then
+      printf '%s\n' "$candidate"
+      return 0
+    fi
+    untracked_fallback="$candidate"
   fi
   if [[ -d "$repo_root/packages" && ! -L "$repo_root/packages" ]]; then
     for pkg_path in "$repo_root"/packages/*; do
@@ -383,10 +387,19 @@ module_to_local_source() {
       pkg_name="${pkg_path##*/}"
       candidate="packages/${pkg_name}/${rel_stem}.lean"
       if is_lean_module_path "$candidate" && [[ -f "$repo_root/$candidate" && ! -L "$repo_root/$candidate" ]]; then
-        printf '%s\n' "$candidate"
-        return 0
+        if git --no-optional-locks --literal-pathspecs -C "$repo_root" ls-files --error-unmatch -- "$candidate" >/dev/null 2>&1; then
+          printf '%s\n' "$candidate"
+          return 0
+        fi
+        if [[ -z "$untracked_fallback" ]]; then
+          untracked_fallback="$candidate"
+        fi
       fi
     done
+  fi
+  if [[ -n "$untracked_fallback" ]]; then
+    printf '%s\n' "$untracked_fallback"
+    return 0
   fi
   return 1
 }
@@ -541,8 +554,8 @@ else
   printf '  Base: %s (merge-base unavailable; explicit targets only)\n' "$resolved_base_label"
 fi
 if [[ -n "$max_module_secs" ]]; then
-  printf '  Thresholds: >= %ss warn | >= %ss alert | > %ss fail-closed (local user CPU per file)\n' \
-    "$threshold_s" "$alert_threshold_s" "$max_module_secs"
+  printf '  Thresholds: >= %ss warn | >= %ss alert | >= %ss fail-closed (local user CPU or wall per file; ceiling < %ss)\n' \
+    "$threshold_s" "$alert_threshold_s" "$max_module_secs" "$max_module_secs"
 else
   printf '  Thresholds: >= %ss warn | >= %ss alert (local user CPU per file)\n' \
     "$threshold_s" "$alert_threshold_s"
@@ -1182,7 +1195,7 @@ for idx in "${!targets[@]}"; do
   while IFS=$'\t' read -r _imp_spec dep_mod; do
     [[ -n "$dep_mod" ]] || continue
     if dep_src=$(module_to_local_source "$dep_mod"); then
-      if git --no-optional-locks -C "$repo_root" ls-files --error-unmatch -- "$dep_src" >/dev/null 2>&1; then
+      if git --no-optional-locks --literal-pathspecs -C "$repo_root" ls-files --error-unmatch -- "$dep_src" >/dev/null 2>&1; then
         printf '+%s\n' "$dep_mod" >> "$local_deps_raw"
       fi
     fi
@@ -1595,7 +1608,7 @@ for idx in "${!targets[@]}"; do
     total_wall_s=$(awk -v a="$total_wall_s" -v b="$wall_s" 'BEGIN { printf "%.3f", a + b }')
     budget_breached=0
     if [[ -n "$max_module_secs" ]]; then
-      budget_breached=$(awk -v u="$user_s" -v m="$max_module_secs" 'BEGIN { print (u + 0 > m + 0) ? 1 : 0 }')
+      budget_breached=$(awk -v u="$user_s" -v w="$wall_s" -v m="$max_module_secs" 'BEGIN { print (u + 0 >= m + 0 || w + 0 >= m + 0) ? 1 : 0 }')
     fi
     cpu_tier=$(awk -v u="$user_s" -v w="$threshold_s" -v a="$alert_threshold_s" '
       BEGIN {
@@ -1608,8 +1621,8 @@ for idx in "${!targets[@]}"; do
       has_fail=1
       budget_failed=1
       flags+=("cpu-budget")
-      printf '  - [CPU-BUDGET-FAIL] %s: observed %.2fs local user CPU (wall %.2fs) exceeds --max-module-secs %ss. Profile tactics (set_option profiler true) and split or simplify heavy proof steps.\n' \
-        "$rel" "$user_s" "$wall_s" "$max_module_secs" >> "$budget_failures_file"
+      printf '  - [CPU-BUDGET-FAIL] %s: observed %.2fs local user CPU / %.2fs wall reaches or exceeds --max-module-secs %ss (< %ss ceiling). Profile tactics (set_option profiler true) and split or simplify heavy proof steps.\n' \
+        "$rel" "$user_s" "$wall_s" "$max_module_secs" "$max_module_secs" >> "$budget_failures_file"
     elif [[ "$cpu_tier" == "alert" ]]; then
       has_alert=1
       flags+=("cpu")
@@ -1775,7 +1788,7 @@ run_ci_warm_cone_preflight
 run_cold_budget_preflight
 
 if [[ -s "$budget_failures_file" ]]; then
-  printf '\nPer-module CPU budget failures (exit 1; exceeded --max-module-secs %ss):\n' "$max_module_secs"
+  printf '\nPer-module CPU budget failures (exit 1; reached or exceeded --max-module-secs %ss):\n' "$max_module_secs"
   cat "$budget_failures_file"
 fi
 
