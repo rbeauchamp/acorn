@@ -192,6 +192,7 @@ stage1_log=''
 stage2p1_log=''
 stage2p2_log=''
 stage2p3_log=''
+stage2p4_log=''
 stage2_log=''
 post_checks_pid=''
 fg_child_pid=''
@@ -316,6 +317,7 @@ post_start=''
 post_mode='serial'
 post_checks_status=0
 nc_jobs=''
+local_lake_threads=''
 nc_refusal=''
 gate_passed=0
 gate_verdict_state='1'
@@ -1234,6 +1236,20 @@ run_fg_exec_logged() {
   return "$rc"
 }
 
+# Invoke a verification stage through run_fg_exec_logged while applying the
+# local-only LEAN_NUM_THREADS cap (when non-empty) without expanding empty
+# arrays under Bash 3.2 set -u.
+run_verify_stage_logged() {
+  local log_path="$1" custom_tmpdir="$2"
+  shift 2
+  if [[ -n "$local_lake_threads" ]]; then
+    run_fg_exec_logged "$log_path" "$custom_tmpdir" \
+      "LEAN_NUM_THREADS=$local_lake_threads" "$@"
+  else
+    run_fg_exec_logged "$log_path" "$custom_tmpdir" "$@"
+  fi
+}
+
 has_valid_mod_rel() {
   local sub="$1" rest="$1" seg=''
   [[ "$sub" == *.lean ]] || return 1
@@ -2148,11 +2164,21 @@ fi
 #   (60s/600s/180s/120s/300s) and overlaps Regula in the foreground against a background
 #   subshell running lean-intent and frame-check concurrently and then no-comments (--jobs
 #   clamped to 1..6) when verification passed.
-# - Local non-CI workstations run post-verify checks serially (Regula -> intent-check ->
-#   frame-check -> no-comments with --jobs conservatively capped to 1..4) under finite
-#   shared-host SIGKILL ceilings (120s/900s/360s/300s/600s) while keeping early-warning
-#   target budgets (305s per stage, 360s/45s/240s/180s/600s/900s) and verify.sh's 360s caps
-#   unchanged, eliminating self-contention SIGKILLs under parallel workstation load.
+# - Local non-CI workstations cap Lake's Task worker pool via LEAN_NUM_THREADS
+#   (cpus/2 clamped to 1..4 via detect_nc_jobs, matching hosted 4-vCPU CI
+#   concurrency and local no-comments --jobs) across the six verify.sh stages
+#   whenever LEAN_NUM_THREADS is unset or empty—preserving explicit caller
+#   LEAN_NUM_THREADS and leaving hosted CI untouched—and run post-verify checks
+#   serially (Regula -> intent-check -> frame-check -> no-comments with --jobs
+#   conservatively capped to 1..4) under finite shared-host SIGKILL ceilings
+#   (120s/900s/360s/300s/600s) while keeping early-warning target budgets
+#   (305s per stage, 360s/45s/240s/180s/600s/900s) and verify.sh's 360s caps
+#   unchanged, eliminating shared-host oversubscription and self-contention
+#   SIGKILLs under parallel workstation load.
+
+if [[ "$is_ci" == 0 && -z "${LEAN_NUM_THREADS:-}" ]]; then
+  local_lake_threads=$(detect_nc_jobs)
+fi
 
 verified=0
 stage1_state='running'
@@ -2166,7 +2192,7 @@ stage2p4_rc=''
 stage2_rc=''
 failed_verif_stage=''
 failed_verif_rc=''
-run_fg_exec_logged "$stage1_log" "$gate_scratch/stage1-tmp" ./scripts/verify.sh build-executing || stage1_rc=$?
+run_verify_stage_logged "$stage1_log" "$gate_scratch/stage1-tmp" ./scripts/verify.sh build-executing || stage1_rc=$?
 stage1_dur=$((SECONDS - stage1_start))
 stage1_state="$stage1_rc"
 if [[ "$stage1_rc" == 0 ]]; then
@@ -2175,7 +2201,7 @@ if [[ "$stage1_rc" == 0 ]]; then
   stage2p1_start="$SECONDS"
   step 'verification, part 1/5 (build-verif-part 1 5)'
   stage2p1_rc=0
-  run_fg_exec_logged "$stage2p1_log" "$gate_scratch/stage2-part1-tmp" \
+  run_verify_stage_logged "$stage2p1_log" "$gate_scratch/stage2-part1-tmp" \
     ./scripts/verify.sh build-verif-part 1 5 || stage2p1_rc=$?
   stage2p1_dur=$((SECONDS - stage2p1_start))
   stage2p1_state="$stage2p1_rc"
@@ -2185,7 +2211,7 @@ if [[ "$stage1_rc" == 0 ]]; then
     stage2p2_start="$SECONDS"
     step 'verification, part 2/5 (build-verif-part 2 5)'
     stage2p2_rc=0
-    run_fg_exec_logged "$stage2p2_log" "$gate_scratch/stage2-part2-tmp" \
+    run_verify_stage_logged "$stage2p2_log" "$gate_scratch/stage2-part2-tmp" \
       ./scripts/verify.sh build-verif-part 2 5 || stage2p2_rc=$?
     stage2p2_dur=$((SECONDS - stage2p2_start))
     stage2p2_state="$stage2p2_rc"
@@ -2195,7 +2221,7 @@ if [[ "$stage1_rc" == 0 ]]; then
       stage2p3_start="$SECONDS"
       step 'verification, part 3/5 (build-verif-part 3 5)'
       stage2p3_rc=0
-      run_fg_exec_logged "$stage2p3_log" "$gate_scratch/stage2-part3-tmp" \
+      run_verify_stage_logged "$stage2p3_log" "$gate_scratch/stage2-part3-tmp" \
         ./scripts/verify.sh build-verif-part 3 5 || stage2p3_rc=$?
       stage2p3_dur=$((SECONDS - stage2p3_start))
       stage2p3_state="$stage2p3_rc"
@@ -2205,7 +2231,7 @@ if [[ "$stage1_rc" == 0 ]]; then
         stage2p4_start="$SECONDS"
         step 'verification, part 4/5 (build-verif-part 4 5)'
         stage2p4_rc=0
-        run_fg_exec_logged "$stage2p4_log" "$gate_scratch/stage2-part4-tmp" \
+        run_verify_stage_logged "$stage2p4_log" "$gate_scratch/stage2-part4-tmp" \
           ./scripts/verify.sh build-verif-part 4 5 || stage2p4_rc=$?
         stage2p4_dur=$((SECONDS - stage2p4_start))
         stage2p4_state="$stage2p4_rc"
@@ -2215,7 +2241,7 @@ if [[ "$stage1_rc" == 0 ]]; then
           stage2_start="$SECONDS"
           step 'verification, stage two'
           stage2_rc=0
-          run_fg_exec_logged "$stage2_log" "$gate_scratch/stage2-tmp" \
+          run_verify_stage_logged "$stage2_log" "$gate_scratch/stage2-tmp" \
             "ACORN_NATIVE_AUDIT_METRICS_DIR=$native_audit_metrics" \
             ./scripts/verify.sh || stage2_rc=$?
           stage2_dur=$((SECONDS - stage2_start))
