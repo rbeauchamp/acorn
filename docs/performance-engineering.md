@@ -212,7 +212,7 @@ non-deferred executing module outside `AcornVerif` and `AcornTools.AxiomPins`,
 Stage-1-reachable tooling (AcornGate.stage1ToolRoots in `lean/AcornTools/Gate.lean`), non-verification local
 workspace packages (`packages/*` excluding `acorn-contracts-verif`), and Stage-1
 core executables (AcornGate.isStage1CoreExecutable, deferring Stage-2-only audit
-executables AcornGate.isStage2ToolExecutable to the verification slices; deferred
+executables AcornGate.isStage2ToolExecutable to the verification stages; deferred
 AcornViewer and AcornMicroduck host-app targets build in
 `./scripts/verify-host-apps.sh`; see
 [verification](verification.md#build-and-source-inventory)). It builds these
@@ -225,9 +225,9 @@ Stage-2-only audit executables and self-check tooling, and
 `acorn-contracts-verif`). The complete command (`./scripts/verify.sh`)
 then selects every active (non-archive), non-deferred tracked module and
 executable (excluding frozen *AcornRung1Archive* and deferred host-app targets),
-finishing the remaining active proof library, self-checks, and non-deferred
-axiom pins while running all compiled audits and reusing outputs only where
-Lake's traces match. Warm large-cone hosted runs (`> 60` excluded modules) run
+finishing the remaining active proof library, Stage-2-only audit executables
+and self-checks, and non-deferred axiom pins while running all compiled audits
+and reusing outputs only where Lake's traces match. Warm large-cone hosted runs (`> 60` excluded modules) run
 the two-stage path (`build-executing` then `./scripts/verify.sh`), and small
 warm cones (`<= 60`) run single-stage `./scripts/verify.sh`. So in the gate
 the cold build and the checks no longer share one deadline. Reuse Lake's
