@@ -1386,7 +1386,7 @@ resolve_tracked_lean_module_source() {
   [[ -n "$mod" && "$mod" =~ ^[A-Z][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*)*$ ]] || return 1
   rel_stem="${mod//.//}"
   cand="lean/${rel_stem}.lean"
-  if [[ -f "$cand" && ! -L "$cand" ]] &&
+  if [[ "$cand" != 'lean/Bootstrap.lean' && -f "$cand" && ! -L "$cand" ]] &&
      git --no-optional-locks --literal-pathspecs ls-files --error-unmatch -- "$cand" >/dev/null 2>&1; then
     found="$cand"
     count=$((count + 1))
@@ -1419,8 +1419,8 @@ check_single_module_budget() {
   local all_mods="$work/all_mods.tsv"
   local classified="$work/classified.tsv"
   local universal_flagged_file="$work/universal_flagged.tsv"
-  local universal_mods_raw="$work/universal_mods_raw.txt"
-  local universal_mods_unique="$work/universal_mods_unique.txt"
+  local universal_mods_raw="$work/universal_mods_raw.tsv"
+  local universal_mods_unique="$work/universal_mods_unique.tsv"
   local recheck_log="$work/isolated_recheck.log"
   local base_commit='' merge_base='' base_label='' base_note=''
   local git_error='' log_error='' parse_error='' first_bad='' budget_error=''
@@ -1432,8 +1432,8 @@ check_single_module_budget() {
   local local_alert_emitted=0 local_warn_emitted=0 warn_emitted=0
   local slowest_all='none' slowest_touched='none'
   local _ms='' mod='' dur='' m_stage='' scope='' verdict=''
-  local u_mod='' u_dur='' u_stage='' u_scope=''
-  local recheck_mods=() recheck_cmd=() recheck_list='' recheck_invalid=''
+  local u_mod='' u_path='' u_dur='' u_stage='' u_scope=''
+  local recheck_mods=() recheck_paths=() recheck_cmd=() recheck_list='' recheck_invalid=''
   local recheck_rc=0 recheck_count=0 recheck_verified_rows=0
   local isolated_recheck_passed=0 isolated_recheck_summary='' isolated_recheck_err_note=0
   local top_line='' top_rank=0 top_md=''
@@ -1778,11 +1778,12 @@ check_single_module_budget() {
               recheck_invalid="module '${u_mod}' appears in PR-touched module set"
               break
             fi
-            if ! resolve_tracked_lean_module_source "$u_mod" >/dev/null; then
+            u_path=''
+            if ! u_path=$(resolve_tracked_lean_module_source "$u_mod") || [[ -z "$u_path" ]]; then
               recheck_invalid="module '${u_mod}' does not map to a unique tracked workspace Lean source"
               break
             fi
-            printf '%s\n' "$u_mod" >> "$universal_mods_raw"
+            printf '%s\t%s\n' "$u_mod" "$u_path" >> "$universal_mods_raw"
           done < "$universal_flagged_file"
         fi
 
@@ -1793,10 +1794,14 @@ check_single_module_budget() {
         else
           LC_ALL=C sort -u "$universal_mods_raw" > "$universal_mods_unique"
           recheck_mods=()
-          while IFS= read -r u_mod; do
-            [[ -n "$u_mod" ]] && recheck_mods+=("$u_mod")
+          recheck_paths=()
+          while IFS=$'\t' read -r u_mod u_path; do
+            if [[ -n "$u_mod" && -n "$u_path" ]]; then
+              recheck_mods+=("$u_mod")
+              recheck_paths+=("$u_path")
+            fi
           done < "$universal_mods_unique"
-          recheck_count=${#recheck_mods[@]}
+          recheck_count=${#recheck_paths[@]}
           if (( recheck_count == 0 )); then
             isolated_recheck_summary='refused(empty)'
             isolated_recheck_err_note=1
@@ -1823,18 +1828,67 @@ check_single_module_budget() {
             if [[ -n "${ACORN_BASE_REF:-}" ]]; then
               recheck_cmd+=(--base "$ACORN_BASE_REF")
             fi
-            recheck_cmd+=(-- "${recheck_mods[@]}")
+            recheck_cmd+=(-- "${recheck_paths[@]}")
             recheck_rc=0
             run_fg_exec_logged "$recheck_log" "$gate_scratch/module-recheck-tmp" \
               "$timeout_command" --signal=KILL "${module_recheck_timeout_s}s" \
               "${recheck_cmd[@]}" || recheck_rc=$?
             if [[ "$recheck_rc" == 0 ]]; then
-              recheck_verified_rows=$(LC_ALL=C awk -v n="$recheck_count" '
+              recheck_verified_rows=$(LC_ALL=C awk \
+                -v n="$recheck_count" \
+                -v max_secs="$module_universal_fail_secs" '
                 { sub(/\r+$/, "") }
-                $0 ~ ("^  Modules profiled: " n " \\| Observed local user CPU: [0-9]+(\\.[0-9]+)?s \\| Observed wall: [0-9]+(\\.[0-9]+)?s \\| Total LOC: [0-9]+$") { ok++ }
+                FILENAME == ARGV[1] {
+                  if (NF == 2 && !($2 in expected)) {
+                    expected[$2] = 1
+                    expected_count++
+                  }
+                  next
+                }
                 /\[CPU-BUDGET-FAIL\]|FAIL\([^)]*cpu-budget/ { fail++ }
-                END { print (ok == 1 && fail == 0) ? 1 : 0 }
-              ' "$recheck_log" 2>/dev/null || echo 0)
+                in_table == 1 {
+                  if ($0 ~ /^-+$/) {
+                    in_table = 2
+                  } else {
+                    in_table = 0
+                  }
+                  next
+                }
+                in_table == 2 {
+                  if (NF == 0) {
+                    in_table = 0
+                    next
+                  }
+                  table_rows++
+                  if (NF == 6 &&
+                      ($1 in expected) &&
+                      !($1 in seen) &&
+                      $2 ~ /^[0-9]+(\.[0-9]+)?$/ &&
+                      $3 ~ /^[0-9]+(\.[0-9]+)?$/ &&
+                      ($2 + 0) <= (max_secs + 0) &&
+                      ($3 + 0) <= (max_secs + 0) &&
+                      $4 ~ /^[0-9]+$/ &&
+                      $5 ~ /^[0-9]+$/ &&
+                      $6 ~ /^(OK|(WARN|ALERT)\([A-Za-z0-9_,-]+\))$/) {
+                    seen[$1] = 1
+                    matched++
+                  } else {
+                    bad_row++
+                  }
+                  next
+                }
+                NF == 6 && $1 == "MODULE" && $2 == "USER_S" && $3 == "WALL_S" && $4 == "LOC" && $5 == "UNUSED" && $6 == "STATUS" {
+                  table_headers++
+                  in_table = 1
+                  next
+                }
+                $0 ~ ("^  Modules profiled: " n " \\| Observed local user CPU: [0-9]+(\\.[0-9]+)?s \\| Observed wall: [0-9]+(\\.[0-9]+)?s \\| Total LOC: [0-9]+$") {
+                  ok++
+                }
+                END {
+                  print (expected_count == n && table_headers == 1 && table_rows == n && matched == n && bad_row == 0 && ok == 1 && fail == 0) ? 1 : 0
+                }
+              ' "$universal_mods_unique" "$recheck_log" 2>/dev/null || echo 0)
               if [[ "$recheck_verified_rows" == 1 ]]; then
                 isolated_recheck_passed=1
                 isolated_recheck_summary="pass(${recheck_count})"

@@ -370,13 +370,16 @@ path_to_existing_olean() {
 }
 
 module_to_local_source() {
-  local mod="$1" rel_stem='' candidate='' pkg_path='' pkg_name=''
+  local mod="$1" rel_stem='' candidate='' pkg_path='' pkg_name='' untracked_fallback=''
   [[ "$mod" =~ ^[A-Za-z0-9_]+(\.[A-Za-z0-9_]+)*$ ]] || return 1
   rel_stem="${mod//.//}"
   candidate="lean/${rel_stem}.lean"
   if is_lean_module_path "$candidate" && [[ -f "$repo_root/$candidate" && ! -L "$repo_root/$candidate" ]]; then
-    printf '%s\n' "$candidate"
-    return 0
+    if git --no-optional-locks --literal-pathspecs -C "$repo_root" ls-files --error-unmatch -- "$candidate" >/dev/null 2>&1; then
+      printf '%s\n' "$candidate"
+      return 0
+    fi
+    untracked_fallback="$candidate"
   fi
   if [[ -d "$repo_root/packages" && ! -L "$repo_root/packages" ]]; then
     for pkg_path in "$repo_root"/packages/*; do
@@ -384,10 +387,19 @@ module_to_local_source() {
       pkg_name="${pkg_path##*/}"
       candidate="packages/${pkg_name}/${rel_stem}.lean"
       if is_lean_module_path "$candidate" && [[ -f "$repo_root/$candidate" && ! -L "$repo_root/$candidate" ]]; then
-        printf '%s\n' "$candidate"
-        return 0
+        if git --no-optional-locks --literal-pathspecs -C "$repo_root" ls-files --error-unmatch -- "$candidate" >/dev/null 2>&1; then
+          printf '%s\n' "$candidate"
+          return 0
+        fi
+        if [[ -z "$untracked_fallback" ]]; then
+          untracked_fallback="$candidate"
+        fi
       fi
     done
+  fi
+  if [[ -n "$untracked_fallback" ]]; then
+    printf '%s\n' "$untracked_fallback"
+    return 0
   fi
   return 1
 }
@@ -1183,7 +1195,7 @@ for idx in "${!targets[@]}"; do
   while IFS=$'\t' read -r _imp_spec dep_mod; do
     [[ -n "$dep_mod" ]] || continue
     if dep_src=$(module_to_local_source "$dep_mod"); then
-      if git --no-optional-locks -C "$repo_root" ls-files --error-unmatch -- "$dep_src" >/dev/null 2>&1; then
+      if git --no-optional-locks --literal-pathspecs -C "$repo_root" ls-files --error-unmatch -- "$dep_src" >/dev/null 2>&1; then
         printf '+%s\n' "$dep_mod" >> "$local_deps_raw"
       fi
     fi
