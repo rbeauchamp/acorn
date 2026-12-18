@@ -3,7 +3,7 @@
   "study_id": "v2-3-or1-cslu-band2-diagnostic",
   "protocol_revision": 1,
   "band": "band2_diagnostic",
-  "status": "pre_registered",
+  "status": "completed",
   "agent_package": "acorn-agent-v2",
   "subject_packages": [
     "acorn-agent-v2",
@@ -14,6 +14,21 @@
   "owner_run_authorization": "refereed",
   "protocol_file": "docs/studies/v2-3-or1-cslu-band2-diagnostic/protocol.md",
   "seeds_file": "docs/studies/v2-3-or1-cslu-band2-diagnostic/seeds.txt",
+  "results_file": "docs/studies/v2-3-or1-cslu-band2-diagnostic/results.md",
+  "raw_manifest_file": "docs/studies/v2-3-or1-cslu-band2-diagnostic/raw-manifest.sha256",
+  "v2_primary_verdict": "OR1-MEMORY-AND-PLASTICITY-CLEARED",
+  "v2_secondary_flags": [
+    "FALSIFIED-ENCODER",
+    "FALSIFIED-MULTI-STEP-CONTROL"
+  ],
+  "cslu_primary_verdict": "OR1-MEMORY-AND-PLASTICITY-CLEARED",
+  "cslu_secondary_flags": [
+    "FALSIFIED-ENCODER",
+    "FALSIFIED-MULTI-STEP-CONTROL"
+  ],
+  "parity_audit_passed": true,
+  "parity_matched_pairs": "100/100",
+  "joint_disposition": "Rule 2 (Cycle 3 clearance \u2014 v2.3-or1-cslu empirically grounded at 42a2c6cc, discharging band2_stale for #17 & #464)",
   "seed_count": 20,
   "compute_budget": {
     "max_band2_core_hours": 160,
