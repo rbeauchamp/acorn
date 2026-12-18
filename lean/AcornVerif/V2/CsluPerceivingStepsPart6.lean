@@ -2,7 +2,6 @@ module
 
 public import AcornVerif.V2.CsluZeroObsPart2
 public import AcornVerif.V2.CsluPerceivingStepsPart6a
-public import AcornVerif.V2.CsluPerceivingStepsPart1
 public import AcornVerif.V2.CsluPerceivingStepsPart2
 public import AcornVerif.V2.CsluPerceivingStepsPart5b
 public import AcornVerif.V2.CsluPerceivingStepsPart5c

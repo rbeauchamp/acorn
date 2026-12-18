@@ -249,8 +249,8 @@ theorem codecWithin_iff_polyCodecWithin {p : PolyInterface} (env : ResourceEnvel
         encodeWork := codec.budget.encodeWorkBound
         decodeWork := codec.budget.decodeWorkBound
         memoryBoundBytes := codec.budget.memoryBoundBytes
-        roundtrip := codec.exact.1
-        canonical := codec.exact.2
+        roundtrip := codec.exact.lawful
+        canonical := codec.exact.canonical
         bounded := codec.encodedBounded }
     exact ⟨c, hB, hE, hD, hM, hBM⟩
 

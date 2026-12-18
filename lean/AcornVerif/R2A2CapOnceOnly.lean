@@ -1,11 +1,8 @@
 module
 
 public import AcornContractsVerif.OnceOnly
-public import AcornPrimitives.R2A2Cap
-public import AcornVerif.Intent.OneStream
 public import AcornVerif.Intent.R2A2CapImplBeta
 public import AcornVerif.R2A2CapContracts
-public import AcornVerif.R2A2CapWork
 
 @[expose] public section
 

@@ -1,16 +1,7 @@
 module
 
-public import AcornContracts.Envelope
-public import AcornContracts.Format
-public import AcornContracts.Rng
-public import AcornPrimitives.AmortizedPlanner
-public import AcornPrimitives.CompactTrunk
-public import AcornPrimitives.DiagonalRtu
-public import AcornPrimitives.LatentActionModel
-public import AcornPrimitives.CsluStep
 public import AcornPrimitives.CsluCodec
 public import AcornPrimitives.RealSwiftTd
-public import AcornPrimitives.SmdpOptionPlanner
 public import AcornAgentV2.Config
 
 public section

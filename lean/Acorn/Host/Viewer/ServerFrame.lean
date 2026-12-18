@@ -1,11 +1,9 @@
 module
 
 public import Acorn.Host.Viewer.BrowserStore
-public import Acorn.Host.Viewer.ClockProgram
 public import Acorn.Host.Viewer.DecimalText
 public import Acorn.Host.Viewer.IdentityHandshake
 public import Acorn.Host.Viewer.Sensed
-public import Acorn.Host.Viewer.Wire
 
 @[expose] public section
 

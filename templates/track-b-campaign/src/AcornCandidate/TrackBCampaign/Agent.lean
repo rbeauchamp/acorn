@@ -1,9 +1,6 @@
 module
 
 public import AcornContracts.Composition
-public import AcornContracts.Cost
-public import AcornContracts.Format
-public import AcornContracts.Poly
 public import AcornContracts.Wire.Session
 
 @[expose] public section

@@ -1,10 +1,6 @@
 module
 
 public import AcornCandidate.TrackBCampaign.Agent
-public import AcornContractsVerif.CompositionLaws
-public import AcornContractsVerif.Kernel
-public import AcornContractsVerif.PolyKernel
-public import AcornContractsVerif.Targets.TrackBRung
 public import AcornContractsVerif.Targets.TrackBRungWitnesses
 public import AcornContractsVerif.WireCodec
 public import AcornVerif.Intent.MissionTheorem

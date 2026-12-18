@@ -1,6 +1,5 @@
 module
 
-public import AcornContractsVerif.OnceOnly
 public import AcornVerif.CsluContracts
 public import AcornVerif.Intent.CsluImplTwoStep
 public import AcornVerif.V2.CsluFoundation

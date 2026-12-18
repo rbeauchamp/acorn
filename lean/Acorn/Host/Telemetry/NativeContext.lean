@@ -2,7 +2,6 @@ module
 
 public import Acorn.Host.Telemetry.CoreTelemetry
 public import Acorn.Host.Telemetry.NativeResources
-public import Std.Sync.Mutex
 public import Std.Time.DateTime.Timestamp
 
 public section

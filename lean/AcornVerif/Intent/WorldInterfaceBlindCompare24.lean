@@ -1,6 +1,5 @@
 module
 
-public import AcornVerif.Intent.WorldInterfaceConsequences
 public import AcornVerif.Intent.WorldInterfaceBlindReading
 public import AcornVerif.Intent.WorldInterfaceBlindReading24
 

@@ -1,7 +1,6 @@
 module
 
 public import AcornContractsVerif.Frame2
-public import AcornContractsVerif.PolyKernel
 
 @[expose] public section
 
@@ -2319,10 +2318,10 @@ def skewedFin2Dist : SeedDist (Fin 2) where
   nonneg s _ := by
     have h100 : (0 : ℚ) < 100 := by
       rw [← Nat.cast_ofNat (n := 100) (R := ℚ)]
-      exact Nat.cast_pos.mpr (by decide)
+      exact Nat.cast_pos'.mpr (by decide)
     have h99 : (0 : ℚ) ≤ 99 := by
       rw [← Nat.cast_ofNat (n := 99) (R := ℚ)]
-      exact Nat.cast_nonneg 99
+      exact Nat.cast_nonneg' 99
     rcases s with ⟨sv, hs⟩
     match sv, hs with
     | 0, _ => exact div_nonneg h99 (le_of_lt h100)
@@ -2331,7 +2330,7 @@ def skewedFin2Dist : SeedDist (Fin 2) where
     have hNe : (⟨0, by decide⟩ : Fin 2) ≠ ⟨1, by decide⟩ := by decide
     have h100Pos : (0 : ℚ) < 100 := by
       rw [← Nat.cast_ofNat (n := 100) (R := ℚ)]
-      exact Nat.cast_pos.mpr (by decide)
+      exact Nat.cast_pos'.mpr (by decide)
     have h99Add1 : (99 : ℚ) + 1 = 100 := by
       rw [← Nat.cast_ofNat (n := 99) (R := ℚ), ← Nat.cast_ofNat (n := 100) (R := ℚ),
         ← Nat.cast_one, ← Nat.cast_add]

@@ -366,6 +366,7 @@ def capabilityAllowed (owner dependencyOwner dependency : Name) : Bool :=
       !AcornArtifacts.nameEq owner `Acorn.Host.Viewer.RunDirectory &&
       hasPrefixIn [`IO.FS.writeFile, `IO.FS.writeBinFile, `IO.FS.createDir, `IO.FS.createDirAll,
         `IO.FS.removeFile, `IO.FS.removeDir, `IO.FS.removeDirAll, `IO.FS.rename,
+        `IO.FS.renameIfNew,
         `IO.FS.Handle.mk, `IO.FS.withFile, `IO.FS.createTempFile, `IO.FS.createTempDir,
         `IO.setAccessRights] dependency then false
   else if (AcornArtifacts.nameIsPrefixOf `Acorn.Host.Viewer owner ||
@@ -1025,9 +1026,9 @@ def sources (owners : Array Name) (proofs : Bool := false) : IO Unit := do
   sourcesWith ctx allModules audited pkgOf proofs
 
 def declarationOwner (env : Environment) (name : Name) : IO Name := do
-  let some index := env.getModuleIdxFor? name
+  let some index := env.constants.map₁.findConstModIdxCached? name
     | throw (IO.userError s!"Lean boundary: declaration {name} has no owning module")
-  let some imported := env.header.modules[index.toNat]?
+  let some imported := env.header.modules[index]?
     | throw (IO.userError s!"Lean boundary: declaration {name} has an invalid owning module")
   return imported.module
 
@@ -1496,6 +1497,9 @@ private theorem selfCheck_deferred_host_apps :
     AcornModuleInventory.isDeferredHostAppModule `NativeApp.Core = false ∧
     AcornModuleInventory.isDeferredHostAppModule `Entry.AcornCore = false ∧
     capabilityAllowed `Acorn.Host.Telemetry.CoreTelemetry `Init.System.IO `IO.FS.writeFile = false ∧
+    capabilityAllowed `Acorn.Host.Telemetry.CoreTelemetry `Init.System.IO `IO.FS.renameIfNew = false ∧
+    capabilityAllowed `Acorn.Host.Viewer.HttpServer `Init.System.IO `IO.FS.renameIfNew = false ∧
+    capabilityAllowed `Acorn.Host.Viewer.RunDirectory `Init.System.IO `IO.FS.renameIfNew = true ∧
     capabilityAllowed `Acorn.Host.Telemetry.NativeResources `Init.System.IO `IO.Process.output = true := by
   decide
 
@@ -1527,6 +1531,7 @@ def wireForbiddenPrefixes : List Name := [
   `IO.FS.removeDir,
   `IO.FS.removeDirAll,
   `IO.FS.rename,
+  `IO.FS.renameIfNew,
   `IO.FS.createTempFile,
   `IO.FS.createTempDir,
   `IO.setAccessRights,

@@ -1,8 +1,5 @@
 module
 
-public import AcornContracts.Wire.Protocol
-public import AcornContracts.Wire.Codec
-public import AcornContracts.Wire.Session
 public import AcornContracts.Wire.Conformance
 
 @[expose] public section

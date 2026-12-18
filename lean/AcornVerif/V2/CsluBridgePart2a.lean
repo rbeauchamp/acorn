@@ -2,7 +2,6 @@ module
 
 public import AcornVerif.V2.CsluBridgePart1c
 
-import AcornContractsVerif.CurrentRounding
 
 @[expose] public section
 

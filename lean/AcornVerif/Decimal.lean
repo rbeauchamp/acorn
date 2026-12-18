@@ -1,9 +1,7 @@
 module
 
 public import AcornWorlds.Microduck.Wire
-public import Mathlib.Algebra.Order.Field.Basic
 public import Mathlib.Algebra.Order.Field.Power
-public import Mathlib.Data.Rat.Cast.Order
 public import Mathlib.Tactic.FieldSimp
 public import Mathlib.Tactic.Linarith
 public import Mathlib.Tactic.Positivity

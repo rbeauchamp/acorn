@@ -3,11 +3,7 @@ module
 public import Regula.Contract
 public import Regula.Decision
 import all Regula.Contract
-public import Acorn.Host.Viewer.Admission
-public import Acorn.Host.Viewer.BrowserStore
-public import Acorn.Host.Viewer.ControlRequest
 public import Acorn.Host.Viewer.Options
-public import Acorn.Host.Viewer.WorldMemory
 
 @[expose] public section
 

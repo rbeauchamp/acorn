@@ -2,10 +2,8 @@ module
 
 public import Regula.Contract
 import all Regula.Contract
-public import AcornVerif.CurrentActions
 public import AcornVerif.CurrentCertificates
 public import AcornVerif.CurrentSpawn
-public import AcornVerif.CurrentTerrain
 public import AcornVerif.CurrentWorld
 
 @[expose] public section

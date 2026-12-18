@@ -1,8 +1,5 @@
 module
 
-public import AcornVerif.Intent.Decisions
-public import AcornVerif.Intent.Frame2Implementation
-public import AcornVerif.V2.AgentV2CapacityPerceivingStream
 public import AcornVerif.V2.AgentV2CapacityRegimeShiftStream
 public import AcornVerif.V2.AgentV2CapacityTenDoor
 

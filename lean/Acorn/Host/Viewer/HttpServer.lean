@@ -1,9 +1,5 @@
 module
 
-public import AcornContracts.Digits
-public import Acorn.Host.Viewer.Broadcast
-public import Acorn.Host.Viewer.ControlRequest
-public import Acorn.Host.Viewer.RunDirectory
 public import Acorn.Host.Viewer.ServerView
 public import Acorn.Host.Viewer.StageBmp
 public import Std.Http.Server
@@ -587,13 +583,31 @@ private def releasePermitWhenIdle (server : Http.Server) (releasePermit : Bool)
             finally
               limit.release
 
-private def finishTracked (server : Http.Server) (releasePermit : Bool)
+structure ViewerServer where
+  private mk ::
+  private server : Http.Server
+  private shutdownDone : Std.CancellationToken
+
+def ViewerServer.localAddr (s : ViewerServer) : Option Net.SocketAddress :=
+  s.server.localAddr
+
+def ViewerServer.waitShutdown (s : ViewerServer) : Async Unit := do
+  await (← s.shutdownDone.wait)
+
+def ViewerServer.shutdown (s : ViewerServer) : Async Unit := do
+  s.server.shutdown
+  s.server.activeConnections.atomically do
+    if (← get) = 0 then
+      s.shutdownDone.cancel .shutdown
+
+private def finishTracked (server : Http.Server) (shutdownDone : Std.CancellationToken)
+    (releasePermit : Bool)
     (pendingWrite : Option (Task (Option (Except IO.Error Unit))) := none) : ContextAsync Unit := do
   releasePermitWhenIdle server releasePermit pendingWrite
   server.activeConnections.atomically do
     modify (· - 1)
     if (← get) = 0 ∧ (← server.context.isCancelled) then
-      discard <| server.shutdownPromise.send ()
+      shutdownDone.cancel .shutdown
 
 private def acquirePermit (server : Http.Server) : ContextAsync (Option Bool) := do
   if ← server.context.isCancelled then
@@ -616,7 +630,7 @@ private def acquirePermit (server : Http.Server) : ContextAsync (Option Bool) :=
 
 private def serveCancellable {σ : Type} [Http.Server.Handler σ]
     (addr : Net.SocketAddress) (mkHandler : UInt16 → σ) (config : Http.Config)
-    (backlog : UInt32 := 1024) : Async Http.Server := do
+    (backlog : UInt32 := 1024) : Async ViewerServer := do
   let listener ← TCP.Socket.Server.mk
   listener.bind addr
   listener.listen backlog
@@ -624,6 +638,7 @@ private def serveCancellable {σ : Type} [Http.Server.Handler σ]
   let localAddr ← listener.getSockName
   let handler := mkHandler localAddr.port
   let httpServer ← Http.Server.new config (some localAddr)
+  let shutdownDone ← Std.CancellationToken.new
   httpServer.activeConnections.atomically (modify (· + 1))
   let runServer : ContextAsync Unit := do
     try
@@ -676,14 +691,14 @@ private def serveCancellable {σ : Type} [Http.Server.Handler σ]
             try
               Http.Server.serveConnection transport handler config extensions
             finally
-              finishTracked httpServer releasePermit (← pendingWrite.get)
+              finishTracked httpServer shutdownDone releasePermit (← pendingWrite.get)
           return .yield ()
     finally
-      finishTracked httpServer false
+      finishTracked httpServer shutdownDone false
   Async.background (runServer httpServer.context)
-  return httpServer
+  return ⟨httpServer, shutdownDone⟩
 
-def HttpViewer.serve (viewer : HttpViewer) (port : UInt16) : Async Http.Server :=
+def HttpViewer.serve (viewer : HttpViewer) (port : UInt16) : Async ViewerServer :=
   serveCancellable (.v4 ⟨Net.IPv4Addr.ofParts 127 0 0 1, port⟩)
     (fun boundPort =>
       Http.Server.Handler.ofFns (viewer.request boundPort) (fun _ => pure ()) (fun _ => pure false))

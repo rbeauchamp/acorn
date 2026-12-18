@@ -1,9 +1,7 @@
 module
 
-public import AcornAgentV2.Step
 public import AcornContractsVerif.Capacity
 public import AcornVerif.V2.AgentV2Core
-public import Mathlib.Data.Finset.Card
 
 @[expose] public section
 

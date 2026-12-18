@@ -1,7 +1,6 @@
 module
 
 public import Acorn.Host.AgentPrefix
-public import AcornContracts.Timing
 
 @[expose] public section
 

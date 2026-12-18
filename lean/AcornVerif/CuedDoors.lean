@@ -1,6 +1,5 @@
 module
 
-public import AcornContractsVerif.Perceiving
 public import AcornVerif.SituatedClass
 
 @[expose] public section
@@ -144,8 +143,8 @@ def cuedSituated (four : 4 ≤ interface.actions.word.toNat) (quiet : Bool → P
   covered := by
     intro here actions solved each
     refine Finset.card_le_one.mpr (fun first inFirst second inSecond => ?_)
-    have keyFirst := cued_met four quiet win first.1 actions (each first inFirst)
-    have keySecond := cued_met four quiet win second.1 actions (each second inSecond)
+    have keyFirst := cued_met four quiet win first.val actions (each first inFirst)
+    have keySecond := cued_met four quiet win second.val actions (each second inSecond)
     obtain ⟨situation, door⟩ := key_inj four (keyFirst.symm.trans keySecond)
     exact Subtype.ext (Prod.ext situation door)
   members := cuedAll.toFinset

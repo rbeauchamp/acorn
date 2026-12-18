@@ -5,7 +5,6 @@ public import AcornVerif.Coverage
 public import AcornVerif.CurrentCertificates
 public import AcornVerif.CurrentCurriculum
 public import AcornContractsVerif.WorldClass
-public import Mathlib.Data.Finset.Image
 
 @[expose] public section
 

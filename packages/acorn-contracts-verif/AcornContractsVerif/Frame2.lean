@@ -1,11 +1,7 @@
 module
 
-public import AcornContracts.Poly
 public import AcornContractsVerif.Comparators
-public import AcornContractsVerif.PolyKernel
-public import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 public import Mathlib.Algebra.BigOperators.Ring.Finset
-public import Mathlib.Algebra.Order.BigOperators.Group.Finset
 
 @[expose] public section
 
@@ -516,7 +512,7 @@ theorem SeedDist.failProb_finExists_le {Seed : Type} {k : ℕ} (d : SeedDist See
 def uniformFinDist (n : ℕ) (hn : 0 < n) : SeedDist (Fin n) where
   support := Finset.univ
   weight _ := (1 : ℚ) / (n : ℚ)
-  nonneg _ _ := div_nonneg zero_le_one (Nat.cast_nonneg n)
+  nonneg _ _ := div_nonneg zero_le_one (Nat.cast_nonneg' n)
   sum_one := by
     rw [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul]
     exact mul_one_div_cancel (Nat.cast_ne_zero.mpr (Nat.ne_of_gt hn))
@@ -3674,7 +3670,7 @@ private theorem pac_finite_collapses_aux {Index : Type} {M : ℕ} (enum : Fin M 
     (hPac : ∀ (δ : ℚ) (hPos : 0 < δ) (hLe : δ ≤ maxFailBound) (index : Index),
       (dist δ hPos hLe).failProb (fun s => ¬ Good δ index s) ≤ δ) :
     ∃ (δ : ℚ) (s : Seed δ), ∀ index : Index, Good δ index s := by
-  have hM1Pos : (0 : ℚ) < (M : ℚ) + 1 := add_pos_of_nonneg_of_pos (Nat.cast_nonneg M) zero_lt_one
+  have hM1Pos : (0 : ℚ) < (M : ℚ) + 1 := add_pos_of_nonneg_of_pos (Nat.cast_nonneg' M) zero_lt_one
   let invM1 : ℚ := (1 : ℚ) / ((M : ℚ) + 1)
   let δ : ℚ := min maxFailBound invM1
   have hDeltaPos : 0 < δ := lt_min hMaxPos (div_pos zero_lt_one hM1Pos)
@@ -3687,7 +3683,7 @@ private theorem pac_finite_collapses_aux {Index : Type} {M : ℕ} (enum : Fin M 
     have hDiv : (M : ℚ) / ((M : ℚ) + 1) < ((M : ℚ) + 1) / ((M : ℚ) + 1) :=
       div_lt_div_of_pos_right (lt_add_one (M : ℚ)) hM1Pos
     rw [div_self (ne_of_gt hM1Pos), ← mul_one_div] at hDiv
-    exact lt_of_le_of_lt (mul_le_mul_of_nonneg_left (min_le_right _ _) (Nat.cast_nonneg M)) hDiv
+    exact lt_of_le_of_lt (mul_le_mul_of_nonneg_left (min_le_right _ _) (Nat.cast_nonneg' M)) hDiv
   have hNotAllFail : ¬ (∀ s ∈ d.support, ∃ j : Fin M, ¬ Good δ (enum j) s) := fun hAll =>
     not_lt_of_ge (le_trans (d.failProb_univ ▸ d.failProb_mono fun s hs _ => hAll s hs) hUnion)
       hMulLtOne

@@ -1,6 +1,5 @@
 module
 
-public import AcornVerif.Intent.Decisions
 public import AcornVerif.Intent.DayCycleWorld
 public import AcornVerif.Intent.WorldInterfaceImplementation
 public import AcornVerif.Intent.OneStreamImplementation
@@ -8,7 +7,6 @@ public import AcornVerif.Intent.StreamPostconditionImplementation
 public import AcornVerif.Intent.BigClassImplementation
 public import AcornVerif.Intent.CsluImplementation
 public import AcornVerif.Intent.R2A2CapImplementation
-public import AcornVerif.V2.AgentV2Frame2Bridge
 
 @[expose] public section
 

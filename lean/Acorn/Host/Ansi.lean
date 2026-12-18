@@ -1,7 +1,6 @@
 module
 
 public import Acorn.Host.Cli
-public import Acorn.Host.Forever
 
 @[expose] public section
 

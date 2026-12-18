@@ -1,6 +1,5 @@
 module
 
-public import AcornVerif.Intent.WorldInterface
 public import AcornVerif.Intent.WorldInterfaceConsequences
 
 @[expose] public section

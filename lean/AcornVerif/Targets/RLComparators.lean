@@ -1,12 +1,7 @@
 module
 
-public import AcornContracts.Composition
-public import AcornContractsVerif.Capacity
-public import AcornContractsVerif.Comparators
 public import AcornVerif.CuedDoorsPupil
 public import AcornVerif.CurrentGridWorld
-public import AcornContractsVerif.Frame2
-public import AcornContractsVerif.PolyKernel
 public import AcornContractsVerif.Targets.TrackBRung
 
 @[expose] public section

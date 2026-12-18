@@ -1,6 +1,5 @@
 module
 
-public import AcornVerif.V2.AgentV2Frame2Bridge
 public import AcornVerif.V2.AgentV2RegimeShiftFrame2Worlds
 public import AcornVerif.V2.CsluRegimeShiftPart2
 public import AcornVerif.V2.CsluRegimeShiftPart5b

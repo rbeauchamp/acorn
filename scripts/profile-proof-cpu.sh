@@ -1285,6 +1285,7 @@ set_lean_opts_for_path() {
         -Dweak.linter.mathlibStandardSet=true
         -Dweak.linter.style.header=false
         -Dweak.linter.style.longFile=0
+        -Dweak.linter.longDeclaration=false
       )
       ;;
   esac

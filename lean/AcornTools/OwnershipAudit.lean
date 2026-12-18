@@ -13,9 +13,17 @@ namespace AcornOwnershipAudit
 open Lean
 
 def ownerOf (env : Environment) (name : Name) : IO Name := do
-  let some index := env.getModuleIdxFor? name
+  let some index := env.constants.map₁.findConstModIdxCached? name
     | throw (IO.userError s!"{name}: no compiled declaration owner")
-  let some imported := env.header.modules[index.toNat]?
+  let some imported := env.header.modules[index]?
+    | throw (IO.userError s!"{name}: invalid compiled owner index")
+  return imported.module
+
+private def irOwnerOf (env : Environment) (name : Name) : IO Name := do
+  let some index := env.constants.map₁.findConstModIdxCached? name <|>
+      env.toKernelEnv.importedExtraConsts.findExtraModIdxCached? name
+    | throw (IO.userError s!"{name}: no compiled declaration owner")
+  let some imported := env.header.modules[index]?
     | throw (IO.userError s!"{name}: invalid compiled owner index")
   return imported.module
 
@@ -31,7 +39,7 @@ private def executionClosureSet (env : Environment) (maintained : NameSet) (impo
     pending := pending.pop
     if seen.contains name then continue
     seen := seen.insert name
-    let owner ← ownerOf env name
+    let owner ← irOwnerOf env name
     require (imports.contains owner) s!"{name}: IR reference outside entry import closure: {owner}"
     unless maintained.contains owner do continue
     let some declaration := IR.findEnvDecl env name
@@ -909,11 +917,11 @@ private def auditEnvelopeSpecsSet (env : Environment) (maintainedExecSet : NameS
         let modMaintained := maintainedExecSet.contains modName
         for j in [:modData.constNames.size] do
           let name := modData.constNames[j]!
-          let some ownerIdx := env.getModuleIdxFor? name
+          let some ownerIdx := env.constants.map₁.findConstModIdxCached? name
             | do
               firstErr? := some (modIdx, j, IO.userError s!"{name}: no compiled declaration owner")
               break
-          let oIdx := ownerIdx.toNat
+          let oIdx := ownerIdx
           let owner? : Option Name :=
             if oIdx == modIdx then
               if modMaintained then some modName else none
@@ -1067,11 +1075,11 @@ private def registrationsSet (env : Environment) (maintainedExecSet : NameSet)
             | _ => false
           unless maybeCandidate do continue
           let name := modData.constNames[j]!
-          let some ownerIdx := env.getModuleIdxFor? name
+          let some ownerIdx := env.constants.map₁.findConstModIdxCached? name
             | do
               firstErr? := some (modIdx, j, IO.userError s!"{name}: no compiled declaration owner")
               break
-          let oIdx := ownerIdx.toNat
+          let oIdx := ownerIdx
           if oIdx != modIdx then
             if let some ownerData := env.header.moduleData[oIdx]? then
               if ownerData.constNames.contains name then continue

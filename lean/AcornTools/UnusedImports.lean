@@ -486,9 +486,9 @@ private def lookupConstMeta (env : Environment)
         let c := match ref with
           | .str p s => if s.startsWith "_simp_" then p else ref
           | _ => ref
-        match env.getModuleIdxFor? c with
+        match env.constants.map₁.findConstModIdxCached? c with
         | none => none
-        | some j => some (j.toNat, isDeclMeta' env c, indirectUses.getD c #[])
+        | some j => some (j, isDeclMeta' env c, indirectUses.getD c #[])
     (res, cache.insert ref res)
 
 private structure VisitState where
@@ -2323,17 +2323,24 @@ private theorem greedyPassLoop_eq (base : Needs) (needs : FastNeeds)
     unfold greedyPassLoop
     simp only [hi, ↓reduceDIte]
     rw [hDrop, List.map_cons, greedyRedundantSplit]
+    dsimp only
     have hCov : FastNeeds.coversPair baseKept (suffix.getD (i + 1) (FastNeeds.empty 0)) needs =
         ((base.unionAll (unionContribs keptRev)).unionAll
           (unionContribs ((cands.toList.drop (i + 1)).map fun p => (p.1, p.2.toNeeds)))).covers
             needs.toNeeds := by
       rw [FastNeeds.coversPair_eq, hBase, hSuf (i + 1) (by omega)]
     rw [hCov]
-    split
-    · rw [greedyPassLoop_eq base needs cands suffix hSuf rem (i + 1) baseKept keptRev
+    cases ((base.unionAll (unionContribs keptRev)).unionAll
+        (unionContribs ((cands.toList.drop (i + 1)).map fun p => (p.1, p.2.toNeeds)))).covers
+          needs.toNeeds with
+    | true =>
+      simp only [↓reduceIte]
+      rw [greedyPassLoop_eq base needs cands suffix hSuf rem (i + 1) baseKept keptRev
         (dropped.push cands[i].1) (by omega) hBase]
       simp [Array.toList_push, List.append_assoc]
-    · have hBase' :
+    | false =>
+      simp only [Bool.false_eq_true, ↓reduceIte]
+      have hBase' :
           (baseKept.unionAll cands[i].2).toNeeds =
             base.unionAll (unionContribs ((cands[i].1, cands[i].2.toNeeds) :: keptRev)) := by
         rw [FastNeeds.toNeeds_unionAll, hBase, unionContribs_cons,

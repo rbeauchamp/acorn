@@ -1,11 +1,8 @@
 module
 
-public import AcornPrimitives.R2A2Cap
-public import AcornContracts.Wire.Session
 public import AcornContractsVerif.Targets.TrackBRung
 public import AcornVerif.R2A2CapWork
 public import AcornContractsVerif.CurrentOrder
-import AcornContractsVerif.CurrentRounding
 import AcornVerif.PortableErrorBase
 
 @[expose] public section

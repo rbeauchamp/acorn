@@ -357,6 +357,7 @@ theorem baseline_campaign_finishes {config : WorldConfig} (curriculum : Curricul
   | succ fuel ih =>
     intro cursor world rng outcomes live budget
     rw [runBaselineCampaign]
+    dsimp only
     split
     · simp
     · rename_i state _

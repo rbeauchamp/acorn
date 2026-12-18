@@ -4,7 +4,6 @@ public import Acorn.Host.Viewer.Supervision
 public import Acorn.Host.Viewer.SupervisedProcess
 public import Acorn.Host.Viewer.MapCodec
 public import Acorn.Host.Viewer.HttpServer
-public import Acorn.Host.Forever
 
 public section
 

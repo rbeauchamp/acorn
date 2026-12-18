@@ -1,6 +1,5 @@
 module
 
-public import AcornPrimitives.R2A2Cap
 public import AcornPrimitives.R2A2CapCodec
 
 public section

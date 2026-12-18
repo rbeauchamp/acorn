@@ -3,7 +3,6 @@ module
 public import AcornVerif.V2.CsluBridgePart2a
 public import AcornVerif.Intent.CsluImplScale
 
-import AcornContractsVerif.CurrentRounding
 
 @[expose] public section
 

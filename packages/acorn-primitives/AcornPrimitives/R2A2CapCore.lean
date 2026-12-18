@@ -1,11 +1,5 @@
 module
 
-public import AcornContracts.Admission
-public import AcornContracts.Arithmetic
-public import AcornContracts.Conversion
-public import AcornContracts.Cost
-public import AcornContracts.Poly
-public import AcornContracts.Portable
 public import AcornContracts.PortableTrig
 public import AcornContracts.Rng
 public import AcornContracts.Wire.Session

@@ -2,7 +2,6 @@ module
 
 public import Std.Sync.Mutex
 public import Acorn.Host.Microduck.Loop
-public import Acorn.Host.Forever
 public import Acorn.Host.Telemetry.Line
 
 public section

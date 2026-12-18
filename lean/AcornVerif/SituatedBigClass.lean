@@ -75,12 +75,12 @@ theorem situated_visits_goalsConcealed_situation
           BigClass.given R other time := by
   let sideFamily := family.side situated.situation here
   let sideGoals := sideOf goals situated.situation here
-  have sideStated : PaysAtGoals sideFamily sideGoals pay (fun index => met index.1) :=
-    ⟨fun index state => stated.reads index.1 state,
-      fun index state action => stated.pays index.1 state action,
-      fun index => stated.quiet index.1⟩
+  have sideStated : PaysAtGoals sideFamily sideGoals pay (fun index => met index.val) :=
+    ⟨fun index state => stated.reads index.val state,
+      fun index state action => stated.pays index.val state action,
+      fun index => stated.quiet index.val⟩
   obtain ⟨R, hR⟩ := visits_goalsConcealed sideFamily sideGoals length horizon lapses pay
-    (fun index => met index.1) [] agent sideStated (situated.conceals here)
+    (fun index => met index.val) [] agent sideStated (situated.conceals here)
   refine ⟨R, fun other index time inHere unmet => ?_⟩
   exact hR other ⟨index, inHere⟩ time unmet
 
@@ -166,7 +166,7 @@ private theorem situated_visits_frozen_bound_at
       have hMem := (List.mem_filter.mp (List.mem_toFinset.mp (Finset.mem_subtype.mp member))).2
       rw [Bool.and_eq_true] at hMem
       exact (solves_iff family goals length horizon lapses pay met counted agent stated other
-        index.1 attempt).mp hMem.2)
+        index.val attempt).mp hMem.2)
   change filt.length ≤ situated.cover here
   omega
 

@@ -4,11 +4,8 @@ public import Regula.Contract
 public import Regula.Decision
 import all Regula.Contract
 public import Acorn.Host.AgentArguments
-public import Acorn.Host.AgentPrefix
 public import Acorn.Host.Ansi
 public import Acorn.Host.Baseline
-public import AcornWorlds.Campaign
-public import Acorn.Host.Cli
 public import Acorn.Host.Endurance
 
 @[expose] public section

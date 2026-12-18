@@ -1,6 +1,5 @@
 module
 
-public import AcornVerif.Intent.CsluImplOps
 public import AcornVerif.Intent.CsluImplScale
 public import AcornVerif.Intent.CsluImplTwoStep
 public import AcornVerif.Intent.Decisions

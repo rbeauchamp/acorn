@@ -3,7 +3,6 @@ module
 public import AcornVerif.V2.AgentV2Frame2
 public import AcornVerif.Intent.CsluImplOps
 
-import AcornContractsVerif.CurrentRounding
 
 @[expose] public section
 

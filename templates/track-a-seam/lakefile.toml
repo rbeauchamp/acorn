@@ -16,6 +16,7 @@ linter.deprecated = true
 weak.linter.mathlibStandardSet = true
 weak.linter.style.header = false
 weak.linter.style.longFile = 0
+weak.linter.longDeclaration = false
 
 [[require]]
 name = "acorn-contracts-exec"
@@ -45,7 +46,7 @@ subDir = "packages/acorn-primitives"
 [[require]]
 name = "regula"
 git = "https://github.com/rbeauchamp/regula"
-rev = "v0.17.4"
+rev = "v0.20.1"
 
 [[lean_lib]]
 name = "AcornCandidate"

@@ -1,9 +1,6 @@
 module
 
 public import AcornPrimitives.CompactTrunk
-public import AcornContractsVerif.CurrentDivision
-public import AcornContractsVerif.CurrentRounding
-public import AcornContractsVerif.ConversionWiden
 public import AcornVerif.PortableActivationError
 
 @[expose] public section

@@ -1,6 +1,5 @@
 module
 
-public import AcornVerif.V2.AgentV2Frame2
 public import AcornVerif.Intent.Frame2Implementation
 
 @[expose] public section

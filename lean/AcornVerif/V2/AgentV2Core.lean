@@ -1,17 +1,7 @@
 module
 
-public import AcornAgentV2.Config
-public import AcornAgentV2.Encoder
-public import AcornAgentV2.State
-public import AcornAgentV2.Backward
-public import AcornAgentV2.Select
-public import AcornAgentV2.Step
-public import AcornVerif.Intent.OneStream
-public import AcornVerif.Intent.WorldInterface
-public import AcornVerif.CsluEquiv
 public import AcornVerif.CsluWork
 public import AcornVerif.V2.CompactTrunk
-public import AcornVerif.V2.DiagonalRtu
 public import AcornVerif.V2.SmdpOptionPlanner
 public import AcornVerif.V2.AgentV2Sensitivity
 

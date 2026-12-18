@@ -1,12 +1,8 @@
 module
 
-public import AcornPrimitives.AmortizedPlanner
-public import AcornPrimitives.LatentActionModel
 public import AcornPrimitives.SmdpOptionPlanner
-public import AcornVerif.Intent.OneStream
 public import AcornVerif.PortableActivationError
 public import AcornVerif.V2.ModelPlanWorlds
-public import Mathlib.Analysis.SpecialFunctions.ExpDeriv
 
 public section
 

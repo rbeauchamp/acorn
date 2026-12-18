@@ -1,6 +1,5 @@
 module
 
-public import AcornAgentV2.Step
 public import AcornVerif.Intent.Frame2Implementation
 public import AcornVerif.V2.AgentV2Core
 public import AcornVerif.V2.CsluBridgePart3b

@@ -1,6 +1,5 @@
 module
 
-public import Mathlib.Data.Finset.Prod
 public import Mathlib.Data.Int.Interval
 
 @[expose] public section

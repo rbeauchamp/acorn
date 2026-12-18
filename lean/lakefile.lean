@@ -184,6 +184,7 @@ package acorn where
     ⟨`weak.linter.mathlibStandardSet, true⟩,
     ⟨`weak.linter.style.header, false⟩,
     ⟨`weak.linter.style.longFile, .ofNat 0⟩,
+    ⟨`weak.linter.longDeclaration, false⟩,
   ]
   lintDriver := "regula/lint"
   lintDriverArgs := #["standard-logical"]
@@ -440,13 +441,13 @@ require «acorn-primitives» from "../packages/acorn-primitives"
 require «acorn-agent-v2» from "../packages/acorn-agent-v2"
 
 require mathlib from git
-  "https://github.com/leanprover-community/mathlib4" @ "v4.36.0"
+  "https://github.com/leanprover-community/mathlib4" @ "v4.37.1"
 
 require regula from git
-  "https://github.com/rbeauchamp/regula" @ "v0.17.4"
+  "https://github.com/rbeauchamp/regula" @ "v0.20.1"
 
 require "lean-intent" from git
-  "https://github.com/rbeauchamp/lean-intent" @ "v0.8.0"
+  "https://github.com/rbeauchamp/lean-intent" @ "v0.9.0"
 
 private def importedModule? (line library : String) : Option Lean.Name :=
   let tokens := (((line.trimAscii.toString).replace "\t" " ").splitOn " ").filter (!·.isEmpty)

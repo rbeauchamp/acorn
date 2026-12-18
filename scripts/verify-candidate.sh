@@ -633,9 +633,9 @@ def parseModuleName (s : String) : Name :=
   (s.splitOn ".").foldl Name.str .anonymous
 
 def declarationOwner (env : Environment) (name : Name) : IO Name := do
-  let some idx := env.getModuleIdxFor? name
+  let some idx := env.constants.map₁.findConstModIdxCached? name
     | throw (IO.userError s!"verify-candidate: declaration {name} has no owning module")
-  let some mod := env.header.modules[idx.toNat]?
+  let some mod := env.header.modules[idx]?
     | throw (IO.userError s!"verify-candidate: declaration {name} has invalid module index")
   return mod.module
 

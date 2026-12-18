@@ -3,7 +3,6 @@ module
 public import AcornContracts.Envelope
 public import AcornWorlds.GridAdapter
 public import AcornVerif.PortableActivationError
-public import AcornVerif.Targets.RLComparators
 public import AcornVerif.Targets.TrackBPacTargets
 public import AcornVerif.Targets.TrackBTargets
 

@@ -12,13 +12,13 @@ variable {interface : Interface}
 abbrev WorldClass.side (family : WorldClass interface) {Situation : Type}
     (situation : family.Index → Situation) (here : Situation) : WorldClass interface where
   Index := {index : family.Index // situation index = here}
-  world := fun index => family.world index.1
-  start := fun index => family.start index.1
+  world := fun index => family.world index.val
+  start := fun index => family.start index.val
 
 def sideOf {family : WorldClass interface} (goals : family.Goals) {Situation : Type}
     (situation : family.Index → Situation) (here : Situation) :
     (family.side situation here).Goals :=
-  fun index => goals index.1
+  fun index => goals index.val
 
 structure SituatedClass (family : WorldClass interface) (goals : family.Goals) (length : ℕ)
     (Situation : Type) [Fintype Situation] where
@@ -49,7 +49,7 @@ theorem SituatedClass.need {family : WorldClass interface} {goals : family.Goals
   rw [← Finset.card_subtype]
   exact visits_need (situated.conceals here) (situated.covered here) free visit
     (solved.subtype fun index => situated.situation index = here)
-    (fun index member => each index.1 (Finset.mem_subtype.mp member))
+    (fun index member => each index.val (Finset.mem_subtype.mp member))
 
 theorem not_situated_of_blindSolvable {family : WorldClass interface} {goals : family.Goals}
     {length : ℕ} {Situation : Type} [Fintype Situation] (actions : ℕ → Act interface)
@@ -64,7 +64,7 @@ theorem not_situated_of_blindSolvable {family : WorldClass interface} {goals : f
       rw [← Finset.card_subtype]
       exact situated.covered here actions
         (situated.members.subtype fun index => situated.situation index = here)
-        (fun index _ => solves index.1)
+        (fun index _ => solves index.val)
     exact absurd situated.large (Nat.not_lt.mpr few)⟩
 
 def ConcealedClass.situated {family : WorldClass interface} {goals : family.Goals}
@@ -73,7 +73,7 @@ def ConcealedClass.situated {family : WorldClass interface} {goals : family.Goal
   situation := fun _ => ()
   reference := fun _ => concealed.reference
   origin := fun _ => concealed.origin
-  conceals := fun _ index actions time unmet => concealed.conceals index.1 actions time unmet
+  conceals := fun _ index actions time unmet => concealed.conceals index.val actions time unmet
   cover := fun _ => bound
   covered := by
     intro _ actions solved each

@@ -1,12 +1,7 @@
 module
 
-public import AcornContracts.Composition
-public import AcornContracts.Poly
-public import AcornContractsVerif.Comparators
 public import AcornContractsVerif.CompositionLaws
-public import AcornContractsVerif.Frame2
 public import AcornContractsVerif.NonInterference
-public import AcornContractsVerif.PolyKernel
 
 @[expose] public section
 

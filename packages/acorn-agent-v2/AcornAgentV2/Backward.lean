@@ -1,7 +1,5 @@
 module
 
-public import AcornContracts.Conversion
-public import AcornAgentV2.Config
 public import AcornAgentV2.State
 
 public section

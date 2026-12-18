@@ -3,7 +3,6 @@ module
 public import Acorn.Host.Viewer.RunDirectory
 public import Acorn.Host.Viewer.Buffer
 public import Acorn.Host.CheckpointDiagnostic
-public import Acorn.Host.Forever
 
 public section
 

@@ -5,7 +5,6 @@ public import AcornVerif.V2.CsluPerceivingSelectPart2a
 public import AcornVerif.V2.CsluPerceivingDynPart4
 public import AcornVerif.V2.CsluZeroObsPart1c
 public import AcornVerif.V2.CsluZeroObsPart3a
-public import AcornVerif.V2.CsluBridgePart2
 
 @[expose] public section
 

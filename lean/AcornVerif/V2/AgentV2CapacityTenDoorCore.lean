@@ -1,8 +1,5 @@
 module
 
-public import AcornAgentV2.Step
-public import AcornVerif.V2.AgentV2Core
-public import AcornVerif.V2.AgentV2Frame2
 public import AcornVerif.V2.AgentV2Frame2Bridge
 public import AcornVerif.V2.AgentV2CapacityMemory
 

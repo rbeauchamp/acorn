@@ -5,8 +5,6 @@ public import AcornContractsVerif.PolyWork
 public import AcornVerif.R2A2CapContracts
 public import AcornVerif.Intent.R2A2CapImplBeta
 public import AcornVerif.PortableActivationError
-public import AcornContractsVerif.CurrentOperations
-public import Mathlib.Data.Finset.Card
 
 @[expose] public section
 

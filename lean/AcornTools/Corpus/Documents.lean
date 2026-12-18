@@ -654,7 +654,7 @@ def symbolsFrom (env : Environment) (selection : Array Name)
           let (_, modIdx) := compiledOwners[i]
           if let some mdata := env.header.moduleData[modIdx]? then
             for name in mdata.constNames do
-              if env.getModuleIdxFor? name == some modIdx then
+              if env.constants.map₁.findConstModIdxCached? name == some modIdx then
                 if let some info := env.find? name then
                   let userName := (privateToUserName? name).getD name
                   locAcorn := insertQualifiedParts locAcorn userName
@@ -700,7 +700,7 @@ def symbolsFrom (env : Environment) (selection : Array Name)
           if let some mdata := env.header.moduleData[modIdx]? then
             for name in mdata.constNames do
               if !isPrivateName name && !name.isInternalDetail &&
-                  env.getModuleIdxFor? name == some modIdx &&
+                  env.constants.map₁.findConstModIdxCached? name == some modIdx &&
                   !isNoConfusion env name then
                 locLib := insertLibraryConstant locLib name
                 let isStruct := isStructure env name

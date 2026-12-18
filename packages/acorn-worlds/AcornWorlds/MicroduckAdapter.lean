@@ -1,7 +1,6 @@
 module
 
 public import AcornContracts.Arithmetic
-public import AcornContracts.Poly
 public import AcornContracts.Wire.Protocol
 public import AcornWorlds.Microduck.Action
 public import AcornWorlds.Microduck.Sensing

@@ -1,7 +1,6 @@
 module
 
 public import AcornVerif.Targets.RLComparators
-public import AcornContractsVerif.Targets.TrackBRung
 public import AcornContractsVerif.Targets.TrackBRungWitnesses
 
 @[expose] public section

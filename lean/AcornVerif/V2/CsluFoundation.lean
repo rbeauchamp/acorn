@@ -1,27 +1,6 @@
 module
 
-public import AcornVerif.V2.CsluBridgePart3b
-public import AcornVerif.V2.CsluZeroObsInit
-public import AcornVerif.V2.CsluZeroObsPart1b1
-public import AcornVerif.V2.CsluZeroObsPart3
-public import AcornVerif.V2.CsluZeroObsAdv
-public import AcornVerif.V2.CsluZeroObs
-public import AcornVerif.V2.CsluRegimeShiftPart2
-public import AcornVerif.V2.CsluRegimeShiftPart5b
 public import AcornVerif.V2.CsluRegimeShiftPart6b
-public import AcornVerif.V2.CsluPerceivingDyn
-public import AcornVerif.V2.CsluPerceivingDynPart2a
-public import AcornVerif.V2.CsluPerceivingDynPart3a
-public import AcornVerif.V2.CsluPerceivingDynPart5
-public import AcornVerif.V2.CsluPerceivingInv
-public import AcornVerif.V2.CsluPerceivingSelectPart1b
-public import AcornVerif.V2.CsluPerceivingSelectPart2a
-public import AcornVerif.V2.CsluPerceivingSelectPart2b
-public import AcornVerif.V2.CsluPerceivingSelect
-public import AcornVerif.V2.CsluPerceivingStepsPart3
-public import AcornVerif.V2.CsluPerceivingStepsPart6
-public import AcornVerif.V2.CsluPerceivingSteps
-public import AcornVerif.V2.CsluPerceivingStep4
 public import AcornVerif.V2.CsluPerceiving
 public import AcornVerif.V2.CsluStreamPerceiving
 public import AcornVerif.V2.CsluStreamRegimeShift

@@ -1,18 +1,8 @@
 module
 
-public import AcornContracts.Envelope
-public import AcornContracts.PortableTrig
-public import AcornPrimitives.RealSwiftTd
-public import AcornPrimitives.CompactTrunk
-public import AcornPrimitives.DiagonalRtu
-public import AcornPrimitives.LatentActionModel
-public import AcornPrimitives.AmortizedPlanner
-public import AcornPrimitives.SmdpOptionPlanner
-public import AcornWorlds.MicroduckAdapter
 public import AcornVerif.V2.RealSwiftTd
 public import AcornVerif.V2.CompactTrunk
 public import AcornVerif.V2.DiagonalRtu
-public import AcornVerif.V2.ModelPlanWorlds
 public import AcornVerif.V2.SmdpOptionPlanner
 
 @[expose] public section

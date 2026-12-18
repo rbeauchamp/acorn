@@ -1,6 +1,5 @@
 module
 
-public import AcornContracts.FeatureConstants
 public import AcornPrimitives.FeatureLifecycle
 
 public section

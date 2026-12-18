@@ -2,7 +2,6 @@ module
 
 public import AcornContracts.Wire.Session
 public import AcornContractsVerif.Comparators
-public import AcornContractsVerif.PolyKernel
 
 @[expose] public section
 

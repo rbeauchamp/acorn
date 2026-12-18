@@ -1,9 +1,6 @@
 module
 
-public import AcornContracts.Poly
 public import AcornContracts.Wire.Protocol
-public import AcornWorlds.Action
-public import AcornWorlds.Observation
 public import AcornWorlds.Task
 
 @[expose] public section

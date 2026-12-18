@@ -157,7 +157,7 @@ theorem sparseUnit32_pool0_close (u : Nat) (p5 q5 p0 q0 : Binary32)
         linarith only [Real.add_one_le_exp (-(1 / 10 : ℝ))]
       have hE4 : (6561 / 10000 : ℝ) ≤ Real.exp (-(4 / 10 : ℝ)) := by
         have hPow : (Real.exp (-(1 / 10 : ℝ))) ^ 4 = Real.exp (-(4 / 10 : ℝ)) := by
-          rw [← Real.exp_nat_mul]; congr 1; norm_num
+          rw [← Real.exp_natCast_mul]; congr 1; norm_num
         rw [← hPow]
         have hP : ((9 / 10 : ℝ) ^ 4) ≤ (Real.exp (-(1 / 10 : ℝ))) ^ 4 :=
           pow_le_pow_left₀ (by norm_num) hE1 4
