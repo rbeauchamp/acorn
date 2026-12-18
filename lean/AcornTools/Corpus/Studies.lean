@@ -7,6 +7,58 @@ public section
 namespace AcornStudyAudit
 open Lean
 
+@[expose] def isAsciiDigit (c : Char) : Bool :=
+  '0' ≤ c && c ≤ '9'
+
+@[expose] def isLowerHexChar (c : Char) : Bool :=
+  isAsciiDigit c || ('a' ≤ c && c ≤ 'f')
+
+@[expose] def isDecimalDigits (s : String) : Bool :=
+  match s.toList with
+  | [] => false
+  | ['0'] => true
+  | '0' :: _ :: _ => false
+  | cs => cs.all isAsciiDigit
+
+@[expose] def splitSlashCharsAux : List Char → List Char → List (List Char) → List (List Char)
+  | [], cur, acc => (cur.reverse :: acc).reverse
+  | '/' :: rest, cur, acc => splitSlashCharsAux rest [] (cur.reverse :: acc)
+  | c :: rest, cur, acc => splitSlashCharsAux rest (c :: cur) acc
+
+@[expose] def splitSlashChars (cs : List Char) : List (List Char) :=
+  splitSlashCharsAux cs [] []
+
+@[expose] def isLowerHexLen (n : Nat) (s : String) : Bool :=
+  let cs := s.toList
+  cs.length == n && cs.all isLowerHexChar
+
+@[expose] def isValidSlug (s : String) : Bool :=
+  match s.toList with
+  | [] => false
+  | c :: rest =>
+    (('a' ≤ c && c ≤ 'z') || ('0' ≤ c && c ≤ '9')) &&
+      rest.all fun ch => ('a' ≤ ch && ch ≤ 'z') || ('0' ≤ ch && ch ≤ '9') || ch == '-' || ch == '_'
+
+@[expose] def isIsoDateChars : List Char → Bool
+  | [y1, y2, y3, y4, '-', m1, m2, '-', d1, d2] =>
+    [y1, y2, y3, y4, m1, m2, d1, d2].all isAsciiDigit
+  | _ => false
+
+@[expose] def pendingAuthChars : List Char :=
+  ['p', 'e', 'n', 'd', 'i', 'n', 'g']
+
+@[expose] def refereedAuthChars : List Char :=
+  ['r', 'e', 'f', 'e', 'r', 'e', 'e', 'd']
+
+@[expose] def standingRefereedAdr0011Chars : List Char :=
+  ['s', 't', 'a', 'n', 'd', 'i', 'n', 'g', '_', 'r', 'e', 'f', 'e', 'r', 'e', 'e', 'd', '_', 'a', 'd', 'r', '0', '0', '1', '1']
+
+@[expose] def authorizedPrefixChars : List Char :=
+  ['a', 'u', 't', 'h', 'o', 'r', 'i', 'z', 'e', 'd', '_']
+
+@[expose] def delegatedOvernightPrefixChars : List Char :=
+  ['d', 'e', 'l', 'e', 'g', 'a', 't', 'e', 'd', '_', 'o', 'v', 'e', 'r', 'n', 'i', 'g', 'h', 't', '_']
+
 inductive StudyStatus where
   | preRegistered
   | completed
@@ -14,24 +66,147 @@ inductive StudyStatus where
 
 @[expose] def StudyStatus.beq : StudyStatus → StudyStatus → Bool
   | .preRegistered, .preRegistered => true
+  | .preRegistered, .completed => false
+  | .completed, .preRegistered => false
   | .completed, .completed => true
-  | _, _ => false
 
 instance : BEq StudyStatus := ⟨StudyStatus.beq⟩
+
+structure IsoDate where
+  raw : String
+  valid : isIsoDateChars raw.toList = true
+  deriving DecidableEq
+
+@[expose] def IsoDate.beq (a b : IsoDate) : Bool :=
+  a.raw == b.raw
+
+instance : BEq IsoDate := ⟨IsoDate.beq⟩
+
+@[expose] def parseIsoDateChars (cs : List Char) : Option IsoDate :=
+  if h : isIsoDateChars cs = true then
+    some ⟨String.ofList cs, by rw [String.toList_ofList]; exact h⟩
+  else
+    none
+
+structure Sha256Digest where
+  raw : String
+  valid : isLowerHexLen 64 raw = true
+  deriving DecidableEq
+
+@[expose] def Sha256Digest.beq (a b : Sha256Digest) : Bool :=
+  a.raw == b.raw
+
+instance : BEq Sha256Digest := ⟨Sha256Digest.beq⟩
+
+@[expose] def parseSha256Digest (s : String) : Option Sha256Digest :=
+  if h : isLowerHexLen 64 s = true then
+    some ⟨s, h⟩
+  else
+    none
+
+inductive CompletedBand2Auth where
+  | refereed
+  | standingRefereedAdr0011
+  | authorizedDate (date : IsoDate)
+  | delegatedOvernightDate (date : IsoDate)
+  deriving DecidableEq
+
+@[expose] def CompletedBand2Auth.beq (a b : CompletedBand2Auth) : Bool :=
+  match a with
+  | .refereed =>
+    match b with
+    | .refereed => true
+    | .standingRefereedAdr0011 | .authorizedDate _ | .delegatedOvernightDate _ => false
+  | .standingRefereedAdr0011 =>
+    match b with
+    | .standingRefereedAdr0011 => true
+    | .refereed | .authorizedDate _ | .delegatedOvernightDate _ => false
+  | .authorizedDate d1 =>
+    match b with
+    | .authorizedDate d2 => d1 == d2
+    | .refereed | .standingRefereedAdr0011 | .delegatedOvernightDate _ => false
+  | .delegatedOvernightDate d1 =>
+    match b with
+    | .delegatedOvernightDate d2 => d1 == d2
+    | .refereed | .standingRefereedAdr0011 | .authorizedDate _ => false
+
+instance : BEq CompletedBand2Auth := ⟨CompletedBand2Auth.beq⟩
+
+@[expose] def CompletedBand2Auth.toString : CompletedBand2Auth → String
+  | .refereed => String.ofList refereedAuthChars
+  | .standingRefereedAdr0011 => String.ofList standingRefereedAdr0011Chars
+  | .authorizedDate date => String.ofList authorizedPrefixChars ++ date.raw
+  | .delegatedOvernightDate date => String.ofList delegatedOvernightPrefixChars ++ date.raw
+
+inductive Band2Auth where
+  | pending
+  | authorized (auth : CompletedBand2Auth)
+  deriving DecidableEq
+
+@[expose] def Band2Auth.beq : Band2Auth → Band2Auth → Bool
+  | .pending, .pending => true
+  | .pending, .authorized _ => false
+  | .authorized _, .pending => false
+  | .authorized a, .authorized b => a == b
+
+instance : BEq Band2Auth := ⟨Band2Auth.beq⟩
+
+@[expose] def Band2Auth.asCompleted? : Band2Auth → Option CompletedBand2Auth
+  | .pending => none
+  | .authorized auth => some auth
+
+@[expose] def Band2Auth.toString : Band2Auth → String
+  | .pending => String.ofList pendingAuthChars
+  | .authorized auth => auth.toString
+
+@[expose] def parseBand2AuthChars (cs : List Char) : Option Band2Auth :=
+  if cs == pendingAuthChars then
+    some .pending
+  else if cs == refereedAuthChars then
+    some (.authorized .refereed)
+  else if cs == standingRefereedAdr0011Chars then
+    some (.authorized .standingRefereedAdr0011)
+  else if authorizedPrefixChars.isPrefixOf cs then
+    (parseIsoDateChars (cs.drop authorizedPrefixChars.length)).map
+      fun d => .authorized (.authorizedDate d)
+  else if delegatedOvernightPrefixChars.isPrefixOf cs then
+    (parseIsoDateChars (cs.drop delegatedOvernightPrefixChars.length)).map
+      fun d => .authorized (.delegatedOvernightDate d)
+  else
+    none
+
+@[expose] def parseBand2Auth (s : String) : Option Band2Auth :=
+  parseBand2AuthChars s.toList
+
+@[expose] def parseCompletedBand2Auth (s : String) : Option CompletedBand2Auth :=
+  (parseBand2Auth s).bind Band2Auth.asCompleted?
+
+inductive Band2Lifecycle where
+  | preRegistered (auth : Band2Auth)
+  | completed (auth : CompletedBand2Auth) (rawManifestSha256 : Sha256Digest)
+  deriving DecidableEq
+
+@[expose] def Band2Lifecycle.beq : Band2Lifecycle → Band2Lifecycle → Bool
+  | .preRegistered a, .preRegistered b => a == b
+  | .preRegistered _, .completed _ _ => false
+  | .completed _ _, .preRegistered _ => false
+  | .completed a1 d1, .completed a2 d2 => a1 == a2 && d1 == d2
+
+instance : BEq Band2Lifecycle := ⟨Band2Lifecycle.beq⟩
+
+@[expose] def Band2Lifecycle.isPreRegistered : Band2Lifecycle → Bool
+  | .preRegistered _ => true
+  | .completed _ _ => false
 
 structure Band2StudyRecord where
   studyId : String
   protocolRevision : Nat
   seedCount : Nat
-  status : StudyStatus
+  lifecycle : Band2Lifecycle
   evaluatedCommit : String
   acceptanceStanding : String
-  ownerRunAuthorization : String
   stage2IsolationOk : Bool
   seedsSha256 : String
-  hasResultsFile : Bool
-  hasValidRawManifest : Bool
-  rawManifestSha256 : Option String
   deriving BEq, DecidableEq
 
 structure CompletedBand2Pin where
@@ -108,69 +283,6 @@ structure LegacySeedRecord where
     seedCount := 20
     seedsSha256 := "c7cc8452dfd50dc95924b718aba2f44a5568a7f3d17f608d3044c5ddca048c85" }
 ]
-
-@[expose] def isAsciiDigit (c : Char) : Bool :=
-  '0' ≤ c && c ≤ '9'
-
-@[expose] def isLowerHexChar (c : Char) : Bool :=
-  isAsciiDigit c || ('a' ≤ c && c ≤ 'f')
-
-@[expose] def isDecimalDigits (s : String) : Bool :=
-  match s.toList with
-  | [] => false
-  | ['0'] => true
-  | '0' :: _ :: _ => false
-  | cs => cs.all isAsciiDigit
-
-@[expose] def splitSlashCharsAux : List Char → List Char → List (List Char) → List (List Char)
-  | [], cur, acc => (cur.reverse :: acc).reverse
-  | '/' :: rest, cur, acc => splitSlashCharsAux rest [] (cur.reverse :: acc)
-  | c :: rest, cur, acc => splitSlashCharsAux rest (c :: cur) acc
-
-@[expose] def splitSlashChars (cs : List Char) : List (List Char) :=
-  splitSlashCharsAux cs [] []
-
-@[expose] def isLowerHexLen (n : Nat) (s : String) : Bool :=
-  let cs := s.toList
-  cs.length == n && cs.all isLowerHexChar
-
-@[expose] def isValidSlug (s : String) : Bool :=
-  match s.toList with
-  | [] => false
-  | c :: rest =>
-    (('a' ≤ c && c ≤ 'z') || ('0' ≤ c && c ≤ '9')) &&
-      rest.all fun ch => ('a' ≤ ch && ch ≤ 'z') || ('0' ≤ ch && ch ≤ '9') || ch == '-' || ch == '_'
-
-@[expose] def isIsoDateChars : List Char → Bool
-  | [y1, y2, y3, y4, '-', m1, m2, '-', d1, d2] =>
-    [y1, y2, y3, y4, m1, m2, d1, d2].all isAsciiDigit
-  | _ => false
-
-@[expose] def pendingAuthChars : List Char :=
-  ['p', 'e', 'n', 'd', 'i', 'n', 'g']
-
-@[expose] def refereedAuthChars : List Char :=
-  ['r', 'e', 'f', 'e', 'r', 'e', 'e', 'd']
-
-@[expose] def standingRefereedAdr0011Chars : List Char :=
-  ['s', 't', 'a', 'n', 'd', 'i', 'n', 'g', '_', 'r', 'e', 'f', 'e', 'r', 'e', 'e', 'd', '_', 'a', 'd', 'r', '0', '0', '1', '1']
-
-@[expose] def authorizedPrefixChars : List Char :=
-  ['a', 'u', 't', 'h', 'o', 'r', 'i', 'z', 'e', 'd', '_']
-
-@[expose] def delegatedOvernightPrefixChars : List Char :=
-  ['d', 'e', 'l', 'e', 'g', 'a', 't', 'e', 'd', '_', 'o', 'v', 'e', 'r', 'n', 'i', 'g', 'h', 't', '_']
-
-@[expose] def isValidBand2AuthChars (cs : List Char) : Bool :=
-  cs == pendingAuthChars ||
-    cs == refereedAuthChars ||
-    cs == standingRefereedAdr0011Chars ||
-    (authorizedPrefixChars.isPrefixOf cs && isIsoDateChars (cs.drop authorizedPrefixChars.length)) ||
-    (delegatedOvernightPrefixChars.isPrefixOf cs &&
-      isIsoDateChars (cs.drop delegatedOvernightPrefixChars.length))
-
-@[expose] def isValidBand2Auth (s : String) : Bool :=
-  isValidBand2AuthChars s.toList
 
 @[expose] def hexDigitVal (c : Char) : Option Nat :=
   if '0' ≤ c && c ≤ '9' then
@@ -296,6 +408,67 @@ def expectedBand2Seed (slug : String) (protocolRevision idx : Nat) : Except Stri
   | [] => false
   | x :: rest => rest.contains x || hasDuplicateString rest
 
+@[expose] def studyResultsRelPath (slug : String) : String :=
+  s!"docs/studies/{slug}/results.md"
+
+@[expose] def studyRawManifestRelPath (slug : String) : String :=
+  s!"docs/studies/{slug}/raw-manifest.sha256"
+
+structure RawCompletedArtifacts where
+  resultsFile : String
+  resultsTracked : Bool
+  rawManifestFile : String
+  rawManifestTracked : Bool
+  rawManifestContent : String
+  rawManifestSha256 : String
+  deriving BEq, DecidableEq
+
+@[expose] def parseStudyStatus (path s : String) : Except String StudyStatus :=
+  if s == "pre_registered" then .ok .preRegistered
+  else if s == "completed" then .ok .completed
+  else .error s!"{path}: invalid study status '{s}'"
+
+@[expose] def decodeBand2Lifecycle
+    (context slug : String)
+    (status : StudyStatus)
+    (ownerRunAuth : String)
+    (completedArtifacts? : Option RawCompletedArtifacts) :
+    Except String Band2Lifecycle :=
+  match parseBand2Auth ownerRunAuth with
+  | none =>
+    .error s!"{context}: {slug} has invalid owner_run_authorization '{ownerRunAuth}'"
+  | some auth =>
+    match status with
+    | .preRegistered =>
+      match completedArtifacts? with
+      | none => .ok (.preRegistered auth)
+      | some _ =>
+        .error s!"{context}: pre_registered Band-2 study {slug} cannot carry completed artifacts"
+    | .completed =>
+      match auth with
+      | .pending =>
+        .error s!"{context}: completed Band-2 study {slug} cannot have owner_run_authorization 'pending'"
+      | .authorized completedAuth =>
+        match completedArtifacts? with
+        | none =>
+          .error s!"{context}: completed Band-2 study {slug} requires tracked results.md and raw-manifest.sha256"
+        | some art =>
+          let resultsRel := studyResultsRelPath slug
+          let rawRel := studyRawManifestRelPath slug
+          if art.resultsFile != resultsRel || !art.resultsTracked then
+            .error s!"{context}: completed study requires tracked results_file '{resultsRel}'"
+          else if art.rawManifestFile != rawRel || !art.rawManifestTracked then
+            .error s!"{context}: completed study requires tracked raw_manifest_file '{rawRel}'"
+          else
+            match validateRawManifestContent rawRel art.rawManifestContent with
+            | .error msg => .error msg
+            | .ok () =>
+              match parseSha256Digest art.rawManifestSha256 with
+              | none =>
+                .error s!"{context}: completed Band-2 study {slug} requires 64-char lowercase hex raw-manifest.sha256 digest"
+              | some digest =>
+                .ok (.completed completedAuth digest)
+
 @[expose] def checkStudiesPure
     (band2Studies : List Band2StudyRecord) (classBSlugs : List String)
     (pins : List CompletedBand2Pin := immutableCompletedBand2Pins)
@@ -318,20 +491,14 @@ def expectedBand2Seed (slug : String) (protocolRevision idx : Nat) : Except Stri
           .error s!"study-audit: {s.studyId} evaluated_commit must be 40 lowercase hex chars"
         else if s.acceptanceStanding != "none" then
           .error s!"study-audit: Band-2 study {s.studyId} must have acceptance_standing 'none'"
-        else if !isValidBand2Auth s.ownerRunAuthorization then
-          .error s!"study-audit: {s.studyId} has invalid owner_run_authorization '{s.ownerRunAuthorization}'"
-        else if s.status == .completed && s.ownerRunAuthorization == "pending" then
-          .error s!"study-audit: completed Band-2 study {s.studyId} cannot have owner_run_authorization 'pending'"
         else if !s.stage2IsolationOk then
           .error s!"study-audit: {s.studyId} failed stage2_isolation invariants"
-        else if s.status == .completed && (!s.hasResultsFile || !s.hasValidRawManifest) then
-          .error s!"study-audit: completed Band-2 study {s.studyId} requires tracked results.md and valid raw-manifest.sha256"
         else
           checkBand2List rest
     match checkBand2List band2Studies with
     | .error msg => .error msg
     | .ok () =>
-      let preReg := band2Studies.filter (·.status == .preRegistered)
+      let preReg := band2Studies.filter (fun s => s.lifecycle.isPreRegistered)
       if preReg.length > 1 then
         let names := String.intercalate ", " (preReg.map (·.studyId))
         .error s!"study-audit: orphan-study lock tripped: {preReg.length} Band-2 studies are pre_registered ({names}); complete prior study with results.md and raw-manifest.sha256 before opening another"
@@ -343,20 +510,22 @@ def expectedBand2Seed (slug : String) (protocolRevision idx : Nat) : Except Stri
             | none =>
               .error s!"study-audit: immutable completed Band-2 study '{pin.studyId}' is missing"
             | some s =>
-              if s.status != .completed then
+              match s.lifecycle with
+              | .preRegistered _ =>
                 .error s!"study-audit: immutable completed Band-2 study '{pin.studyId}' must remain completed"
-              else if s.protocolRevision != pin.protocolRevision then
-                .error s!"study-audit: immutable Band-2 study '{pin.studyId}' protocol_revision was modified"
-              else if s.seedCount != pin.seedCount then
-                .error s!"study-audit: immutable Band-2 study '{pin.studyId}' seed_count was modified"
-              else if s.evaluatedCommit != pin.evaluatedCommit then
-                .error s!"study-audit: immutable Band-2 study '{pin.studyId}' evaluated_commit was modified"
-              else if s.seedsSha256 != pin.seedsSha256 then
-                .error s!"study-audit: immutable Band-2 study '{pin.studyId}' seeds.txt digest was modified"
-              else if s.rawManifestSha256 != some pin.rawManifestSha256 then
-                .error s!"study-audit: immutable Band-2 study '{pin.studyId}' raw-manifest.sha256 digest was modified"
-              else
-                checkPins rest
+              | .completed _ rawManifestSha256 =>
+                if s.protocolRevision != pin.protocolRevision then
+                  .error s!"study-audit: immutable Band-2 study '{pin.studyId}' protocol_revision was modified"
+                else if s.seedCount != pin.seedCount then
+                  .error s!"study-audit: immutable Band-2 study '{pin.studyId}' seed_count was modified"
+                else if s.evaluatedCommit != pin.evaluatedCommit then
+                  .error s!"study-audit: immutable Band-2 study '{pin.studyId}' evaluated_commit was modified"
+                else if s.seedsSha256 != pin.seedsSha256 then
+                  .error s!"study-audit: immutable Band-2 study '{pin.studyId}' seeds.txt digest was modified"
+                else if rawManifestSha256.raw != pin.rawManifestSha256 then
+                  .error s!"study-audit: immutable Band-2 study '{pin.studyId}' raw-manifest.sha256 digest was modified"
+                else
+                  checkPins rest
         let rec checkLegacyPins : List LegacySeedPin → Except String Unit
           | [] => .ok ()
           | pin :: rest =>
@@ -398,11 +567,6 @@ private def jsonExactBool (context : String) (j : Json) : Except String Bool :=
   match j with
   | .bool b => .ok b
   | _ => .error s!"{context}: expected boolean"
-
-private def parseStudyStatus (path s : String) : Except String StudyStatus :=
-  if s == "pre_registered" then .ok .preRegistered
-  else if s == "completed" then .ok .completed
-  else .error s!"{path}: invalid study status '{s}'"
 
 private def checkStage2Isolation (path : String) (obj : Std.TreeMap.Raw String Json compare) :
     Except String Bool := do
@@ -514,38 +678,43 @@ def check (tracked : Array String) (repoRoot : System.FilePath := ".") : IO Unit
           expectedSeeds := (← IO.ofExcept (expectedBand2Seed slug protocolRev idx)) :: expectedSeeds
         IO.ofExcept (validateSeedsAgainstExpected seedsRel expectedSeeds.reverse actualSeeds)
         allSeedSources := (seedsRel, actualSeeds) :: allSeedSources
-        let resultsRel := s!"docs/studies/{slug}/results.md"
-        let rawRel := s!"docs/studies/{slug}/raw-manifest.sha256"
-        let mut hasResults := false
-        let mut hasValidRaw := false
-        let mut rawSha? : Option String := none
-        if status == .completed then
-          let resField ← IO.ofExcept (jsonExactStr s!"{manifestRel}.results_file"
-            (← IO.ofExcept (getReqField manifestRel mObj "results_file")))
-          let rawField ← IO.ofExcept (jsonExactStr s!"{manifestRel}.raw_manifest_file"
-            (← IO.ofExcept (getReqField manifestRel mObj "raw_manifest_file")))
-          unless resField == resultsRel && trackedSet.contains resultsRel do
-            throw (IO.userError s!"{manifestRel}: completed study requires tracked results_file '{resultsRel}'")
-          unless rawField == rawRel && trackedSet.contains rawRel do
-            throw (IO.userError s!"{manifestRel}: completed study requires tracked raw_manifest_file '{rawRel}'")
-          hasResults := true
-          let rawText ← IO.FS.readFile (repoRoot / rawRel)
-          IO.ofExcept (validateRawManifestContent rawRel rawText)
-          hasValidRaw := true
-          rawSha? := some (AcornArtifactCache.sha256String rawText)
+        let completedArtifacts? : Option RawCompletedArtifacts ←
+          match status with
+          | .preRegistered => pure none
+          | .completed =>
+            let resField ← IO.ofExcept (jsonExactStr s!"{manifestRel}.results_file"
+              (← IO.ofExcept (getReqField manifestRel mObj "results_file")))
+            let rawField ← IO.ofExcept (jsonExactStr s!"{manifestRel}.raw_manifest_file"
+              (← IO.ofExcept (getReqField manifestRel mObj "raw_manifest_file")))
+            let resultsRel := studyResultsRelPath slug
+            let rawRel := studyRawManifestRelPath slug
+            let resultsTracked := trackedSet.contains resultsRel
+            let rawTracked := trackedSet.contains rawRel
+            let (rawText, rawSha) ←
+              if rawField == rawRel && rawTracked then
+                let text ← IO.FS.readFile (repoRoot / rawRel)
+                pure (text, AcornArtifactCache.sha256String text)
+              else
+                pure ("", "")
+            pure (some {
+              resultsFile := resField
+              resultsTracked
+              rawManifestFile := rawField
+              rawManifestTracked := rawTracked
+              rawManifestContent := rawText
+              rawManifestSha256 := rawSha
+            })
+        let lifecycle ← IO.ofExcept
+          (decodeBand2Lifecycle manifestRel slug status ownerRunAuth completedArtifacts?)
         band2Studies := {
           studyId
           protocolRevision := protocolRev
           seedCount
-          status
+          lifecycle
           evaluatedCommit
           acceptanceStanding
-          ownerRunAuthorization := ownerRunAuth
           stage2IsolationOk := stage2IsoOk
           seedsSha256
-          hasResultsFile := hasResults
-          hasValidRawManifest := hasValidRaw
-          rawManifestSha256 := rawSha?
         } :: band2Studies
       else if band == "band3_stage2" then
         unless isLowerHexLen 40 evaluatedCommit do
