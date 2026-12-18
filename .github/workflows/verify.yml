@@ -18,11 +18,10 @@ name: Verify
 #   modules (single source of truth: `WARM_SINGLE_STAGE_MAX_EXCLUDED_MODULES` in
 #   `scripts/ci-packages.sh`) it runs complete `./scripts/verify.sh` in a single unloosened
 #   360-second process-group SIGKILL window (a strict superset of `build-executing`); on warm
-#   builds with > 60 excluded modules it runs two stages (`build-executing` + `./scripts/verify.sh`,
-#   360 s each); on cold builds / `DIRTY=ALL` (`main_base_hit == 0`) it runs six bounded stages
-#   (`build-executing`, `build-verif-part 1 5`, `build-verif-part 2 5`, `build-verif-part 3 5`,
-#   `build-verif-part 4 5`, and complete `./scripts/verify.sh`, each under the exact unloosened
-#   360-second SIGKILL cap).
+#   builds with > 60 excluded modules and on cold builds / `DIRTY=ALL` (`main_base_hit == 0`) it
+#   runs six bounded stages (`build-executing`, `build-verif-part 1 5`, `build-verif-part 2 5`,
+#   `build-verif-part 3 5`, `build-verif-part 4 5`, and complete `./scripts/verify.sh`, each under
+#   the exact unloosened 360-second SIGKILL cap).
 #   Phase 1 captures logs from every executed stage, parses Lake per-module elaboration
 #   timings, publishes slowest built verification (and Stage-1, when run) modules in
 #   `$GITHUB_STEP_SUMMARY`, and enforces a fail-closed per-module elaboration budget on hosted
@@ -79,8 +78,8 @@ name: Verify
 #   total_checked`, zero duplicates, identical `total_checked`/`excluded`/`merge_base`/
 #   `commit_sha`, 0 comments); enforces the fail-closed Acorn compute bloat budget cap (<= 360 s
 #   warm single-stage when `acorn-main-base` hits with `DIRTY != ALL` and `excluded_modules <= 60`,
-#   <= 540 s warm two-stage when `acorn-main-base` hits with `excluded_modules > 60`, decoupled
-#   from `mathlib_cone_hit`, and <= 1320 s cold/`DIRTY=ALL` across the six bounded cold stages,
+#   <= 1320 s warm six-stage when `acorn-main-base` hits with `excluded_modules > 60`, decoupled
+#   from `mathlib_cone_hit`, and <= 1320 s cold/`DIRTY=ALL` across the six bounded stages,
 #   sharing the 60-module ceiling from `scripts/ci-packages.sh`, excluding pure GitHub
 #   runner-setup/unzip provisioning time while keeping `scripts/verify.sh`'s hard 360 s per-stage
 #   deadline untouched); cross-checks Phase 1's
@@ -568,7 +567,7 @@ jobs:
                   fi
                 done
                 if [[ -n "$matched_base" ]]; then
-                  echo "::warning title=Stale lean/ci-packages.pin::acorn-mathlib-cone missed (mathlib_cone_hit=0) for ${head_cone_tag} (CONE_IMPORTS_SHA256=${head_cone_imp}) even though HEAD matches origin/${ACORN_BASE_BRANCH} base ${matched_base:0:12}; refresh lean/ci-packages.pin from Publish CI Packages (Phase-3 warm compute cap — <= 360 s single-stage or <= 540 s two-stage — remains enforced whenever main_base_hit=1)."
+                  echo "::warning title=Stale lean/ci-packages.pin::acorn-mathlib-cone missed (mathlib_cone_hit=0) for ${head_cone_tag} (CONE_IMPORTS_SHA256=${head_cone_imp}) even though HEAD matches origin/${ACORN_BASE_BRANCH} base ${matched_base:0:12}; refresh lean/ci-packages.pin from Publish CI Packages (Phase-3 warm compute cap — <= 360 s single-stage or <= 1320 s six-stage — remains enforced whenever main_base_hit=1)."
                 fi
               fi
             fi
@@ -595,10 +594,9 @@ jobs:
           # process-group SIGKILL deadline and isolated TMPDIR:
           #   - Warm single-stage (<= warm_single_stage_max excluded modules): complete
           #     ./scripts/verify.sh (strict superset of build-executing + audits).
-          #   - Warm two-stage (> warm_single_stage_max excluded modules): build-executing
-          #     followed by complete ./scripts/verify.sh.
-          #   - Cold / DIRTY=ALL (warm_build != true): 6 bounded stages (build-executing,
-          #     build-verif-part 1 5, 2 5, 3 5, 4 5, and complete ./scripts/verify.sh).
+          #   - Warm six-stage (> warm_single_stage_max excluded modules) or cold / DIRTY=ALL
+          #     (warm_build != true): 6 bounded stages (build-executing, build-verif-part 1 5,
+          #     2 5, 3 5, 4 5, and complete ./scripts/verify.sh).
           tmp_s1=$(mktemp -d "$RUNNER_TEMP/stage1.XXXXXX")
           tmp_vp1=$(mktemp -d "$RUNNER_TEMP/verif-part1.XXXXXX")
           tmp_vp2=$(mktemp -d "$RUNNER_TEMP/verif-part2.XXXXXX")
@@ -720,29 +718,27 @@ jobs:
             fi
           }
 
-          cold_six_stage=0
+          six_stage=0
+          stage_prefix='Cold'
           if [[ "${ACORN_WARM_BUILD:-}" == 'true' && "${ACORN_EXCLUDED_MODULES:-}" =~ ^[0-9]+$ ]] &&
              (( 10#${ACORN_EXCLUDED_MODULES} <= 10#$warm_single_stage_max )); then
             echo "verify: warm build with ${ACORN_EXCLUDED_MODULES} excluded modules (<= ${warm_single_stage_max}); running complete single-stage ./scripts/verify.sh (360s hard limit)"
-          elif [[ "${ACORN_WARM_BUILD:-}" == 'true' && "${ACORN_EXCLUDED_MODULES:-}" =~ ^[0-9]+$ ]]; then
-            echo "verify: warm build with ${ACORN_EXCLUDED_MODULES} excluded modules (> ${warm_single_stage_max}); running warm two-stage verify.sh (360s hard limit each)"
-            s1_ran=true
-            run_verify_stage "$tmp_s1" "$s1_log" ./scripts/verify.sh build-executing
-            s1_dur="$stage_dur"
-            s1_rc="$stage_rc"
-            warn_stage_headroom 'Stage 1 (build-executing)' "$s1_ran" "$s1_dur"
-            if [[ "$s1_rc" != 0 ]]; then
-              emit_verify_outputs
-              exit "$s1_rc"
-            fi
           else
-            cold_six_stage=1
-            echo 'verify: cold/DIRTY=ALL build; running bounded 6-stage verify.sh (360s hard limit each)'
+            six_stage=1
+            if [[ "${ACORN_WARM_BUILD:-}" == 'true' && "${ACORN_EXCLUDED_MODULES:-}" =~ ^[0-9]+$ ]]; then
+              stage_prefix='Warm'
+              echo "verify: warm build with ${ACORN_EXCLUDED_MODULES} excluded modules (> ${warm_single_stage_max}); running bounded 6-stage verify.sh (360s hard limit each)"
+            elif [[ "${ACORN_WARM_BUILD:-}" == 'true' ]]; then
+              stage_prefix='Warm'
+              echo "verify: warm build with invalid excluded module count ('${ACORN_EXCLUDED_MODULES:-}'); falling back to bounded 6-stage verify.sh (360s hard limit each)"
+            else
+              echo 'verify: cold/DIRTY=ALL build; running bounded 6-stage verify.sh (360s hard limit each)'
+            fi
             s1_ran=true
             run_verify_stage "$tmp_s1" "$s1_log" ./scripts/verify.sh build-executing
             s1_dur="$stage_dur"
             s1_rc="$stage_rc"
-            warn_stage_headroom 'Cold Stage 1 (build-executing)' "$s1_ran" "$s1_dur"
+            warn_stage_headroom "${stage_prefix} Stage 1 (build-executing)" "$s1_ran" "$s1_dur"
             if [[ "$s1_rc" != 0 ]]; then
               emit_verify_outputs
               exit "$s1_rc"
@@ -752,7 +748,7 @@ jobs:
             run_verify_stage "$tmp_vp1" "$vp1_log" ./scripts/verify.sh build-verif-part 1 5
             vp1_dur="$stage_dur"
             vp1_rc="$stage_rc"
-            warn_stage_headroom 'Cold Stage 2 (build-verif-part 1 5)' "$vp1_ran" "$vp1_dur"
+            warn_stage_headroom "${stage_prefix} Stage 2 (build-verif-part 1 5)" "$vp1_ran" "$vp1_dur"
             if [[ "$vp1_rc" != 0 ]]; then
               emit_verify_outputs
               exit "$vp1_rc"
@@ -762,7 +758,7 @@ jobs:
             run_verify_stage "$tmp_vp2" "$vp2_log" ./scripts/verify.sh build-verif-part 2 5
             vp2_dur="$stage_dur"
             vp2_rc="$stage_rc"
-            warn_stage_headroom 'Cold Stage 3 (build-verif-part 2 5)' "$vp2_ran" "$vp2_dur"
+            warn_stage_headroom "${stage_prefix} Stage 3 (build-verif-part 2 5)" "$vp2_ran" "$vp2_dur"
             if [[ "$vp2_rc" != 0 ]]; then
               emit_verify_outputs
               exit "$vp2_rc"
@@ -772,7 +768,7 @@ jobs:
             run_verify_stage "$tmp_vp3" "$vp3_log" ./scripts/verify.sh build-verif-part 3 5
             vp3_dur="$stage_dur"
             vp3_rc="$stage_rc"
-            warn_stage_headroom 'Cold Stage 4 (build-verif-part 3 5)' "$vp3_ran" "$vp3_dur"
+            warn_stage_headroom "${stage_prefix} Stage 4 (build-verif-part 3 5)" "$vp3_ran" "$vp3_dur"
             if [[ "$vp3_rc" != 0 ]]; then
               emit_verify_outputs
               exit "$vp3_rc"
@@ -782,7 +778,7 @@ jobs:
             run_verify_stage "$tmp_vp4" "$vp4_log" ./scripts/verify.sh build-verif-part 4 5
             vp4_dur="$stage_dur"
             vp4_rc="$stage_rc"
-            warn_stage_headroom 'Cold Stage 5 (build-verif-part 4 5)' "$vp4_ran" "$vp4_dur"
+            warn_stage_headroom "${stage_prefix} Stage 5 (build-verif-part 4 5)" "$vp4_ran" "$vp4_dur"
             if [[ "$vp4_rc" != 0 ]]; then
               emit_verify_outputs
               exit "$vp4_rc"
@@ -793,8 +789,8 @@ jobs:
           run_verify_stage "$tmp_s2" "$s2_log" ./scripts/verify.sh
           s2_final_dur="$stage_dur"
           s2_final_rc="$stage_rc"
-          if [[ "$cold_six_stage" == 1 ]]; then
-            warn_stage_headroom 'Cold Stage 6 (final verify.sh)' "$s2_final_ran" "$s2_final_dur"
+          if [[ "$six_stage" == 1 ]]; then
+            warn_stage_headroom "${stage_prefix} Stage 6 (final verify.sh)" "$s2_final_ran" "$s2_final_dur"
           else
             warn_stage_headroom 'Stage 2 (final verify.sh)' "$s2_final_ran" "$s2_final_dur"
           fi
@@ -802,7 +798,7 @@ jobs:
           if [[ "$s2_final_rc" != 0 ]]; then
             exit "$s2_final_rc"
           fi
-          if [[ "$cold_six_stage" == 0 ]] && (( s1_dur + s2_final_dur > 360 )); then
+          if [[ "$six_stage" == 0 ]] && (( s1_dur + s2_final_dur > 360 )); then
             printf '::warning title=Verify / build budget::Verification stages 1+2 took %d s (target <= 360 s).\n' \
               $((s1_dur + s2_final_dur))
           fi
@@ -815,6 +811,7 @@ jobs:
           ACORN_VERIFY_OUTCOME: ${{ steps.verify.outcome }}
           ACORN_WARM_BUILD: ${{ steps.provision.outputs.warm_build }}
           ACORN_EXCLUDED_MODULES: ${{ steps.provision.outputs.main_base_excluded_modules }}
+          ACORN_WARM_SINGLE_STAGE_MAX: ${{ steps.verify.outputs.warm_single_stage_max }}
           ACORN_S1_RAN: ${{ steps.verify.outputs.stage1_ran }}
           ACORN_S1_S: ${{ steps.verify.outputs.stage1_seconds }}
           ACORN_S1_RC: ${{ steps.verify.outputs.stage1_rc }}
@@ -889,10 +886,24 @@ jobs:
               verify_meta_error="verify step succeeded with invalid Verif Part 3/5 metadata (ran='${ACORN_VP3_RAN}', rc='${ACORN_VP3_RC}')"
             elif [[ "$ACORN_VP4_RAN" != 'false' && ! ( "$ACORN_VP4_RAN" == 'true' && "$ACORN_VP4_RC" == '0' ) ]]; then
               verify_meta_error="verify step succeeded with invalid Verif Part 4/5 metadata (ran='${ACORN_VP4_RAN}', rc='${ACORN_VP4_RC}')"
-            elif [[ "$ACORN_WARM_BUILD" == 'false' && ( "$ACORN_S1_RAN" != 'true' || "$ACORN_VP1_RAN" != 'true' || "$ACORN_VP2_RAN" != 'true' || "$ACORN_VP3_RAN" != 'true' || "$ACORN_VP4_RAN" != 'true' ) ]]; then
-              verify_meta_error="cold verify step succeeded without running all 6 bounded stages (s1='${ACORN_S1_RAN}', vp1='${ACORN_VP1_RAN}', vp2='${ACORN_VP2_RAN}', vp3='${ACORN_VP3_RAN}', vp4='${ACORN_VP4_RAN}', s2_final='${ACORN_S2_FINAL_RAN}')"
-            elif [[ "$ACORN_WARM_BUILD" == 'true' && ( "$ACORN_VP1_RAN" != 'false' || "$ACORN_VP2_RAN" != 'false' || "$ACORN_VP3_RAN" != 'false' || "$ACORN_VP4_RAN" != 'false' ) ]]; then
-              verify_meta_error="warm verify step unexpectedly executed cold verification partitions (vp1='${ACORN_VP1_RAN}', vp2='${ACORN_VP2_RAN}', vp3='${ACORN_VP3_RAN}', vp4='${ACORN_VP4_RAN}')"
+            elif [[ "$ACORN_WARM_BUILD" == 'false' ]]; then
+              if [[ "$ACORN_S1_RAN" != 'true' || "$ACORN_VP1_RAN" != 'true' || "$ACORN_VP2_RAN" != 'true' || "$ACORN_VP3_RAN" != 'true' || "$ACORN_VP4_RAN" != 'true' ]]; then
+                verify_meta_error="cold verify step succeeded without running all 6 bounded stages (s1='${ACORN_S1_RAN}', vp1='${ACORN_VP1_RAN}', vp2='${ACORN_VP2_RAN}', vp3='${ACORN_VP3_RAN}', vp4='${ACORN_VP4_RAN}', s2_final='${ACORN_S2_FINAL_RAN}')"
+              fi
+            elif [[ "$ACORN_WARM_BUILD" == 'true' ]]; then
+              if [[ ! "$ACORN_EXCLUDED_MODULES" =~ ^[0-9]+$ ]]; then
+                verify_meta_error="warm verify step succeeded with missing or invalid main_base_excluded_modules ('${ACORN_EXCLUDED_MODULES}')"
+              elif [[ ! "$ACORN_WARM_SINGLE_STAGE_MAX" =~ ^[1-9][0-9]*$ ]]; then
+                verify_meta_error="warm verify step succeeded with missing or invalid warm_single_stage_max ('${ACORN_WARM_SINGLE_STAGE_MAX}')"
+              elif (( 10#$ACORN_EXCLUDED_MODULES <= 10#$ACORN_WARM_SINGLE_STAGE_MAX )); then
+                if [[ "$ACORN_S1_RAN" != 'false' || "$ACORN_VP1_RAN" != 'false' || "$ACORN_VP2_RAN" != 'false' || "$ACORN_VP3_RAN" != 'false' || "$ACORN_VP4_RAN" != 'false' ]]; then
+                  verify_meta_error="warm single-stage verify step unexpectedly executed multi-stage builds (s1='${ACORN_S1_RAN}', vp1='${ACORN_VP1_RAN}', vp2='${ACORN_VP2_RAN}', vp3='${ACORN_VP3_RAN}', vp4='${ACORN_VP4_RAN}')"
+                fi
+              elif [[ "$ACORN_S1_RAN" != 'true' || "$ACORN_VP1_RAN" != 'true' || "$ACORN_VP2_RAN" != 'true' || "$ACORN_VP3_RAN" != 'true' || "$ACORN_VP4_RAN" != 'true' ]]; then
+                verify_meta_error="warm six-stage verify step succeeded without running all 6 bounded stages (s1='${ACORN_S1_RAN}', vp1='${ACORN_VP1_RAN}', vp2='${ACORN_VP2_RAN}', vp3='${ACORN_VP3_RAN}', vp4='${ACORN_VP4_RAN}', s2_final='${ACORN_S2_FINAL_RAN}')"
+              fi
+            else
+              verify_meta_error="verify step succeeded with missing or invalid warm_build ('${ACORN_WARM_BUILD}')"
             fi
           fi
 
@@ -1304,10 +1315,10 @@ jobs:
                 echo "| Stage 1 (\`build-executing\`) | skipped (warm single-stage) |"
               fi
               if [[ "$ACORN_VP1_RAN" == 'true' || "$ACORN_VP2_RAN" == 'true' || "$ACORN_VP3_RAN" == 'true' || "$ACORN_VP4_RAN" == 'true' ]]; then
-                echo "| Cold Verification Part 1/5 (\`build-verif-part 1 5\`) | \`${ACORN_VP1_S:-n/a} s\` (exit \`${ACORN_VP1_RC:-n/a}\`) |"
-                echo "| Cold Verification Part 2/5 (\`build-verif-part 2 5\`) | \`${ACORN_VP2_S:-n/a} s\` (exit \`${ACORN_VP2_RC:-n/a}\`) |"
-                echo "| Cold Verification Part 3/5 (\`build-verif-part 3 5\`) | \`${ACORN_VP3_S:-n/a} s\` (exit \`${ACORN_VP3_RC:-n/a}\`) |"
-                echo "| Cold Verification Part 4/5 (\`build-verif-part 4 5\`) | \`${ACORN_VP4_S:-n/a} s\` (exit \`${ACORN_VP4_RC:-n/a}\`) |"
+                echo "| Verification Part 1/5 (\`build-verif-part 1 5\`) | \`${ACORN_VP1_S:-n/a} s\` (exit \`${ACORN_VP1_RC:-n/a}\`) |"
+                echo "| Verification Part 2/5 (\`build-verif-part 2 5\`) | \`${ACORN_VP2_S:-n/a} s\` (exit \`${ACORN_VP2_RC:-n/a}\`) |"
+                echo "| Verification Part 3/5 (\`build-verif-part 3 5\`) | \`${ACORN_VP3_S:-n/a} s\` (exit \`${ACORN_VP3_RC:-n/a}\`) |"
+                echo "| Verification Part 4/5 (\`build-verif-part 4 5\`) | \`${ACORN_VP4_S:-n/a} s\` (exit \`${ACORN_VP4_RC:-n/a}\`) |"
                 echo "| Final Stage 2 (full \`verify.sh\`) | \`${ACORN_S2_FINAL_S:-n/a} s\` (exit \`${ACORN_S2_FINAL_RC:-n/a}\`; peak verif stage \`${ACORN_S2_S:-n/a} s\`, \`${s2_count}\` total verif modules built) |"
               else
                 echo "| Stage 2 (full \`verify.sh\`) | \`${ACORN_S2_S:-n/a} s\` (exit \`${ACORN_S2_RC:-n/a}\`, \`${s2_count}\` modules built) |"
@@ -2826,6 +2837,41 @@ jobs:
             gate_s=$(( 10#$now_utc - 10#$ACORN_GATE_START_EPOCH ))
           fi
 
+          budget_mode='unknown'
+          budget_ceiling_s=''
+          budget_mode_error=''
+          warm_max=''
+          if [[ "$ACORN_UPSTREAM_OK" == 'true' ]]; then
+            if [[ "$ACORN_GATE_WARM_SINGLE_STAGE_MAX" =~ ^[1-9][0-9]*$ &&
+                  "$ACORN_BUILD_WARM_SINGLE_STAGE_MAX" =~ ^[1-9][0-9]*$ &&
+                  "$ACORN_GATE_WARM_SINGLE_STAGE_MAX" == "$ACORN_BUILD_WARM_SINGLE_STAGE_MAX" ]]; then
+              warm_max="$ACORN_GATE_WARM_SINGLE_STAGE_MAX"
+            fi
+          elif [[ "$ACORN_BUILD_WARM_SINGLE_STAGE_MAX" =~ ^[1-9][0-9]*$ ]]; then
+            warm_max="$ACORN_BUILD_WARM_SINGLE_STAGE_MAX"
+          fi
+          case "$ACORN_WARM_BUILD" in
+            true)
+              if [[ ! "$ACORN_EXCLUDED_MODULES" =~ ^[0-9]+$ ]]; then
+                budget_mode='warm/invalid'
+                budget_mode_error="missing or invalid main_base_excluded_modules ('${ACORN_EXCLUDED_MODULES}') for warm_build=true"
+              elif [[ -z "$warm_max" ]]; then
+                budget_mode='warm/invalid'
+                budget_mode_error="missing, invalid, or mismatched warm_single_stage_max (build='${ACORN_BUILD_WARM_SINGLE_STAGE_MAX}', gate='${ACORN_GATE_WARM_SINGLE_STAGE_MAX}')"
+              elif (( 10#$ACORN_EXCLUDED_MODULES <= 10#$warm_max )); then
+                budget_mode='warm'
+                budget_ceiling_s=360
+              else
+                budget_mode='warm/six-stage'
+                budget_ceiling_s=1320
+              fi ;;
+            false)
+              budget_mode='cold/DIRTY=ALL'
+              budget_ceiling_s=1320 ;;
+            *)
+              budget_mode_error="missing or invalid warm_build ('${ACORN_WARM_BUILD}')" ;;
+          esac
+
           phase1_compute_s=''
           phase2_compute_s=''
           phase3_compute_s=''
@@ -2850,8 +2896,8 @@ jobs:
             done
             if (( 10#$ACORN_S2_S != s2_expected_peak )); then
               compute_error="inconsistent Phase 1 peak verification timing (s2=${ACORN_S2_S}s != max(vp1=${ACORN_VP1_S}s, vp2=${ACORN_VP2_S}s, vp3=${ACORN_VP3_S}s, vp4=${ACORN_VP4_S}s, s2_final=${ACORN_S2_FINAL_S}s))"
-            elif [[ "$ACORN_WARM_BUILD" == 'true' ]] && (( 10#$ACORN_VP1_S != 0 || 10#$ACORN_VP2_S != 0 || 10#$ACORN_VP3_S != 0 || 10#$ACORN_VP4_S != 0 )); then
-              compute_error="warm build reported non-zero cold verification partition timings (vp1=${ACORN_VP1_S}s, vp2=${ACORN_VP2_S}s, vp3=${ACORN_VP3_S}s, vp4=${ACORN_VP4_S}s)"
+            elif [[ "$budget_mode" == 'warm' ]] && (( 10#$ACORN_S1_S != 0 || 10#$ACORN_VP1_S != 0 || 10#$ACORN_VP2_S != 0 || 10#$ACORN_VP3_S != 0 || 10#$ACORN_VP4_S != 0 )); then
+              compute_error="warm single-stage build reported non-zero multi-stage timings (s1=${ACORN_S1_S}s, vp1=${ACORN_VP1_S}s, vp2=${ACORN_VP2_S}s, vp3=${ACORN_VP3_S}s, vp4=${ACORN_VP4_S}s)"
             else
               phase1_compute_s=$(( 10#$ACORN_S1_S + 10#$ACORN_VP1_S + 10#$ACORN_VP2_S + 10#$ACORN_VP3_S + 10#$ACORN_VP4_S + 10#$ACORN_S2_FINAL_S ))
               phase2_compute_s=$(( 10#$ACORN_CHECKS_COMPUTE_S ))
@@ -2890,40 +2936,6 @@ jobs:
             checks_passed=1
             checks_label='PASS'
           fi
-          budget_mode='unknown'
-          budget_ceiling_s=''
-          budget_mode_error=''
-          warm_max=''
-          if [[ "$ACORN_UPSTREAM_OK" == 'true' ]]; then
-            if [[ "$ACORN_GATE_WARM_SINGLE_STAGE_MAX" =~ ^[1-9][0-9]*$ &&
-                  "$ACORN_BUILD_WARM_SINGLE_STAGE_MAX" =~ ^[1-9][0-9]*$ &&
-                  "$ACORN_GATE_WARM_SINGLE_STAGE_MAX" == "$ACORN_BUILD_WARM_SINGLE_STAGE_MAX" ]]; then
-              warm_max="$ACORN_GATE_WARM_SINGLE_STAGE_MAX"
-            fi
-          elif [[ "$ACORN_BUILD_WARM_SINGLE_STAGE_MAX" =~ ^[1-9][0-9]*$ ]]; then
-            warm_max="$ACORN_BUILD_WARM_SINGLE_STAGE_MAX"
-          fi
-          case "$ACORN_WARM_BUILD" in
-            true)
-              if [[ ! "$ACORN_EXCLUDED_MODULES" =~ ^[0-9]+$ ]]; then
-                budget_mode='warm/invalid'
-                budget_mode_error="missing or invalid main_base_excluded_modules ('${ACORN_EXCLUDED_MODULES}') for warm_build=true"
-              elif [[ -z "$warm_max" ]]; then
-                budget_mode='warm/invalid'
-                budget_mode_error="missing, invalid, or mismatched warm_single_stage_max (build='${ACORN_BUILD_WARM_SINGLE_STAGE_MAX}', gate='${ACORN_GATE_WARM_SINGLE_STAGE_MAX}')"
-              elif (( 10#$ACORN_EXCLUDED_MODULES <= 10#$warm_max )); then
-                budget_mode='warm'
-                budget_ceiling_s=360
-              else
-                budget_mode='warm/two-stage'
-                budget_ceiling_s=540
-              fi ;;
-            false)
-              budget_mode='cold/DIRTY=ALL'
-              budget_ceiling_s=1320 ;;
-            *)
-              budget_mode_error="missing or invalid warm_build ('${ACORN_WARM_BUILD}')" ;;
-          esac
           budget_ok=0
           budget_status='FAILED'
           budget_error=''
@@ -2971,7 +2983,7 @@ jobs:
                 "$(fmt_s "$ACORN_PROV_S")" "${ACORN_WARM_BUILD:-unknown}" "${ACORN_EXCLUDED_MODULES:-n/a}" "${ACORN_MATHLIB_CONE_HIT:-unknown}" "$ACORN_BUILD_RESULT"
               printf '| Phase 1: restore main-base (setup) | %s | Sigstore-attested clean cone (overlapped) | %s |\n' "$(fmt_s "$ACORN_MAIN_BASE_S")" "$ACORN_BUILD_RESULT"
               printf '| Phase 1: verify.sh stage 1 (compute) | %s | Hard limit 360 s (0 s on warm single-stage) | %s |\n' "$(fmt_s "$ACORN_S1_S")" "$ACORN_BUILD_RESULT"
-              if [[ "$ACORN_WARM_BUILD" == 'false' ]] ||
+              if [[ "$budget_mode" == 'warm/six-stage' || "$budget_mode" == 'cold/DIRTY=ALL' ]] ||
                  { [[ "$ACORN_VP1_S" =~ ^[0-9]+$ ]] && (( 10#$ACORN_VP1_S > 0 )); } ||
                  { [[ "$ACORN_VP2_S" =~ ^[0-9]+$ ]] && (( 10#$ACORN_VP2_S > 0 )); } ||
                  { [[ "$ACORN_VP3_S" =~ ^[0-9]+$ ]] && (( 10#$ACORN_VP3_S > 0 )); } ||
