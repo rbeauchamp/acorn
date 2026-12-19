@@ -1,7 +1,5 @@
 module
 
-public import AcornContracts.Arithmetic
-public import AcornContracts.Constants
 public import AcornContracts.Discount
 public import AcornContracts.Portable
 

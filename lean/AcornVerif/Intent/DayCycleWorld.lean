@@ -1,7 +1,6 @@
 module
 
 public import AcornVerif.Intent.DayCycle
-public import AcornWorlds.WorldDynamics
 public import AcornWorlds.WorldObservation
 
 @[expose] public section

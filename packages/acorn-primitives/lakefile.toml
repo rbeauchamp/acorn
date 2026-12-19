@@ -21,7 +21,7 @@ path = "../acorn-contracts-exec"
 [[require]]
 name = "regula"
 git = "https://github.com/rbeauchamp/regula"
-rev = "v0.17.4"
+rev = "v0.20.1"
 
 [[lean_lib]]
 name = "AcornPrimitives"

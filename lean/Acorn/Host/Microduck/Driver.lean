@@ -3,8 +3,6 @@ module
 public import Acorn.Host.AgentAdmission
 public import Acorn.Host.Cli
 public import Acorn.Host.Microduck.Transport
-public import Acorn.Host.Forever
-public import AcornContracts.Json
 
 public section
 

@@ -361,7 +361,7 @@ ensure_workspace_dir() {
   check_workspace_dir_containment "$rel_dir" require-present
 }
 
-# Portable POSIX awk Lean v4.36.0 module header import extractor.
+# Portable POSIX awk Lean v4.37.1 module header import extractor.
 # Input file lines: "<module_name>\t<filesystem_path>"
 # Output file lines: "<module_name>\t<imported_module_name>"
 # Exits non-zero on any malformed header (unterminated block comment, truncated

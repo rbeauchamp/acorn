@@ -1,7 +1,5 @@
 module
 
-public import AcornContracts.Envelope
-public import AcornContracts.Format
 public import AcornPrimitives.CompactTrunk
 public import AcornPrimitives.DiagonalRtu
 public import AcornPrimitives.R2A2Cap

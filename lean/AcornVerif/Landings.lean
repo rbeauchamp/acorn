@@ -1,6 +1,5 @@
 module
 
-public import AcornVerif.Targets.Registry
 public import AcornVerif.Landings.Index
 
 @[expose] public section

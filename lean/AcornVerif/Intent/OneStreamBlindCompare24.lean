@@ -1,6 +1,5 @@
 module
 
-public import AcornVerif.Intent.OneStreamConsequences
 public import AcornVerif.Intent.OneStreamBlindCases
 public import AcornVerif.Intent.OneStreamBlindReading24
 

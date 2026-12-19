@@ -152,7 +152,7 @@ theorem stepSize32_mem_le_two_hundredths_ext (w : WireInterface) (b : Binary32) 
       refine ulp32_le_m24 ?_; rw [abs_of_pos (Real.exp_pos _)]
       have h1 : (2 : ℝ) ≤ Real.exp 1 := by linarith [Real.add_one_le_exp (1 : ℝ)]
       have h4 : (16 : ℝ) ≤ Real.exp 4 := by
-        have : (Real.exp 1) ^ 4 = Real.exp 4 := by rw [← Real.exp_nat_mul]; norm_num
+        have : (Real.exp 1) ^ 4 = Real.exp 4 := by rw [← Real.exp_natCast_mul]; norm_num
         rw [← this]; calc (16 : ℝ) = 2 ^ 4 := by norm_num
           _ ≤ (Real.exp 1) ^ 4 := pow_le_pow_left₀ (by norm_num) h1 4
       rw [Real.exp_neg]; have := inv_anti₀ (by norm_num : (0 : ℝ) < 16) h4

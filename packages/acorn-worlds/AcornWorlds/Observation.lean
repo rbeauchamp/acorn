@@ -1,6 +1,5 @@
 module
 
-public import AcornContracts.FeatureConstants
 public import AcornContracts.InterfaceTypes
 
 @[expose] public section

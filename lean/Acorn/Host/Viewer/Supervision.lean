@@ -1,7 +1,6 @@
 module
 
 public import Acorn.Host.Viewer.PipePump
-public import Acorn.Host.Viewer.IdentityHandshake
 
 @[expose] public section
 

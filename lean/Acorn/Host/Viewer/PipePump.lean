@@ -2,8 +2,6 @@ module
 
 public import Acorn.Host.Viewer.ProcessOwner
 public import Acorn.Host.Viewer.Broadcast
-public import Acorn.Host.Viewer.LogPump
-public import Acorn.Host.CheckpointDiagnostic
 
 public section
 

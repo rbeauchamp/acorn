@@ -1,14 +1,6 @@
 module
 
-public import AcornContracts.Composition
-public import AcornContracts.Cost
-public import AcornContracts.Format
-public import AcornContracts.Poly
-public import AcornContractsVerif.Capacity
-public import AcornContractsVerif.Kernel
-public import AcornContractsVerif.PolyKernel
 public import AcornContractsVerif.Targets.TrackBRung
-public import AcornContractsVerif.Visits
 
 @[expose] public section
 

@@ -3980,11 +3980,11 @@ private theorem inv_two_pow_polyPacTrapLen_le {δ : ℚ} (hPos : 0 < δ) :
     (1 : ℚ) / ((2 ^ polyPacTrapLen δ : ℕ) : ℚ) ≤ δ := by
   have hDenLt : δ.den < 2 ^ polyPacTrapLen δ :=
     Nat.lt_pow_succ_log_self (by decide : 1 < 2) δ.den
-  have hDenPosQ : (0 : ℚ) < (δ.den : ℚ) := Nat.cast_pos.mpr δ.den_pos
+  have hDenPosQ : (0 : ℚ) < (δ.den : ℚ) := Nat.cast_pos'.mpr δ.den_pos
   have hDenLeQ : (δ.den : ℚ) ≤ ((2 ^ polyPacTrapLen δ : ℕ) : ℚ) :=
     Nat.cast_le.mpr (Nat.le_of_lt hDenLt)
   have hPowPosQ : (0 : ℚ) < ((2 ^ polyPacTrapLen δ : ℕ) : ℚ) :=
-    Nat.cast_pos.mpr (Nat.two_pow_pos _)
+    Nat.cast_pos'.mpr (Nat.two_pow_pos _)
   have hOneLeNum : (1 : ℚ) ≤ (δ.num : ℚ) := by
     have h1 : (1 : ℤ) ≤ δ.num := Int.add_one_le_iff.mpr (Rat.num_pos.mpr hPos)
     exact_mod_cast h1
@@ -4415,7 +4415,7 @@ private theorem polyPacGrow_horizonUnbounded (N : ℕ) :
     have hND := (Rat.num_div_den δ).symm
     rw [show (δ.num : ℚ) = 1 from Int.cast_one] at hND
     exact hND
-  have hQPos : (0 : ℚ) < (q : ℚ) := Nat.cast_pos.mpr hQPosN
+  have hQPos : (0 : ℚ) < (q : ℚ) := Nat.cast_pos'.mpr hQPosN
   have hDeltaPos : 0 < δ := hDeltaEq ▸ div_pos zero_lt_one hQPos
   have hFourLeQ : (4 : ℚ) ≤ (q : ℚ) := by
     have h4 : 4 ≤ q := Nat.pow_le_pow_right (by decide : 1 ≤ 2) (Nat.le_add_left 2 N)

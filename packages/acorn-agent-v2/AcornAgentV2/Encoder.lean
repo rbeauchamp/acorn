@@ -1,8 +1,5 @@
 module
 
-public import AcornContracts.Conversion
-public import AcornContracts.Poly
-public import AcornContracts.PortableTrig
 public import AcornAgentV2.Config
 
 public section

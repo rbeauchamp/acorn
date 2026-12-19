@@ -1,12 +1,8 @@
 module
 
-public import AcornAgentV2.State
-public import AcornPrimitives.CsluCodec
 public import AcornVerif.CsluEquiv
 public import AcornVerif.CsluWork
 public import AcornVerif.R2A2CapContracts
-public import AcornVerif.Intent.WorldInterface
-public import AcornVerif.Intent.OneStream
 
 @[expose] public section
 

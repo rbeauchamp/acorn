@@ -180,7 +180,10 @@ def nonRecursiveRecElims : List Name := [
 
 def isKernelRecursionEliminator (c : Name) : Bool :=
   if matchesLogicalName c `WellFounded.fix || matchesLogicalName c `WellFounded.Nat.fix ||
-      matchesLogicalName c `WellFounded.fixF || matchesLogicalName c `WellFounded.Nat.fixF then
+      matchesLogicalName c `WellFounded.fixF || matchesLogicalName c `WellFounded.Nat.fixF ||
+      matchesLogicalName c `Acc.rec' || matchesLogicalName c `Acc.recOn' ||
+      matchesLogicalName c `Acc.ndrec' || matchesLogicalName c `Acc.ndrecOn' ||
+      matchesLogicalName c `Acc.recC then
     true
   else
     let seg := lastSegOf (userNameOf c)
@@ -190,7 +193,10 @@ def isKernelRecursionEliminator (c : Name) : Bool :=
 
 def isEnvKernelRecursionEliminator (env : Environment) (c : Name) : Bool :=
   if matchesLogicalName c `WellFounded.fix || matchesLogicalName c `WellFounded.Nat.fix ||
-      matchesLogicalName c `WellFounded.fixF || matchesLogicalName c `WellFounded.Nat.fixF then
+      matchesLogicalName c `WellFounded.fixF || matchesLogicalName c `WellFounded.Nat.fixF ||
+      matchesLogicalName c `Acc.rec' || matchesLogicalName c `Acc.recOn' ||
+      matchesLogicalName c `Acc.ndrec' || matchesLogicalName c `Acc.ndrecOn' ||
+      matchesLogicalName c `Acc.recC then
     true
   else
     let u := userNameOf c
@@ -220,7 +226,11 @@ def isEnvTagOp (env : Environment) (c : Name) : Bool :=
           false
         else
           match env.find? p with
-          | some (.inductInfo _) => env.getModuleIdxFor? c == env.getModuleIdxFor? p
+          | some (.inductInfo _) =>
+            match env.constants.map₁.findConstModIdxCached? c,
+                env.constants.map₁.findConstModIdxCached? p with
+            | some ci, some pi => ci == pi
+            | _, _ => false
           | _ => false
       else
         false

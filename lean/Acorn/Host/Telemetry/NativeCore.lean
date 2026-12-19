@@ -1,9 +1,7 @@
 module
 
 public import Acorn.Host.Telemetry.NativeContext
-public import Acorn.Host.AgentAdmission
 public import Acorn.Host.Checkpoint.IO
-public import Acorn.Host.Cli
 
 @[expose] public section
 

@@ -2,7 +2,6 @@ module
 
 public import AcornContractsVerif.Concealment
 public import Mathlib.Algebra.Order.BigOperators.Group.Finset
-public import Mathlib.Data.Nat.Find
 
 @[expose] public section
 

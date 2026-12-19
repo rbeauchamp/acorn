@@ -113,8 +113,8 @@ def ownModuleIn (admitted : AcornArtifacts.AdmittedClosure) (homeModule mod : Na
 
 def owned (admitted : AcornArtifacts.AdmittedClosure) (homeModule : Name)
     (env : Environment) (name : Name) : Bool :=
-  match env.getModuleIdxFor? name with
-  | some index => ownModuleIn admitted homeModule env.header.moduleNames[index.toNat]!
+  match env.constants.map₁.findConstModIdxCached? name with
+  | some index => ownModuleIn admitted homeModule env.header.moduleNames[index]!
   | none => false
 
 def named (info : ConstantInfo) : Array Name :=

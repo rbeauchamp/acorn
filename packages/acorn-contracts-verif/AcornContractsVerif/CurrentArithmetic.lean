@@ -349,7 +349,9 @@ theorem model_round_error (spec : Format) (sign : Sign) (mantissa : Nat) (expone
     change |unpackedValue (roundWithAccuracy spec sign (mantissa*2^shift) (exponent-shift) .exact)
       -
       signCoefficient sign * mantissa * (2:ℚ)^exponent| ≤ (2:ℚ)^target/2 at error
-    rw [round, decreaseExponent, Nat.shiftLeft_eq]
+    unfold round decreaseExponent
+    dsimp only
+    rw [Nat.shiftLeft_eq]
     exact error
 
 def ModelNormalized (spec : Format) : UnpackedFloat → Prop

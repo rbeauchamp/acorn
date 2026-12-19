@@ -353,10 +353,11 @@ private def isTrackedLoopDecl (fn : Name) : Bool :=
 private def isIntraCodecExpandable (env : Environment) (admittedSet : NameSet) (fn : Name) : Bool :=
   if isTrackedLoopDecl fn then false
   else
-    match env.getModuleIdxFor? fn with
+    match env.constants.map₁.findConstModIdxCached? fn <|>
+        env.toKernelEnv.importedExtraConsts.findExtraModIdxCached? fn with
     | none => false
     | some idx =>
-      match env.header.moduleNames[idx.toNat]? with
+      match env.header.moduleNames[idx]? with
       | none => false
       | some mod =>
         admittedSet.contains mod &&

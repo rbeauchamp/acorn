@@ -2,7 +2,6 @@ module
 
 public import AcornVerif.Intent.DayCycleWorld
 public import AcornVerif.Intent.Hash
-public import AcornContracts.Rng
 
 @[expose] public section
 

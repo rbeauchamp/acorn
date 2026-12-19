@@ -3,8 +3,6 @@ module
 public import AcornContracts.Admission
 public import AcornContracts.Format
 public import AcornContracts.Interface
-public import AcornContracts.InterfaceTypes
-public import AcornContracts.Word
 
 @[expose] public section
 

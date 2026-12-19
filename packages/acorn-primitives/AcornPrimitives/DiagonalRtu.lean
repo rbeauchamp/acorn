@@ -1,7 +1,6 @@
 module
 
 public import AcornContracts.PortableTrig
-public import AcornContracts.Format
 public import AcornContracts.Envelope
 
 public section

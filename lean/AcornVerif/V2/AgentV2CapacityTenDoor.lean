@@ -1,8 +1,5 @@
 module
 
-public import AcornVerif.Intent.BigClass
-public import AcornVerif.Intent.StreamPostcondition
-public import AcornVerif.V2.AgentV2CapacityMemory
 public import AcornVerif.V2.AgentV2CapacityPerceivingStream
 public import AcornVerif.V2.AgentV2CapacityTenDoorCore
 

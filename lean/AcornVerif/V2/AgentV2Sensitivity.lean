@@ -3,7 +3,6 @@ module
 public import AcornVerif.V2.AgentV2SensitivityFloat
 public import AcornVerif.V2.DiagonalRtu
 public import AcornVerif.CsluEquiv
-public import AcornVerif.PortableExpError
 
 @[expose] public section
 
@@ -221,9 +220,9 @@ private theorem exp_neg52_and_32_bounds :
     Real.exp ((3 / 2 : ℚ) : ℝ) ≤ ((5 : ℚ) : ℝ) := by
   have h1 := exp_one_lo_hi
   have hSq52 : Real.exp ((5 / 2 : ℚ) : ℝ) ^ 2 ≤ ((125 / 10 : ℚ) : ℝ) ^ 2 := by
-    rw [← Real.exp_nat_mul]
+    rw [← Real.exp_natCast_mul]
     have hE5 : Real.exp ((2 : Nat) * ((5 / 2 : ℚ) : ℝ)) = Real.exp 1 ^ 5 := by
-      rw [← Real.exp_nat_mul]; congr 1; norm_num
+      rw [← Real.exp_natCast_mul]; congr 1; norm_num
     rw [hE5]
     exact (pow_le_pow_left₀ (Real.exp_pos _).le h1.2 5).trans (by norm_num)
   have h52Hi : Real.exp ((5 / 2 : ℚ) : ℝ) ≤ ((125 / 10 : ℚ) : ℝ) :=
@@ -232,16 +231,16 @@ private theorem exp_neg52_and_32_bounds :
     rw [Rat.cast_neg, Real.exp_neg, inv_eq_one_div, le_div_iff₀ (Real.exp_pos _)]
     exact (mul_le_mul_of_nonneg_left h52Hi (by norm_num)).trans (by norm_num)
   have hSq32Lo : ((4 : ℚ) : ℝ) ^ 2 ≤ Real.exp ((3 / 2 : ℚ) : ℝ) ^ 2 := by
-    rw [← Real.exp_nat_mul]
+    rw [← Real.exp_natCast_mul]
     have hE3 : Real.exp ((2 : Nat) * ((3 / 2 : ℚ) : ℝ)) = Real.exp 1 ^ 3 := by
-      rw [← Real.exp_nat_mul]; congr 1; norm_num
+      rw [← Real.exp_natCast_mul]; congr 1; norm_num
     rw [hE3]
     exact (by norm_num : ((4 : ℚ) : ℝ) ^ 2 ≤ ((271 / 100 : ℚ) : ℝ) ^ 3).trans
       (pow_le_pow_left₀ (by norm_num) h1.1 3)
   have hSq32Hi : Real.exp ((3 / 2 : ℚ) : ℝ) ^ 2 ≤ ((5 : ℚ) : ℝ) ^ 2 := by
-    rw [← Real.exp_nat_mul]
+    rw [← Real.exp_natCast_mul]
     have hE3 : Real.exp ((2 : Nat) * ((3 / 2 : ℚ) : ℝ)) = Real.exp 1 ^ 3 := by
-      rw [← Real.exp_nat_mul]; congr 1; norm_num
+      rw [← Real.exp_natCast_mul]; congr 1; norm_num
     rw [hE3]
     exact (pow_le_pow_left₀ (Real.exp_pos _).le h1.2 3).trans (by norm_num)
   exact ⟨hNeg52, le_of_sq_le_sq hSq32Lo (Real.exp_pos _).le, le_of_sq_le_sq hSq32Hi (by norm_num)⟩
@@ -252,7 +251,7 @@ private theorem realTanh_le_765_of_abs_le_one {r : ℝ} (hAbsLe : |r| ≤ 1) :
   have hE2Hi : Real.exp (2 * |r|) ≤ ((74 / 10 : ℚ) : ℝ) := by
     have hM := Real.exp_le_exp.mpr (mul_le_mul_of_nonneg_left hAbsLe zero_le_two)
     rw [mul_one] at hM
-    have hSq : Real.exp 2 = Real.exp 1 ^ 2 := by rw [← Real.exp_nat_mul]; congr 1; norm_num
+    have hSq : Real.exp 2 = Real.exp 1 ^ 2 := by rw [← Real.exp_natCast_mul]; congr 1; norm_num
     rw [hSq] at hM
     exact hM.trans ((pow_le_pow_left₀ (Real.exp_pos _).le exp_one_lo_hi.2 2).trans (by norm_num))
   have hENeg : ((135 / 1000 : ℚ) : ℝ) ≤ Real.exp (-(2 * |r|)) := by
@@ -369,7 +368,7 @@ private theorem v2InitialRtuDyn0_gamma_bounds :
       exact h1.trans hA
     have hP : ((11653 / 10000 : ℚ) : ℝ) ≤ Real.exp (numerical64 twoNu : ℝ) := by
       have hSq := pow_le_pow_left₀ (by norm_num) hHalf 2
-      rw [← Real.exp_nat_mul, Nat.cast_ofNat, mul_div_cancel₀ _ two_ne_zero] at hSq
+      rw [← Real.exp_natCast_mul, Nat.cast_ofNat, mul_div_cancel₀ _ two_ne_zero] at hSq
       exact (by norm_num : ((11653 / 10000 : ℚ) : ℝ) ≤ ((10795 / 10000 : ℚ) : ℝ) ^ 2).trans hSq
     have hE : Real.exp (-(numerical64 twoNu : ℝ)) ≤ ((10000 / 11653 : ℚ) : ℝ) := by
       rw [Real.exp_neg, inv_eq_one_div, div_le_iff₀ (Real.exp_pos _)]

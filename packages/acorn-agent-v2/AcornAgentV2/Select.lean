@@ -1,9 +1,5 @@
 module
 
-public import AcornContracts.Poly
-public import AcornPrimitives.CsluStep
-public import AcornPrimitives.CsluCodec
-public import AcornAgentV2.Config
 public import AcornAgentV2.Encoder
 public import AcornAgentV2.State
 

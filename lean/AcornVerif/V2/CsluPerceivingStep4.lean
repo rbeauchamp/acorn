@@ -7,7 +7,6 @@ public import AcornVerif.V2.CsluPerceivingDynPart5
 public import AcornVerif.V2.CsluZeroObs
 public import AcornVerif.V2.CsluPerceivingSelectPart2b
 public import AcornVerif.V2.CsluPerceivingSelect
-public import AcornVerif.V2.CsluPerceivingStepsPart1
 
 @[expose] public section
 

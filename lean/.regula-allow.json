@@ -1,0 +1,1613 @@
+{
+  "schema_version": 1,
+  "allow": [
+    {
+      "rule": "RG3010",
+      "module": "Acorn.Host.Checkpoint.Codec",
+      "imported": "AcornContracts.Codec",
+      "reason": "Intentional compatibility barrel module re-exporting AcornContracts.Codec (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "Acorn.Host.Checkpoint.Format",
+      "imported": "AcornContracts.Format",
+      "reason": "Intentional compatibility barrel module re-exporting AcornContracts.Format (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "Acorn",
+      "imported": "Acorn.Host.Wire.Transport",
+      "reason": "Intentional package barrel module re-exporting Acorn library surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "Acorn",
+      "imported": "AcornContracts.Wire.Conformance",
+      "reason": "Intentional package barrel module re-exporting Acorn library surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "Acorn",
+      "imported": "AcornContracts.Wire.Session",
+      "reason": "Intentional package barrel module re-exporting Acorn library surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "Acorn",
+      "imported": "AcornContracts.Wire.Codec",
+      "reason": "Intentional package barrel module re-exporting Acorn library surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "Acorn",
+      "imported": "AcornContracts.Wire.Protocol",
+      "reason": "Intentional package barrel module re-exporting Acorn library surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "Acorn",
+      "imported": "AcornContracts.Composition",
+      "reason": "Intentional package barrel module re-exporting Acorn library surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "Acorn",
+      "imported": "AcornContracts.Poly",
+      "reason": "Intentional package barrel module re-exporting Acorn library surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "Acorn",
+      "imported": "Acorn.Host.Endurance",
+      "reason": "Intentional package barrel module re-exporting Acorn library surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "Acorn",
+      "imported": "Acorn.Host.Visits",
+      "reason": "Intentional package barrel module re-exporting Acorn library surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "Acorn",
+      "imported": "Acorn.Host.Baseline",
+      "reason": "Intentional package barrel module re-exporting Acorn library surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "Acorn",
+      "imported": "Acorn.Host.Ansi",
+      "reason": "Intentional package barrel module re-exporting Acorn library surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "Acorn",
+      "imported": "AcornPrimitives.Shuffle",
+      "reason": "Intentional package barrel module re-exporting Acorn library surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "Acorn",
+      "imported": "Acorn.Host.Checkpoint.IO",
+      "reason": "Intentional package barrel module re-exporting Acorn library surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "Acorn",
+      "imported": "Acorn.Host.AgentAudit",
+      "reason": "Intentional package barrel module re-exporting Acorn library surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "Acorn",
+      "imported": "Acorn.Host.AgentAdmission",
+      "reason": "Intentional package barrel module re-exporting Acorn library surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "Acorn",
+      "imported": "Acorn.Handcrafted.TemporalControl",
+      "reason": "Intentional package barrel module re-exporting Acorn library surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "Acorn",
+      "imported": "Acorn.Handcrafted.PredictionControl",
+      "reason": "Intentional package barrel module re-exporting Acorn library surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "Acorn",
+      "imported": "Acorn.Handcrafted.FeatureProfile",
+      "reason": "Intentional package barrel module re-exporting Acorn library surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "Acorn",
+      "imported": "AcornPrimitives.FeatureReferences",
+      "reason": "Intentional package barrel module re-exporting Acorn library surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "Acorn",
+      "imported": "AcornPrimitives.FeatureModelInput",
+      "reason": "Intentional package barrel module re-exporting Acorn library surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "Acorn",
+      "imported": "AcornPrimitives.Average",
+      "reason": "Intentional package barrel module re-exporting Acorn library surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "Acorn",
+      "imported": "AcornPrimitives.SwiftTd",
+      "reason": "Intentional package barrel module re-exporting Acorn library surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornVerif.Targets.AgentV2Certificates",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornVerif.V2.AgentV2CapacityCampaign",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornVerif.V2.AgentV2CapacityCampaignLearners",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornVerif.V2.AgentV2CapacityCampaignBound",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornVerif.V2.AgentV2RegimeShiftFrame2",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornVerif.Intent.BigClassImplementation",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornVerif.Intent.BigClassGridTerrain",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornVerif.Intent.StreamPostconditionImplementation",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornVerif.V2.AgentV2CapacityTenDoor",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornVerif.V2.AgentV2CapacityTenDoorCore",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornVerif.V2.AgentV2CapacityRegimeShiftStream",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornVerif.V2.AgentV2RegimeShiftFrame2Worlds",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornVerif.V2.AgentV2CapacityPerceivingStream",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornVerif.V2.AgentV2PerceivingFrame2",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornVerif.V2.AgentV2Frame2Bridge",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornVerif.V2.AgentV2CapacityMemory",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornVerif.Intent.OneStreamImplementation",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornVerif.V2.CsluFoundation",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornVerif.V2.CsluStreamRegimeShift",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornVerif.V2.CsluStreamRegimeShiftPart3",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornVerif.V2.CsluStreamRegimeShiftPart3a",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornVerif.V2.CsluStreamRegimeShiftPart2",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornVerif.V2.CsluStreamRegimeShiftPart2b",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornVerif.V2.CsluStreamRegimeShiftPart2b1",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornVerif.V2.CsluStreamRegimeShiftPart2a",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornVerif.V2.CsluStreamRegimeShiftPart1",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornVerif.V2.CsluStreamRegimeShiftPart1b",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornVerif.V2.CsluStreamRegimeShiftPart1a",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornVerif.V2.CsluStreamPerceiving",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornVerif.V2.CsluStreamPerceivingPart2",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornVerif.V2.CsluStreamPerceivingPart2b",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornVerif.V2.CsluStreamPerceivingPart2a",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornVerif.V2.CsluStreamCore",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornVerif.V2.CsluStreamPerceivingPart2a1",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornVerif.V2.CsluStreamPerceivingPart1",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornVerif.V2.CsluPerceiving",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornVerif.V2.CsluPerceivingStep5",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornVerif.V2.CsluPerceivingStep5Fwd",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornVerif.V2.CsluPerceivingStep5FwdPart3",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornVerif.V2.CsluPerceivingStep5FwdPart2",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornVerif.V2.CsluPerceivingStep5FwdPart2a",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornVerif.V2.CsluPerceivingStep5FwdPart2a1",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornVerif.V2.CsluPerceivingStep5FwdPart1",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornVerif.V2.CsluPerceivingStep5FwdPart1c",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornVerif.V2.CsluPerceivingStep5FwdPart1b",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornVerif.V2.CsluPerceivingStep5Part1",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornVerif.V2.CsluPerceivingStep5FwdPart1a",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornVerif.V2.CsluPerceivingStep5Part1b",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornVerif.V2.CsluPerceivingStep5Part1a",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornVerif.V2.CsluPerceivingStep5Part1a1",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornVerif.V2.CsluPerceivingStep4",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornVerif.V2.CsluPerceivingStep4a",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornVerif.V2.CsluPerceivingStep4a1",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornVerif.V2.CsluPerceivingStep4Part1",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornVerif.V2.CsluPerceivingStep4Part1a",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornVerif.V2.CsluPerceivingStep4Part1b",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornVerif.V2.CsluPerceivingStep4Part1a1",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornVerif.V2.CsluPerceivingSteps",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornVerif.V2.CsluPerceivingStepsPart7c",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornVerif.V2.CsluPerceivingStepsPart7c1",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornVerif.V2.CsluPerceivingStepsPart7b",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornVerif.V2.CsluPerceivingStepsPart7a",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornVerif.V2.CsluPerceivingStepsPart7a1",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornVerif.V2.CsluPerceivingStepsPart6",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornVerif.V2.CsluPerceivingStepsPart5",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornVerif.V2.CsluPerceivingStepsPart5d",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornVerif.V2.CsluPerceivingStepsPart5c",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornVerif.V2.CsluPerceivingStepsPart5a",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornVerif.V2.CsluPerceivingStepsPart4",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornVerif.V2.CsluPerceivingStepsPart4b",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornVerif.V2.CsluPerceivingStepsPart4b1",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornVerif.V2.CsluPerceivingStepsPart4d",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornVerif.V2.CsluPerceivingStepsPart4c",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornVerif.V2.CsluPerceivingStepsPart5b",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornVerif.V2.CsluPerceivingStepsPart5b1",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornVerif.V2.CsluPerceivingStepsPart4a",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornVerif.V2.CsluPerceivingStepsPart6a",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornVerif.V2.CsluPerceivingStepsPart3",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornVerif.V2.CsluPerceivingStepsPart3b",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornVerif.V2.CsluPerceivingStepsPart3a",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornVerif.V2.CsluPerceivingStepsPart2",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornVerif.V2.CsluPerceivingStepsPart2a",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornVerif.V2.CsluPerceivingStepsPart1",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornVerif.V2.CsluPerceivingStepsPart1a",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornVerif.V2.CsluPerceivingSelect",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornVerif.V2.CsluPerceivingSelectPart2b",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornVerif.V2.CsluPerceivingSelectPart2a",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornVerif.V2.CsluPerceivingSelectPart1",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornVerif.V2.CsluPerceivingSelectPart1b",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornVerif.V2.CsluPerceivingSelectPart1a",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornVerif.V2.CsluPerceivingInv",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornVerif.V2.CsluPerceivingRep",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornVerif.V2.CsluPerceivingRepPart2",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornVerif.V2.CsluPerceivingDynPart5",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornVerif.V2.CsluPerceivingDynPart3a",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornVerif.V2.CsluPerceivingDynPart2",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornVerif.V2.CsluPerceivingDynPart2a",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornVerif.V2.CsluPerceivingDyn",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornVerif.V2.CsluPerceivingDynPart4",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornVerif.V2.CsluPerceivingDynPart3",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornVerif.V2.CsluPerceivingDynPart1",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornVerif.V2.CsluPerceivingDynPart1a",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornVerif.V2.CsluPerceivingRepPart1",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornVerif.V2.AgentV2PerceivingFrame2Worlds",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornVerif.V2.CsluRegimeShiftPart6b",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornVerif.V2.CsluRegimeShiftPart6b1",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornVerif.V2.CsluRegimeShiftPart6",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornVerif.V2.CsluRegimeShiftPart6a",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornVerif.V2.CsluRegimeShiftPart5",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornVerif.V2.CsluRegimeShiftPart5c",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornVerif.V2.CsluRegimeShiftPart5b",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornVerif.V2.CsluRegimeShiftPart5a",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornVerif.V2.CsluRegimeShiftPart5a1",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornVerif.V2.CsluRegimeShiftPart4",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornVerif.V2.CsluRegimeShiftPart4a",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornVerif.V2.CsluRegimeShiftPart4a1",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornVerif.V2.CsluRegimeShiftPart3",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornVerif.V2.CsluRegimeShiftPart3a",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornVerif.V2.CsluRegimeShiftPart3a1",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornVerif.V2.CsluRegimeShiftPart2",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornVerif.V2.CsluRegimeShiftPart2a",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornVerif.V2.CsluRegimeShiftPart2a1",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornVerif.V2.CsluRegimeShiftPart1",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornVerif.V2.CsluRegimeShiftPart1a",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornVerif.V2.CsluRegimeShiftDefs",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornVerif.V2.CsluRegimeShiftDefs1",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornVerif.V2.CsluZeroObsPart2",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornVerif.V2.CsluZeroObsPart2b",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornVerif.V2.CsluZeroObs",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornVerif.V2.CsluZeroObsPart3a",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornVerif.V2.CsluZeroObsPart3a1",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornVerif.V2.CsluZeroObsPart1c",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornVerif.V2.CsluZeroObsPart1b",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornVerif.V2.CsluZeroObsSeeds",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornVerif.V2.CsluZeroObsAdv",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornVerif.V2.CsluZeroObsPart3b",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornVerif.V2.CsluZeroObsPart1a",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornVerif.V2.CsluZeroObsPart3",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornVerif.V2.CsluZeroObsPart3c",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornVerif.V2.CsluZeroObsPart2a",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornVerif.V2.CsluZeroObsPart2a1",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornVerif.V2.CsluZeroObsPart1a1",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornVerif.V2.CsluZeroObsPart1b1",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornVerif.V2.CsluZeroObsInit",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornVerif.V2.CsluBridgePart3b",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornVerif.V2.CsluBridgePart3b1",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornVerif.V2.CsluBridgePart3a",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornVerif.V2.CsluBridgePart3a1",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornVerif.V2.CsluBridgePart2",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornVerif.V2.CsluBridgePart2a",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornVerif.V2.CsluBridgePart1c",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornVerif.V2.CsluBridgePart1b",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornVerif.V2.CsluBridgePart1a2",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornVerif.V2.CsluBridgePart1a",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornVerif.Intent.WorldInterfaceImplementation",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornVerif.V2.AgentV2Core",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornVerif.V2.AgentV2Sensitivity",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornVerif.V2.AgentV2SensitivityFloat",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornVerif.Intent.Frame2Implementation",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornVerif.V2.AgentV2Frame2",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornVerif.Intent.StreamPostconditionBlindCompare",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornVerif.Intent.BigClassBlindCompare",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornVerif.Intent.OneStreamBlindCompare24",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornVerif.Intent.WorldInterfaceBlindCompare24",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornVerif.Targets.Layer1V2Certificates",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornVerif.V2.SmdpOptionPlanner",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornVerif.V2.ModelPlanWorlds",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornVerif.V2.CompactTrunk",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornVerif.V2.RealSwiftTd",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornVerif.Targets.Layer0Certificates",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornAgentV2.Step",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornAgentV2.Select",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornAgentV2.Backward",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornAgentV2.State",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornAgentV2.Encoder",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornAgentV2.Config",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornPrimitives.SmdpOptionPlanner",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornPrimitives.AmortizedPlanner",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornPrimitives.LatentActionModel",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornPrimitives.DiagonalRtu",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornPrimitives.CompactTrunk",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornPrimitives.RealSwiftTd",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornWorlds.MicroduckAdapter",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornWorlds.GridAdapter",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornContractsVerif.WireCodec",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornContracts.PortableTrig",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornContracts.Envelope",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornContractsVerif.Targets.TrackBRungWitnesses",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornContractsVerif.Targets.TrackBRung",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornContractsVerif.CompositionLaws",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornContractsVerif.NonInterference",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornContractsVerif.Frame2PolyWitnesses",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornContractsVerif.Frame2Witnesses",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornContractsVerif.Frame2",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornContractsVerif.Comparators",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornContractsVerif.PolyKernel",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornVerif.ChallengeFindings",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornVerif.WorldGoals",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornVerif.Checkpoint",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornVerif.MissionVisits",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornVerif.VisitsClass",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornVerif.Retrace",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornContractsVerif.Separation",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornContractsVerif.Replay",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornContractsVerif.Campaign",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornContractsVerif.Visits",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornContractsVerif.Concealment",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornVerif.CurrentGridWorld",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornVerif.Coverage",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornContractsVerif.WorldClass",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornContractsVerif.Kernel",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornVerif.CurrentCertificates",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornVerif.CurrentSpawn",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornVerif.CurrentHashes",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornVerif.CurrentCurriculum",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornVerif.CurrentGoals",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornVerif.CurrentStep",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornVerif.CurrentRunner",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornVerif.CurrentWorld",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornVerif.CurrentActions",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornVerif.CurrentTerrain",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornVerif.CurrentFloor",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornVerif.PortableActivationError",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornVerif.PortableLnError",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornVerif.PortableExpError",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornVerif.PortableErrorBase",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornVerif.CurrentLogarithm",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornVerif.CurrentPortable",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornVerif.CurrentSeries",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornVerif.CurrentReduction",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornVerif.CurrentIntervals",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornVerif.CurrentCoordinateRounding",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornContractsVerif.CurrentRounding",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornContractsVerif.CurrentDivision",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornContractsVerif.CurrentOperations",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornContractsVerif.CurrentOrder",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornContractsVerif.CurrentArithmetic",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornVerif.CurrentExponential",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornContractsVerif.CurrentPower",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornContractsVerif.CurrentFloat",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornVerif.CurrentRng",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "AcornVerif.Rng",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornVerif",
+      "imported": "Acorn",
+      "reason": "Intentional package barrel module re-exporting AcornVerif proof surface (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "NativeApp",
+      "imported": "NativeApp.Build",
+      "reason": "Intentional package barrel module re-exporting NativeApp entry surface (AcornModuleInventory.hotBarrelRoots)"
+    }
+  ]
+}

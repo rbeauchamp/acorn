@@ -1,0 +1,101 @@
+{
+  "schema_version": 1,
+  "allow": [
+    {
+      "rule": "RG3010",
+      "module": "Acorn.Host.Viewer.AgentTelemetry",
+      "imported": "Acorn.Host.Telemetry.AgentTelemetry",
+      "reason": "Intentional deferred host-app barrel shim re-exporting Acorn.Host.Telemetry.AgentTelemetry (AcornUnusedImports.deferredHostAppBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "Acorn.Host.Viewer.Line",
+      "imported": "Acorn.Host.Telemetry.Line",
+      "reason": "Intentional deferred host-app barrel shim re-exporting Acorn.Host.Telemetry.Line (AcornUnusedImports.deferredHostAppBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "Acorn.Host.Viewer.TelemetryValue",
+      "imported": "Acorn.Host.Telemetry.TelemetryValue",
+      "reason": "Intentional deferred host-app barrel shim re-exporting Acorn.Host.Telemetry.TelemetryValue (AcornUnusedImports.deferredHostAppBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "Acorn.Host.Viewer.Buffer",
+      "imported": "Acorn.Host.Telemetry.Buffer",
+      "reason": "Intentional deferred host-app barrel shim re-exporting Acorn.Host.Telemetry.Buffer (AcornUnusedImports.deferredHostAppBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "Acorn.Host.Viewer.CoreTelemetry",
+      "imported": "Acorn.Host.Telemetry.CoreTelemetry",
+      "reason": "Intentional deferred host-app barrel shim re-exporting Acorn.Host.Telemetry.CoreTelemetry (AcornUnusedImports.deferredHostAppBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "Acorn.Host.Viewer.WireNumber",
+      "imported": "Acorn.Host.Telemetry.WireNumber",
+      "reason": "Intentional deferred host-app barrel shim re-exporting Acorn.Host.Telemetry.WireNumber (AcornUnusedImports.deferredHostAppBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "Acorn.Host.Viewer.FeatureTelemetry",
+      "imported": "Acorn.Host.Telemetry.FeatureTelemetry",
+      "reason": "Intentional deferred host-app barrel shim re-exporting Acorn.Host.Telemetry.FeatureTelemetry (AcornUnusedImports.deferredHostAppBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "Acorn.Host.Viewer.GoalAchievement",
+      "imported": "Acorn.Host.Telemetry.GoalAchievement",
+      "reason": "Intentional deferred host-app barrel shim re-exporting Acorn.Host.Telemetry.GoalAchievement (AcornUnusedImports.deferredHostAppBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "Acorn.Host.Viewer.GoalProtocol",
+      "imported": "Acorn.Host.Telemetry.GoalProtocol",
+      "reason": "Intentional deferred host-app barrel shim re-exporting Acorn.Host.Telemetry.GoalProtocol (AcornUnusedImports.deferredHostAppBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "Acorn.Host.Viewer.LifetimeTelemetry",
+      "imported": "Acorn.Host.Telemetry.LifetimeTelemetry",
+      "reason": "Intentional deferred host-app barrel shim re-exporting Acorn.Host.Telemetry.LifetimeTelemetry (AcornUnusedImports.deferredHostAppBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "Acorn.Host.Viewer.NativeContext",
+      "imported": "Acorn.Host.Telemetry.NativeContext",
+      "reason": "Intentional deferred host-app barrel shim re-exporting Acorn.Host.Telemetry.NativeContext (AcornUnusedImports.deferredHostAppBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "Acorn.Host.Checkpoint.Codec",
+      "imported": "AcornContracts.Codec",
+      "reason": "Intentional compatibility barrel module re-exporting AcornContracts.Codec (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "Acorn.Host.Checkpoint.Format",
+      "imported": "AcornContracts.Format",
+      "reason": "Intentional compatibility barrel module re-exporting AcornContracts.Format (AcornModuleInventory.hotBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "Acorn.Host.Viewer.NativeCore",
+      "imported": "Acorn.Host.Telemetry.NativeCore",
+      "reason": "Intentional deferred host-app barrel shim re-exporting Acorn.Host.Telemetry.NativeCore (AcornUnusedImports.deferredHostAppBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "Acorn.Host.Viewer.NativeResources",
+      "imported": "Acorn.Host.Telemetry.NativeResources",
+      "reason": "Intentional deferred host-app barrel shim re-exporting Acorn.Host.Telemetry.NativeResources (AcornUnusedImports.deferredHostAppBarrelRoots)"
+    },
+    {
+      "rule": "RG3010",
+      "module": "Acorn.Host.Viewer.WorldTelemetry",
+      "imported": "Acorn.Host.Telemetry.WorldTelemetry",
+      "reason": "Intentional deferred host-app barrel shim re-exporting Acorn.Host.Telemetry.WorldTelemetry (AcornUnusedImports.deferredHostAppBarrelRoots)"
+    }
+  ]
+}

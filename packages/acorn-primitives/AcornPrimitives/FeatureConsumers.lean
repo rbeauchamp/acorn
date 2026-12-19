@@ -1,6 +1,5 @@
 module
 
-public import AcornContracts.FeatureConstants
 public import AcornPrimitives.FeatureRanking
 public import AcornPrimitives.RankedFeatures
 

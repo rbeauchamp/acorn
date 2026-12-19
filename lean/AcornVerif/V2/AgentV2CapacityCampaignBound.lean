@@ -1,8 +1,6 @@
 module
 
 public import AcornVerif.V2.AgentV2CapacityMemory
-public import Mathlib.Data.Fintype.Pi
-public import Mathlib.Data.Fintype.Prod
 
 @[expose] public section
 
@@ -484,7 +482,7 @@ theorem nextFinN_ne (x : Fin N) : spec.nextFinN x ≠ x := by
 
 def slotSplitEquiv (N slots : Nat) (s : Fin (slots + 1)) :
     (Fin (slots + 1) → Fin N) ≃ (Fin N × ({j : Fin (slots + 1) // j ≠ s} → Fin N)) where
-  toFun f := (f s, fun j => f j.1)
+  toFun f := (f s, fun j => f j.val)
   invFun p j := if h : j = s then p.1 else p.2 ⟨j, h⟩
   left_inv f := by
     funext j
@@ -493,7 +491,7 @@ def slotSplitEquiv (N slots : Nat) (s : Fin (slots + 1)) :
     · exact dite_eq_right h
   right_inv p := by
     rcases p with ⟨x, rest⟩
-    refine Prod.ext (dite_eq_left rfl) (funext fun j => dite_eq_right j.2)
+    refine Prod.ext (dite_eq_left rfl) (funext fun j => dite_eq_right j.property)
 
 private theorem slotSplitEquiv_symm_self (N slots : Nat) (s : Fin (slots + 1)) (x : Fin N)
     (rest : {j : Fin (slots + 1) // j ≠ s} → Fin N) :
@@ -673,7 +671,7 @@ theorem classStreamSum_eq_three_imp_slice_eq (slots : Nat) (A : Kernel.Agent int
     have hLt : slotSum s < 3 * ((N : ℚ) ^ slots) := lt_of_le_of_ne (hSlotLe s) hNe
     have hStrict := Finset.sum_lt_sum (fun s' _ => hSlotLe s') ⟨s, Finset.mem_univ s, hLt⟩
     exact lt_irrefl _ (hSumSlots ▸ hStrict)
-  let rest : {j : Fin (slots + 1) // j ≠ s} → Fin N := fun j => f j.1
+  let rest : {j : Fin (slots + 1) // j ≠ s} → Fin N := fun j => f j.val
   let sliceVal : ({j : Fin (slots + 1) // j ≠ s} → Fin N) → ℚ := fun r =>
     ∑ x : Fin N,
       ((if spec.slotHit slots A ((slotSplitEquiv N slots s).symm (x, r)) 0 s

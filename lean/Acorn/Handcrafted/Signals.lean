@@ -1,8 +1,6 @@
 module
 
-public import AcornContracts.FeatureConstants
 public import AcornContracts.Interface
-public import AcornContracts.Provenance
 public import AcornPrimitives.State
 
 @[expose] public section

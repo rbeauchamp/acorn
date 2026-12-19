@@ -2,8 +2,6 @@ module
 
 public import AcornPrimitives.R2A2Cap
 public import AcornVerif.Intent.R2A2CapTypes
-public import AcornContractsVerif.CurrentArithmetic
-public import AcornContractsVerif.CurrentOrder
 public import AcornContractsVerif.CurrentRounding
 
 @[expose] public section

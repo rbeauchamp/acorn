@@ -1,6 +1,5 @@
 module
 
-public import AcornVerif.V2.CsluZeroObsPart2
 public import AcornVerif.V2.CsluRegimeShiftPart5
 
 @[expose] public section

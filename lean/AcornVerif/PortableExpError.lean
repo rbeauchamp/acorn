@@ -2,7 +2,6 @@ module
 
 public import AcornVerif.PortableErrorBase
 public import AcornVerif.CurrentPortable
-public import Mathlib.Analysis.Complex.Exponential
 
 @[expose] public section
 
@@ -137,10 +136,10 @@ theorem log2_bounds :
 theorem exp_zpow_log2 (k : Int) : Real.exp ((k : ℝ) * Real.log 2) = (2 : ℝ) ^ k := by
   cases k with
   | ofNat n =>
-    rw [Int.ofNat_eq_natCast, Int.cast_natCast, zpow_natCast, Real.exp_nat_mul,
+    rw [Int.ofNat_eq_natCast, Int.cast_natCast, zpow_natCast, Real.exp_natCast_mul,
       Real.exp_log r2_pos]
   | negSucc n =>
-    rw [Int.cast_negSucc, neg_mul, Real.exp_neg, Real.exp_nat_mul,
+    rw [Int.cast_negSucc, neg_mul, Real.exp_neg, Real.exp_natCast_mul,
       Real.exp_log r2_pos, zpow_negSucc]
 
 private theorem exp_below_word_val :

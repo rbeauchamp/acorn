@@ -1,0 +1,53 @@
+{
+  "schema_version": 1,
+  "allow": [
+    {
+      "rule": "RG3010",
+      "module": "AcornContractsVerif.LeanIntentBridge",
+      "imported": "LeanIntent.Confirmation",
+      "reason": "Intentional LeanIntent re-export hub scanned by lean/lakefile.lean leanIntentBridge target"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornContractsVerif.LeanIntentBridge",
+      "imported": "LeanIntent.Degenerate",
+      "reason": "Intentional LeanIntent re-export hub scanned by lean/lakefile.lean leanIntentBridge target"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornContractsVerif.LeanIntentBridge",
+      "imported": "LeanIntent.Execution",
+      "reason": "Intentional LeanIntent re-export hub scanned by lean/lakefile.lean leanIntentBridge target"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornContractsVerif.LeanIntentBridge",
+      "imported": "LeanIntent.Implementation",
+      "reason": "Intentional LeanIntent re-export hub scanned by lean/lakefile.lean leanIntentBridge target"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornContractsVerif.LeanIntentBridge",
+      "imported": "LeanIntent.Pairs",
+      "reason": "Intentional LeanIntent re-export hub scanned by lean/lakefile.lean leanIntentBridge target"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornContractsVerif.LeanIntentBridge",
+      "imported": "LeanIntent.Refinement",
+      "reason": "Intentional LeanIntent re-export hub scanned by lean/lakefile.lean leanIntentBridge target"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornContractsVerif.LeanIntentBridge",
+      "imported": "LeanIntent.Required",
+      "reason": "Intentional LeanIntent re-export hub scanned by lean/lakefile.lean leanIntentBridge target"
+    },
+    {
+      "rule": "RG3010",
+      "module": "AcornContractsVerif.LeanIntentBridge",
+      "imported": "LeanIntent.Statement",
+      "reason": "Intentional LeanIntent re-export hub scanned by lean/lakefile.lean leanIntentBridge target"
+    }
+  ]
+}

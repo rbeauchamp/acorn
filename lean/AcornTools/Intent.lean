@@ -293,12 +293,20 @@ def runWorkerJson (flag : String) (payload : Json) : IO Json := do
 
 def storedOfEnv (env : Environment) : LeanIntent.Imported.Stored := {
   contains := fun n => env.contains n
-  moduleOf := fun n => (env.getModuleIdxFor? n).bind fun i =>
-    env.header.modules[i.toNat]?.map (·.module)
+  moduleOf := fun n =>
+    (env.constants.map₁.findConstModIdxCached? n <|>
+      env.toKernelEnv.importedExtraConsts.findExtraModIdxCached? n).bind fun i =>
+      env.header.modules[i]?.map (·.module)
   modules := env.header.modules.mapIdx fun i mod =>
     (mod.module, ((env.header.moduleData[i]?.map (·.imports)).getD #[]).map (·.module))
   irDecl? := fun n => IR.findEnvDecl env n
-  constCount := env.const2ModIdx.size
+  constCount := Id.run do
+    let mut n := 0
+    for h : i in [:env.header.moduleData.size] do
+      let d := env.header.moduleData[i]
+      n := n + d.constNames.size + d.extraConstNames.size +
+        (IR.declMapExt.getModuleIREntries env i).size
+    return n
 }
 
 unsafe def runModulesWorker : IO Unit := do

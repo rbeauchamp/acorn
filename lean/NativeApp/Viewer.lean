@@ -2,7 +2,6 @@ module
 
 public import NativeApp.Assets
 public import Acorn.Host.Viewer.Options
-public import Acorn.Host.Forever
 
 public section
 

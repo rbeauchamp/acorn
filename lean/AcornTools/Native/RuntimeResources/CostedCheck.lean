@@ -208,8 +208,11 @@ def syntheticRecMotiveIdxs? (c : Name) : Option (List Nat) :=
       AcornArtifacts.nameEq c `WellFounded.fix || AcornArtifacts.nameEq c `WellFounded.Nat.fix then
     some [1]
   else if AcornArtifacts.nameEq c `WellFounded.fixF ||
-      AcornArtifacts.nameEq c `Acc.rec || AcornArtifacts.nameEq c `Acc.ndrec ||
-      AcornArtifacts.nameEq c `Acc.ndrecOn then
+      AcornArtifacts.nameEq c `Acc.rec || AcornArtifacts.nameEq c `Acc.recOn ||
+      AcornArtifacts.nameEq c `Acc.ndrec || AcornArtifacts.nameEq c `Acc.ndrecOn ||
+      AcornArtifacts.nameEq c `Acc.rec' || AcornArtifacts.nameEq c `Acc.recOn' ||
+      AcornArtifacts.nameEq c `Acc.ndrec' || AcornArtifacts.nameEq c `Acc.ndrecOn' ||
+      AcornArtifacts.nameEq c `Acc.recC then
     some [2]
   else none
 
@@ -217,7 +220,10 @@ def envRecMotiveIdxs? (env : Environment) (c : Name) : Option (List Nat) :=
   if AcornArtifacts.nameEq c `WellFounded.fix || AcornArtifacts.nameEq c `WellFounded.Nat.fix then
     some [1]
   else if AcornArtifacts.nameEq c `WellFounded.fixF ||
-      AcornArtifacts.nameEq c `Acc.ndrec || AcornArtifacts.nameEq c `Acc.ndrecOn then
+      AcornArtifacts.nameEq c `Acc.ndrec || AcornArtifacts.nameEq c `Acc.ndrecOn ||
+      AcornArtifacts.nameEq c `Acc.rec' || AcornArtifacts.nameEq c `Acc.recOn' ||
+      AcornArtifacts.nameEq c `Acc.ndrec' || AcornArtifacts.nameEq c `Acc.ndrecOn' ||
+      AcornArtifacts.nameEq c `Acc.recC then
     some [2]
   else
     match env.find? c with

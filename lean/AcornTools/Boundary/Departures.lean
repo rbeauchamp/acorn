@@ -28,7 +28,8 @@ private def require (legal : Bool) (message : String) : IO Unit :=
 private def inductiveOwnerOf (env : Environment) (name : Name) : Option Name :=
   match env.find? name with
   | some (.inductInfo _) =>
-    (env.getModuleIdxFor? name).bind fun idx => (env.header.modules[idx.toNat]?).map (·.module)
+    (env.constants.map₁.findConstModIdxCached? name).bind fun idx =>
+      (env.header.modules[idx]?).map (·.module)
   | _ => none
 
 @[expose] def isQuarantineModule (mod : Name) : Bool :=
@@ -176,8 +177,8 @@ def checkWith (allRootModules : Array Name) (deps : Array AcornArtifacts.LockedD
       if seenInductives.contains cname then continue
       seenInductives := seenInductives.insert cname
       if let some (.inductInfo _) := env.find? cname then
-        if let some index := env.getModuleIdxFor? cname then
-          if let some owner := (env.header.modules[index.toNat]?).map (·.module) then
+        if let some index := env.constants.map₁.findConstModIdxCached? cname then
+          if let some owner := (env.header.modules[index]?).map (·.module) then
             if blessedOwnerSet.contains owner then
               actualBlessed := cname :: actualBlessed
             else if candidateOwnerSet.contains owner then

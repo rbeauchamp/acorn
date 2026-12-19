@@ -1,9 +1,7 @@
 module
 
-public import AcornVerif.PortableErrorBase
 public import AcornVerif.PortableExpError
 public import AcornVerif.PortableLnError
-public import Mathlib.Analysis.Real.Sqrt
 
 @[expose] public section
 

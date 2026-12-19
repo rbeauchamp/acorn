@@ -3,7 +3,6 @@ module
 public import AcornWorlds.Curriculum
 public import Acorn.Host.CheckpointDiagnostic
 public import AcornPrimitives.FeatureConsumers
-public import AcornContracts.Timing
 public import Acorn.Host.Forever
 import all Init.System.ST
 import all Init.System.IO
@@ -185,7 +184,7 @@ def runAttempt {config : WorldConfig} {α β : Type} {goal : Goal} {cap : UInt64
       initial resources
 
 theorem returned_bind {α β : Type} (action : IO α) (next : α → IO β)
-    (world after : Void IO.RealWorld) (value : β)
+    (world after : ST.Internal.Void IO.RealWorld) (value : β)
     (returned : (action >>= next) world = .ok value after) :
     ∃ first middle, action world = .ok first middle ∧ next first middle = .ok value after := by
   have unfolded : (action >>= next) world = EST.bind action next world := rfl
@@ -199,14 +198,14 @@ theorem returned_bind {α β : Type} (action : IO α) (next : α → IO β)
     rw [ran] at returned
     cases returned
 
-theorem returned_pure {α : Type} (value found : α) (world after : Void IO.RealWorld)
+theorem returned_pure {α : Type} (value found : α) (world after : ST.Internal.Void IO.RealWorld)
     (returned : (pure value : IO α) world = .ok found after) : found = value := by
   have unfolded : (pure value : IO α) world = .ok value world := rfl
   rw [unfolded] at returned
   cases returned
   rfl
 
-theorem returned_lazyPure {α : Type} (fn : Unit → α) (found : α) (world after : Void IO.RealWorld)
+theorem returned_lazyPure {α : Type} (fn : Unit → α) (found : α) (world after : ST.Internal.Void IO.RealWorld)
     (returned : IO.lazyPure fn world = .ok found after) : found = fn () := by
   exact returned_pure (fn ()) found world after returned
 
@@ -222,7 +221,7 @@ def AttemptAgrees {config : WorldConfig} {α β : Type} {goal : Goal} {cap : UIn
 theorem finishAttempt_returned {config : WorldConfig} {α β : Type} {goal : Goal} {cap : UInt64}
     (callbacks : AgentCallbacks order α β) (observer : StreamObserver β) (context : GoalContext)
     (attempt : Attempt config α goal cap) (resources : RunnerResources)
-    (world after : Void IO.RealWorld)
+    (world after : ST.Internal.Void IO.RealWorld)
     (value : Except (Refusal config α goal cap) (RunState config α × GoalOutcome × RunnerResources))
     (returned : finishAttempt callbacks observer context attempt resources world = .ok value after) :
     AttemptAgrees (attempt.close callbacks context) value := by
@@ -245,7 +244,7 @@ theorem finishAttempt_returned {config : WorldConfig} {α β : Type} {goal : Goa
 theorem runAttemptSteps_complete {config : WorldConfig} {α β : Type} {goal : Goal} {cap : UInt64}
     (callbacks : AgentCallbacks .learnThenAct α β) (observer : StreamObserver β) (context : GoalContext)
     (fuel : Nat) (attempt : Attempt config α goal cap) (resources : RunnerResources)
-    (world after : Void IO.RealWorld)
+    (world after : ST.Internal.Void IO.RealWorld)
     (value : Except (Refusal config α goal cap) (RunState config α × GoalOutcome × RunnerResources))
     (returned : runAttemptSteps callbacks observer context fuel attempt resources world =
       .ok value after) :
@@ -307,7 +306,7 @@ theorem runReleasedSteps_complete {config : WorldConfig} {α β : Type} {goal : 
     (callbacks : AgentCallbacks order α β) (releases : order.Releases)
     (observer : StreamObserver β) (context : GoalContext)
     (fuel : Nat) (attempt : Attempt config α goal cap) (resources : RunnerResources)
-    (world after : Void IO.RealWorld)
+    (world after : ST.Internal.Void IO.RealWorld)
     (value : Except (Refusal config α goal cap) (RunState config α × GoalOutcome × RunnerResources))
     (returned : runReleasedSteps callbacks releases observer context fuel attempt resources world =
       .ok value after) :
@@ -374,7 +373,7 @@ theorem runReleasedSteps_complete {config : WorldConfig} {α β : Type} {goal : 
 theorem runAttempt_complete {config : WorldConfig} {α β : Type} {goal : Goal} {cap : UInt64}
     (callbacks : AgentCallbacks order α β) (observer : StreamObserver β)
     (context : GoalContext) (initial : Attempt config α goal cap) (resources : RunnerResources)
-    (world after : Void IO.RealWorld)
+    (world after : ST.Internal.Void IO.RealWorld)
     (value : Except (Refusal config α goal cap) (RunState config α × GoalOutcome × RunnerResources))
     (returned : runAttempt callbacks observer context initial resources world =
       .ok value after) :
@@ -459,21 +458,21 @@ def completeBoundary {size : Nat} {plan : CampaignPlan size}
 
 theorem completeBoundary_returns {size : Nat} {plan : CampaignPlan size}
     (decision : BoundaryDecision plan) (checkpoint : IO RunnerResources)
-    (before after : Void IO.RealWorld) (resources : RunnerResources)
+    (before after : ST.Internal.Void IO.RealWorld) (resources : RunnerResources)
     (returned : checkpoint before = .ok resources after) :
     completeBoundary decision checkpoint before = .ok (resources, decision) after := by
   simp only [completeBoundary, EST.bind, EST.pure, returned]
 
 theorem completeBoundary_error {size : Nat} {plan : CampaignPlan size}
     (decision : BoundaryDecision plan) (checkpoint : IO RunnerResources)
-    (before after : Void IO.RealWorld) (error : IO.Error)
+    (before after : ST.Internal.Void IO.RealWorld) (error : IO.Error)
     (failed : checkpoint before = .error error after) :
     completeBoundary decision checkpoint before = .error error after := by
   simp only [completeBoundary, EST.bind, failed]
 
 theorem completeBoundary_requires {size : Nat} {plan : CampaignPlan size}
     (decision : BoundaryDecision plan) (checkpoint : IO RunnerResources)
-    (before after : Void IO.RealWorld) (resources : RunnerResources)
+    (before after : ST.Internal.Void IO.RealWorld) (resources : RunnerResources)
     (returned : completeBoundary decision checkpoint before = .ok (resources, decision) after) :
     checkpoint before = .ok resources after := by
   simp only [completeBoundary, EST.bind, EST.pure] at returned
@@ -528,7 +527,7 @@ def campaignStep {config : WorldConfig} {α β : Type} (curriculum : Curriculum)
 theorem campaignStep_attempt {config : WorldConfig} {α β : Type} (curriculum : Curriculum)
     {plan : CampaignPlan curriculum.size} (callbacks : AgentCallbacks order α β)
     (observer : StreamObserver β) (readStop : BaseIO Bool)
-    (progress next : CampaignProgress config α plan) (world after : Void IO.RealWorld)
+    (progress next : CampaignProgress config α plan) (world after : ST.Internal.Void IO.RealWorld)
     (returned : campaignStep curriculum callbacks observer readStop progress world =
       .ok (.inl next) after) :
     ∃ (cursor : CampaignCursor plan) (bound : cursor.goal.val < curriculum.size)

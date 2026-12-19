@@ -1,10 +1,8 @@
 module
 
 public import AcornPrimitives.RealSwiftTd
-public import AcornContractsVerif.CurrentRounding
 public import AcornVerif.CurrentPortable
 public import AcornVerif.PortableErrorBase
-public import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 
 @[expose] public section
 

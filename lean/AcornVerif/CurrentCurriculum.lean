@@ -1,6 +1,5 @@
 module
 
-public import AcornWorlds.Curriculum
 public import AcornVerif.CurrentGoals
 public import Mathlib.Data.Int.CardIntervalMod
 

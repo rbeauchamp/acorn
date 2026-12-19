@@ -1,7 +1,6 @@
 module
 
 public import AcornVerif.V2.CsluPerceivingRepPart1
-public import AcornVerif.V2.CsluBridgePart1a2
 public import AcornVerif.V2.CsluZeroObsPart1a1
 public import AcornVerif.V2.CsluZeroObsInit
 

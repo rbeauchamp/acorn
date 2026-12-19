@@ -497,8 +497,9 @@ public def eagerInitializers (env : Environment) (admitted : Array Name)
   return entries
 
 private def declOwner? (env : Environment) (name : Name) : Option Name := do
-  let idx ← env.getModuleIdxFor? name
-  env.header.moduleNames[idx.toNat]?
+  let idx ← env.constants.map₁.findConstModIdxCached? name <|>
+    env.toKernelEnv.importedExtraConsts.findExtraModIdxCached? name
+  env.header.moduleNames[idx]?
 
 private def deriveRootModules (env : Environment) (admitted : Array Name)
     (seedDecls : Array Name) : IO NameSet := do

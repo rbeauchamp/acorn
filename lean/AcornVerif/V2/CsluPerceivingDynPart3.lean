@@ -2,7 +2,6 @@ module
 
 public import AcornVerif.V2.CsluZeroObsPart1b
 public import AcornVerif.V2.CsluZeroObsPart1b1
-public import AcornVerif.Intent.CsluImplScale
 public import AcornVerif.V2.CsluPerceivingDynPart1
 
 @[expose] public section

@@ -1,7 +1,6 @@
 module
 
 public import AcornContracts.Interface
-public import Mathlib.Data.Nat.Notation
 public import Mathlib.Logic.Embedding.Basic
 
 @[expose] public section

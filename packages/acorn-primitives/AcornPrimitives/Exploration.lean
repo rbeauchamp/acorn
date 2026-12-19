@@ -1,7 +1,6 @@
 module
 
 public import AcornPrimitives.Policy
-public import AcornContracts.FeatureConstants
 
 public section
 

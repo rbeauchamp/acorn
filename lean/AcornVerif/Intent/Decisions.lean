@@ -1,9 +1,7 @@
 module
 
 public import AcornVerif.Intent.DayCycleConsequences
-public import AcornVerif.Intent.Delegation
 public import AcornVerif.Intent.HashConsequences
-public import AcornVerif.Intent.WorldInterfaceConsequences
 public import AcornVerif.Intent.OneStreamConsequences
 public import AcornVerif.Intent.BigClassConsequences
 public import AcornVerif.Intent.StreamPostconditionConsequences

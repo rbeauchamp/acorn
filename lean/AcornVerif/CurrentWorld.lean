@@ -1,7 +1,6 @@
 module
 
 public import AcornWorlds.WorldObservation
-public import AcornVerif.CurrentTerrain
 public import AcornVerif.CurrentActions
 public import AcornVerif.CurrentCoordinateRounding
 public import Mathlib.Data.Fintype.Card

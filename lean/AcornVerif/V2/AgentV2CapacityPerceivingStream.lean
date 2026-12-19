@@ -1,6 +1,5 @@
 module
 
-public import AcornVerif.Intent.StreamPostcondition
 public import AcornVerif.V2.AgentV2CapacityMemory
 public import AcornVerif.V2.AgentV2PerceivingFrame2
 public import AcornVerif.V2.CsluStreamPerceiving

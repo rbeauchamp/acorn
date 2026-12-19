@@ -1,7 +1,5 @@
 module
 
-public import Acorn.Host.Viewer.WorldMemory
-public import Acorn.Host.Viewer.ServerFrame
 public import Acorn.Host.Viewer.BrowserNat
 public import Acorn.Host.Viewer.Broadcast
 public import Acorn.Host.Viewer.BrowserKernel

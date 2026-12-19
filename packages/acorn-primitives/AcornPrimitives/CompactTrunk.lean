@@ -1,15 +1,8 @@
 module
 
-public import AcornContracts.Admission
-public import AcornContracts.Arithmetic
-public import AcornContracts.Constants
-public import AcornContracts.Conversion
-public import AcornContracts.Cost
 public import AcornContracts.Envelope
-public import AcornContracts.Format
 public import AcornContracts.Poly
 public import AcornContracts.Portable
-public import AcornContracts.Rng
 
 public section
 

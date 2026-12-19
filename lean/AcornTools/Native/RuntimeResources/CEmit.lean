@@ -234,34 +234,16 @@ private theorem flatMap_ascii_utf8EncodeChar (xs : List UInt8)
       omega
     simp [hByte]
 
-private theorem list_toByteArray_loop_eq (xs : List UInt8) (acc : ByteArray) :
-    List.toByteArray.loop xs acc = ⟨⟨acc.data.toList ++ xs⟩⟩ := by
-  induction xs generalizing acc with
-  | nil =>
-    cases acc with
-    | mk d =>
-      cases d
-      simp [List.toByteArray.loop]
-  | cons b rest ih =>
-    simp only [List.toByteArray.loop, ih, ByteArray.push, Array.toList_push, List.append_assoc,
-      List.singleton_append]
-
 private theorem ascii_isValidUTF8 (a : ByteArray)
     (hAscii : ∀ (i : Nat) (hi : i < a.size), (a[i]'hi).toNat < 128) :
     a.IsValidUTF8 := by
   refine ByteArray.IsValidUTF8.intro (a.data.toList.map fun u => Char.ofNat u.toNat) ?_
   unfold List.utf8Encode
   rw [flatMap_ascii_utf8EncodeChar]
-  · unfold List.toByteArray
-    rw [list_toByteArray_loop_eq]
-    cases a with
-    | mk da =>
-      cases da with
-      | mk l => rfl
-  · intro u hu
-    rw [List.mem_iff_getElem] at hu
-    rcases hu with ⟨i, hi, rfl⟩
-    exact hAscii i hi
+  intro u hu
+  rw [List.mem_iff_getElem] at hu
+  rcases hu with ⟨i, hi, rfl⟩
+  exact hAscii i hi
 
 public theorem bytesMatchAtAux_eq_true_iff (bs pat : ByteArray) (pos : Nat) :
     ∀ rem k, k + rem = pat.size → (hFit : pos + pat.size ≤ bs.size) →

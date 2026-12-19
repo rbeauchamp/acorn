@@ -4,7 +4,6 @@ public import AcornVerif.V2.CsluPerceivingStepsPart1a
 public import AcornVerif.V2.CsluPerceivingStepsPart2a
 public import AcornVerif.V2.CsluPerceivingSelect
 public import AcornVerif.V2.CsluPerceivingSelectPart1b
-public import AcornVerif.V2.CsluZeroObsPart1a
 @[expose] public section
 
 namespace AcornVerif.V2.CsluPerceivingSteps

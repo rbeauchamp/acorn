@@ -1,9 +1,7 @@
 module
 
 public import AcornAgentV2.State
-public import AcornPrimitives.R2A2CapCodec
 public import AcornVerif.R2A2CapEquiv
-public import AcornVerif.Intent.WorldInterface
 public import AcornVerif.Intent.OneStream
 
 @[expose] public section

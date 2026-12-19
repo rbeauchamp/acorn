@@ -2,7 +2,6 @@ module
 
 public import AcornAgentV2.Step
 public import AcornVerif.PortableActivationError
-public import AcornVerif.PortableErrorBase
 public import AcornVerif.V2.RealSwiftTd
 
 @[expose] public section

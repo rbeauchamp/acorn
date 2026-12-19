@@ -3,7 +3,6 @@ module
 public import AcornVerif.V2.CsluBridgePart1a
 public import AcornVerif.V2.AgentV2PerceivingFrame2Worlds
 
-import AcornVerif.PortableActivationError
 
 @[expose] public section
 

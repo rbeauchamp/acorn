@@ -3,7 +3,6 @@ module
 public import AcornVerif.Intent.BeforeFixes
 public import AcornVerif.Intent.BigClassBlindCompare
 public import AcornVerif.Intent.CsluBlindCompare
-public import AcornVerif.Intent.Decisions
 public import AcornVerif.Intent.Frame2BlindCompare
 public import AcornVerif.Intent.Implementations
 public import AcornVerif.Intent.OneStreamBlindCompare24

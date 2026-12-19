@@ -218,9 +218,9 @@ theorem exp_shift_bounds {y : ℝ} (hLo : -4 / 5 ≤ y) (hHi : y ≤ 4 / 5) :
   have hLe1 : 1 + y / 4 ≤ Real.exp (y / 4) := by linarith [Real.add_one_le_exp (y / 4)]
   have hLe2 : 1 - y / 4 ≤ Real.exp (-(y / 4)) := by linarith [Real.add_one_le_exp (-(y / 4))]
   have hExp4 : (Real.exp (y / 4)) ^ 4 = Real.exp y := by
-    rw [← Real.exp_nat_mul]; congr 1; ring
+    rw [← Real.exp_natCast_mul]; congr 1; ring
   have hExpN4 : (Real.exp (-(y / 4))) ^ 4 = (Real.exp y)⁻¹ := by
-    rw [← Real.exp_nat_mul, ← Real.exp_neg]; congr 1; ring
+    rw [← Real.exp_natCast_mul, ← Real.exp_neg]; congr 1; ring
   constructor
   · rw [← hExp4]
     exact pow_le_pow_left₀ h1.le hLe1 4

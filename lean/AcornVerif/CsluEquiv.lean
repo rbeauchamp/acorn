@@ -1,6 +1,5 @@
 module
 
-public import AcornPrimitives.CsluCodec
 public import AcornVerif.CsluWellFormed
 public import AcornVerif.R2A2CapEquiv
 

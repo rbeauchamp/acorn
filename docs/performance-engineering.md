@@ -253,7 +253,7 @@ sizing
 `no-comments` worker concurrency (`clamp(cpus - 1, 1, 6)`) to leave headroom for
 Regula's parallelized kernel replay and limit concurrent worker parallelism
 (note this caps worker count rather than enforcing a hard combined-memory
-bound). The pinned `lean-no-comments` v0.6.0 release uses single-parse
+bound). The pinned `lean-no-comments` v0.7.1 release uses single-parse
 elaboration with debug.skipKernelTC, `.olean` transparency bucketing, a
 fail-closed syntax-inert fast path, deterministic modular sharding via
 `--shard s/K` (used in Phase 2 of `.github/workflows/verify.yml`), and

@@ -1,9 +1,7 @@
 module
 
-public import AcornContractsVerif.Capacity
 public import AcornContractsVerif.OnceOnly
 public import AcornVerif.Intent.BigClass
-public import AcornVerif.Intent.StreamPostcondition
 public import AcornVerif.Intent.StreamPostconditionConsequences
 
 @[expose] public section

@@ -3,7 +3,6 @@ module
 public import Regula.Contract
 public import Regula.Decision
 import all Regula.Contract
-public import Acorn.Host.Checkpoint.Snapshot
 public import Acorn.Host.Checkpoint.Size
 
 @[expose] public section

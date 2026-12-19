@@ -2,7 +2,6 @@ module
 
 public import AcornVerif.V2.CsluPerceivingRepPart2
 
-import AcornVerif.PortableActivationError
 
 @[expose] public section
 

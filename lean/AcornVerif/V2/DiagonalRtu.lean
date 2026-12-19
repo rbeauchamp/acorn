@@ -4,7 +4,6 @@ public import AcornPrimitives.DiagonalRtu
 public import AcornVerif.PortableActivationError
 public import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Analysis.SpecialFunctions.Sqrt
-public import Mathlib.Analysis.SpecialFunctions.Trigonometric.Deriv
 public import Mathlib.Analysis.Real.Pi.Bounds
 
 namespace AcornVerif.V2.DiagonalRtu
@@ -1133,7 +1132,7 @@ private theorem exp_neg_forty_le : Real.exp (-40 : ℝ) ≤ 1 / 1000000000000 :=
   have h2e : (2 : ℝ) ≤ Real.exp 1 := by
     rw [← one_add_one_eq_two]; exact Real.add_one_le_exp (1 : ℝ)
   have hp := rpow_le r0le2 h2e 40
-  rw [← Real.exp_nat_mul, r_mul_one, Nat.cast_ofNat] at hp
+  rw [← Real.exp_natCast_mul, r_mul_one, Nat.cast_ofNat] at hp
   rw [Real.exp_neg, r_one_div]
   exact (inv_le_inv₀ (Real.exp_pos _) c_expm1_aux.2.2.2.2.2.2.2.2.2.2.2.2.1).mpr
     (rtr c_expm1_aux.2.2.2.2.2.2.2.2.2.2.2.2.2 hp)
@@ -2175,7 +2174,7 @@ private theorem exp_clamp_numbers :
   have heHi : Real.exp 1 < 27183 / 10000 := rtr_lt Real.exp_one_lt_d9 hc1
   have hP : ∀ (n : Nat) (b : ℝ), (27183 / 10000 : ℝ) ^ n ≤ b → n ≠ 0 → Real.exp (n : ℝ) < b := by
     intro n b hb hn
-    rw [show Real.exp (n : ℝ) = (Real.exp 1) ^ n by rw [← Real.exp_nat_mul, r_mul_one]]
+    rw [show Real.exp (n : ℝ) = (Real.exp 1) ^ n by rw [← Real.exp_natCast_mul, r_mul_one]]
     exact rtr_lt (pow_lt_pow_left₀ heHi (rlt_le (Real.exp_pos 1)) hn) hb
   refine ⟨?_, ?_, ?_⟩
   · rw [Real.exp_neg, r_one_div]

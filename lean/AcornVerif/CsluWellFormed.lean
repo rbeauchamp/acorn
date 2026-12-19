@@ -1,6 +1,5 @@
 module
 
-public import AcornPrimitives.CsluStep
 public import AcornPrimitives.CsluCodec
 public import AcornVerif.R2A2CapWork
 

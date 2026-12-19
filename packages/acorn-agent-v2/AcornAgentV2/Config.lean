@@ -1,11 +1,6 @@
 module
 
-public import AcornContracts.Cost
-public import AcornContracts.Poly
-public import AcornContracts.Wire.Protocol
-public import AcornPrimitives.AmortizedPlanner
 public import AcornPrimitives.DiagonalRtu
-public import AcornPrimitives.LatentActionModel
 public import AcornPrimitives.CsluCore
 public import AcornPrimitives.SmdpOptionPlanner
 

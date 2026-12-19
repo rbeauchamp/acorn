@@ -1,11 +1,7 @@
 module
 
-public import AcornContractsVerif.OnceOnly
-public import AcornVerif.Intent.Decisions
 public import AcornVerif.CsluOnceOnly
 public import AcornVerif.V2.AgentV2Core
-public import AcornVerif.V2.AgentV2Frame2
-public import AcornVerif.V2.AgentV2SensitivityFloat
 
 @[expose] public section
 

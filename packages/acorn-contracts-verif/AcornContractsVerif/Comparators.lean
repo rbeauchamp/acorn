@@ -2,7 +2,6 @@ module
 
 public import AcornContracts.Composition
 public import AcornContractsVerif.Capacity
-public import AcornContractsVerif.KernelPersistence
 public import AcornContractsVerif.PolyKernel
 
 @[expose] public section

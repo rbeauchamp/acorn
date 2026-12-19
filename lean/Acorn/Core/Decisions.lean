@@ -3,10 +3,6 @@ module
 public import Regula.Contract
 public import Regula.Decision
 import all Regula.Contract
-public import AcornPrimitives.Agreement
-public import AcornPrimitives.FeatureRanking
-public import Acorn.Handcrafted.Agent
-public import Acorn.Handcrafted.DrawFirst
 public import Acorn.Host.GridBridge
 public import Acorn.Handcrafted.StepParts
 public import AcornContracts.Json

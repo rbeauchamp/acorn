@@ -2306,9 +2306,9 @@ private theorem trackBPacTrapLen_pos (δ : ℚ) : 0 < trackBPacTrapLen δ :=
 private theorem inv_two_pow_trackBPacTrapLen_le {δ : ℚ} (hPos : 0 < δ) :
     (1 : ℚ) / ((2 ^ trackBPacTrapLen δ : ℕ) : ℚ) ≤ δ :=
   let hDenLt := Nat.lt_pow_succ_log_self Nat.one_lt_two δ.den
-  let hDenPosQ : (0 : ℚ) < (δ.den : ℚ) := Nat.cast_pos.mpr δ.den_pos
+  let hDenPosQ : (0 : ℚ) < (δ.den : ℚ) := Nat.cast_pos'.mpr δ.den_pos
   let hPowPosQ : (0 : ℚ) < ((2 ^ trackBPacTrapLen δ : ℕ) : ℚ) :=
-    Nat.cast_pos.mpr (Nat.two_pow_pos _)
+    Nat.cast_pos'.mpr (Nat.two_pow_pos _)
   let hOneLeNum : (1 : ℚ) ≤ (δ.num : ℚ) := by
     have h1 : (1 : ℤ) ≤ δ.num := Int.add_one_le_iff.mpr (Rat.num_pos.mpr hPos)
     exact_mod_cast h1
@@ -3106,7 +3106,7 @@ theorem inhabited_pacHighProb_draft :
       let δ : ℚ := ⟨1, q, Nat.ne_of_gt hQPosN, Nat.coprime_one_left q⟩
       have hDeltaEq : δ = (1 : ℚ) / (q : ℚ) :=
         (Rat.num_div_den δ).symm.trans (congrArg (· / (q : ℚ)) Int.cast_one)
-      have hQPos : (0 : ℚ) < (q : ℚ) := Nat.cast_pos.mpr hQPosN
+      have hQPos : (0 : ℚ) < (q : ℚ) := Nat.cast_pos'.mpr hQPosN
       have hFourLeQ : (4 : ℚ) ≤ (q : ℚ) :=
         (Nat.cast_ofNat (n := 4) (R := ℚ)).symm ▸
           Nat.cast_le.mpr (Nat.pow_le_pow_right (by decide : 1 ≤ 2) (Nat.le_add_left 2 N))

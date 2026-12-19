@@ -508,6 +508,11 @@ public theorem selfCheck_costed_b1_b4_hardening :
     chkCosted `Test.b1_wfFix (mkOpWith (mkCall `WellFounded.fix)) = false ∧
     chkCosted `Test.b1_wfNatFix (mkOpWith (mkCall `WellFounded.Nat.fix)) = false ∧
     chkCosted `Test.b1_accRec (mkOpWith (mkCall `Acc.rec)) = false ∧
+    chkCosted `Test.b1_accRecPrime (mkOpWith (mkCall `Acc.rec')) = false ∧
+    chkCosted `Test.b1_accRecOnPrime (mkOpWith (mkCall `Acc.recOn')) = false ∧
+    chkCosted `Test.b1_accNdrecPrime (mkOpWith (mkCall `Acc.ndrec')) = false ∧
+    chkCosted `Test.b1_accNdrecOnPrime (mkOpWith (mkCall `Acc.ndrecOn')) = false ∧
+    chkCosted `Test.b1_accRecC (mkOpWith (mkCall `Acc.recC)) = false ∧
     chkCosted `Test.b1_natRec (mkOpWith (mkCall `Nat.rec)) = false ∧
     chkCosted `Test.b1_listRec (mkOpWith (mkCall `List.rec)) = false ∧
     chkCosted `Test.b2_matchFold eMatchFold = false ∧
@@ -534,7 +539,8 @@ public theorem selfCheck_costed_b1_b4_hardening :
   refine ⟨by decide, by decide, by decide, by decide, by decide, by decide, by decide, by decide,
     by decide, by decide, by decide, by decide, by decide, by decide, by decide, by decide,
     by decide, by decide, by decide, by decide, by decide, by decide, by decide, by decide,
-    by decide, by decide, by decide, by decide⟩
+    by decide, by decide, by decide, by decide, by decide, by decide, by decide, by decide,
+    by decide⟩
 
 
 end AcornNativeRuntimeResources

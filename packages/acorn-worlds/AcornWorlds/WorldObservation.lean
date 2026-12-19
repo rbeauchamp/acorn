@@ -1,7 +1,6 @@
 module
 
 public import AcornWorlds.WorldDynamics
-public import Init.Data.Vector.OfFn
 
 @[expose] public section
 

@@ -1,6 +1,5 @@
 module
 
-public import Acorn.Host.Telemetry.Identity
 public import Acorn.Host.Viewer.RunDirectory
 public import Acorn.Host.Viewer.Wire
 public import AcornContracts.Rng
