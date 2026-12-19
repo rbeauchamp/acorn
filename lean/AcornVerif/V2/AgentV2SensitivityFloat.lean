@@ -531,65 +531,76 @@ theorem u64_and_or_distrib (a b mask : UInt64) :
   simp only [UInt64.toBitVec_and, UInt64.toBitVec_or, BitVec.getElem_and, BitVec.getElem_or,
     Bool.and_or_distrib_right]
 
-theorem tokenContribution64_bounds_of_hash (h : UInt64) :
-    let signBit := (h &&& 1) <<< 63
-    let levelBits := ((h >>> 1) &&& 0xff) <<< 44
-    let c : Binary64 := ⟨signBit ||| (0x3fe0000000000000 : UInt64) ||| levelBits⟩
-    c.Finite ∧ (1 / 2 : ℚ) ≤ |numerical64 c| ∧ |numerical64 c| ≤ 1 := by
-  let c : Binary64 :=
-    ⟨((h &&& 1) <<< 63) ||| (0x3fe0000000000000 : UInt64) ||| (((h >>> 1) &&& 0xff) <<< 44)⟩
-  have hBit : h &&& (1 : UInt64) = 0 ∨ h &&& (1 : UInt64) = 1 := by
-    have hLt : (h &&& (1 : UInt64)).toNat < 2 :=
-      Nat.lt_of_le_of_lt (le_of_eq_of_le (UInt64.toNat_and _ _) Nat.and_le_right)
-        (Nat.le_of_ble_eq_true rfl)
-    rcases Nat.lt_succ_iff_lt_or_eq.mp hLt with hZ | hO
-    · exact Or.inl (UInt64.toNat_inj.mp (Nat.lt_one_iff.mp hZ))
-    · exact Or.inr (UInt64.toNat_inj.mp hO)
-  have hLvl52 : (((h >>> 1) &&& (0xff : UInt64)) <<< 44).toNat < 2 ^ 52 := by
-    have hK : ((h >>> 1) &&& (0xff : UInt64)).toNat < 2 ^ 8 :=
-      Nat.lt_of_le_of_lt (le_of_eq_of_le (UInt64.toNat_and _ _) Nat.and_le_right)
-        (Nat.le_of_ble_eq_true rfl)
-    have hM : ((h >>> 1) &&& (0xff : UInt64)).toNat * 2 ^ 44 < 2 ^ 52 :=
-      Nat.lt_of_lt_of_le (Nat.mul_lt_mul_of_pos_right hK (Nat.two_pow_pos 44)) (Nat.le_refl _)
-    rw [UInt64.toNat_shiftLeft, show (44 : UInt64).toNat % 64 = 44 from rfl,
-      Nat.shiftLeft_eq, Nat.mod_eq_of_lt (Nat.lt_trans hM (Nat.pow_lt_pow_right
-        (Nat.le_of_ble_eq_true rfl) (Nat.le_of_ble_eq_true rfl)))]
-    exact hM
-  have hExp : ((c.bits >>> 52) &&& (0x7ff : UInt64)).toNat = 1022 := by
-    change (((((h &&& (1 : UInt64)) <<< 63 ||| (0x3fe0000000000000 : UInt64)) |||
-      (((h >>> 1) &&& (0xff : UInt64)) <<< 44)) >>> 52) &&& (0x7ff : UInt64)).toNat =
-      1022
-    rw [u64_or_shift_mask, u64_or_shift_mask]
-    have hS : ((((h &&& (1 : UInt64)) <<< 63) >>> 52) &&& (0x7ff : UInt64)) = 0 := by
-      rcases hBit with hC | hC <;> rw [hC] <;> rfl
-    have hZ : (((h >>> 1) &&& (0xff : UInt64)) <<< 44) >>> 52 = 0 :=
-      UInt64.toNat_inj.mp (by
-        rw [UInt64.toNat_shiftRight, show (52 : UInt64).toNat % 64 = 52 from rfl,
-          Nat.shiftRight_eq_div_pow]; exact Nat.div_eq_of_lt hLvl52)
-    rw [hS, hZ]; rfl
-  have hFin : c.Finite := by
-    unfold Binary64.Finite Binary64.magnitude
-    have hS0 : (((h &&& (1 : UInt64)) <<< 63) &&& (0x7fffffffffffffff : UInt64)) = 0 :=
-      by rcases hBit with hC | hC <;> rw [hC] <;> rfl
-    have hB : c.bits &&& (0x7fffffffffffffff : UInt64) =
-        (0x3fe0000000000000 : UInt64) |||
-          ((((h >>> 1) &&& (0xff : UInt64)) <<< 44) &&&
-            (0x7fffffffffffffff : UInt64)) := by
-      change ((((h &&& (1 : UInt64)) <<< 63 ||| (0x3fe0000000000000 : UInt64)) |||
-        (((h >>> 1) &&& (0xff : UInt64)) <<< 44)) &&& (0x7fffffffffffffff : UInt64)) =
-        _
-      rw [u64_and_or_distrib, u64_and_or_distrib, hS0,
-        show (0x3fe0000000000000 : UInt64) &&& (0x7fffffffffffffff : UInt64) =
-          0x3fe0000000000000 from rfl, UInt64.zero_or]
-    have hLvl : ((((h >>> 1) &&& (0xff : UInt64)) <<< 44) &&&
-        (0x7fffffffffffffff : UInt64)).toNat < 2 ^ 62 := by
-      rw [UInt64.toNat_and]
-      exact Nat.lt_of_le_of_lt Nat.and_le_left
-        (Nat.lt_trans hLvl52 (Nat.pow_lt_pow_right (Nat.le_of_ble_eq_true rfl)
-          (Nat.le_of_ble_eq_true rfl)))
-    rw [hB, UInt64.toNat_or]
-    exact Nat.lt_trans (Nat.or_lt_two_pow (n := 62) (Nat.le_of_ble_eq_true rfl) hLvl)
+private theorem tokenContribution64OfHash_signBit_cases (h : UInt64) :
+    ((h >>> 32) &&& (1 : UInt64)) = 0 ∨ ((h >>> 32) &&& (1 : UInt64)) = 1 := by
+  have hLt : ((h >>> 32) &&& (1 : UInt64)).toNat < 2 :=
+    Nat.lt_of_le_of_lt (le_of_eq_of_le (UInt64.toNat_and _ _) Nat.and_le_right)
       (Nat.le_of_ble_eq_true rfl)
+  rcases Nat.lt_succ_iff_lt_or_eq.mp hLt with hZ | hO
+  · exact Or.inl (UInt64.toNat_inj.mp (Nat.lt_one_iff.mp hZ))
+  · exact Or.inr (UInt64.toNat_inj.mp hO)
+
+private theorem tokenContribution64OfHash_levelBits_lt (h : UInt64) :
+    (((h >>> 33) &&& (0xff : UInt64)) <<< 44).toNat < 2 ^ 52 := by
+  have hK : ((h >>> 33) &&& (0xff : UInt64)).toNat < 2 ^ 8 :=
+    Nat.lt_of_le_of_lt (le_of_eq_of_le (UInt64.toNat_and _ _) Nat.and_le_right)
+      (Nat.le_of_ble_eq_true rfl)
+  have hM : ((h >>> 33) &&& (0xff : UInt64)).toNat * 2 ^ 44 < 2 ^ 52 :=
+    Nat.lt_of_lt_of_le (Nat.mul_lt_mul_of_pos_right hK (Nat.two_pow_pos 44)) (Nat.le_refl _)
+  rw [UInt64.toNat_shiftLeft, show (44 : UInt64).toNat % 64 = 44 from rfl,
+    Nat.shiftLeft_eq, Nat.mod_eq_of_lt (Nat.lt_trans hM (Nat.pow_lt_pow_right
+      (Nat.le_of_ble_eq_true rfl) (Nat.le_of_ble_eq_true rfl)))]
+  exact hM
+
+private theorem tokenContribution64OfHash_exp (h : UInt64) :
+    (((tokenContribution64OfHash h).bits >>> 52) &&& (0x7ff : UInt64)).toNat = 1022 := by
+  have hBit := tokenContribution64OfHash_signBit_cases h
+  have hLvl52 := tokenContribution64OfHash_levelBits_lt h
+  change ((((((h >>> 32) &&& (1 : UInt64)) <<< 63 ||| (0x3fe0000000000000 : UInt64)) |||
+    (((h >>> 33) &&& (0xff : UInt64)) <<< 44)) >>> 52) &&& (0x7ff : UInt64)).toNat = 1022
+  rw [u64_or_shift_mask, u64_or_shift_mask]
+  have hS : (((((h >>> 32) &&& (1 : UInt64)) <<< 63) >>> 52) &&& (0x7ff : UInt64)) = 0 := by
+    rcases hBit with hC | hC <;> rw [hC] <;> rfl
+  have hZ : (((h >>> 33) &&& (0xff : UInt64)) <<< 44) >>> 52 = 0 :=
+    UInt64.toNat_inj.mp (by
+      rw [UInt64.toNat_shiftRight, show (52 : UInt64).toNat % 64 = 52 from rfl,
+        Nat.shiftRight_eq_div_pow]; exact Nat.div_eq_of_lt hLvl52)
+  rw [hS, hZ]; rfl
+
+private theorem tokenContribution64OfHash_fin (h : UInt64) :
+    (tokenContribution64OfHash h).Finite := by
+  let c := tokenContribution64OfHash h
+  have hBit := tokenContribution64OfHash_signBit_cases h
+  have hLvl52 := tokenContribution64OfHash_levelBits_lt h
+  unfold Binary64.Finite Binary64.magnitude
+  have hS0 : ((((h >>> 32) &&& (1 : UInt64)) <<< 63) &&& (0x7fffffffffffffff : UInt64)) = 0 :=
+    by rcases hBit with hC | hC <;> rw [hC] <;> rfl
+  have hB : c.bits &&& (0x7fffffffffffffff : UInt64) =
+      (0x3fe0000000000000 : UInt64) |||
+        ((((h >>> 33) &&& (0xff : UInt64)) <<< 44) &&&
+          (0x7fffffffffffffff : UInt64)) := by
+    change (((((h >>> 32) &&& (1 : UInt64)) <<< 63 ||| (0x3fe0000000000000 : UInt64)) |||
+      (((h >>> 33) &&& (0xff : UInt64)) <<< 44)) &&& (0x7fffffffffffffff : UInt64)) = _
+    rw [u64_and_or_distrib, u64_and_or_distrib, hS0,
+      show (0x3fe0000000000000 : UInt64) &&& (0x7fffffffffffffff : UInt64) =
+        0x3fe0000000000000 from rfl, UInt64.zero_or]
+  have hLvl : ((((h >>> 33) &&& (0xff : UInt64)) <<< 44) &&&
+      (0x7fffffffffffffff : UInt64)).toNat < 2 ^ 62 := by
+    rw [UInt64.toNat_and]
+    exact Nat.lt_of_le_of_lt Nat.and_le_left
+      (Nat.lt_trans hLvl52 (Nat.pow_lt_pow_right (Nat.le_of_ble_eq_true rfl)
+        (Nat.le_of_ble_eq_true rfl)))
+  rw [hB, UInt64.toNat_or]
+  exact Nat.lt_trans (Nat.or_lt_two_pow (n := 62) (Nat.le_of_ble_eq_true rfl) hLvl)
+    (Nat.le_of_ble_eq_true rfl)
+
+private theorem tokenContribution64OfHash_abs_eq (h : UInt64) :
+    |numerical64 (tokenContribution64OfHash h)| =
+      (((2 ^ 52 + ((tokenContribution64OfHash h).bits &&& 0xfffffffffffff).toNat) *
+        2 ^ 1021 : Nat) : ℚ) * (2 : ℚ) ^ (-1074 : Int) := by
+  let c := tokenContribution64OfHash h
+  have hFin := tokenContribution64OfHash_fin h
+  have hExp := tokenContribution64OfHash_exp h
   have hAbs : |numerical64 c| =
       (Conversion.magnitudeUnits64 c : ℚ) * (2 : ℚ) ^ (-1074 : Int) := by
     rw [numerical64_units c hFin, qabs_mul, qabs_mul, qabs_of_pos (q2_pos (-1074)),
@@ -605,17 +616,27 @@ theorem tokenContribution64_bounds_of_hash (h : UInt64) :
     rw [Conversion.fields64_units]; dsimp only
     rw [ite_eq_right (ne_of_eq_of_ne hExp (Nat.succ_ne_zero 1021))]
     exact congrArg (fun k => (2 ^ 52 + (c.bits &&& 0xfffffffffffff).toNat) * 2 ^ k) hSub
+  rw [hAbs, hU]
+
+theorem tokenContribution64_bounds_of_hash (h : UInt64) :
+    let c := tokenContribution64OfHash h
+    c.Finite ∧ (1 / 2 : ℚ) ≤ |numerical64 c| ∧ |numerical64 c| ≤ 1 := by
+  let c := tokenContribution64OfHash h
+  have hFin := tokenContribution64OfHash_fin h
+  have hAbs := tokenContribution64OfHash_abs_eq h
   have hFr := Conversion.fraction64_bound c.bits
   have hPowPos : (0 : ℚ) ≤ (2 : ℚ) ^ (1021 : Nat) * (2 : ℚ) ^ (-1074 : Int) :=
     qmul_nn (pow_nonneg q0le2 _) (q2_nn _)
   refine ⟨hFin, ?_, ?_⟩
-  · rw [hAbs, hU, Nat.cast_mul, Nat.cast_pow, Nat.cast_ofNat, mul_assoc, ← q_pow2_52_1021.1]
-    have hCast : ((2 ^ 52 : Nat) : ℚ) ≤ ((2 ^ 52 + (c.bits &&& 0xfffffffffffff).toNat : Nat) : ℚ) :=
+  · rw [hAbs, Nat.cast_mul, Nat.cast_pow, Nat.cast_ofNat, mul_assoc, ← q_pow2_52_1021.1]
+    have hCast : ((2 ^ 52 : Nat) : ℚ) ≤
+        ((2 ^ 52 + (c.bits &&& 0xfffffffffffff).toNat : Nat) : ℚ) :=
       Nat.cast_le.mpr (Nat.le_add_right _ _)
     rw [Nat.cast_pow, Nat.cast_ofNat] at hCast
     exact qmul_r hCast hPowPos
-  · rw [hAbs, hU, Nat.cast_mul, Nat.cast_pow, Nat.cast_ofNat, mul_assoc, ← q_pow2_52_1021.2]
-    have hCast : ((2 ^ 52 + (c.bits &&& 0xfffffffffffff).toNat : Nat) : ℚ) ≤ ((2 ^ 53 : Nat) : ℚ) :=
+  · rw [hAbs, Nat.cast_mul, Nat.cast_pow, Nat.cast_ofNat, mul_assoc, ← q_pow2_52_1021.2]
+    have hCast : ((2 ^ 52 + (c.bits &&& 0xfffffffffffff).toNat : Nat) : ℚ) ≤
+        ((2 ^ 53 : Nat) : ℚ) :=
       Nat.cast_le.mpr (Nat.le_of_lt (Nat.add_lt_add_left hFr (2 ^ 52)))
     rw [Nat.cast_pow, Nat.cast_ofNat] at hCast
     exact qmul_r hCast hPowPos
@@ -624,6 +645,658 @@ theorem tokenContribution64_bounds (word : Features.SensorWord) :
     let c := tokenContribution64 word
     c.Finite ∧ (1 / 2 : ℚ) ≤ |numerical64 c| ∧ |numerical64 c| ≤ 1 :=
   tokenContribution64_bounds_of_hash (tokenHash word)
+
+theorem tokenHash_eq_r2a2Cap (word : Features.SensorWord) :
+    tokenHash word = Acorn.R2A2Cap.tokenHash word := rfl
+
+theorem tokenContribution64OfHash_eq_r2a2Cap (h : UInt64) :
+    tokenContribution64OfHash h = Acorn.R2A2Cap.tokenContribution64OfHash h := rfl
+
+theorem tokenContribution64_eq_r2a2Cap (word : Features.SensorWord) :
+    tokenContribution64 word = Acorn.R2A2Cap.tokenContribution64 word := rfl
+
+theorem r2a2Cap_tokenContribution64_bounds (word : Features.SensorWord) :
+    let c := Acorn.R2A2Cap.tokenContribution64 word
+    c.Finite ∧ (1 / 2 : ℚ) ≤ |numerical64 c| ∧ |numerical64 c| ≤ 1 :=
+  tokenContribution64_bounds_of_hash (Acorn.R2A2Cap.tokenHash word)
+
+private theorem u64_one_shiftLeft_toNat (k : Nat) (hk : k < 64) :
+    ((1 : UInt64) <<< k.toUInt64).toNat = 2 ^ k := by
+  have hk64 : k.toUInt64.toNat % 64 = k := by
+    have hkN : k.toUInt64.toNat = k := by
+      change k % 2 ^ 64 = k
+      exact Nat.mod_eq_of_lt (Nat.lt_trans hk (by decide : 64 < 2 ^ 64))
+    rw [hkN, Nat.mod_eq_of_lt hk]
+  rw [UInt64.toNat_shiftLeft, hk64, show (1 : UInt64).toNat = 1 from rfl,
+    Nat.shiftLeft_eq, Nat.one_mul,
+    Nat.mod_eq_of_lt (Nat.pow_lt_pow_right (by decide : 1 < 2) hk)]
+
+private theorem u64_toggleUpperBit_mod_pow32 (h : UInt64) (k : Nat)
+    (hkLo : 32 ≤ k) (hkHi : k < 64) :
+    (h ^^^ ((1 : UInt64) <<< k.toUInt64)).toNat % 2 ^ 32 = h.toNat % 2 ^ 32 := by
+  apply Nat.eq_of_testBit_eq
+  intro i
+  rw [Nat.testBit_mod_two_pow, Nat.testBit_mod_two_pow, UInt64.toNat_xor,
+    u64_one_shiftLeft_toNat k hkHi, Nat.testBit_xor, Nat.testBit_two_pow]
+  by_cases hi : i < 32
+  · have hNe : k ≠ i := by omega
+    simp only [hi, decide_true, Bool.true_and, hNe, decide_false, Bool.xor_false]
+  · simp only [hi, decide_false, Bool.false_and]
+
+theorem hash_toggleUpperBit_mod_eq (h : UInt64) (k : Nat) (hkLo : 32 ≤ k) (hkHi : k < 64)
+    (tokBuckets : Nat) (hDvd : tokBuckets ∣ 2 ^ 32) :
+    (h ^^^ ((1 : UInt64) <<< k.toUInt64)).toNat % tokBuckets = h.toNat % tokBuckets := by
+  rw [← Nat.mod_mod_of_dvd _ hDvd, u64_toggleUpperBit_mod_pow32 h k hkLo hkHi,
+    Nat.mod_mod_of_dvd _ hDvd]
+
+theorem hash_toggleUpperBit_mod_pow2 (h : UInt64) (k : Nat) (hkLo : 32 ≤ k) (hkHi : k < 64)
+    (m : Nat) (hm : m ≤ 32) :
+    (h ^^^ ((1 : UInt64) <<< k.toUInt64)).toNat % 2 ^ m = h.toNat % 2 ^ m :=
+  hash_toggleUpperBit_mod_eq h k hkLo hkHi (2 ^ m) (Nat.pow_dvd_pow 2 hm)
+
+private theorem u64_or_xor_of_disjoint (a b c : UInt64)
+    (hab : a &&& b = 0) (hac : a &&& c = 0) :
+    a ||| (b ^^^ c) = (a ||| b) ^^^ c := by
+  apply UInt64.toNat_inj.mp
+  apply Nat.eq_of_testBit_eq; intro i
+  have hbi : (a.toNat.testBit i && b.toNat.testBit i) = false := by
+    have h0 := congrArg (fun x : UInt64 => x.toNat.testBit i) hab
+    simpa only [UInt64.toNat_and, Nat.testBit_and, show (0 : UInt64).toNat = 0 from rfl,
+      Nat.zero_testBit] using h0
+  have hci : (a.toNat.testBit i && c.toNat.testBit i) = false := by
+    have h0 := congrArg (fun x : UInt64 => x.toNat.testBit i) hac
+    simpa only [UInt64.toNat_and, Nat.testBit_and, show (0 : UInt64).toNat = 0 from rfl,
+      Nat.zero_testBit] using h0
+  rw [UInt64.toNat_or, UInt64.toNat_xor, UInt64.toNat_xor, UInt64.toNat_or,
+    Nat.testBit_or, Nat.testBit_xor, Nat.testBit_xor, Nat.testBit_or]
+  cases ha : a.toNat.testBit i <;> simp_all
+
+private theorem u64_xor_ne_of_ne_zero (x m : UInt64) (hm : m ≠ 0) : x ^^^ m ≠ x := by
+  intro hEq
+  have h := congrArg (fun t => x ^^^ t) hEq
+  have hL : x ^^^ (x ^^^ m) = m := by
+    apply UInt64.toNat_inj.mp
+    apply Nat.eq_of_testBit_eq; intro i
+    rw [UInt64.toNat_xor, UInt64.toNat_xor, Nat.testBit_xor, Nat.testBit_xor]
+    cases x.toNat.testBit i <;> cases m.toNat.testBit i <;> rfl
+  have hR : x ^^^ x = 0 := UInt64.xor_self
+  rw [hL, hR] at h
+  exact hm h
+
+private theorem u64_xor_signBit_and_mag (x : UInt64) :
+    ((x ^^^ 0x8000000000000000) &&& (0x7fffffffffffffff : UInt64)) =
+      (x &&& (0x7fffffffffffffff : UInt64)) := by
+  apply UInt64.toNat_inj.mp
+  apply Nat.eq_of_testBit_eq; intro i
+  change ((x.toNat ^^^ (2 ^ 63 : Nat)) &&& (2 ^ 63 - 1 : Nat)).testBit i =
+    (x.toNat &&& (2 ^ 63 - 1 : Nat)).testBit i
+  rw [Nat.testBit_and, Nat.testBit_and, Nat.testBit_xor, Nat.testBit_two_pow,
+    Nat.testBit_two_pow_sub_one]
+  by_cases hi : i < 63
+  · have hNe : 63 ≠ i := by omega
+    simp only [hi, decide_true, Bool.and_true, hNe, decide_false, Bool.xor_false]
+  · simp only [hi, decide_false, Bool.and_false]
+
+private theorem numerical64_negate (c : Binary64) (hFin : c.Finite) :
+    c.negate.Finite ∧ numerical64 c.negate = -numerical64 c := by
+  have hMagBits : c.negate.bits &&& (0x7fffffffffffffff : UInt64) =
+      c.bits &&& (0x7fffffffffffffff : UInt64) := u64_xor_signBit_and_mag c.bits
+  have hFinNeg : c.negate.Finite := by
+    unfold Binary64.Finite Binary64.magnitude
+    rw [hMagBits]; exact hFin
+  have hExpEq : ((c.negate.bits >>> 52) &&& (0x7ff : UInt64)) =
+      ((c.bits >>> 52) &&& (0x7ff : UInt64)) := by
+    apply UInt64.toNat_inj.mp
+    apply Nat.eq_of_testBit_eq; intro i
+    change (((c.bits.toNat ^^^ (2 ^ 63 : Nat)) >>> 52) &&& (2 ^ 11 - 1 : Nat)).testBit i =
+      ((c.bits.toNat >>> 52) &&& (2 ^ 11 - 1 : Nat)).testBit i
+    rw [Nat.testBit_and, Nat.testBit_and, Nat.testBit_shiftRight, Nat.testBit_shiftRight,
+      Nat.testBit_xor, Nat.testBit_two_pow, Nat.testBit_two_pow_sub_one]
+    by_cases hi : i < 11
+    · have hNe : 63 ≠ 52 + i := by omega
+      simp only [hi, decide_true, Bool.and_true, hNe, decide_false, Bool.xor_false]
+    · simp only [hi, decide_false, Bool.and_false]
+  have hFracEq : (c.negate.bits &&& (0xfffffffffffff : UInt64)) =
+      (c.bits &&& (0xfffffffffffff : UInt64)) := by
+    have hMask : (0x7fffffffffffffff : UInt64) &&& (0xfffffffffffff : UInt64) =
+        0xfffffffffffff := rfl
+    rw [← hMask, ← UInt64.and_assoc, hMagBits, UInt64.and_assoc]
+  have hUnitsEq : Conversion.magnitudeUnits64 c.negate = Conversion.magnitudeUnits64 c := by
+    rw [Conversion.fields64_units, Conversion.fields64_units, hExpEq, hFracEq]
+  have hSignToNat : ∀ w : UInt64,
+      (UnpackedFloat.unpackSign (spec := Format.binary64) w.toBitVec).toNat =
+        w.toNat / 2 ^ 63 := fun w => by
+    have hw := w.toNat_lt
+    change (w.toNat >>> 63) % 2 = w.toNat / 2 ^ 63
+    rw [Nat.shiftRight_eq_div_pow, Nat.mod_eq_of_lt (by omega)]
+  have hBit63 : (c.negate.bits.toNat >>> 63).testBit 0 = !(c.bits.toNat >>> 63).testBit 0 := by
+    change ((c.bits.toNat ^^^ (2 ^ 63 : Nat)) >>> 63).testBit 0 = !(c.bits.toNat >>> 63).testBit 0
+    rw [Nat.testBit_shiftRight, Nat.testBit_shiftRight, Nat.testBit_xor, Nat.testBit_two_pow]
+    simp only [Nat.add_zero, decide_true, Bool.xor_true]
+  have hDivMod : ∀ n : Nat, n < 2 ^ 64 →
+      (n / 2 ^ 63 = 0 ∧ (n >>> 63).testBit 0 = false) ∨
+      (n / 2 ^ 63 = 1 ∧ (n >>> 63).testBit 0 = true) := fun n hn => by
+    have h01 : n / 2 ^ 63 = 0 ∨ n / 2 ^ 63 = 1 := by omega
+    rcases h01 with h0 | h1
+    · exact Or.inl ⟨h0, by rw [Nat.shiftRight_eq_div_pow, h0]; rfl⟩
+    · exact Or.inr ⟨h1, by rw [Nat.shiftRight_eq_div_pow, h1]; rfl⟩
+  have hSignPos : UnpackedFloat.Sign.ofBitVec (0#1) = .positive := by decide
+  have hSignNeg : UnpackedFloat.Sign.ofBitVec (1#1) = .negative := by decide
+  refine ⟨hFinNeg, ?_⟩
+  rw [numerical64_units c.negate hFinNeg, numerical64_units c hFin, hUnitsEq]
+  rcases hDivMod c.bits.toNat c.bits.toNat_lt with ⟨hD, hT⟩ | ⟨hD, hT⟩
+  · have hNegT : (c.negate.bits.toNat >>> 63).testBit 0 = true := by rw [hBit63, hT]; rfl
+    have hNegD : c.negate.bits.toNat / 2 ^ 63 = 1 := by
+      rcases hDivMod c.negate.bits.toNat c.negate.bits.toNat_lt with ⟨_, hF⟩ | ⟨h1, _⟩
+      · rw [hF] at hNegT; cases hNegT
+      · exact h1
+    have hS0 : UnpackedFloat.unpackSign (spec := Format.binary64) c.bits.toBitVec = 0#1 :=
+      BitVec.eq_of_toNat_eq ((hSignToNat c.bits).trans hD)
+    have hS1 : UnpackedFloat.unpackSign (spec := Format.binary64) c.negate.bits.toBitVec = 1#1 :=
+      BitVec.eq_of_toNat_eq ((hSignToNat c.negate.bits).trans hNegD)
+    rw [hS0, hS1, hSignPos, hSignNeg, signCoefficient, signCoefficient]
+    ring
+  · have hNegT : (c.negate.bits.toNat >>> 63).testBit 0 = false := by rw [hBit63, hT]; rfl
+    have hNegD : c.negate.bits.toNat / 2 ^ 63 = 0 := by
+      rcases hDivMod c.negate.bits.toNat c.negate.bits.toNat_lt with ⟨h0, _⟩ | ⟨_, hTr⟩
+      · exact h0
+      · rw [hTr] at hNegT; cases hNegT
+    have hS1 : UnpackedFloat.unpackSign (spec := Format.binary64) c.bits.toBitVec = 1#1 :=
+      BitVec.eq_of_toNat_eq ((hSignToNat c.bits).trans hD)
+    have hS0 : UnpackedFloat.unpackSign (spec := Format.binary64) c.negate.bits.toBitVec = 0#1 :=
+      BitVec.eq_of_toNat_eq ((hSignToNat c.negate.bits).trans hNegD)
+    rw [hS0, hS1, hSignPos, hSignNeg, signCoefficient, signCoefficient]
+    ring
+
+theorem tokenContribution64OfHash_toggleSignBit_eq_negate (h : UInt64) :
+    tokenContribution64OfHash (h ^^^ ((1 : UInt64) <<< 32)) =
+      (tokenContribution64OfHash h).negate := by
+  have hS : (((h ^^^ ((1 : UInt64) <<< 32)) >>> 32) &&& (1 : UInt64)) =
+      (((h >>> 32) &&& (1 : UInt64)) ^^^ 1) := by
+    apply UInt64.toNat_inj.mp
+    apply Nat.eq_of_testBit_eq; intro i
+    rw [UInt64.toNat_and, UInt64.toNat_xor, UInt64.toNat_and, UInt64.toNat_shiftRight,
+      UInt64.toNat_shiftRight, show (32 : UInt64).toNat % 64 = 32 from rfl,
+      UInt64.toNat_xor, show ((1 : UInt64) <<< 32).toNat = 2 ^ 32 from rfl,
+      show (1 : UInt64).toNat = 2 ^ 0 from rfl,
+      Nat.testBit_and, Nat.testBit_xor, Nat.testBit_and, Nat.testBit_shiftRight,
+      Nat.testBit_shiftRight, Nat.testBit_xor, Nat.testBit_two_pow, Nat.testBit_two_pow]
+    by_cases hi : i = 0
+    · subst hi; simp only [Nat.add_zero, decide_true, Bool.and_true]
+    · have hNe : 0 ≠ i := by omega
+      simp only [hNe, decide_false, Bool.and_false, Bool.xor_false]
+  have hL : (((h ^^^ ((1 : UInt64) <<< 32)) >>> 33) &&& (0xff : UInt64)) =
+      ((h >>> 33) &&& (0xff : UInt64)) := by
+    apply UInt64.toNat_inj.mp
+    apply Nat.eq_of_testBit_eq; intro i
+    rw [UInt64.toNat_and, UInt64.toNat_and, UInt64.toNat_shiftRight, UInt64.toNat_shiftRight,
+      show (33 : UInt64).toNat % 64 = 33 from rfl, UInt64.toNat_xor,
+      show ((1 : UInt64) <<< 32).toNat = 2 ^ 32 from rfl,
+      Nat.testBit_and, Nat.testBit_and, Nat.testBit_shiftRight, Nat.testBit_shiftRight,
+      Nat.testBit_xor, Nat.testBit_two_pow]
+    have hNe : 32 ≠ 33 + i := by omega
+    simp only [hNe, decide_false, Bool.xor_false]
+  have hRestDisj :
+      (((0x3fe0000000000000 : UInt64) ||| (((h >>> 33) &&& 0xff) <<< 44)) &&&
+        (0x8000000000000000 : UInt64)) = 0 := by
+    have hLvl52 := tokenContribution64OfHash_levelBits_lt h
+    rw [u64_and_or_distrib,
+      show (0x3fe0000000000000 : UInt64) &&& (0x8000000000000000 : UInt64) = 0 from rfl,
+      UInt64.zero_or]
+    apply UInt64.toNat_inj.mp
+    apply Nat.eq_of_testBit_eq; intro i
+    rw [UInt64.toNat_and, Nat.testBit_and,
+      show (0x8000000000000000 : UInt64).toNat = 2 ^ 63 from rfl,
+      Nat.testBit_two_pow, show (0 : UInt64).toNat = 0 from rfl, Nat.zero_testBit]
+    by_cases hi : i = 63
+    · subst hi
+      have hGt : (((h >>> 33) &&& 0xff) <<< 44).toNat < 2 ^ 63 :=
+        Nat.lt_trans hLvl52 (by decide)
+      rw [Nat.testBit_lt_two_pow hGt, Bool.false_and]
+    · have hNe : 63 ≠ i := by omega
+      simp only [hNe, decide_false, Bool.and_false]
+  apply congrArg Binary64.mk
+  change (((((h ^^^ ((1 : UInt64) <<< 32)) >>> 32) &&& 1) <<< 63) |||
+      (0x3fe0000000000000 : UInt64) |||
+      ((((h ^^^ ((1 : UInt64) <<< 32)) >>> 33) &&& 0xff) <<< 44)) =
+    ((((((h >>> 32) &&& 1) <<< 63) ||| (0x3fe0000000000000 : UInt64) |||
+      (((h >>> 33) &&& 0xff) <<< 44))) ^^^ 0x8000000000000000)
+  rw [hS, hL]
+  rcases tokenContribution64OfHash_signBit_cases h with hC | hC
+  · rw [hC]
+    have h0 : ((0 : UInt64) ^^^ 1) <<< 63 = 0x8000000000000000 := rfl
+    have h1 : (0 : UInt64) <<< 63 = 0 := rfl
+    rw [h0, h1, UInt64.zero_or, UInt64.or_assoc]
+    have hDisj :
+        ((0x3fe0000000000000 : UInt64) ||| (((h >>> 33) &&& 0xff) <<< 44)) |||
+          ((0 : UInt64) ^^^ (0x8000000000000000 : UInt64)) =
+        (((0x3fe0000000000000 : UInt64) ||| (((h >>> 33) &&& 0xff) <<< 44)) ||| (0 : UInt64)) ^^^
+          0x8000000000000000 :=
+      u64_or_xor_of_disjoint _ (0 : UInt64) 0x8000000000000000 UInt64.and_zero hRestDisj
+    rw [UInt64.zero_xor, UInt64.or_zero] at hDisj
+    rw [UInt64.or_comm 0x8000000000000000, hDisj]
+  · rw [hC]
+    have h0 : ((1 : UInt64) ^^^ 1) <<< 63 = 0 := rfl
+    have h1 : (1 : UInt64) <<< 63 = 0x8000000000000000 := rfl
+    rw [h0, h1, UInt64.zero_or, UInt64.or_assoc]
+    have hDisj := u64_or_xor_of_disjoint
+      ((0x3fe0000000000000 : UInt64) ||| (((h >>> 33) &&& 0xff) <<< 44))
+      0x8000000000000000 0x8000000000000000 hRestDisj hRestDisj
+    rw [UInt64.xor_self, UInt64.or_zero] at hDisj
+    rw [UInt64.or_comm 0x8000000000000000, ← hDisj]
+
+theorem tokenContribution64OfHash_toggleSignBit (h : UInt64) (tokBuckets : Nat)
+    (hDvd : tokBuckets ∣ 2 ^ 32) :
+    let h' := h ^^^ ((1 : UInt64) <<< 32)
+    h'.toNat % tokBuckets = h.toNat % tokBuckets ∧
+      tokenContribution64OfHash h' = (tokenContribution64OfHash h).negate ∧
+      Acorn.R2A2Cap.tokenContribution64OfHash h' =
+        (Acorn.R2A2Cap.tokenContribution64OfHash h).negate ∧
+      ((tokenContribution64OfHash h').bits &&& (0x8000000000000000 : UInt64)) ≠
+        ((tokenContribution64OfHash h).bits &&& (0x8000000000000000 : UInt64)) ∧
+      ((tokenContribution64OfHash h').bits &&& (0x7fffffffffffffff : UInt64)) =
+        ((tokenContribution64OfHash h).bits &&& (0x7fffffffffffffff : UInt64)) ∧
+      numerical64 (tokenContribution64OfHash h') = -numerical64 (tokenContribution64OfHash h) ∧
+      numerical64 (Acorn.R2A2Cap.tokenContribution64OfHash h') =
+        -numerical64 (Acorn.R2A2Cap.tokenContribution64OfHash h) ∧
+      numerical64 (tokenContribution64OfHash h') ≠ numerical64 (tokenContribution64OfHash h) := by
+  dsimp only
+  have hMod := hash_toggleUpperBit_mod_eq h 32 (by decide) (by decide) tokBuckets hDvd
+  have hNeg := tokenContribution64OfHash_toggleSignBit_eq_negate h
+  obtain ⟨hFin, hLo, _⟩ := tokenContribution64_bounds_of_hash h
+  have hNum := (numerical64_negate (tokenContribution64OfHash h) hFin).2
+  have hSignNe :
+      (((tokenContribution64OfHash h).bits ^^^ 0x8000000000000000) &&&
+          (0x8000000000000000 : UInt64)) ≠
+        ((tokenContribution64OfHash h).bits &&& (0x8000000000000000 : UInt64)) := by
+    have hDist :
+        (((tokenContribution64OfHash h).bits ^^^ 0x8000000000000000) &&&
+            (0x8000000000000000 : UInt64)) =
+          ((tokenContribution64OfHash h).bits &&& (0x8000000000000000 : UInt64)) ^^^
+            0x8000000000000000 := by
+      apply UInt64.toNat_inj.mp
+      apply Nat.eq_of_testBit_eq; intro i
+      rw [UInt64.toNat_and, UInt64.toNat_xor, UInt64.toNat_xor, UInt64.toNat_and,
+        Nat.testBit_and, Nat.testBit_xor, Nat.testBit_xor, Nat.testBit_and]
+      cases (tokenContribution64OfHash h).bits.toNat.testBit i <;>
+        cases (0x8000000000000000 : UInt64).toNat.testBit i <;> rfl
+    rw [hDist]
+    exact u64_xor_ne_of_ne_zero _ 0x8000000000000000 (by decide)
+  have hMagEq := u64_xor_signBit_and_mag (tokenContribution64OfHash h).bits
+  have hNumNe : -numerical64 (tokenContribution64OfHash h) ≠
+      numerical64 (tokenContribution64OfHash h) := by
+    intro hEq
+    have hZero : numerical64 (tokenContribution64OfHash h) = 0 := by linarith
+    rw [hZero, abs_zero] at hLo
+    norm_num at hLo
+  refine ⟨hMod, hNeg, hNeg, ?_, ?_, ?_, ?_, ?_⟩
+  · rw [hNeg]; exact hSignNe
+  · rw [hNeg]; exact hMagEq
+  · rw [hNeg]; exact hNum
+  · rw [← tokenContribution64OfHash_eq_r2a2Cap, ← tokenContribution64OfHash_eq_r2a2Cap, hNeg]
+    exact hNum
+  · rw [hNeg, hNum]; exact hNumNe
+
+theorem tokenContribution64OfHash_toggleLevelBit_bits (h : UInt64) (k : Nat)
+    (hkLo : 33 ≤ k) (hkHi : k ≤ 40) :
+    (tokenContribution64OfHash (h ^^^ ((1 : UInt64) <<< k.toUInt64))).bits =
+      (tokenContribution64OfHash h).bits ^^^ ((1 : UInt64) <<< (k + 11).toUInt64) := by
+  have hk64 : k < 64 := by omega
+  have hk11 : k + 11 < 64 := by omega
+  have hS : (((h ^^^ ((1 : UInt64) <<< k.toUInt64)) >>> 32) &&& (1 : UInt64)) =
+      ((h >>> 32) &&& (1 : UInt64)) := by
+    apply UInt64.toNat_inj.mp
+    apply Nat.eq_of_testBit_eq; intro i
+    rw [UInt64.toNat_and, UInt64.toNat_and, UInt64.toNat_shiftRight, UInt64.toNat_shiftRight,
+      show (32 : UInt64).toNat % 64 = 32 from rfl, UInt64.toNat_xor,
+      u64_one_shiftLeft_toNat k hk64, Nat.testBit_and, Nat.testBit_and,
+      Nat.testBit_shiftRight, Nat.testBit_shiftRight, Nat.testBit_xor, Nat.testBit_two_pow,
+      show (1 : UInt64).toNat = 2 ^ 0 from rfl, Nat.testBit_two_pow]
+    by_cases hi : i = 0
+    · subst hi
+      have hNe : k ≠ 32 + 0 := by omega
+      simp only [hNe, decide_false, Bool.xor_false]
+    · have hNe : 0 ≠ i := by omega
+      simp only [hNe, decide_false, Bool.and_false]
+  have hL : ((((h ^^^ ((1 : UInt64) <<< k.toUInt64)) >>> 33) &&& (0xff : UInt64)) <<< 44) =
+      ((((h >>> 33) &&& (0xff : UInt64)) <<< 44) ^^^ ((1 : UInt64) <<< (k + 11).toUInt64)) := by
+    apply UInt64.toNat_inj.mp
+    apply Nat.eq_of_testBit_eq; intro i
+    have h44 : (44 : UInt64).toNat % 64 = 44 := rfl
+    have h33 : (33 : UInt64).toNat % 64 = 33 := rfl
+    have hBound : ∀ x : UInt64, (((x >>> 33) &&& (0xff : UInt64)) <<< 44).toNat =
+        ((x.toNat >>> 33) &&& 255) <<< 44 := fun x => by
+      have hK : ((x >>> 33) &&& (0xff : UInt64)).toNat < 2 ^ 8 :=
+        Nat.lt_of_le_of_lt (le_of_eq_of_le (UInt64.toNat_and _ _) Nat.and_le_right)
+          (Nat.le_of_ble_eq_true rfl)
+      have hM : ((x >>> 33) &&& (0xff : UInt64)).toNat * 2 ^ 44 < 2 ^ 64 :=
+        Nat.lt_trans
+          (Nat.lt_of_lt_of_le (Nat.mul_lt_mul_of_pos_right hK (Nat.two_pow_pos 44)) (Nat.le_refl _))
+          (by decide)
+      rw [UInt64.toNat_shiftLeft, h44, Nat.shiftLeft_eq, Nat.mod_eq_of_lt hM,
+        ← Nat.shiftLeft_eq, UInt64.toNat_and, UInt64.toNat_shiftRight, h33]
+      rfl
+    rw [UInt64.toNat_xor, hBound, hBound, u64_one_shiftLeft_toNat (k + 11) hk11,
+      UInt64.toNat_xor, u64_one_shiftLeft_toNat k hk64,
+      Nat.testBit_xor, Nat.testBit_shiftLeft, Nat.testBit_shiftLeft, Nat.testBit_two_pow]
+    by_cases hi44 : 44 ≤ i
+    · simp only [hi44, decide_true, Bool.true_and, Nat.testBit_and, Nat.testBit_shiftRight,
+        Nat.testBit_xor, Nat.testBit_two_pow, show (255 : Nat) = 2 ^ 8 - 1 from rfl,
+        Nat.testBit_two_pow_sub_one]
+      by_cases hi52 : i - 44 < 8
+      · simp only [hi52, decide_true, Bool.and_true]
+        have hEqIdx : (k = 33 + (i - 44)) ↔ (k + 11 = i) := by omega
+        simp only [hEqIdx]
+      · simp only [hi52, decide_false, Bool.and_false]
+        have hNe : k + 11 ≠ i := by omega
+        simp only [hNe, decide_false, Bool.xor_false]
+    · have hNe : k + 11 ≠ i := by omega
+      simp only [hi44, decide_false, Bool.false_and, hNe, Bool.xor_false]
+  have hBaseDisj : ∀ x : UInt64, x.toNat < 2 ^ 52 →
+      ((((h >>> 32) &&& (1 : UInt64)) <<< 63 ||| (0x3fe0000000000000 : UInt64)) &&& x) = 0 := by
+    intro x hx
+    apply UInt64.toNat_inj.mp
+    apply Nat.eq_of_testBit_eq; intro i
+    rw [UInt64.toNat_and, Nat.testBit_and, show (0 : UInt64).toNat = 0 from rfl, Nat.zero_testBit]
+    by_cases hi : i < 52
+    · have hA0 :
+          ((((h >>> 32) &&& (1 : UInt64)) <<< 63 |||
+              (0x3fe0000000000000 : UInt64)).toNat).testBit i = false := by
+        rw [UInt64.toNat_or, Nat.testBit_or]
+        have hS0 : ((((h >>> 32) &&& (1 : UInt64)) <<< 63).toNat).testBit i = false := by
+          rcases tokenContribution64OfHash_signBit_cases h with hC | hC
+          · rw [hC]
+            change (0 : Nat).testBit i = false
+            exact Nat.zero_testBit i
+          · rw [hC]
+            change (2 ^ 63 : Nat).testBit i = false
+            rw [Nat.testBit_two_pow]; exact decide_eq_false (by omega)
+        have hB0 : ((0x3fe0000000000000 : UInt64).toNat).testBit i = false := by
+          have hDiv : (0x3fe0000000000000 : Nat) = 0x3fe * 2 ^ 52 := by decide
+          change (0x3fe0000000000000 : Nat).testBit i = false
+          rw [hDiv, ← Nat.shiftLeft_eq, Nat.testBit_shiftLeft]
+          have hGe : ¬ (52 ≤ i) := by omega
+          simp only [hGe, decide_false, Bool.false_and]
+        rw [hS0, hB0]; rfl
+      rw [hA0, Bool.false_and]
+    · have hx0 : x.toNat.testBit i = false := by
+        have hLt : x.toNat < 2 ^ i :=
+          Nat.lt_of_lt_of_le hx (Nat.pow_le_pow_right (by decide : 0 < 2) (by omega))
+        exact Nat.testBit_lt_two_pow hLt
+      rw [hx0, Bool.and_false]
+  have hMask52 : ((1 : UInt64) <<< (k + 11).toUInt64).toNat < 2 ^ 52 := by
+    rw [u64_one_shiftLeft_toNat (k + 11) hk11]
+    exact Nat.pow_lt_pow_right (by decide : 1 < 2) (by omega)
+  change (((((h ^^^ ((1 : UInt64) <<< k.toUInt64)) >>> 32) &&& 1) <<< 63 |||
+      (0x3fe0000000000000 : UInt64)) |||
+      ((((h ^^^ ((1 : UInt64) <<< k.toUInt64)) >>> 33) &&& 0xff) <<< 44)) =
+    (((((h >>> 32) &&& 1) <<< 63 ||| (0x3fe0000000000000 : UInt64)) |||
+      (((h >>> 33) &&& 0xff) <<< 44)) ^^^ ((1 : UInt64) <<< (k + 11).toUInt64))
+  rw [hS, hL]
+  exact u64_or_xor_of_disjoint _ _ _
+    (hBaseDisj _ (tokenContribution64OfHash_levelBits_lt h))
+    (hBaseDisj _ hMask52)
+
+theorem tokenContribution64OfHash_toggleLevelBit (h : UInt64) (k : Nat)
+    (hkLo : 33 ≤ k) (hkHi : k ≤ 40) (tokBuckets : Nat) (hDvd : tokBuckets ∣ 2 ^ 32) :
+    let h' := h ^^^ ((1 : UInt64) <<< k.toUInt64)
+    h'.toNat % tokBuckets = h.toNat % tokBuckets ∧
+      (tokenContribution64OfHash h').bits =
+        (tokenContribution64OfHash h).bits ^^^ ((1 : UInt64) <<< (k + 11).toUInt64) ∧
+      (Acorn.R2A2Cap.tokenContribution64OfHash h').bits =
+        (Acorn.R2A2Cap.tokenContribution64OfHash h).bits ^^^
+          ((1 : UInt64) <<< (k + 11).toUInt64) ∧
+      ((tokenContribution64OfHash h').bits &&& (0x8000000000000000 : UInt64)) =
+        ((tokenContribution64OfHash h).bits &&& (0x8000000000000000 : UInt64)) ∧
+      (((tokenContribution64OfHash h').bits >>> 44) &&& (0xff : UInt64)) =
+        (((tokenContribution64OfHash h).bits >>> 44) &&& (0xff : UInt64)) ^^^
+          ((1 : UInt64) <<< (k - 33).toUInt64) ∧
+      (((tokenContribution64OfHash h').bits >>> 44) &&& (0xff : UInt64)) ≠
+        (((tokenContribution64OfHash h).bits >>> 44) &&& (0xff : UInt64)) ∧
+      |numerical64 (tokenContribution64OfHash h')| ≠
+        |numerical64 (tokenContribution64OfHash h)| ∧
+      |numerical64 (Acorn.R2A2Cap.tokenContribution64OfHash h')| ≠
+        |numerical64 (Acorn.R2A2Cap.tokenContribution64OfHash h)| := by
+  dsimp only
+  have hk64 : k < 64 := by omega
+  have hk11 : k + 11 < 64 := by omega
+  have hk33 : k - 33 < 64 := by omega
+  have hMod := hash_toggleUpperBit_mod_eq h k (by omega) hk64 tokBuckets hDvd
+  have hBits := tokenContribution64OfHash_toggleLevelBit_bits h k hkLo hkHi
+  have hSignEq :
+      (((tokenContribution64OfHash h).bits ^^^ ((1 : UInt64) <<< (k + 11).toUInt64)) &&&
+        (0x8000000000000000 : UInt64)) =
+      ((tokenContribution64OfHash h).bits &&& (0x8000000000000000 : UInt64)) := by
+    apply UInt64.toNat_inj.mp
+    apply Nat.eq_of_testBit_eq; intro i
+    rw [UInt64.toNat_and, UInt64.toNat_and, UInt64.toNat_xor,
+      u64_one_shiftLeft_toNat (k + 11) hk11, Nat.testBit_and, Nat.testBit_and,
+      Nat.testBit_xor, Nat.testBit_two_pow,
+      show (0x8000000000000000 : UInt64).toNat = 2 ^ 63 from rfl, Nat.testBit_two_pow]
+    by_cases hi : i = 63
+    · subst hi
+      have hNe : k + 11 ≠ 63 := by omega
+      simp only [hNe, decide_false, Bool.xor_false]
+    · have hNe : 63 ≠ i := by omega
+      simp only [hNe, decide_false, Bool.and_false]
+  have hLvlFlip :
+      ((((tokenContribution64OfHash h).bits ^^^ ((1 : UInt64) <<< (k + 11).toUInt64)) >>> 44) &&&
+        (0xff : UInt64)) =
+      ((((tokenContribution64OfHash h).bits >>> 44) &&& (0xff : UInt64)) ^^^
+        ((1 : UInt64) <<< (k - 33).toUInt64)) := by
+    apply UInt64.toNat_inj.mp
+    apply Nat.eq_of_testBit_eq; intro i
+    rw [UInt64.toNat_and, UInt64.toNat_xor, UInt64.toNat_and, UInt64.toNat_shiftRight,
+      UInt64.toNat_shiftRight, show (44 : UInt64).toNat % 64 = 44 from rfl,
+      UInt64.toNat_xor, u64_one_shiftLeft_toNat (k + 11) hk11,
+      u64_one_shiftLeft_toNat (k - 33) hk33,
+      Nat.testBit_and, Nat.testBit_xor, Nat.testBit_and, Nat.testBit_shiftRight,
+      Nat.testBit_shiftRight, Nat.testBit_xor, Nat.testBit_two_pow, Nat.testBit_two_pow,
+      show (0xff : UInt64).toNat = 2 ^ 8 - 1 from rfl, Nat.testBit_two_pow_sub_one]
+    by_cases hi : i < 8
+    · simp only [hi, decide_true, Bool.and_true]
+      have hEqIdx : (k + 11 = 44 + i) ↔ (k - 33 = i) := by omega
+      simp only [hEqIdx]
+    · have hNe : k - 33 ≠ i := by omega
+      simp only [hi, decide_false, Bool.and_false, hNe, Bool.xor_false]
+  have hLvlMaskNe : ((1 : UInt64) <<< (k - 33).toUInt64) ≠ 0 := by
+    intro h0
+    have hNat := congrArg UInt64.toNat h0
+    rw [u64_one_shiftLeft_toNat (k - 33) hk33] at hNat
+    exact Nat.ne_of_gt (Nat.two_pow_pos (k - 33)) hNat
+  have hAbsNe :
+      |numerical64 (tokenContribution64OfHash (h ^^^ ((1 : UInt64) <<< k.toUInt64)))| ≠
+        |numerical64 (tokenContribution64OfHash h)| := by
+    let h' := h ^^^ ((1 : UInt64) <<< k.toUInt64)
+    intro hEq
+    rw [tokenContribution64OfHash_abs_eq h', tokenContribution64OfHash_abs_eq h] at hEq
+    have hNatEq :
+        (2 ^ 52 + ((tokenContribution64OfHash h').bits &&& 0xfffffffffffff).toNat) * 2 ^ 1021 =
+        (2 ^ 52 + ((tokenContribution64OfHash h).bits &&& 0xfffffffffffff).toNat) * 2 ^ 1021 :=
+      Nat.cast_inj.mp (mul_right_cancel₀ (ne_of_gt (q2_pos (-1074))) hEq)
+    have hPow1021Pos : ∀ n : Nat, 0 < 2 ^ n := fun n => Nat.pow_pos (by decide : 0 < 2)
+    have hFracNat :
+        ((tokenContribution64OfHash h').bits &&& 0xfffffffffffff).toNat =
+        ((tokenContribution64OfHash h).bits &&& 0xfffffffffffff).toNat :=
+      Nat.add_left_cancel (Nat.eq_of_mul_eq_mul_right (hPow1021Pos 1021) hNatEq)
+    have hFracEq :
+        ((tokenContribution64OfHash h').bits &&& 0xfffffffffffff) =
+        ((tokenContribution64OfHash h).bits &&& 0xfffffffffffff) :=
+      UInt64.toNat_inj.mp hFracNat
+    have hDist :
+        (((tokenContribution64OfHash h).bits ^^^ ((1 : UInt64) <<< (k + 11).toUInt64)) &&&
+          0xfffffffffffff) =
+        (((tokenContribution64OfHash h).bits &&& 0xfffffffffffff) ^^^
+          ((1 : UInt64) <<< (k + 11).toUInt64)) := by
+      apply UInt64.toNat_inj.mp
+      apply Nat.eq_of_testBit_eq; intro i
+      rw [UInt64.toNat_and, UInt64.toNat_xor, UInt64.toNat_xor, UInt64.toNat_and,
+        u64_one_shiftLeft_toNat (k + 11) hk11, Nat.testBit_and, Nat.testBit_xor,
+        Nat.testBit_xor, Nat.testBit_and, Nat.testBit_two_pow,
+        show (0xfffffffffffff : UInt64).toNat = 2 ^ 52 - 1 from rfl,
+        Nat.testBit_two_pow_sub_one]
+      by_cases hi : i < 52
+      · simp only [hi, decide_true, Bool.and_true]
+      · have hNe : k + 11 ≠ i := by omega
+        simp only [hi, decide_false, Bool.and_false, hNe, Bool.xor_false]
+    have hMNe : ((1 : UInt64) <<< (k + 11).toUInt64) ≠ 0 := by
+      intro h0
+      have hNat := congrArg UInt64.toNat h0
+      rw [u64_one_shiftLeft_toNat (k + 11) hk11] at hNat
+      exact Nat.ne_of_gt (Nat.two_pow_pos (k + 11)) hNat
+    rw [hBits, hDist] at hFracEq
+    exact u64_xor_ne_of_ne_zero _ _ hMNe hFracEq
+  refine ⟨hMod, hBits, hBits, ?_, ?_, ?_, hAbsNe, hAbsNe⟩
+  · rw [hBits]; exact hSignEq
+  · rw [hBits]; exact hLvlFlip
+  · rw [hBits, hLvlFlip]
+    exact u64_xor_ne_of_ne_zero _ _ hLvlMaskNe
+
+private def invXorShift (k : UInt64) (y : UInt64) : UInt64 :=
+  let a := y ^^^ (y >>> k)
+  a ^^^ (a >>> (k + k))
+
+private theorem xorShift_invXorShift (k : UInt64) (hkLo : 22 ≤ k.toNat) (hkHi : k.toNat < 32)
+    (y : UInt64) :
+    let z := invXorShift k y
+    z ^^^ (z >>> k) = y := by
+  dsimp only [invXorShift]
+  apply UInt64.toNat_inj.mp
+  apply Nat.eq_of_testBit_eq; intro i
+  have hkMod : k.toNat % 64 = k.toNat := Nat.mod_eq_of_lt (by omega)
+  have h2kMod : (k + k).toNat % 64 = k.toNat + k.toNat := by
+    rw [UInt64.toNat_add, Nat.mod_eq_of_lt (by omega), Nat.mod_eq_of_lt (by omega)]
+  rw [UInt64.toNat_xor, UInt64.toNat_shiftRight, hkMod,
+    UInt64.toNat_xor, UInt64.toNat_shiftRight, h2kMod,
+    UInt64.toNat_xor, UInt64.toNat_shiftRight, hkMod,
+    Nat.testBit_xor, Nat.testBit_shiftRight,
+    Nat.testBit_xor, Nat.testBit_shiftRight, Nat.testBit_xor, Nat.testBit_shiftRight,
+    Nat.testBit_xor, Nat.testBit_shiftRight, Nat.testBit_xor, Nat.testBit_shiftRight,
+    Nat.testBit_xor, Nat.testBit_shiftRight, Nat.testBit_xor, Nat.testBit_shiftRight]
+  have hGe3 : y.toNat.testBit (k.toNat + (k.toNat + (k.toNat + i))) = false :=
+    Nat.testBit_lt_two_pow (Nat.lt_of_lt_of_le y.toNat_lt
+      (Nat.pow_le_pow_right (by decide : 0 < 2) (by omega)))
+  have hGe4 : y.toNat.testBit (k.toNat + (k.toNat + (k.toNat + (k.toNat + i)))) = false :=
+    Nat.testBit_lt_two_pow (Nat.lt_of_lt_of_le y.toNat_lt
+      (Nat.pow_le_pow_right (by decide : 0 < 2) (by omega)))
+  have h1 : k.toNat + (k.toNat + i) = k.toNat + k.toNat + i := by omega
+  have h2 : k.toNat + (k.toNat + k.toNat + i) = k.toNat + (k.toNat + (k.toNat + i)) := by omega
+  have h3 : k.toNat + (k.toNat + k.toNat + (k.toNat + i)) =
+      k.toNat + (k.toNat + (k.toNat + (k.toNat + i))) := by omega
+  have h4 : k.toNat + k.toNat + (k.toNat + i) = k.toNat + (k.toNat + (k.toNat + i)) := by omega
+  rw [h1, h2, h3, h4, hGe3, hGe4]
+  cases y.toNat.testBit i <;>
+    cases y.toNat.testBit (k.toNat + i) <;>
+    cases y.toNat.testBit (k.toNat + k.toNat + i) <;> rfl
+
+private def mix64Inv (y : UInt64) : UInt64 :=
+  let z2 := invXorShift 31 y
+  let z1x := z2 * 0x319642b2d24d8ec3
+  let z1 := invXorShift 27 z1x
+  let z0x := z1 * 0x96de1b173f119089
+  let z0 := invXorShift 30 z0x
+  z0 - 0x9e3779b97f4a7c15
+
+private theorem splitMix64_mix64Inv (y : UInt64) : splitMix64 (mix64Inv y) = y := by
+  unfold splitMix64 mix64Inv
+  dsimp only
+  rw [UInt64.sub_add_cancel,
+    xorShift_invXorShift 30 (by decide) (by decide),
+    UInt64.mul_assoc,
+    show (0x96de1b173f119089 : UInt64) * 0xbf58476d1ce4e5b9 = 1 from rfl,
+    UInt64.mul_one,
+    xorShift_invXorShift 27 (by decide) (by decide),
+    UInt64.mul_assoc,
+    show (0x319642b2d24d8ec3 : UInt64) * 0x94d049bb133111eb = 1 from rfl,
+    UInt64.mul_one,
+    xorShift_invXorShift 31 (by decide) (by decide)]
+
+theorem tokenHash_surjective (val target : UInt64) :
+    ∃ ch : UInt64,
+      tokenHash ⟨ch, val⟩ = target ∧ Acorn.R2A2Cap.tokenHash ⟨ch, val⟩ = target := by
+  let salt := splitMix64 (val + 0x517cc1b727220a95)
+  have hCancel : (mix64Inv target ^^^ salt) ^^^ salt = mix64Inv target := by
+    apply UInt64.toNat_inj.mp
+    apply Nat.eq_of_testBit_eq; intro i
+    rw [UInt64.toNat_xor, UInt64.toNat_xor, Nat.testBit_xor, Nat.testBit_xor]
+    cases (mix64Inv target).toNat.testBit i <;> cases salt.toNat.testBit i <;> rfl
+  refine ⟨mix64Inv target ^^^ salt, ?_, ?_⟩
+  · unfold tokenHash
+    change splitMix64 ((mix64Inv target ^^^ salt) ^^^ salt) = target
+    rw [hCancel, splitMix64_mix64Inv]
+  · rw [← tokenHash_eq_r2a2Cap]
+    unfold tokenHash
+    change splitMix64 ((mix64Inv target ^^^ salt) ^^^ salt) = target
+    rw [hCancel, splitMix64_mix64Inv]
+
+theorem tokenContribution64_sameBucket_oppositeSign (word : Features.SensorWord)
+    (tokBuckets : Nat) (hPos : 0 < tokBuckets) (hDvd : tokBuckets ∣ 2 ^ 32) :
+    ∃ word' : Features.SensorWord,
+      tokenBucket tokBuckets hPos word' = tokenBucket tokBuckets hPos word ∧
+      (Acorn.R2A2Cap.tokenHash word').toNat % tokBuckets =
+        (Acorn.R2A2Cap.tokenHash word).toNat % tokBuckets ∧
+      tokenContribution64 word' = (tokenContribution64 word).negate ∧
+      Acorn.R2A2Cap.tokenContribution64 word' =
+        (Acorn.R2A2Cap.tokenContribution64 word).negate ∧
+      numerical64 (tokenContribution64 word') = -numerical64 (tokenContribution64 word) ∧
+      numerical64 (Acorn.R2A2Cap.tokenContribution64 word') =
+        -numerical64 (Acorn.R2A2Cap.tokenContribution64 word) ∧
+      numerical64 (tokenContribution64 word') ≠ numerical64 (tokenContribution64 word) := by
+  let h := tokenHash word
+  let target := h ^^^ ((1 : UInt64) <<< 32)
+  obtain ⟨ch', hHashV2, hHashR2⟩ := tokenHash_surjective word.value target
+  have hT := tokenContribution64OfHash_toggleSignBit h tokBuckets hDvd
+  refine ⟨⟨ch', word.value⟩, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  · apply Fin.ext
+    change (tokenHash ⟨ch', word.value⟩).toNat % tokBuckets =
+      (tokenHash word).toNat % tokBuckets
+    rw [hHashV2]; exact hT.1
+  · rw [hHashR2, ← tokenHash_eq_r2a2Cap]; exact hT.1
+  · unfold tokenContribution64; rw [hHashV2]; exact hT.2.1
+  · unfold Acorn.R2A2Cap.tokenContribution64
+    rw [hHashR2, ← tokenHash_eq_r2a2Cap]; exact hT.2.2.1
+  · unfold tokenContribution64; rw [hHashV2]; exact hT.2.2.2.2.2.1
+  · unfold Acorn.R2A2Cap.tokenContribution64; rw [hHashR2, ← tokenHash_eq_r2a2Cap]
+    exact hT.2.2.2.2.2.2.1
+  · unfold tokenContribution64; rw [hHashV2]; exact hT.2.2.2.2.2.2.2
+
+theorem tokenContribution64_sameBucket_sameSign_levelVaries (word : Features.SensorWord)
+    (k : Nat) (hkLo : 33 ≤ k) (hkHi : k ≤ 40)
+    (tokBuckets : Nat) (hPos : 0 < tokBuckets) (hDvd : tokBuckets ∣ 2 ^ 32) :
+    ∃ word' : Features.SensorWord,
+      tokenBucket tokBuckets hPos word' = tokenBucket tokBuckets hPos word ∧
+      (Acorn.R2A2Cap.tokenHash word').toNat % tokBuckets =
+        (Acorn.R2A2Cap.tokenHash word).toNat % tokBuckets ∧
+      ((tokenContribution64 word').bits &&& (0x8000000000000000 : UInt64)) =
+        ((tokenContribution64 word).bits &&& (0x8000000000000000 : UInt64)) ∧
+      ((Acorn.R2A2Cap.tokenContribution64 word').bits &&& (0x8000000000000000 : UInt64)) =
+        ((Acorn.R2A2Cap.tokenContribution64 word).bits &&& (0x8000000000000000 : UInt64)) ∧
+      (((tokenContribution64 word').bits >>> 44) &&& (0xff : UInt64)) ≠
+        (((tokenContribution64 word).bits >>> 44) &&& (0xff : UInt64)) ∧
+      (((Acorn.R2A2Cap.tokenContribution64 word').bits >>> 44) &&& (0xff : UInt64)) ≠
+        (((Acorn.R2A2Cap.tokenContribution64 word).bits >>> 44) &&& (0xff : UInt64)) ∧
+      |numerical64 (tokenContribution64 word')| ≠ |numerical64 (tokenContribution64 word)| ∧
+      |numerical64 (Acorn.R2A2Cap.tokenContribution64 word')| ≠
+        |numerical64 (Acorn.R2A2Cap.tokenContribution64 word)| := by
+  let h := tokenHash word
+  let target := h ^^^ ((1 : UInt64) <<< k.toUInt64)
+  obtain ⟨ch', hHashV2, hHashR2⟩ := tokenHash_surjective word.value target
+  have hT := tokenContribution64OfHash_toggleLevelBit h k hkLo hkHi tokBuckets hDvd
+  refine ⟨⟨ch', word.value⟩, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  · apply Fin.ext
+    change (tokenHash ⟨ch', word.value⟩).toNat % tokBuckets =
+      (tokenHash word).toNat % tokBuckets
+    rw [hHashV2]; exact hT.1
+  · rw [hHashR2, ← tokenHash_eq_r2a2Cap]; exact hT.1
+  · unfold tokenContribution64; rw [hHashV2]; exact hT.2.2.2.1
+  · rw [← tokenContribution64_eq_r2a2Cap, ← tokenContribution64_eq_r2a2Cap]
+    unfold tokenContribution64; rw [hHashV2]; exact hT.2.2.2.1
+  · unfold tokenContribution64; rw [hHashV2]; exact hT.2.2.2.2.2.1
+  · rw [← tokenContribution64_eq_r2a2Cap, ← tokenContribution64_eq_r2a2Cap]
+    unfold tokenContribution64; rw [hHashV2]; exact hT.2.2.2.2.2.1
+  · unfold tokenContribution64; rw [hHashV2]; exact hT.2.2.2.2.2.2.1
+  · unfold Acorn.R2A2Cap.tokenContribution64; rw [hHashR2, ← tokenHash_eq_r2a2Cap]
+    exact hT.2.2.2.2.2.2.2
 
 theorem dotProduct64_single_nonzero {d : Nat} (row : Vector Acorn.DiagonalRtu.Finite32 d)
     (x : Vector Binary32 d) (b : Fin d)

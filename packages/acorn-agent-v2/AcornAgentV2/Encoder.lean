@@ -22,11 +22,13 @@ namespace Acorn.V2.Agent
     (word : Features.SensorWord) : Fin tokenBuckets :=
   ⟨(tokenHash word).toNat % tokenBuckets, Nat.mod_lt _ hPos⟩
 
-@[expose] def tokenContribution64 (word : Features.SensorWord) : Binary64 :=
-  let h := tokenHash word
-  let signBit := (h &&& 1) <<< 63
-  let levelBits := ((h >>> 1) &&& 0xff) <<< 44
+@[expose, inline] def tokenContribution64OfHash (h : UInt64) : Binary64 :=
+  let signBit := ((h >>> 32) &&& 1) <<< 63
+  let levelBits := ((h >>> 33) &&& 0xff) <<< 44
   ⟨signBit ||| 0x3fe0000000000000 ||| levelBits⟩
+
+@[expose] def tokenContribution64 (word : Features.SensorWord) : Binary64 :=
+  tokenContribution64OfHash (tokenHash word)
 
 @[expose] def narrowTanh64 (x : Binary64) : Acorn.Poly.UnitScalar :=
   Bounded32.project Acorn.Poly.unitSigned (Conversion.narrow (PortableTrig.tanhWide64 x))
