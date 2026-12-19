@@ -351,6 +351,58 @@ def processOwners : Array Name := #[`Acorn.Host.Checkpoint.IO, `Acorn.Host.Contr
   `Acorn.Host.Viewer.RunDirectory, `Acorn.Host.Viewer.ProcessOwner,
   `Acorn.Host.Telemetry.NativeResources, `Acorn.Host.Microduck.Transport, `NativeApp.Viewer]
 
+def viewerTelemetryOwner (owner : Name) : Bool :=
+  AcornArtifacts.nameIsPrefixOf `Acorn.Host.Viewer owner ||
+    AcornArtifacts.nameIsPrefixOf `Acorn.Host.Telemetry owner
+
+def viewerTelemetryFsPrefixes : List Name := [
+  `IO.FS,
+  `IO.Prim,
+  `IO.setAccessRights
+]
+
+def viewerTelemetryExplicitFsPrefixes : List Name := [
+  `IO.FS,
+  `IO.Prim.FS,
+  `IO.Prim.Handle,
+  `IO.setAccessRights,
+  `IO.Prim.setAccessRights
+]
+
+def viewerTelemetryAllowedFsNames : List Name := [
+  `IO.FS.Stream,
+  `IO.FS.Stream.read,
+  `IO.FS.Stream.putStr,
+  `IO.FS.Stream.flush,
+  `IO.FS.Stream.ofHandle,
+  `IO.FS.Handle,
+  `IO.FS.Handle.read,
+  `IO.FS.Metadata,
+  `IO.FS.Metadata.type
+]
+
+def viewerProcessOwnerExtraFsNames : List Name := [
+  `IO.FS.Handle.write,
+  `IO.FS.Handle.flush,
+  `IO.FS.Handle.putStr,
+  `IO.FS.Handle.putStrLn,
+  `IO.FS.Handle.truncate
+]
+
+def viewerProcessOwnerAllowedFsNames : List Name :=
+  viewerTelemetryAllowedFsNames ++ viewerProcessOwnerExtraFsNames
+
+def viewerTelemetryFsAllowed (owner dependency : Name) : Bool :=
+  if AcornArtifacts.nameEq owner `Acorn.Host.Viewer.RunDirectory then
+    true
+  else if hasPrefixIn viewerTelemetryFsPrefixes dependency then
+    if AcornArtifacts.nameEq owner `Acorn.Host.Viewer.ProcessOwner then
+      nameIn viewerProcessOwnerAllowedFsNames dependency
+    else
+      nameIn viewerTelemetryAllowedFsNames dependency
+  else
+    true
+
 def capabilityAllowed (owner dependencyOwner dependency : Name) : Bool :=
   if wireSandboxOwner owner then
     wireCapabilityAllowed dependencyOwner dependency
@@ -361,20 +413,8 @@ def capabilityAllowed (owner dependencyOwner dependency : Name) : Bool :=
   else if AcornArtifacts.nameEq owner `Acorn.Host.Viewer.ProcessOwner &&
       AcornArtifacts.nameIsPrefixOf `IO.Process.Child.kill dependency then false
   else if AcornArtifacts.nameIsPrefixOf `IO.Process dependency then nameIn processOwners.toList owner
-  else if (AcornArtifacts.nameIsPrefixOf `Acorn.Host.Viewer owner ||
-        AcornArtifacts.nameIsPrefixOf `Acorn.Host.Telemetry owner) &&
-      !AcornArtifacts.nameEq owner `Acorn.Host.Viewer.RunDirectory &&
-      hasPrefixIn [`IO.FS.writeFile, `IO.FS.writeBinFile, `IO.FS.createDir, `IO.FS.createDirAll,
-        `IO.FS.removeFile, `IO.FS.removeDir, `IO.FS.removeDirAll, `IO.FS.rename,
-        `IO.FS.renameIfNew,
-        `IO.FS.Handle.mk, `IO.FS.withFile, `IO.FS.createTempFile, `IO.FS.createTempDir,
-        `IO.setAccessRights] dependency then false
-  else if (AcornArtifacts.nameIsPrefixOf `Acorn.Host.Viewer owner ||
-        AcornArtifacts.nameIsPrefixOf `Acorn.Host.Telemetry owner) &&
-      hasPrefixIn [`IO.FS.Handle.write, `IO.FS.Handle.putStr, `IO.FS.Handle.putStrLn,
-        `IO.FS.Handle.truncate] dependency then
-    AcornArtifacts.nameEq owner `Acorn.Host.Viewer.RunDirectory ||
-      AcornArtifacts.nameEq owner `Acorn.Host.Viewer.ProcessOwner
+  else if viewerTelemetryOwner owner then
+    viewerTelemetryFsAllowed owner dependency
   else true
 
 def capabilityAllowedFor (ownerPkg? : Option Name)
@@ -1532,9 +1572,13 @@ def wireForbiddenPrefixes : List Name := [
   `IO.FS.removeDirAll,
   `IO.FS.rename,
   `IO.FS.renameIfNew,
+  `IO.FS.hardLink,
   `IO.FS.createTempFile,
   `IO.FS.createTempDir,
+  `IO.FS.withTempFile,
+  `IO.FS.withTempDir,
   `IO.setAccessRights,
+  `IO.Prim.setAccessRights,
   `IO.getEnv,
   `IO.monoNanosNow,
   `IO.monoMsNow,
@@ -3416,5 +3460,323 @@ private theorem hasCommentInSubstring_eq_true_iff (sub : Substring.Raw) :
     (min sub.stopPos.byteIdx sub.str.toByteArray.size) (Nat.min_le_right _ _)
     (min sub.stopPos.byteIdx sub.str.toByteArray.size - sub.startPos.byteIdx)
     sub.startPos.byteIdx (Nat.le_refl _)
+
+def viewerTelemetryForbiddenFsPrefixes : List Name := [
+  `IO.FS.writeFile,
+  `IO.FS.writeBinFile,
+  `IO.FS.createDir,
+  `IO.FS.createDirAll,
+  `IO.FS.removeFile,
+  `IO.FS.removeDir,
+  `IO.FS.removeDirAll,
+  `IO.FS.rename,
+  `IO.FS.renameIfNew,
+  `IO.FS.hardLink,
+  `IO.FS.Handle.mk,
+  `IO.FS.Handle.lock,
+  `IO.FS.Handle.tryLock,
+  `IO.FS.Handle.unlock,
+  `IO.FS.Handle.rewind,
+  `IO.FS.withFile,
+  `IO.FS.createTempFile,
+  `IO.FS.createTempDir,
+  `IO.FS.withTempFile,
+  `IO.FS.withTempDir,
+  `IO.setAccessRights,
+  `IO.Prim.FS,
+  `IO.Prim.Handle,
+  `IO.Prim.setAccessRights
+]
+
+private theorem viewerTelemetryOwner_not_wireSandbox (owner : Name)
+    (hVT : viewerTelemetryOwner owner = true) :
+    wireSandboxOwner owner = false := by
+  simp only [viewerTelemetryOwner, Bool.or_eq_true] at hVT
+  have hNotTr : wireTransportOwner owner = false := by
+    rcases hVT with hV | hT
+    · exact nameIsPrefixOf_disjoint `Acorn.Host.Viewer `Acorn.Host.Wire
+        (by decide) (by decide) owner hV
+    · exact nameIsPrefixOf_disjoint `Acorn.Host.Telemetry `Acorn.Host.Wire
+        (by decide) (by decide) owner hT
+  have hNotWA : AcornArtifacts.nameEq owner `Entry.WireAgent = false := by
+    rcases hVT with hV | hT
+    · exact nameEq_false_of_prefix `Acorn.Host.Viewer `Entry.WireAgent (by decide) owner hV
+    · exact nameEq_false_of_prefix `Acorn.Host.Telemetry `Entry.WireAgent (by decide) owner hT
+  simp [wireSandboxOwner, hNotTr, hNotWA]
+
+private theorem viewerTelemetryOwner_not_wireForever (owner : Name)
+    (hVT : viewerTelemetryOwner owner = true) :
+    wireForeverOwner owner = false := by
+  simp only [viewerTelemetryOwner, Bool.or_eq_true] at hVT
+  have hNotEF : AcornArtifacts.nameEq owner `Entry.Forever = false := by
+    rcases hVT with hV | hT
+    · exact nameEq_false_of_prefix `Acorn.Host.Viewer `Entry.Forever (by decide) owner hV
+    · exact nameEq_false_of_prefix `Acorn.Host.Telemetry `Entry.Forever (by decide) owner hT
+  have hNotHF : AcornArtifacts.nameEq owner `Acorn.Host.Forever = false := by
+    rcases hVT with hV | hT
+    · exact nameEq_false_of_prefix `Acorn.Host.Viewer `Acorn.Host.Forever (by decide) owner hV
+    · exact nameEq_false_of_prefix `Acorn.Host.Telemetry `Acorn.Host.Forever (by decide) owner hT
+  simp [wireForeverOwner, hNotEF, hNotHF]
+
+private theorem viewerTelemetryOwner_not_pure (owner : Name)
+    (hVT : viewerTelemetryOwner owner = true) :
+    (learned owner || worldIndependent owner || isCandidateModule owner) = false := by
+  have hHost : AcornArtifacts.nameIsPrefixOf `Acorn.Host owner = true := by
+    simp only [viewerTelemetryOwner, Bool.or_eq_true] at hVT
+    rcases hVT with hV | hT
+    · exact nameIsPrefixOf_trans `Acorn.Host `Acorn.Host.Viewer owner (by decide) hV
+    · exact nameIsPrefixOf_trans `Acorn.Host `Acorn.Host.Telemetry owner (by decide) hT
+  have hNotLearned : learned owner = false := by
+    simp [learned, quarantined, hHost]
+  have hNotWI : worldIndependent owner = false := by
+    have hNo := nameIsPrefixOf_disjoint `Acorn.Host `Acorn.Handcrafted
+      (by decide) (by decide) owner hHost
+    simp [worldIndependent, hNo]
+  have hNotCand : isCandidateModule owner = false := by
+    cases hC : isCandidateModule owner with
+    | false => rfl
+    | true =>
+      rcases isCandidateModule_prefix owner hC with h1 | h2 | h3
+      · have hNo := nameIsPrefixOf_disjoint `Acorn.Host `AcornCandidate
+          (by decide) (by decide) owner hHost
+        rw [hNo] at h1; contradiction
+      · have hNo := nameIsPrefixOf_disjoint `Acorn.Host `Acorn.Candidate
+          (by decide) (by decide) owner hHost
+        rw [hNo] at h2; contradiction
+      · have hNo := nameIsPrefixOf_disjoint `Acorn.Host `AcornAgentV2
+          (by decide) (by decide) owner hHost
+        rw [hNo] at h3; contradiction
+  simp [hNotLearned, hNotWI, hNotCand]
+
+private theorem viewerTelemetryFsPrefixes_not_process (dependency : Name)
+    (hFs : hasPrefixIn viewerTelemetryFsPrefixes dependency = true) :
+    AcornArtifacts.nameIsPrefixOf `IO.Process dependency = false := by
+  obtain ⟨p, hpMem, hpPref⟩ := (hasPrefixIn_iff viewerTelemetryFsPrefixes dependency).mp hFs
+  simp only [viewerTelemetryFsPrefixes, List.mem_cons, List.not_mem_nil, or_false] at hpMem
+  rcases hpMem with rfl | rfl | rfl
+  · exact nameIsPrefixOf_disjoint `IO.FS `IO.Process (by decide) (by decide) dependency hpPref
+  · exact nameIsPrefixOf_disjoint `IO.Prim `IO.Process (by decide) (by decide) dependency hpPref
+  · exact nameIsPrefixOf_disjoint `IO.setAccessRights `IO.Process (by decide) (by decide) dependency hpPref
+
+private theorem viewerTelemetryExplicitFsPrefixes_sub (dependency : Name)
+    (hExp : hasPrefixIn viewerTelemetryExplicitFsPrefixes dependency = true) :
+    hasPrefixIn viewerTelemetryFsPrefixes dependency = true := by
+  obtain ⟨p, hpMem, hpPref⟩ := (hasPrefixIn_iff viewerTelemetryExplicitFsPrefixes dependency).mp hExp
+  have hAll : viewerTelemetryExplicitFsPrefixes.all (hasPrefixIn viewerTelemetryFsPrefixes) = true := by
+    decide
+  obtain ⟨q, hqMem, hqPref⟩ := (hasPrefixIn_iff viewerTelemetryFsPrefixes p).mp
+    (List.all_eq_true.mp hAll p hpMem)
+  exact (hasPrefixIn_iff viewerTelemetryFsPrefixes dependency).mpr
+    ⟨q, hqMem, nameIsPrefixOf_trans q p dependency hqPref hpPref⟩
+
+private theorem viewerTelemetryForbiddenFsPrefixes_sub (dependency : Name)
+    (hForb : hasPrefixIn viewerTelemetryForbiddenFsPrefixes dependency = true) :
+    hasPrefixIn viewerTelemetryFsPrefixes dependency = true := by
+  obtain ⟨p, hpMem, hpPref⟩ := (hasPrefixIn_iff viewerTelemetryForbiddenFsPrefixes dependency).mp hForb
+  have hAll : viewerTelemetryForbiddenFsPrefixes.all (hasPrefixIn viewerTelemetryFsPrefixes) = true := by
+    decide
+  obtain ⟨q, hqMem, hqPref⟩ := (hasPrefixIn_iff viewerTelemetryFsPrefixes p).mp
+    (List.all_eq_true.mp hAll p hpMem)
+  exact (hasPrefixIn_iff viewerTelemetryFsPrefixes dependency).mpr
+    ⟨q, hqMem, nameIsPrefixOf_trans q p dependency hqPref hpPref⟩
+
+private theorem viewerTelemetryFsPrefixes_restricted (dependencyOwner dependency : Name)
+    (hFs : hasPrefixIn viewerTelemetryFsPrefixes dependency = true) :
+    isRestrictedCapability dependencyOwner dependency = true := by
+  obtain ⟨p, hpMem, hpPref⟩ := (hasPrefixIn_iff viewerTelemetryFsPrefixes dependency).mp hFs
+  have hAll : viewerTelemetryFsPrefixes.all (hasPrefixIn restrictedCapabilityNamePrefixes) = true := by
+    decide
+  obtain ⟨q, hqMem, hqPref⟩ := (hasPrefixIn_iff restrictedCapabilityNamePrefixes p).mp
+    (List.all_eq_true.mp hAll p hpMem)
+  have hName : hasPrefixIn restrictedCapabilityNamePrefixes dependency = true :=
+    (hasPrefixIn_iff restrictedCapabilityNamePrefixes dependency).mpr
+      ⟨q, hqMem, nameIsPrefixOf_trans q p dependency hqPref hpPref⟩
+  simp [isRestrictedCapability, hName]
+
+private theorem capabilityAllowed_viewerTelemetry_fs_eq (owner dependencyOwner dependency : Name)
+    (hVT : viewerTelemetryOwner owner = true)
+    (hFs : hasPrefixIn viewerTelemetryFsPrefixes dependency = true) :
+    capabilityAllowed owner dependencyOwner dependency = viewerTelemetryFsAllowed owner dependency := by
+  have hNotSandbox := viewerTelemetryOwner_not_wireSandbox owner hVT
+  have hNotForever := viewerTelemetryOwner_not_wireForever owner hVT
+  have hNotPure := viewerTelemetryOwner_not_pure owner hVT
+  have hNotProc := viewerTelemetryFsPrefixes_not_process dependency hFs
+  have hNotKill : AcornArtifacts.nameIsPrefixOf `IO.Process.Child.kill dependency = false := by
+    cases hK : AcornArtifacts.nameIsPrefixOf `IO.Process.Child.kill dependency with
+    | false => rfl
+    | true =>
+      have hP := nameIsPrefixOf_trans `IO.Process `IO.Process.Child.kill dependency (by decide) hK
+      rw [hNotProc] at hP
+      contradiction
+  unfold capabilityAllowed
+  simp [hNotSandbox, hNotForever, hNotPure, hNotKill, hNotProc, hVT]
+
+private theorem capabilityAllowed_viewerTelemetry_nonRunDir_closed
+    (owner dependencyOwner dependency : Name)
+    (hVT : viewerTelemetryOwner owner = true)
+    (hNotRunDir : owner ≠ `Acorn.Host.Viewer.RunDirectory)
+    (hFs : hasPrefixIn viewerTelemetryFsPrefixes dependency = true)
+    (hAllow : capabilityAllowed owner dependencyOwner dependency = true) :
+    (owner = `Acorn.Host.Viewer.ProcessOwner ∧
+      nameIn viewerProcessOwnerAllowedFsNames dependency = true) ∨
+      (owner ≠ `Acorn.Host.Viewer.ProcessOwner ∧
+        nameIn viewerTelemetryAllowedFsNames dependency = true) := by
+  rw [capabilityAllowed_viewerTelemetry_fs_eq owner dependencyOwner dependency hVT hFs] at hAllow
+  have hNeRD : AcornArtifacts.nameEq owner `Acorn.Host.Viewer.RunDirectory = false := by
+    cases h : AcornArtifacts.nameEq owner `Acorn.Host.Viewer.RunDirectory with
+    | false => rfl
+    | true => exact absurd ((nameEq_iff owner `Acorn.Host.Viewer.RunDirectory).mp h) hNotRunDir
+  unfold viewerTelemetryFsAllowed at hAllow
+  simp only [hNeRD, Bool.false_eq_true, ↓reduceIte, hFs] at hAllow
+  cases hPO : AcornArtifacts.nameEq owner `Acorn.Host.Viewer.ProcessOwner with
+  | true =>
+    simp only [hPO, ↓reduceIte] at hAllow
+    exact Or.inl ⟨(nameEq_iff owner `Acorn.Host.Viewer.ProcessOwner).mp hPO, hAllow⟩
+  | false =>
+    simp only [hPO, Bool.false_eq_true, ↓reduceIte] at hAllow
+    refine Or.inr ⟨?_, hAllow⟩
+    intro hEq
+    have hT := (nameEq_iff owner `Acorn.Host.Viewer.ProcessOwner).mpr hEq
+    rw [hT] at hPO
+    contradiction
+
+private theorem capabilityAllowed_viewerTelemetry_nonRunDir_explicit_closed
+    (owner dependencyOwner dependency : Name)
+    (hVT : viewerTelemetryOwner owner = true)
+    (hNotRunDir : owner ≠ `Acorn.Host.Viewer.RunDirectory)
+    (hExp : hasPrefixIn viewerTelemetryExplicitFsPrefixes dependency = true)
+    (hAllow : capabilityAllowed owner dependencyOwner dependency = true) :
+    (owner = `Acorn.Host.Viewer.ProcessOwner ∧
+      nameIn viewerProcessOwnerAllowedFsNames dependency = true) ∨
+      (owner ≠ `Acorn.Host.Viewer.ProcessOwner ∧
+        nameIn viewerTelemetryAllowedFsNames dependency = true) :=
+  capabilityAllowed_viewerTelemetry_nonRunDir_closed owner dependencyOwner dependency
+    hVT hNotRunDir (viewerTelemetryExplicitFsPrefixes_sub dependency hExp) hAllow
+
+private theorem capabilityAllowed_viewerTelemetry_nonProcessOwner_closed
+    (owner dependencyOwner dependency : Name)
+    (hVT : viewerTelemetryOwner owner = true)
+    (hNotRunDir : owner ≠ `Acorn.Host.Viewer.RunDirectory)
+    (hNotProcOwner : owner ≠ `Acorn.Host.Viewer.ProcessOwner)
+    (hFs : hasPrefixIn viewerTelemetryFsPrefixes dependency = true)
+    (hAllow : capabilityAllowed owner dependencyOwner dependency = true) :
+    nameIn viewerTelemetryAllowedFsNames dependency = true := by
+  rcases capabilityAllowed_viewerTelemetry_nonRunDir_closed
+      owner dependencyOwner dependency hVT hNotRunDir hFs hAllow with ⟨hEq, _⟩ | ⟨_, hIn⟩
+  · exact absurd hEq hNotProcOwner
+  · exact hIn
+
+private theorem capabilityAllowed_viewerTelemetry_nonRunDir_forbids_mutations
+    (owner dependencyOwner dependency : Name)
+    (hVT : viewerTelemetryOwner owner = true)
+    (hNotRunDir : owner ≠ `Acorn.Host.Viewer.RunDirectory)
+    (hForb : hasPrefixIn viewerTelemetryForbiddenFsPrefixes dependency = true) :
+    capabilityAllowed owner dependencyOwner dependency = false := by
+  have hFs := viewerTelemetryForbiddenFsPrefixes_sub dependency hForb
+  rw [capabilityAllowed_viewerTelemetry_fs_eq owner dependencyOwner dependency hVT hFs]
+  have hNeRD : AcornArtifacts.nameEq owner `Acorn.Host.Viewer.RunDirectory = false := by
+    cases h : AcornArtifacts.nameEq owner `Acorn.Host.Viewer.RunDirectory with
+    | false => rfl
+    | true => exact absurd ((nameEq_iff owner `Acorn.Host.Viewer.RunDirectory).mp h) hNotRunDir
+  have hNoAllowed : nameIn viewerTelemetryAllowedFsNames dependency = false := by
+    cases hIn : nameIn viewerTelemetryAllowedFsNames dependency with
+    | false => rfl
+    | true =>
+      have hNo := nameIn_all
+        (by decide : viewerTelemetryAllowedFsNames.all
+          (fun n => !hasPrefixIn viewerTelemetryForbiddenFsPrefixes n) = true)
+        dependency hIn
+      simp [hForb] at hNo
+  have hNoProcAllowed : nameIn viewerProcessOwnerAllowedFsNames dependency = false := by
+    cases hIn : nameIn viewerProcessOwnerAllowedFsNames dependency with
+    | false => rfl
+    | true =>
+      have hNo := nameIn_all
+        (by decide : viewerProcessOwnerAllowedFsNames.all
+          (fun n => !hasPrefixIn viewerTelemetryForbiddenFsPrefixes n) = true)
+        dependency hIn
+      simp [hForb] at hNo
+  unfold viewerTelemetryFsAllowed
+  simp only [hNeRD, Bool.false_eq_true, ↓reduceIte, hFs]
+  split <;> assumption
+
+private theorem capabilityAllowed_viewerTelemetry_nonProcessOwner_forbids_handleWrites
+    (owner dependencyOwner dependency : Name)
+    (hVT : viewerTelemetryOwner owner = true)
+    (hNotRunDir : owner ≠ `Acorn.Host.Viewer.RunDirectory)
+    (hNotProcOwner : owner ≠ `Acorn.Host.Viewer.ProcessOwner)
+    (hWrite : hasPrefixIn viewerProcessOwnerExtraFsNames dependency = true) :
+    capabilityAllowed owner dependencyOwner dependency = false := by
+  have hFs : hasPrefixIn viewerTelemetryFsPrefixes dependency = true := by
+    obtain ⟨p, hpMem, hpPref⟩ := (hasPrefixIn_iff viewerProcessOwnerExtraFsNames dependency).mp hWrite
+    have hAll : viewerProcessOwnerExtraFsNames.all (hasPrefixIn viewerTelemetryFsPrefixes) = true := by
+      decide
+    obtain ⟨q, hqMem, hqPref⟩ := (hasPrefixIn_iff viewerTelemetryFsPrefixes p).mp
+      (List.all_eq_true.mp hAll p hpMem)
+    exact (hasPrefixIn_iff viewerTelemetryFsPrefixes dependency).mpr
+      ⟨q, hqMem, nameIsPrefixOf_trans q p dependency hqPref hpPref⟩
+  cases hAllow : capabilityAllowed owner dependencyOwner dependency with
+  | false => rfl
+  | true =>
+    have hIn := capabilityAllowed_viewerTelemetry_nonProcessOwner_closed
+      owner dependencyOwner dependency hVT hNotRunDir hNotProcOwner hFs hAllow
+    have hNo := nameIn_all
+      (by decide : viewerTelemetryAllowedFsNames.all
+        (fun n => !hasPrefixIn viewerProcessOwnerExtraFsNames n) = true)
+      dependency hIn
+    simp [hWrite] at hNo
+
+private theorem capabilityAllowedFor_viewerTelemetry_nonRunDir_closed
+    (ownerPkg? : Option Name) (owner dependencyOwner dependency : Name)
+    (hVT : viewerTelemetryOwner owner = true)
+    (hNotRunDir : owner ≠ `Acorn.Host.Viewer.RunDirectory)
+    (hFs : hasPrefixIn viewerTelemetryFsPrefixes dependency = true)
+    (hAllow : capabilityAllowedFor ownerPkg? owner dependencyOwner dependency = true) :
+    (owner = `Acorn.Host.Viewer.ProcessOwner ∧
+      nameIn viewerProcessOwnerAllowedFsNames dependency = true) ∨
+      (owner ≠ `Acorn.Host.Viewer.ProcessOwner ∧
+        nameIn viewerTelemetryAllowedFsNames dependency = true) := by
+  unfold capabilityAllowedFor at hAllow
+  split at hAllow
+  · rename_i tier _
+    cases hPure : isPureTier tier with
+    | true =>
+      simp only [hPure, ↓reduceIte, pureCapabilityAllowed, Bool.not_eq_true'] at hAllow
+      rw [viewerTelemetryFsPrefixes_restricted dependencyOwner dependency hFs] at hAllow
+      contradiction
+    | false =>
+      simp only [hPure, Bool.false_eq_true, ↓reduceIte] at hAllow
+      exact capabilityAllowed_viewerTelemetry_nonRunDir_closed
+        owner dependencyOwner dependency hVT hNotRunDir hFs hAllow
+  · exact capabilityAllowed_viewerTelemetry_nonRunDir_closed
+      owner dependencyOwner dependency hVT hNotRunDir hFs hAllow
+
+private theorem selfCheck_viewer_telemetry_fs_allowlist :
+    ([`Acorn.Host.Viewer.HttpServer, `Acorn.Host.Telemetry.CoreTelemetry,
+      `Acorn.Host.Viewer.ProcessOwner, `Acorn.Host.Viewer.RunDirectory.Sub].all (fun owner =>
+      [`IO.FS.renameIfNew, `IO.FS.hardLink, `IO.FS.withTempFile, `IO.FS.withTempDir,
+        `IO.Prim.setAccessRights, `IO.Prim.FS.write, `IO.Prim.Handle.mk, `IO.setAccessRights,
+        `IO.FS.Handle.mk, `IO.FS.Handle.lock, `IO.FS.readFile, `IO.FS.realPath,
+        `IO.FS.Stream.ofBuffer, `IO.FS.withIsolatedStreams].all (fun dep =>
+        !capabilityAllowed owner `Init.System.IO dep))) = true ∧
+    ([`Acorn.Host.Viewer.HttpServer, `Acorn.Host.Viewer.MapCodec,
+      `Acorn.Host.Telemetry.CoreTelemetry].all (fun owner =>
+      viewerProcessOwnerExtraFsNames.all (fun dep =>
+        !capabilityAllowed owner `Init.System.IO dep))) = true ∧
+    ([`Acorn.Host.Viewer.ProcessOwner, `Acorn.Host.Viewer.RunDirectory].all (fun owner =>
+      viewerProcessOwnerExtraFsNames.all (fun dep =>
+        capabilityAllowed owner `Init.System.IO dep))) = true ∧
+    ([`Acorn.Host.Telemetry.CoreTelemetry, `Acorn.Host.Telemetry.Line,
+      `Acorn.Host.Viewer.MapCodec, `Acorn.Host.Viewer.PipePump,
+      `Acorn.Host.Viewer.ProcessOwner].all (fun owner =>
+      viewerTelemetryAllowedFsNames.all (fun dep =>
+        capabilityAllowed owner `Init.System.IO dep))) = true ∧
+    ([`IO.FS.renameIfNew, `IO.FS.hardLink, `IO.FS.withTempFile, `IO.FS.withTempDir,
+      `IO.Prim.setAccessRights, `IO.setAccessRights, `IO.FS.Handle.mk].all (fun dep =>
+      capabilityAllowed `Acorn.Host.Viewer.RunDirectory `Init.System.IO dep)) = true ∧
+    ([`IO.FS.renameIfNew, `IO.FS.hardLink, `IO.FS.withTempFile, `IO.FS.withTempDir,
+      `IO.Prim.setAccessRights].all (fun dep =>
+      !wireClosureCapabilityAllowed `Acorn.Host.Wire.Transport `Init.System.IO dep)) = true := by
+  decide
 
 end AcornBoundaryAudit
