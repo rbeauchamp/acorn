@@ -1,7 +1,10 @@
 name: PR title
-# Runs automatically on pull request title updates and when started by hand.
+# Runs automatically on pull request title/body updates and when started by hand.
 # A pull request's title becomes the squash commit header on main and must match
-# Conventional Commits (.no-mistakes.yaml sets no other title format).
+# Conventional Commits (.no-mistakes.yaml sets no other title format). On pull
+# request events, the body lint also rejects pre-CI placeholder claims and
+# ambiguous owner/coordinator attribution in narrative prose outside the
+# generated no-mistakes PR appendix before Referee review.
 on:
   pull_request:
     types: [opened, edited, reopened, synchronize]
@@ -14,8 +17,8 @@ on:
 permissions: {}
 jobs:
   pr-title:
-    # The squash merge uses the PR title as the commit header on main, so the
-    # title must be a Conventional Commits header. No repository checkout runs.
+    # The squash merge uses the PR title as the commit header on main and the PR
+    # body as its message. No repository checkout runs.
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -54,3 +57,155 @@ jobs:
           Example: fix(viewer): keep the stop control enabled after reconnect
           EOF
           exit 1
+      - name: Lint PR body for pre-CI placeholders and ambiguous attribution
+        # Runs only on pull_request events (workflow_dispatch stays title-only).
+        # The body reaches the script only through the environment; interpolating
+        # it into the script would let a PR body inject shell commands.
+        if: (success() || failure()) && github.event_name == 'pull_request'
+        env:
+          PULL_REQUEST_BODY: ${{ github.event.pull_request.body }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          body="${PULL_REQUEST_BODY:-}"
+          if [[ -z "$body" ]]; then
+            exit 0
+          fi
+          printf '%s\n' "$body" | LC_ALL=C awk '
+            function strip_inline_code(line,    n, i, out, ch, nxt, k, j, m, found) {
+              n = length(line)
+              i = 1
+              out = ""
+              while (i <= n) {
+                ch = substr(line, i, 1)
+                if (ch == "\\" && i < n) {
+                  nxt = substr(line, i + 1, 1)
+                  if (nxt == "\\" || nxt == "`") {
+                    out = out ch nxt
+                    i += 2
+                    continue
+                  }
+                }
+                if (ch == "`") {
+                  k = 0
+                  while (i + k <= n && substr(line, i + k, 1) == "`") {
+                    k++
+                  }
+                  j = i + k
+                  found = 0
+                  while (j <= n) {
+                    if (substr(line, j, 1) == "`") {
+                      m = 0
+                      while (j + m <= n && substr(line, j + m, 1) == "`") {
+                        m++
+                      }
+                      if (m == k) {
+                        found = j + m
+                        break
+                      }
+                      j += m
+                    } else {
+                      j++
+                    }
+                  }
+                  if (found > 0) {
+                    out = out "\037"
+                    i = found
+                  } else {
+                    out = out substr(line, i, k)
+                    i += k
+                  }
+                } else {
+                  out = out ch
+                  i++
+                }
+              }
+              return out
+            }
+            BEGIN {
+              phrases[1] = "hosted ci is pending"
+              hints[1] = "Record exact-head ./scripts/gate.sh results without speculating on pending hosted CI; wrap literal rule mentions in backticks."
+              phrases[2] = "hosted ci (pending)"
+              hints[2] = "Record exact-head ./scripts/gate.sh results without speculating on pending hosted CI; wrap literal rule mentions in backticks."
+              phrases[3] = "hosted ci has not run yet"
+              hints[3] = "Record exact-head ./scripts/gate.sh results without speculating on pending hosted CI; wrap literal rule mentions in backticks."
+              phrases[4] = "owner/coordinator"
+              hints[4] = "Distinguish delegated autonomous authority under ADR-0013 from explicit human-owner confirmation; wrap literal rule mentions in backticks."
+              phrases[5] = "coordinator/owner"
+              hints[5] = "Distinguish delegated autonomous authority under ADR-0013 from explicit human-owner confirmation; wrap literal rule mentions in backticks."
+              n_phrases = 5
+              fence_char = ""
+              fence_len = 0
+              in_appendix = 0
+              appendix_ver = ""
+              failed = 0
+            }
+            {
+              line = $0
+              sub(/\r$/, "", line)
+              trimmed = line
+              sub(/[ \t]*$/, "", trimmed)
+              if (in_appendix) {
+                if (trimmed == "<!-- /no-mistakes-pr-appendix:" appendix_ver " -->") {
+                  in_appendix = 0
+                  appendix_ver = ""
+                }
+                next
+              }
+              lead = 0
+              while (lead < 4 && substr(line, lead + 1, 1) == " ") {
+                lead++
+              }
+              rest = substr(line, lead + 1)
+              if (fence_char != "") {
+                if (lead <= 3 && substr(rest, 1, 1) == fence_char) {
+                  n = 0
+                  while (substr(rest, n + 1, 1) == fence_char) {
+                    n++
+                  }
+                  tail = substr(rest, n + 1)
+                  if (n >= fence_len && tail ~ /^[ \t]*$/) {
+                    fence_char = ""
+                    fence_len = 0
+                  }
+                }
+                next
+              }
+              if (trimmed ~ /^<!-- no-mistakes-pr-appendix:v[0-9]+([ \t].*)?-->$/ &&
+                  index(trimmed, "-->") == length(trimmed) - 2) {
+                ver = trimmed
+                sub(/^<!-- no-mistakes-pr-appendix:/, "", ver)
+                sub(/([ \t].*|-->)$/, "", ver)
+                in_appendix = 1
+                appendix_ver = ver
+                next
+              }
+              if (lead <= 3) {
+                first = substr(rest, 1, 1)
+                if (first == "`" || first == "~") {
+                  n = 0
+                  while (substr(rest, n + 1, 1) == first) {
+                    n++
+                  }
+                  tail = substr(rest, n + 1)
+                  if (n >= 3 && (first == "~" || index(tail, "`") == 0)) {
+                    fence_char = first
+                    fence_len = n
+                    next
+                  }
+                }
+              }
+              prose = strip_inline_code(line)
+              norm = tolower(prose)
+              gsub(/[ \t]+/, " ", norm)
+              for (p = 1; p <= n_phrases; p++) {
+                if (index(norm, phrases[p]) > 0) {
+                  printf "::error::PR body line %d contains forbidden phrase \"%s\". %s\n", NR, phrases[p], hints[p]
+                  failed = 1
+                }
+              }
+            }
+            END {
+              exit (failed ? 1 : 0)
+            }
+          '

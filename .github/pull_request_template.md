@@ -7,7 +7,7 @@
 <!-- What the change must keep true, and how that is known. Fill each line below; write "none" where a line does not apply, and say why. For a challenge pull request, name the challenge issue (`Closes #<id>.`), confirm that its frozen theorem or decision contract is unchanged and only the challenge's listed files are touched, credit the human contributor and any AI agent or model, and paste the result of running `./scripts/gate.sh` on the exact pull request head. -->
 
 - Challenge and credit: <!-- for a challenge pull request, `Closes #<id>.`, the frozen theorem, algorithm requirement or contract established, for a challenge with registered targets that each registered target has its entry in the record of proved targets (`lean/AcornVerif/Landings.lean`), the touched files, and credit for the human contributor and any AI agent or model (`Agent: <name>` on its own line); write "none (not a challenge pull request)" otherwise -->
-- Gate result: <!-- the `./scripts/gate.sh` result on the exact pull request head: paste its `gate:` lines, the last of which begins `gate: every merge check passed` when every check passes, here or in a fenced block below -->
+- Gate result: <!-- record the exact-head `./scripts/gate.sh` output (paste its `gate:` lines, the last of which begins `gate: every merge check passed` when every check passes, here or in a fenced block below) without pre-CI pending speculation (phrases such as `hosted ci is pending`, `hosted ci (pending)`, and `hosted ci has not run yet` are rejected by `.github/workflows/pr-title.yml`); append observed hosted CI deltas after CI completes when required by an issue -->
 - Computations on the agent: <!-- every computation made on the agent or on one of its learners in preparing this change, by any means (the binary, evaluation inside Lean, a re-implementation in any language): for each, what was computed, by what means and what it showed; for one that stepped the agent or a learner over one or more percepts, by any means, also the theorem of this change that checks its value, or that it was a run and under what authorization (CONTRIBUTING.md, "What counts as a run"); write "none" when none was made -->
 - Mission properties: <!-- the properties of the project's purpose that this change depends on or affects, each stated so a reader could tell when it fails -->
 - Formal claims: <!-- the proofs, types and checks in the code that express those properties, each named so a reader can find it; say so plainly when the change adds none -->
@@ -17,7 +17,7 @@
 
 # Decisions
 
-<!-- One line for each choice the author made where another option was reasonable: the choice and its reason, so a later reader can see it and reverse it. -->
+<!-- One line for each choice the author made where another option was reasonable: the choice and its reason, so a later reader can see it and reverse it. Distinguish delegated autonomous authority under `ADR-0013` from explicit human-owner confirmation, and never attribute a choice to `owner/coordinator` or `coordinator/owner` (rejected by `.github/workflows/pr-title.yml`). -->
 
 # Accepted risk
 
