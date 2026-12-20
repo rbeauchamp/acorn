@@ -12,7 +12,7 @@ Follow the single-source [documentation map](README.md#documentation-map): keep 
 
 Keep all sections of `.github/pull_request_template.md` in every PR description, explain intended behavior, owners, and assumptions, and provision pinned dependencies once with `./scripts/gate.sh provision` on `Darwin-arm64`/`Linux-x86_64` (manual setup in [platform setup](docs/verification.md#platform-setup) elsewhere). Run `./scripts/gate.sh` (which runs `./scripts/verify.sh`, `./scripts/regula.sh`, `lean-intent`, `frame-check`, `no-comments`, and `acorn-gates codeowners-touched`)—plus `./scripts/verify-host-apps.sh` when touching host-app/tooling trigger paths—and report exact results and material limits. GitHub runs the same gate on every PR push ([verification](docs/verification.md#build-and-source-inventory)).
 
-PRs squash-merge, so the PR title becomes the commit header on `main` and the PR body its message. Use [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/) (`type(scope)!: summary`, enforced by `.github/workflows/pr-title.yml`) and [Semantic Versioning](https://semver.org/).
+PRs squash-merge, so the PR title becomes the commit header on `main` and the PR body its message. Use [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/) (`type(scope)!: summary`) and [Semantic Versioning](https://semver.org/); `.github/workflows/pr-title.yml` enforces the title format and, on pull requests, also lints narrative prose in the PR body outside fenced code blocks, inline code spans, and the generated `no-mistakes` appendix against pre-CI pending speculation and ambiguous attribution (see `.github/pull_request_template.md`).
 
 ## Review protocol
 
