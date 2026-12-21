@@ -1,0 +1,186 @@
+{
+  "schema_version": 1,
+  "study_id": "v2-3-post662-band2-diagnostic",
+  "protocol_revision": 1,
+  "band": "band2_diagnostic",
+  "status": "pre_registered",
+  "agent_package": "acorn-agent-v2",
+  "subject_packages": [
+    "acorn-agent-v2",
+    "acorn-primitives"
+  ],
+  "evaluated_commit": "87ba24f8f5b2437fe67578c3243d2a67a4873a19",
+  "acceptance_standing": "none",
+  "owner_run_authorization": "refereed",
+  "protocol_file": "docs/studies/v2-3-post662-band2-diagnostic/protocol.md",
+  "seeds_file": "docs/studies/v2-3-post662-band2-diagnostic/seeds.txt",
+  "seed_count": 20,
+  "compute_budget": {
+    "max_band2_core_hours": 25,
+    "max_band2_wall_hours": 4
+  },
+  "planned_run_counts": {
+    "v2_full_runs": 100,
+    "suite_a_uniform_random_runs": 20,
+    "cslu_tcb_parity_smoke_pairs": 5,
+    "cslu_tcb_parity_smoke_steps_per_pair": 1000,
+    "total_full_runs": 120,
+    "live_v0_runs": 0,
+    "full_horizon_cslu_runs": 0
+  },
+  "retired_live_comparators": [
+    {
+      "id": "v0",
+      "reason": "Retired per #657 Horizon 1 after completing the 120-seed 6-study historical archive (85.7% to 89.5% of Cycle 2/3 compute); cited strictly as an unpaired descriptive historical reference"
+    },
+    {
+      "id": "cslu_full_horizon",
+      "reason": "Retired per #659 Lens 3 because AcornVerif.V2.AgentV2Core.v2WireFactory_trace_eq_cslu proves exact bit-for-bit trace equivalence universally; replaced by a 5 x 1,000-step compiler-TCB parity smoke check"
+    },
+    {
+      "id": "suite_b_sampled_chance_arms",
+      "reason": "Retired per #659 Lens 3; B1, B2, B3, and B4 uniform-random and constant-action baselines replaced by exact closed-form / finite-DP / 136-state Markov expectations and non-asymptotic concentration bounds"
+    }
+  ],
+  "comparators": [
+    {
+      "id": "v2",
+      "role": "primary_candidate_subject",
+      "invocation": "wire-agent --agent v2",
+      "factory": "Acorn.V2.Agent.v2WireFactory",
+      "package": "acorn-agent-v2",
+      "experience_using": true,
+      "execution_mode": "full_20_seeds_5_suites"
+    },
+    {
+      "id": "cslu",
+      "role": "compiler_tcb_parity_smoke_check",
+      "invocation": "wire-agent --agent cslu",
+      "factory": "Acorn.Cslu.csluKernel.factory",
+      "package": "acorn-primitives",
+      "experience_using": true,
+      "execution_mode": "smoke_seed00_5_suites_1000_steps"
+    },
+    {
+      "id": "uniform-random-suite-a",
+      "role": "experience_free_random_suite_a_comparator",
+      "invocation": "off-repo-wire-peer --policy uniform-random",
+      "factory": "external",
+      "experience_using": false,
+      "execution_mode": "suite_a_only_20_seeds"
+    },
+    {
+      "id": "analytical-suite-b-chance",
+      "role": "closed_form_and_markov_chance_baselines",
+      "invocation": "analytical (zero live runs)",
+      "factory": "exact_derivation",
+      "experience_using": false,
+      "execution_mode": "zero_runs_exact_expectation_and_concentration_bounds"
+    }
+  ],
+  "suites": [
+    {
+      "id": "A-gridworld-repeated-visits",
+      "group": "Suite A",
+      "world_owner": "in-repo AcornWorlds (driven via off-repo wire-host bridge)",
+      "wire_interface": "Acorn.Host.gridWireInterface",
+      "adapter": "Acorn.Host.gridAdapterWithReward",
+      "max_steps_per_seed": 136000,
+      "probed_targets": [
+        "post-#662 bit-decoupled hashed observation encoding (tokenContribution64OfHash, 377 tokens -> 32 hashed buckets) and Lean v4.37.1 compilation in v2.3-or1-cslu vs. live Suite A uniform-random (deterministic constant-action reach_I = 0)",
+        "compiled latency, peak RSS, and 1,000-step seed-00 compiler-TCB parity smoke check against standalone cslu"
+      ]
+    },
+    {
+      "id": "B1-drifting-contextual-bandit",
+      "group": "Suite B",
+      "world_owner": "off-repo pure Lean 4 diagnostic wire-host driver",
+      "wire_interface": {
+        "max_actions": 8,
+        "max_tokens": 8,
+        "max_scalars": 4,
+        "signal_count": 0
+      },
+      "steps_per_seed": 100000,
+      "probed_targets": [
+        "OR-4 (#19 / #464) & post-#662 (#662): out-of-sample continual-plasticity non-regression of composed v2.3-or1-cslu (rho_plast >= 0.70, tau_half < 3,500) vs. exact Bernoulli(13/80) closed-form chance baseline and Hoeffding upper bound",
+        "1,000-step seed-00 compiler-TCB parity smoke check against standalone cslu"
+      ]
+    },
+    {
+      "id": "B2-delayed-cue-pomdp",
+      "group": "Suite B",
+      "world_owner": "off-repo pure Lean 4 diagnostic wire-host driver",
+      "wire_interface": {
+        "max_actions": 4,
+        "max_tokens": 6,
+        "max_scalars": 4,
+        "signal_count": 0
+      },
+      "steps_per_seed": 200000,
+      "probed_targets": [
+        "OR-1 (#17 / #464) & post-#662 (#662): out-of-sample delayed-cue memory clearance of composed v2.3-or1-cslu (acc_J >= 0.60, acc_J(12) >= 0.55, rho_plast >= 0.70) vs. exact finite-DP/Hoeffding chance baselines and unpaired 120-seed v0 historical archive",
+        "universal off-repo Lean 4 proof b2Percept_zero_cue_leakage (pos >= 1) plus fail-closed wire emitter guard and 1,000-step seed-00 compiler-TCB parity smoke check"
+      ]
+    },
+    {
+      "id": "B3-nonstationary-corridor-options",
+      "group": "Suite B",
+      "world_owner": "off-repo pure Lean 4 diagnostic wire-host driver",
+      "wire_interface": {
+        "max_actions": 6,
+        "max_tokens": 12,
+        "max_scalars": 4,
+        "signal_count": 0
+      },
+      "steps_per_seed": 500000,
+      "probed_targets": [
+        "OR-2 (#18) & OR-3 (#15): honest structural boundary baseline for post-#662 v2.3-or1-cslu with live decoupled DiagonalRtu and SmdpOptionPlanner seams vs. exact 136-state D2 Markov uniform-random rates, Poisson-martingale Azuma-Hoeffding bound, and deterministic constant-action 0.0",
+        "compiled latency, flat RSS stability over 500,000 steps, and 1,000-step seed-00 compiler-TCB parity smoke check"
+      ]
+    },
+    {
+      "id": "B4-capacity-revisiting-world",
+      "group": "Suite B",
+      "world_owner": "off-repo pure Lean 4 diagnostic wire-host driver",
+      "wire_interface": {
+        "max_actions": 8,
+        "max_tokens": 16,
+        "max_scalars": 4,
+        "signal_count": 0
+      },
+      "steps_per_seed": 1000000,
+      "probed_targets": [
+        "OR-4 (#19 / #464) & post-#662 (#662): million-step plasticity retention (Visit 3 clearance, rho_plast >= 0.70, tau_half < 3,500) vs. exact 2-state Markov 1/72 rate, Poisson-martingale Azuma-Hoeffding bounds, and deterministic constant-action 0.0",
+        "million-step compiled latency (<= 50 ms/step), flat RSS (RSS_100 / RSS_25 <= 2.0) under Lean v4.37.1, and 1,000-step seed-00 compiler-TCB parity smoke check"
+      ]
+    }
+  ],
+  "post_run_causal_autopsy": {
+    "tool": "rbeauchamp/hard-to-vary",
+    "mode": "EMPIRICAL",
+    "required": true,
+    "location": "strictly_outside_acorn_repository",
+    "acceptance_standing": "none",
+    "pre_bundled_under_adr_0009": true,
+    "max_runs": 120,
+    "max_batches": 2,
+    "max_cpu_hours": 4,
+    "seed_disjointness": "fresh_sha256_disjoint_from_all_tracked_studies_seeds",
+    "stream_allowlist": "adr_0009_decision_5_closed_positive_list",
+    "tracking_issue": "rbeauchamp/acorn#17",
+    "cross_linked_issue": "rbeauchamp/acorn#464",
+    "provenance_rule": "adr_0011_three_class_taxonomy",
+    "no_parameter_promotion_rule": "adr_0009_decision_3"
+  },
+  "stage2_isolation": {
+    "driver_location": "strictly_outside_acorn_repository",
+    "in_repo_test_harnesses": false,
+    "tests_as_evidence_policy": "forbid",
+    "arc_agi_3_included": false,
+    "microduck_included": false,
+    "blind_stage2_worlds_included": false,
+    "hyperparameter_tuning_allowed": false,
+    "negative_results_published_verbatim": true
+  }
+}
