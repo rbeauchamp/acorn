@@ -2646,6 +2646,16 @@ fetch_and_stage_mathlib_cone() {
     echo 'ci-packages: staged acorn-mathlib-cone lacks Mathlib.olean or ir/Mathlib.c; falling back to cold provision'
     return 1
   fi
+  local expected_lean_ver='' staged_olean_ver=''
+  if ! read_pinned_lean_version expected_lean_ver; then
+    echo 'ci-packages: failed to read lean/lean-toolchain version; falling back to cold provision'
+    return 1
+  fi
+  if ! read_olean_header_version "$stage_dir/lean/.lake/packages/mathlib/.lake/build/lib/lean/Mathlib.olean" staged_olean_ver ||
+     [[ "$staged_olean_ver" != "$expected_lean_ver" ]]; then
+    echo "ci-packages: staged acorn-mathlib-cone Mathlib.olean compiler version (${staged_olean_ver:-invalid}) does not match lean/lean-toolchain (${expected_lean_ver}); falling back to cold provision"
+    return 1
+  fi
 
   printf '%s\n' "$cur_tag" > "$out_tag_file"
   printf '%s\n' "$resolved_digest" > "$out_digest_file"
@@ -2718,7 +2728,7 @@ cmd_restore_mathlib_cone() {
     echo "ci-packages: $PIN_FILE not present; falling back to cold provision"
     return 0
   fi
-  if ! require_tools git awk sort openssl curl jq tar zstd find tee; then
+  if ! require_tools git awk sort openssl curl jq tar zstd find tee head od; then
     echo 'ci-packages: missing restore prerequisites; falling back to cold provision'
     return 0
   fi
@@ -3236,7 +3246,7 @@ cmd_restore_ci_deps() {
     echo "ci-packages: $PIN_FILE not present; falling back to cold provision"
     return 0
   fi
-  if ! require_tools git awk sort openssl curl jq tar zstd find tee; then
+  if ! require_tools git awk sort openssl curl jq tar zstd find tee head od; then
     echo 'ci-packages: missing restore prerequisites; falling back to cold provision'
     return 0
   fi
@@ -3927,12 +3937,19 @@ cmd_pack_mathlib_cone() {
     usage
     exit 2
   fi
-  require_tools git awk sort find tar zstd openssl jq tee || exit 1
+  require_tools git awk sort find tar zstd openssl jq tee head od || exit 1
   local out_archive="$1"
   check_workspace_dir_containment 'lean/.lake/packages/mathlib' require-present || exit 1
   if [[ ! -f 'lean/.lake/packages/mathlib/.lake/build/lib/lean/Mathlib.olean' ||
         -L 'lean/.lake/packages/mathlib/.lake/build/lib/lean/Mathlib.olean' ]]; then
     echo 'ci-packages: provisioned Mathlib.olean is required before packing acorn-mathlib-cone' >&2
+    exit 1
+  fi
+  local expected_lean_ver='' pack_olean_ver=''
+  read_pinned_lean_version expected_lean_ver || exit 1
+  if ! read_olean_header_version 'lean/.lake/packages/mathlib/.lake/build/lib/lean/Mathlib.olean' pack_olean_ver ||
+     [[ "$pack_olean_ver" != "$expected_lean_ver" ]]; then
+    echo "ci-packages: provisioned Mathlib.olean compiler version (${pack_olean_ver:-invalid}) does not match lean/lean-toolchain (${expected_lean_ver}); refusing to pack stale cone" >&2
     exit 1
   fi
 
@@ -5340,6 +5357,58 @@ read_pinned_lean_version() {
     return 1
   fi
   printf -v "$out_var" '%s' "${BASH_REMATCH[1]}"
+}
+
+read_olean_header_version() {
+  local olean_file="$1" out_ver="$2"
+  local parsed='' ver='' gh='' extra=''
+  [[ -f "$olean_file" && ! -L "$olean_file" ]] || return 1
+  parsed=$(
+    head -c 88 -- "$olean_file" | od -An -tx1 -v | LC_ALL=C awk '
+      BEGIN {
+        n = 0
+        hexchars = "0123456789abcdef"
+        for (i = 0; i < 16; i++) {
+          hval[substr(hexchars, i + 1, 1)] = i
+        }
+      }
+      {
+        for (i = 1; i <= NF; i++) {
+          tok = tolower($i)
+          if (tok !~ /^[0-9a-f][0-9a-f]$/) exit 1
+          b[n++] = hval[substr(tok, 1, 1)] * 16 + hval[substr(tok, 2, 1)]
+        }
+      }
+      END {
+        if (n != 88) exit 1
+        if (b[0] != 111 || b[1] != 108 || b[2] != 101 || b[3] != 97 || b[4] != 110) exit 1
+        if (b[5] == 0) exit 1
+        if (b[6] != 0 && b[6] != 1) exit 1
+        ver = ""
+        seen_nul = 0
+        for (i = 7; i < 40; i++) {
+          c = b[i]
+          if (c == 0) {
+            seen_nul = 1
+          } else {
+            if (seen_nul || c < 33 || c > 126) exit 1
+            ver = ver sprintf("%c", c)
+          }
+        }
+        if (ver == "") exit 1
+        gh = ""
+        for (i = 40; i < 80; i++) {
+          c = b[i]
+          if (!((c >= 48 && c <= 57) || (c >= 97 && c <= 102))) exit 1
+          gh = gh sprintf("%c", c)
+        }
+        printf "%s %s\n", ver, gh
+      }
+    '
+  ) || return 1
+  IFS=' ' read -r ver gh extra <<< "$parsed"
+  [[ -n "$ver" && "$gh" =~ ^[0-9a-f]{40}$ && -z "$extra" ]] || return 1
+  printf -v "$out_ver" '%s' "$ver"
 }
 
 cmd_write_local_regula_receipt() {

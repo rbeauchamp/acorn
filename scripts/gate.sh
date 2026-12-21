@@ -2146,53 +2146,379 @@ dependency_git() {
   export GIT_CONFIG_COUNT=$((n + 1)) "GIT_CONFIG_KEY_$n=core.symlinks" "GIT_CONFIG_VALUE_$n=false"
 }
 
+read_pinned_lean_version() {
+  local out_var="$1" raw=''
+  if [[ -L 'lean/lean-toolchain' || ! -f 'lean/lean-toolchain' ]]; then
+    echo 'gate: missing or non-regular lean/lean-toolchain' >&2
+    return 1
+  fi
+  raw=$(<lean/lean-toolchain)
+  raw="${raw%$'\r'}"
+  if [[ ! "$raw" =~ ^leanprover/lean4:v([0-9]+\.[0-9]+\.[0-9]+(-rc[0-9]+)?)$ ]]; then
+    echo "gate: unsupported lean/lean-toolchain: $raw" >&2
+    return 1
+  fi
+  printf -v "$out_var" '%s' "${BASH_REMATCH[1]}"
+}
+
+read_olean_header() {
+  local olean_file="$1" out_ver="$2" out_gh="$3"
+  local parsed='' ver='' gh='' extra=''
+  [[ -f "$olean_file" && ! -L "$olean_file" ]] || return 1
+  parsed=$(
+    head -c 88 -- "$olean_file" | od -An -tx1 -v | LC_ALL=C awk '
+      BEGIN {
+        n = 0
+        hexchars = "0123456789abcdef"
+        for (i = 0; i < 16; i++) {
+          hval[substr(hexchars, i + 1, 1)] = i
+        }
+      }
+      {
+        for (i = 1; i <= NF; i++) {
+          tok = tolower($i)
+          if (tok !~ /^[0-9a-f][0-9a-f]$/) exit 1
+          b[n++] = hval[substr(tok, 1, 1)] * 16 + hval[substr(tok, 2, 1)]
+        }
+      }
+      END {
+        if (n != 88) exit 1
+        if (b[0] != 111 || b[1] != 108 || b[2] != 101 || b[3] != 97 || b[4] != 110) exit 1
+        if (b[5] == 0) exit 1
+        if (b[6] != 0 && b[6] != 1) exit 1
+        ver = ""
+        seen_nul = 0
+        for (i = 7; i < 40; i++) {
+          c = b[i]
+          if (c == 0) {
+            seen_nul = 1
+          } else {
+            if (seen_nul || c < 33 || c > 126) exit 1
+            ver = ver sprintf("%c", c)
+          }
+        }
+        if (ver == "") exit 1
+        gh = ""
+        for (i = 40; i < 80; i++) {
+          c = b[i]
+          if (!((c >= 48 && c <= 57) || (c >= 97 && c <= 102))) exit 1
+          gh = gh sprintf("%c", c)
+        }
+        printf "%s %s\n", ver, gh
+      }
+    '
+  ) || return 1
+  IFS=' ' read -r ver gh extra <<< "$parsed"
+  [[ -n "$ver" && "$gh" =~ ^[0-9a-f]{40}$ && -z "$extra" ]] || return 1
+  printf -v "$out_ver" '%s' "$ver"
+  printf -v "$out_gh" '%s' "$gh"
+}
+
+check_mathlib_olean_path() {
+  local d='' target='lean/.lake/packages/mathlib/.lake/build/lib/lean/Mathlib.olean'
+  for d in \
+    lean \
+    lean/.lake \
+    lean/.lake/packages \
+    lean/.lake/packages/mathlib \
+    lean/.lake/packages/mathlib/.lake \
+    lean/.lake/packages/mathlib/.lake/build \
+    lean/.lake/packages/mathlib/.lake/build/lib \
+    lean/.lake/packages/mathlib/.lake/build/lib/lean; do
+    if [[ -L "$d" ]]; then
+      echo "gate: refusing symlinked provisioned directory: $d" >&2
+      return 1
+    elif [[ ! -e "$d" ]]; then
+      return 2
+    elif [[ ! -d "$d" ]]; then
+      echo "gate: refusing non-directory provisioned path: $d" >&2
+      return 1
+    fi
+  done
+  if [[ -L "$target" ]]; then
+    echo "gate: refusing symlinked provisioned file: $target" >&2
+    return 1
+  elif [[ ! -e "$target" ]]; then
+    return 2
+  elif [[ ! -f "$target" ]]; then
+    echo "gate: refusing non-regular provisioned file: $target" >&2
+    return 1
+  fi
+  return 0
+}
+
+remove_untracked_cone_stamp() {
+  local cone_stamp='lean/.lake/packages/.acorn-mathlib-cone.stamp'
+  if [[ -L "$cone_stamp" || ( -e "$cone_stamp" && ! -f "$cone_stamp" ) ]]; then
+    echo "gate: refusing symlinked or non-regular cone stamp: $cone_stamp" >&2
+    return 1
+  fi
+  if [[ -f "$cone_stamp" ]] &&
+     ! git --no-optional-locks ls-files --error-unmatch -- "$cone_stamp" >/dev/null 2>&1; then
+    rm -f -- "$cone_stamp"
+  fi
+}
+
+purge_one_package_build() {
+  local pkg_dir="$1" real_pkgs="$2" pkg_name='' real_pkg='' real_lake='' real_build=''
+  pkg_name="${pkg_dir##*/}"
+  [[ -n "$pkg_name" && "$pkg_name" != .* ]] || return 0
+  if [[ -L "$pkg_dir" ]]; then
+    echo "gate: refusing symlinked package directory: $pkg_dir" >&2
+    return 1
+  fi
+  [[ -d "$pkg_dir" ]] || return 0
+  real_pkg=$(cd "$pkg_dir" && pwd -P) || return 1
+  if [[ "$real_pkg" != "$real_pkgs/$pkg_name" ]]; then
+    echo "gate: package directory resolves outside lean/.lake/packages: $pkg_dir" >&2
+    return 1
+  fi
+  if [[ -L "$pkg_dir/.lake" || ( -e "$pkg_dir/.lake" && ! -d "$pkg_dir/.lake" ) ]]; then
+    echo "gate: refusing non-directory or symlinked package .lake path: $pkg_dir/.lake" >&2
+    return 1
+  fi
+  [[ -d "$pkg_dir/.lake" ]] || return 0
+  real_lake=$(cd "$pkg_dir/.lake" && pwd -P) || return 1
+  if [[ "$real_lake" != "$real_pkg/.lake" ]]; then
+    echo "gate: package .lake resolves outside package directory: $pkg_dir/.lake" >&2
+    return 1
+  fi
+  if [[ -L "$pkg_dir/.lake/build" || ( -e "$pkg_dir/.lake/build" && ! -d "$pkg_dir/.lake/build" ) ]]; then
+    echo "gate: refusing non-directory or symlinked package build path: $pkg_dir/.lake/build" >&2
+    return 1
+  fi
+  [[ -d "$pkg_dir/.lake/build" ]] || return 0
+  real_build=$(cd "$pkg_dir/.lake/build" && pwd -P) || return 1
+  if [[ "$real_build" != "$real_lake/build" ]]; then
+    echo "gate: package .lake/build resolves outside package directory: $pkg_dir/.lake/build" >&2
+    return 1
+  fi
+  rm -rf -- "$pkg_dir/.lake/build"
+}
+
+find_first_pkg_olean() {
+  local pkg_lib="$1" out_var="$2"
+  local cand='' sub1='' sub2=''
+  printf -v "$out_var" '%s' ''
+  for cand in "$pkg_lib"/*.olean; do
+    printf -v "$out_var" '%s' "$cand"
+    return 0
+  done
+  for sub1 in "$pkg_lib"/*; do
+    if [[ -L "$sub1" ]]; then
+      echo "gate: refusing symlinked package build directory: $sub1" >&2
+      return 1
+    fi
+    [[ -d "$sub1" ]] || continue
+    for cand in "$sub1"/*.olean; do
+      printf -v "$out_var" '%s' "$cand"
+      return 0
+    done
+  done
+  for sub1 in "$pkg_lib"/*; do
+    [[ ! -L "$sub1" && -d "$sub1" ]] || continue
+    for sub2 in "$sub1"/*; do
+      if [[ -L "$sub2" ]]; then
+        echo "gate: refusing symlinked package build directory: $sub2" >&2
+        return 1
+      fi
+      [[ -d "$sub2" ]] || continue
+      for cand in "$sub2"/*.olean; do
+        printf -v "$out_var" '%s' "$cand"
+        return 0
+      done
+    done
+  done
+  return 0
+}
+
+purge_stale_package_builds() {
+  local expected_ver="$1" expected_gh="$2"
+  local real_root='' real_pkgs='' mathlib_rc=0 olean_ver='' olean_gh=''
+  local pkg_dir='' pkg_name='' pkg_lib='' found_cand=''
+  local nullglob_was_set=0 rc=0
+
+  if [[ -L 'lean' || ! -d 'lean' || -L 'lean/.lake' || ( -e 'lean/.lake' && ! -d 'lean/.lake' ) ||
+        -L 'lean/.lake/packages' || ( -e 'lean/.lake/packages' && ! -d 'lean/.lake/packages' ) ]]; then
+    echo 'gate: refusing symlinked or non-directory lean/.lake/packages' >&2
+    return 1
+  fi
+  [[ -d 'lean/.lake/packages' ]] || return 0
+  real_root=$(pwd -P) || return 1
+  real_pkgs=$(cd 'lean/.lake/packages' && pwd -P) || return 1
+  if [[ "$real_pkgs" != "$real_root/lean/.lake/packages" ]]; then
+    echo 'gate: lean/.lake/packages resolves outside repository' >&2
+    return 1
+  fi
+
+  check_mathlib_olean_path || mathlib_rc=$?
+  if [[ "$mathlib_rc" == 1 ]]; then
+    return 1
+  fi
+
+  if shopt -q nullglob; then
+    nullglob_was_set=1
+  fi
+  shopt -s nullglob
+
+  if [[ "$mathlib_rc" == 0 ]]; then
+    if ! read_olean_header 'lean/.lake/packages/mathlib/.lake/build/lib/lean/Mathlib.olean' olean_ver olean_gh ||
+       [[ "$olean_ver" != "$expected_ver" || "$olean_gh" != "$expected_gh" ]]; then
+      echo "gate: on-disk Mathlib.olean header (${olean_ver:-invalid}/${olean_gh:-invalid}) does not match lean/lean-toolchain (${expected_ver}/${expected_gh}); clearing stale package build directories" >&2
+      if ! remove_untracked_cone_stamp; then
+        rc=1
+      else
+        for pkg_dir in lean/.lake/packages/*; do
+          purge_one_package_build "$pkg_dir" "$real_pkgs" || { rc=1; break; }
+        done
+      fi
+      if [[ "$nullglob_was_set" == 0 ]]; then
+        shopt -u nullglob
+      fi
+      return "$rc"
+    fi
+  fi
+
+  for pkg_dir in lean/.lake/packages/*; do
+    pkg_name="${pkg_dir##*/}"
+    [[ -n "$pkg_name" && "$pkg_name" != .* ]] || continue
+    if [[ "$pkg_name" == 'mathlib' && "$mathlib_rc" == 0 ]]; then
+      continue
+    fi
+    if [[ -L "$pkg_dir" ]]; then
+      echo "gate: refusing symlinked package directory: $pkg_dir" >&2
+      rc=1
+      break
+    fi
+    [[ -d "$pkg_dir" ]] || continue
+    pkg_lib="$pkg_dir/.lake/build/lib/lean"
+    if [[ -L "$pkg_dir/.lake" || -L "$pkg_dir/.lake/build" || -L "$pkg_dir/.lake/build/lib" || -L "$pkg_lib" ]]; then
+      echo "gate: refusing symlinked package build path under $pkg_dir" >&2
+      rc=1
+      break
+    fi
+    [[ -d "$pkg_lib" ]] || continue
+    found_cand=''
+    if ! find_first_pkg_olean "$pkg_lib" found_cand; then
+      rc=1
+      break
+    fi
+    [[ -n "$found_cand" ]] || continue
+    if [[ -L "$found_cand" || ! -f "$found_cand" ]]; then
+      echo "gate: refusing symlinked or non-regular .olean file: $found_cand" >&2
+      rc=1
+      break
+    fi
+    olean_ver=''
+    olean_gh=''
+    if ! read_olean_header "$found_cand" olean_ver olean_gh ||
+       [[ "$olean_ver" != "$expected_ver" || "$olean_gh" != "$expected_gh" ]]; then
+      echo "gate: on-disk ${pkg_name} .olean header (${olean_ver:-invalid}/${olean_gh:-invalid}) does not match lean/lean-toolchain (${expected_ver}/${expected_gh}); clearing stale ${pkg_name} build directory" >&2
+      remove_untracked_cone_stamp || { rc=1; break; }
+      purge_one_package_build "$pkg_dir" "$real_pkgs" || { rc=1; break; }
+    fi
+  done
+
+  if [[ "$nullglob_was_set" == 0 ]]; then
+    shopt -u nullglob
+  fi
+  return "$rc"
+}
+
 provision_lean_workspace() {
   # Parallel cache extraction can exhaust macOS's inherited 256-descriptor limit.
   # Give provisioning a process-local floor before Lake can fetch dependencies;
   # preserve higher limits and the hard limit. This is a budget, not a peak bound.
-  local descriptor_limit current=0 cone_ready=0
-  local pin_tc='' pin_man='' pin_imp='' cur_tc='' cur_man='' cur_imp='' cur_tag='' k v cone_out=''
+  local descriptor_limit current=0 cone_ready=0 restore_ran=0
+  local expected_lean_ver='' active_lean_ver='' active_lean_gh='' olean_ver='' olean_gh=''
+  local pin_line='' pin_tc='' pin_man='' pin_imp='' pin_dig='' pin_ok=1
+  local cur_tc='' cur_man='' cur_imp='' cur_tag='' k v cone_out=''
   local cone_stamp='lean/.lake/packages/.acorn-mathlib-cone.stamp'
   local stamp_line='' stamp_tc='' stamp_man='' stamp_imp='' stamp_tag='' stamp_dig='' stamp_via='' stamp_ok=1
+  local mathlib_path_rc=0
   descriptor_limit=$(ulimit -Sn)
   if [[ "$descriptor_limit" != unlimited ]] && (( descriptor_limit < 4096 )); then
     ulimit -Sn 4096
   fi
   ./scripts/tracked-files.sh sync-config --clean --admit-manifest .
+  read_pinned_lean_version expected_lean_ver || exit 1
+  active_lean_ver=$(cd lean && lean --short-version) || {
+    echo 'gate: failed to query active Lean --short-version' >&2
+    exit 1
+  }
+  active_lean_ver="${active_lean_ver%$'\r'}"
+  active_lean_gh=$(cd lean && lean --githash) || {
+    echo 'gate: failed to query active Lean --githash' >&2
+    exit 1
+  }
+  active_lean_gh="${active_lean_gh%$'\r'}"
+  if [[ "$active_lean_ver" != "$expected_lean_ver" || ! "$active_lean_gh" =~ ^[0-9a-f]{40}$ ]]; then
+    echo "gate: active Lean compiler (${active_lean_ver:-unknown}, ${active_lean_gh:-unknown}) does not match lean/lean-toolchain (${expected_lean_ver})" >&2
+    exit 1
+  fi
+  purge_stale_package_builds "$expected_lean_ver" "$active_lean_gh" || exit 1
   if [[ "$(uname -s)-$(uname -m)" == 'Linux-x86_64' &&
         "${ACORN_DISABLE_GHCR_RESTORE:-0}" != '1' &&
         -f "$ci_pkg_pin" && ! -L "$ci_pkg_pin" &&
         ! -f 'lean/.lake/packages/mathlib/.lake/build/lib/lean/Mathlib.olean' ]]; then
     ./scripts/ci-packages.sh restore-ci-deps || true
+    restore_ran=1
   fi
-  if [[ -f 'lean/.lake/packages/mathlib/.lake/build/lib/lean/Mathlib.olean' &&
-        ! -L 'lean/.lake/packages/mathlib/.lake/build/lib/lean/Mathlib.olean' &&
-        -f "$ci_pkg_pin" && ! -L "$ci_pkg_pin" ]]; then
-    while IFS='=' read -r k v; do
-      v="${v%$'\r'}"
-      case "$k" in
-        TOOLCHAIN_SHA256) pin_tc="$v" ;;
-        MANIFEST_SHA256) pin_man="$v" ;;
-        CONE_IMPORTS_SHA256) pin_imp="$v" ;;
-      esac
-    done < "$ci_pkg_pin"
-    if [[ "$pin_tc" =~ ^[0-9a-f]{64}$ && "$pin_man" =~ ^[0-9a-f]{64}$ && "$pin_imp" =~ ^[0-9a-f]{64}$ ]]; then
-      if cone_out=$(./scripts/ci-packages.sh mathlib-cone-key 2>/dev/null); then
-        while IFS='=' read -r k v; do
-          case "$k" in
-            TOOLCHAIN_SHA256) cur_tc="$v" ;;
-            MANIFEST_SHA256) cur_man="$v" ;;
-            CONE_IMPORTS_SHA256) cur_imp="$v" ;;
-            MATHLIB_CONE_TAG) cur_tag="$v" ;;
-          esac
-        done <<< "$cone_out"
-        if [[ "$cur_tc" =~ ^[0-9a-f]{64}$ && "$cur_man" =~ ^[0-9a-f]{64}$ &&
-              "$cur_imp" =~ ^[0-9a-f]{64}$ && "$cur_tag" =~ ^cone-[0-9a-f]{64}$ &&
-              "$pin_tc" == "$cur_tc" && "$pin_man" == "$cur_man" ]]; then
-          if [[ "$pin_imp" == "$cur_imp" ]]; then
-            cone_ready=1
-          elif [[ -f "$cone_stamp" && ! -L "$cone_stamp" ]] &&
-               ! git --no-optional-locks ls-files --error-unmatch -- "$cone_stamp" >/dev/null 2>&1; then
+  if [[ "$restore_ran" == 1 ]]; then
+    purge_stale_package_builds "$expected_lean_ver" "$active_lean_gh" || exit 1
+  fi
+  if [[ -L "$cone_stamp" || ( -e "$cone_stamp" && ! -f "$cone_stamp" ) ]]; then
+    echo "gate: refusing symlinked or non-regular cone stamp: $cone_stamp" >&2
+    exit 1
+  fi
+  check_mathlib_olean_path || mathlib_path_rc=$?
+  if [[ "$mathlib_path_rc" == 1 ]]; then
+    exit 1
+  fi
+  if [[ "$mathlib_path_rc" == 0 &&
+        -f "$ci_pkg_pin" && ! -L "$ci_pkg_pin" &&
+        -f "$cone_stamp" && ! -L "$cone_stamp" ]] &&
+     ! git --no-optional-locks ls-files --error-unmatch -- "$cone_stamp" >/dev/null 2>&1; then
+    if read_olean_header 'lean/.lake/packages/mathlib/.lake/build/lib/lean/Mathlib.olean' olean_ver olean_gh &&
+       [[ "$olean_ver" == "$expected_lean_ver" && "$olean_gh" == "$active_lean_gh" ]]; then
+      while IFS= read -r pin_line || [[ -n "$pin_line" ]]; do
+        pin_line="${pin_line%$'\r'}"
+        [[ -z "$pin_line" || "$pin_line" == \#* ]] && continue
+        if [[ "$pin_line" != *=* ]]; then
+          pin_ok=0
+          break
+        fi
+        k="${pin_line%%=*}"
+        v="${pin_line#*=}"
+        case "$k" in
+          TOOLCHAIN_SHA256)
+            [[ -z "$pin_tc" ]] || { pin_ok=0; break; }
+            pin_tc="$v" ;;
+          MANIFEST_SHA256)
+            [[ -z "$pin_man" ]] || { pin_ok=0; break; }
+            pin_man="$v" ;;
+          CONE_IMPORTS_SHA256)
+            [[ -z "$pin_imp" ]] || { pin_ok=0; break; }
+            pin_imp="$v" ;;
+          MATHLIB_CONE_DIGEST)
+            [[ -z "$pin_dig" ]] || { pin_ok=0; break; }
+            pin_dig="$v" ;;
+        esac
+      done < "$ci_pkg_pin"
+      if [[ "$pin_ok" == 1 && "$pin_tc" =~ ^[0-9a-f]{64}$ && "$pin_man" =~ ^[0-9a-f]{64}$ &&
+            "$pin_imp" =~ ^[0-9a-f]{64}$ && "$pin_dig" =~ ^sha256:[0-9a-f]{64}$ ]]; then
+        if cone_out=$(./scripts/ci-packages.sh mathlib-cone-key 2>/dev/null); then
+          while IFS='=' read -r k v; do
+            case "$k" in
+              TOOLCHAIN_SHA256) cur_tc="$v" ;;
+              MANIFEST_SHA256) cur_man="$v" ;;
+              CONE_IMPORTS_SHA256) cur_imp="$v" ;;
+              MATHLIB_CONE_TAG) cur_tag="$v" ;;
+            esac
+          done <<< "$cone_out"
+          if [[ "$cur_tc" =~ ^[0-9a-f]{64}$ && "$cur_man" =~ ^[0-9a-f]{64}$ &&
+                "$cur_imp" =~ ^[0-9a-f]{64}$ && "$cur_tag" =~ ^cone-[0-9a-f]{64}$ &&
+                "$pin_tc" == "$cur_tc" && "$pin_man" == "$cur_man" ]]; then
             while IFS= read -r stamp_line || [[ -n "$stamp_line" ]]; do
               stamp_line="${stamp_line%$'\r'}"
               [[ -z "$stamp_line" ]] && continue
@@ -2232,22 +2558,26 @@ provision_lean_workspace() {
                   "$stamp_imp" == "$cur_imp" &&
                   "$stamp_tag" == "$cur_tag" &&
                   "$stamp_dig" =~ ^sha256:[0-9a-f]{64}$ &&
-                  ( "$stamp_via" == 'pin' || "$stamp_via" == 'sigstore' ) ]]; then
+                  ( ( "$stamp_via" == 'pin' && "$pin_imp" == "$cur_imp" && "$stamp_dig" == "$pin_dig" ) ||
+                    "$stamp_via" == 'sigstore' ) ]]; then
               cone_ready=1
             fi
           fi
         fi
       fi
     fi
+    if [[ "$cone_ready" == 0 ]]; then
+      remove_untracked_cone_stamp || exit 1
+    fi
   fi
   dependency_git
   cd lean
   if [[ "$cone_ready" == 1 ]]; then
-    # Cone-restored workspace matching lean/ci-packages.pin or a verified
-    # cone-key stamp (pinned toolchain and manifest with exact cone-key match):
-    # verify or build only the tool targets without running umbrella
-    # `lake build --no-build Mathlib` (which would trigger `lake exe cache get`
-    # for unimported Mathlib modules).
+    # Cone-restored workspace with verified on-disk Mathlib.olean binary header
+    # and verified untracked cone-key stamp matching the current toolchain,
+    # manifest, and cone imports: verify or build only the tool targets without
+    # running umbrella `lake build --no-build Mathlib` (which would trigger
+    # `lake exe cache get` for unimported Mathlib modules).
     lake -f lakefile.lean build --no-build regula/lint regula/verify_shards regulaInterface leanIntentBridge leanIntentNative || current=$?
     case "$current" in
       0) ;;

@@ -42,6 +42,359 @@ def regularFile (path : System.FilePath) : IO Unit := do
 private def stripNewline (text : String) : String :=
   (text.dropEndWhile fun c => c == '\n' || c == '\r').toString
 
+def oleanHeaderMinBytes : Nat := 88
+
+structure OleanHeader where
+  formatVersion : UInt8
+  flags : UInt8
+  leanVersion : String
+  githash : String
+  deriving DecidableEq, Repr
+
+private def isAsciiDigit (c : Char) : Bool :=
+  '0' ≤ c && c ≤ '9'
+
+private def isLowerHexChar (c : Char) : Bool :=
+  ('0' ≤ c && c ≤ '9') || ('a' ≤ c && c ≤ 'f')
+
+def isLowerHex40 (s : String) : Bool :=
+  s.length == 40 && s.toList.all isLowerHexChar
+
+private def isNonEmptyDigits (cs : List Char) : Bool :=
+  !cs.isEmpty && cs.all isAsciiDigit
+
+private def isPinnedVersionString (ver : String) : Bool :=
+  match ver.splitOn "-" with
+  | [core] =>
+    match core.splitOn "." with
+    | [maj, min, pat] =>
+      isNonEmptyDigits maj.toList &&
+        isNonEmptyDigits min.toList &&
+        isNonEmptyDigits pat.toList
+    | _ => false
+  | [core, suffix] =>
+    match core.splitOn "." with
+    | [maj, min, pat] =>
+      isNonEmptyDigits maj.toList &&
+        isNonEmptyDigits min.toList &&
+        isNonEmptyDigits pat.toList &&
+        suffix.startsWith "rc" &&
+        isNonEmptyDigits (suffix.toList.drop 2)
+    | _ => false
+  | _ => false
+
+def parsePinnedToolchainVersion (raw : String) : Option String :=
+  let trimmed := stripNewline raw
+  let pfx := "leanprover/lean4:v"
+  if trimmed.startsWith pfx then
+    let ver := (trimmed.drop pfx.length).toString
+    if ver.length ≤ 33 && isPinnedVersionString ver then
+      some ver
+    else
+      none
+  else
+    none
+
+private def isPrintableNonSpaceAscii (b : UInt8) : Bool :=
+  0x21 ≤ b && b ≤ 0x7e
+
+private def decodeNullPaddedAux (bytes : ByteArray) (offset len : Nat) :
+    Nat → Bool → List Char → Option String
+  | 0, _, acc =>
+    if acc.isEmpty then none else some (String.ofList acc.reverse)
+  | rem + 1, seenNull, acc =>
+    let idx := offset + (len - (rem + 1))
+    if h : idx < bytes.size then
+      let b := bytes[idx]
+      if b == 0 then
+        decodeNullPaddedAux bytes offset len rem true acc
+      else if seenNull || !isPrintableNonSpaceAscii b then
+        none
+      else
+        decodeNullPaddedAux bytes offset len rem false (Char.ofNat b.toNat :: acc)
+    else
+      none
+
+def decodeNullPaddedAscii (bytes : ByteArray) (offset len : Nat) : Option String :=
+  if offset + len ≤ bytes.size then
+    decodeNullPaddedAux bytes offset len len false []
+  else
+    none
+
+def hasOleanMagic (bytes : ByteArray) : Bool :=
+  if h : 5 ≤ bytes.size then
+    bytes[0]'(Nat.lt_of_lt_of_le (by decide) h) == 0x6f &&
+      bytes[1]'(Nat.lt_of_lt_of_le (by decide) h) == 0x6c &&
+      bytes[2]'(Nat.lt_of_lt_of_le (by decide) h) == 0x65 &&
+      bytes[3]'(Nat.lt_of_lt_of_le (by decide) h) == 0x61 &&
+      bytes[4]'(Nat.lt_of_lt_of_le (by decide) h) == 0x6e
+  else
+    false
+
+def parseOleanHeader (bytes : ByteArray) : Option OleanHeader :=
+  if h : oleanHeaderMinBytes ≤ bytes.size then
+    if hasOleanMagic bytes then
+      let formatVersion := bytes[5]'(Nat.lt_of_lt_of_le (by decide) h)
+      let flags := bytes[6]'(Nat.lt_of_lt_of_le (by decide) h)
+      if formatVersion != 0 && (flags &&& 0xfe) == 0 then
+        match decodeNullPaddedAscii bytes 7 33, decodeNullPaddedAscii bytes 40 40 with
+        | some leanVersion, some githash =>
+          if isLowerHex40 githash then
+            some { formatVersion, flags, leanVersion, githash }
+          else
+            none
+        | _, _ => none
+      else
+        none
+    else
+      none
+  else
+    none
+
+def runningShortVersion : String :=
+  if !Lean.version.specialDesc.isEmpty then
+    s!"{Lean.versionStringCore}-{Lean.version.specialDesc}"
+  else if !Lean.version.isRelease then
+    s!"{Lean.versionStringCore}-pre"
+  else
+    Lean.versionStringCore
+
+def checkOleanHeaderForToolchain (bytes : ByteArray)
+    (rawToolchain runningVersion runningGithash : String) : Except String OleanHeader :=
+  match parsePinnedToolchainVersion rawToolchain with
+  | none => .error s!"unsupported lean-toolchain pin: {stripNewline rawToolchain}"
+  | some expectedVersion =>
+    if runningVersion != expectedVersion then
+      .error s!"running Lean version {runningVersion} does not match lean-toolchain {expectedVersion}"
+    else if !isLowerHex40 runningGithash then
+      .error s!"unexpected running Lean githash: {runningGithash}"
+    else
+      match parseOleanHeader bytes with
+      | none => .error "invalid or truncated .olean header"
+      | some hdr =>
+        if hdr.leanVersion != expectedVersion then
+          .error s!"stale .olean compiler version {hdr.leanVersion} (expected {expectedVersion})"
+        else if hdr.githash != runningGithash then
+          .error s!"stale .olean compiler githash {hdr.githash} (expected {runningGithash})"
+        else
+          .ok hdr
+
+private def readHandlePrefixAux (h : IO.FS.Handle) (remaining : Nat) (acc : ByteArray) :
+    Nat → IO ByteArray
+  | 0 => pure acc
+  | fuel + 1 => do
+    if remaining == 0 then
+      return acc
+    let chunk ← h.read remaining.toUSize
+    if chunk.isEmpty then
+      return acc
+    let taken := if chunk.size ≤ remaining then chunk else chunk.extract 0 remaining
+    readHandlePrefixAux h (remaining - taken.size) (acc ++ taken) fuel
+
+private def readFilePrefix (path : System.FilePath) (maxBytes : Nat) : IO ByteArray := do
+  let h ← IO.FS.Handle.mk path .read
+  readHandlePrefixAux h maxBytes ByteArray.empty (maxBytes + 1)
+
+theorem decodeNullPaddedAscii_rejects_short (bytes : ByteArray) (offset len : Nat)
+    (h : bytes.size < offset + len) :
+    decodeNullPaddedAscii bytes offset len = none := by
+  unfold decodeNullPaddedAscii
+  simp [Nat.not_le_of_gt h]
+
+private theorem decodeNullPaddedAux_none_of_seenNull_nonZero
+    (bytes : ByteArray) (offset len : Nat) :
+    ∀ (rem : Nat) (_hRem : rem ≤ len) (acc : List Char) (j : Nat) (_hJ : j < rem)
+      (hIdx : offset + (len - rem) + j < bytes.size),
+      bytes[offset + (len - rem) + j] ≠ 0 →
+      decodeNullPaddedAux bytes offset len rem true acc = none
+  | 0, _, _, _, hJ, _, _ => absurd hJ (Nat.not_lt_zero _)
+  | rem + 1, hRem, acc, j, hJ, hIdx, hNz => by
+    unfold decodeNullPaddedAux
+    cases j with
+    | zero =>
+      have hIdx0 : offset + (len - (rem + 1)) < bytes.size := by
+        simpa [Nat.add_zero] using hIdx
+      simp only [hIdx0, ↓reduceDIte]
+      have hNz0 : bytes[offset + (len - (rem + 1))]'hIdx0 ≠ 0 := by
+        simpa [Nat.add_zero] using hNz
+      have hEqFalse : (bytes[offset + (len - (rem + 1))]'hIdx0 == 0) = false :=
+        beq_false_of_ne hNz0
+      simp [hEqFalse]
+    | succ j' =>
+      by_cases hCur : offset + (len - (rem + 1)) < bytes.size
+      · simp only [hCur, ↓reduceDIte]
+        by_cases hZero : bytes[offset + (len - (rem + 1))]'hCur = 0
+        · simp only [hZero, beq_self_eq_true, ↓reduceIte]
+          have hShift : offset + (len - rem) + j' = offset + (len - (rem + 1)) + (j' + 1) := by
+            omega
+          have hIdx' : offset + (len - rem) + j' < bytes.size := by
+            simpa [hShift] using hIdx
+          have hNz' : bytes[offset + (len - rem) + j']'hIdx' ≠ 0 := by
+            intro hEq
+            apply hNz
+            have hGet :
+                bytes[offset + (len - rem) + j']'hIdx' =
+                  bytes[offset + (len - (rem + 1)) + (j' + 1)]'hIdx := by
+              congr 1
+            exact hGet.symm.trans hEq
+          exact decodeNullPaddedAux_none_of_seenNull_nonZero bytes offset len rem
+            (Nat.le_of_succ_le hRem) acc j' (Nat.lt_of_succ_lt_succ hJ) hIdx' hNz'
+        · have hEqFalse : (bytes[offset + (len - (rem + 1))]'hCur == 0) = false :=
+            beq_false_of_ne hZero
+          simp [hEqFalse]
+      · simp only [hCur, ↓reduceDIte]
+
+theorem parseOleanHeader_rejects_short (bytes : ByteArray)
+    (h : bytes.size < oleanHeaderMinBytes) :
+    parseOleanHeader bytes = none := by
+  unfold parseOleanHeader
+  simp [Nat.not_le_of_gt h]
+
+theorem parseOleanHeader_rejects_badMagic (bytes : ByteArray)
+    (h : hasOleanMagic bytes = false) :
+    parseOleanHeader bytes = none := by
+  unfold parseOleanHeader
+  by_cases hSz : oleanHeaderMinBytes ≤ bytes.size
+  · simp [hSz, h]
+  · simp [hSz]
+
+theorem parseOleanHeader_eq_some_iff (bytes : ByteArray) (hdr : OleanHeader) :
+    parseOleanHeader bytes = some hdr ↔
+      oleanHeaderMinBytes ≤ bytes.size ∧
+      hasOleanMagic bytes = true ∧
+      (∃ h : 5 < bytes.size, bytes[5] = hdr.formatVersion ∧ hdr.formatVersion ≠ 0) ∧
+      (∃ h : 6 < bytes.size, bytes[6] = hdr.flags ∧ (hdr.flags &&& 0xfe) = 0) ∧
+      decodeNullPaddedAscii bytes 7 33 = some hdr.leanVersion ∧
+      decodeNullPaddedAscii bytes 40 40 = some hdr.githash ∧
+      isLowerHex40 hdr.githash = true := by
+  constructor
+  · intro hParse
+    unfold parseOleanHeader at hParse
+    by_cases hSz : oleanHeaderMinBytes ≤ bytes.size
+    · simp only [hSz, ↓reduceDIte] at hParse
+      by_cases hMagic : hasOleanMagic bytes = true
+      · simp only [hMagic, ↓reduceIte] at hParse
+        have h5 : 5 < bytes.size := Nat.lt_of_lt_of_le (by decide) hSz
+        have h6 : 6 < bytes.size := Nat.lt_of_lt_of_le (by decide) hSz
+        by_cases hVerFlags :
+            ((bytes[5]'h5 != 0) && ((bytes[6]'h6 &&& 0xfe) == 0)) = true
+        · simp only [hVerFlags, ↓reduceIte] at hParse
+          have hFmtNz : bytes[5]'h5 ≠ 0 := by
+            have h1 := ((Bool.and_eq_true _ _).mp hVerFlags).1
+            simpa [bne_iff_ne] using h1
+          have hFlagsZ : (bytes[6]'h6 &&& 0xfe) = 0 := by
+            have h2 := ((Bool.and_eq_true _ _).mp hVerFlags).2
+            simpa [beq_iff_eq] using h2
+          cases hV : decodeNullPaddedAscii bytes 7 33 with
+          | none => simp [hV] at hParse
+          | some lv =>
+            cases hG : decodeNullPaddedAscii bytes 40 40 with
+            | none => simp [hV, hG] at hParse
+            | some gh =>
+              simp only [hV, hG] at hParse
+              by_cases hHex : isLowerHex40 gh = true
+              · simp only [hHex, ↓reduceIte] at hParse
+                cases hParse
+                exact ⟨hSz, hMagic, ⟨h5, rfl, hFmtNz⟩, ⟨h6, rfl, hFlagsZ⟩, rfl, rfl, hHex⟩
+              · simp [hHex] at hParse
+        · simp [hVerFlags] at hParse
+      · simp [hMagic] at hParse
+    · simp [hSz] at hParse
+  · rintro ⟨hSz, hMagic, ⟨h5, hFmtEq, hFmtNz⟩, ⟨h6, hFlagsEq, hFlagsZ⟩, hV, hG, hHex⟩
+    unfold parseOleanHeader
+    have hVerFlags :
+        ((bytes[5]'h5 != 0) && ((bytes[6]'h6 &&& 0xfe) == 0)) = true := by
+      simp [hFmtEq, hFlagsEq, hFmtNz, hFlagsZ]
+    simp only [hSz, ↓reduceDIte, hMagic, ↓reduceIte, hVerFlags, hV, hG, hHex]
+    cases hdr
+    simp only at hFmtEq hFlagsEq
+    simp [hFmtEq, hFlagsEq]
+
+theorem checkOleanHeaderForToolchain_ok_iff
+    (bytes : ByteArray) (rawToolchain runningVersion runningGithash : String)
+    (hdr : OleanHeader) :
+    checkOleanHeaderForToolchain bytes rawToolchain runningVersion runningGithash = .ok hdr ↔
+      parsePinnedToolchainVersion rawToolchain = some hdr.leanVersion ∧
+      runningVersion = hdr.leanVersion ∧
+      isLowerHex40 runningGithash = true ∧
+      runningGithash = hdr.githash ∧
+      parseOleanHeader bytes = some hdr := by
+  unfold checkOleanHeaderForToolchain
+  constructor
+  · intro hOk
+    cases hTc : parsePinnedToolchainVersion rawToolchain with
+    | none => simp [hTc] at hOk
+    | some expected =>
+      simp only [hTc] at hOk
+      by_cases hRun : runningVersion = expected
+      · have hRunBne : (runningVersion != expected) = false := by simp [hRun]
+        simp only [hRunBne, Bool.false_eq_true, ↓reduceIte] at hOk
+        by_cases hHex : isLowerHex40 runningGithash = true
+        · simp only [hHex, Bool.not_true, Bool.false_eq_true, ↓reduceIte] at hOk
+          cases hHdr : parseOleanHeader bytes with
+          | none => simp [hHdr] at hOk
+          | some parsed =>
+            simp only [hHdr] at hOk
+            by_cases hVer : parsed.leanVersion = expected
+            · have hVerBne : (parsed.leanVersion != expected) = false := by simp [hVer]
+              simp only [hVerBne, Bool.false_eq_true, ↓reduceIte] at hOk
+              by_cases hGh : parsed.githash = runningGithash
+              · have hGhBne : (parsed.githash != runningGithash) = false := by simp [hGh]
+                simp only [hGhBne, Bool.false_eq_true, ↓reduceIte] at hOk
+                cases hOk
+                exact ⟨by simp [hVer], by simpa [hVer] using hRun, hHex, hGh.symm, rfl⟩
+              · have hGhBne : (parsed.githash != runningGithash) = true := bne_iff_ne.mpr hGh
+                simp [hGhBne] at hOk
+            · have hVerBne : (parsed.leanVersion != expected) = true := bne_iff_ne.mpr hVer
+              simp [hVerBne] at hOk
+        · have hHexF : isLowerHex40 runningGithash = false := Bool.eq_false_iff.mpr hHex
+          simp [hHexF] at hOk
+      · have hRunBne : (runningVersion != expected) = true := bne_iff_ne.mpr hRun
+        simp [hRunBne] at hOk
+  · rintro ⟨hTc, hRun, hHex, hGh, hHdr⟩
+    simp [hTc, hRun, hHdr, ← hGh, hHex]
+
+theorem checkOleanHeaderForToolchain_rejects_versionMismatch
+    (bytes : ByteArray) (rawToolchain runningVersion runningGithash : String)
+    (hdr : OleanHeader) (expected : String)
+    (hTc : parsePinnedToolchainVersion rawToolchain = some expected)
+    (hHdr : parseOleanHeader bytes = some hdr)
+    (hNe : hdr.leanVersion ≠ expected) :
+    (checkOleanHeaderForToolchain bytes rawToolchain runningVersion runningGithash).isOk = false := by
+  cases hRes : checkOleanHeaderForToolchain bytes rawToolchain runningVersion runningGithash with
+  | error _ => rfl
+  | ok parsed =>
+    have hCond := (checkOleanHeaderForToolchain_ok_iff
+      bytes rawToolchain runningVersion runningGithash parsed).mp hRes
+    have hEqHdr : parsed = hdr := Option.some.inj (hCond.2.2.2.2.symm.trans hHdr)
+    have hEqVer : parsed.leanVersion = expected := Option.some.inj (hCond.1.symm.trans hTc)
+    exact False.elim (hNe (hEqHdr ▸ hEqVer))
+
+theorem checkOleanHeaderForToolchain_rejects_githashMismatch
+    (bytes : ByteArray) (rawToolchain runningVersion runningGithash : String)
+    (hdr : OleanHeader)
+    (hHdr : parseOleanHeader bytes = some hdr)
+    (hNe : hdr.githash ≠ runningGithash) :
+    (checkOleanHeaderForToolchain bytes rawToolchain runningVersion runningGithash).isOk = false := by
+  cases hRes : checkOleanHeaderForToolchain bytes rawToolchain runningVersion runningGithash with
+  | error _ => rfl
+  | ok parsed =>
+    have hCond := (checkOleanHeaderForToolchain_ok_iff
+      bytes rawToolchain runningVersion runningGithash parsed).mp hRes
+    have hEqHdr : parsed = hdr := Option.some.inj (hCond.2.2.2.2.symm.trans hHdr)
+    exact False.elim (hNe (hEqHdr ▸ hCond.2.2.2.1.symm))
+
+theorem checkOleanHeaderForToolchain_rejects_invalidHeader
+    (bytes : ByteArray) (rawToolchain runningVersion runningGithash : String)
+    (hNone : parseOleanHeader bytes = none) :
+    (checkOleanHeaderForToolchain bytes rawToolchain runningVersion runningGithash).isOk = false := by
+  cases hRes : checkOleanHeaderForToolchain bytes rawToolchain runningVersion runningGithash with
+  | error _ => rfl
+  | ok parsed =>
+    have hCond := (checkOleanHeaderForToolchain_ok_iff
+      bytes rawToolchain runningVersion runningGithash parsed).mp hRes
+    nomatch (hCond.2.2.2.2.symm.trans hNone)
+
 def allowedLocalWorkspacePackages : List String :=
   ["acorn-contracts-exec", "acorn-contracts-verif", "acorn-worlds", "acorn-primitives",
     "acorn-agent-v2"]
@@ -91,6 +444,15 @@ private def regularFileInDirAvailable (dir realDir : System.FilePath) (file : St
   return true
 
 def overrides : IO (Json × Bool) := do
+  regularFile "lean-toolchain"
+  let rawToolchain ← IO.FS.readFile "lean-toolchain"
+  let some expectedVersion := parsePinnedToolchainVersion rawToolchain
+    | throw (IO.userError s!"unsupported lean-toolchain pin: {stripNewline rawToolchain}")
+  unless runningShortVersion == expectedVersion do
+    throw (IO.userError
+      s!"running Lean version {runningShortVersion} does not match lean-toolchain {expectedVersion}")
+  unless isLowerHex40 Lean.githash do
+    throw (IO.userError s!"unexpected running Lean githash: {Lean.githash}")
   regularFile "lake-manifest.json"
   let lock ← checked (Json.parse (← IO.FS.readFile "lake-manifest.json"))
   unless (← checked (lock.getObjValAs? String "version")) == "1.3.0" &&
@@ -192,7 +554,19 @@ def overrides : IO (Json × Bool) := do
         ("type", toJson "path"), ("dir", toJson checkedRel), ("copy", toJson false)])
     | _ =>
       throw (IO.userError "duplicate or unsupported locked dependency")
-  let mathlibAvailable ← regularFileAvailable ".lake/packages/mathlib/.lake/build/lib/lean/Mathlib.olean"
+  let mathlibPath : System.FilePath :=
+    ".lake/packages/mathlib/.lake/build/lib/lean/Mathlib.olean"
+  let mathlibPresent ← regularFileAvailable mathlibPath
+  let mathlibAvailable ←
+    if mathlibPresent then
+      let headerBytes ← readFilePrefix mathlibPath oleanHeaderMinBytes
+      match checkOleanHeaderForToolchain headerBytes rawToolchain runningShortVersion Lean.githash with
+      | .ok _ => pure true
+      | .error reason =>
+        IO.eprintln s!"offline Lake: {mathlibPath} header check failed ({reason})"
+        pure false
+    else
+      pure false
   let ambient ← try
     let _ ← System.FilePath.symlinkMetadata ".lake/package-overrides.json"
     pure true
