@@ -1219,4 +1219,1264 @@ theorem workOnly_classResourceGap_inhabited {iface : PolyInterface}
   · intro _
     rfl
 
+inductive QueryTree (Idx Val Ans : Type) where
+  | done (value : Ans)
+  | probe (idx : Idx) (next : Val → QueryTree Idx Val Ans)
+
+def QueryTree.map {Idx Val α β : Type} (f : α → β) :
+    QueryTree Idx Val α → QueryTree Idx Val β
+  | .done value => .done (f value)
+  | .probe idx next => .probe idx (fun v => (next v).map f)
+
+def QueryTree.eval {Idx Val Ans : Type} (read : Idx → Val) :
+    QueryTree Idx Val Ans → Ans
+  | .done value => value
+  | .probe idx next => (next (read idx)).eval read
+
+def QueryTree.queries {Idx Val Ans : Type} (read : Idx → Val) :
+    QueryTree Idx Val Ans → Nat
+  | .done _ => 0
+  | .probe idx next => (next (read idx)).queries read + 1
+
+def QueryTree.visited {Idx Val Ans : Type} (read : Idx → Val) :
+    QueryTree Idx Val Ans → List Idx
+  | .done _ => []
+  | .probe idx next => idx :: (next (read idx)).visited read
+
+def QueryTree.toCosted {σ Idx Val Ans : Type} (site : σ) (read : Idx → Val) :
+    QueryTree Idx Val Ans → CostedWith σ Ans
+  | .done value => CostedWith.pure value
+  | .probe idx next => CostedWith.charge site ((next (read idx)).toCosted site read)
+
+theorem QueryTree.map_eval {Idx Val α β : Type} (f : α → β) (read : Idx → Val)
+    (tree : QueryTree Idx Val α) :
+    (tree.map f).eval read = f (tree.eval read) := by
+  induction tree with
+  | done _ => rfl
+  | probe idx _ ih => exact ih (read idx)
+
+theorem QueryTree.map_queries {Idx Val α β : Type} (f : α → β) (read : Idx → Val)
+    (tree : QueryTree Idx Val α) :
+    (tree.map f).queries read = tree.queries read := by
+  induction tree with
+  | done _ => rfl
+  | probe idx _ ih => exact congrArg Nat.succ (ih (read idx))
+
+theorem QueryTree.map_visited {Idx Val α β : Type} (f : α → β) (read : Idx → Val)
+    (tree : QueryTree Idx Val α) :
+    (tree.map f).visited read = tree.visited read := by
+  induction tree with
+  | done _ => rfl
+  | probe idx _ ih => exact congrArg (List.cons idx) (ih (read idx))
+
+theorem QueryTree.visited_length {Idx Val Ans : Type} (read : Idx → Val)
+    (tree : QueryTree Idx Val Ans) :
+    (tree.visited read).length = tree.queries read := by
+  induction tree with
+  | done _ => rfl
+  | probe idx _ ih => exact congrArg Nat.succ (ih (read idx))
+
+theorem QueryTree.toCosted_val {σ Idx Val Ans : Type} (site : σ) (read : Idx → Val)
+    (tree : QueryTree Idx Val Ans) :
+    (tree.toCosted site read).val = tree.eval read := by
+  induction tree with
+  | done value => exact CostedWith.pure_val value
+  | probe idx _ ih => exact (CostedWith.charge_val site _).trans (ih (read idx))
+
+theorem QueryTree.toCosted_work_iff {σ Idx Val Ans : Type} (site : σ) (read : Idx → Val)
+    (tree : QueryTree Idx Val Ans) (κ : CostsOf σ) (n : Nat) :
+    (tree.toCosted site read).work κ n ↔ n = tree.queries read * κ site := by
+  induction tree generalizing n with
+  | done value =>
+    simpa only [QueryTree.toCosted, QueryTree.queries, Nat.zero_mul] using
+      CostedWith.pure_work value κ n
+  | probe idx next ih =>
+    refine (CostedWith.charge_work site _ κ n).trans ?_
+    constructor
+    · rintro ⟨later, hLater, hEq⟩
+      have hLaterEq : later = (next (read idx)).queries read * κ site :=
+        (ih (read idx) later).mp hLater
+      rw [hEq, hLaterEq]
+      simp only [QueryTree.queries, Nat.succ_mul]
+      omega
+    · intro hEq
+      refine ⟨(next (read idx)).queries read * κ site, (ih (read idx) _).mpr rfl, ?_⟩
+      rw [hEq]
+      simp only [QueryTree.queries, Nat.succ_mul]
+      omega
+
+theorem QueryTree.toCosted_within_iff {σ Idx Val Ans : Type} (site : σ) (read : Idx → Val)
+    (tree : QueryTree Idx Val Ans) (κ : CostsOf σ) (bound : Nat) :
+    (tree.toCosted site read).Within κ bound ↔ tree.queries read * κ site ≤ bound := by
+  constructor
+  · intro hWithin
+    exact hWithin _ ((tree.toCosted_work_iff site read κ _).mpr rfl)
+  · intro hLe n hWork
+    rw [(tree.toCosted_work_iff site read κ n).mp hWork]
+    exact hLe
+
+theorem QueryTree.toCosted_within_unit_iff {σ Idx Val Ans : Type} (site : σ) (read : Idx → Val)
+    (tree : QueryTree Idx Val Ans) (bound : Nat) :
+    (tree.toCosted site read).Within (fun _ => 1) bound ↔ tree.queries read ≤ bound := by
+  simpa only [Nat.mul_one] using tree.toCosted_within_iff site read (fun _ => 1) bound
+
+theorem QueryTree.eq_of_agree_visited {Idx Val Ans : Type}
+    (read₁ read₂ : Idx → Val) (tree : QueryTree Idx Val Ans)
+    (hAgree : ∀ idx ∈ tree.visited read₁, read₁ idx = read₂ idx) :
+    tree.eval read₁ = tree.eval read₂ ∧
+      tree.visited read₁ = tree.visited read₂ ∧
+      tree.queries read₁ = tree.queries read₂ := by
+  induction tree with
+  | done _ => exact ⟨rfl, rfl, rfl⟩
+  | probe idx next ih =>
+    have hHead : read₁ idx = read₂ idx := hAgree idx (by simp [QueryTree.visited])
+    have hTail : ∀ j ∈ (next (read₁ idx)).visited read₁, read₁ j = read₂ j := fun j hj =>
+      hAgree j (by simp [QueryTree.visited, hj])
+    obtain ⟨hEval, hVis, hQ⟩ := ih (read₁ idx) hTail
+    refine ⟨?_, ?_, ?_⟩
+    · simp only [QueryTree.eval, ← hHead, hEval]
+    · simp only [QueryTree.visited, ← hHead, hVis]
+    · simp only [QueryTree.queries, ← hHead, hQ]
+
+def queryStepCosted {iface : PolyInterface} {Idx Val Memory : Type}
+    (read : PolyPercept iface → Idx → Val)
+    (step : Memory → QueryTree Idx Val (PolyAction iface × Memory))
+    (memory : Memory) (percept : PolyPercept iface) :
+    CostedWith Unit (PolyAction iface × Memory) :=
+  ((step memory).map fun res => (legalizeAction percept.available res.1, res.2)).toCosted
+    () (read percept)
+
+theorem queryStepCosted_val {iface : PolyInterface} {Idx Val Memory : Type}
+    (read : PolyPercept iface → Idx → Val)
+    (step : Memory → QueryTree Idx Val (PolyAction iface × Memory))
+    (memory : Memory) (percept : PolyPercept iface) :
+    (queryStepCosted read step memory percept).val =
+      (legalizeAction percept.available ((step memory).eval (read percept)).1,
+        ((step memory).eval (read percept)).2) :=
+  (QueryTree.toCosted_val () (read percept) _).trans (QueryTree.map_eval _ (read percept) _)
+
+theorem queryStepCosted_within_unit_iff {iface : PolyInterface} {Idx Val Memory : Type}
+    (read : PolyPercept iface → Idx → Val)
+    (step : Memory → QueryTree Idx Val (PolyAction iface × Memory))
+    (memory : Memory) (percept : PolyPercept iface) (bound : Nat) :
+    (queryStepCosted read step memory percept).Within (fun _ => 1) bound ↔
+      (step memory).queries (read percept) ≤ bound := by
+  refine (QueryTree.toCosted_within_unit_iff () (read percept) _ bound).trans ?_
+  rw [QueryTree.map_queries]
+
+structure QueryWorkAgent (iface : PolyInterface) (Idx Val : Type)
+    (read : PolyPercept iface → Idx → Val) where
+  Memory : Type
+  initial : Memory
+  step : Memory → QueryTree Idx Val (PolyAction iface × Memory)
+  maxWorkPerStep : Nat
+  queriesWithin : ∀ memory percept, (step memory).queries (read percept) ≤ maxWorkPerStep
+
+def QueryWorkAgent.toCostedPolyAgent {iface : PolyInterface} {Idx Val : Type}
+    {read : PolyPercept iface → Idx → Val}
+    (qa : QueryWorkAgent iface Idx Val read) : CostedPolyAgent iface where
+  agent :=
+    { Memory := qa.Memory
+      initial := qa.initial
+      act memory percept :=
+        let res := (qa.step memory).eval (read percept)
+        (legalizeAction percept.available res.1, res.2)
+      legal _ percept := legalizeAction_legal percept.available _ }
+  costSite := Unit
+  stepCosted := queryStepCosted read qa.step
+  stepMatches := queryStepCosted_val read qa.step
+
+theorem QueryWorkAgent.toCostedPolyAgent_workWithin_iff {iface : PolyInterface} {Idx Val : Type}
+    {read : PolyPercept iface → Idx → Val}
+    (qa : QueryWorkAgent iface Idx Val read) (bound : Nat) :
+    WorkWithin qa.toCostedPolyAgent bound ↔
+      ∀ memory percept, (qa.step memory).queries (read percept) ≤ bound := by
+  constructor
+  · intro hWithin memory percept
+    exact (queryStepCosted_within_unit_iff read qa.step memory percept bound).mp
+      (hWithin memory percept)
+  · intro hQ memory percept
+    exact (queryStepCosted_within_unit_iff read qa.step memory percept bound).mpr
+      (hQ memory percept)
+
+theorem QueryWorkAgent.toCostedPolyAgent_workWithin {iface : PolyInterface} {Idx Val : Type}
+    {read : PolyPercept iface → Idx → Val}
+    (qa : QueryWorkAgent iface Idx Val read) :
+    WorkWithin qa.toCostedPolyAgent qa.maxWorkPerStep :=
+  (qa.toCostedPolyAgent_workWithin_iff qa.maxWorkPerStep).mpr qa.queriesWithin
+
+def QueryWorkAgent.toPolyWorkAgent {iface : PolyInterface} {Idx Val : Type}
+    {read : PolyPercept iface → Idx → Val}
+    (qa : QueryWorkAgent iface Idx Val read) : PolyWorkAgent iface where
+  toCostedPolyAgent := qa.toCostedPolyAgent
+  maxWorkPerStep := qa.maxWorkPerStep
+  workWithin := qa.toCostedPolyAgent_workWithin
+
+def QueryWorkAgent.weaken {iface : PolyInterface} {Idx Val : Type}
+    {read : PolyPercept iface → Idx → Val}
+    (qa : QueryWorkAgent iface Idx Val read) {bound : Nat}
+    (hLe : qa.maxWorkPerStep ≤ bound) : QueryWorkAgent iface Idx Val read where
+  Memory := qa.Memory
+  initial := qa.initial
+  step := qa.step
+  maxWorkPerStep := bound
+  queriesWithin memory percept := (qa.queriesWithin memory percept).trans hLe
+
+def QueryWorkAgent.resume {iface : PolyInterface} {Idx Val : Type}
+    {read : PolyPercept iface → Idx → Val}
+    (qa : QueryWorkAgent iface Idx Val read) (memory : qa.Memory) :
+    QueryWorkAgent iface Idx Val read where
+  Memory := qa.Memory
+  initial := memory
+  step := qa.step
+  maxWorkPerStep := qa.maxWorkPerStep
+  queriesWithin := qa.queriesWithin
+
+theorem QueryWorkAgent.toCostedPolyAgent_resourceBounded {iface : PolyInterface} {Idx Val : Type}
+    {read : PolyPercept iface → Idx → Val}
+    (qa : QueryWorkAgent iface Idx Val read) {budget : PolyResourceBudget}
+    (hCodec : PolyCodecWithin qa.toCostedPolyAgent.agent budget.maxBytes budget.maxEncodeWork
+      budget.maxDecodeWork budget.maxMemoryBytes)
+    (hWork : qa.maxWorkPerStep ≤ budget.maxWorkPerStep) :
+    ResourceBoundedPolyAgent qa.toCostedPolyAgent budget :=
+  ⟨hCodec, qa.toCostedPolyAgent_workWithin.mono hWork⟩
+
+def finOneExactCodec : ExactCodec (Fin 1) Unit where
+  format := Format.unit.map (fun _ => (0 : Fin 1)) (fun _ => ())
+  exact := Format.map_exact Format.unit_exact
+    (fun x => Fin.ext (by omega)) (fun u => by cases u; rfl)
+  budget :=
+    { maxBytes := 0
+      encodeWorkBound := 1
+      decodeWorkBound := 1
+      memoryBoundBytes := 0 }
+  encodedBounded _ := Nat.le_refl 0
+  encodeCosted x :=
+    CostedWith.op () ((Format.unit.map (fun _ => (0 : Fin 1)) (fun _ => ())).encode x)
+  decodeCosted bytes :=
+    CostedWith.op () ((Format.unit.map (fun _ => (0 : Fin 1)) (fun _ => ())).decode bytes)
+  encodeMatches _ := CostedWith.op_val () _
+  decodeMatches _ := CostedWith.op_val () _
+  encodeWork κ := κ ()
+  decodeWork κ := κ ()
+  encodeWithin κ _ := CostedWith.op_within () _ κ
+  decodeWithin κ _ := CostedWith.op_within () _ κ
+  encodeUnitBound := le_rfl
+  decodeUnitBound := le_rfl
+
+structure QueryCode (iface : PolyInterface) (Idx Val : Type) where
+  memStates : Nat
+  initial : Fin (memStates + 1)
+  step : Fin (memStates + 1) → QueryTree Idx Val (PolyAction iface × Fin (memStates + 1))
+
+def QueryCode.toCostedPolyAgent {iface : PolyInterface} {Idx Val : Type}
+    (read : PolyPercept iface → Idx → Val) (code : QueryCode iface Idx Val) :
+    CostedPolyAgent iface where
+  agent :=
+    { Memory := Fin (code.memStates + 1)
+      initial := code.initial
+      act memory percept :=
+        let res := (code.step memory).eval (read percept)
+        (legalizeAction percept.available res.1, res.2)
+      legal _ percept := legalizeAction_legal percept.available _ }
+  costSite := Unit
+  stepCosted := queryStepCosted read code.step
+  stepMatches := queryStepCosted_val read code.step
+
+def QueryCode.toQueryWorkAgent {iface : PolyInterface} {Idx Val : Type}
+    (read : PolyPercept iface → Idx → Val) (code : QueryCode iface Idx Val)
+    (maxWorkPerStep : Nat)
+    (hBound : ∀ memory percept, (code.step memory).queries (read percept) ≤ maxWorkPerStep) :
+    QueryWorkAgent iface Idx Val read where
+  Memory := Fin (code.memStates + 1)
+  initial := code.initial
+  step := code.step
+  maxWorkPerStep := maxWorkPerStep
+  queriesWithin := hBound
+
+theorem QueryCode.toQueryWorkAgent_toCostedPolyAgent {iface : PolyInterface} {Idx Val : Type}
+    (read : PolyPercept iface → Idx → Val) (code : QueryCode iface Idx Val)
+    (maxWorkPerStep : Nat)
+    (hBound : ∀ memory percept, (code.step memory).queries (read percept) ≤ maxWorkPerStep) :
+    (code.toQueryWorkAgent read maxWorkPerStep hBound).toCostedPolyAgent =
+      code.toCostedPolyAgent read :=
+  rfl
+
+theorem QueryCode.workWithin_iff {iface : PolyInterface} {Idx Val : Type}
+    (read : PolyPercept iface → Idx → Val) (code : QueryCode iface Idx Val) (bound : Nat) :
+    WorkWithin (code.toCostedPolyAgent read) bound ↔
+      ∀ memory percept, (code.step memory).queries (read percept) ≤ bound := by
+  constructor
+  · intro hWithin memory percept
+    exact (queryStepCosted_within_unit_iff read code.step memory percept bound).mp
+      (hWithin memory percept)
+  · intro hQ memory percept
+    exact (queryStepCosted_within_unit_iff read code.step memory percept bound).mpr
+      (hQ memory percept)
+
+def queryWorkClass (iface : PolyInterface) (Idx Val : Type)
+    (read : PolyPercept iface → Idx → Val) : CostedPolyClass iface where
+  Code := QueryCode iface Idx Val
+  decode := QueryCode.toCostedPolyAgent read
+
+theorem QueryWorkAgent.exists_queryCode_bisim_of_codecWithin {iface : PolyInterface}
+    {Idx Val : Type} {read : PolyPercept iface → Idx → Val}
+    (qa : QueryWorkAgent iface Idx Val read)
+    {maxBytes maxEnc maxDec maxMem : Nat}
+    (hCodec : PolyCodecWithin qa.toCostedPolyAgent.agent maxBytes maxEnc maxDec maxMem) :
+    ∃ code : QueryCode iface Idx Val,
+      code.memStates + 1 = 2 ^ (8 * (maxBytes + 1)) ∧
+      (∀ memory percept, (code.step memory).queries (read percept) ≤ qa.maxWorkPerStep) ∧
+      WorkWithin (code.toCostedPolyAgent read) qa.maxWorkPerStep ∧
+      ∀ (world : PolyWorld iface) (start : world.State) (time : Nat),
+        PolyKernel.stateAt world (code.toCostedPolyAgent read).agent start time =
+          PolyKernel.stateAt world qa.toCostedPolyAgent.agent start time ∧
+        PolyKernel.actionAt world (code.toCostedPolyAgent read).agent start time =
+          PolyKernel.actionAt world qa.toCostedPolyAgent.agent start time := by
+  classical
+  obtain ⟨embed⟩ := polyCodecWithin_memoryBitsWithin hCodec
+  have hPos : 0 < 2 ^ (8 * (maxBytes + 1)) := Nat.pow_pos (by decide)
+  let memStates : Nat := 2 ^ (8 * (maxBytes + 1)) - 1
+  have hSize : memStates + 1 = 2 ^ (8 * (maxBytes + 1)) := by omega
+  let e : qa.Memory ↪ Fin (memStates + 1) :=
+    embed.trans ⟨Fin.cast hSize.symm, fun _ _ h => Fin.ext (by simpa using congrArg Fin.val h)⟩
+  let stepFn : Fin (memStates + 1) → QueryTree Idx Val (PolyAction iface × Fin (memStates + 1)) :=
+    fun s =>
+      if h : ∃ m : qa.Memory, e m = s then
+        (qa.step (Classical.choose h)).map (fun res => (res.1, e res.2))
+      else
+        .done ((ActionMask.all iface.maxActions).firstLegal, s)
+  let code : QueryCode iface Idx Val := ⟨memStates, e qa.initial, stepFn⟩
+  have hQ : ∀ s percept, (code.step s).queries (read percept) ≤ qa.maxWorkPerStep := by
+    intro s percept
+    change (stepFn s).queries (read percept) ≤ qa.maxWorkPerStep
+    dsimp only [stepFn]
+    split
+    · rw [QueryTree.map_queries]
+      exact qa.queriesWithin _ percept
+    · exact Nat.zero_le _
+  have hWork : WorkWithin (code.toCostedPolyAgent read) qa.maxWorkPerStep :=
+    (code.workWithin_iff read qa.maxWorkPerStep).mpr hQ
+  have hStepEq : ∀ m percept,
+      (code.step (e m)).eval (read percept) =
+        (((qa.step m).eval (read percept)).1, e ((qa.step m).eval (read percept)).2) := by
+    intro m percept
+    have hEx : ∃ m₀ : qa.Memory, e m₀ = e m := ⟨m, rfl⟩
+    change (stepFn (e m)).eval (read percept) = _
+    dsimp only [stepFn]
+    rw [dite_eq_left hEx, QueryTree.map_eval]
+    have hChosen : Classical.choose hEx = m := e.injective (Classical.choose_spec hEx)
+    rw [hChosen]
+  have hLoop : ∀ (world : PolyWorld iface) (start : world.State) (time : Nat),
+      PolyKernel.loop world (code.toCostedPolyAgent read).agent start time =
+        ((PolyKernel.loop world qa.toCostedPolyAgent.agent start time).1,
+          e (PolyKernel.loop world qa.toCostedPolyAgent.agent start time).2) := by
+    intro world start time
+    induction time with
+    | zero => rfl
+    | succ time ih =>
+      change PolyKernel.interact world (code.toCostedPolyAgent read).agent
+          (PolyKernel.loop world (code.toCostedPolyAgent read).agent start time) =
+        ((PolyKernel.interact world qa.toCostedPolyAgent.agent
+            (PolyKernel.loop world qa.toCostedPolyAgent.agent start time)).1,
+          e (PolyKernel.interact world qa.toCostedPolyAgent.agent
+            (PolyKernel.loop world qa.toCostedPolyAgent.agent start time)).2)
+      rw [ih]
+      generalize PolyKernel.loop world qa.toCostedPolyAgent.agent start time = pair
+      simp only [PolyKernel.interact, QueryCode.toCostedPolyAgent,
+        QueryWorkAgent.toCostedPolyAgent]
+      rw [hStepEq pair.2 (world.percept pair.1)]
+  refine ⟨code, hSize, hQ, hWork, fun world start time => ?_⟩
+  have hL := hLoop world start time
+  constructor
+  · exact congrArg Prod.fst hL
+  · unfold PolyKernel.actionAt PolyKernel.memoryAt PolyKernel.perceptAt PolyKernel.stateAt
+    rw [hL]
+    simp only [QueryCode.toCostedPolyAgent, QueryWorkAgent.toCostedPolyAgent,
+      hStepEq _ _]
+
+def boolParity : (k : Nat) → (Fin k → Bool) → Bool
+  | 0, _ => false
+  | k + 1, x => xor (x 0) (boolParity k (fun i => x i.succ))
+
+def flipCoord {k : Nat} (x : Fin k → Bool) (j : Fin k) : Fin k → Bool :=
+  fun i => if i = j then !x i else x i
+
+theorem flipCoord_involutive {k : Nat} (x : Fin k → Bool) (j : Fin k) :
+    flipCoord (flipCoord x j) j = x := by
+  funext i
+  unfold flipCoord
+  by_cases h : i = j
+  · simp [h]
+  · simp [h]
+
+theorem flipCoord_ne {k : Nat} (x : Fin k → Bool) {i j : Fin k} (hNe : i ≠ j) :
+    flipCoord x j i = x i := by
+  simp [flipCoord, hNe]
+
+theorem boolParity_flipCoord : ∀ (k : Nat) (x : Fin k → Bool) (j : Fin k),
+    boolParity k (flipCoord x j) = !(boolParity k x)
+  | 0, _, j => Fin.elim0 j
+  | k + 1, x, j => by
+    cases j using Fin.cases with
+    | zero =>
+      have hHead : flipCoord x 0 0 = !(x 0) := by simp [flipCoord]
+      have hTail : (fun i : Fin k => flipCoord x 0 i.succ) = fun i : Fin k => x i.succ := by
+        funext i
+        exact flipCoord_ne x (Fin.succ_ne_zero i)
+      rw [boolParity, boolParity, hHead, hTail]
+      cases x 0 <;> cases boolParity k (fun i => x i.succ) <;> rfl
+    | succ j' =>
+      have hHead : flipCoord x j'.succ 0 = x 0 :=
+        flipCoord_ne x (Fin.succ_ne_zero j').symm
+      have hTail : (fun i : Fin k => flipCoord x j'.succ i.succ) =
+          flipCoord (fun i : Fin k => x i.succ) j' := by
+        funext i
+        unfold flipCoord
+        by_cases h : i = j'
+        · subst h
+          simp
+        · have hNe : i.succ ≠ j'.succ := fun eq => h (Fin.succ_inj.mp eq)
+          simp [h, hNe]
+      simp only [boolParity, hHead, hTail, boolParity_flipCoord k (fun i => x i.succ) j']
+      cases x 0 <;> cases boolParity k (fun i => x i.succ) <;> rfl
+
+theorem exists_unvisited_coord {Idx : Type} {k : Nat} {coord : Fin k → Idx}
+    (hInj : Function.Injective coord) (visited : List Idx) (hLt : visited.length < k) :
+    ∃ j : Fin k, coord j ∉ visited := by
+  classical
+  by_contra hNone
+  have hAll : ∀ j : Fin k, coord j ∈ visited := fun j =>
+    Classical.byContradiction fun hNot => hNone ⟨j, hNot⟩
+  have hSub : Finset.univ.image coord ⊆ visited.toFinset := by
+    intro idx hMem
+    rcases Finset.mem_image.mp hMem with ⟨j, _, rfl⟩
+    exact List.mem_toFinset.mpr (hAll j)
+  have hCardImg : (Finset.univ.image coord).card = k := by
+    rw [Finset.card_image_of_injective _ hInj, Finset.card_univ, Fintype.card_fin]
+  have hCardLe : k ≤ visited.length := by
+    calc k = (Finset.univ.image coord).card := hCardImg.symm
+      _ ≤ visited.toFinset.card := Finset.card_le_card hSub
+      _ ≤ visited.length := List.toFinset_card_le visited
+  omega
+
+def perceptWithReward {iface : PolyInterface} (percept : PolyPercept iface) (reward : Binary32) :
+    PolyPercept iface where
+  obs := percept.obs
+  available := percept.available
+  reward := reward
+  signals := percept.signals
+
+private theorem perceptWithReward_available {iface : PolyInterface}
+    (percept : PolyPercept iface) (reward : Binary32) :
+    (perceptWithReward percept reward).available = percept.available :=
+  rfl
+
+structure ParityChannelCue {iface : PolyInterface} {Idx Val : Type}
+    (read : PolyPercept iface → Idx → Val) (k : Nat) where
+  coord : Fin k → Idx
+  coordInjective : Function.Injective coord
+  cue : (Fin k → Bool) → PolyPercept iface
+  availAll : ∀ x, (cue x).available = ActionMask.all iface.maxActions
+  nonLeaking : ∀ (x y : Fin k → Bool) (r : Binary32) (idx : Idx),
+    (∀ i : Fin k, idx = coord i → x i = y i) →
+    read (perceptWithReward (cue x) r) idx = read (perceptWithReward (cue y) r) idx
+  decodeVal : Val → Bool
+  readsCoord : ∀ (x : Fin k → Bool) (r : Binary32) (i : Fin k),
+    decodeVal (read (perceptWithReward (cue x) r) (coord i)) = x i
+
+def scalarMaskProbe (iface : PolyInterface) (percept : PolyPercept iface)
+    (idx : Fin iface.maxScalars) : Bool :=
+  percept.obs.scalarMask[idx]
+
+def scalarMaskParityPercept (iface : PolyInterface) (k : Nat) (x : Fin k → Bool) :
+    PolyPercept iface where
+  obs :=
+    { tokens := []
+      tokensBounded := Nat.zero_le iface.maxTokens
+      scalars := Vector.replicate iface.maxScalars (Bounded32.project unitSigned .zero)
+      scalarMask := Vector.ofFn fun idx =>
+        if h : idx.val < k then x ⟨idx.val, h⟩ else false }
+  available := ActionMask.all iface.maxActions
+  reward := .zero
+  signals := Vector.replicate iface.signalCount .zero
+
+def scalarMaskParityCue {iface : PolyInterface} {k : Nat} (hk : k ≤ iface.maxScalars) :
+    ParityChannelCue (scalarMaskProbe iface) k where
+  coord i := ⟨i.val, Nat.lt_of_lt_of_le i.isLt hk⟩
+  coordInjective _ _ hEq := Fin.ext (by
+    exact congrArg (fun idx : Fin iface.maxScalars => idx.val) hEq)
+  cue := scalarMaskParityPercept iface k
+  availAll _ := rfl
+  nonLeaking x y _ idx hAgree := by
+    change (Vector.ofFn (fun j : Fin iface.maxScalars =>
+        if h : j.val < k then x ⟨j.val, h⟩ else false))[idx.val] =
+      (Vector.ofFn (fun j : Fin iface.maxScalars =>
+        if h : j.val < k then y ⟨j.val, h⟩ else false))[idx.val]
+    rw [Vector.getElem_ofFn, Vector.getElem_ofFn]
+    by_cases hlt : idx.val < k
+    · rw [dite_eq_left hlt, dite_eq_left hlt]
+      exact hAgree ⟨idx.val, hlt⟩ (Fin.ext rfl)
+    · rw [dite_eq_right hlt, dite_eq_right hlt]
+  decodeVal := id
+  readsCoord x _ i := by
+    change (Vector.ofFn (fun j : Fin iface.maxScalars =>
+        if h : j.val < k then x ⟨j.val, h⟩ else false))[i.val] = x i
+    rw [Vector.getElem_ofFn, dite_eq_left i.isLt]
+
+def parityStepHit {iface : PolyInterface} {k : Nat}
+    (two : 2 ≤ iface.maxActions.word.toNat) (x : Fin k → Bool) (action : PolyAction iface) :
+    Bool :=
+  decide (action.val = (workBitAct two (boolParity k x)).val)
+
+def parityStreamWorld {iface : PolyInterface} {Idx Val : Type}
+    {read : PolyPercept iface → Idx → Val} {k : Nat}
+    (two : 2 ≤ iface.maxActions.word.toNat) (ch : ParityChannelCue read k) (T : Nat)
+    (stream : Fin T → Fin k → Bool) : PolyWorld iface where
+  State := Nat × Nat × Bool
+  step state action :=
+    if h : state.1 < T then
+      let hit := parityStepHit two (stream ⟨state.1, h⟩) action
+      (state.1 + 1, state.2.1 + (if hit then 1 else 0), hit)
+    else
+      (state.1 + 1, state.2.1, false)
+  percept state :=
+    if h : state.1 < T then
+      perceptWithReward (ch.cue (stream ⟨state.1, h⟩))
+        (if state.2.2 then ⟨0x3f800000⟩ else .zero)
+    else
+      defaultPolyPercept iface
+
+def parityStreamWorldClass {iface : PolyInterface} {Idx Val : Type}
+    {read : PolyPercept iface → Idx → Val} {k : Nat}
+    (two : 2 ≤ iface.maxActions.word.toNat) (ch : ParityChannelCue read k) (T : Nat) :
+    PolyWorldClass iface where
+  Index := Fin T → Fin k → Bool
+  world := parityStreamWorld two ch T
+  start _ := (0, 0, false)
+
+def parityStreamScore {iface : PolyInterface} {Idx Val : Type}
+    {read : PolyPercept iface → Idx → Val} {k : Nat}
+    (two : 2 ≤ iface.maxActions.word.toNat) (ch : ParityChannelCue read k) (T : Nat)
+    (agent : PolyAgent iface) : Nat :=
+  ∑ stream : Fin T → Fin k → Bool,
+    (PolyKernel.stateAt (parityStreamWorld two ch T stream) agent (0, 0, false) T).2.1
+
+theorem parityStream_state_fst {iface : PolyInterface} {Idx Val : Type}
+    {read : PolyPercept iface → Idx → Val} {k : Nat}
+    (two : 2 ≤ iface.maxActions.word.toNat) (ch : ParityChannelCue read k) (T : Nat)
+    (stream : Fin T → Fin k → Bool) (agent : PolyAgent iface) :
+    ∀ t : Nat,
+      (PolyKernel.stateAt (parityStreamWorld two ch T stream) agent (0, 0, false) t).1 = t
+  | 0 => rfl
+  | t + 1 => by
+    have ih := parityStream_state_fst two ch T stream agent t
+    change ((parityStreamWorld two ch T stream).step
+      (PolyKernel.stateAt (parityStreamWorld two ch T stream) agent (0, 0, false) t)
+      (PolyKernel.actionAt (parityStreamWorld two ch T stream) agent (0, 0, false) t)).1 = t + 1
+    dsimp only [parityStreamWorld]
+    split <;> exact congrArg Nat.succ ih
+
+private theorem parityStreamWorld_step_lt {iface : PolyInterface} {Idx Val : Type}
+    {read : PolyPercept iface → Idx → Val} {k : Nat}
+    (two : 2 ≤ iface.maxActions.word.toNat) (ch : ParityChannelCue read k) (T : Nat)
+    (stream : Fin T → Fin k → Bool) (state : Nat × Nat × Bool) (action : PolyAction iface)
+    (hLt : state.1 < T) :
+    (parityStreamWorld two ch T stream).step state action =
+      (state.1 + 1,
+        state.2.1 + (if parityStepHit two (stream ⟨state.1, hLt⟩) action then 1 else 0),
+        parityStepHit two (stream ⟨state.1, hLt⟩) action) := by
+  simp only [parityStreamWorld, hLt, dite_true]
+
+private theorem parityStreamWorld_percept_lt {iface : PolyInterface} {Idx Val : Type}
+    {read : PolyPercept iface → Idx → Val} {k : Nat}
+    (two : 2 ≤ iface.maxActions.word.toNat) (ch : ParityChannelCue read k) (T : Nat)
+    (stream : Fin T → Fin k → Bool) (state : Nat × Nat × Bool) (hLt : state.1 < T) :
+    (parityStreamWorld two ch T stream).percept state =
+      perceptWithReward (ch.cue (stream ⟨state.1, hLt⟩))
+        (if state.2.2 then ⟨0x3f800000⟩ else .zero) := by
+  simp only [parityStreamWorld, hLt, dite_true]
+
+theorem parityStream_lastHit_eq {iface : PolyInterface} {Idx Val : Type}
+    {read : PolyPercept iface → Idx → Val} {k : Nat}
+    (two : 2 ≤ iface.maxActions.word.toNat) (ch : ParityChannelCue read k) (T : Nat)
+    (stream : Fin T → Fin k → Bool) (agent : PolyAgent iface) (t : Fin T) :
+    (PolyKernel.stateAt (parityStreamWorld two ch T stream) agent (0, 0, false) (t.val + 1)).2.2 =
+      parityStepHit two (stream t)
+        (PolyKernel.actionAt (parityStreamWorld two ch T stream) agent (0, 0, false) t.val) := by
+  have hFst := parityStream_state_fst two ch T stream agent t.val
+  have hLt : (PolyKernel.stateAt (parityStreamWorld two ch T stream)
+      agent (0, 0, false) t.val).1 < T := by
+    rw [hFst]
+    exact t.isLt
+  have hStep := parityStreamWorld_step_lt two ch T stream
+    (PolyKernel.stateAt (parityStreamWorld two ch T stream) agent (0, 0, false) t.val)
+    (PolyKernel.actionAt (parityStreamWorld two ch T stream) agent (0, 0, false) t.val) hLt
+  change ((parityStreamWorld two ch T stream).step
+    (PolyKernel.stateAt (parityStreamWorld two ch T stream) agent (0, 0, false) t.val)
+    (PolyKernel.actionAt (parityStreamWorld two ch T stream) agent (0, 0, false) t.val)).2.2 = _
+  rw [hStep]
+  have hFin : (⟨(PolyKernel.stateAt (parityStreamWorld two ch T stream)
+      agent (0, 0, false) t.val).1, hLt⟩ : Fin T) = t := Fin.ext hFst
+  rw [hFin]
+
+theorem parityStream_reward_eq_hit {iface : PolyInterface} {Idx Val : Type}
+    {read : PolyPercept iface → Idx → Val} {k : Nat}
+    (two : 2 ≤ iface.maxActions.word.toNat) (ch : ParityChannelCue read k) (T : Nat)
+    (stream : Fin T → Fin k → Bool) (agent : PolyAgent iface) (t : Fin T)
+    (hNext : t.val + 1 < T) :
+    (PolyKernel.perceptAt (parityStreamWorld two ch T stream) agent (0, 0, false)
+        (t.val + 1)).reward =
+      if parityStepHit two (stream t)
+          (PolyKernel.actionAt (parityStreamWorld two ch T stream) agent (0, 0, false) t.val)
+      then ⟨0x3f800000⟩ else .zero := by
+  have hFst := parityStream_state_fst two ch T stream agent (t.val + 1)
+  have hLt : (PolyKernel.stateAt (parityStreamWorld two ch T stream)
+      agent (0, 0, false) (t.val + 1)).1 < T := by
+    rw [hFst]
+    exact hNext
+  have hP := parityStreamWorld_percept_lt two ch T stream
+    (PolyKernel.stateAt (parityStreamWorld two ch T stream) agent (0, 0, false) (t.val + 1)) hLt
+  have hLast := parityStream_lastHit_eq two ch T stream agent t
+  unfold PolyKernel.perceptAt
+  rw [hP]
+  change (if _ then (⟨0x3f800000⟩ : Binary32) else Binary32.zero) = _
+  rw [hLast]
+
+theorem parityStream_hits_eq_sum_range {iface : PolyInterface} {Idx Val : Type}
+    {read : PolyPercept iface → Idx → Val} {k : Nat}
+    (two : 2 ≤ iface.maxActions.word.toNat) (ch : ParityChannelCue read k) (T : Nat)
+    (stream : Fin T → Fin k → Bool) (agent : PolyAgent iface) :
+    ∀ n : Nat, n ≤ T →
+      (PolyKernel.stateAt (parityStreamWorld two ch T stream) agent (0, 0, false) n).2.1 =
+        ∑ t : Fin T, if t.val < n then
+          if parityStepHit two (stream t)
+              (PolyKernel.actionAt (parityStreamWorld two ch T stream) agent (0, 0, false) t.val)
+          then 1 else 0
+        else 0
+  | 0, _ => by simp [PolyKernel.stateAt, PolyKernel.loop]
+  | n + 1, hn => by
+    have ih := parityStream_hits_eq_sum_range two ch T stream agent n (Nat.le_of_succ_le hn)
+    have hFst := parityStream_state_fst two ch T stream agent n
+    have hLt : n < T := Nat.lt_of_succ_le hn
+    have hStLt : (PolyKernel.stateAt (parityStreamWorld two ch T stream)
+        agent (0, 0, false) n).1 < T := by
+      rw [hFst]
+      exact hLt
+    have hStep :
+        (PolyKernel.stateAt (parityStreamWorld two ch T stream) agent (0, 0, false) (n + 1)).2.1 =
+          (PolyKernel.stateAt (parityStreamWorld two ch T stream) agent (0, 0, false) n).2.1 +
+            (if parityStepHit two (stream ⟨n, hLt⟩)
+                (PolyKernel.actionAt (parityStreamWorld two ch T stream) agent (0, 0, false) n)
+              then 1 else 0) := by
+      have hS := parityStreamWorld_step_lt two ch T stream
+        (PolyKernel.stateAt (parityStreamWorld two ch T stream) agent (0, 0, false) n)
+        (PolyKernel.actionAt (parityStreamWorld two ch T stream) agent (0, 0, false) n) hStLt
+      change ((parityStreamWorld two ch T stream).step
+        (PolyKernel.stateAt (parityStreamWorld two ch T stream) agent (0, 0, false) n)
+        (PolyKernel.actionAt (parityStreamWorld two ch T stream) agent (0, 0, false) n)).2.1 = _
+      rw [hS]
+      have hFin : (⟨(PolyKernel.stateAt (parityStreamWorld two ch T stream)
+          agent (0, 0, false) n).1, hStLt⟩ : Fin T) = ⟨n, hLt⟩ := Fin.ext hFst
+      rw [hFin]
+    rw [hStep, ih]
+    have hSplit : ∀ t : Fin T,
+        (if t.val < n + 1 then
+          if parityStepHit two (stream t)
+              (PolyKernel.actionAt (parityStreamWorld two ch T stream) agent (0, 0, false) t.val)
+          then 1 else 0
+        else 0) =
+        (if t.val < n then
+          if parityStepHit two (stream t)
+              (PolyKernel.actionAt (parityStreamWorld two ch T stream) agent (0, 0, false) t.val)
+          then 1 else 0
+        else 0) +
+        (if t = ⟨n, hLt⟩ then
+          if parityStepHit two (stream ⟨n, hLt⟩)
+              (PolyKernel.actionAt (parityStreamWorld two ch T stream) agent (0, 0, false) n)
+          then 1 else 0
+        else 0) := by
+      intro t
+      by_cases hEq : t = ⟨n, hLt⟩
+      · subst hEq
+        simp
+      · have hNe : t.val ≠ n := fun eq => hEq (Fin.ext eq)
+        have hIff : t.val < n + 1 ↔ t.val < n := by omega
+        simp [hEq, hIff]
+    simp_rw [hSplit, Finset.sum_add_distrib]
+    congr 1
+    simp only [Finset.sum_ite_eq', Finset.mem_univ, ite_true]
+
+theorem parityStream_score_eq_sum_hits {iface : PolyInterface} {Idx Val : Type}
+    {read : PolyPercept iface → Idx → Val} {k : Nat}
+    (two : 2 ≤ iface.maxActions.word.toNat) (ch : ParityChannelCue read k) (T : Nat)
+    (agent : PolyAgent iface) :
+    parityStreamScore two ch T agent =
+      ∑ t : Fin T, ∑ stream : Fin T → Fin k → Bool,
+        if parityStepHit two (stream t)
+            (PolyKernel.actionAt (parityStreamWorld two ch T stream) agent (0, 0, false) t.val)
+        then 1 else 0 := by
+  unfold parityStreamScore
+  have hEach : ∀ stream : Fin T → Fin k → Bool,
+      (PolyKernel.stateAt (parityStreamWorld two ch T stream) agent (0, 0, false) T).2.1 =
+        ∑ t : Fin T,
+          if parityStepHit two (stream t)
+              (PolyKernel.actionAt (parityStreamWorld two ch T stream) agent (0, 0, false) t.val)
+          then 1 else 0 := by
+    intro stream
+    rw [parityStream_hits_eq_sum_range two ch T stream agent T (Nat.le_refl T)]
+    apply Finset.sum_congr rfl
+    intro t _
+    simp [t.isLt]
+  simp_rw [hEach]
+  exact Finset.sum_comm
+
+private theorem parityStream_loop_congr {iface : PolyInterface} {Idx Val : Type}
+    {read : PolyPercept iface → Idx → Val} {k : Nat}
+    (two : 2 ≤ iface.maxActions.word.toNat) (ch : ParityChannelCue read k) (T : Nat)
+    (agent : PolyAgent iface) (s₁ s₂ : Fin T → Fin k → Bool) :
+    ∀ n : Nat,
+      (∀ i : Fin T, i.val < n → s₁ i = s₂ i) →
+      PolyKernel.loop (parityStreamWorld two ch T s₁) agent (0, 0, false) n =
+        PolyKernel.loop (parityStreamWorld two ch T s₂) agent (0, 0, false) n
+  | 0, _ => rfl
+  | n + 1, hAgree => by
+    have ih := parityStream_loop_congr two ch T agent s₁ s₂ n
+      (fun i hi => hAgree i (Nat.lt_succ_of_lt hi))
+    change PolyKernel.interact (parityStreamWorld two ch T s₁) agent
+        (PolyKernel.loop (parityStreamWorld two ch T s₁) agent (0, 0, false) n) =
+      PolyKernel.interact (parityStreamWorld two ch T s₂) agent
+        (PolyKernel.loop (parityStreamWorld two ch T s₂) agent (0, 0, false) n)
+    rw [ih]
+    have hFst := parityStream_state_fst two ch T s₂ agent n
+    generalize hL : PolyKernel.loop (parityStreamWorld two ch T s₂) agent (0, 0, false) n = pair
+    have hFstPair : pair.1.1 = n := by
+      unfold PolyKernel.stateAt at hFst
+      rw [hL] at hFst
+      exact hFst
+    simp only [PolyKernel.interact, parityStreamWorld, hFstPair]
+    by_cases hLt : n < T
+    · simp only [hLt, ↓reduceDIte, hAgree ⟨n, hLt⟩ (Nat.lt_succ_self n)]
+    · simp only [hLt, ↓reduceDIte]
+
+def parityQueryTree {iface : PolyInterface} {Idx Val : Type}
+    {read : PolyPercept iface → Idx → Val} {k : Nat}
+    (two : 2 ≤ iface.maxActions.word.toNat) (ch : ParityChannelCue read k) :
+    QueryTree Idx Val (PolyAction iface × Fin 1) :=
+  let rec go : (n : Nat) → (Fin n → Idx) → QueryTree Idx Val (Fin n → Bool)
+    | 0, _ => .done Fin.elim0
+    | n + 1, coord =>
+      .probe (coord 0) fun v =>
+        (go n (fun i => coord i.succ)).map (Fin.cons (ch.decodeVal v))
+  (go k ch.coord).map fun bits => (workBitAct two (boolParity k bits), (0 : Fin 1))
+
+private theorem parityQueryTree_go_eval {iface : PolyInterface} {Idx Val : Type}
+    {read : PolyPercept iface → Idx → Val} {k : Nat}
+    (two : 2 ≤ iface.maxActions.word.toNat) (ch : ParityChannelCue read k)
+    (r : Idx → Val) : ∀ (n : Nat) (coord : Fin n → Idx),
+    (parityQueryTree.go ch n coord).eval r = fun i => ch.decodeVal (r (coord i))
+  | 0, _ => by
+    funext i
+    exact Fin.elim0 i
+  | n + 1, coord => by
+    funext i
+    simp only [parityQueryTree.go, QueryTree.eval, QueryTree.map_eval,
+      parityQueryTree_go_eval two ch r n]
+    cases i using Fin.cases with
+    | zero => rfl
+    | succ j => rfl
+
+private theorem parityQueryTree_go_queries {iface : PolyInterface} {Idx Val : Type}
+    {read : PolyPercept iface → Idx → Val} {k : Nat}
+    (two : 2 ≤ iface.maxActions.word.toNat) (ch : ParityChannelCue read k)
+    (r : Idx → Val) : ∀ (n : Nat) (coord : Fin n → Idx),
+    (parityQueryTree.go ch n coord).queries r = n
+  | 0, _ => rfl
+  | n + 1, coord => by
+    simp only [parityQueryTree.go, QueryTree.queries, QueryTree.map_queries,
+      parityQueryTree_go_queries two ch r n]
+
+def parityQueryCode {iface : PolyInterface} {Idx Val : Type}
+    {read : PolyPercept iface → Idx → Val} {k : Nat}
+    (two : 2 ≤ iface.maxActions.word.toNat) (ch : ParityChannelCue read k) :
+    QueryCode iface Idx Val where
+  memStates := 0
+  initial := 0
+  step _ := parityQueryTree two ch
+
+theorem parityQueryCode_queries {iface : PolyInterface} {Idx Val : Type}
+    {read : PolyPercept iface → Idx → Val} {k : Nat}
+    (two : 2 ≤ iface.maxActions.word.toNat) (ch : ParityChannelCue read k)
+    (m : Fin 1) (percept : PolyPercept iface) :
+    ((parityQueryCode two ch).step m).queries (read percept) = k := by
+  simp only [parityQueryCode, parityQueryTree, QueryTree.map_queries,
+    parityQueryTree_go_queries two ch (read percept) k ch.coord]
+
+theorem parityQueryCode_resourceBounded {iface : PolyInterface} {Idx Val : Type}
+    {read : PolyPercept iface → Idx → Val} {k : Nat}
+    (two : 2 ≤ iface.maxActions.word.toNat) (ch : ParityChannelCue read k)
+    {maxBytes maxEnc maxDec maxMem : Nat} (hEnc : 1 ≤ maxEnc) (hDec : 1 ≤ maxDec) :
+    ResourceBoundedPolyAgent ((parityQueryCode two ch).toCostedPolyAgent read)
+      ⟨maxBytes, maxEnc, maxDec, maxMem, k⟩ := by
+  have hCodec : PolyCodecWithin ((parityQueryCode two ch).toCostedPolyAgent read).agent
+      maxBytes maxEnc maxDec maxMem :=
+    ⟨Unit, finOneExactCodec, Nat.zero_le maxBytes, hEnc, hDec, Nat.zero_le maxMem, Nat.le_refl 0⟩
+  have hWork : WorkWithin ((parityQueryCode two ch).toCostedPolyAgent read) k :=
+    ((parityQueryCode two ch).workWithin_iff read k).mpr fun m p =>
+      Nat.le_of_eq (parityQueryCode_queries two ch m p)
+  exact ⟨hCodec, hWork⟩
+
+theorem parityQueryCode_score {iface : PolyInterface} {Idx Val : Type}
+    {read : PolyPercept iface → Idx → Val} {k : Nat}
+    (two : 2 ≤ iface.maxActions.word.toNat) (ch : ParityChannelCue read k) (T : Nat) :
+    parityStreamScore two ch T ((parityQueryCode two ch).toCostedPolyAgent read).agent =
+      T * 2 ^ (k * T) := by
+  rw [parityStream_score_eq_sum_hits]
+  have hHit : ∀ (t : Fin T) (stream : Fin T → Fin k → Bool),
+      parityStepHit two (stream t)
+        (PolyKernel.actionAt (parityStreamWorld two ch T stream)
+          ((parityQueryCode two ch).toCostedPolyAgent read).agent (0, 0, false) t.val) = true := by
+    intro t stream
+    have hFst := parityStream_state_fst two ch T stream
+      ((parityQueryCode two ch).toCostedPolyAgent read).agent t.val
+    have hStLt : (PolyKernel.stateAt (parityStreamWorld two ch T stream)
+        ((parityQueryCode two ch).toCostedPolyAgent read).agent (0, 0, false) t.val).1 < T := by
+      rw [hFst]
+      exact t.isLt
+    have hP := parityStreamWorld_percept_lt two ch T stream
+      (PolyKernel.stateAt (parityStreamWorld two ch T stream)
+        ((parityQueryCode two ch).toCostedPolyAgent read).agent (0, 0, false) t.val) hStLt
+    have hFin : (⟨(PolyKernel.stateAt (parityStreamWorld two ch T stream)
+        ((parityQueryCode two ch).toCostedPolyAgent read).agent (0, 0, false) t.val).1,
+        hStLt⟩ : Fin T) = t := Fin.ext hFst
+    unfold PolyKernel.actionAt PolyKernel.perceptAt
+    rw [hP, hFin]
+    simp only [QueryCode.toCostedPolyAgent, parityQueryCode, parityQueryTree, QueryTree.map_eval,
+      parityQueryTree_go_eval two ch _ k ch.coord, ch.readsCoord, perceptWithReward_available,
+      ch.availAll, legalizeAction_all, parityStepHit, decide_eq_true_eq]
+  have hCard : Fintype.card (Fin T → Fin k → Bool) = 2 ^ (k * T) := by
+    simp [Nat.pow_mul]
+  simp [hHit, hCard]
+
+theorem queryWorkAgent_parityStream_score_le_half {iface : PolyInterface} {Idx Val : Type}
+    {read : PolyPercept iface → Idx → Val} {k : Nat}
+    (two : 2 ≤ iface.maxActions.word.toNat) (ch : ParityChannelCue read k) (T : Nat)
+    (qa : QueryWorkAgent iface Idx Val read) (hLt : qa.maxWorkPerStep < k) :
+    2 * parityStreamScore two ch T qa.toCostedPolyAgent.agent ≤ T * 2 ^ (k * T) := by
+  classical
+  rw [parityStream_score_eq_sum_hits]
+  have hPerTime : ∀ t : Fin T,
+      2 * (∑ stream : Fin T → Fin k → Bool,
+        if parityStepHit two (stream t)
+            (PolyKernel.actionAt (parityStreamWorld two ch T stream)
+              qa.toCostedPolyAgent.agent (0, 0, false) t.val)
+        then 1 else 0) ≤ 2 ^ (k * T) := by
+    intro t
+    let hitPred : (Fin T → Fin k → Bool) → Bool := fun stream =>
+      parityStepHit two (stream t)
+        (PolyKernel.actionAt (parityStreamWorld two ch T stream)
+          qa.toCostedPolyAgent.agent (0, 0, false) t.val)
+    let rAt : (Fin T → Fin k → Bool) → Binary32 := fun stream =>
+      if (PolyKernel.stateAt (parityStreamWorld two ch T stream)
+            qa.toCostedPolyAgent.agent (0, 0, false) t.val).2.2
+      then ⟨0x3f800000⟩ else .zero
+    let pAt : (Fin T → Fin k → Bool) → PolyPercept iface := fun stream =>
+      perceptWithReward (ch.cue (stream t)) (rAt stream)
+    let visAt : (Fin T → Fin k → Bool) → List Idx := fun stream =>
+      (qa.step (PolyKernel.memoryAt (parityStreamWorld two ch T stream)
+        qa.toCostedPolyAgent.agent (0, 0, false) t.val)).visited (read (pAt stream))
+    have hVisLt : ∀ stream, (visAt stream).length < k := fun stream => by
+      rw [QueryTree.visited_length]
+      exact Nat.lt_of_le_of_lt (qa.queriesWithin _ (pAt stream)) hLt
+    let chooseFree (v : List Idx) (hv : v.length < k) : Fin k :=
+      Classical.choose (exists_unvisited_coord ch.coordInjective v hv)
+    let freeCoord : (Fin T → Fin k → Bool) → Fin k := fun stream =>
+      chooseFree (visAt stream) (hVisLt stream)
+    have hFreeNotVis : ∀ stream, ch.coord (freeCoord stream) ∉ visAt stream := fun stream =>
+      Classical.choose_spec
+        (exists_unvisited_coord ch.coordInjective (visAt stream) (hVisLt stream))
+    let partner : (Fin T → Fin k → Bool) → (Fin T → Fin k → Bool) := fun stream i =>
+      if i = t then flipCoord (stream t) (freeCoord stream) else stream i
+    have hPrefixEq : ∀ stream,
+        PolyKernel.loop (parityStreamWorld two ch T (partner stream))
+          qa.toCostedPolyAgent.agent (0, 0, false) t.val =
+        PolyKernel.loop (parityStreamWorld two ch T stream)
+          qa.toCostedPolyAgent.agent (0, 0, false) t.val := by
+      intro stream
+      apply parityStream_loop_congr
+      intro i hi
+      have hNe : i ≠ t := fun eq => Nat.lt_irrefl t.val (by rwa [eq] at hi)
+      simp [partner, hNe]
+    have hMemEq : ∀ stream,
+        PolyKernel.memoryAt (parityStreamWorld two ch T (partner stream))
+          qa.toCostedPolyAgent.agent (0, 0, false) t.val =
+        PolyKernel.memoryAt (parityStreamWorld two ch T stream)
+          qa.toCostedPolyAgent.agent (0, 0, false) t.val := fun stream =>
+      congrArg Prod.snd (hPrefixEq stream)
+    have hRewardEq : ∀ stream, rAt (partner stream) = rAt stream := fun stream =>
+      congrArg (fun pair => if pair.1.2.2 then (⟨0x3f800000⟩ : Binary32) else Binary32.zero)
+        (hPrefixEq stream)
+    have hAgree : ∀ stream idx, idx ∈ visAt stream →
+        read (pAt stream) idx = read (pAt (partner stream)) idx := by
+      intro stream idx hMem
+      dsimp only [pAt]
+      rw [hRewardEq stream]
+      apply ch.nonLeaking
+      intro i hIdx
+      have hNe : i ≠ freeCoord stream := by
+        intro hEq
+        subst hEq
+        rw [hIdx] at hMem
+        exact hFreeNotVis stream hMem
+      simp [partner, flipCoord_ne (stream t) hNe]
+    have hTreeEq : ∀ stream,
+        (qa.step (PolyKernel.memoryAt (parityStreamWorld two ch T stream)
+            qa.toCostedPolyAgent.agent (0, 0, false) t.val)).eval (read (pAt stream)) =
+          (qa.step (PolyKernel.memoryAt (parityStreamWorld two ch T stream)
+            qa.toCostedPolyAgent.agent (0, 0, false) t.val)).eval (read (pAt (partner stream))) ∧
+        visAt stream = visAt (partner stream) := by
+      intro stream
+      obtain ⟨hEval, hVis, _⟩ := QueryTree.eq_of_agree_visited
+        (read (pAt stream)) (read (pAt (partner stream)))
+        (qa.step (PolyKernel.memoryAt (parityStreamWorld two ch T stream)
+          qa.toCostedPolyAgent.agent (0, 0, false) t.val))
+        (hAgree stream)
+      refine ⟨hEval, ?_⟩
+      change _ = (qa.step (PolyKernel.memoryAt (parityStreamWorld two ch T (partner stream))
+        qa.toCostedPolyAgent.agent (0, 0, false) t.val)).visited (read (pAt (partner stream)))
+      rw [hMemEq stream]
+      exact hVis
+    have hChooseFreeCongr : ∀ (v₁ v₂ : List Idx) (h₁ : v₁.length < k) (h₂ : v₂.length < k),
+        v₁ = v₂ → chooseFree v₁ h₁ = chooseFree v₂ h₂ := by
+      rintro v _ h₁ h₂ rfl
+      rfl
+    have hFreeEq : ∀ stream, freeCoord (partner stream) = freeCoord stream := fun stream =>
+      hChooseFreeCongr (visAt (partner stream)) (visAt stream)
+        (hVisLt (partner stream)) (hVisLt stream) (hTreeEq stream).2.symm
+    have hInvol : ∀ stream, partner (partner stream) = stream := by
+      intro stream
+      funext i
+      by_cases h : i = t
+      · subst h
+        simp only [partner, ite_true]
+        rw [hFreeEq stream, flipCoord_involutive]
+      · dsimp only [partner]
+        simp only [h, ite_false]
+    have hPerceptAt : ∀ stream,
+        PolyKernel.perceptAt (parityStreamWorld two ch T stream)
+          qa.toCostedPolyAgent.agent (0, 0, false) t.val = pAt stream := by
+      intro stream
+      have hFst := parityStream_state_fst two ch T stream qa.toCostedPolyAgent.agent t.val
+      have hStLt : (PolyKernel.stateAt (parityStreamWorld two ch T stream)
+          qa.toCostedPolyAgent.agent (0, 0, false) t.val).1 < T := by
+        rw [hFst]
+        exact t.isLt
+      have hP := parityStreamWorld_percept_lt two ch T stream
+        (PolyKernel.stateAt (parityStreamWorld two ch T stream)
+          qa.toCostedPolyAgent.agent (0, 0, false) t.val) hStLt
+      have hFin : (⟨(PolyKernel.stateAt (parityStreamWorld two ch T stream)
+          qa.toCostedPolyAgent.agent (0, 0, false) t.val).1, hStLt⟩ : Fin T) = t := Fin.ext hFst
+      unfold PolyKernel.perceptAt
+      rw [hP, hFin]
+    have hActionEq : ∀ stream,
+        PolyKernel.actionAt (parityStreamWorld two ch T (partner stream))
+          qa.toCostedPolyAgent.agent (0, 0, false) t.val =
+        PolyKernel.actionAt (parityStreamWorld two ch T stream)
+          qa.toCostedPolyAgent.agent (0, 0, false) t.val := by
+      intro stream
+      unfold PolyKernel.actionAt
+      rw [hPerceptAt (partner stream), hPerceptAt stream, hMemEq stream]
+      simp only [QueryWorkAgent.toCostedPolyAgent, pAt, perceptWithReward_available,
+        ch.availAll, legalizeAction_all]
+      exact congrArg Prod.fst (hTreeEq stream).1.symm
+    have hHitFlip : ∀ stream, hitPred stream = true → hitPred (partner stream) = false := by
+      intro stream hTrue
+      let aVal := (PolyKernel.actionAt (parityStreamWorld two ch T stream)
+        qa.toCostedPolyAgent.agent (0, 0, false) t.val).val
+      have hMatch : aVal = (workBitAct two (boolParity k (stream t))).val :=
+        decide_eq_true_eq.mp hTrue
+      change decide (
+        (PolyKernel.actionAt (parityStreamWorld two ch T (partner stream))
+          qa.toCostedPolyAgent.agent (0, 0, false) t.val).val =
+        (workBitAct two (boolParity k (partner stream t))).val) = false
+      rw [hActionEq stream]
+      simp only [partner, ite_true, boolParity_flipCoord k (stream t) (freeCoord stream)]
+      change decide (aVal = (workBitAct two (!(boolParity k (stream t)))).val) = false
+      rw [hMatch]
+      cases boolParity k (stream t) <;> simp [workBitAct]
+    let S := Finset.univ.filter (fun s : Fin T → Fin k → Bool => hitPred s = true)
+    let M := Finset.univ.filter (fun s : Fin T → Fin k → Bool => hitPred s = false)
+    have hSCard : (∑ stream : Fin T → Fin k → Bool, if hitPred stream then 1 else 0) = S.card := by
+      simp [S, Finset.sum_boole]
+    have hSLeM : S.card ≤ M.card := by
+      refine Finset.card_le_card_of_injOn partner ?_ ?_
+      · intro s hs
+        have hTrue : hitPred s = true := (Finset.mem_filter.mp hs).2
+        exact Finset.mem_filter.mpr ⟨Finset.mem_univ _, hHitFlip s hTrue⟩
+      · intro s₁ _ s₂ _ hEq
+        have := congrArg partner hEq
+        rwa [hInvol s₁, hInvol s₂] at this
+    have hSumCard : S.card + M.card = 2 ^ (k * T) := by
+      have hNeg : M = Finset.univ.filter (fun s : Fin T → Fin k → Bool => ¬ hitPred s = true) := by
+        ext s
+        simp [M]
+      rw [hNeg, Finset.card_filter_add_card_filter_not]
+      simp [Nat.pow_mul]
+    change 2 * (∑ stream : Fin T → Fin k → Bool, if hitPred stream then 1 else 0) ≤ 2 ^ (k * T)
+    rw [hSCard]
+    omega
+  calc 2 * (∑ t : Fin T, ∑ stream : Fin T → Fin k → Bool,
+        if parityStepHit two (stream t)
+            (PolyKernel.actionAt (parityStreamWorld two ch T stream)
+              qa.toCostedPolyAgent.agent (0, 0, false) t.val)
+        then 1 else 0)
+      = ∑ t : Fin T, 2 * (∑ stream : Fin T → Fin k → Bool,
+        if parityStepHit two (stream t)
+            (PolyKernel.actionAt (parityStreamWorld two ch T stream)
+              qa.toCostedPolyAgent.agent (0, 0, false) t.val)
+        then 1 else 0) := by rw [Finset.mul_sum]
+    _ ≤ ∑ _ : Fin T, 2 ^ (k * T) := Finset.sum_le_sum fun t _ => hPerTime t
+    _ = T * 2 ^ (k * T) := by simp
+
+theorem queryWork_parityStream_classResourceGap {iface : PolyInterface} {Idx Val : Type}
+    {read : PolyPercept iface → Idx → Val} {k T : Nat} (hk : 1 ≤ k) (hT : 1 ≤ T)
+    (two : 2 ≤ iface.maxActions.word.toNat) (ch : ParityChannelCue read k)
+    {maxBytes maxEnc maxDec maxMem : Nat} (hEnc : 1 ≤ maxEnc) (hDec : 1 ≤ maxDec) :
+    ClassResourceGap (queryWorkClass iface Idx Val read) (parityStreamScore two ch T)
+      ⟨maxBytes, maxEnc, maxDec, maxMem, k - 1⟩
+      ⟨maxBytes, maxEnc, maxDec, maxMem, k⟩ := by
+  refine ⟨⟨le_rfl, le_rfl, le_rfl, le_rfl, Nat.sub_le k 1⟩,
+    (parityQueryCode two ch).toCostedPolyAgent read,
+    ⟨parityQueryCode_resourceBounded two ch hEnc hDec, parityQueryCode two ch, rfl⟩, ?_⟩
+  intro bounded ⟨hRes, code, hEq⟩
+  rw [parityQueryCode_score two ch T]
+  rw [← hEq] at hRes ⊢
+  have hQ : ∀ m p, (code.step m).queries (read p) ≤ k - 1 :=
+    (code.workWithin_iff read (k - 1)).mp hRes.2
+  have hHalf := queryWorkAgent_parityStream_score_le_half two ch T
+    (code.toQueryWorkAgent read (k - 1) hQ) (Nat.sub_lt hk Nat.one_pos)
+  have hPos : 0 < T * 2 ^ (k * T) := Nat.mul_pos hT (Nat.pow_pos (by decide))
+  change parityStreamScore two ch T (code.toCostedPolyAgent read).agent < T * 2 ^ (k * T)
+  have hHalf' :
+      2 * parityStreamScore two ch T (code.toCostedPolyAgent read).agent ≤ T * 2 ^ (k * T) := hHalf
+  omega
+
+theorem queryWork_parityStream_workDependent {iface : PolyInterface} {Idx Val : Type}
+    {read : PolyPercept iface → Idx → Val} {k T : Nat} (hk : 1 ≤ k) (hT : 1 ≤ T)
+    (two : 2 ≤ iface.maxActions.word.toNat) (ch : ParityChannelCue read k)
+    {maxBytes maxEnc maxDec maxMem : Nat} (hEnc : 1 ≤ maxEnc) (hDec : 1 ≤ maxDec) :
+    ∃ target : Nat, WorkDependent
+      (fun work => ∀ costed : CostedPolyAgent iface,
+        WithinCostedPolyClass (queryWorkClass iface Idx Val read)
+          ⟨maxBytes, maxEnc, maxDec, maxMem, work⟩ costed →
+        parityStreamScore two ch T costed.agent < target)
+      (k - 1) k :=
+  (queryWork_parityStream_classResourceGap hk hT two ch hEnc hDec).workDependent Nat.lt_irrefl
+
+def parityIface (k : Nat) : PolyInterface where
+  maxActions := ⟨2, by decide⟩
+  maxTokens := 0
+  maxScalars := k
+  signalCount := 0
+
+theorem parityIface_two (k : Nat) : 2 ≤ (parityIface k).maxActions.word.toNat := by
+  dsimp only [parityIface]
+  decide
+
+theorem queryWork_scalarMask_parity_family (k T : Nat) (hk : 1 ≤ k) (hT : 1 ≤ T)
+    (maxBytes maxEnc maxDec maxMem : Nat) (hEnc : 1 ≤ maxEnc) (hDec : 1 ≤ maxDec) :
+    ClassResourceGap
+      (queryWorkClass (parityIface k) (Fin k) Bool (scalarMaskProbe (parityIface k)))
+      (parityStreamScore (two := parityIface_two k)
+        (scalarMaskParityCue (iface := parityIface k) (Nat.le_refl k)) T)
+      ⟨maxBytes, maxEnc, maxDec, maxMem, k - 1⟩
+      ⟨maxBytes, maxEnc, maxDec, maxMem, k⟩ ∧
+    ∃ target : Nat, WorkDependent
+      (fun work => ∀ costed : CostedPolyAgent (parityIface k),
+        WithinCostedPolyClass
+          (queryWorkClass (parityIface k) (Fin k) Bool (scalarMaskProbe (parityIface k)))
+          ⟨maxBytes, maxEnc, maxDec, maxMem, work⟩ costed →
+        parityStreamScore (two := parityIface_two k)
+          (scalarMaskParityCue (iface := parityIface k) (Nat.le_refl k)) T costed.agent < target)
+      (k - 1) k := by
+  have hGap := queryWork_parityStream_classResourceGap hk hT
+    (two := parityIface_two k)
+    (scalarMaskParityCue (iface := parityIface k) (Nat.le_refl k))
+    (maxBytes := maxBytes) (maxMem := maxMem) hEnc hDec
+  exact ⟨hGap, hGap.workDependent Nat.lt_irrefl⟩
+
+def unchargedOpParityAgent {iface : PolyInterface} {Idx Val : Type}
+    {read : PolyPercept iface → Idx → Val} {k : Nat}
+    (two : 2 ≤ iface.maxActions.word.toNat) (ch : ParityChannelCue read k) :
+    CostedPolyAgent iface where
+  agent :=
+    { Memory := Unit
+      initial := ()
+      act _ percept :=
+        (legalizeAction percept.available
+          (workBitAct two (boolParity k (fun i => ch.decodeVal (read percept (ch.coord i))))), ())
+      legal _ percept := legalizeAction_legal percept.available _ }
+  costSite := Unit
+  stepCosted _ percept :=
+    CostedWith.op ()
+      (legalizeAction percept.available
+        (workBitAct two (boolParity k (fun i => ch.decodeVal (read percept (ch.coord i))))), ())
+  stepMatches _ _ := CostedWith.op_val () _
+
+theorem unchargedOpParityAgent_resourceBounded {iface : PolyInterface} {Idx Val : Type}
+    {read : PolyPercept iface → Idx → Val} {k : Nat}
+    (two : 2 ≤ iface.maxActions.word.toNat) (ch : ParityChannelCue read k)
+    {maxBytes maxEnc maxDec maxMem : Nat} (hEnc : 1 ≤ maxEnc) (hDec : 1 ≤ maxDec) :
+    ResourceBoundedPolyAgent (unchargedOpParityAgent two ch)
+      ⟨maxBytes, maxEnc, maxDec, maxMem, 1⟩ :=
+  ⟨⟨Unit, zeroByteExactCodec, Nat.zero_le maxBytes, hEnc, hDec, Nat.zero_le maxMem, Nat.le_refl 0⟩,
+    fun _ _ => CostedWith.op_within () _ (fun _ => 1)⟩
+
+theorem unchargedOpParityAgent_score {iface : PolyInterface} {Idx Val : Type}
+    {read : PolyPercept iface → Idx → Val} {k : Nat}
+    (two : 2 ≤ iface.maxActions.word.toNat) (ch : ParityChannelCue read k) (T : Nat) :
+    parityStreamScore two ch T (unchargedOpParityAgent two ch).agent = T * 2 ^ (k * T) := by
+  rw [parityStream_score_eq_sum_hits]
+  have hHit : ∀ (t : Fin T) (stream : Fin T → Fin k → Bool),
+      parityStepHit two (stream t)
+        (PolyKernel.actionAt (parityStreamWorld two ch T stream)
+          (unchargedOpParityAgent two ch).agent (0, 0, false) t.val) = true := by
+    intro t stream
+    have hFst := parityStream_state_fst two ch T stream
+      (unchargedOpParityAgent two ch).agent t.val
+    have hStLt : (PolyKernel.stateAt (parityStreamWorld two ch T stream)
+        (unchargedOpParityAgent two ch).agent (0, 0, false) t.val).1 < T := by
+      rw [hFst]
+      exact t.isLt
+    have hP := parityStreamWorld_percept_lt two ch T stream
+      (PolyKernel.stateAt (parityStreamWorld two ch T stream)
+        (unchargedOpParityAgent two ch).agent (0, 0, false) t.val) hStLt
+    have hFin : (⟨(PolyKernel.stateAt (parityStreamWorld two ch T stream)
+        (unchargedOpParityAgent two ch).agent (0, 0, false) t.val).1,
+        hStLt⟩ : Fin T) = t := Fin.ext hFst
+    unfold PolyKernel.actionAt PolyKernel.perceptAt
+    rw [hP, hFin]
+    simp only [unchargedOpParityAgent, ch.readsCoord, perceptWithReward_available,
+      ch.availAll, legalizeAction_all, parityStepHit, decide_eq_true_eq]
+  have hCard : Fintype.card (Fin T → Fin k → Bool) = 2 ^ (k * T) := by
+    simp [Nat.pow_mul]
+  simp [hHit, hCard]
+
+theorem parityStreamScore_le_full {iface : PolyInterface} {Idx Val : Type}
+    {read : PolyPercept iface → Idx → Val} {k : Nat}
+    (two : 2 ≤ iface.maxActions.word.toNat) (ch : ParityChannelCue read k) (T : Nat)
+    (agent : PolyAgent iface) :
+    parityStreamScore two ch T agent ≤ T * 2 ^ (k * T) := by
+  rw [parityStream_score_eq_sum_hits]
+  have hCard : Fintype.card (Fin T → Fin k → Bool) = 2 ^ (k * T) := by
+    simp [Nat.pow_mul]
+  calc ∑ t : Fin T, ∑ stream : Fin T → Fin k → Bool,
+        (if parityStepHit two (stream t)
+            (PolyKernel.actionAt (parityStreamWorld two ch T stream) agent (0, 0, false) t.val)
+          then 1 else 0)
+      ≤ ∑ _ : Fin T, ∑ _ : Fin T → Fin k → Bool, 1 := by
+        refine Finset.sum_le_sum fun _ _ => Finset.sum_le_sum fun _ _ => ?_
+        split <;> decide
+    _ = T * 2 ^ (k * T) := by simp [hCard]
+
+theorem unchargedOp_no_classResourceGap {iface : PolyInterface} {Idx Val : Type}
+    {read : PolyPercept iface → Idx → Val} {k T : Nat}
+    (two : 2 ≤ iface.maxActions.word.toNat) (ch : ParityChannelCue read k)
+    (arch : CostedPolyClass iface)
+    (hAdmit : ∃ code : arch.Code, arch.decode code = unchargedOpParityAgent two ch)
+    {maxBytes maxEnc maxDec maxMem looseWork : Nat} (hEnc : 1 ≤ maxEnc) (hDec : 1 ≤ maxDec) :
+    ¬ ClassResourceGap arch (parityStreamScore two ch T)
+      ⟨maxBytes, maxEnc, maxDec, maxMem, 1⟩
+      ⟨maxBytes, maxEnc, maxDec, maxMem, looseWork⟩ := by
+  intro gap
+  obtain ⟨costed, _, hBetter⟩ := gap.strictlyBetter
+  have hLt := hBetter (unchargedOpParityAgent two ch)
+    ⟨unchargedOpParityAgent_resourceBounded two ch hEnc hDec, hAdmit⟩
+  rw [unchargedOpParityAgent_score two ch T] at hLt
+  have hMax := parityStreamScore_le_full two ch T costed.agent
+  omega
+
+def unchargedPureParityAgent {iface : PolyInterface} {Idx Val : Type}
+    {read : PolyPercept iface → Idx → Val} {k : Nat}
+    (two : 2 ≤ iface.maxActions.word.toNat) (ch : ParityChannelCue read k) :
+    CostedPolyAgent iface where
+  agent :=
+    { Memory := Unit
+      initial := ()
+      act _ percept :=
+        (legalizeAction percept.available
+          (workBitAct two (boolParity k (fun i => ch.decodeVal (read percept (ch.coord i))))), ())
+      legal _ percept := legalizeAction_legal percept.available _ }
+  costSite := Unit
+  stepCosted _ percept :=
+    CostedWith.pure
+      (legalizeAction percept.available
+        (workBitAct two (boolParity k (fun i => ch.decodeVal (read percept (ch.coord i))))), ())
+  stepMatches _ _ := CostedWith.pure_val _
+
+theorem unchargedPureParityAgent_resourceBounded {iface : PolyInterface} {Idx Val : Type}
+    {read : PolyPercept iface → Idx → Val} {k : Nat}
+    (two : 2 ≤ iface.maxActions.word.toNat) (ch : ParityChannelCue read k)
+    {maxBytes maxEnc maxDec maxMem : Nat} (hEnc : 1 ≤ maxEnc) (hDec : 1 ≤ maxDec) :
+    ResourceBoundedPolyAgent (unchargedPureParityAgent two ch)
+      ⟨maxBytes, maxEnc, maxDec, maxMem, 0⟩ :=
+  ⟨⟨Unit, zeroByteExactCodec, Nat.zero_le maxBytes, hEnc, hDec, Nat.zero_le maxMem, Nat.le_refl 0⟩,
+    fun _ _ => CostedWith.pure_within _ (fun _ => 1)⟩
+
+theorem unchargedPureParityAgent_score {iface : PolyInterface} {Idx Val : Type}
+    {read : PolyPercept iface → Idx → Val} {k : Nat}
+    (two : 2 ≤ iface.maxActions.word.toNat) (ch : ParityChannelCue read k) (T : Nat) :
+    parityStreamScore two ch T (unchargedPureParityAgent two ch).agent = T * 2 ^ (k * T) := by
+  have hSame : (unchargedPureParityAgent two ch).agent =
+      (unchargedOpParityAgent two ch).agent := rfl
+  rw [hSame]
+  exact unchargedOpParityAgent_score two ch T
+
+theorem unchargedPure_no_classResourceGap {iface : PolyInterface} {Idx Val : Type}
+    {read : PolyPercept iface → Idx → Val} {k T : Nat}
+    (two : 2 ≤ iface.maxActions.word.toNat) (ch : ParityChannelCue read k)
+    (arch : CostedPolyClass iface)
+    (hAdmit : ∃ code : arch.Code, arch.decode code = unchargedPureParityAgent two ch)
+    {maxBytes maxEnc maxDec maxMem looseWork : Nat} (hEnc : 1 ≤ maxEnc) (hDec : 1 ≤ maxDec) :
+    ¬ ClassResourceGap arch (parityStreamScore two ch T)
+      ⟨maxBytes, maxEnc, maxDec, maxMem, 0⟩
+      ⟨maxBytes, maxEnc, maxDec, maxMem, looseWork⟩ := by
+  intro gap
+  obtain ⟨costed, _, hBetter⟩ := gap.strictlyBetter
+  have hLt := hBetter (unchargedPureParityAgent two ch)
+    ⟨unchargedPureParityAgent_resourceBounded two ch hEnc hDec, hAdmit⟩
+  rw [unchargedPureParityAgent_score two ch T] at hLt
+  have hMax := parityStreamScore_le_full two ch T costed.agent
+  omega
+
+theorem queryWork_vs_uncharged_separation {iface : PolyInterface} {Idx Val : Type}
+    {read : PolyPercept iface → Idx → Val} {k T : Nat} (hk : 2 ≤ k) (hT : 1 ≤ T)
+    (two : 2 ≤ iface.maxActions.word.toNat) (ch : ParityChannelCue read k)
+    (unchargedArch : CostedPolyClass iface)
+    (hAdmit : ∃ code : unchargedArch.Code,
+      unchargedArch.decode code = unchargedOpParityAgent two ch)
+    {maxBytes maxEnc maxDec maxMem : Nat} (hEnc : 1 ≤ maxEnc) (hDec : 1 ≤ maxDec) :
+    ClassResourceGap (queryWorkClass iface Idx Val read) (parityStreamScore two ch T)
+      ⟨maxBytes, maxEnc, maxDec, maxMem, 1⟩
+      ⟨maxBytes, maxEnc, maxDec, maxMem, k⟩ ∧
+    ¬ ClassResourceGap unchargedArch (parityStreamScore two ch T)
+      ⟨maxBytes, maxEnc, maxDec, maxMem, 1⟩
+      ⟨maxBytes, maxEnc, maxDec, maxMem, k⟩ := by
+  refine ⟨?_, unchargedOp_no_classResourceGap two ch unchargedArch hAdmit hEnc hDec⟩
+  refine ⟨⟨le_rfl, le_rfl, le_rfl, le_rfl, Nat.le_trans (by decide : 1 ≤ 2) hk⟩,
+    (parityQueryCode two ch).toCostedPolyAgent read,
+    ⟨parityQueryCode_resourceBounded two ch hEnc hDec, parityQueryCode two ch, rfl⟩, ?_⟩
+  intro bounded ⟨hRes, code, hEq⟩
+  rw [parityQueryCode_score two ch T]
+  rw [← hEq] at hRes ⊢
+  have hQ : ∀ m p, (code.step m).queries (read p) ≤ 1 :=
+    (code.workWithin_iff read 1).mp hRes.2
+  have hHalf := queryWorkAgent_parityStream_score_le_half
+    two ch T (code.toQueryWorkAgent read 1 hQ) (Nat.lt_of_lt_of_le (by decide : 1 < 2) hk)
+  have hPos : 0 < T * 2 ^ (k * T) := Nat.mul_pos hT (Nat.pow_pos (by decide))
+  change parityStreamScore two ch T (code.toCostedPolyAgent read).agent < T * 2 ^ (k * T)
+  have hHalf' :
+      2 * parityStreamScore two ch T (code.toCostedPolyAgent read).agent ≤ T * 2 ^ (k * T) := hHalf
+  omega
+
 end AcornVerif.PolyWork
