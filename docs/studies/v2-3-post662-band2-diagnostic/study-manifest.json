@@ -3,7 +3,7 @@
   "study_id": "v2-3-post662-band2-diagnostic",
   "protocol_revision": 1,
   "band": "band2_diagnostic",
-  "status": "pre_registered",
+  "status": "completed",
   "agent_package": "acorn-agent-v2",
   "subject_packages": [
     "acorn-agent-v2",
@@ -182,5 +182,31 @@
     "blind_stage2_worlds_included": false,
     "hyperparameter_tuning_allowed": false,
     "negative_results_published_verbatim": true
-  }
+  },
+  "results_file": "docs/studies/v2-3-post662-band2-diagnostic/results.md",
+  "raw_manifest_file": "docs/studies/v2-3-post662-band2-diagnostic/raw-manifest.sha256",
+  "raw_manifest_sha256": "d0dd4f715a7ae2e2de3ac96d0e356cad54de081a0aaaf113b5bc9248e7c1b57c",
+  "registering_commit": "f3b75ba0d02ca1ef9938286ec1fa2cb1b1cd705c",
+  "completed_utc": "2026-12-21T23:38:29Z",
+  "observed_compute": {
+    "core_hours": 11.3204,
+    "wall_hours": 0.9640,
+    "completed_full_runs": 120,
+    "completed_smoke_pairs": 5,
+    "total_wire_steps": 39179055
+  },
+  "integrity_audit": {
+    "v_proto": 0,
+    "v_leak": 0,
+    "m_v2": 0,
+    "m_smoke": 0,
+    "m_rand_a": 0,
+    "smoke_parity_passed": true,
+    "b2_proof_checked": true,
+    "b2_proof_source_sha256": "2df62cd77e8f1ca24db4e3bcbe93d9861240da736527bb8fa132dfe361695548",
+    "b2_checked_pos_ge1_steps": 3522483
+  },
+  "matrix_a_verdict": "OR1-MEMORY-AND-PLASTICITY-CLEARED",
+  "secondary_flags": ["FALSIFIED-ENCODER", "FALSIFIED-MULTI-STEP-CONTROL"],
+  "disposition": "Rule 2 (Cycle 4 clearance — v2.3-or1-cslu grounded at 87ba24f8, discharging band2_stale)"
 }
