@@ -2479,4 +2479,3215 @@ theorem queryWork_vs_uncharged_separation {iface : PolyInterface} {Idx Val : Typ
       2 * parityStreamScore two ch T (code.toCostedPolyAgent read).agent ≤ T * 2 ^ (k * T) := hHalf
   omega
 
+def padBytes (width : Nat) (bytes : List UInt8) : List UInt8 :=
+  bytes ++ List.replicate (width - bytes.length) 0
+
+theorem padBytes_length {width : Nat} {bytes : List UInt8} (hLe : bytes.length ≤ width) :
+    (padBytes width bytes).length = width := by
+  simp only [padBytes, List.length_append, List.length_replicate]
+  omega
+
+def bytesToNat : List UInt8 → Nat
+  | [] => 0
+  | b :: rest => b.toNat + 256 * bytesToNat rest
+
+theorem bytesToNat_lt : ∀ bytes : List UInt8, bytesToNat bytes < 256 ^ bytes.length
+  | [] => by decide
+  | b :: rest => by
+    have hb : b.toNat < 256 := b.toBitVec.isLt
+    have ih := bytesToNat_lt rest
+    simp only [bytesToNat, List.length_cons, Nat.pow_succ]
+    omega
+
+theorem bytesToNat_injective_of_length_eq : ∀ {xs ys : List UInt8},
+    xs.length = ys.length → bytesToNat xs = bytesToNat ys → xs = ys
+  | [], [], _, _ => rfl
+  | [], _ :: _, hLen, _ => by simp at hLen
+  | _ :: _, [], hLen, _ => by simp at hLen
+  | a :: xs, b :: ys, hLen, hEq => by
+    have ha : a.toNat < 256 := a.toBitVec.isLt
+    have hb : b.toNat < 256 := b.toBitVec.isLt
+    simp only [List.length_cons, Nat.add_right_cancel_iff] at hLen
+    unfold bytesToNat at hEq
+    have hHeadNat : a.toNat = b.toNat := by omega
+    have hTailEq : bytesToNat xs = bytesToNat ys := by omega
+    have hHead : a = b := by
+      rw [← UInt8.ofBitVec_toBitVec a, ← UInt8.ofBitVec_toBitVec b,
+        BitVec.eq_of_toNat_eq hHeadNat]
+    rw [hHead, bytesToNat_injective_of_length_eq hLen hTailEq]
+
+theorem two_pow_eight_mul (n : Nat) : 2 ^ (8 * n) = 256 ^ n := by
+  rw [Nat.pow_mul]
+
+theorem format_lawful_padBytes_injective {α : Type} {format : Format α}
+    (hLawful : format.Lawful) (maxBytes : Nat) :
+    Function.Injective (fun x => padBytes maxBytes (format.encode x)) := by
+  intro x y hEq
+  have hDec : format.decode (padBytes maxBytes (format.encode x)) =
+      format.decode (padBytes maxBytes (format.encode y)) := congrArg format.decode hEq
+  unfold padBytes at hDec
+  rw [hLawful x _, hLawful y _] at hDec
+  exact congrArg Prod.fst (Option.some.inj hDec)
+
+theorem format_lawful_embed_exactBytes {α : Type} {format : Format α}
+    (hLawful : format.Lawful) {maxBytes : Nat}
+    (hBounded : ∀ x, (format.encode x).length ≤ maxBytes) :
+    Nonempty (α ↪ Fin (2 ^ (8 * maxBytes))) := by
+  refine ⟨⟨fun x => ⟨bytesToNat (padBytes maxBytes (format.encode x)), ?_⟩, ?_⟩⟩
+  · rw [two_pow_eight_mul]
+    have hLen : (padBytes maxBytes (format.encode x)).length = maxBytes :=
+      padBytes_length (hBounded x)
+    simpa [hLen] using bytesToNat_lt (padBytes maxBytes (format.encode x))
+  · intro x y hEq
+    have hNat : bytesToNat (padBytes maxBytes (format.encode x)) =
+        bytesToNat (padBytes maxBytes (format.encode y)) := congrArg Fin.val hEq
+    have hLen : (padBytes maxBytes (format.encode x)).length =
+        (padBytes maxBytes (format.encode y)).length := by
+      rw [padBytes_length (hBounded x), padBytes_length (hBounded y)]
+    exact format_lawful_padBytes_injective hLawful maxBytes
+      (bytesToNat_injective_of_length_eq hLen hNat)
+
+theorem polyCodecWithin_memoryBitsWithin_tight {iface : PolyInterface} {agent : PolyAgent iface}
+    {maxBytes maxEncodeWork maxDecodeWork maxMemoryBytes : Nat}
+    (hCodec : PolyCodecWithin agent maxBytes maxEncodeWork maxDecodeWork maxMemoryBytes) :
+    MemoryBitsWithin agent (8 * maxBytes) := by
+  rcases hCodec with ⟨_, codec, hBytes, _, _, _, _⟩
+  exact format_lawful_embed_exactBytes codec.exact.lawful
+    (fun m => Nat.le_trans (codec.encodedBounded m) hBytes)
+
+theorem polyCodecWithin_toKernel_memoryWithin_tight {fixed : Features.Interface}
+    {agent : PolyAgent (PolyInterface.ofFixed fixed)}
+    {maxBytes maxEncodeWork maxDecodeWork maxMemoryBytes : Nat}
+    (hCodec : PolyCodecWithin agent maxBytes maxEncodeWork maxDecodeWork maxMemoryBytes) :
+    Kernel.MemoryWithin agent.toKernel (8 * maxBytes) :=
+  polyCodecWithin_memoryBitsWithin_tight hCodec
+
+theorem ResourceBoundedPolyAgent.memoryBitsWithin_tight {iface : PolyInterface}
+    {costed : CostedPolyAgent iface} {budget : PolyResourceBudget}
+    (hBound : ResourceBoundedPolyAgent costed budget) :
+    MemoryBitsWithin costed.agent (8 * budget.maxBytes) :=
+  polyCodecWithin_memoryBitsWithin_tight hBound.1
+
+def ExactCodec.mapEquiv {α β σ : Type} (codec : ExactCodec α σ) (e : α ≃ β) :
+    ExactCodec β σ where
+  format := codec.format.map e e.symm
+  exact := Format.map_exact codec.exact e.apply_symm_apply e.symm_apply_apply
+  budget := codec.budget
+  encodedBounded b := codec.encodedBounded (e.symm b)
+  encodeCosted b := codec.encodeCosted (e.symm b)
+  decodeCosted bytes :=
+    codec.decodeCosted bytes >>= fun res =>
+      CostedWith.pure (res.bind fun p => some (e p.1, p.2))
+  encodeMatches b := codec.encodeMatches (e.symm b)
+  decodeMatches bytes := by
+    rw [CostedWith.bind_val, CostedWith.pure_val, codec.decodeMatches bytes]
+    rfl
+  encodeWork := codec.encodeWork
+  decodeWork := codec.decodeWork
+  encodeWithin κ b := codec.encodeWithin κ (e.symm b)
+  decodeWithin κ bytes := by
+    refine (CostedWith.bind_within (codec.decodeWithin κ bytes) ?_).mono
+      (Nat.le_of_eq (Nat.add_zero _))
+    exact CostedWith.pure_within _ κ
+  encodeUnitBound := codec.encodeUnitBound
+  decodeUnitBound := codec.decodeUnitBound
+
+def finExactCodec (width count : Nat) (hFits : count ≤ 256 ^ width) :
+    ExactCodec (Fin count) Unit where
+  format := Format.fin width count
+  exact := Format.fin_exact width count hFits
+  budget :=
+    { maxBytes := width
+      encodeWorkBound := width + 1
+      decodeWorkBound := width + 1
+      memoryBoundBytes := width }
+  encodedBounded _ := Nat.le_of_eq (Codec.wordCodec_length width _)
+  encodeCosted x := repeatCharge width () (CostedWith.op () ((Format.fin width count).encode x))
+  decodeCosted bytes :=
+    repeatCharge width () (CostedWith.op () ((Format.fin width count).decode bytes))
+  encodeMatches x := (repeatCharge_val width () _).trans (CostedWith.op_val () _)
+  decodeMatches bytes := (repeatCharge_val width () _).trans (CostedWith.op_val () _)
+  encodeWork κ := width * κ () + κ ()
+  decodeWork κ := width * κ () + κ ()
+  encodeWithin κ x := repeatCharge_op_within width () ((Format.fin width count).encode x) κ
+  decodeWithin κ bytes := repeatCharge_op_within width () ((Format.fin width count).decode bytes) κ
+  encodeUnitBound := by simp
+  decodeUnitBound := by simp
+
+theorem finExactCodec_length (width count : Nat) (hFits : count ≤ 256 ^ width)
+    (x : Fin count) : ((finExactCodec width count hFits).format.encode x).length = width :=
+  Codec.wordCodec_length width _
+
+private theorem exists_exactEquiv_of_exactCodec {α σ : Type}
+    (init : α) (codec : ExactCodec α σ) :
+    ∃ memStates : Nat,
+      Nonempty (α ≃ Fin (memStates + 1)) ∧
+      memStates + 1 ≤ 256 ^ codec.budget.maxBytes := by
+  classical
+  obtain ⟨embed⟩ := format_lawful_embed_exactBytes codec.exact.lawful codec.encodedBounded
+  let : Fintype α := Fintype.ofInjective embed embed.injective
+  have hPos : 0 < Fintype.card α := @Fintype.card_pos α _ ⟨init⟩
+  let memStates : Nat := Fintype.card α - 1
+  have hSize : memStates + 1 = Fintype.card α := by omega
+  have hCardLe : Fintype.card α ≤ 256 ^ codec.budget.maxBytes := by
+    have hLe := Fintype.card_le_of_injective embed embed.injective
+    simpa [Fintype.card_fin, two_pow_eight_mul] using hLe
+  let e : α ≃ Fin (memStates + 1) :=
+    (Fintype.equivFin α).trans (finCongr hSize.symm)
+  exact ⟨memStates, ⟨e⟩, by omega⟩
+
+theorem QueryWorkAgent.exists_queryCode_bisim_same_budget {iface : PolyInterface}
+    {Idx Val : Type} {read : PolyPercept iface → Idx → Val}
+    (qa : QueryWorkAgent iface Idx Val read)
+    {maxBytes maxEnc maxDec maxMem : Nat}
+    (hCodec : PolyCodecWithin qa.toCostedPolyAgent.agent maxBytes maxEnc maxDec maxMem) :
+    ∃ code : QueryCode iface Idx Val,
+      code.memStates + 1 ≤ 2 ^ (8 * maxBytes) ∧
+      PolyCodecWithin (code.toCostedPolyAgent read).agent maxBytes maxEnc maxDec maxMem ∧
+      (∀ memory percept, (code.step memory).queries (read percept) ≤ qa.maxWorkPerStep) ∧
+      WorkWithin (code.toCostedPolyAgent read) qa.maxWorkPerStep ∧
+      WithinCostedPolyClass (queryWorkClass iface Idx Val read)
+        ⟨maxBytes, maxEnc, maxDec, maxMem, qa.maxWorkPerStep⟩ (code.toCostedPolyAgent read) ∧
+      ∀ (world : PolyWorld iface) (start : world.State) (time : Nat),
+        PolyKernel.stateAt world (code.toCostedPolyAgent read).agent start time =
+          PolyKernel.stateAt world qa.toCostedPolyAgent.agent start time ∧
+        PolyKernel.actionAt world (code.toCostedPolyAgent read).agent start time =
+          PolyKernel.actionAt world qa.toCostedPolyAgent.agent start time := by
+  rcases hCodec with ⟨σ, codec, hB, hE, hD, hM, hBM⟩
+  obtain ⟨memStates, ⟨e⟩, hCardLe⟩ := exists_exactEquiv_of_exactCodec qa.initial codec
+  let code : QueryCode iface Idx Val :=
+    { memStates := memStates
+      initial := e qa.initial
+      step s := (qa.step (e.symm s)).map (fun res => (res.1, e res.2)) }
+  have hSizeBound : code.memStates + 1 ≤ 2 ^ (8 * maxBytes) := by
+    rw [two_pow_eight_mul]
+    exact Nat.le_trans hCardLe (Nat.pow_le_pow_right (by decide) hB)
+  have hCodeCodec : PolyCodecWithin (code.toCostedPolyAgent read).agent
+      maxBytes maxEnc maxDec maxMem :=
+    ⟨σ, ExactCodec.mapEquiv codec e, hB, hE, hD, hM, hBM⟩
+  have hQ : ∀ s percept, (code.step s).queries (read percept) ≤ qa.maxWorkPerStep := by
+    intro s percept
+    change ((qa.step (e.symm s)).map _).queries (read percept) ≤ qa.maxWorkPerStep
+    rw [QueryTree.map_queries]
+    exact qa.queriesWithin (e.symm s) percept
+  have hWork : WorkWithin (code.toCostedPolyAgent read) qa.maxWorkPerStep :=
+    (code.workWithin_iff read qa.maxWorkPerStep).mpr hQ
+  have hStepEq : ∀ m percept,
+      (code.step (e m)).eval (read percept) =
+        (((qa.step m).eval (read percept)).1, e ((qa.step m).eval (read percept)).2) := by
+    intro m percept
+    change ((qa.step (e.symm (e m))).map _).eval (read percept) = _
+    rw [e.symm_apply_apply, QueryTree.map_eval]
+  have hLoop : ∀ (world : PolyWorld iface) (start : world.State) (time : Nat),
+      PolyKernel.loop world (code.toCostedPolyAgent read).agent start time =
+        ((PolyKernel.loop world qa.toCostedPolyAgent.agent start time).1,
+          e (PolyKernel.loop world qa.toCostedPolyAgent.agent start time).2) := by
+    intro world start time
+    induction time with
+    | zero => rfl
+    | succ time ih =>
+      change PolyKernel.interact world (code.toCostedPolyAgent read).agent
+          (PolyKernel.loop world (code.toCostedPolyAgent read).agent start time) =
+        ((PolyKernel.interact world qa.toCostedPolyAgent.agent
+            (PolyKernel.loop world qa.toCostedPolyAgent.agent start time)).1,
+          e (PolyKernel.interact world qa.toCostedPolyAgent.agent
+            (PolyKernel.loop world qa.toCostedPolyAgent.agent start time)).2)
+      rw [ih]
+      generalize PolyKernel.loop world qa.toCostedPolyAgent.agent start time = pair
+      simp only [PolyKernel.interact, QueryCode.toCostedPolyAgent,
+        QueryWorkAgent.toCostedPolyAgent]
+      rw [hStepEq pair.2 (world.percept pair.1)]
+  refine ⟨code, hSizeBound, hCodeCodec, hQ, hWork, ⟨⟨hCodeCodec, hWork⟩, code, rfl⟩,
+    fun world start time => ?_⟩
+  have hL := hLoop world start time
+  constructor
+  · exact congrArg Prod.fst hL
+  · unfold PolyKernel.actionAt PolyKernel.memoryAt PolyKernel.perceptAt PolyKernel.stateAt
+    rw [hL]
+    simp only [QueryCode.toCostedPolyAgent, QueryWorkAgent.toCostedPolyAgent, hStepEq _ _]
+
+theorem QueryWorkAgent.exists_queryCode_bisim_fixedWidth {iface : PolyInterface}
+    {Idx Val : Type} {read : PolyPercept iface → Idx → Val}
+    (qa : QueryWorkAgent iface Idx Val read)
+    {maxBytes maxEnc maxDec maxMem : Nat}
+    (hCodec : PolyCodecWithin qa.toCostedPolyAgent.agent maxBytes maxEnc maxDec maxMem) :
+    ∃ (width : Nat) (code : QueryCode iface Idx Val) (hFits : code.memStates + 1 ≤ 256 ^ width),
+      width ≤ maxBytes ∧
+      width ≤ maxMem ∧
+      (∀ s, ((finExactCodec width (code.memStates + 1) hFits).format.encode s).length = width) ∧
+      PolyCodecWithin (code.toCostedPolyAgent read).agent
+        maxBytes (max maxEnc (width + 1)) (max maxDec (width + 1)) maxMem ∧
+      WorkWithin (code.toCostedPolyAgent read) qa.maxWorkPerStep ∧
+      ∀ (world : PolyWorld iface) (start : world.State) (time : Nat),
+        PolyKernel.stateAt world (code.toCostedPolyAgent read).agent start time =
+          PolyKernel.stateAt world qa.toCostedPolyAgent.agent start time ∧
+        PolyKernel.actionAt world (code.toCostedPolyAgent read).agent start time =
+          PolyKernel.actionAt world qa.toCostedPolyAgent.agent start time := by
+  rcases hCodec with ⟨σ, codec, hB, _, _, hM, hBM⟩
+  obtain ⟨memStates, ⟨e⟩, hCardLe⟩ := exists_exactEquiv_of_exactCodec qa.initial codec
+  let width := codec.budget.maxBytes
+  let code : QueryCode iface Idx Val :=
+    { memStates := memStates
+      initial := e qa.initial
+      step s := (qa.step (e.symm s)).map (fun res => (res.1, e res.2)) }
+  have hFits : code.memStates + 1 ≤ 256 ^ width := hCardLe
+  have hCodeCodec : PolyCodecWithin (code.toCostedPolyAgent read).agent
+      maxBytes (max maxEnc (width + 1)) (max maxDec (width + 1)) maxMem :=
+    ⟨Unit, finExactCodec width (code.memStates + 1) hFits,
+      hB, Nat.le_max_right _ _, Nat.le_max_right _ _, Nat.le_trans hBM hM, le_rfl⟩
+  have hQ : ∀ s percept, (code.step s).queries (read percept) ≤ qa.maxWorkPerStep := by
+    intro s percept
+    change ((qa.step (e.symm s)).map _).queries (read percept) ≤ qa.maxWorkPerStep
+    rw [QueryTree.map_queries]
+    exact qa.queriesWithin (e.symm s) percept
+  have hWork : WorkWithin (code.toCostedPolyAgent read) qa.maxWorkPerStep :=
+    (code.workWithin_iff read qa.maxWorkPerStep).mpr hQ
+  have hStepEq : ∀ m percept,
+      (code.step (e m)).eval (read percept) =
+        (((qa.step m).eval (read percept)).1, e ((qa.step m).eval (read percept)).2) := by
+    intro m percept
+    change ((qa.step (e.symm (e m))).map _).eval (read percept) = _
+    rw [e.symm_apply_apply, QueryTree.map_eval]
+  have hLoop : ∀ (world : PolyWorld iface) (start : world.State) (time : Nat),
+      PolyKernel.loop world (code.toCostedPolyAgent read).agent start time =
+        ((PolyKernel.loop world qa.toCostedPolyAgent.agent start time).1,
+          e (PolyKernel.loop world qa.toCostedPolyAgent.agent start time).2) := by
+    intro world start time
+    induction time with
+    | zero => rfl
+    | succ time ih =>
+      change PolyKernel.interact world (code.toCostedPolyAgent read).agent
+          (PolyKernel.loop world (code.toCostedPolyAgent read).agent start time) =
+        ((PolyKernel.interact world qa.toCostedPolyAgent.agent
+            (PolyKernel.loop world qa.toCostedPolyAgent.agent start time)).1,
+          e (PolyKernel.interact world qa.toCostedPolyAgent.agent
+            (PolyKernel.loop world qa.toCostedPolyAgent.agent start time)).2)
+      rw [ih]
+      generalize PolyKernel.loop world qa.toCostedPolyAgent.agent start time = pair
+      simp only [PolyKernel.interact, QueryCode.toCostedPolyAgent,
+        QueryWorkAgent.toCostedPolyAgent]
+      rw [hStepEq pair.2 (world.percept pair.1)]
+  refine ⟨width, code, hFits, hB, Nat.le_trans hBM hM,
+    finExactCodec_length width (code.memStates + 1) hFits,
+    hCodeCodec, hWork, fun world start time => ?_⟩
+  have hL := hLoop world start time
+  constructor
+  · exact congrArg Prod.fst hL
+  · unfold PolyKernel.actionAt PolyKernel.memoryAt PolyKernel.perceptAt PolyKernel.stateAt
+    rw [hL]
+    simp only [QueryCode.toCostedPolyAgent, QueryWorkAgent.toCostedPolyAgent, hStepEq _ _]
+
+def rawVarLenEncode (maxBytes : Nat) (x : Fin (256 ^ maxBytes + 1)) : List UInt8 :=
+  if x.val < 256 ^ maxBytes then encodeNat maxBytes x.val else []
+
+theorem rawVarLenEncode_length_le (maxBytes : Nat) (x : Fin (256 ^ maxBytes + 1)) :
+    (rawVarLenEncode maxBytes x).length ≤ maxBytes := by
+  unfold rawVarLenEncode
+  split
+  · exact Nat.le_of_eq (Codec.encodeNat_length maxBytes x.val)
+  · exact Nat.zero_le maxBytes
+
+theorem rawVarLenEncode_injective {maxBytes : Nat} (hPos : 1 ≤ maxBytes) :
+    Function.Injective (rawVarLenEncode maxBytes) := by
+  intro x y hEq
+  unfold rawVarLenEncode at hEq
+  split at hEq <;> rename_i hx
+  · split at hEq <;> rename_i hy
+    · have hDec : decodeNat maxBytes (encodeNat maxBytes x.val ++ []) =
+          decodeNat maxBytes (encodeNat maxBytes y.val ++ []) := by
+        rw [hEq]
+      rw [nat_roundtrip maxBytes x.val hx [], nat_roundtrip maxBytes y.val hy []] at hDec
+      exact Fin.ext (congrArg Prod.fst (Option.some.inj hDec))
+    · have hLen : (encodeNat maxBytes x.val).length = 0 := by rw [hEq]; rfl
+      rw [Codec.encodeNat_length] at hLen
+      omega
+  · split at hEq <;> rename_i hy
+    · have hLen : (encodeNat maxBytes y.val).length = 0 := by rw [← hEq]; rfl
+      rw [Codec.encodeNat_length] at hLen
+      omega
+    · exact Fin.ext (by omega)
+
+theorem rawVarLen_no_sameWidth_embed (maxBytes : Nat) :
+    ¬ Nonempty (Fin (256 ^ maxBytes + 1) ↪ Fin (2 ^ (8 * maxBytes))) := by
+  rintro ⟨embed⟩
+  have hLe := Fintype.card_le_of_injective embed embed.injective
+  simp only [Fintype.card_fin, two_pow_eight_mul] at hLe
+  omega
+
+theorem rawVarLen_no_prefixFree_format (maxBytes : Nat)
+    (format : Format (Fin (256 ^ maxBytes + 1)))
+    (hBounded : ∀ x, (format.encode x).length ≤ maxBytes) :
+    ¬ format.Lawful :=
+  fun hLawful =>
+    rawVarLen_no_sameWidth_embed maxBytes (format_lawful_embed_exactBytes hLawful hBounded)
+
+theorem rawVarLen_encodeBytesTag_embed_plusOne {maxBytes : Nat} (hPos : 1 ≤ maxBytes) :
+    Nonempty (Fin (256 ^ maxBytes + 1) ↪ Fin (2 ^ (8 * (maxBytes + 1)))) := by
+  refine ⟨⟨fun x => ⟨encodeBytesTag (rawVarLenEncode maxBytes x), ?_⟩, ?_⟩⟩
+  · have hLt := encodeBytesTag_lt (rawVarLenEncode maxBytes x)
+    have hLen := rawVarLenEncode_length_le maxBytes x
+    have hMono :
+        2 ^ (8 * ((rawVarLenEncode maxBytes x).length + 1)) ≤ 2 ^ (8 * (maxBytes + 1)) :=
+      Nat.pow_le_pow_right (by decide) (by omega)
+    exact Nat.lt_of_lt_of_le hLt hMono
+  · intro x y hEq
+    exact rawVarLenEncode_injective hPos (encodeBytesTag_injective (congrArg Fin.val hEq))
+
+theorem varLenByteLists_exceed_sameWidth {maxBytes : Nat} (hPos : 1 ≤ maxBytes) :
+    ¬ Nonempty ({ bs : List UInt8 // bs.length ≤ maxBytes } ↪ Fin (2 ^ (8 * maxBytes))) := by
+  rintro ⟨embed⟩
+  let inj : Fin (256 ^ maxBytes + 1) ↪ { bs : List UInt8 // bs.length ≤ maxBytes } :=
+    ⟨fun x => ⟨rawVarLenEncode maxBytes x, rawVarLenEncode_length_le maxBytes x⟩,
+      fun _ _ h => rawVarLenEncode_injective hPos (congrArg Subtype.val h)⟩
+  exact rawVarLen_no_sameWidth_embed maxBytes ⟨inj.trans embed⟩
+
+inductive CircuitSite where
+  | const
+  | probeObs
+  | probeMask
+  | gate1
+  | gate2
+  | branch
+  | legalize
+  deriving DecidableEq
+
+def findLegalFromCosted {σ : Type} {n : Nat} (site : σ)
+    (allowed : Vector Bool n) (idx : Nat) : CostedWith σ (Option (Fin n)) :=
+  if h : idx < n then
+    CostedWith.charge site <|
+      if allowed[idx] = true then
+        CostedWith.pure (some ⟨idx, h⟩)
+      else
+        findLegalFromCosted site allowed (idx + 1)
+  else
+    CostedWith.pure none
+termination_by n - idx
+
+theorem findLegalFromCosted_val {σ : Type} {n : Nat} (site : σ)
+    (allowed : Vector Bool n) (idx : Nat) :
+    (findLegalFromCosted site allowed idx).val = findLegalFrom allowed idx := by
+  unfold findLegalFromCosted findLegalFrom
+  split
+  · rw [CostedWith.charge_val]
+    split
+    · exact CostedWith.pure_val _
+    · exact findLegalFromCosted_val site allowed (idx + 1)
+  · exact CostedWith.pure_val _
+termination_by n - idx
+
+theorem findLegalFromCosted_work_some {σ : Type} {n : Nat} (site : σ)
+    (allowed : Vector Bool n) (idx : Nat) (a : Fin n)
+    (hFound : findLegalFrom allowed idx = some a) (κ : CostsOf σ) :
+    (findLegalFromCosted site allowed idx).work κ ((a.val - idx + 1) * κ site) := by
+  unfold findLegalFromCosted
+  unfold findLegalFrom at hFound
+  split at hFound
+  · rename_i hlt
+    rw [dite_eq_left hlt]
+    split at hFound
+    · rename_i htrue
+      simp only [Option.some.injEq] at hFound
+      subst hFound
+      rw [ite_eq_left htrue]
+      refine (CostedWith.charge_work site _ κ _).mpr ?_
+      refine ⟨0, (CostedWith.pure_work _ κ 0).mpr rfl, ?_⟩
+      simp
+    · rename_i hfalse
+      rw [ite_eq_right hfalse]
+      have hGe := (findLegalFrom_allowed allowed (idx + 1) a hFound).1
+      have ih := findLegalFromCosted_work_some site allowed (idx + 1) a hFound κ
+      refine (CostedWith.charge_work site _ κ _).mpr ?_
+      refine ⟨(a.val - (idx + 1) + 1) * κ site, ih, ?_⟩
+      have hSub : a.val - idx + 1 = (a.val - (idx + 1) + 1) + 1 := by omega
+      rw [hSub, Nat.add_mul, Nat.one_mul]
+      omega
+  · contradiction
+termination_by n - idx
+
+def legalizeReads {iface : PolyInterface} (mask : ActionMask iface.maxActions)
+    (a : PolyAction iface) : Nat :=
+  if mask.allowed[a] = true then 1 else mask.firstLegal.val + 2
+
+theorem legalizeReads_ge_one {iface : PolyInterface} (mask : ActionMask iface.maxActions)
+    (a : PolyAction iface) : 1 ≤ legalizeReads mask a := by
+  unfold legalizeReads
+  split <;> omega
+
+theorem legalizeReads_le_succ {iface : PolyInterface} (mask : ActionMask iface.maxActions)
+    (a : PolyAction iface) : legalizeReads mask a ≤ iface.maxActions.word.toNat + 1 := by
+  unfold legalizeReads
+  split
+  · have hPos := iface.maxActions.positive
+    omega
+  · have hLt := mask.firstLegal.isLt
+    omega
+
+theorem legalizeReads_of_legal {iface : PolyInterface} {mask : ActionMask iface.maxActions}
+    {a : PolyAction iface} (hLegal : PolyAction.Legal mask a) :
+    legalizeReads mask a = 1 := by
+  unfold PolyAction.Legal at hLegal
+  unfold legalizeReads
+  rw [ite_eq_left hLegal]
+
+theorem legalizeReads_of_not_legal {iface : PolyInterface} {mask : ActionMask iface.maxActions}
+    {a : PolyAction iface} (hIllegal : ¬ PolyAction.Legal mask a) :
+    legalizeReads mask a = mask.firstLegal.val + 2 := by
+  unfold PolyAction.Legal at hIllegal
+  unfold legalizeReads
+  rw [ite_eq_right hIllegal]
+
+def legalizeActionCosted {σ : Type} {iface : PolyInterface} (site : σ)
+    (mask : ActionMask iface.maxActions) (a : PolyAction iface) :
+    CostedWith σ (PolyAction iface) :=
+  CostedWith.charge site <|
+    if mask.allowed[a] = true then
+      CostedWith.pure a
+    else
+      findLegalFromCosted site mask.allowed 0 >>= fun found =>
+        CostedWith.pure (found.getD mask.firstLegal)
+
+theorem legalizeActionCosted_val {σ : Type} {iface : PolyInterface} (site : σ)
+    (mask : ActionMask iface.maxActions) (a : PolyAction iface) :
+    (legalizeActionCosted site mask a).val = legalizeAction mask a := by
+  unfold legalizeActionCosted legalizeAction
+  rw [CostedWith.charge_val]
+  split
+  · exact CostedWith.pure_val a
+  · rw [CostedWith.bind_val, CostedWith.pure_val, findLegalFromCosted_val]
+    cases h : findLegal mask.allowed with
+    | some b =>
+      unfold findLegal at h
+      simp [ActionMask.firstLegal, findLegal, h]
+    | none =>
+      exact False.elim (findLegal_none_refutes h mask.nonempty)
+
+theorem legalizeActionCosted_legal {σ : Type} {iface : PolyInterface} (site : σ)
+    (mask : ActionMask iface.maxActions) (a : PolyAction iface) :
+    PolyAction.Legal mask (legalizeActionCosted site mask a).val := by
+  rw [legalizeActionCosted_val]
+  exact legalizeAction_legal mask a
+
+theorem legalizeActionCosted_work_iff {σ : Type} {iface : PolyInterface} (site : σ)
+    (mask : ActionMask iface.maxActions) (a : PolyAction iface) (κ : CostsOf σ) (n : Nat) :
+    (legalizeActionCosted site mask a).work κ n ↔ n = legalizeReads mask a * κ site := by
+  have hExact : (legalizeActionCosted site mask a).work κ (legalizeReads mask a * κ site) := by
+    unfold legalizeActionCosted legalizeReads
+    split
+    · refine (CostedWith.charge_work site _ κ _).mpr ?_
+      refine ⟨0, (CostedWith.pure_work a κ 0).mpr rfl, ?_⟩
+      simp
+    · cases h : findLegal mask.allowed with
+      | none => exact False.elim (findLegal_none_refutes h mask.nonempty)
+      | some b =>
+        have hFirst : mask.firstLegal = b := by simp [ActionMask.firstLegal, h]
+        rw [hFirst]
+        have hScan := findLegalFromCosted_work_some site mask.allowed 0 b h κ
+        simp only [Nat.sub_zero] at hScan
+        refine (CostedWith.charge_work site _ κ _).mpr ?_
+        refine ⟨(b.val + 1) * κ site, ?_, ?_⟩
+        · refine (CostedWith.bind_work _ _ κ _).mpr ?_
+          exact ⟨(b.val + 1) * κ site, 0, hScan, (CostedWith.pure_work _ κ 0).mpr rfl,
+            (Nat.add_zero _).symm⟩
+        · have hAdd : b.val + 2 = (b.val + 1) + 1 := by omega
+          rw [hAdd, Nat.add_mul, Nat.one_mul]
+          omega
+  constructor
+  · intro hW
+    obtain ⟨w, _, hUniq⟩ := (legalizeActionCosted site mask a).single κ
+    exact (hUniq n hW).trans (hUniq _ hExact).symm
+  · intro hEq
+    rwa [hEq]
+
+theorem legalizeActionCosted_within_unit {σ : Type} {iface : PolyInterface} (site : σ)
+    (mask : ActionMask iface.maxActions) (a : PolyAction iface) :
+    (legalizeActionCosted site mask a).Within (fun _ => 1) (iface.maxActions.word.toNat + 1) := by
+  intro n hW
+  rw [(legalizeActionCosted_work_iff site mask a (fun _ => 1) n).mp hW, Nat.mul_one]
+  exact legalizeReads_le_succ mask a
+
+def snocWire {α : Type} {n : Nat} (env : Fin n → α) (v : α) : Fin (n + 1) → α :=
+  fun i => if h : i.val < n then env ⟨i.val, h⟩ else v
+
+private theorem snocWire_castSucc {α : Type} {n : Nat} (env : Fin n → α) (v : α) (i : Fin n) :
+    snocWire env v i.castSucc = env i := by
+  simp [snocWire, i.isLt]
+
+private theorem snocWire_last {α : Type} {n : Nat} (env : Fin n → α) (v : α) :
+    snocWire env v (Fin.last n) = v := by
+  simp [snocWire]
+
+inductive CircuitTree (iface : PolyInterface) (Idx Ans : Type) : Nat → Type where
+  | halt {n : Nat} (value : Ans) : CircuitTree iface Idx Ans n
+  | const {n : Nat} (b : Bool) (next : CircuitTree iface Idx Ans (n + 1)) :
+      CircuitTree iface Idx Ans n
+  | probeObs {n : Nat} (idx : Idx) (next : CircuitTree iface Idx Ans (n + 1)) :
+      CircuitTree iface Idx Ans n
+  | probeMask {n : Nat} (a : PolyAction iface) (next : CircuitTree iface Idx Ans (n + 1)) :
+      CircuitTree iface Idx Ans n
+  | gate1 {n : Nat} (op : Bool → Bool) (u : Fin n) (next : CircuitTree iface Idx Ans (n + 1)) :
+      CircuitTree iface Idx Ans n
+  | gate2 {n : Nat} (op : Bool → Bool → Bool) (u v : Fin n)
+      (next : CircuitTree iface Idx Ans (n + 1)) : CircuitTree iface Idx Ans n
+  | branch {n : Nat} (u : Fin n) (onFalse onTrue : CircuitTree iface Idx Ans n) :
+      CircuitTree iface Idx Ans n
+
+def CircuitTree.map {iface : PolyInterface} {Idx α β : Type} (f : α → β) :
+    {n : Nat} → CircuitTree iface Idx α n → CircuitTree iface Idx β n
+  | _, .halt value => .halt (f value)
+  | _, .const b next => .const b (next.map f)
+  | _, .probeObs idx next => .probeObs idx (next.map f)
+  | _, .probeMask a next => .probeMask a (next.map f)
+  | _, .gate1 op u next => .gate1 op u (next.map f)
+  | _, .gate2 op u v next => .gate2 op u v (next.map f)
+  | _, .branch u onFalse onTrue => .branch u (onFalse.map f) (onTrue.map f)
+
+def CircuitTree.eval {iface : PolyInterface} {Idx Ans : Type}
+    (read : PolyPercept iface → Idx → Bool) (percept : PolyPercept iface) :
+    {n : Nat} → (Fin n → Bool) → CircuitTree iface Idx Ans n → Ans
+  | _, _, .halt value => value
+  | _, env, .const b next => next.eval read percept (snocWire env b)
+  | _, env, .probeObs idx next => next.eval read percept (snocWire env (read percept idx))
+  | _, env, .probeMask a next =>
+    next.eval read percept (snocWire env percept.available.allowed[a])
+  | _, env, .gate1 op u next => next.eval read percept (snocWire env (op (env u)))
+  | _, env, .gate2 op u v next => next.eval read percept (snocWire env (op (env u) (env v)))
+  | _, env, .branch u onFalse onTrue =>
+    if env u then onTrue.eval read percept env else onFalse.eval read percept env
+
+def CircuitTree.ops {iface : PolyInterface} {Idx Ans : Type}
+    (read : PolyPercept iface → Idx → Bool) (percept : PolyPercept iface) :
+    {n : Nat} → (Fin n → Bool) → CircuitTree iface Idx Ans n → Nat
+  | _, _, .halt _ => 0
+  | _, env, .const b next => next.ops read percept (snocWire env b) + 1
+  | _, env, .probeObs idx next => next.ops read percept (snocWire env (read percept idx)) + 1
+  | _, env, .probeMask a next =>
+    next.ops read percept (snocWire env percept.available.allowed[a]) + 1
+  | _, env, .gate1 op u next => next.ops read percept (snocWire env (op (env u))) + 1
+  | _, env, .gate2 op u v next => next.ops read percept (snocWire env (op (env u) (env v))) + 1
+  | _, env, .branch u onFalse onTrue =>
+    (if env u then onTrue.ops read percept env else onFalse.ops read percept env) + 1
+
+def CircuitTree.probeCount {iface : PolyInterface} {Idx Ans : Type}
+    (read : PolyPercept iface → Idx → Bool) (percept : PolyPercept iface) :
+    {n : Nat} → (Fin n → Bool) → CircuitTree iface Idx Ans n → Nat
+  | _, _, .halt _ => 0
+  | _, env, .const b next => next.probeCount read percept (snocWire env b)
+  | _, env, .probeObs idx next =>
+    next.probeCount read percept (snocWire env (read percept idx)) + 1
+  | _, env, .probeMask a next =>
+    next.probeCount read percept (snocWire env percept.available.allowed[a]) + 1
+  | _, env, .gate1 op u next => next.probeCount read percept (snocWire env (op (env u)))
+  | _, env, .gate2 op u v next =>
+    next.probeCount read percept (snocWire env (op (env u) (env v)))
+  | _, env, .branch u onFalse onTrue =>
+    if env u then onTrue.probeCount read percept env else onFalse.probeCount read percept env
+
+def CircuitTree.combineCount {iface : PolyInterface} {Idx Ans : Type}
+    (read : PolyPercept iface → Idx → Bool) (percept : PolyPercept iface) :
+    {n : Nat} → (Fin n → Bool) → CircuitTree iface Idx Ans n → Nat
+  | _, _, .halt _ => 0
+  | _, env, .const b next => next.combineCount read percept (snocWire env b)
+  | _, env, .probeObs idx next =>
+    next.combineCount read percept (snocWire env (read percept idx))
+  | _, env, .probeMask a next =>
+    next.combineCount read percept (snocWire env percept.available.allowed[a])
+  | _, env, .gate1 op u next => next.combineCount read percept (snocWire env (op (env u)))
+  | _, env, .gate2 op u v next =>
+    next.combineCount read percept (snocWire env (op (env u) (env v))) + 1
+  | _, env, .branch u onFalse onTrue =>
+    (if env u then onTrue.combineCount read percept env else onFalse.combineCount read percept env)
+      + 1
+
+def CircuitTree.toCosted {iface : PolyInterface} {Idx Ans : Type}
+    (read : PolyPercept iface → Idx → Bool) (percept : PolyPercept iface) :
+    {n : Nat} → (Fin n → Bool) → CircuitTree iface Idx Ans n → CostedWith CircuitSite Ans
+  | _, _, .halt value => CostedWith.pure value
+  | _, env, .const b next =>
+    CostedWith.charge .const (next.toCosted read percept (snocWire env b))
+  | _, env, .probeObs idx next =>
+    CostedWith.charge .probeObs (next.toCosted read percept (snocWire env (read percept idx)))
+  | _, env, .probeMask a next =>
+    CostedWith.charge .probeMask
+      (next.toCosted read percept (snocWire env percept.available.allowed[a]))
+  | _, env, .gate1 op u next =>
+    CostedWith.charge .gate1 (next.toCosted read percept (snocWire env (op (env u))))
+  | _, env, .gate2 op u v next =>
+    CostedWith.charge .gate2 (next.toCosted read percept (snocWire env (op (env u) (env v))))
+  | _, env, .branch u onFalse onTrue =>
+    CostedWith.charge .branch
+      (if env u then onTrue.toCosted read percept env else onFalse.toCosted read percept env)
+
+theorem CircuitTree.map_eval {iface : PolyInterface} {Idx α β : Type} (f : α → β)
+    (read : PolyPercept iface → Idx → Bool) (percept : PolyPercept iface) :
+    ∀ {n : Nat} (env : Fin n → Bool) (tree : CircuitTree iface Idx α n),
+      (tree.map f).eval read percept env = f (tree.eval read percept env)
+  | _, _, .halt _ => rfl
+  | _, env, .const b next => next.map_eval f read percept (snocWire env b)
+  | _, env, .probeObs idx next => next.map_eval f read percept (snocWire env (read percept idx))
+  | _, env, .probeMask a next =>
+    next.map_eval f read percept (snocWire env percept.available.allowed[a])
+  | _, env, .gate1 op u next => next.map_eval f read percept (snocWire env (op (env u)))
+  | _, env, .gate2 op u v next =>
+    next.map_eval f read percept (snocWire env (op (env u) (env v)))
+  | _, env, .branch u onFalse onTrue => by
+    simp only [CircuitTree.map, CircuitTree.eval]
+    split
+    · exact onTrue.map_eval f read percept env
+    · exact onFalse.map_eval f read percept env
+
+theorem CircuitTree.map_ops {iface : PolyInterface} {Idx α β : Type} (f : α → β)
+    (read : PolyPercept iface → Idx → Bool) (percept : PolyPercept iface) :
+    ∀ {n : Nat} (env : Fin n → Bool) (tree : CircuitTree iface Idx α n),
+      (tree.map f).ops read percept env = tree.ops read percept env
+  | _, _, .halt _ => rfl
+  | _, env, .const b next => congrArg Nat.succ (next.map_ops f read percept (snocWire env b))
+  | _, env, .probeObs idx next =>
+    congrArg Nat.succ (next.map_ops f read percept (snocWire env (read percept idx)))
+  | _, env, .probeMask a next =>
+    congrArg Nat.succ (next.map_ops f read percept (snocWire env percept.available.allowed[a]))
+  | _, env, .gate1 op u next =>
+    congrArg Nat.succ (next.map_ops f read percept (snocWire env (op (env u))))
+  | _, env, .gate2 op u v next =>
+    congrArg Nat.succ (next.map_ops f read percept (snocWire env (op (env u) (env v))))
+  | _, env, .branch u onFalse onTrue => by
+    simp only [CircuitTree.map, CircuitTree.ops]
+    split
+    · exact congrArg Nat.succ (onTrue.map_ops f read percept env)
+    · exact congrArg Nat.succ (onFalse.map_ops f read percept env)
+
+theorem CircuitTree.probeCount_add_combineCount_le_ops {iface : PolyInterface} {Idx Ans : Type}
+    (read : PolyPercept iface → Idx → Bool) (percept : PolyPercept iface) :
+    ∀ {n : Nat} (env : Fin n → Bool) (tree : CircuitTree iface Idx Ans n),
+      tree.probeCount read percept env + tree.combineCount read percept env ≤
+        tree.ops read percept env
+  | _, _, .halt _ => Nat.le_refl 0
+  | _, env, .const b next =>
+    Nat.le_trans (next.probeCount_add_combineCount_le_ops read percept (snocWire env b))
+      (Nat.le_succ _)
+  | _, env, .probeObs idx next => by
+    have ih := next.probeCount_add_combineCount_le_ops read percept
+      (snocWire env (read percept idx))
+    simp only [CircuitTree.probeCount, CircuitTree.combineCount, CircuitTree.ops]
+    omega
+  | _, env, .probeMask a next => by
+    have ih := next.probeCount_add_combineCount_le_ops read percept
+      (snocWire env percept.available.allowed[a])
+    simp only [CircuitTree.probeCount, CircuitTree.combineCount, CircuitTree.ops]
+    omega
+  | _, env, .gate1 op u next =>
+    Nat.le_trans (next.probeCount_add_combineCount_le_ops read percept (snocWire env (op (env u))))
+      (Nat.le_succ _)
+  | _, env, .gate2 op u v next => by
+    have ih := next.probeCount_add_combineCount_le_ops read percept
+      (snocWire env (op (env u) (env v)))
+    simp only [CircuitTree.probeCount, CircuitTree.combineCount, CircuitTree.ops]
+    omega
+  | _, env, .branch u onFalse onTrue => by
+    simp only [CircuitTree.probeCount, CircuitTree.combineCount, CircuitTree.ops]
+    split
+    · have ih := onTrue.probeCount_add_combineCount_le_ops read percept env
+      omega
+    · have ih := onFalse.probeCount_add_combineCount_le_ops read percept env
+      omega
+
+theorem CircuitTree.toCosted_val {iface : PolyInterface} {Idx Ans : Type}
+    (read : PolyPercept iface → Idx → Bool) (percept : PolyPercept iface) :
+    ∀ {n : Nat} (env : Fin n → Bool) (tree : CircuitTree iface Idx Ans n),
+      (tree.toCosted read percept env).val = tree.eval read percept env
+  | _, _, .halt value => CostedWith.pure_val value
+  | _, env, .const b next =>
+    (CostedWith.charge_val CircuitSite.const _).trans
+      (next.toCosted_val read percept (snocWire env b))
+  | _, env, .probeObs idx next =>
+    (CostedWith.charge_val CircuitSite.probeObs _).trans
+      (next.toCosted_val read percept (snocWire env (read percept idx)))
+  | _, env, .probeMask a next =>
+    (CostedWith.charge_val CircuitSite.probeMask _).trans
+      (next.toCosted_val read percept (snocWire env percept.available.allowed[a]))
+  | _, env, .gate1 op u next =>
+    (CostedWith.charge_val CircuitSite.gate1 _).trans
+      (next.toCosted_val read percept (snocWire env (op (env u))))
+  | _, env, .gate2 op u v next =>
+    (CostedWith.charge_val CircuitSite.gate2 _).trans
+      (next.toCosted_val read percept (snocWire env (op (env u) (env v))))
+  | _, env, .branch u onFalse onTrue => by
+    simp only [CircuitTree.toCosted, CircuitTree.eval, CostedWith.charge_val]
+    split
+    · exact onTrue.toCosted_val read percept env
+    · exact onFalse.toCosted_val read percept env
+
+theorem CircuitTree.toCosted_work_unit_iff {iface : PolyInterface} {Idx Ans : Type}
+    (read : PolyPercept iface → Idx → Bool) (percept : PolyPercept iface) :
+    ∀ {n : Nat} (env : Fin n → Bool) (tree : CircuitTree iface Idx Ans n) (w : Nat),
+      (tree.toCosted read percept env).work (fun _ => 1) w ↔
+        w = tree.ops read percept env
+  | _, _, .halt value, w => CostedWith.pure_work value (fun _ => 1) w
+  | _, env, .const b next, w => by
+    refine (CostedWith.charge_work CircuitSite.const _ (fun _ => 1) w).trans ?_
+    constructor
+    · rintro ⟨later, hL, hEq⟩
+      rw [(next.toCosted_work_unit_iff read percept (snocWire env b) later).mp hL] at hEq
+      simp only [CircuitTree.ops]
+      omega
+    · intro hEq
+      exact ⟨next.ops read percept (snocWire env b),
+        (next.toCosted_work_unit_iff read percept (snocWire env b) _).mpr rfl,
+        by simp only [CircuitTree.ops] at hEq; omega⟩
+  | _, env, .probeObs idx next, w => by
+    refine (CostedWith.charge_work CircuitSite.probeObs _ (fun _ => 1) w).trans ?_
+    constructor
+    · rintro ⟨later, hL, hEq⟩
+      rw [(next.toCosted_work_unit_iff read percept (snocWire env (read percept idx)) later).mp hL]
+        at hEq
+      simp only [CircuitTree.ops]
+      omega
+    · intro hEq
+      exact ⟨next.ops read percept (snocWire env (read percept idx)),
+        (next.toCosted_work_unit_iff read percept (snocWire env (read percept idx)) _).mpr rfl,
+        by simp only [CircuitTree.ops] at hEq; omega⟩
+  | _, env, .probeMask a next, w => by
+    refine (CostedWith.charge_work CircuitSite.probeMask _ (fun _ => 1) w).trans ?_
+    constructor
+    · rintro ⟨later, hL, hEq⟩
+      rw [(next.toCosted_work_unit_iff read percept
+        (snocWire env percept.available.allowed[a]) later).mp hL] at hEq
+      simp only [CircuitTree.ops]
+      omega
+    · intro hEq
+      exact ⟨next.ops read percept (snocWire env percept.available.allowed[a]),
+        (next.toCosted_work_unit_iff read percept
+          (snocWire env percept.available.allowed[a]) _).mpr rfl,
+        by simp only [CircuitTree.ops] at hEq; omega⟩
+  | _, env, .gate1 op u next, w => by
+    refine (CostedWith.charge_work CircuitSite.gate1 _ (fun _ => 1) w).trans ?_
+    constructor
+    · rintro ⟨later, hL, hEq⟩
+      rw [(next.toCosted_work_unit_iff read percept (snocWire env (op (env u))) later).mp hL] at hEq
+      simp only [CircuitTree.ops]
+      omega
+    · intro hEq
+      exact ⟨next.ops read percept (snocWire env (op (env u))),
+        (next.toCosted_work_unit_iff read percept (snocWire env (op (env u))) _).mpr rfl,
+        by simp only [CircuitTree.ops] at hEq; omega⟩
+  | _, env, .gate2 op u v next, w => by
+    refine (CostedWith.charge_work CircuitSite.gate2 _ (fun _ => 1) w).trans ?_
+    constructor
+    · rintro ⟨later, hL, hEq⟩
+      rw [(next.toCosted_work_unit_iff read percept
+        (snocWire env (op (env u) (env v))) later).mp hL] at hEq
+      simp only [CircuitTree.ops]
+      omega
+    · intro hEq
+      exact ⟨next.ops read percept (snocWire env (op (env u) (env v))),
+        (next.toCosted_work_unit_iff read percept
+          (snocWire env (op (env u) (env v))) _).mpr rfl,
+        by simp only [CircuitTree.ops] at hEq; omega⟩
+  | _, env, .branch u onFalse onTrue, w => by
+    refine (CostedWith.charge_work CircuitSite.branch _ (fun _ => 1) w).trans ?_
+    by_cases hu : env u = true
+    · simp only [hu, ↓reduceIte, CircuitTree.ops]
+      constructor
+      · rintro ⟨later, hL, hEq⟩
+        rw [(onTrue.toCosted_work_unit_iff read percept env later).mp hL] at hEq
+        omega
+      · intro hEq
+        exact ⟨onTrue.ops read percept env,
+          (onTrue.toCosted_work_unit_iff read percept env _).mpr rfl, by omega⟩
+    · have hFalse : env u = false := Bool.eq_false_iff.mpr hu
+      simp only [hFalse, Bool.false_eq_true, ↓reduceIte, CircuitTree.ops]
+      constructor
+      · rintro ⟨later, hL, hEq⟩
+        rw [(onFalse.toCosted_work_unit_iff read percept env later).mp hL] at hEq
+        omega
+      · intro hEq
+        exact ⟨onFalse.ops read percept env,
+          (onFalse.toCosted_work_unit_iff read percept env _).mpr rfl, by omega⟩
+
+theorem CircuitTree.toCosted_within_unit_iff {iface : PolyInterface} {Idx Ans : Type}
+    (read : PolyPercept iface → Idx → Bool) (percept : PolyPercept iface)
+    {n : Nat} (env : Fin n → Bool) (tree : CircuitTree iface Idx Ans n) (bound : Nat) :
+    (tree.toCosted read percept env).Within (fun _ => 1) bound ↔
+      tree.ops read percept env ≤ bound := by
+  constructor
+  · intro hWithin
+    exact hWithin _ ((tree.toCosted_work_unit_iff read percept env _).mpr rfl)
+  · intro hLe w hW
+    rw [(tree.toCosted_work_unit_iff read percept env w).mp hW]
+    exact hLe
+
+def readSource {iface : PolyInterface} {Idx : Type}
+    (read : PolyPercept iface → Idx → Bool) (percept : PolyPercept iface) :
+    Idx ⊕ PolyAction iface → Bool
+  | .inl idx => read percept idx
+  | .inr a => percept.available.allowed[a]
+
+def CircuitTree.branchDeps {iface : PolyInterface} {Idx Ans : Type} [DecidableEq Idx]
+    (read : PolyPercept iface → Idx → Bool) (percept : PolyPercept iface) :
+    {n : Nat} → (Fin n → Bool) → (Fin n → Finset (Idx ⊕ PolyAction iface)) →
+    CircuitTree iface Idx Ans n → Finset (Idx ⊕ PolyAction iface)
+  | _, _, _, .halt _ => ∅
+  | _, env, deps, .const b next =>
+    next.branchDeps read percept (snocWire env b) (snocWire deps ∅)
+  | _, env, deps, .probeObs idx next =>
+    next.branchDeps read percept (snocWire env (read percept idx)) (snocWire deps {.inl idx})
+  | _, env, deps, .probeMask a next =>
+    next.branchDeps read percept (snocWire env percept.available.allowed[a])
+      (snocWire deps {.inr a})
+  | _, env, deps, .gate1 op u next =>
+    next.branchDeps read percept (snocWire env (op (env u))) (snocWire deps (deps u))
+  | _, env, deps, .gate2 op u v next =>
+    next.branchDeps read percept (snocWire env (op (env u) (env v)))
+      (snocWire deps (deps u ∪ deps v))
+  | _, env, deps, .branch u onFalse onTrue =>
+    deps u ∪ (if env u then onTrue.branchDeps read percept env deps
+      else onFalse.branchDeps read percept env deps)
+
+private theorem CircuitTree.eq_of_agree_branchDeps_aux {iface : PolyInterface} {Idx Ans : Type}
+    [DecidableEq Idx] (read : PolyPercept iface → Idx → Bool) (p₁ p₂ : PolyPercept iface) :
+    ∀ {n : Nat} (env₁ env₂ : Fin n → Bool) (deps : Fin n → Finset (Idx ⊕ PolyAction iface))
+      (tree : CircuitTree iface Idx Ans n),
+      (∀ i : Fin n, (∀ s ∈ deps i, readSource read p₁ s = readSource read p₂ s) →
+        env₁ i = env₂ i) →
+      (∀ s ∈ tree.branchDeps read p₁ env₁ deps, readSource read p₁ s = readSource read p₂ s) →
+      tree.eval read p₁ env₁ = tree.eval read p₂ env₂ ∧
+        tree.branchDeps read p₁ env₁ deps = tree.branchDeps read p₂ env₂ deps ∧
+        tree.ops read p₁ env₁ = tree.ops read p₂ env₂
+  | _, _, _, _, .halt _, _, _ => ⟨rfl, rfl, rfl⟩
+  | n, env₁, env₂, deps, .const b next, hEnv, hAgree => by
+    have hNextEnv : ∀ i : Fin (n + 1),
+        (∀ s ∈ snocWire deps ∅ i, readSource read p₁ s = readSource read p₂ s) →
+        snocWire env₁ b i = snocWire env₂ b i := by
+      intro i hS
+      by_cases hlt : i.val < n
+      · simp only [snocWire, hlt, ↓reduceDIte] at hS ⊢
+        exact hEnv ⟨i.val, hlt⟩ hS
+      · simp only [snocWire, hlt, ↓reduceDIte]
+    obtain ⟨hE, hB, hO⟩ := next.eq_of_agree_branchDeps_aux read p₁ p₂
+      (snocWire env₁ b) (snocWire env₂ b) (snocWire deps ∅) hNextEnv hAgree
+    exact ⟨hE, hB, congrArg Nat.succ hO⟩
+  | n, env₁, env₂, deps, .probeObs idx next, hEnv, hAgree => by
+    have hNextEnv : ∀ i : Fin (n + 1),
+        (∀ s ∈ snocWire deps ({Sum.inl idx} : Finset (Idx ⊕ PolyAction iface)) i,
+          readSource read p₁ s = readSource read p₂ s) →
+        snocWire env₁ (read p₁ idx) i = snocWire env₂ (read p₂ idx) i := by
+      intro i hS
+      by_cases hlt : i.val < n
+      · simp only [snocWire, hlt, ↓reduceDIte] at hS ⊢
+        exact hEnv ⟨i.val, hlt⟩ hS
+      · simp only [snocWire, hlt, ↓reduceDIte] at hS ⊢
+        exact hS (Sum.inl idx) (Finset.mem_singleton_self _)
+    have hSub : ∀ s ∈ next.branchDeps read p₁ (snocWire env₁ (read p₁ idx))
+        (snocWire deps ({Sum.inl idx} : Finset (Idx ⊕ PolyAction iface))),
+        readSource read p₁ s = readSource read p₂ s := hAgree
+    obtain ⟨hE, hB, hO⟩ := next.eq_of_agree_branchDeps_aux read p₁ p₂
+      (snocWire env₁ (read p₁ idx)) (snocWire env₂ (read p₂ idx))
+      (snocWire deps ({Sum.inl idx} : Finset (Idx ⊕ PolyAction iface))) hNextEnv hSub
+    exact ⟨hE, hB, congrArg Nat.succ hO⟩
+  | n, env₁, env₂, deps, .probeMask a next, hEnv, hAgree => by
+    have hNextEnv : ∀ i : Fin (n + 1),
+        (∀ s ∈ snocWire deps ({Sum.inr a} : Finset (Idx ⊕ PolyAction iface)) i,
+          readSource read p₁ s = readSource read p₂ s) →
+        snocWire env₁ p₁.available.allowed[a] i = snocWire env₂ p₂.available.allowed[a] i := by
+      intro i hS
+      by_cases hlt : i.val < n
+      · simp only [snocWire, hlt, ↓reduceDIte] at hS ⊢
+        exact hEnv ⟨i.val, hlt⟩ hS
+      · simp only [snocWire, hlt, ↓reduceDIte] at hS ⊢
+        exact hS (Sum.inr a) (Finset.mem_singleton_self _)
+    have hSub : ∀ s ∈ next.branchDeps read p₁ (snocWire env₁ p₁.available.allowed[a])
+        (snocWire deps ({Sum.inr a} : Finset (Idx ⊕ PolyAction iface))),
+        readSource read p₁ s = readSource read p₂ s := hAgree
+    obtain ⟨hE, hB, hO⟩ := next.eq_of_agree_branchDeps_aux read p₁ p₂
+      (snocWire env₁ p₁.available.allowed[a]) (snocWire env₂ p₂.available.allowed[a])
+      (snocWire deps ({Sum.inr a} : Finset (Idx ⊕ PolyAction iface))) hNextEnv hSub
+    exact ⟨hE, hB, congrArg Nat.succ hO⟩
+  | n, env₁, env₂, deps, .gate1 op u next, hEnv, hAgree => by
+    have hNextEnv : ∀ i : Fin (n + 1),
+        (∀ s ∈ snocWire deps (deps u) i, readSource read p₁ s = readSource read p₂ s) →
+        snocWire env₁ (op (env₁ u)) i = snocWire env₂ (op (env₂ u)) i := by
+      intro i hS
+      by_cases hlt : i.val < n
+      · simp only [snocWire, hlt, ↓reduceDIte] at hS ⊢
+        exact hEnv ⟨i.val, hlt⟩ hS
+      · simp only [snocWire, hlt, ↓reduceDIte] at hS ⊢
+        exact congrArg op (hEnv u hS)
+    obtain ⟨hE, hB, hO⟩ := next.eq_of_agree_branchDeps_aux read p₁ p₂
+      (snocWire env₁ (op (env₁ u))) (snocWire env₂ (op (env₂ u)))
+      (snocWire deps (deps u)) hNextEnv hAgree
+    exact ⟨hE, hB, congrArg Nat.succ hO⟩
+  | n, env₁, env₂, deps, .gate2 op u v next, hEnv, hAgree => by
+    have hNextEnv : ∀ i : Fin (n + 1),
+        (∀ s ∈ snocWire deps (deps u ∪ deps v) i, readSource read p₁ s = readSource read p₂ s) →
+        snocWire env₁ (op (env₁ u) (env₁ v)) i = snocWire env₂ (op (env₂ u) (env₂ v)) i := by
+      intro i hS
+      by_cases hlt : i.val < n
+      · simp only [snocWire, hlt, ↓reduceDIte] at hS ⊢
+        exact hEnv ⟨i.val, hlt⟩ hS
+      · simp only [snocWire, hlt, ↓reduceDIte] at hS ⊢
+        have hu := hEnv u fun s hs => hS s (Finset.mem_union_left _ hs)
+        have hv := hEnv v fun s hs => hS s (Finset.mem_union_right _ hs)
+        rw [hu, hv]
+    obtain ⟨hE, hB, hO⟩ := next.eq_of_agree_branchDeps_aux read p₁ p₂
+      (snocWire env₁ (op (env₁ u) (env₁ v))) (snocWire env₂ (op (env₂ u) (env₂ v)))
+      (snocWire deps (deps u ∪ deps v)) hNextEnv hAgree
+    exact ⟨hE, hB, congrArg Nat.succ hO⟩
+  | _, env₁, env₂, deps, .branch u onFalse onTrue, hEnv, hAgree => by
+    have hU : env₁ u = env₂ u :=
+      hEnv u fun s hs => hAgree s (Finset.mem_union_left _ hs)
+    by_cases hb : env₁ u = true
+    · have hb₂ : env₂ u = true := by rw [← hU, hb]
+      have hSub : ∀ s ∈ onTrue.branchDeps read p₁ env₁ deps,
+          readSource read p₁ s = readSource read p₂ s := fun s hs =>
+        hAgree s (Finset.mem_union_right _ (by simp [hb, hs]))
+      obtain ⟨hE, hB, hO⟩ := onTrue.eq_of_agree_branchDeps_aux read p₁ p₂ env₁ env₂ deps hEnv hSub
+      refine ⟨by simp [CircuitTree.eval, hb, hb₂, hE],
+        by simp [CircuitTree.branchDeps, hb, hb₂, hB],
+        by simp [CircuitTree.ops, hb, hb₂, hO]⟩
+    · have hb₂ : env₂ u ≠ true := by rw [← hU]; exact hb
+      have hSub : ∀ s ∈ onFalse.branchDeps read p₁ env₁ deps,
+          readSource read p₁ s = readSource read p₂ s := fun s hs =>
+        hAgree s (Finset.mem_union_right _ (by simp [hb, hs]))
+      obtain ⟨hE, hB, hO⟩ := onFalse.eq_of_agree_branchDeps_aux read p₁ p₂ env₁ env₂ deps hEnv hSub
+      refine ⟨by simp [CircuitTree.eval, hb, hb₂, hE],
+        by simp [CircuitTree.branchDeps, hb, hb₂, hB],
+        by simp [CircuitTree.ops, hb, hb₂, hO]⟩
+
+theorem CircuitTree.eq_of_agree_branchDeps {iface : PolyInterface} {Idx Ans : Type}
+    [DecidableEq Idx] (read : PolyPercept iface → Idx → Bool) (p₁ p₂ : PolyPercept iface)
+    (tree : CircuitTree iface Idx Ans 0)
+    (hAgree : ∀ s ∈ tree.branchDeps read p₁ Fin.elim0 Fin.elim0,
+      readSource read p₁ s = readSource read p₂ s) :
+    tree.eval read p₁ Fin.elim0 = tree.eval read p₂ Fin.elim0 ∧
+      tree.branchDeps read p₁ Fin.elim0 Fin.elim0 = tree.branchDeps read p₂ Fin.elim0 Fin.elim0 ∧
+      tree.ops read p₁ Fin.elim0 = tree.ops read p₂ Fin.elim0 :=
+  tree.eq_of_agree_branchDeps_aux read p₁ p₂ Fin.elim0 Fin.elim0 Fin.elim0
+    (fun i => Fin.elim0 i) hAgree
+
+private theorem CircuitTree.branchDeps_subset_of_covered {iface : PolyInterface} {Idx Ans : Type}
+    [DecidableEq Idx] (read : PolyPercept iface → Idx → Bool) (percept : PolyPercept iface) :
+    ∀ {n : Nat} (env : Fin n → Bool) (deps : Fin n → Finset (Idx ⊕ PolyAction iface))
+      (S : Finset (Idx ⊕ PolyAction iface)) (tree : CircuitTree iface Idx Ans n),
+      (∀ i : Fin n, deps i ⊆ S) →
+      ∃ T : Finset (Idx ⊕ PolyAction iface),
+        tree.branchDeps read percept env deps ⊆ S ∪ T ∧
+        T.card ≤ tree.probeCount read percept env
+  | _, _, _, _, .halt _, _ => ⟨∅, Finset.empty_subset _, Nat.le_refl 0⟩
+  | _, env, deps, S, .const b next, hCov => by
+    refine next.branchDeps_subset_of_covered read percept (snocWire env b) (snocWire deps ∅) S ?_
+    intro i
+    unfold snocWire
+    split
+    · exact hCov _
+    · exact Finset.empty_subset S
+  | _, env, deps, S, .probeObs idx next, hCov => by
+    have hCov' : ∀ i, snocWire deps {.inl idx} i ⊆ insert (.inl idx) S := by
+      intro i
+      unfold snocWire
+      split
+      · exact Finset.Subset.trans (hCov _) (Finset.subset_insert _ _)
+      · intro s hs
+        rw [Finset.mem_singleton.mp hs]
+        exact Finset.mem_insert_self _ _
+    obtain ⟨T, hSub, hCard⟩ := next.branchDeps_subset_of_covered read percept
+      (snocWire env (read percept idx)) (snocWire deps {.inl idx}) (insert (.inl idx) S) hCov'
+    refine ⟨insert (.inl idx) T, ?_, ?_⟩
+    · intro s hs
+      have hMem := hSub hs
+      simp only [Finset.mem_union, Finset.mem_insert] at hMem ⊢
+      tauto
+    · calc (insert (.inl idx) T).card ≤ T.card + 1 := Finset.card_insert_le _ _
+        _ ≤ next.probeCount read percept (snocWire env (read percept idx)) + 1 :=
+          Nat.add_le_add_right hCard 1
+  | _, env, deps, S, .probeMask a next, hCov => by
+    have hCov' : ∀ i, snocWire deps {.inr a} i ⊆ insert (.inr a) S := by
+      intro i
+      unfold snocWire
+      split
+      · exact Finset.Subset.trans (hCov _) (Finset.subset_insert _ _)
+      · intro s hs
+        rw [Finset.mem_singleton.mp hs]
+        exact Finset.mem_insert_self _ _
+    obtain ⟨T, hSub, hCard⟩ := next.branchDeps_subset_of_covered read percept
+      (snocWire env percept.available.allowed[a]) (snocWire deps {.inr a}) (insert (.inr a) S) hCov'
+    refine ⟨insert (.inr a) T, ?_, ?_⟩
+    · intro s hs
+      have hMem := hSub hs
+      simp only [Finset.mem_union, Finset.mem_insert] at hMem ⊢
+      tauto
+    · calc (insert (.inr a) T).card ≤ T.card + 1 := Finset.card_insert_le _ _
+        _ ≤ next.probeCount read percept (snocWire env percept.available.allowed[a]) + 1 :=
+          Nat.add_le_add_right hCard 1
+  | _, env, deps, S, .gate1 op u next, hCov => by
+    refine next.branchDeps_subset_of_covered read percept
+      (snocWire env (op (env u))) (snocWire deps (deps u)) S ?_
+    intro i
+    unfold snocWire
+    split
+    · exact hCov _
+    · exact hCov u
+  | _, env, deps, S, .gate2 op u v next, hCov => by
+    refine next.branchDeps_subset_of_covered read percept
+      (snocWire env (op (env u) (env v))) (snocWire deps (deps u ∪ deps v)) S ?_
+    intro i
+    unfold snocWire
+    split
+    · exact hCov _
+    · exact Finset.union_subset (hCov u) (hCov v)
+  | _, env, deps, S, .branch u onFalse onTrue, hCov => by
+    by_cases hb : env u = true
+    · obtain ⟨T, hSub, hCard⟩ := onTrue.branchDeps_subset_of_covered read percept env deps S hCov
+      refine ⟨T, ?_, by simpa [CircuitTree.probeCount, hb] using hCard⟩
+      simp only [CircuitTree.branchDeps, hb, ↓reduceIte]
+      exact Finset.union_subset (Finset.Subset.trans (hCov u) Finset.subset_union_left) hSub
+    · obtain ⟨T, hSub, hCard⟩ := onFalse.branchDeps_subset_of_covered read percept env deps S hCov
+      refine ⟨T, ?_, by simpa [CircuitTree.probeCount, hb] using hCard⟩
+      simp only [CircuitTree.branchDeps, hb]
+      exact Finset.union_subset (Finset.Subset.trans (hCov u) Finset.subset_union_left) hSub
+
+theorem CircuitTree.branchDeps_card_le_probeCount {iface : PolyInterface} {Idx Ans : Type}
+    [DecidableEq Idx] (read : PolyPercept iface → Idx → Bool) (percept : PolyPercept iface)
+    (tree : CircuitTree iface Idx Ans 0) :
+    (tree.branchDeps read percept Fin.elim0 Fin.elim0).card ≤
+      tree.probeCount read percept Fin.elim0 := by
+  obtain ⟨T, hSub, hCard⟩ := tree.branchDeps_subset_of_covered read percept
+    Fin.elim0 Fin.elim0 ∅ (fun i => Fin.elim0 i)
+  rw [Finset.empty_union] at hSub
+  exact Nat.le_trans (Finset.card_le_card hSub) hCard
+
+private def GateBounded {α : Type} [DecidableEq α] {n : Nat}
+    (deps : Fin n → Finset α) (G : Nat) : Prop :=
+  ∀ W : Finset (Fin n), (W.biUnion deps).card ≤ W.card + G
+
+private def lowerFinset {n : Nat} (W : Finset (Fin (n + 1))) : Finset (Fin n) :=
+  Finset.univ.filter fun i : Fin n => i.castSucc ∈ W
+
+private theorem lowerFinset_card_of_not_mem {n : Nat} {W : Finset (Fin (n + 1))}
+    (hNot : Fin.last n ∉ W) : (lowerFinset W).card = W.card := by
+  have hImg : (lowerFinset W).image Fin.castSucc = W := by
+    ext x
+    simp only [Finset.mem_image, lowerFinset, Finset.mem_filter, Finset.mem_univ, true_and]
+    constructor
+    · rintro ⟨i, hi, rfl⟩
+      exact hi
+    · intro hx
+      have hNe : x ≠ Fin.last n := fun eq => hNot (eq ▸ hx)
+      have hLt : x.val < n := by
+        have hValNe : x.val ≠ n := fun eq => hNe (Fin.ext eq)
+        omega
+      exact ⟨⟨x.val, hLt⟩, by simpa using hx, Fin.ext rfl⟩
+  have hCard := Finset.card_image_of_injective (lowerFinset W) (Fin.castSucc_injective n)
+  rw [hImg] at hCard
+  exact hCard.symm
+
+private theorem lowerFinset_card_of_mem {n : Nat} {W : Finset (Fin (n + 1))}
+    (hMem : Fin.last n ∈ W) : (lowerFinset W).card + 1 = W.card := by
+  have hNot : Fin.last n ∉ W.erase (Fin.last n) := Finset.notMem_erase _ _
+  have hEq : lowerFinset (W.erase (Fin.last n)) = lowerFinset W := by
+    ext i
+    simp [lowerFinset, Fin.castSucc_ne_last]
+  have hCard := lowerFinset_card_of_not_mem hNot
+  rw [hEq, Finset.card_erase_of_mem hMem] at hCard
+  have hPos : 1 ≤ W.card := Finset.card_pos.mpr ⟨Fin.last n, hMem⟩
+  omega
+
+private theorem biUnion_snocWire_of_not_mem {α : Type} [DecidableEq α] {n : Nat}
+    (deps : Fin n → Finset α) (d : Finset α) {W : Finset (Fin (n + 1))}
+    (hNot : Fin.last n ∉ W) :
+    W.biUnion (snocWire deps d) = (lowerFinset W).biUnion deps := by
+  ext x
+  simp only [Finset.mem_biUnion, lowerFinset, Finset.mem_filter, Finset.mem_univ, true_and]
+  constructor
+  · rintro ⟨i, hi, hx⟩
+    have hNe : i ≠ Fin.last n := fun eq => hNot (eq ▸ hi)
+    have hLt : i.val < n := by
+      have hValNe : i.val ≠ n := fun eq => hNe (Fin.ext eq)
+      omega
+    refine ⟨⟨i.val, hLt⟩, by simpa using hi, ?_⟩
+    simpa [snocWire, hLt] using hx
+  · rintro ⟨i, hi, hx⟩
+    exact ⟨i.castSucc, hi, by rwa [snocWire_castSucc]⟩
+
+private theorem biUnion_snocWire_of_mem {α : Type} [DecidableEq α] {n : Nat}
+    (deps : Fin n → Finset α) (d : Finset α) {W : Finset (Fin (n + 1))}
+    (hMem : Fin.last n ∈ W) :
+    W.biUnion (snocWire deps d) = (lowerFinset W).biUnion deps ∪ d := by
+  ext x
+  simp only [Finset.mem_biUnion, Finset.mem_union, lowerFinset, Finset.mem_filter,
+    Finset.mem_univ, true_and]
+  constructor
+  · rintro ⟨i, hi, hx⟩
+    by_cases hLast : i = Fin.last n
+    · subst hLast
+      rw [snocWire_last] at hx
+      exact Or.inr hx
+    · have hLt : i.val < n := by
+        have hValNe : i.val ≠ n := fun eq => hLast (Fin.ext eq)
+        omega
+      refine Or.inl ⟨⟨i.val, hLt⟩, by simpa using hi, ?_⟩
+      simpa [snocWire, hLt] using hx
+  · rintro (⟨i, hi, hx⟩ | hx)
+    · exact ⟨i.castSucc, hi, by rwa [snocWire_castSucc]⟩
+    · exact ⟨Fin.last n, hMem, by rwa [snocWire_last]⟩
+
+private theorem gateBounded_snoc_empty {α : Type} [DecidableEq α] {n G : Nat}
+    {deps : Fin n → Finset α} (hG : GateBounded deps G) :
+    GateBounded (snocWire deps ∅) G := by
+  intro W
+  by_cases hMem : Fin.last n ∈ W
+  · rw [biUnion_snocWire_of_mem deps ∅ hMem, Finset.union_empty]
+    have hC := lowerFinset_card_of_mem hMem
+    have hB := hG (lowerFinset W)
+    omega
+  · rw [biUnion_snocWire_of_not_mem deps ∅ hMem, ← lowerFinset_card_of_not_mem hMem]
+    exact hG (lowerFinset W)
+
+private theorem gateBounded_snoc_singleton {α : Type} [DecidableEq α] {n G : Nat}
+    {deps : Fin n → Finset α} (hG : GateBounded deps G) (a : α) :
+    GateBounded (snocWire deps {a}) G := by
+  intro W
+  by_cases hMem : Fin.last n ∈ W
+  · rw [biUnion_snocWire_of_mem deps {a} hMem]
+    have hC := lowerFinset_card_of_mem hMem
+    have hB := hG (lowerFinset W)
+    have hU := Finset.card_union_le ((lowerFinset W).biUnion deps) {a}
+    simp only [Finset.card_singleton] at hU
+    omega
+  · rw [biUnion_snocWire_of_not_mem deps {a} hMem, ← lowerFinset_card_of_not_mem hMem]
+    exact hG (lowerFinset W)
+
+private theorem gateBounded_snoc_wire {α : Type} [DecidableEq α] {n G : Nat}
+    {deps : Fin n → Finset α} (hG : GateBounded deps G) (u : Fin n) :
+    GateBounded (snocWire deps (deps u)) G := by
+  intro W
+  by_cases hMem : Fin.last n ∈ W
+  · rw [biUnion_snocWire_of_mem deps (deps u) hMem]
+    have hEq : (lowerFinset W).biUnion deps ∪ deps u = (insert u (lowerFinset W)).biUnion deps := by
+      rw [Finset.biUnion_insert, Finset.union_comm]
+    rw [hEq]
+    have hC := lowerFinset_card_of_mem hMem
+    have hIns : (insert u (lowerFinset W)).card ≤ (lowerFinset W).card + 1 :=
+      Finset.card_insert_le _ _
+    have hB := hG (insert u (lowerFinset W))
+    omega
+  · rw [biUnion_snocWire_of_not_mem deps (deps u) hMem, ← lowerFinset_card_of_not_mem hMem]
+    exact hG (lowerFinset W)
+
+private theorem gateBounded_snoc_union {α : Type} [DecidableEq α] {n G : Nat}
+    {deps : Fin n → Finset α} (hG : GateBounded deps G) (u v : Fin n) :
+    GateBounded (snocWire deps (deps u ∪ deps v)) (G + 1) := by
+  intro W
+  by_cases hMem : Fin.last n ∈ W
+  · rw [biUnion_snocWire_of_mem deps (deps u ∪ deps v) hMem]
+    have hEq : (lowerFinset W).biUnion deps ∪ (deps u ∪ deps v) =
+        (insert u (insert v (lowerFinset W))).biUnion deps := by
+      rw [Finset.biUnion_insert, Finset.biUnion_insert, Finset.union_comm, Finset.union_assoc]
+    rw [hEq]
+    have hC := lowerFinset_card_of_mem hMem
+    have hIns₁ : (insert v (lowerFinset W)).card ≤ (lowerFinset W).card + 1 :=
+      Finset.card_insert_le _ _
+    have hIns₂ : (insert u (insert v (lowerFinset W))).card ≤
+        (insert v (lowerFinset W)).card + 1 := Finset.card_insert_le _ _
+    have hB := hG (insert u (insert v (lowerFinset W)))
+    omega
+  · rw [biUnion_snocWire_of_not_mem deps (deps u ∪ deps v) hMem,
+      ← lowerFinset_card_of_not_mem hMem]
+    have hB := hG (lowerFinset W)
+    omega
+
+private theorem liftFinset_props {α : Type} [DecidableEq α] {n : Nat}
+    (deps : Fin n → Finset α) (d : Finset α) (W : Finset (Fin n)) :
+    (W.image Fin.castSucc).card = W.card ∧
+      (W.image Fin.castSucc).biUnion (snocWire deps d) = W.biUnion deps := by
+  refine ⟨Finset.card_image_of_injective W (Fin.castSucc_injective n), ?_⟩
+  ext x
+  simp only [Finset.mem_biUnion, Finset.mem_image]
+  constructor
+  · rintro ⟨_, ⟨i, hi, rfl⟩, hx⟩
+    rw [snocWire_castSucc] at hx
+    exact ⟨i, hi, hx⟩
+  · rintro ⟨i, hi, hx⟩
+    exact ⟨i.castSucc, ⟨i, hi, rfl⟩, by rwa [snocWire_castSucc]⟩
+
+private theorem CircuitTree.branchDeps_card_le_combineCount_aux {iface : PolyInterface}
+    {Idx Ans : Type} [DecidableEq Idx]
+    (read : PolyPercept iface → Idx → Bool) (percept : PolyPercept iface) :
+    ∀ {n : Nat} (env : Fin n → Bool) (deps : Fin n → Finset (Idx ⊕ PolyAction iface))
+      (G : Nat) (W : Finset (Fin n)) (tree : CircuitTree iface Idx Ans n),
+      GateBounded deps G →
+      (W.biUnion deps ∪ tree.branchDeps read percept env deps).card ≤
+        W.card + G + tree.combineCount read percept env
+  | _, _, deps, G, W, .halt _, hG => by
+    change (W.biUnion deps ∪ ∅).card ≤ W.card + G + 0
+    rw [Finset.union_empty, Nat.add_zero]
+    exact hG W
+  | _, env, deps, G, W, .const b next, hG => by
+    obtain ⟨hC, hU⟩ := liftFinset_props deps ∅ W
+    have ih := next.branchDeps_card_le_combineCount_aux read percept
+      (snocWire env b) (snocWire deps ∅) G (W.image Fin.castSucc) (gateBounded_snoc_empty hG)
+    rw [hC, hU] at ih
+    exact ih
+  | _, env, deps, G, W, .probeObs idx next, hG => by
+    obtain ⟨hC, hU⟩ := liftFinset_props deps ({Sum.inl idx} : Finset (Idx ⊕ PolyAction iface)) W
+    have ih := next.branchDeps_card_le_combineCount_aux read percept
+      (snocWire env (read percept idx))
+      (snocWire deps ({Sum.inl idx} : Finset (Idx ⊕ PolyAction iface))) G (W.image Fin.castSucc)
+      (gateBounded_snoc_singleton hG (Sum.inl idx : Idx ⊕ PolyAction iface))
+    rw [hC, hU] at ih
+    exact ih
+  | _, env, deps, G, W, .probeMask a next, hG => by
+    obtain ⟨hC, hU⟩ := liftFinset_props deps ({Sum.inr a} : Finset (Idx ⊕ PolyAction iface)) W
+    have ih := next.branchDeps_card_le_combineCount_aux read percept
+      (snocWire env percept.available.allowed[a])
+      (snocWire deps ({Sum.inr a} : Finset (Idx ⊕ PolyAction iface))) G (W.image Fin.castSucc)
+      (gateBounded_snoc_singleton hG (Sum.inr a : Idx ⊕ PolyAction iface))
+    rw [hC, hU] at ih
+    exact ih
+  | _, env, deps, G, W, .gate1 op u next, hG => by
+    obtain ⟨hC, hU⟩ := liftFinset_props deps (deps u) W
+    have ih := next.branchDeps_card_le_combineCount_aux read percept
+      (snocWire env (op (env u))) (snocWire deps (deps u)) G (W.image Fin.castSucc)
+      (gateBounded_snoc_wire hG u)
+    rw [hC, hU] at ih
+    exact ih
+  | _, env, deps, G, W, .gate2 op u v next, hG => by
+    obtain ⟨hC, hU⟩ := liftFinset_props deps (deps u ∪ deps v) W
+    have ih := next.branchDeps_card_le_combineCount_aux read percept
+      (snocWire env (op (env u) (env v))) (snocWire deps (deps u ∪ deps v)) (G + 1)
+      (W.image Fin.castSucc) (gateBounded_snoc_union hG u v)
+    rw [hC, hU] at ih
+    change (W.biUnion deps ∪ next.branchDeps read percept _ _).card ≤
+      W.card + G + (next.combineCount read percept _ + 1)
+    omega
+  | _, env, deps, G, W, .branch u onFalse onTrue, hG => by
+    have hIns : (insert u W).card ≤ W.card + 1 := Finset.card_insert_le u W
+    have hEqU : ∀ B : Finset (Idx ⊕ PolyAction iface),
+        W.biUnion deps ∪ (deps u ∪ B) = (insert u W).biUnion deps ∪ B := by
+      intro B
+      rw [Finset.biUnion_insert, ← Finset.union_assoc, Finset.union_comm (W.biUnion deps) (deps u)]
+    by_cases hb : env u = true
+    · have ih := onTrue.branchDeps_card_le_combineCount_aux read percept env deps G (insert u W) hG
+      simp only [CircuitTree.branchDeps, CircuitTree.combineCount, hb, ↓reduceIte]
+      rw [hEqU]
+      omega
+    · have ih := onFalse.branchDeps_card_le_combineCount_aux read percept env deps G (insert u W) hG
+      have hFalse : env u = false := Bool.eq_false_iff.mpr hb
+      simp only [CircuitTree.branchDeps, CircuitTree.combineCount, hFalse, Bool.false_eq_true,
+        ↓reduceIte]
+      rw [hEqU]
+      omega
+
+theorem CircuitTree.branchDeps_card_le_combineCount {iface : PolyInterface} {Idx Ans : Type}
+    [DecidableEq Idx] (read : PolyPercept iface → Idx → Bool) (percept : PolyPercept iface)
+    (tree : CircuitTree iface Idx Ans 0) :
+    (tree.branchDeps read percept Fin.elim0 Fin.elim0).card ≤
+      tree.combineCount read percept Fin.elim0 := by
+  have hG0 : GateBounded (Fin.elim0 : Fin 0 → Finset (Idx ⊕ PolyAction iface)) 0 := fun W => by
+    have hEmpty : W = ∅ := by
+      ext i
+      exact Fin.elim0 i
+    subst hEmpty
+    simp
+  have h := tree.branchDeps_card_le_combineCount_aux read percept Fin.elim0 Fin.elim0 0 ∅ hG0
+  simpa using h
+
+theorem CircuitTree.two_mul_branchDeps_card_le_ops {iface : PolyInterface} {Idx Ans : Type}
+    [DecidableEq Idx] (read : PolyPercept iface → Idx → Bool) (percept : PolyPercept iface)
+    (tree : CircuitTree iface Idx Ans 0) :
+    2 * (tree.branchDeps read percept Fin.elim0 Fin.elim0).card ≤
+      tree.ops read percept Fin.elim0 := by
+  have hP := tree.branchDeps_card_le_probeCount read percept
+  have hC := tree.branchDeps_card_le_combineCount read percept
+  have hSum := tree.probeCount_add_combineCount_le_ops read percept Fin.elim0
+  omega
+
+def circuitStepCosted {iface : PolyInterface} {Idx Memory : Type}
+    (read : PolyPercept iface → Idx → Bool)
+    (step : Memory → CircuitTree iface Idx (PolyAction iface × Memory) 0)
+    (memory : Memory) (percept : PolyPercept iface) :
+    CostedWith CircuitSite (PolyAction iface × Memory) :=
+  (step memory).toCosted read percept Fin.elim0 >>= fun res =>
+    legalizeActionCosted .legalize percept.available res.1 >>= fun act =>
+      CostedWith.pure (act, res.2)
+
+theorem circuitStepCosted_val {iface : PolyInterface} {Idx Memory : Type}
+    (read : PolyPercept iface → Idx → Bool)
+    (step : Memory → CircuitTree iface Idx (PolyAction iface × Memory) 0)
+    (memory : Memory) (percept : PolyPercept iface) :
+    (circuitStepCosted read step memory percept).val =
+      (legalizeAction percept.available ((step memory).eval read percept Fin.elim0).1,
+        ((step memory).eval read percept Fin.elim0).2) := by
+  unfold circuitStepCosted
+  rw [CostedWith.bind_val, CircuitTree.toCosted_val, CostedWith.bind_val,
+    legalizeActionCosted_val, CostedWith.pure_val]
+
+theorem circuitStepCosted_work_unit_iff {iface : PolyInterface} {Idx Memory : Type}
+    (read : PolyPercept iface → Idx → Bool)
+    (step : Memory → CircuitTree iface Idx (PolyAction iface × Memory) 0)
+    (memory : Memory) (percept : PolyPercept iface) (w : Nat) :
+    (circuitStepCosted read step memory percept).work (fun _ => 1) w ↔
+      w = (step memory).ops read percept Fin.elim0 +
+        legalizeReads percept.available ((step memory).eval read percept Fin.elim0).1 := by
+  unfold circuitStepCosted
+  refine (CostedWith.bind_work _ _ (fun _ => 1) w).trans ?_
+  constructor
+  · rintro ⟨here, later, hHere, hLater, hEq⟩
+    have hH := ((step memory).toCosted_work_unit_iff read percept Fin.elim0 here).mp hHere
+    rw [CircuitTree.toCosted_val] at hLater
+    obtain ⟨leg, tail, hLeg, hTail, hLaterEq⟩ :=
+      (CostedWith.bind_work _ _ (fun _ => 1) later).mp hLater
+    have hL := (legalizeActionCosted_work_iff CircuitSite.legalize
+      percept.available _ (fun _ => 1) leg).mp hLeg
+    have hT := (CostedWith.pure_work _ (fun _ => 1) tail).mp hTail
+    omega
+  · intro hEq
+    refine ⟨(step memory).ops read percept Fin.elim0,
+      legalizeReads percept.available ((step memory).eval read percept Fin.elim0).1,
+      ((step memory).toCosted_work_unit_iff read percept Fin.elim0 _).mpr rfl, ?_, hEq⟩
+    rw [CircuitTree.toCosted_val]
+    refine (CostedWith.bind_work _ _ (fun _ => 1) _).mpr ?_
+    exact ⟨legalizeReads percept.available ((step memory).eval read percept Fin.elim0).1, 0,
+      (legalizeActionCosted_work_iff CircuitSite.legalize percept.available _ (fun _ => 1) _).mpr
+        (Nat.mul_one _).symm,
+      (CostedWith.pure_work _ (fun _ => 1) 0).mpr rfl, (Nat.add_zero _).symm⟩
+
+theorem circuitStepCosted_within_unit_iff {iface : PolyInterface} {Idx Memory : Type}
+    (read : PolyPercept iface → Idx → Bool)
+    (step : Memory → CircuitTree iface Idx (PolyAction iface × Memory) 0)
+    (memory : Memory) (percept : PolyPercept iface) (bound : Nat) :
+    (circuitStepCosted read step memory percept).Within (fun _ => 1) bound ↔
+      (step memory).ops read percept Fin.elim0 +
+        legalizeReads percept.available ((step memory).eval read percept Fin.elim0).1 ≤ bound := by
+  constructor
+  · intro hWithin
+    exact hWithin _ ((circuitStepCosted_work_unit_iff read step memory percept _).mpr rfl)
+  · intro hLe w hW
+    rw [(circuitStepCosted_work_unit_iff read step memory percept w).mp hW]
+    exact hLe
+
+structure CircuitWorkAgent (iface : PolyInterface) (Idx : Type)
+    (read : PolyPercept iface → Idx → Bool) where
+  Memory : Type
+  initial : Memory
+  step : Memory → CircuitTree iface Idx (PolyAction iface × Memory) 0
+  maxWorkPerStep : Nat
+  workBounded : ∀ memory percept,
+    (step memory).ops read percept Fin.elim0 +
+      legalizeReads percept.available ((step memory).eval read percept Fin.elim0).1 ≤
+      maxWorkPerStep
+
+def CircuitWorkAgent.toCostedPolyAgent {iface : PolyInterface} {Idx : Type}
+    {read : PolyPercept iface → Idx → Bool}
+    (ca : CircuitWorkAgent iface Idx read) : CostedPolyAgent iface where
+  agent :=
+    { Memory := ca.Memory
+      initial := ca.initial
+      act memory percept :=
+        let res := (ca.step memory).eval read percept Fin.elim0
+        (legalizeAction percept.available res.1, res.2)
+      legal _ percept := legalizeAction_legal percept.available _ }
+  costSite := CircuitSite
+  stepCosted := circuitStepCosted read ca.step
+  stepMatches := circuitStepCosted_val read ca.step
+
+theorem CircuitWorkAgent.toCostedPolyAgent_workWithin_iff {iface : PolyInterface} {Idx : Type}
+    {read : PolyPercept iface → Idx → Bool}
+    (ca : CircuitWorkAgent iface Idx read) (bound : Nat) :
+    WorkWithin ca.toCostedPolyAgent bound ↔
+      ∀ memory percept,
+        (ca.step memory).ops read percept Fin.elim0 +
+          legalizeReads percept.available ((ca.step memory).eval read percept Fin.elim0).1 ≤
+          bound := by
+  constructor
+  · intro hWithin memory percept
+    exact (circuitStepCosted_within_unit_iff read ca.step memory percept bound).mp
+      (hWithin memory percept)
+  · intro hB memory percept
+    exact (circuitStepCosted_within_unit_iff read ca.step memory percept bound).mpr
+      (hB memory percept)
+
+theorem CircuitWorkAgent.toCostedPolyAgent_workWithin {iface : PolyInterface} {Idx : Type}
+    {read : PolyPercept iface → Idx → Bool}
+    (ca : CircuitWorkAgent iface Idx read) :
+    WorkWithin ca.toCostedPolyAgent ca.maxWorkPerStep :=
+  (ca.toCostedPolyAgent_workWithin_iff ca.maxWorkPerStep).mpr ca.workBounded
+
+def CircuitWorkAgent.toPolyWorkAgent {iface : PolyInterface} {Idx : Type}
+    {read : PolyPercept iface → Idx → Bool}
+    (ca : CircuitWorkAgent iface Idx read) : PolyWorkAgent iface where
+  toCostedPolyAgent := ca.toCostedPolyAgent
+  maxWorkPerStep := ca.maxWorkPerStep
+  workWithin := ca.toCostedPolyAgent_workWithin
+
+def CircuitWorkAgent.weaken {iface : PolyInterface} {Idx : Type}
+    {read : PolyPercept iface → Idx → Bool}
+    (ca : CircuitWorkAgent iface Idx read) {bound : Nat}
+    (hLe : ca.maxWorkPerStep ≤ bound) : CircuitWorkAgent iface Idx read where
+  Memory := ca.Memory
+  initial := ca.initial
+  step := ca.step
+  maxWorkPerStep := bound
+  workBounded memory percept := (ca.workBounded memory percept).trans hLe
+
+def CircuitWorkAgent.resume {iface : PolyInterface} {Idx : Type}
+    {read : PolyPercept iface → Idx → Bool}
+    (ca : CircuitWorkAgent iface Idx read) (memory : ca.Memory) :
+    CircuitWorkAgent iface Idx read where
+  Memory := ca.Memory
+  initial := memory
+  step := ca.step
+  maxWorkPerStep := ca.maxWorkPerStep
+  workBounded := ca.workBounded
+
+theorem CircuitWorkAgent.toCostedPolyAgent_resourceBounded {iface : PolyInterface} {Idx : Type}
+    {read : PolyPercept iface → Idx → Bool}
+    (ca : CircuitWorkAgent iface Idx read) {budget : PolyResourceBudget}
+    (hCodec : PolyCodecWithin ca.toCostedPolyAgent.agent budget.maxBytes budget.maxEncodeWork
+      budget.maxDecodeWork budget.maxMemoryBytes)
+    (hWork : ca.maxWorkPerStep ≤ budget.maxWorkPerStep) :
+    ResourceBoundedPolyAgent ca.toCostedPolyAgent budget :=
+  ⟨hCodec, ca.toCostedPolyAgent_workWithin.mono hWork⟩
+
+structure CircuitCode (iface : PolyInterface) (Idx : Type) where
+  memStates : Nat
+  initial : Fin (memStates + 1)
+  step : Fin (memStates + 1) → CircuitTree iface Idx (PolyAction iface × Fin (memStates + 1)) 0
+
+def CircuitCode.toCostedPolyAgent {iface : PolyInterface} {Idx : Type}
+    (read : PolyPercept iface → Idx → Bool) (code : CircuitCode iface Idx) :
+    CostedPolyAgent iface where
+  agent :=
+    { Memory := Fin (code.memStates + 1)
+      initial := code.initial
+      act memory percept :=
+        let res := (code.step memory).eval read percept Fin.elim0
+        (legalizeAction percept.available res.1, res.2)
+      legal _ percept := legalizeAction_legal percept.available _ }
+  costSite := CircuitSite
+  stepCosted := circuitStepCosted read code.step
+  stepMatches := circuitStepCosted_val read code.step
+
+def CircuitCode.toCircuitWorkAgent {iface : PolyInterface} {Idx : Type}
+    (read : PolyPercept iface → Idx → Bool) (code : CircuitCode iface Idx)
+    (maxWorkPerStep : Nat)
+    (hBound : ∀ memory percept,
+      (code.step memory).ops read percept Fin.elim0 +
+        legalizeReads percept.available ((code.step memory).eval read percept Fin.elim0).1 ≤
+        maxWorkPerStep) :
+    CircuitWorkAgent iface Idx read where
+  Memory := Fin (code.memStates + 1)
+  initial := code.initial
+  step := code.step
+  maxWorkPerStep := maxWorkPerStep
+  workBounded := hBound
+
+theorem CircuitCode.toCircuitWorkAgent_toCostedPolyAgent {iface : PolyInterface} {Idx : Type}
+    (read : PolyPercept iface → Idx → Bool) (code : CircuitCode iface Idx)
+    (maxWorkPerStep : Nat)
+    (hBound : ∀ memory percept,
+      (code.step memory).ops read percept Fin.elim0 +
+        legalizeReads percept.available ((code.step memory).eval read percept Fin.elim0).1 ≤
+        maxWorkPerStep) :
+    (code.toCircuitWorkAgent read maxWorkPerStep hBound).toCostedPolyAgent =
+      code.toCostedPolyAgent read :=
+  rfl
+
+theorem CircuitCode.workWithin_iff {iface : PolyInterface} {Idx : Type}
+    (read : PolyPercept iface → Idx → Bool) (code : CircuitCode iface Idx) (bound : Nat) :
+    WorkWithin (code.toCostedPolyAgent read) bound ↔
+      ∀ memory percept,
+        (code.step memory).ops read percept Fin.elim0 +
+          legalizeReads percept.available ((code.step memory).eval read percept Fin.elim0).1 ≤
+          bound := by
+  constructor
+  · intro hWithin memory percept
+    exact (circuitStepCosted_within_unit_iff read code.step memory percept bound).mp
+      (hWithin memory percept)
+  · intro hB memory percept
+    exact (circuitStepCosted_within_unit_iff read code.step memory percept bound).mpr
+      (hB memory percept)
+
+def circuitWorkClass (iface : PolyInterface) (Idx : Type)
+    (read : PolyPercept iface → Idx → Bool) : CostedPolyClass iface where
+  Code := CircuitCode iface Idx
+  decode := CircuitCode.toCostedPolyAgent read
+
+theorem CircuitWorkAgent.exists_circuitCode_bisim_same_budget {iface : PolyInterface} {Idx : Type}
+    {read : PolyPercept iface → Idx → Bool}
+    (ca : CircuitWorkAgent iface Idx read)
+    {maxBytes maxEnc maxDec maxMem : Nat}
+    (hCodec : PolyCodecWithin ca.toCostedPolyAgent.agent maxBytes maxEnc maxDec maxMem) :
+    ∃ code : CircuitCode iface Idx,
+      code.memStates + 1 ≤ 2 ^ (8 * maxBytes) ∧
+      PolyCodecWithin (code.toCostedPolyAgent read).agent maxBytes maxEnc maxDec maxMem ∧
+      WorkWithin (code.toCostedPolyAgent read) ca.maxWorkPerStep ∧
+      WithinCostedPolyClass (circuitWorkClass iface Idx read)
+        ⟨maxBytes, maxEnc, maxDec, maxMem, ca.maxWorkPerStep⟩ (code.toCostedPolyAgent read) ∧
+      ∀ (world : PolyWorld iface) (start : world.State) (time : Nat),
+        PolyKernel.stateAt world (code.toCostedPolyAgent read).agent start time =
+          PolyKernel.stateAt world ca.toCostedPolyAgent.agent start time ∧
+        PolyKernel.actionAt world (code.toCostedPolyAgent read).agent start time =
+          PolyKernel.actionAt world ca.toCostedPolyAgent.agent start time := by
+  rcases hCodec with ⟨σ, codec, hB, hE, hD, hM, hBM⟩
+  obtain ⟨memStates, ⟨e⟩, hCardLe⟩ := exists_exactEquiv_of_exactCodec ca.initial codec
+  let code : CircuitCode iface Idx :=
+    { memStates := memStates
+      initial := e ca.initial
+      step s := (ca.step (e.symm s)).map (fun res => (res.1, e res.2)) }
+  have hSizeBound : code.memStates + 1 ≤ 2 ^ (8 * maxBytes) := by
+    rw [two_pow_eight_mul]
+    exact Nat.le_trans hCardLe (Nat.pow_le_pow_right (by decide) hB)
+  have hCodeCodec : PolyCodecWithin (code.toCostedPolyAgent read).agent
+      maxBytes maxEnc maxDec maxMem :=
+    ⟨σ, ExactCodec.mapEquiv codec e, hB, hE, hD, hM, hBM⟩
+  have hWork : WorkWithin (code.toCostedPolyAgent read) ca.maxWorkPerStep := by
+    refine (code.workWithin_iff read ca.maxWorkPerStep).mpr fun s percept => ?_
+    change ((ca.step (e.symm s)).map (fun res => (res.1, e res.2))).ops read percept Fin.elim0 +
+        legalizeReads percept.available
+          (((ca.step (e.symm s)).map (fun res => (res.1, e res.2))).eval
+            read percept Fin.elim0).1 ≤ ca.maxWorkPerStep
+    rw [CircuitTree.map_ops, CircuitTree.map_eval]
+    exact ca.workBounded (e.symm s) percept
+  have hStepEq : ∀ m percept,
+      (code.step (e m)).eval read percept Fin.elim0 =
+        (((ca.step m).eval read percept Fin.elim0).1,
+          e ((ca.step m).eval read percept Fin.elim0).2) := by
+    intro m percept
+    change ((ca.step (e.symm (e m))).map _).eval read percept Fin.elim0 = _
+    rw [e.symm_apply_apply, CircuitTree.map_eval]
+  have hLoop : ∀ (world : PolyWorld iface) (start : world.State) (time : Nat),
+      PolyKernel.loop world (code.toCostedPolyAgent read).agent start time =
+        ((PolyKernel.loop world ca.toCostedPolyAgent.agent start time).1,
+          e (PolyKernel.loop world ca.toCostedPolyAgent.agent start time).2) := by
+    intro world start time
+    induction time with
+    | zero => rfl
+    | succ time ih =>
+      change PolyKernel.interact world (code.toCostedPolyAgent read).agent
+          (PolyKernel.loop world (code.toCostedPolyAgent read).agent start time) =
+        ((PolyKernel.interact world ca.toCostedPolyAgent.agent
+            (PolyKernel.loop world ca.toCostedPolyAgent.agent start time)).1,
+          e (PolyKernel.interact world ca.toCostedPolyAgent.agent
+            (PolyKernel.loop world ca.toCostedPolyAgent.agent start time)).2)
+      rw [ih]
+      generalize PolyKernel.loop world ca.toCostedPolyAgent.agent start time = pair
+      simp only [PolyKernel.interact, CircuitCode.toCostedPolyAgent,
+        CircuitWorkAgent.toCostedPolyAgent]
+      rw [hStepEq pair.2 (world.percept pair.1)]
+  refine ⟨code, hSizeBound, hCodeCodec, hWork, ⟨⟨hCodeCodec, hWork⟩, code, rfl⟩,
+    fun world start time => ?_⟩
+  have hL := hLoop world start time
+  constructor
+  · exact congrArg Prod.fst hL
+  · unfold PolyKernel.actionAt PolyKernel.memoryAt PolyKernel.perceptAt PolyKernel.stateAt
+    rw [hL]
+    simp only [CircuitCode.toCostedPolyAgent, CircuitWorkAgent.toCostedPolyAgent, hStepEq _ _]
+
+def singletonMask (maxActions : Word.Count) (j : Fin maxActions.word.toNat) :
+    ActionMask maxActions where
+  allowed := Vector.ofFn fun i : Fin maxActions.word.toNat => decide (i = j)
+  nonempty := ⟨j, by simp⟩
+
+theorem singletonMask_allowed {maxActions : Word.Count} (j i : Fin maxActions.word.toNat) :
+    (singletonMask maxActions j).allowed[i] = decide (i = j) := by
+  change (Vector.ofFn (fun k : Fin maxActions.word.toNat => decide (k = j)))[i.val] = _
+  rw [Vector.getElem_ofFn]
+
+theorem singletonMask_firstLegal {maxActions : Word.Count} (j : Fin maxActions.word.toNat) :
+    (singletonMask maxActions j).firstLegal = j := by
+  have hAllowed := (singletonMask maxActions j).firstLegal_allowed
+  rw [singletonMask_allowed] at hAllowed
+  exact decide_eq_true_eq.mp hAllowed
+
+def singletonMaskPercept (iface : PolyInterface) (j : PolyAction iface) : PolyPercept iface where
+  obs := (defaultPolyPercept iface).obs
+  available := singletonMask iface.maxActions j
+  reward := .zero
+  signals := (defaultPolyPercept iface).signals
+
+private def evalWithOracle {iface : PolyInterface} {Idx Ans : Type}
+    (obsVal : Idx → Bool) (maskVal : PolyAction iface → Bool) :
+    {n : Nat} → (Fin n → Bool) → CircuitTree iface Idx Ans n → Ans
+  | _, _, .halt value => value
+  | _, env, .const b next => evalWithOracle obsVal maskVal (snocWire env b) next
+  | _, env, .probeObs idx next => evalWithOracle obsVal maskVal (snocWire env (obsVal idx)) next
+  | _, env, .probeMask a next => evalWithOracle obsVal maskVal (snocWire env (maskVal a)) next
+  | _, env, .gate1 op u next => evalWithOracle obsVal maskVal (snocWire env (op (env u))) next
+  | _, env, .gate2 op u v next =>
+    evalWithOracle obsVal maskVal (snocWire env (op (env u) (env v))) next
+  | _, env, .branch u onFalse onTrue =>
+    if env u then evalWithOracle obsVal maskVal env onTrue
+    else evalWithOracle obsVal maskVal env onFalse
+
+private def opsWithOracle {iface : PolyInterface} {Idx Ans : Type}
+    (obsVal : Idx → Bool) (maskVal : PolyAction iface → Bool) :
+    {n : Nat} → (Fin n → Bool) → CircuitTree iface Idx Ans n → Nat
+  | _, _, .halt _ => 0
+  | _, env, .const b next => opsWithOracle obsVal maskVal (snocWire env b) next + 1
+  | _, env, .probeObs idx next =>
+    opsWithOracle obsVal maskVal (snocWire env (obsVal idx)) next + 1
+  | _, env, .probeMask a next =>
+    opsWithOracle obsVal maskVal (snocWire env (maskVal a)) next + 1
+  | _, env, .gate1 op u next => opsWithOracle obsVal maskVal (snocWire env (op (env u))) next + 1
+  | _, env, .gate2 op u v next =>
+    opsWithOracle obsVal maskVal (snocWire env (op (env u) (env v))) next + 1
+  | _, env, .branch u onFalse onTrue =>
+    (if env u then opsWithOracle obsVal maskVal env onTrue
+      else opsWithOracle obsVal maskVal env onFalse) + 1
+
+private def maskProbesWithOracle {iface : PolyInterface} {Idx Ans : Type}
+    (obsVal : Idx → Bool) (maskVal : PolyAction iface → Bool) :
+    {n : Nat} → (Fin n → Bool) → CircuitTree iface Idx Ans n → Finset (PolyAction iface)
+  | _, _, .halt _ => ∅
+  | _, env, .const b next => maskProbesWithOracle obsVal maskVal (snocWire env b) next
+  | _, env, .probeObs idx next =>
+    maskProbesWithOracle obsVal maskVal (snocWire env (obsVal idx)) next
+  | _, env, .probeMask a next =>
+    insert a (maskProbesWithOracle obsVal maskVal (snocWire env (maskVal a)) next)
+  | _, env, .gate1 op u next =>
+    maskProbesWithOracle obsVal maskVal (snocWire env (op (env u))) next
+  | _, env, .gate2 op u v next =>
+    maskProbesWithOracle obsVal maskVal (snocWire env (op (env u) (env v))) next
+  | _, env, .branch u onFalse onTrue =>
+    if env u then maskProbesWithOracle obsVal maskVal env onTrue
+    else maskProbesWithOracle obsVal maskVal env onFalse
+
+private theorem allFalse_trace_match {iface : PolyInterface} {Idx Ans : Type}
+    (read : PolyPercept iface → Idx → Bool) (obsVal : Idx → Bool)
+    (j : PolyAction iface) (hObs : ∀ idx, read (singletonMaskPercept iface j) idx = obsVal idx) :
+    ∀ {n : Nat} (env : Fin n → Bool) (tree : CircuitTree iface Idx Ans n),
+      j ∉ maskProbesWithOracle obsVal (fun _ => false) env tree →
+      tree.eval read (singletonMaskPercept iface j) env =
+          evalWithOracle obsVal (fun _ => false) env tree ∧
+        tree.ops read (singletonMaskPercept iface j) env =
+          opsWithOracle obsVal (fun _ => false) env tree
+  | _, _, .halt _, _ => ⟨rfl, rfl⟩
+  | _, env, .const b next, hNot => by
+    obtain ⟨hE, hO⟩ := allFalse_trace_match read obsVal j hObs (snocWire env b) next hNot
+    exact ⟨hE, congrArg Nat.succ hO⟩
+  | _, env, .probeObs idx next, hNot => by
+    have hEq := hObs idx
+    obtain ⟨hE, hO⟩ := allFalse_trace_match read obsVal j hObs (snocWire env (obsVal idx)) next hNot
+    exact ⟨by simp [CircuitTree.eval, evalWithOracle, hEq, hE],
+      by simp [CircuitTree.ops, opsWithOracle, hEq, hO]⟩
+  | _, env, .probeMask a next, hNot => by
+    have hNe : j ≠ a := fun eq => hNot (by simp [maskProbesWithOracle, eq])
+    have hSub : j ∉ maskProbesWithOracle obsVal (fun _ => false) (snocWire env false) next :=
+      fun hMem => hNot (Finset.mem_insert_of_mem hMem)
+    have hMaskFalse : (singletonMaskPercept iface j).available.allowed[a] = false := by
+      change (singletonMask iface.maxActions j).allowed[a] = false
+      rw [singletonMask_allowed]
+      exact decide_eq_false hNe.symm
+    obtain ⟨hE, hO⟩ := allFalse_trace_match read obsVal j hObs (snocWire env false) next hSub
+    exact ⟨by simp [CircuitTree.eval, evalWithOracle, hMaskFalse, hE],
+      by simp [CircuitTree.ops, opsWithOracle, hMaskFalse, hO]⟩
+  | _, env, .gate1 op u next, hNot => by
+    obtain ⟨hE, hO⟩ :=
+      allFalse_trace_match read obsVal j hObs (snocWire env (op (env u))) next hNot
+    exact ⟨hE, congrArg Nat.succ hO⟩
+  | _, env, .gate2 op u v next, hNot => by
+    obtain ⟨hE, hO⟩ :=
+      allFalse_trace_match read obsVal j hObs (snocWire env (op (env u) (env v))) next hNot
+    exact ⟨hE, congrArg Nat.succ hO⟩
+  | _, env, .branch u onFalse onTrue, hNot => by
+    by_cases hb : env u = true
+    · have hSub : j ∉ maskProbesWithOracle obsVal (fun _ => false) env onTrue := by
+        simpa [maskProbesWithOracle, hb] using hNot
+      obtain ⟨hE, hO⟩ := allFalse_trace_match read obsVal j hObs env onTrue hSub
+      exact ⟨by simp [CircuitTree.eval, evalWithOracle, hb, hE],
+        by simp [CircuitTree.ops, opsWithOracle, hb, hO]⟩
+    · have hSub : j ∉ maskProbesWithOracle obsVal (fun _ => false) env onFalse := by
+        simpa [maskProbesWithOracle, hb] using hNot
+      obtain ⟨hE, hO⟩ := allFalse_trace_match read obsVal j hObs env onFalse hSub
+      exact ⟨by simp [CircuitTree.eval, evalWithOracle, hb, hE],
+        by simp [CircuitTree.ops, opsWithOracle, hb, hO]⟩
+
+private theorem maskProbes_card_le_ops {iface : PolyInterface} {Idx Ans : Type}
+    (obsVal : Idx → Bool) (maskVal : PolyAction iface → Bool) :
+    ∀ {n : Nat} (env : Fin n → Bool) (tree : CircuitTree iface Idx Ans n),
+      (maskProbesWithOracle obsVal maskVal env tree).card ≤
+        opsWithOracle obsVal maskVal env tree
+  | _, _, .halt _ => Nat.le_refl 0
+  | _, env, .const b next =>
+    Nat.le_trans (maskProbes_card_le_ops obsVal maskVal (snocWire env b) next) (Nat.le_succ _)
+  | _, env, .probeObs idx next =>
+    Nat.le_trans (maskProbes_card_le_ops obsVal maskVal (snocWire env (obsVal idx)) next)
+      (Nat.le_succ _)
+  | _, env, .probeMask a next => by
+    have ih := maskProbes_card_le_ops obsVal maskVal (snocWire env (maskVal a)) next
+    have hIns := Finset.card_insert_le a (maskProbesWithOracle obsVal maskVal
+      (snocWire env (maskVal a)) next)
+    simp only [maskProbesWithOracle, opsWithOracle]
+    omega
+  | _, env, .gate1 op u next =>
+    Nat.le_trans (maskProbes_card_le_ops obsVal maskVal (snocWire env (op (env u))) next)
+      (Nat.le_succ _)
+  | _, env, .gate2 op u v next =>
+    Nat.le_trans (maskProbes_card_le_ops obsVal maskVal (snocWire env (op (env u) (env v))) next)
+      (Nat.le_succ _)
+  | _, env, .branch u onFalse onTrue => by
+    simp only [maskProbesWithOracle, opsWithOracle]
+    split
+    · exact Nat.le_trans (maskProbes_card_le_ops obsVal maskVal env onTrue) (Nat.le_succ _)
+    · exact Nat.le_trans (maskProbes_card_le_ops obsVal maskVal env onFalse) (Nat.le_succ _)
+
+private theorem allFalse_prefix_dichotomy {iface : PolyInterface} {Idx Ans : Type}
+    (read : PolyPercept iface → Idx → Bool) (obsVal : Idx → Bool)
+    (hObs : ∀ j idx, read (singletonMaskPercept iface j) idx = obsVal idx) :
+    ∀ {n : Nat} (env : Fin n → Bool) (tree : CircuitTree iface Idx Ans n) (budget : Nat),
+      opsWithOracle obsVal (fun _ => false) env tree ≤ budget ∨
+      ∃ S : Finset (PolyAction iface), S.card ≤ budget ∧
+        ∀ j : PolyAction iface, j ∉ S →
+          budget < tree.ops read (singletonMaskPercept iface j) env
+  | _, _, .halt _, _ => Or.inl (Nat.zero_le _)
+  | _, env, .const b next, budget => by
+    cases budget with
+    | zero =>
+      exact Or.inr ⟨∅, Nat.le_refl 0, fun _ _ => Nat.succ_pos _⟩
+    | succ k =>
+      rcases allFalse_prefix_dichotomy read obsVal hObs (snocWire env b) next k with
+        hLe | ⟨S, hC, hGt⟩
+      · exact Or.inl (Nat.succ_le_succ hLe)
+      · exact Or.inr ⟨S, Nat.le_trans hC (Nat.le_succ k), fun j hj => Nat.succ_lt_succ (hGt j hj)⟩
+  | _, env, .probeObs idx next, budget => by
+    cases budget with
+    | zero =>
+      exact Or.inr ⟨∅, Nat.le_refl 0, fun _ _ => Nat.succ_pos _⟩
+    | succ k =>
+      rcases allFalse_prefix_dichotomy read obsVal hObs (snocWire env (obsVal idx)) next k with
+        hLe | ⟨S, hC, hGt⟩
+      · exact Or.inl (Nat.succ_le_succ hLe)
+      · refine Or.inr ⟨S, Nat.le_trans hC (Nat.le_succ k), fun j hj => ?_⟩
+        simp only [CircuitTree.ops, hObs j idx]
+        exact Nat.succ_lt_succ (hGt j hj)
+  | _, env, .probeMask a next, budget => by
+    cases budget with
+    | zero =>
+      exact Or.inr ⟨∅, Nat.le_refl 0, fun _ _ => Nat.succ_pos _⟩
+    | succ k =>
+      rcases allFalse_prefix_dichotomy read obsVal hObs (snocWire env false) next k with
+        hLe | ⟨S, hC, hGt⟩
+      · exact Or.inl (Nat.succ_le_succ hLe)
+      · refine Or.inr ⟨insert a S, Nat.le_trans (Finset.card_insert_le a S) (Nat.succ_le_succ hC),
+          fun j hj => ?_⟩
+        have hNe : j ≠ a := fun eq => hj (eq ▸ Finset.mem_insert_self a S)
+        have hNotS : j ∉ S := fun hMem => hj (Finset.mem_insert_of_mem hMem)
+        have hMaskFalse : (singletonMaskPercept iface j).available.allowed[a] = false := by
+          change (singletonMask iface.maxActions j).allowed[a] = false
+          rw [singletonMask_allowed]
+          exact decide_eq_false hNe.symm
+        simp only [CircuitTree.ops, hMaskFalse]
+        exact Nat.succ_lt_succ (hGt j hNotS)
+  | _, env, .gate1 op u next, budget => by
+    cases budget with
+    | zero =>
+      exact Or.inr ⟨∅, Nat.le_refl 0, fun _ _ => Nat.succ_pos _⟩
+    | succ k =>
+      rcases allFalse_prefix_dichotomy read obsVal hObs (snocWire env (op (env u))) next k with
+        hLe | ⟨S, hC, hGt⟩
+      · exact Or.inl (Nat.succ_le_succ hLe)
+      · exact Or.inr ⟨S, Nat.le_trans hC (Nat.le_succ k), fun j hj => Nat.succ_lt_succ (hGt j hj)⟩
+  | _, env, .gate2 op u v next, budget => by
+    cases budget with
+    | zero =>
+      exact Or.inr ⟨∅, Nat.le_refl 0, fun _ _ => Nat.succ_pos _⟩
+    | succ k =>
+      rcases allFalse_prefix_dichotomy read obsVal hObs (snocWire env (op (env u) (env v))) next k
+        with hLe | ⟨S, hC, hGt⟩
+      · exact Or.inl (Nat.succ_le_succ hLe)
+      · exact Or.inr ⟨S, Nat.le_trans hC (Nat.le_succ k), fun j hj => Nat.succ_lt_succ (hGt j hj)⟩
+  | _, env, .branch u onFalse onTrue, budget => by
+    cases budget with
+    | zero =>
+      exact Or.inr ⟨∅, Nat.le_refl 0, fun _ _ => Nat.succ_pos _⟩
+    | succ k =>
+      by_cases hb : env u = true
+      · rcases allFalse_prefix_dichotomy read obsVal hObs env onTrue k with hLe | ⟨S, hC, hGt⟩
+        · exact Or.inl (by simpa [opsWithOracle, hb] using Nat.succ_le_succ hLe)
+        · exact Or.inr ⟨S, Nat.le_trans hC (Nat.le_succ k), fun j hj => by
+            simpa [CircuitTree.ops, hb] using Nat.succ_lt_succ (hGt j hj)⟩
+      · rcases allFalse_prefix_dichotomy read obsVal hObs env onFalse k with hLe | ⟨S, hC, hGt⟩
+        · exact Or.inl (by simpa [opsWithOracle, hb] using Nat.succ_le_succ hLe)
+        · exact Or.inr ⟨S, Nat.le_trans hC (Nat.le_succ k), fun j hj => by
+            simpa [CircuitTree.ops, hb] using Nat.succ_lt_succ (hGt j hj)⟩
+
+def MaskIndependentProbe {iface : PolyInterface} {Idx : Type}
+    (read : PolyPercept iface → Idx → Bool) : Prop :=
+  ∀ p₁ p₂ : PolyPercept iface,
+    p₁.obs = p₂.obs → p₁.reward = p₂.reward → p₁.signals = p₂.signals →
+    ∀ idx, read p₁ idx = read p₂ idx
+
+theorem scalarMaskProbe_maskIndependent (iface : PolyInterface) :
+    MaskIndependentProbe (scalarMaskProbe iface) :=
+  fun _ _ hObs _ _ idx => by simp [scalarMaskProbe, hObs]
+
+theorem emptyProbe_maskIndependent (iface : PolyInterface) :
+    MaskIndependentProbe (fun (_ : PolyPercept iface) (idx : Empty) => idx.elim) :=
+  fun _ _ _ _ _ idx => idx.elim
+
+theorem circuitWorkAgent_work_ge_maxActions {iface : PolyInterface} {Idx : Type}
+    {read : PolyPercept iface → Idx → Bool} (hIndep : MaskIndependentProbe read)
+    (ca : CircuitWorkAgent iface Idx read) :
+    iface.maxActions.word.toNat ≤ ca.maxWorkPerStep := by
+  let m := iface.maxActions.word.toNat
+  have hPos : 0 < m := iface.maxActions.positive
+  by_cases hm : m = 1
+  · have hB := ca.workBounded ca.initial (defaultPolyPercept iface)
+    have hLeg := legalizeReads_ge_one (defaultPolyPercept iface).available
+      ((ca.step ca.initial).eval read (defaultPolyPercept iface) Fin.elim0).1
+    omega
+  · have hm2 : 2 ≤ m := by omega
+    let obsVal : Idx → Bool := read (defaultPolyPercept iface)
+    have hObs : ∀ j idx, read (singletonMaskPercept iface j) idx = obsVal idx := fun j idx =>
+      hIndep (singletonMaskPercept iface j) (defaultPolyPercept iface) rfl rfl rfl idx
+    rcases allFalse_prefix_dichotomy read obsVal hObs Fin.elim0 (ca.step ca.initial) (m - 2) with
+      hShort | ⟨S, hSCard, hGt⟩
+    · let p := opsWithOracle obsVal (fun _ => false) Fin.elim0 (ca.step ca.initial)
+      let S := maskProbesWithOracle obsVal (fun _ => false) Fin.elim0 (ca.step ca.initial)
+      let a := (evalWithOracle obsVal (fun _ => false) Fin.elim0 (ca.step ca.initial)).1
+      have hSLe : S.card ≤ p := maskProbes_card_le_ops obsVal (fun _ => false) Fin.elim0 _
+      let T : Finset (Fin m) := Finset.univ \ insert a S
+      have hTCard : m - (p + 1) ≤ T.card := by
+        have hCardDiff : T.card ≥ Finset.univ.card - (insert a S).card :=
+          Finset.le_card_sdiff (insert a S) Finset.univ
+        have hUniv : (Finset.univ : Finset (Fin m)).card = m := by simp
+        have hIns : (insert a S).card ≤ S.card + 1 := Finset.card_insert_le a S
+        omega
+      have hTNonempty : T.Nonempty := Finset.card_pos.mp (by omega)
+      let j : Fin m := T.max' hTNonempty
+      have hjMem : j ∈ T := Finset.max'_mem T hTNonempty
+      have hjNotIns : j ∉ insert a S := (Finset.mem_sdiff.mp hjMem).2
+      have hjNeA : j ≠ a := fun eq => hjNotIns (eq ▸ Finset.mem_insert_self a S)
+      have hjNotS : j ∉ S := fun hMem => hjNotIns (Finset.mem_insert_of_mem hMem)
+      have hTSub : T ⊆ Finset.univ.filter (fun x : Fin m => x.val ≤ j.val) := by
+        intro x hx
+        exact Finset.mem_filter.mpr ⟨Finset.mem_univ x, Finset.le_max' T x hx⟩
+      have hFilterCard :
+          (Finset.univ.filter (fun x : Fin m => x.val ≤ j.val)).card = j.val + 1 := by
+        have hImg : (Finset.range (j.val + 1)).attach.image
+            (fun y =>
+              (⟨y.val, Nat.lt_of_lt_of_le (Finset.mem_range.mp y.property) j.isLt⟩ : Fin m)) =
+            Finset.univ.filter (fun x : Fin m => x.val ≤ j.val) := by
+          ext x
+          simp only [Finset.mem_image, Finset.mem_attach, true_and, Subtype.exists,
+            Finset.mem_range, Finset.mem_filter, Finset.mem_univ]
+          constructor
+          · rintro ⟨y, hy, rfl⟩
+            dsimp only
+            omega
+          · intro hLe
+            exact ⟨x.val, by omega, Fin.ext rfl⟩
+        rw [← hImg, Finset.card_image_of_injective]
+        · simp
+        · intro x y hEq
+          exact Subtype.ext (congrArg Fin.val hEq)
+      have hJGe : m ≤ p + j.val + 2 := by
+        have hLe := Finset.card_le_card hTSub
+        rw [hFilterCard] at hLe
+        omega
+      obtain ⟨hEval, hOps⟩ := allFalse_trace_match read obsVal j (hObs j) Fin.elim0
+        (ca.step ca.initial) hjNotS
+      have hB := ca.workBounded ca.initial (singletonMaskPercept iface j)
+      have hIllegal : ¬ PolyAction.Legal (singletonMaskPercept iface j).available a := by
+        unfold PolyAction.Legal
+        change (singletonMask iface.maxActions j).allowed[a] ≠ true
+        rw [singletonMask_allowed]
+        simp [hjNeA.symm]
+      have hLeg : legalizeReads (singletonMaskPercept iface j).available a = j.val + 2 := by
+        rw [legalizeReads_of_not_legal hIllegal]
+        change (singletonMask iface.maxActions j).firstLegal.val + 2 = j.val + 2
+        rw [singletonMask_firstLegal]
+      rw [hOps, hEval] at hB
+      change p + legalizeReads (singletonMaskPercept iface j).available a ≤ ca.maxWorkPerStep at hB
+      rw [hLeg] at hB
+      omega
+    · have hDiffPos : 0 < (Finset.univ \ S).card := by
+        have hCardDiff : (Finset.univ \ S).card ≥ Finset.univ.card - S.card :=
+          Finset.le_card_sdiff S Finset.univ
+        have hUniv : (Finset.univ : Finset (Fin m)).card = m := by simp
+        omega
+      obtain ⟨j, hjMem⟩ := Finset.card_pos.mp hDiffPos
+      have hjNotS : j ∉ S := (Finset.mem_sdiff.mp hjMem).2
+      have hOpsGt := hGt j hjNotS
+      have hB := ca.workBounded ca.initial (singletonMaskPercept iface j)
+      have hLeg := legalizeReads_ge_one (singletonMaskPercept iface j).available
+        ((ca.step ca.initial).eval read (singletonMaskPercept iface j) Fin.elim0).1
+      omega
+
+theorem circuitWorkAgent_refused_below_maxActions {iface : PolyInterface} {Idx : Type}
+    {read : PolyPercept iface → Idx → Bool} (hIndep : MaskIndependentProbe read)
+    (ca : CircuitWorkAgent iface Idx read) {bound : Nat}
+    (hLt : bound < iface.maxActions.word.toNat) :
+    ¬ WorkWithin ca.toCostedPolyAgent bound := by
+  intro hWithin
+  have hB := (ca.toCostedPolyAgent_workWithin_iff bound).mp hWithin
+  let ca' : CircuitWorkAgent iface Idx read :=
+    { Memory := ca.Memory
+      initial := ca.initial
+      step := ca.step
+      maxWorkPerStep := bound
+      workBounded := hB }
+  have hGe := circuitWorkAgent_work_ge_maxActions hIndep ca'
+  dsimp only [ca'] at hGe
+  omega
+
+def constLastCircuitCode (iface : PolyInterface) (Idx : Type) : CircuitCode iface Idx where
+  memStates := 0
+  initial := 0
+  step _ := .halt (⟨iface.maxActions.word.toNat - 1,
+    Nat.sub_lt iface.maxActions.positive Nat.one_pos⟩, (0 : Fin 1))
+
+theorem constLastCircuitCode_workWithin (iface : PolyInterface) (Idx : Type)
+    (read : PolyPercept iface → Idx → Bool) :
+    WorkWithin ((constLastCircuitCode iface Idx).toCostedPolyAgent read)
+      iface.maxActions.word.toNat := by
+  refine ((constLastCircuitCode iface Idx).workWithin_iff read _).mpr fun _ percept => ?_
+  have hPos := iface.maxActions.positive
+  let lastAct : PolyAction iface :=
+    ⟨iface.maxActions.word.toNat - 1, Nat.sub_lt hPos Nat.one_pos⟩
+  change 0 + legalizeReads percept.available lastAct ≤ iface.maxActions.word.toNat
+  rw [Nat.zero_add]
+  by_cases hLegal : PolyAction.Legal percept.available lastAct
+  · rw [legalizeReads_of_legal hLegal]
+    exact hPos
+  · rw [legalizeReads_of_not_legal hLegal]
+    have hNe : percept.available.firstLegal ≠ lastAct := by
+      intro hEq
+      have hAllow := percept.available.firstLegal_allowed
+      simp only [hEq] at hAllow
+      exact hLegal hAllow
+    have hValNe : percept.available.firstLegal.val ≠ iface.maxActions.word.toNat - 1 := fun eq =>
+      hNe (Fin.ext eq)
+    have hLt := percept.available.firstLegal.isLt
+    omega
+
+theorem constLastCircuitCode_resourceBounded (iface : PolyInterface) (Idx : Type)
+    (read : PolyPercept iface → Idx → Bool)
+    {maxBytes maxEnc maxDec maxMem work : Nat}
+    (hEnc : 1 ≤ maxEnc) (hDec : 1 ≤ maxDec) (hWork : iface.maxActions.word.toNat ≤ work) :
+    WithinCostedPolyClass (circuitWorkClass iface Idx read)
+      ⟨maxBytes, maxEnc, maxDec, maxMem, work⟩
+      ((constLastCircuitCode iface Idx).toCostedPolyAgent read) :=
+  ⟨⟨⟨Unit, finOneExactCodec, Nat.zero_le maxBytes, hEnc, hDec, Nat.zero_le maxMem, Nat.le_refl 0⟩,
+      (constLastCircuitCode_workWithin iface Idx read).mono hWork⟩,
+    constLastCircuitCode iface Idx, rfl⟩
+
+theorem circuitWork_maxActions_floor_sharp (iface : PolyInterface) (Idx : Type)
+    (read : PolyPercept iface → Idx → Bool) (hIndep : MaskIndependentProbe read) :
+    (∀ (ca : CircuitWorkAgent iface Idx read), iface.maxActions.word.toNat ≤ ca.maxWorkPerStep) ∧
+      WorkWithin ((constLastCircuitCode iface Idx).toCostedPolyAgent read)
+        iface.maxActions.word.toNat :=
+  ⟨fun ca => circuitWorkAgent_work_ge_maxActions hIndep ca,
+    constLastCircuitCode_workWithin iface Idx read⟩
+
+def maskSmuggleIface : PolyInterface where
+  maxActions := ⟨2, by decide⟩
+  maxTokens := 0
+  maxScalars := 0
+  signalCount := 0
+
+theorem maskSmuggleIface_two : 2 ≤ maskSmuggleIface.maxActions.word.toNat := by
+  decide
+
+def maskSmugglePercept (b : Bool) (r : Binary32) : PolyPercept maskSmuggleIface where
+  obs := (defaultPolyPercept maskSmuggleIface).obs
+  available := singletonMask maskSmuggleIface.maxActions (workBitAct maskSmuggleIface_two b)
+  reward := r
+  signals := #v[]
+
+def maskSmuggleWorld (T : Nat) (stream : Fin T → Bool) : PolyWorld maskSmuggleIface where
+  State := Nat × Nat × Bool
+  step state action :=
+    if h : state.1 < T then
+      let hit := decide (action.val = (workBitAct maskSmuggleIface_two (stream ⟨state.1, h⟩)).val)
+      (state.1 + 1, state.2.1 + (if hit then 1 else 0), hit)
+    else
+      (state.1 + 1, state.2.1, false)
+  percept state :=
+    if h : state.1 < T then
+      maskSmugglePercept (stream ⟨state.1, h⟩) (if state.2.2 then ⟨0x3f800000⟩ else .zero)
+    else
+      defaultPolyPercept maskSmuggleIface
+
+def maskSmuggleScore (T : Nat) (agent : PolyAgent maskSmuggleIface) : Nat :=
+  ∑ stream : Fin T → Bool,
+    (PolyKernel.stateAt (maskSmuggleWorld T stream) agent (0, 0, false) T).2.1
+
+def zeroWorkSmuggleQueryCode : QueryCode maskSmuggleIface Empty Bool where
+  memStates := 0
+  initial := 0
+  step _ := .done (⟨0, by decide⟩, 0)
+
+theorem zeroWorkSmuggleQueryCode_resourceBounded
+    {maxBytes maxEnc maxDec maxMem : Nat} (hEnc : 1 ≤ maxEnc) (hDec : 1 ≤ maxDec) :
+    ResourceBoundedPolyAgent
+      (zeroWorkSmuggleQueryCode.toCostedPolyAgent (fun _ idx => idx.elim))
+      ⟨maxBytes, maxEnc, maxDec, maxMem, 0⟩ :=
+  ⟨⟨Unit, finOneExactCodec, Nat.zero_le maxBytes, hEnc, hDec, Nat.zero_le maxMem, Nat.le_refl 0⟩,
+    (zeroWorkSmuggleQueryCode.workWithin_iff (fun _ idx => idx.elim) 0).mpr fun _ _ => le_rfl⟩
+
+private theorem maskSmuggle_state_fst (T : Nat) (stream : Fin T → Bool)
+    (agent : PolyAgent maskSmuggleIface) :
+    ∀ t : Nat, (PolyKernel.stateAt (maskSmuggleWorld T stream) agent (0, 0, false) t).1 = t
+  | 0 => rfl
+  | t + 1 => by
+    have ih := maskSmuggle_state_fst T stream agent t
+    change ((maskSmuggleWorld T stream).step _ _).1 = t + 1
+    dsimp only [maskSmuggleWorld]
+    split <;> exact congrArg Nat.succ ih
+
+private theorem maskSmuggleWorld_percept_lt (T : Nat) (stream : Fin T → Bool)
+    (state : Nat × Nat × Bool) (hLt : state.1 < T) :
+    (maskSmuggleWorld T stream).percept state =
+      maskSmugglePercept (stream ⟨state.1, hLt⟩) (if state.2.2 then ⟨0x3f800000⟩ else .zero) := by
+  simp only [maskSmuggleWorld, hLt, dite_true]
+
+private theorem maskSmuggleWorld_step_lt (T : Nat) (stream : Fin T → Bool)
+    (state : Nat × Nat × Bool) (action : PolyAction maskSmuggleIface) (hLt : state.1 < T) :
+    (maskSmuggleWorld T stream).step state action =
+      (state.1 + 1,
+        state.2.1 +
+          (if decide (action.val = (workBitAct maskSmuggleIface_two (stream ⟨state.1, hLt⟩)).val)
+            then 1 else 0),
+        decide (action.val = (workBitAct maskSmuggleIface_two (stream ⟨state.1, hLt⟩)).val)) := by
+  simp only [maskSmuggleWorld, hLt, dite_true]
+
+private theorem maskSmuggle_hits_full (T : Nat) (stream : Fin T → Bool)
+    (agent : PolyAgent maskSmuggleIface) :
+    ∀ n : Nat, n ≤ T →
+      (PolyKernel.stateAt (maskSmuggleWorld T stream) agent (0, 0, false) n).2.1 = n
+  | 0, _ => rfl
+  | n + 1, hn => by
+    have ih := maskSmuggle_hits_full T stream agent n (Nat.le_of_succ_le hn)
+    have hFst := maskSmuggle_state_fst T stream agent n
+    have hLt : n < T := Nat.lt_of_succ_le hn
+    have hStLt : (PolyKernel.stateAt (maskSmuggleWorld T stream) agent (0, 0, false) n).1 < T := by
+      rw [hFst]
+      exact hLt
+    have hFin : (⟨(PolyKernel.stateAt (maskSmuggleWorld T stream) agent (0, 0, false) n).1,
+        hStLt⟩ : Fin T) = ⟨n, hLt⟩ := Fin.ext hFst
+    have hPercept : PolyKernel.perceptAt (maskSmuggleWorld T stream) agent (0, 0, false) n =
+        maskSmugglePercept (stream ⟨n, hLt⟩)
+          (if (PolyKernel.stateAt (maskSmuggleWorld T stream) agent (0, 0, false) n).2.2
+            then ⟨0x3f800000⟩ else .zero) := by
+      unfold PolyKernel.perceptAt
+      rw [maskSmuggleWorld_percept_lt T stream _ hStLt, hFin]
+    have hLegal : PolyAction.Legal
+        (PolyKernel.perceptAt (maskSmuggleWorld T stream) agent (0, 0, false) n).available
+        (PolyKernel.actionAt (maskSmuggleWorld T stream) agent (0, 0, false) n) :=
+      agent.legal _ _
+    rw [hPercept] at hLegal
+    unfold PolyAction.Legal at hLegal
+    change (singletonMask maskSmuggleIface.maxActions
+      (workBitAct maskSmuggleIface_two (stream ⟨n, hLt⟩))).allowed[
+        PolyKernel.actionAt (maskSmuggleWorld T stream) agent (0, 0, false) n] = true at hLegal
+    rw [singletonMask_allowed] at hLegal
+    have hActEq : PolyKernel.actionAt (maskSmuggleWorld T stream) agent (0, 0, false) n =
+        workBitAct maskSmuggleIface_two (stream ⟨n, hLt⟩) := decide_eq_true_eq.mp hLegal
+    have hHit :
+        decide ((PolyKernel.actionAt (maskSmuggleWorld T stream) agent (0, 0, false) n).val =
+          (workBitAct maskSmuggleIface_two (stream ⟨n, hLt⟩)).val) = true := by
+      rw [hActEq]
+      exact decide_eq_true rfl
+    have hS := maskSmuggleWorld_step_lt T stream
+      (PolyKernel.stateAt (maskSmuggleWorld T stream) agent (0, 0, false) n)
+      (PolyKernel.actionAt (maskSmuggleWorld T stream) agent (0, 0, false) n) hStLt
+    change ((maskSmuggleWorld T stream).step
+      (PolyKernel.stateAt (maskSmuggleWorld T stream) agent (0, 0, false) n)
+      (PolyKernel.actionAt (maskSmuggleWorld T stream) agent (0, 0, false) n)).2.1 = n + 1
+    rw [hS, hFin, hHit]
+    simp [ih]
+
+theorem queryWork_maskSmuggle_zeroWork_fullScore (T : Nat) :
+    maskSmuggleScore T
+      (zeroWorkSmuggleQueryCode.toCostedPolyAgent (fun _ idx => idx.elim)).agent = T * 2 ^ T := by
+  unfold maskSmuggleScore
+  have hEach : ∀ stream : Fin T → Bool,
+      (PolyKernel.stateAt (maskSmuggleWorld T stream)
+        (zeroWorkSmuggleQueryCode.toCostedPolyAgent (fun _ idx => idx.elim)).agent
+        (0, 0, false) T).2.1 = T := fun stream =>
+    maskSmuggle_hits_full T stream _ T (Nat.le_refl T)
+  simp [hEach, Nat.mul_comm]
+
+theorem queryWork_maskSmuggle_no_classResourceGap (T : Nat)
+    {maxBytes maxEnc maxDec maxMem looseWork : Nat} (hEnc : 1 ≤ maxEnc) (hDec : 1 ≤ maxDec) :
+    ¬ ClassResourceGap (queryWorkClass maskSmuggleIface Empty Bool (fun _ idx => idx.elim))
+      (maskSmuggleScore T)
+      ⟨maxBytes, maxEnc, maxDec, maxMem, 0⟩
+      ⟨maxBytes, maxEnc, maxDec, maxMem, looseWork⟩ := by
+  intro gap
+  obtain ⟨costed, _, hBetter⟩ := gap.strictlyBetter
+  have hLt := hBetter (zeroWorkSmuggleQueryCode.toCostedPolyAgent (fun _ idx => idx.elim))
+    ⟨zeroWorkSmuggleQueryCode_resourceBounded hEnc hDec, zeroWorkSmuggleQueryCode, rfl⟩
+  rw [queryWork_maskSmuggle_zeroWork_fullScore T] at hLt
+  have hEq : maskSmuggleScore T costed.agent = T * 2 ^ T := by
+    unfold maskSmuggleScore
+    have hEach : ∀ stream : Fin T → Bool,
+        (PolyKernel.stateAt (maskSmuggleWorld T stream) costed.agent (0, 0, false) T).2.1 = T :=
+      fun stream => maskSmuggle_hits_full T stream costed.agent T (Nat.le_refl T)
+    simp [hEach, Nat.mul_comm]
+  omega
+
+theorem circuitWork_maskSmuggle_refused_below_two
+    (code : CircuitCode maskSmuggleIface Empty) {bound : Nat} (hLt : bound < 2) :
+    ¬ WorkWithin (code.toCostedPolyAgent (fun _ idx => idx.elim)) bound := by
+  intro hWithin
+  have hB := (code.workWithin_iff (fun _ idx => idx.elim) bound).mp hWithin
+  have hW : WorkWithin
+      (code.toCircuitWorkAgent (fun _ idx => idx.elim) bound hB).toCostedPolyAgent bound := hWithin
+  exact circuitWorkAgent_refused_below_maxActions (emptyProbe_maskIndependent maskSmuggleIface)
+    (code.toCircuitWorkAgent (fun _ idx => idx.elim) bound hB) hLt hW
+
+structure SourceParityChannelCue {iface : PolyInterface} {Idx : Type}
+    (read : PolyPercept iface → Idx → Bool) (k : Nat) where
+  two : 2 ≤ iface.maxActions.word.toNat
+  coord : Fin k → Idx ⊕ PolyAction iface
+  coordInjective : Function.Injective coord
+  cue : (Fin k → Bool) → PolyPercept iface
+  actFalseLegal : ∀ x, PolyAction.Legal (cue x).available (workBitAct two false)
+  actTrueLegal : ∀ x, PolyAction.Legal (cue x).available (workBitAct two true)
+  nonLeaking : ∀ (x y : Fin k → Bool) (r : Binary32) (s : Idx ⊕ PolyAction iface),
+    (∀ i : Fin k, s = coord i → x i = y i) →
+    readSource read (perceptWithReward (cue x) r) s =
+      readSource read (perceptWithReward (cue y) r) s
+  readsCoord : ∀ (x : Fin k → Bool) (r : Binary32) (i : Fin k),
+    readSource read (perceptWithReward (cue x) r) (coord i) = x i
+
+def sourceParityStreamWorld {iface : PolyInterface} {Idx : Type}
+    {read : PolyPercept iface → Idx → Bool} {k : Nat}
+    (ch : SourceParityChannelCue read k) (T : Nat)
+    (stream : Fin T → Fin k → Bool) : PolyWorld iface where
+  State := Nat × Nat × Bool
+  step state action :=
+    if h : state.1 < T then
+      let hit := parityStepHit ch.two (stream ⟨state.1, h⟩) action
+      (state.1 + 1, state.2.1 + (if hit then 1 else 0), hit)
+    else
+      (state.1 + 1, state.2.1, false)
+  percept state :=
+    if h : state.1 < T then
+      perceptWithReward (ch.cue (stream ⟨state.1, h⟩))
+        (if state.2.2 then ⟨0x3f800000⟩ else .zero)
+    else
+      defaultPolyPercept iface
+
+def sourceParityStreamWorldClass {iface : PolyInterface} {Idx : Type}
+    {read : PolyPercept iface → Idx → Bool} {k : Nat}
+    (ch : SourceParityChannelCue read k) (T : Nat) : PolyWorldClass iface where
+  Index := Fin T → Fin k → Bool
+  world := sourceParityStreamWorld ch T
+  start _ := (0, 0, false)
+
+def sourceParityStreamScore {iface : PolyInterface} {Idx : Type}
+    {read : PolyPercept iface → Idx → Bool} {k : Nat}
+    (ch : SourceParityChannelCue read k) (T : Nat) (agent : PolyAgent iface) : Nat :=
+  ∑ stream : Fin T → Fin k → Bool,
+    (PolyKernel.stateAt ((sourceParityStreamWorldClass ch T).world stream) agent
+      ((sourceParityStreamWorldClass ch T).start stream) T).2.1
+
+theorem sourceParityStream_state_fst {iface : PolyInterface} {Idx : Type}
+    {read : PolyPercept iface → Idx → Bool} {k : Nat}
+    (ch : SourceParityChannelCue read k) (T : Nat)
+    (stream : Fin T → Fin k → Bool) (agent : PolyAgent iface) :
+    ∀ t : Nat,
+      (PolyKernel.stateAt (sourceParityStreamWorld ch T stream) agent (0, 0, false) t).1 = t
+  | 0 => rfl
+  | t + 1 => by
+    have ih := sourceParityStream_state_fst ch T stream agent t
+    change ((sourceParityStreamWorld ch T stream).step _ _).1 = t + 1
+    dsimp only [sourceParityStreamWorld]
+    split <;> exact congrArg Nat.succ ih
+
+private theorem sourceParityStreamWorld_step_lt {iface : PolyInterface} {Idx : Type}
+    {read : PolyPercept iface → Idx → Bool} {k : Nat}
+    (ch : SourceParityChannelCue read k) (T : Nat)
+    (stream : Fin T → Fin k → Bool) (state : Nat × Nat × Bool) (action : PolyAction iface)
+    (hLt : state.1 < T) :
+    (sourceParityStreamWorld ch T stream).step state action =
+      (state.1 + 1,
+        state.2.1 + (if parityStepHit ch.two (stream ⟨state.1, hLt⟩) action then 1 else 0),
+        parityStepHit ch.two (stream ⟨state.1, hLt⟩) action) := by
+  simp only [sourceParityStreamWorld, hLt, dite_true]
+
+private theorem sourceParityStreamWorld_percept_lt {iface : PolyInterface} {Idx : Type}
+    {read : PolyPercept iface → Idx → Bool} {k : Nat}
+    (ch : SourceParityChannelCue read k) (T : Nat)
+    (stream : Fin T → Fin k → Bool) (state : Nat × Nat × Bool) (hLt : state.1 < T) :
+    (sourceParityStreamWorld ch T stream).percept state =
+      perceptWithReward (ch.cue (stream ⟨state.1, hLt⟩))
+        (if state.2.2 then ⟨0x3f800000⟩ else .zero) := by
+  simp only [sourceParityStreamWorld, hLt, dite_true]
+
+theorem sourceParityStream_lastHit_eq {iface : PolyInterface} {Idx : Type}
+    {read : PolyPercept iface → Idx → Bool} {k : Nat}
+    (ch : SourceParityChannelCue read k) (T : Nat)
+    (stream : Fin T → Fin k → Bool) (agent : PolyAgent iface) (t : Fin T) :
+    (PolyKernel.stateAt (sourceParityStreamWorld ch T stream) agent (0, 0, false) (t.val + 1)).2.2 =
+      parityStepHit ch.two (stream t)
+        (PolyKernel.actionAt (sourceParityStreamWorld ch T stream) agent (0, 0, false) t.val) := by
+  have hFst := sourceParityStream_state_fst ch T stream agent t.val
+  have hLt : (PolyKernel.stateAt (sourceParityStreamWorld ch T stream)
+      agent (0, 0, false) t.val).1 < T := by
+    rw [hFst]
+    exact t.isLt
+  have hStep := sourceParityStreamWorld_step_lt ch T stream
+    (PolyKernel.stateAt (sourceParityStreamWorld ch T stream) agent (0, 0, false) t.val)
+    (PolyKernel.actionAt (sourceParityStreamWorld ch T stream) agent (0, 0, false) t.val) hLt
+  change ((sourceParityStreamWorld ch T stream).step
+    (PolyKernel.stateAt (sourceParityStreamWorld ch T stream) agent (0, 0, false) t.val)
+    (PolyKernel.actionAt (sourceParityStreamWorld ch T stream) agent (0, 0, false) t.val)).2.2 = _
+  rw [hStep]
+  have hFin : (⟨(PolyKernel.stateAt (sourceParityStreamWorld ch T stream)
+      agent (0, 0, false) t.val).1, hLt⟩ : Fin T) = t := Fin.ext hFst
+  rw [hFin]
+
+theorem sourceParityStream_reward_eq_hit {iface : PolyInterface} {Idx : Type}
+    {read : PolyPercept iface → Idx → Bool} {k : Nat}
+    (ch : SourceParityChannelCue read k) (T : Nat)
+    (stream : Fin T → Fin k → Bool) (agent : PolyAgent iface) (t : Fin T)
+    (hNext : t.val + 1 < T) :
+    (PolyKernel.perceptAt (sourceParityStreamWorld ch T stream) agent (0, 0, false)
+        (t.val + 1)).reward =
+      if parityStepHit ch.two (stream t)
+          (PolyKernel.actionAt (sourceParityStreamWorld ch T stream) agent (0, 0, false) t.val)
+      then ⟨0x3f800000⟩ else .zero := by
+  have hFst := sourceParityStream_state_fst ch T stream agent (t.val + 1)
+  have hLt : (PolyKernel.stateAt (sourceParityStreamWorld ch T stream)
+      agent (0, 0, false) (t.val + 1)).1 < T := by
+    rw [hFst]
+    exact hNext
+  have hP := sourceParityStreamWorld_percept_lt ch T stream
+    (PolyKernel.stateAt (sourceParityStreamWorld ch T stream) agent (0, 0, false) (t.val + 1)) hLt
+  have hLast := sourceParityStream_lastHit_eq ch T stream agent t
+  unfold PolyKernel.perceptAt
+  rw [hP]
+  change (if _ then (⟨0x3f800000⟩ : Binary32) else Binary32.zero) = _
+  rw [hLast]
+
+theorem sourceParityStream_hits_eq_sum_range {iface : PolyInterface} {Idx : Type}
+    {read : PolyPercept iface → Idx → Bool} {k : Nat}
+    (ch : SourceParityChannelCue read k) (T : Nat)
+    (stream : Fin T → Fin k → Bool) (agent : PolyAgent iface) :
+    ∀ n : Nat, n ≤ T →
+      (PolyKernel.stateAt (sourceParityStreamWorld ch T stream) agent (0, 0, false) n).2.1 =
+        ∑ t : Fin T, if t.val < n then
+          if parityStepHit ch.two (stream t)
+              (PolyKernel.actionAt (sourceParityStreamWorld ch T stream) agent (0, 0, false) t.val)
+          then 1 else 0
+        else 0
+  | 0, _ => by simp [PolyKernel.stateAt, PolyKernel.loop]
+  | n + 1, hn => by
+    have ih := sourceParityStream_hits_eq_sum_range ch T stream agent n (Nat.le_of_succ_le hn)
+    have hFst := sourceParityStream_state_fst ch T stream agent n
+    have hLt : n < T := Nat.lt_of_succ_le hn
+    have hStLt : (PolyKernel.stateAt (sourceParityStreamWorld ch T stream)
+        agent (0, 0, false) n).1 < T := by
+      rw [hFst]
+      exact hLt
+    have hStep :
+        (PolyKernel.stateAt (sourceParityStreamWorld ch T stream) agent (0, 0, false) (n + 1)).2.1 =
+          (PolyKernel.stateAt (sourceParityStreamWorld ch T stream) agent (0, 0, false) n).2.1 +
+            (if parityStepHit ch.two (stream ⟨n, hLt⟩)
+                (PolyKernel.actionAt (sourceParityStreamWorld ch T stream) agent (0, 0, false) n)
+              then 1 else 0) := by
+      have hS := sourceParityStreamWorld_step_lt ch T stream
+        (PolyKernel.stateAt (sourceParityStreamWorld ch T stream) agent (0, 0, false) n)
+        (PolyKernel.actionAt (sourceParityStreamWorld ch T stream) agent (0, 0, false) n) hStLt
+      change ((sourceParityStreamWorld ch T stream).step
+        (PolyKernel.stateAt (sourceParityStreamWorld ch T stream) agent (0, 0, false) n)
+        (PolyKernel.actionAt (sourceParityStreamWorld ch T stream) agent (0, 0, false) n)).2.1 = _
+      rw [hS]
+      have hFin : (⟨(PolyKernel.stateAt (sourceParityStreamWorld ch T stream)
+          agent (0, 0, false) n).1, hStLt⟩ : Fin T) = ⟨n, hLt⟩ := Fin.ext hFst
+      rw [hFin]
+    rw [hStep, ih]
+    have hSplit : ∀ t : Fin T,
+        (if t.val < n + 1 then
+          if parityStepHit ch.two (stream t)
+              (PolyKernel.actionAt (sourceParityStreamWorld ch T stream) agent (0, 0, false) t.val)
+          then 1 else 0
+        else 0) =
+        (if t.val < n then
+          if parityStepHit ch.two (stream t)
+              (PolyKernel.actionAt (sourceParityStreamWorld ch T stream) agent (0, 0, false) t.val)
+          then 1 else 0
+        else 0) +
+        (if t = ⟨n, hLt⟩ then
+          if parityStepHit ch.two (stream ⟨n, hLt⟩)
+              (PolyKernel.actionAt (sourceParityStreamWorld ch T stream) agent (0, 0, false) n)
+          then 1 else 0
+        else 0) := by
+      intro t
+      by_cases hEq : t = ⟨n, hLt⟩
+      · subst hEq
+        simp
+      · have hNe : t.val ≠ n := fun eq => hEq (Fin.ext eq)
+        have hIff : t.val < n + 1 ↔ t.val < n := by omega
+        simp [hEq, hIff]
+    simp_rw [hSplit, Finset.sum_add_distrib]
+    congr 1
+    simp only [Finset.sum_ite_eq', Finset.mem_univ, ite_true]
+
+theorem sourceParityStream_score_eq_sum_hits {iface : PolyInterface} {Idx : Type}
+    {read : PolyPercept iface → Idx → Bool} {k : Nat}
+    (ch : SourceParityChannelCue read k) (T : Nat) (agent : PolyAgent iface) :
+    sourceParityStreamScore ch T agent =
+      ∑ t : Fin T, ∑ stream : Fin T → Fin k → Bool,
+        if parityStepHit ch.two (stream t)
+            (PolyKernel.actionAt (sourceParityStreamWorld ch T stream) agent (0, 0, false) t.val)
+        then 1 else 0 := by
+  unfold sourceParityStreamScore sourceParityStreamWorldClass
+  dsimp only
+  have hEach : ∀ stream : Fin T → Fin k → Bool,
+      (PolyKernel.stateAt (sourceParityStreamWorld ch T stream) agent (0, 0, false) T).2.1 =
+        ∑ t : Fin T,
+          if parityStepHit ch.two (stream t)
+              (PolyKernel.actionAt (sourceParityStreamWorld ch T stream) agent (0, 0, false) t.val)
+          then 1 else 0 := by
+    intro stream
+    rw [sourceParityStream_hits_eq_sum_range ch T stream agent T (Nat.le_refl T)]
+    apply Finset.sum_congr rfl
+    intro t _
+    simp [t.isLt]
+  simp_rw [hEach]
+  exact Finset.sum_comm
+
+private theorem sourceParityStream_loop_congr {iface : PolyInterface} {Idx : Type}
+    {read : PolyPercept iface → Idx → Bool} {k : Nat}
+    (ch : SourceParityChannelCue read k) (T : Nat)
+    (agent : PolyAgent iface) (s₁ s₂ : Fin T → Fin k → Bool) :
+    ∀ n : Nat,
+      (∀ i : Fin T, i.val < n → s₁ i = s₂ i) →
+      PolyKernel.loop (sourceParityStreamWorld ch T s₁) agent (0, 0, false) n =
+        PolyKernel.loop (sourceParityStreamWorld ch T s₂) agent (0, 0, false) n
+  | 0, _ => rfl
+  | n + 1, hAgree => by
+    have ih := sourceParityStream_loop_congr ch T agent s₁ s₂ n
+      (fun i hi => hAgree i (Nat.lt_succ_of_lt hi))
+    change PolyKernel.interact (sourceParityStreamWorld ch T s₁) agent _ =
+      PolyKernel.interact (sourceParityStreamWorld ch T s₂) agent _
+    rw [ih]
+    have hFst := sourceParityStream_state_fst ch T s₂ agent n
+    generalize hL : PolyKernel.loop (sourceParityStreamWorld ch T s₂) agent (0, 0, false) n = pair
+    have hFstPair : pair.1.1 = n := by
+      unfold PolyKernel.stateAt at hFst
+      rw [hL] at hFst
+      exact hFst
+    simp only [PolyKernel.interact, sourceParityStreamWorld, hFstPair]
+    by_cases hLt : n < T
+    · simp only [hLt, ↓reduceDIte, hAgree ⟨n, hLt⟩ (Nat.lt_succ_self n)]
+    · simp only [hLt, ↓reduceDIte]
+
+private theorem firstLegal_zero_of_allowed_zero {iface : PolyInterface}
+    (two : 2 ≤ iface.maxActions.word.toNat) (mask : ActionMask iface.maxActions)
+    (hZero : PolyAction.Legal mask (workBitAct two false)) :
+    mask.firstLegal.val = 0 := by
+  have h0 : mask.allowed[0] = true := by
+    simpa [PolyAction.Legal, workBitAct] using hZero
+  have hFind : findLegal mask.allowed = some ⟨0, iface.maxActions.positive⟩ := by
+    unfold findLegal findLegalFrom
+    simp [iface.maxActions.positive, h0]
+  simp [ActionMask.firstLegal, hFind]
+
+private theorem exists_not_mem_finset_coord {α : Type} {k : Nat}
+    {coord : Fin k → α} (hInj : Function.Injective coord) (S : Finset α) (hLt : S.card < k) :
+    ∃ j : Fin k, coord j ∉ S := by
+  classical
+  by_contra hNone
+  have hAll : ∀ j : Fin k, coord j ∈ S := fun j =>
+    Classical.byContradiction fun hNot => hNone ⟨j, hNot⟩
+  have hSub : Finset.univ.image coord ⊆ S := by
+    intro a ha
+    rcases Finset.mem_image.mp ha with ⟨j, _, rfl⟩
+    exact hAll j
+  have hCardImg : (Finset.univ.image coord).card = k := by
+    rw [Finset.card_image_of_injective _ hInj, Finset.card_univ, Fintype.card_fin]
+  have hCardLe : k ≤ S.card := by
+    calc k = (Finset.univ.image coord).card := hCardImg.symm
+      _ ≤ S.card := Finset.card_le_card hSub
+  omega
+
+theorem circuitWorkAgent_sourceParity_score_le_half {iface : PolyInterface} {Idx : Type}
+    {read : PolyPercept iface → Idx → Bool} {k : Nat}
+    (ch : SourceParityChannelCue read k) (T : Nat)
+    (ca : CircuitWorkAgent iface Idx read) (hLe : ca.maxWorkPerStep ≤ 2 * k) :
+    2 * sourceParityStreamScore ch T ca.toCostedPolyAgent.agent ≤ T * 2 ^ (k * T) := by
+  classical
+  rw [sourceParityStream_score_eq_sum_hits]
+  have hPerTime : ∀ t : Fin T,
+      2 * (∑ stream : Fin T → Fin k → Bool,
+        if parityStepHit ch.two (stream t)
+            (PolyKernel.actionAt (sourceParityStreamWorld ch T stream)
+              ca.toCostedPolyAgent.agent (0, 0, false) t.val)
+        then 1 else 0) ≤ 2 ^ (k * T) := by
+    intro t
+    let hitPred : (Fin T → Fin k → Bool) → Bool := fun stream =>
+      parityStepHit ch.two (stream t)
+        (PolyKernel.actionAt (sourceParityStreamWorld ch T stream)
+          ca.toCostedPolyAgent.agent (0, 0, false) t.val)
+    let rAt : (Fin T → Fin k → Bool) → Binary32 := fun stream =>
+      if (PolyKernel.stateAt (sourceParityStreamWorld ch T stream)
+            ca.toCostedPolyAgent.agent (0, 0, false) t.val).2.2
+      then ⟨0x3f800000⟩ else .zero
+    let pAt : (Fin T → Fin k → Bool) → PolyPercept iface := fun stream =>
+      perceptWithReward (ch.cue (stream t)) (rAt stream)
+    let depsAt : (Fin T → Fin k → Bool) → Finset (Idx ⊕ PolyAction iface) := fun stream =>
+      (ca.step (PolyKernel.memoryAt (sourceParityStreamWorld ch T stream)
+        ca.toCostedPolyAgent.agent (0, 0, false) t.val)).branchDeps read (pAt stream)
+          Fin.elim0 Fin.elim0
+    have hDepsLt : ∀ stream, (depsAt stream).card < k := fun stream => by
+      have hTwo := (ca.step (PolyKernel.memoryAt (sourceParityStreamWorld ch T stream)
+        ca.toCostedPolyAgent.agent (0, 0, false) t.val)).two_mul_branchDeps_card_le_ops
+          read (pAt stream)
+      have hWork := ca.workBounded (PolyKernel.memoryAt (sourceParityStreamWorld ch T stream)
+        ca.toCostedPolyAgent.agent (0, 0, false) t.val) (pAt stream)
+      have hLeg := legalizeReads_ge_one (pAt stream).available
+        ((ca.step (PolyKernel.memoryAt (sourceParityStreamWorld ch T stream)
+          ca.toCostedPolyAgent.agent (0, 0, false) t.val)).eval read (pAt stream) Fin.elim0).1
+      dsimp only [depsAt]
+      omega
+    let chooseFree (S : Finset (Idx ⊕ PolyAction iface)) (hS : S.card < k) : Fin k :=
+      Classical.choose (exists_not_mem_finset_coord ch.coordInjective S hS)
+    let freeCoord : (Fin T → Fin k → Bool) → Fin k := fun stream =>
+      chooseFree (depsAt stream) (hDepsLt stream)
+    have hFreeNotDep : ∀ stream, ch.coord (freeCoord stream) ∉ depsAt stream := fun stream =>
+      Classical.choose_spec
+        (exists_not_mem_finset_coord ch.coordInjective (depsAt stream) (hDepsLt stream))
+    let partner : (Fin T → Fin k → Bool) → (Fin T → Fin k → Bool) := fun stream i =>
+      if i = t then flipCoord (stream t) (freeCoord stream) else stream i
+    have hPrefixEq : ∀ stream,
+        PolyKernel.loop (sourceParityStreamWorld ch T (partner stream))
+          ca.toCostedPolyAgent.agent (0, 0, false) t.val =
+        PolyKernel.loop (sourceParityStreamWorld ch T stream)
+          ca.toCostedPolyAgent.agent (0, 0, false) t.val := by
+      intro stream
+      apply sourceParityStream_loop_congr
+      intro i hi
+      have hNe : i ≠ t := fun eq => Nat.lt_irrefl t.val (by rwa [eq] at hi)
+      simp [partner, hNe]
+    have hMemEq : ∀ stream,
+        PolyKernel.memoryAt (sourceParityStreamWorld ch T (partner stream))
+          ca.toCostedPolyAgent.agent (0, 0, false) t.val =
+        PolyKernel.memoryAt (sourceParityStreamWorld ch T stream)
+          ca.toCostedPolyAgent.agent (0, 0, false) t.val := fun stream =>
+      congrArg Prod.snd (hPrefixEq stream)
+    have hRewardEq : ∀ stream, rAt (partner stream) = rAt stream := fun stream =>
+      congrArg (fun pair => if pair.1.2.2 then (⟨0x3f800000⟩ : Binary32) else Binary32.zero)
+        (hPrefixEq stream)
+    have hAgree : ∀ stream s, s ∈ depsAt stream →
+        readSource read (pAt stream) s = readSource read (pAt (partner stream)) s := by
+      intro stream s hMem
+      dsimp only [pAt]
+      rw [hRewardEq stream]
+      apply ch.nonLeaking
+      intro i hS
+      have hNe : i ≠ freeCoord stream := by
+        intro hEq
+        subst hEq
+        rw [hS] at hMem
+        exact hFreeNotDep stream hMem
+      simp [partner, flipCoord_ne (stream t) hNe]
+    have hTreeEq : ∀ stream,
+        (ca.step (PolyKernel.memoryAt (sourceParityStreamWorld ch T stream)
+            ca.toCostedPolyAgent.agent (0, 0, false) t.val)).eval read (pAt stream) Fin.elim0 =
+          (ca.step (PolyKernel.memoryAt (sourceParityStreamWorld ch T stream)
+            ca.toCostedPolyAgent.agent (0, 0, false) t.val)).eval read (pAt (partner stream))
+            Fin.elim0 ∧
+        depsAt stream = depsAt (partner stream) := by
+      intro stream
+      obtain ⟨hEval, hDeps, _⟩ := CircuitTree.eq_of_agree_branchDeps read
+        (pAt stream) (pAt (partner stream))
+        (ca.step (PolyKernel.memoryAt (sourceParityStreamWorld ch T stream)
+          ca.toCostedPolyAgent.agent (0, 0, false) t.val))
+        (hAgree stream)
+      refine ⟨hEval, ?_⟩
+      change _ = (ca.step (PolyKernel.memoryAt (sourceParityStreamWorld ch T (partner stream))
+        ca.toCostedPolyAgent.agent (0, 0, false) t.val)).branchDeps read (pAt (partner stream))
+          Fin.elim0 Fin.elim0
+      rw [hMemEq stream]
+      exact hDeps
+    have hChooseFreeCongr : ∀ (S₁ S₂ : Finset (Idx ⊕ PolyAction iface))
+        (h₁ : S₁.card < k) (h₂ : S₂.card < k), S₁ = S₂ → chooseFree S₁ h₁ = chooseFree S₂ h₂ := by
+      rintro S _ h₁ h₂ rfl
+      rfl
+    have hFreeEq : ∀ stream, freeCoord (partner stream) = freeCoord stream := fun stream =>
+      hChooseFreeCongr (depsAt (partner stream)) (depsAt stream)
+        (hDepsLt (partner stream)) (hDepsLt stream) (hTreeEq stream).2.symm
+    have hInvol : ∀ stream, partner (partner stream) = stream := by
+      intro stream
+      funext i
+      by_cases h : i = t
+      · subst h
+        simp only [partner, ite_true]
+        rw [hFreeEq stream, flipCoord_involutive]
+      · dsimp only [partner]
+        simp only [h, ite_false]
+    have hPerceptAt : ∀ stream,
+        PolyKernel.perceptAt (sourceParityStreamWorld ch T stream)
+          ca.toCostedPolyAgent.agent (0, 0, false) t.val = pAt stream := by
+      intro stream
+      have hFst := sourceParityStream_state_fst ch T stream ca.toCostedPolyAgent.agent t.val
+      have hStLt : (PolyKernel.stateAt (sourceParityStreamWorld ch T stream)
+          ca.toCostedPolyAgent.agent (0, 0, false) t.val).1 < T := by
+        rw [hFst]
+        exact t.isLt
+      have hP := sourceParityStreamWorld_percept_lt ch T stream
+        (PolyKernel.stateAt (sourceParityStreamWorld ch T stream)
+          ca.toCostedPolyAgent.agent (0, 0, false) t.val) hStLt
+      have hFin : (⟨(PolyKernel.stateAt (sourceParityStreamWorld ch T stream)
+          ca.toCostedPolyAgent.agent (0, 0, false) t.val).1, hStLt⟩ : Fin T) = t := Fin.ext hFst
+      unfold PolyKernel.perceptAt
+      rw [hP, hFin]
+    have hHitFlip : ∀ stream, hitPred stream = true → hitPred (partner stream) = false := by
+      intro stream hTrue
+      let rawAct := ((ca.step (PolyKernel.memoryAt (sourceParityStreamWorld ch T stream)
+        ca.toCostedPolyAgent.agent (0, 0, false) t.val)).eval read (pAt stream) Fin.elim0).1
+      have hActS : PolyKernel.actionAt (sourceParityStreamWorld ch T stream)
+          ca.toCostedPolyAgent.agent (0, 0, false) t.val =
+          legalizeAction (ch.cue (stream t)).available rawAct := by
+        unfold PolyKernel.actionAt
+        rw [hPerceptAt stream]
+        rfl
+      have hActP : PolyKernel.actionAt (sourceParityStreamWorld ch T (partner stream))
+          ca.toCostedPolyAgent.agent (0, 0, false) t.val =
+          legalizeAction (ch.cue (partner stream t)).available rawAct := by
+        unfold PolyKernel.actionAt
+        rw [hPerceptAt (partner stream), hMemEq stream]
+        change legalizeAction (ch.cue (partner stream t)).available
+          (((ca.step (PolyKernel.memoryAt (sourceParityStreamWorld ch T stream)
+            ca.toCostedPolyAgent.agent (0, 0, false) t.val)).eval read (pAt (partner stream))
+            Fin.elim0).1) = _
+        rw [← (hTreeEq stream).1]
+      have hFirstS : (ch.cue (stream t)).available.firstLegal.val = 0 :=
+        firstLegal_zero_of_allowed_zero ch.two (ch.cue (stream t)).available
+          (ch.actFalseLegal (stream t))
+      have hFirstP : (ch.cue (partner stream t)).available.firstLegal.val = 0 :=
+        firstLegal_zero_of_allowed_zero ch.two (ch.cue (partner stream t)).available
+          (ch.actFalseLegal (partner stream t))
+      have hMatch : (legalizeAction (ch.cue (stream t)).available rawAct).val =
+          (workBitAct ch.two (boolParity k (stream t))).val := by
+        have hm := decide_eq_true_eq.mp hTrue
+        rwa [hActS] at hm
+      have hFlip : boolParity k (partner stream t) = !(boolParity k (stream t)) := by
+        simp [partner, boolParity_flipCoord]
+      change decide ((PolyKernel.actionAt (sourceParityStreamWorld ch T (partner stream))
+          ca.toCostedPolyAgent.agent (0, 0, false) t.val).val =
+        (workBitAct ch.two (boolParity k (partner stream t))).val) = false
+      rw [hActP, hFlip]
+      refine decide_eq_false ?_
+      by_cases h0 : rawAct.val = 0
+      · have hRawEq : rawAct = workBitAct ch.two false := Fin.ext (by simpa [workBitAct] using h0)
+        have hLegS : legalizeAction (ch.cue (stream t)).available rawAct = rawAct := by
+          unfold legalizeAction
+          rw [hRawEq, ite_eq_left (show (ch.cue (stream t)).available.allowed[
+            workBitAct ch.two false] = true from ch.actFalseLegal (stream t))]
+        have hLegP : legalizeAction (ch.cue (partner stream t)).available rawAct = rawAct := by
+          unfold legalizeAction
+          rw [hRawEq, ite_eq_left (show (ch.cue (partner stream t)).available.allowed[
+            workBitAct ch.two false] = true from ch.actFalseLegal (partner stream t))]
+        rw [hLegS, h0] at hMatch
+        rw [hLegP, h0]
+        cases hPar : boolParity k (stream t) <;> simp [hPar, workBitAct] at hMatch ⊢
+      · by_cases h1 : rawAct.val = 1
+        · have hRawEq : rawAct = workBitAct ch.two true := Fin.ext (by simpa [workBitAct] using h1)
+          have hLegS : legalizeAction (ch.cue (stream t)).available rawAct = rawAct := by
+            unfold legalizeAction
+            rw [hRawEq, ite_eq_left (show (ch.cue (stream t)).available.allowed[
+              workBitAct ch.two true] = true from ch.actTrueLegal (stream t))]
+          have hLegP : legalizeAction (ch.cue (partner stream t)).available rawAct = rawAct := by
+            unfold legalizeAction
+            rw [hRawEq, ite_eq_left (show (ch.cue (partner stream t)).available.allowed[
+              workBitAct ch.two true] = true from ch.actTrueLegal (partner stream t))]
+          rw [hLegS, h1] at hMatch
+          rw [hLegP, h1]
+          cases hPar : boolParity k (stream t) <;> simp [hPar, workBitAct] at hMatch ⊢
+        · have hParFalse : boolParity k (stream t) = false := by
+            unfold legalizeAction at hMatch
+            split at hMatch
+            · cases hPar : boolParity k (stream t) <;> simp [hPar, workBitAct] at hMatch <;> omega
+            · rw [hFirstS] at hMatch
+              cases hPar : boolParity k (stream t) <;> simp [hPar, workBitAct] at hMatch ⊢
+          rw [hParFalse]
+          unfold legalizeAction
+          split
+          · simp [workBitAct]
+            omega
+          · rw [hFirstP]
+            simp [workBitAct]
+    let S := Finset.univ.filter (fun s : Fin T → Fin k → Bool => hitPred s = true)
+    let M := Finset.univ.filter (fun s : Fin T → Fin k → Bool => hitPred s = false)
+    have hSCard : (∑ stream : Fin T → Fin k → Bool, if hitPred stream then 1 else 0) = S.card := by
+      simp [S, Finset.sum_boole]
+    have hSLeM : S.card ≤ M.card := by
+      refine Finset.card_le_card_of_injOn partner ?_ ?_
+      · intro s hs
+        have hTrue : hitPred s = true := (Finset.mem_filter.mp hs).2
+        exact Finset.mem_filter.mpr ⟨Finset.mem_univ _, hHitFlip s hTrue⟩
+      · intro s₁ _ s₂ _ hEq
+        have := congrArg partner hEq
+        rwa [hInvol s₁, hInvol s₂] at this
+    have hSumCard : S.card + M.card = 2 ^ (k * T) := by
+      have hNeg : M = Finset.univ.filter (fun s : Fin T → Fin k → Bool => ¬ hitPred s = true) := by
+        ext s
+        simp [M]
+      rw [hNeg, Finset.card_filter_add_card_filter_not]
+      simp [Nat.pow_mul]
+    change 2 * (∑ stream : Fin T → Fin k → Bool, if hitPred stream then 1 else 0) ≤ 2 ^ (k * T)
+    rw [hSCard]
+    omega
+  calc 2 * (∑ t : Fin T, ∑ stream : Fin T → Fin k → Bool,
+        if parityStepHit ch.two (stream t)
+            (PolyKernel.actionAt (sourceParityStreamWorld ch T stream)
+              ca.toCostedPolyAgent.agent (0, 0, false) t.val)
+        then 1 else 0)
+      = ∑ t : Fin T, 2 * (∑ stream : Fin T → Fin k → Bool,
+        if parityStepHit ch.two (stream t)
+            (PolyKernel.actionAt (sourceParityStreamWorld ch T stream)
+              ca.toCostedPolyAgent.agent (0, 0, false) t.val)
+        then 1 else 0) := by rw [Finset.mul_sum]
+    _ ≤ ∑ _ : Fin T, 2 ^ (k * T) := Finset.sum_le_sum fun t _ => hPerTime t
+    _ = T * 2 ^ (k * T) := by simp
+
+def probeSourceTree {iface : PolyInterface} {Idx Ans : Type} {n : Nat}
+    (src : Idx ⊕ PolyAction iface) (next : CircuitTree iface Idx Ans (n + 1)) :
+    CircuitTree iface Idx Ans n :=
+  match src with
+  | .inl idx => .probeObs idx next
+  | .inr a => .probeMask a next
+
+private theorem probeSourceTree_eval {iface : PolyInterface} {Idx Ans : Type}
+    (read : PolyPercept iface → Idx → Bool) (percept : PolyPercept iface)
+    {n : Nat} (env : Fin n → Bool) (src : Idx ⊕ PolyAction iface)
+    (next : CircuitTree iface Idx Ans (n + 1)) :
+    (probeSourceTree src next).eval read percept env =
+      next.eval read percept (snocWire env (readSource read percept src)) := by
+  cases src <;> rfl
+
+private theorem probeSourceTree_ops {iface : PolyInterface} {Idx Ans : Type}
+    (read : PolyPercept iface → Idx → Bool) (percept : PolyPercept iface)
+    {n : Nat} (env : Fin n → Bool) (src : Idx ⊕ PolyAction iface)
+    (next : CircuitTree iface Idx Ans (n + 1)) :
+    (probeSourceTree src next).ops read percept env =
+      next.ops read percept (snocWire env (readSource read percept src)) + 1 := by
+  cases src <;> rfl
+
+def parityCircuitAux {iface : PolyInterface} {Idx : Type}
+    (two : 2 ≤ iface.maxActions.word.toNat) :
+    (m : Nat) → {n : Nat} → Fin n → (Fin m → Idx ⊕ PolyAction iface) →
+      CircuitTree iface Idx (PolyAction iface × Fin 1) n
+  | 0, _, acc, _ =>
+    .branch acc (.halt (workBitAct two false, (0 : Fin 1)))
+      (.halt (workBitAct two true, (0 : Fin 1)))
+  | m + 1, n, acc, coord =>
+    probeSourceTree (coord 0) <|
+      .gate2 xor acc.castSucc (Fin.last n) <|
+        parityCircuitAux two m (Fin.last (n + 1)) (fun i => coord i.succ)
+
+private theorem parityCircuitAux_eval {iface : PolyInterface} {Idx : Type}
+    (two : 2 ≤ iface.maxActions.word.toNat)
+    (read : PolyPercept iface → Idx → Bool) (percept : PolyPercept iface) :
+    ∀ (m : Nat) {n : Nat} (env : Fin n → Bool) (acc : Fin n)
+      (coord : Fin m → Idx ⊕ PolyAction iface),
+      (parityCircuitAux two m acc coord).eval read percept env =
+        (workBitAct two (xor (env acc) (boolParity m (fun i => readSource read percept (coord i)))),
+          (0 : Fin 1))
+  | 0, _, env, acc, _ => by
+    simp only [parityCircuitAux, CircuitTree.eval, boolParity, Bool.xor_false]
+    cases env acc <;> rfl
+  | m + 1, n, env, acc, coord => by
+    simp only [parityCircuitAux, probeSourceTree_eval, CircuitTree.eval, snocWire_castSucc,
+      snocWire_last]
+    rw [parityCircuitAux_eval two read percept m]
+    simp only [snocWire_last, boolParity]
+    have hAssoc : ∀ a b c : Bool, xor (xor a b) c = xor a (xor b c) := by
+      intro a b c
+      cases a <;> cases b <;> cases c <;> rfl
+    rw [hAssoc]
+
+private theorem parityCircuitAux_ops {iface : PolyInterface} {Idx : Type}
+    (two : 2 ≤ iface.maxActions.word.toNat)
+    (read : PolyPercept iface → Idx → Bool) (percept : PolyPercept iface) :
+    ∀ (m : Nat) {n : Nat} (env : Fin n → Bool) (acc : Fin n)
+      (coord : Fin m → Idx ⊕ PolyAction iface),
+      (parityCircuitAux two m acc coord).ops read percept env = 2 * m + 1
+  | 0, _, _, _, _ => by
+    simp only [parityCircuitAux, CircuitTree.ops]
+    split <;> rfl
+  | m + 1, n, env, acc, coord => by
+    simp only [parityCircuitAux, probeSourceTree_ops, CircuitTree.ops]
+    rw [parityCircuitAux_ops two read percept m]
+    omega
+
+def parityCircuitTree {iface : PolyInterface} {Idx : Type}
+    {read : PolyPercept iface → Idx → Bool} {k : Nat}
+    (ch : SourceParityChannelCue read k) :
+    CircuitTree iface Idx (PolyAction iface × Fin 1) 0 :=
+  match k, ch.coord with
+  | 0, _ => .halt (workBitAct ch.two false, (0 : Fin 1))
+  | _ + 1, coord =>
+    probeSourceTree (coord 0) <|
+      parityCircuitAux ch.two _ ⟨0, Nat.zero_lt_one⟩ (fun i => coord i.succ)
+
+def parityCircuitCode {iface : PolyInterface} {Idx : Type}
+    {read : PolyPercept iface → Idx → Bool} {k : Nat}
+    (ch : SourceParityChannelCue read k) : CircuitCode iface Idx where
+  memStates := 0
+  initial := 0
+  step _ := parityCircuitTree ch
+
+theorem parityCircuitCode_ops {iface : PolyInterface} {Idx : Type}
+    {read : PolyPercept iface → Idx → Bool} {k : Nat} (hk : 1 ≤ k)
+    (ch : SourceParityChannelCue read k) (m : Fin 1) (percept : PolyPercept iface) :
+    ((parityCircuitCode ch).step m).ops read percept Fin.elim0 = 2 * k := by
+  cases k with
+  | zero => omega
+  | succ j =>
+    unfold parityCircuitCode parityCircuitTree
+    dsimp only
+    rw [probeSourceTree_ops, parityCircuitAux_ops]
+    omega
+
+theorem parityCircuitCode_eval {iface : PolyInterface} {Idx : Type}
+    {read : PolyPercept iface → Idx → Bool} {k : Nat}
+    (ch : SourceParityChannelCue read k) (m : Fin 1) (percept : PolyPercept iface) :
+    ((parityCircuitCode ch).step m).eval read percept Fin.elim0 =
+      (workBitAct ch.two (boolParity k (fun i => readSource read percept (ch.coord i))),
+        (0 : Fin 1)) := by
+  cases k with
+  | zero => rfl
+  | succ j =>
+    unfold parityCircuitCode parityCircuitTree
+    dsimp only
+    rw [probeSourceTree_eval, parityCircuitAux_eval]
+    simp only [snocWire, Nat.not_lt_zero, ↓reduceDIte, boolParity]
+
+theorem parityCircuitCode_world_work {iface : PolyInterface} {Idx : Type}
+    {read : PolyPercept iface → Idx → Bool} {k : Nat} (hk : 1 ≤ k)
+    (ch : SourceParityChannelCue read k) (m : Fin 1) (x : Fin k → Bool) (r : Binary32) :
+    ((parityCircuitCode ch).toCostedPolyAgent read).stepCosted m
+        (perceptWithReward (ch.cue x) r) |>.work (fun _ => 1) (2 * k + 1) := by
+  refine (circuitStepCosted_work_unit_iff read (parityCircuitCode ch).step m
+    (perceptWithReward (ch.cue x) r) (2 * k + 1)).mpr ?_
+  rw [parityCircuitCode_ops hk ch m, parityCircuitCode_eval ch m]
+  have hLegal : PolyAction.Legal (perceptWithReward (ch.cue x) r).available
+      (workBitAct ch.two (boolParity k (fun i =>
+        readSource read (perceptWithReward (ch.cue x) r) (ch.coord i)))) := by
+    cases boolParity k (fun i =>
+      readSource read (perceptWithReward (ch.cue x) r) (ch.coord i))
+    · exact ch.actFalseLegal x
+    · exact ch.actTrueLegal x
+  rw [legalizeReads_of_legal hLegal]
+
+theorem parityCircuitCode_resourceBounded {iface : PolyInterface} {Idx : Type}
+    {read : PolyPercept iface → Idx → Bool} {k : Nat} (hk : 1 ≤ k)
+    (ch : SourceParityChannelCue read k)
+    {maxBytes maxEnc maxDec maxMem : Nat} (hEnc : 1 ≤ maxEnc) (hDec : 1 ≤ maxDec) :
+    ResourceBoundedPolyAgent ((parityCircuitCode ch).toCostedPolyAgent read)
+      ⟨maxBytes, maxEnc, maxDec, maxMem, 2 * k + iface.maxActions.word.toNat + 1⟩ := by
+  have hCodec : PolyCodecWithin ((parityCircuitCode ch).toCostedPolyAgent read).agent
+      maxBytes maxEnc maxDec maxMem :=
+    ⟨Unit, finOneExactCodec, Nat.zero_le maxBytes, hEnc, hDec, Nat.zero_le maxMem, Nat.le_refl 0⟩
+  have hWork : WorkWithin ((parityCircuitCode ch).toCostedPolyAgent read)
+      (2 * k + iface.maxActions.word.toNat + 1) := by
+    refine ((parityCircuitCode ch).workWithin_iff read _).mpr fun m p => ?_
+    rw [parityCircuitCode_ops hk ch m p]
+    have hLeg := legalizeReads_le_succ p.available
+      (((parityCircuitCode ch).step m).eval read p Fin.elim0).1
+    omega
+  exact ⟨hCodec, hWork⟩
+
+theorem parityCircuitCode_score {iface : PolyInterface} {Idx : Type}
+    {read : PolyPercept iface → Idx → Bool} {k : Nat}
+    (ch : SourceParityChannelCue read k) (T : Nat) :
+    sourceParityStreamScore ch T ((parityCircuitCode ch).toCostedPolyAgent read).agent =
+      T * 2 ^ (k * T) := by
+  rw [sourceParityStream_score_eq_sum_hits]
+  have hHit : ∀ (t : Fin T) (stream : Fin T → Fin k → Bool),
+      parityStepHit ch.two (stream t)
+        (PolyKernel.actionAt (sourceParityStreamWorld ch T stream)
+          ((parityCircuitCode ch).toCostedPolyAgent read).agent (0, 0, false) t.val) = true := by
+    intro t stream
+    have hFst := sourceParityStream_state_fst ch T stream
+      ((parityCircuitCode ch).toCostedPolyAgent read).agent t.val
+    have hStLt : (PolyKernel.stateAt (sourceParityStreamWorld ch T stream)
+        ((parityCircuitCode ch).toCostedPolyAgent read).agent (0, 0, false) t.val).1 < T := by
+      rw [hFst]
+      exact t.isLt
+    have hP := sourceParityStreamWorld_percept_lt ch T stream
+      (PolyKernel.stateAt (sourceParityStreamWorld ch T stream)
+        ((parityCircuitCode ch).toCostedPolyAgent read).agent (0, 0, false) t.val) hStLt
+    have hFin : (⟨(PolyKernel.stateAt (sourceParityStreamWorld ch T stream)
+        ((parityCircuitCode ch).toCostedPolyAgent read).agent (0, 0, false) t.val).1,
+        hStLt⟩ : Fin T) = t := Fin.ext hFst
+    unfold PolyKernel.actionAt PolyKernel.perceptAt
+    rw [hP, hFin]
+    let mem := PolyKernel.memoryAt (sourceParityStreamWorld ch T stream)
+      ((parityCircuitCode ch).toCostedPolyAgent read).agent (0, 0, false) t.val
+    let rew : Binary32 :=
+      if (PolyKernel.stateAt (sourceParityStreamWorld ch T stream)
+        ((parityCircuitCode ch).toCostedPolyAgent read).agent (0, 0, false) t.val).2.2
+      then ⟨0x3f800000⟩ else .zero
+    change parityStepHit ch.two (stream t)
+      (legalizeAction (ch.cue (stream t)).available
+        (((parityCircuitCode ch).step mem).eval read
+          (perceptWithReward (ch.cue (stream t)) rew) Fin.elim0).1) = true
+    rw [parityCircuitCode_eval ch mem (perceptWithReward (ch.cue (stream t)) rew)]
+    have hCoords : (fun i => readSource read
+        (perceptWithReward (ch.cue (stream t)) rew) (ch.coord i)) = stream t := by
+      funext i
+      exact ch.readsCoord (stream t) rew i
+    rw [hCoords]
+    have hLegal : PolyAction.Legal (ch.cue (stream t)).available
+        (workBitAct ch.two (boolParity k (stream t))) := by
+      cases boolParity k (stream t)
+      · exact ch.actFalseLegal (stream t)
+      · exact ch.actTrueLegal (stream t)
+    unfold legalizeAction
+    rw [ite_eq_left (show (ch.cue (stream t)).available.allowed[
+      workBitAct ch.two (boolParity k (stream t))] = true from hLegal)]
+    simp [parityStepHit]
+  have hCard : Fintype.card (Fin T → Fin k → Bool) = 2 ^ (k * T) := by
+    simp [Nat.pow_mul]
+  simp [hHit, hCard]
+
+theorem circuitWork_sourceParity_classResourceGap {iface : PolyInterface} {Idx : Type}
+    {read : PolyPercept iface → Idx → Bool} {k T : Nat} (hk : 1 ≤ k) (hT : 1 ≤ T)
+    (ch : SourceParityChannelCue read k)
+    {maxBytes maxEnc maxDec maxMem : Nat} (hEnc : 1 ≤ maxEnc) (hDec : 1 ≤ maxDec) :
+    ClassResourceGap (circuitWorkClass iface Idx read) (sourceParityStreamScore ch T)
+      ⟨maxBytes, maxEnc, maxDec, maxMem, 2 * k⟩
+      ⟨maxBytes, maxEnc, maxDec, maxMem, 2 * k + iface.maxActions.word.toNat + 1⟩ := by
+  refine ⟨⟨le_rfl, le_rfl, le_rfl, le_rfl,
+      show 2 * k ≤ 2 * k + iface.maxActions.word.toNat + 1 by omega⟩,
+    (parityCircuitCode ch).toCostedPolyAgent read,
+    ⟨parityCircuitCode_resourceBounded hk ch hEnc hDec, parityCircuitCode ch, rfl⟩, ?_⟩
+  intro bounded ⟨hRes, code, hEq⟩
+  rw [parityCircuitCode_score ch T]
+  rw [← hEq] at hRes ⊢
+  have hB := (code.workWithin_iff read (2 * k)).mp hRes.2
+  have hHalf := circuitWorkAgent_sourceParity_score_le_half ch T
+    (code.toCircuitWorkAgent read (2 * k) hB) (Nat.le_refl _)
+  have hPos : 0 < T * 2 ^ (k * T) := Nat.mul_pos hT (Nat.pow_pos (by decide))
+  change sourceParityStreamScore ch T (code.toCostedPolyAgent read).agent < T * 2 ^ (k * T)
+  have hHalf' :
+      2 * sourceParityStreamScore ch T (code.toCostedPolyAgent read).agent ≤ T * 2 ^ (k * T) :=
+    hHalf
+  omega
+
+theorem circuitWork_sourceParity_workDependent {iface : PolyInterface} {Idx : Type}
+    {read : PolyPercept iface → Idx → Bool} {k T : Nat} (hk : 1 ≤ k) (hT : 1 ≤ T)
+    (ch : SourceParityChannelCue read k)
+    {maxBytes maxEnc maxDec maxMem : Nat} (hEnc : 1 ≤ maxEnc) (hDec : 1 ≤ maxDec) :
+    ∃ target : Nat, WorkDependent
+      (fun work => ∀ costed : CostedPolyAgent iface,
+        WithinCostedPolyClass (circuitWorkClass iface Idx read)
+          ⟨maxBytes, maxEnc, maxDec, maxMem, work⟩ costed →
+        sourceParityStreamScore ch T costed.agent < target)
+      (2 * k) (2 * k + iface.maxActions.word.toNat + 1) :=
+  (circuitWork_sourceParity_classResourceGap hk hT ch hEnc hDec).workDependent Nat.lt_irrefl
+
+def nonAvailAllParityIface (k : Nat) : PolyInterface where
+  maxActions := ⟨3, by decide⟩
+  maxTokens := 0
+  maxScalars := k
+  signalCount := 0
+
+def nonAvailAllActionMask : ActionMask (⟨3, by decide⟩ : Word.Count) where
+  allowed := #v[true, true, false]
+  nonempty := ⟨⟨0, by decide⟩, rfl⟩
+
+theorem nonAvailAllActionMask_ne_all :
+    nonAvailAllActionMask ≠ ActionMask.all (⟨3, by decide⟩ : Word.Count) := by
+  intro hEq
+  have h2 : nonAvailAllActionMask.allowed[2] =
+      (ActionMask.all (⟨3, by decide⟩ : Word.Count)).allowed[2] := by
+    rw [hEq]
+  simp [nonAvailAllActionMask, ActionMask.all] at h2
+
+def nonAvailAllScalarMaskCue (k : Nat) :
+    SourceParityChannelCue (scalarMaskProbe (nonAvailAllParityIface k)) k where
+  two := by dsimp only [nonAvailAllParityIface]; decide
+  coord i := .inl i
+  coordInjective _ _ hEq := Sum.inl.inj hEq
+  cue x :=
+    { obs :=
+        { tokens := []
+          tokensBounded := Nat.zero_le 0
+          scalars := Vector.replicate k (Bounded32.project unitSigned .zero)
+          scalarMask := Vector.ofFn x }
+      available := nonAvailAllActionMask
+      reward := .zero
+      signals := #v[] }
+  actFalseLegal _ := rfl
+  actTrueLegal _ := rfl
+  nonLeaking x y _ s hAgree := by
+    cases s with
+    | inl i =>
+      change (Vector.ofFn x)[i.val] = (Vector.ofFn y)[i.val]
+      rw [Vector.getElem_ofFn, Vector.getElem_ofFn]
+      exact hAgree i rfl
+    | inr a => rfl
+  readsCoord x _ i := by
+    change (Vector.ofFn x)[i.val] = x i
+    rw [Vector.getElem_ofFn]
+
+theorem circuitWork_nonAvailAll_scalarMask_parity_family (k T : Nat) (hk : 2 ≤ k) (hT : 1 ≤ T)
+    (maxBytes maxEnc maxDec maxMem : Nat) (hEnc : 1 ≤ maxEnc) (hDec : 1 ≤ maxDec) :
+    (∀ x, ((nonAvailAllScalarMaskCue k).cue x).available ≠
+        ActionMask.all (nonAvailAllParityIface k).maxActions) ∧
+    (∃ bounded : CostedPolyAgent (nonAvailAllParityIface k),
+      WithinCostedPolyClass
+        (circuitWorkClass (nonAvailAllParityIface k) (Fin k)
+          (scalarMaskProbe (nonAvailAllParityIface k)))
+        ⟨maxBytes, maxEnc, maxDec, maxMem, 2 * k⟩ bounded) ∧
+    ClassResourceGap
+      (circuitWorkClass (nonAvailAllParityIface k) (Fin k)
+        (scalarMaskProbe (nonAvailAllParityIface k)))
+      (sourceParityStreamScore (nonAvailAllScalarMaskCue k) T)
+      ⟨maxBytes, maxEnc, maxDec, maxMem, 2 * k⟩
+      ⟨maxBytes, maxEnc, maxDec, maxMem, 2 * k + 4⟩ ∧
+    ∃ target : Nat, WorkDependent
+      (fun work => ∀ costed : CostedPolyAgent (nonAvailAllParityIface k),
+        WithinCostedPolyClass
+          (circuitWorkClass (nonAvailAllParityIface k) (Fin k)
+            (scalarMaskProbe (nonAvailAllParityIface k)))
+          ⟨maxBytes, maxEnc, maxDec, maxMem, work⟩ costed →
+        sourceParityStreamScore (nonAvailAllScalarMaskCue k) T costed.agent < target)
+      (2 * k) (2 * k + 4) := by
+  have hk1 : 1 ≤ k := Nat.le_trans (by decide) hk
+  have hGap := circuitWork_sourceParity_classResourceGap hk1 hT (nonAvailAllScalarMaskCue k)
+    (maxBytes := maxBytes) (maxMem := maxMem) hEnc hDec
+  have hInhab : WithinCostedPolyClass
+      (circuitWorkClass (nonAvailAllParityIface k) (Fin k)
+        (scalarMaskProbe (nonAvailAllParityIface k)))
+      ⟨maxBytes, maxEnc, maxDec, maxMem, 2 * k⟩
+      ((constLastCircuitCode (nonAvailAllParityIface k) (Fin k)).toCostedPolyAgent
+        (scalarMaskProbe (nonAvailAllParityIface k))) :=
+    constLastCircuitCode_resourceBounded (nonAvailAllParityIface k) (Fin k)
+      (scalarMaskProbe (nonAvailAllParityIface k)) hEnc hDec (by
+        change 3 ≤ 2 * k
+        omega)
+  exact ⟨fun _ => nonAvailAllActionMask_ne_all, ⟨_, hInhab⟩, hGap, hGap.workDependent Nat.lt_irrefl⟩
+
+def maskParityIface (k : Nat) (hSmall : k + 2 < UInt64.size) : PolyInterface where
+  maxActions := ⟨UInt64.ofNat (k + 2), by
+    rw [UInt64.toNat_ofNat', Nat.mod_eq_of_lt hSmall]
+    omega⟩
+  maxTokens := 0
+  maxScalars := 0
+  signalCount := 0
+
+private theorem maskParityIface_actions_eq (k : Nat) (hSmall : k + 2 < UInt64.size) :
+    (maskParityIface k hSmall).maxActions.word.toNat = k + 2 := by
+  change (UInt64.ofNat (k + 2)).toNat = k + 2
+  rw [UInt64.toNat_ofNat', Nat.mod_eq_of_lt hSmall]
+
+def maskParityCue (k : Nat) (hSmall : k + 2 < UInt64.size) :
+    SourceParityChannelCue
+      (fun (_ : PolyPercept (maskParityIface k hSmall)) (idx : Empty) => idx.elim) k where
+  two := by rw [maskParityIface_actions_eq]; omega
+  coord i := .inr ⟨i.val + 2, by rw [maskParityIface_actions_eq]; omega⟩
+  coordInjective i j hEq := by
+    have hFin := Sum.inr.inj hEq
+    have hVal : i.val + 2 = j.val + 2 := congrArg Fin.val hFin
+    exact Fin.ext (by omega)
+  cue x :=
+    { obs := (defaultPolyPercept (maskParityIface k hSmall)).obs
+      available :=
+        { allowed := Vector.ofFn fun a : Fin (maskParityIface k hSmall).maxActions.word.toNat =>
+            if a.val < 2 then true
+            else if hK : a.val - 2 < k then x ⟨a.val - 2, hK⟩
+            else false
+          nonempty := ⟨⟨0, (maskParityIface k hSmall).maxActions.positive⟩, by simp⟩ }
+      reward := .zero
+      signals := (defaultPolyPercept (maskParityIface k hSmall)).signals }
+  actFalseLegal x := by
+    unfold PolyAction.Legal workBitAct
+    have h0 : 0 < (maskParityIface k hSmall).maxActions.word.toNat :=
+      (maskParityIface k hSmall).maxActions.positive
+    change (Vector.ofFn (fun a : Fin (maskParityIface k hSmall).maxActions.word.toNat =>
+      if a.val < 2 then true
+      else if hK : a.val - 2 < k then x ⟨a.val - 2, hK⟩
+      else false))[0]'h0 = true
+    rw [Vector.getElem_ofFn]
+    simp
+  actTrueLegal x := by
+    unfold PolyAction.Legal workBitAct
+    have hAct := maskParityIface_actions_eq k hSmall
+    have h1 : 1 < (maskParityIface k hSmall).maxActions.word.toNat := by omega
+    change (Vector.ofFn (fun a : Fin (maskParityIface k hSmall).maxActions.word.toNat =>
+      if a.val < 2 then true
+      else if hK : a.val - 2 < k then x ⟨a.val - 2, hK⟩
+      else false))[1]'h1 = true
+    rw [Vector.getElem_ofFn]
+    simp
+  nonLeaking x y _ s hAgree := by
+    cases s with
+    | inl idx => exact idx.elim
+    | inr a =>
+      have hAct := maskParityIface_actions_eq k hSmall
+      change (Vector.ofFn _)[a.val] = (Vector.ofFn _)[a.val]
+      rw [Vector.getElem_ofFn, Vector.getElem_ofFn]
+      by_cases h2 : a.val < 2
+      · simp [h2]
+      · by_cases hK : a.val - 2 < k
+        · simp only [h2, ↓reduceIte, hK, ↓reduceDIte]
+          have hLt : a.val - 2 + 2 < (maskParityIface k hSmall).maxActions.word.toNat := by omega
+          have hEq : a = ⟨a.val - 2 + 2, hLt⟩ := Fin.ext (by dsimp only; omega)
+          exact hAgree ⟨a.val - 2, hK⟩ (congrArg Sum.inr hEq)
+        · simp [h2, hK]
+  readsCoord x _ i := by
+    have hAct := maskParityIface_actions_eq k hSmall
+    have hi : i.val + 2 < (maskParityIface k hSmall).maxActions.word.toNat := by omega
+    change (Vector.ofFn (fun a : Fin (maskParityIface k hSmall).maxActions.word.toNat =>
+      if a.val < 2 then true
+      else if hK : a.val - 2 < k then x ⟨a.val - 2, hK⟩
+      else false))[i.val + 2]'hi = x i
+    rw [Vector.getElem_ofFn]
+    have hNotLt : ¬ i.val + 2 < 2 := by omega
+    have hSub : i.val + 2 - 2 = i.val := by omega
+    simp [hNotLt, hSub, i.isLt]
+
+theorem maskParityCue_not_availAll {k : Nat} (hk : 1 ≤ k) (hSmall : k + 2 < UInt64.size) :
+    ∃ x : Fin k → Bool,
+      ((maskParityCue k hSmall).cue x).available ≠
+        ActionMask.all (maskParityIface k hSmall).maxActions := by
+  refine ⟨fun _ => false, fun hEq => ?_⟩
+  have hAct := maskParityIface_actions_eq k hSmall
+  have h2Lt : 2 < (maskParityIface k hSmall).maxActions.word.toNat := by omega
+  let a2 : PolyAction (maskParityIface k hSmall) := ⟨2, h2Lt⟩
+  have hAt : ((maskParityCue k hSmall).cue (fun _ => false)).available.allowed[a2] =
+      (ActionMask.all (maskParityIface k hSmall).maxActions).allowed[a2] := by
+    rw [hEq]
+  have hRhs : (ActionMask.all (maskParityIface k hSmall).maxActions).allowed[a2] = true :=
+    ActionMask.all_legal a2
+  have hLhs : ((maskParityCue k hSmall).cue (fun _ => false)).available.allowed[a2] = false := by
+    change (Vector.ofFn (fun a : Fin (maskParityIface k hSmall).maxActions.word.toNat =>
+      if a.val < 2 then true
+      else if hK : a.val - 2 < k then (fun _ : Fin k => false) ⟨a.val - 2, hK⟩
+      else false))[2]'h2Lt = false
+    rw [Vector.getElem_ofFn]
+    simp
+  rw [hLhs, hRhs] at hAt
+  exact Bool.noConfusion hAt
+
+theorem circuitWork_maskParity_family (k T : Nat) (hk : 2 ≤ k) (hT : 1 ≤ T)
+    (hSmall : k + 2 < UInt64.size)
+    (maxBytes maxEnc maxDec maxMem : Nat) (hEnc : 1 ≤ maxEnc) (hDec : 1 ≤ maxDec) :
+    (∃ bounded : CostedPolyAgent (maskParityIface k hSmall),
+      WithinCostedPolyClass
+        (circuitWorkClass (maskParityIface k hSmall) Empty (fun _ idx => idx.elim))
+        ⟨maxBytes, maxEnc, maxDec, maxMem, 2 * k⟩ bounded) ∧
+    ClassResourceGap
+      (circuitWorkClass (maskParityIface k hSmall) Empty (fun _ idx => idx.elim))
+      (sourceParityStreamScore (maskParityCue k hSmall) T)
+      ⟨maxBytes, maxEnc, maxDec, maxMem, 2 * k⟩
+      ⟨maxBytes, maxEnc, maxDec, maxMem, 3 * k + 3⟩ ∧
+    ∃ target : Nat, WorkDependent
+      (fun work => ∀ costed : CostedPolyAgent (maskParityIface k hSmall),
+        WithinCostedPolyClass
+          (circuitWorkClass (maskParityIface k hSmall) Empty (fun _ idx => idx.elim))
+          ⟨maxBytes, maxEnc, maxDec, maxMem, work⟩ costed →
+        sourceParityStreamScore (maskParityCue k hSmall) T costed.agent < target)
+      (2 * k) (3 * k + 3) := by
+  have hk1 : 1 ≤ k := Nat.le_trans (by decide) hk
+  have hGap := circuitWork_sourceParity_classResourceGap hk1 hT (maskParityCue k hSmall)
+    (maxBytes := maxBytes) (maxMem := maxMem) hEnc hDec
+  have hActs : 2 * k + (maskParityIface k hSmall).maxActions.word.toNat + 1 = 3 * k + 3 := by
+    rw [maskParityIface_actions_eq]
+    omega
+  rw [hActs] at hGap
+  have hInhab : WithinCostedPolyClass
+      (circuitWorkClass (maskParityIface k hSmall) Empty (fun _ idx => idx.elim))
+      ⟨maxBytes, maxEnc, maxDec, maxMem, 2 * k⟩
+      ((constLastCircuitCode (maskParityIface k hSmall) Empty).toCostedPolyAgent
+        (fun _ idx => idx.elim)) :=
+    constLastCircuitCode_resourceBounded (maskParityIface k hSmall) Empty (fun _ idx => idx.elim)
+      hEnc hDec (by rw [maskParityIface_actions_eq]; omega)
+  exact ⟨⟨_, hInhab⟩, hGap, hGap.workDependent Nat.lt_irrefl⟩
+
+def parityChannelToSource {iface : PolyInterface} {Idx : Type}
+    {read : PolyPercept iface → Idx → Bool} {k : Nat}
+    (two : 2 ≤ iface.maxActions.word.toNat) (ch : ParityChannelCue read k)
+    (hId : ch.decodeVal = id) : SourceParityChannelCue read k where
+  two := two
+  coord i := .inl (ch.coord i)
+  coordInjective _ _ hEq := ch.coordInjective (Sum.inl.inj hEq)
+  cue := ch.cue
+  actFalseLegal x := by rw [ch.availAll x]; exact ActionMask.all_legal _
+  actTrueLegal x := by rw [ch.availAll x]; exact ActionMask.all_legal _
+  nonLeaking x y r s hAgree := by
+    cases s with
+    | inl idx =>
+      exact ch.nonLeaking x y r idx fun i hIdx => hAgree i (congrArg Sum.inl hIdx)
+    | inr a =>
+      change (ch.cue x).available.allowed[a] = (ch.cue y).available.allowed[a]
+      rw [ch.availAll x, ch.availAll y]
+  readsCoord x r i := by
+    unfold readSource
+    have hR := ch.readsCoord x r i
+    simpa [hId] using hR
+
+theorem queryWork_no_classResourceGap_from_k {iface : PolyInterface} {Idx Val : Type}
+    {read : PolyPercept iface → Idx → Val} {k T : Nat}
+    (two : 2 ≤ iface.maxActions.word.toNat) (ch : ParityChannelCue read k)
+    {maxBytes maxEnc maxDec maxMem tightWork looseWork : Nat}
+    (hTight : k ≤ tightWork) (hEnc : 1 ≤ maxEnc) (hDec : 1 ≤ maxDec) :
+    ¬ ClassResourceGap (queryWorkClass iface Idx Val read) (parityStreamScore two ch T)
+      ⟨maxBytes, maxEnc, maxDec, maxMem, tightWork⟩
+      ⟨maxBytes, maxEnc, maxDec, maxMem, looseWork⟩ := by
+  intro gap
+  obtain ⟨costed, _, hBetter⟩ := gap.strictlyBetter
+  have hRes : ResourceBoundedPolyAgent ((parityQueryCode two ch).toCostedPolyAgent read)
+      ⟨maxBytes, maxEnc, maxDec, maxMem, tightWork⟩ :=
+    ResourceBoundedPolyAgent.mono
+      (tight := ⟨maxBytes, maxEnc, maxDec, maxMem, k⟩)
+      (loose := ⟨maxBytes, maxEnc, maxDec, maxMem, tightWork⟩)
+      ⟨le_rfl, le_rfl, le_rfl, le_rfl, hTight⟩
+      (parityQueryCode_resourceBounded two ch hEnc hDec)
+  have hLt := hBetter ((parityQueryCode two ch).toCostedPolyAgent read)
+    ⟨hRes, parityQueryCode two ch, rfl⟩
+  rw [parityQueryCode_score two ch T] at hLt
+  have hMax := parityStreamScore_le_full two ch T costed.agent
+  omega
+
+theorem circuitWork_vs_queryWork_leaf_separation (k T : Nat) (hk : 1 ≤ k) (hT : 1 ≤ T)
+    (maxBytes maxEnc maxDec maxMem : Nat) (hEnc : 1 ≤ maxEnc) (hDec : 1 ≤ maxDec) :
+    let ch := scalarMaskParityCue (iface := parityIface k) (Nat.le_refl k)
+    (∃ bounded : CostedPolyAgent (parityIface k),
+      WithinCostedPolyClass
+        (circuitWorkClass (parityIface k) (Fin k) (scalarMaskProbe (parityIface k)))
+        ⟨maxBytes, maxEnc, maxDec, maxMem, 2 * k⟩ bounded) ∧
+    ClassResourceGap
+      (circuitWorkClass (parityIface k) (Fin k) (scalarMaskProbe (parityIface k)))
+      (parityStreamScore (two := parityIface_two k) ch T)
+      ⟨maxBytes, maxEnc, maxDec, maxMem, 2 * k⟩
+      ⟨maxBytes, maxEnc, maxDec, maxMem, 2 * k + 3⟩ ∧
+    ¬ ClassResourceGap
+      (queryWorkClass (parityIface k) (Fin k) Bool (scalarMaskProbe (parityIface k)))
+      (parityStreamScore (two := parityIface_two k) ch T)
+      ⟨maxBytes, maxEnc, maxDec, maxMem, 2 * k⟩
+      ⟨maxBytes, maxEnc, maxDec, maxMem, 2 * k + 3⟩ := by
+  let ch := scalarMaskParityCue (iface := parityIface k) (Nat.le_refl k)
+  let sch := parityChannelToSource (parityIface_two k) ch rfl
+  have hScoreEq : sourceParityStreamScore sch T =
+      parityStreamScore (two := parityIface_two k) ch T := by
+    funext agent
+    rfl
+  have hGap := circuitWork_sourceParity_classResourceGap hk hT sch
+    (maxBytes := maxBytes) (maxMem := maxMem) hEnc hDec
+  rw [hScoreEq] at hGap
+  have hNoGap := queryWork_no_classResourceGap_from_k (two := parityIface_two k) ch (T := T)
+    (maxBytes := maxBytes) (maxMem := maxMem) (tightWork := 2 * k) (looseWork := 2 * k + 3)
+    (by omega) hEnc hDec
+  have hInhab : WithinCostedPolyClass
+      (circuitWorkClass (parityIface k) (Fin k) (scalarMaskProbe (parityIface k)))
+      ⟨maxBytes, maxEnc, maxDec, maxMem, 2 * k⟩
+      ((constLastCircuitCode (parityIface k) (Fin k)).toCostedPolyAgent
+        (scalarMaskProbe (parityIface k))) :=
+    constLastCircuitCode_resourceBounded (parityIface k) (Fin k)
+      (scalarMaskProbe (parityIface k)) hEnc hDec (by
+        change 2 ≤ 2 * k
+        omega)
+  exact ⟨⟨_, hInhab⟩, hGap, hNoGap⟩
+
 end AcornVerif.PolyWork
