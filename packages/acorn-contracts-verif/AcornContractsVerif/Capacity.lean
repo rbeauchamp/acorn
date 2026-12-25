@@ -887,6 +887,15 @@ structure OpenStationaryBigCampaign (interface : Interface)
   beyondCoverEq : beyond.cover = cover
   beyondMembersEq : beyond.members = concealed.members
   assignmentsInMembers : ∀ assignment ∈ assignments, ∀ slot, assignment slot ∈ concealed.members
+  assignmentsComplete : ∀ assignment : Fin (slots + 1) → family.Index,
+    (∀ slot, assignment slot ∈ concealed.members) → assignment ∈ assignments
+  payLow : ℚ
+  payHigh : ℚ
+  payGap : payLow < payHigh
+  payAligned : ∀ index ∈ concealed.members, ∀ state,
+    Reachable (family.world index) (family.start index) state →
+      ((goals index).satisfied state → pay ((family.world index).percept state) = payHigh) ∧
+      (¬ (goals index).satisfied state → pay ((family.world index).percept state) = payLow)
   gap : ResourceGap (· ≤ ·) (fun width agent => MemoryWithin agent width)
     (fun agent =>
       classStreamSum (campaignClass family length slots) assignments pay agent 0 horizon)
@@ -925,6 +934,49 @@ theorem OpenStationaryBigCampaign.assignments_nonempty
   have hLt := beats learner hWithin
   simp only [classStreamSum, hEmpty] at hLt
   exact lt_irrefl _ hLt
+
+theorem OpenStationaryBigCampaign.assignments_length_eq
+    {bits looseBits denom length slots margin cutoff horizon : ℕ}
+    (c : OpenStationaryBigCampaign interface bits looseBits
+      denom length slots margin cutoff horizon) :
+    c.assignments.length = c.concealed.members.card ^ (slots + 1) := by
+  classical
+  have hToFinset : c.assignments.toFinset =
+      Fintype.piFinset (fun _ : Fin (slots + 1) => c.concealed.members) := by
+    ext assignment
+    rw [List.mem_toFinset, Fintype.mem_piFinset]
+    exact ⟨c.assignmentsInMembers assignment, c.assignmentsComplete assignment⟩
+  calc c.assignments.length
+      = c.assignments.toFinset.card := (List.toFinset_card_of_nodup c.assignmentsDistinct).symm
+    _ = (Fintype.piFinset (fun _ : Fin (slots + 1) => c.concealed.members)).card := by
+        rw [hToFinset]
+    _ = ∏ _ : Fin (slots + 1), c.concealed.members.card := Fintype.card_piFinset _
+    _ = c.concealed.members.card ^ (slots + 1) := by
+        rw [Finset.prod_const, Finset.card_univ, Fintype.card_fin]
+
+theorem OpenStationaryBigCampaign.beyond_lt_assignments_length
+    {bits looseBits denom length slots margin cutoff horizon : ℕ}
+    (c : OpenStationaryBigCampaign interface bits looseBits
+      denom length slots margin cutoff horizon) :
+    2 ^ (bits + margin) * c.cover ^ (slots + 1) < c.assignments.length := by
+  have h := c.beyond.beyond
+  rw [c.beyondCoverEq, c.beyondMembersEq] at h
+  rwa [c.assignments_length_eq]
+
+theorem OpenStationaryBigCampaign.pay_goal_gt_nonGoal
+    {bits looseBits denom length slots margin cutoff horizon : ℕ}
+    (c : OpenStationaryBigCampaign interface bits looseBits
+      denom length slots margin cutoff horizon)
+    {index : c.family.Index} (hMem : index ∈ c.concealed.members)
+    {sGoal sMiss : (c.family.world index).State}
+    (hReachGoal : Reachable (c.family.world index) (c.family.start index) sGoal)
+    (hReachMiss : Reachable (c.family.world index) (c.family.start index) sMiss)
+    (hSat : (c.goals index).satisfied sGoal) (hNot : ¬ (c.goals index).satisfied sMiss) :
+    c.pay ((c.family.world index).percept sMiss) <
+      c.pay ((c.family.world index).percept sGoal) := by
+  rw [(c.payAligned index hMem sMiss hReachMiss).2 hNot,
+    (c.payAligned index hMem sGoal hReachGoal).1 hSat]
+  exact c.payGap
 
 theorem OpenStationaryBigCampaign.not_const_percept
     {bits looseBits denom length slots margin cutoff horizon : ℕ}

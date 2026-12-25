@@ -1259,6 +1259,26 @@ noncomputable def SlotCodeSpec.openStationaryBigCampaign
   beyondCoverEq := rfl
   beyondMembersEq := rfl
   assignmentsInMembers := fun _ _ _ => Finset.mem_univ _
+  assignmentsComplete := fun f _ => Finset.mem_toList.mpr (Finset.mem_univ f)
+  payLow := 0
+  payHigh := 1
+  payGap := by decide
+  payAligned := fun index _ state _ => by
+    constructor
+    · intro hSat
+      change spec.timeOf state = length ∧ spec.codeOf state = index at hSat
+      change spec.pay (if spec.timeOf state = length ∧ spec.codeOf state = index
+        then spec.hit else spec.quiet) = 1
+      rw [ite_eq_left hSat]
+      unfold SlotCodeSpec.pay
+      rw [spec.isHit_hit]; rfl
+    · intro hNot
+      change ¬ (spec.timeOf state = length ∧ spec.codeOf state = index) at hNot
+      change spec.pay (if spec.timeOf state = length ∧ spec.codeOf state = index
+        then spec.hit else spec.quiet) = 0
+      rw [ite_eq_right hNot]
+      unfold SlotCodeSpec.pay
+      rw [spec.isHit_quiet]; rfl
   gap :=
     { looser := hLooser
       monotone := fun _ _ _ hOrd hFit => hFit.mono hOrd
