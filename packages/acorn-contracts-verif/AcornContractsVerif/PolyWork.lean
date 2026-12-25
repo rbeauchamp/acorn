@@ -5352,11 +5352,16 @@ theorem parityCircuitCode_score {iface : PolyInterface} {Idx : Type}
 theorem circuitWork_sourceParity_classResourceGap {iface : PolyInterface} {Idx : Type}
     {read : PolyPercept iface → Idx → Bool} {k T : Nat} (hk : 1 ≤ k) (hT : 1 ≤ T)
     (ch : SourceParityChannelCue read k)
-    {maxBytes maxEnc maxDec maxMem : Nat} (hEnc : 1 ≤ maxEnc) (hDec : 1 ≤ maxDec) :
+    {maxBytes maxEnc maxDec maxMem : Nat} (hEnc : 1 ≤ maxEnc) (hDec : 1 ≤ maxDec)
+    (hFloor : iface.maxActions.word.toNat ≤ 2 * k) :
+    (∃ bounded : CostedPolyAgent iface,
+      WithinCostedPolyClass (circuitWorkClass iface Idx read)
+        ⟨maxBytes, maxEnc, maxDec, maxMem, 2 * k⟩ bounded) ∧
     ClassResourceGap (circuitWorkClass iface Idx read) (sourceParityStreamScore ch T)
       ⟨maxBytes, maxEnc, maxDec, maxMem, 2 * k⟩
       ⟨maxBytes, maxEnc, maxDec, maxMem, 2 * k + iface.maxActions.word.toNat + 1⟩ := by
-  refine ⟨⟨le_rfl, le_rfl, le_rfl, le_rfl,
+  refine ⟨⟨_, constLastCircuitCode_resourceBounded iface Idx read hEnc hDec hFloor⟩,
+    ⟨le_rfl, le_rfl, le_rfl, le_rfl,
       show 2 * k ≤ 2 * k + iface.maxActions.word.toNat + 1 by omega⟩,
     (parityCircuitCode ch).toCostedPolyAgent read,
     ⟨parityCircuitCode_resourceBounded hk ch hEnc hDec, parityCircuitCode ch, rfl⟩, ?_⟩
@@ -5376,14 +5381,19 @@ theorem circuitWork_sourceParity_classResourceGap {iface : PolyInterface} {Idx :
 theorem circuitWork_sourceParity_workDependent {iface : PolyInterface} {Idx : Type}
     {read : PolyPercept iface → Idx → Bool} {k T : Nat} (hk : 1 ≤ k) (hT : 1 ≤ T)
     (ch : SourceParityChannelCue read k)
-    {maxBytes maxEnc maxDec maxMem : Nat} (hEnc : 1 ≤ maxEnc) (hDec : 1 ≤ maxDec) :
+    {maxBytes maxEnc maxDec maxMem : Nat} (hEnc : 1 ≤ maxEnc) (hDec : 1 ≤ maxDec)
+    (hFloor : iface.maxActions.word.toNat ≤ 2 * k) :
+    (∃ bounded : CostedPolyAgent iface,
+      WithinCostedPolyClass (circuitWorkClass iface Idx read)
+        ⟨maxBytes, maxEnc, maxDec, maxMem, 2 * k⟩ bounded) ∧
     ∃ target : Nat, WorkDependent
       (fun work => ∀ costed : CostedPolyAgent iface,
         WithinCostedPolyClass (circuitWorkClass iface Idx read)
           ⟨maxBytes, maxEnc, maxDec, maxMem, work⟩ costed →
         sourceParityStreamScore ch T costed.agent < target)
       (2 * k) (2 * k + iface.maxActions.word.toNat + 1) :=
-  (circuitWork_sourceParity_classResourceGap hk hT ch hEnc hDec).workDependent Nat.lt_irrefl
+  let ⟨hInhab, hGap⟩ := circuitWork_sourceParity_classResourceGap hk hT ch hEnc hDec hFloor
+  ⟨hInhab, hGap.workDependent Nat.lt_irrefl⟩
 
 def nonAvailAllParityIface (k : Nat) : PolyInterface where
   maxActions := ⟨3, by decide⟩
@@ -5454,19 +5464,10 @@ theorem circuitWork_nonAvailAll_scalarMask_parity_family (k T : Nat) (hk : 2 ≤
         sourceParityStreamScore (nonAvailAllScalarMaskCue k) T costed.agent < target)
       (2 * k) (2 * k + 4) := by
   have hk1 : 1 ≤ k := Nat.le_trans (by decide) hk
-  have hGap := circuitWork_sourceParity_classResourceGap hk1 hT (nonAvailAllScalarMaskCue k)
-    (maxBytes := maxBytes) (maxMem := maxMem) hEnc hDec
-  have hInhab : WithinCostedPolyClass
-      (circuitWorkClass (nonAvailAllParityIface k) (Fin k)
-        (scalarMaskProbe (nonAvailAllParityIface k)))
-      ⟨maxBytes, maxEnc, maxDec, maxMem, 2 * k⟩
-      ((constLastCircuitCode (nonAvailAllParityIface k) (Fin k)).toCostedPolyAgent
-        (scalarMaskProbe (nonAvailAllParityIface k))) :=
-    constLastCircuitCode_resourceBounded (nonAvailAllParityIface k) (Fin k)
-      (scalarMaskProbe (nonAvailAllParityIface k)) hEnc hDec (by
-        change 3 ≤ 2 * k
-        omega)
-  exact ⟨fun _ => nonAvailAllActionMask_ne_all, ⟨_, hInhab⟩, hGap, hGap.workDependent Nat.lt_irrefl⟩
+  have ⟨hInhab, hGap⟩ := circuitWork_sourceParity_classResourceGap hk1 hT
+    (nonAvailAllScalarMaskCue k) (maxBytes := maxBytes) (maxMem := maxMem) hEnc hDec
+    (by change 3 ≤ 2 * k; omega)
+  exact ⟨fun _ => nonAvailAllActionMask_ne_all, hInhab, hGap, hGap.workDependent Nat.lt_irrefl⟩
 
 def maskParityIface (k : Nat) (hSmall : k + 2 < UInt64.size) : PolyInterface where
   maxActions := ⟨UInt64.ofNat (k + 2), by
@@ -5590,20 +5591,14 @@ theorem circuitWork_maskParity_family (k T : Nat) (hk : 2 ≤ k) (hT : 1 ≤ T)
         sourceParityStreamScore (maskParityCue k hSmall) T costed.agent < target)
       (2 * k) (3 * k + 3) := by
   have hk1 : 1 ≤ k := Nat.le_trans (by decide) hk
-  have hGap := circuitWork_sourceParity_classResourceGap hk1 hT (maskParityCue k hSmall)
+  have ⟨hInhab, hGap⟩ := circuitWork_sourceParity_classResourceGap hk1 hT (maskParityCue k hSmall)
     (maxBytes := maxBytes) (maxMem := maxMem) hEnc hDec
+    (by rw [maskParityIface_actions_eq]; omega)
   have hActs : 2 * k + (maskParityIface k hSmall).maxActions.word.toNat + 1 = 3 * k + 3 := by
     rw [maskParityIface_actions_eq]
     omega
   rw [hActs] at hGap
-  have hInhab : WithinCostedPolyClass
-      (circuitWorkClass (maskParityIface k hSmall) Empty (fun _ idx => idx.elim))
-      ⟨maxBytes, maxEnc, maxDec, maxMem, 2 * k⟩
-      ((constLastCircuitCode (maskParityIface k hSmall) Empty).toCostedPolyAgent
-        (fun _ idx => idx.elim)) :=
-    constLastCircuitCode_resourceBounded (maskParityIface k hSmall) Empty (fun _ idx => idx.elim)
-      hEnc hDec (by rw [maskParityIface_actions_eq]; omega)
-  exact ⟨⟨_, hInhab⟩, hGap, hGap.workDependent Nat.lt_irrefl⟩
+  exact ⟨hInhab, hGap, hGap.workDependent Nat.lt_irrefl⟩
 
 def parityChannelToSource {iface : PolyInterface} {Idx : Type}
     {read : PolyPercept iface → Idx → Bool} {k : Nat}
@@ -5673,21 +5668,13 @@ theorem circuitWork_vs_queryWork_leaf_separation (k T : Nat) (hk : 1 ≤ k) (hT 
       parityStreamScore (two := parityIface_two k) ch T := by
     funext agent
     rfl
-  have hGap := circuitWork_sourceParity_classResourceGap hk hT sch
+  have ⟨hInhab, hGap⟩ := circuitWork_sourceParity_classResourceGap hk hT sch
     (maxBytes := maxBytes) (maxMem := maxMem) hEnc hDec
+    (by change 2 ≤ 2 * k; omega)
   rw [hScoreEq] at hGap
   have hNoGap := queryWork_no_classResourceGap_from_k (two := parityIface_two k) ch (T := T)
     (maxBytes := maxBytes) (maxMem := maxMem) (tightWork := 2 * k) (looseWork := 2 * k + 3)
     (by omega) hEnc hDec
-  have hInhab : WithinCostedPolyClass
-      (circuitWorkClass (parityIface k) (Fin k) (scalarMaskProbe (parityIface k)))
-      ⟨maxBytes, maxEnc, maxDec, maxMem, 2 * k⟩
-      ((constLastCircuitCode (parityIface k) (Fin k)).toCostedPolyAgent
-        (scalarMaskProbe (parityIface k))) :=
-    constLastCircuitCode_resourceBounded (parityIface k) (Fin k)
-      (scalarMaskProbe (parityIface k)) hEnc hDec (by
-        change 2 ≤ 2 * k
-        omega)
-  exact ⟨⟨_, hInhab⟩, hGap, hNoGap⟩
+  exact ⟨hInhab, hGap, hNoGap⟩
 
 end AcornVerif.PolyWork
