@@ -1223,6 +1223,8 @@ noncomputable def SlotCodeSpec.openStationaryBigCampaign
     (hDen : 2 ≤ denom) (hWide : denom ≤ N)
     (hSlots : bits + margin ≤ slots)
     (hLooser : bits ≤ looseBits)
+    (hHorizon : 2 * (slots + 1) * (length + 1) ≤ 2 ^ bits)
+    (hOneSlotMem : MemoryWithin (spec.oneSlotLearner slots) bits)
     (hLooseMem : MemoryWithin (spec.looseAgent slots) looseBits)
     (learner : Kernel.Agent interface)
     (hLearnerMem : MemoryWithin learner bits)
@@ -1241,6 +1243,8 @@ noncomputable def SlotCodeSpec.openStationaryBigCampaign
   assignments := SlotCodeSpec.allAssignments N slots
   assignmentsDistinct := SlotCodeSpec.allAssignments_nodup N slots
   cutoffPos := Nat.succ_pos length
+  twoCycles := le_rfl
+  horizonFitsBits := hHorizon
   concealed := spec.smallShareConcealed denom hDen hWide
   beyond :=
     { reference := spec.refWorld
@@ -1303,6 +1307,9 @@ noncomputable def SlotCodeSpec.openStationaryBigCampaign
         exact lt_of_le_of_lt
           (spec.freezes_after_slot0_classStreamSum_from_slot1_le slots rival hFroz)
           hLearnerBeats }
+  frozenBeatsExperienceFree :=
+    ⟨spec.oneSlotLearner slots, hOneSlotMem, spec.oneSlotLearner_freezes_after_slot0 slots,
+      fun rival hFree => spec.oneSlotLearner_beats_experienceFree_after_slot0 slots rival hFree⟩
 
 theorem SlotCodeSpec.openStationaryBigCampaign_inhabited
     {interface : Interface} {length N : Nat} (spec : SlotCodeSpec interface length N)
@@ -1310,6 +1317,8 @@ theorem SlotCodeSpec.openStationaryBigCampaign_inhabited
     (hDen : 2 ≤ denom) (hWide : denom ≤ N)
     (hSlots : bits + margin ≤ slots)
     (hLooser : bits ≤ looseBits)
+    (hHorizon : 2 * (slots + 1) * (length + 1) ≤ 2 ^ bits)
+    (hOneSlotMem : MemoryWithin (spec.oneSlotLearner slots) bits)
     (hLooseMem : MemoryWithin (spec.looseAgent slots) looseBits)
     (learner : Kernel.Agent interface)
     (hLearnerMem : MemoryWithin learner bits)
@@ -1322,7 +1331,7 @@ theorem SlotCodeSpec.openStationaryBigCampaign_inhabited
       denom length slots margin (length + 1)
       (2 * (slots + 1) * (length + 1))) :=
   ⟨spec.openStationaryBigCampaign bits looseBits denom slots margin hDen hWide hSlots hLooser
-    hLooseMem learner hLearnerMem hLearnerBeats⟩
+    hHorizon hOneSlotMem hLooseMem learner hLearnerMem hLearnerBeats⟩
 
 theorem SlotCodeSpec.openStationaryBigCampaign_gap_and_neverFinished
     {interface : Interface} {length N : Nat} (spec : SlotCodeSpec interface length N)
@@ -1330,6 +1339,8 @@ theorem SlotCodeSpec.openStationaryBigCampaign_gap_and_neverFinished
     (hDen : 2 ≤ denom) (hWide : denom ≤ N)
     (hSlots : bits + margin ≤ slots)
     (hLooser : bits ≤ looseBits)
+    (hHorizon : 2 * (slots + 1) * (length + 1) ≤ 2 ^ bits)
+    (hOneSlotMem : MemoryWithin (spec.oneSlotLearner slots) bits)
     (hLooseMem : MemoryWithin (spec.looseAgent slots) looseBits)
     (learner : Kernel.Agent interface)
     (hLearnerMem : MemoryWithin learner bits)
@@ -1350,7 +1361,7 @@ theorem SlotCodeSpec.openStationaryBigCampaign_gap_and_neverFinished
         (2 * (slots + 1) * (length + 1)))
       bits (length + 1) (2 * (slots + 1) * (length + 1)) := by
   let c := spec.openStationaryBigCampaign bits looseBits denom slots margin hDen hWide hSlots
-    hLooser hLooseMem learner hLearnerMem hLearnerBeats
+    hLooser hHorizon hOneSlotMem hLooseMem learner hLearnerMem hLearnerBeats
   exact ⟨c.gap, c.neverFinished⟩
 
 noncomputable def tenDoor_openStationaryBigCampaign (bits : Nat) (hb : 10 ≤ bits) :
@@ -1358,6 +1369,11 @@ noncomputable def tenDoor_openStationaryBigCampaign (bits : Nat) (hb : 10 ≤ bi
       defaultShareDenom 1 (bits + 1) 1 2 (2 * (bits + 1 + 1) * (1 + 1)) :=
   tenDoorSlotSpec.openStationaryBigCampaign bits (bits + (bits + 1 + 1))
     defaultShareDenom (bits + 1) 1 (by decide) (by decide) le_rfl (Nat.le_add_right _ _)
+    (le_trans (Nat.mul_le_mul_right _ (Nat.mul_le_mul_right _ (by decide : 2 ≤ 8)))
+      (tenDoor_twoSlot_clock_le_two_pow bits hb))
+    (tenDoorSlotSpec.oneSlotLearner_memoryWithin (bits + 1) bits
+      (le_trans (Nat.mul_le_mul_right _ (Nat.mul_le_mul_right _ (by decide : 4 ≤ 8)))
+        (tenDoor_twoSlot_clock_le_two_pow bits hb)))
     (tenDoorSlotSpec.looseAgent_memoryWithin (bits + 1) bits
       (le_trans (Nat.mul_le_mul_right _ (Nat.mul_le_mul_right _ (by decide : 2 ≤ 8)))
         (tenDoor_twoSlot_clock_le_two_pow bits hb)))
@@ -1519,6 +1535,25 @@ noncomputable def codeDoors_openBigScalingFamily :
         exact Nat.le_trans (by decide : 10 ≤ 2 ^ 4) h16)
       (scalingSlotsBits_bounds bits hb).2.2.1
       (Nat.le_add_right _ _)
+      (by
+        have hL := (scalingLengthBits_bounds bits hb).2.2.2
+        have hS := (scalingSlotsBits_bounds bits hb).2.2.2
+        have hQ := quad_le_two_pow bits hb
+        have hLe : 2 * (scalingSlotsBits bits + 1) * (scalingLengthBits bits + 1) ≤
+            4 * (bits + 3) * (bits + 5) :=
+          Nat.mul_le_mul (Nat.mul_le_mul (by decide) (Nat.succ_le_succ hS)) (Nat.succ_le_succ hL)
+        exact le_trans hLe hQ)
+      ((codeDoorSlotSpec (scalingLengthBits bits)
+          (scalingLengthBits_bounds bits hb).1).oneSlotLearner_memoryWithin
+        (scalingSlotsBits bits) bits
+        (by
+          have hL := (scalingLengthBits_bounds bits hb).2.2.2
+          have hS := (scalingSlotsBits_bounds bits hb).2.2.2
+          have hQ := quad_le_two_pow bits hb
+          have hLe : 4 * (scalingSlotsBits bits + 1) * (scalingLengthBits bits + 1) ≤
+              4 * (bits + 3) * (bits + 5) :=
+            Nat.mul_le_mul (Nat.mul_le_mul_left 4 (Nat.succ_le_succ hS)) (Nat.succ_le_succ hL)
+          exact le_trans hLe hQ))
       ((codeDoorSlotSpec (scalingLengthBits bits)
           (scalingLengthBits_bounds bits hb).1).looseAgent_memoryWithin
         (scalingSlotsBits bits) bits

@@ -873,6 +873,68 @@ theorem classStreamSum_campaign_singleton (family : WorldClass interface) (lengt
   unfold classStreamSum
   exact (congrArg List.sum List.map_singleton).trans List.sum_singleton
 
+theorem experienceFree_simulated {bits horizon : ℕ} (hPos : 0 < horizon)
+    (hFit : horizon ≤ 2 ^ bits) (free : Agent interface) (hFree : ExperienceFree free) :
+    ∃ sim : Agent interface, MemoryWithin sim bits ∧ ExperienceFree sim ∧
+      ∀ (world : World interface) (start : world.State) (t : ℕ), t ≤ horizon →
+        stateAt world sim start t = stateAt world free start t := by
+  obtain ⟨advance, law⟩ := hFree
+  let next : Fin horizon → Fin horizon := fun k => ⟨min (k.val + 1) (horizon - 1), by omega⟩
+  let sim : Agent interface :=
+    { Memory := Fin horizon
+      initial := ⟨0, hPos⟩
+      act := fun k p => ((free.act (advanced advance free.initial k.val) p).1, next k) }
+  have hLoop : ∀ (world : World interface) (start : world.State) (t : ℕ),
+      (t ≤ horizon → (loop world sim start t).1 = (loop world free start t).1) ∧
+      (t < horizon → (loop world sim start t).2.val = t) ∧
+      (loop world free start t).2 = advanced advance free.initial t := by
+    intro world start t
+    induction t with
+    | zero => exact ⟨fun _ => rfl, fun _ => rfl, rfl⟩
+    | succ t ih =>
+      obtain ⟨hS, hM, hF⟩ := ih
+      refine ⟨?_, ?_, ?_⟩
+      · intro hLe
+        have hLt : t < horizon := Nat.lt_of_succ_le hLe
+        have hSt := hS (Nat.le_of_lt hLt)
+        have hMt := hM hLt
+        change world.step (loop world sim start t).1
+            (free.act (advanced advance free.initial (loop world sim start t).2.val)
+              (world.percept (loop world sim start t).1)).1 =
+          world.step (loop world free start t).1
+            (free.act (loop world free start t).2 (world.percept (loop world free start t).1)).1
+        rw [hSt, hMt, hF]
+      · intro hLt
+        have hMt := hM (Nat.lt_of_succ_lt hLt)
+        change min ((loop world sim start t).2.val + 1) (horizon - 1) = t + 1
+        rw [hMt]
+        omega
+      · change (free.act (loop world free start t).2
+            (world.percept (loop world free start t).1)).2 =
+          advance (advanced advance free.initial t)
+        rw [hF]
+        exact law _ _
+  refine ⟨sim, ⟨⟨Fin.castLE hFit, Fin.castLE_injective hFit⟩⟩, ⟨next, fun _ _ => rfl⟩, ?_⟩
+  intro world start t hLe
+  exact (hLoop world start t).1 hLe
+
+theorem experienceFree_simulated_classStreamSum {bits horizon : ℕ} (hPos : 0 < horizon)
+    (hFit : horizon ≤ 2 ^ bits) (family : WorldClass interface) (members : List family.Index)
+    (pay : Percept interface → ℚ) (free : Agent interface) (hFree : ExperienceFree free) :
+    ∃ sim : Agent interface, MemoryWithin sim bits ∧ ExperienceFree sim ∧
+      ∀ fromStep toStep : ℕ, toStep ≤ horizon →
+        classStreamSum family members pay sim fromStep toStep =
+          classStreamSum family members pay free fromStep toStep := by
+  obtain ⟨sim, hMem, hSimFree, hState⟩ := experienceFree_simulated hPos hFit free hFree
+  refine ⟨sim, hMem, hSimFree, fun fromStep toStep hTo => ?_⟩
+  unfold classStreamSum
+  exact congrArg List.sum (List.map_congr_left fun member _ => by
+    unfold worldStreamSum perceptAt
+    exact congrArg List.sum (List.map_congr_left fun offset hOff => by
+      have hLt : offset < toStep - fromStep := List.mem_range.mp hOff
+      exact congrArg (fun st => pay ((family.world member).percept st))
+        (hState (family.world member) (family.start member) (fromStep + offset) (by omega))))
+
 structure OpenStationaryBigCampaign (interface : Interface)
     (bits looseBits denom length slots margin cutoff horizon : ℕ) where
   family : WorldClass interface
@@ -882,6 +944,8 @@ structure OpenStationaryBigCampaign (interface : Interface)
   assignments : List (Fin (slots + 1) → family.Index)
   assignmentsDistinct : assignments.Nodup
   cutoffPos : 0 < cutoff
+  twoCycles : 2 * (slots + 1) * (length + 1) ≤ horizon
+  horizonFitsBits : horizon ≤ 2 ^ bits
   concealed : SmallShareConcealedClass family goals length cover denom
   beyond : FeasibleBeyondCapacity family goals length slots bits margin
   beyondCoverEq : beyond.cover = cover
@@ -905,6 +969,12 @@ structure OpenStationaryBigCampaign (interface : Interface)
     (fun startStep agent =>
       classStreamSum (campaignClass family length slots) assignments pay agent startStep horizon)
     bits cutoff horizon
+  frozenBeatsExperienceFree : ∃ frozen : Agent interface,
+    MemoryWithin frozen bits ∧
+    FreezesOnClass (campaignClass family length slots) frozen cutoff ∧
+    ∀ rival : Agent interface, ExperienceFree rival →
+      classStreamSum (campaignClass family length slots) assignments pay rival cutoff horizon <
+        classStreamSum (campaignClass family length slots) assignments pay frozen cutoff horizon
 
 theorem OpenStationaryBigCampaign.bits_pos
     {bits looseBits denom length slots margin cutoff horizon : ℕ}
@@ -977,6 +1047,208 @@ theorem OpenStationaryBigCampaign.pay_goal_gt_nonGoal
   rw [(c.payAligned index hMem sMiss hReachMiss).2 hNot,
     (c.payAligned index hMem sGoal hReachGoal).1 hSat]
   exact c.payGap
+
+theorem OpenStationaryBigCampaign.length_pos
+    {bits looseBits denom length slots margin cutoff horizon : ℕ}
+    (c : OpenStationaryBigCampaign interface bits looseBits
+      denom length slots margin cutoff horizon) : 1 ≤ length := by
+  obtain ⟨index, _⟩ := Finset.card_pos.mp c.concealed.smallShare.2.1
+  obtain ⟨_, time, hPos, hLe, _⟩ := c.concealed.feasible index
+  exact Nat.le_trans hPos hLe
+
+theorem OpenStationaryBigCampaign.horizon_pos
+    {bits looseBits denom length slots margin cutoff horizon : ℕ}
+    (c : OpenStationaryBigCampaign interface bits looseBits
+      denom length slots margin cutoff horizon) : 0 < horizon := by
+  have hPos : 0 < 2 * (slots + 1) * (length + 1) :=
+    Nat.mul_pos (Nat.mul_pos (by decide) (Nat.succ_pos slots)) (Nat.succ_pos length)
+  exact Nat.lt_of_lt_of_le hPos c.twoCycles
+
+theorem OpenStationaryBigCampaign.gap_beats_experienceFree
+    {bits looseBits denom length slots margin cutoff horizon : ℕ}
+    (c : OpenStationaryBigCampaign interface bits looseBits
+      denom length slots margin cutoff horizon) :
+    ∃ loose : Agent interface,
+      MemoryWithin loose looseBits ∧
+      ¬ ExperienceFree loose ∧
+      (∀ bounded : Agent interface, MemoryWithin bounded bits →
+        classStreamSum (campaignClass c.family length slots) c.assignments c.pay bounded 0
+            horizon <
+          classStreamSum (campaignClass c.family length slots) c.assignments c.pay loose 0
+            horizon) ∧
+      (∀ free : Agent interface, ExperienceFree free →
+        classStreamSum (campaignClass c.family length slots) c.assignments c.pay free 0
+            horizon <
+          classStreamSum (campaignClass c.family length slots) c.assignments c.pay loose 0
+            horizon) := by
+  obtain ⟨loose, hLooseMem, hBeats⟩ := c.gap.strictlyBetter
+  have hBeatsFree : ∀ free : Agent interface, ExperienceFree free →
+      classStreamSum (campaignClass c.family length slots) c.assignments c.pay free 0 horizon <
+        classStreamSum (campaignClass c.family length slots) c.assignments c.pay loose 0
+          horizon := by
+    intro free hFree
+    obtain ⟨sim, hSimMem, _, hEq⟩ := experienceFree_simulated_classStreamSum c.horizon_pos
+      c.horizonFitsBits (campaignClass c.family length slots) c.assignments c.pay free hFree
+    rw [← hEq 0 horizon le_rfl]
+    exact hBeats sim hSimMem
+  refine ⟨loose, hLooseMem, ?_, hBeats, hBeatsFree⟩
+  intro hLooseFree
+  exact lt_irrefl _ (hBeatsFree loose hLooseFree)
+
+theorem OpenStationaryBigCampaign.two_le_cutoff
+    {bits looseBits denom length slots margin cutoff horizon : ℕ}
+    (c : OpenStationaryBigCampaign interface bits looseBits
+      denom length slots margin cutoff horizon) : 2 ≤ cutoff := by
+  by_contra hLt
+  have hOne : cutoff = 1 := by
+    have hPos := c.cutoffPos
+    omega
+  subst hOne
+  obtain ⟨frozen, _, hFroz, hBeats⟩ := c.frozenBeatsExperienceFree
+  let p0 : Percept interface := c.concealed.reference.percept c.concealed.origin
+  let a0 : Act interface := (frozen.act frozen.initial p0).1
+  let m1 : frozen.Memory := (frozen.act frozen.initial p0).2
+  have hPer0 : ∀ index : c.family.Index,
+      (c.family.world index).percept (c.family.start index) = p0 := by
+    intro index
+    exact c.concealed.conceals index (fun _ => a0) 0 (fun earlier h1 h0 => by omega)
+  have hCampPer0 : ∀ assignment : Fin (slots + 1) → c.family.Index,
+      (campaign c.family length slots assignment).percept
+        (campaignStart c.family length slots assignment) = p0 :=
+    fun assignment => hPer0 (assignment 0)
+  have hMem1 : ∀ assignment : Fin (slots + 1) → c.family.Index,
+      memoryAt (campaign c.family length slots assignment) frozen
+        (campaignStart c.family length slots assignment) 1 = m1 := by
+    intro assignment
+    change (frozen.act frozen.initial
+      ((campaign c.family length slots assignment).percept
+        (campaignStart c.family length slots assignment))).2 = m1
+    rw [hCampPer0 assignment]
+  obtain ⟨witness, _, _⟩ := List.exists_cons_of_ne_nil c.assignments_nonempty
+  have hFrozM1 : FreezesFrom frozen m1 := by
+    have hW : FreezesFrom frozen (memoryAt (campaign c.family length slots witness) frozen
+        (campaignStart c.family length slots witness) 1) := hFroz witness
+    rwa [hMem1 witness] at hW
+  obtain ⟨advance, law⟩ := hFrozM1
+  let shadow : Agent interface :=
+    { Memory := ℕ
+      initial := 0
+      act := fun step percept =>
+        if step = 0 then (a0, 1)
+        else ((frozen.act (advanced advance m1 (step - 1)) percept).1, step + 1) }
+  have hShadowFree : ExperienceFree shadow :=
+    ⟨Nat.succ, fun step _ => by cases step <;> rfl⟩
+  have hLoop : ∀ (assignment : Fin (slots + 1) → c.family.Index) (t : ℕ),
+      let w := campaign c.family length slots assignment
+      let s0 := campaignStart c.family length slots assignment
+      (loop w shadow s0 t).1 = (loop w frozen s0 t).1 ∧
+      (loop w shadow s0 t).2 = t ∧
+      (∀ k, t = k + 1 → (loop w frozen s0 t).2 = advanced advance m1 k) := by
+    intro assignment t
+    induction t with
+    | zero => exact ⟨rfl, rfl, fun k hk => Nat.noConfusion hk⟩
+    | succ t ih =>
+      obtain ⟨hS, hM, hF⟩ := ih
+      cases t with
+      | zero =>
+        change (campaign c.family length slots assignment).step
+            (campaignStart c.family length slots assignment) a0 =
+          (campaign c.family length slots assignment).step
+            (campaignStart c.family length slots assignment)
+            (frozen.act frozen.initial
+              ((campaign c.family length slots assignment).percept
+                (campaignStart c.family length slots assignment))).1 ∧
+          (1 : ℕ) = 1 ∧
+          ∀ k, (1 : ℕ) = k + 1 →
+            (frozen.act frozen.initial
+              ((campaign c.family length slots assignment).percept
+                (campaignStart c.family length slots assignment))).2 = advanced advance m1 k
+        rw [hCampPer0 assignment]
+        exact ⟨rfl, rfl, fun k hk => by cases Nat.succ.inj hk; rfl⟩
+      | succ k =>
+        have hFk : (loop (campaign c.family length slots assignment) frozen
+            (campaignStart c.family length slots assignment) (k + 1)).2 =
+            advanced advance m1 k := hF k rfl
+        refine ⟨?_, ?_, ?_⟩
+        · change (campaign c.family length slots assignment).step
+              (loop (campaign c.family length slots assignment) shadow
+                (campaignStart c.family length slots assignment) (k + 1)).1
+              (shadow.act
+                (loop (campaign c.family length slots assignment) shadow
+                  (campaignStart c.family length slots assignment) (k + 1)).2
+                ((campaign c.family length slots assignment).percept
+                  (loop (campaign c.family length slots assignment) shadow
+                    (campaignStart c.family length slots assignment) (k + 1)).1)).1 =
+            (campaign c.family length slots assignment).step
+              (loop (campaign c.family length slots assignment) frozen
+                (campaignStart c.family length slots assignment) (k + 1)).1
+              (frozen.act
+                (loop (campaign c.family length slots assignment) frozen
+                  (campaignStart c.family length slots assignment) (k + 1)).2
+                ((campaign c.family length slots assignment).percept
+                  (loop (campaign c.family length slots assignment) frozen
+                    (campaignStart c.family length slots assignment) (k + 1)).1)).1
+          rw [hS, hM, hFk]
+          rfl
+        · change (shadow.act
+              (loop (campaign c.family length slots assignment) shadow
+                (campaignStart c.family length slots assignment) (k + 1)).2
+              ((campaign c.family length slots assignment).percept
+                (loop (campaign c.family length slots assignment) shadow
+                  (campaignStart c.family length slots assignment) (k + 1)).1)).2 = k + 2
+          rw [hM]
+          rfl
+        · intro k' hk'
+          cases Nat.succ.inj hk'
+          change (frozen.act
+              (loop (campaign c.family length slots assignment) frozen
+                (campaignStart c.family length slots assignment) (k + 1)).2
+              ((campaign c.family length slots assignment).percept
+                (loop (campaign c.family length slots assignment) frozen
+                  (campaignStart c.family length slots assignment) (k + 1)).1)).2 =
+            advance (advanced advance m1 k)
+          rw [hFk]
+          exact law k _
+  have hSame : classStreamSum (campaignClass c.family length slots) c.assignments c.pay shadow 1
+      horizon =
+    classStreamSum (campaignClass c.family length slots) c.assignments c.pay frozen 1 horizon := by
+    unfold classStreamSum
+    exact congrArg List.sum (List.map_congr_left fun assignment _ => by
+      unfold worldStreamSum perceptAt stateAt
+      exact congrArg List.sum (List.map_congr_left fun offset _ =>
+        congrArg (fun st => c.pay ((campaign c.family length slots assignment).percept st))
+          (hLoop assignment (1 + offset)).1))
+  have hLt := hBeats shadow hShadowFree
+  rw [hSame] at hLt
+  exact lt_irrefl _ hLt
+
+theorem OpenStationaryBigCampaign.three_way_post_cutoff_separation
+    {bits looseBits denom length slots margin cutoff horizon : ℕ}
+    (c : OpenStationaryBigCampaign interface bits looseBits
+      denom length slots margin cutoff horizon) :
+    ∃ (frozen learner : Agent interface),
+      MemoryWithin frozen bits ∧
+      FreezesOnClass (campaignClass c.family length slots) frozen cutoff ∧
+      MemoryWithin learner bits ∧
+      ¬ FreezesOnClass (campaignClass c.family length slots) learner cutoff ∧
+      ¬ ExperienceFree learner ∧
+      (∀ rival : Agent interface, ExperienceFree rival →
+        classStreamSum (campaignClass c.family length slots) c.assignments c.pay rival cutoff
+            horizon <
+          classStreamSum (campaignClass c.family length slots) c.assignments c.pay frozen cutoff
+            horizon) ∧
+      classStreamSum (campaignClass c.family length slots) c.assignments c.pay frozen cutoff
+          horizon <
+        classStreamSum (campaignClass c.family length slots) c.assignments c.pay learner cutoff
+          horizon := by
+  obtain ⟨frozen, hFrozMem, hFroz, hFrozBeats⟩ := c.frozenBeatsExperienceFree
+  obtain ⟨learner, hLearnMem, hLearnBeats⟩ := c.neverFinished.continuing
+  have hNotFroz : ¬ FreezesOnClass (campaignClass c.family length slots) learner cutoff :=
+    fun hLF => lt_irrefl _ (hLearnBeats learner hLearnMem hLF)
+  have hNotFree : ¬ ExperienceFree learner :=
+    fun hLE => hNotFroz (hLE.freezesOnClass _ cutoff)
+  exact ⟨frozen, learner, hFrozMem, hFroz, hLearnMem, hNotFroz, hNotFree, hFrozBeats,
+    hLearnBeats frozen hFrozMem hFroz⟩
 
 theorem OpenStationaryBigCampaign.not_const_percept
     {bits looseBits denom length slots margin cutoff horizon : ℕ}
@@ -1295,6 +1567,37 @@ theorem OpenBigScalingFamily.learner_not_freezes_at {minBits denom margin : ℕ}
             learner (fam.cutoff bits) ∧
         ¬ ExperienceFree learner :=
   (fam.campaignAt bits h).learner_not_freezes
+
+theorem OpenBigScalingFamily.gap_beats_experienceFree_at {minBits denom margin : ℕ}
+    (fam : OpenBigScalingFamily interface minBits denom margin)
+    (bits : ℕ) (h : minBits ≤ bits) :
+    ∃ loose : Agent interface,
+      MemoryWithin loose (fam.looseBits bits) ∧
+      ¬ ExperienceFree loose ∧
+      (∀ bounded : Agent interface, MemoryWithin bounded bits →
+        classStreamSum
+            (campaignClass (fam.campaignAt bits h).family (fam.length bits) (fam.slots bits))
+            (fam.campaignAt bits h).assignments (fam.campaignAt bits h).pay bounded 0
+            (fam.horizon bits) <
+          classStreamSum
+            (campaignClass (fam.campaignAt bits h).family (fam.length bits) (fam.slots bits))
+            (fam.campaignAt bits h).assignments (fam.campaignAt bits h).pay loose 0
+            (fam.horizon bits)) ∧
+      (∀ free : Agent interface, ExperienceFree free →
+        classStreamSum
+            (campaignClass (fam.campaignAt bits h).family (fam.length bits) (fam.slots bits))
+            (fam.campaignAt bits h).assignments (fam.campaignAt bits h).pay free 0
+            (fam.horizon bits) <
+          classStreamSum
+            (campaignClass (fam.campaignAt bits h).family (fam.length bits) (fam.slots bits))
+            (fam.campaignAt bits h).assignments (fam.campaignAt bits h).pay loose 0
+            (fam.horizon bits)) :=
+  (fam.campaignAt bits h).gap_beats_experienceFree
+
+theorem OpenBigScalingFamily.two_le_cutoff_at {minBits denom margin : ℕ}
+    (fam : OpenBigScalingFamily interface minBits denom margin)
+    (bits : ℕ) (h : minBits ≤ bits) : 2 ≤ fam.cutoff bits :=
+  (fam.campaignAt bits h).two_le_cutoff
 
 abbrev hitCodeWorld (quiet hit : Percept interface) (width : ℕ) (target : Fin (2 ^ width)) :
     World interface where
