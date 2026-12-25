@@ -1,6 +1,7 @@
 module
 
 import AcornTools.AxiomPins.Core
+import AcornContractsVerif.Capacity
 import AcornContractsVerif.Comparators
 import AcornContractsVerif.CompositionLaws
 import AcornContractsVerif.Concealment
@@ -26,6 +27,7 @@ import AcornVerif.GridPerceivingVisits
 import AcornVerif.SemanticsRefutations
 import AcornVerif.Intent.MissionTheorem
 import AcornVerif.R2A2CapPolyWork
+import AcornVerif.V2.AgentV2CapacityCampaign
 
 public meta section
 
@@ -706,8 +708,139 @@ private def pinsPolyWorkD4 : Array (Lean.Name × Array Lean.Name) := #[
     #[`propext, `Classical.choice, `Quot.sound])
 ]
 
+private def pinsOpenCapacity : Array (Lean.Name × Array Lean.Name) := #[
+  (`AcornVerif.Kernel.MemoryWithin.mono,
+    #[]),
+  (`AcornVerif.Kernel.constActionAgent_memoryWithin,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.Kernel.constActionAgent_experienceFree,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.Kernel.worldStreamSum_eq_of_const_pay,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.Kernel.classStreamSum_campaign_singleton,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.Kernel.experienceFree_simulated,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.Kernel.experienceFree_simulated_classStreamSum,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.Kernel.OpenStationaryBigCampaign.bits_pos,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.Kernel.OpenStationaryBigCampaign.bits_lt_looseBits,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.Kernel.OpenStationaryBigCampaign.assignments_nonempty,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.Kernel.OpenStationaryBigCampaign.assignments_length_eq,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.Kernel.OpenStationaryBigCampaign.beyond_lt_assignments_length,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.Kernel.OpenStationaryBigCampaign.pay_goal_gt_nonGoal,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.Kernel.OpenStationaryBigCampaign.length_pos,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.Kernel.OpenStationaryBigCampaign.horizon_pos,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.Kernel.OpenStationaryBigCampaign.gap_beats_experienceFree,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.Kernel.OpenStationaryBigCampaign.two_le_cutoff,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.Kernel.OpenStationaryBigCampaign.three_way_post_cutoff_separation,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.Kernel.OpenStationaryBigCampaign.not_const_percept,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.Kernel.OpenStationaryBigCampaign.not_const_pay,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.Kernel.OpenStationaryBigCampaign.capacityDependent,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.Kernel.OpenStationaryBigCampaign.noShortcut,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.Kernel.OpenStationaryBigCampaign.learner_not_freezes,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.Kernel.OpenStationaryBigCampaign.defeats_withinResourceBudget,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.Kernel.StateTraceEquiv.worldStreamSum_eq,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.Kernel.StateTraceEquiv.classStreamSum_eq,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.Kernel.canonicalMemoryArch_admits,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.Kernel.OpenStationaryBigCampaign.toCanonicalStationaryBigCampaign_inhabited,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.Kernel.OpenBigScalingFamily.vanishingShare_along,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.Kernel.OpenBigScalingFamily.capacityDependent_at,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.Kernel.OpenBigScalingFamily.unsolved_at,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.Kernel.OpenBigScalingFamily.learner_not_freezes_at,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.Kernel.OpenBigScalingFamily.gap_beats_experienceFree_at,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.Kernel.OpenBigScalingFamily.two_le_cutoff_at,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.Kernel.hitCodeWorld_path,
+    #[`propext]),
+  (`AcornVerif.Kernel.hitCodeDoors_conceals,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.Kernel.hitCodeDoors_covered,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.Kernel.hitCodeDoors_feasible,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.Kernel.hitCodeDoors_distinct,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.Kernel.riggedDelayedHitAgent_memoryWithin,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.Kernel.riggedDelayedHitAgent_not_freezes,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.Kernel.riggedFourStateZeroAgent_memoryWithin_two,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.Kernel.riggedFourStateZeroAgent_not_memoryWithin_one,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.Kernel.closedEnum_stationaryBigCampaign_refutes_open,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.V2.AgentV2CapacityMemory.SlotCodeSpec.openStationaryBigCampaign_inhabited,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.V2.AgentV2CapacityMemory.SlotCodeSpec ++
+      `openStationaryBigCampaign_gap_and_neverFinished,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.V2.AgentV2CapacityMemory.tenDoor_openStationaryBigCampaign_inhabited,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.V2.AgentV2CapacityMemory.tenDoor_v2Bits_openStationaryBigCampaign_inhabited,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.V2.AgentV2CapacityMemory.tenDoor_canonicalStationaryBigCampaign_inhabited,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.V2.AgentV2CapacityMemory.tenDoor_open_gap_and_neverFinished,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.V2.AgentV2CapacityMemory.tenDoor_open_capacityDependent,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.V2.AgentV2CapacityMemory.tenDoor_open_frozen_beats_experienceFree,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.V2.AgentV2CapacityMemory.v2TenDoorKernelAgent_lt_openTenDoor_loose,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.V2.AgentV2CapacityMemory.scalingLengthBits_bounds,
+    #[`propext]),
+  (`AcornVerif.V2.AgentV2CapacityMemory.scalingSlotsBits_bounds,
+    #[`propext]),
+  (`AcornVerif.V2.AgentV2CapacityMemory.scalingBits_wide,
+    #[`propext]),
+  (`AcornVerif.V2.AgentV2CapacityMemory.codeDoors_openBigScalingFamily_inhabited,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.V2.AgentV2CapacityMemory.codeDoors_openBigScalingFamily_vanishingShare,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.V2.AgentV2CapacityMemory.codeDoors_open_gap_and_neverFinished,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.V2.AgentV2CapacityMemory.codeDoors_open_frozen_beats_experienceFree,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.V2.AgentV2CapacityMemory.v2TenDoorKernelAgent_lt_openCodeDoors_loose,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.V2.AgentV2CapacityMemory.tenDoorKernelInterface_closedEnum_refutes_open,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.V2.AgentV2CapacityMemory.allAssignments_closedEnum_gap_refutes_open,
+    #[`propext, `Classical.choice, `Quot.sound])
+]
+
 def pins : Array (Lean.Name × Array Lean.Name) :=
-  pins01 ++ pinsOnceOnly ++ pinsSemantics286 ++ pinsR2A2CapPolyWork ++ pinsPolyWorkD4
+  pins01 ++ pinsOnceOnly ++ pinsSemantics286 ++ pinsR2A2CapPolyWork ++ pinsPolyWorkD4 ++
+    pinsOpenCapacity
 
 run_cmd AcornTools.AxiomPins.verifyPins pins
 
