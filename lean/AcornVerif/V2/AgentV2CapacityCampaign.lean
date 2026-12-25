@@ -1243,6 +1243,19 @@ noncomputable def SlotCodeSpec.openStationaryBigCampaign
   assignments := SlotCodeSpec.allAssignments N slots
   assignmentsDistinct := SlotCodeSpec.allAssignments_nodup N slots
   cutoffPos := Nat.succ_pos length
+  postCutoffCausalRoom := by
+    have hLen : 1 ≤ length := spec.lengthPos
+    have hS1 : 2 ≤ 2 * (slots + 1) := by omega
+    have h4 : 4 ≤ 2 ^ bits :=
+      Nat.le_trans (Nat.le_trans (by decide : 4 ≤ 2 * 2)
+        (Nat.mul_le_mul hS1 (Nat.succ_le_succ hLen))) hHorizon
+    have hBits : 2 ≤ bits := by
+      by_contra hLt
+      have hPow : 2 ^ bits ≤ 2 ^ 1 := Nat.pow_le_pow_right (by decide) (by omega)
+      exact absurd (Nat.le_trans h4 hPow) (by decide)
+    have hMul : 6 * (length + 1) ≤ 2 * (slots + 1) * (length + 1) :=
+      Nat.mul_le_mul_right (length + 1) (by omega)
+    omega
   twoCycles := le_rfl
   horizonFitsBits := hHorizon
   concealed := spec.smallShareConcealed denom hDen hWide

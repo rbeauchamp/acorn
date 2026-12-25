@@ -944,6 +944,7 @@ structure OpenStationaryBigCampaign (interface : Interface)
   assignments : List (Fin (slots + 1) → family.Index)
   assignmentsDistinct : assignments.Nodup
   cutoffPos : 0 < cutoff
+  postCutoffCausalRoom : cutoff + 2 < horizon
   twoCycles : 2 * (slots + 1) * (length + 1) ≤ horizon
   horizonFitsBits : horizon ≤ 2 ^ bits
   concealed : SmallShareConcealedClass family goals length cover denom
