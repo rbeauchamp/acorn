@@ -1217,4 +1217,564 @@ theorem v2ResourceBudget_admitted_scaling :
   ⟨tenDoorCfg_stateBits_ge_ten, by decide,
     le_trans (by decide : 2 ≤ 4096) (v2StepWorkBound_ge tenDoorWireInterface)⟩
 
+noncomputable def SlotCodeSpec.openStationaryBigCampaign
+    {interface : Interface} {length N : Nat} (spec : SlotCodeSpec interface length N)
+    (bits looseBits denom slots margin : Nat)
+    (hDen : 2 ≤ denom) (hWide : denom ≤ N)
+    (hSlots : bits + margin ≤ slots)
+    (hLooser : bits ≤ looseBits)
+    (hLooseMem : MemoryWithin (spec.looseAgent slots) looseBits)
+    (learner : Kernel.Agent interface)
+    (hLearnerMem : MemoryWithin learner bits)
+    (hLearnerBeats :
+      2 * ((slots + 1 : Nat) : ℚ) * ((N : ℚ) ^ slots) <
+        classStreamSum (campaignClass spec.worldClass length slots)
+          (SlotCodeSpec.allAssignments N slots)
+          spec.pay learner (length + 1) (2 * (slots + 1) * (length + 1))) :
+    OpenStationaryBigCampaign interface bits looseBits
+      denom length slots margin (length + 1)
+      (2 * (slots + 1) * (length + 1)) where
+  family := spec.worldClass
+  goals := spec.goals
+  cover := 1
+  pay := spec.pay
+  assignments := SlotCodeSpec.allAssignments N slots
+  assignmentsDistinct := SlotCodeSpec.allAssignments_nodup N slots
+  cutoffPos := Nat.succ_pos length
+  concealed := spec.smallShareConcealed denom hDen hWide
+  beyond :=
+    { reference := spec.refWorld
+      origin := spec.start
+      conceals := spec.conceals
+      cover := 1
+      covered := spec.covered
+      members := Finset.univ
+      distinct := spec.distinct
+      beyond := by
+        rw [Finset.card_univ, Fintype.card_fin, Nat.one_pow, Nat.mul_one]
+        calc 2 ^ (bits + margin)
+            < 2 ^ (slots + 1) := Nat.pow_lt_pow_right (by decide) (Nat.lt_succ_of_le hSlots)
+          _ ≤ N ^ (slots + 1) := Nat.pow_le_pow_left spec.nGeTwo _
+      feasible := fun c _ => spec.feasible c }
+  beyondCoverEq := rfl
+  beyondMembersEq := rfl
+  assignmentsInMembers := fun _ _ _ => Finset.mem_univ _
+  gap :=
+    { looser := hLooser
+      monotone := fun _ _ _ hOrd hFit => hFit.mono hOrd
+      strictlyBetter := by
+        refine ⟨spec.looseAgent slots, hLooseMem, ?_⟩
+        intro B hBMem
+        rw [spec.looseAgent_classStreamSum]
+        exact spec.memoryWithin_classStreamSum_lt slots bits
+          (Nat.succ_le_succ (Nat.le_trans (Nat.le_add_right _ margin) hSlots))
+          B hBMem }
+  neverFinished :=
+    { beforeHorizon := by
+        have h1 : 1 * (length + 1) < 2 * (slots + 1) * (length + 1) :=
+          Nat.mul_lt_mul_of_pos_right
+            (Nat.lt_of_lt_of_le (by decide : 1 < 2)
+              (Nat.le_mul_of_pos_right 2 (Nat.succ_pos slots)))
+            (Nat.succ_pos length)
+        rwa [Nat.one_mul] at h1
+      continuing := by
+        refine ⟨learner, hLearnerMem, ?_⟩
+        intro rival _ hFroz
+        exact lt_of_le_of_lt
+          (spec.freezes_after_slot0_classStreamSum_from_slot1_le slots rival hFroz)
+          hLearnerBeats }
+
+theorem SlotCodeSpec.openStationaryBigCampaign_inhabited
+    {interface : Interface} {length N : Nat} (spec : SlotCodeSpec interface length N)
+    (bits looseBits denom slots margin : Nat)
+    (hDen : 2 ≤ denom) (hWide : denom ≤ N)
+    (hSlots : bits + margin ≤ slots)
+    (hLooser : bits ≤ looseBits)
+    (hLooseMem : MemoryWithin (spec.looseAgent slots) looseBits)
+    (learner : Kernel.Agent interface)
+    (hLearnerMem : MemoryWithin learner bits)
+    (hLearnerBeats :
+      2 * ((slots + 1 : Nat) : ℚ) * ((N : ℚ) ^ slots) <
+        classStreamSum (campaignClass spec.worldClass length slots)
+          (SlotCodeSpec.allAssignments N slots)
+          spec.pay learner (length + 1) (2 * (slots + 1) * (length + 1))) :
+    Nonempty (OpenStationaryBigCampaign interface bits looseBits
+      denom length slots margin (length + 1)
+      (2 * (slots + 1) * (length + 1))) :=
+  ⟨spec.openStationaryBigCampaign bits looseBits denom slots margin hDen hWide hSlots hLooser
+    hLooseMem learner hLearnerMem hLearnerBeats⟩
+
+theorem SlotCodeSpec.openStationaryBigCampaign_gap_and_neverFinished
+    {interface : Interface} {length N : Nat} (spec : SlotCodeSpec interface length N)
+    (bits looseBits denom slots margin : Nat)
+    (hDen : 2 ≤ denom) (hWide : denom ≤ N)
+    (hSlots : bits + margin ≤ slots)
+    (hLooser : bits ≤ looseBits)
+    (hLooseMem : MemoryWithin (spec.looseAgent slots) looseBits)
+    (learner : Kernel.Agent interface)
+    (hLearnerMem : MemoryWithin learner bits)
+    (hLearnerBeats :
+      2 * ((slots + 1 : Nat) : ℚ) * ((N : ℚ) ^ slots) <
+        classStreamSum (campaignClass spec.worldClass length slots)
+          (SlotCodeSpec.allAssignments N slots)
+          spec.pay learner (length + 1) (2 * (slots + 1) * (length + 1))) :
+    ResourceGap (· ≤ ·) (fun width agent => MemoryWithin agent width)
+      (fun agent => classStreamSum (campaignClass spec.worldClass length slots)
+        (SlotCodeSpec.allAssignments N slots) spec.pay agent 0
+        (2 * (slots + 1) * (length + 1)))
+      bits looseBits ∧
+    NeverFinished (campaignClass spec.worldClass length slots)
+      (fun width agent => MemoryWithin agent width)
+      (fun startStep agent => classStreamSum (campaignClass spec.worldClass length slots)
+        (SlotCodeSpec.allAssignments N slots) spec.pay agent startStep
+        (2 * (slots + 1) * (length + 1)))
+      bits (length + 1) (2 * (slots + 1) * (length + 1)) := by
+  let c := spec.openStationaryBigCampaign bits looseBits denom slots margin hDen hWide hSlots
+    hLooser hLooseMem learner hLearnerMem hLearnerBeats
+  exact ⟨c.gap, c.neverFinished⟩
+
+noncomputable def tenDoor_openStationaryBigCampaign (bits : Nat) (hb : 10 ≤ bits) :
+    OpenStationaryBigCampaign tenDoorKernelInterface bits (bits + (bits + 1 + 1))
+      defaultShareDenom 1 (bits + 1) 1 2 (2 * (bits + 1 + 1) * (1 + 1)) :=
+  tenDoorSlotSpec.openStationaryBigCampaign bits (bits + (bits + 1 + 1))
+    defaultShareDenom (bits + 1) 1 (by decide) (by decide) le_rfl (Nat.le_add_right _ _)
+    (tenDoorSlotSpec.looseAgent_memoryWithin (bits + 1) bits
+      (le_trans (Nat.mul_le_mul_right _ (Nat.mul_le_mul_right _ (by decide : 2 ≤ 8)))
+        (tenDoor_twoSlot_clock_le_two_pow bits hb)))
+    (tenDoorSlotSpec.twoSlotLearner (bits + 1))
+    (tenDoorSlotSpec.twoSlotLearner_memoryWithin (bits + 1) bits
+      (tenDoor_twoSlot_clock_le_two_pow bits hb))
+    (by
+      rw [tenDoorSlotSpec.twoSlotLearner_classStreamSum_from_slot1 (bits + 1) (Nat.le_add_left 1 _)]
+      have hPowPos : (0 : ℚ) < (((10 : Nat) : ℚ) ^ (bits + 1)) := pow_pos (by decide) _
+      exact mul_lt_mul_of_pos_right
+        (lt_add_of_pos_right _ (by decide : (0 : ℚ) < 1)) hPowPos)
+
+noncomputable def tenDoor_v2Bits_openStationaryBigCampaign :
+    OpenStationaryBigCampaign tenDoorKernelInterface
+      (v2StateBits (AgentConfig.forWire tenDoorWireInterface))
+      (v2StateBits (AgentConfig.forWire tenDoorWireInterface) +
+        (v2StateBits (AgentConfig.forWire tenDoorWireInterface) + 1 + 1))
+      defaultShareDenom 1 (v2StateBits (AgentConfig.forWire tenDoorWireInterface) + 1) 1 2
+      (2 * (v2StateBits (AgentConfig.forWire tenDoorWireInterface) + 1 + 1) * (1 + 1)) :=
+  tenDoor_openStationaryBigCampaign (v2StateBits (AgentConfig.forWire tenDoorWireInterface))
+    tenDoorCfg_stateBits_ge_ten
+
+theorem tenDoor_openStationaryBigCampaign_inhabited (bits : Nat) (hb : 10 ≤ bits) :
+    Nonempty (OpenStationaryBigCampaign tenDoorKernelInterface bits (bits + (bits + 1 + 1))
+      defaultShareDenom 1 (bits + 1) 1 2 (2 * (bits + 1 + 1) * (1 + 1))) :=
+  ⟨tenDoor_openStationaryBigCampaign bits hb⟩
+
+theorem tenDoor_v2Bits_openStationaryBigCampaign_inhabited :
+    Nonempty (OpenStationaryBigCampaign tenDoorKernelInterface
+      (v2StateBits (AgentConfig.forWire tenDoorWireInterface))
+      (v2StateBits (AgentConfig.forWire tenDoorWireInterface) +
+        (v2StateBits (AgentConfig.forWire tenDoorWireInterface) + 1 + 1))
+      defaultShareDenom 1 (v2StateBits (AgentConfig.forWire tenDoorWireInterface) + 1) 1 2
+      (2 * (v2StateBits (AgentConfig.forWire tenDoorWireInterface) + 1 + 1) * (1 + 1))) :=
+  ⟨tenDoor_v2Bits_openStationaryBigCampaign⟩
+
+theorem tenDoor_canonicalStationaryBigCampaign_inhabited (bits : Nat) (hb : 10 ≤ bits) :
+    Nonempty (StationaryBigCampaign tenDoorKernelInterface
+      (canonicalMemoryArch tenDoorKernelInterface)
+      ⟨bits, 0, 0⟩ ⟨bits + (bits + 1 + 1), 0, 0⟩
+      defaultShareDenom 1 (bits + 1) 1 2 (2 * (bits + 1 + 1) * (1 + 1))) :=
+  (tenDoor_openStationaryBigCampaign bits hb).toCanonicalStationaryBigCampaign_inhabited
+
+theorem tenDoor_open_gap_and_neverFinished (bits : Nat) (hb : 10 ≤ bits) :
+    ResourceGap (· ≤ ·) (fun width agent => MemoryWithin agent width)
+      (fun agent => classStreamSum (campaignClass tenDoorKernelClass 1 (bits + 1))
+        (SlotCodeSpec.allAssignments 10 (bits + 1)) tenDoorSlotSpec.pay agent 0
+        (2 * (bits + 1 + 1) * (1 + 1)))
+      bits (bits + (bits + 1 + 1)) ∧
+    NeverFinished (campaignClass tenDoorKernelClass 1 (bits + 1))
+      (fun width agent => MemoryWithin agent width)
+      (fun startStep agent => classStreamSum (campaignClass tenDoorKernelClass 1 (bits + 1))
+        (SlotCodeSpec.allAssignments 10 (bits + 1)) tenDoorSlotSpec.pay agent startStep
+        (2 * (bits + 1 + 1) * (1 + 1)))
+      bits 2 (2 * (bits + 1 + 1) * (1 + 1)) :=
+  ⟨(tenDoor_openStationaryBigCampaign bits hb).gap,
+    (tenDoor_openStationaryBigCampaign bits hb).neverFinished⟩
+
+theorem tenDoor_open_capacityDependent (bits : Nat) (hb : 10 ≤ bits) :
+    ∃ target : ℚ, CapacityDependent
+      (fun width => ∀ agent : Kernel.Agent tenDoorKernelInterface, MemoryWithin agent width →
+        classStreamSum (campaignClass tenDoorKernelClass 1 (bits + 1))
+          (SlotCodeSpec.allAssignments 10 (bits + 1)) tenDoorSlotSpec.pay agent 0
+          (2 * (bits + 1 + 1) * (1 + 1)) < target)
+      bits (bits + (bits + 1 + 1)) :=
+  (tenDoor_openStationaryBigCampaign bits hb).capacityDependent
+
+theorem tenDoor_open_frozen_beats_experienceFree (bits : Nat) (hb : 10 ≤ bits) :
+    let slots := bits + 1
+    let frozen := tenDoorSlotSpec.oneSlotLearner slots
+    let learner := tenDoorSlotSpec.twoSlotLearner slots
+    MemoryWithin frozen bits ∧
+    FreezesOnClass (campaignClass tenDoorKernelClass 1 slots) frozen 2 ∧
+    (∀ rival, ExperienceFree rival →
+      classStreamSum (campaignClass tenDoorKernelClass 1 slots)
+          (SlotCodeSpec.allAssignments 10 slots) tenDoorSlotSpec.pay rival 2
+          (2 * (slots + 1) * (1 + 1)) <
+        classStreamSum (campaignClass tenDoorKernelClass 1 slots)
+          (SlotCodeSpec.allAssignments 10 slots) tenDoorSlotSpec.pay frozen 2
+          (2 * (slots + 1) * (1 + 1))) ∧
+    classStreamSum (campaignClass tenDoorKernelClass 1 slots)
+        (SlotCodeSpec.allAssignments 10 slots) tenDoorSlotSpec.pay frozen 2
+        (2 * (slots + 1) * (1 + 1)) <
+      classStreamSum (campaignClass tenDoorKernelClass 1 slots)
+        (SlotCodeSpec.allAssignments 10 slots) tenDoorSlotSpec.pay learner 2
+        (2 * (slots + 1) * (1 + 1)) := by
+  intro slots frozen learner
+  refine ⟨tenDoorSlotSpec.oneSlotLearner_memoryWithin slots bits
+      (le_trans (Nat.mul_le_mul_right _ (Nat.mul_le_mul_right _ (by decide : 4 ≤ 8)))
+        (tenDoor_twoSlot_clock_le_two_pow bits hb)),
+    tenDoorSlotSpec.oneSlotLearner_freezes_after_slot0 slots,
+    fun rival hFree => tenDoorSlotSpec.oneSlotLearner_beats_experienceFree_after_slot0
+      slots rival hFree,
+    ?_⟩
+  dsimp only [tenDoorKernelClass]
+  rw [tenDoorSlotSpec.classStreamSum_all_from_slot1_eq slots frozen,
+    tenDoorSlotSpec.oneSlotLearner_classStreamSum slots,
+    tenDoorSlotSpec.twoSlotLearner_classStreamSum_from_slot1 slots (Nat.le_add_left 1 _)]
+  have hPowPos : (0 : ℚ) < (((10 : Nat) : ℚ) ^ slots) := pow_pos (by decide) _
+  rw [two_add_one_mul_sub, add_mul, one_mul]
+  exact lt_add_of_pos_right _ hPowPos
+
+theorem v2TenDoorKernelAgent_lt_openTenDoor_loose (seed : UInt64) :
+    let bits := v2StateBits (AgentConfig.forWire tenDoorWireInterface)
+    let slots := bits + 1
+    MemoryWithin (v2TenDoorKernelAgent seed) bits ∧
+    classStreamSum (campaignClass tenDoorKernelClass 1 slots)
+        (SlotCodeSpec.allAssignments 10 slots) tenDoorSlotSpec.pay
+        (v2TenDoorKernelAgent seed) 0 (2 * (slots + 1) * (1 + 1)) <
+      classStreamSum (campaignClass tenDoorKernelClass 1 slots)
+        (SlotCodeSpec.allAssignments 10 slots) tenDoorSlotSpec.pay
+        (tenDoorSlotSpec.looseAgent slots) 0 (2 * (slots + 1) * (1 + 1)) := by
+  intro bits slots
+  refine ⟨v2TenDoorKernelAgent_memoryWithin seed, ?_⟩
+  dsimp only [tenDoorKernelClass]
+  rw [tenDoorSlotSpec.looseAgent_classStreamSum slots]
+  exact tenDoorSlotSpec.memoryWithin_classStreamSum_lt slots bits
+    (Nat.lt_succ_of_lt (Nat.lt_succ_self bits))
+    (v2TenDoorKernelAgent seed) (v2TenDoorKernelAgent_memoryWithin seed)
+
+def scalingLengthBits (bits : Nat) : Nat :=
+  2 * ((bits + 4) / 2)
+
+def scalingSlotsBits (bits : Nat) : Nat :=
+  2 * ((bits + 2) / 2)
+
+theorem scalingLengthBits_bounds (bits : Nat) (hb : 10 ≤ bits) :
+    1 ≤ scalingLengthBits bits ∧ scalingLengthBits bits % 2 = 0 ∧
+      bits + 3 ≤ scalingLengthBits bits ∧ scalingLengthBits bits ≤ bits + 4 :=
+  scalingLength_bounds ⟨bits, 0, 0⟩ hb
+
+theorem scalingSlotsBits_bounds (bits : Nat) (hb : 10 ≤ bits) :
+    1 ≤ scalingSlotsBits bits ∧ scalingSlotsBits bits % 2 = 0 ∧
+      bits + 1 ≤ scalingSlotsBits bits ∧ scalingSlotsBits bits ≤ bits + 2 :=
+  scalingSlots_bounds ⟨bits, 0, 0⟩ hb
+
+theorem scalingBits_wide (bits : Nat) (hb : 10 ≤ bits) :
+    4 * (scalingSlotsBits bits + 1) < 2 ^ scalingLengthBits bits :=
+  scaling_wide ⟨bits, 0, 0⟩ hb
+
+noncomputable def codeDoors_openBigScalingFamily :
+    OpenBigScalingFamily tenDoorKernelInterface 10 defaultShareDenom 1 where
+  positive := by decide
+  looseBits bits := bits + (scalingSlotsBits bits + 1)
+  length := scalingLengthBits
+  slots := scalingSlotsBits
+  cutoff bits := scalingLengthBits bits + 1
+  horizon bits := 2 * (scalingSlotsBits bits + 1) * (scalingLengthBits bits + 1)
+  campaignAt bits hb :=
+    (codeDoorSlotSpec (scalingLengthBits bits)
+        (scalingLengthBits_bounds bits hb).1).openStationaryBigCampaign
+      bits (bits + (scalingSlotsBits bits + 1)) defaultShareDenom (scalingSlotsBits bits) 1
+      (by decide)
+      (by
+        have hL := (scalingLengthBits_bounds bits hb).2.2.1
+        have h16 : 2 ^ 4 ≤ 2 ^ scalingLengthBits bits :=
+          Nat.pow_le_pow_right (by decide)
+            (Nat.le_trans (by decide : 4 ≤ 13) (Nat.le_trans (Nat.add_le_add_right hb 3) hL))
+        exact Nat.le_trans (by decide : 10 ≤ 2 ^ 4) h16)
+      (scalingSlotsBits_bounds bits hb).2.2.1
+      (Nat.le_add_right _ _)
+      ((codeDoorSlotSpec (scalingLengthBits bits)
+          (scalingLengthBits_bounds bits hb).1).looseAgent_memoryWithin
+        (scalingSlotsBits bits) bits
+        (by
+          have hL := (scalingLengthBits_bounds bits hb).2.2.2
+          have hS := (scalingSlotsBits_bounds bits hb).2.2.2
+          have hQ := quad_le_two_pow bits hb
+          have hLe : 2 * (scalingSlotsBits bits + 1) * (scalingLengthBits bits + 1) ≤
+              4 * (bits + 3) * (bits + 5) :=
+            Nat.mul_le_mul (Nat.mul_le_mul (by decide) (Nat.succ_le_succ hS)) (Nat.succ_le_succ hL)
+          exact le_trans hLe hQ))
+      parityLearner
+      (parityLearner_memoryWithin bits (Nat.le_trans (by decide : 1 ≤ 10) hb))
+      (parityLearner_classStreamSum_from_slot1_gt (scalingLengthBits bits) (scalingSlotsBits bits)
+        (scalingLengthBits_bounds bits hb).1 (scalingLengthBits_bounds bits hb).2.1
+        (scalingSlotsBits_bounds bits hb).1 (scalingSlotsBits_bounds bits hb).2.1
+        (scalingBits_wide bits hb))
+  vanishing q :=
+    ⟨q, fun bits hb hGe => by
+      change 0 < (Finset.univ : Finset (Fin (2 ^ scalingLengthBits bits))).card ∧
+        q * 1 ≤ (Finset.univ : Finset (Fin (2 ^ scalingLengthBits bits))).card
+      rw [Finset.card_univ, Fintype.card_fin, Nat.mul_one]
+      refine ⟨Nat.pow_pos (by decide), ?_⟩
+      have hL := (scalingLengthBits_bounds bits hb).2.2.1
+      have h1 : bits < 2 ^ bits := Nat.lt_two_pow_self
+      have h2 : 2 ^ bits ≤ 2 ^ scalingLengthBits bits :=
+        Nat.pow_le_pow_right (by decide) (Nat.le_trans (Nat.le_add_right _ 3) hL)
+      exact Nat.le_trans hGe (Nat.le_trans (Nat.le_of_lt h1) h2)⟩
+
+theorem codeDoors_openBigScalingFamily_inhabited :
+    Nonempty (OpenBigScalingFamily tenDoorKernelInterface 10 defaultShareDenom 1) :=
+  ⟨codeDoors_openBigScalingFamily⟩
+
+theorem codeDoors_openBigScalingFamily_vanishingShare :
+    VanishingShare
+      (fun n => (codeDoors_openBigScalingFamily.campaignAt (n + 10) (Nat.le_add_left 10 n)).cover)
+      (fun n => (codeDoors_openBigScalingFamily.campaignAt (n + 10)
+        (Nat.le_add_left 10 n)).concealed.members.card) :=
+  codeDoors_openBigScalingFamily.vanishingShare_along (fun n => n + 10)
+    (fun n => Nat.le_add_left 10 n)
+    (fun k => ⟨k, fun n hn => Nat.le_trans hn (Nat.le_add_right n 10)⟩)
+
+theorem codeDoors_open_gap_and_neverFinished (bits : Nat) (hb : 10 ≤ bits) :
+    let w := scalingLengthBits bits
+    let s := scalingSlotsBits bits
+    let spec := codeDoorSlotSpec w (scalingLengthBits_bounds bits hb).1
+    ResourceGap (· ≤ ·) (fun width agent => MemoryWithin agent width)
+      (fun agent => classStreamSum (campaignClass spec.worldClass w s)
+        (SlotCodeSpec.allAssignments (2 ^ w) s) spec.pay agent 0
+        (2 * (s + 1) * (w + 1)))
+      bits (bits + (s + 1)) ∧
+    NeverFinished (campaignClass spec.worldClass w s)
+      (fun width agent => MemoryWithin agent width)
+      (fun startStep agent => classStreamSum (campaignClass spec.worldClass w s)
+        (SlotCodeSpec.allAssignments (2 ^ w) s) spec.pay agent startStep
+        (2 * (s + 1) * (w + 1)))
+      bits (w + 1) (2 * (s + 1) * (w + 1)) :=
+  ⟨(codeDoors_openBigScalingFamily.campaignAt bits hb).gap,
+    (codeDoors_openBigScalingFamily.campaignAt bits hb).neverFinished⟩
+
+theorem codeDoors_open_frozen_beats_experienceFree (bits : Nat) (hb : 10 ≤ bits) :
+    let w := scalingLengthBits bits
+    let s := scalingSlotsBits bits
+    let spec := codeDoorSlotSpec w (scalingLengthBits_bounds bits hb).1
+    let frozen := spec.oneSlotLearner s
+    MemoryWithin frozen bits ∧
+    FreezesOnClass (campaignClass spec.worldClass w s) frozen (w + 1) ∧
+    (∀ rival, ExperienceFree rival →
+      classStreamSum (campaignClass spec.worldClass w s)
+          (SlotCodeSpec.allAssignments (2 ^ w) s) spec.pay rival (w + 1)
+          (2 * (s + 1) * (w + 1)) <
+        classStreamSum (campaignClass spec.worldClass w s)
+          (SlotCodeSpec.allAssignments (2 ^ w) s) spec.pay frozen (w + 1)
+          (2 * (s + 1) * (w + 1))) ∧
+    classStreamSum (campaignClass spec.worldClass w s)
+        (SlotCodeSpec.allAssignments (2 ^ w) s) spec.pay frozen (w + 1)
+        (2 * (s + 1) * (w + 1)) <
+      classStreamSum (campaignClass spec.worldClass w s)
+        (SlotCodeSpec.allAssignments (2 ^ w) s) spec.pay parityLearner (w + 1)
+        (2 * (s + 1) * (w + 1)) := by
+  intro w s spec frozen
+  have hMem : MemoryWithin frozen bits :=
+    spec.oneSlotLearner_memoryWithin s bits
+      (by
+        have hL := (scalingLengthBits_bounds bits hb).2.2.2
+        have hS := (scalingSlotsBits_bounds bits hb).2.2.2
+        have hQ := quad_le_two_pow bits hb
+        have hLe : 4 * (s + 1) * (w + 1) ≤ 4 * (bits + 3) * (bits + 5) :=
+          Nat.mul_le_mul (Nat.mul_le_mul_left 4 (Nat.succ_le_succ hS)) (Nat.succ_le_succ hL)
+        exact le_trans hLe hQ)
+  exact ⟨hMem, codeDoors_frozen_beats_experienceFree ⟨bits, 3, 2⟩ ⟨hb, le_rfl, le_rfl⟩⟩
+
+theorem v2TenDoorKernelAgent_lt_openCodeDoors_loose (seed : UInt64) :
+    let bits := v2StateBits (AgentConfig.forWire tenDoorWireInterface)
+    let w := scalingLengthBits bits
+    let s := scalingSlotsBits bits
+    let spec := codeDoorSlotSpec w (scalingLengthBits_bounds bits tenDoorCfg_stateBits_ge_ten).1
+    MemoryWithin (v2TenDoorKernelAgent seed) bits ∧
+    classStreamSum (campaignClass spec.worldClass w s)
+        (SlotCodeSpec.allAssignments (2 ^ w) s) spec.pay
+        (v2TenDoorKernelAgent seed) 0 (2 * (s + 1) * (w + 1)) <
+      classStreamSum (campaignClass spec.worldClass w s)
+        (SlotCodeSpec.allAssignments (2 ^ w) s) spec.pay
+        (spec.looseAgent s) 0 (2 * (s + 1) * (w + 1)) := by
+  intro bits w s spec
+  refine ⟨v2TenDoorKernelAgent_memoryWithin seed, ?_⟩
+  rw [spec.looseAgent_classStreamSum s]
+  exact spec.memoryWithin_classStreamSum_lt s bits
+    (Nat.succ_le_succ (Nat.le_trans (Nat.le_add_right bits 1)
+      (scalingSlotsBits_bounds bits tenDoorCfg_stateBits_ge_ten).2.2.1))
+    (v2TenDoorKernelAgent seed) (v2TenDoorKernelAgent_memoryWithin seed)
+
+theorem tenDoorKernelInterface_closedEnum_refutes_open :
+    let c := closedEnum_riggedStationaryBigCampaign (interface := tenDoorKernelInterface)
+      (by decide) tenDoorQuietPercept tenDoorHitPercept (fun p => p.frame.achieved) rfl rfl
+    Nonempty (StationaryBigCampaign tenDoorKernelInterface
+      (closedEnumRiggedArch (interface := tenDoorKernelInterface) (by decide)
+        (fun p => p.frame.achieved))
+      ⟨1, 0, 1⟩ ⟨2, 0, 1⟩ defaultShareDenom 4 1 1 5 10) ∧
+    (∀ tight loose : ℕ,
+      ¬ ResourceGap (· ≤ ·) (fun width agent => MemoryWithin agent width)
+        (fun agent => classStreamSum (campaignClass c.family 4 1) c.assignments c.pay agent 0 10)
+        tight loose) ∧
+    (∀ bound : ℕ,
+      ¬ NeverFinished (campaignClass c.family 4 1)
+        (fun width agent => MemoryWithin agent width)
+        (fun startStep agent =>
+          classStreamSum (campaignClass c.family 4 1) c.assignments c.pay agent startStep 10)
+        bound 5 10) :=
+  closedEnum_stationaryBigCampaign_refutes_open (interface := tenDoorKernelInterface)
+    (by decide) tenDoorQuietPercept tenDoorHitPercept (fun p => p.frame.achieved) rfl rfl
+
+abbrev paddedCodeDoor5LooseAgent : Kernel.Agent tenDoorKernelInterface where
+  Memory := SlotCodeSpec.LooseMem 5 1 × Bool
+  initial := (((codeDoorSlotSpec 5 (by decide)).looseAgent 1).initial, false)
+  act m p :=
+    let step := ((codeDoorSlotSpec 5 (by decide)).looseAgent 1).act m.1 p
+    (step.1, (step.2, m.2))
+
+private theorem paddedCodeDoor5LooseAgent_card :
+    Nonempty (SlotCodeSpec.LooseMem 5 1 × Bool ≃ Fin 192) := by
+  let e1 : SlotCodeSpec.LooseMem 5 1 ≃ (Bool × Fin 2 × Fin 6) × (Fin 2 → Bool) :=
+    { toFun := fun m => ((m.cycle, m.slot, m.step), m.hits)
+      invFun := fun p => ⟨p.1.1, p.1.2.1, p.1.2.2, p.2⟩
+      left_inv := fun m => by cases m; rfl
+      right_inv := fun p => by rcases p with ⟨⟨_, _, _⟩, _⟩; rfl }
+  have : Fintype (SlotCodeSpec.LooseMem 5 1) := Fintype.ofEquiv _ e1.symm
+  have hCard : Fintype.card (SlotCodeSpec.LooseMem 5 1 × Bool) = 192 := by
+    rw [Fintype.card_prod, Fintype.card_congr e1, Fintype.card_prod, Fintype.card_prod,
+      Fintype.card_prod, Fintype.card_bool, Fintype.card_fin, Fintype.card_fin,
+      Fintype.card_fun, Fintype.card_fin, Fintype.card_bool]
+    decide
+  exact ⟨(Fintype.equivFin (SlotCodeSpec.LooseMem 5 1 × Bool)).trans (finCongr hCard)⟩
+
+private theorem paddedCodeDoor5LooseAgent_memoryWithin_eight :
+    MemoryWithin paddedCodeDoor5LooseAgent 8 := by
+  obtain ⟨e⟩ := paddedCodeDoor5LooseAgent_card
+  exact ⟨e.toEmbedding.trans ⟨Fin.castLE (by decide : 192 ≤ 2 ^ 8), Fin.castLE_injective _⟩⟩
+
+private theorem paddedCodeDoor5LooseAgent_not_memoryWithin_seven :
+    ¬ MemoryWithin paddedCodeDoor5LooseAgent 7 := by
+  rintro ⟨embed⟩
+  obtain ⟨e⟩ := paddedCodeDoor5LooseAgent_card
+  have hInj : Function.Injective (embed ∘ e.symm) := embed.injective.comp e.symm.injective
+  have hCard := Fintype.card_le_of_injective _ hInj
+  rw [Fintype.card_fin, Fintype.card_fin] at hCard
+  omega
+
+private theorem paddedCodeDoor5LooseAgent_loop (w : Kernel.World tenDoorKernelInterface)
+    (start : w.State) : ∀ t,
+    (loop w paddedCodeDoor5LooseAgent start t).1 =
+      (loop w ((codeDoorSlotSpec 5 (by decide)).looseAgent 1) start t).1 ∧
+    (loop w paddedCodeDoor5LooseAgent start t).2.1 =
+      (loop w ((codeDoorSlotSpec 5 (by decide)).looseAgent 1) start t).2
+  | 0 => ⟨rfl, rfl⟩
+  | t + 1 => by
+    obtain ⟨hS, hM⟩ := paddedCodeDoor5LooseAgent_loop w start t
+    constructor
+    · change w.step (loop w paddedCodeDoor5LooseAgent start t).1
+        (((codeDoorSlotSpec 5 (by decide)).looseAgent 1).act
+          (loop w paddedCodeDoor5LooseAgent start t).2.1
+          (w.percept (loop w paddedCodeDoor5LooseAgent start t).1)).1 = _
+      rw [hS, hM]; rfl
+    · change (((codeDoorSlotSpec 5 (by decide)).looseAgent 1).act
+        (loop w paddedCodeDoor5LooseAgent start t).2.1
+        (w.percept (loop w paddedCodeDoor5LooseAgent start t).1)).2 = _
+      rw [hS, hM]; rfl
+
+private theorem paddedCodeDoor5LooseAgent_score :
+    let spec := codeDoorSlotSpec 5 (by decide)
+    classStreamSum (campaignClass spec.worldClass 5 1) (SlotCodeSpec.allAssignments (2 ^ 5) 1)
+      spec.pay paddedCodeDoor5LooseAgent 0 (2 * (1 + 1) * (5 + 1)) =
+      3 * ((1 + 1 : Nat) : ℚ) * (((2 ^ 5 : Nat) : ℚ) ^ 1) := by
+  intro spec
+  have hEq : classStreamSum (campaignClass spec.worldClass 5 1)
+      (SlotCodeSpec.allAssignments (2 ^ 5) 1) spec.pay paddedCodeDoor5LooseAgent 0
+      (2 * (1 + 1) * (5 + 1)) =
+    classStreamSum (campaignClass spec.worldClass 5 1)
+      (SlotCodeSpec.allAssignments (2 ^ 5) 1) spec.pay (spec.looseAgent 1) 0
+      (2 * (1 + 1) * (5 + 1)) := by
+    unfold classStreamSum
+    exact congrArg List.sum (List.map_congr_left fun assignment _ => by
+      unfold worldStreamSum perceptAt stateAt
+      exact congrArg List.sum (List.map_congr_left fun offset _ =>
+        congrArg (fun st => spec.pay ((campaign spec.worldClass 5 1 assignment).percept st))
+          (paddedCodeDoor5LooseAgent_loop (campaign spec.worldClass 5 1 assignment)
+            (campaignStart spec.worldClass 5 1 assignment) (0 + offset)).1))
+  exact hEq.trans (spec.looseAgent_classStreamSum 1)
+
+inductive AllAssignmentsClosedEnumCode where
+  | base
+  | paddedLoose
+  deriving DecidableEq
+
+def allAssignmentsClosedEnumArch : ParameterizedClass tenDoorKernelInterface where
+  Code := AllAssignmentsClosedEnumCode
+  decode := fun
+    | .base => constActionAgent (interface := tenDoorKernelInterface) (by decide) false
+    | .paddedLoose => paddedCodeDoor5LooseAgent
+  codeBits := fun _ => 0
+  stepWork := fun _ => 1
+
+theorem allAssignments_closedEnum_gap_refutes_open :
+    let spec := codeDoorSlotSpec 5 (by decide)
+    let score := fun agent : Kernel.Agent tenDoorKernelInterface =>
+      classStreamSum (campaignClass spec.worldClass 5 1) (SlotCodeSpec.allAssignments (2 ^ 5) 1)
+        spec.pay agent 0 (2 * (1 + 1) * (5 + 1))
+    Nonempty (FeasibleBeyondCapacity spec.worldClass spec.goals 5 1 7 1) ∧
+    ResourceGap ResourceBudget.le (WithinResourceBudget allAssignmentsClosedEnumArch)
+      score ⟨7, 0, 1⟩ ⟨8, 0, 1⟩ ∧
+    (∀ looseBits : Nat,
+      ¬ ResourceGap (· ≤ ·) (fun width agent => MemoryWithin agent width) score 7 looseBits) := by
+  intro spec score
+  refine ⟨⟨{
+      reference := spec.refWorld
+      origin := spec.start
+      conceals := spec.conceals
+      cover := 1
+      covered := spec.covered
+      members := Finset.univ
+      distinct := spec.distinct
+      beyond := by rw [Finset.card_univ, Fintype.card_fin]; decide
+      feasible := fun c _ => spec.feasible c }⟩, ?_, ?_⟩
+  · refine ⟨⟨by decide, le_rfl, le_rfl⟩, fun _ _ _ hOrd hFit => hFit.mono hOrd,
+      paddedCodeDoor5LooseAgent,
+      ⟨paddedCodeDoor5LooseAgent_memoryWithin_eight, .paddedLoose, rfl, le_rfl, le_rfl⟩, ?_⟩
+    intro bounded ⟨hMem, code, hEq, _, _⟩
+    change score bounded < score paddedCodeDoor5LooseAgent
+    dsimp only [score]
+    rw [paddedCodeDoor5LooseAgent_score]
+    cases code with
+    | base =>
+      rw [← hEq]
+      have hBase := spec.experienceFree_classStreamSum_eq 1
+        (constActionAgent (interface := tenDoorKernelInterface) (by decide) false)
+        (constActionAgent_experienceFree (interface := tenDoorKernelInterface) (by decide) false)
+      change classStreamSum (campaignClass spec.worldClass 5 1)
+          (SlotCodeSpec.allAssignments (2 ^ 5) 1) spec.pay
+          (constActionAgent (interface := tenDoorKernelInterface) (by decide) false) 0
+          (2 * (1 + 1) * (5 + 1)) < _
+      rw [hBase]
+      have hPos : (0 : ℚ) < ((1 + 1 : Nat) : ℚ) * (((2 ^ 5 : Nat) : ℚ) ^ 1) :=
+        mul_pos (Nat.cast_pos.mpr (by decide)) (pow_pos (Nat.cast_pos.mpr (by decide)) 1)
+      have hMul := mul_lt_mul_of_pos_right (by decide : (2 : ℚ) < 3) hPos
+      rwa [← mul_assoc, ← mul_assoc] at hMul
+    | paddedLoose =>
+      rw [← hEq] at hMem
+      exact absurd hMem paddedCodeDoor5LooseAgent_not_memoryWithin_seven
+  · intro looseBits hGap
+    obtain ⟨agent, _, hBeats⟩ := hGap.strictlyBetter
+    have hLoose7 : MemoryWithin (spec.looseAgent 1) 7 :=
+      spec.looseAgent_memoryWithin 1 5 (by decide)
+    have hLt := hBeats (spec.looseAgent 1) hLoose7
+    dsimp only [score] at hLt
+    rw [spec.looseAgent_classStreamSum 1] at hLt
+    have hLe := spec.classStreamSum_le_three_mul 1 agent
+    exact absurd (lt_of_lt_of_le hLt hLe) (lt_irrefl _)
+
 end AcornVerif.V2.AgentV2CapacityMemory
