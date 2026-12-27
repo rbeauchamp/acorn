@@ -68,7 +68,8 @@ theorem csluOr2Or3Step_eq_csluStep_lt16 (w : Acorn.Wire.WireInterface)
         (Acorn.R2A2Cap.encodeObsCosted
           (Acorn.Cslu.r2a2OpsFor Acorn.Cslu.defaultCsluOps state.cslu.cfg)
           state.cslu.cfg.baseCfg percept.obs).val).val.2.2).val
-    hWf.or2Wf hOr2Lt).2.2.2.2.2.2
+    false 0 Binary32.zero Binary32.zero
+    hWf.or2Wf hOr2Lt).2.2.2.2.2.2.2.2.1
   rw [hOr2]
   cases hPrev : state.cslu.prev with
   | none =>

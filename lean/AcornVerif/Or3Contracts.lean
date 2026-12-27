@@ -3,6 +3,7 @@ module
 public import AcornVerif.Or3Work
 public import AcornVerif.Or2Contracts
 public import AcornVerif.CsluEquiv
+public import AcornContractsVerif.OnceOnly
 
 public section
 
@@ -2708,7 +2709,18 @@ theorem Or3_zeroFlags_domainGuards :
     have hSN := computePlannerRewStats_sNorm_guards (Or3Config.forWire w).scalCount
       (ei * (Or3Config.forWire w).scalCount) edges.edgeRs prevScal
       (Nat.min_le_left _ _) hPrevFin
-    have hSafe := AcornVerif.Or2Contracts.Or2_zeroFlags_domainGuards.2.1 _ hSN.1
+    have hSafe :
+        let sNormSafe :=
+          if PortableTrig.one64.less
+            (computePlannerRewStatsCosted (Or3Config.forWire w).scalCount
+              (ei * (Or3Config.forWire w).scalCount) edges.edgeRs prevScal).val.sNorm64 then
+            (computePlannerRewStatsCosted (Or3Config.forWire w).scalCount
+              (ei * (Or3Config.forWire w).scalCount) edges.edgeRs prevScal).val.sNorm64
+          else PortableTrig.one64
+        sNormSafe.Finite ∧ 1 ≤ numerical64 sNormSafe ∧ numerical64 sNormSafe ≠ 0 := by
+      dsimp only; split
+      · exact hSN
+      · exact ⟨or3One64_finite, by rw [or3One64_val], by rw [or3One64_val]; norm_num⟩
     exact ⟨hSN.1, hSafe.1, hSafe.2.1, hSafe.2.2, hRw.1, hRw.2⟩
 
 private theorem u64_xor_cancel_right' (a b c : UInt64) (h : a ^^^ c = b ^^^ c) : a = b := by

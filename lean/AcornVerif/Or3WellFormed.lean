@@ -4117,6 +4117,8 @@ theorem csluOr2Or3Step_preserves_wf (w : Acorn.Wire.WireInterface)
       fwd.obs fwd.fwdG fwd.fwdV fwd.fwdHNext fwd.feats fwd.pPre fwd.qPre
       sel.action sel.qMfAct hCslu2Wf hFwdWf.1 hFwdWf.2.1 hFwdWf.2.2.1 hSelWf.2
     exact { hPost with cfgEq := hCfg }
+  have hCachePre : Or2StepCacheWellFormed w or2Pre.1.base.stepIdx or2Pre.2 := by
+    rw [hOr2Pre.2.2.1]; exact hOr2Pre.2.1
   have hOr2Post :
       let lrn := (csluOr2Or3LearnStageCosted w state.cslu or2Pre.1 or2Pre.2 rew sel).val
       Or2WellFormed w lrn.2 ∧ lrn.2.base.stepIdx = satIncU64 state.or2.base.stepIdx := by
@@ -4125,7 +4127,7 @@ theorem csluOr2Or3Step_preserves_wf (w : Acorn.Wire.WireInterface)
     | none =>
       simp only [← CostedWith.bind_eq, CostedWith.bind_val, CostedWith.mapSite_val, CostedWith.op_val]
       have hPost := or2PostLearn_preserves_wf w or2Pre.1 or2Pre.2 false 0 .zero .zero
-        hOr2Pre.1 hOr2Pre.2.1
+        hOr2Pre.1 hCachePre
       have hStepEq : (or2PostLearnCosted (Or2Config.forWire w) or2Pre.1 or2Pre.2 false 0 .zero .zero).val.base.stepIdx =
           satIncU64 state.or2.base.stepIdx := by
         unfold or2PostLearnCosted
@@ -4138,21 +4140,17 @@ theorem csluOr2Or3Step_preserves_wf (w : Acorn.Wire.WireInterface)
         (rew.rewNorm.add ((state.cslu.cfg.baseCfg.gamma.mul sel.qMfAct).sub pr.base.qVal))).project
           Acorn.Cslu.defaultTdClip
       have hPost := or2PostLearn_preserves_wf w or2Pre.1 or2Pre.2 true pr.base.action.val
-        rew.rewNorm td hOr2Pre.1 hOr2Pre.2.1
+        rew.rewNorm td hOr2Pre.1 hCachePre
       have hStepEq : (or2PostLearnCosted (Or2Config.forWire w) or2Pre.1 or2Pre.2 true
           pr.base.action.val rew.rewNorm td).val.base.stepIdx =
           satIncU64 state.or2.base.stepIdx := by
         unfold or2PostLearnCosted
         simp only [CostedWith.ite_val, Bool.not_true, Bool.false_eq_true, ↓reduceIte,
-          or2CostedBind_val]
-        split
-        · rw [CostedWith.op_val]
-          exact congrArg (fun b => satIncU64 b.stepIdx) hOr2Pre.2.2.1
-        · simp only [CostedWith.op_val]
-          have hB := updateBaseline_preserves_wf w or2Pre.1.base or2Pre.1.prev.prevScal
-            pr.base.action.val rew.rewNorm hOr2Pre.1.baseWf
-          rw [hB.2.1]
-          exact congrArg (fun b => satIncU64 b.stepIdx) hOr2Pre.2.2.1
+          or2CostedBind_val, CostedWith.op_val]
+        have hB := updateBaseline_preserves_wf w or2Pre.1.base or2Pre.1.prev.prevScal
+          pr.base.action.val rew.rewNorm hOr2Pre.1.baseWf
+        rw [hB.2.1]
+        exact congrArg (fun b => satIncU64 b.stepIdx) hOr2Pre.2.2.1
       exact ⟨hPost, hStepEq⟩
   have hIdlePost : (satIncU64 pre.state.fifo.stepIdx).toNat ≤ or3MinEvalSeen → pre.planActive = false := by
     intro hLe
