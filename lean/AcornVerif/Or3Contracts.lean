@@ -2,9 +2,6 @@ module
 
 public import AcornVerif.Or3Work
 public import AcornVerif.Or2Contracts
-public import AcornVerif.PortableLnWideError
-public import AcornAgentV2.State
-public import AcornContractsVerif.CurrentDivision
 
 public section
 

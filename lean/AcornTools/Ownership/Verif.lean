@@ -1227,8 +1227,11 @@ def anchors : Array (Name × Name × Name) := #[
     `AcornVerif.Or3Contracts.or3_relabel64_set_collision_boundary,
     `Acorn.Or3.naCellHash),
   (`AcornVerif.CsluOr2Or3Bisim,
-    `Acorn.Or3.csluOr2Or3_prefix_bisim_cslu_lt16,
+    `Acorn.Or3.csluOr2Or3Step_eq_csluStep_lt16,
     `Acorn.Or3.csluOr2Or3Step),
+  (`AcornVerif.CsluOr2Or3Bisim,
+    `Acorn.Or3.csluOr2Or3_prefix_bisim_cslu_lt16,
+    `Acorn.Or3.csluOr2Or3Init),
   (`AcornVerif.CsluOr2Or3Bisim,
     `Acorn.Or3.or3_positive_ctrl_backup_overlay_witness,
     `Acorn.Or3.or3PrePlanCosted)

@@ -1,8 +1,6 @@
 module
 
-public import AcornPrimitives.CsluOr2Or3Step
 public import AcornVerif.CsluEquiv
-public import AcornVerif.Or2WellFormed
 public import AcornVerif.Or3WellFormed
 
 public section
