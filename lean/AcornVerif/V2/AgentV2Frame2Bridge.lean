@@ -42,11 +42,11 @@ theorem binaryProbePercept_empty_obs (p : PolyPercept binaryProbeInterface) :
   exact ⟨List.eq_nil_of_length_eq_zero (Nat.eq_zero_of_le_zero hToks),
     fun i => (Nat.not_lt_zero i.val i.isLt).elim⟩
 
-theorem v2WireFactory_polyKernel_equiv_cslu (w : WireInterface)
+theorem v2WireFactory_polyKernel_equiv_cslu_lt16 (w : WireInterface)
     (world : AcornVerif.PolyKernel.PolyWorld w.iface) (seed : UInt64) (s0 : world.State) :
     let agV := wireFactoryPolyAgent v2WireFactory w seed
     let agC := wireFactoryPolyAgent Acorn.Cslu.csluWireFactory w seed
-    ∀ t : Nat,
+    ∀ t : Nat, t < Acorn.Or3.or3MinEvalSeen →
       AcornVerif.PolyKernel.stateAt world agV s0 t =
         AcornVerif.PolyKernel.stateAt world agC s0 t ∧
       Acorn.Cslu.CsluStateEquiv w
@@ -62,23 +62,34 @@ theorem v2WireFactory_polyKernel_equiv_cslu (w : WireInterface)
   have hActC : ∀ m p, agC.act m p = Acorn.Cslu.csluWireFactory.step w m p :=
     wireFactoryPolyAgent_act_eq Acorn.Cslu.csluWireFactory w seed
       (Acorn.Cslu.csluWireFactory_legal w)
-  have hPair : ∀ t : Nat,
+  have hPair : ∀ t : Nat, t ≤ Acorn.Or3.or3MinEvalSeen →
       AcornVerif.PolyKernel.stateAt world agV s0 t =
         AcornVerif.PolyKernel.stateAt world agC s0 t ∧
       Acorn.Cslu.CsluStateEquiv w
         ((AcornVerif.PolyKernel.memoryAt world agV s0 t).cslu.toState w)
-        (AcornVerif.PolyKernel.memoryAt world agC s0 t) := by
+        (AcornVerif.PolyKernel.memoryAt world agC s0 t) ∧
+      (AcornVerif.PolyKernel.memoryAt world agV s0 t).or2.val.base.stepIdx.toNat = t ∧
+      (AcornVerif.PolyKernel.memoryAt world agV s0 t).or3.val.fifo.stepIdx.toNat = t := by
     intro t; induction t with
-    | zero => exact ⟨rfl, v2WireInit_cslu_equiv w seed⟩
+    | zero =>
+      intro _
+      exact ⟨rfl, v2WireInit_cslu_equiv w seed,
+        congrArg UInt64.toNat (v2WireInit_or2_stepIdx w seed),
+        congrArg UInt64.toNat (v2WireInit_or3_stepIdx w seed)⟩
     | succ k ih =>
-      obtain ⟨hSt, hEq⟩ := ih
+      intro hLe
+      obtain ⟨hSt, hEq, h2, h3⟩ := ih (Nat.le_of_succ_le hLe)
       have hPer : AcornVerif.PolyKernel.perceptAt world agV s0 k =
           AcornVerif.PolyKernel.perceptAt world agC s0 k := by
         unfold AcornVerif.PolyKernel.perceptAt; rw [hSt]
       let p := AcornVerif.PolyKernel.perceptAt world agC s0 k
       let mV := AcornVerif.PolyKernel.memoryAt world agV s0 k
       let mC := AcornVerif.PolyKernel.memoryAt world agC s0 k
-      have hStep := v2WireStep_cslu_equiv w mV mC p hEq
+      have h2Lt : mV.or2.val.base.stepIdx.toNat < Acorn.Or2.minEvalSeen := by
+        rw [h2]; change k < Acorn.Or3.or3MinEvalSeen; omega
+      have h3Lt : mV.or3.val.fifo.stepIdx.toNat < Acorn.Or3.or3MinEvalSeen := by
+        rw [h3]; omega
+      have hStep := v2WireStep_cslu_equiv_lt16 w mV mC p hEq h2Lt h3Lt
       have hActK : AcornVerif.PolyKernel.actionAt world agV s0 k =
           AcornVerif.PolyKernel.actionAt world agC s0 k := by
         unfold AcornVerif.PolyKernel.actionAt; rw [hPer, hActV mV p, hActC mC p]; exact hStep.1
@@ -89,32 +100,37 @@ theorem v2WireFactory_polyKernel_equiv_cslu (w : WireInterface)
           world.step (AcornVerif.PolyKernel.stateAt world agC s0 k)
             (AcornVerif.PolyKernel.actionAt world agC s0 k)
         rw [hSt, hActK]
-      have hMemNext : Acorn.Cslu.CsluStateEquiv w
-          ((AcornVerif.PolyKernel.memoryAt world agV s0 (k + 1)).cslu.toState w)
-          (AcornVerif.PolyKernel.memoryAt world agC s0 (k + 1)) := by
-        change Acorn.Cslu.CsluStateEquiv w
-          (((agV.act mV (AcornVerif.PolyKernel.perceptAt world agV s0 k)).2).cslu.toState w)
-          ((agC.act mC p).2)
-        rw [hPer, hActV mV p, hActC mC p]; exact hStep.2
-      exact ⟨hStNext, hMemNext⟩
-  intro t
-  obtain ⟨hSt, hEq⟩ := hPair t
+      have hMemVNext : AcornVerif.PolyKernel.memoryAt world agV s0 (k + 1) =
+          (v2WireFactory.step w mV p).2 := by
+        change (agV.act mV (AcornVerif.PolyKernel.perceptAt world agV s0 k)).2 = _
+        rw [hPer, hActV mV p]
+      have hMemCNext : AcornVerif.PolyKernel.memoryAt world agC s0 (k + 1) =
+          (Acorn.Cslu.csluWireFactory.step w mC p).2 := by
+        change (agC.act mC p).2 = _
+        rw [hActC mC p]
+      refine ⟨hStNext, ?_, ?_, ?_⟩
+      · rw [hMemVNext, hMemCNext]; exact hStep.2.1
+      · rw [hMemVNext, hStep.2.2.1, h2]
+      · rw [hMemVNext, hStep.2.2.2, h3]
+  intro t ht
+  obtain ⟨hSt, hEq, h2, h3⟩ := hPair t (Nat.le_of_lt ht)
   have hPer : AcornVerif.PolyKernel.perceptAt world agV s0 t =
       AcornVerif.PolyKernel.perceptAt world agC s0 t := by
     unfold AcornVerif.PolyKernel.perceptAt; rw [hSt]
   have hActT : AcornVerif.PolyKernel.actionAt world agV s0 t =
       AcornVerif.PolyKernel.actionAt world agC s0 t := by
     unfold AcornVerif.PolyKernel.actionAt; rw [hPer, hActV, hActC]
-    exact (v2WireStep_cslu_equiv w _ _ _ hEq).1
+    exact (v2WireStep_cslu_equiv_lt16 w _ _ _ hEq
+      (by rw [h2]; exact ht) (by rw [h3]; exact ht)).1
   exact ⟨hSt, hEq, hActT⟩
 
-theorem v2WireFactory_actionAt_eq_cslu (w : WireInterface)
+theorem v2WireFactory_actionAt_eq_cslu_lt16 (w : WireInterface)
     (world : AcornVerif.PolyKernel.PolyWorld w.iface) (seed : UInt64) (s0 : world.State)
-    (t : Nat) :
+    (t : Nat) (ht : t < Acorn.Or3.or3MinEvalSeen) :
     AcornVerif.PolyKernel.actionAt world (wireFactoryPolyAgent v2WireFactory w seed) s0 t =
       AcornVerif.PolyKernel.actionAt world
         (wireFactoryPolyAgent Acorn.Cslu.csluWireFactory w seed) s0 t :=
-  (v2WireFactory_polyKernel_equiv_cslu w world seed s0 t).2.2
+  (v2WireFactory_polyKernel_equiv_cslu_lt16 w world seed s0 t ht).2.2
 
 theorem evalQValuesCslu_eq_of_equiv {w : WireInterface} (s1 s2 : Acorn.Cslu.WireState w)
     (p : PolyPercept w.iface) (hEq : Acorn.Cslu.CsluStateEquiv w s1 s2) :
@@ -195,13 +211,16 @@ theorem v2WireFactory_probe2_separated (seed : UInt64) (hit : Bool) :
     binaryProbePercept (if hit then Binary32.one else Binary32.one.negate)
   let step1 := v2WireFactory.step w step0.2 p1
   let rStep1 := Acorn.Cslu.csluWireFactory.step w rStep0.2 p1
-  have hE0 := v2WireStep_cslu_equiv w m0 r0 p0 (v2WireInit_cslu_equiv w seed)
-  have hE1 := v2WireStep_cslu_equiv w step0.2 rStep0.2 p1 hE0.2
+  have hE0 := v2WireStep_cslu_equiv_lt16 w m0 r0 p0 (v2WireInit_cslu_equiv w seed)
+    (by rw [v2WireInit_or2_stepIdx]; decide) (by rw [v2WireInit_or3_stepIdx]; decide)
+  have hE1 := v2WireStep_cslu_equiv_lt16 w step0.2 rStep0.2 p1 hE0.2.1
+    (by rw [hE0.2.2.1, v2WireInit_or2_stepIdx]; decide)
+    (by rw [hE0.2.2.2, v2WireInit_or3_stepIdx]; decide)
   have hSep := cslu_probe2_sep w seed p0 p1 hit (binaryProbePercept_empty_obs p0).1
     (binaryProbePercept_empty_obs p0).2 (binaryProbePercept_empty_obs p1).1
     (binaryProbePercept_empty_obs p1).2 rfl
   dsimp only at hSep
-  have hQEq := evalQValuesCslu_eq_of_equiv (step1.2.cslu.toState w) rStep1.2 p0 hE1.2
+  have hQEq := evalQValuesCslu_eq_of_equiv (step1.2.cslu.toState w) rStep1.2 p0 hE1.2.1
   dsimp only at hQEq
   have hValGet : ∀ a : Fin 2, (v2ValProj step1.2 p0).get a =
       getB32 (Acorn.Cslu.evalQValuesCsluCosted Acorn.Cslu.defaultCsluOps rStep1.2
@@ -328,7 +347,8 @@ theorem v2WireFactory_binaryProbe_joint_solves (seed : UInt64)
   dsimp only
   let world : AcornVerif.PolyKernel.PolyWorld binaryProbeWireInterface.iface :=
     permutePolyWorld π (relabelPolyWorld σ (binaryProbeWorld target))
-  have hActLift := v2WireFactory_actionAt_eq_cslu binaryProbeWireInterface world seed (0, false) 2
+  have hActLift :=
+    v2WireFactory_actionAt_eq_cslu_lt16 binaryProbeWireInterface world seed (0, false) 2 (by decide)
   refine (congrArg (fun a => (π.invFun a).val) hActLift).trans ?_
   let ag := wireFactoryPolyAgent Acorn.Cslu.csluWireFactory binaryProbeWireInterface seed
   have hActEq : ∀ m p, ag.act m p = Acorn.Cslu.csluWireFactory.step binaryProbeWireInterface m p :=

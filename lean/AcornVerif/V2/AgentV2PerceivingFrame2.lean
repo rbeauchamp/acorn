@@ -33,8 +33,8 @@ theorem v2WireFactory_perceiving_joint_solves (seed : UInt64)
     permutePolyWorld π (relabelPolyWorld σ (perceivingProbeWorld idx))
   refine (congrArg (fun a : Fin perceivingProbeInterface.maxActions.word.toNat =>
     (π.invFun a).val)
-    (v2WireFactory_actionAt_eq_cslu perceivingProbeWireInterface W' seed
-      perceivingProbeStart 5)).trans ?_
+    (v2WireFactory_actionAt_eq_cslu_lt16 perceivingProbeWireInterface W' seed
+      perceivingProbeStart 5 (by decide))).trans ?_
   exact csluWireFactory_perceiving_joint_solves seed hNoExp idx π σ
 
 theorem v2Seed0_noExplore5 : seedExploresAt 5 csluSeedToRng 0 = false :=

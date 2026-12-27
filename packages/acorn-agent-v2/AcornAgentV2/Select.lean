@@ -1,5 +1,6 @@
 module
 
+public import AcornPrimitives.Or3WfPart2
 public import AcornAgentV2.Encoder
 public import AcornAgentV2.State
 
@@ -669,17 +670,39 @@ private theorem optBind_eq_bind {α β : Type} (x? : Option α) (f : α → Opti
       some ⟨(s.baseSeed, (actRng, (Acorn.Cslu.satStepCount s.stepCount, (gt0, (gt1, sigmaR))))),
         sp, cr, hd, mh, st, mem, prop, pr⟩)
 
-@[expose, noinline] def csluStepSnapshotCosted (w : Acorn.Wire.WireInterface)
+@[expose] def mapCsluOr2Or3Site : Acorn.Or3.CsluOr2Or3Site → AgentSite
+  | .visit => .visit
+  | .compare => .compare
+  | .read => .read
+  | .cslu s => .cslu s
+  | .or2 s => .or2 s
+  | .or3 s => .or3 s
+  | .stepClose => .bridgeStep
+
+@[expose, noinline] def csluOr2Or3StepSnapshotCosted (w : Acorn.Wire.WireInterface)
     (csluCfg : Acorn.Cslu.Config) (snap : Acorn.Cslu.CsluSnapshot w)
+    (or2 : { s : Acorn.Or2.Or2State // Acorn.Or2.Or2WellFormed w s })
+    (or3 : { s : Acorn.Or3.Or3State // Acorn.Or3.Or3WellFormed w s })
     (percept : Acorn.Poly.PolyPercept w.iface) :
-    AgentCosted (Fin w.iface.maxActions.word.toNat × Acorn.Cslu.CsluSnapshot w) := do
-  let rawState ← csluSnapshotToStateCosted w csluCfg snap
-  let csluRes ← (Acorn.Cslu.csluStepCosted w rawState percept).mapSite AgentSite.cslu
-  let nextSnap? ← csluStateToSnapshotCosted w csluRes.2
+    AgentCosted (Fin w.iface.maxActions.word.toNat × Acorn.Cslu.CsluSnapshot w ×
+      { s : Acorn.Or2.Or2State // Acorn.Or2.Or2WellFormed w s } ×
+      { s : Acorn.Or3.Or3State // Acorn.Or3.Or3WellFormed w s }) := do
+  let rawCslu ← csluSnapshotToStateCosted w csluCfg snap
+  let rawIn : Acorn.Or3.CsluOr2Or3State w := { cslu := rawCslu, or2 := or2.val, or3 := or3.val }
+  let res ← CostedWith.attach
+    ((Acorn.Or3.csluOr2Or3StepCosted w rawIn percept).mapSite mapCsluOr2Or3Site)
+  let hWf := Acorn.Or3.csluOr2Or3Step_preserves_or2_or3_wf w rawIn percept or2.property or3.property
+  let hEq : res.val = Acorn.Or3.csluOr2Or3Step w rawIn percept :=
+    res.property.trans (CostedWith.mapSite_val _ _)
+  let nextOr2 : { s : Acorn.Or2.Or2State // Acorn.Or2.Or2WellFormed w s } :=
+    ⟨res.val.2.or2, hEq.symm ▸ hWf.1⟩
+  let nextOr3 : { s : Acorn.Or3.Or3State // Acorn.Or3.Or3WellFormed w s } :=
+    ⟨res.val.2.or3, hEq.symm ▸ hWf.2.1⟩
+  let nextSnap? ← csluStateToSnapshotCosted w res.val.2.cslu
   let nextSnap := match nextSnap? with
     | some ns => ns
     | none => snap
-  CostedWith.op .bridgeStep (csluRes.1, nextSnap)
+  CostedWith.op .bridgeStep (res.val.1, nextSnap, nextOr2, nextOr3)
 
 structure SmdpStepSignals (cfg : AgentConfig) (HookState : Type) where
   nextHookState : HookState
@@ -821,15 +844,23 @@ def rtuOutToLatentCosted (cfg : AgentConfig)
           omega)
     CostedWith.op .bridgeStep (Bounded32.project Acorn.Poly.unitSigned v)
 
-def encodeAndRtuLatentCosted {maxTokens maxScalars : Nat} (cfg : AgentConfig) (state : State cfg)
+def encodeAndRtuLatentFieldsCosted {maxTokens maxScalars : Nat} (cfg : AgentConfig)
+    (rtuParams : Acorn.DiagonalRtu.Params cfg.rtuUnits cfg.obsDim)
+    (rtuState : Acorn.DiagonalRtu.LinearState cfg.rtuUnits cfg.obsDim)
     (obs : Acorn.Poly.StructuredObs maxTokens maxScalars) :
     AgentCosted (RtuForwardOutput cfg) := do
   let obsUnit ← encodeObsCosted cfg obs
   let obs32 ← unitScalarVecToBinary32Costed obsUnit
-  let rtuRes ← (Acorn.DiagonalRtu.linearStepCosted .tanh state.rtuParams state.rtuState
+  let rtuRes ← (Acorn.DiagonalRtu.linearStepCosted .tanh rtuParams rtuState
     obs32).mapSite AgentSite.rtu
   let zLatent ← rtuOutToLatentCosted cfg rtuRes.1
   CostedWith.op .bridgeStep ⟨rtuRes.2, zLatent⟩
+
+@[expose] def encodeAndRtuLatentCosted {maxTokens maxScalars : Nat} (cfg : AgentConfig)
+    (state : State cfg)
+    (obs : Acorn.Poly.StructuredObs maxTokens maxScalars) :
+    AgentCosted (RtuForwardOutput cfg) :=
+  encodeAndRtuLatentFieldsCosted cfg state.rtuParams state.rtuState obs
 
 private theorem foldNatRec_map_aux {α β : Type} (f : α → β) (fallback : β) {n : Nat}
     (v : Vector α n) :
@@ -1177,18 +1208,28 @@ theorem csluStateToSnapshotCosted_val (w : Acorn.Wire.WireInterface)
     optCsluPrevOfRecordCosted_val, optBind_eq_bind]
   cases s.prev <;> rfl
 
-theorem csluStepSnapshotCosted_val (w : Acorn.Wire.WireInterface)
+theorem csluOr2Or3StepSnapshotCosted_val (w : Acorn.Wire.WireInterface)
     (csluCfg : Acorn.Cslu.Config) (hCfg : csluCfg = Acorn.Cslu.Config.forWire w)
-    (snap : Acorn.Cslu.CsluSnapshot w) (percept : Acorn.Poly.PolyPercept w.iface) :
-    let raw := Acorn.Cslu.csluStep w (snap.toState w) percept
-    (csluStepSnapshotCosted w csluCfg snap percept).val =
-      (raw.1, (Acorn.Cslu.CsluSnapshot.ofState w raw.2).getD snap) := by
-  unfold csluStepSnapshotCosted
-  simp only [CostedWith.bind_val, CostedWith.mapSite_val, CostedWith.op_val,
-    csluSnapshotToStateCosted_val w csluCfg hCfg, Acorn.Cslu.csluStepCosted_val,
-    csluStateToSnapshotCosted_val]
-  cases Acorn.Cslu.CsluSnapshot.ofState w (Acorn.Cslu.csluStep w (snap.toState w) percept).2 <;>
-    rfl
+    (snap : Acorn.Cslu.CsluSnapshot w)
+    (or2 : { s : Acorn.Or2.Or2State // Acorn.Or2.Or2WellFormed w s })
+    (or3 : { s : Acorn.Or3.Or3State // Acorn.Or3.Or3WellFormed w s })
+    (percept : Acorn.Poly.PolyPercept w.iface) :
+    let rawIn : Acorn.Or3.CsluOr2Or3State w :=
+      { cslu := snap.toState w, or2 := or2.val, or3 := or3.val }
+    let raw := Acorn.Or3.csluOr2Or3Step w rawIn percept
+    let out := (csluOr2Or3StepSnapshotCosted w csluCfg snap or2 or3 percept).val
+    out.1 = raw.1 ∧
+      out.2.1 = (Acorn.Cslu.CsluSnapshot.ofState w raw.2.cslu).getD snap ∧
+      out.2.2.1.val = raw.2.or2 ∧
+      out.2.2.2.val = raw.2.or3 := by
+  unfold csluOr2Or3StepSnapshotCosted
+  simp only [CostedWith.bind_val, CostedWith.attach_val, CostedWith.mapSite_val,
+    CostedWith.op_val, csluSnapshotToStateCosted_val w csluCfg hCfg,
+    Acorn.Or3.csluOr2Or3StepCosted_val, csluStateToSnapshotCosted_val]
+  cases Acorn.Cslu.CsluSnapshot.ofState w
+      (Acorn.Or3.csluOr2Or3Step w { cslu := snap.toState w, or2 := or2.val, or3 := or3.val }
+        percept).2.cslu <;>
+    exact ⟨trivial, rfl, trivial, trivial⟩
 
 @[expose] def csluMapWork (n : Nat) (κ : CostsOf AgentSite) : Nat :=
   foldNatWork n (κ (.cslu .scalarOp)) κ
@@ -1776,23 +1817,32 @@ theorem defaultStepSignalsCosted_within (cfg : AgentConfig)
       CostedWith.ofFn_within fun _ => CostedWith.op_within .smdpHook _ κ) fun _ => ?_
   exact CostedWith.op_within .smdpHook _ κ
 
-theorem encodeAndRtuLatentCosted_within {maxTokens maxScalars : Nat} (cfg : AgentConfig)
-    (state : State cfg) (obs : Acorn.Poly.StructuredObs maxTokens maxScalars)
+theorem encodeAndRtuLatentFieldsCosted_within {maxTokens maxScalars : Nat} (cfg : AgentConfig)
+    (rtuParams : Acorn.DiagonalRtu.Params cfg.rtuUnits cfg.obsDim)
+    (rtuState : Acorn.DiagonalRtu.LinearState cfg.rtuUnits cfg.obsDim)
+    (obs : Acorn.Poly.StructuredObs maxTokens maxScalars)
     (κ : CostsOf AgentSite) :
-    (encodeAndRtuLatentCosted cfg state obs).Within κ
+    (encodeAndRtuLatentFieldsCosted cfg rtuParams rtuState obs).Within κ
       (encodeAndRtuLatentWork cfg maxTokens maxScalars κ) := by
-  unfold encodeAndRtuLatentCosted encodeAndRtuLatentWork unitScalarVecToBinary32Costed
+  unfold encodeAndRtuLatentFieldsCosted encodeAndRtuLatentWork unitScalarVecToBinary32Costed
     rtuOutToLatentCosted
   refine CostedWith.bind_within_all (encodeObsCosted_within cfg obs κ) fun _ => ?_
   refine CostedWith.bind_within_all
     (CostedWith.ofFn_within fun _ => CostedWith.op_within .bridgeStep _ κ) fun _ => ?_
   refine CostedWith.bind_within_all
     (CostedWith.mapSite_within
-      (Acorn.DiagonalRtu.linearStepCosted_within .tanh state.rtuParams state.rtuState _ _))
+      (Acorn.DiagonalRtu.linearStepCosted_within .tanh rtuParams rtuState _ _))
     fun _ => ?_
   refine CostedWith.bind_within_all
     (CostedWith.ofFn_within fun _ => CostedWith.op_within .bridgeStep _ κ) fun _ => ?_
   exact CostedWith.op_within .bridgeStep _ κ
+
+theorem encodeAndRtuLatentCosted_within {maxTokens maxScalars : Nat} (cfg : AgentConfig)
+    (state : State cfg) (obs : Acorn.Poly.StructuredObs maxTokens maxScalars)
+    (κ : CostsOf AgentSite) :
+    (encodeAndRtuLatentCosted cfg state obs).Within κ
+      (encodeAndRtuLatentWork cfg maxTokens maxScalars κ) :=
+  encodeAndRtuLatentFieldsCosted_within cfg state.rtuParams state.rtuState obs κ
 
 theorem encodeAndRtuLatent_nextRtuState_eq {maxTokens maxScalars : Nat} (cfg : AgentConfig)
     (state : State cfg) (obs : Acorn.Poly.StructuredObs maxTokens maxScalars) :
@@ -1803,7 +1853,7 @@ theorem encodeAndRtuLatent_nextRtuState_eq {maxTokens maxScalars : Nat} (cfg : A
       unitScalarVecToBinary32 (encodeObs cfg obs) := by
     unfold unitScalarVecToBinary32Costed unitScalarVecToBinary32
     simp only [CostedWith.ofFn_val, CostedWith.op_val]
-  unfold encodeAndRtuLatentCosted
+  unfold encodeAndRtuLatentCosted encodeAndRtuLatentFieldsCosted
   simp only [CostedWith.bind_val, CostedWith.mapSite_val, CostedWith.op_val, encodeObs_val_eq]
   rw [hU]
 
@@ -1825,7 +1875,7 @@ theorem encodeAndRtuLatent_zLatent_get {maxTokens maxScalars : Nat} (cfg : Agent
       unitScalarVecToBinary32 (encodeObs cfg obs) := by
     unfold unitScalarVecToBinary32Costed unitScalarVecToBinary32
     simp only [CostedWith.ofFn_val, CostedWith.op_val]
-  unfold encodeAndRtuLatentCosted rtuOutToLatentCosted
+  unfold encodeAndRtuLatentCosted encodeAndRtuLatentFieldsCosted rtuOutToLatentCosted
   simp only [CostedWith.bind_val, CostedWith.mapSite_val, CostedWith.ofFn_val,
     CostedWith.op_val, encodeObs_val_eq]
   rw [hU]

@@ -469,15 +469,20 @@ theorem cslu_rs_stream_act_snd_eq (m : Acorn.Cslu.CsluState rsW)
   exact congrArg Prod.snd (hEq.trans hStep)
 
 private theorem v2_rs_stream_bisim (idx : RegimeShiftStreamIdx) :
-    ∀ t : Nat,
+    ∀ t : Nat, t ≤ Acorn.Or3.or3MinEvalSeen →
       let Av := wireFactoryStreamAgent v2WireFactory rsW rfl 0
       let M := regimeShiftStreamMember idx
       (M.run Av t).1 = (M.run rsCsluAgent t).1 ∧
-      Acorn.Cslu.CsluStateEquiv rsW ((M.run Av t).2.cslu.toState rsW) (M.run rsCsluAgent t).2
-  | 0 => ⟨rfl, v2WireInit_cslu_equiv rsW 0⟩
-  | t + 1 => by
+      Acorn.Cslu.CsluStateEquiv rsW ((M.run Av t).2.cslu.toState rsW) (M.run rsCsluAgent t).2 ∧
+      (M.run Av t).2.or2.val.base.stepIdx.toNat = t ∧
+      (M.run Av t).2.or3.val.fifo.stepIdx.toNat = t
+  | 0, _ =>
+    ⟨rfl, v2WireInit_cslu_equiv rsW 0,
+      congrArg UInt64.toNat (v2WireInit_or2_stepIdx rsW 0),
+      congrArg UInt64.toNat (v2WireInit_or3_stepIdx rsW 0)⟩
+  | t + 1, hLe => by
       dsimp only
-      have ih := v2_rs_stream_bisim idx t
+      have ih := v2_rs_stream_bisim idx t (Nat.le_of_succ_le hLe)
       dsimp only at ih
       let Av := wireFactoryStreamAgent v2WireFactory rsW rfl 0
       let M := regimeShiftStreamMember idx
@@ -485,7 +490,12 @@ private theorem v2_rs_stream_bisim (idx : RegimeShiftStreamIdx) :
       let g := (M.observe s, M.reward s)
       let p : PolyPercept rsW.iface :=
         ⟨g.1.1, g.1.2, ratToReward32 g.2, Vector.replicate 0 Binary32.zero⟩
-      have hStep := v2WireStep_cslu_equiv rsW (M.run Av t).2 (M.run rsCsluAgent t).2 p ih.2
+      have h2Lt : (M.run Av t).2.or2.val.base.stepIdx.toNat < Acorn.Or2.minEvalSeen := by
+        rw [ih.2.2.1]; change t < Acorn.Or3.or3MinEvalSeen; omega
+      have h3Lt : (M.run Av t).2.or3.val.fifo.stepIdx.toNat < Acorn.Or3.or3MinEvalSeen := by
+        rw [ih.2.2.2]; omega
+      have hStep := v2WireStep_cslu_equiv_lt16 rsW (M.run Av t).2 (M.run rsCsluAgent t).2 p
+        ih.2.1 h2Lt h3Lt
       have hAv : Av.act (M.run Av t).2 g = v2WireFactory.step rsW (M.run Av t).2 p :=
         (wireFactoryStreamAgent_act_eq_poly v2WireFactory rsW rfl 0 _ g).trans
           (wireFactoryPolyAgent_act_eq v2WireFactory rsW 0 (v2WireFactory_legal rsW) _ p)
@@ -494,17 +504,26 @@ private theorem v2_rs_stream_bisim (idx : RegimeShiftStreamIdx) :
         (wireFactoryStreamAgent_act_eq_poly Acorn.Cslu.csluWireFactory rsW rfl 0 _ g).trans
           (wireFactoryPolyAgent_act_eq Acorn.Cslu.csluWireFactory rsW 0
             (Acorn.Cslu.csluWireFactory_legal rsW) _ p)
-      refine ⟨?_, ?_⟩
+      have hSndV : (M.run Av (t + 1)).2 = (v2WireFactory.step rsW (M.run Av t).2 p).2 := by
+        rw [run_succ_snd M Av t]
+        change (Av.act (M.run Av t).2 g).2 = _
+        rw [hAv]
+      have hSndR : (M.run rsCsluAgent (t + 1)).2 =
+          (Acorn.Cslu.csluWireFactory.step rsW (M.run rsCsluAgent t).2 p).2 := by
+        rw [run_succ_snd M rsCsluAgent t, ← ih.1]
+        change (rsCsluAgent.act (M.run rsCsluAgent t).2 g).2 = _
+        rw [hAr]
+      refine ⟨?_, ?_, ?_, ?_⟩
       · rw [run_succ_fst M Av t, run_succ_fst M rsCsluAgent t, ← ih.1]
         change M.step s (Av.act (M.run Av t).2 g).1 =
           M.step s (rsCsluAgent.act (M.run rsCsluAgent t).2 g).1
         rw [hAv, hAr, hStep.1]
-      · rw [run_succ_snd M Av t, run_succ_snd M rsCsluAgent t, ← ih.1]
-        change Acorn.Cslu.CsluStateEquiv rsW ((Av.act (M.run Av t).2 g).2.cslu.toState rsW)
-          (rsCsluAgent.act (M.run rsCsluAgent t).2 g).2
-        rw [hAv, hAr]; exact hStep.2
+      · rw [hSndV, hSndR]; exact hStep.2.1
+      · rw [hSndV, hStep.2.2.1, ih.2.2.1]
+      · rw [hSndV, hStep.2.2.2, ih.2.2.2]
 
 theorem v2_rs_stream_act_eq_cslu (idx : RegimeShiftStreamIdx) (t : Nat)
+    (ht : t < Acorn.Or3.or3MinEvalSeen)
     (g : WireStreamObs rsW × Rat) :
     let Av := wireFactoryStreamAgent v2WireFactory rsW rfl 0
     let M := regimeShiftStreamMember idx
@@ -514,8 +533,9 @@ theorem v2_rs_stream_act_eq_cslu (idx : RegimeShiftStreamIdx) (t : Nat)
   let M := regimeShiftStreamMember idx
   let p : PolyPercept rsW.iface :=
     ⟨g.1.1, g.1.2, ratToReward32 g.2, Vector.replicate 0 Binary32.zero⟩
-  have hBis := (v2_rs_stream_bisim idx t).2
-  have hStep := v2WireStep_cslu_equiv rsW (M.run Av t).2 (M.run rsCsluAgent t).2 p hBis
+  have hBis := v2_rs_stream_bisim idx t (Nat.le_of_lt ht)
+  have hStep := v2WireStep_cslu_equiv_lt16 rsW (M.run Av t).2 (M.run rsCsluAgent t).2 p
+    hBis.2.1 (by rw [hBis.2.2.1]; exact ht) (by rw [hBis.2.2.2]; exact ht)
   have hAv : Av.act (M.run Av t).2 g = v2WireFactory.step rsW (M.run Av t).2 p :=
     (wireFactoryStreamAgent_act_eq_poly v2WireFactory rsW rfl 0 _ g).trans
       (wireFactoryPolyAgent_act_eq v2WireFactory rsW 0 (v2WireFactory_legal rsW) _ p)
@@ -684,8 +704,9 @@ theorem v2WireFactory_regimeShiftStream_inr_a2_a6_a9 (idx : Fin 2 × Fin 2) :
       ((regimeShiftEmptyObs, ActionMask.all binaryProbeInterface.maxActions), 0)).1 = idx.2 := by
   rcases idx with ⟨t1, t2⟩
   dsimp only
-  rw [v2_rs_stream_act_eq_cslu (.inr (t1, t2)) 2, v2_rs_stream_act_eq_cslu (.inr (t1, t2)) 6,
-    v2_rs_stream_act_eq_cslu (.inr (t1, t2)) 9]
+  rw [v2_rs_stream_act_eq_cslu (.inr (t1, t2)) 2 (by decide),
+    v2_rs_stream_act_eq_cslu (.inr (t1, t2)) 6 (by decide),
+    v2_rs_stream_act_eq_cslu (.inr (t1, t2)) 9 (by decide)]
   exact rsStream_inr_a2_a6_a9_cslu t1 t2
 
 private theorem regimeShiftStream_inl_run2_eq_of
@@ -1056,16 +1077,15 @@ def regimeShiftFrozenWitness :
 
 theorem regimeShiftFrozenWitness_withinBound :
     (regimeShiftStreamTrial v2WireFactory).WithinBound regimeShiftFrozenWitness := by
-  have hBits := v2StateBits_ge_eight (AgentConfig.forWire binaryProbeWireInterface)
-  have hPow : 8 ≤ 2 ^ v2StateBits (AgentConfig.forWire binaryProbeWireInterface) :=
-    (by decide : 8 ≤ 2 ^ 8).trans (Nat.pow_le_pow_right (by decide) hBits)
   let code : Fin 4 × Bool → Nat := fun m => m.1.val * 2 + (if m.2 then 1 else 0)
   have hLt : ∀ m, code m < 8 := fun ⟨a, b⟩ => by
     have ha : a.val * 2 ≤ 6 := Nat.mul_le_mul_right 2 (Nat.le_of_lt_succ a.isLt)
     have hb : (if b then 1 else 0) < 2 := by cases b <;> decide
     dsimp only [code]
     exact Nat.lt_of_lt_of_le (Nat.add_lt_add_left hb _) (Nat.add_le_add_right ha 2)
-  refine ⟨⟨fun m => ⟨code m, Nat.lt_of_lt_of_le (hLt m) hPow⟩, ?_⟩⟩
+  refine streamMemoryWithin_of_le_pow_eight
+    (AgentConfig.forWire binaryProbeWireInterface) regimeShiftFrozenWitness 8 (by decide)
+    ⟨fun m => ⟨code m, hLt m⟩, ?_⟩
   rintro ⟨a1, b1⟩ ⟨a2, b2⟩ h
   have hv : code (a1, b1) = code (a2, b2) := congrArg Fin.val h
   have hb1 : (if b1 then 1 else 0) < 2 := by cases b1 <;> decide

@@ -21,12 +21,13 @@ open AcornVerif.Intent.Decisions AcornVerif.Intent.Frame2.Linkage
 open AcornVerif.Intent.Frame2Implementation
 
 private theorem v2_actionAt_eq_cslu_bin
-    (world : PolyWorld binaryProbeInterface) (seed : UInt64) (s0 : world.State) (t : Nat) :
+    (world : PolyWorld binaryProbeInterface) (seed : UInt64) (s0 : world.State)
+    (t : Nat) (ht : t < Acorn.Or3.or3MinEvalSeen) :
     PolyKernel.actionAt world (wireFactoryPolyAgent v2WireFactory binaryProbeWireInterface seed)
         s0 t =
       PolyKernel.actionAt world
         (wireFactoryPolyAgent Acorn.Cslu.csluWireFactory binaryProbeWireInterface seed) s0 t :=
-  v2WireFactory_actionAt_eq_cslu binaryProbeWireInterface world seed s0 t
+  v2WireFactory_actionAt_eq_cslu_lt16 binaryProbeWireInterface world seed s0 t ht
 
 theorem v2WireFactory_regimeShift_joint_solves (seed : UInt64)
     (hNoExp : seedExploresAt2Or7 csluSeedToRng seed = false)
@@ -43,8 +44,8 @@ theorem v2WireFactory_regimeShift_joint_solves (seed : UInt64)
   dsimp only
   let world : PolyWorld binaryProbeInterface :=
     permutePolyWorld π (relabelPolyWorld σ (regimeShiftProbeWorld idx))
-  have hLift2 := v2_actionAt_eq_cslu_bin world seed regimeShiftStart 2
-  have hLift7 := v2_actionAt_eq_cslu_bin world seed regimeShiftStart 7
+  have hLift2 := v2_actionAt_eq_cslu_bin world seed regimeShiftStart 2 (by decide)
+  have hLift7 := v2_actionAt_eq_cslu_bin world seed regimeShiftStart 7 (by decide)
   have hNo2 : seedExploresAt 2 csluSeedToRng seed = false := by
     unfold seedExploresAt2Or7 at hNoExp; exact (Bool.or_eq_false_iff.mp hNoExp).1
   have hNo7 : seedExploresAt 7 csluSeedToRng seed = false := by

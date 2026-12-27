@@ -97,6 +97,21 @@ theorem v2State_streamMemoryWithin {Obs Act : Type} (cfg : AgentConfig)
     StreamMemoryWithin (v2StateBits cfg) A :=
   ⟨(Equiv.cast hMem).toEmbedding.trans (v2StateEmbedding cfg)⟩
 
+private theorem streamMemoryWithin_of_bits_ge_eight {Obs Act : Type} (bits : Nat)
+    (hBits : 8 ≤ bits) (A : AcornVerif.Intent.WorldInterface.Agent Obs Act)
+    (n : Nat) (hN : n ≤ 2 ^ 8) (emb : A.Memory ↪ Fin n) :
+    StreamMemoryWithin bits A := by
+  have hPow : n ≤ 2 ^ bits := hN.trans (Nat.pow_le_pow_right (by decide) hBits)
+  exact Nonempty.intro (emb.trans (Function.Embedding.mk
+    (fun x : Fin n => (⟨x.val, Nat.lt_of_lt_of_le x.isLt hPow⟩ : Fin (2 ^ bits)))
+    (fun _ _ h => Fin.ext (Fin.mk.inj h))))
+
+theorem streamMemoryWithin_of_le_pow_eight {Obs Act : Type} (cfg : AgentConfig)
+    (A : AcornVerif.Intent.WorldInterface.Agent Obs Act)
+    (n : Nat) (hN : n ≤ 2 ^ 8) (emb : A.Memory ↪ Fin n) :
+    StreamMemoryWithin (v2StateBits cfg) A :=
+  streamMemoryWithin_of_bits_ge_eight (v2StateBits cfg) (v2StateBits_ge_eight cfg) A n hN emb
+
 def v2StepWorkBound (w : WireInterface) : Nat :=
   (v2WireFactory.envelope w).maxStepWorkUnits.toNat
 
@@ -176,17 +191,22 @@ def v2TenDoorKernelAgent (seed : UInt64) : Kernel.Agent tenDoorKernelInterface w
   act m p :=
     v2WireFactory.step tenDoorWireInterface m (tenDoorPolyPercept p.reward)
 
+private theorem v2State_kernelMemoryWithin {iface : Interface} (cfg : AgentConfig)
+    (A : Kernel.Agent iface) (hMem : A.Memory = State cfg) :
+    MemoryWithin A (v2StateBits cfg) :=
+  ⟨(Equiv.cast hMem).toEmbedding.trans (v2StateEmbedding cfg)⟩
+
 theorem v2TenDoorKernelAgent_memoryWithin (seed : UInt64) :
     MemoryWithin (v2TenDoorKernelAgent seed) (v2StateBits tenDoorCfg) :=
-  ⟨v2StateEmbedding tenDoorCfg⟩
+  v2State_kernelMemoryWithin tenDoorCfg (v2TenDoorKernelAgent seed) rfl
 
 private theorem v2StateMaxBytes_pos (cfg : AgentConfig) : 1 ≤ v2StateMaxBytes cfg := by
-  have hCslu : 1 ≤ (Acorn.Cslu.csluStateFormat_boundedExact cfg.wire).bounds.maxBytes := by
-    rw [Acorn.Cslu.csluStateFormat_maxBytes_eq cfg.wire]
-    unfold Acorn.Cslu.csluMaxPayloadBytes
+  have hCore : 1 ≤ (Acorn.Or3.csluOr2Or3StateFormat_boundedExact cfg.wire).bounds.maxBytes := by
+    rw [Acorn.Or3.csluOr2Or3StateFormat_maxBytes_eq cfg.wire]
+    unfold Acorn.Or3.csluOr2Or3MaxPayloadBytes Acorn.Cslu.csluMaxPayloadBytes
     omega
   have hEq : v2StateMaxBytes cfg =
-      (Acorn.Cslu.csluStateFormat_boundedExact cfg.wire).bounds.maxBytes +
+      (Acorn.Or3.csluOr2Or3StateFormat_boundedExact cfg.wire).bounds.maxBytes +
         (stateSeamFormat_boundedExact cfg).bounds.maxBytes := rfl
   omega
 

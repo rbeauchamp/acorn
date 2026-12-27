@@ -2009,16 +2009,15 @@ def perceivingWindow1Rival :
 
 theorem perceivingWindow1Rival_withinBound :
     (perceivingStreamTrial v2WireFactory).WithinBound perceivingWindow1Rival := by
-  have hBits := v2StateBits_ge_eight (AgentConfig.forWire perceivingProbeWireInterface)
-  have hPow : 32 ≤ 2 ^ v2StateBits (AgentConfig.forWire perceivingProbeWireInterface) :=
-    (by decide : 32 ≤ 2 ^ 8).trans (Nat.pow_le_pow_right (by decide) hBits)
   let code : Bool × (Fin 4 × Fin 2 × Bool) → Nat := fun m =>
     (if m.1 then 16 else 0) + m.2.1.val * 4 + m.2.2.1.val * 2 + (if m.2.2.2 then 1 else 0)
   have hLt : ∀ m, code m < 32 := by
     rintro ⟨l, ⟨c, hc⟩, ⟨a, ha⟩, h⟩
     cases l <;> cases h <;> dsimp only [code] <;>
       simp only [Bool.false_eq_true, ↓reduceIte] <;> omega
-  refine ⟨⟨fun m => ⟨code m, Nat.lt_of_lt_of_le (hLt m) hPow⟩, ?_⟩⟩
+  refine streamMemoryWithin_of_le_pow_eight
+    (AgentConfig.forWire perceivingProbeWireInterface) perceivingWindow1Rival 32 (by decide)
+    ⟨fun m => ⟨code m, hLt m⟩, ?_⟩
   rintro ⟨l1, ⟨c1, hc1⟩, ⟨a1, ha1⟩, h1⟩ ⟨l2, ⟨c2, hc2⟩, ⟨a2, ha2⟩, h2⟩ heq
   have hv : code (l1, ⟨c1, hc1⟩, ⟨a1, ha1⟩, h1) = code (l2, ⟨c2, hc2⟩, ⟨a2, ha2⟩, h2) :=
     congrArg Fin.val heq
@@ -2429,9 +2428,6 @@ def regimeShiftWindow2Rival :
 
 theorem regimeShiftWindow2Rival_withinBound :
     (regimeShiftStreamTrial v2WireFactory).WithinBound regimeShiftWindow2Rival := by
-  have hBits := v2StateBits_ge_eight (AgentConfig.forWire binaryProbeWireInterface)
-  have hPow : 128 ≤ 2 ^ v2StateBits (AgentConfig.forWire binaryProbeWireInterface) :=
-    (by decide : 128 ≤ 2 ^ 8).trans (Nat.pow_le_pow_right (by decide) hBits)
   let slotCode : Fin 2 × Bool → Nat := fun s => s.1.val * 2 + (if s.2 then 1 else 0)
   let code : Bool × (Fin 4 × (Fin 2 × Bool) × (Fin 2 × Bool)) → Nat := fun m =>
     (if m.1 then 64 else 0) + m.2.1.val * 16 + slotCode m.2.2.1 * 4 + slotCode m.2.2.2
@@ -2452,7 +2448,9 @@ theorem regimeShiftWindow2Rival_withinBound :
     have hs1 := hSlotLt s1
     have hs2 := hSlotLt s2
     cases l <;> dsimp only [code] <;> simp only [Bool.false_eq_true, ↓reduceIte] <;> omega
-  refine ⟨⟨fun m => ⟨code m, Nat.lt_of_lt_of_le (hLt m) hPow⟩, ?_⟩⟩
+  refine streamMemoryWithin_of_le_pow_eight
+    (AgentConfig.forWire binaryProbeWireInterface) regimeShiftWindow2Rival 128 (by decide)
+    ⟨fun m => ⟨code m, hLt m⟩, ?_⟩
   rintro ⟨l1, ⟨c1, hc1⟩, s11, s12⟩ ⟨l2, ⟨c2, hc2⟩, s21, s22⟩ heq
   have hv : code (l1, ⟨c1, hc1⟩, s11, s12) = code (l2, ⟨c2, hc2⟩, s21, s22) :=
     congrArg Fin.val heq
@@ -2733,12 +2731,11 @@ def tenDoorWindow1Rival :
 
 theorem tenDoorWindow1Rival_withinBound :
     (tenDoorStreamTrial v2WireFactory).WithinBound tenDoorWindow1Rival := by
-  have hBits := v2StateBits_ge_eight (AgentConfig.forWire tenDoorWireInterface)
-  have hPow : 4 ≤ 2 ^ v2StateBits (AgentConfig.forWire tenDoorWireInterface) :=
-    (by decide : 4 ≤ 2 ^ 8).trans (Nat.pow_le_pow_right (by decide) hBits)
   let code : Bool × Bool → Nat := fun m => (if m.1 then 2 else 0) + (if m.2 then 1 else 0)
   have hLt : ∀ m, code m < 4 := by rintro ⟨a, b⟩; cases a <;> cases b <;> decide
-  refine ⟨⟨fun m => ⟨code m, Nat.lt_of_lt_of_le (hLt m) hPow⟩, ?_⟩⟩
+  refine streamMemoryWithin_of_le_pow_eight
+    (AgentConfig.forWire tenDoorWireInterface) tenDoorWindow1Rival 4 (by decide)
+    ⟨fun m => ⟨code m, hLt m⟩, ?_⟩
   rintro ⟨a1, b1⟩ ⟨a2, b2⟩ heq
   have hv : code (a1, b1) = code (a2, b2) := congrArg Fin.val heq
   dsimp only [code] at hv

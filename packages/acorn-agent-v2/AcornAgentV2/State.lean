@@ -1,6 +1,6 @@
 module
 
-public import AcornPrimitives.CsluCodec
+public import AcornPrimitives.Or3WfPart1
 public import AcornPrimitives.RealSwiftTd
 public import AcornAgentV2.Config
 
@@ -16,6 +16,8 @@ structure PrevStep (cfg : AgentConfig) where
 
 structure State (cfg : AgentConfig) where
   cslu : Acorn.Cslu.CsluSnapshot cfg.wire
+  or2 : { s : Acorn.Or2.Or2State // Acorn.Or2.Or2WellFormed cfg.wire s }
+  or3 : { s : Acorn.Or3.Or3State // Acorn.Or3.Or3WellFormed cfg.wire s }
   rtuParams : Acorn.DiagonalRtu.Params cfg.rtuUnits cfg.obsDim
   rtuState : Acorn.DiagonalRtu.LinearState cfg.rtuUnits cfg.obsDim
   planner : Acorn.V2.SmdpOptionPlanner.SmdpPlannerState cfg.plannerConfig
@@ -291,6 +293,8 @@ theorem initCsluSnapshot_eq_of_some (w : Acorn.Wire.WireInterface) (seed : UInt6
 
 def State.initial (cfg : AgentConfig) (seed : UInt64) : State cfg where
   cslu := initCsluSnapshot cfg.wire seed
+  or2 := ⟨Acorn.Or2.or2Init cfg.wire seed, Acorn.Or2.or2Init_wellFormed cfg.wire seed⟩
+  or3 := ⟨Acorn.Or3.or3Init cfg.wire, Acorn.Or3.or3Init_wellFormed cfg.wire⟩
   rtuParams := v2InitialRtuParams cfg.rtuUnits cfg.obsDim seed
   rtuState := Acorn.DiagonalRtu.LinearState.zero cfg.rtuUnits cfg.obsDim
   planner := Acorn.V2.SmdpOptionPlanner.SmdpPlannerState.initial cfg.plannerConfig
@@ -298,6 +302,14 @@ def State.initial (cfg : AgentConfig) (seed : UInt64) : State cfg where
 
 theorem State.initial_cslu (cfg : AgentConfig) (seed : UInt64) :
     (State.initial cfg seed).cslu = initCsluSnapshot cfg.wire seed := by
+  rfl
+
+theorem State.initial_or2 (cfg : AgentConfig) (seed : UInt64) :
+    (State.initial cfg seed).or2.val = Acorn.Or2.or2Init cfg.wire seed := by
+  rfl
+
+theorem State.initial_or3 (cfg : AgentConfig) (seed : UInt64) :
+    (State.initial cfg seed).or3.val = Acorn.Or3.or3Init cfg.wire := by
   rfl
 
 theorem State.initial_rtuZeroHidden (cfg : AgentConfig) (seed : UInt64) :
@@ -416,35 +428,35 @@ abbrev StateSeam (cfg : AgentConfig) :=
   ((s.rtuParams, s.rtuState), (s.planner, s.prevStep))
 
 @[expose] def stateOfRaw {cfg : AgentConfig}
-    (raw : Acorn.Cslu.CsluSnapshot cfg.wire × StateSeam cfg) : State cfg where
-  cslu := raw.1
+    (raw : Acorn.Or3.CsluOr2Or3Snapshot cfg.wire × StateSeam cfg) : State cfg where
+  cslu := raw.1.1
+  or2 := raw.1.2.1
+  or3 := raw.1.2.2
   rtuParams := raw.2.1.1
   rtuState := raw.2.1.2
   planner := raw.2.2.1
   prevStep := raw.2.2.2
 
 @[expose] def stateFormat (cfg : AgentConfig) : Checkpoint.Format (State cfg) :=
-  ((Acorn.Cslu.csluStateFormat cfg.wire).pair (stateSeamFormat cfg)).map
+  ((Acorn.Or3.csluOr2Or3StateFormat cfg.wire).pair (stateSeamFormat cfg)).map
     stateOfRaw
-    (fun s => (s.cslu, stateSeamOf s))
+    (fun s => ((s.cslu, (s.or2, s.or3)), stateSeamOf s))
 
 @[expose] def stateFormat_boundedExact (cfg : AgentConfig) : (stateFormat cfg).BoundedExact :=
   Checkpoint.Format.map_boundedExact
     (Checkpoint.Format.pair_boundedExact
-      ((Acorn.Cslu.csluStateFormat_boundedExact cfg.wire).named 1)
+      ((Acorn.Or3.csluOr2Or3StateFormat_boundedExact cfg.wire).named 1)
       ((stateSeamFormat_boundedExact cfg).named 2))
     (fun s => by cases s; rfl)
     (fun raw => by
-      rcases raw with ⟨_, ⟨⟨_, _⟩, ⟨_, _⟩⟩⟩
+      rcases raw with ⟨⟨_, ⟨_, _⟩⟩, ⟨⟨_, _⟩, ⟨_, _⟩⟩⟩
       rfl)
-    0x4143563253544f35
+    0x4143563253544f36
 
-private theorem csluMaxBytes_le (cfg : AgentConfig) :
-    (Acorn.Cslu.csluStateFormat_boundedExact cfg.wire).bounds.maxBytes ≤ 16777216 := by
-  rw [Acorn.Cslu.csluStateFormat_maxBytes_eq cfg.wire]
-  have ha := cfg.wire.actionsBounded
-  unfold Acorn.Cslu.csluMaxPayloadBytes Acorn.Wire.maxWireActions at *
-  omega
+private theorem csluOr2Or3MaxBytes_le (cfg : AgentConfig) :
+    (Acorn.Or3.csluOr2Or3StateFormat_boundedExact cfg.wire).bounds.maxBytes ≤ 145000000 := by
+  rw [Acorn.Or3.csluOr2Or3StateFormat_maxBytes_eq cfg.wire]
+  exact Acorn.Or3.csluOr2Or3MaxPayloadBytes_le_145mb cfg.wire
 
 private theorem rtuMaxBytes_le (cfg : AgentConfig) :
     (Acorn.DiagonalRtu.linearCheckpointFormat_boundedExact cfg.rtuUnits cfg.obsDim).bounds.maxBytes ≤
@@ -513,7 +525,7 @@ private theorem prevStepMaxBytes_le (cfg : AgentConfig) :
 
 theorem stateMaxBytes_lt_pow32 (cfg : AgentConfig) :
     (stateFormat_boundedExact cfg).bounds.maxBytes < 2 ^ 32 := by
-  have hCslu := csluMaxBytes_le cfg
+  have hCore := csluOr2Or3MaxBytes_le cfg
   have hRtu := rtuMaxBytes_le cfg
   have hPlan := plannerMaxBytes_le cfg
   have hPrev := prevStepMaxBytes_le cfg
@@ -543,9 +555,9 @@ theorem stateMaxBytes_lt_pow32 (cfg : AgentConfig) :
       (Checkpoint.WireLayout.map1 (.field 3) (Checkpoint.WireLayout.map1 .option prevStepLayout)))
 
 @[expose] def v2StateLayout : Checkpoint.WireLayout → Prop :=
-  Checkpoint.WireLayout.map1 (.iso 0x4143563253544f35)
+  Checkpoint.WireLayout.map1 (.iso 0x4143563253544f36)
     (Checkpoint.WireLayout.map2 .pair
-      (Checkpoint.WireLayout.map1 (.field 1) Acorn.Cslu.csluStateLayout)
+      (Checkpoint.WireLayout.map1 (.field 1) Acorn.Or3.csluOr2Or3StateLayout)
       (Checkpoint.WireLayout.map1 (.field 2) v2StateSeamLayout))
 
 theorem prevStepFormat_layout_eq (cfg : AgentConfig) :
@@ -563,7 +575,7 @@ theorem prevStepFormat_layout_eq (cfg : AgentConfig) :
 theorem stateFormat_layout_eq (cfg : AgentConfig) :
     (stateFormat_boundedExact cfg).layout = v2StateLayout := by
   simp only [v2StateLayout, v2StateSeamLayout, stateFormat_boundedExact,
-    stateSeamFormat_boundedExact, Acorn.Cslu.csluStateFormat_layout_eq,
+    stateSeamFormat_boundedExact, Acorn.Or3.csluOr2Or3StateFormat_layout_eq,
     Acorn.DiagonalRtu.linearCheckpointFormat_layout_eq,
     Acorn.V2.SmdpOptionPlanner.smdpPlannerStateFormat_layout_eq, prevStepFormat_layout_eq,
     Checkpoint.Format.BoundedExact.named, Checkpoint.Format.map_boundedExact,
@@ -595,15 +607,15 @@ theorem v2StateSeamLayout_specHash :
         (prevStepLayout_specHash.map1_option.map1_field 3))) (by decide)
 
 theorem v2StateLayout_specHash :
-    Checkpoint.WireLayout.SpecHash v2StateLayout 0x7a24011ee49181d5 := by
+    Checkpoint.WireLayout.SpecHash v2StateLayout 0x61f55bc246481014 := by
   unfold v2StateLayout
   exact Checkpoint.WireLayout.SpecHash.of_eq
-    ((((Acorn.Cslu.csluStateLayout_specHash.map1_field 1).map2_pair
-      (v2StateSeamLayout_specHash.map1_field 2)).map1_iso 0x4143563253544f35)) (by decide)
+    ((((Acorn.Or3.csluOr2Or3StateLayout_specHash.map1_field 1).map2_pair
+      (v2StateSeamLayout_specHash.map1_field 2)).map1_iso 0x4143563253544f36)) (by decide)
 
 @[expose] def v2FamilyId : UInt64 := 0x4143563253543031
 
-@[expose] def v2EnvelopeVersion : UInt32 := 4
+@[expose] def v2EnvelopeVersion : UInt32 := 5
 
 @[expose] def v2PreOr4EnvelopeVersion : UInt32 := 2
 
@@ -613,7 +625,11 @@ theorem v2StateLayout_specHash :
 
 @[expose] def v2PreOr1SchemaTag : UInt64 := 0x1567f8c2e38a565b
 
-@[expose] def v2SchemaTag : UInt64 := 0xe9177e6408c87c17
+@[expose] def v2PreOr2Or3EnvelopeVersion : UInt32 := 4
+
+@[expose] def v2PreOr2Or3SchemaTag : UInt64 := 0xe9177e6408c87c17
+
+@[expose] def v2SchemaTag : UInt64 := 0xb633ffc6f638668f
 
 @[expose] def v2EnvelopeSpec (cfg : AgentConfig) : Checkpoint.EnvelopeSpec where
   familyId := v2FamilyId
@@ -713,6 +729,52 @@ theorem v2Envelope_rejects_preOr1SchemaTag (cfg : AgentConfig) (rest : List UInt
   Checkpoint.decodeEnvelopeExact_rejects_badSchemaTag (v2EnvelopeSpec cfg) (stateFormat cfg)
     v2PreOr1SchemaTag rest (show v2PreOr1SchemaTag ≠ v2SchemaTag by decide)
 
+theorem v2Envelope_rejects_preOr2Or3Version (cfg : AgentConfig) (rest : List UInt8) :
+    decodeState cfg
+      (Checkpoint.u64Codec.encode Checkpoint.envelopeMagicWord ++
+        Checkpoint.u32Codec.encode v2PreOr2Or3EnvelopeVersion ++ rest) =
+      .error .unsupportedVersion :=
+  Checkpoint.decodeEnvelopeExact_rejects_badVersion (v2EnvelopeSpec cfg) (stateFormat cfg)
+    v2PreOr2Or3EnvelopeVersion rest
+    (show v2PreOr2Or3EnvelopeVersion ≠ v2EnvelopeVersion by decide)
+
+theorem v2Envelope_rejects_preOr2Or3SchemaTag (cfg : AgentConfig) (rest : List UInt8) :
+    decodeState cfg
+      (Checkpoint.u64Codec.encode Checkpoint.envelopeMagicWord ++
+        Checkpoint.u32Codec.encode v2EnvelopeVersion ++
+        Checkpoint.u64Codec.encode v2PreOr2Or3SchemaTag ++ rest) =
+      .error .schemaMismatch :=
+  Checkpoint.decodeEnvelopeExact_rejects_badSchemaTag (v2EnvelopeSpec cfg) (stateFormat cfg)
+    v2PreOr2Or3SchemaTag rest (show v2PreOr2Or3SchemaTag ≠ v2SchemaTag by decide)
+
+theorem v2Envelope_rejects_or2SchemaTag (cfg : AgentConfig) (rest : List UInt8) :
+    decodeState cfg
+      (Checkpoint.u64Codec.encode Checkpoint.envelopeMagicWord ++
+        Checkpoint.u32Codec.encode v2EnvelopeVersion ++
+        Checkpoint.u64Codec.encode Acorn.Or2.or2SchemaTag ++ rest) =
+      .error .schemaMismatch :=
+  Checkpoint.decodeEnvelopeExact_rejects_badSchemaTag (v2EnvelopeSpec cfg) (stateFormat cfg)
+    Acorn.Or2.or2SchemaTag rest (show Acorn.Or2.or2SchemaTag ≠ v2SchemaTag by decide)
+
+theorem v2Envelope_rejects_or3SchemaTag (cfg : AgentConfig) (rest : List UInt8) :
+    decodeState cfg
+      (Checkpoint.u64Codec.encode Checkpoint.envelopeMagicWord ++
+        Checkpoint.u32Codec.encode v2EnvelopeVersion ++
+        Checkpoint.u64Codec.encode Acorn.Or3.or3SchemaTag ++ rest) =
+      .error .schemaMismatch :=
+  Checkpoint.decodeEnvelopeExact_rejects_badSchemaTag (v2EnvelopeSpec cfg) (stateFormat cfg)
+    Acorn.Or3.or3SchemaTag rest (show Acorn.Or3.or3SchemaTag ≠ v2SchemaTag by decide)
+
+theorem v2Envelope_rejects_csluOr2Or3SchemaTag (cfg : AgentConfig) (rest : List UInt8) :
+    decodeState cfg
+      (Checkpoint.u64Codec.encode Checkpoint.envelopeMagicWord ++
+        Checkpoint.u32Codec.encode v2EnvelopeVersion ++
+        Checkpoint.u64Codec.encode Acorn.Or3.csluOr2Or3SchemaTag ++ rest) =
+      .error .schemaMismatch :=
+  Checkpoint.decodeEnvelopeExact_rejects_badSchemaTag (v2EnvelopeSpec cfg) (stateFormat cfg)
+    Acorn.Or3.csluOr2Or3SchemaTag rest
+    (show Acorn.Or3.csluOr2Or3SchemaTag ≠ v2SchemaTag by decide)
+
 theorem v2Envelope_rejects_csluSchemaTag (cfg : AgentConfig) (rest : List UInt8) :
     decodeState cfg
       (Checkpoint.u64Codec.encode Checkpoint.envelopeMagicWord ++
@@ -745,7 +807,7 @@ theorem v2StateLayout_has_smdpOptionSlice_ctx :
       Acorn.V2.SmdpOptionPlanner.smdpOptionSliceLayout = Checkpoint.WireLayout.exact curSlice ∧
       curSlice.hash = 0xe7fa1047c29e01a7 ∧
       v2StateLayout = Checkpoint.WireLayout.exact (ctx.fill curSlice) := by
-  rcases Acorn.Cslu.csluStateLayout_specHash with ⟨lCslu, hCslu, _⟩
+  rcases Acorn.Or3.csluOr2Or3StateLayout_specHash with ⟨lCore, hCore, _⟩
   rcases Acorn.DiagonalRtu.linearCheckpointLayout_specHash with ⟨lRtu, hRtu, _⟩
   rcases Acorn.V2.SmdpOptionPlanner.smdpStrictDiscountLayout_specHash with ⟨lGam, hGam, _⟩
   rcases Acorn.V2.SmdpOptionPlanner.smdpUnitProbLayout_specHash with ⟨lProb, hProb, _⟩
@@ -755,8 +817,8 @@ theorem v2StateLayout_has_smdpOptionSlice_ctx :
   rcases prevStepLayout_specHash with ⟨lPrev, hPrev, _⟩
   rcases Acorn.V2.SmdpOptionPlanner.smdpOptionSliceLayout_specHash with ⟨lSlice, hSlice, hSliceHash⟩
   refine ⟨
-    .iso 0x4143563253544f35
-      (.pairRight (.field 1 lCslu)
+    .iso 0x4143563253544f36
+      (.pairRight (.field 1 lCore)
         (.field 2
           (.pairRight (.field 1 lRtu)
             (.pairLeft
@@ -789,7 +851,7 @@ theorem v2StateLayout_has_smdpOptionSlice_ctx :
     Acorn.V2.SmdpOptionPlanner.smdpPlannerLayout,
     Acorn.V2.SmdpOptionPlanner.smdpModelsBundleLayout,
     Acorn.V2.SmdpOptionPlanner.smdpOptionModelLayout,
-    hCslu, hRtu, hGam, hProb, hTrans, hGvf, hVals, hPrev, hSlice,
+    hCore, hRtu, hGam, hProb, hTrans, hGvf, hVals, hPrev, hSlice,
     Checkpoint.WireLayout.map1_exact, Checkpoint.WireLayout.map2_exact,
     Checkpoint.WireLayout.Ctx.fill]
 
@@ -938,12 +1000,13 @@ theorem v2Envelope_rejects_pre528_smdpOptionSlice (cfg : AgentConfig) :
    Acorn.V2.SmdpOptionPlanner.smdpPlannerFamilyId,
    v2FamilyId,
    v2PreOr4SchemaTag,
-   v2PreOr1SchemaTag]
+   v2PreOr1SchemaTag,
+   v2PreOr2Or3SchemaTag]
 
 theorem allEnvelopeSchemas_unique_and_pinned :
     allActiveSchemaTags =
       [0xf12316316f3e6577, 0x57730d0b21148a6f, 0x18a18ab94420fd9b, 0x50bf7fc37ae3361e,
-       0xfd583d2f7e91e273, 0xfae19c0e9996349f, 0x802c54adedb9a162, 0xe9177e6408c87c17] ∧
+       0xfd583d2f7e91e273, 0xfae19c0e9996349f, 0x802c54adedb9a162, 0xb633ffc6f638668f] ∧
     [Acorn.CompactTrunk.trunkEnvelopeVersion,
       Acorn.DiagonalRtu.linearCheckpointVersion,
       Acorn.DiagonalRtu.nonLinearCheckpointVersion,
@@ -951,7 +1014,7 @@ theorem allEnvelopeSchemas_unique_and_pinned :
       Acorn.RealSwiftTd.realSwiftSarsaVersion,
       Acorn.V2.SmdpOptionPlanner.smdpOptionModelVersion,
       Acorn.V2.SmdpOptionPlanner.smdpPlannerVersion,
-      v2EnvelopeVersion] = [1, 1, 1, 1, 1, 2, 2, 4] ∧
+      v2EnvelopeVersion] = [1, 1, 1, 1, 1, 2, 2, 5] ∧
     allActiveSchemaTags.Nodup ∧
     ∀ t ∈ allActiveSchemaTags, t ∉ retiredLegacySchemaTags := by
   refine ⟨rfl, rfl, by decide, ?_⟩
