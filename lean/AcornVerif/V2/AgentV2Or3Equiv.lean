@@ -928,7 +928,7 @@ theorem csluOr2Or3Step_prev_isSome (w : WireInterface)
 
 end CsluEquivSection
 
-section ActiveWitnessSection
+section InjectedOr3WiringWitnessSection
 
 open Acorn.Or2 Acorn.Or3
 
@@ -1121,7 +1121,7 @@ private theorem activeWitnessOr3_wf : Or3WellFormed or3WitnessWire activeWitness
       { hBase.fifoWf with
         hasPrevIdle := fun hLe => absurd hLe hNotLe }
 
-private def activeWitnessState : Acorn.V2.Agent.WireState or3WitnessWire :=
+private def injectedOr3WiringWitnessState : Acorn.V2.Agent.WireState or3WitnessWire :=
   let initSt := v2WireFactory.init or3WitnessWire activeWitnessSeed
   { initSt with
     cslu := fallbackCsluSnapshot or3WitnessWire activeWitnessSeed
@@ -1439,27 +1439,39 @@ private theorem csluStep_active_act_eq_0
     exact select_or3Witness_zero_eq_0
   exact double_mask_ite activeWitnessPercept.available _ ⟨0, by decide⟩ _ hAct rfl
 
-theorem v2WireFactory_or3_active_diverges_from_cslu_ge16 :
+theorem v2WireFactory_or3_injected_wiring_responsiveness_witness :
     ∃ (st : Acorn.V2.Agent.WireState or3WitnessWire) (p : PolyPercept or3WitnessWire.iface),
+      (st.cslu.toState or3WitnessWire).stepCount = 0 ∧
+      st.or2.val.base.stepIdx.toNat = 0 ∧
+      st.or3.val.fifo.stepIdx.toNat = 17 ∧
       or3MinEvalSeen ≤ st.or3.val.fifo.stepIdx.toNat ∧
       (v2WireFactory.step or3WitnessWire st p).1 = ⟨1, by decide⟩ ∧
       (Acorn.Cslu.csluStep or3WitnessWire (st.cslu.toState or3WitnessWire) p).1 = ⟨0, by decide⟩ ∧
       (v2WireFactory.step or3WitnessWire st p).1 ≠
         (Acorn.Cslu.csluStep or3WitnessWire (st.cslu.toState or3WitnessWire) p).1 := by
-  have hGe : or3MinEvalSeen ≤ activeWitnessState.or3.val.fifo.stepIdx.toNat := by
-    change or3MinEvalSeen ≤ ((or3MinEvalSeen + 1).toUInt64).toNat
-    have h17 : ((or3MinEvalSeen + 1).toUInt64).toNat = 17 := by decide
-    rw [h17]; unfold or3MinEvalSeen minEvalSeen; omega
-  have hV2 : (v2WireFactory.step or3WitnessWire activeWitnessState activeWitnessPercept).1 =
-      ⟨1, by decide⟩ := by
-    have hStep : (v2WireFactory.step or3WitnessWire activeWitnessState activeWitnessPercept).1 =
+  have hCslu0 : (injectedOr3WiringWitnessState.cslu.toState or3WitnessWire).stepCount = 0 := rfl
+  have hOr2_0 : injectedOr3WiringWitnessState.or2.val.base.stepIdx.toNat = 0 := by
+    change (or2Init or3WitnessWire 0).base.stepIdx.toNat = 0
+    unfold or2Init or2InitCosted or2InitBaseCosted
+    simp only [costedBind_val, CostedWith.op_val]
+    rfl
+  have hOr3_17 : injectedOr3WiringWitnessState.or3.val.fifo.stepIdx.toNat = 17 := by
+    change ((or3MinEvalSeen + 1).toUInt64).toNat = 17
+    decide
+  have hGe : or3MinEvalSeen ≤ injectedOr3WiringWitnessState.or3.val.fifo.stepIdx.toNat := by
+    rw [hOr3_17]; unfold or3MinEvalSeen minEvalSeen; omega
+  have hV2 :
+      (v2WireFactory.step or3WitnessWire injectedOr3WiringWitnessState activeWitnessPercept).1 =
+        ⟨1, by decide⟩ := by
+    have hStep :
+        (v2WireFactory.step or3WitnessWire injectedOr3WiringWitnessState activeWitnessPercept).1 =
         (csluOr2Or3Step or3WitnessWire
-          { cslu := activeWitnessState.cslu.toState or3WitnessWire
-            or2 := activeWitnessState.or2.val
-            or3 := activeWitnessState.or3.val }
+          { cslu := injectedOr3WiringWitnessState.cslu.toState or3WitnessWire
+            or2 := injectedOr3WiringWitnessState.or2.val
+            or3 := injectedOr3WiringWitnessState.or3.val }
           activeWitnessPercept).1 := by
       rw [v2WireFactory_step_eq, v2WireStep_eq_step]
-      exact (step_csluOr2Or3_eq (AgentConfig.forWire or3WitnessWire) activeWitnessState
+      exact (step_csluOr2Or3_eq (AgentConfig.forWire or3WitnessWire) injectedOr3WiringWitnessState
         activeWitnessPercept.obs activeWitnessPercept.reward activeWitnessPercept.available
         activeWitnessPercept.signals).1
     rw [hStep]
@@ -1467,15 +1479,16 @@ theorem v2WireFactory_or3_active_diverges_from_cslu_ge16 :
       ((fallbackCsluSnapshot or3WitnessWire activeWitnessSeed).toState or3WitnessWire)
       rfl rfl rfl (csluForwardStage_fallback_qBase activeWitnessSeed activeWitnessPercept.obs)
   have hCslu : (Acorn.Cslu.csluStep or3WitnessWire
-      (activeWitnessState.cslu.toState or3WitnessWire) activeWitnessPercept).1 =
+      (injectedOr3WiringWitnessState.cslu.toState or3WitnessWire) activeWitnessPercept).1 =
       ⟨0, by decide⟩ :=
     csluStep_active_act_eq_0
       ((fallbackCsluSnapshot or3WitnessWire activeWitnessSeed).toState or3WitnessWire)
       rfl rfl (evalQValues_fallback_or3Witness activeWitnessSeed)
-  refine ⟨activeWitnessState, activeWitnessPercept, hGe, hV2, hCslu, ?_⟩
+  refine ⟨injectedOr3WiringWitnessState, activeWitnessPercept,
+    hCslu0, hOr2_0, hOr3_17, hGe, hV2, hCslu, ?_⟩
   rw [hV2, hCslu]
   decide
 
-end ActiveWitnessSection
+end InjectedOr3WiringWitnessSection
 
 end AcornVerif.V2.AgentV2Or3Equiv

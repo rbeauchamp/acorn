@@ -270,9 +270,12 @@ theorem v2WireFactory_trace_eq_cslu_lt16 (w : WireInterface) (seed : UInt64)
     (by rw [v2WireInit_or2_stepIdx]; change 0 + ps.length ≤ Acorn.Or3.or3MinEvalSeen; omega)
     (by rw [v2WireInit_or3_stepIdx]; change 0 + ps.length ≤ Acorn.Or3.or3MinEvalSeen; omega)).1
 
-theorem v2WireFactory_or3_active_diverges_from_cslu_ge16 :
+theorem v2WireFactory_or3_injected_wiring_responsiveness_witness :
     ∃ (st : WireState Acorn.Or3.or3WitnessWire)
       (p : PolyPercept Acorn.Or3.or3WitnessWire.iface),
+      (st.cslu.toState Acorn.Or3.or3WitnessWire).stepCount = 0 ∧
+      st.or2.val.base.stepIdx.toNat = 0 ∧
+      st.or3.val.fifo.stepIdx.toNat = 17 ∧
       Acorn.Or3.or3MinEvalSeen ≤ st.or3.val.fifo.stepIdx.toNat ∧
       (v2WireFactory.step Acorn.Or3.or3WitnessWire st p).1 = ⟨1, by decide⟩ ∧
       (Acorn.Cslu.csluStep Acorn.Or3.or3WitnessWire
@@ -280,7 +283,7 @@ theorem v2WireFactory_or3_active_diverges_from_cslu_ge16 :
       (v2WireFactory.step Acorn.Or3.or3WitnessWire st p).1 ≠
         (Acorn.Cslu.csluStep Acorn.Or3.or3WitnessWire
           (st.cslu.toState Acorn.Or3.or3WitnessWire) p).1 :=
-  AcornVerif.V2.AgentV2Or3Equiv.v2WireFactory_or3_active_diverges_from_cslu_ge16
+  AcornVerif.V2.AgentV2Or3Equiv.v2WireFactory_or3_injected_wiring_responsiveness_witness
 
 theorem v2Step_action_seam_invariant (cfg : AgentConfig) (state : State cfg)
     (obs : StructuredObs cfg.wire.iface.maxTokens cfg.wire.iface.maxScalars)
@@ -1577,6 +1580,9 @@ def AgentV2CoreCertified : Prop :=
         (Acorn.Cslu.csluWireFactory.init w seed) ps).1) ∧
   (∃ (st : WireState Acorn.Or3.or3WitnessWire)
       (p : PolyPercept Acorn.Or3.or3WitnessWire.iface),
+    (st.cslu.toState Acorn.Or3.or3WitnessWire).stepCount = 0 ∧
+    st.or2.val.base.stepIdx.toNat = 0 ∧
+    st.or3.val.fifo.stepIdx.toNat = 17 ∧
     Acorn.Or3.or3MinEvalSeen ≤ st.or3.val.fifo.stepIdx.toNat ∧
     (v2WireFactory.step Acorn.Or3.or3WitnessWire st p).1 = ⟨1, by decide⟩ ∧
     (Acorn.Cslu.csluStep Acorn.Or3.or3WitnessWire
@@ -1710,7 +1716,7 @@ theorem agentV2Core_certified : AgentV2CoreCertified :=
   ⟨v2WireFactory_legal,
    v2WireFactory_trace_eq_csluOr2Or3,
    v2WireFactory_trace_eq_cslu_lt16,
-   v2WireFactory_or3_active_diverges_from_cslu_ge16,
+   v2WireFactory_or3_injected_wiring_responsiveness_witness,
    fun w state percept =>
      ⟨v2WireFactory_envelope_stateBytes_sound w state,
       v2WireFactory_envelope_stepWork_sound w state percept⟩,

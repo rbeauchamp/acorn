@@ -357,7 +357,7 @@
           },
           "frame2_deliverable": {
             "status": "discharged",
-            "scope": "Scale-invariant {-1, 0, +1} 2-arm binaryProbeWorld, perceivingProbeWorld, and regimeShiftProbeWorld Frame-2 probes across deterministic, high-probability (1/4), and finite-time expected-regret (1/4) regimes (with worldInterfaceDeliverable, oneStreamDeliverable, and streamPostconditionDeliverable discharged separately on wire-agent --agent v2 in AcornVerif.Intent.Implementations and AcornVerif.Intent.Executions); action readout matches unmodified Acorn.Or3.csluOr2Or3WireFactory bit-for-bit across all percept traces (v2WireFactory_trace_eq_csluOr2Or3), matches Acorn.Cslu across the t < 16 warmup prefix (v2WireFactory_trace_eq_cslu_lt16), constructively diverges via active OR-3 at t >= 16 (v2WireFactory_or3_active_diverges_from_cslu_ge16), and keeps RTU/SMDP seams intact (v2Step_action_seam_invariant, v2Step_backups_pos).",
+            "scope": "Scale-invariant {-1, 0, +1} 2-arm binaryProbeWorld, perceivingProbeWorld, and regimeShiftProbeWorld Frame-2 probes across deterministic, high-probability (1/4), and finite-time expected-regret (1/4) regimes (with worldInterfaceDeliverable, oneStreamDeliverable, and streamPostconditionDeliverable discharged separately on wire-agent --agent v2 in AcornVerif.Intent.Implementations and AcornVerif.Intent.Executions); action readout matches unmodified Acorn.Or3.csluOr2Or3WireFactory bit-for-bit across all percept traces (v2WireFactory_trace_eq_csluOr2Or3), matches Acorn.Cslu across the t < 16 warmup prefix (v2WireFactory_trace_eq_cslu_lt16), passes a single-step injected Or3WellFormed wiring-responsiveness witness (v2WireFactory_or3_injected_wiring_responsiveness_witness, with cslu.stepCount = 0, or2.stepIdx = 0, or3.stepIdx = 17, not derived from v2WireFactory.init; cold-start t >= 16 trace divergence remains open), and keeps RTU/SMDP seams intact (v2Step_action_seam_invariant, v2Step_backups_pos).",
             "theorems": [
               "AcornVerif.V2.AgentV2Frame2Bridge.v2WireFactory_meets_frame2_det",
               "AcornVerif.V2.AgentV2Frame2Bridge.v2WireFactory_meets_frame2_highProb",
@@ -375,7 +375,7 @@
             "AcornVerif.V2.AgentV2Core.agentV2Core_certified",
             "AcornVerif.V2.AgentV2Core.v2WireFactory_trace_eq_csluOr2Or3",
             "AcornVerif.V2.AgentV2Core.v2WireFactory_trace_eq_cslu_lt16",
-            "AcornVerif.V2.AgentV2Core.v2WireFactory_or3_active_diverges_from_cslu_ge16",
+            "AcornVerif.V2.AgentV2Core.v2WireFactory_or3_injected_wiring_responsiveness_witness",
             "AcornVerif.V2.AgentV2Core.v2Step_action_seam_invariant",
             "AcornVerif.V2.AgentV2Core.v2WireStep_token_sensitive"
           ]

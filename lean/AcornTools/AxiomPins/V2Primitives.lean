@@ -370,7 +370,7 @@ private def pins03 : Array (Lean.Name × Array Lean.Name) := #[
     #[`propext, `Classical.choice, `Quot.sound]),
   (`AcornVerif.V2.AgentV2Core.v2WireFactory_trace_eq_cslu_lt16,
     #[`propext, `Classical.choice, `Quot.sound]),
-  (`AcornVerif.V2.AgentV2Core.v2WireFactory_or3_active_diverges_from_cslu_ge16,
+  (`AcornVerif.V2.AgentV2Core.v2WireFactory_or3_injected_wiring_responsiveness_witness,
     #[`propext, `Classical.choice, `Quot.sound]),
   (`AcornVerif.V2.AgentV2Core.v2Step_action_seam_invariant,
     #[`propext, `Classical.choice, `Quot.sound]),
