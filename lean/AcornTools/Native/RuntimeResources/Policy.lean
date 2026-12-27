@@ -174,9 +174,9 @@ public def packageBudgetFor (bucket : ExecPackageBucket) (hostApps : Bool) : Pac
       maxFnClosureAllocs := 12
       maxFnIndirectCalls := 8
       maxFnBoxAllocs := 8
-      maxTotalIrOps := 58000
-      maxTotalHeapObjects := 2200
-      maxTotalHeapBytes := 65536 }
+      maxTotalIrOps := 98000
+      maxTotalHeapObjects := 3800
+      maxTotalHeapBytes := 114688 }
   | .candidateExec =>
     { maxFnIrOps := 1024
       maxFnHeapObjects := 64

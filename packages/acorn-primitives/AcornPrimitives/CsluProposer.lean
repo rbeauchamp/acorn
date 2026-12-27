@@ -229,21 +229,33 @@ structure ProposerOps where
     let z1 := m1.div (PortableTrig.sqrtWide ((vf.mul s21).add defaultZVarEps64))
     if z0.less z1 then z1 else z0
 
-@[expose, noinline] def insertTopKCosted (topN : Nat) (idxs : Array Nat) (vals : Array Binary32)
-    (ch : Nat) (score : Binary32) : CostedWith CsluSite (Array Nat × Array Binary32) :=
+@[expose] def topKBeats (obsDim : Nat) (isVar : Bool) (curIdx : Nat) (curVal : Binary32)
+    (cIdx : Nat) (cVal : Binary32) : Bool :=
+  let isEmpty := if isVar then decide (obsDim ≤ curIdx) else curVal.less .zero
+  if isEmpty then
+    curVal.less cVal
+  else
+    let bCur := gtTieBucketHalf curVal defaultBankTieScale64
+    let bNew := gtTieBucketHalf cVal defaultBankTieScale64
+    decide (bCur < bNew) || (decide (bCur = bNew) && decide (cIdx < curIdx))
+
+@[expose, noinline] def insertTopKCosted (topN obsDim : Nat) (isVar : Bool) (idxs : Array Nat)
+    (vals : Array Binary32) (ch : Nat) (score : Binary32) :
+    CostedWith CsluSite (Array Nat × Array Binary32) :=
   CostedWith.bind
     (foldNatCosted topN (idxs, vals, ch, score) fun (ia, va, cIdx, cVal) k =>
+      let curIdx := getNat ia k
       let cur := getB32 va k
       let next :=
-        if cur.less cVal then
-          (setNat ia k cIdx, setB32 va k cVal, getNat ia k, cur)
+        if topKBeats obsDim isVar curIdx cur cIdx cVal then
+          (setNat ia k cIdx, setB32 va k cVal, curIdx, cur)
         else
           (ia, va, cIdx, cVal)
       CostedWith.op .compare next)
     fun (ia', va', _, _) => CostedWith.op .scalarOp (ia', va')
 
 @[expose, noinline] def computeMaxLinCosted (obsDim actCount : Nat) (wLin : Array Binary32) :
-    CostedWith CsluSite (Array Binary32 × Binary64) :=
+    CostedWith CsluSite (Array Binary64 × Binary64) :=
   foldNatCosted obsDim (Array.mkEmpty obsDim, defaultMaxLinFloor64) fun (arr, maxL) j =>
     CostedWith.bind
       (foldNatCosted actCount PortableTrig.zero64 fun s a =>
@@ -251,7 +263,7 @@ structure ProposerOps where
         CostedWith.op .utilUpdate (s.add (Conversion.widen wi)))
       fun s64 =>
         let m' := if maxL.less s64 then s64 else maxL
-        CostedWith.op .utilUpdate (arr.push (admitNonneg32 (Conversion.narrow s64)), m')
+        CostedWith.op .utilUpdate (arr.push s64, m')
 
 @[expose, noinline] def proposerRefreshScoresCosted (pOps : ProposerOps) (cfg : Config)
     (actCount : Nat) (wLin : Array Binary32) (prop : ProposerState) :
@@ -261,7 +273,7 @@ structure ProposerOps where
   let varN := min obsDim csluTopVarK
   let trLv64 := Conversion.widen (admitNonneg32 cfg.proposer.trDecay)
   let tauTr64 := Conversion.widen (admitNonneg32 cfg.tauTr)
-  CostedWith.bind (computeMaxLinCosted obsDim actCount wLin) fun (linScores, maxLin) =>
+  CostedWith.bind (computeMaxLinCosted obsDim actCount wLin) fun (linScores64, maxLin) =>
     CostedWith.bind (replicateArrayCosted topN 0) fun tcInit =>
       CostedWith.bind (replicateArrayCosted topN Binary32.one.negate) fun tvInit =>
         CostedWith.bind (replicateArrayCosted varN obsDim) fun vcInit =>
@@ -276,7 +288,7 @@ structure ProposerOps where
                       let z := channelTraceZ trLv64 prop.tdStats prop.traces obsDim a j
                       CostedWith.op .utilUpdate (if maxZ.less z then z else maxZ))
                     fun maxZ =>
-                      let sLin := (Conversion.widen (getB32 linScores j)).div maxLin
+                      let sLin := (getB64 linScores64 j).div maxLin
                       let sTr :=
                         if tauTr64.less maxZ then
                           let r := (maxZ.sub tauTr64).div defaultTrDiv64
@@ -290,8 +302,8 @@ structure ProposerOps where
                       let decPk := defaultChanPeakDecay64.mul oldPk
                       let pk64 := if decPk.less inst then inst else decPk
                       let score32 := admitNonneg32 (Conversion.narrow pk64)
-                      CostedWith.bind (insertTopKCosted topN tc tv j score32) fun (tc', tv') =>
-                        CostedWith.bind (insertTopKCosted varN vc vv j sVar32) fun (vc', vv') =>
+                      CostedWith.bind (insertTopKCosted topN obsDim false tc tv j score32) fun (tc', tv') =>
+                        CostedWith.bind (insertTopKCosted varN obsDim true vc vv j sVar32) fun (vc', vv') =>
                           CostedWith.op .utilUpdate
                             (setB32 cs j score32, setB32 cp j score32, setB32 vsArr j sVar32,
                               tc', tv', vc', vv'))

@@ -252,6 +252,9 @@ structure CsluOps where
     admitWord := ops.admitWord
     selectTie := fun _ q qMax => ops.selectTie cfg q qMax }
 
+@[expose] def getB64 (arr : Array Binary64) (idx : Nat) : Binary64 :=
+  if h : idx < arr.size then arr[idx] else PortableTrig.zero64
+
 @[expose] def getU32 (arr : Array UInt32) (idx : Nat) : UInt32 :=
   if h : idx < arr.size then arr[idx] else 0
 
@@ -431,6 +434,10 @@ abbrev WireState (w : Acorn.Wire.WireInterface) := CsluState w
 
 @[expose, noinline] def gtTieBucket (x : Binary32) (scale64 : Binary64) : Int :=
   (Conversion.toI32Word ((Conversion.widen (admitNonneg32 x)).mul scale64)).toInt
+
+@[expose, noinline] def gtTieBucketHalf (x : Binary32) (scale64 : Binary64) : Int :=
+  (Conversion.toI32Word
+    (((Conversion.widen (admitNonneg32 x)).mul scale64).add PortableTrig.half64)).toInt
 
 @[expose, noinline] def slotIndexAt (cfg : Config) (u k : Nat) : Nat :=
   match cfg.slotIndices[u]? with

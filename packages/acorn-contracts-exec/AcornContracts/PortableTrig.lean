@@ -98,6 +98,73 @@ def sqrtWide (value : Binary64) : Binary64 :=
   else
     sqrtWideNormal value.bits
 
+def lnWide64Shifted (bits : UInt64) (expShift : UInt32) : Binary64 :=
+  let exponent₀ := Conversion.ofI32Word (Portable.logarithmExponent bits - expShift.toInt32)
+  let mantissa₀ : Binary64 :=
+    ⟨(bits &&& (0xfffffffffffff : UInt64)) ||| ((1023 : UInt64) <<< 52)⟩
+  let centered := Portable.sqrt2.less mantissa₀
+  let mantissa := if centered then mantissa₀.mul half64 else mantissa₀
+  let exponent := if centered then exponent₀.add one64 else exponent₀
+  let ratio := (mantissa.sub one64).div (mantissa.add one64)
+  let ratioSq := ratio.mul ratio
+  let polynomial := Portable.lnSeries ratioSq
+  let lnMantissa := (two64.mul ratio).mul polynomial
+  (exponent.mul Portable.ln2Hi).add ((exponent.mul Portable.ln2Lo).add lnMantissa)
+
+def lnWide64Normal (bits : UInt64) : Binary64 :=
+  lnWide64Shifted bits 0
+
+def lnWide64 (value : Binary64) : Binary64 :=
+  if value.isNaN || !zero64.less value then qNaN64
+  else if (value.bits &&& 0x7fffffffffffffff) == 0x7ff0000000000000 then posInf64
+  else if ((value.bits >>> 52) &&& 0x7ff) == 0 then
+    let scaled := value.mul sqrtSubnormalScale
+    lnWide64Shifted scaled.bits 54
+  else
+    lnWide64Normal value.bits
+
+theorem lnWide64_normal_eq (value : Binary64)
+    (hNotNaN : value.isNaN = false)
+    (hPos : zero64.less value = true)
+    (hNotInf : ((value.bits &&& 0x7fffffffffffffff) == 0x7ff0000000000000) = false)
+    (hNormal : (((value.bits >>> 52) &&& 0x7ff) == 0) = false) :
+    lnWide64 value = lnWide64Normal value.bits := by
+  unfold lnWide64
+  simp only [hNotNaN, hPos, Bool.not_true, Bool.or_self, Bool.false_eq_true, ↓reduceIte,
+    hNotInf, hNormal]
+
+theorem ln_eq_narrow_lnWide64 (value : Binary32) (hFin : value.Finite)
+    (hPos : Binary32.zero.less value = true)
+    (hWNotNaN : (Conversion.widen value).isNaN = false)
+    (hWPos : zero64.less (Conversion.widen value) = true)
+    (hWNotInf : (((Conversion.widen value).bits &&& 0x7fffffffffffffff) == 0x7ff0000000000000) = false)
+    (hWNormal : ((((Conversion.widen value).bits >>> 52) &&& 0x7ff) == 0) = false)
+    (hOne : Binary64.ofUInt64 1 = one64)
+    (hTwo : Binary64.ofUInt64 2 = two64) :
+    Portable.ln value = Conversion.narrow (lnWide64 (Conversion.widen value)) := by
+  have hNotNaN : value.isNaN = false := Binary32.finite_not_nan value hFin
+  have hKeyPos : 0 < value.key := by
+    rw [Binary32.less_finite .zero value (by decide) hFin] at hPos
+    exact of_decide_eq_true hPos
+  have hNotNeg : value.less .zero = false := by
+    rw [Binary32.less_finite value .zero hFin (by decide), decide_eq_false_iff_not]
+    change ¬ (value.key < 0)
+    omega
+  have hMagPos : 0 < value.magnitude := by
+    unfold Binary32.key at hKeyPos
+    split at hKeyPos <;> omega
+  have hNonZero : value.magnitudeEq 0 = false := by
+    rw [Binary32.magnitudeEq_exact]
+    exact beq_false_of_ne (Nat.ne_of_gt hMagPos)
+  have hNotInf : value.magnitudeEq 0x7f800000 = false := by
+    rw [Binary32.magnitudeEq_exact]
+    exact beq_false_of_ne (Nat.ne_of_lt hFin)
+  rw [lnWide64_normal_eq (Conversion.widen value) hWNotNaN hWPos hWNotInf hWNormal]
+  unfold Portable.ln lnWide64Normal lnWide64Shifted half64
+  rw [show (0 : UInt32).toInt32 = (0 : Int32) from rfl]
+  simp only [hNotNaN, hNotNeg, Bool.or_self, Bool.false_eq_true, ↓reduceIte, hNonZero, hNotInf,
+    Int32.sub_zero, hOne, hTwo]
+
 def tanhMagnitudeWide64 (absValue : Binary64) : Binary64 :=
   if !absValue.less twenty64 then one64
   else

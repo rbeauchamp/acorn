@@ -264,7 +264,7 @@ open Acorn.R2A2Cap
   let nAdapt := min cfg.sparseFanIn cfg.adaptSlots
   let candScore := getB32 prop.scores.chanScore candCh
   CostedWith.bind
-    (foldNatCosted nAdapt (none : Option (Nat × Binary32)) fun best? k =>
+    (foldNatCosted nAdapt (none : Option (Nat × Int)) fun best? k =>
       let idx := base + k
       let su := getB32 wr.slotUtil idx
       let curScore := getB32 prop.scores.chanScore (getNat wr.inIdx idx)
@@ -277,9 +277,10 @@ open Acorn.R2A2Cap
       let next :=
         if pOps.slotRewireEligible cfg.proposer q then
           let key := admitNonneg32 (su.add (admitNonneg32 (defaultSlotKeyWt.mul curScore)))
+          let qKey := gtTieBucketHalf key defaultBankTieScale64
           match best? with
-          | none => some (k, key)
-          | some (_, bKey) => if key.less bKey then some (k, key) else best?
+          | none => some (k, qKey)
+          | some (_, bq) => if qKey < bq then some (k, qKey) else best?
         else best?
       CostedWith.op .gtVictim next)
     fun best? => CostedWith.op .scalarOp (best?.map Prod.fst)

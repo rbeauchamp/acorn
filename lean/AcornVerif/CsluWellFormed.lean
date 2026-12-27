@@ -1974,10 +1974,10 @@ private theorem runBankGtPool_wf (w : Acorn.Wire.WireInterface) (state : CsluSta
           headWf := hHead1
           statsWf := hSt' }, admitNonneg32_finite _⟩
 
-private theorem insertTopK_preserves {k : Nat} (hk : 0 < k) (topN sz : Nat)
-    (idxs : Array Nat) (vals : Array Binary32) (ch : Nat) (sc : Binary32)
+private theorem insertTopK_preserves {k : Nat} (hk : 0 < k) (topN obsDim : Nat) (isVar : Bool)
+    (sz : Nat) (idxs : Array Nat) (vals : Array Binary32) (ch : Nat) (sc : Binary32)
     (hSz : idxs.size = sz) (hLt : ArrayAll (· < k) idxs) (hCh : ch < k) :
-    let r := (insertTopKCosted topN idxs vals ch sc).val
+    let r := (insertTopKCosted topN obsDim isVar idxs vals ch sc).val
     r.1.size = sz ∧ ArrayAll (· < k) r.1 := by
   unfold insertTopKCosted; simp only [costedBind_val, CostedWith.op_val]
   refine foldNatCosted_apply
@@ -2050,10 +2050,10 @@ private theorem proposerRefreshScores_wf_cfg (cfg : Config) (actCount : Nat)
       have hJ64 : j < csluObsIdxCap := by rw [hObsEq] at hj; exact hj
       have hJ65 : j < csluVarChanCap := by rw [hObsEq] at hj; unfold csluObsDim csluVarChanCap at *; omega
       have hIns1 := fun sc => insertTopK_preserves (k := csluObsIdxCap) (by decide)
-        (min cfg.baseCfg.obsDim csluTopChansK) csluTopChans
+        (min cfg.baseCfg.obsDim csluTopChansK) cfg.baseCfg.obsDim false csluTopChans
         q.2.2.2.1 q.2.2.2.2.1 j sc h.2.2.2.2.2.2.1 h.2.2.2.2.2.2.2.1 hJ64
       have hIns2 := fun sc => insertTopK_preserves (k := csluVarChanCap) (by decide)
-        (min cfg.baseCfg.obsDim csluTopVarK) csluTopVar
+        (min cfg.baseCfg.obsDim csluTopVarK) cfg.baseCfg.obsDim true csluTopVar
         q.2.2.2.2.2.1 q.2.2.2.2.2.2 j sc h.2.2.2.2.2.2.2.2.1 h.2.2.2.2.2.2.2.2.2 hJ65
       exact ⟨(setB32_size _ _ _).trans h.1, arrayAll_setB32 h.2.1 _ (admitNonneg32_nonnegFinite _),
         (setB32_size _ _ _).trans h.2.2.1, arrayAll_setB32 h.2.2.2.1 _ (admitNonneg32_nonnegFinite _),
