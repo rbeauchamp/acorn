@@ -19,6 +19,7 @@ import AcornVerif.CurrentSeries
 import AcornVerif.PortableErrorBase
 import AcornVerif.PortableExpError
 import AcornVerif.PortableLnError
+import AcornVerif.PortableLnWideError
 import AcornVerif.PortableActivationError
 
 public meta section
@@ -681,6 +682,20 @@ private def pins07 : Array (Lean.Name × Array Lean.Name) := #[
   (`AcornVerif.PortableLnError.ln_error,
     #[`propext, `Classical.choice, `Quot.sound]),
   (`AcornVerif.PortableLnError.ln_error_one_ulp,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.PortableLnWideError.lnWide64_special_cases,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.PortableLnWideError.lnWide64Normal_finite,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.PortableLnWideError.lnWide64_finite_of_pos_finite,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.PortableLnWideError.ln_eq_narrow_lnWide64_of_pos_finite,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.PortableLnWideError.lnWide64_normal_rel_error,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.PortableLnWideError.lnWide64_finite_of_s1Min,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.PortableLnWideError.lnWide64_error_on_s1Min_unit,
     #[`propext, `Classical.choice, `Quot.sound])
 ]
 

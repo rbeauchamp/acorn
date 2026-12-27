@@ -847,9 +847,9 @@ private theorem runBankGtPool_within {w : Acorn.Wire.WireInterface} (ops : CsluO
         (csluFoldWork κ varN (κ .compare) + κ .scalarOp) + κ .utilUpdate) +
     csluFoldWork κ varN (κ .read) + κ .utilUpdate
 
-private theorem insertTopK_within (topN : Nat) (idxs : Array Nat) (vals : Array Binary32)
-    (ch : Nat) (score : Binary32) (κ : CostsOf CsluSite) :
-    (insertTopKCosted topN idxs vals ch score).Within κ
+private theorem insertTopK_within (topN obsDim : Nat) (isVar : Bool) (idxs : Array Nat)
+    (vals : Array Binary32) (ch : Nat) (score : Binary32) (κ : CostsOf CsluSite) :
+    (insertTopKCosted topN obsDim isVar idxs vals ch score).Within κ
       (csluFoldWork κ topN (κ .compare) + κ .scalarOp) := by
   unfold insertTopKCosted
   apply bind_within'
@@ -889,9 +889,9 @@ private theorem proposerRefreshScores_within (pOps : ProposerOps) (cfg : Config)
                   · exact foldNat_within actCount _ _ κ (κ .utilUpdate)
                       (fun _ _ => CostedWith.op_within .utilUpdate _ κ)
                   · apply bind_within'
-                    · exact insertTopK_within _ _ _ _ _ κ
+                    · exact insertTopK_within _ _ _ _ _ _ _ κ
                     · apply bind_within'
-                      · exact insertTopK_within _ _ _ _ _ κ
+                      · exact insertTopK_within _ _ _ _ _ _ _ κ
                       · exact CostedWith.op_within .utilUpdate _ κ
                 · omega
               · apply bind_within'
@@ -958,7 +958,7 @@ private theorem recSlotRewireBatch_within (pOps : ProposerOps) (cfg : Config) (s
               (fun _ _ => CostedWith.op_within .gtVictim _ κ)
           · exact CostedWith.op_within .scalarOp _ κ
         · cases (CostedWith.bind
-            (foldNatCosted (min cfg.sparseFanIn cfg.adaptSlots) (none : Option (Nat × Binary32)) _) _).val with
+            (foldNatCosted (min cfg.sparseFanIn cfg.adaptSlots) (none : Option (Nat × Int)) _) _).val with
           | none => exact (CostedWith.op_within .scalarOp cur κ).mono (Nat.le_max_left _ _)
           | some k => exact (CostedWith.op_within .gtReplace _ κ).mono (Nat.le_max_right _ _)
   · omega
