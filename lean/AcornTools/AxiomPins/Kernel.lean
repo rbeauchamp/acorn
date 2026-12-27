@@ -36,6 +36,7 @@ import AcornVerif.GridPerceivingVisits
 import AcornVerif.SemanticsRefutations
 import AcornVerif.Intent.MissionTheorem
 import AcornVerif.R2A2CapPolyWork
+import AcornVerif.CsluPolyWork
 import AcornVerif.V2.AgentV2CapacityCampaign
 
 public meta section
@@ -1626,12 +1627,99 @@ private def pinsPolyWorkMemoryCampaign : Array (Lean.Name × Array Lean.Name) :=
     #[`propext, `Classical.choice, `Quot.sound])
 ]
 
+private def pinsCsluPolyWork : Array (Lean.Name × Array Lean.Name) := #[
+  (`AcornVerif.CsluPolyWork.csluKernel_factory_legal,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.CsluPolyWork.csluStateBounds_maxBytes_eq,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.CsluPolyWork.csluStateBitsTight_eq,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.CsluPolyWork.csluWfStepCosted_work_iff,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.CsluPolyWork.csluWfStepCosted_val_eq_stepCosted,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.CsluPolyWork.csluWfCostedPolyAgent_loop_eq,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.CsluPolyWork.csluWfCostedPolyAgent_parametricWorkWithin,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.CsluPolyWork.csluWfCostedPolyAgent_workWithin_envelope,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.CsluPolyWork.csluSnapshotStepCosted_work_iff,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.CsluPolyWork.csluSnapshotCostedPolyAgent_loop_bisim,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.CsluPolyWork.csluSnapshotCostedPolyAgent_loop_eq,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.CsluPolyWork.csluSnapshotCostedPolyAgent_parametricWorkWithin,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.CsluPolyWork.csluSnapshotCostedPolyAgent_workWithin_envelope,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.CsluPolyWork.csluSnapshotCostedPolyAgent_codecWithin,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.CsluPolyWork.csluSnapshotCostedPolyAgent_resourceBounded,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.CsluPolyWork.csluSnapshotCostedPolyAgent_memoryBitsWithin_tight,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.CsluPolyWork.recForwardCosted_unit_work_ge,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.CsluPolyWork.forwardBankCsluCosted_unit_work_ge,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.CsluPolyWork.evalQValuesCsluCosted_unit_work_ge,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.CsluPolyWork.csluStepCosted_unit_work_ge_for,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.CsluPolyWork.csluStepCosted_unit_work_ge,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.CsluPolyWork.csluSnapshotCostedPolyAgent_not_workWithin_of_lt,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.CsluPolyWork.csluSnapshotCostedPolyAgent_codec_admitted_work_refused,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.CsluPolyWork.csluTenDoor_resourceBoundedKernel_tight,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.CsluPolyWork.csluSnapshot_tenDoor_beyondCapacity_unsolved_tight,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.CsluPolyWork.csluSnapshot_tenDoor_beyondCapacity_solved_bound_tight,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.CsluPolyWork.csluKernel_toKernel_loop_bisim,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.CsluPolyWork.csluKernel_tenDoor_beyondCapacity_unsolved_tight,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.CsluPolyWork.r2a2CapStateBitsTight_eq,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.CsluPolyWork.r2a2CapSnapshotCostedPolyAgent_memoryBitsWithin_tight,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.CsluPolyWork.r2a2CapTenDoor_resourceBoundedKernel_tight,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.CsluPolyWork.r2a2CapKernel_tenDoor_beyondCapacity_unsolved_tight,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.CsluPolyWork.csluGreedySeed_not_explore,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.CsluPolyWork.csluWireFactory_twoStep_reward_adapts,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.CsluPolyWork.csluSnapshotCostedPolyAgent_twoStepRewardAdaptScore,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.CsluPolyWork.csluWorkClass_tight_inhabited,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.CsluPolyWork.cslu_workOnly_classResourceGap,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.CsluPolyWork.cslu_workOnly_workDependent,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.CsluPolyWork.csluSnapshotCostedPolyAgent_loop_eq_v2WireFactory,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.CsluPolyWork.csluSnapshotCostedPolyAgent_trace_eq_v2WireFactory,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.CsluPolyWork.v2WireFactory_twoStep_reward_adapts_via_cslu,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.CsluPolyWork.v2WireFactory_tenDoor_beyondCapacity_unsolved_at_csluTightBits,
+    #[`propext, `Classical.choice, `Quot.sound])
+]
+
 def pins : Array (Lean.Name × Array Lean.Name) :=
   pins01 ++ pinsOnceOnly ++ pinsSemantics286 ++ pinsR2A2CapPolyWork ++ pinsPolyWorkD4 ++
     pinsOpenCapacity ++ pinsPolyWorkCircuit ++ pinsPolyWorkMemory ++ pinsPolyWorkMemorySep ++
     pinsPolyWorkMemoryThreeAxis ++ pinsWindowNeverFinished ++ pinsPolyWorkMemoryClock ++
     pinsPolyWorkMemoryWitnesses ++ pinsPolyWorkMemoryScores ++ pinsPolyWorkMemoryLoophole ++
-    pinsPolyWorkMemoryCampaign
+    pinsPolyWorkMemoryCampaign ++ pinsCsluPolyWork
 
 run_cmd AcornTools.AxiomPins.verifyPins pins
 
