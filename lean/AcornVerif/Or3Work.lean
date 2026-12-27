@@ -2069,4 +2069,21 @@ theorem csluOr2Or3StepCosted_wire_linear (w : Acorn.Wire.WireInterface)
   dsimp only at hOr2 hOr3 ⊢
   omega
 
+theorem csluOr2Or3WireStepUnitWorkBound_eq_wireEnvelope (w : Acorn.Wire.WireInterface) :
+    csluOr2Or3WireStepUnitWorkBound w < 2 ^ 64 ∧
+    csluOr2Or3WireStepUnitWorkBound w =
+      (csluOr2Or3WireFactory.envelope w).maxStepWorkUnits.toNat := by
+  have hTok : w.iface.maxTokens ≤ Acorn.Wire.maxWireTokens := w.tokensBounded
+  have hSc : w.iface.maxScalars ≤ Acorn.Wire.maxWireScalars := w.scalarsBounded
+  have hAct : w.iface.maxActions.word.toNat ≤ Acorn.Wire.maxWireActions := w.actionsBounded
+  have hFits : csluOr2Or3WireStepUnitWorkBound w < 2 ^ 64 := by
+    unfold csluOr2Or3WireStepUnitWorkBound Acorn.Wire.maxWireTokens Acorn.Wire.maxWireScalars
+      Acorn.Wire.maxWireActions at *
+    omega
+  refine ⟨hFits, ?_⟩
+  rw [csluOr2Or3WireFactory_envelope_eq]
+  change csluOr2Or3WireStepUnitWorkBound w =
+    (UInt64.ofNat (csluOr2Or3WireStepUnitWorkBound w)).toNat
+  rw [UInt64.toNat_ofNat', Nat.mod_eq_of_lt hFits]
+
 end Acorn.Or3

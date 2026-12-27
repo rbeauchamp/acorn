@@ -227,9 +227,10 @@ structure Rule2Tables where
                 CostedWith.bind
                   (computeTiltSumsCosted actCount aBase pa epsPrior64 ev1.evtO ev1.evtE prevPolicyPi)
                   fun ts =>
-                    if or3S1Min64.less ts.sumUn && or3S1Min64.less ts.unPa then
+                    if isFiniteBits64 ts.sumUn.bits && isFiniteBits64 ts.unPa.bits &&
+                        or3S1Min64.less ts.sumUn && or3S1Min64.less ts.unPa then
                       let qTiltPa := or2Div64 ts.unPa ts.sumUn
-                      if PortableTrig.zero64.less qTiltPa then
+                      if isFiniteBits64 qTiltPa.bits && PortableTrig.zero64.less qTiltPa then
                         let gEvt := or2Sub64 (PortableTrig.lnWide64 qTiltPa) (PortableTrig.lnWide64 piPa)
                         let evtL' := or2Admit64 (or2Add64 (or2Mul64 om64 evtL) gEvt)
                         CostedWith.op .discoverUpdate (satIncU64 evalEvt, evtL')

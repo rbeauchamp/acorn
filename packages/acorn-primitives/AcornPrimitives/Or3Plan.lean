@@ -889,7 +889,8 @@ structure PlannerRewAcc where
   let { disc, nodes, edges, fifo } := st
   CostedWith.bind (recordPolicyPiCosted qVals mask) fun pi' =>
     let { stepIdx, fifoQ, fifoHead, fifoTail, fifoCount,
-          hasPrevNode := _, prevNode, prevNodeGen, prevActPlan, prevScalBuf := _ } := fifo
+          hasPrevNode := _, prevNode := _, prevNodeGen := _, prevActPlan := _,
+          prevScalBuf := _ } := fifo
     let stepIdx' := satIncU64 stepIdx
     let canPrev := planActive && decide (curNode.toNat < cfg.nStates) && decide (action < cfg.actCount)
     let fifo' : Or3FifoAndPrev :=
@@ -900,8 +901,8 @@ structure PlannerRewAcc where
           prevScalBuf := curScal }
       else
         { stepIdx := stepIdx', fifoQ := fifoQ, fifoHead := fifoHead, fifoTail := fifoTail,
-          fifoCount := fifoCount, hasPrevNode := false, prevNode := prevNode,
-          prevNodeGen := prevNodeGen, prevActPlan := prevActPlan, prevScalBuf := curScal }
+          fifoCount := fifoCount, hasPrevNode := false, prevNode := 0,
+          prevNodeGen := 0, prevActPlan := 0, prevScalBuf := curScal }
     CostedWith.op .scalarOp
       { disc := { disc with prevPolicyPi := pi' }, nodes := nodes, edges := edges, fifo := fifo' }
 

@@ -30,31 +30,23 @@ structure CsluOr2Or3State (w : Acorn.Wire.WireInterface) where
   or2 : Acorn.Or2.Or2State
   or3 : Acorn.Or3.Or3State
 
-structure CsluOr2Or3WellFormed (w : Acorn.Wire.WireInterface) (s : CsluOr2Or3State w) : Prop where
-  csluCfg : s.cslu.cfg = Acorn.Cslu.Config.forWire w
-  or2Wf : Acorn.Or2.Or2WellFormed w s.or2
-  or3Wf : Acorn.Or3.Or3WellFormed w s.or3
-
 abbrev CsluOr2Or3Snapshot (w : Acorn.Wire.WireInterface) :=
   Acorn.Cslu.CsluSnapshot w ×
     ({ s : Acorn.Or2.Or2State // Acorn.Or2.Or2WellFormed w s } ×
      { s : Acorn.Or3.Or3State // Acorn.Or3.Or3WellFormed w s })
 
 @[expose, noinline] def csluOr2Or3SnapshotOfState (w : Acorn.Wire.WireInterface)
-    (s : { s : CsluOr2Or3State w // CsluOr2Or3WellFormed w s }) :
+    (s : CsluOr2Or3State w) (hOr2 : Acorn.Or2.Or2WellFormed w s.or2)
+    (hOr3 : Acorn.Or3.Or3WellFormed w s.or3) :
     Option (CsluOr2Or3Snapshot w) :=
-  (Acorn.Cslu.CsluSnapshot.ofState w s.val.cslu).map fun cs =>
-    (cs, (⟨s.val.or2, s.property.or2Wf⟩, ⟨s.val.or3, s.property.or3Wf⟩))
+  (Acorn.Cslu.CsluSnapshot.ofState w s.cslu).map fun cs =>
+    (cs, (⟨s.or2, hOr2⟩, ⟨s.or3, hOr3⟩))
 
 @[expose, noinline] def csluOr2Or3SnapshotToState (w : Acorn.Wire.WireInterface)
-    (snap : CsluOr2Or3Snapshot w) :
-    { s : CsluOr2Or3State w // CsluOr2Or3WellFormed w s } :=
-  ⟨{ cslu := Acorn.Cslu.CsluSnapshot.toState w snap.1
-     or2 := snap.2.1.val
-     or3 := snap.2.2.val },
-   { csluCfg := rfl
-     or2Wf := snap.2.1.property
-     or3Wf := snap.2.2.property }⟩
+    (snap : CsluOr2Or3Snapshot w) : CsluOr2Or3State w :=
+  { cslu := Acorn.Cslu.CsluSnapshot.toState w snap.1
+    or2 := snap.2.1.val
+    or3 := snap.2.2.val }
 
 @[expose] def csluOr2Or3StateFormat (w : Acorn.Wire.WireInterface) :
     Checkpoint.Format (CsluOr2Or3Snapshot w) :=
@@ -165,12 +157,13 @@ def csluOr2Or3EnvelopeFormat_boundedExact (w : Acorn.Wire.WireInterface) :
   Checkpoint.decodeEnvelopeExact (csluOr2Or3EnvelopeSpec w) (csluOr2Or3StateFormat w) bytes
 
 @[expose] def csluOr2Or3EncodeState (w : Acorn.Wire.WireInterface)
-    (s : { s : CsluOr2Or3State w // CsluOr2Or3WellFormed w s }) : Option (List UInt8) :=
-  (csluOr2Or3SnapshotOfState w s).map (csluOr2Or3EncodeSnapshot w)
+    (s : CsluOr2Or3State w) (hOr2 : Acorn.Or2.Or2WellFormed w s.or2)
+    (hOr3 : Acorn.Or3.Or3WellFormed w s.or3) : Option (List UInt8) :=
+  (csluOr2Or3SnapshotOfState w s hOr2 hOr3).map (csluOr2Or3EncodeSnapshot w)
 
 @[expose] def csluOr2Or3DecodeState (w : Acorn.Wire.WireInterface)
     (bytes : List UInt8) :
-    Except Checkpoint.EnvelopeError { s : CsluOr2Or3State w // CsluOr2Or3WellFormed w s } :=
+    Except Checkpoint.EnvelopeError (CsluOr2Or3State w) :=
   (csluOr2Or3DecodeSnapshot w bytes).map (csluOr2Or3SnapshotToState w)
 
 @[expose] def csluOr2Or3MaxEnvelopeBytes (w : Acorn.Wire.WireInterface) : Nat :=
@@ -425,6 +418,10 @@ theorem csluOr2Or3WireFactory_init_eq (w : Acorn.Wire.WireInterface) (seed : UIn
     csluOr2Or3WireFactory.init w seed = csluOr2Or3Init w seed := by
   rfl
 
+theorem csluOr2Or3WireFactory_envelope_eq (w : Acorn.Wire.WireInterface) :
+    csluOr2Or3WireFactory.envelope w = csluOr2Or3Envelope w := by
+  rfl
+
 theorem csluOr2Or3WireFactory_step_eq (w : Acorn.Wire.WireInterface)
     (state : CsluOr2Or3State w) (percept : Acorn.Poly.PolyPercept w.iface) :
     csluOr2Or3WireFactory.step w state percept = csluOr2Or3Step w state percept := by
@@ -464,5 +461,12 @@ theorem csluOr2Or3MaxEnvelopeBytes_le_wireEnvelope (w : Acorn.Wire.WireInterface
   rw [UInt64.toNat_ofNat', Nat.mod_eq_of_lt hFits]
   unfold csluOr2Or3MaxStateBytes
   omega
+
+theorem csluOr2Or3EncodeSnapshot_length_le_wireEnvelope (w : Acorn.Wire.WireInterface)
+    (snap : CsluOr2Or3Snapshot w) :
+    (csluOr2Or3EncodeSnapshot w snap).length ≤
+      (csluOr2Or3WireFactory.envelope w).maxStateBytes.toNat :=
+  Nat.le_trans (csluOr2Or3EncodeSnapshot_length_le_maxEnvelopeBytes w snap)
+    (csluOr2Or3MaxEnvelopeBytes_le_wireEnvelope w)
 
 end Acorn.Or3
