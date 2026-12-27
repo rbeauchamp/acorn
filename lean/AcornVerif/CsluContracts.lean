@@ -1404,55 +1404,371 @@ theorem sLin_argmax_eq_one (obsDim actCount j : Nat) (wLin : Array Binary32)
   rw [hEq]
   exact binary64_div_self_eq_one64 _ hFin hPosQ
 
+private theorem binary64_less_posInf64_of_finite (x : Binary64) (hx : x.Finite) :
+    x.less PortableTrig.posInf64 = true := by
+  have hxNaN : x.isNaN = false := by
+    change decide (0x7ff0000000000000 < x.magnitude) = false
+    change x.magnitude < 0x7ff0000000000000 at hx
+    simp only [decide_eq_false_iff_not]
+    omega
+  have hInfNaN : PortableTrig.posInf64.isNaN = false := by decide
+  have hInfKey : PortableTrig.posInf64.key = (0x7ff0000000000000 : Int) := by decide
+  rw [Binary64.less_eq_key, hxNaN, hInfNaN, Bool.not_false, Bool.true_and, Bool.true_and, hInfKey,
+    decide_eq_true_iff]
+  unfold Binary64.key
+  change x.magnitude < 0x7ff0000000000000 at hx
+  split <;> omega
+
+private theorem binary64_posInf64_less_false (x : Binary64)
+    (hx : x.Finite ∨ x = PortableTrig.posInf64) :
+    PortableTrig.posInf64.less x = false := by
+  rcases hx with hFin | rfl
+  · have hxNaN : x.isNaN = false := by
+      change decide (0x7ff0000000000000 < x.magnitude) = false
+      change x.magnitude < 0x7ff0000000000000 at hFin
+      simp only [decide_eq_false_iff_not]
+      omega
+    have hInfNaN : PortableTrig.posInf64.isNaN = false := by decide
+    have hInfKey : PortableTrig.posInf64.key = (0x7ff0000000000000 : Int) := by decide
+    rw [Binary64.less_eq_key, hInfNaN, hxNaN, Bool.not_false, Bool.true_and, Bool.true_and, hInfKey,
+      decide_eq_false_iff_not]
+    unfold Binary64.key
+    change x.magnitude < 0x7ff0000000000000 at hFin
+    split <;> omega
+  · decide
+
+private theorem binary64_widen_abs_admit_nonneg (x : Binary32) :
+    (Conversion.widen (R2A2Cap.abs32 (R2A2Cap.admit32 x))).Finite ∧
+      0 ≤ AcornVerif.CurrentArithmetic.numerical64
+        (Conversion.widen (R2A2Cap.abs32 (R2A2Cap.admit32 x))) := by
+  have hAdmit : (R2A2Cap.admit32 x).Finite := by
+    unfold R2A2Cap.admit32 R2A2Cap.admitWord32
+    by_cases h : R2A2Cap.isFiniteBits32 x.bits = true
+    · rw [ite_eq_left h]
+      have hmag : x.magnitude = x.bits.toNat % 2 ^ 31 := by
+        change (x.bits &&& 0x7fffffff).toNat = x.bits.toNat % 2 ^ 31
+        rw [UInt32.toNat_and]
+        exact Nat.and_two_pow_sub_one_eq_mod _ 31
+      have hexp : ((x.bits >>> 23) &&& 0xff).toNat = (x.bits.toNat / 2 ^ 23) % 256 := by
+        rw [UInt32.toNat_and, UInt32.toNat_shiftRight]
+        change (x.bits.toNat >>> (23 % 32)) &&& 255 = (x.bits.toNat / 2 ^ 23) % 256
+        rw [Nat.shiftRight_eq_div_pow]
+        exact Nat.and_two_pow_sub_one_eq_mod _ 8
+      unfold R2A2Cap.isFiniteBits32 at h
+      rw [bne_iff_ne, ne_eq, ← UInt32.toNat_inj, hexp] at h
+      unfold Binary32.Finite
+      rw [hmag]
+      change (x.bits.toNat / 2 ^ 23) % 256 ≠ 255 at h
+      omega
+    · rw [ite_eq_right h]
+      decide
+  have hMag : (R2A2Cap.abs32 (R2A2Cap.admit32 x)).magnitude = (R2A2Cap.admit32 x).magnitude := by
+    change (((R2A2Cap.admit32 x).bits &&& 0x7fffffff) &&& 0x7fffffff).toNat =
+      ((R2A2Cap.admit32 x).bits &&& 0x7fffffff).toNat
+    simp only [UInt32.and_assoc, show (0x7fffffff : UInt32) &&& 0x7fffffff = 0x7fffffff from rfl]
+  have hAbsFin : (R2A2Cap.abs32 (R2A2Cap.admit32 x)).Finite := by
+    unfold Binary32.Finite
+    rw [hMag]
+    exact hAdmit
+  have hWFin : (Conversion.widen (R2A2Cap.abs32 (R2A2Cap.admit32 x))).Finite :=
+    Conversion.widen_finite _ hAbsFin
+  have hAbsBits : (R2A2Cap.abs32 (R2A2Cap.admit32 x)).bits.toNat < 2 ^ 31 := by
+    change ((R2A2Cap.admit32 x).bits &&& 0x7fffffff).toNat < 2 ^ 31
+    rw [UInt32.toNat_and]
+    exact Nat.lt_of_le_of_lt Nat.and_le_right (by decide)
+  have hWSign : (Conversion.widen (R2A2Cap.abs32 (R2A2Cap.admit32 x))).bits.toNat / 2 ^ 63 = 0 := by
+    rw [Conversion.widen_sign _ hAbsFin]
+    omega
+  have hWBit :
+      (Conversion.widen (R2A2Cap.abs32 (R2A2Cap.admit32 x))).bits &&& 0x8000000000000000 = 0 := by
+    apply UInt64.eq_of_toBitVec_eq
+    apply BitVec.eq_of_toNat_eq
+    change (Conversion.widen (R2A2Cap.abs32 (R2A2Cap.admit32 x))).bits.toNat &&& 2 ^ 63 = 0
+    have hLt : (Conversion.widen (R2A2Cap.abs32 (R2A2Cap.admit32 x))).bits.toNat < 2 ^ 63 := by
+      omega
+    have hq :
+        ((Conversion.widen (R2A2Cap.abs32 (R2A2Cap.admit32 x))).bits.toNat &&& 2 ^ 63) / 2 ^ 63 =
+          (Conversion.widen (R2A2Cap.abs32 (R2A2Cap.admit32 x))).bits.toNat / 2 ^ 63 := by
+      rw [Nat.and_div_two_pow, Nat.div_self (Nat.two_pow_pos 63), Nat.and_one_is_mod,
+        Nat.mod_eq_of_lt (by omega)]
+    have hMod :
+        ((Conversion.widen (R2A2Cap.abs32 (R2A2Cap.admit32 x))).bits.toNat &&& 2 ^ 63) % 2 ^ 63 =
+          0 := by
+      have hm := Nat.and_two_pow_sub_one_eq_mod
+        ((Conversion.widen (R2A2Cap.abs32 (R2A2Cap.admit32 x))).bits.toNat &&& 2 ^ 63) 63
+      rw [← hm, Nat.and_assoc, show (2 ^ 63) &&& (2 ^ 63 - 1) = 0 from by decide, Nat.and_zero]
+    omega
+  have hZeroFin : PortableTrig.zero64.Finite := by decide
+  have hZeroVal : AcornVerif.CurrentArithmetic.numerical64 PortableTrig.zero64 = 0 := by decide
+  have hZeroKey : PortableTrig.zero64.key = 0 := by decide
+  refine ⟨hWFin, ?_⟩
+  rw [← hZeroVal, AcornVerif.CurrentOrder.numerical64_order _ _ hZeroFin hWFin, hZeroKey]
+  unfold Binary64.key
+  rw [hWBit]
+  simp only [bne_self_eq_false, Bool.false_eq_true, ↓reduceIte]
+  exact Int.natCast_nonneg _
+
+private theorem binary64_add_nonneg_or_posInf (a b : Binary64)
+    (ha : (a.Finite ∧ 0 ≤ AcornVerif.CurrentArithmetic.numerical64 a) ∨
+      a = PortableTrig.posInf64)
+    (hbFin : b.Finite) (hb0 : 0 ≤ AcornVerif.CurrentArithmetic.numerical64 b) :
+    ((a.add b).Finite ∧ 0 ≤ AcornVerif.CurrentArithmetic.numerical64 (a.add b)) ∨
+      a.add b = PortableTrig.posInf64 := by
+  have hPackInf : Float.Model.UnpackedFloat.packedInfinity Float.Model.Format.binary64 .positive =
+      PortableTrig.posInf64.bits.toBitVec := by decide
+  rcases ha with ⟨haFin, ha0⟩ | rfl
+  · by_cases hFin : (a.add b).Finite
+    · refine Or.inl ⟨hFin, ?_⟩
+      have hr := AcornVerif.CurrentRounding.binary64_add_roundNearestEven a b haFin hbFin hFin
+      have hNonneg : (0 : ℝ) ≤ (AcornVerif.CurrentArithmetic.numerical64 a : ℝ) +
+          (AcornVerif.CurrentArithmetic.numerical64 b : ℝ) :=
+        add_nonneg (Rat.cast_nonneg.mpr ha0) (Rat.cast_nonneg.mpr hb0)
+      have hR := AcornVerif.CurrentRounding.roundNearestEven_nonneg Float.Model.Format.binary64
+        hNonneg
+      rw [← hr] at hR
+      exact (Rat.cast_nonneg (K := ℝ)).mp hR
+    · refine Or.inr ?_
+      set u := Float.Model.UnpackedFloat.add Float.Model.Format.binary64
+        (AcornVerif.CurrentArithmetic.decoded64 a) (AcornVerif.CurrentArithmetic.decoded64 b)
+      have haNorm := (AcornVerif.CurrentRounding.canonical64 a haFin).2.1
+      have hbNorm := (AcornVerif.CurrentRounding.canonical64 b hbFin).2.1
+      have hNorm : AcornVerif.CurrentArithmetic.ModelNormalized Float.Model.Format.binary64 u :=
+        AcornVerif.CurrentRounding.model_add_normalized Float.Model.Format.binary64
+          _ _ haNorm hbNorm
+      have hBits : (a.add b).bits.toBitVec =
+          Float.Model.UnpackedFloat.pack Float.Model.Format.binary64 u := by
+        change Float.Model.UnpackedFloat.pack Float.Model.Format.binary64
+          (Float.Model.UnpackedFloat.add Float.Model.Format.binary64
+            (Float.Model.ofBits a.bits).unpack (Float.Model.ofBits b.bits).unpack) = _
+        rw [AcornVerif.CurrentArithmetic.model_ofBits64_decoded a haFin,
+          AcornVerif.CurrentArithmetic.model_ofBits64_decoded b hbFin]
+      have hNotFits : ¬ AcornVerif.CurrentArithmetic.ModelFits Float.Model.Format.binary64 u := by
+        intro hFits
+        apply hFin
+        apply (AcornVerif.CurrentArithmetic.model_decoded64_finite (a.add b)).mp
+        change (Float.Model.UnpackedFloat.unpack Float.Model.Format.binary64
+          (a.add b).bits.toBitVec).isFinite = true
+        rw [hBits]
+        exact (AcornVerif.CurrentRounding.model_pack_fits_iff Float.Model.Format.binary64
+          u hNorm).mpr hFits
+      have hUVal : (AcornVerif.CurrentArithmetic.unpackedValue u : ℝ) =
+          AcornVerif.CurrentRounding.roundNearestEven Float.Model.Format.binary64
+            ((AcornVerif.CurrentArithmetic.numerical64 a : ℝ) +
+              (AcornVerif.CurrentArithmetic.numerical64 b : ℝ)) :=
+        AcornVerif.CurrentRounding.unpackedValue_add_roundNearestEven
+          Float.Model.Format.binary64 _ _ haNorm hbNorm
+      have hU0 : 0 ≤ AcornVerif.CurrentArithmetic.unpackedValue u := by
+        have hR := AcornVerif.CurrentRounding.roundNearestEven_nonneg Float.Model.Format.binary64
+          (add_nonneg (Rat.cast_nonneg.mpr ha0) (Rat.cast_nonneg.mpr hb0))
+        rw [← hUVal] at hR
+        exact (Rat.cast_nonneg (K := ℝ)).mp hR
+      cases hu : u with
+      | notANumber => rw [hu] at hNorm; exact False.elim hNorm
+      | infinity _ => rw [hu] at hNorm; exact False.elim hNorm
+      | zero _ => rw [hu] at hNotFits; exact False.elim (hNotFits trivial)
+      | finite sign mantissa exponent hpos =>
+        cases sign with
+        | negative =>
+          rw [hu] at hU0
+          have hNeg : AcornVerif.CurrentArithmetic.unpackedValue
+              (.finite .negative mantissa exponent hpos) < 0 := by
+            change (-1 : ℚ) * (mantissa : ℚ) * (2 : ℚ) ^ exponent < 0
+            have hm : (0 : ℚ) < (mantissa : ℚ) := Nat.cast_pos.mpr hpos
+            have he : (0 : ℚ) < (2 : ℚ) ^ exponent := zpow_pos (by norm_num) _
+            nlinarith
+          exact False.elim (not_lt_of_ge hU0 hNeg)
+        | positive =>
+          rw [hu] at hNotFits hBits
+          change ¬ (exponent + Float.Model.Format.binary64.exponentBias +
+            Float.Model.Format.binary64.mantissaBitsWithoutImplicit).toNat + 1 <
+              2 ^ Float.Model.Format.binary64.exponentBits at hNotFits
+          have hGe : 2 ^ Float.Model.Format.binary64.exponentBits ≤
+              (exponent + Float.Model.Format.binary64.exponentBias +
+                Float.Model.Format.binary64.mantissaBitsWithoutImplicit).toNat + 1 := by omega
+          have hPack : Float.Model.UnpackedFloat.pack Float.Model.Format.binary64
+              (.finite .positive mantissa exponent hpos) =
+              Float.Model.UnpackedFloat.packedInfinity Float.Model.Format.binary64 .positive := by
+            unfold Float.Model.UnpackedFloat.pack
+            exact ite_eq_left hGe
+          rw [hPack, hPackInf] at hBits
+          exact congrArg Binary64.mk (UInt64.eq_of_toBitVec_eq hBits)
+  · refine Or.inr ?_
+    have hUnpackInf : (Float.Model.ofBits PortableTrig.posInf64.bits).unpack =
+        Float.Model.UnpackedFloat.infinity .positive := rfl
+    have hFinB : (AcornVerif.CurrentArithmetic.decoded64 b).isFinite = true :=
+      (AcornVerif.CurrentArithmetic.model_decoded64_finite b).mpr hbFin
+    have hBits : (PortableTrig.posInf64.add b).bits.toBitVec =
+        Float.Model.UnpackedFloat.pack Float.Model.Format.binary64
+          (Float.Model.UnpackedFloat.add Float.Model.Format.binary64
+            (Float.Model.UnpackedFloat.infinity .positive)
+            (AcornVerif.CurrentArithmetic.decoded64 b)) := by
+      change Float.Model.UnpackedFloat.pack Float.Model.Format.binary64
+        (Float.Model.UnpackedFloat.add Float.Model.Format.binary64
+          (Float.Model.ofBits PortableTrig.posInf64.bits).unpack
+          (Float.Model.ofBits b.bits).unpack) = _
+      rw [hUnpackInf, AcornVerif.CurrentArithmetic.model_ofBits64_decoded b hbFin]
+    cases hdb : AcornVerif.CurrentArithmetic.decoded64 b with
+    | notANumber => rw [hdb] at hFinB; cases hFinB
+    | infinity _ => rw [hdb] at hFinB; cases hFinB
+    | zero sb =>
+      rw [hdb] at hBits
+      have hAdd : Float.Model.UnpackedFloat.add Float.Model.Format.binary64
+          (.infinity .positive) (.zero sb) = .infinity .positive := rfl
+      rw [hAdd] at hBits
+      change (PortableTrig.posInf64.add b).bits.toBitVec =
+        Float.Model.UnpackedFloat.packedInfinity Float.Model.Format.binary64 .positive at hBits
+      rw [hPackInf] at hBits
+      exact congrArg Binary64.mk (UInt64.eq_of_toBitVec_eq hBits)
+    | finite sb mb eb hpb =>
+      rw [hdb] at hBits
+      have hAdd : Float.Model.UnpackedFloat.add Float.Model.Format.binary64
+          (.infinity .positive) (.finite sb mb eb hpb) = .infinity .positive := rfl
+      rw [hAdd] at hBits
+      change (PortableTrig.posInf64.add b).bits.toBitVec =
+        Float.Model.UnpackedFloat.packedInfinity Float.Model.Format.binary64 .positive at hBits
+      rw [hPackInf] at hBits
+      exact congrArg Binary64.mk (UInt64.eq_of_toBitVec_eq hBits)
+
 theorem computeMaxLinCosted_exists_argmax (obsDim actCount : Nat) (wLin : Array Binary32)
     (hFin : (computeMaxLinCosted obsDim actCount wLin).val.2.Finite)
     (hGtFloor : defaultMaxLinFloor64.less
       (computeMaxLinCosted obsDim actCount wLin).val.2 = true) :
+    (computeMaxLinCosted obsDim actCount wLin).val.1.size = obsDim ∧
+    (∀ i < obsDim,
+      (getB64 (computeMaxLinCosted obsDim actCount wLin).val.1 i).Finite ∧
+      (computeMaxLinCosted obsDim actCount wLin).val.2.less
+        (getB64 (computeMaxLinCosted obsDim actCount wLin).val.1 i) = false) ∧
     ∃ j < obsDim,
       getB64 (computeMaxLinCosted obsDim actCount wLin).val.1 j =
         (computeMaxLinCosted obsDim actCount wLin).val.2 ∧
       (getB64 (computeMaxLinCosted obsDim actCount wLin).val.1 j).div
         (computeMaxLinCosted obsDim actCount wLin).val.2 = PortableTrig.one64 := by
+  have hFloorFin : defaultMaxLinFloor64.Finite := by decide
+  have hInfNotFin : ¬ PortableTrig.posInf64.Finite := by decide
+  have hInner (j : Nat) :
+      let s64 := (R2A2Cap.foldNatCosted actCount PortableTrig.zero64 fun s a =>
+        let wi := R2A2Cap.abs32 (R2A2Cap.admit32 (R2A2Cap.getB32 wLin (a * obsDim + j)))
+        CostedWith.op .utilUpdate (s.add (Conversion.widen wi))).val
+      (s64.Finite ∧ 0 ≤ AcornVerif.CurrentArithmetic.numerical64 s64) ∨
+        s64 = PortableTrig.posInf64 := by
+    refine foldNatCosted_bounded_apply
+      (P := fun _ s => (s.Finite ∧ 0 ≤ AcornVerif.CurrentArithmetic.numerical64 s) ∨
+        s = PortableTrig.posInf64)
+      (Q := fun s => (s.Finite ∧ 0 ≤ AcornVerif.CurrentArithmetic.numerical64 s) ∨
+        s = PortableTrig.posInf64)
+      actCount PortableTrig.zero64 _
+      (Or.inl ⟨by decide, by decide⟩)
+      (fun a s _ hs => by
+        rw [CostedWith.op_val]
+        have hw := binary64_widen_abs_admit_nonneg (R2A2Cap.getB32 wLin (a * obsDim + j))
+        exact binary64_add_nonneg_or_posInf s _ hs hw.1 hw.2)
+      (fun _ h => h)
   have hInv :
       let res := (computeMaxLinCosted obsDim actCount wLin).val
       res.1.size = obsDim ∧
-        (res.2 = defaultMaxLinFloor64 ∨ ∃ j < obsDim, getB64 res.1 j = res.2) := by
+        (res.2.Finite ∨ res.2 = PortableTrig.posInf64) ∧
+        (res.2 = defaultMaxLinFloor64 ∨ ∃ j < obsDim, getB64 res.1 j = res.2) ∧
+        (res.2.Finite → ∀ i < obsDim,
+          (getB64 res.1 i).Finite ∧ res.2.less (getB64 res.1 i) = false) := by
     unfold computeMaxLinCosted
     refine foldNatCosted_bounded_apply
       (P := fun k (p : Array Binary64 × Binary64) =>
-        p.1.size = k ∧ (p.2 = defaultMaxLinFloor64 ∨ ∃ j < k, getB64 p.1 j = p.2))
+        p.1.size = k ∧
+        (p.2.Finite ∨ p.2 = PortableTrig.posInf64) ∧
+        (p.2 = defaultMaxLinFloor64 ∨ ∃ j < k, getB64 p.1 j = p.2) ∧
+        (p.2.Finite → ∀ i < k, (getB64 p.1 i).Finite ∧ p.2.less (getB64 p.1 i) = false))
       (Q := fun p =>
-        p.1.size = obsDim ∧ (p.2 = defaultMaxLinFloor64 ∨ ∃ j < obsDim, getB64 p.1 j = p.2))
+        p.1.size = obsDim ∧
+        (p.2.Finite ∨ p.2 = PortableTrig.posInf64) ∧
+        (p.2 = defaultMaxLinFloor64 ∨ ∃ j < obsDim, getB64 p.1 j = p.2) ∧
+        (p.2.Finite → ∀ i < obsDim, (getB64 p.1 i).Finite ∧ p.2.less (getB64 p.1 i) = false))
       obsDim (Array.mkEmpty obsDim, defaultMaxLinFloor64) _
-      ⟨rfl, Or.inl rfl⟩
-      (fun k ⟨arr, maxL⟩ _ ⟨hSz, hMax⟩ => by
-        dsimp only at hSz hMax ⊢
+      ⟨rfl, Or.inl hFloorFin, Or.inl rfl, fun _ _ hi => False.elim (Nat.not_lt_zero _ hi)⟩
+      (fun k ⟨arr, maxL⟩ _ ⟨hSz, hMaxKind, hMax, hLe⟩ => by
+        dsimp only at hSz hMaxKind hMax hLe ⊢
         rw [← CostedWith.bind_eq, CostedWith.bind_val, CostedWith.op_val]
-        refine ⟨by rw [Array.size_push, hSz], ?_⟩
-        dsimp only
-        split
-        · refine Or.inr ⟨k, Nat.lt_succ_self k, ?_⟩
-          unfold getB64
-          rw [dite_eq_left (by rw [Array.size_push, hSz]; exact Nat.lt_succ_self k)]
-          simp only [← hSz, Array.getElem_push_eq]
-        · rcases hMax with hFl | ⟨j, hj, hGet⟩
-          · exact Or.inl hFl
-          · refine Or.inr ⟨j, Nat.lt_succ_of_lt hj, ?_⟩
-            unfold getB64 at hGet ⊢
-            have hj1 : j < arr.size := hSz.symm ▸ hj
-            rw [dite_eq_left hj1] at hGet
-            rw [dite_eq_left (by rw [Array.size_push]; exact Nat.lt_succ_of_lt hj1),
-              Array.getElem_push_lt hj1]
-            exact hGet)
+        set s64 := (R2A2Cap.foldNatCosted actCount PortableTrig.zero64 fun s a =>
+          let wi := R2A2Cap.abs32 (R2A2Cap.admit32 (R2A2Cap.getB32 wLin (a * obsDim + k)))
+          CostedWith.op .utilUpdate (s.add (Conversion.widen wi))).val
+        have hsKind : s64.Finite ∨ s64 = PortableTrig.posInf64 :=
+          (hInner k).elim (fun h => Or.inl h.1) Or.inr
+        refine ⟨by rw [Array.size_push, hSz], ?_, ?_, ?_⟩
+        · dsimp only
+          split
+          · exact hsKind
+          · exact hMaxKind
+        · dsimp only
+          split
+          · refine Or.inr ⟨k, Nat.lt_succ_self k, ?_⟩
+            unfold getB64
+            rw [dite_eq_left (by rw [Array.size_push, hSz]; exact Nat.lt_succ_self k)]
+            simp only [← hSz, Array.getElem_push_eq]
+          · rcases hMax with hFl | ⟨j, hj, hGet⟩
+            · exact Or.inl hFl
+            · refine Or.inr ⟨j, Nat.lt_succ_of_lt hj, ?_⟩
+              unfold getB64 at hGet ⊢
+              have hj1 : j < arr.size := hSz.symm ▸ hj
+              rw [dite_eq_left hj1] at hGet
+              rw [dite_eq_left (by rw [Array.size_push]; exact Nat.lt_succ_of_lt hj1),
+                Array.getElem_push_lt hj1]
+              exact hGet
+        · intro hmFin i hi
+          dsimp only at hmFin ⊢
+          have hMaxFin : maxL.Finite := by
+            rcases hMaxKind with hF | rfl
+            · exact hF
+            · rw [binary64_posInf64_less_false s64 hsKind] at hmFin
+              exact False.elim (hInfNotFin hmFin)
+          have hsFin : s64.Finite := by
+            rcases hsKind with hF | hsInf
+            · exact hF
+            · rw [hsInf, binary64_less_posInf64_of_finite maxL hMaxFin] at hmFin
+              exact False.elim (hInfNotFin hmFin)
+          by_cases hik : i < k
+          · have hi1 : i < arr.size := hSz.symm ▸ hik
+            have hGetEq : getB64 (arr.push s64) i = getB64 arr i := by
+              unfold getB64
+              rw [dite_eq_left (by rw [Array.size_push]; exact Nat.lt_succ_of_lt hi1),
+                dite_eq_left hi1, Array.getElem_push_lt hi1]
+            rw [hGetEq]
+            have ⟨hiFin, hiLe⟩ := hLe hMaxFin i hik
+            refine ⟨hiFin, ?_⟩
+            by_cases hLt : maxL.less s64 = true
+            · rw [ite_eq_left hLt]
+              rw [AcornVerif.CurrentOrder.numerical64_less _ _ hMaxFin hiFin,
+                decide_eq_false_iff_not] at hiLe
+              rw [AcornVerif.CurrentOrder.numerical64_less _ _ hMaxFin hsFin,
+                decide_eq_true_iff] at hLt
+              rw [AcornVerif.CurrentOrder.numerical64_less _ _ hsFin hiFin,
+                decide_eq_false_iff_not]
+              exact not_lt_of_ge (le_of_lt (lt_of_le_of_lt (not_lt.mp hiLe) hLt))
+            · rw [ite_eq_right hLt]
+              exact hiLe
+          · have hikEq : i = k := by omega
+            subst hikEq
+            have hGetEq : getB64 (arr.push s64) i = s64 := by
+              unfold getB64
+              rw [dite_eq_left (by rw [Array.size_push, hSz]; exact Nat.lt_succ_self i)]
+              simp only [← hSz, Array.getElem_push_eq]
+            rw [hGetEq]
+            refine ⟨hsFin, ?_⟩
+            by_cases hLt : maxL.less s64 = true
+            · rw [ite_eq_left hLt]
+              rw [AcornVerif.CurrentOrder.numerical64_less _ _ hsFin hsFin,
+                decide_eq_false_iff_not]
+              exact lt_irrefl _
+            · rw [ite_eq_right hLt]
+              exact Bool.eq_false_iff.mpr hLt)
       (fun _ h => h)
-  rcases hInv.2 with hFl | ⟨j, hj, hGet⟩
+  rcases hInv with ⟨hSz, _, hAtt, hMaxAll⟩
+  refine ⟨hSz, hMaxAll hFin, ?_⟩
+  rcases hAtt with hFl | ⟨j, hj, hGet⟩
   · exfalso
     rw [hFl] at hGtFloor
     have hSelf : defaultMaxLinFloor64.less defaultMaxLinFloor64 = false := by decide
     rw [hSelf] at hGtFloor
     exact Bool.false_ne_true hGtFloor
-  · have hFloorFin : defaultMaxLinFloor64.Finite := by decide
-    have hZeroFin : PortableTrig.zero64.Finite := by decide
+  · have hZeroFin : PortableTrig.zero64.Finite := by decide
     have hZeroVal : AcornVerif.CurrentArithmetic.numerical64 PortableTrig.zero64 = 0 := by decide
     have hFloorPos :
         (0 : ℚ) < AcornVerif.CurrentArithmetic.numerical64 defaultMaxLinFloor64 := by
