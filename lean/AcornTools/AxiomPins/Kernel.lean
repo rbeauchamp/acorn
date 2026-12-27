@@ -37,6 +37,7 @@ import AcornVerif.SemanticsRefutations
 import AcornVerif.Intent.MissionTheorem
 import AcornVerif.R2A2CapPolyWork
 import AcornVerif.CsluPolyWork
+import AcornVerif.Intent.StreamPostconditionWindow
 import AcornVerif.V2.AgentV2CapacityCampaign
 
 public meta section
@@ -1714,12 +1715,246 @@ private def pinsCsluPolyWork : Array (Lean.Name × Array Lean.Name) := #[
     #[`propext, `Classical.choice, `Quot.sound])
 ]
 
+private def pinsStreamPostconditionWindow : Array (Lean.Name × Array Lean.Name) := #[
+  (`AcornVerif.Intent.StreamPostconditionWindow.member_run_add,
+    #[]),
+  (`AcornVerif.Intent.StreamPostconditionWindow.member_memoryAt_add,
+    #[`Quot.sound]),
+  (`AcornVerif.Intent.StreamPostconditionWindow.member_action_add,
+    #[`Quot.sound]),
+  (`AcornVerif.Intent.StreamPostconditionWindow.agentDriven_congr,
+    #[]),
+  (`AcornVerif.Intent.StreamPostconditionWindow.agentDriven_spliced,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.Intent.StreamPostconditionWindow.agentResponse_spliced,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.Intent.StreamPostconditionWindow.freezesWithRecentWindowAfterMemory_iff_recentAgree,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.Intent.StreamPostconditionWindow.freezesWithRecentWindowAfterMemory_mono_window,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.Intent.StreamPostconditionWindow.freezesWithRecentWindowOnTrial_mono,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.Intent.StreamPostconditionWindow.freezesWithRecentWindowAfterMemory_later,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.Intent.StreamPostconditionWindow.freezesWithRecentWindowOnTrial_mono_time,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (Lean.Name.str `AcornVerif.Intent.StreamPostconditionWindow
+      "freezesWithRecentWindowAfterMemory_action_eq_of_recent_eq",
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.Intent.StreamPostconditionWindow.StreamAuxWindowBoundedAt.mono,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.Intent.StreamPostconditionWindow.StreamAuxWindowBounded.mono,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.Intent.StreamPostconditionWindow.streamAuxWindowBounded_zero_of_perceptIndep,
+    #[]),
+  (`AcornVerif.Intent.StreamPostconditionWindow.streamDeclaresNothing_not_nonVacuous,
+    #[]),
+  (Lean.Name.str `AcornVerif.Intent.StreamPostconditionWindow.StreamCounterfactuallyFrozen
+      "driven_named_eq_auxDriven",
+    #[]),
+  (Lean.Name.str `AcornVerif.Intent.StreamPostconditionWindow
+      "nonVacuousDeclaredWindowFrozenOnTrial_implies_declaredWindowFrozenOnTrial",
+    #[]),
+  (`AcornVerif.Intent.StreamPostconditionWindow.declaredWindowFrozenOnTrial_mono,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.Intent.StreamPostconditionWindow.nonVacuousDeclaredWindowFrozenOnTrial_mono,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (Lean.Name.str `AcornVerif.Intent.StreamPostconditionWindow
+      "declaredWindowFrozenAfterMemory_implies_freezesWithRecentWindowAfterMemory",
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (Lean.Name.str `AcornVerif.Intent.StreamPostconditionWindow
+      "declaredWindowFrozenOnTrial_implies_freezesWithRecentWindowOnTrial",
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.Intent.StreamPostconditionWindow.runStreamWindow_reward_blind,
+    #[]),
+  (`AcornVerif.Intent.StreamPostconditionWindow.runStreamWindow_clock,
+    #[]),
+  (Lean.Name.str `AcornVerif.Intent.StreamPostconditionWindow
+      "freezesWithStreamWindowAfterMemory_action_eq_of_obs_eq",
+    #[`Quot.sound]),
+  (Lean.Name.str `AcornVerif.Intent.StreamPostconditionWindow
+      "freezesAfterMemory_implies_freezesWithRecentWindowAfterMemory_zero",
+    #[]),
+  (Lean.Name.str `AcornVerif.Intent.StreamPostconditionWindow
+      "freezesOnTrial_implies_freezesWithRecentWindowOnTrial_zero",
+    #[]),
+  (Lean.Name.str `AcornVerif.Intent.StreamPostconditionWindow
+      "freezesOnTrial_implies_freezesWithRecentWindowOnTrial",
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (Lean.Name.str `AcornVerif.Intent.StreamPostconditionWindow
+      "freezesOnTrial_implies_declaredWindowFrozenOnTrial_zero",
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.Intent.StreamPostconditionWindow.freezesOnTrial_implies_declaredWindowFrozenOnTrial,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (Lean.Name.str `AcornVerif.Intent.StreamPostconditionWindow
+      "freezesAfterMemory_implies_freezesWithStreamWindowAfterMemory_clock",
+    #[]),
+  (`AcornVerif.Intent.StreamPostconditionWindow.freezesOnTrial_implies_perceptWindowFrozenOnTrial,
+    #[]),
+  (`AcornVerif.Intent.StreamPostconditionWindow.keepsNothing_freezesWithRecentWindowOnTrial,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.Intent.StreamPostconditionWindow.keepsNothing_declaredWindowFrozenOnTrial,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.Intent.StreamPostconditionWindow.keepsNothing_perceptWindowFrozenOnTrial,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (Lean.Name.str `AcornVerif.Intent.StreamPostconditionWindow
+      "freezesWithRecentWindowOnTrial_not_implies_declaredWindowFrozenOnTrial",
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.Intent.StreamPostconditionWindow.beatsWindowedStoppingStream_mono,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.Intent.StreamPostconditionWindow.beatsDeclaredWindowStoppingStream_mono,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (Lean.Name.str `AcornVerif.Intent.StreamPostconditionWindow
+      "beatsWindowedStoppingStream_implies_beatsDeclaredWindowStoppingStream",
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (Lean.Name.str `AcornVerif.Intent.StreamPostconditionWindow
+      "beatsDeclaredWindowStoppingStream_implies_beatsBoundedStoppingStream",
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (Lean.Name.str `AcornVerif.Intent.StreamPostconditionWindow
+      "beatsWindowedStoppingStream_implies_beatsBoundedStoppingStream",
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (Lean.Name.str `AcornVerif.Intent.StreamPostconditionWindow
+      "beatsPerceptWindowStoppingStream_implies_beatsBoundedStoppingStream",
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.Intent.StreamPostconditionWindow.beatsWindowedStoppingStream_learner_not_frozen,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (Lean.Name.str `AcornVerif.Intent.StreamPostconditionWindow
+      "beatsDeclaredWindowStoppingStream_learner_not_frozen",
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.Intent.StreamPostconditionWindow.beatsPerceptWindowStoppingStream_learner_not_frozen,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.Intent.StreamPostconditionWindow.not_beatsWindowedStoppingStream_of_zero_bits,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.Intent.StreamPostconditionWindow.not_beatsDeclaredWindowStoppingStream_of_zero_bits,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.Intent.StreamPostconditionWindow.not_beatsPerceptWindowStoppingStream_of_zero_bits,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.Intent.StreamPostconditionWindow.twoPhase_window2_bound,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.Intent.StreamPostconditionWindow.twoPhase_perceptWindow_bound,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.Intent.StreamPostconditionWindow.streamBase_meets_beatsWindowedStoppingStream_two,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (Lean.Name.str `AcornVerif.Intent.StreamPostconditionWindow
+      "streamBase_meets_beatsDeclaredWindowStoppingStream_two",
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.Intent.StreamPostconditionWindow.streamBase_meets_beatsPerceptWindowStoppingStream,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.Intent.StreamPostconditionWindow.windowLoopholeLearner_total,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.Intent.StreamPostconditionWindow.windowLoopholeRival_total,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.Intent.StreamPostconditionWindow.windowLoopholeTrial_perceptWindow_bound,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.Intent.StreamPostconditionWindow.windowLoopholeTrial_rewardDriven_bound,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.Intent.StreamPostconditionWindow.windowLoopholeTrial_meets_streamPostcondition,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.Intent.StreamPostconditionWindow.windowLoopholeTrial_beatsPerceptWindowStopping,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.Intent.StreamPostconditionWindow.windowLoopholeRival_withinBound,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.Intent.StreamPostconditionWindow.windowLoopholeRival_not_freezesOnTrial,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.Intent.StreamPostconditionWindow.windowLoopholeRival_nonVacuousDeclaredWindowFrozen,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.Intent.StreamPostconditionWindow.windowLoopholeRival_freezesWithRecentWindow,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.Intent.StreamPostconditionWindow.windowLoopholeRival_action_visible_post_cutoff,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.Intent.StreamPostconditionWindow.streamTrial_slidingWindow_loophole_refutation,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.Intent.StreamPostconditionWindow.delayedCueTrial_window1_bound,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.Intent.StreamPostconditionWindow.delayedCueLearner_total,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.Intent.StreamPostconditionWindow.delayedCueLearner_perceptWindowFrozen,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.Intent.StreamPostconditionWindow.delayedCueTrial_meets_streamPostcondition,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.Intent.StreamPostconditionWindow.streamTrial_perceptWindow_vs_windowed_incomparable,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.Intent.StreamPostconditionWindow.perceivingStream_perceptWindow_total_le,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.Intent.StreamPostconditionWindow.perceivingStream_window0_total_le,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (Lean.Name.str `AcornVerif.Intent.StreamPostconditionWindow
+      "v2WireFactory_perceivingStream_beatsPerceptWindowStopping",
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (Lean.Name.str `AcornVerif.Intent.StreamPostconditionWindow
+      "v2WireFactory_perceivingStream_beatsWindowedStopping_zero",
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (Lean.Name.str `AcornVerif.Intent.StreamPostconditionWindow
+      "v2WireFactory_perceivingStream_beatsDeclaredWindowStopping_zero",
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.Intent.StreamPostconditionWindow.perceivingWindow1Rival_withinBound,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.Intent.StreamPostconditionWindow.perceivingWindow1Rival_not_freezesOnTrial,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (Lean.Name.str `AcornVerif.Intent.StreamPostconditionWindow
+      "perceivingWindow1Rival_nonVacuousDeclaredWindowFrozen",
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.Intent.StreamPostconditionWindow.perceivingWindow1Rival_total,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.Intent.StreamPostconditionWindow.v2WireFactory_perceivingStream_sharp_window1,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.Intent.StreamPostconditionWindow.regimeShiftStream_window1_total_le,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.Intent.StreamPostconditionWindow.regimeShiftStream_perceptWindow_total_le,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (Lean.Name.str `AcornVerif.Intent.StreamPostconditionWindow
+      "v2WireFactory_regimeShiftStream_beatsWindowedStopping_one",
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (Lean.Name.str `AcornVerif.Intent.StreamPostconditionWindow
+      "v2WireFactory_regimeShiftStream_beatsDeclaredWindowStopping_one",
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (Lean.Name.str `AcornVerif.Intent.StreamPostconditionWindow
+      "v2WireFactory_regimeShiftStream_beatsPerceptWindowStopping",
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.Intent.StreamPostconditionWindow.regimeShiftWindow2Rival_withinBound,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.Intent.StreamPostconditionWindow.regimeShiftWindow2Rival_not_freezesOnTrial,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (Lean.Name.str `AcornVerif.Intent.StreamPostconditionWindow
+      "regimeShiftWindow2Rival_nonVacuousDeclaredWindowFrozen",
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.Intent.StreamPostconditionWindow.regimeShiftWindow2Rival_total,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.Intent.StreamPostconditionWindow.v2WireFactory_regimeShiftStream_sharp_window2,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.Intent.StreamPostconditionWindow.tenDoorStream_perceptWindow_total_eq,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.Intent.StreamPostconditionWindow.tenDoorStream_window0_total_eq,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (Lean.Name.str `AcornVerif.Intent.StreamPostconditionWindow
+      "v2WireFactory_tenDoorStream_beatsPerceptWindowStopping",
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (Lean.Name.str `AcornVerif.Intent.StreamPostconditionWindow
+      "v2WireFactory_tenDoorStream_beatsWindowedStopping_zero",
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (Lean.Name.str `AcornVerif.Intent.StreamPostconditionWindow
+      "v2WireFactory_tenDoorStream_beatsDeclaredWindowStopping_zero",
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.Intent.StreamPostconditionWindow.tenDoorWindow1Rival_withinBound,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.Intent.StreamPostconditionWindow.tenDoorWindow1Rival_not_freezesOnTrial,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.Intent.StreamPostconditionWindow.tenDoorWindow1Rival_nonVacuousDeclaredWindowFrozen,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.Intent.StreamPostconditionWindow.tenDoorWindow1Rival_total,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.Intent.StreamPostconditionWindow.v2WireFactory_tenDoorStream_sharp_window1,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.Intent.StreamPostconditionWindow.v2WireFactory_streamTrials_windowFreezing_summary,
+    #[`propext, `Classical.choice, `Quot.sound])
+]
+
 def pins : Array (Lean.Name × Array Lean.Name) :=
   pins01 ++ pinsOnceOnly ++ pinsSemantics286 ++ pinsR2A2CapPolyWork ++ pinsPolyWorkD4 ++
     pinsOpenCapacity ++ pinsPolyWorkCircuit ++ pinsPolyWorkMemory ++ pinsPolyWorkMemorySep ++
     pinsPolyWorkMemoryThreeAxis ++ pinsWindowNeverFinished ++ pinsPolyWorkMemoryClock ++
     pinsPolyWorkMemoryWitnesses ++ pinsPolyWorkMemoryScores ++ pinsPolyWorkMemoryLoophole ++
-    pinsPolyWorkMemoryCampaign ++ pinsCsluPolyWork
+    pinsPolyWorkMemoryCampaign ++ pinsCsluPolyWork ++ pinsStreamPostconditionWindow
 
 run_cmd AcornTools.AxiomPins.verifyPins pins
 
