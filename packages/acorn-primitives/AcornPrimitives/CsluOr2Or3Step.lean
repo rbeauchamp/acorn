@@ -243,7 +243,7 @@ structure CsluOr2Or3SelectOut (maxActions : Word.Count) where
 
 @[expose, noinline] def csluOr2Or3Init (w : Acorn.Wire.WireInterface)
     (seed : UInt64) : CsluOr2Or3State w :=
-  (csluOr2Or3InitCosted w (Acorn.Cslu.csluWireInit w seed) seed).val
+  (csluOr2Or3InitCosted w (Acorn.Cslu.csluWireFactory.init w seed) seed).val
 
 @[expose, noinline] def csluOr2Or3ComputeRewCtx (w : Acorn.Wire.WireInterface)
     (cslu : Acorn.Cslu.WireState w) (admittedReward : Binary32) : CsluOr2Or3RewCtx :=

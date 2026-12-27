@@ -437,17 +437,19 @@ structure ResetScanAcc where
 
 @[expose, noinline] def evalEdgeExp (cfg : Or3Config) (nodes : Or3GraphNodes)
     (edges : Or3GraphEdges) (stepIdx : UInt64) (u : UInt16) (a : Nat) : Binary32 :=
-  let ei := u.toNat * cfg.actCount + a
-  let nov := evalEdgeNov (getU8 edges.edgeVisits ei) stepIdx (getU64 edges.edgeLastStep ei)
-  let cont :=
-    if getU8 edges.edgeHasNext ei != 0 && !(getB32 edges.edgeDetProb ei).less or3DetThresh then
-      let nxt := getU16 edges.edgeNext ei
-      let nxtG := getU32 nodes.nodeGen nxt.toNat
-      if nxt != u && nxtG == getU32 edges.edgeNextGen ei && nodes.graphGen ≤ nxtG then
-        or2AdmitNonneg32 (or2Mul32 or3Gamma (getB32 nodes.nodeVExp nxt.toNat))
+  if decide (cfg.nStates ≤ u.toNat) || decide (cfg.actCount ≤ a) then Binary32.zero
+  else
+    let ei := u.toNat * cfg.actCount + a
+    let nov := evalEdgeNov (getU8 edges.edgeVisits ei) stepIdx (getU64 edges.edgeLastStep ei)
+    let cont :=
+      if getU8 edges.edgeHasNext ei != 0 && !(getB32 edges.edgeDetProb ei).less or3DetThresh then
+        let nxt := getU16 edges.edgeNext ei
+        let nxtG := getU32 nodes.nodeGen nxt.toNat
+        if nxt != u && nxtG == getU32 edges.edgeNextGen ei && nodes.graphGen ≤ nxtG then
+          or2AdmitNonneg32 (or2Mul32 or3Gamma (getB32 nodes.nodeVExp nxt.toNat))
+        else Binary32.zero
       else Binary32.zero
-    else Binary32.zero
-  if nov.less cont then cont else nov
+    if nov.less cont then cont else nov
 
 @[expose, noinline] def recomputeNodeVExpCosted (cfg : Or3Config) (nodes : Or3GraphNodes)
     (edges : Or3GraphEdges) (stepIdx : UInt64) (u : UInt16) : CostedWith Or3Site Binary32 :=
@@ -481,39 +483,42 @@ structure BackupScalAcc where
 
 @[expose, noinline] def backupEdgeCosted (cfg : Or3Config) (nodes : Or3GraphNodes)
     (edges : Or3GraphEdges) (u : UInt16) (a : Nat) : CostedWith Or3Site BackupEdgeOut :=
-  let ei := u.toNat * cfg.actCount + a
-  let rel := rewardReliability (getB32 edges.edgeRVar ei)
-  let r0Eff := or2Mul64 (or2Widen (getB32 edges.edgeR0 ei)) rel
-  let gam64 := or2Widen or3Gamma
-  let cand := getU16 edges.edgeNext ei
-  let candG := getU32 nodes.nodeGen cand.toNat
-  let hasValidNext :=
-    getU8 edges.edgeHasNext ei != 0 &&
-    !(getB32 edges.edgeDetProb ei).less or3DetThresh &&
-    cand != u && candG == getU32 edges.edgeNextGen ei &&
-    decide (nodes.graphGen ≤ candG)
-  CostedWith.bind
-    (CostedWith.ite hasValidNext
-      (fun _ =>
-        CostedWith.bind (evalNodeV0Costed cfg.actCount edges cand) fun v0 =>
-          CostedWith.op .backup (or2Widen v0))
-      (fun _ => CostedWith.op .backup PortableTrig.zero64))
-    fun v0Next =>
-      let newQ0 :=
-        (or2Admit32 (or2Narrow (or2Add64 r0Eff (or2Mul64 gam64 v0Next)))).project or3WeightBound
-      let dQ0 := abs32 (or2Admit32 (or2Sub32 newQ0 (getB32 edges.edgeQ0 ei)))
+  CostedWith.ite (decide (cfg.nStates ≤ u.toNat) || decide (cfg.actCount ≤ a))
+    (fun _ => CostedWith.op .backup ⟨edges, Binary32.zero⟩)
+    (fun _ =>
+      let ei := u.toNat * cfg.actCount + a
+      let rel := rewardReliability (getB32 edges.edgeRVar ei)
+      let r0Eff := or2Mul64 (or2Widen (getB32 edges.edgeR0 ei)) rel
+      let gam64 := or2Widen or3Gamma
+      let cand := getU16 edges.edgeNext ei
+      let candG := getU32 nodes.nodeGen cand.toNat
+      let hasValidNext :=
+        getU8 edges.edgeHasNext ei != 0 &&
+        !(getB32 edges.edgeDetProb ei).less or3DetThresh &&
+        cand != u && candG == getU32 edges.edgeNextGen ei &&
+        decide (nodes.graphGen ≤ candG)
       CostedWith.bind
-        (backupEdgeScalarsCosted cfg edges ei rel gam64 hasValidNext cand edges.edgeQs dQ0)
-        fun scOut =>
-          let { edgeNext, edgeNextGen, edgeHasNext, edgeDetProb, edgeVisits, edgeLastStep,
-                edgeR0, edgeRVar, edgeQ0, edgeRs, edgeQs := _ } := edges
-          CostedWith.op .backup
-            { edges :=
-                { edgeNext := edgeNext, edgeNextGen := edgeNextGen, edgeHasNext := edgeHasNext,
-                  edgeDetProb := edgeDetProb, edgeVisits := edgeVisits, edgeLastStep := edgeLastStep,
-                  edgeR0 := edgeR0, edgeRVar := edgeRVar, edgeQ0 := setB32 edgeQ0 ei newQ0,
-                  edgeRs := edgeRs, edgeQs := scOut.edgeQs }
-              maxDiff := scOut.maxDiff }
+        (CostedWith.ite hasValidNext
+          (fun _ =>
+            CostedWith.bind (evalNodeV0Costed cfg.actCount edges cand) fun v0 =>
+              CostedWith.op .backup (or2Widen v0))
+          (fun _ => CostedWith.op .backup PortableTrig.zero64))
+        fun v0Next =>
+          let newQ0 :=
+            (or2Admit32 (or2Narrow (or2Add64 r0Eff (or2Mul64 gam64 v0Next)))).project or3WeightBound
+          let dQ0 := abs32 (or2Admit32 (or2Sub32 newQ0 (getB32 edges.edgeQ0 ei)))
+          CostedWith.bind
+            (backupEdgeScalarsCosted cfg edges ei rel gam64 hasValidNext cand edges.edgeQs dQ0)
+            fun scOut =>
+              let { edgeNext, edgeNextGen, edgeHasNext, edgeDetProb, edgeVisits, edgeLastStep,
+                    edgeR0, edgeRVar, edgeQ0, edgeRs, edgeQs := _ } := edges
+              CostedWith.op .backup
+                { edges :=
+                    { edgeNext := edgeNext, edgeNextGen := edgeNextGen, edgeHasNext := edgeHasNext,
+                      edgeDetProb := edgeDetProb, edgeVisits := edgeVisits, edgeLastStep := edgeLastStep,
+                      edgeR0 := edgeR0, edgeRVar := edgeRVar, edgeQ0 := setB32 edgeQ0 ei newQ0,
+                      edgeRs := edgeRs, edgeQs := scOut.edgeQs }
+                  maxDiff := scOut.maxDiff })
 
 @[expose, noinline] def backupOneInEdgeCosted (cfg : Or3Config) (v : UInt16)
     (vGen : UInt32) (acc : Or3BackupAcc) (i : Nat) : CostedWith Or3Site Or3BackupAcc :=
@@ -589,6 +594,8 @@ structure BackupScalAcc where
   let ei := prevNode.toNat * cfg.actCount + pa
   let curG := getU32 nodes.nodeGen curNode.toNat
   let matchedNonSelf :=
+    decide (prevNode.toNat < cfg.nStates) && decide (curNode.toNat < cfg.nStates) &&
+    decide (pa < cfg.actCount) &&
     curNode != prevNode && getU8 edges.edgeHasNext ei != 0 &&
     getU16 edges.edgeNext ei == curNode && getU32 edges.edgeNextGen ei == curG
   CostedWith.ite (!matchedNonSelf)
@@ -646,64 +653,70 @@ structure PlannerRewAcc where
     (edges : Or3GraphEdges) (prevScal : Array Binary32) (prevNode : UInt16) (ei : Nat)
     (stepIdx : UInt64) (rewNorm : Binary32) :
     CostedWith Or3Site (Or3GraphNodes × Or3GraphEdges) :=
-  let visits' := satIncVisit (getU8 edges.edgeVisits ei)
-  let sOff := ei * cfg.scalCount
-  CostedWith.bind (computePlannerRewStatsCosted cfg.scalCount sOff edges.edgeRs prevScal) fun st =>
-    let sNormSafe :=
-      if PortableTrig.one64.less st.sNorm64 then st.sNorm64 else PortableTrig.one64
-    let r0Old64 := or2Widen (getB32 edges.edgeR0 ei)
-    let rew64 := or2Widen (or2Admit32 rewNorm)
-    let ap64 := or2Widen (or2AdmitNonneg32 cfg.alphaP)
-    let ab64 := or2Widen or3AlphaInitBias
-    let omAb64 := or2Sub64 PortableTrig.one64 ab64
-    let fullErr := or2Sub64 rew64 (or2Add64 r0Old64 st.rsDot)
-    let sqErr := or2Mul64 fullErr fullErr
-    let oldERV := or2Widen (or2AdmitNonneg32 (getB32 edges.edgeRVar ei))
-    let newERV := or2AdmitNonneg32 (or2Narrow (or2Add64 (or2Mul64 omAb64 oldERV) (or2Mul64 ab64 sqErr)))
-    let nodes1 :=
-      if 2 ≤ visits'.toNat then
-        let oldNRV := or2Widen (or2AdmitNonneg32 (getB32 nodes.nodeRVar prevNode.toNat))
-        let newNRV := or2AdmitNonneg32 (or2Narrow (or2Add64 (or2Mul64 omAb64 oldNRV) (or2Mul64 ab64 sqErr)))
-        { nodes with nodeRVar := setB32 nodes.nodeRVar prevNode.toNat newNRV }
-      else nodes
-    let newR0 :=
-      (or2Admit32 (or2Narrow (or2Add64 r0Old64 (or2Mul64 ap64 (or2Sub64 rew64 r0Old64))))).project or3TdClip
-    let { edgeNext, edgeNextGen, edgeHasNext, edgeDetProb, edgeVisits, edgeLastStep,
-          edgeR0, edgeRVar, edgeQ0, edgeRs, edgeQs } := edges
-    CostedWith.bind
-      (CostedWith.ite (decide (0 < cfg.scalCount))
-        (fun _ =>
-          let rsRate64 := or2Mul64 (or2Widen or3ItoKappa) ap64
-          let resErr := or2Sub64 (or2Sub64 rew64 (or2Widen newR0)) st.rsDot
-          let stepRs := or2Div64 (or2Mul64 rsRate64 resErr) sNormSafe
-          updateEdgeRsCosted cfg.scalCount sOff edgeRs prevScal stepRs)
-        (fun _ => CostedWith.op .edgeUpdate edgeRs))
-      fun edgeRs' =>
-        CostedWith.op .edgeUpdate
-          (nodes1,
-           { edgeNext := edgeNext, edgeNextGen := edgeNextGen, edgeHasNext := edgeHasNext,
-             edgeDetProb := edgeDetProb,
-             edgeVisits := setU8 edgeVisits ei visits',
-             edgeLastStep := setU64 edgeLastStep ei stepIdx,
-             edgeR0 := setB32 edgeR0 ei newR0,
-             edgeRVar := setB32 edgeRVar ei newERV,
-             edgeQ0 := edgeQ0, edgeRs := edgeRs', edgeQs := edgeQs })
+  CostedWith.ite (decide (cfg.nStates ≤ prevNode.toNat) || decide (cfg.nStates * cfg.actCount ≤ ei))
+    (fun _ => CostedWith.op .edgeUpdate (nodes, edges))
+    (fun _ =>
+      let visits' := satIncVisit (getU8 edges.edgeVisits ei)
+      let sOff := ei * cfg.scalCount
+      CostedWith.bind (computePlannerRewStatsCosted cfg.scalCount sOff edges.edgeRs prevScal) fun st =>
+        let sNormSafe :=
+          if PortableTrig.one64.less st.sNorm64 then st.sNorm64 else PortableTrig.one64
+        let r0Old64 := or2Widen (getB32 edges.edgeR0 ei)
+        let rew64 := or2Widen (or2Admit32 rewNorm)
+        let ap64 := or2Widen (or2AdmitNonneg32 cfg.alphaP)
+        let ab64 := or2Widen or3AlphaInitBias
+        let omAb64 := or2Sub64 PortableTrig.one64 ab64
+        let fullErr := or2Sub64 rew64 (or2Add64 r0Old64 st.rsDot)
+        let sqErr := or2Mul64 fullErr fullErr
+        let oldERV := or2Widen (or2AdmitNonneg32 (getB32 edges.edgeRVar ei))
+        let newERV := or2AdmitNonneg32 (or2Narrow (or2Add64 (or2Mul64 omAb64 oldERV) (or2Mul64 ab64 sqErr)))
+        let nodes1 :=
+          if 2 ≤ visits'.toNat then
+            let oldNRV := or2Widen (or2AdmitNonneg32 (getB32 nodes.nodeRVar prevNode.toNat))
+            let newNRV := or2AdmitNonneg32 (or2Narrow (or2Add64 (or2Mul64 omAb64 oldNRV) (or2Mul64 ab64 sqErr)))
+            { nodes with nodeRVar := setB32 nodes.nodeRVar prevNode.toNat newNRV }
+          else nodes
+        let newR0 :=
+          (or2Admit32 (or2Narrow (or2Add64 r0Old64 (or2Mul64 ap64 (or2Sub64 rew64 r0Old64))))).project or3TdClip
+        let { edgeNext, edgeNextGen, edgeHasNext, edgeDetProb, edgeVisits, edgeLastStep,
+              edgeR0, edgeRVar, edgeQ0, edgeRs, edgeQs } := edges
+        CostedWith.bind
+          (CostedWith.ite (decide (0 < cfg.scalCount))
+            (fun _ =>
+              let rsRate64 := or2Mul64 (or2Widen or3ItoKappa) ap64
+              let resErr := or2Sub64 (or2Sub64 rew64 (or2Widen newR0)) st.rsDot
+              let stepRs := or2Div64 (or2Mul64 rsRate64 resErr) sNormSafe
+              updateEdgeRsCosted cfg.scalCount sOff edgeRs prevScal stepRs)
+            (fun _ => CostedWith.op .edgeUpdate edgeRs))
+          fun edgeRs' =>
+            CostedWith.op .edgeUpdate
+              (nodes1,
+               { edgeNext := edgeNext, edgeNextGen := edgeNextGen, edgeHasNext := edgeHasNext,
+                 edgeDetProb := edgeDetProb,
+                 edgeVisits := setU8 edgeVisits ei visits',
+                 edgeLastStep := setU64 edgeLastStep ei stepIdx,
+                 edgeR0 := setB32 edgeR0 ei newR0,
+                 edgeRVar := setB32 edgeRVar ei newERV,
+                 edgeQ0 := edgeQ0, edgeRs := edgeRs', edgeQs := edgeQs }))
 
 @[expose, noinline] def finishPlannerBackupsCosted (cfg : Or3Config) (nodes : Or3GraphNodes)
     (edges : Or3GraphEdges) (fifo : Or3FifoAndPrev) (prevNode : UInt16) (pa : Nat) :
     CostedWith Or3Site Or3PlannerOut :=
-  CostedWith.bind (backupEdgeCosted cfg nodes edges prevNode pa) fun bOut =>
-    CostedWith.bind (recomputeNodeVExpCosted cfg nodes bOut.edges fifo.stepIdx prevNode) fun newExp =>
-      let oldExp := getB32 nodes.nodeVExp prevNode.toNat
-      let nodes1 := { nodes with nodeVExp := setB32 nodes.nodeVExp prevNode.toNat newExp }
-      let dExp := abs32 (or2Admit32 (or2Sub32 newExp oldExp))
-      CostedWith.bind
-        (CostedWith.ite (or3TieWindow.less bOut.maxDiff || or3TieWindow.less dExp)
-          (fun _ => pushFifoCosted cfg nodes1 fifo prevNode)
-          (fun _ => CostedWith.op .backup ⟨nodes1, fifo⟩))
-        fun pushed =>
-          CostedWith.bind (runFifoBackupsCosted cfg pushed.nodes bOut.edges pushed.fifo) fun final =>
-            CostedWith.op .backup ⟨final.nodes, final.edges, final.fifo, false⟩
+  CostedWith.ite (decide (cfg.nStates ≤ prevNode.toNat) || decide (cfg.actCount ≤ pa))
+    (fun _ => CostedWith.op .backup ⟨nodes, edges, fifo, false⟩)
+    (fun _ =>
+      CostedWith.bind (backupEdgeCosted cfg nodes edges prevNode pa) fun bOut =>
+        CostedWith.bind (recomputeNodeVExpCosted cfg nodes bOut.edges fifo.stepIdx prevNode) fun newExp =>
+          let oldExp := getB32 nodes.nodeVExp prevNode.toNat
+          let nodes1 := { nodes with nodeVExp := setB32 nodes.nodeVExp prevNode.toNat newExp }
+          let dExp := abs32 (or2Admit32 (or2Sub32 newExp oldExp))
+          CostedWith.bind
+            (CostedWith.ite (or3TieWindow.less bOut.maxDiff || or3TieWindow.less dExp)
+              (fun _ => pushFifoCosted cfg nodes1 fifo prevNode)
+              (fun _ => CostedWith.op .backup ⟨nodes1, fifo⟩))
+            fun pushed =>
+              CostedWith.bind (runFifoBackupsCosted cfg pushed.nodes bOut.edges pushed.fifo) fun final =>
+                CostedWith.op .backup ⟨final.nodes, final.edges, final.fifo, false⟩)
 
 @[expose, noinline] def updatePlannerCosted (cfg : Or3Config) (nodes : Or3GraphNodes)
     (edges : Or3GraphEdges) (fifo : Or3FifoAndPrev) (curNode : UInt16) (rewNorm : Binary32) :

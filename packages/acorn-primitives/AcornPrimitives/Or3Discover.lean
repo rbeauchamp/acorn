@@ -207,41 +207,47 @@ structure Rule2Tables where
     (om64 : Binary64) (evalEvt : UInt64) (evtL : Binary64)
     (ev : EvtArrays) (prevPolicyPi : Array Binary64) :
     CostedWith Or3Site EvtUpdateOut :=
-  let aBase := slot * actCount
-  CostedWith.bind
-    (CostedWith.ite (getU32 ev.evtGen aBase != cGen)
-      (fun _ => resetSlotEvtCosted actCount aBase cGen ev.evtO ev.evtE ev.evtGen)
-      (fun _ => CostedWith.op .discoverUpdate ev))
-    fun ev1 =>
-      let piPa := getB64 prevPolicyPi pa
+  CostedWith.ite (decide (cMax ≤ slot) || decide (actCount ≤ pa))
+    (fun _ =>
+      CostedWith.op .discoverUpdate
+        { evtO := ev.evtO, evtE := ev.evtE, evtGen := ev.evtGen,
+          evalEvt := evalEvt, evtL := evtL })
+    (fun _ =>
+      let aBase := slot * actCount
       CostedWith.bind
-        (CostedWith.ite (or3S1Min64.less piPa)
-          (fun _ =>
-            let epsPrior64 := or2Widen (or2Admit32 or3EvtEps)
-            CostedWith.bind
-              (computeTiltSumsCosted actCount aBase pa epsPrior64 ev1.evtO ev1.evtE prevPolicyPi)
-              fun ts =>
-                if or3S1Min64.less ts.sumUn && or3S1Min64.less ts.unPa then
-                  let qTiltPa := or2Div64 ts.unPa ts.sumUn
-                  if PortableTrig.zero64.less qTiltPa then
-                    let gEvt := or2Sub64 (PortableTrig.lnWide64 qTiltPa) (PortableTrig.lnWide64 piPa)
-                    let evtL' := or2Admit64 (or2Add64 (or2Mul64 om64 evtL) gEvt)
-                    CostedWith.op .discoverUpdate (satIncU64 evalEvt, evtL')
-                  else
-                    CostedWith.op .discoverUpdate (evalEvt, evtL)
-                else
-                  CostedWith.op .discoverUpdate (evalEvt, evtL))
-          (fun _ => CostedWith.op .discoverUpdate (evalEvt, evtL)))
-        fun (evalEvt', evtL') =>
+        (CostedWith.ite (getU32 ev.evtGen aBase != cGen)
+          (fun _ => resetSlotEvtCosted actCount aBase cGen ev.evtO ev.evtE ev.evtGen)
+          (fun _ => CostedWith.op .discoverUpdate ev))
+        fun ev1 =>
+          let piPa := getB64 prevPolicyPi pa
           CostedWith.bind
-            (updateSlotEvtCountsCosted actCount aBase pa om64 ev1.evtO ev1.evtE prevPolicyPi ev1.evtGen)
-            fun ev2 =>
-              CostedWith.op .discoverUpdate
-                { evtO := ev2.evtO
-                  evtE := ev2.evtE
-                  evtGen := ev2.evtGen
-                  evalEvt := evalEvt'
-                  evtL := evtL' }
+            (CostedWith.ite (or3S1Min64.less piPa)
+              (fun _ =>
+                let epsPrior64 := or2Widen (or2Admit32 or3EvtEps)
+                CostedWith.bind
+                  (computeTiltSumsCosted actCount aBase pa epsPrior64 ev1.evtO ev1.evtE prevPolicyPi)
+                  fun ts =>
+                    if or3S1Min64.less ts.sumUn && or3S1Min64.less ts.unPa then
+                      let qTiltPa := or2Div64 ts.unPa ts.sumUn
+                      if PortableTrig.zero64.less qTiltPa then
+                        let gEvt := or2Sub64 (PortableTrig.lnWide64 qTiltPa) (PortableTrig.lnWide64 piPa)
+                        let evtL' := or2Admit64 (or2Add64 (or2Mul64 om64 evtL) gEvt)
+                        CostedWith.op .discoverUpdate (satIncU64 evalEvt, evtL')
+                      else
+                        CostedWith.op .discoverUpdate (evalEvt, evtL)
+                    else
+                      CostedWith.op .discoverUpdate (evalEvt, evtL))
+              (fun _ => CostedWith.op .discoverUpdate (evalEvt, evtL)))
+            fun (evalEvt', evtL') =>
+              CostedWith.bind
+                (updateSlotEvtCountsCosted actCount aBase pa om64 ev1.evtO ev1.evtE prevPolicyPi ev1.evtGen)
+                fun ev2 =>
+                  CostedWith.op .discoverUpdate
+                    { evtO := ev2.evtO
+                      evtE := ev2.evtE
+                      evtGen := ev2.evtGen
+                      evalEvt := evalEvt'
+                      evtL := evtL' })
 
 @[expose, noinline] def updateSlotRule2 (ctx : Rule2Ctx) (c : Or3CtrlChan)
     (tbl : Rule2Tables) : Rule2Out :=
@@ -284,8 +290,8 @@ structure Rule2Tables where
     (ct : Or2PrevTok) : CostedWith Or3Site StateChanLoopAcc :=
   let slot := ct.slot.toNat
   let oc := getChan or2Chans slot
-  let skip := decide (cMax ≤ slot) || !getBool acc.scratch.prevPresent slot ||
-    !oc.valid || oc.gen == 0
+  let skip := decide (cMax ≤ slot) || decide (cfg.actCount ≤ pa) ||
+    !getBool acc.scratch.prevPresent slot || !oc.valid || oc.gen == 0
   CostedWith.ite skip
     (fun _ => CostedWith.op .discoverUpdate acc)
     (fun _ =>

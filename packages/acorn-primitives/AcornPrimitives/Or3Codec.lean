@@ -365,7 +365,8 @@ abbrev Or3RawSnap (w : Acorn.Wire.WireInterface) :=
 @[expose, noinline] def checkDiscoverExtra (stepIdx : UInt64) (d : Or3DiscoverState) : Bool :=
   checkArrayAll d.ctrl (checkCtrlChanExtra stepIdx) &&
     checkArrayAll d.ctrlChans (fun sl => decide (sl.toNat < cMax)) &&
-    (!decide (stepIdx.toNat ≤ or3MinEvalSeen) || d.ctrlChans.isEmpty)
+    (!decide (stepIdx.toNat ≤ or3MinEvalSeen) || d.ctrlChans.isEmpty) &&
+    (!decide (stepIdx.toNat ≤ or3MinEvalSeen) || d.activeSetHash == 0)
 
 @[expose, noinline] def checkNodesExtra (ns actCount : Nat) (stepIdx : UInt64)
     (n : Or3GraphNodes) : Bool :=
@@ -403,8 +404,9 @@ theorem discoverSnapToState_wf (w : Acorn.Wire.WireInterface) (stepIdx : UInt64)
     Or3DiscoverWellFormed w stepIdx (discoverSnapToState d) := by
   unfold checkDiscoverExtra at hEx
   simp only [Bool.and_eq_true, checkArrayAll_iff, Bool.or_eq_true, decide_eq_true_eq,
-    Bool.not_eq_true', decide_eq_false_iff_not, Array.isEmpty_iff_size_eq_zero] at hEx
-  obtain ⟨⟨hCtrl, hCCV⟩, hIdle⟩ := hEx
+    Bool.not_eq_true', decide_eq_false_iff_not, Array.isEmpty_iff_size_eq_zero,
+    beq_iff_eq] at hEx
+  obtain ⟨⟨⟨hCtrl, hCCV⟩, hIdle⟩, hHashIdle⟩ := hEx
   refine
     { ctrlSize := vecMapToArray_size' _ _
       ctrlWf := ?_
@@ -425,7 +427,9 @@ theorem discoverSnapToState_wf (w : Acorn.Wire.WireInterface) (stepIdx : UInt64)
       naLruSize := d.2.2.1.2.2.size_toArray
       ctrlChansLe := by simpa only [discoverSnapToState, List.size_toArray] using d.2.2.2.1.property
       ctrlChansValid := hCCV
-      ctrlChansIdle := fun hLe => match hIdle with | Or.inl hN => absurd hLe hN | Or.inr h0 => h0 }
+      ctrlChansIdle := fun hLe => match hIdle with | Or.inl hN => absurd hLe hN | Or.inr h0 => h0
+      activeHashIdle := fun hLe =>
+        match hHashIdle with | Or.inl hN => absurd hLe hN | Or.inr h0 => h0 }
   intro i hi
   have hCi := hCtrl i hi
   unfold checkCtrlChanExtra at hCi
@@ -601,8 +605,8 @@ private theorem checkDiscoverExtra_of_wf (w : Acorn.Wire.WireInterface) (stepIdx
     checkDiscoverExtra stepIdx d = true := by
   unfold checkDiscoverExtra
   simp only [Bool.and_eq_true, checkArrayAll_iff, Bool.or_eq_true, decide_eq_true_eq,
-    Bool.not_eq_true', decide_eq_false_iff_not, Array.isEmpty_iff_size_eq_zero]
-  refine ⟨⟨?_, hWf.ctrlChansValid⟩, ?_⟩
+    Bool.not_eq_true', decide_eq_false_iff_not, Array.isEmpty_iff_size_eq_zero, beq_iff_eq]
+  refine ⟨⟨⟨?_, hWf.ctrlChansValid⟩, ?_⟩, ?_⟩
   · intro i hi
     have hCi := hWf.ctrlWf i hi
     unfold checkCtrlChanExtra
@@ -622,6 +626,9 @@ private theorem checkDiscoverExtra_of_wf (w : Acorn.Wire.WireInterface) (stepIdx
         · exact Or.inr hf
   · by_cases hLe : stepIdx.toNat ≤ or3MinEvalSeen
     · exact Or.inr (hWf.ctrlChansIdle hLe)
+    · exact Or.inl hLe
+  · by_cases hLe : stepIdx.toNat ≤ or3MinEvalSeen
+    · exact Or.inr (hWf.activeHashIdle hLe)
     · exact Or.inl hLe
 
 private theorem checkNodesExtra_of_wf (w : Acorn.Wire.WireInterface) (stepIdx : UInt64)

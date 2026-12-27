@@ -312,6 +312,7 @@ structure Or3DiscoverWellFormed (w : Acorn.Wire.WireInterface) (stepIdx : UInt64
   ctrlChansLe : d.ctrlChans.size ≤ cMax
   ctrlChansValid : Or2ArrayAll (fun sl : UInt16 => sl.toNat < cMax) d.ctrlChans
   ctrlChansIdle : stepIdx.toNat ≤ or3MinEvalSeen → d.ctrlChans.size = 0
+  activeHashIdle : stepIdx.toNat ≤ or3MinEvalSeen → d.activeSetHash = 0
 
 structure Or3NodesWellFormed (w : Acorn.Wire.WireInterface) (stepIdx : UInt64)
     (n : Or3GraphNodes) : Prop where
