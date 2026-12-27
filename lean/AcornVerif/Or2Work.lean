@@ -698,10 +698,10 @@ private theorem updateOnePairStep_rawAdm_le (chans : Array Or2ChanInfo) (scratch
 @[expose] def updatePairPredictorsWork (κ : CostsOf Or2Site) : Nat :=
   or2FoldWork κ pPair (updatePairStepWork κ) + capAdmittedPairsWork κ + κ .pairPredict
 
-private theorem updatePairPredictors_within (cfg : Or2Config) (chan : Or2ChanBank)
+private theorem updatePairPredictors_within (chan : Or2ChanBank)
     (pair : Or2PairBank) (scratch : ChanPredScratch) (stepIdx : UInt64) (pa : Nat)
     (ctx : Or2UtilCtx) (κ : CostsOf Or2Site) :
-    (updatePairPredictorsCosted cfg chan pair scratch stepIdx pa ctx).Within κ
+    (updatePairPredictorsCosted chan pair scratch stepIdx pa ctx).Within κ
       (updatePairPredictorsWork κ) := by
   unfold updatePairPredictorsCosted updatePairPredictorsWork
   apply CostedWith.ite_within
@@ -761,13 +761,10 @@ private theorem pushKeyFeats_within (cfg : Or2Config) (alloc : Or2AllocTable)
       (pushKeyFeatsWork κ cfg.actCount cfg.basisDim cfg.scalCount) := by
   unfold pushKeyFeatsCosted pushKeyFeatsWork
   apply or2Bind_within (allocLookupOrEvict_within cfg alloc stepIdx keyHash κ)
-  apply CostedWith.ite_within
-  · intro _
-    apply or2Bind_within
-      (or2FoldNat_within cfg.scalCount _ _ κ (κ .featExtract)
-        (fun _ _ => CostedWith.op_within .featExtract _ κ))
-    exact CostedWith.op_within .featExtract _ κ
-  · intro _; exact (CostedWith.op_within .featExtract _ κ).mono (Nat.le_add_left _ _)
+  apply or2Bind_within
+    (or2FoldNat_within cfg.scalCount _ _ κ (κ .featExtract)
+      (fun _ _ => CostedWith.op_within .featExtract _ κ))
+  exact CostedWith.op_within .featExtract _ κ
 
 @[expose] def extractActiveFeatsWork (κ : CostsOf Or2Site) (actCount basisDim scalCount : Nat) : Nat :=
   or2FoldWork κ kSingMax (pushKeyFeatsWork κ actCount basisDim scalCount + κ .featExtract) +
@@ -780,25 +777,22 @@ private theorem extractActiveFeats_within (cfg : Or2Config) (st : Or2State)
     (extractActiveFeatsCosted cfg st curPresent curSlotVal curScal).Within κ
       (extractActiveFeatsWork κ cfg.actCount cfg.basisDim cfg.scalCount) := by
   unfold extractActiveFeatsCosted extractActiveFeatsWork extractSingleFeatsCosted extractPairFeatsCosted
-  apply CostedWith.ite_within
-  · intro _; exact (CostedWith.op_within .featExtract _ κ).mono (Nat.le_add_left _ _)
-  · intro _
-    apply or2Bind_within_le
-    · refine (or2FoldNat_within (min kSingMax st.chan.admittedChans.size) _ _ κ
-        (pushKeyFeatsWork κ cfg.actCount cfg.basisDim cfg.scalCount + κ .featExtract)
-        (fun ⟨curA, curF⟩ i => CostedWith.ite_within
-          (fun _ => (pushKeyFeats_within cfg curA curF curScal st.base.stepIdx _ κ).mono
-            (Nat.le_add_right _ _))
-          (fun _ => (CostedWith.op_within .featExtract (curA, curF) κ).mono (Nat.le_add_left _ _)))).mono
-        (or2FoldWork_mono (Nat.min_le_left _ _) (Nat.le_refl _))
-    · refine (or2FoldNat_within (min kPairMax st.pair.admittedPairs.size) _ _ κ
-        (pushKeyFeatsWork κ cfg.actCount cfg.basisDim cfg.scalCount + κ .featExtract)
-        (fun ⟨curA, curF⟩ i => CostedWith.ite_within
-          (fun _ => (pushKeyFeats_within cfg curA curF curScal st.base.stepIdx _ κ).mono
-            (Nat.le_add_right _ _))
-          (fun _ => (CostedWith.op_within .featExtract (curA, curF) κ).mono (Nat.le_add_left _ _)))).mono
-        (or2FoldWork_mono (Nat.min_le_left _ _) (Nat.le_refl _))
-    · omega
+  apply or2Bind_within_le
+  · refine (or2FoldNat_within (min kSingMax st.chan.admittedChans.size) _ _ κ
+      (pushKeyFeatsWork κ cfg.actCount cfg.basisDim cfg.scalCount + κ .featExtract)
+      (fun ⟨curA, curF⟩ i => CostedWith.ite_within
+        (fun _ => (pushKeyFeats_within cfg curA curF curScal st.base.stepIdx _ κ).mono
+          (Nat.le_add_right _ _))
+        (fun _ => (CostedWith.op_within .featExtract (curA, curF) κ).mono (Nat.le_add_left _ _)))).mono
+      (or2FoldWork_mono (Nat.min_le_left _ _) (Nat.le_refl _))
+  · refine (or2FoldNat_within (min kPairMax st.pair.admittedPairs.size) _ _ κ
+      (pushKeyFeatsWork κ cfg.actCount cfg.basisDim cfg.scalCount + κ .featExtract)
+      (fun ⟨curA, curF⟩ i => CostedWith.ite_within
+        (fun _ => (pushKeyFeats_within cfg curA curF curScal st.base.stepIdx _ κ).mono
+          (Nat.le_add_right _ _))
+        (fun _ => (CostedWith.op_within .featExtract (curA, curF) κ).mono (Nat.le_add_left _ _)))).mono
+      (or2FoldWork_mono (Nat.min_le_left _ _) (Nat.le_refl _))
+  · omega
 
 @[expose] def registerTokensWork (κ : CostsOf Or2Site) (tokLen : Nat) : Nat :=
   2 * Library.replicate.control (κ .visit) cMax +
@@ -836,17 +830,10 @@ theorem or2PreLearn_within {maxTokens maxScalars : Nat} (cfg : Or2Config) (st : 
       (fun _ _ => CostedWith.op_within .featExtract _ κ))
     (b := registerTokensWork κ obs.tokens.length +
       extractActiveFeatsWork κ cfg.actCount cfg.basisDim cfg.scalCount + κ .featExtract)
-  · apply CostedWith.ite_within
-    · intro _
-      apply or2Bind_within_le (or2Replicate_within cMax false κ)
-      · apply or2Bind_within (or2Replicate_within cMax (0 : UInt64) κ)
-        exact CostedWith.op_within .featExtract _ κ
-      · unfold registerTokensWork; omega
-    · intro _
-      apply or2Bind_within_le (registerTokens_within st.chan st.pair st.base.stepIdx obs.tokens κ)
-      · apply or2Bind_within (extractActiveFeats_within cfg _ _ _ _ κ)
-        exact CostedWith.op_within .featExtract _ κ
-      · omega
+  · apply or2Bind_within_le (registerTokens_within st.chan st.pair st.base.stepIdx obs.tokens κ)
+    · apply or2Bind_within (extractActiveFeats_within cfg _ _ _ _ κ)
+      exact CostedWith.op_within .featExtract _ κ
+    · omega
   · omega
 
 @[expose] def or2EvalAllocQWork (κ : CostsOf Or2Site) (actCount featCount : Nat) : Nat :=
@@ -973,17 +960,14 @@ theorem or2PostLearn_within (cfg : Or2Config) (st : Or2State) (cur : Or2StepCach
       (b := updateBaselineWork κ cfg.scalCount +
         updateChanPredictorsWork κ st.prev.prevToks.size cfg.scalCount +
         refreshAdmittedChansWork κ + updatePairPredictorsWork κ + κ .scalarOp)
-    · apply CostedWith.ite_within
-      · intro _; exact (CostedWith.op_within .scalarOp _ κ).mono (Nat.le_add_left _ _)
-      · intro _
-        apply or2Bind_within_le (updateBaseline_within cfg st.base st.prev.prevScal pa rewNorm κ)
-        · apply or2Bind_within
-            (updateChanPredictors_within cfg st.chan st.prev.prevToks st.prev.prevScal
-              st.base.stepIdx pa _ κ)
-          apply or2Bind_within (refreshAdmittedChans_within _ κ)
-          apply or2Bind_within (updatePairPredictors_within cfg _ st.pair _ st.base.stepIdx pa _ κ)
-          exact CostedWith.op_within .scalarOp _ κ
-        · omega
+    · apply or2Bind_within_le (updateBaseline_within cfg st.base st.prev.prevScal pa rewNorm κ)
+      · apply or2Bind_within
+          (updateChanPredictors_within cfg st.chan st.prev.prevToks st.prev.prevScal
+            st.base.stepIdx pa _ κ)
+        apply or2Bind_within (refreshAdmittedChans_within _ κ)
+        apply or2Bind_within (updatePairPredictors_within _ st.pair _ st.base.stepIdx pa _ κ)
+        exact CostedWith.op_within .scalarOp _ κ
+      · omega
     · omega
 
 theorem Or2_polyWork (w : Acorn.Wire.WireInterface) (st : Or2State)

@@ -916,11 +916,11 @@ structure ReadoutPass3Acc where
                     prCellLru := prCellLru, prCellMu := prCellMu,
                     pairCursor := pairCursor, pairSeed := pairSeed, admittedPairs := topK })
 
-@[expose, noinline] def updatePairPredictorsCosted (cfg : Or2Config) (chan : Or2ChanBank)
+@[expose, noinline] def updatePairPredictorsCosted (chan : Or2ChanBank)
     (pair : Or2PairBank) (scratch : ChanPredScratch) (stepIdx : UInt64) (pa : Nat)
     (ctx : Or2UtilCtx) : CostedWith Or2Site Or2PairBank :=
   let nBound := min cMax chan.nChans.toNat
-  CostedWith.ite (!cfg.enablePairs || decide (nBound < 2))
+  CostedWith.ite (decide (nBound < 2))
     (fun _ => CostedWith.op .pairPredict { pair with admittedPairs := #[] })
     (fun _ =>
       let totalPairs := nBound * (nBound - 1) / 2
@@ -930,36 +930,6 @@ structure ReadoutPass3Acc where
         (or2FoldNatCosted pPair init fun acc p =>
           updateOnePairStepCosted chan.chans scratch nBound totalPairs tauPr64 stepIdx pa ctx acc p)
         fun res => capAdmittedPairsCosted res.pair res.rawAdm)
-
-@[expose, noinline] def refreshAdmittedPairsCosted (chan : Or2ChanBank) (pair : Or2PairBank)
-    (enablePairs : Bool) : CostedWith Or2Site Or2PairBank :=
-  let nBound := min cMax chan.nChans.toNat
-  CostedWith.ite (!enablePairs || decide (nBound < 2))
-    (fun _ => CostedWith.op .admitRefresh { pair with admittedPairs := #[] })
-    (fun _ =>
-      let totalPairs := nBound * (nBound - 1) / 2
-      let tauPr64 := bonferroniThreshold64 (min or2MaxPairTests (2 * max 2 totalPairs))
-      let { pairs, prCellTag, prCellGen, prCellLru, prCellMu,
-            pairCursor, pairSeed, admittedPairs := _ } := pair
-      CostedWith.bind
-        (or2FoldNatCosted pPair (pairs, Array.mkEmpty pPair) fun (curPairs, rawAdm) p =>
-          let pr := getPair curPairs p
-          let adm := pr.active && decide (minEvalSeen ≤ pr.evalSeen.toNat) && tauPr64.less pr.z
-          let pairs' := setPair curPairs p { pr with admitted := adm }
-          let raw' := if adm then rawAdm.push p.toUInt16 else rawAdm
-          CostedWith.op .admitRefresh (pairs', raw'))
-        fun (pairs1, rawAdm) =>
-          capAdmittedPairsCosted
-            { pairs := pairs1, prCellTag := prCellTag, prCellGen := prCellGen,
-              prCellLru := prCellLru, prCellMu := prCellMu,
-              pairCursor := pairCursor, pairSeed := pairSeed, admittedPairs := #[] }
-            rawAdm)
-
-@[expose, noinline] def refreshAdmittedCosted (chan : Or2ChanBank) (pair : Or2PairBank)
-    (enablePairs : Bool) : CostedWith Or2Site (Or2ChanBank × Or2PairBank) :=
-  CostedWith.bind (refreshAdmittedChansCosted chan) fun chan' =>
-    CostedWith.bind (refreshAdmittedPairsCosted chan' pair enablePairs) fun pair' =>
-      CostedWith.op .admitRefresh (chan', pair')
 
 structure AllocWayScan where
   hit : Bool
@@ -1059,18 +1029,15 @@ structure AllocResetAcc where
     let f0 : Or2ActiveFeat :=
       { keyHash := keyHash, entry := res.entry, basis := 0, val := Binary32.one }
     let feats1 := feats.push f0
-    CostedWith.ite cfg.allocScalInteraction
-      (fun _ =>
-        CostedWith.bind
-          (or2FoldNatCosted cfg.scalCount feats1 fun curF j =>
-            let sj := getB32 curScal j
-            let nextF :=
-              if sj == .zero then curF
-              else curF.push
-                { keyHash := keyHash, entry := res.entry, basis := (1 + j).toUInt16, val := sj }
-            CostedWith.op .featExtract nextF)
-          fun feats2 => CostedWith.op .featExtract (res.alloc, feats2))
-      (fun _ => CostedWith.op .featExtract (res.alloc, feats1))
+    CostedWith.bind
+      (or2FoldNatCosted cfg.scalCount feats1 fun curF j =>
+        let sj := getB32 curScal j
+        let nextF :=
+          if sj == .zero then curF
+          else curF.push
+            { keyHash := keyHash, entry := res.entry, basis := (1 + j).toUInt16, val := sj }
+        CostedWith.op .featExtract nextF)
+      fun feats2 => CostedWith.op .featExtract (res.alloc, feats2)
 
 @[expose, noinline] def extractSingleFeatsCosted (cfg : Or2Config) (chan : Or2ChanBank)
     (alloc : Or2AllocTable) (curPresent : Array Bool) (curSlotVal : Array UInt64)
@@ -1080,7 +1047,7 @@ structure AllocResetAcc where
   or2FoldNatCosted nAdm (alloc, Array.mkEmpty (maxActiveFeatsFor cfg.scalCount)) fun (curA, curF) i =>
     let sl := (getU16 chan.admittedChans i).toNat
     let c := getChan chan.chans sl
-    let active := decide (sl < cMax) && getBool curPresent sl && c.valid
+    let active := decide (sl < cMax) && getBool curPresent sl && c.valid && c.admitted
     CostedWith.ite active
       (fun _ =>
         let kh := key1Hash c.chId (getU64 curSlotVal sl)
@@ -1101,7 +1068,8 @@ structure AllocResetAcc where
     let ca := getChan chan.chans sa
     let cb := getChan chan.chans sb
     let active := decide (pi < pPair ∧ sa < cMax ∧ sb < cMax) &&
-      getBool curPresent sa && getBool curPresent sb && ca.valid && cb.valid
+      getBool curPresent sa && getBool curPresent sb && ca.valid && cb.valid &&
+      pr.active && pr.admitted
     CostedWith.ite active
       (fun _ =>
         let kh := key2Hash ca.chId (getU64 curSlotVal sa) cb.chId (getU64 curSlotVal sb)
@@ -1111,14 +1079,11 @@ structure AllocResetAcc where
 @[expose, noinline] def extractActiveFeatsCosted (cfg : Or2Config) (st : Or2State)
     (curPresent : Array Bool) (curSlotVal : Array UInt64) (curScal : Array Binary32) :
     CostedWith Or2Site (Or2AllocTable × Array Or2ActiveFeat) :=
-  CostedWith.ite (!cfg.enableAlloc)
-    (fun _ => CostedWith.op .featExtract (st.alloc, #[]))
-    (fun _ =>
-      CostedWith.bind
-        (extractSingleFeatsCosted cfg st.chan st.alloc curPresent curSlotVal curScal st.base.stepIdx)
-        fun (alloc1, feats1) =>
-          extractPairFeatsCosted cfg st.chan st.pair alloc1 feats1 curPresent curSlotVal curScal
-            st.base.stepIdx)
+  CostedWith.bind
+    (extractSingleFeatsCosted cfg st.chan st.alloc curPresent curSlotVal curScal st.base.stepIdx)
+    fun (alloc1, feats1) =>
+      extractPairFeatsCosted cfg st.chan st.pair alloc1 feats1 curPresent curSlotVal curScal
+        st.base.stepIdx
 
 @[expose, noinline] def registerOneTokenCosted (stepIdx : UInt64) (acc : RegTokAcc)
     (tok : Features.SensorWord) : CostedWith Or2Site RegTokAcc :=
@@ -1146,28 +1111,20 @@ structure AllocResetAcc where
     (st : Or2State) (obs : Acorn.Poly.StructuredObs maxTokens maxScalars) :
     CostedWith Or2Site (Or2State × Or2StepCache) :=
   CostedWith.bind (extractScalarsCosted cfg obs) fun curScal =>
-    CostedWith.ite (!cfg.enableAlloc)
-      (fun _ =>
-        CostedWith.bind (or2ReplicateArrayCosted cMax false) fun curP =>
-          CostedWith.bind (or2ReplicateArrayCosted cMax (0 : UInt64)) fun curV =>
-            CostedWith.op .featExtract
-              (st, { curFeats := #[], curToks := #[], curScal := curScal,
-                     curPresent := curP, curSlotVal := curV }))
-      (fun _ =>
-        let { base, chan, pair, alloc, prev } := st
-        CostedWith.bind (registerTokensCosted chan pair base.stepIdx obs.tokens) fun reg =>
-          let st1 : Or2State :=
-            { base := base, chan := reg.chan, pair := reg.pair, alloc := alloc, prev := prev }
-          CostedWith.bind
-            (extractActiveFeatsCosted cfg st1 reg.curPresent reg.curSlotVal curScal)
-            fun (alloc2, curFeats) =>
-              CostedWith.op .featExtract
-                ({ st1 with alloc := alloc2 },
-                 { curFeats := curFeats
-                   curToks := reg.curToks
-                   curScal := curScal
-                   curPresent := reg.curPresent
-                   curSlotVal := reg.curSlotVal }))
+    let { base, chan, pair, alloc, prev } := st
+    CostedWith.bind (registerTokensCosted chan pair base.stepIdx obs.tokens) fun reg =>
+      let st1 : Or2State :=
+        { base := base, chan := reg.chan, pair := reg.pair, alloc := alloc, prev := prev }
+      CostedWith.bind
+        (extractActiveFeatsCosted cfg st1 reg.curPresent reg.curSlotVal curScal)
+        fun (alloc2, curFeats) =>
+          CostedWith.op .featExtract
+            ({ st1 with alloc := alloc2 },
+             { curFeats := curFeats
+               curToks := reg.curToks
+               curScal := curScal
+               curPresent := reg.curPresent
+               curSlotVal := reg.curSlotVal })
 
 @[expose, noinline] def evalAllocQActionCosted (wAlloc : Array Binary32)
     (curFeats : Array Or2ActiveFeat) (entryStride basisDim a : Nat) (init64 : Binary64) :
@@ -1186,7 +1143,7 @@ structure AllocResetAcc where
 
 @[expose, noinline] def evalAllocQCosted (cfg : Or2Config) (st : Or2State)
     (curFeats : Array Or2ActiveFeat) : CostedWith Or2Site (Array Binary32) :=
-  CostedWith.ite (!cfg.enableAlloc || curFeats.isEmpty)
+  CostedWith.ite curFeats.isEmpty
     (fun _ => or2ReplicateArrayCosted cfg.actCount Binary32.zero)
     (fun _ =>
       let entryStride := cfg.actCount * cfg.basisDim
@@ -1199,7 +1156,7 @@ structure AllocResetAcc where
 @[expose, noinline] def addAllocQCosted (cfg : Or2Config) (st : Or2State)
     (curFeats : Array Or2ActiveFeat) (baseQ : Array Binary32) :
     CostedWith Or2Site (Array Binary32) :=
-  CostedWith.ite (!cfg.enableAlloc || curFeats.isEmpty)
+  CostedWith.ite curFeats.isEmpty
     (fun _ => CostedWith.op .readoutEval baseQ)
     (fun _ =>
       let entryStride := cfg.actCount * cfg.basisDim
@@ -1284,7 +1241,7 @@ structure AllocResetAcc where
 @[expose, noinline] def updateAllocReadoutCosted (cfg : Or2Config) (alloc : Or2AllocTable)
     (prevFeats : Array Or2ActiveFeat) (pa : Nat) (td : Binary32) :
     CostedWith Or2Site Or2AllocTable :=
-  CostedWith.ite (!cfg.enableAlloc || prevFeats.isEmpty)
+  CostedWith.ite prevFeats.isEmpty
     (fun _ => CostedWith.op .readoutUpdate alloc)
     (fun _ =>
       let entryStride := cfg.actCount * cfg.basisDim
@@ -1318,25 +1275,19 @@ structure AllocResetAcc where
     (fun _ =>
       let { base, chan, pair, alloc, prev } := st
       CostedWith.bind (updateAllocReadoutCosted cfg alloc prev.prevFeats pa td) fun alloc1 =>
-        CostedWith.ite (!cfg.enableAlloc)
-          (fun _ =>
-            let base' := { base with stepIdx := satIncU64 base.stepIdx }
-            CostedWith.op .scalarOp
-              { base := base', chan := chan, pair := pair, alloc := alloc1, prev := nextPrev })
-          (fun _ =>
-            CostedWith.bind (updateBaselineCosted cfg base prev.prevScal pa rewNorm)
-              fun (base1, ctx) =>
-                CostedWith.bind
-                  (updateChanPredictorsCosted cfg chan prev.prevToks prev.prevScal
-                    base.stepIdx pa ctx)
-                  fun (chan1, scratch) =>
-                    CostedWith.bind (refreshAdmittedChansCosted chan1) fun chan2 =>
-                      CostedWith.bind
-                        (updatePairPredictorsCosted cfg chan2 pair scratch base.stepIdx pa ctx)
-                        fun pair1 =>
-                          let base2 := { base1 with stepIdx := satIncU64 base1.stepIdx }
-                          CostedWith.op .scalarOp
-                            { base := base2, chan := chan2, pair := pair1,
-                              alloc := alloc1, prev := nextPrev }))
+        CostedWith.bind (updateBaselineCosted cfg base prev.prevScal pa rewNorm)
+          fun (base1, ctx) =>
+            CostedWith.bind
+              (updateChanPredictorsCosted cfg chan prev.prevToks prev.prevScal
+                base.stepIdx pa ctx)
+              fun (chan1, scratch) =>
+                CostedWith.bind (refreshAdmittedChansCosted chan1) fun chan2 =>
+                  CostedWith.bind
+                    (updatePairPredictorsCosted chan2 pair scratch base.stepIdx pa ctx)
+                    fun pair1 =>
+                      let base2 := { base1 with stepIdx := satIncU64 base1.stepIdx }
+                      CostedWith.op .scalarOp
+                        { base := base2, chan := chan2, pair := pair1,
+                          alloc := alloc1, prev := nextPrev })
 
 end Acorn.Or2

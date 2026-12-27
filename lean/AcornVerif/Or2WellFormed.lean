@@ -1351,11 +1351,11 @@ private theorem updatePairCell_preserves (p : Nat) (pr : Or2PairSlot)
   unfold updatePairCell
   exact hBody _ _ _
 
-theorem updatePairPredictors_preserves_wf (cfg : Or2Config) (chan : Or2ChanBank)
+theorem updatePairPredictors_preserves_wf (chan : Or2ChanBank)
     (pair : Or2PairBank) (scratch : ChanPredScratch) (stepIdx : UInt64) (pa : Nat)
     (ctx : Or2UtilCtx) (hP : Or2PairWellFormed stepIdx pair) :
     Or2PairWellFormed (satIncU64 stepIdx)
-      (updatePairPredictorsCosted cfg chan pair scratch stepIdx pa ctx).val := by
+      (updatePairPredictorsCosted chan pair scratch stepIdx pa ctx).val := by
   unfold updatePairPredictorsCosted
   rw [CostedWith.ite_val]
   split
@@ -1842,43 +1842,39 @@ private theorem pushKeyFeats_preserves (w : Acorn.Wire.WireInterface) (alloc : O
     Or2ArrayAll (Or2ActiveFeat.WellFormed (allocCapFor w.iface.maxActions.word.toNat)
       (basisDimFor w)) res.2 := by
   unfold pushKeyFeatsCosted
-  rw [or2CostedBind_val, CostedWith.ite_val]
+  rw [or2CostedBind_val, or2CostedBind_val, CostedWith.op_val]
   have hLk := allocLookupOrEvict_preserves_wf w alloc stepIdx keyHash hA
   let lk := (allocLookupOrEvictCosted (Or2Config.forWire w) alloc stepIdx keyHash).val
   have hF0 : Or2ActiveFeat.WellFormed (allocCapFor w.iface.maxActions.word.toNat) (basisDimFor w)
       { keyHash := keyHash, entry := lk.entry, basis := 0, val := Binary32.one } :=
     ⟨hLk.2, by change (0 : UInt16).toNat < basisDimFor w; unfold basisDimFor; simp only [UInt16.toNat_zero]; omega, or2One32_finite⟩
   have hFeats1Wf := or2ArrayAll_push hF hF0
-  split
-  · rw [or2CostedBind_val, CostedWith.op_val]
-    have hFold :
-        let f2 := (or2FoldNatCosted (Or2Config.forWire w).scalCount
-          (feats.push { keyHash := keyHash, entry := lk.entry, basis := 0, val := Binary32.one })
-          fun curF j =>
-            let sj := getB32 curScal j
-            let nextF := if sj == .zero then curF else curF.push
-              { keyHash := keyHash, entry := lk.entry, basis := (1 + j).toUInt16, val := sj }
-            CostedWith.op .featExtract nextF).val
-        f2.size ≤ feats.size + 1 + scalCountFor w ∧
+  have hFold :
+      let f2 := (or2FoldNatCosted (Or2Config.forWire w).scalCount
+        (feats.push { keyHash := keyHash, entry := lk.entry, basis := 0, val := Binary32.one })
+        fun curF j =>
+          let sj := getB32 curScal j
+          let nextF := if sj == .zero then curF else curF.push
+            { keyHash := keyHash, entry := lk.entry, basis := (1 + j).toUInt16, val := sj }
+          CostedWith.op .featExtract nextF).val
+      f2.size ≤ feats.size + 1 + scalCountFor w ∧
+      Or2ArrayAll (Or2ActiveFeat.WellFormed (allocCapFor w.iface.maxActions.word.toNat)
+        (basisDimFor w)) f2 := by
+    refine or2FoldNatCosted_inv
+      (fun i fs => fs.size ≤ feats.size + 1 + i ∧
         Or2ArrayAll (Or2ActiveFeat.WellFormed (allocCapFor w.iface.maxActions.word.toNat)
-          (basisDimFor w)) f2 := by
-      refine or2FoldNatCosted_inv
-        (fun i fs => fs.size ≤ feats.size + 1 + i ∧
-          Or2ArrayAll (Or2ActiveFeat.WellFormed (allocCapFor w.iface.maxActions.word.toNat)
-            (basisDimFor w)) fs)
-        (scalCountFor w) _ _ ⟨by rw [Array.size_push]; omega, hFeats1Wf⟩ ?_
-      intro j fs hj ⟨hSz, hWf⟩
-      rw [CostedWith.op_val]
-      split
-      · exact ⟨by omega, hWf⟩
-      · have hScalLe : scalCountFor w ≤ 8 := Nat.min_le_left _ _
-        have hBasLt : (1 + j).toUInt16.toNat < basisDimFor w := by
-          rw [Nat.toUInt16_eq, UInt16.toNat_ofNat']; unfold basisDimFor; omega
-        exact ⟨by rw [Array.size_push]; omega,
-          or2ArrayAll_push hWf ⟨hLk.2, hBasLt, getB32_prop hScalF or2Zero32_finite j⟩⟩
-    exact ⟨hLk.1, Nat.le_trans hFold.1 (by omega), hFold.2⟩
-  · rw [CostedWith.op_val]
-    exact ⟨hLk.1, by rw [Array.size_push]; omega, hFeats1Wf⟩
+          (basisDimFor w)) fs)
+      (scalCountFor w) _ _ ⟨by rw [Array.size_push]; omega, hFeats1Wf⟩ ?_
+    intro j fs hj ⟨hSz, hWf⟩
+    rw [CostedWith.op_val]
+    split
+    · exact ⟨by omega, hWf⟩
+    · have hScalLe : scalCountFor w ≤ 8 := Nat.min_le_left _ _
+      have hBasLt : (1 + j).toUInt16.toNat < basisDimFor w := by
+        rw [Nat.toUInt16_eq, UInt16.toNat_ofNat']; unfold basisDimFor; omega
+      exact ⟨by rw [Array.size_push]; omega,
+        or2ArrayAll_push hWf ⟨hLk.2, hBasLt, getB32_prop hScalF or2Zero32_finite j⟩⟩
+  exact ⟨hLk.1, Nat.le_trans hFold.1 (by omega), hFold.2⟩
 
 theorem extractActiveFeats_preserves_wf (w : Acorn.Wire.WireInterface) (st : Or2State)
     (curPresent : Array Bool) (curSlotVal : Array UInt64) (curScal : Array Binary32)
@@ -1891,9 +1887,7 @@ theorem extractActiveFeats_preserves_wf (w : Acorn.Wire.WireInterface) (st : Or2
     (st.chan.admittedChans.size = 0 → st.pair.admittedPairs.size = 0 →
       res.1 = st.alloc ∧ res.2.size = 0) := by
   unfold extractActiveFeatsCosted
-  rw [CostedWith.ite_val]
-  have hEn : (!(Or2Config.forWire w).enableAlloc) = false := rfl
-  simp only [hEn, Bool.false_eq_true, ↓reduceIte, or2CostedBind_val]
+  rw [or2CostedBind_val]
   let r1 := (extractSingleFeatsCosted (Or2Config.forWire w) st.chan st.alloc
     curPresent curSlotVal curScal st.base.stepIdx).val
   have hSing :
@@ -1915,7 +1909,7 @@ theorem extractActiveFeats_preserves_wf (w : Acorn.Wire.WireInterface) (st : Or2
       (fun (curA, curF) i =>
         let sl := (getU16 st.chan.admittedChans i).toNat
         let c := getChan st.chan.chans sl
-        let active := decide (sl < cMax) && getBool curPresent sl && c.valid
+        let active := decide (sl < cMax) && getBool curPresent sl && c.valid && c.admitted
         CostedWith.ite active
           (fun _ => pushKeyFeatsCosted (Or2Config.forWire w) curA curF curScal st.base.stepIdx
             (key1Hash c.chId (getU64 curSlotVal sl)))
@@ -1967,7 +1961,8 @@ theorem extractActiveFeats_preserves_wf (w : Acorn.Wire.WireInterface) (st : Or2
         let ca := getChan st.chan.chans sa
         let cb := getChan st.chan.chans sb
         let active := decide (pi < pPair ∧ sa < cMax ∧ sb < cMax) &&
-          getBool curPresent sa && getBool curPresent sb && ca.valid && cb.valid
+          getBool curPresent sa && getBool curPresent sb && ca.valid && cb.valid &&
+          pr.active && pr.admitted
         CostedWith.ite active
           (fun _ => pushKeyFeatsCosted (Or2Config.forWire w) curA curF curScal st.base.stepIdx
             (key2Hash ca.chId (getU64 curSlotVal sa) cb.chId (getU64 curSlotVal sb)))
@@ -2125,9 +2120,7 @@ theorem or2PreLearn_preserves_wf (w : Acorn.Wire.WireInterface) (st : Or2State)
     res.1.pair.admittedPairs = st.pair.admittedPairs ∧
     (st.base.stepIdx.toNat < minEvalSeen → res.2.curFeats.size = 0 ∧ res.1.alloc = st.alloc) := by
   unfold or2PreLearnCosted
-  rw [or2CostedBind_val, CostedWith.ite_val]
-  have hEn : (!(Or2Config.forWire w).enableAlloc) = false := rfl
-  simp only [hEn, Bool.false_eq_true, ↓reduceIte, or2CostedBind_val, CostedWith.op_val]
+  simp only [or2CostedBind_val, CostedWith.op_val]
   have hScal :
       (extractScalarsCosted (Or2Config.forWire w) obs).val.size = scalCountFor w ∧
       Or2ArrayAll Binary32.Finite (extractScalarsCosted (Or2Config.forWire w) obs).val := by
@@ -2339,9 +2332,7 @@ theorem or2PostLearn_preserves_wf (w : Acorn.Wire.WireInterface) (st : Or2State)
       chanBank_wf_mono (satIncU64_le st.base.stepIdx) hWf.chanWf,
       pairBank_wf_mono (satIncU64_le st.base.stepIdx) hWf.pairWf,
       hWf.allocWf, hNextPrev⟩
-  · rw [or2CostedBind_val, CostedWith.ite_val]
-    have hEn : (!(Or2Config.forWire w).enableAlloc) = false := rfl
-    simp only [hEn, Bool.false_eq_true, ↓reduceIte, or2CostedBind_val, CostedWith.op_val]
+  · simp only [or2CostedBind_val, CostedWith.op_val]
     have hAlloc1 := updateAllocReadout_preserves_wf w st.alloc st.prev.prevFeats pa td hWf.allocWf
     let bRes := (updateBaselineCosted (Or2Config.forWire w) st.base st.prev.prevScal pa rewNorm).val
     have hBase1 := updateBaseline_preserves_wf w st.base st.prev.prevScal pa rewNorm hWf.baseWf
@@ -2351,14 +2342,14 @@ theorem or2PostLearn_preserves_wf (w : Acorn.Wire.WireInterface) (st : Or2State)
       st.base.stepIdx pa bRes.2 hWf.chanWf hBase1.2.2.2
     let chan2 := (refreshAdmittedChansCosted cRes.1).val
     have hChan2 := refreshAdmittedChans_preserves_wf w (satIncU64 st.base.stepIdx) cRes.1 hChan1
-    have hPair1 := updatePairPredictors_preserves_wf (Or2Config.forWire w) chan2 st.pair cRes.2
+    have hPair1 := updatePairPredictors_preserves_wf chan2 st.pair cRes.2
       st.base.stepIdx pa bRes.2 hWf.pairWf
     have hStepEq : bRes.1.stepIdx = st.base.stepIdx := hBase1.2.1
     refine ⟨{ hBase1.1 with }, ?_, ?_, hAlloc1, hNextPrev⟩
     · change Or2ChanWellFormed w (satIncU64 bRes.1.stepIdx) chan2
       rw [hStepEq]; exact hChan2
     · change Or2PairWellFormed (satIncU64 bRes.1.stepIdx)
-        (updatePairPredictorsCosted (Or2Config.forWire w) chan2 st.pair cRes.2
+        (updatePairPredictorsCosted chan2 st.pair cRes.2
           st.base.stepIdx pa bRes.2).val
       rw [hStepEq]; exact hPair1
 
@@ -2386,10 +2377,10 @@ theorem or2_idle_lt16 (w : Acorn.Wire.WireInterface) (st : Or2State)
     hCur0, ?_, ?_⟩
   · unfold evalAllocQCosted
     rw [CostedWith.ite_val]
-    simp only [hEmpty, Bool.or_true, ↓reduceIte, or2ReplicateArrayCosted_val]
+    simp only [hEmpty, ↓reduceIte, or2ReplicateArrayCosted_val]
     rfl
   · unfold addAllocQCosted
     rw [CostedWith.ite_val]
-    simp only [hEmpty, Bool.or_true, ↓reduceIte, CostedWith.op_val]
+    simp only [hEmpty, ↓reduceIte, CostedWith.op_val]
 
 end Acorn.Or2

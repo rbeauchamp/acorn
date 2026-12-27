@@ -238,9 +238,7 @@ theorem Or2_onceOnlyNoReplay (w : WireInterface) :
       cases h2; rfl,
     fun st obs => by
       unfold or2PreLearnCosted
-      rw [or2CostedBind_val, CostedWith.ite_val]
-      have hEn : (!(Or2Config.forWire w).enableAlloc) = false := rfl
-      simp only [hEn, Bool.false_eq_true, ↓reduceIte, or2CostedBind_val, CostedWith.op_val],
+      simp only [or2CostedBind_val, CostedWith.op_val],
     fun st cur hasPrev pa rewNorm td => by
       unfold or2PostLearnCosted
       rw [CostedWith.ite_val]
@@ -248,10 +246,8 @@ theorem Or2_onceOnlyNoReplay (w : WireInterface) :
       | false =>
         simp only [Bool.not_false, ↓reduceIte, CostedWith.op_val]
       | true =>
-        simp only [Bool.not_true, Bool.false_eq_true, ↓reduceIte, or2CostedBind_val]
-        rw [CostedWith.ite_val]
-        have hEn : (!(Or2Config.forWire w).enableAlloc) = false := rfl
-        simp only [hEn, Bool.false_eq_true, ↓reduceIte, or2CostedBind_val, CostedWith.op_val],
+        simp only [Bool.not_true, Bool.false_eq_true, ↓reduceIte, or2CostedBind_val,
+          CostedWith.op_val],
     fun st hWf =>
       ⟨hWf.chanWf.chansSize, hWf.chanWf.chMapSizeEq, hWf.pairWf.pairsSize,
         hWf.allocWf.allocKeySize,
@@ -1623,7 +1619,6 @@ private theorem witness_core_step_sim (st : Or2State) (ws : WitnessSnap) (curVal
     ws.prevVal.isSome 0 rewNorm td hPreWf.1 hPreWf.2.1
   have hFind := witness_findOrAllocChan1 st ws hM0
   generalize hFRes : (findOrAllocChanCosted st.chan st.pair st.base.stepIdx 1).val = fRes at hFind
-  have hEn : (!cfg.enableAlloc) = false := rfl
   have hScal : (extractScalarsCosted cfg (or2WitnessObs curVal)).val = #[] := by
     unfold extractScalarsCosted; exact or2FoldNatCosted_zero _ _
   have hReg : (registerTokensCosted st.chan st.pair st.base.stepIdx
@@ -1655,8 +1650,7 @@ private theorem witness_core_step_sim (st : Or2State) (ws : WitnessSnap) (curVal
          curPresent := setBool (Array.replicate cMax false) 0 true,
          curSlotVal := setU64 (Array.replicate cMax 0) 0 curVal }) := by
     unfold or2PreLearnCosted
-    rw [or2CostedBind_val, CostedWith.ite_val]
-    simp only [hEn, Bool.false_eq_true, ↓reduceIte, or2CostedBind_val, CostedWith.op_val]
+    simp only [or2CostedBind_val, CostedWith.op_val]
     rw [hScal, hReg, hExtRes]
   have hIdleExt : ws.admitted0 = false → extRes.2 = #[] ∧ extRes.1 = st.alloc := by
     intro hIdle
@@ -1665,8 +1659,7 @@ private theorem witness_core_step_sim (st : Or2State) (ws : WitnessSnap) (curVal
     have hExtEq : extRes = (st.alloc, #[]) := by
       rw [← hExtRes]
       unfold extractActiveFeatsCosted
-      rw [CostedWith.ite_val]
-      simp only [hEn, Bool.false_eq_true, ↓reduceIte, or2CostedBind_val]
+      rw [or2CostedBind_val]
       have hS1 : (extractSingleFeatsCosted cfg fRes.chan st.alloc
           (setBool (Array.replicate cMax false) 0 true)
           (setU64 (Array.replicate cMax 0) 0 curVal) #[]
@@ -1691,7 +1684,7 @@ private theorem witness_core_step_sim (st : Or2State) (ws : WitnessSnap) (curVal
     intro hPf
     unfold updateAllocReadoutCosted
     rw [hPf, CostedWith.ite_val]
-    simp only [Array.isEmpty_empty, Bool.or_true, ↓reduceIte, CostedWith.op_val]
+    simp only [Array.isEmpty_empty, ↓reduceIte, CostedWith.op_val]
   cases hPrevOpt : ws.prevVal with
   | none =>
     dsimp only
@@ -1730,11 +1723,7 @@ private theorem witness_core_step_sim (st : Or2State) (ws : WitnessSnap) (curVal
     unfold or2PostLearnCosted at hPostWf ⊢
     rw [CostedWith.ite_val] at hPostWf ⊢
     simp only [Option.isSome_some, Bool.not_true, Bool.false_eq_true, ↓reduceIte,
-      or2CostedBind_val] at hPostWf ⊢
-    rw [CostedWith.ite_val] at hPostWf ⊢
-    have hEn0 : (!(Or2Config.forWire or2WitnessWire).enableAlloc) = false := rfl
-    simp only [hEn0, Bool.false_eq_true, ↓reduceIte, or2CostedBind_val,
-      CostedWith.op_val] at hPostWf ⊢
+      or2CostedBind_val, CostedWith.op_val] at hPostWf ⊢
     have hBase0Lt : 0 < st.base.baseB0.size := by rw [hWf.baseWf.baseB0Size]; decide
     have hBaseEq :
         (updateBaselineCosted cfg st.base st.prev.prevScal 0 rewNorm).val =
@@ -2066,12 +2055,12 @@ private theorem witness_core_step_sim (st : Or2State) (ws : WitnessSnap) (curVal
       refine ⟨setChan_get_self _ _ _ hCh0Lt1, hChPred.2.2.1, hChPred.2.2.2.1, rfl, rfl, rfl, rfl,
         hAdmArr _⟩
     generalize hRefrRes : (refreshAdmittedChansCosted cRes.1).val = c2 at hRefr hPostWf ⊢
-    have hPairNoop : (updatePairPredictorsCosted cfg c2 st.pair cRes.2 st.base.stepIdx 0
+    have hPairNoop : (updatePairPredictorsCosted c2 st.pair cRes.2 st.base.stepIdx 0
         ctx).val.admittedPairs = #[] := by
       unfold updatePairPredictorsCosted
       rw [CostedWith.ite_val]
       have hLt2 : decide (min cMax c2.nChans.toNat < 2) = true := by rw [hRefr.2.1]; decide
-      simp only [hLt2, Bool.or_true, ↓reduceIte, CostedWith.op_val]
+      simp only [hLt2, ↓reduceIte, CostedWith.op_val]
     refine ⟨?_, hIdleExt, fun hPf => hAllocNoopOfEmpty hPf⟩
     unfold MatchesCoreWitness witnessStepSnap
     simp only [hPrevOpt]
@@ -2244,10 +2233,18 @@ private theorem witness_readout_calc :
     witnessQVal21 ≠ Binary32.zero := by
   decide +kernel
 
+private theorem witnessStepSnap_ch0_admitted (ws : WitnessSnap) (curVal : UInt64)
+    (rewNorm : Binary32) (v : UInt64) (hv : ws.prevVal = some v) :
+    (witnessStepSnap ws curVal rewNorm).ch0.admitted =
+      (witnessStepSnap ws curVal rewNorm).admitted0 := by
+  unfold witnessStepSnap
+  simp only [hv]
+
 private theorem witness_pre_empty_alloc (st : Or2State) (ws : WitnessSnap)
     (hCore : MatchesCoreWitness st ws) (hIdle : MatchesIdleAlloc st)
     (hAdm : ws.admitted0 = true) (hN1 : ws.nChans = 1)
-    (hV1 : ws.ch0.valid = true) (hId1 : ws.ch0.chId = 1) :
+    (hV1 : ws.ch0.valid = true) (hId1 : ws.ch0.chId = 1)
+    (hChAdm : ws.ch0.admitted = true) :
     let cfg := Or2Config.forWire or2WitnessWire
     let pre := (or2PreLearnCosted cfg st (or2WitnessObs 100)).val
     pre.2.curFeats = #[witnessFeatA] ∧
@@ -2261,9 +2258,7 @@ private theorem witness_pre_empty_alloc (st : Or2State) (ws : WitnessSnap)
   generalize hFR : (findOrAllocChanCosted st.chan st.pair st.base.stepIdx 1).val = fR at hFind
   dsimp only
   unfold or2PreLearnCosted
-  rw [or2CostedBind_val, CostedWith.ite_val]
-  have hEn : (!(Or2Config.forWire or2WitnessWire).enableAlloc) = false := rfl
-  simp only [hEn, Bool.false_eq_true, ↓reduceIte, or2CostedBind_val, CostedWith.op_val]
+  simp only [or2CostedBind_val, CostedWith.op_val]
   have hScal : (extractScalarsCosted (Or2Config.forWire or2WitnessWire)
       (or2WitnessObs 100)).val = #[] := by
     unfold extractScalarsCosted; exact or2FoldNatCosted_zero _ _
@@ -2284,14 +2279,14 @@ private theorem witness_pre_empty_alloc (st : Or2State) (ws : WitnessSnap)
     rw [hFind.1, hFind.2.1]; rfl
   rw [hScal, hReg]
   unfold extractActiveFeatsCosted
-  rw [CostedWith.ite_val]
-  simp only [hEn, Bool.false_eq_true, ↓reduceIte, or2CostedBind_val]
+  simp only [or2CostedBind_val]
   have hAdm0 : st.chan.admittedChans = #[0] := by
     rw [hCore.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, hAdm]; rfl
   have hFAdm : fR.chan.admittedChans = #[0] := by
     rw [hFind.2.2.2.2.2.2.2.2.2.2.2, hAdm0]
-  have hFCh0 : (getChan fR.chan.chans 0).valid = true ∧ (getChan fR.chan.chans 0).chId = 1 := by
-    rw [hFind.2.2.2.1, hN1]; exact ⟨hV1, hId1⟩
+  have hFCh0 : (getChan fR.chan.chans 0).valid = true ∧ (getChan fR.chan.chans 0).chId = 1 ∧
+      (getChan fR.chan.chans 0).admitted = true := by
+    rw [hFind.2.2.2.1, hN1]; exact ⟨hV1, hId1, hChAdm⟩
   have hPair0 : ∀ a f, (extractPairFeatsCosted (Or2Config.forWire or2WitnessWire) fR.chan st.pair
       a f (setBool (Array.replicate cMax false) 0 true) (setU64 (Array.replicate cMax 0) 0 100)
       #[] st.base.stepIdx).val = (a, f) := fun _ _ => by
@@ -2300,6 +2295,7 @@ private theorem witness_pre_empty_alloc (st : Or2State) (ws : WitnessSnap)
     exact or2FoldNatCosted_zero _ _
   rw [hPair0]
   unfold extractSingleFeatsCosted
+  dsimp only
   rw [hFAdm]
   have hAdmMin : min kSingMax (#[(0 : UInt16)] : Array UInt16).size = 1 := rfl
   rw [hAdmMin, or2FoldNatCosted_one, CostedWith.ite_val]
@@ -2309,13 +2305,11 @@ private theorem witness_pre_empty_alloc (st : Or2State) (ws : WitnessSnap)
     setU64_get_self _ 0 100 (by rw [Array.size_replicate]; decide)
   have hGetAdm0 : (getU16 #[0] 0).toNat = 0 := rfl
   have hActT : (decide (0 < cMax) && getBool (setBool (Array.replicate cMax false) 0 true) 0 &&
-      (getChan fR.chan.chans 0).valid) = true := by
-    rw [hPres0, hFCh0.1]; decide
-  simp only [hGetAdm0, hActT, ↓reduceIte, hFCh0.2, hVal0]
+      (getChan fR.chan.chans 0).valid && (getChan fR.chan.chans 0).admitted) = true := by
+    rw [hPres0, hFCh0.1, hFCh0.2.2]; decide
+  simp only [hGetAdm0, hActT, ↓reduceIte, hFCh0.2.1, hVal0]
   unfold pushKeyFeatsCosted
-  rw [or2CostedBind_val, CostedWith.ite_val]
-  have hScT : (Or2Config.forWire or2WitnessWire).allocScalInteraction = true := rfl
-  simp only [hScT, ↓reduceIte, or2CostedBind_val, CostedWith.op_val]
+  simp only [or2CostedBind_val, CostedWith.op_val]
   rw [or2FoldNatCosted_of_eq_zero (Or2Config.forWire or2WitnessWire).scalCount rfl]
   unfold allocLookupOrEvictCosted
   dsimp only
@@ -2347,6 +2341,7 @@ private theorem witness_pre_empty_alloc (st : Or2State) (ws : WitnessSnap)
 private theorem witness_pre_hit_alloc (st : Or2State) (ws : WitnessSnap)
     (hMc : MatchesCoreWitness st ws) (hAdmT : ws.admitted0 = true) (hN1 : ws.nChans = 1)
     (hV1 : ws.ch0.valid = true) (hId1 : ws.ch0.chId = 1)
+    (hChAdm : ws.ch0.admitted = true)
     (hOccT : getBool st.alloc.allocOcc 3508 = true)
     (hKeyT : getU64 st.alloc.allocKey 3508 = key1Hash 1 100) :
     let cfg := Or2Config.forWire or2WitnessWire
@@ -2362,9 +2357,7 @@ private theorem witness_pre_hit_alloc (st : Or2State) (ws : WitnessSnap)
   generalize hFR : (findOrAllocChanCosted st.chan st.pair st.base.stepIdx 1).val = fR at hF
   dsimp only
   unfold or2PreLearnCosted
-  rw [or2CostedBind_val, CostedWith.ite_val]
-  have hEn : (!(Or2Config.forWire or2WitnessWire).enableAlloc) = false := rfl
-  simp only [hEn, Bool.false_eq_true, ↓reduceIte, or2CostedBind_val, CostedWith.op_val]
+  simp only [or2CostedBind_val, CostedWith.op_val]
   have hScal : (extractScalarsCosted (Or2Config.forWire or2WitnessWire)
       (or2WitnessObs 100)).val = #[] := by
     unfold extractScalarsCosted; exact or2FoldNatCosted_zero _ _
@@ -2385,12 +2378,12 @@ private theorem witness_pre_hit_alloc (st : Or2State) (ws : WitnessSnap)
     rw [hF.1, hF.2.1]; rfl
   rw [hScal, hReg]
   unfold extractActiveFeatsCosted
-  rw [CostedWith.ite_val]
-  simp only [hEn, Bool.false_eq_true, ↓reduceIte, or2CostedBind_val]
+  simp only [or2CostedBind_val]
   have hFAdm : fR.chan.admittedChans = #[0] := by
     rw [hF.2.2.2.2.2.2.2.2.2.2.2, hMc.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, hAdmT]; rfl
-  have hFCh0 : (getChan fR.chan.chans 0).valid = true ∧ (getChan fR.chan.chans 0).chId = 1 := by
-    rw [hF.2.2.2.1, hN1]; exact ⟨hV1, hId1⟩
+  have hFCh0 : (getChan fR.chan.chans 0).valid = true ∧ (getChan fR.chan.chans 0).chId = 1 ∧
+      (getChan fR.chan.chans 0).admitted = true := by
+    rw [hF.2.2.2.1, hN1]; exact ⟨hV1, hId1, hChAdm⟩
   have hPair0 : ∀ a f, (extractPairFeatsCosted (Or2Config.forWire or2WitnessWire) fR.chan st.pair
       a f (setBool (Array.replicate cMax false) 0 true) (setU64 (Array.replicate cMax 0) 0 100)
       #[] st.base.stepIdx).val = (a, f) := fun _ _ => by
@@ -2399,6 +2392,7 @@ private theorem witness_pre_hit_alloc (st : Or2State) (ws : WitnessSnap)
     exact or2FoldNatCosted_zero _ _
   rw [hPair0]
   unfold extractSingleFeatsCosted
+  dsimp only
   rw [hFAdm]
   have hAdmMin : min kSingMax (#[(0 : UInt16)] : Array UInt16).size = 1 := rfl
   rw [hAdmMin, or2FoldNatCosted_one, CostedWith.ite_val]
@@ -2408,13 +2402,11 @@ private theorem witness_pre_hit_alloc (st : Or2State) (ws : WitnessSnap)
     setU64_get_self _ 0 100 (by rw [Array.size_replicate]; decide)
   have hGetAdm0 : (getU16 #[0] 0).toNat = 0 := rfl
   have hActT : (decide (0 < cMax) && getBool (setBool (Array.replicate cMax false) 0 true) 0 &&
-      (getChan fR.chan.chans 0).valid) = true := by
-    rw [hPres0, hFCh0.1]; decide
-  simp only [hGetAdm0, hActT, ↓reduceIte, hFCh0.2, hVal0]
+      (getChan fR.chan.chans 0).valid && (getChan fR.chan.chans 0).admitted) = true := by
+    rw [hPres0, hFCh0.1, hFCh0.2.2]; decide
+  simp only [hGetAdm0, hActT, ↓reduceIte, hFCh0.2.1, hVal0]
   unfold pushKeyFeatsCosted
-  rw [or2CostedBind_val, CostedWith.ite_val]
-  have hScT : (Or2Config.forWire or2WitnessWire).allocScalInteraction = true := rfl
-  simp only [hScT, ↓reduceIte, or2CostedBind_val, CostedWith.op_val]
+  simp only [or2CostedBind_val, CostedWith.op_val]
   rw [or2FoldNatCosted_of_eq_zero (Or2Config.forWire or2WitnessWire).scalCount rfl]
   unfold allocLookupOrEvictCosted
   dsimp only
@@ -2447,16 +2439,13 @@ private theorem witness_post_readout_update (st : Or2State) (cur : Or2StepCache)
       (updateAllocReadoutCosted cfg st.alloc st.prev.prevFeats 0 Binary32.one).val := by
     unfold or2PostLearnCosted
     rw [CostedWith.ite_val]
-    simp only [Bool.not_true, Bool.false_eq_true, ↓reduceIte, or2CostedBind_val]
-    rw [CostedWith.ite_val]
-    have hEn : (!cfg.enableAlloc) = false := rfl
-    simp only [hEn, Bool.false_eq_true, ↓reduceIte, or2CostedBind_val, CostedWith.op_val]
+    simp only [Bool.not_true, Bool.false_eq_true, ↓reduceIte, or2CostedBind_val,
+      CostedWith.op_val]
   dsimp only
   rw [hPostAlloc, hPrev]
   unfold updateAllocReadoutCosted
   rw [CostedWith.ite_val]
-  have hNotSkip : (!cfg.enableAlloc || (#[witnessFeatA] : Array Or2ActiveFeat).isEmpty) = false :=
-    rfl
+  have hNotSkip : (#[witnessFeatA] : Array Or2ActiveFeat).isEmpty = false := rfl
   simp only [hNotSkip, Bool.false_eq_true, ↓reduceIte, or2CostedBind_val]
   have hP1 : (allocReadoutPass1Costed cfg st.alloc #[witnessFeatA] 0 Binary32.one).val =
       { vAlloc := setB32 st.alloc.vAlloc 3508 witnessDb.1
@@ -2514,9 +2503,7 @@ private theorem witness_eval_q_single (st : Or2State)
       #[witnessQVal21] := by
   unfold evalAllocQCosted
   rw [CostedWith.ite_val]
-  have hNotEmpty :
-      (!(Or2Config.forWire or2WitnessWire).enableAlloc ||
-        (#[witnessFeatA] : Array Or2ActiveFeat).isEmpty) = false := rfl
+  have hNotEmpty : (#[witnessFeatA] : Array Or2ActiveFeat).isEmpty = false := rfl
   simp only [hNotEmpty, Bool.false_eq_true, ↓reduceIte]
   rw [or2FoldNatCosted_of_eq_one (Or2Config.forWire or2WitnessWire).actCount rfl,
     or2CostedBind_val, CostedWith.op_val]
@@ -2557,8 +2544,20 @@ private theorem witness_glue (s19 : Or2State)
   have hStep19 : s19.base.stepIdx = 19 := hCore19.2.1.trans hF19.2.2.2.2.2.1
   have hAdm19 : s19.chan.admittedChans = #[0] := by
     rw [hCore19.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, hF19.2.1]; rfl
+  have hChAdm19 : (witnessRunSnap 19).ch0.admitted = true := by
+    have hSome18 : (witnessRunSnap 18).prevVal.isSome = true := witnessRun_prevIsSome 18
+    cases hP18 : (witnessRunSnap 18).prevVal with
+    | none => rw [hP18] at hSome18; cases hSome18
+    | some v =>
+      exact (witnessStepSnap_ch0_admitted (witnessRunSnap 18) _ _ v hP18).trans hF19.2.1
+  have hChAdm20 : witnessSnap20.ch0.admitted = true :=
+    (witnessStepSnap_ch0_admitted (witnessRunSnap 19) 100 Binary32.one 100
+      hF19.2.2.2.2.2.2.2.1).trans hF19.2.2.2.2.2.2.2.2.1
+  have hChAdm21 : witnessSnap21.ch0.admitted = true :=
+    (witnessStepSnap_ch0_admitted witnessSnap20 100 Binary32.one 100
+      hF19.2.2.2.2.2.2.2.2.2.2.2.2.2.1).trans hF19.2.2.2.2.2.2.2.2.2.1
   have hPre19 := witness_pre_empty_alloc s19 (witnessRunSnap 19) hCore19 hIdle19
-    hF19.2.1 hF19.2.2.2.2.1 hF19.2.2.1 hF19.2.2.2.1
+    hF19.2.1 hF19.2.2.2.2.1 hF19.2.2.1 hF19.2.2.2.1 hChAdm19
   have hPre19Wf := or2PreLearn_preserves_wf or2WitnessWire s19 (or2WitnessObs 100) hCore19.1
   have hSim20 := witness_core_step_sim s19 (witnessRunSnap 19) 100 Binary32.one
     Binary32.zero hCore19 (witnessRun_prevVal_dom 19)
@@ -2580,6 +2579,7 @@ private theorem witness_glue (s19 : Or2State)
     (congrArg Or2PrevCache.prevFeats hPrevF20).trans hPre19.1
   have hPre20 := witness_pre_hit_alloc s20 witnessSnap20 hCore20 hF19.2.2.2.2.2.2.2.2.1
     hF19.2.2.2.2.2.2.2.2.2.2.1 hF19.2.2.2.2.2.2.2.2.2.2.2.1 hF19.2.2.2.2.2.2.2.2.2.2.2.2.1
+    hChAdm20
     (by rw [hAlloc20]; exact hPre19.2.1) (by rw [hAlloc20]; exact hPre19.2.2.1)
   have hSim21 := witness_core_step_sim s20 witnessSnap20 100 Binary32.one Binary32.one hCore20
     (fun v hv => by rw [hF19.2.2.2.2.2.2.2.2.2.2.2.2.2.1] at hv; cases hv; exact Or.inl rfl)
@@ -2615,7 +2615,7 @@ private theorem witness_glue (s19 : Or2State)
   have hCore21 : MatchesCoreWitness s21 witnessSnap21 := hSim21.1
   have hPre21 := witness_pre_hit_alloc s21 witnessSnap21 hCore21 hF19.2.2.2.2.2.2.2.2.2.1
     hF19.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 hF19.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
-    hF19.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hS21Alloc.1 hS21Alloc.2.1
+    hF19.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hChAdm21 hS21Alloc.1 hS21Alloc.2.1
   dsimp only at hPre21
   generalize hPre21Eq :
       (or2PreLearnCosted (Or2Config.forWire or2WitnessWire) s21 (or2WitnessObs 100)).val = pre21

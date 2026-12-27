@@ -298,9 +298,6 @@ structure Or2Config where
   alphaP : Binary32
   lambdaU : Binary32
   allocBetaInit : Binary32
-  enableAlloc : Bool
-  enablePairs : Bool
-  allocScalInteraction : Bool
 
 @[expose] def Or2Config.forWire (w : Acorn.Wire.WireInterface) : Or2Config :=
   let actCount := w.iface.maxActions.word.toNat
@@ -313,10 +310,7 @@ structure Or2Config where
     allocCap := allocSets * allocWays
     alphaP := or2AlphaP
     lambdaU := or2LambdaU
-    allocBetaInit := or2BetaMaxLin
-    enableAlloc := true
-    enablePairs := true
-    allocScalInteraction := true }
+    allocBetaInit := or2BetaMaxLin }
 
 structure ZStats where
   m : Binary64
