@@ -45,7 +45,7 @@ Every constant, threshold, and table-geometry parameter of the `OR-2` selective 
 
 | Parameter / geometry | Default | Sweep range (`n = 10` virgin seeds) | Virgin plateau summary (`0` FP flags) | Verdict |
 |---|---|---|---|---|
-| *minEvalSeen* | `16` | `{8, 16, 32}` | *Mswitch* `64.7k`/`64.7k`/`64.7k`; *Mxor* `55.6k`/`55.5k`/`54.9k`; *B3* `17.8k` all; *O*\_novel\_c6a `8,925`/`8,734`/`8,196` (`10/10` all); *Mblind* `last = 0/10`, `ctrl_ever = 0/10` | **PLATEAU PASS** |
+| *minEvalSeen* (`OR-2` `eval_seen >= 16`; jointly varied `OR-3` Rule-1a `staySeen >= 16` and Rule-2 *fastCtrl* `eval1 >= 16` in *or3\_plan.hpp*, see §2.3) | `16` | `{8, 16, 32}` | *Mswitch* `64.7k`/`64.7k`/`64.7k`; *Mxor* `55.6k`/`55.5k`/`54.9k`; *B3* `17.8k` all; *O*\_novel\_c6a `8,925`/`8,734`/`8,196` (`10/10` all); *Mblind* `last = 0/10`, `ctrl_ever = 0/10` | **PLATEAU PASS** |
 | `OR-2` table capacities (`cMax = 512`, `chMapSize = 1024`, `chPredSets = 256`, `pPair = 128`, `pairPredSets = 256`, `kSingMax = 16`, `kPairMax = 4`, `allocSets = 1024`) | `1.0x` | `C1 {0.5x, 1.0x, 2.0x}` | *Mswitch* `64.6k` (`-0.2%`) / `64.7k` / `64.8k` (`+0.1%`); *Mxor* `48.2k` (`-13.2%`) / `55.5k` / `59.2k` (`+6.7%`); `10/10` all; *B2* `0.9030`/`0.9043`/`0.9047` (`0` leaks); *Mblind* `last = 0/10`, `ctrl_ever = 0/10` | **PLATEAU PASS** |
 | *allocWays* | `4` | `C3 {2, 4, 8}` | *Mxor* `55.9k` (`+0.7%`) / `55.5k` / `55.5k` (`+0.0%`); *O*\_novel\_c6a `9,445` (`+8.1%`) / `8,734` / `8,878` (`+1.6%`), `10/10` all | **PLATEAU PASS** |
 
@@ -74,6 +74,7 @@ Retains all genuine Class-A items from [../or2-or3-cslu/SPEC.md](../or2-or3-cslu
 
 | Parameter / geometry | Default | Sweep range (`n = 10` virgin seeds) | Virgin plateau summary (`0` FP flags) | Verdict |
 |---|---|---|---|---|
+| *minEvalSeen* (*or3\_plan.hpp* Rule-1a `staySeen >= 16` and Rule-2 *fastCtrl* `eval1 >= 16`, jointly swept with `OR-2` `eval_seen >= 16` in §1.3) | `16` | `{8, 16, 32}` | *B3* `17.8k`/`17.8k`/`17.8k` (`+0.0%`); *O*\_novel\_c6a `8,925` (`+2.2%`) / `8,734` / `8,196` (`-6.2%`, `10/10` all); *Mblind* `last = 0/10`, `ctrl_ever = 0/10` | **PLATEAU PASS** |
 | *or3\_lambda\_u* (decoupled & coupled) | `0.002` | `{0.001, 0.002, 0.004}` (both `OR-3`-only & `OR-2 + OR-3`) | Decoupled: *B3* `18.5k` (`+4.0%`) / `17.8k` / `17.9k` (`+0.7%`), *O*\_novel\_c6a `8,734` / `8,734` / `8,881` (`+1.7%`); Coupled: *B3* `17.4k` (`-2.2%`) / `17.8k` / `19.3k` (`+8.2%`), *O*\_novel\_c6a `9,492` (`+8.7%`) / `8,734` / `8,342` (`-4.5%`); `10/10` all; *Mblind* `last = 0/10`, `ctrl_ever = 0/10` (max transient `0.283%` at coupled `0.001`) | **PLATEAU PASS** |
 | *or3\_scal\_step\_factor* (`or3_plan.hpp:709`) | `0.50` | `{0.25, 0.50, 1.00}` | *O*\_novel\_c6a `8,203` (`-6.1%`) / `8,734` / `9,166` (`+4.9%`, `10/10`); *B2* `0.9008` / `0.9043` / `0.9139` (`0` leaks); *Mswitch*/*Mxor* `0.0%` (zero-scalar streams) | **PLATEAU PASS** |
 | *or3\_det\_thresh* | `0.50` | `{0.25, 0.50, 0.75}` | *B3* `16.0k` (`-10.0%`) / `17.8k` / `18.2k` (`+2.2%`); *O*\_novel\_c6a `9,561` (`+9.5%`) / `8,734` / `10,943` (`+25.3%`, resets `30.1`); `10/10` all; *Mblind* `last = 0/10`, `ctrl_ever = 0/10` | **PLATEAU PASS** |
@@ -100,4 +101,4 @@ Five `OR-3` constants remain explicitly open before `#15` enters Band-1 Lean 4 p
 ## 3. Summary Disposition for Downstream Band-1 PRs
 
 - **`OR-2` (`#18` / `#464`):** Provenance closure is complete across Class A (§1.1), `#682` Class B (§1.2), `C6-Provenance` Class B (§1.3), and fixed-geometry structural accounting (§1.4) with `0` unclassified constants and `0` Class-C retunings (subject to independent fresh-session Referee Lens 2 audit on any Lean PR).
-- **`OR-3` (`#15` / `#464`):** `8` newly swept `OR-3` parameter/capacity families cleared `PLATEAU PASS` (§2.3), while `or3_eta_lin = 0.15` (`SENSITIVE / BRITTLE` at `c/2 = 0.075`) and the `4` un-swept *or3\_plan.hpp* cross-role constants (§2.4) remain open prior to `#15` Band-1 promotion alongside Campaign 6's open `Suite A` / *O*\_novel\_c6b frontier ([../or2-or3-cslu/htv-report.md](../or2-or3-cslu/htv-report.md)).
+- **`OR-3` (`#15` / `#464`):** `9` newly swept `OR-3` parameter/capacity families (including *minEvalSeen* `= 16` jointly swept across `OR-2` and `OR-3`) cleared `PLATEAU PASS` (§2.3), while `or3_eta_lin = 0.15` (`SENSITIVE / BRITTLE` at `c/2 = 0.075`) and the `4` un-swept *or3\_plan.hpp* cross-role constants (§2.4) remain open prior to `#15` Band-1 promotion alongside Campaign 6's open `Suite A` / *O*\_novel\_c6b frontier ([../or2-or3-cslu/htv-report.md](../or2-or3-cslu/htv-report.md)).
