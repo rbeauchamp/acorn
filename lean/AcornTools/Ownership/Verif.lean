@@ -988,7 +988,55 @@ def anchors : Array (Name × Name × Name) := #[
     `Acorn.Poly.PolyInterface.ofFixed),
   (`AcornContractsVerif.PolyWorkMemoryCampaign,
     `AcornVerif.PolyWorkMemoryCampaign.hitCodeDoors_threeAxis_campaign_and_loophole_refutation,
-    `Acorn.Poly.PolyInterface.ofFixed)
+    `Acorn.Poly.PolyInterface.ofFixed),
+  (`AcornVerif.Intent.StreamPostconditionWindow,
+    Lean.Name.str `AcornVerif.Intent.StreamPostconditionWindow
+      "v2WireFactory_perceivingStream_beatsPerceptWindowStopping",
+    `Acorn.V2.Agent.v2WireFactory),
+  (`AcornVerif.Intent.StreamPostconditionWindow,
+    Lean.Name.str `AcornVerif.Intent.StreamPostconditionWindow
+      "v2WireFactory_perceivingStream_beatsWindowedStopping_zero",
+    `Acorn.V2.Agent.v2WireFactory),
+  (`AcornVerif.Intent.StreamPostconditionWindow,
+    Lean.Name.str `AcornVerif.Intent.StreamPostconditionWindow
+      "v2WireFactory_perceivingStream_beatsDeclaredWindowStopping_zero",
+    `Acorn.V2.Agent.v2WireFactory),
+  (`AcornVerif.Intent.StreamPostconditionWindow,
+    `AcornVerif.Intent.StreamPostconditionWindow.v2WireFactory_perceivingStream_sharp_window1,
+    `Acorn.V2.Agent.v2WireFactory),
+  (`AcornVerif.Intent.StreamPostconditionWindow,
+    Lean.Name.str `AcornVerif.Intent.StreamPostconditionWindow
+      "v2WireFactory_regimeShiftStream_beatsWindowedStopping_one",
+    `Acorn.V2.Agent.v2WireFactory),
+  (`AcornVerif.Intent.StreamPostconditionWindow,
+    Lean.Name.str `AcornVerif.Intent.StreamPostconditionWindow
+      "v2WireFactory_regimeShiftStream_beatsDeclaredWindowStopping_one",
+    `Acorn.V2.Agent.v2WireFactory),
+  (`AcornVerif.Intent.StreamPostconditionWindow,
+    Lean.Name.str `AcornVerif.Intent.StreamPostconditionWindow
+      "v2WireFactory_regimeShiftStream_beatsPerceptWindowStopping",
+    `Acorn.V2.Agent.v2WireFactory),
+  (`AcornVerif.Intent.StreamPostconditionWindow,
+    `AcornVerif.Intent.StreamPostconditionWindow.v2WireFactory_regimeShiftStream_sharp_window2,
+    `Acorn.V2.Agent.v2WireFactory),
+  (`AcornVerif.Intent.StreamPostconditionWindow,
+    Lean.Name.str `AcornVerif.Intent.StreamPostconditionWindow
+      "v2WireFactory_tenDoorStream_beatsPerceptWindowStopping",
+    `Acorn.V2.Agent.v2WireFactory),
+  (`AcornVerif.Intent.StreamPostconditionWindow,
+    Lean.Name.str `AcornVerif.Intent.StreamPostconditionWindow
+      "v2WireFactory_tenDoorStream_beatsWindowedStopping_zero",
+    `Acorn.V2.Agent.v2WireFactory),
+  (`AcornVerif.Intent.StreamPostconditionWindow,
+    Lean.Name.str `AcornVerif.Intent.StreamPostconditionWindow
+      "v2WireFactory_tenDoorStream_beatsDeclaredWindowStopping_zero",
+    `Acorn.V2.Agent.v2WireFactory),
+  (`AcornVerif.Intent.StreamPostconditionWindow,
+    `AcornVerif.Intent.StreamPostconditionWindow.v2WireFactory_tenDoorStream_sharp_window1,
+    `Acorn.V2.Agent.v2WireFactory),
+  (`AcornVerif.Intent.StreamPostconditionWindow,
+    `AcornVerif.Intent.StreamPostconditionWindow.v2WireFactory_streamTrials_windowFreezing_summary,
+    `Acorn.V2.Agent.v2WireFactory)
 ]
 
 end AcornOwnership.Verif
