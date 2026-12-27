@@ -4,7 +4,6 @@ public import AcornVerif.Or2Work
 public import AcornVerif.PortableLnWideError
 public import AcornVerif.V2.DiagonalRtu
 public import AcornAgentV2.State
-public import AcornContractsVerif.OnceOnly
 
 public section
 
@@ -12,7 +11,7 @@ namespace AcornVerif.Or2Contracts
 
 open Acorn Acorn.Checkpoint Acorn.Poly Acorn.Wire Acorn.R2A2Cap Acorn.Or2
 open AcornVerif.CurrentFloat AcornVerif.CurrentOrder AcornVerif.CurrentArithmetic
-open AcornVerif.CurrentRounding AcornVerif.OnceOnly
+open AcornVerif.CurrentRounding
 
 theorem or2Envelope_exact (w : WireInterface) :
     (∀ s : { s : Or2State // Or2WellFormed w s },
@@ -123,88 +122,6 @@ theorem or2SchemaTag_disjoint :
     (or2SchemaTag :: Acorn.Cslu.csluSchemaTag :: Acorn.R2A2Cap.r2a2CapSchemaTag ::
       Acorn.V2.Agent.allActiveSchemaTags).Nodup := by
   refine ⟨rfl, by decide, by decide, by decide, by decide, by decide, by decide⟩
-
-structure Or2Learned where
-  baseE0 : Binary64
-  baseB0 : Array Binary32
-  baseBs : Array Binary32
-  chans : Array Or2ChanInfo
-  chMap : Array UInt16
-  chCellTag : Array UInt32
-  chCellGen : Array UInt32
-  chCellLru : Array UInt64
-  chCellMu0 : Array Binary32
-  chCellMus : Array Binary32
-  pairs : Array Or2PairSlot
-  prCellTag : Array UInt32
-  prCellGen : Array UInt32
-  prCellLru : Array UInt64
-  prCellMu : Array Binary32
-  allocKey : Array UInt64
-  allocOcc : Array Bool
-  allocLru : Array UInt64
-  wAlloc : Array Binary32
-  betaAlloc : Array Binary32
-  vAlloc : Array Binary32
-
-structure Or2Credit where
-  hAlloc : Array Binary32
-
-structure Or2Auxiliary where
-  stepIdx : UInt64
-  hasBaseE0 : Bool
-  nChans : UInt16
-  admittedChans : Array UInt16
-  pairCursor : UInt64
-  pairSeed : UInt64
-  admittedPairs : Array UInt16
-  diagAllocEvictions : UInt64
-
-@[expose] def or2MemoryPartition : MemoryPartition Or2State where
-  Learned := Or2Learned
-  Credit := Or2Credit
-  Pending := Or2PrevCache
-  Auxiliary := Or2Auxiliary
-  learned s :=
-    { baseE0 := s.base.baseE0
-      baseB0 := s.base.baseB0
-      baseBs := s.base.baseBs
-      chans := s.chan.chans
-      chMap := s.chan.chMap
-      chCellTag := s.chan.chCellTag
-      chCellGen := s.chan.chCellGen
-      chCellLru := s.chan.chCellLru
-      chCellMu0 := s.chan.chCellMu0
-      chCellMus := s.chan.chCellMus
-      pairs := s.pair.pairs
-      prCellTag := s.pair.prCellTag
-      prCellGen := s.pair.prCellGen
-      prCellLru := s.pair.prCellLru
-      prCellMu := s.pair.prCellMu
-      allocKey := s.alloc.allocKey
-      allocOcc := s.alloc.allocOcc
-      allocLru := s.alloc.allocLru
-      wAlloc := s.alloc.wAlloc
-      betaAlloc := s.alloc.betaAlloc
-      vAlloc := s.alloc.vAlloc }
-  credit s := { hAlloc := s.alloc.hAlloc }
-  pending s := s.prev
-  auxiliary s :=
-    { stepIdx := s.base.stepIdx
-      hasBaseE0 := s.base.hasBaseE0
-      nChans := s.chan.nChans
-      admittedChans := s.chan.admittedChans
-      pairCursor := s.pair.pairCursor
-      pairSeed := s.pair.pairSeed
-      admittedPairs := s.pair.admittedPairs
-      diagAllocEvictions := s.alloc.diagAllocEvictions }
-  sealed := by
-    rintro ⟨⟨si1, be1, hb1, b01, bs1⟩, ⟨ch1, cm1, nc1, ct1, cg1, cl1, cm01, cms1, ac1⟩,
-      ⟨pr1, pt1, pg1, pl1, pm1, pc1, ps1, ap1⟩, ⟨ak1, ao1, al1, wa1, ba1, ha1, va1, de1⟩, pv1⟩
-      ⟨⟨si2, be2, hb2, b02, bs2⟩, ⟨ch2, cm2, nc2, ct2, cg2, cl2, cm02, cms2, ac2⟩,
-      ⟨pr2, pt2, pg2, pl2, pm2, pc2, ps2, ap2⟩, ⟨ak2, ao2, al2, wa2, ba2, ha2, va2, de2⟩, pv2⟩
-      hL hC hP hA
-    cases hL; cases hC; cases hP; cases hA; rfl
 
 theorem Or2_onceOnlyNoReplay (w : WireInterface) :
     (∀ s : { s : Or2State // Or2WellFormed w s },
@@ -590,119 +507,744 @@ private theorem flushSub32_eq_self_of_not_less_normMin (x : Binary32) (hFin : x.
     simp only [hNotLtBits, ↓reduceIte]
   exact ⟨hFlush, by rw [hFlush]; exact hPos, by rw [hFlush]; exact ne_of_gt hPos⟩
 
-private theorem bonferroni_n64_guards (nTests : Nat) (hHi : nTests ≤ or2MaxPairTests) :
-    let n64 := Binary64.ofUInt64 (UInt64.ofNat (max 2 nTests))
-    n64.Finite ∧
-    or2S1Min64.less n64 = true ∧
-    PortableTrig.one64.less n64 = true ∧
-    (PortableTrig.lnWide64 n64).Finite := by
+private theorem or2Two64_finite : PortableTrig.two64.Finite := by decide
+
+private theorem or2Two64_numerical : numerical64 PortableTrig.two64 = 2 := by
+  have hEq : PortableTrig.two64 = Binary64.ofUInt64 2 := by decide
+  rw [hEq, numerical64_ofUInt64 2 (by decide)]
+  rfl
+
+private theorem or2Quarter64_finite : (⟨0x3fd0000000000000⟩ : Binary64).Finite := by decide
+
+private theorem or2Quarter64_numerical :
+    numerical64 (⟨0x3fd0000000000000⟩ : Binary64) = 1 / 4 := by
+  have hDef : numerical64 (⟨0x3fd0000000000000⟩ : Binary64) =
+      1 * (4503599627370496 : ℚ) * (2 : ℚ) ^ (-54 : Int) := rfl
+  rw [hDef]; norm_num
+
+private theorem or2Binary64_finite_not_nan (x : Binary64) (hFin : x.Finite) :
+    x.isNaN = false := by
+  unfold Binary64.Finite Binary64.magnitude at hFin
+  unfold Binary64.isNaN
+  have hC : (0x7ff0000000000000 : UInt64).toNat = 0x7ff0000000000000 := rfl
+  exact decide_eq_false (by rw [gt_iff_lt, UInt64.lt_iff_toNat_lt, hC]; omega)
+
+private theorem binary64_exp_eq_mag_div (x : Binary64) :
+    ((x.bits >>> 52) &&& 0x7ff).toNat = x.magnitude / 2 ^ 52 := by
+  change ((x.bits >>> 52) &&& 0x7ff).toNat = (x.bits.toNat &&& 0x7fffffffffffffff) / 2 ^ 52
+  rw [UInt64.toNat_and, UInt64.toNat_shiftRight, show (52 : UInt64).toNat % 64 = 52 from rfl,
+    Nat.shiftRight_eq_div_pow, show (0x7ff : UInt64).toNat = 2 ^ 11 - 1 from rfl,
+    show (0x7fffffffffffffff : Nat) = 2 ^ 63 - 1 from rfl, Nat.and_two_pow_sub_one_eq_mod,
+    Nat.and_two_pow_sub_one_eq_mod]
+  have hLt64 := x.bits.toNat_lt
+  omega
+
+private theorem binary64_exp_ge_of_ge_quarter {x : Binary64} (hFin : x.Finite)
+    (hGe : (1 / 4 : ℚ) ≤ numerical64 x) :
+    0x3fd ≤ ((x.bits >>> 52) &&& 0x7ff).toNat := by
+  have hOrd := numerical64_order ⟨0x3fd0000000000000⟩ x or2Quarter64_finite hFin
+  rw [or2Quarter64_numerical] at hOrd
+  have hKey : Binary64.key ⟨0x3fd0000000000000⟩ ≤ Binary64.key x := hOrd.mp hGe
+  unfold Binary64.key at hKey
+  have hQNeg : ((0x3fd0000000000000 : UInt64) &&& 0x8000000000000000 != 0) = false := by decide
+  have hQMag : (⟨0x3fd0000000000000⟩ : Binary64).magnitude = 0x3fd0000000000000 := rfl
+  simp only [hQNeg, hQMag, Bool.false_eq_true, ↓reduceIte] at hKey
+  have hXNotNeg : (x.bits &&& 0x8000000000000000 != 0) = false := by
+    by_cases hN : (x.bits &&& 0x8000000000000000 != 0) = true
+    · simp only [hN, ↓reduceIte] at hKey
+      have hNegLe : -(Int.ofNat x.magnitude) ≤ 0 := by omega
+      have hPos : (0 : Int) < Int.ofNat 0x3fd0000000000000 := by decide
+      omega
+    · exact Bool.eq_false_iff.mpr hN
+  simp only [hXNotNeg, Bool.false_eq_true, ↓reduceIte] at hKey
+  have hMagGe : 0x3fd0000000000000 ≤ x.magnitude := Int.ofNat_le.mp hKey
+  rw [binary64_exp_eq_mag_div]
+  omega
+
+private theorem bonferroniThreshold64_finite_and_pos (nTests : Nat)
+    (hHi : nTests ≤ or2MaxPairTests) :
+    (bonferroniThreshold64 nTests).Finite ∧ 0 < numerical64 (bonferroniThreshold64 nTests) := by
   let nSafe := max 2 nTests
+  let w64 := UInt64.ofNat nSafe
+  let n64 := Binary64.ofUInt64 w64
   have hnLo : 2 ≤ nSafe := Nat.le_max_left 2 nTests
   have hnHi : nSafe ≤ or2MaxPairTests := by
     dsimp only [nSafe]; unfold or2MaxPairTests at hHi ⊢; omega
-  let w64 := UInt64.ofNat nSafe
   have hwNat : w64.toNat = nSafe := by
     dsimp only [w64]; rw [UInt64.toNat_ofNat']; unfold or2MaxPairTests at hnHi; omega
   have hwBound : w64.toNat < 2 ^ 53 := by unfold or2MaxPairTests at hnHi; omega
-  have hBits : (Binary64.ofUInt64 w64).bits.toNat < 0x7ff0000000000000 :=
-    ofUInt64_word_bound w64 hwBound
-  have hFin : (Binary64.ofUInt64 w64).Finite := by
-    change (Binary64.ofUInt64 w64).bits.toNat &&& 0x7fffffffffffffff < 0x7ff0000000000000
-    have hLe : (Binary64.ofUInt64 w64).bits.toNat &&& 0x7fffffffffffffff ≤
-        (Binary64.ofUInt64 w64).bits.toNat := Nat.and_le_left
+  have hBits : n64.bits.toNat < 0x7ff0000000000000 := ofUInt64_word_bound w64 hwBound
+  have hFin : n64.Finite := by
+    change n64.bits.toNat &&& 0x7fffffffffffffff < 0x7ff0000000000000
+    have hLe : n64.bits.toNat &&& 0x7fffffffffffffff ≤ n64.bits.toNat := Nat.and_le_left
     omega
-  have hNum : numerical64 (Binary64.ofUInt64 w64) = (nSafe : ℚ) := by
+  have hNum : numerical64 n64 = (nSafe : ℚ) := by
     rw [numerical64_ofUInt64 w64 hwBound, hwNat]
-  have hOneLt : numerical64 PortableTrig.one64 < numerical64 (Binary64.ofUInt64 w64) := by
-    rw [hNum, one64_numerical]
-    have h2 : (2 : ℚ) ≤ (nSafe : ℚ) := by exact_mod_cast hnLo
+  have hNGe2Q : (2 : ℚ) ≤ numerical64 n64 := by
+    rw [hNum]; exact_mod_cast hnLo
+  have hPos : 0 < numerical64 n64 := by linarith
+  have hExpGe : 0x3fd ≤ ((n64.bits >>> 52) &&& 0x7ff).toNat :=
+    binary64_exp_ge_of_ge_quarter hFin (by linarith)
+  have hNorm : (((n64.bits >>> 52) &&& 0x7ff) : UInt64) ≠ 0 := by
+    intro hZ
+    have h0 : ((n64.bits >>> 52) &&& 0x7ff).toNat = 0 := congrArg UInt64.toNat hZ
+    omega
+  have hLn := AcornVerif.PortableLnWideError.lnWide64_normal_rel_error n64 hFin hPos hNorm
+  have hLogLo : (1 / 2 : ℝ) < Real.log (numerical64 n64 : ℝ) := by
+    have hExpHalfLt2 : Real.exp (1 / 2 : ℝ) < 2 := by
+      have hSq : Real.exp (1 / 2 : ℝ) * Real.exp (1 / 2 : ℝ) < 2 * 2 := by
+        rw [← Real.exp_add, show (1 / 2 : ℝ) + 1 / 2 = 1 by norm_num]
+        linarith [Real.exp_one_lt_d9]
+      nlinarith [Real.exp_pos (1 / 2 : ℝ)]
+    have hLog2 : (1 / 2 : ℝ) < Real.log 2 := by
+      rw [← Real.log_exp (1 / 2 : ℝ)]
+      exact Real.log_lt_log (Real.exp_pos _) hExpHalfLt2
+    have h2Le : (2 : ℝ) ≤ (numerical64 n64 : ℝ) := by
+      rw [hNum]; exact_mod_cast hnLo
+    exact lt_of_lt_of_le hLog2 (Real.log_le_log (by norm_num) h2Le)
+  have hLogHi : Real.log (numerical64 n64 : ℝ) < 20 := by
+    have h2LtE : (2 : ℝ) < Real.exp 1 := by
+      have h := Real.add_one_lt_exp (show (1 : ℝ) ≠ 0 by norm_num)
+      linarith
+    have hPowLt : (2 : ℝ) ^ (20 : Nat) < Real.exp 20 := by
+      have h1 : (2 : ℝ) ^ (20 : Nat) < (Real.exp 1) ^ (20 : Nat) :=
+        pow_lt_pow_left₀ h2LtE (by norm_num) (by decide)
+      rwa [← Real.exp_natCast_mul, show ((20 : Nat) : ℝ) * (1 : ℝ) = 20 by norm_num] at h1
+    have hNLe : (numerical64 n64 : ℝ) ≤ 1000000 := by
+      rw [hNum]; unfold or2MaxPairTests at hnHi; exact_mod_cast hnHi
+    have hNLtExp : (numerical64 n64 : ℝ) < Real.exp 20 := by
+      have hM : (1000000 : ℝ) < (2 : ℝ) ^ (20 : Nat) := by norm_num
+      linarith
+    rw [← Real.log_exp 20]
+    exact Real.log_lt_log (by exact_mod_cast hPos) hNLtExp
+  let lnN := PortableTrig.lnWide64 n64
+  have hLnAbs :
+      |(numerical64 lnN : ℝ) - Real.log (numerical64 n64 : ℝ)| ≤ (2 : ℝ) ^ (-38 : Int) * 20 := by
+    have hPosLog : 0 ≤ Real.log (numerical64 n64 : ℝ) := by linarith
+    have hB : |(numerical64 lnN : ℝ) - Real.log (numerical64 n64 : ℝ)| ≤
+        (2 : ℝ) ^ (-38 : Int) * |Real.log (numerical64 n64 : ℝ)| := hLn.2
+    rw [abs_of_nonneg hPosLog] at hB
+    exact hB.trans (mul_le_mul_of_nonneg_left hLogHi.le (by positivity))
+  have hEpsSmall : (2 : ℝ) ^ (-38 : Int) * 20 < 1 / 4 := by norm_num
+  have hLnAbsLt : |(numerical64 lnN : ℝ) - Real.log (numerical64 n64 : ℝ)| < 1 / 4 :=
+    lt_of_le_of_lt hLnAbs hEpsSmall
+  have hLnLoR : (1 / 4 : ℝ) < (numerical64 lnN : ℝ) := by
+    have hL := (abs_sub_lt_iff.mp hLnAbsLt).2
+    linarith [hL, hLogLo]
+  have hLnHiR : (numerical64 lnN : ℝ) < 21 := by
+    have hR := (abs_sub_lt_iff.mp hLnAbsLt).1
+    linarith [hR, hLogHi]
+  have hLnLoQ : (1 / 4 : ℚ) ≤ numerical64 lnN :=
+    Rat.cast_le.mp (show ((1 / 4 : ℚ) : ℝ) ≤ (numerical64 lnN : ℝ) by push_cast; linarith)
+  have hLnHiQ : numerical64 lnN ≤ 21 :=
+    Rat.cast_le.mp (show (numerical64 lnN : ℝ) ≤ ((21 : ℚ) : ℝ) by push_cast; linarith)
+  have hMulEq : or2Mul64 PortableTrig.two64 lnN = PortableTrig.two64.mul lnN := by
+    unfold or2Mul64
+    let ea : UInt64 := (PortableTrig.two64.bits >>> 52) &&& 0x7ff
+    let eb : UInt64 := (lnN.bits >>> 52) &&& 0x7ff
+    have hEa : ea = 1024 := by decide
+    have hEbGe : 0x3fd ≤ eb.toNat := binary64_exp_ge_of_ge_quarter hLn.1 hLnLoQ
+    have hEbLt : eb.toNat < 0x7ff := by
+      have hF : lnN.magnitude < 0x7ff0000000000000 := hLn.1
+      have hMagDecomp : eb.toNat = lnN.magnitude / 2 ^ 52 := binary64_exp_eq_mag_div lnN
+      omega
+    have hEaNe0 : (ea == 0) = false := by rw [hEa]; decide
+    have hEbNe0 : (eb == 0) = false :=
+      beq_false_of_ne (fun h => by have h0 : eb.toNat = 0 := congrArg UInt64.toNat h; omega)
+    have hNotSumLe : ¬ (ea + eb ≤ (1024 : UInt64)) := by
+      rw [hEa, UInt64.le_iff_toNat_le, UInt64.toNat_add]
+      have hC : (1024 : UInt64).toNat = 1024 := rfl
+      rw [hC, Nat.mod_eq_of_lt (by omega)]
+      omega
+    have hSumB : decide (ea + eb ≤ (1024 : UInt64)) = false := decide_eq_false hNotSumLe
+    change (if ((ea == 0 && decide (eb < 0x7ff)) || (eb == 0 && decide (ea < 0x7ff))) then _
+      else if (decide ((0 : UInt64) < ea) && decide (ea < 0x7ff) && decide ((0 : UInt64) < eb) &&
+        decide (eb < 0x7ff) && decide (ea + eb ≤ (1024 : UInt64))) then _ else _) = _
+    simp only [hEaNe0, hEbNe0, hSumB, Bool.false_and, Bool.and_false, Bool.or_self,
+      Bool.false_eq_true, ↓reduceIte]
+  have hProdBound : |numerical64 PortableTrig.two64 * numerical64 lnN| ≤ 65536 := by
+    rw [or2Two64_numerical, abs_of_nonneg (by linarith)]
     linarith
-  have hS1LtOne : numerical64 or2S1Min64 < numerical64 PortableTrig.one64 := by
-    have h := numerical64_less or2S1Min64 PortableTrig.one64 or2S1Min64_finite or2One64_finite
-    have hb : or2S1Min64.less PortableTrig.one64 = true := by decide
-    rw [hb] at h; exact of_decide_eq_true h.symm
-  have hS1Lt : or2S1Min64.less (Binary64.ofUInt64 w64) = true := by
-    rw [numerical64_less or2S1Min64 _ or2S1Min64_finite hFin]
-    exact decide_eq_true (lt_trans hS1LtOne hOneLt)
-  have hOneLtB : PortableTrig.one64.less (Binary64.ofUInt64 w64) = true := by
-    rw [numerical64_less PortableTrig.one64 _ or2One64_finite hFin]
-    exact decide_eq_true hOneLt
-  have hLnFin : (PortableTrig.lnWide64 (Binary64.ofUInt64 w64)).Finite :=
-    AcornVerif.PortableLnWideError.lnWide64_finite_of_s1Min (Binary64.ofUInt64 w64) hFin hS1Lt
-  exact ⟨hFin, hS1Lt, hOneLtB, hLnFin⟩
+  have hTwoLn := binary64_mul_finite_error PortableTrig.two64 lnN or2Two64_finite hLn.1 hProdBound
+  have hTwoLnLoQ : (1 / 4 : ℚ) ≤ numerical64 (PortableTrig.two64.mul lnN) := by
+    have hL := (abs_le.mp hTwoLn.2).1
+    rw [or2Two64_numerical] at hL
+    linarith
+  have hTwoLnHiQ : numerical64 (PortableTrig.two64.mul lnN) ≤ 43 := by
+    have hR := (abs_le.mp hTwoLn.2).2
+    rw [or2Two64_numerical] at hR
+    linarith
+  have hTwoLnPos : 0 < numerical64 (PortableTrig.two64.mul lnN) := by linarith
+  have hTwoLnNotNaN : (PortableTrig.two64.mul lnN).isNaN = false :=
+    or2Binary64_finite_not_nan _ hTwoLn.1
+  have hTwoLnNotNeg : (PortableTrig.two64.mul lnN).less PortableTrig.zero64 = false := by
+    rw [numerical64_less _ PortableTrig.zero64 hTwoLn.1 or2Zero64_fin]
+    have hZ0 : numerical64 PortableTrig.zero64 = 0 := by decide
+    rw [hZ0]
+    exact decide_eq_false (not_lt.mpr hTwoLnPos.le)
+  have hSqrt := AcornVerif.V2.DiagonalRtu.sqrtWide_normal_error (PortableTrig.two64.mul lnN)
+    hTwoLn.1
+    (le_trans (by norm_num : (2 : ℝ) ^ (-200 : Int) ≤ ((1 / 4 : ℚ) : ℝ))
+      (Rat.cast_le.mpr hTwoLnLoQ))
+    (le_trans (Rat.cast_le.mpr hTwoLnHiQ)
+      (by norm_num : ((43 : ℚ) : ℝ) ≤ (2 : ℝ) ^ (200 : Int)))
+  have hBonfEq :
+      bonferroniThreshold64 nTests = PortableTrig.sqrtWide (PortableTrig.two64.mul lnN) := by
+    unfold bonferroniThreshold64
+    change (let lnN' := PortableTrig.lnWide64 n64; let twoLn := or2Mul64 PortableTrig.two64 lnN';
+      if twoLn.isNaN || twoLn.less PortableTrig.zero64 then PortableTrig.zero64
+      else PortableTrig.sqrtWide twoLn) = _
+    dsimp only
+    change (if (or2Mul64 PortableTrig.two64 lnN).isNaN ||
+        (or2Mul64 PortableTrig.two64 lnN).less PortableTrig.zero64 then PortableTrig.zero64
+      else PortableTrig.sqrtWide (or2Mul64 PortableTrig.two64 lnN)) = _
+    rw [hMulEq, hTwoLnNotNaN, hTwoLnNotNeg]
+    rfl
+  rw [hBonfEq]
+  exact ⟨hSqrt.1, hSqrt.2.1⟩
+
+private theorem or2Binary32_abs_lt_pow128 (x : Binary32) (hf : x.Finite) :
+    |numerical32 x| < (2 : ℚ) ^ (128 : Int) := by
+  rw [numerical32_abs_units x hf]
+  have hMagLt : x.magnitude < 255 * 2 ^ 23 := hf
+  let e := x.magnitude / 2 ^ 23
+  let f := x.magnitude % 2 ^ 23
+  have hfLt : f < 2 ^ 23 := Nat.mod_lt _ (Nat.two_pow_pos 23)
+  have hDecomp : x.magnitude = e * 2 ^ 23 + f := by
+    have := Nat.div_add_mod x.magnitude (2 ^ 23); omega
+  have hUnitsLt : fieldUnits 23 x.magnitude < 2 ^ 24 * 2 ^ 253 := by
+    rw [hDecomp, fieldUnits_fields 23 e f hfLt]
+    by_cases he0 : e = 0
+    · rw [ite_eq_left he0]
+      exact Nat.lt_of_lt_of_le hfLt (Nat.le_trans
+        (Nat.pow_le_pow_right (Nat.le_of_lt Nat.one_lt_two) (Nat.le_succ 23))
+        (Nat.le_mul_of_pos_right _ (Nat.two_pow_pos 253)))
+    · rw [ite_eq_right he0]
+      exact Nat.lt_of_lt_of_le (Nat.mul_lt_mul_of_pos_right (by omega : 2 ^ 23 + f < 2 ^ 24)
+        (Nat.two_pow_pos _)) (Nat.mul_le_mul_left _
+        (Nat.pow_le_pow_right (Nat.le_of_lt Nat.one_lt_two) (by omega)))
+  have hUnitsQ : (fieldUnits 23 x.magnitude : ℚ) < (2 : ℚ) ^ (277 : Int) := by
+    have hNat : ((fieldUnits 23 x.magnitude : Nat) : ℚ) < ((2 ^ 24 * 2 ^ 253 : Nat) : ℚ) :=
+      Nat.cast_lt.mpr hUnitsLt
+    rwa [Nat.cast_mul, Nat.cast_pow, Nat.cast_pow, Nat.cast_ofNat,
+      ← zpow_natCast, ← zpow_natCast, ← zpow_add₀ (by norm_num : (2 : ℚ) ≠ 0)] at hNat
+  have hComb : (2 : ℚ) ^ (277 : Int) * (2 : ℚ) ^ (-149 : Int) = (2 : ℚ) ^ (128 : Int) := by
+    rw [← zpow_add₀ (by norm_num : (2 : ℚ) ≠ 0)]; rfl
+  exact lt_of_lt_of_eq (mul_lt_mul_of_pos_right hUnitsQ (by positivity)) hComb
+
+private theorem or2Binary64_fits_of_bound (u : Float.Model.UnpackedFloat) (limit : Int)
+    (hHi : limit ≤ 900) (hNorm : ModelNormalized Float.Model.Format.binary64 u)
+    (hAbs : |unpackedValue u| ≤ (2 : ℚ) ^ (limit + 1)) :
+    ModelFits Float.Model.Format.binary64 u := by
+  have hUFin : u.isFinite = true := model_normalized_finite Float.Model.Format.binary64 u hNorm
+  cases hU : u with
+  | notANumber => rw [hU] at hUFin; cases hUFin
+  | infinity _ => rw [hU] at hUFin; cases hUFin
+  | zero _ => trivial
+  | finite s m e hp =>
+    rw [hU] at hNorm hAbs
+    unfold ModelFits
+    have hExpBound : e ≤ 971 := by
+      by_contra hGt
+      push Not at hGt
+      have hmGe : (2 : Nat) ^ Float.Model.Format.binary64.mantissaBitsWithoutImplicit ≤ m := by
+        rcases hNorm with ⟨_, _, hNormM⟩
+        rcases hNormM with hSubEq | hGe
+        · change e = -1074 at hSubEq; omega
+        · exact hGe
+      have hPow : (2 : ℚ) ^ (52 : Int) ≤ (m : ℚ) := by
+        have hm52 : (2 : Nat) ^ 52 ≤ m := hmGe
+        rw [show (52 : Int) = ((52 : Nat) : Int) from rfl, zpow_natCast]
+        exact_mod_cast hm52
+      have hEPow : (2 : ℚ) ^ (972 : Int) ≤ (2 : ℚ) ^ e :=
+        zpow_le_zpow_right₀ (by norm_num : (1 : ℚ) ≤ 2) (by omega)
+      have hAbsVal : |unpackedValue (Float.Model.UnpackedFloat.finite s m e hp)| =
+          (m : ℚ) * (2 : ℚ) ^ e := model_finite_abs s m e hp
+      have hValGe : (2 : ℚ) ^ (1024 : Int) ≤
+          |unpackedValue (Float.Model.UnpackedFloat.finite s m e hp)| := by
+        rw [hAbsVal]
+        have hMul := mul_le_mul hPow hEPow (by positivity) (by positivity)
+        have hComb : (2 : ℚ) ^ (52 : Int) * (2 : ℚ) ^ (972 : Int) = (2 : ℚ) ^ (1024 : Int) := by
+          rw [← zpow_add₀ (by norm_num : (2 : ℚ) ≠ 0)]; rfl
+        exact hComb.symm.le.trans hMul
+      have hLimLt : (2 : ℚ) ^ (limit + 1) < (2 : ℚ) ^ (1024 : Int) :=
+        zpow_lt_zpow_right₀ (by norm_num : (1 : ℚ) < 2) (by omega)
+      linarith
+    change (e + 1023 + 52).toNat + 1 < 2 ^ 11
+    omega
+
+private theorem or2Binary64_mul_finite_of_bound (a b : Binary64) (ha : a.Finite) (hb : b.Finite)
+    (limit : Int) (hLo : 0 ≤ limit) (hHi : limit ≤ 900)
+    (hBound : |numerical64 a * numerical64 b| ≤ (2 : ℚ) ^ limit) :
+    (a.mul b).Finite ∧
+      |numerical64 (a.mul b) - numerical64 a * numerical64 b| ≤ (2 : ℚ) ^ limit := by
+  have hLocal := model_mul_dyadic_local Float.Model.Format.binary64 (decoded64 a) (decoded64 b)
+    (canonical64 a ha).2.1 (canonical64 b hb).2.1 limit hBound
+  have hErrLe : |unpackedValue (Float.Model.UnpackedFloat.mul Float.Model.Format.binary64
+      (decoded64 a) (decoded64 b)) - numerical64 a * numerical64 b| ≤ (2 : ℚ) ^ limit := by
+    have hP : (2 : ℚ) ^ max (limit + 1 - (52 + 1)) (-1074) ≤ (2 : ℚ) ^ limit :=
+      zpow_le_zpow_right₀ (by norm_num : (1 : ℚ) ≤ 2) (by omega)
+    have hHalf : (2 : ℚ) ^ max (limit + 1 - (52 + 1)) (-1074) / 2 ≤ (2 : ℚ) ^ limit :=
+      (half_le_self (by positivity)).trans hP
+    exact hLocal.2.trans hHalf
+  have hAbsU : |unpackedValue (Float.Model.UnpackedFloat.mul Float.Model.Format.binary64
+      (decoded64 a) (decoded64 b))| ≤ (2 : ℚ) ^ (limit + 1) := by
+    have ht := abs_add_le (unpackedValue (Float.Model.UnpackedFloat.mul Float.Model.Format.binary64
+      (decoded64 a) (decoded64 b)) - numerical64 a * numerical64 b) (numerical64 a * numerical64 b)
+    rw [sub_add_cancel] at ht
+    have hPow2 : (2 : ℚ) ^ limit + (2 : ℚ) ^ limit = (2 : ℚ) ^ (limit + 1) := by
+      rw [zpow_add₀ (by norm_num : (2 : ℚ) ≠ 0), zpow_one]; ring
+    linarith
+  have hFits := or2Binary64_fits_of_bound _ limit hHi hLocal.1 hAbsU
+  have hDec := model_mul64_decoded a b ha hb hLocal.1 hFits
+  exact ⟨(model_decoded64_finite _).mp (hDec ▸ model_normalized_finite _ _ hLocal.1),
+    by change |unpackedValue (decoded64 (a.mul b)) - _| ≤ _; rw [hDec]; exact hErrLe⟩
+
+private theorem or2Binary64_add_finite_of_bound (a b : Binary64) (ha : a.Finite) (hb : b.Finite)
+    (limit : Int) (hLo : 0 ≤ limit) (hHi : limit ≤ 900)
+    (hBound : |numerical64 a + numerical64 b| ≤ (2 : ℚ) ^ limit) :
+    (a.add b).Finite ∧
+      |numerical64 (a.add b) - (numerical64 a + numerical64 b)| ≤ (2 : ℚ) ^ limit := by
+  have hLocal := model_add_dyadic_local Float.Model.Format.binary64 (decoded64 a) (decoded64 b)
+    (canonical64 a ha).2.1 (canonical64 b hb).2.1 limit hBound
+  have hErrLe : |unpackedValue (Float.Model.UnpackedFloat.add Float.Model.Format.binary64
+      (decoded64 a) (decoded64 b)) - (numerical64 a + numerical64 b)| ≤ (2 : ℚ) ^ limit := by
+    have hP : (2 : ℚ) ^ max (limit + 1 - (52 + 1)) (-1074) ≤ (2 : ℚ) ^ limit :=
+      zpow_le_zpow_right₀ (by norm_num : (1 : ℚ) ≤ 2) (by omega)
+    have hHalf : (2 : ℚ) ^ max (limit + 1 - (52 + 1)) (-1074) / 2 ≤ (2 : ℚ) ^ limit :=
+      (half_le_self (by positivity)).trans hP
+    exact hLocal.2.trans hHalf
+  have hAbsU : |unpackedValue (Float.Model.UnpackedFloat.add Float.Model.Format.binary64
+      (decoded64 a) (decoded64 b))| ≤ (2 : ℚ) ^ (limit + 1) := by
+    have ht := abs_add_le (unpackedValue (Float.Model.UnpackedFloat.add Float.Model.Format.binary64
+      (decoded64 a) (decoded64 b)) - (numerical64 a + numerical64 b))
+      (numerical64 a + numerical64 b)
+    rw [sub_add_cancel] at ht
+    have hPow2 : (2 : ℚ) ^ limit + (2 : ℚ) ^ limit = (2 : ℚ) ^ (limit + 1) := by
+      rw [zpow_add₀ (by norm_num : (2 : ℚ) ≠ 0), zpow_one]; ring
+    linarith
+  have hFits := or2Binary64_fits_of_bound _ limit hHi hLocal.1 hAbsU
+  have hDec := model_add64_decoded a b ha hb hLocal.1 hFits
+  exact ⟨(model_decoded64_finite _).mp (hDec ▸ model_normalized_finite _ _ hLocal.1),
+    by change |unpackedValue (decoded64 (a.add b)) - _| ≤ _; rw [hDec]; exact hErrLe⟩
+
+private theorem roundNearestEven_one64 :
+    roundNearestEven Float.Model.Format.binary64 (1 : ℝ) = 1 := by
+  have hZ : PortableTrig.zero64.add PortableTrig.one64 = PortableTrig.one64 := by decide
+  have hAdd := binary64_add_roundNearestEven PortableTrig.zero64 PortableTrig.one64
+    or2Zero64_fin or2One64_finite (hZ ▸ or2One64_finite)
+  have hZ0 : numerical64 PortableTrig.zero64 = 0 := by decide
+  rw [hZ, hZ0, one64_numerical] at hAdd
+  simpa using hAdd.symm
+
+private theorem roundNearestEven_zero64 :
+    roundNearestEven Float.Model.Format.binary64 (0 : ℝ) = 0 := by
+  have hZ : PortableTrig.zero64.add PortableTrig.zero64 = PortableTrig.zero64 := by decide
+  have hAdd := binary64_add_roundNearestEven PortableTrig.zero64 PortableTrig.zero64
+    or2Zero64_fin or2Zero64_fin (hZ ▸ or2Zero64_fin)
+  have hZ0 : numerical64 PortableTrig.zero64 = 0 := by decide
+  rw [hZ, hZ0] at hAdd
+  simpa using hAdd.symm
+
+private theorem computeSNorm_finite_ge_one (scalCount bOff : Nat) (hScal : scalCount ≤ sMax)
+    (baseBs prevScal : Array Binary32) (b0Val : Binary32)
+    (hPrev : Or2ArrayAll Binary32.Finite prevScal) :
+    let sh := (computeSNormAndHatY0Costed scalCount bOff baseBs prevScal b0Val).val
+    sh.sNorm64.Finite ∧ 1 ≤ numerical64 sh.sNorm64 := by
+  suffices hInv :
+      let sh := (computeSNormAndHatY0Costed scalCount bOff baseBs prevScal b0Val).val
+      sh.sNorm64.Finite ∧ 1 ≤ numerical64 sh.sNorm64 ∧
+        numerical64 sh.sNorm64 ≤ (2 : ℚ) ^ (260 + 2 * scalCount : Int) by
+    exact ⟨hInv.1, hInv.2.1⟩
+  unfold computeSNormAndHatY0Costed
+  refine or2FoldNatCosted_inv
+    (fun i (acc : SNormHatAcc) =>
+      acc.sNorm64.Finite ∧ 1 ≤ numerical64 acc.sNorm64 ∧
+        numerical64 acc.sNorm64 ≤ (2 : ℚ) ^ (260 + 2 * i : Int))
+    scalCount
+    { sNorm64 := PortableTrig.one64, hatY0 := or2Widen b0Val, oldBs := Array.mkEmpty scalCount }
+    _
+    ⟨or2One64_finite, by rw [one64_numerical], by
+      rw [one64_numerical]; exact one_le_zpow₀ (by norm_num : (1 : ℚ) ≤ 2) (by omega)⟩ ?_
+  intro j acc hj ⟨hSFin, hSGe1, hSLe⟩
+  rcases acc with ⟨sNorm64, hatY0, oldBs⟩
+  rw [CostedWith.op_val]
+  dsimp only at hSFin hSGe1 hSLe ⊢
+  by_cases hZero : (getB32 prevScal j == Binary32.zero) = true
+  · simp only [hZero, ↓reduceIte]
+    exact ⟨hSFin, hSGe1,
+      hSLe.trans (zpow_le_zpow_right₀ (by norm_num : (1 : ℚ) ≤ 2) (by omega))⟩
+  · simp only [hZero, Bool.false_eq_true, ↓reduceIte]
+    have hSjFin : (getB32 prevScal j).Finite := by
+      unfold getB32
+      split
+      · exact hPrev j ‹_›
+      · exact or2Zero32_fin
+    have hFlushFin : (flushSub32 (getB32 prevScal j)).Finite := flushSub32_finite hSjFin
+    have hWFin : (or2Widen (getB32 prevScal j)).Finite :=
+      Conversion.widen_finite _ hFlushFin
+    have hWVal : numerical64 (or2Widen (getB32 prevScal j)) =
+        numerical32 (flushSub32 (getB32 prevScal j)) :=
+      numerical_widen_exact _ hFlushFin
+    have hWAbs : |numerical64 (or2Widen (getB32 prevScal j))| < (2 : ℚ) ^ (128 : Int) := by
+      rw [hWVal]; exact or2Binary32_abs_lt_pow128 _ hFlushFin
+    have hSqProd : |numerical64 (or2Widen (getB32 prevScal j)) *
+        numerical64 (or2Widen (getB32 prevScal j))| ≤ (2 : ℚ) ^ (256 : Int) := by
+      rw [abs_mul]
+      have hM := mul_le_mul hWAbs.le hWAbs.le (abs_nonneg _) (by positivity)
+      have hC : (2 : ℚ) ^ (128 : Int) * (2 : ℚ) ^ (128 : Int) = (2 : ℚ) ^ (256 : Int) := by
+        rw [← zpow_add₀ (by norm_num : (2 : ℚ) ≠ 0)]; rfl
+      exact hM.trans hC.le
+    have hSqCases :
+        or2Mul64 (or2Widen (getB32 prevScal j)) (or2Widen (getB32 prevScal j)) =
+          PortableTrig.zero64 ∨
+        or2Mul64 (or2Widen (getB32 prevScal j)) (or2Widen (getB32 prevScal j)) =
+          (or2Widen (getB32 prevScal j)).mul (or2Widen (getB32 prevScal j)) := by
+      have hGen :
+          ∀ x y : Binary64, or2Mul64 x y = PortableTrig.zero64 ∨ or2Mul64 x y = x.mul y := by
+        intro x y
+        unfold or2Mul64
+        dsimp only
+        exact
+          if h1 : _ then Or.inl (ite_eq_left h1)
+          else if h2 : _ then Or.inl (by rw [ite_eq_right h1, ite_eq_left h2])
+          else Or.inr (by rw [ite_eq_right h1, ite_eq_right h2])
+      exact hGen _ _
+    have hSqProps :
+        (or2Mul64 (or2Widen (getB32 prevScal j)) (or2Widen (getB32 prevScal j))).Finite ∧
+        0 ≤ numerical64 (or2Mul64 (or2Widen (getB32 prevScal j)) (or2Widen (getB32 prevScal j))) ∧
+        numerical64 (or2Mul64 (or2Widen (getB32 prevScal j)) (or2Widen (getB32 prevScal j))) ≤
+          (2 : ℚ) ^ (257 : Int) := by
+      rcases hSqCases with hZ | hM0
+      · rw [hZ]
+        refine ⟨or2Zero64_fin, by decide, by
+          have h0 : numerical64 PortableTrig.zero64 = 0 := by decide
+          rw [h0]; positivity⟩
+      · rw [hM0]
+        have hM := or2Binary64_mul_finite_of_bound _ _ hWFin hWFin 256
+          (by omega) (by omega) hSqProd
+        have hSqRne := binary64_mul_roundNearestEven _ _ hWFin hWFin hM.1
+        have hSqNnR : (0 : ℝ) ≤ (numerical64 ((or2Widen (getB32 prevScal j)).mul
+            (or2Widen (getB32 prevScal j))) : ℝ) := by
+          rw [hSqRne, ← roundNearestEven_zero64]
+          exact roundNearestEven_mono Float.Model.Format.binary64 (mul_self_nonneg _)
+        have hSqNn : 0 ≤ numerical64 ((or2Widen (getB32 prevScal j)).mul
+            (or2Widen (getB32 prevScal j))) := by exact_mod_cast hSqNnR
+        have hSqLe : numerical64 ((or2Widen (getB32 prevScal j)).mul
+            (or2Widen (getB32 prevScal j))) ≤ (2 : ℚ) ^ (257 : Int) := by
+          have hU := (abs_le.mp hM.2).2
+          have hP : numerical64 (or2Widen (getB32 prevScal j)) *
+              numerical64 (or2Widen (getB32 prevScal j)) ≤ (2 : ℚ) ^ (256 : Int) :=
+            (le_abs_self _).trans hSqProd
+          have hC :
+              (2 : ℚ) ^ (256 : Int) + (2 : ℚ) ^ (256 : Int) = (2 : ℚ) ^ (257 : Int) := by
+            rw [show (257 : Int) = 256 + 1 from rfl,
+              zpow_add₀ (by norm_num : (2 : ℚ) ≠ 0), zpow_one]
+            ring
+          exact (by linarith [hU, hP] :
+            numerical64 ((or2Widen (getB32 prevScal j)).mul (or2Widen (getB32 prevScal j))) ≤
+              (2 : ℚ) ^ (256 : Int) + (2 : ℚ) ^ (256 : Int)).trans hC.le
+        exact ⟨hM.1, hSqNn, hSqLe⟩
+    have hLim : (260 : Int) + 2 * (j : Int) + 1 ≤ 900 := by unfold sMax at hScal; omega
+    have hSumBound : |numerical64 sNorm64 +
+        numerical64 (or2Mul64 (or2Widen (getB32 prevScal j)) (or2Widen (getB32 prevScal j)))| ≤
+        (2 : ℚ) ^ (260 + 2 * (j : Int) + 1 : Int) := by
+      rw [abs_of_nonneg (by linarith [hSGe1, hSqProps.2.1])]
+      have hSqSmall : (2 : ℚ) ^ (257 : Int) ≤ (2 : ℚ) ^ (260 + 2 * (j : Int) : Int) :=
+        zpow_le_zpow_right₀ (by norm_num : (1 : ℚ) ≤ 2) (by omega)
+      have hC : (2 : ℚ) ^ (260 + 2 * (j : Int) : Int) + (2 : ℚ) ^ (260 + 2 * (j : Int) : Int) =
+          (2 : ℚ) ^ (260 + 2 * (j : Int) + 1 : Int) := by
+        rw [zpow_add₀ (by norm_num : (2 : ℚ) ≠ 0) (260 + 2 * (j : Int)) 1, zpow_one]; ring
+      linarith [hSLe, hSqProps.2.2]
+    have hAdd := or2Binary64_add_finite_of_bound sNorm64 _ hSFin hSqProps.1
+      (260 + 2 * (j : Int) + 1) (by omega) hLim hSumBound
+    have hAddRne := binary64_add_roundNearestEven sNorm64 _ hSFin hSqProps.1 hAdd.1
+    have hAddGe1R : (1 : ℝ) ≤ (numerical64 (sNorm64.add
+        (or2Mul64 (or2Widen (getB32 prevScal j)) (or2Widen (getB32 prevScal j)))) : ℝ) := by
+      rw [hAddRne, ← roundNearestEven_one64]
+      have h1R : (1 : ℝ) ≤ (numerical64 sNorm64 : ℝ) := by exact_mod_cast hSGe1
+      have h0R : (0 : ℝ) ≤ (numerical64 (or2Mul64 (or2Widen (getB32 prevScal j))
+          (or2Widen (getB32 prevScal j))) : ℝ) := by exact_mod_cast hSqProps.2.1
+      exact roundNearestEven_mono Float.Model.Format.binary64 (by linarith)
+    have hAddLe : numerical64 (sNorm64.add
+        (or2Mul64 (or2Widen (getB32 prevScal j)) (or2Widen (getB32 prevScal j)))) ≤
+        (2 : ℚ) ^ (260 + 2 * ((j + 1 : Nat) : Int) : Int) := by
+      have hU := (abs_le.mp hAdd.2).2
+      have hSumLe : numerical64 sNorm64 +
+          numerical64 (or2Mul64 (or2Widen (getB32 prevScal j)) (or2Widen (getB32 prevScal j))) ≤
+          (2 : ℚ) ^ (260 + 2 * (j : Int) + 1 : Int) :=
+        (le_abs_self _).trans hSumBound
+      have hC :
+          (2 : ℚ) ^ (260 + 2 * (j : Int) + 1 : Int) + (2 : ℚ) ^ (260 + 2 * (j : Int) + 1 : Int) =
+          (2 : ℚ) ^ (260 + 2 * ((j + 1 : Nat) : Int) : Int) := by
+        have hEqE : (260 + 2 * ((j + 1 : Nat) : Int) : Int) = (260 + 2 * (j : Int) + 1) + 1 := by
+          omega
+        rw [hEqE, zpow_add₀ (by norm_num : (2 : ℚ) ≠ 0) (260 + 2 * (j : Int) + 1) 1, zpow_one]
+        ring
+      linarith
+    exact ⟨hAdd.1, by exact_mod_cast hAddGe1R, hAddLe⟩
+
+private theorem or2ZVarEps64_ge_pow_neg200 :
+    (2 : ℝ) ^ (-200 : Int) ≤ (numerical64 or2ZVarEps64 : ℝ) := by
+  have hP200Fin : (⟨0x3370000000000000⟩ : Binary64).Finite := by decide
+  have hP200Val : numerical64 (⟨0x3370000000000000⟩ : Binary64) = (2 : ℚ) ^ (-200 : Int) := by
+    have hDef : numerical64 (⟨0x3370000000000000⟩ : Binary64) =
+        1 * (4503599627370496 : ℚ) * (2 : ℚ) ^ (-252 : Int) := rfl
+    rw [hDef, one_mul, show (4503599627370496 : ℚ) = (2 : ℚ) ^ (52 : Int) by norm_num,
+      ← zpow_add₀ (by norm_num : (2 : ℚ) ≠ 0)]
+    rfl
+  have hLtB : (⟨0x3370000000000000⟩ : Binary64).less or2ZVarEps64 = true := by decide
+  have hLtQ : (2 : ℚ) ^ (-200 : Int) < numerical64 or2ZVarEps64 := by
+    rw [← hP200Val]
+    have h := numerical64_less ⟨0x3370000000000000⟩ or2ZVarEps64 hP200Fin or2ZVarEps64_finite
+    rw [hLtB] at h
+    exact of_decide_eq_true h.symm
+  have hLeR : (((2 : ℚ) ^ (-200 : Int) : ℚ) : ℝ) ≤ (numerical64 or2ZVarEps64 : ℝ) :=
+    Rat.cast_le.mpr hLtQ.le
+  simpa using hLeR
 
 theorem Or2_zeroFlags_domainGuards :
     (∀ (nTests : Nat), nTests ≤ or2MaxPairTests →
-      let n64 := Binary64.ofUInt64 (UInt64.ofNat (max 2 nTests))
-      n64.Finite ∧ or2S1Min64.less n64 = true ∧ PortableTrig.one64.less n64 = true ∧
-      (PortableTrig.lnWide64 n64).Finite) ∧
-    (∀ (shSNorm : Binary64), shSNorm.Finite →
-      let sNormSafe := if PortableTrig.one64.less shSNorm then shSNorm else PortableTrig.one64
-      sNormSafe.Finite ∧ 1 ≤ numerical64 sNormSafe ∧ numerical64 sNormSafe ≠ 0) ∧
-    (∀ (baseE0' : Binary64), Nonneg64 baseE0' →
-      let e0Scale := or2Add64 baseE0' or2ZVarEps64
-      e0Scale.Finite ∧ numerical64 or2ZVarEps64 ≤ numerical64 e0Scale ∧ numerical64 e0Scale ≠ 0) ∧
-    (∀ (s1' : Binary64), s1'.Finite → or2S1Min64.less s1' = true →
-      0 < numerical64 s1' ∧ numerical64 s1' ≠ 0) ∧
-    (∀ (hatS2 w2' : Binary64), Nonneg64 (or2Mul64 hatS2 w2') →
-      let varTerm := or2Add64 (or2Mul64 hatS2 w2') or2ZVarEps64
-      varTerm.Finite ∧ numerical64 or2ZVarEps64 ≤ numerical64 varTerm ∧ 0 < numerical64 varTerm) ∧
-    (∀ (denom : Binary64), denom.Finite → PortableTrig.zero64.less denom = true →
-      0 < numerical64 denom ∧ numerical64 denom ≠ 0) ∧
-    (∀ (vNew : Binary32), vNew.Finite → vNew.less or2NormMin = false →
-      flushSub32 vNew = vNew ∧
-      0 < numerical32 (flushSub32 vNew) ∧ numerical32 (flushSub32 vNew) ≠ 0) ∧
-    (∀ (eff : Binary32), eff.Finite → or2EtaLin.less eff = true →
-      flushSub32 eff = eff ∧
-      0 < numerical32 (flushSub32 eff) ∧ numerical32 (flushSub32 eff) ≠ 0) ∧
-    (∀ (scale : Binary32), scale.Finite → Binary32.zero.less scale = true →
-      0 < numerical32 scale ∧ (Portable.ln scale).Finite) := by
-  refine ⟨bonferroni_n64_guards, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-  · intro shSNorm hFin
+      (bonferroniThreshold64 nTests).Finite ∧
+      0 < numerical64 (bonferroniThreshold64 nTests)) ∧
+    (∀ (w : WireInterface) (base : Or2BaseState) (prevScal : Array Binary32)
+      (pa : Nat) (rewNorm : Binary32),
+      Or2BaseWellFormed w base → Or2ArrayAll Binary32.Finite prevScal →
+      let ctx := (updateBaselineCosted (Or2Config.forWire w) base prevScal pa rewNorm).val.2
+      ctx.sNorm64.Finite ∧ 1 ≤ numerical64 ctx.sNorm64 ∧ numerical64 ctx.sNorm64 ≠ 0 ∧
+      ctx.e0Scale.Finite ∧ numerical64 or2ZVarEps64 ≤ numerical64 ctx.e0Scale ∧
+      numerical64 ctx.e0Scale ≠ 0) ∧
+    (∀ (g64 lu64 om64 : Binary64) (st : ZStats) (evalSeen : UInt64),
+      let out := updateZStats g64 lu64 om64 st evalSeen
+      out.m.Finite ∧ Nonneg64 out.s2 ∧ Nonneg64 out.s1 ∧ Nonneg64 out.w2 ∧ out.z.Finite ∧
+      (minEvalSeen ≤ evalSeen.toNat →
+        or2S1Min64.less out.s1 = true →
+        or2W2Min64.less out.w2 = true →
+        0 < numerical64 out.s1 ∧ numerical64 out.s1 ≠ 0 ∧
+        (Nonneg64 (or2Mul64 out.w2 (or2Div64 out.s2 out.s1)) →
+          let varTerm := or2Add64 (or2Mul64 out.w2 (or2Div64 out.s2 out.s1)) or2ZVarEps64
+          varTerm.Finite ∧ numerical64 or2ZVarEps64 ≤ numerical64 varTerm ∧
+          0 < numerical64 varTerm ∧
+          ((numerical64 varTerm : ℝ) ≤ (2 : ℝ) ^ (200 : Int) →
+            let denom := PortableTrig.sqrtWide varTerm
+            denom.Finite ∧ 0 < numerical64 denom ∧ numerical64 denom ≠ 0 ∧
+            PortableTrig.zero64.less denom = true ∧
+            out.z = or2Admit64 (or2Div64 out.m denom))))) ∧
+    (∀ (g vNew : Binary32),
+      (or2MaxEmaNorm g vNew).Finite ∧
+      (vNew.less or2NormMin = true → or2MaxEmaNorm g vNew = Binary32.zero) ∧
+      (vNew.Finite → vNew.less or2NormMin = false →
+        flushSub32 vNew = vNew ∧
+        0 < numerical32 (flushSub32 vNew) ∧ numerical32 (flushSub32 vNew) ≠ 0 ∧
+        or2MaxEmaNorm g vNew =
+          (or2Admit32 (or2Div32 g vNew)).saturate Binary32.one.negate Binary32.one)) ∧
+    (∀ (betaAlloc : Array Binary32) (prevFeats : Array Or2ActiveFeat) (live : Array Or2LiveFeat)
+      (entryStride paOff : Nat) (eff : Binary32),
+      let r2 := (allocReadoutPass2Costed betaAlloc prevFeats live entryStride paOff eff).val
+      (or2EtaLin.less eff = false → r2.2 = Binary32.one) ∧
+      (eff.Finite → or2EtaLin.less eff = true →
+        flushSub32 eff = eff ∧
+        0 < numerical32 (flushSub32 eff) ∧ numerical32 (flushSub32 eff) ≠ 0 ∧
+        r2.2 = or2Admit32 (or2Div32 or2EtaLin eff) ∧ r2.2.Finite ∧
+        (Binary32.zero.less r2.2 = true →
+          0 < numerical32 r2.2 ∧ (Portable.ln r2.2).Finite))) := by
+  refine ⟨bonferroniThreshold64_finite_and_pos, ?_, ?_, ?_, ?_⟩
+  · intro w base prevScal pa rewNorm _ hPrevFin
     dsimp only
-    by_cases hLt : PortableTrig.one64.less shSNorm = true
-    · simp only [hLt, ↓reduceIte]
-      rw [numerical64_less PortableTrig.one64 shSNorm or2One64_finite hFin] at hLt
-      have hGt := of_decide_eq_true hLt
-      rw [one64_numerical] at hGt
-      exact ⟨hFin, le_of_lt hGt, ne_of_gt (lt_trans (by norm_num) hGt)⟩
-    · simp only [hLt, Bool.false_eq_true, ↓reduceIte]
-      exact ⟨or2One64_finite, by rw [one64_numerical], by rw [one64_numerical]; norm_num⟩
-  · intro baseE0' hNn
-    have h := binary64_add_eps_finite_and_pos baseE0' hNn
-    exact ⟨h.2.1, h.2.2.1, ne_of_gt h.2.2.2⟩
-  · intro s1' hFin hLt
-    rw [numerical64_less or2S1Min64 s1' or2S1Min64_finite hFin] at hLt
-    have hPos := lt_trans or2S1Min64_pos (of_decide_eq_true hLt)
-    exact ⟨hPos, ne_of_gt hPos⟩
-  · intro hatS2 w2' hNn
-    have h := binary64_add_eps_finite_and_pos (or2Mul64 hatS2 w2') hNn
-    exact ⟨h.2.1, h.2.2.1, h.2.2.2⟩
-  · intro denom hFin hLt
-    rw [numerical64_less PortableTrig.zero64 denom or2Zero64_fin hFin] at hLt
-    have h0 : numerical64 PortableTrig.zero64 = 0 := by decide
-    rw [h0] at hLt
-    have hPos := of_decide_eq_true hLt
-    exact ⟨hPos, ne_of_gt hPos⟩
-  · intro vNew hFin hGe
-    exact flushSub32_eq_self_of_not_less_normMin vNew hFin hGe
-  · intro eff hFin hLt
-    rw [numerical32_less or2EtaLin eff or2EtaLin_finite hFin] at hLt
-    have hNormLtEta : numerical32 or2NormMin < numerical32 or2EtaLin := by
-      have h := numerical32_less or2NormMin or2EtaLin or2NormMin_finite or2EtaLin_finite
-      have hb : or2NormMin.less or2EtaLin = true := by decide
-      rw [hb] at h; exact of_decide_eq_true h.symm
-    have hNotLtNorm : eff.less or2NormMin = false := by
-      rw [numerical32_less eff or2NormMin hFin or2NormMin_finite]
-      exact decide_eq_false (not_lt_of_ge (le_of_lt (lt_trans hNormLtEta (of_decide_eq_true hLt))))
-    exact flushSub32_eq_self_of_not_less_normMin eff hFin hNotLtNorm
-  · intro scale hFin hLt
-    rw [numerical32_less Binary32.zero scale or2Zero32_fin hFin] at hLt
-    have h0 : numerical32 Binary32.zero = 0 := by decide
-    rw [h0] at hLt
-    have hPos := of_decide_eq_true hLt
-    have hLnErr := AcornVerif.PortableLnError.ln_error scale hFin hPos
-    exact ⟨hPos, hLnErr.1⟩
+    unfold updateBaselineCosted
+    rw [or2CostedBind_val, or2CostedBind_val, CostedWith.op_val]
+    have hSh := computeSNorm_finite_ge_one (scalCountFor w) (pa * scalCountFor w)
+      (Nat.min_le_left _ _) base.baseBs prevScal (getB32 base.baseB0 pa) hPrevFin
+    have hSNorm :
+        let s := if PortableTrig.one64.less
+            (computeSNormAndHatY0Costed (scalCountFor w) (pa * scalCountFor w)
+              base.baseBs prevScal (getB32 base.baseB0 pa)).val.sNorm64
+          then (computeSNormAndHatY0Costed (scalCountFor w) (pa * scalCountFor w)
+            base.baseBs prevScal (getB32 base.baseB0 pa)).val.sNorm64
+          else PortableTrig.one64
+        s.Finite ∧ 1 ≤ numerical64 s ∧ numerical64 s ≠ 0 := by
+      dsimp only
+      split
+      · exact ⟨hSh.1, hSh.2, ne_of_gt (lt_of_lt_of_le (by norm_num) hSh.2)⟩
+      · exact ⟨or2One64_finite, by rw [one64_numerical], by rw [one64_numerical]; norm_num⟩
+    refine ⟨hSNorm.1, hSNorm.2.1, hSNorm.2.2, ?_⟩
+    have hE0 := binary64_add_eps_finite_and_pos
+      (if !base.hasBaseE0 then
+        or2AdmitNonneg64 (or2Mul64
+          (or2Sub64 (or2Widen ((or2Admit32 rewNorm).project or2TdClip))
+            (computeSNormAndHatY0Costed (scalCountFor w) (pa * scalCountFor w)
+              base.baseBs prevScal (getB32 base.baseB0 pa)).val.hatY0)
+          (or2Sub64 (or2Widen ((or2Admit32 rewNorm).project or2TdClip))
+            (computeSNormAndHatY0Costed (scalCountFor w) (pa * scalCountFor w)
+              base.baseBs prevScal (getB32 base.baseB0 pa)).val.hatY0))
+      else
+        or2AdmitNonneg64 (or2Add64
+          (or2Mul64 (or2Sub64 PortableTrig.one64
+            (or2Widen (or2AdmitNonneg32 (Or2Config.forWire w).lambdaU))) base.baseE0)
+          (or2Mul64 (or2Widen (or2AdmitNonneg32 (Or2Config.forWire w).lambdaU))
+            (or2Mul64
+              (or2Sub64 (or2Widen ((or2Admit32 rewNorm).project or2TdClip))
+                (computeSNormAndHatY0Costed (scalCountFor w) (pa * scalCountFor w)
+                  base.baseBs prevScal (getB32 base.baseB0 pa)).val.hatY0)
+              (or2Sub64 (or2Widen ((or2Admit32 rewNorm).project or2TdClip))
+                (computeSNormAndHatY0Costed (scalCountFor w) (pa * scalCountFor w)
+                  base.baseBs prevScal (getB32 base.baseB0 pa)).val.hatY0)))))
+      (by cases base.hasBaseE0 <;> exact or2AdmitNonneg64_nonneg _)
+    exact ⟨hE0.2.1, hE0.2.2.1, ne_of_gt hE0.2.2.2⟩
+  · intro g64 lu64 om64 st evalSeen
+    have hWf := updateZStats_wf g64 lu64 om64 st evalSeen
+    refine ⟨hWf.1, hWf.2.1, hWf.2.2.1, hWf.2.2.2.1, hWf.2.2.2.2, ?_⟩
+    intro hEval hS1Lt hW2Lt
+    have hS1Fin : (updateZStats g64 lu64 om64 st evalSeen).s1.Finite := nonneg64_finite hWf.2.2.1
+    have hS1Pos : 0 < numerical64 (updateZStats g64 lu64 om64 st evalSeen).s1 := by
+      rw [numerical64_less or2S1Min64 _ or2S1Min64_finite hS1Fin] at hS1Lt
+      exact lt_trans or2S1Min64_pos (of_decide_eq_true hS1Lt)
+    refine ⟨hS1Pos, ne_of_gt hS1Pos, ?_⟩
+    intro hProdNn
+    have hVar := binary64_add_eps_finite_and_pos _ hProdNn
+    refine ⟨hVar.2.1, hVar.2.2.1, hVar.2.2.2, ?_⟩
+    intro hVarHi
+    let varTerm := or2Add64 (or2Mul64 (updateZStats g64 lu64 om64 st evalSeen).w2
+      (or2Div64 (updateZStats g64 lu64 om64 st evalSeen).s2
+        (updateZStats g64 lu64 om64 st evalSeen).s1)) or2ZVarEps64
+    have hVarLoR : (2 : ℝ) ^ (-200 : Int) ≤ (numerical64 varTerm : ℝ) :=
+      le_trans or2ZVarEps64_ge_pow_neg200 (by exact_mod_cast hVar.2.2.1)
+    have hSqrt := AcornVerif.V2.DiagonalRtu.sqrtWide_normal_error varTerm hVar.2.1 hVarLoR hVarHi
+    have hDenomPosB : PortableTrig.zero64.less (PortableTrig.sqrtWide varTerm) = true := by
+      rw [numerical64_less PortableTrig.zero64 _ or2Zero64_fin hSqrt.1]
+      have h0 : numerical64 PortableTrig.zero64 = 0 := by decide
+      rw [h0]
+      exact decide_eq_true hSqrt.2.1
+    have hVarGuard : (or2ZVarEps64.less varTerm || (varTerm == or2ZVarEps64)) = true := by
+      by_cases hEq : varTerm = or2ZVarEps64
+      · simp [hEq]
+      · have hLtQ : numerical64 or2ZVarEps64 < numerical64 varTerm := by
+          rcases lt_or_eq_of_le hVar.2.2.1 with hL | hE
+          · exact hL
+          · exfalso
+            have hKeyEq : Binary64.key or2ZVarEps64 = Binary64.key varTerm :=
+              le_antisymm
+                ((numerical64_order or2ZVarEps64 varTerm or2ZVarEps64_finite hVar.2.1).mp hE.le)
+                ((numerical64_order varTerm or2ZVarEps64 hVar.2.1 or2ZVarEps64_finite).mp
+                  hE.symm.le)
+            have hNotNegE : (or2ZVarEps64.bits &&& 0x8000000000000000 != 0) = false := by decide
+            have hMagE : or2ZVarEps64.magnitude = or2ZVarEps64.bits.toNat := by decide
+            have hPosE : (0 : Int) < Int.ofNat or2ZVarEps64.bits.toNat := by decide
+            unfold Binary64.key at hKeyEq
+            simp only [hNotNegE, hMagE, Bool.false_eq_true, ↓reduceIte] at hKeyEq
+            have hNotNegV : (varTerm.bits &&& 0x8000000000000000 != 0) = false := by
+              by_cases hN : (varTerm.bits &&& 0x8000000000000000 != 0) = true
+              · simp only [hN, ↓reduceIte] at hKeyEq
+                have hNegLe : -(varTerm.magnitude : Int) ≤ 0 :=
+                  Int.neg_nonpos_of_nonneg (Int.natCast_nonneg _)
+                have hKeyEq' :
+                    (or2ZVarEps64.bits.toNat : Int) = -(varTerm.magnitude : Int) := hKeyEq
+                have hPosE' : (0 : Int) < (or2ZVarEps64.bits.toNat : Int) := hPosE
+                linarith
+              · exact Bool.eq_false_iff.mpr hN
+            simp only [hNotNegV, Bool.false_eq_true, ↓reduceIte] at hKeyEq
+            have hMagEq : varTerm.magnitude = or2ZVarEps64.bits.toNat :=
+              Int.ofNat.inj hKeyEq.symm
+            have hSign0 : (varTerm.bits &&& 0x8000000000000000) = 0 := by
+              simpa [bne_iff_ne] using hNotNegV
+            have hBitsLt63 : varTerm.bits.toNat < 2 ^ 63 := by
+              by_contra hGe63
+              push Not at hGe63
+              have hLt64 := varTerm.bits.toNat_lt
+              have hBit63 : Nat.testBit varTerm.bits.toNat 63 = true := by
+                rw [Nat.testBit, Nat.shiftRight_eq_div_pow,
+                  show varTerm.bits.toNat / 2 ^ 63 = 1 by omega]
+                rfl
+              have hAnd63 : Nat.testBit (varTerm.bits &&& 0x8000000000000000).toNat 63 = true := by
+                rw [UInt64.toNat_and, Nat.testBit_and, hBit63]; decide
+              rw [hSign0] at hAnd63
+              cases hAnd63
+            have hBitsEqMag : varTerm.bits.toNat = varTerm.magnitude := by
+              change varTerm.bits.toNat = varTerm.bits.toNat &&& (2 ^ 63 - 1)
+              rw [Nat.and_two_pow_sub_one_eq_mod, Nat.mod_eq_of_lt hBitsLt63]
+            have hBitsEq : varTerm.bits = or2ZVarEps64.bits :=
+              UInt64.toNat_inj.mp (hBitsEqMag.trans hMagEq)
+            cases varTerm
+            exact hEq (congrArg Binary64.mk hBitsEq)
+        have hLtB : or2ZVarEps64.less varTerm = true := by
+          rw [numerical64_less or2ZVarEps64 varTerm or2ZVarEps64_finite hVar.2.1]
+          exact decide_eq_true hLtQ
+        simp [hLtB]
+    refine ⟨hSqrt.1, hSqrt.2.1, ne_of_gt hSqrt.2.1, hDenomPosB, ?_⟩
+    unfold updateZStats at hS1Lt hW2Lt ⊢
+    dsimp only at hS1Lt hW2Lt ⊢
+    have hGuardAll : (decide (minEvalSeen ≤ evalSeen.toNat) &&
+        or2S1Min64.less (or2AdmitNonneg64 (or2Add64 (or2Mul64 om64 st.s1) lu64)) &&
+        or2W2Min64.less (or2AdmitNonneg64 (or2Add64 (or2Mul64 (or2Mul64 om64 om64) st.w2)
+          (or2Mul64 lu64 lu64)))) = true := by
+      simp only [hEval, decide_true, Bool.true_and, hS1Lt, hW2Lt]
+    simp only [hGuardAll, ↓reduceIte]
+    change (if or2ZVarEps64.less varTerm || (varTerm == or2ZVarEps64) then
+      if PortableTrig.zero64.less (PortableTrig.sqrtWide varTerm) then
+        or2Admit64 (or2Div64 _ (PortableTrig.sqrtWide varTerm))
+      else PortableTrig.zero64 else PortableTrig.zero64) = _
+    simp only [hVarGuard, hDenomPosB, ↓reduceIte]
+    rfl
+  · intro g vNew
+    refine ⟨?_, ?_, ?_⟩
+    · unfold or2MaxEmaNorm
+      split
+      · exact or2Zero32_fin
+      · let iv : Interval32 := ⟨Binary32.one.negate, Binary32.one, by decide, by decide, by decide⟩
+        exact (Interval32.saturate_contains iv _).1
+    · intro hLt
+      unfold or2MaxEmaNorm
+      simp only [hLt, ↓reduceIte]
+    · intro hFin hGe
+      have hFl := flushSub32_eq_self_of_not_less_normMin vNew hFin hGe
+      refine ⟨hFl.1, hFl.2.1, hFl.2.2, ?_⟩
+      unfold or2MaxEmaNorm
+      simp only [hGe, Bool.false_eq_true, ↓reduceIte]
+  · intro betaAlloc prevFeats live entryStride paOff eff
+    dsimp only
+    constructor
+    · intro hFalse
+      unfold allocReadoutPass2Costed
+      rw [CostedWith.ite_val]
+      simp only [hFalse, Bool.false_eq_true, ↓reduceIte, or2CostedBind_val, CostedWith.op_val]
+    · intro hFin hLt
+      rw [numerical32_less or2EtaLin eff or2EtaLin_finite hFin] at hLt
+      have hNormLtEta : numerical32 or2NormMin < numerical32 or2EtaLin := by
+        have h := numerical32_less or2NormMin or2EtaLin or2NormMin_finite or2EtaLin_finite
+        have hb : or2NormMin.less or2EtaLin = true := by decide
+        rw [hb] at h; exact of_decide_eq_true h.symm
+      have hNotLtNorm : eff.less or2NormMin = false := by
+        rw [numerical32_less eff or2NormMin hFin or2NormMin_finite]
+        exact decide_eq_false
+          (not_lt_of_ge (le_of_lt (lt_trans hNormLtEta (of_decide_eq_true hLt))))
+      have hFl := flushSub32_eq_self_of_not_less_normMin eff hFin hNotLtNorm
+      have hLtB : or2EtaLin.less eff = true := by
+        rw [numerical32_less or2EtaLin eff or2EtaLin_finite hFin]; exact hLt
+      have hScaleEq :
+          (allocReadoutPass2Costed betaAlloc prevFeats live entryStride paOff eff).val.2 =
+            or2Admit32 (or2Div32 or2EtaLin eff) := by
+        unfold allocReadoutPass2Costed
+        rw [CostedWith.ite_val]
+        simp only [hLtB, ↓reduceIte, or2CostedBind_val, CostedWith.op_val]
+      refine ⟨hFl.1, hFl.2.1, hFl.2.2, hScaleEq, hScaleEq ▸ or2Admit32_finite _, ?_⟩
+      intro hScalePos
+      have hScaleFin :
+          (allocReadoutPass2Costed betaAlloc prevFeats live entryStride paOff eff).val.2.Finite :=
+        hScaleEq ▸ or2Admit32_finite _
+      rw [numerical32_less Binary32.zero _ or2Zero32_fin hScaleFin] at hScalePos
+      have h0 : numerical32 Binary32.zero = 0 := by decide
+      rw [h0] at hScalePos
+      have hPos := of_decide_eq_true hScalePos
+      have hLnErr := AcornVerif.PortableLnError.ln_error _ hScaleFin hPos
+      exact ⟨hPos, hLnErr.1⟩
+
+theorem updateAllocReadout_oob_pa_noop (cfg : Or2Config) (alloc : Or2AllocTable)
+    (prevFeats : Array Or2ActiveFeat) (pa : Nat) (td : Binary32)
+    (hOob : cfg.actCount ≤ pa) :
+    (updateAllocReadoutCosted cfg alloc prevFeats pa td).val = alloc := by
+  unfold updateAllocReadoutCosted
+  rw [CostedWith.ite_val]
+  simp only [hOob, decide_true, Bool.or_true, ↓reduceIte, CostedWith.op_val]
 
 private theorem u64_xor_cancel_right (a b c : UInt64) (h : a ^^^ c = b ^^^ c) : a = b := by
   have h1 := congrArg (fun x => x ^^^ c) h
@@ -853,7 +1395,7 @@ theorem registerTokens_relabel_channel_exact (π : UInt64 → UInt64 → UInt64)
         simpa only [hSz] using (Array.getElem_push_eq (xs := a2.curToks) (x := tok2))
       rw [hG1, hG2]
 
-theorem evalAllocQ_relabel_invariant (cfg : Or2Config) (st₁ st₂ : Or2State)
+theorem evalAllocQ_entry_congruent (cfg : Or2Config) (st₁ st₂ : Or2State)
     (feats₁ feats₂ : Array Or2ActiveFeat) (baseQ : Array Binary32)
     (hSz : feats₁.size = feats₂.size)
     (hMatch : ∀ i, i < feats₁.size →
@@ -1009,26 +1551,45 @@ theorem Or2_relabel64_invariant :
       ⟨h.1, h.2.1, h.2.2.1⟩⟩
 
 theorem or2_relabel64_set_collision_boundary :
-    ∃ v₁ v₂ : UInt64,
+    (∃ v₁ v₂ : UInt64,
       v₁ ≠ v₂ ∧
       chanPredHash v₁ 0 ≠ chanPredHash v₂ 0 ∧
       (chanPredHash v₁ 0 &&& (chPredSets - 1).toUInt64) =
-        (chanPredHash v₂ 0 &&& (chPredSets - 1).toUInt64) :=
-  ⟨0, 21, by decide, by decide, by decide⟩
+        (chanPredHash v₂ 0 &&& (chPredSets - 1).toUInt64)) ∧
+    (∃ v₁ v₂ : UInt64,
+      v₁ ≠ v₂ ∧
+      pairPredHash v₁ 0 0 ≠ pairPredHash v₂ 0 0 ∧
+      (pairPredHash v₁ 0 0 &&& (pairPredSets - 1).toUInt64) =
+        (pairPredHash v₂ 0 0 &&& (pairPredSets - 1).toUInt64)) ∧
+    (∃ v₁ v₂ : UInt64,
+      v₁ ≠ v₂ ∧
+      key1Hash 1 v₁ ≠ key1Hash 1 v₂ ∧
+      (key1Hash 1 v₁ &&& (allocSetsFor 1 - 1).toUInt64) =
+        (key1Hash 1 v₂ &&& (allocSetsFor 1 - 1).toUInt64)) :=
+  ⟨⟨0, 21, by decide, by decide, by decide⟩,
+    ⟨0, 107, by decide, by decide, by decide⟩,
+    ⟨0, 983, by decide, by decide, by decide⟩⟩
 
 theorem or2_idle_lt16_contract (w : WireInterface) (st : Or2State)
-    (obs : StructuredObs w.iface.maxTokens w.iface.maxScalars) (baseQ : Array Binary32)
+    (obs : StructuredObs w.iface.maxTokens w.iface.maxScalars)
+    (baseQ : Array Binary32) (hasPrev : Bool) (pa : Nat) (rewNorm td : Binary32)
     (hWf : Or2WellFormed w st) (hLt : st.base.stepIdx.toNat < minEvalSeen) :
-    let pre := (or2PreLearnCosted (Or2Config.forWire w) st obs).val
+    let cfg := Or2Config.forWire w
+    let pre := (or2PreLearnCosted cfg st obs).val
+    let post := (or2PostLearnCosted cfg pre.1 pre.2 hasPrev pa rewNorm td).val
     st.chan.admittedChans.size = 0 ∧
     st.pair.admittedPairs.size = 0 ∧
+    st.prev.prevFeats.size = 0 ∧
     pre.1.chan.admittedChans.size = 0 ∧
     pre.1.pair.admittedPairs.size = 0 ∧
+    pre.1.alloc = st.alloc ∧
     pre.2.curFeats.size = 0 ∧
-    (evalAllocQCosted (Or2Config.forWire w) pre.1 pre.2.curFeats).val =
+    (evalAllocQCosted cfg pre.1 pre.2.curFeats).val =
       Array.replicate w.iface.maxActions.word.toNat Binary32.zero ∧
-    (addAllocQCosted (Or2Config.forWire w) pre.1 pre.2.curFeats baseQ).val = baseQ :=
-  or2_idle_lt16 w st obs baseQ hWf hLt
+    (addAllocQCosted cfg pre.1 pre.2.curFeats baseQ).val = baseQ ∧
+    post.alloc = pre.1.alloc ∧
+    post.alloc = st.alloc :=
+  or2_idle_lt16 w st obs baseQ hasPrev pa rewNorm td hWf hLt
 
 @[expose] def or2WitnessWire : WireInterface :=
   { iface :=
@@ -1613,10 +2174,12 @@ private theorem witness_core_step_sim (st : Or2State) (ws : WitnessSnap) (curVal
     hAdmCh, hAdmPr, hPrevT, hPrevS, hNcCases, hNc0Gen, hNc1, hGenADom, hGenBDom⟩
   let cfg := Or2Config.forWire or2WitnessWire
   have hPreWf := or2PreLearn_preserves_wf or2WitnessWire st (or2WitnessObs curVal) hWf
+  have hPreBaseEq : (or2PreLearnCosted cfg st (or2WitnessObs curVal)).val.1.base = st.base :=
+    hPreWf.2.2.1
   have hPostWf := or2PostLearn_preserves_wf or2WitnessWire
     (or2PreLearnCosted cfg st (or2WitnessObs curVal)).val.1
     (or2PreLearnCosted cfg st (or2WitnessObs curVal)).val.2
-    ws.prevVal.isSome 0 rewNorm td hPreWf.1 hPreWf.2.1
+    ws.prevVal.isSome 0 rewNorm td hPreWf.1 (by rw [hPreBaseEq]; exact hPreWf.2.1)
   have hFind := witness_findOrAllocChan1 st ws hM0
   generalize hFRes : (findOrAllocChanCosted st.chan st.pair st.base.stepIdx 1).val = fRes at hFind
   have hScal : (extractScalarsCosted cfg (or2WitnessObs curVal)).val = #[] := by
@@ -1684,7 +2247,7 @@ private theorem witness_core_step_sim (st : Or2State) (ws : WitnessSnap) (curVal
     intro hPf
     unfold updateAllocReadoutCosted
     rw [hPf, CostedWith.ite_val]
-    simp only [Array.isEmpty_empty, ↓reduceIte, CostedWith.op_val]
+    simp only [Array.isEmpty_empty, Bool.true_or, ↓reduceIte, CostedWith.op_val]
   cases hPrevOpt : ws.prevVal with
   | none =>
     dsimp only
@@ -2445,7 +3008,8 @@ private theorem witness_post_readout_update (st : Or2State) (cur : Or2StepCache)
   rw [hPostAlloc, hPrev]
   unfold updateAllocReadoutCosted
   rw [CostedWith.ite_val]
-  have hNotSkip : (#[witnessFeatA] : Array Or2ActiveFeat).isEmpty = false := rfl
+  have hNotSkip : ((#[witnessFeatA] : Array Or2ActiveFeat).isEmpty ||
+      decide (cfg.actCount ≤ 0)) = false := rfl
   simp only [hNotSkip, Bool.false_eq_true, ↓reduceIte, or2CostedBind_val]
   have hP1 : (allocReadoutPass1Costed cfg st.alloc #[witnessFeatA] 0 Binary32.one).val =
       { vAlloc := setB32 st.alloc.vAlloc 3508 witnessDb.1

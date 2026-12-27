@@ -498,8 +498,8 @@ theorem checkArrayAll_iff {α : Type} (arr : Array α) (p : α → Bool) :
     (⟨a.allocLru, hWf.allocLruSize⟩, a.diagAllocEvictions)),
    ((vW, vB), (vH, vV)))
 
-@[expose, noinline] def prevStateToSnap (w : Acorn.Wire.WireInterface) (pr : Or2PrevCache)
-    (hWf : Or2PrevWellFormed w pr) :
+@[expose, noinline] def prevStateToSnap (w : Acorn.Wire.WireInterface) (stepIdx : UInt64)
+    (pr : Or2PrevCache) (hWf : Or2PrevWellFormed w stepIdx pr) :
     Or2PrevCacheSnap w.iface.maxTokens (scalCountFor w) :=
   let featsVec : Vector Or2ActiveFeatSnap pr.prevFeats.size :=
     Vector.ofFn fun i =>
@@ -522,7 +522,7 @@ theorem checkArrayAll_iff {α : Type} (arr : Array α) (p : α → Bool) :
     chanStateToSnap w s.val.base.stepIdx s.val.chan s.property.chanWf),
    (pairStateToSnap s.val.base.stepIdx s.val.pair s.property.pairWf,
     (allocStateToSnap w s.val.alloc s.property.allocWf,
-     prevStateToSnap w s.val.prev s.property.prevWf)))
+     prevStateToSnap w s.val.base.stepIdx s.val.prev s.property.prevWf)))
 
 @[expose] def checkChanExtra (stepIdx : UInt64) (c : Or2ChanInfo) : Bool :=
   (c.gen != 0) && decide (c.evalSeen.toNat ≤ stepIdx.toNat) &&
@@ -545,10 +545,12 @@ theorem checkArrayAll_iff {α : Type} (arr : Array α) (p : α → Bool) :
     checkArrayAll p.admittedPairs (fun pi => decide (pi.toNat < pPair)) &&
     (!decide (stepIdx.toNat < minEvalSeen) || p.admittedPairs.isEmpty)
 
-@[expose, noinline] def checkPrevExtra (allocCap basisDim : Nat) (pr : Or2PrevCache) : Bool :=
+@[expose, noinline] def checkPrevExtra (stepIdx : UInt64) (allocCap basisDim : Nat)
+    (pr : Or2PrevCache) : Bool :=
   checkArrayAll pr.prevFeats
     (fun f => decide (f.entry.toNat < allocCap) && decide (f.basis.toNat < basisDim)) &&
-    checkArrayAll pr.prevToks (fun t => decide (t.slot.toNat < cMax))
+    checkArrayAll pr.prevToks (fun t => decide (t.slot.toNat < cMax)) &&
+    (!decide (stepIdx.toNat < minEvalSeen) || pr.prevFeats.isEmpty)
 
 private theorem vecMapToArray_size {α β : Type} (f : α → β) {n : Nat} (v : Vector α n) :
     (vecMapToArray f v).size = n := by
@@ -669,18 +671,22 @@ theorem pairSnapToState_wf (stepIdx : UInt64) (p : Or2PairBankSnap)
   · rw [hAd] at hF; cases hF
   · exact hOk
 
-theorem prevSnapToState_wf (w : Acorn.Wire.WireInterface)
+theorem prevSnapToState_wf (w : Acorn.Wire.WireInterface) (stepIdx : UInt64)
     (pr : Or2PrevCacheSnap w.iface.maxTokens (scalCountFor w))
-    (hExtra : checkPrevExtra (allocCapFor w.iface.maxActions.word.toNat) (basisDimFor w)
+    (hExtra : checkPrevExtra stepIdx (allocCapFor w.iface.maxActions.word.toNat) (basisDimFor w)
       (prevSnapToState pr) = true) :
-    Or2PrevWellFormed w (prevSnapToState pr) := by
+    Or2PrevWellFormed w stepIdx (prevSnapToState pr) := by
   unfold checkPrevExtra at hExtra
-  simp only [Bool.and_eq_true, checkArrayAll_iff, decide_eq_true_eq] at hExtra
-  obtain ⟨hFeats, hToks⟩ := hExtra
+  simp only [Bool.and_eq_true, checkArrayAll_iff, Bool.or_eq_true, decide_eq_true_eq,
+    Bool.not_eq_true', decide_eq_false_iff_not, Array.isEmpty_iff_size_eq_zero] at hExtra
+  obtain ⟨⟨hFeats, hToks⟩, hIdle⟩ := hExtra
   refine
     { prevFeatsLe := by
         simpa only [prevSnapToState, List.size_toArray, List.length_map] using pr.1.property
       prevFeatsWf := ?_
+      prevFeatsIdle := fun hLt => match hIdle with
+        | Or.inl hNot => absurd hLt hNot
+        | Or.inr hEq => hEq
       prevToksLe := by
         simpa only [prevSnapToState, List.size_toArray, List.length_map] using pr.2.1.property
       prevToksValid := hToks
@@ -705,13 +711,13 @@ theorem prevSnapToState_wf (w : Acorn.Wire.WireInterface)
   let basisDim := basisDimFor w
   if hC : checkChanBankExtra stepIdx st.chan = true then
     if hP : checkPairBankExtra stepIdx st.pair = true then
-      if hPr : checkPrevExtra allocCap basisDim st.prev = true then
+      if hPr : checkPrevExtra stepIdx allocCap basisDim st.prev = true then
         some ⟨st,
           { baseWf := baseSnapToState_wf w raw.1.1
             chanWf := chanSnapToState_wf w stepIdx raw.1.2 hC
             pairWf := pairSnapToState_wf stepIdx raw.2.1 hP
             allocWf := allocSnapToState_wf w raw.2.2.1
-            prevWf := prevSnapToState_wf w raw.2.2.2 hPr }⟩
+            prevWf := prevSnapToState_wf w stepIdx raw.2.2.2 hPr }⟩
       else none
     else none
   else none
@@ -773,7 +779,7 @@ private theorem or2RawSnapToState_stateToRawSnap (w : Acorn.Wire.WireInterface)
           (fun _ => rfl)
       · exact vecMap_ofFn_eq NonnegFinite32.value vAlloc _ hWf.allocWf.vAllocSize _
           (fun _ => rfl)
-  have hPrev : prevSnapToState (prevStateToSnap w pr hWf.prevWf) = pr := by
+  have hPrev : prevSnapToState (prevStateToSnap w b.stepIdx pr hWf.prevWf) = pr := by
     cases pr with
     | mk prevFeats prevToks prevScal =>
       unfold prevSnapToState prevStateToSnap; dsimp only
@@ -834,12 +840,16 @@ private theorem checkPairBankExtra_of_wf (stepIdx : UInt64) (p : Or2PairBank)
     · exact Or.inr (hWf.admittedPairsIdle hLt)
     · exact Or.inl hLt
 
-private theorem checkPrevExtra_of_wf (w : Acorn.Wire.WireInterface) (pr : Or2PrevCache)
-    (hWf : Or2PrevWellFormed w pr) :
-    checkPrevExtra (allocCapFor w.iface.maxActions.word.toNat) (basisDimFor w) pr = true := by
+private theorem checkPrevExtra_of_wf (w : Acorn.Wire.WireInterface) (stepIdx : UInt64)
+    (pr : Or2PrevCache) (hWf : Or2PrevWellFormed w stepIdx pr) :
+    checkPrevExtra stepIdx (allocCapFor w.iface.maxActions.word.toNat) (basisDimFor w) pr = true := by
   unfold checkPrevExtra
-  simp only [Bool.and_eq_true, checkArrayAll_iff, decide_eq_true_eq]
-  refine ⟨fun i hi => ⟨(hWf.prevFeatsWf i hi).1, (hWf.prevFeatsWf i hi).2.1⟩, hWf.prevToksValid⟩
+  simp only [Bool.and_eq_true, checkArrayAll_iff, Bool.or_eq_true, decide_eq_true_eq,
+    Bool.not_eq_true', decide_eq_false_iff_not, Array.isEmpty_iff_size_eq_zero]
+  refine ⟨⟨fun i hi => ⟨(hWf.prevFeatsWf i hi).1, (hWf.prevFeatsWf i hi).2.1⟩, hWf.prevToksValid⟩, ?_⟩
+  by_cases hLt : stepIdx.toNat < minEvalSeen
+  · exact Or.inr (hWf.prevFeatsIdle hLt)
+  · exact Or.inl hLt
 
 private theorem or2AdmitRawSnap_inverse (w : Acorn.Wire.WireInterface)
     (s : { s : Or2State // Or2WellFormed w s }) :
@@ -853,9 +863,10 @@ private theorem or2AdmitRawSnap_inverse (w : Acorn.Wire.WireInterface)
   have hP : checkPairBankExtra (or2RawSnapToState w (or2StateToRawSnap w s)).base.stepIdx
       (or2RawSnapToState w (or2StateToRawSnap w s)).pair = true := by
     rw [hEq]; exact checkPairBankExtra_of_wf s.val.base.stepIdx s.val.pair s.property.pairWf
-  have hPr : checkPrevExtra (allocCapFor w.iface.maxActions.word.toNat) (basisDimFor w)
+  have hPr : checkPrevExtra (or2RawSnapToState w (or2StateToRawSnap w s)).base.stepIdx
+      (allocCapFor w.iface.maxActions.word.toNat) (basisDimFor w)
       (or2RawSnapToState w (or2StateToRawSnap w s)).prev = true := by
-    rw [hEq]; exact checkPrevExtra_of_wf w s.val.prev s.property.prevWf
+    rw [hEq]; exact checkPrevExtra_of_wf w s.val.base.stepIdx s.val.prev s.property.prevWf
   simp only [hC, hP, hPr, ↓reduceDIte]
   exact congrArg some (Subtype.ext hEq)
 

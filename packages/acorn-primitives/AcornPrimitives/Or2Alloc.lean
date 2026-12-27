@@ -1241,7 +1241,7 @@ structure AllocResetAcc where
 @[expose, noinline] def updateAllocReadoutCosted (cfg : Or2Config) (alloc : Or2AllocTable)
     (prevFeats : Array Or2ActiveFeat) (pa : Nat) (td : Binary32) :
     CostedWith Or2Site Or2AllocTable :=
-  CostedWith.ite prevFeats.isEmpty
+  CostedWith.ite (prevFeats.isEmpty || decide (cfg.actCount ≤ pa))
     (fun _ => CostedWith.op .readoutUpdate alloc)
     (fun _ =>
       let entryStride := cfg.actCount * cfg.basisDim

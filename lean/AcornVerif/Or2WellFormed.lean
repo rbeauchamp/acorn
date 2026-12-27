@@ -312,6 +312,7 @@ theorem or2Init_wellFormed (w : Acorn.Wire.WireInterface) (seed : UInt64) :
       prevWf :=
         { prevFeatsLe := Nat.zero_le _
           prevFeatsWf := or2ArrayAll_emptyLit
+          prevFeatsIdle := fun _ => rfl
           prevToksLe := Nat.zero_le _
           prevToksValid := or2ArrayAll_emptyLit
           prevScalSize := Array.size_replicate
@@ -2114,7 +2115,7 @@ theorem or2PreLearn_preserves_wf (w : Acorn.Wire.WireInterface) (st : Or2State)
     (hWf : Or2WellFormed w st) :
     let res := (or2PreLearnCosted (Or2Config.forWire w) st obs).val
     Or2WellFormed w res.1 ∧
-    Or2StepCacheWellFormed w res.2 ∧
+    Or2StepCacheWellFormed w st.base.stepIdx res.2 ∧
     res.1.base = st.base ∧
     res.1.chan.admittedChans = st.chan.admittedChans ∧
     res.1.pair.admittedPairs = st.pair.admittedPairs ∧
@@ -2144,17 +2145,24 @@ theorem or2PreLearn_preserves_wf (w : Acorn.Wire.WireInterface) (st : Or2State)
   have hExt := extractActiveFeats_preserves_wf w
     { base := st.base, chan := reg.chan, pair := reg.pair, alloc := st.alloc, prev := st.prev }
     reg.curPresent reg.curSlotVal (extractScalarsCosted (Or2Config.forWire w) obs).val hSt1Wf hScal.2
+  have hIdleAll : st.base.stepIdx.toNat < minEvalSeen →
+      (extractActiveFeatsCosted (Or2Config.forWire w)
+        { base := st.base, chan := reg.chan, pair := reg.pair, alloc := st.alloc, prev := st.prev }
+        reg.curPresent reg.curSlotVal (extractScalarsCosted (Or2Config.forWire w) obs).val).val.2.size = 0 ∧
+      (extractActiveFeatsCosted (Or2Config.forWire w)
+        { base := st.base, chan := reg.chan, pair := reg.pair, alloc := st.alloc, prev := st.prev }
+        reg.curPresent reg.curSlotVal (extractScalarsCosted (Or2Config.forWire w) obs).val).val.1 = st.alloc := by
+    intro hLt
+    have hChZ : reg.chan.admittedChans.size = 0 := by
+      rw [hReg.2.2.2.2.2.2.1]; exact hWf.chanWf.admittedChansIdle hLt
+    have hPrZ : reg.pair.admittedPairs.size = 0 := by
+      rw [hReg.2.2.2.2.2.2.2]; exact hWf.pairWf.admittedPairsIdle hLt
+    have hIdle := hExt.2.2.2 hChZ hPrZ
+    exact ⟨hIdle.2, hIdle.1⟩
   refine ⟨⟨hWf.baseWf, hReg.1, hReg.2.1, hExt.1, hWf.prevWf⟩,
-    ⟨hExt.2.1, hExt.2.2.1, hReg.2.2.1.symm ▸ obs.tokensBounded, hReg.2.2.2.1,
-      hScal.1, hScal.2, hReg.2.2.2.2.1, hReg.2.2.2.2.2.1⟩,
-    trivial, hReg.2.2.2.2.2.2.1, hReg.2.2.2.2.2.2.2, ?_⟩
-  intro hLt
-  have hChZ : reg.chan.admittedChans.size = 0 := by
-    rw [hReg.2.2.2.2.2.2.1]; exact hWf.chanWf.admittedChansIdle hLt
-  have hPrZ : reg.pair.admittedPairs.size = 0 := by
-    rw [hReg.2.2.2.2.2.2.2]; exact hWf.pairWf.admittedPairsIdle hLt
-  have hIdle := hExt.2.2.2 hChZ hPrZ
-  exact ⟨hIdle.2, hIdle.1⟩
+    ⟨hExt.2.1, hExt.2.2.1, fun hLt => (hIdleAll hLt).1, hReg.2.2.1.symm ▸ obs.tokensBounded,
+      hReg.2.2.2.1, hScal.1, hScal.2, hReg.2.2.2.2.1, hReg.2.2.2.2.2.1⟩,
+    trivial, hReg.2.2.2.2.2.2.1, hReg.2.2.2.2.2.2.2, hIdleAll⟩
 
 theorem evalAllocQ_size_and_finite (w : Acorn.Wire.WireInterface) (st : Or2State)
     (curFeats : Array Or2ActiveFeat) :
@@ -2317,13 +2325,14 @@ theorem updateAllocReadout_preserves_wf (w : Acorn.Wire.WireInterface) (alloc : 
 
 theorem or2PostLearn_preserves_wf (w : Acorn.Wire.WireInterface) (st : Or2State)
     (cur : Or2StepCache) (hasPrev : Bool) (pa : Nat) (rewNorm td : Binary32)
-    (hWf : Or2WellFormed w st) (hCur : Or2StepCacheWellFormed w cur) :
+    (hWf : Or2WellFormed w st) (hCur : Or2StepCacheWellFormed w st.base.stepIdx cur) :
     Or2WellFormed w
       (or2PostLearnCosted (Or2Config.forWire w) st cur hasPrev pa rewNorm td).val := by
-  have hNextPrev : Or2PrevWellFormed w
+  have hNextPrev : Or2PrevWellFormed w (satIncU64 st.base.stepIdx)
       { prevFeats := cur.curFeats, prevToks := cur.curToks, prevScal := cur.curScal } :=
-    ⟨hCur.curFeatsLe, hCur.curFeatsWf, hCur.curToksLe, hCur.curToksValid,
-      hCur.curScalSize, hCur.curScalFinite⟩
+    ⟨hCur.curFeatsLe, hCur.curFeatsWf,
+      fun hLt => hCur.curFeatsIdle (Nat.lt_of_le_of_lt (satIncU64_le st.base.stepIdx) hLt),
+      hCur.curToksLe, hCur.curToksValid, hCur.curScalSize, hCur.curScalFinite⟩
   unfold or2PostLearnCosted
   rw [CostedWith.ite_val]
   split
@@ -2345,36 +2354,68 @@ theorem or2PostLearn_preserves_wf (w : Acorn.Wire.WireInterface) (st : Or2State)
     have hPair1 := updatePairPredictors_preserves_wf chan2 st.pair cRes.2
       st.base.stepIdx pa bRes.2 hWf.pairWf
     have hStepEq : bRes.1.stepIdx = st.base.stepIdx := hBase1.2.1
-    refine ⟨{ hBase1.1 with }, ?_, ?_, hAlloc1, hNextPrev⟩
+    refine ⟨{ hBase1.1 with }, ?_, ?_, hAlloc1, ?_⟩
     · change Or2ChanWellFormed w (satIncU64 bRes.1.stepIdx) chan2
       rw [hStepEq]; exact hChan2
     · change Or2PairWellFormed (satIncU64 bRes.1.stepIdx)
         (updatePairPredictorsCosted chan2 st.pair cRes.2
           st.base.stepIdx pa bRes.2).val
       rw [hStepEq]; exact hPair1
+    · change Or2PrevWellFormed w (satIncU64 bRes.1.stepIdx) _
+      rw [hStepEq]; exact hNextPrev
 
 theorem or2_idle_lt16 (w : Acorn.Wire.WireInterface) (st : Or2State)
     (obs : Acorn.Poly.StructuredObs w.iface.maxTokens w.iface.maxScalars)
-    (baseQ : Array Binary32)
+    (baseQ : Array Binary32) (hasPrev : Bool) (pa : Nat) (rewNorm td : Binary32)
     (hWf : Or2WellFormed w st) (hLt : st.base.stepIdx.toNat < minEvalSeen) :
-    let pre := (or2PreLearnCosted (Or2Config.forWire w) st obs).val
+    let cfg := Or2Config.forWire w
+    let pre := (or2PreLearnCosted cfg st obs).val
+    let post := (or2PostLearnCosted cfg pre.1 pre.2 hasPrev pa rewNorm td).val
     st.chan.admittedChans.size = 0 ∧
     st.pair.admittedPairs.size = 0 ∧
+    st.prev.prevFeats.size = 0 ∧
     pre.1.chan.admittedChans.size = 0 ∧
     pre.1.pair.admittedPairs.size = 0 ∧
+    pre.1.alloc = st.alloc ∧
     pre.2.curFeats.size = 0 ∧
-    (evalAllocQCosted (Or2Config.forWire w) pre.1 pre.2.curFeats).val =
+    (evalAllocQCosted cfg pre.1 pre.2.curFeats).val =
       Array.replicate w.iface.maxActions.word.toNat Binary32.zero ∧
-    (addAllocQCosted (Or2Config.forWire w) pre.1 pre.2.curFeats baseQ).val = baseQ := by
+    (addAllocQCosted cfg pre.1 pre.2.curFeats baseQ).val = baseQ ∧
+    post.alloc = pre.1.alloc ∧
+    post.alloc = st.alloc := by
   have hPre := or2PreLearn_preserves_wf w st obs hWf
   have hCh0 : st.chan.admittedChans.size = 0 := hWf.chanWf.admittedChansIdle hLt
   have hPr0 : st.pair.admittedPairs.size = 0 := hWf.pairWf.admittedPairsIdle hLt
+  have hPrev0 : st.prev.prevFeats.size = 0 := hWf.prevWf.prevFeatsIdle hLt
+  have hPrePrev : (or2PreLearnCosted (Or2Config.forWire w) st obs).val.1.prev = st.prev := by
+    unfold or2PreLearnCosted
+    simp only [or2CostedBind_val, CostedWith.op_val]
+  have hPreAlloc : (or2PreLearnCosted (Or2Config.forWire w) st obs).val.1.alloc = st.alloc :=
+    (hPre.2.2.2.2.2 hLt).2
   have hCur0 : (or2PreLearnCosted (Or2Config.forWire w) st obs).val.2.curFeats.size = 0 :=
     (hPre.2.2.2.2.2 hLt).1
   have hEmpty : (or2PreLearnCosted (Or2Config.forWire w) st obs).val.2.curFeats.isEmpty = true :=
     Array.isEmpty_iff_size_eq_zero.mpr hCur0
-  refine ⟨hCh0, hPr0, by rw [hPre.2.2.2.1]; exact hCh0, by rw [hPre.2.2.2.2.1]; exact hPr0,
-    hCur0, ?_, ?_⟩
+  have hPostAllocPre :
+      (or2PostLearnCosted (Or2Config.forWire w)
+        (or2PreLearnCosted (Or2Config.forWire w) st obs).val.1
+        (or2PreLearnCosted (Or2Config.forWire w) st obs).val.2 hasPrev pa rewNorm td).val.alloc =
+      (or2PreLearnCosted (Or2Config.forWire w) st obs).val.1.alloc := by
+    unfold or2PostLearnCosted
+    rw [CostedWith.ite_val]
+    cases hasPrev with
+    | false =>
+      simp only [Bool.not_false, ↓reduceIte, CostedWith.op_val]
+    | true =>
+      simp only [Bool.not_true, Bool.false_eq_true, ↓reduceIte, or2CostedBind_val,
+        CostedWith.op_val]
+      unfold updateAllocReadoutCosted
+      rw [hPrePrev, CostedWith.ite_val]
+      have hPrevEmpty : st.prev.prevFeats.isEmpty = true :=
+        Array.isEmpty_iff_size_eq_zero.mpr hPrev0
+      simp only [hPrevEmpty, Bool.true_or, ↓reduceIte, CostedWith.op_val]
+  refine ⟨hCh0, hPr0, hPrev0, by rw [hPre.2.2.2.1]; exact hCh0, by rw [hPre.2.2.2.2.1]; exact hPr0,
+    hPreAlloc, hCur0, ?_, ?_, hPostAllocPre, hPostAllocPre.trans hPreAlloc⟩
   · unfold evalAllocQCosted
     rw [CostedWith.ite_val]
     simp only [hEmpty, ↓reduceIte, or2ReplicateArrayCosted_val]

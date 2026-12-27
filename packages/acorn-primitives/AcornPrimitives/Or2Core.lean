@@ -556,11 +556,13 @@ structure Or2AllocWellFormed (w : Acorn.Wire.WireInterface) (a : Or2AllocTable) 
     allocCapFor w.iface.maxActions.word.toNat * w.iface.maxActions.word.toNat * basisDimFor w
   vAllocNonneg : Or2ArrayAll Nonneg32 a.vAlloc
 
-structure Or2PrevWellFormed (w : Acorn.Wire.WireInterface) (p : Or2PrevCache) : Prop where
+structure Or2PrevWellFormed (w : Acorn.Wire.WireInterface) (stepIdx : UInt64)
+    (p : Or2PrevCache) : Prop where
   prevFeatsLe : p.prevFeats.size ≤ maxActiveFeatsFor (scalCountFor w)
   prevFeatsWf :
     Or2ArrayAll (Or2ActiveFeat.WellFormed (allocCapFor w.iface.maxActions.word.toNat) (basisDimFor w))
       p.prevFeats
+  prevFeatsIdle : stepIdx.toNat < minEvalSeen → p.prevFeats.size = 0
   prevToksLe : p.prevToks.size ≤ w.iface.maxTokens
   prevToksValid : Or2ArrayAll (fun t : Or2PrevTok => t.slot.toNat < cMax) p.prevToks
   prevScalSize : p.prevScal.size = scalCountFor w
@@ -571,13 +573,15 @@ structure Or2WellFormed (w : Acorn.Wire.WireInterface) (s : Or2State) : Prop whe
   chanWf : Or2ChanWellFormed w s.base.stepIdx s.chan
   pairWf : Or2PairWellFormed s.base.stepIdx s.pair
   allocWf : Or2AllocWellFormed w s.alloc
-  prevWf : Or2PrevWellFormed w s.prev
+  prevWf : Or2PrevWellFormed w s.base.stepIdx s.prev
 
-structure Or2StepCacheWellFormed (w : Acorn.Wire.WireInterface) (c : Or2StepCache) : Prop where
+structure Or2StepCacheWellFormed (w : Acorn.Wire.WireInterface) (stepIdx : UInt64)
+    (c : Or2StepCache) : Prop where
   curFeatsLe : c.curFeats.size ≤ maxActiveFeatsFor (scalCountFor w)
   curFeatsWf :
     Or2ArrayAll (Or2ActiveFeat.WellFormed (allocCapFor w.iface.maxActions.word.toNat) (basisDimFor w))
       c.curFeats
+  curFeatsIdle : stepIdx.toNat < minEvalSeen → c.curFeats.size = 0
   curToksLe : c.curToks.size ≤ w.iface.maxTokens
   curToksValid : Or2ArrayAll (fun t : Or2PrevTok => t.slot.toNat < cMax) c.curToks
   curScalSize : c.curScal.size = scalCountFor w
