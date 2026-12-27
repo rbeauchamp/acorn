@@ -97,6 +97,14 @@ def anchors : Array (Name × Name × Name) := #[
     `Acorn.Cslu.csluDecodeSnapshot),
   (`AcornPrimitives.CsluCodec, `Acorn.Cslu.csluEnvelopeSpec_bounds,
     `Acorn.Cslu.csluEnvelopeSpec),
+  (`AcornPrimitives.Or2Codec, `Acorn.Or2.or2Envelope_roundtrip,
+    `Acorn.Or2.or2EncodeState),
+  (`AcornPrimitives.Or2Codec, `Acorn.Or2.or2Envelope_canonical,
+    `Acorn.Or2.or2DecodeState),
+  (`AcornPrimitives.Or2Codec, `Acorn.Or2.or2EnvelopeSpec_bounds,
+    `Acorn.Or2.or2EnvelopeSpec),
+  (`AcornPrimitives.Or2Codec, `Acorn.Or2.or2StateLayout_specHash,
+    `Acorn.Or2.or2StateLayout),
   (`AcornDocument, `AcornDocument.external_listed, `AcornDocument.external)
 ]
 
@@ -130,7 +138,10 @@ def envelopeSpecs : Array (Name × Name × Name) := #[
     `Acorn.R2A2Cap.r2a2CapEnvelopeFormat_boundedExact),
   (`AcornPrimitives.CsluCodec,
     `Acorn.Cslu.csluEnvelopeSpec,
-    `Acorn.Cslu.csluEnvelopeFormat_boundedExact)
+    `Acorn.Cslu.csluEnvelopeFormat_boundedExact),
+  (`AcornPrimitives.Or2Codec,
+    `Acorn.Or2.or2EnvelopeSpec,
+    `Acorn.Or2.or2EnvelopeFormat_boundedExact)
 ]
 
 end AcornOwnership.Core

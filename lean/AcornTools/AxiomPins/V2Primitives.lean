@@ -32,6 +32,12 @@ import AcornVerif.CsluWork
 import AcornVerif.CsluWellFormed
 import AcornVerif.CsluEquiv
 import AcornVerif.CsluContracts
+import AcornPrimitives.Or2Core
+import AcornPrimitives.Or2Alloc
+import AcornPrimitives.Or2Codec
+import AcornVerif.Or2WellFormed
+import AcornVerif.Or2Work
+import AcornVerif.Or2Contracts
 import AcornVerif.Intent.CsluImplementation
 import AcornVerif.V2.AgentV2CapacityMemory
 import AcornVerif.V2.AgentV2CapacityCampaign
@@ -1149,6 +1155,120 @@ private def pins09 : Array (Lean.Name × Array Lean.Name) := #[
     #[`propext, `Classical.choice, `Quot.sound])
 ]
 
+private def pins10 : Array (Lean.Name × Array Lean.Name) := #[
+  (`Acorn.Or2.allocSetsFor_pos, #[]),
+  (`Acorn.Or2.allocSetsFor_eq_1024_of_le64, #[`propext]),
+  (`Acorn.Or2.allocCapFor_le_4096, #[]),
+  (`Acorn.Or2.allocCapFor_mul_le,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`Acorn.Or2.or2MaxPayloadBytes_le_55mb,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`Acorn.Or2.or2MaxPayloadBytes_lt_pow32,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`Acorn.Or2.or2StateLayout_specHash,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`Acorn.Or2.or2Envelope_roundtrip,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`Acorn.Or2.or2Envelope_canonical,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`Acorn.Or2.or2EnvelopeSpec_bounds,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`Acorn.Or2.or2Init_wellFormed,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`Acorn.Or2.updateZStats_wf,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`Acorn.Or2.updateBaseline_preserves_wf,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`Acorn.Or2.updateChanPredictors_preserves_wf,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`Acorn.Or2.refreshAdmittedChans_preserves_wf,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`Acorn.Or2.updatePairPredictors_preserves_wf,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`Acorn.Or2.allocLookupOrEvict_preserves_wf,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`Acorn.Or2.extractActiveFeats_preserves_wf,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`Acorn.Or2.or2PreLearn_preserves_wf,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`Acorn.Or2.evalAllocQ_size_and_finite,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`Acorn.Or2.addAllocQ_size_and_finite,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`Acorn.Or2.updateAllocReadout_preserves_wf,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`Acorn.Or2.or2PostLearn_preserves_wf,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`Acorn.Or2.or2_idle_lt16,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`Acorn.Or2.or2PreLearn_within,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`Acorn.Or2.evalAllocQ_within,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`Acorn.Or2.addAllocQ_within,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`Acorn.Or2.updateAllocReadout_within,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`Acorn.Or2.or2PostLearn_within,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`Acorn.Or2.Or2_polyWork,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`Acorn.Or2.Or2_polyWork_unit_linear,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.Or2Contracts.or2Envelope_exact,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.Or2Contracts.or2Envelope_rejects_badMagic,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.Or2Contracts.or2Envelope_rejects_badVersion,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.Or2Contracts.or2Envelope_rejects_badSchemaTag,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.Or2Contracts.or2Envelope_rejects_legacyFamilyTag,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.Or2Contracts.or2Envelope_rejects_csluSchemaTag,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.Or2Contracts.or2Envelope_rejects_r2a2CapSchemaTag,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.Or2Contracts.or2Envelope_rejects_oversizedPayload,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.Or2Contracts.or2Envelope_rejects_truncatedPayload,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.Or2Contracts.or2Envelope_rejects_trailingBytes,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.Or2Contracts.or2Envelope_rejects_stale_spec,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.Or2Contracts.or2SchemaTag_disjoint,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.Or2Contracts.Or2_onceOnlyNoReplay,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.Or2Contracts.Or2_zeroFlags_domainGuards,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.Or2Contracts.key1Hash_injective_val,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.Or2Contracts.key2Hash_injective_val_a,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.Or2Contracts.key2Hash_injective_val_b,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.Or2Contracts.chanPredHash_injective_val,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.Or2Contracts.pairPredHash_injective_val_a,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.Or2Contracts.pairPredHash_injective_val_b,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.Or2Contracts.registerTokens_relabel_channel_exact,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.Or2Contracts.evalAllocQ_relabel_invariant,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.Or2Contracts.Or2_relabel64_invariant,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.Or2Contracts.or2_relabel64_set_collision_boundary,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.Or2Contracts.or2_idle_lt16_contract,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.Or2Contracts.or2_positive_admission_and_nonzero_q_witness,
+    #[`propext, `Classical.choice, `Quot.sound])
+]
+
 def pins : Array (Lean.Name × Array Lean.Name) := #[
   pins01,
   pins02,
@@ -1158,7 +1278,8 @@ def pins : Array (Lean.Name × Array Lean.Name) := #[
   pins06,
   pins07,
   pins08,
-  pins09
+  pins09,
+  pins10
 ].flatten
 
 run_cmd AcornTools.AxiomPins.verifyPins pins
