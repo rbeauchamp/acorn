@@ -666,10 +666,14 @@ private def discStepSnap (ds : Or3DiscSnap) (n : Nat) : Or3DiscSnap × Bool :=
       if vPrev == 100 then ds.naLiveA && ds.naPredA == vCur
       else ds.naLiveB && ds.naPredB == vCur
     let hitNoAct := (!changed) || naHit
-    let (trHit, trPred) :=
+    let trHit :=
       if vPrev == 100 then
-        if pa == 0 then (ds.trLiveA0, ds.trPredA0) else (ds.trLiveA1, ds.trPredA1)
-      else (ds.trLiveB0, ds.trPredB0)
+        if pa == 0 then ds.trLiveA0 else ds.trLiveA1
+      else ds.trLiveB0
+    let trPred :=
+      if vPrev == 100 then
+        if pa == 0 then ds.trPredA0 else ds.trPredA1
+      else ds.trPredB0
     let g1 :=
       if trHit then
         or2Sub64 (if trPred == vCur then PortableTrig.one64 else PortableTrig.zero64)
@@ -1109,6 +1113,139 @@ private def graphSnapRun : Nat → Or3GraphSnap
   | 0 => graphSnap20
   | k + 1 => graphStepSnap (graphSnapRun k) (20 + k)
 
+private def discStepSnapFast (lu64 om64 stayHi64 stayLo64 halfTau64 : Binary64)
+    (ds : Or3DiscSnap) (n : Nat) : Or3DiscSnap × Bool :=
+  let hasPrev := decide (0 < n)
+  let doPrev := hasPrev && ds.stepIdx != 0
+  if !doPrev then
+    ({ ds with stepIdx := satIncU64 ds.stepIdx }, false)
+  else
+    let vPrev := or3WitnessCurVal (n - 1)
+    let pa := or3WitnessAct (n - 1)
+    let vCur := or3WitnessCurVal n
+    let changed := vCur != vPrev
+    let stayed := if changed then PortableTrig.zero64 else PortableTrig.one64
+    let stayM' := or2AdmitNonneg64 (or2Add64 (or2Mul64 om64 ds.stayM) (or2Mul64 lu64 stayed))
+    let stayS1' := or2AdmitNonneg64 (or2Add64 (or2Mul64 om64 ds.stayS1) lu64)
+    let staySeen' := satIncU64 ds.staySeen
+    let naHit :=
+      if vPrev == 100 then ds.naLiveA && ds.naPredA == vCur
+      else ds.naLiveB && ds.naPredB == vCur
+    let hitNoAct := (!changed) || naHit
+    let trHit :=
+      if vPrev == 100 then
+        if pa == 0 then ds.trLiveA0 else ds.trLiveA1
+      else ds.trLiveB0
+    let trPred :=
+      if vPrev == 100 then
+        if pa == 0 then ds.trPredA0 else ds.trPredA1
+      else ds.trPredB0
+    let g1 :=
+      if trHit then
+        or2Sub64 (if trPred == vCur then PortableTrig.one64 else PortableTrig.zero64)
+          (if hitNoAct then PortableTrig.one64 else PortableTrig.zero64)
+      else PortableTrig.zero64
+    let eval1' := if trHit then satIncU64 ds.eval1 else ds.eval1
+    let zs := updateZStats g1 lu64 om64 ⟨ds.m1, ds.s21, ds.s11, ds.w21, ds.z1⟩ eval1'
+    let persistent' :=
+      if or3MinEvalSeen ≤ staySeen'.toNat && or3S1Min64.less stayS1' then
+        let stayHat := or2Div64 stayM' stayS1'
+        if !ds.persistent then stayHi64.less stayHat else stayLo64.less stayHat
+      else ds.persistent
+    let pass1 := decide (or3MinEvalSeen ≤ eval1'.toNat) && witnessTau4.less zs.z
+    let hold1 := decide (or3MinEvalSeen ≤ eval1'.toNat) && halfTau64.less zs.z
+    let fastCtrl' := if !ds.fastCtrl then pass1 else hold1
+    let inState' := fastCtrl'
+    let newHash := if inState' then witnessActiveHash else 0
+    let hashChanged := newHash != ds.activeSetHash
+    ({ stepIdx := satIncU64 ds.stepIdx
+       staySeen := staySeen'
+       stayM := stayM'
+       stayS1 := stayS1'
+       persistent := persistent'
+       eval1 := eval1'
+       m1 := zs.m
+       s21 := zs.s2
+       s11 := zs.s1
+       w21 := zs.w2
+       z1 := zs.z
+       fastCtrl := fastCtrl'
+       inState := inState'
+       activeSetHash := newHash
+       naLiveA := if vPrev == 100 then true else ds.naLiveA
+       naPredA := if vPrev == 100 then vCur else ds.naPredA
+       naLiveB := if vPrev == 100 then ds.naLiveB else true
+       naPredB := if vPrev == 100 then ds.naPredB else vCur
+       trLiveA0 := if vPrev == 100 && pa == 0 then true else ds.trLiveA0
+       trPredA0 := if vPrev == 100 && pa == 0 then vCur else ds.trPredA0
+       trLiveA1 := if vPrev == 100 && pa == 1 then true else ds.trLiveA1
+       trPredA1 := if vPrev == 100 && pa == 1 then vCur else ds.trPredA1
+       trLiveB0 := if vPrev != 100 then true else ds.trLiveB0
+       trPredB0 := if vPrev != 100 then vCur else ds.trPredB0 },
+     hashChanged)
+
+private theorem discStepSnapFast_eq (ds : Or3DiscSnap) (n : Nat) :
+    discStepSnapFast
+      (or2Widen (or2AdmitNonneg32 or2LambdaU))
+      (or2Sub64 PortableTrig.one64 (or2Widen (or2AdmitNonneg32 or2LambdaU)))
+      (or2Widen or3ItoKappa)
+      (or2Widen or3Epsilon)
+      (or2Mul64 (or2Widen or3ItoKappa) witnessTau4) ds n = discStepSnap ds n := rfl
+
+private def checkDiscStep (s s' : Or3DiscSnap) (hc : Bool) (i : Nat) : Bool :=
+  (!s.persistent) &&
+  (if decide (i ≤ 19) then (!s.inState) && (s.activeSetHash == 0) else true) &&
+  (if decide (i ≤ 18) then !hc else true) &&
+  (if i == 19 then (s.stepIdx == 19) && hc else true) &&
+  (if i == 20 then s.inState && (s.activeSetHash == witnessActiveHash) else true) &&
+  (if decide (20 ≤ i) && decide (i ≤ 33) then
+    s.inState && (!hc) && s'.inState && (s'.activeSetHash == witnessActiveHash)
+   else true)
+
+private def checkDiscAllGo (lu64 om64 stayHi64 stayLo64 halfTau64 : Binary64)
+    (s : Or3DiscSnap) : Nat → Nat → Bool
+  | 0, _ => true
+  | rem + 1, i =>
+    let p := discStepSnapFast lu64 om64 stayHi64 stayLo64 halfTau64 s i
+    checkDiscStep s p.1 p.2 i &&
+      checkDiscAllGo lu64 om64 stayHi64 stayLo64 halfTau64 p.1 rem (i + 1)
+
+private def checkDiscAll : Bool :=
+  let lu64 := or2Widen (or2AdmitNonneg32 or2LambdaU)
+  let om64 := or2Sub64 PortableTrig.one64 lu64
+  let stayHi64 := or2Widen or3ItoKappa
+  let stayLo64 := or2Widen or3Epsilon
+  let halfTau64 := or2Mul64 stayHi64 witnessTau4
+  checkDiscAllGo lu64 om64 stayHi64 stayLo64 halfTau64 (discSnapRun 0) 35 0
+
+private theorem checkDiscAll_true : checkDiscAll = true := by
+  decide +kernel
+
+private theorem checkDiscAllGo_sound : ∀ rem i n,
+    checkDiscAllGo
+      (or2Widen (or2AdmitNonneg32 or2LambdaU))
+      (or2Sub64 PortableTrig.one64 (or2Widen (or2AdmitNonneg32 or2LambdaU)))
+      (or2Widen or3ItoKappa) (or2Widen or3Epsilon)
+      (or2Mul64 (or2Widen or3ItoKappa) witnessTau4)
+      (discSnapRun i) rem i = true →
+    i ≤ n → n < i + rem →
+    checkDiscStep (discSnapRun n) (discStepSnap (discSnapRun n) n).1
+      (discStepSnap (discSnapRun n) n).2 n = true
+  | 0, _, _, _, _, hlt => by omega
+  | rem + 1, i, n, hOk, hi, hlt => by
+    unfold checkDiscAllGo at hOk
+    dsimp only at hOk
+    rw [discStepSnapFast_eq] at hOk
+    have hPair := Bool.and_eq_true_iff.mp hOk
+    by_cases heq : n = i
+    · subst heq; exact hPair.1
+    · exact checkDiscAllGo_sound rem (i + 1) n hPair.2 (by omega) (by omega)
+
+private theorem checkDiscStep_at (n : Nat) (hn : n ≤ 34) :
+    checkDiscStep (discSnapRun n) (discStepSnap (discSnapRun n) n).1
+      (discStepSnap (discSnapRun n) n).2 n = true :=
+  checkDiscAllGo_sound 35 0 n checkDiscAll_true (Nat.zero_le _) (by omega)
+
 private theorem witness_disc_facts :
     (∀ n, n ≤ 34 → (discSnapRun n).persistent = false) ∧
     (∀ n, n ≤ 19 → (discSnapRun n).inState = false) ∧
@@ -1118,12 +1255,132 @@ private theorem witness_disc_facts :
     (discSnapRun 20).inState = true ∧
     (∀ n, n ≤ 33 → 20 ≤ n → (discSnapRun n).inState = true ∧
       (discStepSnap (discSnapRun n) n).2 = false) := by
-  decide +kernel
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  · intro n hn
+    have h := checkDiscStep_at n hn
+    unfold checkDiscStep at h
+    simp only [Bool.and_eq_true, Bool.not_eq_true'] at h
+    exact h.1.1.1.1.1
+  · intro n hn
+    have h := checkDiscStep_at n (by omega)
+    unfold checkDiscStep at h
+    have hLe : decide (n ≤ 19) = true := decide_eq_true hn
+    simp only [hLe, ↓reduceIte, Bool.and_eq_true, Bool.not_eq_true'] at h
+    exact h.1.1.1.1.2.1
+  · intro n hn
+    have h := checkDiscStep_at n (by omega)
+    unfold checkDiscStep at h
+    have hLe : decide (n ≤ 19) = true := decide_eq_true hn
+    simp only [hLe, ↓reduceIte, Bool.and_eq_true, beq_iff_eq] at h
+    exact h.1.1.1.1.2.2
+  · intro n hn
+    have h := checkDiscStep_at n (by omega)
+    unfold checkDiscStep at h
+    have hLe : decide (n ≤ 18) = true := decide_eq_true hn
+    simp only [hLe, ↓reduceIte, Bool.and_eq_true, Bool.not_eq_true'] at h
+    exact h.1.1.1.2
+  · have h := checkDiscStep_at 19 (by omega)
+    unfold checkDiscStep at h
+    have h19 : ((19 : Nat) == 19) = true := rfl
+    simp only [h19, ↓reduceIte, Bool.and_eq_true] at h
+    exact h.1.1.2.2
+  · have h := checkDiscStep_at 20 (by omega)
+    unfold checkDiscStep at h
+    have h20 : ((20 : Nat) == 20) = true := rfl
+    simp only [h20, ↓reduceIte, Bool.and_eq_true] at h
+    exact h.1.2.1
+  · intro n hnHi hnLo
+    have h := checkDiscStep_at n (by omega)
+    unfold checkDiscStep at h
+    have hRg : (decide (20 ≤ n) && decide (n ≤ 33)) = true :=
+      Bool.and_eq_true_iff.mpr ⟨decide_eq_true hnLo, decide_eq_true hnHi⟩
+    simp only [hRg, ↓reduceIte, Bool.and_eq_true, Bool.not_eq_true'] at h
+    exact ⟨h.2.1.1.1, h.2.1.1.2⟩
 
 private theorem witness_disc_facts_extra :
     (discSnapRun 19).stepIdx = 19 ∧
     (discSnapRun 20).activeSetHash = witnessActiveHash := by
+  have h19 := checkDiscStep_at 19 (by omega)
+  have h20 := checkDiscStep_at 20 (by omega)
+  unfold checkDiscStep at h19 h20
+  have h19Eq : ((19 : Nat) == 19) = true := rfl
+  have h20Eq : ((20 : Nat) == 20) = true := rfl
+  simp only [h19Eq, ↓reduceIte, Bool.and_eq_true, beq_iff_eq] at h19
+  simp only [h20Eq, ↓reduceIte, Bool.and_eq_true, beq_iff_eq] at h20
+  exact ⟨h19.1.1.2.1, h20.1.2.2⟩
+
+private theorem graphStepSnap_eq (gs : Or3GraphSnap) (n : Nat) :
+    graphStepSnap gs n =
+      { (graphPreStepSnap gs n).1 with
+        stepIdx := satIncU64 (graphPreStepSnap gs n).1.stepIdx
+        hasPrevNode := true
+        prevNode := (graphPreStepSnap gs n).2.2
+        prevActPlan := (or3WitnessAct n).toUInt32 } := by
+  unfold graphStepSnap
+  cases hP : graphPreStepSnap gs n with
+  | mk gsPre rest =>
+    cases rest with
+    | mk qOut curNode => rfl
+
+private def checkGraphStep (gs : Or3GraphSnap)
+    (pre : Or3GraphSnap × (Binary32 × Binary32) × UInt16) (k : Nat) : Bool :=
+  decide (gs.graphDetSeen.toNat < tStale - 1) &&
+  decide (gs.stepIdx.toNat = 20 + k) &&
+  gs.hasPrevNode &&
+  (gs.prevNode == (if or3WitnessCurVal (20 + k - 1) == 100 then 1824 else 208)) &&
+  (gs.prevActPlan == (or3WitnessAct (20 + k - 1)).toUInt32) &&
+  (getNodeSnap gs gs.prevNode).live &&
+  (gs.nodeA.live || (gs.nodeA.inQ == 0)) &&
+  (gs.nodeB.live || (gs.nodeB.inQ == 0)) &&
+  (getNodeSnap pre.1 pre.2.2).live &&
+  (if k == 12 then
+    (pre.1.eA1.hasNext == 2) && pre.1.compositeControllable && (pre.2.1.2 == Binary32.one)
+   else true) &&
+  (if k == 13 then
+    (gs.confirmedCtrlEvents == 4) && gs.compositeControllable && (gs.eA1.hasNext == 2) &&
+    (pre.1.eA1.hasNext == 2) && decide (0 < pre.1.diagPlanBackups.toNat) &&
+    or3Epsilon.less pre.1.eA1.q0 && (pre.1.nodeA.rVar == Binary32.zero) &&
+    (pre.2.1.2 != Binary32.zero) && (pre.2.1.2 == pre.1.eA1.q0)
+   else true)
+
+private def checkGraphAll (gs : Or3GraphSnap) : Nat → Nat → Bool
+  | 0, _ => true
+  | rem + 1, k =>
+    let pre := graphPreStepSnap gs (20 + k)
+    let gs' : Or3GraphSnap :=
+      { pre.1 with
+        stepIdx := satIncU64 pre.1.stepIdx
+        hasPrevNode := true
+        prevNode := pre.2.2
+        prevActPlan := (or3WitnessAct (20 + k)).toUInt32 }
+    checkGraphStep gs pre k && checkGraphAll gs' rem (k + 1)
+
+private theorem checkGraphAll_true : checkGraphAll (graphSnapRun 0) 14 0 = true := by
   decide +kernel
+
+private theorem checkGraphAll_sound : ∀ rem k j,
+    checkGraphAll (graphSnapRun k) rem k = true →
+    k ≤ j → j < k + rem →
+    checkGraphStep (graphSnapRun j) (graphPreStepSnap (graphSnapRun j) (20 + j)) j = true
+  | 0, _, _, _, _, hlt => by omega
+  | rem + 1, k, j, hOk, hk, hlt => by
+    unfold checkGraphAll at hOk
+    dsimp only at hOk
+    have hStep : ({ (graphPreStepSnap (graphSnapRun k) (20 + k)).1 with
+        stepIdx := satIncU64 (graphPreStepSnap (graphSnapRun k) (20 + k)).1.stepIdx
+        hasPrevNode := true
+        prevNode := (graphPreStepSnap (graphSnapRun k) (20 + k)).2.2
+        prevActPlan := (or3WitnessAct (20 + k)).toUInt32 } : Or3GraphSnap) =
+        graphSnapRun (k + 1) := (graphStepSnap_eq (graphSnapRun k) (20 + k)).symm
+    rw [hStep] at hOk
+    have hPair := Bool.and_eq_true_iff.mp hOk
+    by_cases heq : j = k
+    · subst heq; exact hPair.1
+    · exact checkGraphAll_sound rem (k + 1) j hPair.2 (by omega) (by omega)
+
+private theorem checkGraphStep_at (k : Nat) (hk : k ≤ 13) :
+    checkGraphStep (graphSnapRun k) (graphPreStepSnap (graphSnapRun k) (20 + k)) k = true :=
+  checkGraphAll_sound 14 0 k checkGraphAll_true (Nat.zero_le _) (by omega)
 
 private theorem witness_graph_facts :
     (∀ k, k ≤ 13 → (graphSnapRun k).graphDetSeen.toNat < tStale - 1) ∧
@@ -1149,42 +1406,63 @@ private theorem witness_graph_facts :
     (graphPreStepSnap (graphSnapRun 13) 33).2.1.2 ≠ Binary32.zero ∧
     (graphPreStepSnap (graphSnapRun 13) 33).2.1.2 =
       (graphPreStepSnap (graphSnapRun 13) 33).1.eA1.q0 := by
-  decide +kernel
+  have h12 := checkGraphStep_at 12 (by omega)
+  have h13 := checkGraphStep_at 13 (by omega)
+  have h32 : (20 : Nat) + 12 = 32 := rfl
+  have h33 : (20 : Nat) + 13 = 33 := rfl
+  rw [h32] at h12
+  rw [h33] at h13
+  unfold checkGraphStep at h12 h13
+  have h12Eq : ((12 : Nat) == 12) = true := rfl
+  have h12Ne13 : ((12 : Nat) == 13) = false := rfl
+  have h13Ne12 : ((13 : Nat) == 12) = false := rfl
+  have h13Eq : ((13 : Nat) == 13) = true := rfl
+  simp only [h12Eq, h12Ne13, ↓reduceIte, Bool.false_eq_true, Bool.and_true, Bool.and_eq_true,
+    beq_iff_eq] at h12
+  simp only [h13Eq, h13Ne12, ↓reduceIte, Bool.false_eq_true, Bool.and_true, Bool.and_eq_true,
+    beq_iff_eq, bne_iff_ne] at h13
+  refine ⟨?_, ?_, ?_,
+    h13.2.1.1.1.1.1.1.1.1, h13.2.1.1.1.1.1.1.1.2, h13.2.1.1.1.1.1.1.2,
+    h12.2.1.1, h12.2.1.2, h12.2.2,
+    h13.2.1.1.1.1.1.2, of_decide_eq_true h13.2.1.1.1.1.2, h13.2.1.1.1.2, h13.2.1.1.2,
+    h13.2.1.2, h13.2.2⟩
+  · intro k hk
+    have h := checkGraphStep_at k hk
+    unfold checkGraphStep at h
+    simp only [Bool.and_eq_true] at h
+    exact of_decide_eq_true h.1.1.1.1.1.1.1.1.1.1
+  · intro k hk
+    have h := checkGraphStep_at k hk
+    unfold checkGraphStep at h
+    simp only [Bool.and_eq_true] at h
+    exact of_decide_eq_true h.1.1.1.1.1.1.1.1.1.2
+  · intro k hk
+    have h := checkGraphStep_at k hk
+    unfold checkGraphStep at h
+    simp only [Bool.and_eq_true, Bool.or_eq_true] at h
+    refine ⟨h.1.1.1.1.1.1.1.1.2, beq_iff_eq.mp h.1.1.1.1.1.1.1.2,
+      beq_iff_eq.mp h.1.1.1.1.1.1.2, h.1.1.1.1.1.2, ?_, ?_, h.1.1.2⟩
+    · intro hF
+      rcases h.1.1.1.1.2 with hT | h0
+      · rw [hF] at hT; cases hT
+      · exact beq_iff_eq.mp h0
+    · intro hF
+      rcases h.1.1.1.2 with hT | h0
+      · rw [hF] at hT; cases hT
+      · exact beq_iff_eq.mp h0
 
 private theorem inEdgeEmpty_beq : (Or3InEdge.empty == Or3InEdge.empty) = true :=
   beq_self_eq_true Or3InEdge.empty
 
-private def checkDiscAsh (s : Or3DiscSnap) : Nat → Nat → Bool
-  | 0, _ => true
-  | k + 1, i =>
-    let s' := (discStepSnap s i).1
-    let ok := if 20 ≤ i then s'.inState && (s'.activeSetHash == witnessActiveHash) else true
-    ok && checkDiscAsh s' k (i + 1)
-
-private theorem checkDiscAsh_true : checkDiscAsh (discSnapRun 0) 34 0 = true := by
-  decide +kernel
-
-private theorem checkDiscAsh_sound : ∀ k i n,
-    checkDiscAsh (discSnapRun i) k i = true →
-    i ≤ n → n < i + k → 20 ≤ n →
-    (discStepSnap (discSnapRun n) n).1.inState = true ∧
-    (discStepSnap (discSnapRun n) n).1.activeSetHash = witnessActiveHash
-  | 0, _, _, _, _, hlt, _ => by omega
-  | k + 1, i, n, hOk, hi, hlt, h20 => by
-    unfold checkDiscAsh at hOk
-    dsimp (config := { zetaHave := true }) only at hOk
-    have hPair := Bool.and_eq_true_iff.mp hOk
-    by_cases heq : n = i
-    · subst heq
-      have hIf := hPair.1
-      simp only [h20, ↓reduceIte, Bool.and_eq_true] at hIf
-      exact ⟨hIf.1, beq_iff_eq.mp hIf.2⟩
-    · exact checkDiscAsh_sound k (i + 1) n hPair.2 (by omega) (by omega) h20
-
 private theorem witness_disc_ash_in (n : Nat) (hnLo : 20 ≤ n) (hnHi : n ≤ 33) :
     (discStepSnap (discSnapRun n) n).1.inState = true ∧
-    (discStepSnap (discSnapRun n) n).1.activeSetHash = witnessActiveHash :=
-  checkDiscAsh_sound 34 0 n checkDiscAsh_true (Nat.zero_le _) (by omega) hnLo
+    (discStepSnap (discSnapRun n) n).1.activeSetHash = witnessActiveHash := by
+  have h := checkDiscStep_at n (by omega)
+  unfold checkDiscStep at h
+  have hRg : (decide (20 ≤ n) && decide (n ≤ 33)) = true :=
+    Bool.and_eq_true_iff.mpr ⟨decide_eq_true hnLo, decide_eq_true hnHi⟩
+  simp only [hRg, ↓reduceIte, Bool.and_eq_true, beq_iff_eq] at h
+  exact ⟨h.2.1.2, h.2.2⟩
 
 private theorem inEdge_ne_empty_of_gen2 (src act : UInt16) :
     (Or3InEdge.mk src act 2 == Or3InEdge.empty) = false :=
@@ -1192,19 +1470,6 @@ private theorem inEdge_ne_empty_of_gen2 (src act : UInt16) :
 
 private theorem or3WitnessRun_succ (n : Nat) :
     or3WitnessRun (n + 1) = or3WitnessStepAt (or3WitnessRun n) n := rfl
-
-private theorem graphStepSnap_eq (gs : Or3GraphSnap) (n : Nat) :
-    graphStepSnap gs n =
-      { (graphPreStepSnap gs n).1 with
-        stepIdx := satIncU64 (graphPreStepSnap gs n).1.stepIdx
-        hasPrevNode := true
-        prevNode := (graphPreStepSnap gs n).2.2
-        prevActPlan := (or3WitnessAct n).toUInt32 } := by
-  unfold graphStepSnap
-  cases hP : graphPreStepSnap gs n with
-  | mk gsPre rest =>
-    cases rest with
-    | mk qOut curNode => rfl
 
 private theorem witness_disc_init : MatchesOr3Disc (or3WitnessRun 0) (discSnapRun 0) := by
   have hWf := or3Init_wellFormed or3WitnessWire
@@ -1302,6 +1567,53 @@ private def Rule2SimPost (r2 : Rule2Out) (sn : Or3DiscSnap) : Prop :=
    else getU32 r2.trGen 14 = 0) ∧
   getU32 r2.trGen 15 = 0
 
+private theorem discStepSnap_rule2_proj (ds : Or3DiscSnap) (n : Nat)
+    (hDoPrev : (decide (0 < n) && ds.stepIdx != 0) = true) :
+    let vPrev := or3WitnessCurVal (n - 1)
+    let pa := or3WitnessAct (n - 1)
+    let vCur := or3WitnessCurVal n
+    let lu64 := or2Widen (or2AdmitNonneg32 or2LambdaU)
+    let om64 := or2Sub64 PortableTrig.one64 lu64
+    let changed := vCur != vPrev
+    let naHit :=
+      if vPrev == 100 then ds.naLiveA && ds.naPredA == vCur
+      else ds.naLiveB && ds.naPredB == vCur
+    let hitNoAct := (!changed) || naHit
+    let trHit :=
+      if vPrev == 100 then
+        if pa == 0 then ds.trLiveA0 else ds.trLiveA1
+      else ds.trLiveB0
+    let trPred :=
+      if vPrev == 100 then
+        if pa == 0 then ds.trPredA0 else ds.trPredA1
+      else ds.trPredB0
+    let g1 :=
+      if trHit then
+        or2Sub64 (if trPred == vCur then PortableTrig.one64 else PortableTrig.zero64)
+          (if hitNoAct then PortableTrig.one64 else PortableTrig.zero64)
+      else PortableTrig.zero64
+    let eval1' := if trHit then satIncU64 ds.eval1 else ds.eval1
+    let zs := updateZStats g1 lu64 om64 ⟨ds.m1, ds.s21, ds.s11, ds.w21, ds.z1⟩ eval1'
+    let sn := (discStepSnap ds n).1
+    sn.eval1 = eval1' ∧ sn.m1 = zs.m ∧ sn.s21 = zs.s2 ∧ sn.s11 = zs.s1 ∧
+    sn.w21 = zs.w2 ∧ sn.z1 = zs.z ∧
+    sn.naLiveA = (if vPrev == 100 then true else ds.naLiveA) ∧
+    sn.naPredA = (if vPrev == 100 then vCur else ds.naPredA) ∧
+    sn.naLiveB = (if vPrev == 100 then ds.naLiveB else true) ∧
+    sn.naPredB = (if vPrev == 100 then ds.naPredB else vCur) ∧
+    sn.trLiveA0 = (if vPrev == 100 && pa == 0 then true else ds.trLiveA0) ∧
+    sn.trPredA0 = (if vPrev == 100 && pa == 0 then vCur else ds.trPredA0) ∧
+    sn.trLiveA1 = (if vPrev == 100 && pa == 1 then true else ds.trLiveA1) ∧
+    sn.trPredA1 = (if vPrev == 100 && pa == 1 then vCur else ds.trPredA1) ∧
+    sn.trLiveB0 = (if vPrev != 100 then true else ds.trLiveB0) ∧
+    sn.trPredB0 = (if vPrev != 100 then vCur else ds.trPredB0) := by
+  intro vPrev pa vCur lu64 om64 changed naHit hitNoAct trHit trPred g1 eval1' zs sn
+  have hNotDo : (!((decide (0 < n) && ds.stepIdx != 0) : Bool)) = false := by rw [hDoPrev]; rfl
+  dsimp only [sn]
+  unfold discStepSnap
+  simp only [hNotDo, Bool.false_eq_true, ↓reduceIte]
+  exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+
 private theorem witness_rule2_sim_A0 (st : Or3State) (ds : Or3DiscSnap) (n : Nat)
     (hM : MatchesOr3Disc st ds) (hDoPrev : (decide (0 < n) && ds.stepIdx != 0) = true)
     (hVP : or3WitnessCurVal (n - 1) = 100) (hPA : or3WitnessAct (n - 1) = 0)
@@ -1325,7 +1637,6 @@ private theorem witness_rule2_sim_A0 (st : Or3State) (ds : Or3DiscSnap) (n : Nat
     ⟨hM.wf.discWf.trTagSize, hM.wf.discWf.trGenSize, hM.wf.discWf.trPredSize⟩
   have hLtNa240 : 240 < naCells := by decide
   have hLtTr80 : 80 < trCells := by decide
-  have hNotDo : (!((decide (0 < n) && ds.stepIdx != 0) : Bool)) = false := by rw [hDoPrev]; rfl
   have hNA0 := hM.naA
   have hNB0 := hM.naB
   have hTA0 := hM.trA0
@@ -1335,8 +1646,15 @@ private theorem witness_rule2_sim_A0 (st : Or3State) (ds : Or3DiscSnap) (n : Nat
   have h100Ne100 : ((100 : UInt64) != 100) = false := rfl
   have h0Eq0 : ((0 : Nat) == 0) = true := rfl
   have h0Eq1 : ((0 : Nat) == 1) = false := rfl
-  let lu64 := or2Widen (or2AdmitNonneg32 or2LambdaU)
-  let om64 := or2Sub64 PortableTrig.one64 lu64
+  have hProj := discStepSnap_rule2_proj ds n hDoPrev
+  dsimp only at hProj
+  rw [hVP, hPA, hVC] at hProj
+  simp only [h100Eq100, h100Ne100, h0Eq0, h0Eq1, Bool.not_false, Bool.true_or,
+    Bool.true_and, Bool.false_eq_true, ↓reduceIte] at hProj
+  obtain ⟨hSnEval, hSnM, hSnS2, hSnS1, hSnW2, hSnZ, hSnNaLA, hSnNaPA, hSnNaLB, hSnNaPB,
+    hSnTrLA0, hSnTrPA0, hSnTrLA1, hSnTrPA1, hSnTrLB0, hSnTrPB0⟩ := hProj
+  generalize hLu : or2Widen (or2AdmitNonneg32 or2LambdaU) = lu64 at hSnM hSnS2 hSnS1 hSnW2 hSnZ ⊢
+  generalize hOm : or2Sub64 PortableTrig.one64 lu64 = om64 at hSnM hSnS2 hSnS1 hSnW2 hSnZ ⊢
   let eval1' := if ds.trLiveA0 = true then satIncU64 ds.eval1 else ds.eval1
   let g1' := if ds.trLiveA0 = true then
     or2Sub64 (if ds.trPredA0 == 100 then PortableTrig.one64 else PortableTrig.zero64)
@@ -1361,7 +1679,7 @@ private theorem witness_rule2_sim_A0 (st : Or3State) (ds : Or3DiscSnap) (n : Nat
         eval1 := eval1', zs := zs' } := by
     rw [hVP, hPA, hVC]
     unfold updateSlotRule2
-    dsimp (config := { zetaHave := true }) only
+    dsimp only
     rw [witness_hashes_exact.1.1, witness_hashes_exact.1.2,
       witness_hashes_exact.2.2.1.1, witness_hashes_exact.2.2.1.2]
     have hNaBase : (0 * noActSets + 60) * noActWays = 240 := rfl
@@ -1377,7 +1695,7 @@ private theorem witness_rule2_sim_A0 (st : Or3State) (ds : Or3DiscSnap) (n : Nat
           · exact hTA0
           · exact ⟨hTA0.1, hTA0.2.1⟩)
       hM.trA0Other]
-    dsimp (config := { zetaHave := true }) only
+    dsimp only
     simp only [Nat.add_zero, hM.eval1, hM.m1, hM.s21, hM.s11, hM.w21, hM.z1,
       h100Ne100, Bool.not_false, Bool.true_or, ↓reduceIte]
     have hPredEq : (if ds.trLiveA0 = true then
@@ -1386,25 +1704,12 @@ private theorem witness_rule2_sim_A0 (st : Or3State) (ds : Or3DiscSnap) (n : Nat
       else PortableTrig.zero64) = g1' := by
       dsimp only [g1']
       cases hT : ds.trLiveA0
-      · rfl
+      · simp only [Bool.false_eq_true, ↓reduceIte]
       · simp only [hT, ↓reduceIte] at hTA0 ⊢; rw [hTA0.2.2]
     rw [hPredEq]
-  have hSn : ∃ sSeen sM sS1 per fc inS ash,
-      (discStepSnap ds n).1 =
-      { stepIdx := satIncU64 ds.stepIdx, staySeen := sSeen, stayM := sM, stayS1 := sS1,
-        persistent := per, eval1 := eval1', m1 := zs'.m, s21 := zs'.s2, s11 := zs'.s1,
-        w21 := zs'.w2, z1 := zs'.z, fastCtrl := fc, inState := inS, activeSetHash := ash,
-        naLiveA := true, naPredA := 100, naLiveB := ds.naLiveB, naPredB := ds.naPredB,
-        trLiveA0 := true, trPredA0 := 100, trLiveA1 := ds.trLiveA1, trPredA1 := ds.trPredA1,
-        trLiveB0 := ds.trLiveB0, trPredB0 := ds.trPredB0 } := by
-    unfold discStepSnap
-    dsimp (config := { zetaHave := true }) only
-    rw [hNotDo, hVP, hPA, hVC]
-    simp only [h100Eq100, h100Ne100, h0Eq0, h0Eq1, Bool.not_false, Bool.true_or,
-      Bool.true_and, Bool.false_eq_true, ↓reduceIte]
-    exact ⟨_, _, _, _, _, _, _, rfl⟩
-  obtain ⟨_, _, _, _, _, _, _, hSnEq⟩ := hSn
-  rw [hR2, hSnEq]
+  rw [hR2, hSnEval, hSnM, hSnS2, hSnS1, hSnW2, hSnZ, hSnNaLA, hSnNaPA, hSnNaLB, hSnNaPB,
+    hSnTrLA0, hSnTrPA0, hSnTrLA1, hSnTrPA1, hSnTrLB0, hSnTrPB0]
+  dsimp only
   refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · exact ⟨getU32_set_self _ 240 _ (by rw [hNaSz.2.1]; exact hLtNa240),
       getU32_set_self _ 240 _ (by rw [hNaSz.1]; exact hLtNa240),
@@ -1460,7 +1765,6 @@ private theorem witness_rule2_sim_A1 (st : Or3State) (ds : Or3DiscSnap) (n : Nat
     ⟨hM.wf.discWf.trTagSize, hM.wf.discWf.trGenSize, hM.wf.discWf.trPredSize⟩
   have hLtNa240 : 240 < naCells := by decide
   have hLtTr62 : 62 < trCells := by decide
-  have hNotDo : (!((decide (0 < n) && ds.stepIdx != 0) : Bool)) = false := by rw [hDoPrev]; rfl
   have hNA0 := hM.naA
   have hNB0 := hM.naB
   have hTA0 := hM.trA0
@@ -1471,8 +1775,15 @@ private theorem witness_rule2_sim_A1 (st : Or3State) (ds : Or3DiscSnap) (n : Nat
   have h200Ne100 : ((200 : UInt64) != 100) = true := rfl
   have h1Eq0 : ((1 : Nat) == 0) = false := rfl
   have h1Eq1 : ((1 : Nat) == 1) = true := rfl
-  let lu64 := or2Widen (or2AdmitNonneg32 or2LambdaU)
-  let om64 := or2Sub64 PortableTrig.one64 lu64
+  have hProj := discStepSnap_rule2_proj ds n hDoPrev
+  dsimp only at hProj
+  rw [hVP, hPA, hVC] at hProj
+  simp only [h100Eq100, h200Ne100, h100Ne100, h1Eq0, h1Eq1, Bool.not_true, Bool.false_or,
+    Bool.true_and, Bool.false_eq_true, ↓reduceIte] at hProj
+  obtain ⟨hSnEval, hSnM, hSnS2, hSnS1, hSnW2, hSnZ, hSnNaLA, hSnNaPA, hSnNaLB, hSnNaPB,
+    hSnTrLA0, hSnTrPA0, hSnTrLA1, hSnTrPA1, hSnTrLB0, hSnTrPB0⟩ := hProj
+  generalize hLu : or2Widen (or2AdmitNonneg32 or2LambdaU) = lu64 at hSnM hSnS2 hSnS1 hSnW2 hSnZ ⊢
+  generalize hOm : or2Sub64 PortableTrig.one64 lu64 = om64 at hSnM hSnS2 hSnS1 hSnW2 hSnZ ⊢
   let eval1' := if ds.trLiveA1 = true then satIncU64 ds.eval1 else ds.eval1
   let g1' := if ds.trLiveA1 = true then
     or2Sub64 (if ds.trPredA1 == 200 then PortableTrig.one64 else PortableTrig.zero64)
@@ -1497,7 +1808,7 @@ private theorem witness_rule2_sim_A1 (st : Or3State) (ds : Or3DiscSnap) (n : Nat
         eval1 := eval1', zs := zs' } := by
     rw [hVP, hPA, hVC]
     unfold updateSlotRule2
-    dsimp (config := { zetaHave := true }) only
+    dsimp only
     rw [witness_hashes_exact.1.1, witness_hashes_exact.1.2,
       witness_hashes_exact.2.2.2.1.1, witness_hashes_exact.2.2.2.1.2]
     have hNaBase : (0 * noActSets + 60) * noActWays = 240 := rfl
@@ -1513,7 +1824,7 @@ private theorem witness_rule2_sim_A1 (st : Or3State) (ds : Or3DiscSnap) (n : Nat
           · exact hTA1
           · exact ⟨hTA1.1, hTA1.2.1⟩)
       hM.trA1Other]
-    dsimp (config := { zetaHave := true }) only
+    dsimp only
     simp only [Nat.add_zero, hM.eval1, hM.m1, hM.s21, hM.s11, hM.w21, hM.z1,
       h200Ne100, Bool.not_true, Bool.false_or]
     have hPredEq : (if ds.trLiveA1 = true then
@@ -1523,29 +1834,16 @@ private theorem witness_rule2_sim_A1 (st : Or3State) (ds : Or3DiscSnap) (n : Nat
       else PortableTrig.zero64) = g1' := by
       dsimp only [g1']
       cases hT : ds.trLiveA1
-      · rfl
+      · simp only [Bool.false_eq_true, ↓reduceIte]
       · simp only [hT, ↓reduceIte] at hTA1 ⊢
         rw [hTA1.2.2]
         cases hN : ds.naLiveA
-        · rfl
+        · simp only [Bool.false_and, Bool.false_eq_true, ↓reduceIte]
         · simp only [hN, ↓reduceIte] at hNA0 ⊢; rw [hNA0.2.2]
     rw [hPredEq]
-  have hSn : ∃ sSeen sM sS1 per fc inS ash,
-      (discStepSnap ds n).1 =
-      { stepIdx := satIncU64 ds.stepIdx, staySeen := sSeen, stayM := sM, stayS1 := sS1,
-        persistent := per, eval1 := eval1', m1 := zs'.m, s21 := zs'.s2, s11 := zs'.s1,
-        w21 := zs'.w2, z1 := zs'.z, fastCtrl := fc, inState := inS, activeSetHash := ash,
-        naLiveA := true, naPredA := 200, naLiveB := ds.naLiveB, naPredB := ds.naPredB,
-        trLiveA0 := ds.trLiveA0, trPredA0 := ds.trPredA0, trLiveA1 := true, trPredA1 := 200,
-        trLiveB0 := ds.trLiveB0, trPredB0 := ds.trPredB0 } := by
-    unfold discStepSnap
-    dsimp (config := { zetaHave := true }) only
-    rw [hNotDo, hVP, hPA, hVC]
-    simp only [h100Eq100, h200Ne100, h100Ne100, h1Eq0, h1Eq1, Bool.not_true, Bool.false_or,
-      Bool.true_and, Bool.false_eq_true, ↓reduceIte]
-    exact ⟨_, _, _, _, _, _, _, rfl⟩
-  obtain ⟨_, _, _, _, _, _, _, hSnEq⟩ := hSn
-  rw [hR2, hSnEq]
+  rw [hR2, hSnEval, hSnM, hSnS2, hSnS1, hSnW2, hSnZ, hSnNaLA, hSnNaPA, hSnNaLB, hSnNaPB,
+    hSnTrLA0, hSnTrPA0, hSnTrLA1, hSnTrPA1, hSnTrLB0, hSnTrPB0]
+  dsimp only
   refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · exact ⟨getU32_set_self _ 240 _ (by rw [hNaSz.2.1]; exact hLtNa240),
       getU32_set_self _ 240 _ (by rw [hNaSz.1]; exact hLtNa240),
@@ -1601,7 +1899,6 @@ private theorem witness_rule2_sim_B0 (st : Or3State) (ds : Or3DiscSnap) (n : Nat
     ⟨hM.wf.discWf.trTagSize, hM.wf.discWf.trGenSize, hM.wf.discWf.trPredSize⟩
   have hLtNa200 : 200 < naCells := by decide
   have hLtTr14 : 14 < trCells := by decide
-  have hNotDo : (!((decide (0 < n) && ds.stepIdx != 0) : Bool)) = false := by rw [hDoPrev]; rfl
   have hNA0 := hM.naA
   have hNB0 := hM.naB
   have hTA0 := hM.trA0
@@ -1612,8 +1909,15 @@ private theorem witness_rule2_sim_B0 (st : Or3State) (ds : Or3DiscSnap) (n : Nat
   have h100Ne200 : ((100 : UInt64) != 200) = true := rfl
   have h0Eq0 : ((0 : Nat) == 0) = true := rfl
   have h0Eq1 : ((0 : Nat) == 1) = false := rfl
-  let lu64 := or2Widen (or2AdmitNonneg32 or2LambdaU)
-  let om64 := or2Sub64 PortableTrig.one64 lu64
+  have hProj := discStepSnap_rule2_proj ds n hDoPrev
+  dsimp only at hProj
+  rw [hVP, hPA, hVC] at hProj
+  simp only [h200Eq100, h100Ne200, h200Ne100, h0Eq0, h0Eq1, Bool.not_true, Bool.false_or,
+    Bool.false_and, Bool.false_eq_true, ↓reduceIte] at hProj
+  obtain ⟨hSnEval, hSnM, hSnS2, hSnS1, hSnW2, hSnZ, hSnNaLA, hSnNaPA, hSnNaLB, hSnNaPB,
+    hSnTrLA0, hSnTrPA0, hSnTrLA1, hSnTrPA1, hSnTrLB0, hSnTrPB0⟩ := hProj
+  generalize hLu : or2Widen (or2AdmitNonneg32 or2LambdaU) = lu64 at hSnM hSnS2 hSnS1 hSnW2 hSnZ ⊢
+  generalize hOm : or2Sub64 PortableTrig.one64 lu64 = om64 at hSnM hSnS2 hSnS1 hSnW2 hSnZ ⊢
   let eval1' := if ds.trLiveB0 = true then satIncU64 ds.eval1 else ds.eval1
   let g1' := if ds.trLiveB0 = true then
     or2Sub64 (if ds.trPredB0 == 100 then PortableTrig.one64 else PortableTrig.zero64)
@@ -1638,7 +1942,7 @@ private theorem witness_rule2_sim_B0 (st : Or3State) (ds : Or3DiscSnap) (n : Nat
         eval1 := eval1', zs := zs' } := by
     rw [hVP, hPA, hVC]
     unfold updateSlotRule2
-    dsimp (config := { zetaHave := true }) only
+    dsimp only
     rw [witness_hashes_exact.2.1.1, witness_hashes_exact.2.1.2,
       witness_hashes_exact.2.2.2.2.1.1, witness_hashes_exact.2.2.2.2.1.2]
     have hNaBase : (0 * noActSets + 50) * noActWays = 200 := rfl
@@ -1654,7 +1958,7 @@ private theorem witness_rule2_sim_B0 (st : Or3State) (ds : Or3DiscSnap) (n : Nat
           · exact hTB0
           · exact ⟨hTB0.1, hTB0.2.1⟩)
       hM.trB0Other]
-    dsimp (config := { zetaHave := true }) only
+    dsimp only
     simp only [Nat.add_zero, hM.eval1, hM.m1, hM.s21, hM.s11, hM.w21, hM.z1,
       h100Ne200, Bool.not_true, Bool.false_or]
     have hPredEq : (if ds.trLiveB0 = true then
@@ -1664,29 +1968,16 @@ private theorem witness_rule2_sim_B0 (st : Or3State) (ds : Or3DiscSnap) (n : Nat
       else PortableTrig.zero64) = g1' := by
       dsimp only [g1']
       cases hT : ds.trLiveB0
-      · rfl
+      · simp only [Bool.false_eq_true, ↓reduceIte]
       · simp only [hT, ↓reduceIte] at hTB0 ⊢
         rw [hTB0.2.2]
         cases hN : ds.naLiveB
-        · rfl
+        · simp only [Bool.false_and, Bool.false_eq_true, ↓reduceIte]
         · simp only [hN, ↓reduceIte] at hNB0 ⊢; rw [hNB0.2.2]
     rw [hPredEq]
-  have hSn : ∃ sSeen sM sS1 per fc inS ash,
-      (discStepSnap ds n).1 =
-      { stepIdx := satIncU64 ds.stepIdx, staySeen := sSeen, stayM := sM, stayS1 := sS1,
-        persistent := per, eval1 := eval1', m1 := zs'.m, s21 := zs'.s2, s11 := zs'.s1,
-        w21 := zs'.w2, z1 := zs'.z, fastCtrl := fc, inState := inS, activeSetHash := ash,
-        naLiveA := ds.naLiveA, naPredA := ds.naPredA, naLiveB := true, naPredB := 100,
-        trLiveA0 := ds.trLiveA0, trPredA0 := ds.trPredA0, trLiveA1 := ds.trLiveA1,
-        trPredA1 := ds.trPredA1, trLiveB0 := true, trPredB0 := 100 } := by
-    unfold discStepSnap
-    dsimp (config := { zetaHave := true }) only
-    rw [hNotDo, hVP, hPA, hVC]
-    simp only [h200Eq100, h100Ne200, h200Ne100, h0Eq0, h0Eq1, Bool.not_true, Bool.false_or,
-      Bool.false_and, Bool.false_eq_true, ↓reduceIte]
-    exact ⟨_, _, _, _, _, _, _, rfl⟩
-  obtain ⟨_, _, _, _, _, _, _, hSnEq⟩ := hSn
-  rw [hR2, hSnEq]
+  rw [hR2, hSnEval, hSnM, hSnS2, hSnS1, hSnW2, hSnZ, hSnNaLA, hSnNaPA, hSnNaLB, hSnNaPB,
+    hSnTrLA0, hSnTrPA0, hSnTrLA1, hSnTrPA1, hSnTrLB0, hSnTrPB0]
+  dsimp only
   refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · cases hL : ds.naLiveA <;> simp only [hL, ↓reduceIte, Bool.false_eq_true] at hNA0 ⊢
     · rw [getU32_set_ne _ 200 240 _ (by decide)]; exact hNA0
@@ -2555,249 +2846,244 @@ private theorem witness_reset_pristine (fifo : Or3FifoAndPrev)
   refine ⟨by rw [hScan.1]; decide, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_,
     hScan.2.1, hScan.2.2, ?_, ?_, ?_, ?_⟩ <;> first | trivial | rfl
 
-private theorem witness_step19_graph :
-    MatchesOr3Graph (or3WitnessRun 20).nodes (or3WitnessRun 20).edges
-      (or3WitnessRun 20).fifo graphSnap20 := by
-  have hM19 := witness_disc_run_matches 19 (by omega)
-  have hM20 := witness_disc_run_matches 20 (by omega)
-  have hNE19 := witness_idle_graph_until19 19 (by omega)
-  have hStep19 : (or3WitnessRun 19).fifo.stepIdx = 19 := by
+private theorem witness_step19_alloc (rst : Or3ResetOut)
+    (hGen : rst.nodes.graphGen = 2)
+    (hConf : rst.nodes.confirmedCtrlEvents = 0)
+    (hComp : rst.nodes.compositeControllable = false)
+    (hHit : rst.nodes.graphDetHit = Binary32.one)
+    (hSeen : rst.nodes.graphDetSeen = 0)
+    (hEv : rst.nodes.diagNodeEvictions = 0)
+    (hBk : rst.nodes.diagPlanBackups = 0)
+    (hNodeGen : rst.nodes.nodeGen = Array.replicate (nStatesFor 2) (0 : UInt32))
+    (hVExp : rst.nodes.nodeVExp = Array.replicate (nStatesFor 2) Binary32.zero)
+    (hRVar : rst.nodes.nodeRVar = Array.replicate (nStatesFor 2) Binary32.zero)
+    (hInQSz : rst.nodes.nodeInQ.size = nStatesFor 2)
+    (hInQAll : Or2ArrayAll (· = (0 : UInt8)) rst.nodes.nodeInQ)
+    (hInHead : rst.nodes.nodeInHead = Array.replicate (nStatesFor 2) (0 : UInt8))
+    (hInEdges : rst.nodes.inEdges = Array.replicate (nStatesFor 2 * inDeg) Or3InEdge.empty)
+    (hEdges : rst.edges = (or3Init or3WitnessWire).edges)
+    (hKeySz : rst.nodes.nodeKey.size = nStatesFor 2) :
+    let na := (findOrAllocNodeCosted (Or3Config.forWire or3WitnessWire)
+      rst.nodes rst.edges rst.fifo.stepIdx witnessKeyA).val
+    na.node = 1824 ∧
+    na.nodes.graphGen = 2 ∧
+    na.nodes.confirmedCtrlEvents = 0 ∧
+    na.nodes.compositeControllable = false ∧
+    na.nodes.graphDetHit = Binary32.one ∧
+    na.nodes.graphDetSeen = 0 ∧
+    na.nodes.diagNodeEvictions = 0 ∧
+    na.nodes.diagPlanBackups = 0 ∧
+    MatchesNode na.nodes 1824 witnessKeyA graphSnap20.nodeA ∧
+    MatchesNode na.nodes 208 witnessKeyB graphSnap20.nodeB ∧
+    MatchesEdge na.edges 3648 edgeSnapEmpty ∧
+    MatchesEdge na.edges 3649 edgeSnapEmpty ∧
+    MatchesEdge na.edges 416 edgeSnapEmpty ∧
+    MatchesEdge na.edges 417 edgeSnapEmpty := by
+  dsimp only
+  unfold findOrAllocNodeCosted
+  have hBase1824 : (witnessKeyA &&& (max 1 (Or3Config.forWire or3WitnessWire).nSets - 1).toUInt64).toNat %
+      max 1 (Or3Config.forWire or3WitnessWire).nSets * nWays = 1824 :=
+    witness_hashes_exact.2.2.2.2.2.2.2.2.1
+  dsimp only
+  rw [hBase1824]
+  have hScan := scanNodeWays_way0 rst.nodes 1824 witnessKeyA false hGen
+    (by rw [hNodeGen]; exact getU32_replicate_zero _ _)
+    (fun h => by cases h)
+    ⟨by rw [hNodeGen]; exact getU32_replicate_zero _ _,
+     by rw [hNodeGen]; exact getU32_replicate_zero _ _,
+     by rw [hNodeGen]; exact getU32_replicate_zero _ _⟩
+  rw [hScan, CostedWith.ite_val]
+  simp only [Bool.false_eq_true, ↓reduceIte, Nat.add_zero, or3Bind_val, CostedWith.op_val]
+  have hBumped : (if rst.nodes.graphGen ≤ satIncU32 (getU32 rst.nodes.nodeGen 1824)
+      then satIncU32 (getU32 rst.nodes.nodeGen 1824) else rst.nodes.graphGen) = 2 := by
+    rw [hGen, hNodeGen, getU32_replicate_zero]; decide
+  have hClrIn := clearNodeInEdges_props rst.nodes.inEdges 1824
+    (by rw [hInEdges, Array.size_replicate]) (by decide)
+  have hInitEWf := (or3Init_wellFormed or3WitnessWire).edgesWf
+  have hClrOut := clearNodeOutEdges_props rst.edges 1824
+    (by rw [hEdges]; exact hInitEWf) (by decide)
+  have hInitEEmpty : ∀ ei, ei < nEdgesFor 2 → MatchesEdge rst.edges ei edgeSnapEmpty := by
+    intro ei _
+    rw [hEdges]
+    unfold or3Init or3InitCosted or3InitEdgesCosted
+    simp only [or3Bind_val, CostedWith.op_val, or3ReplicateArrayCosted_val]
+    exact ⟨getU16_replicate_zero _ _, getU32_replicate_zero _ _, getU8_replicate_zero _ _,
+      getB32_replicate_zero _ _, getU8_replicate_zero _ _, getU64_replicate_zero _ _,
+      getB32_replicate_zero _ _, getB32_replicate_zero _ _, getB32_replicate_zero _ _⟩
+  have hLtNs : 1824 < nStatesFor 2 := by decide
+  refine ⟨rfl, hGen, hConf, hComp, hHit, hSeen, hEv, hBk, ?_, ?_, hClrOut.1, hClrOut.2.1,
+    hClrOut.2.2 416 (by decide) (by decide) _ (hInitEEmpty 416 (by decide)),
+    hClrOut.2.2 417 (by decide) (by decide) _ (hInitEEmpty 417 (by decide))⟩
+  · refine ⟨by rw [getU32_set_self _ 1824 _ (by rw [hNodeGen, Array.size_replicate]; exact hLtNs), hBumped]; rfl,
+      fun _ => getU64_set_self _ 1824 _ (by rw [hKeySz]; exact hLtNs),
+      ⟨by rw [getU32_set_ne _ 1824 1825 _ (by decide), hNodeGen]; exact getU32_replicate_zero _ _,
+       by rw [getU32_set_ne _ 1824 1826 _ (by decide), hNodeGen]; exact getU32_replicate_zero _ _,
+       by rw [getU32_set_ne _ 1824 1827 _ (by decide), hNodeGen]; exact getU32_replicate_zero _ _⟩,
+      getB32_set_self _ 1824 _ (by rw [hVExp, Array.size_replicate]; exact hLtNs),
+      getB32_set_self _ 1824 _ (by rw [hRVar, Array.size_replicate]; exact hLtNs),
+      getU8_set_self _ 1824 _ (by rw [hInQSz]; exact hLtNs),
+      Or.inl rfl,
+      getU8_set_self _ 1824 _ (by rw [hInHead, Array.size_replicate]; exact hLtNs),
+      by change (0 : UInt8) = if (Or3InEdge.empty == Or3InEdge.empty) = true then 0 else 1; rw [inEdgeEmpty_beq]; rfl,
+      hClrIn.2.1 0 (by decide), fun k _ hk => hClrIn.2.1 k hk⟩
+  · have hInQ208 : getU8 rst.nodes.nodeInQ 208 = 0 := by
+      unfold getU8
+      have h208 : 208 < rst.nodes.nodeInQ.size := by rw [hInQSz]; decide
+      simp only [h208, ↓reduceDIte]
+      exact hInQAll 208 h208
+    refine ⟨(by rw [getU32_set_ne _ 1824 208 _ (by decide), hNodeGen]; exact getU32_replicate_zero _ _),
+      (fun h => by cases h),
+      ⟨(by rw [getU32_set_ne _ 1824 209 _ (by decide), hNodeGen]; exact getU32_replicate_zero _ _),
+       (by rw [getU32_set_ne _ 1824 210 _ (by decide), hNodeGen]; exact getU32_replicate_zero _ _),
+       (by rw [getU32_set_ne _ 1824 211 _ (by decide), hNodeGen]; exact getU32_replicate_zero _ _)⟩,
+      (by rw [getB32_set_ne _ 1824 208 _ (by decide), hVExp]; exact getB32_replicate_zero _ _),
+      (by rw [getB32_set_ne _ 1824 208 _ (by decide), hRVar]; exact getB32_replicate_zero _ _),
+      (by rw [getU8_set_ne _ 1824 208 _ (by decide)]; exact hInQ208),
+      Or.inl rfl,
+      (by rw [getU8_set_ne _ 1824 208 _ (by decide), hInHead]; exact getU8_replicate_zero _ _),
+      by change (0 : UInt8) = if (Or3InEdge.empty == Or3InEdge.empty) = true then 0 else 1; rw [inEdgeEmpty_beq]; rfl,
+      (by rw [show 208 * inDeg = 208 * inDeg + 0 by rfl, hClrIn.2.2 208 0 (by decide) (by decide),
+          hInEdges]; exact getInEdge_replicate_empty _ _),
+      (fun k _ hk => by
+        rw [hClrIn.2.2 208 k (by decide) hk, hInEdges]
+        exact getInEdge_replicate_empty _ _)⟩
+
+private theorem witness_step19_pre (st19 : Or3State)
+    (hM19 : MatchesOr3Disc st19 (discSnapRun 19))
+    (initNodes : Or3GraphNodes) (initEdges : Or3GraphEdges)
+    (hNE19 : st19.nodes = initNodes ∧ st19.edges = initEdges)
+    (rst : Or3ResetOut)
+    (hRstEq : (resetGraphCosted (Or3Config.forWire or3WitnessWire)
+      initNodes initEdges st19.fifo).val = rst)
+    (hRstFifo : rst.fifo.hasPrevNode = false)
+    (na : Or3NodeAllocOut)
+    (hNaEq : (findOrAllocNodeCosted (Or3Config.forWire or3WitnessWire)
+      rst.nodes rst.edges rst.fifo.stepIdx witnessKeyA).val = na) :
+    (or3WitnessPreAt st19 19).state.nodes = na.nodes ∧
+    (or3WitnessPreAt st19 19).state.edges = na.edges ∧
+    (or3WitnessPreAt st19 19).state.fifo = rst.fifo ∧
+    (or3WitnessPreAt st19 19).planActive = true ∧
+    (or3WitnessPreAt st19 19).curNode = na.node := by
+  have hStep19 : st19.fifo.stepIdx = 19 := by
     rw [hM19.stepIdx]; exact witness_disc_facts_extra.1
-  have hDo19 : (decide (0 < 19) && (or3WitnessRun 19).fifo.stepIdx != 0) = true := by
+  have hDo19 : (decide (0 < 19) && st19.fifo.stepIdx != 0) = true := by
     rw [hStep19]; decide
   have hDo19D : (decide (0 < 19) && (discSnapRun 19).stepIdx != 0) = true := by
     rw [← hM19.stepIdx]; exact hDo19
-  have hUpd19 := witness_updateStateChannels_sim (or3WitnessRun 19) (discSnapRun 19) 19
+  have hUpd19 := witness_updateStateChannels_sim st19 (discSnapRun 19) 19
     hM19 hDo19D (by rw [← discSnapRun_succ]; exact witness_disc_facts.1 20 (by omega))
-  have hHC19 : (updateStateChannelsCosted (Or3Config.forWire or3WitnessWire)
-      or3WitnessChan.chans or3WitnessChan.nChans
-      #[Or2PrevTok.mk 0 (or3WitnessCurVal 18)] #[Or2PrevTok.mk 0 (or3WitnessCurVal 19)]
-      (or3WitnessRun 19).fifo.stepIdx (or3WitnessAct 18) (or3WitnessRun 19).disc).val.2 = true :=
-    hUpd19.1.trans witness_disc_facts.2.2.2.2.1
-  have hCh19 : (updateStateChannelsCosted (Or3Config.forWire or3WitnessWire)
-      or3WitnessChan.chans or3WitnessChan.nChans
-      #[Or2PrevTok.mk 0 (or3WitnessCurVal 18)] #[Or2PrevTok.mk 0 (or3WitnessCurVal 19)]
-      (or3WitnessRun 19).fifo.stepIdx (or3WitnessAct 18) (or3WitnessRun 19).disc).val.1.ctrlChans =
-      #[0] := by
-    rw [hUpd19.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, ← discSnapRun_succ, witness_disc_facts.2.2.2.2.2.1]; rfl
-  have hIn19 : (getCtrlChan (updateStateChannelsCosted (Or3Config.forWire or3WitnessWire)
-      or3WitnessChan.chans or3WitnessChan.nChans
-      #[Or2PrevTok.mk 0 (or3WitnessCurVal 18)] #[Or2PrevTok.mk 0 (or3WitnessCurVal 19)]
-      (or3WitnessRun 19).fifo.stepIdx (or3WitnessAct 18) (or3WitnessRun 19).disc).val.1.ctrl 0).inState =
-      true := by
-    rw [hUpd19.2.2.2.2.2.2.2.2.2.2.2.2.2.1, ← discSnapRun_succ, witness_disc_facts.2.2.2.2.2.1]
-  have hAsh19 : (updateStateChannelsCosted (Or3Config.forWire or3WitnessWire)
-      or3WitnessChan.chans or3WitnessChan.nChans
-      #[Or2PrevTok.mk 0 (or3WitnessCurVal 18)] #[Or2PrevTok.mk 0 (or3WitnessCurVal 19)]
-      (or3WitnessRun 19).fifo.stepIdx (or3WitnessAct 18) (or3WitnessRun 19).disc).val.1.activeSetHash =
-      witnessActiveHash := by
-    rw [hUpd19.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, ← discSnapRun_succ]; exact witness_disc_facts_extra.2
+  dsimp only at hUpd19
   have hCur19 : or3WitnessCurVal 19 = 100 := by decide
-  have hAct19 : or3WitnessAct 19 = 1 := by decide
-  have hRst := witness_reset_pristine (or3WitnessRun 19).fifo hM19.wf.fifoWf
-  have hPre19 :
-      let rst := (resetGraphCosted (Or3Config.forWire or3WitnessWire)
-        (or3Init or3WitnessWire).nodes (or3Init or3WitnessWire).edges
-        (or3WitnessRun 19).fifo).val
-      let na := (findOrAllocNodeCosted (Or3Config.forWire or3WitnessWire)
-        rst.nodes rst.edges rst.fifo.stepIdx witnessKeyA).val
-      (or3WitnessPreAt (or3WitnessRun 19) 19).state.nodes = na.nodes ∧
-      (or3WitnessPreAt (or3WitnessRun 19) 19).state.edges = na.edges ∧
-      (or3WitnessPreAt (or3WitnessRun 19) 19).state.fifo = rst.fifo ∧
-      (or3WitnessPreAt (or3WitnessRun 19) 19).planActive = true ∧
-      (or3WitnessPreAt (or3WitnessRun 19) 19).curNode = na.node := by
+  have hDec19 : decide (0 < 19) = true := by decide
+  have hToks19 : (or3WitnessCur (or3WitnessCurVal 19)).curToks =
+      #[Or2PrevTok.mk 0 (or3WitnessCurVal 19)] := rfl
+  have h19m1 : 19 - 1 = 18 := rfl
+  generalize hU : (updateStateChannelsCosted (Or3Config.forWire or3WitnessWire)
+      or3WitnessChan.chans or3WitnessChan.nChans
+      #[Or2PrevTok.mk 0 (or3WitnessCurVal 18)] #[Or2PrevTok.mk 0 (or3WitnessCurVal 19)]
+      st19.fifo.stepIdx (or3WitnessAct 18) st19.disc).val = u19 at hUpd19
+  have hHC19 : u19.2 = true := hUpd19.1.trans witness_disc_facts.2.2.2.2.1
+  have hCh19 : u19.1.ctrlChans = #[0] := by
+    rw [hUpd19.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, ← discSnapRun_succ, witness_disc_facts.2.2.2.2.2.1]; rfl
+  have hIn19 : (getCtrlChan u19.1.ctrl 0).inState = true := by
+    rw [hUpd19.2.2.2.2.2.2.2.2.2.2.2.2.2.1, ← discSnapRun_succ, witness_disc_facts.2.2.2.2.2.1]
+  have hAsh19 : u19.1.activeSetHash = witnessActiveHash := by
+    rw [hUpd19.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, ← discSnapRun_succ]; exact witness_disc_facts_extra.2
+  have hNotEmp : u19.1.ctrlChans.isEmpty = false := by rw [hCh19]; rfl
+  have hZKey : (computeStateKeyCosted or3WitnessChan.chans u19.1.ctrl
+      (or3WitnessCur (or3WitnessCurVal 19)).curPresent
+      (or3WitnessCur (or3WitnessCurVal 19)).curSlotVal
+      u19.1.ctrlChans u19.1.activeSetHash).val = witnessKeyA := by
+    have hK := witness_computeStateKey { st19 with disc := u19.1 } 100 hCh19 hIn19 hAsh19 (Or.inl rfl)
+    have h100Eq : ((100 : UInt64) == 100) = true := rfl
+    simpa only [hCur19, h100Eq, ↓reduceIte] using hK
+  have hNoPrev : (updatePlannerCosted (Or3Config.forWire or3WitnessWire) na.nodes na.edges
+      rst.fifo na.node (or3WitnessRew 19)).val = ⟨na.nodes, na.edges, rst.fifo, false⟩ := by
+    unfold updatePlannerCosted
+    rw [hRstFifo]
+    simp only [Bool.not_false, Bool.true_or, CostedWith.ite_val, ↓reduceIte, CostedWith.op_val]
+  have hPreEq : ∃ qOut, or3WitnessPreAt st19 19 =
+      { state := { disc := u19.1, nodes := na.nodes, edges := na.edges, fifo := rst.fifo }
+        qVals := qOut
+        planActive := true
+        curNode := na.node } := by
     unfold or3WitnessPreAt or3PrePlanCosted
     simp only [hDo19, ↓reduceIte, or3Bind_val, CostedWith.ite_val]
-    have hDec19 : decide (0 < 19) = true := by decide
-    have hToks19 : (or3WitnessCur (or3WitnessCurVal 19)).curToks =
-        #[Or2PrevTok.mk 0 (or3WitnessCurVal 19)] := rfl
-    have h19m1 : 19 - 1 = 18 := rfl
     simp only [hDec19, ↓reduceIte]
-    rw [hToks19, h19m1, hHC19]
+    rw [hToks19, h19m1, hU, hHC19]
     simp only [↓reduceIte, CostedWith.op_val, hNE19.1, hNE19.2]
-    have hNotEmp : (updateStateChannelsCosted (Or3Config.forWire or3WitnessWire)
-        or3WitnessChan.chans or3WitnessChan.nChans
-        #[Or2PrevTok.mk 0 (or3WitnessCurVal 18)] #[Or2PrevTok.mk 0 (or3WitnessCurVal 19)]
-        (or3WitnessRun 19).fifo.stepIdx (or3WitnessAct 18)
-        (or3WitnessRun 19).disc).val.1.ctrlChans.isEmpty = false := by
-      rw [hCh19]; rfl
     simp only [hNotEmp, Bool.false_eq_true, ↓reduceIte]
-    have hZKey : (computeStateKeyCosted or3WitnessChan.chans
-        (updateStateChannelsCosted (Or3Config.forWire or3WitnessWire)
-          or3WitnessChan.chans or3WitnessChan.nChans
-          #[Or2PrevTok.mk 0 (or3WitnessCurVal 18)] #[Or2PrevTok.mk 0 (or3WitnessCurVal 19)]
-          (or3WitnessRun 19).fifo.stepIdx (or3WitnessAct 18)
-          (or3WitnessRun 19).disc).val.1.ctrl
-        (or3WitnessCur (or3WitnessCurVal 19)).curPresent
-        (or3WitnessCur (or3WitnessCurVal 19)).curSlotVal
-        (updateStateChannelsCosted (Or3Config.forWire or3WitnessWire)
-          or3WitnessChan.chans or3WitnessChan.nChans
-          #[Or2PrevTok.mk 0 (or3WitnessCurVal 18)] #[Or2PrevTok.mk 0 (or3WitnessCurVal 19)]
-          (or3WitnessRun 19).fifo.stepIdx (or3WitnessAct 18)
-          (or3WitnessRun 19).disc).val.1.ctrlChans
-        (updateStateChannelsCosted (Or3Config.forWire or3WitnessWire)
-          or3WitnessChan.chans or3WitnessChan.nChans
-          #[Or2PrevTok.mk 0 (or3WitnessCurVal 18)] #[Or2PrevTok.mk 0 (or3WitnessCurVal 19)]
-          (or3WitnessRun 19).fifo.stepIdx (or3WitnessAct 18)
-          (or3WitnessRun 19).disc).val.1.activeSetHash).val = witnessKeyA := by
-      have hK := witness_computeStateKey
-        { (or3WitnessRun 19) with
-          disc := (updateStateChannelsCosted (Or3Config.forWire or3WitnessWire)
-            or3WitnessChan.chans or3WitnessChan.nChans
-            #[Or2PrevTok.mk 0 (or3WitnessCurVal 18)] #[Or2PrevTok.mk 0 (or3WitnessCurVal 19)]
-            (or3WitnessRun 19).fifo.stepIdx (or3WitnessAct 18)
-            (or3WitnessRun 19).disc).val.1 }
-        100 hCh19 hIn19 hAsh19 (Or.inl rfl)
-      have h100Eq : ((100 : UInt64) == 100) = true := rfl
-      simpa only [hCur19, h100Eq, ↓reduceIte] using hK
-    rw [hZKey]
-    have hNoPrev : ∀ nd ed,
-        (updatePlannerCosted (Or3Config.forWire or3WitnessWire) nd ed
-          (resetGraphCosted (Or3Config.forWire or3WitnessWire)
-            (or3Init or3WitnessWire).nodes (or3Init or3WitnessWire).edges
-            (or3WitnessRun 19).fifo).val.fifo
-          (findOrAllocNodeCosted (Or3Config.forWire or3WitnessWire)
-            (resetGraphCosted (Or3Config.forWire or3WitnessWire)
-              (or3Init or3WitnessWire).nodes (or3Init or3WitnessWire).edges
-              (or3WitnessRun 19).fifo).val.nodes
-            (resetGraphCosted (Or3Config.forWire or3WitnessWire)
-              (or3Init or3WitnessWire).nodes (or3Init or3WitnessWire).edges
-              (or3WitnessRun 19).fifo).val.edges
-            (resetGraphCosted (Or3Config.forWire or3WitnessWire)
-              (or3Init or3WitnessWire).nodes (or3Init or3WitnessWire).edges
-              (or3WitnessRun 19).fifo).val.fifo.stepIdx witnessKeyA).val.node
-          (or3WitnessRew 19)).val =
-        ⟨nd, ed, (resetGraphCosted (Or3Config.forWire or3WitnessWire)
-          (or3Init or3WitnessWire).nodes (or3Init or3WitnessWire).edges
-          (or3WitnessRun 19).fifo).val.fifo, false⟩ := fun nd ed => by
-      unfold updatePlannerCosted
-      rw [hRst.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2]
-      simp only [Bool.not_false, Bool.true_or, CostedWith.ite_val, ↓reduceIte, CostedWith.op_val]
-    rw [hNoPrev]
+    rw [hZKey, hRstEq, hNaEq, hNoPrev]
     simp only [Bool.false_eq_true, ↓reduceIte]
-    refine ⟨?_, ?_, ?_, ?_, ?_⟩ <;> first | trivial | rfl
-  let rst := (resetGraphCosted (Or3Config.forWire or3WitnessWire)
-    (or3Init or3WitnessWire).nodes (or3Init or3WitnessWire).edges (or3WitnessRun 19).fifo).val
-  have hNaEq :
-      let na := (findOrAllocNodeCosted (Or3Config.forWire or3WitnessWire)
-        rst.nodes rst.edges rst.fifo.stepIdx witnessKeyA).val
-      na.node = 1824 ∧
-      na.nodes.graphGen = 2 ∧
-      na.nodes.confirmedCtrlEvents = 0 ∧
-      na.nodes.compositeControllable = false ∧
-      na.nodes.graphDetHit = Binary32.one ∧
-      na.nodes.graphDetSeen = 0 ∧
-      na.nodes.diagNodeEvictions = 0 ∧
-      na.nodes.diagPlanBackups = 0 ∧
-      MatchesNode na.nodes 1824 witnessKeyA graphSnap20.nodeA ∧
-      MatchesNode na.nodes 208 witnessKeyB graphSnap20.nodeB ∧
-      MatchesEdge na.edges 3648 edgeSnapEmpty ∧
-      MatchesEdge na.edges 3649 edgeSnapEmpty ∧
-      MatchesEdge na.edges 416 edgeSnapEmpty ∧
-      MatchesEdge na.edges 417 edgeSnapEmpty := by
-    dsimp only
-    unfold findOrAllocNodeCosted
-    have hBase1824 : (witnessKeyA &&& (max 1 (Or3Config.forWire or3WitnessWire).nSets - 1).toUInt64).toNat %
-        max 1 (Or3Config.forWire or3WitnessWire).nSets * nWays = 1824 :=
-      witness_hashes_exact.2.2.2.2.2.2.2.2.1
-    dsimp only
-    rw [hBase1824]
-    have hScan := scanNodeWays_way0 rst.nodes 1824 witnessKeyA false hRst.1
-      (by rw [hRst.2.2.2.2.2.2.2.1]; exact getU32_replicate_zero _ _)
-      (fun h => by cases h)
-      ⟨by rw [hRst.2.2.2.2.2.2.2.1]; exact getU32_replicate_zero _ _,
-       by rw [hRst.2.2.2.2.2.2.2.1]; exact getU32_replicate_zero _ _,
-       by rw [hRst.2.2.2.2.2.2.2.1]; exact getU32_replicate_zero _ _⟩
-    rw [hScan, CostedWith.ite_val]
-    simp only [Bool.false_eq_true, ↓reduceIte, Nat.add_zero, or3Bind_val, CostedWith.op_val]
-    have hBumped : (if rst.nodes.graphGen ≤ satIncU32 (getU32 rst.nodes.nodeGen 1824)
-        then satIncU32 (getU32 rst.nodes.nodeGen 1824) else rst.nodes.graphGen) = 2 := by
-      rw [hRst.1, hRst.2.2.2.2.2.2.2.1, getU32_replicate_zero]; decide
-    have hClrIn := clearNodeInEdges_props rst.nodes.inEdges 1824
-      (by rw [hRst.2.2.2.2.2.2.2.2.2.2.2.2.2.1, Array.size_replicate]) (by decide)
-    have hInitEWf := (or3Init_wellFormed or3WitnessWire).edgesWf
-    have hClrOut := clearNodeOutEdges_props rst.edges 1824
-      (by rw [hRst.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1]; exact hInitEWf) (by decide)
-    have hInitEEmpty : ∀ ei, ei < nEdgesFor 2 → MatchesEdge rst.edges ei edgeSnapEmpty := by
-      intro ei _
-      rw [hRst.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1]
-      unfold or3Init or3InitCosted or3InitEdgesCosted
-      simp only [or3Bind_val, CostedWith.op_val, or3ReplicateArrayCosted_val]
-      exact ⟨getU16_replicate_zero _ _, getU32_replicate_zero _ _, getU8_replicate_zero _ _,
-        getB32_replicate_zero _ _, getU8_replicate_zero _ _, getU64_replicate_zero _ _,
-        getB32_replicate_zero _ _, getB32_replicate_zero _ _, getB32_replicate_zero _ _⟩
-    have hLtNs : 1824 < nStatesFor 2 := by decide
-    have hKeySz : rst.nodes.nodeKey.size = nStatesFor 2 :=
-      (resetGraph_restores_invariants or3WitnessWire (satIncU64 (or3WitnessRun 19).fifo.stepIdx)
-        (or3Init or3WitnessWire).nodes (or3Init or3WitnessWire).edges (or3WitnessRun 19).fifo
-        (nodes_wf_mono (by change (or3WitnessRun 0).fifo.stepIdx.toNat ≤ _
-                           rw [witness_disc_init.stepIdx]; exact Nat.zero_le _)
-          (or3Init_wellFormed or3WitnessWire).nodesWf)
-        hInitEWf hM19.wf.fifoWf).1.nodeKeySize
-    refine ⟨rfl, hRst.1, hRst.2.1, hRst.2.2.1, hRst.2.2.2.1, hRst.2.2.2.2.1,
-      hRst.2.2.2.2.2.1, hRst.2.2.2.2.2.2.1, ?_, ?_, hClrOut.1, hClrOut.2.1,
-      hClrOut.2.2 416 (by decide) (by decide) _ (hInitEEmpty 416 (by decide)),
-      hClrOut.2.2 417 (by decide) (by decide) _ (hInitEEmpty 417 (by decide))⟩
-    · refine ⟨by rw [getU32_set_self _ 1824 _ (by rw [hRst.2.2.2.2.2.2.2.1, Array.size_replicate]; exact hLtNs), hBumped]; rfl,
-        fun _ => getU64_set_self _ 1824 _ (by rw [hKeySz]; exact hLtNs),
-        ⟨by rw [getU32_set_ne _ 1824 1825 _ (by decide), hRst.2.2.2.2.2.2.2.1]; exact getU32_replicate_zero _ _,
-         by rw [getU32_set_ne _ 1824 1826 _ (by decide), hRst.2.2.2.2.2.2.2.1]; exact getU32_replicate_zero _ _,
-         by rw [getU32_set_ne _ 1824 1827 _ (by decide), hRst.2.2.2.2.2.2.2.1]; exact getU32_replicate_zero _ _⟩,
-        getB32_set_self _ 1824 _ (by rw [hRst.2.2.2.2.2.2.2.2.1, Array.size_replicate]; exact hLtNs),
-        getB32_set_self _ 1824 _ (by rw [hRst.2.2.2.2.2.2.2.2.2.1, Array.size_replicate]; exact hLtNs),
-        getU8_set_self _ 1824 _ (by rw [hRst.2.2.2.2.2.2.2.2.2.2.1]; exact hLtNs),
-        Or.inl rfl,
-        getU8_set_self _ 1824 _ (by rw [hRst.2.2.2.2.2.2.2.2.2.2.2.2.1, Array.size_replicate]; exact hLtNs),
-        by change (0 : UInt8) = if (Or3InEdge.empty == Or3InEdge.empty) = true then 0 else 1; rw [inEdgeEmpty_beq]; rfl,
-        hClrIn.2.1 0 (by decide), fun k _ hk => hClrIn.2.1 k hk⟩
-    · have hInQ208 : getU8 rst.nodes.nodeInQ 208 = 0 := by
-        unfold getU8
-        have h208 : 208 < rst.nodes.nodeInQ.size := by rw [hRst.2.2.2.2.2.2.2.2.2.2.1]; decide
-        simp only [h208, ↓reduceDIte]
-        exact hRst.2.2.2.2.2.2.2.2.2.2.2.1 208 h208
-      refine ⟨(by rw [getU32_set_ne _ 1824 208 _ (by decide), hRst.2.2.2.2.2.2.2.1]; exact getU32_replicate_zero _ _),
-        (fun h => by cases h),
-        ⟨(by rw [getU32_set_ne _ 1824 209 _ (by decide), hRst.2.2.2.2.2.2.2.1]; exact getU32_replicate_zero _ _),
-         (by rw [getU32_set_ne _ 1824 210 _ (by decide), hRst.2.2.2.2.2.2.2.1]; exact getU32_replicate_zero _ _),
-         (by rw [getU32_set_ne _ 1824 211 _ (by decide), hRst.2.2.2.2.2.2.2.1]; exact getU32_replicate_zero _ _)⟩,
-        (by rw [getB32_set_ne _ 1824 208 _ (by decide), hRst.2.2.2.2.2.2.2.2.1]; exact getB32_replicate_zero _ _),
-        (by rw [getB32_set_ne _ 1824 208 _ (by decide), hRst.2.2.2.2.2.2.2.2.2.1]; exact getB32_replicate_zero _ _),
-        (by rw [getU8_set_ne _ 1824 208 _ (by decide)]; exact hInQ208),
-        Or.inl rfl,
-        (by rw [getU8_set_ne _ 1824 208 _ (by decide), hRst.2.2.2.2.2.2.2.2.2.2.2.2.1]; exact getU8_replicate_zero _ _),
-        by change (0 : UInt8) = if (Or3InEdge.empty == Or3InEdge.empty) = true then 0 else 1; rw [inEdgeEmpty_beq]; rfl,
-        (by rw [show 208 * inDeg = 208 * inDeg + 0 by rfl, hClrIn.2.2 208 0 (by decide) (by decide),
-            hRst.2.2.2.2.2.2.2.2.2.2.2.2.2.1]; exact getInEdge_replicate_empty _ _),
-        (fun k _ hk => by
-          rw [hClrIn.2.2 208 k (by decide) hk, hRst.2.2.2.2.2.2.2.2.2.2.2.2.2.1]
-          exact getInEdge_replicate_empty _ _)⟩
+    exact ⟨_, rfl⟩
+  obtain ⟨_, hPre⟩ := hPreEq
+  rw [hPre]
+  exact ⟨rfl, rfl, rfl, rfl, rfl⟩
+
+private theorem witness_step19_graph_of (st19 : Or3State)
+    (hM19 : MatchesOr3Disc st19 (discSnapRun 19))
+    (hM20 : MatchesOr3Disc (or3WitnessStepAt st19 19) (discSnapRun 20))
+    (hNE19 : st19.nodes = (or3Init or3WitnessWire).nodes ∧
+      st19.edges = (or3Init or3WitnessWire).edges) :
+    MatchesOr3Graph (or3WitnessStepAt st19 19).nodes (or3WitnessStepAt st19 19).edges
+      (or3WitnessStepAt st19 19).fifo graphSnap20 := by
+  have hStep19 : st19.fifo.stepIdx = 19 := by
+    rw [hM19.stepIdx]; exact witness_disc_facts_extra.1
+  have hAct19 : or3WitnessAct 19 = 1 := by decide
+  have hRst := witness_reset_pristine st19.fifo hM19.wf.fifoWf
+  dsimp only at hRst
+  have hKeySz :
+      (resetGraphCosted (Or3Config.forWire or3WitnessWire)
+        (or3Init or3WitnessWire).nodes (or3Init or3WitnessWire).edges st19.fifo).val.nodes.nodeKey.size =
+      nStatesFor 2 :=
+    (resetGraph_restores_invariants or3WitnessWire (satIncU64 st19.fifo.stepIdx)
+      (or3Init or3WitnessWire).nodes (or3Init or3WitnessWire).edges st19.fifo
+      (nodes_wf_mono (by
+        have hZ : (or3Init or3WitnessWire).fifo.stepIdx = 0 := by
+          unfold or3Init or3InitCosted or3InitFifoCosted
+          simp only [or3Bind_val, CostedWith.op_val]
+        rw [hZ]; exact Nat.zero_le _)
+        (or3Init_wellFormed or3WitnessWire).nodesWf)
+      (or3Init_wellFormed or3WitnessWire).edgesWf hM19.wf.fifoWf).1.nodeKeySize
+  generalize hRstEq : (resetGraphCosted (Or3Config.forWire or3WitnessWire)
+    (or3Init or3WitnessWire).nodes (or3Init or3WitnessWire).edges st19.fifo).val = rst at hRst hKeySz
+  have hNaAll := witness_step19_alloc rst
+    hRst.1 hRst.2.1 hRst.2.2.1 hRst.2.2.2.1 hRst.2.2.2.2.1 hRst.2.2.2.2.2.1 hRst.2.2.2.2.2.2.1
+    hRst.2.2.2.2.2.2.2.1 hRst.2.2.2.2.2.2.2.2.1 hRst.2.2.2.2.2.2.2.2.2.1
+    hRst.2.2.2.2.2.2.2.2.2.2.1 hRst.2.2.2.2.2.2.2.2.2.2.2.1 hRst.2.2.2.2.2.2.2.2.2.2.2.2.1
+    hRst.2.2.2.2.2.2.2.2.2.2.2.2.2.1 hRst.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 hKeySz
+  dsimp only at hNaAll
+  generalize hNaEq : (findOrAllocNodeCosted (Or3Config.forWire or3WitnessWire)
+    rst.nodes rst.edges rst.fifo.stepIdx witnessKeyA).val = na at hNaAll
+  have hPre19 := witness_step19_pre st19 hM19 (or3Init or3WitnessWire).nodes
+    (or3Init or3WitnessWire).edges hNE19 rst hRstEq
+    (by rw [hRst.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2]) na hNaEq
   have hPost20 :
-      (or3WitnessRun 20).nodes = (or3WitnessPreAt (or3WitnessRun 19) 19).state.nodes ∧
-      (or3WitnessRun 20).edges = (or3WitnessPreAt (or3WitnessRun 19) 19).state.edges ∧
-      (or3WitnessRun 20).fifo =
-        { (or3WitnessPreAt (or3WitnessRun 19) 19).state.fifo with
+      (or3WitnessStepAt st19 19).nodes = (or3WitnessPreAt st19 19).state.nodes ∧
+      (or3WitnessStepAt st19 19).edges = (or3WitnessPreAt st19 19).state.edges ∧
+      (or3WitnessStepAt st19 19).fifo =
+        { (or3WitnessPreAt st19 19).state.fifo with
           stepIdx := 20, hasPrevNode := true, prevNode := 1824,
           prevNodeGen := 2, prevActPlan := 1, prevScalBuf := #[] } := by
-    rw [or3WitnessRun_succ 19]
     unfold or3WitnessStepAt or3PostStepCosted
     rw [or3Bind_val, CostedWith.op_val]
-    dsimp (config := { zetaHave := true }) only
-    rw [hPre19.2.2.2.1, hPre19.2.2.2.2, hNaEq.1, hAct19]
+    dsimp only
+    rw [hPre19.2.2.2.1, hPre19.2.2.2.2, hNaAll.1, hAct19]
     have hCan : (true && decide ((1824 : UInt16).toNat < (Or3Config.forWire or3WitnessWire).nStates) &&
         decide (1 < (Or3Config.forWire or3WitnessWire).actCount)) = true := by decide
     rw [hCan]
     simp only [↓reduceIte]
-    have hGen1824 : getU32 (or3WitnessPreAt (or3WitnessRun 19) 19).state.nodes.nodeGen 1824 = 2 := by
-      rw [hPre19.1]; exact hNaEq.2.2.2.2.2.2.2.2.1.gen
-    have hInc19 : satIncU64 (or3WitnessPreAt (or3WitnessRun 19) 19).state.fifo.stepIdx = 20 := by
+    have hGen1824 : getU32 (or3WitnessPreAt st19 19).state.nodes.nodeGen 1824 = 2 := by
+      rw [hPre19.1]; exact hNaAll.2.2.2.2.2.2.2.2.1.gen
+    have hInc19 : satIncU64 (or3WitnessPreAt st19 19).state.fifo.stepIdx = 20 := by
       rw [hPre19.2.2.1, hRst.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2, hStep19]; decide
     have hU1824 : (1824 : UInt16).toNat = 1824 := rfl
-    refine ⟨by first | trivial | rfl, by first | trivial | rfl, ?_⟩
+    refine ⟨trivial, trivial, ?_⟩
     rw [hInc19, hU1824, hGen1824]; rfl
   obtain ⟨hP20N, hP20E, hP20F⟩ := hPost20
   obtain ⟨hPreN, hPreE, hPreF, _, _⟩ := hPre19
   obtain ⟨_, hNaGen, hNaConf, hNaComp, hNaHit, hNaSeen, hNaEv, hNaBk,
-    hNaA, hNaB, hNaE0, hNaE1, hNaE2, hNaE3⟩ := hNaEq
+    hNaA, hNaB, hNaE0, hNaE1, hNaE2, hNaE3⟩ := hNaAll
   have hNWf20 := nodes_wf_mono (satIncU64_le _) hM20.wf.nodesWf
   have hEWf20 := hM20.wf.edgesWf
   have hFWf20 := hM20.wf.fifoWf
@@ -2819,6 +3105,15 @@ private theorem witness_step19_graph :
      fun h => by simp [graphSnap20, fifoSnapEmpty] at h,
      fun h => by simp [graphSnap20, fifoSnapEmpty] at h⟩,
     rfl, rfl, fun _ => rfl, fun _ => Or.inl rfl, rfl, by decide⟩
+
+private theorem witness_step19_graph :
+    MatchesOr3Graph (or3WitnessRun 20).nodes (or3WitnessRun 20).edges
+      (or3WitnessRun 20).fifo graphSnap20 := by
+  rw [or3WitnessRun_succ 19]
+  exact witness_step19_graph_of (or3WitnessRun 19)
+    (witness_disc_run_matches 19 (by omega))
+    (by rw [← or3WitnessRun_succ 19]; exact witness_disc_run_matches 20 (by omega))
+    (witness_idle_graph_until19 19 (by omega))
 
 private theorem matchesEdge_get (edges : Or3GraphEdges) (nodes : Or3GraphNodes)
     (fifo : Or3FifoAndPrev) (gs : Or3GraphSnap)
@@ -5225,11 +5520,25 @@ private theorem witness_graph_run_matches :
 
 private theorem getB32_pair_one (a b : Binary32) : getB32 #[a, b] 1 = b := rfl
 
+private theorem or3WitnessPreAt_pos (st : Or3State) (n : Nat) (hn : 0 < n) :
+    or3WitnessPreAt st n =
+      (or3PrePlanCosted (Or3Config.forWire or3WitnessWire) st or3WitnessChan
+        #[Or2PrevTok.mk 0 (or3WitnessCurVal (n - 1))] (or3WitnessCur (or3WitnessCurVal n))
+        true (or3WitnessAct (n - 1)) (or3WitnessRew n) or3WitnessQMf).val := by
+  unfold or3WitnessPreAt
+  have hT : decide (0 < n) = true := decide_eq_true hn
+  simp only [hT, ↓reduceIte]
+
 theorem or3_positive_ctrl_backup_overlay_witness :
+    let cfg := Or3Config.forWire or3WitnessWire
     let s32 := or3WitnessRun 32
-    let pre32 := or3WitnessPreAt s32 32
+    let pre32 := (or3PrePlanCosted cfg s32 or3WitnessChan
+      #[Or2PrevTok.mk 0 (or3WitnessCurVal 31)] (or3WitnessCur (or3WitnessCurVal 32))
+      true (or3WitnessAct 31) (or3WitnessRew 32) or3WitnessQMf).val
     let s33 := or3WitnessRun 33
-    let pre33 := or3WitnessPreAt s33 33
+    let pre33 := (or3PrePlanCosted cfg s33 or3WitnessChan
+      #[Or2PrevTok.mk 0 (or3WitnessCurVal 32)] (or3WitnessCur (or3WitnessCurVal 33))
+      true (or3WitnessAct 32) (or3WitnessRew 33) or3WitnessQMf).val
     let s34 := or3WitnessRun 34
     Or3WellFormed or3WitnessWire s32 ∧
     Or3WellFormed or3WitnessWire s33 ∧
@@ -5249,6 +5558,9 @@ theorem or3_positive_ctrl_backup_overlay_witness :
     getB32 pre33.qVals 1 = getB32 pre33.state.edges.edgeQ0 3649 ∧
     getB32 pre33.qVals 1 ≠ Binary32.zero ∧
     pre33.qVals ≠ or3WitnessQMf := by
+  dsimp only
+  rw [← or3WitnessPreAt_pos (or3WitnessRun 32) 32 (by decide),
+    ← or3WitnessPreAt_pos (or3WitnessRun 33) 33 (by decide)]
   have hD32 := witness_disc_run_matches 32 (by omega)
   have hD33 := witness_disc_run_matches 33 (by omega)
   have hD34 := witness_disc_run_matches 34 (by omega)
