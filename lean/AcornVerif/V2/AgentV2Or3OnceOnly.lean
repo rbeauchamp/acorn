@@ -667,7 +667,7 @@ theorem or2PreLearn_indep_hAlloc_prev {maxTokens maxScalars : Nat} (cfg : Or2Con
     (hAlloc : AllocSameExceptH st1.alloc st2.alloc) :
     let r1 := (or2PreLearnCosted cfg st1 obs).val
     let r2 := (or2PreLearnCosted cfg st2 obs).val
-    r1.1.alloc.wAlloc = r2.1.alloc.wAlloc ∧ r1.2 = r2.2 := by
+    r1.1.chan = r2.1.chan ∧ r1.1.alloc.wAlloc = r2.1.alloc.wAlloc ∧ r1.2 = r2.2 := by
   dsimp only
   unfold or2PreLearnCosted
   simp only [costedBind_val, CostedWith.op_val]
@@ -681,8 +681,784 @@ theorem or2PreLearn_indep_hAlloc_prev {maxTokens maxScalars : Nat} (cfg : Or2Con
   have hEx := extractActiveFeats_rel cfg (st1 := s1') (st2 := s2')
     rfl rfl rfl hAlloc reg.curPresent reg.curSlotVal curScal
   dsimp only at hEx
-  refine ⟨hEx.1.2.2.2.1, ?_⟩
+  refine ⟨rfl, hEx.1.2.2.2.1, ?_⟩
   rw [hEx.2]
+
+private def nodeWayMatch (nodes : Or3GraphNodes) (baseIdx : Nat) (keyHash : UInt64)
+    (w : Nat) : Bool :=
+  decide (nodes.graphGen ≤ Acorn.Or2.getU32 nodes.nodeGen (baseIdx + w)) &&
+    (Acorn.Or2.getU64 nodes.nodeKey (baseIdx + w) == keyHash)
+
+private def scanStepSpec (nodes : Or3GraphNodes) (baseIdx : Nat) (keyHash : UInt64)
+    (acc : NodeWayScan) (w : Nat) : NodeWayScan :=
+  if acc.hit then acc
+  else
+    let idx := baseIdx + w
+    if nodes.graphGen ≤ Acorn.Or2.getU32 nodes.nodeGen idx then
+      if Acorn.Or2.getU64 nodes.nodeKey idx == keyHash then
+        { acc with hit := true, hitWay := w }
+      else
+        let lu := Acorn.Or2.getU64 nodes.nodeLru idx
+        if lu < acc.bestLru then { acc with lruWay := w, bestLru := lu } else acc
+    else if !acc.hasEmpty then
+      { acc with hasEmpty := true, emptyWay := w }
+    else acc
+
+private theorem scanStepSpec_ways_lt (nodes : Or3GraphNodes) (baseIdx : Nat) (keyHash : UInt64)
+    (acc : NodeWayScan) (w : Nat) (hw : w < 4)
+    (hAcc : acc.emptyWay < 4 ∧ acc.lruWay < 4 ∧ (acc.hit = true → acc.hitWay < 4)) :
+    let nxt := scanStepSpec nodes baseIdx keyHash acc w
+    nxt.emptyWay < 4 ∧ nxt.lruWay < 4 ∧ (nxt.hit = true → nxt.hitWay < 4) := by
+  dsimp only
+  unfold scanStepSpec
+  cases hH : acc.hit
+  · simp only [Bool.false_eq_true, ↓reduceIte]
+    by_cases hG : nodes.graphGen ≤ Acorn.Or2.getU32 nodes.nodeGen (baseIdx + w)
+    · simp only [hG, ↓reduceIte]
+      cases hK : (Acorn.Or2.getU64 nodes.nodeKey (baseIdx + w) == keyHash)
+      · simp only [Bool.false_eq_true, ↓reduceIte]
+        by_cases hL : Acorn.Or2.getU64 nodes.nodeLru (baseIdx + w) < acc.bestLru
+        · simp only [hL, ↓reduceIte]; exact ⟨hAcc.1, hw, fun h => by cases h⟩
+        · simp only [hL, ↓reduceIte]; exact hAcc
+      · simp only [↓reduceIte]; exact ⟨hAcc.1, hAcc.2.1, fun _ => hw⟩
+    · simp only [hG, ↓reduceIte]
+      cases hE : acc.hasEmpty
+      · simp only [Bool.not_false, ↓reduceIte]; exact ⟨hw, hAcc.2.1, fun h => by cases h⟩
+      · simp only [Bool.not_true, Bool.false_eq_true, ↓reduceIte]; exact hAcc
+  · simp only [↓reduceIte]; exact hAcc
+
+private theorem scanStepSpec_hit_true (nodes : Or3GraphNodes) (baseIdx : Nat) (keyHash : UInt64)
+    (acc : NodeWayScan) (w : Nat) (hHit : acc.hit = true) :
+    scanStepSpec nodes baseIdx keyHash acc w = acc := by
+  unfold scanStepSpec; simp [hHit]
+
+private theorem scanStepSpec_of_match (nodes : Or3GraphNodes) (baseIdx : Nat) (keyHash : UInt64)
+    (acc : NodeWayScan) (w : Nat) (hHitF : acc.hit = false)
+    (hM : nodeWayMatch nodes baseIdx keyHash w = true) :
+    (scanStepSpec nodes baseIdx keyHash acc w).hit = true ∧
+    (scanStepSpec nodes baseIdx keyHash acc w).hitWay = w := by
+  unfold nodeWayMatch at hM
+  simp only [Bool.and_eq_true, decide_eq_true_eq] at hM
+  unfold scanStepSpec
+  simp [hHitF, hM.1, hM.2]
+
+private theorem scanStepSpec_of_not_match (nodes : Or3GraphNodes) (baseIdx : Nat)
+    (keyHash : UInt64) (acc : NodeWayScan) (w : Nat) (hHitF : acc.hit = false)
+    (hM : nodeWayMatch nodes baseIdx keyHash w = false) :
+    (scanStepSpec nodes baseIdx keyHash acc w).hit = false := by
+  unfold nodeWayMatch at hM
+  unfold scanStepSpec
+  simp only [hHitF, Bool.false_eq_true, ↓reduceIte]
+  by_cases hG : nodes.graphGen ≤ Acorn.Or2.getU32 nodes.nodeGen (baseIdx + w)
+  · simp only [hG, ↓reduceIte]
+    have hGeT : decide (nodes.graphGen ≤ Acorn.Or2.getU32 nodes.nodeGen (baseIdx + w)) = true :=
+      decide_eq_true hG
+    rw [hGeT, Bool.true_and] at hM
+    simp only [hM, Bool.false_eq_true, ↓reduceIte]
+    split
+    · rfl
+    · exact hHitF
+  · simp only [hG, ↓reduceIte]
+    split
+    · rfl
+    · exact hHitF
+
+private theorem scanNodeWays_eq_steps (nodes : Or3GraphNodes) (baseIdx : Nat) (keyHash : UInt64) :
+    scanNodeWays nodes baseIdx keyHash =
+      scanStepSpec nodes baseIdx keyHash
+        (scanStepSpec nodes baseIdx keyHash
+          (scanStepSpec nodes baseIdx keyHash
+            (scanStepSpec nodes baseIdx keyHash ⟨false, 0, false, 0, 0, or2U64Max⟩ 0) 1) 2) 3 := rfl
+
+private theorem scanNodeWays_ways_lt (nodes : Or3GraphNodes) (baseIdx : Nat) (keyHash : UInt64) :
+    let s := scanNodeWays nodes baseIdx keyHash
+    s.emptyWay < 4 ∧ s.lruWay < 4 ∧ (s.hit = true → s.hitWay < 4) := by
+  rw [scanNodeWays_eq_steps]
+  exact scanStepSpec_ways_lt nodes baseIdx keyHash _ 3 (by decide)
+    (scanStepSpec_ways_lt nodes baseIdx keyHash _ 2 (by decide)
+      (scanStepSpec_ways_lt nodes baseIdx keyHash _ 1 (by decide)
+        (scanStepSpec_ways_lt nodes baseIdx keyHash _ 0 (by decide)
+          ⟨by decide, by decide, fun h => by cases h⟩)))
+
+private theorem scanNodeWays_hit_spec (nodes : Or3GraphNodes) (baseIdx : Nat) (keyHash : UInt64) :
+    let s := scanNodeWays nodes baseIdx keyHash
+    let m := nodeWayMatch nodes baseIdx keyHash
+    (m 0 = true → s.hit = true ∧ s.hitWay = 0) ∧
+    (m 0 = false → m 1 = true → s.hit = true ∧ s.hitWay = 1) ∧
+    (m 0 = false → m 1 = false → m 2 = true → s.hit = true ∧ s.hitWay = 2) ∧
+    (m 0 = false → m 1 = false → m 2 = false → m 3 = true → s.hit = true ∧ s.hitWay = 3) ∧
+    (m 0 = false → m 1 = false → m 2 = false → m 3 = false → s.hit = false) := by
+  dsimp only
+  rw [scanNodeWays_eq_steps]
+  set s0 : NodeWayScan := ⟨false, 0, false, 0, 0, or2U64Max⟩
+  set s1 := scanStepSpec nodes baseIdx keyHash s0 0
+  set s2 := scanStepSpec nodes baseIdx keyHash s1 1
+  set s3 := scanStepSpec nodes baseIdx keyHash s2 2
+  set s4 := scanStepSpec nodes baseIdx keyHash s3 3
+  refine ⟨?_, ?_, ?_, ?_, ?_⟩
+  · intro h0
+    have h1 := scanStepSpec_of_match nodes baseIdx keyHash s0 0 rfl h0
+    have h2 : s2 = s1 := scanStepSpec_hit_true nodes baseIdx keyHash s1 1 h1.1
+    have h3 : s3 = s1 := by
+      rw [show s3 = scanStepSpec nodes baseIdx keyHash s2 2 from rfl, h2]
+      exact scanStepSpec_hit_true nodes baseIdx keyHash s1 2 h1.1
+    have h4 : s4 = s1 := by
+      rw [show s4 = scanStepSpec nodes baseIdx keyHash s3 3 from rfl, h3]
+      exact scanStepSpec_hit_true nodes baseIdx keyHash s1 3 h1.1
+    rw [h4]; exact h1
+  · intro h0 h1
+    have hs1 : s1.hit = false := scanStepSpec_of_not_match nodes baseIdx keyHash s0 0 rfl h0
+    have h2 := scanStepSpec_of_match nodes baseIdx keyHash s1 1 hs1 h1
+    have h3 : s3 = s2 := scanStepSpec_hit_true nodes baseIdx keyHash s2 2 h2.1
+    have h4 : s4 = s2 := by
+      rw [show s4 = scanStepSpec nodes baseIdx keyHash s3 3 from rfl, h3]
+      exact scanStepSpec_hit_true nodes baseIdx keyHash s2 3 h2.1
+    rw [h4]; exact h2
+  · intro h0 h1 h2
+    have hs1 : s1.hit = false := scanStepSpec_of_not_match nodes baseIdx keyHash s0 0 rfl h0
+    have hs2 : s2.hit = false := scanStepSpec_of_not_match nodes baseIdx keyHash s1 1 hs1 h1
+    have h3 := scanStepSpec_of_match nodes baseIdx keyHash s2 2 hs2 h2
+    have h4 : s4 = s3 := scanStepSpec_hit_true nodes baseIdx keyHash s3 3 h3.1
+    rw [h4]; exact h3
+  · intro h0 h1 h2 h3
+    have hs1 : s1.hit = false := scanStepSpec_of_not_match nodes baseIdx keyHash s0 0 rfl h0
+    have hs2 : s2.hit = false := scanStepSpec_of_not_match nodes baseIdx keyHash s1 1 hs1 h1
+    have hs3 : s3.hit = false := scanStepSpec_of_not_match nodes baseIdx keyHash s2 2 hs2 h2
+    exact scanStepSpec_of_match nodes baseIdx keyHash s3 3 hs3 h3
+  · intro h0 h1 h2 h3
+    have hs1 : s1.hit = false := scanStepSpec_of_not_match nodes baseIdx keyHash s0 0 rfl h0
+    have hs2 : s2.hit = false := scanStepSpec_of_not_match nodes baseIdx keyHash s1 1 hs1 h1
+    have hs3 : s3.hit = false := scanStepSpec_of_not_match nodes baseIdx keyHash s2 2 hs2 h2
+    exact scanStepSpec_of_not_match nodes baseIdx keyHash s3 3 hs3 h3
+
+theorem scanNodeWays_congr_keys {n1 n2 : Or3GraphNodes} (baseIdx : Nat) (keyHash : UInt64)
+    (hG : n1.graphGen = n2.graphGen) (hK : n1.nodeKey = n2.nodeKey)
+    (hN : n1.nodeGen = n2.nodeGen) :
+    (scanNodeWays n1 baseIdx keyHash).hit = (scanNodeWays n2 baseIdx keyHash).hit ∧
+    ((scanNodeWays n1 baseIdx keyHash).hit = true →
+      (scanNodeWays n1 baseIdx keyHash).hitWay = (scanNodeWays n2 baseIdx keyHash).hitWay) := by
+  have hm : ∀ w, nodeWayMatch n1 baseIdx keyHash w = nodeWayMatch n2 baseIdx keyHash w := by
+    intro w; unfold nodeWayMatch; rw [hG, hK, hN]
+  have sp1 := scanNodeWays_hit_spec n1 baseIdx keyHash
+  have sp2 := scanNodeWays_hit_spec n2 baseIdx keyHash
+  dsimp only at sp1 sp2
+  cases h0 : nodeWayMatch n1 baseIdx keyHash 0
+  · cases h1 : nodeWayMatch n1 baseIdx keyHash 1
+    · cases h2 : nodeWayMatch n1 baseIdx keyHash 2
+      · cases h3 : nodeWayMatch n1 baseIdx keyHash 3
+        · have hf1 := sp1.2.2.2.2 h0 h1 h2 h3
+          have hf2 := sp2.2.2.2.2 (by rw [← hm 0]; exact h0) (by rw [← hm 1]; exact h1)
+            (by rw [← hm 2]; exact h2) (by rw [← hm 3]; exact h3)
+          exact ⟨hf1.trans hf2.symm, fun h => absurd (hf1.symm.trans h) (by decide)⟩
+        · have ht1 := sp1.2.2.2.1 h0 h1 h2 h3
+          have ht2 := sp2.2.2.2.1 (by rw [← hm 0]; exact h0) (by rw [← hm 1]; exact h1)
+            (by rw [← hm 2]; exact h2) (by rw [← hm 3]; exact h3)
+          exact ⟨ht1.1.trans ht2.1.symm, fun _ => ht1.2.trans ht2.2.symm⟩
+      · have ht1 := sp1.2.2.1 h0 h1 h2
+        have ht2 := sp2.2.2.1 (by rw [← hm 0]; exact h0) (by rw [← hm 1]; exact h1)
+          (by rw [← hm 2]; exact h2)
+        exact ⟨ht1.1.trans ht2.1.symm, fun _ => ht1.2.trans ht2.2.symm⟩
+    · have ht1 := sp1.2.1 h0 h1
+      have ht2 := sp2.2.1 (by rw [← hm 0]; exact h0) (by rw [← hm 1]; exact h1)
+      exact ⟨ht1.1.trans ht2.1.symm, fun _ => ht1.2.trans ht2.2.symm⟩
+  · have ht1 := sp1.1 h0
+    have ht2 := sp2.1 (by rw [← hm 0]; exact h0)
+    exact ⟨ht1.1.trans ht2.1.symm, fun _ => ht1.2.trans ht2.2.symm⟩
+
+private theorem or2_getU64_setU64_self (arr : Array UInt64) (idx : Nat) (v : UInt64)
+    (hLt : idx < arr.size) : Acorn.Or2.getU64 (Acorn.Or2.setU64 arr idx v) idx = v := by
+  unfold Acorn.Or2.getU64 Acorn.Or2.setU64
+  simp only [hLt, ↓reduceDIte, Array.size_set, Array.getElem_set_self]
+
+private theorem or2_getU64_setU64_ne (arr : Array UInt64) (idx j : Nat) (v : UInt64)
+    (hNe : j ≠ idx) : Acorn.Or2.getU64 (Acorn.Or2.setU64 arr idx v) j = Acorn.Or2.getU64 arr j := by
+  unfold Acorn.Or2.getU64 Acorn.Or2.setU64
+  split
+  · rename_i hIdx
+    by_cases hj : j < arr.size
+    · have hj' : j < (arr.set idx v hIdx).size := by rw [Array.size_set]; exact hj
+      simp only [hj', hj, ↓reduceDIte, Array.getElem_set_ne hIdx hj (Ne.symm hNe)]
+    · have hj' : ¬ j < (arr.set idx v hIdx).size := by rw [Array.size_set]; exact hj
+      simp only [hj', hj, ↓reduceDIte]
+  · rfl
+
+private theorem or2_getU32_setU32_self (arr : Array UInt32) (idx : Nat) (v : UInt32)
+    (hLt : idx < arr.size) : Acorn.Or2.getU32 (Acorn.Or2.setU32 arr idx v) idx = v := by
+  unfold Acorn.Or2.getU32 Acorn.Or2.setU32
+  simp only [hLt, ↓reduceDIte, Array.size_set, Array.getElem_set_self]
+
+private theorem or2_getU32_setU32_ne (arr : Array UInt32) (idx j : Nat) (v : UInt32)
+    (hNe : j ≠ idx) : Acorn.Or2.getU32 (Acorn.Or2.setU32 arr idx v) j = Acorn.Or2.getU32 arr j := by
+  unfold Acorn.Or2.getU32 Acorn.Or2.setU32
+  split
+  · rename_i hIdx
+    by_cases hj : j < arr.size
+    · have hj' : j < (arr.set idx v hIdx).size := by rw [Array.size_set]; exact hj
+      simp only [hj', hj, ↓reduceDIte, Array.getElem_set_ne hIdx hj (Ne.symm hNe)]
+    · have hj' : ¬ j < (arr.set idx v hIdx).size := by rw [Array.size_set]; exact hj
+      simp only [hj', hj, ↓reduceDIte]
+  · rfl
+
+private theorem scanNodeWays_hit_of_findOrAllocNode (cfg : Or3Config) (nodes : Or3GraphNodes)
+    (edges : Or3GraphEdges) (stepIdx keyHash : UInt64)
+    (hKSz : nodes.nodeKey.size = cfg.nStates) (hGSz : nodes.nodeGen.size = cfg.nStates)
+    (hNS : cfg.nStates = cfg.nSets * nWays) (hSets : 0 < cfg.nSets) :
+    let na := (findOrAllocNodeCosted cfg nodes edges stepIdx keyHash).val
+    let sets := max 1 cfg.nSets
+    let baseIdx := ((keyHash &&& (sets - 1).toUInt64).toNat % sets) * nWays
+    na.nodes.nodeKey.size = cfg.nStates ∧
+    na.nodes.nodeGen.size = cfg.nStates ∧
+    (scanNodeWays na.nodes baseIdx keyHash).hit = true ∧
+    (baseIdx + (scanNodeWays na.nodes baseIdx keyHash).hitWay).toUInt16 = na.node := by
+  dsimp only
+  set sets := max 1 cfg.nSets
+  set setIdx := (keyHash &&& (sets - 1).toUInt64).toNat % sets
+  set baseIdx := setIdx * nWays
+  set scan := scanNodeWays nodes baseIdx keyHash
+  unfold findOrAllocNodeCosted
+  dsimp only
+  rw [CostedWith.ite_val]
+  cases hHit : scan.hit
+  · simp only [Bool.false_eq_true, ↓reduceIte, costedBind_val, CostedWith.op_val]
+    set wStar := if scan.hasEmpty then scan.emptyWay else scan.lruWay
+    have hWays := scanNodeWays_ways_lt nodes baseIdx keyHash
+    dsimp only at hWays
+    have hWStarLt : wStar < 4 := by
+      dsimp only [wStar]; split
+      · exact hWays.1
+      · exact hWays.2.1
+    have hSetsEq : sets = cfg.nSets := Nat.max_eq_right hSets
+    have hSetLt : setIdx < cfg.nSets := by
+      rw [← hSetsEq]; exact Nat.mod_lt _ (Nat.lt_of_lt_of_le (by decide) (Nat.le_max_left 1 _))
+    have hChosenLt : baseIdx + wStar < cfg.nStates := by
+      have hNW : nWays = 4 := rfl
+      rw [hNS, hNW]
+      change setIdx * 4 + wStar < cfg.nSets * 4
+      omega
+    have hSp0 := scanNodeWays_hit_spec nodes baseIdx keyHash
+    dsimp only at hSp0
+    have hNone : ∀ w < 4, nodeWayMatch nodes baseIdx keyHash w = false := by
+      intro w hw
+      by_contra hT
+      have hMT : nodeWayMatch nodes baseIdx keyHash w = true := Bool.eq_true_of_not_eq_false hT
+      cases h0 : nodeWayMatch nodes baseIdx keyHash 0
+      · cases h1 : nodeWayMatch nodes baseIdx keyHash 1
+        · cases h2 : nodeWayMatch nodes baseIdx keyHash 2
+          · cases h3 : nodeWayMatch nodes baseIdx keyHash 3
+            · have : w = 0 ∨ w = 1 ∨ w = 2 ∨ w = 3 := by omega
+              rcases this with rfl | rfl | rfl | rfl <;> simp_all
+            · exact absurd ((hSp0.2.2.2.1 h0 h1 h2 h3).1.symm.trans hHit) (by decide)
+          · exact absurd ((hSp0.2.2.1 h0 h1 h2).1.symm.trans hHit) (by decide)
+        · exact absurd ((hSp0.2.1 h0 h1).1.symm.trans hHit) (by decide)
+      · exact absurd ((hSp0.1 h0).1.symm.trans hHit) (by decide)
+    set chosen := baseIdx + wStar
+    set bumped := satIncU32 (Acorn.Or2.getU32 nodes.nodeGen chosen)
+    set nextG := if nodes.graphGen ≤ bumped then bumped else nodes.graphGen
+    set nPost : Or3GraphNodes :=
+      { graphGen := nodes.graphGen
+        confirmedCtrlEvents := nodes.confirmedCtrlEvents
+        compositeControllable := nodes.compositeControllable
+        graphDetHit := nodes.graphDetHit
+        graphDetSeen := nodes.graphDetSeen
+        diagNodeEvictions :=
+          if scan.hasEmpty then nodes.diagNodeEvictions else satIncU64 nodes.diagNodeEvictions
+        diagGraphResets := nodes.diagGraphResets
+        diagPlanBackups := nodes.diagPlanBackups
+        nodeKey := Acorn.Or2.setU64 nodes.nodeKey chosen keyHash
+        nodeGen := Acorn.Or2.setU32 nodes.nodeGen chosen nextG
+        nodeLru := Acorn.Or2.setU64 nodes.nodeLru chosen stepIdx
+        nodeVExp := Acorn.R2A2Cap.setB32 nodes.nodeVExp chosen Binary32.one
+        nodeRVar := Acorn.R2A2Cap.setB32 nodes.nodeRVar chosen .zero
+        nodeInQ := setU8 nodes.nodeInQ chosen 0
+        nodeInHead := setU8 nodes.nodeInHead chosen 0
+        inEdges := (clearNodeInEdgesCosted nodes.inEdges chosen).val }
+    have hNextGGe : nodes.graphGen ≤ nextG := by
+      dsimp only [nextG]; split
+      · assumption
+      · exact UInt32.le_refl _
+    have hMatchSelf : nodeWayMatch nPost baseIdx keyHash wStar = true := by
+      unfold nodeWayMatch
+      have hG : Acorn.Or2.getU32 nPost.nodeGen (baseIdx + wStar) = nextG :=
+        or2_getU32_setU32_self nodes.nodeGen chosen nextG (hGSz.symm ▸ hChosenLt)
+      have hK : Acorn.Or2.getU64 nPost.nodeKey (baseIdx + wStar) = keyHash :=
+        or2_getU64_setU64_self nodes.nodeKey chosen keyHash (hKSz.symm ▸ hChosenLt)
+      rw [hG, hK]
+      simp [nPost, hNextGGe]
+    have hMatchOther : ∀ w < 4, w ≠ wStar → nodeWayMatch nPost baseIdx keyHash w = false := by
+      intro w hw hNe
+      unfold nodeWayMatch
+      have hIdxNe : baseIdx + w ≠ chosen := by omega
+      have hG : Acorn.Or2.getU32 nPost.nodeGen (baseIdx + w) =
+          Acorn.Or2.getU32 nodes.nodeGen (baseIdx + w) :=
+        or2_getU32_setU32_ne nodes.nodeGen chosen (baseIdx + w) nextG hIdxNe
+      have hK : Acorn.Or2.getU64 nPost.nodeKey (baseIdx + w) =
+          Acorn.Or2.getU64 nodes.nodeKey (baseIdx + w) :=
+        or2_getU64_setU64_ne nodes.nodeKey chosen (baseIdx + w) keyHash hIdxNe
+      rw [hG, hK]
+      exact hNone w hw
+    have hSpPost := scanNodeWays_hit_spec nPost baseIdx keyHash
+    dsimp only at hSpPost
+    have hScanPost : (scanNodeWays nPost baseIdx keyHash).hit = true ∧
+        (scanNodeWays nPost baseIdx keyHash).hitWay = wStar := by
+      have hCases : wStar = 0 ∨ wStar = 1 ∨ wStar = 2 ∨ wStar = 3 := by omega
+      rcases hCases with hW | hW | hW | hW
+      · rw [hW] at hMatchSelf ⊢; exact hSpPost.1 hMatchSelf
+      · rw [hW] at hMatchSelf ⊢
+        exact hSpPost.2.1 (hMatchOther 0 (by decide) (by omega)) hMatchSelf
+      · rw [hW] at hMatchSelf ⊢
+        exact hSpPost.2.2.1 (hMatchOther 0 (by decide) (by omega))
+          (hMatchOther 1 (by decide) (by omega)) hMatchSelf
+      · rw [hW] at hMatchSelf ⊢
+        exact hSpPost.2.2.2.1 (hMatchOther 0 (by decide) (by omega))
+          (hMatchOther 1 (by decide) (by omega))
+          (hMatchOther 2 (by decide) (by omega)) hMatchSelf
+    refine ⟨(Acorn.Or2.setU64_size _ _ _).trans hKSz,
+      (Acorn.Or2.setU32_size _ _ _).trans hGSz, hScanPost.1, ?_⟩
+    rw [hScanPost.2]
+  · simp only [↓reduceIte, CostedWith.op_val]
+    have hC := scanNodeWays_congr_keys (n1 :=
+      { graphGen := nodes.graphGen
+        confirmedCtrlEvents := nodes.confirmedCtrlEvents
+        compositeControllable := nodes.compositeControllable
+        graphDetHit := nodes.graphDetHit
+        graphDetSeen := nodes.graphDetSeen
+        diagNodeEvictions := nodes.diagNodeEvictions
+        diagGraphResets := nodes.diagGraphResets
+        diagPlanBackups := nodes.diagPlanBackups
+        nodeKey := nodes.nodeKey
+        nodeGen := nodes.nodeGen
+        nodeLru := Acorn.Or2.setU64 nodes.nodeLru (baseIdx + scan.hitWay) stepIdx
+        nodeVExp := nodes.nodeVExp
+        nodeRVar := nodes.nodeRVar
+        nodeInQ := nodes.nodeInQ
+        nodeInHead := nodes.nodeInHead
+        inEdges := nodes.inEdges })
+      (n2 := nodes) baseIdx keyHash rfl rfl rfl
+    refine ⟨hKSz, hGSz, hC.1.trans hHit, ?_⟩
+    rw [hC.2 (hC.1.trans hHit)]
+
+private theorem resetGraph_preserves_keySizes_stepIdx (cfg : Or3Config) (nodes : Or3GraphNodes)
+    (edges : Or3GraphEdges) (fifo : Or3FifoAndPrev)
+    (hKSz : nodes.nodeKey.size = cfg.nStates) (hGSz : nodes.nodeGen.size = cfg.nStates) :
+    let rst := (resetGraphCosted cfg nodes edges fifo).val
+    rst.nodes.nodeKey.size = cfg.nStates ∧
+    rst.nodes.nodeGen.size = cfg.nStates ∧
+    rst.fifo.stepIdx = fifo.stepIdx := by
+  dsimp only
+  unfold resetGraphCosted
+  simp only [costedBind_val, CostedWith.ite_val]
+  split
+  · simp only [CostedWith.op_val, or3ReplicateArrayCosted_val, Array.size_replicate]
+    exact ⟨hKSz, trivial, trivial⟩
+  · simp only [CostedWith.op_val]
+    exact ⟨hKSz, hGSz, trivial⟩
+
+private theorem checkCompositeCtrl_preserves_scanKeys (cfg : Or3Config) (nodes : Or3GraphNodes)
+    (edges : Or3GraphEdges) (prevNode curNode : UInt16) (pa : Nat) :
+    let n' := (checkCompositeCtrlCosted cfg nodes edges prevNode curNode pa).val
+    n'.graphGen = nodes.graphGen ∧ n'.nodeKey = nodes.nodeKey ∧ n'.nodeGen = nodes.nodeGen := by
+  dsimp only
+  unfold checkCompositeCtrlCosted
+  rw [CostedWith.ite_val]
+  split
+  · rw [CostedWith.op_val]; exact ⟨rfl, rfl, rfl⟩
+  · rw [costedBind_val]
+    split <;> (rw [CostedWith.op_val]; exact ⟨rfl, rfl, rfl⟩)
+
+private theorem updatePlannerReward_preserves_scanKeys (cfg : Or3Config) (nodes : Or3GraphNodes)
+    (edges : Or3GraphEdges) (prevScal : Array Binary32) (prevNode : UInt16) (ei : Nat)
+    (stepIdx : UInt64) (rewNorm : Binary32) :
+    let n' := (updatePlannerRewardCosted cfg nodes edges prevScal prevNode ei stepIdx rewNorm).val.1
+    n'.graphGen = nodes.graphGen ∧ n'.nodeKey = nodes.nodeKey ∧ n'.nodeGen = nodes.nodeGen := by
+  dsimp only
+  unfold updatePlannerRewardCosted
+  rw [CostedWith.ite_val]
+  split
+  · rw [CostedWith.op_val]; exact ⟨rfl, rfl, rfl⟩
+  · simp only [costedBind_val, CostedWith.op_val]
+    split <;> exact ⟨rfl, rfl, rfl⟩
+
+private theorem recordInEdge_preserves_scanKeys (cfg : Or3Config) (nodes : Or3GraphNodes)
+    (dst src : UInt16) (srcGen : UInt32) (act : UInt16) :
+    let n' := (recordInEdgeCosted cfg nodes dst src srcGen act).val
+    n'.graphGen = nodes.graphGen ∧ n'.nodeKey = nodes.nodeKey ∧ n'.nodeGen = nodes.nodeGen := by
+  dsimp only
+  unfold recordInEdgeCosted
+  rw [CostedWith.ite_val]
+  split
+  · rw [CostedWith.op_val]; exact ⟨rfl, rfl, rfl⟩
+  · rw [costedBind_val, CostedWith.ite_val]
+    split <;> (rw [CostedWith.op_val]; exact ⟨rfl, rfl, rfl⟩)
+
+private theorem pushFifo_preserves_scanKeys (cfg : Or3Config) (nodes : Or3GraphNodes)
+    (fifo : Or3FifoAndPrev) (u : UInt16) :
+    let out := (pushFifoCosted cfg nodes fifo u).val
+    out.nodes.graphGen = nodes.graphGen ∧ out.nodes.nodeKey = nodes.nodeKey ∧
+    out.nodes.nodeGen = nodes.nodeGen ∧ out.fifo.stepIdx = fifo.stepIdx := by
+  dsimp only
+  unfold pushFifoCosted
+  dsimp only
+  split <;> (rw [CostedWith.op_val]; exact ⟨rfl, rfl, rfl, rfl⟩)
+
+private theorem backupOneInEdge_preserves_scanKeys (cfg : Or3Config) (v : UInt16)
+    (vGen : UInt32) (acc : Or3BackupAcc) (i : Nat) :
+    let out := (backupOneInEdgeCosted cfg v vGen acc i).val
+    out.nodes.graphGen = acc.nodes.graphGen ∧ out.nodes.nodeKey = acc.nodes.nodeKey ∧
+    out.nodes.nodeGen = acc.nodes.nodeGen ∧ out.fifo.stepIdx = acc.fifo.stepIdx := by
+  dsimp only
+  unfold backupOneInEdgeCosted
+  rw [CostedWith.ite_val]
+  split
+  · rw [CostedWith.op_val]; exact ⟨rfl, rfl, rfl, rfl⟩
+  · simp only [costedBind_val, CostedWith.ite_val]
+    split
+    · simp only [CostedWith.op_val]
+      exact pushFifo_preserves_scanKeys cfg _ _ _
+    · rw [CostedWith.op_val]; exact ⟨rfl, rfl, rfl, rfl⟩
+
+private theorem runFifoBackups_preserves_scanKeys (cfg : Or3Config) (nodes : Or3GraphNodes)
+    (edges : Or3GraphEdges) (fifo : Or3FifoAndPrev) :
+    let out := (runFifoBackupsCosted cfg nodes edges fifo).val
+    out.nodes.graphGen = nodes.graphGen ∧ out.nodes.nodeKey = nodes.nodeKey ∧
+    out.nodes.nodeGen = nodes.nodeGen ∧ out.fifo.stepIdx = fifo.stepIdx := by
+  unfold runFifoBackupsCosted
+  exact or3FoldNatCosted_const_inv
+    (fun acc : Or3BackupAcc =>
+      acc.nodes.graphGen = nodes.graphGen ∧ acc.nodes.nodeKey = nodes.nodeKey ∧
+      acc.nodes.nodeGen = nodes.nodeGen ∧ acc.fifo.stepIdx = fifo.stepIdx)
+    kPlan ⟨nodes, edges, fifo⟩ _ ⟨rfl, rfl, rfl, rfl⟩
+    (fun _ acc _ hAcc => by
+      rw [CostedWith.ite_val]
+      split
+      · rw [CostedWith.op_val]; exact hAcc
+      · dsimp only
+        rw [CostedWith.ite_val]
+        split
+        · rw [CostedWith.op_val]; exact hAcc
+        · set v := Acorn.Or2.getU16 acc.fifo.fifoQ (acc.fifo.fifoHead.toNat % qCap)
+          set nd1 : Or3GraphNodes := { acc.nodes with nodeInQ := setU8 acc.nodes.nodeInQ v.toNat 0 }
+          set vGen := Acorn.Or2.getU32 nd1.nodeGen v.toNat
+          exact or3FoldNatCosted_const_inv
+            (fun a : Or3BackupAcc =>
+              a.nodes.graphGen = nodes.graphGen ∧ a.nodes.nodeKey = nodes.nodeKey ∧
+              a.nodes.nodeGen = nodes.nodeGen ∧ a.fifo.stepIdx = fifo.stepIdx)
+            inDeg _ _ hAcc
+            (fun i a _ ha => by
+              have hb := backupOneInEdge_preserves_scanKeys cfg v vGen a i
+              exact ⟨hb.1.trans ha.1, hb.2.1.trans ha.2.1,
+                hb.2.2.1.trans ha.2.2.1, hb.2.2.2.trans ha.2.2.2⟩))
+
+private theorem finishPlannerBackups_preserves_scanKeys (cfg : Or3Config) (nodes : Or3GraphNodes)
+    (edges : Or3GraphEdges) (fifo : Or3FifoAndPrev) (prevNode : UInt16) (pa : Nat) :
+    let out := (finishPlannerBackupsCosted cfg nodes edges fifo prevNode pa).val
+    out.wasReset = false ∧
+    out.nodes.graphGen = nodes.graphGen ∧ out.nodes.nodeKey = nodes.nodeKey ∧
+    out.nodes.nodeGen = nodes.nodeGen ∧ out.fifo.stepIdx = fifo.stepIdx := by
+  dsimp only
+  unfold finishPlannerBackupsCosted
+  rw [CostedWith.ite_val]
+  split
+  · rw [CostedWith.op_val]; exact ⟨rfl, rfl, rfl, rfl, rfl⟩
+  · simp only [costedBind_val, CostedWith.op_val]
+    set bOut := (backupEdgeCosted cfg nodes edges prevNode pa).val
+    set newExp := (recomputeNodeVExpCosted cfg nodes bOut.edges fifo.stepIdx prevNode).val
+    set nodes1 : Or3GraphNodes :=
+      { nodes with nodeVExp := Acorn.R2A2Cap.setB32 nodes.nodeVExp prevNode.toNat newExp }
+    set pushed := (CostedWith.ite
+      (or3TieWindow.less bOut.maxDiff ||
+        or3TieWindow.less (abs32 (or2Admit32 (or2Sub32 newExp
+          (Acorn.R2A2Cap.getB32 nodes.nodeVExp prevNode.toNat)))))
+      (fun _ => pushFifoCosted cfg nodes1 fifo prevNode)
+      (fun _ => CostedWith.op .backup ⟨nodes1, fifo⟩)).val
+    have hPush :
+        pushed.nodes.graphGen = nodes.graphGen ∧ pushed.nodes.nodeKey = nodes.nodeKey ∧
+        pushed.nodes.nodeGen = nodes.nodeGen ∧ pushed.fifo.stepIdx = fifo.stepIdx := by
+      dsimp only [pushed]
+      rw [CostedWith.ite_val]
+      split
+      · exact pushFifo_preserves_scanKeys cfg nodes1 fifo prevNode
+      · rw [CostedWith.op_val]; exact ⟨rfl, rfl, rfl, rfl⟩
+    have hRun := runFifoBackups_preserves_scanKeys cfg pushed.nodes bOut.edges pushed.fifo
+    exact ⟨trivial, hRun.1.trans hPush.1, hRun.2.1.trans hPush.2.1,
+      hRun.2.2.1.trans hPush.2.2.1, hRun.2.2.2.trans hPush.2.2.2⟩
+
+private theorem updatePlanner_preserves_scanKeys (cfg : Or3Config) (nodes : Or3GraphNodes)
+    (edges : Or3GraphEdges) (fifo : Or3FifoAndPrev) (curNode : UInt16) (rewNorm : Binary32)
+    (hKSz : nodes.nodeKey.size = cfg.nStates) (hGSz : nodes.nodeGen.size = cfg.nStates) :
+    let pl := (updatePlannerCosted cfg nodes edges fifo curNode rewNorm).val
+    pl.fifo.stepIdx = fifo.stepIdx ∧
+    (pl.wasReset = false →
+      pl.nodes.graphGen = nodes.graphGen ∧ pl.nodes.nodeKey = nodes.nodeKey ∧
+      pl.nodes.nodeGen = nodes.nodeGen) ∧
+    (pl.wasReset = true →
+      pl.nodes.nodeKey.size = cfg.nStates ∧ pl.nodes.nodeGen.size = cfg.nStates) := by
+  dsimp only
+  unfold updatePlannerCosted
+  rw [CostedWith.ite_val]
+  split
+  · rw [CostedWith.op_val]
+    exact ⟨rfl, fun _ => ⟨rfl, rfl, rfl⟩, fun h => by cases h⟩
+  · simp only [costedBind_val]
+    set pa := fifo.prevActPlan.toNat
+    set ei := fifo.prevNode.toNat * cfg.actCount + pa
+    set nodes1 := (checkCompositeCtrlCosted cfg nodes edges fifo.prevNode curNode pa).val
+    set rOut := (updatePlannerRewardCosted cfg nodes1 edges fifo.prevScalBuf fifo.prevNode ei
+      fifo.stepIdx rewNorm).val
+    have h1 := checkCompositeCtrl_preserves_scanKeys cfg nodes edges fifo.prevNode curNode pa
+    have h2 := updatePlannerReward_preserves_scanKeys cfg nodes1 edges fifo.prevScalBuf
+      fifo.prevNode ei fifo.stepIdx rewNorm
+    have h12 : rOut.1.graphGen = nodes.graphGen ∧ rOut.1.nodeKey = nodes.nodeKey ∧
+        rOut.1.nodeGen = nodes.nodeGen :=
+      ⟨h2.1.trans h1.1, h2.2.1.trans h1.2.1, h2.2.2.trans h1.2.2⟩
+    set curG := Acorn.Or2.getU32 rOut.1.nodeGen curNode.toNat
+    set oldHas := getU8 rOut.2.edgeHasNext ei
+    set oldDet := Acorn.R2A2Cap.getB32 rOut.2.edgeDetProb ei
+    set oldNxt := Acorn.Or2.getU16 rOut.2.edgeNext ei
+    set oldNGen := Acorn.Or2.getU32 rOut.2.edgeNextGen ei
+    set wasDetEdge := oldHas == 2 && !oldDet.less or3DetThresh
+    set edgeMatched := oldHas != 0 && oldNxt == curNode && oldNGen == curG
+    set detRate64 := or2Widen or3EtaLin
+    set omDet64 := or2Sub64 PortableTrig.one64 detRate64
+    set gUpd :=
+      if edgeMatched then or2Add64 (or2Mul64 omDet64 (or2Widen rOut.1.graphDetHit)) detRate64
+      else or2Mul64 omDet64 (or2Widen rOut.1.graphDetHit)
+    set gHit' := or2AdmitNonneg32 (or2Narrow gUpd)
+    set gSeen' := satIncU64 rOut.1.graphDetSeen
+    set trig := rOut.1.diagNodeEvictions == 0 && decide (tStale ≤ gSeen'.toNat) &&
+      gHit'.less or3DetThresh
+    set pair3 : Or3GraphNodes × Bool :=
+      if wasDetEdge then ({ rOut.1 with graphDetHit := gHit', graphDetSeen := gSeen' }, trig)
+      else (rOut.1, false)
+    have h3 : pair3.1.graphGen = nodes.graphGen ∧ pair3.1.nodeKey = nodes.nodeKey ∧
+        pair3.1.nodeGen = nodes.nodeGen := by
+      dsimp only [pair3]; split <;> exact h12
+    rw [CostedWith.ite_val]
+    split
+    · simp only [costedBind_val, CostedWith.op_val]
+      have hR := resetGraph_preserves_keySizes_stepIdx cfg pair3.1 rOut.2 fifo
+        (by rw [h3.2.1]; exact hKSz) (by rw [h3.2.2]; exact hGSz)
+      exact ⟨hR.2.2, (fun h => by cases h), fun _ => ⟨hR.1, hR.2.1⟩⟩
+    · simp only [costedBind_val]
+      set trOut := stepEdgeTransition curNode curG oldNxt oldNGen oldHas oldDet
+      set n4 := (CostedWith.ite (!trOut.edgeDetProb.less or3DetThresh && curNode != fifo.prevNode)
+        (fun _ => recordInEdgeCosted cfg pair3.1 curNode fifo.prevNode fifo.prevNodeGen
+          pa.toUInt16)
+        (fun _ => CostedWith.op .edgeUpdate pair3.1)).val
+      have h4 : n4.graphGen = nodes.graphGen ∧ n4.nodeKey = nodes.nodeKey ∧
+          n4.nodeGen = nodes.nodeGen := by
+        dsimp only [n4]
+        rw [CostedWith.ite_val]
+        split
+        · have hr := recordInEdge_preserves_scanKeys cfg pair3.1 curNode fifo.prevNode
+            fifo.prevNodeGen pa.toUInt16
+          exact ⟨hr.1.trans h3.1, hr.2.1.trans h3.2.1, hr.2.2.trans h3.2.2⟩
+        · rw [CostedWith.op_val]; exact h3
+      have hFin := finishPlannerBackups_preserves_scanKeys cfg n4
+        { edgeNext := Acorn.Or2.setU16 rOut.2.edgeNext ei trOut.edgeNext
+          edgeNextGen := Acorn.Or2.setU32 rOut.2.edgeNextGen ei trOut.edgeNextGen
+          edgeHasNext := setU8 rOut.2.edgeHasNext ei trOut.edgeHasNext
+          edgeDetProb := Acorn.R2A2Cap.setB32 rOut.2.edgeDetProb ei trOut.edgeDetProb
+          edgeVisits := rOut.2.edgeVisits, edgeLastStep := rOut.2.edgeLastStep,
+          edgeR0 := rOut.2.edgeR0, edgeRVar := rOut.2.edgeRVar, edgeQ0 := rOut.2.edgeQ0,
+          edgeRs := rOut.2.edgeRs, edgeQs := rOut.2.edgeQs }
+        fifo fifo.prevNode pa
+      exact ⟨hFin.2.2.2.2,
+        fun _ => ⟨hFin.2.1.trans h4.1, hFin.2.2.1.trans h4.2.1, hFin.2.2.2.1.trans h4.2.2⟩,
+        fun h => absurd (hFin.1.symm.trans h) (by decide)⟩
+
+theorem overlayPlanAndExp_congr_learned (cfg : Or3Config) {n1 n2 : Or3GraphNodes}
+    (edges : Or3GraphEdges) (stepIdx : UInt64) (curNode : UInt16)
+    (curScal qMf : Array Binary32)
+    (hG : n1.graphGen = n2.graphGen)
+    (hComp : n1.compositeControllable = n2.compositeControllable)
+    (hNGen : n1.nodeGen = n2.nodeGen)
+    (hVExp : n1.nodeVExp = n2.nodeVExp)
+    (hRVar : n1.nodeRVar = n2.nodeRVar) :
+    overlayPlanAndExpCosted cfg n1 edges stepIdx curNode curScal qMf =
+      overlayPlanAndExpCosted cfg n2 edges stepIdx curNode curScal qMf := by
+  have hExp : ∀ a, evalEdgeExp cfg n1 edges stepIdx curNode a =
+      evalEdgeExp cfg n2 edges stepIdx curNode a := by
+    intro a; unfold evalEdgeExp; rw [hG, hNGen, hVExp]
+  unfold overlayPlanAndExpCosted
+  simp only [hComp, hRVar, hExp]
+
+private theorem nSetsFor_pos (actCount : Nat) : 0 < nSetsFor actCount := by
+  unfold nSetsFor allocSetsFor
+  split <;> [decide; split <;> [decide; split <;> decide]]
+
+theorem or3PrePlan_pending_recovery (w : WireInterface) (st : Or3State)
+    (chan : Or2ChanBank) (prevToks : Array Or2PrevTok) (cur : Or2StepCache)
+    (hasPrev : Bool) (pa : Nat) (rewNorm : Binary32) (qMf : Array Binary32)
+    (hWf : Or3WellFormed w st) :
+    let cfg := Or3Config.forWire w
+    let pre := (or3PrePlanCosted cfg st chan prevToks cur hasPrev pa rewNorm qMf).val
+    let planActive := !pre.state.disc.ctrlChans.isEmpty
+    let zKey := (computeStateKeyCosted chan.chans pre.state.disc.ctrl cur.curPresent
+      cur.curSlotVal pre.state.disc.ctrlChans pre.state.disc.activeSetHash).val
+    let sets := max 1 cfg.nSets
+    let setBase := ((zKey &&& (sets - 1).toUInt64).toNat % sets) * nWays
+    let recNode :=
+      if planActive then
+        (setBase + (scanNodeWays pre.state.nodes setBase zKey).hitWay).toUInt16
+      else 0
+    let recQVals := if planActive then
+      (overlayPlanAndExpCosted cfg pre.state.nodes pre.state.edges st.fifo.stepIdx recNode
+        cur.curScal qMf).val
+      else qMf
+    pre.planActive = planActive ∧ pre.curNode = recNode ∧ pre.qVals = recQVals := by
+  dsimp only
+  set cfg := Or3Config.forWire w
+  have hKSz0 : st.nodes.nodeKey.size = cfg.nStates := hWf.nodesWf.nodeKeySize
+  have hGSz0 : st.nodes.nodeGen.size = cfg.nStates := hWf.nodesWf.nodeGenSize
+  have hNS : cfg.nStates = cfg.nSets * nWays := rfl
+  have hSetsPos : 0 < cfg.nSets := nSetsFor_pos w.iface.maxActions.word.toNat
+  unfold or3PrePlanCosted
+  simp only [costedBind_val]
+  set doPrev := hasPrev && st.fifo.stepIdx != 0
+  set st1 := (CostedWith.ite doPrev
+    (fun _ => CostedWith.bind
+      (updateStateChannelsCosted cfg chan.chans chan.nChans prevToks cur.curToks
+        st.fifo.stepIdx pa st.disc)
+      fun (disc1, hashChanged) =>
+        CostedWith.ite hashChanged
+          (fun _ => CostedWith.bind (resetGraphCosted cfg st.nodes st.edges st.fifo) fun rst =>
+            CostedWith.op .scalarOp (Or3State.mk disc1 rst.nodes rst.edges rst.fifo))
+          (fun _ => CostedWith.op .scalarOp (Or3State.mk disc1 st.nodes st.edges st.fifo)))
+    (fun _ => CostedWith.op .scalarOp (Or3State.mk st.disc st.nodes st.edges st.fifo))).val
+  have hSt1 : st1.nodes.nodeKey.size = cfg.nStates ∧ st1.nodes.nodeGen.size = cfg.nStates ∧
+      st1.fifo.stepIdx = st.fifo.stepIdx := by
+    dsimp only [st1]
+    rw [CostedWith.ite_val]
+    split
+    · rw [costedBind_val, CostedWith.ite_val]
+      split
+      · simp only [costedBind_val, CostedWith.op_val]
+        exact resetGraph_preserves_keySizes_stepIdx cfg st.nodes st.edges st.fifo hKSz0 hGSz0
+      · rw [CostedWith.op_val]; exact ⟨hKSz0, hGSz0, rfl⟩
+    · rw [CostedWith.op_val]; exact ⟨hKSz0, hGSz0, rfl⟩
+  rw [CostedWith.ite_val]
+  cases hEmp : st1.disc.ctrlChans.isEmpty
+  · simp only [Bool.false_eq_true, ↓reduceIte, costedBind_val, CostedWith.op_val]
+    set zKey := (computeStateKeyCosted chan.chans st1.disc.ctrl cur.curPresent cur.curSlotVal
+      st1.disc.ctrlChans st1.disc.activeSetHash).val
+    set sets := max 1 cfg.nSets
+    set setBase := ((zKey &&& (sets - 1).toUInt64).toNat % sets) * nWays
+    set na := (findOrAllocNodeCosted cfg st1.nodes st1.edges st1.fifo.stepIdx zKey).val
+    have hNa := scanNodeWays_hit_of_findOrAllocNode cfg st1.nodes st1.edges st1.fifo.stepIdx zKey
+      hSt1.1 hSt1.2.1 hNS hSetsPos
+    dsimp only at hNa
+    set pair := (CostedWith.ite doPrev
+      (fun _ => CostedWith.bind (updatePlannerCosted cfg na.nodes na.edges st1.fifo na.node rewNorm)
+        fun pl =>
+          CostedWith.ite pl.wasReset
+            (fun _ => CostedWith.bind
+              (findOrAllocNodeCosted cfg pl.nodes pl.edges pl.fifo.stepIdx zKey) fun na2 =>
+                CostedWith.op .scalarOp
+                  (Or3State.mk st1.disc na2.nodes na2.edges pl.fifo, na2.node))
+            (fun _ => CostedWith.op .scalarOp
+              (Or3State.mk st1.disc pl.nodes pl.edges pl.fifo, na.node)))
+      (fun _ => CostedWith.op .scalarOp
+        (Or3State.mk st1.disc na.nodes na.edges st1.fifo, na.node))).val
+    have hPair : pair.1.disc = st1.disc ∧ pair.1.fifo.stepIdx = st.fifo.stepIdx ∧
+        (setBase + (scanNodeWays pair.1.nodes setBase zKey).hitWay).toUInt16 = pair.2 := by
+      dsimp only [pair]
+      rw [CostedWith.ite_val]
+      split
+      · rw [costedBind_val, CostedWith.ite_val]
+        set pl := (updatePlannerCosted cfg na.nodes na.edges st1.fifo na.node rewNorm).val
+        have hPl := updatePlanner_preserves_scanKeys cfg na.nodes na.edges st1.fifo na.node rewNorm
+          hNa.1 hNa.2.1
+        dsimp only at hPl
+        cases hRst : pl.wasReset
+        · simp only [Bool.false_eq_true, ↓reduceIte, CostedWith.op_val]
+          have hKeys := hPl.2.1 hRst
+          have hCongr := scanNodeWays_congr_keys setBase zKey hKeys.1 hKeys.2.1 hKeys.2.2
+          refine ⟨trivial, hPl.1.trans hSt1.2.2, ?_⟩
+          rw [hCongr.2 (hCongr.1.trans hNa.2.2.1), hNa.2.2.2]
+        · simp only [↓reduceIte, costedBind_val, CostedWith.op_val]
+          have hSz := hPl.2.2 hRst
+          have hNa2 := scanNodeWays_hit_of_findOrAllocNode cfg pl.nodes pl.edges
+            pl.fifo.stepIdx zKey hSz.1 hSz.2 hNS hSetsPos
+          dsimp only at hNa2
+          exact ⟨trivial, hPl.1.trans hSt1.2.2, hNa2.2.2.2⟩
+      · rw [CostedWith.op_val]
+        exact ⟨rfl, hSt1.2.2, hNa.2.2.2⟩
+    have hEmpPair : pair.1.disc.ctrlChans.isEmpty = false := by rw [hPair.1]; exact hEmp
+    have hZKeyPair : (computeStateKeyCosted chan.chans pair.1.disc.ctrl cur.curPresent
+        cur.curSlotVal pair.1.disc.ctrlChans pair.1.disc.activeSetHash).val = zKey := by
+      rw [hPair.1]
+    simp only [hEmpPair, Bool.not_false, ↓reduceIte, hZKeyPair, hPair.2.1]
+    exact ⟨trivial, hPair.2.2.symm, by rw [hPair.2.2]⟩
+  · simp only [↓reduceIte, CostedWith.op_val, hEmp, Bool.not_true, Bool.false_eq_true]
+    exact ⟨trivial, trivial, trivial⟩
+
+theorem csluOr2Or3Step_or3_pending_eq (w : WireInterface)
+    (s : CsluOr2Or3State w) (p : PolyPercept w.iface)
+    (hOr3Wf : Or3WellFormed w s.or3) :
+    let raw := csluOr2Or3Step w s p
+    let fwd := (csluForwardStageCosted w s.cslu p.obs).val
+    let or2Pre := (or2PreLearnCosted (Or2Config.forWire w) s.or2 p.obs).val
+    let qMf := (addAllocQCosted (Or2Config.forWire w) or2Pre.1 or2Pre.2.curFeats fwd.qBase).val
+    let cfg := Or3Config.forWire w
+    let planActive := !raw.2.or3.disc.ctrlChans.isEmpty
+    let zKey := (computeStateKeyCosted or2Pre.1.chan.chans raw.2.or3.disc.ctrl
+      or2Pre.2.curPresent or2Pre.2.curSlotVal raw.2.or3.disc.ctrlChans
+      raw.2.or3.disc.activeSetHash).val
+    let sets := max 1 cfg.nSets
+    let setBase := ((zKey &&& (sets - 1).toUInt64).toNat % sets) * nWays
+    let curNode :=
+      if planActive then (setBase + (scanNodeWays raw.2.or3.nodes setBase zKey).hitWay).toUInt16
+      else 0
+    let qOut :=
+      if planActive then
+        (overlayPlanAndExpCosted cfg raw.2.or3.nodes raw.2.or3.edges s.or3.fifo.stepIdx curNode
+          or2Pre.2.curScal qMf).val
+      else qMf
+    let canPrev := planActive && decide (curNode.toNat < cfg.nStates) &&
+      decide (raw.1.val < cfg.actCount)
+    raw.2.or3.disc.prevPolicyPi = (recordPolicyPiCosted qOut p.available).val ∧
+    raw.2.or3.fifo.hasPrevNode = canPrev ∧
+    raw.2.or3.fifo.prevNode = (if canPrev then curNode else 0) ∧
+    raw.2.or3.fifo.prevNodeGen =
+      (if canPrev then Acorn.Or2.getU32 raw.2.or3.nodes.nodeGen curNode.toNat else 0) ∧
+    raw.2.or3.fifo.prevActPlan = (if canPrev then raw.1.val.toUInt32 else 0) ∧
+    raw.2.or3.fifo.prevScalBuf = or2Pre.2.curScal := by
+  unfold csluOr2Or3Step csluOr2Or3StepCosted
+  simp only [costedBind_val, CostedWith.mapSite_val, CostedWith.op_val, CostedWith.ite_val,
+    CostedWith.pure_val, firstLegalCosted_val]
+  set rew := csluOr2Or3ComputeRewCtx w s.cslu (admitCsluOp defaultCsluOps p.reward)
+  set fwd := (csluForwardStageCosted w s.cslu p.obs).val
+  set or2Pre := (or2PreLearnCosted (Or2Config.forWire w) s.or2 p.obs).val
+  set qMf := (addAllocQCosted (Or2Config.forWire w) or2Pre.1 or2Pre.2.curFeats fwd.qBase).val
+  set pre := (or3PrePlanCosted (Or3Config.forWire w) s.or3 or2Pre.1.chan or2Pre.1.prev.prevToks
+    or2Pre.2 rew.hasPrev rew.prevAct rew.rewNorm qMf).val
+  set sel := (csluOr2Or3SelectStageCosted w s.cslu pre.qVals qMf p.available).val
+  set lrn := (csluOr2Or3LearnStageCosted w s.cslu or2Pre.1 or2Pre.2 rew sel).val
+  have hSelAllow := csluOr2Or3SelectStage_action_allowed w s.cslu pre.qVals qMf p.available
+  have hPostFst :
+      (stepCorePostLearnCosted defaultCsluOps defaultProposerOps w lrn.1 fwd.obs fwd.fwdG fwd.fwdV
+        fwd.fwdHNext fwd.feats fwd.pPre fwd.qPre sel.action sel.qMfAct).val.1 = sel.action := by
+    unfold stepCorePostLearnCosted
+    simp only [costedBind_val, CostedWith.op_val]
+  have hActEq :
+      (if p.available.allowed[(stepCorePostLearnCosted defaultCsluOps defaultProposerOps w lrn.1
+          fwd.obs fwd.fwdG fwd.fwdV fwd.fwdHNext fwd.feats fwd.pPre fwd.qPre sel.action
+          sel.qMfAct).val.1] = true then
+        (stepCorePostLearnCosted defaultCsluOps defaultProposerOps w lrn.1
+          fwd.obs fwd.fwdG fwd.fwdV fwd.fwdHNext fwd.feats fwd.pPre fwd.qPre sel.action
+          sel.qMfAct).val.1
+      else p.available.firstLegal) = sel.action :=
+    legalAct_eq_of_allowed p.available _ sel.action hPostFst hSelAllow
+  have hRec := or3PrePlan_pending_recovery w s.or3 or2Pre.1.chan or2Pre.1.prev.prevToks or2Pre.2
+    rew.hasPrev rew.prevAct rew.rewNorm qMf hOr3Wf
+  dsimp only at hRec ⊢
+  rw [hActEq]
+  unfold or3PostStepCosted
+  simp only [costedBind_val, CostedWith.op_val]
+  rw [← hRec.2.2, ← hRec.2.1, ← hRec.1]
+  cases (pre.planActive && decide (pre.curNode.toNat < (Or3Config.forWire w).nStates) &&
+      decide (sel.action.val < (Or3Config.forWire w).actCount)) <;>
+    exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 theorem csluOr2Or3Step_eq_of_admitReward_eq (w : WireInterface) (s : CsluOr2Or3State w)
     (obs : StructuredObs w.iface.maxTokens w.iface.maxScalars)

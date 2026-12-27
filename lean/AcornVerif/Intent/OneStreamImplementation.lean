@@ -2321,7 +2321,6 @@ structure V2Or2Learned where
   wAlloc : Array Binary32
   betaAlloc : Array Binary32
   vAlloc : Array Binary32
-  diagAllocEvictions : UInt64
 
 def projectOr2Learned (s : Acorn.Or2.Or2State) : V2Or2Learned where
   baseE0 := s.base.baseE0
@@ -2341,14 +2340,111 @@ def projectOr2Learned (s : Acorn.Or2.Or2State) : V2Or2Learned where
   wAlloc := s.alloc.wAlloc
   betaAlloc := s.alloc.betaAlloc
   vAlloc := s.alloc.vAlloc
-  diagAllocEvictions := s.alloc.diagAllocEvictions
+
+structure V2Or3Learned where
+  ctrl : Array Acorn.Or3.Or3CtrlChan
+  evtO : Array Binary64
+  evtE : Array Binary64
+  evtGen : Array UInt32
+  trTag : Array UInt32
+  trGen : Array UInt32
+  trPred : Array UInt64
+  trLru : Array UInt64
+  naTag : Array UInt32
+  naGen : Array UInt32
+  naPred : Array UInt64
+  naLru : Array UInt64
+  ctrlChans : Array UInt16
+  activeSetHash : UInt64
+  graphGen : UInt32
+  confirmedCtrlEvents : UInt64
+  compositeControllable : Bool
+  graphDetHit : Binary32
+  graphDetSeen : UInt64
+  nodeKey : Array UInt64
+  nodeGen : Array UInt32
+  nodeLru : Array UInt64
+  nodeVExp : Array Binary32
+  nodeRVar : Array Binary32
+  nodeInQ : Array UInt8
+  nodeInHead : Array UInt8
+  inEdges : Array Acorn.Or3.Or3InEdge
+  edges : Acorn.Or3.Or3GraphEdges
+
+structure V2Or3Credit where
+  fifoQ : Array UInt16
+  fifoHead : UInt32
+  fifoTail : UInt32
+  fifoCount : UInt32
+
+structure V2Or3Pending where
+  prevPolicyPi : Array Binary64
+  hasPrevNode : Bool
+  prevNode : UInt16
+  prevNodeGen : UInt32
+  prevActPlan : UInt32
+  prevScalBuf : Array Binary32
+
+structure V2Or3Auxiliary where
+  stepIdx : UInt64
+  diagNodeEvictions : UInt64
+  diagGraphResets : UInt64
+  diagPlanBackups : UInt64
+
+def projectOr3Learned (s : Acorn.Or3.Or3State) : V2Or3Learned where
+  ctrl := s.disc.ctrl
+  evtO := s.disc.evtO
+  evtE := s.disc.evtE
+  evtGen := s.disc.evtGen
+  trTag := s.disc.trTag
+  trGen := s.disc.trGen
+  trPred := s.disc.trPred
+  trLru := s.disc.trLru
+  naTag := s.disc.naTag
+  naGen := s.disc.naGen
+  naPred := s.disc.naPred
+  naLru := s.disc.naLru
+  ctrlChans := s.disc.ctrlChans
+  activeSetHash := s.disc.activeSetHash
+  graphGen := s.nodes.graphGen
+  confirmedCtrlEvents := s.nodes.confirmedCtrlEvents
+  compositeControllable := s.nodes.compositeControllable
+  graphDetHit := s.nodes.graphDetHit
+  graphDetSeen := s.nodes.graphDetSeen
+  nodeKey := s.nodes.nodeKey
+  nodeGen := s.nodes.nodeGen
+  nodeLru := s.nodes.nodeLru
+  nodeVExp := s.nodes.nodeVExp
+  nodeRVar := s.nodes.nodeRVar
+  nodeInQ := s.nodes.nodeInQ
+  nodeInHead := s.nodes.nodeInHead
+  inEdges := s.nodes.inEdges
+  edges := s.edges
+
+def projectOr3Credit (s : Acorn.Or3.Or3State) : V2Or3Credit where
+  fifoQ := s.fifo.fifoQ
+  fifoHead := s.fifo.fifoHead
+  fifoTail := s.fifo.fifoTail
+  fifoCount := s.fifo.fifoCount
+
+def projectOr3Pending (s : Acorn.Or3.Or3State) : V2Or3Pending where
+  prevPolicyPi := s.disc.prevPolicyPi
+  hasPrevNode := s.fifo.hasPrevNode
+  prevNode := s.fifo.prevNode
+  prevNodeGen := s.fifo.prevNodeGen
+  prevActPlan := s.fifo.prevActPlan
+  prevScalBuf := s.fifo.prevScalBuf
+
+def projectOr3Auxiliary (s : Acorn.Or3.Or3State) : V2Or3Auxiliary where
+  stepIdx := s.fifo.stepIdx
+  diagNodeEvictions := s.nodes.diagNodeEvictions
+  diagGraphResets := s.nodes.diagGraphResets
+  diagPlanBackups := s.nodes.diagPlanBackups
 
 structure V2Learned (cfg : AgentConfig) where
   cslu : V2CsluLearned cfg.wire.iface.maxActions.word.toNat
   or2 : V2Or2Learned
-  or3Disc : Acorn.Or3.Or3DiscoverState
-  or3Nodes : Acorn.Or3.Or3GraphNodes
-  or3Edges : Acorn.Or3.Or3GraphEdges
+  or3 : V2Or3Learned
   rtuParams : Acorn.DiagonalRtu.Params cfg.rtuUnits cfg.obsDim
   transitions :
     Vector (Acorn.V2.LatentActionModel.TransitionSlice cfg.plannerConfig.model.latentDim)
@@ -2372,6 +2468,7 @@ structure V2Learned (cfg : AgentConfig) where
 structure V2Credit (cfg : AgentConfig) where
   cslu : V2CsluCredit cfg.wire.iface.maxActions.word.toNat
   or2HAlloc : Array Binary32
+  or3 : V2Or3Credit
   smdpOptionTraces :
     Vector
       (Vector (V2SmdpOptionSliceCredit cfg.plannerConfig.model.latentDim)
@@ -2390,7 +2487,8 @@ structure V2Auxiliary (cfg : AgentConfig) where
   or2StepIdx : UInt64
   or2PairCursor : UInt64
   or2PairSeed : UInt64
-  or3Fifo : Acorn.Or3.Or3FifoAndPrev
+  or2DiagAllocEvictions : UInt64
+  or3 : V2Or3Auxiliary
   rtuState : Acorn.DiagonalRtu.LinearState cfg.rtuUnits cfg.obsDim
   smdpOptionAux : Vector V2SmdpOptionAuxiliary cfg.plannerConfig.model.optionCount
   optionsGammaAligned : ∀ opt : Fin cfg.plannerConfig.model.optionCount,
@@ -2494,15 +2592,34 @@ private theorem or2State_eq_of_parts {s₁ s₂ : Acorn.Or2.Or2State}
     (hP : s₁.prev = s₂.prev)
     (hStep : s₁.base.stepIdx = s₂.base.stepIdx)
     (hCur : s₁.pair.pairCursor = s₂.pair.pairCursor)
-    (hSeed : s₁.pair.pairSeed = s₂.pair.pairSeed) : s₁ = s₂ := by
+    (hSeed : s₁.pair.pairSeed = s₂.pair.pairSeed)
+    (hEv : s₁.alloc.diagAllocEvictions = s₂.alloc.diagAllocEvictions) : s₁ = s₂ := by
   rcases s₁ with ⟨⟨si1, be1, hb1, b01, bs1⟩, ch1, ⟨ps1, pt1, pg1, pl1, pm1, pc1, pss1, ap1⟩,
     ⟨ak1, ao1, al1, wa1, ba1, ha1, va1, de1⟩, pr1⟩
   rcases s₂ with ⟨⟨si2, be2, hb2, b02, bs2⟩, ch2, ⟨ps2, pt2, pg2, pl2, pm2, pc2, pss2, ap2⟩,
     ⟨ak2, ao2, al2, wa2, ba2, ha2, va2, de2⟩, pr2⟩
-  simp only [projectOr2Learned, V2Or2Learned.mk.injEq] at hL hH hP hStep hCur hSeed
-  obtain ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+  simp only [projectOr2Learned, V2Or2Learned.mk.injEq] at hL hH hP hStep hCur hSeed hEv
+  obtain ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
     rfl⟩ := hL
-  subst hH hP hStep hCur hSeed
+  subst hH hP hStep hCur hSeed hEv
+  rfl
+
+private theorem or3State_eq_of_parts {s₁ s₂ : Acorn.Or3.Or3State}
+    (hL : projectOr3Learned s₁ = projectOr3Learned s₂)
+    (hC : projectOr3Credit s₁ = projectOr3Credit s₂)
+    (hP : projectOr3Pending s₁ = projectOr3Pending s₂)
+    (hA : projectOr3Auxiliary s₁ = projectOr3Auxiliary s₂) : s₁ = s₂ := by
+  rcases s₁ with
+    ⟨⟨ct1, eo1, ee1, eg1, pp1, tt1, tg1, tp1, tl1, nt1, ng1, np1, nl1, cc1, ah1⟩,
+     ⟨gg1, ce1, co1, dh1, ds1, de1, dr1, db1, nk1, ngen1, nlru1, nv1, nr1, niq1, nih1, ie1⟩,
+     ed1,
+     ⟨si1, fq1, fh1, ft1, fc1, hpn1, pn1, png1, pap1, psb1⟩⟩
+  rcases s₂ with
+    ⟨⟨ct2, eo2, ee2, eg2, pp2, tt2, tg2, tp2, tl2, nt2, ng2, np2, nl2, cc2, ah2⟩,
+     ⟨gg2, ce2, co2, dh2, ds2, de2, dr2, db2, nk2, ngen2, nlru2, nv2, nr2, niq2, nih2, ie2⟩,
+     ed2,
+     ⟨si2, fq2, fh2, ft2, fc2, hpn2, pn2, png2, pap2, psb2⟩⟩
+  cases hL; cases hC; cases hP; cases hA
   rfl
 
 def v2PolyAgent (w : WireInterface) (seed : UInt64) : PolyAgent w.iface :=
@@ -2514,14 +2631,12 @@ def v2MemoryPartition (w : WireInterface) : MemoryPartition (WireState w) where
   Pending :=
     Option (PrevStep (AgentConfig.forWire w)) ×
       (Option (Acorn.Cslu.CsluPrevSnapshot w.iface.maxActions.word.toNat) ×
-        Acorn.Or2.Or2PrevCache)
+        (Acorn.Or2.Or2PrevCache × V2Or3Pending))
   Auxiliary := V2Auxiliary (AgentConfig.forWire w)
   learned s :=
     { cslu := projectCsluLearned s.cslu
       or2 := projectOr2Learned s.or2.val
-      or3Disc := s.or3.val.disc
-      or3Nodes := s.or3.val.nodes
-      or3Edges := s.or3.val.edges
+      or3 := projectOr3Learned s.or3.val
       rtuParams := s.rtuParams
       transitions := s.planner.transitions
       smdpOptions := s.planner.smdpOptions.map fun m =>
@@ -2533,18 +2648,20 @@ def v2MemoryPartition (w : WireInterface) : MemoryPartition (WireState w) where
   credit s :=
     { cslu := projectCsluCredit s.cslu
       or2HAlloc := s.or2.val.alloc.hAlloc
+      or3 := projectOr3Credit s.or3.val
       smdpOptionTraces := s.planner.smdpOptions.map fun m =>
         m.slices.map projectSmdpOptionSliceCredit
       gvfTraces := s.planner.gvfs.map fun h => h.trace
       stateValueTrace := s.planner.stateValueTrace
       actionValueTraces := s.planner.actionValueTraces }
-  pending s := (s.prevStep, (s.cslu.prev, s.or2.val.prev))
+  pending s := (s.prevStep, (s.cslu.prev, (s.or2.val.prev, projectOr3Pending s.or3.val)))
   auxiliary s :=
     { cslu := projectCsluAuxiliary s.cslu
       or2StepIdx := s.or2.val.base.stepIdx
       or2PairCursor := s.or2.val.pair.pairCursor
       or2PairSeed := s.or2.val.pair.pairSeed
-      or3Fifo := s.or3.val.fifo
+      or2DiagAllocEvictions := s.or2.val.alloc.diagAllocEvictions
+      or3 := projectOr3Auxiliary s.or3.val
       rtuState := s.rtuState
       smdpOptionAux := s.planner.smdpOptions.map projectSmdpOptionAux
       optionsGammaAligned := fun opt => by
@@ -2557,35 +2674,35 @@ def v2MemoryPartition (w : WireInterface) : MemoryPartition (WireState w) where
       stepsApplied := s.planner.stepsApplied
       totalBackups := s.planner.totalBackups }
   sealed m₁ m₂ hL hC hP hA := by
-    rcases m₁ with ⟨c1, ⟨o2_1, hw2_1⟩, ⟨⟨d1, n1, e1, f1⟩, hw3_1⟩, rp1, rs1, pl1, pr1⟩
-    rcases m₂ with ⟨c2, ⟨o2_2, hw2_2⟩, ⟨⟨d2, n2, e2, f2⟩, hw3_2⟩, rp2, rs2, pl2, pr2⟩
+    rcases m₁ with ⟨c1, ⟨o2_1, hw2_1⟩, ⟨o3_1, hw3_1⟩, rp1, rs1, pl1, pr1⟩
+    rcases m₂ with ⟨c2, ⟨o2_2, hw2_2⟩, ⟨o3_2, hw3_2⟩, rp2, rs2, pl2, pr2⟩
     rcases pl1 with ⟨t1, o1, og1, g1, q1, sv1, svt1, av1, avt1, ov1, tk1, tkv1, sa1, tb1⟩
     rcases pl2 with ⟨t2, o2, og2, g2, q2, sv2, svt2, av2, avt2, ov2, tk2, tkv2, sa2, tb2⟩
     simp only [V2Learned.mk.injEq, V2Credit.mk.injEq, V2Auxiliary.mk.injEq] at hL hC hP hA
-    obtain ⟨hCL, hO2L, rfl, rfl, rfl, rfl, rfl, hOpL, hGvL, rfl, rfl, rfl⟩ := hL
-    obtain ⟨hCC, hO2H, hOpC, hGvC, rfl, rfl⟩ := hC
+    obtain ⟨hCL, hO2L, hO3L, rfl, rfl, hOpL, hGvL, rfl, rfl, rfl⟩ := hL
+    obtain ⟨hCC, hO2H, hO3C, hOpC, hGvC, rfl, rfl⟩ := hC
     have hP' := Prod.mk.inj hP
     have hP'' := Prod.mk.inj hP'.2
-    obtain ⟨hCA, hO2S, hO2C, hO2Sd, rfl, rfl, hOpA, hGvA, rfl, rfl, rfl, rfl⟩ := hA
+    have hP''' := Prod.mk.inj hP''.2
+    obtain ⟨hCA, hO2S, hO2C, hO2Sd, hO2Ev, hO3A, rfl, hOpA, hGvA, rfl, rfl, rfl, rfl⟩ := hA
     have hCslu := csluSnapshot_eq_of_parts hCL hCC hP''.1 hCA
-    have hOr2 := or2State_eq_of_parts hO2L hO2H hP''.2 hO2S hO2C hO2Sd
+    have hOr2 := or2State_eq_of_parts hO2L hO2H hP'''.1 hO2S hO2C hO2Sd hO2Ev
+    have hOr3 := or3State_eq_of_parts hO3L hO3C hP'''.2 hO3A
     have hOp := smdpOptions_eq_of_parts hOpL hOpC hOpA
     have hGv := gvfs_eq_of_parts hGvL hGvC hGvA
     have hP1 : pr1 = pr2 := hP'.1
-    subst hCslu hOr2 hOp hGv hP1
+    subst hCslu hOr2 hOr3 hOp hGv hP1
     rfl
 
 def v2DeclaredPartition (w : WireInterface) : OneStream.DeclaredPartition (WireState w) where
   Learned := V2Learned (AgentConfig.forWire w)
   Auxiliary :=
     V2Credit (AgentConfig.forWire w) ×
-      (Option (PrevStep (AgentConfig.forWire w)) ×
-        (Option (Acorn.Cslu.CsluPrevSnapshot w.iface.maxActions.word.toNat) ×
-          Acorn.Or2.Or2PrevCache)) ×
+      (v2MemoryPartition w).Pending ×
       V2Auxiliary (AgentConfig.forWire w)
   learned s := (v2MemoryPartition w).learned s
   auxiliary s :=
-    ((v2MemoryPartition w).credit s, (s.prevStep, (s.cslu.prev, s.or2.val.prev)),
+    ((v2MemoryPartition w).credit s, (v2MemoryPartition w).pending s,
       (v2MemoryPartition w).auxiliary s)
   sealed m₁ m₂ hL hA := by
     have hPair := Prod.mk.inj hA
@@ -2656,7 +2773,7 @@ def v2NextLatent (cfg : AgentConfig)
           unfold AgentConfig.latentDim AgentConfig.rtuFeatureDim at hLt
           omega⟩)
 
-def v2Or2DummyState (l : V2Or2Learned) (stepIdx pairCursor pairSeed : UInt64) :
+def v2Or2DummyState (l : V2Or2Learned) (stepIdx pairCursor pairSeed diagAllocEvictions : UInt64) :
     Acorn.Or2.Or2State where
   base :=
     { stepIdx := stepIdx
@@ -2682,8 +2799,26 @@ def v2Or2DummyState (l : V2Or2Learned) (stepIdx pairCursor pairSeed : UInt64) :
       betaAlloc := l.betaAlloc
       hAlloc := #[]
       vAlloc := l.vAlloc
-      diagAllocEvictions := l.diagAllocEvictions }
+      diagAllocEvictions := diagAllocEvictions }
   prev := { prevFeats := #[], prevToks := #[], prevScal := #[] }
+
+def v2Or3DummyNodes (l : V2Or3Learned) : Acorn.Or3.Or3GraphNodes where
+  graphGen := l.graphGen
+  confirmedCtrlEvents := l.confirmedCtrlEvents
+  compositeControllable := l.compositeControllable
+  graphDetHit := l.graphDetHit
+  graphDetSeen := l.graphDetSeen
+  diagNodeEvictions := 0
+  diagGraphResets := 0
+  diagPlanBackups := 0
+  nodeKey := l.nodeKey
+  nodeGen := l.nodeGen
+  nodeLru := l.nodeLru
+  nodeVExp := l.nodeVExp
+  nodeRVar := l.nodeRVar
+  nodeInQ := l.nodeInQ
+  nodeInHead := l.nodeInHead
+  inEdges := l.inEdges
 
 def v2NextPending (w : WireInterface)
     (preL postL : V2Learned (AgentConfig.forWire w))
@@ -2691,7 +2826,7 @@ def v2NextPending (w : WireInterface)
     (p : PolyPercept w.iface) (act : PolyAction w.iface) :
     Option (PrevStep (AgentConfig.forWire w)) ×
       (Option (Acorn.Cslu.CsluPrevSnapshot w.iface.maxActions.word.toNat) ×
-        Acorn.Or2.Or2PrevCache) :=
+        (Acorn.Or2.Or2PrevCache × V2Or3Pending)) :=
   let cfg := AgentConfig.forWire w
   let z := v2NextLatent cfg preL.rtuParams aux.rtuState p.obs
   let nextV2Prev : Option (PrevStep cfg) :=
@@ -2702,6 +2837,7 @@ def v2NextPending (w : WireInterface)
   let dummyCslu := AcornVerif.CsluOnceOnly.csluDummyState w preCslu auxCslu
   let fwd := (Acorn.Or3.csluForwardStageCosted w dummyCslu p.obs).val
   let dummyOr2 := v2Or2DummyState preL.or2 aux.or2StepIdx aux.or2PairCursor aux.or2PairSeed
+    aux.or2DiagAllocEvictions
   let or2Pre := (Acorn.Or2.or2PreLearnCosted (Acorn.Or2.Or2Config.forWire w) dummyOr2 p.obs).val
   let qMf := (Acorn.Or2.addAllocQCosted (Acorn.Or2.Or2Config.forWire w) or2Pre.1
     or2Pre.2.curFeats fwd.qBase).val
@@ -2731,7 +2867,32 @@ def v2NextPending (w : WireInterface)
         prevH := postCslu.hCur }).bind Acorn.Cslu.csluPrevOfRecord?
   let nextOr2Prev : Acorn.Or2.Or2PrevCache :=
     { prevFeats := or2Pre.2.curFeats, prevToks := or2Pre.2.curToks, prevScal := or2Pre.2.curScal }
-  (nextV2Prev, (nextCsluPrev, nextOr2Prev))
+  let or3Cfg := Acorn.Or3.Or3Config.forWire w
+  let postNodes := v2Or3DummyNodes postL.or3
+  let planActive := !postL.or3.ctrlChans.isEmpty
+  let zKey := (Acorn.Or3.computeStateKeyCosted or2Pre.1.chan.chans postL.or3.ctrl
+    or2Pre.2.curPresent or2Pre.2.curSlotVal postL.or3.ctrlChans postL.or3.activeSetHash).val
+  let sets := max 1 or3Cfg.nSets
+  let setBase := ((zKey &&& (sets - 1).toUInt64).toNat % sets) * Acorn.Or3.nWays
+  let curNode :=
+    if planActive then
+      (setBase + (Acorn.Or3.scanNodeWays postNodes setBase zKey).hitWay).toUInt16
+    else 0
+  let qOut :=
+    if planActive then
+      (Acorn.Or3.overlayPlanAndExpCosted or3Cfg postNodes postL.or3.edges aux.or3.stepIdx curNode
+        or2Pre.2.curScal qMf).val
+    else qMf
+  let canPrev := planActive && decide (curNode.toNat < or3Cfg.nStates) &&
+    decide (act.val < or3Cfg.actCount)
+  let nextOr3Pending : V2Or3Pending :=
+    { prevPolicyPi := (Acorn.Or3.recordPolicyPiCosted qOut p.available).val
+      hasPrevNode := canPrev
+      prevNode := if canPrev then curNode else 0
+      prevNodeGen := if canPrev then Acorn.Or2.getU32 postL.or3.nodeGen curNode.toNat else 0
+      prevActPlan := if canPrev then act.val.toUInt32 else 0
+      prevScalBuf := or2Pre.2.curScal }
+  (nextV2Prev, (nextCsluPrev, (nextOr2Prev, nextOr3Pending)))
 
 private theorem csluSnapshot_toState_learned_eq (w : WireInterface)
     (snap : Acorn.Cslu.CsluSnapshot w) :
@@ -2855,6 +3016,10 @@ theorem v2_pendingMarkovOverwrite (w : WireInterface) (seed : UInt64) :
       (Acorn.Or3.csluOr2Or3Step w rawIn p).2.or2 := by
     rw [v2WireFactory_step_eq, v2WireStep_eq_step]
     exact hStep.2.2.1
+  have hOr3PostEq : (v2WireFactory.step w m p).2.or3.val =
+      (Acorn.Or3.csluOr2Or3Step w rawIn p).2.or3 := by
+    rw [v2WireFactory_step_eq, v2WireStep_eq_step]
+    exact hStep.2.2.2
   have hCsluPrevEq : (v2WireFactory.step w m p).2.cslu.prev =
       ((Acorn.Or3.csluOr2Or3Step w rawIn p).2.cslu.prev).bind
         Acorn.Cslu.csluPrevOfRecord? := by
@@ -2865,6 +3030,8 @@ theorem v2_pendingMarkovOverwrite (w : WireInterface) (seed : UInt64) :
     exact hWfPre.crossWf.bankResetCntSize
   have hNext := csluOr2Or3Step_prev_eq_findChanged w rawIn p hBrcSz
   dsimp only at hNext
+  have hNextOr3 := csluOr2Or3Step_or3_pending_eq w rawIn p m.or3.property
+  dsimp only at hNextOr3
   have hPostEquiv := Acorn.Cslu.CsluSnapshot.toState_ofWellFormed_equiv w
     (Acorn.Or3.csluOr2Or3Step w rawIn p).2.cslu hWfPost
   have hPostL :
@@ -2887,7 +3054,7 @@ theorem v2_pendingMarkovOverwrite (w : WireInterface) (seed : UInt64) :
       (v2CsluLearnedToCslu (projectCsluLearned m.cslu)).cross.bankResetCnt := rfl
   have hOr2Indep := or2PreLearn_indep_hAlloc_prev (Acorn.Or2.Or2Config.forWire w)
     (st1 := v2Or2DummyState (projectOr2Learned m.or2.val) m.or2.val.base.stepIdx
-      m.or2.val.pair.pairCursor m.or2.val.pair.pairSeed)
+      m.or2.val.pair.pairCursor m.or2.val.pair.pairSeed m.or2.val.alloc.diagAllocEvictions)
     (st2 := m.or2.val) p.obs rfl rfl rfl
     ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
   dsimp only at hOr2Indep
@@ -2902,10 +3069,12 @@ theorem v2_pendingMarkovOverwrite (w : WireInterface) (seed : UInt64) :
       (Acorn.Or2.addAllocQCosted (Acorn.Or2.Or2Config.forWire w)
         (Acorn.Or2.or2PreLearnCosted (Acorn.Or2.Or2Config.forWire w)
           (v2Or2DummyState (projectOr2Learned m.or2.val) m.or2.val.base.stepIdx
-            m.or2.val.pair.pairCursor m.or2.val.pair.pairSeed) p.obs).val.1
+            m.or2.val.pair.pairCursor m.or2.val.pair.pairSeed m.or2.val.alloc.diagAllocEvictions)
+          p.obs).val.1
         (Acorn.Or2.or2PreLearnCosted (Acorn.Or2.Or2Config.forWire w)
           (v2Or2DummyState (projectOr2Learned m.or2.val) m.or2.val.base.stepIdx
-            m.or2.val.pair.pairCursor m.or2.val.pair.pairSeed) p.obs).val.2.curFeats
+            m.or2.val.pair.pairCursor m.or2.val.pair.pairSeed m.or2.val.alloc.diagAllocEvictions)
+          p.obs).val.2.curFeats
         (Acorn.Or3.csluForwardStageCosted w
           (AcornVerif.CsluOnceOnly.csluDummyState w
             (v2CsluLearnedToCslu (projectCsluLearned m.cslu))
@@ -2914,21 +3083,60 @@ theorem v2_pendingMarkovOverwrite (w : WireInterface) (seed : UInt64) :
         (Acorn.Or2.or2PreLearnCosted (Acorn.Or2.Or2Config.forWire w) rawIn.or2 p.obs).val.1
         (Acorn.Or2.or2PreLearnCosted (Acorn.Or2.Or2Config.forWire w) rawIn.or2 p.obs).val.2.curFeats
         (Acorn.Or3.csluForwardStageCosted w rawIn.cslu p.obs).val.qBase).val := by
-    rw [hFwdEq, hOr2Indep.2]
-    exact congrArg CostedWith.val (addAllocQ_congr_wAlloc _ _ _ hOr2Indep.1)
+    rw [hFwdEq, hOr2Indep.2.2]
+    exact congrArg CostedWith.val (addAllocQ_congr_wAlloc _ _ _ hOr2Indep.2.1)
   change ((v2WireFactory.step w m p).2.prevStep,
-      ((v2WireFactory.step w m p).2.cslu.prev, (v2WireFactory.step w m p).2.or2.val.prev)) =
+      ((v2WireFactory.step w m p).2.cslu.prev,
+        ((v2WireFactory.step w m p).2.or2.val.prev,
+          projectOr3Pending (v2WireFactory.step w m p).2.or3.val))) =
     v2NextPending w ((v2MemoryPartition w).learned m)
       ((v2MemoryPartition w).learned (v2WireFactory.step w m p).2)
       ((v2MemoryPartition w).auxiliary m) p (v2WireFactory.step w m p).1
+  dsimp only [v2MemoryPartition]
   unfold v2NextPending
-  refine Prod.ext ?_ (Prod.ext ?_ ?_)
-  · rw [v2WireFactory_step_prevStep w m p, hZ]; rfl
-  · dsimp only [v2MemoryPartition]
-    rw [hCsluPrevEq, hNext.1, hQMfEq, hFwdEq, ← hActEq, ← hPreBrc, ← hPostBrc, ← hPostHCur]
+  dsimp only
+  refine Prod.ext ?_ (Prod.ext ?_ (Prod.ext ?_ ?_))
+  · rw [v2WireFactory_step_prevStep w m p, hZ]
+  · rw [hCsluPrevEq, hNext.1, hQMfEq, hFwdEq, ← hActEq, ← hPreBrc, ← hPostBrc, ← hPostHCur]
     rfl
-  · dsimp only [v2MemoryPartition]
-    rw [hOr2PostEq, hNext.2, hOr2Indep.2]
+  · rw [hOr2PostEq, hNext.2, hOr2Indep.2.2]
+  · unfold projectOr3Pending
+    rw [hOr3PostEq]
+    have hChanEq :
+        (Acorn.Or2.or2PreLearnCosted (Acorn.Or2.Or2Config.forWire w)
+          (v2Or2DummyState (projectOr2Learned m.or2.val) m.or2.val.base.stepIdx
+            m.or2.val.pair.pairCursor m.or2.val.pair.pairSeed m.or2.val.alloc.diagAllocEvictions)
+          p.obs).val.1.chan =
+        (Acorn.Or2.or2PreLearnCosted (Acorn.Or2.Or2Config.forWire w) rawIn.or2 p.obs).val.1.chan :=
+      hOr2Indep.1
+    have hNodesScan : ∀ (baseIdx : Nat) (zKey : UInt64),
+        Acorn.Or3.scanNodeWays
+            (v2Or3DummyNodes (projectOr3Learned (Acorn.Or3.csluOr2Or3Step w rawIn p).2.or3))
+            baseIdx zKey =
+          Acorn.Or3.scanNodeWays (Acorn.Or3.csluOr2Or3Step w rawIn p).2.or3.nodes baseIdx zKey :=
+      fun _ _ => rfl
+    have hNodesOverlay : ∀ (edges : Acorn.Or3.Or3GraphEdges) (stepIdx : UInt64)
+        (curNode : UInt16) (curScal qMf' : Array Binary32),
+        Acorn.Or3.overlayPlanAndExpCosted (Acorn.Or3.Or3Config.forWire w)
+            (v2Or3DummyNodes (projectOr3Learned (Acorn.Or3.csluOr2Or3Step w rawIn p).2.or3))
+            edges stepIdx curNode curScal qMf' =
+          Acorn.Or3.overlayPlanAndExpCosted (Acorn.Or3.Or3Config.forWire w)
+            (Acorn.Or3.csluOr2Or3Step w rawIn p).2.or3.nodes
+            edges stepIdx curNode curScal qMf' :=
+      fun edges stepIdx curNode curScal qMf' =>
+        overlayPlanAndExp_congr_learned (Acorn.Or3.Or3Config.forWire w) edges
+          stepIdx curNode curScal qMf' rfl rfl rfl rfl rfl
+    have hOr2Pre2 :
+        (Acorn.Or2.or2PreLearnCosted (Acorn.Or2.Or2Config.forWire w)
+          (v2Or2DummyState (projectOr2Learned m.or2.val) m.or2.val.base.stepIdx
+            m.or2.val.pair.pairCursor m.or2.val.pair.pairSeed m.or2.val.alloc.diagAllocEvictions)
+          p.obs).val.2 =
+        (Acorn.Or2.or2PreLearnCosted (Acorn.Or2.Or2Config.forWire w) rawIn.or2 p.obs).val.2 :=
+      hOr2Indep.2.2
+    rw [hNextOr3.1, hNextOr3.2.1, hNextOr3.2.2.1, hNextOr3.2.2.2.1,
+      hNextOr3.2.2.2.2.1, hNextOr3.2.2.2.2.2, hQMfEq, hNodesScan, hNodesOverlay,
+      hChanEq, hOr2Pre2, hActEq]
+    rfl
 
 theorem v2_finiteBehavioralQuotient (w : WireInterface) (seed : UInt64) :
     FiniteBehavioralQuotient (v2PolyAgent w seed) (v2MemoryPartition w) (fun _ => True) := by
