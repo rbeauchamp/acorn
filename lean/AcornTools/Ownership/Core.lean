@@ -105,6 +105,26 @@ def anchors : Array (Name × Name × Name) := #[
     `Acorn.Or2.or2EnvelopeSpec),
   (`AcornPrimitives.Or2Codec, `Acorn.Or2.or2StateLayout_specHash,
     `Acorn.Or2.or2StateLayout),
+  (`AcornPrimitives.Or3Codec, `Acorn.Or3.or3Envelope_roundtrip,
+    `Acorn.Or3.or3EncodeState),
+  (`AcornPrimitives.Or3Codec, `Acorn.Or3.or3Envelope_canonical,
+    `Acorn.Or3.or3DecodeState),
+  (`AcornPrimitives.Or3Codec, `Acorn.Or3.or3EnvelopeSpec_bounds,
+    `Acorn.Or3.or3EnvelopeSpec),
+  (`AcornPrimitives.Or3Codec, `Acorn.Or3.or3StateLayout_specHash,
+    `Acorn.Or3.or3StateLayout),
+  (`AcornPrimitives.CsluOr2Or3Step, `Acorn.Or3.csluOr2Or3Envelope_roundtrip,
+    `Acorn.Or3.csluOr2Or3EncodeSnapshot),
+  (`AcornPrimitives.CsluOr2Or3Step, `Acorn.Or3.csluOr2Or3Envelope_canonical,
+    `Acorn.Or3.csluOr2Or3DecodeSnapshot),
+  (`AcornPrimitives.CsluOr2Or3Step, `Acorn.Or3.csluOr2Or3EnvelopeSpec_bounds,
+    `Acorn.Or3.csluOr2Or3EnvelopeSpec),
+  (`AcornPrimitives.CsluOr2Or3Step, `Acorn.Or3.csluOr2Or3StateLayout_specHash,
+    `Acorn.Or3.csluOr2Or3StateLayout),
+  (`AcornPrimitives.CsluOr2Or3Step, `Acorn.Or3.csluOr2Or3StepCosted_val_eq_factory,
+    `Acorn.Or3.csluOr2Or3StepCosted),
+  (`AcornPrimitives.CsluOr2Or3Step, `Acorn.Or3.csluOr2Or3Step_legal,
+    `Acorn.Or3.csluOr2Or3Step),
   (`AcornDocument, `AcornDocument.external_listed, `AcornDocument.external)
 ]
 
@@ -141,7 +161,13 @@ def envelopeSpecs : Array (Name × Name × Name) := #[
     `Acorn.Cslu.csluEnvelopeFormat_boundedExact),
   (`AcornPrimitives.Or2Codec,
     `Acorn.Or2.or2EnvelopeSpec,
-    `Acorn.Or2.or2EnvelopeFormat_boundedExact)
+    `Acorn.Or2.or2EnvelopeFormat_boundedExact),
+  (`AcornPrimitives.Or3Codec,
+    `Acorn.Or3.or3EnvelopeSpec,
+    `Acorn.Or3.or3EnvelopeFormat_boundedExact),
+  (`AcornPrimitives.CsluOr2Or3Step,
+    `Acorn.Or3.csluOr2Or3EnvelopeSpec,
+    `Acorn.Or3.csluOr2Or3EnvelopeFormat_boundedExact)
 ]
 
 end AcornOwnership.Core
