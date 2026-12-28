@@ -69,10 +69,6 @@ structure AgentConfig where
   wire : Acorn.Wire.WireInterface
   csluCfg : Acorn.Cslu.Config
   csluCfgEq : csluCfg = Acorn.Cslu.Config.forWire wire
-  or2Cfg : Acorn.Or2.Or2Config
-  or2CfgEq : or2Cfg = Acorn.Or2.Or2Config.forWire wire
-  or3Cfg : Acorn.Or3.Or3Config
-  or3CfgEq : or3Cfg = Acorn.Or3.Or3Config.forWire wire
   tokenBuckets : Nat
   tokenBucketsPos : 0 < tokenBuckets
   tokenBucketsBound : tokenBuckets ≤ maxTokenBuckets
@@ -209,10 +205,6 @@ theorem modelParamCount_le_paramCount (cfg : AgentConfig) :
   wire := w
   csluCfg := Acorn.Cslu.Config.forWire w
   csluCfgEq := rfl
-  or2Cfg := Acorn.Or2.Or2Config.forWire w
-  or2CfgEq := rfl
-  or3Cfg := Acorn.Or3.Or3Config.forWire w
-  or3CfgEq := rfl
   tokenBuckets := 16
   tokenBucketsPos := by decide
   tokenBucketsBound := by decide
