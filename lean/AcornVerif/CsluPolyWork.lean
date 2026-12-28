@@ -1064,7 +1064,8 @@ private theorem wireFactoryToPolyAgent_congr_factory {AgentState : WireInterface
   rfl
 
 theorem csluSnapshotCostedPolyAgent_loop_eq_v2WireFactory (w : WireInterface) (seed : UInt64)
-    (world : PolyWorld w.iface) (start : world.State) (t : Nat) :
+    (world : PolyWorld w.iface) (start : world.State)
+    (t : Nat) (ht : t < Acorn.Or3.or3MinEvalSeen) :
     (PolyKernel.loop world (csluSnapshotCostedPolyAgent w seed).agent start t).1 =
       (PolyKernel.loop world
         (wireFactoryToPolyAgent Acorn.V2.Agent.v2WireFactory w seed
@@ -1074,7 +1075,7 @@ theorem csluSnapshotCostedPolyAgent_loop_eq_v2WireFactory (w : WireInterface) (s
         (wireFactoryToPolyAgent Acorn.V2.Agent.v2WireFactory w seed
           (v2WireFactory_legal w)) start t := by
   have hSnap := csluSnapshotCostedPolyAgent_loop_eq w seed world start t
-  have hV2 := v2WireFactory_polyKernel_equiv_cslu w world seed start t
+  have hV2 := v2WireFactory_polyKernel_equiv_cslu_lt16 w world seed start t ht
   have hCsluPoly := (wireFactoryPolyAgent_loop_eq_toPolyAgent csluWireFactory w seed
     (csluWireFactory_legal w) world start t).1
   have hV2Poly := (wireFactoryPolyAgent_loop_eq_toPolyAgent Acorn.V2.Agent.v2WireFactory w seed
@@ -1124,7 +1125,7 @@ private theorem runRawTrace_eq_runFactoryTrace (w : WireInterface) :
       (runRawTrace_eq_runFactoryTrace w ps (csluWireFactory.step w s p).2)
 
 theorem csluSnapshotCostedPolyAgent_trace_eq_v2WireFactory (w : WireInterface) (seed : UInt64)
-    (ps : List (PolyPercept w.iface)) :
+    (ps : List (PolyPercept w.iface)) (hLen : ps.length ≤ Acorn.Or3.or3MinEvalSeen) :
     (runCheckpointedTrace w (csluSnapshotInit w seed) ps).1 =
       (runFactoryTrace Acorn.V2.Agent.v2WireFactory w
         (Acorn.V2.Agent.v2WireFactory.init w seed) ps).1 := by
@@ -1136,7 +1137,7 @@ theorem csluSnapshotCostedPolyAgent_trace_eq_v2WireFactory (w : WireInterface) (
           runRawTrace_eq_runFactoryTrace w ps (csluWireFactory.init w seed)
     _ = (runFactoryTrace Acorn.V2.Agent.v2WireFactory w
           (Acorn.V2.Agent.v2WireFactory.init w seed) ps).1 :=
-          (v2WireFactory_trace_eq_cslu w seed ps).symm
+          (v2WireFactory_trace_eq_cslu_lt16 w seed ps hLen).symm
 
 theorem v2WireFactory_twoStep_reward_adapts_via_cslu (w : WireInterface)
     (hTwo : 2 ≤ w.iface.maxActions.word.toNat) :
@@ -1154,8 +1155,10 @@ theorem v2WireFactory_twoStep_reward_adapts_via_cslu (w : WireInterface)
   let p0 := r2a2CapEmptyPercept w .zero
   let pPos := r2a2CapEmptyPercept w Binary32.one
   let pNeg := r2a2CapEmptyPercept w Binary32.one.negate
-  have hTrPos := v2WireFactory_trace_eq_cslu w csluGreedySeed [p0, pPos, p0]
-  have hTrNeg := v2WireFactory_trace_eq_cslu w csluGreedySeed [p0, pNeg, p0]
+  have hTrPos := v2WireFactory_trace_eq_cslu_lt16 w csluGreedySeed [p0, pPos, p0]
+    (by change 3 ≤ Acorn.Or3.or3MinEvalSeen; decide)
+  have hTrNeg := v2WireFactory_trace_eq_cslu_lt16 w csluGreedySeed [p0, pNeg, p0]
+    (by change 3 ≤ Acorn.Or3.or3MinEvalSeen; decide)
   unfold runFactoryTrace at hTrPos hTrNeg
   dsimp only at hTrPos hTrNeg
   have hPosEq :
@@ -1195,73 +1198,5 @@ theorem v2WireFactory_twoStep_reward_adapts_via_cslu (w : WireInterface)
   unfold twoStepRewardAdaptScore
   simp only [wireFactoryToPolyAgent_initial, wireFactoryToPolyAgent_act]
   exact ite_eq_right hNe
-
-private theorem kernel_loop_toKernel_eq_polyLoop {fixed : Features.Interface}
-    (world : Kernel.World fixed) (agent : PolyAgent (PolyInterface.ofFixed fixed))
-    (start : world.State) :
-    ∀ t : Nat,
-      (Kernel.loop world agent.toKernel start t).1 =
-        (PolyKernel.loop (PolyWorld.ofKernel world) agent start t).1 ∧
-      (Kernel.loop world agent.toKernel start t).2 =
-        (PolyKernel.loop (PolyWorld.ofKernel world) agent start t).2
-  | 0 => ⟨rfl, rfl⟩
-  | t + 1 => by
-    obtain ⟨hW, hM⟩ := kernel_loop_toKernel_eq_polyLoop world agent start t
-    change world.step (Kernel.loop world agent.toKernel start t).1
-          (agent.act (Kernel.loop world agent.toKernel start t).2
-            (PolyPercept.ofFixed (world.percept (Kernel.loop world agent.toKernel start t).1))).1 =
-        world.step (PolyKernel.loop (PolyWorld.ofKernel world) agent start t).1
-          (agent.act (PolyKernel.loop (PolyWorld.ofKernel world) agent start t).2
-            (PolyPercept.ofFixed
-              (world.percept (PolyKernel.loop (PolyWorld.ofKernel world) agent start t).1))).1 ∧
-      (agent.act (Kernel.loop world agent.toKernel start t).2
-        (PolyPercept.ofFixed (world.percept (Kernel.loop world agent.toKernel start t).1))).2 =
-      (agent.act (PolyKernel.loop (PolyWorld.ofKernel world) agent start t).2
-        (PolyPercept.ofFixed
-          (world.percept (PolyKernel.loop (PolyWorld.ofKernel world) agent start t).1))).2
-    rw [hW, hM]
-    exact ⟨rfl, rfl⟩
-
-theorem v2WireFactory_tenDoor_beyondCapacity_unsolved_at_csluTightBits
-    (seed : UInt64) (margin cycle : Nat) :
-    ∃ assignment : Fin (csluStateBitsTight r2a2CapTenDoorWire + margin + 1) → Fin 10,
-      (∀ slot, assignment slot ∈ (csluTenDoorBeyondCapacity margin).members) ∧
-      ¬ ∀ slot,
-        SolvesSlot r2a2CapTenDoorClass r2a2CapTenDoorGoals 1
-          (csluStateBitsTight r2a2CapTenDoorWire + margin) assignment
-          (wireFactoryToPolyAgent Acorn.V2.Agent.v2WireFactory r2a2CapTenDoorWire seed
-            (v2WireFactory_legal r2a2CapTenDoorWire)).toKernel cycle slot := by
-  obtain ⟨assignment, hMem, hNot⟩ :=
-    csluSnapshot_tenDoor_beyondCapacity_unsolved_tight seed margin cycle
-  refine ⟨assignment, hMem, fun hRaw => hNot fun slot => ?_⟩
-  have hS := hRaw slot
-  rcases hS with ⟨step, hLo, hHi, hGoal⟩
-  let bits := csluStateBitsTight r2a2CapTenDoorWire + margin
-  let camp := campaign r2a2CapTenDoorClass 1 bits assignment
-  let st0 := campaignStart r2a2CapTenDoorClass 1 bits assignment
-  let tm := campaignTime 1 bits cycle slot + step
-  have hStateEq :
-      (Kernel.loop camp
-        (csluSnapshotCostedPolyAgent r2a2CapTenDoorWire seed).agent.toKernel st0 tm).1 =
-      (Kernel.loop camp
-        (wireFactoryToPolyAgent Acorn.V2.Agent.v2WireFactory r2a2CapTenDoorWire seed
-          (v2WireFactory_legal r2a2CapTenDoorWire)).toKernel st0 tm).1 := by
-    rw [(kernel_loop_toKernel_eq_polyLoop camp
-        (csluSnapshotCostedPolyAgent r2a2CapTenDoorWire seed).agent st0 tm).1,
-      (kernel_loop_toKernel_eq_polyLoop camp
-        (wireFactoryToPolyAgent Acorn.V2.Agent.v2WireFactory r2a2CapTenDoorWire seed
-          (v2WireFactory_legal r2a2CapTenDoorWire)) st0 tm).1]
-    exact (csluSnapshotCostedPolyAgent_loop_eq_v2WireFactory r2a2CapTenDoorWire seed
-      (PolyWorld.ofKernel camp) st0 tm).1
-  refine ⟨step, hLo, hHi, ?_⟩
-  dsimp only [Kernel.stateAt] at hGoal ⊢
-  change (Kernel.loop camp
-      (csluSnapshotCostedPolyAgent r2a2CapTenDoorWire seed).agent.toKernel st0 tm).1.1 = slot ∧
-    (r2a2CapTenDoorGoals (assignment (Kernel.loop camp
-      (csluSnapshotCostedPolyAgent r2a2CapTenDoorWire seed).agent.toKernel st0 tm).1.1)).satisfied
-      (Kernel.loop camp
-        (csluSnapshotCostedPolyAgent r2a2CapTenDoorWire seed).agent.toKernel st0 tm).1.2.1
-  rw [hStateEq]
-  exact hGoal
 
 end AcornVerif.CsluPolyWork

@@ -1,7 +1,6 @@
 module
 
-public import AcornPrimitives.DiagonalRtu
-public import AcornPrimitives.CsluCore
+public import AcornPrimitives.CsluOr2Or3Step
 public import AcornPrimitives.SmdpOptionPlanner
 
 public section
@@ -13,6 +12,8 @@ inductive AgentSite where
   | compare
   | read
   | cslu (site : Acorn.Cslu.CsluSite)
+  | or2 (site : Acorn.Or2.Or2Site)
+  | or3 (site : Acorn.Or3.Or3Site)
   | rtu (site : Acorn.DiagonalRtu.RtuSite)
   | smdp (site : Acorn.V2.SmdpOptionPlanner.SmdpSite)
   | encodeToken
@@ -421,7 +422,8 @@ theorem v2OptionTargetAction_all (cfg : AgentConfig) (opt : Fin cfg.optionCount)
   Vector.replicate cfg.optionCount defaultOptionTermProb
 
 @[expose] def v2StepUnitWorkBound (cfg : AgentConfig) (maxTokens maxScalars : Nat) : Nat :=
-  896 * cfg.paramCount + 6 * maxTokens + 6 * maxScalars + 4096
+  896 * cfg.paramCount + 1061006 * maxTokens + 1006 * maxScalars +
+    110000 * cfg.maxActions.word.toNat + 30004096
 
 theorem v2StepUnitWorkBound_lt_u64 (w : Acorn.Wire.WireInterface) :
     v2StepUnitWorkBound (AgentConfig.forWire w) w.iface.maxTokens w.iface.maxScalars <
@@ -431,8 +433,9 @@ theorem v2StepUnitWorkBound_lt_u64 (w : Acorn.Wire.WireInterface) :
   have ht := w.tokensBounded
   have hs := w.scalarsBounded
   have hSz : UInt64.size = 18446744073709551616 := rfl
-  unfold v2StepUnitWorkBound
+  unfold v2StepUnitWorkBound AgentConfig.maxActions
   rw [hParam]
+  dsimp only [AgentConfig.forWire]
   unfold Acorn.Wire.maxWireActions Acorn.Wire.maxWireTokens Acorn.Wire.maxWireScalars at *
   omega
 

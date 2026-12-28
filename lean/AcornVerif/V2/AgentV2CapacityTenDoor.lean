@@ -65,52 +65,86 @@ def tenDoorA0Of {AgentState : WireInterface → Type}
 
 def tenDoorA0 : Fin 10 := tenDoorA0Of v2WireFactory
 
-def tenDoorA2 : Fin 10 :=
-  let m0 := v2WireFactory.init tenDoorWireInterface tenDoorSeed
+def tenDoorA2Of {AgentState : WireInterface → Type}
+    (factory : PolyWireFactory AgentState) : Fin 10 :=
+  let m0 := factory.init tenDoorWireInterface tenDoorSeed
   let p0 := AgentV2CapacityMemory.tenDoorPolyPercept Binary32.zero
-  let step0 := v2WireFactory.step tenDoorWireInterface m0 p0
+  let step0 := factory.step tenDoorWireInterface m0 p0
   let p1 := AgentV2CapacityMemory.tenDoorPolyPercept Binary32.one.negate
-  let step1 := v2WireFactory.step tenDoorWireInterface step0.2 p1
-  (v2WireFactory.step tenDoorWireInterface step1.2 p0).1
+  let step1 := factory.step tenDoorWireInterface step0.2 p1
+  (factory.step tenDoorWireInterface step1.2 p0).1
+
+def tenDoorA2 : Fin 10 := tenDoorA2Of v2WireFactory
+
+private theorem tenDoorA2Of_eq_nested {AgentState : WireInterface → Type}
+    (factory : PolyWireFactory AgentState) :
+    tenDoorA2Of factory =
+      (factory.step tenDoorWireInterface
+        (factory.step tenDoorWireInterface
+          (factory.step tenDoorWireInterface
+            (factory.init tenDoorWireInterface tenDoorSeed)
+            (AgentV2CapacityMemory.tenDoorPolyPercept Binary32.zero)).2
+          (AgentV2CapacityMemory.tenDoorPolyPercept Binary32.one.negate)).2
+        (AgentV2CapacityMemory.tenDoorPolyPercept Binary32.zero)).1 := rfl
+
+private theorem tenDoorA2Of_false_eq {AgentState : WireInterface → Type}
+    (factory : PolyWireFactory AgentState) :
+    (let m0 := factory.init tenDoorWireInterface tenDoorSeed
+     let p0 := AgentV2CapacityMemory.tenDoorPolyPercept Binary32.zero
+     let step0 := factory.step tenDoorWireInterface m0 p0
+     let p1 := AgentV2CapacityMemory.tenDoorPolyPercept
+       (if false then Binary32.one else Binary32.one.negate)
+     let step1 := factory.step tenDoorWireInterface step0.2 p1
+     (factory.step tenDoorWireInterface step1.2 p0).1) =
+      if false then
+        (factory.step tenDoorWireInterface
+          (factory.init tenDoorWireInterface tenDoorSeed)
+          (AgentV2CapacityMemory.tenDoorPolyPercept Binary32.zero)).1
+      else tenDoorA2Of factory := rfl
+
+private theorem tenDoorA0Of_eq {AgentState : WireInterface → Type}
+    (factory : PolyWireFactory AgentState) :
+    tenDoorA0Of factory =
+      (factory.step tenDoorWireInterface
+        (factory.init tenDoorWireInterface tenDoorSeed)
+        (AgentV2CapacityMemory.tenDoorPolyPercept Binary32.zero)).1 := rfl
+
+private theorem tenDoor_select_not_worst
+    (vals : Vector Binary32 tenDoorPolyInterface.maxActions.word.toNat) (a0 : Fin 10)
+    (hOther : ∀ b : Fin 10, b ≠ a0 →
+      (vals.get b).Finite ∧ |numerical32 (vals.get b)| ≤ 11 / 1000)
+    (hA0F : (vals.get a0).Finite)
+    (hA0E : |numerical32 (vals.get a0) - -(1 / 16)| ≤ 11 / 1000) :
+    (selectActionRawCosted (w := tenDoorWireInterface) defaultR2A2CapOps
+      (Config.forWire tenDoorWireInterface) vals.toArray
+      (ActionMask.all tenDoorPolyInterface.maxActions)
+      (Rng.advance 4 (csluSeedToRng tenDoorSeed))).val.1 ≠ a0 := by
+  have hGet : ∀ (a : Fin 10), getB32 vals.toArray a.val = vals.get a := fun a => by
+    unfold getB32
+    have hSz : a.val < vals.toArray.size := by rw [Vector.size_toArray]; exact a.isLt
+    rw [dite_eq_left hSz]; rfl
+  have hA0' := abs_le.mp hA0E
+  refine selectActionRaw_picks_not_worst_gen tenDoorWireInterface vals.toArray a0
+    (Rng.advance 4 (csluSeedToRng tenDoorSeed)) (by decide) tenDoorSeed_noExplore2 ?_ ?_
+  · intro a
+    rw [hGet a]
+    by_cases hA : a = a0
+    · rw [hA]
+      refine ⟨hA0F, abs_le.mpr ⟨by linarith only [hA0'.1], by linarith only [hA0'.2]⟩⟩
+    · have hO := hOther a hA
+      exact ⟨hO.1, hO.2.trans (by norm_num)⟩
+  · intro a hNe
+    rw [hGet a, hGet a0]
+    have hO := abs_le.mp (hOther a hNe).2
+    linarith only [hO.1, hA0'.2]
 
 theorem tenDoorA2_ne_A0 : tenDoorA2 ≠ tenDoorA0 := by
   have hSep := v2WireFactory_tenDoor_separated tenDoorSeed false
   dsimp only at hSep
   simp only [Bool.false_eq_true, ↓reduceIte] at hSep
-  have hEq : tenDoorA2 =
-      (selectActionRawCosted (w := tenDoorWireInterface) defaultR2A2CapOps
-        (Config.forWire tenDoorWireInterface)
-        (v2ValProj10
-          (v2WireFactory.step tenDoorWireInterface
-            (v2WireFactory.step tenDoorWireInterface
-              (v2WireFactory.init tenDoorWireInterface tenDoorSeed)
-              (tenDoorPolyPercept Binary32.zero)).2
-            (tenDoorPolyPercept Binary32.one.negate)).2
-          (tenDoorPolyPercept Binary32.zero)).toArray
-        (ActionMask.all tenDoorPolyInterface.maxActions)
-        (Rng.advance 4 (csluSeedToRng tenDoorSeed))).val.1 := hSep.2.2.2.2
-  rw [hEq]
-  have hGet : ∀ (v : Vector Binary32 tenDoorPolyInterface.maxActions.word.toNat) (a : Fin 10),
-      getB32 v.toArray a.val = v.get a := fun v a => by
-    unfold getB32
-    have hSz : a.val < v.toArray.size := by rw [Vector.size_toArray]; exact a.isLt
-    rw [dite_eq_left hSz]; rfl
-  have hA0' := abs_le.mp hSep.2.2.1
-  refine selectActionRaw_picks_not_worst_gen tenDoorWireInterface _ tenDoorA0
-    (Rng.advance 4 (csluSeedToRng tenDoorSeed)) (by decide) tenDoorSeed_noExplore2 ?_ ?_
-  · intro a
-    rw [hGet _ a]
-    by_cases hA : a = tenDoorA0
-    · rw [hA]
-      dsimp only [tenDoorA0, tenDoorA0Of]
-      refine ⟨hSep.2.1, abs_le.mpr ⟨by linarith only [hA0'.1], by linarith only [hA0'.2]⟩⟩
-    · have hO := hSep.1 a hA
-      exact ⟨hO.1, hO.2.trans (by norm_num)⟩
-  · intro a hNe
-    rw [hGet _ a, hGet _ tenDoorA0]
-    have hO := abs_le.mp (hSep.1 a hNe).2
-    dsimp only [tenDoorA0, tenDoorA0Of]
-    linarith only [hO.1, hA0'.2]
+  change tenDoorA2Of v2WireFactory ≠ tenDoorA0Of v2WireFactory
+  rw [(tenDoorA2Of_eq_nested v2WireFactory).trans hSep.2.2.2.2, tenDoorA0Of_eq v2WireFactory]
+  exact tenDoor_select_not_worst _ _ hSep.1 hSep.2.1 hSep.2.2.1
 
 inductive TenDoorState where
   | ask
@@ -600,8 +634,7 @@ private theorem v2WireFactory_tenDoor_step2_choice (hit : Bool) :
     (v2WireFactory.step tenDoorWireInterface step1.2 p0).1 =
       if hit then step0.1 else tenDoorA2 := by
   cases hit
-  · dsimp only [tenDoorA2]
-    simp only [Bool.false_eq_true, ↓reduceIte]
+  · exact tenDoorA2Of_false_eq v2WireFactory
   · dsimp only
     have hSep := v2WireFactory_tenDoor_separated tenDoorSeed true
     dsimp only at hSep

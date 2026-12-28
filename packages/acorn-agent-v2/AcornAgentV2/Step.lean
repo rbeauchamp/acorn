@@ -105,39 +105,61 @@ def stepPlannerWithPrevCosted {HookState : Type} {signalCount : Nat} (cfg : Agen
   CostedWith.op .bridgeStep (res.1, receipt)
 
 @[inline]
-def stepWithHookCosted {HookState : Type} (cfg : AgentConfig) (hook : SmdpHook cfg HookState)
-    (state : State cfg) (hookState : HookState)
+def stepWithHookFieldsCosted {HookState : Type} (cfg : AgentConfig) (hook : SmdpHook cfg HookState)
+    (cslu : Acorn.Cslu.CsluSnapshot cfg.wire)
+    (or2 : { s : Acorn.Or2.Or2State // Acorn.Or2.Or2WellFormed cfg.wire s })
+    (or3 : { s : Acorn.Or3.Or3State // Acorn.Or3.Or3WellFormed cfg.wire s })
+    (rtuParams : Acorn.DiagonalRtu.Params cfg.rtuUnits cfg.obsDim)
+    (rtuState : Acorn.DiagonalRtu.LinearState cfg.rtuUnits cfg.obsDim)
+    (planner : Acorn.V2.SmdpOptionPlanner.SmdpPlannerState cfg.plannerConfig)
+    (prevStep : Option (PrevStep cfg))
+    (hookState : HookState)
     (obs : Acorn.Poly.StructuredObs cfg.wire.iface.maxTokens cfg.wire.iface.maxScalars)
     (reward : Binary32) (mask : Acorn.Poly.ActionMask cfg.maxActions)
     (signals : Vector Binary32 cfg.wire.iface.signalCount) :
     AgentCosted (Fin cfg.maxActions.word.toNat × State cfg × HookState × StepReceipt) := do
   let percept : Acorn.Poly.PolyPercept cfg.wire.iface := ⟨obs, mask, reward, signals⟩
-  let csluRes ← csluStepSnapshotCosted cfg.wire cfg.csluCfg state.cslu percept
-  let fwd ← encodeAndRtuLatentCosted cfg state obs
-  let sigOut ← hook.stepSignalsCosted hookState state.planner fwd.zLatent mask csluRes.1
-  let nextPrev : PrevStep cfg := ⟨fwd.zLatent, csluRes.1, sigOut.optionTargetProbs⟩
-  match state.prevStep with
+  let coreRes ← csluOr2Or3StepSnapshotCosted cfg.wire cfg.csluCfg cslu or2 or3 percept
+  let fwd ← encodeAndRtuLatentFieldsCosted cfg rtuParams rtuState obs
+  let sigOut ← hook.stepSignalsCosted hookState planner fwd.zLatent mask coreRes.1
+  let nextPrev : PrevStep cfg := ⟨fwd.zLatent, coreRes.1, sigOut.optionTargetProbs⟩
+  match prevStep with
   | none => do
-    let planRes ← stepPlannerNoPrevCosted cfg state.planner mask fwd.zLatent csluRes.1 sigOut
+    let planRes ← stepPlannerNoPrevCosted cfg planner mask fwd.zLatent coreRes.1 sigOut
     let nextState : State cfg :=
-      { cslu := csluRes.2
-        rtuParams := state.rtuParams
+      { cslu := coreRes.2.1
+        or2 := coreRes.2.2.1
+        or3 := coreRes.2.2.2
+        rtuParams := rtuParams
         rtuState := fwd.nextRtuState
         planner := planRes.1
         prevStep := some nextPrev }
-    CostedWith.op .stepClose (csluRes.1, nextState, sigOut.nextHookState, planRes.2)
+    CostedWith.op .stepClose (coreRes.1, nextState, sigOut.nextHookState, planRes.2)
   | some prev => do
-    let nextRtuParams ← updateRtuCosted cfg state.rtuParams state.rtuState state.planner.stateValue
+    let nextRtuParams ← updateRtuCosted cfg rtuParams rtuState planner.stateValue
       prev fwd.zLatent reward
-    let planRes ← stepPlannerWithPrevCosted cfg state.planner prev reward mask fwd.zLatent
+    let planRes ← stepPlannerWithPrevCosted cfg planner prev reward mask fwd.zLatent
       sigOut signals
     let nextState : State cfg :=
-      { cslu := csluRes.2
+      { cslu := coreRes.2.1
+        or2 := coreRes.2.2.1
+        or3 := coreRes.2.2.2
         rtuParams := nextRtuParams
         rtuState := fwd.nextRtuState
         planner := planRes.1
         prevStep := some nextPrev }
-    CostedWith.op .stepClose (csluRes.1, nextState, sigOut.nextHookState, planRes.2)
+    CostedWith.op .stepClose (coreRes.1, nextState, sigOut.nextHookState, planRes.2)
+
+@[inline]
+def stepWithHookCosted {HookState : Type} (cfg : AgentConfig) (hook : SmdpHook cfg HookState)
+    (state : State cfg) (hookState : HookState)
+    (obs : Acorn.Poly.StructuredObs cfg.wire.iface.maxTokens cfg.wire.iface.maxScalars)
+    (reward : Binary32) (mask : Acorn.Poly.ActionMask cfg.maxActions)
+    (signals : Vector Binary32 cfg.wire.iface.signalCount) :
+    AgentCosted (Fin cfg.maxActions.word.toNat × State cfg × HookState × StepReceipt) :=
+  let { cslu, or2, or3, rtuParams, rtuState, planner, prevStep } := state
+  stepWithHookFieldsCosted cfg hook cslu or2 or3 rtuParams rtuState planner prevStep
+    hookState obs reward mask signals
 
 def stepWithHook {HookState : Type} (cfg : AgentConfig) (hook : SmdpHook cfg HookState)
     (state : State cfg) (hookState : HookState)
@@ -173,7 +195,7 @@ theorem step_eq_stepCosted_val (cfg : AgentConfig) (state : State cfg)
   ⟨[97, 99, 111, 114, 110, 45, 97, 103, 101, 110, 116, 45, 118, 50], by decide⟩
 
 @[expose] def v2BuildId : Acorn.Wire.BoundedBytes Acorn.Wire.maxAgentIdBytes :=
-  ⟨[118, 50, 46, 51, 45, 111, 114, 49, 45, 99, 115, 108, 117], by decide⟩
+  ⟨[118, 50, 46, 52, 45, 111, 114, 50, 45, 111, 114, 51], by decide⟩
 
 @[expose] def v2Envelope (w : Acorn.Wire.WireInterface) : Acorn.Wire.ResourceEnvelope :=
   let cfg := AgentConfig.forWire w
@@ -200,37 +222,47 @@ abbrev WireState (w : Acorn.Wire.WireInterface) := State (AgentConfig.forWire w)
   init := v2WireInit
   step := v2WireStep
 
-theorem stepWithHook_cslu_eq {HookState : Type} (cfg : AgentConfig) (hook : SmdpHook cfg HookState)
-    (state : State cfg) (hookState : HookState)
+theorem stepWithHook_csluOr2Or3_eq {HookState : Type} (cfg : AgentConfig)
+    (hook : SmdpHook cfg HookState) (state : State cfg) (hookState : HookState)
     (obs : Acorn.Poly.StructuredObs cfg.wire.iface.maxTokens cfg.wire.iface.maxScalars)
     (reward : Binary32) (mask : Acorn.Poly.ActionMask cfg.maxActions)
     (signals : Vector Binary32 cfg.wire.iface.signalCount) :
     let percept : Acorn.Poly.PolyPercept cfg.wire.iface := ⟨obs, mask, reward, signals⟩
-    let raw := Acorn.Cslu.csluStep cfg.wire (state.cslu.toState cfg.wire) percept
+    let rawIn : Acorn.Or3.CsluOr2Or3State cfg.wire :=
+      { cslu := state.cslu.toState cfg.wire, or2 := state.or2.val, or3 := state.or3.val }
+    let raw := Acorn.Or3.csluOr2Or3Step cfg.wire rawIn percept
     let res := stepWithHook cfg hook state hookState obs reward mask signals
     res.1 = raw.1 ∧
-      res.2.1.cslu = (Acorn.Cslu.CsluSnapshot.ofState cfg.wire raw.2).getD state.cslu := by
-  unfold stepWithHook stepWithHookCosted
-  cases state.prevStep with
+      res.2.1.cslu = (Acorn.Cslu.CsluSnapshot.ofState cfg.wire raw.2.cslu).getD state.cslu ∧
+      res.2.1.or2.val = raw.2.or2 ∧
+      res.2.1.or3.val = raw.2.or3 := by
+  rcases state with ⟨cslu, or2, or3, rtuParams, rtuState, planner, prevStep⟩
+  have hCore := csluOr2Or3StepSnapshotCosted_val cfg.wire cfg.csluCfg cfg.csluCfgEq
+    cslu or2 or3 ⟨obs, mask, reward, signals⟩
+  unfold stepWithHook stepWithHookCosted stepWithHookFieldsCosted
+  dsimp only
+  cases prevStep with
   | none =>
-    simp only [CostedWith.bind_val, CostedWith.op_val,
-      csluStepSnapshotCosted_val cfg.wire cfg.csluCfg cfg.csluCfgEq]
-    exact ⟨rfl, trivial⟩
+    simp only [CostedWith.bind_val, CostedWith.op_val]
+    exact ⟨hCore.1, hCore.2.1, hCore.2.2.1, hCore.2.2.2⟩
   | some prev =>
-    simp only [CostedWith.bind_val, CostedWith.op_val,
-      csluStepSnapshotCosted_val cfg.wire cfg.csluCfg cfg.csluCfgEq]
-    exact ⟨rfl, trivial⟩
+    simp only [CostedWith.bind_val, CostedWith.op_val]
+    exact ⟨hCore.1, hCore.2.1, hCore.2.2.1, hCore.2.2.2⟩
 
-theorem step_cslu_eq (cfg : AgentConfig) (state : State cfg)
+theorem step_csluOr2Or3_eq (cfg : AgentConfig) (state : State cfg)
     (obs : Acorn.Poly.StructuredObs cfg.wire.iface.maxTokens cfg.wire.iface.maxScalars)
     (reward : Binary32) (mask : Acorn.Poly.ActionMask cfg.maxActions)
     (signals : Vector Binary32 cfg.wire.iface.signalCount) :
     let percept : Acorn.Poly.PolyPercept cfg.wire.iface := ⟨obs, mask, reward, signals⟩
-    let raw := Acorn.Cslu.csluStep cfg.wire (state.cslu.toState cfg.wire) percept
+    let rawIn : Acorn.Or3.CsluOr2Or3State cfg.wire :=
+      { cslu := state.cslu.toState cfg.wire, or2 := state.or2.val, or3 := state.or3.val }
+    let raw := Acorn.Or3.csluOr2Or3Step cfg.wire rawIn percept
     let res := step cfg state obs reward mask signals
     res.1 = raw.1 ∧
-      res.2.1.cslu = (Acorn.Cslu.CsluSnapshot.ofState cfg.wire raw.2).getD state.cslu := by
-  have h := stepWithHook_cslu_eq cfg (defaultSmdpHook cfg) state () obs reward mask signals
+      res.2.1.cslu = (Acorn.Cslu.CsluSnapshot.ofState cfg.wire raw.2.cslu).getD state.cslu ∧
+      res.2.1.or2.val = raw.2.or2 ∧
+      res.2.1.or3.val = raw.2.or3 := by
+  have h := stepWithHook_csluOr2Or3_eq cfg (defaultSmdpHook cfg) state () obs reward mask signals
   simpa only [step, stepCosted, stepWithHook, CostedWith.bind_val, CostedWith.op_val] using h
 
 theorem step_action_legal (cfg : AgentConfig) (state : State cfg)
@@ -238,8 +270,9 @@ theorem step_action_legal (cfg : AgentConfig) (state : State cfg)
     (reward : Binary32) (mask : Acorn.Poly.ActionMask cfg.maxActions)
     (signals : Vector Binary32 cfg.wire.iface.signalCount) :
     Acorn.Poly.PolyAction.Legal mask (step cfg state obs reward mask signals).1 := by
-  rw [(step_cslu_eq cfg state obs reward mask signals).1]
-  exact Acorn.Cslu.csluStep_legal cfg.wire (state.cslu.toState cfg.wire)
+  rw [(step_csluOr2Or3_eq cfg state obs reward mask signals).1]
+  exact Acorn.Or3.csluOr2Or3Step_legal cfg.wire
+    { cslu := state.cslu.toState cfg.wire, or2 := state.or2.val, or3 := state.or3.val }
     ⟨obs, mask, reward, signals⟩
 
 private theorem smdpDynaBackupStep_populated_inv {cfg : Acorn.V2.AmortizedPlanner.PlannerConfig}
@@ -390,14 +423,16 @@ theorem stepWithHook_receipt {HookState : Type} (cfg : AgentConfig)
     (signals : Vector Binary32 cfg.wire.iface.signalCount) :
     (stepWithHook cfg hook state hookState obs reward mask signals).2.2.2 =
       ⟨cfg.planBudget, .learnCurrent :: List.replicate cfg.planBudget .planBackup⟩ := by
-  unfold stepWithHook stepWithHookCosted
-  cases state.prevStep with
+  rcases state with ⟨cslu, or2, or3, rtuParams, rtuState, planner, prevStep⟩
+  unfold stepWithHook stepWithHookCosted stepWithHookFieldsCosted
+  dsimp only
+  cases prevStep with
   | none =>
     simp only [CostedWith.bind_val, CostedWith.op_val]
-    exact (stepPlannerNoPrev_inv cfg state.planner mask _ _ _).1
+    exact (stepPlannerNoPrev_inv cfg planner mask _ _ _).1
   | some prev =>
     simp only [CostedWith.bind_val, CostedWith.op_val]
-    exact (stepPlannerWithPrev_inv cfg state.planner prev reward mask _ _ signals).1
+    exact (stepPlannerWithPrev_inv cfg planner prev reward mask _ _ signals).1
 
 theorem step_receipt (cfg : AgentConfig) (state : State cfg)
     (obs : Acorn.Poly.StructuredObs cfg.wire.iface.maxTokens cfg.wire.iface.maxScalars)
@@ -446,8 +481,10 @@ theorem step_rtuState_eq (cfg : AgentConfig) (state : State cfg)
     (signals : Vector Binary32 cfg.wire.iface.signalCount) :
     (step cfg state obs reward mask signals).2.1.rtuState =
       (encodeAndRtuLatentCosted cfg state obs).val.nextRtuState := by
-  unfold step stepCosted stepWithHookCosted
-  cases state.prevStep <;> simp only [CostedWith.bind_val, CostedWith.op_val]
+  rcases state with ⟨cslu, or2, or3, rtuParams, rtuState, planner, prevStep⟩
+  unfold step stepCosted stepWithHookCosted stepWithHookFieldsCosted encodeAndRtuLatentCosted
+  dsimp only
+  cases prevStep <;> simp only [CostedWith.bind_val, CostedWith.op_val]
 
 theorem step_prevStep_eq (cfg : AgentConfig) (state : State cfg)
     (obs : Acorn.Poly.StructuredObs cfg.wire.iface.maxTokens cfg.wire.iface.maxScalars)
@@ -457,11 +494,16 @@ theorem step_prevStep_eq (cfg : AgentConfig) (state : State cfg)
     let fwd := (encodeAndRtuLatentCosted cfg state obs).val
     (step cfg state obs reward mask signals).2.1.prevStep =
       some ⟨fwd.zLatent, act, v2OptionTargetProbs cfg mask act⟩ := by
-  unfold step stepCosted stepWithHookCosted defaultSmdpHook
-  have hSig := (defaultStepSignals_fields cfg state.planner
-    (encodeAndRtuLatentCosted cfg state obs).val.zLatent mask
-    (csluStepSnapshotCosted cfg.wire cfg.csluCfg state.cslu ⟨obs, mask, reward, signals⟩).val.1).2.1
-  cases state.prevStep <;>
+  dsimp only
+  rcases state with ⟨cslu, or2, or3, rtuParams, rtuState, planner, prevStep⟩
+  unfold step stepCosted stepWithHookCosted stepWithHookFieldsCosted defaultSmdpHook
+    encodeAndRtuLatentCosted
+  dsimp only
+  have hSig := (defaultStepSignals_fields cfg planner
+    (encodeAndRtuLatentFieldsCosted cfg rtuParams rtuState obs).val.zLatent mask
+    (csluOr2Or3StepSnapshotCosted cfg.wire cfg.csluCfg cslu or2 or3
+      ⟨obs, mask, reward, signals⟩).val.1).2.1
+  cases prevStep <;>
     simp only [CostedWith.bind_val, CostedWith.op_val, hSig]
 
 theorem step_planner_none (cfg : AgentConfig) (state : State cfg)
@@ -479,11 +521,15 @@ theorem step_planner_none (cfg : AgentConfig) (state : State cfg)
             track := tr
             trackValid := hTr }
           (v2OptionPolicy cfg mask)).1 := by
-  unfold step stepCosted stepWithHookCosted stepPlannerNoPrevCosted
-  rw [hNone]
+  rcases state with ⟨cslu, or2, or3, rtuParams, rtuState, planner, prevStep⟩
+  dsimp only at hNone
+  subst hNone
+  unfold step stepCosted stepWithHookCosted stepWithHookFieldsCosted stepPlannerNoPrevCosted
+    encodeAndRtuLatentCosted
+  dsimp only
   simp only [CostedWith.bind_val, CostedWith.op_val, CostedWith.mapSite_val]
-  refine ⟨_, Acorn.V2.SmdpOptionPlanner.advanceTrack_valid state.planner.track
-    state.planner.trackValid _ _, rfl⟩
+  refine ⟨_, Acorn.V2.SmdpOptionPlanner.advanceTrack_valid planner.track
+    planner.trackValid _ _, rfl⟩
 
 theorem step_some_planner (cfg : AgentConfig) (state : State cfg) (prev : PrevStep cfg)
     (hSome : state.prevStep = some prev)
@@ -507,12 +553,16 @@ theorem step_some_planner (cfg : AgentConfig) (state : State cfg) (prev : PrevSt
             gvfTargetProbs := Vector.replicate cfg.gvfCount Acorn.V2.LatentActionModel.oneUnit
             externalCumulants := extCum
             trackEvent := trEv }).1 := by
-  have hSig := defaultStepSignals_fields cfg state.planner
-    (encodeAndRtuLatentCosted cfg state obs).val.zLatent mask
-    (csluStepSnapshotCosted cfg.wire cfg.csluCfg state.cslu ⟨obs, mask, reward, signals⟩).val.1
-  unfold step stepCosted stepWithHookCosted stepPlannerWithPrevCosted defaultSmdpHook
-    mkSmdpTransitionInput
-  rw [hSome]
+  rcases state with ⟨cslu, or2, or3, rtuParams, rtuState, planner, prevStep⟩
+  dsimp only at hSome
+  subst hSome
+  have hSig := defaultStepSignals_fields cfg planner
+    (encodeAndRtuLatentFieldsCosted cfg rtuParams rtuState obs).val.zLatent mask
+    (csluOr2Or3StepSnapshotCosted cfg.wire cfg.csluCfg cslu or2 or3
+      ⟨obs, mask, reward, signals⟩).val.1
+  unfold step stepCosted stepWithHookCosted stepWithHookFieldsCosted stepPlannerWithPrevCosted
+    defaultSmdpHook mkSmdpTransitionInput encodeAndRtuLatentCosted
+  dsimp only
   simp only [CostedWith.bind_val, CostedWith.op_val, CostedWith.mapSite_val,
     hSig.2.2.1, hSig.2.2.2]
   exact ⟨_, _, rfl⟩
@@ -541,48 +591,88 @@ theorem v2WireFactory_step_legal (w : Acorn.Wire.WireInterface) (state : WireSta
   exact step_action_legal (AgentConfig.forWire w) state percept.obs percept.reward
     percept.available percept.signals
 
-theorem step_eq_of_cslu_and_encodeObs_eq (cfg : AgentConfig) (state : State cfg)
+theorem step_eq_of_csluOr2Or3_and_encodeObs_eq (cfg : AgentConfig) (state : State cfg)
     (obs₁ obs₂ : Acorn.Poly.StructuredObs cfg.wire.iface.maxTokens cfg.wire.iface.maxScalars)
-    (reward : Binary32) (mask : Acorn.Poly.ActionMask cfg.maxActions)
+    (reward₁ reward₂ : Binary32) (mask : Acorn.Poly.ActionMask cfg.maxActions)
     (signals : Vector Binary32 cfg.wire.iface.signalCount)
-    (hCslu : Acorn.Cslu.csluStep cfg.wire (state.cslu.toState cfg.wire)
-        ⟨obs₁, mask, reward, signals⟩ =
-      Acorn.Cslu.csluStep cfg.wire (state.cslu.toState cfg.wire)
-        ⟨obs₂, mask, reward, signals⟩)
-    (hEnc : encodeObs cfg obs₁ = encodeObs cfg obs₂) :
-    step cfg state obs₁ reward mask signals =
-      step cfg state obs₂ reward mask signals := by
+    (hCore : Acorn.Or3.csluOr2Or3Step cfg.wire
+        { cslu := state.cslu.toState cfg.wire, or2 := state.or2.val, or3 := state.or3.val }
+        ⟨obs₁, mask, reward₁, signals⟩ =
+      Acorn.Or3.csluOr2Or3Step cfg.wire
+        { cslu := state.cslu.toState cfg.wire, or2 := state.or2.val, or3 := state.or3.val }
+        ⟨obs₂, mask, reward₂, signals⟩)
+    (hEnc : encodeObs cfg obs₁ = encodeObs cfg obs₂)
+    (hRew : Bounded32.project Acorn.V2.LatentActionModel.rewardRange reward₁ =
+      Bounded32.project Acorn.V2.LatentActionModel.rewardRange reward₂) :
+    step cfg state obs₁ reward₁ mask signals =
+      step cfg state obs₂ reward₂ mask signals := by
+  rcases state with ⟨cslu, or2, or3, rtuParams, rtuState, planner, prevStep⟩
+  dsimp only at hCore
   have hSnap :
-      (csluStepSnapshotCosted cfg.wire cfg.csluCfg state.cslu ⟨obs₁, mask, reward, signals⟩).val =
-      (csluStepSnapshotCosted cfg.wire cfg.csluCfg state.cslu
-        ⟨obs₂, mask, reward, signals⟩).val := by
-    rw [csluStepSnapshotCosted_val cfg.wire cfg.csluCfg cfg.csluCfgEq,
-      csluStepSnapshotCosted_val cfg.wire cfg.csluCfg cfg.csluCfgEq, hCslu]
+      (csluOr2Or3StepSnapshotCosted cfg.wire cfg.csluCfg cslu or2 or3
+        ⟨obs₁, mask, reward₁, signals⟩).val =
+      (csluOr2Or3StepSnapshotCosted cfg.wire cfg.csluCfg cslu or2 or3
+        ⟨obs₂, mask, reward₂, signals⟩).val := by
+    have h1 := csluOr2Or3StepSnapshotCosted_val cfg.wire cfg.csluCfg cfg.csluCfgEq
+      cslu or2 or3 ⟨obs₁, mask, reward₁, signals⟩
+    have h2 := csluOr2Or3StepSnapshotCosted_val cfg.wire cfg.csluCfg cfg.csluCfgEq
+      cslu or2 or3 ⟨obs₂, mask, reward₂, signals⟩
+    dsimp only at h1 h2
+    refine Prod.ext ?_ (Prod.ext ?_ (Prod.ext (Subtype.ext ?_) (Subtype.ext ?_)))
+    · rw [h1.1, h2.1, hCore]
+    · rw [h1.2.1, h2.2.1, hCore]
+    · rw [h1.2.2.1, h2.2.2.1, hCore]
+    · rw [h1.2.2.2, h2.2.2.2, hCore]
   have hFwd :
-      (encodeAndRtuLatentCosted cfg state obs₁).val =
-        (encodeAndRtuLatentCosted cfg state obs₂).val := by
-    have hNext := (encodeAndRtuLatent_nextRtuState_eq cfg state obs₁).trans
+      (encodeAndRtuLatentFieldsCosted cfg rtuParams rtuState obs₁).val =
+        (encodeAndRtuLatentFieldsCosted cfg rtuParams rtuState obs₂).val := by
+    let st : State cfg := ⟨cslu, or2, or3, rtuParams, rtuState, planner, prevStep⟩
+    have hNext := (encodeAndRtuLatent_nextRtuState_eq cfg st obs₁).trans
       ((congrArg (fun x =>
-        (Acorn.DiagonalRtu.linearStepCosted .tanh state.rtuParams state.rtuState
+        (Acorn.DiagonalRtu.linearStepCosted .tanh rtuParams rtuState
           (unitScalarVecToBinary32 x)).val.2) hEnc).trans
-      (encodeAndRtuLatent_nextRtuState_eq cfg state obs₂).symm)
-    have hLat : (encodeAndRtuLatentCosted cfg state obs₁).val.zLatent =
-        (encodeAndRtuLatentCosted cfg state obs₂).val.zLatent := by
+      (encodeAndRtuLatent_nextRtuState_eq cfg st obs₂).symm)
+    have hLat : (encodeAndRtuLatentCosted cfg st obs₁).val.zLatent =
+        (encodeAndRtuLatentCosted cfg st obs₂).val.zLatent := by
       apply Vector.ext
       intro k hk
-      change (encodeAndRtuLatentCosted cfg state obs₁).val.zLatent.get ⟨k, hk⟩ =
-        (encodeAndRtuLatentCosted cfg state obs₂).val.zLatent.get ⟨k, hk⟩
-      rw [encodeAndRtuLatent_zLatent_get cfg state obs₁ ⟨k, hk⟩,
-        encodeAndRtuLatent_zLatent_get cfg state obs₂ ⟨k, hk⟩, hEnc]
-    cases h1 : (encodeAndRtuLatentCosted cfg state obs₁).val
-    cases h2 : (encodeAndRtuLatentCosted cfg state obs₂).val
+      change (encodeAndRtuLatentCosted cfg st obs₁).val.zLatent.get ⟨k, hk⟩ =
+        (encodeAndRtuLatentCosted cfg st obs₂).val.zLatent.get ⟨k, hk⟩
+      rw [encodeAndRtuLatent_zLatent_get cfg st obs₁ ⟨k, hk⟩,
+        encodeAndRtuLatent_zLatent_get cfg st obs₂ ⟨k, hk⟩, hEnc]
+    dsimp only [encodeAndRtuLatentCosted, st] at hNext hLat
+    cases h1 : (encodeAndRtuLatentFieldsCosted cfg rtuParams rtuState obs₁).val
+    cases h2 : (encodeAndRtuLatentFieldsCosted cfg rtuParams rtuState obs₂).val
     rw [h1, h2] at hNext hLat
     dsimp only at hNext hLat
     subst hNext hLat
     rfl
-  unfold step stepCosted stepWithHookCosted
-  cases state.prevStep <;>
+  unfold step stepCosted stepWithHookCosted stepWithHookFieldsCosted
+  dsimp only
+  cases prevStep with
+  | none =>
     simp only [CostedWith.bind_val, CostedWith.op_val, hSnap, hFwd]
+  | some prev =>
+    simp only [CostedWith.bind_val, CostedWith.op_val, hSnap, hFwd]
+    have hUpd := updateRtuCosted_val_eq_of_project_eq cfg rtuParams rtuState planner.stateValue
+      prev (encodeAndRtuLatentFieldsCosted cfg rtuParams rtuState obs₂).val.zLatent
+      reward₁ reward₂ hRew
+    have hPlan :
+        (stepPlannerWithPrevCosted cfg planner prev reward₁ mask
+          (encodeAndRtuLatentFieldsCosted cfg rtuParams rtuState obs₂).val.zLatent
+          (defaultSmdpHook cfg |>.stepSignalsCosted () planner
+            (encodeAndRtuLatentFieldsCosted cfg rtuParams rtuState obs₂).val.zLatent
+            mask (csluOr2Or3StepSnapshotCosted cfg.wire cfg.csluCfg cslu or2 or3
+              ⟨obs₂, mask, reward₂, signals⟩).val.1).val signals).val =
+        (stepPlannerWithPrevCosted cfg planner prev reward₂ mask
+          (encodeAndRtuLatentFieldsCosted cfg rtuParams rtuState obs₂).val.zLatent
+          (defaultSmdpHook cfg |>.stepSignalsCosted () planner
+            (encodeAndRtuLatentFieldsCosted cfg rtuParams rtuState obs₂).val.zLatent
+            mask (csluOr2Or3StepSnapshotCosted cfg.wire cfg.csluCfg cslu or2 or3
+              ⟨obs₂, mask, reward₂, signals⟩).val.1).val signals).val := by
+      unfold stepPlannerWithPrevCosted mkSmdpTransitionInput
+      simp only [CostedWith.bind_val, CostedWith.mapSite_val, CostedWith.op_val, hRew]
+    rw [hUpd, hPlan]
 
 @[expose] def stepPlannerNoPrevWork (cfg : AgentConfig) (κ : CostsOf AgentSite) : Nat :=
   firstLegalActionWork cfg.maxActions.word.toNat κ +
@@ -634,49 +724,54 @@ theorem stepPlannerWithPrevCosted_within {HookState : Type} {signalCount : Nat}
     fun _ => ?_
   exact CostedWith.op_within .bridgeStep _ κ
 
-theorem stepCosted_within_of_cslu (cfg : AgentConfig) (state : State cfg)
+theorem stepCosted_within_of_csluOr2Or3 (cfg : AgentConfig) (state : State cfg)
     (obs : Acorn.Poly.StructuredObs cfg.wire.iface.maxTokens cfg.wire.iface.maxScalars)
     (reward : Binary32) (mask : Acorn.Poly.ActionMask cfg.maxActions)
     (signals : Vector Binary32 cfg.wire.iface.signalCount)
-    (κ : CostsOf AgentSite) (csluWork : Nat)
-    (hCslu : (csluStepSnapshotCosted cfg.wire cfg.csluCfg state.cslu
-      ⟨obs, mask, reward, signals⟩).Within κ csluWork) :
+    (κ : CostsOf AgentSite) (coreWork : Nat)
+    (hCore : (csluOr2Or3StepSnapshotCosted cfg.wire cfg.csluCfg state.cslu state.or2 state.or3
+      ⟨obs, mask, reward, signals⟩).Within κ coreWork) :
     (stepCosted cfg state obs reward mask signals).Within κ
-      ((csluWork +
+      ((coreWork +
         (encodeAndRtuLatentWork cfg cfg.wire.iface.maxTokens cfg.wire.iface.maxScalars κ +
           (defaultStepSignalsWork cfg κ + (stepPlannerMaxWork cfg κ + κ .stepClose)))) +
         κ .stepClose) := by
-  unfold stepCosted stepWithHookCosted defaultSmdpHook
+  rcases state with ⟨cslu, or2, or3, rtuParams, rtuState, planner, prevStep⟩
+  unfold stepCosted stepWithHookCosted stepWithHookFieldsCosted defaultSmdpHook
+  dsimp only
   refine CostedWith.bind_within_all ?_ (fun _ => CostedWith.op_within .stepClose _ κ)
-  refine CostedWith.bind_within_all hCslu fun csluRes => ?_
-  refine CostedWith.bind_within_all (encodeAndRtuLatentCosted_within cfg state obs κ) fun fwd => ?_
+  refine CostedWith.bind_within_all hCore fun coreRes => ?_
   refine CostedWith.bind_within_all
-    (defaultStepSignalsCosted_within cfg state.planner fwd.zLatent mask csluRes.1 κ) fun sigOut => ?_
-  cases state.prevStep with
+    (encodeAndRtuLatentFieldsCosted_within cfg rtuParams rtuState obs κ) fun fwd => ?_
+  refine CostedWith.bind_within_all
+    (defaultStepSignalsCosted_within cfg planner fwd.zLatent mask coreRes.1 κ) fun sigOut => ?_
+  cases prevStep with
   | none =>
     refine CostedWith.bind_within_all
-      ((stepPlannerNoPrevCosted_within cfg state.planner mask fwd.zLatent csluRes.1 sigOut κ).mono
+      ((stepPlannerNoPrevCosted_within cfg planner mask fwd.zLatent coreRes.1 sigOut κ).mono
         (Nat.le_max_left _ _))
       fun _ => CostedWith.op_within .stepClose _ κ
   | some prev =>
     have hJoin : (do
-        let nextRtuParams ← updateRtuCosted cfg state.rtuParams state.rtuState
-          state.planner.stateValue prev fwd.zLatent reward
-        let planRes ← stepPlannerWithPrevCosted cfg state.planner prev reward mask fwd.zLatent
+        let nextRtuParams ← updateRtuCosted cfg rtuParams rtuState
+          planner.stateValue prev fwd.zLatent reward
+        let planRes ← stepPlannerWithPrevCosted cfg planner prev reward mask fwd.zLatent
           sigOut signals
         let nextState : State cfg :=
-          { cslu := csluRes.2
+          { cslu := coreRes.2.1
+            or2 := coreRes.2.2.1
+            or3 := coreRes.2.2.2
             rtuParams := nextRtuParams
             rtuState := fwd.nextRtuState
             planner := planRes.1
-            prevStep := some ⟨fwd.zLatent, csluRes.1, sigOut.optionTargetProbs⟩ }
-        CostedWith.op .stepClose (csluRes.1, nextState, sigOut.nextHookState, planRes.2)).Within κ
+            prevStep := some ⟨fwd.zLatent, coreRes.1, sigOut.optionTargetProbs⟩ }
+        CostedWith.op .stepClose (coreRes.1, nextState, sigOut.nextHookState, planRes.2)).Within κ
       (updateRtuWork cfg κ + (stepPlannerWithPrevWork cfg κ + κ .stepClose)) := by
       refine CostedWith.bind_within_all
-        (updateRtuCosted_within cfg state.rtuParams state.rtuState state.planner.stateValue
+        (updateRtuCosted_within cfg rtuParams rtuState planner.stateValue
           prev fwd.zLatent reward κ) fun _ => ?_
       refine CostedWith.bind_within_all
-        (stepPlannerWithPrevCosted_within cfg state.planner prev reward mask fwd.zLatent
+        (stepPlannerWithPrevCosted_within cfg planner prev reward mask fwd.zLatent
           sigOut signals κ) fun _ => ?_
       exact CostedWith.op_within .stepClose _ κ
     refine hJoin.mono ?_

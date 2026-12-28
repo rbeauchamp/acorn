@@ -1710,8 +1710,6 @@ private def pinsCsluPolyWork : Array (Lean.Name × Array Lean.Name) := #[
   (`AcornVerif.CsluPolyWork.csluSnapshotCostedPolyAgent_trace_eq_v2WireFactory,
     #[`propext, `Classical.choice, `Quot.sound]),
   (`AcornVerif.CsluPolyWork.v2WireFactory_twoStep_reward_adapts_via_cslu,
-    #[`propext, `Classical.choice, `Quot.sound]),
-  (`AcornVerif.CsluPolyWork.v2WireFactory_tenDoor_beyondCapacity_unsolved_at_csluTightBits,
     #[`propext, `Classical.choice, `Quot.sound])
 ]
 

@@ -61,16 +61,21 @@ theorem v2WireFactory_tenDoor_separated (seed : UInt64) (hit : Bool) :
     tenDoorPolyPercept (if hit then Binary32.one else Binary32.one.negate)
   let step1 := v2WireFactory.step w step0.2 p1
   let rStep1 := Acorn.Cslu.csluWireFactory.step w rStep0.2 p1
-  have hE0 := v2WireStep_cslu_equiv w m0 r0 p0 (v2WireInit_cslu_equiv w seed)
-  have hE1 := v2WireStep_cslu_equiv w step0.2 rStep0.2 p1 hE0.2
-  have hE2 := v2WireStep_cslu_equiv w step1.2 rStep1.2 p0 hE1.2
+  have hE0 := v2WireStep_cslu_equiv_lt16 w m0 r0 p0 (v2WireInit_cslu_equiv w seed)
+    (by rw [v2WireInit_or2_stepIdx]; decide) (by rw [v2WireInit_or3_stepIdx]; decide)
+  have hE1 := v2WireStep_cslu_equiv_lt16 w step0.2 rStep0.2 p1 hE0.2.1
+    (by rw [hE0.2.2.1, v2WireInit_or2_stepIdx]; decide)
+    (by rw [hE0.2.2.2, v2WireInit_or3_stepIdx]; decide)
+  have hE2 := v2WireStep_cslu_equiv_lt16 w step1.2 rStep1.2 p0 hE1.2.1
+    (by rw [hE1.2.2.1, hE0.2.2.1, v2WireInit_or2_stepIdx]; decide)
+    (by rw [hE1.2.2.2, hE0.2.2.2, v2WireInit_or3_stepIdx]; decide)
   have hSep := cslu_probe2_sep w seed p0 p1 hit
     (tenDoorPercept_empty_obs _).1 (tenDoorPercept_empty_obs _).2
     (tenDoorPercept_empty_obs _).1 (tenDoorPercept_empty_obs _).2 rfl
   dsimp only at hSep
   have hRngEq : (step1.2.cslu.toState w).actRng = Rng.advance 4 (csluSeedToRng seed) :=
-    hE1.2.actRngEq.trans hSep.2.1
-  have hQEq := evalQValuesCslu_eq_of_equiv (step1.2.cslu.toState w) rStep1.2 p0 hE1.2
+    hE1.2.1.actRngEq.trans hSep.2.1
+  have hQEq := evalQValuesCslu_eq_of_equiv (step1.2.cslu.toState w) rStep1.2 p0 hE1.2.1
   dsimp only at hQEq
   have hValGet : ∀ a : Fin 10, (v2ValProj10 step1.2 p0).get a =
       getB32 (Acorn.Cslu.evalQValuesCsluCosted Acorn.Cslu.defaultCsluOps rStep1.2

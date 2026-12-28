@@ -138,4 +138,18 @@ theorem updateRtuCosted_within (cfg : AgentConfig)
       (Acorn.DiagonalRtu.linearBackwardCosted_within .tanh rtuParams rtuState _ _ _)) ?_
   exact applyRtuParamUpdateCosted_within rtuParams _ cfg.rtuStepSize.value κ
 
+theorem updateRtuCosted_val_eq_of_project_eq (cfg : AgentConfig)
+    (rtuParams : Acorn.DiagonalRtu.Params cfg.rtuUnits cfg.obsDim)
+    (rtuState : Acorn.DiagonalRtu.LinearState cfg.rtuUnits cfg.obsDim)
+    (stateValue : Acorn.V2.AmortizedPlanner.LinearHead cfg.latentDim)
+    (prev : PrevStep cfg) (zLatent : Acorn.V2.LatentActionModel.LatentVec cfg.latentDim)
+    (reward₁ reward₂ : Binary32)
+    (hRew : Bounded32.project Acorn.V2.LatentActionModel.rewardRange reward₁ =
+      Bounded32.project Acorn.V2.LatentActionModel.rewardRange reward₂) :
+    (updateRtuCosted cfg rtuParams rtuState stateValue prev zLatent reward₁).val =
+      (updateRtuCosted cfg rtuParams rtuState stateValue prev zLatent reward₂).val := by
+  unfold updateRtuCosted rtuSeamGradCosted
+  simp only [CostedWith.bind_val, CostedWith.mapSite_val, CostedWith.ofFn_val,
+    CostedWith.op_val, hRew]
+
 end Acorn.V2.Agent

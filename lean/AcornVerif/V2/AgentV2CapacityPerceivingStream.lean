@@ -653,7 +653,7 @@ theorem perceivingStream_freezes3_total_le {AgentState : WireInterface → Type}
       (perceivingGoalAction (f1, true))]
 
 private theorem v2_perc_stream_cslu_equiv (idx : PerceivingStreamIdx) :
-    ∀ t : Nat,
+    ∀ t : Nat, t ≤ Acorn.Or3.or3MinEvalSeen →
       let M := perceivingStreamMember idx
       let av : AcornVerif.Intent.WorldInterface.Agent
           (WireStreamObs perceivingProbeWireInterface) (Fin 2) :=
@@ -663,10 +663,15 @@ private theorem v2_perc_stream_cslu_equiv (idx : PerceivingStreamIdx) :
         wireFactoryStreamAgent Acorn.Cslu.csluWireFactory perceivingProbeWireInterface rfl 0
       (M.run av t).1 = (M.run ar t).1 ∧
       Acorn.Cslu.CsluStateEquiv perceivingProbeWireInterface
-        ((M.run av t).2.cslu.toState perceivingProbeWireInterface) (M.run ar t).2
-  | 0 => ⟨rfl, v2WireInit_cslu_equiv perceivingProbeWireInterface 0⟩
-  | t + 1 => by
-    have ih := v2_perc_stream_cslu_equiv idx t
+        ((M.run av t).2.cslu.toState perceivingProbeWireInterface) (M.run ar t).2 ∧
+      (M.run av t).2.or2.val.base.stepIdx.toNat = t ∧
+      (M.run av t).2.or3.val.fifo.stepIdx.toNat = t
+  | 0, _ =>
+    ⟨rfl, v2WireInit_cslu_equiv perceivingProbeWireInterface 0,
+      congrArg UInt64.toNat (v2WireInit_or2_stepIdx perceivingProbeWireInterface 0),
+      congrArg UInt64.toNat (v2WireInit_or3_stepIdx perceivingProbeWireInterface 0)⟩
+  | t + 1, hLe => by
+    have ih := v2_perc_stream_cslu_equiv idx t (Nat.le_of_succ_le hLe)
     dsimp only at ih ⊢
     let M := perceivingStreamMember idx
     let av : AcornVerif.Intent.WorldInterface.Agent
@@ -687,20 +692,32 @@ private theorem v2_perc_stream_cslu_equiv (idx : PerceivingStreamIdx) :
         Acorn.Cslu.csluWireFactory.step perceivingProbeWireInterface (M.run ar t).2 p :=
       wireFactoryPolyAgent_act_eq Acorn.Cslu.csluWireFactory perceivingProbeWireInterface 0
         (Acorn.Cslu.csluWireFactory_legal perceivingProbeWireInterface) (M.run ar t).2 p
-    have hStep := v2WireStep_cslu_equiv perceivingProbeWireInterface
-      (M.run av t).2 (M.run ar t).2 p ih.2
-    refine ⟨?_, ?_⟩
+    have h2Lt : (M.run av t).2.or2.val.base.stepIdx.toNat < Acorn.Or2.minEvalSeen := by
+      rw [ih.2.2.1]; change t < Acorn.Or3.or3MinEvalSeen; omega
+    have h3Lt : (M.run av t).2.or3.val.fifo.stepIdx.toNat < Acorn.Or3.or3MinEvalSeen := by
+      rw [ih.2.2.2]; omega
+    have hStep := v2WireStep_cslu_equiv_lt16 perceivingProbeWireInterface
+      (M.run av t).2 (M.run ar t).2 p ih.2.1 h2Lt h3Lt
+    have hSndV : (M.run av (t + 1)).2 =
+        (v2WireFactory.step perceivingProbeWireInterface (M.run av t).2 p).2 := by
+      rw [run_succ_snd M av t, ih.1]
+      change (av.act (M.run av t).2 g).2 = _
+      rw [hActV]
+    have hSndR : (M.run ar (t + 1)).2 =
+        (Acorn.Cslu.csluWireFactory.step perceivingProbeWireInterface (M.run ar t).2 p).2 := by
+      rw [run_succ_snd M ar t]
+      change (ar.act (M.run ar t).2 g).2 = _
+      rw [hActR]
+    refine ⟨?_, ?_, ?_, ?_⟩
     · rw [run_succ_fst M av t, run_succ_fst M ar t, ih.1]
       change M.step st (av.act (M.run av t).2 g).1 = M.step st (ar.act (M.run ar t).2 g).1
       rw [hActV, hActR, hStep.1]
-    · rw [run_succ_snd M av t, run_succ_snd M ar t, ih.1]
-      change Acorn.Cslu.CsluStateEquiv perceivingProbeWireInterface
-        ((av.act (M.run av t).2 g).2.cslu.toState perceivingProbeWireInterface)
-        (ar.act (M.run ar t).2 g).2
-      rw [hActV, hActR]
-      exact hStep.2
+    · rw [hSndV, hSndR]; exact hStep.2.1
+    · rw [hSndV, hStep.2.2.1, ih.2.2.1]
+    · rw [hSndV, hStep.2.2.2, ih.2.2.2]
 
 theorem v2_perc_stream_act_eq_cslu (idx : PerceivingStreamIdx) (t : Nat)
+    (ht : t < Acorn.Or3.or3MinEvalSeen)
     (g : WireStreamObs perceivingProbeWireInterface × Rat) :
     let M := perceivingStreamMember idx
     let av : AcornVerif.Intent.WorldInterface.Agent
@@ -728,9 +745,11 @@ theorem v2_perc_stream_act_eq_cslu (idx : PerceivingStreamIdx) (t : Nat)
       Acorn.Cslu.csluWireFactory.step perceivingProbeWireInterface (M.run ar t).2 p :=
     wireFactoryPolyAgent_act_eq Acorn.Cslu.csluWireFactory perceivingProbeWireInterface 0
       (Acorn.Cslu.csluWireFactory_legal perceivingProbeWireInterface) (M.run ar t).2 p
+  have hEq := v2_perc_stream_cslu_equiv idx t (Nat.le_of_lt ht)
   rw [hActV, hActR]
-  exact (v2WireStep_cslu_equiv perceivingProbeWireInterface
-    (M.run av t).2 (M.run ar t).2 p (v2_perc_stream_cslu_equiv idx t).2).1
+  exact (v2WireStep_cslu_equiv_lt16 perceivingProbeWireInterface
+    (M.run av t).2 (M.run ar t).2 p hEq.2.1
+    (by rw [hEq.2.2.1]; exact ht) (by rw [hEq.2.2.2]; exact ht)).1
 
 abbrev percCsluAgent :
     AcornVerif.Intent.WorldInterface.Agent (WireStreamObs perceivingProbeWireInterface) (Fin 2) :=
@@ -770,7 +789,8 @@ theorem v2WireFactory_perceivingStream_inr_a4_a6 (t1 t2 : Fin 2) :
     (A.act ((perceivingStreamMember (.inr (t1, t2))).run A 4).2 (obsE, 0)).1 = t2 ∧
     (A.act ((perceivingStreamMember (.inr (t1, t2))).run A 6).2 (obsE, 0)).1 = t2 := by
   dsimp only
-  rw [v2_perc_stream_act_eq_cslu (.inr (t1, t2)) 4, v2_perc_stream_act_eq_cslu (.inr (t1, t2)) 6]
+  rw [v2_perc_stream_act_eq_cslu (.inr (t1, t2)) 4 (by decide),
+    v2_perc_stream_act_eq_cslu (.inr (t1, t2)) 6 (by decide)]
   let M := perceivingStreamMember (.inr (t1, t2))
   let maskAll := ActionMask.all perceivingProbeInterface.maxActions
   let pE : PolyPercept percW.iface := percPercept perceivingEmptyObs maskAll Binary32.zero
@@ -1041,7 +1061,7 @@ theorem v2WireFactory_perceivingStream_inl_a5 (t1 : Fin 2) (hasCue : Bool) :
       ((perceivingStreamObsOf hasCue, ActionMask.all perceivingProbeInterface.maxActions), 0)).1 =
       perceivingGoalAction (t1, hasCue) := by
   dsimp only
-  rw [v2_perc_stream_act_eq_cslu (.inl (t1, hasCue)) 5]
+  rw [v2_perc_stream_act_eq_cslu (.inl (t1, hasCue)) 5 (by decide)]
   exact perc_cslu_5step_inl 0 v2Seed0_noExplore5 t1 hasCue
 
 
@@ -1357,16 +1377,15 @@ def perceivingFrozenWitness :
 
 theorem perceivingFrozenWitness_withinBound :
     (perceivingStreamTrial v2WireFactory).WithinBound perceivingFrozenWitness := by
-  have hBits := v2StateBits_ge_eight (AgentConfig.forWire perceivingProbeWireInterface)
-  have hPow : 8 ≤ 2 ^ v2StateBits (AgentConfig.forWire perceivingProbeWireInterface) :=
-    (by decide : 8 ≤ 2 ^ 8).trans (Nat.pow_le_pow_right (by decide) hBits)
   let code : Fin 4 × Bool → Nat := fun m => m.1.val * 2 + (if m.2 then 1 else 0)
   have hLt : ∀ m, code m < 8 := fun ⟨a, b⟩ => by
     have ha : a.val * 2 ≤ 6 := Nat.mul_le_mul_right 2 (Nat.le_of_lt_succ a.isLt)
     have hb : (if b then 1 else 0) < 2 := by cases b <;> decide
     dsimp only [code]
     exact Nat.lt_of_lt_of_le (Nat.add_lt_add_left hb _) (Nat.add_le_add_right ha 2)
-  refine ⟨⟨fun m => ⟨code m, Nat.lt_of_lt_of_le (hLt m) hPow⟩, ?_⟩⟩
+  refine streamMemoryWithin_of_le_pow_eight
+    (AgentConfig.forWire perceivingProbeWireInterface) perceivingFrozenWitness 8 (by decide)
+    ⟨fun m => ⟨code m, hLt m⟩, ?_⟩
   rintro ⟨a1, b1⟩ ⟨a2, b2⟩ h
   have hv : code (a1, b1) = code (a2, b2) := congrArg Fin.val h
   have hb1 : (if b1 then 1 else 0) < 2 := by cases b1 <;> decide

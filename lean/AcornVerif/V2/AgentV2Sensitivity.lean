@@ -2,7 +2,7 @@ module
 
 public import AcornVerif.V2.AgentV2SensitivityFloat
 public import AcornVerif.V2.DiagonalRtu
-public import AcornVerif.CsluEquiv
+public import AcornVerif.V2.AgentV2Or3Equiv
 
 @[expose] public section
 
@@ -919,18 +919,6 @@ private theorem r2a2_encodeObs_tok_getB32 {maxTokens maxScalars : Nat}
   simp only [elemFn, hBTokAcc, ↓reduceDIte]
   rfl
 
-private theorem cslu_step_prev_obs (w : WireInterface) (state : Acorn.Cslu.WireState w)
-    (percept : PolyPercept w.iface) :
-    (Acorn.Cslu.csluStep w state percept).2.prev.map (·.base.obs) =
-      some (Acorn.R2A2Cap.encodeObsCosted
-        (Acorn.Cslu.r2a2OpsFor Acorn.Cslu.defaultCsluOps state.cfg)
-        state.cfg.baseCfg percept.obs).val := by
-  rw [← Acorn.Cslu.csluStepCosted_val, Acorn.Cslu.csluStepCosted_eq,
-    Acorn.Cslu.csluStepCostedWith_eq]
-  unfold Acorn.Cslu.stepCoreCsluCosted Acorn.Cslu.stepCoreUpdateCsluCosted
-    Acorn.Cslu.stepCorePostLearnCosted
-  simp only [costedBind_val, CostedWith.op_val, Option.map_some]
-
 private theorem r2a2OpsFor_default_encodeObs_eq {maxTokens maxScalars : Nat}
     (cfg : Acorn.Cslu.Config) (obs : StructuredObs maxTokens maxScalars) :
     (Acorn.R2A2Cap.encodeObsCosted
@@ -1098,31 +1086,36 @@ private theorem cslu_token_sensitive_of_state (w : WireInterface) (hTok : 0 < w.
   have hStepTok : v2WireFactory.step w s pTok =
       let r := Acorn.V2.Agent.step cfg s obsTok reward mask signals; (r.1, r.2.1) :=
     (v2WireFactory_step_eq w s pTok).trans (v2WireStep_eq_step w s pTok)
-  have hRawTok := (step_cslu_eq cfg s obsTok reward mask signals).2
-  have hRawEmpty := (step_cslu_eq cfg s obsEmpty reward mask signals).2
+  have hRawTok := (step_csluOr2Or3_eq cfg s obsTok reward mask signals).2.1
+  have hRawEmpty := (step_csluOr2Or3_eq cfg s obsEmpty reward mask signals).2.1
+  let rawIn : Acorn.Or3.CsluOr2Or3State w :=
+    { cslu := s.cslu.toState w, or2 := s.or2.val, or3 := s.or3.val }
   have hWf0 : Acorn.Cslu.WellFormedState w (s.cslu.toState w) := s.cslu.toState_wellFormed w
-  have hWfTok := Acorn.Cslu.csluStep_preserves_wellFormed w (s.cslu.toState w) pTok hWf0
-  have hWfEmpty := Acorn.Cslu.csluStep_preserves_wellFormed w (s.cslu.toState w) pEmpty hWf0
+  have hRawWf0 : Acorn.Or3.CsluOr2Or3WellFormed w rawIn := ⟨hWf0, s.or2.property, s.or3.property⟩
+  have hWfTok : Acorn.Cslu.WellFormedState w (Acorn.Or3.csluOr2Or3Step w rawIn pTok).2.cslu :=
+    (Acorn.Or3.csluOr2Or3Step_preserves_wf w rawIn pTok hRawWf0).1.csluWf
+  have hWfEmpty : Acorn.Cslu.WellFormedState w (Acorn.Or3.csluOr2Or3Step w rawIn pEmpty).2.cslu :=
+    (Acorn.Or3.csluOr2Or3Step_preserves_wf w rawIn pEmpty hRawWf0).1.csluWf
   have hOfTok := Acorn.Cslu.CsluSnapshot.ofState_ofWellFormed w _ hWfTok
   have hOfEmpty := Acorn.Cslu.CsluSnapshot.ofState_ofWellFormed w _ hWfEmpty
   have hSnapTok : (v2WireFactory.step w s pTok).2.cslu =
       Acorn.Cslu.CsluSnapshot.ofWellFormed w
-        (Acorn.Cslu.csluStep w (s.cslu.toState w) pTok).2 hWfTok := by
+        (Acorn.Or3.csluOr2Or3Step w rawIn pTok).2.cslu hWfTok := by
     rw [hStepTok]; dsimp only; rw [hRawTok]
     change (Acorn.Cslu.CsluSnapshot.ofState w
-      (Acorn.Cslu.csluStep w (s.cslu.toState w) pTok).2).getD s.cslu = _
+      (Acorn.Or3.csluOr2Or3Step w rawIn pTok).2.cslu).getD s.cslu = _
     rw [hOfTok]; rfl
   have hSnapEmpty : (v2WireFactory.step w s pEmpty).2.cslu =
       Acorn.Cslu.CsluSnapshot.ofWellFormed w
-        (Acorn.Cslu.csluStep w (s.cslu.toState w) pEmpty).2 hWfEmpty := by
+        (Acorn.Or3.csluOr2Or3Step w rawIn pEmpty).2.cslu hWfEmpty := by
     rw [hStepEmpty]; dsimp only; rw [hRawEmpty]
     change (Acorn.Cslu.CsluSnapshot.ofState w
-      (Acorn.Cslu.csluStep w (s.cslu.toState w) pEmpty).2).getD s.cslu = _
+      (Acorn.Or3.csluOr2Or3Step w rawIn pEmpty).2.cslu).getD s.cslu = _
     rw [hOfEmpty]; rfl
   have hEqTok := Acorn.Cslu.CsluSnapshot.toState_ofWellFormed_equiv w _ hWfTok
   have hEqEmpty := Acorn.Cslu.CsluSnapshot.toState_ofWellFormed_equiv w _ hWfEmpty
-  have hPrevEq : (Acorn.Cslu.csluStep w (s.cslu.toState w) pTok).2.prev =
-      (Acorn.Cslu.csluStep w (s.cslu.toState w) pEmpty).2.prev := by
+  have hPrevEq : (Acorn.Or3.csluOr2Or3Step w rawIn pTok).2.cslu.prev =
+      (Acorn.Or3.csluOr2Or3Step w rawIn pEmpty).2.cslu.prev := by
     have h1 := hEqTok.prevEq
     have h2 := hEqEmpty.prevEq
     have hSnapEq : Acorn.Cslu.CsluSnapshot.ofWellFormed w _ hWfTok =
@@ -1134,9 +1127,9 @@ private theorem cslu_token_sensitive_of_state (w : WireInterface) (hTok : 0 < w.
         (Acorn.Cslu.Config.forWire w).baseCfg obsTok).val =
       (Acorn.R2A2Cap.encodeObsCosted defaultR2A2CapOps
         (Acorn.Cslu.Config.forWire w).baseCfg obsEmpty).val := by
-    have h1 := cslu_step_prev_obs w (s.cslu.toState w) pTok
-    have h2 := cslu_step_prev_obs w (s.cslu.toState w) pEmpty
-    have hCfgEq : (s.cslu.toState w).cfg = Acorn.Cslu.Config.forWire w := hWf0.cfgEq
+    have h1 := AcornVerif.V2.AgentV2Or3Equiv.csluOr2Or3Step_prev_obs w rawIn pTok
+    have h2 := AcornVerif.V2.AgentV2Or3Equiv.csluOr2Or3Step_prev_obs w rawIn pEmpty
+    have hCfgEq : rawIn.cslu.cfg = Acorn.Cslu.Config.forWire w := hWf0.cfgEq
     rw [hCfgEq, r2a2OpsFor_default_encodeObs_eq] at h1 h2
     have hMap := congrArg (Option.map (·.base.obs)) hPrevEq
     rw [h1, h2] at hMap
