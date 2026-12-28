@@ -3011,11 +3011,12 @@ private theorem witness_post_readout_update (st : Or2State) (cur : Or2StepCache)
   have hNotSkip : ((#[witnessFeatA] : Array Or2ActiveFeat).isEmpty ||
       decide (cfg.actCount ≤ 0)) = false := rfl
   simp only [hNotSkip, Bool.false_eq_true, ↓reduceIte, or2CostedBind_val]
-  have hP1 : (allocReadoutPass1Costed cfg st.alloc #[witnessFeatA] 0 Binary32.one).val =
+  have hP1 : (allocReadoutPass1FieldsCosted cfg st.alloc.allocKey st.alloc.allocOcc
+      st.alloc.betaAlloc st.alloc.hAlloc st.alloc.vAlloc #[witnessFeatA] 0 Binary32.one).val =
       { vAlloc := setB32 st.alloc.vAlloc 3508 witnessDb.1
         live := #[Or2LiveFeat.mk 0 witnessBeta1]
         eff := witnessEff1 } := by
-    unfold allocReadoutPass1Costed
+    unfold allocReadoutPass1FieldsCosted
     have hSz1 : (#[witnessFeatA] : Array Or2ActiveFeat).size = 1 := rfl
     rw [hSz1, or2FoldNatCosted_one, CostedWith.op_val]
     have hGet0 : getFeat #[witnessFeatA] 0 = witnessFeatA := rfl

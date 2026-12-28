@@ -1166,26 +1166,28 @@ structure AllocResetAcc where
           (evalAllocQActionCosted st.alloc.wAlloc curFeats entryStride cfg.basisDim a q0)
           fun qa => CostedWith.op .readoutEval (out.push qa))
 
-@[expose, noinline] def allocReadoutPass1Costed (cfg : Or2Config) (alloc : Or2AllocTable)
+@[expose, noinline] def allocReadoutPass1FieldsCosted (cfg : Or2Config)
+    (allocKey : Array UInt64) (allocOcc : Array Bool)
+    (betaAlloc hAlloc vAlloc : Array Binary32)
     (prevFeats : Array Or2ActiveFeat) (pa : Nat) (td : Binary32) :
     CostedWith Or2Site ReadoutPass1Acc :=
   let entryStride := cfg.actCount * cfg.basisDim
   let paOff := pa * cfg.basisDim
   let init : ReadoutPass1Acc :=
-    { vAlloc := alloc.vAlloc, live := Array.mkEmpty prevFeats.size, eff := .zero }
+    { vAlloc := vAlloc, live := Array.mkEmpty prevFeats.size, eff := .zero }
   or2FoldNatCosted prevFeats.size init fun acc k =>
     let f := getFeat prevFeats k
     let ent := f.entry.toNat
     let isLive := decide (ent < cfg.allocCap) &&
-      getBool alloc.allocOcc ent && getU64 alloc.allocKey ent == f.keyHash
+      getBool allocOcc ent && getU64 allocKey ent == f.keyHash
     let nextAcc :=
       if !isLive then acc
       else
         let { vAlloc, live, eff } := acc
         let idx := ent * entryStride + paOff + f.basis.toNat
         let xi := f.val
-        let (vNew, dB) := or2ComputeDb td xi (getB32 alloc.hAlloc idx) (getB32 vAlloc idx)
-        let bNew := or2UpdateBeta32 (getB32 alloc.betaAlloc idx) dB
+        let (vNew, dB) := or2ComputeDb td xi (getB32 hAlloc idx) (getB32 vAlloc idx)
+        let bNew := or2UpdateBeta32 (getB32 betaAlloc idx) dB
         let term := or2Admit32 (or2Mul32 (or2StepSize32 bNew) (or2Mul32 xi xi))
         { vAlloc := setB32 vAlloc idx vNew
           live := live.push ⟨k, bNew⟩
@@ -1246,22 +1248,35 @@ structure AllocResetAcc where
     (fun _ =>
       let entryStride := cfg.actCount * cfg.basisDim
       let paOff := pa * cfg.basisDim
-      CostedWith.bind (allocReadoutPass1Costed cfg alloc prevFeats pa td) fun p1 =>
-        CostedWith.ite p1.live.isEmpty
-          (fun _ => CostedWith.op .readoutUpdate { alloc with vAlloc := p1.vAlloc })
-          (fun _ =>
-            let { allocKey, allocOcc, allocLru, wAlloc, betaAlloc, hAlloc, vAlloc := _,
-                  diagAllocEvictions } := alloc
-            CostedWith.bind
-              (allocReadoutPass2Costed betaAlloc prevFeats p1.live entryStride paOff p1.eff)
-              fun (beta', scale) =>
-                CostedWith.bind
-                  (allocReadoutPass3Costed wAlloc hAlloc prevFeats p1.live entryStride paOff td scale)
-                  fun p3 =>
-                    CostedWith.op .readoutUpdate
-                      { allocKey := allocKey, allocOcc := allocOcc, allocLru := allocLru,
-                        wAlloc := p3.wAlloc, betaAlloc := beta', hAlloc := p3.hAlloc,
-                        vAlloc := p1.vAlloc, diagAllocEvictions := diagAllocEvictions }))
+      let allocKey := alloc.allocKey
+      let allocOcc := alloc.allocOcc
+      let allocLru := alloc.allocLru
+      let wAlloc := alloc.wAlloc
+      let betaAlloc := alloc.betaAlloc
+      let hAlloc := alloc.hAlloc
+      let vAlloc := alloc.vAlloc
+      let diagAllocEvictions := alloc.diagAllocEvictions
+      CostedWith.bind
+        (allocReadoutPass1FieldsCosted cfg allocKey allocOcc betaAlloc hAlloc vAlloc
+          prevFeats pa td)
+        fun p1 =>
+          CostedWith.ite p1.live.isEmpty
+            (fun _ =>
+              CostedWith.op .readoutUpdate
+                { allocKey := allocKey, allocOcc := allocOcc, allocLru := allocLru,
+                  wAlloc := wAlloc, betaAlloc := betaAlloc, hAlloc := hAlloc,
+                  vAlloc := p1.vAlloc, diagAllocEvictions := diagAllocEvictions })
+            (fun _ =>
+              CostedWith.bind
+                (allocReadoutPass2Costed betaAlloc prevFeats p1.live entryStride paOff p1.eff)
+                fun (beta', scale) =>
+                  CostedWith.bind
+                    (allocReadoutPass3Costed wAlloc hAlloc prevFeats p1.live entryStride paOff td scale)
+                    fun p3 =>
+                      CostedWith.op .readoutUpdate
+                        { allocKey := allocKey, allocOcc := allocOcc, allocLru := allocLru,
+                          wAlloc := p3.wAlloc, betaAlloc := beta', hAlloc := p3.hAlloc,
+                          vAlloc := p1.vAlloc, diagAllocEvictions := diagAllocEvictions }))
 
 @[expose, noinline] def or2PostLearnCosted (cfg : Or2Config) (st : Or2State)
     (cur : Or2StepCache) (hasPrev : Bool) (pa : Nat) (rewNorm td : Binary32) :
@@ -1274,16 +1289,17 @@ structure AllocResetAcc where
       CostedWith.op .scalarOp { st with base := base', prev := nextPrev })
     (fun _ =>
       let { base, chan, pair, alloc, prev } := st
+      let stepIdx := base.stepIdx
       CostedWith.bind (updateAllocReadoutCosted cfg alloc prev.prevFeats pa td) fun alloc1 =>
         CostedWith.bind (updateBaselineCosted cfg base prev.prevScal pa rewNorm)
           fun (base1, ctx) =>
             CostedWith.bind
               (updateChanPredictorsCosted cfg chan prev.prevToks prev.prevScal
-                base.stepIdx pa ctx)
+                stepIdx pa ctx)
               fun (chan1, scratch) =>
                 CostedWith.bind (refreshAdmittedChansCosted chan1) fun chan2 =>
                   CostedWith.bind
-                    (updatePairPredictorsCosted chan2 pair scratch base.stepIdx pa ctx)
+                    (updatePairPredictorsCosted chan2 pair scratch stepIdx pa ctx)
                     fun pair1 =>
                       let base2 := { base1 with stepIdx := satIncU64 base1.stepIdx }
                       CostedWith.op .scalarOp

@@ -489,14 +489,14 @@ theorem backupEdge_within (cfg : Or3Config) (nodes : Or3GraphNodes) (edges : Or3
         · intro _
           exact CostedWith.op_within .backup _ κ
       · apply or3Bind_within
-        · unfold backupEdgeScalarsCosted
+        · unfold backupEdgeScalarsFieldsCosted
           refine or3FoldNat_within _ _ _ κ (evalNodeVBasisWork κ cfg.actCount + 2 * κ .backup)
             (fun _ _ => ?_)
           apply or3Bind_within_le
           · apply or3Ite_within
             · intro _
               apply or3Bind_within
-              · unfold evalNodeVBasisCosted
+              · unfold evalNodeVBasisFieldsCosted
                 exact or3FoldNat_within _ _ _ κ (κ .backup) (fun _ _ => CostedWith.op_within .backup _ κ)
               · exact CostedWith.op_within .backup _ κ
             · intro _

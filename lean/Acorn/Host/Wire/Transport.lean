@@ -307,9 +307,12 @@ private def sendProtocolErrorClose (output : IO.FS.Stream) (steps : UInt64) : IO
             exitCode := 1
             break
           | .ok payload =>
-            match Session.handlePayload ops phase payload with
+            let completed := phase.completedSteps
+            let curPhase := phase
+            phase := .closed completed.toNat .protocolError
+            match Session.handlePayload ops curPhase payload with
             | .error code =>
-              sendProtocolErrorClose output phase.completedSteps
+              sendProtocolErrorClose output completed
               reportError errStream s!"wire-agent: protocol error ({code.label})"
               exitCode := 1
               break

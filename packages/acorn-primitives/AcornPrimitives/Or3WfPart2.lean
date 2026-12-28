@@ -276,12 +276,12 @@ theorem backupEdge_preserves_wf (w : Acorn.Wire.WireInterface)
         ∀ (ed : Or3GraphEdges) (ei : Nat) (rel gam64 : Binary64) (hasNext : Bool) (nxt : UInt16)
           (initDiff : Binary32),
           Or3EdgesWellFormed w ed →
-          let qs' := (backupEdgeScalarsCosted (Or3Config.forWire w) ed ei rel gam64 hasNext nxt
-            ed.edgeQs initDiff).val.edgeQs
+          let qs' := (backupEdgeScalarsFieldsCosted (Or3Config.forWire w) ed.edgeQ0 ed.edgeRs
+            ei rel gam64 hasNext nxt ed.edgeQs initDiff).val.edgeQs
           qs'.size = nEdgesFor w.iface.maxActions.word.toNat * scalCountFor w ∧
           Or2ArrayAll Binary32.Finite qs' := by
       intro ed ei rel gam64 hasNext nxt initDiff hEd
-      unfold backupEdgeScalarsCosted
+      unfold backupEdgeScalarsFieldsCosted
       exact or3FoldNatCosted_const_inv
         (fun p : BackupScalAcc =>
           p.edgeQs.size = nEdgesFor w.iface.maxActions.word.toNat * scalCountFor w ∧
@@ -297,6 +297,84 @@ theorem backupEdge_preserves_wf (w : Acorn.Wire.WireInterface)
         edgeQ0Finite := or2ArrayAll_setB32 hE.edgeQ0Finite _ (or3ProjectWeight_finite _)
         edgeQsSize := (hScal edges _ _ _ _ _ _ hE).1
         edgeQsFinite := (hScal edges _ _ _ _ _ _ hE).2 }
+
+private theorem or3FoldNatRecCosted_val_congr {α : Type} (P : Nat → α → Prop)
+    (f g : α → Nat → CostedWith Or3Site α) :
+    ∀ (rem i : Nat) (acc : α),
+      P i acc →
+      (∀ k a, i ≤ k → k < i + rem → P k a →
+        (f a k).val = (g a k).val ∧ P (k + 1) (f a k).val) →
+      (or3FoldNatRecCosted rem i acc f).val = (or3FoldNatRecCosted rem i acc g).val
+  | 0, _, _, _, _ => by unfold or3FoldNatRecCosted; rfl
+  | rem + 1, i, acc, hAcc, hStep => by
+    unfold or3FoldNatRecCosted
+    rw [CostedWith.charge_val, CostedWith.charge_val, or3CostedBind_val, or3CostedBind_val]
+    have ⟨hEq, hNext⟩ := hStep i acc (Nat.le_refl _) (by omega) hAcc
+    rw [← hEq]
+    exact or3FoldNatRecCosted_val_congr P f g rem (i + 1) (f acc i).val hNext
+      (fun k a hGe hLt hP => hStep k a (by omega) (by omega) hP)
+
+private theorem getB32_setB32_ne_or3 (arr : Array Binary32) (i j : Nat) (v : Binary32)
+    (hNe : i ≠ j) : getB32 (setB32 arr i v) j = getB32 arr j := by
+  unfold getB32 setB32
+  split
+  · rename_i hI
+    have hSz : (arr.set i v hI).size = arr.size := Array.size_set hI
+    by_cases hJ : j < arr.size
+    · rw [dite_eq_left (hSz ▸ hJ), dite_eq_left hJ, Array.getElem_set_ne hI _ hNe]
+    · rw [dite_eq_right (by omega), dite_eq_right hJ]
+  · rfl
+
+theorem evalNodeVBasisFieldsCosted_val_congr (actCount scalCount : Nat)
+    (edgeQ0 qs1 qs2 : Array Binary32) (u : UInt16) (j : Nat)
+    (hEq : ∀ eIdx, getB32 qs1 (eIdx * scalCount + j) = getB32 qs2 (eIdx * scalCount + j)) :
+    (evalNodeVBasisFieldsCosted actCount scalCount edgeQ0 qs1 u j).val =
+    (evalNodeVBasisFieldsCosted actCount scalCount edgeQ0 qs2 u j).val := by
+  unfold evalNodeVBasisFieldsCosted
+  dsimp only
+  rw [hEq (u.toNat * actCount)]
+  unfold or3FoldNatCosted
+  exact or3FoldNatRecCosted_val_congr (fun _ _ => True) _ _ (actCount - 1) 0 _ trivial
+    (fun k a _ _ _ => ⟨by
+      rw [CostedWith.op_val, CostedWith.op_val, hEq (u.toNat * actCount + 1 + k)], trivial⟩)
+
+theorem backupEdgeScalarsFieldsCosted_val_eq (cfg : Or3Config) (edges : Or3GraphEdges)
+    (ei : Nat) (rel gam64 : Binary64) (hasValidNext : Bool) (nxt : UInt16)
+    (initDiff : Binary32) :
+    (backupEdgeScalarsFieldsCosted cfg edges.edgeQ0 edges.edgeRs ei rel gam64 hasValidNext nxt
+      edges.edgeQs initDiff).val =
+    (backupEdgeScalarsCosted cfg edges ei rel gam64 hasValidNext nxt edges.edgeQs initDiff).val := by
+  unfold backupEdgeScalarsFieldsCosted backupEdgeScalarsCosted or3FoldNatCosted
+  refine or3FoldNatRecCosted_val_congr
+    (fun (j : Nat) (acc : BackupScalAcc) => ∀ eIdx k, j ≤ k → k < cfg.scalCount →
+      getB32 acc.edgeQs (eIdx * cfg.scalCount + k) =
+      getB32 edges.edgeQs (eIdx * cfg.scalCount + k))
+    _ _ cfg.scalCount 0 (BackupScalAcc.mk edges.edgeQs initDiff)
+    (fun _ _ _ _ => rfl) ?_
+  intro j acc _ hJLt hP
+  have hJLt' : j < cfg.scalCount := by omega
+  have hVB : (evalNodeVBasisFieldsCosted cfg.actCount cfg.scalCount edges.edgeQ0 acc.edgeQs nxt j).val =
+      (evalNodeVBasisCosted cfg.actCount cfg.scalCount edges nxt j).val := by
+    unfold evalNodeVBasisCosted
+    exact evalNodeVBasisFieldsCosted_val_congr cfg.actCount cfg.scalCount edges.edgeQ0 acc.edgeQs
+      edges.edgeQs nxt j (fun eIdx => hP eIdx j (Nat.le_refl j) hJLt')
+  refine ⟨?_, ?_⟩
+  · rw [or3CostedBind_val, or3CostedBind_val, CostedWith.op_val, CostedWith.op_val,
+      CostedWith.ite_val, CostedWith.ite_val]
+    cases hasValidNext
+    · simp only [Bool.false_eq_true, ↓reduceIte, CostedWith.op_val]
+    · simp only [↓reduceIte, or3CostedBind_val, CostedWith.op_val, hVB]
+  · intro eIdx k hGe hKLt
+    rw [or3CostedBind_val, CostedWith.op_val]
+    dsimp only
+    have hNe : ei * cfg.scalCount + j ≠ eIdx * cfg.scalCount + k := by
+      intro hEq
+      have hMod := congrArg (· % cfg.scalCount) hEq
+      rw [Nat.mul_add_mod_self_right, Nat.mul_add_mod_self_right,
+        Nat.mod_eq_of_lt hJLt', Nat.mod_eq_of_lt hKLt] at hMod
+      omega
+    rw [getB32_setB32_ne_or3 _ _ _ _ hNe]
+    exact hP eIdx k (by omega) hKLt
 
 theorem evalEdgeExp_nonneg (cfg : Or3Config) (nodes : Or3GraphNodes)
     (edges : Or3GraphEdges) (stepIdx : UInt64) (u : UInt16) (a : Nat) :

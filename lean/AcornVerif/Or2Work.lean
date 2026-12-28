@@ -894,8 +894,9 @@ theorem updateAllocReadout_within (cfg : Or2Config) (alloc : Or2AllocTable)
     (updateAllocReadoutCosted cfg alloc prevFeats pa td).Within κ
       (updateAllocReadoutWork κ prevFeats.size) := by
   unfold updateAllocReadoutCosted updateAllocReadoutWork
-  have hLiveLe : (allocReadoutPass1Costed cfg alloc prevFeats pa td).val.live.size ≤ prevFeats.size := by
-    unfold allocReadoutPass1Costed
+  have hLiveLe : (allocReadoutPass1FieldsCosted cfg alloc.allocKey alloc.allocOcc
+      alloc.betaAlloc alloc.hAlloc alloc.vAlloc prevFeats pa td).val.live.size ≤ prevFeats.size := by
+    unfold allocReadoutPass1FieldsCosted
     refine or2FoldNatCosted_inv (fun i (acc : ReadoutPass1Acc) => acc.live.size ≤ i)
       prevFeats.size _ _ (Nat.le_refl 0) ?_
     intro k acc _ hLe
@@ -909,7 +910,7 @@ theorem updateAllocReadout_within (cfg : Or2Config) (alloc : Or2AllocTable)
     apply or2Bind_within_le
       (b := or2FoldWork κ prevFeats.size (κ .readoutUpdate) +
         or2FoldWork κ prevFeats.size (κ .readoutUpdate) + 2 * κ .readoutUpdate)
-    · unfold allocReadoutPass1Costed
+    · unfold allocReadoutPass1FieldsCosted
       exact or2FoldNat_within prevFeats.size _ _ κ (κ .readoutUpdate)
         (fun _ _ => CostedWith.op_within .readoutUpdate _ κ)
     · apply CostedWith.ite_within
