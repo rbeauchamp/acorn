@@ -3,7 +3,7 @@
   "study_id": "v2-4-or2-or3-band2-diagnostic",
   "protocol_revision": 1,
   "band": "band2_diagnostic",
-  "status": "pre_registered",
+  "status": "completed",
   "agent_package": "acorn-agent-v2",
   "subject_packages": [
     "acorn-agent-v2",
@@ -186,5 +186,63 @@
     "blind_stage2_worlds_included": false,
     "hyperparameter_tuning_allowed": false,
     "negative_results_published_verbatim": true
+  },
+  "results_file": "docs/studies/v2-4-or2-or3-band2-diagnostic/results.md",
+  "raw_manifest_file": "docs/studies/v2-4-or2-or3-band2-diagnostic/raw-manifest.sha256",
+  "raw_manifest_sha256": "f6239cea7fdd27e7d74fd16d5bf1f54f4d7e6e066c55568ab976ac12cf7e2deb",
+  "registering_commit": "7ab2148976b34199fb887a378a45ccb098219b8f",
+  "completed_utc": "2026-12-28T22:48:09Z",
+  "observed_compute": {
+    "core_hours": 31.8126,
+    "wall_hours": 3.1967,
+    "completed_full_runs": 120,
+    "completed_smoke_pairs": 5,
+    "total_wire_steps": 39106977,
+    "total_full_wire_steps": 39096977,
+    "total_smoke_wire_steps": 10000,
+    "max_v2_median_latency_ms": 4.647,
+    "max_worker_peak_rss_mib": 75.3125
+  },
+  "integrity_audit": {
+    "v_proto": 0,
+    "v_leak": 0,
+    "m_v2": 0,
+    "m_smoke": 0,
+    "m_rand_a": 0,
+    "smoke_parity_passed": true,
+    "prefix_1000_parity_passed": false,
+    "b2_proof_checked": true,
+    "b2_proof_source_sha256": "81d9c99fe5f97e05395b76ac0ec00e9feadc46e0dd7a7a5cf1e6b2328300498d",
+    "b2_checked_pos_ge1_steps": 3521899,
+    "b2_smoke_checked_pos_ge1_steps": 1680
+  },
+  "matrix_a_verdict": "FALSIFIED-PARITY-AUDIT",
+  "secondary_flags": [
+    "FALSIFIED-ENCODER"
+  ],
+  "disposition": "Rule 5 (Hard hold — FALSIFIED-PARITY-AUDIT)",
+  "underlying_suite_clearances": {
+    "B1_or4_plasticity": "cleared (mean 63,654.15, 20-0 vs E_B1/U_B1, tau_half 670.0, rho_plast 1.7379)",
+    "B2_or1_memory": "cleared (mean 19,894.62, 20-0 vs analytical baselines, median acc_J 0.8968, turn 0.9278, D=4/8/12 0.9058/0.9113/0.8444, rho_plast 1.1192)",
+    "B3_multi_step_control": "cleared (mean 18,502.30, 20-0 vs E_stat/U_B3_rand/const=0, tau_half 4,400.0, rho_plast 1.2463, ~927x Cycle 4)",
+    "B4_capacity_retention": "cleared (mean 456,744.25, Visit 3 114,433.45, 20-0, tau_half 250.0, rho_plast 1.0062, RSS_100/RSS_25 med 1.0020 / max 1.0023)",
+    "suite_A_reach_transfer": "FALSIFIED-ENCODER (v2 mean 30.10, reach_I mean -142.95, med 0.0, 0/0/20/0 vs uniform-random, 0/1/19/0 vs const=0)"
+  },
+  "post_run_causal_autopsy_result": {
+    "status": "completed",
+    "tool": "rbeauchamp/hard-to-vary",
+    "verdict": "VERIFIED 5/5",
+    "mode": "EMPIRICAL",
+    "acceptance_standing": "none",
+    "batches_used": 1,
+    "runs_executed": 70,
+    "fresh_disjoint_seeds": 5,
+    "cpu_hours": 1.097,
+    "core_hours": 1.205,
+    "pre_execution_manifest_url": "https://github.com/rbeauchamp/acorn/issues/15#issuecomment-8167005650",
+    "completion_report_url": "https://github.com/rbeauchamp/acorn/issues/15#issuecomment-8167255132",
+    "htv_report_sha256": "71e095ebf22906bddb0ec0017994294bd03413453c9e06c70a3366441fac194b",
+    "raw_manifest_sha256": "91cdb890b98fd6057814537aa8e2735d6000963b2a677aa9e98cbc10cad522a3",
+    "root_cause_summary": "Off-repo Harness/SuiteB.lean b1Init horizon-coupled SplitMix64 RNG draw (nReg = (horizon + 4999) / 5000); single-change decoupled permRng achieved 5/5 exact 0-diff across {1k, 5k, 5001, 10k, 100k} on untouched 94b55fba wire-agent (0 parity defects in compiled wire-agent)."
   }
 }
