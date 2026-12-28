@@ -1238,7 +1238,8 @@ private theorem activeWitness_or3PrePlan_qVals
     have hGet0 : (getU16 #[0] 0).toNat = 0 := by decide
     have hInF : Or3CtrlChan.empty.inState = false := rfl
     simp only [or3FoldNatRecCosted, CostedWith.charge_val, costedBind_val, CostedWith.op_val,
-      hGet0, getCtrlChan_replicate_empty, hInF, Bool.and_false, Bool.false_eq_true, ↓reduceIte]
+      hGet0, getCtrlChan_replicate_empty, hInF, Bool.and_false, Bool.false_and,
+      Bool.false_eq_true, ↓reduceIte]
     decide
   have hGraphGen : activeWitnessOr3.nodes.graphGen = 1 := by
     unfold activeWitnessOr3 or3Init or3InitCosted or3InitNodesCosted
@@ -1326,8 +1327,8 @@ private theorem activeWitness_or3PrePlan_qVals
   have hActCount : (Or3Config.forWire or3WitnessWire).actCount = 2 := rfl
   have hScalCount : (Or3Config.forWire or3WitnessWire).scalCount = 0 := rfl
   rw [hActCount, hVMax]
-  have hNoExp : (!or3Epsilon.less Binary32.one) = false := by decide
-  have hMark : (!or3Epsilon.less (or2AdmitNonneg32 Binary32.zero)) = true := by decide
+  have hNoExp : (!or3EvtEps.less Binary32.one) = false := by decide
+  have hMark : (!or3EvtEps.less (or2AdmitNonneg32 Binary32.zero)) = true := by decide
   rw [hNoExp, hMark]
   simp only [Bool.false_eq_true, ↓reduceIte, hScalCount]
   unfold or3FoldNatCosted
