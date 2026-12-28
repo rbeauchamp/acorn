@@ -3269,7 +3269,7 @@ private theorem backupEdge_sim (nodes : Or3GraphNodes) (edges : Or3GraphEdges)
       simp only [Nat.add_zero] at hC0
       rw [hC0.q0, hC1.q0]
   rw [or3Bind_val, hV0, or3Bind_val, CostedWith.op_val, hE.q0]
-  unfold backupEdgeScalarsCosted
+  unfold backupEdgeScalarsFieldsCosted
   rw [or3FoldNatCosted_of_eq_zero _ hScal0]
   refine ⟨rfl, ?_⟩
   have hQ0Sz : edges.edgeQ0.size = nEdgesFor 2 := hG.eWf.edgeQ0Size

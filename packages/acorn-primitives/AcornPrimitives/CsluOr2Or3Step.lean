@@ -316,6 +316,7 @@ structure CsluOr2Or3SelectOut (maxActions : Word.Count) where
   let pOps := Acorn.Cslu.defaultProposerOps
   let or2Cfg := Acorn.Or2.Or2Config.forWire w
   let or3Cfg := Or3Config.forWire w
+  let csluCfg := state.cslu.cfg
   CostedWith.bind (CostedWith.op (.cslu .scalarOp) (Acorn.Cslu.admitCsluOp ops percept.reward))
     fun admittedReward =>
       CostedWith.bind
@@ -355,7 +356,7 @@ structure CsluOr2Or3SelectOut (maxActions : Word.Count) where
                                           fun actFinal =>
                                             CostedWith.op .stepClose
                                               (actFinal,
-                                               { cslu := { cslu3 with cfg := state.cslu.cfg }
+                                               { cslu := { cslu3 with cfg := csluCfg }
                                                  or2 := or2_2
                                                  or3 := or3_2 })
 

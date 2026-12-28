@@ -1087,14 +1087,15 @@ theorem updateAllocReadout_preserves_wf (w : Acorn.Wire.WireInterface) (alloc : 
   split
   · rw [CostedWith.op_val]; exact hA
   · rw [or2CostedBind_val]
-    let p1 := (allocReadoutPass1Costed (Or2Config.forWire w) alloc prevFeats pa td).val
+    let p1 := (allocReadoutPass1FieldsCosted (Or2Config.forWire w) alloc.allocKey alloc.allocOcc
+      alloc.betaAlloc alloc.hAlloc alloc.vAlloc prevFeats pa td).val
     have hP1 :
         p1.vAlloc.size = allocCapFor w.iface.maxActions.word.toNat *
             w.iface.maxActions.word.toNat * basisDimFor w ∧
         Or2ArrayAll Nonneg32 p1.vAlloc ∧
         Or2ArrayAll (fun lf : Or2LiveFeat => or2BetaLinRange.Contains lf.beta1) p1.live := by
       dsimp only [p1]
-      unfold allocReadoutPass1Costed
+      unfold allocReadoutPass1FieldsCosted
       refine or2FoldNatCosted_const_inv (fun (acc : ReadoutPass1Acc) =>
         acc.vAlloc.size = allocCapFor w.iface.maxActions.word.toNat *
             w.iface.maxActions.word.toNat * basisDimFor w ∧

@@ -409,21 +409,25 @@ structure ResetScanAcc where
     let q := getB32 edges.edgeQ0 (eBase + 1 + k)
     CostedWith.op .backup (if best.less q then q else best)
 
-@[expose, noinline] def evalNodeVBasisCosted (actCount scalCount : Nat) (edges : Or3GraphEdges)
-    (u : UInt16) (j : Nat) : CostedWith Or3Site VBasisAcc :=
+@[expose, noinline] def evalNodeVBasisFieldsCosted (actCount scalCount : Nat)
+    (edgeQ0 edgeQs : Array Binary32) (u : UInt16) (j : Nat) : CostedWith Or3Site VBasisAcc :=
   let eBase := u.toNat * actCount
-  let q00 := or2Widen (getB32 edges.edgeQ0 eBase)
-  let qs0 := or2Widen (getB32 edges.edgeQs (eBase * scalCount + j))
+  let q00 := or2Widen (getB32 edgeQ0 eBase)
+  let qs0 := or2Widen (getB32 edgeQs (eBase * scalCount + j))
   let init : VBasisAcc := ⟨or2Add64 q00 qs0, or2Sub64 q00 qs0⟩
   or3FoldNatCosted (actCount - 1) init fun acc k =>
     let ei := eBase + 1 + k
-    let q0 := or2Widen (getB32 edges.edgeQ0 ei)
-    let qsj := or2Widen (getB32 edges.edgeQs (ei * scalCount + j))
+    let q0 := or2Widen (getB32 edgeQ0 ei)
+    let qsj := or2Widen (getB32 edgeQs (ei * scalCount + j))
     let qp := or2Add64 q0 qsj
     let qn := or2Sub64 q0 qsj
     CostedWith.op .backup
       { bestPos := if acc.bestPos.less qp then qp else acc.bestPos
         bestNeg := if acc.bestNeg.less qn then qn else acc.bestNeg }
+
+@[expose, noinline] def evalNodeVBasisCosted (actCount scalCount : Nat) (edges : Or3GraphEdges)
+    (u : UInt16) (j : Nat) : CostedWith Or3Site VBasisAcc :=
+  evalNodeVBasisFieldsCosted actCount scalCount edges.edgeQ0 edges.edgeQs u j
 
 @[expose, noinline] def evalEdgeNov (visits : UInt8) (stepIdx lastStep : UInt64) : Binary32 :=
   if visits == 0 then Binary32.one
@@ -481,6 +485,27 @@ structure BackupScalAcc where
         let md' := if md.less dj then dj else md
         CostedWith.op .backup { edgeQs := setB32 qs (sOff + j) newQs, maxDiff := md' }
 
+@[expose, noinline] def backupEdgeScalarsFieldsCosted (cfg : Or3Config)
+    (edgeQ0 edgeRs : Array Binary32)
+    (ei : Nat) (rel gam64 : Binary64) (hasValidNext : Bool) (nxt : UInt16)
+    (edgeQs : Array Binary32) (initDiff : Binary32) : CostedWith Or3Site BackupScalAcc :=
+  let sOff := ei * cfg.scalCount
+  or3FoldNatCosted cfg.scalCount (BackupScalAcc.mk edgeQs initDiff) fun acc j =>
+    let { edgeQs := qs, maxDiff := md } := acc
+    let rsEff := or2Mul64 (or2Widen (getB32 edgeRs (sOff + j))) rel
+    CostedWith.bind
+      (CostedWith.ite hasValidNext
+        (fun _ =>
+          CostedWith.bind (evalNodeVBasisFieldsCosted cfg.actCount cfg.scalCount edgeQ0 qs nxt j) fun vb =>
+            CostedWith.op .backup (or2Mul64 PortableTrig.half64 (or2Sub64 vb.bestPos vb.bestNeg)))
+        (fun _ => CostedWith.op .backup PortableTrig.zero64))
+      fun slopeNext =>
+        let newQs :=
+          (or2Admit32 (or2Narrow (or2Add64 rsEff (or2Mul64 gam64 slopeNext)))).project or3WeightBound
+        let dj := abs32 (or2Admit32 (or2Sub32 newQs (getB32 qs (sOff + j))))
+        let md' := if md.less dj then dj else md
+        CostedWith.op .backup { edgeQs := setB32 qs (sOff + j) newQs, maxDiff := md' }
+
 @[expose, noinline] def backupEdgeCosted (cfg : Or3Config) (nodes : Or3GraphNodes)
     (edges : Or3GraphEdges) (u : UInt16) (a : Nat) : CostedWith Or3Site BackupEdgeOut :=
   CostedWith.ite (decide (cfg.nStates ≤ u.toNat) || decide (cfg.actCount ≤ a))
@@ -507,11 +532,20 @@ structure BackupScalAcc where
           let newQ0 :=
             (or2Admit32 (or2Narrow (or2Add64 r0Eff (or2Mul64 gam64 v0Next)))).project or3WeightBound
           let dQ0 := abs32 (or2Admit32 (or2Sub32 newQ0 (getB32 edges.edgeQ0 ei)))
+          let edgeNext := edges.edgeNext
+          let edgeNextGen := edges.edgeNextGen
+          let edgeHasNext := edges.edgeHasNext
+          let edgeDetProb := edges.edgeDetProb
+          let edgeVisits := edges.edgeVisits
+          let edgeLastStep := edges.edgeLastStep
+          let edgeR0 := edges.edgeR0
+          let edgeRVar := edges.edgeRVar
+          let edgeQ0 := edges.edgeQ0
+          let edgeRs := edges.edgeRs
+          let edgeQs := edges.edgeQs
           CostedWith.bind
-            (backupEdgeScalarsCosted cfg edges ei rel gam64 hasValidNext cand edges.edgeQs dQ0)
+            (backupEdgeScalarsFieldsCosted cfg edgeQ0 edgeRs ei rel gam64 hasValidNext cand edgeQs dQ0)
             fun scOut =>
-              let { edgeNext, edgeNextGen, edgeHasNext, edgeDetProb, edgeVisits, edgeLastStep,
-                    edgeR0, edgeRVar, edgeQ0, edgeRs, edgeQs := _ } := edges
               CostedWith.op .backup
                 { edges :=
                     { edgeNext := edgeNext, edgeNextGen := edgeNextGen, edgeHasNext := edgeHasNext,

@@ -145,10 +145,11 @@ structure ProposerOps where
   let trLv64 := Conversion.widen (admitNonneg32 pol.trDecay)
   let trOm64 := PortableTrig.one64.sub trLv64
   let base := pa * obsDim
+  let x2Ema := prop.traces.x2Ema
   CostedWith.bind
     (foldNatCosted obsDim (prop.traces, prop.varStats) fun (tr, vs) j =>
       let tr' := proposerUpdateTraceCell ops trOm64 trLv64 tdC64 base j tr
-      let vs' := proposerUpdateVarCell ops pOps pol tdExc64 prevObs prop.traces.x2Ema j vs
+      let vs' := proposerUpdateVarCell ops pOps pol tdExc64 prevObs x2Ema j vs
       CostedWith.op .utilUpdate (tr', vs'))
     fun (traces', varStats') =>
       CostedWith.op .utilUpdate

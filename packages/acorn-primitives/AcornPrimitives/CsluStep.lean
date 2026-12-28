@@ -675,6 +675,7 @@ open Acorn.R2A2Cap
 @[noinline] def csluStepCostedWith (ops : CsluOps) (pOps : ProposerOps)
     (w : Acorn.Wire.WireInterface) (state : WireState w) (percept : Acorn.Poly.PolyPercept w.iface) :
     CostedWith CsluSite (Acorn.Poly.PolyAction w.iface × WireState w) :=
+  let cfg := state.cfg
   CostedWith.bind (CostedWith.op .scalarOp (admitCsluOp ops percept.reward)) fun admittedReward =>
     CostedWith.bind
       (stepCoreCsluCosted ops pOps w state percept.obs percept.available admittedReward) fun res =>
@@ -683,7 +684,7 @@ open Acorn.R2A2Cap
             (fun _ => CostedWith.pure res.1)
             (fun _ => firstLegalCosted percept.available))
           fun act =>
-            CostedWith.op .stepClose (act, { res.2 with cfg := state.cfg })
+            CostedWith.op .stepClose (act, { res.2 with cfg := cfg })
 
 @[noinline] def csluStepCosted (w : Acorn.Wire.WireInterface) (state : WireState w)
     (percept : Acorn.Poly.PolyPercept w.iface) :
@@ -695,10 +696,11 @@ abbrev stepCosted := csluStepCosted
 @[noinline] def csluStepWith (ops : CsluOps) (pOps : ProposerOps)
     (w : Acorn.Wire.WireInterface) (state : WireState w) (percept : Acorn.Poly.PolyPercept w.iface) :
     Acorn.Poly.PolyAction w.iface × WireState w :=
+  let cfg := state.cfg
   let admittedReward := admitCsluOp ops percept.reward
   let res := stepCoreCslu ops pOps w state percept.obs percept.available admittedReward
   let act := if percept.available.allowed[res.1] = true then res.1 else percept.available.firstLegal
-  (act, { res.2 with cfg := state.cfg })
+  (act, { res.2 with cfg := cfg })
 
 @[noinline] def csluStep (w : Acorn.Wire.WireInterface) (state : WireState w)
     (percept : Acorn.Poly.PolyPercept w.iface) :
