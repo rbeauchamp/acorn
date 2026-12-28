@@ -682,8 +682,8 @@ private def discStepSnap (ds : Or3DiscSnap) (n : Nat) : Or3DiscSnap × Bool :=
       else PortableTrig.zero64
     let eval1' := if trHit then satIncU64 ds.eval1 else ds.eval1
     let zs := updateZStats g1 lu64 om64 ⟨ds.m1, ds.s21, ds.s11, ds.w21, ds.z1⟩ eval1'
-    let stayHi64 := or2Widen or3ItoKappa
-    let stayLo64 := or2Widen or3Epsilon
+    let stayHi64 := or2Widen or3DetThresh
+    let stayLo64 := or2Widen or3EvtEps
     let persistent' :=
       if or3MinEvalSeen ≤ staySeen'.toNat && or3S1Min64.less stayS1' then
         let stayHat := or2Div64 stayM' stayS1'
@@ -999,8 +999,8 @@ private def snapOverlay (gs : Or3GraphSnap) (curNode : UInt16) : Binary32 × Bin
     let q1 := (or2Admit32 (or2Narrow (or2Widen (getEdgeSnap gs curNode 1).q0))).project
       or3WeightBound
     let vPlanMax := if q0.less q1 then q1 else q0
-    let needExp := !or3Epsilon.less vPlanMax
-    let markovRel := !or3Epsilon.less (or2AdmitNonneg32 (getNodeSnap gs curNode).rVar)
+    let needExp := !or3EvtEps.less vPlanMax
+    let markovRel := !or3EvtEps.less (or2AdmitNonneg32 (getNodeSnap gs curNode).rVar)
     let expScale :=
       if needExp then
         or2AdmitNonneg32 (or2Mul32 (or2AdmitNonneg32 or3BetaExp)
@@ -1189,8 +1189,8 @@ private theorem discStepSnapFast_eq (ds : Or3DiscSnap) (n : Nat) :
     discStepSnapFast
       (or2Widen (or2AdmitNonneg32 or2LambdaU))
       (or2Sub64 PortableTrig.one64 (or2Widen (or2AdmitNonneg32 or2LambdaU)))
-      (or2Widen or3ItoKappa)
-      (or2Widen or3Epsilon)
+      (or2Widen or3DetThresh)
+      (or2Widen or3EvtEps)
       (or2Mul64 (or2Widen or3ItoKappa) witnessTau4) ds n = discStepSnap ds n := rfl
 
 private def checkDiscStep (s s' : Or3DiscSnap) (hc : Bool) (i : Nat) : Bool :=
@@ -1214,9 +1214,9 @@ private def checkDiscAllGo (lu64 om64 stayHi64 stayLo64 halfTau64 : Binary64)
 private def checkDiscAll : Bool :=
   let lu64 := or2Widen (or2AdmitNonneg32 or2LambdaU)
   let om64 := or2Sub64 PortableTrig.one64 lu64
-  let stayHi64 := or2Widen or3ItoKappa
-  let stayLo64 := or2Widen or3Epsilon
-  let halfTau64 := or2Mul64 stayHi64 witnessTau4
+  let stayHi64 := or2Widen or3DetThresh
+  let stayLo64 := or2Widen or3EvtEps
+  let halfTau64 := or2Mul64 (or2Widen or3ItoKappa) witnessTau4
   checkDiscAllGo lu64 om64 stayHi64 stayLo64 halfTau64 (discSnapRun 0) 35 0
 
 private theorem checkDiscAll_true : checkDiscAll = true := by
@@ -1226,7 +1226,7 @@ private theorem checkDiscAllGo_sound : ∀ rem i n,
     checkDiscAllGo
       (or2Widen (or2AdmitNonneg32 or2LambdaU))
       (or2Sub64 PortableTrig.one64 (or2Widen (or2AdmitNonneg32 or2LambdaU)))
-      (or2Widen or3ItoKappa) (or2Widen or3Epsilon)
+      (or2Widen or3DetThresh) (or2Widen or3EvtEps)
       (or2Mul64 (or2Widen or3ItoKappa) witnessTau4)
       (discSnapRun i) rem i = true →
     i ≤ n → n < i + rem →
@@ -1340,7 +1340,7 @@ private def checkGraphStep (gs : Or3GraphSnap)
   (if k == 13 then
     (gs.confirmedCtrlEvents == 4) && gs.compositeControllable && (gs.eA1.hasNext == 2) &&
     (pre.1.eA1.hasNext == 2) && decide (0 < pre.1.diagPlanBackups.toNat) &&
-    or3Epsilon.less pre.1.eA1.q0 && (pre.1.nodeA.rVar == Binary32.zero) &&
+    or3EvtEps.less pre.1.eA1.q0 && (pre.1.nodeA.rVar == Binary32.zero) &&
     (pre.2.1.2 != Binary32.zero) && (pre.2.1.2 == pre.1.eA1.q0)
    else true)
 
@@ -1402,7 +1402,7 @@ private theorem witness_graph_facts :
     (graphPreStepSnap (graphSnapRun 12) 32).2.1.2 = Binary32.one ∧
     (graphPreStepSnap (graphSnapRun 13) 33).1.eA1.hasNext = 2 ∧
     0 < (graphPreStepSnap (graphSnapRun 13) 33).1.diagPlanBackups.toNat ∧
-    or3Epsilon.less (graphPreStepSnap (graphSnapRun 13) 33).1.eA1.q0 = true ∧
+    or3EvtEps.less (graphPreStepSnap (graphSnapRun 13) 33).1.eA1.q0 = true ∧
     (graphPreStepSnap (graphSnapRun 13) 33).1.nodeA.rVar = Binary32.zero ∧
     (graphPreStepSnap (graphSnapRun 13) 33).2.1.2 ≠ Binary32.zero ∧
     (graphPreStepSnap (graphSnapRun 13) 33).2.1.2 =
@@ -2163,8 +2163,8 @@ private theorem witness_updateStateChannels_sim (st : Or3State) (ds : Or3DiscSna
     CostedWith.op_val, witness_chan0]
   have hCtrl0Lt : 0 < st.disc.ctrl.size := by rw [hM.wf.discWf.ctrlSize]; decide
   rw [getCtrlChan_set_self _ 0 _ hCtrl0Lt]
-  have hValidT : (!or3WitnessChanInfo.valid) = false := rfl
-  simp only [hValidT, Bool.false_eq_true, ↓reduceIte]
+  have hValidT : (!or3WitnessChanInfo.valid || or3WitnessChanInfo.gen == 0) = false := rfl
+  simp only [hValidT, hNoReset, Bool.false_eq_true, ↓reduceIte]
   rw [getCtrlChan_set_self _ 0 _ (by rw [setCtrlChan_size]; exact hCtrl0Lt)]
   have hLamEq : (Or3Config.forWire or3WitnessWire).lambdaU = or2LambdaU := rfl
   have hGen1 : or3WitnessChanInfo.gen = 1 := rfl
@@ -2222,7 +2222,7 @@ private theorem witness_updateStateChannels_sim (st : Or3State) (ds : Or3DiscSna
           w21 := r2.zs.w2
           z1 := r2.zs.z }
         witnessTau4 (or2Mul64 witnessTau4 witnessTau4)
-        (or2Mul64 (or2Widen or3ItoKappa) witnessTau4) (or2Widen or3ItoKappa) (or2Widen or3Epsilon)
+        (or2Mul64 (or2Widen or3ItoKappa) witnessTau4) (or2Widen or3DetThresh) (or2Widen or3EvtEps)
       let sn := (discStepSnap ds n).1
       c2.gen = 1 ∧ c2.staySeen = sn.staySeen ∧ c2.stayM = sn.stayM ∧ c2.stayS1 = sn.stayS1 ∧
       c2.persistent = sn.persistent ∧ c2.eval1 = sn.eval1 ∧ c2.m1 = sn.m1 ∧
@@ -2235,9 +2235,9 @@ private theorem witness_updateStateChannels_sim (st : Or3State) (ds : Or3DiscSna
         (if or3MinEvalSeen ≤ (discStepSnap ds n).1.staySeen.toNat &&
             or3S1Min64.less (discStepSnap ds n).1.stayS1 then
           if !(getCtrlChan st.disc.ctrl 0).persistent then
-            (or2Widen or3ItoKappa).less (or2Div64 (discStepSnap ds n).1.stayM (discStepSnap ds n).1.stayS1)
+            (or2Widen or3DetThresh).less (or2Div64 (discStepSnap ds n).1.stayM (discStepSnap ds n).1.stayS1)
           else
-            (or2Widen or3Epsilon).less (or2Div64 (discStepSnap ds n).1.stayM (discStepSnap ds n).1.stayS1)
+            (or2Widen or3EvtEps).less (or2Div64 (discStepSnap ds n).1.stayM (discStepSnap ds n).1.stayS1)
         else (getCtrlChan st.disc.ctrl 0).persistent) = (discStepSnap ds n).1.persistent := by
       rw [hM.persistent]; unfold discStepSnap; simp only [hNotDo, Bool.false_eq_true, ↓reduceIte]
     have hPerFalse := hPerEq.trans hPerNext
@@ -2743,6 +2743,7 @@ private theorem clearNodeOutEdges_props (edges : Or3GraphEdges) (u : Nat)
 
 private theorem witness_computeStateKey (st : Or3State) (v : UInt64)
     (hCh : st.disc.ctrlChans = #[0]) (hIn : (getCtrlChan st.disc.ctrl 0).inState = true)
+    (hGen : (getCtrlChan st.disc.ctrl 0).gen = 1)
     (hAsh : st.disc.activeSetHash = witnessActiveHash)
     (hV : v = 100 ∨ v = 200) :
     (computeStateKeyCosted or3WitnessChan.chans st.disc.ctrl
@@ -2753,13 +2754,14 @@ private theorem witness_computeStateKey (st : Or3State) (v : UInt64)
   rw [or3Bind_val, CostedWith.op_val, hCh, hAsh]
   rw [or3FoldNatCosted_of_eq_one (#[(0 : UInt16)] : Array UInt16).size rfl, CostedWith.op_val]
   have hGet0 : (getU16 #[0] 0).toNat = 0 := rfl
-  rw [hGet0, witness_chan0, hIn]
+  rw [hGet0, witness_chan0, hIn, hGen]
   have hPres0 : getBool (setBool (Array.replicate cMax false) 0 true) 0 = true :=
     getBool_set_self _ 0 true (by rw [Array.size_replicate]; decide)
   have hVal0 : getU64 (setU64 (Array.replicate cMax 0) 0 v) 0 = v :=
     getU64_set_self _ 0 v (by rw [Array.size_replicate]; decide)
   rw [hPres0, hVal0]
-  have hCond : (decide (0 < cMax) && true && or3WitnessChanInfo.valid && true) = true := by decide
+  have hCond : (decide (0 < cMax) && true && or3WitnessChanInfo.valid && true &&
+      ((1 : UInt32) == or3WitnessChanInfo.gen)) = true := by decide
   rw [hCond]
   simp only [↓reduceIte]
   rcases hV with rfl | rfl
@@ -2995,7 +2997,8 @@ private theorem witness_step19_pre (st19 : Or3State)
       (or3WitnessCur (or3WitnessCurVal 19)).curPresent
       (or3WitnessCur (or3WitnessCurVal 19)).curSlotVal
       u19.1.ctrlChans u19.1.activeSetHash).val = witnessKeyA := by
-    have hK := witness_computeStateKey { st19 with disc := u19.1 } 100 hCh19 hIn19 hAsh19 (Or.inl rfl)
+    have hK := witness_computeStateKey { st19 with disc := u19.1 } 100 hCh19 hIn19
+      hUpd19.2.1 hAsh19 (Or.inl rfl)
     have h100Eq : ((100 : UInt64) == 100) = true := rfl
     simpa only [hCur19, h100Eq, ↓reduceIte] using hK
   have hNoPrev : (updatePlannerCosted (Or3Config.forWire or3WitnessWire) na.nodes na.edges
@@ -5300,6 +5303,7 @@ private theorem witness_graph_preStep_sim (st : Or3State) (gs : Or3GraphSnap) (n
     rw [hKeyEq]
     exact witness_computeStateKey { st with disc := upd.1 } (or3WitnessCurVal n) hCh1
       (by rw [hUpd.2.2.2.2.2.2.2.2.2.2.2.2.2.1, hInNext])
+      hUpd.2.1
       (by rw [hUpd.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, hAshNext]) hCurDom
   have hAlloc := findOrAllocNode_sim st.nodes st.edges st.fifo gs hG curNode hCurNDom
     (by rcases hCurNDom with h | h <;> rw [h]
@@ -5553,7 +5557,7 @@ theorem or3_positive_ctrl_backup_overlay_witness :
     pre32.qVals ≠ or3WitnessQMf ∧
     getU8 pre33.state.edges.edgeHasNext 3649 = 2 ∧
     0 < pre33.state.nodes.diagPlanBackups.toNat ∧
-    or3Epsilon.less (getB32 pre33.state.edges.edgeQ0 3649) = true ∧
+    or3EvtEps.less (getB32 pre33.state.edges.edgeQ0 3649) = true ∧
     getB32 pre33.state.nodes.nodeRVar 1824 = Binary32.zero ∧
     pre33.planActive = true ∧
     getB32 pre33.qVals 1 = getB32 pre33.state.edges.edgeQ0 3649 ∧

@@ -307,34 +307,45 @@ structure Rule2Tables where
             ctrlChans, activeSetHash } := disc
       let c0 := getCtrlChan ctrl slot
       let needReset := c0.gen != cGen
-      CostedWith.bind
-        (CostedWith.ite needReset
-          (fun _ =>
-            CostedWith.bind (resetSlotEvtCosted cfg.actCount (slot * cfg.actCount) cGen evtO evtE evtGen)
-              fun evR =>
-                CostedWith.op .discoverUpdate ({ Or3CtrlChan.empty with gen := cGen }, evR))
-          (fun _ => CostedWith.op .discoverUpdate (c0, EvtArrays.mk evtO evtE evtGen)))
-        fun (c1, ev1) =>
+      CostedWith.ite needReset
+        (fun _ =>
+          CostedWith.bind
+            (resetSlotEvtCosted cfg.actCount (slot * cfg.actCount) cGen evtO evtE evtGen)
+            fun evR =>
+              CostedWith.op .discoverUpdate
+                { disc :=
+                    { ctrl := setCtrlChan ctrl slot { Or3CtrlChan.empty with gen := cGen }
+                      evtO := evR.evtO
+                      evtE := evR.evtE
+                      evtGen := evR.evtGen
+                      prevPolicyPi := prevPolicyPi
+                      trTag := trTag, trGen := trGen, trPred := trPred, trLru := trLru
+                      naTag := naTag, naGen := naGen, naPred := naPred, naLru := naLru
+                      ctrlChans := ctrlChans
+                      activeSetHash := activeSetHash }
+                  scratch := { prevPresent := prevPresent', prevTokVal := prevTokVal } })
+        (fun _ =>
+          let ev1 := EvtArrays.mk evtO evtE evtGen
           let changed := vCur != vPrev
           let stayed := if changed then PortableTrig.zero64 else PortableTrig.one64
-          let stayM' := or2AdmitNonneg64 (or2Add64 (or2Mul64 om64 c1.stayM) (or2Mul64 lu64 stayed))
-          let stayS1' := or2AdmitNonneg64 (or2Add64 (or2Mul64 om64 c1.stayS1) lu64)
-          let staySeen' := satIncU64 c1.staySeen
+          let stayM' := or2AdmitNonneg64 (or2Add64 (or2Mul64 om64 c0.stayM) (or2Mul64 lu64 stayed))
+          let stayS1' := or2AdmitNonneg64 (or2Add64 (or2Mul64 om64 c0.stayS1) lu64)
+          let staySeen' := satIncU64 c0.staySeen
           CostedWith.bind
             (CostedWith.ite changed
               (fun _ =>
-                updateSlotEvtCosted cfg.actCount slot pa cGen om64 c1.evalEvt c1.evtL
+                updateSlotEvtCosted cfg.actCount slot pa cGen om64 c0.evalEvt c0.evtL
                   ev1 prevPolicyPi)
               (fun _ =>
                 CostedWith.op .discoverUpdate
                   { evtO := ev1.evtO, evtE := ev1.evtE, evtGen := ev1.evtGen,
-                    evalEvt := c1.evalEvt, evtL := c1.evtL }))
+                    evalEvt := c0.evalEvt, evtL := c0.evtL }))
             fun evOut =>
               let r2 := updateSlotRule2
-                ⟨slot, pa, cGen, vPrev, vCur, stepIdx, changed, lu64, om64⟩ c1
+                ⟨slot, pa, cGen, vPrev, vCur, stepIdx, changed, lu64, om64⟩ c0
                 ⟨trTag, trGen, trPred, trLru, naTag, naGen, naPred, naLru⟩
               let c2 : Or3CtrlChan :=
-                { c1 with
+                { c0 with
                   staySeen := staySeen'
                   stayM := stayM'
                   stayS1 := stayS1'
@@ -357,7 +368,7 @@ structure Rule2Tables where
                       naTag := r2.naTag, naGen := r2.naGen, naPred := r2.naPred, naLru := r2.naLru
                       ctrlChans := ctrlChans
                       activeSetHash := activeSetHash }
-                  scratch := { prevPresent := prevPresent', prevTokVal := prevTokVal } })
+                  scratch := { prevPresent := prevPresent', prevTokVal := prevTokVal } }))
 
 @[expose, noinline] def buildPrevTokScratchCosted (prevToks : Array Or2PrevTok) :
     CostedWith Or3Site PrevTokScratch :=
@@ -398,8 +409,8 @@ structure Rule2Tables where
   let tauCh64 := bonferroniThreshold64 (2 * max 2 nBound)
   let tauSq64 := or2Mul64 tauCh64 tauCh64
   let halfTau64 := or2Mul64 (or2Widen or3ItoKappa) tauCh64
-  let stayHi64 := or2Widen or3ItoKappa
-  let stayLo64 := or2Widen or3Epsilon
+  let stayHi64 := or2Widen or3DetThresh
+  let stayLo64 := or2Widen or3EvtEps
   let { ctrl, evtO, evtE, evtGen, prevPolicyPi,
         trTag, trGen, trPred, trLru, naTag, naGen, naPred, naLru,
         ctrlChans := _, activeSetHash } := disc
@@ -410,8 +421,12 @@ structure Rule2Tables where
       let oc := getChan or2Chans s
       let c := getCtrlChan curCtrl s
       let nextAcc :=
-        if !oc.valid then
+        if !oc.valid || oc.gen == 0 then
           { ctrl := setCtrlChan curCtrl s { c with inState := false }
+            ctrlChans := curList
+            newHash := curHash }
+        else if c.gen != oc.gen then
+          { ctrl := setCtrlChan curCtrl s { Or3CtrlChan.empty with gen := oc.gen }
             ctrlChans := curList
             newHash := curHash }
         else
@@ -456,7 +471,7 @@ structure Rule2Tables where
       let oc := getChan or2Chans s
       let cc := getCtrlChan ctrl s
       let h' :=
-        if s < cMax && getBool curPresent s && oc.valid && cc.inState then
+        if s < cMax && getBool curPresent s && oc.valid && cc.inState && cc.gen == oc.gen then
           h ^^^ stateKeyChanPart oc.chId (getU64 curSlotVal s)
         else h
       CostedWith.op .stateKey h')

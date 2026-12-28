@@ -874,214 +874,216 @@ theorem updateStateChannels_preserves_wf_and_idle (w : Acorn.Wire.WireInterface)
               simp only [hSlotCtrl, ↓reduceDIte]
               exact hUntouched _ hSlotCtrl hPresTrue
             dsimp only
-            rw [or3CostedBind_val, or3CostedBind_val, CostedWith.op_val]
             let slot := (getTok curToks k).slot.toNat
             let cGen := (getChan or2Chans slot).gen
-            have hC1Ev1 :
-                let r1 := (CostedWith.ite ((getCtrlChan d0.ctrl slot).gen != cGen)
-                  (fun _ =>
-                    CostedWith.bind
-                      (resetSlotEvtCosted (Or3Config.forWire w).actCount
-                        (slot * (Or3Config.forWire w).actCount) cGen
-                        d0.evtO d0.evtE d0.evtGen)
-                      fun evR =>
-                        CostedWith.op .discoverUpdate ({ Or3CtrlChan.empty with gen := cGen }, evR))
-                  (fun _ =>
-                    CostedWith.op .discoverUpdate
-                      (getCtrlChan d0.ctrl slot,
-                       EvtArrays.mk d0.evtO d0.evtE d0.evtGen))).val
-                Or3CtrlChan.WellFormed stepIdx r1.1 ∧
-                r1.2.evtO.size = cMax * w.iface.maxActions.word.toNat ∧
-                Or2ArrayAll Nonneg64 r1.2.evtO ∧
-                r1.2.evtE.size = cMax * w.iface.maxActions.word.toNat ∧
-                Or2ArrayAll Nonneg64 r1.2.evtE ∧
-                r1.2.evtGen.size = cMax * w.iface.maxActions.word.toNat := by
-              rw [CostedWith.ite_val]
-              split
-              · rw [or3CostedBind_val, CostedWith.op_val]
-                have hR := resetSlotEvt_preserves (cMax * w.iface.maxActions.word.toNat)
-                  w.iface.maxActions.word.toNat (slot * w.iface.maxActions.word.toNat) cGen
-                  d0.evtO d0.evtE d0.evtGen
-                  hDWf.evtOSize hDWf.evtONonneg hDWf.evtESize hDWf.evtENonneg hDWf.evtGenSize
-                have hEmptyGen : Or3CtrlChan.WellFormed stepIdx { Or3CtrlChan.empty with gen := cGen } :=
-                  ⟨hGenNe, (ctrlChan_empty_wf stepIdx).2.1, (ctrlChan_empty_wf stepIdx).2.2.1,
-                    (ctrlChan_empty_wf stepIdx).2.2.2.1, (ctrlChan_empty_wf stepIdx).2.2.2.2.1,
-                    (ctrlChan_empty_wf stepIdx).2.2.2.2.2.1, (ctrlChan_empty_wf stepIdx).2.2.2.2.2.2.1,
-                    (ctrlChan_empty_wf stepIdx).2.2.2.2.2.2.2.1,
-                    (ctrlChan_empty_wf stepIdx).2.2.2.2.2.2.2.2.1,
-                    (ctrlChan_empty_wf stepIdx).2.2.2.2.2.2.2.2.2.1,
-                    (ctrlChan_empty_wf stepIdx).2.2.2.2.2.2.2.2.2.2.1,
-                    (ctrlChan_empty_wf stepIdx).2.2.2.2.2.2.2.2.2.2.2.1,
-                    (ctrlChan_empty_wf stepIdx).2.2.2.2.2.2.2.2.2.2.2.2.1,
-                    (ctrlChan_empty_wf stepIdx).2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-                    (ctrlChan_empty_wf stepIdx).2.2.2.2.2.2.2.2.2.2.2.2.2.2⟩
-                exact ⟨hEmptyGen, hR.1, hR.2.1, hR.2.2.1, hR.2.2.2.1, hR.2.2.2.2⟩
-              · rw [CostedWith.op_val]
-                exact ⟨hC0Wf, hDWf.evtOSize, hDWf.evtONonneg, hDWf.evtESize, hDWf.evtENonneg,
-                  hDWf.evtGenSize⟩
-            let r1 := (CostedWith.ite ((getCtrlChan d0.ctrl slot).gen != cGen)
-              (fun _ =>
-                CostedWith.bind
-                  (resetSlotEvtCosted (Or3Config.forWire w).actCount
-                    (slot * (Or3Config.forWire w).actCount) cGen
-                    d0.evtO d0.evtE d0.evtGen)
-                  fun evR =>
-                    CostedWith.op .discoverUpdate ({ Or3CtrlChan.empty with gen := cGen }, evR))
-              (fun _ =>
-                CostedWith.op .discoverUpdate
-                  (getCtrlChan d0.ctrl slot,
-                   EvtArrays.mk d0.evtO d0.evtE d0.evtGen))).val
-            have hEvOut :
-                let evOut := (CostedWith.ite ((getTok curToks k).val != getU64 pVal0 slot)
-                  (fun _ =>
-                    updateSlotEvtCosted (Or3Config.forWire w).actCount slot pa cGen
-                      (or2Sub64 PortableTrig.one64 (or2Widen (or2AdmitNonneg32 (Or3Config.forWire w).lambdaU)))
-                      r1.1.evalEvt r1.1.evtL r1.2 d0.prevPolicyPi)
-                  (fun _ =>
-                    CostedWith.op .discoverUpdate
-                      { evtO := r1.2.evtO, evtE := r1.2.evtE, evtGen := r1.2.evtGen,
-                        evalEvt := r1.1.evalEvt, evtL := r1.1.evtL })).val
-                evOut.evtO.size = cMax * w.iface.maxActions.word.toNat ∧
-                Or2ArrayAll Nonneg64 evOut.evtO ∧
-                evOut.evtE.size = cMax * w.iface.maxActions.word.toNat ∧
-                Or2ArrayAll Nonneg64 evOut.evtE ∧
-                evOut.evtGen.size = cMax * w.iface.maxActions.word.toNat ∧
-                (evOut.evalEvt.toNat ≤ stepNext.toNat - 1 ∨ stepNext = or2U64Max) ∧
-                evOut.evtL.Finite := by
-              rw [CostedWith.ite_val]
-              split
-              · exact updateSlotEvt_preserves (cMax * w.iface.maxActions.word.toNat)
-                  w.iface.maxActions.word.toNat slot pa cGen _ stepIdx r1.1.evalEvt r1.1.evtL
-                  r1.2 d0.prevPolicyPi hStep hC1Ev1.1.2.2.2.2.2.1 hC1Ev1.1.2.2.2.2.2.2.1
-                  hC1Ev1.2.1 hC1Ev1.2.2.1 hC1Ev1.2.2.2.1 hC1Ev1.2.2.2.2.1 hC1Ev1.2.2.2.2.2
-              · rw [CostedWith.op_val]
-                have hEvM : r1.1.evalEvt.toNat ≤ stepNext.toNat - 1 ∨ stepNext = or2U64Max :=
-                  (ctrlChan_wf_mono hStepLe hC1Ev1.1).2.2.2.2.2.1
-                exact ⟨hC1Ev1.2.1, hC1Ev1.2.2.1, hC1Ev1.2.2.2.1, hC1Ev1.2.2.2.2.1,
-                  hC1Ev1.2.2.2.2.2, hEvM, hC1Ev1.1.2.2.2.2.2.2.1⟩
-            have hR2 := updateSlotRule2_preserves
-              ⟨slot, pa, cGen, getU64 pVal0 slot, (getTok curToks k).val,
-                stepIdx, (getTok curToks k).val != getU64 pVal0 slot,
-                or2Widen (or2AdmitNonneg32 (Or3Config.forWire w).lambdaU),
-                or2Sub64 PortableTrig.one64 (or2Widen (or2AdmitNonneg32 (Or3Config.forWire w).lambdaU))⟩
-              stepIdx r1.1
-              ⟨d0.trTag, d0.trGen, d0.trPred, d0.trLru,
-                d0.naTag, d0.naGen, d0.naPred, d0.naLru⟩
-              hStep hC1Ev1.1.2.2.2.2.2.2.2.1
-              hDWf.trTagSize hDWf.trGenSize hDWf.trPredSize hDWf.trLruSize
-              hDWf.naTagSize hDWf.naGenSize hDWf.naPredSize hDWf.naLruSize
-            have ⟨hC1Gen, hC1StayB, _, _, hC1Per, _, _, hC1E1B, _, _, _, _, _, hC1Fast, hC1In⟩ := hC1Ev1.1
-            have hC2Wf : Or3CtrlChan.WellFormed stepNext
-                { r1.1 with
-                  staySeen := satIncU64 r1.1.staySeen
-                  stayM := or2AdmitNonneg64 (or2Add64
-                    (or2Mul64 (or2Sub64 PortableTrig.one64 (or2Widen (or2AdmitNonneg32 (Or3Config.forWire w).lambdaU))) r1.1.stayM)
-                    (or2Mul64 (or2Widen (or2AdmitNonneg32 (Or3Config.forWire w).lambdaU))
-                      (if (getTok curToks k).val != getU64 pVal0 slot
-                       then PortableTrig.zero64 else PortableTrig.one64)))
-                  stayS1 := or2AdmitNonneg64 (or2Add64
-                    (or2Mul64 (or2Sub64 PortableTrig.one64 (or2Widen (or2AdmitNonneg32 (Or3Config.forWire w).lambdaU))) r1.1.stayS1)
-                    (or2Widen (or2AdmitNonneg32 (Or3Config.forWire w).lambdaU)))
-                  evalEvt := (CostedWith.ite ((getTok curToks k).val != getU64 pVal0 slot)
-                    (fun _ => updateSlotEvtCosted (Or3Config.forWire w).actCount slot pa cGen
-                      (or2Sub64 PortableTrig.one64 (or2Widen (or2AdmitNonneg32 (Or3Config.forWire w).lambdaU)))
-                      r1.1.evalEvt r1.1.evtL r1.2 d0.prevPolicyPi)
-                    (fun _ => CostedWith.op .discoverUpdate
-                      { evtO := r1.2.evtO, evtE := r1.2.evtE, evtGen := r1.2.evtGen,
-                        evalEvt := r1.1.evalEvt, evtL := r1.1.evtL })).val.evalEvt
-                  evtL := (CostedWith.ite ((getTok curToks k).val != getU64 pVal0 slot)
-                    (fun _ => updateSlotEvtCosted (Or3Config.forWire w).actCount slot pa cGen
-                      (or2Sub64 PortableTrig.one64 (or2Widen (or2AdmitNonneg32 (Or3Config.forWire w).lambdaU)))
-                      r1.1.evalEvt r1.1.evtL r1.2 d0.prevPolicyPi)
-                    (fun _ => CostedWith.op .discoverUpdate
-                      { evtO := r1.2.evtO, evtE := r1.2.evtE, evtGen := r1.2.evtGen,
-                        evalEvt := r1.1.evalEvt, evtL := r1.1.evtL })).val.evtL
-                  eval1 := (updateSlotRule2 ⟨slot, pa, cGen, getU64 pVal0 slot, (getTok curToks k).val,
-                    stepIdx, (getTok curToks k).val != getU64 pVal0 slot,
-                    or2Widen (or2AdmitNonneg32 (Or3Config.forWire w).lambdaU),
-                    or2Sub64 PortableTrig.one64 (or2Widen (or2AdmitNonneg32 (Or3Config.forWire w).lambdaU))⟩ r1.1
-                    ⟨d0.trTag, d0.trGen, d0.trPred, d0.trLru,
-                      d0.naTag, d0.naGen, d0.naPred, d0.naLru⟩).eval1
-                  m1 := (updateSlotRule2 ⟨slot, pa, cGen, getU64 pVal0 slot, (getTok curToks k).val,
-                    stepIdx, (getTok curToks k).val != getU64 pVal0 slot,
-                    or2Widen (or2AdmitNonneg32 (Or3Config.forWire w).lambdaU),
-                    or2Sub64 PortableTrig.one64 (or2Widen (or2AdmitNonneg32 (Or3Config.forWire w).lambdaU))⟩ r1.1
-                    ⟨d0.trTag, d0.trGen, d0.trPred, d0.trLru,
-                      d0.naTag, d0.naGen, d0.naPred, d0.naLru⟩).zs.m
-                  s21 := (updateSlotRule2 ⟨slot, pa, cGen, getU64 pVal0 slot, (getTok curToks k).val,
-                    stepIdx, (getTok curToks k).val != getU64 pVal0 slot,
-                    or2Widen (or2AdmitNonneg32 (Or3Config.forWire w).lambdaU),
-                    or2Sub64 PortableTrig.one64 (or2Widen (or2AdmitNonneg32 (Or3Config.forWire w).lambdaU))⟩ r1.1
-                    ⟨d0.trTag, d0.trGen, d0.trPred, d0.trLru,
-                      d0.naTag, d0.naGen, d0.naPred, d0.naLru⟩).zs.s2
-                  s11 := (updateSlotRule2 ⟨slot, pa, cGen, getU64 pVal0 slot, (getTok curToks k).val,
-                    stepIdx, (getTok curToks k).val != getU64 pVal0 slot,
-                    or2Widen (or2AdmitNonneg32 (Or3Config.forWire w).lambdaU),
-                    or2Sub64 PortableTrig.one64 (or2Widen (or2AdmitNonneg32 (Or3Config.forWire w).lambdaU))⟩ r1.1
-                    ⟨d0.trTag, d0.trGen, d0.trPred, d0.trLru,
-                      d0.naTag, d0.naGen, d0.naPred, d0.naLru⟩).zs.s1
-                  w21 := (updateSlotRule2 ⟨slot, pa, cGen, getU64 pVal0 slot, (getTok curToks k).val,
-                    stepIdx, (getTok curToks k).val != getU64 pVal0 slot,
-                    or2Widen (or2AdmitNonneg32 (Or3Config.forWire w).lambdaU),
-                    or2Sub64 PortableTrig.one64 (or2Widen (or2AdmitNonneg32 (Or3Config.forWire w).lambdaU))⟩ r1.1
-                    ⟨d0.trTag, d0.trGen, d0.trPred, d0.trLru,
-                      d0.naTag, d0.naGen, d0.naPred, d0.naLru⟩).zs.w2
-                  z1 := (updateSlotRule2 ⟨slot, pa, cGen, getU64 pVal0 slot, (getTok curToks k).val,
-                    stepIdx, (getTok curToks k).val != getU64 pVal0 slot,
-                    or2Widen (or2AdmitNonneg32 (Or3Config.forWire w).lambdaU),
-                    or2Sub64 PortableTrig.one64 (or2Widen (or2AdmitNonneg32 (Or3Config.forWire w).lambdaU))⟩ r1.1
-                    ⟨d0.trTag, d0.trGen, d0.trPred, d0.trLru,
-                      d0.naTag, d0.naGen, d0.naPred, d0.naLru⟩).zs.z } := by
-              refine ⟨hC1Gen, satIncU64_bound hStep hC1StayB,
-                or2AdmitNonneg64_nonneg _, or2AdmitNonneg64_nonneg _,
-                (fun hp => Nat.le_trans (hC1Per hp) (satIncU64_le _)),
-                hEvOut.2.2.2.2.2.1, hEvOut.2.2.2.2.2.2,
-                hR2.2.2.2.2.2.2.2.2.1, hR2.2.2.2.2.2.2.2.2.2.1,
-                hR2.2.2.2.2.2.2.2.2.2.2.1, hR2.2.2.2.2.2.2.2.2.2.2.2.1,
-                hR2.2.2.2.2.2.2.2.2.2.2.2.2.1, hR2.2.2.2.2.2.2.2.2.2.2.2.2.2,
-                (fun hf => by
-                  have hGe := hC1Fast hf
-                  unfold updateSlotRule2
-                  dsimp only
-                  split
-                  · exact Nat.le_trans hGe (satIncU64_le _)
-                  · exact hGe),
-                hC1In⟩
-            refine ⟨{
-              ctrlSize := (setCtrlChan_size _ _ _).trans hDWf.ctrlSize
-              ctrlWf := or3ArrayAll_setCtrlChan hDWf.ctrlWf slot hC2Wf
-              evtOSize := hEvOut.1
-              evtONonneg := hEvOut.2.1
-              evtESize := hEvOut.2.2.1
-              evtENonneg := hEvOut.2.2.2.1
-              evtGenSize := hEvOut.2.2.2.2.1
-              prevPolicyPiSize := hDWf.prevPolicyPiSize
-              prevPolicyPiNonneg := hDWf.prevPolicyPiNonneg
-              trTagSize := hR2.1
-              trGenSize := hR2.2.1
-              trPredSize := hR2.2.2.1
-              trLruSize := hR2.2.2.2.1
-              naTagSize := hR2.2.2.2.2.1
-              naGenSize := hR2.2.2.2.2.2.1
-              naPredSize := hR2.2.2.2.2.2.2.1
-              naLruSize := hR2.2.2.2.2.2.2.2.1
-              ctrlChansLe := hDWf.ctrlChansLe
-              ctrlChansValid := hDWf.ctrlChansValid
-              ctrlChansIdle := hDWf.ctrlChansIdle
-              activeHashIdle := hDWf.activeHashIdle },
-              (setBool_size _ _ _).trans hPSz, ?_⟩
-            intro i hi hPi
-            have hNeSlot : i ≠ slot := by
-              intro hEq; subst hEq
-              rw [getBool_setBool_self pPres0 slot false (by omega)] at hPi
-              cases hPi
-            rw [getBool_setBool_ne pPres0 slot i false hNeSlot] at hPi
-            have hOrigSz : i < d0.ctrl.size := by
-              rw [setCtrlChan_size] at hi; exact hi
-            unfold setCtrlChan
-            simp only [hSlotCtrl, ↓reduceDIte]
-            rw [Array.getElem_set_ne hSlotCtrl hOrigSz (Ne.symm hNeSlot)]
-            exact hUntouched i hOrigSz hPi)
+            rw [CostedWith.ite_val]
+            split
+            · rw [or3CostedBind_val, CostedWith.op_val]
+              have hR := resetSlotEvt_preserves (cMax * w.iface.maxActions.word.toNat)
+                w.iface.maxActions.word.toNat (slot * w.iface.maxActions.word.toNat) cGen
+                d0.evtO d0.evtE d0.evtGen
+                hDWf.evtOSize hDWf.evtONonneg hDWf.evtESize hDWf.evtENonneg hDWf.evtGenSize
+              have hEmptyGen : Or3CtrlChan.WellFormed stepNext { Or3CtrlChan.empty with gen := cGen } :=
+                ⟨hGenNe, (ctrlChan_empty_wf stepNext).2.1, (ctrlChan_empty_wf stepNext).2.2.1,
+                  (ctrlChan_empty_wf stepNext).2.2.2.1, (ctrlChan_empty_wf stepNext).2.2.2.2.1,
+                  (ctrlChan_empty_wf stepNext).2.2.2.2.2.1, (ctrlChan_empty_wf stepNext).2.2.2.2.2.2.1,
+                  (ctrlChan_empty_wf stepNext).2.2.2.2.2.2.2.1,
+                  (ctrlChan_empty_wf stepNext).2.2.2.2.2.2.2.2.1,
+                  (ctrlChan_empty_wf stepNext).2.2.2.2.2.2.2.2.2.1,
+                  (ctrlChan_empty_wf stepNext).2.2.2.2.2.2.2.2.2.2.1,
+                  (ctrlChan_empty_wf stepNext).2.2.2.2.2.2.2.2.2.2.2.1,
+                  (ctrlChan_empty_wf stepNext).2.2.2.2.2.2.2.2.2.2.2.2.1,
+                  (ctrlChan_empty_wf stepNext).2.2.2.2.2.2.2.2.2.2.2.2.2.1,
+                  (ctrlChan_empty_wf stepNext).2.2.2.2.2.2.2.2.2.2.2.2.2.2⟩
+              refine ⟨{
+                ctrlSize := (setCtrlChan_size _ _ _).trans hDWf.ctrlSize
+                ctrlWf := or3ArrayAll_setCtrlChan hDWf.ctrlWf slot hEmptyGen
+                evtOSize := hR.1
+                evtONonneg := hR.2.1
+                evtESize := hR.2.2.1
+                evtENonneg := hR.2.2.2.1
+                evtGenSize := hR.2.2.2.2
+                prevPolicyPiSize := hDWf.prevPolicyPiSize
+                prevPolicyPiNonneg := hDWf.prevPolicyPiNonneg
+                trTagSize := hDWf.trTagSize
+                trGenSize := hDWf.trGenSize
+                trPredSize := hDWf.trPredSize
+                trLruSize := hDWf.trLruSize
+                naTagSize := hDWf.naTagSize
+                naGenSize := hDWf.naGenSize
+                naPredSize := hDWf.naPredSize
+                naLruSize := hDWf.naLruSize
+                ctrlChansLe := hDWf.ctrlChansLe
+                ctrlChansValid := hDWf.ctrlChansValid
+                ctrlChansIdle := hDWf.ctrlChansIdle
+                activeHashIdle := hDWf.activeHashIdle },
+                (setBool_size _ _ _).trans hPSz, ?_⟩
+              intro i hi hPi
+              have hNeSlot : i ≠ slot := by
+                intro hEq; subst hEq
+                rw [getBool_setBool_self pPres0 slot false (by omega)] at hPi
+                cases hPi
+              rw [getBool_setBool_ne pPres0 slot i false hNeSlot] at hPi
+              have hOrigSz : i < d0.ctrl.size := by
+                rw [setCtrlChan_size] at hi; exact hi
+              unfold setCtrlChan
+              simp only [hSlotCtrl, ↓reduceDIte]
+              rw [Array.getElem_set_ne hSlotCtrl hOrigSz (Ne.symm hNeSlot)]
+              exact hUntouched i hOrigSz hPi
+            · rw [or3CostedBind_val, CostedWith.op_val]
+              let c0 := getCtrlChan d0.ctrl slot
+              let ev1 := EvtArrays.mk d0.evtO d0.evtE d0.evtGen
+              have hEvOut :
+                  let evOut := (CostedWith.ite ((getTok curToks k).val != getU64 pVal0 slot)
+                    (fun _ =>
+                      updateSlotEvtCosted (Or3Config.forWire w).actCount slot pa cGen
+                        (or2Sub64 PortableTrig.one64 (or2Widen (or2AdmitNonneg32 (Or3Config.forWire w).lambdaU)))
+                        c0.evalEvt c0.evtL ev1 d0.prevPolicyPi)
+                    (fun _ =>
+                      CostedWith.op .discoverUpdate
+                        { evtO := ev1.evtO, evtE := ev1.evtE, evtGen := ev1.evtGen,
+                          evalEvt := c0.evalEvt, evtL := c0.evtL })).val
+                  evOut.evtO.size = cMax * w.iface.maxActions.word.toNat ∧
+                  Or2ArrayAll Nonneg64 evOut.evtO ∧
+                  evOut.evtE.size = cMax * w.iface.maxActions.word.toNat ∧
+                  Or2ArrayAll Nonneg64 evOut.evtE ∧
+                  evOut.evtGen.size = cMax * w.iface.maxActions.word.toNat ∧
+                  (evOut.evalEvt.toNat ≤ stepNext.toNat - 1 ∨ stepNext = or2U64Max) ∧
+                  evOut.evtL.Finite := by
+                rw [CostedWith.ite_val]
+                split
+                · exact updateSlotEvt_preserves (cMax * w.iface.maxActions.word.toNat)
+                    w.iface.maxActions.word.toNat slot pa cGen _ stepIdx c0.evalEvt c0.evtL
+                    ev1 d0.prevPolicyPi hStep hC0Wf.2.2.2.2.2.1 hC0Wf.2.2.2.2.2.2.1
+                    hDWf.evtOSize hDWf.evtONonneg hDWf.evtESize hDWf.evtENonneg hDWf.evtGenSize
+                · rw [CostedWith.op_val]
+                  have hEvM : c0.evalEvt.toNat ≤ stepNext.toNat - 1 ∨ stepNext = or2U64Max :=
+                    (ctrlChan_wf_mono hStepLe hC0Wf).2.2.2.2.2.1
+                  exact ⟨hDWf.evtOSize, hDWf.evtONonneg, hDWf.evtESize, hDWf.evtENonneg,
+                    hDWf.evtGenSize, hEvM, hC0Wf.2.2.2.2.2.2.1⟩
+              have hR2 := updateSlotRule2_preserves
+                ⟨slot, pa, cGen, getU64 pVal0 slot, (getTok curToks k).val,
+                  stepIdx, (getTok curToks k).val != getU64 pVal0 slot,
+                  or2Widen (or2AdmitNonneg32 (Or3Config.forWire w).lambdaU),
+                  or2Sub64 PortableTrig.one64 (or2Widen (or2AdmitNonneg32 (Or3Config.forWire w).lambdaU))⟩
+                stepIdx c0
+                ⟨d0.trTag, d0.trGen, d0.trPred, d0.trLru,
+                  d0.naTag, d0.naGen, d0.naPred, d0.naLru⟩
+                hStep hC0Wf.2.2.2.2.2.2.2.1
+                hDWf.trTagSize hDWf.trGenSize hDWf.trPredSize hDWf.trLruSize
+                hDWf.naTagSize hDWf.naGenSize hDWf.naPredSize hDWf.naLruSize
+              have ⟨hC0Gen, hC0StayB, _, _, hC0Per, _, _, hC0E1B, _, _, _, _, _, hC0Fast, hC0In⟩ := hC0Wf
+              have hC2Wf : Or3CtrlChan.WellFormed stepNext
+                  { c0 with
+                    staySeen := satIncU64 c0.staySeen
+                    stayM := or2AdmitNonneg64 (or2Add64
+                      (or2Mul64 (or2Sub64 PortableTrig.one64 (or2Widen (or2AdmitNonneg32 (Or3Config.forWire w).lambdaU))) c0.stayM)
+                      (or2Mul64 (or2Widen (or2AdmitNonneg32 (Or3Config.forWire w).lambdaU))
+                        (if (getTok curToks k).val != getU64 pVal0 slot
+                         then PortableTrig.zero64 else PortableTrig.one64)))
+                    stayS1 := or2AdmitNonneg64 (or2Add64
+                      (or2Mul64 (or2Sub64 PortableTrig.one64 (or2Widen (or2AdmitNonneg32 (Or3Config.forWire w).lambdaU))) c0.stayS1)
+                      (or2Widen (or2AdmitNonneg32 (Or3Config.forWire w).lambdaU)))
+                    evalEvt := (CostedWith.ite ((getTok curToks k).val != getU64 pVal0 slot)
+                      (fun _ => updateSlotEvtCosted (Or3Config.forWire w).actCount slot pa cGen
+                        (or2Sub64 PortableTrig.one64 (or2Widen (or2AdmitNonneg32 (Or3Config.forWire w).lambdaU)))
+                        c0.evalEvt c0.evtL ev1 d0.prevPolicyPi)
+                      (fun _ => CostedWith.op .discoverUpdate
+                        { evtO := ev1.evtO, evtE := ev1.evtE, evtGen := ev1.evtGen,
+                          evalEvt := c0.evalEvt, evtL := c0.evtL })).val.evalEvt
+                    evtL := (CostedWith.ite ((getTok curToks k).val != getU64 pVal0 slot)
+                      (fun _ => updateSlotEvtCosted (Or3Config.forWire w).actCount slot pa cGen
+                        (or2Sub64 PortableTrig.one64 (or2Widen (or2AdmitNonneg32 (Or3Config.forWire w).lambdaU)))
+                        c0.evalEvt c0.evtL ev1 d0.prevPolicyPi)
+                      (fun _ => CostedWith.op .discoverUpdate
+                        { evtO := ev1.evtO, evtE := ev1.evtE, evtGen := ev1.evtGen,
+                          evalEvt := c0.evalEvt, evtL := c0.evtL })).val.evtL
+                    eval1 := (updateSlotRule2 ⟨slot, pa, cGen, getU64 pVal0 slot, (getTok curToks k).val,
+                      stepIdx, (getTok curToks k).val != getU64 pVal0 slot,
+                      or2Widen (or2AdmitNonneg32 (Or3Config.forWire w).lambdaU),
+                      or2Sub64 PortableTrig.one64 (or2Widen (or2AdmitNonneg32 (Or3Config.forWire w).lambdaU))⟩ c0
+                      ⟨d0.trTag, d0.trGen, d0.trPred, d0.trLru,
+                        d0.naTag, d0.naGen, d0.naPred, d0.naLru⟩).eval1
+                    m1 := (updateSlotRule2 ⟨slot, pa, cGen, getU64 pVal0 slot, (getTok curToks k).val,
+                      stepIdx, (getTok curToks k).val != getU64 pVal0 slot,
+                      or2Widen (or2AdmitNonneg32 (Or3Config.forWire w).lambdaU),
+                      or2Sub64 PortableTrig.one64 (or2Widen (or2AdmitNonneg32 (Or3Config.forWire w).lambdaU))⟩ c0
+                      ⟨d0.trTag, d0.trGen, d0.trPred, d0.trLru,
+                        d0.naTag, d0.naGen, d0.naPred, d0.naLru⟩).zs.m
+                    s21 := (updateSlotRule2 ⟨slot, pa, cGen, getU64 pVal0 slot, (getTok curToks k).val,
+                      stepIdx, (getTok curToks k).val != getU64 pVal0 slot,
+                      or2Widen (or2AdmitNonneg32 (Or3Config.forWire w).lambdaU),
+                      or2Sub64 PortableTrig.one64 (or2Widen (or2AdmitNonneg32 (Or3Config.forWire w).lambdaU))⟩ c0
+                      ⟨d0.trTag, d0.trGen, d0.trPred, d0.trLru,
+                        d0.naTag, d0.naGen, d0.naPred, d0.naLru⟩).zs.s2
+                    s11 := (updateSlotRule2 ⟨slot, pa, cGen, getU64 pVal0 slot, (getTok curToks k).val,
+                      stepIdx, (getTok curToks k).val != getU64 pVal0 slot,
+                      or2Widen (or2AdmitNonneg32 (Or3Config.forWire w).lambdaU),
+                      or2Sub64 PortableTrig.one64 (or2Widen (or2AdmitNonneg32 (Or3Config.forWire w).lambdaU))⟩ c0
+                      ⟨d0.trTag, d0.trGen, d0.trPred, d0.trLru,
+                        d0.naTag, d0.naGen, d0.naPred, d0.naLru⟩).zs.s1
+                    w21 := (updateSlotRule2 ⟨slot, pa, cGen, getU64 pVal0 slot, (getTok curToks k).val,
+                      stepIdx, (getTok curToks k).val != getU64 pVal0 slot,
+                      or2Widen (or2AdmitNonneg32 (Or3Config.forWire w).lambdaU),
+                      or2Sub64 PortableTrig.one64 (or2Widen (or2AdmitNonneg32 (Or3Config.forWire w).lambdaU))⟩ c0
+                      ⟨d0.trTag, d0.trGen, d0.trPred, d0.trLru,
+                        d0.naTag, d0.naGen, d0.naPred, d0.naLru⟩).zs.w2
+                    z1 := (updateSlotRule2 ⟨slot, pa, cGen, getU64 pVal0 slot, (getTok curToks k).val,
+                      stepIdx, (getTok curToks k).val != getU64 pVal0 slot,
+                      or2Widen (or2AdmitNonneg32 (Or3Config.forWire w).lambdaU),
+                      or2Sub64 PortableTrig.one64 (or2Widen (or2AdmitNonneg32 (Or3Config.forWire w).lambdaU))⟩ c0
+                      ⟨d0.trTag, d0.trGen, d0.trPred, d0.trLru,
+                        d0.naTag, d0.naGen, d0.naPred, d0.naLru⟩).zs.z } := by
+                refine ⟨hC0Gen, satIncU64_bound hStep hC0StayB,
+                  or2AdmitNonneg64_nonneg _, or2AdmitNonneg64_nonneg _,
+                  (fun hp => Nat.le_trans (hC0Per hp) (satIncU64_le _)),
+                  hEvOut.2.2.2.2.2.1, hEvOut.2.2.2.2.2.2,
+                  hR2.2.2.2.2.2.2.2.2.1, hR2.2.2.2.2.2.2.2.2.2.1,
+                  hR2.2.2.2.2.2.2.2.2.2.2.1, hR2.2.2.2.2.2.2.2.2.2.2.2.1,
+                  hR2.2.2.2.2.2.2.2.2.2.2.2.2.1, hR2.2.2.2.2.2.2.2.2.2.2.2.2.2,
+                  (fun hf => by
+                    have hGe := hC0Fast hf
+                    unfold updateSlotRule2
+                    dsimp only
+                    split
+                    · exact Nat.le_trans hGe (satIncU64_le _)
+                    · exact hGe),
+                  hC0In⟩
+              refine ⟨{
+                ctrlSize := (setCtrlChan_size _ _ _).trans hDWf.ctrlSize
+                ctrlWf := or3ArrayAll_setCtrlChan hDWf.ctrlWf slot hC2Wf
+                evtOSize := hEvOut.1
+                evtONonneg := hEvOut.2.1
+                evtESize := hEvOut.2.2.1
+                evtENonneg := hEvOut.2.2.2.1
+                evtGenSize := hEvOut.2.2.2.2.1
+                prevPolicyPiSize := hDWf.prevPolicyPiSize
+                prevPolicyPiNonneg := hDWf.prevPolicyPiNonneg
+                trTagSize := hR2.1
+                trGenSize := hR2.2.1
+                trPredSize := hR2.2.2.1
+                trLruSize := hR2.2.2.2.1
+                naTagSize := hR2.2.2.2.2.1
+                naGenSize := hR2.2.2.2.2.2.1
+                naPredSize := hR2.2.2.2.2.2.2.1
+                naLruSize := hR2.2.2.2.2.2.2.2.1
+                ctrlChansLe := hDWf.ctrlChansLe
+                ctrlChansValid := hDWf.ctrlChansValid
+                ctrlChansIdle := hDWf.ctrlChansIdle
+                activeHashIdle := hDWf.activeHashIdle },
+                (setBool_size _ _ _).trans hPSz, ?_⟩
+              intro i hi hPi
+              have hNeSlot : i ≠ slot := by
+                intro hEq; subst hEq
+                rw [getBool_setBool_self pPres0 slot false (by omega)] at hPi
+                cases hPi
+              rw [getBool_setBool_ne pPres0 slot i false hNeSlot] at hPi
+              have hOrigSz : i < d0.ctrl.size := by
+                rw [setCtrlChan_size] at hi; exact hi
+              unfold setCtrlChan
+              simp only [hSlotCtrl, ↓reduceDIte]
+              rw [Array.getElem_set_ne hSlotCtrl hOrigSz (Ne.symm hNeSlot)]
+              exact hUntouched i hOrigSz hPi)
       exact ⟨hInv.1, hInv.2.2⟩
     have hRebuild :
         ∀ (d : Or3DiscoverState), Or3DiscoverWellFormed w stepNext d →
@@ -1096,16 +1098,20 @@ theorem updateStateChannels_preserves_wf_and_idle (w : Acorn.Wire.WireInterface)
       let tauCh64 := bonferroniThreshold64 (2 * max 2 nBound)
       let tauSq64 := or2Mul64 tauCh64 tauCh64
       let halfTau64 := or2Mul64 (or2Widen or3ItoKappa) tauCh64
-      let stayHi64 := or2Widen or3ItoKappa
-      let stayLo64 := or2Widen or3Epsilon
+      let stayHi64 := or2Widen or3DetThresh
+      let stayLo64 := or2Widen or3EvtEps
       have hNBLe : nBound ≤ cMax := Nat.min_le_left _ _
       let rebF : CtrlRebuildAcc → Nat → CostedWith Or3Site CtrlRebuildAcc := fun acc s =>
         let { ctrl := curCtrl, ctrlChans := curList, newHash := curHash } := acc
         let oc := getChan or2Chans s
         let c := getCtrlChan curCtrl s
         let nextAcc :=
-          if !oc.valid then
+          if !oc.valid || oc.gen == 0 then
             { ctrl := setCtrlChan curCtrl s { c with inState := false }
+              ctrlChans := curList
+              newHash := curHash }
+          else if c.gen != oc.gen then
+            { ctrl := setCtrlChan curCtrl s { Or3CtrlChan.empty with gen := oc.gen }
               ctrlChans := curList
               newHash := curHash }
           else
@@ -1139,49 +1145,69 @@ theorem updateStateChannels_preserves_wf_and_idle (w : Acorn.Wire.WireInterface)
                   hC.2.2.2.2.2.2.2.2.2.2.2.2.1, hC.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
                   (fun h => by cases h)⟩,
               Nat.le_succ_of_le hCCLe, hCCV, hCCIdle, hHashIdle⟩
-          · have hC' := updateCtrlChanFlags_wf stepNext (getCtrlChan acc.ctrl k)
-              tauCh64 tauSq64 halfTau64 stayHi64 stayLo64 hC
-            have hKToU16 : k.toUInt16.toNat < cMax := by
-              rw [Nat.toUInt16, UInt16.toNat_ofNat']
-              change k % 65536 < cMax
-              rw [Nat.mod_eq_of_lt (Nat.lt_trans hKLt (by unfold cMax; decide))]
-              exact hKLt
-            have hNotInOfLe : stepNext.toNat ≤ or3MinEvalSeen →
-                (updateCtrlChanFlags (getCtrlChan acc.ctrl k)
-                  tauCh64 tauSq64 halfTau64 stayHi64 stayLo64).inState = false := by
-              intro hLe
-              cases hIn : (updateCtrlChanFlags (getCtrlChan acc.ctrl k)
-                  tauCh64 tauSq64 halfTau64 stayHi64 stayLo64).inState
-              · rfl
-              · exfalso
-                have hMaxVal : or2U64Max.toNat = 2 ^ 64 - 1 := by decide
-                have hM16 : or3MinEvalSeen = 16 := rfl
-                have hNotMax : stepNext ≠ or2U64Max := by
-                  intro heq; rw [heq, hMaxVal] at hLe; omega
-                have ⟨_, hStayB, _, _, hPerC', _, _, hE1B, _, _, _, _, _, hFastC', hInC'⟩ := hC'
-                rcases hInC' hIn with hp | hf
-                · have hGe := hPerC' hp
-                  rcases hStayB with hB | hM
-                  · unfold or3MinEvalSeen minEvalSeen at hGe hLe; omega
-                  · exact hNotMax hM
-                · have hGe := hFastC' hf
-                  rcases hE1B with hB | hM
-                  · unfold or3MinEvalSeen minEvalSeen at hGe hLe; omega
-                  · exact hNotMax hM
-            refine ⟨(setCtrlChan_size _ _ _).trans hCSz,
-              or3ArrayAll_setCtrlChan hCWf k hC', ?_, ?_, ?_, ?_⟩
-            · split
-              · rw [Array.size_push]; omega
-              · dsimp only; omega
-            · split
-              · exact or2ArrayAll_push hCCV hKToU16
-              · exact hCCV
-            · intro hLe
-              simp only [hNotInOfLe hLe, Bool.false_eq_true, ↓reduceIte]
-              exact hCCIdle hLe
-            · intro hLe
-              simp only [hNotInOfLe hLe, Bool.false_eq_true, ↓reduceIte]
-              exact hHashIdle hLe)
+          · rename_i hOcValid
+            simp only [Bool.or_eq_true, Bool.not_eq_true', beq_iff_eq, not_or] at hOcValid
+            have hOcGenNe : (getChan or2Chans k).gen ≠ 0 := hOcValid.2
+            split
+            · have hEmptyGen : Or3CtrlChan.WellFormed stepNext
+                  { Or3CtrlChan.empty with gen := (getChan or2Chans k).gen } :=
+                ⟨hOcGenNe, (ctrlChan_empty_wf stepNext).2.1, (ctrlChan_empty_wf stepNext).2.2.1,
+                  (ctrlChan_empty_wf stepNext).2.2.2.1, (ctrlChan_empty_wf stepNext).2.2.2.2.1,
+                  (ctrlChan_empty_wf stepNext).2.2.2.2.2.1, (ctrlChan_empty_wf stepNext).2.2.2.2.2.2.1,
+                  (ctrlChan_empty_wf stepNext).2.2.2.2.2.2.2.1,
+                  (ctrlChan_empty_wf stepNext).2.2.2.2.2.2.2.2.1,
+                  (ctrlChan_empty_wf stepNext).2.2.2.2.2.2.2.2.2.1,
+                  (ctrlChan_empty_wf stepNext).2.2.2.2.2.2.2.2.2.2.1,
+                  (ctrlChan_empty_wf stepNext).2.2.2.2.2.2.2.2.2.2.2.1,
+                  (ctrlChan_empty_wf stepNext).2.2.2.2.2.2.2.2.2.2.2.2.1,
+                  (ctrlChan_empty_wf stepNext).2.2.2.2.2.2.2.2.2.2.2.2.2.1,
+                  (ctrlChan_empty_wf stepNext).2.2.2.2.2.2.2.2.2.2.2.2.2.2⟩
+              refine ⟨(setCtrlChan_size _ _ _).trans hCSz,
+                or3ArrayAll_setCtrlChan hCWf k hEmptyGen,
+                Nat.le_succ_of_le hCCLe, hCCV, hCCIdle, hHashIdle⟩
+            · have hC' := updateCtrlChanFlags_wf stepNext (getCtrlChan acc.ctrl k)
+                tauCh64 tauSq64 halfTau64 stayHi64 stayLo64 hC
+              have hKToU16 : k.toUInt16.toNat < cMax := by
+                rw [Nat.toUInt16, UInt16.toNat_ofNat']
+                change k % 65536 < cMax
+                rw [Nat.mod_eq_of_lt (Nat.lt_trans hKLt (by unfold cMax; decide))]
+                exact hKLt
+              have hNotInOfLe : stepNext.toNat ≤ or3MinEvalSeen →
+                  (updateCtrlChanFlags (getCtrlChan acc.ctrl k)
+                    tauCh64 tauSq64 halfTau64 stayHi64 stayLo64).inState = false := by
+                intro hLe
+                cases hIn : (updateCtrlChanFlags (getCtrlChan acc.ctrl k)
+                    tauCh64 tauSq64 halfTau64 stayHi64 stayLo64).inState
+                · rfl
+                · exfalso
+                  have hMaxVal : or2U64Max.toNat = 2 ^ 64 - 1 := by decide
+                  have hM16 : or3MinEvalSeen = 16 := rfl
+                  have hNotMax : stepNext ≠ or2U64Max := by
+                    intro heq; rw [heq, hMaxVal] at hLe; omega
+                  have ⟨_, hStayB, _, _, hPerC', _, _, hE1B, _, _, _, _, _, hFastC', hInC'⟩ := hC'
+                  rcases hInC' hIn with hp | hf
+                  · have hGe := hPerC' hp
+                    rcases hStayB with hB | hM
+                    · unfold or3MinEvalSeen minEvalSeen at hGe hLe; omega
+                    · exact hNotMax hM
+                  · have hGe := hFastC' hf
+                    rcases hE1B with hB | hM
+                    · unfold or3MinEvalSeen minEvalSeen at hGe hLe; omega
+                    · exact hNotMax hM
+              refine ⟨(setCtrlChan_size _ _ _).trans hCSz,
+                or3ArrayAll_setCtrlChan hCWf k hC', ?_, ?_, ?_, ?_⟩
+              · split
+                · rw [Array.size_push]; omega
+                · dsimp only; omega
+              · split
+                · exact or2ArrayAll_push hCCV hKToU16
+                · exact hCCV
+              · intro hLe
+                simp only [hNotInOfLe hLe, Bool.false_eq_true, ↓reduceIte]
+                exact hCCIdle hLe
+              · intro hLe
+                simp only [hNotInOfLe hLe, Bool.false_eq_true, ↓reduceIte]
+                exact hHashIdle hLe)
       refine ⟨{ hDW with
           ctrlSize := hInv.1
           ctrlWf := hInv.2.1

@@ -261,31 +261,39 @@ private theorem updateOneStateChan_within (cfg : Or3Config) (or2Chans : Array Or
       · rfl
     refine ⟨?_, Or.inr ⟨?_, ?_⟩⟩
     · rw [CostedWith.ite_val, ite_eq_right hSkipF]
-      simp only [or3CostedBind_val, CostedWith.op_val, setBool_size, hPSz]
+      dsimp only
+      rw [CostedWith.ite_val]
+      split
+      · simp only [or3CostedBind_val, CostedWith.op_val, setBool_size, hPSz]
+      · simp only [or3CostedBind_val, CostedWith.op_val, setBool_size, hPSz]
     · refine CostedWith.ite_within (fun h => absurd h hSkipF) (fun _ => ?_)
+      dsimp only
       unfold updateOneStateChanHitWork
-      apply or3Bind_within_le
-      · apply or3Ite_within
-        · intro _
-          apply or3Bind_within
-          · unfold resetSlotEvtCosted
-            exact or3FoldNat_within _ _ _ κ (κ .discoverUpdate)
-              (fun _ _ => CostedWith.op_within .discoverUpdate _ κ)
-          · exact CostedWith.op_within .discoverUpdate _ κ
-        · intro _
-          exact CostedWith.op_within .discoverUpdate _ κ
-      · apply or3Bind_within
+      refine CostedWith.ite_within (fun _ => ?_) (fun _ => ?_)
+      · apply or3Bind_within_le
+        · unfold resetSlotEvtCosted
+          exact or3FoldNat_within _ _ _ κ (κ .discoverUpdate)
+            (fun _ _ => CostedWith.op_within .discoverUpdate _ κ)
+        · exact CostedWith.op_within .discoverUpdate _ κ
+        · omega
+      · apply or3Bind_within_le
         · apply or3Ite_within
           · intro _
             exact updateSlotEvt_within cfg.actCount _ pa _ _ _ _ _ _ κ
           · intro _
             exact CostedWith.op_within .discoverUpdate _ κ
         · exact CostedWith.op_within .discoverUpdate _ κ
-      · omega
+        · omega
     · rw [CostedWith.ite_val, ite_eq_right hSkipF]
-      simp only [or3CostedBind_val, CostedWith.op_val]
-      exact countTrueRec_setBool_false acc.scratch.prevPresent ct.slot.toNat cMax hSlotLt
-        (by rw [hPSz]; exact hSlotLt) hPresT
+      dsimp only
+      rw [CostedWith.ite_val]
+      split
+      · simp only [or3CostedBind_val, CostedWith.op_val]
+        exact countTrueRec_setBool_false acc.scratch.prevPresent ct.slot.toNat cMax hSlotLt
+          (by rw [hPSz]; exact hSlotLt) hPresT
+      · simp only [or3CostedBind_val, CostedWith.op_val]
+        exact countTrueRec_setBool_false acc.scratch.prevPresent ct.slot.toNat cMax hSlotLt
+          (by rw [hPSz]; exact hSlotLt) hPresT
 
 @[expose] def updateStateChannelsWork (κ : CostsOf Or3Site) (actCount prevLen curLen : Nat) : Nat :=
   2 * Library.replicate.control (κ .visit) cMax +

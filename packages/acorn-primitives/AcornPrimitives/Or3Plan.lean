@@ -804,9 +804,9 @@ structure PlannerRewAcc where
     (fun _ =>
       let eBase := curNode.toNat * cfg.actCount
       CostedWith.bind (computeVPlanMaxCosted cfg edges eBase curScal) fun vPlanMax =>
-        let needExp := !or3Epsilon.less vPlanMax
+        let needExp := !or3EvtEps.less vPlanMax
         let markovReliable :=
-          !or3Epsilon.less (or2AdmitNonneg32 (getB32 nodes.nodeRVar curNode.toNat))
+          !or3EvtEps.less (or2AdmitNonneg32 (getB32 nodes.nodeRVar curNode.toNat))
         CostedWith.bind
           (CostedWith.ite needExp
             (fun _ =>

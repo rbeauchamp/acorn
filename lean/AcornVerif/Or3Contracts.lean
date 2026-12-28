@@ -2795,7 +2795,7 @@ private theorem computeStateKey_val_eq_foldl (or2Chans : Array Or2ChanInfo)
           let oc := getChan or2Chans slot.toNat
           let cc := getCtrlChan ctrl slot.toNat
           if decide (slot.toNat < cMax) && getBool curPresent slot.toNat &&
-              oc.valid && cc.inState then
+              oc.valid && cc.inState && cc.gen == oc.gen then
             stateKeyChanPart oc.chId (getU64 curSlotVal slot.toNat)
           else 0).foldl (· ^^^ ·) ((0x517cc1b727220a95 : UInt64) ^^^ activeSetHash)) := by
   unfold computeStateKeyCosted
@@ -2805,7 +2805,7 @@ private theorem computeStateKey_val_eq_foldl (or2Chans : Array Or2ChanInfo)
     let oc := getChan or2Chans slot.toNat
     let cc := getCtrlChan ctrl slot.toNat
     if decide (slot.toNat < cMax) && getBool curPresent slot.toNat &&
-        oc.valid && cc.inState then
+        oc.valid && cc.inState && cc.gen == oc.gen then
       stateKeyChanPart oc.chId (getU64 curSlotVal slot.toNat)
     else 0
   have hStep : ∀ (rem i : Nat) (acc : UInt64), i + rem = ctrlChans.size →
@@ -2814,7 +2814,8 @@ private theorem computeStateKey_val_eq_foldl (or2Chans : Array Or2ChanInfo)
         let oc := getChan or2Chans slot
         let cc := getCtrlChan ctrl slot
         let next :=
-          if decide (slot < cMax) && getBool curPresent slot && oc.valid && cc.inState then
+          if decide (slot < cMax) && getBool curPresent slot &&
+              oc.valid && cc.inState && cc.gen == oc.gen then
             h ^^^ stateKeyChanPart oc.chId (getU64 curSlotVal slot)
           else h
         CostedWith.op .stateKey next).val =
@@ -2893,27 +2894,31 @@ theorem or3_rule1_relabel64_exact_invariant (f : UInt64 → UInt64)
       rw [h1, h2]
   unfold updateOneStateChanCosted
   dsimp only
-  rw [CostedWith.ite_val, CostedWith.ite_val]
   by_cases hSkip : (decide (cMax ≤ ct.slot.toNat) || decide (cfg.actCount ≤ pa) ||
       !getBool prevPresent ct.slot.toNat || !(getChan or2Chans ct.slot.toNat).valid ||
       (getChan or2Chans ct.slot.toNat).gen == 0) = true
-  · simp only [hSkip, ↓reduceIte, CostedWith.op_val, and_self]
-  · simp only [hSkip, Bool.false_eq_true, ↓reduceIte, or3CostedBind_val, CostedWith.op_val]
-    rw [hMapVal, hChanged]
-    generalize (CostedWith.ite
-      (((getCtrlChan disc.ctrl ct.slot.toNat).gen !=
-        (getChan or2Chans ct.slot.toNat).gen) = true)
-      _ _).val = p1
-    rcases p1 with ⟨c1, ev1⟩
-    dsimp only
-    generalize (CostedWith.ite
-      ((ct.val != getU64 prevTokVal ct.slot.toNat) = true) _ _).val = evOut
-    generalize (updateSlotRule2 _ _ _) = rA
-    generalize (updateSlotRule2 _ _ _) = rB
-    unfold setCtrlChan getCtrlChan
-    by_cases hi : ct.slot.toNat < disc.ctrl.size
-    · simp only [hi, ↓reduceDIte, Array.size_set, Array.getElem_set_self, and_self]
-    · simp only [hi, ↓reduceDIte, and_self]
+  · simp only [CostedWith.ite_val, hSkip, ↓reduceIte, CostedWith.op_val, and_self]
+  · simp only [CostedWith.ite_val, hSkip, Bool.false_eq_true, ↓reduceIte]
+    by_cases hReset : ((getCtrlChan disc.ctrl ct.slot.toNat).gen !=
+        (getChan or2Chans ct.slot.toNat).gen) = true
+    · simp only [hReset, ↓reduceIte, or3CostedBind_val, CostedWith.op_val, and_self]
+    · simp only [hReset, Bool.false_eq_true, ↓reduceIte, or3CostedBind_val, CostedWith.op_val]
+      rw [hMapVal, hChanged]
+      generalize (if (ct.val != getU64 prevTokVal ct.slot.toNat) = true then
+        (updateSlotEvtCosted cfg.actCount ct.slot.toNat pa (getChan or2Chans ct.slot.toNat).gen
+          om64 (getCtrlChan disc.ctrl ct.slot.toNat).evalEvt
+          (getCtrlChan disc.ctrl ct.slot.toNat).evtL
+          (EvtArrays.mk disc.evtO disc.evtE disc.evtGen) disc.prevPolicyPi).val
+        else
+          { evtO := disc.evtO, evtE := disc.evtE, evtGen := disc.evtGen,
+            evalEvt := (getCtrlChan disc.ctrl ct.slot.toNat).evalEvt,
+            evtL := (getCtrlChan disc.ctrl ct.slot.toNat).evtL }) = evOut
+      generalize (updateSlotRule2 _ _ _) = rA
+      generalize (updateSlotRule2 _ _ _) = rB
+      unfold setCtrlChan getCtrlChan
+      by_cases hi : ct.slot.toNat < disc.ctrl.size
+      · simp only [hi, ↓reduceDIte, Array.size_set, Array.getElem_set_self, and_self]
+      · simp only [hi, ↓reduceDIte, and_self]
 
 theorem Or3_relabel64_invariant :
     (∀ v₁ v₂, naCellHash v₁ = naCellHash v₂ → v₁ = v₂) ∧
