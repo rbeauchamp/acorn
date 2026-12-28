@@ -1194,12 +1194,6 @@ structure AllocResetAcc where
           eff := or2Admit32 (or2Add32 eff term) }
     CostedWith.op .readoutUpdate nextAcc
 
-@[expose, noinline] def allocReadoutPass1Costed (cfg : Or2Config) (alloc : Or2AllocTable)
-    (prevFeats : Array Or2ActiveFeat) (pa : Nat) (td : Binary32) :
-    CostedWith Or2Site ReadoutPass1Acc :=
-  allocReadoutPass1FieldsCosted cfg alloc.allocKey alloc.allocOcc alloc.betaAlloc
-    alloc.hAlloc alloc.vAlloc prevFeats pa td
-
 @[expose, noinline] def allocReadoutPass2Costed (betaAlloc : Array Binary32)
     (prevFeats : Array Or2ActiveFeat) (live : Array Or2LiveFeat)
     (entryStride paOff : Nat) (eff : Binary32) :
