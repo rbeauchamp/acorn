@@ -1,0 +1,190 @@
+{
+  "schema_version": 1,
+  "study_id": "v2-4-or2-or3-band2-diagnostic",
+  "protocol_revision": 1,
+  "band": "band2_diagnostic",
+  "status": "pre_registered",
+  "agent_package": "acorn-agent-v2",
+  "subject_packages": [
+    "acorn-agent-v2",
+    "acorn-primitives"
+  ],
+  "evaluated_commit": "94b55fbabd0893fe4b796b640942b5df8d2f7e96",
+  "acceptance_standing": "none",
+  "owner_run_authorization": "refereed",
+  "protocol_file": "docs/studies/v2-4-or2-or3-band2-diagnostic/protocol.md",
+  "seeds_file": "docs/studies/v2-4-or2-or3-band2-diagnostic/seeds.txt",
+  "seed_count": 20,
+  "compute_budget": {
+    "max_band2_core_hours": 160,
+    "max_band2_wall_hours": 24,
+    "max_worker_steady_rss_mib": 512
+  },
+  "planned_run_counts": {
+    "v2_full_runs": 100,
+    "suite_a_uniform_random_runs": 20,
+    "cslu_or2_or3_tcb_parity_smoke_pairs": 5,
+    "cslu_or2_or3_tcb_parity_smoke_steps_per_pair": 1000,
+    "total_full_runs": 120,
+    "live_v0_runs": 0,
+    "full_horizon_cslu_or2_or3_runs": 0
+  },
+  "retired_live_comparators": [
+    {
+      "id": "v0",
+      "reason": "Retired per #657 Horizon 1 after completing the 120-seed 6-study historical archive (85.7% to 89.5% of Cycle 2/3 compute); cited strictly as an unpaired descriptive historical reference"
+    },
+    {
+      "id": "cslu_or2_or3_full_horizon",
+      "reason": "Retired per #659 Lens 3 because AcornVerif.V2.AgentV2Core.v2WireFactory_trace_eq_csluOr2Or3 proves exact bit-for-bit trace equivalence universally; replaced by a 5 x 1,000-step compiler-TCB parity smoke check"
+    },
+    {
+      "id": "suite_b_sampled_chance_arms",
+      "reason": "Retired per #659 Lens 3; B1, B2, B3, and B4 uniform-random and constant-action baselines replaced by exact closed-form / finite-DP / 136-state Markov expectations and non-asymptotic concentration bounds"
+    }
+  ],
+  "comparators": [
+    {
+      "id": "v2",
+      "role": "primary_candidate_subject",
+      "invocation": "wire-agent --agent v2",
+      "factory": "Acorn.V2.Agent.v2WireFactory",
+      "package": "acorn-agent-v2",
+      "experience_using": true,
+      "execution_mode": "full_20_seeds_5_suites"
+    },
+    {
+      "id": "cslu-or2-or3",
+      "role": "compiler_tcb_parity_smoke_check",
+      "invocation": "wire-agent --agent cslu-or2-or3",
+      "factory": "Acorn.Or3.csluOr2Or3Kernel.factory",
+      "package": "acorn-primitives",
+      "experience_using": true,
+      "execution_mode": "smoke_seed00_5_suites_1000_steps"
+    },
+    {
+      "id": "uniform-random-suite-a",
+      "role": "experience_free_random_suite_a_comparator",
+      "invocation": "off-repo-wire-peer --policy uniform-random",
+      "factory": "external",
+      "experience_using": false,
+      "execution_mode": "suite_a_only_20_seeds"
+    },
+    {
+      "id": "analytical-suite-b-chance",
+      "role": "closed_form_and_markov_chance_baselines",
+      "invocation": "analytical (zero live runs)",
+      "factory": "exact_derivation",
+      "experience_using": false,
+      "execution_mode": "zero_runs_exact_expectation_and_concentration_bounds"
+    }
+  ],
+  "suites": [
+    {
+      "id": "A-gridworld-repeated-visits",
+      "group": "Suite A",
+      "world_owner": "in-repo AcornWorlds (driven via off-repo wire-host bridge)",
+      "wire_interface": "Acorn.Host.gridWireInterface",
+      "adapter": "Acorn.Host.gridAdapterWithReward",
+      "max_steps_per_seed": 136000,
+      "probed_targets": [
+        "OR-2 (#18) & OR-3 (#15) integration in v2.4-or2-or3 (#688/#689): honest empirical measurement of unconfounded spatial reach transfer (reach_I) over 377-token GridWorld streams vs. live Suite A uniform-random (deterministic constant-action reach_I = 0)",
+        "compiled latency, steady RSS, and 1,000-step seed-00 compiler-TCB parity smoke check against standalone cslu-or2-or3"
+      ]
+    },
+    {
+      "id": "B1-drifting-contextual-bandit",
+      "group": "Suite B",
+      "world_owner": "off-repo pure Lean 4 diagnostic wire-host driver",
+      "wire_interface": {
+        "max_actions": 8,
+        "max_tokens": 8,
+        "max_scalars": 4,
+        "signal_count": 0
+      },
+      "steps_per_seed": 100000,
+      "probed_targets": [
+        "OR-4 (#19 / #464) non-regression of composed v2.4-or2-or3 (rho_plast >= 0.70, tau_half < 3,500) after integrating OR-2 feature allocation and OR-3 planning vs. exact Bernoulli(13/80) closed-form chance baseline and Hoeffding upper bound",
+        "1,000-step seed-00 compiler-TCB parity smoke check against standalone cslu-or2-or3"
+      ]
+    },
+    {
+      "id": "B2-delayed-cue-pomdp",
+      "group": "Suite B",
+      "world_owner": "off-repo pure Lean 4 diagnostic wire-host driver",
+      "wire_interface": {
+        "max_actions": 4,
+        "max_tokens": 6,
+        "max_scalars": 4,
+        "signal_count": 0
+      },
+      "steps_per_seed": 200000,
+      "probed_targets": [
+        "OR-1 (#17 / #464) non-regression of composed v2.4-or2-or3 (acc_J >= 0.60, acc_J(12) >= 0.55, rho_plast >= 0.70) after integrating OR-2 and OR-3 vs. exact finite-DP/Hoeffding chance baselines and unpaired historical references",
+        "universal off-repo Lean 4 proof b2Percept_zero_cue_leakage (pos >= 1) plus fail-closed wire emitter guard and 1,000-step seed-00 compiler-TCB parity smoke check"
+      ]
+    },
+    {
+      "id": "B3-nonstationary-corridor-options",
+      "group": "Suite B",
+      "world_owner": "off-repo pure Lean 4 diagnostic wire-host driver",
+      "wire_interface": {
+        "max_actions": 6,
+        "max_tokens": 12,
+        "max_scalars": 4,
+        "signal_count": 0
+      },
+      "steps_per_seed": 500000,
+      "probed_targets": [
+        "OR-2 (#18) & OR-3 (#15) primary clearance test: whether composed v2.4-or2-or3 clears FALSIFIED-MULTI-STEP-CONTROL on shifting 4-room landmark navigation (W >= 15 and bootstrap 95% CI > 0 vs. exact 136-state D2 Markov uniform-random rates, Poisson-martingale Azuma-Hoeffding bound, and deterministic constant-action 0.0; tau_half < 17,500; rho_plast >= 0.70)",
+        "post-#689 compiled latency (<= 50 ms/step), steady RSS stability over 500,000 steps, and 1,000-step seed-00 compiler-TCB parity smoke check"
+      ]
+    },
+    {
+      "id": "B4-capacity-revisiting-world",
+      "group": "Suite B",
+      "world_owner": "off-repo pure Lean 4 diagnostic wire-host driver",
+      "wire_interface": {
+        "max_actions": 8,
+        "max_tokens": 16,
+        "max_scalars": 4,
+        "signal_count": 0
+      },
+      "steps_per_seed": 1000000,
+      "probed_targets": [
+        "OR-4 (#19 / #464) & B4 million-step non-regression of composed v2.4-or2-or3 (Visit 3 clearance, rho_plast >= 0.70, tau_half < 3,500) vs. exact 2-state Markov 1/72 rate, Poisson-martingale Azuma-Hoeffding bounds, and deterministic constant-action 0.0",
+        "million-step post-#689 compiled latency (<= 50 ms/step), flat RSS (RSS_100 / RSS_25 <= 2.0, steady RSS < 512 MiB per worker), and 1,000-step seed-00 compiler-TCB parity smoke check"
+      ]
+    }
+  ],
+  "post_run_causal_autopsy": {
+    "tool": "rbeauchamp/hard-to-vary",
+    "mode": "EMPIRICAL",
+    "required": true,
+    "location": "strictly_outside_acorn_repository",
+    "acceptance_standing": "none",
+    "pre_bundled_under_adr_0009": true,
+    "max_runs": 120,
+    "max_batches": 2,
+    "max_cpu_hours": 16,
+    "seed_disjointness": "fresh_sha256_disjoint_from_all_tracked_studies_seeds",
+    "stream_allowlist": "adr_0009_decision_5_closed_positive_list",
+    "tracking_issue": "rbeauchamp/acorn#15",
+    "cross_linked_issues": [
+      "rbeauchamp/acorn#18",
+      "rbeauchamp/acorn#464"
+    ],
+    "provenance_rule": "adr_0011_three_class_taxonomy",
+    "no_parameter_promotion_rule": "adr_0009_decision_3"
+  },
+  "stage2_isolation": {
+    "driver_location": "strictly_outside_acorn_repository",
+    "in_repo_test_harnesses": false,
+    "tests_as_evidence_policy": "forbid",
+    "arc_agi_3_included": false,
+    "microduck_included": false,
+    "blind_stage2_worlds_included": false,
+    "hyperparameter_tuning_allowed": false,
+    "negative_results_published_verbatim": true
+  }
+}
