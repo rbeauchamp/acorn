@@ -1,10 +1,10 @@
 name: PR title
 # Runs automatically on pull request title/body updates and when started by hand.
 # A pull request's title becomes the squash commit header on main and must match
-# Conventional Commits (.no-mistakes.yaml sets no other title format). On pull
+# Conventional Commits (.vandv.yaml sets no other title format). On pull
 # request events, the body lint also rejects pre-CI placeholder claims and
 # ambiguous owner/coordinator attribution in narrative prose outside the
-# generated no-mistakes PR appendix before Referee review.
+# generated vandv PR appendix before Referee review.
 on:
   pull_request:
     types: [opened, edited, reopened, synchronize]
@@ -137,6 +137,7 @@ jobs:
               fence_char = ""
               fence_len = 0
               in_appendix = 0
+              appendix_tag = ""
               appendix_ver = ""
               failed = 0
             }
@@ -146,8 +147,9 @@ jobs:
               trimmed = line
               sub(/[ \t]*$/, "", trimmed)
               if (in_appendix) {
-                if (trimmed == "<!-- /no-mistakes-pr-appendix:" appendix_ver " -->") {
+                if (trimmed == "<!-- /" appendix_tag ":" appendix_ver " -->") {
                   in_appendix = 0
+                  appendix_tag = ""
                   appendix_ver = ""
                 }
                 next
@@ -171,10 +173,13 @@ jobs:
                 }
                 next
               }
-              if (trimmed ~ /^<!-- no-mistakes-pr-appendix:v[0-9]+([ \t].*)?-->$/ &&
+              if (trimmed ~ /^<!-- (vandv-appendix|no-mistakes-pr-appendix):v[0-9]+([ \t].*)?-->$/ &&
                   index(trimmed, "-->") == length(trimmed) - 2) {
-                ver = trimmed
-                sub(/^<!-- no-mistakes-pr-appendix:/, "", ver)
+                rest_marker = trimmed
+                sub(/^<!-- /, "", rest_marker)
+                colon = index(rest_marker, ":")
+                appendix_tag = substr(rest_marker, 1, colon - 1)
+                ver = substr(rest_marker, colon + 1)
                 sub(/([ \t].*|-->)$/, "", ver)
                 in_appendix = 1
                 appendix_ver = ver

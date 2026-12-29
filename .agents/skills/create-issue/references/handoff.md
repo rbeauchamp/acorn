@@ -49,7 +49,7 @@ and the evidence that will satisfy each acceptance criterion. Define completion
 through the applicable delivery path, including the
 [review protocol](../../../../docs/review-protocol.md), which decides
 when the work is complete and which review it gets, local
-`./scripts/verify.sh`, the merge gate `./scripts/gate.sh` that the no-mistakes
+`./scripts/verify.sh`, the merge gate `./scripts/gate.sh` that the vandv
 pipeline runs on the exact proposed head, signed commits and protected merge
 when implementation is included. Preserve the current AGENTS.md hard
 360-second verification deadline and full admission coverage. Issue creation
