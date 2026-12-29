@@ -2057,4 +2057,605 @@ theorem csluOr2Or3Step_preserves_wf (w : Acorn.Wire.WireInterface)
     exact { hPost with cfgEq := hCfg }
   exact hCslu3Wf
 
+@[expose] def Or3DiscCoreEq (d1 d2 : Or3DiscoverState) : Prop :=
+  d1.ctrl = d2.ctrl ∧
+  d1.evtO = d2.evtO ∧
+  d1.evtE = d2.evtE ∧
+  d1.evtGen = d2.evtGen ∧
+  d1.prevPolicyPi = d2.prevPolicyPi ∧
+  d1.trTag = d2.trTag ∧
+  d1.trGen = d2.trGen ∧
+  d1.trPred = d2.trPred ∧
+  d1.trLru = d2.trLru ∧
+  d1.naTag = d2.naTag ∧
+  d1.naGen = d2.naGen ∧
+  d1.naPred = d2.naPred ∧
+  d1.naLru = d2.naLru ∧
+  d1.ctrlChans = d2.ctrlChans ∧
+  d1.activeSetHash = d2.activeSetHash
+
+@[expose] def rebuildCtrlChansV24 (or2Chans : Array Or2ChanInfo) (or2NChans : UInt16)
+    (ctrl : Array Or3CtrlChan) (activeSetHash : UInt64) :
+    Array Or3CtrlChan × Array UInt16 × UInt64 × Bool :=
+  let nBound := min cMax or2NChans.toNat
+  let tauCh64 := bonferroniThreshold64 (2 * max 2 nBound)
+  let tauSq64 := or2Mul64 tauCh64 tauCh64
+  let halfTau64 := or2Mul64 (or2Widen or3ItoKappa) tauCh64
+  let stayHi64 := or2Widen or3DetThresh
+  let stayLo64 := or2Widen or3EvtEps
+  let res := foldNat nBound (ctrl, Array.mkEmpty nBound, (0 : UInt64)) fun acc s =>
+    let (curCtrl, curList, curHash) := acc
+    let oc := getChan or2Chans s
+    let c := getCtrlChan curCtrl s
+    if !oc.valid || oc.gen == 0 then
+      (setCtrlChan curCtrl s { c with inState := false }, curList, curHash)
+    else if c.gen != oc.gen then
+      (setCtrlChan curCtrl s { Or3CtrlChan.empty with gen := oc.gen }, curList, curHash)
+    else
+      let c' := updateCtrlChanFlags c tauCh64 tauSq64 halfTau64 stayHi64 stayLo64
+      let list' := if c'.inState then curList.push s.toUInt16 else curList
+      let hash' := if c'.inState then curHash ^^^ ctrlChanHashPart oc.chId else curHash
+      (setCtrlChan curCtrl s c', list', hash')
+  (res.1, res.2.1, res.2.2, res.2.2 != activeSetHash)
+
+private theorem ite_false_eq_true.{u} {α : Sort u} (a b : α) :
+    (if false = true then a else b) = b := by
+  simp
+
+private theorem ite_true_eq_true.{u} {α : Sort u} (a b : α) :
+    (if true = true then a else b) = a := by
+  simp
+
+private theorem costed_ite_false {S α : Type} (t f : Unit → CostedWith S α) :
+    (CostedWith.ite (false = true) t f).val = (f ()).val := by
+  rw [CostedWith.ite_val, ite_false_eq_true]
+
+private theorem costed_ite_true {S α : Type} (t f : Unit → CostedWith S α) :
+    (CostedWith.ite (true = true) t f).val = (t ()).val := by
+  rw [CostedWith.ite_val, ite_true_eq_true]
+
+private theorem or3FoldNatRec_stage0_rebuild_eq
+    (actCount : Nat) (or2Chans : Array Or2ChanInfo)
+    (tauCh64 tauSq64 halfTau64 stayHi64 stayLo64 tauSqScaled64 : Binary64) :
+    ∀ (rem i : Nat) (acc : CtrlRebuildAcc)
+      (vAcc : Array Or3CtrlChan × Array UInt16 × UInt64),
+      acc.ctrl = vAcc.1 →
+      acc.ctrlChans = vAcc.2.1 →
+      acc.newHash = vAcc.2.2 →
+      let res :=
+        (or3FoldNatRecCosted rem i acc fun acc s =>
+          let { ctrl := curCtrl, ctrlChans := curList, newHash := curHash, aut := curAut } := acc
+          let oc := getChan or2Chans s
+          let c := getCtrlChan curCtrl s
+          CostedWith.ite (!oc.valid || oc.gen == 0)
+            (fun _ =>
+              CostedWith.op .ctrlRebuild
+                { ctrl := setCtrlChan curCtrl s { c with inState := false }
+                  ctrlChans := curList
+                  newHash := curHash
+                  aut := curAut })
+            (fun _ =>
+              CostedWith.ite (c.gen != oc.gen)
+                (fun _ =>
+                  CostedWith.bind (resetAutSlotCosted actCount s oc.gen curAut) fun autR =>
+                    CostedWith.op .ctrlRebuild
+                      { ctrl := setCtrlChan curCtrl s { Or3CtrlChan.empty with gen := oc.gen }
+                        ctrlChans := curList
+                        newHash := curHash
+                        aut := autR })
+                (fun _ =>
+                  let c' := updateCtrlChanFlags c tauCh64 tauSq64 halfTau64 stayHi64 stayLo64
+                  let ctrl' := setCtrlChan curCtrl s c'
+                  CostedWith.ite false
+                    (fun _ =>
+                      let { autChg := chg, autPTries := pt, autQRev := qr,
+                            autRTries := rt, autAdm := adm, autGen := gen } := curAut
+                      let aBase := s * actCount
+                      CostedWith.bind
+                        (CostedWith.ite c'.inState
+                          (fun _ => evalAutChanCosted actCount aBase autNEffMax tauSqScaled64 chg pt qr rt adm)
+                          (fun _ => clearAutAdmSlotCosted actCount aBase adm))
+                        fun autEval =>
+                          let (adm', autActive) := autEval
+                          let inGraph := c'.inState && autActive
+                          let list' := if inGraph then curList.push s.toUInt16 else curList
+                          let hash' := if inGraph then curHash ^^^ ctrlChanHashPart oc.chId else curHash
+                          CostedWith.op .ctrlRebuild
+                            { ctrl := ctrl'
+                              ctrlChans := list'
+                              newHash := hash'
+                              aut := ⟨chg, pt, qr, rt, adm', gen⟩ })
+                    (fun _ =>
+                      let list' := if c'.inState then curList.push s.toUInt16 else curList
+                      let hash' := if c'.inState then curHash ^^^ ctrlChanHashPart oc.chId else curHash
+                      CostedWith.op .ctrlRebuild
+                        { ctrl := ctrl'
+                          ctrlChans := list'
+                          newHash := hash'
+                          aut := curAut })))).val
+      let vRes :=
+        foldNatRec rem i vAcc fun acc s =>
+          let (curCtrl, curList, curHash) := acc
+          let oc := getChan or2Chans s
+          let c := getCtrlChan curCtrl s
+          if !oc.valid || oc.gen == 0 then
+            (setCtrlChan curCtrl s { c with inState := false }, curList, curHash)
+          else if c.gen != oc.gen then
+            (setCtrlChan curCtrl s { Or3CtrlChan.empty with gen := oc.gen }, curList, curHash)
+          else
+            let c' := updateCtrlChanFlags c tauCh64 tauSq64 halfTau64 stayHi64 stayLo64
+            let list' := if c'.inState then curList.push s.toUInt16 else curList
+            let hash' := if c'.inState then curHash ^^^ ctrlChanHashPart oc.chId else curHash
+            (setCtrlChan curCtrl s c', list', hash')
+      res.ctrl = vRes.1 ∧ res.ctrlChans = vRes.2.1 ∧ res.newHash = vRes.2.2
+  | 0, _, _, _, h1, h2, h3 => by
+    unfold or3FoldNatRecCosted foldNatRec
+    rw [CostedWith.op_val]
+    exact ⟨h1, h2, h3⟩
+  | rem + 1, i, acc, vAcc, h1, h2, h3 => by
+    unfold or3FoldNatRecCosted foldNatRec
+    rw [CostedWith.charge_val, or3CostedBind_val]
+    rcases acc with ⟨curCtrl, curList, curHash, curAut⟩
+    rcases vAcc with ⟨vCtrl, vList, vHash⟩
+    dsimp only at h1 h2 h3 ⊢
+    subst h1; subst h2; subst h3
+    rw [CostedWith.ite_val]
+    cases hInv : (!((getChan or2Chans i).valid) || ((getChan or2Chans i).gen == 0))
+    · rw [ite_false_eq_true, ite_false_eq_true, CostedWith.ite_val]
+      cases hGen : ((getCtrlChan curCtrl i).gen != (getChan or2Chans i).gen)
+      · rw [ite_false_eq_true, ite_false_eq_true, CostedWith.ite_val,
+            ite_false_eq_true, CostedWith.op_val]
+        exact or3FoldNatRec_stage0_rebuild_eq actCount or2Chans
+          tauCh64 tauSq64 halfTau64 stayHi64 stayLo64 tauSqScaled64 rem (i + 1) _ _ rfl rfl rfl
+      · rw [ite_true_eq_true, ite_true_eq_true, or3CostedBind_val, CostedWith.op_val]
+        exact or3FoldNatRec_stage0_rebuild_eq actCount or2Chans
+          tauCh64 tauSq64 halfTau64 stayHi64 stayLo64 tauSqScaled64 rem (i + 1) _ _ rfl rfl rfl
+    · rw [ite_true_eq_true, ite_true_eq_true, CostedWith.op_val]
+      exact or3FoldNatRec_stage0_rebuild_eq actCount or2Chans
+        tauCh64 tauSq64 halfTau64 stayHi64 stayLo64 tauSqScaled64 rem (i + 1) _ _ rfl rfl rfl
+
+theorem rebuildCtrlChans_stage0_exact_nonregression (actCount : Nat)
+    (or2Chans : Array Or2ChanInfo) (or2NChans : UInt16) (disc : Or3DiscoverState)
+    (hStage0 : disc.everOverflowed = false) :
+    let rb := (rebuildCtrlChansCosted actCount or2Chans or2NChans disc).val
+    let v24 := rebuildCtrlChansV24 or2Chans or2NChans disc.ctrl disc.activeSetHash
+    rb.1.ctrl = v24.1 ∧
+    rb.1.ctrlChans = v24.2.1 ∧
+    rb.1.activeSetHash = v24.2.2.1 ∧
+    rb.2 = v24.2.2.2 ∧
+    rb.1.everOverflowed = false ∧
+    rb.1.evtO = disc.evtO ∧
+    rb.1.evtE = disc.evtE ∧
+    rb.1.evtGen = disc.evtGen ∧
+    rb.1.prevPolicyPi = disc.prevPolicyPi ∧
+    rb.1.trTag = disc.trTag ∧
+    rb.1.trGen = disc.trGen ∧
+    rb.1.trPred = disc.trPred ∧
+    rb.1.trLru = disc.trLru ∧
+    rb.1.naTag = disc.naTag ∧
+    rb.1.naGen = disc.naGen ∧
+    rb.1.naPred = disc.naPred ∧
+    rb.1.naLru = disc.naLru := by
+  dsimp only
+  unfold rebuildCtrlChansCosted rebuildCtrlChansV24
+  rw [or3CostedBind_val, CostedWith.op_val]
+  rcases disc with ⟨ctrl, evtO, evtE, evtGen, prevPolicyPi,
+    trTag, trGen, trPred, trLru, naTag, naGen, naPred, naLru,
+    ctrlChans, activeSetHash, everOverflowed,
+    autChg, autPTries, autQRev, autRTries, autAdm, autGen⟩
+  dsimp only at hStage0 ⊢
+  subst hStage0
+  unfold or3FoldNatCosted foldNat
+  have hEq := or3FoldNatRec_stage0_rebuild_eq actCount or2Chans
+    (bonferroniThreshold64 (2 * max 2 (min cMax or2NChans.toNat)))
+    (or2Mul64 (bonferroniThreshold64 (2 * max 2 (min cMax or2NChans.toNat)))
+      (bonferroniThreshold64 (2 * max 2 (min cMax or2NChans.toNat))))
+    (or2Mul64 (or2Widen or3ItoKappa) (bonferroniThreshold64 (2 * max 2 (min cMax or2NChans.toNat))))
+    (or2Widen or3DetThresh) (or2Widen or3EvtEps)
+    (or2Mul64 (or2Mul64 (bonferroniThreshold64 (2 * max 2 (min cMax or2NChans.toNat)))
+      (bonferroniThreshold64 (2 * max 2 (min cMax or2NChans.toNat)))) autScale30)
+    (min cMax or2NChans.toNat) 0
+    ⟨ctrl, Array.mkEmpty (min cMax or2NChans.toNat), 0,
+      ⟨autChg, autPTries, autQRev, autRTries, autAdm, autGen⟩⟩
+    (ctrl, Array.mkEmpty (min cMax or2NChans.toNat), 0)
+    rfl rfl rfl
+  refine ⟨hEq.1, hEq.2.1, hEq.2.2, ?_, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+  rw [hEq.2.2]
+
+private theorem updateOneStateChan_core_indep (cfg : Or3Config) (or2Chans : Array Or2ChanInfo)
+    (stepIdx : UInt64) (pa : Nat) (lu64 om64 : Binary64)
+    (d1 d2 : Or3DiscoverState) (sc : PrevTokScratch) (ct : Or2PrevTok)
+    (hCore : Or3DiscCoreEq d1 d2) :
+    let r1 := (updateOneStateChanCosted cfg or2Chans stepIdx pa lu64 om64 ⟨d1, sc⟩ ct).val
+    let r2 := (updateOneStateChanCosted cfg or2Chans stepIdx pa lu64 om64 ⟨d2, sc⟩ ct).val
+    Or3DiscCoreEq r1.disc r2.disc ∧
+    r1.scratch = r2.scratch ∧
+    r1.disc.everOverflowed = d1.everOverflowed ∧
+    r2.disc.everOverflowed = d2.everOverflowed := by
+  rcases d1 with ⟨ctrl1, eo1, ee1, eg1, pi1, tt1, tg1, tp1, tl1, nt1, ng1, np1, nl1, cc1, ah1,
+    ov1, ac1, apt1, aqr1, art1, aa1, ag1⟩
+  rcases d2 with ⟨ctrl2, eo2, ee2, eg2, pi2, tt2, tg2, tp2, tl2, nt2, ng2, np2, nl2, cc2, ah2,
+    ov2, ac2, apt2, aqr2, art2, aa2, ag2⟩
+  rcases hCore with ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+  unfold updateOneStateChanCosted
+  dsimp only
+  cases hSkip : (decide (cMax ≤ ct.slot.toNat) || decide (cfg.actCount ≤ pa) ||
+      !getBool sc.prevPresent ct.slot.toNat || !(getChan or2Chans ct.slot.toNat).valid ||
+      (getChan or2Chans ct.slot.toNat).gen == 0)
+  · rw [costed_ite_false, costed_ite_false]
+    cases hRst : ((getCtrlChan ctrl1 ct.slot.toNat).gen != (getChan or2Chans ct.slot.toNat).gen)
+    · rw [costed_ite_false, costed_ite_false,
+          or3CostedBind_val, or3CostedBind_val, CostedWith.op_val,
+          or3CostedBind_val, or3CostedBind_val, CostedWith.op_val]
+      exact ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩,
+        rfl, rfl, rfl⟩
+    · rw [costed_ite_true, costed_ite_true,
+          or3CostedBind_val, or3CostedBind_val, CostedWith.op_val,
+          or3CostedBind_val, or3CostedBind_val, CostedWith.op_val]
+      exact ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩,
+        rfl, rfl, rfl⟩
+  · rw [costed_ite_true, costed_ite_true, CostedWith.op_val, CostedWith.op_val]
+    exact ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩,
+      rfl, rfl, rfl⟩
+
+private theorem updateStateChannels_loop_indep (cfg : Or3Config) (or2Chans : Array Or2ChanInfo)
+    (curToks : Array Or2PrevTok) (stepIdx : UInt64) (pa : Nat) (lu64 om64 : Binary64) :
+    ∀ (rem i : Nat) (a1 a2 : StateChanLoopAcc),
+      Or3DiscCoreEq a1.disc a2.disc →
+      a1.scratch = a2.scratch →
+      let r1 := (or3FoldNatRecCosted rem i a1 fun acc k =>
+        updateOneStateChanCosted cfg or2Chans stepIdx pa lu64 om64 acc (getTok curToks k)).val
+      let r2 := (or3FoldNatRecCosted rem i a2 fun acc k =>
+        updateOneStateChanCosted cfg or2Chans stepIdx pa lu64 om64 acc (getTok curToks k)).val
+      Or3DiscCoreEq r1.disc r2.disc ∧
+      r1.scratch = r2.scratch ∧
+      r1.disc.everOverflowed = a1.disc.everOverflowed ∧
+      r2.disc.everOverflowed = a2.disc.everOverflowed
+  | 0, _, _, _, hCore, hSc => by
+    unfold or3FoldNatRecCosted
+    rw [CostedWith.op_val, CostedWith.op_val]
+    exact ⟨hCore, hSc, rfl, rfl⟩
+  | rem + 1, i, a1, a2, hCore, hSc => by
+    unfold or3FoldNatRecCosted
+    rw [CostedWith.charge_val, CostedWith.charge_val, or3CostedBind_val, or3CostedBind_val]
+    rcases a1 with ⟨d1, sc1⟩
+    rcases a2 with ⟨d2, sc2⟩
+    dsimp only at hCore hSc ⊢
+    subst hSc
+    have hStep := updateOneStateChan_core_indep cfg or2Chans stepIdx pa lu64 om64 d1 d2 sc1
+      (getTok curToks i) hCore
+    have hRec := updateStateChannels_loop_indep cfg or2Chans curToks stepIdx pa lu64 om64
+      rem (i + 1) _ _ hStep.1 hStep.2.1
+    exact ⟨hRec.1, hRec.2.1, hRec.2.2.1.trans hStep.2.2.1, hRec.2.2.2.trans hStep.2.2.2⟩
+
+theorem updateStateChannels_stage0_exact_nonregression (cfg : Or3Config)
+    (or2Chans : Array Or2ChanInfo) (or2NChans : UInt16)
+    (prevToks curToks : Array Or2PrevTok) (stepIdx : UInt64) (pa : Nat)
+    (d1 d2 : Or3DiscoverState)
+    (hCore : Or3DiscCoreEq d1 d2)
+    (hS1 : d1.everOverflowed = false) (hS2 : d2.everOverflowed = false) :
+    let u1 := (updateStateChannelsCosted cfg or2Chans or2NChans prevToks curToks stepIdx pa d1).val
+    let u2 := (updateStateChannelsCosted cfg or2Chans or2NChans prevToks curToks stepIdx pa d2).val
+    Or3DiscCoreEq u1.1 u2.1 ∧
+    u1.2 = u2.2 ∧
+    u1.1.everOverflowed = false ∧
+    u2.1.everOverflowed = false := by
+  dsimp only
+  unfold updateStateChannelsCosted
+  rw [CostedWith.ite_val, CostedWith.ite_val]
+  split
+  · rw [CostedWith.op_val, CostedWith.op_val]
+    exact ⟨hCore, rfl, hS1, hS2⟩
+  · simp only [or3CostedBind_val]
+    unfold or3FoldNatCosted
+    have hLoop := updateStateChannels_loop_indep cfg or2Chans curToks stepIdx pa
+      (or2Widen (or2AdmitNonneg32 cfg.lambdaU))
+      (or2Sub64 PortableTrig.one64 (or2Widen (or2AdmitNonneg32 cfg.lambdaU)))
+      curToks.size 0 ⟨d1, (buildPrevTokScratchCosted prevToks).val⟩
+      ⟨d2, (buildPrevTokScratchCosted prevToks).val⟩ hCore rfl
+    have hOv1 : (or3FoldNatRecCosted curToks.size 0
+      (StateChanLoopAcc.mk d1 (buildPrevTokScratchCosted prevToks).val) fun acc k =>
+        updateOneStateChanCosted cfg or2Chans stepIdx pa
+          (or2Widen (or2AdmitNonneg32 cfg.lambdaU))
+          (or2Sub64 PortableTrig.one64 (or2Widen (or2AdmitNonneg32 cfg.lambdaU)))
+          acc (getTok curToks k)).val.disc.everOverflowed = false :=
+      hLoop.2.2.1.trans hS1
+    have hOv2 : (or3FoldNatRecCosted curToks.size 0
+      (StateChanLoopAcc.mk d2 (buildPrevTokScratchCosted prevToks).val) fun acc k =>
+        updateOneStateChanCosted cfg or2Chans stepIdx pa
+          (or2Widen (or2AdmitNonneg32 cfg.lambdaU))
+          (or2Sub64 PortableTrig.one64 (or2Widen (or2AdmitNonneg32 cfg.lambdaU)))
+          acc (getTok curToks k)).val.disc.everOverflowed = false :=
+      hLoop.2.2.2.trans hS2
+    have hRb1 := rebuildCtrlChans_stage0_exact_nonregression cfg.actCount or2Chans or2NChans _ hOv1
+    have hRb2 := rebuildCtrlChans_stage0_exact_nonregression cfg.actCount or2Chans or2NChans _ hOv2
+    have hV24Eq :
+        rebuildCtrlChansV24 or2Chans or2NChans
+          (or3FoldNatRecCosted curToks.size 0
+            (StateChanLoopAcc.mk d1 (buildPrevTokScratchCosted prevToks).val) fun acc k =>
+              updateOneStateChanCosted cfg or2Chans stepIdx pa
+                (or2Widen (or2AdmitNonneg32 cfg.lambdaU))
+                (or2Sub64 PortableTrig.one64 (or2Widen (or2AdmitNonneg32 cfg.lambdaU)))
+                acc (getTok curToks k)).val.disc.ctrl
+          (or3FoldNatRecCosted curToks.size 0
+            (StateChanLoopAcc.mk d1 (buildPrevTokScratchCosted prevToks).val) fun acc k =>
+              updateOneStateChanCosted cfg or2Chans stepIdx pa
+                (or2Widen (or2AdmitNonneg32 cfg.lambdaU))
+                (or2Sub64 PortableTrig.one64 (or2Widen (or2AdmitNonneg32 cfg.lambdaU)))
+                acc (getTok curToks k)).val.disc.activeSetHash =
+        rebuildCtrlChansV24 or2Chans or2NChans
+          (or3FoldNatRecCosted curToks.size 0
+            (StateChanLoopAcc.mk d2 (buildPrevTokScratchCosted prevToks).val) fun acc k =>
+              updateOneStateChanCosted cfg or2Chans stepIdx pa
+                (or2Widen (or2AdmitNonneg32 cfg.lambdaU))
+                (or2Sub64 PortableTrig.one64 (or2Widen (or2AdmitNonneg32 cfg.lambdaU)))
+                acc (getTok curToks k)).val.disc.ctrl
+          (or3FoldNatRecCosted curToks.size 0
+            (StateChanLoopAcc.mk d2 (buildPrevTokScratchCosted prevToks).val) fun acc k =>
+              updateOneStateChanCosted cfg or2Chans stepIdx pa
+                (or2Widen (or2AdmitNonneg32 cfg.lambdaU))
+                (or2Sub64 PortableTrig.one64 (or2Widen (or2AdmitNonneg32 cfg.lambdaU)))
+                acc (getTok curToks k)).val.disc.activeSetHash := by
+      rw [hLoop.1.1, hLoop.1.2.2.2.2.2.2.2.2.2.2.2.2.2.2]
+    refine ⟨⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩, ?_,
+      hRb1.2.2.2.2.1, hRb2.2.2.2.2.1⟩
+    · rw [hRb1.1, hRb2.1, hV24Eq]
+    · rw [hRb1.2.2.2.2.2.1, hRb2.2.2.2.2.2.1, hLoop.1.2.1]
+    · rw [hRb1.2.2.2.2.2.2.1, hRb2.2.2.2.2.2.2.1, hLoop.1.2.2.1]
+    · rw [hRb1.2.2.2.2.2.2.2.1, hRb2.2.2.2.2.2.2.2.1, hLoop.1.2.2.2.1]
+    · rw [hRb1.2.2.2.2.2.2.2.2.1, hRb2.2.2.2.2.2.2.2.2.1, hLoop.1.2.2.2.2.1]
+    · rw [hRb1.2.2.2.2.2.2.2.2.2.1, hRb2.2.2.2.2.2.2.2.2.2.1, hLoop.1.2.2.2.2.2.1]
+    · rw [hRb1.2.2.2.2.2.2.2.2.2.2.1, hRb2.2.2.2.2.2.2.2.2.2.2.1, hLoop.1.2.2.2.2.2.2.1]
+    · rw [hRb1.2.2.2.2.2.2.2.2.2.2.2.1, hRb2.2.2.2.2.2.2.2.2.2.2.2.1, hLoop.1.2.2.2.2.2.2.2.1]
+    · rw [hRb1.2.2.2.2.2.2.2.2.2.2.2.2.1, hRb2.2.2.2.2.2.2.2.2.2.2.2.2.1, hLoop.1.2.2.2.2.2.2.2.2.1]
+    · rw [hRb1.2.2.2.2.2.2.2.2.2.2.2.2.2.1, hRb2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, hLoop.1.2.2.2.2.2.2.2.2.2.1]
+    · rw [hRb1.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, hRb2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, hLoop.1.2.2.2.2.2.2.2.2.2.2.1]
+    · rw [hRb1.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, hRb2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, hLoop.1.2.2.2.2.2.2.2.2.2.2.2.1]
+    · rw [hRb1.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2, hRb2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2, hLoop.1.2.2.2.2.2.2.2.2.2.2.2.2.1]
+    · rw [hRb1.2.1, hRb2.2.1, hV24Eq]
+    · rw [hRb1.2.2.1, hRb2.2.2.1, hV24Eq]
+    · rw [hRb1.2.2.2.1, hRb2.2.2.2.1, hV24Eq]
+
+theorem stage0_exact_nonregression (cfg : Or3Config) (st1 st2 : Or3State)
+    (chan : Or2ChanBank) (prevToks : Array Or2PrevTok) (cur : Or2StepCache)
+    (hasPrev : Bool) (pa : Nat) (rewNorm : Binary32) (qMf : Array Binary32)
+    (hCore : Or3DiscCoreEq st1.disc st2.disc)
+    (hNodes : st1.nodes = st2.nodes) (hEdges : st1.edges = st2.edges) (hFifo : st1.fifo = st2.fifo)
+    (hS1 : st1.disc.everOverflowed = false) (hS2 : st2.disc.everOverflowed = false) :
+    let p1 := (or3PrePlanCosted cfg st1 chan prevToks cur hasPrev pa rewNorm qMf).val
+    let p2 := (or3PrePlanCosted cfg st2 chan prevToks cur hasPrev pa rewNorm qMf).val
+    p1.qVals = p2.qVals ∧
+    p1.planActive = p2.planActive ∧
+    p1.curNode = p2.curNode ∧
+    p1.state.nodes = p2.state.nodes ∧
+    p1.state.edges = p2.state.edges ∧
+    p1.state.fifo = p2.state.fifo ∧
+    Or3DiscCoreEq p1.state.disc p2.state.disc ∧
+    p1.state.disc.everOverflowed = p2.state.disc.everOverflowed ∧
+    (p1.state.nodes.diagNodeEvictions = 0 →
+      (∀ zKey,
+        let s1 := (CostedWith.ite (hasPrev && st1.fifo.stepIdx != 0)
+          (fun _ =>
+            CostedWith.bind
+              (updateStateChannelsCosted cfg chan.chans chan.nChans prevToks cur.curToks
+                st1.fifo.stepIdx pa st1.disc)
+              fun (disc1, hashChanged) =>
+                CostedWith.ite hashChanged
+                  (fun _ =>
+                    CostedWith.bind (resetGraphCosted cfg st1.nodes st1.edges st1.fifo) fun rst =>
+                      CostedWith.op .scalarOp (Or3State.mk disc1 rst.nodes rst.edges rst.fifo))
+                  (fun _ => CostedWith.op .scalarOp (Or3State.mk disc1 st1.nodes st1.edges st1.fifo)))
+          (fun _ => CostedWith.op .scalarOp st1)).val
+        (findOrAllocNodeCosted cfg s1.nodes s1.edges s1.fifo.stepIdx zKey).val.nodes.diagNodeEvictions = 0) →
+      p1.state.disc.everOverflowed = false) := by
+  rcases st1 with ⟨d1, n1, e1, f1⟩
+  rcases st2 with ⟨d2, n2, e2, f2⟩
+  dsimp only at hCore hNodes hEdges hFifo hS1 hS2 ⊢
+  subst hNodes; subst hEdges; subst hFifo
+  unfold or3PrePlanCosted
+  simp only [or3CostedBind_val]
+  let mkSt1 := fun (d : Or3DiscoverState) =>
+    (CostedWith.ite (hasPrev && f1.stepIdx != 0)
+      (fun _ =>
+        CostedWith.bind
+          (updateStateChannelsCosted cfg chan.chans chan.nChans prevToks cur.curToks f1.stepIdx pa d)
+          fun (disc1, hashChanged) =>
+            CostedWith.ite hashChanged
+              (fun _ =>
+                CostedWith.bind (resetGraphCosted cfg n1 e1 f1) fun rst =>
+                  CostedWith.op .scalarOp (Or3State.mk disc1 rst.nodes rst.edges rst.fifo))
+              (fun _ => CostedWith.op .scalarOp (Or3State.mk disc1 n1 e1 f1)))
+      (fun _ => CostedWith.op .scalarOp (Or3State.mk d n1 e1 f1))).val
+  have hSt1 : Or3DiscCoreEq (mkSt1 d1).disc (mkSt1 d2).disc ∧
+      (mkSt1 d1).nodes = (mkSt1 d2).nodes ∧
+      (mkSt1 d1).edges = (mkSt1 d2).edges ∧
+      (mkSt1 d1).fifo = (mkSt1 d2).fifo ∧
+      (mkSt1 d1).disc.everOverflowed = false ∧
+      (mkSt1 d2).disc.everOverflowed = false := by
+    dsimp only [mkSt1]
+    rw [CostedWith.ite_val, CostedWith.ite_val]
+    split
+    · rw [or3CostedBind_val, or3CostedBind_val, CostedWith.ite_val, CostedWith.ite_val]
+      have hUpd := updateStateChannels_stage0_exact_nonregression cfg chan.chans chan.nChans
+        prevToks cur.curToks f1.stepIdx pa d1 d2 hCore hS1 hS2
+      rw [hUpd.2.1]
+      split
+      · rw [or3CostedBind_val, or3CostedBind_val, CostedWith.op_val, CostedWith.op_val]
+        exact ⟨hUpd.1, rfl, rfl, rfl, hUpd.2.2.1, hUpd.2.2.2⟩
+      · rw [CostedWith.op_val, CostedWith.op_val]
+        exact ⟨hUpd.1, rfl, rfl, rfl, hUpd.2.2.1, hUpd.2.2.2⟩
+    · rw [CostedWith.op_val, CostedWith.op_val]
+      exact ⟨hCore, rfl, rfl, rfl, hS1, hS2⟩
+  change
+    let s1 := mkSt1 d1
+    let s2 := mkSt1 d2
+    let p1 := (CostedWith.ite s1.disc.ctrlChans.isEmpty
+      (fun _ => CostedWith.op .scalarOp (Or3PrePlanOut.mk s1 qMf false 0))
+      (fun _ =>
+        CostedWith.bind
+          (computeStateKeyCosted chan.chans s1.disc.ctrl cur.curPresent cur.curSlotVal
+            s1.disc.ctrlChans s1.disc.activeSetHash)
+          fun zKey =>
+            CostedWith.bind (findOrAllocNodeCosted cfg s1.nodes s1.edges s1.fifo.stepIdx zKey) fun na =>
+              let d1' :=
+                if !s1.disc.everOverflowed && na.nodes.diagNodeEvictions != 0 then
+                  { s1.disc with everOverflowed := true }
+                else s1.disc
+              CostedWith.bind
+                (CostedWith.ite (hasPrev && f1.stepIdx != 0)
+                  (fun _ =>
+                    CostedWith.bind (updatePlannerCosted cfg na.nodes na.edges s1.fifo na.node rewNorm)
+                      fun pl =>
+                        CostedWith.ite pl.wasReset
+                          (fun _ =>
+                            CostedWith.bind
+                              (findOrAllocNodeCosted cfg pl.nodes pl.edges pl.fifo.stepIdx zKey)
+                              fun na2 =>
+                                let d2' :=
+                                  if !d1'.everOverflowed && na2.nodes.diagNodeEvictions != 0 then
+                                    { d1' with everOverflowed := true }
+                                  else d1'
+                                CostedWith.op .scalarOp
+                                  (Or3State.mk d2' na2.nodes na2.edges pl.fifo, na2.node))
+                          (fun _ =>
+                            CostedWith.op .scalarOp
+                              (Or3State.mk d1' pl.nodes pl.edges pl.fifo, na.node)))
+                  (fun _ =>
+                    CostedWith.op .scalarOp (Or3State.mk d1' na.nodes na.edges s1.fifo, na.node)))
+                fun (st2, curNode) =>
+                  CostedWith.bind
+                    (overlayPlanAndExpCosted cfg st2.nodes st2.edges st2.fifo.stepIdx curNode
+                      cur.curScal qMf)
+                    fun qOut => CostedWith.op .overlay (Or3PrePlanOut.mk st2 qOut true curNode))).val
+    let p2 := (CostedWith.ite s2.disc.ctrlChans.isEmpty
+      (fun _ => CostedWith.op .scalarOp (Or3PrePlanOut.mk s2 qMf false 0))
+      (fun _ =>
+        CostedWith.bind
+          (computeStateKeyCosted chan.chans s2.disc.ctrl cur.curPresent cur.curSlotVal
+            s2.disc.ctrlChans s2.disc.activeSetHash)
+          fun zKey =>
+            CostedWith.bind (findOrAllocNodeCosted cfg s2.nodes s2.edges s2.fifo.stepIdx zKey) fun na =>
+              let d1' :=
+                if !s2.disc.everOverflowed && na.nodes.diagNodeEvictions != 0 then
+                  { s2.disc with everOverflowed := true }
+                else s2.disc
+              CostedWith.bind
+                (CostedWith.ite (hasPrev && f1.stepIdx != 0)
+                  (fun _ =>
+                    CostedWith.bind (updatePlannerCosted cfg na.nodes na.edges s2.fifo na.node rewNorm)
+                      fun pl =>
+                        CostedWith.ite pl.wasReset
+                          (fun _ =>
+                            CostedWith.bind
+                              (findOrAllocNodeCosted cfg pl.nodes pl.edges pl.fifo.stepIdx zKey)
+                              fun na2 =>
+                                let d2' :=
+                                  if !d1'.everOverflowed && na2.nodes.diagNodeEvictions != 0 then
+                                    { d1' with everOverflowed := true }
+                                  else d1'
+                                CostedWith.op .scalarOp
+                                  (Or3State.mk d2' na2.nodes na2.edges pl.fifo, na2.node))
+                          (fun _ =>
+                            CostedWith.op .scalarOp
+                              (Or3State.mk d1' pl.nodes pl.edges pl.fifo, na.node)))
+                  (fun _ =>
+                    CostedWith.op .scalarOp (Or3State.mk d1' na.nodes na.edges s2.fifo, na.node)))
+                fun (st2, curNode) =>
+                  CostedWith.bind
+                    (overlayPlanAndExpCosted cfg st2.nodes st2.edges st2.fifo.stepIdx curNode
+                      cur.curScal qMf)
+                    fun qOut => CostedWith.op .overlay (Or3PrePlanOut.mk st2 qOut true curNode))).val
+    p1.qVals = p2.qVals ∧ p1.planActive = p2.planActive ∧ p1.curNode = p2.curNode ∧
+    p1.state.nodes = p2.state.nodes ∧ p1.state.edges = p2.state.edges ∧
+    p1.state.fifo = p2.state.fifo ∧ Or3DiscCoreEq p1.state.disc p2.state.disc ∧
+    p1.state.disc.everOverflowed = p2.state.disc.everOverflowed ∧
+    (p1.state.nodes.diagNodeEvictions = 0 →
+      (∀ zKey,
+        (findOrAllocNodeCosted cfg s1.nodes s1.edges s1.fifo.stepIdx zKey).val.nodes.diagNodeEvictions = 0) →
+      p1.state.disc.everOverflowed = false)
+  dsimp only
+  have hCCEq : (mkSt1 d1).disc.ctrlChans = (mkSt1 d2).disc.ctrlChans :=
+    hSt1.1.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+  have hCtrlEq : (mkSt1 d1).disc.ctrl = (mkSt1 d2).disc.ctrl := hSt1.1.1
+  have hHashEq : (mkSt1 d1).disc.activeSetHash = (mkSt1 d2).disc.activeSetHash :=
+    hSt1.1.2.2.2.2.2.2.2.2.2.2.2.2.2.2
+  rw [CostedWith.ite_val, CostedWith.ite_val, ← hCCEq]
+  split
+  · rw [CostedWith.op_val, CostedWith.op_val]
+    exact ⟨rfl, rfl, rfl, hSt1.2.1, hSt1.2.2.1, hSt1.2.2.2.1, hSt1.1,
+      hSt1.2.2.2.2.1.trans hSt1.2.2.2.2.2.symm, fun _ _ => hSt1.2.2.2.2.1⟩
+  · rw [or3CostedBind_val, or3CostedBind_val, or3CostedBind_val, or3CostedBind_val,
+        or3CostedBind_val, or3CostedBind_val, or3CostedBind_val, or3CostedBind_val,
+        CostedWith.op_val, CostedWith.op_val]
+    rw [← hCtrlEq, ← hHashEq, ← hSt1.2.1, ← hSt1.2.2.1, ← hSt1.2.2.2.1,
+      hSt1.2.2.2.2.1, hSt1.2.2.2.2.2]
+    have hCoreOvf :
+        Or3DiscCoreEq
+          { (mkSt1 d1).disc with everOverflowed := true }
+          { (mkSt1 d2).disc with
+            ctrl := (mkSt1 d1).disc.ctrl
+            ctrlChans := (mkSt1 d1).disc.ctrlChans
+            activeSetHash := (mkSt1 d1).disc.activeSetHash
+            everOverflowed := true } :=
+      ⟨rfl, hSt1.1.2.1, hSt1.1.2.2.1, hSt1.1.2.2.2.1, hSt1.1.2.2.2.2.1,
+       hSt1.1.2.2.2.2.2.1, hSt1.1.2.2.2.2.2.2.1, hSt1.1.2.2.2.2.2.2.2.1,
+       hSt1.1.2.2.2.2.2.2.2.2.1, hSt1.1.2.2.2.2.2.2.2.2.2.1,
+       hSt1.1.2.2.2.2.2.2.2.2.2.2.1, hSt1.1.2.2.2.2.2.2.2.2.2.2.2.1,
+       hSt1.1.2.2.2.2.2.2.2.2.2.2.2.2.1, rfl, rfl⟩
+    let zKey := (computeStateKeyCosted chan.chans (mkSt1 d1).disc.ctrl cur.curPresent
+      cur.curSlotVal (mkSt1 d1).disc.ctrlChans (mkSt1 d1).disc.activeSetHash).val
+    let na := (findOrAllocNodeCosted cfg (mkSt1 d1).nodes (mkSt1 d1).edges
+      (mkSt1 d1).fifo.stepIdx zKey).val
+    cases hEv1 : (na.nodes.diagNodeEvictions != 0)
+    · rw [Bool.not_false, Bool.true_and, ite_false_eq_true, ite_false_eq_true]
+      cases hDoPrev : (hasPrev && f1.stepIdx != 0)
+      · rw [costed_ite_false, costed_ite_false, CostedWith.op_val, CostedWith.op_val]
+        exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, hSt1.1,
+          hSt1.2.2.2.2.1.trans hSt1.2.2.2.2.2.symm, fun _ _ => hSt1.2.2.2.2.1⟩
+      · rw [costed_ite_true, costed_ite_true, or3CostedBind_val, or3CostedBind_val]
+        let pl := (updatePlannerCosted cfg na.nodes na.edges (mkSt1 d1).fifo na.node rewNorm).val
+        cases hRst : pl.wasReset
+        · rw [costed_ite_false, costed_ite_false, CostedWith.op_val, CostedWith.op_val]
+          exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, hSt1.1,
+            hSt1.2.2.2.2.1.trans hSt1.2.2.2.2.2.symm, fun _ _ => hSt1.2.2.2.2.1⟩
+        · rw [costed_ite_true, costed_ite_true, or3CostedBind_val, or3CostedBind_val,
+            CostedWith.op_val, CostedWith.op_val, hSt1.2.2.2.2.1, hSt1.2.2.2.2.2]
+          let na2 := (findOrAllocNodeCosted cfg pl.nodes pl.edges pl.fifo.stepIdx zKey).val
+          cases hEv2 : (na2.nodes.diagNodeEvictions != 0)
+          · rw [Bool.not_false, Bool.true_and, ite_false_eq_true, ite_false_eq_true]
+            exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, hSt1.1,
+              hSt1.2.2.2.2.1.trans hSt1.2.2.2.2.2.symm, fun _ _ => hSt1.2.2.2.2.1⟩
+          · rw [Bool.not_false, Bool.true_and, ite_true_eq_true, ite_true_eq_true]
+            refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, ?_, rfl, fun hFinEv _ => ?_⟩
+            · exact hSt1.1
+            · have hFalse : (na2.nodes.diagNodeEvictions != 0) = false := by
+                rw [hFinEv]; rfl
+              rw [hFalse] at hEv2
+              cases hEv2
+    · rw [Bool.not_false, Bool.true_and, ite_true_eq_true, ite_true_eq_true]
+      cases hDoPrev : (hasPrev && f1.stepIdx != 0)
+      · rw [costed_ite_false, costed_ite_false, CostedWith.op_val, CostedWith.op_val]
+        refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, hCoreOvf, rfl, fun _ hNoEv => ?_⟩
+        have hFalse : (na.nodes.diagNodeEvictions != 0) = false := by
+          rw [hNoEv zKey]; rfl
+        rw [hFalse] at hEv1
+        cases hEv1
+      · rw [costed_ite_true, costed_ite_true, or3CostedBind_val, or3CostedBind_val]
+        let pl := (updatePlannerCosted cfg na.nodes na.edges (mkSt1 d1).fifo na.node rewNorm).val
+        cases hRst : pl.wasReset
+        · rw [costed_ite_false, costed_ite_false, CostedWith.op_val, CostedWith.op_val]
+          refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, hCoreOvf, rfl, fun _ hNoEv => ?_⟩
+          have hFalse : (na.nodes.diagNodeEvictions != 0) = false := by
+            rw [hNoEv zKey]; rfl
+          rw [hFalse] at hEv1
+          cases hEv1
+        · rw [costed_ite_true, costed_ite_true, or3CostedBind_val, or3CostedBind_val,
+            CostedWith.op_val, CostedWith.op_val]
+          rw [Bool.not_true, Bool.false_and, ite_false_eq_true, ite_false_eq_true]
+          refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, hCoreOvf, rfl, fun _ hNoEv => ?_⟩
+          have hFalse : (na.nodes.diagNodeEvictions != 0) = false := by
+            rw [hNoEv zKey]; rfl
+          rw [hFalse] at hEv1
+          cases hEv1
+
 end Acorn.Or3

@@ -1347,19 +1347,27 @@ theorem or3PrePlan_pending_recovery (w : WireInterface) (st : Or3State)
     have hNa := scanNodeWays_hit_of_findOrAllocNode cfg st1.nodes st1.edges st1.fifo.stepIdx zKey
       hSt1.1 hSt1.2.1 hNS hSetsPos
     dsimp only at hNa
+    set d1' := latchOverflowDisc st1.disc na.nodes.diagNodeEvictions
+    have hD1'Core : d1'.ctrl = st1.disc.ctrl ∧ d1'.ctrlChans = st1.disc.ctrlChans ∧
+        d1'.activeSetHash = st1.disc.activeSetHash := by
+      dsimp only [d1']; unfold latchOverflowDisc; split <;> exact ⟨rfl, rfl, rfl⟩
     set pair := (CostedWith.ite doPrev
       (fun _ => CostedWith.bind (updatePlannerCosted cfg na.nodes na.edges st1.fifo na.node rewNorm)
         fun pl =>
           CostedWith.ite pl.wasReset
             (fun _ => CostedWith.bind
               (findOrAllocNodeCosted cfg pl.nodes pl.edges pl.fifo.stepIdx zKey) fun na2 =>
+                let d2 := latchOverflowDisc d1' na2.nodes.diagNodeEvictions
                 CostedWith.op .scalarOp
-                  (Or3State.mk st1.disc na2.nodes na2.edges pl.fifo, na2.node))
+                  (Or3State.mk d2 na2.nodes na2.edges pl.fifo, na2.node))
             (fun _ => CostedWith.op .scalarOp
-              (Or3State.mk st1.disc pl.nodes pl.edges pl.fifo, na.node)))
+              (Or3State.mk d1' pl.nodes pl.edges pl.fifo, na.node)))
       (fun _ => CostedWith.op .scalarOp
-        (Or3State.mk st1.disc na.nodes na.edges st1.fifo, na.node))).val
-    have hPair : pair.1.disc = st1.disc ∧ pair.1.fifo.stepIdx = st.fifo.stepIdx ∧
+        (Or3State.mk d1' na.nodes na.edges st1.fifo, na.node))).val
+    have hPair :
+        (pair.1.disc.ctrl = st1.disc.ctrl ∧ pair.1.disc.ctrlChans = st1.disc.ctrlChans ∧
+         pair.1.disc.activeSetHash = st1.disc.activeSetHash) ∧
+        pair.1.fifo.stepIdx = st.fifo.stepIdx ∧
         (setBase + (scanNodeWays pair.1.nodes setBase zKey).hitWay).toUInt16 = pair.2 := by
       dsimp only [pair]
       rw [CostedWith.ite_val]
@@ -1373,20 +1381,27 @@ theorem or3PrePlan_pending_recovery (w : WireInterface) (st : Or3State)
         · simp only [Bool.false_eq_true, ↓reduceIte, CostedWith.op_val]
           have hKeys := hPl.2.1 hRst
           have hCongr := scanNodeWays_congr_keys setBase zKey hKeys.1 hKeys.2.1 hKeys.2.2
-          refine ⟨trivial, hPl.1.trans hSt1.2.2, ?_⟩
+          refine ⟨hD1'Core, hPl.1.trans hSt1.2.2, ?_⟩
           rw [hCongr.2 (hCongr.1.trans hNa.2.2.1), hNa.2.2.2]
         · simp only [↓reduceIte, costedBind_val, CostedWith.op_val]
           have hSz := hPl.2.2 hRst
           have hNa2 := scanNodeWays_hit_of_findOrAllocNode cfg pl.nodes pl.edges
             pl.fifo.stepIdx zKey hSz.1 hSz.2 hNS hSetsPos
           dsimp only at hNa2
-          exact ⟨trivial, hPl.1.trans hSt1.2.2, hNa2.2.2.2⟩
+          let na2 := (findOrAllocNodeCosted cfg pl.nodes pl.edges pl.fifo.stepIdx zKey).val
+          have hD2Core :
+              (latchOverflowDisc d1' na2.nodes.diagNodeEvictions).ctrl = st1.disc.ctrl ∧
+              (latchOverflowDisc d1' na2.nodes.diagNodeEvictions).ctrlChans = st1.disc.ctrlChans ∧
+              (latchOverflowDisc d1' na2.nodes.diagNodeEvictions).activeSetHash =
+                st1.disc.activeSetHash := by
+            unfold latchOverflowDisc; split <;> exact hD1'Core
+          exact ⟨hD2Core, hPl.1.trans hSt1.2.2, hNa2.2.2.2⟩
       · rw [CostedWith.op_val]
-        exact ⟨rfl, hSt1.2.2, hNa.2.2.2⟩
-    have hEmpPair : pair.1.disc.ctrlChans.isEmpty = false := by rw [hPair.1]; exact hEmp
+        exact ⟨hD1'Core, hSt1.2.2, hNa.2.2.2⟩
+    have hEmpPair : pair.1.disc.ctrlChans.isEmpty = false := by rw [hPair.1.2.1]; exact hEmp
     have hZKeyPair : (computeStateKeyCosted chan.chans pair.1.disc.ctrl cur.curPresent
         cur.curSlotVal pair.1.disc.ctrlChans pair.1.disc.activeSetHash).val = zKey := by
-      rw [hPair.1]
+      rw [hPair.1.1, hPair.1.2.1, hPair.1.2.2]
     simp only [hEmpPair, Bool.not_false, ↓reduceIte, hZKeyPair, hPair.2.1]
     exact ⟨trivial, hPair.2.2.symm, by rw [hPair.2.2]⟩
   · simp only [↓reduceIte, CostedWith.op_val, hEmp, Bool.not_true, Bool.false_eq_true]

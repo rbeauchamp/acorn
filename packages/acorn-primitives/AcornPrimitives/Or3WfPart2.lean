@@ -11,6 +11,363 @@ namespace Acorn.Or3
 open Acorn.R2A2Cap
 open Acorn.Or2
 
+private theorem rebuildCtrlChans_loop_wf (w : Acorn.Wire.WireInterface)
+    (or2Chans : Array Or2ChanInfo) (stepNext : UInt64)
+    (d : Or3DiscoverState) (hDW : Or3DiscoverWellFormed w stepNext d)
+    (nBound : Nat) (hNBLe : nBound ≤ cMax)
+    (tauCh64 tauSq64 halfTau64 stayHi64 stayLo64 tauSqScaled64 : Binary64) :
+    let actCount := (Or3Config.forWire w).actCount
+    let initAut : AutArrays :=
+      ⟨d.autChg, d.autPTries, d.autQRev, d.autRTries, d.autAdm, d.autGen⟩
+    let res := (or3FoldNatCosted nBound (CtrlRebuildAcc.mk d.ctrl (Array.mkEmpty nBound) 0 initAut)
+      fun acc s =>
+        let { ctrl := curCtrl, ctrlChans := curList, newHash := curHash, aut := curAut } := acc
+        let oc := getChan or2Chans s
+        let c := getCtrlChan curCtrl s
+        CostedWith.ite (!oc.valid || oc.gen == 0)
+          (fun _ =>
+            CostedWith.op .ctrlRebuild
+              { ctrl := setCtrlChan curCtrl s { c with inState := false }
+                ctrlChans := curList
+                newHash := curHash
+                aut := curAut })
+          (fun _ =>
+            CostedWith.ite (c.gen != oc.gen)
+              (fun _ =>
+                CostedWith.bind (resetAutSlotCosted actCount s oc.gen curAut) fun autR =>
+                  CostedWith.op .ctrlRebuild
+                    { ctrl := setCtrlChan curCtrl s { Or3CtrlChan.empty with gen := oc.gen }
+                      ctrlChans := curList
+                      newHash := curHash
+                      aut := autR })
+              (fun _ =>
+                let c' := updateCtrlChanFlags c tauCh64 tauSq64 halfTau64 stayHi64 stayLo64
+                let ctrl' := setCtrlChan curCtrl s c'
+                CostedWith.ite d.everOverflowed
+                  (fun _ =>
+                    let { autChg := chg, autPTries := pt, autQRev := qr,
+                          autRTries := rt, autAdm := adm, autGen := gen } := curAut
+                    let aBase := s * actCount
+                    CostedWith.bind
+                      (CostedWith.ite c'.inState
+                        (fun _ => evalAutChanCosted actCount aBase autNEffMax tauSqScaled64 chg pt qr rt adm)
+                        (fun _ => clearAutAdmSlotCosted actCount aBase adm))
+                      fun autEval =>
+                        let (adm', autActive) := autEval
+                        let inGraph := c'.inState && autActive
+                        let list' := if inGraph then curList.push s.toUInt16 else curList
+                        let hash' := if inGraph then curHash ^^^ ctrlChanHashPart oc.chId else curHash
+                        CostedWith.op .ctrlRebuild
+                          { ctrl := ctrl'
+                            ctrlChans := list'
+                            newHash := hash'
+                            aut := ⟨chg, pt, qr, rt, adm', gen⟩ })
+                  (fun _ =>
+                    let list' := if c'.inState then curList.push s.toUInt16 else curList
+                    let hash' := if c'.inState then curHash ^^^ ctrlChanHashPart oc.chId else curHash
+                    CostedWith.op .ctrlRebuild
+                      { ctrl := ctrl'
+                        ctrlChans := list'
+                        newHash := hash'
+                        aut := curAut })))).val
+    let rb : Or3DiscoverState × Bool :=
+      ({ ctrl := res.ctrl
+         evtO := d.evtO, evtE := d.evtE, evtGen := d.evtGen, prevPolicyPi := d.prevPolicyPi
+         trTag := d.trTag, trGen := d.trGen, trPred := d.trPred, trLru := d.trLru
+         naTag := d.naTag, naGen := d.naGen, naPred := d.naPred, naLru := d.naLru
+         ctrlChans := res.ctrlChans
+         activeSetHash := res.newHash
+         everOverflowed := d.everOverflowed
+         autChg := res.aut.autChg
+         autPTries := res.aut.autPTries
+         autQRev := res.aut.autQRev
+         autRTries := res.aut.autRTries
+         autAdm := res.aut.autAdm
+         autGen := res.aut.autGen },
+       res.newHash != d.activeSetHash)
+    Or3DiscoverWellFormed w stepNext rb.1 ∧
+    (stepNext.toNat ≤ or3MinEvalSeen → rb.2 = false) := by
+  dsimp only
+  let actCount := (Or3Config.forWire w).actCount
+  let nEvt := cMax * w.iface.maxActions.word.toNat
+  let initAut : AutArrays :=
+    ⟨d.autChg, d.autPTries, d.autQRev, d.autRTries, d.autAdm, d.autGen⟩
+  let rebF : CtrlRebuildAcc → Nat → CostedWith Or3Site CtrlRebuildAcc := fun acc s =>
+    let { ctrl := curCtrl, ctrlChans := curList, newHash := curHash, aut := curAut } := acc
+    let oc := getChan or2Chans s
+    let c := getCtrlChan curCtrl s
+    CostedWith.ite (!oc.valid || oc.gen == 0)
+      (fun _ =>
+        CostedWith.op .ctrlRebuild
+          { ctrl := setCtrlChan curCtrl s { c with inState := false }
+            ctrlChans := curList
+            newHash := curHash
+            aut := curAut })
+      (fun _ =>
+        CostedWith.ite (c.gen != oc.gen)
+          (fun _ =>
+            CostedWith.bind (resetAutSlotCosted actCount s oc.gen curAut) fun autR =>
+              CostedWith.op .ctrlRebuild
+                { ctrl := setCtrlChan curCtrl s { Or3CtrlChan.empty with gen := oc.gen }
+                  ctrlChans := curList
+                  newHash := curHash
+                  aut := autR })
+          (fun _ =>
+            let c' := updateCtrlChanFlags c tauCh64 tauSq64 halfTau64 stayHi64 stayLo64
+            let ctrl' := setCtrlChan curCtrl s c'
+            CostedWith.ite d.everOverflowed
+              (fun _ =>
+                let { autChg := chg, autPTries := pt, autQRev := qr,
+                      autRTries := rt, autAdm := adm, autGen := gen } := curAut
+                let aBase := s * actCount
+                CostedWith.bind
+                  (CostedWith.ite c'.inState
+                    (fun _ => evalAutChanCosted actCount aBase autNEffMax tauSqScaled64 chg pt qr rt adm)
+                    (fun _ => clearAutAdmSlotCosted actCount aBase adm))
+                  fun autEval =>
+                    let (adm', autActive) := autEval
+                    let inGraph := c'.inState && autActive
+                    let list' := if inGraph then curList.push s.toUInt16 else curList
+                    let hash' := if inGraph then curHash ^^^ ctrlChanHashPart oc.chId else curHash
+                    CostedWith.op .ctrlRebuild
+                      { ctrl := ctrl'
+                        ctrlChans := list'
+                        newHash := hash'
+                        aut := ⟨chg, pt, qr, rt, adm', gen⟩ })
+              (fun _ =>
+                let list' := if c'.inState then curList.push s.toUInt16 else curList
+                let hash' := if c'.inState then curHash ^^^ ctrlChanHashPart oc.chId else curHash
+                CostedWith.op .ctrlRebuild
+                  { ctrl := ctrl'
+                    ctrlChans := list'
+                    newHash := hash'
+                    aut := curAut })))
+  have hInv := or3FoldNatCosted_inv
+    (fun k (acc : CtrlRebuildAcc) =>
+      acc.ctrl.size = cMax ∧
+      Or2ArrayAll (Or3CtrlChan.WellFormed stepNext) acc.ctrl ∧
+      acc.ctrlChans.size ≤ k ∧
+      Or2ArrayAll (fun s : UInt16 => s.toNat < cMax) acc.ctrlChans ∧
+      (stepNext.toNat ≤ or3MinEvalSeen → acc.ctrlChans.size = 0) ∧
+      (stepNext.toNat ≤ or3MinEvalSeen → acc.newHash = 0) ∧
+      AutArraysWf nEvt acc.aut)
+    nBound ⟨d.ctrl, Array.mkEmpty nBound, 0, initAut⟩ rebF
+    ⟨hDW.ctrlSize, hDW.ctrlWf, Nat.zero_le _, or2ArrayAll_empty, fun _ => rfl, fun _ => rfl,
+      autArraysWf_of_disc w stepNext d hDW⟩
+    (fun k acc hk ⟨hCSz, hCWf, hCCLe, hCCV, hCCIdle, hHashIdle, hAutWf⟩ => by
+      dsimp only [rebF]
+      have hKLt : k < cMax := Nat.lt_of_lt_of_le hk hNBLe
+      have hC : Or3CtrlChan.WellFormed stepNext (getCtrlChan acc.ctrl k) :=
+        getCtrlChan_prop hCWf (ctrlChan_empty_wf stepNext) k
+      rw [CostedWith.ite_val]
+      split
+      · rw [CostedWith.op_val]
+        refine ⟨(setCtrlChan_size _ _ _).trans hCSz,
+          or3ArrayAll_setCtrlChan hCWf k
+            ⟨hC.1, hC.2.1, hC.2.2.1, hC.2.2.2.1, hC.2.2.2.2.1, hC.2.2.2.2.2.1,
+              hC.2.2.2.2.2.2.1, hC.2.2.2.2.2.2.2.1, hC.2.2.2.2.2.2.2.2.1,
+              hC.2.2.2.2.2.2.2.2.2.1, hC.2.2.2.2.2.2.2.2.2.2.1, hC.2.2.2.2.2.2.2.2.2.2.2.1,
+              hC.2.2.2.2.2.2.2.2.2.2.2.2.1, hC.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
+              (fun h => by cases h)⟩,
+          Nat.le_succ_of_le hCCLe, hCCV, hCCIdle, hHashIdle, hAutWf⟩
+      · rename_i hOcValid
+        simp only [Bool.or_eq_true, Bool.not_eq_true', beq_iff_eq, not_or] at hOcValid
+        have hOcGenNe : (getChan or2Chans k).gen ≠ 0 := hOcValid.2
+        rw [CostedWith.ite_val]
+        split
+        · rw [or3CostedBind_val, CostedWith.op_val]
+          have hEmptyGen : Or3CtrlChan.WellFormed stepNext
+              { Or3CtrlChan.empty with gen := (getChan or2Chans k).gen } :=
+            ⟨hOcGenNe, (ctrlChan_empty_wf stepNext).2.1, (ctrlChan_empty_wf stepNext).2.2.1,
+              (ctrlChan_empty_wf stepNext).2.2.2.1, (ctrlChan_empty_wf stepNext).2.2.2.2.1,
+              (ctrlChan_empty_wf stepNext).2.2.2.2.2.1, (ctrlChan_empty_wf stepNext).2.2.2.2.2.2.1,
+              (ctrlChan_empty_wf stepNext).2.2.2.2.2.2.2.1,
+              (ctrlChan_empty_wf stepNext).2.2.2.2.2.2.2.2.1,
+              (ctrlChan_empty_wf stepNext).2.2.2.2.2.2.2.2.2.1,
+              (ctrlChan_empty_wf stepNext).2.2.2.2.2.2.2.2.2.2.1,
+              (ctrlChan_empty_wf stepNext).2.2.2.2.2.2.2.2.2.2.2.1,
+              (ctrlChan_empty_wf stepNext).2.2.2.2.2.2.2.2.2.2.2.2.1,
+              (ctrlChan_empty_wf stepNext).2.2.2.2.2.2.2.2.2.2.2.2.2.1,
+              (ctrlChan_empty_wf stepNext).2.2.2.2.2.2.2.2.2.2.2.2.2.2⟩
+          refine ⟨(setCtrlChan_size _ _ _).trans hCSz,
+            or3ArrayAll_setCtrlChan hCWf k hEmptyGen,
+            Nat.le_succ_of_le hCCLe, hCCV, hCCIdle, hHashIdle,
+            resetAutSlot_wf nEvt actCount k (getChan or2Chans k).gen acc.aut hAutWf⟩
+        · have hC' := updateCtrlChanFlags_wf stepNext (getCtrlChan acc.ctrl k)
+            tauCh64 tauSq64 halfTau64 stayHi64 stayLo64 hC
+          have hKToU16 : k.toUInt16.toNat < cMax := by
+            rw [Nat.toUInt16, UInt16.toNat_ofNat']
+            change k % 65536 < cMax
+            rw [Nat.mod_eq_of_lt (Nat.lt_trans hKLt (by unfold cMax; decide))]
+            exact hKLt
+          have hNotInOfLe : stepNext.toNat ≤ or3MinEvalSeen →
+              (updateCtrlChanFlags (getCtrlChan acc.ctrl k)
+                tauCh64 tauSq64 halfTau64 stayHi64 stayLo64).inState = false := by
+            intro hLe
+            cases hIn : (updateCtrlChanFlags (getCtrlChan acc.ctrl k)
+                tauCh64 tauSq64 halfTau64 stayHi64 stayLo64).inState
+            · rfl
+            · exfalso
+              have hMaxVal : or2U64Max.toNat = 2 ^ 64 - 1 := by decide
+              have hM16 : or3MinEvalSeen = 16 := rfl
+              have hNotMax : stepNext ≠ or2U64Max := by
+                intro heq; rw [heq, hMaxVal] at hLe; omega
+              have ⟨_, hStayB, _, _, hPerC', _, _, hE1B, _, _, _, _, _, hFastC', hInC'⟩ := hC'
+              rcases hInC' hIn with hp | hf
+              · have hGe := hPerC' hp
+                rcases hStayB with hB | hM
+                · unfold or3MinEvalSeen minEvalSeen at hGe hLe; omega
+                · exact hNotMax hM
+              · have hGe := hFastC' hf
+                rcases hE1B with hB | hM
+                · unfold or3MinEvalSeen minEvalSeen at hGe hLe; omega
+                · exact hNotMax hM
+          rw [CostedWith.ite_val]
+          split
+          · rw [or3CostedBind_val, CostedWith.op_val]
+            have hAdmOut :
+                let autEval := (CostedWith.ite
+                  (updateCtrlChanFlags (getCtrlChan acc.ctrl k)
+                    tauCh64 tauSq64 halfTau64 stayHi64 stayLo64).inState
+                  (fun _ => evalAutChanCosted actCount (k * actCount) autNEffMax tauSqScaled64
+                    acc.aut.autChg acc.aut.autPTries acc.aut.autQRev acc.aut.autRTries acc.aut.autAdm)
+                  (fun _ => clearAutAdmSlotCosted actCount (k * actCount) acc.aut.autAdm)).val
+                autEval.1.size = nEvt ∧
+                Or2ArrayAll (fun v : UInt8 => v.toNat ≤ 1) autEval.1 := by
+              rw [CostedWith.ite_val]
+              split
+              · exact evalAutChan_preserves nEvt actCount (k * actCount) autNEffMax tauSqScaled64
+                  acc.aut.autChg acc.aut.autPTries acc.aut.autQRev acc.aut.autRTries acc.aut.autAdm
+                  hAutWf.autAdmSize hAutWf.autAdmValid
+              · have hCl := clearAutAdmSlot_preserves nEvt actCount (k * actCount) acc.aut.autAdm
+                  hAutWf.autAdmSize hAutWf.autAdmValid
+                exact ⟨hCl.1, hCl.2.1⟩
+            refine ⟨(setCtrlChan_size _ _ _).trans hCSz,
+              or3ArrayAll_setCtrlChan hCWf k hC', ?_, ?_, ?_, ?_,
+              ⟨hAutWf.autChgSize, hAutWf.autChgLe, hAutWf.autPTriesSize,
+               hAutWf.autQRevSize, hAutWf.autQRevLe, hAutWf.autRTriesSize,
+               hAdmOut.1, hAdmOut.2, hAutWf.autGenSize⟩⟩
+            · split
+              · rw [Array.size_push]; omega
+              · dsimp only; omega
+            · split
+              · exact or2ArrayAll_push hCCV hKToU16
+              · exact hCCV
+            · intro hLe
+              simp only [hNotInOfLe hLe, Bool.false_and, Bool.false_eq_true, ↓reduceIte]
+              exact hCCIdle hLe
+            · intro hLe
+              simp only [hNotInOfLe hLe, Bool.false_and, Bool.false_eq_true, ↓reduceIte]
+              exact hHashIdle hLe
+          · rw [CostedWith.op_val]
+            refine ⟨(setCtrlChan_size _ _ _).trans hCSz,
+              or3ArrayAll_setCtrlChan hCWf k hC', ?_, ?_, ?_, ?_, hAutWf⟩
+            · split
+              · rw [Array.size_push]; omega
+              · dsimp only; omega
+            · split
+              · exact or2ArrayAll_push hCCV hKToU16
+              · exact hCCV
+            · intro hLe
+              simp only [hNotInOfLe hLe, Bool.false_eq_true, ↓reduceIte]
+              exact hCCIdle hLe
+            · intro hLe
+              simp only [hNotInOfLe hLe, Bool.false_eq_true, ↓reduceIte]
+              exact hHashIdle hLe)
+  have hAutOut := hInv.2.2.2.2.2.2
+  refine ⟨{ hDW with
+      ctrlSize := hInv.1
+      ctrlWf := hInv.2.1
+      ctrlChansLe := Nat.le_trans hInv.2.2.1 hNBLe
+      ctrlChansValid := hInv.2.2.2.1
+      ctrlChansIdle := hInv.2.2.2.2.1
+      activeHashIdle := hInv.2.2.2.2.2.1
+      autChgSize := hAutOut.autChgSize
+      autChgLe := hAutOut.autChgLe
+      autPTriesSize := hAutOut.autPTriesSize
+      autQRevSize := hAutOut.autQRevSize
+      autQRevLe := hAutOut.autQRevLe
+      autRTriesSize := hAutOut.autRTriesSize
+      autAdmSize := hAutOut.autAdmSize
+      autAdmValid := hAutOut.autAdmValid
+      autGenSize := hAutOut.autGenSize }, ?_⟩
+  intro hLe
+  rw [hInv.2.2.2.2.2.1 hLe, hDW.activeHashIdle hLe]
+  rfl
+
+private theorem rebuildCtrlChans_preserves_wf_and_idle (w : Acorn.Wire.WireInterface)
+    (or2Chans : Array Or2ChanInfo) (or2NChans : UInt16) (stepNext : UInt64)
+    (d : Or3DiscoverState) (hDW : Or3DiscoverWellFormed w stepNext d) :
+    let rb := (rebuildCtrlChansCosted (Or3Config.forWire w).actCount or2Chans or2NChans d).val
+    Or3DiscoverWellFormed w stepNext rb.1 ∧
+    (stepNext.toNat ≤ or3MinEvalSeen → rb.2 = false) := by
+  dsimp only
+  unfold rebuildCtrlChansCosted
+  dsimp only
+  rw [or3CostedBind_val, CostedWith.op_val]
+  exact rebuildCtrlChans_loop_wf w or2Chans stepNext d hDW
+    (min cMax or2NChans.toNat) (Nat.min_le_left _ _) _ _ _ _ _ _
+
+theorem updateStateChannels_preserves_wf_and_idle (w : Acorn.Wire.WireInterface)
+    (or2Chans : Array Or2ChanInfo) (or2NChans : UInt16)
+    (prevToks curToks : Array Or2PrevTok) (stepIdx : UInt64) (pa : Nat)
+    (disc : Or3DiscoverState)
+    (hStep : stepIdx ≠ 0)
+    (hD : Or3DiscoverWellFormed w stepIdx disc) :
+    let r := (updateStateChannelsCosted (Or3Config.forWire w) or2Chans or2NChans prevToks curToks
+      stepIdx pa disc).val
+    Or3DiscoverWellFormed w (satIncU64 stepIdx) r.1 ∧
+    ((satIncU64 stepIdx).toNat ≤ or3MinEvalSeen → r.2 = false) := by
+  dsimp only
+  let stepNext := satIncU64 stepIdx
+  have hStepLe : stepIdx.toNat ≤ stepNext.toNat := satIncU64_le stepIdx
+  unfold updateStateChannelsCosted
+  rw [CostedWith.ite_val]
+  split
+  · rw [CostedWith.op_val]; exact ⟨discover_wf_mono hStepLe hD, fun _ => rfl⟩
+  · simp only [or3CostedBind_val]
+    have hScratchSize :
+        (buildPrevTokScratchCosted prevToks).val.prevPresent.size = cMax := by
+      unfold buildPrevTokScratchCosted
+      simp only [or3CostedBind_val, or3ReplicateArrayCosted_val]
+      exact or3FoldNatCosted_const_inv (fun a : PrevTokScratch => a.prevPresent.size = cMax)
+        prevToks.size _ _ Array.size_replicate (fun _ acc _ hSz => by
+          rw [CostedWith.op_val]
+          split
+          · exact (setBool_size _ _ _).trans hSz
+          · exact hSz)
+    have hLoop := or3FoldNatCosted_const_inv
+      (fun acc : StateChanLoopAcc =>
+        Or3DiscoverWellFormed w stepNext acc.disc ∧
+        acc.scratch.prevPresent.size = cMax ∧
+        (∀ i (hi : i < acc.disc.ctrl.size),
+          getBool acc.scratch.prevPresent i = true →
+          Or3CtrlChan.WellFormed stepIdx (acc.disc.ctrl[i]'hi)))
+      curToks.size
+      (StateChanLoopAcc.mk disc (buildPrevTokScratchCosted prevToks).val)
+      (fun acc k =>
+        updateOneStateChanCosted (Or3Config.forWire w) or2Chans stepIdx pa
+          (or2Widen (or2AdmitNonneg32 (Or3Config.forWire w).lambdaU))
+          (or2Sub64 PortableTrig.one64 (or2Widen (or2AdmitNonneg32 (Or3Config.forWire w).lambdaU)))
+          acc (getTok curToks k))
+      ⟨discover_wf_mono hStepLe hD, hScratchSize, fun i hi _ => hD.ctrlWf i hi⟩
+      (fun k acc _ ⟨hDWf, hPSz, hUntouched⟩ =>
+        updateOneStateChan_preserves_wf w or2Chans stepIdx pa _ _ acc (getTok curToks k)
+          hStep hDWf hPSz hUntouched)
+    exact rebuildCtrlChans_preserves_wf_and_idle w or2Chans or2NChans stepNext _ hLoop.1
+
+theorem updateStateChannels_preserves_wf (w : Acorn.Wire.WireInterface)
+    (or2Chans : Array Or2ChanInfo) (or2NChans : UInt16)
+    (prevToks curToks : Array Or2PrevTok) (stepIdx : UInt64) (pa : Nat)
+    (disc : Or3DiscoverState)
+    (hStep : stepIdx ≠ 0)
+    (hD : Or3DiscoverWellFormed w stepIdx disc) :
+    Or3DiscoverWellFormed w (satIncU64 stepIdx)
+      (updateStateChannelsCosted (Or3Config.forWire w) or2Chans or2NChans prevToks curToks
+        stepIdx pa disc).val.1 :=
+  (updateStateChannels_preserves_wf_and_idle w or2Chans or2NChans prevToks curToks
+    stepIdx pa disc hStep hD).1
+
 theorem findOrAllocNode_preserves_wf (w : Acorn.Wire.WireInterface) (wfStepIdx lruStepIdx : UInt64)
     (nodes : Or3GraphNodes) (edges : Or3GraphEdges) (keyHash : UInt64)
     (hN : Or3NodesWellFormed w wfStepIdx nodes) (hE : Or3EdgesWellFormed w edges) :
@@ -855,6 +1212,15 @@ theorem or3PrePlan_preserves_wf (w : Acorn.Wire.WireInterface) (st : Or3State)
     have hNa := findOrAllocNode_preserves_wf w stepNext st1.fifo.stepIdx st1.nodes st1.edges zKey
       hSt1.2.1 hSt1.2.2.1
     let na := (findOrAllocNodeCosted (Or3Config.forWire w) st1.nodes st1.edges st1.fifo.stepIdx zKey).val
+    let d1' :=
+      if !st1.disc.everOverflowed && na.nodes.diagNodeEvictions != 0 then
+        { st1.disc with everOverflowed := true }
+      else st1.disc
+    have hD1' : Or3DiscoverWellFormed w stepNext d1' := by
+      dsimp only [d1']
+      split
+      · exact discover_wf_setOverflow true hSt1.1
+      · exact hSt1.1
     have hSt2 :
         let p2 := (CostedWith.ite (hasPrev && st.fifo.stepIdx != 0)
           (fun _ =>
@@ -865,9 +1231,14 @@ theorem or3PrePlan_preserves_wf (w : Acorn.Wire.WireInterface) (st : Or3State)
                   (fun _ =>
                     CostedWith.bind
                       (findOrAllocNodeCosted (Or3Config.forWire w) pl.nodes pl.edges pl.fifo.stepIdx zKey)
-                      fun na2 => CostedWith.op .scalarOp (Or3State.mk st1.disc na2.nodes na2.edges pl.fifo, na2.node))
-                  (fun _ => CostedWith.op .scalarOp (Or3State.mk st1.disc pl.nodes pl.edges pl.fifo, na.node)))
-          (fun _ => CostedWith.op .scalarOp (Or3State.mk st1.disc na.nodes na.edges st1.fifo, na.node))).val
+                      fun na2 =>
+                        let d2 :=
+                          if !d1'.everOverflowed && na2.nodes.diagNodeEvictions != 0 then
+                            { d1' with everOverflowed := true }
+                          else d1'
+                        CostedWith.op .scalarOp (Or3State.mk d2 na2.nodes na2.edges pl.fifo, na2.node))
+                  (fun _ => CostedWith.op .scalarOp (Or3State.mk d1' pl.nodes pl.edges pl.fifo, na.node)))
+          (fun _ => CostedWith.op .scalarOp (Or3State.mk d1' na.nodes na.edges st1.fifo, na.node))).val
         Or3DiscoverWellFormed w stepNext p2.1.disc ∧
         Or3NodesWellFormed w stepNext p2.1.nodes ∧
         Or3EdgesWellFormed w p2.1.edges ∧
@@ -883,11 +1254,18 @@ theorem or3PrePlan_preserves_wf (w : Acorn.Wire.WireInterface) (st : Or3State)
         · rw [or3CostedBind_val, CostedWith.op_val]
           let pl := (updatePlannerCosted (Or3Config.forWire w) na.nodes na.edges st1.fifo na.node rewNorm).val
           have hNa2 := findOrAllocNode_preserves_wf w stepNext pl.fifo.stepIdx pl.nodes pl.edges zKey hPl.1 hPl.2.1
-          exact ⟨hSt1.1, hNa2.1, hNa2.2.1, hPl.2.2.1, hPl.2.2.2.trans hSt1.2.2.2.2.1, hNa2.2.2⟩
+          have hD2 : Or3DiscoverWellFormed w stepNext
+              (if !d1'.everOverflowed &&
+                (findOrAllocNodeCosted (Or3Config.forWire w) pl.nodes pl.edges pl.fifo.stepIdx zKey).val.nodes.diagNodeEvictions != 0
+               then { d1' with everOverflowed := true } else d1') := by
+            split
+            · exact discover_wf_setOverflow true hD1'
+            · exact hD1'
+          exact ⟨hD2, hNa2.1, hNa2.2.1, hPl.2.2.1, hPl.2.2.2.trans hSt1.2.2.2.2.1, hNa2.2.2⟩
         · rw [CostedWith.op_val]
-          exact ⟨hSt1.1, hPl.1, hPl.2.1, hPl.2.2.1, hPl.2.2.2.trans hSt1.2.2.2.2.1, hNa.2.2⟩
+          exact ⟨hD1', hPl.1, hPl.2.1, hPl.2.2.1, hPl.2.2.2.trans hSt1.2.2.2.2.1, hNa.2.2⟩
       · rw [CostedWith.op_val]
-        exact ⟨hSt1.1, hNa.1, hNa.2.1, hSt1.2.2.2.1, hSt1.2.2.2.2.1, hNa.2.2⟩
+        exact ⟨hD1', hNa.1, hNa.2.1, hSt1.2.2.2.1, hSt1.2.2.2.2.1, hNa.2.2⟩
     exact ⟨hSt2.1, hSt2.2.1, hSt2.2.2.1, hSt2.2.2.2.1, hSt2.2.2.2.2.1,
       fun _ => hSt2.2.2.2.2.2,
       fun hLt => absurd (hStepNextLt hLt) (Nat.not_le.mpr hStepNextGt)⟩

@@ -454,9 +454,9 @@ abbrev StateSeam (cfg : AgentConfig) :=
     0x4143563253544f36
 
 private theorem csluOr2Or3MaxBytes_le (cfg : AgentConfig) :
-    (Acorn.Or3.csluOr2Or3StateFormat_boundedExact cfg.wire).bounds.maxBytes ≤ 145000000 := by
+    (Acorn.Or3.csluOr2Or3StateFormat_boundedExact cfg.wire).bounds.maxBytes ≤ 164000000 := by
   rw [Acorn.Or3.csluOr2Or3StateFormat_maxBytes_eq cfg.wire]
-  exact Acorn.Or3.csluOr2Or3MaxPayloadBytes_le_145mb cfg.wire
+  exact Acorn.Or3.csluOr2Or3MaxPayloadBytes_le_164mb cfg.wire
 
 private theorem rtuMaxBytes_le (cfg : AgentConfig) :
     (Acorn.DiagonalRtu.linearCheckpointFormat_boundedExact cfg.rtuUnits cfg.obsDim).bounds.maxBytes ≤
@@ -607,7 +607,7 @@ theorem v2StateSeamLayout_specHash :
         (prevStepLayout_specHash.map1_option.map1_field 3))) (by decide)
 
 theorem v2StateLayout_specHash :
-    Checkpoint.WireLayout.SpecHash v2StateLayout 0x61f55bc246481014 := by
+    Checkpoint.WireLayout.SpecHash v2StateLayout 0x8beb29f1fe88ab38 := by
   unfold v2StateLayout
   exact Checkpoint.WireLayout.SpecHash.of_eq
     ((((Acorn.Or3.csluOr2Or3StateLayout_specHash.map1_field 1).map2_pair
@@ -615,7 +615,7 @@ theorem v2StateLayout_specHash :
 
 @[expose] def v2FamilyId : UInt64 := 0x4143563253543031
 
-@[expose] def v2EnvelopeVersion : UInt32 := 5
+@[expose] def v2EnvelopeVersion : UInt32 := 6
 
 @[expose] def v2PreOr4EnvelopeVersion : UInt32 := 2
 
@@ -629,7 +629,11 @@ theorem v2StateLayout_specHash :
 
 @[expose] def v2PreOr2Or3SchemaTag : UInt64 := 0xe9177e6408c87c17
 
-@[expose] def v2SchemaTag : UInt64 := 0xb633ffc6f638668f
+@[expose] def v2PreStage1BEnvelopeVersion : UInt32 := 5
+
+@[expose] def v2PreStage1BSchemaTag : UInt64 := 0xb633ffc6f638668f
+
+@[expose] def v2SchemaTag : UInt64 := 0xa7d1d6579c22ed42
 
 @[expose] def v2EnvelopeSpec (cfg : AgentConfig) : Checkpoint.EnvelopeSpec where
   familyId := v2FamilyId
@@ -746,6 +750,24 @@ theorem v2Envelope_rejects_preOr2Or3SchemaTag (cfg : AgentConfig) (rest : List U
       .error .schemaMismatch :=
   Checkpoint.decodeEnvelopeExact_rejects_badSchemaTag (v2EnvelopeSpec cfg) (stateFormat cfg)
     v2PreOr2Or3SchemaTag rest (show v2PreOr2Or3SchemaTag ≠ v2SchemaTag by decide)
+
+theorem v2Envelope_rejects_preStage1BVersion (cfg : AgentConfig) (rest : List UInt8) :
+    decodeState cfg
+      (Checkpoint.u64Codec.encode Checkpoint.envelopeMagicWord ++
+        Checkpoint.u32Codec.encode v2PreStage1BEnvelopeVersion ++ rest) =
+      .error .unsupportedVersion :=
+  Checkpoint.decodeEnvelopeExact_rejects_badVersion (v2EnvelopeSpec cfg) (stateFormat cfg)
+    v2PreStage1BEnvelopeVersion rest
+    (show v2PreStage1BEnvelopeVersion ≠ v2EnvelopeVersion by decide)
+
+theorem v2Envelope_rejects_preStage1BSchemaTag (cfg : AgentConfig) (rest : List UInt8) :
+    decodeState cfg
+      (Checkpoint.u64Codec.encode Checkpoint.envelopeMagicWord ++
+        Checkpoint.u32Codec.encode v2EnvelopeVersion ++
+        Checkpoint.u64Codec.encode v2PreStage1BSchemaTag ++ rest) =
+      .error .schemaMismatch :=
+  Checkpoint.decodeEnvelopeExact_rejects_badSchemaTag (v2EnvelopeSpec cfg) (stateFormat cfg)
+    v2PreStage1BSchemaTag rest (show v2PreStage1BSchemaTag ≠ v2SchemaTag by decide)
 
 theorem v2Envelope_rejects_or2SchemaTag (cfg : AgentConfig) (rest : List UInt8) :
     decodeState cfg
@@ -1001,12 +1023,13 @@ theorem v2Envelope_rejects_pre528_smdpOptionSlice (cfg : AgentConfig) :
    v2FamilyId,
    v2PreOr4SchemaTag,
    v2PreOr1SchemaTag,
-   v2PreOr2Or3SchemaTag]
+   v2PreOr2Or3SchemaTag,
+   v2PreStage1BSchemaTag]
 
 theorem allEnvelopeSchemas_unique_and_pinned :
     allActiveSchemaTags =
       [0xf12316316f3e6577, 0x57730d0b21148a6f, 0x18a18ab94420fd9b, 0x50bf7fc37ae3361e,
-       0xfd583d2f7e91e273, 0xfae19c0e9996349f, 0x802c54adedb9a162, 0xb633ffc6f638668f] ∧
+       0xfd583d2f7e91e273, 0xfae19c0e9996349f, 0x802c54adedb9a162, 0xa7d1d6579c22ed42] ∧
     [Acorn.CompactTrunk.trunkEnvelopeVersion,
       Acorn.DiagonalRtu.linearCheckpointVersion,
       Acorn.DiagonalRtu.nonLinearCheckpointVersion,
@@ -1014,7 +1037,7 @@ theorem allEnvelopeSchemas_unique_and_pinned :
       Acorn.RealSwiftTd.realSwiftSarsaVersion,
       Acorn.V2.SmdpOptionPlanner.smdpOptionModelVersion,
       Acorn.V2.SmdpOptionPlanner.smdpPlannerVersion,
-      v2EnvelopeVersion] = [1, 1, 1, 1, 1, 2, 2, 5] ∧
+      v2EnvelopeVersion] = [1, 1, 1, 1, 1, 2, 2, 6] ∧
     allActiveSchemaTags.Nodup ∧
     ∀ t ∈ allActiveSchemaTags, t ∉ retiredLegacySchemaTags := by
   refine ⟨rfl, rfl, by decide, ?_⟩

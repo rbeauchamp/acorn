@@ -41,6 +41,16 @@ structure Rule2Out where
   naLru : Array UInt64
   eval1 : UInt64
   zs : ZStats
+  trHit : Bool
+  revDetChg : Bool
+
+structure AutArrays where
+  autChg : Array UInt16
+  autPTries : Array UInt16
+  autQRev : Array UInt16
+  autRTries : Array UInt16
+  autAdm : Array UInt8
+  autGen : Array UInt32
 
 structure PrevTokScratch where
   prevPresent : Array Bool
@@ -54,6 +64,77 @@ structure CtrlRebuildAcc where
   ctrl : Array Or3CtrlChan
   ctrlChans : Array UInt16
   newHash : UInt64
+  aut : AutArrays
+
+@[expose] def updateAutEma (val cnt : UInt16) (obs : Bool) (shift : Nat) : UInt16 × UInt16 :=
+  let cnt' : UInt16 := if cnt < 65535 then cnt + 1 else 65535
+  let nEffMax : Nat := (2 <<< shift) - 1
+  let target : Nat := if obs then autEmaOne.toNat else 0
+  let cur : Nat := val.toNat
+  let nxt : Nat :=
+    if cnt'.toNat ≤ nEffMax then
+      if cur ≤ target then cur + (target - cur) / cnt'.toNat
+      else cur - (cur - target) / cnt'.toNat
+    else
+      let mult : Nat := (1 <<< shift) - 1
+      let halfRound : Nat := if 0 < shift then 1 <<< (shift - 1) else 0
+      (cur * mult + target + halfRound) >>> shift
+  ((min nxt autEmaOne.toNat).toUInt16, cnt')
+
+@[expose] def passesHoeffdingHalf (val cnt : UInt16) (minEval nEffMax : Nat)
+    (tauSqScaled64 : Binary64) : Bool :=
+  if cnt.toNat < minEval || val ≤ autEmaHalf then false
+  else
+    let diff : UInt64 := (2 * val.toNat - autEmaOne.toNat).toUInt64
+    let nEff : UInt64 := (min cnt.toNat nEffMax).toUInt64
+    let lhs64 := Binary64.ofUInt64 (diff * diff * nEff)
+    tauSqScaled64.less lhs64
+
+@[expose, noinline] def resetAutSlotCosted (actCount slot : Nat) (cGen : UInt32)
+    (aut : AutArrays) : CostedWith Or3Site AutArrays :=
+  let { autChg, autPTries, autQRev, autRTries, autAdm, autGen } := aut
+  let autGen' := setU32 autGen slot cGen
+  let aBase := slot * actCount
+  or3FoldNatCosted actCount
+    (AutArrays.mk autChg autPTries autQRev autRTries autAdm autGen') fun acc a =>
+      let { autChg := chg, autPTries := pt, autQRev := qr,
+            autRTries := rt, autAdm := adm, autGen := gen } := acc
+      let idx := aBase + a
+      CostedWith.op .discoverUpdate
+        { autChg := setU16 chg idx 0
+          autPTries := setU16 pt idx 0
+          autQRev := setU16 qr idx 0
+          autRTries := setU16 rt idx 0
+          autAdm := setU8 adm idx 0
+          autGen := gen }
+
+@[expose, noinline] def evalAutChanCosted (actCount aBase nEffMax : Nat)
+    (tauSqScaled64 : Binary64)
+    (autChg autPTries autQRev autRTries : Array UInt16)
+    (autAdm : Array UInt8) : CostedWith Or3Site (Array UInt8 × Bool) :=
+  or3FoldNatCosted actCount (autAdm, false) fun acc a =>
+    let (adm, autActive) := acc
+    let sa := aBase + a
+    let chg := getU16 autChg sa
+    let pT := getU16 autPTries sa
+    let qR := getU16 autQRev sa
+    let rT := getU16 autRTries sa
+    let strictPass :=
+      passesHoeffdingHalf chg pT or3MinEvalSeen nEffMax tauSqScaled64 &&
+      passesHoeffdingHalf qR rT or3MinEvalSeen nEffMax tauSqScaled64
+    let holdPass :=
+      (getU8 adm sa != 0) &&
+      decide (or3MinEvalSeen ≤ pT.toNat) && decide (autEmaHalf < chg) &&
+      decide (or3MinEvalSeen ≤ rT.toNat) && decide (autEmaHalf < qR)
+    let passA := strictPass || holdPass
+    let adm' := setU8 adm sa (if passA then 1 else 0)
+    CostedWith.op .ctrlRebuild (adm', autActive || passA)
+
+@[expose, noinline] def clearAutAdmSlotCosted (actCount aBase : Nat)
+    (autAdm : Array UInt8) : CostedWith Or3Site (Array UInt8 × Bool) :=
+  or3FoldNatCosted actCount (autAdm, false) fun acc a =>
+    let (adm, _) := acc
+    CostedWith.op .ctrlRebuild (setU8 adm (aBase + a) 0, false)
 
 @[expose] def or3FindLegalRecCosted {n : Nat} (allowed : Vector Bool n) :
     Nat → Nat → CostedWith Or3Site (Option (Fin n))
@@ -270,10 +351,11 @@ structure Rule2Tables where
   let trBase := (ctx.slot * ctrlSets + trSet) * ctrlWays
   let trRes := lookup2WayCell trTag trGen trLru trBase ctx.cGen trT
   let trIdx := trBase + trRes.way
+  let trPredHit := getU64 trPred trIdx == ctx.vCur
+  let revDetChg := ctx.changed && trRes.hit && trPredHit
   let g1 :=
     if trRes.hit then
-      let hitAct := getU64 trPred trIdx == ctx.vCur
-      or2Sub64 (if hitAct then PortableTrig.one64 else PortableTrig.zero64)
+      or2Sub64 (if trPredHit then PortableTrig.one64 else PortableTrig.zero64)
         (if hitNoAct then PortableTrig.one64 else PortableTrig.zero64)
     else PortableTrig.zero64
   let eval1' := if trRes.hit then satIncU64 c.eval1 else c.eval1
@@ -284,7 +366,21 @@ structure Rule2Tables where
   let zs := updateZStats g1 ctx.lu64 ctx.om64 ⟨c.m1, c.s21, c.s11, c.w21, c.z1⟩ eval1'
   { trTag := trTag', trGen := trGen', trPred := trPred', trLru := trLru',
     naTag := naTag', naGen := naGen', naPred := naPred', naLru := naLru',
-    eval1 := eval1', zs := zs }
+    eval1 := eval1', zs := zs, trHit := trRes.hit, revDetChg := revDetChg }
+
+@[expose, noinline] def updateAutChanArrays (actCount slot pa : Nat)
+    (changed trHit revDetChg : Bool) (aut : AutArrays) : AutArrays :=
+  let { autChg := chg1, autPTries := pt1, autQRev := qr1,
+        autRTries := rt1, autAdm := adm1, autGen := gen1 } := aut
+  let sa := slot * actCount + pa
+  let pUpd := updateAutEma (getU16 chg1 sa) (getU16 pt1 sa) changed autEmaShift
+  let chg2 := setU16 chg1 sa pUpd.1
+  let pt2 := setU16 pt1 sa pUpd.2
+  if trHit then
+    let rUpd := updateAutEma (getU16 qr1 sa) (getU16 rt1 sa) revDetChg autEmaShift
+    ⟨chg2, pt2, setU16 qr1 sa rUpd.1, setU16 rt1 sa rUpd.2, adm1, gen1⟩
+  else
+    ⟨chg2, pt2, qr1, rt1, adm1, gen1⟩
 
 @[expose, noinline] def updateOneStateChanCosted (cfg : Or3Config) (or2Chans : Array Or2ChanInfo)
     (stepIdx : UInt64) (pa : Nat) (lu64 om64 : Binary64) (acc : StateChanLoopAcc)
@@ -304,7 +400,8 @@ structure Rule2Tables where
       let cGen := oc.gen
       let { ctrl, evtO, evtE, evtGen, prevPolicyPi,
             trTag, trGen, trPred, trLru, naTag, naGen, naPred, naLru,
-            ctrlChans, activeSetHash } := disc
+            ctrlChans, activeSetHash,
+            everOverflowed, autChg, autPTries, autQRev, autRTries, autAdm, autGen } := disc
       let c0 := getCtrlChan ctrl slot
       let needReset := c0.gen != cGen
       CostedWith.ite needReset
@@ -312,63 +409,89 @@ structure Rule2Tables where
           CostedWith.bind
             (resetSlotEvtCosted cfg.actCount (slot * cfg.actCount) cGen evtO evtE evtGen)
             fun evR =>
-              CostedWith.op .discoverUpdate
-                { disc :=
-                    { ctrl := setCtrlChan ctrl slot { Or3CtrlChan.empty with gen := cGen }
-                      evtO := evR.evtO
-                      evtE := evR.evtE
-                      evtGen := evR.evtGen
-                      prevPolicyPi := prevPolicyPi
-                      trTag := trTag, trGen := trGen, trPred := trPred, trLru := trLru
-                      naTag := naTag, naGen := naGen, naPred := naPred, naLru := naLru
-                      ctrlChans := ctrlChans
-                      activeSetHash := activeSetHash }
-                  scratch := { prevPresent := prevPresent', prevTokVal := prevTokVal } })
+              CostedWith.bind
+                (resetAutSlotCosted cfg.actCount slot cGen
+                  ⟨autChg, autPTries, autQRev, autRTries, autAdm, autGen⟩)
+                fun autR =>
+                  CostedWith.op .discoverUpdate
+                    { disc :=
+                        { ctrl := setCtrlChan ctrl slot { Or3CtrlChan.empty with gen := cGen }
+                          evtO := evR.evtO
+                          evtE := evR.evtE
+                          evtGen := evR.evtGen
+                          prevPolicyPi := prevPolicyPi
+                          trTag := trTag, trGen := trGen, trPred := trPred, trLru := trLru
+                          naTag := naTag, naGen := naGen, naPred := naPred, naLru := naLru
+                          ctrlChans := ctrlChans
+                          activeSetHash := activeSetHash
+                          everOverflowed := everOverflowed
+                          autChg := autR.autChg
+                          autPTries := autR.autPTries
+                          autQRev := autR.autQRev
+                          autRTries := autR.autRTries
+                          autAdm := autR.autAdm
+                          autGen := autR.autGen }
+                      scratch := { prevPresent := prevPresent', prevTokVal := prevTokVal } })
         (fun _ =>
-          let ev1 := EvtArrays.mk evtO evtE evtGen
-          let changed := vCur != vPrev
-          let stayed := if changed then PortableTrig.zero64 else PortableTrig.one64
-          let stayM' := or2AdmitNonneg64 (or2Add64 (or2Mul64 om64 c0.stayM) (or2Mul64 lu64 stayed))
-          let stayS1' := or2AdmitNonneg64 (or2Add64 (or2Mul64 om64 c0.stayS1) lu64)
-          let staySeen' := satIncU64 c0.staySeen
+          let needAutReset := getU32 autGen slot != cGen
+          let aut0 := AutArrays.mk autChg autPTries autQRev autRTries autAdm autGen
           CostedWith.bind
-            (CostedWith.ite changed
-              (fun _ =>
-                updateSlotEvtCosted cfg.actCount slot pa cGen om64 c0.evalEvt c0.evtL
-                  ev1 prevPolicyPi)
-              (fun _ =>
-                CostedWith.op .discoverUpdate
-                  { evtO := ev1.evtO, evtE := ev1.evtE, evtGen := ev1.evtGen,
-                    evalEvt := c0.evalEvt, evtL := c0.evtL }))
-            fun evOut =>
-              let r2 := updateSlotRule2
-                ⟨slot, pa, cGen, vPrev, vCur, stepIdx, changed, lu64, om64⟩ c0
-                ⟨trTag, trGen, trPred, trLru, naTag, naGen, naPred, naLru⟩
-              let c2 : Or3CtrlChan :=
-                { c0 with
-                  staySeen := staySeen'
-                  stayM := stayM'
-                  stayS1 := stayS1'
-                  evalEvt := evOut.evalEvt
-                  evtL := evOut.evtL
-                  eval1 := r2.eval1
-                  m1 := r2.zs.m
-                  s21 := r2.zs.s2
-                  s11 := r2.zs.s1
-                  w21 := r2.zs.w2
-                  z1 := r2.zs.z }
-              CostedWith.op .discoverUpdate
-                { disc :=
-                    { ctrl := setCtrlChan ctrl slot c2
-                      evtO := evOut.evtO
-                      evtE := evOut.evtE
-                      evtGen := evOut.evtGen
-                      prevPolicyPi := prevPolicyPi
-                      trTag := r2.trTag, trGen := r2.trGen, trPred := r2.trPred, trLru := r2.trLru
-                      naTag := r2.naTag, naGen := r2.naGen, naPred := r2.naPred, naLru := r2.naLru
-                      ctrlChans := ctrlChans
-                      activeSetHash := activeSetHash }
-                  scratch := { prevPresent := prevPresent', prevTokVal := prevTokVal } }))
+            (CostedWith.ite needAutReset
+              (fun _ => resetAutSlotCosted cfg.actCount slot cGen aut0)
+              (fun _ => CostedWith.op .discoverUpdate aut0))
+            fun aut1 =>
+              let ev1 := EvtArrays.mk evtO evtE evtGen
+              let changed := vCur != vPrev
+              let stayed := if changed then PortableTrig.zero64 else PortableTrig.one64
+              let stayM' := or2AdmitNonneg64 (or2Add64 (or2Mul64 om64 c0.stayM) (or2Mul64 lu64 stayed))
+              let stayS1' := or2AdmitNonneg64 (or2Add64 (or2Mul64 om64 c0.stayS1) lu64)
+              let staySeen' := satIncU64 c0.staySeen
+              CostedWith.bind
+                (CostedWith.ite changed
+                  (fun _ =>
+                    updateSlotEvtCosted cfg.actCount slot pa cGen om64 c0.evalEvt c0.evtL
+                      ev1 prevPolicyPi)
+                  (fun _ =>
+                    CostedWith.op .discoverUpdate
+                      { evtO := ev1.evtO, evtE := ev1.evtE, evtGen := ev1.evtGen,
+                        evalEvt := c0.evalEvt, evtL := c0.evtL }))
+                fun evOut =>
+                  let r2 := updateSlotRule2
+                    ⟨slot, pa, cGen, vPrev, vCur, stepIdx, changed, lu64, om64⟩ c0
+                    ⟨trTag, trGen, trPred, trLru, naTag, naGen, naPred, naLru⟩
+                  let aut2 := updateAutChanArrays cfg.actCount slot pa changed r2.trHit r2.revDetChg aut1
+                  let c2 : Or3CtrlChan :=
+                    { c0 with
+                      staySeen := staySeen'
+                      stayM := stayM'
+                      stayS1 := stayS1'
+                      evalEvt := evOut.evalEvt
+                      evtL := evOut.evtL
+                      eval1 := r2.eval1
+                      m1 := r2.zs.m
+                      s21 := r2.zs.s2
+                      s11 := r2.zs.s1
+                      w21 := r2.zs.w2
+                      z1 := r2.zs.z }
+                  CostedWith.op .discoverUpdate
+                    { disc :=
+                        { ctrl := setCtrlChan ctrl slot c2
+                          evtO := evOut.evtO
+                          evtE := evOut.evtE
+                          evtGen := evOut.evtGen
+                          prevPolicyPi := prevPolicyPi
+                          trTag := r2.trTag, trGen := r2.trGen, trPred := r2.trPred, trLru := r2.trLru
+                          naTag := r2.naTag, naGen := r2.naGen, naPred := r2.naPred, naLru := r2.naLru
+                          ctrlChans := ctrlChans
+                          activeSetHash := activeSetHash
+                          everOverflowed := everOverflowed
+                          autChg := aut2.autChg
+                          autPTries := aut2.autPTries
+                          autQRev := aut2.autQRev
+                          autRTries := aut2.autRTries
+                          autAdm := aut2.autAdm
+                          autGen := aut2.autGen }
+                      scratch := { prevPresent := prevPresent', prevTokVal := prevTokVal } }))
 
 @[expose, noinline] def buildPrevTokScratchCosted (prevToks : Array Or2PrevTok) :
     CostedWith Or3Site PrevTokScratch :=
@@ -403,7 +526,8 @@ structure Rule2Tables where
   { c with persistent := persistent', actEvtCtrl := actEvtCtrl',
            fastCtrl := fastCtrl', inState := inState' }
 
-@[expose, noinline] def rebuildCtrlChansCosted (or2Chans : Array Or2ChanInfo) (or2NChans : UInt16)
+@[expose, noinline] def rebuildCtrlChansCosted (actCount : Nat)
+    (or2Chans : Array Or2ChanInfo) (or2NChans : UInt16)
     (disc : Or3DiscoverState) : CostedWith Or3Site (Or3DiscoverState × Bool) :=
   let nBound := min cMax or2NChans.toNat
   let tauCh64 := bonferroniThreshold64 (2 * max 2 nBound)
@@ -411,30 +535,64 @@ structure Rule2Tables where
   let halfTau64 := or2Mul64 (or2Widen or3ItoKappa) tauCh64
   let stayHi64 := or2Widen or3DetThresh
   let stayLo64 := or2Widen or3EvtEps
+  let tauSqScaled64 := or2Mul64 tauSq64 autScale30
   let { ctrl, evtO, evtE, evtGen, prevPolicyPi,
         trTag, trGen, trPred, trLru, naTag, naGen, naPred, naLru,
-        ctrlChans := _, activeSetHash } := disc
-  let init : CtrlRebuildAcc := ⟨ctrl, Array.mkEmpty nBound, 0⟩
+        ctrlChans := _, activeSetHash,
+        everOverflowed, autChg, autPTries, autQRev, autRTries, autAdm, autGen } := disc
+  let initAut : AutArrays := ⟨autChg, autPTries, autQRev, autRTries, autAdm, autGen⟩
+  let init : CtrlRebuildAcc := ⟨ctrl, Array.mkEmpty nBound, 0, initAut⟩
   CostedWith.bind
     (or3FoldNatCosted nBound init fun acc s =>
-      let { ctrl := curCtrl, ctrlChans := curList, newHash := curHash } := acc
+      let { ctrl := curCtrl, ctrlChans := curList, newHash := curHash, aut := curAut } := acc
       let oc := getChan or2Chans s
       let c := getCtrlChan curCtrl s
-      let nextAcc :=
-        if !oc.valid || oc.gen == 0 then
-          { ctrl := setCtrlChan curCtrl s { c with inState := false }
-            ctrlChans := curList
-            newHash := curHash }
-        else if c.gen != oc.gen then
-          { ctrl := setCtrlChan curCtrl s { Or3CtrlChan.empty with gen := oc.gen }
-            ctrlChans := curList
-            newHash := curHash }
-        else
-          let c' := updateCtrlChanFlags c tauCh64 tauSq64 halfTau64 stayHi64 stayLo64
-          let list' := if c'.inState then curList.push s.toUInt16 else curList
-          let hash' := if c'.inState then curHash ^^^ ctrlChanHashPart oc.chId else curHash
-          { ctrl := setCtrlChan curCtrl s c', ctrlChans := list', newHash := hash' }
-      CostedWith.op .ctrlRebuild nextAcc)
+      CostedWith.ite (!oc.valid || oc.gen == 0)
+        (fun _ =>
+          CostedWith.op .ctrlRebuild
+            { ctrl := setCtrlChan curCtrl s { c with inState := false }
+              ctrlChans := curList
+              newHash := curHash
+              aut := curAut })
+        (fun _ =>
+          CostedWith.ite (c.gen != oc.gen)
+            (fun _ =>
+              CostedWith.bind (resetAutSlotCosted actCount s oc.gen curAut) fun autR =>
+                CostedWith.op .ctrlRebuild
+                  { ctrl := setCtrlChan curCtrl s { Or3CtrlChan.empty with gen := oc.gen }
+                    ctrlChans := curList
+                    newHash := curHash
+                    aut := autR })
+            (fun _ =>
+              let c' := updateCtrlChanFlags c tauCh64 tauSq64 halfTau64 stayHi64 stayLo64
+              let ctrl' := setCtrlChan curCtrl s c'
+              CostedWith.ite everOverflowed
+                (fun _ =>
+                  let { autChg := chg, autPTries := pt, autQRev := qr,
+                        autRTries := rt, autAdm := adm, autGen := gen } := curAut
+                  let aBase := s * actCount
+                  CostedWith.bind
+                    (CostedWith.ite c'.inState
+                      (fun _ => evalAutChanCosted actCount aBase autNEffMax tauSqScaled64 chg pt qr rt adm)
+                      (fun _ => clearAutAdmSlotCosted actCount aBase adm))
+                    fun autEval =>
+                      let (adm', autActive) := autEval
+                      let inGraph := c'.inState && autActive
+                      let list' := if inGraph then curList.push s.toUInt16 else curList
+                      let hash' := if inGraph then curHash ^^^ ctrlChanHashPart oc.chId else curHash
+                      CostedWith.op .ctrlRebuild
+                        { ctrl := ctrl'
+                          ctrlChans := list'
+                          newHash := hash'
+                          aut := ⟨chg, pt, qr, rt, adm', gen⟩ })
+                (fun _ =>
+                  let list' := if c'.inState then curList.push s.toUInt16 else curList
+                  let hash' := if c'.inState then curHash ^^^ ctrlChanHashPart oc.chId else curHash
+                  CostedWith.op .ctrlRebuild
+                    { ctrl := ctrl'
+                      ctrlChans := list'
+                      newHash := hash'
+                      aut := curAut }))))
     fun res =>
       let hashChanged := res.newHash != activeSetHash
       CostedWith.op .ctrlRebuild
@@ -443,7 +601,14 @@ structure Rule2Tables where
            trTag := trTag, trGen := trGen, trPred := trPred, trLru := trLru
            naTag := naTag, naGen := naGen, naPred := naPred, naLru := naLru
            ctrlChans := res.ctrlChans
-           activeSetHash := res.newHash },
+           activeSetHash := res.newHash
+           everOverflowed := everOverflowed
+           autChg := res.aut.autChg
+           autPTries := res.aut.autPTries
+           autQRev := res.aut.autQRev
+           autRTries := res.aut.autRTries
+           autAdm := res.aut.autAdm
+           autGen := res.aut.autGen },
          hashChanged)
 
 @[expose, noinline] def updateStateChannelsCosted (cfg : Or3Config)
@@ -459,7 +624,7 @@ structure Rule2Tables where
         CostedWith.bind
           (or3FoldNatCosted curToks.size (StateChanLoopAcc.mk disc scratch) fun acc k =>
             updateOneStateChanCosted cfg or2Chans stepIdx pa lu64 om64 acc (getTok curToks k))
-          fun res => rebuildCtrlChansCosted or2Chans or2NChans res.disc)
+          fun res => rebuildCtrlChansCosted cfg.actCount or2Chans or2NChans res.disc)
 
 @[expose, noinline] def computeStateKeyCosted (or2Chans : Array Or2ChanInfo)
     (ctrl : Array Or3CtrlChan) (curPresent : Array Bool) (curSlotVal : Array UInt64)

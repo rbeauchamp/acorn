@@ -26,8 +26,14 @@ abbrev Or3DiscPart2Snap :=
         (Vector UInt64 naCells × Vector UInt64 naCells)) ×
       ({ xs : List UInt16 // xs.length ≤ cMax } × UInt64))
 
+abbrev Or3DiscAutSnap (actCount : Nat) :=
+  (Bool × Vector UInt32 cMax) ×
+    (((Vector UInt16 (cMax * actCount) × Vector UInt16 (cMax * actCount)) ×
+      (Vector UInt16 (cMax * actCount) × Vector UInt16 (cMax * actCount))) ×
+     Vector UInt8 (cMax * actCount))
+
 abbrev Or3DiscoverSnap (actCount : Nat) :=
-  Or3DiscPart1Snap actCount × Or3DiscPart2Snap
+  Or3DiscPart1Snap actCount × (Or3DiscPart2Snap × Or3DiscAutSnap actCount)
 
 abbrev Or3InEdgeSnap :=
   UInt16 × (UInt16 × UInt32)
@@ -93,9 +99,20 @@ abbrev Or3RawSnap (w : Acorn.Wire.WireInterface) :=
     ((u64.vector naCells).pair (u64.vector naCells))
   trF.pair (naF.pair ((u16.boundedList cMax).pair u64))
 
+@[expose, noinline] def or3DiscAutFormat (actCount : Nat) :
+    Checkpoint.Format (Or3DiscAutSnap actCount) :=
+  let nEvt := cMax * actCount
+  let u16 := Checkpoint.u16Codec.format
+  let u32 := Checkpoint.u32Codec.format
+  let u8 := Checkpoint.Format.byte
+  (Checkpoint.Format.bool.pair (u32.vector cMax)).pair
+    ((((u16.vector nEvt).pair (u16.vector nEvt)).pair
+      ((u16.vector nEvt).pair (u16.vector nEvt))).pair
+     (u8.vector nEvt))
+
 @[expose, noinline] def or3DiscoverSnapFormat (actCount : Nat) :
     Checkpoint.Format (Or3DiscoverSnap actCount) :=
-  (or3DiscPart1Format actCount).pair or3DiscPart2Format
+  (or3DiscPart1Format actCount).pair (or3DiscPart2Format.pair (or3DiscAutFormat actCount))
 
 @[expose, noinline] def or3InEdgeSnapFormat : Checkpoint.Format Or3InEdgeSnap :=
   Checkpoint.u16Codec.format.pair (Checkpoint.u16Codec.format.pair Checkpoint.u32Codec.format)
@@ -192,16 +209,23 @@ abbrev Or3RawSnap (w : Acorn.Wire.WireInterface) :=
     evtE := vecMapToArray NonnegFinite64.value d.1.2.1.2
     evtGen := d.1.2.2.1.toArray
     prevPolicyPi := vecMapToArray NonnegFinite64.value d.1.2.2.2
-    trTag := d.2.1.1.1.toArray
-    trGen := d.2.1.1.2.toArray
-    trPred := d.2.1.2.1.toArray
-    trLru := d.2.1.2.2.toArray
-    naTag := d.2.2.1.1.1.toArray
-    naGen := d.2.2.1.1.2.toArray
-    naPred := d.2.2.1.2.1.toArray
-    naLru := d.2.2.1.2.2.toArray
-    ctrlChans := d.2.2.2.1.val.toArray
-    activeSetHash := d.2.2.2.2 }
+    trTag := d.2.1.1.1.1.toArray
+    trGen := d.2.1.1.1.2.toArray
+    trPred := d.2.1.1.2.1.toArray
+    trLru := d.2.1.1.2.2.toArray
+    naTag := d.2.1.2.1.1.1.toArray
+    naGen := d.2.1.2.1.1.2.toArray
+    naPred := d.2.1.2.1.2.1.toArray
+    naLru := d.2.1.2.1.2.2.toArray
+    ctrlChans := d.2.1.2.2.1.val.toArray
+    activeSetHash := d.2.1.2.2.2
+    everOverflowed := d.2.2.1.1
+    autChg := d.2.2.2.1.1.1.toArray
+    autPTries := d.2.2.2.1.1.2.toArray
+    autQRev := d.2.2.2.1.2.1.toArray
+    autRTries := d.2.2.2.1.2.2.toArray
+    autAdm := d.2.2.2.2.toArray
+    autGen := d.2.2.1.2.toArray }
 
 @[expose, noinline] def nodesSnapToState {ns : Nat} (n : Or3NodesSnap ns) : Or3GraphNodes :=
   { graphGen := n.1.1.1
@@ -253,6 +277,14 @@ abbrev Or3RawSnap (w : Acorn.Wire.WireInterface) :=
     edges := edgesSnapToState raw.2.1
     fifo := fifoSnapToState raw.2.2 }
 
+@[expose, noinline] def discoverAutStateToSnap (w : Acorn.Wire.WireInterface) (stepIdx : UInt64)
+    (d : Or3DiscoverState) (hWf : Or3DiscoverWellFormed w stepIdx d) :
+    Or3DiscAutSnap w.iface.maxActions.word.toNat :=
+  ((d.everOverflowed, ⟨d.autGen, hWf.autGenSize⟩),
+   (((⟨d.autChg, hWf.autChgSize⟩, ⟨d.autPTries, hWf.autPTriesSize⟩),
+     (⟨d.autQRev, hWf.autQRevSize⟩, ⟨d.autRTries, hWf.autRTriesSize⟩)),
+    ⟨d.autAdm, hWf.autAdmSize⟩))
+
 @[expose, noinline] def discoverStateToSnap (w : Acorn.Wire.WireInterface) (stepIdx : UInt64)
     (d : Or3DiscoverState) (hWf : Or3DiscoverWellFormed w stepIdx d) :
     Or3DiscoverSnap w.iface.maxActions.word.toNat :=
@@ -271,12 +303,14 @@ abbrev Or3RawSnap (w : Acorn.Wire.WireInterface) :=
       hWf.prevPolicyPiNonneg i.val (hWf.prevPolicyPiSize.symm ▸ i.isLt)⟩
   let ccL : { xs : List UInt16 // xs.length ≤ cMax } :=
     ⟨d.ctrlChans.toList, by simpa only [Array.length_toList] using hWf.ctrlChansLe⟩
-  ((vCtrl, ((vEvtO, vEvtE), (⟨d.evtGen, hWf.evtGenSize⟩, vPi))),
-   (((⟨d.trTag, hWf.trTagSize⟩, ⟨d.trGen, hWf.trGenSize⟩),
-     (⟨d.trPred, hWf.trPredSize⟩, ⟨d.trLru, hWf.trLruSize⟩)),
-    (((⟨d.naTag, hWf.naTagSize⟩, ⟨d.naGen, hWf.naGenSize⟩),
-      (⟨d.naPred, hWf.naPredSize⟩, ⟨d.naLru, hWf.naLruSize⟩)),
-     (ccL, d.activeSetHash))))
+  let p2 : Or3DiscPart2Snap :=
+    (((⟨d.trTag, hWf.trTagSize⟩, ⟨d.trGen, hWf.trGenSize⟩),
+      (⟨d.trPred, hWf.trPredSize⟩, ⟨d.trLru, hWf.trLruSize⟩)),
+     (((⟨d.naTag, hWf.naTagSize⟩, ⟨d.naGen, hWf.naGenSize⟩),
+       (⟨d.naPred, hWf.naPredSize⟩, ⟨d.naLru, hWf.naLruSize⟩)),
+      (ccL, d.activeSetHash)))
+  let autS : Or3DiscAutSnap a := discoverAutStateToSnap w stepIdx d hWf
+  ((vCtrl, ((vEvtO, vEvtE), (⟨d.evtGen, hWf.evtGenSize⟩, vPi))), (p2, autS))
 
 @[expose, noinline] def nodesStateToSnap (w : Acorn.Wire.WireInterface) (stepIdx : UInt64)
     (n : Or3GraphNodes) (hWf : Or3NodesWellFormed w stepIdx n) :
@@ -366,7 +400,10 @@ abbrev Or3RawSnap (w : Acorn.Wire.WireInterface) :=
   checkArrayAll d.ctrl (checkCtrlChanExtra stepIdx) &&
     checkArrayAll d.ctrlChans (fun sl => decide (sl.toNat < cMax)) &&
     (!decide (stepIdx.toNat ≤ or3MinEvalSeen) || d.ctrlChans.isEmpty) &&
-    (!decide (stepIdx.toNat ≤ or3MinEvalSeen) || d.activeSetHash == 0)
+    (!decide (stepIdx.toNat ≤ or3MinEvalSeen) || d.activeSetHash == 0) &&
+    checkArrayAll d.autChg (fun v => decide (v.toNat ≤ autEmaOne.toNat)) &&
+    checkArrayAll d.autQRev (fun v => decide (v.toNat ≤ autEmaOne.toNat)) &&
+    checkArrayAll d.autAdm (fun v => decide (v.toNat ≤ 1))
 
 @[expose, noinline] def checkNodesExtra (ns actCount : Nat) (stepIdx : UInt64)
     (n : Or3GraphNodes) : Bool :=
@@ -406,7 +443,7 @@ theorem discoverSnapToState_wf (w : Acorn.Wire.WireInterface) (stepIdx : UInt64)
   simp only [Bool.and_eq_true, checkArrayAll_iff, Bool.or_eq_true, decide_eq_true_eq,
     Bool.not_eq_true', decide_eq_false_iff_not, Array.isEmpty_iff_size_eq_zero,
     beq_iff_eq] at hEx
-  obtain ⟨⟨⟨hCtrl, hCCV⟩, hIdle⟩, hHashIdle⟩ := hEx
+  obtain ⟨⟨⟨⟨⟨⟨hCtrl, hCCV⟩, hIdle⟩, hHashIdle⟩, hAutChgLe⟩, hAutQRevLe⟩, hAutAdmVal⟩ := hEx
   refine
     { ctrlSize := vecMapToArray_size' _ _
       ctrlWf := ?_
@@ -417,19 +454,28 @@ theorem discoverSnapToState_wf (w : Acorn.Wire.WireInterface) (stepIdx : UInt64)
       evtGenSize := d.1.2.2.1.size_toArray
       prevPolicyPiSize := vecMapToArray_size' _ _
       prevPolicyPiNonneg := vecMapToArray_all' _ _ _ NonnegFinite64.nonneg
-      trTagSize := d.2.1.1.1.size_toArray
-      trGenSize := d.2.1.1.2.size_toArray
-      trPredSize := d.2.1.2.1.size_toArray
-      trLruSize := d.2.1.2.2.size_toArray
-      naTagSize := d.2.2.1.1.1.size_toArray
-      naGenSize := d.2.2.1.1.2.size_toArray
-      naPredSize := d.2.2.1.2.1.size_toArray
-      naLruSize := d.2.2.1.2.2.size_toArray
-      ctrlChansLe := by simpa only [discoverSnapToState, List.size_toArray] using d.2.2.2.1.property
+      trTagSize := d.2.1.1.1.1.size_toArray
+      trGenSize := d.2.1.1.1.2.size_toArray
+      trPredSize := d.2.1.1.2.1.size_toArray
+      trLruSize := d.2.1.1.2.2.size_toArray
+      naTagSize := d.2.1.2.1.1.1.size_toArray
+      naGenSize := d.2.1.2.1.1.2.size_toArray
+      naPredSize := d.2.1.2.1.2.1.size_toArray
+      naLruSize := d.2.1.2.1.2.2.size_toArray
+      ctrlChansLe := by simpa only [discoverSnapToState, List.size_toArray] using d.2.1.2.2.1.property
       ctrlChansValid := hCCV
       ctrlChansIdle := fun hLe => match hIdle with | Or.inl hN => absurd hLe hN | Or.inr h0 => h0
       activeHashIdle := fun hLe =>
-        match hHashIdle with | Or.inl hN => absurd hLe hN | Or.inr h0 => h0 }
+        match hHashIdle with | Or.inl hN => absurd hLe hN | Or.inr h0 => h0
+      autChgSize := d.2.2.2.1.1.1.size_toArray
+      autChgLe := hAutChgLe
+      autPTriesSize := d.2.2.2.1.1.2.size_toArray
+      autQRevSize := d.2.2.2.1.2.1.size_toArray
+      autQRevLe := hAutQRevLe
+      autRTriesSize := d.2.2.2.1.2.2.size_toArray
+      autAdmSize := d.2.2.2.2.size_toArray
+      autAdmValid := hAutAdmVal
+      autGenSize := d.2.2.1.2.size_toArray }
   intro i hi
   have hCi := hCtrl i hi
   unfold checkCtrlChanExtra at hCi
@@ -606,7 +652,7 @@ private theorem checkDiscoverExtra_of_wf (w : Acorn.Wire.WireInterface) (stepIdx
   unfold checkDiscoverExtra
   simp only [Bool.and_eq_true, checkArrayAll_iff, Bool.or_eq_true, decide_eq_true_eq,
     Bool.not_eq_true', decide_eq_false_iff_not, Array.isEmpty_iff_size_eq_zero, beq_iff_eq]
-  refine ⟨⟨⟨?_, hWf.ctrlChansValid⟩, ?_⟩, ?_⟩
+  refine ⟨⟨⟨⟨⟨⟨?_, hWf.ctrlChansValid⟩, ?_⟩, ?_⟩, hWf.autChgLe⟩, hWf.autQRevLe⟩, hWf.autAdmValid⟩
   · intro i hi
     have hCi := hWf.ctrlWf i hi
     unfold checkCtrlChanExtra
@@ -699,7 +745,8 @@ private theorem or3AdmitRawSnap_packed (w : Acorn.Wire.WireInterface) (raw : Or3
       · split at h
         · cases h
           rcases raw with ⟨⟨⟨⟨vCtrl, ⟨⟨vEO, vEE⟩, vEG, vPi⟩⟩,
-            ⟨⟨⟨vTT, vTG⟩, vTP, vTL⟩, ⟨⟨⟨vNT, vNG⟩, vNP, vNL⟩, ⟨ccL, hccL⟩, aHash⟩⟩⟩,
+            ⟨⟨⟨⟨vTT, vTG⟩, vTP, vTL⟩, ⟨⟨⟨vNT, vNG⟩, vNP, vNL⟩, ⟨ccL, hccL⟩, aHash⟩⟩,
+             ⟨⟨evOvf, vAGen⟩, ⟨⟨⟨vAChg, vAPT⟩, vAQR, vART⟩, vAAdm⟩⟩⟩⟩,
             ⟨⟨⟨gG, cCE, cC, ⟨gH, hgHF, hgHN⟩, gS⟩, dNE, dGR, dPB⟩,
              ⟨⟨⟨vNK, vNGen⟩, vNLru, vNV, vNR⟩, ⟨⟨vNQ, vNH⟩, vIE⟩⟩⟩⟩,
             ⟨⟨⟨⟨vEN, vENG⟩, vEH, vED, vEV, vEL⟩, ⟨⟨vER0, vERV, vEQ0⟩, vERs, vEQs⟩⟩,
@@ -710,11 +757,17 @@ private theorem or3AdmitRawSnap_packed (w : Acorn.Wire.WireInterface) (raw : Or3
           dsimp only
           refine Prod.ext (Prod.ext ?_ ?_) (Prod.ext ?_ ?_)
           · refine Prod.ext (Prod.ext ?_ (Prod.ext (Prod.ext ?_ ?_) (Prod.ext (Vector.ext fun _ _ => rfl) ?_)))
-              (Prod.ext (Prod.ext (Prod.ext (Vector.ext fun _ _ => rfl) (Vector.ext fun _ _ => rfl))
-                  (Prod.ext (Vector.ext fun _ _ => rfl) (Vector.ext fun _ _ => rfl)))
+              (Prod.ext
                 (Prod.ext (Prod.ext (Prod.ext (Vector.ext fun _ _ => rfl) (Vector.ext fun _ _ => rfl))
                     (Prod.ext (Vector.ext fun _ _ => rfl) (Vector.ext fun _ _ => rfl)))
-                  (Prod.ext (Subtype.ext rfl) rfl)))
+                  (Prod.ext (Prod.ext (Prod.ext (Vector.ext fun _ _ => rfl) (Vector.ext fun _ _ => rfl))
+                      (Prod.ext (Vector.ext fun _ _ => rfl) (Vector.ext fun _ _ => rfl)))
+                    (Prod.ext (Subtype.ext rfl) rfl)))
+                (Prod.ext (Prod.ext rfl (Vector.ext fun _ _ => rfl))
+                  (Prod.ext
+                    (Prod.ext (Prod.ext (Vector.ext fun _ _ => rfl) (Vector.ext fun _ _ => rfl))
+                      (Prod.ext (Vector.ext fun _ _ => rfl) (Vector.ext fun _ _ => rfl)))
+                    (Vector.ext fun _ _ => rfl))))
             · apply Vector.ext; intro i hi
               unfold vecMapToArray ctrlChanToSnap ctrlChanSnapToState zStatsToSnap
               simp only [Vector.getElem_ofFn, Array.getElem_map, Vector.getElem_toArray]
@@ -822,13 +875,29 @@ private def or3DiscoverSnapFormat_be (actCount : Nat) :
     ((Checkpoint.Format.pair_boundedExact
       ((Checkpoint.Format.vector_boundedExact u64 naCells).named 1)
       ((Checkpoint.Format.vector_boundedExact u64 naCells).named 2)).named 2)
+  let u8 := Checkpoint.Format.byte_boundedExact
   let p2 : or3DiscPart2Format.BoundedExact :=
     Checkpoint.Format.pair_boundedExact (trBe.named 1)
       ((Checkpoint.Format.pair_boundedExact (naBe.named 1)
         ((Checkpoint.Format.pair_boundedExact
           ((Checkpoint.Format.boundedList_boundedExact u16 cMax (by decide)).named 1)
           (u64.named 2)).named 2)).named 2)
-  Checkpoint.Format.pair_boundedExact (p1.named 1) (p2.named 2)
+  let autBe : (or3DiscAutFormat actCount).BoundedExact :=
+    Checkpoint.Format.pair_boundedExact
+      ((Checkpoint.Format.pair_boundedExact
+        (Checkpoint.Format.bool_boundedExact.named 1)
+        ((Checkpoint.Format.vector_boundedExact u32 cMax).named 2)).named 1)
+      ((Checkpoint.Format.pair_boundedExact
+        ((Checkpoint.Format.pair_boundedExact
+          ((Checkpoint.Format.pair_boundedExact
+            ((Checkpoint.Format.vector_boundedExact u16 nEvt).named 1)
+            ((Checkpoint.Format.vector_boundedExact u16 nEvt).named 2)).named 1)
+          ((Checkpoint.Format.pair_boundedExact
+            ((Checkpoint.Format.vector_boundedExact u16 nEvt).named 1)
+            ((Checkpoint.Format.vector_boundedExact u16 nEvt).named 2)).named 2)).named 1)
+        ((Checkpoint.Format.vector_boundedExact u8 nEvt).named 2)).named 2)
+  Checkpoint.Format.pair_boundedExact (p1.named 1)
+    ((Checkpoint.Format.pair_boundedExact (p2.named 1) (autBe.named 2)).named 2)
 
 private def or3InEdgeSnapFormat_be : or3InEdgeSnapFormat.BoundedExact :=
   let u16 := Checkpoint.Format.ofCodecBounded Checkpoint.u16Codec_boundedCanonical
@@ -940,10 +1009,10 @@ def or3StateFormat_boundedExact (w : Acorn.Wire.WireInterface) :
   let s := scalCountFor w
   let ns := nStatesFor a
   let ne := nEdgesFor a
-  4770912 + 10248 * a + 158 * ns + 32 * ne + 8 * ne * s + 4 * s
+  4772961 + 14856 * a + 158 * ns + 32 * ne + 8 * ne * s + 4 * s
 
 private theorem or3DiscoverSnapFormat_maxBytes (a : Nat) :
-    (or3DiscoverSnapFormat_be a).bounds.maxBytes = 4768784 + 10248 * a := by
+    (or3DiscoverSnapFormat_be a).bounds.maxBytes = 4770833 + 14856 * a := by
   have hCtrl : or3CtrlChanSnapFormat_be.bounds.maxBytes = 96 := by
     change (4 + (8 + (nonnegFinite64Format_boundedExact.bounds.maxBytes +
         (nonnegFinite64Format_boundedExact.bounds.maxBytes + 1)))) +
@@ -960,9 +1029,11 @@ private theorem or3DiscoverSnapFormat_maxBytes (a : Nat) :
           ((512 * a * nonnegFinite64Format_boundedExact.bounds.maxBytes +
             512 * a * nonnegFinite64Format_boundedExact.bounds.maxBytes) +
            (512 * a * 4 + a * nonnegFinite64Format_boundedExact.bounds.maxBytes))) +
-        (((65536 * 4 + 65536 * 4) + (65536 * 8 + 65536 * 8)) +
-         (((131072 * 4 + 131072 * 4) + (131072 * 8 + 131072 * 8)) +
-          ((8 + 512 * 2) + 8))) := rfl
+        ((((65536 * 4 + 65536 * 4) + (65536 * 8 + 65536 * 8)) +
+          (((131072 * 4 + 131072 * 4) + (131072 * 8 + 131072 * 8)) +
+           ((8 + 512 * 2) + 8))) +
+         ((1 + 512 * 4) +
+          (((512 * a * 2 + 512 * a * 2) + (512 * a * 2 + 512 * a * 2)) + 512 * a * 1))) := rfl
   rw [hDef, hCtrl, nonnegFinite64Format_maxBytes]
   omega
 
@@ -1022,8 +1093,8 @@ theorem or3StateFormat_maxBytes_eq (w : Acorn.Wire.WireInterface) :
   dsimp only [a, s, ns, ne]
   omega
 
-theorem or3MaxPayloadBytes_le_76mb (w : Acorn.Wire.WireInterface) :
-    or3MaxPayloadBytes w ≤ 76000000 := by
+theorem or3MaxPayloadBytes_le_95mb (w : Acorn.Wire.WireInterface) :
+    or3MaxPayloadBytes w ≤ 95000000 := by
   have hAct : w.iface.maxActions.word.toNat ≤ 4096 := w.actionsBounded
   have hScal : scalCountFor w ≤ 8 := Nat.min_le_left _ _
   have hNs : nStatesFor w.iface.maxActions.word.toNat ≤ 4096 := nStatesFor_le_4096 _
@@ -1039,7 +1110,7 @@ theorem or3MaxPayloadBytes_le_76mb (w : Acorn.Wire.WireInterface) :
 
 theorem or3MaxPayloadBytes_lt_pow32 (w : Acorn.Wire.WireInterface) :
     or3MaxPayloadBytes w < 2 ^ 32 :=
-  Nat.lt_of_le_of_lt (or3MaxPayloadBytes_le_76mb w) (by decide)
+  Nat.lt_of_le_of_lt (or3MaxPayloadBytes_le_95mb w) (by decide)
 
 @[expose] def or3CtrlChanWireLayout : Checkpoint.WireLayout :=
   .pair (.field 1 (.pair (.field 1 .u32) (.pair (.field 2 .u64)
@@ -1049,6 +1120,15 @@ theorem or3MaxPayloadBytes_lt_pow32 (w : Acorn.Wire.WireInterface) :
                          (.field 2 (.pair (.field 1 or2ZStatsWireLayout)
                                      (.field 2 (.pair (.field 1 .bool) (.field 2 .bool)))))))
 
+@[expose] def or3DiscAutWireLayout : Checkpoint.WireLayout :=
+  .pair
+    (.field 1 (.pair (.field 1 .bool) (.field 2 (.vector .u32))))
+    (.field 2 (.pair
+      (.field 1 (.pair
+        (.field 1 (.pair (.field 1 (.vector .u16)) (.field 2 (.vector .u16))))
+        (.field 2 (.pair (.field 1 (.vector .u16)) (.field 2 (.vector .u16))))))
+      (.field 2 (.vector .byte))))
+
 @[expose] def or3DiscoverSnapWireLayout : Checkpoint.WireLayout :=
   .pair
     (.field 1 (.pair (.field 1 (.vector or3CtrlChanWireLayout))
@@ -1057,12 +1137,14 @@ theorem or3MaxPayloadBytes_lt_pow32 (w : Acorn.Wire.WireInterface) :
                        (.field 2 (.pair (.field 1 (.vector .u32))
                                         (.field 2 (.vector nonnegFinite64WireLayout))))))))
     (.field 2 (.pair
-      (.field 1 (.pair (.field 1 (.pair (.field 1 (.vector .u32)) (.field 2 (.vector .u32))))
-                       (.field 2 (.pair (.field 1 (.vector .u64)) (.field 2 (.vector .u64))))))
-      (.field 2 (.pair
+      (.field 1 (.pair
         (.field 1 (.pair (.field 1 (.pair (.field 1 (.vector .u32)) (.field 2 (.vector .u32))))
                          (.field 2 (.pair (.field 1 (.vector .u64)) (.field 2 (.vector .u64))))))
-        (.field 2 (.pair (.field 1 (.boundedList .u16)) (.field 2 .u64)))))))
+        (.field 2 (.pair
+          (.field 1 (.pair (.field 1 (.pair (.field 1 (.vector .u32)) (.field 2 (.vector .u32))))
+                           (.field 2 (.pair (.field 1 (.vector .u64)) (.field 2 (.vector .u64))))))
+          (.field 2 (.pair (.field 1 (.boundedList .u16)) (.field 2 .u64)))))))
+      (.field 2 or3DiscAutWireLayout)))
 
 @[expose] def or3InEdgeWireLayout : Checkpoint.WireLayout :=
   .pair (.field 1 .u16) (.pair (.field 2 .u16) (.field 3 .u32))
@@ -1126,7 +1208,7 @@ theorem or3MaxPayloadBytes_lt_pow32 (w : Acorn.Wire.WireInterface) :
 
 theorem or3StateFormat_layout_eq (w : Acorn.Wire.WireInterface) :
     (or3StateFormat_boundedExact w).layout = or3StateLayout := by
-  simp only [or3StateLayout, or3DiscoverSnapWireLayout, or3CtrlChanWireLayout,
+  simp only [or3StateLayout, or3DiscoverSnapWireLayout, or3DiscAutWireLayout, or3CtrlChanWireLayout,
     or3NodesSnapWireLayout, or3InEdgeWireLayout, or3EdgesSnapLayout, or3FifoSnapLayout,
     or2ZStatsWireLayout, finite64WireLayout, nonnegFinite64WireLayout,
     or3StateFormat_boundedExact, or3DiscoverSnapFormat_be, or3CtrlChanSnapFormat_be,
@@ -1146,11 +1228,15 @@ theorem or3StateFormat_layout_eq (w : Acorn.Wire.WireInterface) :
 
 @[expose] def or3FamilyId : UInt64 := 0x4f5233504c414e31
 
-@[expose] def or3EnvelopeVersion : UInt32 := 1
+@[expose] def or3PreStage1BEnvelopeVersion : UInt32 := 1
+
+@[expose] def or3PreStage1BSchemaTag : UInt64 := 0x3e066f456d60d8cb
+
+@[expose] def or3EnvelopeVersion : UInt32 := 2
 
 set_option maxRecDepth 8192 in
 theorem or3StateLayout_specHash :
-    Checkpoint.WireLayout.SpecHash or3StateLayout 0xbb97e9da9a51e182 := by
+    Checkpoint.WireLayout.SpecHash or3StateLayout 0xf72d27b9027f46b7 := by
   have hVf : Checkpoint.WireLayout.SpecHash
       (Checkpoint.WireLayout.map1 .vector Acorn.DiagonalRtu.finite32Layout) 0xb81e442175bf88c0 :=
     Checkpoint.WireLayout.SpecHash.of_eq Acorn.DiagonalRtu.finite32Layout_specHash.map1_vector
@@ -1177,7 +1263,7 @@ theorem or3StateLayout_specHash :
       (((hEdges.map1_field 1).map2_pair (hFifo.map1_field 2)).map1_field 2)).map1_refine
       0x4f52335354415431) (by decide)
 
-@[expose] def or3SchemaTag : UInt64 := 0x3e066f456d60d8cb
+@[expose] def or3SchemaTag : UInt64 := 0xedd81a0281f60f98
 
 @[expose] def or3EnvelopeSpec (w : Acorn.Wire.WireInterface) : Checkpoint.EnvelopeSpec where
   familyId := or3FamilyId
@@ -1239,9 +1325,9 @@ theorem or3Envelope_canonical (w : Acorn.Wire.WireInterface)
 
 theorem or3EnvelopeSpec_bounds (w : Acorn.Wire.WireInterface) :
     (or3EnvelopeSpec w).maxPayloadBytes = or3MaxPayloadBytes w ∧
-    (or3EnvelopeSpec w).maxPayloadBytes ≤ 76000000 ∧
+    (or3EnvelopeSpec w).maxPayloadBytes ≤ 95000000 ∧
     (or3EnvelopeSpec w).schemaTag = or3SchemaTag ∧
     (or3EnvelopeSpec w).version = or3EnvelopeVersion :=
-  ⟨rfl, or3MaxPayloadBytes_le_76mb w, rfl, rfl⟩
+  ⟨rfl, or3MaxPayloadBytes_le_95mb w, rfl, rfl⟩
 
 end Acorn.Or3

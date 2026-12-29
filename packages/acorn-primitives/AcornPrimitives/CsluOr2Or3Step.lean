@@ -83,20 +83,20 @@ theorem csluOr2Or3StateFormat_maxBytes_eq (w : Acorn.Wire.WireInterface) :
   unfold csluOr2Or3MaxPayloadBytes
   omega
 
-theorem csluOr2Or3MaxPayloadBytes_le_145mb (w : Acorn.Wire.WireInterface) :
-    csluOr2Or3MaxPayloadBytes w ≤ 145000000 := by
+theorem csluOr2Or3MaxPayloadBytes_le_164mb (w : Acorn.Wire.WireInterface) :
+    csluOr2Or3MaxPayloadBytes w ≤ 164000000 := by
   have hAct : w.iface.maxActions.word.toNat ≤ 4096 := w.actionsBounded
   have hCslu : Acorn.Cslu.csluMaxPayloadBytes w.iface.maxActions.word.toNat ≤ 14000000 := by
     unfold Acorn.Cslu.csluMaxPayloadBytes
     omega
   have hOr2 : Acorn.Or2.or2MaxPayloadBytes w ≤ 55000000 := Acorn.Or2.or2MaxPayloadBytes_le_55mb w
-  have hOr3 : Acorn.Or3.or3MaxPayloadBytes w ≤ 76000000 := Acorn.Or3.or3MaxPayloadBytes_le_76mb w
+  have hOr3 : Acorn.Or3.or3MaxPayloadBytes w ≤ 95000000 := Acorn.Or3.or3MaxPayloadBytes_le_95mb w
   unfold csluOr2Or3MaxPayloadBytes
   omega
 
 theorem csluOr2Or3MaxPayloadBytes_lt_pow32 (w : Acorn.Wire.WireInterface) :
     csluOr2Or3MaxPayloadBytes w < 2 ^ 32 :=
-  Nat.lt_of_le_of_lt (csluOr2Or3MaxPayloadBytes_le_145mb w) (by decide)
+  Nat.lt_of_le_of_lt (csluOr2Or3MaxPayloadBytes_le_164mb w) (by decide)
 
 @[expose] def csluOr2Or3StateLayout : Checkpoint.WireLayout → Prop :=
   Checkpoint.WireLayout.map2 .pair
@@ -114,7 +114,7 @@ theorem csluOr2Or3StateFormat_layout_eq (w : Acorn.Wire.WireInterface) :
     Checkpoint.Format.BoundedExact.named, Checkpoint.Format.pair_boundedExact]
 
 theorem csluOr2Or3StateLayout_specHash :
-    Checkpoint.WireLayout.SpecHash csluOr2Or3StateLayout 0xe86928c8ce8720cc := by
+    Checkpoint.WireLayout.SpecHash csluOr2Or3StateLayout 0x715625bde72a150e := by
   unfold csluOr2Or3StateLayout
   exact Checkpoint.WireLayout.SpecHash.of_eq
     ((Acorn.Cslu.csluStateLayout_specHash.map1_field 1).map2_pair
@@ -124,9 +124,13 @@ theorem csluOr2Or3StateLayout_specHash :
 
 @[expose] def csluOr2Or3FamilyId : UInt64 := 0x434f323353544131
 
-@[expose] def csluOr2Or3EnvelopeVersion : UInt32 := 1
+@[expose] def csluOr2Or3PreStage1BEnvelopeVersion : UInt32 := 1
 
-@[expose] def csluOr2Or3SchemaTag : UInt64 := 0x7201f476adeefc76
+@[expose] def csluOr2Or3PreStage1BSchemaTag : UInt64 := 0x7201f476adeefc76
+
+@[expose] def csluOr2Or3EnvelopeVersion : UInt32 := 2
+
+@[expose] def csluOr2Or3SchemaTag : UInt64 := 0xb8edfb97ed71b476
 
 @[expose] def csluOr2Or3EnvelopeSpec (w : Acorn.Wire.WireInterface) : Checkpoint.EnvelopeSpec where
   familyId := csluOr2Or3FamilyId
@@ -197,10 +201,10 @@ theorem csluOr2Or3Envelope_canonical (w : Acorn.Wire.WireInterface)
 
 theorem csluOr2Or3EnvelopeSpec_bounds (w : Acorn.Wire.WireInterface) :
     (csluOr2Or3EnvelopeSpec w).maxPayloadBytes = csluOr2Or3MaxPayloadBytes w ∧
-    (csluOr2Or3EnvelopeSpec w).maxPayloadBytes ≤ 145000000 ∧
+    (csluOr2Or3EnvelopeSpec w).maxPayloadBytes ≤ 164000000 ∧
     (csluOr2Or3EnvelopeSpec w).schemaTag = csluOr2Or3SchemaTag ∧
     (csluOr2Or3EnvelopeSpec w).version = csluOr2Or3EnvelopeVersion :=
-  ⟨rfl, csluOr2Or3MaxPayloadBytes_le_145mb w, rfl, rfl⟩
+  ⟨rfl, csluOr2Or3MaxPayloadBytes_le_164mb w, rfl, rfl⟩
 
 structure CsluForwardOut where
   obs : Array Binary32
@@ -452,7 +456,7 @@ theorem csluOr2Or3WireFactory_legal (w : Acorn.Wire.WireInterface)
 
 theorem csluOr2Or3MaxEnvelopeBytes_le_wireEnvelope (w : Acorn.Wire.WireInterface) :
     csluOr2Or3MaxEnvelopeBytes w ≤ (csluOr2Or3WireFactory.envelope w).maxStateBytes.toNat := by
-  have hLe : csluOr2Or3MaxPayloadBytes w ≤ 145000000 := csluOr2Or3MaxPayloadBytes_le_145mb w
+  have hLe : csluOr2Or3MaxPayloadBytes w ≤ 164000000 := csluOr2Or3MaxPayloadBytes_le_164mb w
   have hFits : csluOr2Or3MaxStateBytes w < 2 ^ 64 := by
     unfold csluOr2Or3MaxStateBytes csluOr2Or3MaxEnvelopeBytes csluOr2Or3EnvelopeSpec
       Checkpoint.envelopeHeaderBytes
