@@ -222,34 +222,34 @@
       ],
       "zero_run_verified_metrics": {
         "memory_and_codec": {
-          "envelope_version": 5,
+          "envelope_version": 6,
           "envelope_family_id_hex": "0x4143563253543031",
-          "envelope_schema_tag_hex": "0xb633ffc6f638668f",
+          "envelope_schema_tag_hex": "0xa7d1d6579c22ed42",
           "envelope_header_bytes": 24,
           "default_payload_bytes_formula": "csluOr2Or3MaxPayloadBytes w + 6563 + 2572 * maxActions",
           "default_envelope_bytes_formula": "24 + (csluOr2Or3MaxPayloadBytes w + 6563 + 2572 * maxActions)",
           "evaluated_envelope_bytes": {
             "binary_probe_wire_interface_a2": {
               "actions": 2,
-              "payload_bytes": 12540638,
-              "envelope_bytes": 12540662,
-              "bit_encoding_width": 100325304
+              "payload_bytes": 12551903,
+              "envelope_bytes": 12551927,
+              "bit_encoding_width": 100415424
             },
             "grid_wire_interface_a9": {
               "actions": 9,
-              "payload_bytes": 29503631,
-              "envelope_bytes": 29503655,
-              "bit_encoding_width": 236029248
+              "payload_bytes": 29547152,
+              "envelope_bytes": 29547176,
+              "bit_encoding_width": 236377416
             },
             "microduck_wire_interface_a10": {
               "actions": 10,
-              "payload_bytes": 30500890,
-              "envelope_bytes": 30500914,
-              "bit_encoding_width": 244007320
+              "payload_bytes": 30549019,
+              "envelope_bytes": 30549043,
+              "bit_encoding_width": 244392352
             }
           },
-          "universal_payload_ceiling_bytes": 413701696,
-          "universal_payload_ceiling_note": "Proved < 2^32 (stateMaxBytes_lt_pow32) across all admissible AgentConfig bounds (up to 4,096 actions, 32 RTU units / 64 latent units, 16 options/GVFs, 64 queries, plus unmodified Cslu+OR-2+OR-3 snapshot).",
+          "universal_payload_ceiling_bytes": 432701696,
+          "universal_payload_ceiling_note": "Proved < 2^32 (stateMaxBytes_lt_pow32) across all admissible AgentConfig bounds (up to 4,096 actions, 32 RTU units / 64 latent units, 16 options/GVFs, 64 queries, plus unmodified Cslu+OR-2+OR-3 snapshot including Stage-1B AutFactor overflow-gated filter arrays).",
           "proved_theorems": [
             "Acorn.V2.Agent.encodeState_length_le_maxEnvelopeBytes",
             "Acorn.V2.Agent.stateMaxBytes_lt_pow32",
@@ -261,6 +261,8 @@
             "Acorn.V2.Agent.v2Envelope_rejects_preOr1SchemaTag",
             "Acorn.V2.Agent.v2Envelope_rejects_preOr2Or3Version",
             "Acorn.V2.Agent.v2Envelope_rejects_preOr2Or3SchemaTag",
+            "Acorn.V2.Agent.v2Envelope_rejects_preStage1BVersion",
+            "Acorn.V2.Agent.v2Envelope_rejects_preStage1BSchemaTag",
             "Acorn.V2.Agent.v2Envelope_rejects_csluSchemaTag",
             "Acorn.V2.Agent.v2Envelope_rejects_r2a2CapSchemaTag",
             "Acorn.V2.Agent.v2Envelope_rejects_or2SchemaTag",

@@ -2356,6 +2356,13 @@ structure V2Or3Learned where
   naLru : Array UInt64
   ctrlChans : Array UInt16
   activeSetHash : UInt64
+  everOverflowed : Bool
+  autChg : Array UInt16
+  autPTries : Array UInt16
+  autQRev : Array UInt16
+  autRTries : Array UInt16
+  autAdm : Array UInt8
+  autGen : Array UInt32
   graphGen : UInt32
   confirmedCtrlEvents : UInt64
   compositeControllable : Bool
@@ -2406,6 +2413,13 @@ def projectOr3Learned (s : Acorn.Or3.Or3State) : V2Or3Learned where
   naLru := s.disc.naLru
   ctrlChans := s.disc.ctrlChans
   activeSetHash := s.disc.activeSetHash
+  everOverflowed := s.disc.everOverflowed
+  autChg := s.disc.autChg
+  autPTries := s.disc.autPTries
+  autQRev := s.disc.autQRev
+  autRTries := s.disc.autRTries
+  autAdm := s.disc.autAdm
+  autGen := s.disc.autGen
   graphGen := s.nodes.graphGen
   confirmedCtrlEvents := s.nodes.confirmedCtrlEvents
   compositeControllable := s.nodes.compositeControllable
@@ -2610,12 +2624,14 @@ private theorem or3State_eq_of_parts {s₁ s₂ : Acorn.Or3.Or3State}
     (hP : projectOr3Pending s₁ = projectOr3Pending s₂)
     (hA : projectOr3Auxiliary s₁ = projectOr3Auxiliary s₂) : s₁ = s₂ := by
   rcases s₁ with
-    ⟨⟨ct1, eo1, ee1, eg1, pp1, tt1, tg1, tp1, tl1, nt1, ng1, np1, nl1, cc1, ah1⟩,
+    ⟨⟨ct1, eo1, ee1, eg1, pp1, tt1, tg1, tp1, tl1, nt1, ng1, np1, nl1, cc1, ah1,
+      ov1, ac1, ap1, aq1, ar1, aa1, ag1⟩,
      ⟨gg1, ce1, co1, dh1, ds1, de1, dr1, db1, nk1, ngen1, nlru1, nv1, nr1, niq1, nih1, ie1⟩,
      ed1,
      ⟨si1, fq1, fh1, ft1, fc1, hpn1, pn1, png1, pap1, psb1⟩⟩
   rcases s₂ with
-    ⟨⟨ct2, eo2, ee2, eg2, pp2, tt2, tg2, tp2, tl2, nt2, ng2, np2, nl2, cc2, ah2⟩,
+    ⟨⟨ct2, eo2, ee2, eg2, pp2, tt2, tg2, tp2, tl2, nt2, ng2, np2, nl2, cc2, ah2,
+      ov2, ac2, ap2, aq2, ar2, aa2, ag2⟩,
      ⟨gg2, ce2, co2, dh2, ds2, de2, dr2, db2, nk2, ngen2, nlru2, nv2, nr2, niq2, nih2, ie2⟩,
      ed2,
      ⟨si2, fq2, fh2, ft2, fc2, hpn2, pn2, png2, pap2, psb2⟩⟩

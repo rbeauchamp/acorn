@@ -85,14 +85,27 @@ structure QSpanAcc where
                       CostedWith.bind (or3ReplicateArrayCosted naCells (0 : UInt32)) fun naG =>
                         CostedWith.bind (or3ReplicateArrayCosted naCells (0 : UInt64)) fun naP =>
                           CostedWith.bind (or3ReplicateArrayCosted naCells (0 : UInt64)) fun naL =>
-                            CostedWith.op .scalarOp
-                              { ctrl := ctrl
-                                evtO := evtO, evtE := evtE, evtGen := evtGen
-                                prevPolicyPi := pi
-                                trTag := trT, trGen := trG, trPred := trP, trLru := trL
-                                naTag := naT, naGen := naG, naPred := naP, naLru := naL
-                                ctrlChans := #[]
-                                activeSetHash := 0 }
+                            CostedWith.bind (or3ReplicateArrayCosted nEvt (0 : UInt16)) fun autChg =>
+                              CostedWith.bind (or3ReplicateArrayCosted nEvt (0 : UInt16)) fun autPTries =>
+                                CostedWith.bind (or3ReplicateArrayCosted nEvt (0 : UInt16)) fun autQRev =>
+                                  CostedWith.bind (or3ReplicateArrayCosted nEvt (0 : UInt16)) fun autRTries =>
+                                    CostedWith.bind (or3ReplicateArrayCosted nEvt (0 : UInt8)) fun autAdm =>
+                                      CostedWith.bind (or3ReplicateArrayCosted cMax (0 : UInt32)) fun autGen =>
+                                        CostedWith.op .scalarOp
+                                          { ctrl := ctrl
+                                            evtO := evtO, evtE := evtE, evtGen := evtGen
+                                            prevPolicyPi := pi
+                                            trTag := trT, trGen := trG, trPred := trP, trLru := trL
+                                            naTag := naT, naGen := naG, naPred := naP, naLru := naL
+                                            ctrlChans := #[]
+                                            activeSetHash := 0
+                                            everOverflowed := false
+                                            autChg := autChg
+                                            autPTries := autPTries
+                                            autQRev := autQRev
+                                            autRTries := autRTries
+                                            autAdm := autAdm
+                                            autGen := autGen }
 
 @[expose, noinline] def or3InitNodesCosted (cfg : Or3Config) :
     CostedWith Or3Site Or3GraphNodes :=
@@ -864,6 +877,10 @@ structure PlannerRewAcc where
                   let tot := or2Add64 (or2Widen (getB32 qMf a)) (or2Add64 (or2Widen qp) (or2Widen qe))
                   CostedWith.op .overlay (out.push (or2Admit32 (or2Narrow tot))))
 
+@[expose, noinline] def latchOverflowDisc (d : Or3DiscoverState) (evictions : UInt64) :
+    Or3DiscoverState :=
+  if !d.everOverflowed && evictions != 0 then { d with everOverflowed := true } else d
+
 @[expose, noinline] def or3PrePlanCosted (cfg : Or3Config) (st : Or3State)
     (chan : Or2ChanBank) (prevToks : Array Or2PrevTok) (cur : Or2StepCache)
     (hasPrev : Bool) (pa : Nat) (rewNorm : Binary32)
@@ -893,6 +910,7 @@ structure PlannerRewAcc where
               d1.activeSetHash)
             fun zKey =>
               CostedWith.bind (findOrAllocNodeCosted cfg n1 e1 f1.stepIdx zKey) fun na =>
+                let d1' := latchOverflowDisc d1 na.nodes.diagNodeEvictions
                 CostedWith.bind
                   (CostedWith.ite doPrev
                     (fun _ =>
@@ -903,13 +921,14 @@ structure PlannerRewAcc where
                               CostedWith.bind
                                 (findOrAllocNodeCosted cfg pl.nodes pl.edges pl.fifo.stepIdx zKey)
                                 fun na2 =>
+                                  let d2 := latchOverflowDisc d1' na2.nodes.diagNodeEvictions
                                   CostedWith.op .scalarOp
-                                    (Or3State.mk d1 na2.nodes na2.edges pl.fifo, na2.node))
+                                    (Or3State.mk d2 na2.nodes na2.edges pl.fifo, na2.node))
                             (fun _ =>
                               CostedWith.op .scalarOp
-                                (Or3State.mk d1 pl.nodes pl.edges pl.fifo, na.node)))
+                                (Or3State.mk d1' pl.nodes pl.edges pl.fifo, na.node)))
                     (fun _ =>
-                      CostedWith.op .scalarOp (Or3State.mk d1 na.nodes na.edges f1, na.node)))
+                      CostedWith.op .scalarOp (Or3State.mk d1' na.nodes na.edges f1, na.node)))
                   fun (st2, curNode) =>
                     CostedWith.bind
                       (overlayPlanAndExpCosted cfg st2.nodes st2.edges st2.fifo.stepIdx curNode

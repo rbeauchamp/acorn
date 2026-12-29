@@ -227,6 +227,34 @@ theorem updateSlotEvt_within (actCount slot pa : Nat) (cGen : UInt32) (om64 : Bi
           · exact CostedWith.op_within .discoverUpdate _ κ)).mono ?_
   omega
 
+@[expose] def resetAutSlotWork (κ : CostsOf Or3Site) (actCount : Nat) : Nat :=
+  or3FoldWork κ actCount (κ .discoverUpdate)
+
+theorem resetAutSlot_within (actCount slot : Nat) (cGen : UInt32) (aut : AutArrays)
+    (κ : CostsOf Or3Site) :
+    (resetAutSlotCosted actCount slot cGen aut).Within κ (resetAutSlotWork κ actCount) := by
+  unfold resetAutSlotCosted resetAutSlotWork
+  exact or3FoldNat_within _ _ _ κ (κ .discoverUpdate)
+    (fun _ _ => CostedWith.op_within .discoverUpdate _ κ)
+
+theorem evalAutChan_within (actCount aBase nEffMax : Nat) (tauSqScaled64 : Binary64)
+    (autChg autPTries autQRev autRTries : Array UInt16) (autAdm : Array UInt8)
+    (κ : CostsOf Or3Site) :
+    (evalAutChanCosted actCount aBase nEffMax tauSqScaled64
+      autChg autPTries autQRev autRTries autAdm).Within κ
+      (or3FoldWork κ actCount (κ .ctrlRebuild)) := by
+  unfold evalAutChanCosted
+  exact or3FoldNat_within _ _ _ κ (κ .ctrlRebuild)
+    (fun _ _ => CostedWith.op_within .ctrlRebuild _ κ)
+
+theorem clearAutAdmSlot_within (actCount aBase : Nat) (autAdm : Array UInt8)
+    (κ : CostsOf Or3Site) :
+    (clearAutAdmSlotCosted actCount aBase autAdm).Within κ
+      (or3FoldWork κ actCount (κ .ctrlRebuild)) := by
+  unfold clearAutAdmSlotCosted
+  exact or3FoldNat_within _ _ _ κ (κ .ctrlRebuild)
+    (fun _ _ => CostedWith.op_within .ctrlRebuild _ κ)
+
 @[expose] def updateOneStateChanHitWork (κ : CostsOf Or3Site) (actCount : Nat) : Nat :=
   or3FoldWork κ actCount (κ .discoverUpdate) + updateSlotEvtWork κ actCount + 3 * κ .discoverUpdate
 
@@ -274,16 +302,24 @@ private theorem updateOneStateChan_within (cfg : Or3Config) (or2Chans : Array Or
         · unfold resetSlotEvtCosted
           exact or3FoldNat_within _ _ _ κ (κ .discoverUpdate)
             (fun _ _ => CostedWith.op_within .discoverUpdate _ κ)
-        · exact CostedWith.op_within .discoverUpdate _ κ
-        · omega
+        · apply or3Bind_within
+          · exact resetAutSlot_within cfg.actCount _ _ _ κ
+          · exact CostedWith.op_within .discoverUpdate _ κ
+        · unfold resetAutSlotWork updateSlotEvtWork; omega
       · apply or3Bind_within_le
         · apply or3Ite_within
           · intro _
-            exact updateSlotEvt_within cfg.actCount _ pa _ _ _ _ _ _ κ
+            exact resetAutSlot_within cfg.actCount _ _ _ κ
           · intro _
             exact CostedWith.op_within .discoverUpdate _ κ
-        · exact CostedWith.op_within .discoverUpdate _ κ
-        · omega
+        · apply or3Bind_within
+          · apply or3Ite_within
+            · intro _
+              exact updateSlotEvt_within cfg.actCount _ pa _ _ _ _ _ _ κ
+            · intro _
+              exact CostedWith.op_within .discoverUpdate _ κ
+          · exact CostedWith.op_within .discoverUpdate _ κ
+        · unfold resetAutSlotWork updateSlotEvtWork; omega
     · rw [CostedWith.ite_val, ite_eq_right hSkipF]
       dsimp only
       rw [CostedWith.ite_val]
@@ -301,7 +337,8 @@ private theorem updateOneStateChan_within (cfg : Or3Config) (or2Chans : Array Or
   curLen * (κ .visit + κ .discoverUpdate) +
   cMax * updateOneStateChanHitWork κ actCount +
   κ .visit +
-  or3FoldWork κ cMax (κ .ctrlRebuild) +
+  or3FoldWork κ cMax
+    (resetAutSlotWork κ actCount + or3FoldWork κ actCount (κ .ctrlRebuild) + κ .ctrlRebuild) +
   κ .ctrlRebuild + κ .discoverUpdate
 
 theorem updateStateChannels_within (cfg : Or3Config) (or2Chans : Array Or2ChanInfo)
@@ -350,9 +387,33 @@ theorem updateStateChannels_within (cfg : Or3Config) (or2Chans : Array Or2ChanIn
           omega
         · unfold rebuildCtrlChansCosted
           apply or3Bind_within
-          · refine CostedWith.Within.mono (b := or3FoldWork κ cMax (κ .ctrlRebuild))
-              (or3FoldNat_within _ _ _ κ (κ .ctrlRebuild)
-                (fun _ _ => CostedWith.op_within .ctrlRebuild _ κ)) ?_
+          · refine CostedWith.Within.mono
+              (b := or3FoldWork κ cMax
+                (resetAutSlotWork κ cfg.actCount + or3FoldWork κ cfg.actCount (κ .ctrlRebuild) +
+                  κ .ctrlRebuild))
+              (or3FoldNat_within _ _ _ κ
+                (resetAutSlotWork κ cfg.actCount + or3FoldWork κ cfg.actCount (κ .ctrlRebuild) +
+                  κ .ctrlRebuild)
+                (fun acc s => by
+                  rcases acc with ⟨curCtrl, curList, curHash, ⟨chg, pt, qr, rt, adm, gen⟩⟩
+                  apply CostedWith.Within.mono
+                  · apply or3Ite_within
+                    · intro _; exact CostedWith.op_within .ctrlRebuild _ κ
+                    · intro _
+                      apply or3Ite_within
+                      · intro _
+                        exact or3Bind_within (resetAutSlot_within cfg.actCount s _ _ κ)
+                          (CostedWith.op_within .ctrlRebuild _ κ)
+                      · intro _
+                        apply or3Ite_within
+                        · intro _
+                          apply or3Bind_within
+                          · apply or3Ite_within
+                            · intro _; exact evalAutChan_within cfg.actCount _ _ _ _ _ _ _ _ κ
+                            · intro _; exact clearAutAdmSlot_within cfg.actCount _ _ κ
+                          · exact CostedWith.op_within .ctrlRebuild _ κ
+                        · intro _; exact CostedWith.op_within .ctrlRebuild _ κ
+                  · omega)) ?_
             exact or3FoldWork_mono (Nat.min_le_left _ _) (Nat.le_refl _)
           · exact CostedWith.op_within .ctrlRebuild _ κ)).mono ?_
   omega
@@ -791,7 +852,8 @@ theorem Or3_polyWork_unit_linear (w : Acorn.Wire.WireInterface) :
   have hNe : nEdgesFor w.iface.maxActions.word.toNat ≤ 262144 := nEdgesFor_le hAct
   dsimp only
   refine ⟨?_, ?_⟩
-  · simp only [or3PrePlanWork, updateStateChannelsWork, updateOneStateChanHitWork, updateSlotEvtWork,
+  · simp only [or3PrePlanWork, updateStateChannelsWork, updateOneStateChanHitWork,
+      resetAutSlotWork, updateSlotEvtWork,
       resetGraphWork, computeStateKeyWork, findOrAllocNodeWork, updatePlannerWork, recordInEdgeWork,
       backupEdgeWork, evalNodeV0Work, evalNodeVBasisWork, recomputeNodeVExpWork, runFifoBackupsWork,
       backupOneInEdgeWork, overlayPlanAndExpWork, evalEdgeQWork, or3FoldWork,

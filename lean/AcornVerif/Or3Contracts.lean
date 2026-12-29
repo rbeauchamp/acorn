@@ -23,11 +23,11 @@ theorem or3Envelope_exact (w : WireInterface) :
     (∀ s : { s : Or3State // Or3WellFormed w s },
       (or3EncodeState w s).length ≤ or3MaxEnvelopeBytes w) ∧
     (∀ s : { s : Or3State // Or3WellFormed w s },
-      (or3EncodeState w s).length ≤ 76000024) := by
+      (or3EncodeState w s).length ≤ 95000024) := by
   refine ⟨or3Envelope_roundtrip w, or3Envelope_canonical w,
     or3EncodeState_length_le_maxEnvelopeBytes w, fun s => ?_⟩
   have h1 := or3EncodeState_length_le_maxEnvelopeBytes w s
-  have h2 := or3MaxPayloadBytes_le_76mb w
+  have h2 := or3MaxPayloadBytes_le_95mb w
   have hHdr : envelopeHeaderBytes = 24 := rfl
   have hSpec : (or3EnvelopeSpec w).maxPayloadBytes = or3MaxPayloadBytes w := rfl
   unfold or3MaxEnvelopeBytes at h1
@@ -89,6 +89,19 @@ theorem or3Envelope_rejects_csluOr2Or3SchemaTag (w : WireInterface) (rest : List
       .error .schemaMismatch :=
   or3Envelope_rejects_badSchemaTag w csluOr2Or3SchemaTag rest (by decide)
 
+theorem or3Envelope_rejects_preStage1BVersion (w : WireInterface) (rest : List UInt8) :
+    or3DecodeState w
+      (u64Codec.encode envelopeMagicWord ++ u32Codec.encode or3PreStage1BEnvelopeVersion ++ rest) =
+      .error .unsupportedVersion :=
+  or3Envelope_rejects_badVersion w or3PreStage1BEnvelopeVersion rest (by decide)
+
+theorem or3Envelope_rejects_preStage1BSchemaTag (w : WireInterface) (rest : List UInt8) :
+    or3DecodeState w
+      (u64Codec.encode envelopeMagicWord ++ u32Codec.encode or3EnvelopeVersion ++
+        u64Codec.encode or3PreStage1BSchemaTag ++ rest) =
+      .error .schemaMismatch :=
+  or3Envelope_rejects_badSchemaTag w or3PreStage1BSchemaTag rest (by decide)
+
 theorem or3Envelope_rejects_oversizedPayload (w : WireInterface) (payloadLen : UInt32)
     (rest : List UInt8) (hBig : or3MaxPayloadBytes w < payloadLen.toNat) :
     or3DecodeState w
@@ -128,7 +141,8 @@ theorem or3Envelope_rejects_stale_spec (w : WireInterface) (stale : EnvelopeSpec
     payloadLen payload hDiff
 
 theorem or3SchemaTag_disjoint :
-    or3SchemaTag = 0x3e066f456d60d8cb ∧
+    or3SchemaTag = 0xedd81a0281f60f98 ∧
+    or3SchemaTag ≠ or3PreStage1BSchemaTag ∧
     or3SchemaTag ≠ or3FamilyId ∧
     or3SchemaTag ≠ or2SchemaTag ∧
     or3SchemaTag ≠ Acorn.Cslu.csluSchemaTag ∧
@@ -139,7 +153,7 @@ theorem or3SchemaTag_disjoint :
     (or3SchemaTag :: csluOr2Or3SchemaTag :: or2SchemaTag :: Acorn.Cslu.csluSchemaTag ::
       Acorn.R2A2Cap.r2a2CapSchemaTag :: Acorn.V2.Agent.allActiveSchemaTags).Nodup := by
   refine ⟨rfl, by decide, by decide, by decide, by decide, by decide, by decide, by decide,
-    by decide⟩
+    by decide, by decide⟩
 
 theorem csluOr2Or3Envelope_exact (w : WireInterface) :
     (∀ snap : CsluOr2Or3Snapshot w,
@@ -149,11 +163,11 @@ theorem csluOr2Or3Envelope_exact (w : WireInterface) :
     (∀ snap : CsluOr2Or3Snapshot w,
       (csluOr2Or3EncodeSnapshot w snap).length ≤ csluOr2Or3MaxEnvelopeBytes w) ∧
     (∀ snap : CsluOr2Or3Snapshot w,
-      (csluOr2Or3EncodeSnapshot w snap).length ≤ 145000024) := by
+      (csluOr2Or3EncodeSnapshot w snap).length ≤ 164000024) := by
   refine ⟨csluOr2Or3Envelope_roundtrip w, csluOr2Or3Envelope_canonical w,
     csluOr2Or3EncodeSnapshot_length_le_maxEnvelopeBytes w, fun snap => ?_⟩
   have h1 := csluOr2Or3EncodeSnapshot_length_le_maxEnvelopeBytes w snap
-  have h2 := csluOr2Or3MaxPayloadBytes_le_145mb w
+  have h2 := csluOr2Or3MaxPayloadBytes_le_164mb w
   have hHdr : envelopeHeaderBytes = 24 := rfl
   have hSpec : (csluOr2Or3EnvelopeSpec w).maxPayloadBytes = csluOr2Or3MaxPayloadBytes w := rfl
   unfold csluOr2Or3MaxEnvelopeBytes at h1
@@ -241,6 +255,20 @@ theorem csluOr2Or3Envelope_rejects_r2a2CapSchemaTag (w : WireInterface) (rest : 
       .error .schemaMismatch :=
   csluOr2Or3Envelope_rejects_badSchemaTag w Acorn.R2A2Cap.r2a2CapSchemaTag rest (by decide)
 
+theorem csluOr2Or3Envelope_rejects_preStage1BVersion (w : WireInterface) (rest : List UInt8) :
+    csluOr2Or3DecodeSnapshot w
+      (u64Codec.encode envelopeMagicWord ++
+        u32Codec.encode csluOr2Or3PreStage1BEnvelopeVersion ++ rest) =
+      .error .unsupportedVersion :=
+  csluOr2Or3Envelope_rejects_badVersion w csluOr2Or3PreStage1BEnvelopeVersion rest (by decide)
+
+theorem csluOr2Or3Envelope_rejects_preStage1BSchemaTag (w : WireInterface) (rest : List UInt8) :
+    csluOr2Or3DecodeSnapshot w
+      (u64Codec.encode envelopeMagicWord ++ u32Codec.encode csluOr2Or3EnvelopeVersion ++
+        u64Codec.encode csluOr2Or3PreStage1BSchemaTag ++ rest) =
+      .error .schemaMismatch :=
+  csluOr2Or3Envelope_rejects_badSchemaTag w csluOr2Or3PreStage1BSchemaTag rest (by decide)
+
 theorem csluOr2Or3Envelope_rejects_oversizedPayload (w : WireInterface) (payloadLen : UInt32)
     (rest : List UInt8) (hBig : csluOr2Or3MaxPayloadBytes w < payloadLen.toNat) :
     csluOr2Or3DecodeSnapshot w
@@ -280,7 +308,8 @@ theorem csluOr2Or3Envelope_rejects_stale_spec (w : WireInterface) (stale : Envel
     payloadLen payload hDiff
 
 theorem csluOr2Or3SchemaTag_disjoint :
-    csluOr2Or3SchemaTag = 0x7201f476adeefc76 ∧
+    csluOr2Or3SchemaTag = 0xb8edfb97ed71b476 ∧
+    csluOr2Or3SchemaTag ≠ csluOr2Or3PreStage1BSchemaTag ∧
     csluOr2Or3SchemaTag ≠ csluOr2Or3FamilyId ∧
     csluOr2Or3SchemaTag ≠ or3SchemaTag ∧
     csluOr2Or3SchemaTag ≠ or2SchemaTag ∧
@@ -291,7 +320,7 @@ theorem csluOr2Or3SchemaTag_disjoint :
     (csluOr2Or3SchemaTag :: or3SchemaTag :: or2SchemaTag :: Acorn.Cslu.csluSchemaTag ::
       Acorn.R2A2Cap.r2a2CapSchemaTag :: Acorn.V2.Agent.allActiveSchemaTags).Nodup := by
   refine ⟨rfl, by decide, by decide, by decide, by decide, by decide, by decide, by decide,
-    by decide⟩
+    by decide, by decide⟩
 
 @[expose] noncomputable def realPolicyPi {a : Nat} (eps : ℝ) (legal tied : Fin a → Bool)
     (i : Fin a) : ℝ :=
@@ -614,6 +643,13 @@ structure Or3Learned where
   naGen : Array UInt32
   naPred : Array UInt64
   naLru : Array UInt64
+  everOverflowed : Bool
+  autChg : Array UInt16
+  autPTries : Array UInt16
+  autQRev : Array UInt16
+  autRTries : Array UInt16
+  autAdm : Array UInt8
+  autGen : Array UInt32
   graphGen : UInt32
   confirmedCtrlEvents : UInt64
   compositeControllable : Bool
@@ -669,6 +705,13 @@ structure Or3Auxiliary where
       naGen := s.disc.naGen
       naPred := s.disc.naPred
       naLru := s.disc.naLru
+      everOverflowed := s.disc.everOverflowed
+      autChg := s.disc.autChg
+      autPTries := s.disc.autPTries
+      autQRev := s.disc.autQRev
+      autRTries := s.disc.autRTries
+      autAdm := s.disc.autAdm
+      autGen := s.disc.autGen
       graphGen := s.nodes.graphGen
       confirmedCtrlEvents := s.nodes.confirmedCtrlEvents
       compositeControllable := s.nodes.compositeControllable
@@ -704,11 +747,13 @@ structure Or3Auxiliary where
       diagPlanBackups := s.nodes.diagPlanBackups }
   sealed := by
     rintro
-      ⟨⟨ct1, eo1, ee1, eg1, pp1, tt1, tg1, tp1, tl1, nt1, ng1, np1, nl1, cc1, ah1⟩,
+      ⟨⟨ct1, eo1, ee1, eg1, pp1, tt1, tg1, tp1, tl1, nt1, ng1, np1, nl1, cc1, ah1,
+        ov1, ac1, apt1, aqr1, art1, aa1, ag1⟩,
        ⟨gg1, ce1, co1, dh1, ds1, de1, dr1, db1, nk1, ngen1, nlru1, nv1, nr1, niq1, nih1, ie1⟩,
        ed1,
        ⟨si1, fq1, fh1, ft1, fc1, hpn1, pn1, png1, pap1, psb1⟩⟩
-      ⟨⟨ct2, eo2, ee2, eg2, pp2, tt2, tg2, tp2, tl2, nt2, ng2, np2, nl2, cc2, ah2⟩,
+      ⟨⟨ct2, eo2, ee2, eg2, pp2, tt2, tg2, tp2, tl2, nt2, ng2, np2, nl2, cc2, ah2,
+        ov2, ac2, apt2, aqr2, art2, aa2, ag2⟩,
        ⟨gg2, ce2, co2, dh2, ds2, de2, dr2, db2, nk2, ngen2, nlru2, nv2, nr2, niq2, nih2, ie2⟩,
        ed2,
        ⟨si2, fq2, fh2, ft2, fc2, hpn2, pn2, png2, pap2, psb2⟩⟩
@@ -718,7 +763,7 @@ structure Or3Auxiliary where
 theorem Or3_onceOnlyNoReplay (w : WireInterface) :
     (∀ s : { s : Or3State // Or3WellFormed w s },
       (or3EncodeState w s).length ≤ or3MaxEnvelopeBytes w ∧
-      or3MaxEnvelopeBytes w ≤ 76000024) ∧
+      or3MaxEnvelopeBytes w ≤ 95000024) ∧
     (∀ s₁ s₂ : { s : Or3State // Or3WellFormed w s },
       or3EncodeState w s₁ = or3EncodeState w s₂ → s₁ = s₂) ∧
     (∀ (st : Or3State) (qVals : Array Binary32) (mask : ActionMask w.iface.maxActions)
@@ -745,7 +790,7 @@ theorem Or3_onceOnlyNoReplay (w : WireInterface) :
       st.fifo.fifoQ.size = qCap ∧
       st.fifo.prevScalBuf.size = scalCountFor w) := by
   refine ⟨fun s => ⟨or3EncodeState_length_le_maxEnvelopeBytes w s, by
-      have h := or3MaxPayloadBytes_le_76mb w
+      have h := or3MaxPayloadBytes_le_95mb w
       have hHdr : envelopeHeaderBytes = 24 := rfl
       have hSpec : (or3EnvelopeSpec w).maxPayloadBytes = or3MaxPayloadBytes w := rfl
       unfold or3MaxEnvelopeBytes; omega⟩,
@@ -2984,5 +3029,441 @@ theorem or3_relabel64_set_collision_boundary :
   dsimp only
   rw [computeStateKey_val_eq_foldl, computeStateKey_val_eq_foldl]
   exact ⟨by decide, by decide, by decide⟩
+
+theorem autScale30_exact :
+    autScale30.Finite ∧ numerical64 autScale30 = (2 ^ 30 : Nat) := by
+  have hEq : autScale30 = Binary64.ofUInt64 (2 ^ 30 : Nat).toUInt64 := by decide
+  refine ⟨by decide, ?_⟩
+  rw [hEq, numerical64_ofUInt64 _ (by decide)]
+  rfl
+
+theorem passesHoeffdingHalf_exact_binary64 (val cnt : UInt16) (minEval nEffMax : Nat)
+    (tauSqScaled64 : Binary64) (hNEff : nEffMax ≤ 65535) :
+    (autEmaHalf < val →
+      let diff : UInt64 := (2 * val.toNat - autEmaOne.toNat).toUInt64
+      let nEff : UInt64 := (min cnt.toNat nEffMax).toUInt64
+      (diff * diff * nEff).toNat =
+        (2 * val.toNat - autEmaOne.toNat) ^ 2 * min cnt.toNat nEffMax ∧
+      (diff * diff * nEff).toNat < 2 ^ 53 ∧
+      (Binary64.ofUInt64 (diff * diff * nEff)).Finite ∧
+      numerical64 (Binary64.ofUInt64 (diff * diff * nEff)) =
+        (((2 * val.toNat - autEmaOne.toNat) ^ 2 * min cnt.toNat nEffMax : Nat) : ℚ)) ∧
+    (tauSqScaled64.Finite →
+      (passesHoeffdingHalf val cnt minEval nEffMax tauSqScaled64 = true ↔
+        minEval ≤ cnt.toNat ∧ autEmaHalf < val ∧
+        numerical64 tauSqScaled64 <
+          (((2 * val.toNat - autEmaOne.toNat) ^ 2 * min cnt.toNat nEffMax : Nat) : ℚ))) := by
+  have hValLt : val.toNat < 65536 := val.toNat_lt
+  have hCntLt : cnt.toNat < 65536 := cnt.toNat_lt
+  have hOne : autEmaOne.toNat = 32768 := rfl
+  have hHalf : autEmaHalf.toNat = 16384 := rfl
+  have hCore : autEmaHalf < val →
+      let diff : UInt64 := (2 * val.toNat - autEmaOne.toNat).toUInt64
+      let nEff : UInt64 := (min cnt.toNat nEffMax).toUInt64
+      (diff * diff * nEff).toNat =
+        (2 * val.toNat - autEmaOne.toNat) ^ 2 * min cnt.toNat nEffMax ∧
+      (diff * diff * nEff).toNat < 2 ^ 53 ∧
+      (Binary64.ofUInt64 (diff * diff * nEff)).Finite ∧
+      numerical64 (Binary64.ofUInt64 (diff * diff * nEff)) =
+        (((2 * val.toNat - autEmaOne.toNat) ^ 2 * min cnt.toNat nEffMax : Nat) : ℚ) := by
+    intro _
+    dsimp only
+    set d := 2 * val.toNat - autEmaOne.toNat
+    set e := min cnt.toNat nEffMax
+    have hdLe : d ≤ 98302 := by omega
+    have heLe : e ≤ 65535 := by omega
+    have hdU : d.toUInt64.toNat = d := by
+      rw [Nat.toUInt64, UInt64.toNat_ofNat']; exact Nat.mod_eq_of_lt (by omega)
+    have heU : e.toUInt64.toNat = e := by
+      rw [Nat.toUInt64, UInt64.toNat_ofNat']; exact Nat.mod_eq_of_lt (by omega)
+    have hDD : d * d ≤ 98302 * 98302 := Nat.mul_le_mul hdLe hdLe
+    have hDDE : d * d * e ≤ 98302 * 98302 * 65535 := Nat.mul_le_mul hDD heLe
+    have hDDLt : d * d < 2 ^ 64 := Nat.lt_of_le_of_lt hDD (by decide)
+    have hDDELt53 : d * d * e < 2 ^ 53 := Nat.lt_of_le_of_lt hDDE (by decide)
+    have hDDELt64 : d * d * e < 2 ^ 64 := Nat.lt_trans hDDELt53 (by decide)
+    have hProd1 : (d.toUInt64 * d.toUInt64).toNat = d * d := by
+      rw [UInt64.toNat_mul, hdU]; exact Nat.mod_eq_of_lt hDDLt
+    have hProd : (d.toUInt64 * d.toUInt64 * e.toUInt64).toNat = d ^ 2 * e := by
+      rw [UInt64.toNat_mul, hProd1, heU, Nat.mod_eq_of_lt hDDELt64, sq]
+    have hLt53 : (d.toUInt64 * d.toUInt64 * e.toUInt64).toNat < 2 ^ 53 := by
+      rw [hProd, sq]; exact hDDELt53
+    have hFin : (Binary64.ofUInt64 (d.toUInt64 * d.toUInt64 * e.toUInt64)).Finite :=
+      Nat.lt_of_le_of_lt Nat.and_le_left (ofUInt64_word_bound _ hLt53)
+    have hNum : numerical64 (Binary64.ofUInt64 (d.toUInt64 * d.toUInt64 * e.toUInt64)) =
+        ((d ^ 2 * e : Nat) : ℚ) := by
+      rw [numerical64_ofUInt64 _ hLt53, hProd]
+    exact ⟨hProd, hLt53, hFin, hNum⟩
+  refine ⟨hCore, fun hTauFin => ?_⟩
+  unfold passesHoeffdingHalf
+  by_cases hSkip : (decide (cnt.toNat < minEval) || decide (val ≤ autEmaHalf)) = true
+  · simp only [hSkip, ↓reduceIte, Bool.false_eq_true, false_iff]
+    simp only [Bool.or_eq_true, decide_eq_true_eq] at hSkip
+    rintro ⟨hGe, hGt, _⟩
+    rcases hSkip with hLt | hLe
+    · omega
+    · rw [UInt16.lt_iff_toNat_lt] at hGt
+      rw [UInt16.le_iff_toNat_le] at hLe
+      omega
+  · simp only [hSkip, Bool.false_eq_true, ↓reduceIte]
+    simp only [Bool.or_eq_true, decide_eq_true_eq, not_or, not_lt] at hSkip
+    obtain ⟨hGe, hNotLe⟩ := hSkip
+    have hGt : autEmaHalf < val := by
+      rw [UInt16.lt_iff_toNat_lt]
+      rw [UInt16.le_iff_toNat_le] at hNotLe
+      omega
+    have hC := hCore hGt
+    rw [numerical64_less tauSqScaled64 _ hTauFin hC.2.2.1, hC.2.2.2, decide_eq_true_iff]
+    exact ⟨fun h => ⟨hGe, hGt, h⟩, fun h => h.2.2⟩
+
+private theorem or3Binary64_finite_not_nan (x : Binary64) (hFin : x.Finite) :
+    x.isNaN = false := by
+  unfold Binary64.Finite Binary64.magnitude at hFin
+  unfold Binary64.isNaN
+  have hC : (0x7ff0000000000000 : UInt64).toNat = 0x7ff0000000000000 := rfl
+  exact decide_eq_false (by rw [gt_iff_lt, UInt64.lt_iff_toNat_lt, hC]; omega)
+
+private theorem or3Binary64_exp_eq_mag_div (x : Binary64) :
+    ((x.bits >>> 52) &&& 0x7ff).toNat = x.magnitude / 2 ^ 52 := by
+  change ((x.bits >>> 52) &&& 0x7ff).toNat = (x.bits.toNat &&& 0x7fffffffffffffff) / 2 ^ 52
+  rw [UInt64.toNat_and, UInt64.toNat_shiftRight, show (52 : UInt64).toNat % 64 = 52 from rfl,
+    Nat.shiftRight_eq_div_pow, show (0x7ff : UInt64).toNat = 2 ^ 11 - 1 from rfl,
+    show (0x7fffffffffffffff : Nat) = 2 ^ 63 - 1 from rfl, Nat.and_two_pow_sub_one_eq_mod,
+    Nat.and_two_pow_sub_one_eq_mod]
+  have hLt64 := x.bits.toNat_lt
+  omega
+
+private theorem or3Binary64_exp_ge_of_ge_32nd {x : Binary64} (hFin : x.Finite)
+    (hGe : (1 / 32 : ℚ) ≤ numerical64 x) :
+    0x3fa ≤ ((x.bits >>> 52) &&& 0x7ff).toNat := by
+  have hCFin : (⟨0x3fa0000000000000⟩ : Binary64).Finite := by decide
+  have hCVal : numerical64 (⟨0x3fa0000000000000⟩ : Binary64) = 1 / 32 := by
+    have hDef : numerical64 (⟨0x3fa0000000000000⟩ : Binary64) =
+        1 * (4503599627370496 : ℚ) * (2 : ℚ) ^ (-57 : Int) := rfl
+    rw [hDef]; norm_num
+  have hOrd := numerical64_order ⟨0x3fa0000000000000⟩ x hCFin hFin
+  rw [hCVal] at hOrd
+  have hKey : Binary64.key ⟨0x3fa0000000000000⟩ ≤ Binary64.key x := hOrd.mp hGe
+  unfold Binary64.key at hKey
+  have hCNeg : ((0x3fa0000000000000 : UInt64) &&& 0x8000000000000000 != 0) = false := by decide
+  have hCMag : (⟨0x3fa0000000000000⟩ : Binary64).magnitude = 0x3fa0000000000000 := rfl
+  simp only [hCNeg, hCMag, Bool.false_eq_true, ↓reduceIte] at hKey
+  have hXNotNeg : (x.bits &&& 0x8000000000000000 != 0) = false := by
+    by_cases hN : (x.bits &&& 0x8000000000000000 != 0) = true
+    · simp only [hN, ↓reduceIte] at hKey
+      have hNegLe : -(Int.ofNat x.magnitude) ≤ 0 := by omega
+      have hPos : (0 : Int) < Int.ofNat 0x3fa0000000000000 := by decide
+      omega
+    · exact Bool.eq_false_iff.mpr hN
+  simp only [hXNotNeg, Bool.false_eq_true, ↓reduceIte] at hKey
+  have hMagGe : 0x3fa0000000000000 ≤ x.magnitude := Int.ofNat_le.mp hKey
+  rw [or3Binary64_exp_eq_mag_div]
+  omega
+
+private theorem or3Mul64_eq_mul_of_ge_32nd {a b : Binary64} (ha : a.Finite) (hb : b.Finite)
+    (haGe : (1 / 32 : ℚ) ≤ numerical64 a) (hbGe : (1 / 32 : ℚ) ≤ numerical64 b) :
+    or2Mul64 a b = a.mul b := by
+  unfold or2Mul64
+  let ea : UInt64 := (a.bits >>> 52) &&& 0x7ff
+  let eb : UInt64 := (b.bits >>> 52) &&& 0x7ff
+  have hEaGe : 0x3fa ≤ ea.toNat := or3Binary64_exp_ge_of_ge_32nd ha haGe
+  have hEbGe : 0x3fa ≤ eb.toNat := or3Binary64_exp_ge_of_ge_32nd hb hbGe
+  have hEaLt : ea.toNat < 0x7ff := by
+    have hF : a.magnitude < 0x7ff0000000000000 := ha
+    have hD : ea.toNat = a.magnitude / 2 ^ 52 := or3Binary64_exp_eq_mag_div a
+    omega
+  have hEbLt : eb.toNat < 0x7ff := by
+    have hF : b.magnitude < 0x7ff0000000000000 := hb
+    have hD : eb.toNat = b.magnitude / 2 ^ 52 := or3Binary64_exp_eq_mag_div b
+    omega
+  have hEaNe0 : (ea == 0) = false :=
+    beq_false_of_ne (fun h => by have h0 : ea.toNat = 0 := congrArg UInt64.toNat h; omega)
+  have hEbNe0 : (eb == 0) = false :=
+    beq_false_of_ne (fun h => by have h0 : eb.toNat = 0 := congrArg UInt64.toNat h; omega)
+  have hNotSumLe : ¬ (ea + eb ≤ (1024 : UInt64)) := by
+    rw [UInt64.le_iff_toNat_le, UInt64.toNat_add]
+    have hC : (1024 : UInt64).toNat = 1024 := rfl
+    rw [hC, Nat.mod_eq_of_lt (by omega)]
+    omega
+  have hSumB : decide (ea + eb ≤ (1024 : UInt64)) = false := decide_eq_false hNotSumLe
+  change (if ((ea == 0 && decide (eb < 0x7ff)) || (eb == 0 && decide (ea < 0x7ff))) then _
+    else if (decide ((0 : UInt64) < ea) && decide (ea < 0x7ff) && decide ((0 : UInt64) < eb) &&
+      decide (eb < 0x7ff) && decide (ea + eb ≤ (1024 : UInt64))) then _ else _) = _
+  simp only [hEaNe0, hEbNe0, hSumB, Bool.false_and, Bool.and_false, Bool.or_self,
+    Bool.false_eq_true, ↓reduceIte]
+
+theorem autTauSqScaled64_finite (nBound : Nat) (hNb : nBound ≤ cMax) :
+    let tauCh64 := bonferroniThreshold64 (2 * max 2 nBound)
+    let tauSq64 := or2Mul64 tauCh64 tauCh64
+    let tauSqScaled64 := or2Mul64 tauSq64 autScale30
+    tauCh64.Finite ∧ tauSq64.Finite ∧ tauSqScaled64.Finite ∧
+    0 < numerical64 tauSqScaled64 := by
+  set nTests := 2 * max 2 nBound
+  have hNLo : 4 ≤ nTests := by dsimp only [nTests]; omega
+  have hNHi : nTests ≤ 1024 := by
+    dsimp only [nTests]; have hc : cMax = 512 := rfl; omega
+  have hNSafe : max 2 nTests = nTests := Nat.max_eq_right (by omega)
+  let w64 := UInt64.ofNat nTests
+  let n64 := Binary64.ofUInt64 w64
+  have hwNat : w64.toNat = nTests := by
+    dsimp only [w64]; rw [UInt64.toNat_ofNat']; omega
+  have hwBound : w64.toNat < 2 ^ 53 := by omega
+  have hNFin : n64.Finite :=
+    Nat.lt_of_le_of_lt Nat.and_le_left (ofUInt64_word_bound w64 hwBound)
+  have hNNum : numerical64 n64 = (nTests : ℚ) := by
+    rw [numerical64_ofUInt64 w64 hwBound, hwNat]
+  have hNGe4 : (4 : ℚ) ≤ numerical64 n64 := by rw [hNNum]; exact_mod_cast hNLo
+  have hNPos : 0 < numerical64 n64 := by linarith
+  have hNExpGe : 0x3fa ≤ ((n64.bits >>> 52) &&& 0x7ff).toNat :=
+    or3Binary64_exp_ge_of_ge_32nd hNFin (by linarith)
+  have hNNorm : (((n64.bits >>> 52) &&& 0x7ff) : UInt64) ≠ 0 := by
+    intro hZ
+    have h0 : ((n64.bits >>> 52) &&& 0x7ff).toNat = 0 := congrArg UInt64.toNat hZ
+    omega
+  have hLn := AcornVerif.PortableLnWideError.lnWide64_normal_rel_error n64 hNFin hNPos hNNorm
+  have hLogLo : (1 : ℝ) < Real.log (numerical64 n64 : ℝ) := by
+    have hExpLt4 : Real.exp 1 < 4 := by linarith [Real.exp_one_lt_d9]
+    have h4Le : (4 : ℝ) ≤ (numerical64 n64 : ℝ) := by rw [hNNum]; exact_mod_cast hNLo
+    rw [← Real.log_exp 1]
+    exact Real.log_lt_log (Real.exp_pos 1) (lt_of_lt_of_le hExpLt4 h4Le)
+  have hLogHi : Real.log (numerical64 n64 : ℝ) < 11 := by
+    have h2LtE : (2 : ℝ) < Real.exp 1 := by
+      have h := Real.add_one_lt_exp (show (1 : ℝ) ≠ 0 by norm_num)
+      linarith
+    have hPowLt : (2 : ℝ) ^ (11 : Nat) < Real.exp 11 := by
+      have h1 : (2 : ℝ) ^ (11 : Nat) < (Real.exp 1) ^ (11 : Nat) :=
+        pow_lt_pow_left₀ h2LtE (by norm_num) (by decide)
+      rwa [← Real.exp_natCast_mul, show ((11 : Nat) : ℝ) * (1 : ℝ) = 11 by norm_num] at h1
+    have hNLeR : (numerical64 n64 : ℝ) ≤ 1024 := by rw [hNNum]; exact_mod_cast hNHi
+    have h1024Lt : (1024 : ℝ) < (2 : ℝ) ^ (11 : Nat) := by norm_num
+    rw [← Real.log_exp 11]
+    exact Real.log_lt_log (by exact_mod_cast hNPos) (by linarith)
+  let lnN := PortableTrig.lnWide64 n64
+  have hLnAbs :
+      |(numerical64 lnN : ℝ) - Real.log (numerical64 n64 : ℝ)| ≤ (2 : ℝ) ^ (-38 : Int) * 11 := by
+    have hPosLog : 0 ≤ Real.log (numerical64 n64 : ℝ) := by linarith
+    have hB : |(numerical64 lnN : ℝ) - Real.log (numerical64 n64 : ℝ)| ≤
+        (2 : ℝ) ^ (-38 : Int) * |Real.log (numerical64 n64 : ℝ)| := hLn.2
+    rw [abs_of_nonneg hPosLog] at hB
+    exact hB.trans (mul_le_mul_of_nonneg_left hLogHi.le (by positivity))
+  have hLnAbsLt : |(numerical64 lnN : ℝ) - Real.log (numerical64 n64 : ℝ)| < 1 / 2 :=
+    lt_of_le_of_lt hLnAbs (by norm_num)
+  have hLnLoQ : (1 / 2 : ℚ) ≤ numerical64 lnN := by
+    have hL := (abs_sub_lt_iff.mp hLnAbsLt).2
+    exact Rat.cast_le.mp (show ((1 / 2 : ℚ) : ℝ) ≤ (numerical64 lnN : ℝ) by push_cast; linarith)
+  have hLnHiQ : numerical64 lnN ≤ 12 := by
+    have hR := (abs_sub_lt_iff.mp hLnAbsLt).1
+    exact Rat.cast_le.mp (show (numerical64 lnN : ℝ) ≤ ((12 : ℚ) : ℝ) by push_cast; linarith)
+  have hTwoFin : PortableTrig.two64.Finite := by decide
+  have hTwoVal : numerical64 PortableTrig.two64 = 2 := by
+    have hEq : PortableTrig.two64 = Binary64.ofUInt64 2 := by decide
+    rw [hEq, numerical64_ofUInt64 2 (by decide)]
+    rfl
+  have hTwoLnMulEq : or2Mul64 PortableTrig.two64 lnN = PortableTrig.two64.mul lnN :=
+    or3Mul64_eq_mul_of_ge_32nd hTwoFin hLn.1 (by rw [hTwoVal]; norm_num) (by linarith)
+  have hTwoLnProdBound : |numerical64 PortableTrig.two64 * numerical64 lnN| ≤ 65536 := by
+    rw [hTwoVal, abs_of_nonneg (by linarith)]
+    linarith
+  have hTwoLn := binary64_mul_finite_error PortableTrig.two64 lnN hTwoFin hLn.1 hTwoLnProdBound
+  have hTwoLnLoQ : (1 / 2 : ℚ) ≤ numerical64 (PortableTrig.two64.mul lnN) := by
+    have hL := (abs_le.mp hTwoLn.2).1
+    rw [hTwoVal] at hL
+    linarith
+  have hTwoLnHiQ : numerical64 (PortableTrig.two64.mul lnN) ≤ 25 := by
+    have hR := (abs_le.mp hTwoLn.2).2
+    rw [hTwoVal] at hR
+    linarith
+  have hTwoLnNotNaN : (PortableTrig.two64.mul lnN).isNaN = false :=
+    or3Binary64_finite_not_nan _ hTwoLn.1
+  have hTwoLnNotNeg : (PortableTrig.two64.mul lnN).less PortableTrig.zero64 = false := by
+    rw [numerical64_less _ PortableTrig.zero64 hTwoLn.1 or3Zero64_finite]
+    have hZ0 : numerical64 PortableTrig.zero64 = 0 := by decide
+    rw [hZ0]
+    exact decide_eq_false (by linarith)
+  have hSqrt := AcornVerif.V2.DiagonalRtu.sqrtWide_normal_error (PortableTrig.two64.mul lnN)
+    hTwoLn.1
+    (le_trans (by norm_num : (2 : ℝ) ^ (-200 : Int) ≤ ((1 / 2 : ℚ) : ℝ))
+      (Rat.cast_le.mpr hTwoLnLoQ))
+    (le_trans (Rat.cast_le.mpr hTwoLnHiQ)
+      (by norm_num : ((25 : ℚ) : ℝ) ≤ (2 : ℝ) ^ (200 : Int)))
+  have hBonfEq :
+      bonferroniThreshold64 nTests = PortableTrig.sqrtWide (PortableTrig.two64.mul lnN) := by
+    unfold bonferroniThreshold64
+    simp only [hNSafe]
+    change (let lnN' := PortableTrig.lnWide64 n64; let twoLn := or2Mul64 PortableTrig.two64 lnN';
+      if twoLn.isNaN || twoLn.less PortableTrig.zero64 then PortableTrig.zero64
+      else PortableTrig.sqrtWide twoLn) = _
+    dsimp only
+    change (if (or2Mul64 PortableTrig.two64 lnN).isNaN ||
+        (or2Mul64 PortableTrig.two64 lnN).less PortableTrig.zero64 then PortableTrig.zero64
+      else PortableTrig.sqrtWide (or2Mul64 PortableTrig.two64 lnN)) = _
+    rw [hTwoLnMulEq, hTwoLnNotNaN, hTwoLnNotNeg]
+    rfl
+  set tauCh64 := bonferroniThreshold64 nTests
+  have hTauFin : tauCh64.Finite := by rw [hBonfEq]; exact hSqrt.1
+  have hSqrtLo : (1 / 2 : ℝ) ≤ Real.sqrt (numerical64 (PortableTrig.two64.mul lnN) : ℝ) := by
+    have hR : (1 / 4 : ℝ) ≤ (numerical64 (PortableTrig.two64.mul lnN) : ℝ) := by
+      have h := Rat.cast_le (K := ℝ).mpr hTwoLnLoQ; push_cast at h; linarith
+    have hSq : Real.sqrt (1 / 4 : ℝ) ≤ Real.sqrt (numerical64 (PortableTrig.two64.mul lnN) : ℝ) :=
+      Real.sqrt_le_sqrt hR
+    have hHalf : Real.sqrt (1 / 4 : ℝ) = 1 / 2 := by
+      rw [show (1 / 4 : ℝ) = (1 / 2 : ℝ) * (1 / 2 : ℝ) by norm_num,
+        Real.sqrt_mul_self (by norm_num)]
+    linarith
+  have hSqrtHi : Real.sqrt (numerical64 (PortableTrig.two64.mul lnN) : ℝ) ≤ 5 := by
+    have hR : (numerical64 (PortableTrig.two64.mul lnN) : ℝ) ≤ 25 := by
+      have h := Rat.cast_le (K := ℝ).mpr hTwoLnHiQ; push_cast at h; linarith
+    have hSq : Real.sqrt (numerical64 (PortableTrig.two64.mul lnN) : ℝ) ≤ Real.sqrt 25 :=
+      Real.sqrt_le_sqrt hR
+    have hFive : Real.sqrt (25 : ℝ) = 5 := by
+      rw [show (25 : ℝ) = (5 : ℝ) * (5 : ℝ) by norm_num, Real.sqrt_mul_self (by norm_num)]
+    linarith
+  have hTauErr :
+      |(numerical64 tauCh64 : ℝ) - Real.sqrt (numerical64 (PortableTrig.two64.mul lnN) : ℝ)| ≤
+        (2 : ℝ) ^ (-33 : Int) * 5 := by
+    rw [hBonfEq]
+    exact hSqrt.2.2.trans (mul_le_mul_of_nonneg_left hSqrtHi (by positivity))
+  have hTauErrLt :
+      |(numerical64 tauCh64 : ℝ) - Real.sqrt (numerical64 (PortableTrig.two64.mul lnN) : ℝ)| <
+        1 / 4 := lt_of_le_of_lt hTauErr (by norm_num)
+  have hTauLoQ : (1 / 4 : ℚ) ≤ numerical64 tauCh64 := by
+    have hL := (abs_sub_lt_iff.mp hTauErrLt).2
+    exact Rat.cast_le.mp (show ((1 / 4 : ℚ) : ℝ) ≤ (numerical64 tauCh64 : ℝ) by push_cast; linarith)
+  have hTauHiQ : numerical64 tauCh64 ≤ 6 := by
+    have hR := (abs_sub_lt_iff.mp hTauErrLt).1
+    exact Rat.cast_le.mp (show (numerical64 tauCh64 : ℝ) ≤ ((6 : ℚ) : ℝ) by push_cast; linarith)
+  set tauSq64 := or2Mul64 tauCh64 tauCh64
+  have hTauSqEq : tauSq64 = tauCh64.mul tauCh64 :=
+    or3Mul64_eq_mul_of_ge_32nd hTauFin hTauFin (by linarith) (by linarith)
+  have hTauSqBound : |numerical64 tauCh64 * numerical64 tauCh64| ≤ 65536 := by
+    rw [abs_of_nonneg (mul_nonneg (by linarith) (by linarith))]
+    nlinarith
+  have hTauSq := binary64_mul_finite_error tauCh64 tauCh64 hTauFin hTauFin hTauSqBound
+  have hTauSqFin : tauSq64.Finite := by rw [hTauSqEq]; exact hTauSq.1
+  have hTauSqLoQ : (1 / 32 : ℚ) ≤ numerical64 tauSq64 := by
+    rw [hTauSqEq]
+    have hL := (abs_le.mp hTauSq.2).1
+    nlinarith
+  have hTauSqHiQ : numerical64 tauSq64 ≤ 37 := by
+    rw [hTauSqEq]
+    have hR := (abs_le.mp hTauSq.2).2
+    nlinarith
+  set tauSqScaled64 := or2Mul64 tauSq64 autScale30
+  have hScaleExact := autScale30_exact
+  have hScaledEq : tauSqScaled64 = tauSq64.mul autScale30 :=
+    or3Mul64_eq_mul_of_ge_32nd hTauSqFin hScaleExact.1 hTauSqLoQ
+      (by rw [hScaleExact.2]; norm_num)
+  have hLnN := (canonical64 tauSq64 hTauSqFin).2.1
+  have hRnN := (canonical64 autScale30 hScaleExact.1).2.1
+  let u := Float.Model.UnpackedFloat.mul Float.Model.Format.binary64
+    (decoded64 tauSq64) (decoded64 autScale30)
+  have hUNorm : ModelNormalized Float.Model.Format.binary64 u :=
+    model_mul_normalized Float.Model.Format.binary64 _ _ hLnN hRnN
+  have hUVal : (unpackedValue u : ℝ) =
+      roundNearestEven Float.Model.Format.binary64
+        ((numerical64 tauSq64 : ℝ) * (numerical64 autScale30 : ℝ)) :=
+    unpackedValue_mul_roundNearestEven Float.Model.Format.binary64 _ _ hLnN hRnN
+  have hProdLo :
+      (2 : ℝ) ^ (25 : Int) ≤ (numerical64 tauSq64 : ℝ) * (numerical64 autScale30 : ℝ) := by
+    have hSqR : ((1 / 32 : ℚ) : ℝ) ≤ (numerical64 tauSq64 : ℝ) := Rat.cast_le.mpr hTauSqLoQ
+    rw [hScaleExact.2]
+    push_cast at hSqR ⊢
+    linarith
+  have hProdHi :
+      (numerical64 tauSq64 : ℝ) * (numerical64 autScale30 : ℝ) ≤ (2 : ℝ) ^ (36 : Int) := by
+    have hSqR : (numerical64 tauSq64 : ℝ) ≤ ((37 : ℚ) : ℝ) := Rat.cast_le.mpr hTauSqHiQ
+    rw [hScaleExact.2]
+    push_cast at hSqR ⊢
+    linarith
+  have hPow25Exact : roundNearestEven Float.Model.Format.binary64 ((2 : ℝ) ^ (25 : Int)) =
+      (2 : ℝ) ^ (25 : Int) := by
+    have h := roundNearestEven_dyadic_exact Float.Model.Format.binary64 1 25
+      (by decide) (by decide)
+    simpa using h
+  have hPow36Exact : roundNearestEven Float.Model.Format.binary64 ((2 : ℝ) ^ (36 : Int)) =
+      (2 : ℝ) ^ (36 : Int) := by
+    have h := roundNearestEven_dyadic_exact Float.Model.Format.binary64 1 36
+      (by decide) (by decide)
+    simpa using h
+  have hULo : (2 : ℝ) ^ (25 : Int) ≤ (unpackedValue u : ℝ) := by
+    rw [hUVal, ← hPow25Exact]
+    exact roundNearestEven_mono Float.Model.Format.binary64 hProdLo
+  have hUHi : (unpackedValue u : ℝ) ≤ (2 : ℝ) ^ (36 : Int) := by
+    rw [hUVal, ← hPow36Exact]
+    exact roundNearestEven_mono Float.Model.Format.binary64 hProdHi
+  have hUPos : (0 : ℝ) < (unpackedValue u : ℝ) := lt_of_lt_of_le (by norm_num) hULo
+  have hUFits : ModelFits Float.Model.Format.binary64 u :=
+    model_fits_of_pos_lt_pow1024 u hUNorm hUPos
+      (lt_of_le_of_lt hUHi (zpow_lt_zpow_right₀ (by norm_num) (by omega)))
+  have hScaledFin : tauSqScaled64.Finite := by
+    rw [hScaledEq]
+    have hDec := model_mul64_decoded tauSq64 autScale30 hTauSqFin hScaleExact.1 hUNorm hUFits
+    exact (model_decoded64_finite _).mp
+      (hDec ▸ model_normalized_finite Float.Model.Format.binary64 u hUNorm)
+  have hScaledPos : 0 < numerical64 tauSqScaled64 := by
+    have hMulFin : (tauSq64.mul autScale30).Finite := by rwa [← hScaledEq]
+    have hR : (0 : ℝ) < (numerical64 tauSqScaled64 : ℝ) := by
+      rw [hScaledEq,
+        binary64_mul_roundNearestEven tauSq64 autScale30 hTauSqFin hScaleExact.1 hMulFin,
+        ← hUVal]
+      exact hUPos
+    exact_mod_cast hR
+  exact ⟨hTauFin, hTauSqFin, hScaledFin, hScaledPos⟩
+
+theorem qRev_iid_distractor_le_quarter {m : Nat} (q : Fin m → ℝ) (p : ℝ)
+    (hqNn : ∀ y, 0 ≤ q y) (hqSum : ∑ y, q y = 1) (hpNn : 0 ≤ p) (hpLe : p ≤ 1) :
+    p * ∑ y, (q y) ^ 2 * (1 - q y) ≤ 1 / 4 := by
+  have hTerm : ∀ y : Fin m, (q y) ^ 2 * (1 - q y) ≤ q y * (1 / 4) := fun y => by
+    have hQuad : q y * (1 - q y) ≤ 1 / 4 := by nlinarith [sq_nonneg (q y - 1 / 2)]
+    have hMul := mul_le_mul_of_nonneg_left hQuad (hqNn y)
+    linarith
+  have hSumLe : ∑ y, (q y) ^ 2 * (1 - q y) ≤ 1 / 4 := by
+    calc ∑ y, (q y) ^ 2 * (1 - q y)
+        ≤ ∑ y, q y * (1 / 4) := Finset.sum_le_sum (fun y _ => hTerm y)
+      _ = (∑ y, q y) * (1 / 4) := by rw [← Finset.sum_mul]
+      _ = 1 / 4 := by rw [hqSum, one_mul]
+  have hSumNn : 0 ≤ ∑ y, (q y) ^ 2 * (1 - q y) := by
+    apply Finset.sum_nonneg
+    intro y _
+    have hLe1 : q y ≤ 1 := by
+      have hSingle : q y ≤ ∑ z, q z :=
+        Finset.single_le_sum (fun z _ => hqNn z) (Finset.mem_univ y)
+      linarith
+    exact mul_nonneg (sq_nonneg (q y)) (by linarith)
+  nlinarith
+
+theorem Or3_stage1b_autfactor_contracts :
+    (∀ val cnt obs shift, (updateAutEma val cnt obs shift).1.toNat ≤ autEmaOne.toNat) ∧
+    (autScale30.Finite ∧ numerical64 autScale30 = (2 ^ 30 : Nat)) ∧
+    (∀ val cnt minEval nEffMax tauSqScaled64, nEffMax ≤ 65535 → tauSqScaled64.Finite →
+      (passesHoeffdingHalf val cnt minEval nEffMax tauSqScaled64 = true ↔
+        minEval ≤ cnt.toNat ∧ autEmaHalf < val ∧
+        numerical64 tauSqScaled64 <
+          (((2 * val.toNat - autEmaOne.toNat) ^ 2 * min cnt.toNat nEffMax : Nat) : ℚ))) ∧
+    (∀ nBound, nBound ≤ cMax →
+      let tauCh64 := bonferroniThreshold64 (2 * max 2 nBound)
+      let tauSq64 := or2Mul64 tauCh64 tauCh64
+      let tauSqScaled64 := or2Mul64 tauSq64 autScale30
+      tauCh64.Finite ∧ tauSq64.Finite ∧ tauSqScaled64.Finite ∧
+      0 < numerical64 tauSqScaled64) ∧
+    (∀ (m : Nat) (q : Fin m → ℝ) (p : ℝ),
+      (∀ y, 0 ≤ q y) → (∑ y, q y = 1) → 0 ≤ p → p ≤ 1 →
+      p * ∑ y, (q y) ^ 2 * (1 - q y) ≤ 1 / 4) ∧
+    (∀ (actCount : Nat) (or2Chans : Array Or2ChanInfo) (or2NChans : UInt16)
+      (disc : Or3DiscoverState),
+      disc.everOverflowed = false →
+      let rb := (rebuildCtrlChansCosted actCount or2Chans or2NChans disc).val
+      let v24 := rebuildCtrlChansV24 or2Chans or2NChans disc.ctrl disc.activeSetHash
+      rb.1.ctrl = v24.1 ∧ rb.1.ctrlChans = v24.2.1 ∧
+      rb.1.activeSetHash = v24.2.2.1 ∧ rb.2 = v24.2.2.2 ∧
+      rb.1.everOverflowed = false) :=
+  ⟨updateAutEma_le_one,
+   autScale30_exact,
+   fun val cnt minEval nEffMax tauSqScaled64 hN hF =>
+     (passesHoeffdingHalf_exact_binary64 val cnt minEval nEffMax tauSqScaled64 hN).2 hF,
+   autTauSqScaled64_finite,
+   fun _ q p hqNn hqSum hpNn hpLe => qRev_iid_distractor_le_quarter q p hqNn hqSum hpNn hpLe,
+   fun actCount or2Chans or2NChans disc hS0 =>
+     let h := rebuildCtrlChans_stage0_exact_nonregression actCount or2Chans or2NChans disc hS0
+     ⟨h.1, h.2.1, h.2.2.1, h.2.2.2.1, h.2.2.2.2.1⟩⟩
 
 end AcornVerif.Or3Contracts

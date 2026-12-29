@@ -58,6 +58,11 @@ instance : CostSite Or3Site where
 @[expose] def tStale : Nat := 512
 @[expose] def or3MinEvalSeen : Nat := Acorn.Or2.minEvalSeen
 @[expose] def confirmedCtrlThreshold : Nat := 4
+@[expose] def autEmaShift : Nat := 9
+@[expose] def autEmaOne : UInt16 := 32768
+@[expose] def autEmaHalf : UInt16 := 16384
+@[expose] def autNEffMax : Nat := (2 <<< autEmaShift) - 1
+@[expose] def autScale30 : Binary64 := ⟨0x41d0000000000000⟩
 
 @[expose] def nSetsFor (actCount : Nat) : Nat :=
   Acorn.Or2.allocSetsFor actCount
@@ -215,6 +220,13 @@ structure Or3DiscoverState where
   naLru : Array UInt64
   ctrlChans : Array UInt16
   activeSetHash : UInt64
+  everOverflowed : Bool
+  autChg : Array UInt16
+  autPTries : Array UInt16
+  autQRev : Array UInt16
+  autRTries : Array UInt16
+  autAdm : Array UInt8
+  autGen : Array UInt32
   deriving DecidableEq
 
 structure Or3GraphNodes where
@@ -313,6 +325,15 @@ structure Or3DiscoverWellFormed (w : Acorn.Wire.WireInterface) (stepIdx : UInt64
   ctrlChansValid : Or2ArrayAll (fun sl : UInt16 => sl.toNat < cMax) d.ctrlChans
   ctrlChansIdle : stepIdx.toNat ≤ or3MinEvalSeen → d.ctrlChans.size = 0
   activeHashIdle : stepIdx.toNat ≤ or3MinEvalSeen → d.activeSetHash = 0
+  autChgSize : d.autChg.size = cMax * w.iface.maxActions.word.toNat
+  autChgLe : Or2ArrayAll (fun v : UInt16 => v.toNat ≤ autEmaOne.toNat) d.autChg
+  autPTriesSize : d.autPTries.size = cMax * w.iface.maxActions.word.toNat
+  autQRevSize : d.autQRev.size = cMax * w.iface.maxActions.word.toNat
+  autQRevLe : Or2ArrayAll (fun v : UInt16 => v.toNat ≤ autEmaOne.toNat) d.autQRev
+  autRTriesSize : d.autRTries.size = cMax * w.iface.maxActions.word.toNat
+  autAdmSize : d.autAdm.size = cMax * w.iface.maxActions.word.toNat
+  autAdmValid : Or2ArrayAll (fun v : UInt8 => v.toNat ≤ 1) d.autAdm
+  autGenSize : d.autGen.size = cMax
 
 structure Or3NodesWellFormed (w : Acorn.Wire.WireInterface) (stepIdx : UInt64)
     (n : Or3GraphNodes) : Prop where

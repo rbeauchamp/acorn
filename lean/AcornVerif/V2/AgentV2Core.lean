@@ -885,6 +885,19 @@ theorem v2Envelope_refuses_preOr2Or3SchemaTag (cfg : AgentConfig) (rest : List U
       .error .schemaMismatch :=
   v2Envelope_rejects_preOr2Or3SchemaTag cfg rest
 
+theorem v2Envelope_refuses_preStage1BVersion (cfg : AgentConfig) (rest : List UInt8) :
+    decodeState cfg
+      (u64Codec.encode envelopeMagicWord ++ u32Codec.encode v2PreStage1BEnvelopeVersion ++ rest) =
+      .error .unsupportedVersion :=
+  v2Envelope_rejects_preStage1BVersion cfg rest
+
+theorem v2Envelope_refuses_preStage1BSchemaTag (cfg : AgentConfig) (rest : List UInt8) :
+    decodeState cfg
+      (u64Codec.encode envelopeMagicWord ++ u32Codec.encode v2EnvelopeVersion ++
+        u64Codec.encode v2PreStage1BSchemaTag ++ rest) =
+      .error .schemaMismatch :=
+  v2Envelope_rejects_preStage1BSchemaTag cfg rest
+
 theorem v2Envelope_refuses_or2SchemaTag (cfg : AgentConfig) (rest : List UInt8) :
     decodeState cfg
       (u64Codec.encode envelopeMagicWord ++ u32Codec.encode v2EnvelopeVersion ++
@@ -1628,6 +1641,13 @@ def AgentV2CoreCertified : Prop :=
         u64Codec.encode v2PreOr2Or3SchemaTag ++ rest) =
         .error .schemaMismatch ∧
     decodeState cfg
+      (u64Codec.encode envelopeMagicWord ++ u32Codec.encode v2PreStage1BEnvelopeVersion ++ rest) =
+        .error .unsupportedVersion ∧
+    decodeState cfg
+      (u64Codec.encode envelopeMagicWord ++ u32Codec.encode v2EnvelopeVersion ++
+        u64Codec.encode v2PreStage1BSchemaTag ++ rest) =
+        .error .schemaMismatch ∧
+    decodeState cfg
       (u64Codec.encode envelopeMagicWord ++ u32Codec.encode v2EnvelopeVersion ++
         u64Codec.encode Acorn.Or2.or2SchemaTag ++ rest) =
         .error .schemaMismatch ∧
@@ -1730,6 +1750,8 @@ theorem agentV2Core_certified : AgentV2CoreCertified :=
      v2Envelope_refuses_preOr1SchemaTag cfg rest,
      v2Envelope_refuses_preOr2Or3Version cfg rest,
      v2Envelope_refuses_preOr2Or3SchemaTag cfg rest,
+     v2Envelope_refuses_preStage1BVersion cfg rest,
+     v2Envelope_refuses_preStage1BSchemaTag cfg rest,
      v2Envelope_refuses_or2SchemaTag cfg rest,
      v2Envelope_refuses_or3SchemaTag cfg rest,
      v2Envelope_refuses_csluOr2Or3SchemaTag cfg rest,
