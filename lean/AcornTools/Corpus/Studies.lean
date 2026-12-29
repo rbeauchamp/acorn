@@ -278,7 +278,13 @@ structure LegacySeedRecord where
     seedCount := 20
     evaluatedCommit := "87ba24f8f5b2437fe67578c3243d2a67a4873a19"
     seedsSha256 := "2a8ee02cd9b58ce3723164bc049c94e4453b1bf75359f6d232092073c567154d"
-    rawManifestSha256 := "d0dd4f715a7ae2e2de3ac96d0e356cad54de081a0aaaf113b5bc9248e7c1b57c" }
+    rawManifestSha256 := "d0dd4f715a7ae2e2de3ac96d0e356cad54de081a0aaaf113b5bc9248e7c1b57c" },
+  { studyId := "v2-4-or2-or3-band2-diagnostic"
+    protocolRevision := 1
+    seedCount := 20
+    evaluatedCommit := "94b55fbabd0893fe4b796b640942b5df8d2f7e96"
+    seedsSha256 := "b05f7d55045f23d095b92ad675634ca860997fc451f7ddbe68f00f753674ebb7"
+    rawManifestSha256 := "f6239cea7fdd27e7d74fd16d5bf1f54f4d7e6e066c55568ab976ac12cf7e2deb" }
 ]
 
 @[expose] def immutableLegacySeedPins : List LegacySeedPin := [

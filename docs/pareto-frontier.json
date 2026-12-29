@@ -386,6 +386,19 @@
         "microduck": "UNKNOWN — awaiting Stage-2",
         "blind_stage_2_worlds": "UNKNOWN — awaiting Stage-2",
         "interface_readiness_notes": "PolyWireFactory admits any WireInterface up to 4,096 actions, 32,768 tokens, and 32,768 scalars; non-blind injective gridAdapter and microduckAdapter exist in packages/acorn-worlds/; zero authorized Stage-2 measured results exist."
+      },
+      "band2_diagnostic_reference": {
+        "study_id": "v2-4-or2-or3-band2-diagnostic",
+        "evaluated_commit": "94b55fbabd0893fe4b796b640942b5df8d2f7e96",
+        "acceptance_standing": "none",
+        "stage2_standing": "none",
+        "results_file": "docs/studies/v2-4-or2-or3-band2-diagnostic/results.md",
+        "raw_manifest_sha256": "f6239cea7fdd27e7d74fd16d5bf1f54f4d7e6e066c55568ab976ac12cf7e2deb",
+        "literal_matrix_a_verdict": "FALSIFIED-PARITY-AUDIT",
+        "literal_disposition": "Rule 5 (Hard hold — FALSIFIED-PARITY-AUDIT)",
+        "secondary_flags": ["FALSIFIED-ENCODER"],
+        "causal_autopsy_verdict": "hard-to-vary EMPIRICAL VERIFIED 5/5 (rbeauchamp/acorn#15#issuecomment-8167255132; 70/70 runs on 5 fresh seeds; off-repo b1Init smoke-horizon RNG wrapper bug, 0 parity defects in 94b55fba wire-agent)",
+        "underlying_clearances": "B3 18,502.30 (20-0, tau_half 4,400.0, rho_plast 1.2463, ~927x Cycle 4), B1 63,654.15 (20-0), B2 19,894.62 (acc_J 0.8968, 20-0), B4 456,744.25 (V3 114,433.45, RSS_100/RSS_25 1.0020, 20-0); Suite A FALSIFIED-ENCODER remains open (#676 and #677 remain open)."
       }
     }
   ],
