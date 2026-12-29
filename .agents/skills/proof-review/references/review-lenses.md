@@ -51,7 +51,7 @@ surface cannot exercise it; do not audit unrelated repository code.
    proves that a provenance declaration is scientifically honest.
 6. **Observer invariant** — nothing in `NativeApp.Viewer`, `Acorn.Host.Viewer`, or `Acorn.Host.Telemetry` may
    change agent decisions, and the audit digest must confirm it. The command
-   that prints the digest is not on the closed list of the Test instructions:
+   that prints the digest is not on the closed list of the Verify instructions (`.vandv.yaml`):
    obtain it only on the owner's authorization for that run, stated in the
    change's intent
    ([running a program](../../../../CONTRIBUTING.md#running-a-program)), and

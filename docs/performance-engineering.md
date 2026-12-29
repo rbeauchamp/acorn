@@ -191,10 +191,11 @@ correspondence arguments connecting the required guarantees to the new execution
 ## Evidence for performance claims
 
 Keep contributor verification economical within its full admission contract.
-Local `no-mistakes` pipeline runs reuse only provisioned dependencies (storing
-them apart from each run's checks and reusing them only while a run's
-toolchain, lock and pin files match the base commit, so a project failure does
-not discard provisioning work) and build project outputs cold in every run; a
+Local vandv pipeline runs execute `./scripts/gate.sh` in a tracked checkout of
+the exact commit, provisioning pinned dependencies (`lean/.lake/packages`,
+pinned `no-comments`, and pinned ShellCheck) idempotently as Phase 1 while
+building Acorn's own compiled outputs cold in every run (fresh worktrees may
+also pre-seed `lean/.lake/packages` or run `./scripts/gate.sh provision`); a
 changed set of Regula or lean-intent modules that the intent bridge, decision
 registries or checkers import keeps the same locked dependencies and Lake
 builds only the added ones. On GitHub the verification workflow stores nothing

@@ -2,7 +2,7 @@
 
 Use the viewer built from the reviewed checkout. Follow
 [Running a program](../../../../CONTRIBUTING.md#running-a-program) and
-the Test instructions in [the runbook](../../../../.no-mistakes.yaml).
+the Verify instructions in [the runbook](../../../../.vandv.yaml).
 The runbook owns the exact commands and required checks.
 
 **Default inspection.** Follow “Driving the viewer” with its explicitly

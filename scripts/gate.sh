@@ -2,9 +2,9 @@
 # The merge gate: provision the pinned dependencies, then run every merge check against
 # the Git checkout's clean HEAD tracked stage-0 regular files (ignoring unrelated
 # untracked working-copy entries subject to the fail-closed refusals and local-checkout
-# hypotheses documented in docs/verification.md). no-mistakes runs it as the Test step's
-# command (.no-mistakes.yaml); `./scripts/gate.sh provision` stops after provisioning,
-# as the build that no-mistakes stores for later runs does. Optional local-only env
+# hypotheses documented in docs/verification.md). vandv runs it as the Verify step's
+# command (.vandv.yaml); `./scripts/gate.sh provision` stops after provisioning
+# pinned dependencies idempotently for local or seeded worktree runs. Optional local-only env
 # ACORN_LOCAL_MAX_MODULE_SECS (0 < N <= 30) strictly tightens the per-module PR-touched
 # elaboration ceiling without ever loosening CI's 30 s PR-touched or 45 s universal caps.
 set -euo pipefail
@@ -2136,8 +2136,8 @@ run_fg_dep_bounded() {
 }
 
 # Dependency checkouts hold a symbolic link as a plain file holding its target (Git's
-# core.symlinks), so lean/.lake/packages holds only directories and regular files, the
-# only entries no-mistakes stores. This assumes no dependency builds through a link: a
+# core.symlinks), so lean/.lake/packages holds only directories and regular files
+# (no symlinks). This assumes no dependency builds through a link: a
 # linked Lean file would fail to compile, and a linked directory of modules would leave
 # them out, failing any import of them. Lake's check of each checkout for local changes
 # runs Git under the same setting, so it finds none.

@@ -32,7 +32,7 @@ by what it needs to show. The [capture guidance](references/capture-evidence.md)
 covers the browser checks for both paths.
 
 - **Default review.** Use the exact stopped-viewer recipe in
-  [Driving the viewer](../../../.no-mistakes.yaml). Its child is `false`, so
+  [Driving the viewer](../../../.vandv.yaml). Its child is `false`, so
   pressing Start exercises failure handling without stepping a learner.
   Keep the required stopped and fault checks even when live inspection is
   authorized. Report any unobserved states explicitly.
