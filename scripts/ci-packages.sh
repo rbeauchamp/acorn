@@ -99,6 +99,9 @@ MAX_SIGSTORE_BUNDLE_BYTES=1048576
 ARTIFACT_MEDIA_TYPE='application/vnd.rbeauchamp.acorn.ci-package.v1'
 LAYER_MEDIA_TYPE='application/vnd.rbeauchamp.acorn.ci-package.layer.v1.tar+zstd'
 MONOLITHIC_MAX_BYTES=2147483648
+LARGE_ARTIFACT_MIN_BYTES=10485760
+SMALL_ARTIFACT_SPEED_LIMIT_BPS=1024
+LARGE_ARTIFACT_SPEED_LIMIT_BPS=262144
 CHUNK_BYTES=67108864
 CHUNK_MIB=64
 WARM_SINGLE_STAGE_MAX_EXCLUDED_MODULES=60
@@ -6090,6 +6093,7 @@ cmd_download_run_artifact_once() {
     exit 1
   }
 
+  local attempt_start="$SECONDS"
   local connect_timeout=10
   if (( attempt_timeout < connect_timeout )); then
     connect_timeout="$attempt_timeout"
@@ -6106,6 +6110,7 @@ cmd_download_run_artifact_once() {
   local idx=0 art_name list_url meta_json http_code curl_rc total_count selected_json
   local artifact_id expected_digest expected_size zip_api_url hdr_file loc_lines loc_count blob_url line
   local zip_file actual_digest zip_size extracted_files
+  local remaining cur_meta_max_time cur_connect_timeout verify_headroom blob_max_time speed_limit cur_speed_time
 
   for art_name in "${names[@]}"; do
     idx=$((idx + 1))
@@ -6119,10 +6124,24 @@ cmd_download_run_artifact_once() {
     zip_file="${work_dir}/artifact-${idx}.zip"
     rm -f -- "$meta_json" "$hdr_file" "$zip_file"
 
+    remaining=$((attempt_timeout - (SECONDS - attempt_start)))
+    if (( remaining <= 0 )); then
+      echo "ci-packages: attempt timeout (${attempt_timeout}s) exhausted before metadata query for artifact '${art_name}'" >&2
+      exit 124
+    fi
+    cur_meta_max_time="$meta_max_time"
+    if (( remaining < cur_meta_max_time )); then
+      cur_meta_max_time="$remaining"
+    fi
+    cur_connect_timeout="$connect_timeout"
+    if (( cur_meta_max_time < cur_connect_timeout )); then
+      cur_connect_timeout="$cur_meta_max_time"
+    fi
+
     list_url="https://api.github.com/repos/${repo}/actions/runs/${run_id}/artifacts?name=${art_name}&per_page=100"
     curl_rc=0
     http_code=$(curl --silent --show-error --proto '=https' --tlsv1.2 \
-      --connect-timeout "$connect_timeout" --max-time "$meta_max_time" \
+      --connect-timeout "$cur_connect_timeout" --max-time "$cur_meta_max_time" \
       --header 'Accept: application/vnd.github+json' \
       --header 'X-GitHub-Api-Version: 2022-11-28' \
       --config "$auth_cfg" \
@@ -6171,9 +6190,27 @@ cmd_download_run_artifact_once() {
       echo "ci-packages: missing or malformed artifact digest for '${art_name}' (id=${artifact_id}): '${expected_digest}'" >&2
       exit 1
     fi
+    if [[ ! "$expected_size" =~ ^[1-9][0-9]{0,17}$ ]]; then
+      echo "ci-packages: invalid artifact size for '${art_name}' (id=${artifact_id}): '${expected_size}'" >&2
+      exit 1
+    fi
     if (( expected_size > MONOLITHIC_MAX_BYTES )); then
       echo "ci-packages: refusing oversized artifact '${art_name}' (${expected_size} > ${MONOLITHIC_MAX_BYTES} bytes)" >&2
       exit 1
+    fi
+
+    remaining=$((attempt_timeout - (SECONDS - attempt_start)))
+    if (( remaining <= 0 )); then
+      echo "ci-packages: attempt timeout (${attempt_timeout}s) exhausted before redirect request for artifact '${art_name}' (id=${artifact_id})" >&2
+      exit 124
+    fi
+    cur_meta_max_time="$meta_max_time"
+    if (( remaining < cur_meta_max_time )); then
+      cur_meta_max_time="$remaining"
+    fi
+    cur_connect_timeout="$connect_timeout"
+    if (( cur_meta_max_time < cur_connect_timeout )); then
+      cur_connect_timeout="$cur_meta_max_time"
     fi
 
     # Request the signed redirect from api.github.com WITHOUT following it so the
@@ -6181,7 +6218,7 @@ cmd_download_run_artifact_once() {
     zip_api_url="https://api.github.com/repos/${repo}/actions/artifacts/${artifact_id}/zip"
     curl_rc=0
     http_code=$(curl --silent --show-error --proto '=https' --tlsv1.2 \
-      --connect-timeout "$connect_timeout" --max-time "$meta_max_time" \
+      --connect-timeout "$cur_connect_timeout" --max-time "$cur_meta_max_time" \
       --header 'Accept: application/vnd.github+json' \
       --header 'X-GitHub-Api-Version: 2022-11-28' \
       --config "$auth_cfg" \
@@ -6222,15 +6259,51 @@ cmd_download_run_artifact_once() {
       exit 1
     fi
 
+    # Separate fast stall detection from total transfer+verification wall time:
+    # keep < 10 MiB receipt transfers at 1 KiB/s, tighten >= 10 MiB archives to
+    # 256 KiB/s so dead/crawling sockets abort within 15 s, and reserve explicit
+    # headroom inside attempt_timeout for SHA-256 verification and zip extraction
+    # so a transfer finishing near its cap is not killed mid-unzip.
+    if (( expected_size >= LARGE_ARTIFACT_MIN_BYTES )); then
+      speed_limit="$LARGE_ARTIFACT_SPEED_LIMIT_BPS"
+      verify_headroom=$((attempt_timeout / 6))
+      if (( verify_headroom > 15 )); then
+        verify_headroom=15
+      elif (( verify_headroom < 1 )); then
+        verify_headroom=1
+      fi
+    else
+      speed_limit="$SMALL_ARTIFACT_SPEED_LIMIT_BPS"
+      verify_headroom=2
+      if (( attempt_timeout <= 6 )); then
+        verify_headroom=1
+      fi
+    fi
+
+    remaining=$((attempt_timeout - (SECONDS - attempt_start)))
+    blob_max_time=$((remaining - verify_headroom))
+    if (( blob_max_time <= 0 )); then
+      echo "ci-packages: insufficient remaining attempt time (${remaining}s <= ${verify_headroom}s verify headroom) before blob transfer for artifact '${art_name}' (id=${artifact_id})" >&2
+      exit 124
+    fi
+    cur_connect_timeout="$connect_timeout"
+    if (( blob_max_time < cur_connect_timeout )); then
+      cur_connect_timeout="$blob_max_time"
+    fi
+    cur_speed_time="$speed_time"
+    if (( blob_max_time < cur_speed_time )); then
+      cur_speed_time="$blob_max_time"
+    fi
+
     # Download directly from the signed HTTPS blob URL with zero auth headers and
-    # strict connect, stall (--speed-limit/--speed-time), and total transfer caps.
+    # strict connect, stall (--speed-limit/--speed-time), and bounded transfer caps.
     curl_rc=0
     curl --fail --silent --show-error --globoff --proto '=https' --tlsv1.2 \
-      --connect-timeout "$connect_timeout" --max-time "$attempt_timeout" \
-      --speed-limit 1024 --speed-time "$speed_time" \
+      --connect-timeout "$cur_connect_timeout" --max-time "$blob_max_time" \
+      --speed-limit "$speed_limit" --speed-time "$cur_speed_time" \
       --output "$zip_file" "$blob_url" || curl_rc=$?
     if [[ "$curl_rc" != 0 ]]; then
-      echo "ci-packages: blob transfer failed for artifact '${art_name}' (id=${artifact_id}, curl exit ${curl_rc})" >&2
+      echo "ci-packages: blob transfer failed for artifact '${art_name}' (id=${artifact_id}, expected_bytes=${expected_size}, max_time=${blob_max_time}s, speed_limit=${speed_limit}B/s, curl exit ${curl_rc})" >&2
       exit "$curl_rc"
     fi
 

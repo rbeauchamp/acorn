@@ -1599,7 +1599,7 @@ jobs:
           echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
           exit "$status"
       - name: Download Phase 1 Lean build artifact
-        timeout-minutes: 4
+        timeout-minutes: 5
         env:
           GH_TOKEN: ${{ github.token }}
           ACORN_ARTIFACT_REPO: ${{ github.repository }}
@@ -1610,8 +1610,8 @@ jobs:
             --repo "$ACORN_ARTIFACT_REPO" \
             --run-id "$ACORN_ARTIFACT_RUN_ID" \
             --dest "$RUNNER_TEMP/phase1-build" \
-            --attempt-timeout 60 \
-            --attempts 3 \
+            --attempt-timeout 120 \
+            --attempts 2 \
             --name acorn-phase1-build
       - name: Download Phase 1 tool artifact
         timeout-minutes: 4
@@ -1936,7 +1936,7 @@ jobs:
           echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
           exit "$status"
       - name: Download Phase 1 Lean build artifact
-        timeout-minutes: 4
+        timeout-minutes: 5
         env:
           GH_TOKEN: ${{ github.token }}
           ACORN_ARTIFACT_REPO: ${{ github.repository }}
@@ -1947,8 +1947,8 @@ jobs:
             --repo "$ACORN_ARTIFACT_REPO" \
             --run-id "$ACORN_ARTIFACT_RUN_ID" \
             --dest "$RUNNER_TEMP/phase1-build" \
-            --attempt-timeout 60 \
-            --attempts 3 \
+            --attempt-timeout 120 \
+            --attempts 2 \
             --name acorn-phase1-build
       - name: Provision pinned elan, shard dependencies, and unpack Phase 1 build
         id: prov
@@ -2229,7 +2229,7 @@ jobs:
           echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
           exit "$status"
       - name: Download Phase 1 Lean build artifact
-        timeout-minutes: 4
+        timeout-minutes: 5
         env:
           GH_TOKEN: ${{ github.token }}
           ACORN_ARTIFACT_REPO: ${{ github.repository }}
@@ -2240,8 +2240,8 @@ jobs:
             --repo "$ACORN_ARTIFACT_REPO" \
             --run-id "$ACORN_ARTIFACT_RUN_ID" \
             --dest "$RUNNER_TEMP/phase1-build" \
-            --attempt-timeout 60 \
-            --attempts 3 \
+            --attempt-timeout 120 \
+            --attempts 2 \
             --name acorn-phase1-build
       - name: Download Phase 1 dependency library artifact
         timeout-minutes: 4
