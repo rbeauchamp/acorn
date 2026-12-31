@@ -37,6 +37,7 @@ import AcornVerif.SemanticsRefutations
 import AcornVerif.Intent.MissionTheorem
 import AcornVerif.R2A2CapPolyWork
 import AcornVerif.CsluPolyWork
+import AcornVerif.CsluOr2Or3PolyWork
 import AcornVerif.Intent.StreamPostconditionWindow
 import AcornVerif.V2.AgentV2CapacityCampaign
 
@@ -1947,12 +1948,112 @@ private def pinsStreamPostconditionWindow : Array (Lean.Name × Array Lean.Name)
     #[`propext, `Classical.choice, `Quot.sound])
 ]
 
+private def pinsCsluOr2Or3PolyWork : Array (Lean.Name × Array Lean.Name) := #[
+  (`AcornVerif.CsluOr2Or3PolyWork.csluOr2Or3Kernel_factory_legal,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.CsluOr2Or3PolyWork.csluOr2Or3StateBounds_maxBytes_eq,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.CsluOr2Or3PolyWork.csluOr2Or3StateBitsTight_eq,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.CsluOr2Or3PolyWork.csluOr2Or3WireFactory_envelope_stepWork_sound,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.CsluOr2Or3PolyWork.csluOr2Or3WfStepCosted_work_iff,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.CsluOr2Or3PolyWork.csluOr2Or3WfStepCosted_val_eq_stepCosted,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.CsluOr2Or3PolyWork.csluOr2Or3WfCostedPolyAgent_loop_eq,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.CsluOr2Or3PolyWork.csluOr2Or3WfCostedPolyAgent_parametricWorkWithin,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.CsluOr2Or3PolyWork.csluOr2Or3WfCostedPolyAgent_workWithin_envelope,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.CsluOr2Or3PolyWork.csluOr2Or3SnapshotToState_wellFormed,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.CsluOr2Or3PolyWork.csluOr2Or3SnapshotInit_equiv,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.CsluOr2Or3PolyWork.csluOr2Or3SnapshotStep_legal,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.CsluOr2Or3PolyWork.csluOr2Or3SnapshotStep_equiv,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.CsluOr2Or3PolyWork.csluOr2Or3SnapshotStepCosted_work_iff,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.CsluOr2Or3PolyWork.csluOr2Or3SnapshotCostedPolyAgent_loop_bisim,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.CsluOr2Or3PolyWork.csluOr2Or3SnapshotCostedPolyAgent_loop_eq,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.CsluOr2Or3PolyWork.csluOr2Or3SnapshotCostedPolyAgent_parametricWorkWithin,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.CsluOr2Or3PolyWork.csluOr2Or3SnapshotCostedPolyAgent_workWithin_envelope,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.CsluOr2Or3PolyWork.csluOr2Or3SnapshotCostedPolyAgent_codecWithin,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.CsluOr2Or3PolyWork.csluOr2Or3SnapshotCostedPolyAgent_resourceBounded,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.CsluOr2Or3PolyWork.csluOr2Or3SnapshotCostedPolyAgent_memoryBitsWithin_tight,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.CsluOr2Or3PolyWork.csluForwardStageCosted_unit_work_ge,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.CsluOr2Or3PolyWork.or3PostStepCosted_unit_work_ge,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.CsluOr2Or3PolyWork.csluOr2Or3StepCosted_unit_work_ge_for,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.CsluOr2Or3PolyWork.csluOr2Or3StepCosted_unit_work_ge,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.CsluOr2Or3PolyWork.csluOr2Or3SnapshotCostedPolyAgent_not_workWithin_of_lt,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.CsluOr2Or3PolyWork.csluOr2Or3SnapshotCostedPolyAgent_codec_admitted_work_refused,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.CsluOr2Or3PolyWork.csluOr2Or3TenDoor_resourceBoundedKernel_tight,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.CsluOr2Or3PolyWork.csluOr2Or3Snapshot_tenDoor_beyondCapacity_unsolved_tight,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.CsluOr2Or3PolyWork.csluOr2Or3Snapshot_tenDoor_beyondCapacity_solved_bound_tight,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.CsluOr2Or3PolyWork.csluOr2Or3Kernel_toKernel_loop_bisim,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.CsluOr2Or3PolyWork.csluOr2Or3Kernel_tenDoor_beyondCapacity_unsolved_tight,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.CsluOr2Or3PolyWork.csluOr2Or3WireFactory_twoStep_reward_adapts,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.CsluOr2Or3PolyWork.csluOr2Or3SnapshotCostedPolyAgent_twoStepRewardAdaptScore,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.CsluOr2Or3PolyWork.csluOr2Or3WorkClass_tight_inhabited,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.CsluOr2Or3PolyWork.csluOr2Or3_workOnly_classResourceGap,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.CsluOr2Or3PolyWork.csluOr2Or3_workOnly_workDependent,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.CsluOr2Or3PolyWork.csluOr2Or3CheckpointCycle_eq,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.CsluOr2Or3PolyWork.csluOr2Or3_checkpoint_resume_trace_bisim,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.CsluOr2Or3PolyWork.csluOr2Or3_checkpoint_resume_trace_eq,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.CsluOr2Or3PolyWork.csluOr2Or3SnapshotCostedPolyAgent_loop_bisim_v2WireFactory,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.CsluOr2Or3PolyWork.csluOr2Or3SnapshotCostedPolyAgent_loop_eq_v2WireFactory,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.CsluOr2Or3PolyWork.csluOr2Or3SnapshotCostedPolyAgent_trace_eq_v2WireFactory,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.CsluOr2Or3PolyWork.v2WireFactory_toKernel_loop_bisim_csluOr2Or3,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (Lean.Name.str `AcornVerif.CsluOr2Or3PolyWork
+      "v2WireFactory_tenDoor_beyondCapacity_unsolved_tight_via_csluOr2Or3",
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (Lean.Name.str `AcornVerif.CsluOr2Or3PolyWork
+      "v2WireFactory_tenDoor_beyondCapacity_solved_bound_tight_via_csluOr2Or3",
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.CsluOr2Or3PolyWork.v2WireFactory_twoStep_reward_adapts_via_csluOr2Or3,
+    #[`propext, `Classical.choice, `Quot.sound])
+]
+
 def pins : Array (Lean.Name × Array Lean.Name) :=
   pins01 ++ pinsOnceOnly ++ pinsSemantics286 ++ pinsR2A2CapPolyWork ++ pinsPolyWorkD4 ++
     pinsOpenCapacity ++ pinsPolyWorkCircuit ++ pinsPolyWorkMemory ++ pinsPolyWorkMemorySep ++
     pinsPolyWorkMemoryThreeAxis ++ pinsWindowNeverFinished ++ pinsPolyWorkMemoryClock ++
     pinsPolyWorkMemoryWitnesses ++ pinsPolyWorkMemoryScores ++ pinsPolyWorkMemoryLoophole ++
-    pinsPolyWorkMemoryCampaign ++ pinsCsluPolyWork ++ pinsStreamPostconditionWindow
+    pinsPolyWorkMemoryCampaign ++ pinsCsluPolyWork ++ pinsStreamPostconditionWindow ++
+    pinsCsluOr2Or3PolyWork
 
 run_cmd AcornTools.AxiomPins.verifyPins pins
 
