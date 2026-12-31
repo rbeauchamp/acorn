@@ -1,5 +1,5 @@
 name: Research, prior art, or documentation
-description: Propose a prior-art design pass, world-class specification, research question, or documentation improvement
+description: Ask open-ended questions, check equations, share research criticism, or propose prior-art, specification, or documentation improvements
 labels:
   - documentation
 body:
@@ -8,25 +8,27 @@ body:
       value: |
         Triage may replace or supplement the `documentation` label with `prior art`, `conformance`, `enhancement`, or `evidence` as appropriate.
 
-        - **Open-ended questions and conjectures:** Start a thread in [GitHub Discussions](https://github.com/rbeauchamp/acorn/discussions) or see [SUPPORT.md](https://github.com/rbeauchamp/acorn/blob/main/SUPPORT.md) for quick questions about an equation, adaptation, or unclear explanation.
+        - **Open-ended questions, equation checks, and research criticism:** You do not need a proposed fix or a Lean proof to ask about an equation, theorem statement, prior-art adaptation, or unclear explanation—just link the relevant document, equation, or module below (see also [SUPPORT.md](https://github.com/rbeauchamp/acorn/blob/main/SUPPORT.md)).
         - **Security vulnerabilities:** Do not post security flaws or trusted-base gate bypasses here; use [GitHub private vulnerability reporting](https://github.com/rbeauchamp/acorn/security/advisories/new) ([SECURITY.md](https://github.com/rbeauchamp/acorn/blob/main/SECURITY.md)).
         - **Honest evidence and zero-run rules:** Verify every citation against the primary source before submitting, and do not execute an agent or learner run without owner authorization ([CONTRIBUTING.md](https://github.com/rbeauchamp/acorn/blob/main/CONTRIBUTING.md#running-a-program)).
   - type: dropdown
     id: tier
     attributes:
-      label: Value-Stream Tier
-      description: Classify this proposal per `docs/mission-admission.md` (Tier 3 requires explicit owner direction; Tier 2 requires an explicit exit criterion in Scope below).
+      label: Value-Stream Tier (for work proposals)
+      description: Classify work proposals per `docs/mission-admission.md` (Tier 3 is low-priority guidance rather than a human-approval lock; Tier 2 states an exit criterion in Scope below). Choose `N/A` or leave blank for open-ended questions, equation checks, or research criticism.
       options:
+        - "N/A — question, equation check, or research criticism"
         - "tier:1-mission"
         - "tier:2-multiplier"
-        - "tier:3-auxiliary (owner-directed only)"
+        - "tier:3-auxiliary"
     validations:
-      required: true
+      required: false
   - type: dropdown
     id: kind
     attributes:
       label: Proposal area
       options:
+        - Question, equation check, or research criticism
         - Prior art or adaptation
         - World-class specification
         - Research question
@@ -46,14 +48,14 @@ body:
     id: goal
     attributes:
       label: Goal and context
-      description: State the research question, world-class specification, verified primary-source citation (author, work, venue/year, and exact equation, section, or theorem), or documentation gap, with links to `docs/design.md`, `docs/prior-art-review.md`, `docs/frontier.md`, or source modules.
+      description: State the question, equation check, research criticism, world-class specification, verified primary-source citation (author, work, venue/year, and exact equation, section, or theorem), or documentation gap, with links to `docs/design.md`, `docs/prior-art-review.md`, `docs/frontier.md`, or source modules.
     validations:
       required: true
   - type: textarea
     id: scope
     attributes:
       label: Scope and completion criteria
-      description: Define the intended outcome, relevant module or document owners, design decisions to settle first, and how completion is checked (`./scripts/gate.sh` for repository changes; PR completion is decided by `docs/review-protocol.md`, not here).
+      description: For proposals, define the intended outcome, relevant module or document owners, design decisions to settle first, and how completion is checked (`./scripts/gate.sh` for repository changes; PR completion is decided by `docs/review-protocol.md`, not here). For open-ended questions, equation checks, or research criticism, simply note what you would like clarified.
     validations:
       required: true
   - type: checkboxes
@@ -65,5 +67,5 @@ body:
           required: true
         - label: Any citations included have been verified against their primary sources, and no unauthorized agent or learner run was executed.
           required: true
-        - label: "Mission Admission Gate checked (docs/mission-admission.md): tier classified honestly, no unauthorized Tier 3 or frozen v0/withdrawn Rung-1 expansion, and five hard red lines respected."
+        - label: "Mission Admission Gate checked (docs/mission-admission.md): work proposals classify their tier honestly, avoid unauthorized frozen v0/withdrawn Rung-1 expansion, and respect all six hard red lines (questions and equation checks need only avoid unauthorized agent runs)."
           required: true

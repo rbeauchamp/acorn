@@ -9,7 +9,7 @@ body:
         Use this form for bounded engineering, architecture, contract, or CI/tooling work governed by [docs/mission-admission.md](https://github.com/rbeauchamp/acorn/blob/main/docs/mission-admission.md) and [MISSION.md](https://github.com/rbeauchamp/acorn/blob/main/MISSION.md).
 
         - **Security vulnerabilities:** Do not report security flaws or trusted-base gate bypasses in public issues; use [GitHub private vulnerability reporting](https://github.com/rbeauchamp/acorn/security/advisories/new) ([SECURITY.md](https://github.com/rbeauchamp/acorn/blob/main/SECURITY.md)).
-        - **Questions and discussions:** For open-ended questions, conjectures, or research criticism, start a thread in [GitHub Discussions](https://github.com/rbeauchamp/acorn/discussions) or see [SUPPORT.md](https://github.com/rbeauchamp/acorn/blob/main/SUPPORT.md).
+        - **Questions and research criticism:** For open-ended questions, equation checks, conjectures, or research criticism, use the [Research, prior art, or documentation](https://github.com/rbeauchamp/acorn/issues/new?template=research_or_docs.yml) form or see [SUPPORT.md](https://github.com/rbeauchamp/acorn/blob/main/SUPPORT.md).
         - **Zero-run and evidence rules:** Tests remain forbidden as correctness evidence, and no unauthorized agent or learner run may be executed ([CONTRIBUTING.md](https://github.com/rbeauchamp/acorn/blob/main/CONTRIBUTING.md#running-a-program)).
   - type: dropdown
     id: tier

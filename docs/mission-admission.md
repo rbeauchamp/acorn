@@ -42,5 +42,5 @@ Daily solvency monitoring classifies each trailing 24-hour window as **QUIET** (
 
 ## 4. Enforcement at issue intake and review
 
-- **Structured templates only:** Blank issues are disabled (`.github/ISSUE_TEMPLATE/config.yml`); file issues through `.github/ISSUE_TEMPLATE/` recording the tier and solvency confirmations. Security flaws go to [SECURITY.md](../SECURITY.md); open questions go to [GitHub Discussions](https://github.com/rbeauchamp/acorn/discussions) or [SUPPORT.md](../SUPPORT.md).
+- **Structured templates only:** Blank issues are disabled (`.github/ISSUE_TEMPLATE/config.yml`); file issues through `.github/ISSUE_TEMPLATE/` recording the tier and solvency confirmations. Security flaws go to [SECURITY.md](../SECURITY.md); open-ended questions, equation checks, and research criticism use the [research, prior art, or documentation template](https://github.com/rbeauchamp/acorn/issues/new?template=research_or_docs.yml) (see [SUPPORT.md](../SUPPORT.md)).
 - **Review and completion authority:** Admission decides whether work is worth doing, never correctness or completion, which belong to Lean's kernel, `./scripts/gate.sh`, [AGENTS.md](../AGENTS.md), and the [review protocol](review-protocol.md).
