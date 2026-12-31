@@ -20,9 +20,11 @@ Rich Sutton's Options and Knowledge (OaK) architecture and the
   viewer running the current frozen default agent (*v0*) in a 1024 × 1024 tile
   world.
 - **Next-generation learner (*v2*):** Built in Lean 4 with zero hand-coded
-  domain shortcuts and all four mission contracts formally discharged on
-  executing code; currently clearing core continual-learning skills on internal
-  synthetic practice courses before viewer wiring and unseen worlds.
+  domain shortcuts; its executable binary formally discharges all three
+  agent-side mission contracts plus Frame 2 (while Acorn's fourth mission
+  contract—the big-world class contract—is discharged separately on the
+  grid-world binary). Currently clearing core continual-learning skills on
+  internal synthetic practice courses before viewer wiring and unseen worlds.
 - **Sealed target worlds:** [ARC-AGI-3](https://docs.arcprize.org/) interactive
   games ([#71](https://github.com/rbeauchamp/acorn/issues/71)) and
   [Microduck](https://github.com/pollen-robotics/microduck) simulated biped
@@ -35,7 +37,7 @@ Rich Sutton's Options and Knowledge (OaK) architecture and the
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/v2-progress-dark.svg">
     <source media="(prefers-color-scheme: light)" srcset="docs/assets/v2-progress-light.svg">
-    <img alt="Progress snapshot comparing Acorn's current default agent (v0) with next-generation continual learner (v2). Four milestones lead from 1. Core Skills (Now, 75 percent complete: 3 passing, 1 checking) through 2. App Wiring (Next: opt-in viewer and save) and 3. Blind Worlds (Sealed: unseen games and robots) to 4. New Default (Goal: replaces v0 in viewer). A six-row scorecard compares v0 against v2: formal safety and no shortcuts (8 handcrafted shortcuts vs. Proved: 0 shortcuts and all 4 contracts), adapting over 1M steps (slows down on shifts vs. Passing: fast adaptation, flat memory), remembering vanished clues (near random ~50% vs. Passing: ~90% accuracy across gaps), multi-step maze planning (near random vs. Passing: solves shifting 4-room mazes), ignoring noisy distractors (not built vs. Measuring: built and proved, check running), and long-range sparse exploration (not solved vs. Open: main blocker before blind tests). Footer notes that Passing reflects internal synthetic practice courses, not real-world proof, and unseen blind worlds stay sealed until open skills are ready." src="docs/assets/v2-progress-light.svg" width="680" height="548">
+    <img alt="Progress snapshot comparing Acorn's current default agent (v0) with next-generation continual learner (v2). Four milestones lead from 1. Core Skills (Now, 3 of 5 continual-learning skills passing at 60 percent green, 1 queued at 20 percent amber, 1 open at 20 percent empty) through 2. App Wiring (Next: opt-in viewer and save) and 3. Blind Worlds (Sealed: unseen games and robots) to 4. New Default (Goal: replaces v0 in viewer). A six-row scorecard compares v0 against v2: formal safety and no shortcuts (8 handcrafted shortcuts vs. Proved: 0 shortcuts, 3 agent contracts), adapting over 1M steps (slows down on shifts vs. Passing: fast adaptation, flat memory), remembering vanished clues (near random ~50% vs. Passing: ~90% accuracy across gaps), multi-step maze planning (near random vs. Passing: solves shifting 4-room mazes), ignoring noisy distractors (not built vs. Queued: built and proved, not yet run), and long-range sparse exploration (not solved vs. Open: main blocker before blind tests). Footer notes that Passing reflects internal synthetic practice courses, not real-world proof, and unseen blind worlds stay sealed until open skills are ready." src="docs/assets/v2-progress-light.svg" width="680" height="548">
   </picture>
 </p>
 <figcaption>

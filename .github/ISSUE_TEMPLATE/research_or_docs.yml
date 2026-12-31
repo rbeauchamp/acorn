@@ -14,14 +14,15 @@ body:
   - type: dropdown
     id: tier
     attributes:
-      label: Value-Stream Tier
-      description: Classify this proposal per `docs/mission-admission.md` (Tier 3 requires explicit owner direction; Tier 2 requires an explicit exit criterion in Scope below).
+      label: Value-Stream Tier (for work proposals)
+      description: Classify work proposals per `docs/mission-admission.md` (Tier 3 is low-priority guidance rather than a human-approval lock; Tier 2 states an exit criterion in Scope below). Choose `N/A` or leave blank for open-ended questions, equation checks, or research criticism.
       options:
+        - "N/A — question, equation check, or research criticism"
         - "tier:1-mission"
         - "tier:2-multiplier"
-        - "tier:3-auxiliary (owner-directed only)"
+        - "tier:3-auxiliary"
     validations:
-      required: true
+      required: false
   - type: dropdown
     id: kind
     attributes:
@@ -47,7 +48,7 @@ body:
     id: goal
     attributes:
       label: Goal and context
-      description: State the research question, world-class specification, verified primary-source citation (author, work, venue/year, and exact equation, section, or theorem), or documentation gap, with links to `docs/design.md`, `docs/prior-art-review.md`, `docs/frontier.md`, or source modules.
+      description: State the question, equation check, research criticism, world-class specification, verified primary-source citation (author, work, venue/year, and exact equation, section, or theorem), or documentation gap, with links to `docs/design.md`, `docs/prior-art-review.md`, `docs/frontier.md`, or source modules.
     validations:
       required: true
   - type: textarea
@@ -66,5 +67,5 @@ body:
           required: true
         - label: Any citations included have been verified against their primary sources, and no unauthorized agent or learner run was executed.
           required: true
-        - label: "Mission Admission Gate checked (docs/mission-admission.md): tier classified honestly, no unauthorized Tier 3 or frozen v0/withdrawn Rung-1 expansion, and five hard red lines respected."
+        - label: "Mission Admission Gate checked (docs/mission-admission.md): work proposals classify their tier honestly, avoid unauthorized frozen v0/withdrawn Rung-1 expansion, and respect all six hard red lines (questions and equation checks need only avoid unauthorized agent runs)."
           required: true

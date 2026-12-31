@@ -4,6 +4,9 @@
     <pattern id="dots" width="24" height="24" patternUnits="userSpaceOnUse">
       <circle cx="2" cy="2" r="1.2" fill="rgba(148,163,184,0.11)"/>
     </pattern>
+    <clipPath id="stage1-bar">
+      <rect x="32" y="139" width="130" height="8" rx="4"/>
+    </clipPath>
   </defs>
 
   <rect x="1.2" y="1.2" width="677.6" height="545.6" rx="16" fill="#0D1117" stroke="#6E7681" stroke-width="2"/>
@@ -11,13 +14,13 @@
 
   <text x="22" y="36" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, monospace" font-size="13.5" font-weight="700" letter-spacing="0.6" fill="#CBD5E1">NEXT-GEN v2 vs. CURRENT DEFAULT (v0)</text>
 
-  <rect x="438" y="17" width="222" height="28" rx="9" fill="#161B22" stroke="#484F58" stroke-width="1.5"/>
-  <circle cx="454" cy="31" r="4" fill="#34D399"/>
-  <text x="463" y="35" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" font-weight="600" fill="#CBD5E1">Passing</text>
-  <circle cx="525" cy="31" r="4" fill="#FBBF24"/>
-  <text x="534" y="35" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" font-weight="600" fill="#CBD5E1">Checking</text>
-  <circle cx="607" cy="31" r="4" fill="#161B22" stroke="#94A3B8" stroke-width="1.8"/>
-  <text x="616" y="35" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" font-weight="600" fill="#CBD5E1">Open</text>
+  <rect x="444" y="17" width="216" height="28" rx="9" fill="#161B22" stroke="#484F58" stroke-width="1.5"/>
+  <circle cx="460" cy="31" r="4" fill="#34D399"/>
+  <text x="469" y="35" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" font-weight="600" fill="#CBD5E1">Passing</text>
+  <circle cx="532" cy="31" r="4" fill="#FBBF24"/>
+  <text x="541" y="35" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" font-weight="600" fill="#CBD5E1">Queued</text>
+  <circle cx="604" cy="31" r="4" fill="#161B22" stroke="#94A3B8" stroke-width="1.8"/>
+  <text x="613" y="35" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" font-weight="600" fill="#CBD5E1">Open</text>
 
   <text x="22" y="61" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="500" fill="#94A3B8">Road to replacing the live viewer default with a verified continual learner</text>
 
@@ -30,27 +33,31 @@
 
   <rect x="32" y="90" width="42" height="20" rx="6" fill="#065F46" stroke="#34D399" stroke-width="1.1"/>
   <text x="53" y="104" text-anchor="middle" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, monospace" font-size="12" font-weight="700" fill="#ECFDF5">Now</text>
+  <text x="162" y="104" text-anchor="end" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, monospace" font-size="12" font-weight="700" fill="#6EE7B7">3/5 pass</text>
   <text x="32" y="128" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="700" fill="#ECFDF5">1. Core Skills</text>
-  <rect x="32" y="139" width="128" height="8" rx="4" fill="#1F2D2A"/>
-  <rect x="32" y="139" width="96" height="8" rx="4" fill="#34D399"/>
-  <text x="32" y="167" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" font-weight="600" fill="#6EE7B7">3 passing &#x00B7; 1 checking</text>
+  <g clip-path="url(#stage1-bar)">
+    <rect x="32" y="139" width="130" height="8" fill="#21262D"/>
+    <rect x="32" y="139" width="78" height="8" fill="#34D399"/>
+    <rect x="110" y="139" width="26" height="8" fill="#FBBF24"/>
+  </g>
+  <text x="32" y="167" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" font-weight="600" fill="#6EE7B7">1 queued &#x00B7; 1 open</text>
 
   <rect x="193" y="90" width="48" height="20" rx="6" fill="#172554" stroke="#60A5FA" stroke-width="1.2"/>
   <text x="217" y="104" text-anchor="middle" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, monospace" font-size="12" font-weight="700" fill="#BFDBFE">Next</text>
   <text x="193" y="128" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="700" fill="#F8FAFC">2. App Wiring</text>
-  <rect x="193" y="139" width="128" height="8" rx="4" fill="#21262D"/>
+  <rect x="193" y="139" width="130" height="8" rx="4" fill="#21262D"/>
   <text x="193" y="167" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" font-weight="500" fill="#94A3B8">Opt-in viewer &amp; save</text>
 
   <rect x="353" y="90" width="60" height="20" rx="6" fill="#21262D" stroke="#484F58" stroke-width="1.2"/>
   <text x="383" y="104" text-anchor="middle" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, monospace" font-size="12" font-weight="700" fill="#CBD5E1">Sealed</text>
   <text x="353" y="128" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="700" fill="#F8FAFC">3. Blind Worlds</text>
-  <rect x="353" y="139" width="128" height="8" rx="4" fill="#21262D"/>
+  <rect x="353" y="139" width="130" height="8" rx="4" fill="#21262D"/>
   <text x="353" y="167" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" font-weight="500" fill="#94A3B8">Unseen games &amp; robots</text>
 
   <rect x="513" y="90" width="48" height="20" rx="6" fill="#21262D" stroke="#484F58" stroke-width="1.2"/>
   <text x="537" y="104" text-anchor="middle" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, monospace" font-size="12" font-weight="700" fill="#CBD5E1">Goal</text>
   <text x="513" y="128" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="700" fill="#F8FAFC">4. New Default</text>
-  <rect x="513" y="139" width="128" height="8" rx="4" fill="#21262D"/>
+  <rect x="513" y="139" width="130" height="8" rx="4" fill="#21262D"/>
   <text x="513" y="167" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" font-weight="500" fill="#94A3B8">Replaces v0 in viewer</text>
 
   <circle cx="180" cy="143" r="7.5" fill="#0D1117" stroke="#34D399" stroke-width="1.5"/>
@@ -80,7 +87,7 @@
   <text x="30" y="257" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" font-weight="600" fill="#F8FAFC">Formal safety &amp; no shortcuts</text>
   <text x="224" y="257" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" font-weight="400" fill="#94A3B8">8 handcrafted shortcuts</text>
   <circle cx="384" cy="253" r="4.2" fill="#34D399"/>
-  <text x="396" y="257" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#F8FAFC"><tspan font-weight="700" fill="#6EE7B7">Proved</tspan><tspan font-weight="400" fill="#CBD5E1"> &#x2014; 0 shortcuts, all 4 contracts</tspan></text>
+  <text x="396" y="257" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#F8FAFC"><tspan font-weight="700" fill="#6EE7B7">Proved</tspan><tspan font-weight="400" fill="#CBD5E1"> &#x2014; 0 shortcuts, 3 agent contracts</tspan></text>
 
   <text x="30" y="295" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" font-weight="600" fill="#F8FAFC">Adapting over 1M steps</text>
   <text x="224" y="295" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" font-weight="400" fill="#94A3B8">Slows down on shifts</text>
@@ -100,7 +107,7 @@
   <text x="30" y="409" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" font-weight="600" fill="#F8FAFC">Ignoring noisy distractors</text>
   <text x="224" y="409" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" font-weight="400" fill="#94A3B8">Not built</text>
   <circle cx="384" cy="405" r="4.2" fill="#FBBF24"/>
-  <text x="396" y="409" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#F8FAFC"><tspan font-weight="700" fill="#FCD34D">Measuring</tspan><tspan font-weight="400" fill="#CBD5E1"> &#x2014; built &amp; proved; check running</tspan></text>
+  <text x="396" y="409" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#F8FAFC"><tspan font-weight="700" fill="#FCD34D">Queued</tspan><tspan font-weight="400" fill="#CBD5E1"> &#x2014; built &amp; proved; not yet run</tspan></text>
 
   <text x="30" y="447" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" font-weight="600" fill="#F8FAFC">Long-range sparse exploration</text>
   <text x="224" y="447" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" font-weight="400" fill="#94A3B8">Not solved</text>
