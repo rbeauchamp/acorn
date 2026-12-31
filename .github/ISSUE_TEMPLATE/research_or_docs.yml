@@ -1,5 +1,5 @@
 name: Research, prior art, or documentation
-description: Propose a prior-art design pass, world-class specification, research question, or documentation improvement
+description: Ask open-ended questions, check equations, share research criticism, or propose prior-art, specification, or documentation improvements
 labels:
   - documentation
 body:
@@ -8,7 +8,7 @@ body:
       value: |
         Triage may replace or supplement the `documentation` label with `prior art`, `conformance`, `enhancement`, or `evidence` as appropriate.
 
-        - **Open-ended questions and conjectures:** Start a thread in [GitHub Discussions](https://github.com/rbeauchamp/acorn/discussions) or see [SUPPORT.md](https://github.com/rbeauchamp/acorn/blob/main/SUPPORT.md) for quick questions about an equation, adaptation, or unclear explanation.
+        - **Open-ended questions, equation checks, and research criticism:** You do not need a proposed fix or a Lean proof to ask about an equation, theorem statement, prior-art adaptation, or unclear explanation—just link the relevant document, equation, or module below (see also [SUPPORT.md](https://github.com/rbeauchamp/acorn/blob/main/SUPPORT.md)).
         - **Security vulnerabilities:** Do not post security flaws or trusted-base gate bypasses here; use [GitHub private vulnerability reporting](https://github.com/rbeauchamp/acorn/security/advisories/new) ([SECURITY.md](https://github.com/rbeauchamp/acorn/blob/main/SECURITY.md)).
         - **Honest evidence and zero-run rules:** Verify every citation against the primary source before submitting, and do not execute an agent or learner run without owner authorization ([CONTRIBUTING.md](https://github.com/rbeauchamp/acorn/blob/main/CONTRIBUTING.md#running-a-program)).
   - type: dropdown
@@ -27,6 +27,7 @@ body:
     attributes:
       label: Proposal area
       options:
+        - Question, equation check, or research criticism
         - Prior art or adaptation
         - World-class specification
         - Research question
@@ -53,7 +54,7 @@ body:
     id: scope
     attributes:
       label: Scope and completion criteria
-      description: Define the intended outcome, relevant module or document owners, design decisions to settle first, and how completion is checked (`./scripts/gate.sh` for repository changes; PR completion is decided by `docs/review-protocol.md`, not here).
+      description: For proposals, define the intended outcome, relevant module or document owners, design decisions to settle first, and how completion is checked (`./scripts/gate.sh` for repository changes; PR completion is decided by `docs/review-protocol.md`, not here). For open-ended questions, equation checks, or research criticism, simply note what you would like clarified.
     validations:
       required: true
   - type: checkboxes

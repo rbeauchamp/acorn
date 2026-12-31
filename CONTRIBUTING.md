@@ -1,6 +1,6 @@
 # Contributing
 
-Questions, research criticism, documentation improvements, and code contributions are welcome, including from AI agents directed by contributors. Open a thread in [GitHub Discussions](https://github.com/rbeauchamp/acorn/discussions) for open-ended questions, conjectures, or research criticism, or file an [issue](https://github.com/rbeauchamp/acorn/issues) via `.github/ISSUE_TEMPLATE` ([SUPPORT](SUPPORT.md)). You do not need a proposed fix or Lean expertise to point out something unclear.
+Questions, equation checks, research criticism, documentation improvements, and code contributions are welcome, including from AI agents directed by contributors. Open an [issue](https://github.com/rbeauchamp/acorn/issues) using the [research, prior art, or documentation template](https://github.com/rbeauchamp/acorn/issues/new?template=research_or_docs.yml) for open-ended questions, conjectures, or research criticism, or pick another template in `.github/ISSUE_TEMPLATE` ([SUPPORT](SUPPORT.md)). You do not need a proposed fix or Lean expertise to point out something unclear.
 
 For substantial implementations or empirical studies, discuss scope before starting. Participation follows the [Code of Conduct](CODE_OF_CONDUCT.md); report security vulnerabilities privately via [SECURITY](SECURITY.md).
 

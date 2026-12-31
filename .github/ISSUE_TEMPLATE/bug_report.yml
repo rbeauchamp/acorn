@@ -9,7 +9,7 @@ body:
         Use this form for concrete defects in code, proofs, specifications, gates, or documentation.
 
         - **Security vulnerabilities:** Do not report security flaws or trusted-base gate bypasses in public issues; use [GitHub private vulnerability reporting](https://github.com/rbeauchamp/acorn/security/advisories/new) ([SECURITY.md](https://github.com/rbeauchamp/acorn/blob/main/SECURITY.md)).
-        - **Questions and discussions:** For open-ended questions, conjectures, or research criticism, start a thread in [GitHub Discussions](https://github.com/rbeauchamp/acorn/discussions) or see [SUPPORT.md](https://github.com/rbeauchamp/acorn/blob/main/SUPPORT.md).
+        - **Questions and research criticism:** For open-ended questions, equation checks, conjectures, or research criticism, use the [Research, prior art, or documentation](https://github.com/rbeauchamp/acorn/issues/new?template=research_or_docs.yml) form or see [SUPPORT.md](https://github.com/rbeauchamp/acorn/blob/main/SUPPORT.md).
         - **Zero-run and evidence rules:** Per [CONTRIBUTING.md](https://github.com/rbeauchamp/acorn/blob/main/CONTRIBUTING.md#running-a-program), do not launch `./scripts/start.sh` or step the agent or one of its learners in work on a change without owner authorization. Counterexamples diagnose missing invariants or contracts to close the whole defect class by type, proof, or gate check, never scenario tests.
   - type: dropdown
     id: tier
