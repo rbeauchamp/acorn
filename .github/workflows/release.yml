@@ -12,7 +12,9 @@
 #     `id-token: write`, and `attestations: write`.
 #   - All actions are GitHub-owned (`actions/*`) and pinned by immutable 40-hex commit SHA with
 #     `persist-credentials: false`; zero third-party actions, zero secrets, zero caches.
-#   - Strict POSIX/Bash + coreutils + `git` + `jq` + `gh` only (compliant with Acorn's corpus
+#   - Bash shell steps restricted to POSIX utilities (`awk`, `find`), GNU coreutils (`sha256sum`,
+#     `wc`, `tr`, `mktemp`, `rm`, `mkdir`, `cat`, `ls`), and standard runner CLI tools (`git`,
+#     `gzip`, `tar`, `jq`, `gh`), with zero non-shell interpreters (compliant with Acorn's corpus
 #     language boundary).
 #   - Zero untrusted `${{ ... }}` interpolation in `run:` scripts; all context values pass via `env:`.
 #   - Fails closed unless the pushed ref is a canonical `v*` tag resolving via both Git remote refs
