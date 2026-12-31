@@ -3,7 +3,7 @@
   "study_id": "v2-4-stage1b-autfactor-band2-diagnostic",
   "protocol_revision": 1,
   "band": "band2_diagnostic",
-  "status": "pre_registered",
+  "status": "completed",
   "agent_package": "acorn-agent-v2",
   "subject_packages": [
     "acorn-agent-v2",
@@ -203,5 +203,58 @@
     "blind_stage2_worlds_included": false,
     "hyperparameter_tuning_allowed": false,
     "negative_results_published_verbatim": true
+  },
+  "results_file": "docs/studies/v2-4-stage1b-autfactor-band2-diagnostic/results.md",
+  "raw_manifest_file": "docs/studies/v2-4-stage1b-autfactor-band2-diagnostic/raw-manifest.sha256",
+  "raw_manifest_sha256": "a5966dafd46860ea0f16f1bedf7d5841bc23319cb095c6c48dc19414a6fb4e86",
+  "registering_commit": "b7d0754493b9b27507f3fdbc9ba82b8132d502d4",
+  "completed_utc": "2026-12-31T06:29:39Z",
+  "observed_compute": {
+    "core_hours": 28.2596,
+    "wall_hours": 2.836,
+    "completed_full_runs": 140,
+    "completed_smoke_pairs": 6,
+    "total_wire_steps": 41197085,
+    "total_full_wire_steps": 41185085,
+    "total_smoke_wire_steps": 12000,
+    "max_v2_median_latency_ms": 3.854,
+    "max_worker_peak_rss_mib": 74.09375
+  },
+  "integrity_audit": {
+    "v_proto": 0,
+    "v_leak": 0,
+    "m_v2": 0,
+    "m_smoke": 0,
+    "m_rand_a": 0,
+    "smoke_parity_passed": true,
+    "smoke_equal_horizon_pair_parity_passed": true,
+    "prefix_1000_parity_passed": true,
+    "all_11_proofs_checked": true,
+    "b2_proof_checked": true,
+    "parity_proofs_checked": true,
+    "suite_b_proof_source_sha256": "dd78c66eb6d6359dfdfa250f516dd8791efc89824229ef9a33e592bf3c4511ac",
+    "axiom_check_sha256": "44bbfc58d89888dc719bddc5ab6cd7bcb56e6c3db5f79dd6452169c9589bd034",
+    "b2_checked_pos_ge1_steps": 3521658,
+    "b2_smoke_checked_pos_ge1_steps": 1660
+  },
+  "matrix_a_verdict": "OR1-OR3-STAGE1B-CLEARED",
+  "secondary_flags": [
+    "FALSIFIED-ENCODER"
+  ],
+  "disposition": "Rule 2 (Cycle 6 full OR-1..OR-4 + B3 planning + Stage-1B B5 overflow clearance — v2.4-or2-or3 grounded at 9541d1ee, discharging band2_stale and clearing both FALSIFIED-MULTI-STEP-CONTROL and FALSIFIED-STAGE1B-OVERFLOW)",
+  "suite_clearances": {
+    "B1_or4_plasticity": "cleared (mean 64,160.90, 20-0 vs E_B1/U_B1, tau_half 638.0, rho_plast 1.7371)",
+    "B2_or1_memory": "cleared (mean 19,981.50, 20-0 vs analytical baselines, median acc_J 0.9068, turn 0.9349, D=4/8/12 0.9160/0.9175/0.8363, rho_plast 1.1190)",
+    "B3_multi_step_control": "cleared (mean 18,320.40, 20-0 vs E_stat/U_B3_rand/const=0, tau_half 3,914.5, rho_plast 1.3018)",
+    "B4_capacity_retention": "cleared (mean 457,019.65, Visit 3 114,440.25, 20-0, tau_half 250.0, rho_plast 1.0048, RSS_100/RSS_25 med 1.0012 / max 1.0014)",
+    "B5_stage1b_overflow": "cleared (mean 4,164.95, med 4,510.50, range [877.0, 7,070.0], 20-0 vs E_B5_rand/U_B5_rand/U_B5_const, tau_half 1,810.0, rho_plast 0.9665, commit acc mean 0.9475 / med 0.9618, 2.540 ms/step, peak RSS <= 62.38 MiB)",
+    "suite_A_reach_transfer": "FALSIFIED-ENCODER (v2 mean 24.25, reach_I mean -31.10, med 0.0, 0/0/20/0 vs uniform-random, 0/0/20/0 vs const=0)"
+  },
+  "post_run_causal_autopsy_result": {
+    "status": "not_triggered",
+    "runs_executed": 0,
+    "batches_used": 0,
+    "cpu_hours": 0.0,
+    "reason": "Matrix A cleared Rule 8a (OR1-OR3-STAGE1B-CLEARED) and Final Disposition Rule 2 cleanly with V_proto = 0, V_leak = 0, 6/6 exact smoke and prefix parity, 11/11 standard-axioms-only off-repo proofs, and 20-0 clearances across B1-B5."
   }
 }
