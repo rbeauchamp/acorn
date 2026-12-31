@@ -1,0 +1,437 @@
+# Publishes a GitHub Release with a deterministic source tarball (`acorn-<tag>-source.tar.gz`),
+# `SHA256SUMS.txt`, and SLSA build provenance (`actions/attest-build-provenance`) whenever a signed
+# `v*` tag is pushed to `rbeauchamp/acorn`.
+#
+# Supports both major milestone tags (`v0`, `v2`) and canonical SemVer tags (`v0.0.0`, `v2.0.0`),
+# matching active repository tag ruleset `28343627` (`refs/tags/v*`: deletion, update,
+# non-fast-forward, and required signatures).
+#
+# Security invariants:
+#   - Trigger: `push` on `tags: ['v*']` only (never `workflow_dispatch` or `pull_request_target`).
+#   - Top-level `permissions: {}`; `publish-release` requests strictly `contents: write`,
+#     `id-token: write`, and `attestations: write`.
+#   - All actions are GitHub-owned (`actions/*`) and pinned by immutable 40-hex commit SHA with
+#     `persist-credentials: false`; zero third-party actions, zero secrets, zero caches.
+#   - Strict POSIX/Bash + coreutils + `git` + `jq` + `gh` only (compliant with Acorn's corpus
+#     language boundary).
+#   - Zero untrusted `${{ ... }}` interpolation in `run:` scripts; all context values pass via `env:`.
+#   - Fails closed unless the pushed ref is a canonical `v*` tag resolving via both Git remote refs
+#     (`git ls-remote` + `git fetch --no-tags` + `FETCH_HEAD`) and the GitHub Tags API to a
+#     GitHub-verified signed annotated tag object whose target commit is an ancestor of
+#     `origin/main` and equals `HEAD` / `GITHUB_SHA`.
+#   - Builds a deterministic `git archive` tarball (`tar.umask=0022`, `gzip -n -9`), verifies
+#     archive entries and `SHA256SUMS.txt`, attests SLSA provenance over `release-assets/*`, and
+#     creates the release in a single `gh release create --verify-tag` call (using the tracked
+#     regular blob `.github/release-notes/<tag>.md` at the tagged commit when present, or
+#     `--generate-notes` otherwise). Because `gh release create` uploads assets to a draft and
+#     publishes once, and GitHub's immutable-release protection starts at publication, preventing
+#     tag mutation between verification and publication relies on active tag ruleset `28343627`
+#     alongside the active `main` branch ruleset.
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions: {}
+
+defaults:
+  run:
+    shell: bash
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  publish-release:
+    name: Publish GitHub Release
+    if: github.repository == 'rbeauchamp/acorn' && github.ref_type == 'tag'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - name: Validate release event and tag format
+        id: validate_event
+        timeout-minutes: 1
+        env:
+          ACORN_EVENT_REPO: ${{ github.repository }}
+          ACORN_EVENT_NAME: ${{ github.event_name }}
+          ACORN_EVENT_REF_TYPE: ${{ github.ref_type }}
+          ACORN_EVENT_REF: ${{ github.ref }}
+          ACORN_EVENT_TAG: ${{ github.ref_name }}
+          ACORN_EVENT_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          if [ "$ACORN_EVENT_REPO" != 'rbeauchamp/acorn' ]; then
+            echo "::error::Refusing to publish release from repository: ${ACORN_EVENT_REPO}"
+            exit 1
+          fi
+          if [ "$ACORN_EVENT_NAME" != 'push' ]; then
+            echo "::error::Refusing unsupported event for release workflow: ${ACORN_EVENT_NAME}"
+            exit 1
+          fi
+          if [ "$ACORN_EVENT_REF_TYPE" != 'tag' ]; then
+            echo "::error::Expected tag ref_type, got: ${ACORN_EVENT_REF_TYPE}"
+            exit 1
+          fi
+          if [[ "$ACORN_EVENT_TAG" == *$'\n'* || "$ACORN_EVENT_TAG" == *$'\r'* ]]; then
+            echo '::error::Tag name contains newline or carriage return'
+            exit 1
+          fi
+          TAG_RE='^v(0|[1-9][0-9]*)(\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*))?$'
+          if [[ ! "$ACORN_EVENT_TAG" =~ $TAG_RE ]]; then
+            echo "::error::Tag '${ACORN_EVENT_TAG}' must match canonical v<MAJOR> or v<MAJOR>.<MINOR>.<PATCH>"
+            exit 1
+          fi
+          if [ "$ACORN_EVENT_REF" != "refs/tags/${ACORN_EVENT_TAG}" ]; then
+            echo "::error::Ref '${ACORN_EVENT_REF}' does not match expected 'refs/tags/${ACORN_EVENT_TAG}'"
+            exit 1
+          fi
+          if [[ ! "$ACORN_EVENT_SHA" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::Invalid 40-hex commit SHA: ${ACORN_EVENT_SHA}"
+            exit 1
+          fi
+          {
+            echo "tag=${ACORN_EVENT_TAG}"
+            echo "sha=${ACORN_EVENT_SHA}"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Checkout repository with full history
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        timeout-minutes: 2
+        with:
+          path: src
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          submodules: false
+          lfs: false
+          fetch-depth: 0
+
+      - name: Verify runner tools
+        timeout-minutes: 1
+        run: |
+          set -euo pipefail
+          for tool in git gzip tar sha256sum awk grep find wc tr jq gh mktemp; do
+            if ! command -v "$tool" >/dev/null 2>&1; then
+              echo "::error::Required runner tool not found: ${tool}"
+              exit 1
+            fi
+          done
+
+      - name: Ensure refs/remotes/origin/main exists for ancestry check
+        working-directory: src
+        timeout-minutes: 2
+        run: |
+          set -euo pipefail
+          if ! git show-ref --verify --quiet refs/remotes/origin/main || ! git rev-parse --verify --quiet 'refs/remotes/origin/main^{commit}' >/dev/null; then
+            LS_REMOTE_OUT="$(git ls-remote --heads --refs origin refs/heads/main)"
+            MAIN_OID=''
+            MAIN_COUNT=0
+            while IFS=$'\t' read -r oid ref; do
+              if [ "$ref" = 'refs/heads/main' ]; then
+                MAIN_OID="$oid"
+                MAIN_COUNT=$((MAIN_COUNT + 1))
+              fi
+            done <<< "$LS_REMOTE_OUT"
+            if [ "$MAIN_COUNT" -ne 1 ] || [[ ! "$MAIN_OID" =~ ^[0-9a-f]{40}$ ]]; then
+              echo '::error::Expected unique refs/heads/main on origin'
+              exit 1
+            fi
+            git fetch --no-tags origin refs/heads/main
+            FETCH_HEAD_PATH="$(git rev-parse --git-path FETCH_HEAD)"
+            if [ "$(wc -l < "$FETCH_HEAD_PATH")" -ne 1 ]; then
+              echo '::error::Expected single entry in FETCH_HEAD for refs/heads/main'
+              exit 1
+            fi
+            IFS= read -r FETCH_HEAD_LINE < "$FETCH_HEAD_PATH"
+            FETCH_OID="$(git rev-parse --verify FETCH_HEAD)"
+            EXPECTED_FETCH_PREFIX="${MAIN_OID}"$'\t\t'"branch 'main' of "
+            if [ "$FETCH_OID" != "$MAIN_OID" ] || [ "${FETCH_HEAD_LINE:0:${#EXPECTED_FETCH_PREFIX}}" != "$EXPECTED_FETCH_PREFIX" ]; then
+              echo '::error::Fetched object did not resolve from exact refs/heads/main'
+              exit 1
+            fi
+            MAIN_COMMIT="$(git rev-parse --verify 'FETCH_HEAD^{commit}')"
+            git update-ref --no-deref refs/remotes/origin/main "$MAIN_COMMIT"
+          fi
+
+      - name: Verify main ancestry and signed annotated remote tag
+        id: verify_tag
+        working-directory: src
+        timeout-minutes: 2
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ACORN_EVENT_REPO: ${{ github.repository }}
+          TAG: ${{ steps.validate_event.outputs.tag }}
+          COMMIT_SHA: ${{ steps.validate_event.outputs.sha }}
+        run: |
+          set -euo pipefail
+          EXACT_REF="refs/tags/${TAG}"
+          if ! git check-ref-format "$EXACT_REF"; then
+            echo "::error::Invalid tag ref format: ${EXACT_REF}"
+            exit 1
+          fi
+          HEAD_SHA="$(git rev-parse --verify HEAD)"
+          if [ "$HEAD_SHA" != "$COMMIT_SHA" ]; then
+            echo "::error::Expected checkout HEAD ${COMMIT_SHA}, got ${HEAD_SHA}"
+            exit 1
+          fi
+          if [ -n "$(git status --porcelain)" ]; then
+            echo '::error::Checkout working tree is not clean'
+            exit 1
+          fi
+          if ! git merge-base --is-ancestor "$COMMIT_SHA" refs/remotes/origin/main; then
+            echo "::error::Tagged commit ${COMMIT_SHA} is not an ancestor of origin/main"
+            exit 1
+          fi
+          LS_REMOTE_OUT="$(git ls-remote --tags --refs origin "$EXACT_REF")"
+          TAG_OID=''
+          TAG_COUNT=0
+          while IFS=$'\t' read -r oid ref; do
+            if [ "$ref" = "$EXACT_REF" ]; then
+              TAG_OID="$oid"
+              TAG_COUNT=$((TAG_COUNT + 1))
+            fi
+          done <<< "$LS_REMOTE_OUT"
+          if [ "$TAG_COUNT" -ne 1 ] || [[ ! "$TAG_OID" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::Expected unique ${EXACT_REF} on origin"
+            exit 1
+          fi
+          git fetch --no-tags origin "$EXACT_REF"
+          FETCH_HEAD_PATH="$(git rev-parse --git-path FETCH_HEAD)"
+          if [ "$(wc -l < "$FETCH_HEAD_PATH")" -ne 1 ]; then
+            echo "::error::Expected single entry in FETCH_HEAD for ${EXACT_REF}"
+            exit 1
+          fi
+          IFS= read -r FETCH_HEAD_LINE < "$FETCH_HEAD_PATH"
+          FETCH_OID="$(git rev-parse --verify FETCH_HEAD)"
+          EXPECTED_FETCH_PREFIX="${TAG_OID}"$'\t\t'"tag '${TAG}' of "
+          if [ "$FETCH_OID" != "$TAG_OID" ] || [ "${FETCH_HEAD_LINE:0:${#EXPECTED_FETCH_PREFIX}}" != "$EXPECTED_FETCH_PREFIX" ]; then
+            echo "::error::Fetched object did not resolve from exact ${EXACT_REF}"
+            exit 1
+          fi
+          FETCH_TYPE="$(git cat-file -t FETCH_HEAD)"
+          if [ "$FETCH_TYPE" != 'tag' ]; then
+            echo "::error::Expected annotated tag object for ${EXACT_REF}, got Git object type '${FETCH_TYPE}'"
+            exit 1
+          fi
+          REMOTE_COMMIT="$(git rev-parse --verify 'FETCH_HEAD^{commit}')"
+          if [ "$REMOTE_COMMIT" != "$COMMIT_SHA" ]; then
+            echo "::error::Remote tag '${TAG}' peels to commit ${REMOTE_COMMIT}, expected ${COMMIT_SHA}"
+            exit 1
+          fi
+          REF_JSON="$(gh api "repos/${ACORN_EVENT_REPO}/git/ref/tags/${TAG}")"
+          if ! printf '%s' "$REF_JSON" | jq -e 'type == "object"' >/dev/null; then
+            echo "::error::GitHub API tag ref lookup for ${TAG} did not return a single ref object"
+            exit 1
+          fi
+          REF_NAME="$(printf '%s' "$REF_JSON" | jq -r '.ref')"
+          OBJ_TYPE="$(printf '%s' "$REF_JSON" | jq -r '.object.type')"
+          OBJ_SHA="$(printf '%s' "$REF_JSON" | jq -r '.object.sha')"
+          if [ "$REF_NAME" != "$EXACT_REF" ] || [ "$OBJ_TYPE" != 'tag' ] || [ "$OBJ_SHA" != "$TAG_OID" ]; then
+            echo "::error::GitHub API tag ref mismatch for ${TAG}: ref=${REF_NAME} type=${OBJ_TYPE} sha=${OBJ_SHA} (expected ${TAG_OID})"
+            exit 1
+          fi
+          TAG_JSON="$(gh api "repos/${ACORN_EVENT_REPO}/git/tags/${TAG_OID}")"
+          if ! printf '%s' "$TAG_JSON" | jq -e 'type == "object"' >/dev/null; then
+            echo "::error::GitHub API tag object lookup for ${TAG_OID} did not return an object"
+            exit 1
+          fi
+          API_TAG_NAME="$(printf '%s' "$TAG_JSON" | jq -r '.tag')"
+          VERIFIED="$(printf '%s' "$TAG_JSON" | jq -r '.verification.verified')"
+          VERIFY_REASON="$(printf '%s' "$TAG_JSON" | jq -r '.verification.reason')"
+          TARGET_TYPE="$(printf '%s' "$TAG_JSON" | jq -r '.object.type')"
+          TARGET_SHA="$(printf '%s' "$TAG_JSON" | jq -r '.object.sha')"
+          if [ "$API_TAG_NAME" != "$TAG" ] || [ "$VERIFIED" != 'true' ] || [ "$TARGET_TYPE" != 'commit' ] || [ "$TARGET_SHA" != "$COMMIT_SHA" ]; then
+            echo "::error::GitHub API tag signature verification failed for ${TAG} (${TAG_OID}): tag=${API_TAG_NAME} verified=${VERIFIED} reason=${VERIFY_REASON} target=${TARGET_TYPE}:${TARGET_SHA}"
+            exit 1
+          fi
+          echo "tag_oid=${TAG_OID}" >> "$GITHUB_OUTPUT"
+
+      - name: Build deterministic source tarball and SHA256SUMS.txt
+        id: build_assets
+        timeout-minutes: 2
+        env:
+          TAG: ${{ steps.validate_event.outputs.tag }}
+          COMMIT_SHA: ${{ steps.validate_event.outputs.sha }}
+        run: |
+          set -euo pipefail
+          ARCHIVE="acorn-${TAG}-source.tar.gz"
+          rm -rf release-assets
+          mkdir -p release-assets
+          git -C src -c tar.umask=0022 archive --format=tar --prefix="acorn-${TAG}/" "$COMMIT_SHA" \
+            | gzip -n -9 > "release-assets/${ARCHIVE}"
+          gzip -t "release-assets/${ARCHIVE}"
+          ARCHIVE_ENTRIES="$(tar -tzf "release-assets/${ARCHIVE}")"
+          if [ -z "$ARCHIVE_ENTRIES" ]; then
+            echo "::error::Generated source archive is empty: ${ARCHIVE}"
+            exit 1
+          fi
+          if ! printf '%s\n' "$ARCHIVE_ENTRIES" | awk -v pfx="acorn-${TAG}/" 'index($0, pfx) != 1 { bad = 1 } END { exit bad }'; then
+            echo "::error::Unexpected archive entry outside acorn-${TAG}/ prefix in ${ARCHIVE}"
+            exit 1
+          fi
+          if printf '%s\n' "$ARCHIVE_ENTRIES" | grep -Eq '(^|/)\.\.(/|$)'; then
+            echo "::error::Unexpected parent-directory traversal entry in ${ARCHIVE}"
+            exit 1
+          fi
+          (
+            cd release-assets
+            sha256sum "$ARCHIVE" > SHA256SUMS.txt
+            sha256sum --check --strict SHA256SUMS.txt
+            cat SHA256SUMS.txt
+            for asset in "$ARCHIVE" SHA256SUMS.txt; do
+              if [ ! -f "$asset" ] || [ -L "$asset" ] || [ ! -s "$asset" ]; then
+                echo "::error::Expected regular non-empty non-symlink release asset: ${asset}"
+                exit 1
+              fi
+            done
+            ACTUAL_COUNT="$(find . -maxdepth 1 -mindepth 1 | wc -l)"
+            if [ "$ACTUAL_COUNT" -ne 2 ]; then
+              echo "::error::Expected exactly 2 release assets, found ${ACTUAL_COUNT}"
+              ls -la
+              exit 1
+            fi
+          )
+          ARCHIVE_SHA256="$(awk '{print $1}' release-assets/SHA256SUMS.txt)"
+          if [[ ! "$ARCHIVE_SHA256" =~ ^[0-9a-f]{64}$ ]]; then
+            echo "::error::Invalid SHA-256 digest in SHA256SUMS.txt: ${ARCHIVE_SHA256}"
+            exit 1
+          fi
+          {
+            echo "archive=${ARCHIVE}"
+            echo "archive_sha256=${ARCHIVE_SHA256}"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Attest SLSA build provenance for release archive and checksums
+        timeout-minutes: 3
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: release-assets/*
+
+      - name: Publish GitHub Release
+        id: publish
+        timeout-minutes: 3
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ACORN_EVENT_REPO: ${{ github.repository }}
+          TAG: ${{ steps.validate_event.outputs.tag }}
+          COMMIT_SHA: ${{ steps.validate_event.outputs.sha }}
+          ARCHIVE: ${{ steps.build_assets.outputs.archive }}
+        run: |
+          set -euo pipefail
+          if [ "$ARCHIVE" != "acorn-${TAG}-source.tar.gz" ]; then
+            echo "::error::Unexpected release archive name '${ARCHIVE}' for tag '${TAG}'"
+            exit 1
+          fi
+          NOTES_TMP=''
+          cleanup() {
+            if [ -n "$NOTES_TMP" ]; then
+              rm -f -- "$NOTES_TMP"
+            fi
+          }
+          trap cleanup EXIT
+          (
+            cd release-assets
+            sha256sum --check --strict SHA256SUMS.txt
+            for asset in "$ARCHIVE" SHA256SUMS.txt; do
+              if [ ! -f "$asset" ] || [ -L "$asset" ] || [ ! -s "$asset" ]; then
+                echo "::error::Expected regular non-empty non-symlink release asset before publish: ${asset}"
+                exit 1
+              fi
+            done
+            ACTUAL_COUNT="$(find . -maxdepth 1 -mindepth 1 | wc -l)"
+            if [ "$ACTUAL_COUNT" -ne 2 ]; then
+              echo "::error::Expected exactly 2 release assets before publish, found ${ACTUAL_COUNT}"
+              exit 1
+            fi
+          )
+          NOTES_REL=".github/release-notes/${TAG}.md"
+          NOTES_PATH="src/${NOTES_REL}"
+          NOTES_ARGS=()
+          NOTES_MODE=''
+          if git -C src cat-file -e "${COMMIT_SHA}:${NOTES_REL}" 2>/dev/null; then
+            LS_TREE_OUT="$(git -C src ls-tree -z "$COMMIT_SHA" -- "$NOTES_REL" | tr '\0' '\n')"
+            if [ -z "$LS_TREE_OUT" ] || [ "$(printf '%s\n' "$LS_TREE_OUT" | wc -l)" -ne 1 ] || [ "${LS_TREE_OUT#*$'\t'}" != "$NOTES_REL" ]; then
+              echo "::error::Expected unique tree entry for ${NOTES_REL}"
+              exit 1
+            fi
+            BLOB_MODE="$(printf '%s\n' "$LS_TREE_OUT" | awk '{print $1}')"
+            BLOB_TYPE="$(printf '%s\n' "$LS_TREE_OUT" | awk '{print $2}')"
+            if [ "$BLOB_MODE" != '100644' ] || [ "$BLOB_TYPE" != 'blob' ]; then
+              echo "::error::Tracked release notes ${NOTES_REL} must be a regular 100644 blob (found mode='${BLOB_MODE}' type='${BLOB_TYPE}')"
+              exit 1
+            fi
+            NOTES_TMP="$(mktemp "${RUNNER_TEMP}/release-notes.XXXXXX")"
+            git -C src cat-file blob "${COMMIT_SHA}:${NOTES_REL}" > "$NOTES_TMP"
+            if [ ! -s "$NOTES_TMP" ]; then
+              echo "::error::Tracked release notes ${NOTES_REL} is empty"
+              exit 1
+            fi
+            NOTES_ARGS=(--notes-file "$NOTES_TMP")
+            NOTES_MODE='file'
+            echo "Using tracked release notes blob: ${NOTES_REL}"
+          else
+            if [ -e "$NOTES_PATH" ] || [ -L "$NOTES_PATH" ]; then
+              echo "::error::Refusing untracked release notes path: ${NOTES_PATH}"
+              exit 1
+            fi
+            NOTES_ARGS=(--generate-notes)
+            NOTES_MODE='generated'
+            echo "No tracked ${NOTES_REL} at ${COMMIT_SHA}; using GitHub generated release notes"
+          fi
+          gh release create "$TAG" \
+            "release-assets/${ARCHIVE}" \
+            'release-assets/SHA256SUMS.txt' \
+            --repo "$ACORN_EVENT_REPO" \
+            --title "$TAG" \
+            "${NOTES_ARGS[@]}" \
+            --verify-tag
+          echo "notes_mode=${NOTES_MODE}" >> "$GITHUB_OUTPUT"
+
+      - name: Write release summary
+        timeout-minutes: 1
+        env:
+          ACORN_EVENT_REPO: ${{ github.repository }}
+          TAG: ${{ steps.validate_event.outputs.tag }}
+          COMMIT_SHA: ${{ steps.validate_event.outputs.sha }}
+          TAG_OID: ${{ steps.verify_tag.outputs.tag_oid }}
+          ARCHIVE: ${{ steps.build_assets.outputs.archive }}
+          ARCHIVE_SHA256: ${{ steps.build_assets.outputs.archive_sha256 }}
+          NOTES_MODE: ${{ steps.publish.outputs.notes_mode }}
+        run: |
+          set -euo pipefail
+          if [ -z "${GITHUB_STEP_SUMMARY:-}" ] || [ -L "$GITHUB_STEP_SUMMARY" ] || { [ -e "$GITHUB_STEP_SUMMARY" ] && [ ! -f "$GITHUB_STEP_SUMMARY" ]; }; then
+            echo '::error::Refusing to write summary to unsuitable GITHUB_STEP_SUMMARY destination'
+            exit 1
+          fi
+          case "$NOTES_MODE" in
+            file) NOTES_LABEL="tracked \`.github/release-notes/${TAG}.md\`" ;;
+            generated) NOTES_LABEL="GitHub generated (\`--generate-notes\`)" ;;
+            *)
+              echo "::error::Unexpected release notes mode: ${NOTES_MODE}"
+              exit 1
+              ;;
+          esac
+          {
+            printf '## Published GitHub Release \140%s\140\n\n' "$TAG"
+            printf '| Field | Value |\n'
+            printf '|---|---|\n'
+            printf '| Repository | \140%s\140 |\n' "$ACORN_EVENT_REPO"
+            printf '| Tag | \140%s\140 |\n' "$TAG"
+            printf '| Signed tag object | \140%s\140 |\n' "$TAG_OID"
+            printf '| Target commit | \140%s\140 |\n' "$COMMIT_SHA"
+            printf '| Source archive | \140%s\140 |\n' "$ARCHIVE"
+            printf '| Archive SHA-256 | \140%s\140 |\n' "$ARCHIVE_SHA256"
+            printf '| Release notes | %s |\n\n' "$NOTES_LABEL"
+            printf 'Verify downloaded release assets locally with:\n\n'
+            printf '\140\140\140sh\n'
+            printf 'sha256sum --check --strict SHA256SUMS.txt\n'
+            printf 'gh attestation verify %s --repo %s\n' "$ARCHIVE" "$ACORN_EVENT_REPO"
+            printf 'gh attestation verify SHA256SUMS.txt --repo %s\n' "$ACORN_EVENT_REPO"
+            printf '\140\140\140\n'
+          } >> "$GITHUB_STEP_SUMMARY"
