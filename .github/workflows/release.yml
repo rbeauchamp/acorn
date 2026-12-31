@@ -116,7 +116,7 @@ jobs:
         timeout-minutes: 1
         run: |
           set -euo pipefail
-          for tool in git gzip tar sha256sum awk grep find wc tr jq gh mktemp; do
+          for tool in git gzip tar sha256sum awk find wc tr jq gh mktemp; do
             if ! command -v "$tool" >/dev/null 2>&1; then
               echo "::error::Required runner tool not found: ${tool}"
               exit 1
@@ -271,12 +271,11 @@ jobs:
             echo "::error::Generated source archive is empty: ${ARCHIVE}"
             exit 1
           fi
-          if ! printf '%s\n' "$ARCHIVE_ENTRIES" | awk -v pfx="acorn-${TAG}/" 'index($0, pfx) != 1 { bad = 1 } END { exit bad }'; then
-            echo "::error::Unexpected archive entry outside acorn-${TAG}/ prefix in ${ARCHIVE}"
-            exit 1
-          fi
-          if printf '%s\n' "$ARCHIVE_ENTRIES" | grep -Eq '(^|/)\.\.(/|$)'; then
-            echo "::error::Unexpected parent-directory traversal entry in ${ARCHIVE}"
+          if ! LC_ALL=C awk -v pfx="acorn-${TAG}/" '
+            index($0, pfx) != 1 || $0 ~ /(^|\/)\.\.(\/|$)/ { bad = 1 }
+            END { exit (NR == 0 || bad) }
+          ' <<< "$ARCHIVE_ENTRIES"; then
+            echo "::error::Unexpected archive entry outside acorn-${TAG}/ prefix or parent-directory traversal in ${ARCHIVE}"
             exit 1
           fi
           (
