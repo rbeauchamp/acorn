@@ -336,7 +336,7 @@ def isAllowedEnvExternal (env : Environment) (c : Name) : Bool :=
   else if Lean.isCasesOnRecursor env c || Lean.isNoConfusion env c || isEnvTagOp env c then
     true
   else if env.isProjectionFn c then
-    !isForbiddenRuntimeBuiltinStruct (nameParent c)
+    !isForbiddenEliminatorOwner env (nameParent c)
   else
     match env.find? c with
     | some (.inductInfo _) => true
@@ -391,6 +391,24 @@ theorem isAllowedEnvExternal_rejects_forbidden_eliminator
     split
     · rfl
     · simp [hForbOwner, hIsElim]
+
+theorem isAllowedEnvExternal_rejects_forbidden_projection
+    (env : Environment) (c : Name)
+    (hNotO1 : isAllowedO1ExternalOp c = false)
+    (hForbOwner : isForbiddenEliminatorOwner env (nameParent c) = true)
+    (hProj : env.isProjectionFn c = true) :
+    isAllowedEnvExternal env c = false := by
+  unfold isAllowedEnvExternal
+  split
+  · rfl
+  · simp only [hNotO1, hForbOwner, Bool.false_eq_true, Bool.true_and,
+      Bool.not_true, ↓reduceIte]
+    split
+    · rfl
+    · cases Lean.isCasesOnRecursor env c <;>
+      cases Lean.isNoConfusion env c <;>
+      cases isEnvTagOp env c <;>
+      simp
 
 def isErasedTypeTermAux (argSpec? : Name → Option DeclArgSpec) :
     Nat → Lean.Expr → Bool

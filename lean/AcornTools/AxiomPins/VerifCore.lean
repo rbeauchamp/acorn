@@ -80,6 +80,8 @@ private def pins03 : Array (Lean.Name × Array Lean.Name) := #[
     #[`propext, `Classical.choice, `Quot.sound]),
   (`AcornNativeRuntimeResources.isAllowedEnvExternal_rejects_forbidden_eliminator,
     #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornNativeRuntimeResources.isAllowedEnvExternal_rejects_forbidden_projection,
+    #[`propext, `Classical.choice, `Quot.sound]),
   (`AcornNativeRuntimeResources.checkCostedOpValueAux_rejects_builtin_proj,
     #[`propext, `Classical.choice, `Quot.sound]),
   (`AcornNativeRuntimeResources.checkCostedExprAuditAux_rejects_builtin_proj,

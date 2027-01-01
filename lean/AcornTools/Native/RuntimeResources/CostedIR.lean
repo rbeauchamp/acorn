@@ -204,8 +204,11 @@ public inductive CVerifyStatus where
 
 @[expose] public def isCompilerSuffixSeg (s : String) : Bool :=
   s == "_redArg" || s == "_boxed" || hasStrPrefix s "_boxed_const_" ||
-  hasStrPrefix s "_lam_" || hasStrPrefix s "_closed_" ||
-  hasStrPrefix s "_elambda" || hasStrPrefix s "_cstage"
+  s == "_lam" || hasStrPrefix s "_lam_" ||
+  s == "_elam" || hasStrPrefix s "_elam_" || hasStrPrefix s "_elambda" ||
+  s == "_closed" || hasStrPrefix s "_closed_" ||
+  s == "_jp" || hasStrPrefix s "_jp_" ||
+  hasStrPrefix s "_cstage"
 
 @[expose] public def stripCompilerSuffixesAux : Nat → Name → Name
   | 0, n => n
@@ -1668,7 +1671,7 @@ public def buildEnvCostedIRLookup (env : Environment) (admittedSet : NameSet)
     isAllowedExternalIR := isAllowedO1ExternalIRCore
     isInlineCompiledPrimitive := fun fn =>
       (!hasCustomCompilerLowering env fn &&
-        !isForbiddenRuntimeBuiltinStruct (nameParent fn) &&
+        !isForbiddenEliminatorOwner env (nameParent fn) &&
         env.isProjectionFn fn) ||
         (!hasCustomCompilerLowering env fn && isKernelFlatCtor env fn) ||
         (!hasCustomCompilerLowering env fn && isKernelMatchSplitter env fn) ||

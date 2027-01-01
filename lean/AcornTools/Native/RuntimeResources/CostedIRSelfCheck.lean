@@ -428,21 +428,24 @@ public theorem selfCheck_costedIR_positive_and_structured_audit :
     let dBase := mkFDecl `Acorn.Or3.stepCosted mkConstRetBody
     let dRed := mkFDecl `Acorn.Or3.stepCosted._redArg mkConstRetBody
     let dLam := mkFDecl `Acorn.Or3.stepCosted._lam_0 (mkHeapCtorBody 1)
+    let dElam := mkFDecl `Acorn.Or3.stepCosted._elam_0 mkConstRetBody
     let dBoxedConst := mkFDecl `Acorn.Or3.stepCosted._boxed_const_1 mkConstRetBody
     let specName : Name :=
       .str (.str (.str (.str (.str (.str .anonymous "Init") "foo") "_at_") "Acorn") "Or3")
         "stepCosted"
     let specDeclName : Name := .str specName "spec_0"
     let specBoxedConstName : Name := .str (.str specName "_boxed_const_1") "spec_0"
+    let specElamName : Name := .str (.str specName "_elam_0") "spec_0"
     let dSpec := mkFDecl specDeclName mkConstRetBody
     let dHelper := mkFDecl `Acorn.Or3.leafOp (mkHeapCtorBody 2)
     let decls := [
       (`Acorn.Or3.stepCosted, dBase), (`Acorn.Or3.stepCosted._redArg, dRed),
-      (`Acorn.Or3.stepCosted._lam_0, dLam), (`Acorn.Or3.stepCosted._boxed_const_1, dBoxedConst),
+      (`Acorn.Or3.stepCosted._lam_0, dLam), (`Acorn.Or3.stepCosted._elam_0, dElam),
+      (`Acorn.Or3.stepCosted._boxed_const_1, dBoxedConst),
       (specDeclName, dSpec), (`Acorn.Or3.leafOp, dHelper)
     ]
     let lu := mkLookup decls (decls.map Prod.fst)
-      [(`Acorn.Or3, #[dBase, dRed, dLam, dBoxedConst, dSpec, dHelper])]
+      [(`Acorn.Or3, #[dBase, dRed, dLam, dElam, dBoxedConst, dSpec, dHelper])]
       (fun n d =>
         let counts : CEmitCounts :=
           if AcornArtifacts.nameEq n `Acorn.Or3.stepCosted._lam_0 ||
@@ -451,9 +454,21 @@ public theorem selfCheck_costedIR_positive_and_structured_audit :
           else {}
         verifyIRDeclAgainstCEmit (formatName n) (formatName n) d (some counts) false {})
     let luBadBoxedConst := mkLookup decls (decls.map Prod.fst)
-      [(`Acorn.Or3, #[dBase, dRed, dLam, dBoxedConst, dSpec, dHelper])]
+      [(`Acorn.Or3, #[dBase, dRed, dLam, dElam, dBoxedConst, dSpec, dHelper])]
       (fun n d =>
         if AcornArtifacts.nameEq n `Acorn.Or3.stepCosted._boxed_const_1 then
+          verifyIRDeclAgainstCEmit (formatName n) (formatName n) d (some { allocCtor := 1 }) false {}
+        else
+          let counts : CEmitCounts :=
+            if AcornArtifacts.nameEq n `Acorn.Or3.stepCosted._lam_0 ||
+                AcornArtifacts.nameEq n `Acorn.Or3.leafOp then
+              { allocCtor := 1 }
+            else {}
+          verifyIRDeclAgainstCEmit (formatName n) (formatName n) d (some counts) false {})
+    let luBadElam := mkLookup decls (decls.map Prod.fst)
+      [(`Acorn.Or3, #[dBase, dRed, dLam, dElam, dBoxedConst, dSpec, dHelper])]
+      (fun n d =>
+        if AcornArtifacts.nameEq n `Acorn.Or3.stepCosted._elam_0 then
           verifyIRDeclAgainstCEmit (formatName n) (formatName n) d (some { allocCtor := 1 }) false {}
         else
           let counts : CEmitCounts :=
@@ -481,15 +496,19 @@ public theorem selfCheck_costedIR_positive_and_structured_audit :
     isCompiledVariantOf `Acorn.Or3.stepCosted `Acorn.Or3.stepCosted._boxed_const_1 = true ∧
     isCompiledVariantOf `Acorn.Or3.stepCosted `Acorn.Or3.stepCosted._lam_0 = true ∧
     isCompiledVariantOf `Acorn.Or3.stepCosted `Acorn.Or3.stepCosted._closed_1 = true ∧
+    isCompiledVariantOf `Acorn.Or3.stepCosted `Acorn.Or3.stepCosted._elam_0 = true ∧
+    isCompiledVariantOf `Acorn.Or3.stepCosted `Acorn.Or3.stepCosted._elam_0._redArg = true ∧
     isCompiledVariantOf `Acorn.Or3.stepCosted `Acorn.Or3.stepCosted._elambda_0 = true ∧
     isCompiledVariantOf `Acorn.Or3.stepCosted `Acorn.Or3.stepCosted._cstage_0 = true ∧
     isCompiledVariantOf `Acorn.Or3.stepCosted specDeclName = true ∧
     isCompiledVariantOf `Acorn.Or3.stepCosted specBoxedConstName = true ∧
+    isCompiledVariantOf `Acorn.Or3.stepCosted specElamName = true ∧
     isCompiledVariantOf `Acorn.Or3.stepCosted `Acorn.Or3.otherCosted = false ∧
     (verifyCostedReportIR luBadBoxedConst report).isOk = false ∧
+    (verifyCostedReportIR luBadElam report).isOk = false ∧
     (match verifyCostedReportIR lu report with
      | .ok s =>
-       s.costedDeclsVerified == 1 && s.costedVariantsVerified == 5 &&
+       s.costedDeclsVerified == 1 && s.costedVariantsVerified == 6 &&
        s.opHelpersVerified == 1 && s.ratchetedSelfTailEdges == 0 &&
        s.ratchetedLinearEdges == 0 && s.maxOpIrOps == 2 &&
        s.maxOpHeapObjects == 1 && s.maxOpHeapBytes == 24
@@ -521,6 +540,11 @@ public theorem selfCheck_costedIR_extern_ctor_proj_and_slots :
     let dVariantParent := mkFDecl `Acorn.Or3.variantParentCosted mkConstRetBody
     let dVariantBadLam := mkExtCall `Acorn.Or3.variantParentCosted._lam_0 `Array.toList
     let dVariantBadPap := mkExtPap `Acorn.Or3.variantParentCosted._lam_1 `Task.get._boxed
+    let dVariantBadElam := mkExtCall `Acorn.Or3.variantParentCosted._elam_0 `ByteArray.data
+    let variantSpecElamName : Name :=
+      .str (.str (.str (.str (.str (.str (.str (.str .anonymous "Init") "foo") "_at_") "Acorn")
+        "Or3") "variantParentCosted") "_elam_0") "spec_0"
+    let dVariantBadElamSpec := mkExtCall variantSpecElamName `ByteArray.data
     let decls := [
       (`Acorn.Or3.cleanCosted, dClean),
       (`Acorn.Or3.callByteMk, dByteMk), (`Acorn.Or3.callByteData, dByteData),
@@ -544,6 +568,16 @@ public theorem selfCheck_costedIR_extern_ctor_proj_and_slots :
        (`Acorn.Or3.variantParentCosted._lam_1, dVariantBadPap)]
       [`Acorn.Or3.variantParentCosted, `Acorn.Or3.variantParentCosted._lam_1]
       [(`Acorn.Or3, #[dVariantParent, dVariantBadPap])]
+    let luVariantBadElam := mkLookup
+      [(`Acorn.Or3.variantParentCosted, dVariantParent),
+       (`Acorn.Or3.variantParentCosted._elam_0, dVariantBadElam)]
+      [`Acorn.Or3.variantParentCosted, `Acorn.Or3.variantParentCosted._elam_0]
+      [(`Acorn.Or3, #[dVariantParent, dVariantBadElam])]
+    let luVariantBadElamSpec := mkLookup
+      [(`Acorn.Or3.variantParentCosted, dVariantParent),
+       (variantSpecElamName, dVariantBadElamSpec)]
+      [`Acorn.Or3.variantParentCosted, variantSpecElamName]
+      [(`Acorn.Or3, #[dVariantParent, dVariantBadElamSpec])]
     let mkClean (h : Name) : CostedDeclAudit := {
       mod := `Acorn.Or3, bucket := .primitivesExec, declName := `Acorn.Or3.cleanCosted,
       returnsCosted := true, opHelpers := #[h]
@@ -616,6 +650,8 @@ public theorem selfCheck_costedIR_extern_ctor_proj_and_slots :
     (verifyCostedDeclIR luDirectBad eDirectBadWithComb).isOk = false ∧
     (verifyCostedDeclIR luVariantBadLam eVariantBad).isOk = false ∧
     (verifyCostedDeclIR luVariantBadPap eVariantBad).isOk = false ∧
+    (verifyCostedDeclIR luVariantBadElam eVariantBad).isOk = false ∧
+    (verifyCostedDeclIR luVariantBadElamSpec eVariantBad).isOk = false ∧
     (verifyCostedDeclIR luMissingMod eEmptyHelpers).isOk = false ∧
     (verifyCostedDeclIR lu eEmptyHelpers).isOk = true ∧
     (match assembleCostedAuditPieces 0 #[] with
