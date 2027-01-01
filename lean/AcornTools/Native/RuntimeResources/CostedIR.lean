@@ -3,6 +3,8 @@ module
 public import Lean.Environment
 public import Lean.Compiler.IR.Basic
 public import Lean.Data.NameMap.Basic
+public import Lean.Meta.Match.MatcherInfo
+public import Lean.Meta.Constructions.SparseCasesOn
 public import Std.Data.TreeMap.Basic
 public import AcornTools.Native.IRCheck
 public import AcornTools.Native.RuntimeResources.Metrics
@@ -237,20 +239,99 @@ public inductive CVerifyStatus where
     else .str seg :: rest
   | xs => xs
 
+@[expose] public def nameOfSegsAux (acc : Name) : List NameSeg → Name
+  | [] => acc
+  | .str s :: rest => nameOfSegsAux (.str acc s) rest
+  | .num n :: rest => nameOfSegsAux (.num acc n) rest
+
+@[expose] public def nameOfSegs (segs : List NameSeg) : Name :=
+  nameOfSegsAux .anonymous segs
+
+@[expose] public def takeBeforeAtSegs : List NameSeg → Option (List NameSeg)
+  | [] => none
+  | .str "_at_" :: _ => some []
+  | s :: rest => (takeBeforeAtSegs rest).map (s :: ·)
+
+@[expose] public def specLhsRaw? (fn : Name) : Option Name :=
+  match takeBeforeAtSegs (nameSegs fn) with
+  | some lhsSegs => if lhsSegs.isEmpty then none else some (nameOfSegs lhsSegs)
+  | none => none
+
+@[expose] public def compilerSuffixChainAux : Nat → Name → List Name
+  | 0, n => [n]
+  | fuel + 1, .str parent seg =>
+    if isCompilerSuffixSeg seg then
+      .str parent seg :: compilerSuffixChainAux fuel parent
+    else
+      [.str parent seg]
+  | _, n => [n]
+
+@[expose] public def irNameAttrCandidates (fn : Name) : List Name :=
+  let direct := compilerSuffixChainAux 8 fn
+  match specLhsRaw? fn with
+  | some lhs => direct ++ compilerSuffixChainAux 8 lhs
+  | none => direct
+
+@[expose] public def hasCustomCompilerLoweringNormalized (hasCSimp : Name → Bool)
+    (env : Environment) (fn : Name) : Bool :=
+  (irNameAttrCandidates fn).any (hasCustomCompilerLoweringWith hasCSimp env)
+
+@[expose] public def hasForbiddenCustomLoweringNormalized (hasCSimp : Name → Bool)
+    (env : Environment) (fn : Name) : Bool :=
+  (irNameAttrCandidates fn).any (hasForbiddenIntraClosureLoweringWith hasCSimp env)
+
+@[expose] public def verifiedCtorIdxImplNormalized? (hasCSimp : Name → Bool)
+    (env : Environment) (fn : Name) : Option Name :=
+  (irNameAttrCandidates fn).findSome? (verifiedCompilerCtorIdxImpl? hasCSimp env)
+
+@[expose] public def splitAtSegsAux (cur : List NameSeg) : List NameSeg → List (List NameSeg)
+  | [] => [cur.reverse]
+  | .str "_at_" :: rest => cur.reverse :: splitAtSegsAux [] rest
+  | seg :: rest => splitAtSegsAux (seg :: cur) rest
+
+@[expose] public def isSpecSeg (s : String) : Bool :=
+  hasStrPrefix s "spec_"
+
+@[expose] public def stripSpecAndCompilerSuffixesAux : Nat → Name → Name
+  | 0, n => n
+  | fuel + 1, .str parent seg =>
+    if isCompilerSuffixSeg seg || isSpecSeg seg then
+      stripSpecAndCompilerSuffixesAux fuel parent
+    else
+      .str parent seg
+  | _, n => n
+
+@[expose] public def hasSpecSeg : List NameSeg → Bool
+  | [] => false
+  | .str seg :: rest => isSpecSeg seg || hasSpecSeg rest
+  | _ :: rest => hasSpecSeg rest
+
+@[expose] public def specContextMatchAfterDecl (tail : List NameSeg) : Bool :=
+  match dropLeadingCompilerSegs tail with
+  | .str "_at_" :: afterAt => hasSpecSeg afterAt
+  | .str seg :: _ => isSpecSeg seg
+  | _ => false
+
+@[expose] public def specLhsMatches (declSegs candSegs : List NameSeg) : Bool :=
+  listStartsWithSegs declSegs candSegs &&
+    match dropLeadingCompilerSegs (candSegs.drop declSegs.length) with
+    | .str "_at_" :: afterAt => hasSpecSeg afterAt
+    | _ => false
+
 @[expose] public def specRhsMatchesAux (declSegs : List NameSeg) : List NameSeg → Bool
   | [] => false
   | .str "_at_" :: rest =>
     (listStartsWithSegs declSegs rest &&
-      match dropLeadingCompilerSegs (rest.drop declSegs.length) with
-      | .str seg :: _ => hasStrPrefix seg "spec_"
-      | _ => false) ||
+      specContextMatchAfterDecl (rest.drop declSegs.length)) ||
     specRhsMatchesAux declSegs rest
   | _ :: rest => specRhsMatchesAux declSegs rest
 
 @[expose] public def isSpecVariantOf (declName cand : Name) : Bool :=
   let declSegs := nameSegs declName
   if declSegs.isEmpty then false
-  else specRhsMatchesAux declSegs (nameSegs cand)
+  else
+    let candSegs := nameSegs cand
+    specLhsMatches declSegs candSegs || specRhsMatchesAux declSegs candSegs
 
 @[expose] public def isCompiledVariantOf (declName cand : Name) : Bool :=
   isDirectVariantOf declName cand || isSpecVariantOf declName cand
@@ -297,6 +378,29 @@ public inductive CVerifyStatus where
   let base := stripCompilerSuffixesAux 8 c
   allowedCostedCombinatorInlinedIRNames.any (AcornArtifacts.nameEq c ·) ||
     allowedCostedCombinatorInlinedIRNames.any (AcornArtifacts.nameEq base ·)
+
+@[expose] public def mkPrivateNameOf (modSegs declSegs : List String) : Name :=
+  nameOfSegs ((.str "_private" :: modSegs.map .str) ++ (.num 0 :: declSegs.map .str))
+
+@[expose] public def allowedCostedCombinatorSpecLhsIRNames : List Name := [
+  mkPrivateNameOf ["Init", "Data", "Array", "Basic"] ["Array", "mapMUnsafe", "map"],
+  mkPrivateNameOf ["Init", "Data", "Array", "Basic"] ["Array", "mapFinIdxMUnsafe", "map"],
+  mkPrivateNameOf ["Init", "Data", "Array", "Basic"] ["Array", "foldlMUnsafe", "fold"],
+  mkPrivateNameOf ["Init", "Data", "Array", "Basic"] ["Array", "foldrMUnsafe", "fold"],
+  `Array.findIdx?.loop,
+  `List.mapTR.loop,
+  `List.filterTR.loop,
+  `List.filterMapTR.go,
+  `List.foldrTR,
+  `List.sumTR,
+  mkPrivateNameOf ["Init", "Data", "List", "Impl"] ["List", "flatMapTR", "go"]
+]
+
+@[expose] public def isAllowedCostedCombinatorSpecLhsIR (c : Name) : Bool :=
+  let base := stripCompilerSuffixesAux 8 c
+  isAllowedCostedCombinatorInlinedIR c ||
+    allowedCostedCombinatorSpecLhsIRNames.any (AcornArtifacts.nameEq c ·) ||
+    allowedCostedCombinatorSpecLhsIRNames.any (AcornArtifacts.nameEq base ·)
 
 @[expose] public def legacyCostedDeclExternalIRRatchet : List (Name × Name) := [
   (`Acorn.CompactTrunk.drawWeightsCosted, `Array.mk),
@@ -378,6 +482,8 @@ public structure CostedIRLookup where
   isParentKernelAux : Name → Bool := fun _ => false
   hasForbiddenCustomLowering : Name → Bool := fun _ => false
   verifiedCtorIdxImpl? : Name → Option Name := fun _ => none
+  isCostedCombinator : Name → Bool := fun _ => false
+  declOwnerMod? : Name → Option Name := fun _ => none
   moduleDecls : Name → Option (Array Decl)
   verifyDeclC : Name → Decl → Except String CVerifyStatus
 
@@ -569,63 +675,89 @@ public structure CostedIRSummary where
   else if hasBase then [declName]
   else []
 
-@[expose] public def checkDeclExternalIRAlts
-    (checkBody : FnBody → Except String Unit) : List Alt → Except String Unit
-  | [] => .ok ()
-  | alt :: rest => do
+@[expose] public def checkDeclExternalIRAlts {σ : Type}
+    (checkBody : σ → FnBody → Except String σ) : σ → List Alt → Except String σ
+  | st, [] => .ok st
+  | st, alt :: rest => do
     let b := match alt with
       | .ctor _ body => body
       | .default body => body
-    checkBody b
-    checkDeclExternalIRAlts checkBody rest
+    let st1 ← checkBody st b
+    checkDeclExternalIRAlts checkBody st1 rest
 
-@[expose] public def checkDeclExternalIRBody (lu : CostedIRLookup)
-    (allowLinearCall : Name → Bool) (owner : Name) :
-    Nat → FnBody → Except String Unit
-  | 0, _ =>
+@[expose] public def checkDeclExternalIRBody {σ : Type} (lu : CostedIRLookup)
+    (allowLinearCall : Name → Bool)
+    (isAuditedCostedTarget : Name → Bool)
+    (verifyIntraCallee : σ → Name → Except String σ)
+    (owner : Name) :
+    Nat → σ → FnBody → Except String σ
+  | 0, _, _ =>
     throw (formatName owner ++ ": CostedWith decl IR external-call inspection depth exceeded")
-  | fuel + 1, body =>
+  | fuel + 1, st, body =>
     match body with
     | .vdecl _ _ e rest => do
-      match e with
-      | .fap callee _ =>
-        if lu.isIntraClosure callee then
-          if lu.hasForbiddenCustomLowering callee || (lu.verifiedCtorIdxImpl? callee).isSome then
-            throw (formatName owner ++ ": forbidden custom-lowered intra-closure IR call " ++
+      let st1 ← match e with
+        | .fap callee _ =>
+          if lu.isIntraClosure callee then
+            if lu.hasForbiddenCustomLowering callee || (lu.verifiedCtorIdxImpl? callee).isSome then
+              throw (formatName owner ++ ": forbidden custom-lowered intra-closure IR call " ++
+                formatName callee ++ " in CostedWith decl IR")
+            else if isAuditedCostedTarget callee then
+              pure st
+            else
+              verifyIntraCallee st callee
+          else if !lu.isAllowedExternalIR callee && !allowLinearCall callee then
+            throw (formatName owner ++ ": forbidden non-allowlisted external IR call " ++
               formatName callee ++ " in CostedWith decl IR")
-        else if !lu.isAllowedExternalIR callee && !allowLinearCall callee then
-          throw (formatName owner ++ ": forbidden non-allowlisted external IR call " ++
-            formatName callee ++ " in CostedWith decl IR")
-      | .pap callee _ =>
-        let target := if (lu.findIRDecl callee).isSome then callee
-          else stripTrailingStr "_boxed" callee
-        if lu.isIntraClosure target then
-          if lu.hasForbiddenCustomLowering target || (lu.verifiedCtorIdxImpl? target).isSome then
-            throw (formatName owner ++ ": forbidden custom-lowered intra-closure IR closure " ++
+          else
+            pure st
+        | .pap callee _ =>
+          let target := if (lu.findIRDecl callee).isSome then callee
+            else stripTrailingStr "_boxed" callee
+          if lu.isIntraClosure target then
+            if lu.hasForbiddenCustomLowering target || (lu.verifiedCtorIdxImpl? target).isSome then
+              throw (formatName owner ++ ": forbidden custom-lowered intra-closure IR closure " ++
+                formatName target ++ " in CostedWith decl IR")
+            else if isAuditedCostedTarget target then
+              pure st
+            else
+              verifyIntraCallee st target
+          else if !lu.isAllowedExternalIR target && !allowLinearCall target then
+            throw (formatName owner ++ ": forbidden non-allowlisted external IR closure " ++
               formatName target ++ " in CostedWith decl IR")
-        else if !lu.isAllowedExternalIR target && !allowLinearCall target then
-          throw (formatName owner ++ ": forbidden non-allowlisted external IR closure " ++
-            formatName target ++ " in CostedWith decl IR")
-      | _ => pure ()
-      checkDeclExternalIRBody lu allowLinearCall owner fuel rest
+          else
+            pure st
+        | _ => pure st
+      checkDeclExternalIRBody lu allowLinearCall isAuditedCostedTarget verifyIntraCallee
+        owner fuel st1 rest
     | .set _ _ _ rest | .setTag _ _ rest | .uset _ _ _ rest | .sset _ _ _ _ _ rest
     | .inc _ _ _ _ rest | .dec _ _ _ _ rest | .del _ rest =>
-      checkDeclExternalIRBody lu allowLinearCall owner fuel rest
+      checkDeclExternalIRBody lu allowLinearCall isAuditedCostedTarget verifyIntraCallee
+        owner fuel st rest
     | .jdecl _ _ val rest => do
-      checkDeclExternalIRBody lu allowLinearCall owner fuel val
-      checkDeclExternalIRBody lu allowLinearCall owner fuel rest
+      let st1 ← checkDeclExternalIRBody lu allowLinearCall isAuditedCostedTarget verifyIntraCallee
+        owner fuel st val
+      checkDeclExternalIRBody lu allowLinearCall isAuditedCostedTarget verifyIntraCallee
+        owner fuel st1 rest
     | .case _ _ _ alts =>
-      checkDeclExternalIRAlts (checkDeclExternalIRBody lu allowLinearCall owner fuel) alts.toList
-    | .ret _ | .jmp _ _ | .unreachable => .ok ()
+      checkDeclExternalIRAlts
+        (checkDeclExternalIRBody lu allowLinearCall isAuditedCostedTarget verifyIntraCallee
+          owner fuel)
+        st alts.toList
+    | .ret _ | .jmp _ _ | .unreachable => .ok st
 
-@[expose] public def checkDeclExternalIR (lu : CostedIRLookup)
-    (allowLinearCall : Name → Bool) (decl : Decl) (fuel : Nat := 16384) :
-    Except String Unit :=
+@[expose] public def checkDeclExternalIR {σ : Type} (lu : CostedIRLookup)
+    (allowLinearCall : Name → Bool)
+    (isAuditedCostedTarget : Name → Bool)
+    (verifyIntraCallee : σ → Name → Except String σ)
+    (st : σ) (decl : Decl) (fuel : Nat := 16384) :
+    Except String σ :=
   match decl with
   | .extern name .. =>
     throw (formatName name ++ ": unreviewed extern declaration in CostedWith IR/C correspondence")
   | .fdecl name _ _ body _ =>
-    checkDeclExternalIRBody lu allowLinearCall name fuel body
+    checkDeclExternalIRBody lu allowLinearCall isAuditedCostedTarget verifyIntraCallee
+      name fuel st body
 
 @[expose] public def checkNoForbiddenCustomLowering (lu : CostedIRLookup) (owner : Name) :
     List Name → Except String Unit
@@ -637,14 +769,125 @@ public structure CostedIRSummary where
     else
       checkNoForbiddenCustomLowering lu owner rest
 
+@[expose] public def collectAuditedCostedDecls (report : CostedAuditReport)
+    (extra : Std.TreeMap Name Name nameCmp := {}) : Std.TreeMap Name Name nameCmp :=
+  report.costedDecls.foldl (init := extra) fun acc entry =>
+    if entry.returnsCosted then acc.insert entry.declName entry.mod
+    else acc
+
+@[expose] public def isAuditedCostedDeclInMod (auditedCosted : Std.TreeMap Name Name nameCmp)
+    (targetMod? : Option Name) (decl : Name) : Bool :=
+  match auditedCosted.get? decl, targetMod? with
+  | some dMod, some tMod => AcornArtifacts.nameEq dMod tMod
+  | some _, none => true
+  | none, _ => false
+
+@[expose] public def isAuditedCostedLhs (lu : CostedIRLookup)
+    (auditedCosted : Std.TreeMap Name Name nameCmp)
+    (entry : CostedDeclAudit) (ratchetOwner : Name)
+    (allowCombinatorInline : Bool) (lhsBase : Name) : Bool :=
+  AcornArtifacts.nameEq lhsBase entry.declName ||
+  auditedCosted.contains lhsBase ||
+  lu.isCostedCombinator lhsBase ||
+  isCostedLibraryHead lhsBase ||
+  (allowCombinatorInline && isAllowedCostedCombinatorSpecLhsIR lhsBase) ||
+  isLegacyCostedDeclExternalIRRatcheted entry.declName lhsBase ||
+  isLegacyCostedDeclExternalIRRatcheted ratchetOwner lhsBase
+
+@[expose] public def isAuditedCostedTarget (lu : CostedIRLookup)
+    (auditedCosted : Std.TreeMap Name Name nameCmp)
+    (entry : CostedDeclAudit) (ratchetOwner : Name)
+    (allowCombinatorInline : Bool) (target : Name) : Bool :=
+  let base := stripCompilerSuffixesAux 8 target
+  if lu.isCostedCombinator target || lu.isCostedCombinator base then
+    true
+  else if AcornArtifacts.nameEq base entry.declName then
+    true
+  else if isAuditedCostedDeclInMod auditedCosted (lu.declOwnerMod? target) base then
+    true
+  else if (isLegacyCostedDeclPrefix entry.declName || isLegacyCostedDeclPrefix ratchetOwner) &&
+      entry.ratchetedOps.any (fun r =>
+        AcornArtifacts.nameEq r target || AcornArtifacts.nameEq r base ||
+          match specLhsRaw? target with
+          | some lhs =>
+            AcornArtifacts.nameEq r lhs ||
+            AcornArtifacts.nameEq r (stripCompilerSuffixesAux 8 lhs)
+          | none => false) then
+    true
+  else
+    let segs := nameSegs target
+    if !hasSpecSeg segs then
+      false
+    else
+      match specLhsRaw? target with
+      | none => false
+      | some lhsRaw =>
+        let lhsBase := stripCompilerSuffixesAux 8 lhsRaw
+        if !isAuditedCostedLhs lu auditedCosted entry ratchetOwner
+            allowCombinatorInline lhsBase then
+          false
+        else
+          let targetMod? := lu.declOwnerMod? target
+          let sameModWithEntry := match targetMod? with
+            | some tMod => AcornArtifacts.nameEq tMod entry.mod
+            | none => true
+          if sameModWithEntry && isSpecVariantOf entry.declName target then
+            true
+          else
+            let parts := splitAtSegsAux [] segs
+            parts.any fun part =>
+              let cand := stripSpecAndCompilerSuffixesAux 8 (nameOfSegs part)
+              isAuditedCostedDeclInMod auditedCosted targetMod? cand &&
+                isSpecVariantOf cand target
+
+@[expose] public def verifyCostedPrimaries (lu : CostedIRLookup) (mod : Name)
+    (allowDeclLin : Name → Name → Bool)
+    (isAudited : Name → Bool)
+    (verifyIntra : OpMemo × IRMetrics → Name → Except String (OpMemo × IRMetrics)) :
+    List Name → List Name → Nat → OpMemo × IRMetrics →
+    Except String (List Name × Nat × OpMemo × IRMetrics)
+  | [], verified, count, st => .ok (verified, count, st)
+  | pName :: rest, verified, count, st => do
+    if lu.hasForbiddenCustomLowering pName || (lu.verifiedCtorIdxImpl? pName).isSome then
+      throw (formatName mod ++
+        ": forbidden custom compiler lowering on CostedWith IR decl " ++ formatName pName)
+    let some decl := lu.findIRDecl pName
+      | throw (formatName pName ++ ": resolved CostedWith IR decl vanished")
+    let _ ← lu.verifyDeclC pName decl
+    let st' ← checkDeclExternalIR lu (allowDeclLin pName) isAudited verifyIntra st decl
+    verifyCostedPrimaries lu mod allowDeclLin isAudited verifyIntra rest
+      (pName :: verified) (count + 1) st'
+
+@[expose] public def verifyCostedModVariants (lu : CostedIRLookup) (mod declName : Name)
+    (allowDeclLin : Name → Name → Bool)
+    (isAudited : Name → Bool)
+    (verifyIntra : OpMemo × IRMetrics → Name → Except String (OpMemo × IRMetrics)) :
+    List Decl → List Name → Nat → OpMemo × IRMetrics →
+    Except String (List Name × Nat × OpMemo × IRMetrics)
+  | [], verified, count, st => .ok (verified, count, st)
+  | decl :: rest, verified, count, st => do
+    let dName := irDeclName decl
+    if isCompiledVariantOf declName dName && !verified.any (AcornArtifacts.nameEq · dName) then
+      if lu.hasForbiddenCustomLowering dName || (lu.verifiedCtorIdxImpl? dName).isSome then
+        throw (formatName mod ++
+          ": forbidden custom compiler lowering on CostedWith IR variant " ++ formatName dName)
+      let _ ← lu.verifyDeclC dName decl
+      let st' ← checkDeclExternalIR lu (allowDeclLin dName) isAudited verifyIntra st decl
+      verifyCostedModVariants lu mod declName allowDeclLin isAudited verifyIntra rest
+        (dName :: verified) (count + 1) st'
+    else
+      verifyCostedModVariants lu mod declName allowDeclLin isAudited verifyIntra rest
+        verified count st
+
 @[expose] public def verifyCostedDeclIR (lu : CostedIRLookup) (entry : CostedDeclAudit)
     (budgetOf : ExecPackageBucket → CodecBudgetSpec := opHelperBudgetFor)
-    (fnFuel : Nat := 64) : Except String CostedIRSummary := do
+    (fnFuel : Nat := 64)
+    (auditedCosted : Std.TreeMap Name Name nameCmp := {}) : Except String CostedIRSummary := do
   if lu.hasForbiddenCustomLowering entry.declName then
     throw (formatName entry.mod ++ ": forbidden custom compiler lowering on CostedWith decl " ++
       formatName entry.declName)
   let primaries := resolvePrimaryIRNames lu entry.declName
-  if primaries.isEmpty && lu.isErasedTheoremAux entry.declName then
+  if !entry.returnsCosted && primaries.isEmpty && lu.isErasedTheoremAux entry.declName then
     return {}
   checkNoForbiddenCustomLowering lu entry.declName entry.opHelpers.toList
   let isExecParentAux := primaries.isEmpty && lu.isParentKernelAux entry.declName
@@ -657,43 +900,12 @@ public structure CostedIRSummary where
       isLegacyCostedDeclExternalIRRatcheted ratchetOwner callee ||
       isLegacyCostedIRLinearRatcheted entry.declName irFn callee ||
       isLegacyCostedIRLinearRatcheted ratchetOwner irFn callee
-  let mut variantsChecked := 0
-  let mut declChecked := 0
-  if entry.returnsCosted && !isExecParentAux then
-    if primaries.isEmpty then
-      if lu.isInlineCompiledPrimitive entry.declName then
-        declChecked := 1
-      else
-        throw (formatName entry.mod ++ ": missing compiled IR declaration for CostedWith decl " ++
-          formatName entry.declName)
-    else
-      let some modDecls := lu.moduleDecls entry.mod
-        | throw (formatName entry.mod ++
-            ": missing module IR declaration inventory for CostedWith decl " ++
-            formatName entry.declName)
-      let mut verifiedNames : List Name := []
-      for pName in primaries do
-        if lu.hasForbiddenCustomLowering pName || (lu.verifiedCtorIdxImpl? pName).isSome then
-          throw (formatName entry.mod ++
-            ": forbidden custom compiler lowering on CostedWith IR decl " ++ formatName pName)
-        let some decl := lu.findIRDecl pName
-          | throw (formatName pName ++ ": resolved CostedWith IR decl vanished")
-        let _ ← lu.verifyDeclC pName decl
-        checkDeclExternalIR lu (allowDeclLin pName) decl
-        verifiedNames := pName :: verifiedNames
-        variantsChecked := variantsChecked + 1
-      for decl in modDecls do
-        let dName := irDeclName decl
-        if isCompiledVariantOf entry.declName dName &&
-            !verifiedNames.any (AcornArtifacts.nameEq · dName) then
-          if lu.hasForbiddenCustomLowering dName || (lu.verifiedCtorIdxImpl? dName).isSome then
-            throw (formatName entry.mod ++
-              ": forbidden custom compiler lowering on CostedWith IR variant " ++ formatName dName)
-          let _ ← lu.verifyDeclC dName decl
-          checkDeclExternalIR lu (allowDeclLin dName) decl
-          verifiedNames := dName :: verifiedNames
-          variantsChecked := variantsChecked + 1
-      declChecked := 1
+  let allowSelf (irFn : Name) : Option Nat :=
+    legacyCostedIRSelfTailBound? entry.declName irFn <|>
+      legacyCostedIRSelfTailBound? ratchetOwner irFn
+  let allowLin (irFn callee : Name) : Bool :=
+    isLegacyCostedIRLinearRatcheted entry.declName irFn callee ||
+      isLegacyCostedIRLinearRatcheted ratchetOwner irFn callee
   let budget := budgetOf entry.bucket
   let mut maxOps := 0
   let mut maxObjs := 0
@@ -701,12 +913,49 @@ public structure CostedIRSummary where
   let mut maxClos := 0
   let mut maxInd := 0
   let mut maxBox := 0
+  let mut variantsChecked := 0
+  let mut declChecked := 0
+  let mut memo : OpMemo := []
+  if entry.returnsCosted then
+    if primaries.isEmpty && !isExecParentAux && !lu.isInlineCompiledPrimitive entry.declName then
+      throw (formatName entry.mod ++ ": missing compiled IR declaration for CostedWith decl " ++
+        formatName entry.declName)
+    let some modDecls := lu.moduleDecls entry.mod
+      | throw (formatName entry.mod ++
+          ": missing module IR declaration inventory for CostedWith decl " ++
+          formatName entry.declName)
+    let isAudited :=
+      isAuditedCostedTarget lu auditedCosted entry ratchetOwner allowCombinatorInline
+    let verifyIntra (st : OpMemo × IRMetrics) (callee : Name) :
+        Except String (OpMemo × IRMetrics) := do
+      let (curMemo, curMax) := st
+      match extractOpFnAux lu allowSelf allowLin fnFuel [] curMemo callee with
+      | .error msg =>
+        throw (formatName entry.declName ++ " -> " ++ msg)
+      | .ok (m, memo') =>
+        checkBudget (formatName entry.declName ++ " -> " ++ formatName callee) m budget
+        return (memo', IRMetrics.altMax curMax m)
+    let (verifiedNames, count1, st1) ← verifyCostedPrimaries lu entry.mod allowDeclLin
+      isAudited verifyIntra primaries [] 0 (memo, IRMetrics.zero)
+    let (_, count2, (memo', declMax')) ← verifyCostedModVariants lu entry.mod entry.declName
+      allowDeclLin isAudited verifyIntra modDecls.toList verifiedNames count1 st1
+    memo := memo'
+    variantsChecked := count2
+    maxOps := max maxOps declMax'.irOps
+    maxObjs := max maxObjs declMax'.heapObjects
+    maxBytes := max maxBytes declMax'.heapBytes
+    maxClos := max maxClos declMax'.closureAllocs
+    maxInd := max maxInd declMax'.indirectCalls
+    maxBox := max maxBox declMax'.boxAllocs
+    declChecked := if isExecParentAux then 0 else 1
   let mut opHelpersVerified := 0
   let mut ratchetedSelfTailEdges := 0
   let mut ratchetedLinearEdges := 0
-  let mut memo : OpMemo := []
   for helper in entry.opHelpers do
-    if let some implName := lu.verifiedCtorIdxImpl? helper then
+    if let some implName :=
+        (match helper with
+         | .str _ "ctorIdx" => lu.verifiedCtorIdxImpl? helper
+         | _ => none) then
       let implTargets := resolvePrimaryIRNames lu implName
       if implTargets.isEmpty then
         maxOps := max maxOps 1
@@ -741,12 +990,6 @@ public structure CostedIRSummary where
         let mut helperUsedSelfTail := false
         let mut helperUsedLinear := false
         for target in helperTargets do
-          let allowSelf (irFn : Name) : Option Nat :=
-            legacyCostedIRSelfTailBound? entry.declName irFn <|>
-              legacyCostedIRSelfTailBound? ratchetOwner irFn
-          let allowLin (irFn callee : Name) : Bool :=
-            isLegacyCostedIRLinearRatcheted entry.declName irFn callee ||
-              isLegacyCostedIRLinearRatcheted ratchetOwner irFn callee
           match extractOpFnAux lu allowSelf allowLin fnFuel [] memo target with
           | .error msg =>
             throw (formatName entry.declName ++ " -> " ++ msg)
@@ -784,11 +1027,14 @@ public structure CostedIRSummary where
 
 @[expose] public def verifyCostedReportIR (lu : CostedIRLookup) (report : CostedAuditReport)
     (budgetOf : ExecPackageBucket → CodecBudgetSpec := opHelperBudgetFor)
-    (fnFuel : Nat := 64) : Except String CostedIRSummary := do
+    (fnFuel : Nat := 64)
+    (extraAuditedCosted : Std.TreeMap Name Name nameCmp := {}) :
+    Except String CostedIRSummary := do
+  let auditedCosted := collectAuditedCostedDecls report extraAuditedCosted
   let mut total : CostedIRSummary := {}
   let mut errs : Array String := #[]
   for entry in report.costedDecls do
-    match verifyCostedDeclIR lu entry budgetOf fnFuel with
+    match verifyCostedDeclIR lu entry budgetOf fnFuel auditedCosted with
     | .ok sub => total := CostedIRSummary.merge total sub
     | .error msg =>
       if errs.size < 40 then errs := errs.push msg
@@ -986,19 +1232,21 @@ private theorem checkNoForbiddenCustomLowering_rejects_mem (lu : CostedIRLookup)
 public theorem verifyCostedDeclIR_rejects_decl_custom_lowering
     (lu : CostedIRLookup) (entry : CostedDeclAudit)
     (budgetOf : ExecPackageBucket → CodecBudgetSpec) (fnFuel : Nat)
+    (auditedCosted : Std.TreeMap Name Name nameCmp)
     (hCust : lu.hasForbiddenCustomLowering entry.declName = true) :
-    (verifyCostedDeclIR lu entry budgetOf fnFuel).isOk = false := by
+    (verifyCostedDeclIR lu entry budgetOf fnFuel auditedCosted).isOk = false := by
   unfold verifyCostedDeclIR
   simp [hCust, bind, Except.bind, throw, throwThe, MonadExceptOf.throw, Except.isOk, Except.toBool]
 
 public theorem verifyCostedDeclIR_rejects_opHelper_custom_lowering
     (lu : CostedIRLookup) (entry : CostedDeclAudit)
-    (budgetOf : ExecPackageBucket → CodecBudgetSpec) (fnFuel : Nat) (helper : Name)
-    (hNotErasedThm : ((resolvePrimaryIRNames lu entry.declName).isEmpty &&
-      lu.isErasedTheoremAux entry.declName) = false)
+    (budgetOf : ExecPackageBucket → CodecBudgetSpec) (fnFuel : Nat)
+    (auditedCosted : Std.TreeMap Name Name nameCmp) (helper : Name)
+    (hNotErasedThm : ((!entry.returnsCosted && (resolvePrimaryIRNames lu entry.declName).isEmpty &&
+      lu.isErasedTheoremAux entry.declName)) = false)
     (hMem : helper ∈ entry.opHelpers.toList)
     (hCust : lu.hasForbiddenCustomLowering helper = true) :
-    (verifyCostedDeclIR lu entry budgetOf fnFuel).isOk = false := by
+    (verifyCostedDeclIR lu entry budgetOf fnFuel auditedCosted).isOk = false := by
   unfold verifyCostedDeclIR
   by_cases hDecl : lu.hasForbiddenCustomLowering entry.declName = true
   · simp [hDecl, bind, Except.bind, throw, throwThe, MonadExceptOf.throw, Except.isOk, Except.toBool]
@@ -1012,66 +1260,122 @@ public theorem verifyCostedDeclIR_rejects_opHelper_custom_lowering
 public theorem verifyCostedDeclIR_rejects_missing_moduleDecls
     (lu : CostedIRLookup) (entry : CostedDeclAudit)
     (budgetOf : ExecPackageBucket → CodecBudgetSpec) (fnFuel : Nat)
+    (auditedCosted : Std.TreeMap Name Name nameCmp)
     (hRet : entry.returnsCosted = true)
-    (hNonEmpty : (resolvePrimaryIRNames lu entry.declName).isEmpty = false)
     (hMissingMod : lu.moduleDecls entry.mod = none) :
-    (verifyCostedDeclIR lu entry budgetOf fnFuel).isOk = false := by
+    (verifyCostedDeclIR lu entry budgetOf fnFuel auditedCosted).isOk = false := by
   unfold verifyCostedDeclIR
   by_cases hDecl : lu.hasForbiddenCustomLowering entry.declName = true
   · simp [hDecl, bind, Except.bind, throw, throwThe, MonadExceptOf.throw, Except.isOk, Except.toBool]
-  · simp only [hDecl, ↓reduceIte, hRet, hNonEmpty, Bool.false_and, Bool.false_eq_true,
-      Bool.not_false, Bool.and_self, bind, Except.bind]
+  · simp only [hDecl, ↓reduceIte, hRet, Bool.not_true, Bool.false_and, Bool.false_eq_true,
+      bind, Except.bind]
     cases checkNoForbiddenCustomLowering lu entry.declName entry.opHelpers.toList with
     | error _ => rfl
     | ok _ =>
-      simp [hMissingMod, throw, throwThe, MonadExceptOf.throw, Except.isOk, Except.toBool]
+      simp only [hMissingMod, throw, throwThe, MonadExceptOf.throw]
+      split <;> rfl
 
-public theorem checkDeclExternalIRBody_rejects_intra_custom_lowering_fap
-    (lu : CostedIRLookup) (allowLin : Name → Bool) (owner : Name)
-    (fuel : Nat) (x : VarId) (ty : IRType) (callee : Name) (args : Array Arg) (rest : FnBody)
+public theorem checkDeclExternalIRBody_rejects_intra_custom_lowering_fap {σ : Type}
+    (lu : CostedIRLookup) (allowLin : Name → Bool)
+    (isAudited : Name → Bool) (verifyIntra : σ → Name → Except String σ)
+    (owner : Name) (fuel : Nat) (st : σ)
+    (x : VarId) (ty : IRType) (callee : Name) (args : Array Arg) (rest : FnBody)
     (hIntra : lu.isIntraClosure callee = true)
     (hCust : lu.hasForbiddenCustomLowering callee = true) :
-    (checkDeclExternalIRBody lu allowLin owner (fuel + 1)
+    (checkDeclExternalIRBody lu allowLin isAudited verifyIntra owner (fuel + 1) st
       (.vdecl x ty (.fap callee args) rest)).isOk = false := by
   unfold checkDeclExternalIRBody
   simp [hIntra, hCust, bind, Except.bind, throw, throwThe, MonadExceptOf.throw,
     Except.isOk, Except.toBool]
 
-public theorem checkDeclExternalIRBody_rejects_intra_custom_lowering_pap
-    (lu : CostedIRLookup) (allowLin : Name → Bool) (owner : Name)
-    (fuel : Nat) (x : VarId) (ty : IRType) (callee : Name) (args : Array Arg) (rest : FnBody)
+public theorem checkDeclExternalIRBody_rejects_intra_custom_lowering_pap {σ : Type}
+    (lu : CostedIRLookup) (allowLin : Name → Bool)
+    (isAudited : Name → Bool) (verifyIntra : σ → Name → Except String σ)
+    (owner : Name) (fuel : Nat) (st : σ)
+    (x : VarId) (ty : IRType) (callee : Name) (args : Array Arg) (rest : FnBody)
     (hIntra : lu.isIntraClosure
       (if (lu.findIRDecl callee).isSome then callee else stripTrailingStr "_boxed" callee) = true)
     (hCust : lu.hasForbiddenCustomLowering
       (if (lu.findIRDecl callee).isSome then callee else stripTrailingStr "_boxed" callee) = true) :
-    (checkDeclExternalIRBody lu allowLin owner (fuel + 1)
+    (checkDeclExternalIRBody lu allowLin isAudited verifyIntra owner (fuel + 1) st
       (.vdecl x ty (.pap callee args) rest)).isOk = false := by
   unfold checkDeclExternalIRBody
   simp [hIntra, hCust, bind, Except.bind, throw, throwThe, MonadExceptOf.throw,
     Except.isOk, Except.toBool]
 
-public theorem checkDeclExternalIRBody_rejects_unallowed_external_fap
-    (lu : CostedIRLookup) (allowLin : Name → Bool) (owner : Name)
-    (fuel : Nat) (x : VarId) (ty : IRType) (callee : Name) (args : Array Arg) (rest : FnBody)
+public theorem checkDeclExternalIRBody_rejects_unaudited_intra_fap {σ : Type}
+    (lu : CostedIRLookup) (allowLin : Name → Bool)
+    (isAudited : Name → Bool) (verifyIntra : σ → Name → Except String σ)
+    (owner : Name) (fuel : Nat) (st : σ)
+    (x : VarId) (ty : IRType) (callee : Name) (args : Array Arg) (rest : FnBody)
+    (hIntra : lu.isIntraClosure callee = true)
+    (hNotAudited : isAudited callee = false)
+    (hVerifyFail : (verifyIntra st callee).isOk = false) :
+    (checkDeclExternalIRBody lu allowLin isAudited verifyIntra owner (fuel + 1) st
+      (.vdecl x ty (.fap callee args) rest)).isOk = false := by
+  unfold checkDeclExternalIRBody
+  by_cases hCust : (lu.hasForbiddenCustomLowering callee ||
+      (lu.verifiedCtorIdxImpl? callee).isSome) = true
+  · simp [hIntra, hCust, bind, Except.bind, throw, throwThe, MonadExceptOf.throw,
+      Except.isOk, Except.toBool]
+  · simp only [hIntra, hCust, hNotAudited, ↓reduceIte, Bool.false_eq_true, bind, Except.bind]
+    cases hRes : verifyIntra st callee with
+    | error _ => rfl
+    | ok _ => rw [hRes] at hVerifyFail; cases hVerifyFail
+
+public theorem checkDeclExternalIRBody_rejects_unaudited_intra_pap {σ : Type}
+    (lu : CostedIRLookup) (allowLin : Name → Bool)
+    (isAudited : Name → Bool) (verifyIntra : σ → Name → Except String σ)
+    (owner : Name) (fuel : Nat) (st : σ)
+    (x : VarId) (ty : IRType) (callee : Name) (args : Array Arg) (rest : FnBody)
+    (hIntra : lu.isIntraClosure
+      (if (lu.findIRDecl callee).isSome then callee else stripTrailingStr "_boxed" callee) = true)
+    (hNotAudited : isAudited
+      (if (lu.findIRDecl callee).isSome then callee else stripTrailingStr "_boxed" callee) = false)
+    (hVerifyFail : (verifyIntra st
+      (if (lu.findIRDecl callee).isSome then callee else stripTrailingStr "_boxed" callee)).isOk = false) :
+    (checkDeclExternalIRBody lu allowLin isAudited verifyIntra owner (fuel + 1) st
+      (.vdecl x ty (.pap callee args) rest)).isOk = false := by
+  unfold checkDeclExternalIRBody
+  let target := if (lu.findIRDecl callee).isSome then callee else stripTrailingStr "_boxed" callee
+  by_cases hCust : (lu.hasForbiddenCustomLowering target ||
+      (lu.verifiedCtorIdxImpl? target).isSome) = true
+  · simp [target] at hCust
+    simp [hIntra, hCust, bind, Except.bind, throw, throwThe, MonadExceptOf.throw,
+      Except.isOk, Except.toBool]
+  · simp only [target] at hCust
+    simp only [hIntra, hCust, hNotAudited, ↓reduceIte, Bool.false_eq_true, bind, Except.bind]
+    cases hRes : verifyIntra st
+        (if (lu.findIRDecl callee).isSome then callee else stripTrailingStr "_boxed" callee) with
+    | error _ => rfl
+    | ok _ => rw [hRes] at hVerifyFail; cases hVerifyFail
+
+public theorem checkDeclExternalIRBody_rejects_unallowed_external_fap {σ : Type}
+    (lu : CostedIRLookup) (allowLin : Name → Bool)
+    (isAudited : Name → Bool) (verifyIntra : σ → Name → Except String σ)
+    (owner : Name) (fuel : Nat) (st : σ)
+    (x : VarId) (ty : IRType) (callee : Name) (args : Array Arg) (rest : FnBody)
     (hExt : lu.isIntraClosure callee = false)
     (hDisallowed : lu.isAllowedExternalIR callee = false)
     (hNotRatchet : allowLin callee = false) :
-    (checkDeclExternalIRBody lu allowLin owner (fuel + 1)
+    (checkDeclExternalIRBody lu allowLin isAudited verifyIntra owner (fuel + 1) st
       (.vdecl x ty (.fap callee args) rest)).isOk = false := by
   unfold checkDeclExternalIRBody
   simp [hExt, hDisallowed, hNotRatchet, bind, Except.bind,
     throw, throwThe, MonadExceptOf.throw, Except.isOk, Except.toBool]
 
-public theorem checkDeclExternalIRBody_rejects_unallowed_external_pap
-    (lu : CostedIRLookup) (allowLin : Name → Bool) (owner : Name)
-    (fuel : Nat) (x : VarId) (ty : IRType) (callee : Name) (args : Array Arg) (rest : FnBody)
+public theorem checkDeclExternalIRBody_rejects_unallowed_external_pap {σ : Type}
+    (lu : CostedIRLookup) (allowLin : Name → Bool)
+    (isAudited : Name → Bool) (verifyIntra : σ → Name → Except String σ)
+    (owner : Name) (fuel : Nat) (st : σ)
+    (x : VarId) (ty : IRType) (callee : Name) (args : Array Arg) (rest : FnBody)
     (hExt : lu.isIntraClosure
       (if (lu.findIRDecl callee).isSome then callee else stripTrailingStr "_boxed" callee) = false)
     (hDisallowed : lu.isAllowedExternalIR
       (if (lu.findIRDecl callee).isSome then callee else stripTrailingStr "_boxed" callee) = false)
     (hNotRatchet : allowLin
       (if (lu.findIRDecl callee).isSome then callee else stripTrailingStr "_boxed" callee) = false) :
-    (checkDeclExternalIRBody lu allowLin owner (fuel + 1)
+    (checkDeclExternalIRBody lu allowLin isAudited verifyIntra owner (fuel + 1) st
       (.vdecl x ty (.pap callee args) rest)).isOk = false := by
   unfold checkDeclExternalIRBody
   simp [hExt, hDisallowed, hNotRatchet, bind, Except.bind,
@@ -1743,24 +2047,52 @@ private def isKernelFlatCtor (hasCSimp : Name → Bool) (env : Environment) (n :
     | _ => false
   | _ => false
 
-private def isAsciiDigitsNonEmpty (s : String) : Bool :=
-  !s.isEmpty && s.toList.all fun c => '0' ≤ c && c ≤ '9'
+@[expose] public def isEnvRegisteredMatcher (env : Environment) (n : Name) : Bool :=
+  (match env.getModuleIdxFor? n with
+   | some modIdx =>
+     (Lean.Meta.Match.Extension.extension.getModuleEntries env modIdx).any
+       (fun e => AcornArtifacts.nameEq e.name n)
+   | none => false) ||
+  ((Lean.Meta.Match.Extension.extension.getState env).map.find? n).isSome
 
-private def isKernelMatchSplitter (env : Environment) (n : Name) : Bool :=
-  match n with
-  | .str parent seg =>
-    if AcornArtifacts.nameEq parent .anonymous || isForbiddenCostedOpLinearName n then
-      false
-    else
-      let isMatch := hasStrPrefix seg "match_" && isAsciiDigitsNonEmpty (seg.drop 6).toString
-      let isSparse := hasStrPrefix seg "_sparseCasesOn_" &&
-        isAsciiDigitsNonEmpty (seg.drop 15).toString
-      if isMatch || isSparse then
-        match env.find? n with
-        | some (.defnInfo _) => true
-        | _ => false
-      else false
-  | _ => false
+@[expose] public def isKernelMatchSplitter (hasCSimp : Name → Bool) (env : Environment)
+    (n : Name) : Bool :=
+  !isForbiddenCostedOpLinearName n &&
+  (isEnvRegisteredMatcher env n ||
+    (Lean.isSparseCasesOn env n &&
+      match Lean.Meta.getSparseCasesOnInfoCore env n with
+      | some info => !isForbiddenEliminatorOwnerWith hasCSimp env info.indName
+      | none =>
+        !isForbiddenEliminatorOwnerWith hasCSimp env (nameParent n) &&
+        !isForbiddenEliminatorOwnerWith hasCSimp env (nameParent (nameParent n))) ||
+    (Lean.Meta.isMatcherLikeCore env n &&
+      !isForbiddenEliminatorOwnerWith hasCSimp env (nameParent n)))
+
+@[expose] public def isEnvPropOrSortTypeAux (env : Environment) : Nat → Lean.Expr → Bool
+  | 0, _ => false
+  | fuel + 1, e =>
+    match stripMData e with
+    | .sort _ => true
+    | .forallE _ _ body _ => isEnvPropOrSortTypeAux env fuel body
+    | .letE _ _ _ body _ => isEnvPropOrSortTypeAux env fuel body
+    | core =>
+      let (head, _) := appHeadAndArgs core
+      match stripMData head with
+      | .const c _ =>
+        if AcornArtifacts.nameEq c `Eq || AcornArtifacts.nameEq c `HEq ||
+            AcornArtifacts.nameEq c `And || AcornArtifacts.nameEq c `Or ||
+            AcornArtifacts.nameEq c `Not || AcornArtifacts.nameEq c `Ne ||
+            AcornArtifacts.nameEq c `True || AcornArtifacts.nameEq c `False ||
+            AcornArtifacts.nameEq c `Exists || AcornArtifacts.nameEq c `Iff then
+          true
+        else
+          match env.find? c with
+          | some info =>
+            match stripMData (forallReturnType info.type) with
+            | .sort l => levelIsZero l
+            | _ => false
+          | none => false
+      | _ => false
 
 @[expose] public def isErasedTypeOrPropDef (env : Environment) (n : Name) : Bool :=
   match env.find? n with
@@ -1774,8 +2106,16 @@ private def isKernelMatchSplitter (env : Environment) (n : Name) : Bool :=
     | _ => false
   | _ => false
 
-private def isEnvErasedTheoremAux (hasCSimp : Name → Bool) (env : Environment) (n : Name) : Bool :=
-  !hasCustomCompilerLoweringWith hasCSimp env n &&
+@[expose] public def isEnvErasedTypeOrPropDecl (env : Environment) (n : Name) : Bool :=
+  match env.find? n with
+  | some (.defnInfo di) => isEnvPropOrSortTypeAux env 16 di.type
+  | some (.opaqueInfo oi) => isEnvPropOrSortTypeAux env 16 oi.type
+  | _ => false
+
+@[expose] public def isEnvErasedTheoremAux (hasCSimp : Name → Bool) (env : Environment)
+    (n : Name) : Bool :=
+  !hasCustomCompilerLoweringNormalized hasCSimp env n &&
+  isEnvErasedTypeOrPropDecl env n &&
   match n with
   | .str parent seg =>
     isKernelAuxSuffix seg &&
@@ -1784,8 +2124,9 @@ private def isEnvErasedTheoremAux (hasCSimp : Name → Bool) (env : Environment)
        | _ => false)
   | _ => false
 
-private def isEnvParentKernelAux (hasCSimp : Name → Bool) (env : Environment) (n : Name) : Bool :=
-  !hasCustomCompilerLoweringWith hasCSimp env n &&
+@[expose] public def isEnvParentKernelAux (hasCSimp : Name → Bool) (env : Environment)
+    (n : Name) : Bool :=
+  !hasCustomCompilerLoweringNormalized hasCSimp env n &&
   match n with
   | .str parent seg =>
     isKernelAuxSuffix seg &&
@@ -1834,17 +2175,25 @@ public def buildEnvCostedIRLookup (env : Environment) (admittedSet : NameSet)
       | none => false
     isAllowedExternalIR := isAllowedO1ExternalIRCore
     isInlineCompiledPrimitive := fun fn =>
-      !hasCustomCompilerLoweringWith hasCSimp env fn &&
+      !hasCustomCompilerLoweringNormalized hasCSimp env fn &&
       ((!isForbiddenEliminatorOwnerWith hasCSimp env (nameParent fn) &&
           env.isProjectionFn fn) ||
         isKernelFlatCtor hasCSimp env fn ||
-        isKernelMatchSplitter env fn ||
+        isKernelMatchSplitter hasCSimp env fn ||
         isErasedTypeOrPropDef env fn ||
         isSafeEnvTagOp hasCSimp env fn)
     isErasedTheoremAux := fun fn => isEnvErasedTheoremAux hasCSimp env fn
     isParentKernelAux := fun fn => isEnvParentKernelAux hasCSimp env fn
-    hasForbiddenCustomLowering := fun fn => hasForbiddenIntraClosureLoweringWith hasCSimp env fn
-    verifiedCtorIdxImpl? := fun fn => verifiedCompilerCtorIdxImpl? hasCSimp env fn
+    hasForbiddenCustomLowering := fun fn => hasForbiddenCustomLoweringNormalized hasCSimp env fn
+    verifiedCtorIdxImpl? := fun fn => verifiedCtorIdxImplNormalized? hasCSimp env fn
+    isCostedCombinator := fun fn =>
+      let base := stripCompilerSuffixesAux 8 fn
+      !isCostedValName base && !isCostedMkName base &&
+      !isCostedInstPureName base && !isCostedElimName base &&
+      match ownerOf fn with
+      | some mod => AcornArtifacts.nameEq mod `AcornContracts.Cost
+      | none => false
+    declOwnerMod? := ownerOf
     moduleDecls := fun mod => if modLoaded mod then modDeclsMap.find? mod else none
     verifyDeclC := fun name decl => do
       let some mod := ownerOf name
@@ -2019,12 +2368,14 @@ public theorem buildEnvCostedIRLookup_unloaded_modDecls_noninterference
     let lu₂ := buildEnvCostedIRLookup env admittedSet cIndexes staticConstsMap modDeclsMap₂
     lu₁.isIntraClosure = lu₂.isIntraClosure ∧
     lu₁.verifyDeclC = lu₂.verifyDeclC ∧
-    lu₁.moduleDecls = lu₂.moduleDecls := by
+    lu₁.moduleDecls = lu₂.moduleDecls ∧
+    lu₁.isCostedCombinator = lu₂.isCostedCombinator ∧
+    lu₁.declOwnerMod? = lu₂.declOwnerMod? := by
   have hMapEq :
       buildModDeclOwnerMap (fun mod => (env.getModuleIdx? mod).isSome) modDeclsMap₁ =
       buildModDeclOwnerMap (fun mod => (env.getModuleIdx? mod).isSome) modDeclsMap₂ :=
     buildModDeclOwnerMap_eq_of_loaded_toList_eq _ modDeclsMap₁ modDeclsMap₂ hLoadedList
-  refine ⟨?_, ?_, ?_⟩
+  refine ⟨?_, ?_, ?_, ?_, ?_⟩
   · funext fn
     unfold buildEnvCostedIRLookup
     dsimp only
@@ -2040,6 +2391,14 @@ public theorem buildEnvCostedIRLookup_unloaded_modDecls_noninterference
     · simp only [hMod, ↓reduceIte]
       exact hLoadedFind mod hMod
     · simp [hMod]
+  · funext fn
+    unfold buildEnvCostedIRLookup
+    dsimp only
+    rw [hMapEq]
+  · funext fn
+    unfold buildEnvCostedIRLookup
+    dsimp only
+    rw [hMapEq]
 
 public theorem buildEnvCostedIRLookup_inlinePrim_rejects_imported_csimp
     (env : Environment) (admittedSet : NameSet)
@@ -2058,9 +2417,25 @@ public theorem buildEnvCostedIRLookup_inlinePrim_rejects_imported_csimp
   have hWith : hasCSimpReplacementWith (collectImportedCSimpTargets env) env fn = true := by
     rw [hasCSimpReplacementWith_collect_eq]
     exact hCSimp
+  have hMemCand : fn ∈ irNameAttrCandidates fn := by
+    unfold irNameAttrCandidates
+    have hHead : ∀ n, n ∈ compilerSuffixChainAux 8 n := fun n => by
+      cases n with
+      | anonymous => simp [compilerSuffixChainAux]
+      | num _ _ => simp [compilerSuffixChainAux]
+      | str p s =>
+        unfold compilerSuffixChainAux
+        split <;> simp
+    cases specLhsRaw? fn with
+    | none => exact hHead fn
+    | some _ => exact List.mem_append_left _ (hHead fn)
+  have hAny : hasCustomCompilerLoweringNormalized
+      (hasCSimpReplacementWith (collectImportedCSimpTargets env) env) env fn = true := by
+    unfold hasCustomCompilerLoweringNormalized
+    exact List.any_eq_true.mpr ⟨fn, hMemCand, by simp [hasCustomCompilerLoweringWith, hWith]⟩
   unfold buildEnvCostedIRLookup
   dsimp only
-  simp [hasCustomCompilerLoweringWith, hWith]
+  simp [hAny]
 
 public theorem buildEnvCostedIRLookup_inlinePrim_rejects_implementedBy
     (env : Environment) (admittedSet : NameSet)
@@ -2070,9 +2445,25 @@ public theorem buildEnvCostedIRLookup_inlinePrim_rejects_implementedBy
     (hImpl : (Lean.Compiler.getImplementedBy? env fn).isSome = true) :
     (buildEnvCostedIRLookup env admittedSet cIndexes staticConstsMap modDeclsMap).isInlineCompiledPrimitive fn =
       false := by
+  have hMemCand : fn ∈ irNameAttrCandidates fn := by
+    unfold irNameAttrCandidates
+    have hHead : ∀ n, n ∈ compilerSuffixChainAux 8 n := fun n => by
+      cases n with
+      | anonymous => simp [compilerSuffixChainAux]
+      | num _ _ => simp [compilerSuffixChainAux]
+      | str p s =>
+        unfold compilerSuffixChainAux
+        split <;> simp
+    cases specLhsRaw? fn with
+    | none => exact hHead fn
+    | some _ => exact List.mem_append_left _ (hHead fn)
+  have hAny : hasCustomCompilerLoweringNormalized
+      (hasCSimpReplacementWith (collectImportedCSimpTargets env) env) env fn = true := by
+    unfold hasCustomCompilerLoweringNormalized
+    exact List.any_eq_true.mpr ⟨fn, hMemCand, by simp [hasCustomCompilerLoweringWith, hImpl]⟩
   unfold buildEnvCostedIRLookup
   dsimp only
-  simp [hasCustomCompilerLoweringWith, hImpl]
+  simp [hAny]
 
 public theorem buildEnvCostedIRLookup_erasedThmAux_rejects_custom_lowering
     (env : Environment) (admittedSet : NameSet)
@@ -2087,9 +2478,25 @@ public theorem buildEnvCostedIRLookup_erasedThmAux_rejects_custom_lowering
         true := by
     rw [hasCustomCompilerLoweringWith_collect_eq]
     exact hCust
+  have hMemCand : fn ∈ irNameAttrCandidates fn := by
+    unfold irNameAttrCandidates
+    have hHead : ∀ n, n ∈ compilerSuffixChainAux 8 n := fun n => by
+      cases n with
+      | anonymous => simp [compilerSuffixChainAux]
+      | num _ _ => simp [compilerSuffixChainAux]
+      | str p s =>
+        unfold compilerSuffixChainAux
+        split <;> simp
+    cases specLhsRaw? fn with
+    | none => exact hHead fn
+    | some _ => exact List.mem_append_left _ (hHead fn)
+  have hAny : hasCustomCompilerLoweringNormalized
+      (hasCSimpReplacementWith (collectImportedCSimpTargets env) env) env fn = true := by
+    unfold hasCustomCompilerLoweringNormalized
+    exact List.any_eq_true.mpr ⟨fn, hMemCand, hWith⟩
   unfold buildEnvCostedIRLookup
   dsimp only
-  simp [isEnvErasedTheoremAux, hWith]
+  simp [isEnvErasedTheoremAux, hAny]
 
 public theorem buildEnvCostedIRLookup_parentKernelAux_rejects_custom_lowering
     (env : Environment) (admittedSet : NameSet)
@@ -2104,9 +2511,25 @@ public theorem buildEnvCostedIRLookup_parentKernelAux_rejects_custom_lowering
         true := by
     rw [hasCustomCompilerLoweringWith_collect_eq]
     exact hCust
+  have hMemCand : fn ∈ irNameAttrCandidates fn := by
+    unfold irNameAttrCandidates
+    have hHead : ∀ n, n ∈ compilerSuffixChainAux 8 n := fun n => by
+      cases n with
+      | anonymous => simp [compilerSuffixChainAux]
+      | num _ _ => simp [compilerSuffixChainAux]
+      | str p s =>
+        unfold compilerSuffixChainAux
+        split <;> simp
+    cases specLhsRaw? fn with
+    | none => exact hHead fn
+    | some _ => exact List.mem_append_left _ (hHead fn)
+  have hAny : hasCustomCompilerLoweringNormalized
+      (hasCSimpReplacementWith (collectImportedCSimpTargets env) env) env fn = true := by
+    unfold hasCustomCompilerLoweringNormalized
+    exact List.any_eq_true.mpr ⟨fn, hMemCand, hWith⟩
   unfold buildEnvCostedIRLookup
   dsimp only
-  simp [isEnvParentKernelAux, hWith]
+  simp [isEnvParentKernelAux, hAny]
 
 public theorem buildEnvCostedIRLookup_forbiddenLowering_of_imported_csimp
     (env : Environment) (admittedSet : NameSet)
@@ -2125,8 +2548,432 @@ public theorem buildEnvCostedIRLookup_forbiddenLowering_of_imported_csimp
   have hWith : hasCSimpReplacementWith (collectImportedCSimpTargets env) env fn = true := by
     rw [hasCSimpReplacementWith_collect_eq]
     exact hCSimp
+  have hMemCand : fn ∈ irNameAttrCandidates fn := by
+    unfold irNameAttrCandidates
+    have hHead : ∀ n, n ∈ compilerSuffixChainAux 8 n := fun n => by
+      cases n with
+      | anonymous => simp [compilerSuffixChainAux]
+      | num _ _ => simp [compilerSuffixChainAux]
+      | str p s =>
+        unfold compilerSuffixChainAux
+        split <;> simp
+    cases specLhsRaw? fn with
+    | none => exact hHead fn
+    | some _ => exact List.mem_append_left _ (hHead fn)
   unfold buildEnvCostedIRLookup
   dsimp only
-  exact hasForbiddenIntraClosureLoweringWith_of_csimp _ env fn hWith
+  unfold hasForbiddenCustomLoweringNormalized
+  exact List.any_eq_true.mpr
+    ⟨fn, hMemCand, hasForbiddenIntraClosureLoweringWith_of_csimp _ env fn hWith⟩
+
+private theorem mem_compilerSuffixChainAux_self : ∀ (fuel : Nat) (n : Name),
+    n ∈ compilerSuffixChainAux fuel n
+  | 0, _ => by simp [compilerSuffixChainAux]
+  | _ + 1, .anonymous => by simp [compilerSuffixChainAux]
+  | _ + 1, .num _ _ => by simp [compilerSuffixChainAux]
+  | _ + 1, .str p s => by
+    unfold compilerSuffixChainAux
+    split <;> simp
+
+private theorem stripCompilerSuffixesAux_mem_chain : ∀ (fuel : Nat) (n : Name),
+    stripCompilerSuffixesAux fuel n ∈ compilerSuffixChainAux fuel n
+  | 0, _ => by simp [stripCompilerSuffixesAux, compilerSuffixChainAux]
+  | _ + 1, .anonymous => by simp [stripCompilerSuffixesAux, compilerSuffixChainAux]
+  | _ + 1, .num _ _ => by simp [stripCompilerSuffixesAux, compilerSuffixChainAux]
+  | k + 1, .str p s => by
+    unfold stripCompilerSuffixesAux compilerSuffixChainAux
+    split
+    · exact List.mem_cons_of_mem _ (stripCompilerSuffixesAux_mem_chain k p)
+    · simp
+
+private theorem hasForbiddenIntraClosureLoweringWith_collect_eq (env : Environment) (c : Name) :
+    hasForbiddenIntraClosureLoweringWith
+      (hasCSimpReplacementWith (collectImportedCSimpTargets env) env) env c =
+      hasForbiddenIntraClosureLoweringWith (hasCSimpReplacement env) env c := by
+  have hFun : hasCSimpReplacementWith (collectImportedCSimpTargets env) env =
+      hasCSimpReplacement env := funext (hasCSimpReplacementWith_collect_eq env)
+  rw [hFun]
+
+private theorem verifiedCompilerCtorIdxImpl_collect_eq (env : Environment) (c : Name) :
+    verifiedCompilerCtorIdxImpl?
+      (hasCSimpReplacementWith (collectImportedCSimpTargets env) env) env c =
+      verifiedCompilerCtorIdxImpl? (hasCSimpReplacement env) env c := by
+  have hFun : hasCSimpReplacementWith (collectImportedCSimpTargets env) env =
+      hasCSimpReplacement env := funext (hasCSimpReplacementWith_collect_eq env)
+  rw [hFun]
+
+private theorem findSome?_isSome_of_mem {α β : Type} (f : α → Option β) :
+    ∀ (xs : List α) (x : α) (y : β), x ∈ xs → f x = some y → (xs.findSome? f).isSome = true
+  | [], _, _, hMem, _ => by cases hMem
+  | a :: rest, x, y, hMem, hFx => by
+    unfold List.findSome?
+    cases hFa : f a with
+    | some _ => rfl
+    | none =>
+      cases hMem with
+      | head => rw [hFx] at hFa; cases hFa
+      | tail _ hTail => exact findSome?_isSome_of_mem f rest x y hTail hFx
+
+public theorem buildEnvCostedIRLookup_forbiddenLowering_of_compiler_suffix
+    (env : Environment) (admittedSet : NameSet)
+    (cIndexes : NameMap CFunctionIndex)
+    (staticConstsMap : NameMap (Std.TreeMap String StaticConstCounts compare))
+    (modDeclsMap : NameMap (Array Decl))
+    (fn : Name) (seg : String)
+    (hSfx : isCompilerSuffixSeg seg = true)
+    (hForb : hasForbiddenIntraClosureLoweringWith (hasCSimpReplacement env) env fn = true) :
+    (buildEnvCostedIRLookup env admittedSet cIndexes staticConstsMap modDeclsMap).hasForbiddenCustomLowering
+      (.str fn seg) = true := by
+  have hInChain : fn ∈ compilerSuffixChainAux 8 (.str fn seg) := by
+    unfold compilerSuffixChainAux
+    simp only [hSfx, ↓reduceIte]
+    exact List.mem_cons_of_mem _ (mem_compilerSuffixChainAux_self 7 fn)
+  have hMemCand : fn ∈ irNameAttrCandidates (.str fn seg) := by
+    unfold irNameAttrCandidates
+    cases specLhsRaw? (.str fn seg) with
+    | none => exact hInChain
+    | some _ => exact List.mem_append_left _ hInChain
+  unfold buildEnvCostedIRLookup
+  dsimp only
+  unfold hasForbiddenCustomLoweringNormalized
+  refine List.any_eq_true.mpr ⟨fn, hMemCand, ?_⟩
+  rw [hasForbiddenIntraClosureLoweringWith_collect_eq]
+  exact hForb
+
+public theorem buildEnvCostedIRLookup_forbiddenLowering_of_stripped_variant
+    (env : Environment) (admittedSet : NameSet)
+    (cIndexes : NameMap CFunctionIndex)
+    (staticConstsMap : NameMap (Std.TreeMap String StaticConstCounts compare))
+    (modDeclsMap : NameMap (Array Decl))
+    (fn variant : Name)
+    (hStrip : stripCompilerSuffixesAux 8 variant = fn)
+    (hForb : hasForbiddenIntraClosureLoweringWith (hasCSimpReplacement env) env fn = true) :
+    (buildEnvCostedIRLookup env admittedSet cIndexes staticConstsMap modDeclsMap).hasForbiddenCustomLowering
+      variant = true := by
+  have hInChain : fn ∈ compilerSuffixChainAux 8 variant := by
+    rw [← hStrip]
+    exact stripCompilerSuffixesAux_mem_chain 8 variant
+  have hMemCand : fn ∈ irNameAttrCandidates variant := by
+    unfold irNameAttrCandidates
+    cases specLhsRaw? variant with
+    | none => exact hInChain
+    | some _ => exact List.mem_append_left _ hInChain
+  unfold buildEnvCostedIRLookup
+  dsimp only
+  unfold hasForbiddenCustomLoweringNormalized
+  refine List.any_eq_true.mpr ⟨fn, hMemCand, ?_⟩
+  rw [hasForbiddenIntraClosureLoweringWith_collect_eq]
+  exact hForb
+
+public theorem buildEnvCostedIRLookup_forbiddenLowering_of_spec_lhs
+    (env : Environment) (admittedSet : NameSet)
+    (cIndexes : NameMap CFunctionIndex)
+    (staticConstsMap : NameMap (Std.TreeMap String StaticConstCounts compare))
+    (modDeclsMap : NameMap (Array Decl))
+    (fn lhs variant : Name)
+    (hLhs : specLhsRaw? variant = some lhs)
+    (hStrip : stripCompilerSuffixesAux 8 lhs = fn)
+    (hForb : hasForbiddenIntraClosureLoweringWith (hasCSimpReplacement env) env fn = true) :
+    (buildEnvCostedIRLookup env admittedSet cIndexes staticConstsMap modDeclsMap).hasForbiddenCustomLowering
+      variant = true := by
+  have hInLhs : fn ∈ compilerSuffixChainAux 8 lhs := by
+    rw [← hStrip]
+    exact stripCompilerSuffixesAux_mem_chain 8 lhs
+  have hMemCand : fn ∈ irNameAttrCandidates variant := by
+    unfold irNameAttrCandidates
+    rw [hLhs]
+    exact List.mem_append_right _ hInLhs
+  unfold buildEnvCostedIRLookup
+  dsimp only
+  unfold hasForbiddenCustomLoweringNormalized
+  refine List.any_eq_true.mpr ⟨fn, hMemCand, ?_⟩
+  rw [hasForbiddenIntraClosureLoweringWith_collect_eq]
+  exact hForb
+
+public theorem buildEnvCostedIRLookup_verifiedCtorIdxImpl_of_compiler_suffix
+    (env : Environment) (admittedSet : NameSet)
+    (cIndexes : NameMap CFunctionIndex)
+    (staticConstsMap : NameMap (Std.TreeMap String StaticConstCounts compare))
+    (modDeclsMap : NameMap (Array Decl))
+    (fn impl : Name) (seg : String)
+    (hSfx : isCompilerSuffixSeg seg = true)
+    (hImpl : verifiedCompilerCtorIdxImpl? (hasCSimpReplacement env) env fn = some impl) :
+    ((buildEnvCostedIRLookup env admittedSet cIndexes staticConstsMap modDeclsMap).verifiedCtorIdxImpl?
+      (.str fn seg)).isSome = true := by
+  have hInChain : fn ∈ compilerSuffixChainAux 8 (.str fn seg) := by
+    unfold compilerSuffixChainAux
+    simp only [hSfx, ↓reduceIte]
+    exact List.mem_cons_of_mem _ (mem_compilerSuffixChainAux_self 7 fn)
+  have hMemCand : fn ∈ irNameAttrCandidates (.str fn seg) := by
+    unfold irNameAttrCandidates
+    cases specLhsRaw? (.str fn seg) with
+    | none => exact hInChain
+    | some _ => exact List.mem_append_left _ hInChain
+  unfold buildEnvCostedIRLookup
+  dsimp only
+  unfold verifiedCtorIdxImplNormalized?
+  refine findSome?_isSome_of_mem _ (irNameAttrCandidates (.str fn seg)) fn impl hMemCand ?_
+  rw [verifiedCompilerCtorIdxImpl_collect_eq]
+  exact hImpl
+
+public theorem buildEnvCostedIRLookup_verifiedCtorIdxImpl_of_spec_lhs
+    (env : Environment) (admittedSet : NameSet)
+    (cIndexes : NameMap CFunctionIndex)
+    (staticConstsMap : NameMap (Std.TreeMap String StaticConstCounts compare))
+    (modDeclsMap : NameMap (Array Decl))
+    (fn lhs impl variant : Name)
+    (hLhs : specLhsRaw? variant = some lhs)
+    (hStrip : stripCompilerSuffixesAux 8 lhs = fn)
+    (hImpl : verifiedCompilerCtorIdxImpl? (hasCSimpReplacement env) env fn = some impl) :
+    ((buildEnvCostedIRLookup env admittedSet cIndexes staticConstsMap modDeclsMap).verifiedCtorIdxImpl?
+      variant).isSome = true := by
+  have hInLhs : fn ∈ compilerSuffixChainAux 8 lhs := by
+    rw [← hStrip]
+    exact stripCompilerSuffixesAux_mem_chain 8 lhs
+  have hMemCand : fn ∈ irNameAttrCandidates variant := by
+    unfold irNameAttrCandidates
+    rw [hLhs]
+    exact List.mem_append_right _ hInLhs
+  unfold buildEnvCostedIRLookup
+  dsimp only
+  unfold verifiedCtorIdxImplNormalized?
+  refine findSome?_isSome_of_mem _ (irNameAttrCandidates variant) fn impl hMemCand ?_
+  rw [verifiedCompilerCtorIdxImpl_collect_eq]
+  exact hImpl
+
+private theorem nameSegEq_refl : ∀ s : NameSeg, nameSegEq s s = true
+  | .str _ => by simp [nameSegEq]
+  | .num _ => by simp [nameSegEq]
+
+private theorem listStartsWithSegs_append : ∀ (p xs : List NameSeg),
+    listStartsWithSegs p (p ++ xs) = true
+  | [], _ => rfl
+  | a :: ps, xs => by
+    simp only [List.cons_append, listStartsWithSegs, nameSegEq_refl, Bool.true_and]
+    exact listStartsWithSegs_append ps xs
+
+private theorem hasSpecSeg_append_right : ∀ (xs ys : List NameSeg),
+    hasSpecSeg ys = true → hasSpecSeg (xs ++ ys) = true
+  | [], _, h => h
+  | .str s :: rest, ys, h => by
+    simp only [List.cons_append, hasSpecSeg, hasSpecSeg_append_right rest ys h, Bool.or_true]
+  | .num _ :: rest, ys, h => by
+    simp only [List.cons_append, hasSpecSeg]
+    exact hasSpecSeg_append_right rest ys h
+
+private theorem specRhsMatchesAux_append_right (declSegs : List NameSeg) :
+    ∀ (xs ys : List NameSeg),
+    specRhsMatchesAux declSegs ys = true →
+    specRhsMatchesAux declSegs (xs ++ ys) = true
+  | [], _, h => h
+  | .str s :: rest, ys, h => by
+    simp only [List.cons_append]
+    by_cases hAt : s = "_at_"
+    · subst hAt
+      simp only [specRhsMatchesAux,
+        specRhsMatchesAux_append_right declSegs rest ys h, Bool.or_true]
+    · unfold specRhsMatchesAux
+      have ih := specRhsMatchesAux_append_right declSegs rest ys h
+      cases s == "_at_"
+      · simp [hAt, ih]
+      · simp [hAt, ih]
+  | .num _ :: rest, ys, h => by
+    simp only [List.cons_append, specRhsMatchesAux]
+    exact specRhsMatchesAux_append_right declSegs rest ys h
+
+public theorem isSpecVariantOf_of_lhs_spec (declName cand : Name)
+    (callerSegs : List NameSeg) (specSeg : String)
+    (hNonEmpty : (nameSegs declName).isEmpty = false)
+    (hCand : nameSegs cand = nameSegs declName ++ [.str "_at_"] ++ callerSegs ++ [.str specSeg])
+    (hSpec : isSpecSeg specSeg = true) :
+    isSpecVariantOf declName cand = true ∧ isCompiledVariantOf declName cand = true := by
+  have hLhs : specLhsMatches (nameSegs declName) (nameSegs cand) = true := by
+    unfold specLhsMatches
+    rw [hCand]
+    have hAssoc : nameSegs declName ++ [.str "_at_"] ++ callerSegs ++ [.str specSeg] =
+        nameSegs declName ++ (.str "_at_" :: (callerSegs ++ [.str specSeg])) := by
+      simp [List.append_assoc]
+    rw [hAssoc, listStartsWithSegs_append, List.drop_left]
+    have hHas : hasSpecSeg (callerSegs ++ [.str specSeg]) = true :=
+      hasSpecSeg_append_right callerSegs [.str specSeg] (by simp [hasSpecSeg, hSpec])
+    simp [dropLeadingCompilerSegs, isCompilerSuffixSeg, hasStrPrefix, hHas]
+  have hSpecOk : isSpecVariantOf declName cand = true := by
+    unfold isSpecVariantOf
+    simp [hNonEmpty, hLhs]
+  exact ⟨hSpecOk, by unfold isCompiledVariantOf; simp [hSpecOk]⟩
+
+public theorem isSpecVariantOf_of_nested_at (declName cand : Name)
+    (outerLhs callerSegs : List NameSeg) (specSeg : String)
+    (hNonEmpty : (nameSegs declName).isEmpty = false)
+    (hCand : nameSegs cand =
+      outerLhs ++ [.str "_at_"] ++ nameSegs declName ++ [.str "_at_"] ++ callerSegs ++ [.str specSeg])
+    (hSpec : isSpecSeg specSeg = true) :
+    isSpecVariantOf declName cand = true ∧ isCompiledVariantOf declName cand = true := by
+  have hRhsTail : specRhsMatchesAux (nameSegs declName)
+      (.str "_at_" :: (nameSegs declName ++ (.str "_at_" :: (callerSegs ++ [.str specSeg])))) =
+      true := by
+    unfold specRhsMatchesAux
+    have hHas : hasSpecSeg (callerSegs ++ [.str specSeg]) = true :=
+      hasSpecSeg_append_right callerSegs [.str specSeg] (by simp [hasSpecSeg, hSpec])
+    simp [listStartsWithSegs_append, specContextMatchAfterDecl,
+      dropLeadingCompilerSegs, isCompilerSuffixSeg, hasStrPrefix, hHas]
+  have hRhs : specRhsMatchesAux (nameSegs declName) (nameSegs cand) = true := by
+    rw [hCand]
+    have hAssoc :
+        outerLhs ++ [.str "_at_"] ++ nameSegs declName ++ [.str "_at_"] ++ callerSegs ++ [.str specSeg] =
+        outerLhs ++ (.str "_at_" :: (nameSegs declName ++ (.str "_at_" :: (callerSegs ++ [.str specSeg])))) := by
+      simp [List.append_assoc]
+    rw [hAssoc]
+    exact specRhsMatchesAux_append_right (nameSegs declName) outerLhs _ hRhsTail
+  have hSpecOk : isSpecVariantOf declName cand = true := by
+    unfold isSpecVariantOf
+    simp [hNonEmpty, hRhs]
+  exact ⟨hSpecOk, by unfold isCompiledVariantOf; simp [hSpecOk]⟩
+
+public theorem isAuditedCostedTarget_rejects_nonCosted_clean_callee
+    (lu : CostedIRLookup) (auditedCosted : Std.TreeMap Name Name nameCmp)
+    (entry : CostedDeclAudit) (ratchetOwner : Name) (allowComb : Bool) (target : Name)
+    (hNotCombT : lu.isCostedCombinator target = false)
+    (hNotCombB : lu.isCostedCombinator (stripCompilerSuffixesAux 8 target) = false)
+    (hNotSelf : AcornArtifacts.nameEq (stripCompilerSuffixesAux 8 target) entry.declName = false)
+    (hNotAud : isAuditedCostedDeclInMod auditedCosted (lu.declOwnerMod? target)
+      (stripCompilerSuffixesAux 8 target) = false)
+    (hCleanEntry : isLegacyCostedDeclPrefix entry.declName = false)
+    (hCleanOwner : isLegacyCostedDeclPrefix ratchetOwner = false)
+    (hNoSpec : hasSpecSeg (nameSegs target) = false) :
+    isAuditedCostedTarget lu auditedCosted entry ratchetOwner allowComb target = false := by
+  unfold isAuditedCostedTarget
+  simp [hNotCombT, hNotCombB, hNotSelf, hNotAud, hCleanEntry, hCleanOwner, hNoSpec]
+
+public theorem verifyCostedDeclIR_rejects_unaudited_intra_callee_fap
+    (lu : CostedIRLookup) (entry : CostedDeclAudit)
+    (budgetOf : ExecPackageBucket → CodecBudgetSpec) (fnFuel : Nat)
+    (auditedCosted : Std.TreeMap Name Name nameCmp)
+    (params : Array Param) (ty : IRType) (x : VarId) (vt : IRType)
+    (callee : Name) (args : Array Arg) (rest : FnBody) (info : DeclInfo)
+    (modDecls : Array Decl) (cStatus : CVerifyStatus)
+    (hRet : entry.returnsCosted = true)
+    (hNoRed : lu.findIRDecl (.str entry.declName "_redArg") = none)
+    (hBase : lu.findIRDecl entry.declName =
+      some (.fdecl entry.declName params ty (.vdecl x vt (.fap callee args) rest) info))
+    (hMod : lu.moduleDecls entry.mod = some modDecls)
+    (hVerC : lu.verifyDeclC entry.declName
+      (.fdecl entry.declName params ty (.vdecl x vt (.fap callee args) rest) info) = .ok cStatus)
+    (hIntra : lu.isIntraClosure callee = true)
+    (hNotAud : isAuditedCostedTarget lu auditedCosted entry entry.declName
+      (entry.counts.combinatorCalls > 0 || entry.counts.costedHelperCalls > 0) callee = false)
+    (hExtractFail : (extractOpFnAux lu
+      (fun irFn => legacyCostedIRSelfTailBound? entry.declName irFn <|>
+        legacyCostedIRSelfTailBound? entry.declName irFn)
+      (fun irFn c => isLegacyCostedIRLinearRatcheted entry.declName irFn c ||
+        isLegacyCostedIRLinearRatcheted entry.declName irFn c)
+      fnFuel [] [] callee).isOk = false) :
+    (verifyCostedDeclIR lu entry budgetOf fnFuel auditedCosted).isOk = false := by
+  unfold verifyCostedDeclIR
+  by_cases hDecl : lu.hasForbiddenCustomLowering entry.declName = true
+  · simp [hDecl, bind, Except.bind, throw, throwThe, MonadExceptOf.throw,
+      Except.isOk, Except.toBool]
+  · simp only [hDecl, ↓reduceIte, hRet, Bool.not_true, Bool.false_and, Bool.false_eq_true,
+      bind, Except.bind]
+    cases checkNoForbiddenCustomLowering lu entry.declName entry.opHelpers.toList with
+    | error _ => rfl
+    | ok _ =>
+      have hPrim : resolvePrimaryIRNames lu entry.declName = [entry.declName] := by
+        unfold resolvePrimaryIRNames
+        simp [hNoRed, hBase]
+      simp only [hPrim, List.isEmpty_cons, Bool.false_and, Bool.false_eq_true, ↓reduceIte,
+        hMod, verifyCostedPrimaries, bind, Except.bind]
+      by_cases hCtor : (lu.hasForbiddenCustomLowering entry.declName ||
+          (lu.verifiedCtorIdxImpl? entry.declName).isSome) = true
+      · simp [hCtor, throw, throwThe, MonadExceptOf.throw, Except.isOk, Except.toBool]
+      · simp only [hCtor, Bool.false_eq_true, ↓reduceIte, hBase, hVerC]
+        split
+        · rfl
+        · next res hPrimOk =>
+          split at hPrimOk
+          · cases hPrimOk
+          · next st' hChk =>
+            have hFail : (Except.ok st' : Except String (OpMemo × IRMetrics)).isOk = false := by
+              rw [← hChk]
+              unfold checkDeclExternalIR
+              apply checkDeclExternalIRBody_rejects_unaudited_intra_fap
+              · exact hIntra
+              · exact hNotAud
+              · cases hEx : extractOpFnAux lu
+                    (fun irFn => legacyCostedIRSelfTailBound? entry.declName irFn <|>
+                      legacyCostedIRSelfTailBound? entry.declName irFn)
+                    (fun irFn c' => isLegacyCostedIRLinearRatcheted entry.declName irFn c' ||
+                      isLegacyCostedIRLinearRatcheted entry.declName irFn c')
+                    fnFuel [] [] callee with
+                | error _ => rfl
+                | ok _ => rw [hEx] at hExtractFail; cases hExtractFail
+            cases hFail
+
+public theorem verifyCostedDeclIR_returnsCosted_never_skips_erasedThmAux
+    (lu : CostedIRLookup) (entry : CostedDeclAudit)
+    (budgetOf : ExecPackageBucket → CodecBudgetSpec) (fnFuel : Nat)
+    (auditedCosted : Std.TreeMap Name Name nameCmp) (helper : Name)
+    (hRet : entry.returnsCosted = true)
+    (hMem : helper ∈ entry.opHelpers.toList)
+    (hCust : lu.hasForbiddenCustomLowering helper = true) :
+    (verifyCostedDeclIR lu entry budgetOf fnFuel auditedCosted).isOk = false :=
+  verifyCostedDeclIR_rejects_opHelper_custom_lowering lu entry budgetOf fnFuel auditedCosted
+    helper (by simp [hRet]) hMem hCust
+
+public theorem isEnvErasedTheoremAux_rejects_non_erased_type
+    (hasCSimp : Name → Bool) (env : Environment) (n : Name)
+    (hNonErased : isEnvErasedTypeOrPropDecl env n = false) :
+    isEnvErasedTheoremAux hasCSimp env n = false := by
+  unfold isEnvErasedTheoremAux
+  simp [hNonErased]
+
+public theorem isEnvRegisteredMatcher_of_module_entry
+    (env : Environment) (n : Name) (modIdx : ModuleIdx)
+    (e : Lean.Meta.Match.Extension.Entry)
+    (hMod : env.getModuleIdxFor? n = some modIdx)
+    (hMem : e ∈ (Lean.Meta.Match.Extension.extension.getModuleEntries env modIdx).toList)
+    (hName : e.name = n) :
+    isEnvRegisteredMatcher env n = true := by
+  unfold isEnvRegisteredMatcher
+  simp only [hMod]
+  have hAny :
+      (Lean.Meta.Match.Extension.extension.getModuleEntries env modIdx).any
+        (fun e => AcornArtifacts.nameEq e.name n) = true := by
+    rw [← Array.any_toList]
+    exact List.any_eq_true.mpr ⟨e, hMem, (nameEq_iff e.name n).mpr hName⟩
+  rw [hAny, Bool.true_or]
+
+public theorem isKernelMatchSplitter_rejects_unregistered
+    (hasCSimp : Name → Bool) (env : Environment) (n : Name)
+    (hNotMatcher : isEnvRegisteredMatcher env n = false)
+    (hNotSparse : Lean.isSparseCasesOn env n = false)
+    (hNotLike : Lean.Meta.isMatcherLikeCore env n = false) :
+    isKernelMatchSplitter hasCSimp env n = false := by
+  unfold isKernelMatchSplitter
+  simp [hNotMatcher, hNotSparse, hNotLike]
+
+public theorem verifyCostedDeclIR_empty_primaries_still_checks_variants
+    (lu : CostedIRLookup) (entry : CostedDeclAudit)
+    (budgetOf : ExecPackageBucket → CodecBudgetSpec) (fnFuel : Nat)
+    (auditedCosted : Std.TreeMap Name Name nameCmp) (badVar : Decl)
+    (hRet : entry.returnsCosted = true)
+    (hEmptyPrim : resolvePrimaryIRNames lu entry.declName = [])
+    (hInline : lu.isInlineCompiledPrimitive entry.declName = true)
+    (hMod : lu.moduleDecls entry.mod = some #[badVar])
+    (hVar : isCompiledVariantOf entry.declName (irDeclName badVar) = true)
+    (hCustVar : lu.hasForbiddenCustomLowering (irDeclName badVar) = true) :
+    (verifyCostedDeclIR lu entry budgetOf fnFuel auditedCosted).isOk = false := by
+  unfold verifyCostedDeclIR
+  by_cases hDecl : lu.hasForbiddenCustomLowering entry.declName = true
+  · simp [hDecl, bind, Except.bind, throw, throwThe, MonadExceptOf.throw,
+      Except.isOk, Except.toBool]
+  · simp only [hDecl, ↓reduceIte, hRet, Bool.not_true, Bool.false_and, Bool.false_eq_true,
+      bind, Except.bind]
+    cases checkNoForbiddenCustomLowering lu entry.declName entry.opHelpers.toList with
+    | error _ => rfl
+    | ok _ =>
+      simp [hEmptyPrim, hInline, hMod, verifyCostedPrimaries, verifyCostedModVariants,
+        hVar, hCustVar, bind, Except.bind, pure, Except.pure, throw, throwThe,
+        MonadExceptOf.throw, Except.isOk, Except.toBool]
 
 end AcornNativeRuntimeResources

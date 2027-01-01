@@ -10,7 +10,7 @@ public import AcornTools.Native.RuntimeResources.CRuntime
 public import AcornTools.Native.RuntimeResources.Policy
 public import AcornTools.Native.RuntimeResources.Costed
 public import AcornTools.Native.RuntimeResources.CostedIR
-import Std.Data.TreeMap.Basic
+public import Std.Data.TreeMap.Basic
 import AcornTools.Artifacts
 
 namespace AcornNativeRuntimeResources
@@ -40,6 +40,7 @@ public structure AuditState where
   cStaticVerifiedDecls : Nat := 0
   cVerifyErrors : Array String := #[]
   costedChecked : Nat := 0
+  auditedCostedDecls : Std.TreeMap Name Name nameCmp := {}
   costedIRSummary : CostedIRSummary := {}
 
 private def bumpBucketModule (st : AuditState) (bucket : ExecPackageBucket) : AuditState :=
@@ -236,9 +237,17 @@ private def auditOneModuleInEnv (env : Environment) (admittedSet : NameSet)
       buildEnvCostedIRLookup env admittedSet entryCIndexes entryCStaticConsts entryModDecls
     if irLookup.isInlineCompiledPrimitive `Thunk.fn ||
         !irLookup.hasForbiddenCustomLowering `Thunk.fn ||
-        irLookup.hasForbiddenCustomLowering `Prod.fst then
-      throw (IO.userError "runtime resource: CostedIR csimp self-check failed for Thunk.fn")
-    let irSummary ← IO.ofExcept (verifyCostedReportIR irLookup report)
+        !irLookup.hasForbiddenCustomLowering `Thunk.fn._boxed ||
+        !irLookup.hasForbiddenCustomLowering `Thunk.fn._redArg ||
+        irLookup.hasForbiddenCustomLowering `Prod.fst ||
+        !isEnvRegisteredMatcher env `cond.match_1 ||
+        isEnvRegisteredMatcher env `Prod.fst then
+      throw (IO.userError
+        "runtime resource: CostedIR csimp/suffix/matcher self-check failed")
+    let loadedAuditedCosted := st.auditedCostedDecls.foldl (init := {}) fun acc d m =>
+      if modInEnv m then acc.insert d m else acc
+    let irSummary ← IO.ofExcept (verifyCostedReportIR irLookup report
+      (extraAuditedCosted := loadedAuditedCosted))
     st := {
       st with
       entryModulesAudited := st.entryModulesAudited + 1
@@ -317,12 +326,19 @@ public def auditLoadedWith (env : Environment) (loadModules entryModules : Array
     buildEnvCostedIRLookup env admittedSet st.cIndexes st.cStaticConsts st.modDecls
   if sharedIRLookup.isInlineCompiledPrimitive `Thunk.fn ||
       !sharedIRLookup.hasForbiddenCustomLowering `Thunk.fn ||
-      sharedIRLookup.hasForbiddenCustomLowering `Prod.fst then
-    throw (IO.userError "runtime resource: CostedIR csimp self-check failed for Thunk.fn")
+      !sharedIRLookup.hasForbiddenCustomLowering `Thunk.fn._boxed ||
+      !sharedIRLookup.hasForbiddenCustomLowering `Thunk.fn._redArg ||
+      sharedIRLookup.hasForbiddenCustomLowering `Prod.fst ||
+      !isEnvRegisteredMatcher env `cond.match_1 ||
+      isEnvRegisteredMatcher env `Prod.fst then
+    throw (IO.userError
+      "runtime resource: CostedIR csimp/suffix/matcher self-check failed")
   let sharedIRSummary ← IO.ofExcept (verifyCostedReportIR sharedIRLookup sharedCosted)
+  let sharedAuditedCosted := collectAuditedCostedDecls sharedCosted {}
   st := {
     st with
     costedChecked := st.costedChecked + sharedCosted.totalAuditedDecls
+    auditedCostedDecls := sharedAuditedCosted
     costedIRSummary := CostedIRSummary.merge st.costedIRSummary sharedIRSummary
   }
   if codecRoots.isEmpty then

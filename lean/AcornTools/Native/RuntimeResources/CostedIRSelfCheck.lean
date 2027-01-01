@@ -41,16 +41,22 @@ open Lean Lean.IR
     (parentAux : List Name := [])
     (erasedThmAux : List Name := [])
     (forbiddenCustom : List Name := [])
-    (ctorIdxImpls : List (Name × Name) := []) : CostedIRLookup where
+    (ctorIdxImpls : List (Name × Name) := [])
+    (costedCombinators : List Name := []) : CostedIRLookup where
   findIRDecl := fun fn => (decls.find? fun (k, _) => AcornArtifacts.nameEq k fn).map Prod.snd
   isIntraClosure := fun fn => intra.any (AcornArtifacts.nameEq · fn)
   isAllowedExternalIR := isAllowedO1ExternalIRCore
   isInlineCompiledPrimitive := fun fn => inlinePrims.any (AcornArtifacts.nameEq · fn)
   isErasedTheoremAux := fun fn => erasedThmAux.any (AcornArtifacts.nameEq · fn)
   isParentKernelAux := fun fn => parentAux.any (AcornArtifacts.nameEq · fn)
-  hasForbiddenCustomLowering := fun fn => forbiddenCustom.any (AcornArtifacts.nameEq · fn)
+  hasForbiddenCustomLowering := fun fn =>
+    (irNameAttrCandidates fn).any fun cand => forbiddenCustom.any (AcornArtifacts.nameEq · cand)
   verifiedCtorIdxImpl? := fun fn =>
-    (ctorIdxImpls.find? fun (k, _) => AcornArtifacts.nameEq k fn).map Prod.snd
+    (irNameAttrCandidates fn).findSome? fun cand =>
+      (ctorIdxImpls.find? fun (k, _) => AcornArtifacts.nameEq k cand).map Prod.snd
+  isCostedCombinator := fun fn => costedCombinators.any (AcornArtifacts.nameEq · fn)
+  declOwnerMod? := fun fn =>
+    (modDecls.find? fun (_, ds) => ds.toList.any fun d => AcornArtifacts.nameEq (irDeclName d) fn).map Prod.fst
   moduleDecls := fun mod => (modDecls.find? fun (k, _) => AcornArtifacts.nameEq k mod).map Prod.snd
   verifyDeclC := verifyC
 
@@ -398,9 +404,13 @@ public theorem selfCheck_costedIR_external_allowlist_and_parent_aux :
       declName := `Acorn.V2.Agent.stepPlannerNoPrevCosted,
       returnsCosted := true, opHelpers := #[`Acorn.V2.Agent.v2OptionPolicyWithFallback]
     }
-    let eErasedThm : CostedDeclAudit := {
+    let eErasedThmCosted : CostedDeclAudit := {
       mod := `Acorn.Or2, bucket := .primitivesExec, declName := `Acorn.Or2.proofThm._f,
       returnsCosted := true, opHelpers := #[`Acorn.Or2.cyclicOp]
+    }
+    let eErasedThmNonCosted : CostedDeclAudit := {
+      mod := `Acorn.Or2, bucket := .primitivesExec, declName := `Acorn.Or2.proofThm._f,
+      returnsCosted := false, opHelpers := #[`Acorn.Or2.cyclicOp]
     }
     let bZeroObj : CodecBudgetSpec := ⟨64, 0, 256, 10, 10, 10⟩
     isAllowedO1ExternalIRCore `Init.UnknownExternalOp = false ∧
@@ -424,7 +434,8 @@ public theorem selfCheck_costedIR_external_allowlist_and_parent_aux :
     (match verifyCostedDeclIR lu (mkRecAux `Acorn.Or2.allocOp) with
      | .ok s => s.costedDeclsVerified == 0 && s.opHelpersVerified == 1 && s.maxOpHeapObjects == 1
      | .error _ => false) = true ∧
-    (match verifyCostedDeclIR lu eErasedThm with
+    (verifyCostedDeclIR lu eErasedThmCosted).isOk = false ∧
+    (match verifyCostedDeclIR lu eErasedThmNonCosted with
      | .ok s => s.costedDeclsVerified == 0 && s.opHelpersVerified == 0
      | .error _ => false) = true := by
   decide
@@ -848,6 +859,216 @@ public theorem selfCheck_costedIR_custom_lowering_and_ctorIdx_impl :
     isVerifiedCompilerCtorIdxBody `Acorn.Or3.Box [`u] 1 badTagFnVal = false ∧
     isVerifiedCompilerCtorIdxBody `Acorn.Or3.Box [`u] 1 badIndVal = false ∧
     isVerifiedCompilerCtorIdxBody `Acorn.Or3.Box [`u] 1 badVarVal = false := by
+  decide
+
+public theorem selfCheck_costedIR_r2_soundness_closures :
+    let dFast := mkFDecl `Acorn.Or3.fastOp mkConstRetBody
+    let dSlowCyclic := mkFDecl `Acorn.Or3.slowCyclic
+      (.vdecl (mkVar 1) .object (.fap `Acorn.Or3.slowCyclic #[.var (mkVar 0)])
+        (.ret (.var (mkVar 1))))
+    let dSlowCyclicBoxed := mkFDecl `Acorn.Or3.slowCyclic._boxed
+      (.vdecl (mkVar 1) .object (.fap `Acorn.Or3.slowCyclic #[.var (mkVar 0)])
+        (.ret (.var (mkVar 1))))
+    let dSlowExtern := mkFDecl `Acorn.Or3.slowExtern
+      (.vdecl (mkVar 1) .object (.fap `Array.toList #[.var (mkVar 0)])
+        (.ret (.var (mkVar 1))))
+    let dSlowAlloc := mkFDecl `Acorn.Or3.slowAlloc (mkHeapCtorBody 2)
+    let dRecCosted := mkFDecl `Acorn.Or3.otherRecCosted
+      (.vdecl (mkVar 1) .object (.fap `Acorn.Or3.otherRecCosted #[.var (mkVar 0)])
+        (.ret (.var (mkVar 1))))
+    let dCostedCombinator := mkFDecl `Acorn.CostedWith.foldl._redArg
+      (.vdecl (mkVar 1) .object (.fap `Acorn.CostedWith.foldl._redArg #[.var (mkVar 0)])
+        (.ret (.var (mkVar 1))))
+    let dStepCallsSlowCyclic := mkFDecl `Acorn.Or3.stepSlowCyclic
+      (.vdecl (mkVar 1) .object (.fap `Acorn.Or3.slowCyclic #[.var (mkVar 0)])
+        (.ret (.var (mkVar 1))))
+    let dStepCallsSlowExtern := mkFDecl `Acorn.Or3.stepSlowExtern
+      (.vdecl (mkVar 1) .object (.fap `Acorn.Or3.slowExtern #[.var (mkVar 0)])
+        (.ret (.var (mkVar 1))))
+    let dStepPapSlowCyclic := mkFDecl `Acorn.Or3.stepPapSlowCyclic
+      (.vdecl (mkVar 1) .object (.pap `Acorn.Or3.slowCyclic._boxed #[.var (mkVar 0)])
+        (.ret (.var (mkVar 1))))
+    let dStepCallsSlowAlloc := mkFDecl `Acorn.Or3.stepSlowAlloc
+      (.vdecl (mkVar 1) .object (.fap `Acorn.Or3.slowAlloc #[.var (mkVar 0)])
+        (.ret (.var (mkVar 1))))
+    let dStepCallsRecCosted := mkFDecl `Acorn.Or3.stepCallsRecCosted
+      (.vdecl (mkVar 1) .object (.fap `Acorn.Or3.otherRecCosted #[.var (mkVar 0)])
+        (.ret (.var (mkVar 1))))
+    let dStepCallsCombinator := mkFDecl `Acorn.Or3.stepCallsCombinator
+      (.vdecl (mkVar 1) .object (.fap `Acorn.CostedWith.foldl._redArg #[.var (mkVar 0)])
+        (.ret (.var (mkVar 1))))
+    let slowPolySpecName : Name :=
+      nameOfSegs [.str "Acorn", .str "Or3", .str "slowPoly", .str "_at_",
+        .str "Acorn", .str "Or3", .str "stepSlowPoly", .str "spec_0"]
+    let dSlowPolySpec := mkFDecl slowPolySpecName
+      (.vdecl (mkVar 1) .object (.fap slowPolySpecName #[.var (mkVar 0)])
+        (.ret (.var (mkVar 1))))
+    let dStepSlowPoly := mkFDecl `Acorn.Or3.stepSlowPoly
+      (.vdecl (mkVar 1) .object (.fap slowPolySpecName #[.var (mkVar 0)])
+        (.ret (.var (mkVar 1))))
+    let dFooBoxed := mkFDecl `Acorn.Or3.custFoo._boxed mkConstRetBody
+    let dFooRedArg := mkFDecl `Acorn.Or3.custFoo._redArg mkConstRetBody
+    let dStepPapFooBoxed := mkFDecl `Acorn.Or3.stepPapFooBoxed
+      (.vdecl (mkVar 1) .object (.pap `Acorn.Or3.custFoo._boxed #[.var (mkVar 0)])
+        (.ret (.var (mkVar 1))))
+    let dStepFapFooRedArg := mkFDecl `Acorn.Or3.stepFapFooRedArg
+      (.vdecl (mkVar 1) .object (.fap `Acorn.Or3.custFoo._redArg #[.var (mkVar 0)])
+        (.ret (.var (mkVar 1))))
+    let dCtorIdxBoxed := mkFDecl `Acorn.Or3.MyEnum.ctorIdx._boxed mkConstRetBody
+    let dStepPapCtorIdxBoxed := mkFDecl `Acorn.Or3.stepPapCtorIdxBoxed
+      (.vdecl (mkVar 1) .object (.pap `Acorn.Or3.MyEnum.ctorIdx._boxed #[.var (mkVar 0)])
+        (.ret (.var (mkVar 1))))
+    let lhsSpecName : Name :=
+      nameOfSegs [.str "Acorn", .str "Or3", .str "polyCosted", .str "_at_",
+        .str "Acorn", .str "Or3", .str "nonCostedRun", .str "spec_0"]
+    let lhsSpecSuffixedName : Name :=
+      nameOfSegs [.str "Acorn", .str "Or3", .str "polyCosted", .str "_redArg", .str "_at_",
+        .str "Acorn", .str "Or3", .str "nonCostedRun", .str "spec_0", .str "_boxed"]
+    let nestedAtName : Name :=
+      nameOfSegs [.str "Acorn", .str "Or3", .str "helper", .str "_at_",
+        .str "Acorn", .str "Or3", .str "polyCosted", .str "_at_",
+        .str "Acorn", .str "Or3", .str "nonCostedRun", .str "spec_0", .str "spec_1"]
+    let nestedAtLamName : Name :=
+      nameOfSegs [.str "Acorn", .str "Or3", .str "helper", .str "_at_",
+        .str "Acorn", .str "Or3", .str "polyCosted", .str "_lam_0", .str "_at_",
+        .str "Acorn", .str "Or3", .str "nonCostedRun", .str "spec_0", .str "spec_1", .str "_redArg"]
+    let subSiblingSpecName : Name :=
+      nameOfSegs [.str "Acorn", .str "Or3", .str "polyCosted", .str "sub", .str "_at_",
+        .str "Acorn", .str "Or3", .str "nonCostedRun", .str "spec_0"]
+    let noSpecAtName : Name :=
+      nameOfSegs [.str "Acorn", .str "Or3", .str "polyCosted", .str "_at_",
+        .str "Acorn", .str "Or3", .str "nonCostedRun"]
+    let custSpecLhsName : Name :=
+      nameOfSegs [.str "Acorn", .str "Or3", .str "custFoo", .str "_at_",
+        .str "Acorn", .str "Or3", .str "nonCostedRun", .str "spec_0"]
+    let specCacheReusedName : Name :=
+      nameOfSegs [.str "Acorn", .str "Or3", .str "callee", .str "_at_",
+        .str "Acorn", .str "Or3", .str "nonCostedWarm", .str "spec_0"]
+    let dPolyCosted := mkFDecl `Acorn.Or3.polyCosted mkConstRetBody
+    let dBadLhsSpec := mkFDecl lhsSpecName
+      (.vdecl (mkVar 1) .object (.fap `ByteArray.data #[.var (mkVar 0)])
+        (.ret (.var (mkVar 1))))
+    let dBadNestedAt := mkFDecl nestedAtName
+      (.vdecl (mkVar 1) .object (.fap `ByteArray.data #[.var (mkVar 0)])
+        (.ret (.var (mkVar 1))))
+    let dBadSpecCacheReused := mkFDecl specCacheReusedName
+      (.vdecl (mkVar 1) .object (.fap `Array.toList #[.var (mkVar 0)])
+        (.ret (.var (mkVar 1))))
+    let dStepUsesSpecCache := mkFDecl `Acorn.Or3.stepUsesSpecCache
+      (.vdecl (mkVar 1) .object (.fap specCacheReusedName #[.var (mkVar 0)])
+        (.ret (.var (mkVar 1))))
+    let dInlineBadLam := mkFDecl `Acorn.Or3.inlineCosted._lam_0
+      (.vdecl (mkVar 1) .object (.fap `ByteArray.data #[.var (mkVar 0)])
+        (.ret (.var (mkVar 1))))
+    let dParentAuxBadLam := mkFDecl `Acorn.Or3.recParent._f._lam_0
+      (.vdecl (mkVar 1) .object (.fap `ByteArray.data #[.var (mkVar 0)])
+        (.ret (.var (mkVar 1))))
+    let decls := [
+      (`Acorn.Or3.fastOp, dFast),
+      (`Acorn.Or3.slowCyclic, dSlowCyclic),
+      (`Acorn.Or3.slowCyclic._boxed, dSlowCyclicBoxed),
+      (`Acorn.Or3.slowExtern, dSlowExtern),
+      (`Acorn.Or3.slowAlloc, dSlowAlloc),
+      (`Acorn.Or3.otherRecCosted, dRecCosted),
+      (`Acorn.CostedWith.foldl._redArg, dCostedCombinator),
+      (`Acorn.Or3.stepSlowCyclic, dStepCallsSlowCyclic),
+      (`Acorn.Or3.stepSlowExtern, dStepCallsSlowExtern),
+      (`Acorn.Or3.stepPapSlowCyclic, dStepPapSlowCyclic),
+      (`Acorn.Or3.stepSlowAlloc, dStepCallsSlowAlloc),
+      (`Acorn.Or3.stepCallsRecCosted, dStepCallsRecCosted),
+      (`Acorn.Or3.stepCallsCombinator, dStepCallsCombinator),
+      (slowPolySpecName, dSlowPolySpec),
+      (`Acorn.Or3.stepSlowPoly, dStepSlowPoly),
+      (`Acorn.Or3.custFoo._boxed, dFooBoxed),
+      (`Acorn.Or3.custFoo._redArg, dFooRedArg),
+      (`Acorn.Or3.stepPapFooBoxed, dStepPapFooBoxed),
+      (`Acorn.Or3.stepFapFooRedArg, dStepFapFooRedArg),
+      (`Acorn.Or3.MyEnum.ctorIdx._boxed, dCtorIdxBoxed),
+      (`Acorn.Or3.stepPapCtorIdxBoxed, dStepPapCtorIdxBoxed),
+      (`Acorn.Or3.polyCosted, dPolyCosted),
+      (lhsSpecName, dBadLhsSpec),
+      (nestedAtName, dBadNestedAt),
+      (specCacheReusedName, dBadSpecCacheReused),
+      (`Acorn.Or3.stepUsesSpecCache, dStepUsesSpecCache),
+      (`Acorn.Or3.inlineCosted._lam_0, dInlineBadLam),
+      (`Acorn.Or3.recParent._f._lam_0, dParentAuxBadLam)
+    ]
+    let intra := decls.map Prod.fst
+    let luBase := mkLookup decls intra
+      [(`Acorn.Or3, #[dFast, dSlowCyclic, dSlowCyclicBoxed, dSlowExtern, dSlowAlloc,
+        dRecCosted, dStepCallsSlowCyclic, dStepCallsSlowExtern, dStepPapSlowCyclic,
+        dStepCallsSlowAlloc, dStepCallsRecCosted, dStepCallsCombinator, dSlowPolySpec,
+        dStepSlowPoly, dFooBoxed, dFooRedArg, dStepPapFooBoxed, dStepFapFooRedArg,
+        dCtorIdxBoxed, dStepPapCtorIdxBoxed, dBadSpecCacheReused, dStepUsesSpecCache]),
+       (`AcornContracts.Cost, #[dCostedCombinator])]
+      (fun n _ => .ok (.fnVerified (formatName n)))
+      [`Acorn.Or3.inlineCosted]
+      [`Acorn.Or3.recParent._f]
+      [`Acorn.Or3.fakeThm._f]
+      [`Acorn.Or3.custFoo]
+      [(`Acorn.Or3.MyEnum.ctorIdx, `Acorn.Or3.MyEnum.ctorIdx._impl)]
+      [`Acorn.CostedWith.foldl._redArg]
+    let luBadLhsSpec := mkLookup decls intra
+      [(`Acorn.Or3, #[dPolyCosted, dBadLhsSpec])]
+    let luBadNestedAt := mkLookup decls intra
+      [(`Acorn.Or3, #[dPolyCosted, dBadNestedAt])]
+    let luInlineBadLam := mkLookup decls intra
+      [(`Acorn.Or3, #[dInlineBadLam])]
+      (fun n _ => .ok (.fnVerified (formatName n)))
+      [`Acorn.Or3.inlineCosted]
+    let luParentAuxBadLam := mkLookup decls intra
+      [(`Acorn.Or3, #[dParentAuxBadLam])]
+      (fun n _ => .ok (.fnVerified (formatName n)))
+      []
+      [`Acorn.Or3.recParent._f]
+    let luInlineMissingMod := mkLookup decls intra []
+      (fun n _ => .ok (.fnVerified (formatName n)))
+      [`Acorn.Or3.inlineCosted]
+    let mkStep (n : Name) (helpers : Array Name := #[`Acorn.Or3.fastOp])
+        (combCalls : Nat := 0) : CostedDeclAudit := {
+      mod := `Acorn.Or3, bucket := .primitivesExec, declName := n,
+      returnsCosted := true, opHelpers := helpers, counts := { combinatorCalls := combCalls }
+    }
+    let auditedWithRec : Std.TreeMap Name Name nameCmp :=
+      ({} : Std.TreeMap Name Name nameCmp).insert `Acorn.Or3.otherRecCosted `Acorn.Or3
+    let bZeroObj : CodecBudgetSpec := ⟨64, 0, 256, 10, 10, 10⟩
+    (verifyCostedDeclIR luBase (mkStep `Acorn.Or3.stepSlowCyclic)).isOk = false ∧
+    (verifyCostedDeclIR luBase (mkStep `Acorn.Or3.stepSlowExtern)).isOk = false ∧
+    (verifyCostedDeclIR luBase (mkStep `Acorn.Or3.stepPapSlowCyclic)).isOk = false ∧
+    (verifyCostedDeclIR luBase (mkStep `Acorn.Or3.stepSlowAlloc) (fun _ => bZeroObj)).isOk = false ∧
+    (verifyCostedDeclIR luBase (mkStep `Acorn.Or3.stepSlowAlloc)).isOk = true ∧
+    (verifyCostedDeclIR luBase (mkStep `Acorn.Or3.stepSlowPoly #[] 1)).isOk = false ∧
+    (verifyCostedDeclIR luBase (mkStep `Acorn.Or3.stepCallsRecCosted #[]) opHelperBudgetFor 64
+      {}).isOk = false ∧
+    (verifyCostedDeclIR luBase (mkStep `Acorn.Or3.stepCallsRecCosted #[]) opHelperBudgetFor 64
+      auditedWithRec).isOk = true ∧
+    (verifyCostedDeclIR luBase (mkStep `Acorn.Or3.stepCallsCombinator #[])).isOk = true ∧
+    luBase.hasForbiddenCustomLowering `Acorn.Or3.custFoo._boxed = true ∧
+    luBase.hasForbiddenCustomLowering `Acorn.Or3.custFoo._redArg = true ∧
+    luBase.hasForbiddenCustomLowering `Acorn.Or3.custFoo._lam_0 = true ∧
+    luBase.hasForbiddenCustomLowering custSpecLhsName = true ∧
+    (luBase.verifiedCtorIdxImpl? `Acorn.Or3.MyEnum.ctorIdx._boxed).isSome = true ∧
+    (verifyCostedDeclIR luBase (mkStep `Acorn.Or3.stepPapFooBoxed #[])).isOk = false ∧
+    (verifyCostedDeclIR luBase (mkStep `Acorn.Or3.stepFapFooRedArg #[])).isOk = false ∧
+    (verifyCostedDeclIR luBase (mkStep `Acorn.Or3.stepPapCtorIdxBoxed #[])).isOk = false ∧
+    (extractOpFnAux luBase (fun _ => none) (fun _ _ => false) 16 [] []
+      `Acorn.Or3.custFoo._boxed).isOk = false ∧
+    (extractOpFnAux luBase (fun _ => none) (fun _ _ => false) 16 [] []
+      `Acorn.Or3.custFoo._redArg).isOk = false ∧
+    isCompiledVariantOf `Acorn.Or3.polyCosted lhsSpecName = true ∧
+    isCompiledVariantOf `Acorn.Or3.polyCosted lhsSpecSuffixedName = true ∧
+    isCompiledVariantOf `Acorn.Or3.polyCosted nestedAtName = true ∧
+    isCompiledVariantOf `Acorn.Or3.polyCosted nestedAtLamName = true ∧
+    isCompiledVariantOf `Acorn.Or3.polyCosted subSiblingSpecName = false ∧
+    isCompiledVariantOf `Acorn.Or3.polyCosted noSpecAtName = false ∧
+    (verifyCostedDeclIR luBadLhsSpec (mkStep `Acorn.Or3.polyCosted #[])).isOk = false ∧
+    (verifyCostedDeclIR luBadNestedAt (mkStep `Acorn.Or3.polyCosted #[])).isOk = false ∧
+    (verifyCostedDeclIR luBase (mkStep `Acorn.Or3.stepUsesSpecCache #[])).isOk = false ∧
+    (verifyCostedDeclIR luInlineBadLam (mkStep `Acorn.Or3.inlineCosted #[])).isOk = false ∧
+    (verifyCostedDeclIR luParentAuxBadLam (mkStep `Acorn.Or3.recParent._f #[])).isOk = false ∧
+    (verifyCostedDeclIR luInlineMissingMod (mkStep `Acorn.Or3.inlineCosted #[])).isOk = false ∧
+    (verifyCostedDeclIR luBase (mkStep `Acorn.Or3.fakeThm._f #[`Acorn.Or3.slowCyclic])).isOk =
+      false := by
   decide
 
 end AcornNativeRuntimeResources
