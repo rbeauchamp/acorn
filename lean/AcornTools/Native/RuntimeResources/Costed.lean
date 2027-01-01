@@ -161,10 +161,12 @@ private def lookupCasesOnInfoUncached (env : Environment) (n : Name) : Option (N
 
 private def lookupOpHelperUncached (ctx : WorkerCtx) (isRecElim : Bool) (n : Name)
     (us : List Level) : Option Lean.Expr :=
+  let hasCSimp := hasCSimpReplacementWith ctx.importedCSimp ctx.env
   match ctx.env.constants.map₁.findConstModIdxCached? n with
   | some modIdx =>
     if ctx.execModIdxMask[modIdx]?.getD false &&
-        !Lean.isCasesOnRecursor ctx.env n && !Lean.isNoConfusion ctx.env n && !isRecElim then
+        !Lean.isCasesOnRecursor ctx.env n && !Lean.isNoConfusion ctx.env n && !isRecElim &&
+        !hasForbiddenIntraClosureLoweringWith hasCSimp ctx.env n then
       match ctx.env.find? n with
       | some (.defnInfo di) => some (substLevelParams di.levelParams us di.value)
       | some (.opaqueInfo oi) => some (substLevelParams oi.levelParams us oi.value)

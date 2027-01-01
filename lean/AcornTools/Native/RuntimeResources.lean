@@ -234,7 +234,9 @@ private def auditOneModuleInEnv (env : Environment) (admittedSet : NameSet)
     let entryModDecls := (st.modDecls.filter fun m _ => modInEnv m).insert mod decls
     let irLookup :=
       buildEnvCostedIRLookup env admittedSet entryCIndexes entryCStaticConsts entryModDecls
-    if irLookup.isInlineCompiledPrimitive `Thunk.fn then
+    if irLookup.isInlineCompiledPrimitive `Thunk.fn ||
+        !irLookup.hasForbiddenCustomLowering `Thunk.fn ||
+        irLookup.hasForbiddenCustomLowering `Prod.fst then
       throw (IO.userError "runtime resource: CostedIR csimp self-check failed for Thunk.fn")
     let irSummary ← IO.ofExcept (verifyCostedReportIR irLookup report)
     st := {
@@ -313,7 +315,9 @@ public def auditLoadedWith (env : Environment) (loadModules entryModules : Array
     | .error err => throw err
   let sharedIRLookup :=
     buildEnvCostedIRLookup env admittedSet st.cIndexes st.cStaticConsts st.modDecls
-  if sharedIRLookup.isInlineCompiledPrimitive `Thunk.fn then
+  if sharedIRLookup.isInlineCompiledPrimitive `Thunk.fn ||
+      !sharedIRLookup.hasForbiddenCustomLowering `Thunk.fn ||
+      sharedIRLookup.hasForbiddenCustomLowering `Prod.fst then
     throw (IO.userError "runtime resource: CostedIR csimp self-check failed for Thunk.fn")
   let sharedIRSummary ← IO.ofExcept (verifyCostedReportIR sharedIRLookup sharedCosted)
   st := {

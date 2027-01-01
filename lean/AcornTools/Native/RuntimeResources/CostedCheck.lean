@@ -779,6 +779,210 @@ def forallReturnType : Lean.Expr → Lean.Expr
   | .forallE _ _ body _ => forallReturnType body
   | other => other
 
+def isInitGetObjTagNat (hasCSimp : Name → Bool) (env : Environment) : Bool :=
+  !hasCSimp `getObjTagNat &&
+  (Lean.Compiler.getImplementedBy? env `getObjTagNat).isNone &&
+  match env.constants.map₁.findConstModIdxCached? `getObjTagNat with
+  | some idx =>
+    match env.header.moduleNames[idx]? with
+    | some mod => (`Init).isPrefixOf mod
+    | none => false
+  | none => false
+
+def isVerifiedCtorIdxTypeApp (ind : Name) (levelParams : List Name)
+    (numArgs : Nat) (tyArg : Lean.Expr) : Bool :=
+  let (head, args) := appHeadAndArgs tyArg
+  match stripMData head with
+  | .const c us =>
+    AcornArtifacts.nameEq c ind &&
+    us.length == levelParams.length &&
+    (us.zip levelParams).all (fun (u, p) =>
+      match u with
+      | .param p' => AcornArtifacts.nameEq p' p
+      | _ => false) &&
+    args.length == numArgs &&
+    (args.zipIdx).all (fun (a, i) =>
+      match stripMData a with
+      | .bvar j => j == numArgs - i
+      | _ => false)
+  | _ => false
+
+def isVerifiedCompilerCtorIdxBody (ind : Name) (levelParams : List Name)
+    (numArgs : Nat) (val : Lean.Expr) : Bool :=
+  match peelLeadingLams (numArgs + 1) val with
+  | some body =>
+    match stripMData body with
+    | .app (.app (.const tagFn [_]) tyArg) (.bvar 0) =>
+      AcornArtifacts.nameEq tagFn `getObjTagNat &&
+      isVerifiedCtorIdxTypeApp ind levelParams numArgs tyArg
+    | _ => false
+  | none => false
+
+def verifiedCompilerCtorIdxImpl? (hasCSimp : Name → Bool) (env : Environment)
+    (fn : Name) : Option Name :=
+  if isPrivateName fn then
+    none
+  else
+    match fn with
+    | .str ind seg =>
+      if seg != "ctorIdx" then
+        none
+      else if isCostedTypeName ind || isForbiddenEliminatorOwnerWith hasCSimp env ind then
+        none
+      else if (Lean.getExternAttrData? env fn).isSome || hasCSimp fn then
+        none
+      else
+        let implName := Name.str fn "_impl"
+        match Lean.Compiler.getImplementedBy? env fn with
+        | some impl =>
+          if !AcornArtifacts.nameEq impl implName ||
+              hasCustomCompilerLoweringWith hasCSimp env implName ||
+              !isInitGetObjTagNat hasCSimp env then
+            none
+          else
+            match env.constants.map₁.findConstModIdxCached? ind,
+                env.constants.map₁.findConstModIdxCached? fn,
+                env.constants.map₁.findConstModIdxCached? implName with
+            | some iIdx, some fIdx, some imIdx =>
+              if iIdx != fIdx || fIdx != imIdx then
+                none
+              else
+                match env.find? ind, env.find? fn, env.find? implName with
+                | some (.inductInfo iv), some (.defnInfo dDef), some (.defnInfo dImpl) =>
+                  let n := iv.numParams + iv.numIndices
+                  if !iv.isUnsafe && iv.numCtors != 1 &&
+                      dDef.safety == .safe && dDef.levelParams == iv.levelParams &&
+                      dImpl.safety == .unsafe && dImpl.levelParams == dDef.levelParams &&
+                      dImpl.type == dDef.type &&
+                      forallLeadArity dImpl.type == n + 1 &&
+                      stripMData (forallReturnType dImpl.type) == .const `Nat [] &&
+                      isVerifiedCompilerCtorIdxBody ind iv.levelParams n dImpl.value then
+                    some implName
+                  else
+                    none
+                | _, _, _ => none
+            | _, _, _ => none
+        | none => none
+    | _ => none
+
+def hasForbiddenIntraClosureLoweringWith (hasCSimp : Name → Bool) (env : Environment)
+    (fn : Name) : Bool :=
+  hasCustomCompilerLoweringWith hasCSimp env fn &&
+  (verifiedCompilerCtorIdxImpl? hasCSimp env fn).isNone
+
+theorem verifiedCompilerCtorIdxImpl_rejects_other_suffix
+    (hasCSimp : Name → Bool) (env : Environment) (p : Name) (seg : String)
+    (hNe : seg ≠ "ctorIdx") :
+    verifiedCompilerCtorIdxImpl? hasCSimp env (.str p seg) = none := by
+  unfold verifiedCompilerCtorIdxImpl?
+  split
+  · rfl
+  · simp [hNe]
+
+theorem verifiedCompilerCtorIdxImpl_rejects_chained_lowering
+    (hasCSimp : Name → Bool) (env : Environment) (fn : Name)
+    (hChain : hasCustomCompilerLoweringWith hasCSimp env (.str fn "_impl") = true) :
+    verifiedCompilerCtorIdxImpl? hasCSimp env fn = none := by
+  unfold verifiedCompilerCtorIdxImpl?
+  split
+  · rfl
+  · cases fn with
+    | anonymous => rfl
+    | num _ _ => rfl
+    | str ind seg =>
+      dsimp only
+      split
+      · rfl
+      · split
+        · rfl
+        · split
+          · rfl
+          · cases Lean.Compiler.getImplementedBy? env (.str ind seg) with
+            | none => rfl
+            | some impl => simp [hChain]
+
+theorem verifiedCompilerCtorIdxImpl_rejects_csimp
+    (hasCSimp : Name → Bool) (env : Environment) (fn : Name)
+    (hCSimp : hasCSimp fn = true) :
+    verifiedCompilerCtorIdxImpl? hasCSimp env fn = none := by
+  unfold verifiedCompilerCtorIdxImpl?
+  split
+  · rfl
+  · cases fn with
+    | anonymous => rfl
+    | num _ _ => rfl
+    | str ind seg =>
+      dsimp only
+      split
+      · rfl
+      · split
+        · rfl
+        · simp [hCSimp]
+
+theorem verifiedCompilerCtorIdxImpl_rejects_extern
+    (hasCSimp : Name → Bool) (env : Environment) (fn : Name)
+    (hExt : (Lean.getExternAttrData? env fn).isSome = true) :
+    verifiedCompilerCtorIdxImpl? hasCSimp env fn = none := by
+  unfold verifiedCompilerCtorIdxImpl?
+  split
+  · rfl
+  · cases fn with
+    | anonymous => rfl
+    | num _ _ => rfl
+    | str ind seg =>
+      dsimp only
+      split
+      · rfl
+      · split
+        · rfl
+        · simp [hExt]
+
+theorem verifiedCompilerCtorIdxImpl_rejects_non_impl_target
+    (hasCSimp : Name → Bool) (env : Environment) (fn impl : Name)
+    (hImpl : Lean.Compiler.getImplementedBy? env fn = some impl)
+    (hNe : AcornArtifacts.nameEq impl (.str fn "_impl") = false) :
+    verifiedCompilerCtorIdxImpl? hasCSimp env fn = none := by
+  unfold verifiedCompilerCtorIdxImpl?
+  split
+  · rfl
+  · cases fn with
+    | anonymous => rfl
+    | num _ _ => rfl
+    | str ind seg =>
+      dsimp only
+      split
+      · rfl
+      · split
+        · rfl
+        · split
+          · rfl
+          · simp [hImpl, hNe]
+
+theorem hasForbiddenIntraClosureLoweringWith_of_csimp
+    (hasCSimp : Name → Bool) (env : Environment) (fn : Name)
+    (hCSimp : hasCSimp fn = true) :
+    hasForbiddenIntraClosureLoweringWith hasCSimp env fn = true := by
+  unfold hasForbiddenIntraClosureLoweringWith
+  rw [verifiedCompilerCtorIdxImpl_rejects_csimp hasCSimp env fn hCSimp]
+  simp [hasCustomCompilerLoweringWith, hCSimp]
+
+theorem hasForbiddenIntraClosureLoweringWith_of_extern
+    (hasCSimp : Name → Bool) (env : Environment) (fn : Name)
+    (hExt : (Lean.getExternAttrData? env fn).isSome = true) :
+    hasForbiddenIntraClosureLoweringWith hasCSimp env fn = true := by
+  unfold hasForbiddenIntraClosureLoweringWith
+  rw [verifiedCompilerCtorIdxImpl_rejects_extern hasCSimp env fn hExt]
+  simp [hasCustomCompilerLoweringWith, hExt]
+
+theorem hasForbiddenIntraClosureLoweringWith_of_non_ctorIdx_impl
+    (hasCSimp : Name → Bool) (env : Environment) (p : Name) (seg : String)
+    (hNe : seg ≠ "ctorIdx")
+    (hImpl : (Lean.Compiler.getImplementedBy? env (.str p seg)).isSome = true) :
+    hasForbiddenIntraClosureLoweringWith hasCSimp env (.str p seg) = true := by
+  unfold hasForbiddenIntraClosureLoweringWith
+  rw [verifiedCompilerCtorIdxImpl_rejects_other_suffix hasCSimp env p seg hNe]
+  simp [hasCustomCompilerLoweringWith, hImpl]
+
 def resolveArgRole (typeReturnsCostedFn : Lean.Expr → Bool)
     (roles : List ArgRole) (args : List Lean.Expr) (idx : Nat) : ArgRole :=
   match roles[idx]? with

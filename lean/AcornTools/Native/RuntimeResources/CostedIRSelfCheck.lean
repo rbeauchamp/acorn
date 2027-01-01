@@ -39,13 +39,18 @@ open Lean Lean.IR
     (verifyC : Name → Decl → Except String CVerifyStatus := fun n _ => .ok (.fnVerified (formatName n)))
     (inlinePrims : List Name := [])
     (parentAux : List Name := [])
-    (erasedThmAux : List Name := []) : CostedIRLookup where
+    (erasedThmAux : List Name := [])
+    (forbiddenCustom : List Name := [])
+    (ctorIdxImpls : List (Name × Name) := []) : CostedIRLookup where
   findIRDecl := fun fn => (decls.find? fun (k, _) => AcornArtifacts.nameEq k fn).map Prod.snd
   isIntraClosure := fun fn => intra.any (AcornArtifacts.nameEq · fn)
   isAllowedExternalIR := isAllowedO1ExternalIRCore
   isInlineCompiledPrimitive := fun fn => inlinePrims.any (AcornArtifacts.nameEq · fn)
   isErasedTheoremAux := fun fn => erasedThmAux.any (AcornArtifacts.nameEq · fn)
   isParentKernelAux := fun fn => parentAux.any (AcornArtifacts.nameEq · fn)
+  hasForbiddenCustomLowering := fun fn => forbiddenCustom.any (AcornArtifacts.nameEq · fn)
+  verifiedCtorIdxImpl? := fun fn =>
+    (ctorIdxImpls.find? fun (k, _) => AcornArtifacts.nameEq k fn).map Prod.snd
   moduleDecls := fun mod => (modDecls.find? fun (k, _) => AcornArtifacts.nameEq k mod).map Prod.snd
   verifyDeclC := verifyC
 
@@ -725,6 +730,124 @@ public theorem selfCheck_costedIR_unloaded_modDecls_and_csimp_entries :
     eqOptName (owCore1.get? `Entry.WorldCertificates.onlyW) none = true ∧
     AcornArtifacts.nameEq (csimpEntryFromDeclName (.global csimpEntry)) `Thunk.fn = true ∧
     AcornArtifacts.nameEq (csimpEntryFromDeclName (.scoped `Init csimpEntry)) `Thunk.fn = true := by
+  decide
+
+public theorem selfCheck_costedIR_custom_lowering_and_ctorIdx_impl :
+    let dClean := mkFDecl `Acorn.Or3.cleanCosted mkConstRetBody
+    let dCSimpHelper := mkFDecl `Acorn.Or3.csimpHelper mkConstRetBody
+    let dCallsCSimpFap := mkFDecl `Acorn.Or3.callsCSimpFap
+      (.vdecl (mkVar 1) .object (.fap `Acorn.Or3.csimpHelper #[.var (mkVar 0)])
+        (.ret (.var (mkVar 1))))
+    let dCallsCSimpPap := mkFDecl `Acorn.Or3.callsCSimpPap
+      (.vdecl (mkVar 1) .object (.pap `Acorn.Or3.csimpHelper #[.var (mkVar 0)])
+        (.ret (.var (mkVar 1))))
+    let dGoodCtorIdxImpl := mkFDecl `Acorn.Or3.MyEnum.ctorIdx._impl
+      (.vdecl (mkVar 1) .object (.fap `getObjTagNat #[.var (mkVar 0)])
+        (.ret (.var (mkVar 1))))
+    let dRecCtorIdxImpl := mkFDecl `Acorn.Or3.BadEnum.ctorIdx._impl
+      (.vdecl (mkVar 1) .object (.fap `Acorn.Or3.BadEnum.ctorIdx._impl #[.var (mkVar 0)])
+        (.ret (.var (mkVar 1))))
+    let dBadExtCtorIdxImpl := mkFDecl `Acorn.Or3.ExtEnum.ctorIdx._impl
+      (.vdecl (mkVar 1) .object (.fap `ByteArray.data #[.var (mkVar 0)])
+        (.ret (.var (mkVar 1))))
+    let dBadBothCtorIdx := mkFDecl `Acorn.Or3.BadBothEnum.ctorIdx mkConstRetBody
+    let dBadBothCtorIdxImpl := mkFDecl `Acorn.Or3.BadBothEnum.ctorIdx._impl
+      (.vdecl (mkVar 1) .object (.fap `Acorn.Or3.BadBothEnum.ctorIdx._impl #[.var (mkVar 0)])
+        (.ret (.var (mkVar 1))))
+    let decls := [
+      (`Acorn.Or3.cleanCosted, dClean),
+      (`Acorn.Or3.csimpHelper, dCSimpHelper),
+      (`Acorn.Or3.callsCSimpFap, dCallsCSimpFap),
+      (`Acorn.Or3.callsCSimpPap, dCallsCSimpPap),
+      (`Acorn.Or3.MyEnum.ctorIdx._impl, dGoodCtorIdxImpl),
+      (`Acorn.Or3.BadEnum.ctorIdx._impl, dRecCtorIdxImpl),
+      (`Acorn.Or3.ExtEnum.ctorIdx._impl, dBadExtCtorIdxImpl),
+      (`Acorn.Or3.BadBothEnum.ctorIdx, dBadBothCtorIdx),
+      (`Acorn.Or3.BadBothEnum.ctorIdx._impl, dBadBothCtorIdxImpl)
+    ]
+    let lu := mkLookup decls (decls.map Prod.fst)
+      [(`Acorn.Or3, #[dClean, dCallsCSimpFap, dCallsCSimpPap])]
+      (fun n _ => .ok (.fnVerified (formatName n)))
+      []
+      [`Acorn.Or3.badAux._f]
+      [`Acorn.Or3.badThm._f]
+      [`Acorn.Or3.csimpHelper, `Acorn.Or3.badAux._f, `Acorn.Or3.badThm._f,
+       `Acorn.Or3.MyEnum.toCtorIdx, `Acorn.Or3.MyEnum.noConfusionType]
+      [(`Acorn.Or3.MyEnum.ctorIdx, `Acorn.Or3.MyEnum.ctorIdx._impl),
+       (`Acorn.Or3.BadEnum.ctorIdx, `Acorn.Or3.BadEnum.ctorIdx._impl),
+       (`Acorn.Or3.ExtEnum.ctorIdx, `Acorn.Or3.ExtEnum.ctorIdx._impl),
+       (`Acorn.Or3.BadBothEnum.ctorIdx, `Acorn.Or3.BadBothEnum.ctorIdx._impl),
+       (`Acorn.Or3.InlinedEnum.ctorIdx, `Acorn.Or3.InlinedEnum.ctorIdx._impl)]
+    let luBadCImpl := mkLookup decls (decls.map Prod.fst)
+      [(`Acorn.Or3, #[dClean])]
+      (fun n _ =>
+        if AcornArtifacts.nameEq n `Acorn.Or3.MyEnum.ctorIdx._impl then .error "bad C"
+        else .ok (.fnVerified (formatName n)))
+      [] [] [] []
+      [(`Acorn.Or3.MyEnum.ctorIdx, `Acorn.Or3.MyEnum.ctorIdx._impl)]
+    let mkClean (h : Name) : CostedDeclAudit := {
+      mod := `Acorn.Or3, bucket := .primitivesExec, declName := `Acorn.Or3.cleanCosted,
+      returnsCosted := true, opHelpers := #[h]
+    }
+    let eDeclCSimp : CostedDeclAudit := {
+      mod := `Acorn.Or3, bucket := .primitivesExec, declName := `Acorn.Or3.csimpHelper,
+      returnsCosted := true, opHelpers := #[]
+    }
+    let eDeclBadThm : CostedDeclAudit := {
+      mod := `Acorn.Or3, bucket := .primitivesExec, declName := `Acorn.Or3.badThm._f,
+      returnsCosted := true, opHelpers := #[]
+    }
+    let eDeclFap : CostedDeclAudit := {
+      mod := `Acorn.Or3, bucket := .primitivesExec, declName := `Acorn.Or3.callsCSimpFap,
+      returnsCosted := true, opHelpers := #[]
+    }
+    let eDeclPap : CostedDeclAudit := {
+      mod := `Acorn.Or3, bucket := .primitivesExec, declName := `Acorn.Or3.callsCSimpPap,
+      returnsCosted := true, opHelpers := #[]
+    }
+    let u0 : Level := .param `u
+    let goodCtorIdxVal : Lean.Expr :=
+      .lam `α (.sort (.succ u0))
+        (.lam `x (.app (.const `Acorn.Or3.Box [u0]) (.bvar 0))
+          (.app (.app (.const `getObjTagNat [u0])
+            (.app (.const `Acorn.Or3.Box [u0]) (.bvar 1))) (.bvar 0)) .default) .default
+    let badTagFnVal : Lean.Expr :=
+      .lam `α (.sort (.succ u0))
+        (.lam `x (.app (.const `Acorn.Or3.Box [u0]) (.bvar 0))
+          (.app (.app (.const `Acorn.Or3.evilTag [u0])
+            (.app (.const `Acorn.Or3.Box [u0]) (.bvar 1))) (.bvar 0)) .default) .default
+    let badIndVal : Lean.Expr :=
+      .lam `α (.sort (.succ u0))
+        (.lam `x (.app (.const `Acorn.Or3.Box [u0]) (.bvar 0))
+          (.app (.app (.const `getObjTagNat [u0])
+            (.app (.const `Acorn.Or3.Other [u0]) (.bvar 1))) (.bvar 0)) .default) .default
+    let badVarVal : Lean.Expr :=
+      .lam `α (.sort (.succ u0))
+        (.lam `x (.app (.const `Acorn.Or3.Box [u0]) (.bvar 0))
+          (.app (.app (.const `getObjTagNat [u0])
+            (.app (.const `Acorn.Or3.Box [u0]) (.bvar 1))) (.bvar 1)) .default) .default
+    (verifyCostedDeclIR lu (mkClean `Acorn.Or3.csimpHelper)).isOk = false ∧
+    (verifyCostedDeclIR lu (mkClean `Acorn.Or3.badAux._f)).isOk = false ∧
+    (verifyCostedDeclIR lu (mkClean `Acorn.Or3.badThm._f)).isOk = false ∧
+    (verifyCostedDeclIR lu (mkClean `Acorn.Or3.MyEnum.toCtorIdx)).isOk = false ∧
+    (verifyCostedDeclIR lu (mkClean `Acorn.Or3.MyEnum.noConfusionType)).isOk = false ∧
+    (verifyCostedDeclIR lu eDeclCSimp).isOk = false ∧
+    (verifyCostedDeclIR lu eDeclBadThm).isOk = false ∧
+    (verifyCostedDeclIR lu eDeclFap).isOk = false ∧
+    (verifyCostedDeclIR lu eDeclPap).isOk = false ∧
+    (extractOpFnAux lu (fun _ => none) (fun _ _ => false) 16 [] [] `Acorn.Or3.csimpHelper).isOk = false ∧
+    (verifyCostedDeclIR lu (mkClean `Acorn.Or3.MyEnum.ctorIdx)).isOk = true ∧
+    (verifyCostedDeclIR lu (mkClean `Acorn.Or3.InlinedEnum.ctorIdx)).isOk = true ∧
+    (verifyCostedDeclIR lu (mkClean `Acorn.Or3.BadEnum.ctorIdx)).isOk = false ∧
+    (verifyCostedDeclIR lu (mkClean `Acorn.Or3.ExtEnum.ctorIdx)).isOk = false ∧
+    (verifyCostedDeclIR lu (mkClean `Acorn.Or3.BadBothEnum.ctorIdx)).isOk = false ∧
+    (extractOpFnAux lu (fun _ => none) (fun _ _ => false) 16 [] []
+      `Acorn.Or3.BadBothEnum.ctorIdx).isOk = false ∧
+    (verifyCostedDeclIR luBadCImpl (mkClean `Acorn.Or3.MyEnum.ctorIdx)).isOk = false ∧
+    isVerifiedCompilerCtorIdxBody `Acorn.Or3.Box [`u] 1 goodCtorIdxVal = true ∧
+    isVerifiedCompilerCtorIdxBody `Acorn.Or3.Box [`u] 1 badTagFnVal = false ∧
+    isVerifiedCompilerCtorIdxBody `Acorn.Or3.Box [`u] 1 badIndVal = false ∧
+    isVerifiedCompilerCtorIdxBody `Acorn.Or3.Box [`u] 1 badVarVal = false := by
   decide
 
 end AcornNativeRuntimeResources
