@@ -72,6 +72,16 @@ private def pins02 : Array (Lean.Name × Array Lean.Name) := #[
 private def pins03 : Array (Lean.Name × Array Lean.Name) := #[
   (`AcornNativeRuntimeResources.checkCostedExprAux_eq_audit_map,
     #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornNativeRuntimeResources.isAllowedEnvExternal_rejects_extern_nonAllowlisted,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornNativeRuntimeResources.isAllowedEnvExternal_rejects_implementedBy_nonAllowlisted,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornNativeRuntimeResources.assembleCostedAuditPieces_rejects_oob,
+    #[`propext]),
+  (`AcornNativeRuntimeResources.assembleCostedAuditPieces_rejects_duplicate,
+    #[`propext, `Quot.sound]),
+  (`AcornNativeRuntimeResources.assembleCostedAuditPieces_rejects_missing,
+    #[`propext, `Quot.sound]),
   (`AcornNativeRuntimeResources.IRMetrics.le_refl,
     #[]),
   (`AcornNativeRuntimeResources.IRMetrics.le_trans,
@@ -122,6 +132,10 @@ private def pins03 : Array (Lean.Name × Array Lean.Name) := #[
     #[`propext, `Classical.choice, `Quot.sound]),
   (`AcornNativeRuntimeResources.legacyCostedIR_zero_clean_ratchets,
     #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornNativeRuntimeResources.verifyCostedDeclIR_rejects_missing_moduleDecls,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornNativeRuntimeResources.buildEnvCostedIRLookup_isAllowedExternalIR_eq,
+    #[`propext, `Classical.choice, `Quot.sound]),
   (`AcornNativeRuntimeResources.extractOpFnAux_sound,
     #[`propext, `Classical.choice, `Quot.sound]),
   (`AcornNativeRuntimeResources.extractTransitiveOpMetrics_sound,
@@ -139,6 +153,8 @@ private def pins03 : Array (Lean.Name × Array Lean.Name) := #[
   (`AcornNativeRuntimeResources.selfCheck_costedIR_external_allowlist_and_parent_aux,
     #[`propext, `Classical.choice, `Quot.sound]),
   (`AcornNativeRuntimeResources.selfCheck_costedIR_positive_and_structured_audit,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornNativeRuntimeResources.selfCheck_costedIR_extern_ctor_proj_and_slots,
     #[`propext, `Classical.choice, `Quot.sound])
 ]
 

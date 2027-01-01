@@ -1,6 +1,8 @@
 module
 
 public import Lean.Environment
+public import Lean.Compiler.ExternAttr
+public import Lean.Compiler.ImplementedByAttr
 public import AcornTools.Artifacts
 public import AcornTools.Native.RuntimeResources.Metrics
 public import AcornTools.Native.RuntimeResources.CostedAllowlist
@@ -305,6 +307,9 @@ def isAllowedEnvExternal (env : Environment) (c : Name) : Bool :=
     false
   else if isAllowedO1ExternalOp c then
     true
+  else if (Lean.getExternAttrData? env c).isSome ||
+      (Lean.Compiler.getImplementedBy? env c).isSome then
+    false
   else if Lean.isCasesOnRecursor env c || Lean.isNoConfusion env c || isEnvTagOp env c then
     true
   else if env.isProjectionFn c then
@@ -316,6 +321,26 @@ def isAllowedEnvExternal (env : Environment) (c : Name) : Bool :=
     | some (.thmInfo _) => true
     | some (.recInfo _) => !isEnvKernelRecursionEliminator env c
     | _ => Lean.isRecOnRecursor env c && !isEnvKernelRecursionEliminator env c
+
+theorem isAllowedEnvExternal_rejects_extern_nonAllowlisted
+    (env : Environment) (c : Name)
+    (hNotO1 : isAllowedO1ExternalOp c = false)
+    (hExt : (Lean.getExternAttrData? env c).isSome = true) :
+    isAllowedEnvExternal env c = false := by
+  unfold isAllowedEnvExternal
+  split
+  · rfl
+  · simp [hNotO1, hExt]
+
+theorem isAllowedEnvExternal_rejects_implementedBy_nonAllowlisted
+    (env : Environment) (c : Name)
+    (hNotO1 : isAllowedO1ExternalOp c = false)
+    (hImpl : (Lean.Compiler.getImplementedBy? env c).isSome = true) :
+    isAllowedEnvExternal env c = false := by
+  unfold isAllowedEnvExternal
+  split
+  · rfl
+  · simp [hNotO1, hImpl]
 
 def isErasedTypeTermAux (argSpec? : Name → Option DeclArgSpec) :
     Nat → Lean.Expr → Bool

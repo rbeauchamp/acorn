@@ -501,4 +501,97 @@ public theorem selfCheck_costedIR_positive_and_structured_audit :
      | .error _ => false) = true := by
   decide
 
+public theorem selfCheck_costedIR_extern_ctor_proj_and_slots :
+    let dClean := mkFDecl `Acorn.Or3.cleanCosted mkConstRetBody
+    let mkExtCall (n target : Name) : Decl :=
+      mkFDecl n (.vdecl (mkVar 1) .object (.fap target #[.var (mkVar 0)]) (.ret (.var (mkVar 1))))
+    let mkExtPap (n target : Name) : Decl :=
+      mkFDecl n (.vdecl (mkVar 1) .object (.pap target #[.var (mkVar 0)]) (.ret (.var (mkVar 1))))
+    let dByteMk := mkExtCall `Acorn.Or3.callByteMk `ByteArray.mk
+    let dByteData := mkExtCall `Acorn.Or3.callByteData `ByteArray.data
+    let dStrToBytes := mkExtCall `Acorn.Or3.callStrToBytes `String.toByteArray
+    let dStrOfBytes := mkExtCall `Acorn.Or3.callStrOfBytes `String.ofByteArray
+    let dFloatMk := mkExtCall `Acorn.Or3.callFloatMk `FloatArray.mk
+    let dFloatData := mkExtCall `Acorn.Or3.callFloatData `FloatArray.data
+    let dTaskGet := mkExtCall `Acorn.Or3.callTaskGet `Task.get
+    let dByteMkPap := mkExtPap `Acorn.Or3.papByteMk `ByteArray.mk._boxed
+    let dTaskGetPap := mkExtPap `Acorn.Or3.papTaskGet `Task.get._boxed
+    let decls := [
+      (`Acorn.Or3.cleanCosted, dClean),
+      (`Acorn.Or3.callByteMk, dByteMk), (`Acorn.Or3.callByteData, dByteData),
+      (`Acorn.Or3.callStrToBytes, dStrToBytes), (`Acorn.Or3.callStrOfBytes, dStrOfBytes),
+      (`Acorn.Or3.callFloatMk, dFloatMk), (`Acorn.Or3.callFloatData, dFloatData),
+      (`Acorn.Or3.callTaskGet, dTaskGet),
+      (`Acorn.Or3.papByteMk, dByteMkPap), (`Acorn.Or3.papTaskGet, dTaskGetPap)
+    ]
+    let lu := mkLookup decls (decls.map Prod.fst) [(`Acorn.Or3, #[dClean])]
+    let luMissingMod := mkLookup [(`Acorn.Or3.cleanCosted, dClean)] [`Acorn.Or3.cleanCosted] []
+    let mkClean (h : Name) : CostedDeclAudit := {
+      mod := `Acorn.Or3, bucket := .primitivesExec, declName := `Acorn.Or3.cleanCosted,
+      returnsCosted := true, opHelpers := #[h]
+    }
+    let eEmptyHelpers : CostedDeclAudit := {
+      mod := `Acorn.Or3, bucket := .primitivesExec, declName := `Acorn.Or3.cleanCosted,
+      returnsCosted := true, opHelpers := #[]
+    }
+    let e0 : CostedDeclAudit := {
+      mod := `Acorn.Or2, bucket := .primitivesExec, declName := `Acorn.Or2.a,
+      returnsCosted := true, opHelpers := #[]
+    }
+    let e1 : CostedDeclAudit := {
+      mod := `Acorn.Or3, bucket := .primitivesExec, declName := `Acorn.Or3.b,
+      returnsCosted := true, opHelpers := #[]
+    }
+    isAllowedO1ExternalOp `ByteArray.mk = false ∧
+    isAllowedO1ExternalOp `ByteArray.data = false ∧
+    isAllowedO1ExternalOp `String.toByteArray = false ∧
+    isAllowedO1ExternalOp `String.ofByteArray = false ∧
+    isAllowedO1ExternalOp `FloatArray.mk = false ∧
+    isAllowedO1ExternalOp `FloatArray.data = false ∧
+    isAllowedO1ExternalOp `Task.get = false ∧
+    isAllowedO1ExternalOp `Task.pure = false ∧
+    isAllowedO1ExternalOp `Thunk.mk = false ∧
+    isAllowedO1ExternalOp `Array.mk = false ∧
+    isAllowedO1ExternalOp `Array.toList = false ∧
+    isAllowedO1ExternalIRCore `ByteArray.mk = false ∧
+    isAllowedO1ExternalIRCore `ByteArray.mk._boxed = false ∧
+    isAllowedO1ExternalIRCore `ByteArray.data = false ∧
+    isAllowedO1ExternalIRCore `ByteArray.data._redArg = false ∧
+    isAllowedO1ExternalIRCore `String.toByteArray = false ∧
+    isAllowedO1ExternalIRCore `String.ofByteArray = false ∧
+    isAllowedO1ExternalIRCore `FloatArray.mk = false ∧
+    isAllowedO1ExternalIRCore `FloatArray.data = false ∧
+    isAllowedO1ExternalIRCore `Task.get = false ∧
+    isAllowedO1ExternalIRCore `Task.get._boxed = false ∧
+    (verifyCostedDeclIR lu (mkClean `Acorn.Or3.callByteMk)).isOk = false ∧
+    (verifyCostedDeclIR lu (mkClean `Acorn.Or3.callByteData)).isOk = false ∧
+    (verifyCostedDeclIR lu (mkClean `Acorn.Or3.callStrToBytes)).isOk = false ∧
+    (verifyCostedDeclIR lu (mkClean `Acorn.Or3.callStrOfBytes)).isOk = false ∧
+    (verifyCostedDeclIR lu (mkClean `Acorn.Or3.callFloatMk)).isOk = false ∧
+    (verifyCostedDeclIR lu (mkClean `Acorn.Or3.callFloatData)).isOk = false ∧
+    (verifyCostedDeclIR lu (mkClean `Acorn.Or3.callTaskGet)).isOk = false ∧
+    (verifyCostedDeclIR lu (mkClean `Acorn.Or3.papByteMk)).isOk = false ∧
+    (verifyCostedDeclIR lu (mkClean `Acorn.Or3.papTaskGet)).isOk = false ∧
+    (verifyCostedDeclIR luMissingMod eEmptyHelpers).isOk = false ∧
+    (verifyCostedDeclIR lu eEmptyHelpers).isOk = true ∧
+    (match assembleCostedAuditPieces 0 #[] with
+     | .ok r => r.totalAuditedDecls == 0 && r.costedDecls.isEmpty
+     | .error _ => false) = true ∧
+    (match assembleCostedAuditPieces 2 #[(1, 3, #[e1]), (0, 2, #[e0])] with
+     | .ok r =>
+       r.totalAuditedDecls == 5 &&
+       match r.costedDecls.toList with
+       | [a, b] =>
+         AcornArtifacts.nameEq a.declName `Acorn.Or2.a &&
+         AcornArtifacts.nameEq b.declName `Acorn.Or3.b
+       | _ => false
+     | .error _ => false) = true ∧
+    (assembleCostedAuditPieces 1 #[]).isOk = false ∧
+    (assembleCostedAuditPieces 2 #[(0, 2, #[e0])]).isOk = false ∧
+    (assembleCostedAuditPieces 1 #[(0, 2, #[e0]), (1, 3, #[e1])]).isOk = false ∧
+    (assembleCostedAuditPieces 1 #[(2, 2, #[e0])]).isOk = false ∧
+    (assembleCostedAuditPieces 2 #[(0, 2, #[e0]), (0, 3, #[e1])]).isOk = false ∧
+    (assembleCostedAuditPieces 2 #[(0, 2, #[e0]), (1, 3, #[e1]), (1, 4, #[e1])]).isOk = false := by
+  decide
+
 end AcornNativeRuntimeResources

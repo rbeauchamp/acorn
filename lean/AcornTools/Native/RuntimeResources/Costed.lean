@@ -1597,6 +1597,216 @@ private def auditCostedOneModuleM (ctx : WorkerCtx) (cacheRef : IO.Ref WorkerCac
     return .error (String.intercalate "\n" errs.toList)
   return .ok (auditedDecls, costedDecls)
 
+@[expose] public def fillCostedAuditSlots (expectedCount : Nat)
+    (slots : Array (Option (Nat × Array CostedDeclAudit))) :
+    List (Nat × Nat × Array CostedDeclAudit) →
+    Except String (Array (Option (Nat × Array CostedDeclAudit)))
+  | [] => .ok slots
+  | (idx, n, entries) :: rest =>
+    if h : idx < slots.size then
+      if slots[idx].isSome then
+        .error ("costed closed-subset audit: duplicate parallel module audit slot " ++
+          toString idx)
+      else
+        fillCostedAuditSlots expectedCount (slots.set idx (some (n, entries)) h) rest
+    else
+      .error ("costed closed-subset audit: out-of-bounds parallel module audit slot " ++
+        toString idx ++ " (expected < " ++ toString expectedCount ++ ")")
+
+@[expose] public def collectCostedAuditSlots (slotIdx total : Nat)
+    (acc : Array CostedDeclAudit) :
+    List (Option (Nat × Array CostedDeclAudit)) → Except String CostedAuditReport
+  | [] => .ok { totalAuditedDecls := total, costedDecls := acc }
+  | some (n, entries) :: rest =>
+    collectCostedAuditSlots (slotIdx + 1) (total + n) (acc ++ entries) rest
+  | none :: _ =>
+    .error ("costed closed-subset audit: missing parallel module audit slot " ++
+      toString slotIdx)
+
+@[expose] public def assembleCostedAuditPieces (expectedCount : Nat)
+    (pieces : Array (Nat × Nat × Array CostedDeclAudit)) : Except String CostedAuditReport := do
+  let slots ← fillCostedAuditSlots expectedCount (Array.replicate expectedCount none) pieces.toList
+  collectCostedAuditSlots 0 0 #[] slots.toList
+
+private theorem fillCostedAuditSlots_rejects_oob (expectedCount : Nat) :
+    ∀ (slots : Array (Option (Nat × Array CostedDeclAudit)))
+      (pieces : List (Nat × Nat × Array CostedDeclAudit))
+      (idx n : Nat) (entries : Array CostedDeclAudit),
+    (idx, n, entries) ∈ pieces →
+    slots.size ≤ idx →
+    (fillCostedAuditSlots expectedCount slots pieces).isOk = false
+  | _, [], _, _, _, hMem, _ => by cases hMem
+  | slots, (i, m, es) :: rest, idx, n, entries, hMem, hGe => by
+    unfold fillCostedAuditSlots
+    cases hMem with
+    | head =>
+      have hNotLt : ¬ i < slots.size := Nat.not_lt.mpr hGe
+      simp [hNotLt, Except.isOk, Except.toBool]
+    | tail _ hTail =>
+      split
+      · next hLt =>
+        split
+        · rfl
+        · have hGe' : (slots.set i (some (m, es)) hLt).size ≤ idx := by
+            simpa [Array.size_set] using hGe
+          exact fillCostedAuditSlots_rejects_oob expectedCount _ rest idx n entries hTail hGe'
+      · rfl
+
+private theorem fillCostedAuditSlots_rejects_already_some (expectedCount : Nat) :
+    ∀ (slots : Array (Option (Nat × Array CostedDeclAudit)))
+      (pieces : List (Nat × Nat × Array CostedDeclAudit))
+      (idx n : Nat) (entries : Array CostedDeclAudit)
+      (hLt : idx < slots.size),
+    slots[idx].isSome = true →
+    (idx, n, entries) ∈ pieces →
+    (fillCostedAuditSlots expectedCount slots pieces).isOk = false
+  | _, [], _, _, _, _, _, hMem => by cases hMem
+  | slots, (i, m, es) :: rest, idx, n, entries, hLt, hSome, hMem => by
+    unfold fillCostedAuditSlots
+    cases hMem with
+    | head =>
+      simp [hLt, hSome, Except.isOk, Except.toBool]
+    | tail _ hTail =>
+      split
+      · next hLtI =>
+        split
+        · rfl
+        · have hLt' : idx < (slots.set i (some (m, es)) hLtI).size := by
+            simpa [Array.size_set] using hLt
+          have hSome' : (slots.set i (some (m, es)) hLtI)[idx].isSome = true := by
+            by_cases hEq : i = idx
+            · subst hEq; simp
+            · rw [Array.getElem_set_ne (h := hEq)]
+              exact hSome
+          exact fillCostedAuditSlots_rejects_already_some expectedCount _ rest
+            idx n entries hLt' hSome' hTail
+      · rfl
+
+private theorem fillCostedAuditSlots_rejects_dup (expectedCount : Nat) :
+    ∀ (slots : Array (Option (Nat × Array CostedDeclAudit)))
+      (pieces : List (Nat × Nat × Array CostedDeclAudit)),
+    ¬ (pieces.map Prod.fst).Nodup →
+    (fillCostedAuditSlots expectedCount slots pieces).isOk = false
+  | _, [], hNotNodup => False.elim (hNotNodup List.nodup_nil)
+  | slots, (idx, n, entries) :: rest, hNotNodup => by
+    rw [List.map_cons, List.nodup_cons] at hNotNodup
+    unfold fillCostedAuditSlots
+    split
+    · next hLt =>
+      split
+      · rfl
+      · by_cases hIn : idx ∈ rest.map Prod.fst
+        · rcases List.mem_map.mp hIn with ⟨⟨idx', n', entries'⟩, hMem, hEq⟩
+          dsimp at hEq
+          subst hEq
+          have hLt' : idx' < (slots.set idx' (some (n, entries)) hLt).size := by
+            simpa [Array.size_set] using hLt
+          exact fillCostedAuditSlots_rejects_already_some expectedCount _ rest
+            idx' n' entries' hLt' (by simp) hMem
+        · have hRestNotNodup : ¬ (rest.map Prod.fst).Nodup := fun hR =>
+            hNotNodup ⟨hIn, hR⟩
+          exact fillCostedAuditSlots_rejects_dup expectedCount _ rest hRestNotNodup
+    · rfl
+
+private theorem fillCostedAuditSlots_preserves_none (expectedCount : Nat) :
+    ∀ (slots : Array (Option (Nat × Array CostedDeclAudit)))
+      (pieces : List (Nat × Nat × Array CostedDeclAudit))
+      (out : Array (Option (Nat × Array CostedDeclAudit)))
+      (i : Nat) (hLt : i < slots.size),
+    slots[i] = none →
+    i ∉ pieces.map Prod.fst →
+    fillCostedAuditSlots expectedCount slots pieces = .ok out →
+    ∃ hLtOut : i < out.size, out[i] = none
+  | slots, [], out, i, hLt, hNone, _, hOk => by
+    unfold fillCostedAuditSlots at hOk
+    cases hOk
+    exact ⟨hLt, hNone⟩
+  | slots, (idx, n, entries) :: rest, out, i, hLt, hNone, hNotMem, hOk => by
+    unfold fillCostedAuditSlots at hOk
+    split at hOk
+    · next hLtIdx =>
+      split at hOk
+      · cases hOk
+      · have hNe : idx ≠ i := fun hEq => hNotMem (by simp [hEq])
+        have hNotMemRest : i ∉ rest.map Prod.fst := fun hM => hNotMem (by simp [hM])
+        have hLt' : i < (slots.set idx (some (n, entries)) hLtIdx).size := by
+          simpa [Array.size_set] using hLt
+        have hNone' : (slots.set idx (some (n, entries)) hLtIdx)[i] = none := by
+          rw [Array.getElem_set_ne (h := hNe)]
+          exact hNone
+        exact fillCostedAuditSlots_preserves_none expectedCount _ rest out i hLt' hNone'
+          hNotMemRest hOk
+    · cases hOk
+
+private theorem collectCostedAuditSlots_rejects_none :
+    ∀ (slotIdx total : Nat) (acc : Array CostedDeclAudit)
+      (xs : List (Option (Nat × Array CostedDeclAudit))),
+    none ∈ xs →
+    (collectCostedAuditSlots slotIdx total acc xs).isOk = false
+  | _, _, _, [], hMem => by cases hMem
+  | _, _, _, none :: _, _ => rfl
+  | slotIdx, total, acc, some (n, entries) :: rest, hMem => by
+    cases hMem with
+    | tail _ hTail =>
+      exact collectCostedAuditSlots_rejects_none (slotIdx + 1) (total + n)
+        (acc ++ entries) rest hTail
+
+public theorem assembleCostedAuditPieces_rejects_oob (expectedCount : Nat)
+    (pieces : Array (Nat × Nat × Array CostedDeclAudit))
+    (idx n : Nat) (entries : Array CostedDeclAudit)
+    (hMem : (idx, n, entries) ∈ pieces.toList)
+    (hGe : expectedCount ≤ idx) :
+    (assembleCostedAuditPieces expectedCount pieces).isOk = false := by
+  unfold assembleCostedAuditPieces
+  simp only [bind, Except.bind]
+  have hFail :
+      (fillCostedAuditSlots expectedCount (Array.replicate expectedCount none) pieces.toList).isOk =
+        false :=
+    fillCostedAuditSlots_rejects_oob expectedCount (Array.replicate expectedCount none)
+      pieces.toList idx n entries hMem (by simpa [Array.size_replicate] using hGe)
+  cases hFill : fillCostedAuditSlots expectedCount (Array.replicate expectedCount none)
+      pieces.toList with
+  | error e => rfl
+  | ok slots => rw [hFill] at hFail; cases hFail
+
+public theorem assembleCostedAuditPieces_rejects_duplicate (expectedCount : Nat)
+    (pieces : Array (Nat × Nat × Array CostedDeclAudit))
+    (hDup : ¬ (pieces.toList.map Prod.fst).Nodup) :
+    (assembleCostedAuditPieces expectedCount pieces).isOk = false := by
+  unfold assembleCostedAuditPieces
+  simp only [bind, Except.bind]
+  have hFail :
+      (fillCostedAuditSlots expectedCount (Array.replicate expectedCount none) pieces.toList).isOk =
+        false :=
+    fillCostedAuditSlots_rejects_dup expectedCount (Array.replicate expectedCount none)
+      pieces.toList hDup
+  cases hFill : fillCostedAuditSlots expectedCount (Array.replicate expectedCount none)
+      pieces.toList with
+  | error e => rfl
+  | ok slots => rw [hFill] at hFail; cases hFail
+
+public theorem assembleCostedAuditPieces_rejects_missing (expectedCount : Nat)
+    (pieces : Array (Nat × Nat × Array CostedDeclAudit))
+    (i : Nat) (hLt : i < expectedCount)
+    (hMissing : i ∉ pieces.toList.map Prod.fst) :
+    (assembleCostedAuditPieces expectedCount pieces).isOk = false := by
+  unfold assembleCostedAuditPieces
+  simp only [bind, Except.bind]
+  cases hFill : fillCostedAuditSlots expectedCount (Array.replicate expectedCount none)
+      pieces.toList with
+  | error e => rfl
+  | ok slots =>
+    have hLtInit : i < (Array.replicate expectedCount (none : Option (Nat × Array CostedDeclAudit))).size := by
+      simpa [Array.size_replicate] using hLt
+    have hNoneInit : (Array.replicate expectedCount (none : Option (Nat × Array CostedDeclAudit)))[i] = none := by
+      simp
+    rcases fillCostedAuditSlots_preserves_none expectedCount _ pieces.toList slots i
+      hLtInit hNoneInit hMissing hFill with ⟨hLtOut, hNoneOut⟩
+    have hMemOut : none ∈ slots.toList := by
+      rw [← hNoneOut]
+      exact Array.getElem_mem_toList hLtOut
+    exact collectCostedAuditSlots_rejects_none 0 0 #[] slots.toList hMemOut
+
 public def auditCostedClosedSubset (env : Environment)
     (loadedModuleBuckets : Array (Name × ExecPackageBucket)) : IO CostedAuditReport := do
   let executingMods : NameSet :=
@@ -1625,23 +1835,11 @@ public def auditCostedClosedSubset (env : Environment)
       return (pieces, errs)
     let (res, _) ← (Meta.MetaM.run' act).toIO { fileName := "", fileMap := default } { env }
     return res
-  let assemble (pieces : Array (Nat × Nat × Array CostedDeclAudit)) : CostedAuditReport := Id.run do
-    let mut slots : Array (Option (Nat × Array CostedDeclAudit)) :=
-      Array.replicate loadedModuleBuckets.size none
-    for (idx, n, entries) in pieces do
-      slots := slots.setIfInBounds idx (some (n, entries))
-    let mut total := 0
-    let mut allDecls : Array CostedDeclAudit := #[]
-    for slot in slots do
-      if let some (n, entries) := slot then
-        total := total + n
-        allDecls := allDecls ++ entries
-    return { totalAuditedDecls := total, costedDecls := allDecls }
   if loadedModuleBuckets.size ≤ 1 then
     let (pieces, errs) ← runWorker (Array.range loadedModuleBuckets.size)
     unless errs.isEmpty do
       throw (IO.userError (String.intercalate "\n" (errs.toList.map Prod.snd)))
-    return assemble pieces
+    return ← IO.ofExcept (assembleCostedAuditPieces loadedModuleBuckets.size pieces)
   let workers := min 8 loadedModuleBuckets.size
   let mut tasks : Array (Task (Except IO.Error
       (Array (Nat × Nat × Array CostedDeclAudit) × Array (Nat × String)))) := #[]
@@ -1665,7 +1863,7 @@ public def auditCostedClosedSubset (env : Environment)
     let sorted := allErrs.qsort (fun a b => a.1 < b.1)
     let msgs := (sorted.toList.take 40).map Prod.snd
     throw (IO.userError (String.intercalate "\n" msgs))
-  return assemble allPieces
+  IO.ofExcept (assembleCostedAuditPieces loadedModuleBuckets.size allPieces)
 
 
 end AcornNativeRuntimeResources

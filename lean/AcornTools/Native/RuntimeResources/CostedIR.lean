@@ -13,6 +13,8 @@ public import AcornTools.Native.RuntimeResources.CostedAllowlist
 public import AcornTools.Native.RuntimeResources.Costed
 public import AcornTools.Artifacts
 import Lean.Compiler.IR.CompilerM
+import Lean.Compiler.ExternAttr
+import Lean.Compiler.ImplementedByAttr
 
 namespace AcornNativeRuntimeResources
 open Lean Lean.IR AcornNativeIRCheck
@@ -548,7 +550,10 @@ public structure CostedIRSummary where
         throw (formatName entry.mod ++ ": missing compiled IR declaration for CostedWith decl " ++
           formatName entry.declName)
     else
-      let modDecls := (lu.moduleDecls entry.mod).getD #[]
+      let some modDecls := lu.moduleDecls entry.mod
+        | throw (formatName entry.mod ++
+            ": missing module IR declaration inventory for CostedWith decl " ++
+            formatName entry.declName)
       let mut verifiedNames : List Name := []
       for pName in primaries do
         let some decl := lu.findIRDecl pName
@@ -792,6 +797,17 @@ public theorem legacyCostedIR_zero_clean_ratchets (declName irFn callee : Name)
     legacyCostedIRSelfTailBound? declName irFn = none ∧
       isLegacyCostedIRLinearRatcheted declName irFn callee = false := by
   simp [legacyCostedIRSelfTailBound?, isLegacyCostedIRLinearRatcheted, hClean]
+
+public theorem verifyCostedDeclIR_rejects_missing_moduleDecls
+    (lu : CostedIRLookup) (entry : CostedDeclAudit)
+    (budgetOf : ExecPackageBucket → CodecBudgetSpec) (fnFuel : Nat)
+    (hRet : entry.returnsCosted = true)
+    (hNonEmpty : (resolvePrimaryIRNames lu entry.declName).isEmpty = false)
+    (hMissingMod : lu.moduleDecls entry.mod = none) :
+    (verifyCostedDeclIR lu entry budgetOf fnFuel).isOk = false := by
+  unfold verifyCostedDeclIR
+  simp [hRet, hNonEmpty, hMissingMod, bind, Except.bind,
+    throw, throwThe, MonadExceptOf.throw, Except.isOk, Except.toBool]
 
 public inductive JoinEnv where
   | nil
@@ -1520,13 +1536,12 @@ public def buildEnvCostedIRLookup (env : Environment) (admittedSet : NameSet)
       match ownerOf fn with
       | some mod => admittedSet.contains mod
       | none => false
-    isAllowedExternalIR := fun fn =>
-      let base := stripCompilerSuffixesAux 8 fn
-      !isForbiddenCostedOpLinearName fn && !isForbiddenCostedOpLinearName base &&
-      (isAllowedO1ExternalIRCore fn ||
-        isAllowedEnvExternal env fn || isAllowedEnvExternal env base)
+    isAllowedExternalIR := isAllowedO1ExternalIRCore
     isInlineCompiledPrimitive := fun fn =>
-      env.isProjectionFn fn || isKernelFlatCtor env fn ||
+      ((Lean.getExternAttrData? env fn).isNone &&
+        (Lean.Compiler.getImplementedBy? env fn).isNone &&
+        env.isProjectionFn fn) ||
+        isKernelFlatCtor env fn ||
         isKernelMatchSplitter env fn || isErasedTypeOrPropDef env fn ||
         isEnvTagOp env fn
     isErasedTheoremAux := fun fn => isEnvErasedTheoremAux env fn
@@ -1539,12 +1554,23 @@ public def buildEnvCostedIRLookup (env : Environment) (admittedSet : NameSet)
         | throw (formatName mod ++ ": missing module index for " ++ formatName name)
       let some cIndex := cIndexes.find? mod
         | throw (formatName mod ++ ": missing C function index for " ++ formatName name)
-      let staticConsts := (staticConstsMap.find? mod).getD {}
+      let some staticConsts := staticConstsMap.find? mod
+        | throw (formatName mod ++ ": missing C static-constant index for " ++ formatName name)
       let cSym ← cDefinitionSymbol env modIdx decl
       let cSym := if AcornArtifacts.nameEq decl.name `main && !decl.params.isEmpty then "_lean_main"
         else cSym
       let stem := Lean.getSymbolStem env name
       verifyIRDeclAgainstC cSym stem decl cIndex staticConsts
   }
+
+public theorem buildEnvCostedIRLookup_isAllowedExternalIR_eq
+    (env : Environment) (admittedSet : NameSet)
+    (cIndexes : NameMap CFunctionIndex)
+    (staticConstsMap : NameMap (Std.TreeMap String StaticConstCounts compare))
+    (modDeclsMap : NameMap (Array Decl)) :
+    (buildEnvCostedIRLookup env admittedSet cIndexes staticConstsMap modDeclsMap).isAllowedExternalIR =
+      isAllowedO1ExternalIRCore := by
+  unfold buildEnvCostedIRLookup
+  rfl
 
 end AcornNativeRuntimeResources
