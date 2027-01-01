@@ -385,7 +385,7 @@ public def extractTransitiveCodecAux (env : Environment) (admittedSet : NameSet)
           total := IRMetrics.seq total sub
     return total
 
-public def checkBudget (label : String) (m : IRMetrics) (b : CodecBudgetSpec) :
+@[expose] public def checkBudget (label : String) (m : IRMetrics) (b : CodecBudgetSpec) :
     Except String Unit := do
   let actual := "(ops=" ++ formatNat m.irOps ++ ", objs=" ++ formatNat m.heapObjects ++
     ", bytes=" ++ formatNat m.heapBytes ++ ", closures=" ++ formatNat m.closureAllocs ++

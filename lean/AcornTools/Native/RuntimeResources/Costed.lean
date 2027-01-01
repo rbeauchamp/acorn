@@ -1458,9 +1458,24 @@ private def preWarmExprAuxM (ctx : WorkerCtx) (cacheRef : IO.Ref WorkerCache)
         preWarmExprAuxM ctx cacheRef seenRef inCosted fuel a
     | _ => pure ()
 
+public structure CostedDeclAudit where
+  mod : Name
+  bucket : ExecPackageBucket
+  declName : Name
+  returnsCosted : Bool := true
+  opHelpers : Array Name := #[]
+  ratchetedOps : Array Name := #[]
+  counts : CostedStructuralCounts := {}
+  deriving BEq, Repr
+
+public structure CostedAuditReport where
+  totalAuditedDecls : Nat := 0
+  costedDecls : Array CostedDeclAudit := #[]
+  deriving BEq, Repr
+
 private def runCheckWithCacheSnap (ctx : WorkerCtx) (snap : WorkerCache)
     (useArgSpecs inCosted : Bool) (bucket : ExecPackageBucket) (name : Name)
-    (val : Lean.Expr) : Except String Unit :=
+    (val : Lean.Expr) : Except String CostedExprAudit :=
   let lookupTypeDef? (n : Name) (us : List Level) : Option Lean.Expr :=
     match snap.typeDef.get? n with
     | some v => v
@@ -1506,64 +1521,84 @@ private def runCheckWithCacheSnap (ctx : WorkerCtx) (snap : WorkerCache)
   let argSpec? : Name → Option DeclArgSpec :=
     if useArgSpecs then snap.argSpec.get? else fun _ => none
   let isNonRecRec := isEnvNonRecursiveRecApp ctx.env
-  checkCostedExprAux lookupTypeDef? lookupInductInfo? lookupCtorArity? typeReturnsCostedFn
+  (checkCostedExprAuditAux lookupTypeDef? lookupInductInfo? lookupCtorArity? typeReturnsCostedFn
     functorSafeFn lookupOpHelper? argSpec?
     isRecElim isAllowedExt isNonRecRec recMotiveIdxs bucket name 2048 inCosted inCosted false false
-    false false [] 0 val
+    false false [] 0 {} val).map normalizeCostedExprAudit
+
+private def sortNamesDet (xs : List Name) : Array Name :=
+  (xs.toArray).qsort fun a b => formatName a < formatName b
+
+private def toCostedDeclAudit? (mod : Name) (bucket : ExecPackageBucket) (name : Name)
+    (returnsCosted : Bool) (audit : CostedExprAudit) : Option CostedDeclAudit :=
+  if returnsCosted || !audit.opHelpers.isEmpty || audit.counts.totalSites > 0 then
+    some {
+      mod, bucket, declName := name, returnsCosted,
+      opHelpers := sortNamesDet audit.opHelpers,
+      ratchetedOps := sortNamesDet audit.ratchetedOps,
+      counts := audit.counts
+    }
+  else none
 
 private def auditCostedOneDeclM (ctx : WorkerCtx) (cacheRef : IO.Ref WorkerCache)
-    (bucket : ExecPackageBucket) (name : Name) (ty val : Lean.Expr) :
-    Meta.MetaM (Except String Unit) := do
+    (mod : Name) (bucket : ExecPackageBucket) (name : Name) (ty val : Lean.Expr) :
+    Meta.MetaM (Except String (Option CostedDeclAudit)) := do
   let returnsCosted ← declReturnsCostedM ctx cacheRef ty val
   if returnsCosted then
     if ← isPropDeclTypeM cacheRef ty then
-      return .ok ()
+      return .ok none
     buildArgSpecMapM ctx cacheRef val
     let seenRef ← IO.mkRef ({} : Std.HashSet Lean.Expr)
     preWarmExprAuxM ctx cacheRef seenRef true 2048 val
     let snap ← cacheRef.get
-    return runCheckWithCacheSnap ctx snap true true bucket name val
+    return (runCheckWithCacheSnap ctx snap true true bucket name val).map
+      (toCostedDeclAudit? mod bucket name true)
   else
     let seenRef ← IO.mkRef ({} : Std.HashSet Lean.Expr)
     preWarmExprAuxM ctx cacheRef seenRef false 2048 val
     let snap ← cacheRef.get
     match runCheckWithCacheSnap ctx snap false false bucket name val with
-    | .ok () => return .ok ()
+    | .ok audit => return .ok (toCostedDeclAudit? mod bucket name false audit)
     | .error _ =>
       if ← isPropDeclTypeM cacheRef ty then
-        return .ok ()
+        return .ok none
       buildArgSpecMapM ctx cacheRef val
       let snap2 ← cacheRef.get
-      return runCheckWithCacheSnap ctx snap2 true false bucket name val
+      return (runCheckWithCacheSnap ctx snap2 true false bucket name val).map
+        (toCostedDeclAudit? mod bucket name false)
 
 private def auditCostedOneModuleM (ctx : WorkerCtx) (cacheRef : IO.Ref WorkerCache)
-    (mod : Name) (bucket : ExecPackageBucket) : Meta.MetaM (Except String Nat) := do
-  if AcornArtifacts.nameEq mod `AcornContracts.Cost then return .ok 0
+    (mod : Name) (bucket : ExecPackageBucket) :
+    Meta.MetaM (Except String (Nat × Array CostedDeclAudit)) := do
+  if AcornArtifacts.nameEq mod `AcornContracts.Cost then return .ok (0, #[])
   let some modIdx := ctx.env.getModuleIdx? mod
     | return .error s!"runtime resource: missing module index for {mod}"
   let some mdata := ctx.env.header.moduleData[modIdx.toNat]?
     | return .error s!"runtime resource: missing module data for {mod}"
   let mut auditedDecls := 0
+  let mut costedDecls : Array CostedDeclAudit := #[]
   let mut errs : Array String := #[]
   for info in mdata.constants do
     match info with
     | .defnInfo dinfo =>
       auditedDecls := auditedDecls + 1
-      match ← auditCostedOneDeclM ctx cacheRef bucket dinfo.name dinfo.type dinfo.value with
-      | .ok () => pure ()
+      match ← auditCostedOneDeclM ctx cacheRef mod bucket dinfo.name dinfo.type dinfo.value with
+      | .ok (some entry) => costedDecls := costedDecls.push entry
+      | .ok none => pure ()
       | .error err => errs := errs.push s!"[{bucket.label}/{mod}] {err}"
     | .opaqueInfo oinfo =>
       auditedDecls := auditedDecls + 1
-      match ← auditCostedOneDeclM ctx cacheRef bucket oinfo.name oinfo.type oinfo.value with
-      | .ok () => pure ()
+      match ← auditCostedOneDeclM ctx cacheRef mod bucket oinfo.name oinfo.type oinfo.value with
+      | .ok (some entry) => costedDecls := costedDecls.push entry
+      | .ok none => pure ()
       | .error err => errs := errs.push s!"[{bucket.label}/{mod}] {err}"
     | _ => continue
   unless errs.isEmpty do
     return .error (String.intercalate "\n" errs.toList)
-  return .ok auditedDecls
+  return .ok (auditedDecls, costedDecls)
 
 public def auditCostedClosedSubset (env : Environment)
-    (loadedModuleBuckets : Array (Name × ExecPackageBucket)) : IO Nat := do
+    (loadedModuleBuckets : Array (Name × ExecPackageBucket)) : IO CostedAuditReport := do
   let executingMods : NameSet :=
     loadedModuleBuckets.foldl (fun acc (m, _) => acc.insert m) {}
   let execModIdxMask : Array Bool :=
@@ -1574,28 +1609,42 @@ public def auditCostedClosedSubset (env : Environment)
         | some tier => tier.isExecuting
         | none => false)
   let ctx : WorkerCtx := { env, execModIdxMask }
-  let runWorker (indices : Array Nat) : IO (Nat × Array (Nat × String)) := do
+  let runWorker (indices : Array Nat) :
+      IO (Array (Nat × Nat × Array CostedDeclAudit) × Array (Nat × String)) := do
     let cacheRef ← IO.mkRef ({} : WorkerCache)
-    let act : Meta.MetaM (Nat × Array (Nat × String)) := do
-      let mut sum := 0
+    let act : Meta.MetaM (Array (Nat × Nat × Array CostedDeclAudit) × Array (Nat × String)) := do
+      let mut pieces : Array (Nat × Nat × Array CostedDeclAudit) := #[]
       let mut errs : Array (Nat × String) := #[]
       for idx in indices do
         if h : idx < loadedModuleBuckets.size then
           let (mod, bucket) := loadedModuleBuckets[idx]
           match ← auditCostedOneModuleM ctx cacheRef mod bucket with
-          | .ok n => sum := sum + n
+          | .ok (n, entries) => pieces := pieces.push (idx, n, entries)
           | .error msg => errs := errs.push (idx, msg)
           modify fun (s : Meta.State) => { s with cache := {} }
-      return (sum, errs)
+      return (pieces, errs)
     let (res, _) ← (Meta.MetaM.run' act).toIO { fileName := "", fileMap := default } { env }
     return res
+  let assemble (pieces : Array (Nat × Nat × Array CostedDeclAudit)) : CostedAuditReport := Id.run do
+    let mut slots : Array (Option (Nat × Array CostedDeclAudit)) :=
+      Array.replicate loadedModuleBuckets.size none
+    for (idx, n, entries) in pieces do
+      slots := slots.setIfInBounds idx (some (n, entries))
+    let mut total := 0
+    let mut allDecls : Array CostedDeclAudit := #[]
+    for slot in slots do
+      if let some (n, entries) := slot then
+        total := total + n
+        allDecls := allDecls ++ entries
+    return { totalAuditedDecls := total, costedDecls := allDecls }
   if loadedModuleBuckets.size ≤ 1 then
-    let (total, errs) ← runWorker (Array.range loadedModuleBuckets.size)
+    let (pieces, errs) ← runWorker (Array.range loadedModuleBuckets.size)
     unless errs.isEmpty do
       throw (IO.userError (String.intercalate "\n" (errs.toList.map Prod.snd)))
-    return total
+    return assemble pieces
   let workers := min 8 loadedModuleBuckets.size
-  let mut tasks : Array (Task (Except IO.Error (Nat × Array (Nat × String)))) := #[]
+  let mut tasks : Array (Task (Except IO.Error
+      (Array (Nat × Nat × Array CostedDeclAudit) × Array (Nat × String)))) := #[]
   for w in [:workers] do
     let mut workerIndices : Array Nat := #[]
     let mut i := w
@@ -1603,20 +1652,20 @@ public def auditCostedClosedSubset (env : Environment)
       workerIndices := workerIndices.push i
       i := i + workers
     tasks := tasks.push <| ← IO.asTask (runWorker workerIndices)
-  let mut total := 0
+  let mut allPieces : Array (Nat × Nat × Array CostedDeclAudit) := #[]
   let mut allErrs : Array (Nat × String) := #[]
   for task in tasks do
     match task.get with
     | .error err =>
       allErrs := allErrs.push (loadedModuleBuckets.size, toString err)
-    | .ok (n, errs) =>
-      total := total + n
+    | .ok (pieces, errs) =>
+      allPieces := allPieces ++ pieces
       allErrs := allErrs ++ errs
   unless allErrs.isEmpty do
     let sorted := allErrs.qsort (fun a b => a.1 < b.1)
     let msgs := (sorted.toList.take 40).map Prod.snd
     throw (IO.userError (String.intercalate "\n" msgs))
-  return total
+  return assemble allPieces
 
 
 end AcornNativeRuntimeResources

@@ -174,7 +174,7 @@ public def countCEmit (cBody : String) : CEmitCounts :=
   let bs := cBody.toByteArray
   foldCallSpansAux cBody bs (countCEmitSpan bs) (bs.size + 1) 0 none {}
 
-public def checkCEmitCorrespondence (symbol : String) (ir : StaticEmitCounts)
+@[expose] public def checkCEmitCorrespondence (symbol : String) (ir : StaticEmitCounts)
     (c : CEmitCounts) : Except String Unit := do
   unless c.allocCtor == ir.ctorAllocs + ir.reuseAllocs do
     throw (symbol ++ ": emitted C lean_alloc_ctor count (" ++ formatNat c.allocCtor ++

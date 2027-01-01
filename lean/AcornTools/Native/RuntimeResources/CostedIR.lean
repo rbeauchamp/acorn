@@ -1,0 +1,1550 @@
+module
+
+public import Lean.Environment
+public import Lean.Compiler.IR.Basic
+public import Lean.Data.NameMap.Basic
+public import Std.Data.TreeMap.Basic
+public import AcornTools.Native.IRCheck
+public import AcornTools.Native.RuntimeResources.Metrics
+public import AcornTools.Native.RuntimeResources.CEmit
+public import AcornTools.Native.RuntimeResources.StaticConsts
+public import AcornTools.Native.RuntimeResources.Policy
+public import AcornTools.Native.RuntimeResources.CostedAllowlist
+public import AcornTools.Native.RuntimeResources.Costed
+public import AcornTools.Artifacts
+import Lean.Compiler.IR.CompilerM
+
+namespace AcornNativeRuntimeResources
+open Lean Lean.IR AcornNativeIRCheck
+
+@[expose] public def IRMetrics.le (a b : IRMetrics) : Prop :=
+  a.irOps ≤ b.irOps ∧
+  a.directCalls ≤ b.directCalls ∧
+  a.indirectCalls ≤ b.indirectCalls ∧
+  a.closureAllocs ≤ b.closureAllocs ∧
+  a.ctorAllocs ≤ b.ctorAllocs ∧
+  a.reuseAllocs ≤ b.reuseAllocs ∧
+  a.boxAllocs ≤ b.boxAllocs ∧
+  a.taggedBoxes ≤ b.taggedBoxes ∧
+  a.heapObjects ≤ b.heapObjects ∧
+  a.heapBytes ≤ b.heapBytes ∧
+  a.rcOps ≤ b.rcOps ∧
+  a.branches ≤ b.branches ∧
+  a.selfTailCalls ≤ b.selfTailCalls ∧
+  a.selfNonTailCalls ≤ b.selfNonTailCalls
+
+public theorem IRMetrics.le_refl (a : IRMetrics) : IRMetrics.le a a := by
+  exact ⟨Nat.le_refl _, Nat.le_refl _, Nat.le_refl _, Nat.le_refl _, Nat.le_refl _,
+    Nat.le_refl _, Nat.le_refl _, Nat.le_refl _, Nat.le_refl _, Nat.le_refl _,
+    Nat.le_refl _, Nat.le_refl _, Nat.le_refl _, Nat.le_refl _⟩
+
+public theorem IRMetrics.le_trans {a b c : IRMetrics}
+    (h1 : IRMetrics.le a b) (h2 : IRMetrics.le b c) : IRMetrics.le a c := by
+  rcases h1 with ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14⟩
+  rcases h2 with ⟨b1, b2, b3, b4, b5, b6, b7, b8, b9, b10, b11, b12, b13, b14⟩
+  exact ⟨Nat.le_trans a1 b1, Nat.le_trans a2 b2, Nat.le_trans a3 b3, Nat.le_trans a4 b4,
+    Nat.le_trans a5 b5, Nat.le_trans a6 b6, Nat.le_trans a7 b7, Nat.le_trans a8 b8,
+    Nat.le_trans a9 b9, Nat.le_trans a10 b10, Nat.le_trans a11 b11, Nat.le_trans a12 b12,
+    Nat.le_trans a13 b13, Nat.le_trans a14 b14⟩
+
+public theorem IRMetrics.zero_le (a : IRMetrics) : IRMetrics.le IRMetrics.zero a := by
+  exact ⟨Nat.zero_le _, Nat.zero_le _, Nat.zero_le _, Nat.zero_le _, Nat.zero_le _,
+    Nat.zero_le _, Nat.zero_le _, Nat.zero_le _, Nat.zero_le _, Nat.zero_le _,
+    Nat.zero_le _, Nat.zero_le _, Nat.zero_le _, Nat.zero_le _⟩
+
+public theorem IRMetrics.le_seq_left (a b : IRMetrics) : IRMetrics.le a (IRMetrics.seq a b) := by
+  exact ⟨Nat.le_add_right _ _, Nat.le_add_right _ _, Nat.le_add_right _ _, Nat.le_add_right _ _,
+    Nat.le_add_right _ _, Nat.le_add_right _ _, Nat.le_add_right _ _, Nat.le_add_right _ _,
+    Nat.le_add_right _ _, Nat.le_add_right _ _, Nat.le_add_right _ _, Nat.le_add_right _ _,
+    Nat.le_add_right _ _, Nat.le_add_right _ _⟩
+
+public theorem IRMetrics.le_seq_right (a b : IRMetrics) : IRMetrics.le b (IRMetrics.seq a b) := by
+  exact ⟨Nat.le_add_left _ _, Nat.le_add_left _ _, Nat.le_add_left _ _, Nat.le_add_left _ _,
+    Nat.le_add_left _ _, Nat.le_add_left _ _, Nat.le_add_left _ _, Nat.le_add_left _ _,
+    Nat.le_add_left _ _, Nat.le_add_left _ _, Nat.le_add_left _ _, Nat.le_add_left _ _,
+    Nat.le_add_left _ _, Nat.le_add_left _ _⟩
+
+public theorem IRMetrics.seq_mono {a₁ a₂ b₁ b₂ : IRMetrics}
+    (ha : IRMetrics.le a₁ a₂) (hb : IRMetrics.le b₁ b₂) :
+    IRMetrics.le (IRMetrics.seq a₁ b₁) (IRMetrics.seq a₂ b₂) := by
+  rcases ha with ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14⟩
+  rcases hb with ⟨b1, b2, b3, b4, b5, b6, b7, b8, b9, b10, b11, b12, b13, b14⟩
+  exact ⟨Nat.add_le_add a1 b1, Nat.add_le_add a2 b2, Nat.add_le_add a3 b3, Nat.add_le_add a4 b4,
+    Nat.add_le_add a5 b5, Nat.add_le_add a6 b6, Nat.add_le_add a7 b7, Nat.add_le_add a8 b8,
+    Nat.add_le_add a9 b9, Nat.add_le_add a10 b10, Nat.add_le_add a11 b11, Nat.add_le_add a12 b12,
+    Nat.add_le_add a13 b13, Nat.add_le_add a14 b14⟩
+
+public theorem IRMetrics.le_altMax_left (a b : IRMetrics) :
+    IRMetrics.le a (IRMetrics.altMax a b) := by
+  exact ⟨Nat.le_max_left _ _, Nat.le_max_left _ _, Nat.le_max_left _ _, Nat.le_max_left _ _,
+    Nat.le_max_left _ _, Nat.le_max_left _ _, Nat.le_max_left _ _, Nat.le_max_left _ _,
+    Nat.le_max_left _ _, Nat.le_max_left _ _, Nat.le_max_left _ _, Nat.le_max_left _ _,
+    Nat.le_max_left _ _, Nat.le_max_left _ _⟩
+
+public theorem IRMetrics.le_altMax_right (a b : IRMetrics) :
+    IRMetrics.le b (IRMetrics.altMax a b) := by
+  exact ⟨Nat.le_max_right _ _, Nat.le_max_right _ _, Nat.le_max_right _ _, Nat.le_max_right _ _,
+    Nat.le_max_right _ _, Nat.le_max_right _ _, Nat.le_max_right _ _, Nat.le_max_right _ _,
+    Nat.le_max_right _ _, Nat.le_max_right _ _, Nat.le_max_right _ _, Nat.le_max_right _ _,
+    Nat.le_max_right _ _, Nat.le_max_right _ _⟩
+
+public theorem IRMetrics.altMax_le {a b c : IRMetrics}
+    (ha : IRMetrics.le a c) (hb : IRMetrics.le b c) :
+    IRMetrics.le (IRMetrics.altMax a b) c := by
+  rcases ha with ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14⟩
+  rcases hb with ⟨b1, b2, b3, b4, b5, b6, b7, b8, b9, b10, b11, b12, b13, b14⟩
+  exact ⟨Nat.max_le.mpr ⟨a1, b1⟩, Nat.max_le.mpr ⟨a2, b2⟩, Nat.max_le.mpr ⟨a3, b3⟩,
+    Nat.max_le.mpr ⟨a4, b4⟩, Nat.max_le.mpr ⟨a5, b5⟩, Nat.max_le.mpr ⟨a6, b6⟩,
+    Nat.max_le.mpr ⟨a7, b7⟩, Nat.max_le.mpr ⟨a8, b8⟩, Nat.max_le.mpr ⟨a9, b9⟩,
+    Nat.max_le.mpr ⟨a10, b10⟩, Nat.max_le.mpr ⟨a11, b11⟩, Nat.max_le.mpr ⟨a12, b12⟩,
+    Nat.max_le.mpr ⟨a13, b13⟩, Nat.max_le.mpr ⟨a14, b14⟩⟩
+
+public theorem IRMetrics.altMax_mono {a₁ a₂ b₁ b₂ : IRMetrics}
+    (ha : IRMetrics.le a₁ a₂) (hb : IRMetrics.le b₁ b₂) :
+    IRMetrics.le (IRMetrics.altMax a₁ b₁) (IRMetrics.altMax a₂ b₂) :=
+  IRMetrics.altMax_le
+    (IRMetrics.le_trans ha (IRMetrics.le_altMax_left a₂ b₂))
+    (IRMetrics.le_trans hb (IRMetrics.le_altMax_right a₂ b₂))
+
+@[expose] public def IRMetrics.scale (k : Nat) (m : IRMetrics) : IRMetrics where
+  irOps := k * m.irOps
+  directCalls := k * m.directCalls
+  indirectCalls := k * m.indirectCalls
+  closureAllocs := k * m.closureAllocs
+  ctorAllocs := k * m.ctorAllocs
+  reuseAllocs := k * m.reuseAllocs
+  boxAllocs := k * m.boxAllocs
+  taggedBoxes := k * m.taggedBoxes
+  heapObjects := k * m.heapObjects
+  heapBytes := k * m.heapBytes
+  rcOps := k * m.rcOps
+  branches := k * m.branches
+  selfTailCalls := k * m.selfTailCalls
+  selfNonTailCalls := k * m.selfNonTailCalls
+
+public theorem IRMetrics.scale_mono {a b : IRMetrics} (k : Nat)
+    (h : IRMetrics.le a b) : IRMetrics.le (IRMetrics.scale k a) (IRMetrics.scale k b) := by
+  rcases h with ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14⟩
+  exact ⟨Nat.mul_le_mul_left k a1, Nat.mul_le_mul_left k a2, Nat.mul_le_mul_left k a3,
+    Nat.mul_le_mul_left k a4, Nat.mul_le_mul_left k a5, Nat.mul_le_mul_left k a6,
+    Nat.mul_le_mul_left k a7, Nat.mul_le_mul_left k a8, Nat.mul_le_mul_left k a9,
+    Nat.mul_le_mul_left k a10, Nat.mul_le_mul_left k a11, Nat.mul_le_mul_left k a12,
+    Nat.mul_le_mul_left k a13, Nat.mul_le_mul_left k a14⟩
+
+public theorem IRMetrics.le_scale {k : Nat} (hk : 1 ≤ k) (m : IRMetrics) :
+    IRMetrics.le m (IRMetrics.scale k m) := by
+  have aux : ∀ n : Nat, n ≤ k * n := fun n => by
+    simpa [Nat.one_mul] using Nat.mul_le_mul_right n hk
+  exact ⟨aux _, aux _, aux _, aux _, aux _, aux _, aux _, aux _, aux _, aux _,
+    aux _, aux _, aux _, aux _⟩
+
+public theorem checkBudget_ok_iff (label : String) (m : IRMetrics) (b : CodecBudgetSpec) :
+    checkBudget label m b = .ok () ↔
+      m.irOps ≤ b.maxIrOps ∧
+      m.heapObjects ≤ b.maxHeapObjects ∧
+      m.heapBytes ≤ b.maxHeapBytes ∧
+      m.closureAllocs ≤ b.maxClosureAllocs ∧
+      m.indirectCalls ≤ b.maxIndirectCalls ∧
+      m.boxAllocs ≤ b.maxBoxAllocs := by
+  unfold checkBudget
+  by_cases h1 : m.irOps ≤ b.maxIrOps <;>
+  by_cases h2 : m.heapObjects ≤ b.maxHeapObjects <;>
+  by_cases h3 : m.heapBytes ≤ b.maxHeapBytes <;>
+  by_cases h4 : m.closureAllocs ≤ b.maxClosureAllocs <;>
+  by_cases h5 : m.indirectCalls ≤ b.maxIndirectCalls <;>
+  by_cases h6 : m.boxAllocs ≤ b.maxBoxAllocs <;>
+  simp [h1, h2, h3, h4, h5, h6, bind, Except.bind, pure, Except.pure, throw, throwThe,
+    MonadExceptOf.throw]
+
+public theorem checkBudget_mono {label : String} {a b : IRMetrics} {spec : CodecBudgetSpec}
+    (hle : IRMetrics.le a b) (hok : checkBudget label b spec = .ok ()) :
+    checkBudget label a spec = .ok () := by
+  rw [checkBudget_ok_iff] at hok ⊢
+  rcases hle with ⟨hOps, _, hInd, hClos, _, _, hBox, _, hObj, hBytes, _, _, _, _⟩
+  rcases hok with ⟨b1, b2, b3, b4, b5, b6⟩
+  exact ⟨Nat.le_trans hOps b1, Nat.le_trans hObj b2, Nat.le_trans hBytes b3,
+    Nat.le_trans hClos b4, Nat.le_trans hInd b5, Nat.le_trans hBox b6⟩
+
+public inductive CVerifyStatus where
+  | fnVerified (cSym : String)
+  | staticConstVerified (cSym : String)
+  | zeroAllocScalarConst (cSym : String)
+  deriving BEq, DecidableEq, Repr
+
+@[expose] public def verifyIRDeclAgainstCEmit (cSym stem : String) (decl : Decl)
+    (cEmit? : Option CEmitCounts) (dupFn : Bool)
+    (staticConsts : Std.TreeMap String StaticConstCounts compare) :
+    Except String CVerifyStatus := do
+  match decl with
+  | .extern name .. =>
+    throw (formatName name ++ ": unreviewed extern declaration in CostedWith IR/C correspondence")
+  | .fdecl name params _ body _ =>
+    let irStatic := extractStaticCounts body
+    match cEmit? with
+    | some cCounts =>
+      checkCEmitCorrespondence cSym irStatic cCounts
+      return .fnVerified cSym
+    | none =>
+      match checkMissingCFunctionEmit cSym stem params.isEmpty irStatic dupFn staticConsts with
+      | .ok true => return .staticConstVerified cSym
+      | .ok false => return .zeroAllocScalarConst cSym
+      | .error msg => throw (formatName name ++ ": " ++ msg)
+
+@[expose] public def verifyIRDeclAgainstC (cSym stem : String) (decl : Decl)
+    (cIndex : CFunctionIndex)
+    (staticConsts : Std.TreeMap String StaticConstCounts compare) :
+    Except String CVerifyStatus :=
+  verifyIRDeclAgainstCEmit cSym stem decl
+    ((lookupCFunctionBody cIndex cSym).map countCEmit)
+    (hasDuplicateCFn cIndex cSym)
+    staticConsts
+
+@[expose] public def hasStrPrefix (s pfx : String) : Bool :=
+  pfx.toList.isPrefixOf s.toList
+
+@[expose] public def isCompilerSuffixSeg (s : String) : Bool :=
+  s == "_redArg" || s == "_boxed" || hasStrPrefix s "_boxed_const_" ||
+  hasStrPrefix s "_lam_" || hasStrPrefix s "_closed_" ||
+  hasStrPrefix s "_elambda" || hasStrPrefix s "_cstage"
+
+@[expose] public def stripCompilerSuffixesAux : Nat → Name → Name
+  | 0, n => n
+  | fuel + 1, .str parent seg =>
+    if isCompilerSuffixSeg seg then stripCompilerSuffixesAux fuel parent
+    else .str parent seg
+  | _, n => n
+
+@[expose] public def isDirectVariantOf (declName cand : Name) : Bool :=
+  AcornArtifacts.nameEq (stripCompilerSuffixesAux 8 cand) declName
+
+@[expose] public def nameSegEq : NameSeg → NameSeg → Bool
+  | .str a, .str b => a == b
+  | .num a, .num b => a == b
+  | _, _ => false
+
+@[expose] public def listStartsWithSegs : List NameSeg → List NameSeg → Bool
+  | [], _ => true
+  | _ :: _, [] => false
+  | p :: ps, x :: xs => nameSegEq p x && listStartsWithSegs ps xs
+
+@[expose] public def dropLeadingCompilerSegs : List NameSeg → List NameSeg
+  | .str seg :: rest =>
+    if isCompilerSuffixSeg seg then dropLeadingCompilerSegs rest
+    else .str seg :: rest
+  | xs => xs
+
+@[expose] public def specRhsMatchesAux (declSegs : List NameSeg) : List NameSeg → Bool
+  | [] => false
+  | .str "_at_" :: rest =>
+    (listStartsWithSegs declSegs rest &&
+      match dropLeadingCompilerSegs (rest.drop declSegs.length) with
+      | .str seg :: _ => hasStrPrefix seg "spec_"
+      | _ => false) ||
+    specRhsMatchesAux declSegs rest
+  | _ :: rest => specRhsMatchesAux declSegs rest
+
+@[expose] public def isSpecVariantOf (declName cand : Name) : Bool :=
+  let declSegs := nameSegs declName
+  if declSegs.isEmpty then false
+  else specRhsMatchesAux declSegs (nameSegs cand)
+
+@[expose] public def isCompiledVariantOf (declName cand : Name) : Bool :=
+  isDirectVariantOf declName cand || isSpecVariantOf declName cand
+
+@[expose] public def isKernelAuxSuffix (s : String) : Bool :=
+  s == "_sunfold" || s == "_unsafe_rec" || s == "_f" || s == "_unary"
+
+@[expose] public def isLegacyCostedDeclPrefix (declName : Name) : Bool :=
+  match declName with
+  | .str (.str (.str .anonymous "Acorn") pkg) _
+  | .str (.str (.str (.str .anonymous "Acorn") pkg) _) _
+  | .str (.str (.str (.str (.str .anonymous "Acorn") pkg) _) _) _ =>
+    pkg == "V2" || pkg == "CompactTrunk" || pkg == "Features"
+  | _ => false
+
+@[expose] public def allowedCompilerEmittedO1IRNames : List Name := [
+  `Array.getInternalBorrowed,
+  `getObjTagNat
+]
+
+@[expose] public def isAllowedO1ExternalIRCore (c : Name) : Bool :=
+  let base := stripCompilerSuffixesAux 8 c
+  !isForbiddenCostedOpLinearName c && !isForbiddenCostedOpLinearName base &&
+    (isAllowedO1ExternalOp c || isAllowedO1ExternalOp base ||
+      allowedCompilerEmittedO1IRNames.any (AcornArtifacts.nameEq c ·) ||
+      allowedCompilerEmittedO1IRNames.any (AcornArtifacts.nameEq base ·))
+
+@[expose] public def legacyCostedIRLinearRatchet : List (Name × Name × Name) := [
+  (`Acorn.V2.Agent.stepPlannerWithPrevCosted,
+    `Acorn.V2.Agent.mkSmdpTransitionInput._redArg,
+    `Array.replicate),
+  (`Acorn.V2.Agent.stepPlannerNoPrevCosted,
+    `Acorn.V2.Agent.v2OptionPolicyWithFallback._redArg,
+    `Array.ofFn._redArg),
+  (`Acorn.V2.Agent.stepPlannerWithPrevCosted,
+    `Acorn.V2.Agent.v2OptionPolicyWithFallback._redArg,
+    `Array.ofFn._redArg)
+]
+
+@[expose] public def isLegacyCostedIRLinearRatcheted (costedDecl irFn callee : Name) : Bool :=
+  isLegacyCostedDeclPrefix costedDecl &&
+    legacyCostedIRLinearRatchet.any fun (d, f, c) =>
+      AcornArtifacts.nameEq costedDecl d &&
+      AcornArtifacts.nameEq irFn f &&
+      AcornArtifacts.nameEq callee c
+
+@[expose] public def legacyCostedIRSelfTailRatchet : List (Name × Name × Nat) := [
+  (`Acorn.Features.Controller.persistentStepCosted, `Acorn.Portable.powLoopWord, 33),
+  (`Acorn.Features.Controller.policyStepCosted, `Acorn.Portable.powLoopWord, 33),
+  (`Acorn.Features.Controller.smdpStepCosted, `Acorn.Portable.powLoopWord, 33),
+  (`Acorn.Features.Controller.closeStepCosted, `Acorn.Portable.powLoopWord, 33),
+  (`Acorn.V2.LatentActionModel.stepCosted, `Acorn.V2.LatentActionModel.GvfDag.get, 257),
+  (`Acorn.V2.SmdpOptionPlanner.smdpModelLearnCosted, `Acorn.V2.LatentActionModel.GvfDag.get, 257),
+  (`Acorn.Features.ValueFunction.rankedValuesCosted, `Acorn.Features.rankExponentFrom, 16),
+  (`Acorn.Features.Transition.beginCosted, `Acorn.Features.rankExponentFrom, 16),
+  (`Acorn.Features.Transition.outcomeValuesCosted, `Acorn.Features.rankExponentFrom, 16),
+  (`Acorn.Features.Transition.terminalCosted, `Acorn.Features.rankExponentFrom, 16),
+  (`Acorn.Features.Transition.updateRowsCosted, `Acorn.Features.rankExponentFrom, 16),
+  (`Acorn.Features.Transition.stopCosted, `Acorn.Features.rankExponentFrom, 16),
+  (`Acorn.Features.Transition.stepCosted, `Acorn.Features.rankExponentFrom, 16),
+  (`Acorn.Features.Transition.restartCosted, `Acorn.Features.rankExponentFrom, 16),
+  (`Acorn.Features.Transition.expectedAtCosted, `Acorn.Features.rankExponentFrom, 16),
+  (`Acorn.Features.RankedFeatures.activeCosted, `Acorn.Features.rankExponentFrom, 16),
+  (`Acorn.Features.RankedFeatures.indicatorCosted, `Acorn.Features.rankExponentFrom, 16),
+  (`Acorn.Features.RankedFeatures.occupiedCosted, `Acorn.Features.rankExponentFrom, 16),
+  (`Acorn.Features.RankedFeatures.inputCosted, `Acorn.Features.rankExponentFrom, 16)
+]
+
+@[expose] public def legacyCostedIRSelfTailBound? (costedDecl irFn : Name) : Option Nat :=
+  if !isLegacyCostedDeclPrefix costedDecl then none
+  else
+    (legacyCostedIRSelfTailRatchet.find? fun (d, f, _) =>
+      AcornArtifacts.nameEq costedDecl d && AcornArtifacts.nameEq irFn f).map fun (_, _, k) => k
+
+@[expose] public def opHelperBudgetFor (bucket : ExecPackageBucket) : CodecBudgetSpec :=
+  match bucket with
+  | .contractsExec => ⟨1024, 32, 1024, 8, 8, 8⟩
+  | .worldsExec => ⟨2048, 32, 1024, 8, 8, 8⟩
+  | .primitivesExec => ⟨8192, 48, 2048, 24, 24, 16⟩
+  | .candidateExec => ⟨2048, 32, 1024, 8, 8, 8⟩
+  | .baselineExec => ⟨2048, 32, 1024, 8, 8, 8⟩
+
+public structure CostedIRLookup where
+  findIRDecl : Name → Option Decl
+  isIntraClosure : Name → Bool
+  isAllowedExternalIR : Name → Bool := isAllowedO1ExternalIRCore
+  isInlineCompiledPrimitive : Name → Bool := fun _ => false
+  isErasedTheoremAux : Name → Bool := fun _ => false
+  isParentKernelAux : Name → Bool := fun _ => false
+  moduleDecls : Name → Option (Array Decl)
+  verifyDeclC : Name → Decl → Except String CVerifyStatus
+
+public abbrev OpJoinMetrics := List (JoinPointId × Nat × IRMetrics)
+
+@[expose] public def irDeclName : Decl → Name
+  | .fdecl n _ _ _ _ => n
+  | .extern n _ _ _ => n
+
+@[expose] public def lookupOpJoin (joins : OpJoinMetrics) (j : JoinPointId) :
+    Option (Nat × IRMetrics) :=
+  (joins.find? fun entry => entry.1.idx == j.idx).map fun entry => (entry.2.1, entry.2.2)
+
+public abbrev OpMemo := List (Name × IRMetrics)
+
+@[expose] public def lookupOpMemo (memo : OpMemo) (fn : Name) : Option IRMetrics :=
+  (memo.find? fun entry => AcornArtifacts.nameEq entry.1 fn).map Prod.snd
+
+@[expose] public def extractOpAltsWith
+    (evalBody : OpMemo → FnBody → Except String (IRMetrics × OpMemo)) :
+    OpMemo → Bool → IRMetrics → List Alt → Except String (IRMetrics × OpMemo)
+  | memo, _, best, [] => return (best, memo)
+  | memo, first, best, alt :: rest => do
+    let branchBody := match alt with
+      | .ctor _ b => b
+      | .default b => b
+    let (m, memo1) ← evalBody memo branchBody
+    let nextBest := if first then m else IRMetrics.altMax best m
+    extractOpAltsWith evalBody memo1 false nextBest rest
+
+@[expose] public def extractOpBodyWith (lu : CostedIRLookup)
+    (callFn : OpMemo → Name → Except String (IRMetrics × OpMemo))
+    (allowSelfTail : Bool) (allowLinearCall : Name → Bool)
+    (owner : Name) (joins : OpJoinMetrics) :
+    Nat → OpMemo → FnBody → Except String (IRMetrics × OpMemo)
+  | 0, _, _ =>
+    throw (formatName owner ++ ": CostedWith op-helper IR body inspection depth exceeded")
+  | bodyFuel + 1, memo, body =>
+    match body with
+    | .vdecl x _ e rest => do
+      match e with
+      | .fap callee _ =>
+        if AcornArtifacts.nameEq callee owner then
+          if allowSelfTail then
+            match rest with
+            | .ret (.var y) =>
+              if x.idx == y.idx then
+                return ({ irOps := 2, directCalls := 1, selfTailCalls := 1 }, memo)
+              else
+                throw (formatName owner ++
+                  ": forbidden non-tail self-recursion in CostedWith op-helper IR")
+            | _ =>
+              throw (formatName owner ++
+                ": forbidden non-tail self-recursion in CostedWith op-helper IR")
+          else
+            throw (formatName owner ++ ": forbidden self-recursion in CostedWith op-helper IR")
+        else
+          let (stepM, memo1) ←
+            if lu.isIntraClosure callee then
+              let (subM, memoSub) ← callFn memo callee
+              pure (IRMetrics.seq (exprMetrics e) subM, memoSub)
+            else if lu.isAllowedExternalIR callee || allowLinearCall callee then
+              pure (exprMetrics e, memo)
+            else
+              throw (formatName owner ++ ": forbidden non-allowlisted external IR call " ++
+                formatName callee ++ " in CostedWith op-helper")
+          let (tailM, memo2) ← extractOpBodyWith lu callFn allowSelfTail allowLinearCall
+            owner joins bodyFuel memo1 rest
+          return (IRMetrics.seq stepM tailM, memo2)
+      | .pap callee _ =>
+        let target := if (lu.findIRDecl callee).isSome then callee
+          else stripTrailingStr "_boxed" callee
+        let (stepM, memo1) ←
+          if AcornArtifacts.nameEq target owner then
+            throw (formatName owner ++
+              ": forbidden closure-mediated self-recursion in CostedWith op-helper IR")
+          else if lu.isIntraClosure target then
+            let (subM, memoSub) ← callFn memo target
+            pure (IRMetrics.seq (exprMetrics e) subM, memoSub)
+          else if lu.isAllowedExternalIR target || allowLinearCall target then
+            pure (exprMetrics e, memo)
+          else
+            throw (formatName owner ++ ": forbidden non-allowlisted external IR closure " ++
+              formatName target ++ " in CostedWith op-helper")
+        let (tailM, memo2) ← extractOpBodyWith lu callFn allowSelfTail allowLinearCall
+          owner joins bodyFuel memo1 rest
+        return (IRMetrics.seq stepM tailM, memo2)
+      | _ =>
+        let (tailM, memo1) ← extractOpBodyWith lu callFn allowSelfTail allowLinearCall
+          owner joins bodyFuel memo rest
+        return (IRMetrics.seq (exprMetrics e) tailM, memo1)
+    | .jdecl j params val rest => do
+      if joins.any (fun entry => entry.1.idx == j.idx) then
+        throw (formatName owner ++ ": duplicate join point id in CostedWith op-helper IR")
+      let (valM, memo1) ← extractOpBodyWith lu callFn allowSelfTail allowLinearCall
+        owner joins bodyFuel memo val
+      extractOpBodyWith lu callFn allowSelfTail allowLinearCall
+        owner ((j, params.size, valM) :: joins) bodyFuel memo1 rest
+    | .jmp j args => do
+      let some (arity, targetM) := lookupOpJoin joins j
+        | throw (formatName owner ++ ": jump to undeclared or cyclic join point in op-helper IR")
+      unless args.size == arity do
+        throw (formatName owner ++ ": join point arity mismatch in op-helper IR")
+      return (IRMetrics.seq { irOps := 1 } targetM, memo)
+    | .set _ _ _ rest | .setTag _ _ rest | .uset _ _ _ rest | .sset _ _ _ _ _ rest => do
+      let (tailM, memo1) ← extractOpBodyWith lu callFn allowSelfTail allowLinearCall
+        owner joins bodyFuel memo rest
+      return (IRMetrics.seq { irOps := 1 } tailM, memo1)
+    | .inc _ _ _ _ rest | .dec _ _ _ _ rest | .del _ rest => do
+      let (tailM, memo1) ← extractOpBodyWith lu callFn allowSelfTail allowLinearCall
+        owner joins bodyFuel memo rest
+      return (IRMetrics.seq { irOps := 1, rcOps := 1 } tailM, memo1)
+    | .case _ _ _ alts => do
+      let (best, memo1) ← extractOpAltsWith
+        (extractOpBodyWith lu callFn allowSelfTail allowLinearCall owner joins bodyFuel)
+        memo true IRMetrics.zero alts.toList
+      return (IRMetrics.seq { irOps := 1, branches := 1 } best, memo1)
+    | .ret _ | .unreachable => return ({ irOps := 1 }, memo)
+
+@[expose] public def extractOpFnAux (lu : CostedIRLookup)
+    (allowSelfTail : Name → Option Nat := fun _ => none)
+    (allowLinearCall : Name → Name → Bool := fun _ _ => false) :
+    Nat → List Name → OpMemo → Name → Except String (IRMetrics × OpMemo)
+  | 0, _, _, fn =>
+    throw (formatName fn ++ ": transitive CostedWith op-helper IR call depth exceeded")
+  | fnFuel + 1, stack, memo, fn => do
+    if stack.any (AcornArtifacts.nameEq · fn) then
+      throw (formatName fn ++ ": forbidden mutual recursion cycle in CostedWith op-helper IR")
+    if let some cached := lookupOpMemo memo fn then
+      return (cached, memo)
+    let some decl := lu.findIRDecl fn
+      | throw (formatName fn ++ ": missing compiler IR declaration for CostedWith op-helper")
+    match decl with
+    | .extern name .. =>
+      throw (formatName name ++ ": unreviewed extern declaration inside CostedWith op-helper IR")
+    | .fdecl name _ _ body _ =>
+      unless AcornArtifacts.nameEq name fn do
+        throw (formatName fn ++ ": IR declaration name mismatch " ++ formatName name)
+      let _ ← lu.verifyDeclC name decl
+      let selfBound? := allowSelfTail name
+      let (m, memo1) ← extractOpBodyWith lu
+        (extractOpFnAux lu allowSelfTail allowLinearCall fnFuel (name :: stack))
+        selfBound?.isSome (allowLinearCall name) name [] 8192 memo body
+      let effectiveM := match selfBound? with
+        | some k => if m.selfTailCalls > 0 then IRMetrics.scale k m else m
+        | none => m
+      return (effectiveM, (fn, effectiveM) :: memo1)
+
+@[expose] public def extractTransitiveOpMetrics (lu : CostedIRLookup)
+    (fnFuel : Nat := 64) (fn : Name) : Except String IRMetrics := do
+  let (m, _) ← extractOpFnAux lu (fun _ => none) (fun _ _ => false) fnFuel [] [] fn
+  return m
+
+public structure CostedIRSummary where
+  costedDeclsVerified : Nat := 0
+  costedVariantsVerified : Nat := 0
+  opHelpersVerified : Nat := 0
+  ratchetedSelfTailEdges : Nat := 0
+  ratchetedLinearEdges : Nat := 0
+  maxOpIrOps : Nat := 0
+  maxOpHeapObjects : Nat := 0
+  maxOpHeapBytes : Nat := 0
+  maxOpClosureAllocs : Nat := 0
+  maxOpIndirectCalls : Nat := 0
+  maxOpBoxAllocs : Nat := 0
+  deriving BEq, Repr
+
+@[expose] public def CostedIRSummary.merge (a b : CostedIRSummary) : CostedIRSummary where
+  costedDeclsVerified := a.costedDeclsVerified + b.costedDeclsVerified
+  costedVariantsVerified := a.costedVariantsVerified + b.costedVariantsVerified
+  opHelpersVerified := a.opHelpersVerified + b.opHelpersVerified
+  ratchetedSelfTailEdges := a.ratchetedSelfTailEdges + b.ratchetedSelfTailEdges
+  ratchetedLinearEdges := a.ratchetedLinearEdges + b.ratchetedLinearEdges
+  maxOpIrOps := max a.maxOpIrOps b.maxOpIrOps
+  maxOpHeapObjects := max a.maxOpHeapObjects b.maxOpHeapObjects
+  maxOpHeapBytes := max a.maxOpHeapBytes b.maxOpHeapBytes
+  maxOpClosureAllocs := max a.maxOpClosureAllocs b.maxOpClosureAllocs
+  maxOpIndirectCalls := max a.maxOpIndirectCalls b.maxOpIndirectCalls
+  maxOpBoxAllocs := max a.maxOpBoxAllocs b.maxOpBoxAllocs
+
+@[expose] public def resolvePrimaryIRNames (lu : CostedIRLookup) (declName : Name) : List Name :=
+  let red := Name.str declName "_redArg"
+  let hasRed := (lu.findIRDecl red).isSome
+  let hasBase := (lu.findIRDecl declName).isSome
+  if hasRed && hasBase then [red, declName]
+  else if hasRed then [red]
+  else if hasBase then [declName]
+  else []
+
+@[expose] public def nameParent : Name → Name
+  | .str p _ => p
+  | .num p _ => p
+  | .anonymous => .anonymous
+
+@[expose] public def verifyCostedDeclIR (lu : CostedIRLookup) (entry : CostedDeclAudit)
+    (budgetOf : ExecPackageBucket → CodecBudgetSpec := opHelperBudgetFor)
+    (fnFuel : Nat := 64) : Except String CostedIRSummary := do
+  let primaries := resolvePrimaryIRNames lu entry.declName
+  if primaries.isEmpty && lu.isErasedTheoremAux entry.declName then
+    return {}
+  let isExecParentAux := primaries.isEmpty && lu.isParentKernelAux entry.declName
+  let ratchetOwner := if isExecParentAux then nameParent entry.declName else entry.declName
+  let mut variantsChecked := 0
+  let mut declChecked := 0
+  if entry.returnsCosted && !isExecParentAux then
+    if primaries.isEmpty then
+      if lu.isInlineCompiledPrimitive entry.declName then
+        declChecked := 1
+      else
+        throw (formatName entry.mod ++ ": missing compiled IR declaration for CostedWith decl " ++
+          formatName entry.declName)
+    else
+      let modDecls := (lu.moduleDecls entry.mod).getD #[]
+      let mut verifiedNames : List Name := []
+      for pName in primaries do
+        let some decl := lu.findIRDecl pName
+          | throw (formatName pName ++ ": resolved CostedWith IR decl vanished")
+        let _ ← lu.verifyDeclC pName decl
+        verifiedNames := pName :: verifiedNames
+        variantsChecked := variantsChecked + 1
+      for decl in modDecls do
+        let dName := irDeclName decl
+        if isCompiledVariantOf entry.declName dName &&
+            !verifiedNames.any (AcornArtifacts.nameEq · dName) then
+          let _ ← lu.verifyDeclC dName decl
+          verifiedNames := dName :: verifiedNames
+          variantsChecked := variantsChecked + 1
+      declChecked := 1
+  let budget := budgetOf entry.bucket
+  let mut maxOps := 0
+  let mut maxObjs := 0
+  let mut maxBytes := 0
+  let mut maxClos := 0
+  let mut maxInd := 0
+  let mut maxBox := 0
+  let mut opHelpersVerified := 0
+  let mut ratchetedSelfTailEdges := 0
+  let mut ratchetedLinearEdges := 0
+  let mut memo : OpMemo := []
+  for helper in entry.opHelpers do
+    let helperTargets := resolvePrimaryIRNames lu helper
+    if helperTargets.isEmpty then
+      if lu.isInlineCompiledPrimitive helper then
+        maxOps := max maxOps 1
+        opHelpersVerified := opHelpersVerified + 1
+      else if lu.isErasedTheoremAux helper || lu.isParentKernelAux helper then
+        pure ()
+      else
+        throw (formatName entry.declName ++ ": missing compiled IR declaration for op-helper " ++
+          formatName helper)
+    else
+      let mut helperUsedSelfTail := false
+      let mut helperUsedLinear := false
+      for target in helperTargets do
+        let allowSelf (irFn : Name) : Option Nat :=
+          legacyCostedIRSelfTailBound? entry.declName irFn <|>
+            legacyCostedIRSelfTailBound? ratchetOwner irFn
+        let allowLin (irFn callee : Name) : Bool :=
+          isLegacyCostedIRLinearRatcheted entry.declName irFn callee ||
+            isLegacyCostedIRLinearRatcheted ratchetOwner irFn callee
+        match extractOpFnAux lu allowSelf allowLin fnFuel [] memo target with
+        | .error msg =>
+          throw (formatName entry.declName ++ " -> " ++ msg)
+        | .ok (m, memo') =>
+          memo := memo'
+          checkBudget (formatName entry.declName ++ " -> " ++ formatName target) m budget
+          if m.selfTailCalls > 0 then helperUsedSelfTail := true
+          if (isLegacyCostedDeclPrefix entry.declName || isLegacyCostedDeclPrefix ratchetOwner) &&
+              legacyCostedIRLinearRatchet.any (fun (d, f, _) =>
+                (AcornArtifacts.nameEq entry.declName d || AcornArtifacts.nameEq ratchetOwner d) &&
+                  AcornArtifacts.nameEq target f) then
+            helperUsedLinear := true
+          maxOps := max maxOps m.irOps
+          maxObjs := max maxObjs m.heapObjects
+          maxBytes := max maxBytes m.heapBytes
+          maxClos := max maxClos m.closureAllocs
+          maxInd := max maxInd m.indirectCalls
+          maxBox := max maxBox m.boxAllocs
+      if helperUsedSelfTail then ratchetedSelfTailEdges := ratchetedSelfTailEdges + 1
+      if helperUsedLinear then ratchetedLinearEdges := ratchetedLinearEdges + 1
+      opHelpersVerified := opHelpersVerified + 1
+  return {
+    costedDeclsVerified := declChecked
+    costedVariantsVerified := variantsChecked
+    opHelpersVerified := opHelpersVerified
+    ratchetedSelfTailEdges := ratchetedSelfTailEdges
+    ratchetedLinearEdges := ratchetedLinearEdges
+    maxOpIrOps := maxOps
+    maxOpHeapObjects := maxObjs
+    maxOpHeapBytes := maxBytes
+    maxOpClosureAllocs := maxClos
+    maxOpIndirectCalls := maxInd
+    maxOpBoxAllocs := maxBox
+  }
+
+@[expose] public def verifyCostedReportIR (lu : CostedIRLookup) (report : CostedAuditReport)
+    (budgetOf : ExecPackageBucket → CodecBudgetSpec := opHelperBudgetFor)
+    (fnFuel : Nat := 64) : Except String CostedIRSummary := do
+  let mut total : CostedIRSummary := {}
+  let mut errs : Array String := #[]
+  for entry in report.costedDecls do
+    match verifyCostedDeclIR lu entry budgetOf fnFuel with
+    | .ok sub => total := CostedIRSummary.merge total sub
+    | .error msg =>
+      if errs.size < 40 then errs := errs.push msg
+  unless errs.isEmpty do
+    throw (String.intercalate "\n  " errs.toList)
+  return total
+
+private theorem nameEq_iff : ∀ a b : Name, AcornArtifacts.nameEq a b = true ↔ a = b
+  | .anonymous, .anonymous => by simp [AcornArtifacts.nameEq, AcornModuleInventory.nameEq]
+  | .str p1 s1, .str p2 s2 => by
+    simp [AcornArtifacts.nameEq, AcornModuleInventory.nameEq, nameEq_iff p1 p2, and_comm]
+  | .num p1 n1, .num p2 n2 => by
+    simp [AcornArtifacts.nameEq, AcornModuleInventory.nameEq, nameEq_iff p1 p2, and_comm]
+  | .anonymous, .str _ _ | .anonymous, .num _ _ | .str _ _, .anonymous | .str _ _, .num _ _
+  | .num _ _, .anonymous | .num _ _, .str _ _ => by
+    simp [AcornArtifacts.nameEq, AcornModuleInventory.nameEq]
+
+public theorem verifyIRDeclAgainstC_rejects_extern
+    (cSym stem : String) (name : Name) (params : Array Param) (ty : IRType) (ext : ExternAttrData)
+    (cIndex : CFunctionIndex) (staticConsts : Std.TreeMap String StaticConstCounts compare) :
+    (verifyIRDeclAgainstC cSym stem (.extern name params ty ext) cIndex staticConsts).isOk = false := by
+  rfl
+
+public theorem verifyIRDeclAgainstC_fnVerified_corresponds
+    (cSym stem : String) (name : Name) (params : Array Param) (ty : IRType) (body : FnBody)
+    (info : DeclInfo) (cIndex : CFunctionIndex)
+    (staticConsts : Std.TreeMap String StaticConstCounts compare)
+    (cBody : String) (sym : String)
+    (hLookup : lookupCFunctionBody cIndex cSym = some cBody)
+    (hOk : verifyIRDeclAgainstC cSym stem (.fdecl name params ty body info) cIndex staticConsts =
+      .ok (.fnVerified sym)) :
+    sym = cSym ∧
+      checkCEmitCorrespondence cSym (extractStaticCounts body) (countCEmit cBody) = .ok () := by
+  unfold verifyIRDeclAgainstC verifyIRDeclAgainstCEmit at hOk
+  simp only [hLookup, Option.map_some, bind, Except.bind, pure, Except.pure] at hOk
+  cases hCheck : checkCEmitCorrespondence cSym (extractStaticCounts body) (countCEmit cBody) with
+  | error e => rw [hCheck] at hOk; cases hOk
+  | ok u =>
+    cases u
+    rw [hCheck] at hOk
+    cases hOk
+    exact ⟨rfl, rfl⟩
+
+public theorem extractOpFnAux_rejects_cycle (lu : CostedIRLookup)
+    (allowSelfTail : Name → Option Nat) (allowLinearCall : Name → Name → Bool)
+    (fnFuel : Nat) (stack : List Name) (memo : OpMemo) (fn : Name)
+    (hMem : stack.any (AcornArtifacts.nameEq · fn) = true) :
+    (extractOpFnAux lu allowSelfTail allowLinearCall fnFuel stack memo fn).isOk = false := by
+  cases fnFuel with
+  | zero => rfl
+  | succ k =>
+    unfold extractOpFnAux
+    simp [hMem, bind, Except.bind, throw, throwThe, MonadExceptOf.throw, Except.isOk, Except.toBool]
+
+public theorem extractOpFnAux_rejects_missing (lu : CostedIRLookup)
+    (allowSelfTail : Name → Option Nat) (allowLinearCall : Name → Name → Bool)
+    (fnFuel : Nat) (stack : List Name) (memo : OpMemo) (fn : Name)
+    (hNotCycle : stack.any (AcornArtifacts.nameEq · fn) = false)
+    (hNotMemo : lookupOpMemo memo fn = none)
+    (hMissing : lu.findIRDecl fn = none) :
+    (extractOpFnAux lu allowSelfTail allowLinearCall fnFuel stack memo fn).isOk = false := by
+  cases fnFuel with
+  | zero => rfl
+  | succ k =>
+    unfold extractOpFnAux
+    simp [hNotCycle, hNotMemo, hMissing, throw, throwThe,
+      MonadExceptOf.throw, Except.isOk, Except.toBool]
+
+public theorem extractOpFnAux_rejects_extern (lu : CostedIRLookup)
+    (allowSelfTail : Name → Option Nat) (allowLinearCall : Name → Name → Bool)
+    (fnFuel : Nat) (stack : List Name) (memo : OpMemo) (fn : Name)
+    (name : Name) (params : Array Param) (ty : IRType) (ext : ExternAttrData)
+    (hNotCycle : stack.any (AcornArtifacts.nameEq · fn) = false)
+    (hNotMemo : lookupOpMemo memo fn = none)
+    (hExtern : lu.findIRDecl fn = some (.extern name params ty ext)) :
+    (extractOpFnAux lu allowSelfTail allowLinearCall fnFuel stack memo fn).isOk = false := by
+  cases fnFuel with
+  | zero => rfl
+  | succ k =>
+    unfold extractOpFnAux
+    simp [hNotCycle, hNotMemo, hExtern, throw, throwThe,
+      MonadExceptOf.throw, Except.isOk, Except.toBool]
+
+public theorem extractOpBodyWith_rejects_self_recursion (lu : CostedIRLookup)
+    (callFn : OpMemo → Name → Except String (IRMetrics × OpMemo))
+    (allowLin : Name → Bool) (owner : Name) (joins : OpJoinMetrics)
+    (bodyFuel : Nat) (memo : OpMemo) (x : VarId) (ty : IRType) (callee : Name)
+    (args : Array Arg) (rest : FnBody)
+    (hSelf : AcornArtifacts.nameEq callee owner = true) :
+    (extractOpBodyWith lu callFn false allowLin owner joins (bodyFuel + 1) memo
+      (.vdecl x ty (.fap callee args) rest)).isOk = false := by
+  unfold extractOpBodyWith
+  simp [hSelf, throw, throwThe, MonadExceptOf.throw, Except.isOk, Except.toBool]
+
+public theorem extractOpBodyWith_rejects_pap_self_recursion (lu : CostedIRLookup)
+    (callFn : OpMemo → Name → Except String (IRMetrics × OpMemo))
+    (allowSelfTail : Bool) (allowLin : Name → Bool) (owner : Name) (joins : OpJoinMetrics)
+    (bodyFuel : Nat) (memo : OpMemo) (x : VarId) (ty : IRType) (callee : Name)
+    (args : Array Arg) (rest : FnBody)
+    (hSelf : AcornArtifacts.nameEq
+      (if (lu.findIRDecl callee).isSome then callee else stripTrailingStr "_boxed" callee)
+      owner = true) :
+    (extractOpBodyWith lu callFn allowSelfTail allowLin owner joins (bodyFuel + 1) memo
+      (.vdecl x ty (.pap callee args) rest)).isOk = false := by
+  unfold extractOpBodyWith
+  simp [hSelf, bind, Except.bind, throw, throwThe, MonadExceptOf.throw, Except.isOk, Except.toBool]
+
+public theorem extractOpBodyWith_rejects_unallowed_external_fap (lu : CostedIRLookup)
+    (callFn : OpMemo → Name → Except String (IRMetrics × OpMemo))
+    (allowSelfTail : Bool) (allowLin : Name → Bool) (owner : Name) (joins : OpJoinMetrics)
+    (bodyFuel : Nat) (memo : OpMemo) (x : VarId) (ty : IRType) (callee : Name)
+    (args : Array Arg) (rest : FnBody)
+    (hNotSelf : AcornArtifacts.nameEq callee owner = false)
+    (hExt : lu.isIntraClosure callee = false)
+    (hDisallowed : lu.isAllowedExternalIR callee = false)
+    (hNotRatchet : allowLin callee = false) :
+    (extractOpBodyWith lu callFn allowSelfTail allowLin owner joins (bodyFuel + 1) memo
+      (.vdecl x ty (.fap callee args) rest)).isOk = false := by
+  unfold extractOpBodyWith
+  simp [hNotSelf, hExt, hDisallowed, hNotRatchet, bind, Except.bind, throw, throwThe,
+    MonadExceptOf.throw, Except.isOk, Except.toBool]
+
+public theorem extractOpBodyWith_rejects_unallowed_external_pap (lu : CostedIRLookup)
+    (callFn : OpMemo → Name → Except String (IRMetrics × OpMemo))
+    (allowSelfTail : Bool) (allowLin : Name → Bool) (owner : Name) (joins : OpJoinMetrics)
+    (bodyFuel : Nat) (memo : OpMemo) (x : VarId) (ty : IRType) (callee : Name)
+    (args : Array Arg) (rest : FnBody)
+    (hNotSelf : AcornArtifacts.nameEq
+      (if (lu.findIRDecl callee).isSome then callee else stripTrailingStr "_boxed" callee)
+      owner = false)
+    (hExt : lu.isIntraClosure
+      (if (lu.findIRDecl callee).isSome then callee else stripTrailingStr "_boxed" callee) = false)
+    (hDisallowed : lu.isAllowedExternalIR
+      (if (lu.findIRDecl callee).isSome then callee else stripTrailingStr "_boxed" callee) = false)
+    (hNotRatchet : allowLin
+      (if (lu.findIRDecl callee).isSome then callee else stripTrailingStr "_boxed" callee) = false) :
+    (extractOpBodyWith lu callFn allowSelfTail allowLin owner joins (bodyFuel + 1) memo
+      (.vdecl x ty (.pap callee args) rest)).isOk = false := by
+  unfold extractOpBodyWith
+  simp [hNotSelf, hExt, hDisallowed, hNotRatchet, bind, Except.bind, throw, throwThe,
+    MonadExceptOf.throw, Except.isOk, Except.toBool]
+
+public theorem isAllowedO1ExternalIRCore_rejects_forbidden_linear (c : Name)
+    (hForb : isForbiddenCostedOpLinearName c = true ∨
+      isForbiddenCostedOpLinearName (stripCompilerSuffixesAux 8 c) = true) :
+    isAllowedO1ExternalIRCore c = false := by
+  unfold isAllowedO1ExternalIRCore
+  rcases hForb with h | h <;> simp [h]
+
+public theorem legacyCostedIR_zero_clean_ratchets (declName irFn callee : Name)
+    (hClean : isLegacyCostedDeclPrefix declName = false) :
+    legacyCostedIRSelfTailBound? declName irFn = none ∧
+      isLegacyCostedIRLinearRatcheted declName irFn callee = false := by
+  simp [legacyCostedIRSelfTailBound?, isLegacyCostedIRLinearRatcheted, hClean]
+
+public inductive JoinEnv where
+  | nil
+  | cons (j : JoinPointId) (arity : Nat) (val : FnBody) (parent : JoinEnv) (tail : JoinEnv)
+
+@[expose] public def lookupJoinEnv : JoinEnv → JoinPointId → Option (Nat × FnBody × JoinEnv)
+  | .nil, _ => none
+  | .cons j arity val parent tail, target =>
+    if j.idx == target.idx then some (arity, val, parent) else lookupJoinEnv tail target
+
+public inductive ExecPathCost (lu : CostedIRLookup) :
+    Name → JoinEnv → FnBody → IRMetrics → Prop where
+  | ret (owner : Name) (jEnv : JoinEnv) (v : Arg) :
+      ExecPathCost lu owner jEnv (.ret v) { irOps := 1 }
+  | unreachable (owner : Name) (jEnv : JoinEnv) :
+      ExecPathCost lu owner jEnv .unreachable { irOps := 1 }
+  | set (owner : Name) (jEnv : JoinEnv) (x : VarId) (i : Nat) (y : Arg)
+      (rest : FnBody) (mRest : IRMetrics) :
+      ExecPathCost lu owner jEnv rest mRest →
+      ExecPathCost lu owner jEnv (.set x i y rest) (IRMetrics.seq { irOps := 1 } mRest)
+  | setTag (owner : Name) (jEnv : JoinEnv) (x : VarId) (cidx : Nat)
+      (rest : FnBody) (mRest : IRMetrics) :
+      ExecPathCost lu owner jEnv rest mRest →
+      ExecPathCost lu owner jEnv (.setTag x cidx rest) (IRMetrics.seq { irOps := 1 } mRest)
+  | uset (owner : Name) (jEnv : JoinEnv) (x : VarId) (i : Nat) (y : VarId)
+      (rest : FnBody) (mRest : IRMetrics) :
+      ExecPathCost lu owner jEnv rest mRest →
+      ExecPathCost lu owner jEnv (.uset x i y rest) (IRMetrics.seq { irOps := 1 } mRest)
+  | sset (owner : Name) (jEnv : JoinEnv) (x : VarId) (i o : Nat) (y : VarId) (t : IRType)
+      (rest : FnBody) (mRest : IRMetrics) :
+      ExecPathCost lu owner jEnv rest mRest →
+      ExecPathCost lu owner jEnv (.sset x i o y t rest) (IRMetrics.seq { irOps := 1 } mRest)
+  | inc (owner : Name) (jEnv : JoinEnv) (x : VarId) (n : Nat) (c p : Bool)
+      (rest : FnBody) (mRest : IRMetrics) :
+      ExecPathCost lu owner jEnv rest mRest →
+      ExecPathCost lu owner jEnv (.inc x n c p rest)
+        (IRMetrics.seq { irOps := 1, rcOps := 1 } mRest)
+  | dec (owner : Name) (jEnv : JoinEnv) (x : VarId) (n : Nat) (c p : Bool)
+      (rest : FnBody) (mRest : IRMetrics) :
+      ExecPathCost lu owner jEnv rest mRest →
+      ExecPathCost lu owner jEnv (.dec x n c p rest)
+        (IRMetrics.seq { irOps := 1, rcOps := 1 } mRest)
+  | del (owner : Name) (jEnv : JoinEnv) (x : VarId)
+      (rest : FnBody) (mRest : IRMetrics) :
+      ExecPathCost lu owner jEnv rest mRest →
+      ExecPathCost lu owner jEnv (.del x rest)
+        (IRMetrics.seq { irOps := 1, rcOps := 1 } mRest)
+  | jdecl (owner : Name) (jEnv : JoinEnv) (j : JoinPointId) (params : Array Param)
+      (val rest : FnBody) (mRest : IRMetrics) :
+      ExecPathCost lu owner (.cons j params.size val jEnv jEnv) rest mRest →
+      ExecPathCost lu owner jEnv (.jdecl j params val rest) mRest
+  | jmp (owner : Name) (jEnv : JoinEnv) (j : JoinPointId) (args : Array Arg)
+      (arity : Nat) (valBody : FnBody) (valEnv : JoinEnv) (mTarget : IRMetrics) :
+      lookupJoinEnv jEnv j = some (arity, valBody, valEnv) →
+      args.size = arity →
+      ExecPathCost lu owner valEnv valBody mTarget →
+      ExecPathCost lu owner jEnv (.jmp j args) (IRMetrics.seq { irOps := 1 } mTarget)
+  | caseAlt (owner : Name) (jEnv : JoinEnv) (tid : Name) (x : VarId) (xType : IRType)
+      (alts : Array Alt) (alt : Alt) (branchBody : FnBody) (mBranch : IRMetrics) :
+      alt ∈ alts.toList →
+      branchBody = (match alt with | .ctor _ b => b | .default b => b) →
+      ExecPathCost lu owner jEnv branchBody mBranch →
+      ExecPathCost lu owner jEnv (.case tid x xType alts)
+        (IRMetrics.seq { irOps := 1, branches := 1 } mBranch)
+  | vdeclLocal (owner : Name) (jEnv : JoinEnv) (x : VarId) (t : IRType)
+      (e : IR.Expr) (rest : FnBody) (mRest : IRMetrics) :
+      (match e with
+       | .fap callee _ => lu.isIntraClosure callee = false
+       | .pap callee _ =>
+         lu.isIntraClosure
+           (if (lu.findIRDecl callee).isSome then callee else stripTrailingStr "_boxed" callee) =
+           false
+       | _ => True) →
+      ExecPathCost lu owner jEnv rest mRest →
+      ExecPathCost lu owner jEnv (.vdecl x t e rest) (IRMetrics.seq (exprMetrics e) mRest)
+  | vdeclFapIntra (owner : Name) (jEnv : JoinEnv) (x : VarId) (t : IRType)
+      (callee : Name) (args : Array Arg) (rest : FnBody)
+      (cName : Name) (cParams : Array Param) (cTy : IRType) (cBody : FnBody) (cInfo : DeclInfo)
+      (mSub mRest : IRMetrics) :
+      lu.isIntraClosure callee = true →
+      lu.findIRDecl callee = some (.fdecl cName cParams cTy cBody cInfo) →
+      ExecPathCost lu cName .nil cBody mSub →
+      ExecPathCost lu owner jEnv rest mRest →
+      ExecPathCost lu owner jEnv (.vdecl x t (.fap callee args) rest)
+        (IRMetrics.seq (IRMetrics.seq (exprMetrics (.fap callee args)) mSub) mRest)
+  | vdeclPapAllocOnly (owner : Name) (jEnv : JoinEnv) (x : VarId) (t : IRType)
+      (callee : Name) (args : Array Arg) (rest : FnBody) (mRest : IRMetrics) :
+      lu.isIntraClosure
+        (if (lu.findIRDecl callee).isSome then callee else stripTrailingStr "_boxed" callee) =
+        true →
+      ExecPathCost lu owner jEnv rest mRest →
+      ExecPathCost lu owner jEnv (.vdecl x t (.pap callee args) rest)
+        (IRMetrics.seq (exprMetrics (.pap callee args)) mRest)
+  | vdeclPapIntra (owner : Name) (jEnv : JoinEnv) (x : VarId) (t : IRType)
+      (callee : Name) (args : Array Arg) (rest : FnBody)
+      (cName : Name) (cParams : Array Param) (cTy : IRType) (cBody : FnBody) (cInfo : DeclInfo)
+      (mSub mRest : IRMetrics) :
+      lu.isIntraClosure
+        (if (lu.findIRDecl callee).isSome then callee else stripTrailingStr "_boxed" callee) =
+        true →
+      lu.findIRDecl
+        (if (lu.findIRDecl callee).isSome then callee else stripTrailingStr "_boxed" callee) =
+        some (.fdecl cName cParams cTy cBody cInfo) →
+      ExecPathCost lu cName .nil cBody mSub →
+      ExecPathCost lu owner jEnv rest mRest →
+      ExecPathCost lu owner jEnv (.vdecl x t (.pap callee args) rest)
+        (IRMetrics.seq (IRMetrics.seq (exprMetrics (.pap callee args)) mSub) mRest)
+
+public def JoinsSound (lu : CostedIRLookup) (owner : Name)
+    (jEnv : JoinEnv) (joins : OpJoinMetrics) : Prop :=
+  ∀ j arity valBody valEnv,
+    lookupJoinEnv jEnv j = some (arity, valBody, valEnv) →
+    ∃ bound, lookupOpJoin joins j = some (arity, bound) ∧
+      ∀ m, ExecPathCost lu owner valEnv valBody m → IRMetrics.le m bound
+
+public def OpMemoSound (lu : CostedIRLookup) (memo : OpMemo) : Prop :=
+  ∀ fn bound, lookupOpMemo memo fn = some bound →
+    ∀ name params ty body info,
+      lu.findIRDecl fn = some (.fdecl name params ty body info) →
+      ∀ mPath, ExecPathCost lu name .nil body mPath → IRMetrics.le mPath bound
+
+private theorem extractOpAltsWith_sound (lu : CostedIRLookup) (owner : Name) (jEnv : JoinEnv)
+    (evalBody : OpMemo → FnBody → Except String (IRMetrics × OpMemo))
+    (hEval : ∀ memo body bound memo',
+      OpMemoSound lu memo →
+      evalBody memo body = .ok (bound, memo') →
+      OpMemoSound lu memo' ∧
+        ∀ m, ExecPathCost lu owner jEnv body m → IRMetrics.le m bound) :
+    ∀ alts memo first best res memo',
+      OpMemoSound lu memo →
+      extractOpAltsWith evalBody memo first best alts = .ok (res, memo') →
+      OpMemoSound lu memo' ∧
+        (first = false → IRMetrics.le best res) ∧
+        (∀ alt ∈ alts, ∀ m,
+          ExecPathCost lu owner jEnv (match alt with | .ctor _ b => b | .default b => b) m →
+          IRMetrics.le m res)
+  | [], memo, first, best, res, memo', hMemo, hOk => by
+    unfold extractOpAltsWith at hOk
+    simp only [pure, Except.pure] at hOk
+    cases hOk
+    exact ⟨hMemo, fun _ => IRMetrics.le_refl _, fun _ hMem => by cases hMem⟩
+  | alt :: rest, memo, first, best, res, memo', hMemo, hOk => by
+    unfold extractOpAltsWith at hOk
+    simp only [bind, Except.bind] at hOk
+    cases alt with
+    | ctor info b =>
+      dsimp only at hOk
+      cases hStep : evalBody memo b with
+      | error e => rw [hStep] at hOk; cases hOk
+      | ok pair =>
+        rcases pair with ⟨mAlt, memo1⟩
+        rw [hStep] at hOk
+        dsimp only at hOk
+        have ⟨hMemo1, hAlt⟩ := hEval memo b mAlt memo1 hMemo hStep
+        let nextBest := if first then mAlt else IRMetrics.altMax best mAlt
+        have ⟨hMemo', hNextLe, hRest⟩ :=
+          extractOpAltsWith_sound lu owner jEnv evalBody hEval rest memo1 false nextBest res memo'
+            hMemo1 hOk
+        have hBestRes : first = false → IRMetrics.le best res := by
+          intro hFalse
+          have h1 : IRMetrics.le best nextBest := by
+            dsimp only [nextBest]; rw [hFalse]; exact IRMetrics.le_altMax_left best mAlt
+          exact IRMetrics.le_trans h1 (hNextLe rfl)
+        have hMAltNext : IRMetrics.le mAlt nextBest := by
+          dsimp only [nextBest]
+          cases first
+          · exact IRMetrics.le_altMax_right best mAlt
+          · exact IRMetrics.le_refl mAlt
+        refine ⟨hMemo', hBestRes, ?_⟩
+        intro alt' hMem m hPath
+        cases hMem with
+        | head =>
+          exact IRMetrics.le_trans (hAlt m hPath) (IRMetrics.le_trans hMAltNext (hNextLe rfl))
+        | tail _ hTail =>
+          exact hRest alt' hTail m hPath
+    | default b =>
+      dsimp only at hOk
+      cases hStep : evalBody memo b with
+      | error e => rw [hStep] at hOk; cases hOk
+      | ok pair =>
+        rcases pair with ⟨mAlt, memo1⟩
+        rw [hStep] at hOk
+        dsimp only at hOk
+        have ⟨hMemo1, hAlt⟩ := hEval memo b mAlt memo1 hMemo hStep
+        let nextBest := if first then mAlt else IRMetrics.altMax best mAlt
+        have ⟨hMemo', hNextLe, hRest⟩ :=
+          extractOpAltsWith_sound lu owner jEnv evalBody hEval rest memo1 false nextBest res memo'
+            hMemo1 hOk
+        have hBestRes : first = false → IRMetrics.le best res := by
+          intro hFalse
+          have h1 : IRMetrics.le best nextBest := by
+            dsimp only [nextBest]; rw [hFalse]; exact IRMetrics.le_altMax_left best mAlt
+          exact IRMetrics.le_trans h1 (hNextLe rfl)
+        have hMAltNext : IRMetrics.le mAlt nextBest := by
+          dsimp only [nextBest]
+          cases first
+          · exact IRMetrics.le_altMax_right best mAlt
+          · exact IRMetrics.le_refl mAlt
+        refine ⟨hMemo', hBestRes, ?_⟩
+        intro alt' hMem m hPath
+        cases hMem with
+        | head =>
+          exact IRMetrics.le_trans (hAlt m hPath) (IRMetrics.le_trans hMAltNext (hNextLe rfl))
+        | tail _ hTail =>
+          exact hRest alt' hTail m hPath
+
+private theorem extractOpBodyWith_sound (lu : CostedIRLookup)
+    (callFn : OpMemo → Name → Except String (IRMetrics × OpMemo))
+    (allowLin : Name → Bool) (owner : Name)
+    (hCall : ∀ memo callee bound memo',
+      OpMemoSound lu memo →
+      callFn memo callee = .ok (bound, memo') →
+      OpMemoSound lu memo' ∧
+        ∀ cName cParams cTy cBody cInfo mSub,
+          lu.findIRDecl callee = some (.fdecl cName cParams cTy cBody cInfo) →
+          ExecPathCost lu cName .nil cBody mSub → IRMetrics.le mSub bound) :
+    ∀ bodyFuel joins jEnv memo body bound memo',
+      JoinsSound lu owner jEnv joins →
+      OpMemoSound lu memo →
+      extractOpBodyWith lu callFn false allowLin owner joins bodyFuel memo body =
+        .ok (bound, memo') →
+      OpMemoSound lu memo' ∧
+        ∀ mPath, ExecPathCost lu owner jEnv body mPath → IRMetrics.le mPath bound
+  | 0, _, _, _, _, _, _, _, _, hOk => by
+    unfold extractOpBodyWith at hOk
+    simp [throw, throwThe, MonadExceptOf.throw] at hOk
+  | bodyFuel + 1, joins, jEnv, memo, body, bound, memo', hJoins, hMemo, hOk => by
+    have ih := extractOpBodyWith_sound lu callFn allowLin owner hCall bodyFuel
+    cases body with
+    | ret v =>
+      unfold extractOpBodyWith at hOk
+      simp only [pure, Except.pure] at hOk
+      cases hOk
+      refine ⟨hMemo, fun mPath hPath => ?_⟩
+      cases hPath
+      exact IRMetrics.le_refl _
+    | unreachable =>
+      unfold extractOpBodyWith at hOk
+      simp only [pure, Except.pure] at hOk
+      cases hOk
+      refine ⟨hMemo, fun mPath hPath => ?_⟩
+      cases hPath
+      exact IRMetrics.le_refl _
+    | set x i y rest =>
+      unfold extractOpBodyWith at hOk
+      simp only [bind, Except.bind, pure, Except.pure] at hOk
+      cases hRest : extractOpBodyWith lu callFn false allowLin owner joins bodyFuel memo rest with
+      | error e => rw [hRest] at hOk; cases hOk
+      | ok p =>
+        rcases p with ⟨tailM, memo1⟩; rw [hRest] at hOk; cases hOk
+        have ⟨hMemo1, hTail⟩ := ih joins jEnv memo rest tailM memo1 hJoins hMemo hRest
+        refine ⟨hMemo1, fun mPath hPath => ?_⟩
+        cases hPath with
+        | set _ _ _ _ _ _ mR hR => exact IRMetrics.seq_mono (IRMetrics.le_refl _) (hTail mR hR)
+    | setTag x cidx rest =>
+      unfold extractOpBodyWith at hOk
+      simp only [bind, Except.bind, pure, Except.pure] at hOk
+      cases hRest : extractOpBodyWith lu callFn false allowLin owner joins bodyFuel memo rest with
+      | error e => rw [hRest] at hOk; cases hOk
+      | ok p =>
+        rcases p with ⟨tailM, memo1⟩; rw [hRest] at hOk; cases hOk
+        have ⟨hMemo1, hTail⟩ := ih joins jEnv memo rest tailM memo1 hJoins hMemo hRest
+        refine ⟨hMemo1, fun mPath hPath => ?_⟩
+        cases hPath with
+        | setTag _ _ _ _ _ mR hR => exact IRMetrics.seq_mono (IRMetrics.le_refl _) (hTail mR hR)
+    | uset x i y rest =>
+      unfold extractOpBodyWith at hOk
+      simp only [bind, Except.bind, pure, Except.pure] at hOk
+      cases hRest : extractOpBodyWith lu callFn false allowLin owner joins bodyFuel memo rest with
+      | error e => rw [hRest] at hOk; cases hOk
+      | ok p =>
+        rcases p with ⟨tailM, memo1⟩; rw [hRest] at hOk; cases hOk
+        have ⟨hMemo1, hTail⟩ := ih joins jEnv memo rest tailM memo1 hJoins hMemo hRest
+        refine ⟨hMemo1, fun mPath hPath => ?_⟩
+        cases hPath with
+        | uset _ _ _ _ _ _ mR hR => exact IRMetrics.seq_mono (IRMetrics.le_refl _) (hTail mR hR)
+    | sset x i o y t rest =>
+      unfold extractOpBodyWith at hOk
+      simp only [bind, Except.bind, pure, Except.pure] at hOk
+      cases hRest : extractOpBodyWith lu callFn false allowLin owner joins bodyFuel memo rest with
+      | error e => rw [hRest] at hOk; cases hOk
+      | ok p =>
+        rcases p with ⟨tailM, memo1⟩; rw [hRest] at hOk; cases hOk
+        have ⟨hMemo1, hTail⟩ := ih joins jEnv memo rest tailM memo1 hJoins hMemo hRest
+        refine ⟨hMemo1, fun mPath hPath => ?_⟩
+        cases hPath with
+        | sset _ _ _ _ _ _ _ _ mR hR =>
+          exact IRMetrics.seq_mono (IRMetrics.le_refl _) (hTail mR hR)
+    | inc x n c p rest =>
+      unfold extractOpBodyWith at hOk
+      simp only [bind, Except.bind, pure, Except.pure] at hOk
+      cases hRest : extractOpBodyWith lu callFn false allowLin owner joins bodyFuel memo rest with
+      | error e => rw [hRest] at hOk; cases hOk
+      | ok pr =>
+        rcases pr with ⟨tailM, memo1⟩; rw [hRest] at hOk; cases hOk
+        have ⟨hMemo1, hTail⟩ := ih joins jEnv memo rest tailM memo1 hJoins hMemo hRest
+        refine ⟨hMemo1, fun mPath hPath => ?_⟩
+        cases hPath with
+        | inc _ _ _ _ _ _ _ mR hR => exact IRMetrics.seq_mono (IRMetrics.le_refl _) (hTail mR hR)
+    | dec x n c p rest =>
+      unfold extractOpBodyWith at hOk
+      simp only [bind, Except.bind, pure, Except.pure] at hOk
+      cases hRest : extractOpBodyWith lu callFn false allowLin owner joins bodyFuel memo rest with
+      | error e => rw [hRest] at hOk; cases hOk
+      | ok pr =>
+        rcases pr with ⟨tailM, memo1⟩; rw [hRest] at hOk; cases hOk
+        have ⟨hMemo1, hTail⟩ := ih joins jEnv memo rest tailM memo1 hJoins hMemo hRest
+        refine ⟨hMemo1, fun mPath hPath => ?_⟩
+        cases hPath with
+        | dec _ _ _ _ _ _ _ mR hR => exact IRMetrics.seq_mono (IRMetrics.le_refl _) (hTail mR hR)
+    | del x rest =>
+      unfold extractOpBodyWith at hOk
+      simp only [bind, Except.bind, pure, Except.pure] at hOk
+      cases hRest : extractOpBodyWith lu callFn false allowLin owner joins bodyFuel memo rest with
+      | error e => rw [hRest] at hOk; cases hOk
+      | ok pr =>
+        rcases pr with ⟨tailM, memo1⟩; rw [hRest] at hOk; cases hOk
+        have ⟨hMemo1, hTail⟩ := ih joins jEnv memo rest tailM memo1 hJoins hMemo hRest
+        refine ⟨hMemo1, fun mPath hPath => ?_⟩
+        cases hPath with
+        | del _ _ _ _ mR hR => exact IRMetrics.seq_mono (IRMetrics.le_refl _) (hTail mR hR)
+    | jmp j args =>
+      unfold extractOpBodyWith at hOk
+      simp only [bind, Except.bind, pure, Except.pure, throw, throwThe, MonadExceptOf.throw] at hOk
+      cases hLook : lookupOpJoin joins j with
+      | none => rw [hLook] at hOk; cases hOk
+      | some entry =>
+        rcases entry with ⟨arity, targetM⟩
+        rw [hLook] at hOk
+        by_cases hAr : args.size == arity
+        · simp only [hAr, ↓reduceIte] at hOk
+          cases hOk
+          refine ⟨hMemo, fun mPath hPath => ?_⟩
+          cases hPath with
+          | jmp _ _ _ _ arity' valBody valEnv mTarget hEnv _ hTarget =>
+            have ⟨b, hLook', hBound⟩ := hJoins j arity' valBody valEnv hEnv
+            rw [hLook] at hLook'
+            cases hLook'
+            exact IRMetrics.seq_mono (IRMetrics.le_refl _) (hBound mTarget hTarget)
+        · simp only [hAr] at hOk
+          cases hOk
+    | jdecl j params val rest =>
+      unfold extractOpBodyWith at hOk
+      simp only [bind, Except.bind, throw, throwThe, MonadExceptOf.throw] at hOk
+      by_cases hDup : joins.any (fun entry => entry.1.idx == j.idx)
+      · simp only [hDup, ↓reduceIte] at hOk; cases hOk
+      · simp only [hDup] at hOk
+        cases hVal : extractOpBodyWith lu callFn false allowLin owner joins bodyFuel memo val with
+        | error e => rw [hVal] at hOk; cases hOk
+        | ok pv =>
+          rcases pv with ⟨valM, memo1⟩
+          rw [hVal] at hOk
+          dsimp only at hOk
+          have ⟨hMemo1, hValBound⟩ := ih joins jEnv memo val valM memo1 hJoins hMemo hVal
+          have hJoins' : JoinsSound lu owner (.cons j params.size val jEnv jEnv)
+              ((j, params.size, valM) :: joins) := by
+            intro j' arity' valBody' valEnv' hEnv'
+            unfold lookupJoinEnv at hEnv'
+            by_cases hEq : j.idx == j'.idx
+            · simp only [hEq, ↓reduceIte] at hEnv'
+              cases hEnv'
+              refine ⟨valM, ?_, hValBound⟩
+              unfold lookupOpJoin
+              simp only [List.find?, hEq, Option.map_some]
+            · simp only [hEq] at hEnv'
+              have ⟨b, hLook, hB⟩ := hJoins j' arity' valBody' valEnv' hEnv'
+              refine ⟨b, ?_, hB⟩
+              unfold lookupOpJoin
+              simp only [List.find?, hEq]
+              exact hLook
+          have ⟨hMemo', hRestBound⟩ := ih ((j, params.size, valM) :: joins)
+            (.cons j params.size val jEnv jEnv) memo1 rest bound memo' hJoins' hMemo1 hOk
+          refine ⟨hMemo', fun mPath hPath => ?_⟩
+          cases hPath with
+          | jdecl _ _ _ _ _ _ _ hR => exact hRestBound mPath hR
+    | case tid x xType alts =>
+      unfold extractOpBodyWith at hOk
+      simp only [bind, Except.bind, pure, Except.pure] at hOk
+      cases hAlts : extractOpAltsWith
+          (extractOpBodyWith lu callFn false allowLin owner joins bodyFuel)
+          memo true IRMetrics.zero alts.toList with
+      | error e => rw [hAlts] at hOk; cases hOk
+      | ok pa =>
+        rcases pa with ⟨best, memo1⟩
+        rw [hAlts] at hOk
+        cases hOk
+        have ⟨hMemo1, _, hAltBound⟩ :=
+          extractOpAltsWith_sound lu owner jEnv
+            (extractOpBodyWith lu callFn false allowLin owner joins bodyFuel)
+            (fun m b bd m' hM hE => ih joins jEnv m b bd m' hJoins hM hE)
+            alts.toList memo true IRMetrics.zero best memo1 hMemo hAlts
+        refine ⟨hMemo1, fun mPath hPath => ?_⟩
+        cases hPath with
+        | caseAlt _ _ _ _ _ _ alt branchBody mBranch hMem hEq hBranch =>
+          subst hEq
+          exact IRMetrics.seq_mono (IRMetrics.le_refl _) (hAltBound alt hMem mBranch hBranch)
+    | vdecl x t e rest =>
+      cases e with
+      | fap callee args =>
+        unfold extractOpBodyWith at hOk
+        simp only [bind, Except.bind, pure, Except.pure, throw, throwThe, MonadExceptOf.throw] at hOk
+        by_cases hSelf : AcornArtifacts.nameEq callee owner
+        · simp only [hSelf, ↓reduceIte] at hOk; cases hOk
+        · simp only [hSelf] at hOk
+          cases hIntra : lu.isIntraClosure callee with
+          | true =>
+            simp only [hIntra, ↓reduceIte] at hOk
+            cases hSub : callFn memo callee with
+            | error err => rw [hSub] at hOk; cases hOk
+            | ok ps =>
+              rcases ps with ⟨subM, memo1⟩
+              rw [hSub] at hOk
+              dsimp only at hOk
+              cases hRest : extractOpBodyWith lu callFn false allowLin owner joins bodyFuel
+                  memo1 rest with
+              | error err => rw [hRest] at hOk; cases hOk
+              | ok pr =>
+                rcases pr with ⟨tailM, memo2⟩
+                rw [hRest] at hOk; cases hOk
+                have ⟨hMemo1, hSubBound⟩ := hCall memo callee subM memo1 hMemo hSub
+                have ⟨hMemo2, hTailBound⟩ := ih joins jEnv memo1 rest tailM memo2 hJoins hMemo1 hRest
+                refine ⟨hMemo2, fun mPath hPath => ?_⟩
+                cases hPath with
+                | vdeclLocal _ _ _ _ _ _ _ hLoc _ =>
+                  simp [hIntra] at hLoc
+                | vdeclFapIntra _ _ _ _ _ _ _ cName cParams cTy cBody cInfo mSub mRest
+                    _ hFind hSubP hRestP =>
+                  exact IRMetrics.seq_mono
+                    (IRMetrics.seq_mono (IRMetrics.le_refl _)
+                      (hSubBound cName cParams cTy cBody cInfo mSub hFind hSubP))
+                    (hTailBound mRest hRestP)
+          | false =>
+            simp only [hIntra] at hOk
+            by_cases hAllow : lu.isAllowedExternalIR callee || allowLin callee
+            · simp only [hAllow, ↓reduceIte] at hOk
+              cases hRest : extractOpBodyWith lu callFn false allowLin owner joins bodyFuel
+                  memo rest with
+              | error err => rw [hRest] at hOk; cases hOk
+              | ok pr =>
+                rcases pr with ⟨tailM, memo2⟩
+                rw [hRest] at hOk; cases hOk
+                have ⟨hMemo2, hTailBound⟩ := ih joins jEnv memo rest tailM memo2 hJoins hMemo hRest
+                refine ⟨hMemo2, fun mPath hPath => ?_⟩
+                cases hPath with
+                | vdeclLocal _ _ _ _ _ _ mRest _ hRestP =>
+                  exact IRMetrics.seq_mono (IRMetrics.le_refl _) (hTailBound mRest hRestP)
+                | vdeclFapIntra _ _ _ _ _ _ _ _ _ _ _ _ _ _ hIn _ _ _ =>
+                  rw [hIntra] at hIn; cases hIn
+            · simp only [hAllow] at hOk; cases hOk
+      | pap callee args =>
+        unfold extractOpBodyWith at hOk
+        simp only [bind, Except.bind, pure, Except.pure, throw, throwThe, MonadExceptOf.throw] at hOk
+        let target := if (lu.findIRDecl callee).isSome then callee
+          else stripTrailingStr "_boxed" callee
+        by_cases hSelf : AcornArtifacts.nameEq target owner
+        · simp only [target] at hSelf
+          simp only [hSelf, ↓reduceIte] at hOk; cases hOk
+        · simp only [target] at hSelf
+          simp only [hSelf] at hOk
+          cases hIntra : lu.isIntraClosure target with
+          | true =>
+            simp only [target] at hIntra
+            simp only [hIntra, ↓reduceIte] at hOk
+            cases hSub : callFn memo target with
+            | error err =>
+              simp only [target] at hSub
+              rw [hSub] at hOk; cases hOk
+            | ok ps =>
+              rcases ps with ⟨subM, memo1⟩
+              simp only [target] at hSub
+              rw [hSub] at hOk
+              dsimp only at hOk
+              cases hRest : extractOpBodyWith lu callFn false allowLin owner joins bodyFuel
+                  memo1 rest with
+              | error err => rw [hRest] at hOk; cases hOk
+              | ok pr =>
+                rcases pr with ⟨tailM, memo2⟩
+                rw [hRest] at hOk; cases hOk
+                have ⟨hMemo1, hSubBound⟩ := hCall memo target subM memo1 hMemo hSub
+                have ⟨hMemo2, hTailBound⟩ := ih joins jEnv memo1 rest tailM memo2 hJoins hMemo1 hRest
+                refine ⟨hMemo2, fun mPath hPath => ?_⟩
+                cases hPath with
+                | vdeclLocal _ _ _ _ _ _ _ hLoc _ =>
+                  simp only [hIntra] at hLoc; cases hLoc
+                | vdeclPapAllocOnly _ _ _ _ _ _ _ mRest _ hRestP =>
+                  exact IRMetrics.seq_mono (IRMetrics.le_seq_left _ _) (hTailBound mRest hRestP)
+                | vdeclPapIntra _ _ _ _ _ _ _ cName cParams cTy cBody cInfo mSub mRest
+                    _ hFind hSubP hRestP =>
+                  exact IRMetrics.seq_mono
+                    (IRMetrics.seq_mono (IRMetrics.le_refl _)
+                      (hSubBound cName cParams cTy cBody cInfo mSub hFind hSubP))
+                    (hTailBound mRest hRestP)
+          | false =>
+            simp only [target] at hIntra
+            simp only [hIntra] at hOk
+            by_cases hAllow : lu.isAllowedExternalIR target || allowLin target
+            · simp only [target] at hAllow
+              simp only [hAllow, ↓reduceIte] at hOk
+              cases hRest : extractOpBodyWith lu callFn false allowLin owner joins bodyFuel
+                  memo rest with
+              | error err => rw [hRest] at hOk; cases hOk
+              | ok pr =>
+                rcases pr with ⟨tailM, memo2⟩
+                rw [hRest] at hOk; cases hOk
+                have ⟨hMemo2, hTailBound⟩ := ih joins jEnv memo rest tailM memo2 hJoins hMemo hRest
+                refine ⟨hMemo2, fun mPath hPath => ?_⟩
+                cases hPath with
+                | vdeclLocal _ _ _ _ _ _ mRest _ hRestP =>
+                  exact IRMetrics.seq_mono (IRMetrics.le_refl _) (hTailBound mRest hRestP)
+                | vdeclPapAllocOnly _ _ _ _ _ _ _ _ hIn _ =>
+                  rw [hIntra] at hIn; cases hIn
+                | vdeclPapIntra _ _ _ _ _ _ _ _ _ _ _ _ _ _ hIn _ _ _ =>
+                  rw [hIntra] at hIn; cases hIn
+            · simp only [target] at hAllow
+              simp only [hAllow] at hOk; cases hOk
+      | ctor _ _ | reset _ _ | reuse _ _ _ _ | proj _ _ | uproj _ _ | sproj _ _ _
+      | ap _ _ | box _ _ | unbox _ | lit _ | isShared _ =>
+        unfold extractOpBodyWith at hOk
+        simp only [bind, Except.bind, pure, Except.pure] at hOk
+        cases hRest : extractOpBodyWith lu callFn false allowLin owner joins bodyFuel
+            memo rest with
+        | error err => rw [hRest] at hOk; cases hOk
+        | ok pr =>
+          rcases pr with ⟨tailM, memo1⟩
+          rw [hRest] at hOk; cases hOk
+          have ⟨hMemo1, hTailBound⟩ := ih joins jEnv memo rest tailM memo1 hJoins hMemo hRest
+          refine ⟨hMemo1, fun mPath hPath => ?_⟩
+          cases hPath with
+          | vdeclLocal _ _ _ _ _ _ mRest _ hRestP =>
+            exact IRMetrics.seq_mono (IRMetrics.le_refl _) (hTailBound mRest hRestP)
+
+public theorem extractOpFnAux_sound (lu : CostedIRLookup)
+    (allowLin : Name → Name → Bool) :
+    ∀ fnFuel stack memo fn bound memo',
+      OpMemoSound lu memo →
+      extractOpFnAux lu (fun _ => none) allowLin fnFuel stack memo fn = .ok (bound, memo') →
+      OpMemoSound lu memo' ∧
+        ∀ name params ty body info mPath,
+          lu.findIRDecl fn = some (.fdecl name params ty body info) →
+          ExecPathCost lu name .nil body mPath →
+          IRMetrics.le mPath bound
+  | 0, _, _, _, _, _, _, hOk => by
+    unfold extractOpFnAux at hOk
+    simp [throw, throwThe, MonadExceptOf.throw] at hOk
+  | fnFuel + 1, stack, memo, fn, bound, memo', hMemo, hOk => by
+    unfold extractOpFnAux at hOk
+    simp only [bind, Except.bind, pure, Except.pure, throw, throwThe, MonadExceptOf.throw] at hOk
+    by_cases hCyc : stack.any (AcornArtifacts.nameEq · fn)
+    · simp only [hCyc, ↓reduceIte] at hOk; cases hOk
+    · simp only [hCyc] at hOk
+      cases hCached : lookupOpMemo memo fn with
+      | some cached =>
+        rw [hCached] at hOk
+        cases hOk
+        exact ⟨hMemo, fun name params ty body info mPath hFind hPath =>
+          hMemo fn bound hCached name params ty body info hFind mPath hPath⟩
+      | none =>
+        rw [hCached] at hOk
+        cases hFind : lu.findIRDecl fn with
+        | none => rw [hFind] at hOk; cases hOk
+        | some decl =>
+          rw [hFind] at hOk
+          cases decl with
+          | extern _ _ _ _ => cases hOk
+          | fdecl name params ty body info =>
+            by_cases hNameEq : AcornArtifacts.nameEq name fn
+            · simp only [hNameEq, ↓reduceIte, Option.isSome_none] at hOk
+              cases hVerC : lu.verifyDeclC name (.fdecl name params ty body info) with
+              | error err => rw [hVerC] at hOk; cases hOk
+              | ok status =>
+                rw [hVerC] at hOk
+                dsimp only at hOk
+                cases hBody : extractOpBodyWith lu
+                    (extractOpFnAux lu (fun _ => none) allowLin fnFuel (name :: stack))
+                    false (allowLin name) name [] 8192 memo body with
+                | error err => rw [hBody] at hOk; cases hOk
+                | ok pb =>
+                  rcases pb with ⟨m, memo1⟩
+                  rw [hBody] at hOk
+                  cases hOk
+                  have hJoinsNil : JoinsSound lu name .nil [] := by
+                    intro j ar vb ve hLook; cases hLook
+                  have ⟨hMemo1, hBodyBound⟩ :=
+                    extractOpBodyWith_sound lu
+                      (extractOpFnAux lu (fun _ => none) allowLin fnFuel (name :: stack))
+                      (allowLin name) name
+                      (fun m0 c b0 m1 hM hC =>
+                        extractOpFnAux_sound lu allowLin fnFuel (name :: stack) m0 c b0 m1 hM hC)
+                      8192 [] .nil memo body m memo1 hJoinsNil hMemo hBody
+                  have hMemo' : OpMemoSound lu ((fn, m) :: memo1) := by
+                    intro fn' b' hLook' name' params' ty' body' info' hFind' mPath' hPath'
+                    unfold lookupOpMemo at hLook'
+                    simp only [List.find?] at hLook'
+                    cases hEq : AcornArtifacts.nameEq fn fn' with
+                    | true =>
+                      simp only [hEq, Option.map_some] at hLook'
+                      cases hLook'
+                      have hFnEq : fn = fn' := (nameEq_iff fn fn').mp hEq
+                      subst hFnEq
+                      rw [hFind] at hFind'
+                      cases hFind'
+                      exact hBodyBound mPath' hPath'
+                    | false =>
+                      simp only [hEq] at hLook'
+                      exact hMemo1 fn' b' hLook' name' params' ty' body' info' hFind' mPath' hPath'
+                  refine ⟨hMemo', ?_⟩
+                  intro name' params' ty' body' info' mPath hFind' hPath
+                  cases hFind'
+                  exact hBodyBound mPath hPath
+            · simp only [hNameEq] at hOk; cases hOk
+
+public theorem extractTransitiveOpMetrics_sound
+    (lu : CostedIRLookup) (fnFuel : Nat) (fn : Name) (bound : IRMetrics)
+    (name : Name) (params : Array Param) (ty : IRType) (body : FnBody) (info : DeclInfo)
+    (mPath : IRMetrics)
+    (hOk : extractTransitiveOpMetrics lu fnFuel fn = .ok bound)
+    (hDecl : lu.findIRDecl fn = some (.fdecl name params ty body info))
+    (hPath : ExecPathCost lu name .nil body mPath) :
+    IRMetrics.le mPath bound := by
+  unfold extractTransitiveOpMetrics at hOk
+  simp only [bind, Except.bind, pure, Except.pure] at hOk
+  cases hAux : extractOpFnAux lu (fun _ => none) (fun _ _ => false) fnFuel [] [] fn with
+  | error e => rw [hAux] at hOk; cases hOk
+  | ok p =>
+    rcases p with ⟨m, memo'⟩
+    rw [hAux] at hOk
+    cases hOk
+    have hMemoNil : OpMemoSound lu [] := by
+      intro f b hL; simp [lookupOpMemo] at hL
+    have ⟨_, hBound⟩ := extractOpFnAux_sound lu (fun _ _ => false) fnFuel [] [] fn m memo'
+      hMemoNil hAux
+    exact hBound name params ty body info mPath hDecl hPath
+
+public theorem extractTransitiveOpMetrics_budget_sound
+    (lu : CostedIRLookup) (fnFuel : Nat) (fn : Name) (bound : IRMetrics)
+    (label : String) (spec : CodecBudgetSpec)
+    (name : Name) (params : Array Param) (ty : IRType) (body : FnBody) (info : DeclInfo)
+    (mPath : IRMetrics)
+    (hOk : extractTransitiveOpMetrics lu fnFuel fn = .ok bound)
+    (hBudget : checkBudget label bound spec = .ok ())
+    (hDecl : lu.findIRDecl fn = some (.fdecl name params ty body info))
+    (hPath : ExecPathCost lu name .nil body mPath) :
+    checkBudget label mPath spec = .ok () :=
+  checkBudget_mono
+    (extractTransitiveOpMetrics_sound lu fnFuel fn bound name params ty body info mPath
+      hOk hDecl hPath)
+    hBudget
+
+private def irDeclOwnerModule? (env : Environment) (fn : Name) : Option Name :=
+  match env.constants.map₁.findConstModIdxCached? fn <|>
+      env.toKernelEnv.importedExtraConsts.findExtraModIdxCached? fn with
+  | none => none
+  | some idx => env.header.moduleNames[idx]?
+
+private def isKernelFlatCtor (env : Environment) (n : Name) : Bool :=
+  match n with
+  | .str parent "_flat_ctor" =>
+    match env.find? parent with
+    | some (.ctorInfo _) => true
+    | _ => false
+  | _ => false
+
+private def isAsciiDigitsNonEmpty (s : String) : Bool :=
+  !s.isEmpty && s.toList.all fun c => '0' ≤ c && c ≤ '9'
+
+private def isKernelMatchSplitter (env : Environment) (n : Name) : Bool :=
+  match n with
+  | .str parent seg =>
+    if AcornArtifacts.nameEq parent .anonymous || isForbiddenCostedOpLinearName n then
+      false
+    else
+      let isMatch := hasStrPrefix seg "match_" && isAsciiDigitsNonEmpty (seg.drop 6).toString
+      let isSparse := hasStrPrefix seg "_sparseCasesOn_" &&
+        isAsciiDigitsNonEmpty (seg.drop 15).toString
+      if isMatch || isSparse then
+        match env.find? n with
+        | some (.defnInfo _) => true
+        | _ => false
+      else false
+  | _ => false
+
+private def isErasedTypeOrPropDef (env : Environment) (n : Name) : Bool :=
+  match env.find? n with
+  | some (.defnInfo di) =>
+    match stripMData (forallReturnType di.type) with
+    | .sort _ => true
+    | _ => false
+  | some (.opaqueInfo oi) =>
+    match stripMData (forallReturnType oi.type) with
+    | .sort _ => true
+    | _ => false
+  | _ => false
+
+private def isEnvErasedTheoremAux (env : Environment) (n : Name) : Bool :=
+  match n with
+  | .str parent seg =>
+    isKernelAuxSuffix seg &&
+      (match env.find? parent with
+       | some (.thmInfo _) => true
+       | _ => false)
+  | _ => false
+
+private def isEnvParentKernelAux (env : Environment) (n : Name) : Bool :=
+  match n with
+  | .str parent seg =>
+    isKernelAuxSuffix seg &&
+      ((Lean.IR.findEnvDecl env parent).isSome ||
+       (Lean.IR.findEnvDecl env (.str parent "_redArg")).isSome)
+  | _ => false
+
+private def buildModDeclOwnerMap (modDeclsMap : NameMap (Array Decl)) : NameMap Name :=
+  modDeclsMap.foldl (init := {}) fun acc mod decls =>
+    decls.foldl (init := acc) fun acc' decl =>
+      acc'.insert (irDeclName decl) mod
+
+public def buildEnvCostedIRLookup (env : Environment) (admittedSet : NameSet)
+    (cIndexes : NameMap CFunctionIndex)
+    (staticConstsMap : NameMap (Std.TreeMap String StaticConstCounts compare))
+    (modDeclsMap : NameMap (Array Decl)) : CostedIRLookup :=
+  let declOwnerMap := buildModDeclOwnerMap modDeclsMap
+  let ownerOf (fn : Name) : Option Name :=
+    declOwnerMap.find? fn <|> irDeclOwnerModule? env fn
+  {
+    findIRDecl := fun fn => Lean.IR.findEnvDecl env fn
+    isIntraClosure := fun fn =>
+      match ownerOf fn with
+      | some mod => admittedSet.contains mod
+      | none => false
+    isAllowedExternalIR := fun fn =>
+      let base := stripCompilerSuffixesAux 8 fn
+      !isForbiddenCostedOpLinearName fn && !isForbiddenCostedOpLinearName base &&
+      (isAllowedO1ExternalIRCore fn ||
+        isAllowedEnvExternal env fn || isAllowedEnvExternal env base)
+    isInlineCompiledPrimitive := fun fn =>
+      env.isProjectionFn fn || isKernelFlatCtor env fn ||
+        isKernelMatchSplitter env fn || isErasedTypeOrPropDef env fn ||
+        isEnvTagOp env fn
+    isErasedTheoremAux := fun fn => isEnvErasedTheoremAux env fn
+    isParentKernelAux := fun fn => isEnvParentKernelAux env fn
+    moduleDecls := fun mod => modDeclsMap.find? mod
+    verifyDeclC := fun name decl => do
+      let some mod := ownerOf name
+        | throw (formatName name ++ ": missing IR owner module in CostedWith correspondence")
+      let some modIdx := env.getModuleIdx? mod
+        | throw (formatName mod ++ ": missing module index for " ++ formatName name)
+      let some cIndex := cIndexes.find? mod
+        | throw (formatName mod ++ ": missing C function index for " ++ formatName name)
+      let staticConsts := (staticConstsMap.find? mod).getD {}
+      let cSym ← cDefinitionSymbol env modIdx decl
+      let cSym := if AcornArtifacts.nameEq decl.name `main && !decl.params.isEmpty then "_lean_main"
+        else cSym
+      let stem := Lean.getSymbolStem env name
+      verifyIRDeclAgainstC cSym stem decl cIndex staticConsts
+  }
+
+end AcornNativeRuntimeResources

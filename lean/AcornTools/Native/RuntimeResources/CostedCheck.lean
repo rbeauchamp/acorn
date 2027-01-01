@@ -20,10 +20,57 @@ def localBindingType? (env : List LocalBinding) (idx : Nat) : Option Lean.Expr :
   | .bound _ ty _ _ :: _ => some ty
   | [] => none
 
+structure CostedStructuralCounts where
+  opSites : Nat := 0
+  chargeSites : Nat := 0
+  pureSites : Nat := 0
+  branchSites : Nat := 0
+  combinatorCalls : Nat := 0
+  costedHelperCalls : Nat := 0
+  deriving BEq, DecidableEq, Repr
+
+def CostedStructuralCounts.add (a b : CostedStructuralCounts) : CostedStructuralCounts where
+  opSites := a.opSites + b.opSites
+  chargeSites := a.chargeSites + b.chargeSites
+  pureSites := a.pureSites + b.pureSites
+  branchSites := a.branchSites + b.branchSites
+  combinatorCalls := a.combinatorCalls + b.combinatorCalls
+  costedHelperCalls := a.costedHelperCalls + b.costedHelperCalls
+
+def CostedStructuralCounts.totalSites (c : CostedStructuralCounts) : Nat :=
+  c.opSites + c.chargeSites + c.pureSites + c.branchSites +
+    c.combinatorCalls + c.costedHelperCalls
+
+structure CostedExprAudit where
+  opHelpers : List Name := []
+  ratchetedOps : List Name := []
+  counts : CostedStructuralCounts := {}
+  deriving BEq, Repr
+
+def dedupNamesRev : List Name → List Name → List Name
+  | [], acc => acc
+  | n :: rest, acc =>
+    if acc.any (AcornArtifacts.nameEq · n) then
+      dedupNamesRev rest acc
+    else
+      dedupNamesRev rest (n :: acc)
+
+def normalizeCostedExprAudit (a : CostedExprAudit) : CostedExprAudit where
+  opHelpers := dedupNamesRev a.opHelpers []
+  ratchetedOps := dedupNamesRev a.ratchetedOps []
+  counts := a.counts
+
+def mergeOpAudit (acc : CostedExprAudit) (helpers ratchets : List Name) : CostedExprAudit :=
+  { acc with
+    opHelpers := helpers ++ acc.opHelpers
+    ratchetedOps := ratchets ++ acc.ratchetedOps }
+
 structure OpCheckState where
   checkedDefs : List (Name × Nat) := []
   checkedLets : List Nat := []
   nextLetId : Nat := 0
+  visitedHelpers : List Name := []
+  ratchetedOps : List Name := []
 
 inductive ArgRole where
   | erased
@@ -888,7 +935,7 @@ def checkCostedOpValueAux (lookupTypeDef? lookupOpHelper? : Name → List Level 
       if st.checkedDefs.any (fun (n, d) => AcornArtifacts.nameEq n c && unfoldDepth ≤ d) then
         return (st, false)
       if isLegacyV2CostedRatcheted declName c then
-        return (st, false)
+        return ({ st with ratchetedOps := c :: st.ratchetedOps }, false)
       match lookupOpHelper? c us with
       | none =>
         if allowGetElemHead && isGetElemOpName c then
@@ -909,12 +956,14 @@ def checkCostedOpValueAux (lookupTypeDef? lookupOpHelper? : Name → List Level 
         let savedLets := st.checkedLets
         let (st1, bodyCyc) ← checkCostedOpValueAux lookupTypeDef? lookupOpHelper? argSpec?
           isRecElim isAllowedExternal isNonRecRecApp declName (unfoldDepth - 1) walkFuel
-          (c :: activeDefs) [] false false false { st with checkedLets := [] } body
+          (c :: activeDefs) [] false false false
+          { st with checkedLets := [], visitedHelpers := c :: st.visitedHelpers } body
         let checkedDefs' :=
           if bodyCyc then st1.checkedDefs
           else (c, unfoldDepth) :: st1.checkedDefs
         let stOut : OpCheckState :=
-          { checkedDefs := checkedDefs', checkedLets := savedLets, nextLetId := st1.nextLetId }
+          { checkedDefs := checkedDefs', checkedLets := savedLets, nextLetId := st1.nextLetId,
+            visitedHelpers := st1.visitedHelpers, ratchetedOps := st1.ratchetedOps }
         return (stOut, bodyCyc)
     | .app fn arg => do
       match stripMData fn with
@@ -1013,13 +1062,23 @@ def checkCostedOpValueAtDepth (lookupTypeDef? lookupOpHelper? : Name → Option 
     (fun _ _ => false) declName unfoldDepth 512 [] [] false false false { nextLetId := 0 } e
   return ()
 
+def checkCostedOpValueAudit (lookupTypeDef? lookupOpHelper? : Name → List Level → Option Lean.Expr)
+    (argSpec? : Name → Option DeclArgSpec) (isRecElim isAllowedExternal : Name → Bool)
+    (isNonRecRecApp : Name → List Lean.Expr → Bool)
+    (declName : Name) (localEnv : List LocalBinding) (nextLetId : Nat)
+    (e : Lean.Expr) (acc : CostedExprAudit) : Except String CostedExprAudit := do
+  let (stOut, _) ← checkCostedOpValueAux lookupTypeDef? lookupOpHelper? argSpec? isRecElim
+    isAllowedExternal isNonRecRecApp declName 16 4096 [] localEnv false false false
+    { nextLetId := nextLetId } e
+  return mergeOpAudit acc stOut.visitedHelpers stOut.ratchetedOps
+
 def checkCostedOpValue (lookupTypeDef? lookupOpHelper? : Name → List Level → Option Lean.Expr)
     (argSpec? : Name → Option DeclArgSpec) (isRecElim isAllowedExternal : Name → Bool)
     (isNonRecRecApp : Name → List Lean.Expr → Bool)
     (declName : Name) (localEnv : List LocalBinding) (nextLetId : Nat)
     (e : Lean.Expr) : Except String Unit := do
-  let _ ← checkCostedOpValueAux lookupTypeDef? lookupOpHelper? argSpec? isRecElim isAllowedExternal
-    isNonRecRecApp declName 16 4096 [] localEnv false false false { nextLetId := nextLetId } e
+  let _ ← checkCostedOpValueAudit lookupTypeDef? lookupOpHelper? argSpec? isRecElim
+    isAllowedExternal isNonRecRecApp declName localEnv nextLetId e {}
   return ()
 
 def isAllowedCostedCombinatorSeg (s : String) : Bool :=
@@ -1118,7 +1177,45 @@ def reduceHeadAppAux (declName : Name) :
           })
         else .ok none
 
-def checkCostedExprAux (lookupTypeDef? : Name → List Level → Option Lean.Expr)
+def isCostedCombinatorCallName (c : Name) : Bool :=
+  match c with
+  | .str (.str (.str .anonymous "Acorn") "CostedWith") s =>
+    (isAllowedCostedCombinatorSeg s || s == "mapSite") &&
+      s != "pure" && s != "op" && s != "charge" && s != "bind" && s != "ite" && s != "dite"
+  | .str (.str (.str .anonymous "Acorn") "Costed") s =>
+    isAllowedCostedCombinatorSeg s &&
+      s != "pure" && s != "op" && s != "charge" && s != "bind" && s != "ite" && s != "dite"
+  | _ => false
+
+def isBranchDispatchHead (c : Name) : Bool :=
+  isCostedBranchName c || AcornArtifacts.nameEq c `ite || AcornArtifacts.nameEq c `dite ||
+    AcornArtifacts.nameEq c `cond || lastSegOf c == "casesOn"
+
+def recordCostedHeadAudit (acc : CostedExprAudit) (declName c : Name)
+    (rawArgs : List Lean.Expr) (functorSafeFn : Lean.Expr → Bool)
+    (isOpHelper retCosted : Bool) : CostedExprAudit :=
+  let acc0 :=
+    if isLegacyV2CostedRatcheted declName c then
+      { acc with ratchetedOps := c :: acc.ratchetedOps }
+    else acc
+  let cnt := acc0.counts
+  let cnt' :=
+    if isCostedOpName c then { cnt with opSites := cnt.opSites + 1 }
+    else if isCostedChargeName c then { cnt with chargeSites := cnt.chargeSites + 1 }
+    else if isCostedPureName c then { cnt with pureSites := cnt.pureSites + 1 }
+    else if AcornArtifacts.nameEq c `Pure.pure then
+      match rawArgs with
+      | f :: _ => if !(functorSafeFn f) then { cnt with pureSites := cnt.pureSites + 1 } else cnt
+      | [] => cnt
+    else if isBranchDispatchHead c then { cnt with branchSites := cnt.branchSites + 1 }
+    else if isCostedCombinatorCallName c then
+      { cnt with combinatorCalls := cnt.combinatorCalls + 1 }
+    else if isOpHelper && retCosted then
+      { cnt with costedHelperCalls := cnt.costedHelperCalls + 1 }
+    else cnt
+  { acc0 with counts := cnt' }
+
+def checkCostedExprAuditAux (lookupTypeDef? : Name → List Level → Option Lean.Expr)
     (lookupInductInfo? : Name → List Level → Option InductLookup)
     (lookupCtorArity? : Name → Option (Nat × Nat))
     (typeReturnsCostedFn functorSafeFn : Lean.Expr → Bool)
@@ -1128,56 +1225,58 @@ def checkCostedExprAux (lookupTypeDef? : Name → List Level → Option Lean.Exp
     (recMotiveIdxs? : Name → Option (List Nat))
     (bucket : ExecPackageBucket) (declName : Name) :
     Nat → Bool → Bool → Bool → Bool → Bool → Bool →
-    List LocalBinding → Nat → Lean.Expr → Except String Unit
-  | 0, _, _, _, _, _, _, _, _, _ =>
+    List LocalBinding → Nat → CostedExprAudit → Lean.Expr → Except String CostedExprAudit
+  | 0, _, _, _, _, _, _, _, _, _, _ =>
     throw (formatName declName ++ ": CostedWith expression audit depth exceeded")
   | exprFuel + 1, inCostedDecl, inCostedPos, allowBarePureHead, allowDirectInstPure,
-      allowPureInstSpine, allowCostedOpHead, localEnv, nextLetId, e =>
+      allowPureInstSpine, allowCostedOpHead, localEnv, nextLetId, acc, e =>
     match e with
-    | .bvar _ | .fvar _ | .mvar _ | .sort _ | .lit _ => .ok ()
+    | .bvar _ | .fvar _ | .mvar _ | .sort _ | .lit _ => .ok acc
     | .mdata _ inner =>
-      checkCostedExprAux lookupTypeDef? lookupInductInfo? lookupCtorArity? typeReturnsCostedFn functorSafeFn lookupOpHelper? argSpec?
+      checkCostedExprAuditAux lookupTypeDef? lookupInductInfo? lookupCtorArity? typeReturnsCostedFn functorSafeFn lookupOpHelper? argSpec?
         isRecElim isAllowedExternal isNonRecRecApp recMotiveIdxs? bucket declName exprFuel
         inCostedDecl inCostedPos allowBarePureHead allowDirectInstPure allowPureInstSpine
-        allowCostedOpHead localEnv nextLetId inner
+        allowCostedOpHead localEnv nextLetId acc inner
     | .proj c _ s => do
       if inCostedDecl && isCostedTypeName c then
         throw (formatName declName ++
           ": forbidden CostedWith/Costed projection inside CostedWith declaration")
-      checkCostedExprAux lookupTypeDef? lookupInductInfo? lookupCtorArity? typeReturnsCostedFn functorSafeFn lookupOpHelper? argSpec?
+      checkCostedExprAuditAux lookupTypeDef? lookupInductInfo? lookupCtorArity? typeReturnsCostedFn functorSafeFn lookupOpHelper? argSpec?
         isRecElim isAllowedExternal isNonRecRecApp recMotiveIdxs? bucket declName exprFuel
-        inCostedDecl inCostedPos false false false false localEnv nextLetId s
+        inCostedDecl inCostedPos false false false false localEnv nextLetId acc s
     | .lam _ ty body _ => do
-      checkCostedExprAux lookupTypeDef? lookupInductInfo? lookupCtorArity? typeReturnsCostedFn functorSafeFn lookupOpHelper? argSpec?
+      let acc1 ← checkCostedExprAuditAux lookupTypeDef? lookupInductInfo? lookupCtorArity? typeReturnsCostedFn functorSafeFn lookupOpHelper? argSpec?
         isRecElim isAllowedExternal isNonRecRecApp recMotiveIdxs? bucket declName exprFuel false
-        false false false false false localEnv nextLetId ty
-      checkCostedExprAux lookupTypeDef? lookupInductInfo? lookupCtorArity? typeReturnsCostedFn functorSafeFn lookupOpHelper? argSpec?
+        false false false false false localEnv nextLetId acc ty
+      checkCostedExprAuditAux lookupTypeDef? lookupInductInfo? lookupCtorArity? typeReturnsCostedFn functorSafeFn lookupOpHelper? argSpec?
         isRecElim isAllowedExternal isNonRecRecApp recMotiveIdxs? bucket declName exprFuel
-        inCostedDecl inCostedPos false false false false (.param ty :: localEnv) nextLetId body
+        inCostedDecl inCostedPos false false false false (.param ty :: localEnv) nextLetId acc1 body
     | .forallE _ ty body _ => do
-      checkCostedExprAux lookupTypeDef? lookupInductInfo? lookupCtorArity? typeReturnsCostedFn functorSafeFn lookupOpHelper? argSpec?
+      let acc1 ← checkCostedExprAuditAux lookupTypeDef? lookupInductInfo? lookupCtorArity? typeReturnsCostedFn functorSafeFn lookupOpHelper? argSpec?
         isRecElim isAllowedExternal isNonRecRecApp recMotiveIdxs? bucket declName exprFuel false
-        false false false false false localEnv nextLetId ty
-      checkCostedExprAux lookupTypeDef? lookupInductInfo? lookupCtorArity? typeReturnsCostedFn functorSafeFn lookupOpHelper? argSpec?
+        false false false false false localEnv nextLetId acc ty
+      checkCostedExprAuditAux lookupTypeDef? lookupInductInfo? lookupCtorArity? typeReturnsCostedFn functorSafeFn lookupOpHelper? argSpec?
         isRecElim isAllowedExternal isNonRecRecApp recMotiveIdxs? bucket declName exprFuel false
-        false false false false false (.param ty :: localEnv) nextLetId body
+        false false false false false (.param ty :: localEnv) nextLetId acc1 body
     | .letE _ ty val body _ => do
-      checkCostedExprAux lookupTypeDef? lookupInductInfo? lookupCtorArity? typeReturnsCostedFn functorSafeFn lookupOpHelper? argSpec?
+      let acc1 ← checkCostedExprAuditAux lookupTypeDef? lookupInductInfo? lookupCtorArity? typeReturnsCostedFn functorSafeFn lookupOpHelper? argSpec?
         isRecElim isAllowedExternal isNonRecRecApp recMotiveIdxs? bucket declName exprFuel false
-        false false false false false localEnv nextLetId ty
+        false false false false false localEnv nextLetId acc ty
       let valMentionsCosted :=
         if inCostedDecl then typeReturnsCostedFn ty else false
-      if inCostedDecl && !valMentionsCosted && !isErasedTypeTerm argSpec? ty then
-        checkCostedOpValue lookupTypeDef? lookupOpHelper? argSpec? isRecElim isAllowedExternal
-          isNonRecRecApp declName localEnv nextLetId val
-      checkCostedExprAux lookupTypeDef? lookupInductInfo? lookupCtorArity? typeReturnsCostedFn functorSafeFn lookupOpHelper? argSpec?
+      let acc2 ←
+        if inCostedDecl && !valMentionsCosted && !isErasedTypeTerm argSpec? ty then
+          checkCostedOpValueAudit lookupTypeDef? lookupOpHelper? argSpec? isRecElim
+            isAllowedExternal isNonRecRecApp declName localEnv nextLetId val acc1
+        else pure acc1
+      let acc3 ← checkCostedExprAuditAux lookupTypeDef? lookupInductInfo? lookupCtorArity? typeReturnsCostedFn functorSafeFn lookupOpHelper? argSpec?
         isRecElim isAllowedExternal isNonRecRecApp recMotiveIdxs? bucket declName exprFuel
         inCostedDecl (inCostedDecl && valMentionsCosted) false false false false localEnv nextLetId
-        val
-      checkCostedExprAux lookupTypeDef? lookupInductInfo? lookupCtorArity? typeReturnsCostedFn functorSafeFn lookupOpHelper? argSpec?
+        acc2 val
+      checkCostedExprAuditAux lookupTypeDef? lookupInductInfo? lookupCtorArity? typeReturnsCostedFn functorSafeFn lookupOpHelper? argSpec?
         isRecElim isAllowedExternal isNonRecRecApp recMotiveIdxs? bucket declName exprFuel
         inCostedDecl inCostedPos false false false false
-        (.bound nextLetId ty val localEnv :: localEnv) (nextLetId + 1) body
+        (.bound nextLetId ty val localEnv :: localEnv) (nextLetId + 1) acc3 body
     | .const c us => do
       if isCostedMkName c then
         throw (formatName declName ++
@@ -1219,9 +1318,11 @@ def checkCostedExprAux (lookupTypeDef? : Name → List Level → Option Lean.Exp
           let retCosted := match argSpec? c <|> fallbackArgSpec c with
             | some spec => spec.retReturnsCosted
             | none => false
-          unless retCosted do
-            checkCostedOpValue lookupTypeDef? lookupOpHelper? argSpec? isRecElim
-              isAllowedExternal isNonRecRecApp declName localEnv nextLetId (.const c us)
+          if retCosted then
+            return recordCostedHeadAudit acc declName c [] functorSafeFn true true
+          else
+            checkCostedOpValueAudit lookupTypeDef? lookupOpHelper? argSpec? isRecElim
+              isAllowedExternal isNonRecRecApp declName localEnv nextLetId (.const c us) acc
         | none =>
           let isKnownConst :=
             isCostedLibraryHead c ||
@@ -1230,6 +1331,9 @@ def checkCostedExprAux (lookupTypeDef? : Name → List Level → Option Lean.Exp
           unless isKnownConst do
             throw (formatName declName ++ ": forbidden non-allowlisted external constant " ++
               formatName c ++ " in CostedWith position")
+          return recordCostedHeadAudit acc declName c [] functorSafeFn false false
+      else
+        return acc
     | .app fn arg => do
       let atAppTop := !allowBarePureHead && !allowDirectInstPure &&
         !allowPureInstSpine && !allowCostedOpHead
@@ -1238,6 +1342,7 @@ def checkCostedExprAux (lookupTypeDef? : Name → List Level → Option Lean.Exp
           pure none
         else
           reduceHeadAppAux declName 32 (.app fn arg) localEnv [] [] [] nextLetId false false
+      let mut acc := acc
       let appInfo? : Option (Lean.Expr × List LocalBinding ×
           List (Lean.Expr × List LocalBinding) × Nat) ←
         match betaRes? with
@@ -1246,45 +1351,47 @@ def checkCostedExprAux (lookupTypeDef? : Name → List Level → Option Lean.Exp
             if isErasedTypeTerm argSpec? vTy then
               pure ()
             else if inCostedDecl && typeReturnsCostedFn vTy then
-              checkCostedExprAux lookupTypeDef? lookupInductInfo? lookupCtorArity? typeReturnsCostedFn functorSafeFn lookupOpHelper?
+              acc ← checkCostedExprAuditAux lookupTypeDef? lookupInductInfo? lookupCtorArity? typeReturnsCostedFn functorSafeFn lookupOpHelper?
                 argSpec? isRecElim isAllowedExternal isNonRecRecApp recMotiveIdxs? bucket declName
-                exprFuel inCostedDecl inCostedDecl false false false false vEnv res.nextLetId vE
+                exprFuel inCostedDecl inCostedDecl false false false false vEnv res.nextLetId acc vE
             else
               if inCostedDecl then
-                checkCostedOpValue lookupTypeDef? lookupOpHelper? argSpec? isRecElim
-                  isAllowedExternal isNonRecRecApp declName vEnv res.nextLetId vE
-              checkCostedExprAux lookupTypeDef? lookupInductInfo? lookupCtorArity? typeReturnsCostedFn functorSafeFn lookupOpHelper?
+                acc ← checkCostedOpValueAudit lookupTypeDef? lookupOpHelper? argSpec? isRecElim
+                  isAllowedExternal isNonRecRecApp declName vEnv res.nextLetId vE acc
+              acc ← checkCostedExprAuditAux lookupTypeDef? lookupInductInfo? lookupCtorArity? typeReturnsCostedFn functorSafeFn lookupOpHelper?
                 argSpec? isRecElim isAllowedExternal isNonRecRecApp recMotiveIdxs? bucket declName
-                exprFuel inCostedDecl false false false false false vEnv res.nextLetId vE
+                exprFuel inCostedDecl false false false false false vEnv res.nextLetId acc vE
           for (te, teEnv) in res.typeExprs do
-            checkCostedExprAux lookupTypeDef? lookupInductInfo? lookupCtorArity? typeReturnsCostedFn functorSafeFn lookupOpHelper?
+            acc ← checkCostedExprAuditAux lookupTypeDef? lookupInductInfo? lookupCtorArity? typeReturnsCostedFn functorSafeFn lookupOpHelper?
               argSpec? isRecElim isAllowedExternal isNonRecRecApp recMotiveIdxs? bucket declName
-              exprFuel false false false false false false teEnv res.nextLetId te
+              exprFuel false false false false false false teEnv res.nextLetId acc te
           let (rHead, rArgs) := appHeadAndArgs (stripMData res.expr)
           let combinedArgs := (rArgs.map (·, res.env)) ++ res.remainingArgs
           if inCostedDecl && inCostedPos then
             if combinedArgs.isEmpty then
-              checkCostedExprAux lookupTypeDef? lookupInductInfo? lookupCtorArity? typeReturnsCostedFn functorSafeFn lookupOpHelper?
+              return (← checkCostedExprAuditAux lookupTypeDef? lookupInductInfo? lookupCtorArity? typeReturnsCostedFn functorSafeFn lookupOpHelper?
                 argSpec? isRecElim isAllowedExternal isNonRecRecApp recMotiveIdxs? bucket declName
                 exprFuel inCostedDecl inCostedPos false false false false res.env res.nextLetId
-                res.expr
-              return ()
+                acc res.expr)
             else
               pure (some (rHead, res.env, combinedArgs, res.nextLetId))
           else
             for (ra, raEnv) in res.remainingArgs do
-              checkCostedExprAux lookupTypeDef? lookupInductInfo? lookupCtorArity? typeReturnsCostedFn functorSafeFn lookupOpHelper?
+              acc ← checkCostedExprAuditAux lookupTypeDef? lookupInductInfo? lookupCtorArity? typeReturnsCostedFn functorSafeFn lookupOpHelper?
                 argSpec? isRecElim isAllowedExternal isNonRecRecApp recMotiveIdxs? bucket declName
-                exprFuel inCostedDecl false false false false false raEnv res.nextLetId ra
+                exprFuel inCostedDecl false false false false false raEnv res.nextLetId acc ra
             match rHead with
             | .const c _ =>
               match costedCombinatorSpec? c with
               | some (arity, idxs) =>
                 if combinedArgs.length == arity then
+                  acc := recordCostedHeadAudit acc declName c (combinedArgs.map Prod.fst)
+                    functorSafeFn false false
                   for idx in idxs do
                     if let some (valE, valEnv) := combinedArgs[idx]? then
-                      checkCostedOpValue lookupTypeDef? lookupOpHelper? argSpec? isRecElim
-                        isAllowedExternal isNonRecRecApp declName valEnv res.nextLetId valE
+                      acc ← checkCostedOpValueAudit lookupTypeDef? lookupOpHelper? argSpec?
+                        isRecElim isAllowedExternal isNonRecRecApp declName valEnv res.nextLetId
+                        valE acc
                 else
                   throw (formatName declName ++
                     ": forbidden partially applied " ++ formatName c ++ " reference")
@@ -1294,9 +1401,12 @@ def checkCostedExprAux (lookupTypeDef? : Name → List Level → Option Lean.Exp
                     throw (formatName declName ++
                       ": forbidden CostedWith.pure/Costed.pure in candidate module")
                   if combinedArgs.length == 3 then
+                    acc := recordCostedHeadAudit acc declName c (combinedArgs.map Prod.fst)
+                      functorSafeFn false false
                     if let some (valE, valEnv) := combinedArgs[2]? then
-                      checkCostedOpValue lookupTypeDef? lookupOpHelper? argSpec? isRecElim
-                        isAllowedExternal isNonRecRecApp declName valEnv res.nextLetId valE
+                      acc ← checkCostedOpValueAudit lookupTypeDef? lookupOpHelper? argSpec?
+                        isRecElim isAllowedExternal isNonRecRecApp declName valEnv res.nextLetId
+                        valE acc
                   else
                     throw (formatName declName ++
                       ": forbidden partially applied CostedWith.pure reference")
@@ -1305,9 +1415,12 @@ def checkCostedExprAux (lookupTypeDef? : Name → List Level → Option Lean.Exp
                     throw (formatName declName ++
                       ": forbidden CostedWith.pure/Costed.pure in candidate module")
                   if combinedArgs.length == 2 then
+                    acc := recordCostedHeadAudit acc declName c (combinedArgs.map Prod.fst)
+                      functorSafeFn false false
                     if let some (valE, valEnv) := combinedArgs[1]? then
-                      checkCostedOpValue lookupTypeDef? lookupOpHelper? argSpec? isRecElim
-                        isAllowedExternal isNonRecRecApp declName valEnv res.nextLetId valE
+                      acc ← checkCostedOpValueAudit lookupTypeDef? lookupOpHelper? argSpec?
+                        isRecElim isAllowedExternal isNonRecRecApp declName valEnv res.nextLetId
+                        valE acc
                   else
                     throw (formatName declName ++
                       ": forbidden partially applied Costed.pure reference")
@@ -1319,13 +1432,17 @@ def checkCostedExprAux (lookupTypeDef? : Name → List Level → Option Lean.Exp
                         throw (formatName declName ++
                           ": forbidden Pure.pure on CostedWith or non-allowlisted functor")
                       if combinedArgs.length == 4 then
+                        acc := recordCostedHeadAudit acc declName c (combinedArgs.map Prod.fst)
+                          functorSafeFn false false
                         if let some (instE, instEnv) := combinedArgs[1]? then
                           unless isDirectCostedInstPureApp instE do
-                            checkCostedOpValue lookupTypeDef? lookupOpHelper? argSpec? isRecElim
-                              isAllowedExternal isNonRecRecApp declName instEnv res.nextLetId instE
+                            acc ← checkCostedOpValueAudit lookupTypeDef? lookupOpHelper? argSpec?
+                              isRecElim isAllowedExternal isNonRecRecApp declName instEnv
+                              res.nextLetId instE acc
                         if let some (valE, valEnv) := combinedArgs[3]? then
-                          checkCostedOpValue lookupTypeDef? lookupOpHelper? argSpec? isRecElim
-                            isAllowedExternal isNonRecRecApp declName valEnv res.nextLetId valE
+                          acc ← checkCostedOpValueAudit lookupTypeDef? lookupOpHelper? argSpec?
+                            isRecElim isAllowedExternal isNonRecRecApp declName valEnv
+                            res.nextLetId valE acc
                       else
                         throw (formatName declName ++
                           ": forbidden partially applied Pure.pure on non-allowlisted functor")
@@ -1337,11 +1454,10 @@ def checkCostedExprAux (lookupTypeDef? : Name → List Level → Option Lean.Exp
                 | .const c _ =>
                   (costedCombinatorSpec? c).isSome || isCostedPureName c
                 | _ => false)
-            checkCostedExprAux lookupTypeDef? lookupInductInfo? lookupCtorArity? typeReturnsCostedFn functorSafeFn lookupOpHelper?
+            return (← checkCostedExprAuditAux lookupTypeDef? lookupInductInfo? lookupCtorArity? typeReturnsCostedFn functorSafeFn lookupOpHelper?
               argSpec? isRecElim isAllowedExternal isNonRecRecApp recMotiveIdxs? bucket declName
               exprFuel inCostedDecl false false false false allowHeadInRes res.env res.nextLetId
-              res.expr
-            return ()
+              acc res.expr)
         | none =>
           if inCostedDecl && inCostedPos && atAppTop then
             let (head, args) := appHeadAndArgs (.app fn arg)
@@ -1370,9 +1486,10 @@ def checkCostedExprAux (lookupTypeDef? : Name → List Level → Option Lean.Exp
             let retCosted := match argSpec? c <|> fallbackArgSpec c with
               | some spec => spec.retReturnsCosted
               | none => false
+            acc := recordCostedHeadAudit acc declName c rawArgs functorSafeFn true retCosted
             unless retCosted do
-              checkCostedOpValue lookupTypeDef? lookupOpHelper? argSpec? isRecElim
-                isAllowedExternal isNonRecRecApp declName headEnv curNextLetId (.const c us)
+              acc ← checkCostedOpValueAudit lookupTypeDef? lookupOpHelper? argSpec? isRecElim
+                isAllowedExternal isNonRecRecApp declName headEnv curNextLetId (.const c us) acc
           | none =>
             let isCostedRecElim :=
               isRecElim c &&
@@ -1397,6 +1514,7 @@ def checkCostedExprAux (lookupTypeDef? : Name → List Level → Option Lean.Exp
             unless isKnownCostedPosHead do
               throw (formatName declName ++ ": forbidden non-allowlisted external constant " ++
                 formatName c ++ " in CostedWith position")
+            acc := recordCostedHeadAudit acc declName c rawArgs functorSafeFn false false
           if AcornArtifacts.nameEq c `Pure.mk then
             match rawArgs with
             | f :: _ =>
@@ -1413,8 +1531,8 @@ def checkCostedExprAux (lookupTypeDef? : Name → List Level → Option Lean.Exp
                     ": forbidden Pure.pure on CostedWith or non-allowlisted functor")
                 if pairedArgs.length == 4 then
                   if let some (valE, valEnv) := pairedArgs[3]? then
-                    checkCostedOpValue lookupTypeDef? lookupOpHelper? argSpec? isRecElim
-                      isAllowedExternal isNonRecRecApp declName valEnv curNextLetId valE
+                    acc ← checkCostedOpValueAudit lookupTypeDef? lookupOpHelper? argSpec? isRecElim
+                      isAllowedExternal isNonRecRecApp declName valEnv curNextLetId valE acc
                 else
                   throw (formatName declName ++
                     ": forbidden partially applied Pure.pure on non-allowlisted functor")
@@ -1427,8 +1545,8 @@ def checkCostedExprAux (lookupTypeDef? : Name → List Level → Option Lean.Exp
               if pairedArgs.length == arity then
                 for idx in idxs do
                   if let some (valE, valEnv) := pairedArgs[idx]? then
-                    checkCostedOpValue lookupTypeDef? lookupOpHelper? argSpec? isRecElim
-                      isAllowedExternal isNonRecRecApp declName valEnv curNextLetId valE
+                    acc ← checkCostedOpValueAudit lookupTypeDef? lookupOpHelper? argSpec? isRecElim
+                      isAllowedExternal isNonRecRecApp declName valEnv curNextLetId valE acc
               else
                 throw (formatName declName ++
                   ": forbidden partially applied " ++ formatName c ++ " reference")
@@ -1439,8 +1557,8 @@ def checkCostedExprAux (lookupTypeDef? : Name → List Level → Option Lean.Exp
                     ": forbidden CostedWith.pure/Costed.pure in candidate module")
                 if pairedArgs.length == 3 then
                   if let some (valE, valEnv) := pairedArgs[2]? then
-                    checkCostedOpValue lookupTypeDef? lookupOpHelper? argSpec? isRecElim
-                      isAllowedExternal isNonRecRecApp declName valEnv curNextLetId valE
+                    acc ← checkCostedOpValueAudit lookupTypeDef? lookupOpHelper? argSpec? isRecElim
+                      isAllowedExternal isNonRecRecApp declName valEnv curNextLetId valE acc
                 else
                   throw (formatName declName ++
                     ": forbidden partially applied CostedWith.pure reference")
@@ -1450,8 +1568,8 @@ def checkCostedExprAux (lookupTypeDef? : Name → List Level → Option Lean.Exp
                     ": forbidden CostedWith.pure/Costed.pure in candidate module")
                 if pairedArgs.length == 2 then
                   if let some (valE, valEnv) := pairedArgs[1]? then
-                    checkCostedOpValue lookupTypeDef? lookupOpHelper? argSpec? isRecElim
-                      isAllowedExternal isNonRecRecApp declName valEnv curNextLetId valE
+                    acc ← checkCostedOpValueAudit lookupTypeDef? lookupOpHelper? argSpec? isRecElim
+                      isAllowedExternal isNonRecRecApp declName valEnv curNextLetId valE acc
                 else
                   throw (formatName declName ++
                     ": forbidden partially applied Costed.pure reference")
@@ -1466,36 +1584,36 @@ def checkCostedExprAux (lookupTypeDef? : Name → List Level → Option Lean.Exp
                 let allowInst := !safeF && bucket != .candidateExec && pairedArgs.length == 4
                 let directInst := allowInst && isDirectCostedInstPureApp argE
                 if !directInst then
-                  checkCostedOpValue lookupTypeDef? lookupOpHelper? argSpec? isRecElim
-                    isAllowedExternal isNonRecRecApp declName argEnv curNextLetId argE
-                checkCostedExprAux lookupTypeDef? lookupInductInfo? lookupCtorArity? typeReturnsCostedFn functorSafeFn lookupOpHelper?
+                  acc ← checkCostedOpValueAudit lookupTypeDef? lookupOpHelper? argSpec? isRecElim
+                    isAllowedExternal isNonRecRecApp declName argEnv curNextLetId argE acc
+                acc ← checkCostedExprAuditAux lookupTypeDef? lookupInductInfo? lookupCtorArity? typeReturnsCostedFn functorSafeFn lookupOpHelper?
                   argSpec? isRecElim isAllowedExternal isNonRecRecApp recMotiveIdxs? bucket
                   declName exprFuel inCostedDecl false false directInst false false argEnv
-                  curNextLetId argE
+                  curNextLetId acc argE
               else if idx == 3 && safeF then
                 let valIsCosted := match rawArgs[2]? with
                   | some aTy => typeReturnsCostedFn aTy
                   | none => false
                 if valIsCosted then
-                  checkCostedExprAux lookupTypeDef? lookupInductInfo? lookupCtorArity? typeReturnsCostedFn functorSafeFn
+                  acc ← checkCostedExprAuditAux lookupTypeDef? lookupInductInfo? lookupCtorArity? typeReturnsCostedFn functorSafeFn
                     lookupOpHelper? argSpec? isRecElim isAllowedExternal isNonRecRecApp
                     recMotiveIdxs? bucket declName exprFuel inCostedDecl true false false false
-                    false argEnv curNextLetId argE
+                    false argEnv curNextLetId acc argE
                 else
-                  checkCostedOpValue lookupTypeDef? lookupOpHelper? argSpec? isRecElim
-                    isAllowedExternal isNonRecRecApp declName argEnv curNextLetId argE
-                  checkCostedExprAux lookupTypeDef? lookupInductInfo? lookupCtorArity? typeReturnsCostedFn functorSafeFn
+                  acc ← checkCostedOpValueAudit lookupTypeDef? lookupOpHelper? argSpec? isRecElim
+                    isAllowedExternal isNonRecRecApp declName argEnv curNextLetId argE acc
+                  acc ← checkCostedExprAuditAux lookupTypeDef? lookupInductInfo? lookupCtorArity? typeReturnsCostedFn functorSafeFn
                     lookupOpHelper? argSpec? isRecElim isAllowedExternal isNonRecRecApp
                     recMotiveIdxs? bucket declName exprFuel inCostedDecl false false false false
-                    false argEnv curNextLetId argE
+                    false argEnv curNextLetId acc argE
               else
                 if idx != 3 then
-                  checkCostedOpValue lookupTypeDef? lookupOpHelper? argSpec? isRecElim
-                    isAllowedExternal isNonRecRecApp declName argEnv curNextLetId argE
-                checkCostedExprAux lookupTypeDef? lookupInductInfo? lookupCtorArity? typeReturnsCostedFn functorSafeFn lookupOpHelper?
+                  acc ← checkCostedOpValueAudit lookupTypeDef? lookupOpHelper? argSpec? isRecElim
+                    isAllowedExternal isNonRecRecApp declName argEnv curNextLetId argE acc
+                acc ← checkCostedExprAuditAux lookupTypeDef? lookupInductInfo? lookupCtorArity? typeReturnsCostedFn functorSafeFn lookupOpHelper?
                   argSpec? isRecElim isAllowedExternal isNonRecRecApp recMotiveIdxs? bucket
                   declName exprFuel inCostedDecl false false false false false argEnv curNextLetId
-                  argE
+                  acc argE
           else
             let roles := match argSpec? c <|> fallbackArgSpec c with
               | some spec => spec.paramRoles
@@ -1504,17 +1622,18 @@ def checkCostedExprAux (lookupTypeDef? : Name → List Level → Option Lean.Exp
               match resolveArgRole typeReturnsCostedFn roles rawArgs idx with
               | .erased => pure ()
               | .costed =>
-                checkCostedExprAux lookupTypeDef? lookupInductInfo? lookupCtorArity? typeReturnsCostedFn functorSafeFn lookupOpHelper?
+                acc ← checkCostedExprAuditAux lookupTypeDef? lookupInductInfo? lookupCtorArity? typeReturnsCostedFn functorSafeFn lookupOpHelper?
                   argSpec? isRecElim isAllowedExternal isNonRecRecApp recMotiveIdxs? bucket
                   declName exprFuel inCostedDecl true false false false false argEnv curNextLetId
-                  argE
+                  acc argE
               | _ =>
-                checkCostedOpValue lookupTypeDef? lookupOpHelper? argSpec? isRecElim
-                  isAllowedExternal isNonRecRecApp declName argEnv curNextLetId argE
-                checkCostedExprAux lookupTypeDef? lookupInductInfo? lookupCtorArity? typeReturnsCostedFn functorSafeFn lookupOpHelper?
+                acc ← checkCostedOpValueAudit lookupTypeDef? lookupOpHelper? argSpec? isRecElim
+                  isAllowedExternal isNonRecRecApp declName argEnv curNextLetId argE acc
+                acc ← checkCostedExprAuditAux lookupTypeDef? lookupInductInfo? lookupCtorArity? typeReturnsCostedFn functorSafeFn lookupOpHelper?
                   argSpec? isRecElim isAllowedExternal isNonRecRecApp recMotiveIdxs? bucket
                   declName exprFuel inCostedDecl false false false false false argEnv curNextLetId
-                  argE
+                  acc argE
+          return acc
         | .bvar bIdx =>
           let roles := match localBindingType? headEnv bIdx with
             | some bTy =>
@@ -1525,25 +1644,27 @@ def checkCostedExprAux (lookupTypeDef? : Name → List Level → Option Lean.Exp
             match resolveArgRole typeReturnsCostedFn roles rawArgs idx with
             | .erased => pure ()
             | .costed =>
-              checkCostedExprAux lookupTypeDef? lookupInductInfo? lookupCtorArity? typeReturnsCostedFn functorSafeFn lookupOpHelper?
+              acc ← checkCostedExprAuditAux lookupTypeDef? lookupInductInfo? lookupCtorArity? typeReturnsCostedFn functorSafeFn lookupOpHelper?
                 argSpec? isRecElim isAllowedExternal isNonRecRecApp recMotiveIdxs? bucket declName
-                exprFuel inCostedDecl true false false false false argEnv curNextLetId argE
+                exprFuel inCostedDecl true false false false false argEnv curNextLetId acc argE
             | _ =>
-              checkCostedOpValue lookupTypeDef? lookupOpHelper? argSpec? isRecElim
-                isAllowedExternal isNonRecRecApp declName argEnv curNextLetId argE
-              checkCostedExprAux lookupTypeDef? lookupInductInfo? lookupCtorArity? typeReturnsCostedFn functorSafeFn lookupOpHelper?
+              acc ← checkCostedOpValueAudit lookupTypeDef? lookupOpHelper? argSpec? isRecElim
+                isAllowedExternal isNonRecRecApp declName argEnv curNextLetId argE acc
+              acc ← checkCostedExprAuditAux lookupTypeDef? lookupInductInfo? lookupCtorArity? typeReturnsCostedFn functorSafeFn lookupOpHelper?
                 argSpec? isRecElim isAllowedExternal isNonRecRecApp recMotiveIdxs? bucket declName
-                exprFuel inCostedDecl false false false false false argEnv curNextLetId argE
+                exprFuel inCostedDecl false false false false false argEnv curNextLetId acc argE
+          return acc
         | _ =>
-          checkCostedExprAux lookupTypeDef? lookupInductInfo? lookupCtorArity? typeReturnsCostedFn functorSafeFn lookupOpHelper?
+          acc ← checkCostedExprAuditAux lookupTypeDef? lookupInductInfo? lookupCtorArity? typeReturnsCostedFn functorSafeFn lookupOpHelper?
             argSpec? isRecElim isAllowedExternal isNonRecRecApp recMotiveIdxs? bucket declName
-            exprFuel inCostedDecl true false false false false headEnv curNextLetId rHead
+            exprFuel inCostedDecl true false false false false headEnv curNextLetId acc rHead
           for (argE, argEnv) in pairedArgs do
-            checkCostedOpValue lookupTypeDef? lookupOpHelper? argSpec? isRecElim
-              isAllowedExternal isNonRecRecApp declName argEnv curNextLetId argE
-            checkCostedExprAux lookupTypeDef? lookupInductInfo? lookupCtorArity? typeReturnsCostedFn functorSafeFn lookupOpHelper?
+            acc ← checkCostedOpValueAudit lookupTypeDef? lookupOpHelper? argSpec? isRecElim
+              isAllowedExternal isNonRecRecApp declName argEnv curNextLetId argE acc
+            acc ← checkCostedExprAuditAux lookupTypeDef? lookupInductInfo? lookupCtorArity? typeReturnsCostedFn functorSafeFn lookupOpHelper?
               argSpec? isRecElim isAllowedExternal isNonRecRecApp recMotiveIdxs? bucket declName
-              exprFuel inCostedDecl false false false false false argEnv curNextLetId argE
+              exprFuel inCostedDecl false false false false false argEnv curNextLetId acc argE
+          return acc
       | none =>
         let (head, args) := appHeadAndArgs (.app fn arg)
         match head with
@@ -1569,12 +1690,14 @@ def checkCostedExprAux (lookupTypeDef? : Name → List Level → Option Lean.Exp
             | f :: _ =>
               if !(functorSafeFn f) then
                 if args.length == 4 then
+                  acc := recordCostedHeadAudit acc declName c args functorSafeFn false false
                   if let some instArg := args[1]? then
                     unless isDirectCostedInstPureApp instArg do
-                      checkCostedOpValue lookupTypeDef? lookupOpHelper? argSpec? isRecElim
-                        isAllowedExternal isNonRecRecApp declName localEnv nextLetId instArg
-                  checkCostedOpValue lookupTypeDef? lookupOpHelper? argSpec? isRecElim
-                    isAllowedExternal isNonRecRecApp declName localEnv nextLetId arg
+                      acc ← checkCostedOpValueAudit lookupTypeDef? lookupOpHelper? argSpec?
+                        isRecElim isAllowedExternal isNonRecRecApp declName localEnv nextLetId
+                        instArg acc
+                  acc ← checkCostedOpValueAudit lookupTypeDef? lookupOpHelper? argSpec? isRecElim
+                    isAllowedExternal isNonRecRecApp declName localEnv nextLetId arg acc
                 else
                   throw (formatName declName ++
                     ": forbidden partially applied Pure.pure on non-allowlisted functor")
@@ -1593,7 +1716,7 @@ def checkCostedExprAux (lookupTypeDef? : Name → List Level → Option Lean.Exp
             | none => (false, false)
           | _ => (false, false)
         if skipNonCostedApp then
-          return ()
+          return acc
         let fnAllowCostedOp ←
           if allowCostedOpHead then
             pure true
@@ -1603,10 +1726,12 @@ def checkCostedExprAux (lookupTypeDef? : Name → List Level → Option Lean.Exp
               match costedCombinatorSpec? c with
               | some (arity, idxs) =>
                 if args.length == arity then
+                  acc := recordCostedHeadAudit acc declName c args functorSafeFn false false
                   for idx in idxs do
                     if let some valArg := args[idx]? then
-                      checkCostedOpValue lookupTypeDef? lookupOpHelper? argSpec? isRecElim
-                        isAllowedExternal isNonRecRecApp declName localEnv nextLetId valArg
+                      acc ← checkCostedOpValueAudit lookupTypeDef? lookupOpHelper? argSpec?
+                        isRecElim isAllowedExternal isNonRecRecApp declName localEnv nextLetId
+                        valArg acc
                   pure true
                 else
                   throw (formatName declName ++
@@ -1614,16 +1739,18 @@ def checkCostedExprAux (lookupTypeDef? : Name → List Level → Option Lean.Exp
               | none =>
                 if AcornArtifacts.nameEq c `Acorn.CostedWith.pure then
                   if args.length == 3 then
-                    checkCostedOpValue lookupTypeDef? lookupOpHelper? argSpec? isRecElim
-                      isAllowedExternal isNonRecRecApp declName localEnv nextLetId arg
+                    acc := recordCostedHeadAudit acc declName c args functorSafeFn false false
+                    acc ← checkCostedOpValueAudit lookupTypeDef? lookupOpHelper? argSpec? isRecElim
+                      isAllowedExternal isNonRecRecApp declName localEnv nextLetId arg acc
                     pure true
                   else
                     throw (formatName declName ++
                       ": forbidden partially applied CostedWith.pure reference")
                 else if AcornArtifacts.nameEq c `Acorn.Costed.pure then
                   if args.length == 2 then
-                    checkCostedOpValue lookupTypeDef? lookupOpHelper? argSpec? isRecElim
-                      isAllowedExternal isNonRecRecApp declName localEnv nextLetId arg
+                    acc := recordCostedHeadAudit acc declName c args functorSafeFn false false
+                    acc ← checkCostedOpValueAudit lookupTypeDef? lookupOpHelper? argSpec? isRecElim
+                      isAllowedExternal isNonRecRecApp declName localEnv nextLetId arg acc
                     pure true
                   else
                     throw (formatName declName ++
@@ -1647,14 +1774,55 @@ def checkCostedExprAux (lookupTypeDef? : Name → List Level → Option Lean.Exp
           isDirectCostedInstPureApp arg
         let fnAllowInst := allowDirectInstPure &&
           (match head with | .const c _ => isCostedInstPureName c | _ => false)
-        checkCostedExprAux lookupTypeDef? lookupInductInfo? lookupCtorArity? typeReturnsCostedFn functorSafeFn lookupOpHelper?
+        acc ← checkCostedExprAuditAux lookupTypeDef? lookupInductInfo? lookupCtorArity? typeReturnsCostedFn functorSafeFn lookupOpHelper?
           argSpec? isRecElim isAllowedExternal isNonRecRecApp recMotiveIdxs? bucket declName
           exprFuel inCostedDecl false headIsPureOrMk fnAllowInst fnAllowPureInstSpine
-          fnAllowCostedOp localEnv nextLetId fn
-        checkCostedExprAux lookupTypeDef? lookupInductInfo? lookupCtorArity? typeReturnsCostedFn functorSafeFn lookupOpHelper?
+          fnAllowCostedOp localEnv nextLetId acc fn
+        checkCostedExprAuditAux lookupTypeDef? lookupInductInfo? lookupCtorArity? typeReturnsCostedFn functorSafeFn lookupOpHelper?
           argSpec? isRecElim isAllowedExternal isNonRecRecApp recMotiveIdxs? bucket declName
           exprFuel (if argIsErased then false else inCostedDecl) false false argIsDirectInstPure
-          false false localEnv nextLetId arg
+          false false localEnv nextLetId acc arg
+
+def checkCostedExprAux (lookupTypeDef? : Name → List Level → Option Lean.Expr)
+    (lookupInductInfo? : Name → List Level → Option InductLookup)
+    (lookupCtorArity? : Name → Option (Nat × Nat))
+    (typeReturnsCostedFn functorSafeFn : Lean.Expr → Bool)
+    (lookupOpHelper? : Name → List Level → Option Lean.Expr)
+    (argSpec? : Name → Option DeclArgSpec) (isRecElim isAllowedExternal : Name → Bool)
+    (isNonRecRecApp : Name → List Lean.Expr → Bool)
+    (recMotiveIdxs? : Name → Option (List Nat))
+    (bucket : ExecPackageBucket) (declName : Name)
+    (exprFuel : Nat) (inCostedDecl inCostedPos allowBarePureHead allowDirectInstPure
+      allowPureInstSpine allowCostedOpHead : Bool)
+    (localEnv : List LocalBinding) (nextLetId : Nat) (e : Lean.Expr) : Except String Unit :=
+  (checkCostedExprAuditAux lookupTypeDef? lookupInductInfo? lookupCtorArity? typeReturnsCostedFn
+    functorSafeFn lookupOpHelper? argSpec? isRecElim isAllowedExternal isNonRecRecApp
+    recMotiveIdxs? bucket declName exprFuel inCostedDecl inCostedPos allowBarePureHead
+    allowDirectInstPure allowPureInstSpine allowCostedOpHead localEnv nextLetId {} e).map
+    fun _ => ()
+
+theorem checkCostedExprAux_eq_audit_map (lookupTypeDef? : Name → List Level → Option Lean.Expr)
+    (lookupInductInfo? : Name → List Level → Option InductLookup)
+    (lookupCtorArity? : Name → Option (Nat × Nat))
+    (typeReturnsCostedFn functorSafeFn : Lean.Expr → Bool)
+    (lookupOpHelper? : Name → List Level → Option Lean.Expr)
+    (argSpec? : Name → Option DeclArgSpec) (isRecElim isAllowedExternal : Name → Bool)
+    (isNonRecRecApp : Name → List Lean.Expr → Bool)
+    (recMotiveIdxs? : Name → Option (List Nat))
+    (bucket : ExecPackageBucket) (declName : Name)
+    (exprFuel : Nat) (inCostedDecl inCostedPos allowBarePureHead allowDirectInstPure
+      allowPureInstSpine allowCostedOpHead : Bool)
+    (localEnv : List LocalBinding) (nextLetId : Nat) (e : Lean.Expr) :
+    checkCostedExprAux lookupTypeDef? lookupInductInfo? lookupCtorArity? typeReturnsCostedFn
+      functorSafeFn lookupOpHelper? argSpec? isRecElim isAllowedExternal isNonRecRecApp
+      recMotiveIdxs? bucket declName exprFuel inCostedDecl inCostedPos allowBarePureHead
+      allowDirectInstPure allowPureInstSpine allowCostedOpHead localEnv nextLetId e =
+    (checkCostedExprAuditAux lookupTypeDef? lookupInductInfo? lookupCtorArity? typeReturnsCostedFn
+      functorSafeFn lookupOpHelper? argSpec? isRecElim isAllowedExternal isNonRecRecApp
+      recMotiveIdxs? bucket declName exprFuel inCostedDecl inCostedPos allowBarePureHead
+      allowDirectInstPure allowPureInstSpine allowCostedOpHead localEnv nextLetId {} e).map
+      fun _ => () :=
+  rfl
 
 def checkCostedDeclClosedSubset (lookupDef? : Name → Option Lean.Expr)
     (argSpec? : Name → Option DeclArgSpec) (isAllowedExternal : Name → Bool)
@@ -1705,6 +1873,18 @@ def checkCostedExprClosedSubsetWithPropMask (lookupDef? : Name → Option Lean.E
 def checkCostedExprClosedSubset (lookupDef? : Name → Option Lean.Expr)
     (bucket : ExecPackageBucket) (declName : Name) (e : Lean.Expr) : Except String Unit :=
   checkCostedExprClosedSubsetWithPropMask lookupDef? (fun _ => none) bucket declName e
+
+def checkCostedExprClosedSubsetAudit (lookupDef? : Name → Option Lean.Expr)
+    (argSpec? : Name → Option DeclArgSpec) (isAllowedExternal : Name → Bool)
+    (inCostedDecl : Bool) (bucket : ExecPackageBucket) (declName : Name)
+    (e : Lean.Expr) : Except String CostedExprAudit :=
+  let lookupDefL (n : Name) (_ : List Level) := lookupDef? n
+  (checkCostedExprAuditAux lookupDefL (fun _ _ => none) (fun _ => none)
+    (typeReturnsCosted lookupDefL (fun _ _ => none))
+    (functorIsSafeNonCosted lookupDefL) lookupDefL argSpec?
+    isKernelRecursionEliminator isAllowedExternal (fun _ _ => false) syntheticRecMotiveIdxs?
+    bucket declName 2048 inCostedDecl inCostedDecl false false false false [] 0 {} e).map
+    normalizeCostedExprAudit
 
 
 def exprReducesToSortAux (lookupDef? : Name → List Level → Option Lean.Expr) :

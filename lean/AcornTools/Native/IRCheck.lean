@@ -95,12 +95,12 @@ public inductive NameSeg where
   | num (value : Nat)
   deriving BEq, Repr
 
-public def nameSegs : Name → List NameSeg
+@[expose] public def nameSegs : Name → List NameSeg
   | .anonymous => []
   | .str parent seg => nameSegs parent ++ [.str seg]
   | .num parent n => nameSegs parent ++ [.num n]
 
-public def stripTrailingStr (seg : String) : Name → Name
+@[expose] public def stripTrailingStr (seg : String) : Name → Name
   | .str parent last => if last == seg then parent else .str parent last
   | other => other
 
