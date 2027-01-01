@@ -4,9 +4,11 @@ public import Lean.Environment
 public import Lean.Compiler.ExternAttr
 public import Lean.Compiler.ImplementedByAttr
 public import Lean.Compiler.CSimpAttr
+public import Std.Data.TreeSet.Basic
 public import AcornTools.Artifacts
 public import AcornTools.Native.RuntimeResources.Metrics
 public import AcornTools.Native.RuntimeResources.CostedAllowlist
+import Std.Data.TreeSet.Lemmas
 
 @[expose] public section
 
@@ -302,33 +304,231 @@ def envRecMotiveIdxs? (env : Environment) (c : Name) : Option (List Nat) :=
       else
         none
 
-def hasCSimpReplacement (env : Environment) (c : Name) : Bool :=
+def nameCmp : Name → Name → Ordering
+  | .anonymous, .anonymous => .eq
+  | .anonymous, _ => .lt
+  | _, .anonymous => .gt
+  | .num p1 k1, .num p2 k2 =>
+    match compare k1 k2 with
+    | .eq => nameCmp p1 p2
+    | o => o
+  | .num _ _, .str _ _ => .lt
+  | .str _ _, .num _ _ => .gt
+  | .str p1 s1, .str p2 s2 =>
+    match compare s1 s2 with
+    | .eq => nameCmp p1 p2
+    | o => o
+
+private theorem nameCmp_eq_swap : ∀ (a b : Name), nameCmp a b = (nameCmp b a).swap
+  | .anonymous, .anonymous => rfl
+  | .anonymous, .num _ _ => rfl
+  | .anonymous, .str _ _ => rfl
+  | .num _ _, .anonymous => rfl
+  | .str _ _, .anonymous => rfl
+  | .num _ _, .str _ _ => rfl
+  | .str _ _, .num _ _ => rfl
+  | .num p1 k1, .num p2 k2 => by
+    unfold nameCmp
+    have hSwap := Std.OrientedCmp.eq_swap (cmp := (compare : Nat → Nat → Ordering)) (a := k1) (b := k2)
+    rw [hSwap]
+    cases h : compare k2 k1 with
+    | lt => simp
+    | gt => simp
+    | eq => simp [nameCmp_eq_swap p1 p2]
+  | .str p1 s1, .str p2 s2 => by
+    unfold nameCmp
+    have hSwap := Std.OrientedCmp.eq_swap (cmp := (compare : String → String → Ordering)) (a := s1) (b := s2)
+    rw [hSwap]
+    cases h : compare s2 s1 with
+    | lt => simp
+    | gt => simp
+    | eq => simp [nameCmp_eq_swap p1 p2]
+
+private theorem nameCmp_isLE_trans :
+    ∀ {a b c : Name}, (nameCmp a b).isLE → (nameCmp b c).isLE → (nameCmp a c).isLE
+  | .anonymous, _, c, _, _ => by cases c <;> simp [nameCmp]
+  | .num _ _, .anonymous, _, h1, _ => by simp [nameCmp] at h1
+  | .str _ _, .anonymous, _, h1, _ => by simp [nameCmp] at h1
+  | .num _ _, .num _ _, .anonymous, _, h2 => by simp [nameCmp] at h2
+  | .num _ _, .num _ _, .str _ _, _, _ => by simp [nameCmp]
+  | .num _ _, .str _ _, .anonymous, _, h2 => by simp [nameCmp] at h2
+  | .num _ _, .str _ _, .num _ _, _, h2 => by simp [nameCmp] at h2
+  | .num _ _, .str _ _, .str _ _, _, _ => by simp [nameCmp]
+  | .str _ _, .num _ _, _, h1, _ => by simp [nameCmp] at h1
+  | .str _ _, .str _ _, .anonymous, _, h2 => by simp [nameCmp] at h2
+  | .str _ _, .str _ _, .num _ _, _, h2 => by simp [nameCmp] at h2
+  | .num p1 k1, .num p2 k2, .num p3 k3, h1, h2 => by
+    unfold nameCmp at h1 h2 ⊢
+    cases hk1 : compare k1 k2 <;> cases hk2 : compare k2 k3
+    · have hk3 : compare k1 k3 = .lt :=
+        Std.TransCmp.lt_trans (cmp := (compare : Nat → Nat → Ordering)) hk1 hk2
+      simp [hk3]
+    · have hk3 : compare k1 k3 = .lt :=
+        Std.TransCmp.lt_of_lt_of_eq (cmp := (compare : Nat → Nat → Ordering)) hk1 hk2
+      simp [hk3]
+    · simp [hk2] at h2
+    · have hk3 : compare k1 k3 = .lt :=
+        Std.TransCmp.lt_of_eq_of_lt (cmp := (compare : Nat → Nat → Ordering)) hk1 hk2
+      simp [hk3]
+    · have hk3 : compare k1 k3 = .eq :=
+        Std.TransCmp.eq_trans (cmp := (compare : Nat → Nat → Ordering)) hk1 hk2
+      simp only [hk1] at h1
+      simp only [hk2] at h2
+      simp only [hk3]
+      exact nameCmp_isLE_trans h1 h2
+    · simp [hk2] at h2
+    · simp [hk1] at h1
+    · simp [hk1] at h1
+    · simp [hk1] at h1
+  | .str p1 s1, .str p2 s2, .str p3 s3, h1, h2 => by
+    unfold nameCmp at h1 h2 ⊢
+    cases hs1 : compare s1 s2 <;> cases hs2 : compare s2 s3
+    · have hs3 : compare s1 s3 = .lt :=
+        Std.TransCmp.lt_trans (cmp := (compare : String → String → Ordering)) hs1 hs2
+      simp [hs3]
+    · have hs3 : compare s1 s3 = .lt :=
+        Std.TransCmp.lt_of_lt_of_eq (cmp := (compare : String → String → Ordering)) hs1 hs2
+      simp [hs3]
+    · simp [hs2] at h2
+    · have hs3 : compare s1 s3 = .lt :=
+        Std.TransCmp.lt_of_eq_of_lt (cmp := (compare : String → String → Ordering)) hs1 hs2
+      simp [hs3]
+    · have hs3 : compare s1 s3 = .eq :=
+        Std.TransCmp.eq_trans (cmp := (compare : String → String → Ordering)) hs1 hs2
+      simp only [hs1] at h1
+      simp only [hs2] at h2
+      simp only [hs3]
+      exact nameCmp_isLE_trans h1 h2
+    · simp [hs2] at h2
+    · simp [hs1] at h1
+    · simp [hs1] at h1
+    · simp [hs1] at h1
+
+private theorem nameCmp_eq_of_compare : ∀ {a b : Name}, nameCmp a b = .eq → a = b
+  | .anonymous, .anonymous, _ => rfl
+  | .anonymous, .num _ _, h => by simp [nameCmp] at h
+  | .anonymous, .str _ _, h => by simp [nameCmp] at h
+  | .num _ _, .anonymous, h => by simp [nameCmp] at h
+  | .str _ _, .anonymous, h => by simp [nameCmp] at h
+  | .num _ _, .str _ _, h => by simp [nameCmp] at h
+  | .str _ _, .num _ _, h => by simp [nameCmp] at h
+  | .num p1 k1, .num p2 k2, h => by
+    unfold nameCmp at h
+    cases hk : compare k1 k2 with
+    | lt => simp [hk] at h
+    | gt => simp [hk] at h
+    | eq =>
+      simp only [hk] at h
+      have hK : k1 = k2 := Std.LawfulEqCmp.eq_of_compare hk
+      have hP : p1 = p2 := nameCmp_eq_of_compare h
+      subst hK; subst hP; rfl
+  | .str p1 s1, .str p2 s2, h => by
+    unfold nameCmp at h
+    cases hs : compare s1 s2 with
+    | lt => simp [hs] at h
+    | gt => simp [hs] at h
+    | eq =>
+      simp only [hs] at h
+      have hS : s1 = s2 := Std.LawfulEqCmp.eq_of_compare hs
+      have hP : p1 = p2 := nameCmp_eq_of_compare h
+      subst hS; subst hP; rfl
+
+instance instTransCmpNameCmp : Std.TransCmp nameCmp where
+  eq_swap := nameCmp_eq_swap _ _
+  isLE_trans := nameCmp_isLE_trans
+
+instance instLawfulEqCmpNameCmp : Std.LawfulEqCmp nameCmp where
+  eq_of_compare := nameCmp_eq_of_compare
+
+theorem nameEq_iff_eq : ∀ (a b : Name), AcornArtifacts.nameEq a b = true ↔ a = b
+  | .anonymous, .anonymous => by simp [AcornArtifacts.nameEq, AcornModuleInventory.nameEq]
+  | .anonymous, .str _ _ => by simp [AcornArtifacts.nameEq, AcornModuleInventory.nameEq]
+  | .anonymous, .num _ _ => by simp [AcornArtifacts.nameEq, AcornModuleInventory.nameEq]
+  | .str _ _, .anonymous => by simp [AcornArtifacts.nameEq, AcornModuleInventory.nameEq]
+  | .num _ _, .anonymous => by simp [AcornArtifacts.nameEq, AcornModuleInventory.nameEq]
+  | .str _ _, .num _ _ => by simp [AcornArtifacts.nameEq, AcornModuleInventory.nameEq]
+  | .num _ _, .str _ _ => by simp [AcornArtifacts.nameEq, AcornModuleInventory.nameEq]
+  | .str p1 s1, .str p2 s2 => by
+    simp only [AcornArtifacts.nameEq, AcornModuleInventory.nameEq, Bool.and_eq_true, beq_iff_eq]
+    constructor
+    · intro ⟨hS, hP⟩
+      have hP' := (nameEq_iff_eq p1 p2).mp hP
+      subst hS; subst hP'; rfl
+    · intro hEq
+      cases hEq
+      exact ⟨rfl, (nameEq_iff_eq p1 p1).mpr rfl⟩
+  | .num p1 k1, .num p2 k2 => by
+    simp only [AcornArtifacts.nameEq, AcornModuleInventory.nameEq, Bool.and_eq_true, beq_iff_eq]
+    constructor
+    · intro ⟨hK, hP⟩
+      have hP' := (nameEq_iff_eq p1 p2).mp hP
+      subst hK; subst hP'; rfl
+    · intro hEq
+      cases hEq
+      exact ⟨rfl, (nameEq_iff_eq p1 p1).mpr rfl⟩
+
+abbrev CSimpTargetSet := Std.TreeSet Name nameCmp
+
+def csimpEntryFromDeclName (e : ScopedEnvExtension.Entry Lean.Compiler.CSimp.Entry) : Name :=
+  match e with
+  | .global ce => ce.fromDeclName
+  | .scoped _ ce => ce.fromDeclName
+
+def importedCSimpTargetsGo (env : Environment) : Nat → CSimpTargetSet → CSimpTargetSet
+  | 0, acc => acc
+  | i + 1, acc =>
+    let entries := Lean.Compiler.CSimp.ext.ext.getModuleEntries env i
+    let acc' := entries.foldl (init := acc) fun s e => s.insert (csimpEntryFromDeclName e)
+    importedCSimpTargetsGo env i acc'
+
+def collectImportedCSimpTargets (env : Environment) : CSimpTargetSet :=
+  importedCSimpTargetsGo env env.header.moduleData.size {}
+
+def hasImportedCSimpEntry (env : Environment) (c : Name) : Nat → Bool
+  | 0 => false
+  | i + 1 =>
+    (Lean.Compiler.CSimp.ext.ext.getModuleEntries env i).any (fun e =>
+      AcornArtifacts.nameEq (csimpEntryFromDeclName e) c) ||
+    hasImportedCSimpEntry env c i
+
+def hasCSimpReplacementWith (importedCSimp : CSimpTargetSet) (env : Environment) (c : Name) : Bool :=
+  importedCSimp.contains c ||
   ((Lean.Compiler.CSimp.ext.getState env).map.find? c).isSome
 
-def hasCustomCompilerLowering (env : Environment) (c : Name) : Bool :=
+def hasCSimpReplacement (env : Environment) (c : Name) : Bool :=
+  hasImportedCSimpEntry env c env.header.moduleData.size ||
+  ((Lean.Compiler.CSimp.ext.getState env).map.find? c).isSome
+
+def hasCustomCompilerLoweringWith (hasCSimp : Name → Bool) (env : Environment) (c : Name) : Bool :=
   (Lean.getExternAttrData? env c).isSome ||
   (Lean.Compiler.getImplementedBy? env c).isSome ||
-  hasCSimpReplacement env c
+  hasCSimp c
 
-def isForbiddenEliminatorOwner (env : Environment) (p : Name) : Bool :=
+def hasCustomCompilerLowering (env : Environment) (c : Name) : Bool :=
+  hasCustomCompilerLoweringWith (hasCSimpReplacement env) env c
+
+def isForbiddenEliminatorOwnerWith (hasCSimp : Name → Bool) (env : Environment) (p : Name) : Bool :=
   isCostedTypeName p ||
   isForbiddenRuntimeBuiltinStruct p ||
-  hasCustomCompilerLowering env (.str p "casesOn") ||
+  hasCustomCompilerLoweringWith hasCSimp env (.str p "casesOn") ||
   match env.find? p with
   | some (.inductInfo iv) =>
     iv.ctors.any fun ctor =>
-      !isAllowedO1ExternalOp ctor && hasCustomCompilerLowering env ctor
+      !isAllowedO1ExternalOp ctor && hasCustomCompilerLoweringWith hasCSimp env ctor
   | _ => false
 
-def isAllowedEnvExternal (env : Environment) (c : Name) : Bool :=
+def isForbiddenEliminatorOwner (env : Environment) (p : Name) : Bool :=
+  isForbiddenEliminatorOwnerWith (hasCSimpReplacement env) env p
+
+def isAllowedEnvExternalWith (hasCSimp : Name → Bool) (env : Environment) (c : Name) : Bool :=
   if isEnvKernelRecursionEliminator env c || isEmptyListOnlyArrayCtor c || isGetElemOpName c ||
       isCostedValName c || isCostedMkName c || isCostedInstPureName c || isCostedElimName c then
     false
   else if isAllowedO1ExternalOp c then
     true
-  else if hasCustomCompilerLowering env c then
+  else if hasCustomCompilerLoweringWith hasCSimp env c then
     false
-  else if isForbiddenEliminatorOwner env (nameParent c) &&
+  else if isForbiddenEliminatorOwnerWith hasCSimp env (nameParent c) &&
       (Lean.isCasesOnRecursor env c || Lean.isNoConfusion env c || isEnvTagOp env c ||
         Lean.isRecOnRecursor env c ||
         match env.find? c with | some (.recInfo _) => true | _ => false) then
@@ -336,7 +536,7 @@ def isAllowedEnvExternal (env : Environment) (c : Name) : Bool :=
   else if Lean.isCasesOnRecursor env c || Lean.isNoConfusion env c || isEnvTagOp env c then
     true
   else if env.isProjectionFn c then
-    !isForbiddenEliminatorOwner env (nameParent c)
+    !isForbiddenEliminatorOwnerWith hasCSimp env (nameParent c)
   else
     match env.find? c with
     | some (.inductInfo _) => true
@@ -345,35 +545,167 @@ def isAllowedEnvExternal (env : Environment) (c : Name) : Bool :=
     | some (.recInfo _) => !isEnvKernelRecursionEliminator env c
     | _ => Lean.isRecOnRecursor env c && !isEnvKernelRecursionEliminator env c
 
+def isAllowedEnvExternal (env : Environment) (c : Name) : Bool :=
+  isAllowedEnvExternalWith (hasCSimpReplacement env) env c
+
+def checkCSimpDetectionSelfCheck (env : Environment) (importedCSimp : CSimpTargetSet) :
+    Except String Unit := do
+  unless (env.find? `Thunk.fn).isSome && env.isProjectionFn `Thunk.fn do
+    throw "runtime resource: csimp self-check requires Init.Core Thunk.fn projection in environment"
+  unless (Lean.getExternAttrData? env `Thunk.fn).isNone &&
+      (Lean.Compiler.getImplementedBy? env `Thunk.fn).isNone do
+    throw "runtime resource: csimp self-check expected Thunk.fn to rely solely on @[csimp]"
+  let hasCSimp := hasCSimpReplacementWith importedCSimp env
+  unless importedCSimp.contains `Thunk.fn &&
+      hasImportedCSimpEntry env `Thunk.fn env.header.moduleData.size &&
+      hasCSimp `Thunk.fn && hasCSimpReplacement env `Thunk.fn do
+    throw "runtime resource: csimp self-check failed to detect imported @[csimp] target Thunk.fn"
+  unless hasCustomCompilerLoweringWith hasCSimp env `Thunk.fn &&
+      hasCustomCompilerLowering env `Thunk.fn &&
+      !isAllowedEnvExternalWith hasCSimp env `Thunk.fn &&
+      !isAllowedEnvExternal env `Thunk.fn do
+    throw "runtime resource: csimp self-check failed to reject imported @[csimp] target Thunk.fn"
+  unless importedCSimp.contains `Bool.and &&
+      hasImportedCSimpEntry env `Bool.and env.header.moduleData.size &&
+      hasCSimp `Bool.and && hasCSimpReplacement env `Bool.and do
+    throw "runtime resource: csimp self-check failed to detect imported @[csimp] target Bool.and"
+  unless !importedCSimp.contains `Prod.fst &&
+      !hasImportedCSimpEntry env `Prod.fst env.header.moduleData.size &&
+      !hasCSimp `Prod.fst && !hasCSimpReplacement env `Prod.fst do
+    throw "runtime resource: csimp self-check falsely flagged non-csimp projection Prod.fst"
+
+private theorem foldl_insert_csimp_contains (c : Name) :
+    ∀ (xs : List (ScopedEnvExtension.Entry Lean.Compiler.CSimp.Entry)) (acc : CSimpTargetSet),
+    (xs.foldl (fun s e => s.insert (csimpEntryFromDeclName e)) acc).contains c =
+      (acc.contains c || xs.any (fun e => AcornArtifacts.nameEq (csimpEntryFromDeclName e) c))
+  | [], acc => by simp
+  | e :: rest, acc => by
+    simp only [List.foldl_cons, List.any_cons]
+    rw [foldl_insert_csimp_contains c rest (acc.insert (csimpEntryFromDeclName e))]
+    rw [Std.TreeSet.contains_insert]
+    have hEq : (nameCmp (csimpEntryFromDeclName e) c == .eq) =
+        AcornArtifacts.nameEq (csimpEntryFromDeclName e) c := by
+      apply Bool.eq_iff_iff.mpr
+      simp only [beq_iff_eq, nameEq_iff_eq]
+      exact ⟨Std.LawfulEqCmp.eq_of_compare, fun h => by subst h; exact Std.ReflCmp.compare_self⟩
+    rw [hEq]
+    cases acc.contains c <;>
+      cases AcornArtifacts.nameEq (csimpEntryFromDeclName e) c <;>
+      cases rest.any (fun e => AcornArtifacts.nameEq (csimpEntryFromDeclName e) c) <;>
+      rfl
+
+private theorem importedCSimpTargetsGo_contains (env : Environment) (c : Name) :
+    ∀ (n : Nat) (acc : CSimpTargetSet),
+    (importedCSimpTargetsGo env n acc).contains c =
+      (acc.contains c || hasImportedCSimpEntry env c n)
+  | 0, acc => by simp [importedCSimpTargetsGo, hasImportedCSimpEntry]
+  | n + 1, acc => by
+    unfold importedCSimpTargetsGo hasImportedCSimpEntry
+    rw [importedCSimpTargetsGo_contains env c n]
+    rw [← Array.foldl_toList]
+    rw [foldl_insert_csimp_contains c]
+    rw [Array.any_toList]
+    exact Bool.or_assoc _ _ _
+
+theorem collectImportedCSimpTargets_contains_eq (env : Environment) (c : Name) :
+    (collectImportedCSimpTargets env).contains c =
+      hasImportedCSimpEntry env c env.header.moduleData.size := by
+  unfold collectImportedCSimpTargets
+  rw [importedCSimpTargetsGo_contains]
+  have hEmpty : ({} : CSimpTargetSet).contains c = false := Std.TreeSet.contains_emptyc
+  rw [hEmpty, Bool.false_or]
+
+theorem hasCSimpReplacementWith_collect_eq (env : Environment) (c : Name) :
+    hasCSimpReplacementWith (collectImportedCSimpTargets env) env c =
+      hasCSimpReplacement env c := by
+  unfold hasCSimpReplacementWith hasCSimpReplacement
+  rw [collectImportedCSimpTargets_contains_eq]
+
+theorem hasCustomCompilerLoweringWith_collect_eq (env : Environment) (c : Name) :
+    hasCustomCompilerLoweringWith (hasCSimpReplacementWith (collectImportedCSimpTargets env) env) env c =
+      hasCustomCompilerLowering env c := by
+  unfold hasCustomCompilerLowering hasCustomCompilerLoweringWith
+  rw [hasCSimpReplacementWith_collect_eq]
+
+theorem isAllowedEnvExternalWith_collect_eq (env : Environment) (c : Name) :
+    isAllowedEnvExternalWith (hasCSimpReplacementWith (collectImportedCSimpTargets env) env) env c =
+      isAllowedEnvExternal env c := by
+  unfold isAllowedEnvExternal
+  have hFun : hasCSimpReplacementWith (collectImportedCSimpTargets env) env =
+      hasCSimpReplacement env := funext (hasCSimpReplacementWith_collect_eq env)
+  rw [hFun]
+
+private theorem hasImportedCSimpEntry_of_mem (env : Environment) (c : Name) :
+    ∀ (n i : Nat) (e : ScopedEnvExtension.Entry Lean.Compiler.CSimp.Entry),
+    i < n →
+    e ∈ (Lean.Compiler.CSimp.ext.ext.getModuleEntries env i).toList →
+    csimpEntryFromDeclName e = c →
+    hasImportedCSimpEntry env c n = true
+  | 0, _, _, hLt, _, _ => False.elim (Nat.not_lt_zero _ hLt)
+  | n + 1, i, e, hLt, hMem, hFrom => by
+    unfold hasImportedCSimpEntry
+    cases Nat.lt_or_eq_of_le (Nat.le_of_lt_succ hLt) with
+    | inl hStrict =>
+      rw [hasImportedCSimpEntry_of_mem env c n i e hStrict hMem hFrom, Bool.or_true]
+    | inr hEq =>
+      subst hEq
+      have hAny :
+          (Lean.Compiler.CSimp.ext.ext.getModuleEntries env i).any
+            (fun e => AcornArtifacts.nameEq (csimpEntryFromDeclName e) c) = true := by
+        rw [← Array.any_toList]
+        exact List.any_eq_true.mpr ⟨e, hMem, (nameEq_iff_eq _ _).mpr hFrom⟩
+      rw [hAny, Bool.true_or]
+
+theorem hasCSimpReplacement_of_imported_entry (env : Environment) (c : Name) (i : Nat)
+    (e : ScopedEnvExtension.Entry Lean.Compiler.CSimp.Entry)
+    (hLt : i < env.header.moduleData.size)
+    (hMem : e ∈ (Lean.Compiler.CSimp.ext.ext.getModuleEntries env i).toList)
+    (hFrom : csimpEntryFromDeclName e = c) :
+    hasCSimpReplacement env c = true := by
+  unfold hasCSimpReplacement
+  rw [hasImportedCSimpEntry_of_mem env c env.header.moduleData.size i e hLt hMem hFrom,
+    Bool.true_or]
+
 theorem isAllowedEnvExternal_rejects_extern_nonAllowlisted
     (env : Environment) (c : Name)
     (hNotO1 : isAllowedO1ExternalOp c = false)
     (hExt : (Lean.getExternAttrData? env c).isSome = true) :
     isAllowedEnvExternal env c = false := by
-  unfold isAllowedEnvExternal
+  unfold isAllowedEnvExternal isAllowedEnvExternalWith
   split
   · rfl
-  · simp [hNotO1, hasCustomCompilerLowering, hExt]
+  · simp [hNotO1, hasCustomCompilerLoweringWith, hExt]
 
 theorem isAllowedEnvExternal_rejects_implementedBy_nonAllowlisted
     (env : Environment) (c : Name)
     (hNotO1 : isAllowedO1ExternalOp c = false)
     (hImpl : (Lean.Compiler.getImplementedBy? env c).isSome = true) :
     isAllowedEnvExternal env c = false := by
-  unfold isAllowedEnvExternal
+  unfold isAllowedEnvExternal isAllowedEnvExternalWith
   split
   · rfl
-  · simp [hNotO1, hasCustomCompilerLowering, hImpl]
+  · simp [hNotO1, hasCustomCompilerLoweringWith, hImpl]
 
 theorem isAllowedEnvExternal_rejects_csimp_nonAllowlisted
     (env : Environment) (c : Name)
     (hNotO1 : isAllowedO1ExternalOp c = false)
     (hCSimp : hasCSimpReplacement env c = true) :
     isAllowedEnvExternal env c = false := by
-  unfold isAllowedEnvExternal
+  unfold isAllowedEnvExternal isAllowedEnvExternalWith
   split
   · rfl
-  · simp [hNotO1, hasCustomCompilerLowering, hCSimp]
+  · simp [hNotO1, hasCustomCompilerLoweringWith, hCSimp]
+
+theorem isAllowedEnvExternal_rejects_imported_csimp_nonAllowlisted
+    (env : Environment) (c : Name) (i : Nat)
+    (e : ScopedEnvExtension.Entry Lean.Compiler.CSimp.Entry)
+    (hNotO1 : isAllowedO1ExternalOp c = false)
+    (hLt : i < env.header.moduleData.size)
+    (hMem : e ∈ (Lean.Compiler.CSimp.ext.ext.getModuleEntries env i).toList)
+    (hFrom : csimpEntryFromDeclName e = c) :
+    isAllowedEnvExternal env c = false :=
+  isAllowedEnvExternal_rejects_csimp_nonAllowlisted env c hNotO1
+    (hasCSimpReplacement_of_imported_entry env c i e hLt hMem hFrom)
 
 theorem isAllowedEnvExternal_rejects_forbidden_eliminator
     (env : Environment) (c : Name)
@@ -384,7 +716,8 @@ theorem isAllowedEnvExternal_rejects_forbidden_eliminator
         Lean.isRecOnRecursor env c ||
         match env.find? c with | some (.recInfo _) => true | _ => false) = true) :
     isAllowedEnvExternal env c = false := by
-  unfold isAllowedEnvExternal
+  unfold isAllowedEnvExternal isAllowedEnvExternalWith
+  unfold isForbiddenEliminatorOwner at hForbOwner
   split
   · rfl
   · simp only [hNotO1, Bool.false_eq_true, ↓reduceIte]
@@ -398,7 +731,8 @@ theorem isAllowedEnvExternal_rejects_forbidden_projection
     (hForbOwner : isForbiddenEliminatorOwner env (nameParent c) = true)
     (hProj : env.isProjectionFn c = true) :
     isAllowedEnvExternal env c = false := by
-  unfold isAllowedEnvExternal
+  unfold isAllowedEnvExternal isAllowedEnvExternalWith
+  unfold isForbiddenEliminatorOwner at hForbOwner
   split
   · rfl
   · simp only [hNotO1, hForbOwner, Bool.false_eq_true, Bool.true_and,

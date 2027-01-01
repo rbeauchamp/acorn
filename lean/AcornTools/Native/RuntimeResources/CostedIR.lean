@@ -13,6 +13,7 @@ public import AcornTools.Native.RuntimeResources.CostedAllowlist
 public import AcornTools.Native.RuntimeResources.Costed
 public import AcornTools.Artifacts
 import Lean.Compiler.IR.CompilerM
+import Std.Data.TreeMap.Lemmas
 
 namespace AcornNativeRuntimeResources
 open Lean Lean.IR AcornNativeIRCheck
@@ -1612,7 +1613,7 @@ private def isKernelMatchSplitter (env : Environment) (n : Name) : Bool :=
       else false
   | _ => false
 
-private def isErasedTypeOrPropDef (env : Environment) (n : Name) : Bool :=
+@[expose] public def isErasedTypeOrPropDef (env : Environment) (n : Name) : Bool :=
   match env.find? n with
   | some (.defnInfo di) =>
     match stripMData (forallReturnType di.type) with
@@ -1641,16 +1642,29 @@ private def isEnvParentKernelAux (env : Environment) (n : Name) : Bool :=
        (Lean.IR.findEnvDecl env (.str parent "_redArg")).isSome)
   | _ => false
 
-private def buildModDeclOwnerMap (modDeclsMap : NameMap (Array Decl)) : NameMap Name :=
-  modDeclsMap.foldl (init := {}) fun acc mod decls =>
-    decls.foldl (init := acc) fun acc' decl =>
-      acc'.insert (irDeclName decl) mod
+@[expose] public def buildModDeclOwnerMapList (modLoaded : Name → Bool)
+    (entries : List (Name × Array Decl)) : Std.TreeMap Name Name nameCmp :=
+  entries.foldl (init := {}) fun acc (mod, decls) =>
+    if modLoaded mod then
+      decls.foldl (init := acc) fun acc' decl =>
+        acc'.insert (irDeclName decl) mod
+    else
+      acc
 
-private def isSafeEnvTagOp (env : Environment) (fn : Name) : Bool :=
+@[expose] public def buildModDeclOwnerMap (modLoaded : Name → Bool)
+    (modDeclsMap : NameMap (Array Decl)) : Std.TreeMap Name Name nameCmp :=
+  modDeclsMap.foldl (init := {}) fun acc mod decls =>
+    if modLoaded mod then
+      decls.foldl (init := acc) fun acc' decl =>
+        acc'.insert (irDeclName decl) mod
+    else
+      acc
+
+private def isSafeEnvTagOp (hasCSimp : Name → Bool) (env : Environment) (fn : Name) : Bool :=
   isEnvTagOp env fn &&
-  !isForbiddenEliminatorOwner env (nameParent fn) &&
+  !isForbiddenEliminatorOwnerWith hasCSimp env (nameParent fn) &&
   (Lean.getExternAttrData? env fn).isNone &&
-  !hasCSimpReplacement env fn &&
+  !hasCSimp fn &&
   match Lean.Compiler.getImplementedBy? env fn with
   | none => true
   | some impl => AcornArtifacts.nameEq impl (.str fn "_impl")
@@ -1659,9 +1673,12 @@ public def buildEnvCostedIRLookup (env : Environment) (admittedSet : NameSet)
     (cIndexes : NameMap CFunctionIndex)
     (staticConstsMap : NameMap (Std.TreeMap String StaticConstCounts compare))
     (modDeclsMap : NameMap (Array Decl)) : CostedIRLookup :=
-  let declOwnerMap := buildModDeclOwnerMap modDeclsMap
+  let modLoaded (mod : Name) : Bool := (env.getModuleIdx? mod).isSome
+  let declOwnerMap := buildModDeclOwnerMap modLoaded modDeclsMap
   let ownerOf (fn : Name) : Option Name :=
-    declOwnerMap.find? fn <|> irDeclOwnerModule? env fn
+    declOwnerMap.get? fn <|> irDeclOwnerModule? env fn
+  let importedCSimp := collectImportedCSimpTargets env
+  let hasCSimp := hasCSimpReplacementWith importedCSimp env
   {
     findIRDecl := fun fn => Lean.IR.findEnvDecl env fn
     isIntraClosure := fun fn =>
@@ -1670,16 +1687,16 @@ public def buildEnvCostedIRLookup (env : Environment) (admittedSet : NameSet)
       | none => false
     isAllowedExternalIR := isAllowedO1ExternalIRCore
     isInlineCompiledPrimitive := fun fn =>
-      (!hasCustomCompilerLowering env fn &&
-        !isForbiddenEliminatorOwner env (nameParent fn) &&
+      (!hasCustomCompilerLoweringWith hasCSimp env fn &&
+        !isForbiddenEliminatorOwnerWith hasCSimp env (nameParent fn) &&
         env.isProjectionFn fn) ||
-        (!hasCustomCompilerLowering env fn && isKernelFlatCtor env fn) ||
-        (!hasCustomCompilerLowering env fn && isKernelMatchSplitter env fn) ||
+        (!hasCustomCompilerLoweringWith hasCSimp env fn && isKernelFlatCtor env fn) ||
+        (!hasCustomCompilerLoweringWith hasCSimp env fn && isKernelMatchSplitter env fn) ||
         isErasedTypeOrPropDef env fn ||
-        isSafeEnvTagOp env fn
+        isSafeEnvTagOp hasCSimp env fn
     isErasedTheoremAux := fun fn => isEnvErasedTheoremAux env fn
     isParentKernelAux := fun fn => isEnvParentKernelAux env fn
-    moduleDecls := fun mod => modDeclsMap.find? mod
+    moduleDecls := fun mod => if modLoaded mod then modDeclsMap.find? mod else none
     verifyDeclC := fun name decl => do
       let some mod := ownerOf name
         | throw (formatName name ++ ": missing IR owner module in CostedWith correspondence")
@@ -1705,5 +1722,196 @@ public theorem buildEnvCostedIRLookup_isAllowedExternalIR_eq
       isAllowedO1ExternalIRCore := by
   unfold buildEnvCostedIRLookup
   rfl
+
+private theorem insertDecls_owner_sound (modLoaded : Name → Bool)
+    (allEntries : List (Name × Array Decl)) (mod : Name) (decls : Array Decl)
+    (hMod : modLoaded mod = true) (hModMem : (mod, decls) ∈ allEntries) :
+    ∀ (ds : List Decl) (acc : Std.TreeMap Name Name nameCmp),
+    (∀ d ∈ ds, d ∈ decls.toList) →
+    (∀ fn m, acc.get? fn = some m →
+      modLoaded m = true ∧
+        ∃ ds', (m, ds') ∈ allEntries ∧ ∃ d ∈ ds'.toList, irDeclName d = fn) →
+    ∀ fn m, (ds.foldl (fun acc' decl => acc'.insert (irDeclName decl) mod) acc).get? fn = some m →
+      modLoaded m = true ∧
+        ∃ ds', (m, ds') ∈ allEntries ∧ ∃ d ∈ ds'.toList, irDeclName d = fn
+  | [], acc, _, hAcc, fn, m, hGet => hAcc fn m hGet
+  | d :: ds, acc, hSub, hAcc, fn, m, hGet => by
+    simp only [List.foldl_cons] at hGet
+    apply insertDecls_owner_sound modLoaded allEntries mod decls hMod hModMem ds
+      (acc.insert (irDeclName d) mod) (fun x hx => hSub x (List.mem_cons_of_mem d hx)) _ fn m hGet
+    intro fn' m' hIns
+    change (acc.insert (irDeclName d) mod)[fn']? = some m' at hIns
+    rw [Std.TreeMap.getElem?_insert] at hIns
+    split at hIns
+    · next hCmp =>
+      cases hIns
+      have hFnEq : irDeclName d = fn' := Std.LawfulEqCmp.eq_of_compare hCmp
+      exact ⟨hMod, decls, hModMem, d, hSub d (List.mem_cons_self), hFnEq⟩
+    · exact hAcc fn' m' hIns
+
+private theorem buildModDeclOwnerMapList_foldl_owner_sound (modLoaded : Name → Bool)
+    (allEntries : List (Name × Array Decl)) :
+    ∀ (entries : List (Name × Array Decl)) (acc : Std.TreeMap Name Name nameCmp),
+    (∀ p ∈ entries, p ∈ allEntries) →
+    (∀ fn m, acc.get? fn = some m →
+      modLoaded m = true ∧
+        ∃ ds', (m, ds') ∈ allEntries ∧ ∃ d ∈ ds'.toList, irDeclName d = fn) →
+    ∀ fn m,
+      (entries.foldl (fun acc (mod, decls) =>
+        if modLoaded mod then
+          decls.foldl (init := acc) fun acc' decl => acc'.insert (irDeclName decl) mod
+        else acc) acc).get? fn = some m →
+      modLoaded m = true ∧
+        ∃ ds', (m, ds') ∈ allEntries ∧ ∃ d ∈ ds'.toList, irDeclName d = fn
+  | [], acc, _, hAcc, fn, m, hGet => hAcc fn m hGet
+  | (mod, decls) :: rest, acc, hSub, hAcc, fn, m, hGet => by
+    simp only [List.foldl_cons] at hGet
+    have hRestSub : ∀ p ∈ rest, p ∈ allEntries := fun p hp =>
+      hSub p (List.mem_cons_of_mem (mod, decls) hp)
+    cases hLoaded : modLoaded mod with
+    | false =>
+      simp only [hLoaded, Bool.false_eq_true, ↓reduceIte] at hGet
+      exact buildModDeclOwnerMapList_foldl_owner_sound modLoaded allEntries rest acc
+        hRestSub hAcc fn m hGet
+    | true =>
+      simp only [hLoaded, ↓reduceIte] at hGet
+      apply buildModDeclOwnerMapList_foldl_owner_sound modLoaded allEntries rest _
+        hRestSub _ fn m hGet
+      intro fn' m' hIns
+      rw [← Array.foldl_toList] at hIns
+      exact insertDecls_owner_sound modLoaded allEntries mod decls hLoaded
+        (hSub (mod, decls) (List.mem_cons_self)) decls.toList acc (fun _ hx => hx) hAcc fn' m' hIns
+
+public theorem buildModDeclOwnerMap_eq_list (modLoaded : Name → Bool)
+    (modDeclsMap : NameMap (Array Decl)) :
+    buildModDeclOwnerMap modLoaded modDeclsMap =
+      buildModDeclOwnerMapList modLoaded modDeclsMap.toList := by
+  unfold buildModDeclOwnerMap buildModDeclOwnerMapList
+  exact Std.TreeMap.foldl_eq_foldl_toList
+
+public theorem buildModDeclOwnerMap_mem_loaded_decl (modLoaded : Name → Bool)
+    (modDeclsMap : NameMap (Array Decl)) (fn mod : Name)
+    (hFound : (buildModDeclOwnerMap modLoaded modDeclsMap).get? fn = some mod) :
+    modLoaded mod = true ∧
+      ∃ decls, (mod, decls) ∈ modDeclsMap.toList ∧
+        ∃ d ∈ decls.toList, irDeclName d = fn := by
+  rw [buildModDeclOwnerMap_eq_list] at hFound
+  unfold buildModDeclOwnerMapList at hFound
+  apply buildModDeclOwnerMapList_foldl_owner_sound modLoaded modDeclsMap.toList
+    modDeclsMap.toList {} (fun _ hp => hp) _ fn mod hFound
+  intro fn' m' hEmpty
+  have hNone : ({} : Std.TreeMap Name Name nameCmp)[fn']? = none := Std.TreeMap.getElem?_emptyc
+  change ({} : Std.TreeMap Name Name nameCmp)[fn']? = some m' at hEmpty
+  rw [hNone] at hEmpty
+  cases hEmpty
+
+public theorem buildModDeclOwnerMap_only_loaded (modLoaded : Name → Bool)
+    (modDeclsMap : NameMap (Array Decl)) (fn mod : Name)
+    (hFound : (buildModDeclOwnerMap modLoaded modDeclsMap).get? fn = some mod) :
+    modLoaded mod = true :=
+  (buildModDeclOwnerMap_mem_loaded_decl modLoaded modDeclsMap fn mod hFound).1
+
+private theorem buildModDeclOwnerMapList_foldl_filter (modLoaded : Name → Bool) :
+    ∀ (entries : List (Name × Array Decl)) (acc : Std.TreeMap Name Name nameCmp),
+    entries.foldl (fun acc (mod, decls) =>
+      if modLoaded mod then
+        decls.foldl (init := acc) fun acc' decl => acc'.insert (irDeclName decl) mod
+      else acc) acc =
+    (entries.filter fun p => modLoaded p.1).foldl (fun acc (mod, decls) =>
+      if modLoaded mod then
+        decls.foldl (init := acc) fun acc' decl => acc'.insert (irDeclName decl) mod
+      else acc) acc
+  | [], _ => rfl
+  | (mod, decls) :: rest, acc => by
+    simp only [List.foldl_cons, List.filter_cons]
+    cases hLoaded : modLoaded mod with
+    | false =>
+      simp only [Bool.false_eq_true, ↓reduceIte]
+      exact buildModDeclOwnerMapList_foldl_filter modLoaded rest acc
+    | true =>
+      simp only [↓reduceIte, List.foldl_cons]
+      simp only [hLoaded, ↓reduceIte]
+      exact buildModDeclOwnerMapList_foldl_filter modLoaded rest _
+
+public theorem buildModDeclOwnerMap_eq_of_loaded_toList_eq (modLoaded : Name → Bool)
+    (modDeclsMap₁ modDeclsMap₂ : NameMap (Array Decl))
+    (hEq : modDeclsMap₁.toList.filter (fun p => modLoaded p.1) =
+      modDeclsMap₂.toList.filter (fun p => modLoaded p.1)) :
+    buildModDeclOwnerMap modLoaded modDeclsMap₁ =
+      buildModDeclOwnerMap modLoaded modDeclsMap₂ := by
+  rw [buildModDeclOwnerMap_eq_list, buildModDeclOwnerMap_eq_list]
+  unfold buildModDeclOwnerMapList
+  rw [buildModDeclOwnerMapList_foldl_filter, hEq, ← buildModDeclOwnerMapList_foldl_filter]
+
+public theorem buildModDeclOwnerMap_empty_of_all_unloaded (modLoaded : Name → Bool)
+    (modDeclsMap : NameMap (Array Decl))
+    (hAllUnloaded : ∀ p ∈ modDeclsMap.toList, modLoaded p.1 = false) :
+    buildModDeclOwnerMap modLoaded modDeclsMap = {} := by
+  have hFilter : modDeclsMap.toList.filter (fun p => modLoaded p.1) = [] := by
+    rw [List.filter_eq_nil_iff]
+    intro p hMem
+    simp [hAllUnloaded p hMem]
+  rw [buildModDeclOwnerMap_eq_list]
+  unfold buildModDeclOwnerMapList
+  rw [buildModDeclOwnerMapList_foldl_filter, hFilter]
+  rfl
+
+public theorem buildEnvCostedIRLookup_unloaded_modDecls_noninterference
+    (env : Environment) (admittedSet : NameSet)
+    (cIndexes : NameMap CFunctionIndex)
+    (staticConstsMap : NameMap (Std.TreeMap String StaticConstCounts compare))
+    (modDeclsMap₁ modDeclsMap₂ : NameMap (Array Decl))
+    (hLoadedList :
+      modDeclsMap₁.toList.filter (fun p => (env.getModuleIdx? p.1).isSome) =
+      modDeclsMap₂.toList.filter (fun p => (env.getModuleIdx? p.1).isSome))
+    (hLoadedFind : ∀ mod, (env.getModuleIdx? mod).isSome = true →
+      modDeclsMap₁.find? mod = modDeclsMap₂.find? mod) :
+    let lu₁ := buildEnvCostedIRLookup env admittedSet cIndexes staticConstsMap modDeclsMap₁
+    let lu₂ := buildEnvCostedIRLookup env admittedSet cIndexes staticConstsMap modDeclsMap₂
+    lu₁.isIntraClosure = lu₂.isIntraClosure ∧
+    lu₁.verifyDeclC = lu₂.verifyDeclC ∧
+    lu₁.moduleDecls = lu₂.moduleDecls := by
+  have hMapEq :
+      buildModDeclOwnerMap (fun mod => (env.getModuleIdx? mod).isSome) modDeclsMap₁ =
+      buildModDeclOwnerMap (fun mod => (env.getModuleIdx? mod).isSome) modDeclsMap₂ :=
+    buildModDeclOwnerMap_eq_of_loaded_toList_eq _ modDeclsMap₁ modDeclsMap₂ hLoadedList
+  refine ⟨?_, ?_, ?_⟩
+  · funext fn
+    unfold buildEnvCostedIRLookup
+    dsimp only
+    rw [hMapEq]
+  · funext name decl
+    unfold buildEnvCostedIRLookup
+    dsimp only
+    rw [hMapEq]
+  · funext mod
+    unfold buildEnvCostedIRLookup
+    dsimp only
+    by_cases hMod : (env.getModuleIdx? mod).isSome = true
+    · simp only [hMod, ↓reduceIte]
+      exact hLoadedFind mod hMod
+    · simp [hMod]
+
+public theorem buildEnvCostedIRLookup_inlinePrim_rejects_imported_csimp
+    (env : Environment) (admittedSet : NameSet)
+    (cIndexes : NameMap CFunctionIndex)
+    (staticConstsMap : NameMap (Std.TreeMap String StaticConstCounts compare))
+    (modDeclsMap : NameMap (Array Decl))
+    (fn : Name) (i : Nat)
+    (e : ScopedEnvExtension.Entry Lean.Compiler.CSimp.Entry)
+    (hLt : i < env.header.moduleData.size)
+    (hMem : e ∈ (Lean.Compiler.CSimp.ext.ext.getModuleEntries env i).toList)
+    (hFrom : csimpEntryFromDeclName e = fn)
+    (hNotErased : isErasedTypeOrPropDef env fn = false) :
+    (buildEnvCostedIRLookup env admittedSet cIndexes staticConstsMap modDeclsMap).isInlineCompiledPrimitive fn =
+      false := by
+  have hCSimp : hasCSimpReplacement env fn = true :=
+    hasCSimpReplacement_of_imported_entry env fn i e hLt hMem hFrom
+  have hWith : hasCSimpReplacementWith (collectImportedCSimpTargets env) env fn = true := by
+    rw [hasCSimpReplacementWith_collect_eq]
+    exact hCSimp
+  unfold buildEnvCostedIRLookup
+  dsimp only
+  simp [hasCustomCompilerLoweringWith, isSafeEnvTagOp, hWith, hNotErased]
 
 end AcornNativeRuntimeResources

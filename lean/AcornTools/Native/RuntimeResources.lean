@@ -187,10 +187,10 @@ private def auditOneModuleInEnv (env : Environment) (admittedSet : NameSet)
   st := {
     st with
     auditedModules := st.auditedModules.insert mod
-    cSources := st.cSources.insert mod cSource
-    cIndexes := st.cIndexes.insert mod cIndex
-    cStaticConsts := st.cStaticConsts.insert mod staticConsts
-    modDecls := st.modDecls.insert mod decls
+    cSources := if isolatedEntry then st.cSources else st.cSources.insert mod cSource
+    cIndexes := if isolatedEntry then st.cIndexes else st.cIndexes.insert mod cIndex
+    cStaticConsts := if isolatedEntry then st.cStaticConsts else st.cStaticConsts.insert mod staticConsts
+    modDecls := if isolatedEntry then st.modDecls else st.modDecls.insert mod decls
   }
   let mut entryNodes : Array Name := #[]
   let mut entryAdj : NameMap (List Name) := {}
@@ -227,7 +227,15 @@ private def auditOneModuleInEnv (env : Environment) (admittedSet : NameSet)
   if isolatedEntry then
     let _ ← checkMutualSCCs bucket entryNodes entryAdj
     let report ← auditCostedClosedSubset env #[(mod, bucket)]
-    let irLookup := buildEnvCostedIRLookup env admittedSet st.cIndexes st.cStaticConsts st.modDecls
+    let modInEnv (m : Name) : Bool := (env.getModuleIdx? m).isSome
+    let entryCIndexes := (st.cIndexes.filter fun m _ => modInEnv m).insert mod cIndex
+    let entryCStaticConsts :=
+      (st.cStaticConsts.filter fun m _ => modInEnv m).insert mod staticConsts
+    let entryModDecls := (st.modDecls.filter fun m _ => modInEnv m).insert mod decls
+    let irLookup :=
+      buildEnvCostedIRLookup env admittedSet entryCIndexes entryCStaticConsts entryModDecls
+    if irLookup.isInlineCompiledPrimitive `Thunk.fn then
+      throw (IO.userError "runtime resource: CostedIR csimp self-check failed for Thunk.fn")
     let irSummary ← IO.ofExcept (verifyCostedReportIR irLookup report)
     st := {
       st with
@@ -305,6 +313,8 @@ public def auditLoadedWith (env : Environment) (loadModules entryModules : Array
     | .error err => throw err
   let sharedIRLookup :=
     buildEnvCostedIRLookup env admittedSet st.cIndexes st.cStaticConsts st.modDecls
+  if sharedIRLookup.isInlineCompiledPrimitive `Thunk.fn then
+    throw (IO.userError "runtime resource: CostedIR csimp self-check failed for Thunk.fn")
   let sharedIRSummary ← IO.ofExcept (verifyCostedReportIR sharedIRLookup sharedCosted)
   st := {
     st with

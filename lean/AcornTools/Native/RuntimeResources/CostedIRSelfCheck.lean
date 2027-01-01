@@ -674,4 +674,57 @@ public theorem selfCheck_costedIR_extern_ctor_proj_and_slots :
     (assembleCostedAuditPieces 2 #[(0, 2, #[e0]), (1, 3, #[e1]), (1, 4, #[e1])]).isOk = false := by
   decide
 
+public theorem selfCheck_costedIR_unloaded_modDecls_and_csimp_entries :
+    let dMain := mkFDecl `main mkConstRetBody
+    let dClosed := mkFDecl `main._closed_0 mkConstRetBody
+    let dOnlyA := mkFDecl `Entry.AcornCore.onlyA mkConstRetBody
+    let dOnlyW := mkFDecl `Entry.WorldCertificates.onlyW mkConstRetBody
+    let dShared := mkFDecl `Acorn.Shared.helper mkConstRetBody
+    let entries1 : List (Name × Array Decl) := [
+      (`Entry.AcornCore, #[dMain, dClosed, dOnlyA]),
+      (`Entry.Forever, #[dMain, dClosed]),
+      (`Entry.WireAgent, #[dMain, dClosed]),
+      (`Entry.WorldCertificates, #[dMain, dClosed, dOnlyW]),
+      (`Acorn.Shared, #[dShared])
+    ]
+    let entries2 : List (Name × Array Decl) := [
+      (`Entry.WorldCertificates, #[dMain, dClosed, dOnlyW]),
+      (`Entry.WireAgent, #[dMain, dClosed]),
+      (`Acorn.Shared, #[dShared]),
+      (`Entry.Forever, #[dMain, dClosed]),
+      (`Entry.AcornCore, #[dMain, dClosed, dOnlyA])
+    ]
+    let loadedWire (m : Name) : Bool :=
+      AcornArtifacts.nameEq m `Entry.WireAgent || AcornArtifacts.nameEq m `Acorn.Shared
+    let loadedCore (m : Name) : Bool :=
+      AcornArtifacts.nameEq m `Entry.AcornCore || AcornArtifacts.nameEq m `Acorn.Shared
+    let owWire1 := buildModDeclOwnerMapList loadedWire entries1
+    let owWire2 := buildModDeclOwnerMapList loadedWire entries2
+    let owCore1 := buildModDeclOwnerMapList loadedCore entries1
+    let owCore2 := buildModDeclOwnerMapList loadedCore entries2
+    let eqOptName (a b : Option Name) : Bool :=
+      match a, b with
+      | none, none => true
+      | some x, some y => AcornArtifacts.nameEq x y
+      | _, _ => false
+    let csimpEntry : Lean.Compiler.CSimp.Entry := {
+      fromDeclName := `Thunk.fn
+      toDeclName := `Thunk.fnImpl
+      thmName := `Thunk.fn_eq_fnImpl
+    }
+    eqOptName (owWire1.get? `main) (some `Entry.WireAgent) = true ∧
+    eqOptName (owWire2.get? `main) (some `Entry.WireAgent) = true ∧
+    eqOptName (owWire1.get? `main._closed_0) (some `Entry.WireAgent) = true ∧
+    eqOptName (owWire2.get? `main._closed_0) (some `Entry.WireAgent) = true ∧
+    eqOptName (owWire1.get? `Acorn.Shared.helper) (some `Acorn.Shared) = true ∧
+    eqOptName (owWire1.get? `Entry.AcornCore.onlyA) none = true ∧
+    eqOptName (owWire1.get? `Entry.WorldCertificates.onlyW) none = true ∧
+    eqOptName (owCore1.get? `main) (some `Entry.AcornCore) = true ∧
+    eqOptName (owCore2.get? `main) (some `Entry.AcornCore) = true ∧
+    eqOptName (owCore1.get? `Entry.AcornCore.onlyA) (some `Entry.AcornCore) = true ∧
+    eqOptName (owCore1.get? `Entry.WorldCertificates.onlyW) none = true ∧
+    AcornArtifacts.nameEq (csimpEntryFromDeclName (.global csimpEntry)) `Thunk.fn = true ∧
+    AcornArtifacts.nameEq (csimpEntryFromDeclName (.scoped `Init csimpEntry)) `Thunk.fn = true := by
+  decide
+
 end AcornNativeRuntimeResources

@@ -19,6 +19,7 @@ open Lean
 private structure WorkerCtx where
   env : Environment
   execModIdxMask : Array Bool
+  importedCSimp : CSimpTargetSet
 
 private structure WorkerCache where
   typeDef : Std.HashMap Name (Option Lean.Expr) := {}
@@ -316,7 +317,7 @@ private def isAllowedExtM (ctx : WorkerCtx) (cacheRef : IO.Ref WorkerCache) (n :
     IO Bool := do
   if let some v := (← cacheRef.get).allowedExt.get? n then
     return v
-  let v := isAllowedEnvExternal ctx.env n
+  let v := isAllowedEnvExternalWith (hasCSimpReplacementWith ctx.importedCSimp ctx.env) ctx.env n
   cacheRef.modify fun c => { c with allowedExt := c.allowedExt.insert n v }
   return v
 
@@ -1491,7 +1492,7 @@ private def runCheckWithCacheSnap (ctx : WorkerCtx) (snap : WorkerCache)
   let isAllowedExt (n : Name) : Bool :=
     match snap.allowedExt.get? n with
     | some v => v
-    | none => isAllowedEnvExternal ctx.env n
+    | none => isAllowedEnvExternalWith (hasCSimpReplacementWith ctx.importedCSimp ctx.env) ctx.env n
   let recMotiveIdxs (n : Name) : Option (List Nat) :=
     match snap.recMotiveIdxs.get? n with
     | some v => v
@@ -1818,7 +1819,9 @@ public def auditCostedClosedSubset (env : Environment)
         match AcornModuleInventory.rootModuleTier? mod with
         | some tier => tier.isExecuting
         | none => false)
-  let ctx : WorkerCtx := { env, execModIdxMask }
+  let importedCSimp := collectImportedCSimpTargets env
+  IO.ofExcept (checkCSimpDetectionSelfCheck env importedCSimp)
+  let ctx : WorkerCtx := { env, execModIdxMask, importedCSimp }
   let runWorker (indices : Array Nat) :
       IO (Array (Nat × Nat × Array CostedDeclAudit) × Array (Nat × String)) := do
     let cacheRef ← IO.mkRef ({} : WorkerCache)
