@@ -13,8 +13,6 @@ public import AcornTools.Native.RuntimeResources.CostedAllowlist
 public import AcornTools.Native.RuntimeResources.Costed
 public import AcornTools.Artifacts
 import Lean.Compiler.IR.CompilerM
-import Lean.Compiler.ExternAttr
-import Lean.Compiler.ImplementedByAttr
 
 namespace AcornNativeRuntimeResources
 open Lean Lean.IR AcornNativeIRCheck
@@ -266,6 +264,7 @@ public inductive CVerifyStatus where
 
 @[expose] public def allowedCompilerEmittedO1IRNames : List Name := [
   `Array.getInternalBorrowed,
+  `Array.ugetBorrowed,
   `getObjTagNat
 ]
 
@@ -275,6 +274,41 @@ public inductive CVerifyStatus where
     (isAllowedO1ExternalOp c || isAllowedO1ExternalOp base ||
       allowedCompilerEmittedO1IRNames.any (AcornArtifacts.nameEq c ·) ||
       allowedCompilerEmittedO1IRNames.any (AcornArtifacts.nameEq base ·))
+
+@[expose] public def allowedCostedCombinatorInlinedIRNames : List Name := [
+  `List.foldl, `List.map, `List.mapTR, `List.filter, `List.filterTR,
+  `List.filterMap, `List.filterMapTR, `List.flatMap, `List.flatMapTR,
+  `List.drop, `List.finRange, `List.length, `List.lengthTR, `List.lengthAux,
+  `List.elem, `List.contains, `List.range, `List.range', `List.rangeTR,
+  `List.zipIdx, `List.zipIdxTR, `List.append, `List.appendTR, `List.reverse, `List.reverseAux,
+  `List.sum, `List.foldr, `List.foldl._at_.Array.appendList.spec_0,
+  `Array.foldl, `Array.foldlM, `Array.usize, `Array.map, `Array.mapM,
+  `Array.mapFinIdx, `Array.mapFinIdxM, `Array.ofFn, `Array.replicate,
+  `Array.findIdx?, `Array.toList, `Array.toListImpl, `Array.isEqv,
+  `Array.isEqvAux, `Array.instDecidableEqImpl, `Array.append,
+  `Vector.replicate, `Vector.map, `Vector.mapFinIdx, `Vector.ofFn, `Vector.toList
+]
+
+@[expose] public def isAllowedCostedCombinatorInlinedIR (c : Name) : Bool :=
+  let base := stripCompilerSuffixesAux 8 c
+  allowedCostedCombinatorInlinedIRNames.any (AcornArtifacts.nameEq c ·) ||
+    allowedCostedCombinatorInlinedIRNames.any (AcornArtifacts.nameEq base ·)
+
+@[expose] public def legacyCostedDeclExternalIRRatchet : List (Name × Name) := [
+  (`Acorn.CompactTrunk.drawWeightsCosted, `Array.mk),
+  (`Acorn.Features.projectionValueCosted, `Array.mk),
+  (`Acorn.V2.AmortizedPlanner.learnAndPlanCosted, `List.replicateTR),
+  (`Acorn.V2.SmdpOptionPlanner.smdpLearnAndPlanCosted, `List.replicateTR),
+  (`Acorn.V2.Agent.stepPlannerNoPrevCosted, `List.replicateTR),
+  (`Acorn.V2.Agent.stepPlannerWithPrevCosted, `List.replicateTR)
+]
+
+@[expose] public def isLegacyCostedDeclExternalIRRatcheted (costedDecl callee : Name) : Bool :=
+  let base := stripCompilerSuffixesAux 8 callee
+  isLegacyCostedDeclPrefix costedDecl &&
+    legacyCostedDeclExternalIRRatchet.any fun (d, c) =>
+      AcornArtifacts.nameEq costedDecl d &&
+        (AcornArtifacts.nameEq callee c || AcornArtifacts.nameEq base c)
 
 @[expose] public def legacyCostedIRLinearRatchet : List (Name × Name × Name) := [
   (`Acorn.V2.Agent.stepPlannerWithPrevCosted,
@@ -527,10 +561,57 @@ public structure CostedIRSummary where
   else if hasBase then [declName]
   else []
 
-@[expose] public def nameParent : Name → Name
-  | .str p _ => p
-  | .num p _ => p
-  | .anonymous => .anonymous
+@[expose] public def checkDeclExternalIRAlts
+    (checkBody : FnBody → Except String Unit) : List Alt → Except String Unit
+  | [] => .ok ()
+  | alt :: rest => do
+    let b := match alt with
+      | .ctor _ body => body
+      | .default body => body
+    checkBody b
+    checkDeclExternalIRAlts checkBody rest
+
+@[expose] public def checkDeclExternalIRBody (lu : CostedIRLookup)
+    (allowLinearCall : Name → Bool) (owner : Name) :
+    Nat → FnBody → Except String Unit
+  | 0, _ =>
+    throw (formatName owner ++ ": CostedWith decl IR external-call inspection depth exceeded")
+  | fuel + 1, body =>
+    match body with
+    | .vdecl _ _ e rest => do
+      match e with
+      | .fap callee _ =>
+        if !lu.isIntraClosure callee &&
+            !lu.isAllowedExternalIR callee && !allowLinearCall callee then
+          throw (formatName owner ++ ": forbidden non-allowlisted external IR call " ++
+            formatName callee ++ " in CostedWith decl IR")
+      | .pap callee _ =>
+        let target := if (lu.findIRDecl callee).isSome then callee
+          else stripTrailingStr "_boxed" callee
+        if !lu.isIntraClosure target &&
+            !lu.isAllowedExternalIR target && !allowLinearCall target then
+          throw (formatName owner ++ ": forbidden non-allowlisted external IR closure " ++
+            formatName target ++ " in CostedWith decl IR")
+      | _ => pure ()
+      checkDeclExternalIRBody lu allowLinearCall owner fuel rest
+    | .set _ _ _ rest | .setTag _ _ rest | .uset _ _ _ rest | .sset _ _ _ _ _ rest
+    | .inc _ _ _ _ rest | .dec _ _ _ _ rest | .del _ rest =>
+      checkDeclExternalIRBody lu allowLinearCall owner fuel rest
+    | .jdecl _ _ val rest => do
+      checkDeclExternalIRBody lu allowLinearCall owner fuel val
+      checkDeclExternalIRBody lu allowLinearCall owner fuel rest
+    | .case _ _ _ alts =>
+      checkDeclExternalIRAlts (checkDeclExternalIRBody lu allowLinearCall owner fuel) alts.toList
+    | .ret _ | .jmp _ _ | .unreachable => .ok ()
+
+@[expose] public def checkDeclExternalIR (lu : CostedIRLookup)
+    (allowLinearCall : Name → Bool) (decl : Decl) (fuel : Nat := 16384) :
+    Except String Unit :=
+  match decl with
+  | .extern name .. =>
+    throw (formatName name ++ ": unreviewed extern declaration in CostedWith IR/C correspondence")
+  | .fdecl name _ _ body _ =>
+    checkDeclExternalIRBody lu allowLinearCall name fuel body
 
 @[expose] public def verifyCostedDeclIR (lu : CostedIRLookup) (entry : CostedDeclAudit)
     (budgetOf : ExecPackageBucket → CodecBudgetSpec := opHelperBudgetFor)
@@ -540,6 +621,14 @@ public structure CostedIRSummary where
     return {}
   let isExecParentAux := primaries.isEmpty && lu.isParentKernelAux entry.declName
   let ratchetOwner := if isExecParentAux then nameParent entry.declName else entry.declName
+  let allowCombinatorInline : Bool :=
+    entry.counts.combinatorCalls > 0 || entry.counts.costedHelperCalls > 0
+  let allowDeclLin (irFn callee : Name) : Bool :=
+    (allowCombinatorInline && isAllowedCostedCombinatorInlinedIR callee) ||
+      isLegacyCostedDeclExternalIRRatcheted entry.declName callee ||
+      isLegacyCostedDeclExternalIRRatcheted ratchetOwner callee ||
+      isLegacyCostedIRLinearRatcheted entry.declName irFn callee ||
+      isLegacyCostedIRLinearRatcheted ratchetOwner irFn callee
   let mut variantsChecked := 0
   let mut declChecked := 0
   if entry.returnsCosted && !isExecParentAux then
@@ -559,6 +648,7 @@ public structure CostedIRSummary where
         let some decl := lu.findIRDecl pName
           | throw (formatName pName ++ ": resolved CostedWith IR decl vanished")
         let _ ← lu.verifyDeclC pName decl
+        checkDeclExternalIR lu (allowDeclLin pName) decl
         verifiedNames := pName :: verifiedNames
         variantsChecked := variantsChecked + 1
       for decl in modDecls do
@@ -566,6 +656,7 @@ public structure CostedIRSummary where
         if isCompiledVariantOf entry.declName dName &&
             !verifiedNames.any (AcornArtifacts.nameEq · dName) then
           let _ ← lu.verifyDeclC dName decl
+          checkDeclExternalIR lu (allowDeclLin dName) decl
           verifiedNames := dName :: verifiedNames
           variantsChecked := variantsChecked + 1
       declChecked := 1
@@ -795,8 +886,10 @@ public theorem isAllowedO1ExternalIRCore_rejects_forbidden_linear (c : Name)
 public theorem legacyCostedIR_zero_clean_ratchets (declName irFn callee : Name)
     (hClean : isLegacyCostedDeclPrefix declName = false) :
     legacyCostedIRSelfTailBound? declName irFn = none ∧
-      isLegacyCostedIRLinearRatcheted declName irFn callee = false := by
-  simp [legacyCostedIRSelfTailBound?, isLegacyCostedIRLinearRatcheted, hClean]
+      isLegacyCostedIRLinearRatcheted declName irFn callee = false ∧
+      isLegacyCostedDeclExternalIRRatcheted declName callee = false := by
+  simp [legacyCostedIRSelfTailBound?, isLegacyCostedIRLinearRatcheted,
+    isLegacyCostedDeclExternalIRRatcheted, hClean]
 
 public theorem verifyCostedDeclIR_rejects_missing_moduleDecls
     (lu : CostedIRLookup) (entry : CostedDeclAudit)
@@ -807,6 +900,33 @@ public theorem verifyCostedDeclIR_rejects_missing_moduleDecls
     (verifyCostedDeclIR lu entry budgetOf fnFuel).isOk = false := by
   unfold verifyCostedDeclIR
   simp [hRet, hNonEmpty, hMissingMod, bind, Except.bind,
+    throw, throwThe, MonadExceptOf.throw, Except.isOk, Except.toBool]
+
+public theorem checkDeclExternalIRBody_rejects_unallowed_external_fap
+    (lu : CostedIRLookup) (allowLin : Name → Bool) (owner : Name)
+    (fuel : Nat) (x : VarId) (ty : IRType) (callee : Name) (args : Array Arg) (rest : FnBody)
+    (hExt : lu.isIntraClosure callee = false)
+    (hDisallowed : lu.isAllowedExternalIR callee = false)
+    (hNotRatchet : allowLin callee = false) :
+    (checkDeclExternalIRBody lu allowLin owner (fuel + 1)
+      (.vdecl x ty (.fap callee args) rest)).isOk = false := by
+  unfold checkDeclExternalIRBody
+  simp [hExt, hDisallowed, hNotRatchet, bind, Except.bind,
+    throw, throwThe, MonadExceptOf.throw, Except.isOk, Except.toBool]
+
+public theorem checkDeclExternalIRBody_rejects_unallowed_external_pap
+    (lu : CostedIRLookup) (allowLin : Name → Bool) (owner : Name)
+    (fuel : Nat) (x : VarId) (ty : IRType) (callee : Name) (args : Array Arg) (rest : FnBody)
+    (hExt : lu.isIntraClosure
+      (if (lu.findIRDecl callee).isSome then callee else stripTrailingStr "_boxed" callee) = false)
+    (hDisallowed : lu.isAllowedExternalIR
+      (if (lu.findIRDecl callee).isSome then callee else stripTrailingStr "_boxed" callee) = false)
+    (hNotRatchet : allowLin
+      (if (lu.findIRDecl callee).isSome then callee else stripTrailingStr "_boxed" callee) = false) :
+    (checkDeclExternalIRBody lu allowLin owner (fuel + 1)
+      (.vdecl x ty (.pap callee args) rest)).isOk = false := by
+  unfold checkDeclExternalIRBody
+  simp [hExt, hDisallowed, hNotRatchet, bind, Except.bind,
     throw, throwThe, MonadExceptOf.throw, Except.isOk, Except.toBool]
 
 public inductive JoinEnv where
@@ -1523,6 +1643,15 @@ private def buildModDeclOwnerMap (modDeclsMap : NameMap (Array Decl)) : NameMap 
     decls.foldl (init := acc) fun acc' decl =>
       acc'.insert (irDeclName decl) mod
 
+private def isSafeEnvTagOp (env : Environment) (fn : Name) : Bool :=
+  isEnvTagOp env fn &&
+  !isForbiddenEliminatorOwner env (nameParent fn) &&
+  (Lean.getExternAttrData? env fn).isNone &&
+  !hasCSimpReplacement env fn &&
+  match Lean.Compiler.getImplementedBy? env fn with
+  | none => true
+  | some impl => AcornArtifacts.nameEq impl (.str fn "_impl")
+
 public def buildEnvCostedIRLookup (env : Environment) (admittedSet : NameSet)
     (cIndexes : NameMap CFunctionIndex)
     (staticConstsMap : NameMap (Std.TreeMap String StaticConstCounts compare))
@@ -1538,12 +1667,13 @@ public def buildEnvCostedIRLookup (env : Environment) (admittedSet : NameSet)
       | none => false
     isAllowedExternalIR := isAllowedO1ExternalIRCore
     isInlineCompiledPrimitive := fun fn =>
-      ((Lean.getExternAttrData? env fn).isNone &&
-        (Lean.Compiler.getImplementedBy? env fn).isNone &&
+      (!hasCustomCompilerLowering env fn &&
+        !isForbiddenRuntimeBuiltinStruct (nameParent fn) &&
         env.isProjectionFn fn) ||
-        isKernelFlatCtor env fn ||
-        isKernelMatchSplitter env fn || isErasedTypeOrPropDef env fn ||
-        isEnvTagOp env fn
+        (!hasCustomCompilerLowering env fn && isKernelFlatCtor env fn) ||
+        (!hasCustomCompilerLowering env fn && isKernelMatchSplitter env fn) ||
+        isErasedTypeOrPropDef env fn ||
+        isSafeEnvTagOp env fn
     isErasedTheoremAux := fun fn => isEnvErasedTheoremAux env fn
     isParentKernelAux := fun fn => isEnvParentKernelAux env fn
     moduleDecls := fun mod => modDeclsMap.find? mod

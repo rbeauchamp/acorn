@@ -3,6 +3,7 @@ module
 public import Lean.Environment
 public import Lean.Compiler.ExternAttr
 public import Lean.Compiler.ImplementedByAttr
+public import Lean.Compiler.CSimpAttr
 public import AcornTools.Artifacts
 public import AcornTools.Native.RuntimeResources.Metrics
 public import AcornTools.Native.RuntimeResources.CostedAllowlist
@@ -301,19 +302,41 @@ def envRecMotiveIdxs? (env : Environment) (c : Name) : Option (List Nat) :=
       else
         none
 
+def hasCSimpReplacement (env : Environment) (c : Name) : Bool :=
+  ((Lean.Compiler.CSimp.ext.getState env).map.find? c).isSome
+
+def hasCustomCompilerLowering (env : Environment) (c : Name) : Bool :=
+  (Lean.getExternAttrData? env c).isSome ||
+  (Lean.Compiler.getImplementedBy? env c).isSome ||
+  hasCSimpReplacement env c
+
+def isForbiddenEliminatorOwner (env : Environment) (p : Name) : Bool :=
+  isCostedTypeName p ||
+  isForbiddenRuntimeBuiltinStruct p ||
+  hasCustomCompilerLowering env (.str p "casesOn") ||
+  match env.find? p with
+  | some (.inductInfo iv) =>
+    iv.ctors.any fun ctor =>
+      !isAllowedO1ExternalOp ctor && hasCustomCompilerLowering env ctor
+  | _ => false
+
 def isAllowedEnvExternal (env : Environment) (c : Name) : Bool :=
   if isEnvKernelRecursionEliminator env c || isEmptyListOnlyArrayCtor c || isGetElemOpName c ||
       isCostedValName c || isCostedMkName c || isCostedInstPureName c || isCostedElimName c then
     false
   else if isAllowedO1ExternalOp c then
     true
-  else if (Lean.getExternAttrData? env c).isSome ||
-      (Lean.Compiler.getImplementedBy? env c).isSome then
+  else if hasCustomCompilerLowering env c then
+    false
+  else if isForbiddenEliminatorOwner env (nameParent c) &&
+      (Lean.isCasesOnRecursor env c || Lean.isNoConfusion env c || isEnvTagOp env c ||
+        Lean.isRecOnRecursor env c ||
+        match env.find? c with | some (.recInfo _) => true | _ => false) then
     false
   else if Lean.isCasesOnRecursor env c || Lean.isNoConfusion env c || isEnvTagOp env c then
     true
   else if env.isProjectionFn c then
-    true
+    !isForbiddenRuntimeBuiltinStruct (nameParent c)
   else
     match env.find? c with
     | some (.inductInfo _) => true
@@ -330,7 +353,7 @@ theorem isAllowedEnvExternal_rejects_extern_nonAllowlisted
   unfold isAllowedEnvExternal
   split
   · rfl
-  · simp [hNotO1, hExt]
+  · simp [hNotO1, hasCustomCompilerLowering, hExt]
 
 theorem isAllowedEnvExternal_rejects_implementedBy_nonAllowlisted
     (env : Environment) (c : Name)
@@ -340,7 +363,34 @@ theorem isAllowedEnvExternal_rejects_implementedBy_nonAllowlisted
   unfold isAllowedEnvExternal
   split
   · rfl
-  · simp [hNotO1, hImpl]
+  · simp [hNotO1, hasCustomCompilerLowering, hImpl]
+
+theorem isAllowedEnvExternal_rejects_csimp_nonAllowlisted
+    (env : Environment) (c : Name)
+    (hNotO1 : isAllowedO1ExternalOp c = false)
+    (hCSimp : hasCSimpReplacement env c = true) :
+    isAllowedEnvExternal env c = false := by
+  unfold isAllowedEnvExternal
+  split
+  · rfl
+  · simp [hNotO1, hasCustomCompilerLowering, hCSimp]
+
+theorem isAllowedEnvExternal_rejects_forbidden_eliminator
+    (env : Environment) (c : Name)
+    (hNotO1 : isAllowedO1ExternalOp c = false)
+    (hForbOwner : isForbiddenEliminatorOwner env (nameParent c) = true)
+    (hIsElim :
+      (Lean.isCasesOnRecursor env c || Lean.isNoConfusion env c || isEnvTagOp env c ||
+        Lean.isRecOnRecursor env c ||
+        match env.find? c with | some (.recInfo _) => true | _ => false) = true) :
+    isAllowedEnvExternal env c = false := by
+  unfold isAllowedEnvExternal
+  split
+  · rfl
+  · simp only [hNotO1, Bool.false_eq_true, ↓reduceIte]
+    split
+    · rfl
+    · simp [hForbOwner, hIsElim]
 
 def isErasedTypeTermAux (argSpec? : Name → Option DeclArgSpec) :
     Nat → Lean.Expr → Bool
@@ -911,6 +961,10 @@ def checkCostedOpValueAux (lookupTypeDef? lookupOpHelper? : Name → List Level 
       if isCostedTypeName c then
         throw (formatName declName ++
           ": forbidden CostedWith/Costed projection inside CostedWith value/condition")
+      if isForbiddenRuntimeBuiltinStruct c then
+        throw (formatName declName ++
+          ": forbidden builtin runtime-type projection " ++ formatName c ++
+          " inside CostedWith value/condition")
       checkCostedOpValueAux lookupTypeDef? lookupOpHelper? argSpec? isRecElim isAllowedExternal
         isNonRecRecApp declName unfoldDepth walkFuel activeDefs localEnv false false false st s
     | .lam _ ty body _ =>
@@ -1266,6 +1320,10 @@ def checkCostedExprAuditAux (lookupTypeDef? : Name → List Level → Option Lea
       if inCostedDecl && isCostedTypeName c then
         throw (formatName declName ++
           ": forbidden CostedWith/Costed projection inside CostedWith declaration")
+      if inCostedDecl && isForbiddenRuntimeBuiltinStruct c then
+        throw (formatName declName ++
+          ": forbidden builtin runtime-type projection " ++ formatName c ++
+          " inside CostedWith declaration")
       checkCostedExprAuditAux lookupTypeDef? lookupInductInfo? lookupCtorArity? typeReturnsCostedFn functorSafeFn lookupOpHelper? argSpec?
         isRecElim isAllowedExternal isNonRecRecApp recMotiveIdxs? bucket declName exprFuel
         inCostedDecl inCostedPos false false false false localEnv nextLetId acc s
@@ -1848,6 +1906,52 @@ theorem checkCostedExprAux_eq_audit_map (lookupTypeDef? : Name → List Level �
       allowDirectInstPure allowPureInstSpine allowCostedOpHead localEnv nextLetId {} e).map
       fun _ => () :=
   rfl
+
+theorem checkCostedOpValueAux_rejects_builtin_proj
+    (lookupTypeDef? lookupOpHelper? : Name → List Level → Option Lean.Expr)
+    (argSpec? : Name → Option DeclArgSpec) (isRecElim isAllowedExternal : Name → Bool)
+    (isNonRecRecApp : Name → List Lean.Expr → Bool) (declName : Name)
+    (unfoldDepth walkFuel : Nat) (activeDefs : List Name) (localEnv : List LocalBinding)
+    (allowGetElemHead allowEmptyToArrayHead allowNonRecRecHead : Bool)
+    (st : OpCheckState) (c : Name) (idx : Nat) (s : Lean.Expr)
+    (hForb : isForbiddenRuntimeBuiltinStruct c = true) :
+    (checkCostedOpValueAux lookupTypeDef? lookupOpHelper? argSpec? isRecElim isAllowedExternal
+      isNonRecRecApp declName unfoldDepth (walkFuel + 1) activeDefs localEnv
+      allowGetElemHead allowEmptyToArrayHead allowNonRecRecHead st (.proj c idx s)).isOk =
+      false := by
+  unfold checkCostedOpValueAux
+  by_cases hC : isCostedTypeName c
+  · simp [hC, bind, Except.bind, throw, throwThe, MonadExceptOf.throw,
+      Except.isOk, Except.toBool]
+  · simp [hC, hForb, bind, Except.bind, throw, throwThe,
+      MonadExceptOf.throw, Except.isOk, Except.toBool]
+
+theorem checkCostedExprAuditAux_rejects_builtin_proj
+    (lookupTypeDef? : Name → List Level → Option Lean.Expr)
+    (lookupInductInfo? : Name → List Level → Option InductLookup)
+    (lookupCtorArity? : Name → Option (Nat × Nat))
+    (typeReturnsCostedFn functorSafeFn : Lean.Expr → Bool)
+    (lookupOpHelper? : Name → List Level → Option Lean.Expr)
+    (argSpec? : Name → Option DeclArgSpec) (isRecElim isAllowedExternal : Name → Bool)
+    (isNonRecRecApp : Name → List Lean.Expr → Bool)
+    (recMotiveIdxs? : Name → Option (List Nat))
+    (bucket : ExecPackageBucket) (declName : Name)
+    (exprFuel : Nat) (inCostedPos allowBarePureHead allowDirectInstPure
+      allowPureInstSpine allowCostedOpHead : Bool)
+    (localEnv : List LocalBinding) (nextLetId : Nat) (acc : CostedExprAudit)
+    (c : Name) (idx : Nat) (s : Lean.Expr)
+    (hForb : isForbiddenRuntimeBuiltinStruct c = true) :
+    (checkCostedExprAuditAux lookupTypeDef? lookupInductInfo? lookupCtorArity? typeReturnsCostedFn
+      functorSafeFn lookupOpHelper? argSpec? isRecElim isAllowedExternal isNonRecRecApp
+      recMotiveIdxs? bucket declName (exprFuel + 1) true inCostedPos allowBarePureHead
+      allowDirectInstPure allowPureInstSpine allowCostedOpHead localEnv nextLetId acc
+      (.proj c idx s)).isOk = false := by
+  unfold checkCostedExprAuditAux
+  by_cases hC : isCostedTypeName c
+  · simp [hC, bind, Except.bind, throw, throwThe, MonadExceptOf.throw,
+      Except.isOk, Except.toBool]
+  · simp [hC, hForb, bind, Except.bind, throw, throwThe,
+      MonadExceptOf.throw, Except.isOk, Except.toBool]
 
 def checkCostedDeclClosedSubset (lookupDef? : Name → Option Lean.Expr)
     (argSpec? : Name → Option DeclArgSpec) (isAllowedExternal : Name → Bool)
