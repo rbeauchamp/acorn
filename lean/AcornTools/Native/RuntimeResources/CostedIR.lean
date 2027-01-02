@@ -967,9 +967,11 @@ end
   else
     match splitOuterSpec? base with
     | some (callee, caller, _) =>
-      isAuditedSpecCalleeAux lu auditedCosted entry ratchetOwner allowCombinatorInline 8 callee &&
+      isValidSpecTreeAux lu.isKernelConst 7 callee &&
+      isValidSpecTreeAux lu.isKernelConst 7 caller &&
+      isAuditedSpecCalleeAux lu auditedCosted entry ratchetOwner allowCombinatorInline 7 callee &&
       isAuditedSpecCallerInModAux lu auditedCosted entry ratchetOwner allowCombinatorInline
-        targetMod? sameModWithEntry 8 caller
+        targetMod? sameModWithEntry 7 caller
     | none => false
 
 @[expose] public def verifyCostedPrimaries (lu : CostedIRLookup) (mod : Name)
@@ -3365,7 +3367,7 @@ public theorem isAuditedCostedTarget_rejects_specialized_kernel_const_lhs
     (hCleanOwner : isLegacyCostedDeclPrefix ratchetOwner = false) :
     isAuditedCostedTarget lu auditedCosted entry ratchetOwner allowComb target = false := by
   have hCalleeFalse :
-      isAuditedSpecCalleeAux lu auditedCosted entry ratchetOwner allowComb 8 callee = false := by
+      isAuditedSpecCalleeAux lu auditedCosted entry ratchetOwner allowComb 7 callee = false := by
     unfold isAuditedSpecCalleeAux
     simp [hStripCallee, hNotLhsK, hKernelK]
   unfold isAuditedCostedTarget
@@ -3423,7 +3425,7 @@ public theorem isAuditedCostedTarget_rejects_nested_at_non_spec_callee
   have hCalleeNoSplit : splitOuterSpec? (.str calleeParent calleeTail) = none := by
     simp [splitOuterSpec?, hNotSpecTail]
   have hCalleeFalse :
-      isAuditedSpecCalleeAux lu auditedCosted entry ratchetOwner allowComb 8 callee = false := by
+      isAuditedSpecCalleeAux lu auditedCosted entry ratchetOwner allowComb 7 callee = false := by
     unfold isAuditedSpecCalleeAux
     simp only [hStripCallee, hNotLhs, Bool.false_eq_true, ↓reduceIte]
     split
@@ -3459,7 +3461,7 @@ public theorem isAuditedCostedTarget_rejects_unaudited_kernel_const_spec_caller
     isAuditedCostedTarget lu auditedCosted entry ratchetOwner allowComb target = false := by
   have hCallerFalse : ∀ sm,
       isAuditedSpecCallerInModAux lu auditedCosted entry ratchetOwner allowComb
-        (lu.declOwnerMod? target) sm 8 caller = false := fun sm => by
+        (lu.declOwnerMod? target) sm 7 caller = false := fun sm => by
     unfold isAuditedSpecCallerInModAux
     simp [hStripCaller, hNotCallerSelf, hNotKSelf, hNotCallerAud, hNotKAud, hKernelK]
   unfold isAuditedCostedTarget
@@ -3510,6 +3512,228 @@ public theorem isSpecVariantOfWith_rejects_malformed_nested_callee
     split
     · rfl
     · simp [hSplit, hInvalidCallee]
+
+private theorem isAuditedSpecCallerInModAux_covered (lu : CostedIRLookup)
+    (auditedCosted : Std.TreeMap Name Name nameCmp)
+    (entry : CostedDeclAudit) (ratchetOwner : Name) (allowComb : Bool)
+    (targetMod? : Option Name) (sameModWithEntry : Bool) :
+    ∀ (fuel : Nat) (caller : Name),
+    isValidSpecTreeAux lu.isKernelConst fuel caller = true →
+    isAuditedSpecCallerInModAux lu auditedCosted entry ratchetOwner allowComb
+      targetMod? sameModWithEntry fuel caller = true →
+    ∃ d,
+      ((sameModWithEntry = true ∧ d = entry.declName) ∨
+        isAuditedCostedDeclInMod auditedCosted targetMod? d = true) ∧
+      (isDirectVariantOfWith lu.isKernelConst d caller = true ∨
+        isSpecVariantOfWithAux lu.isKernelConst d fuel caller = true)
+  | 0, _, _, hAud => by simp [isAuditedSpecCallerInModAux] at hAud
+  | fuel + 1, caller, hValid, hAud => by
+    let base := stripNonKernelCompilerSuffixes lu.isKernelConst caller
+    unfold isAuditedSpecCallerInModAux at hAud
+    dsimp only at hAud
+    by_cases hDirect :
+        ((sameModWithEntry &&
+            (AcornArtifacts.nameEq caller entry.declName ||
+              AcornArtifacts.nameEq base entry.declName)) ||
+          isAuditedCostedDeclInMod auditedCosted targetMod? caller ||
+          isAuditedCostedDeclInMod auditedCosted targetMod? base) = true
+    · simp only [Bool.or_eq_true, Bool.and_eq_true] at hDirect
+      rcases hDirect with (⟨hSm, hSelf⟩ | hAudCaller) | hAudBase
+      · refine ⟨entry.declName, Or.inl ⟨hSm, rfl⟩, Or.inl ?_⟩
+        unfold isDirectVariantOfWith
+        simp only [Bool.or_eq_true]
+        exact hSelf
+      · refine ⟨caller, Or.inr hAudCaller, Or.inl ?_⟩
+        unfold isDirectVariantOfWith
+        simp [(nameEq_iff caller caller).mpr rfl]
+      · refine ⟨base, Or.inr hAudBase, Or.inl ?_⟩
+        unfold isDirectVariantOfWith
+        simp [base, (nameEq_iff _ _).mpr rfl]
+    · have hDirectF :
+          ((sameModWithEntry &&
+              (AcornArtifacts.nameEq caller entry.declName ||
+                AcornArtifacts.nameEq base entry.declName)) ||
+            isAuditedCostedDeclInMod auditedCosted targetMod? caller ||
+            isAuditedCostedDeclInMod auditedCosted targetMod? base) = false :=
+        Bool.eq_false_iff.mpr hDirect
+      simp only [base] at hDirectF
+      simp only [hDirectF, Bool.false_eq_true, ↓reduceIte] at hAud
+      by_cases hKern : lu.isKernelConst base = true
+      · simp only [base] at hKern
+        simp [hKern] at hAud
+      · have hKernF : lu.isKernelConst base = false := Bool.eq_false_iff.mpr hKern
+        simp only [base] at hKernF
+        simp only [hKernF, Bool.false_eq_true, ↓reduceIte] at hAud
+        cases hSp : splitOuterSpec? (stripNonKernelCompilerSuffixes lu.isKernelConst caller) with
+        | none => simp [hSp] at hAud
+        | some val =>
+          rcases val with ⟨cCallee, cCaller, specSeg⟩
+          simp only [hSp, Bool.and_eq_true] at hAud
+          unfold isValidSpecTreeAux at hValid
+          simp only [hKernF, Bool.false_eq_true, ↓reduceIte, hSp, Bool.and_eq_true] at hValid
+          rcases isAuditedSpecCallerInModAux_covered lu auditedCosted entry ratchetOwner
+            allowComb targetMod? sameModWithEntry fuel cCaller hValid.2 hAud.2 with
+            ⟨d, hDAud, hDCov⟩
+          refine ⟨d, hDAud, Or.inr ?_⟩
+          unfold isSpecVariantOfWithAux
+          simp only [hKernF, Bool.false_eq_true, ↓reduceIte, hSp, hValid.1, hValid.2,
+            Bool.true_and]
+          rcases hDCov with hDir | hSpec
+          · simp [hDir]
+          · simp [hSpec]
+
+public theorem isAuditedCostedTarget_covered_by_compiledVariant
+    (lu : CostedIRLookup) (auditedCosted : Std.TreeMap Name Name nameCmp)
+    (entry : CostedDeclAudit) (ratchetOwner : Name) (allowComb : Bool) (target : Name)
+    (hAud : isAuditedCostedTarget lu auditedCosted entry ratchetOwner allowComb target = true)
+    (hNotComb : lu.isCostedCombinator target = false)
+    (hNotRatchet :
+      ((isLegacyCostedDeclPrefix entry.declName || isLegacyCostedDeclPrefix ratchetOwner) &&
+        entry.ratchetedOps.any (fun r =>
+          AcornArtifacts.nameEq r target ||
+            AcornArtifacts.nameEq r (stripNonKernelCompilerSuffixes lu.isKernelConst target) ||
+            match splitOuterSpec? (stripNonKernelCompilerSuffixes lu.isKernelConst target) with
+            | some (lhs, _, _) =>
+              AcornArtifacts.nameEq r lhs ||
+              AcornArtifacts.nameEq r (stripNonKernelCompilerSuffixes lu.isKernelConst lhs)
+            | none => false)) = false)
+    (hEntryNonEmpty : (nameSegs entry.declName).isEmpty = false)
+    (hAudNonEmpty : ∀ d m, auditedCosted.get? d = some m → (nameSegs d).isEmpty = false) :
+    ∃ d,
+      ((lu.declOwnerMod? target = some entry.mod ∧ d = entry.declName) ∨
+        isAuditedCostedDeclInMod auditedCosted (lu.declOwnerMod? target) d = true) ∧
+      isCompiledVariantOfWith lu.isKernelConst d target = true := by
+  let base := stripNonKernelCompilerSuffixes lu.isKernelConst target
+  let targetMod? := lu.declOwnerMod? target
+  let sameModWithEntry := match targetMod? with
+    | some tMod => AcornArtifacts.nameEq tMod entry.mod
+    | none => false
+  have hSameModEq : sameModWithEntry = true → lu.declOwnerMod? target = some entry.mod := by
+    intro hSm
+    change (match lu.declOwnerMod? target with
+      | some tMod => AcornArtifacts.nameEq tMod entry.mod
+      | none => false) = true at hSm
+    cases hMod : lu.declOwnerMod? target with
+    | none => simp [hMod] at hSm
+    | some tMod =>
+      simp only [hMod] at hSm
+      have hEq : tMod = entry.mod := (nameEq_iff tMod entry.mod).mp hSm
+      subst hEq
+      rfl
+  unfold isAuditedCostedTarget at hAud
+  simp only [hNotComb, Bool.false_eq_true, ↓reduceIte] at hAud
+  by_cases hSelf :
+      (sameModWithEntry &&
+        (AcornArtifacts.nameEq target entry.declName ||
+          AcornArtifacts.nameEq base entry.declName)) = true
+  · simp only [Bool.and_eq_true, Bool.or_eq_true] at hSelf
+    refine ⟨entry.declName, Or.inl ⟨hSameModEq hSelf.1, rfl⟩, ?_⟩
+    unfold isCompiledVariantOfWith isDirectVariantOfWith
+    simp only [Bool.or_eq_true]
+    exact Or.inl hSelf.2
+  · have hSelfF :
+        (sameModWithEntry &&
+          (AcornArtifacts.nameEq target entry.declName ||
+            AcornArtifacts.nameEq base entry.declName)) = false :=
+      Bool.eq_false_iff.mpr hSelf
+    change (if sameModWithEntry &&
+        (AcornArtifacts.nameEq target entry.declName ||
+          AcornArtifacts.nameEq base entry.declName) then true
+      else if isAuditedCostedDeclInMod auditedCosted targetMod? target ||
+          isAuditedCostedDeclInMod auditedCosted targetMod? base then true
+      else if (isLegacyCostedDeclPrefix entry.declName || isLegacyCostedDeclPrefix ratchetOwner) &&
+          entry.ratchetedOps.any (fun r =>
+            AcornArtifacts.nameEq r target || AcornArtifacts.nameEq r base ||
+              match splitOuterSpec? base with
+              | some (lhs, _, _) =>
+                AcornArtifacts.nameEq r lhs ||
+                AcornArtifacts.nameEq r (stripNonKernelCompilerSuffixes lu.isKernelConst lhs)
+              | none => false) then true
+      else if lu.isKernelConst base then false
+      else
+        match splitOuterSpec? base with
+        | some (callee, caller, _) =>
+          isValidSpecTreeAux lu.isKernelConst 7 callee &&
+          isValidSpecTreeAux lu.isKernelConst 7 caller &&
+          isAuditedSpecCalleeAux lu auditedCosted entry ratchetOwner allowComb 7 callee &&
+          isAuditedSpecCallerInModAux lu auditedCosted entry ratchetOwner allowComb
+            targetMod? sameModWithEntry 7 caller
+        | none => false) = true at hAud
+    simp only [hSelfF, Bool.false_eq_true, ↓reduceIte] at hAud
+    by_cases hAudHit :
+        (isAuditedCostedDeclInMod auditedCosted targetMod? target ||
+          isAuditedCostedDeclInMod auditedCosted targetMod? base) = true
+    · simp only [Bool.or_eq_true] at hAudHit
+      rcases hAudHit with hT | hB
+      · refine ⟨target, Or.inr hT, ?_⟩
+        unfold isCompiledVariantOfWith isDirectVariantOfWith
+        simp [(nameEq_iff target target).mpr rfl]
+      · refine ⟨base, Or.inr hB, ?_⟩
+        unfold isCompiledVariantOfWith isDirectVariantOfWith
+        simp [base, (nameEq_iff _ _).mpr rfl]
+    · have hAudHitF :
+          (isAuditedCostedDeclInMod auditedCosted targetMod? target ||
+            isAuditedCostedDeclInMod auditedCosted targetMod? base) = false :=
+        Bool.eq_false_iff.mpr hAudHit
+      simp only [hAudHitF, Bool.false_eq_true, ↓reduceIte] at hAud
+      have hNotRatchet' :
+          ((isLegacyCostedDeclPrefix entry.declName || isLegacyCostedDeclPrefix ratchetOwner) &&
+            entry.ratchetedOps.any (fun r =>
+              AcornArtifacts.nameEq r target || AcornArtifacts.nameEq r base ||
+                match splitOuterSpec? base with
+                | some (lhs, _, _) =>
+                  AcornArtifacts.nameEq r lhs ||
+                  AcornArtifacts.nameEq r (stripNonKernelCompilerSuffixes lu.isKernelConst lhs)
+                | none => false)) = false := hNotRatchet
+      simp only [hNotRatchet', Bool.false_eq_true, ↓reduceIte] at hAud
+      by_cases hKern : lu.isKernelConst base = true
+      · simp [hKern] at hAud
+      · have hKernF : lu.isKernelConst base = false := Bool.eq_false_iff.mpr hKern
+        simp only [hKernF, Bool.false_eq_true, ↓reduceIte] at hAud
+        cases hSp : splitOuterSpec? base with
+        | none => simp [hSp] at hAud
+        | some val =>
+          rcases val with ⟨callee, caller, specSeg⟩
+          simp only [hSp, Bool.and_eq_true] at hAud
+          rcases hAud with ⟨⟨⟨hValidCallee, hValidCaller⟩, _hAudCallee⟩, hAudCaller⟩
+          rcases isAuditedSpecCallerInModAux_covered lu auditedCosted entry ratchetOwner
+            allowComb targetMod? sameModWithEntry 7 caller hValidCaller hAudCaller with
+            ⟨d, hDAud, hDCov⟩
+          have hDNonEmpty : (nameSegs d).isEmpty = false := by
+            rcases hDAud with ⟨_, hDEq⟩ | hDMod
+            · subst hDEq; exact hEntryNonEmpty
+            · unfold isAuditedCostedDeclInMod at hDMod
+              cases hGet : auditedCosted.get? d with
+              | none =>
+                rw [hGet] at hDMod
+                cases hDMod
+              | some m => exact hAudNonEmpty d m hGet
+          have hDAudOut :
+              (lu.declOwnerMod? target = some entry.mod ∧ d = entry.declName) ∨
+                isAuditedCostedDeclInMod auditedCosted (lu.declOwnerMod? target) d = true := by
+            rcases hDAud with ⟨hSm, hDEq⟩ | hDMod
+            · exact Or.inl ⟨hSameModEq hSm, hDEq⟩
+            · exact Or.inr hDMod
+          refine ⟨d, hDAudOut, ?_⟩
+          unfold isCompiledVariantOfWith isSpecVariantOfWith
+          simp only [hDNonEmpty, Bool.false_eq_true, ↓reduceIte, Bool.or_eq_true]
+          right
+          unfold isSpecVariantOfWithAux
+          change (if lu.isKernelConst base then false
+            else match splitOuterSpec? base with
+            | some (callee, caller, _) =>
+              isValidSpecTreeAux lu.isKernelConst 7 callee &&
+              isValidSpecTreeAux lu.isKernelConst 7 caller &&
+              (isDirectVariantOfWith lu.isKernelConst d callee ||
+                isDirectVariantOfWith lu.isKernelConst d caller ||
+                isSpecVariantOfWithAux lu.isKernelConst d 7 callee ||
+                isSpecVariantOfWithAux lu.isKernelConst d 7 caller)
+            | none => false) = true
+          simp only [hKernF, Bool.false_eq_true, ↓reduceIte, hSp, hValidCallee, hValidCaller,
+            Bool.true_and]
+          rcases hDCov with hDir | hSpec
+          · simp [hDir]
+          · simp [hSpec]
 
 public theorem verifyCostedDeclIR_rejects_unaudited_intra_callee_fap
     (lu : CostedIRLookup) (entry : CostedDeclAudit)

@@ -246,6 +246,8 @@ private def pins03 : Array (Lean.Name × Array Lean.Name) := #[
     #[`propext, `Classical.choice, `Quot.sound]),
   (`AcornNativeRuntimeResources.isSpecVariantOfWith_rejects_malformed_nested_callee,
     #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornNativeRuntimeResources.isAuditedCostedTarget_covered_by_compiledVariant,
+    #[`propext, `Classical.choice, `Quot.sound]),
   (`AcornNativeRuntimeResources.verifyCostedDeclIR_rejects_unaudited_intra_callee_fap,
     #[`propext, `Classical.choice, `Quot.sound]),
   (`AcornNativeRuntimeResources.verifyCostedDeclIR_returnsCosted_never_skips_erasedThmAux,
@@ -299,6 +301,8 @@ private def pins03 : Array (Lean.Name × Array Lean.Name) := #[
   (`AcornNativeRuntimeResources.selfCheck_costedIR_f1_target_spoofing_closures,
     #[`propext, `Classical.choice, `Quot.sound]),
   (`AcornNativeRuntimeResources.selfCheck_costedIR_prefix_and_spec_grammar_closures,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornNativeRuntimeResources.selfCheck_costedIR_target_variant_coverage_closures,
     #[`propext, `Classical.choice, `Quot.sound])
 ]
 

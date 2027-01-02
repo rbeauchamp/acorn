@@ -1434,4 +1434,114 @@ public theorem selfCheck_costedIR_prefix_and_spec_grammar_closures :
       true := by
   decide
 
+public theorem selfCheck_costedIR_target_variant_coverage_closures :
+    let mkSpec (callee caller : Name) (specSeg : String) : Name :=
+      .str ((callee.appendCore `_at_).appendCore caller) specSeg
+    let specMarkerDecl : Name := `Acorn.Or3.spec_0
+    let specMarkerSpec : Name := mkSpec specMarkerDecl `Acorn.Or3.stepMarker "spec_0"
+    let dSpecMarkerSpec := mkFDecl specMarkerSpec
+      (.vdecl (mkVar 1) .object (.fap specMarkerSpec #[.var (mkVar 0)]) (.ret (.var (mkVar 1))))
+    let dStepMarker := mkFDecl `Acorn.Or3.stepMarker
+      (.vdecl (mkVar 1) .object (.fap specMarkerSpec #[.var (mkVar 0)]) (.ret (.var (mkVar 1))))
+    let balancedMarkerDecl : Name :=
+      nameOfSegs [.str "Acorn", .str "Or3", .str "a", .str "_at_", .str "b", .str "spec_0"]
+    let balancedMarkerSpec : Name := mkSpec `Bind.bind balancedMarkerDecl "spec_1"
+    let dBalancedMarkerSpec := mkFDecl balancedMarkerSpec
+      (.vdecl (mkVar 1) .object (.fap balancedMarkerSpec #[.var (mkVar 0)]) (.ret (.var (mkVar 1))))
+    let dStepBalanced := mkFDecl `Acorn.Or3.stepBalanced
+      (.vdecl (mkVar 1) .object (.fap balancedMarkerSpec #[.var (mkVar 0)]) (.ret (.var (mkVar 1))))
+    let r1 := mkSpec `Bind.bind `Acorn.Or3.stepDepth "spec_0"
+    let r2 := mkSpec `Bind.bind r1 "spec_1"
+    let r3 := mkSpec `Bind.bind r2 "spec_2"
+    let r4 := mkSpec `Bind.bind r3 "spec_3"
+    let r5 := mkSpec `Bind.bind r4 "spec_4"
+    let r6 := mkSpec `Bind.bind r5 "spec_5"
+    let r7 := mkSpec `Bind.bind r6 "spec_6"
+    let r8 := mkSpec `Bind.bind r7 "spec_7"
+    let dR8 := mkFDecl r8
+      (.vdecl (mkVar 1) .object (.fap r8 #[.var (mkVar 0)]) (.ret (.var (mkVar 1))))
+    let dStepDepth8 := mkFDecl `Acorn.Or3.stepDepth
+      (.vdecl (mkVar 1) .object (.fap r8 #[.var (mkVar 0)]) (.ret (.var (mkVar 1))))
+    let l0 := `List.foldl._at_.Array.appendList.spec_0
+    let l1 := mkSpec l0 `Acorn.Or3.stepAppendDepth "spec_0"
+    let l2 := mkSpec l1 `Acorn.Or3.stepAppendDepth "spec_1"
+    let l3 := mkSpec l2 `Acorn.Or3.stepAppendDepth "spec_2"
+    let l4 := mkSpec l3 `Acorn.Or3.stepAppendDepth "spec_3"
+    let l5 := mkSpec l4 `Acorn.Or3.stepAppendDepth "spec_4"
+    let l6 := mkSpec l5 `Acorn.Or3.stepAppendDepth "spec_5"
+    let l7 := mkSpec l6 `Acorn.Or3.stepAppendDepth "spec_6"
+    let dL7 := mkFDecl l7
+      (.vdecl (mkVar 1) .object (.fap l7 #[.var (mkVar 0)]) (.ret (.var (mkVar 1))))
+    let dStepAppendDepth := mkFDecl `Acorn.Or3.stepAppendDepth
+      (.vdecl (mkVar 1) .object (.fap l7 #[.var (mkVar 0)]) (.ret (.var (mkVar 1))))
+    let dR6 := mkFDecl r6
+      (.vdecl (mkVar 1) .object (.fap r6 #[.var (mkVar 0)]) (.ret (.var (mkVar 1))))
+    let dStepDepthGood := mkFDecl `Acorn.Or3.stepDepthGood
+      (.vdecl (mkVar 1) .object (.fap r6 #[.var (mkVar 0)]) (.ret (.var (mkVar 1))))
+    let decls := [
+      (specMarkerSpec, dSpecMarkerSpec),
+      (`Acorn.Or3.stepMarker, dStepMarker),
+      (balancedMarkerSpec, dBalancedMarkerSpec),
+      (`Acorn.Or3.stepBalanced, dStepBalanced),
+      (r8, dR8),
+      (`Acorn.Or3.stepDepth, dStepDepth8),
+      (l7, dL7),
+      (`Acorn.Or3.stepAppendDepth, dStepAppendDepth),
+      (r6, dR6),
+      (`Acorn.Or3.stepDepthGood, dStepDepthGood)
+    ]
+    let intra := decls.map Prod.fst
+    let modDecls := [(`Acorn.Or3, #[dSpecMarkerSpec, dStepMarker, dBalancedMarkerSpec,
+      dStepBalanced, dR8, dStepDepth8, dL7, dStepAppendDepth, dR6, dStepDepthGood])]
+    let kernelConsts := [
+      specMarkerDecl,
+      `Acorn.Or3.stepMarker,
+      balancedMarkerDecl,
+      `Acorn.Or3.stepBalanced,
+      `Acorn.Or3.stepDepth,
+      `Acorn.Or3.stepAppendDepth,
+      `Acorn.Or3.stepDepthGood,
+      `Bind.bind,
+      `List.foldl,
+      `Array.appendList
+    ]
+    let lu := mkLookup decls intra modDecls
+      (fun n _ => .ok (.fnVerified (formatName n)))
+      [] [] [] [] [] [] kernelConsts
+    let audited : Std.TreeMap Name Name nameCmp :=
+      (({} : Std.TreeMap Name Name nameCmp).insert specMarkerDecl `Acorn.Or3).insert
+        balancedMarkerDecl `Acorn.Or3
+    let auditedWithDepth : Std.TreeMap Name Name nameCmp :=
+      audited.insert `Acorn.Or3.stepDepth `Acorn.Or3
+    let mkStep (n : Name) : CostedDeclAudit := {
+      mod := `Acorn.Or3, bucket := .primitivesExec, declName := n,
+      returnsCosted := true, opHelpers := #[], counts := { combinatorCalls := 1 }
+    }
+    isAuditedCostedTarget lu audited (mkStep `Acorn.Or3.stepMarker) `Acorn.Or3.stepMarker true
+      specMarkerSpec = false ∧
+    isCompiledVariantOfWith lu.isKernelConst `Acorn.Or3.stepMarker specMarkerSpec = false ∧
+    (verifyCostedDeclIR lu (mkStep `Acorn.Or3.stepMarker) opHelperBudgetFor 64 audited).isOk =
+      false ∧
+    isAuditedCostedTarget lu audited (mkStep `Acorn.Or3.stepBalanced) `Acorn.Or3.stepBalanced true
+      balancedMarkerSpec = false ∧
+    isCompiledVariantOfWith lu.isKernelConst balancedMarkerDecl balancedMarkerSpec = false ∧
+    (verifyCostedDeclIR lu (mkStep `Acorn.Or3.stepBalanced) opHelperBudgetFor 64 audited).isOk =
+      false ∧
+    isAuditedCostedTarget lu audited (mkStep `Acorn.Or3.stepDepth) `Acorn.Or3.stepDepth true r8 =
+      false ∧
+    isCompiledVariantOfWith lu.isKernelConst `Acorn.Or3.stepDepth r8 = false ∧
+    (verifyCostedDeclIR lu (mkStep `Acorn.Or3.stepDepth) opHelperBudgetFor 64 audited).isOk =
+      false ∧
+    isAuditedCostedTarget lu audited (mkStep `Acorn.Or3.stepAppendDepth)
+      `Acorn.Or3.stepAppendDepth true l7 = false ∧
+    isCompiledVariantOfWith lu.isKernelConst `Acorn.Or3.stepAppendDepth l7 = false ∧
+    (verifyCostedDeclIR lu (mkStep `Acorn.Or3.stepAppendDepth) opHelperBudgetFor 64 audited).isOk =
+      false ∧
+    isAuditedCostedTarget lu auditedWithDepth (mkStep `Acorn.Or3.stepDepthGood)
+      `Acorn.Or3.stepDepthGood true r6 = true ∧
+    isCompiledVariantOfWith lu.isKernelConst `Acorn.Or3.stepDepth r6 = true ∧
+    (verifyCostedDeclIR lu (mkStep `Acorn.Or3.stepDepthGood) opHelperBudgetFor 64
+      auditedWithDepth).isOk = true := by
+  decide
+
 end AcornNativeRuntimeResources
