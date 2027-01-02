@@ -9,6 +9,8 @@ public import AcornTools.Native.RuntimeResources.StaticConsts
 public import AcornTools.Native.RuntimeResources.CRuntime
 public import AcornTools.Native.RuntimeResources.Policy
 public import AcornTools.Native.RuntimeResources.Costed
+public import AcornTools.Native.RuntimeResources.CostedIR
+public import Std.Data.TreeMap.Basic
 import AcornTools.Artifacts
 
 namespace AcornNativeRuntimeResources
@@ -27,6 +29,8 @@ public structure AuditState where
   entryModulesAudited : Nat := 0
   cSources : NameMap String := {}
   cIndexes : NameMap CFunctionIndex := {}
+  cStaticConsts : NameMap (Std.TreeMap String StaticConstCounts compare) := {}
+  modDecls : NameMap (Array Decl) := {}
   contractsStats : BucketStats := {}
   worldsStats : BucketStats := {}
   primitivesStats : BucketStats := {}
@@ -36,6 +40,8 @@ public structure AuditState where
   cStaticVerifiedDecls : Nat := 0
   cVerifyErrors : Array String := #[]
   costedChecked : Nat := 0
+  auditedCostedDecls : Std.TreeMap Name Name nameCmp := {}
+  costedIRSummary : CostedIRSummary := {}
 
 private def bumpBucketModule (st : AuditState) (bucket : ExecPackageBucket) : AuditState :=
   let bump (bs : BucketStats) : BucketStats := { bs with modules := bs.modules + 1 }
@@ -73,6 +79,8 @@ private structure ModuleAuditPiece where
   bucket : ExecPackageBucket
   cSource : String
   cIndex : CFunctionIndex
+  staticConsts : Std.TreeMap String StaticConstCounts compare
+  decls : Array Decl
   stats : BucketStats
   cVerifiedDecls : Nat
   cStaticVerifiedDecls : Nat
@@ -89,6 +97,8 @@ private def mergePieceIntoState (st0 : AuditState) (p : ModuleAuditPiece) : IO A
     auditedModules := st0.auditedModules.insert p.mod
     cSources := st0.cSources.insert p.mod p.cSource
     cIndexes := st0.cIndexes.insert p.mod p.cIndex
+    cStaticConsts := st0.cStaticConsts.insert p.mod p.staticConsts
+    modDecls := st0.modDecls.insert p.mod p.decls
     cVerifiedDecls := st0.cVerifiedDecls + p.cVerifiedDecls
     cStaticVerifiedDecls := st0.cStaticVerifiedDecls + p.cStaticVerifiedDecls
     cVerifyErrors := errs
@@ -150,11 +160,12 @@ private def auditOneSharedModulePiece (env : Environment) (mod : Name) (isRoot :
             cVerifyErrors := cVerifyErrors.push errLine
       stats := updateBucketStats stats name m callees true
   return {
-    mod, bucket, cSource, cIndex, stats,
+    mod, bucket, cSource, cIndex, staticConsts, decls, stats,
     cVerifiedDecls, cStaticVerifiedDecls, cVerifyErrors
   }
 
-private def auditOneModuleInEnv (env : Environment) (mod : Name) (isRoot : Bool)
+private def auditOneModuleInEnv (env : Environment) (admittedSet : NameSet)
+    (mod : Name) (isRoot : Bool)
     (pkgOwner? : Option Name) (irCPaths : NameMap System.FilePath)
     (isolatedEntry : Bool) (st0 : AuditState)
     (preSources : NameMap String := {}) (preIndexes : NameMap CFunctionIndex := {}) :
@@ -177,8 +188,10 @@ private def auditOneModuleInEnv (env : Environment) (mod : Name) (isRoot : Bool)
   st := {
     st with
     auditedModules := st.auditedModules.insert mod
-    cSources := st.cSources.insert mod cSource
-    cIndexes := st.cIndexes.insert mod cIndex
+    cSources := if isolatedEntry then st.cSources else st.cSources.insert mod cSource
+    cIndexes := if isolatedEntry then st.cIndexes else st.cIndexes.insert mod cIndex
+    cStaticConsts := if isolatedEntry then st.cStaticConsts else st.cStaticConsts.insert mod staticConsts
+    modDecls := if isolatedEntry then st.modDecls else st.modDecls.insert mod decls
   }
   let mut entryNodes : Array Name := #[]
   let mut entryAdj : NameMap (List Name) := {}
@@ -214,11 +227,32 @@ private def auditOneModuleInEnv (env : Environment) (mod : Name) (isRoot : Bool)
         entryAdj := entryAdj.insert name callees
   if isolatedEntry then
     let _ ← checkMutualSCCs bucket entryNodes entryAdj
-    let checked ← auditCostedClosedSubset env #[(mod, bucket)]
+    let report ← auditCostedClosedSubset env #[(mod, bucket)]
+    let modInEnv (m : Name) : Bool := (env.getModuleIdx? m).isSome
+    let entryCIndexes := (st.cIndexes.filter fun m _ => modInEnv m).insert mod cIndex
+    let entryCStaticConsts :=
+      (st.cStaticConsts.filter fun m _ => modInEnv m).insert mod staticConsts
+    let entryModDecls := (st.modDecls.filter fun m _ => modInEnv m).insert mod decls
+    let irLookup :=
+      buildEnvCostedIRLookup env admittedSet entryCIndexes entryCStaticConsts entryModDecls
+    if irLookup.isInlineCompiledPrimitive `Thunk.fn ||
+        !irLookup.hasForbiddenCustomLowering `Thunk.fn ||
+        !irLookup.hasForbiddenCustomLowering `Thunk.fn._boxed ||
+        !irLookup.hasForbiddenCustomLowering `Thunk.fn._redArg ||
+        irLookup.hasForbiddenCustomLowering `Prod.fst ||
+        !isEnvRegisteredMatcher env `cond.match_1 ||
+        isEnvRegisteredMatcher env `Prod.fst then
+      throw (IO.userError
+        "runtime resource: CostedIR csimp/suffix/matcher self-check failed")
+    let loadedAuditedCosted := st.auditedCostedDecls.foldl (init := {}) fun acc d m =>
+      if modInEnv m then acc.insert d m else acc
+    let irSummary ← IO.ofExcept (verifyCostedReportIR irLookup report
+      (extraAuditedCosted := loadedAuditedCosted))
     st := {
       st with
       entryModulesAudited := st.entryModulesAudited + 1
-      costedChecked := st.costedChecked + checked
+      costedChecked := st.costedChecked + report.totalAuditedDecls
+      costedIRSummary := CostedIRSummary.merge st.costedIRSummary irSummary
     }
   return (st, bucket)
 
@@ -286,9 +320,27 @@ public def auditLoadedWith (env : Environment) (loadModules entryModules : Array
       let _ := costedTask.get
       throw err
   let sharedCosted ← match costedTask.get with
-    | .ok n => pure n
+    | .ok rep => pure rep
     | .error err => throw err
-  st := { st with costedChecked := st.costedChecked + sharedCosted }
+  let sharedIRLookup :=
+    buildEnvCostedIRLookup env admittedSet st.cIndexes st.cStaticConsts st.modDecls
+  if sharedIRLookup.isInlineCompiledPrimitive `Thunk.fn ||
+      !sharedIRLookup.hasForbiddenCustomLowering `Thunk.fn ||
+      !sharedIRLookup.hasForbiddenCustomLowering `Thunk.fn._boxed ||
+      !sharedIRLookup.hasForbiddenCustomLowering `Thunk.fn._redArg ||
+      sharedIRLookup.hasForbiddenCustomLowering `Prod.fst ||
+      !isEnvRegisteredMatcher env `cond.match_1 ||
+      isEnvRegisteredMatcher env `Prod.fst then
+    throw (IO.userError
+      "runtime resource: CostedIR csimp/suffix/matcher self-check failed")
+  let sharedIRSummary ← IO.ofExcept (verifyCostedReportIR sharedIRLookup sharedCosted)
+  let sharedAuditedCosted := collectAuditedCostedDecls sharedCosted {}
+  st := {
+    st with
+    costedChecked := st.costedChecked + sharedCosted.totalAuditedDecls
+    auditedCostedDecls := sharedAuditedCosted
+    costedIRSummary := CostedIRSummary.merge st.costedIRSummary sharedIRSummary
+  }
   if codecRoots.isEmpty then
     throw (IO.userError "runtime resource: empty Layer 0A codec audit inventory")
   let cIndexesSnap := st.cIndexes
@@ -346,7 +398,7 @@ public def auditLoadedWith (env : Environment) (loadModules entryModules : Array
   for entryMod in entryModules do
     let isRoot := nativeSet.contains entryMod
     st ← withEntryEnv entryMod fun entryEnv => do
-      let (st', _) ← auditOneModuleInEnv entryEnv entryMod isRoot
+      let (st', _) ← auditOneModuleInEnv entryEnv admittedSet entryMod isRoot
         (externalDepOwners.find? entryMod) irCPaths true st preSources preIndexes
       return st'
   for mod in closureModules do
@@ -388,6 +440,18 @@ public def auditLoadedWith (env : Environment) (loadModules entryModules : Array
     IO.ofExcept (checkBucketBudget bucket bst (packageBudgetFor bucket hostApps))
   unless st.costedChecked > 0 do
     throw (IO.userError "runtime resource: zero executing declarations audited under CostedWith policy")
+  unless st.costedIRSummary.costedDeclsVerified > 0 do
+    throw (IO.userError
+      "runtime resource: zero executing CostedWith declarations verified for IR/C correspondence")
+  lines := lines.push (s!"runtime resource (CostedWith IR/C): " ++
+    s!"{st.costedIRSummary.costedDeclsVerified} CostedWith decls " ++
+    s!"({st.costedIRSummary.costedVariantsVerified} compiled IR variants/specializations), " ++
+    s!"{st.costedIRSummary.opHelpersVerified} op-helper edges verified C-backed " ++
+    s!"({st.costedIRSummary.ratchetedSelfTailEdges} legacy bounded self-tail, " ++
+    s!"{st.costedIRSummary.ratchetedLinearEdges} legacy linear ratchet; 0 unreviewed cycles), " ++
+    s!"maxOpHelper(ops={st.costedIRSummary.maxOpIrOps}, objs={st.costedIRSummary.maxOpHeapObjects}, " ++
+    s!"bytes={st.costedIRSummary.maxOpHeapBytes}, closures={st.costedIRSummary.maxOpClosureAllocs}, " ++
+    s!"apply={st.costedIRSummary.maxOpIndirectCalls}, box={st.costedIRSummary.maxOpBoxAllocs})")
   lines := lines.push (s!"runtime resource: {st.auditedModules.size} executing modules " ++
     s!"({st.entryModulesAudited} entries individually loaded), " ++
     s!"{st.cVerifiedDecls} IR-to-C fns + {st.cStaticVerifiedDecls} static consts verified, " ++

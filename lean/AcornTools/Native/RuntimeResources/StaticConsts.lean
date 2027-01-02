@@ -126,14 +126,14 @@ public def indexCStaticConsts (cSource : String) : Std.TreeMap String StaticCons
   let bs := cSource.toByteArray
   indexCStaticConstsAux bs (bs.size + 1) 0 {} {}
 
-public def hasDuplicateCFn (cIndex : CFunctionIndex) (cSym : String) : Bool :=
+@[expose] public def hasDuplicateCFn (cIndex : CFunctionIndex) (cSym : String) : Bool :=
   match cIndex.exported.get? cSym, cIndex.staticFns.get? cSym with
   | some .duplicate, _ => true
   | _, some .duplicate => true
   | some (.unique _), some (.unique _) => true
   | _, _ => false
 
-public def checkMissingCFunctionEmit (symbol stem : String) (paramsEmpty : Bool)
+@[expose] public def checkMissingCFunctionEmit (symbol stem : String) (paramsEmpty : Bool)
     (ir : StaticEmitCounts) (hasDupFn : Bool)
     (staticConsts : Std.TreeMap String StaticConstCounts compare) : Except String Bool := do
   if hasDupFn then

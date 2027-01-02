@@ -19,6 +19,7 @@ open Lean
 private structure WorkerCtx where
   env : Environment
   execModIdxMask : Array Bool
+  importedCSimp : CSimpTargetSet
 
 private structure WorkerCache where
   typeDef : Std.HashMap Name (Option Lean.Expr) := {}
@@ -160,10 +161,12 @@ private def lookupCasesOnInfoUncached (env : Environment) (n : Name) : Option (N
 
 private def lookupOpHelperUncached (ctx : WorkerCtx) (isRecElim : Bool) (n : Name)
     (us : List Level) : Option Lean.Expr :=
+  let hasCSimp := hasCSimpReplacementWith ctx.importedCSimp ctx.env
   match ctx.env.constants.map₁.findConstModIdxCached? n with
   | some modIdx =>
     if ctx.execModIdxMask[modIdx]?.getD false &&
-        !Lean.isCasesOnRecursor ctx.env n && !Lean.isNoConfusion ctx.env n && !isRecElim then
+        !Lean.isCasesOnRecursor ctx.env n && !Lean.isNoConfusion ctx.env n && !isRecElim &&
+        !hasForbiddenIntraClosureLoweringWith hasCSimp ctx.env n then
       match ctx.env.find? n with
       | some (.defnInfo di) => some (substLevelParams di.levelParams us di.value)
       | some (.opaqueInfo oi) => some (substLevelParams oi.levelParams us oi.value)
@@ -316,7 +319,7 @@ private def isAllowedExtM (ctx : WorkerCtx) (cacheRef : IO.Ref WorkerCache) (n :
     IO Bool := do
   if let some v := (← cacheRef.get).allowedExt.get? n then
     return v
-  let v := isAllowedEnvExternal ctx.env n
+  let v := isAllowedEnvExternalWith (hasCSimpReplacementWith ctx.importedCSimp ctx.env) ctx.env n
   cacheRef.modify fun c => { c with allowedExt := c.allowedExt.insert n v }
   return v
 
@@ -1458,9 +1461,24 @@ private def preWarmExprAuxM (ctx : WorkerCtx) (cacheRef : IO.Ref WorkerCache)
         preWarmExprAuxM ctx cacheRef seenRef inCosted fuel a
     | _ => pure ()
 
+public structure CostedDeclAudit where
+  mod : Name
+  bucket : ExecPackageBucket
+  declName : Name
+  returnsCosted : Bool := true
+  opHelpers : Array Name := #[]
+  ratchetedOps : Array Name := #[]
+  counts : CostedStructuralCounts := {}
+  deriving BEq, Repr
+
+public structure CostedAuditReport where
+  totalAuditedDecls : Nat := 0
+  costedDecls : Array CostedDeclAudit := #[]
+  deriving BEq, Repr
+
 private def runCheckWithCacheSnap (ctx : WorkerCtx) (snap : WorkerCache)
     (useArgSpecs inCosted : Bool) (bucket : ExecPackageBucket) (name : Name)
-    (val : Lean.Expr) : Except String Unit :=
+    (val : Lean.Expr) : Except String CostedExprAudit :=
   let lookupTypeDef? (n : Name) (us : List Level) : Option Lean.Expr :=
     match snap.typeDef.get? n with
     | some v => v
@@ -1476,7 +1494,7 @@ private def runCheckWithCacheSnap (ctx : WorkerCtx) (snap : WorkerCache)
   let isAllowedExt (n : Name) : Bool :=
     match snap.allowedExt.get? n with
     | some v => v
-    | none => isAllowedEnvExternal ctx.env n
+    | none => isAllowedEnvExternalWith (hasCSimpReplacementWith ctx.importedCSimp ctx.env) ctx.env n
   let recMotiveIdxs (n : Name) : Option (List Nat) :=
     match snap.recMotiveIdxs.get? n with
     | some v => v
@@ -1506,64 +1524,294 @@ private def runCheckWithCacheSnap (ctx : WorkerCtx) (snap : WorkerCache)
   let argSpec? : Name → Option DeclArgSpec :=
     if useArgSpecs then snap.argSpec.get? else fun _ => none
   let isNonRecRec := isEnvNonRecursiveRecApp ctx.env
-  checkCostedExprAux lookupTypeDef? lookupInductInfo? lookupCtorArity? typeReturnsCostedFn
+  (checkCostedExprAuditAux lookupTypeDef? lookupInductInfo? lookupCtorArity? typeReturnsCostedFn
     functorSafeFn lookupOpHelper? argSpec?
     isRecElim isAllowedExt isNonRecRec recMotiveIdxs bucket name 2048 inCosted inCosted false false
-    false false [] 0 val
+    false false [] 0 {} val).map normalizeCostedExprAudit
+
+private def sortNamesDet (xs : List Name) : Array Name :=
+  (xs.toArray).qsort fun a b => formatName a < formatName b
+
+private def toCostedDeclAudit? (mod : Name) (bucket : ExecPackageBucket) (name : Name)
+    (returnsCosted : Bool) (audit : CostedExprAudit) : Option CostedDeclAudit :=
+  if returnsCosted || !audit.opHelpers.isEmpty || audit.counts.totalSites > 0 then
+    some {
+      mod, bucket, declName := name, returnsCosted,
+      opHelpers := sortNamesDet audit.opHelpers,
+      ratchetedOps := sortNamesDet audit.ratchetedOps,
+      counts := audit.counts
+    }
+  else none
 
 private def auditCostedOneDeclM (ctx : WorkerCtx) (cacheRef : IO.Ref WorkerCache)
-    (bucket : ExecPackageBucket) (name : Name) (ty val : Lean.Expr) :
-    Meta.MetaM (Except String Unit) := do
+    (mod : Name) (bucket : ExecPackageBucket) (name : Name) (ty val : Lean.Expr) :
+    Meta.MetaM (Except String (Option CostedDeclAudit)) := do
   let returnsCosted ← declReturnsCostedM ctx cacheRef ty val
   if returnsCosted then
     if ← isPropDeclTypeM cacheRef ty then
-      return .ok ()
+      return .ok none
     buildArgSpecMapM ctx cacheRef val
     let seenRef ← IO.mkRef ({} : Std.HashSet Lean.Expr)
     preWarmExprAuxM ctx cacheRef seenRef true 2048 val
     let snap ← cacheRef.get
-    return runCheckWithCacheSnap ctx snap true true bucket name val
+    return (runCheckWithCacheSnap ctx snap true true bucket name val).map
+      (toCostedDeclAudit? mod bucket name true)
   else
     let seenRef ← IO.mkRef ({} : Std.HashSet Lean.Expr)
     preWarmExprAuxM ctx cacheRef seenRef false 2048 val
     let snap ← cacheRef.get
     match runCheckWithCacheSnap ctx snap false false bucket name val with
-    | .ok () => return .ok ()
+    | .ok audit => return .ok (toCostedDeclAudit? mod bucket name false audit)
     | .error _ =>
       if ← isPropDeclTypeM cacheRef ty then
-        return .ok ()
+        return .ok none
       buildArgSpecMapM ctx cacheRef val
       let snap2 ← cacheRef.get
-      return runCheckWithCacheSnap ctx snap2 true false bucket name val
+      return (runCheckWithCacheSnap ctx snap2 true false bucket name val).map
+        (toCostedDeclAudit? mod bucket name false)
 
 private def auditCostedOneModuleM (ctx : WorkerCtx) (cacheRef : IO.Ref WorkerCache)
-    (mod : Name) (bucket : ExecPackageBucket) : Meta.MetaM (Except String Nat) := do
-  if AcornArtifacts.nameEq mod `AcornContracts.Cost then return .ok 0
+    (mod : Name) (bucket : ExecPackageBucket) :
+    Meta.MetaM (Except String (Nat × Array CostedDeclAudit)) := do
+  if AcornArtifacts.nameEq mod `AcornContracts.Cost then return .ok (0, #[])
   let some modIdx := ctx.env.getModuleIdx? mod
     | return .error s!"runtime resource: missing module index for {mod}"
   let some mdata := ctx.env.header.moduleData[modIdx.toNat]?
     | return .error s!"runtime resource: missing module data for {mod}"
   let mut auditedDecls := 0
+  let mut costedDecls : Array CostedDeclAudit := #[]
   let mut errs : Array String := #[]
   for info in mdata.constants do
     match info with
     | .defnInfo dinfo =>
       auditedDecls := auditedDecls + 1
-      match ← auditCostedOneDeclM ctx cacheRef bucket dinfo.name dinfo.type dinfo.value with
-      | .ok () => pure ()
+      match ← auditCostedOneDeclM ctx cacheRef mod bucket dinfo.name dinfo.type dinfo.value with
+      | .ok (some entry) => costedDecls := costedDecls.push entry
+      | .ok none => pure ()
       | .error err => errs := errs.push s!"[{bucket.label}/{mod}] {err}"
     | .opaqueInfo oinfo =>
       auditedDecls := auditedDecls + 1
-      match ← auditCostedOneDeclM ctx cacheRef bucket oinfo.name oinfo.type oinfo.value with
-      | .ok () => pure ()
+      match ← auditCostedOneDeclM ctx cacheRef mod bucket oinfo.name oinfo.type oinfo.value with
+      | .ok (some entry) => costedDecls := costedDecls.push entry
+      | .ok none => pure ()
       | .error err => errs := errs.push s!"[{bucket.label}/{mod}] {err}"
     | _ => continue
   unless errs.isEmpty do
     return .error (String.intercalate "\n" errs.toList)
-  return .ok auditedDecls
+  return .ok (auditedDecls, costedDecls)
+
+@[expose] public def fillCostedAuditSlots (expectedCount : Nat)
+    (slots : Array (Option (Nat × Array CostedDeclAudit))) :
+    List (Nat × Nat × Array CostedDeclAudit) →
+    Except String (Array (Option (Nat × Array CostedDeclAudit)))
+  | [] => .ok slots
+  | (idx, n, entries) :: rest =>
+    if h : idx < slots.size then
+      if slots[idx].isSome then
+        .error ("costed closed-subset audit: duplicate parallel module audit slot " ++
+          toString idx)
+      else
+        fillCostedAuditSlots expectedCount (slots.set idx (some (n, entries)) h) rest
+    else
+      .error ("costed closed-subset audit: out-of-bounds parallel module audit slot " ++
+        toString idx ++ " (expected < " ++ toString expectedCount ++ ")")
+
+@[expose] public def collectCostedAuditSlots (slotIdx total : Nat)
+    (acc : Array CostedDeclAudit) :
+    List (Option (Nat × Array CostedDeclAudit)) → Except String CostedAuditReport
+  | [] => .ok { totalAuditedDecls := total, costedDecls := acc }
+  | some (n, entries) :: rest =>
+    collectCostedAuditSlots (slotIdx + 1) (total + n) (acc ++ entries) rest
+  | none :: _ =>
+    .error ("costed closed-subset audit: missing parallel module audit slot " ++
+      toString slotIdx)
+
+@[expose] public def assembleCostedAuditPieces (expectedCount : Nat)
+    (pieces : Array (Nat × Nat × Array CostedDeclAudit)) : Except String CostedAuditReport := do
+  let slots ← fillCostedAuditSlots expectedCount (Array.replicate expectedCount none) pieces.toList
+  collectCostedAuditSlots 0 0 #[] slots.toList
+
+private theorem fillCostedAuditSlots_rejects_oob (expectedCount : Nat) :
+    ∀ (slots : Array (Option (Nat × Array CostedDeclAudit)))
+      (pieces : List (Nat × Nat × Array CostedDeclAudit))
+      (idx n : Nat) (entries : Array CostedDeclAudit),
+    (idx, n, entries) ∈ pieces →
+    slots.size ≤ idx →
+    (fillCostedAuditSlots expectedCount slots pieces).isOk = false
+  | _, [], _, _, _, hMem, _ => by cases hMem
+  | slots, (i, m, es) :: rest, idx, n, entries, hMem, hGe => by
+    unfold fillCostedAuditSlots
+    cases hMem with
+    | head =>
+      have hNotLt : ¬ i < slots.size := Nat.not_lt.mpr hGe
+      simp [hNotLt, Except.isOk, Except.toBool]
+    | tail _ hTail =>
+      split
+      · next hLt =>
+        split
+        · rfl
+        · have hGe' : (slots.set i (some (m, es)) hLt).size ≤ idx := by
+            simpa [Array.size_set] using hGe
+          exact fillCostedAuditSlots_rejects_oob expectedCount _ rest idx n entries hTail hGe'
+      · rfl
+
+private theorem fillCostedAuditSlots_rejects_already_some (expectedCount : Nat) :
+    ∀ (slots : Array (Option (Nat × Array CostedDeclAudit)))
+      (pieces : List (Nat × Nat × Array CostedDeclAudit))
+      (idx n : Nat) (entries : Array CostedDeclAudit)
+      (hLt : idx < slots.size),
+    slots[idx].isSome = true →
+    (idx, n, entries) ∈ pieces →
+    (fillCostedAuditSlots expectedCount slots pieces).isOk = false
+  | _, [], _, _, _, _, _, hMem => by cases hMem
+  | slots, (i, m, es) :: rest, idx, n, entries, hLt, hSome, hMem => by
+    unfold fillCostedAuditSlots
+    cases hMem with
+    | head =>
+      simp [hLt, hSome, Except.isOk, Except.toBool]
+    | tail _ hTail =>
+      split
+      · next hLtI =>
+        split
+        · rfl
+        · have hLt' : idx < (slots.set i (some (m, es)) hLtI).size := by
+            simpa [Array.size_set] using hLt
+          have hSome' : (slots.set i (some (m, es)) hLtI)[idx].isSome = true := by
+            by_cases hEq : i = idx
+            · subst hEq; simp
+            · rw [Array.getElem_set_ne (h := hEq)]
+              exact hSome
+          exact fillCostedAuditSlots_rejects_already_some expectedCount _ rest
+            idx n entries hLt' hSome' hTail
+      · rfl
+
+private theorem fillCostedAuditSlots_rejects_dup (expectedCount : Nat) :
+    ∀ (slots : Array (Option (Nat × Array CostedDeclAudit)))
+      (pieces : List (Nat × Nat × Array CostedDeclAudit)),
+    ¬ (pieces.map Prod.fst).Nodup →
+    (fillCostedAuditSlots expectedCount slots pieces).isOk = false
+  | _, [], hNotNodup => False.elim (hNotNodup List.nodup_nil)
+  | slots, (idx, n, entries) :: rest, hNotNodup => by
+    rw [List.map_cons, List.nodup_cons] at hNotNodup
+    unfold fillCostedAuditSlots
+    split
+    · next hLt =>
+      split
+      · rfl
+      · by_cases hIn : idx ∈ rest.map Prod.fst
+        · rcases List.mem_map.mp hIn with ⟨⟨idx', n', entries'⟩, hMem, hEq⟩
+          dsimp at hEq
+          subst hEq
+          have hLt' : idx' < (slots.set idx' (some (n, entries)) hLt).size := by
+            simpa [Array.size_set] using hLt
+          exact fillCostedAuditSlots_rejects_already_some expectedCount _ rest
+            idx' n' entries' hLt' (by simp) hMem
+        · have hRestNotNodup : ¬ (rest.map Prod.fst).Nodup := fun hR =>
+            hNotNodup ⟨hIn, hR⟩
+          exact fillCostedAuditSlots_rejects_dup expectedCount _ rest hRestNotNodup
+    · rfl
+
+private theorem fillCostedAuditSlots_preserves_none (expectedCount : Nat) :
+    ∀ (slots : Array (Option (Nat × Array CostedDeclAudit)))
+      (pieces : List (Nat × Nat × Array CostedDeclAudit))
+      (out : Array (Option (Nat × Array CostedDeclAudit)))
+      (i : Nat) (hLt : i < slots.size),
+    slots[i] = none →
+    i ∉ pieces.map Prod.fst →
+    fillCostedAuditSlots expectedCount slots pieces = .ok out →
+    ∃ hLtOut : i < out.size, out[i] = none
+  | slots, [], out, i, hLt, hNone, _, hOk => by
+    unfold fillCostedAuditSlots at hOk
+    cases hOk
+    exact ⟨hLt, hNone⟩
+  | slots, (idx, n, entries) :: rest, out, i, hLt, hNone, hNotMem, hOk => by
+    unfold fillCostedAuditSlots at hOk
+    split at hOk
+    · next hLtIdx =>
+      split at hOk
+      · cases hOk
+      · have hNe : idx ≠ i := fun hEq => hNotMem (by simp [hEq])
+        have hNotMemRest : i ∉ rest.map Prod.fst := fun hM => hNotMem (by simp [hM])
+        have hLt' : i < (slots.set idx (some (n, entries)) hLtIdx).size := by
+          simpa [Array.size_set] using hLt
+        have hNone' : (slots.set idx (some (n, entries)) hLtIdx)[i] = none := by
+          rw [Array.getElem_set_ne (h := hNe)]
+          exact hNone
+        exact fillCostedAuditSlots_preserves_none expectedCount _ rest out i hLt' hNone'
+          hNotMemRest hOk
+    · cases hOk
+
+private theorem collectCostedAuditSlots_rejects_none :
+    ∀ (slotIdx total : Nat) (acc : Array CostedDeclAudit)
+      (xs : List (Option (Nat × Array CostedDeclAudit))),
+    none ∈ xs →
+    (collectCostedAuditSlots slotIdx total acc xs).isOk = false
+  | _, _, _, [], hMem => by cases hMem
+  | _, _, _, none :: _, _ => rfl
+  | slotIdx, total, acc, some (n, entries) :: rest, hMem => by
+    cases hMem with
+    | tail _ hTail =>
+      exact collectCostedAuditSlots_rejects_none (slotIdx + 1) (total + n)
+        (acc ++ entries) rest hTail
+
+public theorem assembleCostedAuditPieces_rejects_oob (expectedCount : Nat)
+    (pieces : Array (Nat × Nat × Array CostedDeclAudit))
+    (idx n : Nat) (entries : Array CostedDeclAudit)
+    (hMem : (idx, n, entries) ∈ pieces.toList)
+    (hGe : expectedCount ≤ idx) :
+    (assembleCostedAuditPieces expectedCount pieces).isOk = false := by
+  unfold assembleCostedAuditPieces
+  simp only [bind, Except.bind]
+  have hFail :
+      (fillCostedAuditSlots expectedCount (Array.replicate expectedCount none) pieces.toList).isOk =
+        false :=
+    fillCostedAuditSlots_rejects_oob expectedCount (Array.replicate expectedCount none)
+      pieces.toList idx n entries hMem (by simpa [Array.size_replicate] using hGe)
+  cases hFill : fillCostedAuditSlots expectedCount (Array.replicate expectedCount none)
+      pieces.toList with
+  | error e => rfl
+  | ok slots => rw [hFill] at hFail; cases hFail
+
+public theorem assembleCostedAuditPieces_rejects_duplicate (expectedCount : Nat)
+    (pieces : Array (Nat × Nat × Array CostedDeclAudit))
+    (hDup : ¬ (pieces.toList.map Prod.fst).Nodup) :
+    (assembleCostedAuditPieces expectedCount pieces).isOk = false := by
+  unfold assembleCostedAuditPieces
+  simp only [bind, Except.bind]
+  have hFail :
+      (fillCostedAuditSlots expectedCount (Array.replicate expectedCount none) pieces.toList).isOk =
+        false :=
+    fillCostedAuditSlots_rejects_dup expectedCount (Array.replicate expectedCount none)
+      pieces.toList hDup
+  cases hFill : fillCostedAuditSlots expectedCount (Array.replicate expectedCount none)
+      pieces.toList with
+  | error e => rfl
+  | ok slots => rw [hFill] at hFail; cases hFail
+
+public theorem assembleCostedAuditPieces_rejects_missing (expectedCount : Nat)
+    (pieces : Array (Nat × Nat × Array CostedDeclAudit))
+    (i : Nat) (hLt : i < expectedCount)
+    (hMissing : i ∉ pieces.toList.map Prod.fst) :
+    (assembleCostedAuditPieces expectedCount pieces).isOk = false := by
+  unfold assembleCostedAuditPieces
+  simp only [bind, Except.bind]
+  cases hFill : fillCostedAuditSlots expectedCount (Array.replicate expectedCount none)
+      pieces.toList with
+  | error e => rfl
+  | ok slots =>
+    have hLtInit : i < (Array.replicate expectedCount (none : Option (Nat × Array CostedDeclAudit))).size := by
+      simpa [Array.size_replicate] using hLt
+    have hNoneInit : (Array.replicate expectedCount (none : Option (Nat × Array CostedDeclAudit)))[i] = none := by
+      simp
+    rcases fillCostedAuditSlots_preserves_none expectedCount _ pieces.toList slots i
+      hLtInit hNoneInit hMissing hFill with ⟨hLtOut, hNoneOut⟩
+    have hMemOut : none ∈ slots.toList := by
+      rw [← hNoneOut]
+      exact Array.getElem_mem_toList hLtOut
+    exact collectCostedAuditSlots_rejects_none 0 0 #[] slots.toList hMemOut
 
 public def auditCostedClosedSubset (env : Environment)
-    (loadedModuleBuckets : Array (Name × ExecPackageBucket)) : IO Nat := do
+    (loadedModuleBuckets : Array (Name × ExecPackageBucket)) : IO CostedAuditReport := do
   let executingMods : NameSet :=
     loadedModuleBuckets.foldl (fun acc (m, _) => acc.insert m) {}
   let execModIdxMask : Array Bool :=
@@ -1573,29 +1821,33 @@ public def auditCostedClosedSubset (env : Environment)
         match AcornModuleInventory.rootModuleTier? mod with
         | some tier => tier.isExecuting
         | none => false)
-  let ctx : WorkerCtx := { env, execModIdxMask }
-  let runWorker (indices : Array Nat) : IO (Nat × Array (Nat × String)) := do
+  let importedCSimp := collectImportedCSimpTargets env
+  IO.ofExcept (checkCSimpDetectionSelfCheck env importedCSimp)
+  let ctx : WorkerCtx := { env, execModIdxMask, importedCSimp }
+  let runWorker (indices : Array Nat) :
+      IO (Array (Nat × Nat × Array CostedDeclAudit) × Array (Nat × String)) := do
     let cacheRef ← IO.mkRef ({} : WorkerCache)
-    let act : Meta.MetaM (Nat × Array (Nat × String)) := do
-      let mut sum := 0
+    let act : Meta.MetaM (Array (Nat × Nat × Array CostedDeclAudit) × Array (Nat × String)) := do
+      let mut pieces : Array (Nat × Nat × Array CostedDeclAudit) := #[]
       let mut errs : Array (Nat × String) := #[]
       for idx in indices do
         if h : idx < loadedModuleBuckets.size then
           let (mod, bucket) := loadedModuleBuckets[idx]
           match ← auditCostedOneModuleM ctx cacheRef mod bucket with
-          | .ok n => sum := sum + n
+          | .ok (n, entries) => pieces := pieces.push (idx, n, entries)
           | .error msg => errs := errs.push (idx, msg)
           modify fun (s : Meta.State) => { s with cache := {} }
-      return (sum, errs)
+      return (pieces, errs)
     let (res, _) ← (Meta.MetaM.run' act).toIO { fileName := "", fileMap := default } { env }
     return res
   if loadedModuleBuckets.size ≤ 1 then
-    let (total, errs) ← runWorker (Array.range loadedModuleBuckets.size)
+    let (pieces, errs) ← runWorker (Array.range loadedModuleBuckets.size)
     unless errs.isEmpty do
       throw (IO.userError (String.intercalate "\n" (errs.toList.map Prod.snd)))
-    return total
+    return ← IO.ofExcept (assembleCostedAuditPieces loadedModuleBuckets.size pieces)
   let workers := min 8 loadedModuleBuckets.size
-  let mut tasks : Array (Task (Except IO.Error (Nat × Array (Nat × String)))) := #[]
+  let mut tasks : Array (Task (Except IO.Error
+      (Array (Nat × Nat × Array CostedDeclAudit) × Array (Nat × String)))) := #[]
   for w in [:workers] do
     let mut workerIndices : Array Nat := #[]
     let mut i := w
@@ -1603,20 +1855,20 @@ public def auditCostedClosedSubset (env : Environment)
       workerIndices := workerIndices.push i
       i := i + workers
     tasks := tasks.push <| ← IO.asTask (runWorker workerIndices)
-  let mut total := 0
+  let mut allPieces : Array (Nat × Nat × Array CostedDeclAudit) := #[]
   let mut allErrs : Array (Nat × String) := #[]
   for task in tasks do
     match task.get with
     | .error err =>
       allErrs := allErrs.push (loadedModuleBuckets.size, toString err)
-    | .ok (n, errs) =>
-      total := total + n
+    | .ok (pieces, errs) =>
+      allPieces := allPieces ++ pieces
       allErrs := allErrs ++ errs
   unless allErrs.isEmpty do
     let sorted := allErrs.qsort (fun a b => a.1 < b.1)
     let msgs := (sorted.toList.take 40).map Prod.snd
     throw (IO.userError (String.intercalate "\n" msgs))
-  return total
+  IO.ofExcept (assembleCostedAuditPieces loadedModuleBuckets.size allPieces)
 
 
 end AcornNativeRuntimeResources

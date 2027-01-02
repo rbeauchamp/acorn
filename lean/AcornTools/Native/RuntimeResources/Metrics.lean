@@ -24,9 +24,9 @@ public structure IRMetrics where
   selfNonTailCalls : Nat := 0
   deriving BEq, DecidableEq, Repr
 
-public def IRMetrics.zero : IRMetrics := {}
+@[expose] public def IRMetrics.zero : IRMetrics := {}
 
-public def IRMetrics.seq (a b : IRMetrics) : IRMetrics where
+@[expose] public def IRMetrics.seq (a b : IRMetrics) : IRMetrics where
   irOps := a.irOps + b.irOps
   directCalls := a.directCalls + b.directCalls
   indirectCalls := a.indirectCalls + b.indirectCalls
@@ -42,7 +42,7 @@ public def IRMetrics.seq (a b : IRMetrics) : IRMetrics where
   selfTailCalls := a.selfTailCalls + b.selfTailCalls
   selfNonTailCalls := a.selfNonTailCalls + b.selfNonTailCalls
 
-public def IRMetrics.altMax (a b : IRMetrics) : IRMetrics where
+@[expose] public def IRMetrics.altMax (a b : IRMetrics) : IRMetrics where
   irOps := max a.irOps b.irOps
   directCalls := max a.directCalls b.directCalls
   indirectCalls := max a.indirectCalls b.indirectCalls
@@ -58,27 +58,27 @@ public def IRMetrics.altMax (a b : IRMetrics) : IRMetrics where
   selfTailCalls := max a.selfTailCalls b.selfTailCalls
   selfNonTailCalls := max a.selfNonTailCalls b.selfNonTailCalls
 
-public def isScalarCtor (info : CtorInfo) : Bool :=
+@[expose] public def isScalarCtor (info : CtorInfo) : Bool :=
   info.size == 0 && info.usize == 0 && info.ssize == 0
 
-public def ctorHeapBytes (info : CtorInfo) : Nat :=
+@[expose] public def ctorHeapBytes (info : CtorInfo) : Nat :=
   if isScalarCtor info then 0
   else 8 + 8 * info.size + 8 * info.usize + info.ssize
 
-public def closureHeapBytes (numFixed : Nat) : Nat :=
+@[expose] public def closureHeapBytes (numFixed : Nat) : Nat :=
   24 + 8 * numFixed
 
-public def boxHeapBytes : IRType → Nat
+@[expose] public def boxHeapBytes : IRType → Nat
   | .uint8 | .uint16 | .uint32 => 0
   | .float32 => 12
   | .uint64 | .usize | .float => 16
   | _ => 16
 
-public def boxAllocatesHeap : IRType → Bool
+@[expose] public def boxAllocatesHeap : IRType → Bool
   | .uint8 | .uint16 | .uint32 => false
   | _ => true
 
-public def exprMetrics (e : IR.Expr) : IRMetrics :=
+@[expose] public def exprMetrics (e : IR.Expr) : IRMetrics :=
   match e with
   | .ctor info _ =>
     if isScalarCtor info then { irOps := 1 }
@@ -117,7 +117,7 @@ private def formatNatDigits : Nat → Nat → List Char
 public def formatNat (n : Nat) : String :=
   String.ofList (formatNatDigits (n + 1) n)
 
-public def formatName : Name → String
+@[expose] public def formatName : Name → String
   | .anonymous => ""
   | .str .anonymous seg => seg
   | .str parent seg => formatName parent ++ "." ++ seg
@@ -212,14 +212,14 @@ public structure StaticEmitCounts where
   heapBoxAllocs : Nat := 0
   deriving BEq, DecidableEq, Repr
 
-public def StaticEmitCounts.add (a b : StaticEmitCounts) : StaticEmitCounts where
+@[expose] public def StaticEmitCounts.add (a b : StaticEmitCounts) : StaticEmitCounts where
   ctorAllocs := a.ctorAllocs + b.ctorAllocs
   reuseAllocs := a.reuseAllocs + b.reuseAllocs
   closureAllocs := a.closureAllocs + b.closureAllocs
   indirectCalls := a.indirectCalls + b.indirectCalls
   heapBoxAllocs := a.heapBoxAllocs + b.heapBoxAllocs
 
-private def exprStaticCounts : IR.Expr → StaticEmitCounts
+@[expose] public def exprStaticCounts : IR.Expr → StaticEmitCounts
   | .ctor info _ => if isScalarCtor info then {} else { ctorAllocs := 1 }
   | .reuse _ info _ _ => if isScalarCtor info then {} else { reuseAllocs := 1 }
   | .pap _ _ => { closureAllocs := 1 }
@@ -229,7 +229,7 @@ private def exprStaticCounts : IR.Expr → StaticEmitCounts
   | .isShared _ => {}
 
 mutual
-private def bodyStaticCounts : FnBody → StaticEmitCounts
+@[expose] public def bodyStaticCounts : FnBody → StaticEmitCounts
   | .vdecl _ _ e rest => StaticEmitCounts.add (exprStaticCounts e) (bodyStaticCounts rest)
   | .jdecl _ _ val rest => StaticEmitCounts.add (bodyStaticCounts val) (bodyStaticCounts rest)
   | .set _ _ _ rest | .setTag _ _ rest | .uset _ _ _ rest | .sset _ _ _ _ _ rest
@@ -237,13 +237,13 @@ private def bodyStaticCounts : FnBody → StaticEmitCounts
   | .case _ _ _ alts => altsStaticCounts alts.toList
   | .ret _ | .jmp _ _ | .unreachable => {}
 
-private def altsStaticCounts : List Alt → StaticEmitCounts
+@[expose] public def altsStaticCounts : List Alt → StaticEmitCounts
   | [] => {}
   | .ctor _ b :: rest => StaticEmitCounts.add (bodyStaticCounts b) (altsStaticCounts rest)
   | .default b :: rest => StaticEmitCounts.add (bodyStaticCounts b) (altsStaticCounts rest)
 end
 
-public def extractStaticCounts (body : FnBody) : StaticEmitCounts :=
+@[expose] public def extractStaticCounts (body : FnBody) : StaticEmitCounts :=
   bodyStaticCounts body
 
 mutual

@@ -22,6 +22,21 @@ def matchesLogicalName (c target : Name) : Bool :=
 def isCostedTypeName (c : Name) : Bool :=
   AcornArtifacts.nameEq c `Acorn.CostedWith || AcornArtifacts.nameEq c `Acorn.Costed
 
+def nameParent : Name → Name
+  | .str p _ => p
+  | .num p _ => p
+  | .anonymous => .anonymous
+
+def isForbiddenRuntimeBuiltinStruct (c : Name) : Bool :=
+  AcornArtifacts.nameEq c `Array ||
+  AcornArtifacts.nameEq c `ByteArray ||
+  AcornArtifacts.nameEq c `FloatArray ||
+  AcornArtifacts.nameEq c `String ||
+  AcornArtifacts.nameEq c `Task ||
+  AcornArtifacts.nameEq c `Thunk ||
+  AcornArtifacts.nameEq c `Float ||
+  AcornArtifacts.nameEq c `Float32
+
 def isCostedMkName (c : Name) : Bool :=
   matchesLogicalName c `Acorn.CostedWith.mk || matchesLogicalName c `Acorn.Costed.mk
 
