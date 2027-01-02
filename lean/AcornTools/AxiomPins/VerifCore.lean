@@ -214,6 +214,18 @@ private def pins03 : Array (Lean.Name × Array Lean.Name) := #[
     #[`propext, `Classical.choice, `Quot.sound]),
   (`AcornNativeRuntimeResources.buildEnvCostedIRLookup_verifiedCtorIdxImpl_of_spec_lhs,
     #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornNativeRuntimeResources.buildEnvCostedIRLookup_verifiedCtorIdxImplExact_eq,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornNativeRuntimeResources.buildEnvCostedIRLookup_parentKernelAux_rejects_custom_parent,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornNativeRuntimeResources.buildEnvCostedIRLookup_parentKernelAux_rejects_extern_parent,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornNativeRuntimeResources.extractOpFnAux_rejects_verifiedCtorIdxImpl,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornNativeRuntimeResources.resolveExactCtorIdxRedirect_eq_none_of_nonExact,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornNativeRuntimeResources.verifyCostedDeclIR_never_redirects_nonExact_ctorIdx,
+    #[`propext, `Classical.choice, `Quot.sound]),
   (`AcornNativeRuntimeResources.stripNonKernelCompilerSuffixes_stops_at_kernel,
     #[`propext, `Classical.choice, `Quot.sound]),
   (`AcornNativeRuntimeResources.stripNonKernelCompilerSuffixes_suffix_of_kernel,
@@ -303,6 +315,8 @@ private def pins03 : Array (Lean.Name × Array Lean.Name) := #[
   (`AcornNativeRuntimeResources.selfCheck_costedIR_prefix_and_spec_grammar_closures,
     #[`propext, `Classical.choice, `Quot.sound]),
   (`AcornNativeRuntimeResources.selfCheck_costedIR_target_variant_coverage_closures,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornNativeRuntimeResources.selfCheck_costedIR_ctorIdx_polarity_closures,
     #[`propext, `Classical.choice, `Quot.sound])
 ]
 

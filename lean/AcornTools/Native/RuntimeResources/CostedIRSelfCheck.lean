@@ -55,6 +55,8 @@ open Lean Lean.IR
   verifiedCtorIdxImpl? := fun fn =>
     (irNameAttrCandidates fn).findSome? fun cand =>
       (ctorIdxImpls.find? fun (k, _) => AcornArtifacts.nameEq k cand).map Prod.snd
+  verifiedCtorIdxImplExact? := fun fn =>
+    (ctorIdxImpls.find? fun (k, _) => AcornArtifacts.nameEq k fn).map Prod.snd
   isCostedCombinator := fun fn => costedCombinators.any (AcornArtifacts.nameEq · fn)
   declOwnerMod? := fun fn =>
     (modDecls.find? fun (_, ds) => ds.toList.any fun d => AcornArtifacts.nameEq (irDeclName d) fn).map Prod.fst
@@ -1542,6 +1544,77 @@ public theorem selfCheck_costedIR_target_variant_coverage_closures :
     isCompiledVariantOfWith lu.isKernelConst `Acorn.Or3.stepDepth r6 = true ∧
     (verifyCostedDeclIR lu (mkStep `Acorn.Or3.stepDepthGood) opHelperBudgetFor 64
       auditedWithDepth).isOk = true := by
+  decide
+
+public theorem selfCheck_costedIR_ctorIdx_polarity_closures :
+    let indCtorIdx : Name := `Acorn.Or3.MyInd.ctorIdx
+    let indCtorIdxImpl : Name := `Acorn.Or3.MyInd.ctorIdx._impl
+    let spoofCyclic : Name :=
+      nameOfSegs [.str "Acorn", .str "Or3", .str "MyInd", .str "ctorIdx", .str "_at_",
+        .str "Evil", .str "ctorIdx"]
+    let spoofLinear : Name :=
+      nameOfSegs [.str "Acorn", .str "Or3", .str "MyInd", .str "ctorIdx", .str "_redArg",
+        .str "_at_", .str "EvilLin", .str "ctorIdx"]
+    let spoofInlined : Name :=
+      nameOfSegs [.str "Acorn", .str "Or3", .str "MyInd", .str "ctorIdx", .str "_at_",
+        .str "EvilInline", .str "ctorIdx"]
+    let otherCtorIdx : Name := `Acorn.Or3.Other.ctorIdx
+    let dImpl := mkFDecl indCtorIdxImpl mkConstRetBody
+    let dSpoofCyclic := mkFDecl spoofCyclic
+      (.vdecl (mkVar 1) .object (.fap spoofCyclic #[.var (mkVar 0)]) (.ret (.var (mkVar 1))))
+    let dSpoofLinear := mkFDecl spoofLinear
+      (.vdecl (mkVar 1) .object (.fap `Array.toList #[.var (mkVar 0)]) (.ret (.var (mkVar 1))))
+    let dOtherCyclic := mkFDecl otherCtorIdx
+      (.vdecl (mkVar 1) .object (.fap otherCtorIdx #[.var (mkVar 0)]) (.ret (.var (mkVar 1))))
+    let dCostedClean := mkFDecl `Acorn.Or3.stepClean mkConstRetBody
+    let decls := [
+      (indCtorIdxImpl, dImpl),
+      (spoofCyclic, dSpoofCyclic),
+      (spoofLinear, dSpoofLinear),
+      (otherCtorIdx, dOtherCyclic),
+      (`Acorn.Or3.stepClean, dCostedClean)
+    ]
+    let intra := decls.map Prod.fst ++ [spoofInlined]
+    let modDecls := [(`Acorn.Or3, #[dImpl, dSpoofCyclic, dSpoofLinear, dOtherCyclic, dCostedClean])]
+    let lu := mkLookup decls intra modDecls
+      (fun n _ => .ok (.fnVerified (formatName n)))
+      [] [] [] [] [(indCtorIdx, indCtorIdxImpl)]
+    let luMismatch : CostedIRLookup := {
+      lu with
+      verifiedCtorIdxImplExact? := fun fn =>
+        if AcornArtifacts.nameEq fn otherCtorIdx then some indCtorIdxImpl else none
+    }
+    let mkNonCosted (h : Name) : CostedDeclAudit := {
+      mod := `Acorn.Or3, bucket := .primitivesExec, declName := `Acorn.Or3.helperWrap,
+      returnsCosted := false, opHelpers := #[h]
+    }
+    let mkCosted (h : Name) : CostedDeclAudit := {
+      mod := `Acorn.Or3, bucket := .primitivesExec, declName := `Acorn.Or3.stepClean,
+      returnsCosted := true, opHelpers := #[h]
+    }
+    let optNameEq (o : Option Name) (expected : Name) : Bool :=
+      match o with
+      | some n => AcornArtifacts.nameEq n expected
+      | none => false
+    optNameEq (lu.verifiedCtorIdxImpl? spoofCyclic) indCtorIdxImpl = true ∧
+    (lu.verifiedCtorIdxImplExact? spoofCyclic).isNone = true ∧
+    (resolveExactCtorIdxRedirect? lu spoofCyclic).isNone = true ∧
+    optNameEq (lu.verifiedCtorIdxImpl? spoofLinear) indCtorIdxImpl = true ∧
+    (lu.verifiedCtorIdxImplExact? spoofLinear).isNone = true ∧
+    (resolveExactCtorIdxRedirect? lu spoofLinear).isNone = true ∧
+    optNameEq (lu.verifiedCtorIdxImpl? spoofInlined) indCtorIdxImpl = true ∧
+    (lu.verifiedCtorIdxImplExact? spoofInlined).isNone = true ∧
+    (resolveExactCtorIdxRedirect? lu spoofInlined).isNone = true ∧
+    (verifyCostedDeclIR lu (mkNonCosted spoofCyclic)).isOk = false ∧
+    (verifyCostedDeclIR lu (mkNonCosted spoofLinear)).isOk = false ∧
+    (verifyCostedDeclIR lu (mkNonCosted spoofInlined)).isOk = false ∧
+    (verifyCostedDeclIR lu (mkCosted spoofInlined)).isOk = false ∧
+    (verifyCostedDeclIR lu (mkCosted spoofCyclic)).isOk = false ∧
+    (resolveExactCtorIdxRedirect? luMismatch otherCtorIdx).isNone = true ∧
+    (verifyCostedDeclIR luMismatch (mkNonCosted otherCtorIdx)).isOk = false ∧
+    optNameEq (resolveExactCtorIdxRedirect? lu indCtorIdx) indCtorIdxImpl = true ∧
+    (verifyCostedDeclIR lu (mkNonCosted indCtorIdx)).isOk = true ∧
+    (verifyCostedDeclIR lu (mkCosted indCtorIdx)).isOk = true := by
   decide
 
 end AcornNativeRuntimeResources

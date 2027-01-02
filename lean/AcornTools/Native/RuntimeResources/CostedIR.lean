@@ -454,12 +454,6 @@ public inductive CVerifyStatus where
   mkPrivateNameOf ["Init", "Data", "List", "Impl"] ["List", "flatMapTR", "go"]
 ]
 
-@[expose] public def isAllowedCostedCombinatorSpecLhsIR (c : Name) : Bool :=
-  let base := stripCompilerSuffixesAux 8 c
-  isAllowedCostedCombinatorInlinedIR c ||
-    allowedCostedCombinatorSpecLhsIRNames.any (AcornArtifacts.nameEq c ·) ||
-    allowedCostedCombinatorSpecLhsIRNames.any (AcornArtifacts.nameEq base ·)
-
 @[expose] public def legacyCostedDeclExternalIRRatchet : List (Name × Name) := [
   (`Acorn.CompactTrunk.drawWeightsCosted, `Array.mk),
   (`Acorn.Features.projectionValueCosted, `Array.mk),
@@ -540,6 +534,7 @@ public structure CostedIRLookup where
   isParentKernelAux : Name → Bool := fun _ => false
   hasForbiddenCustomLowering : Name → Bool := fun _ => false
   verifiedCtorIdxImpl? : Name → Option Name := fun _ => none
+  verifiedCtorIdxImplExact? : Name → Option Name := fun _ => none
   isCostedCombinator : Name → Bool := fun _ => false
   declOwnerMod? : Name → Option Name := fun _ => none
   isKernelConst : Name → Bool := fun _ => false
@@ -1014,6 +1009,88 @@ end
       verifyCostedModVariants lu mod declName allowDeclLin isAudited verifyIntra rest
         verified count st
 
+@[expose] public def resolveExactCtorIdxRedirect? (lu : CostedIRLookup) (helper : Name) :
+    Option Name :=
+  match helper with
+  | .str _ "ctorIdx" =>
+    match lu.verifiedCtorIdxImplExact? helper with
+    | some implName =>
+      if AcornArtifacts.nameEq implName (.str helper "_impl") then some implName
+      else none
+    | none => none
+  | _ => none
+
+@[expose] public def verifyCostedImplTargets (lu : CostedIRLookup) (declName : Name)
+    (budget : CodecBudgetSpec) (fnFuel : Nat) :
+    List Name → OpMemo → IRMetrics → Except String (OpMemo × IRMetrics)
+  | [], memo, maxM => .ok (memo, maxM)
+  | target :: rest, memo, maxM => do
+    match extractOpFnAux lu (fun _ => none) (fun _ _ => false) fnFuel [] memo target with
+    | .error msg => throw (formatName declName ++ " -> " ++ msg)
+    | .ok (m, memo') =>
+      checkBudget (formatName declName ++ " -> " ++ formatName target) m budget
+      verifyCostedImplTargets lu declName budget fnFuel rest memo' (IRMetrics.altMax maxM m)
+
+@[expose] public def verifyCostedHelperTargets (lu : CostedIRLookup) (declName ratchetOwner : Name)
+    (allowSelf : Name → Option Nat) (allowLin : Name → Name → Bool)
+    (budget : CodecBudgetSpec) (fnFuel : Nat) :
+    List Name → OpMemo → IRMetrics → Bool → Bool →
+    Except String (OpMemo × IRMetrics × Bool × Bool)
+  | [], memo, maxM, usedSelf, usedLin => .ok (memo, maxM, usedSelf, usedLin)
+  | target :: rest, memo, maxM, usedSelf, usedLin => do
+    match extractOpFnAux lu allowSelf allowLin fnFuel [] memo target with
+    | .error msg => throw (formatName declName ++ " -> " ++ msg)
+    | .ok (m, memo') =>
+      checkBudget (formatName declName ++ " -> " ++ formatName target) m budget
+      let nextSelf := usedSelf || m.selfTailCalls > 0
+      let nextLin := usedLin ||
+        ((isLegacyCostedDeclPrefix declName || isLegacyCostedDeclPrefix ratchetOwner) &&
+          legacyCostedIRLinearRatchet.any fun (d, f, _) =>
+            (AcornArtifacts.nameEq declName d || AcornArtifacts.nameEq ratchetOwner d) &&
+              AcornArtifacts.nameEq target f)
+      verifyCostedHelperTargets lu declName ratchetOwner allowSelf allowLin budget fnFuel
+        rest memo' (IRMetrics.altMax maxM m) nextSelf nextLin
+
+@[expose] public def verifyCostedOpHelpers (lu : CostedIRLookup) (declName ratchetOwner : Name)
+    (allowSelf : Name → Option Nat) (allowLin : Name → Name → Bool)
+    (budget : CodecBudgetSpec) (fnFuel : Nat) :
+    List Name → OpMemo → IRMetrics → Nat → Nat → Nat →
+    Except String (OpMemo × IRMetrics × Nat × Nat × Nat)
+  | [], memo, maxM, opCount, selfEdges, linEdges =>
+    .ok (memo, maxM, opCount, selfEdges, linEdges)
+  | helper :: rest, memo, maxM, opCount, selfEdges, linEdges => do
+    match resolveExactCtorIdxRedirect? lu helper with
+    | some implName =>
+      let implTargets := resolvePrimaryIRNames lu implName
+      if implTargets.isEmpty then
+        verifyCostedOpHelpers lu declName ratchetOwner allowSelf allowLin budget fnFuel rest
+          memo (IRMetrics.altMax maxM { irOps := 1 }) (opCount + 1) selfEdges linEdges
+      else
+        let (memo', maxM') ← verifyCostedImplTargets lu declName budget fnFuel implTargets
+          memo maxM
+        verifyCostedOpHelpers lu declName ratchetOwner allowSelf allowLin budget fnFuel rest
+          memo' maxM' (opCount + 1) selfEdges linEdges
+    | none =>
+      let helperTargets := resolvePrimaryIRNames lu helper
+      if helperTargets.isEmpty then
+        if lu.isInlineCompiledPrimitive helper then
+          verifyCostedOpHelpers lu declName ratchetOwner allowSelf allowLin budget fnFuel rest
+            memo (IRMetrics.altMax maxM { irOps := 1 }) (opCount + 1) selfEdges linEdges
+        else if lu.isErasedTheoremAux helper || lu.isParentKernelAux helper then
+          verifyCostedOpHelpers lu declName ratchetOwner allowSelf allowLin budget fnFuel rest
+            memo maxM opCount selfEdges linEdges
+        else
+          throw (formatName declName ++ ": missing compiled IR declaration for op-helper " ++
+            formatName helper)
+      else
+        let (memo', maxM', usedSelf, usedLin) ←
+          verifyCostedHelperTargets lu declName ratchetOwner allowSelf allowLin budget fnFuel
+            helperTargets memo maxM false false
+        verifyCostedOpHelpers lu declName ratchetOwner allowSelf allowLin budget fnFuel rest
+          memo' maxM' (opCount + 1)
+          (if usedSelf then selfEdges + 1 else selfEdges)
+          (if usedLin then linEdges + 1 else linEdges)
+
 @[expose] public def verifyCostedDeclIR (lu : CostedIRLookup) (entry : CostedDeclAudit)
     (budgetOf : ExecPackageBucket → CodecBudgetSpec := opHelperBudgetFor)
     (fnFuel : Nat := 64)
@@ -1042,122 +1119,48 @@ end
     isLegacyCostedIRLinearRatcheted entry.declName irFn callee ||
       isLegacyCostedIRLinearRatcheted ratchetOwner irFn callee
   let budget := budgetOf entry.bucket
-  let mut maxOps := 0
-  let mut maxObjs := 0
-  let mut maxBytes := 0
-  let mut maxClos := 0
-  let mut maxInd := 0
-  let mut maxBox := 0
-  let mut variantsChecked := 0
-  let mut declChecked := 0
-  let mut memo : OpMemo := []
-  if entry.returnsCosted then
-    if primaries.isEmpty && !isExecParentAux && !lu.isInlineCompiledPrimitive entry.declName then
-      throw (formatName entry.mod ++ ": missing compiled IR declaration for CostedWith decl " ++
-        formatName entry.declName)
-    let some modDecls := lu.moduleDecls entry.mod
-      | throw (formatName entry.mod ++
-          ": missing module IR declaration inventory for CostedWith decl " ++
+  let (memo0, maxM0, variantsChecked, declChecked) ←
+    if entry.returnsCosted then
+      if primaries.isEmpty && !isExecParentAux && !lu.isInlineCompiledPrimitive entry.declName then
+        throw (formatName entry.mod ++ ": missing compiled IR declaration for CostedWith decl " ++
           formatName entry.declName)
-    let isAudited :=
-      isAuditedCostedTarget lu auditedCosted entry ratchetOwner allowCombinatorInline
-    let verifyIntra (st : OpMemo × IRMetrics) (callee : Name) :
-        Except String (OpMemo × IRMetrics) := do
-      let (curMemo, curMax) := st
-      match extractOpFnAux lu allowSelf allowLin fnFuel [] curMemo callee with
-      | .error msg =>
-        throw (formatName entry.declName ++ " -> " ++ msg)
-      | .ok (m, memo') =>
-        checkBudget (formatName entry.declName ++ " -> " ++ formatName callee) m budget
-        return (memo', IRMetrics.altMax curMax m)
-    let (verifiedNames, count1, st1) ← verifyCostedPrimaries lu entry.mod allowDeclLin
-      isAudited verifyIntra primaries [] 0 (memo, IRMetrics.zero)
-    let (_, count2, (memo', declMax')) ← verifyCostedModVariants lu entry.mod entry.declName
-      allowDeclLin isAudited verifyIntra modDecls.toList verifiedNames count1 st1
-    memo := memo'
-    variantsChecked := count2
-    maxOps := max maxOps declMax'.irOps
-    maxObjs := max maxObjs declMax'.heapObjects
-    maxBytes := max maxBytes declMax'.heapBytes
-    maxClos := max maxClos declMax'.closureAllocs
-    maxInd := max maxInd declMax'.indirectCalls
-    maxBox := max maxBox declMax'.boxAllocs
-    declChecked := if isExecParentAux then 0 else 1
-  let mut opHelpersVerified := 0
-  let mut ratchetedSelfTailEdges := 0
-  let mut ratchetedLinearEdges := 0
-  for helper in entry.opHelpers do
-    if let some implName :=
-        (match helper with
-         | .str _ "ctorIdx" => lu.verifiedCtorIdxImpl? helper
-         | _ => none) then
-      let implTargets := resolvePrimaryIRNames lu implName
-      if implTargets.isEmpty then
-        maxOps := max maxOps 1
-        opHelpersVerified := opHelpersVerified + 1
-      else
-        for target in implTargets do
-          match extractOpFnAux lu (fun _ => none) (fun _ _ => false) fnFuel [] memo target with
-          | .error msg =>
-            throw (formatName entry.declName ++ " -> " ++ msg)
-          | .ok (m, memo') =>
-            memo := memo'
-            checkBudget (formatName entry.declName ++ " -> " ++ formatName target) m budget
-            maxOps := max maxOps m.irOps
-            maxObjs := max maxObjs m.heapObjects
-            maxBytes := max maxBytes m.heapBytes
-            maxClos := max maxClos m.closureAllocs
-            maxInd := max maxInd m.indirectCalls
-            maxBox := max maxBox m.boxAllocs
-        opHelpersVerified := opHelpersVerified + 1
+      let some modDecls := lu.moduleDecls entry.mod
+        | throw (formatName entry.mod ++
+            ": missing module IR declaration inventory for CostedWith decl " ++
+            formatName entry.declName)
+      let isAudited :=
+        isAuditedCostedTarget lu auditedCosted entry ratchetOwner allowCombinatorInline
+      let verifyIntra (st : OpMemo × IRMetrics) (callee : Name) :
+          Except String (OpMemo × IRMetrics) := do
+        let (curMemo, curMax) := st
+        match extractOpFnAux lu allowSelf allowLin fnFuel [] curMemo callee with
+        | .error msg =>
+          throw (formatName entry.declName ++ " -> " ++ msg)
+        | .ok (m, memo') =>
+          checkBudget (formatName entry.declName ++ " -> " ++ formatName callee) m budget
+          return (memo', IRMetrics.altMax curMax m)
+      let (verifiedNames, count1, st1) ← verifyCostedPrimaries lu entry.mod allowDeclLin
+        isAudited verifyIntra primaries [] 0 ([], IRMetrics.zero)
+      let (_, count2, (memo', declMax')) ← verifyCostedModVariants lu entry.mod entry.declName
+        allowDeclLin isAudited verifyIntra modDecls.toList verifiedNames count1 st1
+      pure (memo', declMax', count2, if isExecParentAux then 0 else 1)
     else
-      let helperTargets := resolvePrimaryIRNames lu helper
-      if helperTargets.isEmpty then
-        if lu.isInlineCompiledPrimitive helper then
-          maxOps := max maxOps 1
-          opHelpersVerified := opHelpersVerified + 1
-        else if lu.isErasedTheoremAux helper || lu.isParentKernelAux helper then
-          pure ()
-        else
-          throw (formatName entry.declName ++ ": missing compiled IR declaration for op-helper " ++
-            formatName helper)
-      else
-        let mut helperUsedSelfTail := false
-        let mut helperUsedLinear := false
-        for target in helperTargets do
-          match extractOpFnAux lu allowSelf allowLin fnFuel [] memo target with
-          | .error msg =>
-            throw (formatName entry.declName ++ " -> " ++ msg)
-          | .ok (m, memo') =>
-            memo := memo'
-            checkBudget (formatName entry.declName ++ " -> " ++ formatName target) m budget
-            if m.selfTailCalls > 0 then helperUsedSelfTail := true
-            if (isLegacyCostedDeclPrefix entry.declName || isLegacyCostedDeclPrefix ratchetOwner) &&
-                legacyCostedIRLinearRatchet.any (fun (d, f, _) =>
-                  (AcornArtifacts.nameEq entry.declName d || AcornArtifacts.nameEq ratchetOwner d) &&
-                    AcornArtifacts.nameEq target f) then
-              helperUsedLinear := true
-            maxOps := max maxOps m.irOps
-            maxObjs := max maxObjs m.heapObjects
-            maxBytes := max maxBytes m.heapBytes
-            maxClos := max maxClos m.closureAllocs
-            maxInd := max maxInd m.indirectCalls
-            maxBox := max maxBox m.boxAllocs
-        if helperUsedSelfTail then ratchetedSelfTailEdges := ratchetedSelfTailEdges + 1
-        if helperUsedLinear then ratchetedLinearEdges := ratchetedLinearEdges + 1
-        opHelpersVerified := opHelpersVerified + 1
+      pure ([], IRMetrics.zero, 0, 0)
+  let (_, maxM, opHelpersVerified, ratchetedSelfTailEdges, ratchetedLinearEdges) ←
+    verifyCostedOpHelpers lu entry.declName ratchetOwner allowSelf allowLin budget fnFuel
+      entry.opHelpers.toList memo0 maxM0 0 0 0
   return {
     costedDeclsVerified := declChecked
     costedVariantsVerified := variantsChecked
     opHelpersVerified := opHelpersVerified
     ratchetedSelfTailEdges := ratchetedSelfTailEdges
     ratchetedLinearEdges := ratchetedLinearEdges
-    maxOpIrOps := maxOps
-    maxOpHeapObjects := maxObjs
-    maxOpHeapBytes := maxBytes
-    maxOpClosureAllocs := maxClos
-    maxOpIndirectCalls := maxInd
-    maxOpBoxAllocs := maxBox
+    maxOpIrOps := maxM.irOps
+    maxOpHeapObjects := maxM.heapObjects
+    maxOpHeapBytes := maxM.heapBytes
+    maxOpClosureAllocs := maxM.closureAllocs
+    maxOpIndirectCalls := maxM.indirectCalls
+    maxOpBoxAllocs := maxM.boxAllocs
   }
 
 @[expose] public def verifyCostedReportIR (lu : CostedIRLookup) (report : CostedAuditReport)
@@ -2265,8 +2268,13 @@ private def isKernelFlatCtor (hasCSimp : Name → Bool) (env : Environment) (n :
   match n with
   | .str parent seg =>
     isKernelAuxSuffix seg &&
-      ((Lean.IR.findEnvDecl env parent).isSome ||
-       (Lean.IR.findEnvDecl env (.str parent "_redArg")).isSome)
+    !hasCustomCompilerLoweringNormalized hasCSimp env parent &&
+      ((match Lean.IR.findEnvDecl env parent with
+        | some (.fdecl ..) => true
+        | _ => false) ||
+       (match Lean.IR.findEnvDecl env (.str parent "_redArg") with
+        | some (.fdecl ..) => true
+        | _ => false))
   | _ => false
 
 @[expose] public def buildModDeclOwnerMapList (modLoaded : Name → Bool)
@@ -2321,6 +2329,7 @@ public def buildEnvCostedIRLookup (env : Environment) (admittedSet : NameSet)
     isParentKernelAux := fun fn => isEnvParentKernelAux hasCSimp env fn
     hasForbiddenCustomLowering := fun fn => hasForbiddenCustomLoweringNormalized hasCSimp env fn
     verifiedCtorIdxImpl? := fun fn => verifiedCtorIdxImplNormalized? hasCSimp env fn
+    verifiedCtorIdxImplExact? := fun fn => verifiedCompilerCtorIdxImpl? hasCSimp env fn
     isCostedCombinator := fun fn =>
       let base := stripNonKernelCompilerSuffixes (fun n => (env.find? n).isSome) fn
       !isCostedValName base && !isCostedMkName base &&
@@ -3865,5 +3874,278 @@ public theorem verifyCostedDeclIR_empty_primaries_still_checks_variants
       simp [hEmptyPrim, hInline, hMod, verifyCostedPrimaries, verifyCostedModVariants,
         hVar, hCustVar, bind, Except.bind, pure, Except.pure, throw, throwThe,
         MonadExceptOf.throw, Except.isOk, Except.toBool]
+
+public theorem buildEnvCostedIRLookup_verifiedCtorIdxImplExact_eq
+    (env : Environment) (admittedSet : NameSet)
+    (cIndexes : NameMap CFunctionIndex)
+    (staticConstsMap : NameMap (Std.TreeMap String StaticConstCounts compare))
+    (modDeclsMap : NameMap (Array Decl)) (fn : Name) :
+    (buildEnvCostedIRLookup env admittedSet cIndexes staticConstsMap modDeclsMap).verifiedCtorIdxImplExact?
+      fn = verifiedCompilerCtorIdxImpl? (hasCSimpReplacement env) env fn := by
+  unfold buildEnvCostedIRLookup
+  dsimp only
+  exact verifiedCompilerCtorIdxImpl_collect_eq env fn
+
+public theorem buildEnvCostedIRLookup_parentKernelAux_rejects_custom_parent
+    (env : Environment) (admittedSet : NameSet)
+    (cIndexes : NameMap CFunctionIndex)
+    (staticConstsMap : NameMap (Std.TreeMap String StaticConstCounts compare))
+    (modDeclsMap : NameMap (Array Decl)) (parent : Name) (seg : String)
+    (hCust : hasCustomCompilerLowering env parent = true) :
+    (buildEnvCostedIRLookup env admittedSet cIndexes staticConstsMap modDeclsMap).isParentKernelAux
+      (.str parent seg) = false := by
+  have hWith :
+      hasCustomCompilerLoweringWith (hasCSimpReplacementWith (collectImportedCSimpTargets env) env)
+        env parent = true := by
+    rw [hasCustomCompilerLoweringWith_collect_eq]
+    exact hCust
+  have hMemCand : parent ∈ irNameAttrCandidates parent :=
+    mem_irNameAttrCandidates_direct parent parent (mem_compilerSuffixChainAux_self 8 parent)
+  have hAny : hasCustomCompilerLoweringNormalized
+      (hasCSimpReplacementWith (collectImportedCSimpTargets env) env) env parent = true := by
+    unfold hasCustomCompilerLoweringNormalized
+    exact List.any_eq_true.mpr ⟨parent, hMemCand, hWith⟩
+  unfold buildEnvCostedIRLookup
+  dsimp only
+  simp [isEnvParentKernelAux, hAny]
+
+public theorem buildEnvCostedIRLookup_parentKernelAux_rejects_extern_parent
+    (env : Environment) (admittedSet : NameSet)
+    (cIndexes : NameMap CFunctionIndex)
+    (staticConstsMap : NameMap (Std.TreeMap String StaticConstCounts compare))
+    (modDeclsMap : NameMap (Array Decl)) (parent : Name) (seg : String)
+    (hNoFdecl : match Lean.IR.findEnvDecl env parent with | some (.fdecl ..) => false | _ => true)
+    (hNoRedFdecl : match Lean.IR.findEnvDecl env (.str parent "_redArg") with
+      | some (.fdecl ..) => false | _ => true) :
+    (buildEnvCostedIRLookup env admittedSet cIndexes staticConstsMap modDeclsMap).isParentKernelAux
+      (.str parent seg) = false := by
+  have h1 : (match Lean.IR.findEnvDecl env parent with | some (.fdecl ..) => true | _ => false) =
+      false := by
+    cases hP : Lean.IR.findEnvDecl env parent with
+    | none => rfl
+    | some d =>
+      cases d with
+      | fdecl _ _ _ _ _ => rw [hP] at hNoFdecl; cases hNoFdecl
+      | extern _ _ _ _ => rfl
+  have h2 : (match Lean.IR.findEnvDecl env (.str parent "_redArg") with
+      | some (.fdecl ..) => true | _ => false) = false := by
+    cases hR : Lean.IR.findEnvDecl env (.str parent "_redArg") with
+    | none => rfl
+    | some d =>
+      cases d with
+      | fdecl _ _ _ _ _ => rw [hR] at hNoRedFdecl; cases hNoRedFdecl
+      | extern _ _ _ _ => rfl
+  unfold buildEnvCostedIRLookup
+  dsimp only
+  simp [isEnvParentKernelAux]
+  intro _ _ _
+  exact ⟨h1, h2⟩
+
+public theorem extractOpFnAux_rejects_verifiedCtorIdxImpl
+    (lu : CostedIRLookup) (allowSelf : Name → Option Nat) (allowLin : Name → Name → Bool)
+    (fnFuel : Nat) (stack : List Name) (memo : OpMemo) (fn : Name)
+    (hCtor : (lu.verifiedCtorIdxImpl? fn).isSome = true) :
+    (extractOpFnAux lu allowSelf allowLin fnFuel stack memo fn).isOk = false := by
+  cases fnFuel with
+  | zero => rfl
+  | succ k =>
+    unfold extractOpFnAux
+    simp [hCtor, bind, Except.bind, throw, throwThe, MonadExceptOf.throw, Except.isOk, Except.toBool]
+
+public theorem resolveExactCtorIdxRedirect_eq_none_of_nonExact
+    (lu : CostedIRLookup) (helper : Name)
+    (hNoExact : ∀ impl, lu.verifiedCtorIdxImplExact? helper = some impl →
+      impl ≠ .str helper "_impl") :
+    resolveExactCtorIdxRedirect? lu helper = none := by
+  unfold resolveExactCtorIdxRedirect?
+  cases helper with
+  | anonymous => rfl
+  | num _ _ => rfl
+  | str p s =>
+    by_cases hs : s = "ctorIdx"
+    · subst hs
+      cases hEx : lu.verifiedCtorIdxImplExact? (.str p "ctorIdx") with
+      | none => rfl
+      | some impl =>
+        have hNe : impl ≠ .str (.str p "ctorIdx") "_impl" := hNoExact impl hEx
+        have hEqF : AcornArtifacts.nameEq impl (.str (.str p "ctorIdx") "_impl") = false := by
+          cases hB : AcornArtifacts.nameEq impl (.str (.str p "ctorIdx") "_impl") with
+          | false => rfl
+          | true => exact False.elim (hNe ((nameEq_iff _ _).mp hB))
+        simp [hEqF]
+    · simp [hs]
+
+private theorem verifyCostedOpHelpers_rejects_mem_nonExact_ctorIdx
+    (lu : CostedIRLookup) (declName ratchetOwner : Name)
+    (allowSelf : Name → Option Nat) (allowLin : Name → Name → Bool)
+    (budget : CodecBudgetSpec) (fnFuel : Nat) (helper : Name)
+    (hRedir : resolveExactCtorIdxRedirect? lu helper = none)
+    (hHelperFails :
+      (resolvePrimaryIRNames lu helper = [] ∧
+        lu.isInlineCompiledPrimitive helper = false ∧
+        lu.isErasedTheoremAux helper = false ∧
+        lu.isParentKernelAux helper = false) ∨
+      (lu.findIRDecl (.str helper "_redArg") = none ∧
+        (lu.findIRDecl helper).isSome = true ∧
+        ∀ memo, (extractOpFnAux lu allowSelf allowLin fnFuel [] memo helper).isOk = false)) :
+    ∀ (helpers : List Name) (memo : OpMemo) (maxM : IRMetrics) (opC selfE linE : Nat),
+      helper ∈ helpers →
+      (verifyCostedOpHelpers lu declName ratchetOwner allowSelf allowLin budget fnFuel
+        helpers memo maxM opC selfE linE).isOk = false
+  | [], _, _, _, _, _, hMem => by cases hMem
+  | h :: rest, memo, maxM, opC, selfE, linE, hMem => by
+    cases hMem with
+    | head =>
+      unfold verifyCostedOpHelpers
+      simp only [hRedir]
+      rcases hHelperFails with ⟨hEmpty, hInline, hErased, hParent⟩ | ⟨hNoRed, hBase, hExtFail⟩
+      · simp [hEmpty, hInline, hErased, hParent, throw, throwThe, MonadExceptOf.throw,
+          Except.isOk, Except.toBool]
+      · have hTargets : resolvePrimaryIRNames lu helper = [helper] := by
+          unfold resolvePrimaryIRNames
+          simp [hNoRed, hBase]
+        have hF := hExtFail memo
+        cases hEx : extractOpFnAux lu allowSelf allowLin fnFuel [] memo helper with
+        | ok _ => rw [hEx] at hF; cases hF
+        | error msg =>
+          simp [hTargets, verifyCostedHelperTargets, hEx, bind, Except.bind, throw, throwThe,
+            MonadExceptOf.throw, Except.isOk, Except.toBool]
+    | tail _ hTail =>
+      unfold verifyCostedOpHelpers
+      cases resolveExactCtorIdxRedirect? lu h with
+      | some implName =>
+        dsimp only
+        by_cases hE : (resolvePrimaryIRNames lu implName).isEmpty = true
+        · simp only [hE, ↓reduceIte]
+          exact verifyCostedOpHelpers_rejects_mem_nonExact_ctorIdx lu declName ratchetOwner
+            allowSelf allowLin budget fnFuel helper hRedir hHelperFails rest _ _ _ _ _ hTail
+        · simp only [hE, bind, Except.bind]
+          cases verifyCostedImplTargets lu declName budget fnFuel
+              (resolvePrimaryIRNames lu implName) memo maxM with
+          | error _ => rfl
+          | ok p =>
+            rcases p with ⟨memo', maxM'⟩
+            exact verifyCostedOpHelpers_rejects_mem_nonExact_ctorIdx lu declName ratchetOwner
+              allowSelf allowLin budget fnFuel helper hRedir hHelperFails rest memo' maxM'
+              _ _ _ hTail
+      | none =>
+        dsimp only
+        by_cases hE : (resolvePrimaryIRNames lu h).isEmpty = true
+        · simp only [hE, ↓reduceIte]
+          by_cases hI : lu.isInlineCompiledPrimitive h = true
+          · simp only [hI, ↓reduceIte]
+            exact verifyCostedOpHelpers_rejects_mem_nonExact_ctorIdx lu declName ratchetOwner
+              allowSelf allowLin budget fnFuel helper hRedir hHelperFails rest _ _ _ _ _ hTail
+          · simp only [hI]
+            by_cases hEP : (lu.isErasedTheoremAux h || lu.isParentKernelAux h) = true
+            · simp only [hEP, ↓reduceIte]
+              exact verifyCostedOpHelpers_rejects_mem_nonExact_ctorIdx lu declName ratchetOwner
+                allowSelf allowLin budget fnFuel helper hRedir hHelperFails rest _ _ _ _ _ hTail
+            · simp [hEP, throw, throwThe, MonadExceptOf.throw, Except.isOk, Except.toBool]
+        · simp only [hE, bind, Except.bind]
+          cases verifyCostedHelperTargets lu declName ratchetOwner allowSelf allowLin budget
+              fnFuel (resolvePrimaryIRNames lu h) memo maxM false false with
+          | error _ => rfl
+          | ok p =>
+            rcases p with ⟨memo', maxM', _, _⟩
+            exact verifyCostedOpHelpers_rejects_mem_nonExact_ctorIdx lu declName ratchetOwner
+              allowSelf allowLin budget fnFuel helper hRedir hHelperFails rest memo' maxM'
+              _ _ _ hTail
+
+public theorem verifyCostedDeclIR_never_redirects_nonExact_ctorIdx
+    (lu : CostedIRLookup) (entry : CostedDeclAudit)
+    (budgetOf : ExecPackageBucket → CodecBudgetSpec) (fnFuel : Nat)
+    (auditedCosted : Std.TreeMap Name Name nameCmp) (helper : Name)
+    (hMem : helper ∈ entry.opHelpers.toList)
+    (hNotSkip : entry.returnsCosted = true ∨ lu.isErasedTheoremAux entry.declName = false)
+    (hNoExact : ∀ impl, lu.verifiedCtorIdxImplExact? helper = some impl →
+      impl ≠ .str helper "_impl")
+    (hHelperFails :
+      (resolvePrimaryIRNames lu helper = [] ∧
+        lu.isInlineCompiledPrimitive helper = false ∧
+        lu.isErasedTheoremAux helper = false ∧
+        lu.isParentKernelAux helper = false) ∨
+      (lu.findIRDecl (.str helper "_redArg") = none ∧
+        (lu.findIRDecl helper).isSome = true ∧
+        ∀ allowS allowL memo,
+          (extractOpFnAux lu allowS allowL fnFuel [] memo helper).isOk = false)) :
+    (verifyCostedDeclIR lu entry budgetOf fnFuel auditedCosted).isOk = false := by
+  have hRedir : resolveExactCtorIdxRedirect? lu helper = none :=
+    resolveExactCtorIdxRedirect_eq_none_of_nonExact lu helper hNoExact
+  unfold verifyCostedDeclIR
+  by_cases hDecl : lu.hasForbiddenCustomLowering entry.declName = true
+  · simp [hDecl, bind, Except.bind, throw, throwThe, MonadExceptOf.throw,
+      Except.isOk, Except.toBool]
+  · have hNotErasedCond :
+        (!entry.returnsCosted && (resolvePrimaryIRNames lu entry.declName).isEmpty &&
+          lu.isErasedTheoremAux entry.declName) = false := by
+      rcases hNotSkip with hR | hE
+      · simp [hR]
+      · simp [hE]
+    simp only [hDecl, Bool.false_eq_true, ↓reduceIte, hNotErasedCond, bind, Except.bind]
+    cases checkNoForbiddenCustomLowering lu entry.declName entry.opHelpers.toList with
+    | error _ => rfl
+    | ok _ =>
+      dsimp only
+      have hFinish :
+          ∀ (ratchetOwner0 : Name) (allowS : Name → Option Nat) (allowL : Name → Name → Bool)
+            (memo0 : OpMemo) (maxM0 : IRMetrics) (variantsChecked declChecked : Nat),
+          (Except.bind
+            (verifyCostedOpHelpers lu entry.declName ratchetOwner0 allowS allowL
+              (budgetOf entry.bucket) fnFuel entry.opHelpers.toList memo0 maxM0 0 0 0)
+            fun p =>
+              Except.ok ({
+                costedDeclsVerified := declChecked
+                costedVariantsVerified := variantsChecked
+                opHelpersVerified := p.2.2.1
+                ratchetedSelfTailEdges := p.2.2.2.1
+                ratchetedLinearEdges := p.2.2.2.2
+                maxOpIrOps := p.2.1.irOps
+                maxOpHeapObjects := p.2.1.heapObjects
+                maxOpHeapBytes := p.2.1.heapBytes
+                maxOpClosureAllocs := p.2.1.closureAllocs
+                maxOpIndirectCalls := p.2.1.indirectCalls
+                maxOpBoxAllocs := p.2.1.boxAllocs
+              } : CostedIRSummary)).isOk = false := by
+        intro ratchetOwner0 allowS allowL memo0 maxM0 variantsChecked declChecked
+        have hOpErr :
+            (verifyCostedOpHelpers lu entry.declName ratchetOwner0 allowS allowL
+              (budgetOf entry.bucket) fnFuel entry.opHelpers.toList memo0 maxM0 0 0 0).isOk =
+              false := by
+          apply verifyCostedOpHelpers_rejects_mem_nonExact_ctorIdx lu entry.declName ratchetOwner0
+            allowS allowL (budgetOf entry.bucket) fnFuel helper hRedir _ entry.opHelpers.toList
+            memo0 maxM0 0 0 0 hMem
+          rcases hHelperFails with hM | ⟨hNoRed, hBase, hExt⟩
+          · exact Or.inl hM
+          · exact Or.inr ⟨hNoRed, hBase, fun memo => hExt allowS allowL memo⟩
+        cases hOps : verifyCostedOpHelpers lu entry.declName ratchetOwner0 allowS allowL
+            (budgetOf entry.bucket) fnFuel entry.opHelpers.toList memo0 maxM0 0 0 0 with
+        | error _ => rfl
+        | ok _ => rw [hOps] at hOpErr; cases hOpErr
+      cases hRet : entry.returnsCosted with
+      | false =>
+        simp only [Bool.false_eq_true, ↓reduceIte, pure, Except.pure]
+        exact hFinish _ _ _ [] IRMetrics.zero 0 0
+      | true =>
+        simp only [↓reduceIte]
+        split
+        · rfl
+        · cases hMod : lu.moduleDecls entry.mod with
+          | none => rfl
+          | some modDecls =>
+            dsimp only
+            cases verifyCostedPrimaries lu entry.mod _ _ _
+                (resolvePrimaryIRNames lu entry.declName) [] 0 ([], IRMetrics.zero) with
+            | error _ => rfl
+            | ok p1 =>
+              rcases p1 with ⟨verifiedNames, count1, st1⟩
+              dsimp only
+              cases verifyCostedModVariants lu entry.mod entry.declName _ _ _
+                  modDecls.toList verifiedNames count1 st1 with
+              | error _ => rfl
+              | ok p2 =>
+                rcases p2 with ⟨_, count2, memo', declMax'⟩
+                simp only [pure, Except.pure]
+                exact hFinish _ _ _ memo' declMax' count2 _
 
 end AcornNativeRuntimeResources
