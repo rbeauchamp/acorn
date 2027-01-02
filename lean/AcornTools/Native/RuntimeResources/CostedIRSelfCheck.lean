@@ -42,7 +42,8 @@ open Lean Lean.IR
     (erasedThmAux : List Name := [])
     (forbiddenCustom : List Name := [])
     (ctorIdxImpls : List (Name × Name) := [])
-    (costedCombinators : List Name := []) : CostedIRLookup where
+    (costedCombinators : List Name := [])
+    (kernelConsts : List Name := []) : CostedIRLookup where
   findIRDecl := fun fn => (decls.find? fun (k, _) => AcornArtifacts.nameEq k fn).map Prod.snd
   isIntraClosure := fun fn => intra.any (AcornArtifacts.nameEq · fn)
   isAllowedExternalIR := isAllowedO1ExternalIRCore
@@ -57,6 +58,7 @@ open Lean Lean.IR
   isCostedCombinator := fun fn => costedCombinators.any (AcornArtifacts.nameEq · fn)
   declOwnerMod? := fun fn =>
     (modDecls.find? fun (_, ds) => ds.toList.any fun d => AcornArtifacts.nameEq (irDeclName d) fn).map Prod.fst
+  isKernelConst := fun fn => kernelConsts.any (AcornArtifacts.nameEq · fn)
   moduleDecls := fun mod => (modDecls.find? fun (k, _) => AcornArtifacts.nameEq k mod).map Prod.snd
   verifyDeclC := verifyC
 
@@ -1069,6 +1071,162 @@ public theorem selfCheck_costedIR_r2_soundness_closures :
     (verifyCostedDeclIR luInlineMissingMod (mkStep `Acorn.Or3.inlineCosted #[])).isOk = false ∧
     (verifyCostedDeclIR luBase (mkStep `Acorn.Or3.fakeThm._f #[`Acorn.Or3.slowCyclic])).isOk =
       false := by
+  decide
+
+public theorem selfCheck_costedIR_f1_target_spoofing_closures :
+    let dCombSpoof := mkFDecl `Acorn.CostedWith.foldl._lam_99
+      (.vdecl (mkVar 1) .object (.fap `Acorn.CostedWith.foldl._lam_99 #[.var (mkVar 0)])
+        (.ret (.var (mkVar 1))))
+    let dCombNonKernelSpoof := mkFDecl `Acorn.CostedWith.foldl._lam_98
+      (.vdecl (mkVar 1) .object (.fap `Acorn.CostedWith.foldl._lam_98 #[.var (mkVar 0)])
+        (.ret (.var (mkVar 1))))
+    let dCrossModSelfSpoof := mkFDecl `Acorn.Or3.stepCross._lam_99
+      (.vdecl (mkVar 1) .object (.fap `Acorn.Or3.stepCross._lam_99 #[.var (mkVar 0)])
+        (.ret (.var (mkVar 1))))
+    let dSameModKernelSelfSpoof := mkFDecl `Acorn.Or3.stepKernelSelf._lam_99
+      (.vdecl (mkVar 1) .object (.fap `Acorn.Or3.stepKernelSelf._lam_99 #[.var (mkVar 0)])
+        (.ret (.var (mkVar 1))))
+    let dOtherAudited := mkFDecl `Acorn.Or3.otherAudited
+      (.vdecl (mkVar 1) .object (.fap `Acorn.Or3.otherAudited #[.var (mkVar 0)])
+        (.ret (.var (mkVar 1))))
+    let dOtherAuditedKernelSpoof := mkFDecl `Acorn.Or3.otherAudited._lam_99
+      (.vdecl (mkVar 1) .object (.fap `Acorn.Or3.otherAudited._lam_99 #[.var (mkVar 0)])
+        (.ret (.var (mkVar 1))))
+    let dOtherAuditedRealRedArg := mkFDecl `Acorn.Or3.otherAudited._redArg
+      (.vdecl (mkVar 1) .object (.fap `Acorn.Or3.otherAudited._redArg #[.var (mkVar 0)])
+        (.ret (.var (mkVar 1))))
+    let selfSpecSpoofName : Name :=
+      nameOfSegs [.str "Acorn", .str "Or3", .str "stepKernelSpec", .str "_at_",
+        .str "Acorn", .str "Or3", .str "stepKernelSpec", .str "spec_99"]
+    let dSelfSpecSpoof := mkFDecl selfSpecSpoofName
+      (.vdecl (mkVar 1) .object (.fap selfSpecSpoofName #[.var (mkVar 0)])
+        (.ret (.var (mkVar 1))))
+    let bindSpecSpoofName : Name :=
+      nameOfSegs [.str "Bind", .str "bind", .str "_at_",
+        .str "Acorn", .str "Or3", .str "stepBindSpec", .str "spec_99"]
+    let dBindSpecSpoof := mkFDecl bindSpecSpoofName
+      (.vdecl (mkVar 1) .object (.fap bindSpecSpoofName #[.var (mkVar 0)])
+        (.ret (.var (mkVar 1))))
+    let bindSpecRealName : Name :=
+      nameOfSegs [.str "Bind", .str "bind", .str "_at_",
+        .str "Acorn", .str "Or3", .str "stepGoodPos", .str "spec_0"]
+    let dBindSpecReal := mkFDecl bindSpecRealName
+      (.vdecl (mkVar 1) .object (.fap bindSpecRealName #[.var (mkVar 0)])
+        (.ret (.var (mkVar 1))))
+    let dStepCombSpoof := mkFDecl `Acorn.Or3.stepCombSpoof
+      (.vdecl (mkVar 1) .object (.fap `Acorn.CostedWith.foldl._lam_99 #[.var (mkVar 0)])
+        (.ret (.var (mkVar 1))))
+    let dStepCombNonKernelSpoof := mkFDecl `Acorn.Or3.stepCombNonKernelSpoof
+      (.vdecl (mkVar 1) .object (.fap `Acorn.CostedWith.foldl._lam_98 #[.var (mkVar 0)])
+        (.ret (.var (mkVar 1))))
+    let dStepCross := mkFDecl `Acorn.Or3.stepCross
+      (.vdecl (mkVar 1) .object (.fap `Acorn.Or3.stepCross._lam_99 #[.var (mkVar 0)])
+        (.ret (.var (mkVar 1))))
+    let dStepKernelSelf := mkFDecl `Acorn.Or3.stepKernelSelf
+      (.vdecl (mkVar 1) .object (.fap `Acorn.Or3.stepKernelSelf._lam_99 #[.var (mkVar 0)])
+        (.ret (.var (mkVar 1))))
+    let dStepKernelAud := mkFDecl `Acorn.Or3.stepKernelAud
+      (.vdecl (mkVar 1) .object (.fap `Acorn.Or3.otherAudited._lam_99 #[.var (mkVar 0)])
+        (.ret (.var (mkVar 1))))
+    let dStepKernelSpec := mkFDecl `Acorn.Or3.stepKernelSpec
+      (.vdecl (mkVar 1) .object (.fap selfSpecSpoofName #[.var (mkVar 0)])
+        (.ret (.var (mkVar 1))))
+    let dStepBindSpec := mkFDecl `Acorn.Or3.stepBindSpec
+      (.vdecl (mkVar 1) .object (.fap bindSpecSpoofName #[.var (mkVar 0)])
+        (.ret (.var (mkVar 1))))
+    let dStepGoodPos := mkFDecl `Acorn.Or3.stepGoodPos
+      (.vdecl (mkVar 1) .object (.fap `Acorn.Or3.otherAudited #[.var (mkVar 0)])
+        (.vdecl (mkVar 2) .object (.fap `Acorn.Or3.otherAudited._redArg #[.var (mkVar 1)])
+          (.vdecl (mkVar 3) .object (.fap bindSpecRealName #[.var (mkVar 2)])
+            (.ret (.var (mkVar 3))))))
+    let dStepGoodPosSelf := mkFDecl `Acorn.Or3.stepGoodPos._redArg
+      (.vdecl (mkVar 1) .object (.fap `Acorn.Or3.stepGoodPos #[.var (mkVar 0)])
+        (.ret (.var (mkVar 1))))
+    let dMissingOwnerCyclic := mkFDecl `Acorn.Or3.stepMissingOwner
+      (.vdecl (mkVar 1) .object (.fap `Acorn.Or3.stepMissingOwner #[.var (mkVar 0)])
+        (.ret (.var (mkVar 1))))
+    let decls := [
+      (`Acorn.CostedWith.foldl._lam_99, dCombSpoof),
+      (`Acorn.CostedWith.foldl._lam_98, dCombNonKernelSpoof),
+      (`Acorn.Or3.stepCross._lam_99, dCrossModSelfSpoof),
+      (`Acorn.Or3.stepKernelSelf._lam_99, dSameModKernelSelfSpoof),
+      (`Acorn.Or3.otherAudited, dOtherAudited),
+      (`Acorn.Or3.otherAudited._lam_99, dOtherAuditedKernelSpoof),
+      (`Acorn.Or3.otherAudited._redArg, dOtherAuditedRealRedArg),
+      (selfSpecSpoofName, dSelfSpecSpoof),
+      (bindSpecSpoofName, dBindSpecSpoof),
+      (bindSpecRealName, dBindSpecReal),
+      (`Acorn.Or3.stepCombSpoof, dStepCombSpoof),
+      (`Acorn.Or3.stepCombNonKernelSpoof, dStepCombNonKernelSpoof),
+      (`Acorn.Or3.stepCross, dStepCross),
+      (`Acorn.Or3.stepKernelSelf, dStepKernelSelf),
+      (`Acorn.Or3.stepKernelAud, dStepKernelAud),
+      (`Acorn.Or3.stepKernelSpec, dStepKernelSpec),
+      (`Acorn.Or3.stepBindSpec, dStepBindSpec),
+      (`Acorn.Or3.stepGoodPos, dStepGoodPos),
+      (`Acorn.Or3.stepGoodPos._redArg, dStepGoodPosSelf),
+      (`Acorn.Or3.stepMissingOwner, dMissingOwnerCyclic)
+    ]
+    let intra := decls.map Prod.fst
+    let kernelConsts := [
+      `Acorn.CostedWith.foldl._lam_99,
+      `Acorn.Or3.stepKernelSelf._lam_99,
+      `Acorn.Or3.otherAudited,
+      `Acorn.Or3.otherAudited._lam_99,
+      selfSpecSpoofName,
+      bindSpecSpoofName,
+      `Acorn.Or3.stepCombSpoof,
+      `Acorn.Or3.stepCross,
+      `Acorn.Or3.stepKernelSelf,
+      `Acorn.Or3.stepKernelAud,
+      `Acorn.Or3.stepKernelSpec,
+      `Acorn.Or3.stepBindSpec,
+      `Acorn.Or3.stepGoodPos
+    ]
+    let lu := mkLookup decls intra
+      [(`Acorn.Or3, #[dCombSpoof, dCombNonKernelSpoof, dSameModKernelSelfSpoof, dOtherAudited,
+        dOtherAuditedKernelSpoof, dOtherAuditedRealRedArg, dSelfSpecSpoof,
+        dBindSpecSpoof, dBindSpecReal, dStepCombSpoof, dStepCombNonKernelSpoof, dStepCross,
+        dStepKernelSelf, dStepKernelAud, dStepKernelSpec, dStepBindSpec, dStepGoodPos,
+        dStepGoodPosSelf]),
+       (`Acorn.OtherMod, #[dCrossModSelfSpoof])]
+      (fun n _ => .ok (.fnVerified (formatName n)))
+      [] [] [] [] []
+      [`Acorn.CostedWith.foldl]
+      kernelConsts
+    let luNoOwner : CostedIRLookup := {
+      lu with
+      declOwnerMod? := fun _ => none
+      moduleDecls := fun m => if AcornArtifacts.nameEq m `Acorn.Or3 then some #[] else none
+    }
+    let audited : Std.TreeMap Name Name nameCmp :=
+      ({} : Std.TreeMap Name Name nameCmp).insert `Acorn.Or3.otherAudited `Acorn.Or3
+    let mkStep (n : Name) : CostedDeclAudit := {
+      mod := `Acorn.Or3, bucket := .primitivesExec, declName := n,
+      returnsCosted := true, opHelpers := #[]
+    }
+    (verifyCostedDeclIR lu (mkStep `Acorn.Or3.stepCombSpoof) opHelperBudgetFor 64 audited).isOk =
+      false ∧
+    (verifyCostedDeclIR lu (mkStep `Acorn.Or3.stepCombNonKernelSpoof) opHelperBudgetFor 64
+      audited).isOk = false ∧
+    (verifyCostedDeclIR lu (mkStep `Acorn.Or3.stepCross) opHelperBudgetFor 64 audited).isOk =
+      false ∧
+    (verifyCostedDeclIR lu (mkStep `Acorn.Or3.stepKernelSelf) opHelperBudgetFor 64 audited).isOk =
+      false ∧
+    (verifyCostedDeclIR lu (mkStep `Acorn.Or3.stepKernelAud) opHelperBudgetFor 64 audited).isOk =
+      false ∧
+    (verifyCostedDeclIR lu (mkStep `Acorn.Or3.stepKernelSpec) opHelperBudgetFor 64 audited).isOk =
+      false ∧
+    (verifyCostedDeclIR lu (mkStep `Acorn.Or3.stepBindSpec) opHelperBudgetFor 64 audited).isOk =
+      false ∧
+    isAuditedCostedTarget luNoOwner audited (mkStep `Acorn.Or3.stepMissingOwner)
+      `Acorn.Or3.stepMissingOwner true `Acorn.Or3.stepMissingOwner = false ∧
+    isAuditedCostedTarget luNoOwner audited (mkStep `Acorn.Or3.stepMissingOwner)
+      `Acorn.Or3.stepMissingOwner true `Acorn.Or3.otherAudited = false ∧
+    (verifyCostedDeclIR luNoOwner (mkStep `Acorn.Or3.stepMissingOwner) opHelperBudgetFor 64
+      audited).isOk = false ∧
+    (verifyCostedDeclIR lu (mkStep `Acorn.Or3.stepGoodPos) opHelperBudgetFor 64 audited).isOk =
+      true := by
   decide
 
 end AcornNativeRuntimeResources

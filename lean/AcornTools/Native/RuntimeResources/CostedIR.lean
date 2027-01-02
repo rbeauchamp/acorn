@@ -484,6 +484,7 @@ public structure CostedIRLookup where
   verifiedCtorIdxImpl? : Name → Option Name := fun _ => none
   isCostedCombinator : Name → Bool := fun _ => false
   declOwnerMod? : Name → Option Name := fun _ => none
+  isKernelConst : Name → Bool := fun _ => false
   moduleDecls : Name → Option (Array Decl)
   verifyDeclC : Name → Decl → Except String CVerifyStatus
 
@@ -779,8 +780,7 @@ public structure CostedIRSummary where
     (targetMod? : Option Name) (decl : Name) : Bool :=
   match auditedCosted.get? decl, targetMod? with
   | some dMod, some tMod => AcornArtifacts.nameEq dMod tMod
-  | some _, none => true
-  | none, _ => false
+  | _, _ => false
 
 @[expose] public def isAuditedCostedLhs (lu : CostedIRLookup)
     (auditedCosted : Std.TreeMap Name Name nameCmp)
@@ -799,11 +799,19 @@ public structure CostedIRSummary where
     (entry : CostedDeclAudit) (ratchetOwner : Name)
     (allowCombinatorInline : Bool) (target : Name) : Bool :=
   let base := stripCompilerSuffixesAux 8 target
-  if lu.isCostedCombinator target || lu.isCostedCombinator base then
+  let targetMod? := lu.declOwnerMod? target
+  let sameModWithEntry := match targetMod? with
+    | some tMod => AcornArtifacts.nameEq tMod entry.mod
+    | none => false
+  let isNonKernel := !lu.isKernelConst target
+  if lu.isCostedCombinator target then
     true
-  else if AcornArtifacts.nameEq base entry.declName then
+  else if sameModWithEntry &&
+      (AcornArtifacts.nameEq target entry.declName ||
+       (isNonKernel && AcornArtifacts.nameEq base entry.declName)) then
     true
-  else if isAuditedCostedDeclInMod auditedCosted (lu.declOwnerMod? target) base then
+  else if isAuditedCostedDeclInMod auditedCosted targetMod? target ||
+      (isNonKernel && isAuditedCostedDeclInMod auditedCosted targetMod? base) then
     true
   else if (isLegacyCostedDeclPrefix entry.declName || isLegacyCostedDeclPrefix ratchetOwner) &&
       entry.ratchetedOps.any (fun r =>
@@ -814,6 +822,8 @@ public structure CostedIRSummary where
             AcornArtifacts.nameEq r (stripCompilerSuffixesAux 8 lhs)
           | none => false) then
     true
+  else if !isNonKernel then
+    false
   else
     let segs := nameSegs target
     if !hasSpecSeg segs then
@@ -826,19 +836,14 @@ public structure CostedIRSummary where
         if !isAuditedCostedLhs lu auditedCosted entry ratchetOwner
             allowCombinatorInline lhsBase then
           false
+        else if sameModWithEntry && isSpecVariantOf entry.declName target then
+          true
         else
-          let targetMod? := lu.declOwnerMod? target
-          let sameModWithEntry := match targetMod? with
-            | some tMod => AcornArtifacts.nameEq tMod entry.mod
-            | none => true
-          if sameModWithEntry && isSpecVariantOf entry.declName target then
-            true
-          else
-            let parts := splitAtSegsAux [] segs
-            parts.any fun part =>
-              let cand := stripSpecAndCompilerSuffixesAux 8 (nameOfSegs part)
-              isAuditedCostedDeclInMod auditedCosted targetMod? cand &&
-                isSpecVariantOf cand target
+          let parts := splitAtSegsAux [] segs
+          parts.any fun part =>
+            let cand := stripSpecAndCompilerSuffixesAux 8 (nameOfSegs part)
+            isAuditedCostedDeclInMod auditedCosted targetMod? cand &&
+              isSpecVariantOf cand target
 
 @[expose] public def verifyCostedPrimaries (lu : CostedIRLookup) (mod : Name)
     (allowDeclLin : Name → Name → Bool)
@@ -2194,6 +2199,7 @@ public def buildEnvCostedIRLookup (env : Environment) (admittedSet : NameSet)
       | some mod => AcornArtifacts.nameEq mod `AcornContracts.Cost
       | none => false
     declOwnerMod? := ownerOf
+    isKernelConst := fun fn => (env.find? fn).isSome
     moduleDecls := fun mod => if modLoaded mod then modDeclsMap.find? mod else none
     verifyDeclC := fun name decl => do
       let some mod := ownerOf name
@@ -2834,16 +2840,92 @@ public theorem isAuditedCostedTarget_rejects_nonCosted_clean_callee
     (lu : CostedIRLookup) (auditedCosted : Std.TreeMap Name Name nameCmp)
     (entry : CostedDeclAudit) (ratchetOwner : Name) (allowComb : Bool) (target : Name)
     (hNotCombT : lu.isCostedCombinator target = false)
-    (hNotCombB : lu.isCostedCombinator (stripCompilerSuffixesAux 8 target) = false)
-    (hNotSelf : AcornArtifacts.nameEq (stripCompilerSuffixesAux 8 target) entry.declName = false)
-    (hNotAud : isAuditedCostedDeclInMod auditedCosted (lu.declOwnerMod? target)
+    (hNotExactSelf : AcornArtifacts.nameEq target entry.declName = false)
+    (hNotBaseSelf : AcornArtifacts.nameEq (stripCompilerSuffixesAux 8 target) entry.declName = false)
+    (hNotExactAud : isAuditedCostedDeclInMod auditedCosted (lu.declOwnerMod? target) target = false)
+    (hNotBaseAud : isAuditedCostedDeclInMod auditedCosted (lu.declOwnerMod? target)
       (stripCompilerSuffixesAux 8 target) = false)
     (hCleanEntry : isLegacyCostedDeclPrefix entry.declName = false)
     (hCleanOwner : isLegacyCostedDeclPrefix ratchetOwner = false)
     (hNoSpec : hasSpecSeg (nameSegs target) = false) :
     isAuditedCostedTarget lu auditedCosted entry ratchetOwner allowComb target = false := by
   unfold isAuditedCostedTarget
-  simp [hNotCombT, hNotCombB, hNotSelf, hNotAud, hCleanEntry, hCleanOwner, hNoSpec]
+  simp [hNotCombT, hNotExactSelf, hNotBaseSelf, hNotExactAud, hNotBaseAud,
+    hCleanEntry, hCleanOwner, hNoSpec]
+
+public theorem isAuditedCostedTarget_rejects_unaudited_kernel_const
+    (lu : CostedIRLookup) (auditedCosted : Std.TreeMap Name Name nameCmp)
+    (entry : CostedDeclAudit) (ratchetOwner : Name) (allowComb : Bool) (target : Name)
+    (hKernel : lu.isKernelConst target = true)
+    (hNotCombT : lu.isCostedCombinator target = false)
+    (hNotExactSelf : AcornArtifacts.nameEq target entry.declName = false)
+    (hNotExactAud : isAuditedCostedDeclInMod auditedCosted (lu.declOwnerMod? target) target = false)
+    (hCleanEntry : isLegacyCostedDeclPrefix entry.declName = false)
+    (hCleanOwner : isLegacyCostedDeclPrefix ratchetOwner = false) :
+    isAuditedCostedTarget lu auditedCosted entry ratchetOwner allowComb target = false := by
+  unfold isAuditedCostedTarget
+  simp [hKernel, hNotCombT, hNotExactSelf, hNotExactAud, hCleanEntry, hCleanOwner]
+
+public theorem isAuditedCostedTarget_rejects_cross_module_self_suffix
+    (lu : CostedIRLookup) (auditedCosted : Std.TreeMap Name Name nameCmp)
+    (entry : CostedDeclAudit) (ratchetOwner : Name) (allowComb : Bool)
+    (target otherMod : Name)
+    (hOwner : lu.declOwnerMod? target = some otherMod)
+    (hDiffMod : AcornArtifacts.nameEq otherMod entry.mod = false)
+    (hNotCombT : lu.isCostedCombinator target = false)
+    (hNotExactAud : isAuditedCostedDeclInMod auditedCosted (some otherMod) target = false)
+    (hNotBaseAud : isAuditedCostedDeclInMod auditedCosted (some otherMod)
+      (stripCompilerSuffixesAux 8 target) = false)
+    (hCleanEntry : isLegacyCostedDeclPrefix entry.declName = false)
+    (hCleanOwner : isLegacyCostedDeclPrefix ratchetOwner = false)
+    (hNoSpec : hasSpecSeg (nameSegs target) = false) :
+    isAuditedCostedTarget lu auditedCosted entry ratchetOwner allowComb target = false := by
+  unfold isAuditedCostedTarget
+  simp [hOwner, hDiffMod, hNotCombT, hNotExactAud, hNotBaseAud,
+    hCleanEntry, hCleanOwner, hNoSpec]
+
+public theorem isAuditedCostedTarget_rejects_missing_declOwnerMod
+    (lu : CostedIRLookup) (auditedCosted : Std.TreeMap Name Name nameCmp)
+    (entry : CostedDeclAudit) (ratchetOwner : Name) (allowComb : Bool) (target : Name)
+    (hNoOwner : lu.declOwnerMod? target = none)
+    (hNotCombT : lu.isCostedCombinator target = false)
+    (hCleanEntry : isLegacyCostedDeclPrefix entry.declName = false)
+    (hCleanOwner : isLegacyCostedDeclPrefix ratchetOwner = false) :
+    isAuditedCostedTarget lu auditedCosted entry ratchetOwner allowComb target = false := by
+  have hModNone : ∀ d, isAuditedCostedDeclInMod auditedCosted none d = false := by
+    intro d
+    unfold isAuditedCostedDeclInMod
+    cases auditedCosted.get? d <;> rfl
+  unfold isAuditedCostedTarget
+  simp only [hNoOwner, hNotCombT, hCleanEntry, hCleanOwner, hModNone,
+    Bool.false_and, Bool.and_false, Bool.or_false, Bool.false_eq_true, ↓reduceIte]
+  split
+  · rfl
+  · split
+    · rfl
+    · split
+      · rfl
+      · split
+        · rfl
+        · simp
+
+public theorem isAuditedCostedTarget_rejects_combinator_suffix_spoof
+    (lu : CostedIRLookup) (auditedCosted : Std.TreeMap Name Name nameCmp)
+    (entry : CostedDeclAudit) (ratchetOwner : Name) (allowComb : Bool) (target : Name)
+    (_hCombBase : lu.isCostedCombinator (stripCompilerSuffixesAux 8 target) = true)
+    (hNotCombT : lu.isCostedCombinator target = false)
+    (hNotExactSelf : AcornArtifacts.nameEq target entry.declName = false)
+    (hNotBaseSelf : AcornArtifacts.nameEq (stripCompilerSuffixesAux 8 target) entry.declName = false)
+    (hNotExactAud : isAuditedCostedDeclInMod auditedCosted (lu.declOwnerMod? target) target = false)
+    (hNotBaseAud : isAuditedCostedDeclInMod auditedCosted (lu.declOwnerMod? target)
+      (stripCompilerSuffixesAux 8 target) = false)
+    (hCleanEntry : isLegacyCostedDeclPrefix entry.declName = false)
+    (hCleanOwner : isLegacyCostedDeclPrefix ratchetOwner = false)
+    (hNoSpec : hasSpecSeg (nameSegs target) = false) :
+    isAuditedCostedTarget lu auditedCosted entry ratchetOwner allowComb target = false :=
+  isAuditedCostedTarget_rejects_nonCosted_clean_callee lu auditedCosted entry ratchetOwner
+    allowComb target hNotCombT hNotExactSelf hNotBaseSelf hNotExactAud hNotBaseAud
+    hCleanEntry hCleanOwner hNoSpec
 
 public theorem verifyCostedDeclIR_rejects_unaudited_intra_callee_fap
     (lu : CostedIRLookup) (entry : CostedDeclAudit)

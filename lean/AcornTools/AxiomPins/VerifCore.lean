@@ -220,6 +220,14 @@ private def pins03 : Array (Lean.Name × Array Lean.Name) := #[
     #[`propext, `Classical.choice, `Quot.sound]),
   (`AcornNativeRuntimeResources.isAuditedCostedTarget_rejects_nonCosted_clean_callee,
     #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornNativeRuntimeResources.isAuditedCostedTarget_rejects_unaudited_kernel_const,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornNativeRuntimeResources.isAuditedCostedTarget_rejects_cross_module_self_suffix,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornNativeRuntimeResources.isAuditedCostedTarget_rejects_missing_declOwnerMod,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornNativeRuntimeResources.isAuditedCostedTarget_rejects_combinator_suffix_spoof,
+    #[`propext, `Classical.choice, `Quot.sound]),
   (`AcornNativeRuntimeResources.verifyCostedDeclIR_rejects_unaudited_intra_callee_fap,
     #[`propext, `Classical.choice, `Quot.sound]),
   (`AcornNativeRuntimeResources.verifyCostedDeclIR_returnsCosted_never_skips_erasedThmAux,
@@ -269,6 +277,8 @@ private def pins03 : Array (Lean.Name × Array Lean.Name) := #[
   (`AcornNativeRuntimeResources.selfCheck_costedIR_custom_lowering_and_ctorIdx_impl,
     #[`propext, `Classical.choice, `Quot.sound]),
   (`AcornNativeRuntimeResources.selfCheck_costedIR_r2_soundness_closures,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornNativeRuntimeResources.selfCheck_costedIR_f1_target_spoofing_closures,
     #[`propext, `Classical.choice, `Quot.sound])
 ]
 
